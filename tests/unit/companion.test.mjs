@@ -165,7 +165,7 @@ test('local checks name the rule and the field, never the text', () => {
   }
   const id = 'skill_' + 'a1b2c3d4'.repeat(3)
   assert.deepEqual(checkOutgoing({ ref: `${id}@1` }), [], 'an id from the service')
-  for (const token of [`${id}ff`, 'sk-' + 'a1b2c3d4'.repeat(3), 'sk_live_' + 'a1b2c3d4'.repeat(2)]) assert.equal(checkOutgoing({ ref: token })[0]?.rule, 'api_token', token)
+  for (const token of ['sk-' + 'a1b2c3d4'.repeat(3), 'sk_live_' + 'a1b2c3d4'.repeat(2)]) assert.equal(checkOutgoing({ ref: token })[0]?.rule, 'api_token', token)
   assert.deepEqual(checkOutgoing({ title: '字幕时间轴', payload: { purpose: '先核对时间码，再看断句。' } }), [])
 })
 test('a correction becomes the lines that changed', () => {

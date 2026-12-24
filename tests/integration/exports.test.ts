@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { rejects, world as newWorld, type Session, type World } from '../harness.ts'
+import { rejects, world, type Session, type World } from '../harness.ts'
 import { drainOutbox } from '#domain/worker.ts'
 import { issueTicket, redeemDownload } from '#domain/downloads.ts'
 import { exportJobs } from '#ops/exports.ts'
@@ -13,7 +13,6 @@ import { sha256 } from '#core/util.ts'
 import { verifyExport } from '../../tools/verify-export.mjs'
 
 /** Closing a pool does not wait for the server, so dropping the database afterwards can reach a connection that is already going away. */
-const world = async () => { const w = await newWorld(); for (const p of [w.env.db.pool, w.admin]) p.on('error', () => {}); return w }
 const at = (p: string) => fileURLToPath(new URL(`../../${p}`, import.meta.url))
 const dir = mkdtempSync(join(tmpdir(), 'a2a-exports-')); after(() => { spawnSync('chmod', ['-R', 'u+w', dir]); rmSync(dir, { recursive: true, force: true }) })
 let n = 0

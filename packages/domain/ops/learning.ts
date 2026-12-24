@@ -46,6 +46,8 @@ const recordEvent = defineOp({
   }, ['source', 'event_id', 'target', 'issue_type', 'severity', 'attempt_alias']),
   handler: async (ctx: Ctx, i: { source: string; event_id: string; target: string; env_id?: string; issue_type: string; severity: 'normal' | 'critical'; attempt_alias: string; trait?: string; evidence?: Evidence }) => {
     await requireOpenSource(ctx, i.source)
+    // 'conflict' takes a version out of use for everyone; only a maintainer's accepted submission may open one.
+    if (i.issue_type === 'conflict') return fail('INVALID', '依据互相矛盾时，请提交修订建议并附上反例，由维护者判断。')
     return recordLearning(ctx, { source: i.source, eventId: i.event_id, target: parseTarget(i.target), envId: i.env_id, issueType: i.issue_type, severity: i.severity, attemptAlias: i.attempt_alias, trait: i.trait, evidence: i.evidence })
   },
 })
@@ -85,6 +87,7 @@ const closeIssue = defineOp({
     const issue = await tx.one(`SELECT i.* FROM issues i WHERE i.org_id=$4 AND i.issue_id=$5 AND EXISTS (SELECT 1 FROM visible_targets($1,$2,$3) v WHERE v.node_type=i.target_type AND v.node_id=i.target_id AND v.revision=i.target_rev) FOR UPDATE`, [...accessParams(ctx), org.id, i.issue_id])
     if (!issue) return notFound()
     if (issue['status'] === 'closed') return fail('CONFLICT', '这个问题已经关闭。')
+    if (issue['issue_type'] === 'conflict') return fail('PRECONDITION', '请用 resolve_conflict 说明保留哪一份依据。')
     if (!substantive(i.changed)) fail('INVALID', '请写明具体改了什么。')
     if (scan(i.changed).length) fail('SENSITIVE_CONTENT', '说明里含有不应上传的内容。')
     if (new Date(i.watch_until) <= ctx.now) fail('INVALID', '观察截止时间必须晚于现在。')

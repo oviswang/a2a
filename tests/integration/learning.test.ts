@@ -6,7 +6,6 @@ import { runPairs, type PairCase } from '#domain/rules/subtitles.ts'
 import { drainOutbox } from '#domain/worker.ts'
 
 const w = await world()
-for (const p of [w.env.db.pool, w.admin]) p.on('error', () => {})      // the harness drops the database while pools are still closing
 await w.join('ren', 'studio', ['member', 'maintainer'])
 const mei = await w.session('mei', 'claude_code', 'studio'), ren = await w.session('ren', 'codex', 'studio'), zhou = await w.session('zhou', 'codex', 'studio'), lin = await w.session('lin', 'claude_code', 'studio'), guild = await w.session('lin', 'claude_code', 'guild')
 const TASK = 'subtitle_check'

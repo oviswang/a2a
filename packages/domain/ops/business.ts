@@ -83,7 +83,7 @@ const createConnector = defineOp<NewConnector, unknown>({
     await ctx.tx.run(`INSERT INTO connector_grants(org_id,connector_id,source,projects,fields,purpose,retention_days,valid_until,key_ref,approved_by,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
       [ctx.org.id, id, i.source, i.projects, i.fields, i.purpose, i.retention_days, new Date(i.valid_until), keyRef, ctx.user.id, ctx.now])
     await ctx.audit('connector.created', id)
-    return { connector_id: id, key_ref: keyRef, status: 'active', next: '请所有者在安全页面查看一次签名密钥，并填入业务系统。' }
+    return { connector_id: id, key_ref: keyRef, status: 'active', key_url: `${ctx.env.appOrigin}/connectors/${id}`, next: '请所有者打开 key_url 查看一次签名密钥，并填入业务系统。' }
   },
 })
 
@@ -114,7 +114,7 @@ const setConnectorState = defineOp<{ connector_id: string; action: 'pause' | 're
     }
     await ctx.audit(`connector.${action}`, id)
     const now = await ctx.tx.one('SELECT status, key_ref FROM connector_grants WHERE org_id=app_org() AND connector_id=$1', [id])
-    return { connector_id: id, status: now!['status'], key_ref: now!['key_ref'] }
+    return { connector_id: id, status: now!['status'], key_ref: now!['key_ref'], ...(action === 'rotate' ? { key_url: `${ctx.env.appOrigin}/connectors/${id}` } : {}) }
   },
 })
 

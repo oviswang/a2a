@@ -1,0 +1,22 @@
+{
+  "licenses": ["MIT", "Apache-2.0", "ISC", "BSD-2-Clause", "BSD-3-Clause"],
+  "direct": {
+    "@modelcontextprotocol/sdk": { "outbound": "none", "why": "MCP protocol on incoming requests" },
+    "ajv": { "outbound": "none", "why": "JSON Schema validation" },
+    "ajv-formats": { "outbound": "none", "why": "date-time and similar formats" },
+    "express": { "outbound": "none", "why": "HTTP server" },
+    "jose": { "outbound": "none", "why": "token and key formats" },
+    "oidc-provider": { "outbound": "none", "why": "OAuth authorization server for MCP clients" },
+    "openid-client": { "outbound": "OIDC_ISSUER only", "why": "sign-in with the organization-neutral identity provider" },
+    "pg": { "outbound": "DATABASE_URL only", "why": "PostgreSQL" },
+    "yauzl": { "outbound": "none", "why": "reading packages in the verifier" },
+    "yazl": { "outbound": "none", "why": "writing packages" },
+    "@types/express": { "outbound": "none", "why": "types" },
+    "@types/node": { "outbound": "none", "why": "types" },
+    "@types/oidc-provider": { "outbound": "none", "why": "types" },
+    "@types/pg": { "outbound": "none", "why": "types" },
+    "@types/yauzl": { "outbound": "none", "why": "types" },
+    "@types/yazl": { "outbound": "none", "why": "types" },
+    "typescript": { "outbound": "none", "why": "type checking, development only" }
+  }
+}

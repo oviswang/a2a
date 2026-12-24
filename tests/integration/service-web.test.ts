@@ -12,7 +12,6 @@ import { world } from '../harness.ts'
 
 const w = await world(), s = await startTestService(w)
 after(() => s.close())
-{ const close = w.close.bind(w); w.close = async () => { await close(); await new Promise((r) => setTimeout(r, 100)) } }        // let sockets finish closing before the harness drops the database
 
 /** A pending confirmation, opened through the real operation. */
 async function pending(user: string, name = `新组织 ${newId('x')}`) {

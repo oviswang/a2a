@@ -1,0 +1,39 @@
+# Render Blueprint. Nothing is created until someone applies it in the Render dashboard.
+databases:
+  - name: a2a-db
+    region: singapore
+    plan: basic-1gb
+    postgresMajorVersion: "16"
+    databaseName: a2a
+    user: a2a_admin
+    ipAllowList: []            # private network only
+
+services:
+  - type: web
+    name: a2a-api
+    runtime: docker
+    region: singapore
+    plan: starter
+    numInstances: 1            # request limits are counted in memory; see docs/deploy.md before raising this
+    autoDeployTrigger: "off"
+    healthCheckPath: /readyz
+    preDeployCommand: node scripts/migrate.ts up
+    domains: [api.a2a.fun]
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase: { name: a2a-db, property: connectionString }
+      - { key: APP_ORIGIN, value: https://api.a2a.fun }
+      - { key: TRUST_PROXY_HOPS, value: "1" }
+      - { key: EXPORT_TTL, value: "24" }
+      - { key: EVAL_MAX_CALLS, value: "0" }
+      - { key: EVAL_MAX_COST_MINOR, value: "0" }
+      - { key: CONNECTOR_MASTER_KEY, generateValue: true }
+      - { key: COOKIE_KEYS, generateValue: true }
+      # Entered by hand in the dashboard. None of these belong in the repository.
+      - { key: OAUTH_JWKS, sync: false }
+      - { key: OIDC_ISSUER, sync: false }
+      - { key: OIDC_CLIENT_ID, sync: false }
+      - { key: OIDC_CLIENT_SECRET, sync: false }
+      - { key: OBJECT_STORE, sync: false }
+      - { key: OBJECT_STORE_KEY_ID, sync: false }
+      - { key: OBJECT_STORE_SECRET, sync: false }

@@ -89,7 +89,7 @@ const publishDelivery = defineOp({
     await tx.lock(`delivery:${org.id}:${cap.id}`)
     if (i.form !== 'full' && !await tx.one(`SELECT 1 FROM delivery_versions WHERE org_id=$1 AND capability_id=$2 AND capability_revision=$3 AND form='full' LIMIT 1`, [org.id, cap.id, cap.revision])) fail('PRECONDITION', '请先发布这个版本的完整形式。')
     const lost = await missingChecks(ctx, cap, i.required_checks)
-    if (lost.names.length || lost.hidden) fail('PRECONDITION', '任何交付形式都不能去掉必需检查。', { missing: lost.names, ...(lost.hidden ? { hidden: true } : {}) })
+    if (lost.names.length || lost.hidden) fail('PRECONDITION', '任何交付形式都不能去掉必需检查。', { missing: lost.names })
 
     const variant = i.delivery_id ?? `${cap.id.slice(0, 66)}.${i.form}`
     const last = await tx.one('SELECT * FROM delivery_versions WHERE org_id=$1 AND delivery_variant_id=$2 ORDER BY revision DESC LIMIT 1', [org.id, variant])

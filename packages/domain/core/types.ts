@@ -53,6 +53,8 @@ export interface Ctx {
   connection: { id: string; epoch: number; clientKind: ClientKind; mode: 'session' | 'single_org' }
   /** Present iff the operation declared org scope. */
   org: OrgScope
+  /** User-scope operations only: the org this window is currently bound to, if any. */
+  session?: { contextId: string; orgId: string; orgName: string } | undefined
   audit: (action: string, objectRef: string | null, detail?: Record<string, Json>) => Promise<void>
   /** Queue asynchronous work in the same transaction. Same (topic,key) is queued once. */
   enqueue: (topic: string, key: string, payload?: Record<string, Json>) => Promise<void>

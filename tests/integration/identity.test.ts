@@ -1,17 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { rejects, world as makeWorld, type Session, type World } from '../harness.ts'
+import { rejects, world, type Session, type World } from '../harness.ts'
 import { AppError } from '#core/errors.ts'
 import { decideConfirmation, viewConfirmation } from '#core/trusted.ts'
 import { newId } from '#core/util.ts'
 import { drainOutbox } from '#domain/worker.ts'
 
-// Teardown drops the database while pooled sockets are still closing; pg reports that as an error on each client.
-const world = async () => {
-  const w = await makeWorld(), seen = new WeakSet<object>()
-  for (const pool of [w.env.db.pool, w.admin]) pool.on('error', () => {}).on('acquire', (c) => { if (!seen.has(c)) { seen.add(c); c.on('error', () => {}) } })
-  return w
-}
 const invite = (owner: Session, target: object) => owner.confirmed('invite_member', target)
 const orgIds = async (s: Session) => (await s.call('list_orgs')).organizations.map((o: any) => o.org_id).sort()
 const audit = (w: World, org: string) => w.sql(`SELECT action, object_ref, detail FROM audit_log WHERE org_id=$1 ORDER BY id`, [org])

@@ -34,7 +34,14 @@ export class Tx {
 
 export class Db {
   readonly pool: pg.Pool
-  constructor(url: string, max = 10) { this.pool = new pg.Pool({ connectionString: url, max }) }
+  constructor(url: string, max = 10, onIdleError: (code: string) => void = () => {}) {
+    this.pool = new pg.Pool({ connectionString: url, max })
+    // Without listeners, one dropped idle connection (a database restart) would end the process.
+    // A connection that breaks while in use still rejects the query that was running on it.
+    const report = (e: Error) => onIdleError(String((e as { code?: string }).code ?? 'ERROR').slice(0, 40))
+    this.pool.on('error', report)
+    this.pool.on('connect', (c) => { c.on('error', () => {}) })
+  }
 
   async tx<T>(scope: Scope, fn: (tx: Tx) => Promise<T>): Promise<T> {
     const client = await this.pool.connect()

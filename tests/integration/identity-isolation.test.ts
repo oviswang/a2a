@@ -1,14 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { rejects, world as makeWorld, type Session } from '../harness.ts'
+import { rejects, world, type Session } from '../harness.ts'
 import { allOps } from '#domain/registry.ts'
 
-// Teardown drops the database while pooled sockets are still closing; pg reports that as an error on each client.
-const world = async () => {
-  const w = await makeWorld(), seen = new WeakSet<object>()
-  for (const pool of [w.env.db.pool, w.admin]) pool.on('error', () => {}).on('acquire', (c) => { if (!seen.has(c)) { seen.add(c); c.on('error', () => {}) } })
-  return w
-}
 
 test('[I05] searching before an org is selected asks for a selection and returns no title, excerpt or count', async () => {
   const w = await world(), unselected = await w.connect('lin')

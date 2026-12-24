@@ -12,7 +12,6 @@ import { world, type World } from '../harness.ts'
 
 const w: World = await world(), s: TestService = await startTestService(w)
 after(() => s.close())
-{ const close = w.close.bind(w); w.close = async () => { await close(); await new Promise((r) => setTimeout(r, 100)) } }        // let sockets finish closing before the harness drops the database
 
 class MemoryAuth implements OAuthClientProvider {
   readonly name: string; info?: OAuthClientInformationMixed; saved?: OAuthTokens; verifier = ''; url?: URL; stateValue = newSecret()

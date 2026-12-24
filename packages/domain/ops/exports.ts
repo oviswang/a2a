@@ -104,6 +104,12 @@ export const auditExport = (tx: Tx, org: string, actor: string, action: string, 
   tx.run('INSERT INTO audit_log(org_id,actor,action,object_ref,detail) VALUES ($1,$2,$3,$4,$5)', [org, actor, action, ref, detail])
 
 const WORKER = 'system:exports'
+/** Runs once, after the last failed attempt, so the owner is told instead of waiting for the expiry. */
+export const exportGaveUp: Record<string, JobHandler> = {
+  'export.build': async ({ tx, org, key: id }) => {
+    if (await endExport(tx, id, 'failed', 'storage_unavailable')) await auditExport(tx, org, WORKER, 'export.failed', id, { reason: 'storage_unavailable' })
+  },
+}
 const discard: JobHandler = ({ env, org, key }) => env.objects.delete(org, objectKey(key))
 
 async function build({ env, tx, org, now, key: id }: Job): Promise<void> {

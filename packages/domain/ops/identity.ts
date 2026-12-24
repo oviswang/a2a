@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto'
 import type { Ctx, Op, OrgScope, Permission } from '#core/types.ts'
 import type { Row, Scope } from '#core/db.ts'
+import { withOrg } from '#core/execute.ts'
 import { defineOp } from '#core/types.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { digestOf, newId, safeEqual, sha256 } from '#core/util.ts'
@@ -30,17 +31,7 @@ const inviteRef = (id: string): string => `invite:${sha256(id).slice(0, 16)}`
  * On an error the whole transaction rolls back, so the scope is restored only on success.
  */
 async function inside<T>(ctx: Ctx, org: Pick<OrgScope, 'id'> & Partial<OrgScope>, fn: (c: Ctx) => Promise<T>): Promise<T> {
-  const c: Ctx = {
-    ...ctx,
-    org: { name: '', alias: ctx.user.alias, permissions: new Set(), membershipEpoch: 1, rightsEpoch: 1, trusted: false, contextId: null, ...org },
-    audit: async (action, ref, detail = {}) => {
-      await ctx.tx.run('INSERT INTO audit_log(org_id,actor,connection_id,action,object_ref,request_id,detail) VALUES ($1,$2,$3,$4,$5,$6,$7)',
-        [org.id, ctx.user.id, ctx.connection.id, action, ref, ctx.requestId, detail])
-    },
-    enqueue: async (topic, key, payload = {}) => {
-      await ctx.tx.run('INSERT INTO outbox(org_id,topic,event_key,payload) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING', [org.id, topic, key, payload])
-    },
-  }
+  const c = withOrg(ctx, { name: '', alias: ctx.user.alias, permissions: new Set(), membershipEpoch: 1, rightsEpoch: 1, trusted: false, contextId: null, ...org })
   await ctx.tx.setScope(scopeOf(c))
   const out = await fn(c)
   await ctx.tx.setScope(scopeOf(ctx))
@@ -107,10 +98,11 @@ const fixedOrg = async (ctx: Ctx): Promise<{ org_id: string; name: string } | nu
 
 const whoami = defineOp({
   name: 'whoami', title: '查看本人身份', scope: 'user', write: false, input: object({}),
-  description: 'Use to check which person and which client connection you are acting for. Returns the person, this connection, and the organization if this connection is fixed to one. With org_binding "per_session" each window chooses its own organization, and this call does not prove that one is selected.',
+  description: 'Use to check which person and which client connection you are acting for. Returns the person, this connection, and the organization if this connection is fixed to one. With org_binding "per_session" each window chooses its own organization; session_org is the one this window has selected, or null.',
   handler: async (ctx) => ({
     user_id: ctx.user.id, alias: ctx.user.alias, email: ctx.user.email,
     connection: { connection_id: ctx.connection.id, client: ctx.connection.clientKind, org_binding: ctx.connection.mode === 'single_org' ? 'fixed' : 'per_session', fixed_org: await fixedOrg(ctx) },
+    session_org: ctx.session ? { org_id: ctx.session.orgId, name: ctx.session.orgName } : null,
   }),
 })
 
@@ -120,7 +112,7 @@ const listOrgs = defineOp({
   handler: async (ctx) => {
     const fixed = await fixedOrg(ctx)
     const rows = await ctx.tx.rows(`SELECT o.id, o.name, m.permissions FROM memberships m JOIN orgs o ON o.id=m.org_id WHERE m.user_id=$1 AND m.status='active' ORDER BY o.name, o.id`, [ctx.user.id])
-    return { organizations: rows.map((o) => ({ org_id: o['id'], name: o['name'], permissions: o['permissions'], ...(fixed ? { fixed_for_this_connection: fixed.org_id === o['id'] } : {}) })) }
+    return { organizations: rows.map((o) => ({ org_id: o['id'], name: o['name'], permissions: o['permissions'], ...(fixed ? { fixed_for_this_connection: fixed.org_id === o['id'] } : {}), ...(ctx.session ? { selected_in_this_session: ctx.session.orgId === o['id'] } : {}) })) }
   },
 })
 
@@ -394,15 +386,14 @@ const setOrgControls = defineOp<Partial<Record<keyof typeof CONTROLS, boolean>>,
 
 // ── Binding one session to one organization ─────────────────────────────────────────────────
 
-const selectOrg = defineOp<{ org_id: string; challenge?: string; current_handle_sha256?: string }, unknown>({
+const selectOrg = defineOp<{ org_id: string; challenge?: string }, unknown>({
   name: 'select_org', title: '为本次会话选择组织', scope: 'user', write: true,
   input: object({
     org_id: text(),
     challenge: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$', description: 'Filled in by the A2A Companion. Do not make one up.' },
-    current_handle_sha256: { type: 'string', pattern: '^[0-9a-f]{64}$', description: 'Filled in by the A2A Companion when this session is already bound.' },
   }, ['org_id']),
   description: 'Use after the person has named the organization for this session; never choose for them, even when a project name matches. Returns approve_url for the person to open: nothing is selected until they approve there. To change organization, start a new session, because this conversation still contains what was read before.',
-  handler: async (ctx, { org_id, challenge, current_handle_sha256 }) => {
+  handler: async (ctx, { org_id, challenge }) => {
     if (ctx.connection.mode === 'single_org') {
       const fixed = await fixedOrg(ctx)
       if (!fixed) return fail('ORG_NOT_SELECTED', '这个连接绑定的组织已不可用，请重新授权并选择组织。')
@@ -412,11 +403,7 @@ const selectOrg = defineOp<{ org_id: string; challenge?: string; current_handle_
     if (!challenge) return fail('UNTRUSTED_SESSION', '当前客户端不能安全地选择组织。请使用 A2A Companion，或授权一个只绑定单个组织的连接。')
     const org = await ownOrg(ctx, org_id)
     if (!org) return notFound()
-    if (current_handle_sha256) {
-      const live = await ctx.tx.one(`SELECT c.org_id FROM contexts c JOIN memberships m ON m.org_id=c.org_id AND m.user_id=c.user_id AND m.status='active' AND m.epoch=c.membership_epoch
-        WHERE c.token_hash=$1 AND c.user_id=$2 AND c.connection_id=$3 AND c.closed_at IS NULL AND c.expires_at>$4 AND c.connection_epoch=$5`, [current_handle_sha256, ctx.user.id, ctx.connection.id, ctx.now, ctx.connection.epoch])
-      if (live && live['org_id'] !== org_id) return fail('NEW_SESSION_REQUIRED', '这次会话已经绑定另一个组织。请新开会话再选择，旧内容不会带过去。')
-    }
+    if (ctx.session && ctx.session.orgId !== org_id) return fail('NEW_SESSION_REQUIRED', '这次会话已经绑定另一个组织。请新开会话再选择，旧内容不会带过去。')
     const id = newId('bind'), expires = new Date(ctx.now.getTime() + ctx.env.ttl.confirmMinutes * 60_000)
     await ctx.tx.run('INSERT INTO context_intents(id,user_id,connection_id,org_id,challenge,expires_at) VALUES ($1,$2,$3,$4,$5,$6)', [id, ctx.user.id, ctx.connection.id, org_id, challenge, expires])
     return { status: 'approval_required', binding_id: id, org_name: org['name'], approve_url: `${ctx.env.appOrigin}/bind/${id}`, expires_at: expires }
@@ -459,7 +446,7 @@ const closeContext = defineOp({
   description: 'Use when the person is done with this organization or wants another one. Ends this session\'s binding: its handle, page cursors and unused confirmations stop working, and temporary download links are dropped. Calling again answers ORG_NOT_SELECTED, which means it is already closed. It cannot erase what the model has already read, so continue in a new session.',
   handler: async (ctx) => {
     const { tx, org, now } = ctx, mine = [ctx.user.id, ctx.connection.id, org.id]
-    await tx.run(`${CANCEL} AND connection_id=$2 AND org_id=$3 AND membership_epoch=$4`, [...mine, org.membershipEpoch])
+    await tx.run(`${CANCEL} AND connection_id=$2 AND org_id=$3 AND context_id IS NOT DISTINCT FROM $4`, [...mine, org.contextId])
     await tx.run(`UPDATE download_tickets t SET expires_at=$4 FROM exports e WHERE e.org_id=t.org_id AND e.export_id=t.export_id AND t.user_id=$1 AND e.connection_id=$2 AND t.org_id=$3 AND t.redeemed_at IS NULL AND t.expires_at>$4`, [...mine, now])
     if (!org.contextId) return { status: 'fixed_binding', org_name: org.name, note: '这个连接固定绑定该组织。要停用，请撤销连接。' }
     await tx.run('UPDATE contexts SET closed_at=$2 WHERE id=$1 AND closed_at IS NULL', [org.contextId, now])

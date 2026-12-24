@@ -156,7 +156,7 @@ export class Bridge {
     let wait = this.waitMs
     if (this.#binding?.org !== id) {
       const verifier = randomBytes(32).toString('base64url')
-      const r = await this.remote.op('select_org', { org_id: id, challenge: sha256url(verifier) }, { useContext: false })
+      const r = await this.remote.op('select_org', { org_id: id, challenge: sha256url(verifier) })
       if (!r.ok) return result(r.body, true)
       const d = r.body.data
       if (d.status === 'already_bound') { await this.#whoami(); return result({ data: { status: 'bound', org_name: d.org_name, restricted: true } }) }

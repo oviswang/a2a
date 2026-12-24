@@ -18,7 +18,7 @@ test('connector keys: only references reach a model; the owner reads each key on
   await rejects(single.call('create_connector', GRANT), 'UNTRUSTED_SESSION')
 
   const made = await mei.confirmed('create_connector', GRANT)
-  assert.deepEqual(Object.keys(made).sort(), ['connector_id', 'key_ref', 'next', 'status'])
+  assert.deepEqual(Object.keys(made).sort(), ['connector_id', 'key_ref', 'key_url', 'next', 'status'])
   await rejects(revealConnectorSecret(w.env, 'user_lin', made.connector_id), 'NOT_FOUND')
   await rejects(revealConnectorSecret(w.env, 'user_mei', 'cn_missing'), 'NOT_FOUND')
   const { secret } = await revealConnectorSecret(w.env, 'user_mei', made.connector_id)

@@ -4,7 +4,6 @@ import { rejects, world, type Session } from '../harness.ts'
 import { sha256 } from '#core/util.ts'
 
 const w = await world()
-for (const p of [w.env.db.pool, w.admin]) p.on('error', () => {})      // the harness drops the database while pools are still closing
 w.env.evalLimits.maxCalls = 100_000; w.env.evalLimits.maxCostMinor = 100_000_000
 await w.join('ren', 'studio', ['member', 'maintainer'])          // qualified reviewer who wrote nothing
 const mei = await w.session('mei', 'claude_code', 'studio'), ren = await w.session('ren', 'codex', 'studio'), zhou = await w.session('zhou', 'codex', 'studio'), guild = await w.session('lin', 'claude_code', 'guild')

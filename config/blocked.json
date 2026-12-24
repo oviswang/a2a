@@ -1,0 +1,8 @@
+{
+  "C01": "Claude Code and Codex local command lines were probed with a stand-in model. Cloud and editor versions need live sessions under real accounts; Muse has no client or account available.",
+  "L01": "Needs two real people using their own Claude Code and Codex accounts.",
+  "L02": "Needs a real, authorized Muse channel. None is available.",
+  "L03": "Needs a pre-registered trial with real participants, authorized material and independent reviewers.",
+  "N28": "Needs a real handover: the original author leaves and a new person delivers unfamiliar work under blind review.",
+  "N29": "Needs the same task run by real people in existing tools, with accounts and time records."
+}

@@ -12,6 +12,8 @@ export interface ServiceConfig {
   /** Where people sign in. Undefined only when devLogin is on. */
   upstream: { issuer: string; clientId: string; clientSecret: string } | undefined
   objectStore: string
+  /** Set when objectStore is a bucket URL. */
+  objectKeys: { id: string; secret: string; region: string } | undefined
   exportHours: number
   evalLimits: { maxCalls: number; maxCostMinor: number }
   connectorMasterKey: string | undefined
@@ -75,14 +77,19 @@ export function loadConfig(e: Record<string, string | undefined> = process.env):
   } else if (!production) jwks = devJwks()
 
   const objectStore = production ? need('OBJECT_STORE') : get('OBJECT_STORE') ?? 'file:///tmp/a2a-objects'
-  if (objectStore && !objectStore.startsWith('file:///')) problems.push('OBJECT_STORE must be a file:/// directory')
+  let objectKeys: ServiceConfig['objectKeys']
+  if (objectStore && !objectStore.startsWith('file:///')) {
+    const u = url('OBJECT_STORE', objectStore)
+    if (u && !/^\/[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(u.pathname)) problems.push('OBJECT_STORE must be file:///directory or https://endpoint/bucket')
+    objectKeys = { id: need('OBJECT_STORE_KEY_ID'), secret: need('OBJECT_STORE_SECRET'), region: get('OBJECT_STORE_REGION') ?? 'auto' }
+  }
   const databaseUrl = need('DATABASE_URL'), exportHours = int('EXPORT_TTL', 24)
   if (exportHours < 1) problems.push('EXPORT_TTL must be at least 1 hour')
   const evalLimits = { maxCalls: int('EVAL_MAX_CALLS', 0), maxCostMinor: int('EVAL_MAX_COST_MINOR', 0) }
   const trustProxyHops = int('TRUST_PROXY_HOPS', 0)
 
   if (problems.length) throw new Error(`Refusing to start:\n- ${problems.join('\n- ')}`)
-  return { production, databaseUrl, port, appOrigin, mcpResource, upstream, objectStore, exportHours, evalLimits, connectorMasterKey, cookieKeys, jwks, devLogin, trustProxyHops, accessTokenSeconds: 900, limits: DEFAULT_LIMITS }
+  return { production, databaseUrl, port, appOrigin, mcpResource, upstream, objectStore, objectKeys, exportHours, evalLimits, connectorMasterKey, cookieKeys, jwks, devLogin, trustProxyHops, accessTokenSeconds: 900, limits: DEFAULT_LIMITS }
 }
 
 export function devJwks(): ServiceConfig['jwks'] {

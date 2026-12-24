@@ -102,7 +102,10 @@ export class World {
   }
   /** Superuser SQL for arranging or inspecting state. Never use it to make an assertion pass. */
   async sql<T = any>(text: string, params: unknown[] = []): Promise<T[]> { return (await this.admin.query(text, params)).rows }
-  get admin(): pg.Pool { return (this.#admin ??= new pg.Pool({ connectionString: this.url, max: 2 })) }
+  get admin(): pg.Pool {
+    // Dropping the database can cut a socket that is still closing; that is not a test failure.
+    return (this.#admin ??= new pg.Pool({ connectionString: this.url, max: 2 }).on('error', () => {}).on('connect', (c) => { c.on('error', () => {}) }))
+  }
   #admin: pg.Pool | undefined
   async close() { await this.env.db.close(); await this.#admin?.end() }
 }

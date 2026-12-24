@@ -1,19 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { rejects, Session, world as makeWorld, type World } from '../harness.ts'
+import { rejects, Session, world, type World } from '../harness.ts'
 import { decideBinding, viewBinding } from '#core/trusted.ts'
 import { newSecret, sha256 } from '#core/util.ts'
 import { challengeFor, contextTokenFor } from '#ops/identity.ts'
 
-// Teardown drops the database while pooled sockets are still closing; pg reports that as an error on each client.
-const world = async () => {
-  const w = await makeWorld(), seen = new WeakSet<object>()
-  for (const pool of [w.env.db.pool, w.admin]) pool.on('error', () => {}).on('acquire', (c) => { if (!seen.has(c)) { seen.add(c); c.on('error', () => {}) } })
-  return w
-}
 const conns = (s: Session) => s.principal.connectionId
 /** What the Companion does: select, person approves, redeem, derive the handle locally. */
-async function bind(w: World, s: Session, org_id: string) {
+async function bind(w: World, client: Session, org_id: string) {
+  const s = new Session(w, client.user, { userId: client.principal.userId, connectionId: conns(client) })       // a new window holds no handle yet
   const verifier = newSecret(), sel = await s.call('select_org', { org_id, challenge: challengeFor(verifier) })
   await decideBinding(w.env, s.user, sel.binding_id, 'approve')
   const redeemed = await s.call('redeem_context', { binding_id: sel.binding_id, verifier })
@@ -64,7 +59,7 @@ test('binding protocol: denied, expired and concurrent redemption', async () => 
 
 test('changing org needs a new session; a single-org connection is fixed', async () => {
   const w = await world(), lin = await w.connect('lin'), { window } = await bind(w, lin, 'studio')
-  const again = (org_id: string) => window.call('select_org', { org_id, challenge: challengeFor(newSecret()), current_handle_sha256: sha256(window.principal.contextToken!) })
+  const again = (org_id: string) => window.call('select_org', { org_id, challenge: challengeFor(newSecret()) })
   await rejects(again('guild'), 'NEW_SESSION_REQUIRED')
   assert.equal((await again('studio')).status, 'approval_required')
   await window.call('close_context')
@@ -76,6 +71,15 @@ test('changing org needs a new session; a single-org connection is fixed', async
   assert.deepEqual((await fixed.call('whoami')).connection.fixed_org, { org_id: 'studio', name: '工作室（演示）' })
   assert.equal((await fixed.call('close_context')).status, 'fixed_binding')
   assert.equal((await fixed.call('list_members')).org_name, '工作室（演示）')
+})
+
+test('closing one window cancels its own confirmations and leaves the other window of the same client alone', async () => {
+  const w = await world(), mei = await w.connect('mei'), { window: a } = await bind(w, mei, 'studio'), { window: b } = await bind(w, mei, 'studio')
+  const [mine, other] = [await a.call('invite_member', { email: 'a@demo.invalid' }), await b.call('invite_member', { email: 'b@demo.invalid' })]
+  assert.deepEqual([(await a.call('whoami')).session_org.org_id, (await mei.call('whoami')).session_org], ['studio', null])
+  await b.approve(other.intent_id); await a.call('close_context')
+  assert.equal((await w.sql('SELECT status FROM confirmations WHERE id=$1', [mine.intent_id]))[0].status, 'cancelled')
+  assert.equal((await b.call('invite_member', {}, { intentId: other.intent_id })).status, 'pending')
 })
 
 test('closing a session drops the temporary download links requested through that client in that org, and no others', async () => {

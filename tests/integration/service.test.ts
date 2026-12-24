@@ -21,7 +21,6 @@ import { world } from '../harness.ts'
 
 const w = await world(), s = await startTestService(w)
 after(() => s.close())
-{ const close = w.close.bind(w); w.close = async () => { await close(); await new Promise((r) => setTimeout(r, 100)) } }        // let sockets finish closing before the harness drops the database
 
 /** A session-mode token plus a handle bound to one org, arranged the way the Companion would end up with it. */
 async function bound(user: string, org: string) {

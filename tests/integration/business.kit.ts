@@ -2,17 +2,9 @@
 import assert from 'node:assert/strict'
 import { drainOutbox } from '#domain/worker.ts'
 import { ingestReceipt, revealConnectorSecret, signature } from '#domain/receipts.ts'
-import { world as plainWorld, type Session, type World } from '../harness.ts'
+import type { Session, World } from '../harness.ts'
 
-/**
- * world(), minus a race in its cleanup: pool.end() resolves before the sockets close, so DROP DATABASE
- * ... FORCE can still cut an idle connection, and an unheard pool error fails a test that already passed.
- */
-export async function world(): Promise<World> {
-  const w = await plainWorld()
-  for (const pool of [w.env.db.pool, w.admin]) pool.on('error', () => {})
-  return w
-}
+export { world } from '../harness.ts'
 
 export const FIELDS = ['event_id', 'project', 'delivery_id', 'revision', 'source_revision', 'status', 'review_ref']
 export const GRANT = { source: 'loomore', projects: { story: 'story-in-house' }, fields: FIELDS, purpose: '登记正式交付的验收结果', retention_days: 365, valid_until: '2027-06-01T00:00:00Z' }

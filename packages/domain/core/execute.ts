@@ -32,7 +32,7 @@ async function authorize(env: Env, tx: Tx, p: Principal, op: Op, requestId: stri
   }
   if (op.scope === 'user') {
     await tx.setScope({ user: p.userId, email: user['verified_email'] })
-    return finish(base, undefined as unknown as OrgScope)
+    return { ...withOrg(base, undefined as unknown as OrgScope), session: await liveSession(tx, p, conn, now) }
   }
 
   let orgId: string, membershipEpoch: number, contextId: string | null = null, trusted = false
@@ -54,10 +54,19 @@ async function authorize(env: Env, tx: Tx, p: Principal, op: Op, requestId: stri
   if (!(op.allow ?? ['member']).some((x) => permissions.has(x))) return fail('FORBIDDEN', '你在当前组织没有执行此操作的权限。')
   if (op.sensitive && !trusted) return fail('UNTRUSTED_SESSION', '当前客户端没有可信的会话隔离。请使用 A2A Companion 连接后再执行此操作。')
   if (op.write && m['writes_paused'] && !op.allowWhenPaused) return fail('UNAVAILABLE', '组织已暂停写入。')
-  return finish(base, { id: orgId, name: m['org_name'], alias: m['alias'], permissions, membershipEpoch, rightsEpoch: m['rights_epoch'], trusted, contextId })
+  return withOrg(base, { id: orgId, name: m['org_name'], alias: m['alias'], permissions, membershipEpoch, rightsEpoch: m['rights_epoch'], trusted, contextId })
 }
 
-function finish(base: Omit<Ctx, 'org' | 'audit' | 'enqueue'>, org: OrgScope): Ctx {
+/** A dead or foreign handle is simply no session here; org-scoped operations refuse it above. */
+async function liveSession(tx: Tx, p: Principal, conn: Record<string, any>, now: Date): Promise<Ctx['session']> {
+  if (!p.contextToken || conn['mode'] !== 'session') return undefined
+  const c = await tx.one(`SELECT c.id, c.org_id, o.name FROM contexts c JOIN memberships m ON m.org_id=c.org_id AND m.user_id=c.user_id AND m.status='active' AND m.epoch=c.membership_epoch JOIN orgs o ON o.id=c.org_id
+    WHERE c.token_hash=$1 AND c.user_id=$2 AND c.connection_id=$3 AND c.closed_at IS NULL AND c.expires_at>$4 AND c.connection_epoch=$5`, [sha256(p.contextToken), p.userId, p.connectionId, now, conn['epoch']])
+  return c && { contextId: c['id'], orgId: c['org_id'], orgName: c['name'] }
+}
+
+/** Gives a context its org together with that org's ledger and queue. */
+export function withOrg(base: Omit<Ctx, 'org' | 'audit' | 'enqueue'>, org: OrgScope): Ctx {
   const { tx, requestId } = base
   return {
     ...base, org,
@@ -77,9 +86,9 @@ export async function openConfirmation(ctx: Ctx, action: string, payload: unknow
   const id = newId('intent')
   const expires = new Date(ctx.now.getTime() + ttlMinutes * 60_000)
   const digest = digestOf({ action, org: ctx.org?.id ?? null, payload })
-  await ctx.tx.run(`INSERT INTO confirmations(id,org_id,user_id,connection_id,connection_epoch,membership_epoch,action,payload,preview,digest,expires_at)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-    [id, ctx.org?.id ?? null, ctx.user.id, ctx.connection.id, ctx.connection.epoch, ctx.org?.membershipEpoch ?? null, action, JSON.stringify(payload), JSON.stringify(preview), digest, expires])
+  await ctx.tx.run(`INSERT INTO confirmations(id,org_id,user_id,connection_id,connection_epoch,membership_epoch,action,payload,preview,digest,expires_at,context_id)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+    [id, ctx.org?.id ?? null, ctx.user.id, ctx.connection.id, ctx.connection.epoch, ctx.org?.membershipEpoch ?? null, action, JSON.stringify(payload), JSON.stringify(preview), digest, expires, ctx.org?.contextId ?? null])
   return { status: 'confirmation_required' as const, intent_id: id, digest, confirm_url: `${ctx.env.appOrigin}/confirm/${id}`, expires_at: expires.toISOString(), org: ctx.org?.name ?? null, preview }
 }
 

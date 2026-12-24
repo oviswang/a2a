@@ -1,22 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { rejects, world as open, type Session, type World } from '../harness.ts'
+import { rejects, world, type Session, type World } from '../harness.ts'
 import { overlaps } from '#domain/rules/subtitles.ts'
 import { capabilityState } from '#domain/capabilities/state.ts'
-import { capabilityJobs } from '#ops/capabilities.ts'
+import { drainOutbox } from '#domain/worker.ts'
 import type { Ctx } from '#core/types.ts'
 import type { AppError } from '#core/errors.ts'
 import { accept, applicability, complete, submit } from './assets-fixtures.ts'
 
 const CAP = 'subtitle-check', TASK = 'subtitle_check'
-
-/** The harness drops databases by force; without a listener the pools report their last connections as uncaught errors. */
-async function world(): Promise<World> {
-  const w = await open()
-  for (const pool of [w.env.db.pool, w.admin]) pool.on('error', () => {})
-  return w
-}
 
 /** studio plus two more maintainers who wrote nothing, and one member asked to review the candidate skill. */
 async function studio() {
@@ -371,17 +364,7 @@ test('two links that would only form a loop together cannot both be written', as
   assert.deepEqual(done.map((d) => (d.status === 'fulfilled' ? 'ok' : (d.reason as AppError).code)).sort(), ['CONFLICT', 'ok'])
 })
 
-/** The worker's own loop, limited to this module's topics. */
-async function runImpactJobs(w: World) {
-  for (const j of await w.sql(`SELECT * FROM outbox WHERE org_id='studio' AND status='queued' AND topic='impact.rebuild' ORDER BY id`)) {
-    await w.env.db.tx({ org: 'studio' }, async (tx) => {
-      await capabilityJobs[j.topic]!({ env: w.env, tx, org: 'studio', now: w.clock, key: j.event_key, payload: j.payload })
-      await tx.run(`UPDATE outbox SET status='done' WHERE org_id='studio' AND id=$1`, [j.id])
-    })
-  }
-}
-
-test('a required part expires while the queue is down: reads refuse at once, and the list is complete after recovery', async () => {
+test('[N11] a required part expires while the queue is down: reads refuse at once, and the list is complete after recovery', async () => {
   const { w, mei, kim, zhou } = await studio()
   await twoVersions(w, mei)
   await review(kim); await decide(mei)
@@ -391,14 +374,14 @@ test('a required part expires while the queue is down: reads refuse at once, and
   const live = await mei.call('list_affected', { ref: 'asset:knowledge@1' })
   assert.deepEqual([live.index_pending, live.recorded, live.blocking.map((b: any) => b.ref)], [true, [], [`capability:${CAP}@1`, `capability:${CAP}@2`]])
   assert.deepEqual(live.recommendations, [{ capability: `${CAP}@2`, task_scope: TASK, env_id: 'env-a', status: 'active' }])
-  await runImpactJobs(w)
+  await drainOutbox(w.env)
   const after = await mei.call('list_affected')
   assert.equal(after.index_pending, false)
   const lapsed = await w.sql(`SELECT 'asset:'||asset_id||'@'||revision AS ref FROM asset_versions WHERE org_id='studio' AND license_id='studio-internal-demo'`)
   assert.deepEqual(new Set(after.recorded.map((r: any) => r.ref)), new Set([...lapsed.map((l) => l.ref), `capability:${CAP}@1`, `capability:${CAP}@2`]))
   await w.sql(`UPDATE licenses SET valid_until=NULL WHERE org_id='studio'`)
   await w.sql(`INSERT INTO outbox(org_id,topic,event_key,payload) VALUES ('studio','impact.rebuild','k2','{"cause":"source_changed","ref":"knowledge@1"}')`)
-  await runImpactJobs(w)
+  await drainOutbox(w.env)
   assert.deepEqual((await mei.call('list_affected')).recorded.map((r: any) => [r.ref, r.cause]).sort(), [[`capability:${CAP}@1`, 'source_changed'], [`capability:${CAP}@2`, 'source_changed']], 'restored rights clear their rows; other causes are kept')
   await rejects(zhou.call('list_affected'), 'FORBIDDEN')
 })

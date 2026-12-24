@@ -16,7 +16,10 @@
     "typecheck": "tsc --noEmit",
     "dev": "node apps/service/main.ts",
     "migrate": "node scripts/migrate.ts up",
-    "test": "node --test --test-concurrency=4 'tests/**/*.test.ts' 'tests/**/*.test.mjs'"
+    "build:site": "node scripts/build-site.ts production dist/site",
+    "preview:site": "node scripts/build-site.ts preview dist/preview",
+    "check:deps": "node scripts/check-deps.ts",
+    "test": "node --test --test-concurrency=4 --test-timeout=120000 'tests/**/*.test.ts' 'tests/**/*.test.mjs'"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",

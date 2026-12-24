@@ -1,18 +1,13 @@
 /** Complete, acceptable content for each kind, and helpers to walk a proposal through. Synthetic. */
 import assert from 'node:assert/strict'
-import { world as bareWorld, type Session, type World } from '../harness.ts'
+import type { Session, World } from '../harness.ts'
 import type { Kind } from '#contracts/kinds.ts'
 
 type Obj = Record<string, any>
 export const LICENSE = 'studio-internal-demo'
 export const applicability = { task_kinds: ['subtitle_check'], languages: ['zh'], markets: ['demo'] }
 
-/** pg pools report idle connections dropped by the harness's DROP DATABASE … FORCE as uncaught errors unless someone listens. */
-export async function world(): Promise<World> {
-  const w = await bareWorld()
-  for (const pool of [w.env.db.pool, w.admin]) pool.on('error', () => {})
-  return w
-}
+export { world } from '../harness.ts'
 
 /** Records other modules own, which outcome, success and learning must be able to cite. */
 export async function arrangeRecords(w: World) {

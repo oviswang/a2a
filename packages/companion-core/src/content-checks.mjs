@@ -15,7 +15,7 @@ export function substantive(v) {
 
 const RULES = [
   ['private_key', /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
-  ['api_token', /\b(?:sk|pk|rk|ghp|gho|ghs|github_pat|xox[abpr]|glpat|AKIA|ASIA|AIza|pchy_sk)[-_A-Za-z0-9]{12,}/],
+  ['api_token', /\b(?:(?:sk|pk|rk)[-_]|(?:ghp|gho|ghs|github_pat|xox[abpr]|glpat|AKIA|ASIA|AIza|pchy_sk))[-_A-Za-z0-9]{12,}/],
   ['bearer_token', /\b(?:bearer|authorization)\s*[:=]?\s+[A-Za-z0-9._~+/-]{16,}/i],
   ['jwt', /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/],
   ['credential_assignment', /\b(?:password|passwd|secret|api[_-]?key|access[_-]?token|密码|口令|密钥)\s*[:=：]\s*\S{6,}/i],
