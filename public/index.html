@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>A2A.FUN</title>
+  <link rel="icon" href="data:," />
+  <style>
+    :root { color-scheme: light dark; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; font: 18px/1.6 system-ui, sans-serif; text-align: center; }
+    main { padding: 24px; }
+    h1 { margin: 0 0 12px; font-size: 32px; }
+    p { margin: 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>A2A.FUN</h1>
+    <p lang="zh-CN">旧版游戏已下线，新项目正在准备中。</p>
+    <p>The previous game has been retired. Something new is on the way.</p>
+  </main>
+  <script>
+    // Remove data left in this browser by the retired game.
+    for (const name of ["localStorage", "sessionStorage"]) {
+      try {
+        const store = window[name];
+        for (const key of Object.keys(store)) {
+          if (/^(globefly_|a2a_)/.test(key)) store.removeItem(key);
+        }
+      } catch {}
+    }
+  </script>
+</body>
+</html>
