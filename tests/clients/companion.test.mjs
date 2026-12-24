@@ -351,6 +351,28 @@ test('an expired token is refreshed once for several windows; a revoked one asks
   service.tokens.clear(); service.refresh.clear()
   assert.equal((await a.call('list_orgs')).code, 'LOGIN_REQUIRED')
 })
+test('a renewal the service is too busy for keeps the sign-in and the approved content; only a refused one ends it', async (t) => {
+  const service = await startStub(t), { s, home } = await signedIn(t, CLAUDE, { service, answers: yes(9) }), file = path.join(home, 'tokens.json')
+  await s.call('select_org', { org_id: 'studio' })
+  /** The next call has to renew first, whatever the token still says about itself. */
+  const expire = () => { const kept = JSON.parse(fs.readFileSync(file, 'utf8')); fs.writeFileSync(file, JSON.stringify({ ...kept, expires_at: 0 })); return kept.refresh_token }
+  const refresh = expire()
+  for (const [i, answer] of [{ status: 429, body: { error: 'slow_down' } }, { status: 503, body: {} }, { status: 403, body: null }, { status: 400, body: { error: 'temporarily_unavailable' } }, { status: 200, body: null }].entries()) {
+    service.tokenAnswer = answer
+    const r = await s.call('prepare_share', { ...SHARE, title: `第 ${i} 条` })
+    assert.deepEqual([r.code, !!r.draft_id], ['OFFLINE', true], JSON.stringify(answer))
+    assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).refresh_token, refresh)
+  }
+  service.tokenAnswer = null
+  assert.equal((await s.call('list_orgs')).organizations.length, 2, 'the same sign-in goes on')
+  for (const error of ['invalid_grant', 'invalid_client']) {
+    if (!fs.existsSync(file)) await s.signIn()
+    expire(); service.tokenAnswer = { status: error === 'invalid_client' ? 401 : 400, body: { error } }
+    assert.equal((await s.call('list_orgs')).code, 'LOGIN_REQUIRED')
+    assert.ok(!fs.existsSync(file), error)
+    service.tokenAnswer = null
+  }
+})
 test('forget everything and uninstall both end the grant and leave no file', async (t) => {
   for (const how of ['forget', 'uninstall']) {
     const { s, service, home, project } = await signedIn(t, CLAUDE, { answers: yes(9) })
@@ -610,6 +632,13 @@ test('approved content that the service refuses can still be kept, and is saved 
   assert.equal((await s.call('prepare_share', (await s.call('companion_preview', { draft_id: r.draft_id })).content)).status, 'confirmation_required')
   const keys = service.named('prepare_share').filter((q) => q.body.includes('第二条')).map((q) => q.headers['idempotency-key'])
   assert.ok(keys.length > 1 && new Set(keys).size === 1, 'the later attempt cannot count twice')
+  // An internal error is the service failing too, and it may have stored the content before it failed.
+  service.failWith = { op: 'prepare_share', code: 'INTERNAL', status: 500, message: '服务暂时出错。', retryable: false }
+  const third = { ...SHARE, title: '第三条' }, broken = await s.call('prepare_share', third)
+  assert.deepEqual([broken.code, !!broken.draft_id], ['INTERNAL', true]); assert.match(broken.message, /^服务暂时出错。内容已存为本地草稿，按未共享处理。刚才那次可能已经送达/)
+  await s.call('prepare_share', third)
+  const reused = service.named('prepare_share').filter((q) => q.body.includes('第三条')).map((q) => q.headers['idempotency-key'])
+  assert.deepEqual([reused.length, new Set(reused).size], [2, 1])
 })
 for (const [how, query, heading] of [['approving', { code: 'x' }, '授权已完成'], ['refusing', { error: 'access_denied' }, '没有完成授权']]) test(`after ${how}, the browser shows a page that says what happened and where to go`, async (t) => {
   const service = await startStub(t), s = openSession(t, { home: tempDir(t), project: tempDir(t), service }), q = new URL((await s.call('companion_connect')).login_url).searchParams

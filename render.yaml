@@ -23,10 +23,15 @@ services:
       - { key: APP_ORIGIN, value: https://api.a2a.fun }
       - { key: TRUST_PROXY_HOPS, value: "1" }
       - { key: EXPORT_TTL, value: "24" }
+      - { key: CONFIRM_TTL_MINUTES, value: "10" }
+      - { key: DOWNLOAD_TTL_MINUTES, value: "5" }
+      - { key: MAX_ORGS_PER_PERSON, value: "5" }
       - { key: EVAL_MAX_CALLS, value: "0" }
       - { key: EVAL_MAX_COST_MINOR, value: "0" }
       - { key: CONNECTOR_MASTER_KEY, generateValue: true }
       - { key: COOKIE_KEYS, generateValue: true }
+      # Who may create organizations. The operator decides it in the dashboard: open, closed, or approved emails and domains.
+      - { key: ORG_CREATION, sync: false }
       # Entered by hand in the dashboard. None of these belong in the repository.
       # DATABASE_URL is the login printed by scripts/service-login.ts, never the owner a2a_admin that Render shows:
       # the owner could switch row level security off, and the service refuses to start with it.

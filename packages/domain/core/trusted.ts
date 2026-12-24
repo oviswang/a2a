@@ -5,8 +5,13 @@
 import type { Env } from './types.ts'
 import { fail, notFound } from './errors.ts'
 import type { Tx, Row } from './db.ts'
+import { OWNERS_ONLY } from './execute.ts'
 
 export type Decision = 'approve' | 'deny'
+
+/** While an organization lets only owners in, its previews and approvals are closed to everyone else here too. */
+const shutOut = async (tx: Tx, userId: string, orgId: string | null): Promise<boolean> => !!orgId && !!await tx.one(
+  `SELECT 1 FROM orgs o WHERE o.id=$1 AND o.access_paused AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.org_id=o.id AND m.user_id=$2 AND m.status='active' AND 'owner'=ANY(m.permissions))`, [orgId, userId])
 
 export async function viewConfirmation(env: Env, userId: string, id: string) {
   return env.db.tx({ user: userId }, async (tx) => {
@@ -15,9 +20,9 @@ export async function viewConfirmation(env: Env, userId: string, id: string) {
     const conn = await tx.one('SELECT client_kind FROM connections WHERE id=$1', [c['connection_id']])
     const org = c['org_id'] ? await tx.one('SELECT name, rights_epoch FROM orgs WHERE id=$1', [c['org_id']]) : undefined
     // Rights narrowed since the preview was made: it may show what this person can no longer read.
-    const stale = !!c['org_id'] && c['rights_epoch'] !== org?.['rights_epoch']
+    const stale = !!c['org_id'] && c['rights_epoch'] !== org?.['rights_epoch'], paused = await shutOut(tx, userId, c['org_id'])
     return { id, action: c['action'] as string, org: (org?.['name'] ?? null) as string | null, client: conn?.['client_kind'] as string,
-      stale, preview: stale ? null : c['preview'] as Record<string, unknown> | null, digest: c['digest'] as string, status: c['status'] as string, expiresAt: c['expires_at'] as Date }
+      stale, paused, preview: stale || paused ? null : c['preview'] as Record<string, unknown> | null, digest: c['digest'] as string, status: c['status'] as string, expiresAt: c['expires_at'] as Date }
   })
 }
 
@@ -33,6 +38,7 @@ export async function decideConfirmation(env: Env, userId: string, id: string, d
       return { status: 'denied' }
     }
     await liveAccess(tx, userId, c['connection_id'], c['connection_epoch'], c['org_id'], c['membership_epoch'])
+    if (await shutOut(tx, userId, c['org_id'])) return fail('UNAVAILABLE', OWNERS_ONLY)
     await tx.run(`UPDATE confirmations SET status='confirmed', confirmed_at=$2 WHERE id=$1`, [id, env.now()])
     return { status: 'confirmed' }
   })

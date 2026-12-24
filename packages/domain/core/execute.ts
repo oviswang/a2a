@@ -53,7 +53,7 @@ async function authorize(env: Env, tx: Tx, p: Principal, op: Op, requestId: stri
      WHERE m.org_id=$1 AND m.user_id=$2`, [orgId, p.userId])
   if (!m || m['status'] !== 'active' || m['epoch'] !== membershipEpoch) return fail('ORG_NOT_SELECTED', ENDED)
   const permissions = new Set<Permission>(m['permissions'])
-  if (m['access_paused'] && !permissions.has('owner')) return fail('UNAVAILABLE', '组织正在核对成员和授权，暂时只有所有者可以进入。')
+  if (m['access_paused'] && !permissions.has('owner')) return fail('UNAVAILABLE', OWNERS_ONLY)
   if (!(op.allow ?? ['member']).some((x) => permissions.has(x))) return fail('FORBIDDEN', '你在当前组织没有执行此操作的权限。')
   if (op.sensitive && !trusted) return fail('UNTRUSTED_SESSION', '当前客户端没有可信的会话隔离。请使用 A2A Companion 连接后再执行此操作。')
   if (op.write && m['writes_paused'] && !op.allowWhenPaused) return fail('UNAVAILABLE', '组织已暂停写入。')
@@ -73,6 +73,7 @@ async function stillAllowed({ tx, connection, user, org }: Ctx): Promise<void> {
   if (org && !await tx.one(live('memberships', 'org_id=$1 AND user_id=$2'), [org.id, user.id, org.membershipEpoch])) fail('ORG_NOT_SELECTED', ENDED)
 }
 const ENDED = '你在该组织的访问已结束，请新开会话重新选择。'
+export const OWNERS_ONLY = '组织正在核对成员和授权，暂时只有所有者可以进入。'
 
 /** A dead or foreign handle is simply no session here; org-scoped operations refuse it above. */
 async function liveSession(tx: Tx, p: Principal, conn: Record<string, any>, now: Date): Promise<Ctx['session']> {

@@ -28,6 +28,10 @@ export interface Env {
   evalLimits: { maxCalls: number; maxCostMinor: number }   // 0 = no live evaluation allowed
   /** Bytes one org may store before its ordinary writes are refused. Undefined or 0: no limit. */
   storageLimit?: number
+  /** Who may create organizations: anyone signed in ('open' or undefined), or only these verified emails or whole domains. An empty list closes it. */
+  orgCreation?: 'open' | string[]
+  /** Active organizations one person may have created. Undefined: 5. */
+  maxOrgsPerPerson?: number
   ttl: { contextHours: number; confirmMinutes: number; ticketMinutes: number; exportHours: number }
   /** Contributor counts stay hidden below this many distinct reusers. */
   disclosureFloor: number

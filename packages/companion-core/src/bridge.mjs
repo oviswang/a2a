@@ -347,12 +347,12 @@ export class Bridge {
     }
     try {
       const r = await this.#send(name, args, undefined, org)
-      if (r.isError && r.structuredContent.retryable) return unsent({ code: r.structuredContent.code, message: `${r.structuredContent.message}${SAVED}` })
+      if (r.isError && failing(r.structuredContent)) return unsent({ code: r.structuredContent.code, message: `${r.structuredContent.message}${r.structuredContent.code === 'INTERNAL' ? UNSURE : SAVED}` })
       if (!r.isError) { this.#dropPreview(digest); this.ws.dropDrafts(...drawer, (d) => d.digest === digest) }
       return r                                                    // refused: the preview stays, so it can still be kept here
     } catch (e) {
       if (!(e instanceof Offline)) throw e
-      return unsent({ code: 'OFFLINE', message: `现在连不上 A2A.FUN。${SAVED}` })
+      return unsent({ code: 'OFFLINE', message: `现在连不上 A2A.FUN。${UNSURE}` })
     }
   }
   async #send(name, args, intentId, org) {
@@ -360,7 +360,7 @@ export class Bridge {
     const key = this.#keys.get(digest) ?? (intentId === undefined ? randomId('key') : sha256url(`${name}:${intentId}`))
     this.#keys.set(digest, key)
     const r = await this.remote.op(name, args, { key, intentId, org })
-    if (!r.body.retryable) this.#keys.delete(digest)                // answered: the next identical call is a new one
+    if (!failing(r.body)) this.#keys.delete(digest)                 // answered: the next identical call is a new one
     if (org && (r.body.code === 'NEW_SESSION_REQUIRED' || (r.body.code === 'ORG_NOT_SELECTED' && !org.fixed))) this.#lose()
     return result(r.body, !r.ok)
   }
@@ -462,6 +462,10 @@ const visible = (v) => spellOut(typeof v === 'string' ? JSON.stringify(v).slice(
 const seenBy = (person, orgId) => JSON.stringify([person, orgId])
 const NO_TOOL = '没有这个工具。'
 const SAVED = '内容已存为本地草稿，未共享。恢复后不会自动发送，需要你重新预览并确认。'
+// No clear answer came back, so the service may have stored it. The draft keeps its key, so sending again counts once.
+const UNSURE = '内容已存为本地草稿，按未共享处理。刚才那次可能已经送达，再次发送不会重复计入。恢复后不会自动发送，需要你重新预览并确认。'
+/** The service did not get to answer, or failed on its own side: the content may or may not have arrived. */
+const failing = (body) => body.retryable || body.code === 'INTERNAL'
 const digestOf = (name, args) => sha256url(canonical({ name, args }))
 const PURPOSE = { discover_candidates: '在该组织内查重', ...Object.fromEntries(['prepare_share', 'propose_change'].map((n) => [n, '生成提交前预览，还需要你在安全页面确认才会提交'])) }
 const sendText = (name, args, org, tool) => `把下面的内容发给「${visible(org?.name ?? 'A2A.FUN')}」？\n用途：${PURPOSE[name] ?? `${visible(tool?.title ?? name)}。同意后由对方直接处理`}\n只会发送这里列出的内容：\n\n${visible(args)}\n\n拒绝则只留在本机，不会通知任何人。`

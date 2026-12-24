@@ -99,13 +99,21 @@ export function describe(v: unknown, key = ''): Html {
     if (!rows.length) return muted('无')
     return html`<dl>${rows.map(([k, x]) => html`<dt>${label(k, own(COUNTED, key))}</dt><dd>${describe(x, k)}</dd>`)}</dl>`
   }
-  const s = own(own(WORDS, key) ?? {}, String(v)) ?? (typeof v === 'string' && INSTANT.test(v) && !Number.isNaN(Date.parse(v)) ? when(new Date(v)) : String(v))
+  const s = own(own(WORDS, key) ?? {}, String(v)) ?? (typeof v === 'string' ? instant(v) : undefined) ?? String(v)
   return s.includes('\n') ? html`<pre>${s}</pre>` : html`${s}`
 }
 
-const INSTANT = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/
-const clock = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', dateStyle: 'medium', timeStyle: 'short' })
-export const when = (d: Date): string => `${clock.format(d)}（北京时间）`
+const clock = (timeStyle: 'short' | 'medium') => new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', dateStyle: 'medium', timeStyle })
+const MINUTES = clock('short'), SECONDS = clock('medium')
+export const when = (d: Date, format = MINUTES): string => `${format.format(d)}（北京时间）`
+// Fractions of a second would be lost, and old local times are ambiguous, so those stay as written.
+const INSTANT = /^(2\d{3}-\d\d-\d\dT\d\d:\d\d)(?::(\d\d)(?:\.0+)?)?(?:Z|[+-]\d\d:\d\d)$/
+/** The same time in the reader's words, or undefined where that would change it: 30 February must not become 2 March. */
+function instant(v: string): string | undefined {
+  const [, local, seconds = '00'] = INSTANT.exec(v) ?? [], written = `${local}:${seconds}.000Z`, d = new Date(v)
+  if (!local || Number.isNaN(+d) || Number.isNaN(Date.parse(written)) || new Date(written).toISOString() !== written) return undefined
+  return when(d, seconds === '00' ? MINUTES : SECONDS)
+}
 
 export const CSS = `:root{--ink:#101110;--lime:#cafa70;--paper:#fafaf7;--line:#34372f;--soft:#a9ada1}
 *{box-sizing:border-box}

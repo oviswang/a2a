@@ -17,11 +17,12 @@ const REVIEWER = `EXISTS (SELECT 1 FROM memberships r WHERE r.org_id=s.org_id AN
 const BASE = (right: 'can_see' | 'can_review') => `(s.asset_id,s.base_revision) IN (SELECT asset_id, revision FROM asset_access($1,$3,$4) WHERE ${right})`
 /**
  * Submitter; the designated reviewer, who must still be allowed to review somebody else's restricted
- * revision it rests on; and maintainers. A restricted proposal shows only to the
- * maintainer of that asset, and, when no reviewer is left, to the others unless it rests on somebody
- * else's restricted revision that they cannot see. Restricted ones never show in untrusted sessions.
+ * revision it rests on; and maintainers. A restricted proposal, and one that would open a restricted
+ * revision to everyone though its submitter may no longer decide that, shows only to the maintainer
+ * of that asset, and, when no reviewer is left, to the others unless it rests on somebody else's
+ * restricted revision that they cannot see. Restricted ones never show in untrusted sessions.
  */
-const VISIBLE = `s.org_id=app_org() AND ($3 OR s.audience='org') AND (s.submitter_id=$1 OR (s.reviewer_id=$1 AND ${REVIEWER} AND (${FREE_CHOICE} OR ${BASE('can_review')})) OR ($2 AND (s.audience='org'
+const VISIBLE = `s.org_id=app_org() AND ($3 OR s.audience='org') AND (s.submitter_id=$1 OR (s.reviewer_id=$1 AND ${REVIEWER} AND (${FREE_CHOICE} OR ${BASE('can_review')})) OR ($2 AND ((s.audience='org' AND ${FREE_CHOICE})
   OR EXISTS (SELECT 1 FROM assets a WHERE a.org_id=s.org_id AND a.asset_id=s.asset_id AND a.maintainer_id=$1 AND s.base_revision>0)
   OR (NOT ${REVIEWER} AND (${OWN_WORK} OR ${BASE('can_see')})))))`
 const who = (ctx: Ctx): unknown[] => [ctx.user.id, isKeeper(ctx), ctx.org.trusted, ctx.now]
@@ -127,6 +128,8 @@ async function accept(ctx: Ctx, s: Row): Promise<{ revision: number; conflicts: 
   if (kind === 'knowledge') await ctx.tx.lock(`knowledge:${ctx.org.id}`)      // two contradicting facts must not miss each other
   const last = (await ctx.tx.one(`SELECT max(revision) AS revision, max(revision) FILTER (WHERE status IN ('verified','retired')) AS approved FROM asset_versions WHERE org_id=$1 AND asset_id=$2`, [ctx.org.id, id]))!
   if (!last['revision'] !== (s['base_revision'] === 0) || (last['approved'] ?? 0) > s['base_revision']) return fail('BASELINE_CONFLICT', '提交后基线已更新，请退回并基于新版本重新提交。')
+  // Opening a restricted revision to everyone needs somebody who may decide that now, not only when it was proposed.
+  if (s['audience'] === 'org' && s['base_revision'] > 0 && !await maintains(ctx, 'asset', id) && await passOn(ctx, s['submitter_id'], id, s['base_revision'], [])) return fail('FORBIDDEN', '提交人已无权扩大原版本的可见范围，请由这项资产的维护人处理。')
   const revision: number = (last['revision'] ?? 0) + 1, access = s['audience'] === 'restricted' ? await audience(ctx, s, c.reader_ids) : null
   if (revision === 1) await ctx.tx.run('INSERT INTO assets(org_id,asset_id,kind,maintainer_id,created_at) VALUES ($1,$2,$3,$4,$5)', [ctx.org.id, id, kind, isKeeper(ctx) ? ctx.user.id : s['submitter_id'], ctx.now])
   await ctx.tx.run(

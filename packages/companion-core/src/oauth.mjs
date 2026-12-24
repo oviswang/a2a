@@ -5,7 +5,7 @@
 import http from 'node:http'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { sha256url } from './state.mjs'
-import { Egress, serviceUrl } from './egress.mjs'
+import { Egress, Offline, serviceUrl } from './egress.mjs'
 
 // Without a2a:session the person picks one fixed org while signing in, and the service treats it as restricted.
 export const SCOPE = { session: 'a2a a2a:session', single_org: 'a2a' }
@@ -107,8 +107,9 @@ export class Login {
       if (usable(t)) return t.access_token
       if (!t?.refresh_token) throw new LoginRequired()
       const r = await this.egress.send(t.token_endpoint, form({ grant_type: 'refresh_token', refresh_token: t.refresh_token, client_id: t.client_id, resource: t.resource }), { what: '续期登录' })
-      if (r.status >= 500) throw Object.assign(new Error('unavailable'), { code: 'OFFLINE' })
-      if (r.status !== 200) { this.state.remove(this.file); throw new LoginRequired() }
+      // Only this answer means the sign-in is over. A busy service or a proxy in between says nothing about it.
+      if ([400, 401].includes(r.status) && ['invalid_grant', 'invalid_client'].includes(r.body?.error)) { this.state.remove(this.file); throw new LoginRequired() }
+      if (r.status !== 200 || !r.body?.access_token) throw new Offline()
       this.#keep(r, t)
       return this.tokens.access_token
     })

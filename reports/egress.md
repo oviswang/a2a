@@ -9,7 +9,9 @@
 | 路径 | 发出什么 | 默认 | 环境 | 证据 | 复核人 |
 |---|---|---|---|---|---|
 | 个人端 → 组织服务：查找和读取 | 查找词、编号 | 登录并选定组织后，本人开口才发 | 本机，替身服务 | `reports/evidence/egress.txt`（C02、C05） | 待指定 |
-| 个人端 → 组织服务：分享和反馈 | 本人看过全文并批准的那一份 | 关。每次单独批准 | 本机，替身服务 | `reports/evidence/egress.txt`（C07、C10、K06、A01） | 待指定 |
+| 个人端 → 组织服务：登录和会话 | 客户端名称、登录参数、令牌、所选组织的编号，不含工作内容 | 本人要求登录后才发。之后续期登录、选择组织、关闭会话时发送 | 本机，替身服务 | `tests/clients/companion.test.mjs` | 待指定 |
+| 个人端 → 组织服务：在安全页面确认的操作 | 完整草稿，**本机不弹框，批准之前就已发出并存下**。见下节 | 选定组织后，本人开口才发 | 本机，替身服务 | `tests/clients/companion.test.mjs` | 待指定 |
+| 个人端 → 组织服务：分享、反馈和其他写入 | 本人看过全文并批准的那一份。只引用已有编号的操作直接发出，不含正文 | 关。每次单独批准 | 本机，替身服务 | `reports/evidence/egress.txt`（C07、C10、K06、A01） | 待指定 |
 | 个人端 → 组织服务：远端查重 | 本人批准的摘要 | 关。单独批准 | 本机，替身服务 | `reports/evidence/egress.txt`（N04） | 待指定 |
 | 个人端：本地提醒 | 不发送 | 关。按项目启用 | 本机 | `reports/evidence/egress.txt`（C03、C04、C09） | 待指定 |
 | 业务系统 → 组织服务 | 白名单内的交付字段 | 关。所有者批准并单独打开自动归档 | 本机，虚构事件 | `reports/evidence/receipts.txt`（C12、C16） | 待指定 |
@@ -21,6 +23,23 @@
 | 组织服务 → 运行日志 | 名称、代码、编号，不含内容 | 开 | 本机 | `tests/integration/service.test.ts` | 待指定 |
 | 官网 → 其他网站 | 不发送。页面安全规则只允许连接本站 | 关 | 本机 | `vercel.json`、`tests/clients/site.test.ts` | 待指定 |
 | 操作人 → 备份文件 | **所有组织的明文内容** | 手动 | 本机，虚构数据 | `reports/evidence/backup-demo.txt` | 待指定 |
+
+## 批准之前就发出的草稿
+
+下列操作总要在安全页面确认。本机只做敏感内容检查，不先显示全文；草稿直接发给服务，由本人在安全页面看全文并决定。批准之前它不生效，其他成员看不到。
+
+| 操作 | 草稿里可能有的文字 |
+|---|---|
+| 创建组织 `create_org`、邀请成员 `invite_member` | 组织名称、对方邮箱 |
+| 调整或移除成员 `set_member_permissions`、`remove_member` | 只有编号和权限 |
+| 授予访问权限 `grant_access` | 用途 |
+| 记录评审 `record_review`、裁定分歧 `adjudicate` | 理由；每个用例的预期、实际和说明 |
+| 批准版本 `approve_version`、更改推荐版本 `set_default` | 理由 |
+| 核实模型环境 `verify_environment` | 核实方式和依据编号 |
+| 批准业务连接 `create_connector`、导入业务文件 `import_commit` | 项目对应、用途；导入只有编号 |
+| 导出 `request_export`、注销组织 `request_org_closure` | 只有范围和选项 |
+
+拒绝后，草稿和预览立即清除。没有处理的，过期后约一分钟内清除；有效期默认 10 分钟（`CONFIRM_TTL_MINUTES`）。批准后，内容按该操作正常保存。
 
 ## 没有的路径
 

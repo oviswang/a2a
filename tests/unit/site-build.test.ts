@@ -4,7 +4,7 @@ import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSyn
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { test } from 'node:test'
-import { ROOT, buildSite, tempDir, vercel } from '../clients/site.kit.ts'
+import { ROOT, buildSite, loadPlaywright, tempDir, vercel } from '../clients/site.kit.ts'
 
 const REAL = 'https://mcp.a2a.fun/mcp'
 const page = (dir: string): string => readFileSync(join(dir, 'index.html'), 'utf8')
@@ -141,6 +141,12 @@ test('no published page needs inline code or styles, and the policy forbids them
   assert.ok(header('/(.*)', 'Referrer-Policy'))
   assert.equal(header('/sw.js', 'Cache-Control'), 'no-cache')
   assert.deepEqual(vercel.redirects, [{ source: '/guide.html', destination: '/', permanent: false }])
+})
+
+test('without a browser the page tests fail and say what to do, instead of passing with nothing checked', () => {
+  assert.throws(() => loadPlaywright(() => { throw new Error('Cannot find module') }), /not installed.*README\.md.*SKIP_BROWSER=1/)
+  const run = (skip: string) => spawnSync(process.execPath, ['--test', '--test-reporter=tap', join(ROOT, 'tests/clients/site.test.ts')], { cwd: ROOT, encoding: 'utf8', env: { PATH: process.env['PATH'], SKIP_BROWSER: skip } })
+  const skipped = run('1'); assert.equal(skipped.status, 0); assert.match(skipped.stdout, /# SKIP SKIP_BROWSER=1/); assert.match(skipped.stdout, /^# pass 0$/m)
 })
 
 test('sizes stay in budget and the kit scripts are shipped unchanged', () => {

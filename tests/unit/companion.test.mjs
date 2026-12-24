@@ -238,6 +238,13 @@ test('waiting for an approval is one line with a count in the list of what was s
   await send('redeem_context', '1'); await send('context_status', '12345')
   assert.deepEqual(e.sent.map((x) => [x.what, x.times, x.bytes]), [['search_assets', undefined, 1], ['search_assets', undefined, 1], ['context_status', 150, 750], ['redeem_context', undefined, 1], ['context_status', undefined, 5]])
 })
+test('content sent again because no answer came is counted each time it leaves', async () => {
+  let n = 0
+  const e = new Egress({ resource: 'https://service.test/mcp', fetch: async () => { if (++n % 3 === 1) throw new Error('dropped'); return new Response('{}', { status: n % 3 === 2 ? 503 : 200 }) } })
+  for (const what of ['prepare_share', 'context_status', 'context_status']) await e.send('https://service.test/', { body: '12345' }, { what }, 2)
+  assert.equal(n, 9)
+  assert.deepEqual(e.sent.map((x) => [x.what, x.times, x.bytes]), [['prepare_share', 3, 15], ['context_status', 6, 30]])
+})
 test('network errors carry no detail, plain http is refused, and a retry repeats the same request', async () => {
   assert.throws(() => new Egress({ resource: 'http://example.org/mcp' }))
   const seen = []

@@ -32,7 +32,7 @@ const ORGS = { studio: 'Studio', guild: 'Guild' }
 
 /** Behaves like apps/service as far as the bridge can see. `requests` holds method, url, headers and body as received; `fixedOrg` applies to the next sign-in. */
 export async function startStub(t, { fixedOrg = null } = {}) {
-  const s = { requests: [], down: false, dropAfter: null, bindings: new Map(), contexts: new Map(), tokens: new Map(), refresh: new Map(), clients: [], proposals: [], stored: [], results: new Map(), autoApprove: true, revoked: [], names: { ...ORGS }, person: 'lin', failWith: null, fixedOrg }
+  const s = { requests: [], down: false, dropAfter: null, bindings: new Map(), contexts: new Map(), tokens: new Map(), refresh: new Map(), clients: [], proposals: [], stored: [], results: new Map(), autoApprove: true, revoked: [], names: { ...ORGS }, person: 'lin', failWith: null, tokenAnswer: null, fixedOrg }
   const issue = (as = { fixed: s.fixedOrg, person: s.person }) => { const a = randomBytes(12).toString('hex'), r = randomBytes(12).toString('hex'); s.tokens.set(a, as); s.refresh.set(r, a); return { access_token: a, refresh_token: r, token_type: 'Bearer', expires_in: s.expiresIn ?? 3600 } }
   const codes = new Map()
   const ops = {
@@ -60,6 +60,7 @@ export async function startStub(t, { fixedOrg = null } = {}) {
     if (url.pathname === '/oauth/register') { s.clients.push(JSON.parse(body)); return json({ client_id: `c${s.clients.length}` }, 201) }
     if (url.pathname === '/oauth/revoke') { const r = new URLSearchParams(body).get('token'); s.tokens.delete(s.refresh.get(r)); s.refresh.delete(r); s.revoked.push(r); return json({}) }
     if (url.pathname === '/oauth/token') {
+      if (s.tokenAnswer) return json(s.tokenAnswer.body, s.tokenAnswer.status)
       const f = new URLSearchParams(body)
       if (f.get('grant_type') === 'refresh_token') { const a = s.refresh.get(f.get('refresh_token')); if (!a) return json({ error: 'invalid_grant' }, 400); s.refresh.delete(f.get('refresh_token')); const as = s.tokens.get(a); s.tokens.delete(a); return json(issue(as)) }
       const c = codes.get(f.get('code'))

@@ -37,6 +37,7 @@ async function connect(service: TestService, user: string, name: string, choice:
   await first.finishAuth(back.searchParams.get('code')!)
   const client = new Client({ name, version: '1' })
   await client.connect(new StreamableHTTPClientTransport(url, { authProvider: auth }) as never)
+  await client.listTools()                    // from here on the SDK refuses a result that does not match the tool's output schema
   /** Writes get a fresh key, as a careful client would send; pass idempotency_key yourself to test it. */
   const call = async (tool: string, given: Record<string, unknown> = {}) => { const args = allOps.find((o) => o.name === tool)?.write ? { idempotency_key: newSecret(), ...given } : given; const r = await client.callTool({ name: tool, arguments: args }); return { isError: !!r.isError, ...(r.structuredContent as Record<string, any>) } as Record<string, any> }
   return { auth, client, call, token: () => auth.saved!.access_token }

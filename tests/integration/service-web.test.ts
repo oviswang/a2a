@@ -114,6 +114,10 @@ test('previews use the words of the person who approves, not our codes', () => {
   for (const part of ['全部可以导出的内容', '技能', '没有同意导出的反馈', 'brand_new_code', '没有可以计算的数据']) assert.ok(out.includes(part), part)
   assert.ok(describe({ valid_from: '2026-12-10T00:00:00+08:00', note: '改于 2026-12-10T00:00:00+08:00' }).text.match(/2026年12月10日 00:00（北京时间）.*改于 2026-12-10T00:00:00\+08:00/))
   assert.ok(describe({ input_schema: { type: 'array', note: '<b>' } }).text.includes(esc('{"type":"array","note":"<b>"}')))
+  // Two different times never read the same, and a date that does not exist is not turned into another one.
+  const times = describe({ diff: [{ field: 'license.valid_until', before: '2027-12-31T15:59:00.000Z', after: '2027-12-31T15:59:59.000Z' }] }).text
+  assert.match(times, /2027年12月31日 23:59（北京时间） 改为 2027年12月31日 23:59:59（北京时间）/)
+  for (const odd of ['2026-02-30T00:00:00Z', '2026-12-31T24:00:00Z', '2026-12-10T00:00:00.500Z', '2026-12-10T00:00:00+99:00']) assert.ok(describe({ valid_from: odd }).text.includes(`<dd>${esc(odd)}</dd>`), odd)
   // New content is listed once. A change keeps its differences.
   const diff = [{ field: 'title', before: null, after: 'T' }]
   assert.doesNotMatch(describe(forPage('commit_share', { base_ref: null, title: 'T', diff })).text, /新增：/)
@@ -138,6 +142,22 @@ test('nobody meets a dead end: front page, missing pages, wrong account, late ap
   await w.sql(`UPDATE confirmations SET expires_at=$2 WHERE id=$1`, [p.id, new Date(w.clock.getTime() - 1000)])
   const late = await lin.submit(page, { decision: 'approve' })
   assert.match(late.text, /没有执行：这个请求已过期/); assert.doesNotMatch(late.text, /已拒绝，/)
+})
+
+test('an approval nobody used in time no longer sends the person back to continue', async () => {
+  const p = await pending('lin'), c = await w.connect('lin'), bind = `/bind/${(await c.call('select_org', { org_id: 'studio', challenge: 'A'.repeat(43) })).binding_id}`, b = s.browser('lin')
+  for (const path of [p.path, bind]) { await s.approvePage('lin', s.origin + path); assert.match((await b.open(path)).text, /已(确认|同意)。请回到你的智能体继续/) }
+  w.advance(11)
+  for (const path of [p.path, bind]) { const { text } = await b.open(path); assert.match(text, /已过期，没有执行任何操作/, path); assert.doesNotMatch(text, /继续/) }
+})
+
+test('while an organization is paused for a check, the page of a member says why it shows nothing', async () => {
+  const mei = await w.session('mei', 'codex', 'studio'), kim = 'zhou', ask = await mei.call('invite_member', { email: 'paused-guest@demo.invalid' })
+  await w.sql(`UPDATE confirmations SET user_id='user_zhou', connection_id=$2 WHERE id=$1`, [ask.intent_id, (await w.connect(kim)).principal.connectionId])
+  const b = s.browser(kim), path = `/confirm/${ask.intent_id}`
+  assert.match((await b.signedIn(await b.open(path), kim)).text, /paused-guest/)
+  await w.sql(`UPDATE orgs SET access_paused=true WHERE id='studio'`)
+  try { const { text } = await b.open(path); assert.match(text, /暂时只有所有者可以进入/); assert.doesNotMatch(text, /paused-guest|value="approve"/) } finally { await w.sql(`UPDATE orgs SET access_paused=false WHERE id='studio'`) }
 })
 
 test('binding page: approve and deny, for the right person only', async () => {

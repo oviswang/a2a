@@ -175,8 +175,10 @@ const correctionSummary = defineOp({
     const from = new Date(i.from), until = new Date(i.until)
     if (from >= until) fail('INVALID', '开始时间必须早于结束时间。')
     // Restricted suggestions belong to their reviewer; even their number would tell other maintainers that they exist.
-    const n = (await ctx.tx.one(`SELECT count(*) FILTER (WHERE status='submitted') AS pending, count(*) FILTER (WHERE status='withdrawn') AS withdrawn, count(*) FILTER (WHERE status='accepted') AS accepted,
-        count(*) FILTER (WHERE status IN ('returned','rejected')) AS refused, count(*) FILTER (WHERE status IN ('returned','rejected') AND reason_code='wrong') AS wrong, count(*) FILTER (WHERE status IN ('returned','rejected') AND reason_code IS NULL) AS uncoded
+    // Withdrawing a suggestion after it was returned does not undo that decision: its reason code stays.
+    const refused = `(status IN ('returned','rejected') OR (status='withdrawn' AND reason_code IS NOT NULL))`
+    const n = (await ctx.tx.one(`SELECT count(*) FILTER (WHERE status='submitted') AS pending, count(*) FILTER (WHERE status='withdrawn' AND reason_code IS NULL) AS withdrawn, count(*) FILTER (WHERE status='accepted') AS accepted,
+        count(*) FILTER (WHERE ${refused}) AS refused, count(*) FILTER (WHERE ${refused} AND reason_code='wrong') AS wrong, count(*) FILTER (WHERE ${refused} AND reason_code IS NULL) AS uncoded
       FROM submissions WHERE org_id=app_org() AND purpose='change' AND audience='org' AND submitted_at>=$1 AND submitted_at<$2`, [from, until]))!
     const reviewed = n['accepted'] + n['refused'], rate = (x: number) => (reviewed ? x / reviewed : null)
     return { window: { from: from.toISOString(), until: until.toISOString(), closed: until <= ctx.now }, reviewed, pending: n['pending'], withdrawn: n['withdrawn'],

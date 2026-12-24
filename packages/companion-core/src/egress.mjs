@@ -26,11 +26,14 @@ export class Egress {
   }
   /** @param {{what: string, org?: string|null, fields?: string[]}} label what the person sees in the list */
   async send(url, init, label, retries = 0) {
-    const at = new Date().toISOString(), bytes = Buffer.byteLength(init?.body ?? ''), last = this.sent.at(-1)
+    const at = new Date().toISOString(), bytes = Buffer.byteLength(init?.body ?? '')
+    const again = (entry, now) => Object.assign(entry, { at: now, bytes: entry.bytes + bytes, times: (entry.times ?? 1) + 1 })
+    let entry = this.sent.at(-1)
     // Waiting for the person asks the same question every second. One line with a count, so the rest stays readable.
-    if (label.what === 'context_status' && last?.what === label.what) Object.assign(last, { at, bytes: last.bytes + bytes, times: (last.times ?? 1) + 1 })
-    else this.sent = [...this.sent, { at, what: label.what, org: label.org ?? null, fields: label.fields ?? [], bytes }].slice(-100)
+    if (label.what === 'context_status' && entry?.what === label.what) again(entry, at)
+    else this.sent = [...this.sent, entry = { at, what: label.what, org: label.org ?? null, fields: label.fields ?? [], bytes }].slice(-100)
     for (let i = 0; ; i++) {
+      if (i) again(entry, new Date().toISOString())
       try {
         const r = await this.#once(url, init)
         if (r.status !== 503 || i >= retries) return r

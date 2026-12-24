@@ -3,12 +3,14 @@
  * A full copy of the database, and putting it into an empty one. Uses MIGRATE_DATABASE_URL, the table owner.
  * The file holds every organization's content in clear: keep it encrypted, and off this machine.
  * Sign-in sessions and OAuth tokens are left out, and a restore cuts every connection, pauses every
- * organization and lets only owners in, because whatever was revoked after the backup was made comes back with it. See docs/deploy.md.
+ * organization and lets only owners in, because whatever was revoked after the backup was made comes back with it.
+ * An older backup is brought up to this code's migrations first. See docs/deploy.md.
  */
 import { spawn } from 'node:child_process'
 import { closeSync, existsSync, openSync, renameSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
+import { migrate } from './migrate.ts'
 
 /** Credentials go through the environment; arguments are visible to every process on the machine. */
 function tool(name: 'pg_dump' | 'pg_restore', url: string, args: string[], out: number | 'ignore' = 'ignore'): Promise<void> {
@@ -59,16 +61,21 @@ export async function restore(url: string, file: string): Promise<void> {
     await c.query('GRANT a2a_app TO CURRENT_USER')
   })
   await tool('pg_restore', url, ['--no-owner', '--exit-on-error', '--single-transaction', `--dbname=${decodeURIComponent(new URL(url).pathname.slice(1))}`, '--schema=public', file])
-  await force(url, false)                          // a dump made by a superuser brings FORCE along, and the changes below would then silently touch nothing
-  await withClient(url, (c) => c.query(`BEGIN;
-    UPDATE connections SET status='revoked', epoch=epoch+1, revoked_at=now() WHERE status='active';
-    UPDATE contexts SET closed_at=now() WHERE closed_at IS NULL;
-    UPDATE context_intents SET status='denied' WHERE status IN ('pending','approved');
-    UPDATE confirmations SET expires_at=now() WHERE expires_at>now();
-    UPDATE download_tickets SET expires_at=now() WHERE expires_at>now();
-    UPDATE orgs SET rights_epoch=rights_epoch+1, access_paused=true, writes_paused=true, exports_paused=true, connectors_paused=true;
-    COMMIT`))
-  await force(url, true)
+  try {
+    await force(url, false)                          // a dump made by a superuser brings FORCE along, and the changes below would then silently touch nothing
+    await migrate(url, 'up')                         // the changes below need today's tables
+    await withClient(url, (c) => c.query(`BEGIN;
+      UPDATE connections SET status='revoked', epoch=epoch+1, revoked_at=now() WHERE status='active';
+      UPDATE contexts SET closed_at=now() WHERE closed_at IS NULL;
+      UPDATE context_intents SET status='denied' WHERE status IN ('pending','approved');
+      UPDATE confirmations SET expires_at=now() WHERE expires_at>now();
+      UPDATE download_tickets SET expires_at=now() WHERE expires_at>now();
+      UPDATE orgs SET rights_epoch=rights_epoch+1, access_paused=true, writes_paused=true, exports_paused=true, connectors_paused=true;
+      COMMIT`))
+    await force(url, true)
+  } catch (e) {
+    throw new Error(`${(e as Error).message}\nThis database holds the restored data but is NOT safe to use: old access may still be open. Delete it, then restore into a new empty one`)
+  }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

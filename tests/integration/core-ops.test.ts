@@ -12,7 +12,7 @@ import { newId } from '#core/util.ts'
 import { claimed, idsOf, outcomes, why } from '../../scripts/acceptance-cases.ts'
 import { dump, restore } from '../../scripts/backup.ts'
 import { serviceLogin } from '../../scripts/service-login.ts'
-import { migrate } from '../../scripts/migrate.ts'
+import { migrate, pendingMigrations } from '../../scripts/migrate.ts'
 import { adminUrl, startService, world } from '../harness.ts'
 
 const w = await world(), root = new URL('../..', import.meta.url).pathname
@@ -44,7 +44,7 @@ test('the service login owns nothing, sees nothing on its own, and works; the ta
   await w.sql(`REVOKE ${owner} FROM ${name}`); await w.sql(`ALTER ROLE ${owner} NOBYPASSRLS`); await w.sql(`ALTER TABLE asset_versions OWNER TO ${owner}`)
   await Promise.all([db.close(), own.close()])
 
-  const PROD = { NODE_ENV: 'production', DATABASE_URL: url, APP_ORIGIN: 'https://a2a.fun', OIDC_ISSUER: 'https://login.a2a.fun', OIDC_CLIENT_ID: 'a2a', OIDC_CLIENT_SECRET: 's'.repeat(40), OBJECT_STORE: 'file:///tmp/none', CONNECTOR_MASTER_KEY: 'k'.repeat(40), COOKIE_KEYS: 'c'.repeat(40), OAUTH_JWKS: JSON.stringify(devJwks()), PORT: '0' }
+  const PROD = { NODE_ENV: 'production', DATABASE_URL: url, APP_ORIGIN: 'https://a2a.fun', OIDC_ISSUER: 'https://login.a2a.fun', OIDC_CLIENT_ID: 'a2a', OIDC_CLIENT_SECRET: 's'.repeat(40), OBJECT_STORE: 'file:///tmp/none', CONNECTOR_MASTER_KEY: 'k'.repeat(40), COOKIE_KEYS: 'c'.repeat(40), OAUTH_JWKS: JSON.stringify(devJwks()), ORG_CREATION: 'closed', PORT: '0' }
   const { NODE_ENV: _, ...forgotten } = { ...PROD, DATABASE_URL: as.toString() }
   const refused = startService(forgotten); assert.equal(await refused.exit, 1); assert.match(refused.output(), /bypass row level security/)
   await w.sql(`ALTER TABLE asset_versions OWNER TO CURRENT_USER`)
@@ -52,9 +52,10 @@ test('the service login owns nothing, sees nothing on its own, and works; the ta
 })
 
 test('the service does not start on a database that is missing migrations', async () => {
-  await w.sql(`DELETE FROM schema_migrations WHERE name='018_core'`)
+  const [row] = await w.sql(`DELETE FROM schema_migrations WHERE name='018_core' RETURNING name, digest`)
   const behind = startService({ DATABASE_URL: w.url, DEV_LOGIN: '1', PORT: '0' })
   assert.equal(await behind.exit, 1); assert.match(behind.output(), /missing migrations: 018_core/)
+  await w.sql('INSERT INTO schema_migrations(name,digest) VALUES ($1,$2)', [row.name, row.digest])        // the structure is still there
 })
 
 test('the demo sign-in cannot be reached from another machine', async (t) => {
@@ -89,6 +90,24 @@ test('a backup taken by a superuser is cut off just the same when an ordinary ow
   const db = new Db(to.toString(), 1), ask = async (sql: string) => (await db.pool.query(sql)).rows
   assert.deepEqual([await ask('SELECT DISTINCT status FROM connections'), await ask('SELECT DISTINCT writes_paused, access_paused FROM orgs'), await ask('SELECT DISTINCT relforcerowsecurity AS forced FROM pg_class WHERE relrowsecurity')], [[{ status: 'revoked' }], [{ writes_paused: true, access_paused: true }], [{ forced: true }]])
   await db.close()
+})
+
+test('a backup from before the newest migrations is brought up to date and locked, and a restore that stops midway says so', async (t) => {
+  const old = await world(), file = join(mkdtempSync(join(tmpdir(), 'a2a-dump-')), 'x.dump'), names = [role('older'), role('broken')]
+  t.after(async () => { rmSync(dirname(file), { recursive: true }); for (const n of names) await w.sql(`DROP DATABASE IF EXISTS ${n} WITH (FORCE)`) })
+  const empty = async (n: string) => { await w.sql(`CREATE DATABASE ${n}`); const u = new URL(w.url); u.pathname = `/${n}`; return u.toString() }
+  await old.connect('mei')
+  await migrate(old.url, 'down', (await old.sql(`SELECT 1 FROM schema_migrations WHERE name>='022'`)).length)       // access_paused is not there yet
+  await dump(old.url, file)
+  const to = await empty(names[0]!); await restore(to, file)
+  const db = new Db(to, 1), ask = async (sql: string) => (await db.pool.query(sql)).rows
+  assert.deepEqual(await db.tx({}, pendingMigrations), [])
+  assert.deepEqual([await ask('SELECT DISTINCT status FROM connections'), await ask('SELECT DISTINCT access_paused AND writes_paused AND exports_paused AND connectors_paused AS shut FROM orgs'), await ask('SELECT DISTINCT relforcerowsecurity AS forced FROM pg_class WHERE relrowsecurity')], [[{ status: 'revoked' }], [{ shut: true }], [{ forced: true }]])
+  await db.close()
+
+  await old.sql(`UPDATE schema_migrations SET digest='other' WHERE name=(SELECT min(name) FROM schema_migrations)`); rmSync(file)
+  await dump(old.url, file)
+  await assert.rejects(restore(await empty(names[1]!), file), /changed after it was applied[\s\S]*NOT safe to use[\s\S]*Delete it/)
 })
 
 test('acceptance: a crashed file, a missing result or any failure fails every case it claims', () => {

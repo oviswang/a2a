@@ -18,6 +18,8 @@ export const CLIENT_NAMES: Record<string, string> = { claude_code: 'Claude Code'
 const STATUS_TEXT: Record<string, string> = {
   confirmed: '已确认。请回到你的智能体继续。', approved: '已同意。请回到你的智能体继续。', consumed: '这次确认已经使用过。', redeemed: '这次绑定已经使用过。', denied: '已拒绝，没有执行任何操作。', cancelled: '这次操作已取消。',
 }
+/** What an answer that was already given means now. An approval nobody used in time can no longer run. */
+const answered = (status: string, expiresAt: Date, now: Date): string => (['confirmed', 'approved'].includes(status) && expiresAt <= now ? '你同意过，但没有在有效期内使用，现在已过期，没有执行任何操作。请回到你的智能体重新发起。' : STATUS_TEXT[status]!)
 /** Someone who agreed too late must not read that they refused. */
 const outcome = (status: string, wanted: Decision): string => (wanted === 'approve' && status === 'denied' ? '没有执行：这个请求已过期或已被拒绝。请回到你的智能体重新发起。' : STATUS_TEXT[status]!)
 
@@ -115,8 +117,8 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig): 
 
   r.get('/confirm/:id', signedIn(async (req, res, me) => {
     const c = await viewConfirmation(env, me.userId, String(req.params['id']))
-    const open = c.status === 'pending' && c.expiresAt > env.now() && !c.stale
-    if (!open) return send(res, '确认操作', html`<p>${c.status !== 'pending' ? STATUS_TEXT[c.status] : c.stale ? '组织内的权限已变化，请回到智能体重新预览。' : '确认已过期，请回到智能体重新预览。'}</p>${whoami(me)}`)
+    const open = c.status === 'pending' && c.expiresAt > env.now() && !c.stale && !c.paused
+    if (!open) return send(res, '确认操作', html`<p>${c.status !== 'pending' ? answered(c.status, c.expiresAt, env.now()) : c.paused ? '组织正在核对成员和授权，暂时只有所有者可以进入，所以这里不显示内容，也不能确认。重新开放后，请回到智能体重新发起。' : c.stale ? '组织内的权限已变化，请回到智能体重新预览。' : '确认已过期，请回到智能体重新预览。'}</p>${whoami(me)}`)
     send(res, '确认操作', html`
       <div class="facts"><dl><dt>操作</dt><dd><strong>${c.action === 'commit_share' ? '提交提案' : getOp(c.action)?.title ?? c.action}</strong></dd><dt>组织</dt><dd>${c.org ?? '不属于任何组织'}</dd><dt>发起客户端</dt><dd>${CLIENT_NAMES[c.client] ?? c.client}</dd>
         <dt>有效期至</dt><dd>${when(c.expiresAt)}</dd><dt>内容摘要</dt><dd><code>${c.digest}</code></dd></dl></div>
@@ -132,7 +134,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig): 
   r.get('/bind/:id', signedIn(async (req, res, me) => {
     const b = await viewBinding(env, me.userId, String(req.params['id']))
     const open = b.status === 'pending' && b.expiresAt > env.now()
-    if (!open) return send(res, '选择组织', html`<p>${b.status === 'pending' ? '请求已过期，请回到智能体重新选择。' : STATUS_TEXT[b.status]}</p>${whoami(me)}`)
+    if (!open) return send(res, '选择组织', html`<p>${b.status === 'pending' ? '请求已过期，请回到智能体重新选择。' : answered(b.status, b.expiresAt, env.now())}</p>${whoami(me)}`)
     send(res, '让这次会话使用这个组织？', html`
       <div class="facts"><dl><dt>组织</dt><dd><strong>${b.org}</strong></dd><dt>发起客户端</dt><dd>${CLIENT_NAMES[b.client] ?? b.client}</dd><dt>有效期至</dt><dd>${when(b.expiresAt)}</dd></dl></div>
       <p>同意后，这个会话可以读取你有权看的受限资料，并执行敏感操作。</p>

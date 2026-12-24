@@ -5,6 +5,7 @@ import { AppError } from '#core/errors.ts'
 import { decideConfirmation, viewConfirmation } from '#core/trusted.ts'
 import { newId } from '#core/util.ts'
 import { drainOutbox } from '#domain/worker.ts'
+import { share } from './assets-fixtures.ts'
 
 const invite = (owner: Session, target: object) => owner.confirmed('invite_member', target)
 const orgIds = async (s: Session) => (await s.call('list_orgs')).organizations.map((o: any) => o.org_id).sort()
@@ -349,12 +350,47 @@ test('user operations leave no org scope behind and cannot be pointed at a forei
 
 test('while access is paused only owners get in, and only an owner\'s approval reopens it', async () => {
   const w = await world(), mei = await w.session('mei', 'codex', 'studio'), zhou = await w.session('zhou', 'codex', 'studio')
+  await w.person('ana'); const ana = await w.connect('ana'), { invitation_id } = await invite(mei, { user_id: 'user_ana', permissions: ['owner'] })
+  const [waiting, dropped] = [await zhou.call('prepare_share', share('skill')), await zhou.call('prepare_share', share('decision'))], page = () => viewConfirmation(w.env, 'user_zhou', waiting.intent_id)
+  assert.deepEqual([(await page()).paused, (await page()).preview?.['title']], [false, '示例 skill'])
   await mei.call('set_org_controls', { access_paused: true })
   assert.match((await rejects(zhou.call('get_version', { ref: 'skill@1' }), 'UNAVAILABLE')).message, /所有者/)
   await rejects((await w.session('zhou', 'claude_code', 'studio')).call('search_assets', { query: '字幕' }), 'UNAVAILABLE')
+  // The confirmation page is a way in too, and so is an invitation, even one that makes somebody an owner.
+  const { paused, stale, preview, digest } = await page()
+  assert.deepEqual([paused, stale, preview], [true, false, null])
+  assert.match((await rejects(decideConfirmation(w.env, 'user_zhou', waiting.intent_id, 'approve', digest), 'UNAVAILABLE')).message, /所有者/)
+  assert.equal((await decideConfirmation(w.env, 'user_zhou', dropped.intent_id, 'deny', dropped.digest)).status, 'denied')
+  await rejects(ana.call('accept_invite', { invitation_id }), 'UNAVAILABLE')
+  assert.equal((await w.sql(`SELECT 1 FROM memberships WHERE user_id='user_ana'`)).length, 0)
   assert.equal((await mei.call('get_version', { ref: 'skill@1' })).ref, 'skill@1')
   assert.equal((await mei.call('set_org_controls', { access_paused: false })).status, 'confirmation_required')
   await rejects(zhou.call('get_version', { ref: 'skill@1' }), 'UNAVAILABLE')
   await mei.confirmed('set_org_controls', { access_paused: false })
   assert.equal((await zhou.call('get_version', { ref: 'skill@1' })).ref, 'skill@1')
+  assert.deepEqual([(await page()).paused, (await ana.call('accept_invite', { invitation_id })).status], [false, 'joined'])
+})
+
+test('who may create organizations, and how many, is the operator\'s decision, checked again after the approval', async () => {
+  const w = await world(); await w.person('ana'); await w.person('kim')
+  const ana = await w.connect('ana'), kim = await w.connect('kim'), create = (s: Session, name: string) => s.confirmed('create_org', { name })
+  for (const orgCreation of [[], ['kim@demo.invalid'], ['emo.invalid'], ['other.demo.invalid']]) {
+    w.env.orgCreation = orgCreation
+    assert.match((await rejects(ana.call('create_org', { name: '甲' }), 'FORBIDDEN')).message, /获准/)
+  }
+  w.env.orgCreation = ['Ana@Demo.Invalid']; assert.equal((await create(ana, '甲')).created, true)
+  w.env.orgCreation = ['demo.invalid']; assert.equal((await create(kim, '乙')).created, true)
+  const late = await ana.call('create_org', { name: '丙' }); await ana.approve(late.intent_id)
+  w.env.orgCreation = []; await rejects(ana.call('create_org', {}, { intentId: late.intent_id }), 'FORBIDDEN')
+
+  w.env.orgCreation = 'open'; w.env.maxOrgsPerPerson = 2
+  const both = [await ana.call('create_org', { name: '丁' }), await ana.call('create_org', { name: '戊' })]
+  for (const c of both) await ana.approve(c.intent_id)
+  const done = await Promise.allSettled(both.map((c) => ana.call('create_org', {}, { intentId: c.intent_id })))
+  assert.deepEqual(done.map((d) => (d.status === 'fulfilled' ? 'made' : d.reason.code)).sort(), ['QUOTA', 'made'], 'two approvals at once do not get past the limit')
+  assert.equal((await rejects(ana.call('create_org', { name: '己' }), 'QUOTA')).retryable, false)
+  delete w.env.maxOrgsPerPerson
+  for (const name of ['庚', '辛', '壬']) await create(ana, name)
+  await rejects(ana.call('create_org', { name: '癸' }), 'QUOTA')
+  assert.equal((await orgIds(ana)).length, 5)
 })

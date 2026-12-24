@@ -15,6 +15,12 @@ export interface ServiceConfig {
   /** Set when objectStore is a bucket URL. */
   objectKeys: { id: string; secret: string; region: string } | undefined
   exportHours: number
+  /** Minutes a pending approval, and a download button, stay usable. */
+  confirmTtlMinutes: number
+  downloadTtlMinutes: number
+  /** Who may create organizations: everyone who can sign in, or only these verified emails and whole domains. Empty: nobody. */
+  orgCreation: 'open' | string[]
+  maxOrgsPerPerson: number
   evalLimits: { maxCalls: number; maxCostMinor: number }
   /** Bytes one organization may store. 0: measured, not limited. */
   storageLimit: number
@@ -39,9 +45,10 @@ export function loadConfig(e: Record<string, string | undefined> = process.env):
   const reachable = (k: string) => { const u = URL.parse(get(k) ?? ''); return !!u && !isLoopback(u.hostname) }
   const production = e['NODE_ENV'] === 'production' || reachable('APP_ORIGIN') || reachable('MCP_RESOURCE')
   const need = (k: string) => { const v = get(k); if (!v) problems.push(`${k} is required`); return v ?? '' }
-  const int = (k: string, fallback: number) => {
+  const int = (k: string, fallback: number, min = 0, max = 999_999_999_999) => {
     const v = get(k); if (v === undefined) return fallback
     if (!/^\d{1,12}$/.test(v)) problems.push(`${k} must be a non-negative integer`)
+    else if (Number(v) < min || Number(v) > max) problems.push(`${k} must be from ${min} to ${max}`)
     return Number(v)
   }
   const url = (k: string, v: string): URL | undefined => {
@@ -91,9 +98,14 @@ export function loadConfig(e: Record<string, string | undefined> = process.env):
   const evalLimits = { maxCalls: int('EVAL_MAX_CALLS', 0), maxCostMinor: int('EVAL_MAX_COST_MINOR', 0) }
   const storageLimit = int('ORG_STORAGE_MB', 0) * 1024 * 1024
   const trustProxyHops = int('TRUST_PROXY_HOPS', 0)
+  const confirmTtlMinutes = int('CONFIRM_TTL_MINUTES', 10, 1, 60), downloadTtlMinutes = int('DOWNLOAD_TTL_MINUTES', 5, 1, 15), maxOrgsPerPerson = int('MAX_ORGS_PER_PERSON', 5, 1, 1000)
+  // Whoever runs a public service has to decide this, not discover it.
+  const creators = production ? need('ORG_CREATION') : get('ORG_CREATION') ?? 'open'
+  const orgCreation = creators === 'open' ? creators : creators === 'closed' || !creators ? [] : creators.split(',').map((x) => x.trim().toLowerCase())
+  if (orgCreation !== 'open' && !orgCreation.every((x) => /^([^\s@]*@)?([a-z0-9-]+\.)+[a-z0-9-]+$/.test(x))) problems.push('ORG_CREATION must be open, closed, or a comma separated list of emails and domains')
 
   if (problems.length) throw new Error(`Refusing to start:\n- ${problems.join('\n- ')}`)
-  return { production, databaseUrl, port, appOrigin, mcpResource, upstream, objectStore, objectKeys, exportHours, evalLimits, storageLimit, connectorMasterKey, cookieKeys, jwks, devLogin, trustProxyHops, accessTokenSeconds: 900, limits: DEFAULT_LIMITS }
+  return { production, databaseUrl, port, appOrigin, mcpResource, upstream, objectStore, objectKeys, exportHours, confirmTtlMinutes, downloadTtlMinutes, orgCreation, maxOrgsPerPerson, evalLimits, storageLimit, connectorMasterKey, cookieKeys, jwks, devLogin, trustProxyHops, accessTokenSeconds: 900, limits: DEFAULT_LIMITS }
 }
 
 export function devJwks(): ServiceConfig['jwks'] {

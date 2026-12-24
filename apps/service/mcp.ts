@@ -20,14 +20,10 @@ const INSTRUCTIONS = `A2A.FUN holds the shared, reviewed know-how of the person'
 const INTENT = { type: 'string', maxLength: 100, description: 'Only after the person approved on confirm_url: the intent_id returned by the first call. The stored content runs, whatever else is sent.' }
 const KEY = { type: 'string', minLength: 1, maxLength: 200, description: 'A new random value for each new request. To retry the same request, for example after a lost reply, send the same value again: it then runs only once.' }
 
-const CONFIRMATION = {
-  type: 'object', required: ['status', 'intent_id', 'confirm_url'],
-  properties: { status: { const: 'confirmation_required' }, intent_id: { type: 'string' }, confirm_url: { type: 'string' }, digest: { type: 'string' }, expires_at: { type: 'string' }, org: { type: ['string', 'null'] }, preview: { type: ['object', 'null'] } },
-}
 /** The result envelope, shared by MCP and OpenAPI. */
 export function resultSchema(op: Op): Record<string, unknown> {
-  const data = op.output ?? {}
-  return { type: 'object', required: ['data', 'request_id'], properties: { data: op.confirm ? { anyOf: [CONFIRMATION, data] } : data, request_id: { type: 'string' }, next_cursor: { type: 'string' } } }
+  if (!op.output) throw new Error(`${op.name}: no output schema`)
+  return { type: 'object', required: ['data', 'request_id'], properties: { data: op.output, request_id: { type: 'string' }, next_cursor: { type: 'string', description: 'Send it as cursor for the next page. Missing on the last one.' } } }
 }
 
 // Clients check structured errors against the same schema, so it has to describe both outcomes.

@@ -2,25 +2,12 @@ import { existsSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import { Db } from '#core/db.ts'
 import { pendingMigrations } from '../../scripts/migrate.ts'
-import type { Env, ObjectStore } from '#core/types.ts'
+import type { Env } from '#core/types.ts'
 import { createApp } from './app.ts'
-import { loadConfig, type ServiceConfig } from './config.ts'
+import { loadConfig } from './config.ts'
+import { envFrom } from './env.ts'
 import { startJobs } from './jobs.ts'
-import { fileObjects } from './objects.ts'
-import { s3Objects } from './objects-s3.ts'
 import { UsageMeter } from './usage.ts'
-
-const objectsFrom = ({ objectStore, objectKeys: k }: ServiceConfig): ObjectStore => {
-  if (!k) return fileObjects(objectStore)
-  const u = new URL(objectStore)
-  return s3Objects({ endpoint: u.origin, bucket: u.pathname.slice(1), region: k.region, accessKeyId: k.id, secretAccessKey: k.secret })
-}
-
-export const envFrom = (config: ServiceConfig, db: Db): Env => ({
-  db, objects: objectsFrom(config), now: () => new Date(), appOrigin: config.appOrigin, connectorMasterKey: config.connectorMasterKey,
-  evalLimits: config.evalLimits, storageLimit: config.storageLimit, disclosureFloor: 5, ttl: { contextHours: 8, confirmMinutes: 10, ticketMinutes: 5, exportHours: config.exportHours },
-  log: (event, fields = {}) => { console.log(JSON.stringify({ at: new Date().toISOString(), event, ...fields })) },
-})
 
 async function main() {
   if (process.env['NODE_ENV'] !== 'production' && existsSync('.env')) process.loadEnvFile('.env')

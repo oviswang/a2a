@@ -4,8 +4,8 @@
  */
 import type { Ctx } from '#core/types.ts'
 import type { Row, Tx } from '#core/db.ts'
-import { formatRef } from '#core/util.ts'
-import { accessParams, isKeeper, requiredClosure, type Node } from '#domain/access.ts'
+import { formatRef, parseRef } from '#core/util.ts'
+import { accessParams, isKeeper, lacking, requiredClosure, type Node } from '#domain/access.ts'
 import { NODES, authorsOf, nodeParams, nodeRef, requiredNodes, visibleVersion } from './graph.ts'
 
 export type Status = 'recommended' | 'ready' | 'verified' | 'unverified' | 'suspended' | 'retired' | 'quarantined' | 'disputed' | 'failed' | 'unavailable'
@@ -51,6 +51,14 @@ export async function standing(tx: Tx, nodes: Node[], envId: string | null): Pro
     g.outcome = live.has('fail') ? 'fail' : 'pass'
   }
   return [...groups.values()]
+}
+
+const VETOES = `FROM ${NODES} JOIN reviews r ON r.org_id=app_org() AND r.target_type=n.t AND r.target_id=n.i AND r.target_rev=n.r
+     WHERE r.hard_failure AND r.reviewer_kind IN ('human','program') AND ($4::text IS NULL OR r.env_id IS NULL OR r.env_id=$4)`
+/** Which of these, as nodeRef, were vetoed, failed or are disputed in any environment. A pass no longer speaks for them without saying where. */
+export async function contested(tx: Tx, nodes: Node[]): Promise<Set<string>> {
+  const vetoed = await tx.rows(`SELECT n.t AS type, n.i AS id, n.r AS revision ${VETOES} AND r.qualified`, [...nodeParams(nodes), null])
+  return new Set([...(await standing(tx, nodes, null)).filter((g) => g.open || g.outcome === 'fail').map((g) => nodeRef(g.target)), ...vetoed.map((v) => nodeRef(v as Node))])
 }
 
 /** Where the version is actually supported: its own claim, cut down by required parts and success records. */
@@ -100,9 +108,9 @@ export async function inspect(ctx: Ctx, self: Node, { envId = null, delivery = n
   }
   if (candidates.length && !promoting) block('unavailable', 'part_not_approved', '必要资料还没有通过复验。')
   // Loaded with this form but not a part of the method: promotion never approves these, so they must be usable already.
-  const loaded = delivery ? await tx.rows(`SELECT c.ref FROM delivery_versions d CROSS JOIN LATERAL unnest(d.context_refs) AS c(ref) LEFT JOIN asset_access($1,$2,$3) a ON a.asset_id||'@'||a.revision=c.ref
-     WHERE d.org_id=app_org() AND d.delivery_variant_id=$4 AND d.revision=$5 AND a.usable IS NOT TRUE`, [...accessParams(ctx), delivery.id, delivery.revision]) : []
-  if (loaded.some((l) => !nodes.some((n) => nodeRef(n) === `asset:${l['ref']}`))) block('unavailable', 'context_unavailable', '一并加载的资料当前不可用。')
+  const loaded = (delivery ? await tx.rows(`SELECT c.ref, a.usable FROM delivery_versions d CROSS JOIN LATERAL unnest(d.context_refs) AS c(ref) LEFT JOIN asset_access($1,$2,$3) a ON a.asset_id||'@'||a.revision=c.ref
+     WHERE d.org_id=app_org() AND d.delivery_variant_id=$4 AND d.revision=$5`, [...accessParams(ctx), delivery.id, delivery.revision]) : []).filter((l) => !nodes.some((n) => nodeRef(n) === `asset:${l['ref']}`))
+  if (loaded.some((l) => !l['usable']) || (await lacking(ctx, loaded.map((l) => parseRef(l['ref'])!))).size) block('unavailable', 'context_unavailable', '一并加载的资料当前不可用。')
   const stale = await tx.rows(`SELECT v.asset_id, v.revision, v.provenance FROM ${NODES} JOIN asset_versions v ON v.org_id=app_org() AND n.t='asset' AND v.asset_id=n.i AND v.revision=n.r
      WHERE v.revalidate_at<=$4 OR v.provenance='unverified'`, [...nodeParams(nodes), now])
   for (const s of stale) if (!hidden.has(`asset:${formatRef(s['asset_id'], s['revision'])}`)) block('unavailable', s['provenance'] === 'unverified' ? 'provenance_unverified' : 'revalidation_due', `必要资料 ${formatRef(s['asset_id'], s['revision'])} 待核实或需要复验。`)
@@ -116,8 +124,7 @@ export async function inspect(ctx: Ctx, self: Node, { envId = null, delivery = n
   const changed = (await tx.one(`SELECT max(l.created_at) AS at FROM ${NODES} JOIN links l ON l.org_id=app_org() AND l.src_type=n.t AND l.src_id=n.i AND l.src_rev=n.r AND l.requirement='required'`, nodeParams(nodes)))?.['at'] as Date | null
   if (groups.some((g) => g.open)) block('disputed', 'dispute', '独立评审有分歧，需要第三位复核人裁定。')
   if (groups.some((g) => !g.open && g.outcome === 'fail')) block('failed', 'sample_failed', '有样本未通过独立复验。')
-  const veto = await tx.one(`SELECT r.qualified FROM ${NODES} JOIN reviews r ON r.org_id=app_org() AND r.target_type=n.t AND r.target_id=n.i AND r.target_rev=n.r
-     WHERE r.hard_failure AND r.reviewer_kind IN ('human','program') AND ($4::text IS NULL OR r.env_id IS NULL OR r.env_id=$4) ORDER BY r.qualified DESC LIMIT 1`, [...nodeParams(nodes), envId])
+  const veto = await tx.one(`SELECT r.qualified ${VETOES} ORDER BY r.qualified DESC LIMIT 1`, [...nodeParams(nodes), envId])
   if (veto?.['qualified']) block('failed', 'hard_failure', HARD_FAILURE)
   // An unconfirmed report stops a promotion, but one member's word does not stop everyone's current method.
   const critical = await tx.one(`SELECT 1 FROM ${NODES} JOIN issues i ON i.org_id=app_org() AND i.target_type=n.t AND i.target_id=n.i AND i.target_rev=n.r

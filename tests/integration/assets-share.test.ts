@@ -567,13 +567,17 @@ test('returning a suggested change needs a reason code, and the summary then has
   const w = await world(), zhou = await w.session('zhou', 'codex', 'studio'), mei = await w.session('mei', 'codex', 'studio')
   const change = { baseline_ref: 'skill@1', ...complete.skill, applicability, origin: { org_id: 'studio' }, counterexample: { input: '[0,1000) 与 [1000,1800)', expected: '不重叠', observed: '提示重叠' }, regression_refs: ['failure@1'], rollback_ref: 'skill@1' }
   const made: string[] = []
-  for (const expected_change of ['改法一', '改法二']) made.push((await submit(zhou, { ...change, expected_change }, 'propose_change')).submission_id)
+  for (const expected_change of ['改法一', '改法二', '改法三']) made.push((await submit(zhou, { ...change, expected_change }, 'propose_change')).submission_id)
   const say = { submission_id: made[0], expected_version: 1, decision: 'reject', reason: '前提不成立' }
   assert.match((await rejects(mei.call('resolve_submission', say), 'INVALID')).message, /reason_code/)
   await rejects(accept(mei, made[1]!, { reason_code: 'wrong' }), 'INVALID')
   await mei.call('resolve_submission', { ...say, reason_code: 'wrong' }); await accept(mei, made[1]!)
-  const got = await mei.call('correction_summary', { from: new Date(w.clock.getTime() - 60_000).toISOString(), until: new Date(w.clock.getTime() + 60_000).toISOString() })
-  assert.deepEqual([got.reviewed, got.accepted.rate, got.wrong], [2, 0.5, { count: 1, refusals_without_reason: 0, rate: 0.5 }])
+  const read = async () => { const got = await mei.call('correction_summary', { from: new Date(w.clock.getTime() - 60_000).toISOString(), until: new Date(w.clock.getTime() + 60_000).toISOString() }); return [got.reviewed, got.withdrawn, got.accepted.rate, got.wrong] }
+  assert.deepEqual(await read(), [2, 0, 0.5, { count: 1, refusals_without_reason: 0, rate: 0.5 }])
+  await mei.call('resolve_submission', { ...say, submission_id: made[2], decision: 'return', reason_code: 'wrong' })
+  const decided = await read(); assert.equal(decided[0], 3)
+  await zhou.call('withdraw_submission', { submission_id: made[2] })
+  assert.deepEqual(await read(), decided, 'the submitter cannot take the verdict back by withdrawing')
 })
 
 test('a restricted asset several people wrote can be opened to everyone by its maintainer, on the trusted page, and by none of the authors', async () => {
@@ -587,4 +591,23 @@ test('a restricted asset several people wrote can be opened to everyone by its m
   for (const s of [lin, zhou]) await rejects(s.call('prepare_share', open), 'FORBIDDEN')
   const { ref } = await accept(mei, (await submit(mei, open)).submission_id)
   assert.equal((await w.sql(`SELECT scope FROM asset_versions WHERE asset_id||'@'||revision=$1`, [ref]))[0].scope, 'org')
+})
+
+test('a proposal to open a restricted asset to everyone lapses when its submitter may no longer decide that', async () => {
+  const w = await world(); await w.join('ana', 'studio', ['member', 'maintainer']); await w.join('bo', 'studio', ['member', 'maintainer']); await w.join('kim', 'studio')
+  const s = (u: string) => w.session(u, 'codex', 'studio'), mei = await s('mei'), ana = await s('ana'), bo = await s('bo'), kim = await s('kim')
+  const { ref } = await accept(mei, (await submit(mei, share('skill', { title: '限定方法', audience: 'restricted', reader_ids: ['user_ana', 'user_kim'] }))).submission_id), asset_id = ref.split('@')[0]!
+  await markVerified(w, ref)
+  await mei.confirmed('grant_access', { asset_id, user_id: 'user_ana', actions: ['read', 'review'], purpose: '维护' }); await mei.confirmed('grant_access', { asset_id, user_id: 'user_kim', actions: ['read', 'review'], purpose: '审核' })
+  await mei.call('assign_maintainer', { type: 'asset', id: asset_id, user_id: 'user_ana' })
+  const open = share('skill', { title: '限定方法二', asset_id, base_revision: 1, reviewer_id: 'user_kim' }), made = [await submit(ana, open), await submit(ana, { ...open, title: '限定方法三' })].map((x) => x.submission_id)
+  assert.equal((await bo.call('get_submission', { submission_id: made[0] })).content.title, '限定方法二', 'while she may, it is open to every maintainer')
+
+  await mei.call('assign_maintainer', { type: 'asset', id: asset_id, user_id: 'user_mei' })
+  await mei.confirmed('set_member_permissions', { user_id: 'user_ana', permissions: ['member'] })
+  await mei.call('revoke_access', { asset_id, user_id: 'user_ana' })
+  assert.match((await rejects(accept(kim, made[0]!), 'FORBIDDEN')).message, /维护人/)
+  await rejects(bo.call('get_submission', { submission_id: made[0] }), 'NOT_FOUND')
+  assert.deepEqual(await w.sql('SELECT revision, scope FROM asset_versions WHERE asset_id=$1', [asset_id]), [{ revision: 1, scope: 'restricted' }])
+  assert.equal((await accept(mei, made[0]!)).ref, `${asset_id}@2`, 'its present maintainer may still decide to open it')
 })

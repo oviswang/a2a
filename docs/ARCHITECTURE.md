@@ -30,7 +30,7 @@ trusted pages (login, consent, confirm) ── browser session ── core/trust
    null when this input needs no approval; the handler then sees `ctx.confirmed === false` and decides again
    under its locks. Set `confirmSometimes: true` next to it (without it the call fails): clients show the person the text themselves
    unless a tool's `_meta['a2a/confirm']` is `always`. A stored preview is hidden once `orgs.rights_epoch`
-   has moved past the one it was made under.
+   has moved past the one it was made under, and from everyone but owners while `access_paused` is on.
 6. **Rights narrowing takes effect synchronously** (`rightsNarrowed(ctx, ...)`); lists of affected
    versions are rebuilt later by the worker.
 7. **Versions are immutable.** Changes append. Three separate things: version status, per-environment
@@ -43,6 +43,9 @@ trusted pages (login, consent, confirm) ── browser session ── core/trust
     membership are locked `FOR SHARE NOWAIT` as the last statement, so a write that waited while its caller was
     removed does not apply. Writes need an idempotency key over every transport; a missing one is `INVALID`.
 11. Amounts are integer minor units. Times are timestamptz. References are `id@revision`.
+12. **Every operation says what it returns.** `packages/domain/schemas/<area>.ts` holds its output schema and one
+    synthetic example; the registry refuses to load without them, and `Session.raw` in the tests fails on an answer
+    or a field that is not described. Only content that people write themselves may be left open, with a description.
 
 ## Database logins
 
@@ -56,6 +59,7 @@ Requests are limited per connection, org and address, in memory, so one instance
 JSON-RPC batch counts. Business events must be sent uncompressed: the signature covers the bytes as sent, and
 only a verified event counts against its connector. `org_usage` holds requests per day and stored bytes;
 `ORG_STORAGE_MB` makes ordinary writes of a full org fail with `QUOTA`, while reads, stops and other orgs go on.
+`ORG_CREATION` and `MAX_ORGS_PER_PERSON` decide who may create orgs, and how many.
 
 `A2A-Expected-Org` is sent by a window that was opened for one org. A token bound to another is refused with
 `NEW_SESSION_REQUIRED`.

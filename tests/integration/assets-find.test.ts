@@ -231,6 +231,13 @@ test('approving a newer fact marks what rests on the old one for another look, a
   assert(marked.some((m: string[]) => m[0]!.startsWith('capability:')), 'capabilities that require it are marked too')
   assert(!marked.some((m: string[]) => m[0]!.startsWith('asset:knowledge')))
   assert(marked.some((m: string[]) => m[0] === 'asset:cites-it@1'), 'what only cites it is marked as well')
+  // One that itself cannot be used, because of something it requires, replaces nothing: the next best is named, or none.
+  await put(w, { id: 'dep', kind: 'knowledge', title: '前提' }); await put(w, { id: 'knowledge', kind: 'knowledge', revision: 3, title: '规格第三版' })
+  await w.sql(`INSERT INTO links(org_id,link_id,src_type,src_id,src_rev,dst_type,dst_id,dst_rev,relation,requirement,basis,created_by) VALUES ('studio','needs','asset','knowledge',3,'asset','dep',1,'depends_on','required','t','user_mei')`)
+  assert.deepEqual((await state())[1], ['依据 knowledge@1 已有新版本 knowledge@3，待复核'])
+  await mei.call('suspend_version', { ref: 'dep@1', reason: 'other' })
+  assert.deepEqual((await state())[1], ['依据 knowledge@1 已有新版本 knowledge@2，待复核'])
+  await w.sql(`UPDATE asset_versions SET status='suspended' WHERE asset_id='knowledge' AND revision=3`)
   await mei.call('suspend_version', { ref: 'knowledge@2', reason: 'other' })
   assert.deepEqual((await state())[2], [], 'once the newer one is stopped nothing is outdated')
   assert.deepEqual(await w.sql(`SELECT 1 FROM impact WHERE cause='superseded'`), [])
@@ -275,4 +282,36 @@ test('reading and searching change nothing but the log, and a query never reache
   const single = await w.connect('zhou', 'chatgpt', { singleOrg: 'studio' })
   await put(w, { id: 'limited', title: '限定内容', scope: 'restricted' }); await w.sql(`INSERT INTO grants VALUES ('studio','g','limited',NULL,'user_zhou','{read}','p',NULL,1,'active','user_mei')`)
   assert.deepEqual([refs(await zhou.call('search_assets', { query: '限定内容' })), refs(await single.call('search_assets', { query: '限定内容' }))], [['limited@1'], []])
+})
+
+test('search puts what is verified in the given environment first, then fit, then the latest verification, over every page', async () => {
+  const w = await world(), zhou = await w.session('zhou', 'codex', 'studio'), mei = await w.session('mei', 'codex', 'studio')
+  await w.sql(`INSERT INTO environments(org_id,env_id,provider,model,client,confidence,fingerprint,reported_by) VALUES ('studio','env-1','p','m','c','reported','f1','user_mei'),('studio','env-2','p','m2','c','reported','f2','user_mei'),('guild','env-3','p','m','c','reported','f3','user_lin')`)
+  const a = { ...applicability, task_kinds: ['rank_check'] }, any = { ...a, markets: ['*'] }, title = '排序条目'
+  const seed = [['good', '2026-12-01', a, 'verified'], ['bad', '2026-12-20', a, 'quarantined'], ['again', '2026-12-19', a, 'retest'], ['plain-new', '2026-12-18', a, null], ['plain-old', '2026-12-02', a, null], ['wide', '2026-12-21', any, null]] as const
+  const proven = async (id: string, revision: number, state: string, task = 'rank_check') => {
+    await w.sql(`INSERT INTO capabilities VALUES ('studio',$1,'user_mei') ON CONFLICT DO NOTHING`, [`cap-${id}`])
+    await w.sql(`INSERT INTO capability_versions(org_id,capability_id,revision,title,scope,author_id,status) VALUES ('studio',$1,$2,'c','s','user_mei','verified')`, [`cap-${id}`, revision])
+    await w.sql(`INSERT INTO links(org_id,link_id,src_type,src_id,src_rev,dst_type,dst_id,dst_rev,relation,requirement,basis,created_by) VALUES ('studio',$1,'capability',$2,$3,'asset',$4,$3,'depends_on','required','t','user_mei')`, [`l-${id}-${revision}`, `cap-${id}`, revision, id])
+    await w.sql(`INSERT INTO adaptation_state(org_id,capability_id,capability_revision,task_scope,env_id,state) VALUES ('studio',$1,$2,$3,'env-1',$4)`, [`cap-${id}`, revision, task, state])
+  }
+  for (const [id, day, on, state] of seed) { await put(w, { id, title, a: on, at: `${day}T00:00:00Z` }); if (state) await proven(id, 1, state) }
+  const q = { query: title, task_kind: 'rank_check', market: 'demo', env_id: 'env-1' }, all = await zhou.call('search_assets', q)
+  assert.deepEqual(all.items.map((x: any) => [x.ref, x.environment, x.usable]), [['good@1', 'verified', true], ['plain-new@1', 'unknown', true], ['plain-old@1', 'unknown', true], ['wide@1', 'unknown', true], ['bad@1', 'blocked', false], ['again@1', 'blocked', false]])
+  const paged: string[] = []; let cursor: string | undefined
+  do { const p = await zhou.raw('search_assets', { ...q, limit: 1, ...(cursor ? { cursor } : {}) }); paged.push(...refs(p.data)); cursor = p.next_cursor } while (cursor)
+  assert.deepEqual(paged, refs(all))
+  assert.equal((await mei.call('search_assets', q)).items.at(-1).reason, 'blocked_in_environment')
+  // Nothing carries over to another environment or task, and without one nothing is claimed.
+  const others = [await zhou.call('search_assets', { ...q, env_id: 'env-2' }), await zhou.call('search_assets', { query: title, env_id: undefined })]
+  assert.deepEqual([[...new Set(others[0].items.map((x: any) => x.environment))], others[0].items.at(-1).ref, others[1].items.some((x: any) => 'environment' in x)], [['unknown'], 'wide@1', false])
+  for (const env_id of ['missing', 'env-3']) await rejects(zhou.call('search_assets', { ...q, env_id }), 'NOT_FOUND')
+  // A newer version nobody tried here does not hide the one that works here; a reviewer looking for candidates still sees the newest.
+  await put(w, { id: 'good', revision: 2, title, a, at: '2026-12-22T00:00:00Z' })
+  const first = async (more = {}) => refs(await mei.call('search_assets', { ...q, ...more })).find((r: string) => r.startsWith('good@'))
+  assert.deepEqual([await first(), await first({ env_id: 'env-2' }), await first({ include_candidates: true })], ['good@1', 'good@2', 'good@2'])
+  // Naming the environment must not lose a match: when only the newer version has the words, that one is shown, without a claim.
+  await put(w, { id: 'good', revision: 3, title: '改名后的检查', a, at: '2026-12-23T00:00:00Z' })
+  const renamed = async (more = {}) => (await zhou.call('search_assets', { query: '改名后', ...more })).items.map((x: any) => [x.ref, x.environment])
+  assert.deepEqual([await renamed(), await renamed({ env_id: 'env-1' })], [[['good@3', undefined]], [['good@3', 'unknown']]])
 })

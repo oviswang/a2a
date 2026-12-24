@@ -1,21 +1,18 @@
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
 import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { ROOT, buildSite, serveSite, tempDir, type Override } from './site.kit.ts'
+import { NO_BROWSER, ROOT, buildSite, loadPlaywright, serveSite, tempDir, type Override } from './site.kit.ts'
 
-/* Playwright is provided by the machine, not by package.json. It has no types here, hence `any`. */
-let playwright: any = null
-try { playwright = createRequire(import.meta.url)('playwright') } catch {}
-const options = { skip: playwright ? false : 'Playwright is not installed', timeout: 90_000 }
+const options = { skip: NO_BROWSER, timeout: 90_000 }
 
 const HEADLINE = '带上你的智能体来上班。', ENGLISH = 'Bring your AI agent to work.', PROMISE = '一个人进步，整个组织都有机会进步。'
 const WIDTHS = [320, 360, 390, 768, 1440]
 let browser: any, preview: Awaited<ReturnType<typeof serveSite>>, production: typeof preview
 
 before(async () => {
-  if (!playwright) return
+  if (NO_BROWSER) return
+  const playwright = loadPlaywright()
   const [a, b] = [join(tempDir(), 'out'), join(tempDir(), 'out')]
   assert.equal(buildSite('preview', a).code, 0)
   assert.equal(buildSite('production', b).code, 0)

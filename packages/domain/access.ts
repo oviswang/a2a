@@ -49,7 +49,7 @@ export async function requiredClosure(ctx: Ctx, start: Node): Promise<{ availabl
          )
      SELECT DISTINCT t,i,r,bool_or(depth>=32) AS too_deep FROM walk GROUP BY t,i,r`, [start.type, start.id, start.revision])
   const expired = await ctx.tx.rows(`SELECT src_type,src_id,src_rev FROM links WHERE org_id=app_org() AND requirement='required' AND valid_until<=$1`, [ctx.now])
-  const access = new Map((await ctx.tx.rows('SELECT * FROM asset_access($1,$2,$3)', accessParams(ctx))).map((a) => [`${a['asset_id']}@${a['revision']}`, a]))
+  const access = new Map((await ctx.tx.rows('SELECT * FROM asset_access($1,$2,$3) WHERE asset_id=ANY($4)', [...accessParams(ctx), nodes.filter((n) => n['t'] === 'asset').map((n) => n['i'])])).map((a) => [`${a['asset_id']}@${a['revision']}`, a]))
   const blocked: { node: Node; reason: string }[] = [], assets: { id: string; revision: number }[] = []
   for (const n of nodes) {
     const node: Node = { type: n['t'], id: n['i'], revision: n['r'] }
@@ -73,11 +73,14 @@ export async function lacking(ctx: Ctx, assets: { id: string; revision: number }
 
 /** The facts and standards among these versions that have a newer one this person may use. What rests on them needs another look, and keeps working meanwhile. */
 export async function outdated(ctx: Ctx, assets: { id: string; revision: number }[]): Promise<{ ref: string; newer: string }[]> {
-  return (await ctx.tx.rows(
-    `SELECT n.i, n.r, max(v.revision) AS newer FROM unnest($4::text[],$5::int[]) AS n(i,r)
+  const rows = await ctx.tx.rows(
+    `SELECT DISTINCT n.i, n.r, v.revision AS newer FROM unnest($4::text[],$5::int[]) AS n(i,r)
      JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=n.i AND v.revision>n.r AND v.kind IN ('knowledge','judgment')
-     JOIN asset_access($1,$2,$3) a ON a.asset_id=v.asset_id AND a.revision=v.revision AND a.usable GROUP BY 1,2 ORDER BY 1,2`,
-    [...accessParams(ctx), assets.map((a) => a.id), assets.map((a) => a.revision)])).map((r) => ({ ref: `${r['i']}@${r['r']}`, newer: `${r['i']}@${r['newer']}` }))
+     JOIN asset_access($1,$2,$3) a ON a.asset_id=v.asset_id AND a.revision=v.revision AND a.usable ORDER BY 1,2,3 DESC`,
+    [...accessParams(ctx), assets.map((a) => a.id), assets.map((a) => a.revision)])
+  const short = await lacking(ctx, rows.map((r) => ({ id: r['i'], revision: r['newer'] }))), latest = new Map<string, string>()
+  for (const r of rows) { const ref = `${r['i']}@${r['r']}`, newer = `${r['i']}@${r['newer']}`; if (!latest.has(ref) && !short.has(newer)) latest.set(ref, newer) }
+  return [...latest].map(([ref, newer]) => ({ ref, newer }))
 }
 
 /** Any change that narrows rights must call this in the same transaction: pending and finished exports stop matching at once. */

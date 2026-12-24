@@ -4,7 +4,7 @@ import type { Ctx, Op, OrgScope, Permission } from '#core/types.ts'
 import type { Row, Scope } from '#core/db.ts'
 import { withOrg } from '#core/execute.ts'
 import { defineOp } from '#core/types.ts'
-import { fail, notFound } from '#core/errors.ts'
+import { AppError, fail, notFound } from '#core/errors.ts'
 import { digestOf, newId, safeEqual, sha256 } from '#core/util.ts'
 import { accessParams, rightsNarrowed } from '#domain/access.ts'
 
@@ -122,6 +122,14 @@ const sameName = (a: string, b: string): boolean => { const n = (s: string) => s
 const alreadyCreated = async (ctx: Ctx, name: string): Promise<Row | undefined> =>
   (await ctx.tx.rows(`SELECT o.id, o.name FROM orgs o JOIN memberships m ON m.org_id=o.id AND m.user_id=$1 AND m.status='active' WHERE o.created_by=$1 ORDER BY o.created_at`, [ctx.user.id])).find((o) => sameName(o['name'], name))
 
+/** The operator's policy, and how many this person has already created and still belongs to. */
+async function mayCreate(ctx: Ctx): Promise<void> {
+  const { orgCreation: allowed = 'open', maxOrgsPerPerson: max = 5 } = ctx.env, email = ctx.user.email?.toLowerCase() ?? '', domain = email.slice(email.lastIndexOf('@') + 1)
+  if (allowed !== 'open' && !(email && allowed.some((a) => [email, domain, `@${domain}`].includes(a.toLowerCase())))) fail('FORBIDDEN', '目前只有获准的人可以创建组织。请联系服务的运营者，或请已有组织邀请你加入。')
+  const { n } = (await ctx.tx.one(`SELECT count(*) AS n FROM orgs o JOIN memberships m ON m.org_id=o.id AND m.user_id=$1 AND m.status='active' WHERE o.created_by=$1`, [ctx.user.id]))!
+  if (n >= max) throw new AppError('QUOTA', `每人最多创建 ${max} 个组织，你已达到上限。`, { retryable: false })
+}
+
 const createOrg = defineOp<{ name: string }, unknown>({
   name: 'create_org', title: '创建组织', scope: 'user', write: true,
   // No control or invisible characters: this name is what people check before approving.
@@ -130,12 +138,14 @@ const createOrg = defineOp<{ name: string }, unknown>({
   confirm: async (ctx, { name }) => {
     const prior = await alreadyCreated(ctx, name)
     if (prior) fail('CONFLICT', '你已经创建过同名组织，无需重复创建。', { org_id: prior['id'] })
+    await mayCreate(ctx)
     return { preview: { '组织名称': name.trim(), '你的权限': labels(['member', 'maintainer', 'owner']), '默认许可': '组织内可读可改，不允许导出' } }
   },
   handler: async (ctx, { name }) => {
     await ctx.tx.lock(`create_org:${ctx.user.id}`)
     const prior = await alreadyCreated(ctx, name)          // two previews may both have been approved
     if (prior) return { org_id: prior['id'], name: prior['name'], created: false }
+    await mayCreate(ctx)                                   // either may have changed since the approval
     const org = { id: newId('org'), name: name.trim() }
     await inside(ctx, org, async (c) => {
       await c.tx.run('INSERT INTO orgs(id,name,created_by) VALUES ($1,$2,$3)', [org.id, org.name, ctx.user.id])
@@ -178,7 +188,8 @@ const acceptInvite = defineOp<{ invitation_id: string }, unknown>({
   name: 'accept_invite', title: '接受邀请', scope: 'user', write: true, input: INVITE_ID,
   description: 'Use after the person has seen the inviter, organization and permissions from list_invites and clearly said to join. Works once, only for the person invited. Returns the organization joined. It does not select that organization for this session: use select_org.',
   handler: (ctx, { invitation_id }) => answerInvite(ctx, invitation_id, async (c, i) => {
-    const org = (await c.tx.one('SELECT name, writes_paused FROM orgs WHERE id=$1', [c.org.id]))!
+    const org = (await c.tx.one('SELECT name, writes_paused, access_paused FROM orgs WHERE id=$1', [c.org.id]))!
+    if (org['access_paused']) fail('UNAVAILABLE', '组织正在核对成员和授权，请稍后再接受邀请。')
     if (org['writes_paused']) fail('UNAVAILABLE', '组织已暂停写入，请稍后再接受邀请。')
     const people = await c.tx.rows('SELECT user_id, alias, status FROM memberships WHERE org_id=$1', [c.org.id])
     const prior = people.find((m) => m['user_id'] === ctx.user.id)

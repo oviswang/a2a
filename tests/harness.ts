@@ -15,7 +15,7 @@ import assert from 'node:assert/strict'
 import pg from 'pg'
 import { Db } from '#core/db.ts'
 import type { ClientKind, Env, Principal, Result } from '#core/types.ts'
-import { execute, type CallOptions } from '#core/execute.ts'
+import { execute, validate, type CallOptions } from '#core/execute.ts'
 import { decideConfirmation, viewConfirmation } from '#core/trusted.ts'
 import { AppError, type Code } from '#core/errors.ts'
 import { newId, newSecret, sha256 } from '#core/util.ts'
@@ -35,13 +35,24 @@ export class MemoryObjects {
   async delete(o: string, k: string) { this.map.delete(`${o}/${k}`) }
 }
 
+/** The same schema without room for fields it does not mention. Clients must accept those; we have to describe them. */
+export function closed(output: Record<string, unknown>): Record<string, unknown> {
+  const shut = (s: any): any => Array.isArray(s) ? s.map(shut) : !s || typeof s !== 'object' ? s
+    : { ...s, ...(s.anyOf ? { anyOf: shut(s.anyOf) } : {}), ...(s.items ? { items: shut(s.items) } : {}), ...(s.properties ? { properties: Object.fromEntries(Object.entries(s.properties).map(([k, v]) => [k, shut(v)])), additionalProperties: false } : s.additionalProperties ? { additionalProperties: shut(s.additionalProperties) } : {}) }
+  if (!shutSchemas.has(output)) shutSchemas.set(output, shut(output))
+  return shutSchemas.get(output)!
+}
+const shutSchemas = new WeakMap<object, Record<string, unknown>>()
+
 export class Session {
   readonly w: World; readonly user: string; readonly principal: Principal
   constructor(w: World, user: string, principal: Principal) { this.w = w; this.user = user; this.principal = principal }
-  /** Full result including request_id and next_cursor. Writes get a fresh key unless you pass one. */
-  raw<T = any>(op: string, input: unknown = {}, opts: CallOptions = {}): Promise<Result<T>> {
+  /** Full result including request_id and next_cursor. Writes get a fresh key unless you pass one. Every answer must be exactly what the operation says it returns. */
+  async raw<T = any>(op: string, input: unknown = {}, opts: CallOptions = {}): Promise<Result<T>> {
     const o = getOp(op); assert(o, `no such operation: ${op}`)
-    return execute<T>(this.w.env, this.principal, o, input, { idempotencyKey: newId('key'), ...opts })
+    const r = await execute<T>(this.w.env, this.principal, o, input, { idempotencyKey: newId('key'), ...opts })
+    assert.deepEqual(validate(closed(o.output), JSON.parse(JSON.stringify(r.data))), [], `${op} returned something its output schema does not allow`)
+    return r
   }
   async call<T = any>(op: string, input: unknown = {}, opts: CallOptions = {}): Promise<T> { return (await this.raw<T>(op, input, opts)).data }
   /** What the person does on the trusted page. */

@@ -12,6 +12,7 @@ import { CORE_FIELDS } from '#domain/business/events.ts'
 import { allOps } from '#domain/registry.ts'
 import { drainOutbox } from '#domain/worker.ts'
 import { devJwks, loadConfig } from '#service/config.ts'
+import { envFrom } from '#service/env.ts'
 import { sweepExpired } from '#service/jobs.ts'
 import { Limiter } from '#service/limits.ts'
 import { fileObjects } from '#service/objects.ts'
@@ -29,7 +30,7 @@ async function bound(user: string, org: string) {
 }
 
 const PROD = { NODE_ENV: 'production', DATABASE_URL: 'postgresql://app@db/a2a', APP_ORIGIN: 'https://a2a.fun', OIDC_ISSUER: 'https://login.a2a.fun', OIDC_CLIENT_ID: 'a2a', OIDC_CLIENT_SECRET: 's'.repeat(40),
-  OBJECT_STORE: 'file:///data', CONNECTOR_MASTER_KEY: 'k'.repeat(40), COOKIE_KEYS: 'c'.repeat(40), OAUTH_JWKS: JSON.stringify(devJwks()) }
+  OBJECT_STORE: 'file:///data', CONNECTOR_MASTER_KEY: 'k'.repeat(40), COOKIE_KEYS: 'c'.repeat(40), OAUTH_JWKS: JSON.stringify(devJwks()), ORG_CREATION: 'open' }
 
 test('configuration: production refuses anything unsafe, and names keys without values', () => {
   const ok = loadConfig(PROD)
@@ -39,11 +40,21 @@ test('configuration: production refuses anything unsafe, and names keys without 
     [{ DEV_LOGIN: '1' }, /DEV_LOGIN/], [{ APP_ORIGIN: 'http://a2a.fun' }, /APP_ORIGIN must use https/], [{ APP_ORIGIN: 'https://api.a2a.example' }, /placeholder/], [{ APP_ORIGIN: 'https://127.0.0.1' }, /local host/],
     [{ MCP_RESOURCE: 'https://api.a2a.example/mcp' }, /MCP_RESOURCE/], [{ OIDC_ISSUER: 'https://login.demo.invalid' }, /OIDC_ISSUER/], [{ OIDC_ISSUER: 'http://login.a2a.fun' }, /OIDC_ISSUER must use https/],
     [{ COOKIE_KEYS: 'short' }, /COOKIE_KEYS/], [{ CONNECTOR_MASTER_KEY: 'hunter2' }, /CONNECTOR_MASTER_KEY/], [{ OAUTH_JWKS: '{"keys":[{"kty":"RSA"}]}' }, /OAUTH_JWKS/], [{ OBJECT_STORE: 's3://x' }, /OBJECT_STORE/], [{ PORT: '-1' }, /PORT/],
-    ...['DATABASE_URL', 'APP_ORIGIN', 'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'OBJECT_STORE', 'CONNECTOR_MASTER_KEY', 'COOKIE_KEYS', 'OAUTH_JWKS'].map((k) => [{ [k]: undefined }, new RegExp(`${k} is required`)] as [Record<string, undefined>, RegExp]),
+    ...['DATABASE_URL', 'APP_ORIGIN', 'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'OBJECT_STORE', 'CONNECTOR_MASTER_KEY', 'COOKIE_KEYS', 'OAUTH_JWKS', 'ORG_CREATION'].map((k) => [{ [k]: undefined }, new RegExp(`${k} is required`)] as [Record<string, undefined>, RegExp]),
   ]
   for (const [change, expected] of bad) assert.throws(() => loadConfig({ ...PROD, ...change }), (e: Error) => { assert.match(e.message, expected); assert.doesNotMatch(e.message, /hunter2|ssss|a2a\.example/); return true })
   assert.throws(() => loadConfig({ DATABASE_URL: 'x', DEV_LOGIN: '1', APP_ORIGIN: 'https://a2a.fun' }), /loopback/)       // even when NODE_ENV was forgotten
   assert.equal(loadConfig({ DATABASE_URL: 'x', DEV_LOGIN: '1' }).appOrigin, 'http://127.0.0.1:8787')
+})
+
+test('configuration: time limits and who may create organizations are set by the operator, within bounds, and reach the service', () => {
+  const env = (more: Record<string, string>) => envFrom(loadConfig({ ...PROD, ...more }), w.env.db)
+  const usual = env({}); assert.deepEqual([usual.ttl, usual.orgCreation, usual.maxOrgsPerPerson], [{ contextHours: 8, confirmMinutes: 10, ticketMinutes: 5, exportHours: 24 }, 'open', 5])
+  const set = env({ CONFIRM_TTL_MINUTES: '60', DOWNLOAD_TTL_MINUTES: '1', ORG_CREATION: 'Boss@Corp.test, a2a.fun', MAX_ORGS_PER_PERSON: '1' })
+  assert.deepEqual([set.ttl.confirmMinutes, set.ttl.ticketMinutes, set.orgCreation, set.maxOrgsPerPerson], [60, 1, ['boss@corp.test', 'a2a.fun'], 1])
+  assert.deepEqual(env({ ORG_CREATION: 'closed' }).orgCreation, [])
+  for (const [k, ...values] of [['CONFIRM_TTL_MINUTES', '0', '61', 'x'], ['DOWNLOAD_TTL_MINUTES', '0', '16'], ['MAX_ORGS_PER_PERSON', '0', '-1'], ['ORG_CREATION', 'opne', 'a@b.test,', 'open,a2a.fun', 'closed, a@b.test']] as const) for (const v of values) assert.throws(() => env({ [k]: v }), new RegExp(`- ${k} must be`), `${k}=${v}`)
+  assert.equal(loadConfig({ DATABASE_URL: 'x', DEV_LOGIN: '1' }).orgCreation, 'open')                  // only on a developer's own machine
 })
 
 test('HTTP: same results and one error shape', async () => {

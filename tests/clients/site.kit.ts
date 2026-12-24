@@ -2,6 +2,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { createRequire } from 'node:module'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
@@ -11,6 +12,13 @@ type Rule = { source: string; headers: { key: string; value: string }[] }
 export const vercel = JSON.parse(readFileSync(join(ROOT, 'vercel.json'), 'utf8')) as {
   installCommand: string; buildCommand: string; outputDirectory: string; headers: Rule[]
   redirects: { source: string; destination: string; permanent: boolean }[]
+}
+
+/* Playwright is provided by the machine, not by package.json. It has no types here, hence `any`.
+   A missing one is a failure: a run that checked no page must not look green. */
+export const NO_BROWSER = process.env['SKIP_BROWSER'] === '1' && 'SKIP_BROWSER=1: no page was checked'
+export function loadPlaywright(load: () => any = () => createRequire(import.meta.url)('playwright')): any {
+  try { return load() } catch { throw new Error('Playwright is not installed, so no page can be checked. Install it as README.md says, or set SKIP_BROWSER=1 to skip these tests') }
 }
 
 export const tempDir = (): string => mkdtempSync(join(tmpdir(), 'site-'))

@@ -844,3 +844,85 @@ test('a form whose extra material was stopped later is no longer recommended', a
   assert.match(JSON.stringify((await look(mei)).recommendation), /一并加载的资料当前不可用/, 'maintainers are told why')
   await rejects(zhou.call('get_delivery', { delivery }), 'NOT_FOUND')
 })
+
+test('a form is no longer recommended, nor published again, once something its extra material requires was stopped', async () => {
+  const { w, mei, kim, zhou } = await studio()
+  for (const id of ['extra', 'base']) {
+    await w.sql(`INSERT INTO assets(org_id,asset_id,kind,maintainer_id) VALUES ('studio',$1,'knowledge','user_mei')`, [id])
+    await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,status) VALUES ('studio',$1,1,'knowledge','t','user_lin','lin','org','r','studio-internal-demo','{}','d','candidate')`, [id])
+  }
+  await mei.call('link_assets', { src: 'asset:extra@1', dst: 'asset:base@1', relation: 'depends_on', requirement: 'required', basis: '依据这份规格' })
+  await w.sql(`UPDATE asset_versions SET status='verified', verified_at='2026-12-10' WHERE org_id='studio' AND asset_id IN ('extra','base')`)
+  const form = { capability: `${CAP}@2`, form: 'full', template: '带附加资料的完整写法。', context_refs: ['extra@1'] }
+  const { missing: required_checks } = (await rejects(mei.call('publish_delivery', { ...form, required_checks: [] }), 'PRECONDITION')).details as { missing: string[] }
+  const { delivery } = await mei.call('publish_delivery', { ...form, required_checks })
+  await review(kim); await review(kim, { target: `delivery:${delivery}`, baseline_rev: undefined }); await decide(mei, { delivery })
+  assert.deepEqual([(await look(zhou)).recommendation.recommended, (await zhou.call('get_delivery', { delivery, env_id: 'env-a' })).context_refs], [true, ['extra@1']])
+  await mei.call('suspend_version', { ref: 'base@1', reason: 'wrong_content' })
+  assert.equal((await zhou.call('get_version', { ref: 'extra@1' })).usable, false)
+  assert.equal((await look(zhou)).recommendation.recommended, false)
+  assert((await look(mei)).recommendation.reasons.some((r: any) => r.code === 'context_unavailable'))
+  await rejects(zhou.call('get_delivery', { delivery, env_id: 'env-a' }), 'NOT_FOUND')
+  assert.deepEqual((await rejects(mei.call('publish_delivery', { ...form, form: 'compact', required_checks }), 'PRECONDITION')).details, { not_approved: 'extra@1' })
+})
+
+test('a card cites the review of a capability only while that capability holds: not after a veto, a dispute or a quarantine', async () => {
+  const cards = async (s: Session, env_id?: string) => new Map<string, { why: string[]; limits: string[] }>((await s.call('suggest_assets', { task_kind: TASK, explicit: true, ...(env_id ? { env_id } : {}) })).cards.map((c: any) => [c.ref, c]))
+  const PRAISE = ['已在当前环境验证', '组织当前的默认方案', `所属能力 ${CAP}@2 有独立真人复验`], GONE = '只随所属能力做过独立真人复验，那项能力目前不能使用'
+  const start = async () => {
+    const x = await studio(); await env(x.w, 'env-b'); await review(x.kim); await decide(x.mei)
+    assert.deepEqual((await cards(x.zhou, 'env-a')).get('skill@2')!.why.slice(1), PRAISE)
+    assert((await cards(x.zhou, 'env-b')).get('skill@2')!.why.includes(PRAISE[2]!), 'other environments may cite it too')
+    return x
+  }
+  const silent = (c: { why: string[]; limits: string[] }) => { for (const p of PRAISE) assert(!c.why.includes(p), p); assert(c.limits.includes(GONE)) }
+  const veto = await start(); await review(veto.ana, { sample_digest: 'sample-two', verdict: 'fail', hard_failure: true, cases: [{ id: 'c', result: 'fail', must_pass: true }], reasons: '漏报会直接交付给客户。' })
+  const dispute = await start(); await review(dispute.ana, { verdict: 'fail', cases: [{ id: 'touching', result: 'fail' }], reasons: '同一样本未通过。' })
+  for (const { zhou } of [veto, dispute]) for (const at of ['env-a', 'env-b', undefined]) { const parts = [...await cards(zhou, at)].filter(([ref]) => ['skill@2', 'judgment@1', 'knowledge@1'].includes(ref)); assert(parts.length > 0); for (const [, c] of parts) silent(c) }
+  const found = (await dispute.zhou.call('search_assets', { env_id: 'env-a' })).items.find((x: any) => x.ref === 'skill@2')
+  assert.deepEqual([found.environment, found.usable], ['blocked', false], 'nor is it listed as verified here')
+
+  const stopped = await start()
+  await stopped.ana.call('record_adaptation_decision', { capability: `${CAP}@2`, task_scope: '*', env_id: 'env-a', disposition: 'quarantine', reason: '出现严重误报，立即停止。' })
+  assert.equal((await cards(stopped.zhou, 'env-a')).get('skill@2'), undefined)
+  for (const at of ['env-b', undefined]) silent((await cards(stopped.zhou, at)).get('skill@2')!)
+})
+
+test('a review of the version itself stops counting while it is overruled or disputed, in every environment, and counts again once settled', async () => {
+  const { w, mei, ana, bo, zhou } = await studio(), a = { task_kinds: ['solo_check'], languages: ['zh'], markets: ['demo'] }; await env(w, 'env-b')
+  for (const id of ['solo', 'plain']) {
+    await w.sql(`INSERT INTO assets(org_id,asset_id,kind,maintainer_id) VALUES ('studio',$1,'skill','user_mei')`, [id])
+    await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,applicability,status,verified_at) VALUES ('studio',$1,1,'skill','单独条目','user_lin','lin','org','r','studio-internal-demo',$2,'d',$3,'verified',$4)`, [id, complete.skill.payload, a, id === 'solo' ? '2026-12-20' : '2026-12-10'])
+  }
+  const solo = { target: 'asset:solo@1', baseline_rev: undefined }, DOUBT = '有独立复验未通过或存在分歧，待复核'
+  const seen = async () => {
+    const level = [(await zhou.call('get_version', { ref: 'solo@1' })).evidence_level, (await zhou.call('search_assets', { query: '单独条目' })).items.find((x: any) => x.ref === 'solo@1').evidence_level]
+    assert.equal(level[0], level[1])
+    const cards = []
+    for (const at of [{}, { env_id: 'env-a' }, { env_id: 'env-b' }]) { const all = (await zhou.call('suggest_assets', { task_kind: 'solo_check', explicit: true, ...at })).cards, c = all.find((x: any) => x.ref === 'solo@1'); cards.push([all[0].ref, c.why.includes('有独立真人复验'), c.limits.includes(DOUBT)].join()) }
+    assert.equal(new Set(cards).size, 1, 'the same everywhere'); return [level[0], cards[0]]
+  }
+  const good = ['independent_human_review', 'solo@1,true,false'], doubted = ['recorded', 'plain@1,false,true']
+  await review(ana, solo); assert.deepEqual(await seen(), good)
+  await review(bo, { ...solo, verdict: 'fail', cases: [{ id: 'c', result: 'fail' }], reasons: '同一样本未通过。' }); assert.deepEqual(await seen(), doubted)
+  await mei.confirmed('adjudicate', { target: solo.target, sample_digest: 'sample-one', env_id: 'env-a', verdict: 'pass', reasons: '核对后确认成立。' }); assert.deepEqual(await seen(), good)
+  await review(bo, { ...solo, sample_digest: 'sample-two', verdict: 'fail', hard_failure: true, cases: [{ id: 'c', result: 'fail', must_pass: true }], reasons: '漏报会直接交付给客户。' }); assert.deepEqual(await seen(), doubted)
+})
+
+test('with two capabilities around the same part, the card names the one that can be used', async () => {
+  const { w, mei, ana, zhou } = await studio(), a = { task_kinds: ['pair_check'], languages: ['zh'], markets: ['demo'] }
+  for (const id of ['shared', 'other']) {
+    await w.sql(`INSERT INTO assets(org_id,asset_id,kind,maintainer_id) VALUES ('studio',$1,'skill','user_mei')`, [id])
+    await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,applicability,status,verified_at) VALUES ('studio',$1,1,'skill',$1,'user_lin','lin','org','r','studio-internal-demo',$2,'d',$3,'verified','2026-12-10')`, [id, complete.skill.payload, a])
+  }
+  for (const [capability_id, required] of [['cap-one', ['shared@1']], ['cap-two', ['shared@1', 'other@1']]] as const) {
+    await mei.call('create_capability', { capability_id, title: capability_id, scope: '单轨', applicability: a, required })
+    await review(ana, { target: `capability:${capability_id}@1`, baseline_rev: undefined }); await decide(mei, { capability_id, task_scope: 'pair_check', to_revision: 1 })
+  }
+  const card = async () => (await zhou.call('suggest_assets', { task_kind: 'pair_check', env_id: 'env-a', explicit: true })).cards.find((c: any) => c.ref === 'shared@1')
+  assert((await card()).why.includes('所属能力 cap-two@1 有独立真人复验'), 'the latest review comes first')
+  await mei.call('suspend_version', { ref: 'other@1', reason: 'other' })
+  const left = await card()
+  assert(left.why.includes('所属能力 cap-one@1 有独立真人复验')); assert(!left.limits.some((l: string) => l.includes('不能使用')))
+  assert((left.why).includes('已在当前环境验证'))
+})

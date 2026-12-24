@@ -5,7 +5,7 @@ import { fail } from '#core/errors.ts'
 import { formatRef } from '#core/util.ts'
 import { deliveryVersion, mayReview, nodeRef, NODES, nodeParams, parseNode, requiredNodes } from '#domain/capabilities/graph.ts'
 import { method } from '#domain/business/refs.ts'
-import { accessParams, assetVersion, type Node } from '#domain/access.ts'
+import { accessParams, assetVersion, lacking, type Node } from '#domain/access.ts'
 import { refOf, type VersionRef } from './state.ts'
 
 export async function delivery(ctx: Ctx, raw: string): Promise<Row | undefined> {
@@ -22,8 +22,9 @@ export async function requireContext(ctx: Ctx, refs: readonly string[]) {
 /** For publishing. A version nobody approved would leave members with a form they cannot open; only the capability's own parts are approved along with it. */
 export async function requireApprovedContext(ctx: Ctx, cap: VersionRef, refs: readonly string[]): Promise<void> {
   const parts = new Set((await requiredNodes(ctx.tx, [{ type: 'capability', ...cap }])).map(nodeRef))
-  for (const v of await requireContext(ctx, refs)) if (!v.access.usable && !parts.has(nodeRef({ type: 'asset', id: v['asset_id'], revision: v['revision'] })))
-    fail('PRECONDITION', '一并加载的资料必须是已批准并且有效的版本。', { not_approved: formatRef(v['asset_id'], v['revision']) })
+  const extra = (await requireContext(ctx, refs)).map((v) => ({ id: v['asset_id'] as string, revision: v['revision'] as number, usable: v.access.usable })).filter((v) => !parts.has(nodeRef({ type: 'asset', ...v })))
+  const short = await lacking(ctx, extra), bad = extra.find((v) => !v.usable || short.has(formatRef(v.id, v.revision)))
+  if (bad) fail('PRECONDITION', '一并加载的资料必须是已批准并且有效的版本。', { not_approved: formatRef(bad.id, bad.revision) })
 }
 
 /**
