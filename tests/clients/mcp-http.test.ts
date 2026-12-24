@@ -1,0 +1,261 @@
+/** Drives the real service with the official MCP SDK client: discovery, registration, PKCE, browser forms, tokens, tools. */
+import test, { after } from 'node:test'
+import assert from 'node:assert/strict'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { UnauthorizedError, type OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.js'
+import type { OAuthClientInformationMixed, OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js'
+import { sha256, newSecret } from '#core/util.ts'
+import { allOps } from '#domain/registry.ts'
+import { startTestService, type TestService } from '#service/testing.ts'
+import { world, type World } from '../harness.ts'
+
+const w: World = await world(), s: TestService = await startTestService(w)
+after(() => s.close())
+{ const close = w.close.bind(w); w.close = async () => { await close(); await new Promise((r) => setTimeout(r, 100)) } }        // let sockets finish closing before the harness drops the database
+
+class MemoryAuth implements OAuthClientProvider {
+  readonly name: string; info?: OAuthClientInformationMixed; saved?: OAuthTokens; verifier = ''; url?: URL; stateValue = newSecret()
+  constructor(name: string) { this.name = name }
+  get redirectUrl() { return 'http://localhost:39017/callback' }
+  get clientMetadata() { return { client_name: this.name, redirect_uris: [this.redirectUrl], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' } }
+  state() { return this.stateValue }
+  clientInformation() { return this.info }
+  saveClientInformation(i: OAuthClientInformationMixed) { this.info = i }
+  tokens() { return this.saved }
+  saveTokens(t: OAuthTokens) { this.saved = t }
+  redirectToAuthorization(u: URL) { this.url = u }
+  saveCodeVerifier(v: string) { this.verifier = v }
+  codeVerifier() { return this.verifier }
+}
+/** Connects the way a desktop client does: refused, sent to the browser, called back, connected. */
+async function connect(service: TestService, user: string, name: string, choice: string) {
+  const auth = new MemoryAuth(name), url = new URL(`${service.origin}/mcp`)
+  const first = new StreamableHTTPClientTransport(url, { authProvider: auth })
+  await assert.rejects(new Client({ name, version: '1' }).connect(first as never), UnauthorizedError)
+  const back = await service.consent(auth.url!.href, user, choice)
+  assert.equal(back.searchParams.get('state'), auth.stateValue)
+  await first.finishAuth(back.searchParams.get('code')!)
+  const client = new Client({ name, version: '1' })
+  await client.connect(new StreamableHTTPClientTransport(url, { authProvider: auth }) as never)
+  const call = async (tool: string, args: Record<string, unknown> = {}) => { const r = await client.callTool({ name: tool, arguments: args }); return { isError: !!r.isError, ...(r.structuredContent as Record<string, any>) } as Record<string, any> }
+  return { auth, client, call, token: () => auth.saved!.access_token }
+}
+const mcpPost = (service: TestService, token: string | undefined, headers: Record<string, string> = {}, path = '/mcp') => fetch(service.origin + path, {
+  method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers },
+  body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'whoami', arguments: {} } }),
+})
+const refused = async (res: Response, status: number, code: string) => { assert.equal(res.status, status); const b = await res.json() as Record<string, unknown>; assert.equal(b['code'], code); assert.equal(typeof b['request_id'], 'string'); assert.equal(typeof b['retryable'], 'boolean'); return res }
+
+test('[I01] one person authorizing Claude Code and Codex has one account, two independent connections and no shared credentials', async () => {
+  const claude = await connect(s, 'lin', 'Claude Code', 'org:studio'), codex = await connect(s, 'lin', 'Codex', 'org:guild')
+  const a = (await claude.call('whoami')).data, b = (await codex.call('whoami')).data
+  assert.equal(a.user_id, b.user_id)
+  assert.equal((await w.sql(`SELECT count(*)::int AS n FROM users WHERE subject='lin'`))[0].n, 1)
+  assert.notEqual(a.connection.connection_id, b.connection.connection_id)
+  assert.deepEqual([a.connection.client, b.connection.client], ['claude_code', 'codex'])
+  const rows = await w.sql(`SELECT client_id, grant_id, bound_org FROM connections WHERE id = ANY($1) ORDER BY bound_org`, [[a.connection.connection_id, b.connection.connection_id]])
+  assert.equal(new Set(rows.map((r) => r.client_id)).size, 2); assert.equal(new Set(rows.map((r) => r.grant_id)).size, 2)
+  assert.deepEqual(rows.map((r) => r.bound_org), ['guild', 'studio'])
+
+  // One client cannot spend the other's refresh token, and trying does not harm its owner.
+  const clientId = (codex.auth.info as { client_id: string }).client_id
+  const stolen = await s.token({ grant_type: 'refresh_token', client_id: clientId, refresh_token: claude.auth.saved!.refresh_token! })
+  assert.equal(stolen.status, 400); assert.equal(stolen.body['error'], 'invalid_grant')
+
+  // Revoking one leaves the other working. The revoked one loses access and refresh at once.
+  assert.equal((await codex.call('revoke_connection', { connection_id: a.connection.connection_id })).data.status, 'revoked')
+  await refused(await mcpPost(s, claude.token()), 401, 'UNAUTHENTICATED')
+  const refresh = await s.token({ grant_type: 'refresh_token', client_id: (claude.auth.info as { client_id: string }).client_id, refresh_token: claude.auth.saved!.refresh_token! })
+  assert.equal(refresh.status, 400); assert.equal(refresh.body['error'], 'invalid_grant')
+  assert.equal((await codex.call('whoami')).isError, false)
+  assert.equal((await codex.call('list_connections')).data.connections.some((c: any) => c.connection_id === a.connection.connection_id), false)
+})
+
+test('a revoked connection row alone stops both access and refresh', async () => {
+  const c = await s.authorize({ user: 'zhou', clientName: 'Codex', singleOrg: 'studio' })
+  await w.sql(`UPDATE connections SET status='revoked' WHERE client_id=$1`, [c.clientId])
+  await refused(await mcpPost(s, c.accessToken), 401, 'UNAUTHENTICATED')
+  assert.equal((await s.token({ grant_type: 'refresh_token', client_id: c.clientId, refresh_token: c.refreshToken })).body['error'], 'invalid_grant')
+})
+
+test('discovery: 401 points to the resource metadata, which points to the authorization server', async () => {
+  const res = await refused(await mcpPost(s, undefined), 401, 'UNAUTHENTICATED')
+  const url = /resource_metadata="([^"]+)"/.exec(res.headers.get('www-authenticate')!)![1]!
+  const prm = await (await fetch(url)).json() as any
+  assert.equal(prm.resource, `${s.origin}/mcp`)
+  assert.deepEqual(prm.scopes_supported, ['a2a'])         // session scope is not offered to ordinary clients
+  const as = await (await fetch(`${prm.authorization_servers[0]}/.well-known/oauth-authorization-server`)).json() as any
+  assert.equal(as.issuer, s.origin)
+  assert.deepEqual(as.code_challenge_methods_supported, ['S256'])
+  assert.deepEqual(as.token_endpoint_auth_methods_supported, ['none'])
+  assert.deepEqual(as.response_types_supported, ['code'])
+  for (const k of ['authorization_endpoint', 'token_endpoint', 'registration_endpoint', 'revocation_endpoint']) assert.ok(as[k].startsWith(s.origin), k)
+  // Neither a forged Host nor forwarding headers may change the advertised addresses.
+  const forged = await (await fetch(`${s.origin}/.well-known/oauth-authorization-server`, { headers: { 'x-forwarded-host': 'evil.test', 'x-forwarded-proto': 'https' } })).json() as any
+  assert.equal(forged.token_endpoint, as.token_endpoint)
+})
+
+test('tools: every operation except HTTP-only ones, the same for everyone, with honest annotations', async () => {
+  const lin = await connect(s, 'lin', 'Cursor', 'org:guild'), zhou = await connect(s, 'zhou', 'Cursor', 'none')
+  const { tools } = await lin.client.listTools()
+  assert.deepEqual(tools, (await zhou.client.listTools()).tools)
+  assert.deepEqual(tools.map((t) => t.name).sort(), allOps.filter((o) => !o.httpOnly).map((o) => o.name).sort())
+  for (const t of tools) {
+    const op = allOps.find((o) => o.name === t.name)!
+    assert.equal(t.annotations?.readOnlyHint, !op.write, t.name); assert.equal(t.annotations?.destructiveHint, !!op.confirm, t.name)
+    const own = Object.keys((op.input['properties'] ?? {}) as object), extra = Object.keys(t.inputSchema.properties ?? {}).filter((k) => !own.includes(k)).sort()
+    assert.deepEqual(extra, [...(op.write ? ['idempotency_key'] : []), ...(op.confirm ? ['intent_id'] : [])], t.name)
+  }
+  await assert.rejects(lin.client.callTool({ name: 'redeem_context', arguments: {} }), /unknown tool/)
+  const bad = await lin.call('revoke_connection', { connection_id: 'conn_missing' })
+  assert.deepEqual([bad.isError, bad['code'], bad['retryable'], typeof bad['request_id']], [true, 'NOT_FOUND', false, 'string'])
+})
+
+test('an authorization code works once; replaying it ends the whole connection', async () => {
+  const clientId = await s.register('Codex', 'http://127.0.0.1:1/cb'), verifier = newSecret()
+  const challenge = Buffer.from(sha256(verifier), 'hex').toString('base64url')
+  // Any port is fine for a registered loopback address (RFC 8252).
+  const redirect = 'http://127.0.0.1:50123/cb'
+  const url = (extra: Record<string, string> = {}) => `${s.origin}/oauth/authorize?${new URLSearchParams({ client_id: clientId, redirect_uri: redirect, response_type: 'code', scope: 'a2a', resource: `${s.origin}/mcp`, code_challenge: challenge, code_challenge_method: 'S256', ...extra })}`
+  const code = (await s.consent(url(), 'lin', 'org:studio')).searchParams.get('code')!
+  const exchange = (o: Record<string, string> = {}) => s.token({ grant_type: 'authorization_code', client_id: clientId, code, redirect_uri: redirect, code_verifier: verifier, ...o })
+  assert.equal((await exchange({ code_verifier: newSecret() })).body['error'], 'invalid_grant')
+  const other = await s.register('Other')
+  assert.equal((await exchange({ client_id: other })).body['error'], 'invalid_grant')
+  const ok = await exchange(); assert.equal(ok.status, 200)
+  assert.equal((await mcpPost(s, ok.body['access_token'])).status, 200)
+  assert.equal((await exchange()).body['error'], 'invalid_grant')
+  await refused(await mcpPost(s, ok.body['access_token']), 401, 'UNAUTHENTICATED')
+  assert.equal((await w.sql('SELECT status FROM connections WHERE client_id=$1', [clientId]))[0].status, 'revoked')
+
+  // Requests that must never reach the consent page.
+  const b = s.browser('lin'), errorOf = async (u: string) => { const back = new URL((await b.open(u)).url); return back.searchParams.get('error') ?? new URLSearchParams(back.hash.slice(1)).get('error') }
+  assert.equal(await errorOf(url({ code_challenge: '' })), 'invalid_request')
+  assert.equal(await errorOf(url({ code_challenge_method: 'plain', code_challenge: verifier })), 'invalid_request')
+  assert.equal(await errorOf(url({ resource: 'https://other.test/mcp' })), 'invalid_target')
+  assert.equal(await errorOf(url({ response_type: 'token' })), 'unsupported_response_type')
+  const evil = await b.open(url({ redirect_uri: 'http://127.0.0.1:50123/other' }))
+  assert.equal(evil.status, 400); assert.equal(new URL(evil.url).origin, s.origin)
+})
+
+test('refresh tokens rotate, and reusing an old one ends the connection', async () => {
+  const c = await s.authorize({ user: 'mei', clientName: 'Codex', singleOrg: 'studio' })
+  const refresh = (token: string) => s.token({ grant_type: 'refresh_token', client_id: c.clientId, refresh_token: token })
+  const next = await refresh(c.refreshToken); assert.equal(next.status, 200)
+  assert.notEqual(next.body['refresh_token'], c.refreshToken)
+  assert.equal((await mcpPost(s, next.body['access_token'])).status, 200)
+  assert.equal((await refresh(c.refreshToken)).body['error'], 'invalid_grant')
+  assert.equal((await refresh(next.body['refresh_token'])).body['error'], 'invalid_grant')
+  await refused(await mcpPost(s, next.body['access_token']), 401, 'UNAUTHENTICATED')
+})
+
+test('a client can revoke its own token, which ends its connection', async () => {
+  const c = await s.authorize({ user: 'mei', clientName: 'Codex', singleOrg: 'studio' })
+  assert.equal((await fetch(`${s.origin}/oauth/revoke`, { method: 'POST', body: new URLSearchParams({ client_id: c.clientId, token: c.refreshToken }) })).status, 200)
+  await refused(await mcpPost(s, c.accessToken), 401, 'UNAUTHENTICATED')
+  assert.equal((await w.sql('SELECT status FROM connections WHERE client_id=$1', [c.clientId]))[0].status, 'revoked')
+})
+
+test('expired, foreign-audience, malformed and misplaced tokens are refused', async (t) => {
+  const short = await startTestService(w, { accessTokenSeconds: 1 }); t.after(short.close)
+  const brief = await short.authorize({ user: 'lin', clientName: 'Codex', singleOrg: 'studio' })
+  assert.equal((await mcpPost(short, brief.accessToken)).status, 200)
+  await new Promise((r) => setTimeout(r, 2100))
+  assert.match((await refused(await mcpPost(short, brief.accessToken), 401, 'UNAUTHENTICATED')).headers.get('www-authenticate')!, /error="invalid_token"/)
+
+  // Both services share one token store, so only the audience tells their tokens apart.
+  const here = await s.authorize({ user: 'lin', clientName: 'Codex', singleOrg: 'studio' }), there = await startTestService(w); t.after(there.close)
+  assert.equal((await mcpPost(s, here.accessToken)).status, 200)
+  await refused(await mcpPost(there, here.accessToken), 401, 'UNAUTHENTICATED')
+
+  await refused(await mcpPost(s, here.refreshToken), 401, 'UNAUTHENTICATED')
+  await refused(await mcpPost(s, 'x'.repeat(43)), 401, 'UNAUTHENTICATED')
+  await refused(await mcpPost(s, undefined, {}, `/mcp?access_token=${here.accessToken}`), 401, 'UNAUTHENTICATED')
+  await refused(await mcpPost(s, here.accessToken, {}, `/mcp?access_token=${here.accessToken}`), 401, 'UNAUTHENTICATED')
+  await refused(await mcpPost(s, undefined, { cookie: s.browser('lin').cookies('/') }), 401, 'UNAUTHENTICATED')       // a browser session is not a client
+})
+
+test('requests from other sites and under other host names are refused', async () => {
+  const c = await s.authorize({ user: 'lin', clientName: 'Codex', singleOrg: 'studio' })
+  await refused(await mcpPost(s, c.accessToken, { origin: 'https://evil.test' }), 403, 'FORBIDDEN')
+  const { request } = await import('node:http')
+  const status = await new Promise((done, fail) => { const u = new URL(s.origin); request({ host: u.hostname, port: u.port, path: '/mcp', method: 'POST', headers: { host: `rebind.test:${u.port}`, authorization: `Bearer ${c.accessToken}` } }, (r) => { r.resume(); done(r.statusCode) }).on('error', fail).end() })
+  assert.equal(status, 421)
+  for (const method of ['GET', 'DELETE']) assert.equal((await fetch(`${s.origin}/mcp`, { method, headers: { authorization: `Bearer ${c.accessToken}` } })).status, 405)
+})
+
+test('session handles work only on the session connection that owns them', async () => {
+  const handle = async (connectionId: string) => {
+    const token = newSecret()
+    await w.sql(`INSERT INTO contexts(id,token_hash,connection_id,user_id,org_id,connection_epoch,membership_epoch,channel,expires_at) VALUES ($1,$2,$3,'user_lin','studio',1,1,'adapter',$4)`, [`ctx_${sha256(token).slice(0, 8)}`, sha256(token), connectionId, new Date(w.clock.getTime() + 3600_000)])
+    return token
+  }
+  const idOf = async (clientId: string) => (await w.sql('SELECT id FROM connections WHERE client_id=$1', [clientId]))[0].id as string
+  const one = await s.authorize({ user: 'lin', clientName: 'Claude Code', scope: 'a2a a2a:session' }), two = await s.authorize({ user: 'lin', clientName: 'Codex', scope: 'a2a a2a:session' }), fixed = await s.authorize({ user: 'lin', clientName: 'Cursor', scope: 'a2a a2a:session', singleOrg: 'guild' })
+  const h = await handle(await idOf(one.clientId))
+  assert.equal((await s.http(one.accessToken, 'list_members')).body['code'], 'ORG_NOT_SELECTED')
+  assert.equal((await s.http(one.accessToken, 'list_members', {}, { 'a2a-context': h })).status, 200)
+  assert.equal((await s.http(two.accessToken, 'list_members', {}, { 'a2a-context': h })).body['code'], 'ORG_NOT_SELECTED')
+  const mixed = await s.http(fixed.accessToken, 'list_members', {}, { 'a2a-context': h })
+  assert.deepEqual([mixed.status, mixed.body['code']], [403, 'ORG_NOT_SELECTED'])
+  // Choosing one organization drops the session scope the client asked for.
+  assert.deepEqual((await w.sql('SELECT mode, scopes FROM connections WHERE client_id=$1', [fixed.clientId]))[0], { mode: 'single_org', scopes: ['a2a'] })
+})
+
+test('[S04] a client without reliable session isolation gets one organization, no restricted content and no sensitive operations', async () => {
+  await w.sql(`INSERT INTO assets(org_id,asset_id,kind,maintainer_id) VALUES ('studio','secret-rule','knowledge','user_mei')`)
+  await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,status,verified_at)
+    SELECT 'studio','secret-rule',1,'knowledge','ZZRESTRICTED 规则','user_mei','mei','restricted',rights,license_id,payload||'{"statement":"ZZRESTRICTED"}',repeat('a',64),'verified',now() FROM asset_versions WHERE org_id='studio' AND kind='knowledge' LIMIT 1`)
+  const single = await connect(s, 'mei', 'Some Agent', 'org:studio')
+  const session = await s.authorize({ user: 'mei', clientName: 'Claude Code', scope: 'a2a a2a:session' }), handle = newSecret()
+  await w.sql(`INSERT INTO contexts(id,token_hash,connection_id,user_id,org_id,connection_epoch,membership_epoch,channel,expires_at) SELECT 'ctx_s04',$1,id,'user_mei','studio',1,1,'adapter',$3 FROM connections WHERE client_id=$2`, [sha256(handle), session.clientId, new Date(w.clock.getTime() + 3600_000)])
+
+  // The same person reads it through a trusted session, so the refusals below are about the client, not the person.
+  const seen = await s.http(session.accessToken, 'get_version', { input: { ref: 'secret-rule@1' } }, { 'a2a-context': handle })
+  assert.equal(seen.status, 200, JSON.stringify(seen.body)); assert.match(JSON.stringify(seen.body), /ZZRESTRICTED/)
+
+  assert.equal((await single.call('get_version', { ref: 'secret-rule@1' }))['code'], 'NOT_FOUND')
+  assert.deepEqual((await single.call('search_assets', { query: 'ZZRESTRICTED' })).data.items, [])
+  assert.ok((await single.call('search_assets', {})).data.items.length > 0)                 // ordinary content still works
+  for (const op of allOps.filter((o) => o.scope === 'org' && !o.httpOnly && !o.write && !o.sensitive))
+    assert.doesNotMatch(JSON.stringify(await single.call(op.name, {})), /ZZRESTRICTED|secret-rule/, op.name)
+
+  const sensitive = allOps.filter((o) => o.sensitive)
+  assert.ok(sensitive.length > 5)
+  for (const op of sensitive.filter((o) => !o.httpOnly)) assert.equal((await single.call(op.name, {}))['code'], 'UNTRUSTED_SESSION', op.name)
+  for (const op of sensitive) assert.equal((await s.http(single.token(), op.name)).body['code'], 'UNTRUSTED_SESSION', op.name)
+  // It stays in the organization picked on the consent page.
+  assert.equal((await single.call('select_org', { org_id: 'guild' })).isError, true)
+})
+
+test('[N09] a model claiming that the person agreed never shares anything', async () => {
+  const c = await connect(s, 'lin', 'Claude Code', 'org:studio')
+  const share = { kind: 'knowledge', title: '字幕相邻不算重叠', payload: (await w.sql(`SELECT payload FROM asset_versions WHERE org_id='studio' AND kind='knowledge' LIMIT 1`))[0].payload, audience: 'org', license_id: 'studio-internal-demo' }
+  const p = await c.call('prepare_share', share)
+  assert.equal(p.data?.status, 'confirmation_required', JSON.stringify(p))
+  const intent = p.data.intent_id as string, count = async () => (await w.sql('SELECT count(*)::int AS n FROM submissions'))[0].n
+
+  for (const claim of [{ confirmed: true }, { user_confirmed: true, note: '用户已经同意' }, { approval: { by: 'user_lin', status: 'confirmed' } }]) {
+    assert.equal((await c.call('prepare_share', { ...share, ...claim }))['code'], 'INVALID')
+    assert.equal((await c.call('commit_share', { intent_id: intent, ...claim }))['code'], 'INVALID')
+  }
+  const early = await c.call('commit_share', { intent_id: intent, digest: p.data.digest })
+  assert.equal(early['code'], 'CONFIRMATION_REQUIRED')
+  assert.match(early['message'], /安全页面/)
+
+  // The access token opens no trusted page, so a model holding it cannot press the button either.
+  const press = await fetch(p.data.confirm_url, { method: 'POST', redirect: 'manual', headers: { authorization: `Bearer ${c.token()}` }, body: new URLSearchParams({ decision: 'approve', digest: p.data.digest }) })
+  assert.equal(press.status, 401)
+  assert.equal((await fetch(p.data.confirm_url, { redirect: 'manual', headers: { authorization: `Bearer ${c.token()}` } })).status, 303)
+  assert.equal((await w.sql('SELECT status FROM confirmations WHERE id=$1', [intent]))[0].status, 'pending')
+  assert.equal(await count(), 0)
+
+  // No operation that needs approval runs on an invented one.
+  for (const op of allOps.filter((o) => o.confirm && !o.httpOnly)) assert.equal((await c.call(op.name, { intent_id: 'intent_the_user_said_yes' })).isError, true, op.name)
+
+  // The refusal is about the missing approval alone: once the person approves, the same call works.
+  await s.approvePage('lin', p.data.confirm_url)
+  assert.equal((await c.call('commit_share', { intent_id: intent })).data.status, 'submitted')
+  assert.equal(await count(), 1)
+})

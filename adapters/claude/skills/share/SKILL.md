@@ -1,0 +1,11 @@
+---
+description: 把本人选中的一段经验、纠错或反例整理好，先在本机预览，本人确认后再提交给一个组织。用于“整理这条经验”“把这个分享给组织”“只留在我这里”。
+---
+1. Ask which fragment to use, unless the person already pointed at one. Use only that. Do not re-read the conversation, logs or files to add more.
+2. For a correction, call `companion_preview` with `correction` to get the changed rule. Then write a short title and the reusable rule with its limits, and call `companion_preview` with `arguments` exactly as you would send them.
+3. Show the preview. Offer three choices: keep it on this machine, share it with the selected organization, or stop.
+   - Keep it: call `companion_keep_local`. Stop: do nothing. Neither tells anyone.
+   - Share: if no organization is selected, ask which one and use the `space` skill first.
+4. Call `prepare_share` with the same content. The person is asked to allow exactly that content to leave. Checking for duplicates with `discover_candidates` is a separate choice; ask before using it.
+5. Show `confirm_url` and wait. Only the person can approve there. Then call `commit_share` with the `intent_id`.
+6. Say what happened: a proposal was submitted. It is not published, reviewed or accepted yet.

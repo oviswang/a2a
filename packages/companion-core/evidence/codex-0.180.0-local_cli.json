@@ -1,0 +1,60 @@
+{
+  "client": "codex",
+  "version": "0.180.0",
+  "runtime": "local_cli",
+  "os": "linux-x64",
+  "channel": "interactive terminal and non-interactive run",
+  "trust": "interactive: hooks accepted on the client's own review screen; non-interactive: its flag that skips that review; folder marked trusted in a temporary profile",
+  "policy": "no managed policy",
+  "client_info": "codex-mcp-client",
+  "event_order": [
+    "PostToolUse",
+    "PostToolUse",
+    "(tool call)",
+    "PostToolUse",
+    "Stop"
+  ],
+  "event_fields": [
+    "cwd",
+    "hook_event_name",
+    "last_assistant_message",
+    "model",
+    "permission_mode",
+    "session_id",
+    "stop_hook_active",
+    "tool_input",
+    "tool_name",
+    "tool_response",
+    "tool_use_id",
+    "transcript_path",
+    "turn_id"
+  ],
+  "model": "local stand-in, no account and no paid call",
+  "probed_at": "2026-12-24T17:42:03.212Z",
+  "observed": {
+    "can_bind_context": {
+      "result": true,
+      "evidence": "two sessions started two bridge processes; each saw one session id, equal to the id in its hook events"
+    },
+    "can_read_selected": {
+      "result": true,
+      "evidence": "the tool call carried the chosen fragment and no part of the prompt"
+    },
+    "can_return_context": {
+      "result": true,
+      "evidence": "the tool result was in the next model request"
+    },
+    "can_hook_tools": {
+      "result": true,
+      "evidence": "both commands arrived as PostToolUse without an exit code, so results need the check command"
+    },
+    "can_hook_stop": {
+      "result": true,
+      "evidence": "Stop arrived once per turn; the notice was on the person's screen and in no model request, including the next turn"
+    },
+    "can_confirm": {
+      "result": true,
+      "evidence": "the dialog was on screen, nothing was answered before a key was pressed, and choosing yes came back as yes"
+    }
+  }
+}

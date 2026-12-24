@@ -1,0 +1,142 @@
+/** The default pointer: the only thing that decides what is recommended. */
+import type { Confirm, Ctx } from '#core/types.ts'
+import type { Row } from '#core/db.ts'
+import { fail } from '#core/errors.ts'
+import { formatRef, parseRef, type Json } from '#core/util.ts'
+import type { Node } from '#domain/access.ts'
+import { capabilityVersion, deliveryVersion, lockGraph, nodeRef } from './graph.ts'
+import { requireEnv } from './reviews.ts'
+import { evaluate, type Evaluation } from './state.ts'
+import { checkText } from './text.ts'
+
+export interface DefaultInput {
+  capability_id: string; task_scope: string; env_id?: string; action: 'promote' | 'suspend' | 'rollback' | 'retire'
+  to_revision?: number; delivery?: string; expected_generation: number; reason: string
+}
+const ACTION = { promote: '设为推荐', suspend: '暂停推荐', rollback: '回退到旧版', retire: '停用' } as const
+type Step = { current: Row | undefined; target: Row | null; delivery: Node | null; evaluation: Evaluation | null }
+
+const lockDefault = (ctx: Ctx, capability: string): Promise<void> => ctx.tx.lock(`default:${ctx.org.id}:${capability}`)
+
+/** Everything that must hold right now. Runs for the preview and again, under the lock, when it takes effect. */
+async function plan(ctx: Ctx, i: DefaultInput): Promise<Step> {
+  checkText(i.reason, 'reason')
+  if (!i.env_id) return fail('NOT_READY', '请先登记并写明环境。环境未知时不能设置推荐。', { reasons: [{ code: 'env_unknown', text: '环境未知。' }] })
+  await requireEnv(ctx, i.env_id)
+  const current = await ctx.tx.one('SELECT * FROM defaults WHERE org_id=app_org() AND capability_id=$1 AND task_scope=$2 AND env_id=$3 FOR UPDATE', [i.capability_id, i.task_scope, i.env_id])
+  if (!current && !await ctx.tx.one('SELECT 1 FROM capabilities WHERE org_id=app_org() AND capability_id=$1', [i.capability_id])) return fail('NOT_FOUND', '没有找到可访问的内容。')
+  const generation = current?.['generation'] ?? 0
+  if (generation !== i.expected_generation) return fail('BASELINE_CONFLICT', '推荐已被其他人更新，请查看最新状态后重新决定。', { current_generation: generation })
+
+  if (i.action === 'suspend' || i.action === 'retire') {
+    if (!current) return fail('PRECONDITION', '这个任务和环境还没有推荐版本。')
+    if (i.to_revision !== undefined && i.to_revision !== current['capability_revision']) return fail('BASELINE_CONFLICT', '当前推荐的不是这个版本。')
+    return { current, target: null, delivery: null, evaluation: null }
+  }
+  if (i.to_revision === undefined) return fail('INVALID', '请写明目标版本。')
+  const target = await capabilityVersion(ctx, i.capability_id, i.to_revision)
+  if (i.action === 'rollback') {
+    if (!current) return fail('PRECONDITION', '这个任务和环境还没有推荐版本。')
+    if (i.to_revision >= current['capability_revision'] || !target['verified_at'] && target['status'] !== 'verified') return fail('PRECONDITION', '只能回退到曾经验证过的旧版本。')
+  }
+  const d = i.delivery === undefined ? null : parseRef(i.delivery) ?? fail('INVALID', '交付方式必须写明固定版本。')
+  if (d) {
+    const v = await deliveryVersion(ctx, d.id, d.revision)
+    if (v['capability_id'] !== i.capability_id || v['capability_revision'] !== i.to_revision) return fail('INVALID', '这个交付方式不属于目标版本。')
+  }
+  const delivery: Node | null = d && { type: 'delivery', ...d }
+  const evaluation = await evaluate(ctx, target, { taskScope: i.task_scope, envId: i.env_id, delivery, promoting: true })
+  if (i.action === 'promote' && evaluation.blockers.length) return fail('NOT_READY', '还不能设为推荐。', { reasons: evaluation.blockers.map(({ code, text }) => ({ code, text })) })
+  return { current, target, delivery, evaluation }
+}
+
+export async function previewDefault(ctx: Ctx, i: DefaultInput): Promise<Confirm> {
+  const { current, evaluation } = await plan(ctx, i)
+  const env = await ctx.tx.one('SELECT provider, model, model_revision, client, client_version, confidence FROM environments WHERE org_id=app_org() AND env_id=$1', [i.env_id])
+  const preview: Record<string, Json> = {
+    操作: ACTION[i.action], 能力: i.capability_id, 任务: i.task_scope, 环境: `${env!['provider']} ${env!['model']} ${env!['model_revision'] ?? '版本未知'} · ${env!['client']}（${env!['confidence'] === 'verified' ? '已核实' : '客户端自报'}）`,
+    当前推荐: current ? `${formatRef(i.capability_id, current['capability_revision'])}${current['status'] === 'suspended' ? '（已暂停）' : ''}` : '无', 理由: i.reason,
+  }
+  if (evaluation && i.to_revision) {
+    preview['目标版本'] = formatRef(i.capability_id, i.to_revision)
+    preview['资料变化'] = current ? await partsDiff(ctx, i.capability_id, current['capability_revision'], i.to_revision) : '首次设置'
+    preview['独立复验'] = new Set(evaluation.passes.map((p) => p.reviewer_id)).size
+    preview['适用条件'] = evaluation.covered as unknown as Json
+    preview['仍需复验'] = evaluation.needsReview as unknown as Json
+    preview['同时批准的资料'] = evaluation.candidates.map((n) => formatRef(n.id, n.revision))
+    if (evaluation.blockers.length) preview['注意'] = ['旧版本现在也不可用。确认后只会暂停推荐，不会回退。', ...evaluation.blockers.map((b) => b.text)]
+  }
+  return { preview }
+}
+async function partsDiff(ctx: Ctx, id: string, from: number, to: number) {
+  const parts = async (r: number) => new Set((await ctx.tx.rows(`SELECT l.dst_id||'@'||l.dst_rev AS ref FROM links l LEFT JOIN asset_access($3,$4,$5) a ON l.dst_type='asset' AND a.asset_id=l.dst_id AND a.revision=l.dst_rev
+    WHERE l.org_id=app_org() AND l.src_type='capability' AND l.src_id=$1 AND l.src_rev=$2 AND l.requirement='required' AND (l.dst_type<>'asset' OR a.can_see) ORDER BY 1`, [id, r, ctx.user.id, ctx.org.trusted, ctx.now])).map((x) => x['ref'] as string))
+  const a = await parts(from), b = await parts(to)
+  return { 新增: [...b].filter((x) => !a.has(x)), 移除: [...a].filter((x) => !b.has(x)) }
+}
+
+export async function applyDefault(ctx: Ctx, i: DefaultInput) {
+  await lockGraph(ctx)
+  await lockDefault(ctx, i.capability_id)                    // also covers the case where no row exists yet to lock
+  if (i.env_id && i.to_revision) await holdState(ctx, i.capability_id, i.to_revision, i.task_scope, i.env_id)
+  const step = await plan(ctx, i), { current, target, delivery, evaluation } = step, generation = i.expected_generation + 1
+  const at = { capability_id: i.capability_id, task_scope: i.task_scope, env_id: i.env_id! }
+
+  if (!target || !evaluation || evaluation.blockers.length) {
+    // suspend, retire, or a rollback whose target is no longer usable: stop, and point at nothing older.
+    const rev = current!['capability_revision'] as number
+    await ctx.tx.run(`UPDATE defaults SET status='suspended', generation=$4, updated_by=$5, updated_at=now() WHERE org_id=app_org() AND capability_id=$1 AND task_scope=$2 AND env_id=$3`, [at.capability_id, at.task_scope, at.env_id, generation, ctx.user.id])
+    if (i.action === 'retire') await setAdaptation(ctx, at, rev, 'retired')
+    const reasons = evaluation?.blockers.map(({ code, text }) => ({ code, text })) ?? []
+    await record(ctx, at, i.action === 'retire' ? 'retire' : 'suspend', rev, rev, generation, i.reason, i.action === 'rollback' ? { rollback_refused: i.to_revision!, codes: reasons.map((r) => r.code) } : {})
+    return { ...at, revision: rev, status: 'suspended', generation, ...(i.action === 'rollback' ? { rolled_back: false, message: '旧版本已不可用，推荐保持暂停。', reasons } : {}) }
+  }
+
+  const to = target['revision'] as number
+  await ctx.tx.run(`INSERT INTO defaults(org_id,capability_id,task_scope,env_id,capability_revision,delivery_variant_id,delivery_revision,generation,status,updated_by) VALUES (app_org(),$1,$2,$3,$4,$5,$6,$7,'active',$8)
+    ON CONFLICT (org_id,capability_id,task_scope,env_id) DO UPDATE SET capability_revision=$4, delivery_variant_id=$5, delivery_revision=$6, generation=$7, status='active', updated_by=$8, updated_at=now()`,
+    [at.capability_id, at.task_scope, at.env_id, to, delivery?.id ?? null, delivery?.revision ?? null, generation, ctx.user.id])
+  await ctx.tx.run(`UPDATE capability_versions SET status='verified', verified_at=now() WHERE org_id=app_org() AND capability_id=$1 AND revision=$2 AND status='candidate'`, [at.capability_id, to])
+  // An independent pass of the capability covers its unapproved required parts: the reviewer had to be
+  // able to read every one of them, wrote none of them, and any objection to a single part blocks above.
+  for (const n of evaluation.candidates) await ctx.tx.run(`UPDATE asset_versions SET status='verified', verified_at=now() WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 AND status='candidate'`, [n.id, n.revision])
+  await setAdaptation(ctx, at, to, 'verified')
+  await ctx.tx.run(`UPDATE capabilities c SET maintainer_id=$2 WHERE org_id=app_org() AND capability_id=$1 AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.org_id=c.org_id AND m.user_id=c.maintainer_id AND m.status='active')`, [at.capability_id, ctx.user.id])
+  const approved = evaluation.candidates.map((n) => formatRef(n.id, n.revision))
+  await record(ctx, at, i.action as 'promote' | 'rollback', current?.['capability_revision'] ?? null, to, generation, i.reason, { reviews: evaluation.passes.map((p) => p.review_id), approved })
+  return { ...at, revision: to, status: 'active', generation, approved, ...(i.action === 'rollback' ? { rolled_back: true } : {}), applies_to: evaluation.covered, needs_review: evaluation.needsReview }
+}
+
+/** Makes a quarantine raised elsewhere at this moment wait for us and then win, instead of being overwritten. */
+const holdState = async (ctx: Ctx, id: string, rev: number, task: string, env: string) => {
+  await ctx.tx.run(`INSERT INTO adaptation_state(org_id,capability_id,capability_revision,task_scope,env_id,state) VALUES (app_org(),$1,$2,$3,$4,'untested') ON CONFLICT DO NOTHING`, [id, rev, task, env])
+  await ctx.tx.one('SELECT 1 FROM adaptation_state WHERE org_id=app_org() AND capability_id=$1 AND capability_revision=$2 AND task_scope=$3 AND env_id=$4 FOR UPDATE', [id, rev, task, env])
+}
+type Key = { capability_id: string; task_scope: string; env_id: string }
+const setAdaptation = (ctx: Ctx, k: Key, rev: number, state: 'verified' | 'quarantined' | 'retired') => ctx.tx.run(
+  `INSERT INTO adaptation_state(org_id,capability_id,capability_revision,task_scope,env_id,state) VALUES (app_org(),$1,$2,$3,$4,$5)
+   ON CONFLICT (org_id,capability_id,capability_revision,task_scope,env_id) DO UPDATE SET state=$5, updated_at=now()`, [k.capability_id, rev, k.task_scope, k.env_id, state])
+async function record(ctx: Ctx, k: Key, action: DefaultInput['action'], from: number | null, to: number, generation: number, reason: string, evidence: Record<string, Json>) {
+  await ctx.tx.run('INSERT INTO default_events(org_id,capability_id,task_scope,env_id,action,from_revision,to_revision,generation,reason,actor,evidence) VALUES (app_org(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+    [k.capability_id, k.task_scope, k.env_id, action, from, to, generation, reason, ctx.user.id, evidence])
+  await ctx.audit(`default.${action}`, nodeRef({ type: 'capability', id: k.capability_id, revision: to }), { env_id: k.env_id, generation })
+}
+
+/** Emergency stop. Never moves the pointer to another version. */
+export async function quarantine(ctx: Ctx, i: { capability_id: string; task_scope: string; env_id?: string; reason: string }) {
+  checkText(i.reason, 'reason')
+  await requireEnv(ctx, i.env_id)
+  await lockDefault(ctx, i.capability_id)
+  const rows = await ctx.tx.rows('SELECT * FROM defaults WHERE org_id=app_org() AND capability_id=$1 AND task_scope=$2 AND ($3::text IS NULL OR env_id=$3) ORDER BY env_id', [i.capability_id, i.task_scope, i.env_id ?? null])
+  if (!rows.length) return fail('NOT_FOUND', '没有找到这项推荐。')
+  const quarantined = []
+  for (const d of rows) {
+    const k: Key = { capability_id: d['capability_id'], task_scope: d['task_scope'], env_id: d['env_id'] }, rev = d['capability_revision'] as number
+    await setAdaptation(ctx, k, rev, 'quarantined')
+    const now = await ctx.tx.one(`UPDATE defaults SET status='suspended', generation=generation+1, updated_by=$4, updated_at=now() WHERE org_id=app_org() AND capability_id=$1 AND task_scope=$2 AND env_id=$3 AND status='active' RETURNING generation`,
+      [k.capability_id, k.task_scope, k.env_id, ctx.user.id])
+    if (now) await record(ctx, k, 'suspend', rev, rev, now['generation'], i.reason, { quarantined: true })
+    quarantined.push({ ...k, revision: rev, status: 'suspended', generation: now?.['generation'] ?? d['generation'] })
+  }
+  return { quarantined, message: '已隔离。重新独立复验并由维护人确认后才能恢复。' }
+}

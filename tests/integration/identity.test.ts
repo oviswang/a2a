@@ -1,0 +1,292 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { rejects, world as makeWorld, type Session, type World } from '../harness.ts'
+import { AppError } from '#core/errors.ts'
+import { decideConfirmation, viewConfirmation } from '#core/trusted.ts'
+import { newId } from '#core/util.ts'
+import { drainOutbox } from '#domain/worker.ts'
+
+// Teardown drops the database while pooled sockets are still closing; pg reports that as an error on each client.
+const world = async () => {
+  const w = await makeWorld(), seen = new WeakSet<object>()
+  for (const pool of [w.env.db.pool, w.admin]) pool.on('error', () => {}).on('acquire', (c) => { if (!seen.has(c)) { seen.add(c); c.on('error', () => {}) } })
+  return w
+}
+const invite = (owner: Session, target: object) => owner.confirmed('invite_member', target)
+const orgIds = async (s: Session) => (await s.call('list_orgs')).organizations.map((o: any) => o.org_id).sort()
+const audit = (w: World, org: string) => w.sql(`SELECT action, object_ref, detail FROM audit_log WHERE org_id=$1 ORDER BY id`, [org])
+
+test('one person, two clients: separate connections whose session handles are not interchangeable', async () => {
+  const w = await world()
+  const claude = await w.session('lin', 'claude_code', 'studio'), codex = await w.session('lin', 'codex', 'guild')
+  const a = await claude.call('whoami'), b = await codex.call('whoami')
+  assert.equal(a.user_id, b.user_id)
+  assert.notEqual(a.connection.connection_id, b.connection.connection_id)
+  assert.deepEqual([a.connection.client, b.connection.client], ['claude_code', 'codex'])
+  const list = (await claude.call('list_connections')).connections
+  assert.deepEqual(list.map((c: any) => [c.client, c.this_connection]).sort(), [['claude_code', true], ['codex', false]])
+  const swapped = Object.assign(Object.create(Object.getPrototypeOf(codex)), codex, { principal: { ...codex.principal, contextToken: claude.principal.contextToken } }) as Session
+  await rejects(swapped.call('list_members'), 'ORG_NOT_SELECTED')
+})
+
+test('[I02] submitting create_org again after approval leaves one org with one first owner and no departments or positions', async () => {
+  const w = await world(); await w.person('ana')
+  const ana = await w.connect('ana'), input = { name: ' 蓝盒 工作室 ' }
+  assert.deepEqual(await orgIds(ana), [])
+  const p1 = await ana.call('create_org', input, { idempotencyKey: 'k1' })
+  const p1again = await ana.call('create_org', input, { idempotencyKey: 'k1' })
+  const p2 = await ana.call('create_org', input, { idempotencyKey: 'k2' })
+  assert.equal(p1.intent_id, p1again.intent_id)
+  await rejects(ana.call('create_org', {}, { intentId: p1.intent_id }), 'CONFIRMATION_REQUIRED')
+  assert.deepEqual(await orgIds(ana), [], 'a preview creates nothing')
+  await ana.approve(p1.intent_id); await ana.approve(p2.intent_id)
+
+  const done = await Promise.allSettled(['r1', 'r1', 'r2'].map((k) => ana.call('create_org', {}, { intentId: p1.intent_id, idempotencyKey: k })))
+  const ok = done.filter((r) => r.status === 'fulfilled').map((r: any) => r.value.org_id)
+  assert(ok.length >= 1); assert.equal(new Set(ok).size, 1)
+  const other = await ana.call('create_org', {}, { intentId: p2.intent_id })
+  assert.deepEqual([other.org_id, other.created], [ok[0], false], 'a second approved preview returns the same org')
+  await rejects(ana.call('create_org', { name: '蓝盒　工作室' }), 'CONFLICT')
+
+  assert.match(ok[0], /^org_[0-9a-f]{24}$/)
+  assert.deepEqual(await w.sql('SELECT id, name FROM orgs WHERE created_by=$1', ['user_ana']), [{ id: ok[0], name: '蓝盒 工作室' }])
+  assert.deepEqual(await w.sql('SELECT user_id, permissions, status FROM memberships WHERE org_id=$1', [ok[0]]), [{ user_id: 'user_ana', permissions: ['member', 'maintainer', 'owner'], status: 'active' }])
+  assert.deepEqual(Object.keys((await ana.call('list_orgs')).organizations[0]).sort(), ['name', 'org_id', 'permissions'])
+  // Nothing else was generated for the new org: only itself, its owner, one license and its ledger.
+  const tables = await w.sql(`SELECT c.relname AS t FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid AND a.attname='org_id' WHERE c.relkind='r' AND c.relnamespace='public'::regnamespace ORDER BY 1`)
+  const filled: string[] = []
+  for (const { t } of tables) if ((await w.sql(`SELECT 1 FROM ${t} WHERE org_id=$1 LIMIT 1`, [ok[0]])).length) filled.push(t)
+  assert.deepEqual(filled, ['audit_log', 'licenses', 'memberships'])
+  assert.deepEqual(await w.sql('SELECT label, can_read, can_modify, can_download, can_export, valid_from <= $2 AS live FROM licenses WHERE org_id=$1', [ok[0], w.clock]),
+    [{ label: 'org-internal', can_read: true, can_modify: true, can_download: false, can_export: false, live: true }])
+})
+
+test('create_org refuses blank and invisible names, and a denied preview creates nothing', async () => {
+  const w = await world(); await w.person('ana'); const ana = await w.connect('ana')
+  for (const name of ['', '   ', 'a\u202eb', 'a\nb', 'x'.repeat(121)]) await rejects(ana.call('create_org', { name }), 'INVALID')
+  const c = await ana.call('create_org', { name: '甲' })
+  await decideConfirmation(w.env, 'user_ana', c.intent_id, 'deny', (await viewConfirmation(w.env, 'user_ana', c.intent_id)).digest)
+  await rejects(ana.call('create_org', {}, { intentId: c.intent_id }), 'CONFLICT')
+  assert.deepEqual(await orgIds(ana), [])
+})
+
+test('[I03] accepting invitations from two orgs gives two active memberships, and neither org can see the other one', async () => {
+  const w = await world(); await w.person('ana'); const ana = await w.connect('ana')
+  const mei = await w.session('mei', 'claude_code', 'studio'), lin = await w.session('lin', 'codex', 'guild')
+  await invite(mei, { user_id: 'user_ana' }); await invite(lin, { email: 'ANA@demo.invalid', permissions: ['maintainer'] })
+  const { invitations } = await ana.call('list_invites')
+  assert.deepEqual(invitations.map((i: any) => [i.org_name, i.invited_by, i.permissions]).sort(), [['工作室（演示）', 'mei', ['member']], ['行业协会（演示）', 'lin', ['member', 'maintainer']]].sort())
+  for (const i of invitations) await ana.call('accept_invite', { invitation_id: i.invitation_id })
+  assert.deepEqual(await w.sql(`SELECT org_id, status FROM memberships WHERE user_id='user_ana' ORDER BY 1`), [{ org_id: 'guild', status: 'active' }, { org_id: 'studio', status: 'active' }])
+  assert.deepEqual(await orgIds(ana), ['guild', 'studio'])
+  assert.deepEqual((await ana.call('list_invites')).invitations, [])
+
+  // What each org can obtain: every member read, the member's previews, its ledger, and raw rows under its own scope.
+  for (const [owner, own, otherId, otherName] of [[mei, 'studio', 'guild', '行业协会'], [lin, 'guild', 'studio', '工作室']] as const) {
+    const members = await owner.call('list_members')
+    assert(members.members.some((m: any) => m.user_id === 'user_ana'))
+    const preview = await owner.call('set_member_permissions', { user_id: 'user_ana', permissions: ['member'] })
+    const seen = JSON.stringify([members, preview, await audit(w, own)])
+    assert(!seen.includes(otherId) && !seen.includes(otherName), seen)
+    const rows = await w.env.db.tx({ user: owner.user, org: own }, async (tx) => ({
+      memberships: (await tx.rows(`SELECT DISTINCT org_id FROM memberships`)).map((r) => r['org_id']), orgs: (await tx.rows('SELECT id FROM orgs')).map((r) => r['id']),
+      invitations: (await tx.rows('SELECT DISTINCT org_id FROM invitations')).map((r) => r['org_id']) }))
+    assert.deepEqual(rows, { memberships: [own], orgs: [own], invitations: [own] })
+  }
+})
+
+test('[I04] revoked, expired, used and misaddressed invitations add nobody, and the ledger holds no invitation token', async () => {
+  const w = await world(); await w.person('ana'); await w.person('bo')
+  const ana = await w.connect('ana'), bo = await w.connect('bo'), mei = await w.session('mei', 'claude_code', 'studio')
+  const members = async () => (await w.sql(`SELECT user_id FROM memberships WHERE org_id='studio' AND status='active' ORDER BY 1`)).map((m) => m.user_id)
+  const start = await members()
+
+  const revoked = await invite(mei, { user_id: 'user_ana' })
+  await mei.call('revoke_invite', { invitation_id: revoked.invitation_id })
+  await rejects(ana.call('accept_invite', { invitation_id: revoked.invitation_id }), 'CONFLICT')
+
+  const expired = await invite(mei, { user_id: 'user_ana', expires_in_hours: 1 })
+  w.advance(60)
+  assert.deepEqual((await ana.call('list_invites')).invitations, [])
+  await rejects(ana.call('accept_invite', { invitation_id: expired.invitation_id }), 'CONFLICT')
+  assert.deepEqual(await members(), start)
+
+  const good = await invite(mei, { email: 'ana@demo.invalid' })
+  const wrong = await rejects(bo.call('accept_invite', { invitation_id: good.invitation_id }), 'NOT_FOUND')
+  const missing = await rejects(bo.call('accept_invite', { invitation_id: 'inv_nope' }), 'NOT_FOUND')
+  assert.equal(wrong.message, missing.message, 'the wrong person cannot tell it exists')
+  await rejects(bo.call('decline_invite', { invitation_id: good.invitation_id }), 'NOT_FOUND')
+  assert.deepEqual(await members(), start)
+
+  await ana.call('accept_invite', { invitation_id: good.invitation_id })
+  await rejects(ana.call('accept_invite', { invitation_id: good.invitation_id }), 'CONFLICT')
+  await rejects(bo.call('accept_invite', { invitation_id: good.invitation_id }), 'NOT_FOUND')
+  assert.deepEqual(await members(), [...start, 'user_ana'].sort())
+
+  const ledger = JSON.stringify(await w.sql('SELECT * FROM audit_log')) + w.logs.join()
+  for (const i of [revoked, expired, good]) assert(!ledger.includes(i.invitation_id) && !ledger.includes(i.invitation_id.slice(4)))
+  assert(!ledger.includes('demo.invalid') && !ledger.includes(mei.principal.contextToken!))
+  assert.equal((await audit(w, 'studio')).filter((a) => a.action === 'accept_invite').length, 1)
+})
+
+test('invitations: one open per person, decline is final, no upgrades through them, and only owners issue them', async () => {
+  const w = await world(); await w.person('ana'); const ana = await w.connect('ana')
+  const mei = await w.session('mei', 'claude_code', 'studio'), zhou = await w.session('zhou', 'codex', 'studio')
+  await rejects(zhou.call('invite_member', { user_id: 'user_ana' }), 'FORBIDDEN')
+  await rejects((await w.connect('mei', 'other', { singleOrg: 'studio' })).call('invite_member', { user_id: 'user_ana' }), 'UNTRUSTED_SESSION')
+  for (const bad of [{}, { user_id: 'user_ana', email: 'ana@demo.invalid' }, { user_id: 'user_ana', org_id: 'guild' }]) await rejects(mei.call('invite_member', bad), 'INVALID')
+  await rejects(mei.call('invite_member', { user_id: 'user_zhou', permissions: ['owner'] }), 'CONFLICT')
+  const first = await invite(mei, { user_id: 'user_ana' }), second = await invite(mei, { user_id: 'user_ana' })
+  await rejects(ana.call('accept_invite', { invitation_id: first.invitation_id }), 'CONFLICT')
+  await ana.call('decline_invite', { invitation_id: second.invitation_id })
+  await rejects(ana.call('accept_invite', { invitation_id: second.invitation_id }), 'CONFLICT')
+  // zhou is a member already; an invitation by email must not raise their permissions.
+  const byEmail = await invite(mei, { email: 'zhou@demo.invalid', permissions: ['owner'] })
+  await rejects(zhou.call('accept_invite', { invitation_id: byEmail.invitation_id }), 'CONFLICT')
+  assert.deepEqual((await mei.call('list_members')).members.find((m: any) => m.alias === 'zhou').permissions, ['member'])
+  // Paused orgs take nobody in.
+  const paused = await invite(mei, { user_id: 'user_ana' })
+  await mei.call('set_org_controls', { writes_paused: true })
+  await rejects(ana.call('accept_invite', { invitation_id: paused.invitation_id }), 'UNAVAILABLE')
+  await mei.call('set_org_controls', { writes_paused: false })
+  await w.sql(`UPDATE memberships SET alias='ana' WHERE org_id='studio' AND user_id='user_lin'`)
+  assert.equal((await ana.call('accept_invite', { invitation_id: paused.invitation_id })).alias, 'ana-2', 'aliases stay unique per org')
+})
+
+test('an unselected session is never offered a default, even by someone with a single org', async () => {
+  const w = await world()
+  for (const s of [await w.connect('lin'), await w.connect('zhou')]) {
+    assert(!/default|current|last|recent/.test(JSON.stringify([await s.call('list_orgs'), await s.call('whoami')])))
+    await rejects(s.call('select_org', { challenge: 'x'.repeat(43) }), 'INVALID')
+  }
+  assert.deepEqual(await w.sql('SELECT 1 FROM context_intents'), [])
+})
+
+test('[I06] the last owner cannot leave, be demoted or be removed, even when two owners race', async () => {
+  const w = await world(), mei = await w.session('mei', 'claude_code', 'studio')
+  const e = await rejects(mei.call('leave_org', { org_id: 'studio' }), 'LAST_OWNER')
+  assert.match(e.message, /移交/); assert.match(e.message, /注销/)
+  await rejects(mei.confirmed('set_member_permissions', { user_id: 'user_mei', permissions: ['maintainer'] }), 'LAST_OWNER')
+  await rejects(mei.call('remove_member', { user_id: 'user_mei' }), 'INVALID')
+  const owners = async () => (await w.sql(`SELECT user_id FROM memberships WHERE org_id='studio' AND status='active' AND 'owner'=ANY(permissions)`)).map((r) => r.user_id)
+  assert.deepEqual(await owners(), ['user_mei'])
+
+  for (let round = 0; round < 20; round++) {
+    await w.sql(`UPDATE memberships SET status='active', permissions='{member,owner}' WHERE org_id='studio' AND user_id IN ('user_mei','user_lin')`)
+    const a = await w.session('mei', 'claude_code', 'studio'), b = await w.session('lin', 'codex', 'studio')
+    const [ca, cb] = [await a.call('remove_member', { user_id: 'user_lin' }), await b.call('remove_member', { user_id: 'user_mei' })]
+    await a.approve(ca.intent_id); await b.approve(cb.intent_id)
+    const r = await Promise.allSettled([a.call('remove_member', {}, { intentId: ca.intent_id }), b.call('remove_member', {}, { intentId: cb.intent_id })])
+    assert.equal(r.filter((x) => x.status === 'fulfilled').length, 1); assert.equal((await owners()).length, 1)
+    // The loser is signed out, no longer an owner, or finds its confirmation cancelled, depending on timing. Never a deadlock (UNAVAILABLE).
+    const lost = (r.find((x) => x.status === 'rejected')!.reason as AppError).code
+    assert(['FORBIDDEN', 'ORG_NOT_SELECTED', 'CONFLICT'].includes(lost), lost)
+  }
+  await w.sql(`UPDATE memberships SET status='active', permissions='{member,owner}' WHERE org_id='studio' AND user_id IN ('user_mei','user_lin')`)
+  const both = await Promise.allSettled([(await w.connect('mei')).call('leave_org', { org_id: 'studio' }), (await w.connect('lin')).call('leave_org', { org_id: 'studio' })])
+  assert.equal(both.filter((x) => x.status === 'fulfilled').length, 1); assert.equal((await owners()).length, 1)
+  assert.equal(both.map((x) => x.status === 'rejected' && (x.reason as AppError).code).find(Boolean), 'LAST_OWNER')
+})
+
+test('ownership hand-over: the old owner can leave once someone else holds it', async () => {
+  const w = await world(), mei = await w.session('mei', 'claude_code', 'studio')
+  await mei.confirmed('set_member_permissions', { user_id: 'user_zhou', permissions: ['owner', 'maintainer'] })
+  assert.equal((await mei.call('leave_org', { org_id: 'studio' })).status, 'left')
+  assert.deepEqual(await orgIds(await w.connect('mei')), [])
+  assert.deepEqual((await (await w.session('zhou', 'codex', 'studio')).call('list_members')).members.map((m: any) => m.alias), ['lin', 'zhou'])
+})
+
+test('permission changes end the member\'s sessions, take effect at once, and only narrowing stales exports', async () => {
+  const w = await world(), mei = await w.session('mei', 'claude_code', 'studio'), zhou = await w.session('zhou', 'codex', 'studio')
+  const epoch = async () => (await w.sql(`SELECT rights_epoch FROM orgs WHERE id='studio'`))[0].rights_epoch
+  await rejects(zhou.call('set_member_permissions', { user_id: 'user_zhou', permissions: ['owner'] }), 'FORBIDDEN')
+  const before = await epoch()
+  await mei.confirmed('set_member_permissions', { user_id: 'user_zhou', permissions: ['owner'] })
+  assert.equal(await epoch(), before)
+  await rejects(zhou.call('list_members'), 'ORG_NOT_SELECTED')
+  const owner = await w.session('zhou', 'codex', 'studio')
+  const planted = await invite(owner, { user_id: 'user_lin' }).catch((e) => e)
+  assert.equal(planted.code, 'CONFLICT')
+  await w.person('ana'); const inv = await invite(owner, { user_id: 'user_ana' })
+  const pending = await owner.call('invite_member', { email: 'x@demo.invalid' }); await owner.approve(pending.intent_id)
+  await mei.confirmed('set_member_permissions', { user_id: 'user_zhou', permissions: [] })
+  assert.equal(await epoch(), before + 1)
+  await rejects(owner.call('invite_member', {}, { intentId: pending.intent_id }), 'ORG_NOT_SELECTED')
+  await rejects((await w.connect('ana')).call('accept_invite', { invitation_id: inv.invitation_id }), 'CONFLICT')
+  assert.deepEqual(await w.sql('SELECT status, payload, preview FROM confirmations WHERE id=$1', [pending.intent_id]), [{ status: 'cancelled', payload: null, preview: null }])
+  await rejects(mei.call('set_member_permissions', { user_id: 'user_nobody', permissions: [] }), 'NOT_FOUND')
+})
+
+test('org controls work while paused; a pause blocks widening but not removal', async () => {
+  const w = await world(), mei = await w.session('mei', 'claude_code', 'studio'), lin = await w.session('lin', 'codex', 'guild')
+  const on = await mei.call('set_org_controls', { writes_paused: true, exports_paused: true })
+  assert.deepEqual(on, { writes_paused: true, exports_paused: true, connectors_paused: false, auto_archive: false, auto_suggest: false, background_notices: false })
+  await rejects(mei.call('invite_member', { user_id: 'user_ana' }), 'UNAVAILABLE')
+  await rejects(mei.confirmed('set_member_permissions', { user_id: 'user_zhou', permissions: ['owner'] }), 'UNAVAILABLE')
+  assert.equal((await mei.confirmed('remove_member', { user_id: 'user_zhou' })).status, 'removed')
+  assert.deepEqual(await w.sql(`SELECT id FROM orgs WHERE writes_paused`), [{ id: 'studio' }])
+  assert.equal((await lin.call('set_org_controls', { auto_suggest: true })).writes_paused, false)
+  assert.equal((await mei.call('set_org_controls', { writes_paused: false })).writes_paused, false)
+  await rejects(mei.call('set_org_controls', {}), 'INVALID')
+  await rejects((await w.session('lin', 'codex', 'studio')).call('set_org_controls', { writes_paused: true }), 'FORBIDDEN')
+  await rejects((await w.connect('mei', 'other', { singleOrg: 'studio' })).call('set_org_controls', { writes_paused: true }), 'UNTRUSTED_SESSION')
+})
+
+test('assign_maintainer: an orphaned asset is listed for owners and handed to someone who can review it', async () => {
+  const w = await world(); await w.join('ana', 'studio', ['member', 'maintainer']); await w.join('bo', 'studio', ['member', 'maintainer'])
+  await w.sql(`UPDATE assets SET maintainer_id='user_ana' WHERE org_id='studio' AND asset_id='skill'`)
+  await w.sql(`UPDATE capabilities SET maintainer_id='user_ana' WHERE org_id='studio'`)
+  // A restricted asset nobody but its author may see must not surface, not even as an id.
+  await w.sql(`INSERT INTO assets VALUES ('studio','hidden','skill','user_ana')`)
+  await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,status) VALUES ('studio','hidden',1,'skill','t','user_ana','ana','restricted','r','studio-internal-demo','{}','d','verified')`)
+  const mei = await w.session('mei', 'claude_code', 'studio'), [cap] = await w.sql(`SELECT capability_id FROM capabilities WHERE org_id='studio'`)
+  assert.deepEqual((await mei.call('list_members')).needs_maintainer, [])
+  const versions = () => w.sql(`SELECT asset_id, revision, status, digest, author_id FROM asset_versions WHERE org_id='studio' ORDER BY 1,2`), before = await versions()
+  await (await w.connect('ana')).call('leave_org', { org_id: 'studio' })
+  assert.deepEqual((await mei.call('list_members')).needs_maintainer, [{ type: 'asset', id: 'skill' }, { type: 'capability', id: cap.capability_id }])
+  await rejects(mei.call('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_zhou' }), 'PRECONDITION')
+  await rejects(mei.call('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_ana' }), 'NOT_FOUND')
+  const hidden = await rejects(mei.call('assign_maintainer', { type: 'asset', id: 'hidden', user_id: 'user_bo' }), 'NOT_FOUND')
+  assert.equal(hidden.message, (await rejects(mei.call('assign_maintainer', { type: 'asset', id: 'nope', user_id: 'user_bo' }), 'NOT_FOUND')).message)
+  await mei.call('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_bo' })
+  await mei.call('assign_maintainer', { type: 'capability', id: cap.capability_id, user_id: 'user_bo' })
+  assert.deepEqual((await mei.call('list_members')).needs_maintainer, [])
+  assert.deepEqual(await versions(), before, 'approved versions stay exactly as they were')
+  const [a] = await w.env.db.tx({ user: 'user_bo', org: 'studio' }, (tx) => tx.rows(`SELECT can_review, usable FROM asset_access('user_bo',true,$1) WHERE asset_id='skill' AND revision=1`, [w.clock]))
+  assert.deepEqual(a, { can_review: true, usable: true })
+  assert.equal((await (await w.session('zhou', 'codex', 'studio')).call('list_members')).needs_maintainer, undefined, 'owners only')
+})
+
+test('leaving revokes grants, notices and tickets, bumps the rights epoch and queues the impact rebuild', async () => {
+  const w = await world()
+  await w.sql(`INSERT INTO grants VALUES ('studio','g1','skill',NULL,'user_lin','{read}','x',NULL,1,'active','user_mei')`)
+  await w.sql(`INSERT INTO contribution_preferences(org_id,user_id,notices) VALUES ('studio','user_lin',true),('guild','user_lin',true)`)
+  const lin = await w.connect('lin'), soon = new Date(w.clock.getTime() + 300_000)
+  for (const org of ['studio', 'guild']) {
+    await w.sql(`INSERT INTO exports(org_id,export_id,requested_by,connection_id,scope,rights_epoch,membership_epoch,expires_at) VALUES ($1,$1,'user_lin','c','{}',1,1,$2)`, [org, soon])
+    await w.sql(`INSERT INTO download_tickets(org_id,ticket_hash,export_id,user_id,expires_at) VALUES ($1,$1,$1,'user_lin',$2)`, [org, soon])
+  }
+  const [org] = await w.sql(`SELECT rights_epoch FROM orgs WHERE id='studio'`)
+  await lin.call('leave_org', { org_id: 'studio' })
+  assert.deepEqual(await w.sql(`SELECT status, epoch FROM grants`), [{ status: 'revoked', epoch: 2 }])
+  assert.deepEqual(await w.sql('SELECT org_id FROM download_tickets WHERE expires_at>$1', [w.clock]), [{ org_id: 'guild' }])
+  assert.deepEqual(await w.sql(`SELECT org_id, notices FROM contribution_preferences ORDER BY 1`), [{ org_id: 'guild', notices: true }, { org_id: 'studio', notices: false }])
+  assert.equal((await w.sql(`SELECT rights_epoch FROM orgs WHERE id='studio'`))[0].rights_epoch, org.rights_epoch + 1)
+  assert.equal((await w.sql(`SELECT 1 FROM outbox WHERE org_id='studio' AND topic='impact.rebuild'`)).length, 1)
+  assert.deepEqual((await audit(w, 'studio')).map((a) => a.action), ['leave_org'])
+  await rejects(lin.call('leave_org', { org_id: 'studio' }), 'NOT_FOUND')
+  const fixed = await w.connect('zhou', 'other', { singleOrg: 'studio' })
+  await rejects(fixed.call('leave_org', { org_id: 'guild' }), 'NOT_FOUND')
+  await drainOutbox(w.env)
+})
+
+test('user operations leave no org scope behind and cannot be pointed at a foreign org', async () => {
+  const w = await world(), zhou = await w.connect('zhou')
+  for (const [op, input] of [['leave_org', { org_id: 'guild' }], ['select_org', { org_id: 'guild', challenge: 'x'.repeat(43) }], ['revoke_connection', { connection_id: (await w.connect('mei')).principal.connectionId }]] as const) {
+    const real = await rejects(zhou.call(op, input), 'NOT_FOUND')
+    const fake = await rejects(zhou.call(op, { ...input, [op === 'revoke_connection' ? 'connection_id' : 'org_id']: newId('nope') }), 'NOT_FOUND')
+    assert.equal(real.message, fake.message)
+  }
+  assert.equal((await zhou.call('leave_org', { org_id: 'studio' }, { idempotencyKey: 'k' })).status, 'left')
+  assert.equal((await zhou.call('leave_org', { org_id: 'studio' }, { idempotencyKey: 'k' })).status, 'left', 'replay returns the first answer')
+})

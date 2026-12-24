@@ -1,0 +1,9 @@
+# 加到 ~/.codex/config.toml。把两处占位换成实际值后才能用。
+[mcp_servers.a2a]
+command = "node"
+args = ["<COMPANION>/bin/a2a-companion.mjs", "mcp", "--client", "codex"]
+
+[mcp_servers.a2a.env]
+A2A_SERVICE_URL = "<SERVICE_URL>"
+# 只在本机终端里使用 Codex 时保留这一行。编辑器或云端请删除：那里没有验证过会话隔离。
+A2A_RUNTIME = "local_cli"

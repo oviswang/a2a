@@ -1,0 +1,75 @@
+{
+  "description": "只在你启用的项目里工作：记下登记过的检查是否通过，一轮结束时最多提示一次。不读取对话、源码或输出，不联网。",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/companion/bin/a2a-companion.mjs",
+              "hook",
+              "--client",
+              "claude_code"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash|Edit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/companion/bin/a2a-companion.mjs",
+              "hook",
+              "--client",
+              "claude_code"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/companion/bin/a2a-companion.mjs",
+              "hook",
+              "--client",
+              "claude_code"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/companion/bin/a2a-companion.mjs",
+              "hook",
+              "--client",
+              "claude_code"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

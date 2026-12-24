@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090b0b">
+<title>A2A.FUN — Unfold</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/unfold/player.css">
+</head>
+<body>
+<canvas id="film" aria-label="白色立体折纸 A2A 展开成三条纸带，显出 A2A.FUN 字标后重新折起"></canvas>
+<header><div class="mark"><svg viewBox="0 0 32 26" fill="currentColor"><path d="M0 7 25 0l-4 6L0 12zm3 7 26-7-4 6L3 19zm3 7 26-7-4 6-22 6Z"/></svg>A2A.FUN</div><div class="id">UNFOLD &nbsp;/&nbsp; 01</div></header>
+<footer>
+<input id="time" type="range" min="0" max="10000" step="1" value="0" aria-label="播放进度">
+<div class="row">
+<button id="toggle" aria-label="暂停"><svg viewBox="0 0 24 24"><path class="pause" d="M6 4h4v16H6zM14 4h4v16h-4z"/><path class="play" d="M6 3 21 12 6 21Z"/></svg></button>
+<button id="replay" title="重播" aria-label="重播"><svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 1.8 6M3 4v7h7"/></svg></button>
+<div class="clock"><span id="now">00:00</span><small> / 00:10</small></div>
+<span class="gap"></span>
+<button id="open" title="展开并定格"><svg viewBox="0 0 24 24"><path d="m8 5-6 7 6 7M16 5l6 7-6 7"/></svg><span id="target">展开</span></button>
+<button id="rate" title="切换速度" aria-label="切换速度">1×</button>
+<a id="save" href="/unfold/A2A.FUN_Unfold.mp4" download title="下载视频" aria-label="下载视频"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/></svg></a>
+<button id="hide" title="隐藏控制栏" aria-label="隐藏控制栏"><svg viewBox="0 0 24 24"><path d="M2 12q10-15 20 0-10 15-20 0Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+<button id="wide" title="全屏" aria-label="全屏"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6M9 21H3v-6"/></svg></button>
+</div>
+</footer>
+<button id="return" title="显示控制栏" aria-label="显示控制栏"><svg viewBox="0 0 24 24"><path d="m5 5h14v14H5ZM5 14h14"/></svg></button>
+<script src="/unfold/paper.js"></script>
+<script src="/unfold/player.js"></script>
+</body></html>

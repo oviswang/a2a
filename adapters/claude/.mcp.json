@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "a2a": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/companion/bin/a2a-companion.mjs", "mcp", "--client", "claude_code"],
+      "env": { "A2A_SERVICE_URL": "${user_config.service_url}" }
+    }
+  }
+}

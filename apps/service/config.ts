@@ -1,0 +1,91 @@
+/** Typed settings from the environment. Problems are reported by key name only, never by value. */
+import { generateKeyPairSync } from 'node:crypto'
+
+export interface ServiceConfig {
+  production: boolean
+  databaseUrl: string
+  port: number
+  /** Trusted pages and the OAuth issuer live here. */
+  appOrigin: string
+  /** Audience of every access token. */
+  mcpResource: string
+  /** Where people sign in. Undefined only when devLogin is on. */
+  upstream: { issuer: string; clientId: string; clientSecret: string } | undefined
+  objectStore: string
+  exportHours: number
+  evalLimits: { maxCalls: number; maxCostMinor: number }
+  connectorMasterKey: string | undefined
+  cookieKeys: string[]
+  jwks: { keys: Record<string, unknown>[] }
+  devLogin: boolean
+  /** How many reverse proxies in front of us append to X-Forwarded-For. */
+  trustProxyHops: number
+  accessTokenSeconds: number
+  /** Requests per minute, counted in this process. */
+  limits: { connection: number; org: number; ip: number }
+}
+
+const RESERVED = /(^|\.)(example|invalid|test|localhost|local|internal)$|(^|\.)example\.(com|net|org)$/
+export const isLoopback = (host: string): boolean => ['localhost', '127.0.0.1', '[::1]'].includes(host)
+export const DEFAULT_LIMITS = { connection: 300, org: 3000, ip: 120 }
+
+export function loadConfig(e: Record<string, string | undefined> = process.env): ServiceConfig {
+  const production = e['NODE_ENV'] === 'production', problems: string[] = []
+  const get = (k: string) => e[k]?.trim() || undefined
+  const need = (k: string) => { const v = get(k); if (!v) problems.push(`${k} is required`); return v ?? '' }
+  const int = (k: string, fallback: number) => {
+    const v = get(k); if (v === undefined) return fallback
+    if (!/^\d{1,12}$/.test(v)) problems.push(`${k} must be a non-negative integer`)
+    return Number(v)
+  }
+  const url = (k: string, v: string): URL | undefined => {
+    const u = URL.parse(v)
+    if (!u || !/^https?:$/.test(u.protocol) || u.username || u.search || u.hash) { problems.push(`${k} must be a plain http(s) URL`); return undefined }
+    if (production && u.protocol !== 'https:') problems.push(`${k} must use https in production`)
+    if (production && (RESERVED.test(u.hostname) || /^[\d.]+$|^\[/.test(u.hostname))) problems.push(`${k} uses a placeholder or local host`)
+    return u
+  }
+
+  const port = int('PORT', 8787)
+  const origin = url('APP_ORIGIN', get('APP_ORIGIN') ?? (production ? need('APP_ORIGIN') : `http://127.0.0.1:${port}`))
+  if (origin && origin.pathname !== '/') problems.push('APP_ORIGIN must not have a path')
+  const appOrigin = origin?.origin ?? ''
+  const mcpResource = url('MCP_RESOURCE', get('MCP_RESOURCE') ?? `${appOrigin}/mcp`)?.href ?? ''
+  if (mcpResource && new URL(mcpResource).pathname !== '/mcp') problems.push('MCP_RESOURCE must end with /mcp')
+
+  const devLogin = get('DEV_LOGIN') === '1'
+  if (devLogin && production) problems.push('DEV_LOGIN must not be set in production')
+  // A forgotten NODE_ENV must not turn a public host into an open door.
+  if (devLogin && origin && !isLoopback(origin.hostname)) problems.push('DEV_LOGIN only works on a loopback APP_ORIGIN')
+  let upstream: ServiceConfig['upstream']
+  if (!devLogin) {
+    upstream = { issuer: need('OIDC_ISSUER'), clientId: need('OIDC_CLIENT_ID'), clientSecret: need('OIDC_CLIENT_SECRET') }
+    if (upstream.issuer) url('OIDC_ISSUER', upstream.issuer)
+  }
+
+  const secret = (k: string, v: string) => { if (production && v && v.length < 32) problems.push(`${k} must be at least 32 characters`); return v }
+  const cookieKeys = (production ? need('COOKIE_KEYS') : get('COOKIE_KEYS') ?? 'dev-only-cookie-key').split(',').map((k) => secret('COOKIE_KEYS', k.trim()))
+  const connectorMasterKey = production ? secret('CONNECTOR_MASTER_KEY', need('CONNECTOR_MASTER_KEY')) : get('CONNECTOR_MASTER_KEY')
+
+  let jwks: ServiceConfig['jwks'] = { keys: [] }
+  const rawJwks = production ? need('OAUTH_JWKS') : get('OAUTH_JWKS')
+  if (rawJwks) {
+    try { jwks = JSON.parse(rawJwks) } catch { /* reported below */ }
+    if (!Array.isArray(jwks?.keys) || !jwks.keys.length || !jwks.keys.every((k) => k?.['d'])) problems.push('OAUTH_JWKS must be a JWK set of private keys')
+  } else if (!production) jwks = devJwks()
+
+  const objectStore = production ? need('OBJECT_STORE') : get('OBJECT_STORE') ?? 'file:///tmp/a2a-objects'
+  if (objectStore && !objectStore.startsWith('file:///')) problems.push('OBJECT_STORE must be a file:/// directory')
+  const databaseUrl = need('DATABASE_URL'), exportHours = int('EXPORT_TTL', 24)
+  if (exportHours < 1) problems.push('EXPORT_TTL must be at least 1 hour')
+  const evalLimits = { maxCalls: int('EVAL_MAX_CALLS', 0), maxCostMinor: int('EVAL_MAX_COST_MINOR', 0) }
+  const trustProxyHops = int('TRUST_PROXY_HOPS', 0)
+
+  if (problems.length) throw new Error(`Refusing to start:\n- ${problems.join('\n- ')}`)
+  return { production, databaseUrl, port, appOrigin, mcpResource, upstream, objectStore, exportHours, evalLimits, connectorMasterKey, cookieKeys, jwks, devLogin, trustProxyHops, accessTokenSeconds: 900, limits: DEFAULT_LIMITS }
+}
+
+export function devJwks(): ServiceConfig['jwks'] {
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  return { keys: [{ ...privateKey.export({ format: 'jwk' }), use: 'sig', alg: 'RS256', kid: 'dev' }] }
+}

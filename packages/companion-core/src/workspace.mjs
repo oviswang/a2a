@@ -1,0 +1,99 @@
+/**
+ * Which project this is, which org it was used with before, and where drafts live. A match is
+ * only ever a suggestion: it never selects an org, never searches one and never leaves the machine.
+ */
+import fs from 'node:fs'
+import path from 'node:path'
+import { randomId } from './state.mjs'
+
+const DRAFT_DAYS = 30
+const real = (dir) => { try { return fs.realpathSync(dir) } catch { return path.resolve(dir) } }
+
+export class Workspace {
+  constructor(state) { this.state = state }
+  #projects() { return this.state.read('projects', {}) }
+
+  /** Nearest enabled project at or above `dir`. Looks at the path only, never at what is inside. */
+  project(dir) {
+    const all = this.#projects()
+    if (!Object.keys(all).length) return null
+    for (let d = real(dir); ; d = path.dirname(d)) {
+      const id = this.state.alias('project', d)
+      if (all[id]) return { id, ...all[id] }
+      if (d === path.dirname(d)) return null
+    }
+  }
+  enable(dir, { tests = [], environment = 'local' } = {}) {
+    const id = this.state.alias('project', real(dir))
+    this.state.update('projects', {}, (p) => { p[id] = { orgs: [], ...p[id], paused: false, environment, tests: tests.map(({ ref, command }) => ({ ref, command: command.trim() })) } })
+    return id
+  }
+  /** Turning a project off also drops what was noticed in it. */
+  disable(dir) {
+    const p = this.project(dir)
+    if (!p) return false
+    this.state.update('projects', {}, (all) => { delete all[p.id] })
+    for (const s of this.state.list('signals')) if (s.startsWith(p.id)) this.state.remove(`signals/${s}`)
+    this.state.receipts.remove(p.id)
+    return true
+  }
+  setPaused(dir, paused) {
+    const p = this.project(dir)
+    if (p) this.state.update('projects', {}, (all) => { all[p.id].paused = paused })
+    return !!p
+  }
+  /** Remembered only after the person approved the binding on the trusted page. */
+  remember(dir, person, org) {
+    const p = this.project(dir)
+    if (p) this.state.update('projects', {}, (all) => { all[p.id].orgs = [...all[p.id].orgs.filter((o) => o.id !== org.id || o.person !== person), { ...org, person }] })
+  }
+  /** @returns {{kind: 'none'} | {kind: 'one', org} | {kind: 'ask', orgs}} */
+  suggest(dir, person) {
+    const orgs = (this.project(dir)?.orgs ?? []).filter((o) => o.person === person).map(({ id, name }) => ({ id, name }))
+    return orgs.length === 0 ? { kind: 'none' } : orgs.length === 1 ? { kind: 'one', org: orgs[0] } : { kind: 'ask', orgs }
+  }
+
+  // Drafts belong to one person and one org ('' is personal). Nothing moves between partitions.
+  #drawer(person, org) { return `drafts/${this.state.alias('drafts', person, org ?? '')}` }
+  drafts(person, org) {
+    if (!this.state.list('drafts').length) return []
+    const fresh = Date.now() - DRAFT_DAYS * 86_400_000
+    return this.state.read(this.#drawer(person, org), []).filter((d) => d.saved_at > fresh)
+  }
+  saveDraft(person, org, draft) {
+    const d = { id: randomId('draft'), saved_at: Date.now(), ...draft }
+    this.state.update(this.#drawer(person, org), [], (list) => [...list.filter((x) => x.digest !== d.digest), d])
+    return d
+  }
+  dropDrafts(person, org, match) {
+    if (!this.drafts(person, org).length) return 0
+    let n = 0
+    this.state.update(this.#drawer(person, org), [], (list) => list.filter((d) => !(match(d) && ++n)))
+    return n
+  }
+
+  /** A conversation that has seen one org's content must never be pointed at another. */
+  conversationOrg(conversation) {
+    const all = conversation && this.state.read('conversations')
+    return all ? all[this.state.alias('conversation', conversation)] ?? null : null
+  }
+  recordConversation(conversation, orgId) {
+    if (!conversation) return
+    this.state.update('conversations', {}, (all) => {
+      all[this.state.alias('conversation', conversation)] = this.state.alias('org', orgId)
+      return Object.fromEntries(Object.entries(all).slice(-500))
+    })
+  }
+  orgAlias(orgId) { return this.state.alias('org', orgId) }
+
+  // One marker per open conversation tells the short-lived hook process that this window is in org mode.
+  openWindow(conversation, info) { this.state.write(`windows/${this.state.alias('conversation', conversation)}`, { ...info, pid: process.pid }) }
+  closeWindow(conversation) { if (conversation) this.state.remove(`windows/${this.state.alias('conversation', conversation)}`) }
+  window(conversation) {
+    const w = conversation ? this.state.read(`windows/${this.state.alias('conversation', conversation)}`) : null
+    if (!w) return null
+    try { process.kill(w.pid, 0); return w } catch (e) { if (e.code === 'EPERM') return w }
+    this.closeWindow(conversation)
+    return null
+  }
+}

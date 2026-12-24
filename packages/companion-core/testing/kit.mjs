@@ -1,0 +1,133 @@
+/** For tests only: a client that speaks MCP to the real bridge process, and a stub service that keeps every byte it receives. */
+import fs from 'node:fs'
+import http from 'node:http'
+import os from 'node:os'
+import path from 'node:path'
+import readline from 'node:readline'
+import { spawn } from 'node:child_process'
+import { createHash, randomBytes } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
+
+export const BIN = fileURLToPath(new URL('../bin/a2a-companion.mjs', import.meta.url))
+/** Point this at an older Node to test the bridge on it. */
+const NODE = process.env.A2A_TEST_NODE ?? process.execPath
+const sha = (s) => createHash('sha256').update(s).digest('base64url')
+export const CLAUDE = { clientInfo: { name: 'claude-code', version: '2.1.358' }, env: { CLAUDE_CODE_ENTRYPOINT: 'cli' }, protocolVersion: '2025-11-25' }
+export const CODEX = { clientInfo: { name: 'codex-mcp-client', version: '0.180.0' }, env: { A2A_RUNTIME: 'local_cli' }, protocolVersion: '2025-06-18' }
+export const UNKNOWN = { clientInfo: { name: 'some-client', version: '9' }, env: {}, protocolVersion: '2025-06-18' }
+
+export const tempDir = (t, name = 'a2a-companion-test-') => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), name))); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d }
+/** Every file under a directory, as one string, to look for something that must not be there. */
+export const contents = (dir) => { try { return fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => fs.readFileSync(path.join(e.parentPath ?? e.path, e.name), 'utf8')).join('\n') } catch { return '' } }
+
+const T = (name, properties, required, readOnlyHint) => ({ name, title: name, description: name, inputSchema: { type: 'object', additionalProperties: false, properties, required }, outputSchema: { type: 'object' }, annotations: { readOnlyHint } })
+const S = { type: 'string' }
+const TOOLS = [
+  T('whoami', {}, [], true), T('list_orgs', {}, [], true), T('select_org', { org_id: S, challenge: S, idempotency_key: S }, ['org_id', 'challenge'], false), T('context_status', { binding_id: S }, ['binding_id'], true),
+  T('close_context', { idempotency_key: S }, [], false), T('search_assets', { query: S }, [], true), T('suggest_assets', { task_kind: S }, ['task_kind'], true), T('discover_candidates', { summary: S }, ['summary'], true),
+  T('prepare_share', { title: S, payload: { type: 'object' }, idempotency_key: S }, ['title', 'payload'], false), T('commit_share', { intent_id: S, idempotency_key: S }, ['intent_id'], false),
+  T('set_default', { capability_id: S, intent_id: S, idempotency_key: S }, ['capability_id'], false), T('report_use', { ref: S, idempotency_key: S }, ['ref'], false), T('brand_new_write', { text: S }, [], false),
+]
+const ORGS = { studio: 'Studio', guild: 'Guild' }
+
+/** Behaves like apps/service as far as the bridge can see. `requests` holds method, url, headers and body as received. */
+export async function startStub(t, { fixedOrg = null } = {}) {
+  const s = { requests: [], down: false, dropAfter: null, bindings: new Map(), contexts: new Map(), tokens: new Set(), refresh: new Map(), clients: [], proposals: [], results: new Map(), autoApprove: true, revoked: [] }
+  const issue = () => { const a = randomBytes(12).toString('hex'), r = randomBytes(12).toString('hex'); s.tokens.add(a); s.refresh.set(r, a); return { access_token: a, refresh_token: r, token_type: 'Bearer', expires_in: s.expiresIn ?? 3600 } }
+  const codes = new Map()
+  const ops = {
+    whoami: () => ({ user_id: 'user_lin', alias: 'lin', connection: fixedOrg ? { org_binding: 'fixed', fixed_org: { org_id: fixedOrg, name: ORGS[fixedOrg] } } : { org_binding: 'per_session', fixed_org: null } }),
+    list_orgs: () => ({ organizations: Object.entries(ORGS).map(([org_id, name]) => ({ org_id, name })) }),
+    select_org: (i) => { const id = `bind_${s.bindings.size + 1}`; s.bindings.set(id, { ...i, status: s.autoApprove ? 'approved' : 'pending' }); return { status: 'approval_required', binding_id: id, org_name: ORGS[i.org_id], approve_url: `${s.origin}/bind/${id}`, expires_at: 'x' } },
+    context_status: (i) => ({ status: s.bindings.get(i.binding_id)?.status ?? 'expired' }),
+    redeem_context: (i) => { const b = s.bindings.get(i.binding_id); if (sha(i.verifier) !== b.challenge) throw 'CONFLICT'; s.contexts.set(sha(`a2a-context:${i.binding_id}:${i.verifier}`), b.org_id); return { org_id: b.org_id, org_name: ORGS[b.org_id], expires_at: 'x' } },
+    close_context: (_, c) => { s.contexts.delete(c); return { status: 'closed' } },
+    search_assets: (_, c, org) => ({ items: [{ ref: 'asset:a@1', org }] }), suggest_assets: () => ({ items: [] }), discover_candidates: () => ({ similar: [] }),
+    prepare_share: (i, _, org) => { s.proposals.push({ org, ...i }); return { status: 'confirmation_required', intent_id: `intent_${s.proposals.length}`, confirm_url: `${s.origin}/confirm/x` } },
+    commit_share: (i) => ({ status: 'submitted', submission_id: `sub_${i.intent_id}` }), set_default: () => ({ status: 'set' }), report_use: () => ({ use_id: 'use_1' }), brand_new_write: () => ({}),
+  }
+  const server = http.createServer(async (req, res) => {
+    const chunks = []
+    for await (const c of req) chunks.push(c)
+    const body = Buffer.concat(chunks).toString('utf8')
+    s.requests.push({ method: req.method, url: req.url, headers: req.headers, body })
+    if (s.down) return req.socket.destroy()
+    const url = new URL(req.url, s.origin), json = (o, status = 200) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(o))
+    if (url.pathname === '/.well-known/oauth-protected-resource/mcp') return json({ resource: `${s.origin}/mcp`, authorization_servers: [s.origin] })
+    if (url.pathname === '/.well-known/oauth-authorization-server') return json({ issuer: s.origin, authorization_endpoint: `${s.origin}/oauth/authorize`, token_endpoint: `${s.origin}/oauth/token`, registration_endpoint: `${s.origin}/oauth/register`, revocation_endpoint: `${s.origin}/oauth/revoke`, code_challenge_methods_supported: ['S256'] })
+    if (url.pathname === '/oauth/register') { s.clients.push(JSON.parse(body)); return json({ client_id: `c${s.clients.length}` }, 201) }
+    if (url.pathname === '/oauth/revoke') { const r = new URLSearchParams(body).get('token'); s.tokens.delete(s.refresh.get(r)); s.refresh.delete(r); s.revoked.push(r); return json({}) }
+    if (url.pathname === '/oauth/token') {
+      const f = new URLSearchParams(body)
+      if (f.get('grant_type') === 'refresh_token') { const a = s.refresh.get(f.get('refresh_token')); if (!a) return json({ error: 'invalid_grant' }, 400); s.refresh.delete(f.get('refresh_token')); s.tokens.delete(a); return json(issue()) }
+      const c = codes.get(f.get('code'))
+      return c && sha(f.get('code_verifier')) === c.challenge && f.get('redirect_uri') === c.redirect ? json(issue()) : json({ error: 'invalid_grant' }, 400)
+    }
+    if (!s.tokens.has(/^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1])) return json({ code: 'UNAUTHENTICATED', message: 'x', retryable: false }, 401)
+    if (url.pathname === '/mcp') return json({ jsonrpc: '2.0', id: JSON.parse(body).id, result: { tools: TOOLS } })
+    const name = url.pathname.slice('/v1/ops/'.length), { input, intent_id: intent } = JSON.parse(body), context = req.headers['a2a-context'], org = fixedOrg ?? s.contexts.get(context), key = `${name}:${req.headers['idempotency-key']}`
+    if (!ops[name]) return json({ code: 'NOT_FOUND', message: 'x', retryable: false }, 404)
+    if (!['whoami', 'list_orgs', 'select_org', 'context_status', 'redeem_context'].includes(name) && !org) return json({ code: 'ORG_NOT_SELECTED', message: 'x', retryable: false }, 409)
+    let data
+    try { data = s.results.get(key) ?? ops[name](intent ? { approved: intent } : input, context, org) } catch (code) { return json({ code, message: 'x', retryable: false }, 409) }
+    s.results.set(key, data)
+    if (s.dropAfter === name) { s.dropAfter = null; return req.socket.destroy() }          // done, but the answer is lost
+    json({ data, request_id: 'r' })
+  })
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
+  s.origin = `http://127.0.0.1:${server.address().port}`
+  /** The person signing in: opens the link and is sent back to the bridge's listener. */
+  s.consent = async (loginUrl) => {
+    const q = new URL(loginUrl).searchParams, code = randomBytes(8).toString('hex')
+    codes.set(code, { challenge: q.get('code_challenge'), redirect: q.get('redirect_uri') })
+    return fetch(`${q.get('redirect_uri')}?${new URLSearchParams({ code, state: q.get('state'), iss: s.origin })}`)
+  }
+  s.all = () => s.requests.map((r) => `${r.method} ${r.url}\n${JSON.stringify(r.headers)}\n${r.body}`).join('\n\n')
+  s.named = (name) => s.requests.filter((r) => r.url === `/v1/ops/${name}`)
+  t.after(() => { server.closeAllConnections(); server.close() })
+  return s
+}
+
+/** One client session. `answers` decides each dialog in order: true, false, or a function of its text. */
+export function openSession(t, { home, project, service, client = CLAUDE, session = randomBytes(8).toString('hex'), answers = [], dialogs = true, env = {} }) {
+  const p = spawn(NODE, [BIN, 'mcp', '--client', client === CODEX ? 'codex' : client === CLAUDE ? 'claude_code' : 'other'], { cwd: project, stdio: 'pipe', env: {
+    PATH: process.env.PATH, HOME: home, TMPDIR: home, A2A_COMPANION_HOME: home, A2A_NO_BROWSER: '1', ...(service ? { A2A_SERVICE_URL: `${service.origin}/mcp` } : {}), ...client.env,
+    ...(client === CLAUDE ? { CLAUDE_CODE_SESSION_ID: session, CLAUDE_PROJECT_DIR: project } : {}), ...env } })
+  const s = { session, asked: [], out: '', err: '', notices: [], process: p, answers }, waiting = new Map()
+  p.stderr.on('data', (d) => { s.err += d })
+  readline.createInterface({ input: p.stdout }).on('line', (line) => {
+    s.out += line + '\n'
+    const m = JSON.parse(line)
+    if (m.method === 'elicitation/create') {
+      s.asked.push(m.params.message)
+      const a = s.answers.shift() ?? false, yes = typeof a === 'function' ? a(m.params.message) : a, codex = client === CODEX
+      return p.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: codex ? { action: 'accept', content: { decision: yes ? '同意' : '不同意' } } : { action: yes ? 'accept' : 'decline' } }) + '\n')
+    }
+    if (m.method) return s.notices.push(m.method)
+    waiting.get(m.id)?.(m); waiting.delete(m.id)
+  })
+  let id = 0
+  s.request = (method, params) => new Promise((ok) => { waiting.set(++id, ok); p.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n') })
+  s.ready = s.request('initialize', { protocolVersion: client.protocolVersion, capabilities: dialogs ? { elicitation: { form: {} } } : {}, clientInfo: client.clientInfo })
+  s.raw = async (name, args = {}, thread = session) => { await s.ready; return (await s.request('tools/call', { name, arguments: args, ...(client === CODEX ? { _meta: { threadId: thread } } : {}) })).result }
+  s.call = async (...a) => { const r = (await s.raw(...a)).structuredContent; return r.data ?? r }
+  s.tools = async () => { await s.ready; return (await s.request('tools/list', {})).result.tools }
+  /** The person's part of signing in and choosing a space, on the service's own pages. */
+  s.signIn = async (consent = service.consent) => { const { login_url: url } = await s.call('companion_connect'); if (url) await consent(url); return s.call('companion_connect') }
+  s.close = () => new Promise((ok) => { if (p.exitCode !== null) return ok(); p.once('exit', ok); p.stdin.end() })
+  // Without this a process that died would leave the test waiting for an answer.
+  p.once('exit', () => { for (const answer of waiting.values()) answer({ result: { structuredContent: { code: 'PROCESS_ENDED', message: s.err } } }); waiting.clear() })
+  t.after(() => p.kill())
+  return s
+}
+export const until = async (test, ms = 5000) => { for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 20))) { const v = await test(); if (v) return v } throw new Error('timed out waiting') }
+
+export function run(args, { home, cwd, input = '', env = {} }) {
+  return new Promise((ok) => {
+    const p = spawn(NODE, [BIN, ...args], { cwd, stdio: 'pipe', env: { PATH: process.env.PATH, HOME: home, TMPDIR: home, A2A_COMPANION_HOME: home, ...env } }), r = { out: '', err: '' }
+    p.stdout.on('data', (d) => { r.out += d }); p.stderr.on('data', (d) => { r.err += d }); p.on('exit', (code) => ok({ ...r, code }))
+    p.stdin.on('error', () => {}).end(input)
+  })
+}
+/** Delivers one documented hook payload to the real hook command. */
+export const hook = (client, payload, { home, project, env = {} }) => run(['hook', '--client', client], { home, cwd: project, input: JSON.stringify(payload), env: client === 'claude_code' ? { CLAUDE_PROJECT_DIR: project, ...env } : env })

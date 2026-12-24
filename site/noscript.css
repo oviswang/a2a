@@ -1,0 +1,10 @@
+/* Without scripts nothing can be switched or copied, so show every panel in reading order. */
+.js { display: none !important }
+.stack { display: block }
+.stack > [hidden] { visibility: visible }
+.stack > * + * { margin-top: 28px }
+.pair { display: block }
+nav { display: flex; position: static; transform: none; padding: 0; background: none }
+.client::before { content: attr(data-name); margin-bottom: 8px; font-weight: 600 }
+.top { display: none }
+header { height: auto; min-height: 66px; flex-wrap: wrap }

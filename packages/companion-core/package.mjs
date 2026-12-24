@@ -1,0 +1,34 @@
+#!/usr/bin/env node
+/**
+ * Builds what a person installs: a self-contained Claude Code plugin with a local marketplace, and
+ * a folder for Codex. Nothing is downloaded. Usage: node package.mjs [output directory]
+ */
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(HERE, '../..')
+const PARTS = ['bin', 'src', 'probe', 'evidence', 'package.json']
+
+export function build(out) {
+  // The package carries a copy so it needs nothing else; a copy that drifted must not ship.
+  const [ours, shared] = [path.join(HERE, 'src/content-checks.mjs'), path.join(ROOT, 'packages/contracts/content-checks.mjs')].map((f) => fs.readFileSync(f))
+  if (!ours.equals(shared)) throw new Error('src/content-checks.mjs differs from packages/contracts/content-checks.mjs; copy it again')
+  if (fs.existsSync(out) && fs.readdirSync(out).length && !fs.existsSync(path.join(out, '.claude-plugin/marketplace.json'))) throw new Error('output directory is not empty')
+  const plugin = path.join(out, 'a2a-companion'), codex = path.join(out, 'codex')
+  for (const [adapter, to] of [['claude', plugin], ['codex', codex]]) {
+    fs.rmSync(to, { recursive: true, force: true })
+    fs.cpSync(path.join(ROOT, 'adapters', adapter), to, { recursive: true })
+    for (const p of PARTS) fs.cpSync(path.join(HERE, p), path.join(to, 'companion', p), { recursive: true })
+  }
+  const { version, description } = JSON.parse(fs.readFileSync(path.join(plugin, '.claude-plugin/plugin.json'), 'utf8'))
+  if (version !== JSON.parse(fs.readFileSync(path.join(HERE, 'package.json'), 'utf8')).version) throw new Error('plugin.json and package.json versions differ')
+  fs.mkdirSync(path.join(out, '.claude-plugin'), { recursive: true })
+  fs.writeFileSync(path.join(out, '.claude-plugin/marketplace.json'), JSON.stringify({ name: 'a2a-fun', owner: { name: 'A2A.FUN' }, description: 'A2A.FUN 个人端', plugins: [{ name: 'a2a-companion', source: './a2a-companion', description, version }] }, null, 2) + '\n')
+  return { plugin, codex }
+}
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const out = path.resolve(process.argv[2] ?? path.join(ROOT, 'dist/companion'))
+  build(out)
+  process.stdout.write(`${out}\n`)
+}
