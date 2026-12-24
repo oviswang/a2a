@@ -1,5 +1,5 @@
-import type { Response } from 'express'
-import { AppError } from '#core/errors.ts'
+import type { RequestHandler, Response } from 'express'
+import { AppError, fromDatabase } from '#core/errors.ts'
 
 export interface ErrorBody { code: string; message: string; retryable: boolean; request_id: string; details?: Record<string, unknown> }
 export function toAppError(e: unknown): AppError {
@@ -7,7 +7,17 @@ export function toAppError(e: unknown): AppError {
   const parser = e as { type?: string; status?: number } | undefined          // body-parser and URL decoding errors
   if (parser?.status === 413) return new HttpError(413, 'INVALID', '内容超过大小限制。')
   if (parser?.status !== undefined && parser.status >= 400 && parser.status < 500) return new AppError('INVALID', '请求格式不正确。')
-  return new AppError('INTERNAL', '服务暂时出错。')
+  return fromDatabase(e) ?? new AppError('INTERNAL', '服务暂时出错。')
+}
+const MAX_DEPTH = 64
+/** Goes right after a JSON parser: validation and digests recurse, and must not run out of stack on input. */
+export const refuseDeep: RequestHandler = (req, _res, next) => {
+  let level: unknown[] = [req.body]
+  for (let depth = 0; level.length; depth++) {
+    if (depth > MAX_DEPTH) return next(new AppError('INVALID', '内容嵌套过深。'))
+    level = level.flatMap((v) => (v && typeof v === 'object' ? Object.values(v) : []))
+  }
+  next()
 }
 export function errorBody(e: AppError, requestId: string): ErrorBody {
   // Operations write `details` for the caller. An internal error's details are a stack trace and stay here.

@@ -2,7 +2,8 @@ import { Ajv2020, type ValidateFunction } from 'ajv/dist/2020.js'
 import addFormats from 'ajv-formats'
 import type { Ctx, Env, Op, OrgScope, Permission, Principal, Result } from './types.ts'
 import type { Tx } from './db.ts'
-import { AppError, fail } from './errors.ts'
+import { AppError, fail, fromDatabase } from './errors.ts'
+import { storedBytes } from './usage.ts'
 import { digestOf, newId, sha256, type Json } from './util.ts'
 
 const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false, allowUnionTypes: true })
@@ -17,8 +18,8 @@ export function validate(schema: Record<string, unknown>, value: unknown): strin
 
 export interface CallOptions { idempotencyKey?: string | undefined; intentId?: string | undefined; requestId?: string | undefined }
 
-/** Resolves who is calling and which org this one session is bound to. Never guesses an org. */
-async function authorize(env: Env, tx: Tx, p: Principal, op: Op, requestId: string): Promise<Ctx> {
+/** Resolves who is calling and which org this one session is bound to. Never guesses an org. `seen.org` is set as soon as that org is known, for the log. */
+async function authorize(env: Env, tx: Tx, p: Principal, op: Op, requestId: string, seen: { org: string | null }): Promise<Ctx> {
   const now = env.now()
   const conn = await tx.one('SELECT * FROM connections WHERE id=$1 AND user_id=$2', [p.connectionId, p.userId])
   if (!conn || conn['status'] !== 'active') return fail('UNAUTHENTICATED', '此连接已撤销，请重新授权。')
@@ -45,17 +46,32 @@ async function authorize(env: Env, tx: Tx, p: Principal, op: Op, requestId: stri
     if (!c || c['closed_at'] || c['expires_at'] <= now || c['connection_epoch'] !== conn['epoch']) return fail('ORG_NOT_SELECTED', '这次会话的组织绑定已失效，请新开会话重新选择。')
     orgId = c['org_id']; membershipEpoch = c['membership_epoch']; contextId = c['id']; trusted = true
   }
+  seen.org = orgId
   await tx.setScope({ user: p.userId, org: orgId, email: user['verified_email'] })
   const m = await tx.one(
     `SELECT m.*, o.name AS org_name, o.rights_epoch, o.writes_paused FROM memberships m JOIN orgs o ON o.id = m.org_id
      WHERE m.org_id=$1 AND m.user_id=$2`, [orgId, p.userId])
-  if (!m || m['status'] !== 'active' || m['epoch'] !== membershipEpoch) return fail('ORG_NOT_SELECTED', '你在该组织的访问已结束，请新开会话重新选择。')
+  if (!m || m['status'] !== 'active' || m['epoch'] !== membershipEpoch) return fail('ORG_NOT_SELECTED', ENDED)
   const permissions = new Set<Permission>(m['permissions'])
   if (!(op.allow ?? ['member']).some((x) => permissions.has(x))) return fail('FORBIDDEN', '你在当前组织没有执行此操作的权限。')
   if (op.sensitive && !trusted) return fail('UNTRUSTED_SESSION', '当前客户端没有可信的会话隔离。请使用 A2A Companion 连接后再执行此操作。')
   if (op.write && m['writes_paused'] && !op.allowWhenPaused) return fail('UNAVAILABLE', '组织已暂停写入。')
+  if (op.write && !op.allowWhenPaused && env.storageLimit && await storedBytes(tx, orgId) >= env.storageLimit)
+    throw new AppError('QUOTA', '组织的存储额度已用完，暂时不能新增内容。读取不受影响。', { retryable: false })
   return withOrg(base, { id: orgId, name: m['org_name'], alias: m['alias'], permissions, membershipEpoch, rightsEpoch: m['rights_epoch'], trusted, contextId })
 }
+
+/**
+ * The last statement of every write. The caller may have been removed, demoted or disconnected while the
+ * operation waited for a lock. NOWAIT, so this never joins a deadlock: a change that is still under way
+ * makes the caller try again. A row this very transaction changed is its own doing (demoting oneself).
+ */
+async function stillAllowed({ tx, connection, user, org }: Ctx): Promise<void> {
+  const live = (table: string, key: string) => `SELECT 1 FROM ${table} WHERE ${key} AND (status='active' AND epoch=$3 OR xmin=pg_current_xact_id()::xid) FOR SHARE NOWAIT`
+  if (!await tx.one(live('connections', 'id=$1 AND user_id=$2'), [connection.id, user.id, connection.epoch])) fail('UNAUTHENTICATED', '此连接已撤销，请重新授权。')
+  if (org && !await tx.one(live('memberships', 'org_id=$1 AND user_id=$2'), [org.id, user.id, org.membershipEpoch])) fail('ORG_NOT_SELECTED', ENDED)
+}
+const ENDED = '你在该组织的访问已结束，请新开会话重新选择。'
 
 /** A dead or foreign handle is simply no session here; org-scoped operations refuse it above. */
 async function liveSession(tx: Tx, p: Principal, conn: Record<string, any>, now: Date): Promise<Ctx['session']> {
@@ -86,9 +102,9 @@ export async function openConfirmation(ctx: Ctx, action: string, payload: unknow
   const id = newId('intent')
   const expires = new Date(ctx.now.getTime() + ttlMinutes * 60_000)
   const digest = digestOf({ action, org: ctx.org?.id ?? null, payload })
-  await ctx.tx.run(`INSERT INTO confirmations(id,org_id,user_id,connection_id,connection_epoch,membership_epoch,action,payload,preview,digest,expires_at,context_id)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-    [id, ctx.org?.id ?? null, ctx.user.id, ctx.connection.id, ctx.connection.epoch, ctx.org?.membershipEpoch ?? null, action, JSON.stringify(payload), JSON.stringify(preview), digest, expires, ctx.org?.contextId ?? null])
+  await ctx.tx.run(`INSERT INTO confirmations(id,org_id,user_id,connection_id,connection_epoch,membership_epoch,action,payload,preview,digest,expires_at,context_id,rights_epoch)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+    [id, ctx.org?.id ?? null, ctx.user.id, ctx.connection.id, ctx.connection.epoch, ctx.org?.membershipEpoch ?? null, action, JSON.stringify(payload), JSON.stringify(preview), digest, expires, ctx.org?.contextId ?? null, ctx.org?.rightsEpoch ?? null])
   return { status: 'confirmation_required' as const, intent_id: id, digest, confirm_url: `${ctx.env.appOrigin}/confirm/${id}`, expires_at: expires.toISOString(), org: ctx.org?.name ?? null, preview }
 }
 
@@ -108,10 +124,10 @@ export async function consumeConfirmation(ctx: Ctx, action: string, intentId: st
 
 /** The only way any transport runs an operation: authorize → validate → once-only → act → audit, in one transaction. */
 export async function execute<T = any>(env: Env, principal: Principal, op: Op, input: unknown, opts: CallOptions = {}): Promise<Result<T>> {
-  const requestId = opts.requestId ?? newId('req')
+  const requestId = opts.requestId ?? newId('req'), seen: { org: string | null } = { org: null }
   try {
     const data = await env.db.tx({ user: principal.userId }, async (tx) => {
-      const ctx = await authorize(env, tx, principal, op, requestId)
+      const ctx = await authorize(env, tx, principal, op, requestId, seen)
       const intentId = op.confirm ? opts.intentId : undefined
       if (intentId === undefined) {
         const problems = validate(op.input, input)
@@ -130,13 +146,16 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
         if (prior?.['digest'] !== digest) return fail('IDEMPOTENCY_CONFLICT', '同一个幂等键对应了不同内容。')
         // The stored copy of a pending confirmation never holds the preview, so cancelling erases it everywhere.
         if (prior['response']?.status === 'confirmation_required') {
-          const c = await tx.one('SELECT preview FROM confirmations WHERE id=$1', [prior['response'].intent_id])
+          // It also stays hidden once any right in the org has narrowed: it may show what the person can no longer read.
+          const c = await tx.one('SELECT preview FROM confirmations WHERE id=$1 AND rights_epoch IS NOT DISTINCT FROM $2 AND expires_at>$3', [prior['response'].intent_id, ctx.org?.rightsEpoch ?? null, ctx.now])
           return { ...prior['response'], preview: c?.['preview'] ?? null }
         }
         return prior['response']
       }
       let out: unknown
       const ask = op.confirm && intentId === undefined ? await op.confirm(ctx, input) : null
+      // Clients rely on that mark to know when they must show the person the text themselves.
+      if (op.confirm && intentId === undefined && !ask && !op.confirmSometimes) throw new Error(`${op.name}: confirm returned null without confirmSometimes`)
       if (ask) {
         out = await openConfirmation(ctx, op.name, input, ask.preview, ask.ttlMinutes)
       } else {
@@ -146,6 +165,7 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
         await ctx.audit(op.name, null)
       }
       await tx.run('UPDATE idempotency SET response=$6 WHERE org_id=$1 AND actor=$2 AND client=$3 AND operation=$4 AND key=$5', [...scopeKey, JSON.stringify(forReplay(out))])
+      await stillAllowed(ctx)
       return JSON.parse(JSON.stringify(out ?? null))
     })
     if (data && typeof data === 'object' && 'next_cursor' in data) {
@@ -154,8 +174,9 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
     }
     return { data: data as T, request_id: requestId }
   } catch (e) {
-    const err = e instanceof AppError ? e : translate(e)
-    env.log('op.failed', { op: op.name, code: err.code, request_id: requestId })
+    const err = e instanceof AppError ? e : fromDatabase(e) ?? unexpected(e)
+    // Refused access is attributable, by identifiers only, so that repeated attempts can be noticed.
+    env.log('op.failed', { op: op.name, code: err.code, request_id: requestId, ...(REFUSALS.has(err.code) ? { connection_id: principal.connectionId, org_id: seen.org } : {}) })
     throw err
   }
 }
@@ -165,11 +186,5 @@ function forReplay(out: unknown): unknown {
   return o?.['status'] === 'confirmation_required' ? { ...o, preview: null } : o ?? null
 }
 
-function translate(e: unknown): AppError {
-  const code = (e as { code?: string })?.code
-  if (code === '40001' || code === '40P01' || code === '55P03') return new AppError('UNAVAILABLE', '并发冲突，请重试。', { retryable: true })
-  if (code === '23505') return new AppError('CONFLICT', '记录已存在。')
-  if (code === '23503') return new AppError('NOT_FOUND', '引用的内容不存在或不可访问。')
-  if (code === '23514' || code === '22P02' || code === '22007' || code === '22003') return new AppError('INVALID', '输入值不符合要求。')
-  return new AppError('INTERNAL', '服务暂时出错。', process.env['NODE_ENV'] === 'test' ? { details: { cause: String((e as Error)?.stack ?? e) } } : {})
-}
+export const REFUSALS: ReadonlySet<string> = new Set(['FORBIDDEN', 'NOT_FOUND', 'UNTRUSTED_SESSION'])
+const unexpected = (e: unknown): AppError => new AppError('INTERNAL', '服务暂时出错。', process.env['NODE_ENV'] === 'test' ? { details: { cause: String((e as Error)?.stack ?? e) } } : {})

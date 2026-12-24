@@ -42,7 +42,7 @@ export function checkEvent(connector: Row, raw: unknown): { event?: BusinessEven
 
 /** Locks one connector and says why it cannot accept events now, if it cannot. */
 export async function openConnector(tx: Tx, id: string, now: Date): Promise<{ connector?: Row; closed?: 'missing' | 'revoked' | 'expired' | 'paused' }> {
-  const c = await tx.one(`SELECT g.*, o.connectors_paused OR o.writes_paused AS org_paused FROM connector_grants g JOIN orgs o ON o.id=g.org_id
+  const c = await tx.one(`SELECT g.*, o.connectors_paused OR o.writes_paused AS org_paused, o.auto_archive FROM connector_grants g JOIN orgs o ON o.id=g.org_id
     WHERE g.org_id=app_org() AND g.connector_id=$1 FOR SHARE OF g`, [id])
   if (!c) return { closed: 'missing' }
   if (c['status'] === 'revoked') return { closed: 'revoked' }
@@ -54,14 +54,20 @@ export async function openConnector(tx: Tx, id: string, now: Date): Promise<{ co
 export const queue = (tx: Tx, org: string, topic: string, key: string, payload: Record<string, unknown> = {}, due: Date | null = null): Promise<number> =>
   tx.run('INSERT INTO outbox(org_id,topic,event_key,payload,next_at) VALUES ($1,$2,$3,$4,coalesce($5,now())) ON CONFLICT DO NOTHING', [org, topic, key, payload, due])
 
-/** Persists an event once. Null means the source reused an event id for different content; nothing is changed. */
-export async function storeEvent(tx: Tx, c: Row, e: BusinessEvent, now: Date): Promise<{ receipt_id: string; fresh: boolean } | null> {
+/**
+ * Persists an event once. Null means the source reused an event id for different content; nothing is
+ * changed. `fresh` says whether it still has to be applied because of this call. `imported`: a maintainer confirmed it, so it need not wait for automatic archiving.
+ */
+export async function storeEvent(tx: Tx, c: Row, e: BusinessEvent, now: Date, imported = false): Promise<{ receipt_id: string; fresh: boolean } | null> {
   const receipt = newId('rcpt'), id = e.payload['event_id']
-  const fresh = await tx.run(`INSERT INTO receipt_events(org_id,connector_id,event_id,receipt_id,digest,payload,connector_epoch,received_at)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (org_id,connector_id,event_id) DO NOTHING`, [c['org_id'], c['connector_id'], id, receipt, e.digest, e.payload, c['epoch'], now])
+  const fresh = await tx.run(`INSERT INTO receipt_events(org_id,connector_id,event_id,receipt_id,digest,payload,connector_epoch,received_at,imported)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (org_id,connector_id,event_id) DO NOTHING`, [c['org_id'], c['connector_id'], id, receipt, e.digest, e.payload, c['epoch'], now, imported])
   if (!fresh) {
     const prior = await tx.one('SELECT receipt_id, digest FROM receipt_events WHERE org_id=app_org() AND connector_id=$1 AND event_id=$2', [c['connector_id'], id])
-    return prior?.['digest'] === e.digest ? { receipt_id: prior['receipt_id'], fresh: false } : null
+    if (prior?.['digest'] !== e.digest) return null
+    const released = imported && await tx.run(`UPDATE receipt_events SET imported=true WHERE org_id=app_org() AND receipt_id=$1 AND state='received' AND NOT imported`, [prior['receipt_id']])
+    if (released) await queue(tx, c['org_id'], 'receipt.apply', `${prior['receipt_id']}:imported`, { receipt_id: prior['receipt_id'] })
+    return { receipt_id: prior['receipt_id'], fresh: !!released }
   }
   await queue(tx, c['org_id'], 'receipt.apply', receipt, { receipt_id: receipt })
   const purge = new Date((Math.floor(now.getTime() / DAY) + c['retention_days'] + 1) * DAY)   // midnight after the last allowed day
@@ -125,6 +131,7 @@ export async function applyReceipt(tx: Tx, org: string, receiptId: string, now: 
     await tx.run(`UPDATE receipt_events SET state='dropped', payload='{}', processed_at=$2 WHERE org_id=app_org() AND receipt_id=$1`, [receiptId, now])
     return 'dropped'
   }
+  if (!c['auto_archive'] && !e['imported']) return 'waiting'      // switching it on sweeps everything that waits
   const state = await advance(tx, { ...e, processed_at: now })
   await tx.run('UPDATE receipt_events SET state=$2, processed_at=$3 WHERE org_id=app_org() AND receipt_id=$1', [receiptId, state, now])
   await linkUses(tx, e['payload'])

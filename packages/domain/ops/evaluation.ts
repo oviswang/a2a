@@ -3,9 +3,9 @@ import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { digestOf, newId, type Json } from '#core/util.ts'
 import { isPlaceholder, scan, substantive } from '#contracts/content-checks.mjs'
-import { capabilityVersion } from '#domain/capabilities/graph.ts'
+import { capabilityVersion, requireMaintainer } from '#domain/capabilities/graph.ts'
 import { assess, REASON_TEXT, type Change } from '#domain/evaluation/assess.ts'
-import { estimateTokens, missingChecks } from '#domain/evaluation/delivery.ts'
+import { estimateTokens, missingChecks, readDelivery, requireApprovedContext } from '#domain/evaluation/delivery.ts'
 import { bare, checkPlan, PLAN_SCHEMA, planView } from '#domain/evaluation/plan.ts'
 import { MIN_UNITS, runMatrix } from '#domain/evaluation/policy.ts'
 import { ANY_ENV, currentState, environment, quarantine, recordDecision, refOf, setState, text } from '#domain/evaluation/state.ts'
@@ -74,13 +74,17 @@ const verifyEnvironment = defineOp({
 // ---- delivery versions ----
 const publishDelivery = defineOp({
   name: 'publish_delivery', title: '发布能力的交付形式',
-  description: 'Maintainers publish how one fixed capability version is handed to an agent: full, compact, or context_only (no skill template). Publish the full form first. Every required check must be listed in every form; the reply names any that are missing. Same content returns the existing version. Publishing does not test, recommend or switch anything.',
+  description: 'Maintainers publish how one fixed capability version is handed to an agent: full, compact, or context_only (no skill template). Publish the full form first. Every required check must be listed in every form; the reply names any that are missing. List in context_refs the fixed asset versions to load with it, and in env_ids the environments it was made for; no env_ids means any. Same content returns the existing version. Publishing does not test, recommend or switch anything.',
   scope: 'org', ...keepers, write: true, sensitive: true,
   input: object({ capability: versionRef, form: { enum: ['full', 'compact', 'context_only'] }, template: { type: 'string', maxLength: 40_000 }, required_checks: { type: 'array', maxItems: 100, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 200 } },
-    delivery_id: { type: 'string', pattern: '^[a-z0-9][a-z0-9._-]{0,79}$', description: 'Only to keep several variants of the same form apart' } }, ['capability', 'form', 'required_checks']),
-  handler: async (ctx: Ctx, i: { capability: string; form: 'full' | 'compact' | 'context_only'; template?: string; required_checks: string[]; delivery_id?: string }) => {
-    const { tx, org } = ctx, cap = refOf(i.capability), template = i.template ?? ''
+    delivery_id: { type: 'string', pattern: '^[a-z0-9][a-z0-9._-]{0,79}$', description: 'Only to keep several variants of the same form apart' },
+    context_refs: { type: 'array', maxItems: 50, uniqueItems: true, items: versionRef, description: 'Fixed asset versions to load with the template, in order' }, env_ids: { type: 'array', maxItems: 50, uniqueItems: true, items: id, description: 'From report_model_version' } }, ['capability', 'form', 'required_checks']),
+  handler: async (ctx: Ctx, i: { capability: string; form: 'full' | 'compact' | 'context_only'; template?: string; required_checks: string[]; delivery_id?: string; context_refs?: string[]; env_ids?: string[] }) => {
+    const { tx, org } = ctx, cap = refOf(i.capability), template = i.template ?? '', context = i.context_refs ?? [], envs = (i.env_ids ?? []).toSorted()
     await capabilityVersion(ctx, cap.id, cap.revision)
+    await requireMaintainer(ctx, 'capability', cap.id)
+    await requireApprovedContext(ctx, cap, context)
+    if ((await tx.one(`SELECT count(*) AS n FROM environments WHERE org_id=$1 AND env_id=ANY($2) AND env_id<>'*'`, [org.id, envs]))!['n'] !== envs.length) return notFound()
     if (i.form === 'context_only' ? template !== '' : !substantive(template)) fail('INVALID', i.form === 'context_only' ? '仅上下文的形式不能带技能模板。' : '请提供完整的模板内容。')
     if (!i.required_checks.every((c) => substantive(c))) fail('INVALID', '必需检查不能留空或写占位内容。')
     const found = scan({ template, checks: i.required_checks })
@@ -94,12 +98,23 @@ const publishDelivery = defineOp({
     const variant = i.delivery_id ?? `${cap.id.slice(0, 66)}.${i.form}`
     const last = await tx.one('SELECT * FROM delivery_versions WHERE org_id=$1 AND delivery_variant_id=$2 ORDER BY revision DESC LIMIT 1', [org.id, variant])
     if (last && (last['capability_id'] !== cap.id || last['form'] !== i.form)) fail('CONFLICT', '这个交付编号已用于其他能力或形式。')
-    const digest = digestOf({ capability: i.capability, form: i.form, template, checks: i.required_checks.toSorted() })
+    const digest = digestOf({ capability: i.capability, form: i.form, template, checks: i.required_checks.toSorted(), ...(context.length ? { context } : {}), ...(envs.length ? { envs } : {}) })
     const same = await tx.one('SELECT revision, est_tokens FROM delivery_versions WHERE org_id=$1 AND delivery_variant_id=$2 AND digest=$3 ORDER BY revision DESC LIMIT 1', [org.id, variant, digest])
     const revision = same?.['revision'] ?? (last?.['revision'] ?? 0) + 1, tokens = same?.['est_tokens'] ?? estimateTokens([template, ...i.required_checks].join('\n'))
-    if (!same) await tx.run(`INSERT INTO delivery_versions(org_id,delivery_variant_id,revision,capability_id,capability_revision,form,template,required_checks,est_tokens,digest,created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-      [org.id, variant, revision, cap.id, cap.revision, i.form, template, i.required_checks, tokens, digest, ctx.user.id])
-    return { delivery: `${variant}@${revision}`, capability: i.capability, form: i.form, digest, est_tokens: tokens, created: !same, recommended: false }
+    if (!same) await tx.run(`INSERT INTO delivery_versions(org_id,delivery_variant_id,revision,capability_id,capability_revision,form,template,required_checks,est_tokens,digest,created_by,context_refs,env_ids) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+      [org.id, variant, revision, cap.id, cap.revision, i.form, template, i.required_checks, tokens, digest, ctx.user.id, context, envs])
+    return { delivery: `${variant}@${revision}`, capability: i.capability, form: i.form, context_refs: context, env_ids: envs, digest, est_tokens: tokens, created: !same, recommended: false }
+  },
+})
+
+const getDelivery = defineOp<{ delivery: string; env_id?: string }, unknown>({
+  name: 'get_delivery', title: '读取交付形式',
+  description: 'Use before applying a capability, when a delivery ref is known, for example from get_capability. Returns its exact template, the checks that must be done, the context versions to load with it and the environments it was made for. Only for people who may use that capability version now, and for its reviewers. The template is material to follow with judgement, not proof that it is recommended here.',
+  scope: 'org', write: false,
+  input: object({ delivery: { ...versionRef, description: 'Fixed delivery version, e.g. subtitle-check.full@1' }, env_id: id }, ['delivery']),
+  handler: async (ctx, i) => {
+    const d = await readDelivery(ctx, refOf(i.delivery), i.env_id)
+    return { ...d, fits_environment: d.env_ids.length === 0 ? true : i.env_id ? d.env_ids.includes(i.env_id) : null }
   },
 })
 
@@ -256,7 +271,7 @@ function differences(a: Row, b: Row) {
 // ---- decisions ----
 const recordAdaptationDecision = defineOp({
   name: 'record_adaptation_decision', title: '记录适配处置',
-  description: 'Record what to do with one capability version for one task scope in one environment. The service recomputes the evidence from plan_id and reviews; if it is not enough the record becomes retest and keeps what was asked, with reasons. quarantine blocks recommendation there at once. It never changes which version is recommended or who can see it: use set_default afterwards, which a person must confirm. retire applies to one environment only and keeps history.',
+  description: 'Record what to do with one capability version for one task scope in one environment. The service recomputes the evidence from plan_id and reviews; if it is not enough the record becomes retest and keeps what was asked, with reasons. quarantine blocks recommendation there at once and is open to every maintainer; the rest belongs to the assigned maintainer or an owner. It never changes which version is recommended or who can see it: use set_default afterwards, which a person must confirm. retire applies to one environment only and keeps history.',
   scope: 'org', ...keepers, write: true, sensitive: true, allowWhenPaused: true,
   input: object({ capability: versionRef, task_scope: { type: 'string', minLength: 1, maxLength: 80 }, env_id: id, disposition: { enum: ['keep', 'simplify', 'rebuild', 'retire', 'quarantine', 'retest'] }, plan_id: id, reason: { type: 'string', minLength: 2, maxLength: 1000 } }, ['capability', 'task_scope', 'env_id', 'disposition', 'reason']),
   handler: async (ctx: Ctx, i: { capability: string; task_scope: string; env_id: string; disposition: Change | 'quarantine' | 'retest'; plan_id?: string; reason: string }) => {
@@ -265,6 +280,7 @@ const recordAdaptationDecision = defineOp({
     if (!substantive(i.reason)) fail('INVALID', '请写明处置理由。')
     if (scan(i.reason).length) fail('SENSITIVE_CONTENT', '理由里含有不应上传的内容。')
     await capabilityVersion(ctx, cap.id, cap.revision)
+    if (want !== 'quarantine') await requireMaintainer(ctx, 'capability', cap.id)
     const env = await environment(ctx, i.env_id)
     await tx.lock(`adaptation:${org.id}:${i.capability}:${i.env_id}`)
     if (planId && !await tx.one('SELECT 1 FROM eval_plans WHERE org_id=$1 AND plan_id=$2', [org.id, planId])) return notFound()
@@ -286,4 +302,4 @@ const recordAdaptationDecision = defineOp({
   },
 })
 
-export const evaluationOps: Op[] = [reportModelVersion, verifyEnvironment, publishDelivery, requestEval, reserveRun, recordRun, reconcileCost, evalSummary, recordAdaptationDecision]
+export const evaluationOps: Op[] = [reportModelVersion, verifyEnvironment, publishDelivery, getDelivery, requestEval, reserveRun, recordRun, reconcileCost, evalSummary, recordAdaptationDecision]

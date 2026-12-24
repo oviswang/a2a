@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { setTimeout as sleep } from 'node:timers/promises'
+import pg from 'pg'
 import { drainOutbox } from '#domain/worker.ts'
 import { rejects, type Session, type World } from '../harness.ts'
 import { connect, deliver, delivery, EVENT, send, use, world } from './business.kit.ts'
@@ -124,6 +126,84 @@ test('[N21] a late correction replaces the figures, and the old report can be re
   await rejects(summary(mei, { as_of: '2030-01-01T00:00:00Z' }), 'INVALID')
 })
 
+test('a piece listed in several batches or revisions counts once, while every batch keeps its cost', async () => {
+  const w = await world(), mei = await w.session('mei', 'claude_code', 'studio'), c = await connect(w, mei)
+  await deliver(w, c, { event_id: 'o-1', delivery_id: 'd-1' })
+  const batch = (id: string, deliveries: object[], extra: object = {}) => mei.call('record_outcome', { ...BATCH, batch: id, values: { submitted: deliveries.length, accepted: deliveries.length, total_minor: 5000 }, deliveries, ...extra })
+  await batch('b1', [delivery('d-1')]); await batch('b2', [delivery('d-1')])
+  const read = async () => { const [m] = flat(await summary(mei)); return [m.submitted, m.accepted, m.total_minor, m.cost_per_accepted?.amount ?? null, m.repeated_pieces] }
+  assert.deepEqual(await read(), [1, 1, 10_000, '100.00', 1])
+  assert.match(flat(await summary(mei))[0].notes.join(), /1 件成品在多个批次里重复出现/)
+  // A reworked piece is the same piece; what was said about its latest listed revision decides.
+  await batch('b3', [delivery('d-1', 2), delivery('d-2')])
+  assert.deepEqual(await read(), [2, null, 15_000, null, 2], 'no receipt for revision 2 yet')
+  await deliver(w, c, { event_id: 'o-2', delivery_id: 'd-1', revision: 2 }); await deliver(w, c, { event_id: 'o-3', delivery_id: 'd-2' })
+  assert.deepEqual(await read(), [2, 2, 15_000, '75.00', 2])
+  await deliver(w, c, { event_id: 'o-4', delivery_id: 'd-1', revision: 2, source_revision: 2, status: 'withdrawn' })
+  assert.deepEqual(await read(), [2, 1, 15_000, '150.00', 2], 'an accepted older revision does not stand in for it')
+  // The same piece id in another project is another piece. A batch without a list cannot be compared, and the answer says so.
+  await batch('b4', [delivery('d-1', 1, 'elsewhere')])
+  assert.equal((await read())[0], 3)
+  await mei.call('record_outcome', { ...BATCH, batch: 'b5', values: { submitted: 4, accepted: 3, total_minor: 1000 } })
+  assert.equal((await read())[0], 7)
+  assert.match(flat(await summary(mei))[0].notes.join(), /1 个批次没有列出成品，无法核对是否重复/)
+})
+
+test('a counterexample or a named problem reaches the maintainers as an issue; a plain note is only readable', async () => {
+  const w = await world(), mei = await w.session('mei', 'claude_code', 'studio'), zhou = await w.session('zhou', 'codex', 'studio')
+  const say = async (s: Session, extra: object) => s.call('give_feedback', { use_id: (await use(s)).use_id, note: '相接的两句被判成重叠', ...extra })
+  const plain = await say(zhou, { note: '这次很顺利' })
+  assert.equal(plain.issue_id, null)
+  assert.deepEqual([(await mei.call('list_issues')).issues, (await zhou.call('my_feedback_receipts')).receipts], [[], []])
+
+  const counterexample = { input: [[0, 1000], [1000, 1800]], expected: false, observed: true }
+  const one = await say(zhou, { counterexample }), named = await say(zhou, { issue_type: 'boundary_false_positive' }), again = await say(await w.session('lin', 'claude_code', 'studio'), { issue_type: 'boundary_false_positive' })
+  assert.equal(again.issue_id, named.issue_id); assert.notEqual(one.issue_id, named.issue_id)
+  assert.notEqual((await say(zhou, { counterexample: { ...counterexample, input: '别的问题' } })).issue_id, one.issue_id, 'unrelated complaints stay apart')
+  assert.deepEqual((await zhou.call('my_feedback_receipts')).receipts.map((r: any) => r.issue_id).includes(one.issue_id), true)
+  const issue = (await mei.call('list_issues')).issues.find((i: any) => i.issue_id === one.issue_id)
+  assert.deepEqual([issue.target, issue.severity, issue.attempts[0].evidence], ['asset:skill@1', 'normal', { reproducer_ref: `feedback:${one.feedback_id}` }])
+  assert.equal(JSON.stringify(await w.sql('SELECT * FROM learning_events')).includes('相接'), false, 'the text stays in one place')
+  assert.equal(JSON.stringify((await mei.call('list_issues')).issues).includes('use_'), false, 'a use_id would let a maintainer find out whose it is through record_result')
+  await rejects(say(zhou, { issue_type: 'conflict' }), 'INVALID')
+
+  const [read] = (await mei.call('list_feedback', { feedback_id: one.feedback_id })).feedback
+  assert.deepEqual([read.note, read.counterexample, read.ref, read.issue_id, read.issue_status], ['相接的两句被判成重叠', counterexample, 'asset:skill@1', one.issue_id, 'open'])
+  assert.equal(JSON.stringify(await mei.call('list_feedback')).includes('zhou'), false, 'nobody is named')
+  await rejects(zhou.call('list_feedback'), 'FORBIDDEN')
+  assert.deepEqual((await (await w.session('lin', 'claude_code', 'guild')).call('list_feedback')).feedback, [])
+  const seen: string[] = []
+  let cursor: string | undefined
+  do { const r = await mei.raw('list_feedback', { limit: 2, ...(cursor ? { cursor } : {}) }); seen.push(...r.data.feedback.map((f: any) => f.feedback_id)); cursor = r.next_cursor } while (cursor)
+  assert.deepEqual([seen.length, new Set(seen).size], [5, 5])
+  await rejects(mei.call('list_feedback', { cursor: 'nonsense' }), 'INVALID')
+
+  // Feedback about a capability goes only to maintainers who may see every part it requires.
+  const cap = await zhou.call('report_use', { ref: 'capability:subtitle-check@1', purpose: 'internal_production', task_alias: '第八集' })
+  await zhou.call('give_feedback', { use_id: cap.use_id, note: '提到了资料里的限定内容' })
+  const about = async () => (await mei.call('list_feedback', { ref: 'capability:subtitle-check@1' })).feedback.length
+  assert.equal(await about(), 1)
+  await w.sql(`ALTER TABLE asset_versions DISABLE TRIGGER freeze_body; UPDATE asset_versions SET scope='restricted' WHERE org_id='studio' AND asset_id='knowledge' AND author_id<>'user_mei'; ALTER TABLE asset_versions ENABLE TRIGGER freeze_body`)
+  assert.equal(await about(), 0)
+})
+
+test('a reviewer may register a trial of a version under review, and nobody else can use it', async () => {
+  const w = await world(), zhou = await w.session('zhou', 'codex', 'studio'), kim = (await w.join('kim', 'studio'), await w.session('kim', 'codex', 'studio'))
+  const candidate = { ref: 'asset:skill@2', purpose: 'internal_review' }, whole = { ref: 'capability:subtitle-check@2', purpose: 'internal_review' }
+  for (const ref of [candidate, whole]) { await rejects(use(zhou, ref), 'NOT_FOUND'); await rejects(use(kim, ref), 'NOT_FOUND') }
+  const grant = (id: string, actions: string) => w.sql(`INSERT INTO grants(org_id,grant_id,asset_id,revision,user_id,actions,purpose,created_by) VALUES ('studio',$1,'skill',2,'user_kim',$2,'review','user_mei')`, [id, actions])
+  await grant('g1', '{read}')
+  await rejects(use(kim, candidate), 'NOT_FOUND')
+  await grant('g2', '{read,review}')
+  for (const ref of [candidate, whole]) assert.equal((await kim.call('report_use', { task_alias: '试用', ...ref })).trial, true)
+  await rejects(use(kim, { ...candidate, purpose: 'internal_production' }), 'NOT_FOUND')
+  assert.equal((await kim.call('report_use', { ref: 'asset:skill@1', purpose: 'internal_review', task_alias: '对照' })).trial, false)
+  await w.sql(`UPDATE licenses SET purposes='{internal_production}' WHERE org_id='studio'`)
+  await rejects(use(kim, candidate), 'PRECONDITION')
+  await w.sql(`UPDATE licenses SET status='revoked' WHERE org_id='studio'`)
+  await rejects(use(kim, candidate), 'NOT_FOUND')
+})
+
 test('closing detail export takes effect at once for existing exports', async () => {
   const w = await world(), mei = await w.session('mei', 'claude_code', 'studio')
   await mei.call('record_outcome', { ...BATCH, detail_export_allowed: true })
@@ -178,4 +258,24 @@ test('import commit: a person confirms, then all rows or none, under the same ru
   await mei.call('set_connector_state', { connector_id: c.id, action: 'revoke' })
   await rejects(mei.call('import_commit', { import_id: late.import_id }), 'PRECONDITION')
   await rejects((await w.session('lin', 'claude_code', 'studio')).call('import_preview', { connector_id: c.id, format: 'csv', content: CSV }), 'FORBIDDEN')
+})
+
+test('committing an import waits for a revocation without holding the import, so revoking never deadlocks', async () => {
+  const w = await world(), mei = await w.session('mei', 'claude_code', 'studio'), c = await connect(w, mei)
+  const p = await mei.call('import_preview', { connector_id: c.id, format: 'csv', content: CSV + 'z-1,story,d-40,1,1,accepted,r' })
+  const asked = await mei.call('import_commit', { import_id: p.import_id })
+  await mei.approve(asked.intent_id)
+  // The order set_connector_state takes its locks in: first the connector, then its imports.
+  const revoking = new pg.Client({ connectionString: w.url }); await revoking.connect()
+  await revoking.query('BEGIN'); await revoking.query('SELECT 1 FROM connector_grants WHERE connector_id=$1 FOR UPDATE', [c.id])
+  const commit = mei.call('import_commit', {}, { intentId: asked.intent_id }).then(() => 'committed', (e) => e.code)
+  try {
+    for (let i = 0; i < 100 && !(await revoking.query(`SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'`)).rowCount; i++) await sleep(20)
+    await revoking.query('SELECT 1 FROM imports WHERE import_id=$1 FOR UPDATE NOWAIT', [p.import_id])
+    await revoking.query(`UPDATE connector_grants SET status='revoked', epoch=epoch+1 WHERE connector_id=$1`, [c.id])
+    await revoking.query(`UPDATE imports SET status='discarded', rows=NULL WHERE import_id=$1`, [p.import_id])
+    await revoking.query('COMMIT')
+  } finally { await revoking.end() }
+  assert.equal(await commit, 'PRECONDITION')
+  assert.deepEqual(await w.sql('SELECT * FROM receipt_events'), [])
 })

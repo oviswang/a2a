@@ -365,22 +365,81 @@ const assignMaintainer = defineOp<{ type: 'asset' | 'capability'; id: string; us
 })
 
 const CONTROLS = {
-  writes_paused: 'Stops all ordinary writes in this organization. Reading, leaving, revoking and this operation still work.',
-  exports_paused: 'Stops new exports and downloads.', connectors_paused: 'Stops business connectors.',
-  auto_archive: 'Allows authorized business records to be archived automatically. Off by default.',
-  auto_suggest: 'Allows automatic asset suggestions. Off by default.', background_notices: 'Allows background notices. Off by default.',
+  writes_paused: ['暂停写入', 'Stops all ordinary writes in this organization. Reading, leaving, revoking and this operation still work.'],
+  exports_paused: ['暂停导出', 'Stops new exports and downloads.'], connectors_paused: ['暂停业务连接', 'Stops business connectors.'],
+  auto_archive: ['自动归档业务记录', 'Allows authorized business records to be archived automatically. Off by default. While off, records that arrive are kept waiting and are not applied; switching it on applies them.'],
+  auto_suggest: ['自动提示资料', 'Allows automatic asset suggestions. Off by default.'], background_notices: ['后台通知', 'Allows background notices. Off by default.'],
+} as const
+type Control = keyof typeof CONTROLS
+/** `opens` is set by the preview, never by the caller: what the owner was told would be allowed. */
+type Switches = Partial<Record<Control, boolean>> & { opens?: Control[] }
+const controlNames = Object.keys(CONTROLS) as Control[]
+
+/** What a call would change. `opens` holds what then runs that did not before: a pause lifted, or something automatic switched on. */
+async function switched(ctx: Ctx, input: Switches): Promise<{ before: Row; after: Row; changed: Control[]; opens: Control[] }> {
+  const before = (await ctx.tx.one(`SELECT ${controlNames.join(',')} FROM orgs WHERE id=$1 FOR UPDATE`, [ctx.org.id]))!
+  const after: Row = Object.fromEntries(controlNames.map((n) => [n, input[n] ?? before[n]])), changed = controlNames.filter((n) => before[n] !== after[n])
+  const opens = changed.filter((n) => after[n] !== n.endsWith('_paused'))
+  if (opens.length && await openClosure(ctx)) fail('PRECONDITION', '组织正在注销，不能恢复或开启这些功能。要继续使用组织，请先用 cancel_org_closure 取消注销。')
+  return { before, after, changed, opens }
 }
-const controlNames = Object.keys(CONTROLS) as (keyof typeof CONTROLS)[]
-const setOrgControls = defineOp<Partial<Record<keyof typeof CONTROLS, boolean>>, unknown>({
-  name: 'set_org_controls', title: '调整组织开关', scope: 'org', allow: ['owner'], sensitive: true, write: true, allowWhenPaused: true,
-  input: object(Object.fromEntries(controlNames.map((n) => [n, { type: 'boolean', description: CONTROLS[n] }])), [], { minProperties: 1 }),
-  description: 'Use when an owner asks to pause or resume writes, exports or connectors, or to turn automatic archiving, suggestions or notices on or off for the current organization. Send only the switches to change; returns the state of all of them. Other organizations are not affected.',
+const setOrgControls = defineOp<Switches, unknown>({
+  name: 'set_org_controls', title: '调整组织开关', scope: 'org', allow: ['owner'], sensitive: true, write: true, allowWhenPaused: true, confirmSometimes: true,
+  input: object(Object.fromEntries(controlNames.map((n) => [n, { type: 'boolean', description: CONTROLS[n][1] }])), [], { minProperties: 1 }),
+  description: 'Use when an owner asks to pause or resume writes, exports or connectors, or to turn automatic archiving, suggestions or notices on or off for the current organization. Pausing and switching off take effect at once. Resuming, or switching something automatic on, needs the owner\'s approval on the trusted page; ask for those separately so that they do not hold up a pause. Send only the switches to change; returns the state of all of them. Other organizations are not affected.',
+  confirm: async (ctx, input) => {
+    const { before, after, changed, opens } = await switched(ctx, input)
+    if (!opens.length) return null
+    input.opens = opens
+    const say = (n: Control, on: boolean) => `${CONTROLS[n][0]}：${on ? '开' : '关'}`
+    return { preview: { 组织: ctx.org.name, 原来: changed.map((n) => say(n, before[n])), 改为: changed.map((n) => say(n, after[n])), 说明: opens.includes('auto_archive') ? '确认后立即生效。之前收到、还没有处理的业务记录也会自动归档。' : '确认后立即生效。' } }
+  },
   handler: async (ctx, input) => {
-    const before = (await ctx.tx.one(`SELECT ${controlNames.join(',')} FROM orgs WHERE id=$1 FOR UPDATE`, [ctx.org.id]))!
-    const after = { ...before, ...input }
-    await ctx.tx.run(`UPDATE orgs SET ${controlNames.map((n, i) => `${n}=$${i + 2}`).join(',')} WHERE id=$1`, [ctx.org.id, ...controlNames.map((n) => after[n])])
-    await ctx.audit('org.controls', `org:${ctx.org.id}`, Object.fromEntries(controlNames.filter((n) => before[n] !== after[n]).map((n) => [n, after[n]!])))
+    const { after, changed, opens } = await switched(ctx, input)
+    if (opens.some((n) => !ctx.confirmed || !input.opens?.includes(n))) return fail('CONFIRMATION_REQUIRED', '恢复或开启功能需要所有者重新查看并确认。')
+    await ctx.tx.run(`UPDATE orgs SET ${controlNames.map((n, k) => `${n}=$${k + 2}`).join(',')} WHERE id=$1`, [ctx.org.id, ...controlNames.map((n) => after[n])])
+    if (opens.includes('auto_archive')) await ctx.enqueue('receipts.sweep', `auto_archive:${ctx.requestId}`, {})
+    await ctx.audit('org.controls', `org:${ctx.org.id}`, Object.fromEntries(changed.map((n) => [n, after[n]])))
     return after
+  },
+})
+
+// ── Closing an organization ─────────────────────────────────────────────────────────────────
+
+const openClosure = (ctx: Ctx): Promise<Row | undefined> => ctx.tx.one(`SELECT closure_id FROM org_closures WHERE org_id=$1 AND status='requested'`, [ctx.org.id])
+const BACKUPS = { delete_with_content: '与内容一起删除', expire_normally: '按备份周期自然过期' } as const
+const requestClosure = defineOp<{ keep_days: number; backups: keyof typeof BACKUPS }, unknown>({
+  name: 'request_org_closure', title: '申请注销组织', scope: 'org', allow: ['owner'], sensitive: true, write: true, allowWhenPaused: true,
+  input: object({ keep_days: { type: 'integer', minimum: 0, maximum: 3650, description: 'How many days the content is kept before it may be deleted. The owner must choose; there is no default.' },
+    backups: { enum: Object.keys(BACKUPS), description: 'Whether backups are deleted together with the content or expire on their normal schedule. The owner must choose.' } }, ['keep_days', 'backups']),
+  description: 'Use only when an owner clearly asks to close the current organization for everyone, for example because they are its last owner and want to leave. The owner chooses how long content is kept and what happens to backups, and approves on the trusted page. It stops writes, connectors, exports and downloads at once and cancels open invitations. It deletes nothing: the service operator deletes content and backups after the date the owner chose. Until then members can still read, and cancel_org_closure can undo it. Export anything that is needed before calling this.',
+  confirm: async (ctx, i) => {
+    if (await openClosure(ctx)) return fail('CONFLICT', '这个组织已经在注销中。')
+    const n = (await ctx.tx.one(`SELECT (SELECT count(*) FROM memberships WHERE org_id=$1 AND status='active')::int AS members, (SELECT count(*) FROM asset_versions WHERE org_id=$1)::int AS versions,
+      (SELECT count(*) FROM exports WHERE org_id=$1 AND status IN ('queued','building','ready') AND expires_at>$2)::int AS exports`, [ctx.org.id, ctx.now]))!
+    return { preview: { 注销的组织: ctx.org.name, 受影响的成员: n['members'], 资料版本数: n['versions'], 会失效的导出: n['exports'], 立即停止: ['新增和修改', '业务连接', '导出和下载', '未使用的邀请'],
+      内容保留天数: i.keep_days, 备份: BACKUPS[i.backups], 说明: '确认后不会马上删除任何内容。保留期满后，由服务运营方删除内容和备份。删除前可以取消注销。需要的资料请先导出。' } }
+  },
+  handler: async (ctx, i) => {
+    await lockMembersAsOwner(ctx)
+    await rightsNarrowed(ctx, 'org_closing', `org:${ctx.org.id}`)      // also locks the organization row, as set_org_controls does
+    if (await openClosure(ctx)) return fail('CONFLICT', '这个组织已经在注销中。')
+    const id = newId('closure'), until = new Date(ctx.now.getTime() + i.keep_days * 86_400_000), choice = { keep_until: until.toISOString(), backups: i.backups }
+    await ctx.tx.run('UPDATE orgs SET writes_paused=true, exports_paused=true, connectors_paused=true, auto_archive=false, auto_suggest=false, background_notices=false WHERE id=$1', [ctx.org.id])
+    await ctx.tx.run(`UPDATE invitations SET status='revoked' WHERE org_id=$1 AND status='pending'`, [ctx.org.id])
+    await ctx.tx.run('INSERT INTO org_closures(org_id,closure_id,keep_until,backups,requested_by,requested_at) VALUES ($1,$2,$3,$4,$5,$6)', [ctx.org.id, id, until, i.backups, ctx.user.id, ctx.now])
+    await ctx.audit('org.closure_requested', `org:${ctx.org.id}`, { closure_id: id, ...choice })
+    return { status: 'closing', org_name: ctx.org.name, closure_id: id, ...choice, note: '写入、业务连接和导出已停止。内容还没有删除，保留期满后由服务运营方删除。' }
+  },
+})
+const cancelClosure = defineOp({
+  name: 'cancel_org_closure', title: '取消注销组织', scope: 'org', allow: ['owner'], sensitive: true, write: true, allowWhenPaused: true, input: object({}),
+  description: 'Use when an owner changes their mind after request_org_closure. Nothing starts again by itself: writes, exports and connectors stay paused until an owner resumes them with set_org_controls, and cancelled invitations and old export packages do not come back.',
+  handler: async (ctx) => {
+    const c = await ctx.tx.one(`UPDATE org_closures SET status='cancelled', cancelled_by=$2, cancelled_at=$3 WHERE org_id=$1 AND status='requested' RETURNING closure_id`, [ctx.org.id, ctx.user.id, ctx.now])
+    if (!c) return fail('PRECONDITION', '这个组织没有在注销。')
+    await ctx.audit('org.closure_cancelled', `org:${ctx.org.id}`, { closure_id: c['closure_id'] })
+    return { status: 'open', org_name: ctx.org.name, note: '注销已取消。写入、导出和业务连接仍然暂停，需要时请逐项恢复。' }
   },
 })
 
@@ -487,6 +546,6 @@ const revokeConnection = defineOp<{ connection_id: string }, unknown>({
 
 export const identityOps: Op[] = [
   whoami, listOrgs, createOrg, listInvites, acceptInvite, declineInvite, inviteMember, revokeInvite,
-  listMembers, setMemberPermissions, removeMember, leaveOrg, assignMaintainer, setOrgControls,
+  listMembers, setMemberPermissions, removeMember, leaveOrg, assignMaintainer, setOrgControls, requestClosure, cancelClosure,
   selectOrg, contextStatus, redeemContext, closeContext, listConnections, revokeConnection,
 ]

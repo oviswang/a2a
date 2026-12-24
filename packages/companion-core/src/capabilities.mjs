@@ -10,7 +10,8 @@ const SHIPPED = new URL('../evidence/', import.meta.url)
 
 const shipped = () => fs.readdirSync(SHIPPED).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(fs.readFileSync(new URL(f, SHIPPED), 'utf8')))
 /** Records a person made on this machine with `probe` count the same as the shipped ones. */
-export const records = (state) => [...shipped(), ...(state?.list('evidence') ?? []).map((n) => state.read(`evidence/${n}`)).filter(Boolean)]
+export const own = (state) => state.list('evidence').map((n) => state.read(`evidence/${n}`)).filter(Boolean)
+export const records = (state) => [...shipped(), ...(state ? own(state) : [])]
 
 const proven = (r, c) => r?.observed?.[c]?.result === true && !!r.observed[c].evidence && !!r.probed_at
 export function capabilitiesOf(client, version, runtime, all) {

@@ -1,20 +1,26 @@
 /** Calls to the service: the tool list, and operations with one idempotency key per call. */
-import { randomUUID } from 'node:crypto'
-import { sha256url } from './state.mjs'
+import { createHash, randomUUID } from 'node:crypto'
+import { alive, sha256url } from './state.mjs'
 import { Offline } from './egress.mjs'
-import { LoginRequired } from './oauth.mjs'
+import { LoginChanged, LoginRequired } from './oauth.mjs'
 
 const RETRIES = 2
+const SESSION_HOURS = 24                                              // longer than the service keeps any session
 export class Remote {
   /** The session handle lives here, in memory only. Nothing returns it. */
   #context = null
   constructor({ egress, login, state }) { this.egress = egress; this.login = login; this.state = state }
   get catalog() { return this.state.read('catalog', []) }
-  dropContext() { this.#context = null }
 
-  async #post(url, body, headers, label, retries) {
+  /** `loginId` is the sign-in the caller relies on. Windows share the token file, so it is compared with the token about to be used. */
+  async #post(url, body, headers, label, retries, loginId) {
     let token = await this.login.token()
     for (let again = false; ; again = true) {
+      if (loginId) {
+        const now = this.login.tokens
+        if (!now) throw new LoginRequired()
+        if (now.client_id !== loginId) throw new LoginChanged()
+      }
       const r = await this.egress.send(url, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...headers }, body: JSON.stringify(body) }, label, retries)
       if (r.status !== 401) return r
       if (again) throw new LoginRequired()
@@ -29,18 +35,58 @@ export class Remote {
     this.state.write('catalog', tools)
     return true
   }
-  /** @returns {{ok: boolean, body: object}} the service's own envelope or error */
-  async op(name, input, { key = randomUUID(), intentId, org = null, useContext = true } = {}) {
+  /**
+   * @param {{id: string, name: string, login: string}} [o.org] the org this content is meant for; the service refuses any other
+   * @returns {{ok: boolean, body: object}} the service's own envelope or error
+   */
+  async op(name, input, { key = randomUUID(), intentId, org = null, useContext = true, retries = RETRIES } = {}) {
     const body = intentId === undefined ? { input } : { input: {}, intent_id: intentId }
     const r = await this.#post(new URL(`/v1/ops/${encodeURIComponent(name)}`, this.egress.resource).href, body,
-      { 'idempotency-key': key, ...(useContext && this.#context ? { 'a2a-context': this.#context } : {}) }, { what: name, org, fields: intentId === undefined ? Object.keys(input) : ['intent_id'] }, RETRIES)
+      { 'idempotency-key': key, ...(org ? { 'a2a-expected-org': org.id } : {}), ...(useContext && this.#context ? { 'a2a-context': this.#context } : {}) },
+      { what: name, org: org?.name ?? null, fields: intentId === undefined ? Object.keys(input) : ['intent_id'] }, retries, org?.login)
     if (!r.body || typeof r.body !== 'object') throw new Offline()
     return { ok: r.status === 200, body: r.body }
   }
+
+  // ── The session with one org ───────────────────────────────────────────────────────────
+
+  dropContext() { this.#context = null }
+  /**
+   * Sessions not yet known to be closed, by a digest of their handle. The digest opens nothing: it only
+   * lets a later window tell the service to end a session whose own window could not.
+   */
+  #open(change) { this.state.update('sessions', {}, (all) => { change(all); return Object.keys(all).length ? all : null }) }
   /** Trades an approved binding for a session handle that both sides derive and neither sends. */
   async redeem(bindingId, verifier) {
+    const handle = sha256url(`a2a-context:${bindingId}:${verifier}`), client_id = this.login.tokens?.client_id
+    // Noted before asking, so an answer that never arrives still leaves something to close.
+    this.#open((all) => { all[digest(handle)] = { pid: process.pid, client_id, at: Date.now() } })
     const r = await this.op('redeem_context', { binding_id: bindingId, verifier }, { useContext: false })
-    if (r.ok) this.#context = sha256url(`a2a-context:${bindingId}:${verifier}`)
+    if (r.ok) this.#context = handle
+    else this.#open((all) => { delete all[digest(handle)] })
     return r
   }
+  /** The handle is gone from here whatever happens. @returns {Promise<boolean>} whether the service ended it too */
+  async close(org) {
+    const handle = this.#context
+    if (!handle) return true
+    const told = await this.op('close_context', {}, { org }).then((r) => r.ok || r.body.code === 'ORG_NOT_SELECTED', () => false)
+    this.#context = null
+    if (!told) { this.#open((all) => { if (all[digest(handle)]) all[digest(handle)].pid = 0 }); return false }
+    this.#open((all) => { delete all[digest(handle)] })
+    return true
+  }
+  /** Ends sessions of this sign-in whose window is gone. Called before anything else is sent, so one failure ends the attempt until the next call. */
+  async closeLeft() {
+    const all = this.state.read('sessions'), client = this.login.tokens?.client_id
+    if (!all || !client) return
+    for (const [id, s] of Object.entries(all)) {
+      if (s.pid && alive(s.pid) && s.at > Date.now() - SESSION_HOURS * 3_600_000) continue
+      // Signing in again already revoked the older sign-in together with its sessions.
+      const done = s.client_id !== client || await this.op('end_left_context', { handle_digest: id }, { useContext: false, retries: 0 }).then((r) => r.ok, () => false)
+      if (done || s.at < Date.now() - SESSION_HOURS * 3_600_000) this.#open((now) => { delete now[id] })
+      if (!done) return
+    }
+  }
 }
+const digest = (handle) => createHash('sha256').update(handle).digest('hex')

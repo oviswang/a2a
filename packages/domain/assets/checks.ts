@@ -60,10 +60,16 @@ export async function checkRefs(ctx: Ctx, kind: Kind, payload: Obj, details: Obj
   if (kind === 'decision' && str('owner') && !(await member(str('owner')!))) bad('details.owner', 'not_a_member')
   if (kind === 'outcome') {
     const b = await ctx.tx.one('SELECT method_id, method_rev, window_from, window_to FROM batches WHERE org_id=app_org() AND source=$1 AND batch_id=$2', [payload['source'], payload['batch']])
-    if (!b) bad('details.batch_ref')
+    const from = Date.parse(details['window']?.from), to = Date.parse(details['window']?.to), sameMethod = str('method_ref') === `${b?.['method_id']}@${b?.['method_rev']}`
+    if (!isKeeper(ctx)) {
+      // Batches are for keepers: anyone else learns only that the whole description did not match, never which part of it did.
+      const matches = b && sameMethod && await refReadable(ctx, str('method_ref')!) && (!b['window_from'] || from === b['window_from'].getTime()) && (!b['window_to'] || to === b['window_to'].getTime())
+      if (!matches) bad('details.batch_ref')
+    } else if (!b) bad('details.batch_ref')
     else {
-      if (str('method_ref') !== `${b['method_id']}@${b['method_rev']}`) bad('details.method_ref', 'method_mismatch')
-      for (const [k, at] of [['from', b['window_from']], ['to', b['window_to']]] as const) if (at && Date.parse(details['window']?.[k]) !== at.getTime()) bad(`details.window.${k}`, 'window_mismatch')
+      if (!sameMethod) bad('details.method_ref', 'method_mismatch')
+      if (b['window_from'] && from !== b['window_from'].getTime()) bad('details.window.from', 'window_mismatch')
+      if (b['window_to'] && to !== b['window_to'].getTime()) bad('details.window.to', 'window_mismatch')
     }
   }
   if (kind === 'resource') {

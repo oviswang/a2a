@@ -65,13 +65,14 @@ export async function recordLearning(ctx: Ctx, e: LearningEvent): Promise<Learni
   // Two events about the same attempt of the same person are one failure, reported twice.
   const count = (await tx.one('SELECT count(DISTINCT (reported_by, attempt_alias)) AS n FROM learning_events WHERE org_id=$1 AND issue_id=$2', [org.id, before['issue_id']]))!['n'] as number
   const recurred = before['status'] === 'closed' && count > before['occurrences']
-  const confirmed = e.severity === 'critical' && (e.confirmed === true || isKeeper(ctx) || await provenHardFailure(ctx, e.target, envId, evidence))
+  const confirmed = e.severity === 'critical' && (e.confirmed === true || isKeeper(ctx) && ctx.org.trusted || await provenHardFailure(ctx, e.target, envId, evidence))
+  // Closing answered the earlier confirmation. A new report brings the issue back, but stops everyone only once it is confirmed itself.
   const issue = (await tx.one(`UPDATE issues SET occurrences=$3, status=CASE WHEN $4 THEN 'reopened' ELSE status END, severity=CASE WHEN $5='critical' THEN 'critical' ELSE severity END,
-      confirmed_at=CASE WHEN $6 THEN coalesce(confirmed_at,$7) ELSE confirmed_at END, updated_at=$7 WHERE org_id=$1 AND issue_id=$2 RETURNING *`,
+      confirmed_at=CASE WHEN $6 THEN coalesce(confirmed_at,$7) WHEN NOT $4 THEN confirmed_at END, updated_at=$7 WHERE org_id=$1 AND issue_id=$2 RETURNING *`,
     [org.id, before['issue_id'], count, recurred, e.severity, confirmed, ctx.now]))!
   // The same problem on a later revision means an earlier closing did not hold.
-  const reopened = (await tx.rows(`UPDATE issues SET status='reopened', updated_at=$8 WHERE org_id=$1 AND target_type=$2 AND target_id=$3 AND target_rev<$4 AND env_id=$5 AND issue_type=$6 AND trait=$7 AND status='closed' RETURNING issue_id`,
-    [...same, ctx.now])).map((r) => r['issue_id'] as string)
+  const reopened = (await tx.rows(`UPDATE issues SET status='reopened', confirmed_at=CASE WHEN $9 THEN confirmed_at END, updated_at=$8 WHERE org_id=$1 AND target_type=$2 AND target_id=$3 AND target_rev<$4 AND env_id=$5 AND issue_type=$6 AND trait=$7 AND status='closed' RETURNING issue_id`,
+    [...same, ctx.now, confirmed])).map((r) => r['issue_id'] as string)
   if (recurred) reopened.unshift(issue['issue_id'])
   if (confirmed) await stopRecommending(ctx, e.target, envId, issue['issue_id'])
   await ctx.audit('learning.recorded', `issue:${issue['issue_id']}`, { target: nodeRef(e.target), severity: e.severity, confirmed, reopened: reopened.length })
@@ -81,9 +82,9 @@ export async function recordLearning(ctx: Ctx, e: LearningEvent): Promise<Learni
 const receipt = (i: Row, x: { duplicate: boolean; reopened: string[]; quarantined: boolean }): LearningReceipt =>
   ({ issue_id: i['issue_id'], status: i['status'], occurrences: i['occurrences'], awaiting_confirmation: i['severity'] === 'critical' && !i['confirmed_at'], ...x })
 
-/** A member's word alone does not stop everyone. A failed review or a clean evaluation run already on file does. */
+/** A member's word alone does not stop everyone, nor does a maintainer's from a session that is not known to belong to this org alone. A failed review or a clean evaluation run already on file does. */
 async function provenHardFailure(ctx: Ctx, t: Node, envId: string, ev: Evidence): Promise<boolean> {
-  if (ev.review_id && await ctx.tx.one(`SELECT 1 FROM reviews WHERE org_id=$1 AND review_id=$2 AND target_type=$3 AND target_id=$4 AND target_rev=$5 AND verdict='fail' AND hard_failure AND reviewer_kind<>'model' AND coalesce(env_id,'*')=$6`,
+  if (ev.review_id && await ctx.tx.one(`SELECT 1 FROM reviews WHERE org_id=$1 AND review_id=$2 AND target_type=$3 AND target_id=$4 AND target_rev=$5 AND verdict='fail' AND hard_failure AND qualified AND reviewer_kind<>'model' AND coalesce(env_id,'*')=$6`,
     [ctx.org.id, ev.review_id, t.type, t.id, t.revision, envId])) return true
   return !!ev.run_id && t.type !== 'asset' && !!await ctx.tx.one(`SELECT 1 FROM eval_runs r JOIN eval_plans p USING (org_id, plan_id)
     WHERE r.org_id=$1 AND r.run_id=$2 AND r.env_id=$3 AND r.hard_failure AND r.contaminated IS NULL

@@ -32,11 +32,16 @@ export async function latestVisible(ctx: Ctx, assetId: string, lock = false): Pr
 }
 
 export async function activeMember(ctx: Ctx, userId: string): Promise<Row> {
-  return (await ctx.tx.one(`SELECT user_id, alias, permissions FROM memberships WHERE org_id=$1 AND user_id=$2 AND status='active'`, [ctx.org.id, userId])) ?? notFound()
+  return (await ctx.tx.one(`SELECT user_id, alias, permissions, joined_at::text AS joined_at FROM memberships WHERE org_id=$1 AND user_id=$2 AND status='active'`, [ctx.org.id, userId])) ?? notFound()
+}
+/** The active members among these, who stay so until we are done: every change to a membership takes the same lock. `stayed`: with the membership they had in `since`, {user_id: joined_at}. */
+export async function holdMembers(ctx: Ctx, ids: string[], since: Obj = {}): Promise<Row[]> {
+  await ctx.tx.lock(`members:${ctx.org.id}`)
+  return ctx.tx.rows(`SELECT user_id, permissions, joined_at IS NOT DISTINCT FROM ($3::jsonb->>user_id)::timestamptz AS stayed FROM memberships WHERE org_id=$1 AND user_id=ANY($2) AND status='active'`, [ctx.org.id, ids, JSON.stringify(since)])
 }
 export async function activeLicense(ctx: Ctx, licenseId: string): Promise<Row> {
   const l = await ctx.tx.one('SELECT * FROM licenses WHERE org_id=$1 AND license_id=$2', [ctx.org.id, licenseId])
-  if (!l) return notFound()
+  if (!l) return fail('NOT_FOUND', '没有找到这份许可。请先用 list_licenses 查看可用的许可。')
   if (l['status'] !== 'active' || l['valid_from'] > ctx.now || (l['valid_until'] && l['valid_until'] <= ctx.now) || !l['can_read']) return fail('PRECONDITION', '这份许可目前无效，请换一份。')
   return l
 }

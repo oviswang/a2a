@@ -2,8 +2,10 @@
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import http from 'node:http'
 import path from 'node:path'
 import { startTestService } from '../../apps/service/testing.ts'
+import { getOp } from '../../packages/domain/registry.ts'
 import { world, arrangeRecords, share, submit, accept, markVerified, traces } from '../integration/assets-fixtures.ts'
 import { connect, deliver } from '../integration/business.kit.ts'
 import { openSession, hook, tempDir, contents, CLAUDE, CODEX, UNKNOWN } from '../../packages/companion-core/testing/kit.mjs'
@@ -160,4 +162,76 @@ test('closing a window ends its session on the service, and forgetting everythin
   assert.equal((await service.http(token, 'whoami')).status, 200)
   await again.call('companion_forget', { what: 'everything' })
   assert.equal((await service.http(token, 'whoami')).status, 401)
+})
+
+test('signing in again for another org in a second window: the first window reaches neither org, by reading or by writing', async (t) => {
+  await w.join('fang', 'studio'); await w.join('fang', 'guild')
+  const { s: a, home, project } = await open(t, { user: 'fang', choice: 'org:studio', client: { ...UNKNOWN, clientInfo: { name: 'claude-code', version: '9.9.9' }, env: { CLAUDE_CODE_ENTRYPOINT: 'cli' } } })
+  assert.ok(Array.isArray((await a.call('search_assets', { query: '字幕' })).items))
+  const token = () => JSON.parse(fs.readFileSync(path.join(home, 'tokens-single-org.json'), 'utf8'))
+  fs.rmSync(path.join(home, 'tokens-single-org.json'))
+  const { s: b } = await open(t, { user: 'fang', choice: 'org:guild', client: UNKNOWN, home, project })
+  assert.equal(token().fixed_org.org_id, 'guild')
+  const before = await rows()
+  for (const [tool, args] of [['search_assets', { query: '字幕' }], ['prepare_share', EXPERIENCE], ['report_use', { ref: 'x@1' }]]) assert.equal((await a.call(tool, args)).code, 'NEW_SESSION_REQUIRED', tool)
+  assert.deepEqual(grown(before, await rows()), [])
+  assert.ok(Array.isArray((await b.call('search_assets', { query: '字幕' })).items))
+  // Even a request already on its way when the sign-in changed is refused: it names the org it was meant for.
+  const late = await service.http(token().access_token, 'search_assets', { input: { query: '字幕' } }, { 'a2a-expected-org': 'studio' })
+  assert.deepEqual([late.status, late.body.code], [409, 'NEW_SESSION_REQUIRED'])
+})
+
+test('the tools as the service describes them: what the model wrote is shown here unless the trusted page always shows it', async (t) => {
+  const { s } = await open(t, { user: 'mei', answers: [true, false] })
+  await s.choose('studio')
+  const confirm = Object.fromEntries((await s.tools()).map((x) => [x.name, x._meta?.['a2a/confirm']]))
+  assert.deepEqual([confirm.create_capability, confirm.set_default], ['never', 'always'])
+  const text = '未经本人看过的标题', before = await rows()
+  assert.equal((await s.call('create_capability', { capability_id: 'cap-unseen', title: text, scope: '字幕', applicability: {}, required: [], evidence: [], optional: [] })).status, 'kept_local')
+  assert.ok(s.asked.at(-1).includes(text))
+  assert.deepEqual(grown(before, await rows()), [])
+  assert.ok((await s.tools()).every((x) => !x.inputSchema.required?.includes('idempotency_key')), 'the bridge supplies the key')
+})
+
+const skip = getOp('end_left_context') ? false : 'the service has no end_left_context operation yet, so a session closed offline stays open there until it expires'
+test('[C06] offline with a draft, the person changes org and reconnects: the old authorization cannot be replayed and the draft stays where it was', { skip }, async (t) => {
+  await w.join('qiu', 'studio'); await w.join('qiu', 'guild')
+  // A way to the service that can be cut, because the service itself is shared with the other tests.
+  let down = false, handle
+  const gate = http.createServer((req, res) => {
+    if (down) return req.socket.destroy()
+    handle = req.headers['a2a-context'] ?? handle
+    const onward = http.request(new URL(req.url, service.origin), { method: req.method, headers: { ...req.headers, host: new URL(service.origin).host } }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res) })
+    req.pipe(onward)
+  })
+  await new Promise((ok) => gate.listen(0, '127.0.0.1', ok))
+  t.after(() => { gate.closeAllConnections(); gate.close() })
+  const { s, home, project } = await open(t, { user: 'qiu', answers: yes(2) }), file = path.join(home, 'tokens.json')
+  const cut = JSON.parse(fs.readFileSync(file, 'utf8')), origin = `http://127.0.0.1:${gate.address().port}`
+  await s.close()
+  fs.writeFileSync(file, JSON.stringify({ ...cut, resource: `${origin}/mcp` }))
+  const through = (answers) => { const x = openSession(t, { home, project, service: { origin }, answers }); x.choose = async (org) => { const r = await x.call('select_org', { org_id: org }); if (r.approve_url) await service.approvePage('qiu', r.approve_url); return x.call('select_org', { org_id: org }) }; return x }
+  const first = through(yes(2)), secret = { ...EXPERIENCE, title: '只给工作室的草稿' }
+  assert.equal((await first.choose('studio')).status, 'bound')
+  await first.call('search_assets', { query: '字幕' })
+  const old = handle, replay = () => service.http(cut.access_token, 'search_assets', { input: { query: '字幕' } }, { 'a2a-context': old })
+  assert.equal((await replay()).status, 200)
+  down = true
+  const { draft_id: draft } = await first.call('prepare_share', secret)
+  assert.equal((await first.call('select_org', { org_id: 'guild' })).code, 'NEW_SESSION_REQUIRED')
+  assert.equal((await first.call('close_context')).service_informed, false)
+  await first.close()
+  down = false
+  assert.equal((await replay()).status, 200, 'the service has not been told yet')
+
+  const second = through(yes(9))
+  assert.equal((await second.choose('guild')).status, 'bound')
+  assert.deepEqual([(await replay()).status, (await replay()).body.code], [403, 'ORG_NOT_SELECTED'])
+  assert.deepEqual((await second.call('companion_status')).drafts, [])
+  assert.equal((await second.call('companion_preview', { draft_id: draft })).code, 'NOT_FOUND')
+  await second.close()
+  assert.deepEqual(await traces(w, secret.title), [], 'nothing was sent by reconnecting')
+  const third = through([])
+  await third.choose('studio')
+  assert.deepEqual((await third.call('companion_preview', { draft_id: draft })).content, secret)
 })

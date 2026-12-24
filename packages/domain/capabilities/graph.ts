@@ -3,7 +3,7 @@ import type { Ctx } from '#core/types.ts'
 import type { Row, Tx } from '#core/db.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
 import { newId, parseRef } from '#core/util.ts'
-import { accessParams, assetVersion, isKeeper, type Node, type NodeType } from '#domain/access.ts'
+import { accessParams, assetVersion, isKeeper, maintains, type Node, type NodeType } from '#domain/access.ts'
 import type { Job } from '#domain/worker.ts'
 
 export const nodeRef = (n: Node): string => `${n.type}:${n.id}@${n.revision}`
@@ -51,6 +51,11 @@ export async function mayReview(ctx: Ctx, nodes: Node[]): Promise<boolean> {
   return r!['readable'] === assets.length && (isKeeper(ctx) || r!['granted'])
 }
 
+/** Ordinary changes only. Emergency stops and independent reviews stay open to other maintainers. */
+export async function requireMaintainer(ctx: Ctx, type: 'asset' | 'capability', id: string): Promise<void> {
+  if (!await maintains(ctx, type, id)) fail('FORBIDDEN', '这项内容由指定的维护人负责。请联系维护人或组织所有者。')
+}
+
 /** Unapproved capability versions are visible to keepers, their author and people asked to review them. */
 export async function capabilityVersion(ctx: Ctx, id: string, revision: number): Promise<Row> {
   const v = await ctx.tx.one('SELECT * FROM capability_versions WHERE org_id=app_org() AND capability_id=$1 AND revision=$2', [id, revision])
@@ -60,8 +65,8 @@ export async function capabilityVersion(ctx: Ctx, id: string, revision: number):
   return v
 }
 /** undefined instead of NOT_FOUND; every other error still surfaces. */
-export const visibleVersion = (ctx: Ctx, id: string, revision: number): Promise<Row | undefined> =>
-  capabilityVersion(ctx, id, revision).catch((e: unknown) => { if (e instanceof AppError && e.code === 'NOT_FOUND') return undefined; throw e })
+export const ifVisible = <T>(found: Promise<T>): Promise<T | undefined> => found.catch((e: unknown) => { if (e instanceof AppError && e.code === 'NOT_FOUND') return undefined; throw e })
+export const visibleVersion = (ctx: Ctx, id: string, revision: number): Promise<Row | undefined> => ifVisible(capabilityVersion(ctx, id, revision))
 export async function deliveryVersion(ctx: Ctx, id: string, revision: number): Promise<Row> {
   const d = await ctx.tx.one('SELECT * FROM delivery_versions WHERE org_id=app_org() AND delivery_variant_id=$1 AND revision=$2', [id, revision])
   if (!d) return notFound()
@@ -80,6 +85,8 @@ export interface NewLink { src: Node; dst: Node; relation: Relation; requirement
 
 /** Every graph change, and every review of a graph, takes this lock, so checks and writes cannot interleave. */
 export const lockGraph = (ctx: Ctx): Promise<void> => ctx.tx.lock(`links:${ctx.org.id}`)
+/** Taken by everything that moves or stops a recommendation, always after lockGraph. */
+export const lockDefault = (ctx: Ctx, capability: string): Promise<void> => ctx.tx.lock(`default:${ctx.org.id}:${capability}`)
 
 /** Caller holds lockGraph and has checked that both ends are visible. */
 export async function addLink(ctx: Ctx, l: NewLink): Promise<string> {

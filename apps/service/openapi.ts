@@ -14,7 +14,7 @@ export function openapi(ops: readonly Op[], config: ServiceConfig, aliases: Reco
     ...(op.write ? { parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/Context' }] } : { parameters: [{ $ref: '#/components/parameters/Context' }] }),
     requestBody: { required: true, ...json(body) },
     responses: { 200: { description: 'OK', ...json(resultSchema(op)) }, ...errorResponses() },
-    'x-a2a': { scope: op.scope, allow: op.allow ?? ['member'], needs_person_approval: !!op.confirm, needs_trusted_session: !!op.sensitive },
+    'x-a2a': { scope: op.scope, allow: op.allow ?? ['member'], needs_person_approval: !op.confirm ? 'never' : op.confirmSometimes ? 'sometimes' : 'always', needs_trusted_session: !!op.sensitive },
   })
   const envelope = (op: Op) => ({
     type: 'object', additionalProperties: false,
@@ -30,7 +30,7 @@ export function openapi(ops: readonly Op[], config: ServiceConfig, aliases: Reco
       ...Object.fromEntries(ops.map((op) => [`/v1/ops/${op.name}`, { post: operation(op, envelope(op), op.name) }])),
       ...Object.fromEntries(Object.entries(aliases).flatMap(([path, name]) => { const op = byName.get(name); return op ? [[path, { post: operation(op, envelope(op), `${name}_rest`) }]] : [] })),
       '/v1/connectors/{id}/events': { post: {
-        operationId: 'receive_connector_event', summary: '业务系统回执', description: 'For the authorized business system only. Authenticated by a signature over the raw body, never by a person\'s token.', security: [],
+        operationId: 'receive_connector_event', summary: '业务系统回执', description: 'For the authorized business system only. Authenticated by a signature over the exact bytes sent, never by a person\'s token. Send the body uncompressed.', security: [],
         parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], requestBody: { required: true, ...json({ type: 'object' }) },
         responses: { 202: { description: 'Stored' }, ...errorResponses() },
       } },

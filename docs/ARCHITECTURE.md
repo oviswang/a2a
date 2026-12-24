@@ -18,13 +18,19 @@ trusted pages (login, consent, confirm) ── browser session ── core/trust
    validates, enforces idempotency, runs the handler and audits in one transaction.
 2. **Org comes from the session, never from arguments.** `ctx.org` is resolved from a handle that the
    local adapter holds (`session` mode) or from the org picked on the consent page (`single_org`
-   mode, `ctx.org.trusted === false`: no restricted content, no sensitive writes).
+   mode, `ctx.org.trusted === false`: no restricted content, no sensitive writes). Only a client whose
+   every callback is loopback http may ask for `session` mode. That keeps hosted clients out; it does not
+   stop a malicious program on the person's own machine from posing as the Companion.
 3. **Row level security is the second check.** The runtime role is `a2a_app`. Still filter in SQL;
    filter by permission before ranking, counting or paging.
 4. **`packages/domain/access.ts` answers "may they use this version now".** Do not re-implement it, do
    not cache it. Missing and hidden both throw `NOT_FOUND`.
 5. **People approve, models request.** Operations with `confirm` run only after a person approves the
-   exact digest on a trusted page. Nothing in `ops/` may import `core/trusted.ts`.
+   exact digest on a trusted page. Nothing in `ops/` may import `core/trusted.ts`. `confirm` may return
+   null when this input needs no approval; the handler then sees `ctx.confirmed === false` and decides again
+   under its locks. Set `confirmSometimes: true` next to it (without it the call fails): clients show the person the text themselves
+   unless a tool's `_meta['a2a/confirm']` is `always`. A stored preview is hidden once `orgs.rights_epoch`
+   has moved past the one it was made under.
 6. **Rights narrowing takes effect synchronously** (`rightsNarrowed(ctx, ...)`); lists of affected
    versions are rebuilt later by the worker.
 7. **Versions are immutable.** Changes append. Three separate things: version status, per-environment
@@ -32,6 +38,26 @@ trusted pages (login, consent, confirm) ── browser session ── core/trust
 8. **Unknown stays unknown.** Never fill in zero, never infer adoption from a read, never link by
    closeness in time or by display name.
 9. **Logs, audit rows and errors carry names and codes, never content**, arguments, paths or tokens.
-10. Amounts are integer minor units. Times are timestamptz. References are `id@revision`.
+    A refusal names the connection and org; more than 30 a minute from one connection logs `access.alert`.
+10. **Every write ends by checking the caller again** (`stillAllowed` in `core/execute.ts`): connection and
+    membership are locked `FOR SHARE NOWAIT` as the last statement, so a write that waited while its caller was
+    removed does not apply. Writes need an idempotency key over every transport; a missing one is `INVALID`.
+11. Amounts are integer minor units. Times are timestamptz. References are `id@revision`.
+
+## Database logins
+
+`MIGRATE_DATABASE_URL` is the table owner: migrations, `scripts/service-login.ts`, `scripts/backup.ts`, always
+run by an operator. `DATABASE_URL` is the service: a login that is only a member of `a2a_app`. `assertSafeLogin`
+refuses anything that owns a table or skips row level security, or could switch to a role that does. The service also refuses to start while migrations are pending.
+
+## Limits and usage
+
+Requests are limited per connection, org and address, in memory, so one instance only. Every message of a
+JSON-RPC batch counts. Business events must be sent uncompressed: the signature covers the bytes as sent, and
+only a verified event counts against its connector. `org_usage` holds requests per day and stored bytes;
+`ORG_STORAGE_MB` makes ordinary writes of a full org fail with `QUOTA`, while reads, stops and other orgs go on.
+
+`A2A-Expected-Org` is sent by a window that was opened for one org. A token bound to another is refused with
+`NEW_SESSION_REQUIRED`.
 
 `reference/` is the read-only V9.1 acceptance baseline. Do not edit it.

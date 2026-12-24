@@ -20,31 +20,33 @@ export const tempDir = (t, name = 'a2a-companion-test-') => { const d = fs.realp
 /** Every file under a directory, as one string, to look for something that must not be there. */
 export const contents = (dir) => { try { return fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => fs.readFileSync(path.join(e.parentPath ?? e.path, e.name), 'utf8')).join('\n') } catch { return '' } }
 
-const T = (name, properties, required, readOnlyHint) => ({ name, title: name, description: name, inputSchema: { type: 'object', additionalProperties: false, properties, required }, outputSchema: { type: 'object' }, annotations: { readOnlyHint } })
+const T = (name, properties, required, readOnlyHint, confirm = 'never') => ({ name, title: name, description: name, inputSchema: { type: 'object', additionalProperties: false, properties, required }, outputSchema: { type: 'object' }, annotations: { readOnlyHint }, _meta: { 'a2a/confirm': confirm, 'a2a/write': !readOnlyHint } })
 const S = { type: 'string' }
 const TOOLS = [
   T('whoami', {}, [], true), T('list_orgs', {}, [], true), T('select_org', { org_id: S, challenge: S, idempotency_key: S }, ['org_id', 'challenge'], false), T('context_status', { binding_id: S }, ['binding_id'], true),
   T('close_context', { idempotency_key: S }, [], false), T('search_assets', { query: S }, [], true), T('suggest_assets', { task_kind: S }, ['task_kind'], true), T('discover_candidates', { summary: S }, ['summary'], true),
   T('prepare_share', { title: S, payload: { type: 'object' }, idempotency_key: S }, ['title', 'payload'], false), T('commit_share', { intent_id: S, idempotency_key: S }, ['intent_id'], false),
-  T('set_default', { capability_id: S, intent_id: S, idempotency_key: S }, ['capability_id'], false), T('report_use', { ref: S, idempotency_key: S }, ['ref'], false), T('brand_new_write', { text: S }, [], false),
+  T('set_default', { capability_id: S, intent_id: S, idempotency_key: S }, ['capability_id'], false, 'always'), T('report_use', { ref: S, purpose: S, idempotency_key: S }, ['ref'], false), T('give_feedback', { use_id: S, note: S }, ['use_id', 'note'], false), T('create_capability', { capability_id: S, title: S }, ['capability_id'], false), T('record_learning_event', { trait: S }, ['trait'], false), T('brand_new_write', { text: S }, [], false),
 ]
 const ORGS = { studio: 'Studio', guild: 'Guild' }
 
-/** Behaves like apps/service as far as the bridge can see. `requests` holds method, url, headers and body as received. */
+/** Behaves like apps/service as far as the bridge can see. `requests` holds method, url, headers and body as received; `fixedOrg` applies to the next sign-in. */
 export async function startStub(t, { fixedOrg = null } = {}) {
-  const s = { requests: [], down: false, dropAfter: null, bindings: new Map(), contexts: new Map(), tokens: new Set(), refresh: new Map(), clients: [], proposals: [], results: new Map(), autoApprove: true, revoked: [] }
-  const issue = () => { const a = randomBytes(12).toString('hex'), r = randomBytes(12).toString('hex'); s.tokens.add(a); s.refresh.set(r, a); return { access_token: a, refresh_token: r, token_type: 'Bearer', expires_in: s.expiresIn ?? 3600 } }
+  const s = { requests: [], down: false, dropAfter: null, bindings: new Map(), contexts: new Map(), tokens: new Map(), refresh: new Map(), clients: [], proposals: [], stored: [], results: new Map(), autoApprove: true, revoked: [], names: { ...ORGS }, person: 'lin', failWith: null, fixedOrg }
+  const issue = (as = { fixed: s.fixedOrg, person: s.person }) => { const a = randomBytes(12).toString('hex'), r = randomBytes(12).toString('hex'); s.tokens.set(a, as); s.refresh.set(r, a); return { access_token: a, refresh_token: r, token_type: 'Bearer', expires_in: s.expiresIn ?? 3600 } }
   const codes = new Map()
   const ops = {
-    whoami: () => ({ user_id: 'user_lin', alias: 'lin', connection: fixedOrg ? { org_binding: 'fixed', fixed_org: { org_id: fixedOrg, name: ORGS[fixedOrg] } } : { org_binding: 'per_session', fixed_org: null } }),
-    list_orgs: () => ({ organizations: Object.entries(ORGS).map(([org_id, name]) => ({ org_id, name })) }),
-    select_org: (i) => { const id = `bind_${s.bindings.size + 1}`; s.bindings.set(id, { ...i, status: s.autoApprove ? 'approved' : 'pending' }); return { status: 'approval_required', binding_id: id, org_name: ORGS[i.org_id], approve_url: `${s.origin}/bind/${id}`, expires_at: 'x' } },
+    whoami: (_i, _c, _o, { fixed, person }) => ({ user_id: `user_${person}`, alias: person, connection: fixed ? { org_binding: 'fixed', fixed_org: { org_id: fixed, name: s.names[fixed] } } : { org_binding: 'per_session', fixed_org: null } }),
+    list_orgs: () => ({ organizations: Object.entries(s.names).map(([org_id, name]) => ({ org_id, name })) }),
+    select_org: (i) => { const id = `bind_${s.bindings.size + 1}`; s.bindings.set(id, { ...i, status: s.autoApprove ? 'approved' : 'pending' }); return { status: 'approval_required', binding_id: id, org_name: s.names[i.org_id], approve_url: `${s.origin}/bind/${id}`, expires_at: 'x' } },
     context_status: (i) => ({ status: s.bindings.get(i.binding_id)?.status ?? 'expired' }),
-    redeem_context: (i) => { const b = s.bindings.get(i.binding_id); if (sha(i.verifier) !== b.challenge) throw 'CONFLICT'; s.contexts.set(sha(`a2a-context:${i.binding_id}:${i.verifier}`), b.org_id); return { org_id: b.org_id, org_name: ORGS[b.org_id], expires_at: 'x' } },
+    redeem_context: (i) => { const b = s.bindings.get(i.binding_id); if (sha(i.verifier) !== b.challenge) throw 'CONFLICT'; s.contexts.set(sha(`a2a-context:${i.binding_id}:${i.verifier}`), b.org_id); return { org_id: b.org_id, org_name: s.names[b.org_id], expires_at: 'x' } },
     close_context: (_, c) => { s.contexts.delete(c); return { status: 'closed' } },
+    end_left_context: (i) => { for (const c of s.contexts.keys()) if (createHash('sha256').update(c).digest('hex') === i.handle_digest) s.contexts.delete(c); return { status: 'closed' } },
     search_assets: (_, c, org) => ({ items: [{ ref: 'asset:a@1', org }] }), suggest_assets: () => ({ items: [] }), discover_candidates: () => ({ similar: [] }),
     prepare_share: (i, _, org) => { s.proposals.push({ org, ...i }); return { status: 'confirmation_required', intent_id: `intent_${s.proposals.length}`, confirm_url: `${s.origin}/confirm/x` } },
     commit_share: (i) => ({ status: 'submitted', submission_id: `sub_${i.intent_id}` }), set_default: () => ({ status: 'set' }), report_use: () => ({ use_id: 'use_1' }), brand_new_write: () => ({}),
+    ...Object.fromEntries(['give_feedback', 'create_capability', 'record_learning_event'].map((n) => [n, (i, _, org) => { s.stored.push({ op: n, org, ...i }); return { status: 'stored' } }])),
   }
   const server = http.createServer(async (req, res) => {
     const chunks = []
@@ -59,17 +61,21 @@ export async function startStub(t, { fixedOrg = null } = {}) {
     if (url.pathname === '/oauth/revoke') { const r = new URLSearchParams(body).get('token'); s.tokens.delete(s.refresh.get(r)); s.refresh.delete(r); s.revoked.push(r); return json({}) }
     if (url.pathname === '/oauth/token') {
       const f = new URLSearchParams(body)
-      if (f.get('grant_type') === 'refresh_token') { const a = s.refresh.get(f.get('refresh_token')); if (!a) return json({ error: 'invalid_grant' }, 400); s.refresh.delete(f.get('refresh_token')); s.tokens.delete(a); return json(issue()) }
+      if (f.get('grant_type') === 'refresh_token') { const a = s.refresh.get(f.get('refresh_token')); if (!a) return json({ error: 'invalid_grant' }, 400); s.refresh.delete(f.get('refresh_token')); const as = s.tokens.get(a); s.tokens.delete(a); return json(issue(as)) }
       const c = codes.get(f.get('code'))
       return c && sha(f.get('code_verifier')) === c.challenge && f.get('redirect_uri') === c.redirect ? json(issue()) : json({ error: 'invalid_grant' }, 400)
     }
-    if (!s.tokens.has(/^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1])) return json({ code: 'UNAUTHENTICATED', message: 'x', retryable: false }, 401)
+    const who = s.tokens.get(/^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1])
+    if (!who) return json({ code: 'UNAUTHENTICATED', message: 'x', retryable: false }, 401)
     if (url.pathname === '/mcp') return json({ jsonrpc: '2.0', id: JSON.parse(body).id, result: { tools: TOOLS } })
-    const name = url.pathname.slice('/v1/ops/'.length), { input, intent_id: intent } = JSON.parse(body), context = req.headers['a2a-context'], org = fixedOrg ?? s.contexts.get(context), key = `${name}:${req.headers['idempotency-key']}`
+    const name = url.pathname.slice('/v1/ops/'.length), { input, intent_id: intent } = JSON.parse(body), context = req.headers['a2a-context'], org = who.fixed ?? s.contexts.get(context), key = `${name}:${req.headers['idempotency-key']}`
     if (!ops[name]) return json({ code: 'NOT_FOUND', message: 'x', retryable: false }, 404)
-    if (!['whoami', 'list_orgs', 'select_org', 'context_status', 'redeem_context'].includes(name) && !org) return json({ code: 'ORG_NOT_SELECTED', message: 'x', retryable: false }, 409)
+    const personal = ['whoami', 'list_orgs', 'select_org', 'context_status', 'redeem_context', 'end_left_context'].includes(name)
+    if (!personal && !org) return json({ code: 'ORG_NOT_SELECTED', message: 'x', retryable: false }, 409)
+    if (!personal && ![undefined, org].includes(req.headers['a2a-expected-org'])) return json({ code: 'NEW_SESSION_REQUIRED', message: 'x', retryable: false }, 409)
+    if (s.failWith?.op === name) return json({ code: s.failWith.code, message: 'x', retryable: s.failWith.retryable }, s.failWith.status)
     let data
-    try { data = s.results.get(key) ?? ops[name](intent ? { approved: intent } : input, context, org) } catch (code) { return json({ code, message: 'x', retryable: false }, 409) }
+    try { data = s.results.get(key) ?? ops[name](intent ? { approved: intent } : input, context, org, who) } catch (code) { return json({ code, message: 'x', retryable: false }, 409) }
     s.results.set(key, data)
     if (s.dropAfter === name) { s.dropAfter = null; return req.socket.destroy() }          // done, but the answer is lost
     json({ data, request_id: 'r' })

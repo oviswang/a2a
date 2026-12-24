@@ -5,7 +5,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js'
 import { rejects } from '../harness.ts'
 import { KINDS, type Kind } from '#contracts/kinds.ts'
 import { newId } from '#core/util.ts'
-import { LICENSE, accept, applicability, arrangeRecords, complete, share, submit, traces, world } from './assets-fixtures.ts'
+import { LICENSE, accept, applicability, arrangeRecords, complete, markVerified, share, submit, traces, world } from './assets-fixtures.ts'
 
 const count = async (w: any, sql: string, ...p: unknown[]) => Number((await w.sql(`SELECT count(*)::int AS n FROM ${sql}`, p))[0].n)
 
@@ -370,4 +370,160 @@ test('evidence that cannot be found keeps a version marked as unverified, and ba
     const s = await submit(lin, share(kind, { title: `${kind} ${field} ${rule}`, details: { ...complete[kind].details, ...change } })), e = await rejects(accept(mei, s.submission_id), 'NOT_READY')
     assert((e.details!['problems'] as any[]).some((p) => p.field === field && p.rule === rule), `${kind} ${field} ${rule}: ${JSON.stringify(e.details)}`)
   }
+})
+
+test('a restricted asset is passed on only to people who already have it, for as long as they have it; its maintainer always sees the proposal', async () => {
+  const w = await world(), lin = await w.session('lin', 'claude_code', 'studio'), zhou = await w.session('zhou', 'codex', 'studio'), mei = await w.session('mei', 'codex', 'studio')
+  await w.join('ana', 'studio'); await w.join('lu', 'studio'); await w.join('kim', 'studio', ['member', 'maintainer'])
+  const ana = await w.session('ana', 'codex', 'studio'), kim = await w.session('kim', 'codex', 'studio')
+  const { ref } = await accept(mei, (await submit(lin, share('skill', { title: '限定方法', audience: 'restricted', reader_ids: ['user_zhou'] }))).submission_id), asset_id = ref.split('@')[0]!
+  await markVerified(w, ref)
+  const next = (reader_ids: string[], more = {}) => share('skill', { title: '限定方法二', asset_id, base_revision: 1, audience: 'restricted', reader_ids, ...more })
+  // zhou may read it. That is not a right to choose new readers, a colluding reviewer, or himself as reviewer.
+  for (const s of [next(['user_ana']), next(['user_zhou'], { reviewer_id: 'user_ana' }), next(['user_zhou'], { reviewer_id: 'user_kim' }), next(['user_zhou'], { audience: 'org', reader_ids: [] })]) await rejects(zhou.call('prepare_share', s), 'FORBIDDEN')
+  // Named by its author, a reviewer who is not the maintainer still leaves the maintainer in the picture.
+  await mei.confirmed('grant_access', { asset_id, user_id: 'user_ana', actions: ['read', 'review'], purpose: '复核', valid_until: '2027-01-10T00:00:00Z' })
+  const p = await zhou.call('prepare_share', next(['user_zhou', 'user_ana'], { reviewer_id: 'user_ana' }))
+  assert.match(p.preview.visible_during_review, /维护人/)
+  await zhou.approve(p.intent_id); const sent = await zhou.call('commit_share', { intent_id: p.intent_id })
+  assert.equal((await mei.call('get_submission', { submission_id: sent.submission_id })).title, '限定方法二')
+  await rejects(kim.call('get_submission', { submission_id: sent.submission_id }), 'NOT_FOUND')
+  assert(!(await kim.call('list_submissions')).items.some((x: any) => x.submission_id === sent.submission_id))
+  // Access that ended before acceptance is not renewed, and access with an end keeps it.
+  const second = (await accept(ana, sent.submission_id)).ref
+  const until = async (r: string) => Object.fromEntries((await w.sql(`SELECT user_id, valid_until FROM grants WHERE asset_id=$1 AND revision=$2 AND status='active'`, r.split('@'))).map((g: any) => [g.user_id, g.valid_until?.toISOString() ?? null]))
+  assert.deepEqual(await until(second), { user_zhou: null, user_ana: '2027-01-10T00:00:00.000Z', user_mei: null })
+  await markVerified(w, second)
+  // Having written one revision does not open the older ones.
+  await rejects(zhou.call('prepare_share', next([], { base_revision: 2, audience: 'org' })), 'FORBIDDEN')
+  await mei.confirmed('grant_access', { asset_id, user_id: 'user_lu', actions: ['read'], purpose: '试用', valid_until: '2027-01-05T00:00:00Z' })
+  const third = await submit(zhou, next(['user_zhou', 'user_ana', 'user_lu'], { base_revision: 2 }))
+  await rejects(kim.call('get_submission', { submission_id: third.submission_id }), 'NOT_FOUND')
+  await mei.call('revoke_access', { asset_id, user_id: 'user_ana' })
+  const done = await accept(mei, third.submission_id)
+  assert.deepEqual([done.skipped_readers, await until(done.ref)], [['user_ana'], { user_zhou: null, user_lu: '2027-01-05T00:00:00.000Z', user_mei: null }])
+  // The maintainer chooses freely.
+  await submit(mei, next(['user_kim'], { base_revision: 3 }))
+})
+
+test('leaving ends what a proposal had addressed to a person, also when they come back before it is accepted', async () => {
+  const w = await world(), lin = await w.session('lin', 'claude_code', 'studio'), zhou = await w.session('zhou', 'codex', 'studio'), mei = await w.session('mei', 'codex', 'studio')
+  await w.join('ana', 'studio'); await w.join('kim', 'studio')
+  const secret = share('skill', { title: '限定提案', audience: 'restricted', reader_ids: ['user_zhou', 'user_ana'], reviewer_id: 'user_kim' })
+  const one = (await submit(lin, secret)).submission_id, two = (await submit(lin, { ...secret, reader_ids: ['user_ana'] })).submission_id
+  const kim = await w.session('kim', 'codex', 'studio')
+  assert.equal((await kim.call('get_submission', { submission_id: one })).title, '限定提案')
+  await rejects(mei.call('get_submission', { submission_id: one }), 'NOT_FOUND')
+  for (const user_id of ['user_ana', 'user_kim']) {
+    await mei.confirmed('remove_member', { user_id })
+    w.advance(1); const inv = await mei.confirmed('invite_member', { email: `${user_id.slice(5)}@demo.invalid`, permissions: ['member'] })
+    assert.equal((await (await w.connect(user_id.slice(5))).call('accept_invite', { invitation_id: inv.invitation_id })).status, 'joined')
+  }
+  const back = await w.session('kim', 'codex', 'studio')
+  await rejects(back.call('get_submission', { submission_id: one }), 'NOT_FOUND')
+  await rejects(accept(back, one), 'NOT_FOUND')
+  assert.deepEqual((await back.call('list_submissions')).items, [])
+  // With nobody designated any more it is up to the maintainers.
+  const done = await accept(mei, one)
+  assert.deepEqual(done.skipped_readers, ['user_ana'])
+  assert.deepEqual((await w.sql(`SELECT user_id FROM grants WHERE asset_id=$1 AND status='active' ORDER BY 1`, [done.ref.split('@')[0]])).map((g: any) => g.user_id), ['user_mei', 'user_zhou'])
+  await markVerified(w, done.ref)
+  assert.equal((await zhou.call('get_version', { ref: done.ref })).ref, done.ref)
+  await rejects((await w.session('ana', 'codex', 'studio')).call('get_version', { ref: done.ref }), 'NOT_FOUND')
+  await rejects(accept(mei, two), 'NOT_READY')
+  assert.equal((await mei.call('get_submission', { submission_id: two })).status, 'submitted')
+})
+
+test('each right carried over to a new restricted revision keeps its own end, and a reviewer whose access was taken away no longer sees or decides the proposal', async () => {
+  const w = await world(), zhou = await w.session('zhou', 'codex', 'studio'), mei = await w.session('mei', 'codex', 'studio'), until = '2027-01-05T00:00:00.000Z'
+  await w.join('ana', 'studio'); await w.join('lu', 'studio')
+  const ana = await w.session('ana', 'codex', 'studio')
+  const { ref } = await accept(mei, (await submit(mei, share('skill', { audience: 'restricted', reader_ids: ['user_zhou'] }))).submission_id), asset_id = ref.split('@')[0]!
+  await markVerified(w, ref)
+  const give = (user_id: string, actions: string[], more = {}) => mei.confirmed('grant_access', { asset_id, user_id, actions, purpose: '复核', ...more })
+  await give('user_lu', ['read'], { valid_until: until }); await give('user_lu', ['download'])           // downloading alone does not let anyone read
+  await give('user_ana', ['read']); await give('user_ana', ['review'], { valid_until: until })
+  const next = (base_revision: number, reader_ids: string[]) => share('skill', { title: '限定方法二', asset_id, base_revision, audience: 'restricted', reader_ids, reviewer_id: 'user_ana' })
+  const second = (await accept(ana, (await submit(zhou, next(1, ['user_lu']))).submission_id)).ref
+  assert.deepEqual((await w.sql(`SELECT user_id, actions, valid_until FROM grants WHERE asset_id=$1 AND revision=2 ORDER BY user_id, actions`, [asset_id])).map((g: any) => [g.user_id, g.actions, g.valid_until?.toISOString() ?? null]),
+    [['user_ana', ['read'], null], ['user_ana', ['review'], until], ['user_lu', ['read'], until], ['user_mei', ['read', 'review'], null]])
+  await markVerified(w, second); await give('user_zhou', ['read'])
+  const { submission_id } = await submit(zhou, next(2, ['user_zhou']))
+  assert.equal((await ana.call('get_submission', { submission_id })).title, '限定方法二')
+  await mei.call('revoke_access', { asset_id, user_id: 'user_ana' })
+  await rejects(ana.call('get_submission', { submission_id }), 'NOT_FOUND')
+  assert(!(await ana.call('list_submissions')).items.some((x: any) => x.submission_id === submission_id))
+  await rejects(ana.call('resolve_submission', { submission_id, expected_version: 1, decision: 'return', reason: '退回' }), 'NOT_FOUND')
+  assert.equal((await accept(mei, submission_id)).status, 'accepted')
+})
+
+test('an approval that names a person does not reach them after they left and came back', async () => {
+  const w = await world(), lin = await w.session('lin', 'claude_code', 'studio'), mei = await w.session('mei', 'codex', 'studio')
+  const { ref } = await accept(mei, (await submit(lin, share('skill', { audience: 'restricted', reader_ids: ['user_lin'] }))).submission_id)
+  await markVerified(w, ref)
+  const give = { asset_id: ref.split('@')[0], user_id: 'user_zhou', actions: ['read'], purpose: '复核' }, asked = await mei.call('grant_access', { ...give }), secret = { audience: 'restricted', reader_ids: ['user_zhou'] }
+  const previews = [await lin.call('prepare_share', share('skill', { title: '给读者', ...secret })), await lin.call('prepare_share', share('skill', { title: '给审核人', reviewer_id: 'user_zhou' }))]
+  await mei.approve(asked.intent_id); for (const p of previews) await lin.approve(p.intent_id)
+  await mei.confirmed('remove_member', { user_id: 'user_zhou' }); w.advance(1)
+  await (await w.connect('zhou')).call('accept_invite', { invitation_id: (await mei.confirmed('invite_member', { user_id: 'user_zhou' })).invitation_id })
+  await rejects(mei.call('grant_access', {}, { intentId: asked.intent_id }), 'CONFIRMATION_REQUIRED')
+  for (const p of previews) await rejects(lin.call('commit_share', { intent_id: p.intent_id }), 'CONFIRMATION_REQUIRED')
+  const zhou = await w.session('zhou', 'codex', 'studio')
+  await rejects(zhou.call('get_version', { ref }), 'NOT_FOUND')
+  await mei.confirmed('grant_access', give); await submit(lin, share('skill', { title: '给读者', ...secret }))           // asked again, it works
+  assert.equal((await zhou.call('get_version', { ref })).ref, ref)
+})
+
+test('a change to an existing asset is decided by its maintainer, an owner or the designated reviewer; a new one by any maintainer', async () => {
+  const w = await world(), lin = await w.session('lin', 'claude_code', 'studio'), mei = await w.session('mei', 'codex', 'studio')
+  await w.join('ana', 'studio', ['member', 'maintainer'])
+  const ana = await w.session('ana', 'codex', 'studio')
+  let base = 1
+  const change = async (more = {}) => (await submit(lin, share('skill', { title: '改进', asset_id: 'skill', base_revision: base, ...more }))).submission_id
+  const take = async (s: any, id: string) => { base = Number((await accept(s, id)).ref.split('@')[1]) }
+  const id = await change()
+  for (const decision of ['accept', 'return', 'reject']) await rejects(ana.call('resolve_submission', { submission_id: id, expected_version: 1, decision, reason: '好' }), 'FORBIDDEN')
+  await take(mei, id)
+  await rejects(ana.call('prepare_share', share('skill', { asset_id: 'skill', base_revision: base, reviewer_id: 'user_ana' })), 'FORBIDDEN')
+  await take(ana, await change({ reviewer_id: 'user_ana' }))                 // the submitter asked for her review
+  await mei.call('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_ana' })
+  await take(ana, await change())
+  const fresh = await accept(ana, (await submit(lin, share('skill', { title: '新的方法' }))).submission_id)
+  assert.equal((await w.sql('SELECT maintainer_id FROM assets WHERE asset_id=$1', [fresh.ref.split('@')[0]]))[0].maintainer_id, 'user_ana')
+})
+
+test('a reviewer who is no maintainer cannot stop an approved fact by accepting its opposite', async () => {
+  const w = await world(), lin = await w.session('lin', 'claude_code', 'studio'), zhou = await w.session('zhou', 'codex', 'studio'), mei = await w.session('mei', 'codex', 'studio')
+  const old = await mei.call('get_version', { ref: 'knowledge@1' }), issues = () => count(w, `issues WHERE org_id='studio' AND issue_type='conflict'`)
+  const opposite = share('knowledge', { payload: { ...complete.knowledge.payload, scope: old.payload.scope }, title: '相反的依据', reviewer_id: 'user_zhou' })
+  const { submission_id } = await submit(lin, opposite), before = await issues()
+  assert.match((await rejects(accept(zhou, submission_id), 'FORBIDDEN')).message, /维护人/)
+  assert.deepEqual([await issues(), (await zhou.call('get_submission', { submission_id })).status], [before, 'submitted'])
+  assert.equal((await accept(mei, submission_id)).conflicts[0].with, 'knowledge@1')
+  assert(await issues() > before)
+})
+
+test('a member cannot find out from a refused outcome which batches exist or what they contain', async () => {
+  const w = await world(), zhou = await w.session('zhou', 'codex', 'studio'), mei = await w.session('mei', 'codex', 'studio')
+  await arrangeRecords(w)
+  const d = complete.outcome.details, details: any[] = [{ ...d, batch_ref: 'ledger/never-was' }, { ...d, method_ref: 'failure@1' }, { ...d, window: { ...d['window'], from: '2026-12-02T00:00:00Z' } }, { ...d, window: { ...d['window'], to: '2026-12-09T00:00:00Z' } }]
+  const problems = async (s: any, x: any) => { const e = await rejects(s.call('resolve_submission', { submission_id: x, expected_version: 1, decision: 'accept', reason: '核对' }), 'NOT_READY'); return (e.details as any).problems }
+  const seen = [], precise = []
+  for (const x of details) { const { submission_id } = await submit(mei, share('outcome', { payload: { ...complete.outcome.payload, batch: x['batch_ref'].split('/')[1] }, details: x, reviewer_id: 'user_zhou' })); seen.push(await problems(zhou, submission_id)); precise.push((await problems(mei, submission_id))[0].rule) }
+  assert.deepEqual(seen, details.map(() => [{ field: 'details.batch_ref', rule: 'ref_unavailable' }]))
+  assert.deepEqual(precise, ['ref_unavailable', 'method_mismatch', 'window_mismatch', 'window_mismatch'])
+  const good = await submit(mei, share('outcome', { reviewer_id: 'user_zhou' }))
+  assert.equal((await accept(zhou, good.submission_id)).status, 'accepted')
+})
+
+test('migration 019 can be taken back and applied again; a waiting proposal keeps only readers who never left', async () => {
+  const w = await world(), lin = await w.session('lin', 'claude_code', 'studio'), mei = await w.session('mei', 'codex', 'studio')
+  await w.join('ana', 'studio')
+  await submit(lin, share('skill', { audience: 'restricted', reader_ids: ['user_zhou', 'user_ana'] }))
+  await w.sql(`UPDATE memberships SET joined_at=CASE user_id WHEN 'user_ana' THEN timestamptz '2027-01-01' ELSE '2026-01-01' END WHERE org_id='studio'`)      // ana came back after it was sent
+  const file = (d: string) => readFileSync(new URL(`../../db/migrations/019_assets.${d}.sql`, import.meta.url), 'utf8')
+  await w.sql(file('down')); await rejects(mei.call('list_submissions'), 'INTERNAL')
+  await w.sql(file('up'))
+  assert.deepEqual((await w.sql('SELECT member_since FROM submissions')).map((r: any) => Object.keys(r.member_since)), [['user_zhou']])
+  assert.equal((await mei.call('list_submissions')).items.length, 1)
 })

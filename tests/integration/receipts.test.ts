@@ -115,6 +115,17 @@ test('[C17] a late use links only to the same org, project and revision; everyth
   assert.deepEqual(rows, [['other-in-house', 1, 'unknown'], ['story-in-house', 1, ['asset:skill@1']], ['story-in-house', 2, 'unknown']])
   assert.deepEqual((await lin.call('get_deliveries')).deliveries.map((d: any) => d.methods), ['unknown'], 'the other organization learns nothing')
   assert.equal(JSON.stringify(await mei.call('get_deliveries')).includes('zhou'), false, 'nobody is named')
+
+  // The other way round: the uses are known first, and the receipt is for another revision or another project.
+  const linked = await projections(w)
+  await use(zhou, { delivery: delivery('d-50', 2) }); await use(zhou, { delivery: delivery('d-50', 1, 'other-in-house') })
+  w.advance(5)
+  await deliver(w, c, { event_id: 'e-50', delivery_id: 'd-50' })
+  const links = () => w.sql('SELECT * FROM use_delivery_links ORDER BY use_id, connector_id')
+  assert.deepEqual(await links(), linked.links)
+  assert.equal((await mei.call('get_deliveries', { delivery_id: 'd-50' })).deliveries[0].methods, 'unknown')
+  await rebuildFromReceipts(w.env, 'studio')                                                               // links everything again, without a filter
+  assert.deepEqual(await links(), linked.links)
 })
 
 test('a use reported before the delivery arrives is linked when it does; a closed mapping links nothing new', async () => {
@@ -162,6 +173,39 @@ test('revocation and pauses are checked again when a stored event is applied', a
   const short = await connect(w, mei, { valid_until: '2026-12-24T09:00:00Z' })
   w.advance(61)
   assert.equal((await send(w, short)).status, 403, 'an expired approval accepts nothing')
+})
+
+test('while automatic archiving is off, events are kept but count nowhere; an import or the switch releases them', async () => {
+  const w = await world(), mei = await w.session('mei', 'claude_code', 'studio'), zhou = await w.session('zhou', 'codex', 'studio'), c = await connect(w, mei)
+  await w.sql(`UPDATE orgs SET auto_archive=false WHERE id='studio'`)
+  const current = async () => (await mei.call('get_deliveries')).deliveries.map((d: any) => d.delivery_id), states = async () => (await w.sql('SELECT event_id, state FROM receipt_events ORDER BY event_id')).map((r) => `${r.event_id}:${r.state}`)
+  await use(zhou, { delivery: delivery() }); w.advance(1)
+  for (const id of ['1', '2', '3']) { const r = await send(w, c, { event_id: `w-${id}`, delivery_id: `d-0${Number(id) + 6}` }); assert.deepEqual([r.status, r.body['status']], [202, 'received']) }
+  await drainOutbox(w.env)
+  assert.deepEqual([await current(), await states()], [[], ['w-1:received', 'w-2:received', 'w-3:received']])
+  assert.deepEqual(await w.sql('SELECT * FROM use_delivery_links'), [])
+  const listed = await mei.call('list_connectors')
+  assert.deepEqual([listed.auto_archive, listed.connectors[0].waiting], [false, 3])
+  // Resuming a connector sweeps too, and must not get round the switch.
+  await mei.call('set_connector_state', { connector_id: c.id, action: 'pause' }); await mei.call('set_connector_state', { connector_id: c.id, action: 'resume' })
+  await drainOutbox(w.env)
+  assert.deepEqual(await current(), [])
+
+  // A person imports one record that is waiting and one that is new. Both apply; the rest go on waiting.
+  const p = await mei.call('import_preview', { connector_id: c.id, format: 'csv', content: `${FIELDS.join()}\nw-2,story,d-08,1,1,accepted,r-2\nnew,story,d-20,1,1,accepted,r-2\n` })
+  assert.deepEqual([p.can_commit, p.counts.ready, p.counts.duplicate], [true, 2, 0])
+  assert.deepEqual(await mei.confirmed('import_commit', { import_id: p.import_id }), { import_id: p.import_id, status: 'committed', stored: 2, duplicate: 0 })
+  await drainOutbox(w.env)
+  assert.deepEqual([await current(), await states()], [['d-08', 'd-20'], ['new:applied', 'w-1:received', 'w-2:applied', 'w-3:received']])
+
+  // set_org_controls belongs to another module; this is what it does when the switch goes on.
+  await w.sql(`UPDATE orgs SET auto_archive=true WHERE id='studio'`)
+  await w.sql(`INSERT INTO outbox(org_id,topic,event_key,payload) VALUES ('studio','receipts.sweep','auto_archive:req-1','{}')`)
+  await drainOutbox(w.env)
+  assert.deepEqual(await current(), ['d-07', 'd-08', 'd-09', 'd-20'])
+  assert.equal((await w.sql('SELECT * FROM use_delivery_links')).length, 1, 'the use reported meanwhile is linked now')
+  await deliver(w, c, { event_id: 'w-4', delivery_id: 'd-30' })
+  assert.equal((await current()).length, 5)
 })
 
 test('current state and links can be rebuilt from the event history alone', async () => {

@@ -60,10 +60,11 @@ export class Db {
     } finally { client.release(broken) }
   }
 
-  /** Refuse to run in production with a login that could switch row level security off. */
+  /** Refuse to run in production with a login that is, or could become, a role that skips row level security or can switch it off: a superuser, BYPASSRLS, or whoever owns a table. */
   async assertSafeLogin(): Promise<void> {
-    const r = await this.pool.query(`SELECT rolsuper OR rolbypassrls AS unsafe FROM pg_roles WHERE rolname = session_user`)
-    if (r.rows[0]?.unsafe) throw new Error('DATABASE_URL logs in as a role that can bypass row level security')
+    const r = await this.pool.query(`SELECT EXISTS (SELECT 1 FROM pg_roles WHERE (rolsuper OR rolbypassrls) AND pg_has_role(session_user, oid, 'MEMBER')) OR EXISTS (SELECT 1 FROM pg_class
+      WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r','p') AND pg_has_role(session_user, relowner, 'MEMBER')) AS unsafe`)
+    if (r.rows[0]?.unsafe) throw new Error('DATABASE_URL logs in as a role that can bypass row level security. Use a login that is only a member of a2a_app')
   }
   close(): Promise<void> { return this.pool.end() }
 }

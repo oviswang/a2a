@@ -2,7 +2,7 @@ import type { Ctx, Op } from '#core/types.ts'
 import { defineOp } from '#core/types.ts'
 import type { Tx, Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
-import { newId, sha256, type Json } from '#core/util.ts'
+import { canonical, newId, sha256, type Json } from '#core/util.ts'
 import type { Job, JobHandler } from '#domain/worker.ts'
 import { contentProblems, stopReason } from '#domain/exports/checks.ts'
 import { contentRows, loadNotes, loadVersions, planExport, type ExportScope, type Frozen } from '#domain/exports/plan.ts'
@@ -16,12 +16,14 @@ const idInput = { type: 'object', additionalProperties: false, required: ['expor
 /** 'all', or a narrower selection. */
 const readScope = (s: 'all' | ExportScope | undefined): ExportScope => (s === undefined || s === 'all' ? {} : s)
 
-async function plan(ctx: Ctx, input: { scope?: 'all' | ExportScope }) {
+/** `shown` is set by the preview, never by the caller: exactly what the owner approved. */
+interface Request { scope?: 'all' | ExportScope; shown?: Frozen }
+async function plan(ctx: Ctx, input: Request) {
   const org = await ctx.tx.one('SELECT exports_paused FROM orgs WHERE id=$1', [ctx.org.id])
   if (org!['exports_paused']) fail('UNAVAILABLE', '组织已暂停导出。')
   const live = await ctx.tx.one(`SELECT count(*) AS n FROM exports WHERE org_id=app_org() AND status IN ('queued','building','ready') AND expires_at>$1`, [ctx.now])
   if (live!['n'] >= MAX_LIVE) fail('QUOTA', '未过期的导出太多，请先取消不需要的导出。')
-  const p = await planExport(ctx.tx, ctx.org.id, ctx.user.id, ctx.now, readScope(input.scope))
+  const p = await planExport(ctx.tx, ctx.org.id, ctx.user.id, ctx.now, readScope(input.scope), input.shown)
   if (p.counts.versions === 0) fail('PRECONDITION', '没有获准导出的内容。')
   return p
 }
@@ -40,20 +42,23 @@ async function present(ctx: Ctx, x: Row) {
 }
 
 export const exportOps: Op[] = [
-  defineOp<{ scope?: 'all' | ExportScope }, unknown>({
+  defineOp<Request, unknown>({
     name: 'request_export', title: '导出组织资料',
-    description: 'Owners only. Use when the owner asks to take the organization\'s permitted material out as one offline package. The first call returns a preview: how many versions by type, feedback, reviews and batches are included, how many items are left out by reason, and whether business figures can be recomputed. After the owner approves on the trusted page, repeat with intent_id to queue the build, then poll export_status. The preview lists counts only and never names what is left out. Queued does not mean the package exists or may still be downloaded.',
+    description: 'Owners only. Use when the owner asks to take the organization\'s permitted material out as one offline package. The first call returns a preview: how many versions by type, feedback, reviews and batches are included, how many items are left out by reason, and whether business figures can be recomputed. After the owner approves on the trusted page, repeat with intent_id to queue the build, then poll export_status. The preview lists counts only and never names what is left out. Anything added after the preview is not in the package; if business figures changed meanwhile, preview again. Queued does not mean the package exists or may still be downloaded.',
     input: { type: 'object', additionalProperties: false, properties: { scope: { anyOf: [{ const: 'all' }, { type: 'object', additionalProperties: false, properties: {
       kinds: { type: 'array', minItems: 1, uniqueItems: true, items: { enum: KINDS }, description: 'Only these asset types.' },
       exclude: { type: 'array', maxItems: 500, uniqueItems: true, items: { type: 'string', pattern: '^[a-z0-9][a-z0-9._-]{0,79}@[1-9][0-9]{0,8}$' }, description: 'Exact versions to leave out, such as skill@1.' } } }], description: 'Default "all": everything the organization may export.' } } },
     scope: 'org', allow: ['owner'], write: true, sensitive: true, allowWhenPaused: true,
     confirm: async (ctx, input) => {
       const { counts, frozen, problems } = await plan(ctx, input)
+      input.shown = frozen
       return { preview: { scope: frozen.scope, included: { versions: counts.versions, by_kind: counts.by_kind, capabilities: counts.capabilities, feedback: counts.feedback, reviews: counts.reviews, batches: counts.batches }, excluded: counts.excluded, withheld_batches: counts.withheld_batches,
         evidence_status: counts.evidence_status, content_problems: problems.length, available_hours: ctx.env.ttl.exportHours } }
     },
     handler: async (ctx, input) => {
       const { frozen, counts } = await plan(ctx, input)
+      // Whatever was added since is already left out. Figures cannot be: a corrected one was never shown, and an older one is no longer true.
+      if (canonical(frozen.evidence) !== canonical(input.shown?.evidence)) return fail('CONFIRMATION_REQUIRED', '你确认之后，业务数据有变化。请重新预览并确认。')
       const id = newId('export'), minutes = ctx.env.ttl.exportHours * 60, expires = new Date(ctx.now.getTime() + minutes * 60_000)
       await ctx.tx.run(`INSERT INTO exports(org_id,export_id,requested_by,connection_id,scope,rights_epoch,membership_epoch,snapshot_at,versions,frozen,stats,expires_at,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$8)`,
         [ctx.org.id, id, ctx.user.id, ctx.connection.id, readScope(input.scope), ctx.org.rightsEpoch, ctx.org.membershipEpoch, ctx.now, frozen.versions.map((v) => v.ref), frozen, { counts }, expires])
@@ -77,6 +82,8 @@ export const exportOps: Op[] = [
     scope: 'org', allow: ['owner'], write: false, sensitive: true,
     handler: async (ctx, { limit = 20, cursor }) => {
       const rows = await ctx.tx.rows(`SELECT * FROM exports WHERE org_id=app_org() AND ($1::text IS NULL OR (created_at,export_id)<(SELECT created_at,export_id FROM exports WHERE org_id=app_org() AND export_id=$1)) ORDER BY created_at DESC, export_id DESC LIMIT $2`, [cursor ?? null, limit + 1])
+      // Every requester's membership before the first look at the organization row, in the order stopReason needs.
+      await ctx.tx.rows('SELECT 1 FROM memberships WHERE org_id=app_org() AND user_id=ANY($1) ORDER BY user_id FOR SHARE', [rows.map((x) => x['requested_by'])])
       const exports = []
       for (const x of rows.slice(0, limit)) exports.push(await present(ctx, x))
       return { exports, ...(rows.length > limit ? { next_cursor: rows[limit - 1]!['export_id'] } : {}) }

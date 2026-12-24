@@ -110,6 +110,62 @@ test('no delivery form can drop a required check, carry a script, or exist befor
   await w.sql(`ALTER TABLE delivery_versions ENABLE ROW LEVEL SECURITY`)
 })
 
+test('people who may use the capability can read a delivery form; others learn nothing, and its context and environments are fixed with it', async () => {
+  const e = await environment({ model: 'reads' }), other = await environment({ model: 'reads-other' }), read = (s: Session, input: object = {}) => s.call('get_delivery', { delivery: full.delivery, ...input })
+  const got = await read(zhou)
+  assert.deepEqual([got.capability, got.form, got.required_checks, got.context_refs, got.env_ids, got.fits_environment, got.digest], [CAP, 'full', [GATE], [], [], true, full.digest])
+  assert.match(got.template, /^先校验起止时间/); assert.ok(got.est_tokens > 0)
+  const missing = await rejects(read(zhou, { delivery: 'subtitle-check.nothing@1' }), 'NOT_FOUND')
+  const elsewhere = await rejects(read(guild), 'NOT_FOUND')
+  assert.deepEqual([elsewhere.message, elsewhere.details], [missing.message, missing.details])
+
+  const make = (over: Record<string, unknown> = {}) => mei.call('publish_delivery', { capability: CAP, form: 'full', template: '带上下文的完整写法。', required_checks: [GATE], delivery_id: 'subtitle-check.bound', context_refs: ['judgment@1', 'knowledge@1'], env_ids: [e.env_id], ...over })
+  const bound = await make()
+  assert.equal((await make()).created, false)
+  assert.notEqual((await make({ context_refs: ['knowledge@1', 'judgment@1'] })).digest, bound.digest)
+  assert.notEqual((await make({ env_ids: [other.env_id] })).digest, bound.digest)
+  assert.notEqual((await make({ env_ids: undefined, context_refs: undefined })).digest, bound.digest)
+  await rejects(make({ context_refs: ['nothing@1'] }), 'NOT_FOUND'); await rejects(make({ env_ids: ['env_nothing'] }), 'NOT_FOUND')
+  // Members could never open a form that loads something nobody approved, unless it is approved together with the capability.
+  assert.deepEqual((await rejects(make({ context_refs: ['skill@2'] }), 'PRECONDITION')).details, { not_approved: 'skill@2' })
+  assert.deepEqual((await make({ capability: 'subtitle-check@2', context_refs: ['skill@2'], delivery_id: 'subtitle-check.next' })).context_refs, ['skill@2'])
+  const here = await read(zhou, { delivery: bound.delivery, env_id: e.env_id })
+  assert.deepEqual([here.context_refs, here.env_ids, here.fits_environment], [['judgment@1', 'knowledge@1'], [e.env_id], true])
+  assert.deepEqual([(await read(zhou, { delivery: bound.delivery, env_id: other.env_id })).fits_environment, (await read(zhou, { delivery: bound.delivery })).fits_environment], [false, null])
+  await rejects(mei.call('request_adaptation_eval', { plan: planOf([other], { deliveries: { M2: bound.delivery, M3: compact.delivery } }) }), 'PRECONDITION')
+
+  // A failed form is not handed to members, its sibling still is, and maintainers can go on examining it.
+  await review(`delivery:${bound.delivery}`, e, { verdict: 'fail', hard_failure: true, cases: [{ id: 'c1', result: 'fail', must_pass: true }] })
+  await rejects(read(zhou, { delivery: bound.delivery, env_id: e.env_id }), 'NOT_FOUND')
+  assert.equal((await read(zhou, { env_id: e.env_id })).form, 'full'); assert.equal((await read(ren, { delivery: bound.delivery })).template, '带上下文的完整写法。')
+  // So is one that failed an ordinary independent review, or a run of the registered comparison, in that environment.
+  const thin = await mei.call('publish_delivery', { capability: CAP, form: 'full', template: '另一份完整写法，先校验再判断。', required_checks: [GATE], delivery_id: 'subtitle-check.thin' })
+  await read(zhou, { delivery: thin.delivery, env_id: e.env_id })
+  await review(`delivery:${thin.delivery}`, e, { verdict: 'fail', cases: [{ id: 'c1', result: 'fail' }] })
+  await rejects(read(zhou, { delivery: thin.delivery, env_id: e.env_id }), 'NOT_FOUND')
+  await read(zhou, { delivery: compact.delivery, env_id: other.env_id })
+  await run(await register([other]), other, 't1', 'M3', { passed: false, hard_failure: true })
+  await rejects(read(zhou, { delivery: compact.delivery, env_id: other.env_id }), 'NOT_FOUND')
+  await read(zhou, { env_id: other.env_id })
+  // Context or a required part that this person may not read hides the form as well.
+  const scope = async (to: string) => { await w.sql('ALTER TABLE asset_versions DISABLE TRIGGER freeze_body'); await w.sql(`UPDATE asset_versions SET scope=$1 WHERE org_id='studio' AND asset_id='knowledge'`, [to]); await w.sql('ALTER TABLE asset_versions ENABLE TRIGGER freeze_body') }
+  await scope('restricted')
+  const hidden = await rejects(read(zhou), 'NOT_FOUND')
+  assert.deepEqual([hidden.message, hidden.details], [missing.message, missing.details])
+  await scope('org')
+  await w.sql(`ALTER TABLE reviews DISABLE TRIGGER USER; ALTER TABLE reviews DISABLE ROW LEVEL SECURITY; DELETE FROM reviews WHERE target_id IN ('subtitle-check.bound','subtitle-check.thin'); ALTER TABLE reviews ENABLE ROW LEVEL SECURITY; ALTER TABLE reviews ENABLE TRIGGER USER`)
+  await w.sql(`DELETE FROM delivery_versions WHERE delivery_variant_id IN ('subtitle-check.bound','subtitle-check.thin','subtitle-check.next')`)                  // undo, so that later tests keep their fixtures
+})
+
+test('publishing a form belongs to the assigned maintainer or an owner; any maintainer may stop one', async () => {
+  const e = await environment({ model: 'whose' }), form = { capability: CAP, form: 'full', template: '别人的写法。', required_checks: [GATE], delivery_id: 'subtitle-check.ren' }
+  await rejects(ren.call('publish_delivery', form), 'FORBIDDEN')
+  const say = (disposition: string) => ren.call('record_adaptation_decision', { capability: CAP, task_scope: TASK, env_id: e.env_id, disposition, reason: '复核时发现漏报' })
+  for (const ordinary of ['keep', 'retest']) await rejects(say(ordinary), 'FORBIDDEN')
+  assert.equal((await say('quarantine')).state, 'quarantined')
+  assert.equal(await stateIn(e), 'quarantined')
+})
+
 test('a plan is refused when incomplete, unlimited, unisolated, without baseline, in an unknown environment, or when live evaluation is off', async () => {
   const e = await environment({ model: 'plans' }), unknown = await environment({ model: 'plans', client_version: undefined })
   const ask = (over: Record<string, unknown>, envs = [e]) => mei.call('request_adaptation_eval', { plan: planOf(envs, over) })

@@ -11,19 +11,30 @@ export const CLIENTS = ['claude_code', 'codex', 'other']
 export const sha256url = (s) => createHash('sha256').update(s).digest('base64url')
 export const randomId = (prefix) => `${prefix}_${randomBytes(9).toString('base64url')}`
 
-/** One directory per client, so one client's credentials and drafts never reach another. */
-export function homeFor(client, env = process.env) {
-  if (env.A2A_COMPANION_HOME) return path.resolve(env.A2A_COMPANION_HOME)
-  if (client === 'claude_code') {
-    if (env.CLAUDE_PLUGIN_DATA) return env.CLAUDE_PLUGIN_DATA
-    const data = path.join(env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), '.claude'), 'plugins', 'data')
-    const found = listDir(data).filter((d) => d.startsWith('a2a-companion-'))
-    if (found.length === 1) return path.join(data, found[0])
-  }
+const listDir = (d) => { try { return fs.readdirSync(d) } catch { return [] } }
+/** Claude Code keeps a folder per marketplace, so trying the plugin and then installing it leaves two. */
+function pluginHomes(env) {
+  const data = path.join(env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), '.claude'), 'plugins', 'data')
+  return listDir(data).filter((d) => d.startsWith('a2a-companion-')).map((d) => path.join(data, d))
+}
+function configHome(client, env) {
   const base = process.platform === 'win32' && env.APPDATA ? env.APPDATA : env.XDG_CONFIG_HOME ?? path.join(os.homedir(), '.config')
   return path.join(base, 'a2a-companion', client)
 }
-const listDir = (d) => { try { return fs.readdirSync(d) } catch { return [] } }
+/** The one directory this process works in. Clients never share one, so credentials and drafts stay apart. */
+export function homeFor(client, env = process.env) {
+  if (env.A2A_COMPANION_HOME) return path.resolve(env.A2A_COMPANION_HOME)
+  if (client !== 'claude_code') return configHome(client, env)
+  if (env.CLAUDE_PLUGIN_DATA) return env.CLAUDE_PLUGIN_DATA
+  const found = pluginHomes(env)
+  return found.length === 1 ? found[0] : configHome(client, env)
+}
+/** Every directory that holds something for this client: what the person means by "everything", and by "pause". */
+export function homesFor(client, env = process.env) {
+  const all = env.A2A_COMPANION_HOME ? [] : [...(client === 'claude_code' ? pluginHomes(env) : []), configHome(client, env)]
+  return [...new Set([homeFor(client, env), ...all].map((d) => path.resolve(d)))].filter((d) => fs.existsSync(d))
+}
+export const alive = (pid) => { try { process.kill(pid, 0); return true } catch (e) { return e.code === 'EPERM' } }
 
 export class State {
   constructor(home) { this.home = home }
@@ -49,7 +60,7 @@ export class State {
     if (Date.now() - (fs.statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > staleMs) fs.rmSync(lock, { recursive: true, force: true })
     return null
   }
-  /** Hooks for parallel tool calls run at the same time, so read-change-write needs a lock. */
+  /** Hooks for parallel tool calls run at the same time, so read-change-write needs a lock. A change that returns null removes the file. */
   update(rel, fallback, change) {
     let release
     for (let i = 0; !(release = this.#lock(rel, 5000)); i++) {
@@ -58,7 +69,7 @@ export class State {
     }
     try {
       const value = this.read(rel, fallback), next = change(value)
-      return this.write(rel, next === undefined ? value : next)
+      return next === null ? this.remove(rel) : this.write(rel, next === undefined ? value : next)
     } finally { release() }
   }
   /** For work that waits on the network, such as refreshing a token several windows share. */

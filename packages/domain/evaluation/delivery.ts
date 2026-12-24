@@ -1,13 +1,42 @@
 /** Delivery forms of one capability version: full, compact, or context only. */
 import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
-import { NODES, nodeParams, requiredNodes } from '#domain/capabilities/graph.ts'
-import { accessParams } from '#domain/access.ts'
+import { fail } from '#core/errors.ts'
+import { formatRef } from '#core/util.ts'
+import { deliveryVersion, mayReview, nodeRef, NODES, nodeParams, parseNode, requiredNodes } from '#domain/capabilities/graph.ts'
+import { method } from '#domain/business/refs.ts'
+import { accessParams, assetVersion, type Node } from '#domain/access.ts'
 import { refOf, type VersionRef } from './state.ts'
 
 export async function delivery(ctx: Ctx, raw: string): Promise<Row | undefined> {
   const r = refOf(raw)
   return ctx.tx.one('SELECT * FROM delivery_versions WHERE org_id=$1 AND delivery_variant_id=$2 AND revision=$3', [ctx.org.id, r.id, r.revision])
+}
+
+/** Context is part of what is handed over: every listed version must be readable for this person. */
+export async function requireContext(ctx: Ctx, refs: readonly string[]) {
+  const versions = []
+  for (const r of refs) { const n = parseNode(r, 'asset'); versions.push(await assetVersion(ctx, n.id, n.revision, 'can_read')) }
+  return versions
+}
+/** For publishing. A version nobody approved would leave members with a form they cannot open; only the capability's own parts are approved along with it. */
+export async function requireApprovedContext(ctx: Ctx, cap: VersionRef, refs: readonly string[]): Promise<void> {
+  const parts = new Set((await requiredNodes(ctx.tx, [{ type: 'capability', ...cap }])).map(nodeRef))
+  for (const v of await requireContext(ctx, refs)) if (!v.access.usable && !parts.has(nodeRef({ type: 'asset', id: v['asset_id'], revision: v['revision'] })))
+    fail('PRECONDITION', '一并加载的资料必须是已批准并且有效的版本。', { not_approved: formatRef(v['asset_id'], v['revision']) })
+}
+
+/**
+ * One delivery form as handed to an agent. For people who may use the capability version now, and
+ * for those who may review the form. Anyone else learns nothing, not even that it exists.
+ */
+export async function readDelivery(ctx: Ctx, ref: VersionRef, envId?: string) {
+  const d = await deliveryVersion(ctx, ref.id, ref.revision), cap = formatRef(d['capability_id'], d['capability_revision'])
+  const nodes: Node[] = [{ type: 'capability', id: d['capability_id'], revision: d['capability_revision'] }, { type: 'delivery', ...ref }]
+  // A form that failed or was stopped is not handed out, although another form of the same version may be fine.
+  if (!await mayReview(ctx, await requiredNodes(ctx.tx, nodes))) await method(ctx, `capability:${cap}`, 'usable', envId, nodes[1])
+  await requireContext(ctx, d['context_refs'])
+  return { delivery: formatRef(ref.id, ref.revision), capability: cap, form: d['form'], template: d['template'], required_checks: d['required_checks'], est_tokens: d['est_tokens'], context_refs: d['context_refs'], env_ids: d['env_ids'], digest: d['digest'] }
 }
 
 /**

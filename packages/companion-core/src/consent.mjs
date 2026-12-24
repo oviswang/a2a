@@ -24,10 +24,23 @@ export const saidYes = (client, r) => r?.action === 'accept' && (client !== 'cod
 
 export class Consent {
   constructor(state) { this.state = state }
-  has(permission, org = '') { return this.state.read('consent', {})[`${permission}|${org}`] !== undefined }
-  set(permission, org, on) {
+  // One entry per permission, person and org. Entries from before people were told apart have two parts and never match.
+  #key(permission, person, org) { return [permission, this.state.alias('person', person), org].join('|') }
+  #all() { return this.state.read('consent', {}) }
+  has(permission, person, org) { return Object.keys(this.#all()).length > 0 && this.#key(permission, person, org) in this.#all() }
+  /** In how many orgs this person allowed it. */
+  count(permission, person) { const all = Object.keys(this.#all()); return all.length && all.filter((k) => k.startsWith(this.#key(permission, person, ''))).length }
+  allow(permission, person, org) {
     if (!(permission in PERMISSIONS) || permission === 'business_archive') throw new Error('unknown permission')
-    this.state.update('consent', {}, (all) => { if (on) all[`${permission}|${org}`] = Date.now(); else delete all[`${permission}|${org}`] })
+    this.state.update('consent', {}, (all) => ({ ...Object.fromEntries(Object.entries(all).filter(([k]) => k.split('|').length === 3)), [this.#key(permission, person, org)]: Date.now() }))
+  }
+  /** null means every person, or every org. @returns {number} how many were withdrawn */
+  revoke(person, org) {
+    if (!Object.keys(this.#all()).length) return 0
+    const who = person && this.state.alias('person', person)
+    let n = 0
+    this.state.update('consent', {}, (all) => Object.fromEntries(Object.entries(all).filter(([k]) => { const [, p, o] = k.split('|'); return !((!who || p === who) && (!org || o === org) && ++n) })))
+    return n
   }
 
   // Terminal approvals, for clients whose dialogs have not been verified.
@@ -46,6 +59,8 @@ export class Consent {
   }
   pending(code) { return /^[0-9a-f]{10}$/.test(code ?? '') ? this.#approvals().find((a) => a.code === code && a.status === 'pending') ?? null : null }
   answer(code, approved) { const a = this.pending(code); if (a) this.state.write(`approvals/${code}`, { ...a, text: null, status: approved ? 'approved' : 'denied' }); return !!a }
+  /** A question nobody answered holds the full text, so it leaves the disk once it has expired. */
+  sweep() { this.#approvals() }
   #approvals() {
     return this.state.list('approvals').flatMap((n) => {
       const a = this.state.read(`approvals/${n}`)

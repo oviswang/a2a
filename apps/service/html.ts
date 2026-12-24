@@ -1,9 +1,11 @@
 /** Minimal server-side HTML. Every interpolated value is escaped unless it is already Html. */
 export class Html { readonly text: string; constructor(text: string) { this.text = text } }
-// Direction overrides and invisible characters could make a preview read differently from what will be stored.
-const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g
+// Direction overrides and invisible characters could make a preview read differently from what will be stored,
+// so each is replaced by a visible mark. Whole emoji are matched first and kept: their joiners are part of the picture.
+const EMOJI = '\\p{ExtPict}(?:\\p{EMod}|\\ufe0f)?'
+const HIDDEN = new RegExp(`[0-9#*]\\ufe0f\\u20e3|${EMOJI}(?:\\u200d${EMOJI})*|(?![\\t\\n])[\\p{C}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}\\u2800]`, 'gu')
 export const esc = (s: unknown): string => String(s ?? '')
-  .replace(HIDDEN, (c) => `‹U+${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}›`)
+  .replace(HIDDEN, (c) => (/^[\p{ExtPict}0-9#*]/u.test(c) ? c : `‹U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}›`))
   .replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 const render = (v: unknown): string => v instanceof Html ? v.text : Array.isArray(v) ? v.map(render).join('') : v === null || v === undefined || v === false ? '' : esc(v)
 export const html = (parts: TemplateStringsArray, ...values: unknown[]): Html =>

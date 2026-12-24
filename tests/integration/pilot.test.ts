@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { rejects, type Session, type World } from '../harness.ts'
-import { complete, connect, deliver, delivery, EXPERIMENT, PLAN, register, use, world } from './business.kit.ts'
+import { complete, connect, deliver, delivery, EXPERIMENT, PLAN, register, use, workTrial, world } from './business.kit.ts'
 
 const reference = (p: string) => fileURLToPath(new URL(`../../reference/${p}`, import.meta.url))
 const result = (s: Session, id: string, outcome = 'passed', extra: object = {}, w?: World) =>
@@ -94,11 +94,29 @@ test('a real trial cannot start with blanks or zero limits', async () => {
   await rejects(register(mei, '2', { sample_alias: 'clip-1' }), 'CONFLICT')
 })
 
-const MODES = { ...EXPERIMENT, purpose: 'work_mode', arms: ['W0', 'W1', 'W2'], plan: { ...PLAN, baseline_arm: 'W1', new_arm: 'W2' } }
+test('a real trial of working modes must cite the complete registered plan and agree with it', async () => {
+  const { mei } = await studio(), { plan_id, ...bare } = await workTrial(mei)
+  assert.deepEqual((await rejects(mei.call('register_experiment', bare), 'NOT_READY')).details?.['missing'], ['plan_id'])
+  await rejects(mei.call('register_experiment', { ...bare, plan_id: 'plan_missing' }), 'NOT_FOUND')
+  const differs = async (over: Record<string, any>) => (await rejects(mei.call('register_experiment', { ...bare, plan_id, ...over, plan: { ...bare['plan'], ...over['plan'] } }), 'PRECONDITION')).details?.['differs']
+  assert.deepEqual(await differs({ arms: ['W1', 'W2'] }), ['arms'])
+  assert.deepEqual(await differs({ observe_until: '2026-12-31T00:00:00Z' }), ['window'])
+  assert.deepEqual(await differs({ plan: { minimum_benefit: 0.01 } }), ['minimum_benefit'])
+  assert.deepEqual(await differs({ plan: { quality_margin: 0.5, stop_rule: '另一条规则' } }), ['stop_rule', 'quality_margin'])
+  assert.deepEqual(await differs({ plan: { budget: { ...PLAN.budget, max_calls: 11 } } }), ['budget.max_calls'])
+  assert.deepEqual(await differs({ plan: { baseline_arm: 'W0' } }), ['primary_comparison'])
+  await rejects(mei.call('register_experiment', { ...EXPERIMENT, plan_id }), 'INVALID')
+  await rejects(workTrial(mei, {}, { randomization_rule: null }), 'INVALID')                              // so the fields the trial itself has no room for are complete too
+  assert.equal((await mei.call('register_experiment', { ...bare, plan_id })).status, 'registered')
+  assert.equal((await mei.call('register_experiment', { ...bare, plan_id })).status, 'already_registered')
+  await rejects(mei.call('register_experiment', { ...bare, plan_id, experiment_id: 'second-try' }), 'CONFLICT')      // one plan, one trial: no running it twice and showing the better one
+  assert.equal((await mei.call('register_experiment', { ...bare, plan_id: undefined, experiment_id: 'practice', synthetic: true })).status, 'registered')
+})
+
 test('[N26] someone trained in W2 who returns to W1 is flagged, stays allocated, and is analysed separately', async () => {
   const { w, mei } = await studio()
   await w.join('nan', 'studio')
-  await mei.call('register_experiment', MODES)
+  await mei.call('register_experiment', await workTrial(mei))
   await register(mei, 'w2', { arm: 'W2', deadline: '2026-12-25T00:00:00Z' })
   assert.equal((await register(mei, 'back', { arm: 'W1' })).contaminated, 'worked_in_new_arm_first', 'seen at registration')
   assert.equal((await register(mei, 'other-class', { arm: 'W1', task_class: 'layout' })).contaminated, null)
@@ -161,13 +179,16 @@ test('[N30] no rechecks, or only internal ratings: null ratios, no commercial co
   await result(mei, '1', 'passed', { method_used: 'asset:skill@1', blind: true }, w)
   const before = await w.sql('SELECT * FROM experiments'), s = await mei.call('pilot_summary', { experiment_id: 'exp' })
   assert.deepEqual(s.arms[0].business_receipts, { accepted: 0, linked: 0, unknown: 1, rate: null })
+  // The internal figures stay, marked as such. Reuse proven by the business has no ratio at all.
+  assert.deepEqual([s.arms[0].basis, s.arms[0].reuse.rate, s.arms[0].proven_reuse], ['internal_review', 1, { passed: 0, total: 1, rate: null }])
+  assert.equal(empty.arms[0].proven_reuse.rate, null)
   for (const r of [empty, s]) {
     assert.deepEqual([r.commercial_conclusion, r.expand_automatically], [null, false])
     assert.match(r.limits.join(), /只有内部评审.*不能推断商业收益/)
     assert.match(r.limits.join(), /是否扩大试点由人决定/)
   }
   assert.deepEqual(await w.sql('SELECT * FROM experiments'), before)
-  await mei.call('register_experiment', { ...MODES, experiment_id: 'modes' })
+  await mei.call('register_experiment', { ...await workTrial(mei), experiment_id: 'modes' })
   const m = await mei.call('learning_metrics', { experiment_id: 'modes' })
   assert.deepEqual([m.net_benefit_minor, m.verified, m.not_shown_because.includes('no_delivered_work')], [null, false, true])
 })
@@ -193,9 +214,10 @@ test('[C19] three registered lessons, one spread in the window: total 3, incompl
 test('[C21] missing maintenance or review cost: no verified net benefit, and the missing source and window are named', async () => {
   const { w, mei } = await studio()
   await w.join('nan', 'studio')
-  await mei.call('register_experiment', MODES)
-  await register(mei, 'b1', { arm: 'W1' }); await register(mei, 'n1', { arm: 'W2', user: 'nan' })
-  for (const id of ['b1', 'n1']) await result(mei, id, 'passed', { method_used: 'asset:skill@1' }, w)
+  await mei.call('register_experiment', await workTrial(mei))
+  for (const id of ['b1', 'b2']) await register(mei, id, { arm: 'W1' })
+  for (const id of ['n1', 'n2']) await register(mei, id, { arm: 'W2', user: 'nan' })
+  for (const id of ['b1', 'b2', 'n1', 'n2']) await result(mei, id, 'passed', { method_used: 'asset:skill@1' }, w)
   const window = { from: EXPERIMENT.observe_from, to: EXPERIMENT.observe_until }
   const cost = (s: Session, arm: string, kind: string, amount_minor: number, extra: object = {}) => s.call('record_pilot_cost', { experiment_id: 'exp', arm, kind, amount_minor, currency: 'CNY', source: 'ledger', window, ...extra })
   for (const kind of ['production', 'confirmation', 'model', 'infrastructure', 'maintenance', 'review']) {
@@ -214,10 +236,50 @@ test('[C21] missing maintenance or review cost: no verified net benefit, and the
   await rejects(cost(late, 'W2', 'maintenance', 6_000), 'CONFLICT')
   await cost(late, 'W2', 'maintenance', 6_000, { revision: 2 })
   const full = await metrics()
-  assert.deepEqual([full.verified, full.net_benefit_minor, full.currency], [true, 60_000 - 43_000, 'CNY'])
+  // Complete, and still not verified: with costs per group only, the uncertainty over works is unknown.
+  assert.deepEqual([full.verified, full.net_benefit_minor, full.finding, full.not_shown_because, full.currency], [false, null, 'uncertain', [], 'CNY'])
+  assert.equal(full.observed.total_difference_minor, 60_000 - 43_000)
   await cost(late, 'W2', 'model', 7_000, { revision: 2, currency: 'USD' })
   assert.deepEqual((await metrics()).not_shown_because, ['currencies_differ'])
   await rejects((await w.session('zhou', 'codex', 'studio')).call('record_pilot_cost', { experiment_id: 'exp', arm: 'W1', kind: 'review', amount_minor: 1, currency: 'CNY', source: 'x', window }), 'FORBIDDEN')
+})
+
+test('an observed saving is measured per delivered piece against the preregistered minimum, sample size and quality', async () => {
+  const kinds = ['production', 'maintenance', 'confirmation', 'review', 'model', 'infrastructure']
+  /** Tasks passed out of tasks given, and the total cost, for each of the two groups. */
+  const measure = async (base: [number, number, number], next: [number, number, number], plan: object = {}) => {
+    const { w, mei } = await studio()
+    await w.join('nan', 'studio')
+    await mei.call('register_experiment', await workTrial(mei, { plan }))
+    const groups = [['W1', 'zhou', base], ['W2', 'nan', next]] as const
+    for (const [arm, user, [, given]] of groups) for (let i = 0; i < given; i++) await register(mei, `${arm}-${i}`, { arm, user })
+    for (const [arm, , [passed, given, total]] of groups) {
+      for (let i = 0; i < given; i++) await result(mei, `${arm}-${i}`, i < passed ? 'passed' : 'failed', { method_used: 'asset:skill@1' }, w)
+      for (const kind of kinds) await mei.call('record_pilot_cost', { experiment_id: 'exp', arm, kind, amount_minor: kind === 'production' ? total : 0, currency: 'CNY', source: 'ledger', window: { from: EXPERIMENT.observe_from, to: EXPERIMENT.observe_until } })
+    }
+    w.advance(7 * 1440)
+    const m = await (await w.session('mei', 'claude_code', 'studio')).call('learning_metrics', { experiment_id: 'exp' })
+    assert.equal(m.verified, false)
+    return m
+  }
+  const tiny = await measure([1, 1, 10_000], [1, 1, 9_999])
+  assert.deepEqual([tiny.finding, tiny.not_shown_because, tiny.units], ['not_shown', ['planned_units_not_reached', 'below_minimum_benefit'], { planned: 4, completed: 2 }])
+  assert.equal(tiny.observed.relative_reduction.toFixed(4), '0.0001')
+  // Cheaper in total only because it made less; each piece cost more.
+  const smaller = await measure([4, 4, 40_000], [2, 2, 24_000])
+  assert.deepEqual([smaller.observed.cost_per_delivered_minor, smaller.observed.relative_reduction, smaller.observed.total_difference_minor, smaller.not_shown_because], [{ baseline: 10_000, new: 12_000 }, -0.2, null, ['below_minimum_benefit']])
+  assert.deepEqual((await measure([4, 4, 40_000], [2, 4, 10_000], { quality_margin: 0.1 })).not_shown_because, ['quality_below_margin'])
+  const free = await measure([2, 2, 0], [2, 2, 0])
+  assert.deepEqual([free.observed.relative_reduction, free.not_shown_because], [null, ['baseline_cost_zero']])
+  assert.deepEqual((await measure([2, 2, 20_000], [2, 2, 10_000])).finding, 'uncertain')
+})
+
+test('the cost of single tasks is summed per currency, and what nobody recorded is counted as unknown', async () => {
+  const { w, mei } = await studio()
+  await mei.call('register_experiment', EXPERIMENT)
+  for (const id of ['1', '2', '3', '4']) await register(mei, id)
+  await result(mei, '1', 'passed', { method_used: 'asset:skill@1', cost_minor: 777, currency: 'CNY' }, w); await result(mei, '2', 'failed', { cost_minor: 777, currency: 'CNY' }); await result(mei, '3', 'failed', { cost_minor: 50, currency: 'USD' })
+  assert.deepEqual((await arm(mei)).effort.cost_minor, { known_by_currency: { CNY: 1554, USD: 50 }, unknown_tasks: 1 })
 })
 
 test('[C18] a late pass for ledger revision 1 after a withdrawal: history kept, still withdrawn, reuse and cost recomputed', async () => {

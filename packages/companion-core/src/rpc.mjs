@@ -1,5 +1,5 @@
 /** The part of MCP over stdio we need: one JSON message per line, both directions. */
-import readline from 'node:readline'
+const MAX_LINE = 8 * 1024 * 1024
 
 export const PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 export const negotiate = (asked) => PROTOCOLS.includes(asked) ? asked : PROTOCOLS[0]
@@ -9,9 +9,23 @@ export class StdioRpc {
   #waiting = new Map(); #next = 1
   constructor(input, output, handle) {
     this.output = output
-    this.closed = new Promise((done) => readline.createInterface({ input, crlfDelay: Infinity }).on('line', (line) => this.#line(line, handle)).on('close', () => { for (const w of this.#waiting.values()) w.reject(new RpcError(-32000, 'closed')); done() }))
+    this.closed = new Promise((done) => {
+      const end = () => { for (const w of this.#waiting.values()) w.reject(new RpcError(-32000, 'closed')); done() }
+      this.#lines(input, (line) => this.#line(line, handle), end)
+    })
   }
-  #send(message) { this.output.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n') }
+  /** Only a newline byte ends a message: node:readline may also split at U+2028 and U+2029, which JSON allows inside text. */
+  #lines(input, each, end) {
+    let parts = [], size = 0
+    const take = (chunk) => { size += chunk.length; if (size <= MAX_LINE) parts.push(chunk); else parts = [] }
+    const flush = () => { const line = size > MAX_LINE ? '{' : Buffer.concat(parts).toString('utf8'); parts = []; size = 0; each(line) }
+    input.on('data', (data) => {
+      let chunk = Buffer.from(data)
+      for (let at; (at = chunk.indexOf(10)) >= 0; chunk = chunk.subarray(at + 1)) { take(chunk.subarray(0, at)); flush() }
+      take(chunk)
+    }).on('end', () => { flush(); end() }).on('close', end).on('error', end)
+  }
+  #send(message) { this.output.write(JSON.stringify({ jsonrpc: '2.0', ...message }).replace(/[\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16)}`) + '\n') }
   notify(method, params) { this.#send({ method, ...(params ? { params } : {}) }) }
   /** Asks the client something, e.g. to show the person a dialog. */
   request(method, params) {

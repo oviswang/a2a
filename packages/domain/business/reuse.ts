@@ -7,8 +7,8 @@ import { methodString } from './refs.ts'
 /** Every registered opportunity with its single result, if any, and what the business system finally said. */
 export async function opportunityRows(tx: Tx, now: Date, filter: { experiment?: string | undefined; withUseOnly?: boolean } = {}): Promise<Row[]> {
   return tx.rows(`WITH ${deliveryStates('$1')}
-    SELECT o.*, e.synthetic, r.outcome, r.author_help, r.on_time, r.reviewer_id, r.method_used, r.use_id, r.hard_failure, r.minutes, r.review_minutes, r.maintenance_minutes, r.recorded_at,
-      u.ref_type, u.ref_id, u.ref_rev, u.project, u.delivery_id, u.delivery_revision,
+    SELECT o.*, e.synthetic, r.outcome, r.author_help, r.on_time, r.reviewer_id, r.method_used, r.use_id, r.hard_failure, r.minutes, r.review_minutes, r.maintenance_minutes, r.cost_minor, r.currency, r.recorded_at,
+      u.ref_type, u.ref_id, u.ref_rev, u.trial, u.project, u.delivery_id, u.delivery_revision,
       l.use_id IS NOT NULL AS linked, CASE WHEN l.use_id IS NOT NULL THEN s.status END AS receipt, s.accepted_at
     FROM opportunities o JOIN experiments e USING (org_id,experiment_id)
     LEFT JOIN opportunity_results r USING (org_id,experiment_id,opportunity_id)
@@ -23,8 +23,8 @@ export const selfUse = (r: Row): boolean => r['author_id'] !== null && r['author
 /** Done alone, in time, checked by a third person, and not later taken back by the business system. */
 export const delivered = (r: Row): boolean => r['outcome'] === 'passed' && !r['author_help'] && r['on_time'] && !r['hard_failure'] && !selfUse(r)
   && r['reviewer_id'] !== null && r['reviewer_id'] !== r['user_id'] && r['reviewer_id'] !== r['author_id'] && (!r['linked'] || r['receipt'] === 'accepted')
-/** The same, with exactly the version fixed in advance. */
-export const reused = (r: Row): boolean => delivered(r) && r['method_ref'] !== null && r['method_used'] === r['method_ref']
+/** The same, with exactly the version fixed in advance. Trying out an unapproved version is not reuse. */
+export const reused = (r: Row): boolean => delivered(r) && !r['trial'] && r['method_ref'] !== null && r['method_used'] === r['method_ref']
 /** The strictest reading: also a reported use linked to a receipt that is accepted now. */
 export const proven = (r: Row): boolean => reused(r) && r['linked'] && r['receipt'] === 'accepted'
 /** When the last piece of that proof arrived. */
@@ -40,7 +40,8 @@ export const isClosed = (m: string, now: Date): boolean => monthStart(nextMonth(
 export const schedulePublication = (tx: Tx, org: string, now: Date): Promise<number> =>
   queue(tx, org, 'contributions.publish', month(now), { month: month(now) }, monthStart(nextMonth(month(now))))
 
-export interface Tally { asset_id: string; revision: number; author_id: string; reusers: Set<string>; deliveries: Set<string> }
+/** `deliveries` keeps who reused each piece, because differences between two versions are judged by people. */
+export interface Tally { asset_id: string; revision: number; author_id: string; reusers: Set<string>; deliveries: Map<string, Set<string>> }
 /** Proven, non-synthetic reuse completed in one month, per asset version. A capability credits the versions it requires. */
 export async function tally(tx: Tx, m: string, now: Date): Promise<Map<string, Tally>> {
   const from = monthStart(m), to = monthStart(nextMonth(m)), out = new Map<string, Tally>()
@@ -52,26 +53,46 @@ export async function tally(tx: Tx, m: string, now: Date): Promise<Map<string, T
   for (const r of rows) for (const p of parts) {
     if (p['used'] !== methodString(r['ref_type'], r['ref_id'], r['ref_rev']) || p['author_id'] === r['user_id'] || p['author_id'] === r['reviewer_id']) continue
     const key = `${p['asset_id']}@${p['revision']}`
-    const t = out.get(key) ?? { asset_id: p['asset_id'], revision: p['revision'], author_id: p['author_id'], reusers: new Set<string>(), deliveries: new Set<string>() }
-    t.reusers.add(r['user_id']); t.deliveries.add(`${r['project']}\n${r['delivery_id']}`); out.set(key, t)
+    const t = out.get(key) ?? { asset_id: p['asset_id'], revision: p['revision'], author_id: p['author_id'], reusers: new Set<string>(), deliveries: new Map<string, Set<string>>() }
+    const piece = `${r['project']}\n${r['delivery_id']}`
+    t.reusers.add(r['user_id']); t.deliveries.set(piece, (t.deliveries.get(piece) ?? new Set()).add(r['user_id'])); out.set(key, t)
   }
   return out
 }
 
 /**
+ * Whether these counts can be shown side by side. Adding and subtracting them can isolate every group
+ * of pieces that lies inside the same ones of these versions and outside the others, so each such
+ * group must come from enough different people by itself.
+ */
+export function separable(shown: Pick<Tally, 'deliveries'>[], floor: number): boolean {
+  const groups = new Map<string, Set<string>>()
+  for (const t of shown) for (const [piece, people] of t.deliveries) {
+    const key = shown.map((o) => (o.deliveries.has(piece) ? 1 : 0)).join('')
+    groups.set(key, new Set([...groups.get(key) ?? [], ...people]))
+  }
+  return [...groups.values()].every((people) => people.size >= floor)
+}
+
+/**
  * Freezes one closed month. A number is stored for disclosure only when enough different people
- * reused the version and at least one other member did not, so it never says "everyone".
+ * reused the version, at least one other member did not, so it never says "everyone", and it gives
+ * nothing away next to the author's numbers already chosen. The order is fixed by reference, so which
+ * ones are left out says nothing about the counts.
  */
 export async function publish(tx: Tx, env: Env, org: string, m: string, now: Date): Promise<void> {
   if (!isClosed(m, now)) throw Object.assign(new Error('month not over'), { code: 'TOO_EARLY' })
   await tx.lock(`publish:${org}`)
+  if (await tx.one('SELECT 1 FROM contribution_snapshots WHERE org_id=app_org() AND window_start=$1 LIMIT 1', [`${m}-01`])) return
   const active = (await tx.rows(`SELECT user_id FROM memberships WHERE org_id=app_org() AND status='active'`)).map((r) => r['user_id'])
-  for (const t of (await tally(tx, m, now)).values()) {
-    const others = active.filter((u) => u !== t.author_id).length
-    const count = t.reusers.size >= Math.max(2, env.disclosureFloor) && t.reusers.size < others ? t.deliveries.size : null
-    const fresh = await tx.run('INSERT INTO contribution_snapshots(org_id,asset_id,revision,window_start,distinct_reusers,disclosed_count,computed_at) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING',
+  const floor = Math.max(2, env.disclosureFloor), shown = new Map<string, Tally[]>()
+  for (const [, t] of [...await tally(tx, m, now)].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    const others = active.filter((u) => u !== t.author_id).length, beside = [...shown.get(t.author_id) ?? [], t]
+    const count = t.reusers.size >= floor && t.reusers.size < others && separable(beside, floor) ? t.deliveries.size : null
+    if (count !== null) shown.set(t.author_id, beside)
+    await tx.run('INSERT INTO contribution_snapshots(org_id,asset_id,revision,window_start,distinct_reusers,disclosed_count,computed_at) VALUES ($1,$2,$3,$4,$5,$6,$7)',
       [org, t.asset_id, t.revision, `${m}-01`, t.reusers.size, count, now])
-    if (fresh && count !== null) await tx.run(`INSERT INTO contribution_notices(org_id,user_id,asset_id,revision,window_start,created_at)
+    if (count !== null) await tx.run(`INSERT INTO contribution_notices(org_id,user_id,asset_id,revision,window_start,created_at)
       SELECT m.org_id, m.user_id, $2, $3, $4, $5 FROM memberships m JOIN contribution_preferences p USING (org_id,user_id) JOIN orgs o ON o.id=m.org_id
       WHERE m.org_id=app_org() AND m.user_id=$1 AND m.status='active' AND p.notices AND o.background_notices ON CONFLICT DO NOTHING`, [t.author_id, t.asset_id, t.revision, `${m}-01`, now])
   }

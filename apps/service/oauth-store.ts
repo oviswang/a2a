@@ -17,6 +17,7 @@ export const oauthAdapter = (db: Db) => (model: string): Adapter => {
         [model, key(id), JSON.stringify(stored), payload.grantId ?? null, payload.uid ?? null, expiresIn || null]))
     },
     async find(id) {
+      if (id.includes('\0')) return undefined           // the database cannot hold one, so nothing by that name exists
       const r = await db.tx({}, (tx) => tx.one(`SELECT payload, extract(epoch FROM consumed_at)::int AS consumed FROM oauth_store WHERE model=$1 AND id=$2 AND (expires_at IS NULL OR expires_at > now())`, [model, key(id)]))
       return r && { ...r['payload'], ...(model === 'Client' ? {} : { jti: id }), ...(r['consumed'] ? { consumed: r['consumed'] } : {}) } as AdapterPayload
     },

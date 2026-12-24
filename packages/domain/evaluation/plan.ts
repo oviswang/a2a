@@ -18,7 +18,7 @@ export const PLAN_SCHEMA = {
     arms: list, environment_refs: list, sample_manifest_digest: str, independent_unit: str, planned_units: nullable('integer'), repeats: nullable('integer'), randomization_rule: str,
     primary_comparison: { enum: ['M1-M0', 'M2-M1', 'M3-M2', 'W1-W0', 'W2-W1', null] }, metric_definition: str,
     minimum_benefit: obj({ quality: { type: 'number', exclusiveMinimum: 0 }, relative_saving: { type: 'number', exclusiveMinimum: 0, maximum: 1 } }, { description: 'Smallest gain worth having: in quality units, and as a fraction of cost or time saved' }),
-    quality_margin: nullable('number', { minimum: 0, description: 'Largest quality loss still acceptable, in quality units' }),
+    quality_margin: nullable('number', { minimum: 0, description: 'Largest quality loss still acceptable, in quality units; for W, as a fraction of the tasks delivered' }),
     hard_gate_refs: list, blind_review_protocol: str, reviewer_aliases: list, stop_rule: str,
     budget: obj({ max_calls: { type: 'integer' }, max_cost_minor: { type: 'integer' }, currency: nullable('string', { pattern: '^[A-Z]{3}$' }), max_minutes: { type: 'integer' } }),
     window_utc: obj({ from: nullable('string', { format: 'date-time' }), to: nullable('string', { format: 'date-time' }) }),
@@ -64,6 +64,22 @@ export async function checkPlan(ctx: Ctx, doc: any): Promise<void> {
   if (!doc.exploratory && known.some((e) => e['confidence'] === 'unknown')) fail('PRECONDITION', '环境信息不完整，只能登记为探索性观察。')
   if (doc.experiment === 'M') await checkDeliveries(ctx, doc)
 }
+/** The registered snapshot behind a real trial of W0, W1 and W2, or a refusal that names what differs from it. */
+export async function checkTrial(ctx: Ctx, planId: string, t: { arms: string[]; from: string; until: string; plan: Record<string, any> }): Promise<void> {
+  const p = await ctx.tx.one(`SELECT doc FROM eval_plans WHERE org_id=app_org() AND plan_id=$1 AND experiment='W' FOR UPDATE`, [planId])
+  if (!p) return notFound()
+  const { doc } = p, { plan } = t, same = (a: unknown[], b: unknown[]) => a.length === b.length && a.every((x) => b.includes(x)), time = (s: string) => new Date(s).getTime()
+  const agrees: Record<string, boolean> = {
+    arms: same(t.arms, doc.arms), primary_comparison: plan['primary_comparison'] === doc.primary_comparison && doc.primary_comparison === `${plan['new_arm']}-${plan['baseline_arm']}`,
+    window: time(t.from) === time(doc.window_utc.from) && time(t.until) === time(doc.window_utc.to), minimum_benefit: plan['minimum_benefit'] === doc.minimum_benefit.relative_saving,
+    ...Object.fromEntries(['permission_ref', 'stop_rule', 'planned_units', 'quality_margin'].map((k) => [k, plan[k] === doc[k]])),
+    ...Object.fromEntries(['max_calls', 'max_cost_minor', 'max_minutes', 'currency'].map((k) => [`budget.${k}`, plan['budget']?.[k] === doc.budget[k]])),
+  }
+  const differs = Object.keys(agrees).filter((k) => !agrees[k])
+  if (differs.length) fail('PRECONDITION', '试验方案与登记的评测计划不一致。', { differs })
+  // Otherwise a trial could be run twice and only the better one shown.
+  if (await ctx.tx.one(`SELECT 1 FROM experiments WHERE org_id=app_org() AND doc->>'plan_id'=$1 AND NOT synthetic LIMIT 1`, [planId])) fail('CONFLICT', '这份评测计划已用于另一个试验，请为这次试验单独登记。')
+}
 export const bare = (digest: string): string => digest.replace(/^sha256:/, '')
 
 async function checkDeliveries(ctx: Ctx, doc: any): Promise<void> {
@@ -74,6 +90,7 @@ async function checkDeliveries(ctx: Ctx, doc: any): Promise<void> {
   for (const a of arms) {
     const d = await delivery(ctx, refs[a])
     if (!d || d['capability_id'] !== cap.id || d['capability_revision'] !== cap.revision) return notFound()
+    if (d['env_ids'].length && !doc.environment_refs.every((e: string) => d['env_ids'].includes(e))) fail('PRECONDITION', '交付版本没有登记适用于计划中的全部环境。')
   }
 }
 

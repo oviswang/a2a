@@ -4,9 +4,10 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { randomId } from './state.mjs'
+import { alive, randomId } from './state.mjs'
 
 const DRAFT_DAYS = 30
+const fresh = (list) => list.filter((d) => d.saved_at > Date.now() - DRAFT_DAYS * 86_400_000)
 const real = (dir) => { try { return fs.realpathSync(dir) } catch { return path.resolve(dir) } }
 
 export class Workspace {
@@ -57,19 +58,22 @@ export class Workspace {
   #drawer(person, org) { return `drafts/${this.state.alias('drafts', person, org ?? '')}` }
   drafts(person, org) {
     if (!this.state.list('drafts').length) return []
-    const fresh = Date.now() - DRAFT_DAYS * 86_400_000
-    return this.state.read(this.#drawer(person, org), []).filter((d) => d.saved_at > fresh)
+    return fresh(this.state.read(this.#drawer(person, org), []))
   }
   saveDraft(person, org, draft) {
     const d = { id: randomId('draft'), saved_at: Date.now(), ...draft }
-    this.state.update(this.#drawer(person, org), [], (list) => [...list.filter((x) => x.digest !== d.digest), d])
+    this.state.update(this.#drawer(person, org), [], (list) => [...fresh(list).filter((x) => x.digest !== d.digest), d])
     return d
   }
   dropDrafts(person, org, match) {
-    if (!this.drafts(person, org).length) return 0
+    if (!this.state.list('drafts').length) return 0
     let n = 0
-    this.state.update(this.#drawer(person, org), [], (list) => list.filter((d) => !(match(d) && ++n)))
+    this.state.update(this.#drawer(person, org), [], (list) => { const kept = fresh(list).filter((d) => !(match(d) && ++n)); return kept.length ? kept : null })
     return n
+  }
+  /** Expired drafts leave the disk whoever they belong to, not only when their owner looks. */
+  sweepDrafts() {
+    for (const f of this.state.list('drafts')) this.state.update(`drafts/${f}`, [], (list) => { const kept = fresh(list); return kept.length ? kept : null })
   }
 
   /** A conversation that has seen one org's content must never be pointed at another. */
@@ -91,8 +95,7 @@ export class Workspace {
   closeWindow(conversation) { if (conversation) this.state.remove(`windows/${this.state.alias('conversation', conversation)}`) }
   window(conversation) {
     const w = conversation ? this.state.read(`windows/${this.state.alias('conversation', conversation)}`) : null
-    if (!w) return null
-    try { process.kill(w.pid, 0); return w } catch (e) { if (e.code === 'EPERM') return w }
+    if (!w || alive(w.pid)) return w
     this.closeWindow(conversation)
     return null
   }

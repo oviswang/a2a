@@ -1,0 +1,170 @@
+# 部署手册
+
+方案：服务和数据库放在 Render 新加坡，导出包放在 Cloudflare R2，官网继续放在 Vercel。
+
+**还没有在真实的 Render、R2 或 Google 账号上执行过这份手册。** 本机验证过的是：服务用普通登录名启动、迁移、备份与恢复（`make backup-demo`）、回退（`make rollback-demo`）、替身对象存储和替身登录服务。标有“待核实”的地方，第一次执行时要实际确认并改写本文。
+
+## 两个数据库登录名
+
+| 登录名 | 谁用 | 能做什么 |
+|---|---|---|
+| 主人 `a2a_admin` | 只有操作人，在自己电脑上 | 拥有所有表：改结构、备份、建服务登录名 |
+| 服务 `a2a_service` | 正在运行的服务 | 只能切换到 `a2a_app`，受行级隔离约束，不拥有任何表 |
+
+主人的连接串绝不放进服务的环境变量。服务若发现自己的登录名是超级用户、能绕过行级隔离，或拥有任何一张表，会拒绝启动；数据库缺少迁移时也会拒绝启动。
+
+## 一、准备密钥
+
+在操作人的电脑上，进入要发布的那个提交，运行 `npm ci`。密钥直接存进密码管理器，不发聊天、不进仓库。
+
+| 变量 | 怎么得到 |
+|---|---|
+| `OAUTH_JWKS` | `node scripts/make-jwks.ts`，整行复制。这是签名私钥 |
+| `COOKIE_KEYS`、`CONNECTOR_MASTER_KEY` | `render.yaml` 让 Render 自动生成，每项至少 32 个字符 |
+| `DATABASE_URL` | 第三步由 `scripts/service-login.ts` 生成 |
+| `OIDC_*` | 第二步的登录服务 |
+| `OBJECT_STORE*` | 第二步的 R2 |
+
+## 二、登录服务和对象存储
+
+**登录服务**（以 Google 为例，其他支持 OpenID Connect 的服务同理）
+
+1. 在 Google Cloud 控制台配置同意屏幕，再创建“Web 应用”类型的 OAuth 客户端。
+2. 回调地址只填 `https://api.a2a.fun/login/callback`。
+3. 填写 `OIDC_ISSUER=https://accounts.google.com`、`OIDC_CLIENT_ID`、`OIDC_CLIENT_SECRET`。
+4. 同意屏幕若停在“测试”状态，只有名单里的人能登录。
+
+登录只证明这个人是谁，不会让他自动进入任何组织。更换登录服务后，同一个人会变成新账号，所以要在有真实用户之前定好。
+
+**Cloudflare R2**
+
+1. 新建一个私有存储桶，例如 `a2a-exports`。不要开公开访问，也不要绑定公开域名。
+2. 新建 API 令牌：权限为“对象读写”，范围**只选这一个存储桶**。
+3. 填写 `OBJECT_STORE=https://<账户 ID>.r2.cloudflarestorage.com/a2a-exports`、`OBJECT_STORE_KEY_ID`、`OBJECT_STORE_SECRET`。`OBJECT_STORE_REGION` 不填，默认 `auto`。
+4. 加一条生命周期规则，3 天后删除对象。它只是保险，服务自己会在到期后删除。
+
+## 三、第一次发布
+
+顺序不能换：先有数据库结构和服务登录名，服务才能启动。
+
+1. 在 Render 用仓库里的 `render.yaml` 创建 Blueprint，填入上面的密钥。`DATABASE_URL` 先填 `pending`。服务的第一次启动会失败，这是预期的。
+2. 在数据库页面的访问控制里，临时加入操作人电脑的出口 IP。
+3. 复制数据库的外部连接串，在操作人电脑上运行：
+
+   ```bash
+   read -rs MIGRATE_DATABASE_URL && export MIGRATE_DATABASE_URL   # 粘贴后回车，不留在命令历史里
+   node scripts/migrate.ts up
+   node scripts/migrate.ts status        # 每一行都应是 applied
+   node scripts/service-login.ts         # 只显示一次服务的连接串
+   ```
+
+   证书校验失败时先核对主机名，不要关闭校验。如果提示无权创建角色，说明 Render 的主人登录名没有 `CREATEROLE`（待核实）：改在 Render 控制台新建一个凭据，再由主人执行 `GRANT a2a_app TO <登录名> WITH INHERIT FALSE, SET TRUE`，并确认它不是 `a2a_admin` 的成员。
+4. 把打印出的连接串里的主机名换成 Render 显示的**内部**主机名，填入 `DATABASE_URL`。
+5. 移除第 2 步加入的 IP，执行 `unset MIGRATE_DATABASE_URL`。
+6. 绑定域名：在 Render 添加 `api.a2a.fun`，再到域名的 DNS 处按提示添加 CNAME，等证书签发。`a2a.fun` 本身继续指向 Vercel，不要动。
+7. 手动触发部署，等 `/readyz` 变为正常。
+
+## 四、发布后检查
+
+全部通过之前，不要在 Vercel 设置 `A2A_PUBLIC_MCP_URL`（设置后官网才显示连接地址，值为 `https://api.a2a.fun/mcp`）。
+
+| 检查 | 应看到 |
+|---|---|
+| `curl -i https://api.a2a.fun/healthz` 和 `/readyz` | 200 |
+| `curl https://api.a2a.fun/.well-known/oauth-authorization-server` | 所有地址都以 `https://api.a2a.fun` 开头 |
+| `curl -i -X POST https://api.a2a.fun/mcp` | 401，带 `WWW-Authenticate` |
+| 启动日志 `service.started` | `dev_login` 为 `false` |
+| 真人登录、创建组织、连接一个智能体、查找一次、断开 | 每步正常，断开后立即失效 |
+| 导出一次并下载 | 下载成功；同一链接第二次失败 |
+| 直接打开 R2 对象地址 | 被拒绝 |
+
+**核对 `TRUST_PROXY_HOPS`。** 它决定按哪个地址限流，填错会让限流失效，或让所有人共用一个额度。Render 前面实际有几层代理待核实，所以必须测：
+
+```bash
+for i in $(seq 1 140); do
+  curl -s -o /dev/null -w '%{http_code}\n' -H "X-Forwarded-For: 203.0.113.$((RANDOM % 250))" https://api.a2a.fun/oauth/jwks
+done | sort | uniq -c
+```
+
+- 要在一分钟内跑完。应出现约 20 次 `429`。全是 `200`，说明伪造的地址被采信了，数值偏大，要减小。
+- 出现 `429` 时，立刻用另一条网络（例如手机流量）访问同一地址，应是 `200`。如果也是 `429`，说明所有人被算成同一个地址，数值偏小，要加大。
+
+两项都满足才算正确。每次更换代理或 CDN 后重测。
+
+## 五、日常发布
+
+1. `make test` 和 `make acceptance` 通过。
+2. 先做一次备份（见下一节）。
+3. 如有新迁移，用主人的连接串运行 `migrate.ts up`，步骤同上。旧版服务会继续在新结构上运行，所以迁移要兼容上一版。
+4. 手动触发部署，再做第四节的检查。
+
+`numInstances` 保持 1：请求额度记在进程内存里，多开一个实例，额度就翻一倍，重启后也会清零。
+
+## 六、备份与恢复
+
+Render 付费数据库自带按时间点恢复，保留天数以控制台为准。它在同一家服务商，所以每周再做一份自己的：
+
+```bash
+node scripts/backup.ts dump a2a-$(date +%F).dump      # 使用 MIGRATE_DATABASE_URL
+```
+
+- 需要本机装有 `pg_dump`，主版本不低于数据库。
+- 备份期间会短暂解除“表主人也受行级隔离约束”，服务不受影响。如果中途被强行结束，请换一个文件名再跑一次，它会恢复约束。
+- 文件包含**所有组织的明文内容**，权限为仅本人可读。立即加密后存到另一处，并按保留期删除。组织注销时，备份也要按约定处理。
+- 登录会话和 OAuth 令牌不在备份里。导出包最多保留 24 小时，不备份。
+
+恢复到一个**新的空数据库**，主人登录名要与原来同名：
+
+```bash
+MIGRATE_DATABASE_URL=<新库的主人连接串> node scripts/backup.ts restore a2a-2026-12-24.dump
+MIGRATE_DATABASE_URL=<新库的主人连接串> node scripts/service-login.ts
+```
+
+恢复后所有连接都已撤销，所有组织的写入、导出和业务连接都处于暂停。备份之后被移除的成员会重新出现，备份之后撤销的授权和许可也会恢复。所以在把服务指向新库之前，要先请每个组织的所有者核对成员、授权和许可，再由所有者重新开启。
+
+每季度演练一次：先运行 `make backup-demo`，再把真实备份恢复到一个临时库，确认能打开后删除。记录日期和用时。
+
+## 七、回退
+
+- **只退代码**：在 Render 选上一次成功的部署回退。新增的表和列会保留，不影响旧代码。
+- **连结构一起退**：先停止写入（见下一节）并备份，在**新版**代码目录运行 `node scripts/migrate.ts down <步数>`，再部署旧版。退掉的表里的数据会丢失，所以优先只退代码。
+- 先在本机运行 `make rollback-demo`。
+
+## 八、紧急停止
+
+| 情况 | 做法 | 影响 |
+|---|---|---|
+| 一个组织出问题 | 组织所有者暂停写入、导出或业务连接 | 只影响这个组织，读取照常 |
+| 停止所有写入 | 主人执行 `ALTER ROLE a2a_service SET default_transaction_read_only = on`，再重启服务 | 只能维持约 15 分钟的读取：之后登录令牌无法更新，也不能新登录 |
+| 全部停止 | 在 Render 暂停服务；怀疑连接串泄漏时，再执行 `ALTER ROLE a2a_service NOLOGIN` | 全部中断 |
+| 怀疑登录令牌泄漏 | 主人执行 `UPDATE connections SET status='revoked', epoch=epoch+1, revoked_at=now() WHERE status='active'` | 每个人都要重新授权 |
+| 怀疑 `CONNECTOR_MASTER_KEY` 泄漏 | 更换后重新部署 | 所有业务连接的密钥立即作废，要逐个换发 |
+
+恢复写入：`ALTER ROLE a2a_service RESET default_transaction_read_only`，再重启服务。更换服务密码：再运行一次 `scripts/service-login.ts`，更新 `DATABASE_URL` 并重新部署。
+
+## 九、日志与告警
+
+日志每行一个 JSON，只含名称、代码和编号，不含内容、参数或令牌。服务自己不会发出告警，要在日志平台里设置，并指定接收人：
+
+| 事件 | 含义 |
+|---|---|
+| `access.alert` | 一个连接在一分钟内被拒绝超过 30 次，可能在试探。带连接和组织编号 |
+| `op.failed` 且 `code` 为 `INTERNAL`，以及 `http.failed`、`web.failed` | 服务出错 |
+| `job.failed` 且 `attempts` 达到 5 | 后台任务已放弃，等待人工处理 |
+| `job.loop_failed`、`db.idle_error` 持续出现 | 数据库连接有问题 |
+| `login.failed` 激增 | 登录服务故障，或有人在尝试 |
+
+另外对 `/readyz` 设置外部探测。
+
+## 十、费用
+
+约数，**付款前请核对官方价格页**：[Render](https://render.com/pricing)、[Cloudflare R2](https://developers.cloudflare.com/r2/pricing/)、[Vercel](https://vercel.com/pricing)。
+
+| 项目 | 约每月 |
+|---|---|
+| Render 服务（Starter） | 7 美元 |
+| Render 数据库（Basic 1 GB） | 20 美元，另计存储 |
+| Cloudflare R2 | 导出包很小，通常在免费额度内 |
+| 模型评测 | 0。`EVAL_MAX_CALLS` 和 `EVAL_MAX_COST_MINOR` 为 0 时不会调用 |
+
+`ORG_STORAGE_MB` 可限制每个组织的存储量，0 为不限。

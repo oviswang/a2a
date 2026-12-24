@@ -37,7 +37,8 @@ async function connect(service: TestService, user: string, name: string, choice:
   await first.finishAuth(back.searchParams.get('code')!)
   const client = new Client({ name, version: '1' })
   await client.connect(new StreamableHTTPClientTransport(url, { authProvider: auth }) as never)
-  const call = async (tool: string, args: Record<string, unknown> = {}) => { const r = await client.callTool({ name: tool, arguments: args }); return { isError: !!r.isError, ...(r.structuredContent as Record<string, any>) } as Record<string, any> }
+  /** Writes get a fresh key, as a careful client would send; pass idempotency_key yourself to test it. */
+  const call = async (tool: string, given: Record<string, unknown> = {}) => { const args = allOps.find((o) => o.name === tool)?.write ? { idempotency_key: newSecret(), ...given } : given; const r = await client.callTool({ name: tool, arguments: args }); return { isError: !!r.isError, ...(r.structuredContent as Record<string, any>) } as Record<string, any> }
   return { auth, client, call, token: () => auth.saved!.access_token }
 }
 const mcpPost = (service: TestService, token: string | undefined, headers: Record<string, string> = {}, path = '/mcp') => fetch(service.origin + path, {
@@ -157,10 +158,10 @@ test('a client can revoke its own token, which ends its connection', async () =>
 })
 
 test('expired, foreign-audience, malformed and misplaced tokens are refused', async (t) => {
-  const short = await startTestService(w, { accessTokenSeconds: 1 }); t.after(short.close)
+  const short = await startTestService(w, { accessTokenSeconds: 3 }); t.after(short.close)
   const brief = await short.authorize({ user: 'lin', clientName: 'Codex', singleOrg: 'studio' })
   assert.equal((await mcpPost(short, brief.accessToken)).status, 200)
-  await new Promise((r) => setTimeout(r, 2100))
+  await new Promise((r) => setTimeout(r, 4100))
   assert.match((await refused(await mcpPost(short, brief.accessToken), 401, 'UNAUTHENTICATED')).headers.get('www-authenticate')!, /error="invalid_token"/)
 
   // Both services share one token store, so only the audience tells their tokens apart.

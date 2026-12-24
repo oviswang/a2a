@@ -63,6 +63,15 @@ export async function requiredClosure(ctx: Ctx, start: Node): Promise<{ availabl
   return { available: blocked.length === 0, assets, blocked }
 }
 
+/** The facts and standards among these versions that have a newer one this person may use. What rests on them needs another look, and keeps working meanwhile. */
+export async function outdated(ctx: Ctx, assets: { id: string; revision: number }[]): Promise<{ ref: string; newer: string }[]> {
+  return (await ctx.tx.rows(
+    `SELECT n.i, n.r, max(v.revision) AS newer FROM unnest($4::text[],$5::int[]) AS n(i,r)
+     JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=n.i AND v.revision>n.r AND v.kind IN ('knowledge','judgment')
+     JOIN asset_access($1,$2,$3) a ON a.asset_id=v.asset_id AND a.revision=v.revision AND a.usable GROUP BY 1,2 ORDER BY 1,2`,
+    [...accessParams(ctx), assets.map((a) => a.id), assets.map((a) => a.revision)])).map((r) => ({ ref: `${r['i']}@${r['r']}`, newer: `${r['i']}@${r['newer']}` }))
+}
+
 /** Any change that narrows rights must call this in the same transaction: pending and finished exports stop matching at once. */
 export async function rightsNarrowed(ctx: Ctx, cause: string, ref: string): Promise<void> {
   const r = await ctx.tx.one('UPDATE orgs SET rights_epoch=rights_epoch+1 WHERE id=$1 RETURNING rights_epoch', [ctx.org.id])

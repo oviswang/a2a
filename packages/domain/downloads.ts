@@ -23,6 +23,8 @@ async function locate(env: Env, userId: string, exportId: string): Promise<strin
 /** Runs `use` on a downloadable export, or withdraws it. The withdrawal commits before the refusal is thrown. */
 async function whileDownloadable<T>(env: Env, userId: string, org: string, find: (tx: Tx) => Promise<Row | undefined>, use: (tx: Tx, x: Row) => Promise<T>): Promise<T> {
   const out = await env.db.tx({ user: userId, org }, async (tx): Promise<Outcome<T>> => {
+    // First, because ending a membership takes this row and then the person's tickets.
+    await tx.one('SELECT 1 FROM memberships WHERE org_id=$1 AND user_id=$2 FOR SHARE', [org, userId])
     const x = await find(tx)
     if (!x || x['requested_by'] !== userId) return notFound()
     if (x['status'] === 'expired' || x['expires_at'] <= env.now()) return fail('CONFLICT', '这个导出已过期，请重新导出。')
@@ -61,11 +63,11 @@ export async function redeemDownload(env: Env, userId: string, ticket: string): 
   const org = (await env.db.tx({ user: userId }, (tx) => tx.one('SELECT find_ticket_org($1) AS org', [hash])))?.['org'] as string | null
   if (!org) return notFound()
   return whileDownloadable(env, userId, org, async (tx) => {
-    const t = await tx.one('SELECT * FROM download_tickets WHERE org_id=$1 AND ticket_hash=$2 AND user_id=$3 FOR UPDATE', [org, hash, userId])
+    const t = await tx.one('SELECT export_id FROM download_tickets WHERE org_id=$1 AND ticket_hash=$2 AND user_id=$3', [org, hash, userId])
     if (!t) return undefined
-    if (t['redeemed_at'] || t['expires_at'] <= env.now()) return fail('CONFLICT', '下载凭据已使用或已过期，请重新获取。')
-    await tx.run('UPDATE download_tickets SET redeemed_at=$3 WHERE org_id=$1 AND ticket_hash=$2', [org, hash, env.now()])
-    return tx.one(LOCKED, [org, t['export_id']])
+    const x = await tx.one(LOCKED, [org, t['export_id']])        // the export before its tickets, as when a new ticket is issued
+    if (!await tx.run('UPDATE download_tickets SET redeemed_at=$3 WHERE org_id=$1 AND ticket_hash=$2 AND redeemed_at IS NULL AND expires_at>$3', [org, hash, env.now()])) return fail('CONFLICT', '下载凭据已使用或已过期，请重新获取。')
+    return x
   }, async (tx, x) => {
     const body = await env.objects.get(org, x['object_key'])
     // Thrown inside the transaction: a storage failure does not use the ticket up.

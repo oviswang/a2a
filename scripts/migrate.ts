@@ -2,10 +2,17 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
+import type { Tx } from '#core/db.ts'
 import { sha256 } from '#core/util.ts'
 
 const dir = fileURLToPath(new URL('../db/migrations/', import.meta.url))
 const list = () => readdirSync(dir).filter((f) => f.endsWith('.up.sql')).sort().map((f) => f.replace('.up.sql', ''))
+
+/** Migrations this code needs and the database does not have. Works with the service's own login. */
+export async function pendingMigrations(tx: Tx): Promise<string[]> {
+  const done = new Set((await tx.rows('SELECT name FROM schema_migrations').catch((e) => { if (['42P01', '42501'].includes(e.code)) return []; throw e })).map((r) => r['name']))
+  return list().filter((n) => !done.has(n))
+}
 
 export async function migrate(url: string, direction: 'up' | 'down' | 'status', count = 1): Promise<string[]> {
   const c = new pg.Client({ connectionString: url })
@@ -35,5 +42,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const url = process.env['MIGRATE_DATABASE_URL'] ?? process.env['DATABASE_URL']
   if (!url) { console.error('Set DATABASE_URL or MIGRATE_DATABASE_URL'); process.exit(2) }
   const dirn = (process.argv[2] ?? 'up') as 'up'
-  console.log((await migrate(url, dirn, Number(process.argv[3] ?? 1))).join('\n') || 'nothing to do')
+  try { console.log((await migrate(url, dirn, Number(process.argv[3] ?? 1))).join('\n') || 'nothing to do') } catch (e) { console.error((e as Error).message); process.exit(1) }
 }

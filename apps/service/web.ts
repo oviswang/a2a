@@ -8,10 +8,10 @@ import { decideBinding, decideConfirmation, listOwnOrgs, viewBinding, viewConfir
 import { getOp } from '#domain/registry.ts'
 import { issueTicket, redeemDownload } from '#domain/downloads.ts'
 import { revealConnectorSecret } from '#domain/receipts.ts'
-import type { ServiceConfig } from './config.ts'
+import { isLoopback, type ServiceConfig } from './config.ts'
 import { CSS, describe, html, page, when, type Html } from './html.ts'
 import { createLogin, DEV_PEOPLE, safeNext, type WebSession } from './login.ts'
-import { grantConnection, SESSION_SCOPE, type Choice } from './oauth.ts'
+import { grantConnection, mayUseSessions, SESSION_SCOPE, type Choice } from './oauth.ts'
 import { HttpError, toAppError } from './respond.ts'
 
 export const CLIENT_NAMES: Record<string, string> = { claude_code: 'Claude Code', codex: 'Codex', muse: 'Muse', cursor: 'Cursor', chatgpt: 'ChatGPT', other: '其他客户端' }
@@ -74,17 +74,17 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig): 
   r.get('/consent/:uid', signedIn(async (req, res, me) => {
     const i = await interaction(req, res), client = await provider.Client.find(String(i.params['client_id']))
     if (!client) return notFound()
-    const orgs = await listOwnOrgs(env, me.userId), session = requestedScopes(i).has(SESSION_SCOPE)
+    const orgs = await listOwnOrgs(env, me.userId), session = requestedScopes(i).has(SESSION_SCOPE) && mayUseSessions(client)
     const redirect = new URL(String(i.params['redirect_uri'])), name = client.clientName ?? ''
-    const option = (value: string, title: string, note: string, checked: boolean) => html`<label class="option"><input type="radio" name="choice" value="${value}" required${checked ? html` checked` : ''}> ${title}<small>${note}</small></label>`
+    const option = (value: string, title: string, note: string, checked = false) => html`<label class="option"><input type="radio" name="choice" value="${value}" required${checked ? html` checked` : ''}> ${title}<small>${note}</small></label>`
     send(res, '允许这个客户端连接 A2A.FUN？', html`
-      <div class="facts"><dl><dt>客户端自称</dt><dd>${name}</dd><dt>授权后返回</dt><dd>${redirect.protocol === 'http:' ? `本机（${redirect.host}）` : redirect.protocol === 'https:' ? redirect.host : redirect.protocol}</dd></dl></div>
+      <div class="facts"><dl><dt>客户端自称</dt><dd>${name}</dd><dt>授权后返回</dt><dd>${isLoopback(redirect.hostname) ? `本机（${redirect.host}）` : redirect.host ? `${redirect.protocol}//${redirect.host}` : redirect.protocol}</dd></dl></div>
       <p>名称由客户端自己填写。如果这不是你刚刚发起的连接，请拒绝。</p>
       <h2>它可以做什么</h2><ul><li>查看你的账号名称、你加入的组织和收到的邀请</li><li>在所选组织内，按你的权限查找和读取资料</li><li>为你准备提交、邀请、导出等操作。需要确认的操作，只有你在安全页面点确认后才会执行</li></ul>
       <p class="muted">它不会得到你的登录密码，也不能使用其他客户端的授权。</p>
       <form method="post">${csrf(me)}<fieldset><legend>这个连接使用哪个组织</legend>
-        ${session && option('session', '每次会话单独选择', '仅在你使用 A2A Companion 时选择。每个会话各自绑定一个组织，绑定前会再次请你确认。', true)}
-        ${orgs.map((o) => option(`org:${o['id']}`, `固定使用：${o['name']}`, '只能访问这个组织。看不到受限资料，也不能执行敏感操作。', false))}
+        ${session && option('session', '每次会话单独选择', '只在你自己刚刚从 A2A Companion 发起连接时选择。它能读取你有权看的受限资料，并执行敏感操作。每个会话绑定一个组织，绑定前会再次请你确认。')}
+        ${orgs.map((o) => option(`org:${o['id']}`, `固定使用：${o['name']}`, '只能访问这个组织。看不到受限资料，也不能执行敏感操作。'))}
         ${option('none', '暂不选择组织', '只能查看邀请和创建组织。', !session && !orgs.length)}
       </fieldset>${decide('同意连接')}</form>${whoami(me)}`,
       // Browsers apply form-action to the redirect that follows, so the client's own address must be listed.
@@ -105,8 +105,8 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig): 
 
   r.get('/confirm/:id', signedIn(async (req, res, me) => {
     const c = await viewConfirmation(env, me.userId, String(req.params['id']))
-    const open = c.status === 'pending' && c.expiresAt > env.now()
-    if (!open) return send(res, '确认操作', html`<p>${c.status === 'pending' ? '确认已过期，请回到智能体重新预览。' : STATUS_TEXT[c.status]}</p>${whoami(me)}`)
+    const open = c.status === 'pending' && c.expiresAt > env.now() && !c.stale
+    if (!open) return send(res, '确认操作', html`<p>${c.status !== 'pending' ? STATUS_TEXT[c.status] : c.stale ? '组织内的权限已变化，请回到智能体重新预览。' : '确认已过期，请回到智能体重新预览。'}</p>${whoami(me)}`)
     send(res, '确认操作', html`
       <div class="facts"><dl><dt>操作</dt><dd><strong>${getOp(c.action)?.title ?? c.action}</strong></dd><dt>组织</dt><dd>${c.org ?? '个人账号'}</dd><dt>发起客户端</dt><dd>${CLIENT_NAMES[c.client] ?? c.client}</dd>
         <dt>有效期至</dt><dd>${when(c.expiresAt)}</dd><dt>内容摘要</dt><dd><code>${c.digest}</code></dd></dl></div>
@@ -125,6 +125,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig): 
     if (!open) return send(res, '选择组织', html`<p>${b.status === 'pending' ? '请求已过期，请回到智能体重新选择。' : STATUS_TEXT[b.status]}</p>${whoami(me)}`)
     send(res, '让这次会话使用这个组织？', html`
       <div class="facts"><dl><dt>组织</dt><dd><strong>${b.org}</strong></dd><dt>发起客户端</dt><dd>${CLIENT_NAMES[b.client] ?? b.client}</dd><dt>有效期至</dt><dd>${when(b.expiresAt)}</dd></dl></div>
+      <p>同意后，这个会话可以读取你有权看的受限资料，并执行敏感操作。</p>
       <p>只影响发起请求的那一个会话。要换组织，请新开会话。如果这不是你刚刚发起的，请拒绝。</p>
       <form method="post">${csrf(me)}${decide('同意使用')}</form>${whoami(me)}`)
   }))
@@ -153,7 +154,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig): 
   r.post('/connectors/:id', ...posted(async (req, res, me) => {
     const k = await revealConnectorSecret(env, me.userId, String(req.params['id']))
     send(res, '业务连接密钥', html`<div class="facts"><dl><dt>密钥</dt><dd><code>${k.secret}</code></dd><dt>编号</dt><dd><code>${k.key_ref}</code></dd><dt>请求头</dt><dd>${k.headers.join('、')}</dd><dt>接收地址</dt><dd><code>${new URL(config.mcpResource).origin}/v1/connectors/${req.params['id']}/events</code></dd></dl></div>
-      <p>关闭此页面后不能再次查看。如已丢失，请更换密钥。</p>`)
+      <p>对每次发送的原始内容签名，不要压缩请求体。关闭此页面后不能再次查看。如已丢失，请更换密钥。</p>`)
   }))
 
   const onError: express.ErrorRequestHandler = (e, _req, res, _next) => {

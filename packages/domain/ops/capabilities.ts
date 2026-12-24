@@ -3,9 +3,10 @@ import { fail, notFound } from '#core/errors.ts'
 import { formatRef } from '#core/util.ts'
 import { accessParams, type Node } from '#domain/access.ts'
 import type { JobHandler } from '#domain/worker.ts'
+import { approveVersion, previewApproval, type ApproveInput } from '#domain/capabilities/approve.ts'
 import { applyDefault, previewDefault, quarantine, type DefaultInput } from '#domain/capabilities/defaults.ts'
 import { dueReviews } from '#domain/capabilities/due.ts'
-import { addLink, dependents, lockGraph, nodeParams, nodeRef, NODES, parseNode, rebuildImpact, RELATIONS, visibleNode, type Relation, type Requirement } from '#domain/capabilities/graph.ts'
+import { addLink, dependents, lockGraph, nodeParams, nodeRef, NODES, parseNode, rebuildImpact, RELATIONS, requireMaintainer, visibleNode, type Relation, type Requirement } from '#domain/capabilities/graph.ts'
 import { previewAdjudication, previewReview, saveAdjudication, saveReview, type AdjudicateInput, type ReviewInput } from '#domain/capabilities/reviews.ts'
 import { checkText } from '#domain/capabilities/text.ts'
 import { findCapabilities, type CapabilityQuery } from '#domain/capabilities/view.ts'
@@ -77,6 +78,7 @@ const publishVersion = defineOp<VersionInput & { base_revision: number }, unknow
     await lockGraph(ctx)
     const latest = (await ctx.tx.one('SELECT max(revision) AS r FROM capability_versions WHERE org_id=app_org() AND capability_id=$1', [i.capability_id]))!['r'] as number | null
     if (latest === null) return notFound()
+    await requireMaintainer(ctx, 'capability', i.capability_id)
     if (latest !== i.base_revision) return fail('BASELINE_CONFLICT', '已有更新的版本，请查看后重新提交。', { latest_revision: latest })
     return saveVersion(ctx, i, latest + 1)
   },
@@ -84,8 +86,9 @@ const publishVersion = defineOp<VersionInput & { base_revision: number }, unknow
 
 const getCapability = defineOp<CapabilityQuery, unknown>({
   name: 'get_capability', title: '查看能力', scope: 'org', write: false,
-  description: 'Use to find how the current organization does a kind of task, or to open one fixed version. Give capability_id (optionally revision), or task_kind with language and market; always give env_id if you know it. Returns items with the method, conditions, readable references and verification state per environment. Apply a method only when recommendation.recommended is true and its conditions fit; otherwise tell the person the reason given. Reading is not using and proves nothing about results. Never substitute another organization\'s version.',
-  input: object({ capability_id: ID, revision: REV, task_kind: str(80, 'Task category, e.g. subtitle_check.'), language: str(60, 'Language the work is in, e.g. zh.'), market: str(60, 'Market the work is for.'), env_id: ENV }, []),
+  description: 'Use to find how the current organization does a kind of task, or to open one fixed version. Give capability_id (optionally revision), or task_kind with language and market; always give env_id if you know it. For a kind of task described in words, use query. Pass on next_cursor for more. Returns items with the method, conditions, readable references and verification state per environment. Apply a method only when recommendation.recommended is true and its conditions fit; if delivery is given, load that exact form with get_delivery; otherwise tell the person the reason given. Reading is not using and proves nothing about results. Never substitute another organization\'s version.',
+  input: object({ capability_id: ID, revision: REV, task_kind: str(80, 'Task category, e.g. subtitle_check.'), language: str(60, 'Language the work is in, e.g. zh.'), market: str(60, 'Market the work is for.'), env_id: ENV,
+    query: str(300, 'What the person wants to get done, in a few words, not the conversation.'), cursor: str(2000, 'next_cursor from the previous page, with everything else unchanged.'), limit: { type: 'integer', minimum: 1, maximum: 50 } }, []),
   handler: findCapabilities,
 })
 
@@ -103,6 +106,7 @@ const linkAssets = defineOp<LinkInput, unknown>({
     const src = parseNode(i.src), dst = parseNode(i.dst)
     await lockGraph(ctx)
     const from = await visibleNode(ctx, src); await visibleNode(ctx, dst)
+    await requireMaintainer(ctx, src.type === 'asset' ? 'asset' : 'capability', src.type === 'delivery' ? from['capability_id'] : src.id)
     const link_id = await addLink(ctx, { src, dst, relation: i.relation, requirement: i.requirement, scope: i.scope, basis: i.basis, validUntil: i.valid_until })
     // Checked last so that a loop is reported as a loop. The transaction undoes the insert.
     if (i.requirement === 'required' && ['verified', 'retired'].includes(from['status'])) return fail('PRECONDITION', '已验证的版本不能再增加必要资料，请发布新版本。')
@@ -111,12 +115,21 @@ const linkAssets = defineOp<LinkInput, unknown>({
   },
 })
 
+const approve = defineOp<ApproveInput, unknown>({
+  name: 'approve_version', title: '批准资料版本', scope: 'org', write: true, allow: KEEPERS, sensitive: true,
+  description: 'Use when a maintainer accepts one candidate version of a single asset, such as a decision, failure, case or rule, so that colleagues can find and read it. Needs an independent human pass from record_review, a live license, a verifiable source and no open dispute, conflict, veto or critical issue. Only the assigned maintainer or an owner who wrote no part of it may approve, on a trusted page. It does not change what is recommended; methods are recommended with set_default, which also approves their required parts.',
+  input: object({ ref: { ...NODE_REF, pattern: PART.pattern, description: 'Fixed version of the asset, e.g. decision@2.' }, reason: str(1000, 'Why, for the permanent record.') }, ['ref', 'reason']),
+  confirm: previewApproval, handler: approveVersion,
+})
+
 const listAffected = defineOp<{ ref?: string }, unknown>({
   name: 'list_affected', title: '查看受影响的版本', scope: 'org', write: false, allow: KEEPERS,
   description: 'Use when a rule, source or license changes, to see what must be checked again. With ref, returns everything that needs that version (blocking), what merely cites it (review), and which recommendations are touched, computed now. Also returns the list last recorded by the background job; index_pending means that list is still catching up. Being listed does not mean a version is wrong. Versions you may not see are left out.',
   input: object({ ref: NODE_REF }, []),
   handler: async (ctx, i) => {
-    const pending = !!await ctx.tx.one(`SELECT 1 FROM outbox WHERE org_id=app_org() AND topic='impact.rebuild' AND status IN ('queued','manual_review') LIMIT 1`)
+    // Also behind while a date has passed that the regular sweep has not queued yet.
+    const pending = !!await ctx.tx.one(`SELECT 1 FROM outbox WHERE org_id=app_org() AND topic='impact.rebuild' AND status IN ('queued','manual_review')
+      UNION ALL SELECT 1 FROM impact_deadlines() d WHERE d.org_id=app_org() AND d.at<=$1 AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.org_id=app_org() AND o.topic='impact.rebuild' AND o.event_key=d.event_key) LIMIT 1`, [ctx.now])
     const noted = await ctx.tx.rows('SELECT node_type AS t, node_id AS i, revision AS r, cause_ref, cause, noted_at FROM impact WHERE org_id=app_org() AND ($1::text IS NULL OR cause_ref=$1) ORDER BY noted_at DESC, t, i, r, cause_ref', [i.ref ?? null])
     let blocking: Node[] = [], review: { node: Node; relation: string }[] = []
     if (i.ref) {
@@ -193,5 +206,5 @@ const listDueReviews = defineOp<Record<string, never>, unknown>({
   handler: dueReviews,
 })
 
-export const capabilityOps: Op[] = [createCapability, publishVersion, getCapability, linkAssets, listAffected, recordReview, adjudicate, setDefault, quarantineDefault, listDueReviews]
+export const capabilityOps: Op[] = [createCapability, publishVersion, getCapability, linkAssets, listAffected, recordReview, adjudicate, approve, setDefault, quarantineDefault, listDueReviews]
 export const capabilityJobs: Record<string, JobHandler> = { 'impact.rebuild': rebuildImpact }

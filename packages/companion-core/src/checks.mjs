@@ -12,7 +12,7 @@ export const checkOutgoing = (args) => [...scan(args), ...rawFields(args)]
 
 const LABEL = {
   private_key: '私钥', api_token: '访问令牌', bearer_token: '访问令牌', jwt: '登录凭据', credential_assignment: '口令或密钥', connection_string: '数据库连接串',
-  local_path: '本机路径', local_draft: '标记为只留本地的草稿', chat_transcript: '整段聊天记录', transcript_json: '整段聊天记录', raw_event_field: '客户端原始事件', binary: '二进制内容',
+  local_path: '本机路径', hidden_text: '看不见的文字', local_draft: '标记为只留本地的草稿', chat_transcript: '整段聊天记录', transcript_json: '整段聊天记录', raw_event_field: '客户端原始事件', binary: '二进制内容',
 }
 export const describeFindings = (f) => [...new Set(f.map((x) => LABEL[x.rule] ?? '可执行内容'))].join('、')
 

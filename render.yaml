@@ -1,4 +1,5 @@
-# Render Blueprint. Nothing is created until someone applies it in the Render dashboard.
+# Render Blueprint. Nothing is created until someone applies it in the Render dashboard. Follow docs/deploy.md:
+# it has not been run on a real Render account yet.
 databases:
   - name: a2a-db
     region: singapore
@@ -6,7 +7,7 @@ databases:
     postgresMajorVersion: "16"
     databaseName: a2a
     user: a2a_admin
-    ipAllowList: []            # private network only
+    ipAllowList: []            # private network only; an operator's address is added just while migrations run
 
 services:
   - type: web
@@ -17,11 +18,8 @@ services:
     numInstances: 1            # request limits are counted in memory; see docs/deploy.md before raising this
     autoDeployTrigger: "off"
     healthCheckPath: /readyz
-    preDeployCommand: node scripts/migrate.ts up
     domains: [api.a2a.fun]
     envVars:
-      - key: DATABASE_URL
-        fromDatabase: { name: a2a-db, property: connectionString }
       - { key: APP_ORIGIN, value: https://api.a2a.fun }
       - { key: TRUST_PROXY_HOPS, value: "1" }
       - { key: EXPORT_TTL, value: "24" }
@@ -30,6 +28,9 @@ services:
       - { key: CONNECTOR_MASTER_KEY, generateValue: true }
       - { key: COOKIE_KEYS, generateValue: true }
       # Entered by hand in the dashboard. None of these belong in the repository.
+      # DATABASE_URL is the login printed by scripts/service-login.ts, never the owner a2a_admin that Render shows:
+      # the owner could switch row level security off, and the service refuses to start with it.
+      - { key: DATABASE_URL, sync: false }
       - { key: OAUTH_JWKS, sync: false }
       - { key: OIDC_ISSUER, sync: false }
       - { key: OIDC_CLIENT_ID, sync: false }

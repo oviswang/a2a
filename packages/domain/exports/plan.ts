@@ -1,6 +1,6 @@
 /**
- * Decides exactly what one export contains. The result is stored when the owner's confirmation is
- * used, so versions, feedback and figures added later do not slip in. It names included items only;
+ * Decides exactly what one export contains. The plan the owner previewed is stored with their
+ * confirmation, and nothing outside it can be added later. It names included items only;
  * everything left out becomes a numbered row with a safe reason.
  */
 import type { Tx, Row } from '#core/db.ts'
@@ -46,19 +46,22 @@ export async function loadNotes(tx: Tx, org: string, refs: Set<string>, only?: {
 }
 
 const CLOSED = new Set(['license_revoked', 'license_expired', 'license_not_started', 'expired'])
-function versionExclusion(v: Row, scope: ExportScope, hidden: Set<string>, text: string): string | null {
+/** Names a fixed version the exporting owner may not see. */
+const mentionsHidden = (hidden: Set<string>, v: unknown): boolean => [...strings(v).join('\n').matchAll(/[a-z0-9][a-z0-9._-]{0,79}@[1-9]\d{0,8}/g)].some((m) => hidden.has(m[0]))
+function versionExclusion(v: Row, scope: ExportScope, hidden: Set<string>): string | null {
   if (!v['can_see']) return 'restricted'
   if (v['status'] === 'draft') return 'draft'
   if (scope.exclude?.includes(refOf(v))) return 'left_out_by_owner'
   if (!v['export_allowed']) return 'export_not_allowed'
   if (v['provenance'] !== 'recorded') return 'provenance_unverified'
   if (!v['can_read'] || !v['can_export']) return CLOSED.has(v['reason']) ? v['reason'] : 'license_denies_export'
-  return [...text.matchAll(/[a-z0-9][a-z0-9._-]{0,79}@[1-9]\d{0,8}/g)].some((m) => hidden.has(m[0])) ? 'mentions_restricted' : null
+  return mentionsHidden(hidden, [v['title'], v['payload'], v['details']]) ? 'mentions_restricted' : null
 }
 
-export async function planExport(tx: Tx, org: string, person: string, now: Date, scope: ExportScope): Promise<{ frozen: Frozen; counts: Counts; problems: Problem[] }> {
+/** With `shown`, the plan the owner approved, anything that became exportable since then is left out. */
+export async function planExport(tx: Tx, org: string, person: string, now: Date, scope: ExportScope, shown?: Frozen): Promise<{ frozen: Frozen; counts: Counts; problems: Problem[] }> {
   const all = await loadVersions(tx, person, now), hidden = new Set(all.filter((v) => !v['can_see']).map(refOf))
-  const { shown, dropped } = splitCapabilities(await tx.rows(`SELECT * FROM capability_versions WHERE org_id=app_org() ORDER BY capability_id COLLATE "C", revision`), person)
+  const { open: caps, dropped } = splitCapabilities(await tx.rows(`SELECT * FROM capability_versions WHERE org_id=app_org() ORDER BY capability_id COLLATE "C", revision`), person)
   const batches = await loadBatches(tx, now)
   for (const b of batches) b['closed'] = !b['detail_export_allowed'] || (b['method_type'] === 'asset' ? hidden.has(formatRef(b['method_id'], b['method_rev'])) : dropped.some((c) => c['scope'] === 'restricted' && c['capability_id'] === b['method_id'] && c['revision'] === b['method_rev']))
   // Names that belong only to batches whose detail may not leave. Anything mentioning one stays behind.
@@ -70,31 +73,37 @@ export async function planExport(tx: Tx, org: string, person: string, now: Date,
   const excluded: Frozen['excluded'] = [], included = new Map<string, Row>(), permittedMetrics: Row[] = []
   for (const v of all) {
     if (scope.kinds && !scope.kinds.includes(v['kind'])) continue
-    let reason = versionExclusion(v, scope, hidden, strings([v['title'], v['payload'], v['details']]).join('\n'))
+    let reason = versionExclusion(v, scope, hidden)
     if (!reason && ((v['kind'] === 'outcome' && isClosed(v['payload'])) || mentionsClosed([v['title'], v['payload'], v['details']]))) {
       reason = 'evidence_restricted'
       if (v['kind'] === 'outcome') permittedMetrics.push(v['payload'])
     }
+    if (!reason && isNew(shown?.versions.map((x) => x.ref), refOf(v))) reason = NEW
     if (reason) excluded.push({ type: 'version', reason }); else included.set(refOf(v), v)
   }
 
-  const { capabilities, links, excluded: capsOut } = await planCapabilities(tx, org, now, new Set(included.keys()), shown)
-  excluded.push(...dropped.map((c) => ({ type: 'capability', reason: c['status'] === 'draft' ? 'draft' : 'restricted' })), ...capsOut)
+  const sayable = caps.filter((c) => !mentionsHidden(hidden, [c['title'], c['scope']])), capRef = (c: Row | CapabilityEntry) => formatRef('id' in c ? c.id : c['capability_id'], c.revision)
+  const could = await planCapabilities(tx, org, now, new Set(included.keys()), sayable), late = could.capabilities.map(capRef).filter((ref) => isNew(shown?.capabilities.map(capRef), ref))
+  const { capabilities, links, excluded: capsOut } = late.length ? await planCapabilities(tx, org, now, new Set(included.keys()), sayable.filter((c) => !late.includes(capRef(c)))) : could
+  excluded.push(...dropped.map((c) => ({ type: 'capability', reason: c['status'] === 'draft' ? 'draft' : 'restricted' })), ...late.map(() => ({ type: 'capability', reason: NEW })),
+    ...caps.filter((c) => !sayable.includes(c)).map(() => ({ type: 'capability', reason: 'mentions_restricted' })), ...capsOut)
   const capRefs = new Set(capabilities.map((c) => formatRef(c.id, c.revision))), refs = new Set([...included.keys(), ...capRefs])
   const notes = await loadNotes(tx, org, refs)
-  const feedback = notes.feedback.filter((f) => !mentionsClosed(f['row']))
-  excluded.push(...notes.excluded, ...notes.feedback.filter((f) => !feedback.includes(f)).map(() => ({ type: 'feedback', reason: 'evidence_restricted' })))
+  const kept = (type: string, rows: Row[], reasonFor: (r: Row) => string | null): Row[] => rows.filter((r) => { const reason = reasonFor(r); if (reason) excluded.push({ type, reason }); return !reason })
+  const feedback = kept('feedback', notes.feedback, (f) => mentionsClosed(f['row']) ? 'evidence_restricted' : mentionsHidden(hidden, [f['row'].note, f['row'].counterexample]) ? 'mentions_restricted' : isNew(shown?.feedback, f['id']) ? NEW : null)
+  const reviews = kept('review', notes.reviews, (r) => isNew(shown?.reviews, r['id']) ? NEW : null)
+  excluded.push(...notes.excluded)
 
   const evidence = planEvidence(org, batches, [...included.values()], capRefs, permittedMetrics, scope)
   const frozen: Frozen = {
     scope: [scope.kinds ? `kinds:${[...scope.kinds].sort().join(',')}` : 'all', ...(scope.exclude?.length ? ['with_owner_exclusions'] : [])].join(';'),
     versions: [...included].map(([ref, v]) => ({ ref, status: v['status'] })), capabilities, links,
-    feedback: feedback.map((f) => f['id']), reviews: notes.reviews.map((r) => r['id']), evidence,
+    feedback: feedback.map((f) => f['id']), reviews: reviews.map((r) => r['id']), evidence,
     evidence_status: evidence.batches.length === 0 ? 'unavailable' : evidence.withheld.length ? 'partial' : 'complete',
     excluded: excluded.sort((a, b) => (`${a.reason} ${a.type}` < `${b.reason} ${b.type}` ? -1 : 1)),
   }
   const counts: Counts = {
-    versions: included.size, by_kind: tally([...included.values()].map((v) => v['kind'])), capabilities: capabilities.length, feedback: feedback.length, reviews: notes.reviews.length,
+    versions: included.size, by_kind: tally([...included.values()].map((v) => v['kind'])), capabilities: capabilities.length, feedback: feedback.length, reviews: reviews.length,
     batches: evidence.batches.length, withheld_batches: evidence.withheld.length, excluded: tally(excluded.map((e) => e.reason)), evidence_status: frozen.evidence_status,
   }
   return { frozen, counts, problems: await contentProblems(tx, contentRows([...included.values()], frozen, feedback.map((f) => f['row']))) }
@@ -108,9 +117,12 @@ export const contentRows = (versions: Row[], f: Pick<Frozen, 'capabilities' | 'e
   ...[...f.evidence.batches, ...f.evidence.withheld].map((b) => ({ ref: 'evidence', content: b })),
 ]
 
+const NEW = 'added_after_preview'
+const isNew = (shown: string[] | undefined, id: string): boolean => !!shown && !shown.includes(id)
+
 const splitCapabilities = (caps: Row[], person: string) => {
   const out = (c: Row) => c['status'] === 'draft' || (c['scope'] === 'restricted' && c['author_id'] !== person)
-  return { shown: caps.filter((c) => !out(c)), dropped: caps.filter(out) }
+  return { open: caps.filter((c) => !out(c)), dropped: caps.filter(out) }
 }
 
 /** Latest correction of every figure. Where finished pieces are listed, receipts decide how many were accepted, as in the business summary. */

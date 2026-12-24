@@ -118,3 +118,12 @@ test('the comparison notices a copy that does not match, and the tool never repl
   await query(adminUrl, `CREATE DATABASE ${name}`)
   try { const r = cli('rehearse', path, 'studio', 'user_mei'); assert.equal(r.status, 1); assert.match(r.stderr, /did not create/) } finally { await query(adminUrl, `DROP DATABASE ${name}`) }
 })
+
+test('reviews recorded before the upgrade keep their weight: an author\'s own hard failure no longer counts, everyone else\'s still does', async () => {
+  const url = await backup(), later = (await query(url, 'SELECT name FROM schema_migrations')).filter((r) => r.name >= '020').length
+  await migrate(url, 'down', later)
+  for (const [id, who, type, target, rev] of [['other', 'user_zhou', 'capability', 'subtitle-check', 1], ['author', 'user_lin', 'capability', 'subtitle-check', 1], ['part', 'user_mei', 'capability', 'subtitle-check', 2]])
+    await query(url, `INSERT INTO reviews(org_id,review_id,target_type,target_id,target_rev,sample_digest,rubric_ref,reviewer_id,reviewer_kind,independent,verdict,hard_failure,reasons) VALUES ('studio','${id}','${type}','${target}',${rev},'s','judgment@1','${who}','human',false,'fail',true,'x')`)
+  await migrate(url, 'up')
+  assert.deepEqual(await query(url, 'SELECT review_id, qualified FROM reviews ORDER BY review_id'), [{ review_id: 'author', qualified: false }, { review_id: 'other', qualified: true }, { review_id: 'part', qualified: false }])
+})

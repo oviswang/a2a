@@ -31,8 +31,9 @@ export async function contentProblems(tx: Tx, rows: { ref: string; content: unkn
  */
 export async function stopReason(tx: Tx, x: Row, now: Date): Promise<string | null> {
   // Locked so that a change of rights either lands before this check or waits until we are done.
-  const org = await tx.one('SELECT rights_epoch, exports_paused FROM orgs WHERE id=$1 FOR SHARE', [x['org_id']])
+  // Membership first, then the organization: the order in which a change of rights takes them.
   const m = await tx.one('SELECT status, epoch, permissions FROM memberships WHERE org_id=$1 AND user_id=$2 FOR SHARE', [x['org_id'], x['requested_by']])
+  const org = await tx.one('SELECT rights_epoch, exports_paused FROM orgs WHERE id=$1 FOR SHARE', [x['org_id']])
   if (m?.['status'] !== 'active' || m['epoch'] !== x['membership_epoch'] || !m['permissions'].includes('owner')) return 'requester_access_changed'
   if ((await tx.one('SELECT status FROM find_connection($1)', [x['connection_id']]))?.['status'] !== 'active') return 'connection_revoked'
   if (org!['rights_epoch'] !== x['rights_epoch']) return 'rights_changed'

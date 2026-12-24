@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { drainOutbox } from '#domain/worker.ts'
+import { separable } from '#domain/business/reuse.ts'
 import { rejects, type Session, type World } from '../harness.ts'
 import { complete, connect, deliver, EXPERIMENT, register, use, world, type Connector } from './business.kit.ts'
 
@@ -88,6 +89,9 @@ test('[C24] only distinct pieces, reused by others, independently reviewed and s
   await mei.call('record_result', { experiment_id: 'exp', opportunity_id: 'same-piece', outcome: 'passed', author_help: false, completed_at: w.clock.toISOString(), use_id: again.use_id })
   await use(people['r6']!)                                                                                 // reported a use, delivered nothing
   await people['r6']!.call('report_use', { ref: 'asset:skill@1', purpose: 'internal_review', task_alias: '只看了一遍' })
+  const zhou = await w.session('zhou', 'codex', 'studio')                                                  // reads and downloads it, and never reports a use
+  assert.equal((await zhou.call('get_version', { ref: SKILL })).ref, SKILL)
+  assert.ok((await zhou.call('request_download', { ref: SKILL })).content.length > 0)
   const feedback = await (await newYear(w)).call('get_my_contributions', { window: '2026-12' })
   assert.deepEqual(feedback.versions.find((v: any) => v.ref === SKILL).reuse, { status: 'disclosed', successful_reuses: 6 }, 'five first pieces and one second piece')
   assert.equal((await w.sql('SELECT distinct_reusers FROM contribution_snapshots WHERE asset_id=$1', ['skill']))[0].distinct_reusers, 5)
@@ -132,6 +136,49 @@ test('reusing a capability credits the authors of the versions it requires', asy
   for (const n of names.slice(0, 5)) await register(mei, n, { user: n, method: 'capability:subtitle-check@1' })
   for (const n of names.slice(0, 5)) await complete(w, c, people[n]!, mei, n, { ref: 'capability:subtitle-check@1' })
   assert.equal((await mine(await newYear(w))).reuse.successful_reuses, 5)
+})
+
+test('the numbers of one author cannot be subtracted to find a few people, and a repeated run adds none', async () => {
+  const { w, names, mei, c, people } = await team(7), shared = names.slice(0, 5)
+  for (const n of names) await register(mei, n, { user: n, method: shared.includes(n) ? 'capability:subtitle-check@1' : 'asset:skill@1' })
+  for (const n of shared) await complete(w, c, people[n]!, mei, n, { ref: 'capability:subtitle-check@1' })
+  await complete(w, c, people['r6']!, mei, 'r6')                                                           // only the skill, so skill@1 has one more
+  const numbers = async (s: Session) => ((await s.call('get_my_contributions')).versions as any[]).filter((v) => v.reuse.status === 'disclosed').map((v) => v.reuse.successful_reuses)
+  const lin = await newYear(w), shown = await numbers(lin), stored = await w.sql('SELECT * FROM contribution_snapshots ORDER BY asset_id, revision')
+  assert.equal(stored.find((r) => r.asset_id === 'skill').distinct_reusers, 6)
+  assert.ok(shown.length > 1); assert.deepEqual([...new Set(shown)], [5], 'only equal numbers side by side')
+  assert.equal((await mine(lin)).reuse.status, 'not_shown', '6 next to 5 would single out one person')
+
+  // A version that was not in the frozen month cannot join it later, next to numbers already read.
+  await w.sql(`DELETE FROM contribution_snapshots WHERE asset_id='skill'`)
+  await w.sql(`INSERT INTO outbox(org_id,topic,event_key,payload) VALUES ('studio','contributions.publish','again','{"month":"2026-12"}')`)
+  await drainOutbox(w.env)
+  assert.deepEqual(await w.sql('SELECT * FROM contribution_snapshots ORDER BY asset_id, revision'), stored.filter((r) => r.asset_id !== 'skill'))
+})
+
+test('counts are shown together only if every group they can isolate is large enough', () => {
+  const version = (pieces: Record<string, string[]>) => ({ deliveries: new Map(Object.entries(pieces).map(([p, who]) => [p, new Set(who)])) })
+  const many = (tag: string, n: number, who = tag) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`${tag}${i}`, [`${who}${i}`]]))
+  const a = version({ ...many('a', 5), ...many('b', 5), ...many('c', 5) }), b = version(many('b', 5)), c = version(many('c', 5))
+  assert.equal(separable([a, b, c], 5), true)
+  assert.equal(separable([version({ ...many('a', 5), extra: ['a0'] }), version(many('a', 5))], 5), false, 'one more piece by the same people is still one person')
+  assert.equal(separable([a, version({ ...many('b', 5), ...many('c', 4) })], 5), true)
+  // Each pair is fine by itself, but the first minus the other two leaves a single piece.
+  const all = version({ ...many('b', 5), ...many('c', 5), last: ['x'] })
+  assert.deepEqual([separable([all, b], 5), separable([all, c], 5), separable([all, b, c], 5)], [true, true, false])
+})
+
+test('trying out a version under review is not reuse', async () => {
+  const { w, names, mei, c, people } = await team(6)
+  await w.sql(`UPDATE asset_versions SET status='candidate', verified_at=NULL WHERE org_id='studio' AND asset_id='skill' AND revision=1`)
+  await w.sql(`INSERT INTO grants(org_id,grant_id,asset_id,revision,user_id,actions,purpose,created_by) SELECT 'studio','g-'||user_id,'skill',1,user_id,'{read,review}','review','user_mei' FROM memberships WHERE org_id='studio' AND alias LIKE 'r_'`)
+  for (const n of names.slice(0, 5)) await register(mei, n, { user: n })
+  for (const n of names.slice(0, 5)) await complete(w, c, people[n]!, mei, n, { purpose: 'internal_review' })
+  assert.deepEqual([...new Set((await w.sql('SELECT trial FROM uses')).map((u) => u.trial))], [true])
+  const [arm] = (await mei.call('pilot_summary', { experiment_id: 'exp' })).arms
+  assert.deepEqual([arm.reuse.passed, arm.proven_reuse.passed, arm.not_counted], [0, 0, { trial_use: 5 }])
+  await newYear(w)
+  assert.deepEqual(await w.sql('SELECT * FROM contribution_snapshots'), [])
 })
 
 test('practice data never becomes a contribution', async () => {

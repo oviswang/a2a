@@ -10,12 +10,14 @@ export type Decision = 'approve' | 'deny'
 
 export async function viewConfirmation(env: Env, userId: string, id: string) {
   return env.db.tx({ user: userId }, async (tx) => {
-    const c = await tx.one('SELECT id, org_id, action, preview, digest, status, expires_at, connection_id FROM confirmations WHERE id=$1', [id])
+    const c = await tx.one('SELECT id, org_id, action, preview, digest, status, expires_at, connection_id, rights_epoch FROM confirmations WHERE id=$1', [id])
     if (!c) return notFound()
     const conn = await tx.one('SELECT client_kind FROM connections WHERE id=$1', [c['connection_id']])
-    const org = c['org_id'] ? await tx.one('SELECT name FROM orgs WHERE id=$1', [c['org_id']]) : undefined
+    const org = c['org_id'] ? await tx.one('SELECT name, rights_epoch FROM orgs WHERE id=$1', [c['org_id']]) : undefined
+    // Rights narrowed since the preview was made: it may show what this person can no longer read.
+    const stale = !!c['org_id'] && c['rights_epoch'] !== org?.['rights_epoch']
     return { id, action: c['action'] as string, org: (org?.['name'] ?? null) as string | null, client: conn?.['client_kind'] as string,
-      preview: c['preview'] as Record<string, unknown> | null, digest: c['digest'] as string, status: c['status'] as string, expiresAt: c['expires_at'] as Date }
+      stale, preview: stale ? null : c['preview'] as Record<string, unknown> | null, digest: c['digest'] as string, status: c['status'] as string, expiresAt: c['expires_at'] as Date }
   })
 }
 

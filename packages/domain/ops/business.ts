@@ -1,13 +1,14 @@
 import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import type { JobHandler } from '#domain/worker.ts'
 import { fail, notFound } from '#core/errors.ts'
-import { digestOf, formatRef, newId, type Json } from '#core/util.ts'
+import { digestOf, formatRef, newId, sha256, type Json } from '#core/util.ts'
 import { accessParams } from '#domain/access.ts'
+import { recordLearning } from '#domain/evaluation/learning.ts'
 import { applyReceipt, CORE_FIELDS, FIELDS, linkUses, lockDeliveries, mappedProjects, purgeReceipts, storeEvent, sweepReceipts, usableConnector } from '../business/events.ts'
 import { MAX_CHARS, previewImport } from '../business/imports.ts'
 import { outcomeSummary, recordOutcome, type OutcomeInput, type SummaryInput } from '../business/batches.ts'
 import { isClosed, lastClosedMonth, publish, schedulePublication, tally } from '../business/reuse.ts'
-import { clean, keeperSees, method } from '../business/refs.ts'
+import { clean, keeperSees, method, methodString, seenInFull, trialMethod } from '../business/refs.ts'
 import { code, int, LABEL, label, methodRef, obj, orNull, REVISION, str, when } from '../business/schema.ts'
 
 const delivery = obj({ project: label, delivery_id: code, revision: REVISION }, ['project', 'delivery_id', 'revision'])
@@ -15,13 +16,14 @@ const KEEPERS = ['maintainer', 'owner'] as const
 interface Delivery { project: string; delivery_id: string; revision: number }
 
 /* ---------- uses and feedback ---------- */
+const TRIAL = 'internal_review'
 const reportUse = defineOp<{ ref: string; purpose: string; task_alias: string; env_id?: string; delivery?: Delivery }, unknown>({
   name: 'report_use', title: '登记采用', scope: 'org', write: true,
-  description: 'Call after the person decided to use one fixed version for a task. Returns use_id, needed later for feedback and results. Reading or recommending a version never creates a use. It proves only that this member reported a use: not that the work passed, nor that the version helped. If the person agrees, include the delivery so an approved business receipt can be matched to it.',
+  description: 'Call after the person decided to use one fixed version for a task. Returns use_id, needed later for feedback and results. Reading or recommending a version never creates a use. It proves only that this member reported a use: not that the work passed, nor that the version helped. If the person agrees, include the delivery so an approved business receipt can be matched to it. A version still under review is accepted only from someone asked to review it, with purpose internal_review; it is then marked as a trial and never counts as reuse.',
   input: obj({ ref: methodRef, purpose: { ...code, description: "Purpose code the version's license allows, for example internal_production or internal_review." }, task_alias: { ...str(80), description: 'Short neutral name for the task. No titles of private work, paths or text.' }, env_id: code, delivery }, ['ref', 'purpose', 'task_alias']),
   handler: async (ctx, i) => {
     clean({ purpose: i.purpose, task_alias: i.task_alias })
-    const m = await method(ctx, i.ref, 'usable', i.env_id)
+    const trial = i.purpose === TRIAL ? await trialMethod(ctx, i.ref, i.env_id) : null, m = trial ?? await method(ctx, i.ref, 'usable', i.env_id)
     if (i.env_id && !await ctx.tx.one('SELECT 1 FROM environments WHERE org_id=app_org() AND env_id=$1', [i.env_id])) notFound()
     const refused = await ctx.tx.one(`SELECT 1 FROM asset_versions v JOIN licenses l USING (org_id,license_id) WHERE v.org_id=app_org() AND NOT $4=ANY(l.purposes)
       AND (($1='asset' AND v.asset_id=$2 AND v.revision=$3) OR EXISTS (SELECT 1 FROM links k WHERE k.org_id=v.org_id AND k.src_type=$1 AND k.src_id=$2 AND k.src_rev=$3 AND k.requirement='required' AND k.dst_type='asset' AND k.dst_id=v.asset_id AND k.dst_rev=v.revision))`,
@@ -29,27 +31,62 @@ const reportUse = defineOp<{ ref: string; purpose: string; task_alias: string; e
     if (refused) fail('PRECONDITION', '许可不包含这个用途。')
     const id = newId('use'), d = i.delivery
     if (d) await lockDeliveries(ctx.tx, ctx.org.id)
-    await ctx.tx.run(`INSERT INTO uses(org_id,use_id,ref_type,ref_id,ref_rev,user_id,connection_id,client_kind,env_id,task_alias,purpose,project,delivery_id,delivery_revision,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
-      [ctx.org.id, id, m.type, m.id, m.revision, ctx.user.id, ctx.connection.id, ctx.connection.clientKind, i.env_id ?? null, i.task_alias, i.purpose, d?.project ?? null, d?.delivery_id ?? null, d?.revision ?? null, ctx.now])
+    await ctx.tx.run(`INSERT INTO uses(org_id,use_id,ref_type,ref_id,ref_rev,user_id,connection_id,client_kind,env_id,task_alias,purpose,project,delivery_id,delivery_revision,created_at,trial) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+      [ctx.org.id, id, m.type, m.id, m.revision, ctx.user.id, ctx.connection.id, ctx.connection.clientKind, i.env_id ?? null, i.task_alias, i.purpose, d?.project ?? null, d?.delivery_id ?? null, d?.revision ?? null, ctx.now, !!trial])
     if (d) await linkUses(ctx.tx, d)
     // Whether the delivery exists is not the caller's to learn by guessing ids.
-    return { use_id: id, ref: i.ref, delivery: d ? 'recorded' : 'not_given', verified: false, note: '已登记采用。是否合格以业务验收和独立评审为准。' }
+    return { use_id: id, ref: i.ref, delivery: d ? 'recorded' : 'not_given', verified: false, trial: !!trial, note: trial ? '已登记为试用。这个版本还没有批准，不计入复用。' : '已登记采用。是否合格以业务验收和独立评审为准。' }
   },
 })
 
-const giveFeedback = defineOp<{ use_id: string; note: string; counterexample?: Record<string, Json>; export_allowed?: boolean }, unknown>({
+const giveFeedback = defineOp<{ use_id: string; note: string; issue_type?: string; counterexample?: Record<string, Json>; export_allowed?: boolean }, unknown>({
   name: 'give_feedback', title: '反馈使用结果', scope: 'org', write: true,
-  description: "Attach a note, and if possible a reproducible counterexample, to one of the caller's own uses. Send only text the person chose to share. Returns feedback_id. Feedback changes nothing by itself: a fix still goes through a proposal and independent review.",
+  description: "Attach a note, and if possible a reproducible counterexample, to one of the caller's own uses. Send only text the person chose to share; maintainers who may see that version can read it, without the sender's name. A counterexample or an issue_type also opens or joins an issue, and issue_id is returned: my_feedback_receipts then shows what became of it. A plain note opens none. Feedback changes nothing by itself: a fix still goes through a proposal and independent review.",
   input: obj({ use_id: code, note: str(2000), export_allowed: { type: 'boolean', description: 'Only true if the person agreed this may leave the organization in an export. Default false.' },
+    issue_type: { type: 'string', pattern: '^[a-z0-9][a-z0-9_-]{0,59}$', description: 'Stable short code of the problem, e.g. boundary_false_positive. The same code on the same version is one issue. Leave out if unsure.' },
     counterexample: obj({ input: {}, expected: {}, observed: {} }, ['input', 'expected']) }, ['use_id', 'note']),
   handler: async (ctx, i) => {
     clean({ note: i.note, counterexample: i.counterexample })
     if (i.counterexample && JSON.stringify(i.counterexample).length > 8000) fail('INVALID', '反例过大，请只保留能复现问题的部分。')
-    if (!await ctx.tx.one('SELECT 1 FROM uses WHERE org_id=app_org() AND use_id=$1 AND user_id=$2', [i.use_id, ctx.user.id])) return notFound()
+    if (i.issue_type === 'conflict') fail('INVALID', '依据互相矛盾时，请提交修订建议并附上反例，由维护者判断。')
+    const u = await ctx.tx.one('SELECT * FROM uses WHERE org_id=app_org() AND use_id=$1 AND user_id=$2', [i.use_id, ctx.user.id])
+    if (!u) return notFound()
     const id = newId('fb')
     await ctx.tx.run('INSERT INTO feedback(org_id,feedback_id,use_id,note,counterexample,export_allowed,author_id,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
       [ctx.org.id, id, i.use_id, i.note, i.counterexample ?? null, i.export_allowed ?? false, ctx.user.id, ctx.now])
-    return { feedback_id: id, use_id: i.use_id, export_allowed: i.export_allowed ?? false }
+    // The issue refers to the feedback; the text stays in one place, and the use_id, which leads back to a person, stays out. Without a code nobody has said that two reports are the same problem.
+    const issue = i.counterexample || i.issue_type ? await recordLearning(ctx, { source: 'feedback', eventId: id, target: { type: u['ref_type'], id: u['ref_id'], revision: u['ref_rev'] }, envId: u['env_id'],
+      issueType: i.issue_type ?? 'counterexample', severity: 'normal', attemptAlias: `use-${sha256(i.use_id).slice(0, 16)}`, trait: i.issue_type ? undefined : id, evidence: { reproducer_ref: `feedback:${id}` } }) : null
+    return { feedback_id: id, use_id: i.use_id, export_allowed: i.export_allowed ?? false, issue_id: issue?.issue_id ?? null }
+  },
+})
+
+const encodeCursor = (at: unknown[]): string => Buffer.from(JSON.stringify(at)).toString('base64url')
+/** A place in a list, never a permission: every page is checked again. */
+function readCursor(cursor: string | undefined, length: number): unknown[] {
+  if (!cursor) return Array(length).fill(null)
+  try { const at: unknown = JSON.parse(Buffer.from(cursor, 'base64url').toString()); if (Array.isArray(at) && at.length === length) return at } catch { /* falls through */ }
+  return fail('INVALID', '分页游标无效。')
+}
+const listFeedback = defineOp<{ ref?: string; feedback_id?: string; cursor?: string; limit?: number }, unknown>({
+  name: 'list_feedback', title: '查看使用反馈', scope: 'org', allow: [...KEEPERS], write: false,
+  description: 'Maintainers read what people wrote about versions they used: the note, the counterexample if there is one, the environment and the issue it belongs to. Newest first. Covers only versions whose every required part the caller may see. Never says who wrote it. An empty list does not mean nobody had problems.',
+  input: obj({ ref: methodRef, feedback_id: code, cursor: str(400), limit: int(1, 100) }),
+  handler: async (ctx, i) => {
+    const limit = i.limit ?? 50, [at, after] = readCursor(i.cursor, 2)
+    if (at !== null && (typeof at !== 'string' || typeof after !== 'string' || Number.isNaN(Date.parse(at)))) fail('INVALID', '分页游标无效。')
+    const used = (await ctx.tx.rows(`SELECT DISTINCT u.ref_type||':'||u.ref_id||'@'||u.ref_rev AS ref FROM feedback f JOIN uses u USING (org_id,use_id) WHERE f.org_id=app_org()`)).map((r) => r['ref'])
+    const rows = await ctx.tx.rows(`SELECT f.*, f.created_at::text AS at_text, u.ref_type, u.ref_id, u.ref_rev, u.env_id, u.trial, e.issue_id, s.status AS issue_status FROM feedback f JOIN uses u USING (org_id,use_id)
+        LEFT JOIN learning_events e ON e.org_id=f.org_id AND e.source='feedback' AND e.event_id=f.feedback_id LEFT JOIN issues s ON s.org_id=e.org_id AND s.issue_id=e.issue_id
+      WHERE f.org_id=app_org() AND u.ref_type||':'||u.ref_id||'@'||u.ref_rev=ANY($1) AND ($2::text IS NULL OR u.ref_type||':'||u.ref_id||'@'||u.ref_rev=$2) AND ($3::text IS NULL OR f.feedback_id=$3)
+        AND ($4::timestamptz IS NULL OR (f.created_at,f.feedback_id)<($4,$5)) ORDER BY f.created_at DESC, f.feedback_id DESC LIMIT ${limit + 1}`,
+      [await seenInFull(ctx, used), i.ref ?? null, i.feedback_id ?? null, at, after])
+    const page = rows.slice(0, limit), last = page.at(-1)
+    return {
+      feedback: page.map((f) => ({ feedback_id: f['feedback_id'], ref: methodString(f['ref_type'], f['ref_id'], f['ref_rev']), env_id: f['env_id'], trial: f['trial'], note: f['note'], counterexample: f['counterexample'],
+        issue_id: f['issue_id'], issue_status: f['issue_status'], export_allowed: f['export_allowed'], created_at: f['created_at'].toISOString() })),
+      ...(rows.length > limit && last ? { next_cursor: encodeCursor([last['at_text'], last['feedback_id']]) } : {}),
+    }
   },
 })
 
@@ -83,7 +120,8 @@ const createConnector = defineOp<NewConnector, unknown>({
     await ctx.tx.run(`INSERT INTO connector_grants(org_id,connector_id,source,projects,fields,purpose,retention_days,valid_until,key_ref,approved_by,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
       [ctx.org.id, id, i.source, i.projects, i.fields, i.purpose, i.retention_days, new Date(i.valid_until), keyRef, ctx.user.id, ctx.now])
     await ctx.audit('connector.created', id)
-    return { connector_id: id, key_ref: keyRef, status: 'active', key_url: `${ctx.env.appOrigin}/connectors/${id}`, next: '请所有者打开 key_url 查看一次签名密钥，并填入业务系统。' }
+    const auto = (await ctx.tx.one('SELECT auto_archive FROM orgs WHERE id=app_org()'))!['auto_archive']
+    return { connector_id: id, key_ref: keyRef, status: 'active', key_url: `${ctx.env.appOrigin}/connectors/${id}`, next: '请所有者打开 key_url 查看一次签名密钥，并填入业务系统。' + (auto ? '' : '组织还没有开启自动归档，收到的记录会先等待，不计入任何结果。') }
   },
 })
 
@@ -120,9 +158,10 @@ const setConnectorState = defineOp<{ connector_id: string; action: 'pause' | 're
 
 const listConnectors = defineOp<object, unknown>({
   name: 'list_connectors', title: '查看业务连接', scope: 'org', allow: [...KEEPERS], write: false,
-  description: 'What each approved business connection may send, until when, and how many events wait or conflict. Never returns signing keys.',
+  description: 'What each approved business connection may send, until when, and how many events wait or conflict. While auto_archive is false, received events wait and count nowhere until an owner turns it on or a maintainer imports them. Never returns signing keys.',
   input: obj({}),
   handler: async (ctx) => ({
+    auto_archive: (await ctx.tx.one('SELECT auto_archive FROM orgs WHERE id=app_org()'))!['auto_archive'],
     connectors: (await ctx.tx.rows(`SELECT c.*, (SELECT count(*) FROM receipt_events e WHERE e.org_id=c.org_id AND e.connector_id=c.connector_id AND e.state='received') AS waiting,
         (SELECT count(*) FROM delivery_current d WHERE d.org_id=c.org_id AND d.connector_id=c.connector_id AND d.conflicted) AS conflicts
       FROM connector_grants c WHERE c.org_id=app_org() ORDER BY c.created_at, c.connector_id`)).map((c) => ({
@@ -137,9 +176,7 @@ const getDeliveries = defineOp<{ project?: string; delivery_id?: string; cursor?
   description: "Current state of deliveries received from approved business systems. With delivery_id, also every recorded event in order. 'methods' lists versions only when a member reported the use and it matches the same project, delivery and revision; otherwise it is 'unknown'. Accepted work does not prove which method was used or that it helped. Never says who did the work.",
   input: obj({ project: label, delivery_id: code, cursor: str(400), limit: int(1, 100) }),
   handler: async (ctx, i) => {
-    const limit = i.limit ?? 50
-    let after: unknown[] = [null, null, null, null]
-    if (i.cursor) try { after = JSON.parse(Buffer.from(i.cursor, 'base64url').toString()); if (!Array.isArray(after) || after.length !== 4) throw 0 } catch { fail('INVALID', '分页游标无效。') }
+    const limit = i.limit ?? 50, after = readCursor(i.cursor, 4)
     const rows = await ctx.tx.rows(`SELECT d.*, g.source, (SELECT array_agg(DISTINCT u.ref_type||':'||u.ref_id||'@'||u.ref_rev) FROM use_delivery_links l JOIN uses u USING (org_id,use_id)
         WHERE l.org_id=d.org_id AND l.connector_id=d.connector_id AND l.project=d.project AND l.delivery_id=d.delivery_id AND l.revision=d.revision AND ${keeperSees('u.ref_type', 'u.ref_id', 'u.ref_rev')}) AS methods
       FROM delivery_current d JOIN connector_grants g USING (org_id,connector_id)
@@ -153,7 +190,7 @@ const getDeliveries = defineOp<{ project?: string; delivery_id?: string; cursor?
       deliveries: page.map((d) => ({ project: d['project'], delivery_id: d['delivery_id'], revision: d['revision'], source: d['source'], source_revision: d['source_revision'],
         status: d['conflicted'] ? 'conflict' : d['status'], review_ref: d['review_ref'], metrics: d['metrics'], methods: d['methods'] ?? 'unknown' })),
       ...(history && { history: history.map((e) => ({ receipt_id: e['receipt_id'], state: e['state'], received_at: e['received_at'].toISOString(), project: e['payload'].project, revision: e['payload'].revision, source_revision: e['payload'].source_revision, status: e['payload'].status })) }),
-      ...(rows.length > limit && last ? { next_cursor: Buffer.from(JSON.stringify([last['project'], last['delivery_id'], last['revision'], last['connector_id']])).toString('base64url') } : {}),
+      ...(rows.length > limit && last ? { next_cursor: encodeCursor([last['project'], last['delivery_id'], last['revision'], last['connector_id']]) } : {}),
     }
   },
 })
@@ -175,16 +212,21 @@ const importPreview = defineOp<{ connector_id: string; format: 'csv' | 'json'; c
 })
 
 async function pendingImport(ctx: Ctx, id: string) {
-  const r = await ctx.tx.one('SELECT * FROM imports WHERE org_id=app_org() AND import_id=$1 AND created_by=$2 FOR UPDATE', [id, ctx.user.id])
-  if (!r) return notFound()
-  if (r['status'] === 'committed') fail('CONFLICT', '这次导入已经完成。')
-  if (r['status'] !== 'previewed' || r['expires_at'] <= ctx.now) fail('PRECONDITION', '预检已过期，请重新上传。')
-  if (!r['rows']) fail('NOT_READY', '文件有错误或没有可导入的记录，未写入任何内容。')
-  return { row: r, connector: await usableConnector(ctx.tx, r['connector_id'], ctx.now) }
+  const load = async (lock = '') => {
+    const r = await ctx.tx.one(`SELECT * FROM imports WHERE org_id=app_org() AND import_id=$1 AND created_by=$2 ${lock}`, [id, ctx.user.id])
+    if (!r) return notFound()
+    if (r['status'] === 'committed') fail('CONFLICT', '这次导入已经完成。')
+    if (r['status'] !== 'previewed' || r['expires_at'] <= ctx.now) fail('PRECONDITION', '预检已过期，请重新上传。')
+    if (!r['rows']) fail('NOT_READY', '文件有错误或没有可导入的记录，未写入任何内容。')
+    return r
+  }
+  // The connector is locked before the import, in the order revoking takes them, so that revoking never deadlocks with this.
+  const connector = await usableConnector(ctx.tx, (await load())['connector_id'], ctx.now)
+  return { row: await load('FOR UPDATE'), connector }
 }
 const importCommit = defineOp<{ import_id: string }, unknown>({
   name: 'import_commit', title: '确认导入业务文件', scope: 'org', allow: [...KEEPERS], write: true, sensitive: true, httpOnly: true,
-  description: 'Writes a previewed file after the person confirms it. All rows or none, under the same rules as live events. Returns how many receipts were stored; they are applied shortly after.',
+  description: 'Writes a previewed file after the person confirms it. All rows or none, under the same rules as live events. Returns how many receipts were stored; they are applied shortly after, also where automatic archiving is off.',
   input: obj({ import_id: code }, ['import_id']),
   confirm: async (ctx, i) => {
     const { row, connector } = await pendingImport(ctx, i.import_id)
@@ -195,7 +237,7 @@ const importCommit = defineOp<{ import_id: string }, unknown>({
     let stored = 0, duplicate = 0
     for (const e of row['rows']) {
       if (!Object.values(mappedProjects(connector)).includes(e.payload.project)) fail('PRECONDITION', '项目授权已变化，请重新预检。')
-      const s = await storeEvent(ctx.tx, connector, e, ctx.now) ?? fail('CONFLICT', '有事件编号在预检后被用于不同内容，未写入任何内容。')
+      const s = await storeEvent(ctx.tx, connector, e, ctx.now, true) ?? fail('CONFLICT', '有事件编号在预检后被用于不同内容，未写入任何内容。')
       if (s.fresh) stored++; else duplicate++
     }
     await ctx.tx.run(`UPDATE imports SET status='committed', rows=NULL WHERE org_id=app_org() AND import_id=$1`, [i.import_id])
@@ -220,7 +262,7 @@ const recordOutcomeOp = defineOp<OutcomeInput, unknown>({
 })
 const outcomeSummaryOp = defineOp<SummaryInput, unknown>({
   name: 'outcome_summary', title: '查看批次成本', scope: 'org', allow: [...KEEPERS], write: false,
-  description: 'Cost per accepted piece, by method, within groups that share currency, window, definition, market and cohort. Different groups are never merged. With no accepted piece the cost is null and total spending is still shown. Pass as_of to reproduce an earlier report. Shows observed figures only; a difference between batches does not show what caused it.',
+  description: 'Cost per accepted piece, by method, within groups that share currency, window, definition, market and cohort. Different groups are never merged. A piece listed in several batches counts once, while its costs add up. With no accepted piece the cost is null and total spending is still shown. Pass as_of to reproduce an earlier report. Shows observed figures only; a difference between batches does not show what caused it.',
   input: obj({ source: code, method: methodRef, currency: str(3, { pattern: '^[A-Z]{3}$' }), market: label, definition: code, as_of: when }),
   handler: outcomeSummary,
 })
@@ -267,7 +309,7 @@ const setContributionPreferences = defineOp<{ notices: boolean }, unknown>({
   },
 })
 
-export const businessOps: Op[] = [reportUse, giveFeedback, createConnector, setConnectorState, listConnectors, getDeliveries, importPreview, importCommit, recordOutcomeOp, outcomeSummaryOp, getMyContributions, setContributionPreferences]
+export const businessOps: Op[] = [reportUse, giveFeedback, listFeedback, createConnector, setConnectorState, listConnectors, getDeliveries, importPreview, importCommit, recordOutcomeOp, outcomeSummaryOp, getMyContributions, setContributionPreferences]
 export const businessJobs: Record<string, JobHandler> = {
   'receipt.apply': async (j) => { if (await applyReceipt(j.tx, j.org, j.payload.receipt_id, j.now) === 'applied') await schedulePublication(j.tx, j.org, j.now) },
   'receipts.sweep': async (j) => { await sweepReceipts(j.tx, j.org, j.now); await schedulePublication(j.tx, j.org, j.now) },

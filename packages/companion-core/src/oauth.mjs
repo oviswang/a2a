@@ -5,10 +5,13 @@
 import http from 'node:http'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { sha256url } from './state.mjs'
-import { serviceUrl } from './egress.mjs'
+import { Egress, serviceUrl } from './egress.mjs'
 
 // Without a2a:session the person picks one fixed org while signing in, and the service treats it as restricted.
 export const SCOPE = { session: 'a2a a2a:session', single_org: 'a2a' }
+export const FILE = { session: 'tokens', single_org: 'tokens-single-org' }
+/** Another window signed in again, possibly for another org or as someone else. */
+export class LoginChanged extends Error { constructor() { super('login changed'); this.code = 'LOGIN_CHANGED' } }
 export class LoginRequired extends Error { constructor() { super('login required'); this.code = 'LOGIN_REQUIRED' } }
 const secret = () => randomBytes(32).toString('base64url')
 const form = (o) => ({ method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' }, body: new URLSearchParams(o).toString() })
@@ -18,7 +21,7 @@ export class Login {
   #flow = null
   constructor({ state, egress, mode = 'session', name = 'A2A Companion' }) {
     this.state = state; this.egress = egress; this.mode = mode; this.name = name
-    this.file = mode === 'session' ? 'tokens' : 'tokens-single-org'
+    this.file = FILE[mode]
   }
   get tokens() { const t = this.state.read(this.file); return t?.resource === this.egress.resource.href ? t : null }
   save(t) { this.state.write(this.file, t) }
@@ -102,15 +105,29 @@ export class Login {
       return this.tokens.access_token
     })
   }
-  /** Ends this client's authorization. Local copies go first, whether or not the service answers. */
+  cancel() { this.#flow?.cancel() }
+  /** Ends this client's authorization. Local copies go first. @returns {Promise<boolean>} whether the service knows */
   async logout() {
-    this.#flow?.cancel()
+    this.cancel()
     const t = this.tokens
     this.state.remove(this.file)
-    await this.#revoke(t)
+    return this.#revoke(t)
   }
   async #revoke(t) {
-    if (!t?.refresh_token || !t.revocation_endpoint) return
-    await this.egress.send(t.revocation_endpoint, form({ token: t.refresh_token, token_type_hint: 'refresh_token', client_id: t.client_id }), { what: '撤销授权' }).catch(() => {})
+    if (!t?.refresh_token || !t.revocation_endpoint) return false
+    return this.egress.send(t.revocation_endpoint, form({ token: t.refresh_token, token_type_hint: 'refresh_token', client_id: t.client_id }), { what: '撤销授权' }).then((r) => r.status === 200, () => false)
   }
+}
+
+/** Signs out both kinds of login kept in one directory, then empties it. @returns {Promise<boolean>} whether the service knows */
+export async function wipe(state, { egress, keepDrafts = false } = {}) {
+  let told = true
+  for (const mode of ['session', 'single_org']) {
+    const t = state.read(FILE[mode])
+    if (!t) continue
+    const reach = egress?.resource.href === t.resource ? egress : new Egress({ resource: t.resource, timeoutMs: 5000 })
+    told = await new Login({ state, egress: reach, mode }).logout() && told
+  }
+  state.purge({ keepDrafts })
+  return told
 }

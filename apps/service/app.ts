@@ -5,14 +5,16 @@ import { newId } from '#core/util.ts'
 import { allOps } from '#domain/registry.ts'
 import { apiRoutes } from './api.ts'
 import type { ServiceConfig } from './config.ts'
-import { Limiter } from './limits.ts'
+import { Limiter, watchRefusals } from './limits.ts'
 import { mcpHandler, methodNotAllowed } from './mcp.ts'
-import { authenticator, createProvider, oauthRoutes, protectedResourceMetadata } from './oauth.ts'
-import { HttpError, sendError, toAppError, tooMany } from './respond.ts'
+import { authenticator, createProvider, oauthRoutes, protectedResourceMetadata, type Caller } from './oauth.ts'
+import { HttpError, refuseDeep, sendError, toAppError, tooMany } from './respond.ts'
+import { UsageMeter } from './usage.ts'
 import { csp, webRoutes } from './web.ts'
 
 /** Everything the service answers over HTTP. `env.appOrigin` must equal `config.appOrigin`. */
-export function createApp(env: Env, config: ServiceConfig, ops: readonly Op[] = allOps): Express {
+export function createApp(base: Env, config: ServiceConfig, ops: readonly Op[] = allOps, usage = new UsageMeter(base)): Express {
+  const env = watchRefusals(base)
   if (env.appOrigin !== config.appOrigin) throw new Error('env.appOrigin and config.appOrigin differ')
   const app = express(), provider = createProvider(env, config), authenticate = authenticator(env, provider, config), limiter = new Limiter()
   const origin = new URL(config.appOrigin), hosts = new Set([origin.host, new URL(config.mcpResource).host])
@@ -50,19 +52,28 @@ export function createApp(env: Env, config: ServiceConfig, ops: readonly Op[] = 
   app.get(['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp'], (_req, res) => { res.json(protectedResourceMetadata(config)) })
   app.use(...oauthRoutes(provider))
 
-  const caller = async (req: Request) => {
+  const charge = (c: Caller, n = 1) => {
+    const wait = limiter.hit(`conn:${c.principal.connectionId}`, config.limits.connection, undefined, n) || (c.org ? limiter.hit(`org:${c.org}`, config.limits.org, undefined, n) : 0)
+    if (wait) throw tooMany(wait)
+    if (c.org) usage.add(c.org, n)
+  }
+  const caller = async (req: Request): Promise<Caller> => {
     const from = req.get('origin')
     if (from !== undefined && from !== config.appOrigin) throw new AppError('FORBIDDEN', '不接受来自其他网站的请求。')
     const c = await authenticate(req)
-    const wait = limiter.hit(`conn:${c.principal.connectionId}`, config.limits.connection) || (c.org ? limiter.hit(`org:${c.org}`, config.limits.org) : 0)
-    if (wait) throw tooMany(wait)
-    return c.principal
+    charge(c)
+    return c
   }
   const mcp = mcpHandler(env, ops), json = express.json({ limit: '1mb' })
-  app.post('/mcp', async (req, res, next) => { res.locals['principal'] = await caller(req); next() }, json, (req, res) => mcp(req, res, res.locals['principal']))
+  app.post('/mcp', async (req, res, next) => { res.locals['caller'] = await caller(req); next() }, json, refuseDeep, (req, res) => {
+    const c = res.locals['caller'] as Caller
+    if (Array.isArray(req.body) && req.body.length > 1) charge(c, req.body.length - 1)      // every message of a batch counts
+    return mcp(req, res, c.principal)
+  })
   app.all('/mcp', async (req, _res, next) => { await caller(req); next() }, methodNotAllowed)
-  app.use(apiRoutes(env, config, ops, caller, (id, ip) => {
-    const wait = limiter.hit(`events:${id}`, config.limits.connection) || limiter.hit(`events-ip:${ip}`, config.limits.connection); if (wait) throw tooMany(wait)
+  app.use(apiRoutes(env, config, ops, async (req) => (await caller(req)).principal, {
+    arrived: (id, ip) => { const wait = limiter.hit(`events-ip:${ip}`, config.limits.connection) || limiter.full(`events:${id}`, config.limits.connection); if (wait) throw tooMany(wait) },
+    verified: (id) => { limiter.hit(`events:${id}`, config.limits.connection) },
   }))
   app.use(webRoutes(env, provider, config))
 

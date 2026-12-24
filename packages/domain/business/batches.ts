@@ -1,6 +1,6 @@
 /** Batch observations: append-only integers in, exact ratios out. */
 import type { Ctx } from '#core/types.ts'
-import type { Row } from '#core/db.ts'
+import type { Row, Tx } from '#core/db.ts'
 import { fail } from '#core/errors.ts'
 import { digestOf } from '#core/util.ts'
 import { accessParams, rightsNarrowed } from '#domain/access.ts'
@@ -88,6 +88,19 @@ async function batchesAt(ctx: Ctx, i: SummaryInput, asOf: Date): Promise<Row[]> 
     [...accessParams(ctx), asOf, i.source ?? null, i.method ?? null, i.currency ?? null, i.market ?? null, i.definition ?? null])
 }
 
+/**
+ * Each listed piece once, however many of these batches or revisions list it. Its latest listed
+ * revision decides. Takes rows of batchesAt, or any rows with source, batch_id and revision.
+ */
+export async function distinctPieces(tx: Tx, asOf: Date, batches: Row[]): Promise<{ submitted: number; accepted: number; unknown: number }> {
+  return (await tx.one(`WITH ${deliveryStates('$1')},
+    pieces AS (SELECT DISTINCT ON (d.project, d.delivery_id) d.* FROM unnest($2::text[],$3::text[],$4::int[]) AS b(source,batch_id,revision)
+      JOIN batch_deliveries d ON d.org_id=app_org() AND d.source=b.source AND d.batch_id=b.batch_id AND d.revision=b.revision ORDER BY d.project, d.delivery_id, d.delivery_revision DESC)
+    SELECT count(*) AS submitted, count(*) FILTER (WHERE s.status='accepted') AS accepted, count(*) FILTER (WHERE s.status IS NULL OR s.status='conflict') AS unknown
+    FROM pieces p LEFT JOIN state s ON s.project=p.project AND s.delivery_id=p.delivery_id AND s.revision=p.delivery_revision`,
+    [asOf, batches.map((b) => b['source']), batches.map((b) => b['batch_id']), batches.map((b) => b['revision'])])) as { submitted: number; accepted: number; unknown: number }
+}
+
 const DIMENSIONS = ['currency', 'window', 'definition', 'market', 'cohort', 'synthetic'] as const
 const WORDS: Record<string, string> = { currency: '币种', window: '窗口', definition: '口径', market: '市场', cohort: '样本条件', synthetic: '演示与真实数据' }
 
@@ -104,30 +117,47 @@ export async function outcomeSummary(ctx: Ctx, i: SummaryInput) {
     g.methods.set(ref, [...g.methods.get(ref) ?? [], b]); groups.set(id, g)
   }
   const list = [...groups.values()], differs = DIMENSIONS.filter((d) => new Set(list.map((g) => digestOf(g.key[d]))).size > 1)
+  const out: Record<string, unknown>[] = []
+  for (const g of list) {
+    const methods = []
+    for (const [ref, bs] of g.methods) methods.push({ method: ref, ...await total(ctx.tx, asOf, bs, String(g.key['currency'])) })
+    out.push({ ...g.key, methods })
+  }
   return {
-    kind: 'observation', as_of: asOf.toISOString(), limits: LIMITS,
-    groups: list.map((g) => ({ ...g.key, methods: [...g.methods].map(([ref, bs]) => ({ method: ref, ...total(bs, String(g.key['currency'])) })) })),
+    kind: 'observation', as_of: asOf.toISOString(), limits: LIMITS, groups: out,
     comparable: list.length < 2, differs_in: differs,
     ...(differs.length ? { comparison_note: `${differs.map((d) => WORDS[d]).join('、')}不同，不可比，未合并。` } : {}),
   }
 }
 
-/** Adds batches that share every comparison dimension. One unknown makes the sum unknown, and is counted. */
-function total(batches: Row[], currency: string) {
+/**
+ * Adds batches that share every comparison dimension. One unknown makes the sum unknown, and is
+ * counted. Spending adds up; a piece worked on in two batches is still one piece.
+ */
+async function total(tx: Tx, asOf: Date, batches: Row[], currency: string) {
   const eff = batches.map((b) => {
     const receipts = b['listed'] > 0
     return { submitted: b['submitted'], accepted: receipts ? (b['unknown'] > 0 ? null : b['passed']) : b['accepted'], total_minor: b['total_minor'], rework_min: b['rework_min'], receipts, reported: b['accepted'], b }
   })
   const sum = (k: Metric): number | null => eff.some((e) => e[k] === null) ? null : eff.reduce((a, e) => a + e[k], 0)
-  const known = eff.reduce((a, e) => a + (e.total_minor ?? 0), 0), accepted = sum('accepted'), money = sum('total_minor'), submitted = sum('submitted')
+  const listed = batches.filter((b) => b['listed'] > 0), pieces = listed.length > 1 ? await distinctPieces(tx, asOf, listed) : null
+  const repeated = pieces ? listed.reduce((a, b) => a + b['listed'], 0) - pieces.submitted : 0, unlisted = batches.length - listed.length
+  /** The distinct pieces, plus what batches without a list reported. */
+  const once = (k: 'submitted' | 'accepted'): number | null => {
+    if (!pieces) return sum(k)
+    const rest = eff.filter((e) => !e.receipts)
+    return k === 'accepted' && pieces.unknown > 0 || rest.some((e) => e[k] === null) ? null : rest.reduce((a, e) => a + e[k], pieces[k])
+  }
+  const known = eff.reduce((a, e) => a + (e.total_minor ?? 0), 0), accepted = once('accepted'), money = sum('total_minor'), submitted = once('submitted')
   return {
-    submitted, accepted, total_minor: money, known_total_minor: known, rework_min: sum('rework_min'),
+    submitted, accepted, repeated_pieces: repeated, total_minor: money, known_total_minor: known, rework_min: sum('rework_min'),
     cost_per_accepted: accepted && money !== null ? perUnit(money, accepted, currency) : null,
     ...(accepted && money !== null ? {} : { cost_unavailable_because: money === null ? 'total_cost_unknown' : accepted === 0 ? 'no_accepted_pieces' : 'accepted_unknown' }),
     acceptance: accepted !== null && submitted ? { numerator: accepted, denominator: submitted, rate: accepted / submitted } : null,
     unknown_batches: eff.filter((e) => METRICS.some((k) => e[k] === null)).length,
     batches: eff.map((e) => ({ source: e.b['source'], batch: e.b['batch_id'], revision: e.b['revision'], submitted: e.submitted, accepted: e.accepted, total_minor: e.total_minor,
       accepted_from: e.receipts ? 'receipts' : 'reported', ...(e.receipts ? { reported_accepted: e.reported, deliveries_without_final_receipt: e.b['unknown'] } : {}) })),
-    notes: ['总成本已含失败、返工和人工，返工分钟只供查看，不再相加。'],
+    notes: ['总成本已含失败、返工和人工，返工分钟只供查看，不再相加。', ...(repeated ? [`有 ${repeated} 件成品在多个批次里重复出现，只计一次，成本照常相加。`] : []),
+      ...(batches.length > 1 && unlisted ? [`有 ${unlisted} 个批次没有列出成品，无法核对是否重复。`] : [])],
   }
 }

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { rejects, type World } from '../harness.ts'
 import { estimateTokens } from '#domain/assets/find.ts'
+import { drainOutbox } from '#domain/worker.ts'
 import { accept, applicability, complete, markVerified, share, submit, traces, world } from './assets-fixtures.ts'
 
 interface Seeded { id: string; revision?: number; title: string; org?: string; owner?: string; scope?: string; license?: string; payload?: object; a?: object; at?: string; kind?: string }
@@ -134,7 +135,7 @@ test('suggestions need the org switch or an explicit request, and follow default
 
 test('[C15] an ordinary new version only shows a difference while the task keeps its version; revoking the license blocks it at once', async () => {
   const w = await world(), zhou = await w.session('zhou', 'codex', 'studio'), mei = await w.session('mei', 'codex', 'studio')
-  await mei.call('manage_license', { action: 'create', license_id: 'project-x', label: 'project x', purposes: ['internal_production'], can_read: true })
+  await mei.confirmed('manage_license', { action: 'create', license_id: 'project-x', label: 'project x', purposes: ['internal_production'], can_read: true })
   const a = { ...applicability, task_kinds: ['colour_check'] }
   await put(w, { id: 'method', title: '方法', license: 'project-x', a })
   const poll = () => zhou.call('suggest_assets', { task_kind: 'colour_check', explicit: true, in_progress_ref: 'method@1' })
@@ -195,6 +196,24 @@ test('[D01] contradicting specifications: both sources and dates are shown side 
   // Different scope, dates or conditions are not a contradiction.
   for (const input of [spec('规格丙', '丙', '2026-12-15T00:00:00Z', '帧率二十四', { ...only, payload: { source: '丙', valid_from: '2026-12-15T00:00:00Z', scope: '横屏样片' } }), spec('规格丁', '丁', '2026-12-15T00:00:00Z', '帧率二十四', { applicability: { ...only.applicability, markets: ['elsewhere'] } })])
     assert.deepEqual((await accept(mei, (await submit(lin, input)).submission_id)).conflicts, [])
+})
+
+test('approving a newer fact marks what rests on the old one for another look, and leaves it usable', async () => {
+  const w = await world(), lin = await w.session('lin', 'claude_code', 'studio'), zhou = await w.session('zhou', 'codex', 'studio'), mei = await w.session('mei', 'codex', 'studio')
+  await put(w, { id: 'export-method', title: '导出方法', a: { ...applicability, task_kinds: ['export'] } })
+  await w.sql(`INSERT INTO links(org_id,link_id,src_type,src_id,src_rev,dst_type,dst_id,dst_rev,relation,requirement,basis,created_by) VALUES ('studio','dep','asset','export-method',1,'asset','knowledge',1,'depends_on','required','t','user_mei')`)
+  const state = async () => { await drainOutbox(w.env); const { cards } = await zhou.call('suggest_assets', { task_kind: 'export', explicit: true }); return [cards.map((c: any) => c.ref), cards[0].limits.filter((l: string) => l.includes('待复核')), (await mei.call('list_affected', {})).recorded.filter((r: any) => r.cause === 'superseded').map((r: any) => [r.ref, r.cause_ref])] }
+  const before = await state()
+  assert.deepEqual(before, [['export-method@1'], [], []])
+  const { ref } = await accept(mei, (await submit(lin, share('knowledge', { asset_id: 'knowledge', base_revision: 1, title: '规格第二版' }))).submission_id)
+  assert.deepEqual([ref, await state()], ['knowledge@2', before], 'a candidate nobody approved marks nothing')
+  // Under the service's own role, as every operation that approves a version runs.
+  await w.env.db.tx({ user: 'user_mei', org: 'studio' }, (tx) => tx.run(`UPDATE asset_versions SET status='verified', verified_at=now() WHERE org_id='studio' AND asset_id='knowledge' AND revision=2`))
+  const [cards, notes, marked] = await state()
+  assert.deepEqual([cards, notes], [['export-method@1'], ['依据 knowledge@1 已有新版本 knowledge@2，待复核']])
+  assert(marked.some((m: string[]) => m[0] === 'asset:export-method@1' && m[1] === 'asset:knowledge@1'))
+  assert(marked.some((m: string[]) => m[0]!.startsWith('capability:')), 'capabilities that require it are marked too')
+  assert(!marked.some((m: string[]) => m[0]!.startsWith('asset:knowledge')))
 })
 
 test('two contradicting facts accepted at the same moment still find each other', async () => {

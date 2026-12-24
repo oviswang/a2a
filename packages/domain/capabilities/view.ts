@@ -3,15 +3,18 @@ import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { formatRef } from '#core/util.ts'
-import { accessParams, isKeeper, type Node } from '#domain/access.ts'
+import { accessParams, isKeeper, outdated, type Node } from '#domain/access.ts'
+import { readCursor, writeCursor } from '#domain/assets/common.ts'
+import { termsOf } from '#domain/assets/find.ts'
 import { capabilityVersion, nodeParams, NODES, visibleVersion } from './graph.ts'
 import { opinionsFor, requireEnv } from './reviews.ts'
 import { LABEL, stateOf, type Applicability, type Status } from './state.ts'
 
-export interface CapabilityQuery { capability_id?: string; revision?: number; task_kind?: string; language?: string; market?: string; env_id?: string }
-const MAX_ITEMS = 20
+export interface CapabilityQuery { capability_id?: string; revision?: number; task_kind?: string; language?: string; market?: string; env_id?: string; query?: string; cursor?: string; limit?: number }
 
-export async function findCapabilities(ctx: Ctx, q: CapabilityQuery) {
+/** Recommended in this environment, then fewest conditions outside what was proven, then newest approval, then id. Every page is worked out again, so a cursor carries a place and never a permission. */
+export async function findCapabilities(ctx: Ctx, { cursor, limit = 20, ...q }: CapabilityQuery) {
+  const after = readCursor(ctx, ['get_capability', q], cursor, 4) as Rank | null
   if (q.revision && !q.capability_id) return fail('INVALID', '指定版本时要同时写明能力编号。')
   await requireEnv(ctx, q.env_id)
   if (q.capability_id) {
@@ -19,17 +22,22 @@ export async function findCapabilities(ctx: Ctx, q: CapabilityQuery) {
     if (!v) return notFound()
     return { items: [await view(ctx, v, q, true)] }
   }
-  const ids = await ctx.tx.rows('SELECT capability_id FROM capabilities WHERE org_id=app_org() ORDER BY capability_id')
-  const items: { v: Row; item: Awaited<ReturnType<typeof view>> }[] = []
+  const terms = termsOf(q.query ?? '')
+  if (q.query !== undefined && !terms.length) return { items: [] }
+  const ids = await ctx.tx.rows('SELECT capability_id FROM capabilities WHERE org_id=app_org() ORDER BY capability_id'), found: { rank: Rank; item: Awaited<ReturnType<typeof view>> }[] = []
   for (const { capability_id: id } of ids) {
     const v = await currentVersion(ctx, id, q)
     if (!v || (q.task_kind && !(v['applicability']?.task_kinds ?? []).map((t: string) => t.toLowerCase()).includes(q.task_kind.toLowerCase()))) continue
-    items.push({ v, item: await view(ctx, v, q, false) })
+    const words = [id, v['title'], v['scope'], ...(v['applicability']?.task_kinds ?? [])].join(' ').toLowerCase()
+    if (terms.length && !terms.some((t) => words.includes(t))) continue
+    const item = await view(ctx, v, q, false)
+    found.push({ item, rank: [item.recommendation.recommended ? 0 : 1, item.recommendation.outside.length, -(v['verified_at']?.getTime() ?? 0), id] })
   }
-  const rank = ({ v, item }: (typeof items)[number]) => [item.recommendation.recommended ? 0 : 1, item.recommendation.outside.length, -(v['verified_at']?.getTime() ?? 0)] as const
-  items.sort((a, b) => { const x = rank(a), y = rank(b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2] || (a.item.capability_id < b.item.capability_id ? -1 : 1) })
-  return { items: items.slice(0, MAX_ITEMS).map((x) => x.item), ...(items.length ? {} : { message: '当前组织里没有匹配的能力。' }) }
+  const rest = found.sort((a, b) => order(a.rank, b.rank)).filter((x) => !after || order(x.rank, after) > 0), page = rest.slice(0, limit)
+  return { items: page.map((x) => x.item), ...(rest.length > limit ? { next_cursor: writeCursor(ctx, ['get_capability', q], page.at(-1)!.rank) } : {}) }
 }
+type Rank = [recommended: number, outside: number, verified: number, id: string]
+const order = (a: Rank, b: Rank): number => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || (a[3] < b[3] ? -1 : a[3] > b[3] ? 1 : 0)
 
 /** The version the default points at, suspended or not; otherwise the newest one this person may see. */
 async function currentVersion(ctx: Ctx, id: string, q: CapabilityQuery): Promise<Row | undefined> {
@@ -47,12 +55,14 @@ async function view(ctx: Ctx, v: Row, q: CapabilityQuery, full: boolean) {
     .filter(([d, want]) => want && !covered[d].includes(want.toLowerCase())).map(([d]) => d)
   // Approval may still be pending for those allowed to look; anything else missing hides every detail.
   const usable = closure.blocked.every((b) => b.reason === 'status_candidate')
-  const recommended = s.recommendable && !outside.length
+  const recommended = s.recommendable && !outside.length, newer = usable ? await outdated(ctx, closure.assets) : []
   const status: Status = !usable ? 'unavailable' : s.status
   const base = {
     ref: formatRef(id, rev), capability_id: id, revision: rev, title: v['title'], scope: v['scope'], version_status: v['status'], available: usable,
     conditions: { applies_to: covered, needs_review: needsReview },
     recommendation: { recommended, status, label: outside.length && s.recommendable ? '不在已验证范围内' : LABEL[status], outside, why: explain(status, covered, outside, !!q.env_id), ...(isKeeper(ctx) ? { reasons: s.reasons } : {}) },
+    ...(recommended && s.delivery ? { delivery: formatRef(s.delivery.id, s.delivery.revision) } : {}),
+    ...(newer.length ? { newer_basis: { versions: newer, notice: '依据已有新版本，待复核。' } } : {}),
   }
   if (!full) return base
   return {

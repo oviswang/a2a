@@ -61,16 +61,17 @@ export async function previewImport(tx: Tx, connector: Row, format: 'csv' | 'jso
   else if (rows.length > MAX_ROWS) errors.push({ row: 0, field: '/', rule: 'too_many_rows' })
   let duplicate = 0, unmapped = 0
   if (!errors.length) {
-    const known = new Map((await tx.rows('SELECT event_id, digest FROM receipt_events WHERE org_id=app_org() AND connector_id=$1 AND event_id=ANY($2)',
-      [connector['connector_id'], rows.map((r) => String(r['event_id']))])).map((r) => [r['event_id'], r['digest']]))
+    const known = new Map((await tx.rows(`SELECT event_id, digest, state='received' AND NOT imported AS waiting FROM receipt_events WHERE org_id=app_org() AND connector_id=$1 AND event_id=ANY($2)`,
+      [connector['connector_id'], rows.map((r) => String(r['event_id']))])).map((r) => [r['event_id'], r]))
     for (const [i, raw] of rows.entries()) {
       const at = (p: Problem): RowError => ({ row: i + 1, ...p })
       const cells = Object.entries(raw).flatMap(([k, v]) => { const rule = cellRule(k) ?? cellRule(v); return rule ? [at({ field: FIELDS.includes(k) ? k : '(other)', rule })] : [] })
       if (cells.length) { errors.push(...cells); continue }
       const { event, problems } = checkEvent(connector, raw)
       if (!event) { if (problems[0]?.rule === 'unmapped_project') unmapped++; else errors.push(...problems.map(at)); continue }
-      const id = String(event.payload['event_id']), prior = known.get(id) ?? events.get(id)?.digest
-      if (prior === undefined) events.set(id, event)
+      const id = String(event.payload['event_id']), held = known.get(id), prior = events.get(id)?.digest ?? held?.['digest']
+      // Received but not archived yet: importing it is how a person archives it by hand.
+      if (prior === undefined || held?.['waiting'] && prior === event.digest && !events.has(id)) events.set(id, event)
       else if (prior === event.digest) duplicate++
       else errors.push(at({ field: 'event_id', rule: 'conflict' }))
     }

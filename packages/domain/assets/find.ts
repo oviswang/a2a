@@ -4,7 +4,7 @@ import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { canonical } from '#core/util.ts'
 import { KINDS } from '#contracts/kinds.ts'
-import { accessParams, isKeeper, requiredClosure } from '../access.ts'
+import { accessParams, isKeeper, outdated, requiredClosure } from '../access.ts'
 import { REF, array, bodyOf, fixedRef, input, openConflicts, readCursor, readable, refOf, text, writeCursor, type Obj } from './common.ts'
 
 /** Words for Latin text, character pairs for Chinese. */
@@ -163,8 +163,10 @@ const suggest = defineOp<Suggest, unknown>({
     for (const v of rows) {
       if (cards.length === MAX_CARDS) break
       if (refOf(v) === i.in_progress_ref || (current && !current.blocked && v['asset_id'] === fixedRef(i.in_progress_ref!).id)) continue
-      if (!(await requiredClosure(ctx, { type: 'asset', id: v['asset_id'], revision: v['revision'] })).available) continue
-      const card = cardOf(v, i), body = estimateTokens(canonical(bodyOf(v))), total = estimateTokens(JSON.stringify(card)) + body + 40   // 40 covers est_tokens itself
+      const needs = await requiredClosure(ctx, { type: 'asset', id: v['asset_id'], revision: v['revision'] })
+      if (!needs.available) continue
+      const old = await outdated(ctx, needs.assets.filter((n) => n.id !== v['asset_id']))
+      const card = cardOf(v, i, old.map((o) => `依据 ${o.ref} 已有新版本 ${o.newer}，待复核`)), body = estimateTokens(canonical(bodyOf(v))), total = estimateTokens(JSON.stringify(card)) + body + 40   // 40 covers est_tokens itself
       if (total > left) { reduced = true; continue }        // drop the whole item, never its limits
       left -= total
       cards.push({ ...card, est_tokens: { total, body } })
@@ -174,12 +176,12 @@ const suggest = defineOp<Suggest, unknown>({
   },
 })
 
-function cardOf(v: Row, i: Suggest): Obj {
+function cardOf(v: Row, i: Suggest, review: string[]): Obj {
   const why = [`适用于任务 ${i.task_kind}`, ...(i.language ? [`语言符合 ${i.language}`] : []), ...(i.market ? [`市场符合 ${i.market}`] : []), ...(v['env_ok'] ? ['已在当前环境验证'] : []), ...(v['is_default'] ? ['组织当前的默认方案'] : []), ...(v['reviewed'] ? ['有独立真人复验'] : [])]
   const until = validUntil(v), only = (k: string, name: string) => { const xs: string[] = v['applicability'][k] ?? []; return xs.length && !xs.includes('*') ? [`仅限${name}：${xs.join('、')}`] : [] }
   const own = v['kind'] === 'success' ? v['details']?.limits ?? [] : v['kind'] === 'workflow' ? (v['details']?.ordered_steps ?? []).filter((c: Obj) => c['confirm']).map((c: Obj) => `先由${c['by']}确认：${c['confirm']}`).concat(v['details'] ? [] : [v['payload'].human_gate]) : v['kind'] === 'resource' ? [v['payload'].allowed_use] : []
   return { ref: refOf(v), kind: v['kind'], title: v['title'], why,
-    limits: [...only('languages', '语言'), ...only('markets', '市场'), ...own, ...(until ? [`有效期至 ${until}`] : []), ...(v['env_ok'] ? [] : ['尚未在当前环境验证']), ...(v['reviewed'] ? [] : ['没有独立真人复验记录'])] }
+    limits: [...only('languages', '语言'), ...only('markets', '市场'), ...own, ...review, ...(until ? [`有效期至 ${until}`] : []), ...(v['env_ok'] ? [] : ['尚未在当前环境验证']), ...(v['reviewed'] ? [] : ['没有独立真人复验记录'])] }
 }
 
 /** A running task keeps its version through ordinary updates; losing the right to use it stops it at once. */

@@ -2,7 +2,7 @@
 import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { digestOf, newId } from '#core/util.ts'
-import { accessParams, assetVersion } from '../access.ts'
+import { accessParams, assetVersion, maintains, rightsNarrowed } from '../access.ts'
 import { refuseUnsafe } from './checks.ts'
 import { REF, array, fixedRef, input, latestVisible, refOf, text, type Obj } from './common.ts'
 
@@ -46,7 +46,7 @@ export async function openConflictIssues(ctx: Ctx, ref: string, others: string[]
 
 const resolve = defineOp<{ issue_ids: string[]; keep_ref: string; reason: string }, unknown>({
   name: 'resolve_conflict', title: '处理相互矛盾的依据', scope: 'org', allow: ['maintainer', 'owner'], sensitive: true, write: true,
-  description: 'Use after a maintainer has read both sides of a contradiction (get_version shows them under conflicts) and decided which one holds. Keeps keep_ref, suspends the contradicting versions, and closes these issues. The kept version still needs its normal review before it is recommended.',
+  description: 'Use after a maintainer has read both sides of a contradiction (get_version shows them under conflicts) and decided which one holds. Keeps keep_ref, which must be an asset this person maintains unless they are an owner, suspends the contradicting versions, and closes these issues. The kept version still needs its normal review before it is recommended.',
   input: input({ issue_ids: { ...array(text(80)), minItems: 1 }, keep_ref: REF, reason: text(1000) }, ['issue_ids', 'keep_ref', 'reason']),
   handler: async (ctx, i) => {
     refuseUnsafe(ctx, { reason: i.reason })
@@ -60,18 +60,20 @@ const resolve = defineOp<{ issue_ids: string[]; keep_ref: string; reason: string
     if (known!['n'] !== i.issue_ids.length) return notFound()
     const kept = new Set(sides.filter((s) => refOf(s) === i.keep_ref).map((s) => s['trait']))
     if (sides.some((s) => !kept.has(s['trait']))) return fail('INVALID', '保留的版本必须是每一处冲突的其中一方。')
+    if (!(await maintains(ctx, 'asset', keep.id))) return fail('FORBIDDEN', '只有要保留的那一份的维护人或组织所有者可以这样决定。')   // it makes that version usable again
     const losers = sides.filter((s) => refOf(s) !== i.keep_ref)
     for (const l of losers) await assetVersion(ctx, l['asset_id'], l['revision'], 'can_see')    // decide only on what you can read
-    for (const l of losers) {
-      await ctx.tx.run(`UPDATE asset_versions SET status='suspended' WHERE org_id=$1 AND asset_id=$2 AND revision=$3`, [ctx.org.id, l['asset_id'], l['revision']])
-      await ctx.enqueue('impact.rebuild', `${refOf(l)}:${ctx.requestId}`, { cause: 'conflict_resolved', ref: refOf(l) })
+    const suspended = [...new Set(losers.map(refOf))]
+    for (const ref of suspended) {
+      await ctx.tx.run(`UPDATE asset_versions SET status='suspended' WHERE org_id=$1 AND asset_id||'@'||revision=$2`, [ctx.org.id, ref])
+      await rightsNarrowed(ctx, 'conflict_resolved', ref)
     }
     // A suspended version no longer contradicts anyone, so its other open conflicts end too.
     await ctx.tx.run(
       `UPDATE issues SET status='closed', resolution=$3, updated_at=$4 WHERE org_id=$1 AND issue_type='conflict' AND status<>'closed'
-       AND trait IN (SELECT i.trait FROM issues i JOIN unnest($2::text[]) r ON i.target_id||'@'||i.target_rev=r WHERE i.org_id=$1 AND i.issue_type='conflict')`, [ctx.org.id, losers.map(refOf), i.reason, ctx.now])
+       AND trait IN (SELECT i.trait FROM issues i JOIN unnest($2::text[]) r ON i.target_id||'@'||i.target_rev=r WHERE i.org_id=$1 AND i.issue_type='conflict')`, [ctx.org.id, suspended, i.reason, ctx.now])
     await ctx.audit('conflict.resolved', i.keep_ref, { issues: i.issue_ids })
-    return { kept: i.keep_ref, suspended: [...new Set(losers.map(refOf))], usable: (await latestVisible(ctx, keep.id))?.access.usable ?? false }
+    return { kept: i.keep_ref, suspended, usable: (await latestVisible(ctx, keep.id))?.access.usable ?? false }
   },
 })
 export const conflictOps: Op[] = [resolve]

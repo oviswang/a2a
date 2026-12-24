@@ -62,7 +62,7 @@ export async function startTestService(world: { env: Env }, options: Partial<Ser
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`, { ops, ...overrides } = options
   const config: ServiceConfig = {
-    production: false, databaseUrl: '', port: 0, appOrigin: origin, mcpResource: `${origin}/mcp`, upstream: undefined, objectStore: '', objectKeys: undefined, exportHours: 24, evalLimits: world.env.evalLimits,
+    production: false, databaseUrl: '', port: 0, appOrigin: origin, mcpResource: `${origin}/mcp`, upstream: undefined, objectStore: '', objectKeys: undefined, exportHours: 24, evalLimits: world.env.evalLimits, storageLimit: 0,
     connectorMasterKey: world.env.connectorMasterKey, cookieKeys: ['test-only-cookie-key'], jwks: jwks ??= devJwks(), devLogin: true, trustProxyHops: 0, accessTokenSeconds: 900,
     limits: { connection: 100_000, org: 100_000, ip: 100_000 }, ...overrides,
   }

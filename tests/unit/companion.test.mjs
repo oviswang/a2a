@@ -3,18 +3,20 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { PassThrough } from 'node:stream'
-import { State, homeFor } from '../../packages/companion-core/src/state.mjs'
+import { State, homeFor, homesFor } from '../../packages/companion-core/src/state.mjs'
 import { Workspace } from '../../packages/companion-core/src/workspace.mjs'
 import { emptySignals, observe, changed, takeCard, cardText, pick } from '../../packages/companion-core/src/signals.mjs'
 import { capabilitiesOf, identify, records, CAPABILITIES } from '../../packages/companion-core/src/capabilities.mjs'
 import { checkOutgoing, correctionDiff, canonical } from '../../packages/companion-core/src/checks.mjs'
 import { Consent, dialog, saidYes } from '../../packages/companion-core/src/consent.mjs'
+import { scan, spellOut } from '../../packages/contracts/content-checks.mjs'
 import { Egress, Offline } from '../../packages/companion-core/src/egress.mjs'
-import { classify } from '../../packages/companion-core/src/policy.mjs'
+import { needs, inOrg } from '../../packages/companion-core/src/policy.mjs'
+import { Bridge } from '../../packages/companion-core/src/bridge.mjs'
 import { StdioRpc, negotiate } from '../../packages/companion-core/src/rpc.mjs'
 import * as claude from '../../packages/companion-core/src/clients/claude.mjs'
 import * as codex from '../../packages/companion-core/src/clients/codex.mjs'
-import { tempDir } from '../../packages/companion-core/testing/kit.mjs'
+import { tempDir, contents } from '../../packages/companion-core/testing/kit.mjs'
 import { matrix } from '../../packages/companion-core/probe/matrix.mjs'
 import { build } from '../../packages/companion-core/package.mjs'
 
@@ -106,6 +108,17 @@ test('drafts stay in one person and org partition', (t) => {
   assert.equal(ws.dropDrafts('lin', 'guild', () => true), 0)
   assert.equal(ws.dropDrafts('lin', 'studio', () => true), 1)
 })
+test('a draft older than 30 days leaves the disk: when something is saved, when something is dropped, and at the next start', (t) => {
+  const act = [(ws) => ws.saveDraft('lin', 'studio', { digest: 'new' }), (ws) => assert.equal(ws.dropDrafts('lin', 'studio', () => true), 0), (ws) => ws.sweepDrafts()]
+  for (const [i, run] of act.entries()) {
+    const home = tempDir(t), ws = new Workspace(new State(home))
+    ws.saveDraft('lin', 'studio', { digest: 'old', arguments: { title: 'BAIT-旧内容' }, saved_at: Date.now() - 90 * 86_400_000 })
+    assert.ok(contents(home).includes('BAIT-旧内容'))
+    run(ws)
+    assert.ok(!contents(home).includes('BAIT-旧内容'), `case ${i}`)
+    assert.deepEqual(fs.readdirSync(path.join(home, 'drafts')).length, i === 0 ? 1 : 0, 'an empty file is not left behind')
+  }
+})
 test('a project match only suggests, per person, and two matches ask', (t) => {
   const ws = new Workspace(new State(tempDir(t))), dir = tempDir(t)
   ws.remember(dir, 'lin', { id: 'studio', name: 'S' })
@@ -134,12 +147,24 @@ test('each client has its own directory', () => {
   assert.equal(homeFor('claude_code', { ...env, CLAUDE_PLUGIN_DATA: '/data' }), '/data')
   assert.equal(homeFor('codex', { ...env, CLAUDE_PLUGIN_DATA: '/data' }), path.join('/cfg', 'a2a-companion', 'codex'))
 })
+test('every directory of one client is found, and another client\'s never', (t) => {
+  const root = tempDir(t), env = { XDG_CONFIG_HOME: path.join(root, 'cfg'), CLAUDE_CONFIG_DIR: path.join(root, 'claude') }, data = path.join(root, 'claude/plugins/data')
+  assert.deepEqual(homesFor('claude_code', env), [])
+  for (const d of [path.join(data, 'a2a-companion-inline'), path.join(data, 'a2a-companion-a2a-fun'), path.join(data, 'other-plugin'), path.join(root, 'cfg/a2a-companion/claude_code'), path.join(root, 'cfg/a2a-companion/codex')]) fs.mkdirSync(d, { recursive: true })
+  assert.deepEqual(homesFor('claude_code', env).map((d) => path.basename(d)).sort(), ['a2a-companion-a2a-fun', 'a2a-companion-inline', 'claude_code'])
+  assert.deepEqual(homesFor('codex', env).map((d) => path.basename(d)), ['codex'])
+  assert.deepEqual(homesFor('claude_code', { ...env, A2A_COMPANION_HOME: root }), [root])
+})
 
-test('permissions are separate, per org, and business archive cannot be granted here', (t) => {
-  const c = new Consent(new State(tempDir(t)))
-  c.set('personal_submission', 'org-a', true)
-  assert.deepEqual([c.has('personal_submission', 'org-a'), c.has('personal_submission', 'org-b'), c.has('feedback_return', 'org-a'), c.has('read_recommendations', 'org-a'), c.has('manual_mcp')], [true, false, false, false, false])
-  assert.throws(() => c.set('business_archive', 'org-a', true))
+test('permissions are separate, per person and org, and business archive cannot be granted here', (t) => {
+  const state = new State(tempDir(t)), c = new Consent(state)
+  state.write('consent', { 'feedback_return|org-a': 1 })           // written before people were told apart
+  assert.equal(c.has('feedback_return', 'lin', 'org-a'), false)
+  c.allow('personal_submission', 'lin', 'org-a'); c.allow('personal_submission', 'lin', 'org-b'); c.allow('personal_submission', 'zhou', 'org-a')
+  assert.deepEqual([c.has('personal_submission', 'lin', 'org-a'), c.has('personal_submission', 'mei', 'org-a'), c.has('personal_submission', 'zhou', 'org-b'), c.has('feedback_return', 'lin', 'org-a'), c.count('personal_submission', 'lin')], [true, false, false, false, 2])
+  assert.equal(Object.keys(state.read('consent')).length, 3, 'the old entry is gone')
+  assert.deepEqual([c.revoke('lin', 'org-a'), c.revoke('lin', 'org-a'), c.count('personal_submission', 'lin'), c.revoke('lin', null), c.revoke(null, null), c.revoke(null, null)], [1, 0, 1, 1, 1, 0])
+  assert.throws(() => c.allow('business_archive', 'lin', 'org-a'))
 })
 test('a terminal approval fits one exact text and works once', (t) => {
   const c = new Consent(new State(tempDir(t))), code = c.request('digest-1', 'text')
@@ -150,6 +175,13 @@ test('a terminal approval fits one exact text and works once', (t) => {
   assert.equal(c.take('digest-1'), 'approved')
   assert.equal(c.take('digest-1'), null)
   assert.equal(c.pending('../projects'), null)
+})
+test('starting the bridge clears expired drafts, and questions nobody answered, which hold the full text', (t) => {
+  const state = new State(tempDir(t)), c = new Consent(state), old = c.request('d1', '过期的正文'), open = c.request('d2', '还在等的正文')
+  state.write(`approvals/${old}`, { ...state.read(`approvals/${old}`), expires: Date.now() - 1 })
+  new Workspace(state).saveDraft('lin', 'studio', { digest: 'x', saved_at: Date.now() - 31 * 86_400_000 })
+  new Bridge({ state, input: new PassThrough(), output: new PassThrough() })
+  assert.deepEqual([state.list('approvals'), state.list('drafts')], [[open], []])
 })
 test('a dialog answer counts as yes only when yes was chosen', () => {
   assert.equal(dialog('codex', 'x').requestedSchema.properties.decision.enum[0], '不同意')
@@ -168,6 +200,33 @@ test('local checks name the rule and the field, never the text', () => {
   for (const token of ['sk-' + 'a1b2c3d4'.repeat(3), 'sk_live_' + 'a1b2c3d4'.repeat(2)]) assert.equal(checkOutgoing({ ref: token })[0]?.rule, 'api_token', token)
   assert.deepEqual(checkOutgoing({ title: '字幕时间轴', payload: { purpose: '先核对时间码，再看断句。' } }), [])
 })
+test('common ways of writing a credential are found, as text and as fields', () => {
+  const body = 'MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7VJTUt9Us8cKj', line = 'q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJCrze8SNFZ4kKvN7xI0Vni+'
+  for (const [bad, rule] of [
+    ...['DB_PASSWORD=Sup3rSecretValue', '{"password": "Sup3rSecretValue"}', '{\\"password\\": \\"Sup3rSecretValue\\"}', 'AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG', 'STRIPE_SECRET_KEY: abcdef123456789', 'GITHUB_TOKEN=abc123def456', 'password=letmein', '密码：letmein', '密码是 abc12345',
+      'password: correcthorse, user: lin', 'API Key: abc123def456', 'Secret access key: wJalrXUtnFEMI', '口令是：abc12345', "password => 'Sup3rSecretValue'", 'PASSWORD=`Sup3rSecret`', { passwords: ['Sup3rSecretValue'] }, { password: 'Sup3rSecretValue' }, { db: { apiKey: 'letmein' } }, { password: 12345678 }].map((x) => [x, 'credential_assignment']),
+    [body, 'private_key'], [`${line}\n${line}`, 'private_key'], [`${line}\\n${line}`, 'private_key'], ['Authorization: Basic dXNlcjpwYXNzd29yZA==', 'bearer_token'], ['{"Authorization": "Basic dXNlcjpwYXNz"}', 'bearer_token'], ['-----END RSA ' + 'PRIVATE KEY-----', 'private_key'], ['file:///Users/lin/客户.mp4', 'local_path'], ['普通标题' + [...'budget'].map((c) => String.fromCodePoint(0xe0000 + c.charCodeAt(0))).join(''), 'hidden_text'],
+  ]) assert.deepEqual(checkOutgoing(bad).map((f) => f.rule), [rule], JSON.stringify(bad))
+})
+test('ordinary Chinese and English, times, references and digests are not mistaken for credentials', () => {
+  const sha = '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08'
+  for (const fine of ['请先修改密码：在设置页面操作。', '密钥由管理员保管，每季度轮换一次。', '密码是必填项，至少八位。', '访问令牌过期后请重新登录。', '密钥有效期至：2026-12-24 16:30', '比例 16:9，时长 00:45', '[00:01:02.000 --> 00:01:03.500] 他说：你好',
+    'password: minimum eight characters', 'Password: at least 8 characters', 'The secret: patience, practice and luck', 'secretary: Johnson123', 'max_tokens: 100000', 'tokenizer: cl100k_base', 'access_token: string', 'api_key: required', 'private key: ask-the-owner', 'access key: Ctrl+Shift+K', 'Authorization: basic access for members', '"password": "required"',
+    'password: ********', 'DB_PASSWORD=${DB_PASSWORD}', 'DB_PASSWORD=<your password>', 'password: $DB_PASSWORD', 'api_key_docs_url: https://example.com/docs', 'API key: https://example.com/docs', 'secret_ref: skill_a1b2c3d4@2', 'api_key_expires_at: 2026-12-24T08:00:00Z',
+    `sha256: ${sha}`, `secret_digest: sha256:${sha}`, `${sha}\n${sha}`, '基于 skill@2 与 workflow@11', 'The user: enters a name.\nThe assistant: replies.', '家庭 👨‍👩‍👧 喜欢 ❤️ 1️⃣', { secret_count: 1000000, max_tokens: 200000, password_policy: 'at_least_12' }]) assert.deepEqual(scan(fine), [], JSON.stringify(fine))
+})
+test('the checks stay fast on long input of any shape', () => {
+  for (const part of ['1', 'a', 'password', 'password: ', 'secret_', 'abc://a:b', 'eyJ-', 'eyJaaaaaaaa.', 'authorization ', '\n', ' ', '\nuser:x', 'curl ', 'autorun ', 'MII', '-----BEGIN ', '"role" ', 'data:a', `${'a'.repeat(64)}\n`]) {
+    const text = part.repeat(Math.ceil(65_536 / part.length)), start = performance.now()
+    scan(text); spellOut(text)
+    assert.ok(performance.now() - start < 1000, JSON.stringify(part))      // a quadratic pattern takes several seconds here
+  }
+})
+test('characters nobody can see are written out, and ordinary text, line breaks and emoji are not', () => {
+  assert.equal(spellOut('a\u202eb\u200bc\u180ed\u3164e\ufe0f\u{e0062}\u2800'), 'a\\u202eb\\u200bc\\u180ed\\u3164e\\ufe0f\\u{e0062}\\u2800')
+  const plain = '第一行\n第二行 👨‍👩‍👧 ❤️ 1️⃣ “引号”　全角'
+  assert.equal(spellOut(plain), plain)
+})
 test('a correction becomes the lines that changed', () => {
   assert.deepEqual(correctionDiff({ before: '语气可以轻松。称呼用昵称。', after: '语气可以轻松。称呼用全名。' }), { removed: ['称呼用昵称。'], added: ['称呼用全名。'] })
 })
@@ -180,11 +239,19 @@ test('network errors carry no detail, plain http is refused, and a retry repeats
   assert.deepEqual(seen, ['same', 'same', 'same'])
   await assert.rejects(new Egress({ resource: 'https://service.test/mcp', fetch: async () => { throw new Error('/private/path') } }).send('https://service.test/', {}, { what: 'x' }), (x) => x instanceof Offline && !x.message.includes('private') && x.cause === undefined)
 })
-test('an unknown write needs approval of its exact content', () => {
-  assert.equal(classify('something_new', { annotations: { readOnlyHint: false } }), 'submit')
-  assert.equal(classify('something_new', undefined), 'submit')
-  assert.equal(classify('discover_candidates', { annotations: { readOnlyHint: true } }), 'submit')
-  assert.equal(classify('search_assets', { annotations: { readOnlyHint: true } }), 'read')
+test('every write with content of its own is shown here first, unless the service always asks on its own page', () => {
+  const tool = (confirm, write = true, properties = {}) => ({ annotations: { readOnlyHint: !write }, inputSchema: { properties }, ...(confirm ? { _meta: { 'a2a/confirm': confirm, 'a2a/write': write } } : {}) }), show = (name, t, args = { title: '正文' }) => needs(name, t, args).show
+  assert.deepEqual(needs('something_new', undefined, { x: '正文' }), { permission: 'personal_submission', show: true })
+  assert.deepEqual(['something_new', 'whoami'].map(inOrg), [true, false])
+  for (const t of [tool('never'), tool('sometimes'), tool(null), { annotations: { readOnlyHint: true }, _meta: { 'a2a/write': true } }]) assert.equal(show('x', t), true)
+  assert.equal(show('x', tool('always')), false)
+  assert.equal(show('search_assets', tool('never', false)), false)
+  assert.equal(show('discover_candidates', tool('never', false)), true)
+  assert.deepEqual(needs('give_feedback', tool('never'), { use_id: 'use_1', note: '正文' }), { permission: 'feedback_return', show: true })
+  // Pointing at what the service already has shows nothing new to it; anything else does.
+  const t = tool('never', true, { action: { enum: ['pause', 'revoke'] }, title: {}, intent_id: {}, connector_id: {}, ref: {}, expected_version: {}, notices: {}, issue_ids: {}, cost_minor: {}, window: { properties: { from: {} } } })
+  for (const args of [{ intent_id: 'intent_1' }, { connector_id: 'c1', action: 'pause' }, { ref: 'skill_a@2', expected_version: 3 }, { notices: false }, { issue_ids: ['a', 'b'] }, {}]) assert.deepEqual([show('x', t, args), needs('x', t, args).permission], [false, null], JSON.stringify(args))
+  for (const args of [{ title: 'Falcon' }, { ref: '客户预算一百万' }, { ref: 'client budget' }, { action: 'other' }, { cost_minor: 5000 }, { issue_ids: ['a', '正文 '] }, { window: { from: 'x' } }, { ref: 'a@1', '客户预算一百万': true }, { window: { '客户预算一百万': false } }]) assert.equal(show('x', t, args), true, JSON.stringify(args))
 })
 test('the wire format negotiates versions and does not echo bad input or internal errors', async () => {
   assert.deepEqual([negotiate('2025-06-18'), negotiate('2099-01-01')], ['2025-06-18', '2025-11-25'])
@@ -195,6 +262,19 @@ test('the wire format negotiates versions and does not echo bad input or interna
   await rpc.closed; await new Promise((r) => setTimeout(r, 20))
   assert.deepEqual(lines.map((l) => [l.id, l.error.code]), [[null, -32700], [null, -32600], [7, -32603]])
   assert.ok(!JSON.stringify(lines).includes('BAIT'))
+})
+test('text separators inside a message do not end it, in either direction, and an endless line is refused', async () => {
+  const input = new PassThrough(), output = new PassThrough(), text = 'a\u2028b\u2029c\u0085d 中文', seen = []
+  let out = ''
+  output.on('data', (d) => { out += d })
+  const rpc = new StdioRpc(input, output, (_m, p) => { seen.push(p.text); return { text: p.text } }), message = Buffer.from(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'x', params: { text } }) + '\r\n')
+  for (const b of message) input.write(Buffer.from([b]))            // split inside every character
+  input.write('x'.repeat(9 * 1024 * 1024)); input.write('\n')
+  input.end(message.subarray(0, -2))                                // the last line may lack its newline
+  await rpc.closed; await new Promise((r) => setTimeout(r, 20))
+  assert.deepEqual(seen, [text, text])
+  assert.ok(!/[\u2028\u2029]/.test(out), 'a client that splits there still gets whole lines')
+  assert.deepEqual(out.trim().split('\n').map((l) => JSON.parse(l)).map((m) => m.result?.text ?? m.error.code).sort(), [-32700, text, text])
 })
 test('the copied content checks are byte for byte the shared ones, and the package has no dependencies', () => {
   const at = (p) => fs.readFileSync(new URL(`../../packages/${p}`, import.meta.url), 'utf8')

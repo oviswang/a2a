@@ -91,12 +91,12 @@ test('licenses: nothing by default, narrowing bumps the rights epoch at once, re
   const base = { action: 'create', license_id: 'client-a', label: '客户甲', purposes: ['internal_review'] }
   await rejects(zhou.call('manage_license', base), 'FORBIDDEN')
   await rejects((await w.connect('mei', 'chatgpt', { singleOrg: 'studio' })).call('manage_license', base), 'UNTRUSTED_SESSION')
-  const start = await epoch(), made = await mei.call('manage_license', base)
+  const start = await epoch(), made = await mei.confirmed('manage_license', base)
   assert.deepEqual([made.can_read, made.can_modify, made.can_download, made.can_export, made.epoch], [false, false, false, false, 1])
   await rejects(mei.call('manage_license', base), 'CONFLICT')
-  await mei.call('manage_license', { action: 'update', license_id: 'client-a', can_read: true, can_export: true, valid_until: '2027-06-01T00:00:00Z', expected_epoch: 1 })
+  await mei.confirmed('manage_license', { action: 'update', license_id: 'client-a', can_read: true, can_export: true, valid_until: '2027-06-01T00:00:00Z', expected_epoch: 1 })
   assert.equal(await epoch(), start + 1, 'adding an end date is narrowing')
-  await mei.call('manage_license', { action: 'update', license_id: 'client-a', purposes: ['internal_review', 'internal_production'], valid_until: null })
+  await mei.confirmed('manage_license', { action: 'update', license_id: 'client-a', purposes: ['internal_review', 'internal_production'], valid_until: null })
   assert.equal(await epoch(), start + 1, 'widening is not')
   await rejects(mei.call('manage_license', { action: 'update', license_id: 'client-a', label: 'x', expected_epoch: 1 }), 'CONFLICT')
   await rejects(mei.call('manage_license', { action: 'update', license_id: 'client-a', valid_until: '2020-01-01T00:00:00Z' }), 'INVALID')
@@ -111,6 +111,51 @@ test('licenses: nothing by default, narrowing bumps the rights epoch at once, re
   const lin = await w.session('lin', 'claude_code', 'studio')
   await rejects(lin.call('prepare_share', share('skill', { license_id: 'client-a' })), 'PRECONDITION')
   await rejects(lin.call('prepare_share', share('skill', { license_id: 'nope' })), 'NOT_FOUND')
+})
+
+test('allowing more under a license needs the owner on the trusted page; allowing less works at once, even while writes are paused', async () => {
+  const w = await world(), mei = await w.session('mei', 'codex', 'studio'), zhou = await w.session('zhou', 'codex', 'studio')
+  const update = (more: object) => ({ action: 'update', license_id: LICENSE, ...more }), now = async () => (await w.sql(`SELECT epoch, can_download, can_export, purposes, valid_until FROM licenses WHERE license_id=$1`, [LICENSE]))[0]
+  assert.equal((await mei.call('manage_license', update({ can_download: false, can_export: false, valid_until: '2027-06-01T00:00:00Z' }))).epoch, 2)
+  await rejects(zhou.call('request_download', { ref: 'skill@1' }), 'FORBIDDEN')
+  const before = await now()
+  for (const more of [{ can_download: true }, { can_export: true }, { purposes: ['internal_production', 'internal_review', 'commercial'] }, { valid_until: null }, { valid_until: '2027-07-01T00:00:00Z' }, { valid_from: '2026-11-01T00:00:00Z' }, { can_read: false, can_export: true }])
+    assert.equal((await mei.call('manage_license', update(more))).status, 'confirmation_required', JSON.stringify(more))
+  assert.equal((await mei.call('manage_license', { action: 'create', license_id: 'new', label: '新', purposes: ['x'] })).status, 'confirmation_required')
+  assert.deepEqual([await now(), (await w.sql(`SELECT count(*)::int AS n FROM licenses WHERE license_id='new'`))[0].n], [before, 0])
+  await rejects(zhou.call('request_download', { ref: 'skill@1' }), 'FORBIDDEN')
+
+  const ask = await mei.call('manage_license', update({ can_download: true }))
+  assert.deepEqual(ask.preview.变化, [{ field: '允许下载', before: false, after: true }]); assert(ask.preview.影响的版本数 > 5)
+  await mei.approve(ask.intent_id)
+  // What was approved starts from the terms on the page. If they changed since, the person looks again.
+  assert.equal((await mei.call('manage_license', update({ purposes: ['internal_production'] }))).epoch, 3)
+  await rejects(mei.call('manage_license', {}, { intentId: ask.intent_id }), 'CONFLICT')
+  assert.equal((await now()).can_download, false)
+  assert.equal((await mei.confirmed('manage_license', update({ can_download: true }))).can_download, true)
+  assert.equal((await zhou.call('request_download', { ref: 'skill@1' })).ref, 'skill@1')
+  assert.equal((await mei.call('manage_license', update({ label: '新名称' }))).label, '新名称', 'a new name allows nothing more')
+
+  await w.sql(`UPDATE orgs SET writes_paused=true WHERE id='studio'`)
+  assert.equal((await mei.call('manage_license', update({ can_download: false }))).can_download, false)
+  for (const more of [{ can_download: true }, { label: '别的' }]) await rejects(mei.call('manage_license', update(more)), 'UNAVAILABLE')
+})
+
+test('list_licenses shows members what they may share under, and owners everything they manage', async () => {
+  const w = await world(), mei = await w.session('mei', 'codex', 'studio'), zhou = await w.session('zhou', 'codex', 'studio'), guild = await w.session('lin', 'codex', 'guild')
+  const make = (license_id: string, more = {}) => mei.confirmed('manage_license', { action: 'create', license_id, label: `名称 ${license_id}`, purposes: ['internal_review'], can_read: true, ...more })
+  await make('client-a', { valid_until: '2027-06-01T00:00:00Z' }); await make('later', { valid_from: '2027-01-01T00:00:00Z' }); await make('gone'); await mei.call('manage_license', { action: 'revoke', license_id: 'gone' })
+  const seen = await zhou.call('list_licenses')
+  assert.deepEqual(seen.items.map((l: any) => l.license_id), ['client-a', LICENSE])
+  assert.deepEqual(JSON.parse(JSON.stringify(seen.items[0])), { license_id: 'client-a', label: '名称 client-a', purposes: ['internal_review'], can_read: true, can_modify: false, can_download: false, can_export: false, valid_until: '2027-06-01T00:00:00.000Z' })
+  const all = await mei.call('list_licenses'), of = (id: string) => all.items.find((l: any) => l.license_id === id)
+  assert.deepEqual(all.items.map((l: any) => l.license_id), ['client-a', 'gone', 'later', LICENSE])
+  assert.deepEqual([of('gone').status, of('gone').epoch, of('client-a').versions, of(LICENSE).versions > 5], ['revoked', 2, 0, true])
+  assert.equal((await mei.call('manage_license', { action: 'update', license_id: 'client-a', can_read: false, expected_epoch: of('client-a').epoch })).epoch, 2)
+  const first = await mei.raw('list_licenses', { limit: 3 }), rest = await mei.raw('list_licenses', { limit: 3, cursor: first.next_cursor })
+  assert.deepEqual([(first.data as any).items.length, (rest.data as any).items.map((l: any) => l.license_id), rest.next_cursor], [3, [LICENSE], undefined])
+  assert.deepEqual((await guild.call('list_licenses')).items.map((l: any) => l.license_id), ['guild-internal-demo'])
+  assert.match((await rejects(zhou.call('prepare_share', share('skill', { license_id: 'guessed' })), 'NOT_FOUND')).message, /list_licenses/)
 })
 
 test('a license that forbids changes, or lapses while a proposal waits, stops the proposal', async () => {
@@ -135,10 +180,10 @@ test('grants: a person confirms them, each action is separate, they expire, and 
   await rejects(zhou.call('grant_access', grant), 'FORBIDDEN')
   await rejects(wu.call('grant_access', grant), 'NOT_FOUND')                                              // a maintainer who cannot see it
   await rejects(mei.call('grant_access', { ...grant, user_id: 'user_stranger' }), 'NOT_FOUND')
-  const asked = await mei.call('grant_access', grant)
+  const asked = await mei.call('grant_access', { ...grant })
   assert.equal(asked.status, 'confirmation_required')
   await rejects(zhou.call('get_version', { ref }), 'NOT_FOUND')
-  const g = await mei.confirmed('grant_access', grant)
+  const g = await mei.confirmed('grant_access', { ...grant })
   assert.equal((await zhou.call('get_version', { ref })).ref, ref)
   await rejects(zhou.call('request_download', { ref }), 'FORBIDDEN')
   w.advance(61)
@@ -164,4 +209,78 @@ test('suspending works at once, even while writes are paused, and promotes nothi
   assert.equal((await w.sql(`SELECT status FROM asset_versions WHERE org_id='studio' AND asset_id='skill' AND revision=2`))[0].status, 'candidate')
   assert.equal((await mei.call('suspend_version', { ref: 'skill@1', reason: 'other' })).status, 'suspended')
   await rejects(mei.call('suspend_version', { ref: 'nothing@1', reason: 'other' }), 'NOT_FOUND')
+})
+
+test('only the assigned maintainer or an owner decides who has access; a hidden asset looks missing', async () => {
+  const w = await world(), lin = await w.session('lin', 'claude_code', 'studio'), zhou = await w.session('zhou', 'codex', 'studio'), mei = await w.session('mei', 'codex', 'studio')
+  await w.join('ana', 'studio', ['member', 'maintainer'])
+  const ana = await w.session('ana', 'codex', 'studio')
+  const { ref } = await accept(mei, (await submit(lin, share('skill', { audience: 'restricted', reader_ids: ['user_zhou'] }))).submission_id), asset_id = ref.split('@')[0]!
+  await markVerified(w, ref)
+  const give = { asset_id, user_id: 'user_zhou', actions: ['download'], purpose: '复核' }, take = { asset_id, user_id: 'user_zhou' }
+  const [{ grant_id }] = await w.sql(`SELECT grant_id FROM grants WHERE asset_id=$1 AND user_id='user_zhou'`, [asset_id])
+  // Hidden from ana: every way of asking gives the answer for something that does not exist.
+  const none = await rejects(ana.call('revoke_access', { asset_id: 'never-was', user_id: 'user_zhou' }), 'NOT_FOUND')
+  for (const [op, input] of [['revoke_access', take], ['revoke_access', { grant_id }], ['grant_access', give]] as const) { const e = await rejects(ana.call(op, input), 'NOT_FOUND'); assert.deepEqual([e.message, e.details], [none.message, none.details]) }
+  assert.equal((await zhou.call('get_version', { ref })).ref, ref)
+  // Able to read it, still not hers to give or take.
+  await mei.confirmed('grant_access', { ...give, user_id: 'user_ana', actions: ['read'] })
+  await rejects(ana.call('grant_access', give), 'FORBIDDEN')
+  await rejects(ana.call('revoke_access', take), 'FORBIDDEN')
+  // An approval given while she maintained it is worth nothing once somebody else does.
+  await mei.call('assign_maintainer', { type: 'asset', id: asset_id, user_id: 'user_ana' })
+  const ask = await ana.call('grant_access', { ...give }); await ana.approve(ask.intent_id)
+  await mei.call('assign_maintainer', { type: 'asset', id: asset_id, user_id: 'user_mei' })
+  await rejects(ana.call('grant_access', {}, { intentId: ask.intent_id }), 'FORBIDDEN')
+  await mei.call('assign_maintainer', { type: 'asset', id: asset_id, user_id: 'user_ana' })
+  await ana.confirmed('grant_access', give)
+  assert.equal((await zhou.call('request_download', { ref })).ref, ref)
+  await ana.call('revoke_access', take)
+  await rejects(zhou.call('get_version', { ref }), 'NOT_FOUND')
+  // Stopping something dangerous stays open to every maintainer.
+  assert.equal((await ana.call('suspend_version', { ref: 'skill@1', reason: 'critical_failure' })).status, 'suspended')
+})
+
+test('a grant and a removal at the same moment never leave the removed person with access', async () => {
+  const w = await world(), lin = await w.session('lin', 'claude_code', 'studio'), mei = await w.session('mei', 'codex', 'studio')
+  const { ref } = await accept(mei, (await submit(lin, share('skill', { audience: 'restricted', reader_ids: ['user_lin'] }))).submission_id), asset_id = ref.split('@')[0]!
+  const live = async () => (await w.sql(`SELECT count(*)::int AS n FROM grants g JOIN memberships m USING (org_id,user_id) WHERE g.status='active' AND m.status<>'active'`))[0].n
+  for (const [op, actor, input] of [['remove_member', 'mei', (id: string) => ({ user_id: id })], ['leave_org', '', () => ({ org_id: 'studio' })]] as const) for (let i = 0; i < 6; i++) {
+    const name = `${op.slice(0, 2)}${i}`; await w.join(name, 'studio')
+    const g = await mei.call('grant_access', { asset_id, user_id: `user_${name}`, actions: ['read'], purpose: '复核' }); await mei.approve(g.intent_id)
+    const by = actor ? mei : await w.session(name, 'codex', 'studio'), end = await by.call(op, input(`user_${name}`))
+    if (end.status !== 'confirmation_required') { await rejects(mei.call('grant_access', {}, { intentId: g.intent_id }), 'NOT_FOUND'); continue }
+    await by.approve(end.intent_id)
+    const [given, ended] = await Promise.allSettled([mei.call('grant_access', {}, { intentId: g.intent_id }), new Promise((r) => setTimeout(r, i % 4)).then(() => by.call(op, {}, { intentId: end.intent_id }))])
+    assert.equal(ended.status, 'fulfilled'); if (given.status === 'rejected') assert.equal(given.reason.code, 'NOT_FOUND')
+  }
+  assert.equal(await live(), 0)
+  // The same, held open on purpose: the grant has to wait for a removal that has started.
+  await w.join('kim', 'studio')
+  const g = await mei.call('grant_access', { asset_id, user_id: 'user_kim', actions: ['read'], purpose: '复核' }); await mei.approve(g.intent_id)
+  let waiting: Promise<unknown> | undefined
+  await w.env.db.tx({ user: 'user_mei', org: 'studio' }, async (tx) => {
+    await tx.lock('members:studio')
+    await tx.run(`UPDATE memberships SET status='removed', epoch=epoch+1 WHERE org_id='studio' AND user_id='user_kim'`)
+    await tx.run(`UPDATE grants SET status='revoked' WHERE org_id='studio' AND user_id='user_kim'`)
+    waiting = rejects(mei.call('grant_access', {}, { intentId: g.intent_id }), 'NOT_FOUND'); waiting.catch(() => {})
+    await new Promise((r) => setTimeout(r, 300))
+  })
+  await waiting
+  assert.equal(await live(), 0)
+})
+
+test('settling a contradiction stops finished packages that hold the losing version, and only its own maintainer may restore a version that way', async () => {
+  const w = await world(), lin = await w.session('lin', 'claude_code', 'studio'), mei = await w.session('mei', 'codex', 'studio')
+  await w.join('ana', 'studio', ['member', 'maintainer'])
+  const ana = await w.session('ana', 'codex', 'studio'), old = await mei.call('get_version', { ref: 'knowledge@1' })
+  const { ref, conflicts } = await accept(ana, (await submit(lin, share('knowledge', { payload: { ...complete.knowledge.payload, scope: old.payload.scope }, title: '另一份依据' }))).submission_id)
+  assert.equal(conflicts[0].with, 'knowledge@1')
+  const x = await mei.confirmed('request_export', { scope: 'all' }); await drainOutbox(w.env)
+  assert.equal((await mei.call('export_status', { export_id: x.export_id })).status, 'ready'); await issueTicket(w.env, 'user_mei', x.export_id)
+  const decide = { issue_ids: conflicts[0].issue_ids, reason: '客户确认以新的一份为准' }
+  await rejects(ana.call('resolve_conflict', { ...decide, keep_ref: 'knowledge@1' }), 'FORBIDDEN')           // mei maintains that one
+  assert.deepEqual((await ana.call('resolve_conflict', { ...decide, keep_ref: ref })).suspended, ['knowledge@1'])
+  assert.notEqual((await mei.call('export_status', { export_id: x.export_id })).status, 'ready')
+  await rejects(issueTicket(w.env, 'user_mei', x.export_id), 'CONFLICT')
 })

@@ -371,3 +371,72 @@ test('[T12] with the service unreachable, the package alone is verified and rebu
   assert.deepEqual(index.costs.map((c: any) => c.minor_per_accepted), ['5000', '4500'])
   assert.doesNotMatch(readFileSync(join(out, 'INDEX.json'), 'utf8') + Buffer.from(e.body).toString(), /user_mei|@demo\.invalid|token|epoch|"permissions":\s*\{/)
 })
+
+test('only what the owner previewed leaves: later additions are left out and counted, changed figures need a new look', async () => {
+  const w = await world(), mei = await owner(w); await batches(w); await feedback(w, '先前的反馈', true)
+  const asked = await mei.call('request_export', {})
+  await mei.approve(asked.intent_id)
+  await asset(w, 'late-one', { title: '后来的资料' }); await asset(w, 'late-two'); await feedback(w, '后来的反馈', true)
+  await w.sql(`INSERT INTO capabilities(org_id,capability_id,maintainer_id) VALUES ('studio','late-cap','user_mei')`)
+  await w.sql(`INSERT INTO capability_versions(org_id,capability_id,revision,title,scope,author_id,applicability,status) VALUES ('studio','late-cap',1,'后来的能力','x','user_mei','{}','verified')`)
+  await w.sql(`INSERT INTO reviews(org_id,review_id,target_type,target_id,target_rev,sample_digest,rubric_ref,reviewer_id,reviewer_kind,independent,verdict,reasons) VALUES ('studio','late-review','asset','skill',1,'s','judgment@1','user_zhou','human',true,'pass','对')`)
+  await w.sql(`UPDATE asset_versions SET export_allowed=false WHERE asset_id='decision'`)
+  const { export_id, contents } = await mei.call('request_export', {}, { intentId: asked.intent_id }), shown = asked.preview.included
+  assert.deepEqual([contents.feedback, contents.reviews, contents.excluded.added_after_preview], [shown.feedback, shown.reviews, 5])
+  assert(contents.versions < shown.versions, 'what may no longer leave is dropped too')
+  await drainOutbox(w.env)
+  const d = await redeemDownload(w.env, 'user_mei', (await issueTicket(w.env, 'user_mei', export_id)).ticket)
+  assert.doesNotMatch(Buffer.from(d.body).toString(), /late-|后来的/); assert.match(Buffer.from(d.body).toString(), /先前的反馈/)
+  assert.equal(python(d.body).code, 0)
+
+  const again = await mei.call('request_export', {}); await mei.approve(again.intent_id)
+  await w.sql(`INSERT INTO observations(org_id,source,batch_id,metric,revision,value,unit,digest,recorded_by) SELECT org_id,source,batch_id,metric,2,value+1,unit,digest,recorded_by FROM observations WHERE metric='total_minor'`)
+  await rejects(mei.call('request_export', {}, { intentId: again.intent_id }), 'CONFIRMATION_REQUIRED')
+  assert.equal((await w.sql('SELECT * FROM exports')).length, 1)
+})
+
+test('feedback and capability text that names a hidden version stays behind like any other text', async () => {
+  const w = await world(), mei = await owner(w)
+  await asset(w, 'hidden-brief', { scope: 'restricted' })
+  await feedback(w, '和 hidden-brief@1 的规定不一致', true); await feedback(w, '普通反馈', true)
+  await w.sql(`INSERT INTO uses(org_id,use_id,ref_type,ref_id,ref_rev,user_id,connection_id,client_kind,task_alias,purpose) SELECT org_id,'use-c',ref_type,ref_id,ref_rev,user_id,connection_id,client_kind,'t2',purpose FROM uses LIMIT 1`)
+  await w.sql(`INSERT INTO feedback(org_id,feedback_id,use_id,note,counterexample,export_allowed,author_id) VALUES ('studio','fb-c','use-c','见反例','{"input":"按 hidden-brief@1 执行"}',true,'user_zhou')`)
+  await w.sql(`UPDATE capability_versions SET scope='按 hidden-brief@1 执行' WHERE org_id='studio' AND revision=1`)
+  const e = await exported(w, mei)
+  assert.deepEqual([e.status.contents.excluded.mentions_restricted, e.status.contents.feedback, e.summary.capabilities], [3, 1, 1])
+  assert.doesNotMatch(Buffer.from(e.body).toString(), /hidden-brief/)
+})
+
+test('checking exports never makes an owner\'s change of rights fail', async () => {
+  const w = await world(), mei = await owner(w), id = await request(mei)
+  // Narrowing takes the member's row first and the organization's after it. A reader in between must wait on the first without holding the second.
+  await drainOutbox(w.env)
+  const { ticket } = await issueTicket(w.env, 'user_mei', id), admin = await w.admin.connect()
+  try {
+    await admin.query('BEGIN'); await admin.query(`UPDATE memberships SET epoch=epoch WHERE org_id='studio' AND user_id='user_mei'`)
+    const reading = (await owner(w)).call('list_exports'), fetching = rejects(redeemDownload(w.env, 'user_mei', ticket), 'CONFLICT')
+    await new Promise((r) => setTimeout(r, 150))
+    await admin.query(`SET LOCAL lock_timeout='2s'`); await admin.query(`UPDATE download_tickets SET expires_at=expires_at`); await admin.query(`UPDATE orgs SET rights_epoch=rights_epoch+1 WHERE id='studio'`)
+    await admin.query('COMMIT')
+    assert.deepEqual((await reading).exports.map((x: any) => [x.export_id, x.status]), [[id, 'blocked']]); await fetching
+  } finally { admin.release() }
+})
+
+test('listing exports of several owners, or asking for a new download while one is starting, never locks anyone out', async () => {
+  const w = await world(), mei = await owner(w); await w.join('ana', 'studio', ['member', 'maintainer', 'owner'])
+  await request(await w.session('ana', 'codex', 'studio')); w.advance(1); const id = await request(mei)
+  await drainOutbox(w.env)
+  const { ticket } = await issueTicket(w.env, 'user_mei', id), admin = await w.admin.connect(), pause = () => new Promise((r) => setTimeout(r, 200))
+  try {
+    // Ana's rights change: her row, then the organization's. The list looks at mei's export first.
+    await admin.query('BEGIN'); await admin.query(`UPDATE memberships SET epoch=epoch WHERE org_id='studio' AND user_id='user_ana'`)
+    const reading = mei.call('list_exports'); await pause()
+    await admin.query(`SET LOCAL lock_timeout='500ms'`); await admin.query(`UPDATE orgs SET rights_epoch=rights_epoch WHERE id='studio'`); await admin.query('COMMIT')
+    assert.deepEqual((await reading).exports.map((x: any) => x.status), ['ready', 'ready'])
+    // A new ticket: the export, then the tickets it replaces.
+    await admin.query('BEGIN'); await admin.query('SELECT 1 FROM exports WHERE export_id=$1 FOR UPDATE', [id])
+    const fetching = rejects(redeemDownload(w.env, 'user_mei', ticket), 'CONFLICT'); await pause()
+    await admin.query(`SET LOCAL lock_timeout='500ms'`); await admin.query('DELETE FROM download_tickets WHERE export_id=$1', [id]); await admin.query('COMMIT')
+    await fetching
+  } finally { await admin.query('ROLLBACK'); admin.release() }
+})

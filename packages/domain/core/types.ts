@@ -26,6 +26,8 @@ export interface Env {
   /** Derives connector signing keys. Undefined turns connectors off. */
   connectorMasterKey?: string | undefined
   evalLimits: { maxCalls: number; maxCostMinor: number }   // 0 = no live evaluation allowed
+  /** Bytes one org may store before its ordinary writes are refused. Undefined or 0: no limit. */
+  storageLimit?: number
   ttl: { contextHours: number; confirmMinutes: number; ticketMinutes: number; exportHours: number }
   /** Contributor counts stay hidden below this many distinct reusers. */
   disclosureFloor: number
@@ -90,6 +92,8 @@ export interface Op<I = any, O = any> {
    * locks, that no approval is needed.
    */
   confirm?: (ctx: Ctx, input: I) => Promise<Confirm | null>
+  /** Set next to a `confirm` that may return null. Clients then show the person what is about to be sent. */
+  confirmSometimes?: true
   handler: (ctx: Ctx, input: I) => Promise<O>
   /** Not listed over MCP (e.g. raw file import). Still reachable over HTTP. */
   httpOnly?: boolean
