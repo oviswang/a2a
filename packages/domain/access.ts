@@ -8,6 +8,17 @@ export type NodeType = 'asset' | 'capability' | 'delivery'
 export interface Node { type: NodeType; id: string; revision: number }
 export const isKeeper = (ctx: Ctx): boolean => ctx.org.permissions.has('maintainer') || ctx.org.permissions.has('owner')
 
+/**
+ * Ordinary changes to one asset or capability belong to its assigned maintainer or an owner.
+ * Any keeper may still stop something in an emergency; undoing that is an ordinary change.
+ */
+export async function maintains(ctx: Ctx, type: 'asset' | 'capability', id: string): Promise<boolean> {
+  if (ctx.org.permissions.has('owner')) return true
+  if (!ctx.org.permissions.has('maintainer')) return false
+  const [table, key] = type === 'asset' ? ['assets', 'asset_id'] : ['capabilities', 'capability_id']
+  return !!await ctx.tx.one(`SELECT 1 FROM ${table} WHERE org_id=app_org() AND ${key}=$1 AND maintainer_id=$2`, [id, ctx.user.id])
+}
+
 /** FROM-clause fragment: `asset_access($1,$2,$3)`; append its three params with accessParams(ctx). */
 export const accessParams = (ctx: Ctx): [string, boolean, Date] => [ctx.user.id, ctx.org.trusted, ctx.now]
 

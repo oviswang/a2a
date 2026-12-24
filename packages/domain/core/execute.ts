@@ -66,10 +66,10 @@ async function liveSession(tx: Tx, p: Principal, conn: Record<string, any>, now:
 }
 
 /** Gives a context its org together with that org's ledger and queue. */
-export function withOrg(base: Omit<Ctx, 'org' | 'audit' | 'enqueue'>, org: OrgScope): Ctx {
+export function withOrg(base: Omit<Ctx, 'org' | 'audit' | 'enqueue' | 'confirmed'> & { confirmed?: boolean }, org: OrgScope): Ctx {
   const { tx, requestId } = base
   return {
-    ...base, org,
+    ...base, org, confirmed: base.confirmed ?? false,
     audit: async (action, ref, detail = {}) => {
       if (!org) return                                   // personal actions have no org ledger
       await tx.run('INSERT INTO audit_log(org_id,actor,connection_id,action,object_ref,request_id,detail) VALUES ($1,$2,$3,$4,$5,$6,$7)',
@@ -136,11 +136,12 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
         return prior['response']
       }
       let out: unknown
-      if (op.confirm && intentId === undefined) {
-        const c = await op.confirm(ctx, input)
-        out = await openConfirmation(ctx, op.name, input, c.preview, c.ttlMinutes)
+      const ask = op.confirm && intentId === undefined ? await op.confirm(ctx, input) : null
+      if (ask) {
+        out = await openConfirmation(ctx, op.name, input, ask.preview, ask.ttlMinutes)
       } else {
-        const args = op.confirm ? (await consumeConfirmation(ctx, op.name, intentId!)).payload : input
+        const args = intentId === undefined ? input : (await consumeConfirmation(ctx, op.name, intentId)).payload
+        ctx.confirmed = intentId !== undefined
         out = await op.handler(ctx, args)
         await ctx.audit(op.name, null)
       }

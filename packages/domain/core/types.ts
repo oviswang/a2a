@@ -53,6 +53,8 @@ export interface Ctx {
   connection: { id: string; epoch: number; clientKind: ClientKind; mode: 'session' | 'single_org' }
   /** Present iff the operation declared org scope. */
   org: OrgScope
+  /** True only while running an input a person approved on the trusted page. */
+  confirmed: boolean
   /** User-scope operations only: the org this window is currently bound to, if any. */
   session?: { contextId: string; orgId: string; orgName: string } | undefined
   audit: (action: string, objectRef: string | null, detail?: Record<string, Json>) => Promise<void>
@@ -83,8 +85,11 @@ export interface Op<I = any, O = any> {
    * {status:'confirmation_required', intent_id, confirm_url, ...}; the same call repeated with
    * intent_id after the person confirms on the trusted page runs `handler` with the STORED input.
    * Validate and compute the preview here, without writing anything else.
+   * Return null when this particular input needs no approval (it only narrows something): the
+   * handler then runs at once with ctx.confirmed === false, and must decide again, under its
+   * locks, that no approval is needed.
    */
-  confirm?: (ctx: Ctx, input: I) => Promise<Confirm>
+  confirm?: (ctx: Ctx, input: I) => Promise<Confirm | null>
   handler: (ctx: Ctx, input: I) => Promise<O>
   /** Not listed over MCP (e.g. raw file import). Still reachable over HTTP. */
   httpOnly?: boolean
