@@ -1,6 +1,6 @@
 命令：node --test --test-concurrency=2 tests/integration/evaluation.test.ts tests/integration/capabilities.test.ts
-时间：2026-12-24T19:49:09Z
-环境：本机，虚构数据；Node 22.24.0；PostgreSQL 16.16；提交 f235b65，另有未提交改动
+时间：2026-12-24T20:41:49Z
+环境：本机，虚构数据；Node 22.24.0；PostgreSQL 16.16；提交 71bd1a2
 退出码：0
 说明：只列出带验收编号的测试和未通过的测试，合计包含全部测试。
 
@@ -28,8 +28,8 @@
 通过 [N17] a compact form with a good mean but a critical regression stops being recommended
 通过 [N18] a small sample without a difference only yields a retest, and no other environment moves
 通过 [N19] a recorded decision alone changes neither the default pointer nor who can see what
-tests 71
-pass 71
+tests 76
+pass 76
 fail 0
 cancelled 0
 skipped 0

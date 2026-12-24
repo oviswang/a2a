@@ -1,6 +1,6 @@
 命令：node --test --test-concurrency=2 --test-name-pattern='\[(R02|R03|K07|K08|A04|A05|I06|D07)\]' tests/integration/identity.test.ts tests/integration/identity-isolation.test.ts tests/integration/identity-sessions.test.ts tests/integration/assets-rights.test.ts tests/integration/capabilities.test.ts
-时间：2026-12-24T19:47:37Z
-环境：本机，虚构数据；Node 22.24.0；PostgreSQL 16.16；提交 f235b65，另有未提交改动
+时间：2026-12-24T20:42:43Z
+环境：本机，虚构数据；Node 22.24.0；PostgreSQL 16.16；提交 71bd1a2
 退出码：0
 
 通过 [K08] after the maintainer leaves, approved versions stay and the new maintainer can review again

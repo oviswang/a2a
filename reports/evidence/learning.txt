@@ -1,6 +1,6 @@
 命令：node --test --test-concurrency=3 tests/integration/learning.test.ts tests/integration/pilot.test.ts tests/integration/business-contributions.test.ts
-时间：2026-12-24T19:49:00Z
-环境：本机，虚构数据；Node 22.24.0；PostgreSQL 16.16；提交 f235b65，另有未提交改动
+时间：2026-12-24T20:43:05Z
+环境：本机，虚构数据；Node 22.24.0；PostgreSQL 16.16；提交 71bd1a2
 退出码：0
 
 通过 [C22] below the floor, or when queries are repeated and shifted, only the allowed state is shown
@@ -22,6 +22,7 @@
 通过 people see only their own receipts and only issues of versions they may see
 通过 a maintainer's word from a single-organization connection does not quarantine; a proven failure still does
 通过 a report that brings back a closed critical issue stops the version only once it is confirmed again
+通过 closing an issue without a fixed version is reported as closed, never as fixed, with what the maintainer said
 通过 a receipt stops naming restricted material once the reporter has lost it, and still answers about a suspended version
 通过 suggested changes: accepted and wrong are separate ratios over what was reviewed, with the waiting ones apart
 通过 ordinary closing belongs to the assigned maintainer or an owner
@@ -42,8 +43,8 @@
 通过 an observed saving is measured per delivered piece against the preregistered minimum, sample size and quality
 通过 the cost of single tasks is summed per currency, and what nobody recorded is counted as unknown
 通过 [C18] a late pass for ledger revision 1 after a withdrawal: history kept, still withdrawn, reuse and cost recomputed
-tests 39
-pass 39
+tests 40
+pass 40
 fail 0
 cancelled 0
 skipped 0
