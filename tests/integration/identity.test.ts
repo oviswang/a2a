@@ -225,7 +225,7 @@ test('permission changes end the member\'s sessions, take effect at once, and on
 test('org controls work while paused; a pause blocks widening but not removal', async () => {
   const w = await world(), mei = await w.session('mei', 'claude_code', 'studio'), lin = await w.session('lin', 'codex', 'guild')
   const on = await mei.call('set_org_controls', { writes_paused: true, exports_paused: true })
-  assert.deepEqual(on, { writes_paused: true, exports_paused: true, connectors_paused: false, auto_archive: false, auto_suggest: false, background_notices: false })
+  assert.deepEqual(on, { writes_paused: true, exports_paused: true, access_paused: false, connectors_paused: false, auto_archive: false, auto_suggest: false, background_notices: false })
   await rejects(mei.call('invite_member', { user_id: 'user_ana' }), 'UNAVAILABLE')
   await rejects(mei.confirmed('set_member_permissions', { user_id: 'user_zhou', permissions: ['owner'] }), 'UNAVAILABLE')
   assert.equal((await mei.confirmed('remove_member', { user_id: 'user_zhou' })).status, 'removed')
@@ -345,4 +345,16 @@ test('user operations leave no org scope behind and cannot be pointed at a forei
   }
   assert.equal((await zhou.call('leave_org', { org_id: 'studio' }, { idempotencyKey: 'k' })).status, 'left')
   assert.equal((await zhou.call('leave_org', { org_id: 'studio' }, { idempotencyKey: 'k' })).status, 'left', 'replay returns the first answer')
+})
+
+test('while access is paused only owners get in, and only an owner\'s approval reopens it', async () => {
+  const w = await world(), mei = await w.session('mei', 'codex', 'studio'), zhou = await w.session('zhou', 'codex', 'studio')
+  await mei.call('set_org_controls', { access_paused: true })
+  assert.match((await rejects(zhou.call('get_version', { ref: 'skill@1' }), 'UNAVAILABLE')).message, /所有者/)
+  await rejects((await w.session('zhou', 'claude_code', 'studio')).call('search_assets', { query: '字幕' }), 'UNAVAILABLE')
+  assert.equal((await mei.call('get_version', { ref: 'skill@1' })).ref, 'skill@1')
+  assert.equal((await mei.call('set_org_controls', { access_paused: false })).status, 'confirmation_required')
+  await rejects(zhou.call('get_version', { ref: 'skill@1' }), 'UNAVAILABLE')
+  await mei.confirmed('set_org_controls', { access_paused: false })
+  assert.equal((await zhou.call('get_version', { ref: 'skill@1' })).ref, 'skill@1')
 })

@@ -346,7 +346,8 @@ test('a browser that still has the retired game is cleaned up on its next visit'
       done = await page.evaluate(clean).catch(() => false) // the worker reloads the tab once
       if (!done) await page.waitForTimeout(250)
     }
-    assert.ok(done, 'worker, caches and stale script are gone and the new page runs')
+    const left = done ? '' : JSON.stringify(await page.evaluate("(async () => ({ registrations: (await navigator.serviceWorker.getRegistrations()).length, caches: await caches.keys(), controlled: !!navigator.serviceWorker.controller, oldGame: !!window.oldGame, piece: !!document.querySelector('#piece[data-state]') }))()"))
+    assert.ok(done, `worker, caches and stale script are gone and the new page runs ${left}`)
     assert.equal(await page.locator('h1').textContent(), HEADLINE)
     assert.deepEqual(await page.evaluate('[Object.keys(localStorage), Object.keys(sessionStorage)]'), [['other'], []])
   } finally { await ctx.close(); site.close() }

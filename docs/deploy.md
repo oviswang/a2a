@@ -58,7 +58,7 @@
    node scripts/service-login.ts         # 只显示一次服务的连接串
    ```
 
-   - 粘贴时在外部连接串末尾加上 `?sslmode=require`。不加就是不加密的连接，要求加密的数据库会拒绝。运行时会显示一段 `SECURITY WARNING`，说的是以后版本的变化，目前仍会核对证书。
+   - 粘贴时在外部连接串末尾加上 `?sslmode=require`。不加就是不加密的连接，要求加密的数据库会拒绝。迁移和备份都会核对服务器证书；备份工具需要 PostgreSQL 16 或更新的 `pg_dump`。证书由私有机构签发时，再加上 `&sslrootcert=<证书文件>`。运行时会显示一段 `SECURITY WARNING`，说的是以后版本的变化。
    - 证书校验失败时先核对主机名，不要关闭校验。
    - 如果 `migrate.ts` 提示无权创建或授予角色，说明 Render 的主人登录名没有 `CREATEROLE`（待核实）。到这里就停下：迁移和服务登录名都需要这个权限，要先请 Render 开通，或换一个允许的 PostgreSQL 16。
 4. 把打印出的连接串里的主机名换成 Render 显示的**内部**主机名，去掉末尾的 `?sslmode=require`（内部主机名能否通过证书校验待核实），填入 `DATABASE_URL`。
@@ -128,11 +128,13 @@ node scripts/backup.ts restore a2a-2026-12-24.dump
 node scripts/service-login.ts
 ```
 
-恢复后所有连接都已撤销，所有组织的写入、导出和业务连接都处于暂停。但**备份之后被移除的成员会重新出现，备份之后撤销的授权和许可也会恢复**，这些人重新登录后又能读取。目前没有办法只让所有者先进入，所以：
+恢复后所有连接都已撤销，所有组织的写入、导出和业务连接都处于暂停，并且**只有所有者能进入组织**。这是因为备份之后被移除的成员、被撤销的授权和许可会跟着备份一起回来。步骤：
 
-1. 指向新库之前，向每个组织的所有者要一份备份之后的变更：移除了谁，撤销了哪些授权和许可。
-2. 约好时间再把服务指向新库，请所有者马上重新移除和撤销。暂停写入时这些操作仍可用。
-3. 核对无误后，由所有者重新开启写入、导出和业务连接。
+1. 把服务指向新库，请每个组织的所有者重新登录。其他成员会看到“组织正在核对成员和授权，暂时只有所有者可以进入”。
+2. 所有者核对成员、授权和许可，重新移除和撤销备份之后变更过的部分。暂停写入时这些操作仍可用。
+3. 核对无误后，由所有者用 `set_org_controls` 依次关闭 `access_paused`、`writes_paused`、`exports_paused`、`connectors_paused`，每次都要在安全页面确认。
+
+注意：备份之后才被移除的**所有者**也会恢复为所有者，能够进入。遇到这种情况，先由运营方在指向新库之前处理，不要直接开放。
 
 每季度演练一次：先运行 `make backup-demo`，再把真实备份恢复到一个临时库，确认能打开后删除。记录日期和用时。
 
@@ -156,7 +158,7 @@ node scripts/service-login.ts
 
 恢复写入：`ALTER ROLE a2a_service RESET default_transaction_read_only`，再重启服务。停用过登录名时，另外执行 `ALTER ROLE a2a_service LOGIN`。
 
-更换服务密码：再运行一次 `scripts/service-login.ts`，更新 `DATABASE_URL` 并重新部署。如果提示 `permission denied to alter role`，说明主人没有 `CREATEDB`，改用 `psql "$MIGRATE_DATABASE_URL" -c '\password a2a_service'` 设置新密码。密码只用字母和数字，免得写进连接串时出错。
+更换服务密码：再运行一次 `scripts/service-login.ts`，更新 `DATABASE_URL` 并重新部署。密码只用字母和数字，免得写进连接串时出错。
 
 ## 九、日志与告警
 

@@ -49,10 +49,11 @@ async function authorize(env: Env, tx: Tx, p: Principal, op: Op, requestId: stri
   seen.org = orgId
   await tx.setScope({ user: p.userId, org: orgId, email: user['verified_email'] })
   const m = await tx.one(
-    `SELECT m.*, o.name AS org_name, o.rights_epoch, o.writes_paused FROM memberships m JOIN orgs o ON o.id = m.org_id
+    `SELECT m.*, o.name AS org_name, o.rights_epoch, o.writes_paused, o.access_paused FROM memberships m JOIN orgs o ON o.id = m.org_id
      WHERE m.org_id=$1 AND m.user_id=$2`, [orgId, p.userId])
   if (!m || m['status'] !== 'active' || m['epoch'] !== membershipEpoch) return fail('ORG_NOT_SELECTED', ENDED)
   const permissions = new Set<Permission>(m['permissions'])
+  if (m['access_paused'] && !permissions.has('owner')) return fail('UNAVAILABLE', '组织正在核对成员和授权，暂时只有所有者可以进入。')
   if (!(op.allow ?? ['member']).some((x) => permissions.has(x))) return fail('FORBIDDEN', '你在当前组织没有执行此操作的权限。')
   if (op.sensitive && !trusted) return fail('UNTRUSTED_SESSION', '当前客户端没有可信的会话隔离。请使用 A2A Companion 连接后再执行此操作。')
   if (op.write && m['writes_paused'] && !op.allowWhenPaused) return fail('UNAVAILABLE', '组织已暂停写入。')

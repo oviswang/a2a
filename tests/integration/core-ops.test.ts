@@ -27,6 +27,13 @@ test('the service login owns nothing, sees nothing on its own, and works; the ta
   assert.equal((await db.tx({ user: 'user_mei', org: 'studio' }, (tx) => tx.rows('SELECT 1 FROM asset_versions LIMIT 1'))).length, 1)
   assert.equal((await w.sql('SELECT rolpassword LIKE $2 AS hashed FROM pg_authid WHERE rolname=$1', [name, 'SCRAM-SHA-256$%']))[0].hashed, true)
   assert.notEqual(old, url)
+  // A hosted owner may create roles without being allowed to create databases. It can still change the password.
+  const maker = role('maker'), made = role('made')
+  t.after(async () => { for (const r of [made, maker]) { await w.sql(`DROP OWNED BY ${r}`); await w.sql(`DROP ROLE ${r}`) } })
+  await w.sql(`CREATE ROLE ${maker} LOGIN CREATEROLE PASSWORD 'x'`); await w.sql(`GRANT a2a_app TO ${maker} WITH ADMIN OPTION`)
+  const by = new URL(w.url); by.username = maker; by.password = 'x'
+  await serviceLogin(by.toString(), made); const again = new Db(await serviceLogin(by.toString(), made), 1); await again.assertSafeLogin(); await again.close()
+  await w.sql(`ALTER ROLE ${made} CREATEDB`); await assert.rejects(serviceLogin(by.toString(), made), /more rights/)
   // Like Render's own login: no superuser and no BYPASSRLS, but it made the tables.
   await w.sql(`CREATE ROLE ${owner} LOGIN PASSWORD 'x'`); await w.sql(`GRANT a2a_app TO ${owner}`); await w.sql(`ALTER TABLE asset_versions OWNER TO ${owner}`)
   const as = new URL(w.url); as.username = owner; as.password = 'x'
@@ -80,7 +87,7 @@ test('a backup taken by a superuser is cut off just the same when an ordinary ow
   await dump(w.url, file)
   const as = new URL(to); as.username = owner; as.password = 'x'; await restore(as.toString(), file)
   const db = new Db(to.toString(), 1), ask = async (sql: string) => (await db.pool.query(sql)).rows
-  assert.deepEqual([await ask('SELECT DISTINCT status FROM connections'), await ask('SELECT DISTINCT writes_paused FROM orgs'), await ask('SELECT DISTINCT relforcerowsecurity AS forced FROM pg_class WHERE relrowsecurity')], [[{ status: 'revoked' }], [{ writes_paused: true }], [{ forced: true }]])
+  assert.deepEqual([await ask('SELECT DISTINCT status FROM connections'), await ask('SELECT DISTINCT writes_paused, access_paused FROM orgs'), await ask('SELECT DISTINCT relforcerowsecurity AS forced FROM pg_class WHERE relrowsecurity')], [[{ status: 'revoked' }], [{ writes_paused: true, access_paused: true }], [{ forced: true }]])
   await db.close()
 })
 

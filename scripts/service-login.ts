@@ -19,8 +19,10 @@ export async function serviceLogin(ownerUrl: string, name = 'a2a_service'): Prom
   await c.connect()
   try {
     await c.query('BEGIN')
-    const exists = (await c.query('SELECT 1 FROM pg_roles WHERE rolname=$1', [name])).rowCount
-    await c.query(`${exists ? 'ALTER' : 'CREATE'} ROLE ${role} LOGIN NOCREATEDB NOCREATEROLE NOINHERIT PASSWORD ${pg.escapeLiteral(scram(password))}`)
+    const old = (await c.query('SELECT rolsuper OR rolcreatedb OR rolcreaterole OR rolbypassrls OR rolreplication AS strong FROM pg_roles WHERE rolname=$1', [name])).rows[0]
+    if (old?.strong) throw new Error(`${name} already exists with more rights than the service may have`)
+    // Only what changes: naming an attribute here takes that attribute oneself, which a hosted owner may lack.
+    await c.query(`${old ? 'ALTER' : 'CREATE'} ROLE ${role} LOGIN NOINHERIT PASSWORD ${pg.escapeLiteral(scram(password))}`)
     await c.query(`GRANT a2a_app TO ${role} WITH INHERIT FALSE, SET TRUE`)
     await c.query('COMMIT')
   } finally { await c.end() }                      // ending the connection takes back a half-finished change

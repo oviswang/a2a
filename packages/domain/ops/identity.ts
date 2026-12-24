@@ -367,6 +367,7 @@ const assignMaintainer = defineOp<{ type: 'asset' | 'capability'; id: string; us
 
 const CONTROLS = {
   writes_paused: ['暂停写入', 'Stops all ordinary writes in this organization. Reading, leaving, revoking and this operation still work.'],
+  access_paused: ['只允许所有者进入', 'Shuts everyone but owners out of this organization, reading included, for example while members and rights are checked after a restore. Leaving still works.'],
   exports_paused: ['暂停导出', 'Stops new exports and downloads.'], connectors_paused: ['暂停业务连接', 'Stops business connectors.'],
   auto_archive: ['自动归档业务记录', 'Allows authorized business records to be archived automatically. Off by default. While off, records that arrive are kept waiting and are not applied; switching it on applies them.'],
   auto_suggest: ['自动提示资料', 'Allows automatic asset suggestions. Off by default.'], background_notices: ['后台通知', 'Allows background notices. Off by default.'],

@@ -28,7 +28,7 @@ for await (const e of run({ files, concurrency: 4, timeout: 180_000 })) {
     continue
   }
   const skipped = d.skip !== undefined || d.todo !== undefined, ok = e.type === 'test:pass' && !skipped, file = (d.file ?? '').replace(`${process.cwd()}/`, '')
-  if (!ok) failures.push(`${skipped ? 'skipped: ' : ''}${file}: ${d.name}`)
+  if (!ok) failures.push(`${skipped ? 'skipped: ' : ''}${file}: ${d.name}${skipped ? '' : ` | ${why(d.details?.error)}`}`)
   tests.push({ ok, file, name: d.name, ...(ok ? {} : { error: skipped ? 'skipped' : why(d.details?.error) }) })
 }
 const seen = outcomes(Object.fromEntries(files.map((f) => [f, text(f)])), tests, crashed)
