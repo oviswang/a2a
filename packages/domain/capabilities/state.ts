@@ -5,7 +5,7 @@
 import type { Ctx } from '#core/types.ts'
 import type { Row, Tx } from '#core/db.ts'
 import { formatRef } from '#core/util.ts'
-import { isKeeper, requiredClosure, type Node } from '#domain/access.ts'
+import { accessParams, isKeeper, requiredClosure, type Node } from '#domain/access.ts'
 import { NODES, authorsOf, nodeParams, nodeRef, requiredNodes, visibleVersion } from './graph.ts'
 
 export type Status = 'recommended' | 'ready' | 'verified' | 'unverified' | 'suspended' | 'retired' | 'quarantined' | 'disputed' | 'failed' | 'unavailable'
@@ -99,6 +99,10 @@ export async function inspect(ctx: Ctx, self: Node, { envId = null, delivery = n
     else block('unavailable', b.reason, `必要资料 ${formatRef(b.node.id, b.node.revision)} 不可用。`)
   }
   if (candidates.length && !promoting) block('unavailable', 'part_not_approved', '必要资料还没有通过复验。')
+  // Loaded with this form but not a part of the method: promotion never approves these, so they must be usable already.
+  const loaded = delivery ? await tx.rows(`SELECT c.ref FROM delivery_versions d CROSS JOIN LATERAL unnest(d.context_refs) AS c(ref) LEFT JOIN asset_access($1,$2,$3) a ON a.asset_id||'@'||a.revision=c.ref
+     WHERE d.org_id=app_org() AND d.delivery_variant_id=$4 AND d.revision=$5 AND a.usable IS NOT TRUE`, [...accessParams(ctx), delivery.id, delivery.revision]) : []
+  if (loaded.some((l) => !nodes.some((n) => nodeRef(n) === `asset:${l['ref']}`))) block('unavailable', 'context_unavailable', '一并加载的资料当前不可用。')
   const stale = await tx.rows(`SELECT v.asset_id, v.revision, v.provenance FROM ${NODES} JOIN asset_versions v ON v.org_id=app_org() AND n.t='asset' AND v.asset_id=n.i AND v.revision=n.r
      WHERE v.revalidate_at<=$4 OR v.provenance='unverified'`, [...nodeParams(nodes), now])
   for (const s of stale) if (!hidden.has(`asset:${formatRef(s['asset_id'], s['revision'])}`)) block('unavailable', s['provenance'] === 'unverified' ? 'provenance_unverified' : 'revalidation_due', `必要资料 ${formatRef(s['asset_id'], s['revision'])} 待核实或需要复验。`)

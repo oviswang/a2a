@@ -70,6 +70,8 @@ const license = defineOp<License, unknown>({
        ON CONFLICT (org_id,license_id) DO UPDATE SET label=excluded.label, purposes=excluded.purposes, can_read=excluded.can_read, can_modify=excluded.can_modify, can_download=excluded.can_download, can_export=excluded.can_export,
          valid_from=excluded.valid_from, valid_until=excluded.valid_until, epoch=licenses.epoch+1 RETURNING *`,
       [ctx.org.id, i.license_id, next['label'], next['purposes'], ...CAN.map((k) => next[k]), next['valid_from'], next['valid_until'], ctx.user.id, ctx.now])
+    // A renewed license takes what it covers off the list of affected versions.
+    if (old && !narrows) await ctx.enqueue('impact.rebuild', `license:${i.license_id}:epoch:${r!['epoch']}`, { cause: 'license_updated', ref: `license:${i.license_id}` })
     return narrows ? narrowed(ctx, r!, 'license_narrowed') : (await ctx.audit(old ? 'license.updated' : 'license.created', `license:${i.license_id}`), shown(r!))
   },
 })

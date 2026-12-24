@@ -11,7 +11,7 @@ import { contentProblems, strings, type Problem } from './checks.ts'
 
 export interface ExportScope { kinds?: string[]; exclude?: string[] }
 export interface CapabilityEntry { org: string; id: string; revision: number; title: string; scope: string; status: string; required: string[]; evidence: string[]; optional: string[] }
-export interface Evidence { org: string; synthetic: boolean; batches: Row[]; withheld: Row[] }
+export interface Evidence { org: string; synthetic: boolean; batches: Row[]; withheld: Row[]; pieces_in_several_batches?: number }
 export interface Frozen {
   scope: string; versions: { ref: string; status: string }[]; capabilities: CapabilityEntry[]
   links: { src: string; dst: string; relation: string; requirement: string }[]
@@ -95,6 +95,12 @@ export async function planExport(tx: Tx, org: string, person: string, now: Date,
   excluded.push(...notes.excluded)
 
   const evidence = planEvidence(org, batches, [...included.values()], capRefs, permittedMetrics, scope)
+  // Batches of one method may list the same piece, so their figures cannot simply be added up.
+  const out = batches.filter((b) => evidence.batches.some((e) => e['source'] === b['source'] && e['batch'] === b['batch_id']))
+  const repeated = (await tx.one(`SELECT count(*)::int AS n FROM (SELECT 1 FROM unnest($1::text[],$2::text[],$3::int[]) AS b(source,batch_id,revision)
+    JOIN batch_deliveries d ON d.org_id=app_org() AND d.source=b.source AND d.batch_id=b.batch_id AND d.revision=b.revision GROUP BY d.project, d.delivery_id HAVING count(DISTINCT (d.source,d.batch_id))>1) x`,
+    [out.map((b) => b['source']), out.map((b) => b['batch_id']), out.map((b) => b['revision'])]))!['n'] as number
+  if (repeated) evidence.pieces_in_several_batches = repeated
   const frozen: Frozen = {
     scope: [scope.kinds ? `kinds:${[...scope.kinds].sort().join(',')}` : 'all', ...(scope.exclude?.length ? ['with_owner_exclusions'] : [])].join(';'),
     versions: [...included].map(([ref, v]) => ({ ref, status: v['status'] })), capabilities, links,

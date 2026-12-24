@@ -93,7 +93,7 @@ async function admissible(ctx: Ctx, p: Proposal, lock = false): Promise<{ licens
     if (!base.access.can_read) return fail('PRECONDITION', '原版本目前不能使用，不能在它上面修改。')
     const mine = base['author_id'] === ctx.user.id
     if (!mine && !(await ctx.tx.one('SELECT can_modify FROM licenses WHERE org_id=$1 AND license_id=$2', [ctx.org.id, base['license_id']]))!['can_modify']) return fail('FORBIDDEN', '原版本的许可不允许修改。')
-    if (base['scope'] === 'restricted' && p.audience === 'org' && !(await ctx.tx.one(`SELECT 1 FROM (SELECT app_org() AS org_id, $1::text AS asset_id, $2::int AS base_revision, $3::text AS submitter_id) s WHERE ${OWN_WORK}`, [p.asset_id, p.base_revision, ctx.user.id]))) return fail('FORBIDDEN', '原版本只限指定成员，不能由你扩大可见范围。')
+    if (base['scope'] === 'restricted' && p.audience === 'org' && !await maintains(ctx, 'asset', p.asset_id) && !(await ctx.tx.one(`SELECT 1 FROM (SELECT app_org() AS org_id, $1::text AS asset_id, $2::int AS base_revision, $3::text AS submitter_id) s WHERE ${OWN_WORK}`, [p.asset_id, p.base_revision, ctx.user.id]))) return fail('FORBIDDEN', '原版本只限指定成员，不能由你扩大可见范围。')
   }
   const readers = []
   for (const id of p.content.reader_ids) readers.push(await activeMember(ctx, id))

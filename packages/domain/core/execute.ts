@@ -125,6 +125,7 @@ export async function consumeConfirmation(ctx: Ctx, action: string, intentId: st
 /** The only way any transport runs an operation: authorize → validate → once-only → act → audit, in one transaction. */
 export async function execute<T = any>(env: Env, principal: Principal, op: Op, input: unknown, opts: CallOptions = {}): Promise<Result<T>> {
   const requestId = opts.requestId ?? newId('req'), seen: { org: string | null } = { org: null }
+  input = structuredClone(input)                             // previews add what they showed; the caller's object stays as it was
   try {
     const data = await env.db.tx({ user: principal.userId }, async (tx) => {
       const ctx = await authorize(env, tx, principal, op, requestId, seen)

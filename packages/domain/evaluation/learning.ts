@@ -95,7 +95,7 @@ async function provenHardFailure(ctx: Ctx, t: Node, envId: string, ev: Evidence)
 async function stopRecommending(ctx: Ctx, t: Node, envId: string, issueId: string): Promise<void> {
   const reason = '出现已确认的关键失败', evidence = { issue_id: issueId }
   if (t.type === 'delivery') return void await suspendDefaults(ctx, { delivery: t }, envId, reason, evidence)
-  const caps = (t.type === 'capability' ? [t] : await dependents(ctx.tx, [t])).filter((n) => n.type === 'capability')
+  const caps = (t.type === 'capability' ? [t] : await dependents(ctx.tx, [t])).filter((n) => n.type === 'capability').sort((a, b) => (a.id < b.id ? -1 : 1))   // locks are taken in this order everywhere
   for (const c of caps) {
     const already = await ctx.tx.one(`SELECT 1 FROM adaptation_state s WHERE org_id=$1 AND capability_id=$2 AND capability_revision=$3 AND env_id=$4 AND task_scope='*' AND state='quarantined'
       AND NOT EXISTS (SELECT 1 FROM adaptation_state o WHERE (o.org_id,o.capability_id,o.capability_revision,o.env_id)=(s.org_id,s.capability_id,s.capability_revision,s.env_id) AND o.state<>'quarantined')

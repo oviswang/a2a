@@ -82,11 +82,11 @@ const withdraw = defineOp<{ submission_id: string; expected_version?: number }, 
   },
 })
 
-interface Resolve { submission_id: string; expected_version: number; decision: 'accept' | 'return' | 'reject'; reason: string; corrected_kind?: Kind }
+interface Resolve { submission_id: string; expected_version: number; decision: 'accept' | 'return' | 'reject'; reason: string; reason_code?: string; corrected_kind?: Kind }
 const resolve = defineOp<Resolve, unknown>({
   name: 'resolve_submission', title: '处理提案', scope: 'org', sensitive: true, write: true,
-  description: 'Use when a maintainer or the designated reviewer has read a proposal with get_submission and decided. A change to an existing asset is for its maintainer, an owner or the designated reviewer; any maintainer may take a new one and becomes its maintainer. accept creates exactly one candidate version, which still needs an independent human review before it can be recommended; return sends it back with a reason; reject erases its content. Content, audience and license cannot be changed here. If the kind is wrong, give corrected_kind: the proposal goes back and the submitter must preview and confirm again.',
-  input: input({ submission_id: text(80), expected_version: { type: 'integer', minimum: 1 }, decision: { enum: ['accept', 'return', 'reject'] }, reason: text(1000), corrected_kind: KIND }, ['submission_id', 'expected_version', 'decision', 'reason']),
+  description: 'Use when a maintainer or the designated reviewer has read a proposal with get_submission and decided. A change to an existing asset is for its maintainer, an owner or the designated reviewer; any maintainer may take a new one and becomes its maintainer. accept creates exactly one candidate version, which still needs an independent human review before it can be recommended; return sends it back with a reason; reject erases its content. Returning or rejecting a suggested change also needs reason_code, which feeds correction_summary: wrong only when the suggestion itself was mistaken. Content, audience and license cannot be changed here. If the kind is wrong, give corrected_kind: the proposal goes back and the submitter must preview and confirm again.',
+  input: input({ submission_id: text(80), expected_version: { type: 'integer', minimum: 1 }, decision: { enum: ['accept', 'return', 'reject'] }, reason: text(1000), reason_code: { enum: ['wrong', 'incomplete', 'duplicate', 'out_of_scope', 'other'] }, corrected_kind: KIND }, ['submission_id', 'expected_version', 'decision', 'reason']),
   handler: async (ctx, i) => {
     refuseUnsafe(ctx, { reason: i.reason })
     const s = await load(ctx, i.submission_id, true)
@@ -100,11 +100,13 @@ const resolve = defineOp<Resolve, unknown>({
       return fail('CONFLICT', '提案已经处理过，请重新查看。')
     }
     if (s['version'] !== i.expected_version) return fail('CONFLICT', '提案已有变化，请重新查看。')
+    if (decision === 'accept' && i.reason_code) return fail('INVALID', '接纳时不需要退回原因。')
+    if (decision !== 'accept' && s['purpose'] === 'change' && !i.reason_code) return fail('INVALID', '退回或拒绝修改建议时，请用 reason_code 选明原因。')
     const accepted = decision === 'accept' ? await accept(ctx, s) : null
     // After acceptance the version holds the body; only the counterexample behind a change is kept here.
     const kept = decision === 'return' ? s['content'] : accepted && s['content'].change ? { title: s['content'].title, change: s['content'].change } : null
-    const done = await ctx.tx.one(`UPDATE submissions SET status=$3, reason=$4, corrected_kind=$5, content=$6, result_revision=$7, version=version+1, resolved_at=$8, resolved_by=$9 WHERE org_id=$1 AND submission_id=$2 RETURNING *`,
-      [ctx.org.id, i.submission_id, status, i.reason, i.corrected_kind ?? null, kept && JSON.stringify(kept), accepted?.revision ?? null, ctx.now, ctx.user.id])
+    const done = await ctx.tx.one(`UPDATE submissions SET status=$3, reason=$4, corrected_kind=$5, content=$6, result_revision=$7, version=version+1, resolved_at=$8, resolved_by=$9, reason_code=$10 WHERE org_id=$1 AND submission_id=$2 RETURNING *`,
+      [ctx.org.id, i.submission_id, status, i.reason, i.corrected_kind ?? null, kept && JSON.stringify(kept), accepted?.revision ?? null, ctx.now, ctx.user.id, i.reason_code ?? null])
     await ctx.audit(`submission.${status}`, accepted ? formatRef(s['asset_id'], accepted.revision) : `submission:${i.submission_id}`, { submission: i.submission_id })
     return { ...outcome(done!, accepted?.conflicts ?? []), ...(accepted?.skipped.length ? { skipped_readers: accepted.skipped, readers_notice: '这些读者已离开组织或无权查看原版本，没有授予访问。' } : {}) }
   },

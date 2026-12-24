@@ -132,9 +132,16 @@ export async function rebuildImpact({ tx, now, payload }: Pick<Job, 'tx' | 'now'
   const named = /^(?:(asset|capability|delivery):)?([a-z0-9][a-z0-9._-]{0,79}@[1-9]\d{0,8})$/.exec(String(payload?.ref ?? ''))
   if (named && !LAPSED.includes(payload.cause)) {
     const root: Node = { type: (named[1] as NodeType | undefined) ?? 'asset', ...parseRef(named[2]!)! }
-    for (const node of await dependents(tx, [root])) found.push({ node, ref: nodeRef(root), cause: String(payload.cause) })
+    const needing = await dependents(tx, [root])
+    for (const node of needing) found.push({ node, ref: nodeRef(root), cause: String(payload.cause) })
+    // Whatever merely cites a replaced fact or standard deserves the same second look.
+    if (payload.cause === 'superseded') for (const l of await tx.rows(`SELECT DISTINCT l.src_type AS t, l.src_id AS i, l.src_rev AS r FROM ${NODES} JOIN links l ON l.org_id=app_org() AND l.dst_type=n.t AND l.dst_id=n.i AND l.dst_rev=n.r
+      WHERE l.requirement<>'required' AND l.relation<>'supersedes'`, nodeParams([root, ...needing]))) found.push({ node: { type: l['t'], id: l['i'], revision: l['r'] }, ref: nodeRef(root), cause: 'superseded' })
   }
   await tx.run('DELETE FROM impact WHERE org_id=app_org() AND cause = ANY($1)', [[...LAPSED, 'link_expired']])
   for (const f of found) await tx.run('INSERT INTO impact(org_id,node_type,node_id,revision,cause_ref,cause) VALUES (app_org(),$1,$2,$3,$4,$5) ON CONFLICT DO NOTHING',
     [f.node.type, f.node.id, f.node.revision, f.ref, f.cause])
+  // Nothing replaces a version once the newer ones have been stopped.
+  await tx.run(`DELETE FROM impact m WHERE m.org_id=app_org() AND m.cause='superseded' AND NOT EXISTS (SELECT 1 FROM asset_versions o JOIN asset_versions v ON v.org_id=o.org_id AND v.asset_id=o.asset_id AND v.revision>o.revision AND v.status='verified'
+    WHERE o.org_id=app_org() AND 'asset:'||o.asset_id||'@'||o.revision=m.cause_ref)`)
 }

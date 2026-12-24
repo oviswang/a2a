@@ -527,3 +527,29 @@ test('migration 019 can be taken back and applied again; a waiting proposal keep
   assert.deepEqual((await w.sql('SELECT member_since FROM submissions')).map((r: any) => Object.keys(r.member_since)), [['user_zhou']])
   assert.equal((await mei.call('list_submissions')).items.length, 1)
 })
+
+test('returning a suggested change needs a reason code, and the summary then has a wrong rate', async () => {
+  const w = await world(), zhou = await w.session('zhou', 'codex', 'studio'), mei = await w.session('mei', 'codex', 'studio')
+  const change = { baseline_ref: 'skill@1', ...complete.skill, applicability, origin: { org_id: 'studio' }, counterexample: { input: '[0,1000) 与 [1000,1800)', expected: '不重叠', observed: '提示重叠' }, regression_refs: ['failure@1'], rollback_ref: 'skill@1' }
+  const made: string[] = []
+  for (const expected_change of ['改法一', '改法二']) made.push((await submit(zhou, { ...change, expected_change }, 'propose_change')).submission_id)
+  const say = { submission_id: made[0], expected_version: 1, decision: 'reject', reason: '前提不成立' }
+  assert.match((await rejects(mei.call('resolve_submission', say), 'INVALID')).message, /reason_code/)
+  await rejects(accept(mei, made[1]!, { reason_code: 'wrong' }), 'INVALID')
+  await mei.call('resolve_submission', { ...say, reason_code: 'wrong' }); await accept(mei, made[1]!)
+  const got = await mei.call('correction_summary', { from: new Date(w.clock.getTime() - 60_000).toISOString(), until: new Date(w.clock.getTime() + 60_000).toISOString() })
+  assert.deepEqual([got.reviewed, got.accepted.rate, got.wrong], [2, 0.5, { count: 1, refusals_without_reason: 0, rate: 0.5 }])
+})
+
+test('a restricted asset several people wrote can be opened to everyone by its maintainer, on the trusted page, and by none of the authors', async () => {
+  const w = await world(), lin = await w.session('lin', 'claude_code', 'studio'), zhou = await w.session('zhou', 'codex', 'studio'), mei = await w.session('mei', 'codex', 'studio')
+  const secret = { audience: 'restricted', reader_ids: ['user_zhou', 'user_lin'] }
+  const one = await accept(mei, (await submit(lin, share('skill', { title: '共同方法', ...secret }))).submission_id), asset_id = one.ref.split('@')[0]!
+  await markVerified(w, one.ref)
+  const two = await accept(mei, (await submit(zhou, share('skill', { title: '共同方法二', asset_id, base_revision: 1, ...secret }))).submission_id)
+  await markVerified(w, two.ref)
+  const open = share('skill', { title: '共同方法三', asset_id, base_revision: 2 })
+  for (const s of [lin, zhou]) await rejects(s.call('prepare_share', open), 'FORBIDDEN')
+  const { ref } = await accept(mei, (await submit(mei, open)).submission_id)
+  assert.equal((await w.sql(`SELECT scope FROM asset_versions WHERE asset_id||'@'||revision=$1`, [ref]))[0].scope, 'org')
+})

@@ -69,7 +69,7 @@ export async function revealConnectorSecret(env: Env, userId: string, connectorI
   const c: Row | undefined = await env.db.tx({}, (tx) => tx.one('SELECT org_id FROM find_connector($1) WHERE connector_id IS NOT NULL', [connectorId]))
   if (!c) return notFound()
   return env.db.tx({ user: userId, org: c['org_id'] }, async (tx) => {
-    if (!await tx.one(`SELECT 1 FROM memberships WHERE org_id=app_org() AND user_id=$1 AND status='active' AND 'owner'=ANY(permissions)`, [userId])) return notFound()
+    if (!await tx.one(`SELECT 1 FROM memberships WHERE org_id=app_org() AND user_id=$1 AND status='active' AND 'owner'=ANY(permissions) FOR SHARE`, [userId])) return notFound()
     const row = await tx.one(`SELECT * FROM connector_grants WHERE org_id=app_org() AND connector_id=$1 AND status<>'revoked' FOR UPDATE`, [connectorId])
     if (!row) return notFound()
     if (row['revealed_version'] >= row['key_version']) return fail('CONFLICT', '密钥只显示一次。如已丢失，请更换密钥。')

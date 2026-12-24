@@ -1,7 +1,7 @@
 import { defineOp, type Ctx, type Op, type Permission } from '#core/types.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { formatRef } from '#core/util.ts'
-import { accessParams, type Node } from '#domain/access.ts'
+import { accessParams, outdated, type Node } from '#domain/access.ts'
 import type { JobHandler } from '#domain/worker.ts'
 import { approveVersion, previewApproval, type ApproveInput } from '#domain/capabilities/approve.ts'
 import { applyDefault, previewDefault, quarantine, type DefaultInput } from '#domain/capabilities/defaults.ts'
@@ -141,6 +141,8 @@ const listAffected = defineOp<{ ref?: string }, unknown>({
     }
     const hidden = new Set((await ctx.tx.rows('SELECT asset_id, revision FROM asset_access($1,$2,$3) WHERE NOT can_see', accessParams(ctx))).map((a) => `asset:${a['asset_id']}@${a['revision']}`))
     const open = (ref: string) => !hidden.has(ref)
+    // That a newer version exists is told only to someone who may use that newer version.
+    const replaced = new Set((await outdated(ctx, noted.filter((x) => x['cause'] === 'superseded').map((x) => parseNode(x['cause_ref'])))).map((o) => `asset:${o.ref}`))
     blocking = blocking.filter((n) => open(nodeRef(n)))
     const caps = blocking.filter((n) => n.type === 'capability')
     if (i.ref?.startsWith('capability:')) caps.push(parseNode(i.ref))
@@ -150,7 +152,7 @@ const listAffected = defineOp<{ ref?: string }, unknown>({
         blocking: blocking.map((n) => ({ ref: nodeRef(n) })), review: review.filter((x) => open(nodeRef(x.node))).map((x) => ({ ref: nodeRef(x.node), relation: x.relation })),
         recommendations: defaults.map((d) => ({ capability: formatRef(d['capability_id'], d['capability_revision']), task_scope: d['task_scope'], env_id: d['env_id'], status: d['status'] })),
       } : {}),
-      recorded: noted.map((x) => ({ ref: `${x['t']}:${x['i']}@${x['r']}`, cause_ref: x['cause_ref'], cause: x['cause'], noted_at: x['noted_at'] })).filter((x) => open(x.ref) && open(x.cause_ref)),
+      recorded: noted.map((x) => ({ ref: `${x['t']}:${x['i']}@${x['r']}`, cause_ref: x['cause_ref'], cause: x['cause'], noted_at: x['noted_at'] })).filter((x) => open(x.ref) && open(x.cause_ref) && (x.cause !== 'superseded' || replaced.has(x.cause_ref))),
       index_pending: pending,
     }
   },

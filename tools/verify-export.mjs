@@ -152,7 +152,7 @@ export function verifyFiles({ names, read }, org) {
   const feedback = rowsOf('feedback.jsonl'), excluded = rowsOf('excluded.jsonl')
   check(feedback.length === m.feedback_count && excluded.length === m.excluded_count, 'BAD_COUNT', '反馈数或排除数与清单不一致。')
   check([...feedback, ...excluded].every((r) => isObject(r) && r.org === org), 'WRONG_ORG', '包里混入了其他组织的内容。')
-  let evidence = { status: 'not_included', costs: [], withheld: 0 }
+  let evidence = { status: 'not_included', costs: [], withheld: 0, repeated: 0 }
   if (m.format === 3) {
     check(feedback.every((r) => refs.has(r.ref) || capRefs.has(r.ref)), 'BAD_REFERENCE', '反馈指向包里没有的版本。')
     check(excluded.every((r) => /^[a-z][a-z_]{0,59}$/.test(r.reason) && /^redacted-\d{2,}$/.test(r.ref) && Object.keys(r).every((k) => ['org', 'reason', 'ref', 'type'].includes(k))), 'UNSAFE_EXCLUSION', '排除清单泄露了受限条目。')
@@ -161,7 +161,7 @@ export function verifyFiles({ names, read }, org) {
   return {
     files, manifest: m,
     summary: { org, format: m.format, snapshot_at: m.snapshot_at ?? null, versions: refs.size, capabilities: capRefs.size, feedback: feedback.length, excluded: excluded.length,
-      evidence_status: evidence.status, withheld: evidence.withheld, costs: evidence.costs, unrecognized },
+      evidence_status: evidence.status, withheld: evidence.withheld, costs: evidence.costs, repeated_pieces: evidence.repeated, unrecognized },
   }
 }
 
@@ -176,6 +176,8 @@ export function costPerAccepted(totalMinor, accepted) {
 const WITHHELD_KEYS = ['id', 'org', 'recomputable', 'reason', 'ref', 'source', 'batch', 'missing', 'metric']
 function checkEvidence(e, m, org, refs, capRefs, outcomes) {
   check(isObject(e) && e.org === org && Array.isArray(e.batches) && typeof e.synthetic === 'boolean', 'BAD_EVIDENCE', '证据文件不正确。')
+  const repeated = e.pieces_in_several_batches ?? 0
+  check(isCount(repeated), 'BAD_EVIDENCE', '重复作品数不正确。')
   const withheld = e.withheld ?? [], known = new Set(), costs = []
   check(Array.isArray(withheld) && e.batches.length === m.batch_count && withheld.length === (m.withheld_count ?? 0), 'BAD_COUNT', '批次数与清单不一致。')
   const key = (r) => JSON.stringify([r.source, r.batch])
@@ -202,7 +204,7 @@ function checkEvidence(e, m, org, refs, capRefs, outcomes) {
   const status = e.batches.length === 0 ? 'unavailable' : withheld.length ? 'partial' : 'complete'
   check(m.evidence_status === status, 'EVIDENCE_INCOMPLETE', '证据完整性的声明与实际内容不符。')
   for (const o of outcomes) check(covered.has(key(o)) || covered.has(o.ref), 'EVIDENCE_INCOMPLETE', '业务结果缺少对应的批次明细。', o.ref)
-  return { status, costs, withheld: withheld.length }
+  return { status, costs, withheld: withheld.length, repeated }
 }
 
 /** Verifies the bytes of one package. With `receipt`, the whole package must match it before anything else is looked at. */
@@ -232,6 +234,7 @@ const printable = (s) => s.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u20
 export const describe = (s) => [
   `通过：组织 ${s.org}，格式 ${s.format}，版本 ${s.versions}，能力 ${s.capabilities}，反馈 ${s.feedback}，排除 ${s.excluded}`,
   `证据：${s.evidence_status}，可重算批次 ${s.costs.length}，不可重算 ${s.withheld}`,
+  ...(s.repeated_pieces ? [`  有 ${s.repeated_pieces} 件作品列在多个批次里，各批数字不能直接相加。`] : []),
   ...s.costs.map((c) => `  ${printable(c.source)} / ${printable(c.batch)}：每件合格 ${c.minor_per_accepted ?? '无（没有合格件）'}${c.minor_per_accepted === null ? '' : ` ${c.currency} 最小单位`}`),
   ...(s.unrecognized.length ? [`有 ${s.unrecognized.length} 个版本类型未识别或内容不合要求，需要人工确认。`] : []),
   `整包摘要：${s.package_digest}`,

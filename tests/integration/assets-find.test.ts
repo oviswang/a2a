@@ -202,6 +202,8 @@ test('approving a newer fact marks what rests on the old one for another look, a
   const w = await world(), lin = await w.session('lin', 'claude_code', 'studio'), zhou = await w.session('zhou', 'codex', 'studio'), mei = await w.session('mei', 'codex', 'studio')
   await put(w, { id: 'export-method', title: '导出方法', a: { ...applicability, task_kinds: ['export'] } })
   await w.sql(`INSERT INTO links(org_id,link_id,src_type,src_id,src_rev,dst_type,dst_id,dst_rev,relation,requirement,basis,created_by) VALUES ('studio','dep','asset','export-method',1,'asset','knowledge',1,'depends_on','required','t','user_mei')`)
+  await put(w, { id: 'cites-it', title: '只引用规格' })
+  await w.sql(`INSERT INTO links(org_id,link_id,src_type,src_id,src_rev,dst_type,dst_id,dst_rev,relation,requirement,basis,created_by) VALUES ('studio','cite','asset','cites-it',1,'asset','knowledge',1,'governed_by','evidence','t','user_mei')`)
   const state = async () => { await drainOutbox(w.env); const { cards } = await zhou.call('suggest_assets', { task_kind: 'export', explicit: true }); return [cards.map((c: any) => c.ref), cards[0].limits.filter((l: string) => l.includes('待复核')), (await mei.call('list_affected', {})).recorded.filter((r: any) => r.cause === 'superseded').map((r: any) => [r.ref, r.cause_ref])] }
   const before = await state()
   assert.deepEqual(before, [['export-method@1'], [], []])
@@ -214,6 +216,10 @@ test('approving a newer fact marks what rests on the old one for another look, a
   assert(marked.some((m: string[]) => m[0] === 'asset:export-method@1' && m[1] === 'asset:knowledge@1'))
   assert(marked.some((m: string[]) => m[0]!.startsWith('capability:')), 'capabilities that require it are marked too')
   assert(!marked.some((m: string[]) => m[0]!.startsWith('asset:knowledge')))
+  assert(marked.some((m: string[]) => m[0] === 'asset:cites-it@1'), 'what only cites it is marked as well')
+  await mei.call('suspend_version', { ref: 'knowledge@2', reason: 'other' })
+  assert.deepEqual((await state())[2], [], 'once the newer one is stopped nothing is outdated')
+  assert.deepEqual(await w.sql(`SELECT 1 FROM impact WHERE cause='superseded'`), [])
 })
 
 test('two contradicting facts accepted at the same moment still find each other', async () => {

@@ -513,6 +513,17 @@ const closeContext = defineOp({
   },
 })
 
+const endLeftContext = defineOp<{ handle_digest: string }, unknown>({
+  name: 'end_left_context', title: '结束留下的组织会话', scope: 'user', write: true, httpOnly: true, input: object({ handle_digest: { type: 'string', pattern: '^[0-9a-f]{64}$' } }, ['handle_digest']),
+  description: 'For the local adapter only. Ends a session of this same connection whose window could not close it, for example because it was offline. Takes the SHA-256 of the session handle, which cannot be used as a handle. The answer is the same whether or not there was one.',
+  handler: async (ctx, { handle_digest }) => {
+    const mine = [ctx.user.id, ctx.connection.id]
+    const c = await ctx.tx.one('UPDATE contexts SET closed_at=$4 WHERE token_hash=$1 AND user_id=$2 AND connection_id=$3 AND closed_at IS NULL RETURNING id', [handle_digest, ...mine, ctx.now])
+    if (c) await ctx.tx.run(`${CANCEL} AND connection_id=$2 AND context_id=$3`, [...mine, c['id']])
+    return { status: 'closed' }
+  },
+})
+
 // ── Client connections ──────────────────────────────────────────────────────────────────────
 
 const listConnections = defineOp({
@@ -547,5 +558,5 @@ const revokeConnection = defineOp<{ connection_id: string }, unknown>({
 export const identityOps: Op[] = [
   whoami, listOrgs, createOrg, listInvites, acceptInvite, declineInvite, inviteMember, revokeInvite,
   listMembers, setMemberPermissions, removeMember, leaveOrg, assignMaintainer, setOrgControls, requestClosure, cancelClosure,
-  selectOrg, contextStatus, redeemContext, closeContext, listConnections, revokeConnection,
+  selectOrg, contextStatus, redeemContext, closeContext, endLeftContext, listConnections, revokeConnection,
 ]

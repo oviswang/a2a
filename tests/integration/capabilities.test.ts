@@ -396,7 +396,8 @@ test('[N11] a required part expires while the queue is down: reads refuse at onc
   assert.equal(after.index_pending, false)
   const lapsed = await w.sql(`SELECT 'asset:'||asset_id||'@'||revision AS ref FROM asset_versions WHERE org_id='studio' AND license_id='studio-internal-demo'`)
   assert.deepEqual(new Set(after.recorded.map((r: any) => r.ref)), new Set([...lapsed.map((l) => l.ref), `capability:${CAP}@1`, `capability:${CAP}@2`]))
-  await w.sql(`UPDATE licenses SET valid_until=NULL WHERE org_id='studio'`)
+  await mei.confirmed('manage_license', { action: 'update', license_id: 'studio-internal-demo', valid_until: null }); await drainOutbox(w.env)
+  assert.deepEqual((await mei.call('list_affected')).recorded, [], 'a renewed license takes everything off the list by itself')
   await w.sql(`INSERT INTO outbox(org_id,topic,event_key,payload) VALUES ('studio','impact.rebuild','k2','{"cause":"source_changed","ref":"knowledge@1"}')`)
   await drainOutbox(w.env)
   assert.deepEqual((await mei.call('list_affected')).recorded.map((r: any) => [r.ref, r.cause]).sort(), [[`capability:${CAP}@1`, 'source_changed'], [`capability:${CAP}@2`, 'source_changed']], 'restored rights clear their rows; other causes are kept')
@@ -590,7 +591,7 @@ test('an approved review covers only what was there when it was approved: new pa
   await review(kim, { sample_digest: 'after-the-stop' }); await decide(mei, { expected_generation: 2 })
 })
 
-test('an emergency stop made while an approved review is being saved is not lifted by that review', async () => {
+for (const [how, input] of [['quarantine_default', { capability_id: CAP, task_scope: TASK, reason: '出现严重误报。' }], ['record_adaptation_decision', { capability: `${CAP}@2`, task_scope: TASK, env_id: 'env-a', disposition: 'quarantine', reason: '出现严重误报。' }]] as const) test(`an emergency stop through ${how} while an approved review is being saved is not lifted by that review`, async () => {
   const { w, mei, kim } = await studio()
   await review(kim); await decide(mei)
   const asked = await kim.call('record_review', opinion({ sample_digest: 'second' })); await kim.approve(asked.intent_id)
@@ -598,7 +599,7 @@ test('an emergency stop made while an approved review is being saved is not lift
   try {
     await admin.query('BEGIN'); await admin.query('LOCK TABLE reviews IN SHARE MODE')        // holds the review between its checks and its row
     const saving = kim.call('record_review', {}, { intentId: asked.intent_id }); await pause()
-    const stopping = mei.call('quarantine_default', { capability_id: CAP, task_scope: TASK, reason: '出现严重误报。' }); await pause()
+    const stopping = mei.call(how, { ...input }); await pause()
     await admin.query('COMMIT'); await saving; await stopping
   } finally { admin.release() }
   assert.deepEqual(codes(await rejects(mei.call('set_default', change({ expected_generation: 2 })), 'NOT_READY')), ['adaptation_quarantined'])
@@ -769,4 +770,20 @@ test('a capability that rests on an older fact stays usable and says a newer one
   await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,status,verified_at) SELECT org_id,asset_id,2,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,'verified',now() FROM asset_versions WHERE org_id='studio' AND asset_id='knowledge'`)
   const got = await look(zhou)
   assert.deepEqual([got.recommendation.recommended, got.newer_basis], [true, { versions: [{ ref: 'knowledge@1', newer: 'knowledge@2' }], notice: '依据已有新版本，待复核。' }])
+})
+
+test('a form whose extra material was stopped later is no longer recommended', async () => {
+  const { w, mei, kim, zhou } = await studio()
+  await w.sql(`INSERT INTO assets(org_id,asset_id,kind,maintainer_id) VALUES ('studio','extra','decision','user_mei')`)
+  await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,status,verified_at) VALUES ('studio','extra',1,'decision','t','user_lin','lin','org','r','studio-internal-demo','{}','d','verified','2026-12-10')`)
+  const form = { capability: `${CAP}@2`, form: 'full', template: '带附加资料的完整写法。', context_refs: ['extra@1'] }
+  const { missing } = (await rejects(mei.call('publish_delivery', { ...form, required_checks: [] }), 'PRECONDITION')).details as { missing: string[] }
+  const { delivery } = await mei.call('publish_delivery', { ...form, required_checks: missing })
+  await review(kim); await review(kim, { target: `delivery:${delivery}`, baseline_rev: undefined }); await decide(mei, { delivery })
+  assert.equal((await look(zhou)).recommendation.recommended, true)
+  await mei.call('suspend_version', { ref: 'extra@1', reason: 'other' })
+  const { recommendation: r } = await look(zhou)
+  assert.deepEqual([r.recommended, r.why], [false, '当前不可用。'])
+  assert.match(JSON.stringify((await look(mei)).recommendation), /一并加载的资料当前不可用/, 'maintainers are told why')
+  await rejects(zhou.call('get_delivery', { delivery }), 'NOT_FOUND')
 })

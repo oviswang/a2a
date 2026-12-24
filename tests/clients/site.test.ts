@@ -72,7 +72,7 @@ test('[W01] homepage keeps its lines and the brand sentence opens the four-step 
     await tabTo(page, 'promise')
     assert.notEqual(await page.evaluate("getComputedStyle(document.activeElement).outlineStyle"), 'none')
     await page.keyboard.press('Enter')
-    assert.equal(new URL(page.url()).hash, '#story')
+    await until(page, "location.hash === '#story'")
     await until(page, "Math.abs(document.getElementById('story').getBoundingClientRect().top) < 2")
     assert.equal(await focused(page), 'story')
 

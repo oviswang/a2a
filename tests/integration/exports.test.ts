@@ -10,6 +10,7 @@ import { drainOutbox } from '#domain/worker.ts'
 import { issueTicket, redeemDownload } from '#domain/downloads.ts'
 import { exportJobs } from '#ops/exports.ts'
 import { sha256 } from '#core/util.ts'
+import { connect, deliver } from './business.kit.ts'
 import { verifyExport } from '../../tools/verify-export.mjs'
 
 /** Closing a pool does not wait for the server, so dropping the database afterwards can reach a connection that is already going away. */
@@ -439,4 +440,15 @@ test('listing exports of several owners, or asking for a new download while one 
     await admin.query(`SET LOCAL lock_timeout='500ms'`); await admin.query('DELETE FROM download_tickets WHERE export_id=$1', [id]); await admin.query('COMMIT')
     await fetching
   } finally { await admin.query('ROLLBACK'); admin.release() }
+})
+
+test('pieces listed in two batches are pointed out, so nobody adds the batches up', async () => {
+  const w = await world(), mei = await owner(w)
+  const c = await connect(w, mei), piece = (id: string) => ({ project: 'story-in-house', delivery_id: id, revision: 1 })
+  for (const id of ['a', 'b', 'c']) await deliver(w, c, { event_id: `twice-${id}`, delivery_id: id })
+  const said = { source: 'loomore', method: 'asset:skill@2', currency: 'CNY', definition: 'v1', market: 'demo', cohort: 'zh', window: { days: 7 }, detail_export_allowed: true, synthetic: true }
+  for (const [batch, ids] of [['one', ['a', 'b']], ['two', ['b', 'c']]] as const)
+    await mei.call('record_outcome', { ...said, batch, values: { submitted: 2, accepted: 2, total_minor: 5000, rework_min: 0 }, deliveries: ids.map(piece) })
+  const e = await exported(w, mei)
+  assert.deepEqual([json(e.files, 'evidence.json').batches.length, json(e.files, 'evidence.json').pieces_in_several_batches, e.summary.repeated_pieces], [2, 1, 1])
 })

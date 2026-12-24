@@ -3,6 +3,7 @@ import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { newId, parseRef, type Json } from '#core/util.ts'
+import { lockDefault } from '#domain/capabilities/graph.ts'
 
 export interface VersionRef { id: string; revision: number }
 export const ANY_ENV = '*'
@@ -20,7 +21,7 @@ export async function environment(ctx: Ctx, envId: string) {
 type State = 'verified' | 'quarantined' | 'retest' | 'retired'
 export async function setState(ctx: Ctx, cap: VersionRef, taskScope: string, envId: string, state: State): Promise<void> {
   await ctx.tx.run(`INSERT INTO adaptation_state(org_id,capability_id,capability_revision,task_scope,env_id,state) VALUES ($1,$2,$3,$4,$5,$6)
-    ON CONFLICT (org_id,capability_id,capability_revision,task_scope,env_id) DO UPDATE SET state=excluded.state, updated_at=now()`, [ctx.org.id, cap.id, cap.revision, taskScope, envId, state])
+    ON CONFLICT (org_id,capability_id,capability_revision,task_scope,env_id) DO UPDATE SET state=excluded.state, updated_at=clock_timestamp()`, [ctx.org.id, cap.id, cap.revision, taskScope, envId, state])
 }
 
 /** The row for this scope; the '*' row only while the scope has none of its own. */
@@ -43,6 +44,7 @@ export async function suspendDefaults(ctx: Ctx, match: { capability: VersionRef;
  * version, plus '*' so that scopes added later start out blocked too.
  */
 export async function quarantine(ctx: Ctx, cap: VersionRef, envId: string, taskScope: string | null, reason: string, evidence: Record<string, Json>): Promise<{ decisionId: string; suspended: number }> {
+  await lockDefault(ctx, cap.id)                             // a review being saved right now must not lift this
   if (envId === ANY_ENV) await ensureAnyEnvironment(ctx)
   const scopes = taskScope ? [taskScope] : (await ctx.tx.rows(`
     SELECT task_scope FROM defaults WHERE org_id=$1 AND capability_id=$2 AND capability_revision=$3 AND env_id=$4
