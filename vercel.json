@@ -1,5 +1,15 @@
 {
-  "buildCommand": "npm run build -w client",
-  "outputDirectory": "client/dist",
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+  "framework": null,
+  "installCommand": "",
+  "buildCommand": "",
+  "outputDirectory": "public",
+  "headers": [
+    {
+      "source": "/sw.js",
+      "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+    }
+  ],
+  "redirects": [
+    { "source": "/guide.html", "destination": "/", "permanent": false }
+  ]
 }
