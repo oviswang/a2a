@@ -73,6 +73,15 @@ export async function deliveryVersion(ctx: Ctx, id: string, revision: number): P
   await capabilityVersion(ctx, d['capability_id'], d['capability_revision'])
   return d
 }
+/** For approval pages: what each version is called, next to its exact reference. Every version must be visible to the caller. A delivery form goes by the name of its capability. */
+export async function named(ctx: Ctx, nodes: Node[], write: (n: Node) => string = nodeRef): Promise<{ title: string; ref: string }[]> {
+  const out = []
+  for (const n of nodes) {
+    const v = await visibleNode(ctx, n)
+    out.push({ title: (n.type === 'delivery' ? await capabilityVersion(ctx, v['capability_id'], v['capability_revision']) : v)['title'] as string, ref: write(n) })
+  }
+  return out.sort((a, b) => (a.ref < b.ref ? -1 : 1))
+}
 /** Missing, hidden and another org's versions all give the same NOT_FOUND. */
 export async function visibleNode(ctx: Ctx, n: Node): Promise<Row> {
   return n.type === 'asset' ? assetVersion(ctx, n.id, n.revision, 'can_see') : n.type === 'capability' ? capabilityVersion(ctx, n.id, n.revision) : deliveryVersion(ctx, n.id, n.revision)

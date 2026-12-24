@@ -338,6 +338,7 @@ test('[N18] a small sample without a difference only yields a retest, and no oth
   assert.equal(here.disposition, 'retest'); assert.ok(here.downgraded_because.includes('too_few_units'))
   assert.deepEqual(await pointers(), before); assert.deepEqual(await states(), untouched)
   assert.equal((await w.sql(`SELECT count(*)::int AS n FROM adaptation_decisions WHERE plan_id=$1 AND disposition='retire'`, [plan]))[0].n, 0)
+  assert.deepEqual((await w.sql(`SELECT env_id, disposition FROM adaptation_decisions WHERE plan_id=$1`, [plan])).sort((a, b) => (a.env_id < b.env_id ? -1 : 1)), [{ env_id: '*', disposition: 'retest' }, { env_id: e.env_id, disposition: 'retest' }], 'the advice to retest is what is on record')
   // The untested neighbour cannot borrow this plan either.
   assert.ok((await decision(other, 'retire', plan)).downgraded_because.includes('environment_not_tested'))
 })
@@ -360,6 +361,14 @@ test('[N19] a recorded decision alone changes neither the default pointer nor wh
   assert.equal(asked.status, 'confirmation_required')
   await rejects(mei.call('set_default', {}, { intentId: asked.intent_id }), 'CONFIRMATION_REQUIRED')
   assert.deepEqual(await picture(), before)
+  // The same holds for every other disposition, and once there is a default to move.
+  await promote(e)
+  const { member: _, ...standing } = await picture(), found = async () => (await zhou.call('search_assets', { limit: 50 })).items.map((x: any) => x.ref), sees = await found()
+  for (const want of ['simplify', 'rebuild', 'retire', 'retest', 'keep']) {
+    assert.equal((await decision(e, want, plan)).default_changed, false, want)
+    const { member: _m, ...now } = await picture(); assert.deepEqual(now, standing, want); assert.deepEqual(await found(), sees, want)
+  }
+  assert.equal(standing.pointers.find((p: any) => p.env_id === e.env_id)!.status, 'active')
   await rejects(zhou.call('record_adaptation_decision', { capability: CAP, task_scope: TASK, env_id: e.env_id, disposition: 'keep', reason: '成员自行决定' }), 'FORBIDDEN')
 })
 

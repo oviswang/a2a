@@ -9,9 +9,12 @@ import { rejects, world, type Session, type World } from '../harness.ts'
 import { drainOutbox } from '#domain/worker.ts'
 import { issueTicket, redeemDownload } from '#domain/downloads.ts'
 import { exportJobs } from '#ops/exports.ts'
+import { zip } from '#domain/exports/build.ts'
 import { sha256 } from '#core/util.ts'
 import { connect, deliver } from './business.kit.ts'
+import { accept, share, submit } from './assets-fixtures.ts'
 import { verifyExport } from '../../tools/verify-export.mjs'
+import { startTestService } from '../../apps/service/testing.ts'
 
 /** Closing a pool does not wait for the server, so dropping the database afterwards can reach a connection that is already going away. */
 const at = (p: string) => fileURLToPath(new URL(`../../${p}`, import.meta.url))
@@ -70,24 +73,31 @@ test('[E01] an ordinary member asking for an export is refused and nothing is pr
 })
 
 test('[E02] an owner completes a snapshot export: permitted versions and feedback, with correct counts and checksums', async () => {
-  const w = await world(), mei = await owner(w)
-  await batches(w)
-  await feedback(w, '相邻时误报\u2028第二行', true); await feedback(w, '私人备注，不外传', false)
-  await asset(w, 'closed-plan', { title: '绝密计划', exportable: false }); await asset(w, 'hidden-brief', { title: '限定资料', scope: 'restricted' })
-  await w.sql(`INSERT INTO reviews(org_id,review_id,target_type,target_id,target_rev,sample_digest,rubric_ref,reviewer_id,reviewer_kind,independent,verdict,reasons) VALUES ('studio','r1','asset','skill',1,'sd','judgment@1','user_zhou','human',true,'fail','周的内部理由')`)
+  // Everything beyond the seeded versions gets there the way members put it there.
+  const w = await world(), mei = await owner(w), lin = await w.session('lin', 'claude_code', 'studio'), zhou = await w.session('zhou', 'codex', 'studio')
+  for (const b of JSON.parse(readFileSync(at('reference/fixtures/trial.json'), 'utf8')).batches) await mei.call('record_outcome', { source: b.source, batch: b.batch, method: `asset:${b.method}`, currency: b.currency, definition: b.definition, market: b.market, cohort: b.cohort,
+    window: { days: b.window_days }, detail_export_allowed: true, synthetic: true, values: { submitted: b.submitted, accepted: b.accepted, total_minor: b.total_fen, rework_min: b.rework_min } })
+  const say = async (note: string, export_allowed: boolean) => zhou.call('give_feedback', { use_id: (await zhou.call('report_use', { ref: 'asset:skill@1', purpose: 'internal_production', task_alias: '第七集检查' })).use_id, note, export_allowed })
+  await say('相邻时误报\u2028第二行', true); await say('私人备注，不外传', false)
+  // Another maintainer takes these in, so the exporting owner is not one of the few who may see the restricted one.
+  await w.join('nora', 'studio', ['member', 'maintainer']); const nora = await w.session('nora', 'codex', 'studio')
+  const add = async (title: string, more: object) => (await accept(nora, (await submit(lin, share('knowledge', { title, ...more }))).submission_id)).ref.split('@')[0] as string
+  const closed = await add('绝密计划', { export_allowed: false }), hidden = await add('限定资料', { audience: 'restricted', reader_ids: ['user_lin'] })
+  await mei.confirmed('record_review', { target: 'asset:skill@1', sample_digest: 'sample-one', rubric_ref: 'judgment@1', verdict: 'pass', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'c1', result: 'pass' }], reasons: '梅的内部理由' })
 
   const c = await mei.call('request_export', { scope: 'all' })
   assert.equal(c.status, 'confirmation_required')
   assert.deepEqual(c.preview.included, { versions: 11, by_kind: { decision: 1, failure: 1, judgment: 1, knowledge: 1, learning: 1, outcome: 1, resource: 1, skill: 2, success: 1, workflow: 1 }, capabilities: 2, feedback: 1, reviews: 1, batches: 2 })
   assert.deepEqual(c.preview.excluded, { export_not_allowed: 1, feedback_private: 1, restricted: 1 })
   assert.equal(c.preview.evidence_status, 'complete')
-  assert.doesNotMatch(JSON.stringify(c), /绝密|限定资料|closed-plan|hidden-brief|私人备注/)
-  assert.equal((await w.sql('SELECT count(*) AS n FROM exports'))[0].n, 0, 'nothing starts before the owner confirms')
+  const absent = (text: string) => { for (const x of ['绝密', '限定资料', closed, hidden, '私人备注']) assert(!text.includes(x), x) }
+  absent(JSON.stringify(c))
+  assert.deepEqual((await mei.call('list_exports')).exports, [], 'nothing starts before the owner confirms')
   await mei.approve(c.intent_id)
   const { export_id } = await mei.call('request_export', {}, { intentId: c.intent_id })
   assert.equal((await mei.call('export_status', { export_id })).status, 'queued')
-  await asset(w, 'too-late')                              // added after the snapshot
-  await feedback(w, '之后才写的反馈', true)
+  const late = await add('快照之后的资料', {})                              // added after the snapshot
+  await say('之后才写的反馈', true)
   await drainOutbox(w.env)
 
   const status = await mei.call('export_status', { export_id }), { ticket } = await issueTicket(w.env, 'user_mei', export_id), got = await redeemDownload(w.env, 'user_mei', ticket)
@@ -103,8 +113,33 @@ test('[E02] an owner completes a snapshot export: permitted versions and feedbac
   assert.deepEqual(cap, ref.manifest.capabilities[0])
   assert.deepEqual(lines(files, 'excluded.jsonl').map((e) => e.reason), ['export_not_allowed', 'feedback_private', 'restricted'])
   assert.equal(lines(files, 'feedback.jsonl')[0].note, '相邻时误报\u2028第二行')
-  assert.doesNotMatch(Buffer.from(got.body).toString(), /绝密|限定资料|closed-plan|hidden-brief|私人备注|之后才写|too-late|内部理由|user_|GUILD/)
+  absent(Buffer.from(got.body).toString()); assert(!Buffer.from(got.body).toString().includes(late))
+  assert.doesNotMatch(Buffer.from(got.body).toString(), /之后才写|快照之后|内部理由|user_|GUILD/)
   assert.doesNotMatch(w.logs.join('\n') + JSON.stringify(await w.sql(`SELECT * FROM audit_log`)), /绝密|相邻时误报|assets\/|"ticket"/)
+})
+
+test('[N24] a package whose amounts or batch revision were changed fails against the receipt the service gave, and restoring it gives back nothing', async () => {
+  const w = await world(), mei = await owner(w); await batches(w)
+  const { status, body } = await exported(w, mei), receipt: string = status.package_digest
+  const cli = (tool: string, ...args: string[]) => { const r = spawnSync(process.execPath, [at(`tools/${tool}.mjs`), ...args], { encoding: 'utf8' }); return { code: r.status, out: r.stdout + r.stderr } }
+  assert.equal(cli('verify-export', save(body), 'studio', '--receipt', receipt).code, 0, 'the untouched package matches what the service says')
+  const edits: [string, (b: any) => void][] = [['amount', (b) => { b.total_fen += 1000 }], ['batch revision', (b) => { b.revision += 1 }], ['method version', (b) => { b.method = 'skill@1' }]]
+  for (const [what, edit] of edits) {
+    // Every checksum inside is made right again, as a careful forger would.
+    const files = new Map([...verifyExport(body, 'studio').files].map(([k, v]) => [k, Buffer.from(v)])), evidence = json(files, 'evidence.json')
+    edit(evidence.batches[1]); files.set('evidence.json', Buffer.from(JSON.stringify(evidence) + '\n')); files.delete('SHA256SUMS')
+    files.set('SHA256SUMS', Buffer.from([...files].sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, b]) => `${sha256(b)}  ${k}\n`).join('')))
+    const path = save(await zip(files)), out = join(dir, `n24-${n}`)
+    assert.equal(cli('verify-export', path, 'studio').code, 0, `${what}: consistent inside, so only the receipt can tell`)
+    for (const args of [['verify-export', path, 'studio'], ['restore-export', path, 'studio', out]] as const) {
+      const r = cli(args[0], ...args.slice(1), '--receipt', receipt)
+      assert.equal(r.code, 1, what); assert.match(r.out, /RECEIPT_MISMATCH/)
+    }
+    assert.equal(existsSync(out), false, what)
+  }
+  // The service keeps answering with its own digest, and even the genuine package carries no person's access.
+  assert.equal((await mei.call('export_status', { export_id: status.export_id })).package_digest, receipt)
+  assert.doesNotMatch(Buffer.from(body).toString(), /user_|"permissions"|"connection|membership/)
 })
 
 test('the same snapshot gives the same bytes', async () => {
@@ -143,7 +178,26 @@ test('[E03] access or license changes while queued stop the job, nothing can be 
   }
 })
 
-test('[E04] after a package is ready, narrowed rights or a second redemption are refused at the download', async () => {
+test('[E03] the same through the operations people use: each change stops the queued job, and neither a held ticket nor the page gives out the older package', async () => {
+  const license = (change: object) => (s: Session) => s.call('manage_license', { license_id: 'studio-internal-demo', ...change }), member = { user_id: 'user_mei' }
+  const changes: [string, string, (nora: Session, mei: Session) => Promise<unknown>][] = [
+    ['license revoked', 'rights_changed', license({ action: 'revoke' })], ['license no longer allows export', 'rights_changed', license({ action: 'update', can_export: false })],
+    ['no longer an owner', 'requester_access_changed', (nora) => nora.confirmed('set_member_permissions', { ...member, permissions: ['member', 'maintainer'] })], ['removed', 'requester_access_changed', (nora) => nora.confirmed('remove_member', member)],
+    ['left', 'requester_access_changed', (_n, mei) => mei.call('leave_org', { org_id: 'studio' })], ['client disconnected', 'connection_revoked', (_n, mei) => mei.call('revoke_connection', { connection_id: mei.principal.connectionId })],
+  ]
+  for (const [what, reason, change] of changes) {
+    const w = await world(); await w.join('nora', 'studio', ['member', 'maintainer', 'owner'])
+    const mei = await owner(w), nora = await w.session('nora', 'codex', 'studio'), old = await exported(w, mei), { ticket } = await issueTicket(w.env, 'user_mei', old.id), queued = await request(mei)
+    await change(nora, mei); await drainOutbox(w.env)
+    const seen = async (id: string) => { const s = await nora.call('export_status', { export_id: id }); return [s.status, s.reason] }
+    assert.deepEqual([await seen(queued), await seen(old.id)], [['blocked', reason], ['blocked', reason]], what)
+    await assert.rejects(redeemDownload(w.env, 'user_mei', ticket), (e: any) => ['CONFLICT', 'NOT_FOUND'].includes(e.code), what)
+    for (const id of [queued, old.id]) await assert.rejects(issueTicket(w.env, 'user_mei', id), (e: any) => ['CONFLICT', 'NOT_FOUND'].includes(e.code), what)
+    assert.equal(w.objects.map.has(`studio/exports/${queued}.zip`), false, `${what}: the stopped job wrote nothing`)
+  }
+})
+
+test('[E04] after a package is ready, narrowed rights or a second redemption are refused at the download', async (t) => {
   const w = await world(), mei = await owner(w)
   const first = await exported(w, mei)
   const { ticket } = await issueTicket(w.env, 'user_mei', first.id)
@@ -159,17 +213,23 @@ test('[E04] after a package is ready, narrowed rights or a second redemption are
   await rejects(redeemDownload(w.env, 'user_mei', replaced.ticket), 'NOT_FOUND')
   assert.equal((await w.sql(`SELECT count(*) AS n FROM download_tickets WHERE ticket_hash=$1`, [ticket]))[0].n, 0, 'only the hash is stored')
 
-  // A ticket in hand does not survive the change.
-  const held = await issueTicket(w.env, 'user_mei', first.id)
-  await w.sql(`UPDATE orgs SET rights_epoch=rights_epoch+1 WHERE id='studio'`)
-  await rejects(redeemDownload(w.env, 'user_mei', held.ticket), 'CONFLICT')
+  // On the real page: the button works while the rights stand, and not after the owner has withdrawn the export permission.
+  const s = await startTestService(w); t.after(() => s.close())
+  const b = s.browser('mei'), open = async () => b.signedIn(await b.open(`/exports/${first.id}`), 'mei'), page = await open()
+  assert.equal((await b.submit(page, {})).status, 200)
+  assert.equal((await b.submit(page, {})).status, 409, 'the same page a second time')
+  const held = await open(); assert.match(held.text, /name="ticket"/)
+  await mei.call('manage_license', { action: 'update', license_id: 'studio-internal-demo', can_export: false })
+  const refused = await b.submit(held, {}), again = await open()
+  assert.deepEqual([refused.status, refused.headers.get('content-disposition'), again.status], [409, null, 409]); assert.doesNotMatch(again.text, /name="ticket"/)
   assert.equal(w.objects.map.size, 0, 'the file is gone')
   assert.deepEqual(await w.sql('SELECT status, block_reason FROM exports'), [{ status: 'blocked', block_reason: 'rights_changed' }])
-  await w.sql(`UPDATE orgs SET rights_epoch=rights_epoch-1 WHERE id='studio'`)
+  await mei.confirmed('manage_license', { action: 'update', license_id: 'studio-internal-demo', can_export: true })
   await rejects(issueTicket(w.env, 'user_mei', first.id), 'CONFLICT')            // withdrawn for good
 
   const second = await exported(w, mei), t2 = await issueTicket(w.env, 'user_mei', second.id)
-  await w.sql(`UPDATE memberships SET status='left', epoch=epoch+1 WHERE org_id='studio' AND user_id='user_mei'`)
+  await w.join('nora', 'studio', ['member', 'maintainer', 'owner'])
+  await (await w.session('nora', 'codex', 'studio')).confirmed('remove_member', { user_id: 'user_mei' })
   await rejects(redeemDownload(w.env, 'user_mei', t2.ticket), 'CONFLICT')
   await rejects(issueTicket(w.env, 'user_mei', second.id), 'NOT_FOUND')
 })
@@ -211,9 +271,11 @@ test('[A08] when a dependency\'s license ends, distribution stops and the old pa
   })
   const e = await exported(w, mei), { ticket } = await issueTicket(w.env, 'user_mei', e.id)
   assert.deepEqual(await distributed(), { version: true, found: 1, capability: true })
+  assert.ok((await zhou.call('request_download', { ref: 'glossary@1' })).content.length > 0)
   assert(e.manifest.capabilities.some((c: any) => c.revision === 1 && c.required.includes('glossary@1')))
   w.advance(4 * 60)                                        // nothing is written: the license simply ends
   const after = await distributed()
+  await rejects(zhou.call('request_download', { ref: 'glossary@1' }), 'NOT_FOUND')
   assert.deepEqual([after.version, after.found], ['NOT_FOUND', 0]); assert([false, 'NOT_FOUND'].includes(after.capability), String(after.capability))
   assert.deepEqual([(await mei.call('export_status', { export_id: e.id })).status, (await mei.call('export_status', { export_id: e.id })).reason], ['blocked', 'rights_changed'])
   await rejects(redeemDownload(w.env, 'user_mei', ticket), 'CONFLICT')
@@ -225,21 +287,23 @@ test('[A08] when a dependency\'s license ends, distribution stops and the old pa
 
 test('[K05][D09] when a required resource expires it is no longer recommended or served, the old package is void, and another organization learns nothing', async () => {
   const w = await world(); w.clock = new Date('2027-04-30T20:00:00Z')
-  const mei = await owner(w), zhou = await w.session('zhou', 'codex', 'studio')
-  await w.sql(`UPDATE links SET requirement='required' WHERE dst_id='resource'`)
-  await w.sql(`UPDATE orgs SET auto_suggest=true`)
-  await w.sql(`INSERT INTO environments(org_id,env_id,provider,model,model_revision,client,client_version,tools_digest,config_digest,confidence,fingerprint,reported_by) VALUES ('studio','env1','p','m','r1','codex','1','t','c','verified','f1','user_zhou')`)
-  await w.sql(`INSERT INTO adaptation_state(org_id,capability_id,capability_revision,task_scope,env_id,state) VALUES ('studio','subtitle-check',1,'subtitle_check','env1','verified')`)
-  await w.sql(`INSERT INTO reviews(org_id,review_id,target_type,target_id,target_rev,env_id,sample_digest,rubric_ref,reviewer_id,reviewer_kind,independent,verdict,holdout,reasons) VALUES ('studio','r1','capability','subtitle-check',1,'env1','sd','judgment@1','user_zhou','human',true,'pass',true,'t')`)
-  await w.sql(`INSERT INTO defaults(org_id,capability_id,task_scope,env_id,capability_revision,updated_by) VALUES ('studio','subtitle-check','subtitle_check','env1',1,'user_mei')`)
-  const task = { task_kind: 'subtitle_check', language: 'zh', market: 'demo', env_id: 'env1' }
+  await w.join('ana', 'studio', ['member', 'maintainer'])
+  const mei = await owner(w), ana = await w.session('ana', 'claude_code', 'studio'), zhou = await w.session('zhou', 'codex', 'studio'), terms = { task_kinds: ['subtitle_check'], languages: ['zh'], markets: ['demo'] }
+  // A version that cannot do without resource@1, reviewed by someone who wrote none of it and made the default.
+  await mei.confirmed('set_org_controls', { auto_suggest: true })
+  const { env_id } = await mei.call('report_model_version', { provider: 'p', model: 'm', model_revision: 'r1', client: 'codex', client_version: '1', tools_digest: sha256('t'), config_digest: sha256('c'), confidence: 'reported' })
+  const { ref } = await mei.call('publish_capability_version', { capability_id: 'subtitle-check', base_revision: 2, title: '字幕边界检查', scope: '单轨', applicability: terms, required: ['knowledge@1', 'skill@1', 'workflow@1', 'judgment@1', 'resource@1'] })
+  assert.equal(ref, 'subtitle-check@3')
+  await ana.confirmed('record_review', { target: `capability:${ref}`, env_id, sample_digest: 'holdout-1', rubric_ref: 'judgment@1', verdict: 'pass', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'c1', result: 'pass' }], reasons: '新片段逐条核对，可用。' })
+  await mei.confirmed('set_default', { capability_id: 'subtitle-check', task_scope: 'subtitle_check', env_id, action: 'promote', to_revision: 3, expected_generation: 0, reason: '独立复验已通过' })
+  const task = { task_kind: 'subtitle_check', language: 'zh', market: 'demo', env_id }
   const recommended = async () => (await zhou.call('get_capability', { capability_id: 'subtitle-check', ...task }).then((c) => c.items, () => [])).some((i: any) => i.recommendation.recommended)
   const suggested = async () => JSON.stringify(await zhou.call('suggest_assets', task))
-  assert.equal(await recommended(), true); assert.match(await suggested(), /resource@1|subtitle-check@1/)
+  assert.equal(await recommended(), true); assert.match(await suggested(), /resource@1|subtitle-check@3/)
   const e = await exported(w, mei), { ticket } = await issueTicket(w.env, 'user_mei', e.id)
 
   w.advance(5 * 60)                                        // resource@1 ended at midnight UTC
-  assert.equal(await recommended(), false); assert.doesNotMatch(await suggested(), /resource@1|subtitle-check@1/)
+  assert.equal(await recommended(), false); assert.doesNotMatch(await suggested(), /resource@1|subtitle-check@3/)
   await rejects(zhou.call('get_version', { ref: 'resource@1' }), 'NOT_FOUND')
   assert.equal((await mei.call('export_status', { export_id: e.id })).status, 'blocked')
   // Same person, now working for the other organization, with the old link and the old download in hand.
@@ -256,7 +320,9 @@ test('[K05][D09] when a required resource expires it is no longer recommended or
 
 test('[N23] figures may leave but their detail may not: marked as not recomputable, without the source and without zeros', async () => {
   const w = await world(), mei = await owner(w)
-  await batches(w, { 'demo-B': { open: false } })
+  const said = (id: 'A' | 'B', over: object = {}) => ({ source: `synthetic-ledger-${id}`, batch: `demo-${id}`, method: `asset:skill@${id === 'A' ? 1 : 2}`, currency: 'CNY', definition: 'v1', market: 'demo', cohort: 'zh', window: { days: 7 }, synthetic: true, detail_export_allowed: id === 'A',
+    values: id === 'A' ? { submitted: 20, accepted: 16, total_minor: 80000, rework_min: 240 } : { submitted: 20, accepted: 18, total_minor: 81000, rework_min: 150 }, ...over })
+  for (const id of ['A', 'B'] as const) await mei.call('record_outcome', said(id))
   await feedback(w, '见 synthetic-ledger-B 的明细', true)
   const c = await mei.call('request_export', {})
   assert.deepEqual([c.preview.evidence_status, c.preview.included.batches, c.preview.withheld_batches], ['partial', 1, 1])
@@ -268,7 +334,7 @@ test('[N23] figures may leave but their detail may not: marked as not recomputab
   assert.deepEqual(lines(files, 'excluded.jsonl').filter((e) => e.reason === 'evidence_restricted').map((e) => e.type), ['feedback', 'version'])
   // Closing the detail later voids a package that contains it.
   const open = await exported(w, mei), { ticket } = await issueTicket(w.env, 'user_mei', open.id)
-  await w.sql(`UPDATE batches SET detail_export_allowed=false WHERE batch_id='demo-A'`)
+  await mei.call('record_outcome', said('A', { revision: 2, detail_export_allowed: false }))
   await rejects(redeemDownload(w.env, 'user_mei', ticket), 'CONFLICT')
   const none = await exported(w, mei)
   assert.equal(none.summary.evidence_status, 'unavailable')
@@ -371,6 +437,24 @@ test('[T12] with the service unreachable, the package alone is verified and rebu
   for (const c of index.capability_index) for (const x of [...c.required, ...c.evidence, ...c.optional]) assert(existsSync(join(out, x.path)))
   assert.deepEqual(index.costs.map((c: any) => c.minor_per_accepted), ['5000', '4500'])
   assert.doesNotMatch(readFileSync(join(out, 'INDEX.json'), 'utf8') + Buffer.from(e.body).toString(), /user_mei|@demo\.invalid|token|epoch|"permissions":\s*\{/)
+})
+
+test('[N22] a package this service made: taking out the permitted batch detail and rewriting every checksum no longer verifies', async () => {
+  const w = await world(), mei = await owner(w); await batches(w)
+  const e = await exported(w, mei); assert.deepEqual([e.manifest.evidence_status, e.manifest.batch_count], ['complete', 2])
+  const without = (keep: number[], count: number) => {
+    const f = new Map([...e.files].map(([k, v]) => [k, Buffer.from(v)])), put = (k: string, v: unknown) => f.set(k, Buffer.from(JSON.stringify(v) + '\n')), evidence = json(e.files, 'evidence.json')
+    put('evidence.json', { ...evidence, batches: evidence.batches.filter((_: unknown, i: number) => keep.includes(i)) }); put('manifest.json', { ...json(e.files, 'manifest.json'), batch_count: count })
+    f.delete('SHA256SUMS')
+    return zip(f.set('SHA256SUMS', Buffer.from([...f].sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, b]) => `${sha256(b)}  ${k}\n`).join(''))))
+  }
+  const code = async (b: Promise<Buffer>, opts = {}) => { try { verifyExport(await b, 'studio', opts); return 'passed' } catch (x) { return (x as { code: string }).code } }
+  assert.equal(await code(without([0, 1], 2)), 'passed', 'rewriting alone is not what is refused')
+  for (const keep of [[0], [1], []]) { assert.equal(await code(without(keep, 2)), 'BAD_COUNT'); assert.equal(python(await without(keep, 2)).code, 1) }
+  assert.equal(await code(without([], 0)), 'EVIDENCE_INCOMPLETE')
+  const cited = json(e.files, 'evidence.json').batches.findIndex((b: any) => b.batch === 'demo-B')
+  assert.equal(await code(without([1 - cited], 1)), 'EVIDENCE_INCOMPLETE')
+  assert.equal(await code(without([cited], 1), { receipt: e.status.package_digest }), 'RECEIPT_MISMATCH', 'a batch no result cites is only missed by the trusted receipt')
 })
 
 test('only what the owner previewed leaves: later additions are left out and counted, changed figures need a new look', async () => {

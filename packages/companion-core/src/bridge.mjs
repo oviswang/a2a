@@ -347,7 +347,7 @@ export class Bridge {
     }
     try {
       const r = await this.#send(name, args, undefined, org)
-      if (r.isError && r.structuredContent.retryable) return unsent({ code: r.structuredContent.code, message: `A2A.FUN 暂时不能处理。${SAVED}` })
+      if (r.isError && r.structuredContent.retryable) return unsent({ code: r.structuredContent.code, message: `${r.structuredContent.message}${SAVED}` })
       if (!r.isError) { this.#dropPreview(digest); this.ws.dropDrafts(...drawer, (d) => d.digest === digest) }
       return r                                                    // refused: the preview stays, so it can still be kept here
     } catch (e) {

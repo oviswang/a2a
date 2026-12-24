@@ -120,7 +120,7 @@ dialog .plain { color: var(--lime); padding-block: 8px }
   .hero p { font-size: 1rem }
   .hero .promise { font-size: clamp(13px, 4vw, 17px); letter-spacing: .02em; margin-top: 15px }
   #connect { margin-top: 25px }
-  #choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px }
+  #choices { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 5px }
   #choices button { font-size: .875rem; padding: 12px 0; justify-content: center; gap: 5px }
   #choices button svg { width: 16px; height: 16px }
   .terminal { padding: 15px; flex-wrap: wrap; gap: 9px; align-items: baseline }

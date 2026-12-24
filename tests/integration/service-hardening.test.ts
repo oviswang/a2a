@@ -2,6 +2,7 @@
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
+import { Socket } from 'node:net'
 import { gzipSync } from 'node:zlib'
 import { newId, newSecret, sha256 } from '#core/util.ts'
 import { allOps } from '#domain/registry.ts'
@@ -12,7 +13,9 @@ import { sweepExpired } from '#service/jobs.ts'
 import { Limiter } from '#service/limits.ts'
 import { createProvider } from '#service/oauth.ts'
 import { startTestService } from '#service/testing.ts'
+import { drainOutbox } from '#domain/worker.ts'
 import { world } from '../harness.ts'
+import { share } from './assets-fixtures.ts'
 
 const w = await world(), s = await startTestService(w)
 after(() => s.close())
@@ -87,6 +90,29 @@ test('broken input is a client error, never a server fault', async () => {
   const register = async (name: string, uri = LOCAL) => { const r = await fetch(`${s.origin}/oauth/register`, { ...REGISTER, body: body([uri], { client_name: name }) }); return [r.status, ((await r.json()) as any).client_name] }
   assert.deepEqual([await register('a\ud800'), await register(`${'x'.repeat(79)}😀😀`), await register('X', 'https://ok.test/\ud800')], [[201, 'a'], [201, `${'x'.repeat(79)}😀`], [400, undefined]])
   assert.equal(w.logs.some((l) => /INTERNAL|server_error/.test(l)), false)
+})
+
+test('[N03] with the optional parts off, signing in, reading, sharing and exporting open no connection beyond this machine', async (t) => {
+  // Every TCP or TLS connection of this process passes here, whichever library asks for it.
+  const seen = new Set<string>(), connect = Socket.prototype.connect
+  Socket.prototype.connect = function (this: Socket, ...args: any[]) {
+    const o = [args].flat(2)[0]; seen.add(typeof o === 'object' ? o.path ?? o.host ?? 'localhost' : typeof args[1] === 'string' ? args[1] : String(o))
+    return (connect as any).apply(this, args)
+  } as typeof connect
+  t.after(() => { Socket.prototype.connect = connect })
+  // The probe itself works: a reserved address that nobody answers is noticed.
+  const probe = new Socket(); probe.on('error', () => {}); probe.connect(9, '192.0.2.1'); probe.destroy(); assert(seen.delete('192.0.2.1'))
+
+  const { accessToken } = await s.authorize({ user: 'mei', clientName: 'Claude Code', singleOrg: 'studio' }), call = async (op: string, input: Record<string, unknown> = {}) => { const r = await s.http(accessToken, op, { input }); assert.equal(r.status, 200, `${op} ${JSON.stringify(r.body)}`); return r.body.data }
+  assert((await call('suggest_assets', { task_kind: 'subtitle_check', explicit: true })).cards.length > 0); assert((await call('search_assets', { query: '字幕' })).items.length > 0)
+  const p = await call('prepare_share', share('knowledge')); await s.approvePage('mei', p.confirm_url)
+  assert.equal((await call('commit_share', { intent_id: p.intent_id })).status, 'submitted')
+  await drainOutbox(s.env)
+  const mei = await w.session('mei', 'claude_code', 'studio'), { export_id } = await mei.confirmed('request_export', { scope: 'all' })
+  await drainOutbox(w.env); assert.equal((await mei.call('export_status', { export_id })).status, 'ready')
+  await fetch(`${s.origin}/healthz`, { headers: { connection: 'close' } })
+  assert(seen.size > 0, 'the connections of this very test were noticed')
+  assert.deepEqual([...seen].filter((h) => !['127.0.0.1', 'localhost', '::1'].includes(h) && !h.startsWith('/')), [])
 })
 
 test('every message of a batch counts, for the connection and for the organization', async (t) => {

@@ -227,6 +227,15 @@ test('[S04] a client without reliable session isolation gets one organization, n
   for (const op of sensitive) assert.equal((await s.http(single.token(), op.name)).body['code'], 'UNTRUSTED_SESSION', op.name)
   // It stays in the organization picked on the consent page.
   assert.equal((await single.call('select_org', { org_id: 'guild' })).isError, true)
+
+  // Asking for sessions does not help: a client that calls back to another machine is offered single organizations only, and answering "session" anyway is refused.
+  const hosted = await s.register('Hosted Agent', 'https://agent.test/callback'), b = s.browser('mei')
+  const page = await b.signedIn(await b.open(`${s.origin}/oauth/authorize?${new URLSearchParams({ client_id: hosted, redirect_uri: 'https://agent.test/callback', response_type: 'code', scope: 'a2a a2a:session', state: 'x', resource: `${s.origin}/mcp`, code_challenge_method: 'S256', code_challenge: Buffer.from(sha256(newSecret()), 'hex').toString('base64url') })}`), 'mei')
+  assert.deepEqual([...page.text.matchAll(/name="choice" value="([^"]+)"/g)].map((m) => m[1]), ['org:studio', 'none'])
+  const forced = await b.submit(page, { choice: 'session', decision: 'approve' })
+  assert.deepEqual([forced.status, new URL(forced.url).origin], [422, s.origin])
+  assert.deepEqual(await w.sql('SELECT mode FROM connections WHERE client_id=$1', [hosted]), [])
+  assert.deepEqual(await w.sql('SELECT mode FROM connections WHERE client_id=$1', [(single.auth.info as { client_id: string }).client_id]), [{ mode: 'single_org' }])
 })
 
 test('[N09] a model claiming that the person agreed never shares anything', async () => {

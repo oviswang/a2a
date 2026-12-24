@@ -58,15 +58,20 @@
    node scripts/service-login.ts         # 只显示一次服务的连接串
    ```
 
-   证书校验失败时先核对主机名，不要关闭校验。如果提示无权创建角色，说明 Render 的主人登录名没有 `CREATEROLE`（待核实）：改在 Render 控制台新建一个凭据，再由主人执行 `GRANT a2a_app TO <登录名> WITH INHERIT FALSE, SET TRUE`，并确认它不是 `a2a_admin` 的成员。
-4. 把打印出的连接串里的主机名换成 Render 显示的**内部**主机名，填入 `DATABASE_URL`。
+   - 粘贴时在外部连接串末尾加上 `?sslmode=require`。不加就是不加密的连接，要求加密的数据库会拒绝。运行时会显示一段 `SECURITY WARNING`，说的是以后版本的变化，目前仍会核对证书。
+   - 证书校验失败时先核对主机名，不要关闭校验。
+   - 如果 `migrate.ts` 提示无权创建或授予角色，说明 Render 的主人登录名没有 `CREATEROLE`（待核实）。到这里就停下：迁移和服务登录名都需要这个权限，要先请 Render 开通，或换一个允许的 PostgreSQL 16。
+4. 把打印出的连接串里的主机名换成 Render 显示的**内部**主机名，去掉末尾的 `?sslmode=require`（内部主机名能否通过证书校验待核实），填入 `DATABASE_URL`。
 5. 移除第 2 步加入的 IP，执行 `unset MIGRATE_DATABASE_URL`。
-6. 绑定域名：在 Render 添加 `api.a2a.fun`，再到域名的 DNS 处按提示添加 CNAME，等证书签发。`a2a.fun` 本身继续指向 Vercel，不要动。
+6. 绑定域名：`render.yaml` 已登记 `api.a2a.fun`。在 Render 的域名页查看提示，到域名的 DNS 处添加 CNAME，等证书签发。`a2a.fun` 本身继续指向 Vercel，不要动。除健康检查外，服务只接受 `api.a2a.fun` 这个主机名，用 Render 自带的地址访问会得到 421，这是预期的。
 7. 手动触发部署，等 `/readyz` 变为正常。
 
 ## 四、发布后检查
 
-全部通过之前，不要在 Vercel 设置 `A2A_PUBLIC_MCP_URL`（设置后官网才显示连接地址，值为 `https://api.a2a.fun/mcp`）。
+全部通过之前，不要在官网开放接入。官网要同时满足两项才显示连接地址：
+
+- 在 Vercel 设置 `A2A_PUBLIC_MCP_URL=https://api.a2a.fun/mcp`。
+- 在 `site/clients.json` 里，把**真人实测过**的客户端改为 `"status": "available"`，并在 `evidence` 填写 `reports/` 下的实测记录。没有记录时构建会失败。只设置地址而不改这里，页面仍显示“待验证”。
 
 | 检查 | 应看到 |
 |---|---|
@@ -75,7 +80,7 @@
 | `curl -i -X POST https://api.a2a.fun/mcp` | 401，带 `WWW-Authenticate` |
 | 启动日志 `service.started` | `dev_login` 为 `false` |
 | 真人登录、创建组织、连接一个智能体、查找一次、断开 | 每步正常，断开后立即失效 |
-| 导出一次并下载 | 下载成功；同一链接第二次失败 |
+| 导出一次并下载 | 下载成功；在同一页面再按一次“下载”会被拒绝 |
 | 直接打开 R2 对象地址 | 被拒绝 |
 
 **核对 `TRUST_PROXY_HOPS`。** 它决定按哪个地址限流，填错会让限流失效，或让所有人共用一个额度。Render 前面实际有几层代理待核实，所以必须测：
@@ -98,6 +103,8 @@ done | sort | uniq -c
 3. 如有新迁移，用主人的连接串运行 `migrate.ts up`，步骤同上。旧版服务会继续在新结构上运行，所以迁移要兼容上一版。
 4. 手动触发部署，再做第四节的检查。
 
+数据库平时不接受外部连接。每次从自己电脑连接（迁移、备份、第八节的语句），都要先临时加入出口 IP，用完移除。
+
 `numInstances` 保持 1：请求额度记在进程内存里，多开一个实例，额度就翻一倍，重启后也会清零。
 
 ## 六、备份与恢复
@@ -116,11 +123,16 @@ node scripts/backup.ts dump a2a-$(date +%F).dump      # 使用 MIGRATE_DATABASE_
 恢复到一个**新的空数据库**，主人登录名要与原来同名：
 
 ```bash
-MIGRATE_DATABASE_URL=<新库的主人连接串> node scripts/backup.ts restore a2a-2026-12-24.dump
-MIGRATE_DATABASE_URL=<新库的主人连接串> node scripts/service-login.ts
+read -rs MIGRATE_DATABASE_URL && export MIGRATE_DATABASE_URL   # 新库的主人连接串，写法同第三节
+node scripts/backup.ts restore a2a-2026-12-24.dump
+node scripts/service-login.ts
 ```
 
-恢复后所有连接都已撤销，所有组织的写入、导出和业务连接都处于暂停。备份之后被移除的成员会重新出现，备份之后撤销的授权和许可也会恢复。所以在把服务指向新库之前，要先请每个组织的所有者核对成员、授权和许可，再由所有者重新开启。
+恢复后所有连接都已撤销，所有组织的写入、导出和业务连接都处于暂停。但**备份之后被移除的成员会重新出现，备份之后撤销的授权和许可也会恢复**，这些人重新登录后又能读取。目前没有办法只让所有者先进入，所以：
+
+1. 指向新库之前，向每个组织的所有者要一份备份之后的变更：移除了谁，撤销了哪些授权和许可。
+2. 约好时间再把服务指向新库，请所有者马上重新移除和撤销。暂停写入时这些操作仍可用。
+3. 核对无误后，由所有者重新开启写入、导出和业务连接。
 
 每季度演练一次：先运行 `make backup-demo`，再把真实备份恢复到一个临时库，确认能打开后删除。记录日期和用时。
 
@@ -135,16 +147,20 @@ MIGRATE_DATABASE_URL=<新库的主人连接串> node scripts/service-login.ts
 | 情况 | 做法 | 影响 |
 |---|---|---|
 | 一个组织出问题 | 组织所有者暂停写入、导出或业务连接 | 只影响这个组织，读取照常 |
-| 停止所有写入 | 主人执行 `ALTER ROLE a2a_service SET default_transaction_read_only = on`，再重启服务 | 只能维持约 15 分钟的读取：之后登录令牌无法更新，也不能新登录 |
+| 停止所有写入 | 主人执行 `ALTER ROLE a2a_service SET default_transaction_read_only = on`，再重启服务 | 查找还能用约 15 分钟，之后登录令牌无法更新，也不能新登录。读取正文、接收推荐和下载会立即停止，因为它们要写入访问记录 |
 | 全部停止 | 在 Render 暂停服务；怀疑连接串泄漏时，再执行 `ALTER ROLE a2a_service NOLOGIN` | 全部中断 |
 | 怀疑登录令牌泄漏 | 主人执行 `UPDATE connections SET status='revoked', epoch=epoch+1, revoked_at=now() WHERE status='active'` | 每个人都要重新授权 |
 | 怀疑 `CONNECTOR_MASTER_KEY` 泄漏 | 更换后重新部署 | 所有业务连接的密钥立即作废，要逐个换发 |
 
-恢复写入：`ALTER ROLE a2a_service RESET default_transaction_read_only`，再重启服务。更换服务密码：再运行一次 `scripts/service-login.ts`，更新 `DATABASE_URL` 并重新部署。
+这些语句用 `psql "$MIGRATE_DATABASE_URL"` 执行。它们在本机试过，还没有在 Render 上演练过。
+
+恢复写入：`ALTER ROLE a2a_service RESET default_transaction_read_only`，再重启服务。停用过登录名时，另外执行 `ALTER ROLE a2a_service LOGIN`。
+
+更换服务密码：再运行一次 `scripts/service-login.ts`，更新 `DATABASE_URL` 并重新部署。如果提示 `permission denied to alter role`，说明主人没有 `CREATEDB`，改用 `psql "$MIGRATE_DATABASE_URL" -c '\password a2a_service'` 设置新密码。密码只用字母和数字，免得写进连接串时出错。
 
 ## 九、日志与告警
 
-日志每行一个 JSON，只含名称、代码和编号，不含内容、参数或令牌。服务自己不会发出告警，要在日志平台里设置，并指定接收人：
+服务的事件日志每行一个 JSON，只含名称、代码和编号，不含内容、参数或令牌。启动失败的原因是普通文字，只写配置项名称。服务自己不会发出告警，要在日志平台里设置，并指定接收人：
 
 | 事件 | 含义 |
 |---|---|
@@ -152,7 +168,10 @@ MIGRATE_DATABASE_URL=<新库的主人连接串> node scripts/service-login.ts
 | `op.failed` 且 `code` 为 `INTERNAL`，以及 `http.failed`、`web.failed` | 服务出错 |
 | `job.failed` 且 `attempts` 达到 5 | 后台任务已放弃，等待人工处理 |
 | `job.loop_failed`、`db.idle_error` 持续出现 | 数据库连接有问题 |
-| `login.failed` 激增 | 登录服务故障，或有人在尝试 |
+| `export.content_blocked` | 导出包里查出不该有的内容，已停止发放，要人工查原因 |
+| `login.failed` 激增、`login.discovery_failed` | 登录服务故障，或有人在尝试 |
+| `oauth.server_error` | 授权出错，客户端可能无法登录或更新令牌 |
+| `receipt.refused` 激增 | 业务回执被拒，可能是密钥或字段不对 |
 
 另外对 `/readyz` 设置外部探测。
 

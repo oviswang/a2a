@@ -3,7 +3,7 @@
  * one-shot listener on 127.0.0.1. Tokens stay in one 0600 file and are never shown to a model.
  */
 import http from 'node:http'
-import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { sha256url } from './state.mjs'
 import { Egress, serviceUrl } from './egress.mjs'
 
@@ -16,6 +16,14 @@ export class LoginRequired extends Error { constructor() { super('login required
 const secret = () => randomBytes(32).toString('base64url')
 const form = (o) => ({ method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' }, body: new URLSearchParams(o).toString() })
 const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y) }
+
+/** Looks like the service's own pages (apps/service/html.ts), so the person sees where they are. */
+const CSS = `body{margin:0;background:#101110;color:#fafaf7;font:16px/1.65 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+header{padding:20px 24px;border-bottom:1px solid #34372f;font-weight:800;letter-spacing:.02em;color:#cafa70}
+main{max-width:720px;margin:0 auto;padding:32px 24px 64px}
+h1{font-size:26px;line-height:1.3;margin:0 0 20px}
+p{margin:0}`
+const page = (title, text) => `<!doctype html><html lang="zh-CN"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · A2A.FUN</title><style>${CSS}</style><header>A2A.FUN</header><main><h1>${title}</h1><p>${text}</p></main></html>`
 
 export class Login {
   #flow = null
@@ -76,8 +84,8 @@ export class Login {
         // A stray or forged request must not end the wait for the real one.
         if (req.method !== 'GET' || u.pathname !== '/callback' || !same(q.get('state') ?? '', expect.state) || (q.has('iss') && q.get('iss') !== expect.issuer)) { res.writeHead(400).end(); return }
         const code = q.get('code')
-        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'", connection: 'close' })
-        res.end(`<!doctype html><html lang="zh-CN"><title>A2A.FUN</title><p>${code ? '授权已完成，可以回到你的智能体。' : '没有完成授权，可以关闭此页。'}</p></html>`)
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': `default-src 'none'; style-src 'sha256-${createHash('sha256').update(CSS).digest('base64')}'`, connection: 'close' })
+        res.end(code ? page('授权已完成', '请回到你的智能体继续。这个页面可以关闭。') : page('没有完成授权', '没有连接，也没有上传任何工作内容。请回到你的智能体；想连接时，让它重新登录 A2A.FUN。这个页面可以关闭。'))
         clearTimeout(timer)
         code ? resolve(code) : reject(new Error('denied'))
       })

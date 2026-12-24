@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { rejects, type World } from '../harness.ts'
 import { estimateTokens } from '#domain/assets/find.ts'
 import { drainOutbox } from '#domain/worker.ts'
-import { accept, applicability, complete, markVerified, share, submit, traces, world } from './assets-fixtures.ts'
+import { accept, applicability, approve, complete, markVerified, share, submit, traces, world } from './assets-fixtures.ts'
 
 interface Seeded { id: string; revision?: number; title: string; org?: string; owner?: string; scope?: string; license?: string; payload?: object; a?: object; at?: string; kind?: string }
 /** Verified versions written directly, standing in for ones that were reviewed earlier. */
@@ -40,17 +40,23 @@ test('same names in two orgs: search, reading, downloads and page positions stay
 })
 
 test('[K04] an optional resource nobody granted shows no title or summary, and the ordinary steps still work', async () => {
-  const w = await world(), zhou = await w.session('zhou', 'codex', 'studio')
-  await put(w, { id: 'secret-voice', kind: 'resource', title: '机密音源目录', scope: 'restricted', payload: { resource_ref: '仓库甲', allowed_use: '仅限导演', expires_at: '2027-04-30' } })
-  await w.sql(`INSERT INTO links(org_id,link_id,src_type,src_id,src_rev,dst_type,dst_id,dst_rev,relation,requirement,basis,created_by) SELECT 'studio','opt-1','capability',capability_id,1,'asset','secret-voice',1,'uses_resource','optional','t','user_mei' FROM capabilities WHERE org_id='studio'`)
+  const w = await world(), zhou = await w.session('zhou', 'codex', 'studio'), lin = await w.session('lin', 'claude_code', 'studio'), mei = await w.session('mei', 'codex', 'studio')
+  // Lin offers it to nobody but herself, mei approves it and links it to the method and to the capability.
+  const r = complete.resource, { ref } = await accept(mei, (await submit(lin, share('resource', { title: '机密音源目录', audience: 'restricted', reader_ids: ['user_lin'], payload: { ...r.payload, resource_ref: '仓库甲', allowed_use: '仅限导演' } }))).submission_id)
+  await approve(mei, mei, ref)
+  const secret = ref.split('@')[0], words = ['机密音源', secret, '仓库甲', '仅限导演']
+  for (const src of ['asset:skill@1', 'capability:subtitle-check@1']) await mei.call('link_assets', { src, dst: `asset:${ref}`, relation: 'uses_resource', requirement: 'optional', basis: '配音时可以参考' })
   await w.sql(`UPDATE asset_versions SET verified_at=now()+interval '1 day' WHERE org_id='studio' AND asset_id='skill' AND revision=1`)     // first in line for a card
-  await w.sql(`INSERT INTO links(org_id,link_id,src_type,src_id,src_rev,dst_type,dst_id,dst_rev,relation,requirement,basis,created_by) VALUES ('studio','opt-2','asset','skill',1,'asset','secret-voice',1,'uses_resource','optional','t','user_mei')`)
   const seen = [await zhou.call('search_assets', { query: '机密音源目录 导演' }), await zhou.call('search_assets', {}), await zhou.call('suggest_assets', { task_kind: 'subtitle_check', explicit: true }),
-    await zhou.call('get_version', { ref: 'skill@1' }), await zhou.call('get_capability', { capability_id: (await w.sql(`SELECT capability_id FROM capabilities`))[0].capability_id, revision: 1 }), await zhou.call('discover_candidates', { summary: '机密音源目录给导演', consent: { allow_remote_dedupe: true } })]
-  for (const s of seen) for (const word of ['机密音源', 'secret-voice', '仓库甲', '仅限导演']) assert(!JSON.stringify(s).includes(word), word)
+    await zhou.call('get_version', { ref: 'skill@1' }), await zhou.call('get_capability', { capability_id: 'subtitle-check', revision: 1 }), await zhou.call('discover_candidates', { summary: '机密音源目录给导演', consent: { allow_remote_dedupe: true } })]
+  for (const s of seen) for (const word of words) assert(!JSON.stringify(s).includes(word), word)
+  assert((await lin.call('search_assets', { query: '机密音源目录' })).items.some((x: any) => x.ref === ref), 'someone allowed to read it does find it')
+  assert.deepEqual((await mei.call('get_capability', { capability_id: 'subtitle-check', revision: 1 })).items[0].optional.map((o: any) => o.ref), ['resource@1', ref], 'and the keeper sees where it belongs')
   assert.equal(seen[3].payload.steps, '先校验起止，再比较 max(start) <= min(end)')
+  const [cap] = seen[4].items
+  assert.deepEqual([cap.available, cap.method.find((m: any) => m.ref === 'skill@1').content.steps, cap.optional.map((o: any) => o.ref)], [true, seen[3].payload.steps, ['resource@1']])
   assert(seen[2].cards.some((c: any) => c.ref === 'skill@1'), 'a missing optional item does not block the method')
-  const hidden = await rejects(zhou.call('get_version', { ref: 'secret-voice@1' }), 'NOT_FOUND'), missing = await rejects(zhou.call('get_version', { ref: 'no-such-thing@1' }), 'NOT_FOUND')
+  const hidden = await rejects(zhou.call('get_version', { ref }), 'NOT_FOUND'), missing = await rejects(zhou.call('get_version', { ref: 'no-such-thing@1' }), 'NOT_FOUND')
   assert.deepEqual([hidden.message, hidden.details], [missing.message, missing.details])
 })
 
@@ -136,26 +142,31 @@ test('suggestions need the org switch or an explicit request, and follow default
 test('[C15] an ordinary new version only shows a difference while the task keeps its version; revoking the license blocks it at once', async () => {
   const w = await world(), zhou = await w.session('zhou', 'codex', 'studio'), mei = await w.session('mei', 'codex', 'studio')
   await mei.confirmed('manage_license', { action: 'create', license_id: 'project-x', label: 'project x', purposes: ['internal_production'], can_read: true })
-  const a = { ...applicability, task_kinds: ['colour_check'] }
-  await put(w, { id: 'method', title: '方法', license: 'project-x', a })
-  const poll = () => zhou.call('suggest_assets', { task_kind: 'colour_check', explicit: true, in_progress_ref: 'method@1' })
-  assert.deepEqual((await poll()).in_progress, { ref: 'method@1', blocked: false, newer_version: null })
-  await put(w, { id: 'method', revision: 2, title: '方法', a, payload: { ...complete.skill.payload, steps: '改进后的步骤' } })
+  const lin = await w.session('lin', 'claude_code', 'studio'), a = { ...applicability, task_kinds: ['colour_check'] }
+  const first = await accept(mei, (await submit(lin, share('skill', { title: '方法', license_id: 'project-x', export_allowed: false, applicability: a }))).submission_id), method = first.ref.split('@')[0], v1 = `${method}@1`, v2 = `${method}@2`
+  await approve(mei, mei, v1)
+  const poll = () => zhou.call('suggest_assets', { task_kind: 'colour_check', explicit: true, in_progress_ref: v1 })
+  assert.deepEqual((await poll()).in_progress, { ref: v1, blocked: false, newer_version: null })
+  // Published the ordinary way: proposed, accepted, reviewed and approved. Until then the task hears nothing of it.
+  const second = await accept(mei, (await submit(lin, share('skill', { asset_id: method, base_revision: 1, title: '方法', export_allowed: false, applicability: a, payload: { ...complete.skill.payload, steps: '改进后的步骤' } }))).submission_id)
+  assert.equal(second.ref, v2); assert.equal((await poll()).in_progress.newer_version, null)
+  await approve(mei, mei, v2)
   const during = await poll()
-  assert.deepEqual([during.in_progress.blocked, during.in_progress.newer_version], [false, { ref: 'method@2', changed_fields: ['payload.steps'] }])
+  assert.deepEqual([during.in_progress.blocked, during.in_progress.newer_version], [false, { ref: v2, changed_fields: ['payload.steps'] }])
   assert.match(during.in_progress.notice, /保持原版本/)
-  assert(!during.cards.some((c: any) => c.ref.startsWith('method@')), 'the update is a notice, not a replacement')
-  const v = await zhou.call('get_version', { ref: 'method@1' })
-  assert.deepEqual([v.payload.steps, v.newer_version.ref, v.usable], [complete.skill.payload.steps, 'method@2', true])
+  assert(!during.cards.some((c: any) => c.ref.startsWith(`${method}@`)), 'the update is a notice, not a replacement')
+  const v = await zhou.call('get_version', { ref: v1 })
+  assert.deepEqual([v.payload.steps, v.newer_version.ref, v.usable], [complete.skill.payload.steps, v2, true])
+  assert.ok((await zhou.call('report_use', { ref: `asset:${v1}`, purpose: 'internal_production', task_alias: 't' })).use_id, 'the task goes on with the version it began with')
 
   await mei.call('manage_license', { action: 'revoke', license_id: 'project-x' })
   const after = await poll()
   assert.deepEqual([after.in_progress.blocked, after.in_progress.newer_version], [true, undefined])
   assert.match(after.in_progress.notice, /重新选择/)
-  assert.match((await rejects(zhou.call('get_version', { ref: 'method@1' }), 'NOT_FOUND')).message, /重新.*选择/)
-  await rejects(zhou.call('request_download', { ref: 'method@1' }), 'NOT_FOUND')
-  await rejects(zhou.call('report_use', { ref: 'asset:method@1', purpose: 'internal_production', task_alias: 't' }), 'NOT_FOUND')
-  assert((await poll()).cards.some((c: any) => c.ref === 'method@2'), 'the new version can now be chosen')
+  assert.match((await rejects(zhou.call('get_version', { ref: v1 }), 'NOT_FOUND')).message, /重新.*选择/)
+  await rejects(zhou.call('request_download', { ref: v1 }), 'NOT_FOUND')
+  await rejects(zhou.call('report_use', { ref: `asset:${v1}`, purpose: 'internal_production', task_alias: 't' }), 'NOT_FOUND')
+  assert((await poll()).cards.some((c: any) => c.ref === v2), 'the new version can now be chosen')
 })
 
 test('[D01] contradicting specifications: both sources and dates are shown side by side, and neither is recommended until a maintainer decides', async () => {
@@ -164,17 +175,19 @@ test('[D01] contradicting specifications: both sources and dates are shown side 
   const forSpec = async () => (await zhou.call('suggest_assets', { task_kind: 'spec', explicit: true })).cards.map((c: any) => c.ref)
   const only = { applicability: { ...applicability, task_kinds: ['spec'] } }
   const one = await accept(mei, (await submit(lin, spec('规格甲', '客户邮件甲', '2026-12-01T00:00:00+08:00', '帧率固定为二十五', only))).submission_id)
-  await markVerified(w, one.ref)
+  await approve(mei, mei, one.ref)
   // A method that rests on the first specification.
-  await put(w, { id: 'export-method', title: '导出方法', a: only.applicability })
-  await w.sql(`INSERT INTO links(org_id,link_id,src_type,src_id,src_rev,dst_type,dst_id,dst_rev,relation,requirement,basis,created_by) VALUES ('studio','dep','asset','export-method',1,'asset',$1,1,'depends_on','required','t','user_mei')`, [one.ref.split('@')[0]])
-  assert.deepEqual((await forSpec()).sort(), [one.ref, 'export-method@1'].sort())
+  const { ref: method } = await accept(mei, (await submit(lin, share('skill', { title: '导出方法', ...only }))).submission_id)
+  await mei.call('link_assets', { src: `asset:${method}`, dst: `asset:${one.ref}`, relation: 'depends_on', requirement: 'required', basis: '按这份规格导出' })
+  await approve(mei, mei, method)
+  assert.deepEqual((await forSpec()).sort(), [one.ref, method].sort())
   const p = await lin.call('prepare_share', spec('规格乙', '客户邮件乙', '2026-12-15T00:00:00+08:00', '帧率固定为三十', only))
   assert.deepEqual(p.preview.contradicts, [one.ref], 'the submitter is told before confirming')
   await lin.approve(p.intent_id)
   const two = await accept(mei, (await lin.call('commit_share', { intent_id: p.intent_id })).submission_id)
   assert.equal(two.conflicts[0].with, one.ref)
-  await markVerified(w, two.ref)
+  const blocked = await rejects(approve(mei, mei, two.ref), 'NOT_READY')                                  // a good review does not get it past the contradiction
+  assert.deepEqual((blocked.details!['reasons'] as any[]).map((r) => r.code), ['conflict'])
 
   const sides = [[one.ref, two.ref], [two.ref, one.ref]] as const, facts: Record<string, any> = {}
   for (const [ref, other] of sides) {
@@ -191,7 +204,8 @@ test('[D01] contradicting specifications: both sources and dates are shown side 
   await rejects(zhou.call('resolve_conflict', decide), 'FORBIDDEN')
   await rejects(mei.call('resolve_conflict', { ...decide, keep_ref: 'skill@1' }), 'INVALID')
   await rejects(mei.call('resolve_conflict', { ...decide, issue_ids: ['issue_none'] }), 'NOT_FOUND')
-  assert.deepEqual(await mei.call('resolve_conflict', decide), { kept: two.ref, suspended: [one.ref], usable: true })
+  assert.deepEqual(await mei.call('resolve_conflict', decide), { kept: two.ref, suspended: [one.ref], usable: false })
+  await mei.confirmed('approve_version', { ref: two.ref, reason: '矛盾已处理，复验通过' })
   assert.deepEqual(await forSpec(), [two.ref], 'the method still rests on the suspended specification')
   // Different scope, dates or conditions are not a contradiction.
   for (const input of [spec('规格丙', '丙', '2026-12-15T00:00:00Z', '帧率二十四', { ...only, payload: { source: '丙', valid_from: '2026-12-15T00:00:00Z', scope: '横屏样片' } }), spec('规格丁', '丁', '2026-12-15T00:00:00Z', '帧率二十四', { applicability: { ...only.applicability, markets: ['elsewhere'] } })])

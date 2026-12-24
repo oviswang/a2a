@@ -2,7 +2,7 @@ import type { Ctx } from '#core/types.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { formatRef, parseRef } from '#core/util.ts'
 import { scan } from '#contracts/content-checks.mjs'
-import { accessParams, assetVersion, type Node } from '#domain/access.ts'
+import { accessParams, assetVersion, lacking, type Node } from '#domain/access.ts'
 import { capabilityVersion, mayReview, requiredNodes } from '../capabilities/graph.ts'
 import { evaluate, inspect } from '../capabilities/state.ts'
 
@@ -18,7 +18,11 @@ export function parseMethod(ref: string): Pick<Method, 'type' | 'id' | 'revision
 /** One fixed version the caller may see or, with 'usable', may use right now, in the given delivery form if one is named. */
 export async function method(ctx: Ctx, ref: string, need: 'can_see' | 'usable', envId?: string, delivery?: Node): Promise<Method> {
   const { type, id, revision } = parseMethod(ref)
-  if (type === 'asset') return { type, id, revision, ref, authorId: (await assetVersion(ctx, id, revision, need))['author_id'] }
+  if (type === 'asset') {
+    const v = await assetVersion(ctx, id, revision, need)
+    if (need === 'usable' && (await lacking(ctx, [{ id, revision }])).size) return notFound()
+    return { type, id, revision, ref, authorId: v['author_id'] }
+  }
   const c = await capabilityVersion(ctx, id, revision)
   // Missing fresh evidence only stops a recommendation; lost rights, quarantine or a failed check stop use.
   if (need === 'usable' && (c['status'] !== 'verified' || (await evaluate(ctx, c, { envId, delivery })).blockers.some((x) => STOPPED.includes(x.status)))) return notFound()

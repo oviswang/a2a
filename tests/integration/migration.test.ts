@@ -82,7 +82,10 @@ test('[N02] migrating and rolling back a test copy leaves totals, digests, licen
   await db.pool.query(`DELETE FROM nodes WHERE (node_id,revision) IN (('old-skill',1),('skill',3))`); await db.pool.query(`DELETE FROM assets WHERE asset_id='old-skill'`); await db.pool.query(`ALTER TABLE asset_versions ENABLE TRIGGER USER`); await db.close()
   await migrate(copy, 'down', later.length)
   assert.deepEqual(await readState(copy), snapshot)
-  // … and the ordinary way back is the verified snapshot.
+  // … a plain upgrade of the same data, without any import, changes none of it …
+  await migrate(copy, 'up'); assert.deepEqual(await readState(copy), snapshot, 'upgrading alone changes nothing')
+  // … and the ordinary way back is the verified snapshot, from a copy that is upgraded and has gone wrong.
+  await query(copy, `UPDATE licenses SET can_read=false WHERE org_id='studio'`); assert.notDeepEqual(await readState(copy), snapshot)
   assert.deepEqual(await rollback(url), { restored: true })
   assert.deepEqual(await readState(copy), snapshot, 'the copy equals the snapshot again')
   assert.deepEqual((await query(copy, 'SELECT name FROM schema_migrations ORDER BY name')).map((x) => x.name), applied.filter((n) => n < '016').sort())

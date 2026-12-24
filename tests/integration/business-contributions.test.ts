@@ -101,7 +101,7 @@ test('[C24] only distinct pieces, reused by others, independently reviewed and s
 test('[C23] notices off means none are sent; after leaving, the old session cannot ask either', async () => {
   const run = async (after: (w: World, lin: Session) => Promise<void>) => {
     const { w, names, mei, lin, c, people } = await team(6)
-    await w.sql(`UPDATE orgs SET background_notices=true WHERE id='studio'`)
+    await mei.confirmed('set_org_controls', { background_notices: true })
     assert.deepEqual(await lin.call('set_contribution_preferences', { notices: true }), { notices: true, organization_allows_notices: true })
     await after(w, lin)
     await reuseAll(w, c, mei, people, names.slice(0, 5))
@@ -119,8 +119,7 @@ test('[C23] notices off means none are sent; after leaving, the old session cann
   assert.deepEqual(await sent(off.w), [])
   assert.equal((await mine(calm)).reuse.status, 'disclosed', 'asking still works')
 
-  // Leaving is another module's operation; this is the state it produces.
-  const left = await run(async (w) => { await w.sql(`UPDATE memberships SET status='left', epoch=epoch+1, ended_at=now() WHERE org_id='studio' AND user_id='user_lin'`) })
+  const left = await run(async (_w, lin) => { assert.equal((await lin.call('leave_org', { org_id: 'studio' })).status, 'left') })
   await rejects(left.old.call('get_my_contributions'), 'ORG_NOT_SELECTED')
   await rejects(left.old.call('set_contribution_preferences', { notices: true }), 'ORG_NOT_SELECTED')
   left.w.clock = new Date('2027-01-02T08:00:00Z')

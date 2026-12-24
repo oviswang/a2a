@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
-import { cpSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { ROOT, buildSite, serveSite, tempDir, type Override } from './site.kit.ts'
@@ -111,6 +111,7 @@ test('[W02] preview labels all six options as example or unverified, and product
   const placeholder = buildSite('production', out, { A2A_PUBLIC_MCP_URL: 'https://api.a2a.example/mcp' })
   assert.notEqual(placeholder.code, 0)
   assert.match(placeholder.stderr, /placeholder/)
+  assert.equal(existsSync(out), false, 'nothing is left that could be published')
   for (const path of ['site', 'public', 'scripts/build-site.ts']) cpSync(join(ROOT, path), join(root, path), { recursive: true })
   const file = join(root, 'site/clients.json'), original = readFileSync(file, 'utf8')
   for (const id of ['claude-code', 'codex', 'muse', 'cursor', 'chatgpt', 'other']) {
@@ -120,7 +121,12 @@ test('[W02] preview labels all six options as example or unverified, and product
     const run = buildSite('production', out, { A2A_PUBLIC_MCP_URL: 'https://mcp.a2a.fun/mcp' }, root)
     assert.notEqual(run.code, 0)
     assert.match(run.stderr, new RegExp(`${id} is marked available, but its evidence file`))
+    assert.equal(existsSync(out), false)
   }
+  // It was the missing evidence and nothing else: put back as it was, the same copy builds, and still offers nothing.
+  writeFileSync(file, original)
+  assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: 'https://mcp.a2a.fun/mcp' }, root).code, 0)
+  assert.doesNotMatch(readFileSync(join(out, 'index.html'), 'utf8'), /<code|mcp\.a2a\.fun|\.example/)
 })
 
 test('production page shows every client as closed or unverified with nothing to copy, at every width', options, async () => {

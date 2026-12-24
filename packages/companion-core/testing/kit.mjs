@@ -73,7 +73,7 @@ export async function startStub(t, { fixedOrg = null } = {}) {
     const personal = ['whoami', 'list_orgs', 'select_org', 'context_status', 'redeem_context', 'end_left_context'].includes(name)
     if (!personal && !org) return json({ code: 'ORG_NOT_SELECTED', message: 'x', retryable: false }, 409)
     if (!personal && ![undefined, org].includes(req.headers['a2a-expected-org'])) return json({ code: 'NEW_SESSION_REQUIRED', message: 'x', retryable: false }, 409)
-    if (s.failWith?.op === name) return json({ code: s.failWith.code, message: 'x', retryable: s.failWith.retryable }, s.failWith.status)
+    if (s.failWith?.op === name) return json({ code: s.failWith.code, message: s.failWith.message ?? 'x', retryable: s.failWith.retryable }, s.failWith.status)
     let data
     try { data = s.results.get(key) ?? ops[name](intent ? { approved: intent } : input, context, org, who) } catch (code) { return json({ code, message: 'x', retryable: false }, 409) }
     s.results.set(key, data)

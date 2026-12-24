@@ -55,11 +55,12 @@
 `packages/companion-core/evidence/` 里每份记录对应一个确切的客户端版本和运行环境。没有记录就全部关闭。用本机替身模型实测自己的版本：
 
 ```bash
+cd packages/companion-core
 node bin/a2a-companion.mjs probe claude --client claude_code
 node bin/a2a-companion.mjs probe codex --client codex
 ```
 
-它启动真实客户端，使用临时目录和本机替身模型，不登录、不付费。交互部分需要 `tmux`。更新仓库内的记录后，运行 `node probe/matrix.mjs` 重新生成矩阵。
+它启动真实客户端，使用临时目录和本机替身模型，不登录、不付费。交互部分需要 `tmux`。更新仓库内的记录后，在同一目录运行 `node probe/matrix.mjs` 重新生成矩阵。
 
 ## 本机保存什么
 

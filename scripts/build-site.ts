@@ -70,7 +70,7 @@ function view(c: Client, target: Target, endpoint: string | null): View {
   }
   const waiting = c.status !== 'blocked' && !endpoint
   return {
-    text: waiting ? `开放后，可在这里复制 ${c.name} 的接入方式。` : `尚未确认 ${c.name} 能否安全接入。`,
+    text: waiting ? `开放后，可在这里复制${called(c)}的接入方式。` : `尚未确认${called(c)}能否安全接入。`,
     badge: waiting ? '尚未开放' : '待验证', open: false,
     notice: waiting ? '目前没有可用的服务地址，请勿使用他人提供的地址。' : '验证通过后才会开放接入。',
     intro: waiting ? '接入尚未开放，本页没有可执行的命令。' : '接入待验证，目前不提供接入方式。',
@@ -80,6 +80,8 @@ function view(c: Client, target: Target, endpoint: string | null): View {
 const copyIcon = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M4 16H3V3H15V4"/></svg>'
 const tab = (id: string, first: boolean, inner: string): string =>
   `<button id="tab-${id}" type="button" role="tab" aria-controls="panel-${id}" aria-selected="${first}" tabindex="${first ? 0 : -1}">${inner}</button>`
+/** The last option is not a product name, so it needs a noun when it stands in a sentence. */
+function called(c: Client): string { return c.id === 'other' ? '其他智能体' : ` ${c.name} ` }
 const panel = (id: string, first: boolean, cls: string, inner: string, name = ''): string =>
   `<div id="panel-${id}" class="${cls}"${name && ` data-name="${esc(name)}"`} role="tabpanel" aria-labelledby="tab-${id}"${first ? '' : ' hidden'}>\n${inner}\n</div>`
 const dialog = (id: string, title: string, lines: string[], extra = ''): string =>
@@ -111,7 +113,7 @@ function page(target: Target, endpoint: string | null, clients: Client[]): strin
     'story-panels': story.map((s, i) => panel(`story-${i}`, !i, 'step', `<div class="kind">${esc(s.who)}</div><strong>“${esc(s.quote)}”</strong><p>${esc(s.body)}</p>`)).join('\n'),
     footer: preview ? '设计预览 · 本页不上传聊天或文件' : '本页不上传聊天或文件',
     dialogs: [
-      ...clients.map((c, i) => dialog(`help-${c.id}`, `${c.name} 接入说明`, [
+      ...clients.map((c, i) => dialog(`help-${c.id}`, `${called(c).trim()} 接入说明`, [
         views[i]!.intro, esc(c.help.replace('{when}', views[i]!.open ? '' : '正式开放后，')),
         '接通后请核对本人身份，选择一个组织。要切换组织，请新开隔离会话。',
       ])),

@@ -62,7 +62,11 @@ test('[C12] an approved archive takes only whitelisted business fields and says 
     assert.equal(JSON.stringify(r).includes('构思') || JSON.stringify(r).includes('/home'), false, 'refusals never repeat content')
   }
   assert.equal(await events(w), 0, 'a refused body is not stored')
+  // The archive is the owner's own switch: while it is off a delivery counts nowhere, and on it goes with their approval.
+  await mei.call('set_org_controls', { auto_archive: false })
   await deliver(w, c)
+  assert.deepEqual((await mei.call('get_deliveries', {})).deliveries, [])
+  await mei.confirmed('set_org_controls', { auto_archive: true }); await drainOutbox(w.env)
   const [stored] = await w.sql('SELECT payload FROM receipt_events')
   assert.deepEqual(Object.keys(stored.payload).sort(), [...FIELDS].sort())
   const seen = await mei.call('get_deliveries', {})
@@ -87,6 +91,7 @@ test('[C16] a repeated receipt counts once, a changed one is isolated, an unveri
   assert.equal((await mei.call('get_deliveries')).deliveries[0].status, 'accepted')
 
   await deliver(w, c, { event_id: 'e-18' })
+  assert.equal((await mei.call('get_deliveries')).deliveries.length, 1)
   assert.deepEqual((await w.sql('SELECT state FROM receipt_events ORDER BY seq')).map((r) => r.state), ['applied', 'duplicate'], 'same ledger entry under a new id adds nothing')
   await deliver(w, c, { event_id: 'e-19', status: 'rejected' })
   const [d] = (await mei.call('get_deliveries')).deliveries

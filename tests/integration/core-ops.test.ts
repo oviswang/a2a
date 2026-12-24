@@ -1,7 +1,7 @@
 /** Logins, start-up refusals, backup rehearsal and the acceptance record. */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { execFile, spawn } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { networkInterfaces, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -13,17 +13,10 @@ import { claimed, idsOf, outcomes, why } from '../../scripts/acceptance-cases.ts
 import { dump, restore } from '../../scripts/backup.ts'
 import { serviceLogin } from '../../scripts/service-login.ts'
 import { migrate } from '../../scripts/migrate.ts'
-import { adminUrl, world } from '../harness.ts'
+import { adminUrl, startService, world } from '../harness.ts'
 
 const w = await world(), root = new URL('../..', import.meta.url).pathname
 const role = (kind: string) => `t_${kind}_${newId('x').slice(2, 12).toLowerCase()}`
-
-const start = (env: Record<string, string>) => {
-  const p = spawn(process.execPath, ['apps/service/main.ts'], { cwd: root, env: { PATH: process.env['PATH']!, ...env } })
-  let out = ''; p.stdout.on('data', (d) => { out += d }); p.stderr.on('data', (d) => { out += d })
-  return { p, exit: new Promise<number | null>((done) => p.on('exit', done)), output: () => out, until: async (text: string) => { for (let i = 0; i < 150 && !out.includes(text); i++) await new Promise((r) => setTimeout(r, 50)); assert.ok(out.includes(text), out) } }
-}
-const port = () => String(20_000 + Math.floor(Math.random() * 30_000))
 
 test('the service login owns nothing, sees nothing on its own, and works; the table owner is refused', async (t) => {
   const name = role('service'), owner = role('owner')
@@ -44,24 +37,24 @@ test('the service login owns nothing, sees nothing on its own, and works; the ta
   await w.sql(`REVOKE ${owner} FROM ${name}`); await w.sql(`ALTER ROLE ${owner} NOBYPASSRLS`); await w.sql(`ALTER TABLE asset_versions OWNER TO ${owner}`)
   await Promise.all([db.close(), own.close()])
 
-  const PROD = { NODE_ENV: 'production', DATABASE_URL: url, APP_ORIGIN: 'https://a2a.fun', OIDC_ISSUER: 'https://login.a2a.fun', OIDC_CLIENT_ID: 'a2a', OIDC_CLIENT_SECRET: 's'.repeat(40), OBJECT_STORE: 'file:///tmp/none', CONNECTOR_MASTER_KEY: 'k'.repeat(40), COOKIE_KEYS: 'c'.repeat(40), OAUTH_JWKS: JSON.stringify(devJwks()), PORT: port() }
+  const PROD = { NODE_ENV: 'production', DATABASE_URL: url, APP_ORIGIN: 'https://a2a.fun', OIDC_ISSUER: 'https://login.a2a.fun', OIDC_CLIENT_ID: 'a2a', OIDC_CLIENT_SECRET: 's'.repeat(40), OBJECT_STORE: 'file:///tmp/none', CONNECTOR_MASTER_KEY: 'k'.repeat(40), COOKIE_KEYS: 'c'.repeat(40), OAUTH_JWKS: JSON.stringify(devJwks()), PORT: '0' }
   const { NODE_ENV: _, ...forgotten } = { ...PROD, DATABASE_URL: as.toString() }
-  const refused = start(forgotten); assert.equal(await refused.exit, 1); assert.match(refused.output(), /bypass row level security/)
+  const refused = startService(forgotten); assert.equal(await refused.exit, 1); assert.match(refused.output(), /bypass row level security/)
   await w.sql(`ALTER TABLE asset_versions OWNER TO CURRENT_USER`)
-  const ok = start(PROD); await ok.until('service.started'); ok.p.kill('SIGTERM'); assert.equal(await ok.exit, 0)
+  const ok = startService(PROD); await ok.started(); ok.p.kill('SIGTERM'); assert.equal(await ok.exit, 0)
 })
 
 test('the service does not start on a database that is missing migrations', async () => {
   await w.sql(`DELETE FROM schema_migrations WHERE name='018_core'`)
-  const behind = start({ DATABASE_URL: w.url, DEV_LOGIN: '1', PORT: port() })
+  const behind = startService({ DATABASE_URL: w.url, DEV_LOGIN: '1', PORT: '0' })
   assert.equal(await behind.exit, 1); assert.match(behind.output(), /missing migrations: 018_core/)
 })
 
 test('the demo sign-in cannot be reached from another machine', async (t) => {
   const outside = Object.values(networkInterfaces()).flat().find((a) => a && a.family === 'IPv4' && !a.internal)?.address
-  const fresh = await world(), p = port(), dev = start({ DATABASE_URL: fresh.url, DEV_LOGIN: '1', PORT: p, APP_ORIGIN: `http://127.0.0.1:${p}` })
+  const fresh = await world(), dev = startService({ DATABASE_URL: fresh.url, DEV_LOGIN: '1', PORT: '0' })
   t.after(() => { dev.p.kill('SIGTERM') })
-  await dev.until('service.started')
+  const p = await dev.started()
   assert.equal((await fetch(`http://127.0.0.1:${p}/healthz`)).status, 200)
   if (!outside) return t.diagnostic('this machine has no other address to try')
   await assert.rejects(fetch(`http://${outside}:${p}/healthz`, { headers: { host: `127.0.0.1:${p}` } }))

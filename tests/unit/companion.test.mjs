@@ -231,6 +231,13 @@ test('a correction becomes the lines that changed', () => {
   assert.deepEqual(correctionDiff({ before: '语气可以轻松。称呼用昵称。', after: '语气可以轻松。称呼用全名。' }), { removed: ['称呼用昵称。'], added: ['称呼用全名。'] })
 })
 
+test('waiting for an approval is one line with a count in the list of what was sent; other calls stay apart', async () => {
+  const e = new Egress({ resource: 'https://service.test/mcp', fetch: async () => new Response('{}', { status: 200 }) }), send = (what, body) => e.send('https://service.test/', { body }, { what, fields: ['x'] })
+  await send('search_assets', '1'); await send('search_assets', '1')
+  for (let i = 0; i < 150; i++) await send('context_status', '12345')
+  await send('redeem_context', '1'); await send('context_status', '12345')
+  assert.deepEqual(e.sent.map((x) => [x.what, x.times, x.bytes]), [['search_assets', undefined, 1], ['search_assets', undefined, 1], ['context_status', 150, 750], ['redeem_context', undefined, 1], ['context_status', undefined, 5]])
+})
 test('network errors carry no detail, plain http is refused, and a retry repeats the same request', async () => {
   assert.throws(() => new Egress({ resource: 'http://example.org/mcp' }))
   const seen = []

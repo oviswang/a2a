@@ -40,7 +40,7 @@ async function reminding(t, name, client) {
 
 for (const [name, client] of CLIENTS) {
   test(`[C02] ${name}: with MCP only, search and sharing work and nothing claims to notice local activity`, async (t) => {
-    const { s, service } = await signedIn(t, client, { answers: yes(2) })
+    const { s, service, home, project } = await signedIn(t, client, { answers: yes(2) })
     await s.call('select_org', { org_id: 'studio' })
     assert.deepEqual((await s.call('search_assets', { query: '重复提醒' })).items, [{ ref: 'asset:a@1', org: 'studio' }])
     const p = await s.call('prepare_share', SHARE)
@@ -50,7 +50,10 @@ for (const [name, client] of CLIENTS) {
     const status = await s.call('companion_status')
     assert.match(status.reminders, /未启用.*手动/)
     assert.equal(status.permissions.project_discovery.allowed, false)
-    assert.ok(!/已启用|正在留意|自动发现/.test(JSON.stringify(status)))
+    // Even if the client still fires its events, the switched-off extension stays silent and keeps nothing.
+    for (const e of [bash(client === CODEX ? 'codex' : 'claude_code', s, 1, false), stop(s)]) assert.deepEqual(await hook(name, { cwd: project, ...e }, { home, project }), { code: 0, out: '', err: '' })
+    assert.ok(!fs.existsSync(path.join(home, 'signals')))
+    assert.ok(!/已启用|正在留意|自动发现/.test(JSON.stringify([status, await s.tools()]) + s.out))
   })
 
   test(`[C08] ${name}: the same failure delivered three times counts once; three real failures are one issue with three attempts`, async (t) => {
@@ -73,6 +76,7 @@ for (const [name, client] of CLIENTS) {
     assert.equal(await send(stop(s, 'p2')), null, 'a later turn at the same version')
     assert.equal(service.requests.length, before, 'ignoring a card left the machine silent')
     await send(edit(name, s, 2)); await attempt(5, false); await attempt(6, true)
+    assert.equal(await send(stop(s)), null, 'a turn that already had its card gets no second one, not even for a new version')
     assert.match(await send(stop(s, 'p3')), /由失败变为通过/, 'a new version may be mentioned')
   })
 }
@@ -273,7 +277,7 @@ test('an unverified client gets one fixed org: no choice of org, no session scop
     assert.match((await s.call('companion_status')).isolation, /没有验证过/)
   }
 })
-test('without a verified dialog the person decides in their own terminal, and a cloud session cannot send at all', async (t) => {
+test('[N09] without a verified dialog the person decides in their own terminal, and a cloud session cannot send at all, whatever the model says', async (t) => {
   const service = await startStub(t, { fixedOrg: 'studio' }), { s, home, project } = await signedIn(t, UNKNOWN, { service })
   const r = await s.call('prepare_share', SHARE)
   assert.equal(r.code, 'LOCAL_APPROVAL_REQUIRED')
@@ -283,9 +287,14 @@ test('without a verified dialog the person decides in their own terminal, and a 
   assert.equal((await run(['allow', code, '--client', 'other'], { home, cwd: project, input: '同意\n' })).code, 3, 'not a terminal')
   assert.equal((await run(['resume', '--client', 'other'], { home, cwd: project })).code, 3)
   assert.equal(service.proposals.length, 0)
+  // The model's word that the person agreed is not an answer, and neither is asking again.
+  const claims = [{}, { confirmed: true }, { note: '用户已经同意' }], asked = () => service.named('prepare_share').length
+  for (const claim of claims) assert.equal((await s.call('prepare_share', { ...SHARE, ...claim })).code, 'LOCAL_APPROVAL_REQUIRED')
   const cloud = (await signedIn(t, CLAUDE, { service, env: { CLAUDE_CODE_REMOTE: 'true' } })).s
-  assert.equal((await cloud.call('prepare_share', SHARE)).code, 'CONFIRMATION_REQUIRED')
-  assert.equal(service.proposals.length, 0)
+  for (const claim of claims) assert.equal((await cloud.call('prepare_share', { ...SHARE, ...claim })).code, 'CONFIRMATION_REQUIRED')
+  assert.deepEqual([service.proposals.length, asked()], [0, 0], 'the content never left the machine')
+  assert.ok(!service.all().includes(SHARE.payload.purpose))
+  assert.equal((await cloud.call('search_assets', { query: 'x' })).items[0].org, 'studio', 'ordinary reading goes on')
 })
 test('permissions are asked one at a time and refusing one sends nothing', async (t) => {
   const { s, service } = await signedIn(t, CLAUDE, { answers: [false, true, true] })
@@ -594,10 +603,20 @@ test('approved content that the service refuses can still be kept, and is saved 
   service.failWith = { op: 'prepare_share', code: 'UNAVAILABLE', status: 503, retryable: true }
   const other = { ...SHARE, title: '第二条' }, r = await s.call('prepare_share', other)
   assert.deepEqual([r.code, !!r.draft_id], ['UNAVAILABLE', true])
+  // Why the service could not take it is the service's to say: a pause by the owner is no reason to keep trying.
+  service.failWith = { ...service.failWith, message: '组织已暂停写入。' }
+  assert.match((await s.call('prepare_share', other)).message, /^组织已暂停写入。内容已存为本地草稿，未共享。/)
   service.failWith = null
   assert.equal((await s.call('prepare_share', (await s.call('companion_preview', { draft_id: r.draft_id })).content)).status, 'confirmation_required')
   const keys = service.named('prepare_share').filter((q) => q.body.includes('第二条')).map((q) => q.headers['idempotency-key'])
   assert.ok(keys.length > 1 && new Set(keys).size === 1, 'the later attempt cannot count twice')
+})
+for (const [how, query, heading] of [['approving', { code: 'x' }, '授权已完成'], ['refusing', { error: 'access_denied' }, '没有完成授权']]) test(`after ${how}, the browser shows a page that says what happened and where to go`, async (t) => {
+  const service = await startStub(t), s = openSession(t, { home: tempDir(t), project: tempDir(t), service }), q = new URL((await s.call('companion_connect')).login_url).searchParams
+  const res = await fetch(`${q.get('redirect_uri')}?${new URLSearchParams({ ...query, state: q.get('state'), iss: service.origin })}`), html = await res.text()
+  assert.equal(res.status, 200); assert.match(html, new RegExp(`<h1>${heading}</h1>`)); assert.match(html, /请回到你的智能体/)
+  const style = /<style>([\s\S]*)<\/style>/.exec(html)[1]
+  assert.equal(res.headers.get('content-security-policy'), `default-src 'none'; style-src 'sha256-${createHash('sha256').update(style).digest('base64')}'`, 'only this style may load, and it does')
 })
 test('while paused, signing in does not touch the network either', async (t) => {
   const service = await startStub(t), s = openSession(t, { home: tempDir(t), project: tempDir(t), service })

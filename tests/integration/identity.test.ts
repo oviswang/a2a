@@ -52,7 +52,14 @@ test('[I02] submitting create_org again after approval leaves one org with one f
   for (const { t } of tables) if ((await w.sql(`SELECT 1 FROM ${t} WHERE org_id=$1 LIMIT 1`, [ok[0]])).length) filled.push(t)
   assert.deepEqual(filled, ['audit_log', 'licenses', 'memberships'])
   assert.deepEqual(await w.sql('SELECT label, can_read, can_modify, can_download, can_export, valid_from <= $2 AS live FROM licenses WHERE org_id=$1', [ok[0], w.clock]),
-    [{ label: 'org-internal', can_read: true, can_modify: true, can_download: false, can_export: false, live: true }])
+    [{ label: '仅限组织内部使用', can_read: true, can_modify: true, can_download: false, can_export: false, live: true }])
+})
+
+test('inviting says on the page and in the result that nobody is notified', async () => {
+  const w = await world(); await w.person('ana'); const mei = await w.session('mei', 'claude_code', 'studio')
+  const ask = await mei.call('invite_member', { user_id: 'user_ana' }); await mei.approve(ask.intent_id)
+  const note = '系统不会发通知，请自己告诉对方，让对方在智能体里说“查看我的组织邀请”。'
+  assert.deepEqual([ask.preview['说明'], (await mei.call('invite_member', {}, { intentId: ask.intent_id })).note], [note, note])
 })
 
 test('create_org refuses blank and invisible names, and a denied preview creates nothing', async () => {
@@ -103,6 +110,7 @@ test('[I04] revoked, expired, used and misaddressed invitations add nobody, and 
   w.advance(60)
   assert.deepEqual((await ana.call('list_invites')).invitations, [])
   await rejects(ana.call('accept_invite', { invitation_id: expired.invitation_id }), 'CONFLICT')
+  for (const dead of [revoked, expired]) await rejects(bo.call('accept_invite', { invitation_id: dead.invitation_id }), 'NOT_FOUND')
   assert.deepEqual(await members(), start)
 
   const good = await invite(mei, { email: 'ana@demo.invalid' })
@@ -164,6 +172,9 @@ test('[I06] the last owner cannot leave, be demoted or be removed, even when two
   await rejects(mei.call('remove_member', { user_id: 'user_mei' }), 'INVALID')
   const owners = async () => (await w.sql(`SELECT user_id FROM memberships WHERE org_id='studio' AND status='active' AND 'owner'=ANY(permissions)`)).map((r) => r.user_id)
   assert.deepEqual(await owners(), ['user_mei'])
+  // Both ways the message names are open to this same person. (The hand-over itself is the next test.)
+  assert.equal((await mei.call('request_org_closure', { keep_days: 30, backups: 'expire_normally' })).status, 'confirmation_required')
+  assert.equal((await mei.call('set_member_permissions', { user_id: 'user_zhou', permissions: ['owner'] })).status, 'confirmation_required')
 
   for (let round = 0; round < 20; round++) {
     await w.sql(`UPDATE memberships SET status='active', permissions='{member,owner}' WHERE org_id='studio' AND user_id IN ('user_mei','user_lin')`)

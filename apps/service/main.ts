@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs'
+import type { AddressInfo } from 'node:net'
 import { Db } from '#core/db.ts'
 import { pendingMigrations } from '../../scripts/migrate.ts'
 import type { Env, ObjectStore } from '#core/types.ts'
@@ -32,7 +33,7 @@ async function main() {
   const at = { port: config.port, ...(config.devLogin ? { host: new URL(config.appOrigin).hostname === '[::1]' ? '::1' : '127.0.0.1' } : {}) }
   const server = app.listen(at, (e?: Error) => {
     if (e) { console.error(`cannot listen: ${(e as NodeJS.ErrnoException).code}`); process.exit(1) }
-    env.log('service.started', { port: config.port, dev_login: config.devLogin })
+    env.log('service.started', { port: (server.address() as AddressInfo).port, dev_login: config.devLogin })
   })
   server.requestTimeout = 60_000
   const jobs = startJobs(env, usage)

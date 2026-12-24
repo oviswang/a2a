@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { rejects, type Session, type World } from '../harness.ts'
+import { accept, share, submit } from './assets-fixtures.ts'
 import { complete, connect, deliver, delivery, EXPERIMENT, PLAN, register, use, workTrial, world } from './business.kit.ts'
 
 const reference = (p: string) => fileURLToPath(new URL(`../../reference/${p}`, import.meta.url))
@@ -209,6 +210,24 @@ test('[C19] three registered lessons, one spread in the window: total 3, incompl
   const two = await mei.call('learning_metrics', { experiment_id: 'exp' })
   assert.deepEqual([two.completed, two.median_hours], [2, 25], 'known once more than half are done; the unfinished one still ranks last')
   assert.equal(two.cut_off, w.clock.toISOString())
+})
+
+test('[C19] lessons that spread only after the window closed stay unfinished, and the median stays not reached', async () => {
+  const { w, mei, zhou } = await studio(), c = await connect(w, mei)
+  // Real acceptance starts the clock: lin's three lessons are proposed and accepted through the service.
+  const lin = await w.session('lin', 'claude_code', 'studio'), refs: string[] = []
+  for (const n of [1, 2, 3]) refs.push((await accept(mei, (await submit(lin, share('skill', { title: `经验 ${n}` }))).submission_id)).ref)
+  await w.sql(`UPDATE asset_versions SET status='verified', verified_at=$2 WHERE org_id='studio' AND asset_id||'@'||revision=ANY($1)`, [refs, w.clock])
+  await mei.call('register_experiment', { ...EXPERIMENT, purpose: 'propagation' })
+  for (const [i, ref] of refs.entries()) await register(mei, `l${i}`, { method: `asset:${ref}` })
+  w.advance(120)
+  await complete(w, c, zhou, mei, 'l0', { ref: `asset:${refs[0]}` })
+  for (const i of [1, 2]) await complete(w, c, zhou, mei, `l${i}`, { ref: `asset:${refs[i]}`, receipt: null })
+  w.advance(7 * 1440)                                                                                      // the window closed on 30 December
+  for (const i of [1, 2]) await deliver(w, c, { event_id: `ev-l${i}`, delivery_id: `piece-l${i}` })
+  const m = await (await w.session('mei', 'claude_code', 'studio')).call('learning_metrics', { experiment_id: 'exp' })
+  assert.deepEqual([m.total, m.completed, m.incomplete, m.median_hours, m.median_text, m.cut_off], [3, 1, 2, null, '未达到', '2026-12-30T00:00:00.000Z'])
+  assert.deepEqual(m.items.map((i: any) => i.hours), [2, null, null])
 })
 
 test('[C21] missing maintenance or review cost: no verified net benefit, and the missing source and window are named', async () => {

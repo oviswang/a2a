@@ -63,6 +63,14 @@ export async function requiredClosure(ctx: Ctx, start: Node): Promise<{ availabl
   return { available: blocked.length === 0, assets, blocked }
 }
 
+/** Of these versions, as `id@revision`, the ones that need something this person cannot use now. `usable` alone looks at one version by itself. */
+export async function lacking(ctx: Ctx, assets: { id: string; revision: number }[]): Promise<Set<string>> {
+  const linked = await ctx.tx.rows(`SELECT i, r FROM unnest($1::text[],$2::int[]) AS n(i,r) WHERE EXISTS (SELECT 1 FROM links l WHERE l.org_id=app_org() AND l.src_type='asset' AND l.src_id=n.i AND l.src_rev=n.r AND l.requirement='required')`, [assets.map((a) => a.id), assets.map((a) => a.revision)])
+  const out = new Set<string>()
+  for (const n of linked) if (!(await requiredClosure(ctx, { type: 'asset', id: n['i'], revision: n['r'] })).available) out.add(`${n['i']}@${n['r']}`)
+  return out
+}
+
 /** The facts and standards among these versions that have a newer one this person may use. What rests on them needs another look, and keeps working meanwhile. */
 export async function outdated(ctx: Ctx, assets: { id: string; revision: number }[]): Promise<{ ref: string; newer: string }[]> {
   return (await ctx.tx.rows(

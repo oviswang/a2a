@@ -2,13 +2,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { rejects, world, type Session, type World } from '../harness.ts'
-import { overlaps } from '#domain/rules/subtitles.ts'
 import { addLink } from '#domain/capabilities/graph.ts'
 import { capabilityState } from '#domain/capabilities/state.ts'
 import { drainOutbox } from '#domain/worker.ts'
 import type { Ctx } from '#core/types.ts'
 import type { AppError } from '#core/errors.ts'
-import { accept, applicability, complete, submit } from './assets-fixtures.ts'
+import { accept, applicability, approve, complete, share, submit } from './assets-fixtures.ts'
 import { sweepExpired } from '../../apps/service/jobs.ts'
 
 const CAP = 'subtitle-check', TASK = 'subtitle_check'
@@ -52,17 +51,45 @@ async function twoVersions(w: World, by: Session) {
 }
 const cut = { capability_id: 'cut-check' }, cutReview = (r: number) => ({ target: `capability:cut-check@${r}`, baseline_rev: undefined })
 
+/** Does exactly what the received text says: check each span, then compare with the operator written in it. Nothing falls back to the service's own rule. */
+const following = (steps: string) => {
+  const [, op] = /先校验起止.*max\(start\) (<=|<) min\(end\)/.exec(steps) ?? assert.fail(`cannot follow: ${steps}`)
+  return ([a, b, c, d]: number[]): boolean | null => (a! >= b! || c! >= d! ? null : op === '<' ? Math.max(a!, c!) < Math.min(b!, d!) : Math.max(a!, c!) <= Math.min(b!, d!))
+}
+const reference = (name: string) => JSON.parse(readFileSync(new URL(`../../reference/fixtures/${name}.json`, import.meta.url), 'utf8'))
+const skillOf = (c: any) => c.method.find((m: any) => m.kind === 'skill')
+
 test('[A04] zhou reuses the approved subtitle rule: touching is fine, one millisecond of crossing is not', async () => {
-  const { mei, kim, zhou } = await studio()
+  const { w, mei, kim, zhou } = await studio()
   await review(kim); await decide(mei)
   const got = await look(zhou, { language: 'zh', market: 'demo' })
   assert.equal(got.recommendation.recommended, true, JSON.stringify(got.recommendation))
-  const skill = got.method.find((m: any) => m.ref === 'skill@2')
-  assert.match(skill.content.steps, /max\(start\) < min\(end\)/)
-  const rule = /<=/.test(skill.content.steps) ? 1 : 2                      // zhou applies exactly the rule received
-  const { subtitle_examples: examples } = JSON.parse(readFileSync(new URL('../../reference/fixtures/organizations.json', import.meta.url), 'utf8'))
-  assert.deepEqual(examples.map((e: any) => overlaps(e.a[0], e.a[1], e.b[0], e.b[1], rule)), [false, true])
-  assert.deepEqual(examples.map((e: any) => e.overlap), [false, true])
+  assert.equal(skillOf(got).ref, 'skill@2')
+  assert.deepEqual(await w.sql('SELECT author_id FROM capability_versions WHERE capability_id=$1 AND revision=2', [CAP]), [{ author_id: 'user_lin' }], 'lin put this capability together')
+  const check = following(skillOf(got).content.steps), examples = reference('organizations').subtitle_examples
+  assert.deepEqual(examples.map((e: any) => [e.a, e.b]), [[[0, 1000], [1000, 2400]], [[0, 1000], [999, 2400]]], 'touching, and crossing by one millisecond')
+  assert.deepEqual(examples.map((e: any) => check([...e.a, ...e.b])), [false, true]); assert.deepEqual(examples.map((e: any) => e.overlap), [false, true])
+  // The reuse is on record as his own statement, with the version he worked from.
+  await zhou.call('report_use', { ref: `capability:${got.ref}`, purpose: 'internal_production', task_alias: 'episode-8' })
+  assert.deepEqual(await w.sql('SELECT user_id, client_kind, ref_id, ref_rev FROM uses'), [{ user_id: 'user_zhou', client_kind: 'codex', ref_id: CAP, ref_rev: 2 }])
+})
+
+test('a card for a part that was reviewed with its capability says so, instead of saying that nobody reviewed it', async () => {
+  const { w, mei, kim, zhou } = await studio()
+  await review(kim); await decide(mei)
+  const find = async () => (await zhou.call('suggest_assets', { task_kind: TASK, env_id: 'env-a', explicit: true })).cards.find((c: any) => c.ref === 'skill@2'), card = await find()
+  assert(card.why.includes('已在当前环境验证')); assert(card.why.includes(`所属能力 ${CAP}@2 有独立真人复验`), JSON.stringify(card.why))
+  assert(!card.why.includes('有独立真人复验')); assert.doesNotMatch(JSON.stringify(card.limits), /复验记录/)
+  // Once another part of the capability is stopped, the capability is not named as if it could be used.
+  await w.sql(`UPDATE asset_versions SET status='suspended' WHERE org_id='studio' AND asset_id='workflow'`)
+  const later = await find()
+  assert(later.limits.includes('只随所属能力做过独立真人复验，那项能力目前不能使用')); assert(!JSON.stringify(later).includes(CAP))
+})
+
+test('[T01] both stored versions, read from the service and followed as written, give 4/5 and 5/5 on the recorded samples', async () => {
+  const { mei } = await studio(), cases = reference('trial').cases as [number, number, number, number, boolean | null][]
+  const passed = async (revision: number) => { const check = following(skillOf(await look(mei, { revision })).content.steps); return cases.map((c) => check(c.slice(0, 4) as number[]) === c[4]) }
+  assert.deepEqual([await passed(1), await passed(2)], [[false, true, true, true, true], [true, true, true, true, true]])
 })
 
 test('[A05] a new version changes the default only after an independent pass and the maintainer\'s own confirmation', async () => {
@@ -83,7 +110,9 @@ test('[A05] a new version changes the default only after an independent pass and
   await review(kim, { target })
   const asked = await mei.call('set_default', change({ to_revision: 3 }))
   assert.equal(asked.status, 'confirmation_required')
-  assert.deepEqual(asked.preview['同时批准的资料'], ['skill@3'])
+  const title = (await mei.call('get_version', { ref })).title
+  assert.deepEqual(asked.preview['同时批准的资料'], [{ title, ref: 'skill@3' }], 'the page names what is approved, next to the exact version')
+  assert.deepEqual(asked.preview['目标版本'], { title: '字幕边界检查', ref: `${CAP}@3` })
   await rejects(mei.call('set_default', {}, { intentId: asked.intent_id }), 'CONFIRMATION_REQUIRED')
   assert.deepEqual(await pointer(w), [], 'neither the review nor the request moves the pointer')
   await mei.approve(asked.intent_id)
@@ -160,6 +189,10 @@ test('[T06] without an independent pass nothing is recommended to the organizati
   await review(kim, { verdict: 'not_run', cases: [{ id: 'touching', result: 'not_run' }] }); await blocked('no_independent_pass')
   await review(kim, { env_id: undefined }); await blocked('no_independent_pass')         // names no environment
   await review(kim, { holdout: false }); await blocked('no_holdout')
+  // Nor does it reach colleagues by another way: not as a suggestion, a search result or a readable version.
+  for (const out of [await zhou.call('suggest_assets', { task_kind: TASK, explicit: true, env_id: 'env-a' }), await zhou.call('search_assets', { query: '字幕' })]) assert.doesNotMatch(JSON.stringify(out), /skill@2/)
+  await rejects(zhou.call('get_version', { ref: 'skill@2' }), 'NOT_FOUND')
+  assert.deepEqual(await pointer(w), [])
   // Even a pointer written past the service is not recommended without the evidence.
   await w.sql(`INSERT INTO defaults(org_id,capability_id,task_scope,env_id,capability_revision,updated_by) VALUES ('studio',$1,$2,'env-a',1,'user_mei')`, [CAP, TASK])
   assert.deepEqual([(await look(zhou)).ref, (await look(zhou)).recommendation.recommended], [`${CAP}@1`, false])
@@ -170,7 +203,7 @@ test('[T07] a veto item or a disagreement blocks promotion, whatever else passed
   await review(kim)
   await review(ana, { sample_digest: 'sample-two', verdict: 'fail', reasons: '同一样本里仍有误报。' })
   await review(kim, { sample_digest: 'sample-two' })
-  assert(codes(await rejects(mei.call('set_default', change()), 'NOT_READY')).includes('dispute'))
+  assert.deepEqual(codes(await rejects(mei.call('set_default', change()), 'NOT_READY')), ['dispute'], 'the disagreement alone is enough')
   const v = await review(kim, { sample_digest: 'sample-three', verdict: 'pass', cases: [{ id: 'a', result: 'pass' }, { id: 'leak', result: 'fail', must_pass: true }] })
   assert.equal(v.hard_failure, true, 'computed from the cases, not from the overall verdict')
   assert(codes(await rejects(mei.call('set_default', change()), 'NOT_READY')).includes('hard_failure'))
@@ -185,7 +218,7 @@ test('a veto alone blocks, and a third person cannot lift it', async () => {
 
 test('[T08] two maintainers confirm the same change at once: exactly one wins, the other gets a baseline conflict', async () => {
   const { w, mei, kim, ana } = await studio()
-  await w.sql(`UPDATE capabilities SET maintainer_id='user_ana' WHERE org_id='studio' AND capability_id=$1`, [CAP])   // one is assigned, the other owns the organization
+  await mei.call('assign_maintainer', { type: 'capability', id: CAP, user_id: 'user_ana' })               // one is assigned, the other owns the organization
   await review(kim)
   for (const generation of [0, 1, 2]) {
     const asked = await Promise.all([mei, ana].map(async (s) => { const c = await s.call('set_default', change({ expected_generation: generation })); await s.approve(c.intent_id); return () => s.call('set_default', {}, { intentId: c.intent_id }) }))
@@ -194,6 +227,11 @@ test('[T08] two maintainers confirm the same change at once: exactly one wins, t
     assert.deepEqual(await pointer(w), [{ rev: 2, status: 'active', gen: generation + 1 }])
   }
   assert.equal((await w.sql('SELECT * FROM default_events')).length, 3, 'the loser leaves no event')
+  // Publishing the next version from the same base ends the same way: one text is kept whole, the other is refused.
+  const next = { capability_id: CAP, base_revision: 2, scope: '单轨字幕', applicability, required: ['skill@2', 'judgment@1'] }
+  const published = await Promise.allSettled([mei.call('publish_capability_version', { ...next, title: '梅的版本' }), ana.call('publish_capability_version', { ...next, title: '安的版本' })])
+  assert.deepEqual(published.map((d) => (d.status === 'fulfilled' ? d.value.ref : (d.reason as AppError).code)).sort(), ['BASELINE_CONFLICT', `${CAP}@3`])
+  assert.deepEqual(await w.sql(`SELECT revision, title FROM capability_versions WHERE org_id='studio' AND capability_id=$1 AND revision>2`, [CAP]), [{ revision: 3, title: published[0].status === 'fulfilled' ? '梅的版本' : '安的版本' }])
 })
 
 test('[T09] a new model version starts as unverified and the old evidence stays', async () => {
@@ -232,7 +270,7 @@ test('[T10] a critical counterexample returns and the old license has expired: s
   assert.equal((await failure(2, 'critical')).occurrences, 2)
   const now = await look(zhou, cut)
   assert.deepEqual([now.ref, now.recommendation.recommended], ['cut-check@2', false], 'blocked before anyone reacts, with no silent switch to the old version')
-  await w.sql(`UPDATE licenses SET valid_until=$1 WHERE license_id='cut-l1'`, [w.clock])
+  await mei.call('manage_license', { action: 'update', license_id: 'cut-l1', valid_until: new Date(w.clock.getTime() + 3600_000).toISOString() }); w.advance(61)      // it runs out by itself
   const back = { ...cut, action: 'rollback', to_revision: 1, expected_generation: 3, reason: '关键反例再次出现。' }
   const asked = await mei.call('set_default', change(back))
   assert.match(JSON.stringify(asked.preview['注意']), /只会暂停推荐/)
@@ -298,33 +336,33 @@ test('[D05] a method proven in one language is shown with its limits and never r
 })
 
 test('[D07] a decision comes due by date and by contradicting evidence; the old one stays readable beside its revision', async () => {
-  const { w, mei, zhou } = await studio()
-  const save = (rev: number, revisit: string, choice: string, at: string) => w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,status) VALUES ('studio','route',$1,'decision','保留追问','user_lin','lin','org','r','studio-internal-demo',$2,'d','verified')`, [rev, { choice, alternative: '删除全部重复问句', revisit }])
-    .then(() => w.sql(`INSERT INTO asset_details VALUES ('studio','route',$1,$2)`, [rev, { options: ['保留', '删除'], assumptions: ['观众记得钥匙'], owner: 'lin', review_trigger: { at, when: '出现反例' } }]))
-  await w.sql(`INSERT INTO assets(org_id,asset_id,kind,maintainer_id) VALUES ('studio','route','decision','user_mei')`)
-  await save(1, '出现反例', '保留合理追问', '2027-01-10T00:00:00+08:00')
+  const { w, mei, lin, zhou } = await studio()
+  const { ref: old } = await accept(mei, (await submit(lin, share('decision', { title: '保留追问', payload: { choice: '保留合理追问', alternative: '删除全部重复问句', revisit: '出现反例' },
+    details: { options: ['保留', '删除'], assumptions: ['观众记得钥匙'], owner: 'lin', review_trigger: { at: '2027-01-10T00:00:00+08:00', when: '出现反例' } } }))).submission_id), route = old.split('@')[0]
+  await approve(mei, mei, old)
   const due = async () => (await zhou.call('list_due_reviews')).items
   assert.deepEqual(await due(), [], 'neither trigger has happened; the free-text condition alone is not guessed at')
-  await mei.call('link_assets', { src: 'asset:route@1', dst: 'asset:failure@1', relation: 'contradicted_by', requirement: 'evidence', basis: '观众没有记住钥匙' })
+  await mei.call('link_assets', { src: `asset:${old}`, dst: 'asset:failure@1', relation: 'contradicted_by', requirement: 'evidence', basis: '观众没有记住钥匙' })
   assert.deepEqual((await due())[0].due.map((d: any) => d.code), ['new_evidence'])
   w.clock = new Date('2027-01-09T15:59:00Z'); const early = await w.session('zhou', 'codex', 'studio')
   assert.deepEqual((await early.call('list_due_reviews')).items[0].due.map((d: any) => d.code), ['new_evidence'])
   w.advance(1)
   const [item] = (await early.call('list_due_reviews')).items
-  assert.deepEqual([item.ref, item.due.map((d: any) => d.code), item.due[1].evidence[0].ref], ['route@1', ['date_reached', 'new_evidence'], 'failure@1'])
+  assert.deepEqual([item.ref, item.due.map((d: any) => d.code), item.due[1].evidence[0].ref], [old, ['date_reached', 'new_evidence'], 'failure@1'])
   assert.deepEqual([item.decision.choice, item.decision.alternative, item.decision.assumptions], ['保留合理追问', '删除全部重复问句', ['观众记得钥匙']])
-  const before = await w.sql(`SELECT * FROM asset_versions WHERE asset_id='route'`), keeper = await w.session('mei', 'claude_code', 'studio')
-  const { submission_id } = await submit(early, { baseline_ref: 'route@1', payload: { choice: '只保留第一次追问', alternative: '保留合理追问', revisit: '下季复盘' }, details: { ...complete.decision.details, options: ['只保留第一次追问', '保留合理追问'], review_trigger: { at: '2027-03-01T00:00:00Z' } }, applicability,
-    counterexample: { input: '第三集开头', expected: '观众记得钥匙', observed: '观众没有记住' }, expected_change: '减少重复追问', regression_refs: ['failure@1'], rollback_ref: 'route@1', origin: { org_id: 'studio' } }, 'propose_change')
-  assert.equal((await early.call('list_due_reviews')).items[0].ref, 'route@1', 'a proposal alone settles nothing')
+  const before = await w.sql(`SELECT * FROM asset_versions WHERE asset_id=$1`, [route]), keeper = await w.session('mei', 'claude_code', 'studio')
+  const { submission_id } = await submit(early, { baseline_ref: old, payload: { choice: '只保留第一次追问', alternative: '保留合理追问', revisit: '下季复盘' }, details: { ...complete.decision.details, options: ['只保留第一次追问', '保留合理追问'], review_trigger: { at: '2027-03-01T00:00:00Z' } }, applicability,
+    counterexample: { input: '第三集开头', expected: '观众记得钥匙', observed: '观众没有记住' }, expected_change: '减少重复追问', regression_refs: ['failure@1'], rollback_ref: old, origin: { org_id: 'studio' } }, 'propose_change')
+  assert.equal((await early.call('list_due_reviews')).items[0].ref, old, 'a proposal alone settles nothing')
   await accept(keeper, submission_id)
   assert.deepEqual((await keeper.call('list_due_reviews')).items, [], 'the revision answers what was raised against revision 1')
   w.clock = new Date('2027-03-01T00:00:00Z')
   const [next] = (await (await w.session('mei', 'claude_code', 'studio')).call('list_due_reviews')).items
-  assert.deepEqual([next.ref, next.due.map((d: any) => d.code)], ['route@2', ['date_reached']])
-  assert.deepEqual(next.earlier, [{ ref: 'route@1', choice: '保留合理追问', alternative: '删除全部重复问句' }])
-  assert.deepEqual(await w.sql(`SELECT * FROM asset_versions WHERE asset_id='route' AND revision=1`), before)
-  await assert.rejects(w.sql(`UPDATE asset_versions SET payload='{}' WHERE asset_id='route' AND revision=1`), /immutable/)
+  assert.deepEqual([next.ref, next.due.map((d: any) => d.code)], [`${route}@2`, ['date_reached']])
+  assert.deepEqual(next.earlier, [{ ref: old, choice: '保留合理追问', alternative: '删除全部重复问句' }])
+  assert.equal((await (await w.session('zhou', 'codex', 'studio')).call('get_version', { ref: old })).payload.alternative, '删除全部重复问句', 'colleagues can still open the old one')
+  assert.deepEqual(await w.sql(`SELECT * FROM asset_versions WHERE asset_id=$1 AND revision=1`, [route]), before)
+  await assert.rejects(w.sql(`UPDATE asset_versions SET payload='{}' WHERE asset_id=$1 AND revision=1`, [route]), /immutable/)
 })
 
 test('a contradiction the reader may not see is not hinted at', async () => {
@@ -350,6 +388,10 @@ test('[N10] cross-organization links, dependency loops and replacement loops are
   const link = (src: string, dst: string, relation: string, requirement: string, s = mei) => s.call('link_assets', { src, dst, relation, requirement, basis: '测试关系' })
   await link('asset:skill@2', 'asset:skill@1', 'supersedes', 'evidence')
   await link(`capability:${CAP}@2`, `capability:${CAP}@1`, 'supersedes', 'evidence')
+  // Longer chains, whose loop only shows when the whole way round is followed.
+  const lin = await w.session('lin', 'claude_code', 'studio'), third = await accept(mei, (await submit(lin, share('skill', { asset_id: 'skill', base_revision: 1, title: '第三版' }))).submission_id)
+  assert.equal(third.ref, 'skill@3'); await link('asset:skill@3', 'asset:skill@2', 'supersedes', 'evidence')
+  await link('asset:skill@2', 'asset:success@1', 'depends_on', 'evidence')
   const before = await graph(w)
   await rejects(link('asset:skill@2', 'asset:only-guild@1', 'depends_on', 'required'), 'NOT_FOUND')
   await rejects(link('asset:only-guild@1', 'asset:skill@2', 'depends_on', 'required'), 'NOT_FOUND')
@@ -358,6 +400,9 @@ test('[N10] cross-organization links, dependency loops and replacement loops are
   await rejects(link('asset:workflow@1', `capability:${CAP}@2`, 'depends_on', 'evidence'), 'CONFLICT')
   await rejects(link('asset:judgment@1', `capability:${CAP}@2`, 'governed_by', 'required'), 'CONFLICT')
   await rejects(link('asset:skill@1', 'asset:skill@2', 'supersedes', 'evidence'), 'CONFLICT')
+  await rejects(link('asset:skill@1', 'asset:skill@3', 'supersedes', 'evidence'), 'CONFLICT')
+  await rejects(link('asset:success@1', `capability:${CAP}@2`, 'depends_on', 'evidence'), 'CONFLICT')
+  await rejects(mei.call('publish_capability_version', { capability_id: CAP, base_revision: 2, title: '字幕边界检查', scope: '单轨字幕', applicability, required: ['skill@2', 'only-guild@1'] }), 'NOT_FOUND')
   await rejects(link('asset:skill@2', 'asset:skill@2', 'depends_on', 'required'), 'INVALID')
   await rejects(link('asset:skill', 'asset:skill@1', 'depends_on', 'required'), 'INVALID')
   await rejects(link('asset:skill@2', 'asset:knowledge@1', 'depends_on', 'required', zhou), 'FORBIDDEN')
@@ -570,14 +615,17 @@ test('a hidden required part is never named, not even when it is also overdue or
   assert.match(JSON.stringify((await rejects(mei.call('set_default', change()), 'NOT_READY')).details), /hidden-one@1 待核实.*hidden-two@1/, 'someone who may see them is still told which')
   // An author may comment on it, and their review page names only what they could open.
   const page = (await lin.call('record_review', opinion())).preview['一并评审的必要资料']
-  assert(page.includes('asset:judgment@1')); assert.doesNotMatch(JSON.stringify(page), /hidden-/)
+  assert(page.some((x: any) => x.ref === 'asset:judgment@1')); assert.doesNotMatch(JSON.stringify(page), /hidden-/)
 })
 
 test('an approved review covers only what was there when it was approved: new parts and later stops need a new look', async () => {
   const { w, mei, kim } = await studio()
   const ask = async (over: Record<string, unknown> = {}) => { const c = await kim.call('record_review', opinion(over)); await kim.approve(c.intent_id); return { preview: c.preview, use: () => kim.call('record_review', {}, { intentId: c.intent_id }) } }
   const first = await ask()
-  assert.deepEqual(first.preview['一并评审的必要资料'], ['asset:judgment@1', 'asset:knowledge@1', 'asset:skill@2', 'asset:workflow@1'])
+  const titles = new Map((await w.sql(`SELECT asset_id||'@'||revision AS ref, title FROM asset_versions WHERE org_id='studio'`)).map((v) => [v.ref, v.title]))
+  assert.deepEqual(first.preview['一并评审的必要资料'], ['judgment@1', 'knowledge@1', 'skill@2', 'workflow@1'].map((ref) => ({ title: titles.get(ref), ref: `asset:${ref}` })))
+  assert.deepEqual(first.preview['评审对象'], { title: (await w.sql('SELECT title FROM capability_versions WHERE capability_id=$1 AND revision=2', [CAP]))[0].title, ref: `capability:${CAP}@2` })
+  assert.deepEqual(first.preview['评分规则'], { title: titles.get('judgment@1'), ref: 'judgment@1' })
   await mei.call('link_assets', { src: `capability:${CAP}@2`, dst: 'asset:resource@1', relation: 'uses_resource', requirement: 'required', scope: '成片配音', basis: '需要音源' })
   await rejects(first.use(), 'CONFIRMATION_REQUIRED')
   assert.equal((await w.sql('SELECT * FROM reviews')).length, 0)
@@ -628,6 +676,7 @@ test('a ruling settles only the opinions the adjudicator was shown', async () =>
   const { w, kim, ana, bo } = await studio()
   await review(kim); await review(ana, { verdict: 'fail' })
   const asked = await bo.call('adjudicate', { target: `capability:${CAP}@2`, sample_digest: 'sample-one', env_id: 'env-a', verdict: 'pass', reasons: '前者的依据更完整。' })
+  assert.equal(asked.preview['对象'].ref, `capability:${CAP}@2`); assert(asked.preview['对象'].title)
   assert.equal(asked.preview['样本'], 'sample-one'); assert.match(asked.preview['环境'], /p m r1/)
   assert.deepEqual(asked.preview['已有意见'].map((o: any) => o['结论']), ['通过', '未通过'])
   await bo.approve(asked.intent_id)
@@ -641,7 +690,7 @@ test('the review page shows every case, the environment, sample, rules and basel
   const cases = [{ id: 'touching', result: 'pass', must_pass: true, expected: false, observed: false }, { id: 'crossing', result: 'fail', expected: true, observed: false, note: '漏报一处' }]
   const { preview: p } = await kim.call('record_review', opinion({ sample_digest: 'zzz', cases }))
   assert.deepEqual(p['用例'][1], { 编号: 'crossing', 结果: '未通过', 必须通过: false, 预期: true, 实际: false, 说明: '漏报一处' })
-  assert.deepEqual([p['样本'], p['评分规则'], p['对比版本'], p['用例'].length], ['zzz', 'judgment@1', 1, 2]); assert.match(p['环境'], /p m r1 · claude_code/)
+  assert.deepEqual([p['样本'], p['评分规则'].ref, p['对比版本'], p['用例'].length], ['zzz', 'judgment@1', 1, 2]); assert.match(p['环境'], /p m r1 · claude_code/)
   assert.match((await kim.call('record_review', opinion({ env_id: undefined }))).preview['环境'], /所有环境/)
 })
 
@@ -659,6 +708,14 @@ test('the approver sees which delivery form members will get, and when the curre
   await decide(mei, { delivery: 'short@1' })
   assert.equal((await look(zhou)).delivery, 'short@1', 'members learn which form to load')
   assert.equal(await shown({ expected_generation: 1 }), '当前 short@1（精简），改为 无')
+  // What changes between two versions, and what a form loads, is named as well.
+  const titled = async (ref: string) => ({ title: (await w.sql(`SELECT title FROM asset_versions WHERE org_id='studio' AND asset_id||'@'||revision=$1`, [ref]))[0].title, ref })
+  await w.sql(`UPDATE delivery_versions SET context_refs='{knowledge@1}' WHERE delivery_variant_id='short'`)
+  await w.sql(`UPDATE defaults SET capability_revision=1 WHERE org_id='studio' AND capability_id=$1`, [CAP])
+  const { preview } = await mei.call('set_default', change({ delivery: 'short@1', expected_generation: 1 }))
+  assert.deepEqual(preview['交付内容']['一并加载的资料'], [await titled('knowledge@1')])
+  assert.deepEqual(preview['资料变化'], { 新增: [await titled('skill@2')], 移除: [await titled('skill@1')] })
+  await w.sql(`UPDATE defaults SET capability_revision=2 WHERE org_id='studio' AND capability_id=$1`, [CAP])
   await env(w, 'env-b'); await w.sql(`UPDATE delivery_versions SET env_ids='{env-b}' WHERE delivery_variant_id='long'`)
   assert.deepEqual(codes(await rejects(mei.call('set_default', change({ delivery: 'long@1', expected_generation: 1 })), 'NOT_READY')), ['delivery_environment'])
 })

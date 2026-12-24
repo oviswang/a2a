@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { rejects, Session, world, type World } from '../harness.ts'
-import { decideBinding, viewBinding } from '#core/trusted.ts'
+import { decideBinding, decideConfirmation, viewBinding, viewConfirmation } from '#core/trusted.ts'
+import { issueTicket, redeemDownload } from '#domain/downloads.ts'
+import { drainOutbox } from '#domain/worker.ts'
 import { newSecret, sha256 } from '#core/util.ts'
 import { challengeFor, contextTokenFor } from '#ops/identity.ts'
 
@@ -159,6 +161,8 @@ test('[R03] someone who rejoins gets a new epoch, and their old sessions, confir
   const v = newSecret(), select = async () => (await ana.call('select_org', { org_id: 'studio', challenge: challengeFor(v) })).binding_id
   const openLink = await select(), approvedLink = await select(); await decideBinding(w.env, 'user_ana', approvedLink, 'approve')
   const { next_cursor } = await old.raw('list_members', { limit: 1 })
+  const { export_id } = await old.confirmed('request_export', { scope: 'all' }); await drainOutbox(w.env)
+  const { ticket } = await issueTicket(w.env, 'user_ana', export_id)
   // Two invitations: the second, open one must not survive the departure.
   const spare = await mei.confirmed('invite_member', { email: 'ana@demo.invalid' })
   const epoch = async () => (await w.sql(`SELECT epoch FROM memberships WHERE org_id='studio' AND user_id='user_ana'`))[0].epoch, before = await epoch()
@@ -177,6 +181,11 @@ test('[R03] someone who rejoins gets a new epoch, and their old sessions, confir
     await rejects(old.call('invite_member', {}, { intentId }), 'ORG_NOT_SELECTED')
     await rejects(fresh.call('invite_member', {}, { intentId }), 'CONFIRMATION_REQUIRED')
   }
+  // The old confirmation page approves nothing any more, and neither the old download link nor its page hands out the file.
+  const { digest } = await viewConfirmation(w.env, 'user_ana', pending.intent_id)
+  assert.equal((await decideConfirmation(w.env, 'user_ana', pending.intent_id, 'approve', digest)).status, 'cancelled')
+  await rejects(redeemDownload(w.env, 'user_ana', ticket), 'CONFLICT'); await rejects(issueTicket(w.env, 'user_ana', export_id), 'CONFLICT')
+  assert.equal((await fresh.call('export_status', { export_id })).status, 'blocked')
   assert.equal((await decideBinding(w.env, 'user_ana', openLink, 'approve')).status, 'denied')
   for (const binding_id of [openLink, approvedLink]) await rejects(ana.call('redeem_context', { binding_id, verifier: v }), 'CONFLICT')
   await rejects(fresh.call('list_members', { cursor: next_cursor }), 'INVALID')

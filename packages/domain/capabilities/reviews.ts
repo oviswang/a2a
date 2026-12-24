@@ -1,10 +1,10 @@
 /** Review opinions, and settling a disagreement between them. */
 import type { Confirm, Ctx } from '#core/types.ts'
 import { fail } from '#core/errors.ts'
-import { digestOf, newId, parseRef, type Json } from '#core/util.ts'
+import { digestOf, formatRef, newId, parseRef, type Json } from '#core/util.ts'
 import { assetVersion, isKeeper, type Node } from '#domain/access.ts'
 import { readDelivery } from '#domain/evaluation/delivery.ts'
-import { authorsOf, ifVisible, lockDefault, lockGraph, mayReview, nodeParams, nodeRef, NODES, parseNode, requiredNodes, visibleNode } from './graph.ts'
+import { authorsOf, ifVisible, lockDefault, lockGraph, mayReview, named, nodeParams, nodeRef, NODES, parseNode, requiredNodes, visibleNode } from './graph.ts'
 import { standing, type Group } from './state.ts'
 import { checkText } from './text.ts'
 
@@ -37,7 +37,7 @@ export const FORM: Record<string, string> = { full: '完整', compact: '精简',
 export async function deliveryContent(ctx: Ctx, d: Node): Promise<Json> {
   const x = await readDelivery(ctx, d)
   const envs = []; for (const id of x.env_ids as string[]) envs.push(await environmentName(ctx, id))
-  return { 形式: FORM[x.form] ?? '未知形式', 模板: x.template, 必需检查: x.required_checks, 一并加载的资料: x.context_refs, 适用环境: envs.length ? envs : '不限' }
+  return { 形式: FORM[x.form] ?? '未知形式', 模板: x.template, 必需检查: x.required_checks, 一并加载的资料: await named(ctx, (x.context_refs as string[]).map((r) => parseNode(r, 'asset')), (n) => formatRef(n.id, n.revision)), 适用环境: envs.length ? envs : '不限' }
 }
 
 const moved = (): never => fail('CONFIRMATION_REQUIRED', '你确认之后，评审对象已有变化。请重新查看并确认。')
@@ -72,11 +72,11 @@ async function deliveredCapability(ctx: Ctx, d: Node): Promise<Node> {
 }
 
 export async function previewReview(ctx: Ctx, i: ReviewInput): Promise<Confirm> {
-  const a = await assess(ctx, i), ref = nodeRef(a.target), parts: string[] = []
+  const a = await assess(ctx, i), ref = nodeRef(a.target), parts: Node[] = []
   // An author may comment without being allowed to see every other part; those are not named.
-  for (const n of a.nodes) if (nodeRef(n) !== ref && await ifVisible(visibleNode(ctx, n))) parts.push(nodeRef(n))
+  for (const n of a.nodes) if (nodeRef(n) !== ref && await ifVisible(visibleNode(ctx, n))) parts.push(n)
   i.basis = await basisOf(ctx, a.nodes, i.env_id)
-  return { preview: { 评审对象: i.target, ...(a.target.type === 'delivery' ? { 交付内容: await deliveryContent(ctx, a.target) } : {}), 一并评审的必要资料: parts.sort(), 对比版本: i.baseline_rev ?? null, 环境: await environmentName(ctx, i.env_id), 样本: i.sample_digest, 评分规则: i.rubric_ref,
+  return { preview: { 评审对象: (await named(ctx, [a.target]))[0]!, ...(a.target.type === 'delivery' ? { 交付内容: await deliveryContent(ctx, a.target) } : {}), 一并评审的必要资料: await named(ctx, parts), 对比版本: i.baseline_rev ?? null, 环境: await environmentName(ctx, i.env_id), 样本: i.sample_digest, 评分规则: (await named(ctx, [parseNode(i.rubric_ref, 'asset')], (n) => formatRef(n.id, n.revision)))[0]!,
     方式: KIND[a.kind], 结论: RESULT[i.verdict], 否决项未过: a.hard, 保留样本: i.holdout, 盲评: i.blind,
     用例: i.cases.map((c) => ({ 编号: c.id, 结果: RESULT[c.result], 必须通过: c.must_pass ?? false, 预期: c.expected ?? null, 实际: c.observed ?? null, 说明: c.note ?? null })), 理由: i.reasons,
     计为独立复验: a.independent, 说明: a.hard && a.qualified && a.kind !== 'model' ? '确认后，这个版本会停止推荐，而且不能撤销，只能提交新版本。' : a.author ? '你参与了这个版本，意见只作参考。' : a.kind === 'human' ? '确认即表示这是你本人作出的判断。' : '只作参考，不能代替真人复验。' } }
@@ -111,12 +111,12 @@ async function dispute(ctx: Ctx, i: AdjudicateInput): Promise<{ target: Node; gr
   return { target, group, basis: digestOf([await basisOf(ctx, nodes, i.env_id), group.opinions.map((o) => o.review_id).sort()]) }
 }
 export async function previewAdjudication(ctx: Ctx, i: AdjudicateInput): Promise<Confirm> {
-  const { group, basis } = await dispute(ctx, i)
+  const { target, group, basis } = await dispute(ctx, i)
   i.basis = basis
   const said = await ctx.tx.rows('SELECT verdict, env_id, reasons, hard_failure FROM reviews WHERE org_id=app_org() AND review_id=ANY($1) ORDER BY created_at, review_id', [group.opinions.map((o) => o.review_id)])
   const opinions: Json[] = []
   for (const r of said) opinions.push({ 结论: RESULT[r['verdict'] as Verdict], 否决项未过: r['hard_failure'], 环境: await environmentName(ctx, r['env_id'] ?? undefined), 理由: r['reasons'] })
-  return { preview: { 对象: i.target, 样本: i.sample_digest, 环境: i.env_id ? await environmentName(ctx, i.env_id) : '未指定，见各条意见', 已有意见: opinions, 你的裁定: RESULT[i.verdict], 理由: i.reasons, 说明: '双方意见都会保留。' } }
+  return { preview: { 对象: (await named(ctx, [target]))[0]!, 样本: i.sample_digest, 环境: i.env_id ? await environmentName(ctx, i.env_id) : '未指定，见各条意见', 已有意见: opinions, 你的裁定: RESULT[i.verdict], 理由: i.reasons, 说明: '双方意见都会保留。' } }
 }
 export async function saveAdjudication(ctx: Ctx, i: AdjudicateInput) {
   await lockGraph(ctx)

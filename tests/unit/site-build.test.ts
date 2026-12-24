@@ -33,6 +33,7 @@ function refuses(run: ReturnType<typeof buildSite>, out: string, message: RegExp
 test('production without an endpoint builds and offers nothing to copy', () => {
   const out = join(tempDir(), 'out')
   assert.equal(buildSite('production', out).code, 0)
+  assert.match(readFileSync(join(out, 'index.html'), 'utf8'), /复制其他智能体的接入方式/)       // the last option is not a product name
   const html = page(out)
   assert.match(html, /class="state">尚未开放</)
   assert.match(html, /id="panel-client-muse"[\s\S]*?class="state">待验证</)

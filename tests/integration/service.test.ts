@@ -1,7 +1,6 @@
 /** Configuration, the HTTP adapter, limits, background work and process lifetime. */
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
 import { createHmac } from 'node:crypto'
 import { mkdtemp, readFile, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -17,7 +16,7 @@ import { sweepExpired } from '#service/jobs.ts'
 import { Limiter } from '#service/limits.ts'
 import { fileObjects } from '#service/objects.ts'
 import { startTestService } from '#service/testing.ts'
-import { world } from '../harness.ts'
+import { startService, world } from '../harness.ts'
 
 const w = await world(), s = await startTestService(w)
 after(() => s.close())
@@ -195,18 +194,13 @@ test('file object store keeps organizations apart and cannot leave its directory
   assert.ok((await readdir(dir)).every((n) => /^[0-9a-f]{64}$/.test(n)))
 })
 
-test('the real process starts, answers health checks, refuses an unsafe database login in production, and stops cleanly', async () => {
-  const run = (env: Record<string, string>) => {
-    const p = spawn(process.execPath, ['apps/service/main.ts'], { cwd: new URL('../..', import.meta.url).pathname, env: { PATH: process.env['PATH']!, ...env } })
-    let out = ''; p.stdout.on('data', (d) => { out += d }); p.stderr.on('data', (d) => { out += d })
-    return { p, exit: new Promise<number | null>((done) => p.on('exit', done)), output: () => out }
-  }
-  const port = 20_000 + Math.floor(Math.random() * 30_000), ok = run({ DATABASE_URL: w.url, PORT: String(port), DEV_LOGIN: '1', NODE_ENV: 'test' })
-  for (let i = 0; i < 100 && !ok.output().includes('service.started'); i++) await new Promise((r) => setTimeout(r, 100))
+test('the real process starts, answers health checks, refuses an unsafe database login in production, and stops cleanly', async (t) => {
+  const ok = startService({ DATABASE_URL: w.url, PORT: '0', DEV_LOGIN: '1', NODE_ENV: 'test' }); t.after(() => ok.p.kill('SIGKILL'))
+  const port = await ok.started()
   assert.equal((await fetch(`http://127.0.0.1:${port}/healthz`)).status, 200, ok.output()); assert.equal((await fetch(`http://127.0.0.1:${port}/readyz`)).status, 200)
   ok.p.kill('SIGTERM'); assert.equal(await ok.exit, 0, ok.output())
   // The local test login is a superuser.
-  const unsafe = run({ ...PROD, DATABASE_URL: w.url, PORT: String(port) })
+  const unsafe = startService({ ...PROD, DATABASE_URL: w.url, PORT: '0' })
   assert.equal(await unsafe.exit, 1); assert.match(unsafe.output(), /bypass row level security/)
 })
 

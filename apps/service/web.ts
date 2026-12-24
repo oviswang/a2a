@@ -9,7 +9,7 @@ import { getOp } from '#domain/registry.ts'
 import { issueTicket, redeemDownload } from '#domain/downloads.ts'
 import { revealConnectorSecret } from '#domain/receipts.ts'
 import { isLoopback, type ServiceConfig } from './config.ts'
-import { CSS, describe, html, page, when, type Html } from './html.ts'
+import { CSS, describe, forPage, html, page, when, type Html } from './html.ts'
 import { createLogin, DEV_PEOPLE, safeNext, type WebSession } from './login.ts'
 import { grantConnection, mayUseSessions, SESSION_SCOPE, type Choice } from './oauth.ts'
 import { HttpError, toAppError } from './respond.ts'
@@ -18,6 +18,8 @@ export const CLIENT_NAMES: Record<string, string> = { claude_code: 'Claude Code'
 const STATUS_TEXT: Record<string, string> = {
   confirmed: '已确认。请回到你的智能体继续。', approved: '已同意。请回到你的智能体继续。', consumed: '这次确认已经使用过。', redeemed: '这次绑定已经使用过。', denied: '已拒绝，没有执行任何操作。', cancelled: '这次操作已取消。',
 }
+/** Someone who agreed too late must not read that they refused. */
+const outcome = (status: string, wanted: Decision): string => (wanted === 'approve' && status === 'denied' ? '没有执行：这个请求已过期或已被拒绝。请回到你的智能体重新发起。' : STATUS_TEXT[status]!)
 
 export function webRoutes(env: Env, provider: Provider, config: ServiceConfig): express.Router {
   const r = express.Router(), login = createLogin(env, config)
@@ -30,7 +32,8 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig): 
   /** Pages for a signed-in person; anyone else goes to sign in first, whether or not the link exists. */
   const signedIn = (fn: (req: Request, res: Response, me: WebSession) => Promise<void>): RequestHandler => async (req, res) => {
     const me = await login.session(req)
-    if (me) return fn(req, res, me)
+    // Signed in as someone else is the usual reason a link is not found, so a refusal says who is signed in.
+    if (me) { res.locals['account'] = whoami(me); return fn(req, res, me) }
     if (req.method !== 'GET') throw new AppError('UNAUTHENTICATED', '登录已过期，请重新打开链接。')
     res.redirect(303, `/login?next=${encodeURIComponent(safeNext(req.path))}`)
   }
@@ -45,9 +48,16 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig): 
   const csrf = (me: WebSession) => html`<input type="hidden" name="csrf" value="${me.csrf}">`
   const whoami = (me: WebSession) => html`<form method="post" action="/logout">${csrf(me)}<p class="muted">当前账号：${me.alias} · <button class="link">退出</button></p></form>`
   const decision = (req: Request): Decision => { const d = field(req, 'decision'); return d === 'approve' || d === 'deny' ? d : fail('INVALID', '请选择同意或拒绝。') }
-  const decide = (yes: string) => html`<div class="actions"><button name="decision" value="approve">${yes}</button><button class="plain" name="decision" value="deny">拒绝</button></div>`
+  const decide = (yes: string) => html`<div class="actions"><button name="decision" value="approve">${yes}</button><button class="plain" name="decision" value="deny" formnovalidate>拒绝</button></div>`
 
   r.get('/assets/trusted.css', (_req, res) => { res.set('Cache-Control', 'public, max-age=3600').type('css').send(CSS) })
+  // Whoever types the address of the service, or follows a link from its logs, should not meet an error.
+  r.get('/', async (req, res) => {
+    const me = await login.session(req)
+    send(res, '在你的智能体里使用 A2A.FUN', html`<p>这里只用来登录、授权和确认操作。查找、分享和管理组织，请直接对你的智能体说。</p>
+      <div class="facts"><dl><dt>服务地址</dt><dd><code>${config.mcpResource}</code></dd></dl></div>
+      <p>把这个地址加到你的智能体，再按提示登录。需要你确认时，智能体会给你一个链接。</p>${me ? whoami(me) : html`<p><a href="/login">登录</a></p>`}`)
+  })
   r.get('/signed-in', signedIn(async (_req, res, me) => send(res, '已登录', html`<p>可以关闭此页面，回到你的智能体。</p>${whoami(me)}`)))
 
   r.get('/login', async (req, res) => {
@@ -55,7 +65,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig): 
     if (await login.session(req)) return res.redirect(303, next)
     const go = await login.begin(res, next)
     if ('redirect' in go) return res.redirect(303, go.redirect)
-    send(res, '选择演示账号', html`<p>仅用于本机开发，账号和组织都是虚构的。</p><form method="post" action="/login"><input type="hidden" name="state" value="${go.devState}">
+    send(res, '选择演示账号', html`<p>仅用于本机开发，账号和组织都是虚构的。mei 是“工作室”的所有者，lin 和 zhou 是成员；lin 还是“行业协会”的所有者。</p><form method="post" action="/login"><input type="hidden" name="state" value="${go.devState}">
       <div class="actions">${DEV_PEOPLE.map((p) => html`<button name="person" value="${p}">${p}</button>`)}</div></form>`)
   })
   r.post('/login', sameOrigin, form, async (req, res) => { res.redirect(303, await login.devSignIn(req, res, field(req, 'state'), field(req, 'person'))) })
@@ -108,15 +118,15 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig): 
     const open = c.status === 'pending' && c.expiresAt > env.now() && !c.stale
     if (!open) return send(res, '确认操作', html`<p>${c.status !== 'pending' ? STATUS_TEXT[c.status] : c.stale ? '组织内的权限已变化，请回到智能体重新预览。' : '确认已过期，请回到智能体重新预览。'}</p>${whoami(me)}`)
     send(res, '确认操作', html`
-      <div class="facts"><dl><dt>操作</dt><dd><strong>${getOp(c.action)?.title ?? c.action}</strong></dd><dt>组织</dt><dd>${c.org ?? '个人账号'}</dd><dt>发起客户端</dt><dd>${CLIENT_NAMES[c.client] ?? c.client}</dd>
+      <div class="facts"><dl><dt>操作</dt><dd><strong>${c.action === 'commit_share' ? '提交提案' : getOp(c.action)?.title ?? c.action}</strong></dd><dt>组织</dt><dd>${c.org ?? '不属于任何组织'}</dd><dt>发起客户端</dt><dd>${CLIENT_NAMES[c.client] ?? c.client}</dd>
         <dt>有效期至</dt><dd>${when(c.expiresAt)}</dd><dt>内容摘要</dt><dd><code>${c.digest}</code></dd></dl></div>
-      <h2>将要执行的内容</h2><div class="preview">${describe(c.preview)}</div>
+      <h2>将要执行的内容</h2><div class="preview">${describe(forPage(c.action, c.preview))}</div>
       <p>请核对全部内容。确认只对这份内容有效一次。</p>
       <form method="post">${csrf(me)}<input type="hidden" name="digest" value="${c.digest}">${decide('确认执行')}</form>${whoami(me)}`)
   }))
   r.post('/confirm/:id', ...posted(async (req, res, me) => {
-    const { status } = await decideConfirmation(env, me.userId, String(req.params['id']), decision(req), field(req, 'digest'))
-    send(res, '确认操作', html`<p>${STATUS_TEXT[status]}</p>`)
+    const wanted = decision(req), { status } = await decideConfirmation(env, me.userId, String(req.params['id']), wanted, field(req, 'digest'))
+    send(res, '确认操作', html`<p>${outcome(status, wanted)}</p>`)
   }))
 
   r.get('/bind/:id', signedIn(async (req, res, me) => {
@@ -130,19 +140,23 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig): 
       <form method="post">${csrf(me)}${decide('同意使用')}</form>${whoami(me)}`)
   }))
   r.post('/bind/:id', ...posted(async (req, res, me) => {
-    const { status } = await decideBinding(env, me.userId, String(req.params['id']), decision(req))
-    send(res, '选择组织', html`<p>${STATUS_TEXT[status]}</p>`)
+    const wanted = decision(req), { status } = await decideBinding(env, me.userId, String(req.params['id']), wanted)
+    send(res, '选择组织', html`<p>${outcome(status, wanted)}</p>`)
   }))
 
   r.get('/exports/:id', signedIn(async (req, res, me) => {
     const t = await issueTicket(env, me.userId, String(req.params['id']))
     send(res, '下载组织导出包', html`
-      <div class="facts"><dl><dt>大小</dt><dd>${t.size_bytes} 字节</dd><dt>整包摘要</dt><dd><code>${t.package_digest}</code></dd></dl></div>
+      <div class="facts"><dl><dt>大小</dt><dd>${size(t.size_bytes)}</dd><dt>整包摘要</dt><dd><code>${t.package_digest}</code></dd></dl></div>
       <p>这个按钮只能使用一次，${when(new Date(t.expires_at))}前有效。请记下整包摘要，用来核对文件是否完整。</p>
-      <form method="post" action="/exports/download">${csrf(me)}<input type="hidden" name="ticket" value="${t.ticket}"><div class="actions"><button>下载</button></div></form>${whoami(me)}`)
+      <form method="post" action="/exports/download">${csrf(me)}<input type="hidden" name="export" value="${req.params['id']}"><input type="hidden" name="ticket" value="${t.ticket}"><div class="actions"><button>下载</button></div></form>${whoami(me)}`)
   }))
   r.post('/exports/download', ...posted(async (req, res, me) => {
-    const d = await redeemDownload(env, me.userId, field(req, 'ticket'))
+    const id = field(req, 'export'), d = await redeemDownload(env, me.userId, field(req, 'ticket')).catch((e: unknown) => {
+      // The page stays open after a download, so pressing the button again is the natural next step.
+      if (/^[\w-]{1,80}$/.test(id)) res.locals['back'] = html`<p><a href="/exports/${id}">重新打开下载页</a></p>`
+      throw e
+    })
     res.type('application/zip').attachment(d.filename).send(Buffer.from(d.body))
   }))
 
@@ -161,11 +175,16 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig): 
     const err = toAppError(e)
     if (err.code === 'INTERNAL') env.log('web.failed', { name: (e as Error)?.name ?? 'Error', request_id: res.locals['requestId'] })
     if (res.headersSent) { res.end(); return }
-    if (err instanceof HttpError) res.set(err.headers)
-    send(res, err.code === 'NOT_FOUND' ? '没有找到' : '操作没有完成', html`<p>${err.message}</p><p class="muted">请求编号：<code>${res.locals['requestId']}</code></p>`, { status: err instanceof HttpError ? err.httpStatus : err.status })
+    sendProblem(res, err)
   }
   r.use(onError)
   return r
 }
 
+export function sendProblem(res: Response, err: AppError): void {
+  if (err instanceof HttpError) res.set(err.headers)
+  const body = html`<p>${err.message}</p>${res.locals['back']}<p class="muted">请求编号：<code>${res.locals['requestId']}</code></p>${res.locals['account'] && err.code === 'NOT_FOUND' ? html`<p>如果链接是给你的，请核对下面是不是你要用的账号。</p>` : ''}${res.locals['account']}`
+  res.status(err instanceof HttpError ? err.httpStatus : err.status).set('Content-Security-Policy', csp()).type('html').send(page(err.code === 'NOT_FOUND' ? '没有找到' : '操作没有完成', body))
+}
+const size = (bytes: number): string => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`)
 export const csp = (formAction = ''): string => `default-src 'none'; style-src 'self'; img-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'${formAction ? ` ${formAction}` : ''}`

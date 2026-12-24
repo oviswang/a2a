@@ -42,6 +42,11 @@ export async function submit(s: Session, input: Obj, op = 'prepare_share') {
 export const accept = (keeper: Session, submission_id: string, more: Obj = {}) => keeper.call('resolve_submission', { submission_id, expected_version: 1, decision: 'accept', reason: '内容完整，进入复验', ...more })
 /** Stands in for the review and promotion that other modules own. */
 export const markVerified = (w: World, ref: string) => w.sql(`UPDATE asset_versions SET status='verified', verified_at=$2 WHERE org_id='studio' AND asset_id||'@'||revision=$1`, [ref, w.clock])
+/** The real way to that state: a person who wrote none of it reviews the version, and its maintainer approves it in person. */
+export async function approve(keeper: Session, reviewer: Session, ref: string) {
+  await reviewer.confirmed('record_review', { target: `asset:${ref}`, sample_digest: `sample-${ref.replace('@', '-')}`, rubric_ref: 'judgment@1', verdict: 'pass', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'c1', result: 'pass' }], reasons: '逐条核对，内容可用。' })
+  assert.equal((await keeper.confirmed('approve_version', { ref, reason: '独立复验通过' })).status, 'verified')
+}
 /** Every place text could end up outside the proposal itself. */
 export async function traces(w: World, needle: string): Promise<string[]> {
   const tables = (await w.sql(`SELECT c.relname FROM pg_class c WHERE c.relkind='r' AND c.relnamespace='public'::regnamespace`)).map((r) => r.relname)

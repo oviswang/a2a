@@ -1,0 +1,14 @@
+命令：node --test tests/integration/migration.test.ts
+时间：2026-12-24T19:49:59Z
+环境：本机，虚构数据；Node 22.24.0；PostgreSQL 16.16；提交 f235b65，另有未提交改动
+退出码：0
+
+通过 [N02] migrating and rolling back a test copy leaves totals, digests, licenses and usable versions equal to the snapshot
+通过 a legacy folder reads like its zip; damaged, foreign, newer or linked input stops before any copy is made
+通过 the comparison notices a copy that does not match, and the tool never replaces a database it did not make
+通过 reviews recorded before the upgrade keep their weight: an author's own hard failure no longer counts, everyone else's still does
+tests 4
+pass 4
+fail 0
+cancelled 0
+skipped 0

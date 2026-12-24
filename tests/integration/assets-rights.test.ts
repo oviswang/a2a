@@ -3,12 +3,12 @@ import assert from 'node:assert/strict'
 import { rejects } from '../harness.ts'
 import { drainOutbox } from '#domain/worker.ts'
 import { issueTicket, redeemDownload } from '#domain/downloads.ts'
-import { LICENSE, accept, complete, markVerified, share, submit, world } from './assets-fixtures.ts'
+import { LICENSE, accept, approve, complete, markVerified, share, submit, world } from './assets-fixtures.ts'
 
 test('[A06] a reader without the download right is refused, and nobody ever gets a link that could be passed on', async () => {
   const w = await world(), lin = await w.session('lin', 'claude_code', 'studio'), zhou = await w.session('zhou', 'codex', 'studio'), mei = await w.session('mei', 'codex', 'studio')
   const { ref } = await accept(mei, (await submit(lin, share('skill', { audience: 'restricted', reader_ids: ['user_zhou'] }))).submission_id)
-  await markVerified(w, ref)
+  await approve(mei, mei, ref)
   const asset_id = ref.split('@')[0]
   assert.equal((await zhou.call('get_version', { ref })).license.can_download, false)
   const refused = await rejects(zhou.call('request_download', { ref }), 'FORBIDDEN')
@@ -53,12 +53,13 @@ test('[D09] once a required resource expires, old references and old packages ar
   const w = await world(), lin = await w.session('lin', 'claude_code', 'studio'), mei = await w.session('mei', 'codex', 'studio'), zhou = await w.session('zhou', 'codex', 'studio'), guild = await w.session('lin', 'claude_code', 'guild', lin)
   const until = '2026-12-24T10:00:00Z', c = complete.resource                                            // two hours from the test clock
   const { ref } = await accept(mei, (await submit(lin, share('resource', { title: '旁白素材', payload: { ...c.payload, expires_at: until }, details: { ...c.details, valid_until: until } }))).submission_id)
-  await markVerified(w, ref)
-  const [id] = ref.split('@')
-  await w.sql(`INSERT INTO links(org_id,link_id,src_type,src_id,src_rev,dst_type,dst_id,dst_rev,relation,requirement,basis,created_by) VALUES ('studio','need','asset','skill',1,'asset',$1,1,'uses_resource','required','t','user_mei')`, [id])
-  await w.sql(`UPDATE asset_versions SET verified_at=now()+interval '1 day' WHERE org_id='studio' AND asset_id='skill' AND revision=1`)
+  await approve(mei, mei, ref)
+  // A method that cannot do without it: accepted, linked, then reviewed and approved.
+  const { ref: method } = await accept(mei, (await submit(lin, share('skill', { title: '配旁白的方法' }))).submission_id)
+  await mei.call('link_assets', { src: `asset:${method}`, dst: `asset:${ref}`, relation: 'uses_resource', requirement: 'required', basis: '没有这份素材就不能配音' })
+  await approve(mei, mei, method)
   const suggested = async () => (await zhou.call('suggest_assets', { task_kind: 'subtitle_check', explicit: true })).cards.map((x: any) => x.ref)
-  assert((await suggested()).includes('skill@1'))
+  assert((await suggested()).includes(method))
   assert.equal((await zhou.call('request_download', { ref })).ref, ref)
 
   const x = await mei.confirmed('request_export', { scope: 'all' })
@@ -75,14 +76,53 @@ test('[D09] once a required resource expires, old references and old packages ar
   assert.notEqual((await mei.call('export_status', { export_id: x.export_id })).status, 'ready')
   await rejects(zhou.call('get_version', { ref }), 'NOT_FOUND')
   await rejects(zhou.call('request_download', { ref }), 'NOT_FOUND')
-  assert(!(await suggested()).includes('skill@1'), 'what needs the resource is no longer suggested')
+  assert(!(await suggested()).includes(method), 'what needs the resource is no longer suggested')
+  const running = (await zhou.call('suggest_assets', { task_kind: 'subtitle_check', explicit: true, in_progress_ref: method })).in_progress
+  assert.equal(running.blocked, true, 'and a task already using it is stopped'); assert.match(running.notice, /重新选择/)
 
   // Same person, other organization: the old reference looks exactly like one that never existed.
   const none = await rejects(guild.call('get_version', { ref: 'never-was@1' }), 'NOT_FOUND')
-  for (const op of ['get_version', 'request_download']) { const e = await rejects(guild.call(op, { ref }), 'NOT_FOUND'); assert.deepEqual([e.message, e.details], [none.message, none.details]) }
+  for (const op of ['get_version', 'request_download']) for (const old of [ref, method]) { const e = await rejects(guild.call(op, { ref: old }), 'NOT_FOUND'); assert.deepEqual([e.message, e.details], [none.message, none.details]) }
   await rejects(guild.call('export_status', { export_id: x.export_id }), 'NOT_FOUND')
   for (const out of [await guild.call('search_assets', { query: '旁白素材' }), await guild.call('search_assets', {}), await guild.call('suggest_assets', { task_kind: 'subtitle_check', explicit: true })])
     assert(!/旁白|工作室|STUDIO|studio/.test(JSON.stringify(out)))
+})
+
+test('[D09] a method whose required resource has expired is not usable by its fixed reference either', async () => {
+  const w = await world(), lin = await w.session('lin', 'claude_code', 'studio'), mei = await w.session('mei', 'codex', 'studio'), zhou = await w.session('zhou', 'codex', 'studio')
+  const until = '2026-12-24T10:00:00Z', c = complete.resource
+  const made = async (kind: 'resource' | 'skill', more = {}) => (await accept(mei, (await submit(lin, share(kind, more))).submission_id)).ref as string
+  const need = await made('resource', { payload: { ...c.payload, expires_at: until }, details: { ...c.details, valid_until: until } }); await approve(mei, mei, need)
+  const ref = await made('skill', { title: '配旁白的方法' })
+  await mei.call('link_assets', { src: `asset:${ref}`, dst: `asset:${need}`, relation: 'uses_resource', requirement: 'required', basis: '没有这份素材就不能配音' }); await approve(mei, mei, ref)
+  const adopt = () => zhou.call('report_use', { ref: `asset:${ref}`, purpose: 'internal_production', task_alias: '第七集旁白' })
+  assert.equal((await zhou.call('get_version', { ref })).usable, true); await adopt()
+  w.clock = new Date('2026-12-24T10:00:30Z')
+  const later = await zhou.call('get_version', { ref })
+  assert.equal(later.usable, false, 'the text says it can no longer be used'); assert.ok(later.notice)
+  assert(!JSON.stringify(later).includes(need), 'without naming what is missing')
+  await rejects(adopt(), 'NOT_FOUND')
+})
+
+test('[D09] search, a workflow and the hint about a newer version say the same once a required resource has expired', async () => {
+  const w = await world(), lin = await w.session('lin', 'claude_code', 'studio'), mei = await w.session('mei', 'codex', 'studio'), zhou = await w.session('zhou', 'codex', 'studio')
+  const until = '2026-12-24T10:00:00Z', c = complete.resource
+  const made = async (kind: 'resource' | 'workflow', more = {}, needs?: string) => {
+    const { ref } = await accept(mei, (await submit(lin, share(kind, more))).submission_id)
+    if (needs) await mei.call('link_assets', { src: `asset:${ref}`, dst: `asset:${needs}`, relation: 'uses_resource', requirement: 'required', basis: '交付要用这份素材' })
+    await approve(mei, mei, ref); return ref as string
+  }
+  const need = await made('resource', { payload: { ...c.payload, expires_at: until }, details: { ...c.details, valid_until: until } })
+  const old = await made('workflow', { title: '配旁白的流程' }), ref = await made('workflow', { title: '配旁白的流程', asset_id: old.split('@')[0], base_revision: 1, payload: { ...complete.workflow.payload, sequence: '核对母版，配旁白，再交付' } }, need)
+  const found = async (s = zhou) => (await s.call('search_assets', { ref })).items[0], step = () => zhou.call('check_workflow', { ref, next_step: 'deliver' }), newer = async () => (await zhou.call('get_version', { ref: old })).newer_version?.ref
+  assert.deepEqual([(await found()).usable, (await step()).can_continue, await newer()], [true, false, ref])
+  w.clock = new Date('2026-12-24T10:00:30Z')
+  const seen = await found(), full = await zhou.call('get_version', { ref })
+  assert.deepEqual([seen.usable, seen.reason, full.reason], [false, undefined, undefined], 'members are not told what is missing')
+  assert.deepEqual([(await found(mei)).reason, (await mei.call('get_version', { ref })).reason], ['requirement_unavailable', 'requirement_unavailable'])
+  await rejects(step(), 'PRECONDITION')
+  assert.equal(await newer(), undefined, 'a version that cannot be used is not offered as the newer one')
+  assert.equal((await zhou.call('get_version', { ref: old })).usable, true, 'the older version does not need it')
 })
 
 test('licenses: nothing by default, narrowing bumps the rights epoch at once, revoked stays revoked', async () => {
@@ -182,6 +222,8 @@ test('grants: a person confirms them, each action is separate, they expire, and 
   await rejects(mei.call('grant_access', { ...grant, user_id: 'user_stranger' }), 'NOT_FOUND')
   const asked = await mei.call('grant_access', { ...grant })
   assert.equal(asked.status, 'confirmation_required')
+  assert.deepEqual([asked.preview.title, asked.preview.asset_id], ['示例 skill', asset_id], 'the page says what is being opened up')
+  assert.equal((await mei.call('grant_access', { ...grant, revision: 1 })).preview.title, '示例 skill')
   await rejects(zhou.call('get_version', { ref }), 'NOT_FOUND')
   const g = await mei.confirmed('grant_access', { ...grant })
   assert.equal((await zhou.call('get_version', { ref })).ref, ref)

@@ -1,0 +1,35 @@
+命令：node --test --test-concurrency=2 tests/integration/evaluation.test.ts tests/integration/capabilities.test.ts
+时间：2026-12-24T19:49:09Z
+环境：本机，虚构数据；Node 22.24.0；PostgreSQL 16.16；提交 f235b65，另有未提交改动
+退出码：0
+说明：只列出带验收编号的测试和未通过的测试，合计包含全部测试。
+
+通过 [A04] zhou reuses the approved subtitle rule: touching is fine, one millisecond of crossing is not
+通过 [T01] both stored versions, read from the service and followed as written, give 4/5 and 5/5 on the recorded samples
+通过 [A05] a new version changes the default only after an independent pass and the maintainer's own confirmation
+通过 [K03] a same-named capability cannot reference another organization's version, and learns nothing about it
+通过 [K07] a recorded use keeps its version after the default moves
+通过 [T06] without an independent pass nothing is recommended to the organization
+通过 [T07] a veto item or a disagreement blocks promotion, whatever else passed
+通过 [T08] two maintainers confirm the same change at once: exactly one wins, the other gets a baseline conflict
+通过 [T09] a new model version starts as unverified and the old evidence stays
+通过 [T10] a critical counterexample returns and the old license has expired: suspended, never rolled back
+通过 [D04] two reviewers disagree: both reasons are kept, and nothing passes until a third person settles it
+通过 [D05] a method proven in one language is shown with its limits and never recommended for other markets
+通过 [D07] a decision comes due by date and by contradicting evidence; the old one stays readable beside its revision
+通过 [N10] cross-organization links, dependency loops and replacement loops are refused and the graph is unchanged
+通过 [N11] a required part expires while the queue is down: reads refuse at once, and the list is complete after recovery
+通过 [N12] model scores and the author's own opinion are kept as advice and never become an independent pass
+通过 [K08] after a maintainer leaves, approved versions stay and the new maintainer can review again
+通过 [N13] an environment with an unconfirmed model version is unknown and inherits no verified standing
+通过 [N15] concurrent requests take the budget once, and drift pauses new runs and keeps versions apart
+通过 [N14] an existing skill injected into an M0 session contaminates the run, and the whole matched set is set aside and retested
+通过 [N16] the same result counts once, and changed observations are refused
+通过 [N17] a compact form with a good mean but a critical regression stops being recommended
+通过 [N18] a small sample without a difference only yields a retest, and no other environment moves
+通过 [N19] a recorded decision alone changes neither the default pointer nor who can see what
+tests 71
+pass 71
+fail 0
+cancelled 0
+skipped 0

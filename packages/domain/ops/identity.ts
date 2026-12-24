@@ -140,7 +140,7 @@ const createOrg = defineOp<{ name: string }, unknown>({
     await inside(ctx, org, async (c) => {
       await c.tx.run('INSERT INTO orgs(id,name,created_by) VALUES ($1,$2,$3)', [org.id, org.name, ctx.user.id])
       await c.tx.run(`INSERT INTO memberships(org_id,user_id,alias,permissions,joined_at) VALUES ($1,$2,$3,'{member,maintainer,owner}',$4)`, [org.id, ctx.user.id, ctx.user.alias, ctx.now])
-      await c.tx.run(`INSERT INTO licenses(org_id,license_id,label,purposes,can_read,can_modify,can_download,can_export,valid_from,created_by) VALUES ($1,'org-internal','org-internal','{internal_production,internal_review}',true,true,false,false,$2,$3)`, [org.id, ctx.now, ctx.user.id])
+      await c.tx.run(`INSERT INTO licenses(org_id,license_id,label,purposes,can_read,can_modify,can_download,can_export,valid_from,created_by) VALUES ($1,'org-internal','仅限组织内部使用','{internal_production,internal_review}',true,true,false,false,$2,$3)`, [org.id, ctx.now, ctx.user.id])
       await c.audit('create_org', `org:${org.id}`)
     })
     return { org_id: org.id, name: org.name, created: true }
@@ -209,6 +209,7 @@ const declineInvite = defineOp<{ invitation_id: string }, unknown>({
 
 interface InviteInput { user_id?: string; email?: string; permissions?: Permission[]; expires_in_hours?: number }
 const notAlreadyIn = (members: { has(id: string): boolean }, userId?: string): void => { if (userId && members.has(userId)) fail('CONFLICT', '对方已经是当前组织的成员。') }
+const TELL_THEM = '系统不会发通知，请自己告诉对方，让对方在智能体里说“查看我的组织邀请”。'
 const inviteMember = defineOp<InviteInput, unknown>({
   name: 'invite_member', title: '邀请成员', scope: 'org', allow: ['owner'], sensitive: true, write: true,
   input: object({
@@ -220,7 +221,7 @@ const inviteMember = defineOp<InviteInput, unknown>({
   description: 'Use when an owner asks to add one specific person to the current organization. An owner approves recipient, permissions and expiry on a trusted page, then repeat with intent_id. Returns invitation_id for revoke_invite. It replaces an earlier open invitation to the same recipient. No message is sent: the person sees it with list_invites, and is not a member until they accept.',
   confirm: async (ctx, i) => {
     if (i.user_id) notAlreadyIn(new Set((await ctx.tx.rows(`SELECT user_id FROM memberships WHERE org_id=$1 AND status='active'`, [ctx.org.id])).map((m) => m['user_id'])), i.user_id)
-    return { preview: { '组织': ctx.org.name, '邀请对象': i.user_id ?? i.email!.toLowerCase(), '权限': labels(withMember(i.permissions)), '有效时间（小时）': i.expires_in_hours ?? 72 } }
+    return { preview: { '组织': ctx.org.name, '邀请对象': i.user_id ?? i.email!.toLowerCase(), '权限': labels(withMember(i.permissions)), '有效时间（小时）': i.expires_in_hours ?? 72, '说明': TELL_THEM } }
   },
   handler: async (ctx, i) => {
     notAlreadyIn(await lockMembersAsOwner(ctx), i.user_id)
@@ -230,7 +231,7 @@ const inviteMember = defineOp<InviteInput, unknown>({
     await ctx.tx.run('INSERT INTO invitations(org_id,invitation_id,org_name,inviter_alias,target_user,target_email,permissions,expires_at,created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
       [ctx.org.id, id, ctx.org.name, ctx.org.alias, user, email, permissions, expires, ctx.user.id])
     await ctx.audit('invitation.created', inviteRef(id), { permissions })
-    return { invitation_id: id, status: 'pending', permissions, expires_at: expires }
+    return { invitation_id: id, status: 'pending', permissions, expires_at: expires, note: TELL_THEM }
   },
 })
 

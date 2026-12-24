@@ -44,7 +44,7 @@ test('[S05] the same asset name and the same object name in two orgs: bodies, di
   const get = async (user: string, id: string) => redeemDownload(w.env, user, (await issueTicket(w.env, user, id)).ticket)
   const [x, y] = [await get('user_mei', a), await get('user_lin', b)]
   assert.notEqual(x.package_digest, y.package_digest)
-  assert.equal(Buffer.from(x.body).includes('"guild"'), false)
+  assert.deepEqual([[x, 'studio', 'guild'], [y, 'guild', 'studio']].map(([d, own, other]: any) => [Buffer.from(d.body).includes(`"${own}"`), Buffer.from(d.body).includes(`"${other}"`)]), [[true, false], [true, false]])
   await rejects(get('user_mei', b), 'NOT_FOUND'); await rejects(get('user_lin', a), 'NOT_FOUND')
   await rejects(mei.call('export_status', { export_id: b }), 'NOT_FOUND')
 })

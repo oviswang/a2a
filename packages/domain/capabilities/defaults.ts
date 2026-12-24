@@ -4,7 +4,7 @@ import type { Row } from '#core/db.ts'
 import { fail } from '#core/errors.ts'
 import { formatRef, parseRef, type Json } from '#core/util.ts'
 import type { Node } from '#domain/access.ts'
-import { capabilityVersion, deliveryVersion, lockDefault, lockGraph, nodeRef, requireMaintainer } from './graph.ts'
+import { capabilityVersion, deliveryVersion, lockDefault, lockGraph, named, nodeRef, requireMaintainer } from './graph.ts'
 import { deliveryContent, environmentName, FORM, requireEnv } from './reviews.ts'
 import { evaluate, type Evaluation } from './state.ts'
 import { checkText } from './text.ts'
@@ -59,7 +59,7 @@ export async function previewDefault(ctx: Ctx, i: DefaultInput): Promise<Confirm
     当前推荐: current ? `${formatRef(i.capability_id, current['capability_revision'])}${current['status'] === 'suspended' ? '（已暂停）' : ''}` : '无', 理由: i.reason,
   }
   if (evaluation && i.to_revision) {
-    preview['目标版本'] = formatRef(i.capability_id, i.to_revision)
+    preview['目标版本'] = (await named(ctx, [{ type: 'capability', id: i.capability_id, revision: i.to_revision }], bare))[0]!
     const before = await deliveryName(ctx, current?.['delivery_variant_id'], current?.['delivery_revision']), after = await deliveryName(ctx, delivery?.id, delivery?.revision)
     preview['交付方式'] = before === after ? after : `当前 ${before}，改为 ${after}`
     if (delivery && !evaluation.blockers.length) preview['交付内容'] = await deliveryContent(ctx, delivery)
@@ -67,23 +67,25 @@ export async function previewDefault(ctx: Ctx, i: DefaultInput): Promise<Confirm
     preview['独立复验'] = new Set(evaluation.passes.map((p) => p.reviewer_id)).size
     preview['适用条件'] = evaluation.covered as unknown as Json
     preview['仍需复验'] = evaluation.needsReview as unknown as Json
-    preview['同时批准的资料'] = evaluation.candidates.map((n) => formatRef(n.id, n.revision))
+    preview['同时批准的资料'] = await named(ctx, evaluation.candidates, bare)
     if (!evaluation.blockers.length) i.approves = evaluation.nodes.map(nodeRef)
     const notes = [...(evaluation.blockers.length ? ['旧版本现在也不可用。确认后只会暂停推荐，不会回退。', ...evaluation.blockers.map((b) => b.text)] : []), ...evaluation.notices]
     if (notes.length) preview['注意'] = notes
   }
   return { preview }
 }
+const bare = (n: Node): string => formatRef(n.id, n.revision)
 async function deliveryName(ctx: Ctx, id: string | null | undefined, revision: number | null | undefined): Promise<string> {
   if (!id || !revision) return '无'
   const d = await ctx.tx.one('SELECT form FROM delivery_versions WHERE org_id=app_org() AND delivery_variant_id=$1 AND revision=$2', [id, revision])
   return `${formatRef(id, revision)}（${FORM[d?.['form']] ?? '未知形式'}）`
 }
 async function partsDiff(ctx: Ctx, id: string, from: number, to: number) {
-  const parts = async (r: number) => new Set((await ctx.tx.rows(`SELECT l.dst_id||'@'||l.dst_rev AS ref FROM links l LEFT JOIN asset_access($3,$4,$5) a ON l.dst_type='asset' AND a.asset_id=l.dst_id AND a.revision=l.dst_rev
-    WHERE l.org_id=app_org() AND l.src_type='capability' AND l.src_id=$1 AND l.src_rev=$2 AND l.requirement='required' AND (l.dst_type<>'asset' OR a.can_see) ORDER BY 1`, [id, r, ctx.user.id, ctx.org.trusted, ctx.now])).map((x) => x['ref'] as string))
+  const parts = async (r: number) => new Map((await ctx.tx.rows(`SELECT l.dst_type AS type, l.dst_id AS id, l.dst_rev AS revision FROM links l LEFT JOIN asset_access($3,$4,$5) a ON l.dst_type='asset' AND a.asset_id=l.dst_id AND a.revision=l.dst_rev
+    WHERE l.org_id=app_org() AND l.src_type='capability' AND l.src_id=$1 AND l.src_rev=$2 AND l.requirement='required' AND (l.dst_type<>'asset' OR a.can_see) ORDER BY 1,2,3`, [id, r, ctx.user.id, ctx.org.trusted, ctx.now])).map((x) => [nodeRef(x as Node), x as Node]))
   const a = await parts(from), b = await parts(to)
-  return { 新增: [...b].filter((x) => !a.has(x)), 移除: [...a].filter((x) => !b.has(x)) }
+  const only = (x: Map<string, Node>, y: Map<string, Node>) => named(ctx, [...x].filter(([ref]) => !y.has(ref)).map(([, n]) => n), bare)
+  return { 新增: await only(b, a), 移除: await only(a, b) }
 }
 
 export async function applyDefault(ctx: Ctx, i: DefaultInput) {

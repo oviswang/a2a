@@ -3,9 +3,10 @@ import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { newId, type Json } from '#core/util.ts'
+import { ifVisible } from '../capabilities/graph.ts'
 import { accessParams, assetVersion, maintains, rightsNarrowed } from '../access.ts'
 import { refuseUnsafe } from './checks.ts'
-import { REF, activeMember, array, fixedRef, holdMembers, input, readCursor, text, writeCursor } from './common.ts'
+import { REF, activeMember, array, fixedRef, holdMembers, input, latestVisible, readCursor, text, writeCursor } from './common.ts'
 
 const CAN = ['can_read', 'can_modify', 'can_download', 'can_export'] as const
 const WHEN = { type: ['string', 'null'], format: 'date-time', description: 'With a time zone. null means no end.' }
@@ -126,7 +127,8 @@ const grant = defineOp<Grant, unknown>({
     const m = await activeMember(ctx, i.user_id)
     if (i.valid_until && new Date(i.valid_until) <= ctx.now) return fail('INVALID', '结束时间必须在将来。')
     i.member_since = m['joined_at']
-    return { preview: { asset_id: i.asset_id, revision: i.revision ?? null, member: m['alias'], actions: i.actions, purpose: i.purpose, valid_until: i.valid_until ?? null } }
+    const v = i.revision ? await ifVisible(assetVersion(ctx, i.asset_id, i.revision, 'can_see')) : await latestVisible(ctx, i.asset_id)
+    return { preview: { title: v?.['title'] ?? '你没有权限查看标题', asset_id: i.asset_id, revision: i.revision ?? null, member: m['alias'], actions: i.actions, purpose: i.purpose, valid_until: i.valid_until ?? null } }
   },
   handler: async (ctx, i) => {
     await governs(ctx, i.asset_id, i.revision ?? null)

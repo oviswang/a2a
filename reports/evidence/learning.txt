@@ -1,0 +1,49 @@
+命令：node --test --test-concurrency=3 tests/integration/learning.test.ts tests/integration/pilot.test.ts tests/integration/business-contributions.test.ts
+时间：2026-12-24T19:49:00Z
+环境：本机，虚构数据；Node 22.24.0；PostgreSQL 16.16；提交 f235b65，另有未提交改动
+退出码：0
+
+通过 [C22] below the floor, or when queries are repeated and shifted, only the allowed state is shown
+通过 a number that would mean "everybody" is not shown either
+通过 [C24] only distinct pieces, reused by others, independently reviewed and still accepted are counted
+通过 [C23] notices off means none are sent; after leaving, the old session cannot ask either
+通过 reusing a capability credits the authors of the versions it requires
+通过 the numbers of one author cannot be subtracted to find a few people, and a repeated run adds none
+通过 counts are shown together only if every group they can isolate is large enough
+通过 trying out a version under review is not reuse
+通过 practice data never becomes a contribution
+通过 [N20] resending an event never counts again, and a changed payload conflicts while the original stays
+通过 server half of C08: one failure delivered three times counts once, three real failures become one issue with three attempts
+通过 [D06] the same boundary false positive submitted twice is one record, the old rule reproduces it and the new version has regression evidence
+通过 closing needs what changed, a follow-up person and a future watch date; recurrence reopens
+通过 a member's critical report waits for confirmation; a confirmed one blocks that environment at once
+通过 a confirmed critical failure without a known environment marks only "environment unknown"
+通过 [D10][N25] a machine revision that fails the holdout stays a candidate, and recurrence reopens the issue without promoting anything
+通过 people see only their own receipts and only issues of versions they may see
+通过 a maintainer's word from a single-organization connection does not quarantine; a proven failure still does
+通过 a report that brings back a closed critical issue stops the version only once it is confirmed again
+通过 a receipt stops naming restricted material once the reporter has lost it, and still answers about a suspended version
+通过 suggested changes: accepted and wrong are separate ratios over what was reviewed, with the waiting ones apart
+通过 ordinary closing belongs to the assigned maintainer or an owner
+通过 events from service or connector sources, unknown environments and private content are refused
+通过 issue pages follow each other without gaps or repeats
+通过 [G01] four tasks by others plus a self-test and a repeated success give 2/4, as the reference program does
+通过 a pass needs the reviewer in person: not the author, not the doer, not a name in the request
+通过 [G02] no registered task gives null, and another organization is refused without a count
+通过 a real trial cannot start with blanks or zero limits
+通过 a real trial of working modes must cite the complete registered plan and agree with it
+通过 [N26] someone trained in W2 who returns to W1 is flagged, stays allocated, and is analysed separately
+通过 [C20] five key capabilities, three pass, one fails, one untested: 3/5, listed apart, no dependency claimed
+通过 [N27] leaving out a failure or an untested capability does not shrink the denominator or add a pass
+通过 [N30] no rechecks, or only internal ratings: null ratios, no commercial conclusion, no automatic expansion
+通过 [C19] three registered lessons, one spread in the window: total 3, incomplete 2, median not reached
+通过 [C19] lessons that spread only after the window closed stay unfinished, and the median stays not reached
+通过 [C21] missing maintenance or review cost: no verified net benefit, and the missing source and window are named
+通过 an observed saving is measured per delivered piece against the preregistered minimum, sample size and quality
+通过 the cost of single tasks is summed per currency, and what nobody recorded is counted as unknown
+通过 [C18] a late pass for ledger revision 1 after a withdrawal: history kept, still withdrawn, reuse and cost recomputed
+tests 39
+pass 39
+fail 0
+cancelled 0
+skipped 0

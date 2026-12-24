@@ -67,6 +67,9 @@ test('[D06] the same boundary false positive submitted twice is one record, the 
   assert.equal((await close({ regression_refs: [program.review_id] })).regression_evidence, true)
   const closed = await issue(a.issue_id)
   assert.equal(closed.fixed_ref, 'asset:skill@2'); assert.deepEqual(closed.regression_refs, [program.review_id])
+  // Fixing it did not replace the old version: it is still served as it was, so the mistake can be run again.
+  const steps = async (s: Session, ref: string) => (await s.call('get_version', { ref })).payload.steps
+  assert.match(await steps(zhou, 'skill@1'), /max\(start\) <= min\(end\)/); assert.match(await steps(mei, 'skill@2'), /max\(start\) < min\(end\)/)
 })
 
 test('closing needs what changed, a follow-up person and a future watch date; recurrence reopens', async () => {
@@ -227,6 +230,13 @@ test('a report that brings back a closed critical issue stops the version only o
   await mei.call('close_issue', close)
 })
 
+test('closing an issue without a fixed version is reported as closed, never as fixed, with what the maintainer said', async () => {
+  const { issue_id } = await send(zhou, { issue_type: 'closed_without_fix' }), said = '这是预期行为，规则说明里已写清楚'
+  await mei.call('close_issue', { issue_id, changed: said, follow_up_by: 'mei', watch_until: later() })
+  const mine = (await zhou.call('my_feedback_receipts')).receipts.find((x: any) => x.issue_id === issue_id)
+  assert.deepEqual([mine.status, mine.fixed, mine.changed, mine.message], ['closed', null, said, '维护人已关闭这个问题，目前没有你能查看的修订版本。'])
+})
+
 test('a receipt stops naming restricted material once the reporter has lost it, and still answers about a suspended version', async () => {
   const report = await send(zhou, { target: 'asset:decision@1', issue_type: 'receipt_scope' }), whole = await send(zhou, { issue_type: 'receipt_scope' })
   for (const r of [report, whole]) await mei.call('close_issue', { issue_id: r.issue_id, changed: '决定里补上了退回条件', follow_up_by: 'mei', watch_until: later() })
@@ -242,7 +252,7 @@ test('a receipt stops naming restricted material once the reporter has lost it, 
   assert.deepEqual(part(await mine(report.issue_id, await w.connect('zhou', 'cursor', { singleOrg: 'studio' }))), [null, null, 'closed'], 'not in a session that cannot hold restricted material')
   await w.sql(`UPDATE grants SET status='revoked' WHERE grant_id='g-receipt'`)
   const hidden = await mine(report.issue_id)
-  assert.deepEqual([...part(hidden), hidden.fixed, hidden.message], [null, null, 'closed', null, '你反馈的问题已处理。'])
+  assert.deepEqual([...part(hidden), hidden.fixed, hidden.message], [null, null, 'closed', null, '维护人已关闭这个问题，目前没有你能查看的修订版本。'])
   await scope('decision', 'org')
   // The same for a capability with a restricted part.
   await scope('knowledge', 'restricted')

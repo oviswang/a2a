@@ -1,6 +1,6 @@
 /**
  * The only file here that can reach the network. Every request is listed for the person by name,
- * field and size; never by content. One origin is allowed: the service the person connected to.
+ * field and size; never by content. `times` counts repeats. One origin is allowed: the service the person connected to.
  */
 export class Offline extends Error { constructor() { super('offline'); this.code = 'OFFLINE' } }
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
@@ -26,8 +26,10 @@ export class Egress {
   }
   /** @param {{what: string, org?: string|null, fields?: string[]}} label what the person sees in the list */
   async send(url, init, label, retries = 0) {
-    this.sent.push({ at: new Date().toISOString(), what: label.what, org: label.org ?? null, fields: label.fields ?? [], bytes: Buffer.byteLength(init?.body ?? '') })
-    this.sent = this.sent.slice(-100)
+    const at = new Date().toISOString(), bytes = Buffer.byteLength(init?.body ?? ''), last = this.sent.at(-1)
+    // Waiting for the person asks the same question every second. One line with a count, so the rest stays readable.
+    if (label.what === 'context_status' && last?.what === label.what) Object.assign(last, { at, bytes: last.bytes + bytes, times: (last.times ?? 1) + 1 })
+    else this.sent = [...this.sent, { at, what: label.what, org: label.org ?? null, fields: label.fields ?? [], bytes }].slice(-100)
     for (let i = 0; ; i++) {
       try {
         const r = await this.#once(url, init)

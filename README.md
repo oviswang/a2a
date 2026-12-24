@@ -11,7 +11,7 @@
 
 ## 本机运行
 
-需要 Node 22.18 以上和 PostgreSQL 16 的命令（`initdb`、`pg_ctl`；备份演练还要 `pg_dump`）。
+需要 Node 22.18 以上和 PostgreSQL 16 的命令（`initdb`、`pg_ctl`；备份演练还要 `pg_dump`、`pg_restore`）。
 
 ```bash
 npm ci
@@ -20,7 +20,20 @@ cp .env.example .env    # 把 DATABASE_URL 填成 bash scripts/pg-local.sh start
 make dev                # http://127.0.0.1:8787，可直接选演示人员登录，只有本机能访问
 ```
 
+打开 `http://127.0.0.1:8787` 可以看到要填进智能体的服务地址。网页只负责登录、授权和确认，其余操作都在智能体里说。演示人员中，`mei` 是“工作室”的所有者，`lin` 和 `zhou` 是成员。
+
 智能体接入见 `adapters/claude/README.md` 和 `adapters/codex/README.md`。
+
+## 核对和还原导出包
+
+所有者导出并下载后，可以断网核对。整包摘要显示在下载页上，`export_status` 也会返回。
+
+```bash
+node tools/verify-export.mjs <导出包.zip> <组织编号> --receipt <整包摘要>
+node tools/restore-export.mjs <导出包.zip> <组织编号> <新文件夹> --receipt <整包摘要>
+```
+
+还原只得到只读的内容和目录，不包含账号和权限。
 
 ## 命令
 
@@ -47,10 +60,12 @@ make dev                # http://127.0.0.1:8787，可直接选演示人员登录
 | `packages/domain/` | 业务规则。所有操作都经过 `core/execute.ts` |
 | `packages/companion-core/`、`adapters/` | 装在个人电脑上的部分 |
 | `packages/contracts/` | 双方共用的格式和内容检查 |
+| `connectors/loomore/` | 业务系统的只读映射，目前只连本机 |
 | `db/migrations/` | 数据库结构，只增不改 |
 | `site/`、`public/` | 官网 |
 | `scripts/`、`tools/` | 运维命令；脱离服务也能核对和还原导出包的工具 |
 | `reference/` | V9.1 验收基线，只读 |
+| `reports/` | 差距、各阶段报告、证据和决策。先看 `reports/decision.md` |
 
 ## 文档
 
@@ -77,6 +92,7 @@ make dev                # http://127.0.0.1:8787，可直接选演示人员登录
 - 本机上的恶意程序可以冒充个人端请求“每次会话单独选择”的授权。网页会说明后果并要求本人选择，但不能识别它。
 - 发起确认后的 10 分钟内，如果授权或许可只是自然到期，确认页仍会显示此前的预览；主动撤销则立即隐藏。
 - 组织注销到期后，内容由运营方删除，目前没有现成脚本。
+- 从备份恢复后，备份之后被移除的成员和撤销的授权会重新出现，要由所有者马上重做。做法见部署手册第六节。
 
 ## 旧版游戏
 

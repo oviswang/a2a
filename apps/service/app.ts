@@ -10,7 +10,7 @@ import { mcpHandler, methodNotAllowed } from './mcp.ts'
 import { authenticator, createProvider, oauthRoutes, protectedResourceMetadata, type Caller } from './oauth.ts'
 import { HttpError, refuseDeep, sendError, toAppError, tooMany } from './respond.ts'
 import { UsageMeter } from './usage.ts'
-import { csp, webRoutes } from './web.ts'
+import { csp, sendProblem, webRoutes } from './web.ts'
 
 /** Everything the service answers over HTTP. `env.appOrigin` must equal `config.appOrigin`. */
 export function createApp(base: Env, config: ServiceConfig, ops: readonly Op[] = allOps, usage = new UsageMeter(base)): Express {
@@ -78,11 +78,13 @@ export function createApp(base: Env, config: ServiceConfig, ops: readonly Op[] =
   app.use(webRoutes(env, provider, config))
 
   app.use(() => { throw new AppError('NOT_FOUND', '没有这个页面。') })
-  const onError: express.ErrorRequestHandler = (e, _req, res, _next) => {
+  const onError: express.ErrorRequestHandler = (e, req, res, _next) => {
     const err = toAppError(e)
     // execute() logs its own failures; this covers what never reached it.
     if (err.code === 'INTERNAL' && !(e instanceof AppError)) env.log('http.failed', { name: (e as Error)?.name ?? 'Error', request_id: res.locals['requestId'] })
-    sendError(res, err)
+    // Somebody looking at this in a browser gets a page. Programs, which do not ask for one, get JSON.
+    if (req.method === 'GET' && !res.headersSent && req.accepts(['json', 'html']) === 'html') sendProblem(res, err)
+    else sendError(res, err)
   }
   app.use(onError)
   return app

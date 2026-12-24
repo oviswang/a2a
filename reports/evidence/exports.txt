@@ -1,0 +1,46 @@
+命令：node --test tests/integration/exports.test.ts tests/unit/verify-export.test.ts
+时间：2026-12-24T19:49:41Z
+环境：本机，虚构数据；Node 22.24.0；PostgreSQL 16.16；提交 f235b65，另有未提交改动
+退出码：0
+
+通过 [E01] an ordinary member asking for an export is refused and nothing is produced in the background
+通过 [E02] an owner completes a snapshot export: permitted versions and feedback, with correct counts and checksums
+通过 [N24] a package whose amounts or batch revision were changed fails against the receipt the service gave, and restoring it gives back nothing
+通过 the same snapshot gives the same bytes
+通过 [E03] access or license changes while queued stop the job, nothing can be downloaded, and the older package is void
+通过 [E03] the same through the operations people use: each change stops the queued job, and neither a held ticket nor the page gives out the older package
+通过 [E04] after a package is ready, narrowed rights or a second redemption are refused at the download
+通过 [E06] a private draft or another organization's marker in the package fails the content check, stops release and is recorded
+通过 [A08] when a dependency's license ends, distribution stops and the old package that contains it cannot be downloaded
+通过 [K05][D09] when a required resource expires it is no longer recommended or served, the old package is void, and another organization learns nothing
+通过 [N23] figures may leave but their detail may not: marked as not recomputable, without the source and without zeros
+通过 unknown figures, real data and other currencies are stated as they are
+通过 figures recorded through the ordinary operation, and corrected there, are the ones exported
+通过 a capability missing any reference is left out while its permitted parts stay
+通过 expiry, cancelling, pausing and listing
+通过 a storage failure keeps the ticket, a damaged file is never handed out, and a failed build is retried
+通过 [T12] with the service unreachable, the package alone is verified and rebuilt into its permitted versions and index
+通过 [N22] a package this service made: taking out the permitted batch detail and rewriting every checksum no longer verifies
+通过 only what the owner previewed leaves: later additions are left out and counted, changed figures need a new look
+通过 feedback and capability text that names a hidden version stays behind like any other text
+通过 checking exports never makes an owner's change of rights fail
+通过 listing exports of several owners, or asking for a new download while one is starting, never locks anyone out
+通过 pieces listed in two batches are pointed out, so nobody adds the batches up
+通过 the reference package passes here and in verify_export.py, with the same costs
+通过 payload rules equal the reference contract
+通过 costs are exact fractions, and no accepted piece gives no cost
+通过 [E05] a removed file or one changed byte fails with a non-zero exit, and undeclared files are never unpacked
+通过 unsafe archives are refused before any content is read
+通过 limits: 5000 entries and 64 MiB unpacked are reported clearly, without unpacking
+通过 counts, references, permissions, types and schema are checked even when every checksum is right
+通过 [N22] a package that claims complete evidence fails once a permitted batch is removed and the checksums are rewritten
+通过 [N24] changed amounts or batch versions that agree internally are refused by the trusted receipt, and nothing is restored
+通过 evidence: invalid figures, mixed units and false claims are refused
+通过 partial, unavailable, several currencies and real data are accepted when they say so
+通过 format 2 stays readable, and types it does not know are reported rather than trusted
+通过 restore: a new read-only folder, never an existing one; the tools need only their own two files
+tests 36
+pass 36
+fail 0
+cancelled 0
+skipped 0

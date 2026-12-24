@@ -119,7 +119,7 @@ const closeIssue = defineOp({
 
 const myReceipts = defineOp({
   name: 'my_feedback_receipts', title: '我的反馈后来怎样了',
-  description: 'Show the current person what their own reports led to: received, being handled, changed, or reopened. Only the caller\'s own reports, with no counts of other reporters. "Changed" is what the maintainer stated; check verified and recommended before telling someone a new version is ready.',
+  description: 'Show the current person what their own reports led to: received, being handled, changed, or reopened. Only the caller\'s own reports, with no counts of other reporters. "changed" is what the maintainer stated when closing it: pass it on. Without a fixed version, do not say that the problem was fixed. Check verified and recommended before telling someone a new version is ready.',
   scope: 'org', write: false,
   input: object({ cursor: { type: 'string', maxLength: 400 } }),
   handler: async (ctx: Ctx, i: { cursor?: string }) => {
@@ -157,11 +157,13 @@ async function fixedVersion(ctx: Ctx, raw: string | null): Promise<{ ref: string
   const recommended = n.type === 'capability' && !!await ctx.tx.one(`SELECT 1 FROM defaults WHERE org_id=$1 AND capability_id=$2 AND capability_revision=$3 AND status='active'`, [ctx.org.id, n.id, n.revision])
   return { ref: raw, verified, recommended }
 }
+/** Also when there is a fixed version that the reporter may not see: it must not hint at one, nor claim that there is none. */
+const NO_FIX = '维护人已关闭这个问题，目前没有你能查看的修订版本。'
 function messageFor(r: Row, fix: { verified: boolean; recommended: boolean } | null): string {
   if (r['status'] === 'reopened') return '你反馈的问题再次出现，已重新打开处理。'
   if (r['status'] === 'open') return r['severity'] === 'critical' && !r['confirmed_at'] ? '已收到，正在等维护人确认。' : '已收到，正在处理。'
   if (fix?.recommended) return '你反馈的问题已在新版本中修订，新版本已开始推荐。'
-  return fix?.verified ? '你反馈的问题已在新版本中修订，并已通过复核。' : fix ? '你反馈的问题已提出修订，新版本尚未通过复核。' : '你反馈的问题已处理。'
+  return fix?.verified ? '你反馈的问题已在新版本中修订，并已通过复核。' : fix ? '你反馈的问题已提出修订，新版本尚未通过复核。' : NO_FIX
 }
 
 const correctionSummary = defineOp({

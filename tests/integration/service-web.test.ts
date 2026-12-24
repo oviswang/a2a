@@ -5,7 +5,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { Provider } from 'oidc-provider'
 import { newId } from '#core/util.ts'
-import { describe, esc, html } from '#service/html.ts'
+import { describe, esc, forPage, html } from '#service/html.ts'
 import { Browser, startTestService } from '#service/testing.ts'
 import { devJwks } from '#service/config.ts'
 import { world } from '../harness.ts'
@@ -86,6 +86,7 @@ test('pages carry a strict policy, load no script, and escape what a client or m
   assert.doesNotMatch(page.text, /<script|<img|style=/); assert.match(page.text, /&#60;img src=x/)
   assert.doesNotMatch(page.text, /每次会话单独选择/)             // the client did not ask for session mode
   assert.match(page.text, /工作室（演示）/); assert.match(page.text, /行业协会（演示）/)
+  assert.match(page.text, /value="deny" formnovalidate/)         // refusing must not require choosing an org first
   // Orgs the person is not in, and session mode the client did not ask for, cannot be forced.
   const zhou = s.browser('zhou'), z = await zhou.signedIn(await zhou.open(url), 'zhou')
   assert.equal((await zhou.submit(z, { choice: 'org:guild', decision: 'approve' })).status, 404)
@@ -103,6 +104,40 @@ test('previews are shown whole: nested values, unknown fields and hidden charact
   const change = describe({ diff: [{ field: 'payload.scope', before: 'org', after: '<b>' }, { field: 'audience', before: null, after: 'org' }] }).text
   for (const part of ['正文 · 范围', 'org 改为 &#60;b&#62;', '新增：组织内全体成员']) assert.ok(change.includes(part), change)
   assert.equal(html`${['<b>', html`<i>${'&'}</i>`]}`.text, '&#60;b&#62;<i>&#38;</i>')
+})
+
+test('previews use the words of the person who approves, not our codes', () => {
+  const grant = describe({ valid_until: null, revision: null, actions: ['read', 'review'], member: 'zhou' }).text
+  for (const part of ['查看', '评审', '全部版本', '长期有效']) assert.ok(grant.includes(part), part)
+  assert.doesNotMatch(grant, />read<|>review</)
+  const out = describe(forPage('request_export', { scope: 'all', included: { by_kind: { skill: 2 } }, excluded: { feedback_private: 1, brand_new_code: 1 }, evidence_status: 'unavailable' })).text
+  for (const part of ['全部可以导出的内容', '技能', '没有同意导出的反馈', 'brand_new_code', '没有可以计算的数据']) assert.ok(out.includes(part), part)
+  assert.ok(describe({ valid_from: '2026-12-10T00:00:00+08:00', note: '改于 2026-12-10T00:00:00+08:00' }).text.match(/2026年12月10日 00:00（北京时间）.*改于 2026-12-10T00:00:00\+08:00/))
+  assert.ok(describe({ input_schema: { type: 'array', note: '<b>' } }).text.includes(esc('{"type":"array","note":"<b>"}')))
+  // New content is listed once. A change keeps its differences.
+  const diff = [{ field: 'title', before: null, after: 'T' }]
+  assert.doesNotMatch(describe(forPage('commit_share', { base_ref: null, title: 'T', diff })).text, /新增：/)
+  assert.match(describe(forPage('commit_share', { base_ref: 'a@1', title: 'T', diff })).text, /新增：T/)
+  // What is decided comes first and what follows from it last, however the database ordered the keys.
+  const order = describe({ 说明: 'z', 用例: [], 结论: '通过', 评审对象: 'a@1' }).text
+  assert.deepEqual([...order.matchAll(/<dt>(.*?)<\/dt>/g)].map((m) => m[1]), ['评审对象', '结论', '用例', '说明'])
+})
+
+test('nobody meets a dead end: front page, missing pages, wrong account, late approval', async () => {
+  const b = new Browser(s.origin), front = await b.open('/')
+  assert.equal(front.status, 200); assert.ok(front.text.includes(s.config.mcpResource)); assert.match(front.text, /href="\/login"/)
+  // A browser gets a page and a program gets JSON, for the same missing address.
+  const get = (accept: string) => fetch(`${s.origin}/nothing`, { headers: { accept } })
+  const seen = await get('text/html,application/xhtml+xml,*/*;q=0.8'); assert.equal(seen.status, 404); assert.match(seen.headers.get('content-type')!, /html/); assert.match(await seen.text(), /没有这个页面/)
+  assert.equal((await (await get('*/*')).json() as { code: string }).code, 'NOT_FOUND')
+  // Signed in as the wrong person: the refusal says as whom, and offers the way out.
+  const p = await pending('lin'), wrong = await b.signedIn(await b.open(p.path), 'mei')
+  assert.equal(wrong.status, 404); assert.match(wrong.text, /当前账号：mei/); assert.match(wrong.text, /action="\/logout"/); assert.doesNotMatch(wrong.text, new RegExp(p.name))
+  // Agreeing too late is not reported as having refused.
+  const lin = new Browser(s.origin), page = await lin.signedIn(await lin.open(p.path), 'lin')
+  await w.sql(`UPDATE confirmations SET expires_at=$2 WHERE id=$1`, [p.id, new Date(w.clock.getTime() - 1000)])
+  const late = await lin.submit(page, { decision: 'approve' })
+  assert.match(late.text, /没有执行：这个请求已过期/); assert.doesNotMatch(late.text, /已拒绝，/)
 })
 
 test('binding page: approve and deny, for the right person only', async () => {

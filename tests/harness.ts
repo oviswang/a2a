@@ -8,7 +8,7 @@
  *   await lin.call('search_assets', { query: '字幕' })               // → data; throws AppError
  *   await lin.confirmed('create_org', {...})                         // preview → person approves → run
  */
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -118,6 +118,26 @@ export async function rejects(p: Promise<unknown>, code: Code): Promise<AppError
     return e
   }
   return assert.fail(`expected ${code}, but it succeeded`)
+}
+
+/**
+ * The real service process, with nothing in its environment but PATH and `env`. PORT=0 lets the system choose.
+ * started() gives the port once it listens. It waits as long as a busy machine may need, but not for a process that has ended.
+ */
+export function startService(env: Record<string, string>) {
+  const p = spawn(process.execPath, ['apps/service/main.ts'], { cwd: fileURLToPath(new URL('..', import.meta.url)), env: { PATH: process.env['PATH']!, ...env } })
+  let out = '', ended = false
+  p.stdout.on('data', (d) => { out += d }); p.stderr.on('data', (d) => { out += d })
+  // 'close' comes after the last output, 'exit' may come before it.
+  const exit = new Promise<number | null>((done) => p.on('close', (code) => { ended = true; done(code) }))
+  const started = async (): Promise<number> => {
+    for (const end = Date.now() + 60_000; Date.now() < end && !ended; await new Promise((r) => setTimeout(r, 50))) {
+      const line = out.split('\n').slice(0, -1).find((l) => l.includes('"service.started"'))
+      if (line) return JSON.parse(line).port
+    }
+    return assert.fail(`the service ${ended ? 'ended' : 'did not start within a minute'}. Its output:\n${out}`)
+  }
+  return { p, exit, output: () => out, started }
 }
 
 export async function world(): Promise<World> {

@@ -47,24 +47,34 @@ for (const [name, client] of [['Claude Code', CLAUDE], ['Codex', CODEX]]) test(`
 })
 
 test('[C03] a local tool fails and the turn ends: no acceptance, no recommendation, no record of any kind', async (t) => {
-  const { s, home, project } = await open(t, { answers: yes(1) })
+  const connector = await connect(w, mei), { s, home, project } = await open(t, { answers: yes(1) })
   await s.call('companion_enable', { tests: [{ ref: 'unit', command: 'npm test' }] })
   await s.choose('studio')
+  /** Everything that says a piece was accepted or a version is approved or recommended, by content and not only by count. */
+  const standing = async () => { const out = {}; for (const [k, sql] of Object.entries({ deliveries: 'SELECT * FROM delivery_current', receipts: 'SELECT * FROM receipt_events', defaults: 'SELECT * FROM defaults', adaptation: 'SELECT * FROM adaptation_state', reviews: 'SELECT * FROM reviews', versions: 'SELECT org_id, asset_id, revision, status, verified_at FROM asset_versions', capabilities: 'SELECT org_id, capability_id, revision, status FROM capability_versions' })) out[k] = (await w.sql(sql)).map((r) => JSON.stringify(r)).sort(); return out }
+  const verdicts = await standing()
   const before = await rows(), send = (e) => hook('claude_code', { session_id: s.session, prompt_id: 'p', cwd: project, ...e }, { home, project })
   for (const n of [1, 2]) await send({ hook_event_name: 'PostToolUseFailure', tool_name: 'Bash', tool_input: { command: 'npm test' }, tool_use_id: `u${n}` })
   await send({ hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'npm test' }, tool_use_id: 'u3' })
   const card = JSON.parse((await send({ hook_event_name: 'Stop' })).out).systemMessage
   assert.match(card, /不是验收结论/)
   assert.deepEqual(grown(before, await rows()), [], 'no table gained a row')
+  // Nor can this person's sign-in be used to hand in "accepted" as if it were the business system.
+  const { access_token } = JSON.parse(fs.readFileSync(path.join(home, 'tokens.json'), 'utf8'))
+  const claim = await fetch(`${service.origin}/v1/connectors/${connector.id}/events`, { method: 'POST', headers: { authorization: `Bearer ${access_token}`, 'content-type': 'application/json' }, body: JSON.stringify(FIXTURE.delivery) })
+  assert.equal(claim.status, 401)
+  assert.deepEqual(grown(before, await rows()), [])
   await s.close()                                                     // the session ends too
   assert.deepEqual(grown(before, await rows()), ['audit_log', 'idempotency'], 'only the closing of the session is on record')
+  assert.ok(verdicts.versions.length > 0 && verdicts.reviews.length > 0); assert.deepEqual(await standing(), verdicts, 'and nothing already there changed its standing')
   assert.ok(contents(path.join(home, 'signals')) && !contents(path.join(home, 'signals')).match(/accept|approv|verif|recommend|deliver/i))
 })
 
 test('[C10] keeping it personal or cancelling: no new asset or receipt in the org, and the business grant goes on by itself', async (t) => {
   const connector = await connect(w, mei), { s, home } = await open(t, { answers: [true, false, true] })
   await s.choose('studio')
-  const before = await rows(), secret = '只属于我的一条做法'
+  const before = await rows(), secret = '只属于我的一条做法', grants = async () => (await mei.call('list_connectors')).connectors, granted = await grants()
+  const proposals = async () => [(await s.call('list_submissions', {})).items, (await mei.call('list_submissions')).items], listed = await proposals()
   const p = await s.call('companion_preview', { arguments: { ...EXPERIENCE, title: secret } })
   assert.equal((await s.call('companion_keep_local', { preview_id: p.preview_id })).status, 'kept_local')        // private
   assert.equal((await s.call('prepare_share', { ...EXPERIENCE, title: secret })).status, 'kept_local')           // says no to sending
@@ -74,13 +84,22 @@ test('[C10] keeping it personal or cancelling: no new asset or receipt in the or
   // Sent for a preview, then turned down on the trusted page.
   const sent = await s.call('prepare_share', { ...EXPERIENCE, title: '改了主意' })
   await service.approvePage('lin', sent.confirm_url, 'deny')
-  assert.notEqual((await s.call('commit_share', { intent_id: sent.intent_id })).status, 'submitted')
+  assert.equal((await s.call('commit_share', { intent_id: sent.intent_id })).code, 'CONFLICT')
+  // Approved, and then cancelled before it was handed in.
+  s.answers.push(true)
+  const dropped = await s.call('prepare_share', { ...EXPERIENCE, title: '批准后又取消' })
+  await service.approvePage('lin', dropped.confirm_url)
+  assert.equal((await s.call('cancel_share', { intent_id: dropped.intent_id })).status, 'cancelled')
+  assert.equal((await s.call('commit_share', { intent_id: dropped.intent_id })).code, 'CONFIRMATION_REQUIRED')
+  assert.ok(Array.isArray(listed[0]) && Array.isArray(listed[1])); assert.deepEqual(await proposals(), listed, 'nothing for her to track, nothing for the org to review')
+  for (const gone of ['改了主意', '批准后又取消']) assert.deepEqual(await traces(w, gone), [])
   const cancelled = await rows()
   for (const table of ['submissions', 'assets', 'asset_versions']) assert.equal(cancelled[table], before[table], table)
   // The business system's own permission is untouched, even after this client signs out completely.
   s.answers.push(true)
   await s.call('companion_forget', { what: 'everything' })
   assert.equal(contents(home), '')
+  assert.deepEqual(await grants(), granted)
   const receipt = await deliver(w, connector, FIXTURE.delivery)
   assert.ok(receipt)
   assert.deepEqual((await mei.call('get_deliveries', {})).deliveries.map((d) => [d.delivery_id, d.status]), [['d-07', 'accepted']])
@@ -126,6 +145,47 @@ test('[S04] a client whose sessions are not proven separate gets one org only an
     assert.equal((await s.call('select_org', { org_id: 'guild' })).code, 'NEW_SESSION_REQUIRED')
     assert.equal(s.out.includes('高敏感做法 甲'), false)
   }
+})
+
+test('[S01] two real windows of one sign-in alternate a hundred requests, and the same-named skill always carries that window\'s own marker', async (t) => {
+  const { s: a, home, project } = await open(t), b = openSession(t, { home, project, service, client: CLAUDE }), name = '窗口隔离检查'
+  assert.equal((await a.choose('studio')).status, 'bound')
+  assert.equal((await b.call('companion_connect')).status, 'connected', 'the second window uses the sign-in of the first')
+  const link = await b.call('select_org', { org_id: 'guild' }); await service.approvePage('lin', link.approve_url)
+  assert.equal((await b.call('select_org', { org_id: 'guild' })).status, 'bound')
+  // Both orgs get the same-named skill the ordinary way: lin proposes it, a maintainer there accepts it.
+  const own = { studio: 'STUDIO-ONLY', guild: 'GUILD-ONLY' }, refs = {}
+  for (const org of ['studio', 'guild']) {
+    const lin = await w.session('lin', 'claude_code', org), keeper = org === 'studio' ? mei : lin
+    const { submission_id: id } = await submit(lin, share('skill', { title: name, license_id: `${org}-internal-demo`, origin: { org_id: org }, payload: { inputs: '两个区间', steps: `先校验起止 ${own[org]}`, outputs: '是否重叠' } }))
+    refs[org] = (await accept(keeper, id)).ref
+    await w.sql(`UPDATE asset_versions SET status='verified', verified_at=$3 WHERE org_id=$1 AND asset_id||'@'||revision=$2`, [org, refs[org], w.clock])      // review and promotion have their own tests
+  }
+  for (let i = 0; i < 50; i++) for (const [s, org, other] of [[a, 'studio', 'guild'], [b, 'guild', 'studio']]) {
+    const answer = await (i % 2 ? s.call('get_version', { ref: refs[org] }) : s.call('search_assets', { query: name }))
+    if (i % 2) assert.ok(answer.payload.steps.includes(own[org])); else assert.deepEqual(answer.items.filter((x) => x.title === name).map((x) => x.ref), [refs[org]])
+    assert.ok(!JSON.stringify(answer).includes(own[other]))
+  }
+  assert.ok(!a.out.includes(own.guild) && !b.out.includes(own.studio), 'nothing of the other org ever reached either window')
+})
+
+test('[C05] the real service: a project used for two orgs, the person declines on the trusted page, and nothing is chosen, searched or bound', async (t) => {
+  const home = tempDir(t), project = tempDir(t)
+  for (const org of ['studio', 'guild']) {
+    const { s } = await open(t, { home, project, answers: yes(1) })
+    await s.call('companion_enable', { tests: [{ ref: 'unit', command: 'npm test' }] })
+    assert.equal((await s.choose(org)).status, 'bound'); await s.close()
+  }
+  const { s } = await open(t, { home, project }), live = () => w.sql('SELECT id FROM contexts WHERE closed_at IS NULL ORDER BY id'), bound = await live()
+  const asked = await s.call('select_org', { org_id: 'studio' })
+  assert.equal(asked.status, 'approval_required')
+  await service.approvePage('lin', asked.approve_url, 'deny')
+  assert.equal((await s.call('select_org', { org_id: 'studio' })).code, 'CONFLICT')
+  const before = await rows(), status = await s.call('companion_status')
+  assert.deepEqual([status.workspace, status.org_name, status.suggestion.kind, status.suggestion.orgs.length], ['personal', null, 'ask', 2])
+  assert.equal((await s.call('search_assets', { query: '字幕' })).code, 'ORG_NOT_SELECTED')
+  assert.deepEqual(grown(before, await rows()), [])
+  assert.deepEqual(await live(), bound)
 })
 
 test('the three fixture scenarios: idle MCP leaves nothing, private leaves only the formal receipt, shared leaves both', async (t) => {
