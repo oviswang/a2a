@@ -1,0 +1,178 @@
+[
+  {
+    "org": "studio",
+    "asset_id": "knowledge",
+    "kind": "knowledge",
+    "revision": 1,
+    "title": "企业事实与知识 · 先查清用哪一份交付规格",
+    "author_alias": "lin",
+    "scope": "org",
+    "rights": "studio-internal-demo",
+    "export_allowed": true,
+    "payload": {
+      "source": "brief-v3",
+      "valid_from": "2026-12-01",
+      "scope": "同轨，时间单位毫秒，区间左闭右开"
+    }
+  },
+  {
+    "org": "studio",
+    "asset_id": "skill",
+    "kind": "skill",
+    "revision": 1,
+    "title": "生产技能 · 让检查方法能被另一位同事重复使用",
+    "author_alias": "lin",
+    "scope": "org",
+    "rights": "studio-internal-demo",
+    "export_allowed": true,
+    "payload": {
+      "inputs": "两个有效半开区间",
+      "steps": "先校验起止，再比较 max(start) <= min(end)",
+      "outputs": "重叠或不重叠，非法输入拒绝"
+    }
+  },
+  {
+    "org": "studio",
+    "asset_id": "skill",
+    "kind": "skill",
+    "revision": 2,
+    "title": "生产技能 · 让检查方法能被另一位同事重复使用",
+    "author_alias": "mei",
+    "scope": "org",
+    "rights": "studio-internal-demo",
+    "export_allowed": true,
+    "payload": {
+      "inputs": "两个有效半开区间",
+      "steps": "先校验起止，再比较 max(start) < min(end)",
+      "outputs": "重叠或不重叠，非法输入拒绝"
+    }
+  },
+  {
+    "org": "studio",
+    "asset_id": "workflow",
+    "kind": "workflow",
+    "revision": 1,
+    "title": "生产流程 · 让人知道在什么地方停下来",
+    "author_alias": "lin",
+    "scope": "org",
+    "rights": "studio-internal-demo",
+    "export_allowed": true,
+    "payload": {
+      "sequence": "校验母版、时间码、人工复查、交付",
+      "human_gate": "反转镜头人工复审",
+      "recovery": "帧率不符重新核对母版"
+    }
+  },
+  {
+    "org": "studio",
+    "asset_id": "judgment",
+    "kind": "judgment",
+    "revision": 1,
+    "title": "判断标准与审美 · 留住为什么这样才算好",
+    "author_alias": "lin",
+    "scope": "org",
+    "rights": "studio-internal-demo",
+    "export_allowed": true,
+    "payload": {
+      "rubric": "关键字幕不得提前泄露情节",
+      "pass_example": "转场后出现关键名词",
+      "fail_example": "转场前出现答案"
+    }
+  },
+  {
+    "org": "studio",
+    "asset_id": "success",
+    "kind": "success",
+    "revision": 1,
+    "title": "成功案例 · 说明这次成功在哪些条件下可复现",
+    "author_alias": "lin",
+    "scope": "org",
+    "rights": "studio-internal-demo",
+    "export_allowed": true,
+    "payload": {
+      "context": "同语言样片 demo-02",
+      "method_ref": "skill@2",
+      "evidence": "模拟验收单 demo-pass-02"
+    }
+  },
+  {
+    "org": "studio",
+    "asset_id": "failure",
+    "kind": "failure",
+    "revision": 1,
+    "title": "失败经验 · 让下一次检查认得同一个错误",
+    "author_alias": "lin",
+    "scope": "org",
+    "rights": "studio-internal-demo",
+    "export_allowed": true,
+    "payload": {
+      "repro": "[0,1000) 与 [1000,1800)",
+      "expected": "不重叠",
+      "observed": "skill@1 误报"
+    }
+  },
+  {
+    "org": "studio",
+    "asset_id": "decision",
+    "kind": "decision",
+    "revision": 1,
+    "title": "决策与战略 · 把当时放弃的方案也留下",
+    "author_alias": "lin",
+    "scope": "org",
+    "rights": "studio-internal-demo",
+    "export_allowed": true,
+    "payload": {
+      "choice": "保留反转镜头终审",
+      "alternative": "全自动交付",
+      "revisit": "审美判断用例补齐后"
+    }
+  },
+  {
+    "org": "studio",
+    "asset_id": "outcome",
+    "kind": "outcome",
+    "revision": 1,
+    "title": "业务数据与结果 · 把每个数字连回当时用的方法",
+    "author_alias": "lin",
+    "scope": "org",
+    "rights": "studio-internal-demo",
+    "export_allowed": true,
+    "payload": {
+      "batch": "demo-B",
+      "metric": "CNY_per_accepted",
+      "source": "synthetic-ledger-B"
+    }
+  },
+  {
+    "org": "studio",
+    "asset_id": "resource",
+    "kind": "resource",
+    "revision": 1,
+    "title": "组织关系与资源 · 在复用前查清允许用到哪里",
+    "author_alias": "lin",
+    "scope": "org",
+    "rights": "studio-internal-demo",
+    "export_allowed": true,
+    "payload": {
+      "resource_ref": "voice-demo-1",
+      "allowed_use": "仅供内部复核，不含音源",
+      "expires_at": "2027-04-30"
+    }
+  },
+  {
+    "org": "studio",
+    "asset_id": "learning",
+    "kind": "learning",
+    "revision": 1,
+    "title": "组织学习与改进 · 把一次返工变成一项长期检查",
+    "author_alias": "lin",
+    "scope": "org",
+    "rights": "studio-internal-demo",
+    "export_allowed": true,
+    "payload": {
+      "problem_ref": "failure@1",
+      "verification": "五组边界样本和独立盲测",
+      "rollback_ref": "skill@1"
+    }
+  }
+]

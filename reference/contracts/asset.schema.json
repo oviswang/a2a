@@ -1,0 +1,361 @@
+{
+  "type": "object",
+  "properties": {
+    "org": {
+      "type": "string",
+      "minLength": 1
+    },
+    "asset_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": {
+      "type": "string",
+      "minLength": 1
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "author_alias": {
+      "type": "string",
+      "minLength": 1
+    },
+    "scope": {
+      "enum": [
+        "org",
+        "restricted"
+      ]
+    },
+    "rights": {
+      "type": "string",
+      "minLength": 1
+    },
+    "export_allowed": {
+      "type": "boolean"
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "org",
+    "asset_id",
+    "kind",
+    "revision",
+    "title",
+    "author_alias",
+    "scope",
+    "rights",
+    "export_allowed",
+    "payload"
+  ],
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "properties": {
+        "kind": {
+          "const": "knowledge"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "minLength": 1
+            },
+            "valid_from": {
+              "type": "string",
+              "minLength": 1
+            },
+            "scope": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "source",
+            "valid_from",
+            "scope"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "skill"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "inputs": {
+              "type": "string",
+              "minLength": 1
+            },
+            "steps": {
+              "type": "string",
+              "minLength": 1
+            },
+            "outputs": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "inputs",
+            "steps",
+            "outputs"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "workflow"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "sequence": {
+              "type": "string",
+              "minLength": 1
+            },
+            "human_gate": {
+              "type": "string",
+              "minLength": 1
+            },
+            "recovery": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "sequence",
+            "human_gate",
+            "recovery"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "judgment"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "rubric": {
+              "type": "string",
+              "minLength": 1
+            },
+            "pass_example": {
+              "type": "string",
+              "minLength": 1
+            },
+            "fail_example": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "rubric",
+            "pass_example",
+            "fail_example"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "success"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "context": {
+              "type": "string",
+              "minLength": 1
+            },
+            "method_ref": {
+              "type": "string",
+              "minLength": 1
+            },
+            "evidence": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "context",
+            "method_ref",
+            "evidence"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "failure"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "repro": {
+              "type": "string",
+              "minLength": 1
+            },
+            "expected": {
+              "type": "string",
+              "minLength": 1
+            },
+            "observed": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "repro",
+            "expected",
+            "observed"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "decision"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "choice": {
+              "type": "string",
+              "minLength": 1
+            },
+            "alternative": {
+              "type": "string",
+              "minLength": 1
+            },
+            "revisit": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "choice",
+            "alternative",
+            "revisit"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "outcome"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "batch": {
+              "type": "string",
+              "minLength": 1
+            },
+            "metric": {
+              "type": "string",
+              "minLength": 1
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "batch",
+            "metric",
+            "source"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "resource"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "resource_ref": {
+              "type": "string",
+              "minLength": 1
+            },
+            "allowed_use": {
+              "type": "string",
+              "minLength": 1
+            },
+            "expires_at": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "resource_ref",
+            "allowed_use",
+            "expires_at"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "learning"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "problem_ref": {
+              "type": "string",
+              "minLength": 1
+            },
+            "verification": {
+              "type": "string",
+              "minLength": 1
+            },
+            "rollback_ref": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "problem_ref",
+            "verification",
+            "rollback_ref"
+          ],
+          "additionalProperties": false
+        }
+      }
+    }
+  ]
+}

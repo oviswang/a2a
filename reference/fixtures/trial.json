@@ -1,0 +1,71 @@
+{
+  "cases": [
+    [
+      0,
+      1000,
+      1000,
+      1800,
+      false
+    ],
+    [
+      0,
+      1000,
+      999,
+      1800,
+      true
+    ],
+    [
+      0,
+      1000,
+      1001,
+      1800,
+      false
+    ],
+    [
+      0,
+      2000,
+      200,
+      900,
+      true
+    ],
+    [
+      900,
+      900,
+      900,
+      1200,
+      null
+    ]
+  ],
+  "batches": [
+    {
+      "batch": "demo-A",
+      "org": "studio",
+      "method": "skill@1",
+      "submitted": 20,
+      "accepted": 16,
+      "total_fen": 80000,
+      "rework_min": 240,
+      "currency": "CNY",
+      "source": "synthetic-ledger-A",
+      "window_days": 7,
+      "market": "demo",
+      "cohort": "zh-vertical",
+      "definition": "v1"
+    },
+    {
+      "batch": "demo-B",
+      "org": "studio",
+      "method": "skill@2",
+      "submitted": 20,
+      "accepted": 18,
+      "total_fen": 81000,
+      "rework_min": 150,
+      "currency": "CNY",
+      "source": "synthetic-ledger-B",
+      "window_days": 7,
+      "market": "demo",
+      "cohort": "zh-vertical",
+      "definition": "v1"
+    }
+  ]
+}

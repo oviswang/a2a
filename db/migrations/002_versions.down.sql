@@ -1,0 +1,16 @@
+-- Rollback of 002_versions.up.sql. Run only after writes and queues are stopped (see reports/rollback.md).
+DROP FUNCTION IF EXISTS orgs_with_due_work CASCADE;
+DROP TABLE IF EXISTS grants CASCADE;
+DROP TABLE IF EXISTS asset_details CASCADE;
+DROP TABLE IF EXISTS asset_versions CASCADE;
+DROP TABLE IF EXISTS submissions CASCADE;
+DROP TABLE IF EXISTS assets CASCADE;
+DROP TABLE IF EXISTS nodes CASCADE;
+DROP TABLE IF EXISTS licenses CASCADE;
+DROP TABLE IF EXISTS org_usage CASCADE;
+DROP TABLE IF EXISTS outbox CASCADE;
+DROP TABLE IF EXISTS audit_log CASCADE;
+DROP TABLE IF EXISTS idempotency CASCADE;
+DROP TABLE IF EXISTS confirmations CASCADE;
+DROP FUNCTION IF EXISTS register_node CASCADE;
+DROP FUNCTION IF EXISTS freeze_asset_body CASCADE;

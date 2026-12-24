@@ -1,0 +1,97 @@
+{
+  "synthetic": true,
+  "registered": [
+    {
+      "org": "studio",
+      "id": 1,
+      "arm": "agent",
+      "author": "lin",
+      "user": "zhou",
+      "method": "skill@1",
+      "sample": "clip-1"
+    },
+    {
+      "org": "studio",
+      "id": 2,
+      "arm": "agent",
+      "author": "lin",
+      "user": "zhou",
+      "method": "skill@1",
+      "sample": "clip-2"
+    },
+    {
+      "org": "studio",
+      "id": 3,
+      "arm": "agent",
+      "author": "lin",
+      "user": "zhou",
+      "method": "skill@1",
+      "sample": "clip-3"
+    },
+    {
+      "org": "studio",
+      "id": 4,
+      "arm": "agent",
+      "author": "lin",
+      "user": "zhou",
+      "method": "skill@1",
+      "sample": "clip-4"
+    },
+    {
+      "org": "studio",
+      "id": 5,
+      "arm": "agent",
+      "author": "lin",
+      "user": "lin",
+      "method": "skill@1",
+      "sample": "clip-5"
+    }
+  ],
+  "results": [
+    {
+      "org": "studio",
+      "id": 1,
+      "passed": true,
+      "help": false,
+      "on_time": true,
+      "reviewer": "mei",
+      "used": "skill@1"
+    },
+    {
+      "org": "studio",
+      "id": 2,
+      "passed": true,
+      "help": false,
+      "on_time": true,
+      "reviewer": "mei",
+      "used": "skill@1"
+    },
+    {
+      "org": "studio",
+      "id": 3,
+      "passed": true,
+      "help": true,
+      "on_time": true,
+      "reviewer": "mei",
+      "used": "skill@1"
+    },
+    {
+      "org": "studio",
+      "id": 5,
+      "passed": true,
+      "help": false,
+      "on_time": true,
+      "reviewer": "mei",
+      "used": "skill@1"
+    },
+    {
+      "org": "studio",
+      "id": 1,
+      "passed": true,
+      "help": false,
+      "on_time": true,
+      "reviewer": "mei",
+      "used": "skill@1"
+    }
+  ]
+}

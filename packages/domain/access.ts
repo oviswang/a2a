@@ -1,0 +1,59 @@
+/** Shared access checks. Every read, recommendation, link, use, export and download goes through these. */
+import type { Ctx } from '#core/types.ts'
+import type { Row } from '#core/db.ts'
+import { notFound } from '#core/errors.ts'
+
+export interface AssetAccess { can_see: boolean; can_read: boolean; can_download: boolean; can_export: boolean; can_review: boolean; usable: boolean; reason: string | null }
+export type NodeType = 'asset' | 'capability' | 'delivery'
+export interface Node { type: NodeType; id: string; revision: number }
+export const isKeeper = (ctx: Ctx): boolean => ctx.org.permissions.has('maintainer') || ctx.org.permissions.has('owner')
+
+/** FROM-clause fragment: `asset_access($1,$2,$3)`; append its three params with accessParams(ctx). */
+export const accessParams = (ctx: Ctx): [string, boolean, Date] => [ctx.user.id, ctx.org.trusted, ctx.now]
+
+/** Loads one version the caller may see, or throws NOT_FOUND whether it is missing or hidden. */
+export async function assetVersion(ctx: Ctx, id: string, revision: number, need: 'can_see' | 'can_read' | 'can_download' | 'can_review' | 'usable' = 'can_read'): Promise<Row & { access: AssetAccess }> {
+  const r = await ctx.tx.one(
+    `SELECT v.*, d.details, to_jsonb(a) - 'asset_id' - 'revision' AS access FROM asset_access($1,$2,$3) a
+     JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision
+     LEFT JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision
+     WHERE a.asset_id=$4 AND a.revision=$5`, [...accessParams(ctx), id, revision])
+  if (!r || !r['access'].can_see || !r['access'][need]) return notFound()
+  return r as Row & { access: AssetAccess }
+}
+
+/**
+ * Follows `required` links from one fixed version. Hidden or unusable requirements make it
+ * unavailable; the caller learns only that, never which one or how many. `blocked` is for the
+ * service's own use (impact lists, keeper views) and must not be returned to ordinary members.
+ */
+export async function requiredClosure(ctx: Ctx, start: Node): Promise<{ available: boolean; assets: { id: string; revision: number }[]; blocked: { node: Node; reason: string }[] }> {
+  const nodes = await ctx.tx.rows(
+    `WITH RECURSIVE walk(t,i,r,depth,path) AS (
+       SELECT $1::text,$2::text,$3::int,0,ARRAY[$1||':'||$2||'@'||$3::text]
+       UNION ALL
+       SELECT l.dst_type,l.dst_id,l.dst_rev,w.depth+1,w.path||(l.dst_type||':'||l.dst_id||'@'||l.dst_rev) FROM walk w
+       JOIN links l ON l.org_id=app_org() AND l.src_type=w.t AND l.src_id=w.i AND l.src_rev=w.r AND l.requirement='required'
+       WHERE w.depth<32 AND NOT (l.dst_type||':'||l.dst_id||'@'||l.dst_rev)=ANY(w.path)
+         )
+     SELECT DISTINCT t,i,r,bool_or(depth>=32) AS too_deep FROM walk GROUP BY t,i,r`, [start.type, start.id, start.revision])
+  const expired = await ctx.tx.rows(`SELECT src_type,src_id,src_rev FROM links WHERE org_id=app_org() AND requirement='required' AND valid_until<=$1`, [ctx.now])
+  const access = new Map((await ctx.tx.rows('SELECT * FROM asset_access($1,$2,$3)', accessParams(ctx))).map((a) => [`${a['asset_id']}@${a['revision']}`, a]))
+  const blocked: { node: Node; reason: string }[] = [], assets: { id: string; revision: number }[] = []
+  for (const n of nodes) {
+    const node: Node = { type: n['t'], id: n['i'], revision: n['r'] }
+    if (n['too_deep']) blocked.push({ node, reason: 'depth' })
+    if (expired.some((e) => e['src_type'] === node.type && e['src_id'] === node.id && e['src_rev'] === node.revision)) blocked.push({ node, reason: 'link_expired' })
+    if (node.type !== 'asset') continue
+    assets.push({ id: node.id, revision: node.revision })
+    const a = access.get(`${node.id}@${node.revision}`)
+    if (!a?.['usable']) blocked.push({ node, reason: a?.['can_see'] ? String(a['reason'] ?? 'not_permitted') : 'hidden' })
+  }
+  return { available: blocked.length === 0, assets, blocked }
+}
+
+/** Any change that narrows rights must call this in the same transaction: pending and finished exports stop matching at once. */
+export async function rightsNarrowed(ctx: Ctx, cause: string, ref: string): Promise<void> {
+  const r = await ctx.tx.one('UPDATE orgs SET rights_epoch=rights_epoch+1 WHERE id=$1 RETURNING rights_epoch', [ctx.org.id])
+  await ctx.enqueue('impact.rebuild', `${ref}:${r!['rights_epoch']}`, { cause, ref })
+}

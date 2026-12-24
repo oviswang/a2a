@@ -1,0 +1,42 @@
+{
+  "name": "a2a",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "imports": {
+    "#core/*": "./packages/domain/core/*",
+    "#ops/*": "./packages/domain/ops/*",
+    "#domain/*": "./packages/domain/*",
+    "#contracts/*": "./packages/contracts/*",
+    "#service/*": "./apps/service/*"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "dev": "node apps/service/main.ts",
+    "migrate": "node scripts/migrate.ts up",
+    "test": "node --test --test-concurrency=4 'tests/**/*.test.ts' 'tests/**/*.test.mjs'"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "express": "5.3.0",
+    "jose": "6.3.1",
+    "oidc-provider": "9.16.3",
+    "openid-client": "6.9.1",
+    "pg": "8.23.1",
+    "yauzl": "3.4.0",
+    "yazl": "3.3.1"
+  },
+  "devDependencies": {
+    "@types/express": "5.0.6",
+    "@types/node": "22.20.8",
+    "@types/oidc-provider": "9.16.1",
+    "@types/pg": "8.23.1",
+    "@types/yauzl": "3.4.0",
+    "@types/yazl": "3.3.1",
+    "typescript": "7.1.2"
+  }
+}

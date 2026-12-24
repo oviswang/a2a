@@ -1,0 +1,91 @@
+import type { Tx, Db } from './db.ts'
+import type { Json } from './util.ts'
+
+export type Permission = 'member' | 'maintainer' | 'owner'
+export type ClientKind = 'claude_code' | 'codex' | 'muse' | 'cursor' | 'chatgpt' | 'other'
+
+/** What the transport proved about the caller. Nothing here comes from model-supplied arguments. */
+export interface Principal {
+  userId: string
+  connectionId: string
+  /** Raw session handle from the local adapter's header, if it sent one. */
+  contextToken?: string | undefined
+}
+
+export interface ObjectStore {
+  put(org: string, key: string, body: Uint8Array): Promise<void>
+  get(org: string, key: string): Promise<Uint8Array | null>
+  delete(org: string, key: string): Promise<void>
+}
+/** Process-wide services. Tests replace any of these. */
+export interface Env {
+  db: Db
+  objects: ObjectStore
+  now: () => Date
+  appOrigin: string
+  /** Derives connector signing keys. Undefined turns connectors off. */
+  connectorMasterKey?: string | undefined
+  evalLimits: { maxCalls: number; maxCostMinor: number }   // 0 = no live evaluation allowed
+  ttl: { contextHours: number; confirmMinutes: number; ticketMinutes: number; exportHours: number }
+  /** Contributor counts stay hidden below this many distinct reusers. */
+  disclosureFloor: number
+  /** Structured, content-free log line. Never pass bodies, arguments, paths or tokens. */
+  log: (event: string, fields?: Record<string, string | number | boolean | null>) => void
+}
+
+export interface OrgScope {
+  id: string
+  name: string
+  alias: string
+  permissions: ReadonlySet<Permission>
+  membershipEpoch: number
+  rightsEpoch: number
+  /** True only for a session bound through the trusted adapter. Single-org connections are not. */
+  trusted: boolean
+  contextId: string | null
+}
+export interface Ctx {
+  env: Env
+  tx: Tx
+  now: Date
+  requestId: string
+  user: { id: string; alias: string; email: string | null }
+  connection: { id: string; epoch: number; clientKind: ClientKind; mode: 'session' | 'single_org' }
+  /** Present iff the operation declared org scope. */
+  org: OrgScope
+  audit: (action: string, objectRef: string | null, detail?: Record<string, Json>) => Promise<void>
+  /** Queue asynchronous work in the same transaction. Same (topic,key) is queued once. */
+  enqueue: (topic: string, key: string, payload?: Record<string, Json>) => Promise<void>
+}
+
+export interface Confirm { preview: Record<string, Json>; ttlMinutes?: number }
+
+export interface Op<I = any, O = any> {
+  name: string
+  title: string
+  /** Shown to the model. Say when to use it, what it returns, and what it does not prove. */
+  description: string
+  /** JSON Schema (draft 2020-12). additionalProperties must be false. */
+  input: Record<string, unknown>
+  output?: Record<string, unknown>
+  scope: 'user' | 'org'
+  /** Any one of these is enough. Default: member. */
+  allow?: Permission[]
+  write: boolean
+  /** Needs a trusted session: restricted reads, approvals, membership, exports. */
+  sensitive?: boolean
+  /** Still allowed while the org has paused writes, e.g. leaving, revoking, quarantining. */
+  allowWhenPaused?: boolean
+  /**
+   * Present on operations only a person may approve. First call returns
+   * {status:'confirmation_required', intent_id, confirm_url, ...}; the same call repeated with
+   * intent_id after the person confirms on the trusted page runs `handler` with the STORED input.
+   * Validate and compute the preview here, without writing anything else.
+   */
+  confirm?: (ctx: Ctx, input: I) => Promise<Confirm>
+  handler: (ctx: Ctx, input: I) => Promise<O>
+  /** Not listed over MCP (e.g. raw file import). Still reachable over HTTP. */
+  httpOnly?: boolean
+}
+export const defineOp = <I, O>(op: Op<I, O>): Op<I, O> => op
+export interface Result<T = any> { data: T; request_id: string; next_cursor?: string }
