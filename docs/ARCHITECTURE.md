@@ -156,7 +156,8 @@ the person's own pages (/do) ───────────── browser ses
   that found nothing leaves no line in the ledger. The answers of a lookup name the organization in `org`.
 - The names of kinds of work are to meet (`nearest` in `assets/rank.ts`): next to a card up to five names in use that share a word
   with the asked one, the preview of a share the names in use that are close to a new one. Only names of what the person may use.
-- An empty answer of `suggest_assets` names the task categories in use that the caller may see: at most 20, and only short
+- An empty answer of `suggest_assets` names the task categories in use that the caller may see: at most 60 (`ALL_NAMES`), so that an organization of ordinary
+  size shows all of them, the nearest first. Near is a name that shares a word with the asked one, or whose methods have that word in the title or the search words, which counts half. Only short
   codes, because a longer one could be a sentence somebody wrote for other people's agents. Case, spaces, hyphens, dots and
   underscores do not matter when names are compared, and a method for `zh` also fits a request for `zh-CN`. The asked name is
   never replaced: every spelling in use counts (`sameTask`), so a stop recorded under one holds for all of them. Names that

@@ -285,7 +285,7 @@ test('a category written another way still finds its methods, and an unknown one
   await filed('coded', ['pin_check', written, 'x'.repeat(41), '检查 对位', 'Loud-Mix']); await filed('closed', ['quiet_work'], 'restricted')
   const known = (await found('nothing_like_it')).known_task_kinds; for (const yes of ['pin_check', 'loud-mix']) assert.ok(known.includes(yes), yes); for (const k of known) assert.match(k, /^[a-z0-9][a-z0-9_.-]{0,39}$/); assert.ok(!known.includes('quiet_work'))
   assert.deepEqual(refs(await found('loud_mix')), ['coded@1']); assert.deepEqual(refs(await found('检查-对位')), ['coded@1'], 'what cannot be named can still be found')
-  await filed('many', Array.from({ length: 20 }, (_, n) => `kind_${n}`)); assert.equal((await found('nothing_like_it')).known_task_kinds.length, 20)
+  await filed('many', Array.from({ length: 70 }, (_, n) => `kind_${n}`)); assert.equal((await found('nothing_like_it')).known_task_kinds.length, 60)
 })
 
 test('a stop holds however the task is written, and does not need the method to be filed under that spelling', async () => {

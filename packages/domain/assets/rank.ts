@@ -74,12 +74,18 @@ export function asked(wordings: string[]): Asked {
   }).filter((w) => w.terms.length) }
 }
 
-/** Which of these names of kinds of work share a word with what was asked, and which do not. The rarer that word is among them, the earlier: many names end in check. Otherwise the order stays. */
-export function nearest(said: string[], names: string[]): { near: string[]; rest: string[] } {
+/**
+ * Which of these names of kinds of work share a word with what was asked, and which do not. The rarer that word is among them, the earlier: many names end in check. Otherwise the order stays.
+ * `called`: under each name the titles and search words of its methods, because an agent that does not know our name for the work knows the work. A word found only there counts half.
+ */
+export function nearest(said: string[], names: string[], called: ReadonlyMap<string, string> = new Map()): { near: string[]; rest: string[] } {
   const wordsOf = (s: string) => new Set(asked([s.replace(/[_.-]+/g, ' ')]).terms.filter((t) => t.weight === 1).map((t) => t.text)), want = new Set(said.flatMap((s) => [...wordsOf(s)])), seen = new Map<string, number>()
-  const met = names.map((name) => ({ name, words: [...wordsOf(name)].filter((x) => want.has(x)) }))
-  for (const { words } of met) for (const x of words) seen.set(x, (seen.get(x) ?? 0) + 1)
-  const worth = (m: { words: string[] }) => m.words.reduce((sum, x) => sum + 1 / seen.get(x)!, 0)
+  const met = names.map((name) => {
+    const own = wordsOf(name), text = called.has(name) ? ` ${fold(called.get(name)!).replace(/[^\p{L}\p{M}\p{N}.]+/gu, ' ')}` : ''
+    return { name, words: [...want].flatMap((x): [string, number][] => (own.has(x) ? [[x, 1]] : text.includes(/^[a-z0-9]/.test(x) ? ` ${x}` : x) ? [[x, 0.5]] : [])) }
+  })
+  for (const { words } of met) for (const [x] of words) seen.set(x, (seen.get(x) ?? 0) + 1)
+  const worth = (m: { words: [string, number][] }) => m.words.reduce((sum, [x, part]) => sum + part / seen.get(x)!, 0)
   return { near: met.filter(worth).sort((a, b) => worth(b) - worth(a)).map((m) => m.name), rest: met.filter((m) => !worth(m)).map((m) => m.name) }
 }
 
