@@ -13,6 +13,8 @@ test('every tool has a title in both languages and a description that no client 
     assert.ok(t.description!.length <= 1000, `${t.name}: ${t.description!.length}`); assert.ok(t.name.length <= 40)
   }
   assert.equal(new Set(box.full.map((t) => t.title)).size, box.full.length, 'people tell them apart by the title')
+  // To make somebody a maintainer is a matter of their rights; to choose who looks after one item gives none.
+  const title = (name: string) => box.full.find((t) => t.name === name)!.title!; assert.match(title('assign_maintainer'), /^Choose who looks after an item \/ .*内容由谁维护/); assert.match(title('set_member_permissions'), /^Change a member's permissions \/ .*调整成员权限/)
 })
 /** Read in each handler on 2026-12-25. What a client asks the person before a call rests on this, so a new operation is put here by somebody, never by default. */
 const LOSES = ['invite_member', 'set_member_permissions', 'assign_maintainer', 'set_org_controls', 'cancel_org_closure', 'manage_license', 'set_default', 'adjudicate', 'resolve_submission', 'resolve_conflict', 'close_issue', 'split_issue', 'record_adaptation_decision',

@@ -35,7 +35,7 @@ export const MESSAGES: Record<string, string> = {
   // automatic lookup, and what is mentioned while working
   '本次会话不要再问，也不要为此打断本人，直接继续工作。本人明确要求查找时，再用 explicit:true。': 'Do not ask again in this session and do not interrupt the person about it. Carry on. Use explicit:true only when they ask for a lookup themselves.', '没有登记。请在工作完成时用一句话问本人要不要登记，同意后再用 explicit:true 调用；不同意就直接继续工作。': 'Nothing was recorded. When the work is done, ask in one sentence whether to record it. Only after a yes call again with explicit:true. If not, carry on.',
   '本人没有允许这个客户端自动查找和登记。只有本人可以在 {} 开启。': 'The person has not allowed this client to look things up and record uses by itself. Only they can switch that on, at {} .', '这个组织没有开启自动查找。只有组织的所有者可以在 {} 开启。': 'This organization has not switched automatic lookup on. Only an owner can do that, at {} .',
-  '你的提案要由另一位维护人处理，现在组织里还没有第二位。可以在这里指定：{}': 'Your proposal needs another maintainer to decide on it, and the organization has no second one yet. You can appoint one here: {}',
+  '你的提案要由另一位维护人处理，现在组织里还没有第二位。可以在这里邀请一位，或把一位成员设为维护人：{}': 'Your proposal needs another maintainer to decide on it, and the organization has no second one yet. You can invite one or make a member one here: {}',
   '你用过的 {n} 个版本现在不能继续使用': 'Versions you used that must not be used any more: {n}', '{n} 条提案等你处理': 'proposals waiting for your decision: {n}', '{n} 个候选版本等你检查': 'versions waiting for your check: {n}', '{n} 个候选版本等你批准': 'versions waiting for your approval: {n}', '{n} 个已关闭的问题等你回访': 'closed issues waiting for your follow-up: {n}', '你分享的内容有了结果：{t}': 'what became of the content you shared: {t}',
   '{n} 条已接纳': 'accepted {n}', '{n} 条已退回': 'sent back {n}', '{n} 条未采纳': 'rejected {n}', '{n} 条已批准': 'approved {n}', '可以在这里处理：{}': 'You can deal with it here: {}',
   // finding and reading
@@ -129,7 +129,7 @@ export const MESSAGES: Record<string, string> = {
   '写着“以后再说”的事项不列待办，也不算遗漏。': 'Things marked "later" are no tasks and are not missing.',
   '这是虚构的，用来说明方法怎么用。只在本人想试试时提出。不要用在真实工作上，也不要登记为已采用。': 'Made up, to show how this works. Offer it only if the person wants to try. Never apply it to real work and never report it as used.',
   // W5
-  '有 {n} 项内容没有维护人。可以在这里指定：{}': 'Things that nobody looks after: {n}. Choose a maintainer here: {}',
+  '有 {n} 项内容没有维护人。可以在这里选择由谁维护：{}': 'Things that nobody looks after: {n}. Choose who does here: {}',
   '你已经看过别人的意见，所以这次检查只作参考，不算独立检查。': 'The person has read what others said, so this check counts for reference only and not as an independent one.',
   // W6
   // W7

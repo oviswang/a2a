@@ -68,7 +68,7 @@ export async function dueFollowUps(ctx: Ctx) {
 }
 
 /** Somebody whose own work waits for a person who is not there yet: they look after this organization alone. */
-const ALONE = '你的提案要由另一位维护人处理，现在组织里还没有第二位。可以在这里指定：'
+const ALONE = '你的提案要由另一位维护人处理，现在组织里还没有第二位。可以在这里邀请一位，或把一位成员设为维护人：'
 export const aloneHere = async (ctx: Ctx): Promise<string | null> => (isKeeper(ctx) && !await otherKeepers(ctx) ? ALONE + doUrl(ctx.env, 'invite') : null)
 
 const MOST_APPROVALS = 10      // looking whether one could be approved asks the database a good deal, and this is asked at every lookup
@@ -100,7 +100,7 @@ async function attention(ctx: Ctx, told: Date | undefined, urgent = false) {
   // One thing to decide is opened directly, several from the list.
   const decide = [...proposals.map((p) => `proposal/${p.id}`), ...[...check, ...approve].map((ref) => `version/${ref}`)], page = decide.length ? `可以在这里处理：${doUrl(ctx.env, n.proposals + check.length + approve.length === 1 ? decide[0] : '')}` : ''
   return { ...n, ...more, refs: [...new Set([...uses.slice(0, FEW), ...proposals.slice(0, FEW).map((p) => p.id), ...check.slice(0, FEW), ...approve.slice(0, FEW), ...follow.slice(0, FEW).map((f) => f.issue_id), ...news.slice(0, FEW).map((r) => r['ref'] as string), ...(alone ? stuck.slice(0, FEW) : [])])],
-    message: [...(say.length ? [`${say.join('；')}。${page}`] : []), ...(alone ? [alone] : []), ...(orphans ? [`有 ${orphans} 项内容没有维护人。可以在这里指定：${doUrl(ctx.env, 'people')}`] : [])].join('\n') }
+    message: [...(say.length ? [`${say.join('；')}。${page}`] : []), ...(alone ? [alone] : []), ...(orphans ? [`有 ${orphans} 项内容没有维护人。可以在这里选择由谁维护：${doUrl(ctx.env, 'people')}`] : [])].join('\n') }
 }
 export type News = NonNullable<Awaited<ReturnType<typeof attention>>>
 

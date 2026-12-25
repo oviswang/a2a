@@ -471,7 +471,7 @@ export async function previewAssign(ctx: Ctx, i: Assign): Promise<{ preview: Rec
   return { preview: { type: i.type, id: i.id, title: prior['title'] ?? notFound(), before: i.type === 'asset' ? await maintainerOf(ctx, i.id) : prior['alias'] ?? null, after: target['alias'] } }
 }
 const assignMaintainer = defineOp<Assign, unknown>({
-  name: 'assign_maintainer', title: '指定维护人', scope: 'org', allow: ['owner'], sensitive: true, page: () => 'people', write: true,
+  name: 'assign_maintainer', title: '选择内容由谁维护', scope: 'org', allow: ['owner'], sensitive: true, page: () => 'people', write: true,
   input: object({ type: { enum: ['asset', 'capability'] }, id: text(), user_id: text({ description: 'An active member who already has maintainer or owner permission.' }) }, ['type', 'id', 'user_id']),
   description: 'Use when an owner hands an asset or capability to a new maintainer, for example after someone left. All versions and their history stay as they are. It gives no new access to restricted content, and does not count as a review or make anything verified.',
   handler: async (ctx, { type, id, user_id }) => {

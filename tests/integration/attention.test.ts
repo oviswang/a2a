@@ -11,7 +11,7 @@ import { accept, approve, arrangeRecords, markVerified, share, submit, world } f
 
 type Obj = Record<string, any>
 const HOW = "Mention this once, in one sentence, after the person's work is done. Do not interrupt.", GONE = '这个版本已停用，请不要继续使用。'
-const ALONE = '你的提案要由另一位维护人处理，现在组织里还没有第二位。可以在这里指定：https://a2a.test/do/invite'
+const ALONE = '你的提案要由另一位维护人处理，现在组织里还没有第二位。可以在这里邀请一位，或把一位成员设为维护人：https://a2a.test/do/invite'
 const studio = async () => {
   const w = await world(); await arrangeRecords(w); await w.join('ana', 'studio', ['member', 'maintainer']); await w.join('kim', 'studio', ['member', 'maintainer']); await w.join('ned', 'studio')
   // The demo's own open candidate would count everywhere.

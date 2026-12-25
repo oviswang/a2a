@@ -215,7 +215,7 @@ export const viewInvite = (env: Env, userId: string, orgId?: string): Promise<In
 /** `needs`: what an owner can hand to one of `keepers` here. `rewrite`: resources that name somebody who is gone, which takes a new version. `hidden`: what has nobody either, and this owner may not see. */
 export type PeopleView = { choose: Place[] } | { place: Place; members: { id: string; alias: string; permissions: Permission[] }[]; more: boolean; keepers: Place[]; needs: Unkept[]; rewrite: string[]; hidden: number }
 export const viewPeople = (env: Env, userId: string, orgId?: string): Promise<PeopleView> => person(env, userId, async (ctx) => {
-  const place = await owned(ctx, orgId, '只有组织的所有者可以移除成员和指定维护人。', '你还没有加入任何组织。')
+  const place = await owned(ctx, orgId, '只有组织的所有者可以移除成员和选择内容由谁维护。', '你还没有加入任何组织。')
   if ('choose' in place) return place
   return within(ctx, place.id, async (c) => {
     const list = await read(c, 'list_members', { limit: 100 }) as { members: { user_id: string; alias: string; permissions: Permission[] }[] }, open = await unkept(c), named = open.filter((x) => x.title !== null)
