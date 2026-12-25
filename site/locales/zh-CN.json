@@ -105,7 +105,7 @@
   },
   "clients": {
     "claude-code": {
-      "help": "在项目目录的终端添加服务。打开 Claude Code，输入 /mcp，选择 a2a 并完成本人授权。"
+      "help": "在终端运行这两条命令，在哪个文件夹都可以。第二条会打开网页，由你本人登录并授权。也可以之后再授权：打开 Claude Code，输入 /mcp，选择 a2a。"
     },
     "codex": {
       "help": "在终端添加服务。执行 codex mcp login a2a 完成授权，通过 codex mcp list 确认配置。"

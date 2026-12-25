@@ -105,7 +105,7 @@
   },
   "clients": {
     "claude-code": {
-      "help": "Tambahkan perkhidmatan ini melalui terminal dalam folder projek anda. Buka Claude Code, taip /mcp, pilih a2a, kemudian anda sendiri perlu memberikan kebenaran akses."
+      "help": "Jalankan kedua-dua arahan dalam terminal, dari mana-mana folder. Arahan kedua membuka halaman untuk anda log masuk dan memberikan sendiri kebenaran akses. Ini juga boleh dibuat kemudian: buka Claude Code, taip /mcp, kemudian pilih a2a."
     },
     "codex": {
       "help": "Tambahkan perkhidmatan ini melalui terminal. Jalankan codex mcp login a2a untuk memberikan kebenaran akses, kemudian codex mcp list untuk menyemak tetapan."

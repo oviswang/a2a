@@ -105,7 +105,7 @@
   },
   "clients": {
     "claude-code": {
-      "help": "Hizmeti proje klasörünüzde açtığınız terminalden ekleyin. Claude Code’u açın, /mcp yazın, a2a’yı seçin ve yetkilendirmeyi kendiniz yapın."
+      "help": "İki komutu da terminalde, istediğiniz klasörde çalıştırın. İkincisi, giriş yapıp yetkilendirmeyi kendiniz yapacağınız bir sayfa açar. Bunu daha sonra da yapabilirsiniz: Claude Code’u açın, /mcp yazın ve a2a’yı seçin."
     },
     "codex": {
       "help": "Hizmeti terminalden ekleyin. Yetkilendirmek için codex mcp login a2a, ardından kurulumu kontrol etmek için codex mcp list komutunu çalıştırın."

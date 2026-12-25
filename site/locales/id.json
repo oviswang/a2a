@@ -105,7 +105,7 @@
   },
   "clients": {
     "claude-code": {
-      "help": "Tambahkan layanan lewat terminal di folder proyek Anda. Buka Claude Code, ketik /mcp, pilih a2a, lalu selesaikan sendiri otorisasinya."
+      "help": "Jalankan kedua perintah di terminal, dari folder mana pun. Perintah kedua membuka halaman tempat Anda masuk dan menyelesaikan sendiri otorisasinya. Ini juga bisa dilakukan nanti: buka Claude Code, ketik /mcp, lalu pilih a2a."
     },
     "codex": {
       "help": "Tambahkan layanan lewat terminal. Jalankan codex mcp login a2a untuk otorisasi, lalu codex mcp list untuk memastikan konfigurasinya."

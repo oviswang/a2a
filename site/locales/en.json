@@ -105,7 +105,7 @@
   },
   "clients": {
     "claude-code": {
-      "help": "Add the service from a terminal in your project folder. Open Claude Code, type /mcp, choose a2a and authorize it yourself."
+      "help": "Run both commands in a terminal, in any folder. The second one opens a page where you sign in and authorize it yourself. You can also do that later: open Claude Code, type /mcp and choose a2a."
     },
     "codex": {
       "help": "Add the service from a terminal. Run codex mcp login a2a to authorize it, then codex mcp list to check the setup."

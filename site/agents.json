@@ -64,7 +64,7 @@
       "state": "documented",
       "add": "command",
       "path": "",
-      "snippet": "opencode mcp add a2a --global --url {endpoint}",
+      "snippet": "# OpenCode 2\nopencode2 mcp add a2a --global --url {endpoint}\nopencode2 mcp auth a2a\n\n# OpenCode 1\nopencode mcp add a2a --url {endpoint}\nopencode mcp auth a2a",
       "docs": "https://opencode.ai/docs/mcp-servers/"
     },
     {

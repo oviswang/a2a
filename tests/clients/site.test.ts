@@ -202,7 +202,7 @@ test('[W02] preview labels all six options as examples, and production refuses p
   const tabs = page.locator('#choices [role=tab]'), panel = page.locator('.client:not([hidden])')
   assert.deepEqual(await tabs.allTextContents(), ['Claude Code', 'Codex', 'Muse Code', 'Cursor', 'ChatGPT', '其他'])
   const commands = [
-    'claude mcp add --transport http a2a https://api.a2a.example/mcp', 'codex mcp add a2a --url https://api.a2a.example/mcp',
+    'claude mcp add --transport http --scope user a2a https://api.a2a.example/mcp\nclaude mcp login a2a', 'codex mcp add a2a --url https://api.a2a.example/mcp',
     '{"schema_version":1,"mcpServers":{"a2a":{"type":"streamable-http","url":"https://api.a2a.example/mcp"}}}', '{"mcpServers":{"a2a":{"url":"https://api.a2a.example/mcp"}}}', 'https://api.a2a.example/mcp', 'https://api.a2a.example/mcp',
   ]
   for (const [i, expected] of commands.entries()) {
@@ -367,7 +367,7 @@ test('copy buttons fill the clipboard, and a blocked clipboard leaves the text s
   const { page, close } = await visit(preview.url, { permissions: ['clipboard-read', 'clipboard-write'] })
   await page.locator('.client:not([hidden]) [data-copy]').press('Enter')
   await until(page, "document.getElementById('toast').textContent === '已复制到剪贴板'")
-  assert.equal(await page.evaluate('navigator.clipboard.readText()'), 'claude mcp add --transport http a2a https://api.a2a.example/mcp')
+  assert.equal(await page.evaluate('navigator.clipboard.readText()'), 'claude mcp add --transport http --scope user a2a https://api.a2a.example/mcp\nclaude mcp login a2a')
   await page.locator('#list [role=tab]').nth(5).click()
   await page.locator('.assetbody:not([hidden]) [data-copy]').click()
   assert.equal(await page.evaluate('navigator.clipboard.readText()'), '之前哪些误报导致了返工？给我一个可以复现的样例。')
@@ -379,7 +379,7 @@ test('copy buttons fill the clipboard, and a blocked clipboard leaves the text s
   await page.evaluate("navigator.clipboard.writeText = () => Promise.reject(new Error('blocked'))")
   await page.locator('.client:not([hidden]) [data-copy]').click()
   await page.waitForSelector('#copy-dialog[open]')
-  assert.equal(await page.evaluate('getSelection().toString().trim()'), 'claude mcp add --transport http a2a https://api.a2a.example/mcp')
+  assert.equal(await page.evaluate('getSelection().toString().trim()'), 'claude mcp add --transport http --scope user a2a https://api.a2a.example/mcp\nclaude mcp login a2a')
   await close()
 })
 

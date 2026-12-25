@@ -105,7 +105,7 @@
   },
   "clients": {
     "claude-code": {
-      "help": "Thêm dịch vụ từ terminal trong thư mục dự án. Mở Claude Code, gõ /mcp, chọn a2a rồi tự mình cấp quyền."
+      "help": "Chạy cả hai lệnh trong terminal, ở thư mục nào cũng được. Lệnh thứ hai mở một trang để bạn đăng nhập và tự mình cấp quyền. Bạn cũng có thể làm việc này sau: mở Claude Code, gõ /mcp rồi chọn a2a."
     },
     "codex": {
       "help": "Thêm dịch vụ từ terminal. Chạy codex mcp login a2a để cấp quyền, rồi dùng codex mcp list để kiểm tra cấu hình."

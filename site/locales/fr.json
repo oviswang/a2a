@@ -105,7 +105,7 @@
   },
   "clients": {
     "claude-code": {
-      "help": "Ajoutez le service depuis un terminal, dans le dossier de votre projet. Ouvrez Claude Code, saisissez /mcp, choisissez a2a et donnez vous-même l’autorisation."
+      "help": "Lancez les deux commandes dans un terminal, depuis n’importe quel dossier. La seconde ouvre une page où vous vous connectez et donnez vous-même l’autorisation. Vous pouvez aussi le faire plus tard : ouvrez Claude Code, saisissez /mcp et choisissez a2a."
     },
     "codex": {
       "help": "Ajoutez le service depuis un terminal. Lancez codex mcp login a2a pour l’autoriser, puis codex mcp list pour vérifier la configuration."

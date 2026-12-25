@@ -5,7 +5,7 @@
       "name": "Claude Code",
       "status": "available",
       "shell": true,
-      "command": "claude mcp add --transport http a2a {endpoint}",
+      "command": "claude mcp add --transport http --scope user a2a {endpoint}\nclaude mcp login a2a",
       "docs": "https://code.claude.com/docs/en/mcp"
     },
     {

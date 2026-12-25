@@ -129,6 +129,8 @@ h1 span { color: var(--lime) }
 .path { color: #fafaf7; overflow-wrap: anywhere }
 .group code { display: block; font: .9rem/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; padding: 14px 16px; background: #101110; margin: 12px 0 }
 .group .action { margin-bottom: 14px }
+/* Copied by hand from here when the clipboard is blocked: several lines must stay several lines. */
+#copy-text { white-space: pre-wrap; overflow-wrap: anywhere }
 .mark { flex: none; max-width: 55%; font-size: .8rem; text-align: end; color: var(--sub) }
 #agents .small { margin-top: 36px; font-size: .86rem; color: var(--sub) }
 .all { display: inline-block; margin-top: 12px; color: var(--lime); font-size: .92rem }

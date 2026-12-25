@@ -47,13 +47,24 @@ test('with an endpoint every client and every listed agent can be added, and not
   assert.ok(listed.length >= 50)
   for (const lang of ['zh-CN', ...LANGS]) {
     const html = readFileSync(join(out, lang === 'zh-CN' ? '' : lang, 'index.html'), 'utf8')
-    assert.match(html, /<code id="command-claude-code" dir="auto">claude mcp add --transport http a2a https:\/\/mcp\.a2a\.fun\/mcp<\/code>/)
+    assert.match(html, /<code id="command-claude-code" dir="auto">claude mcp add --transport http --scope user a2a https:\/\/mcp\.a2a\.fun\/mcp\nclaude mcp login a2a<\/code>/)
     assert.equal(html.match(/<code id="command-/g)?.length, 6)
     assert.deepEqual(html.match(/(?<=<code id="config-)[^"]+/g)?.sort(), listed.map(a => a.id).sort())
     for (const code of html.match(/<code [^>]*>[^<]*/g)!) assert.ok(code.includes(REAL), code)
     assert.doesNotMatch(html, /class="state"/)
   }
   assert.doesNotMatch(page(out), /未实测|待验证|未开放|尚未|待确认|试运行/)
+})
+
+test('the front page and the directory add a client the same way', () => {
+  const json = (file: string) => JSON.parse(readFileSync(join(ROOT, 'site', file), 'utf8')), { agents } = json('agents.json') as { agents: { id: string; snippet: string }[] }
+  // The order of the words does not matter, nor does the layout of a file. A sign-in that follows stands on its own line.
+  const said = (text: string) => { try { return JSON.parse(text) } catch { return text.split('\n')[0]!.split(' ').sort() } }
+  for (const c of (json('clients.json') as { clients: { id: string; command: string }[] }).clients) {
+    if (c.id === 'other') continue
+    const own = agents.find(a => a.id === (c.id === 'codex' ? 'codex-cli' : c.id)); assert.ok(own, c.id)
+    assert.deepEqual(said(c.command), said(own.snippet || '{endpoint}'), c.id)
+  }
 })
 
 test('an agent without a way in is not listed, and one of ours stays off the page until it has an address', () => {
