@@ -94,16 +94,19 @@ test('the directory finds an agent by any of its names and hands over what to pa
   assert.ok((await row(page, 'openclaw').locator('code').first().textContent()).includes(ENDPOINT))
   assert.deepEqual(await page.evaluate(OVERFLOW), [])
   // Case, width, accents, spaces, other scripts and other names make no difference.
-  for (const [words, id] of [['ＣＯＤＥＸ', 'codex-cli'], ['vscode', 'github-copilot-vscode'], ['Géminis', 'gemini-cli'], ['千问', 'qwenwork'], ['通义灵码', 'lingma'], ['腾讯', 'codebuddy'], ['クロード', 'claude'], ['كلود', 'claude'],
+  for (const [words, id] of [['ＣＯＤＥＸ', 'codex-cli'], ['vscode', 'github-copilot-vscode'], ['Géminis', 'gemini-cli'], ['千问', 'qwenwork'], ['通义灵码', 'lingma'], ['腾讯', 'codebuddy'], ['豆包', 'doubao'], ['cascade', 'windsurf'], ['クロード', 'claude'], ['كلود', 'claude'],
     ['Клод', 'claude'], ['anthropic code', 'claude-code'], ['roo code', 'zoo-code']] as const) {
     assert.ok((await search(page, words)).includes(id), words)
   }
+  // One name, two products: each stands under its own heading.
+  assert.deepEqual(await search(page, 'muse'), ['muse', 'meta-muse'])
+  assert.deepEqual(await page.locator('#agents .group:visible').evaluateAll((all: any[]) => all.map(g => [g.id, g.querySelector('li:not([hidden]) b').textContent])), [['coding', 'Muse Code'], ['personal', 'Muse']])
   // Agents that need a program of their own on the person's computer say so before it is run.
   await search(page, 'comate')
   await row(page, 'comate').locator('summary').click()
   assert.match(await row(page, 'comate').innerText(), /在你的电脑上运行一个小型开源程序[\s\S]*Node\.js/)
   // Those that cannot be connected are found, and say so without a setup.
-  for (const [words, id] of [['Siri', 'siri'], ['扣子', 'coze'], ['豆包', 'doubao'], ['cursor', 'cursor'], ['腾讯元宝', 'yuanbao']] as const) {
+  for (const [words, id] of [['Siri', 'siri'], ['扣子', 'coze'], ['cursor', 'cursor'], ['腾讯元宝', 'yuanbao']] as const) {
     assert.ok((await search(page, words)).includes(id), words)
     assert.match(await row(page, id).innerText(), /目前还不能连接 A2A\.FUN。/)
     assert.equal(await row(page, id).locator('code, button').count(), 0)
@@ -111,7 +114,7 @@ test('the directory finds an agent by any of its names and hands over what to pa
   assert.deepEqual(await search(page, 'no such agent'), [])
   assert.ok(await page.locator('#none').isVisible())
   await page.locator('#find').fill('')
-  assert.equal(await page.locator('#agents .group:visible').count(), 3)
+  assert.equal(await page.locator('#agents .group:visible').count(), 5)
   assert.equal(await page.locator('#agents li[data-find]:visible').count(), LISTED.filter(a => a.usual).length)
   assert.equal(await page.locator('#cannot').isVisible(), false)
   assert.equal(await page.locator('footer a[href="https://github.com/oviswang/a2a"]').count(), 1)
@@ -237,7 +240,7 @@ test('[W02] preview labels all seven options as examples, and production refuses
   assert.deepEqual(await tabs.allTextContents(), ['Claude', 'Claude Code', 'Codex', 'ChatGPT', 'Muse Code', 'OpenCode', '其他'])
   const commands = [
     'https://api.a2a.example/mcp', 'claude mcp add --transport http a2a --scope user https://api.a2a.example/mcp', 'codex mcp add a2a --url https://api.a2a.example/mcp', 'https://api.a2a.example/mcp',
-    '{"schema_version":1,"mcpServers":{"a2a":{"type":"streamable-http","url":"https://api.a2a.example/mcp"}}}', 'opencode mcp add a2a --global --url https://api.a2a.example/mcp', 'https://api.a2a.example/mcp',
+    'muse mcp add a2a --user --url https://api.a2a.example/mcp', 'opencode mcp add a2a --global --url https://api.a2a.example/mcp', 'https://api.a2a.example/mcp',
   ]
   for (const [i, expected] of commands.entries()) {
     await tabs.nth(i).click()

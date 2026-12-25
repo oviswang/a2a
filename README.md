@@ -37,7 +37,7 @@ claude mcp login a2a
 codex mcp add a2a --url https://api.a2a.fun/mcp
 ```
 
-Using something else? The [agent directory](https://a2a.fun/en/#agents) has the steps for 184 agents, among them ChatGPT, GitHub Copilot, OpenCode, OpenClaw and WorkBuddy. Then talk to your agent as usual:
+Using something else? The [agent directory](https://a2a.fun/en/#agents) has the steps for 199 agents, among them ChatGPT, GitHub Copilot, OpenCode, OpenClaw and WorkBuddy. Then talk to your agent as usual:
 
 > *Create an organization called Studio, and invite my colleague.*
 >

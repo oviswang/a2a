@@ -48,7 +48,7 @@ const folder = (lang: string): string => (lang === LANGUAGES[0] ? '' : `${lang}/
 const choose = (lang: string): string => (folder(lang) ? `/${folder(lang)}` : `/?lang=${lang}`)
 
 const PLACEHOLDER_HOST = /(^|\.)(example|invalid|test|localhost|local|internal|example\.(com|net|org))$/i
-const PLACEHOLDER_TEXT = /[\w-]\.(example|invalid)(?![\w-])|\bexample\.(com|net|org)\b|\blocalhost\b|\b127\.0\.0\.1\b|\b0\.0\.0\.0\b|\[::1?\]|\{\{|\{(endpoint|when)\b|\{base64:/i
+const PLACEHOLDER_TEXT = /[\w-]\.(example|invalid)(?![\w-])|\bexample\.(com|net|org)\b|\blocalhost\b|\b127\.0\.0\.1\b|\b0\.0\.0\.0\b|\[::1?\]|\{\{|\{(endpoint|register|when)\b|\{base64:/i
 /** The one address on the visitor's own computer that an agent's setup needs. */
 const OWN_COMPUTER = 'http://localhost:8000/sse'
 
@@ -68,7 +68,8 @@ function checkEndpoint(value: string): string {
 const LISTED = ['tested', 'documented', 'bridge']
 /** Found only by the search, which says that they cannot be connected: `waiting` until our service accepts them, `none` until the maker does. */
 const REFUSED = ['waiting', 'none']
-const GROUPS = ['coding', 'personal', 'platform'], WAYS = ['command', 'inside', 'chat', 'file', 'settings']
+/** What a product mainly is for the person who uses it, by its maker's own description. Every one is a text `group-…`, and they are shown in this order. */
+const GROUPS = ['coding', 'personal', 'client', 'builder', 'business'], WAYS = ['command', 'inside', 'chat', 'file', 'settings']
 const THEN = ['opens', 'asks', 'run', 'type', 'press'] as const, NEEDS = ['paid', 'admin', 'us', 'computer', 'node', 'mac', 'windows', 'android', 'self']
 const listed = (a: Agent): boolean => LISTED.includes(a.state)
 /** Whether `path` is a non-empty file under reports/: what we call tested must be on record. */
@@ -141,8 +142,8 @@ const plain = (text: string): string => text.normalize('NFKD').toLowerCase().rep
 
 /** JSON as people write it, with short lists on one line. */
 const written = (s: Snippet, dense = false): string => typeof s === 'string' ? s : dense ? JSON.stringify(s) : JSON.stringify(s, null, 2).replace(/\[[^[\]{}]*\]/g, list => JSON.stringify(JSON.parse(list)).replaceAll('","', '", "'))
-/** `{endpoint%}` is the address inside another address, `{base64:…}` a piece that the maker wants encoded. */
-const filled = (text: string, endpoint: string): string => text.replaceAll('{endpoint%}', () => encodeURIComponent(endpoint)).replaceAll('{endpoint}', () => endpoint)
+/** `{endpoint%}` is the address inside another address, `{register}` where a client registers itself, `{base64:…}` a piece that the maker wants encoded. */
+const filled = (text: string, endpoint: string): string => text.replaceAll('{endpoint%}', () => encodeURIComponent(endpoint)).replaceAll('{endpoint}', () => endpoint).replaceAll('{register}', () => new URL('/oauth/register', endpoint).href)
   .replace(/\{base64:(.*)\}$/, (_, inner: string) => encodeURIComponent(Buffer.from(inner).toString('base64')))
 
 /** Chinese and Japanese set no space between sentences or after a colon. */
@@ -155,6 +156,8 @@ function steps(t: Words, lang: string, endpoint: string | null) {
   const own = (text: string): string => esc(chinese ? text : text.replace(/\s*\([^)]*\p{Script=Han}[^)]*\)/gu, ''))
   const path = (text: string): string => `<bdi class="path" lang="en">${own(text)}</bdi>`
   const how = (a: Agent): string => e(`agent-${a.add}`).replace('{path}', () => path(a.path ?? ''))
+  /** Such a file or box may already hold other servers. */
+  const keep = (a: Agent): string => a.add === 'file' || (a.add === 'settings' && typeof a.snippet === 'object') ? `<p>${e('agent-keep')}</p>` : ''
   const block = (id: string, text: string, label = ''): string => endpoint === null ? ''
     : `${label && `<p class="for" lang="en">${esc(label)}</p>`}<code id="${id}" dir="ltr">${esc(filled(text, endpoint))}</code><button type="button" class="action js" data-copy="${id}">${e('copy')}</button>`
   /** `spot` makes the ids unique when an agent is on the page twice. */
@@ -164,7 +167,7 @@ function steps(t: Words, lang: string, endpoint: string | null) {
   }).join('')
   const all = (a: Agent, spot: string): string => [
     a.link && endpoint !== null ? `<p><a class="open" href="${esc(filled(a.link, endpoint))}" rel="noopener noreferrer" target="_blank">${e('agent-link')}</a></p>` : '',
-    `<p>${how(a)}</p>`, a.state === 'bridge' ? `<p>${e('agent-bridge')}</p>` : '',
+    `<p>${how(a)}</p>`, keep(a), a.state === 'bridge' ? `<p>${e('agent-bridge')}</p>` : '',
     block(`${spot}-add-${a.id}`, written(a.snippet || '{endpoint}'), a.snippetFor), a.older ? block(`${spot}-older-${a.id}`, a.older.snippet, a.older.for) : '', signIn(a, `${spot}-run`),
     a.needs || a.phone ? `<p class="needs">${[...(a.needs ?? []).map(n => `need-${n}`), ...(a.phone ? ['agent-phone'] : [])].map(k => `<span>${e(k)}</span>`).join('')}</p>` : '',
     `<p><a href="${esc(a.docs)}" rel="noopener noreferrer" target="_blank">${e('agent-docs')}</a></p>`,
@@ -179,7 +182,7 @@ function groups(d: Directory, t: Words, lang: string, endpoint: string | null, w
   const head = (a: Agent): string => `<b lang="en">${own(a.name)}</b><span class="mark" lang="en">${own(a.vendor)}</span>`
   const item = (a: Agent): string => `<li id="agent-${a.id}" data-find="${found(a)}"><details name="agent"><summary>${head(a)}</summary><div>\n${all(a, 'dir')}</div></details></li>`
   const parts = GROUPS.map(g => {
-    const of = d.agents.filter(a => a.group === g && listed(a)), shown = whole ? of : of.filter(a => a.usual), rest = of.length - shown.length
+    const of = d.agents.filter(a => a.group === g && listed(a)).sort((a, b) => Number(!!b.usual) - Number(!!a.usual)), shown = whole ? of : of.filter(a => a.usual), rest = of.length - shown.length
     return `<section class="group" id="${g}"><h3>${e(`group-${g}`)}<span>${of.length}</span></h3><ul>\n${shown.map(item).join('\n')}\n</ul>${rest ? `<a class="more" href="/${place}agents/#${g}">${e('agents-more').replace('{count}', String(rest))}</a>` : ''}</section>`
   })
   if (whole) parts.push(`<ul id="cannot" hidden>\n${d.agents.filter(a => !listed(a)).map(a => `<li id="agent-${a.id}" data-find="${found(a)}">${head(a)}<p>${e('agent-cannot')}</p></li>`).join('\n')}\n</ul>`)
