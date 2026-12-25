@@ -4,17 +4,17 @@
  * made-up organizations and scripted clients. Prints Markdown for reports/load.md. Removes everything it started. Needs Linux; the limits
  * need root and cgroup v1, and without them it says that there were none. It never calls an address that is not this machine.
  */
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { createHash, createHmac, randomBytes } from 'node:crypto'
-import { accessSync, appendFileSync, chmodSync, constants, mkdirSync, mkdtempSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer, type AddressInfo } from 'node:net'
+import { accessSync, chmodSync, constants, mkdirSync, mkdtempSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { availableParallelism, cpus, loadavg, totalmem } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
 import { signature } from '#domain/receipts.ts'
-import { visitors, type Tokens } from '#service/testing.ts'
+import { session as contextOf, visitors, type Tokens } from '#service/testing.ts'
 import { complete, LICENSE } from '../tests/complete.ts'
+import { freePort, ROOT, runService, settings } from './local-service.ts'
 import { migrate } from './migrate.ts'
 import { serviceLogin } from './service-login.ts'
 import { CONNECTOR, fill, PERSON, TASK, type Size } from './synthetic.ts'
@@ -64,16 +64,14 @@ class Rig {
   readonly folder = mkdtempSync('/tmp/a2a-load-')
   readonly plan: typeof PLANS[keyof typeof PLANS]
   readonly service?: Cage; readonly database?: Cage
-  readonly #key = randomBytes(24).toString('hex'); readonly #jwks: string
+  readonly #key = randomBytes(24).toString('hex'); #settings: Record<string, string> = {}
   origin = ''; admin = ''; login = ''
-  #child: ChildProcess | undefined; #sql: pg.Client | undefined; #address = 0
+  #stop: (() => Promise<void>) | undefined; #sql: pg.Client | undefined; #address = 0
   clients: Client[] = []; owners: Client[] = []
   constructor(plan: typeof PLANS[keyof typeof PLANS]) {
     this.plan = plan; chmodSync(this.folder, 0o711)
     if (Cage.possible()) { this.service = new Cage('service').open(); this.database = new Cage('database').open() }
-    this.#jwks = execFileSync(process.execPath, [fileURLToPath(new URL('./make-jwks.ts', import.meta.url))], { encoding: 'utf8' })
   }
-  static async port(): Promise<number> { const s = createServer().listen(0, '127.0.0.1'); await new Promise((r) => s.on('listening', r)); const { port } = s.address() as AddressInfo; await new Promise((r) => s.close(r)); return port }
   #postgres(what: 'start' | 'stop') {
     return execFileSync('sh', ['-c', `${what === 'start' ? this.database?.enter ?? '' : ''}exec bash "$0" ${what}`, fileURLToPath(new URL('./pg-local.sh', import.meta.url))], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
       env: { ...process.env, A2A_PG_DIR: join(this.folder, 'pg'), A2A_PG_PORT: String(this.#pgPort), A2A_PG_PASSWORD: this.#key, A2A_PG_OPTIONS: `-c fsync=on -c shared_buffers=${this.plan.buffers} -c max_connections=100` } }).trim()
@@ -82,22 +80,17 @@ class Rig {
   async sql(q: string, params: unknown[] = []): Promise<any[]> { if (!this.#sql) { this.#sql = new pg.Client({ connectionString: this.admin, application_name: 'load-test' }); this.#sql.on('error', () => {}); await this.#sql.connect() } return (await this.#sql.query(q, params)).rows }
   /** Filled at full speed; the limits come after. */
   async prepare(): Promise<void> {
-    this.#pgPort = await Rig.port(); const server = onlyHere(this.#postgres('start')), u = new URL(server); u.password = this.#key
+    this.#pgPort = await freePort(); const server = onlyHere(this.#postgres('start')), u = new URL(server); u.password = this.#key
     const c = new pg.Client({ connectionString: u.href }); await c.connect(); await c.query('CREATE DATABASE load'); await c.end()
     u.pathname = '/load'; this.admin = u.href; await migrate(this.admin, 'up'); this.login = await serviceLogin(this.admin)
     await this.sql('SELECT 1'); for (const s of SIZES) await fill(this.#sql!, s)
     await this.sql('VACUUM ANALYZE'); this.database?.limit(this.plan.cpu, this.plan.mb); this.service?.limit(SERVICE.cpu, SERVICE.mb)
   }
   async start(): Promise<void> {
-    this.origin ||= onlyHere(`http://127.0.0.1:${await Rig.port()}`); const { port } = new URL(this.origin)      // tokens are made out to this address
-    // What production sets, but for the sign-in: that is a stand-in on this machine, so no identity provider is asked.
-    this.#child = spawn('sh', ['-c', `${this.service?.enter ?? ''}exec "$0" apps/service/main.ts`, process.execPath], { cwd: fileURLToPath(new URL('..', import.meta.url)), stdio: ['ignore', 'pipe', 'pipe'],
-      env: { PATH: process.env['PATH'], PORT: port, APP_ORIGIN: this.origin, DATABASE_URL: this.login, DEV_LOGIN: '1', TRUST_PROXY_HOPS: '1', ORG_STORAGE_MB: '100', OBJECT_STORE: `file://${this.folder}/objects`, CONNECTOR_MASTER_KEY: this.#key, COOKIE_KEYS: this.#key, OAUTH_JWKS: this.#jwks } })
-    for (const o of [this.#child.stdout!, this.#child.stderr!]) o.on('data', (d) => appendFileSync(join(this.folder, 'service.log'), d))
-    for (let i = 0; i < 600; i++) { try { if ((await fetch(`${this.origin}/readyz`)).ok) return } catch { /* not yet */ } await sleep(50) }
-    throw new Error(`the service did not start: ${readFileSync(join(this.folder, 'service.log'), 'utf8').slice(-500)}`)
+    if (!this.origin) { this.origin = onlyHere(`http://127.0.0.1:${await freePort()}`); this.#settings = { ...settings(this.origin, this.folder, this.#key), DATABASE_URL: this.login } }      // tokens are made out to this address
+    this.#stop = await runService(this.#settings, this.folder, ROOT, this.service?.enter)
   }
-  async stop(): Promise<void> { const c = this.#child; this.#child = undefined; if (c && c.exitCode === null) { c.kill('SIGTERM'); await new Promise((r) => c.on('exit', r)) } }
+  async stop(): Promise<void> { const stop = this.#stop; this.#stop = undefined; await stop?.() }
   /** Both programs again, with nothing in their memory. The system's file cache stays, which a real restart on another machine would lose too. */
   async restart(): Promise<void> { await this.stop(); await this.#sql?.end().catch(() => {}); this.#sql = undefined; this.#postgres('stop'); this.#postgres('start'); await this.start() }
   async close(): Promise<void> { await this.stop().catch(() => {}); await this.#sql?.end().catch(() => {}); try { this.#postgres('stop') } catch { /* it never started */ } await this.service?.close(); await this.database?.close(); rmSync(this.folder, { recursive: true, force: true }) }
@@ -107,9 +100,7 @@ class Rig {
   async signIn(org: string, who: string, session = false): Promise<Client> {
     const person = this.person(), tokens = await person.authorize({ user: who, clientName: 'Codex', ...(session ? { scope: 'a2a a2a:session' } : { singleOrg: org }) }), c: Client = { org, who, person, tokens, at: Date.now() }
     if (!session) return c
-    const verifier = randomBytes(32).toString('base64url'), asked = await this.op(c, 'select_org', { org_id: org, challenge: createHash('sha256').update(verifier).digest('base64url') }), binding_id = new URL(asked.approve_url).pathname.split('/').at(-1)!
-    await person.approvePage(who, asked.approve_url); await this.op(c, 'redeem_context', { binding_id, verifier })
-    return { ...c, handle: createHash('sha256').update(`a2a-context:${binding_id}:${verifier}`).digest('base64url') }
+    return { ...c, handle: await contextOf(person, who, tokens.accessToken, org) }
   }
   async op(c: Client, name: string, input: Record<string, unknown>, intent?: string): Promise<any> {
     if (Date.now() - c.at > 10 * 60_000) { c.at = Date.now(); const t = await c.person.token({ grant_type: 'refresh_token', refresh_token: c.tokens.refreshToken, client_id: c.tokens.clientId }); c.tokens = { ...c.tokens, accessToken: t.body['access_token'], refreshToken: t.body['refresh_token'] } }
@@ -204,8 +195,8 @@ async function main(args: string[]): Promise<void> {
 
     const large = rig.clients.filter((c) => c.org === 'large'), cold: string[] = []
     await rig.restart(); for (const c of [...rig.clients, ...rig.owners]) c.person = rig.person()
-    for (const k of READS) { const first: Seen[] = [], then: Seen[] = []; await rig.timed(k, large[0]!, roll, first); for (let i = 0; i < 20; i++) await rig.timed(k, large[i % large.length]!, roll, then); if ([...first, ...then].some((x) => x.error)) throw new Error(`${k}: ${[...first, ...then].find((x) => x.error)!.error}`); const t = times(then, [k]); cold.push(`| ${k} | ${ms(first[0]!.ms)} | ${ms(percentile(t, 0.5))} | ${ms(percentile(t, 0.95))} |`) }
-    say(`重启后第一次与随后 20 次（最大的组织，一次一个请求，毫秒）：\n\n| | 第一次 | P50 | P95 |\n|---|---|---|---|\n${cold.join('\n')}\n`)
+    for (const k of READS) { const first: Seen[] = [], then: Seen[] = []; await rig.timed(k, large[0]!, roll, first); const from = Date.now(); for (let i = 0; i < 3 || (i < 20 && Date.now() - from < 45_000); i++) await rig.timed(k, large[i % large.length]!, roll, then); if ([...first, ...then].some((x) => x.error)) throw new Error(`${k}: ${[...first, ...then].find((x) => x.error)!.error}`); const t = times(then, [k]); cold.push(`| ${k} | ${ms(first[0]!.ms)} | ${ms(percentile(t, 0.5))} | ${ms(percentile(t, 0.95))} | ${t.length} |`) }
+    say(`重启后第一次与随后最多 20 次（最大的组织，一次一个请求，毫秒）：\n\n| | 第一次 | 随后 P50 | P95 | 次数 |\n|---|---|---|---|---|\n${cold.join('\n')}\n`)
 
     const done: Step[] = []
     for (const n of steps) { const s = await watched(rig, `${n} 个并发`, seconds, busy(rig, n, roll)); done.push(s); if (!holds(s.seen)) break; await settle(rig) }

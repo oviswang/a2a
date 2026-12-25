@@ -122,3 +122,12 @@ export function visitors(origin: string, resource = `${origin}/mcp`, extra: Reco
   }
   return { origin, browser, register, consent, authorize, approvePage, token, http }
 }
+
+/** What the companion does for a client that may work in several organizations: the person approves one on the bind page, and the result goes into the a2a-context header. */
+export async function session(at: ReturnType<typeof visitors>, user: string, accessToken: string, org: string): Promise<string> {
+  const verifier = randomBytes(32).toString('base64url'), digest = (x: string) => createHash('sha256').update(x).digest('base64url')
+  const ask = async (op: string, input: Record<string, unknown>) => { const r = await at.http(accessToken, op, { input }); if (r.status !== 200) throw new Error(`${op}: ${r.status} ${r.body['code'] ?? ''}`); return r.body['data'] }
+  const { approve_url } = await ask('select_org', { org_id: org, challenge: digest(verifier) }), binding_id = new URL(approve_url).pathname.split('/').at(-1)!
+  await at.approvePage(user, approve_url); await ask('redeem_context', { binding_id, verifier })
+  return digest(`a2a-context:${binding_id}:${verifier}`)
+}

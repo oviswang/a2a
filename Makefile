@@ -1,4 +1,4 @@
-.PHONY: dev migrate seed-demo test test-isolation test-clients verify-export rollback-demo backup-demo typecheck acceptance check-deps site
+.PHONY: dev migrate seed-demo test test-isolation test-clients verify-export rollback-demo backup-demo load-test typecheck acceptance check-deps site
 DB = $${DATABASE_URL:-$$(bash scripts/pg-local.sh start)}
 
 dev: ## Local service with demo people, on http://127.0.0.1:8787
@@ -23,8 +23,11 @@ verify-export:
 	python3 -B reference/acceptance/verify_export.py reference/fixtures/studio-export.zip studio
 rollback-demo:
 	node scripts/rollback-demo.ts
+	node scripts/withdrawn-demo.ts
 backup-demo:
 	node scripts/backup-demo.ts
+load-test: ## One local instance held to Render's size, about 20 minutes; prints what reports/load.md is made of
+	node scripts/load-test.ts
 acceptance: ## Runs everything and appends the result to reports/acceptance.csv
 	node scripts/acceptance.ts
 site:

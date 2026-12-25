@@ -251,3 +251,18 @@ test('028 applies to a database in use, closes its table to other organizations,
   const db = new Db(url, 2); try { for (const [org, n] of [['studio', 1], ['guild', 0]] as const) assert.equal((await db.tx({ user: 'user_mei', org }, (tx) => tx.one('SELECT count(*)::int AS n FROM restorations')))!['n'], n) } finally { await db.close() }
   await migrate(url, 'down', later); assert.deepEqual(await readState(url), before); await migrate(url, 'up')
 })
+
+test('going back before 022 or 023 opens nothing that was closed: a pause for checking stops it, and a resource whose own license ended is suspended', async () => {
+  const url = await backup(), names = (await query(url, 'SELECT name FROM schema_migrations')).map((r) => r['name'] as string), from = (n: string) => names.filter((x) => x >= n).length
+  await query(url, `INSERT INTO licenses(org_id,license_id,label,purposes,can_read,can_modify,can_download,can_export,valid_from,status,created_by) SELECT org_id,l,l,purposes,true,true,true,true,'2026-01-01',CASE l WHEN 'ended' THEN 'revoked' ELSE 'active' END,created_by FROM licenses, unnest('{ended,goes-on}'::text[]) l WHERE org_id='studio'`)
+  for (const own of ['ended', 'goes-on']) await query(url, `INSERT INTO assets(org_id,asset_id,kind,maintainer_id) VALUES ('studio','voice-${own}','resource','user_mei');
+    INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,export_allowed,payload,digest,applicability,status,verified_at) SELECT org_id,'voice-${own}',1,'resource','声音','user_lin','lin','org',license_id,license_id,true,'${JSON.stringify(complete.resource.payload)}','d',applicability,'verified',now() FROM asset_versions WHERE org_id='studio' AND asset_id='skill' AND revision=1;
+    INSERT INTO asset_details(org_id,asset_id,revision,details) VALUES ('studio','voice-${own}',1,'${JSON.stringify({ ...complete.resource.details, rights_ref: own })}')`)
+  const readable = async () => { const db = new Db(url, 1); try { return (await db.tx({ user: 'user_zhou', org: 'studio' }, (tx) => tx.rows(`SELECT asset_id FROM asset_access('user_zhou',true,now()) WHERE can_read AND asset_id LIKE 'voice-%'`))).map((r) => r['asset_id']) } finally { await db.close() } }
+  assert.deepEqual(await readable(), ['voice-goes-on'])
+  await migrate(url, 'down', from('023')); assert.deepEqual(await readable(), ['voice-goes-on'])
+  await query(url, `UPDATE orgs SET access_paused=true WHERE id='studio'`)
+  await assert.rejects(migrate(url, 'down', 1), /down 022_access_pause: members and rights of studio are still being checked/)
+  await query(url, `UPDATE orgs SET access_paused=false`); assert.deepEqual(await migrate(url, 'down', 1), ['022_access_pause'])
+  await migrate(url, 'up'); assert.deepEqual(await readable(), ['voice-goes-on'])
+})

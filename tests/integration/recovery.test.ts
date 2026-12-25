@@ -149,3 +149,9 @@ test('a copy that cannot be restored, or is not what production is, is reported 
   instead(`"$(ls /usr/lib/postgresql/*/bin/pg_restore | sort -V | tail -1)" "$@" && psql -qc "UPDATE licenses SET status='active'; DROP POLICY org_scope ON feedback; CREATE POLICY org_scope ON feedback USING (true)"`)
   const other = rehearse(); assert.equal(await other.ended, 1, other.said()); assert.match(other.said(), /✗ .*逐行内容相同.*：licenses/); assert.match(other.said(), /✗ 撤销、停用、有效版本/); assert.match(other.said(), /✗ 行级隔离、函数和服务的权限相同/); assert.match(other.said(), /有 3 项没有通过/); await nothingLeft()
 })
+
+test('access taken away before a rollback or a restore stays away: the release in production, older tables and an older backup, over HTTP', { timeout: 110_000 }, async () => {
+  const run = spawn(process.execPath, ['scripts/withdrawn-demo.ts'], { cwd: root, env: { ...process.env, TEST_DATABASE_URL: adminUrl }, stdio: ['ignore', 'pipe', 'pipe'] }); let out = '', err = ''
+  run.stdout.on('data', (d) => { out += d }); run.stderr.on('data', (d) => { err += d })
+  assert.equal(await new Promise((r) => run.on('exit', r)), 0, err.slice(-2000)); assert.equal(out.match(/^✓/gm)?.length, 9, out)
+})
