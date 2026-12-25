@@ -210,7 +210,7 @@ dialog form button { font-size: 1.7rem; line-height: 1; min-width: 44px; min-hei
 dialog p, dialog li { margin: 14px 0; color: #ddd; overflow-wrap: anywhere }
 dialog :is(ol, ul) { margin: 0; padding-inline-start: 1.25em }
 dialog li::marker { color: var(--lime) }
-dialog a:not(.open) { color: var(--lime); text-decoration: underline; text-underline-offset: 4px }
+:is(dialog, #join) a:not(.open) { color: var(--lime); text-decoration: underline; text-underline-offset: 4px }
 .links { display: flex; flex-wrap: wrap; gap: 10px 24px; margin-top: 20px }
 .try { margin: 18px 0; padding: 2px 18px 18px; background: #2a2d27; border-radius: 12px }
 .try q { display: block; margin-bottom: 14px; color: #fafaf6; font-weight: 600 }
