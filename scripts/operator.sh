@@ -68,7 +68,9 @@ case "${1:-}" in
     # For a phone keyboard without these keys: typed in a second window, pressed in the one Claude Code runs in.
     case "$1" in up) key=Up;; down) key=Down;; left) key=Left;; right) key=Right;; enter) key=Enter;; esc) key=Escape;; esac
     tmux -L a2a send-keys -t claude "$key" 2>/dev/null || { echo "Claude Code 没有在运行。请先运行：bash scripts/operator.sh claude"; exit 1; }
-    echo "已按下 $1。请回到 Claude Code 的窗口查看。" ;;
+    # Show where that led, so that nobody has to guess whether a key counted, or press it twice.
+    sleep 0.6; echo "已按下 $1。Claude Code 现在的画面："; echo
+    tmux -L a2a capture-pane -p -t claude 2>/dev/null | grep -v '^[[:space:]]*$' | tail -n 16 || echo "（Claude Code 已退出）" ;;
   claude)
     unset TMUX                                                     # Cloud Shell may already be inside one of its own
     # Still running, for example after the browser was closed: go back to it.
