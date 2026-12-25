@@ -18,6 +18,7 @@ const DISPUTED: Aside = { reason: 'review_contested', notice: '它或它依赖�
 
 /** Of these versions, as `id@revision`, the ones that something was found against, in them or in what they require. Given an environment, only what was found there or for every environment. */
 export async function suspect(ctx: Ctx, assets: { id: string; revision: number }[], envId: string | null = null): Promise<{ id: string; revision: number }[]> {
+  if (!assets.length) return []
   const needs = await ctx.tx.rows(`WITH RECURSIVE need(ref,type,id,revision) AS (SELECT i||'@'||r,'asset',i,r FROM unnest($1::text[],$2::int[]) AS n(i,r)
       UNION SELECT n.ref,l.dst_type,l.dst_id,l.dst_rev FROM need n JOIN links l ON l.org_id=app_org() AND l.src_type=n.type AND l.src_id=n.id AND l.src_rev=n.revision AND l.requirement='required')
     SELECT n.*, EXISTS (SELECT 1 FROM issues i WHERE i.org_id=app_org() AND i.target_type=n.type AND i.target_id=n.id AND i.target_rev=n.revision AND i.severity='critical' AND i.status<>'closed' AND i.confirmed_at IS NOT NULL AND ($3::text IS NULL OR i.env_id IN ('*',$3))) AS critical FROM need n`, [assets.map((a) => a.id), assets.map((a) => a.revision), envId])

@@ -110,6 +110,8 @@ export const MESSAGES: Record<string, string> = {
   // W1
   // W2
   // W3
+  '先看 task_kinds_in_use：如果其中一个就是同一类工作，请改用它重新预览，再把地址交给本人。': 'Look at task_kinds_in_use first: if one of them means this same kind of work, preview again with it before you give the person the address.',
+  '请先把任务类型改成短代码，否则同事的智能体找不到。': "Make the task kind a short code first, or colleagues' agents will not find this.",
   // W4
   // W5
   // W6

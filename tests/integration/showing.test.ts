@@ -213,7 +213,7 @@ test('suggestions: capitals do not matter, what is too long is named, and withou
   await put(w, 'long', { title: '很长的方法', payload: { ...complete.skill.payload, steps: '逐条核对。'.repeat(300) }, at: '2026-12-20' }); await put(w, 'short')
   await put(w, 'dead', { payload: { ...complete.skill.payload, steps: '逐条核对。'.repeat(300) } }); await needs(w, 'dead@1', await put(w, 'off', { status: 'suspended' }))
   const got = await suggest(zhou, { task_kind: 'SHOW_check', language: 'zh', market: 'DEMO' })
-  assert.deepEqual([got.cards.map((c: any) => c.ref), got.reduced_by_budget, got.omitted.map((o: any) => [o.ref, o.title, o.est_tokens > 1200]), got.known_task_kinds], [['short@1'], true, [['long@1', '很长的方法', true]], undefined])
+  assert.deepEqual([got.cards.map((c: any) => c.ref), got.reduced_by_budget, got.omitted.map((o: any) => [o.ref, o.title, o.est_tokens > 1200]), got.known_task_kinds], [['short@1'], true, [['long@1', '很长的方法', true]], ['subtitle_check']], 'and the name that shares a word, which holds methods on none of the cards')
   assert.equal((await zhou.call('search_assets', { task_kind: 'show_check', language: 'zh' })).items.length, 3)
   const none = await suggest(zhou, { task_kind: 'show_checking' })
   assert.deepEqual([none.cards, none.known_task_kinds, none.omitted], [[], ['subtitle_check', 'show_check'], undefined])

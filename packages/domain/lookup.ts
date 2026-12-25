@@ -14,13 +14,12 @@ export async function mayActAlone(ctx: Ctx, what: keyof typeof QUIET): Promise<v
   if (!(await ctx.tx.one('SELECT auto_suggest FROM orgs WHERE id=$1', [ctx.org.id]))!['auto_suggest']) fail('PRECONDITION', `这个组织没有开启自动查找。只有组织的所有者可以在 ${page} 开启。${QUIET[what]}`, { missing: 'organization', switch_on_at: page })
 }
 /** Two spellings of one task: capitals, spaces, hyphens, dots and underscores do not matter. */
-const plain = (s: string): string => s.toLowerCase().trim().replace(/[\s_.-]+/g, '_')
+export const plain = (s: string): string => s.toLowerCase().trim().replace(/[\s_.-]+/g, '_')
+/** Every name of a task in use in the organization, also in what this person may not see: to compare with, never to be told. */
+export const taskNames = async (ctx: Ctx): Promise<string[]> => (await ctx.tx.rows(`SELECT t.name FROM asset_versions v CROSS JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(v.applicability->'task_kinds')='array' THEN v.applicability->'task_kinds' ELSE '[]' END) AS t(name) WHERE v.org_id=app_org()
+    UNION SELECT task_scope FROM defaults WHERE org_id=app_org() UNION SELECT task_scope FROM adaptation_state WHERE org_id=app_org()`)).map((r) => r['name'])
 /**
- * Every name in use here for the task that was asked for, the asked one first. All of them count, so that a stop recorded
+ * Those of these names that mean the task that was asked for, the asked one first. All of them count, so that a stop recorded
  * under one spelling also holds for a method that is filed under another.
  */
-export async function sameTask(ctx: Ctx, asked: string): Promise<string[]> {
-  const used = await ctx.tx.rows(`SELECT t.name FROM asset_versions v CROSS JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(v.applicability->'task_kinds')='array' THEN v.applicability->'task_kinds' ELSE '[]' END) AS t(name) WHERE v.org_id=app_org()
-    UNION SELECT task_scope FROM defaults WHERE org_id=app_org() UNION SELECT task_scope FROM adaptation_state WHERE org_id=app_org()`)
-  return [...new Set([asked.toLowerCase(), ...used.map((r) => r['name'] as string).filter((n) => plain(n) === plain(asked))])]
-}
+export const sameTask = (used: string[], asked: string): string[] => [...new Set([asked.toLowerCase(), ...used.filter((n) => plain(n) === plain(asked))])]

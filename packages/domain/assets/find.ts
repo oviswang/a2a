@@ -5,7 +5,7 @@ import { fail, notFound } from '#core/errors.ts'
 import { beijing, canonical, formatRef } from '#core/util.ts'
 import { CODE, KINDS } from '#contracts/kinds.ts'
 import { accessParams, authorHidden, isKeeper, lacking, maintainerOf, needing, outdated, refusesPurpose, requiredClosure, requiredClosures, type Node } from '../access.ts'
-import { mayActAlone, sameTask } from '../lookup.ts'
+import { mayActAlone, sameTask, taskNames } from '../lookup.ts'
 import { NO_LONGER, newsInPassing, sayStopped } from '../attention.ts'
 import { nodeRef } from '../capabilities/graph.ts'
 import { opinionsFor } from '../capabilities/reviews.ts'
@@ -15,7 +15,7 @@ import { capabilityStates, contested, UNLEAKED, type Status } from '../capabilit
 import { onlyByStandard, STANDARD, STANDARD_NAME } from '../capabilities/standard.ts'
 import { gatesOf, workflowUse } from '../business/checkpoints.ts'
 import { skillMd } from './skill-md.ts'
-import { FOLD, FOUND, PIECES, asked, scores, type Hit } from './rank.ts'
+import { FOLD, FOUND, PIECES, asked, nearest, scores, type Hit } from './rank.ts'
 import { LATER, REF, array, bodyFor, bodyOf, catalogueOnly, holdsBack, contractOf, fixedRef, input, nothingUsable, openConflicts, readCursor, readable, refOf, text, writeCursor, type Obj, type Version } from './common.ts'
 
 /** Whole words where a language writes spaces, overlapping pieces elsewhere. */
@@ -70,6 +70,7 @@ const HOLDS = `lower(v.applicability::text)::jsonb`          // names count the 
 
 /** Marks the versions whose own independent review was overruled or is disputed. It no longer counts as one. */
 async function weigh(ctx: Ctx, rows: Row[]): Promise<void> {
+  if (!rows.length) return
   const doubted = await contested(ctx.tx, rows.map((v) => ({ type: 'asset', ...idOf(v) })))
   for (const v of rows) if (doubted.has(`asset:${refOf(v)}`)) { v['reviewed'] = false; v['contested'] = true }
 }
@@ -150,8 +151,8 @@ const search = defineOp<Search, unknown>({
   handler: async (ctx, i) => {
     const { cursor, limit = 20, ...query } = i, ref = i.ref === undefined ? null : fixedRef(i.ref), after = readCursor(ctx, query, cursor, 6) as Place | null
     const wordings = [...(i.query === undefined ? [] : [i.query]), ...(i.also ?? [])], q = asked(wordings)
-    const tasks = i.task_kind === undefined ? null : await sameTask(ctx, i.task_kind), env = await inEnvironment(ctx, states(ctx), i.env_id, tasks)
-    const found = async <T extends { items: unknown[] }>(out: T): Promise<T> => { await ctx.audit('asset.searched', null, { count: out.items.length }); return { ...out, ...(out.items.length || cursor ? {} : { ...await taskKinds(ctx), ...(await nothingUsable(ctx) ? { notice: '这里还没有你可以使用的方法。' } : {}) }), ...await newsInPassing(ctx) } }      // how many, never what was asked
+    const tasks = i.task_kind === undefined ? null : sameTask(await taskNames(ctx), i.task_kind), env = await inEnvironment(ctx, states(ctx), i.env_id, tasks)
+    const found = async <T extends { items: unknown[] }>(out: T): Promise<T> => { await ctx.audit('asset.searched', null, { count: out.items.length }); return { ...out, ...(out.items.length || cursor ? {} : { ...await taskKinds(ctx, [...(i.task_kind === undefined ? [] : [i.task_kind]), ...wordings]), ...(await nothingUsable(ctx) ? { notice: '这里还没有你可以使用的方法。' } : {}) }), ...await newsInPassing(ctx) } }      // how many, never what was asked
     if (wordings.length && !q.terms.length) return found({ items: [] })
     // Per asset the matching revision verified in this environment, else the newest one in force. A reviewer looking for candidates always gets the newest.
     const seen = await ctx.tx.rows(
@@ -279,7 +280,7 @@ const download = defineOp<{ ref: string; format?: 'json' | 'skill_md' }, unknown
   },
 })
 
-const MAX_CARDS = 3, MAX_OMITTED = 3, MAX_NAMES = 20, BUDGET = 1200
+const MAX_CARDS = 3, MAX_OMITTED = 3, MAX_NAMES = 20, MAX_NEAR = 5, BUDGET = 1200
 interface Suggest { task_kind: string; language?: string; market?: string; env_id?: string; purpose?: string; budget_tokens?: number; in_progress_ref?: string; explicit?: boolean }
 const suggest = defineOp<Suggest, unknown>({
   name: 'suggest_assets', title: '推荐适合当前任务的版本', scope: 'org', write: false,
@@ -291,7 +292,7 @@ const suggest = defineOp<Suggest, unknown>({
   }, ['task_kind']),
   handler: async (ctx, i) => {
     if (!i.explicit) await mayActAlone(ctx, 'lookup')
-    const tasks = await sameTask(ctx, i.task_kind), known = states(ctx), env = await inEnvironment(ctx, known, i.env_id, tasks)
+    const used = await taskNames(ctx), tasks = sameTask(used, i.task_kind), known = states(ctx), env = await inEnvironment(ctx, known, i.env_id, tasks)
     // zh_CN is zh-CN, and a method for the language holds for its regions.
     const spoken = i.language === undefined ? null : lower(i.language).trim().replaceAll('_', '-'), languages = spoken === null ? null : [spoken, spoken.replaceAll('-', '_'), spoken.split('-')[0]!]
     // Order: permission, license, purpose, environment, verified state, fit, latest verification, stable id.
@@ -374,9 +375,14 @@ const suggest = defineOp<Suggest, unknown>({
     const nothing = async (): Promise<Obj> => {
       const others = rows.length || !(languages || i.market || i.purpose) ? [] : await fitting(null, null, null), short = await lacking(ctx, others.map(idOf)), aside = await doubtful(ctx, others.map(idOf), i.env_id ?? null)
       const there = others.filter((v) => !short.has(refOf(v)) && !aside.has(refOf(v)))
-      return there.length ? { not_matched: notMatched(there, languages, i) } : taskKinds(ctx)
+      return there.length ? { not_matched: notMatched(there, languages, i) } : taskKinds(ctx, [i.task_kind])
     }
-    return { cards, budget_tokens: i.budget_tokens ?? BUDGET, reduced_by_budget: reduced, ...(omitted.length ? { omitted } : {}), ...(wide ? { too_wide: wide } : cards.length || omitted.length ? {} : await nothing()), ...(current ? { in_progress: current } : {}),
+    // A method for the same work may stand under a name close to this one. Asked of the names first: most of the time there is none, and that costs nothing.
+    const same = new Set(tasks.map(lower)), near = cards.length && !wide ? nearest([i.task_kind], [...new Set(used.map(lower))].filter((k) => !same.has(k))).near : [], close = { known_task_kinds: [] as string[] }
+    if (near.length) close.known_task_kinds = (await kindsInUse(ctx, [i.task_kind], near, new Set([...cards.map((c) => fixedRef(c['ref']).id), ...(i.in_progress_ref === undefined ? [] : [fixedRef(i.in_progress_ref).id])]))).filter((k) => CODE.test(k)).slice(0, MAX_NEAR)
+    while (close.known_task_kinds.length && estimateTokens(JSON.stringify(close)) > left) close.known_task_kinds.pop()
+    if (close.known_task_kinds.length) left -= estimateTokens(JSON.stringify(close))
+    return { cards, budget_tokens: i.budget_tokens ?? BUDGET, reduced_by_budget: reduced, ...(omitted.length ? { omitted } : {}), ...(close.known_task_kinds.length ? close : {}), ...(wide ? { too_wide: wide } : cards.length || omitted.length ? {} : await nothing()), ...(current ? { in_progress: current } : {}),
       ...await newsInPassing(ctx, (news) => estimateTokens(JSON.stringify(news)) <= left) }      // counted like the cards, and never in place of one
   },
 })
@@ -407,7 +413,7 @@ async function tooWide(ctx: Ctx, rows: Row[], tasks: string[]): Promise<{ task_k
   // How common each kind is takes a look at everything this person may use, so it is only asked where it can matter.
   const others = of.map((v) => kindsOf(v).filter((k) => k !== '*' && !asks.has(k)))
   if (!others.some((k) => k.length)) return { task_kinds: [] }
-  const used = await kindCounts(ctx), width = Math.max(...used.filter((k) => asks.has(k.name)).map((k) => k.n), 0), finer = new Map(used.filter((k) => !asks.has(k.name) && k.n < width).map((k) => [k.name, k.n]))
+  const used = await kindsHeld(ctx), width = Math.max(...used.filter((k) => asks.has(k.name)).map((k) => k.n), 0), finer = new Map(used.filter((k) => !asks.has(k.name) && k.n < width).map((k) => [k.name, k.n]))
   const narrow = others.map((ks) => ks.filter((k) => finer.has(k)))
   if (join((a, b) => narrow[a]!.some((k) => narrow[b]!.includes(k)))) return null
   return { task_kinds: [...new Set(narrow.flat())].filter((k) => CODE.test(k)).sort((a, b) => finer.get(b)! - finer.get(a)! || (a < b ? -1 : 1)).slice(0, MAX_NAMES) }
@@ -415,13 +421,24 @@ async function tooWide(ctx: Ctx, rows: Row[], tasks: string[]): Promise<{ task_k
 /** Which part of its words the shorter name has to share with the other one. */
 const ALIKE = 0.25
 
-/** The names tasks are filed under in what this person may use now, most common first. */
-const kindCounts = async (ctx: Ctx): Promise<{ name: string; n: number }[]> => await ctx.tx.rows(`SELECT lower(t.name) AS name, count(*)::int AS n FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision
+/** The names tasks are filed under in what this person may use now, most common first, with the versions. `only`: no others than these. */
+const kindsHeld = async (ctx: Ctx, only: string[] | null = null): Promise<{ name: string; n: number; refs: string[] }[]> => await ctx.tx.rows(`SELECT lower(t.name) AS name, count(*)::int AS n, array_agg(DISTINCT v.asset_id||'@'||v.revision) AS refs FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision
       CROSS JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(v.applicability->'task_kinds')='array' THEN v.applicability->'task_kinds' ELSE '[]' END) AS t(name)
-    WHERE a.usable AND v.provenance='recorded' AND t.name<>'*' GROUP BY 1 ORDER BY count(*) DESC, 1`, accessParams(ctx)) as { name: string; n: number }[]
+    WHERE a.usable AND NOT ${NEWER_STOPPED} AND v.provenance='recorded' AND t.name<>'*' AND ($4::text[] IS NULL OR lower(t.name)=ANY($4)) GROUP BY 1 ORDER BY count(*) DESC, 1`, [...accessParams(ctx), only]) as { name: string; n: number; refs: string[] }[]
+/**
+ * The names under which this person finds a method that may be used now: those that share a word with what was said come first, then the most common. The one source for whoever is
+ * told such names. `only`: no others than these. `shown`: assets the answer holds already, which are no reason to name anything.
+ */
+export async function kindsInUse(ctx: Ctx, said: string[], only: string[] | null = null, shown: ReadonlySet<string> = new Set()): Promise<string[]> {
+  const held = (await kindsHeld(ctx, only)).map((k) => ({ name: k.name, refs: k.refs.filter((ref) => !shown.has(fixedRef(ref).id)) })), all = [...new Set(held.flatMap((k) => k.refs))].map(fixedRef)
+  const short = await lacking(ctx, all), doubted = await doubtful(ctx, all.filter((n) => !short.has(formatRef(n.id, n.revision)))), { near, rest } = nearest(said, held.filter((k) => k.refs.some((ref) => !short.has(ref) && !doubted.has(ref))).map((k) => k.name))
+  return [...near, ...rest]
+}
+/** Only short codes are passed on, see MAX_NAMES. */
+export const codes = (names: string[]): string[] => names.filter((k) => CODE.test(k)).slice(0, MAX_NAMES)
 /** Those that agents are not told are only counted. */
-async function taskKinds(ctx: Ctx): Promise<Obj> {
-  const names = (await kindCounts(ctx)).map((r) => r.name), known = names.filter((k) => CODE.test(k)).slice(0, MAX_NAMES)
+async function taskKinds(ctx: Ctx, said: string[]): Promise<Obj> {
+  const names = await kindsInUse(ctx, said), known = codes(names)
   return { known_task_kinds: known, ...(names.length > known.length ? { other_task_kinds: names.length - known.length } : {}) }
 }
 
