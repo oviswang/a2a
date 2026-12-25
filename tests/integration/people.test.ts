@@ -77,6 +77,16 @@ test('the leaving page: a stale one is shown again, a second press and an old li
   const b = s.browser('lin'); for (const to of ['/do/leave/studio', '/do/people/guild', '/do/people']) assert.ok(new URL((await b.signedIn(await b.open(to), 'lin')).url).pathname.startsWith(to), to)
 })
 
+test('while an organization is open to its owners only, the leaving page and the chat name nothing of it to anybody else, and say why', async () => {
+  const { w, mei, ana, web } = await studio(), one = await made(ana, mei, { title: '片头检查' }); await w.sql(`UPDATE assets SET maintainer_id='user_ana' WHERE org_id='studio' AND asset_id=$1`, [one.split('@')[0]!])
+  await w.sql(`UPDATE orgs SET access_paused=true WHERE id='studio'`)
+  const page = await web.ana.open('/do/leave/studio'), asked = await (await w.connect('ana', 'codex', { singleOrg: 'studio' })).call('leave_org', { org_id: 'studio' })
+  for (const x of [main(page), JSON.stringify(asked.preview)]) { assert.doesNotMatch(x, /片头检查/); assert.match(x, /暂时只有所有者可以进入/) }
+  // The page of the chat shows nothing of a closed organization either, but the way out stays open.
+  assert.ok(main(await web.ana.open(new URL(asked.confirm_url).pathname)).includes('href="/do/leave/studio"'))
+  assert.match(main(await press(web.ana, page, 'leave')), /你已退出/)
+})
+
 test('the last owner cannot leave on the page, and is told where to appoint another', async () => {
   const { w, web } = await studio(), p = await web.mei.open('/do/leave/studio')
   assert.ok(!has(p, 'leave')); assert.match(main(p), /最后一位所有者/); assert.ok(main(p).includes('href="/do/invite/studio#members"'))

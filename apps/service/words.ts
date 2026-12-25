@@ -133,6 +133,8 @@ const SAYS: Record<string, string> = {
   // W4
   // W5
   '需要新的邀请。': 'It takes a new invitation.',
+  '组织正在核对成员和授权，暂时只有所有者可以进入。': 'The organization is checking its members and authorizations. For now only owners can enter.',
+  '这里不列出你维护的内容，也不列出你可以下载的版本。': 'What you look after and what you may download is not listed here.',
   '你已经看过别人的意见，所以这次检查只作参考，不算独立检查。': 'You have read what others said, so this check counts for reference only and not as an independent one.',
   // W6
   // W7
@@ -196,7 +198,7 @@ const PROBLEMS: Record<string, string> = {
   // the pages themselves
   '请求来源不正确，请在原页面操作。': 'The request came from the wrong place. Use the original page.', '页面已失效，请刷新后重试。': 'This page is no longer valid. Reload it and try again.', '请选择同意或拒绝。': 'Choose to agree or refuse.', '没有找到可访问的内容。': 'Nothing was found that you can access.', '没有这个页面。': 'There is no such page.',
   '这次授权已过期或不属于当前浏览器，请回到客户端重新发起。': 'This authorization has expired or does not belong to this browser. Go back to the client and start again.', '请选择这个连接使用哪个组织。': 'Choose which organization this connection uses.', '这次授权已经处理过，请回到客户端。': 'This authorization was already answered. Go back to the client.', '客户端不存在，请重新发起连接。': 'The client does not exist. Start the connection again.', '没有找到可访问的组织。': 'No organization was found that you can access.',
-  '内容已变化，请刷新后重新核对。': 'The content has changed. Reload the page and check it again.', '这个客户端连接已撤销。': 'This client connection was revoked.', '你在该组织的访问已变化。': 'Your access to this organization has changed.', '组织正在核对成员和授权，暂时只有所有者可以进入。': 'The organization is checking its members and authorizations. For now only owners can enter.',
+  '内容已变化，请刷新后重新核对。': 'The content has changed. Reload the page and check it again.', '这个客户端连接已撤销。': 'This client connection was revoked.', '你在该组织的访问已变化。': 'Your access to this organization has changed.',
   // choosing, joining or creating an organization, and one's own connections
   '请填写组织名称：1 到 120 个字，不能只有空格，也不能含有不可见的字符。': 'Enter a name for the organization: 1 to 120 characters, not only spaces, and no invisible characters.', '你填写了新组织的名称，但没有选中“创建新组织”。请选中它，或者清空名称。': 'You typed a name for a new organization but did not select “Create a new organization”. Select that, or clear the name.',
   '你已经创建过同名组织，无需重复创建。': 'You already created an organization with this name. There is no need to create it again.', '目前只有获准的人可以创建组织。请联系服务的运营者，或请已有组织邀请你加入。': 'For now only approved people can create organizations. Contact whoever runs this service, or ask an existing organization to invite you.',

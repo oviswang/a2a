@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import type { ClientKind, Ctx, Env, Op, OrgScope, Permission } from '#core/types.ts'
 import type { Row, Scope } from '#core/db.ts'
-import { withOrg } from '#core/execute.ts'
+import { OWNERS_ONLY, withOrg } from '#core/execute.ts'
 import { defineOp } from '#core/types.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
 import { refuseWhenPaused, refuseWhenStopped, writesStopped } from '#core/stop.ts'
@@ -329,8 +329,6 @@ export const revokeInvite = defineOp<{ invitation_id: string }, unknown>({
 
 // ── Members ─────────────────────────────────────────────────────────────────────────────────
 
-/** Whether the caller may see any version of `a.asset_id`. Takes accessParams as $1-$3. Capabilities have no visibility of their own. */
-
 /** Cursors die with the session, membership and connection that produced them. */
 const cursorSeal = (ctx: Ctx): string => digestOf(['list_members', ctx.org.id, ctx.org.membershipEpoch, ctx.org.contextId, ctx.connection.id, ctx.connection.epoch])
 function openCursor(ctx: Ctx, cursor: string): string {
@@ -430,8 +428,8 @@ async function onlyFixed(ctx: Ctx, orgId: string): Promise<void> {
 }
 /** What somebody should know before they leave. `last`: nobody else owns the organization, so they cannot. `preview` holds all of it, in the chat as on the page. */
 export async function beforeLeaving(c: Ctx): Promise<{ last: boolean; preview: Record<string, Json> }> {
-  const last = lastOwner(await lockMembers(c), c.user.id), copies = await ownCopies(c)
-  return { last, preview: { 组织: c.org.name, ...(copies.length ? { 可先下载的版本数: copies.length, 可先下载的版本: copies.slice(0, 50) } : {}), ...await keeps(c, c.user.id, '由你维护'), 影响: '你在本组织的访问立即结束，已接纳的版本保留。你已经读到、复制或下载到本地的内容无法远程收回。',
+  const last = lastOwner(await lockMembers(c), c.user.id), copies = await ownCopies(c), closed = await shut(c)
+  return { last, preview: { 组织: c.org.name, ...(copies.length ? { 可先下载的版本数: copies.length, 可先下载的版本: copies.slice(0, 50) } : {}), ...(closed ? { 注意: [OWNERS_ONLY, '这里不列出你维护的内容，也不列出你可以下载的版本。'] } : await keeps(c, c.user.id, '由你维护')), 影响: '你在本组织的访问立即结束，已接纳的版本保留。你已经读到、复制或下载到本地的内容无法远程收回。',
     再次加入: '需要新的邀请。', ...(copies.length ? { 说明: '这些是你提交过、许可允许下载的版本。退出后不能再下载，需要的请先下载。只列出当前会话能看到的，最多 50 个。' } : {}) } }
 }
 /** The one way out, for the chat and for the page of its own. Other organizations are not touched. */

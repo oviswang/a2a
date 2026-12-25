@@ -30,7 +30,7 @@ export async function viewConfirmation(env: Env, userId: string, id: string) {
     // Rights narrowed since the preview was made: it may show what this person can no longer read.
     const stale = !!c['org_id'] && c['rights_epoch'] !== org?.['rights_epoch'], paused = await shutOut(tx, userId, c['about'])
     return { id, action: c['action'] as string, org: org ? await nameOf(tx, userId, c['org_id'], org['name']) : null, client: conn?.['client_kind'] as string, called: conn?.['called'] as string | null,
-      stale, paused, preview: stale || paused ? null : c['preview'] as Record<string, unknown> | null, digest: c['digest'] as string, status: c['status'] as string, expiresAt: c['expires_at'] as Date }
+      leaving: c['action'] === 'leave_org' ? c['about'] as string : null, stale, paused, preview: stale || paused ? null : c['preview'] as Record<string, unknown> | null, digest: c['digest'] as string, status: c['status'] as string, expiresAt: c['expires_at'] as Date }
   })
 }
 
