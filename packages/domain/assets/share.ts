@@ -5,6 +5,7 @@ import { fail, notFound } from '#core/errors.ts'
 import { digestOf, newId, type Json } from '#core/util.ts'
 import { KINDS, fieldGuide, hasContact, validateCandidate, validateDraft, type Applicability, type Kind, type Problem } from '#contracts/kinds.ts'
 import { accessParams, isKeeper, maintains } from '../access.ts'
+import { substantive } from '#contracts/content-checks.mjs'
 import { checkRefs, refReadable, refuseUnsafe, type Origin } from './checks.ts'
 import { APPLICABILITY, REF, activeLicense, activeMember, array, bodyOf, fixedRef, input, latestVisible, readable, refOf, text, type Obj, type Version } from './common.ts'
 import { contradicting } from './conflicts.ts'
@@ -36,7 +37,7 @@ const discover = defineOp<{ summary: string; consent: { allow_remote_dedupe: tru
   },
 })
 
-export interface Content { title: string; payload: Obj; details: Obj; applicability: Applicability; reader_ids: string[]; change?: { counterexample: Obj; expected_change: string } }
+export interface Content { title: string; payload: Obj; details: Obj; applicability: Applicability; reader_ids: string[]; change?: { counterexample: Obj; expected_change: string; rollback_when?: string } }
 export interface Proposal {
   purpose: 'share' | 'change'; asset_id: string; kind: Kind; base_revision: number; content: Content; audience: 'org' | 'restricted'; license_id: string; export_allowed: boolean
   source_ref: string | null; reviewer_id: string | null; regression_refs: string[]; rollback_ref: string | null; origin_known: boolean
@@ -131,11 +132,22 @@ async function preview(ctx: Ctx, p: Proposal, origin: Origin | undefined, replac
     visible_during_review: !reviewer ? (others ? '你和能看到原版本的维护人' : '你和维护人') : !restricted ? `你、${reviewer['alias']}和维护人` : base ? `你、${reviewer['alias']}和这项资产的维护人` : `你和${reviewer['alias']}`,
     source_ref: p.source_ref, not_ready: problems, flags, duplicate_of: same ? refOf(same) : null, similar: await similar(ctx, content.title, 3),
     contradicts: p.kind === 'knowledge' ? await contradicting(ctx, { asset_id: p.asset_id, ...content }) : [],
-    ...(content.change ? { change: content.change, regression_refs: p.regression_refs, rollback_ref: p.rollback_ref } : {}),
+    ...(content.change ? { change: content.change, regression_refs: p.regression_refs, rollback_ref: p.rollback_ref, open_issues: await openIssues(ctx, base!), earlier_rejections: await earlierRejections(ctx, p) } : {}),
   }
   const c = await openConfirmation(ctx, ACTION, { ...p, member_since: since([...readers, reviewer]) }, sheet as Record<string, Json>)
   return { ...c, target_org_id: ctx.org.id, asset_id: p.asset_id, base_revision: p.base_revision, ready_for_review: problems.length === 0, superseded_confirmations: superseded }
 }
+/** Problems of the version being changed that nobody has closed. A hint only: a change need not answer all of them. */
+const openIssues = async (ctx: Ctx, base: Version): Promise<Obj[]> => ctx.tx.rows(`SELECT issue_id, issue_type, severity, occurrences FROM issues WHERE org_id=app_org() AND target_type='asset' AND target_id=$1 AND target_rev=$2 AND status<>'closed'
+  ORDER BY severity='critical' DESC, occurrences DESC, issue_id LIMIT 20`, [base['asset_id'], base['revision']])
+/**
+ * Changes of the same version that were sent back before: why by code, on which day, and whether this is the same text.
+ * Never whose they were, nor the reviewer's words. One that was limited to certain people counts only for its own submitter.
+ */
+const earlierRejections = async (ctx: Ctx, p: Proposal): Promise<Obj[]> => ctx.tx.rows(`SELECT s.reason_code, to_char(s.resolved_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS date, s.content_digest=$4 AS same_content FROM submissions s
+  WHERE s.org_id=app_org() AND s.purpose='change' AND s.asset_id=$1 AND s.base_revision=$2 AND (s.submitter_id=$3 OR (s.audience='org' AND ${FREE_CHOICE}))
+    AND (s.status IN ('returned','rejected') OR (s.status='withdrawn' AND s.reason_code IS NOT NULL)) ORDER BY s.content_digest=$4 DESC NULLS LAST, s.resolved_at DESC, s.submission_id LIMIT 10`,
+[p.asset_id, p.base_revision, ctx.user.id, versionDigest(p.kind, p.content)])
 const since = (people: (Obj | null)[]): Record<string, string> => Object.fromEntries(people.flatMap((m) => (m ? [[m['user_id'], m['joined_at']]] : [])))
 export const versionDigest = (kind: Kind, c: Pick<Content, 'title' | 'payload' | 'details' | 'applicability'>): string => digestOf({ kind, title: c.title, payload: c.payload, details: c.details, applicability: c.applicability })
 
@@ -179,16 +191,17 @@ export async function affectedFailures(ctx: Ctx, ref: string): Promise<string[]>
 }
 
 interface Change extends Omit<Prepare, 'kind' | 'asset_id' | 'base_revision' | 'audience' | 'license_id' | 'title'> {
-  baseline_ref: string; title?: string; audience?: 'org' | 'restricted'; license_id?: string; counterexample: Obj; expected_change: string; regression_refs: string[]; rollback_ref: string }
+  baseline_ref: string; title?: string; audience?: 'org' | 'restricted'; license_id?: string; counterexample: Obj; expected_change: string; rollback_when: string; regression_refs: string[]; rollback_ref: string }
 const propose = defineOp<Change, unknown>({
   name: 'propose_change', title: '用反例提出修改', scope: 'org', write: true,
-  description: 'Use when a counterexample shows that an existing version is wrong. Give the baseline version, the full new body, the counterexample, the expected change, a version to roll back to, and every known failure sample of the baseline as regression refs. Returns the same preview and confirmation as prepare_share; the person confirms and you call commit_share. The existing version is never overwritten, and a proposal proves no improvement.',
-  input: input({ baseline_ref: REF, ...SHARED, counterexample: { ...input({ input: text(4000), expected: text(4000), observed: text(4000) }, ['input', 'expected', 'observed']) }, expected_change: text(2000), regression_refs: array(REF, 50), rollback_ref: REF },
-    ['baseline_ref', 'payload', 'details', 'counterexample', 'expected_change', 'regression_refs', 'rollback_ref']),
+  description: 'Use when a counterexample shows that an existing version is wrong. Give the baseline version, the full new body, the counterexample, the expected change, a version to roll back to, when to roll back, and every known failure sample of the baseline as regression refs. To learn which samples those are, leave regression_refs empty first: the answer then lists the missing ones in missing_regression_refs. Returns the same preview and confirmation as prepare_share, with issues of the baseline that are still open and earlier changes of it that were sent back; if one is marked same_content, suggest asking the maintainer before sending it again. The person confirms and you call commit_share. The existing version is never overwritten, and a proposal proves no improvement.',
+  input: input({ baseline_ref: REF, ...SHARED, counterexample: { ...input({ input: text(4000), expected: text(4000), observed: text(4000) }, ['input', 'expected', 'observed']) }, expected_change: text(2000), rollback_when: text(1000, { description: 'What would have to be seen, after the change is in use, to go back to rollback_ref.' }), regression_refs: array(REF, 50), rollback_ref: REF },
+    ['baseline_ref', 'payload', 'details', 'counterexample', 'expected_change', 'rollback_when', 'regression_refs', 'rollback_ref']),
   handler: async (ctx, i) => {
-    refuseUnsafe(ctx, { counterexample: i.counterexample, expected_change: i.expected_change }, i.origin)
+    refuseUnsafe(ctx, { counterexample: i.counterexample, expected_change: i.expected_change, rollback_when: i.rollback_when }, i.origin)
     const base = await readable(ctx, i.baseline_ref)
     if (i.counterexample['expected'].trim() === i.counterexample['observed'].trim()) return fail('INVALID', '反例的预期和实际相同，说明不了问题。')
+    if (!substantive(i.rollback_when)) return fail('INVALID', '请写明出现什么情况就回退。')
     const missing = (await affectedFailures(ctx, i.baseline_ref)).filter((r) => !i.regression_refs.includes(r))
     if (missing.length) return fail('PRECONDITION', '已知的失败样本必须全部列入回归。', { missing_regression_refs: missing })
     for (const r of [...i.regression_refs, i.rollback_ref]) if (!(await refReadable(ctx, r))) return notFound()
@@ -196,7 +209,7 @@ const propose = defineOp<Change, unknown>({
     if (back.id === base['asset_id'] && back.revision > base['revision']) return fail('INVALID', '回退目标不能比基线更新。')
     return preview(ctx, {
       purpose: 'change', asset_id: base['asset_id'], kind: base['kind'], base_revision: base['revision'], audience: i.audience ?? base['scope'], license_id: i.license_id ?? base['license_id'], export_allowed: i.export_allowed ?? base['export_allowed'],
-      content: { title: i.title ?? base['title'], payload: i.payload, details: i.details ?? {}, applicability: i.applicability ?? base['applicability'], reader_ids: i.reader_ids ?? [], change: { counterexample: i.counterexample, expected_change: i.expected_change } },
+      content: { title: i.title ?? base['title'], payload: i.payload, details: i.details ?? {}, applicability: i.applicability ?? base['applicability'], reader_ids: i.reader_ids ?? [], change: { counterexample: i.counterexample, expected_change: i.expected_change, rollback_when: i.rollback_when } },
       source_ref: i.source_ref ?? i.baseline_ref, reviewer_id: i.reviewer_id ?? null, regression_refs: i.regression_refs, rollback_ref: i.rollback_ref, origin_known: i.origin?.org_id === ctx.org.id,
     }, i.origin, i.replaces_intent_id)
   },
@@ -221,7 +234,7 @@ const commit = defineOp<{ intent_id: string; digest?: string }, unknown>({
   input: input({ intent_id: text(100), digest: text(64, { description: 'The digest shown in the preview; a different one is refused.' }) }, ['intent_id']),
   handler: async (ctx, i) => {
     // The row lock makes concurrent commits of one confirmation wait here and then find the first one's result.
-    const c = await ctx.tx.one('SELECT status, digest, connection_id, connection_epoch, membership_epoch FROM confirmations WHERE id=$1 AND user_id=$2 AND org_id=$3 AND action=$4 FOR UPDATE', [i.intent_id, ctx.user.id, ctx.org.id, ACTION])
+    const c = await ctx.tx.one('SELECT status, digest, connection_id, connection_epoch, membership_epoch, confirmed_at, expires_at FROM confirmations WHERE id=$1 AND user_id=$2 AND org_id=$3 AND action=$4 FOR UPDATE', [i.intent_id, ctx.user.id, ctx.org.id, ACTION])
     if (!c || c['connection_id'] !== ctx.connection.id) return notFound()
     if (i.digest !== undefined && i.digest !== c['digest']) return fail('CONFLICT', '内容与确认时不一致，请重新预览并确认。')
     if (c['status'] === 'cancelled') return fail('CONFIRMATION_REQUIRED', '内容或范围已变化，请重新预览并确认。')
@@ -240,13 +253,18 @@ const commit = defineOp<{ intent_id: string; digest?: string }, unknown>({
     const { problems, unverified } = await readiness(ctx, p)
     const flags = [...(problems.length ? ['incomplete'] : []), ...(p.origin_known ? [] : ['origin_unknown']), ...(unverified ? ['unverified'] : [])]
     const s = await ctx.tx.one(
-      `INSERT INTO submissions(org_id,submission_id,submitter_id,reviewer_id,purpose,asset_id,kind,base_revision,content,audience,license_id,export_allowed,digest,confirmation_id,source_ref,regression_refs,rollback_ref,flags,submitted_at,member_since)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING *`,
-      [ctx.org.id, newId('sub'), ctx.user.id, p.reviewer_id, p.purpose, p.asset_id, p.kind, p.base_revision, JSON.stringify(p.content), p.audience, p.license_id, p.export_allowed, c['digest'], i.intent_id, p.source_ref, p.regression_refs, p.rollback_ref, flags, ctx.now, JSON.stringify(named)])
+      `INSERT INTO submissions(org_id,submission_id,submitter_id,reviewer_id,purpose,asset_id,kind,base_revision,content,audience,license_id,export_allowed,digest,confirmation_id,source_ref,regression_refs,rollback_ref,flags,submitted_at,member_since,confirm_seconds,content_digest)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING *`,
+      [ctx.org.id, newId('sub'), ctx.user.id, p.reviewer_id, p.purpose, p.asset_id, p.kind, p.base_revision, JSON.stringify(p.content), p.audience, p.license_id, p.export_allowed, c['digest'], i.intent_id, p.source_ref, p.regression_refs, p.rollback_ref, flags, ctx.now, JSON.stringify(named), secondsToConfirm(ctx, c), versionDigest(p.kind, p.content)])
     await ctx.audit('submission.created', `submission:${s!['submission_id']}`)
     return receipt(s!)
   },
 })
+/** From opening the preview to the person's approval. A preview lives for a fixed time, so its end tells when it began. */
+const secondsToConfirm = (ctx: Ctx, c: Obj): number | null => {
+  const s = Math.round((c['confirmed_at'] - (c['expires_at'] - ctx.env.ttl.confirmMinutes * 60_000)) / 1000)
+  return s >= 0 ? s : null
+}
 const receipt = (s: Obj) => ({ submission_id: s['submission_id'], status: 'submitted', kind: s['kind'], asset_id: s['asset_id'], base_revision: s['base_revision'], audience: s['audience'], digest: s['digest'], submitted_at: s['submitted_at'].toISOString(),
   notice: '已提交给审核人，还没有成为组织版本。' })
 

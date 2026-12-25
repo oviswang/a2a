@@ -46,7 +46,9 @@ const LOCAL_TOOLS = [
   tool('companion_forget', '删除本机内容', 'Use when the person asks to delete something the Companion keeps here. everything also signs out and removes drafts, permissions and credentials. It cannot recall what was already shared.', schema({
     what: { type: 'string', enum: ['preview', 'draft', 'all_drafts', 'signals', 'permissions', 'everything'] }, id: str('For preview or draft.') }, ['what']), false),
 ]
-const SELECT_ORG = tool('select_org', '为本次会话选择组织', 'Use after the person has named the organization for this session; never choose for them. Returns approve_url until they approve on the trusted page, then call it again. One session works with one organization; to change, open a new session.', schema({ org_id: str('From list_orgs.') }, ['org_id']), false)
+/** What the service says waits for this person: a few numbers and references. */
+const news = (d) => (d?.attention ? { attention: d.attention } : {})
+const SELECT_ORG = tool('select_org', '为本次会话选择组织', 'Use after the person has named the organization for this session; never choose for them. Returns approve_url until they approve on the trusted page, then call it again. If the answer has attention, tell the person its message once. One session works with one organization; to change, open a new session.', schema({ org_id: str('From list_orgs.') }, ['org_id']), false)
 
 class Refused extends Error { constructor(code, message, extra = {}) { super(message); this.code = code; this.extra = extra } }
 const refuse = (code, message, extra) => { throw new Refused(code, message, extra) }
@@ -189,7 +191,7 @@ export class Bridge {
       const r = await this.remote.op('select_org', { org_id: id, challenge: sha256url(verifier) })
       if (!r.ok) return result(r.body, true)
       const d = r.body.data
-      if (d.status === 'already_bound') { await this.#whoami(); return result({ data: { status: 'bound', org_name: d.org_name, restricted: true } }) }
+      if (d.status === 'already_bound') { await this.#whoami(); return result({ data: { status: 'bound', org_name: d.org_name, restricted: true, ...news(d) } }) }
       this.#binding = { org: id, name: d.org_name, binding: d.binding_id, verifier, url: d.approve_url }
       if (!this.#open(d.approve_url)) wait = 0
     }
@@ -213,7 +215,7 @@ export class Bridge {
     this.ws.remember(this.dir, this.person, { id, name: b.name })
     await this.#syncTools()
     const drafts = this.ws.drafts(this.person, id).length
-    return result({ data: { status: 'bound', org_name: name, expires_at: r.body.data?.expires_at, ...(drafts ? { local_drafts: drafts, note: '有未共享的本地草稿，不会自动发送。' } : {}) } })
+    return result({ data: { status: 'bound', org_name: name, expires_at: r.body.data?.expires_at, ...news(r.body.data), ...(drafts ? { local_drafts: drafts, note: '有未共享的本地草稿，不会自动发送。' } : {}) } })
   }
   async #closeOrg() {
     if (!this.org) return result({ data: { status: 'closed' } })

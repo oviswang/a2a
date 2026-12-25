@@ -189,7 +189,9 @@ test('[I06] the last owner cannot leave, be demoted or be removed, even when two
     assert(['FORBIDDEN', 'ORG_NOT_SELECTED', 'CONFLICT'].includes(lost), lost)
   }
   await w.sql(`UPDATE memberships SET status='active', permissions='{member,owner}' WHERE org_id='studio' AND user_id IN ('user_mei','user_lin')`)
-  const both = await Promise.allSettled([(await w.connect('mei')).call('leave_org', { org_id: 'studio' }), (await w.connect('lin')).call('leave_org', { org_id: 'studio' })])
+  const pair = [await w.connect('mei'), await w.connect('lin')], asked = [await pair[0]!.call('leave_org', { org_id: 'studio' }), await pair[1]!.call('leave_org', { org_id: 'studio' })]
+  for (const [i, s] of pair.entries()) await s.approve(asked[i].intent_id)
+  const both = await Promise.allSettled(pair.map((s, i) => s.call('leave_org', {}, { intentId: asked[i].intent_id })))
   assert.equal(both.filter((x) => x.status === 'fulfilled').length, 1); assert.equal((await owners()).length, 1)
   assert.equal(both.map((x) => x.status === 'rejected' && (x.reason as AppError).code).find(Boolean), 'LAST_OWNER')
 })
@@ -197,7 +199,7 @@ test('[I06] the last owner cannot leave, be demoted or be removed, even when two
 test('ownership hand-over: the old owner can leave once someone else holds it', async () => {
   const w = await world(), mei = await w.session('mei', 'claude_code', 'studio')
   await mei.confirmed('set_member_permissions', { user_id: 'user_zhou', permissions: ['owner', 'maintainer'] })
-  assert.equal((await mei.call('leave_org', { org_id: 'studio' })).status, 'left')
+  assert.equal((await mei.confirmed('leave_org', { org_id: 'studio' })).status, 'left')
   assert.deepEqual(await orgIds(await w.connect('mei')), [])
   assert.deepEqual((await (await w.session('zhou', 'codex', 'studio')).call('list_members')).members.map((m: any) => m.alias), ['lin', 'zhou'])
 })
@@ -300,7 +302,7 @@ test('assign_maintainer: an orphaned asset is listed for owners and handed to so
   assert.deepEqual((await mei.call('list_members')).needs_maintainer, [])
   const versions = () => w.sql(`SELECT asset_id, revision, status, digest, author_id FROM asset_versions WHERE org_id='studio' ORDER BY 1,2`), before = await versions()
   await (await w.connect('ana')).call('leave_org', { org_id: 'studio' })
-  assert.deepEqual((await mei.call('list_members')).needs_maintainer, [{ type: 'asset', id: 'skill' }, { type: 'capability', id: cap.capability_id }])
+  assert.deepEqual((await mei.call('list_members')).needs_maintainer, [{ type: 'asset', id: 'skill', why: 'maintainer' }, { type: 'capability', id: cap.capability_id, why: 'maintainer' }])
   await rejects(mei.call('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_zhou' }), 'PRECONDITION')
   await rejects(mei.call('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_ana' }), 'NOT_FOUND')
   const hidden = await rejects(mei.call('assign_maintainer', { type: 'asset', id: 'hidden', user_id: 'user_bo' }), 'NOT_FOUND')
@@ -324,7 +326,7 @@ test('leaving revokes grants, notices and tickets, bumps the rights epoch and qu
     await w.sql(`INSERT INTO download_tickets(org_id,ticket_hash,export_id,user_id,expires_at) VALUES ($1,$1,$1,'user_lin',$2)`, [org, soon])
   }
   const [org] = await w.sql(`SELECT rights_epoch FROM orgs WHERE id='studio'`)
-  await lin.call('leave_org', { org_id: 'studio' })
+  await lin.confirmed('leave_org', { org_id: 'studio' })
   assert.deepEqual(await w.sql(`SELECT status, epoch FROM grants`), [{ status: 'revoked', epoch: 2 }])
   assert.deepEqual(await w.sql('SELECT org_id FROM download_tickets WHERE expires_at>$1', [w.clock]), [{ org_id: 'guild' }])
   assert.deepEqual(await w.sql(`SELECT org_id, notices FROM contribution_preferences ORDER BY 1`), [{ org_id: 'guild', notices: true }, { org_id: 'studio', notices: false }])

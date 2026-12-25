@@ -1,9 +1,11 @@
 import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import { fail, notFound } from '#core/errors.ts'
+import { formatRef, newId } from '#core/util.ts'
 import type { Row } from '#core/db.ts'
 import type { JobHandler } from '#domain/worker.ts'
-import { accessParams, isKeeper, type Node } from '#domain/access.ts'
-import { NODES, nodeParams, nodeRef, rebuildImpact, requiredNodes, requireMaintainer } from '#domain/capabilities/graph.ts'
+import { accessParams, isKeeper, maintains } from '#domain/access.ts'
+import { capabilityOf, outOfReach, stoppedUses } from '#domain/attention.ts'
+import { nodeRef, rebuildImpact, requireMaintainer } from '#domain/capabilities/graph.ts'
 import { scan, substantive } from '#contracts/content-checks.mjs'
 import { canSee, evidenceJson, parseTarget, recordLearning, type Evidence } from '#domain/evaluation/learning.ts'
 
@@ -64,35 +66,38 @@ const listIssues = defineOp({
         AND ($10::timestamptz IS NULL OR (i.created_at,i.issue_id) < ($10::timestamptz,$11)) ORDER BY i.created_at DESC, i.issue_id DESC LIMIT ${PAGE + 1}`,
       [...accessParams(ctx), ctx.org.id, i.status ?? null, t?.type ?? null, t?.id ?? null, t?.revision ?? null, i.env_id ?? null, at, after])
     const { shown, next } = page(rows, 'issue_id')
-    const events = isKeeper(ctx) ? await ctx.tx.rows('SELECT * FROM learning_events WHERE org_id=$1 AND issue_id=ANY($2) ORDER BY created_at, event_id', [ctx.org.id, shown.map((r) => r['issue_id'])]) : null
+    const events = isKeeper(ctx) ? await ctx.tx.rows('SELECT * FROM learning_events_now WHERE org_id=$1 AND issue_id=ANY($2) ORDER BY created_at, event_id', [ctx.org.id, shown.map((r) => r['issue_id'])]) : null
     return {
       issues: shown.map((r) => ({
         issue_id: r['issue_id'], target: targetOf(r), env_id: r['env_id'], issue_type: r['issue_type'], trait: r['trait'], severity: r['severity'], status: r['status'],
         occurrences: r['occurrences'], awaiting_confirmation: r['severity'] === 'critical' && !r['confirmed_at'], created_at: r['created_at'], updated_at: r['updated_at'], changed: r['resolution'], watch_until: r['watch_until'],
-        ...(events ? { fixed_ref: r['fixed_ref'], regression_refs: r['regression_refs'], follow_up_by: r['follow_up_by'],
+        ...(events ? { fixed_ref: r['fixed_ref'], regression_refs: r['regression_refs'], follow_up_by: r['follow_up_by'], follow_up_result: r['follow_up_result'], follow_up_note: r['follow_up_note'],
           attempts: events.filter((e) => e['issue_id'] === r['issue_id']).map((e) => ({ source: e['source'], event_id: e['event_id'], attempt_alias: e['attempt_alias'], severity: e['detail'].severity, evidence: evidenceJson(e['detail']), at: e['created_at'] })) } : {}),
       })), ...next,
     }
   },
 })
 
-const capabilityOf = async (ctx: Ctx, d: Node): Promise<Node> => {
-  const r = (await ctx.tx.one('SELECT capability_id, capability_revision FROM delivery_versions WHERE org_id=app_org() AND delivery_variant_id=$1 AND revision=$2', [d.id, d.revision]))!
-  return { type: 'capability', id: r['capability_id'], revision: r['capability_revision'] }
+/** One issue the caller may see, locked, whose target they are responsible for. */
+const issueTarget = (ctx: Ctx, i: Row) => { const t = parseTarget(targetOf(i)); return t.type === 'delivery' ? capabilityOf(ctx, t) : t }
+async function lockIssue(ctx: Ctx, id: string): Promise<Row> {
+  return await ctx.tx.one(`SELECT i.* FROM issues i WHERE i.org_id=$4 AND i.issue_id=$5 AND EXISTS (SELECT 1 FROM visible_targets($1,$2,$3) v WHERE v.node_type=i.target_type AND v.node_id=i.target_id AND v.revision=i.target_rev) FOR UPDATE`, [...accessParams(ctx), ctx.org.id, id]) ?? notFound()
+}
+async function ownIssue(ctx: Ctx, id: string): Promise<Row> {
+  const issue = await lockIssue(ctx, id), owner = await issueTarget(ctx, issue)
+  await requireMaintainer(ctx, owner.type === 'asset' ? 'asset' : 'capability', owner.id)
+  return issue
 }
 
 const closeIssue = defineOp({
   name: 'close_issue', title: '关闭问题并安排回访',
-  description: 'The assigned maintainer or an owner closes an issue after a change. Say what changed, which member follows up and until when recurrence is watched; cite the fixed version and passing reviews if there are any. The same problem reported later reopens it. Closing neither publishes the fix nor lifts a quarantine.',
+  description: 'The assigned maintainer or an owner closes an issue after a change. Say what changed, which member follows up and until when recurrence is watched; cite the fixed version and passing reviews if there are any. The same problem reported later reopens it. When the watch ends, list_due_reviews reminds that member until record_follow_up says how it went. Closing neither publishes the fix nor lifts a quarantine.',
   scope: 'org', allow: ['maintainer', 'owner'], write: true,
   input: object({ issue_id: slug, changed: { type: 'string', minLength: 4, maxLength: 500, description: 'What was changed, in words the reporter will read' }, follow_up_by: { type: 'string', minLength: 1, maxLength: 80, description: 'Alias of an active member' },
     watch_until: { type: 'string', format: 'date-time' }, fixed_ref: ref, regression_refs: { type: 'array', maxItems: 20, uniqueItems: true, items: slug, description: 'Ids of passing reviews of fixed_ref' } }, ['issue_id', 'changed', 'follow_up_by', 'watch_until']),
   handler: async (ctx: Ctx, i: { issue_id: string; changed: string; follow_up_by: string; watch_until: string; fixed_ref?: string; regression_refs?: string[] }) => {
     const { tx, org } = ctx
-    const issue = await tx.one(`SELECT i.* FROM issues i WHERE i.org_id=$4 AND i.issue_id=$5 AND EXISTS (SELECT 1 FROM visible_targets($1,$2,$3) v WHERE v.node_type=i.target_type AND v.node_id=i.target_id AND v.revision=i.target_rev) FOR UPDATE`, [...accessParams(ctx), org.id, i.issue_id])
-    if (!issue) return notFound()
-    const target = parseTarget(targetOf(issue)), owner = target.type === 'delivery' ? await capabilityOf(ctx, target) : target
-    await requireMaintainer(ctx, owner.type === 'asset' ? 'asset' : 'capability', owner.id)
+    const issue = await ownIssue(ctx, i.issue_id)
     if (issue['status'] === 'closed') return fail('CONFLICT', '这个问题已经关闭。')
     // A confirmed critical issue is what stops the version, so closing it opens the way again.
     if (issue['confirmed_at'] && !org.trusted) fail('UNTRUSTED_SESSION', '当前客户端没有可信的会话隔离。请使用 A2A Companion 连接后再执行此操作。')
@@ -110,11 +115,89 @@ const closeIssue = defineOp({
       const ok = await tx.one(`SELECT count(*) AS n FROM reviews WHERE org_id=$1 AND review_id=ANY($2) AND target_type=$3 AND target_id=$4 AND target_rev=$5 AND verdict='pass' AND NOT hard_failure`, [org.id, refs, fixed.type, fixed.id, fixed.revision])
       if (ok!['n'] !== refs.length) fail('PRECONDITION', '回归证据必须是修复版本已通过的复核记录。')
     }
-    await tx.run(`UPDATE issues SET status='closed', resolution=$3, follow_up_by=$4, watch_until=$5, fixed_ref=$6, regression_refs=$7, closed_by=$8, closed_at=$9, updated_at=$9 WHERE org_id=$1 AND issue_id=$2`,
+    await tx.run(`UPDATE issues SET status='closed', resolution=$3, follow_up_by=$4, watch_until=$5, fixed_ref=$6, regression_refs=$7, closed_by=$8, closed_at=$9, updated_at=$9,
+      follow_up_result=NULL, follow_up_note=NULL, followed_up_by=NULL, followed_up_at=NULL WHERE org_id=$1 AND issue_id=$2`,
       [org.id, i.issue_id, i.changed, i.follow_up_by, i.watch_until, fixed && nodeRef(fixed), refs, ctx.user.id, ctx.now])
     await ctx.audit('issue.closed', `issue:${i.issue_id}`)
     return { issue_id: i.issue_id, status: 'closed', follow_up_by: i.follow_up_by, watch_until: i.watch_until, regression_evidence: refs.length > 0 }
   },
+})
+
+type EventId = { source: string; event_id: string }
+const splitIssue = defineOp({
+  name: 'split_issue', title: '拆分问题',
+  description: 'The assigned maintainer or an owner takes reports out of an issue that mixes two different problems and puts them under a new issue of the same version and environment. Name the reports by source and event_id from list_issues, and give the new issue another issue_type or trait. Both are counted again; the reports themselves are not changed, and the reporters see their own report under the new issue. It does not close anything and does not lift a stop.',
+  scope: 'org', allow: ['maintainer', 'owner'], write: true,
+  input: object({ issue_id: slug, events: { type: 'array', minItems: 1, maxItems: 100, uniqueItems: true, items: object({ source: { type: 'string', maxLength: 60 }, event_id: slug }, ['source', 'event_id']) },
+    issue_type: { type: 'string', pattern: '^[a-z0-9][a-z0-9_-]{0,59}$', description: 'Code of the new issue. Left out: the same as before.' }, trait: { type: 'string', maxLength: 120, description: 'What tells the new issue apart. Left out: none.' }, reason: { type: 'string', minLength: 4, maxLength: 500 } }, ['issue_id', 'events', 'reason']),
+  handler: async (ctx: Ctx, i: { issue_id: string; events: EventId[]; issue_type?: string; trait?: string; reason: string }) => {
+    const { tx, org, now } = ctx, old = await ownIssue(ctx, i.issue_id), type = i.issue_type ?? old['issue_type'], trait = i.trait ?? ''
+    if (old['status'] === 'closed') return fail('CONFLICT', '这个问题已经关闭。')
+    if ([old['issue_type'], type].includes('conflict')) return fail('PRECONDITION', '相互矛盾的依据请用 resolve_conflict 处理。')
+    if (!substantive(i.reason)) fail('INVALID', '请写明为什么要拆分。')
+    if (scan({ type, trait, reason: i.reason }).length) fail('SENSITIVE_CONTENT', '说明里含有不应上传的内容。')
+    const key = (e: Row | EventId) => JSON.stringify([e['source' as keyof typeof e], e['event_id' as keyof typeof e]]), chosen = new Set(i.events.map(key))
+    const all = await tx.rows('SELECT * FROM learning_events_now WHERE org_id=$1 AND issue_id=$2', [org.id, i.issue_id])
+    const moved = all.filter((e) => chosen.has(key(e))), rest = all.filter((e) => !chosen.has(key(e)))
+    if (moved.length !== chosen.size) return notFound()
+    if (!rest.length) return fail('INVALID', '原问题至少要留下一条记录。')
+    const count = (es: Row[]) => new Set(es.map((e) => JSON.stringify([e['reported_by'], e['attempt_alias']]))).size
+    // Whichever side holds a critical report keeps the confirmation, so whatever was stopped stays stopped.
+    const grave = (es: Row[]) => es.some((e) => e['detail'].severity === 'critical'), id = newId('issue'), state = (es: Row[]) => [grave(es) ? 'critical' : 'normal', grave(es) ? old['confirmed_at'] : null, count(es), now]
+    const made = await tx.run(`INSERT INTO issues(org_id,issue_id,target_type,target_id,target_rev,env_id,issue_type,trait,severity,confirmed_at,occurrences,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$12) ON CONFLICT DO NOTHING`,
+      [org.id, id, old['target_type'], old['target_id'], old['target_rev'], old['env_id'], type, trait, ...state(moved)])
+    if (!made) return fail('CONFLICT', '这个版本已有同类型、同特征的问题，请换一个类型或特征。')
+    for (const e of moved) await tx.run('INSERT INTO learning_event_moves(org_id,source,event_id,from_issue,to_issue,reason,moved_by,moved_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)', [org.id, e['source'], e['event_id'], i.issue_id, id, i.reason, ctx.user.id, now])
+    await tx.run('UPDATE issues SET severity=$3, confirmed_at=$4, occurrences=$5, updated_at=$6 WHERE org_id=$1 AND issue_id=$2', [org.id, i.issue_id, ...state(rest)])
+    await ctx.audit('issue.split', `issue:${i.issue_id}`, { to: id, moved: moved.length })
+    return { issue_id: i.issue_id, occurrences: count(rest), new_issue_id: id, new_occurrences: count(moved), moved: moved.length }
+  },
+})
+
+const recordFollowUp = defineOp({
+  name: 'record_follow_up', title: '登记回访结果',
+  description: 'Record how a closed issue went after its watch ended, so that it leaves the reminders of list_due_reviews. For the member named as follow_up_by, the maintainer or an owner. held: it was used and the problem did not come back. not_observed: there was too little use to tell; do not call that held. recurred opens the issue again at once, also before the watch ends; report the new failure itself with record_learning_event.',
+  scope: 'org', write: true,
+  input: object({ issue_id: slug, result: { enum: ['held', 'not_observed', 'recurred'] }, note: { type: 'string', minLength: 4, maxLength: 500, description: 'What was looked at' } }, ['issue_id', 'result', 'note']),
+  handler: async (ctx: Ctx, i: { issue_id: string; result: 'held' | 'not_observed' | 'recurred'; note: string }) => {
+    const issue = await lockIssue(ctx, i.issue_id), owner = await issueTarget(ctx, issue)
+    if (issue['follow_up_by'] !== ctx.org.alias && !await maintains(ctx, owner.type === 'asset' ? 'asset' : 'capability', owner.id)) return isKeeper(ctx) ? fail('FORBIDDEN', '只有回访人、维护人或所有者可以登记。') : notFound()
+    if (issue['status'] !== 'closed') return fail('CONFLICT', '这个问题没有关闭，不需要回访。')
+    if (!issue['watch_until']) return fail('PRECONDITION', '这个问题没有安排回访。')
+    if (issue['follow_up_result']) return fail('CONFLICT', '已经登记过回访结果。')
+    if (i.result !== 'recurred' && issue['watch_until'] > ctx.now) return fail('PRECONDITION', '观察期还没有结束。')
+    if (!substantive(i.note)) fail('INVALID', '请写明看了什么、结果怎样。')
+    if (scan(i.note).length) fail('SENSITIVE_CONTENT', '说明里含有不应上传的内容。')
+    const status = i.result === 'recurred' ? 'reopened' : 'closed'
+    // As with a new report: the issue is back, but stops everyone only once it is confirmed itself.
+    await ctx.tx.run(`UPDATE issues SET follow_up_result=$3, follow_up_note=$4, followed_up_by=$5, followed_up_at=$6, updated_at=$6, status=$7, confirmed_at=CASE WHEN $7='closed' THEN confirmed_at END WHERE org_id=$1 AND issue_id=$2`, [ctx.org.id, i.issue_id, i.result, i.note, ctx.user.id, ctx.now, status])
+    await ctx.audit('issue.followed_up', `issue:${i.issue_id}`, { result: i.result })
+    return { issue_id: i.issue_id, result: i.result, status }
+  },
+})
+
+const reportSourceChange = defineOp({
+  name: 'report_source_change', title: '登记来源已变化',
+  description: 'Maintainers use this when the outside document that recorded facts rest on has changed. Give its old and new SHA-256; never the document itself. Every knowledge version that names the old digest, and what needs or cites it, is put on the list of versions to check again (list_affected, cause source_changed). Returns the facts you may see. An empty list means that no fact you may see names that digest. It changes and stops no version: check the new source, then use propose_change with the new source_digest.',
+  scope: 'org', allow: ['maintainer', 'owner'], write: true,
+  input: object({ old_digest: { type: 'string', pattern: '^[0-9a-f]{64}$' }, new_digest: { type: 'string', pattern: '^[0-9a-f]{64}$' } }, ['old_digest', 'new_digest']),
+  handler: async (ctx: Ctx, i: { old_digest: string; new_digest: string }) => {
+    if (i.old_digest === i.new_digest) return fail('INVALID', '新旧摘要相同，来源没有变化。')
+    const facts = await ctx.tx.rows(`SELECT v.asset_id, v.revision, a.can_see FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision
+      JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision WHERE v.kind='knowledge' AND v.status IN ('candidate','verified') AND d.details->>'source_digest'=$4 ORDER BY 1,2`, [...accessParams(ctx), i.old_digest])
+    // All of them are marked. Which ones exist beyond what the caller may see is not said.
+    for (const f of facts) { const ref = `asset:${formatRef(f['asset_id'], f['revision'])}`; await ctx.enqueue('impact.rebuild', `source:${ref}:${i.new_digest}`, { cause: 'source_changed', ref }) }
+    const seen = facts.filter((f) => f['can_see']).map((f) => formatRef(f['asset_id'], f['revision']))
+    await ctx.audit('source.changed', null, { facts: seen })
+    return { facts: seen, status: seen.length ? 'queued' : 'nothing_found', message: seen.length ? '已加入待复核清单，稍后用 list_affected 查看受影响的版本。现有版本没有改动。' : '没有找到你能查看、又引用这个来源的资料。' }
+  },
+})
+
+const myAffectedUses = defineOp({
+  name: 'my_affected_uses', title: '我用过、现已停用的版本',
+  description: 'Use when the person asks, or when opening the organization said that versions they used cannot be used now. Lists their own recorded uses of the last 180 days whose version is now suspended, retired, quarantined, failed or otherwise unavailable, at most the 50 latest combinations of version and environment. Only the caller\'s own uses, and only versions they may still know about. Tell the person to stop using them and look for another version. Uses that were never recorded cannot be listed.',
+  scope: 'org', write: false, input: object({}),
+  handler: async (ctx: Ctx) => ({ uses: await stoppedUses(ctx) }),
 })
 
 const myReceipts = defineOp({
@@ -124,7 +207,7 @@ const myReceipts = defineOp({
   input: object({ cursor: { type: 'string', maxLength: 400 } }),
   handler: async (ctx: Ctx, i: { cursor?: string }) => {
     const [at, after] = readCursor(i.cursor)
-    const rows = await ctx.tx.rows(`SELECT i.*, mine.first_at, mine.first_at::text AS cursor_at FROM (SELECT issue_id, min(created_at) AS first_at FROM learning_events WHERE org_id=$1 AND reported_by=$2 GROUP BY issue_id) mine
+    const rows = await ctx.tx.rows(`SELECT i.*, mine.first_at, mine.first_at::text AS cursor_at FROM (SELECT issue_id, min(created_at) AS first_at FROM learning_events_now WHERE org_id=$1 AND reported_by=$2 GROUP BY issue_id) mine
       JOIN issues i ON i.org_id=$1 AND i.issue_id=mine.issue_id WHERE $3::timestamptz IS NULL OR (mine.first_at,i.issue_id) < ($3::timestamptz,$4) ORDER BY mine.first_at DESC, i.issue_id DESC LIMIT ${PAGE + 1}`, [ctx.org.id, ctx.user.id, at, after])
     const { shown, next } = page(rows, 'issue_id'), receipts = []
     for (const r of shown) {
@@ -135,17 +218,6 @@ const myReceipts = defineOp({
     return { receipts, ...next }
   },
 })
-
-/**
- * Restricted material this person has no hold on now, or cannot be shown in this session. Whether
- * the version is still in use does not matter: a reporter is told about a suspended one as well.
- */
-async function outOfReach(ctx: Ctx, t: Node): Promise<boolean> {
-  const nodes = await requiredNodes(ctx.tx, t.type === 'delivery' ? [t, await capabilityOf(ctx, t)] : [t])
-  return !!await ctx.tx.one(`SELECT 1 FROM ${NODES} JOIN asset_versions v ON v.org_id=app_org() AND n.t='asset' AND v.asset_id=n.i AND v.revision=n.r
-    WHERE v.scope='restricted' AND NOT ($4 AND (v.author_id=$5 OR EXISTS (SELECT 1 FROM grants g WHERE g.org_id=v.org_id AND g.user_id=$5 AND g.asset_id=v.asset_id AND (g.revision IS NULL OR g.revision=v.revision)
-      AND g.status='active' AND (g.valid_until IS NULL OR g.valid_until>$6) AND g.actions && ARRAY['read','review']))) LIMIT 1`, [...nodeParams(nodes), ctx.org.trusted, ctx.user.id, ctx.now])
-}
 
 /** Null when there is none, or when the reporter may not see it. */
 async function fixedVersion(ctx: Ctx, raw: string | null): Promise<{ ref: string; verified: boolean; recommended: boolean } | null> {
@@ -166,9 +238,10 @@ function messageFor(r: Row, fix: { verified: boolean; recommended: boolean } | n
   return fix?.verified ? '你反馈的问题已在新版本中修订，并已通过复核。' : fix ? '你反馈的问题已提出修订，新版本尚未通过复核。' : NO_FIX
 }
 
+const IN_WINDOW = `org_id=app_org() AND audience='org' AND submitted_at>=$1 AND submitted_at<$2`
 const correctionSummary = defineOp({
   name: 'correction_summary', title: '查看修改建议的采纳与错误率',
-  description: 'For suggested changes (propose_change) submitted in a fixed window: how many were reviewed, accepted, found wrong, and still wait. The accepted and the wrong rate are separate and are null while nothing was reviewed. A refusal without a recorded reason code is counted apart, and the wrong rate stays null until every refusal has one. Covers only suggestions open to the whole organization. Never names people or content. It does not measure anyone.',
+  description: 'For suggested changes (propose_change) submitted in a fixed window: how many were reviewed, accepted, found wrong, and still wait. shares gives the same for ordinary shares (prepare_share). confirmation is how long people took from opening a preview to approving it: null while too few different people are behind it. mistaken_shares counts proposals that their submitters withdrew as shared by mistake. The accepted and the wrong rate are separate and are null while nothing was reviewed. A refusal without a recorded reason code is counted apart, and the wrong rate stays null until every refusal has one. Covers only proposals open to the whole organization. Never names people or content. It does not measure anyone.',
   scope: 'org', allow: ['maintainer', 'owner'], write: false,
   input: object({ from: { type: 'string', format: 'date-time' }, until: { type: 'string', format: 'date-time', description: 'Suggestions submitted before this moment' } }, ['from', 'until']),
   handler: async (ctx: Ctx, i: { from: string; until: string }) => {
@@ -177,15 +250,21 @@ const correctionSummary = defineOp({
     // Restricted suggestions belong to their reviewer; even their number would tell other maintainers that they exist.
     // Withdrawing a suggestion after it was returned does not undo that decision: its reason code stays.
     const refused = `(status IN ('returned','rejected') OR (status='withdrawn' AND reason_code IS NOT NULL))`
-    const n = (await ctx.tx.one(`SELECT count(*) FILTER (WHERE status='submitted') AS pending, count(*) FILTER (WHERE status='withdrawn' AND reason_code IS NULL) AS withdrawn, count(*) FILTER (WHERE status='accepted') AS accepted,
+    const rows = await ctx.tx.rows(`SELECT purpose, count(*) FILTER (WHERE status='submitted') AS pending, count(*) FILTER (WHERE status='withdrawn' AND reason_code IS NULL) AS withdrawn, count(*) FILTER (WHERE status='accepted') AS accepted,
         count(*) FILTER (WHERE ${refused}) AS refused, count(*) FILTER (WHERE ${refused} AND reason_code='wrong') AS wrong, count(*) FILTER (WHERE ${refused} AND reason_code IS NULL) AS uncoded
-      FROM submissions WHERE org_id=app_org() AND purpose='change' AND audience='org' AND submitted_at>=$1 AND submitted_at<$2`, [from, until]))!
-    const reviewed = n['accepted'] + n['refused'], rate = (x: number) => (reviewed ? x / reviewed : null)
-    return { window: { from: from.toISOString(), until: until.toISOString(), closed: until <= ctx.now }, reviewed, pending: n['pending'], withdrawn: n['withdrawn'],
-      accepted: { count: n['accepted'], rate: rate(n['accepted']) }, wrong: { count: n['wrong'], refusals_without_reason: n['uncoded'], rate: n['uncoded'] ? null : rate(n['wrong']) },
-      note: '采纳率和错误率分开计算，待处理的不计入分母。退回时没有写明原因的，不能当作没有错误。' }
+      FROM submissions WHERE ${IN_WINDOW} GROUP BY purpose`, [from, until])
+    const group = (purpose: string) => {
+      const n = rows.find((r) => r['purpose'] === purpose) ?? { pending: 0, withdrawn: 0, accepted: 0, refused: 0, wrong: 0, uncoded: 0 }
+      const reviewed = n['accepted'] + n['refused'], rate = (x: number) => (reviewed ? x / reviewed : null)
+      return { reviewed, pending: n['pending'], withdrawn: n['withdrawn'], accepted: { count: n['accepted'], rate: rate(n['accepted']) }, wrong: { count: n['wrong'], refusals_without_reason: n['uncoded'], rate: n['uncoded'] ? null : rate(n['wrong']) } }
+    }
+    const t = (await ctx.tx.one(`SELECT count(confirm_seconds) AS measured, count(*) FILTER (WHERE confirm_seconds IS NULL) AS unknown, count(DISTINCT submitter_id) FILTER (WHERE confirm_seconds IS NOT NULL) AS people,
+        percentile_cont(0.5) WITHIN GROUP (ORDER BY confirm_seconds) AS median, count(*) FILTER (WHERE withdraw_reason='shared_by_mistake') AS mistaken, count(*) FILTER (WHERE status='withdrawn' AND withdraw_reason IS NULL) AS unexplained FROM submissions WHERE ${IN_WINDOW}`, [from, until]))!
+    return { window: { from: from.toISOString(), until: until.toISOString(), closed: until <= ctx.now }, ...group('change'), shares: group('share'),
+      confirmation: { measured: t['measured'], unknown: t['unknown'], median_seconds: t['people'] >= ctx.env.disclosureFloor ? Number(t['median']) : null }, mistaken_shares: { count: t['mistaken'], withdrawn_without_reason: t['unexplained'] },
+      note: '采纳率和错误率分开计算，待处理的不计入分母。退回时没有写明原因的，不能当作没有错误。撤回时没有说明原因的，也不能当作没有误分享。' }
   },
 })
 
-export const learningOps: Op[] = [recordEvent, listIssues, closeIssue, myReceipts, correctionSummary]
+export const learningOps: Op[] = [recordEvent, listIssues, closeIssue, splitIssue, recordFollowUp, reportSourceChange, myReceipts, myAffectedUses, correctionSummary]
 export const learningJobs: Record<string, JobHandler> = { 'impact.rebuild': rebuildImpact }

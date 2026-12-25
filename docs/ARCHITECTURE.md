@@ -49,6 +49,8 @@ trusted pages (login, consent, confirm) ── browser session ── core/trust
 12. **Every operation says what it returns.** `packages/domain/schemas/<area>.ts` holds its output schema and one
     synthetic example; the registry refuses to load without them, and `Session.raw` in the tests fails on an answer
     or a field that is not described. Only content that people write themselves may be left open, with a description.
+13. **Nothing is pushed to people.** What waits for a person is told once, as a few counts and references (`attention`,
+    `packages/domain/attention.ts`), in the answer that opens an organization, and only when there is something to say.
 
 ## Database logins
 

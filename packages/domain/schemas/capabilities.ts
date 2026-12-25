@@ -76,9 +76,11 @@ export const capabilitySchemas: Record<string, OpDoc> = {
   list_due_reviews: {
     output: obj({ items: arr(obj({ ref, title: str, owner: str, due: arr({ anyOf: [
       obj({ code: is('date_reached'), text: str, since: time }), obj({ code: is('new_evidence'), text: str, evidence: arr(obj({ ref, title: str, basis: str, linked_at: time })) })] }),
-    decision: obj({ choice: str, alternative: str, revisit: str, options: nullable(arr(str)), assumptions: nullable(arr(str)), when: nullable(str) }), earlier: arr(obj({ ref, choice: str, alternative: str })) })), next_step: str }),
+    decision: obj({ choice: str, alternative: str, revisit: str, options: nullable(arr(str)), assumptions: nullable(arr(str)), when: nullable(str) }), earlier: arr(obj({ ref, choice: str, alternative: str })) })),
+      follow_ups: describe(arr(obj({ issue_id: str, target: nodeRef, issue_type: str, changed: nullable(str), watch_until: time, follow_up_by: str, still_member: describe(bool, 'false: that person has left, so somebody else has to look.'), mine: bool })), 'Closed issues whose watch has ended and whose result nobody has recorded.'), next_step: str }),
     example: { input: {}, data: { items: [{ ref: 'decision@2', title: '字幕检查方式', owner: '林', due: [{ code: 'date_reached', text: '已到复审日期。', since: '2026-12-20T00:00:00.000Z' }],
       decision: { choice: '先检查时间，再检查文字', alternative: '两项一起检查', revisit: '2026-12-20', options: ['先检查时间', '一起检查'], assumptions: ['字幕按时间排序'], when: null }, earlier: [{ ref: 'decision@1', choice: '两项一起检查', alternative: '人工抽查' }] }],
+    follow_ups: [{ issue_id: 'issue_demo', target: 'capability:subtitle-check@2', issue_type: 'boundary_false_positive', changed: '相接的字幕不再误报为重叠。', watch_until: '2026-12-20T00:00:00.000Z', follow_up_by: '周', still_member: true, mine: false }],
     next_step: '需要改动时，用 propose_change 另存新版本。旧决定和备选方案会保留。' } },
   },
 }

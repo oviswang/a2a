@@ -12,7 +12,7 @@ import { exportJobs } from '#ops/exports.ts'
 import { zip } from '#domain/exports/build.ts'
 import { sha256 } from '#core/util.ts'
 import { connect, deliver } from './business.kit.ts'
-import { accept, share, submit } from './assets-fixtures.ts'
+import { accept, markVerified, share, submit } from './assets-fixtures.ts'
 import { verifyExport } from '../../tools/verify-export.mjs'
 import { startTestService } from '../../apps/service/testing.ts'
 
@@ -87,7 +87,7 @@ test('[E02] an owner completes a snapshot export: permitted versions and feedbac
 
   const c = await mei.call('request_export', { scope: 'all' })
   assert.equal(c.status, 'confirmation_required')
-  assert.deepEqual(c.preview.included, { versions: 11, by_kind: { decision: 1, failure: 1, judgment: 1, knowledge: 1, learning: 1, outcome: 1, resource: 1, skill: 2, success: 1, workflow: 1 }, capabilities: 2, feedback: 1, reviews: 1, batches: 2 })
+  assert.deepEqual(c.preview.included, { versions: 11, by_kind: { decision: 1, failure: 1, judgment: 1, knowledge: 1, learning: 1, outcome: 1, resource: 1, skill: 2, success: 1, workflow: 1 }, capabilities: 2, deliveries: 0, feedback: 1, reviews: 1, batches: 2 })
   assert.deepEqual(c.preview.excluded, { export_not_allowed: 1, feedback_private: 1, restricted: 1 })
   assert.equal(c.preview.evidence_status, 'complete')
   const absent = (text: string) => { for (const x of ['绝密', '限定资料', closed, hidden, '私人备注']) assert(!text.includes(x), x) }
@@ -183,7 +183,7 @@ test('[E03] the same through the operations people use: each change stops the qu
   const changes: [string, string, (nora: Session, mei: Session) => Promise<unknown>][] = [
     ['license revoked', 'rights_changed', license({ action: 'revoke' })], ['license no longer allows export', 'rights_changed', license({ action: 'update', can_export: false })],
     ['no longer an owner', 'requester_access_changed', (nora) => nora.confirmed('set_member_permissions', { ...member, permissions: ['member', 'maintainer'] })], ['removed', 'requester_access_changed', (nora) => nora.confirmed('remove_member', member)],
-    ['left', 'requester_access_changed', (_n, mei) => mei.call('leave_org', { org_id: 'studio' })], ['client disconnected', 'connection_revoked', (_n, mei) => mei.call('revoke_connection', { connection_id: mei.principal.connectionId })],
+    ['left', 'requester_access_changed', (_n, mei) => mei.confirmed('leave_org', { org_id: 'studio' })], ['client disconnected', 'connection_revoked', (_n, mei) => mei.call('revoke_connection', { connection_id: mei.principal.connectionId })],
   ]
   for (const [what, reason, change] of changes) {
     const w = await world(); await w.join('nora', 'studio', ['member', 'maintainer', 'owner'])
@@ -535,4 +535,45 @@ test('pieces listed in two batches are pointed out, so nobody adds the batches u
     await mei.call('record_outcome', { ...said, batch, values: { submitted: 2, accepted: 2, total_minor: 5000, rework_min: 0 }, deliveries: ids.map(piece) })
   const e = await exported(w, mei)
   assert.deepEqual([json(e.files, 'evidence.json').batches.length, json(e.files, 'evidence.json').pieces_in_several_batches, e.summary.repeated_pieces], [2, 1, 1])
+})
+
+test('delivery forms leave with everything they need and load: templates, checks and author, checked again offline, and nothing about why one stayed behind', async () => {
+  const w = await world(), mei = await owner(w), text = '先校验起止，再判断是否重叠。'; await batches(w)
+  const make = (over: Record<string, unknown> = {}) => mei.call('publish_delivery', { capability: 'subtitle-check@1', form: 'full', template: text, required_checks: ['反转镜头人工复审'], ...over })
+  const full = await make(), { env_id } = await mei.call('report_model_version', { provider: 'demo', model: 'm', model_revision: '1', client: 'claude_code', client_version: '2', tools_digest: 'a'.repeat(64), config_digest: 'b'.repeat(64), confidence: 'reported' })
+  const bound = await make({ delivery_id: 'subtitle-check.bound', context_refs: ['knowledge@1'], env_ids: [env_id] })
+  const c = await mei.call('request_export', { scope: 'all' }); assert.equal(c.preview.included.deliveries, 2); assert.equal(c.preview.excluded.reference_not_exported, undefined)
+  await mei.approve(c.intent_id); await make({ template: '预览之后才写的模板正文。', delivery_id: 'subtitle-check.late' })
+  const { export_id } = await mei.call('request_export', {}, { intentId: c.intent_id }); await drainOutbox(w.env)
+  const status = await mei.call('export_status', { export_id }), { body } = await redeemDownload(w.env, 'user_mei', (await issueTicket(w.env, 'user_mei', export_id)).ticket), { manifest, summary } = verifyExport(body, 'studio', { receipt: status.package_digest })
+  assert.deepEqual([status.contents.deliveries, status.contents.excluded.added_after_preview, summary.deliveries], [2, 1, 2])
+  assert.deepEqual(manifest.deliveries.map((d: any) => [`${d.id}@${d.revision}`, d.capability, d.form, d.template, d.required_checks, d.context_refs, d.author_alias, d.digest]),
+    [[bound.delivery, 'subtitle-check@1', 'full', text, ['反转镜头人工复审'], ['knowledge@1'], 'mei', bound.digest], [full.delivery, 'subtitle-check@1', 'full', text, ['反转镜头人工复审'], [], 'mei', full.digest]])
+  assert.doesNotMatch(Buffer.from(body).toString(), new RegExp(`预览之后才写|user_mei|${env_id}`))
+  // Without an asset that the capability needs, neither it nor any of its forms leaves.
+  const extra = (await accept(mei, (await submit(await w.session('lin', 'claude_code', 'studio'), share('knowledge', { title: '另一份规格' }))).submission_id)).ref; await markVerified(w, extra)
+  await make({ delivery_id: 'subtitle-check.more', context_refs: [extra] })
+  const less = await exported(w, mei, { exclude: [extra] }); assert.deepEqual([less.manifest.deliveries.length, less.manifest.deliveries.some((d: any) => d.id === 'subtitle-check.more'), less.status.contents.excluded], [3, false, { left_out_by_owner: 1, reference_not_exported: 1 }])
+  const partly = await exported(w, mei, { exclude: ['knowledge@1'] }); assert.deepEqual([partly.manifest.capabilities, partly.manifest.deliveries, partly.status.contents.excluded.reference_not_exported >= 3], [[], [], true])
+  const none = await exported(w, mei, { kinds: ['resource'] }); assert.deepEqual([none.manifest.deliveries, none.summary.deliveries], [[], 0]); assert.equal(none.status.contents.excluded.reference_not_exported >= 3, true)
+  assert.doesNotMatch(Buffer.from(none.body).toString(), /subtitle-check|先校验起止/)
+  // Offline: an entry that points outside the package, was cut or is missing is refused, and the rebuilt index lists the rest.
+  const files = verifyExport(body, 'studio').files, refused = async (edit: (m: any) => void, code: string) => {
+    const f = new Map([...files].map(([k, v]) => [k, Buffer.from(v)])), m = json(f, 'manifest.json'); edit(m); f.set('manifest.json', Buffer.from(JSON.stringify(m) + '\n')); f.delete('SHA256SUMS')
+    f.set('SHA256SUMS', Buffer.from([...f].sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, b]) => `${sha256(b)}  ${k}\n`).join('')))
+    const changed = await zip(f); assert.throws(() => verifyExport(changed, 'studio'), (e: any) => e.code === code, code)
+  }
+  await refused((m) => { m.deliveries[0].context_refs = ['hidden@1'] }, 'BAD_REFERENCE'); await refused((m) => { m.deliveries[0].capability = 'other@1' }, 'BAD_REFERENCE')
+  await refused((m) => { m.deliveries.pop() }, 'BAD_COUNT'); await refused((m) => { m.deliveries[0].template = '' }, 'BAD_DELIVERY'); await refused((m) => { m.deliveries[1] = m.deliveries[0] }, 'BAD_DELIVERY')
+  assert.equal(python(body).code, 0, 'the reference verifier still accepts the package')
+  const out = join(dir, 'with-deliveries'), r = spawnSync(process.execPath, [at('tools/restore-export.mjs'), save(body), 'studio', out], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, /交付形式 2/)
+  assert.deepEqual(JSON.parse(readFileSync(join(out, 'INDEX.json'), 'utf8')).delivery_index.map((d: any) => d.ref), [bound.delivery, full.delivery]); assert.ok(readFileSync(join(out, 'INDEX.md'), 'utf8').includes(full.delivery))
+})
+
+test('a template with a secret stops the package like any other text', async () => {
+  const w = await world(), mei = await owner(w)
+  const { delivery } = await mei.call('publish_delivery', { capability: 'subtitle-check@1', form: 'full', template: '先校验起止，再判断是否重叠。', required_checks: ['反转镜头人工复审'] })
+  await w.sql(`ALTER TABLE delivery_versions DISABLE TRIGGER USER`); await w.sql(`UPDATE delivery_versions SET template='password: hunter2hunter2'`)
+  const id = await request(mei); await drainOutbox(w.env); const s = await mei.call('export_status', { export_id: id })
+  assert.deepEqual([s.status, s.reason, s.problems.map((p: any) => p.ref)], ['blocked', 'content_check_failed', [delivery]])
 })

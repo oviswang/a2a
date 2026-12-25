@@ -3,6 +3,7 @@ import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { formatRef } from '#core/util.ts'
 import { accessParams } from '#domain/access.ts'
+import { dueFollowUps } from '#domain/attention.ts'
 
 /** 'details.review_trigger.at' is exact. The minimal payload only has free text, so a date in it counts from that day on. */
 function dueDates(v: Row): Date[] {
@@ -32,5 +33,5 @@ export async function dueReviews(ctx: Ctx) {
       earlier: versions.slice(1).map((e) => ({ ref: formatRef(id, e['revision']), choice: e['payload'].choice, alternative: e['payload'].alternative })),
     })
   }
-  return { items, next_step: '需要改动时，用 propose_change 另存新版本。旧决定和备选方案会保留。' }
+  return { items, follow_ups: await dueFollowUps(ctx), next_step: '需要改动时，用 propose_change 另存新版本。旧决定和备选方案会保留。' }
 }

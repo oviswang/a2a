@@ -28,8 +28,8 @@ export const LABELS: Record<string, string> = {
   action: '操作', digest: '内容摘要', inputs: '输入', steps: '步骤', outputs: '输出', expected_revision: '原指针版本', target: '目标', environment: '适用环境', source: '来源',
   project: '项目', fields: '字段', counts: '数量', total: '总数', included: '包含', excluded: '排除', errors: '错误', warnings: '注意', budget: '预算', currency: '币种', status: '状态', effect: '影响', note: '说明',
   target_org: '提交到', base_ref: '基线版本', before: '原来', after: '改为', field: '字段', rule: '规则', label: '名称', readers: '指定读者', reviewer: '指定审核人', visible_during_review: '审核期间可见', source_ref: '来源', not_ready: '还缺少', flags: '提醒',
-  duplicate_of: '内容相同的版本', similar: '相似内容', contradicts: '与之矛盾的版本', change: '修改依据', counterexample: '反例', input: '输入', expected: '预期', observed: '实际', expected_change: '预期变化', regression_refs: '回归样本', rollback_ref: '回退到', ref: '版本', overlap: '相似程度',
-  versions: '版本数', by_kind: '按类型', capabilities: '能力', feedback: '反馈', reviews: '评审', batches: '批次', withheld_batches: '未包含的批次', evidence_status: '业务数据', content_problems: '内容问题', available_hours: '保留小时数', exclude: '不包含', kinds: '类型',
+  duplicate_of: '内容相同的版本', similar: '相似内容', contradicts: '与之矛盾的版本', change: '修改依据', counterexample: '反例', input: '输入', expected: '预期', observed: '实际', expected_change: '预期变化', regression_refs: '回归样本', rollback_ref: '回退到', rollback_when: '回退条件', open_issues: '基线版本还没有关闭的问题', issue_id: '问题编号', issue_type: '问题类型', occurrences: '出现次数', earlier_rejections: '同一基线版本以前被退回的修改', reason_code: '退回原因', date: '日期', same_content: '与这次内容相同', ref: '版本', overlap: '相似程度',
+  versions: '版本数', by_kind: '按类型', capabilities: '能力', deliveries: '交付形式', feedback: '反馈', reviews: '评审', batches: '批次', withheld_batches: '未包含的批次', evidence_status: '业务数据', content_problems: '内容问题', available_hours: '保留小时数', exclude: '不包含', kinds: '类型',
   projects: '项目对应', retention_days: '保留天数', not_included: '不会接收', member: '成员', actions: '允许的操作', statement: '陈述', source_digest: '来源摘要', sequence: '顺序', human_gate: '人工确认点', recovery: '恢复方法', rubric: '标准', pass_example: '合格示例', fail_example: '不合格示例', context: '背景', method_ref: '方法版本', repro: '复现方法', choice: '选择', alternative: '其他选项', revisit: '复审条件', batch: '批次', metric: '指标', resource_ref: '资源', allowed_use: '允许用途', problem_ref: '问题', verification: '验证方法', reasons: '理由', ordered_steps: '步骤', required_checks: '必需检查', limits: '局限', severity: '严重程度', owner: '负责人',
   provider: '模型提供方', model: '模型', model_revision: '模型修订', client: '客户端', client_version: '客户端版本', tools_digest: '工具摘要', config_digest: '配置摘要', evidence: '依据',
   template_rev: '模板版本', capability_ref: '所属能力', input_schema: '输入格式', output_schema: '输出格式', resume_point: '从哪一步恢复', id: '编号', confirm: '需要确认的内容', by: '由谁确认', rubric_rev: '标准版本', pass_ref: '合格示例版本', fail_ref: '不合格示例版本',
@@ -53,10 +53,11 @@ export const WORDS: Record<string, Record<string, string>> = {
   flags: { incomplete: '内容不完整，审核前需要补齐', origin_unknown: '无法核实内容来自哪个组织', unverified: '含有未核实的依据' }, overlap: { high: '高', some: '部分' },
   actions: { read: '查看', download: '下载', review: '评审' }, severity: { normal: '一般', critical: '严重' }, evidence_status: { complete: '完整', partial: '部分可以计算', unavailable: '没有可以计算的数据' },
   fields: { event_id: '事件编号', project: '项目', delivery_id: '交付编号', revision: '交付版本', source_revision: '来源修订号', status: '验收状态', review_ref: '评审编号', rubric_rev: '标准版本', occurred_at: '发生时间', rework_minutes: '返工分钟数' },
+  reason_code: { wrong: '内容有误', incomplete: '内容不完整', duplicate: '重复', out_of_scope: '不在范围内', other: '其他' },
   languages: LANGUAGES, 语言: LANGUAGES, purposes: PURPOSES, allowed_uses: PURPOSES, 用途: PURPOSES,
 }
 /** What a null says in fields where it has a meaning of its own. */
-export const NOTHING: Record<string, string> = { duplicate_of: '无', base_ref: '无', reviewer: '无', revision: '全部版本', valid_until: '长期有效' }
+export const NOTHING: Record<string, string> = { duplicate_of: '无', base_ref: '无', reviewer: '无', revision: '全部版本', valid_until: '长期有效', reason_code: '没有写明', same_content: '无法比对' }
 /** Tables of counts, whose keys are codes themselves. */
 const COUNTED: Record<string, Record<string, string>> = { by_kind: KIND_WORDS, excluded: LEFT_OUT }
 export const RULES: Record<string, string> = {

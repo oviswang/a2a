@@ -736,3 +736,12 @@ test('terminal commands reach every folder the plugin has used, and uninstall na
   assert.deepEqual([service.tokens.size, service.revoked.length], [0, 2])
   assert.match((await cli('uninstall')).out, /没有 A2A 的内容/)
 })
+
+test('what the service says waits for the person is passed on once, when the organization opens', async (t) => {
+  const { s, service } = await signedIn(t), note = { stopped_uses: 1, proposals: 0, follow_ups: 0, refs: ['asset:a@1'], message: '你用过的 1 个版本现在不能继续使用。' }
+  service.attention = note
+  assert.deepEqual((await s.call('select_org', { org_id: 'studio' })).attention, note)
+  assert.equal((await s.call('select_org', { org_id: 'studio' })).attention, undefined, 'asking again in the same session does not repeat it')
+  service.attention = undefined
+  const quiet = await signedIn(t, CLAUDE, { service }); assert.ok(!('attention' in await quiet.s.call('select_org', { org_id: 'studio' })))
+})

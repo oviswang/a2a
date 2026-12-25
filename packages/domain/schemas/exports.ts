@@ -1,11 +1,12 @@
 import { arr, confirmable, count, describe, is, map, nullable, obj, oneOf, str, time, versionRef as ref, type OpDoc } from './types.ts'
 
 const contents = obj({ versions: count, by_kind: map(count), capabilities: count, feedback: count, reviews: count, batches: count, withheld_batches: count, excluded: describe(map(count), 'Items left out, counted by reason. Never says which.'),
-  evidence_status: describe(oneOf('complete', 'partial', 'unavailable'), 'Whether business figures can be recomputed from the package.') })
+  evidence_status: describe(oneOf('complete', 'partial', 'unavailable'), 'Whether business figures can be recomputed from the package.') },
+  { deliveries: describe(count, 'Delivery forms: templates with their required checks. Missing on exports made before they were included.') })
 const status = oneOf('queued', 'building', 'ready', 'blocked', 'failed', 'expired')
 const item = obj({ export_id: str, status, reason: describe(nullable(str), 'Why it was stopped, such as rights_changed or cancelled.'), contents: nullable(contents), problems: arr(obj({ ref: describe(str, 'A fixed version, or "evidence".'), rules: arr(str) })), requested_at: time, snapshot_at: time, expires_at: time },
   { package_digest: describe(str, 'Only when ready: SHA-256 to compare a downloaded file with.'), size_bytes: count, download_url: describe(str, 'The person who asked signs in here to download.') })
-const CONTENTS = { versions: 2, by_kind: { judgment: 1, skill: 1 }, capabilities: 1, feedback: 0, reviews: 1, batches: 1, withheld_batches: 0, excluded: { export_not_allowed: 3 }, evidence_status: 'complete' }
+const CONTENTS = { versions: 2, by_kind: { judgment: 1, skill: 1 }, capabilities: 1, deliveries: 2, feedback: 0, reviews: 1, batches: 1, withheld_batches: 0, excluded: { export_not_allowed: 3 }, evidence_status: 'complete' }
 const ITEM = { export_id: 'export_demo', status: 'ready', reason: null, contents: CONTENTS, problems: [], requested_at: '2026-12-24T08:00:00.000Z', snapshot_at: '2026-12-24T08:00:00.000Z', expires_at: '2026-12-25T08:00:00.000Z', package_digest: 'a'.repeat(64), size_bytes: 10_240, download_url: 'https://a2a.example/exports/export_demo' }
 
 export const exportSchemas: Record<string, OpDoc> = {

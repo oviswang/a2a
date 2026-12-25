@@ -77,7 +77,7 @@ const listFeedback = defineOp<{ ref?: string; feedback_id?: string; cursor?: str
     if (at !== null && (typeof at !== 'string' || typeof after !== 'string' || Number.isNaN(Date.parse(at)))) fail('INVALID', '分页游标无效。')
     const used = (await ctx.tx.rows(`SELECT DISTINCT u.ref_type||':'||u.ref_id||'@'||u.ref_rev AS ref FROM feedback f JOIN uses u USING (org_id,use_id) WHERE f.org_id=app_org()`)).map((r) => r['ref'])
     const rows = await ctx.tx.rows(`SELECT f.*, f.created_at::text AS at_text, u.ref_type, u.ref_id, u.ref_rev, u.env_id, u.trial, e.issue_id, s.status AS issue_status FROM feedback f JOIN uses u USING (org_id,use_id)
-        LEFT JOIN learning_events e ON e.org_id=f.org_id AND e.source='feedback' AND e.event_id=f.feedback_id LEFT JOIN issues s ON s.org_id=e.org_id AND s.issue_id=e.issue_id
+        LEFT JOIN learning_events_now e ON e.org_id=f.org_id AND e.source='feedback' AND e.event_id=f.feedback_id LEFT JOIN issues s ON s.org_id=e.org_id AND s.issue_id=e.issue_id
       WHERE f.org_id=app_org() AND u.ref_type||':'||u.ref_id||'@'||u.ref_rev=ANY($1) AND ($2::text IS NULL OR u.ref_type||':'||u.ref_id||'@'||u.ref_rev=$2) AND ($3::text IS NULL OR f.feedback_id=$3)
         AND ($4::timestamptz IS NULL OR (f.created_at,f.feedback_id)<($4,$5)) ORDER BY f.created_at DESC, f.feedback_id DESC LIMIT ${limit + 1}`,
       [await seenInFull(ctx, used), i.ref ?? null, i.feedback_id ?? null, at, after])

@@ -119,7 +119,7 @@ test('[C23] notices off means none are sent; after leaving, the old session cann
   assert.deepEqual(await sent(off.w), [])
   assert.equal((await mine(calm)).reuse.status, 'disclosed', 'asking still works')
 
-  const left = await run(async (_w, lin) => { assert.equal((await lin.call('leave_org', { org_id: 'studio' })).status, 'left') })
+  const left = await run(async (_w, lin) => { assert.equal((await lin.confirmed('leave_org', { org_id: 'studio' })).status, 'left') })
   await rejects(left.old.call('get_my_contributions'), 'ORG_NOT_SELECTED')
   await rejects(left.old.call('set_contribution_preferences', { notices: true }), 'ORG_NOT_SELECTED')
   left.w.clock = new Date('2027-01-02T08:00:00Z')

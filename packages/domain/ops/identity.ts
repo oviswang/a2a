@@ -5,8 +5,9 @@ import type { Row, Scope } from '#core/db.ts'
 import { withOrg } from '#core/execute.ts'
 import { defineOp } from '#core/types.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
-import { digestOf, newId, safeEqual, sha256 } from '#core/util.ts'
+import { digestOf, formatRef, newId, safeEqual, sha256 } from '#core/util.ts'
 import { accessParams, rightsNarrowed } from '#domain/access.ts'
+import { attention } from '#domain/attention.ts'
 
 const s256 = (s: string): string => createHash('sha256').update(s).digest('base64url')
 /** What the local adapter sends to select_org. It keeps the verifier to itself until redeem_context. */
@@ -67,7 +68,7 @@ async function endSessions(ctx: Ctx, userId: string): Promise<string | null> {
   await tx.run('UPDATE contexts SET closed_at=$3 WHERE user_id=$1 AND org_id=$2 AND closed_at IS NULL', [userId, org.id, ctx.now])
   await tx.run(`UPDATE context_intents SET status='denied' WHERE user_id=$1 AND org_id=$2 AND status IN ('pending','approved')`, [userId, org.id])
   // One being used right now belongs to a transaction that may be waiting for our membership lock. Skip it: the new epoch kills it anyway.
-  await tx.run(`${CANCEL} AND id IN (SELECT id FROM confirmations WHERE user_id=$1 AND org_id=$2 AND status IN ('pending','confirmed') FOR UPDATE SKIP LOCKED)`, [userId, org.id])
+  await tx.run(`${CANCEL} AND id IN (SELECT id FROM confirmations WHERE user_id=$1 AND (org_id=$2 OR (action='leave_org' AND payload->>'org_id'=$2)) AND status IN ('pending','confirmed') FOR UPDATE SKIP LOCKED)`, [userId, org.id])
   const user = await tx.one('SELECT verified_email FROM users WHERE id=$1', [userId])
   await tx.setScope(scopeOf(ctx))
   return user?.['verified_email'] ?? null
@@ -279,7 +280,7 @@ function openCursor(ctx: Ctx, cursor: string): string {
 const listMembers = defineOp<{ cursor?: string; limit?: number }, unknown>({
   name: 'list_members', title: '查看当前组织成员', scope: 'org', write: false,
   input: object({ cursor: text({ maxLength: 1000 }), limit: { type: 'integer', minimum: 1, maximum: 100 } }),
-  description: 'Use to see who is in the current organization and get the user_id other member operations need. Returns active members with alias and permissions, in pages. Owners also get open invitations and items whose maintainer is gone. It never says which other organizations someone belongs to, and maintainer or owner is not a job title.',
+  description: 'Use to see who is in the current organization and get the user_id other member operations need. Returns active members with alias and permissions, in pages. Owners also get open invitations and items somebody has to take over: why is maintainer (use assign_maintainer) or custodian, when the person a resource names as its keeper has left (propose a new version that names another). It never says which other organizations someone belongs to, and maintainer or owner is not a job title.',
   handler: async (ctx, { cursor, limit = 50 }) => {
     const rows = await ctx.tx.rows(`SELECT user_id, alias, permissions, joined_at FROM memberships WHERE org_id=$1 AND status='active' AND alias>$2 ORDER BY alias LIMIT $3`,
       [ctx.org.id, cursor ? openCursor(ctx, cursor) : '', limit + 1])
@@ -289,9 +290,12 @@ const listMembers = defineOp<{ cursor?: string; limit?: number }, unknown>({
         WHERE org_id=$1 AND status='pending' AND expires_at>$2 ORDER BY expires_at, invitation_id LIMIT 100`, [ctx.org.id, ctx.now]),
       needs_maintainer: await ctx.tx.rows(
         `WITH gone AS (SELECT user_id FROM memberships WHERE org_id=app_org() AND (status<>'active' OR NOT permissions && '{maintainer,owner}'))
-         SELECT 'asset' AS type, a.asset_id AS id FROM assets a WHERE a.org_id=app_org() AND a.maintainer_id IN (SELECT user_id FROM gone) AND ${ASSET_SEEN}
-         UNION ALL SELECT 'capability', c.capability_id FROM capabilities c WHERE c.org_id=app_org() AND c.maintainer_id IN (SELECT user_id FROM gone)
-         ORDER BY 1, 2 LIMIT 100`, accessParams(ctx)),
+         SELECT 'asset' AS type, a.asset_id AS id, 'maintainer' AS why FROM assets a WHERE a.org_id=app_org() AND a.maintainer_id IN (SELECT user_id FROM gone) AND ${ASSET_SEEN}
+         UNION ALL SELECT 'capability', c.capability_id, 'maintainer' FROM capabilities c WHERE c.org_id=app_org() AND c.maintainer_id IN (SELECT user_id FROM gone)
+         UNION ALL SELECT 'asset', a.asset_id, 'custodian' FROM (SELECT DISTINCT ON (v.asset_id) v.asset_id, d.details->>'custodian' AS custodian FROM asset_versions v JOIN asset_details d USING (org_id,asset_id,revision)
+           WHERE v.org_id=app_org() AND v.kind='resource' AND v.status IN ('verified','suspended') ORDER BY v.asset_id, v.revision DESC) a
+           WHERE a.custodian IS NOT NULL AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.org_id=app_org() AND m.alias=a.custodian AND m.status='active') AND ${ASSET_SEEN}
+         ORDER BY 1, 2, 3 LIMIT 100`, accessParams(ctx)),
     }
     return { org_name: ctx.org.name, members, ...owners, ...(more ? { next_cursor: Buffer.from(JSON.stringify([cursorSeal(ctx), members.at(-1)!['alias']])).toString('base64url') } : {}) }
   },
@@ -341,20 +345,47 @@ const removeMember = defineOp<{ user_id: string }, unknown>({
   },
 })
 
+/** The caller's own organization, for operations that do not need it selected. */
+async function insideOwn<T>(ctx: Ctx, orgId: string, trusted: boolean, fn: (c: Ctx) => Promise<T>): Promise<T> {
+  const org = await ownOrg(ctx, orgId)
+  if (!org) return notFound()
+  return inside(ctx, { id: org['id'], name: org['name'], alias: org['alias'], permissions: new Set(org['permissions'] as Permission[]), membershipEpoch: org['epoch'], trusted }, fn)
+}
+/** Closed to everyone but owners for now, so nothing of it may be shown to anybody else. */
+const shut = async (c: Ctx): Promise<boolean> => !c.org.permissions.has('owner') && (await c.tx.one('SELECT access_paused FROM orgs WHERE id=$1', [c.org.id]))!['access_paused']
+
+/** Versions this person submitted and may still download: the ones they can no longer fetch once they have left. */
+const ownCopies = async (c: Ctx): Promise<{ ref: string; title: string }[]> => await shut(c) ? [] : (await c.tx.rows(`SELECT v.asset_id, v.revision, v.title FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision
+  WHERE a.can_read AND a.can_download AND v.author_id=$1 ORDER BY v.asset_id, v.revision DESC`, accessParams(c))).map((v) => ({ ref: formatRef(v['asset_id'], v['revision']), title: v['title'] }))
+const inThisSession = (ctx: Ctx, orgId: string): boolean => ctx.session?.orgId === orgId
+/** A connection fixed to one organization may not reach another, not even to leave it. */
+async function onlyFixed(ctx: Ctx, orgId: string): Promise<void> {
+  if (ctx.connection.mode === 'single_org' && (await fixedOrg(ctx))?.org_id !== orgId) fail('FORBIDDEN', '这个连接只能操作授权时选定的组织。')
+}
 const leaveOrg = defineOp<{ org_id: string }, unknown>({
-  name: 'leave_org', title: '退出组织', scope: 'user', write: true, input: object({ org_id: text() }, ['org_id']),
-  description: 'Use only when the person clearly says they want to leave this organization. Ends all their own sessions, grants and unused confirmations there at once, in every client; other organizations are not affected. The last owner must first hand ownership over with set_member_permissions. Coming back needs a new invitation. Approved versions stay with the organization, and local copies cannot be recalled.',
+  name: 'leave_org', title: '退出组织', scope: 'user', write: true, confirmSometimes: true, input: object({ org_id: text() }, ['org_id']),
+  description: 'Use only when the person clearly says they want to leave this organization. Ends all their own sessions, grants and unused confirmations there at once, in every client; other organizations are not affected. The last owner must first hand ownership over with set_member_permissions. Coming back needs a new invitation. Approved versions stay with the organization, and local copies cannot be recalled. When they submitted versions that they may still download, a trusted page first lists these: fetch what they want with request_download, then let them approve and repeat with intent_id.',
+  confirm: async (ctx, { org_id }) => {
+    if (!await ownOrg(ctx, org_id)) return notFound()
+    await onlyFixed(ctx, org_id)
+    return insideOwn(ctx, org_id, inThisSession(ctx, org_id), async (c) => {
+      keepAnOwner(await lockMembers(c), ctx.user.id)
+      const copies = await ownCopies(c)
+      if (!copies.length) return null
+      return { preview: { 组织: c.org.name, 可先下载的版本数: copies.length, 可先下载的版本: copies.slice(0, 50).map((v) => ({ ref: v.ref, title: v.title })), 影响: '你在本组织的访问立即结束，已接纳的版本保留。你已经读到、复制或下载到本地的内容无法远程收回。', 说明: '这些是你提交过、许可允许下载的版本。退出后不能再下载，需要的请先下载。只列出当前会话能看到的，最多 50 个。' } }
+    })
+  },
   handler: async (ctx, { org_id }) => {
-    const org = await ownOrg(ctx, org_id)
-    if (!org) return notFound()
-    if (ctx.connection.mode === 'single_org' && (await fixedOrg(ctx))?.org_id !== org_id) fail('FORBIDDEN', '这个连接只能操作授权时选定的组织。')
-    return inside(ctx, { id: org['id'], name: org['name'], alias: org['alias'], permissions: new Set(org['permissions'] as Permission[]), membershipEpoch: org['epoch'] }, async (c) => {
+    if (!await ownOrg(ctx, org_id)) return notFound()
+    await onlyFixed(ctx, org_id)
+    return insideOwn(ctx, org_id, inThisSession(ctx, org_id), async (c) => {
       const members = await lockMembers(c)
       if (!members.has(ctx.user.id)) return notFound()
       keepAnOwner(members, ctx.user.id)
+      if (!ctx.confirmed && (await ownCopies(c)).length) return fail('CONFIRMATION_REQUIRED', '你有可以先下载的版本，请重新查看并确认。')
       await endMembership(c, ctx.user.id, 'left')
       await c.audit('leave_org', `user:${ctx.user.id}`)
-      return { status: 'left', org_id, org_name: org['name'], note: COPIES_REMAIN }
+      return { status: 'left', org_id, org_name: c.org.name, note: COPIES_REMAIN }
     })
   },
 })
@@ -458,19 +489,22 @@ const cancelClosure = defineOp({
 
 // ── Binding one session to one organization ─────────────────────────────────────────────────
 
+/** Told once, when a session with the organization opens: used versions that are now stopped, and what waits for this person. */
+const newsOf = (ctx: Ctx, orgId: string, trusted: boolean) => insideOwn(ctx, orgId, trusted, async (c) => (await shut(c) ? undefined : attention(c)))
 const selectOrg = defineOp<{ org_id: string; challenge?: string }, unknown>({
   name: 'select_org', title: '为本次会话选择组织', scope: 'user', write: true,
   input: object({
     org_id: text(),
     challenge: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$', description: 'Filled in by the A2A Companion. Do not make one up.' },
   }, ['org_id']),
-  description: 'Use after the person has named the organization for this session; never choose for them, even when a project name matches. Returns approve_url for the person to open: nothing is selected until they approve there. To change organization, start a new session, because this conversation still contains what was read before.',
+  description: 'Use after the person has named the organization for this session; never choose for them, even when a project name matches. Returns approve_url for the person to open: nothing is selected until they approve there. If the answer for a selected organization has attention, tell the person its message once; my_affected_uses, list_submissions (waiting_for_me) and list_due_reviews have the details. To change organization, start a new session, because this conversation still contains what was read before.',
   handler: async (ctx, { org_id, challenge }) => {
     if (ctx.connection.mode === 'single_org') {
       const fixed = await fixedOrg(ctx)
       if (!fixed) return fail('ORG_NOT_SELECTED', '这个连接绑定的组织已不可用，请重新授权并选择组织。')
       if (fixed.org_id !== org_id) return fail('NEW_SESSION_REQUIRED', '这个连接授权时已固定一个组织，不能在会话中更换。要使用其他组织，请重新授权一个连接。')
-      return { status: 'already_bound', org_id, org_name: fixed.name }
+      const news = await newsOf(ctx, org_id, false)
+      return { status: 'already_bound', org_id, org_name: fixed.name, ...(news ? { attention: news } : {}) }
     }
     if (!challenge) return fail('UNTRUSTED_SESSION', '当前客户端不能安全地选择组织。请使用 A2A Companion，或授权一个只绑定单个组织的连接。')
     const org = await ownOrg(ctx, org_id)
@@ -495,7 +529,7 @@ const contextStatus = defineOp<{ binding_id: string }, unknown>({
 const redeemContext = defineOp<{ binding_id: string; verifier: string }, unknown>({
   name: 'redeem_context', title: '启用已批准的组织会话', scope: 'user', write: true, httpOnly: true,
   input: object({ binding_id: text(), verifier: { type: 'string', pattern: '^[A-Za-z0-9_-]{43,128}$' } }, ['binding_id', 'verifier']),
-  description: 'For the local adapter only. Turns an approved binding into one session handle, once. The response deliberately has no handle: the adapter derives it as base64url(sha256("a2a-context:" + binding_id + ":" + verifier)) and keeps it away from the model.',
+  description: 'For the local adapter only. Turns an approved binding into one session handle, once. attention, if present, is said to the person once. The response deliberately has no handle: the adapter derives it as base64url(sha256("a2a-context:" + binding_id + ":" + verifier)) and keeps it away from the model.',
   handler: async (ctx, { binding_id, verifier }) => {
     const b = await ctx.tx.one('SELECT * FROM context_intents WHERE id=$1 AND user_id=$2 AND connection_id=$3 FOR UPDATE', [binding_id, ctx.user.id, ctx.connection.id])
     if (!b || !safeEqual(b['challenge'], challengeFor(verifier))) return notFound()
@@ -509,7 +543,8 @@ const redeemContext = defineOp<{ binding_id: string; verifier: string }, unknown
     await ctx.tx.run(`UPDATE context_intents SET status='redeemed' WHERE id=$1`, [binding_id])
     await ctx.tx.run(`INSERT INTO contexts(id,token_hash,connection_id,user_id,org_id,connection_epoch,membership_epoch,channel,expires_at) VALUES ($1,$2,$3,$4,$5,$6,$7,'adapter',$8)`,
       [newId('ctx'), sha256(contextTokenFor(binding_id, verifier)), ctx.connection.id, ctx.user.id, b['org_id'], ctx.connection.epoch, org['epoch'], expires])
-    return { org_id: b['org_id'], org_name: org['name'], expires_at: expires }
+    const news = await newsOf(ctx, b['org_id'], true)
+    return { org_id: b['org_id'], org_name: org['name'], expires_at: expires, ...(news ? { attention: news } : {}) }
   },
 })
 

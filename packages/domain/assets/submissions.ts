@@ -25,7 +25,7 @@ const BASE = (right: 'can_see' | 'can_review') => `(s.asset_id,s.base_revision) 
 const VISIBLE = `s.org_id=app_org() AND ($3 OR s.audience='org') AND (s.submitter_id=$1 OR (s.reviewer_id=$1 AND ${REVIEWER} AND (${FREE_CHOICE} OR ${BASE('can_review')})) OR ($2 AND ((s.audience='org' AND ${FREE_CHOICE})
   OR EXISTS (SELECT 1 FROM assets a WHERE a.org_id=s.org_id AND a.asset_id=s.asset_id AND a.maintainer_id=$1 AND s.base_revision>0)
   OR (NOT ${REVIEWER} AND (${OWN_WORK} OR ${BASE('can_see')})))))`
-const who = (ctx: Ctx): unknown[] => [ctx.user.id, isKeeper(ctx), ctx.org.trusted, ctx.now]
+export const who = (ctx: Ctx): unknown[] => [ctx.user.id, isKeeper(ctx), ctx.org.trusted, ctx.now]
 async function load(ctx: Ctx, id: string, lock = false): Promise<Row> {
   return (await ctx.tx.one(`SELECT s.*, m.alias AS submitter, s.reviewer_id=$1 AND ${REVIEWER} AS designated FROM submissions s JOIN memberships m ON m.org_id=s.org_id AND m.user_id=s.submitter_id WHERE ${VISIBLE} AND s.submission_id=$5 ${lock ? 'FOR UPDATE OF s' : ''}`, [...who(ctx), id])) ?? notFound()
 }
@@ -35,14 +35,16 @@ const head = (s: Row) => ({
 })
 
 const STATUS = ['submitted', 'accepted', 'returned', 'rejected', 'withdrawn']
-const list = defineOp<{ status?: string; cursor?: string; limit?: number }, unknown>({
+/** A submitted proposal of somebody else that this person is expected to decide: named as its reviewer, maintaining its asset, or a new one that names nobody. Takes who(ctx) as $1-$4. */
+export const WAITING = `${VISIBLE} AND s.status='submitted' AND s.submitter_id<>$1 AND ((s.reviewer_id=$1 AND ${REVIEWER}) OR EXISTS (SELECT 1 FROM assets a WHERE a.org_id=s.org_id AND a.asset_id=s.asset_id AND a.maintainer_id=$1 AND s.base_revision>0) OR ($2 AND s.base_revision=0 AND NOT ${REVIEWER}))`
+const list = defineOp<{ status?: string; waiting_for_me?: boolean; cursor?: string; limit?: number }, unknown>({
   name: 'list_submissions', title: '查看提案', scope: 'org', write: false,
-  description: 'Use to see proposals the person submitted or may review. Returns headings and status only; get_submission has the content. A proposal is not an organization version and must not be used or recommended.',
-  input: input({ status: { enum: STATUS }, cursor: text(2000), limit: { type: 'integer', minimum: 1, maximum: 50 } }),
+  description: 'Use to see proposals the person submitted or may review. Returns headings and status only; get_submission has the content. With waiting_for_me only those that wait for this person to decide: they are the named reviewer, maintain the asset, or may take a new one that names no reviewer. A proposal is not an organization version and must not be used or recommended.',
+  input: input({ status: { enum: STATUS }, waiting_for_me: { type: 'boolean' }, cursor: text(2000), limit: { type: 'integer', minimum: 1, maximum: 50 } }),
   handler: async (ctx, { cursor, limit = 20, ...query }) => {
     const at = readCursor(ctx, ['submissions', query], cursor, 2)
     const rows = await ctx.tx.rows(`SELECT s.*, m.alias AS submitter, s.submitted_at::text AS at_text FROM submissions s JOIN memberships m ON m.org_id=s.org_id AND m.user_id=s.submitter_id
-      WHERE ${VISIBLE} AND ($5::text IS NULL OR s.status=$5) AND ($6::timestamptz IS NULL OR (s.submitted_at,s.submission_id)<($6,$7)) ORDER BY s.submitted_at DESC, s.submission_id DESC LIMIT $8`, [...who(ctx), query.status ?? null, ...(at ?? [null, null]), limit + 1])
+      WHERE ${query.waiting_for_me ? WAITING : VISIBLE} AND ($5::text IS NULL OR s.status=$5) AND ($6::timestamptz IS NULL OR (s.submitted_at,s.submission_id)<($6,$7)) ORDER BY s.submitted_at DESC, s.submission_id DESC LIMIT $8`, [...who(ctx), query.status ?? null, ...(at ?? [null, null]), limit + 1])
     const page = rows.slice(0, limit), last = page.at(-1)
     return { items: page.map(head), ...(rows.length > limit && last ? { next_cursor: writeCursor(ctx, ['submissions', query], [last['at_text'], last['submission_id']]) } : {}) }
   },
@@ -67,17 +69,17 @@ const get = defineOp<{ submission_id: string }, unknown>({
   },
 })
 
-const withdraw = defineOp<{ submission_id: string; expected_version?: number }, unknown>({
+const withdraw = defineOp<{ submission_id: string; expected_version?: number; reason?: 'shared_by_mistake' }, unknown>({
   name: 'withdraw_submission', title: '撤回提案', scope: 'org', write: true, allowWhenPaused: true,
-  description: 'Use when the submitter no longer wants an unaccepted proposal reviewed. Erases its content. A version that was already accepted stays with the organization and is not affected.',
-  input: input({ submission_id: text(80), expected_version: { type: 'integer', minimum: 1 } }, ['submission_id']),
+  description: 'Use when the submitter no longer wants an unaccepted proposal reviewed. Erases its content. Set reason to shared_by_mistake only when the person says that they never meant to share it: it is counted, without a name, in correction_summary. A version that was already accepted stays with the organization and is not affected.',
+  input: input({ submission_id: text(80), expected_version: { type: 'integer', minimum: 1 }, reason: { enum: ['shared_by_mistake'] } }, ['submission_id']),
   handler: async (ctx, i) => {
     const s = await load(ctx, i.submission_id, true)
     if (s['submitter_id'] !== ctx.user.id) return fail('FORBIDDEN', '只有提交人可以撤回。')
     if (s['status'] === 'withdrawn') return { submission_id: i.submission_id, status: 'withdrawn' }
     if (i.expected_version !== undefined && i.expected_version !== s['version']) return fail('CONFLICT', '提案已有变化，请重新查看。')
     if (!['submitted', 'returned'].includes(s['status'])) return fail('CONFLICT', '提案已经处理完，不能撤回。')
-    await ctx.tx.run(`UPDATE submissions SET status='withdrawn', content=NULL, version=version+1, resolved_at=$3, resolved_by=$4 WHERE org_id=$1 AND submission_id=$2`, [ctx.org.id, i.submission_id, ctx.now, ctx.user.id])
+    await ctx.tx.run(`UPDATE submissions SET status='withdrawn', content=NULL, version=version+1, resolved_at=$3, resolved_by=$4, withdraw_reason=$5 WHERE org_id=$1 AND submission_id=$2`, [ctx.org.id, i.submission_id, ctx.now, ctx.user.id, i.reason ?? null])
     await ctx.audit('submission.withdrawn', `submission:${i.submission_id}`)
     return { submission_id: i.submission_id, status: 'withdrawn' }
   },
