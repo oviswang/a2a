@@ -266,3 +266,24 @@ test('going back before 022 or 023 opens nothing that was closed: a pause for ch
   await query(url, `UPDATE orgs SET access_paused=false`); assert.deepEqual(await migrate(url, 'down', 1), ['022_access_pause'])
   await migrate(url, 'up'); assert.deepEqual(await readable(), ['voice-goes-on'])
 })
+
+test('040 is applied while people work: it never holds two tables, a long reader holds up nobody else for good, and what was broken off goes on', async () => {
+  const url = await backup(), later = (await query(url, 'SELECT name FROM schema_migrations')).filter((r) => r.name >= '040').length
+  const protectedTables = 'SELECT count(*)::int AS n FROM pg_class WHERE relnamespace=\'public\'::regnamespace AND relkind=\'r\' AND relrowsecurity', open = `${protectedTables} AND NOT EXISTS (SELECT 1 FROM pg_policy WHERE polrelid=pg_class.oid AND polname='backup_read')`
+  await migrate(url, 'down', later); assert.deepEqual(await query(url, open), await query(url, protectedTables))
+  const [reader, other] = [new pg.Client({ connectionString: url }), new pg.Client({ connectionString: url })]; await reader.connect(); await other.connect()
+  const waiting = async () => { while (!(await other.query(`SELECT 1 FROM pg_locks WHERE NOT granted AND relation='uses'::regclass AND mode='AccessExclusiveLock' AND database=(SELECT oid FROM pg_database WHERE datname=current_database())`)).rowCount) await new Promise((r) => setTimeout(r, 10)) }
+  try {
+    // As a large export does: one transaction that reads for a while, and then something it has not read yet.
+    await reader.query('BEGIN'); await reader.query('SELECT 1 FROM uses'); const up = migrate(url, 'up').then((done) => ({ done }), (e: Error) => ({ e })); await waiting()
+    const t = performance.now(); await reader.query('SELECT 1 FROM asset_versions'); assert(performance.now() - t < 500, 'a table it is done with, or has not come to, is free')
+    await other.query('SELECT 1 FROM uses'); assert(performance.now() - t < 5000, 'whoever wants the same table waits only for a moment')
+    await waiting(); await reader.query('COMMIT'); const r = await up; assert('done' in r, String('e' in r && r.e.message)); assert.equal(r.done.length, later)
+    assert.equal((await query(url, open))[0]!['n'], 0)
+    // Broken off half way: the tables that have it keep it, and the next run does the others.
+    await migrate(url, 'down', later); await reader.query('BEGIN'); await reader.query('SELECT 1 FROM uses'); const cut = migrate(url, 'up').catch((e: Error) => e.message); await waiting()
+    await query(url, `SELECT pg_terminate_backend(pid) FROM pg_locks WHERE NOT granted AND relation='uses'::regclass`); assert.match(String(await cut), /040_backup_read/); await reader.query('COMMIT')
+    const left = (await query(url, open))[0]!['n']; assert(left > 0 && left < (await query(url, protectedTables))[0]!['n'], String(left))
+    assert.equal((await migrate(url, 'up')).length, later); assert.equal((await query(url, open))[0]!['n'], 0)
+  } finally { await reader.end(); await other.end() }
+})

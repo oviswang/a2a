@@ -1,5 +1,6 @@
 /** node scripts/migrate.ts up | down [count] | status. Uses MIGRATE_DATABASE_URL, else DATABASE_URL. */
 import { readdirSync, readFileSync } from 'node:fs'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
 import type { Tx } from '#core/db.ts'
@@ -14,8 +15,22 @@ export async function pendingMigrations(tx: Tx): Promise<string[]> {
   return list().filter((n) => !done.has(n))
 }
 
+/**
+ * For work that takes tables away from everybody else while the service runs. Whoever waits for a table holds up all who want it next,
+ * so it waits only briefly, lets them go first and tries again, for about three minutes. `work` starts from the beginning each time.
+ */
+export async function inTurn(c: pg.Client, work: () => Promise<unknown>): Promise<void> {
+  await c.query(`SET lock_timeout='2s'`)
+  for (let tries = 1; ; tries++) try { return void await work() } catch (e) {
+    await c.query('ROLLBACK').catch(() => {})
+    if (tries === 60 || !['55P03', '40P01'].includes((e as { code?: string }).code ?? '')) throw e
+    await sleep(1000)
+  }
+}
+
 export async function migrate(url: string, direction: 'up' | 'down' | 'status', count = 1): Promise<string[]> {
   const c = new pg.Client({ connectionString: url })
+  c.on('error', () => {})      // a lost connection fails the query that was running, which says so
   await c.connect()
   try {
     await c.query('SELECT pg_advisory_lock(7210)')
@@ -26,13 +41,13 @@ export async function migrate(url: string, direction: 'up' | 'down' | 'status', 
     const todo = direction === 'up' ? list().filter((n) => !done.has(n)) : [...done.keys()].sort().reverse().slice(0, count)
     for (const name of todo) {
       const sql = readFileSync(`${dir}${name}.${direction}.sql`, 'utf8')
-      await c.query('BEGIN')
+      const note = () => direction === 'up' ? c.query('INSERT INTO schema_migrations(name,digest) VALUES ($1,$2)', [name, sha256(sql)]) : c.query('DELETE FROM schema_migrations WHERE name=$1', [name])
+      // A file with lines "-- then: ..." is run part by part, so that it never holds many tables at once. Such a part may run again after it was broken off.
+      const [whole, ...more] = sql.split(/^-- then: .*$/m)
       try {
-        await c.query(sql)
-        if (direction === 'up') await c.query('INSERT INTO schema_migrations(name,digest) VALUES ($1,$2)', [name, sha256(sql)])
-        else await c.query('DELETE FROM schema_migrations WHERE name=$1', [name])
-        await c.query('COMMIT')
-      } catch (e) { await c.query('ROLLBACK'); throw new Error(`${direction} ${name}: ${(e as Error).message}`) }
+        if (more.length) { for (const part of [whole!, ...more]) await inTurn(c, () => c.query(part)); await note() }
+        else await inTurn(c, async () => { await c.query('BEGIN'); await c.query(sql); await note(); await c.query('COMMIT') })
+      } catch (e) { throw new Error(`${direction} ${name}: ${(e as Error).message}`) }
     }
     return todo
   } finally { await c.end() }
