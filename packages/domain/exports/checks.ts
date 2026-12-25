@@ -1,4 +1,5 @@
 /** What may leave in a package, and whether a package may still be handed out. */
+import { setImmediate } from 'node:timers/promises'
 import type { Tx, Row } from '#core/db.ts'
 import { scan } from '#contracts/content-checks.mjs'
 
@@ -12,8 +13,10 @@ export function strings(v: unknown): string[] {
 
 /** Private drafts, secrets, scripts and other organizations' markers. Returns rule names, never the text that matched. */
 export async function contentProblems(tx: Tx, rows: { ref: string; content: unknown }[]): Promise<Problem[]> {
-  const out: Problem[] = []
+  const out: Problem[] = []; let since = performance.now()
   for (const { ref, content } of rows) {
+    // Thousands of versions take a while; others get their turn in between.
+    if (performance.now() - since > 15) { await setImmediate(); since = performance.now() }
     const rules = new Set(scan(content).map((f) => f.rule))
     const text = strings(content).join('\n')
     // Candidate organization ids: generated ids, an upper-case "<ID>-ONLY" marker, and pasted records that name their org.
