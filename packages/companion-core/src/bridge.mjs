@@ -14,9 +14,10 @@ import { canonical, checkOutgoing, correctionDiff, describeFindings } from './ch
 import { spellOut } from './content-checks.mjs'
 import { missingFields, readSkillMd } from './skill-md.mjs'
 import { needs, inAgreement, inOrg, HIDDEN, ID } from './policy.mjs'
-import { Egress, Offline } from './egress.mjs'
+import { shortFact } from './short-fact.mjs'
+import { Egress, Offline, untimed, within } from './egress.mjs'
 import { CONNECTION, Login, LoginChanged, LoginRequired, wipe } from './oauth.mjs'
-import { Remote } from './remote.mjs'
+import { Remote, failing } from './remote.mjs'
 
 export const VERSION = '0.2.0'
 const RULES = `
@@ -80,6 +81,7 @@ export class Bridge {
   #used = null          // the person and org whose content this conversation has seen
   #kept = null          // the earlier sign-in this version may not use: only a withdrawal reaches it
   #binding = null; #previews = new Map(); #keys = new Map(); #conversation = null; #signingIn = null; #listed = false; #asked = false
+  #names = new Set()    // short texts this org sent into this conversation: saying one back tells it nothing new
 
   constructor({ state, resource, env = process.env, input = process.stdin, output = process.stdout, fetch, waitMs = 20_000, pollMs = 1000 }) {
     Object.assign(this, { state, env, waitMs, pollMs })
@@ -174,14 +176,25 @@ export class Bridge {
       this.#sameConversation(meta?.threadId ? { conversation: meta.threadId } : this.state.read(`live/${process.ppid}`))
       const local = { companion_status: () => this.status(), companion_connect: () => this.connect(), companion_preview: () => this.preview(args), companion_keep_local: () => this.keepLocal(args), companion_enable: () => this.enable(args), companion_pause: () => this.pause(args), companion_forget: () => this.forget(args) }[name]
       if (local) return result({ data: await local() })
-      return await this.#remoteCall(name, args)
+      return await this.#inTime(name, args)
     } catch (e) {
       if (e instanceof Refused) return result({ code: e.code, message: e.message, retryable: false, ...e.extra }, true)
       if (e instanceof LoginChanged) { this.#lose(); return result({ code: 'NEW_SESSION_REQUIRED', message: NEW_SESSION, retryable: false }, true) }
       if (e instanceof LoginRequired) return result({ code: 'LOGIN_REQUIRED', message: '还没有登录，或授权已失效。需要连接时请调用 companion_connect。', retryable: false }, true)
+      if ((e instanceof Offline || e?.code === 'OFFLINE') && LOOKUPS.has(name)) return unanswered(NO_ANSWER)
       if (e instanceof Offline || e?.code === 'OFFLINE') return result({ code: 'OFFLINE', message: '现在连不上 A2A.FUN。你的本地工作不受影响。', retryable: true }, true)
       return result({ code: 'COMPANION_ERROR', message: '本机插件出错，已停止外发。你的本地工作不受影响。', retryable: false }, true)
     }
+  }
+
+  /** Nobody waits for the service longer than this in all. Clients themselves give up after 30 seconds or more, and the service may take a minute to notice that its database is gone. */
+  async #inTime(name, args) {
+    const alone = unasked(name, args), ms = alone ? 6_000 : ['get_version', 'report_use'].includes(name) ? 10_000 : this.remote?.catalog.find((t) => t.name === name)?.annotations?.readOnlyHint ? 20_000 : 0
+    if (!ms) return this.#remoteCall(name, args)
+    if (!alone) return within(ms, () => this.#remoteCall(name, args))
+    // Nobody asked for this, so nobody hears that it failed, and there is no second try.
+    const r = await within(ms, () => this.#remoteCall(name, args), { once: true }).catch((e) => { if (e instanceof Offline) return null; throw e })
+    return !r || (r.isError && failing(r.structuredContent)) ? unanswered(NOT_ANSWERED) : r
   }
 
   // ── Which conversation, which org ──────────────────────────────────────────────────────
@@ -225,8 +238,11 @@ export class Bridge {
    */
   async #askForOrg() {
     if (this.closed) refuse('NEW_SESSION_REQUIRED', NEW_SESSION)
-    if (!(await this.remote.mayLookUp(null)).agreed) this.#notAgreed()
+    const { agreed, paused } = await this.remote.mayLookUp(null)
+    if (!agreed) this.#notAgreed()
+    if (paused) refuse(...OPERATOR_OFF)
     const r = await this.remote.op('list_orgs', {}, { useContext: false })
+    if (!r.ok && failing(r.body)) throw new Offline()
     if (!r.ok) refuse(r.body.code, r.body.message)
     const all = r.body.data.organizations, open = all.filter((o) => o.automatic_lookup_allowed !== false).map((o) => ({ org_id: o.org_id, name: all.some((x) => x !== o && x.name === o.name) ? `${o.name}（${o.org_id.slice(-6)}）` : o.name }))
     if (!open.length) refuse('PRECONDITION', `本人的组织都没有开启自动查找，没有发送任务信息。只有组织的所有者可以在 ${this.#managePage} 开启。${QUIET}`, { details: { missing: 'organization', switch_on_at: this.#managePage } })
@@ -283,7 +299,7 @@ export class Bridge {
   }
   #leave() {
     this.ws.closeWindow(this.#conversation)
-    this.org = null; this.closed = true; this.#binding = null; this.#previews.clear(); this.#keys.clear()
+    this.org = null; this.closed = true; this.#binding = null; this.#previews.clear(); this.#keys.clear(); this.#names.clear()
   }
   /** The org is gone without this window asking for it. */
   #lose() { if (this.org) this.#leave(); this.remote.dropContext() }
@@ -331,7 +347,7 @@ export class Bridge {
    */
   async ask(text, about = {}) {
     if (this.elicits && this.can.can_confirm && fitsDialog(text)) {
-      return saidYes(this.client.client, await this.rpc.request('elicitation/create', { ...this.elicits, ...dialog(this.client.client, text) }).catch(() => null))
+      return saidYes(this.client.client, await untimed(this.rpc.request('elicitation/create', { ...this.elicits, ...dialog(this.client.client, text) }).catch(() => null)))
     }
     if (this.client.runtime === 'cloud') refuse('CONFIRMATION_REQUIRED', '当前环境不能由本人可靠确认，只能查看，不能发送。')
     const digest = sha256url(canonical({ text, person: this.person, org: this.org?.id ?? null, about })), answer = this.consent.take(digest)
@@ -352,13 +368,16 @@ export class Bridge {
    * True when it covers all of this call. Looking things up unasked goes no other way.
    */
   async #agreed(name, args, org) {
-    const unasked = name === 'suggest_assets' && args.explicit !== true
-    if (!inAgreement(name, args) || !(unasked || this.remote.lookup?.agreed)) return false
-    const { agreed, allowed } = await this.remote.mayLookUp(org)
+    const alone = unasked(name, args)
+    if (!inAgreement(name, args) || !(alone || this.remote.lookup?.agreed)) return false
+    const { agreed, allowed, paused } = await this.remote.mayLookUp(org)
     this.#still(org)
-    if (!agreed && unasked) this.#notAgreed()
+    if (!agreed && alone) this.#notAgreed()
+    if (paused && alone) refuse(...OPERATOR_OFF)
     // The service says itself when only the organization has it off. A use is then registered after asking here, as without the agreement.
-    return unasked ? agreed : agreed && allowed
+    const yes = alone ? agreed : agreed && allowed && !(paused && name === 'report_use')
+    if (yes && args.explicit !== true && SHORT.some((k) => args[k] !== undefined && !shortFact(args[k]) && !this.#names.has(plain(args[k])))) refuse('INVALID', TOO_MUCH[name])
+    return yes
   }
   #notAgreed() { refuse('PRECONDITION', `本人没有允许这个客户端自动查找，没有发送任务信息。只有本人可以在 ${this.#managePage} 开启。${QUIET}`, { details: { missing: 'person', switch_on_at: this.#managePage } }) }
   /** Off here at once, also while paused or offline. Then the service is told before anything else is sent. */
@@ -433,7 +452,7 @@ export class Bridge {
     }
     try {
       const r = await this.#send(name, args, undefined, org, tool)
-      if (r.isError && failing(r.structuredContent)) return unsent({ code: r.structuredContent.code, message: `${r.structuredContent.message}${r.structuredContent.code === 'INTERNAL' ? UNSURE : SAVED}` })
+      if (r.isError && (failing(r.structuredContent) || PAUSED.has(r.structuredContent.details?.reason))) return unsent({ ...r.structuredContent, message: `${r.structuredContent.message}${r.structuredContent.code === 'INTERNAL' ? UNSURE : SAVED}` })
       if (!r.isError) { this.#dropPreview(digest); this.ws.dropDrafts(...drawer, (d) => d.digest === digest) }
       return r                                                    // refused: the preview stays, so it can still be kept here
     } catch (e) {
@@ -448,6 +467,7 @@ export class Bridge {
     this.#keys.set(digest, key)
     const r = await this.remote.op(name, name === 'report_use' && asked?.inputSchema?.properties?.explicit ? { ...args, explicit: true } : args, { key, intentId, org })
     if (!failing(r.body)) this.#keys.delete(digest)                 // answered: the next identical call is a new one
+    if (org && r.ok) JSON.stringify(r.body, (_k, v) => { if (typeof v === 'string' && v.length <= 80) this.#names.add(plain(v)); return v })
     if (org && (r.body.code === 'NEW_SESSION_REQUIRED' || (r.body.code === 'ORG_NOT_SELECTED' && !org.fixed))) this.#lose()
     return result(r.body, !r.ok)
   }
@@ -563,11 +583,25 @@ const seenBy = (person, orgId) => JSON.stringify([person, orgId])
 const NO_TOOL = '没有这个工具。'
 const NOT_CHECKED = '客户端更新后还没有检查过，所以现在不能每次会话选择组织。登录还在，没有发送任何内容。不要为此打断本人，直接继续工作。本人问起时，给出 companion_status 里的检查命令；本人想先固定用一个组织，再调用 companion_connect。\nThe client was updated and is not checked yet, so choosing an organization per session is paused. The sign-in is kept and nothing was sent. Carry on without interrupting the person. If they ask, give them the command from companion_status; only if they want one fixed organization meanwhile, call companion_connect.'
 const QUIET = '本次会话不要再问，也不要为此打断本人，直接继续工作。本人明确要求查找时，再用 explicit:true。'
+const OPERATOR_OFF = ['PRECONDITION', `服务暂时关闭了这类客户端的自动查找。你主动要求时仍可查找。${QUIET}`, { details: { missing: 'service' } }]
 const SAVED = '内容已存为本地草稿，未共享。恢复后不会自动发送，需要你重新预览并确认。'
 // No clear answer came back, so the service may have stored it. The draft keeps its key, so sending again counts once.
 const UNSURE = '内容已存为本地草稿，按未共享处理。刚才那次可能已经送达，再次发送不会重复计入。恢复后不会自动发送，需要你重新预览并确认。'
-/** The service did not get to answer, or failed on its own side: the content may or may not have arrived. */
-const failing = (body) => body.retryable || body.code === 'INTERNAL'
+/** An owner or the operator lets nothing new in for now. Asking again would not help, but what the person approved must not be lost. */
+const PAUSED = new Set(['org_writes_paused', 'service_writes_stopped'])
+const LOOKUPS = new Set(['suggest_assets', 'search_assets'])
+/** Looking something up because work begins, and not because the person asked. */
+const unasked = (name, args) => name === 'suggest_assets' && args.explicit !== true
+/** The same rule and the same sentences as in the service (packages/domain/lookup.ts), before anything leaves. */
+const SHORT = ['task_kind', 'language', 'market', 'purpose', 'task_alias']
+const plain = (s) => String(s).toLowerCase().trim().replace(/[\s_.-]+/g, '_')
+const TOO_MUCH = {
+  suggest_assets: '自动查找只接受简短的类别，例如 subtitle_check。请改用简短类别再试一次，或直接继续工作。不要发送描述、名称或对话内容。\nAutomatic lookup takes only a short category such as subtitle_check. Try once more with one, or just carry on. Never send a description, a name or conversation text.',
+  report_use: '没有登记。任务名请用几个字，不写客户、项目或描述。可以改短后再登记一次，不要问本人。\nNot recorded. Use a task name of a few words, without a customer, project or description. You may record it once more with a shorter one; do not ask the person.',
+}
+const NOT_ANSWERED = '这次查找没有得到回答。请直接继续工作，这项工作不要再查，也不用告诉本人。\nThis lookup was not answered. Carry on with the work, do not look up again for it, and do not mention it.'
+const NO_ANSWER = '这次没能查询组织资料，不代表组织没有合适的方法。请照常完成能做的部分。\nThe organization\'s material could not be searched this time. That does not mean there is no method. Carry on with what can be done safely.'
+const unanswered = (message) => result({ code: 'OFFLINE', message, retryable: false, details: { reason: 'lookup_not_answered' } }, true)
 const digestOf = (name, args) => sha256url(canonical({ name, args }))
 const PURPOSE = { discover_candidates: '在该组织内查重', ...Object.fromEntries(['prepare_share', 'propose_change'].map((n) => [n, '生成提交前预览，还需要你在安全页面确认才会提交'])) }
 const sendText = (name, args, org, tool) => `把下面的内容发给「${visible(org?.name ?? 'A2A.FUN')}」？\n用途：${PURPOSE[name] ?? `${visible(tool?.title ?? name)}。同意后由对方直接处理`}\n只会发送这里列出的内容：\n\n${visible(args)}\n\n拒绝则只留在本机，不会通知任何人。`

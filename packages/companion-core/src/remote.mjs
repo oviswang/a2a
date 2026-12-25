@@ -5,6 +5,8 @@ import { Offline } from './egress.mjs'
 import { LoginChanged, LoginRequired } from './oauth.mjs'
 
 const RETRIES = 2
+/** The service did not get to answer, or failed on its own side: the content may or may not have arrived. */
+export const failing = (body) => body.retryable || body.code === 'INTERNAL'
 const SESSION_HOURS = 24                                              // longer than the service keeps any session
 export class Remote {
   /** The session handle lives here, in memory only. Nothing returns it. */
@@ -68,11 +70,12 @@ export class Remote {
     const login = this.login.tokens?.client_id
     return this.state.update(this.#lookupFile, null, (l) => (l?.login === login && l.stop ? l : { login, agreed: connection?.automatic_lookup?.agreed === true }))
   }
-  /** Asked anew before each use, because the person or an owner may have switched it off elsewhere. Says nothing about the work. */
+  /** Asked anew before each use, because the person, an owner or the operator (`paused`, for one kind of client) may have switched it off elsewhere. Says nothing about the work. */
   async mayLookUp(org) {
     if (this.lookup?.stop && !(await this.stopLookup()).ok) return { agreed: false, allowed: false }
-    const r = await this.op('whoami', {}, { org })
-    return { agreed: r.ok && this.#noteLookup(r.body.data.connection).agreed, allowed: r.ok && r.body.data.connection.automatic_lookup?.allowed_by_org === true }
+    const r = await this.op('whoami', {}, { org }), says = r.body.data?.connection
+    if (!r.ok && failing(r.body)) throw new Offline()              // that is not a no
+    return { agreed: r.ok && this.#noteLookup(says).agreed, allowed: r.ok && says.automatic_lookup?.allowed_by_org === true, paused: r.ok && says.automatic_lookup?.paused === true }
   }
   /** Off here at once, whether or not the service can be told now. */
   async stopLookup(quiet = false) {

@@ -20,6 +20,8 @@ import * as codex from '../../packages/companion-core/src/clients/codex.mjs'
 import { tempDir, contents } from '../../packages/companion-core/testing/kit.mjs'
 import { matrix } from '../../packages/companion-core/probe/matrix.mjs'
 import { report, unseen } from '../../packages/companion-core/probe/new-versions.mjs'
+import { MESSAGES } from '../../apps/service/messages.ts'
+import { LOOKUP } from '../../packages/domain/lookup.ts'
 import { build } from '../../packages/companion-core/package.mjs'
 
 const RUN = { environment: 'local/linux', set: 'set-1' }
@@ -340,6 +342,11 @@ test('the copied content checks and the reading of a SKILL.md are byte for byte 
   for (const f of ['content-checks.mjs', 'short-fact.mjs', 'skill-md.mjs']) assert.equal(at(`companion-core/src/${f}`), at(`contracts/${f}`), f)
   const pkg = JSON.parse(at('companion-core/package.json'))
   assert.ok(!pkg.dependencies && !pkg.optionalDependencies && !pkg.scripts)
+})
+test('what the Companion says for the service is word for word what the service says, in both languages', () => {
+  const ours = fs.readFileSync(new URL('../../packages/companion-core/src/bridge.mjs', import.meta.url), 'utf8').replaceAll("\\'", "'")
+  const said = Object.entries(MESSAGES).filter(([zh]) => [LOOKUP.alone.unanswered, LOOKUP.asked.unanswered].includes(zh) || /^自动查找只接受简短的类别|^没有登记。任务名/.test(zh)); assert.equal(said.length, 4)
+  for (const [zh, en] of said) assert.ok(ours.includes(`${zh}\\n${en}`), zh)
 })
 test('the client matrix is generated from the evidence, with every untested combination off', () => {
   const csv = fs.readFileSync(new URL('../../reports/client-matrix.csv', import.meta.url), 'utf8')
