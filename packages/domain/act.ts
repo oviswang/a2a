@@ -14,10 +14,11 @@ import { insideOwn, invitationText, otherKeepers, ownOrgs, shut } from '#ops/ide
 import { accessParams, assetVersion, maintains, type Node } from './access.ts'
 import { asPerson, NO_CONNECTION } from './connect.ts'
 import { getOp } from './registry.ts'
-import { standingOf, WAITING, who } from './assets/submissions.ts'
+import { standingOf } from './assets/submissions.ts'
 import { previewApproval } from './capabilities/approve.ts'
 import { authorsOf, nodeRef, requiredNodes, unjudged } from './capabilities/graph.ts'
 import { requireRubric, toTest } from './capabilities/reviews.ts'
+import { waitingFor, type Waits } from './waiting.ts'
 
 type Obj = Record<string, any>
 export interface Place { id: string; name: string }
@@ -25,7 +26,7 @@ export const CHANGED = '内容刚刚有变化，还没有执行。请重新核�
 export const OWN_WORK = '这是你自己提交的内容，要由另一位维护人批准。'
 /** The operations that have a page here. */
 export type Step = 'invite_member' | 'revoke_invite' | 'set_member_permissions' | 'resolve_submission' | 'record_review' | 'approve_version'
-const MANY = 50, SOME = 20
+const SOME = 20
 
 /** Names the way a person tells them apart: two organizations may have the same one. */
 const placesOf = async (ctx: Ctx): Promise<(Place & { owner: boolean })[]> => {
@@ -108,29 +109,12 @@ export async function takeStep(env: Env, userId: string, orgId: string, name: St
 
 // ── What waits ──────────────────────────────────────────────────────────────────────────────
 
-export interface Waiting { place: Place; owner: boolean; closed: boolean; alone: boolean
-  proposals: { id: string; title: string; kind: string; change: boolean }[]; checks: Item[]; approvals: Item[]; own: { title: string; id?: string; ref?: string }[] }
-interface Item { ref: string; title: string; kind: string }
-/** Everything that waits for this person, in each of their organizations. What waits for their own check is listed whether or not others have checked it. */
+export interface Waiting extends Omit<Waits, 'proposalsInAll'> { place: Place; owner: boolean; closed: boolean; alone: boolean }
+/** Everything that waits for this person, in each of their organizations, by the rule that the notices count by. */
 export const viewWaiting = (env: Env, userId: string): Promise<{ stopped: boolean; orgs: Waiting[] }> => person(env, userId, async (ctx) => {
   const orgs: Waiting[] = []
-  for (const { owner, ...place } of await placesOf(ctx)) orgs.push(await insideOwn(ctx, place.id, true, async (c) => {
-    const found: Waiting = { place, owner, closed: await shut(c), alone: false, proposals: [], checks: [], approvals: [], own: [] }
-    if (found.closed) return found
-    found.proposals = (await c.tx.rows(`SELECT s.submission_id, s.content->>'title' AS title, s.kind, s.purpose FROM submissions s WHERE ${WAITING} ORDER BY s.submitted_at, s.submission_id LIMIT ${MANY}`, who(c)))
-      .map((s) => ({ id: s['submission_id'], title: s['title'] ?? '', kind: s['kind'], change: s['purpose'] === 'change' }))
-    const versions = await c.tx.rows(`SELECT v.asset_id, v.revision, v.title, v.kind FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision
-      WHERE v.status='candidate' AND a.can_read ORDER BY v.created_at, v.asset_id, v.revision LIMIT ${MANY}`, accessParams(c))
-    for (const v of versions) {
-      const node: Node = { type: 'asset', id: v['asset_id'], revision: v['revision'] }, item: Item = { ref: formatRef(node.id, node.revision), title: v['title'], kind: v['kind'] }
-      if ((await authorsOf(c.tx, [node])).has(userId)) found.own.push({ title: item.title, ref: item.ref })
-      else if ((await unjudged(c, [node])).size) found.checks.push(item)
-      else if (await maintains(c, 'asset', node.id) && await approvalOf(c, item.ref).then((a) => a && 'digest' in a)) found.approvals.push(item)
-    }
-    found.own.unshift(...(await c.tx.rows(`SELECT submission_id, content->>'title' AS title FROM submissions WHERE org_id=app_org() AND submitter_id=$1 AND status='submitted' ORDER BY submitted_at, submission_id LIMIT ${MANY}`, [userId])).map((s) => ({ title: s['title'] ?? '', id: s['submission_id'] })))
-    found.alone = !await otherKeepers(c)
-    return found
-  }))
+  for (const { owner, ...place } of await placesOf(ctx)) orgs.push(await insideOwn(ctx, place.id, true, async (c) => (await shut(c) ? { place, owner, closed: true, alone: false, proposals: [], checks: [], approvals: [], own: [] }
+    : { place, owner, closed: false, ...await waitingFor(c), alone: !await otherKeepers(c) })))
   return { stopped: await writesStopped(ctx.tx), orgs }
 })
 

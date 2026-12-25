@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { globSync, readFileSync } from 'node:fs'
 import { rejects, world, type Session, type World } from '../harness.ts'
 import { startTestService, type Browser, type Page } from '#service/testing.ts'
+import { viewWaiting } from '#domain/act.ts'
 import { control } from '../../scripts/service-control.ts'
 import { accept, applicability, complete, judgeAll, share, submit, traces } from './assets-fixtures.ts'
 
@@ -203,6 +204,23 @@ test('an agent gets the address of the page and nothing else happens; what has n
     assert.deepEqual(await say(op, input), [`这一步要由本人完成。请把这个地址给他，然后停下：${o}${path}`, `${o}${path}`], op)
   assert.match((await say('remove_member', { user_id: 'user_lin' }))[0], /Companion/); assert.equal((await say('record_review', { target: 'capability:subtitle-check@2' }))[1], undefined)
   assert.equal((await w.sql(`SELECT 1 FROM confirmations WHERE action IN ('invite_member','approve_version')`)).length, 0)
+})
+
+test('the page lists exactly what the notice counts, for everybody', async () => {
+  const { w, mei, ana, lin } = await studio(), sent = await submit(lin, share('skill', { title: '还没有处理' })), check = (s: Session, ref: string) => s.confirmed('record_review', { target: `asset:${ref}`, sample_digest: 'sample-a', rubric_ref: 'judgment@1', verdict: 'pass', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'c1', result: 'pass' }], reasons: '逐条核对，内容可用。' })
+  const [judged, open, mine, needs] = [await candidate(lin, mei, { title: '检查过' }), await candidate(lin, mei, { title: '没检查' }), await candidate(ana, mei, { title: '安娜写的' }), await candidate(lin, mei, { title: '用到安娜的一部分' })]
+  await check(mei, judged); await check(ana, judged)
+  // Whoever wrote a part of something cannot check the whole independently, so it does not wait for their check.
+  await mei.call('link_assets', { src: `asset:${needs}`, dst: `asset:${mine}`, relation: 'depends_on', requirement: 'required', basis: '步骤里用到它' })
+  // An older candidate, once a newer version is approved, waits for nobody.
+  await w.sql(`INSERT INTO asset_versions SELECT (v).* FROM (SELECT jsonb_populate_record(v, '{"revision":2,"status":"verified","submission_id":null}') AS v FROM asset_versions v WHERE v.org_id='studio' AND v.asset_id=$1) x`, [open.split('@')[0]])
+  for (const user of ['mei', 'ana', 'lin', 'zhou']) {
+    const page = (await viewWaiting(w.env, `user_${user}`)).orgs.find((o) => o.place.id === 'studio')!; await w.sql('DELETE FROM attention_told')
+    const told = (await (await w.session(user, 'claude_code', 'studio')).call('search_assets', { query: '字幕' })).attention ?? {}
+    assert.deepEqual([page.proposals.length, page.checks.length, page.approvals.length], [told.proposals ?? 0, told.to_check ?? 0, told.to_approve ?? 0], user)
+    if (user === 'mei') assert.deepEqual([page.proposals.map((p) => p.id), page.checks.some((x) => x.ref === open), page.checks.some((x) => x.ref === needs), page.approvals.map((x) => x.ref)], [[sent.submission_id], false, true, [judged]])
+    if (user === 'ana') assert.deepEqual([page.checks.some((x) => x.ref === needs), page.own.map((x) => x.ref)], [false, [mine]])
+  }
 })
 
 test('no operation can reach what stands behind these pages', () => {

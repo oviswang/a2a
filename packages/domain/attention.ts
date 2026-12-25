@@ -4,11 +4,10 @@ import type { Row } from '#core/db.ts'
 import { AppError, fail } from '#core/errors.ts'
 import { writesStopped } from '#core/stop.ts'
 import { doUrl } from '#core/util.ts'
-import { accessParams, authorHidden, isKeeper, otherKeepers, type Node } from './access.ts'
-import { mayApprove } from './capabilities/approve.ts'
+import { accessParams, isKeeper, otherKeepers, type Node } from './access.ts'
 import { NODES, capabilityOf, nodeParams, nodeRef, requiredNodes } from './capabilities/graph.ts'
 import { SAID, stopped } from './capabilities/state.ts'
-import { WAITING, who } from './assets/proposals.ts'
+import { waitingFor } from './waiting.ts'
 
 const RECENT_DAYS = 180, MOST_USES = 50, FEW = 3
 
@@ -73,25 +72,7 @@ export async function dueFollowUps(ctx: Ctx) {
 const ALONE = '你的提案要由另一位维护人处理，现在组织里还没有第二位。可以在这里指定：'
 export const aloneHere = async (ctx: Ctx): Promise<string | null> => (isKeeper(ctx) && !await otherKeepers(ctx) ? ALONE + doUrl(ctx.env, 'invite') : null)
 
-const MOST_CANDIDATES = 50, MOST_APPROVALS = 10      // looking whether one could be approved asks the database a good deal
-/**
- * Unapproved versions this session may see, unless a newer one was approved since. `check`: this person has yet to judge it. That is all they are told, whatever
- * others have said by now: even the number would tell them. `approve`: they judged it, it has what an approval needs, and it is theirs to approve. `own`: they wrote it.
- */
-async function candidates(ctx: Ctx): Promise<Record<'check' | 'approve' | 'own', string[]>> {
-  const out = { check: [] as string[], approve: [] as string[], own: [] as string[] }
-  // Asked at every lookup until there is something to say, and most people have nothing here: first the versions they may have to do with at all, then what asset_access says of those.
-  const near = await ctx.tx.rows(`SELECT v.asset_id, v.revision FROM asset_versions v WHERE v.org_id=app_org() AND v.status='candidate' AND ($2 OR v.author_id=$1 OR EXISTS (SELECT 1 FROM grants g WHERE g.org_id=v.org_id AND g.asset_id=v.asset_id AND g.user_id=$1 AND g.status='active' AND 'review'=ANY(g.actions)))
-    AND NOT EXISTS (SELECT 1 FROM asset_versions n WHERE n.org_id=v.org_id AND n.asset_id=v.asset_id AND n.revision>v.revision AND n.status='verified')`, [ctx.user.id, isKeeper(ctx)])
-  if (!near.length) return out
-  const rows = await ctx.tx.rows(`SELECT v.asset_id||'@'||v.revision AS ref, v.author_id=$1 AS mine, ${authorHidden('$1')} AS unjudged, ($6 OR EXISTS (SELECT 1 FROM assets s WHERE s.org_id=v.org_id AND s.asset_id=v.asset_id AND s.maintainer_id=$1)) AS theirs FROM unnest($4::text[],$5::int[]) AS c(i,r) JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=c.i AND v.revision=c.r
-    CROSS JOIN LATERAL (SELECT * FROM asset_access($1,$2,$3) x WHERE x.asset_id=v.asset_id AND x.revision=v.revision) a WHERE a.can_see AND (a.can_review OR v.author_id=$1) ORDER BY v.created_at, 1 LIMIT ${MOST_CANDIDATES}`,
-  [...accessParams(ctx), near.map((n) => n['asset_id']), near.map((n) => n['revision']), ctx.org.permissions.has('owner')])
-  let looked = 0
-  for (const { ref, mine, unjudged, theirs } of rows) if (mine) out.own.push(ref); else if (unjudged) out.check.push(ref); else if (theirs && looked++ < MOST_APPROVALS && await mayApprove(ctx, ref)) out.approve.push(ref)
-  return out
-}
-
+const MOST_APPROVALS = 10      // looking whether one could be approved asks the database a good deal, and this is asked at every lookup
 /** What became of this person's own proposals since then, decided by somebody else: the last thing that happened to each. */
 const results = (ctx: Ctx, since: Date): Promise<Row[]> => ctx.tx.rows(`SELECT CASE WHEN v.status='verified' AND v.verified_at>$3 THEN 'approved' ELSE s.status END AS became, coalesce(v.asset_id||'@'||v.revision,s.submission_id) AS ref
   FROM submissions s LEFT JOIN asset_versions v ON v.org_id=s.org_id AND v.asset_id=s.asset_id AND v.revision=s.result_revision WHERE s.org_id=app_org() AND s.submitter_id=$1 AND ($2 OR s.audience='org')
@@ -106,18 +87,16 @@ const toldAt = async (ctx: Ctx): Promise<Date | undefined> => (await ctx.tx.one(
 /** Undefined when there is nothing to say. Counts and references only: no title, no author, no reviewer. */
 async function attention(ctx: Ctx, told: Date | undefined) {
   const uses = [...new Set((await stoppedUses(ctx, true)).map((u) => u.ref))], follow = (await dueFollowUps(ctx)).filter((f) => f.mine)
-  const proposals = await ctx.tx.rows(`SELECT s.submission_id, count(*) OVER () AS n FROM submissions s WHERE ${WAITING} ORDER BY s.submitted_at, s.submission_id LIMIT ${FEW}`, who(ctx))
-  const { check, approve, own } = await candidates(ctx), news = await results(ctx, told ?? new Date(ctx.now.getTime() - FIRST_DAYS * 24 * HOUR))
-  const sent = (await ctx.tx.rows(`SELECT submission_id FROM submissions s WHERE s.org_id=app_org() AND s.submitter_id=$1 AND s.status='submitted' AND ($2 OR s.audience='org') ORDER BY s.submitted_at, s.submission_id`, [ctx.user.id, ctx.org.trusted])).map((s) => s['submission_id'] as string)
-  const stuck = [...sent, ...own], alone = stuck.length ? await aloneHere(ctx) : null
-  const n = { stopped_uses: uses.length, proposals: (proposals[0]?.['n'] ?? 0) as number, follow_ups: follow.length }, some = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).filter(([, x]) => x))
+  const waits = await waitingFor(ctx, MOST_APPROVALS), { proposals } = waits, check = waits.checks.map((x) => x.ref), approve = waits.approvals.map((x) => x.ref), news = await results(ctx, told ?? new Date(ctx.now.getTime() - FIRST_DAYS * 24 * HOUR))
+  const stuck = waits.own.map((x) => x.id ?? x.ref!), alone = stuck.length ? await aloneHere(ctx) : null
+  const n = { stopped_uses: uses.length, proposals: waits.proposalsInAll, follow_ups: follow.length }, some = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).filter(([, x]) => x))
   const more = some({ to_check: check.length, to_approve: approve.length, results: news.length, own_waiting: alone ? stuck.length : 0 }) as { to_check?: number; to_approve?: number; results?: number; own_waiting?: number }
   const say = [...(n.stopped_uses ? [`你用过的 ${n.stopped_uses} 个版本现在不能继续使用`] : []), ...(n.proposals ? [`${n.proposals} 条提案等你处理`] : []), ...(check.length ? [`${check.length} 个候选版本等你检查`] : []), ...(approve.length ? [`${approve.length} 个候选版本等你批准`] : []),
     ...(n.follow_ups ? [`${n.follow_ups} 个已关闭的问题等你回访`] : []), ...(news.length ? [`你分享的内容有了结果：${Object.entries(BECAME).flatMap(([k, word]) => { const x = news.filter((r) => r['became'] === k).length; return x ? [`${x} 条${word}`] : [] }).join('，')}`] : [])]
   if (!say.length && !alone) return undefined
   // One thing to decide is opened directly, several from the list.
-  const decide = [...proposals.map((p) => `proposal/${p['submission_id']}`), ...[...check, ...approve].map((ref) => `version/${ref}`)], page = decide.length ? `可以在这里处理：${doUrl(ctx.env, n.proposals + check.length + approve.length === 1 ? decide[0] : '')}` : ''
-  return { ...n, ...more, refs: [...new Set([...uses.slice(0, FEW), ...proposals.map((p) => p['submission_id'] as string), ...check.slice(0, FEW), ...approve.slice(0, FEW), ...follow.slice(0, FEW).map((f) => f.issue_id), ...news.slice(0, FEW).map((r) => r['ref'] as string), ...(alone ? stuck.slice(0, FEW) : [])])],
+  const decide = [...proposals.map((p) => `proposal/${p.id}`), ...[...check, ...approve].map((ref) => `version/${ref}`)], page = decide.length ? `可以在这里处理：${doUrl(ctx.env, n.proposals + check.length + approve.length === 1 ? decide[0] : '')}` : ''
+  return { ...n, ...more, refs: [...new Set([...uses.slice(0, FEW), ...proposals.slice(0, FEW).map((p) => p.id), ...check.slice(0, FEW), ...approve.slice(0, FEW), ...follow.slice(0, FEW).map((f) => f.issue_id), ...news.slice(0, FEW).map((r) => r['ref'] as string), ...(alone ? stuck.slice(0, FEW) : [])])],
     message: [...(say.length ? [`${say.join('；')}。${page}`] : []), ...(alone ? [alone] : [])].join('\n') }
 }
 export type News = NonNullable<Awaited<ReturnType<typeof attention>>>
