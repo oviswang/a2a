@@ -52,7 +52,9 @@ the person's own pages (/do) ───────────── browser ses
 10. **Every write ends by checking the caller again** (`stillAllowed` in `core/execute.ts`): connection and
     membership are locked `FOR SHARE NOWAIT` as the last statement, so a write that waited while its caller was
     removed does not apply. Writes need an idempotency key over every transport; a missing one is `INVALID`.
-    Only a `repeatable` write needs none: it sets one state and runs every time.
+    Only a `repeatable` write needs none: it sets one state and runs every time. A call that only asks what a write takes
+    (`explains`) writes nothing, not even the audit line: `prepare_share` with the kind alone answers with the fields of that kind,
+    their limits, an example and the names in use, so that nothing of a person has to be sent to learn them.
 11. Amounts are integer minor units. Times are timestamptz. References are `id@revision`.
 12. **Every operation says what it returns.** `packages/domain/schemas/<area>.ts` holds its output schema and one
     synthetic example; the registry refuses to load without them, and `Session.raw` in the tests fails on an answer
@@ -156,6 +158,10 @@ the person's own pages (/do) ───────────── browser ses
   that found nothing leaves no line in the ledger. The answers of a lookup name the organization in `org`.
 - The names of kinds of work are to meet (`nearest` in `assets/rank.ts`): next to a card up to five names in use that share a word
   with the asked one, the preview of a share the names in use that are close to a new one. Only names of what the person may use.
+- A share is written in one go: `fieldGuide` in `contracts/kinds.ts` is the one description of a kind, given with the kind alone, with every
+  refusal and with an incomplete preview. A refusal lists everything that is missing or wrong, never a name or value the caller sent.
+  `settle` takes an equal form (a list for one text, one text for a list, a field in the other part) before the checks, so the
+  person sees what is stored. Language and market are filled in from the work and shown, not asked about.
 - An empty answer of `suggest_assets` names the task categories in use that the caller may see: at most 60 (`ALL_NAMES`), so that an organization of ordinary
   size shows all of them, the nearest first. Near is a name that shares a word with the asked one, or whose methods have that word in the title or the search words, which counts half. Only short
   codes, because a longer one could be a sentence somebody wrote for other people's agents. Case, spaces, hyphens, dots and

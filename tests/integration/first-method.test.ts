@@ -4,6 +4,8 @@ import assert from 'node:assert/strict'
 import { rejects, world } from '../harness.ts'
 import { startTestService, type Browser, type Page } from '#service/testing.ts'
 import { inParts } from '#service/html.ts'
+import { KINDS, validateCandidate } from '#contracts/kinds.ts'
+import { complete, traces } from './assets-fixtures.ts'
 
 const close: (() => Promise<void>)[] = []
 after(async () => { for (const c of close) await c() })
@@ -71,11 +73,57 @@ test('a share that lacks something names all of it at once, with the licenses to
   assert.ok(two.missing.some((m: any) => m.field.startsWith('applicability')), 'languages and markets are asked for'); assert.ok(!two.missing.some((m: any) => m.field === 'details.template_rev'))
   // A license that is over is no choice; one that forbids export is none for an export.
   await eve.agent.call('manage_license', { action: 'revoke', license_id: 'second' }); const p = await eve.agent.call('prepare_share', { kind: 'skill', title: '一个方法', audience: 'org', payload: { steps: '先做这个，再做那个' } })
-  assert.equal(p.preview.license_id, license); assert.equal(p.ready_for_review, false); assert.match(p.next, /先问清 not_ready/); assert.ok(p.preview.not_ready.length)
+  assert.equal(p.preview.license_id, license); assert.equal(p.ready_for_review, false); assert.match(p.next, /按 fields 补齐 not_ready/); assert.ok(p.preview.not_ready.length)
   const out = (await rejects(eve.agent.call('prepare_share', { kind: 'skill', title: '一个方法', audience: 'org', export_allowed: true, payload: { steps: '先做这个，再做那个' } }), 'INVALID')).details as any; assert.deepEqual(out.licenses, [])
   // A given value is never replaced, and a revision gets no template revision made up.
   const mine = await eve.agent.call('prepare_share', { kind: 'skill', title: '另一个', audience: 'org', license_id: license, payload: { steps: '先做这个，再做那个' }, details: { template_rev: '7' } }); assert.equal(mine.preview.filled_in, undefined); assert.equal(mine.preview.details.template_rev, '7')
   assert.equal((await w.sql('SELECT count(*)::int AS n FROM submissions WHERE org_id=$1', [org]))[0]!['n'], 0)
+})
+
+test('the kind alone brings everything one share needs, and keeps nothing; written that way, one preview is enough', async () => {
+  const { w, org, eve } = await fresh(), before = await w.sql(`SELECT (SELECT count(*)::int FROM audit_log) AS audit, (SELECT count(*)::int FROM idempotency) AS keys, (SELECT count(*)::int FROM confirmations) AS previews`)
+  const now = () => w.sql(`SELECT (SELECT count(*)::int FROM audit_log) AS audit, (SELECT count(*)::int FROM idempotency) AS keys, (SELECT count(*)::int FROM confirmations) AS previews`)
+  for (const kind of KINDS) {
+    const g = await eve.agent.call('prepare_share', { kind }); assert.deepEqual(Object.keys(g).sort(), ['example', 'fields', 'kind', 'next'], kind)
+    assert.deepEqual(Object.keys(g.fields.payload), Object.keys(complete[kind].payload), kind); for (const said of Object.values(g.fields.payload)) assert.match(said as string, /^[A-Z].{8,}\.$/)
+    for (const k of Object.keys(complete[kind].details)) assert.ok(g.fields.details[k], `${kind} ${k}`)
+    assert.deepEqual(validateCandidate(kind, g.example.payload, g.example.details, g.example.applicability), [], `the example for ${kind} is one that would be accepted`)
+    assert.deepEqual(Object.keys(g.fields.applicability), ['task_kinds', 'languages', 'markets']); assert.match(g.next, /语言和市场都从刚完成的工作里填，不要为此询问/); assert.ok(JSON.stringify(g).length < 5000, `${kind}: ${JSON.stringify(g).length}`)
+  }
+  // Without a key as well: there is nothing to repeat. Nothing is on record, so it is no preview either.
+  await eve.agent.call('prepare_share', { kind: 'skill', audience: 'org' }, { idempotencyKey: undefined }); assert.deepEqual(await now(), before)
+  // The very form of the example is ready at once.
+  const { example } = await eve.agent.call('prepare_share', { kind: 'skill' }), p = await eve.agent.call('prepare_share', { kind: 'skill', ...example }); assert.deepEqual([p.status, p.ready_for_review, p.preview.not_ready], ['confirmation_required', true, []]); assert.equal('fields' in p, false)
+  assert.match(p.next, /hints 只是提醒/)
+  // What a second preview would otherwise be for: a license to choose, and the names in use.
+  await eve.agent.confirmed('manage_license', { action: 'create', license_id: 'second', label: 'Second one', purposes: ['internal_production'], can_read: true })
+  const g = await eve.agent.call('prepare_share', { kind: 'skill' }); assert.equal(g.licenses.length, 2)
+  await w.sql(`INSERT INTO assets(org_id,asset_id,kind,maintainer_id) VALUES ($1,'m1','skill','user_eve')`, [org]); await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,applicability,status,verified_at) VALUES ($1,'m1',1,'skill','x','user_eve','eve','org','r','second',$2,'d',$3,'verified',now())`, [org, complete.skill.payload, REST.applicability])
+  assert.deepEqual((await eve.agent.call('prepare_share', { kind: 'skill' })).task_kinds_in_use, ['subtitle_check'])
+  // Any content at all, and it is a preview or a refusal as ever.
+  for (const more of [{ title: 'x' }, { details: { goal: 'x' } }, { payload: {} }]) assert.ok((await rejects(eve.agent.call('prepare_share', { kind: 'skill', ...more }), 'INVALID')).details!['missing'])
+})
+
+test('a refused share names every field at once and is kept nowhere; an equal form is taken as it was meant', async () => {
+  const { w, eve } = await fresh(), kept = async () => (await w.sql('SELECT count(*)::int AS n FROM confirmations'))[0]!['n'], names = (e: any, k: string) => (e.details[k] as any[]).map((p) => `${p.field} ${p.rule}`)
+  const kept0 = await kept(), text = { inputs: 'a scanner', steps: 'Warm the roller with an empty run.', outputs: 'scans without a jam' }, base = { kind: 'skill', title: 'Scanner jams', audience: 'org' }
+  // An empty body is no body.
+  const empty = await rejects(eve.agent.call('prepare_share', { ...base, payload: {} }), 'INVALID') as any
+  for (const f of ['payload.inputs', 'payload.steps', 'payload.outputs', 'details.input_schema', 'applicability.languages', 'applicability.markets']) assert.ok(names(empty, 'missing').includes(`${f} required`), f)
+  assert.match(empty.message, /语言和市场也是，不要为此询问/); assert.ok(empty.details.fields.payload.steps && empty.details.fields.applicability.languages)
+  // A wrong name does not hide what else is missing, and is not repeated.
+  const wrong = await rejects(eve.agent.call('prepare_share', { ...base, payload: { ...text, violet_basis: 'tried twice' }, details: { input_schema: 'text' } }), 'INVALID') as any
+  for (const f of ['payload unknown_field', 'details.input_schema type', 'details.output_schema required', 'applicability.markets required']) assert.ok(names(wrong, 'problems').includes(f), `${f} in ${names(wrong, 'problems')}`)
+  assert.ok(!JSON.stringify([wrong.message, wrong.details]).includes('violet')); assert.equal(await kept(), kept0); assert.deepEqual(await traces(w, 'violet'), []); assert.ok(!w.logs.join().includes('violet'))
+  // Lists where one text belongs, one text where a list belongs, and a field put into the other part. The person sees what will be stored.
+  const p = await eve.agent.call('prepare_share', { ...base, payload: { inputs: ['a scanner', 'thick paper'], steps: ['Warm the roller.', 'Feed the sheets one by one.'], outputs: ['scans'], goal: 'No jam' }, details: { template_rev: 2, input_schema: { type: 'string' }, output_schema: { type: 'string' }, search_words: 'paper jam' }, applicability: { task_kinds: ['scanner_jam'], languages: ['*'], markets: ['sg'] } })
+  assert.deepEqual([p.ready_for_review, p.preview.payload, p.preview.details], [true, { inputs: 'a scanner\nthick paper', steps: '1. Warm the roller.\n2. Feed the sheets one by one.', outputs: 'scans' }, { template_rev: '2', input_schema: { type: 'string' }, output_schema: { type: 'string' }, search_words: ['paper jam'], goal: 'No jam' }])
+  // The secret check sees the same text, however it was sent.
+  for (const steps of [['Log in.', 'password=hunter2hunter2hunter2']]) await rejects(eve.agent.call('prepare_share', { ...base, payload: { ...text, steps } }), 'SENSITIVE_CONTENT')
+  // An incomplete preview still says how to complete it, languages and markets included, and the page says that they are missing.
+  const half = await eve.agent.call('prepare_share', { ...base, title: 'Half', payload: text }); assert.equal(half.ready_for_review, false); assert.ok(half.fields.details.input_schema); assert.match(half.next, /语言和市场也是/)
+  assert.match(main(await eve.hand.open(`/confirm/${half.intent_id}`)), /适用范围 · 语言：未填写<[^]*适用范围 · 市场：未填写</)
+  assert.match(main(await eve.hand.open(`/confirm/${p.intent_id}`)), /<dt>适用范围<\/dt><dd><dl>[^]*<dt>市场<\/dt><dd><ul><li>sg<[^]*<dt>语言<\/dt><dd><ul><li>不限</)
 })
 
 test('a SKILL.md is only ever text: it opens nothing, and what is not allowed in a share is refused as before', async () => {

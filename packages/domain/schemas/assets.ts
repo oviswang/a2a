@@ -1,5 +1,5 @@
 import { HINTS, KINDS } from '#contracts/kinds.ts'
-import { any, anyObject, applicability, arr, bool, confirmation, confirmationExample, confirmable, count, day, describe, int, is, map, nullable, obj, oneOf, str, time, versionRef as ref, type OpDoc, type Schema } from './types.ts'
+import { any, anyObject, applicability, arr, bool, confirmation, confirmationExample, confirmable, count, day, describe, either, int, is, map, nullable, obj, oneOf, str, time, versionRef as ref, type OpDoc, type Schema } from './types.ts'
 import { opinionFields } from './capabilities.ts'
 import { inPassing } from './identity.ts'
 
@@ -26,12 +26,13 @@ const sheet = obj({
   filled_in: describe(arr(oneOf('license_id', 'details.template_rev')), 'Values the caller left out and the service filled in. The person sees them marked.'),
   open_issues: describe(arr(obj({ issue_id: str, issue_type: str, severity: oneOf('normal', 'critical'), occurrences: count })), 'Issues of the baseline that nobody has closed. A hint: the change need not answer all of them.'),
   earlier_rejections: describe(arr(obj({ reason_code: describe(nullable(reasonCode), 'null: none was recorded.'), date: day, same_content: describe(nullable(bool), 'true: the very same content. null: too old to tell.') })), 'Changes of the same baseline that were sent back before, without who or why in words. Ask the maintainer.') })
-const preview: Schema = describe(obj({ ...confirmation['properties'] as Record<string, Schema>, preview: nullable(sheet), target_org_id: str, asset_id: str, base_revision: count, ready_for_review: bool, superseded_confirmations: count, next }, { task_kinds_in_use: describe(arr(str), 'Only when none of the task kinds given is in use here: those that are, as far as you may see, the closest first, at most 60 and short codes only. If one means this same kind of work, preview again with it before you give the person the address.'), dropped: describe(arr(obj({ what: str, name: str })), 'Only after skill_md: what did not come along. Tell the person.') }),
+const fields = describe(obj({ payload: describe(map(str), 'Every field of the payload and what belongs into it, as one text.'), details: map(obj({ required: bool, schema: describe(anyObject, 'JSON Schema of this field.') })), applicability: describe(map(str), 'What belongs into each list.') }), 'All fields of this kind.')
+const preview: Schema = describe(obj({ ...confirmation['properties'] as Record<string, Schema>, preview: nullable(sheet), target_org_id: str, asset_id: str, base_revision: count, ready_for_review: bool, superseded_confirmations: count, next }, { fields: describe(fields, 'Only while something is missing.'), task_kinds_in_use: describe(arr(str), 'Only when none of the task kinds given is in use here: those that are, as far as you may see, the closest first, at most 60 and short codes only. If one means this same kind of work, preview again with it before you give the person the address.'), dropped: describe(arr(obj({ what: str, name: str })), 'Only after skill_md: what did not come along. Tell the person.') }),
   'A preview. Nothing is submitted until the person confirms on confirm_url and commit_share is called.')
 const HOLDS = { task_kinds: ['subtitle_check'], languages: ['zh'], markets: ['CN'] }, SKILL = { inputs: '字幕文件', steps: '逐条核对起止时间', outputs: '问题列表' }
 const SHOWN = { title: '字幕时间检查', payload: SKILL, applicability: HOLDS, audience: 'org', license_id: 'org-internal' }, DETAILS = { goal: '找出时间重叠的字幕', template_rev: 'skill-1', input_schema: { type: 'object' }, output_schema: { type: 'object' } }
 const previewData = {
-  ...confirmationExample, target_org_id: 'org_demo', asset_id: 'skill', base_revision: 1, ready_for_review: true, superseded_confirmations: 0, next: '请本人打开 confirm_url，核对全部内容并确认。确认后再调用 commit_share。本人看完不想提交，就调用 cancel_share，内容会立即清除。',
+  ...confirmationExample, target_org_id: 'org_demo', asset_id: 'skill', base_revision: 1, ready_for_review: true, superseded_confirmations: 0, next: 'hints 只是提醒，不必为此重新预览。请本人打开 confirm_url，核对全部内容并确认。确认后再调用 commit_share。本人看完不想提交，就调用 cancel_share，内容会立即清除。',
   preview: { purpose: 'share', kind: 'skill', ...SHOWN, details: DETAILS, export_allowed: false, target_org: '示例工作室', base_ref: 'skill@1', diff: [{ field: 'payload.steps', before: '抽查', after: SKILL.steps }],
     license: { license_id: 'org-internal', label: '仅限组织内部使用', purposes: ['internal_production'], valid_until: null }, readers: 'org', reviewer: null, visible_during_review: '你和维护人', source_ref: null, not_ready: [], flags: [], hints: ['basis_missing'], duplicate_of: null, similar: [], contradicts: [] },
 }
@@ -84,13 +85,13 @@ export const assetSchemas: Record<string, OpDoc> = {
       later: [{ step: 'archive', after: 'deliver', notice: '稍后可见' }], recovery: '回到核对步骤', resume_point: 'check_rate', notice: '请先完成待确认项，再继续交付。', recorded: [{ check: 'check_rate', by: '周', at: '2026-12-20T08:00:00.000Z', basis: '抽查三段，帧率一致' }] } },
   },
   discover_candidates: {
-    output: obj({ suggestion: obj({ kind, matched: describe(bool, 'false: no sign of any kind was found; the kind is only a fallback.'), alternatives: arr(kind), fields: obj({ payload: arr(str), details: map(obj({ required: bool, schema: describe(anyObject, 'JSON Schema of this field.') })) }) }),
+    output: obj({ suggestion: obj({ kind, matched: describe(bool, 'false: no sign of any kind was found; the kind is only a fallback.'), alternatives: arr(kind), fields }),
       risks: arr(oneOf('personal_contact', 'overclaim', 'origin_unknown')), similar, notice: str }),
     example: { input: { summary: '检查字幕时，如何发现一毫秒的重叠', consent: { allow_remote_dedupe: true } }, data: {
-      suggestion: { kind: 'skill', matched: true, alternatives: [], fields: { payload: ['inputs', 'steps', 'outputs'], details: { template_rev: { required: true, schema: { type: 'string', minLength: 1, maxLength: 200 } } } } },
+      suggestion: { kind: 'skill', matched: true, alternatives: [], fields: { payload: { inputs: 'What one starts with.' }, details: { template_rev: { required: true, schema: { type: 'string', minLength: 1, maxLength: 200 } } }, applicability: { languages: 'Codes such as zh or en.' } } },
       risks: ['origin_unknown'], similar: [{ ref: 'skill@2', kind: 'skill', title: SHOWN.title, overlap: 'some' }], notice: '这只是分类建议和相似内容，没有保存或共享任何东西。相似不等于相同。' } },
   },
-  prepare_share: { output: preview, example: { input: { kind: 'skill', asset_id: 'skill', base_revision: 1, ...SHOWN, details: DETAILS }, data: previewData } },
+  prepare_share: { output: either(preview, describe(obj({ kind, fields, example: describe(obj({ title: str, payload: describe(anyObject, 'As fields says.'), details: describe(anyObject, 'As fields says.'), applicability, audience }), 'A complete share of this kind, made up.'), next }, { licenses: describe(arr(obj({ license_id: str, label: str, purposes: arr(str), can_export: bool, valid_until: nullable(time) })), 'Only when there is not exactly one: the person chooses, and license_id says which.'), task_kinds_in_use: describe(arr(str), 'Names in use here for kinds of work, short codes only.') }), 'Only the kind was given: what a share of it has to hold. Nothing was received or stored.')), example: { input: { kind: 'skill', asset_id: 'skill', base_revision: 1, ...SHOWN, details: DETAILS }, data: previewData } },
   propose_change: {
     output: preview,
     example: { input: { baseline_ref: 'skill@1', payload: SKILL, details: DETAILS, ...CHANGE, regression_refs: ['failure@1'], rollback_ref: 'skill@1' },
