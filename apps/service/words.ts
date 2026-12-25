@@ -29,14 +29,14 @@ const HEADINGS: Record<string, string> = {
   会失效的导出: 'Exports that become invalid', 立即停止: 'Stops at once', 内容保留天数: 'Days the content is kept', 备份: 'Backups', 许可名称: 'License name', 变化: 'Changes', 影响的版本数: 'Versions affected', 允许阅读: 'Reading allowed', 允许修改: 'Changes allowed', 允许下载: 'Download allowed',
   作者: 'Author', 内容: 'Content', 独立复验: 'Independent reviews', 样本: 'Sample', 任务: 'Task', 当前推荐: 'Recommended now', 目标版本: 'Target version', 交付方式: 'Delivery form', 交付内容: 'What is delivered', 资料变化: 'Changes in its assets', 移除: 'Removed', 适用条件: 'Supported for', 仍需复验: 'Still needs review for',
   同时批准的资料: 'Assets approved along with it', 形式: 'Form', 模板: 'Template', 一并加载的资料: 'Assets loaded with it', 评审对象: 'Reviewed version', 对象: 'Version in dispute', 一并评审的必要资料: 'Required assets reviewed with it', 对比版本: 'Compared with version', 评分规则: 'Criteria used', 盲评: 'Blind review', 用例: 'Cases',
-  必须通过: 'Must pass', 计为独立复验: 'Counts as an independent review', 已有意见: 'Opinions so far', 你的裁定: 'Your ruling',
+  标准内容: 'What it asks', 必须通过: 'Must pass', 计为独立复验: 'Counts as an independent review', 已有意见: 'Opinions so far', 你的裁定: 'Your ruling',
   要达成的目标: 'Goal', 例外情况: 'Exceptions', 之后回到哪一步: 'Step to go back to', 确认哪一步后才能看: 'Shown only after this check', 尚未解决的问题: 'Open questions', 选择的理由: 'Why it was chosen', 没有选的方案: 'Options not chosen', 方案: 'Option', 没选的原因: 'Why not', 建议: 'Suggestions',
   复验日期: 'Review again on', 原复验日期: 'Date until now', 应测样本: 'Known failures that have to be tested', 理由给谁看: 'Who can read the reasons', 意见: 'Opinion', 结果不同的用例: 'Cases with different results', 各方判断: 'What each side found', 作废的独立复验: 'Independent reviews that stop counting', 受影响的版本: 'Versions affected',
 }
 export const heading = (key: string, zh: string): string => own(HEADINGS, key) ?? own(HEADINGS, zh) ?? zh
 
 /** Preview fields whose text we write. Everywhere else a sentence belongs to a person, even if it reads like one of ours. */
-export const OURS = new Set(['盲评', '你的权限', '默认许可', '自动查找', '权限', '现有权限', '调整为', '影响', '说明', '原来', '改为', '立即停止', '备份', '操作', '有效期至', '可见范围', '注意', '形式', '方式', '结论', '结果', '你的裁定', '当前推荐', '交付方式', '资料变化', '复验日期', '原复验日期', '理由给谁看', 'not_included', 'visible_during_review'])
+export const OURS = new Set(['评分规则', '标准内容', '盲评', '你的权限', '默认许可', '自动查找', '权限', '现有权限', '调整为', '影响', '说明', '原来', '改为', '立即停止', '备份', '操作', '有效期至', '可见范围', '注意', '形式', '方式', '结论', '结果', '你的裁定', '当前推荐', '交付方式', '资料变化', '复验日期', '原复验日期', '理由给谁看', 'not_included', 'visible_during_review'])
 /** Our words and sentences. {} is somebody's own text or a version and stays as it is; {t} is more of ours. */
 const SAYS: Record<string, string> = {
   // codes, after html.ts has turned them into its Chinese words
@@ -88,6 +88,13 @@ const SAYS: Record<string, string> = {
   // sharing
   '你和能看到原版本的维护人': 'You, and maintainers who can see the earlier version', 你和维护人: 'You and the maintainers', '你、{}和维护人': 'You, {} and the maintainers', '你、{}和这项资产的维护人': 'You, {} and the maintainer of this asset', '你和{}': 'You and {}',
   // reviews and recommendations
+  '由 A2A.FUN 提供，不是组织自己的标准。': 'Provided by A2A.FUN. It is not a standard of the organization.', '通用检查标准，由 A2A.FUN 提供，不是组织自己的标准。': 'General review standard. Provided by A2A.FUN. It is not a standard of the organization.',
+  '写清了什么时候用、什么时候不用。': 'It says when to use it and when not.', '另一个人照着步骤能做出来。': 'Somebody else can follow the steps.', '至少在一个真实例子上试过，结果和说明一致。': 'It was tried on at least one real example, and the result matches what it says.',
+  '没有不该共享的私人内容，也没有未获许可的内容。': 'It holds no private content that should not be shared, and nothing without permission.', '写明了已知的限制和失败情况。': 'Known limits and failures are written down.',
+  '通用标准只能用来检查单份资料。请换用组织自己批准的判断标准。': 'The general standard only holds for single assets. Use a standard that your organization approved.', '判断标准按它自己的文字来检查，不用通用标准。': 'A judgment is checked by its own text, not by the general standard.',
+  '组织已经为这类工作批准过自己的判断标准，不能再用通用标准。请按组织的标准检查。如果它没有覆盖这项内容，或已经停用，请先批准一个新版本。': 'Your organization has approved a standard of its own for this kind of work, so the general one cannot be used any more. Check by your own. If it does not cover this, or was stopped, approve a new version of it first.',
+  '通用标准没有这一条。': 'The general standard has no such point.', '有一条标准不符合，不能记为通过。': 'One of the points is not met, so this cannot be recorded as a pass.', '通用标准的第 3 条（真实例子）和第 4 条（私人内容和许可）都要核对过并且符合，才能记为通过。': 'Points 3 (a real example) and 4 (private content and permission) of the general standard both have to be checked and met before this can be recorded as a pass.',
+  '请写明至少一个真正试过并通过的例子，才能记为通过。': 'Name at least one example that you really tried and that worked before you record a pass.',
   通过: 'Pass', 未通过: 'Fail', 未运行: 'Not run', 真人评审: 'Review by a person', 模型辅助意见: 'Supporting opinion from a model', 程序检查: 'Check by a program', 精简: 'Compact', 仅上下文: 'Context only', 未知形式: 'Unknown form', 不限: 'Any',
   '未指定，对所有环境都算数': 'Not specified. It counts for every environment', '未指定，见各条意见': 'Not specified. See each opinion', 版本未知: 'version unknown', 已核实: 'verified', 客户端自报: 'reported by the client',
   '确认后，这个版本会停止推荐，而且不能撤销，只能提交新版本。': 'After you confirm, this version stops being recommended. This cannot be undone. The only way on is to submit a new version.', '你参与了这个版本，意见只作参考。': 'You took part in this version, so your opinion is for reference only.', '确认即表示这是你本人作出的判断。': 'By confirming you state that you made this judgment yourself.',
@@ -211,6 +218,7 @@ const PROBLEMS: Record<string, string> = {
   '评分规则必须写明固定版本，例如 judgment@1。': 'Choose the standard you judged by.',
   '评分规则必须是一条判断标准，要写明标准、正例和反例。': 'What you judge by must be a judgment, with criteria and examples that pass and fail.',
   '请使用固定版本，例如 skill@2。': 'Use one fixed version, such as skill@2.',
+  '只有检查通过，才能同时批准。没有通过的话，请选“只登记我的检查”。': 'Both can only be done together when the check passes. If it does not, choose “Only record my check”.',
   '请写明你用哪个真实例子试的。': 'Say which real example you tried it on.',
   '请写明实际内容，不要使用占位文字。': 'Write what you really mean, not a placeholder.',
   '请用文字写明理由，不能只写分数。': 'Give your reasons in words. A score alone is not enough.',

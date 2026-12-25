@@ -8,7 +8,8 @@ import { AppError, fail } from '#core/errors.ts'
 import { STOPPED } from '#core/stop.ts'
 import { JOIN_PAGE, newId, sha256 } from '#core/util.ts'
 import { AUDIENCES, type Audience } from '#contracts/kinds.ts'
-import { CHANGED, OWN_WORK, previewStep, takeStep, viewInvite, viewProposal, viewVersion, viewWaiting, type Approval, type Check, type Invitation, type Place, type ProposalView, type Step } from '#domain/act.ts'
+import { CHANGED, checkAndApprove, OWN_WORK, previewStep, takeStep, viewInvite, viewProposal, viewVersion, viewWaiting, type Approval, type Check, type Invitation, type Place, type ProposalView, type Step } from '#domain/act.ts'
+import { isPoint, pointId, STANDARD, STANDARD_NAME } from '#domain/capabilities/standard.ts'
 import { LABEL } from '#ops/identity.ts'
 import { describe, html, when, WORDS, type Html } from '../html.ts'
 import { inLang, langOf } from '../language.ts'
@@ -194,8 +195,10 @@ export function actPages(env: Env, { send, field, signedIn, posted, csrf, whoami
     await orAgain(req, res, (tried) => proposalPage(res, me, id, tried), async () => {
       const decision = field(req, 'decision'), code = field(req, 'reason_code'), { place } = await viewProposal(env, me.userId, id)
       if (!['accept', 'return', 'reject'].includes(decision)) return fail('INVALID', '请选择要做什么。')
-      await takeStep(env, me.userId, place.id, 'resolve_submission', { submission_id: id, expected_version: Number(field(req, 'version')), decision, reason: field(req, 'reason').trim(), ...(code && decision !== 'accept' ? { reason_code: code } : {}) }, taking(req))
-      res.redirect(303, `/do/proposal/${id}`)
+      const done = await takeStep(env, me.userId, place.id, 'resolve_submission', { submission_id: id, expected_version: Number(field(req, 'version')), decision, reason: field(req, 'reason').trim(), ...(code && decision !== 'accept' ? { reason_code: code } : {}) }, taking(req))
+      // Whoever can go on with the check goes there at once, without a page in between that only says so.
+      const next = done['ref'] ? await viewVersion(env, me.userId, done['ref'], place.id).catch(() => null) : null
+      res.redirect(303, next && 'check' in next && next.check ? `/do/version/${done['ref']}/${place.id}/accepted` : `/do/proposal/${id}`)
     })
   }, LONG_FORM))
 
@@ -207,20 +210,34 @@ export function actPages(env: Env, { send, field, signedIn, posted, csrf, whoami
   /** Two people who name one example alike mean the same one, and a reference that somebody hands out stays as it is. */
   const sampleOf = (name: string): string => { const s = name.normalize('NFKC').trim().replace(/\s+/g, ' '); return /^[A-Za-z0-9:_.-]{3,100}$/.test(s) ? s : `text:${sha256(s.toLowerCase()).slice(0, 40)}` }
 
-  /** Step one. Stands by itself, so that it can later share a page and a button with the approval. */
-  function checkPart(res: Response, me: WebSession, k: Check, action: string, was: (n: string) => string): Html {
-    const t = inLang(res), again = k.open[0], tried = (name: string, title: string) => html`<fieldset><legend>${title}</legend><div class="row">${Object.entries(RESULTS).map(([x, [zh, en]]) => option(name, x, t(zh, en), was(name)))}</div></fieldset>`
-    if (!k.rubrics.length) return html`<p>${t('要按一条判断标准来检查，但组织里还没有适用的标准，所以现在不能登记。', 'A check needs a standard to judge by, and the organization has none yet that fits. So it cannot be recorded now.')}</p><p>${t('可以先对你的智能体说：“把我们判断好坏的标准共享给组织”。标准经过检查和批准后，再回到这里。', 'First tell your agent: “Share our standard for good work with the organization”. Come back here once it is checked and approved.')}</p>`
+  const MET = { pass: ['符合', 'Met'], fail: ['不符合', 'Not met'], not_run: ['没有核对', 'Not looked at'] } as const
+  /** Step one: what somebody says about it who really tried it. */
+  function checkFields(res: Response, k: Check, was: (n: string) => string): Html {
+    const t = inLang(res), again = k.open[0], tried = (name: string, title: string, table: Record<string, readonly [string, string]> = RESULTS) => html`<fieldset><legend>${title}</legend><div class="row">${Object.entries(table).map(([x, [zh, en]]) => option(name, x, t(zh, en), was(name)))}</div></fieldset>`
     return html`<p>${again ? t('还有必须通过的用例，需要你也独立试一次。', 'Some cases must pass and need your own independent try as well.') : t('请真正试用一次，再写下你的结论。提交之前，这里不说明别人有没有检查过。', 'Really try it once, then give your verdict. Until you do, this page does not say whether anybody else has checked it.')}</p>
-      <form method="post" action="${action}">${csrf(me)}
-        <fieldset><legend>${t('按哪条标准检查', 'Which standard you judge by')}</legend>${k.rubrics.map((x) => html`${option('rubric', x.ref, x.title, was('rubric') || (k.rubrics.length === 1 ? x.ref : ''))}${more(t('看这条标准', 'Read this standard'), written(res, x.content, 'payload'))}`)}</fieldset>
+        ${k.general ? html`<input type="hidden" name="rubric" value="${STANDARD.ref}"><h3>${t('按这几条检查', 'Check these points')}</h3><p class="note">${t(`组织还没有适用的判断标准，所以先用${STANDARD.title.zh}。它${STANDARD.note.zh}`, `The organization has no standard yet that fits, so this uses the ${STANDARD.title.en.toLowerCase()}. ${STANDARD.note.en}`)}</p>${STANDARD.points.map((p, n) => tried(`point:${n + 1}`, `${n + 1}. ${t(p.zh, p.en)}`, MET))}` : html`
+        <fieldset><legend>${t('按哪条标准检查', 'Which standard you judge by')}</legend>${k.rubrics.map((x) => html`${option('rubric', x.ref, x.title, was('rubric') || (k.rubrics.length === 1 ? x.ref : ''))}${more(t('看这条标准', 'Read this standard'), written(res, x.content, 'payload'))}`)}</fieldset>`}
         ${again ? html`<input type="hidden" name="open_sample" value="${again.sample}">${again.ids.map((id) => tried(`open:${id}`, id))}` : html`<label class="field">${t('你用哪个真实例子试的', 'Which real example you tried it on')}<input type="text" name="sample" maxlength="100" autocomplete="off" required value="${was('sample')}"><small>${t('写一个简短的名称，例如“春节片头第 3 版”。不要写客户的私人信息。', 'A short name, such as “New Year opener, version 3”. No private details of customers.')}</small></label>`}
         ${!again && !!k.known.length && html`<h3>${t('以前出过错的例子，请也试一次', 'Examples that went wrong before: try these too')}</h3>${k.known.map((x) => tried(`known:${x.ref}`, x.title))}`}
         <fieldset><legend>${t('你的结论', 'Your verdict')}</legend>${Object.entries(VERDICT_WORDS).map(([x, words_]) => option('verdict', x, words_(t), was('verdict'), x === 'never' ? t('这个版本以后不能再使用，也不能撤销。', 'This version can never be used. This cannot be undone.') : ''))}</fieldset>
         ${words('reasons', t('理由：你看到了什么', 'Reasons: what you saw'), was('reasons'), 4000)}
-        <fieldset><legend>${t('符合就勾选', 'Tick what is true')}</legend>${tick('blind', t('我事先不知道作者是谁，也没有听过别人的评价', 'I did not know who wrote it or what others think of it'), was('blind'))}${tick('holdout', t('制作这份内容时，没有用过我试的这个例子', 'My example was not used when this was made'), was('holdout'))}</fieldset>
-        <div class="actions"><button name="step" value="review">${t('下一步：核对', 'Next: look it over')}</button></div></form>`
+        <fieldset><legend>${t('符合就勾选', 'Tick what is true')}</legend>${tick('blind', t('我事先不知道作者是谁，也没有听过别人的评价', 'I did not know who wrote it or what others think of it'), was('blind'))}${tick('holdout', t('制作这份内容时，没有用过我试的这个例子', 'My example was not used when this was made'), was('holdout'))}</fieldset>`
   }
+  const canCheck = (k: Check): boolean => k.general || !!k.rubrics.length
+  /** The check, and for a maintainer who may do both the approval as well: one form, two parts, one button for the two together and one for the check alone. */
+  function checkPart(res: Response, me: WebSession, k: Check, both: Obj | null, steps: boolean, action: string, was: (n: string) => string): Html {
+    const t = inLang(res), missing = (both?.['missing'] ?? []) as Obj[], title = html`<h2 id="check">${steps ? t('第一步：你的检查', 'Step 1: your check') : t('你的检查', 'Your check')}</h2>`
+    if (!canCheck(k)) return html`${title}<p>${t('要按一条判断标准来检查，但现在没有适用的标准，所以不能登记。', 'A check needs a standard to judge by, and there is none now that fits. So it cannot be recorded.')}</p>${k.why && html`<p>${ours(res, k.why)}</p>`}<p>${t('可以先对你的智能体说：“把我们判断好坏的标准共享给组织”。标准经过检查和批准后，再回到这里。', 'First tell your agent: “Share our standard for good work with the organization”. Come back here once it is checked and approved.')}</p>`
+    const alone_ = (plain: boolean) => html`<button${plain && html` class="plain"`} name="step" value="review">${plain ? t('只登记我的检查', 'Only record my check') : t('下一步：核对', 'Next: look it over')}</button>`
+    if (!both || missing.length) return html`${title}<form method="post" action="${action}">${csrf(me)}${checkFields(res, k, was)}<div class="actions">${alone_(false)}</div></form>${!!missing.length && html`<h2 id="approve">${t('第二步：批准', 'Step 2: approve')}</h2><p>${t('还不能批准：', 'It cannot be approved yet:')}</p><ul>${missing.map((m) => html`<li>${ours(res, m['text'])}</li>`)}</ul>`}`
+    // The key on a phone's keyboard that sends a form presses its first button. That one only leads to the page for looking it over.
+    return html`<form method="post" action="${action}">${csrf(me)}${once()}<input type="hidden" name="seen" value="${both['digest']}"><button hidden name="step" value="review"></button>${title}${checkFields(res, k, was)}
+      <h2 id="approve">${t('第二步：批准', 'Step 2: approve')}</h2>${shown(res, { ...both['does'], ...(both['notices'].length ? { 注意: both['notices'] } : {}) })}
+      <label class="field">${t('为什么批准（可以不写）', 'Why you approve it (optional)')}<textarea name="reason" rows="2" maxlength="1000">${was('reason')}</textarea><small>${t(`不写就记为：${BY_CHECK}`, 'If you leave it empty, your own check is recorded as the reason.')}</small></label>
+      <p class="note">${t('按第一个按钮，两步一起完成。如果别人的检查提出了问题，就只登记你的检查，先不批准。', 'The first button does both steps. If somebody else\'s check raised a problem, only your check is recorded and the approval waits.')}</p>
+      <div class="actions"><button name="step" value="both">${t('登记我的检查并批准', 'Record my check and approve')}</button>${alone_(true)}</div></form>`
+  }
+  const BY_CHECK = '我自己检查通过，理由见我的检查。'
   /** Step two. `a` holds what will be approved, or what is still missing. */
   function approvePart(res: Response, me: WebSession, a: NonNullable<Approval>, above: boolean, action: string, was: (n: string) => string): Html {
     const t = inLang(res)
@@ -230,25 +247,27 @@ export function actPages(env: Env, { send, field, signedIn, posted, csrf, whoami
     return html`${!above && html`<h3>${t('别人检查后这样说', 'What others said after checking')}</h3>${(独立复验 as Obj[]).map((o) => html`<div class="preview"><p>${o['理由']}</p></div>`)}`}${shown(res, { ...rest, ...(复验日期 === '没有设置' ? {} : { 复验日期 }) })}<form method="post" action="${action}">${csrf(me)}${once()}<input type="hidden" name="seen" value="${a.digest}">${words('reason', t('为什么批准（一句话就可以）', 'Why you approve it (one sentence is enough)'), was('reason'))}
       <div class="actions"><button name="step" value="approve">${t('批准', 'Approve')}</button></div></form>`
   }
-  async function versionPage(res: Response, me: WebSession, ref: string, org: string | undefined, tried?: Tried, ahead = false): Promise<void> {
+  async function versionPage(res: Response, me: WebSession, ref: string, org: string | undefined, tried?: Tried, ahead = false, after = ''): Promise<void> {
     const v = await viewVersion(env, me.userId, ref, org), t = inLang(res), title = t('检查和批准', 'Check and approve')
     if ('choose' in v) return choose(res, me, title, v.choose, (id) => `/do/version/${ref}/${id}`)
     const x = v.version, waits = x['status'] === 'candidate', action = `/do/version/${ref}/${v.place.id}`, was = (n: string) => tried?.was(n) ?? '', opinions = (x['opinions'] ?? []) as Obj[]
     // Whoever could do both is not told whether others have checked, unless they ask to approve without a check of their own.
     const steps = v.check && v.keeper && !ahead
-    send(res, waits || v.approval ? title : t('查看一个版本', 'One version'), html`${notice(res, tried)}
-      ${facts([[t('组织', 'Organization'), v.place.name], [t('标题', 'Title'), html`<strong>${x['title']}</strong>`], [t('类型', 'Type'), kindName(res, x['kind'])], [t('作者', 'Author'), x['author'] ?? t('你检查之后才显示', 'Shown after your check')], [t('状态', 'Status'), statusName(res, x['status'])]])}
+    send(res, waits || v.approval ? title : t('查看一个版本', 'One version'), html`${notice(res, tried)}${waits && after === 'accepted' && html`<p class="note" role="status">${t('已接受。现在可以检查和批准。', 'Accepted. You can now check and approve it.')}</p>`}${after === 'checked' && html`<p class="note" role="status">${t('你的检查已经登记。这次没有同时批准，原因在下面。', 'Your check is recorded. It was not approved at the same time. See why below.')}</p>`}
+      ${facts([[t('组织', 'Organization'), v.place.name], [t('标题', 'Title'), html`<strong>${x['title']}</strong>`], [t('类型', 'Type'), kindName(res, x['kind'])], [t('作者', 'Author'), x['author'] ?? t('你检查之后才显示', 'Shown after your check')], [t('状态', 'Status'), statusName(res, x['status'])], ...(x['checked_by'] ? [[t('检查依据', 'Checked by'), ours(res, STANDARD_NAME)] as [string, unknown]] : [])])}
       ${!waits && !x['usable'] && html`<p class="warn">${t('这个版本目前不建议使用。', 'This version should not be used at the moment.')}</p>`}<h2>${t('完整内容', 'All of the content')}</h2>${content(res, x)}
       ${more(t('技术信息', 'Technical details'), shown(res, { ref: x['ref'], ...(x['maintainer'] ? { owner: x['maintainer'] } : {}), license: x['license']?.label, digest: x['digest'] }))}
-      ${!!opinions.length && html`<h2>${t('检查意见', 'Checks so far')}</h2>${opinions.map((o) => facts([...(o['reviewer'] ? [[t('检查人', 'Checked by'), o['reviewer']] as [string, unknown]] : []), [t('结论', 'Verdict'), `${ours(res, { pass: '通过', fail: '未通过', not_run: '未运行' }[o['verdict'] as string] ?? o['verdict'])}${o['independent'] ? '' : t('（仅供参考）', ' (for reference only)')}`], ...(o['reasons'] ? [[t('理由', 'Reasons'), o['reasons']] as [string, unknown]] : [])]))}`}
+      ${!!opinions.length && html`<h2>${t('检查意见', 'Checks so far')}</h2>${opinions.map((o) => facts([...(o['reviewer'] ? [[t('检查人', 'Checked by'), o['reviewer']] as [string, unknown]] : []), ...(o['rubric_ref'] === STANDARD.ref ? [[t('依据', 'Judged by'), t(STANDARD.title.zh, STANDARD.title.en)] as [string, unknown]] : []), [t('结论', 'Verdict'), `${ours(res, { pass: '通过', fail: '未通过', not_run: '未运行' }[o['verdict'] as string] ?? o['verdict'])}${o['independent'] ? '' : t('（仅供参考）', ' (for reference only)')}`], ...(o['reasons'] ? [[t('理由', 'Reasons'), o['reasons']] as [string, unknown]] : [])]))}`}
       ${waits && v.own && html`<p class="warn">${ours(res, OWN_WORK)}</p>${v.alone && alone(res, v.owner, v.place)}`}
-      ${v.check && !ahead && html`<h2 id="check">${steps ? t('第一步：你的检查', 'Step 1: your check') : t('你的检查', 'Your check')}</h2>${checkPart(res, me, v.check, action, was)}`}
-      ${v.approval && html`<h2 id="approve">${steps ? t('第二步：批准', 'Step 2: approve') : waits ? t('批准', 'Approve') : t('重新启用这个旧版本', 'Bring this earlier version back')}</h2>${steps ? html`<p>${t('先完成上面的检查。通过以后，就可以在这里批准。', 'First finish the check above. Once it passes you can approve it here.')}</p>${more(t('不自己检查，只批准…', 'Approve without checking it yourself…'), html`<p>${t('如果已经有别人独立检查通过，你可以直接批准。那样你会看到别人的意见，之后就请不要再自己登记检查。', 'If somebody else has checked it independently and it passed, you can approve it right away. You will then see what others said, so please do not record a check of your own afterwards.')}</p><form method="post" action="${action}">${csrf(me)}<div class="actions"><button class="plain" name="step" value="ahead">${t('看看能不能批准', 'See whether it can be approved')}</button></div></form>`)}` : approvePart(res, me, v.approval, !!opinions.length || !waits, action, was)}`}
+      ${v.check && !ahead && checkPart(res, me, v.check, v.both, !!steps, action, was)}
+      ${v.approval && html`${!steps && html`<h2 id="approve">${waits ? t('批准', 'Approve') : t('重新启用这个旧版本', 'Bring this earlier version back')}</h2>`}${steps ? html`${more(t('不自己检查，只批准…', 'Approve without checking it yourself…'), html`<p>${t('如果已经有别人独立检查通过，你可以直接批准。那样你会看到别人的意见，之后就请不要再自己登记检查。', 'If somebody else has checked it independently and it passed, you can approve it right away. You will then see what others said, so please do not record a check of your own afterwards.')}</p><form method="post" action="${action}">${csrf(me)}<div class="actions"><button class="plain" name="step" value="ahead">${t('看看能不能批准', 'See whether it can be approved')}</button></div></form>`)}` : approvePart(res, me, v.approval, !!opinions.length || !waits, action, was)}`}
       ${!v.check && !v.approval && !(waits && v.own) && html`<p>${waits ? t('你这一步已经完成，接下来由维护人处理。', 'Your part is done. A maintainer takes it from here.') : t('这里没有需要你做的事。', 'There is nothing for you to do here.')}</p>`}${nav(res, me)}`)
   }
   // Some apps write the @ of an address as %40. Signing in only leads back to the plain form.
   r.use((req, res, next) => (req.method === 'GET' && /^\/do\/version\/[^/]*%40/i.test(req.path) ? res.redirect(303, req.path.replace(/%40/i, '@')) : next()))
   r.get(['/do/version/:ref', '/do/version/:ref/:org'], signedIn(async (req, res, me) => versionPage(res, me, String(req.params['ref']), req.params['org'] as string | undefined)))
+  // Where a step leads that was just taken. The page is the same one, with a line on top.
+  r.get(['/do/version/:ref/:org/accepted', '/do/version/:ref/:org/checked'], signedIn(async (req, res, me) => versionPage(res, me, String(req.params['ref']), String(req.params['org']), undefined, false, req.path.endsWith('/checked') ? 'checked' : 'accepted')))
   r.post('/do/version/:ref/:org', ...posted(async (req, res, me) => {
     const ref = String(req.params['ref']), org = String(req.params['org']), t = inLang(res), action = `/do/version/${ref}/${org}`, step = field(req, 'step')
     await orAgain(req, res, (tried) => versionPage(res, me, ref, org, tried), async () => {
@@ -258,7 +277,7 @@ export function actPages(env: Env, { send, field, signedIn, posted, csrf, whoami
       }
       if (step === 'ahead') return versionPage(res, me, ref, org, undefined, true)
       if (step === 'edit') return versionPage(res, me, ref, org, { was: (n) => field(req, n) })
-      if (step !== 'review' && step !== 'confirm') return fail('INVALID', '请选择要做什么。')
+      if (step !== 'review' && step !== 'confirm' && step !== 'both') return fail('INVALID', '请选择要做什么。')
       const verdict = VERDICTS[field(req, 'verdict')] ?? fail('INVALID', '请选择你的结论。'), openSample = field(req, 'open_sample'), name = field(req, 'sample').trim()
       const results = (prefix: string) => kept(req, (n) => n.startsWith(prefix)).map(([n, result]) => ({ id: n.slice(prefix.length), result }))
       if (!openSample && !name) return fail('INVALID', '请写明你用哪个真实例子试的。')
@@ -266,14 +285,20 @@ export function actPages(env: Env, { send, field, signedIn, posted, csrf, whoami
         target: `asset:${ref}`, sample_digest: openSample || sampleOf(name), rubric_ref: field(req, 'rubric'), verdict: verdict.verdict, hard_failure: verdict.hard, blind: field(req, 'blind') === 'yes', holdout: field(req, 'holdout') === 'yes',
         cases: openSample ? results('open:').map((c) => ({ ...c, must_pass: true })) : [{ id: name, result: verdict.verdict }, ...results('known:')], reasons: field(req, 'reasons').trim(),
       }
+      if (input.rubric_ref === STANDARD.ref) input.cases.push(...results('point:').map((c) => ({ ...c, id: pointId(Number(c.id)) })))
+      if (step === 'both') {
+        const { approved } = await checkAndApprove(env, me.userId, org, { check: input, reason: field(req, 'reason').trim() || BY_CHECK }, taking(req))
+        if (!approved) return res.redirect(303, `${action}/checked`)
+        return send(res, t('已登记检查并批准', 'Checked and approved'), html`<p>${t('可以看到它的同事，现在就能找到并使用它。', 'Colleagues who may see it can now find and use it.')}</p><p><a class="button plain" href="${action}">${t('打开这个版本', 'Open this version')}</a></p>${nav(res, me)}`)
+      }
       if (step === 'confirm') {
         await takeStep(env, me.userId, org, 'record_review', input, taking(req))
         return res.redirect(303, action)
       }
-      const { preview, digest } = await previewStep(env, me.userId, org, 'record_review', input), { 评审对象, 评分规则, 应测样本, 理由, 理由给谁看, 说明, ...rest } = preview
+      const { preview, digest } = await previewStep(env, me.userId, org, 'record_review', input), { 评审对象, 评分规则, 标准内容: _, 用例, 应测样本, 理由, 理由给谁看, 说明, ...rest } = preview, byPoint = (用例 as Obj[]).filter((c) => isPoint(c['编号']))
       check(res, me, {
-        title: t('请核对你的检查', 'Please go over your check'), action, digest, yes: t('确认提交', 'Yes, submit'), fields: kept(req, (n) => ['rubric', 'sample', 'open_sample', 'verdict', 'reasons', 'blind', 'holdout'].includes(n) || /^(?:open|known):/.test(n)),
-        body: html`${facts([[t('你检查了', 'You checked'), 评审对象.title], [t('按这条标准', 'By this standard'), 评分规则.title], ...(openSample ? [] : [[t('用这个例子试的', 'Tried on'), name] as [string, string]]), [t('你的结论', 'Your verdict'), html`<strong>${VERDICT_WORDS[field(req, 'verdict')]!(t)}</strong>`], [t('理由', 'Reasons'), 理由], [t('谁能看到理由', 'Who sees your reasons'), ours(res, 理由给谁看)], [t('说明', 'Note'), ours(res, 说明)]])}${应测样本 && shown(res, { 应测样本 })}${more(t('更多信息', 'More'), shown(res, { ...rest, 版本: ref }))}`,
+        title: t('请核对你的检查', 'Please go over your check'), action, digest, yes: t('确认提交', 'Yes, submit'), fields: kept(req, (n) => ['rubric', 'sample', 'open_sample', 'verdict', 'reasons', 'reason', 'blind', 'holdout'].includes(n) || /^(?:open|known|point):/.test(n)),
+        body: html`${facts([[t('你检查了', 'You checked'), 评审对象.title], [t('按这条标准', 'By this standard'), typeof 评分规则 === 'string' ? ours(res, 评分规则) : 评分规则.title], ...(openSample ? [] : [[t('用这个例子试的', 'Tried on'), name] as [string, string]]), [t('你的结论', 'Your verdict'), html`<strong>${VERDICT_WORDS[field(req, 'verdict')]!(t)}</strong>`], [t('理由', 'Reasons'), 理由], [t('谁能看到理由', 'Who sees your reasons'), ours(res, 理由给谁看)], [t('说明', 'Note'), ours(res, 说明)]])}${!!byPoint.length && html`<ol>${STANDARD.points.map((p, n) => html`<li>${t(p.zh, p.en)} <strong>${ours(res, byPoint.find((c) => c['编号'] === pointId(n + 1))?.['结果'])}</strong></li>`)}</ol>`}${应测样本 && shown(res, { 应测样本 })}${more(t('更多信息', 'More'), shown(res, { ...rest, 用例: (用例 as Obj[]).filter((c) => !isPoint(c['编号'])), 版本: ref }))}`,
       })
     })
   }, LONG_FORM))

@@ -374,7 +374,7 @@ test('every refusal that these pages can show has an English one', () => {
   for (const f of ['login', 'web', 'oauth', 'respond', 'app', 'pages/act']) read(`apps/service/${f}.ts`)
   read('packages/domain/connect.ts'); read('packages/domain/ops/identity.ts', ['alreadyCreated', 'mayCreate', 'checkNewOrg', 'makeOrg', 'answerInvite', 'join', 'ownConnection', 'endConnection', 'stopLookup'])
   // The pages under /do run these operations themselves, so every refusal of theirs can be shown.
-  for (const f of ['act', 'assets/checks', 'capabilities/approve', 'capabilities/text', 'core/stop']) read(`packages/domain/${f}.ts`)
+  for (const f of ['act', 'assets/checks', 'capabilities/approve', 'capabilities/standard', 'capabilities/text', 'core/stop']) read(`packages/domain/${f}.ts`)
   read('packages/domain/capabilities/reviews.ts', ['requireEnv', 'checkReasons', 'moved', 'requireRubric', 'assess', 'saveReview']); read('packages/domain/core/execute.ts', ['admit', 'stillMember'])
   read('packages/domain/assets/submissions.ts', ['resolve', 'decides', 'accept', 'audience', 'load']); read('packages/domain/assets/share.ts', ['passOn', 'readiness']); read('packages/domain/assets/common.ts'); read('packages/domain/capabilities/graph.ts', ['requireMaintainer', 'parseNode', 'addLink'])
   read('packages/domain/ops/identity.ts', ['inviteMember', 'notAlreadyIn', 'revokeInvite', 'setMemberPermissions', 'onlyLess', 'lockMembersAsOwner', 'keepAnOwner'])

@@ -174,6 +174,7 @@ h2{font-size:17px;margin:28px 0 8px}
 p{margin:0 0 14px}
 a{color:var(--lime)}
 .muted{color:var(--soft)}
+.note{border-left:3px solid var(--line);padding-left:12px}[hidden]{display:none!important}
 .facts,.preview{border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin:0 0 18px;overflow-wrap:anywhere}
 dl{margin:0;display:grid;grid-template-columns:minmax(84px,max-content) 1fr;gap:6px 16px}
 :lang(en)>body dl{grid-template-columns:fit-content(38%) 1fr}

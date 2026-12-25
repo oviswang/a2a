@@ -1,6 +1,7 @@
 /** What should be looked at again. Nothing here changes it: a revised decision is a new version, and a new date needs a new review. */
 import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
+import { STANDARD } from './standard.ts'
 import { formatRef } from '#core/util.ts'
 import { accessParams, authorHidden, isKeeper, maintainerOf, type Node } from '#domain/access.ts'
 import { ifVisible, parseNode, visibleNode, visibleVersion } from './graph.ts'
@@ -28,7 +29,7 @@ async function support(ctx: Ctx) {
     if (!items.has(key)) items.set(key, { ref, kind: cap ? n.type : v['kind'], title: (cap ?? v)['title'], owner: cap ? cap['alias'] : await maintainerOf(ctx, n.id), due: [] })
     items.get(key)!.due.push(due)
   }
-  for (const { node, reviews, needs } of lost) await add(node, reviews.length ? { code: 'review_void', text: '批准所依据的独立评审不再算数，重新独立评审通过前不会推荐。', reviews: reviews.map((r) => ({ review_id: r.review_id, rubric_ref: known.has(r.rubric_ref) ? r.rubric_ref : null, env_id: r.env_id, why: r.fault, text: WHY[r.fault] })) }
+  for (const { node, reviews, needs } of lost) await add(node, reviews.length ? { code: 'review_void', text: '批准所依据的独立评审不再算数，重新独立评审通过前不会推荐。', reviews: reviews.map((r) => ({ review_id: r.review_id, rubric_ref: known.has(r.rubric_ref) || r.rubric_ref === STANDARD.ref ? r.rubric_ref : null, env_id: r.env_id, why: r.fault, text: WHY[r.fault] })) }
     : { code: 'part_void', text: '它需要的内容要重新独立评审，通过前这里也不会推荐。', needs: needs.filter((n) => parseNode(n).type !== 'asset' || known.has(n.replace('asset:', ''))) })
   for (const { node, rubrics } of old) await add(node, { code: 'rubric_changed', text: '评审所用的判断标准已有新版本、已退役、已到期，或它自己需要重新评审。原来的评审按当时的版本仍然有效，请决定是否按现行标准再评审一次。', rubrics: rubrics.filter((x) => known.has(x)) })
   return [...items.values()]

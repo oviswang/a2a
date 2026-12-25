@@ -39,7 +39,8 @@ test('from proposal to approval on the pages alone, with the same records as thr
   assert.match(main(await web.ana.open('/do')), new RegExp(`href="${at}"`))
   let page = await web.ana.open(at); assert.equal(page.status, 200); assert.match(main(page), /先校验起止/); assert.match(main(page), /接受以后/)
   page = await press(web.ana, page, ['decision', 'accept'], { reason: '内容完整，进入检查' }); assert.equal(page.status, 200, main(page))
-  const ref = /href="\/do\/version\/([^/"]+)\/studio"/.exec(main(page))?.[1] ?? assert.fail(main(page)); assert.equal(await status(w, ref), 'candidate')
+  // Whoever accepted it and may go on is on the page for that at once.
+  assert.match(page.url, /\/accepted$/); assert.match(main(page), /已接受。现在可以检查和批准/); const ref = /\/do\/version\/([^/]+)\/studio\//.exec(page.url)?.[1] ?? assert.fail(page.url); assert.equal(await status(w, ref), 'candidate')
 
   // One independent maintainer: first the check, and only then the approval.
   page = await web.ana.open(`/do/version/${ref}`); assert.match(main(page), /第一步：你的检查/); assert.match(main(page), /第二步：批准/); assert.equal(has(page, 'approve'), false)
@@ -152,7 +153,55 @@ test('a check covers what must pass and what went wrong before, and says what to
   const [second] = await w.sql(`SELECT sample_digest FROM reviews WHERE reviewer_id='user_mei' AND target_id=$1 ORDER BY created_at DESC, review_id LIMIT 1`, [ref.split('@')[0]]); assert.equal(second!['sample_digest'], 'sample-hard')
 
   await w.sql(`UPDATE asset_versions SET status='suspended' WHERE org_id='studio' AND asset_id='judgment'`); const other = await candidate(lin, ana, { title: '另一个方法' })
-  page = await web.ana.open(`/do/version/${other}/studio`); assert.match(main(page), /组织里还没有适用的标准/); assert.equal(has(page, 'review'), false)
+  page = await web.ana.open(`/do/version/${other}/studio`); assert.match(main(page), /现在没有适用的标准/); assert.match(main(page), /已经为这类工作批准过自己的判断标准/); assert.equal(has(page, 'review'), false)
+})
+
+const reviews = (w: World, ref: string) => w.sql(`SELECT reviewer_id, verdict, rubric_ref, cases FROM reviews WHERE target_id=$1 ORDER BY created_at, review_id`, [ref.split('@')[0]])
+const said = (ref: string, over = {}) => ({ target: `asset:${ref}`, sample_digest: 'sample-z', rubric_ref: 'judgment@1', verdict: 'fail', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'z1', result: 'fail' }], reasons: '有一处重叠没有找出来。', ...over })
+
+test('a maintainer who wrote none of it records a check and approves with one button, as two steps in the records', async () => {
+  const { w, lin, mei, ana, web } = await studio(), ref = await candidate(lin, mei), at = `/do/version/${ref}/studio`
+  let page = await web.mei.open(at); assert.equal(has(page, 'both'), true); assert.match(main(page), /第二步：批准[^]*可见范围[^]*组织内全体成员[^]*登记我的检查并批准[^]*只登记我的检查/)
+  // Not a pass, nothing tried, or nothing said: neither step is taken, and the entries stay.
+  for (const [over, why] of [[{ verdict: 'fail' }, /只有检查通过，才能同时批准/], [{ sample: '' }, /哪个真实例子/], [{ reasons: '5/5' }, /不能只写分数/]] as const) {
+    const no = await press(web.mei, page, ['step', 'both'], { ...CHECK, ...over }); assert.notEqual(no.status, 200); assert.match(main(no), why); assert.deepEqual([(await reviews(w, ref)).length, await status(w, ref)], [0, 'candidate'])
+    if (!('reasons' in over)) assert.match(main(no), /逐条核对过，重叠都能找出来。<\/textarea>/)
+    page = no
+  }
+  const form = main(page).split('</form>').find((f) => f.includes('value="both"'))!, body = new URLSearchParams([...hidden(form), ...Object.entries(CHECK), ['step', 'both']])
+  const [a, b] = await Promise.all([1, 2].map(() => web.mei.open(at, { method: 'POST', body }))); assert.deepEqual([a!.status, b!.status], [200, 200], main(a!)); assert.match(main(a!), /已登记检查并批准/)
+  assert.equal(await status(w, ref), 'verified'); assert.equal((await reviews(w, ref)).length, 1); for (const x of ['record_review', 'approve_version', 'review.recorded', 'version.approved']) assert.equal((await events(w, x)).length, 1, x)
+  assert.ok(ana)
+  // The author gets no such button, and posting it by hand does nothing.
+  const own = await candidate(mei, ana), csrf = Object.fromEntries(hidden(main(await web.mei.open('/do/invite/studio')))); assert.equal(has(await web.mei.open(`/do/version/${own}/studio`), 'both'), false)
+  await web.mei.open(`/do/version/${own}/studio`, { method: 'POST', body: new URLSearchParams({ ...csrf, once: 'page_0123456789', seen: 'x', step: 'both', ...CHECK }) }); assert.deepEqual([(await reviews(w, own)).length, await status(w, own)], [0, 'candidate'])
+})
+
+test('what the page could say beforehand stops both steps, and so does anything that goes wrong between them', async () => {
+  const { w, lin, mei, web } = await studio(), [part, ref] = [await candidate(lin, mei, { title: '一个部分' }), await candidate(lin, mei)], at = `/do/version/${ref}/studio`, old = await web.mei.open(at)
+  await mei.call('link_assets', { src: `asset:${ref}`, dst: `asset:${part}`, relation: 'depends_on', requirement: 'required', basis: '步骤里用到它' })
+  let page = await press(web.mei, old, ['step', 'both'], CHECK); assert.equal(page.status, 409); assert.match(main(page), /内容刚刚有变化/); assert.equal(has(page, 'both'), false); assert.match(main(page), /还不能批准：[^]*它依赖的资料还没有批准/); assert.equal((await reviews(w, ref)).length, 0)
+  const free = await candidate(lin, mei, { title: '不依赖别的' }), to = `/do/version/${free}/studio`
+  await w.sql(`CREATE FUNCTION broken() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'broken'; END $$`); await w.sql(`CREATE TRIGGER broken BEFORE UPDATE ON asset_versions FOR EACH ROW EXECUTE FUNCTION broken()`)
+  page = await press(web.mei, await web.mei.open(to), ['step', 'both'], CHECK); assert.equal(page.status, 500); assert.equal((await reviews(w, free)).length, 0, 'the check did not stay behind alone'); await w.sql('DROP TRIGGER broken ON asset_versions')
+  const ready = await web.mei.open(to); await control(w.url, 'stop-writes'); assert.equal((await press(web.mei, ready, ['step', 'both'], CHECK)).status, 503); await control(w.url, 'resume-writes')
+  assert.equal((await press(web.mei, ready, ['step', 'both'], CHECK)).status, 200); assert.equal(await status(w, free), 'verified')
+})
+
+test('the one button gives away nothing of what others said, and an objection keeps the approval waiting, not the check', async () => {
+  const { w, lin, mei, web } = await studio(); await w.join('zed', 'studio', ['member', 'maintainer']); const zed = await w.session('zed', 'claude_code', 'studio'), plain = (p: Page) => main(p).replace(/name="(csrf|once|seen)" value="[^"]*"/g, '')
+  for (const [over, waits] of [[{}, true], [{ hard_failure: true }, true], [{ cases: [{ id: 'z1', result: 'pass', must_pass: true }], verdict: 'pass' }, true], [{ cases: [{ id: 'z1', result: 'pass' }], verdict: 'pass' }, false]] as const) {
+    const ref = await candidate(lin, mei), at = `/do/version/${ref}/studio`, quiet = await web.mei.open(at), seen = (p: Page) => /name="seen" value="([^"]+)"/.exec(main(p))![1]
+    await zed.confirmed('record_review', said(ref, over)); const now = await web.mei.open(at); assert.equal(plain(now), plain(quiet)); assert.equal(seen(now), seen(quiet))
+    const done = await press(web.mei, now, ['step', 'both'], CHECK); assert.equal(done.status, 200, main(done)); assert.equal((await reviews(w, ref)).filter((r) => r['reviewer_id'] === 'user_mei' && r['verdict'] === 'pass').length, 1, 'the check stands as it was given')
+    assert.equal(await status(w, ref), waits ? 'candidate' : 'verified'); if (waits) { assert.match(done.url, /\/checked$/); assert.match(main(done), /你的检查已经登记。这次没有同时批准/); assert.match(main(done), /还不能批准|必须通过的用例/) }
+  }
+  assert.equal((await events(w, 'version.approved')).length, 1)
+})
+
+test('reading on these pages does not use up what an agent would mention', async () => {
+  const { w, lin, mei, web } = await studio(), ref = await candidate(lin, mei); await web.mei.open(`/do/version/${ref}/studio`); await web.mei.open('/do')
+  assert.equal((await w.sql('SELECT 1 FROM attention_told')).length, 0); assert.equal((await mei.call('search_assets', { query: '没有这个' })).attention.to_check, 1)
 })
 
 test('a suggested change: what changes and why comes first, sending it back names a reason, and its known failures are asked for', async () => {
@@ -162,7 +211,7 @@ test('a suggested change: what changes and why comes first, sending it back name
   page = await press(web.mei, page, ['decision', 'return'], { reason: '请补上第二个例子' }); assert.equal(page.status, 422); assert.match(main(page), /<details open>/); assert.match(main(page), /请补上第二个例子<\/textarea>/)
   page = await press(web.mei, page, ['decision', 'return'], { reason: '请补上第二个例子', reason_code: /name="reason_code" value="(\w+)"/.exec(main(page))![1]! }); assert.equal(page.status, 200); assert.match(main(page), /已退回/)
   const second = await submit(lin, { ...change, expected_change: '相邻的不再误报' }, 'propose_change'); page = await press(web.mei, await web.mei.open(`/do/proposal/${second.submission_id}`), ['decision', 'accept'], { reason: '例子清楚，进入检查' })
-  const ref = /href="\/do\/version\/([^/"]+)\/studio"/.exec(main(page))![1]!; page = await web.mei.open(`/do/version/${ref}/studio`); assert.match(main(page), /以前出过错的例子[^]*name="known:failure@1"/)
+  const ref = /\/do\/version\/([^/]+)\/studio\//.exec(page.url)![1]!; page = await web.mei.open(`/do/version/${ref}/studio`); assert.match(main(page), /以前出过错的例子[^]*name="known:failure@1"/)
   page = await press(web.mei, page, ['step', 'review'], { ...CHECK, 'known:failure@1': 'pass' }); page = await press(web.mei, page, ['step', 'confirm']); assert.equal(has(page, 'approve'), true, main(page))
   const [r] = await w.sql(`SELECT cases FROM reviews WHERE reviewer_id='user_mei' AND target_id='skill' ORDER BY created_at DESC LIMIT 1`); assert.deepEqual(r!['cases'].map((c: any) => [c.id, c.result]), [['春节片头 第 3 版', 'pass'], ['failure@1', 'pass']])
 })

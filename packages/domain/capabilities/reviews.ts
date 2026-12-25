@@ -9,6 +9,7 @@ import { offered } from '#domain/assets/caution.ts'
 import { readDelivery } from '#domain/evaluation/delivery.ts'
 import { authorsOf, capabilityOf, ifVisible, lockDefault, lockGraph, mayReview, named, nodeParams, nodeRef, NODES, parseNode, requiredNodes, visibleNode, yetToJudge } from './graph.ts'
 import { blind, counterexamples, mayName, regressionRefs, standing, type Group } from './state.ts'
+import { breaksPrivacy, requireStandard, STANDARD, STANDARD_NAME, withPoints } from './standard.ts'
 import { checkText } from './text.ts'
 
 export type Kind = 'human' | 'model' | 'program'
@@ -83,17 +84,21 @@ async function assess(ctx: Ctx, i: ReviewInput) {
   if (!qualified && !author) return fail('FORBIDDEN', '你没有被指定评审这个版本。')
   await requireEnv(ctx, i.env_id)
   if (i.baseline_rev !== undefined) await visibleNode(ctx, { ...target, revision: i.baseline_rev })
-  const rubric = parseRef(i.rubric_ref) ?? fail('INVALID', '评分规则必须写明固定版本，例如 judgment@1。')
-  const rules = await assetVersion(ctx, rubric.id, rubric.revision, 'can_see')
-  await requireRubric(ctx, rules, target)
+  const general = i.rubric_ref === STANDARD.ref
+  if (general) await requireStandard(ctx, target)
+  else {
+    const rubric = parseRef(i.rubric_ref) ?? fail('INVALID', '评分规则必须写明固定版本，例如 judgment@1。')
+    await requireRubric(ctx, await assetVersion(ctx, rubric.id, rubric.revision, 'can_see'), target)
+  }
   if (await leaked(ctx, i.sample_digest)) fail('PRECONDITION', '这个样本的答案已经泄露，请换一个新样本。')
   checkReasons(i.reasons); checkText(i.cases, 'cases', false)
   const ids = i.cases.map((c) => c.id)
   if (new Set(ids).size !== ids.length) fail('INVALID', '用例编号重复。')
   if (i.verdict !== 'not_run' && !i.cases.some((c) => c.result !== 'not_run')) fail('INVALID', '没有实际运行的用例，只能记为未运行。')
   if (i.verdict === 'pass' && i.cases.some((c) => c.must_pass && c.result === 'not_run')) fail('INVALID', '有必过用例未运行，不能记为通过。')
+  if (general) i.cases = withPoints(i)
   const kind = i.reviewer_kind ?? 'human'
-  return { target, nodes, kind, author, hard: i.hard_failure || i.cases.some((c) => c.must_pass && c.result === 'fail'), qualified: qualified && !author || isKeeper(ctx), independent: kind === 'human' && ctx.org.trusted && qualified && !author }
+  return { target, nodes, kind, author, hard: i.hard_failure || i.cases.some((c) => c.must_pass && c.result === 'fail') || general && breaksPrivacy(i.cases), qualified: qualified && !author || isKeeper(ctx), independent: kind === 'human' && ctx.org.trusted && qualified && !author }
 }
 
 export async function previewReview(ctx: Ctx, i: ReviewInput): Promise<Confirm> {
@@ -102,7 +107,7 @@ export async function previewReview(ctx: Ctx, i: ReviewInput): Promise<Confirm> 
   for (const n of a.nodes) if (nodeRef(n) !== ref && await ifVisible(visibleNode(ctx, n))) parts.push(n)
   i.basis = await basisOf(ctx, a.nodes, i.env_id)
   const due = await toTest(ctx, a.nodes), ran = new Map(i.cases.map((c) => [c.id, RESULT[c.result]]))
-  return { preview: { 评审对象: (await named(ctx, [a.target]))[0]!, ...(a.target.type === 'delivery' ? { 交付内容: await deliveryContent(ctx, a.target) } : {}), 一并评审的必要资料: await named(ctx, parts), 对比版本: i.baseline_rev ?? null, 环境: await environmentName(ctx, i.env_id), 样本: i.sample_digest, 评分规则: (await named(ctx, [parseNode(i.rubric_ref, 'asset')], (n) => formatRef(n.id, n.revision)))[0]!,
+  return { preview: { 评审对象: (await named(ctx, [a.target]))[0]!, ...(a.target.type === 'delivery' ? { 交付内容: await deliveryContent(ctx, a.target) } : {}), 一并评审的必要资料: await named(ctx, parts), 对比版本: i.baseline_rev ?? null, 环境: await environmentName(ctx, i.env_id), 样本: i.sample_digest, 评分规则: i.rubric_ref === STANDARD.ref ? STANDARD_NAME : (await named(ctx, [parseNode(i.rubric_ref, 'asset')], (n) => formatRef(n.id, n.revision)))[0]!, ...(i.rubric_ref === STANDARD.ref ? { 标准内容: STANDARD.points.map((x) => x.zh) } : {}),
     方式: KIND[a.kind], 结论: RESULT[i.verdict], 否决项未过: a.hard, 保留样本: i.holdout, 盲评: i.blind && '是，由评审人自己声明，系统没有核实',
     用例: i.cases.map((c) => ({ 编号: c.id, 结果: RESULT[c.result], 必须通过: c.must_pass ?? false, 预期: c.expected ?? null, 实际: c.observed ?? null, 说明: c.note ?? null })), ...(due.length ? { 应测样本: due.map((ref) => ({ 编号: ref, 结果: ran.get(ref) ?? '没有列入用例' })) } : {}), 理由: i.reasons, 理由给谁看: a.kind === 'human' && a.independent && a.target.type === 'asset' ? '维护人、其他评审人和这个版本的作者。作者看不到你的名字。' : a.target.type === 'asset' ? '维护人和其他评审人。' : '维护人。',
     计为独立复验: a.independent, 说明: a.hard && a.qualified && a.kind !== 'model' ? '确认后，这个版本会停止推荐，而且不能撤销，只能提交新版本。' : a.author ? '你参与了这个版本，意见只作参考。' : a.kind === 'human' ? '确认即表示这是你本人作出的判断。' : '只作参考，不能代替真人复验。' } }
@@ -147,7 +152,7 @@ export async function previewAdjudication(ctx: Ctx, i: AdjudicateInput): Promise
   const said = await ctx.tx.rows('SELECT verdict, env_id, reasons, hard_failure, rubric_ref, cases FROM reviews WHERE org_id=app_org() AND review_id=ANY($1) ORDER BY created_at, review_id', [group.opinions.map((o) => o.review_id)])
   const opinions: Json[] = []
   // Each side's criteria and the cases they judged differently: usually the disagreement is about one of these.
-  const rule = async (ref: string): Promise<Json> => (await ifVisible(named(ctx, [parseNode(ref, 'asset')], () => ref)))?.[0] ?? ref
+  const rule = async (ref: string): Promise<Json> => ref === STANDARD.ref ? STANDARD_NAME : (await ifVisible(named(ctx, [parseNode(ref, 'asset')], () => ref)))?.[0] ?? ref
   const results = (id: string) => said.map((r, n) => ({ n, c: (r['cases'] as ReviewCase[]).find((c) => c.id === id) }))
   const split = [...new Set(said.flatMap((r) => (r['cases'] as ReviewCase[]).map((c) => c.id)))].filter((id) => new Set(results(id).map(({ c }) => c?.result)).size > 1)
   for (const [n, r] of said.entries()) opinions.push({ 意见: n + 1, 评分规则: await rule(r['rubric_ref']), 结论: RESULT[r['verdict'] as Verdict], 否决项未过: r['hard_failure'], 环境: await environmentName(ctx, r['env_id'] ?? undefined), 理由: r['reasons'] })

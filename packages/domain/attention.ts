@@ -126,6 +126,7 @@ const HOW = "Mention this once, in one sentence, after the person's work is done
  * wait for it. `fits`: whether there is room for it. If not, nothing is used up and the next answer may say it.
  */
 export async function newsInPassing(ctx: Ctx, fits: (news: object) => boolean = () => true): Promise<{ attention?: News & { how: string } }> {
+  if (!ctx.connection.id) return {}                          // one of our own pages reads for the person, who sees there what waits: that must not use it up
   const told = await toldAt(ctx)
   if (told && ctx.now.getTime() - told.getTime() < QUIET_HOURS * HOUR || await writesStopped(ctx.tx)) return {}
   return await aside(ctx, async () => {
