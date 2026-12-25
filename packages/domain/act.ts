@@ -14,7 +14,8 @@ import { insideOwn, invitationText, openInvites, otherKeepers, ownOrgs, shut } f
 import { accessParams, assetVersion, maintains, type Node } from './access.ts'
 import { asPerson, NO_CONNECTION } from './connect.ts'
 import { getOp } from './registry.ts'
-import { nothingUsable } from './assets/common.ts'
+import { bodyFor, nothingUsable, refOf, type Version } from './assets/common.ts'
+import { differences } from './assets/find.ts'
 import { standingOf } from './assets/submissions.ts'
 import { approvalAhead, type Ahead } from './capabilities/approve.ts'
 import { authorsOf, nodeRef, requiredNodes, unjudged } from './capabilities/graph.ts'
@@ -240,8 +241,17 @@ async function checkOf(c: Ctx, node: Node): Promise<Check | null> {
   if (left.length) for (const o of await c.tx.rows('SELECT sample, id FROM open_cases($1,$2,$3,$4)', [c.user.id, node.type, node.id, node.revision])) open.set(o['sample'], [...open.get(o['sample']) ?? [], o['id']])
   return { rubrics, general: !rubrics.length && !why, why, known, open: [...open].map(([sample, ids]) => ({ sample, ids })) }
 }
+/** What a version alters in the one it was made from, and why, as its proposal said. For whoever checks, approves or wrote it: `why` was written for them. A version before it that they may not read is not named. */
+export interface Change { base: string | null; diff: Obj[]; why: Obj | null }
+async function changeOf(c: Ctx, node: Node, own: boolean): Promise<Change | null> {
+  const v = await assetVersion(c, node.id, node.revision, 'can_see')
+  if (!v['base_revision'] || !v.access.can_read || !own && !v.access.can_review) return null
+  const b = await unless(['NOT_FOUND'], assetVersion(c, node.id, v['base_revision'])), of = (x: Version) => ({ title: x['title'], ...bodyFor(c, x), applicability: x['applicability'] })
+  const s = await c.tx.one(`SELECT content->'change' AS why FROM submissions WHERE org_id=app_org() AND asset_id=$1 AND result_revision=$2 AND status='accepted'`, [node.id, node.revision])
+  return { base: b ? refOf(b) : null, diff: b ? differences(of(b), of(v)) : [], why: s?.['why'] ?? null }
+}
 /** `did`: this person recorded a check of it. `shown`: they read what others said before they gave an opinion of their own, so a check of theirs counts for reference only. */
-export type VersionView = { choose: Place[] } | { place: Place; version: Obj; own: boolean; did: boolean; shown: boolean; keeper: boolean; owner: boolean; alone: boolean; check: Check | null; approval: Approval; both: (Ahead & { digest: string }) | null }
+export type VersionView = { choose: Place[] } | { place: Place; version: Obj; own: boolean; did: boolean; shown: boolean; keeper: boolean; owner: boolean; alone: boolean; change: Change | null; check: Check | null; approval: Approval; both: (Ahead & { digest: string }) | null }
 /**
  * One fixed version with everything this person may do about it. Numbers are per organization, so where several of theirs have this one, they choose.
  * `asked`: to approve without a check of their own. Until then nothing is worked out that would show what others said, because reading that is kept.
@@ -256,6 +266,6 @@ export const viewVersion = (env: Env, userId: string, ref: string, orgId?: strin
     const version = await read(c, 'get_version', { ref }), own = (await authorsOf(c.tx, [node])).has(userId), check = own ? null : await checkOf(c, node), keeper = await maintains(c, 'asset', node.id)
     const shown = !!check && await wasShown(c, await requiredNodes(c.tx, [node])), ahead = check && keeper && !shown ? await approvalAhead(c, node) : null
     const did = !!await c.tx.one(`SELECT 1 FROM reviews WHERE org_id=app_org() AND target_type='asset' AND target_id=$1 AND target_rev=$2 AND reviewer_id=$3 LIMIT 1`, [node.id, node.revision, userId])
-    return { place, version, own, did, shown, keeper, owner, alone: !await otherKeepers(c), check, approval: own || ahead && !asked ? null : await approvalOf(c, ref), both: check && ahead ? { ...ahead, digest: bothDigest(c, version, check, ahead) } : null }
+    return { place, version, own, did, shown, keeper, owner, alone: !await otherKeepers(c), change: await changeOf(c, node, own), check, approval: own || ahead && !asked ? null : await approvalOf(c, ref), both: check && ahead ? { ...ahead, digest: bothDigest(c, version, check, ahead) } : null }
   })
 })

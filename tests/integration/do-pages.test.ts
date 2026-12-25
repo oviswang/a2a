@@ -231,6 +231,11 @@ test('a suggested change: what changes and why comes first, sending it back name
   page = await press(web.mei, page, ['decision', 'return'], { reason: '请补上第二个例子', reason_code: /name="reason_code" value="(\w+)"/.exec(main(page))![1]! }); assert.equal(page.status, 200); assert.match(main(page), /已退回/)
   const second = await submit(lin, { ...change, expected_change: '相邻的不再误报' }, 'propose_change'); page = await press(web.mei, await web.mei.open(`/do/proposal/${second.submission_id}`), ['decision', 'accept'], { reason: '例子清楚，进入检查' })
   const ref = /\/do\/version\/([^/]+)\/studio\//.exec(page.url)![1]!; page = await web.mei.open(`/do/version/${ref}/studio`); assert.match(main(page), /以前出过错的例子[^]*name="known:failure@1"/)
+  // Whoever checks it sees what is new and why, before all of it, and nothing of who wrote it.
+  assert.match(main(page), /你检查之后才显示[^]*改了什么[^]*和 skill@1 相比[^]*先校验起止，再比较[^]*半开区间[^]*为什么要改[^]*一周内误报两次[^]*相邻的不再误报[^]*修改后的完整内容/)
+  // A version before it that this person may not read is neither shown nor named, and somebody who only uses methods is not shown the reasons.
+  await w.sql(`DO $$ BEGIN SET LOCAL session_replication_role=replica; UPDATE asset_versions SET scope='restricted' WHERE org_id='studio' AND asset_id='skill' AND revision=1; DELETE FROM grants WHERE org_id='studio' AND asset_id='skill' AND user_id='user_ana'; END $$`)
+  const closed = main(await web.ana.open(`/do/version/${ref}/studio`)); assert.ok(!closed.includes('改了什么') && !closed.includes('skill@1') && !closed.includes('先校验起止，再比较')); assert.match(closed, /为什么要改[^]*相邻的不再误报/)
   page = await press(web.mei, page, ['step', 'review'], { ...CHECK, 'known:failure@1': 'pass' }); page = await press(web.mei, page, ['step', 'confirm']); assert.equal(has(page, 'approve'), true, main(page))
   const [r] = await w.sql(`SELECT cases FROM reviews WHERE reviewer_id='user_mei' AND target_id='skill' ORDER BY created_at DESC LIMIT 1`); assert.deepEqual(r!['cases'].map((c: any) => [c.id, c.result]), [['春节片头 第 3 版', 'pass'], ['failure@1', 'pass']])
 })
