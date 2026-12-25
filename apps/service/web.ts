@@ -93,7 +93,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
   })]
   const csrf = (me: WebSession) => html`<input type="hidden" name="csrf" value="${me.csrf}">`
   /** Whoever signs out to use another account comes back to the page they were on. */
-  const whoami = (res: Response, me: WebSession) => { const t = inLang(res), { method, path } = res.req; return html`<form method="post" action="/logout">${csrf(me)}${method === 'GET' && safeNext(path) === path && html`<input type="hidden" name="next" value="${path}">`}<p class="muted">${t('当前账号：', 'Signed in as: ')}${me.alias} · <button class="link">${t('退出', 'Sign out')}</button></p></form>` }
+  const whoami = (res: Response, me: WebSession) => { const t = inLang(res), { method, path } = res.req; return html`<form method="post" action="/logout">${csrf(me)}${method === 'GET' && safeNext(path) === path && html`<input type="hidden" name="next" value="${path}">`}<p class="muted">${t('当前账号：', 'Signed in as: ')}${me.alias} · <button class="link">${t('退出登录', 'Sign out')}</button></p></form>` }
   /** Where a person can go from a page that has nothing more to ask. */
   const ways = (res: Response) => { const t = inLang(res); return html`<p class="links"><a href="/do">${t('等你处理的事', 'Waiting for you')}</a><a href="/connections">${t('我的连接', 'My connections')}</a><a href="${t(JOIN_PAGE.zh, JOIN_PAGE.en)}">${t('怎么加入和连接', 'How to join and connect')}</a></p>` }
   const decision = (req: Request): Decision => { const d = field(req, 'decision'); return d === 'approve' || d === 'deny' ? d : fail('INVALID', '请选择同意或拒绝。') }
@@ -276,7 +276,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
     }
     // Members see who can change it: otherwise somebody who agreed for their own client waits for nothing.
     const allowed = (o: (typeof orgs)[number]) => html`<div class="facts"><dl><dt>${t('组织', 'Organization')}</dt><dd><strong>${titled(o.id, o.name)}</strong></dd><dt>${t('成员自动查找', 'Automatic lookup by members')}</dt><dd>${o.lookup ? t('允许', 'Allowed') : t('没有开启', 'Not switched on')}${!o.owner && (o.lookup ? t('。所有者可以关闭', '. An owner can switch it off') : t('。只有所有者可以在这个页面开启', '. Only an owner can switch it on, on this page'))}${!!o.owners.length && t('：', ': ')}${o.owners.join(t('、', ', '))}</dd></dl>
-      ${o.owner && html`<form method="post">${csrf(me)}<input type="hidden" name="org" value="${o.id}"><div class="actions">${o.lookup ? button('org_off', t('为整个组织关闭', 'Switch off for the organization')) : button('org_on', t('允许成员自动查找', 'Allow it for members'))}</div></form>`}<p class="links">${o.owner && html`<a href="/do/people/${o.id}">${t('成员和维护人', 'Members and maintainers')}</a>`}<a href="/do/leave/${o.id}">${t('退出组织…', 'Leave…')}</a></p></div>`
+      ${o.owner && html`<form method="post">${csrf(me)}<input type="hidden" name="org" value="${o.id}"><div class="actions">${o.lookup ? button('org_off', t('为整个组织关闭', 'Switch off for the organization')) : button('org_on', t('允许成员自动查找', 'Allow it for members'))}</div></form>`}<p class="links">${o.owner && html`<a href="/do/people/${o.id}">${t('组织成员', 'Organization members')}</a>`}<a href="/do/leave/${o.id}">${t('退出组织…', 'Leave…')}</a></p></div>`
     // The four ways to stop, side by side, because each is easily taken for another.
     const looks = connections.some((c) => c['auto_lookup_at']), stops: [string, string, string][] = [
       [t('这次不用', 'Not this time'), t('直接告诉智能体“这次不用”', 'Just tell your agent'), t('只有这项工作', 'Only this piece of work')],

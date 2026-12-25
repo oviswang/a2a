@@ -93,7 +93,7 @@ test('an owner removes a member on a phone and hands on what they looked after; 
   const page = await web.mei.open('/do/people'); assert.equal(page.status, 200); assert.match(main(page), /组织成员/); assert.doesNotMatch(main(page), /没有维护人/)
   assert.equal((await press(web.mei, page, 'remove')).status, 422)
   const check = await press(web.mei, page, 'remove', { member: 'user_ana' }); assert.match(main(check), /由其维护/); assert.match(main(check), /片头检查/); assert.match(main(check), /3/)
-  assert.doesNotMatch(main(check), /保密做法/); assert.match(main(check), /你看不到/)
+  assert.doesNotMatch(main(check), /保密做法/); assert.match(main(check), /未列出名称/)
   const done = await press(web.mei, check, 'confirm'); assert.equal(done.status, 200); assert.match(main(done), /已移除/); assert.match(main(done), /这些内容现在没有维护人/); assert.match(main(done), /另有 1 项你看不到内容/); assert.doesNotMatch(main(done), /保密做法/)
   await rejects(ana.call('get_version', { ref: one }), 'ORG_NOT_SELECTED'); assert.equal((await bo.call('get_version', { ref: one })).ref, one)
   // The owner's notice counts what they can hand on, with the address.
@@ -125,5 +125,5 @@ test('a removal looked at before something changed is shown again, and only owne
 test('an owner who still has to judge something is not told who wrote it by what a member looks after', async () => {
   const { w, mei, ana, bo, web } = await studio(), ref = await made(ana, bo, { title: '待查做法' }); await w.sql(`UPDATE assets SET maintainer_id='user_ana' WHERE org_id='studio' AND asset_id=$1`, [ref.split('@')[0]!])
   assert.ok((await mei.call('get_version', { ref })).ref); const check = await press(web.mei, await web.mei.open('/do/people/studio'), 'remove', { member: 'user_ana' })
-  assert.match(main(check), /由其维护/); assert.doesNotMatch(main(check), /待查做法/); assert.match(main(check), /你看不到/)
+  assert.match(main(check), /由其维护/); assert.doesNotMatch(main(check), /待查做法/); assert.match(main(check), /未列出名称/)
 })

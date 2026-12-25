@@ -38,7 +38,7 @@ const HEADINGS: Record<string, string> = {
   // W3
   // W4
   // W5
-  由其维护: 'Looks after', 由你维护: 'You look after', 维护的内容: 'What that is', 你看不到的项数: 'More that you may not see', 再次加入: 'Coming back',
+  由其维护: 'Looks after', 由你维护: 'You look after', 维护的内容: 'What that is', 未列出名称的项数: 'More, not named here', 再次加入: 'Coming back',
   // W6
   // W7
   // L2

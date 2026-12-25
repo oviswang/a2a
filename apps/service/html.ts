@@ -223,7 +223,7 @@ dt{color:var(--soft)}
 dd{margin:0;min-width:0}
 dd dl{border-left:2px solid var(--line);padding-left:12px}
 ul{margin:0;padding-left:18px}
-main>ul{margin-bottom:14px}
+main>ul,form>ul{margin-bottom:14px}
 li+li>dl{margin-top:14px}
 span.said{white-space:pre-line}
 pre,code{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}

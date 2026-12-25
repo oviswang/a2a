@@ -23,5 +23,5 @@ export const unkept = async (c: Ctx, by: string | null = null): Promise<Unkept[]
 /** For a preview: how many things this member looks after, the names of a few, and how many of them stay unnamed. */
 export async function keeps(c: Ctx, userId: string, heading: string): Promise<Record<string, Json>> {
   const all = await unkept(c, userId), named = all.filter((x) => x.title !== null)
-  return { [heading]: all.length, ...(named.length ? { 维护的内容: named.slice(0, 20).map((x) => x.title!) } : {}), ...(all.length > named.length ? { 你看不到的项数: all.length - named.length } : {}) }
+  return { [heading]: all.length, ...(named.length ? { 维护的内容: named.slice(0, 20).map((x) => x.title!) } : {}), ...(all.length > named.length ? { 未列出名称的项数: all.length - named.length } : {}) }
 }
