@@ -126,7 +126,7 @@ export function actPages(env: Env, kit: PageKit): express.Router {
         ${!!o.own.length && html`<h3>${t('你提交的，等别人处理', 'Yours, waiting for somebody else')}</h3>${some(o.place, o.own, (x) => go(x.id ? `/do/proposal/${x.id}` : `/do/version/${x.ref}${at(o.place.id)}`, x.title, x.id ? t('等另一位维护人接受', 'waits for another maintainer to accept it') : t('等别人检查并批准', 'waits for others to check and approve it')))}${o.alone && alone(res, o.owner, o.place)}`}
         ${o.empty && html`<p>${t('这里还没有你可以使用的方法。', 'There is nothing here yet that you may use.')}</p>${firstMethod(langOf(res))}${o.owner && html`<p>${t('可以先放三条：一个常用方法、一个容易犯的错、一个看起来不对但其实允许的例子。', 'Start with three things: a method you use often, a usual mistake, and a case that looks wrong but is allowed.')}</p>`}
           <p class="note"><strong>${made(res, 'label')}</strong></p>${facts([[t('方法', 'Method'), made(res, 'title')], [t('步骤', 'Steps'), made(res, 'steps')], [t('容易犯的错', 'Usual mistake'), made(res, 'usual_mistake')], [t('例外', 'Exception'), made(res, 'exception')]])}`}
-        ${o.owner && !(o.alone && o.own.length) && html`<div class="actions"><a class="button plain" href="/do/invite/${o.place.id}">${t('邀请成员、调整权限', 'Invite people, change permissions')}</a> <a class="button plain" href="/do/people/${o.place.id}">${t('组织成员', 'Organization members')}</a></div>`}</section>`)}${nav(res, me, !!whole)}`)
+        ${o.owner && !(o.alone && o.own.length) && html`<div class="actions"><a class="button plain" href="/do/invite/${o.place.id}">${t('邀请成员、调整权限', 'Invite and set permissions')}</a> <a class="button plain" href="/do/people/${o.place.id}">${t('组织成员', 'Organization members')}</a></div>`}</section>`)}${nav(res, me, !!whole)}`)
   }))
 
   // ── Inviting, and who may decide ──────────────────────────────────────────────────────────
@@ -145,7 +145,7 @@ export function actPages(env: Env, kit: PageKit): express.Router {
       ${more(t('英文版（English）', 'Chinese version (中文)'), html`<p class="copy" tabindex="0">${t(i.text.en, i.text.zh)}</p>`)}`
   }
   async function invitePage(res: Response, me: WebSession, org: string | undefined, tried?: Tried): Promise<void> {
-    const v = await viewInvite(env, me.userId, org), t = inLang(res), title = t('邀请成员、调整权限', 'Invite people, change permissions')
+    const v = await viewInvite(env, me.userId, org), t = inLang(res), title = t('邀请成员、调整权限', 'Invite and set permissions')
     if ('choose' in v) return choose(res, me, title, v.choose, (id) => `/do/invite/${id}`)
     const was = (name: string, otherwise = '') => tried?.was(name) || otherwise, action = `/do/invite/${v.place.id}`, days = was('days', '3')
     send(res, title, html`${notice(res, tried)}<p>${t('组织：', 'Organization: ')}<strong>${v.place.name}</strong></p>
