@@ -36,7 +36,7 @@ export const INSTRUCTIONS = {
 - After you really used it for the work, ask in one sentence whether to record that. Only after a yes call report_use with explicit:true.
 - When they want to keep something for the organization, call prepare_share.${RULES}`,
   none: `A2A.FUN: this connection has no organization, so do not look anything up by yourself and do not bring it up. If the person wants one, they connect A2A.FUN again in this client and choose, join or create it on the page that opens.
-- This connection stays without one. list_invites shows their open invitations.${RULES}`,
+- list_invites shows their open invitations. When accept_invite answers in_use:true, this connection uses that organization from then on.${RULES}`,
 } as const
 interface Connection { mode: 'session' | 'single_org'; name: string | null; org: string | null; auto: boolean | null }
 /** What the texts and the list depend on, as it is now. Undefined if it cannot be read: then nothing is done without being asked, and the full list serves every client. */

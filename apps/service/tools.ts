@@ -45,9 +45,12 @@ const AT_ONCE: ReadonlySet<string> = new Set(['suggest_assets', 'get_version', '
 const COMPANION_ONLY: ReadonlySet<string> = new Set(['select_org', 'context_status', 'close_context', 'discover_candidates'])
 const WHERE = 'Not on this connection. The person needs a session through the A2A Companion, a plugin for Claude Code and Codex: https://github.com/oviswang/a2a/tree/main/adapters'
 
-/** Installed Companions send nothing that says so but the name they registered under (packages/companion-core/src/oauth.mjs). Taking it brings a longer list and no rights. */
-const COMPANION = /^A2A Companion(?: \([^()]+\))?$/
-export const isCompanion = (mode: string, clientName: string | null): boolean => mode === 'session' || COMPANION.test(clientName ?? '')
+/**
+ * Installed Companions send nothing that says so but the name they registered under (packages/companion-core/src/oauth.mjs). Any client may
+ * take it: that brings a longer list and another order of choices on the consent page, and no rights.
+ */
+export const COMPANION_NAME = /^A2A Companion(?: \([^()]+\))?$/
+export const isCompanion = (mode: string, clientName: string | null): boolean => mode === 'session' || COMPANION_NAME.test(clientName ?? '')
 
 const helper = (name: string, title: string, reads: boolean, description: string, properties: Record<string, unknown>, required: string[] = []): Tool => ({
   name, title, description, inputSchema: { type: 'object', additionalProperties: false, properties, required } as Tool['inputSchema'],

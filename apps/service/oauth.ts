@@ -185,8 +185,6 @@ export function protectedResourceMetadata(config: ServiceConfig) {
   return { resource: config.mcpResource, authorization_servers: [config.appOrigin], scopes_supported: [SCOPE], bearer_methods_supported: ['header'], resource_name: 'A2A.FUN' }
 }
 
-/** The names under which our own Companion registers. It decides the order of choices and nothing else: any client may call itself that. */
-export const isCompanion = (name: string): boolean => /^A2A Companion \(/.test(name)
 /** Display metadata only. Nothing may depend on it: clients choose their own names. */
 export function clientKind(name: string): ClientKind {
   const known: [RegExp, ClientKind][] = [[/claude[ _-]?code/i, 'claude_code'], [/codex/i, 'codex'], [/cursor/i, 'cursor'], [/chatgpt|openai/i, 'chatgpt'], [/\bmuse\b/i, 'muse']]

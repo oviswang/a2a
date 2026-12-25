@@ -252,12 +252,12 @@ test('instructions fit the connection, are short, and hold nothing that a member
   assert.deepEqual([await instructions(auto), await instructions(plain), await instructions(none), await instructions(session)], [INSTRUCTIONS.auto, INSTRUCTIONS.ask, INSTRUCTIONS.none, INSTRUCTIONS.ask])
   await w.sql(`UPDATE orgs SET auto_suggest=false WHERE id='studio'`); assert.equal(await instructions(auto), INSTRUCTIONS.ask, 'agreed, but the organization has it off')
   await w.sql(`UPDATE orgs SET name='示例工作室' WHERE id='studio'`); await w.sql(`UPDATE users SET alias='zhou' WHERE id='user_zhou'`)
-  for (const [kind, text] of Object.entries(INSTRUCTIONS)) { assert.ok(text.length < 1500, `${kind}: ${text.length}`); assert.doesNotMatch(text, /\p{Script=Han}/u); for (const [tool] of text.matchAll(/\b[a-z]+(?:_[a-z]+)+\b/g)) assert.ok(getOp(tool) || ['find_tools', 'subtitle_check', 'known_task_kinds', 'not_matched', 'allowed_by_org', 'manage_url', 'confirmation_required', 'confirm_url', 'intent_id'].includes(tool), tool) }
+  for (const [kind, text] of Object.entries(INSTRUCTIONS)) { assert.ok(text.length < 1500, `${kind}: ${text.length}`); assert.doesNotMatch(text, /\p{Script=Han}/u); for (const [tool] of text.matchAll(/\b[a-z]+(?:_[a-z]+)+\b/g)) assert.ok(getOp(tool) || ['find_tools', 'subtitle_check', 'known_task_kinds', 'not_matched', 'allowed_by_org', 'manage_url', 'confirmation_required', 'confirm_url', 'intent_id', 'in_use'].includes(tool), tool) }
   // Some clients pass on the first line only, and no more than 250 characters of it.
   const says = { auto: [/^A2A\.FUN: approved methods of the person's organization/, /At the start of real work, not small talk, call suggest_assets once with a short task category/, /If a card fits, follow it/, /after real use call report_use/], ask: [/Automatic lookup is off: do not look anything up by yourself/, /When the person asks.*suggest_assets with explicit:true, or search_assets/], none: [/no organization, so do not look anything up by yourself/, /connect A2A\.FUN again/] }
   for (const [kind, text] of Object.entries(INSTRUCTIONS)) { const first = text.split(/[\r\n\u2028]/)[0]!; assert.ok(first.length <= 245 && first.endsWith('.'), `${kind}: ${first.length}`); for (const p of says[kind as keyof typeof says]) assert.match(first, p) }
   assert.match(INSTRUCTIONS.auto, /suggest_assets once[^]*say nothing and carry on[^]*get_version[^]*report_use[^]*offer once[^]*Only after a yes call prepare_share/)
-  assert.match(INSTRUCTIONS.ask, /do not look anything up by yourself[^]*allowed_by_org[^]*give them manage_url[^]*Only after a yes call report_use with explicit:true/); assert.match(INSTRUCTIONS.none, /connect A2A\.FUN again/)
+  assert.match(INSTRUCTIONS.ask, /do not look anything up by yourself[^]*allowed_by_org[^]*give them manage_url[^]*Only after a yes call report_use with explicit:true/); assert.match(INSTRUCTIONS.none, /connect A2A\.FUN again/); assert.match(INSTRUCTIONS.none, /accept_invite answers in_use:true, this connection uses that organization/)
 })
 test('the tools carry the same behaviour for clients that ignore instructions', () => {
   const says = (op: string, ...parts: RegExp[]) => { for (const p of parts) assert.match(allOps.find((o) => o.name === op)!.description, p, op) }
@@ -409,7 +409,7 @@ test('accept_invite asks on a page that says who invites, where to, and what hap
   for (const text of ['<dt>邀请人</dt><dd>mei</dd>', '<dt>邀请人邮箱</dt><dd>mei@demo.invalid</dd>', '成员</li><li>维护人', '<dt>邀请到期</dt><dd>2026年12月27日 16:00', '发起请求的这个连接也会从此固定使用它']) assert.ok(page.text.includes(text), text)
   assert.doesNotMatch(page.text, /不属于任何组织/)
   await b.open('/language/en?next=/signed-in'); const en = (await b.open(page.url)).text; await b.open('/language/zh?next=/signed-in')
-  for (const text of ['Invited by', 'Verified address', 'Your permissions', 'and the connection that asked always uses it from then on']) assert.ok(en.includes(text), text)
+  for (const text of ['Invited by', 'Address of the inviter', 'Your permissions', 'and the connection that asked always uses it from then on']) assert.ok(en.includes(text), text)
 
   // Saying that the person agreed has no effect, and neither has asking again.
   assert.equal((await run(asked.intent_id))['code'], 'CONFIRMATION_REQUIRED'); assert.deepEqual([await count('iwan'), (await ask(token, 'whoami')).connection.fixed_org], [{ connections: 1, memberships: 0, orgs: 0 }, null])
@@ -425,7 +425,7 @@ test('the approved step binds only a connection without an organization, and onl
   const none = async (name: string) => { await w.person(name); const c = await w.connect(name, 'other', { singleOrg: 'studio' }); await w.sql('UPDATE connections SET bound_org=NULL, bound_membership_epoch=NULL WHERE id=$1', [c.principal.connectionId]); return c }
   // One that has an organization keeps it, and the page says so.
   await w.join('jon', 'studio'); const fixed = await w.connect('jon', 'other', { singleOrg: 'studio' }), asked = await fixed.call('accept_invite', { invitation_id: await toGuild('user_jon') })
-  assert.match(asked.preview['影响'], /仍然使用原来的组织/); await fixed.approve(asked.intent_id); const other = await fixed.call('accept_invite', {}, { intentId: asked.intent_id })
+  assert.match(asked.preview['影响'], /这个连接不会改用它。要使用这个组织，之后请在客户端重新连接/); await fixed.approve(asked.intent_id); const other = await fixed.call('accept_invite', {}, { intentId: asked.intent_id })
   assert.deepEqual([other.in_use, await org(fixed)], [undefined, 'studio']); assert.match(other.next, /重新连接/)
   // Two invitations approved side by side: the first one run decides, the second only joins.
   const two = await none('kai'), a = await two.call('accept_invite', { invitation_id: await invite('kai@demo.invalid') }), g = await two.call('accept_invite', { invitation_id: await toGuild('user_kai') })
@@ -443,7 +443,7 @@ test('the approved step binds only a connection without an organization, and onl
 test('organizations come first and separate sessions last, except for our own Companion', async () => {
   const order = async (name: string) => choices((await begin('lin', 'a2a a2a:session', 'zh', { name, id: '' })).page).map(([v]) => v), orgs = ['org:studio', 'org:guild'].sort()
   for (const name of ['Claude Code', 'Codex', 'Not A2A Companion (Codex)']) { const got = await order(name); assert.deepEqual([[...got.slice(0, 2)].sort(), got.slice(2)], [orgs, ['new', 'none', 'session']], name) }
-  for (const name of ['A2A Companion (Claude Code)', 'A2A Companion (Codex)']) { const got = await order(name); assert.deepEqual([got[0], [...got.slice(1, 3)].sort(), got.slice(3)], ['session', orgs, ['new', 'none']], name) }
+  for (const name of ['A2A Companion (Claude Code)', 'A2A Companion (Codex)', 'A2A Companion']) { const got = await order(name); assert.deepEqual([got[0], [...got.slice(1, 3)].sort(), got.slice(3)], ['session', orgs, ['new', 'none']], name) }
 })
 
 test('the page always says who is signed in, why no invitation shows, and leads to another account and back', async () => {
