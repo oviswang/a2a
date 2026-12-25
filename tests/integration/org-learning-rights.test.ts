@@ -103,9 +103,9 @@ await people.owner.inside.confirmed('remove_member', { user_id: id('former') })
 
 // Two questions of the asker, once there are questions: one for the maintainers, one for the owners alone.
 const QUESTION = 'ASKJA-QUESTION', questions = { maintainers: { question_id: 'question-1', version: 1 }, owners: { question_id: 'question-2', version: 1 } }
-const ask = (audience: string, more: Obj = {}) => ({ task_kind: 'subtitle_check', text: `${QUESTION} 压制字幕怎么检查`, audience, ...more })
+const ask = (audience: string, more: Obj = {}) => ({ task_kind: 'subtitle_check', text: '压制字幕怎么检查', audience, ...more })
 if (getOp('leave_question')) for (const audience of ['maintainers', 'owners'] as const) {
-  await asker.confirmed('leave_question', ask(audience))
+  await asker.confirmed('leave_question', ask(audience, { text: `${QUESTION} 压制字幕怎么检查` }))
   questions[audience] = (await w.sql(`SELECT question_id, version FROM questions WHERE audience=$1`, [audience]))[0]
 }
 
