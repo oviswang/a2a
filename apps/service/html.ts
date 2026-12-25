@@ -188,13 +188,13 @@ pre{font:inherit}
 code{font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace}
 fieldset{border:0;margin:0 0 18px;padding:0}
 legend{padding:0;margin-bottom:8px;font-weight:600}
-details{margin:0 0 14px}summary{cursor:pointer;padding:9px 0;color:var(--lime)}label.option dl{margin:6px 0 0 24px;font-size:14px}
+details{margin:0 0 14px}summary{cursor:pointer;padding:9px 0;color:var(--lime)}label.option dl,:lang(en)>body label.option dl{margin:6px 0 0;font-size:14px;grid-template-columns:fit-content(38%) 1fr;gap:2px 14px}label.option dd{margin:0}label.option input{margin:0 6px 0 -22px}
 /* Details of a choice, shown once it is made. A browser that does not know :has drops the rule and always shows them. */
 fieldset:not(:has(input[value=new]:checked)) .founding:not(.shown){display:none}.founding{padding-left:24px}
 .warn{border:1px solid var(--lime);border-radius:12px;padding:12px 16px}
-label.option{display:block;border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-bottom:8px;cursor:pointer}
+label.option{display:block;border:1px solid var(--line);border-radius:12px;padding:12px 16px 12px 38px;margin-bottom:8px;cursor:pointer}
 label.option:has(input:checked){border-color:var(--lime)}
-label.option small{display:block;color:var(--soft);padding-left:24px;overflow-wrap:anywhere}label.option{overflow-wrap:anywhere}
+label.option small{display:block;color:var(--soft);overflow-wrap:anywhere}label.option{overflow-wrap:anywhere}
 input[type=text]{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#191b18;color:inherit;font:inherit}
 .actions{display:flex;flex-wrap:wrap;gap:12px;margin:22px 0 28px}.facts .actions{margin:8px 0 14px}
 button{font:inherit;font-weight:700;padding:11px 24px;border-radius:999px;border:1px solid var(--lime);background:var(--lime);color:var(--ink);cursor:pointer}

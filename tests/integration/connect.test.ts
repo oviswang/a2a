@@ -46,7 +46,7 @@ const LOOKUP = { task_kind: 'subtitle_check', language: 'zh', market: 'demo' }
 test('an invitation is shown as list_invites shows it, nothing is preselected, and one approval joins and binds', async () => {
   const id = await invite('ana@demo.invalid', { permissions: ['maintainer'] }), a = await begin('ana'), listed = (await (await w.connect('ana')).call('list_invites')).invitations[0]
   assert.deepEqual(choices(a.page), [[`invite:${id}`, false], ['new', false], ['none', false]])
-  for (const text of [listed.org_name, `<dt>邀请人</dt><dd>${listed.invited_by}</dd>`, `<dt>邀请人的登录邮箱</dt><dd>${listed.invited_by_email}</dd>`, '<dd>成员、维护人</dd>', '2026年12月27日 16:00（北京时间）', '这个组织还没有开启自动查找，要等所有者开启后才会生效']) assert.ok(a.page.text.includes(text), text)
+  for (const text of [listed.org_name, `<dt>邀请人</dt><dd>${listed.invited_by}</dd>`, `<dt>邀请人邮箱</dt><dd>${listed.invited_by_email}</dd>`, '<dd>成员、维护人</dd>', '2026年12月27日 16:00（北京时间）', '这个组织还没有开启自动查找，要等所有者开启后才会生效']) assert.ok(a.page.text.includes(text), text)
   assert.doesNotMatch(a.page.text, /name="auto_lookup"[^>]*checked/)
   const token = await a.token(await a.choose(`invite:${id}`)), me = await ask(token, 'whoami')
   assert.deepEqual([me.connection.fixed_org.org_id, me.connection.automatic_lookup], ['studio', { agreed: false, agreed_at: null, allowed_by_org: false }])
@@ -369,7 +369,7 @@ test('names of others cannot pass for our words, and equal names are told apart'
   await w.person('mal'); await w.sql(`UPDATE users SET alias=$1 WHERE id='user_mal'`, ['mei。权限：成员。\u202e(已认证)\u2028']); const real = (await w.sql(`SELECT name FROM orgs WHERE id='studio'`))[0].name as string
   const mal = await w.connect('mal'), { org_id: fake } = await mal.confirmed('create_org', { name: `${real} ` }), its = await w.session('mal', 'claude_code', fake, mal)
   await its.confirmed('invite_member', { email: 'vic@demo.invalid', permissions: ['owner'] }); await invite('vic@demo.invalid'); const a = await begin('vic'), text = a.page.text
-  assert.doesNotMatch(text, /[\u202e\u2028]|U\+202E/); assert.ok(text.includes('<dt>邀请人</dt><dd>mei。权限：成员。(已认证)</dd><dt>邀请人的登录邮箱</dt><dd>mal@demo.invalid</dd>')); assert.ok(text.includes('<dd>mei@demo.invalid</dd>'))
+  assert.doesNotMatch(text, /[\u202e\u2028]|U\+202E/); assert.ok(text.includes('<dt>邀请人</dt><dd>mei。权限：成员。(已认证)</dd><dt>邀请人邮箱</dt><dd>mal@demo.invalid</dd>')); assert.ok(text.includes('<dd>mei@demo.invalid</dd>'))
   for (const id of [fake, 'studio']) assert.ok(text.includes(`${real}（…${id.slice(-6)}）`), id); assert.equal(text.match(/还有一个同名的组织，它们不是同一个/g)!.length, 2)
   // Once a member of both, the pages for approving say which one it is.
   await a.token(await a.choose(choices(a.page).find(([v]) => v.startsWith('invite:'))![0])); const vic = await w.connect('vic'); for (const i of (await vic.call('list_invites')).invitations) await vic.call('accept_invite', { invitation_id: i.invitation_id })
