@@ -3,6 +3,7 @@
 #   bash scripts/operator.sh keys   makes OAUTH_JWKS
 #   bash scripts/operator.sh db     builds the tables and makes the service's DATABASE_URL
 #   bash scripts/operator.sh claude starts Claude Code with the Companion, for exports and invitations; run it again to go on
+#   bash scripts/operator.sh down   (up, enter, esc) presses that key in it, from a second window
 # Results of the first two go to files only this user can read, never to the screen, and are deleted at the end. They are in the home
 # folder because Cloud Shell only offers downloads from there.
 set -euo pipefail
@@ -63,7 +64,15 @@ case "${1:-}" in
       const u = new URL(require("node:fs").readFileSync(0, "utf8").trim()); u.hostname = u.hostname.split(".")[0]; u.search = ""; console.log(u.href)' > "$out/DATABASE_URL.txt"
     hand_over "$out/DATABASE_URL.txt" DATABASE_URL
     echo; echo "最后：回到 Render，把刚才加入的 IP 从数据库的网络访问设置里删掉。" ;;
+  up|down|enter|esc)
+    # For a phone keyboard without these keys: typed in a second window, pressed in the one Claude Code runs in.
+    case "$1" in up) key=Up;; down) key=Down;; enter) key=Enter;; esc) key=Escape;; esac
+    tmux -L a2a send-keys -t claude "$key" 2>/dev/null || { echo "Claude Code 没有在运行。请先运行：bash scripts/operator.sh claude"; exit 1; }
+    echo "已按下 $1。请回到 Claude Code 的窗口查看。" ;;
   claude)
+    unset TMUX                                                     # Cloud Shell may already be inside one of its own
+    # Still running, for example after the browser was closed: go back to it.
+    if tmux -L a2a has-session -t claude 2>/dev/null; then exec tmux -L a2a attach -d -t claude; fi
     # Exactly the version with evidence: any other gets no session with an organization, so no export and no invitation.
     version=2.1.358; tool="$HOME/.a2a-claude"; plugin="$HOME/.a2a-companion"; work="$HOME/a2a-work"; url="${A2A_SERVICE_URL:-https://api.a2a.fun/mcp}"
     export PATH="$tool/node_modules/.bin:$PATH" DISABLE_AUTOUPDATER=1
@@ -82,7 +91,8 @@ case "${1:-}" in
     echo; echo "第二次登录：A2A.FUN。"
     A2A_COMPANION_HOME="$HOME/.claude/plugins/data/a2a-companion-a2a-fun" A2A_SERVICE_URL="$url" node "$plugin/a2a-companion/companion/bin/a2a-companion.mjs" login "$tool/node_modules/.bin/claude" --client claude_code
     mkdir -p "$work"; cd "$work"
-    echo; echo "都准备好了。接下来 Claude Code 会启动。遇到选择画面，用方向键选好后按回车。"
-    exec claude ;;
-  *) echo "用法：bash scripts/operator.sh keys、db 或 claude"; exit 2 ;;
+    # In tmux, so that a second window can press keys here and a closed browser does not end the session.
+    command -v tmux >/dev/null || exec claude
+    exec tmux -L a2a new-session -s claude claude \; set -g status off \; set -g escape-time 20 ;;
+  *) echo "用法：bash scripts/operator.sh keys、db、claude，或 up、down、enter、esc"; exit 2 ;;
 esac
