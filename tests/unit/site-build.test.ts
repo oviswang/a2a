@@ -184,6 +184,9 @@ test('every language is published whole, points to the others, and makes the sam
     assert.ok(html.includes(`<html lang="${lang}" dir="${['ar', 'ur'].includes(lang) ? 'rtl' : 'ltr'}">`) && html.includes(`<link rel="canonical" href="${at}">`) && html.includes(`<meta property="og:url" content="${at}">`), lang)
     assert.equal(count(html, /<link rel="alternate" hreflang=/g), 21)
     assert.match(html, new RegExp(`lang="${lang}" hreflang="${lang}" aria-current="page"`))
+    const texts = new Set(Object.values((JSON.parse(readFileSync(join(ROOT, `site/locales/${lang}.json`), 'utf8')) as { text: Record<string, string> }).text).map(s => s.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`)))
+    // Every name that a screen reader speaks is a text of this language, never an address or a leftover.
+    for (const [, spoken] of html.matchAll(/ aria-label="([^"]*)"/g)) assert.ok(texts.has(spoken!), `${lang} speaks "${spoken}"`)
     for (const what of [/class="state"/g, /role="tabpanel"/g, /<dialog /g, /data-copy=/g]) assert.equal(count(html, what), count(original, what), `${lang} ${what}`)
     assert.doesNotMatch(html, /<code|\{\{|\{client\}|noindex/)
     // Nothing shown may be left in Chinese except the name of that language in the menu; the search knows names in every script. Japanese shares the characters.

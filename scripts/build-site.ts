@@ -227,7 +227,7 @@ function page(site: Site, locale: Locale, at: string): string {
     lang, dir: RIGHT_TO_LEFT.includes(lang) ? 'rtl' : 'ltr', name: esc(locale.name), url: link(lang), 'og-locale': new Intl.Locale(lang).maximize().toString().replace(/^(\w+)-\w+-(\w+)$/, '$1_$2'),
     alternates: [...all.map(l => `<link rel="alternate" hreflang="${l.lang}" href="${link(l.lang)}">`), `<link rel="alternate" hreflang="x-default" href="${link('en')}">`].join('\n'),
     languages: all.map(l => `<li><a href="${at ? `/${folder(l.lang)}${at}` : choose(l.lang)}" lang="${l.lang}" hreflang="${l.lang}"${l === locale ? ' aria-current="page"' : ''}>${esc(l.name)}</a></li>`).join('\n'),
-    home, start: choose(lang), join: `${home}join/`, directory: `${home}agents/`,
+    start: choose(lang), directory: `${home}agents/`,
     // The two pages hold both languages, English first.
     legal: chinese ? '#zh' : '',
     robots: preview ? '<meta name="robots" content="noindex">' : '',
