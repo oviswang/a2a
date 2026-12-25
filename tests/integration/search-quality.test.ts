@@ -16,14 +16,14 @@ const atLeast = (got: number[], floor: number[], what: string, o: Outcome) => as
 test('the right method is among the first three in its own words, in other words and in other languages, and nothing is shown when nothing fits', async () => {
   const w = await world(); await fillMethods(w)
   const said = await measure(w, ASKED['as said']), more = await measure(w, ASKED['with other wordings'])
-  atLeast(three(said), [8, 1, 3, 10], 'as said', said)
-  atLeast(three(more), [8, 10, 8, 10], 'with other wordings', more); atLeast(first(more), [8, 9, 7, 10], 'first place', more)
+  atLeast(three(said), [8, 5, 3, 14], 'as said', said)
+  atLeast(three(more), [8, 15, 9, 14], 'with other wordings', more); atLeast(first(more), [8, 14, 8, 14], 'first place', more)
   assert.deepEqual([said.unusable, more.unusable], [0, 0], 'what may not be used never stands before what may')
   for (const s of await suggested(w)) assert.deepEqual(s.got, s.want, s.say)
 })
 test('without search words on the methods, the wordings of the agent alone still find most', async () => {
   const w = await world(); await fillMethods(w, false); const o = await measure(w, ASKED['with other wordings'])
-  atLeast(three(o), [8, 9, 4, 10], 'no search words', o)
+  atLeast(three(o), [8, 14, 5, 14], 'no search words', o)
 })
 test('the database writes letters the same way as the service', async () => {
   const w = await world()
