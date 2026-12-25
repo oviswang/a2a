@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { allOps } from '#domain/registry.ts'
-import { toolbox } from '#service/tools.ts'
+import { toolbox, toolFor } from '#service/tools.ts'
 
 const box = toolbox(allOps, 'https://api.example.test'), every = [...box.full, ...box.short]
 const find = (query?: string) => box.find(query === undefined ? {} : { query }) as any
@@ -13,6 +13,21 @@ test('every tool has a title in both languages and a description that no client 
     assert.ok(t.description!.length <= 1000, `${t.name}: ${t.description!.length}`); assert.ok(t.name.length <= 40)
   }
   assert.equal(new Set(box.full.map((t) => t.title)).size, box.full.length, 'people tell them apart by the title')
+})
+/** Read in each handler on 2026-12-25. What a client asks the person before a call rests on this, so a new operation is put here by somebody, never by default. */
+const LOSES = ['invite_member', 'set_member_permissions', 'assign_maintainer', 'set_org_controls', 'cancel_org_closure', 'manage_license', 'set_default', 'adjudicate', 'resolve_submission', 'resolve_conflict', 'close_issue', 'split_issue', 'record_adaptation_decision',
+  'record_review', 'link_assets', 'record_learning_event', 'record_outcome', 'record_eval_run', 'register_opportunity',
+  'decline_invite', 'revoke_invite', 'remove_member', 'leave_org', 'request_org_closure', 'close_context', 'end_left_context', 'revoke_connection', 'cancel_share', 'withdraw_submission', 'revoke_access', 'suspend_version', 'mark_sample_leaked', 'mark_contamination', 'quarantine_default', 'set_connector_state', 'cancel_export']
+const ADDS = ['create_org', 'accept_invite', 'select_org', 'redeem_context', 'prepare_share', 'propose_change', 'commit_share', 'grant_access', 'create_capability', 'publish_capability_version', 'approve_version', 'report_model_version', 'verify_environment', 'publish_delivery', 'request_adaptation_eval', 'reserve_eval_run',
+  'reconcile_eval_cost', 'record_follow_up', 'report_source_change', 'report_use', 'record_checkpoint', 'give_feedback', 'create_connector', 'import_preview', 'import_commit', 'register_experiment', 'record_result', 'record_pilot_cost', 'request_export']
+test('what a tool does to what was there is said for every operation that writes, whether or not a person approves it', () => {
+  const own = ['stop_automatic_lookup', 'set_contribution_preferences'], writes = allOps.filter((o) => o.write)
+  assert.deepEqual(writes.map((o) => o.name).sort(), [...LOSES, ...ADDS, ...own].sort())
+  for (const o of allOps) assert.deepEqual([toolFor(o).annotations!.readOnlyHint, toolFor(o).annotations!.destructiveHint, toolFor(o).annotations!.idempotentHint, toolFor(o).annotations!.openWorldHint], [!o.write, LOSES.includes(o.name), true, false], o.name)
+  // Whether a person has to approve is another question, and stays in the description and in _meta.
+  const [create, cancel] = ['create_org', 'cancel_share'].map((n) => box.full.find((t) => t.name === n)!)
+  assert.match(create!.description!, /Needs the person's approval/); assert.deepEqual([create!._meta!['a2a/confirm'], cancel!._meta!['a2a/confirm']], ['always', 'never'])
+  assert.equal(box.short.find((t) => t.name === 'run_change_tool')!.annotations!.destructiveHint, true, 'it may run any of them')
 })
 test('the everyday list carries no output schemas, and what it leaves out is found or named', () => {
   assert.deepEqual([box.short.length, box.short.some((t) => t.outputSchema)], [17, false])

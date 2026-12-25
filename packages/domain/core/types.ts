@@ -1,5 +1,6 @@
 import type { Tx, Db } from './db.ts'
 import type { Json } from './util.ts'
+import type { Effect } from '../effects.ts'
 
 export type Permission = 'member' | 'maintainer' | 'owner'
 export const CLIENT_KINDS = ['claude_code', 'codex', 'muse', 'cursor', 'chatgpt', 'other'] as const
@@ -87,6 +88,8 @@ export interface Op<I = any, O = any> {
   /** Any one of these is enough. Default: member. */
   allow?: Permission[]
   write: boolean
+  /** What a writing operation does to what was there: from effects.ts, put here by the registry. */
+  effect?: Effect
   /** Needs a trusted session: restricted reads, approvals, membership, exports. */
   sensitive?: boolean
   /** Next to `sensitive`: the page under /do where the person does this themselves, such as 'invite', from input that nobody has checked. Undefined: none does. */

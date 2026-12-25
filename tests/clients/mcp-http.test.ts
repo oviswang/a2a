@@ -125,7 +125,7 @@ test('tools: the everyday ones and three helpers, the same for everyone; a Compa
   assert.deepEqual(tools!.map((t) => t.name).sort(), LISTED.map((o) => o.name).sort())
   for (const t of [...tools!, ...short.filter((x) => EVERYDAY.includes(x.name))]) {
     const op = allOps.find((o) => o.name === t.name)!
-    assert.equal(t.annotations?.readOnlyHint, !op.write, t.name); assert.equal(t.annotations?.destructiveHint, !!op.confirm, t.name)
+    assert.deepEqual(t.annotations, toolFor(op).annotations, `${t.name}: tools.test.ts holds the table`)
     const own = Object.keys((op.input['properties'] ?? {}) as object), extra = Object.keys(t.inputSchema.properties ?? {}).filter((k) => !own.includes(k)).sort()
     // Some model providers refuse a whole request over one tool with such a keyword at the root.
     for (const k of ['oneOf', 'anyOf', 'allOf']) assert.ok(!(k in t.inputSchema), `${t.name}: ${k}`)

@@ -57,6 +57,8 @@ the person's own pages (/do) ───────────── browser ses
 12. **Every operation says what it returns.** `packages/domain/schemas/<area>.ts` holds its output schema and one
     synthetic example; the registry refuses to load without them, and `Session.raw` in the tests fails on an answer
     or a field that is not described. Only content that people write themselves may be left open, with a description.
+    One that writes also has its place in `packages/domain/effects.ts`: it adds, changes, removes, or is a switch of the person's own.
+    Clients get that as `destructiveHint`, and it has nothing to do with approval. Take the place from the handler, not from the name.
 13. **Nothing is pushed to people.** What waits for a person is told once, as a few counts and references (`attention`,
     `packages/domain/attention.ts`), and only when there is something to say: in the answer that opens an organization, and
     next to an ordinary lookup or `whoami` at most once in 20 hours for each person and organization (`attention_told`, a time

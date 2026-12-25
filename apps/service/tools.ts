@@ -32,7 +32,8 @@ export function toolFor(op: Op): Tool {
     inputSchema: { ...op.input, type: 'object', properties: { ...properties, ...(op.confirm ? { intent_id: INTENT } : {}), ...(op.write && !op.repeatable ? { idempotency_key: KEY } : {}) },
       ...(op.write && !op.repeatable ? { required: [...(op.input['required'] as string[] | undefined ?? []), 'idempotency_key'] } : {}) } as Tool['inputSchema'],
     outputSchema: { type: 'object', required: ['request_id'], properties: { ...resultSchema(op)['properties'] as object, ...ERROR } } as Tool['outputSchema'],
-    annotations: { title: titleOf(op), readOnlyHint: !op.write, destructiveHint: !!op.confirm, idempotentHint: !op.write, openWorldHint: false },
+    // Told from what it does, not from who approves it. Every write needs a key or sets one state, so sent again as it was it does nothing more. It reaches nothing but the organization itself.
+    annotations: { title: titleOf(op), readOnlyHint: !op.write, destructiveHint: op.effect === 'changes' || op.effect === 'removes', idempotentHint: true, openWorldHint: false },
     // Lets the Companion decide what it must show the person itself before anything leaves the machine.
     _meta: { 'a2a/confirm': !op.confirm ? 'never' : op.confirmSometimes ? 'sometimes' : 'always', 'a2a/write': op.write },
   }
@@ -50,7 +51,7 @@ export { COMPANION_NAME, isCompanion } from '#core/util.ts'
 
 const helper = (name: string, title: string, reads: boolean, description: string, properties: Record<string, unknown>, required: string[] = []): Tool => ({
   name, title, description, inputSchema: { type: 'object', additionalProperties: false, properties, required } as Tool['inputSchema'],
-  annotations: { title, readOnlyHint: reads, destructiveHint: !reads, idempotentHint: reads, openWorldHint: false }, _meta: { 'a2a/confirm': reads ? 'never' : 'sometimes', 'a2a/write': !reads },
+  annotations: { title, readOnlyHint: reads, destructiveHint: !reads, idempotentHint: true, openWorldHint: false }, _meta: { 'a2a/confirm': reads ? 'never' : 'sometimes', 'a2a/write': !reads },
 })
 const helpers = (origin: string): Tool[] => {
   const which = { tool: { type: 'string', minLength: 1, maxLength: 60, description: 'The exact name, as find_tools gives it.' }, arguments_json: { type: 'string', description: 'All its arguments as one JSON object in a string, following input_schema from find_tools, idempotency_key and intent_id included. Leave out if it takes none.' } }
