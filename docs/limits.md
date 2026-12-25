@@ -3,7 +3,7 @@
 - Rate limits live in the memory of one process, so only one instance can run.
 - Storage use is counted about once an hour, so an organization can briefly go over its limit.
 - A malicious program on your own computer can pose as the Companion when it asks for access. The page explains what that would mean and you decide, but it cannot tell the difference.
-- Licenses, access to restricted content, recommending a method and exports have no page of their own yet. They need the Companion.
+- Licenses, access to restricted content, recommending a method, exports and changing the maintainer of something that still has one have no page of their own yet. They need the Companion.
 - The general review standard covers only basics, such as whether somebody else can follow the steps. It is weaker than a standard written for the job. A version checked only by it says so.
 - The Companion on your computer is trusted as you. Whoever controls that computer or your account there can read what you may read and act as you. If they also control your signed-in browser, they can approve things in your name. If a computer is lost or infected, disconnect its clients on the connections page from another device.
 - What a colleague or their agent has already read, copied or downloaded cannot be taken back. Leaving, revoking or suspending only stops what comes after.
@@ -17,7 +17,7 @@
 - 请求额度记在单个进程的内存里，只能运行一个实例。
 - 存储用量约每小时统计一次，组织可能短暂超出上限。
 - 你电脑上的恶意程序可以冒充个人端请求授权。网页会说明后果并由你决定，但不能识别它。
-- 许可、受限资料的授权、设为推荐和导出还没有自己的网页，需要用个人端完成。
+- 许可、受限资料的授权、设为推荐、导出，以及给还有人维护的内容换维护人，还没有自己的网页，需要用个人端完成。
 - 通用检查标准只看基本要求，例如别人能不能照着做。它不如专为这项工作写的标准严格。只按它检查过的版本会写明这一点。
 - 你电脑上的个人端被当作你本人。谁控制了这台电脑或你在上面的账号，谁就能读到你能读的内容，并以你的身份操作；如果还控制了你已登录的浏览器，就能替你确认。电脑丢失或中毒时，请在另一台设备上打开“我的连接”页面，断开它的客户端。
 - 同事或他的智能体已经读到、复制或下载的内容无法收回。退出、撤销和停用只对之后有效。

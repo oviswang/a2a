@@ -1,8 +1,8 @@
 /**
  * The way of one method from hand to hand, SYNTHETIC: every person, client, sample and receipt is invented, and nobody's judgment is tested here.
  * lin shares, kim checks, bo uses it without being told that it exists, eve records, lin goes, chen takes over. Everybody works over native
- * MCP as an ordinary client has it, and decides on the pages. Only removing somebody, naming a successor and connecting the business system
- * still need the trusted session of an owner.
+ * MCP as an ordinary client has it, and decides on the pages. Only connecting the business system and changing a maintainer who is still
+ * there need the trusted session of an owner.
  */
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -108,12 +108,13 @@ test('SYNTHETIC receipts of the business: twice, out of order, corrected and wit
 })
 
 test('SYNTHETIC A is gone, his other organization is not, and C, who never met him, carries on', async () => {
-  const guild = await client('lin', 'Claude Code', false, 'guild'); await owner.confirmed('remove_member', { user_id: 'user_lin' })
+  const guild = await client('lin', 'Claude Code', false, 'guild'); await press('eve', await press('eve', await page('eve', '/do/people'), 'step', 'remove', { member: 'user_lin' }), 'step', 'confirm')
   for (const [op, input] of [['suggest_assets', { task_kind: 'subtitle_overlap', explicit: true }], ['search_assets', { query: '字幕' }], ['get_version', { ref: method }], ['get_my_contributions', {}]] as const) { const said = no(await lin(op, input), 'ORG_NOT_SELECTED'); assert.doesNotMatch(JSON.stringify(said), /重叠|字幕小组/) }
   assert.equal((await page('lin', `/do/version/${method}/${org}`)).status, 404); assert.match(ok(await guild('get_version', { ref: 'skill@1' }))['title'], /GUILD-ONLY/)
   assert.equal((await finds(bo))['ref'], method, 'whoever stays goes on using it')
 
-  chen = await joins('chen', 'maintainer', 'Claude Code', true); assert.equal((await owner.call('assign_maintainer', { type: 'asset', id: method.split('@')[0], user_id: 'user_chen' })).maintainer, 'chen')
+  chen = await joins('chen', 'maintainer', 'Claude Code', true); assert.match(main(await press('eve', await press('eve', await page('eve', '/do/people'), 'step', 'assign', { [`to:asset:${method.split('@')[0]}`]: 'user_chen' }), 'step', 'confirm')), /已指定新的维护人/)
+  assert.equal((await w.sql('SELECT maintainer_id FROM assets WHERE org_id=$1 AND asset_id=$2', [org, method.split('@')[0]]))[0]!['maintainer_id'], 'user_chen')
   ok(await eve('register_experiment', { experiment_id: 'takeover', ...day, purpose: 'handoff' })); ok(await eve('register_opportunity', { experiment_id: 'takeover', opportunity_id: 'chen-1', arm: 'agent', user: 'chen', method: `asset:${method}`, sample_alias: 'clip-e', task_class: 'subtitle_overlap', deadline: soon(48) })); w.advance(1)
   const read = await finds(chen); assert.equal(read['ref'], method); assert.ok(read['payload'].steps.includes(EXCEPTION))
   // By itself her client may only record the version. For a receipt to find it, she says which piece it went into, and hands on that number.
