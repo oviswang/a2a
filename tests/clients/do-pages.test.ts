@@ -15,6 +15,9 @@ const PROBLEMS = `(() => { const wide = document.documentElement.clientWidth, ou
   for (const e of document.querySelectorAll('h1,h2,h3,p,a,button,label,input,select,textarea,summary,dt,dd,small,strong,li,legend')) { const b = e.getBoundingClientRect(); if (!b.width) continue
     if (b.left < -.5 || b.right > wide + .5) out.push('outside ' + e.outerHTML.slice(0, 90)); if (e.matches('button,.button') && e.scrollWidth > e.clientWidth + 1) out.push('cut off ' + e.outerHTML.slice(0, 90))
     if (e.matches('button,a.button,a.go,.links a,.lang,summary,select,textarea,label.option,input:not([type=radio],[type=checkbox],[type=hidden])') && b.height < 43.5) out.push(b.height + ' high: ' + e.outerHTML.slice(0, 90)) }
+  // Every line beside a tick starts where the first one does.
+  for (const l of document.querySelectorAll('label.option')) { const left = [...l.childNodes].filter((n) => n.nodeType === 3 && n.data.trim() || n.nodeName === 'SMALL').flatMap((n) => { const r = document.createRange(); r.selectNodeContents(n); return [...r.getClientRects()].filter((x) => x.width > 3).map((x) => x.left) })
+    if (Math.max(...left) - Math.min(...left) > .6) out.push('out of line by ' + (Math.max(...left) - Math.min(...left)).toFixed(1) + ': ' + l.outerHTML.slice(0, 90)) }
   return out })()`
 
 const TALK = {

@@ -231,7 +231,7 @@ pre{font:inherit}
 code{font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace}
 fieldset{border:0;margin:0 0 18px;padding:0}
 legend{padding:0;margin-bottom:8px;font-weight:600}
-details{margin:0 0 14px}summary{cursor:pointer;padding:9px 0;color:var(--lime)}label.option dl,:lang(en)>body label.option dl{margin:6px 0 0;font-size:14px;grid-template-columns:fit-content(38%) 1fr;gap:2px 14px}label.option dd{margin:0}label.option input{margin:0 6px 0 -22px}
+details{margin:0 0 14px}summary{cursor:pointer;padding:9px 0;color:var(--lime)}label.option dl,:lang(en)>body label.option dl{margin:6px 0 0;font-size:14px;grid-template-columns:fit-content(38%) 1fr;gap:2px 14px}label.option dd{margin:0}label.option input{float:left;width:14px;height:14px;margin:6px 0 0 -23px}
 /* Details of a choice, shown once it is made. A browser that does not know :has drops the rule and always shows them. */
 fieldset:not(:has(input[value=new]:checked)) .founding:not(.shown){display:none}.founding{padding-left:24px}
 /* An earlier agreement stands under its organization while that one is chosen, in place of the general question. An older browser shows both. */
