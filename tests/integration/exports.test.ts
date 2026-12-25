@@ -87,7 +87,7 @@ test('[E02] an owner completes a snapshot export: permitted versions and feedbac
 
   const c = await mei.call('request_export', { scope: 'all' })
   assert.equal(c.status, 'confirmation_required')
-  assert.deepEqual(c.preview.included, { versions: 11, by_kind: { decision: 1, failure: 1, judgment: 1, knowledge: 1, learning: 1, outcome: 1, resource: 1, skill: 2, success: 1, workflow: 1 }, capabilities: 2, feedback: 1, reviews: 1, batches: 2 })
+  assert.deepEqual(c.preview.included, { versions: 11, by_kind: { decision: 1, failure: 1, judgment: 1, knowledge: 1, learning: 1, outcome: 1, resource: 1, skill: 2, success: 1, workflow: 1 }, capabilities: 2, feedback: 1, reviews: 1, checkpoints: 0, batches: 2 })
   assert.deepEqual(c.preview.excluded, { export_not_allowed: 1, feedback_private: 1, restricted: 1 })
   assert.equal(c.preview.evidence_status, 'complete')
   const absent = (text: string) => { for (const x of ['绝密', '限定资料', closed, hidden, '私人备注']) assert(!text.includes(x), x) }

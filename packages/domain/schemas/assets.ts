@@ -66,9 +66,10 @@ export const assetSchemas: Record<string, OpDoc> = {
   check_workflow: {
     output: obj({ can_continue: bool, pending: arr(obj({ check: str, confirm: nullable(str), by: describe(nullable(str), 'Who has to confirm it.') })) }, { recovery: str, resume_point: nullable(str), notice: str,
       exceptions: describe(arr(obj({ when: str, action: str, by: str, resume_at: str, source_ref: str })), 'What the workflow says to do when something is out of the ordinary, who does it, which step comes next, and the record it was taken from.'),
-      later: describe(arr(obj({ step: str, after: str, notice: str })), 'Do not show what these steps contain before the check named in after is confirmed.') }),
-    example: { input: { ref: 'workflow@1', next_step: 'deliver', confirmed: [] }, data: { can_continue: false, pending: [{ check: 'deliver', confirm: '帧率已核对', by: '交付负责人' }], exceptions: [{ when: '客户临时改帧率', action: '重新导出母版', by: '剪辑师', resume_at: 'check_rate', source_ref: 'failure@1' }],
-      later: [{ step: 'archive', after: 'deliver', notice: '稍后可见' }], recovery: '回到核对步骤', resume_point: 'check_rate', notice: '请先完成待确认项，再继续交付。' } },
+      later: describe(arr(obj({ step: str, after: str, notice: str })), 'Do not show what these steps contain before the check named in after is confirmed.'),
+      recorded: describe(arr(obj({ check: str, by: describe(str, 'The member who confirmed it, from their sign-in.'), at: time, basis: str })), 'Only with use_id. Oldest first; a check confirmed again appears again.') }),
+    example: { input: { ref: 'workflow@1', next_step: 'deliver', use_id: 'use_demo0001' }, data: { can_continue: false, pending: [{ check: 'deliver', confirm: '帧率已核对', by: '交付负责人' }], exceptions: [{ when: '客户临时改帧率', action: '重新导出母版', by: '剪辑师', resume_at: 'check_rate', source_ref: 'failure@1' }],
+      later: [{ step: 'archive', after: 'deliver', notice: '稍后可见' }], recovery: '回到核对步骤', resume_point: 'check_rate', notice: '请先完成待确认项，再继续交付。', recorded: [{ check: 'check_rate', by: '周', at: '2026-12-20T08:00:00.000Z', basis: '抽查三段，帧率一致' }] } },
   },
   discover_candidates: {
     output: obj({ suggestion: obj({ kind, matched: describe(bool, 'false: no sign of any kind was found; the kind is only a fallback.'), alternatives: arr(kind), fields: obj({ payload: arr(str), details: map(obj({ required: bool, schema: describe(anyObject, 'JSON Schema of this field.') })) }) }),

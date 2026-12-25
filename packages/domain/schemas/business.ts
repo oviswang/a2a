@@ -1,7 +1,7 @@
 /** Results of ops/business.ts. */
 import { FIELDS } from '#domain/business/events.ts'
 import { LIMITS } from '#domain/business/batches.ts'
-import { anyObject, arr, bool, confirmable, count, describe, either, int, is, map, nodeRef, nullable, obj, oneOf, str, time, versionRef, type OpDoc, type Schema } from './types.ts'
+import { anyObject, arr, bool, confirmable, count, describe, either, int, is, map, nodeRef, nullable, num, obj, oneOf, str, time, versionRef, type OpDoc, type Schema } from './types.ts'
 
 const digest: Schema = { type: 'string', pattern: '^[0-9a-f]{64}$' }
 const unknown = nullable(count)                     // null: not known, never zero
@@ -9,23 +9,37 @@ const month: Schema = { type: 'string', pattern: '^[0-9]{4}-[0-9]{2}$' }
 const final = oneOf('accepted', 'rejected', 'withdrawn')
 const keyUrl = describe(str, 'Page where only the owner reads the signing key, once')
 const counts = obj({ rows: count, ready: count, duplicate: count, unmapped_project: count, errors: count })
+const interval = describe(nullable(obj({ units: count, low: num, high: num })), '95% interval over separate pieces. Null when there is no share.')
 const ratio = obj({ numerator: count, denominator: count, rate: { type: 'number', minimum: 0 } })
 const dimensions = { currency: str, window: obj({ days: count, from: nullable(time), to: nullable(time) }), definition: str, market: str, cohort: str, synthetic: bool }
 const methodTotals = obj({
   method: versionRef, submitted: unknown, accepted: unknown, repeated_pieces: count, total_minor: unknown, known_total_minor: describe(count, 'Sum of the known totals, a lower bound while total_minor is null'), rework_min: unknown,
-  cost_per_accepted: nullable(obj({ amount: describe(str, 'Major units, rounded'), currency: str, exact: bool, numerator_minor: count, denominator: count })), acceptance: nullable(ratio), unknown_batches: count,
-  batches: arr(obj({ source: str, batch: str, revision: count, submitted: unknown, accepted: unknown, total_minor: unknown, accepted_from: oneOf('receipts', 'reported') }, { reported_accepted: unknown, deliveries_without_final_receipt: count })), notes: arr(str),
-}, { cost_unavailable_because: oneOf('total_cost_unknown', 'no_accepted_pieces', 'accepted_unknown') })
+  cost_per_accepted: nullable(obj({ amount: describe(str, 'Major units, rounded'), currency: str, exact: bool, numerator_minor: count, denominator: count })), acceptance: nullable(ratio), acceptance_interval: interval, unknown_batches: count,
+  first_pass: describe(nullable(obj({ numerator: count, denominator: count, unknown: count, rate: nullable({ type: 'number', minimum: 0, maximum: 1 }), interval })), 'Listed pieces accepted at the first attempt and never sent back. Null without a list of pieces; rate is null while the first receipt of any piece is missing.'),
+  batches: arr(obj({ source: str, batch: str, revision: count, submitted: unknown, accepted: unknown, total_minor: unknown, accepted_from: oneOf('receipts', 'reported') }, { reported_accepted: unknown, deliveries_without_final_receipt: count,
+    receipt_cost: describe(obj({ known_minor: count, pieces: count, pieces_with_cost: count, pieces_in_other_currency: count }), 'Sum of the piece costs sent with receipts, in the currency of the batch. A lower bound while some pieces have none. Not part of total_minor.') })), notes: arr(str),
+}, { observations: describe(arr(obj({ source: str, batch: str, metric: str, channel: str, exposure: str, origin: str, numerator: unknown, denominator: unknown, rate: describe(nullable(num), 'Null when a side is unknown or nobody was counted') })), 'Viewer figures, one line per channel and exposure. Never merged, never part of cost.'),
+  cost_unavailable_because: oneOf('total_cost_unknown', 'no_accepted_pieces', 'accepted_unknown') })
 
 const METHOD = 'capability:subtitle-check@2', USE = 'use_demo0001', CONNECTOR = 'cn_demo0001', KEY = `a2a-cmk/${CONNECTOR}/1`, KEY_URL = `https://a2a.example/connectors/${CONNECTOR}`, UNTIL = '2027-06-30T00:00:00.000Z', AT = '2026-12-24T08:00:00.000Z'
 const PIECE = { project: '示例短片', delivery_id: 'cut-0001', revision: 1 }, IMPORT = 'imp_demo0001', DIGEST = 'b'.repeat(64), APPROVED = ['event_id', 'project', 'delivery_id', 'revision', 'source_revision', 'status', 'review_ref', 'rework_minutes']
 
+const gate = obj({ workflow: versionRef, check: str, confirm: str, by: describe(nullable(str), 'Who has to confirm it') })
+
 export const businessSchemas: Record<string, OpDoc> = {
   report_use: {
-    output: obj({ use_id: str, ref: versionRef, delivery: oneOf('recorded', 'not_given'), verified: is(false), trial: describe(bool, 'A trial of a version still under review. It never counts as reuse.'), note: str }),
+    output: obj({ use_id: str, ref: versionRef, delivery: oneOf('recorded', 'not_given'), verified: is(false), trial: describe(bool, 'A trial of a version still under review. It counts as reuse only once that version is approved.'),
+      checks_to_record: describe(arr(gate), 'Human checks of the workflows used, none of them recorded yet for this use.'), note: str }),
     example: {
       input: { ref: METHOD, purpose: 'internal_production', task_alias: '第三批字幕', env_id: 'env_demo0001', delivery: PIECE },
-      data: { use_id: USE, ref: METHOD, delivery: 'recorded', verified: false, trial: false, note: '已登记采用。是否合格以业务验收和独立评审为准。' },
+      data: { use_id: USE, ref: METHOD, delivery: 'recorded', verified: false, trial: false, checks_to_record: [], note: '已登记采用。是否合格以业务验收和独立评审为准。日常登记不会自动进入试点复用率，只有事先登记的任务才计入。' },
+    },
+  },
+  record_checkpoint: {
+    output: obj({ checkpoint_id: str, status: oneOf('recorded', 'already_recorded'), ref: versionRef, step_id: str, confirmed_at: time, still_open: describe(arr(obj({ check: str, confirm: str, by: nullable(str) })), 'Checks of this workflow that nobody has recorded for this use.'), note: str }),
+    example: {
+      input: { use_id: USE, ref: 'workflow@1', step_id: 'check_rate', basis: '抽查三段，帧率一致' },
+      data: { checkpoint_id: 'ckpt_demo0001', status: 'recorded', ref: 'workflow@1', step_id: 'check_rate', confirmed_at: AT, still_open: [{ check: 'deliver', confirm: '字幕已核对', by: '交付负责人' }], note: '已记下由你确认。这是你本人的说明，服务没有核对检查是否真的做过。' },
     },
   },
   give_feedback: {
@@ -72,7 +86,7 @@ export const businessSchemas: Record<string, OpDoc> = {
   },
   get_deliveries: {
     output: obj({ deliveries: arr(obj({
-      project: str, delivery_id: str, revision: count, source: str, source_revision: count, status: oneOf('accepted', 'rejected', 'withdrawn', 'conflict'), review_ref: nullable(str), metrics: obj({}, { rubric_rev: str, occurred_at: time, rework_minutes: count }),
+      project: str, delivery_id: str, revision: count, source: str, source_revision: count, status: oneOf('accepted', 'rejected', 'withdrawn', 'conflict'), review_ref: nullable(str), metrics: obj({}, { rubric_rev: str, occurred_at: time, rework_minutes: count, cost_minor: describe(count, 'Cost of this piece in minor units of currency'), currency: str }),
       methods: describe(either(arr(versionRef), is('unknown')), 'Versions whose use a member reported for exactly this delivery'),
     })) }, { history: describe(arr(obj({ receipt_id: str, state: oneOf('received', 'applied', 'historical', 'duplicate', 'conflict'), received_at: time, project: str, revision: count, source_revision: count, status: final })), 'Only when delivery_id was given') }),
     example: {
@@ -99,7 +113,7 @@ export const businessSchemas: Record<string, OpDoc> = {
     example: {
       input: {
         source: 'ledger', batch: 'batch-12', method: METHOD, currency: 'CNY', definition: 'accepted-cut@1', market: '中国大陆', cohort: '短视频', window: { days: 7, from: '2026-12-10T00:00:00Z', to: '2026-12-17T00:00:00Z' },
-        values: { submitted: 10, accepted: 8, total_minor: 80_000, rework_min: 45 }, revision: 1, synthetic: true, claim: '新做法让成本下降',
+        values: { submitted: 10, accepted: 8, total_minor: 80_000, rework_min: 45 }, observations: [{ metric: 'completion@1', channel: '短视频平台', exposure: '推荐', numerator: 4200, denominator: 10_000, source: 'channel-report' }], revision: 1, synthetic: true, claim: '新做法让成本下降',
       },
       data: { status: 'recorded', source: 'ledger', batch: 'batch-12', revision: 1, supersedes: null, limits: LIMITS, claim: { stored: false, reason: '因果结论不保存。这里只记录观察到的数值。' } },
     },
@@ -114,7 +128,8 @@ export const businessSchemas: Record<string, OpDoc> = {
           currency: 'CNY', window: { days: 7, from: '2026-12-10T00:00:00.000Z', to: '2026-12-17T00:00:00.000Z' }, definition: 'accepted-cut@1', market: '中国大陆', cohort: '短视频', synthetic: true,
           methods: [{
             method: METHOD, submitted: 10, accepted: 8, repeated_pieces: 0, total_minor: 80_000, known_total_minor: 80_000, rework_min: 45, cost_per_accepted: { amount: '100.00', currency: 'CNY', exact: true, numerator_minor: 80_000, denominator: 8 },
-            acceptance: { numerator: 8, denominator: 10, rate: 0.8 }, unknown_batches: 0, batches: [{ source: 'ledger', batch: 'batch-12', revision: 1, submitted: 10, accepted: 8, total_minor: 80_000, accepted_from: 'reported' }],
+            acceptance: { numerator: 8, denominator: 10, rate: 0.8 }, acceptance_interval: { units: 10, low: 0.4901625, high: 0.9433178 }, first_pass: null, unknown_batches: 0,
+            observations: [{ source: 'ledger', batch: 'batch-12', metric: 'completion@1', channel: '短视频平台', exposure: '推荐', origin: 'channel-report', numerator: 4200, denominator: 10_000, rate: 0.42 }], batches: [{ source: 'ledger', batch: 'batch-12', revision: 1, submitted: 10, accepted: 8, total_minor: 80_000, accepted_from: 'reported' }],
             notes: ['总成本已含失败、返工和人工，返工分钟只供查看，不再相加。'],
           }],
         }],
