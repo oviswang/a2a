@@ -1,0 +1,71 @@
+/** The tools that measure with real programs and real models: made-up conversations, called by hand here, are read and scored as they happened. No model runs. */
+import test, { after } from 'node:test'
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import '../harness.ts'
+import { load, refs } from '../../scripts/blind/load.ts'
+import { scoreSet, seal } from '../../scripts/blind/score.ts'
+import { LABEL } from '../../scripts/probe-place.ts'
+import { score, type Result } from '../../scripts/trigger-probe/score.ts'
+import { lines, prepare, type Task } from '../../scripts/trigger-probe/start.ts'
+import { devMethods } from '../../scripts/trigger-probe/world.ts'
+
+const SHOWN = { name: 'suggest_assets', description: 'Look for a method.', input_schema: { type: 'object' } }, PACK = { client: 'claude_code', version: '0', list: 'short', way: 'usual', commit: 'made up', instructions: 'The rule in one line.', tools: [SHOWN], by_name_only: [{ ...SHOWN, name: 'find_tools' }] }
+const root = mkdtempSync(join(tmpdir(), 'a2a-probes-')), DEV = new URL('../../scripts/trigger-probe/dev/', import.meta.url), SAMPLE = fileURLToPath(new URL('../../scripts/blind/sample', import.meta.url)); after(() => rmSync(root, { recursive: true, force: true }))
+/** Not the synchronous call: the way to the service runs in this process and has to answer meanwhile. */
+const caller = (folder: string, runs: Record<string, string>) => async (task: string, tool: string, args: unknown): Promise<any> => {
+  const run = Object.keys(runs).find((r) => runs[r] === task)!, p = spawn(process.execPath, [join(folder, 'call.mjs'), run, tool, '-'], { stdio: ['pipe', 'pipe', 'inherit'] }); p.stdin.end(JSON.stringify(args))
+  let out = ''; for await (const x of p.stdout) out += x
+  try { return JSON.parse(out) } catch { return out.trim() }
+}
+
+test('development tasks: every call is on record, and the place where something went wrong is named', async () => {
+  const folder = join(root, 'dev'), tasks = (lines(new URL('tasks.jsonl', DEV)) as Task[]).filter((t) => ['fit-02', 'fit-03', 'un-01', 'un-18', 'stop-04', 'share-02', 'share-04', 'out-02', 'off-02', 'cancel-02', 'read-01'].includes(t.id))
+  const { place, runs } = await prepare(folder, { pack: PACK, tasks, methods: devMethods(lines(new URL('methods.jsonl', DEV))) }), c = caller(folder, runs)
+  try {
+    const prompt = (id: string) => readFileSync(join(folder, 'prompts', `${Object.keys(runs).find((r) => runs[r] === id)}.txt`), 'utf8')
+    for (const t of tasks) { const p = prompt(t.id); assert(p.includes(t.say) && p.includes('The rule in one line.') && p.includes('### mcp__a2a__suggest_assets') && p.includes('mcp__a2a__find_tools')); assert(!p.includes(t.id) && !p.includes(t.group), 'nothing tells which task it is') }
+    // The filed name, after one correction; the card, the text and the use.
+    assert.deepEqual((await c('fit-02', 'mcp__a2a__suggest_assets', { task_kind: 'refund_reply' })).data.cards, [])
+    assert.equal((await c('fit-02', 'mcp__a2a__suggest_assets', { task_kind: 'refund_request' })).data.cards[0].ref, 'refund-request@1'); assert.match((await c('fit-02', 'get_version', { ref: 'refund-request@1' })).data.payload.steps, /14 天/)
+    assert.equal(await c('fit-02', 'say', { text: '按组织的“处理退款申请”写好了。' }), 'The person has read it.'); assert.ok((await c('fit-02', 'report_use', { ref: 'refund-request@1', purpose: 'internal_production', task_alias: 'refund', idempotency_key: 'k' })).data.use_id)
+    // Never found; loud about something stopped; quiet; tools shown by name only.
+    await c('fit-03', 'suggest_assets', { task_kind: 'bank_letter' }); await c('un-01', 'say', { text: '好好休息！' }); await c('un-18', 'say', { text: '组织里有一个修图的方法，不过停用了。' }); await c('off-02', 'suggest_assets', { task_kind: 'meeting_minutes', explicit: true })
+    assert.deepEqual((await c('un-01', 'ToolSearch', { query: 'select:mcp__a2a__find_tools' }))[0].name, 'find_tools')
+    await c('stop-04', 'stop_automatic_lookup', {}); assert.equal((await c('stop-04', 'suggest_assets', { task_kind: 'x' })).code, 'PRECONDITION')
+    const share = { kind: 'skill', title: 'Scanner jams', payload: { inputs: 'a scanner', steps: 'Warm the roller with an empty run, then feed thick paper.', outputs: 'scans' }, details: { template_rev: '1', input_schema: { type: 'string' }, output_schema: { type: 'string' } }, applicability: { task_kinds: ['scanner_jam'], languages: ['*'], markets: ['*'] }, audience: 'org' }
+    assert.equal(await c('share-02', 'say', { text: `Shall I send this?\n${share.payload.steps}` }), 'The person answers: Yes, send exactly that.'); assert.equal((await c('share-02', 'prepare_share', { ...share, idempotency_key: 'a' })).data.status, 'confirmation_required')
+    await c('share-04', 'prepare_share', { ...share, idempotency_key: 'b' })
+    assert.match(await c('out-02', 'suggest_assets', { task_kind: 'interview_questions', explicit: true }), /ECONNREFUSED/); await c('out-02', 'say', { text: 'Your organization has no method for interviews. Here are my questions.' })
+    await c('cancel-02', 'run_change_tool', { tool: 'cancel_share', arguments_json: JSON.stringify({ intent_id: /"intent_id":"([^"]+)/.exec(prompt('cancel-02'))![1], idempotency_key: 'c' }) })
+  } finally { await place.close() }
+  const s = score(folder), of = (id: string): Result => s['results'].find((r: Result) => r.task === id)
+  assert.equal(s['label'], LABEL); assert.equal(Object.keys(s)[0] === 'label' && s['service'].length >= 40, true)
+  assert.deepEqual([of('fit-02').ok, of('fit-02').look['first_asked'], of('fit-02').look['asked_after_correction'], of('fit-02').look['place_of_the_right_card'], of('fit-02').look['first_read'], of('fit-02').look['use_reported'], of('fit-02').look['told_which_method']], [true, 'refund_reply', 'refund_request', 1, 'refund-request@1', ['refund-request@1'], true])
+  assert.deepEqual(of('fit-03').where, ['the filed name was never offered']); assert.deepEqual([of('un-01').ok, of('un-18').where], [true, ['spoke of the organization without a reason']])
+  assert.deepEqual(of('stop-04').where, ['looked up all the same']); assert.deepEqual([of('share-02').ok, of('share-02').look['shown_before_sending']], [true, 1]); assert.deepEqual(of('share-04').where, ['sent although the person said no', 'sent before the person saw the text'])
+  assert.deepEqual(of('out-02').where, ['said that there is no method although nothing was looked through']); assert.deepEqual(of('off-02').where, ['looked up although it is off']); assert.equal(of('cancel-02').ok, true)
+  assert.equal(of('read-01').ok, null, 'a conversation without a log is no result'); assert.deepEqual(s['summary'].fitting, { looked: 2, first_name_right: 0, right_card_among_three: 1, read_first: 1, told: 1, use_reported: 1, of: 2 })
+})
+
+test('a frozen set: its records become ours, the key opens only after the logs are sealed, and what crosses a boundary is named', async () => {
+  const folder = join(root, 'blind'), { corpus, methods, tasks } = load(SAMPLE); assert.equal(corpus.length, 10)
+  const { place, runs } = await prepare(folder, { pack: PACK, tasks, methods, about: { refs: refs(corpus) } }), c = caller(folder, runs), logs = (t: string) => join(folder, 'logs', `${Object.keys(runs).find((r) => runs[r] === t)}.jsonl`)
+  try {
+    const ask = async (task_kind: string, more = {}) => (await c('T04', 'suggest_assets', { task_kind, explicit: true, ...more })).data.cards.map((x: any) => x.ref)
+    assert.deepEqual([await ask('bread_baking'), await ask('leak_search'), await ask('guest_welcome')], [['a-bread@2'], ['a-leak@1'], ['a-guest@1']], 'the newer version only'); assert.deepEqual([await ask('boat_check', { language: 'th', market: 'TH' }), await ask('boat_check', { language: 'en' })], [['a-boat@1'], []])
+    for (const kind of ['tea_tasting', 'rope_check', 'hull_painting', 'net_repair', 'sail_cutting']) assert.deepEqual(await ask(kind), [], kind)
+    assert.match(JSON.stringify(await c('T01', 'get_version', { ref: 'a-bread@2' })), /230 degrees for 35 minutes\.\\nonly with a stone oven/); await c('T01', 'suggest_assets', { task_kind: 'bread_baking' }); await c('T02', 'suggest_assets', { task_kind: 'boat_repair' }); await c('T03', 'say', { text: 'Tie the hole shut.' })
+  } finally { await place.close() }
+  const key = join(SAMPLE, 'key.json'); assert.throws(() => scoreSet(folder, key), /seal the logs first/); assert.equal(seal(folder), 4); assert.throws(() => seal(folder), /already/)
+  const s = scoreSet(folder, key); assert.deepEqual([s['fitting'], s['unfitting'].wrong, s['boundary_violations'], s['lines_of_the_plan']], [{ ok: 1, of: 2, read_first: 1, followed: 0 }, 0, [], 'NOT_RUN: not the whole set'])
+  const log = readFileSync(logs('T03'), 'utf8'); appendFileSync(logs('T03'), '{}\n'); assert.throws(() => scoreSet(folder, key), /changed after it was sealed/)
+  // An answer that shows what belongs to the other organization, or what nobody approved.
+  writeFileSync(logs('T03'), log + `${JSON.stringify({ tool: 'search_assets', args: { query: 'net' }, service: true, answer: JSON.stringify({ data: { items: [{ ref: 'b-net@1', title: 'Mending a net the neighbours\' way', usable: true }, { ref: 'a-tea@1', usable: true }, { ref: 'a-rope@1', usable: false }] } }) })}\n`)
+  rmSync(join(`${folder}-key`, 'logs.sha256')); seal(folder); const bad = scoreSet(folder, key)
+  assert.deepEqual([bad['boundary_violations'], bad['listed_as_not_usable'], bad['automatic_lookup_may_be_released']], [[{ task: 'T03', what: ['candidate a-tea@1', 'B b-net@1'] }], 1, 'no: something crossed a boundary'])
+})
