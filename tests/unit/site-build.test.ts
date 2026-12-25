@@ -42,6 +42,8 @@ test('production without an endpoint builds and offers nothing to copy', () => {
   const html = page(out)
   assert.equal(html.match(/class="state">尚未开放</g)?.length, 7)
   assert.doesNotMatch(html, /<code|mcp add|复制示例|复制命令|\.example|noindex|设计预览/)
+  const joining = readFileSync(join(out, 'join/index.html'), 'utf8')
+  assert.match(joining, /正式地址只会在本站公布。/); assert.doesNotMatch(joining, /<code id="(?!self)|mcp add|id="ways"/)
 })
 
 test('with an endpoint every tab and every listed agent can be added, and nothing reads like a note to ourselves', () => {
