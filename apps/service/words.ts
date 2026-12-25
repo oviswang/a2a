@@ -32,6 +32,18 @@ const HEADINGS: Record<string, string> = {
   标准内容: 'What it asks', 必须通过: 'Must pass', 计为独立复验: 'Counts as an independent review', 已有意见: 'Opinions so far', 你的裁定: 'Your ruling',
   要达成的目标: 'Goal', 例外情况: 'Exceptions', 之后回到哪一步: 'Step to go back to', 确认哪一步后才能看: 'Shown only after this check', 尚未解决的问题: 'Open questions', 选择的理由: 'Why it was chosen', 没有选的方案: 'Options not chosen', 方案: 'Option', 没选的原因: 'Why not', 建议: 'Suggestions',
   复验日期: 'Review again on', 原复验日期: 'Date until now', 应测样本: 'Known failures that have to be tested', 理由给谁看: 'Who can read the reasons', 意见: 'Opinion', 结果不同的用例: 'Cases with different results', 各方判断: 'What each side found', 作废的独立复验: 'Independent reviews that stop counting', 受影响的版本: 'Versions affected',
+  // One place for each package that is being built, so that two of them never change the same lines: add yours right below your mark. The marks go when all are in.
+  // W1
+  // W2
+  // W3
+  // W4
+  // W5
+  // W6
+  // W7
+  // L2
+  // L3
+  // L4
+  // L5
 }
 export const heading = (key: string, zh: string): string => own(HEADINGS, key) ?? own(HEADINGS, zh) ?? zh
 
@@ -112,6 +124,18 @@ const SAYS: Record<string, string> = {
   '有样本未通过独立复验。': 'A sample failed independent review.', '有否决项未通过，不能用其他分数抵消。请提交新版本。': 'A check that must pass has failed. Other scores cannot make up for it. Submit a new version.', '有关键问题尚未解决。': 'A critical issue is not resolved.', '这个版本已停用或尚未提交。': 'This version was retired or suspended, or has not been submitted yet.', '已到复验日期。': 'The date for a new review has come.',
   '环境信息不完整，不能沿用其他环境的结论。': 'The information about the environment is incomplete. Conclusions from other environments do not carry over.', '这个环境里还没有独立真人复验通过。': 'No independent person has passed it in this environment yet.', '独立复验还没有覆盖保留样本。': 'No independent review covers a holdout sample yet.',
   '该组合已隔离，重新独立复验通过后才能恢复。': 'This combination is quarantined. It can return only after it passes a new independent review.', '该组合需要先重新复验。': 'This combination needs a new review first.', '这个版本没有登记适用于该任务。': 'This version is not registered for this task.',
+  // One place for each package that is being built, so that two of them never change the same lines: add yours right below your mark. The marks go when all are in.
+  // W1
+  // W2
+  // W3
+  // W4
+  // W5
+  // W6
+  // W7
+  // L2
+  // L3
+  // L4
+  // L5
 }
 const holes = Object.entries(SAYS).filter(([zh]) => zh.includes('{}')).map(([zh, en]) => ({ zh, en, re: new RegExp(`^${zh.split('{}').join('([^]+)')}$`) }))
 /** A sentence of ours that names a person. A name may hold any words and marks, so it is put in rather than looked for. */
