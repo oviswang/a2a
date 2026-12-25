@@ -53,6 +53,25 @@ trusted pages (login, consent, confirm) ── browser session ── core/trust
     or a field that is not described. Only content that people write themselves may be left open, with a description.
 13. **Nothing is pushed to people.** What waits for a person is told once, as a few counts and references (`attention`,
     `packages/domain/attention.ts`), in the answer that opens an organization, and only when there is something to say.
+14. **An agent looks things up by itself only when two people said so.** The person agrees for one connection, on the consent
+    page or on `/connections` (`connections.auto_lookup_at`, null unless agreed), and an owner allows it for the organization
+    (`orgs.auto_suggest`). `suggest_assets` without `explicit:true` needs both, read again at every call. It covers a lookup and
+    registering a use, never content. An organization created under a preview that says so starts with it on; no other
+    organization is switched on by anything but `set_org_controls`. Any client may switch its person's connections off
+    (`stop_automatic_lookup`); on needs the trusted page.
+15. **What agents are told fits the connection and holds nothing a member wrote** (`INSTRUCTIONS` in `apps/service/mcp.ts` and
+    in the Companion). Clients cut long instructions or ignore them, so the tool descriptions say the same on their own.
+
+## Connecting
+
+- The consent page offers a person's organizations, their open invitations, a new organization if they may create one, and
+  none for now. Nothing is chosen in advance unless it is the only possibility. `openConnection` in `packages/domain/connect.ts`
+  joins or creates, writes the connection and marks the request as answered in one transaction, with the functions that
+  `accept_invite` and `create_org` use. If any check fails, none of it happened and the person can choose again.
+- `/connections` lists a person's active clients. Disconnecting there is `revoke_connection`.
+- An empty answer of `suggest_assets` names the task categories in use that the caller may see: at most 20, and only short
+  codes, because a longer one could be a sentence somebody wrote for other people's agents. Case, spaces, hyphens, dots and
+  underscores do not matter when names are compared, and a method for `zh` also fits a request for `zh-CN`.
 
 ## What counts, and what only stays on record
 
