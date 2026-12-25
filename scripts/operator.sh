@@ -26,8 +26,10 @@ if ! node_ready; then
   fi
 fi
 
-out=""
-trap '[ -z "$out" ] || rm -rf "$out"' EXIT
+out="" opened=""
+# However it ends: nothing secret stays here, and nobody is left with a database that is still open to this address.
+bye() { [ -z "$out" ] || rm -rf "$out"; [ -z "$opened" ] || { echo; echo "最后：回到 Render，把刚才加入的 IP 从数据库的网络访问设置里删掉。"; }; }
+trap bye EXIT
 hand_over() { # $1: file, $2: the variable it is for
   echo; echo "✓ 已生成 $2，保存在 $1"
   if command -v cloudshell >/dev/null; then cloudshell download "$1" || echo "  没有弹出下载：先不要输入 ok，把这个界面截图发给帮你部署的人。"; echo "  浏览器会提示下载。打开下载的文件，全选并复制，存进密码管理器，再删掉下载的文件。"
@@ -44,7 +46,7 @@ case "${1:-}" in
   db|upgrade|reviews)
     echo "正在安装依赖……"; npm ci --ignore-scripts --no-audit --no-fund --loglevel=error >/dev/null
     ip=$(curl -4fs -m 10 https://api.ipify.org || true); ip="${ip:+$ip/32}"
-    echo; echo "1. 在 Render 打开数据库 a2a-db，在网络访问设置里加入这个地址：${ip:-没有查到，请先停下}"
+    opened=1; echo; echo "1. 在 Render 打开数据库 a2a-db，在网络访问设置里加入这个地址：${ip:-没有查到，请先停下}"
     echo "2. 复制 External Database URL，粘贴到这里后按回车（屏幕上不会显示）："
     # Ask again after an empty or wrong line: pasting the command often brings an extra line break along.
     url=""; while [ -z "$url" ]; do
@@ -59,17 +61,16 @@ case "${1:-}" in
       console.log(u.href)') || url=""
     done; echo "已收到连接串。"
     export MIGRATE_DATABASE_URL="$url" NODE_NO_WARNINGS=1
-    if [ "$1" = reviews ]; then echo; node scripts/unsupported-approvals.ts; echo; echo "最后：回到 Render，把刚才加入的 IP 从数据库的网络访问设置里删掉。"; exit 0; fi
+    if [ "$1" = reviews ]; then echo; node scripts/unsupported-approvals.ts; exit 0; fi
     echo "正在更新数据库结构……"; node scripts/migrate.ts up
     if node scripts/migrate.ts status | grep -v '^applied '; then echo "还有未完成的迁移，请停下。"; exit 1; fi
     # An upgrade keeps the service's login: making a new one would lock out the running service.
-    if [ "$1" = upgrade ]; then echo; echo "✓ 数据库已经是最新结构，服务不用改连接串。"; echo "最后：回到 Render，把刚才加入的 IP 从数据库的网络访问设置里删掉。"; exit 0; fi
+    if [ "$1" = upgrade ]; then echo; echo "✓ 数据库已经是最新结构，服务不用改连接串。"; exit 0; fi
     out=$(mktemp -d -p "$HOME" a2a-key.XXXXXX)
     # The service reaches the database over Render's private network: the first label of the external host, without TLS parameters.
     node scripts/service-login.ts | node -e '
       const u = new URL(require("node:fs").readFileSync(0, "utf8").trim()); u.hostname = u.hostname.split(".")[0]; u.search = ""; console.log(u.href)' > "$out/DATABASE_URL.txt"
-    hand_over "$out/DATABASE_URL.txt" DATABASE_URL
-    echo; echo "最后：回到 Render，把刚才加入的 IP 从数据库的网络访问设置里删掉。" ;;
+    hand_over "$out/DATABASE_URL.txt" DATABASE_URL ;;
   up|down|left|right|enter|esc)
     # For a phone keyboard without these keys: typed in a second window, pressed in the one Claude Code runs in.
     case "$1" in up) key=Up;; down) key=Down;; left) key=Left;; right) key=Right;; enter) key=Enter;; esc) key=Escape;; esac

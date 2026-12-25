@@ -261,7 +261,13 @@ test('036 changes no record, comes off again, and lets the owner that migrations
     VALUES ('studio','r-own','asset','judgment',1,'s1','judgment@1','user_zhou','human',true,true,'pass','PRIVATE'), ('studio','r-bad','asset','skill',1,'s2','knowledge@1','user_zhou','human',true,true,'pass','PRIVATE')`)
   const rows = () => query(all, `SELECT (SELECT json_agg(r ORDER BY review_id) FROM reviews r) AS reviews, (SELECT json_agg(v ORDER BY asset_id, revision) FROM asset_versions v) AS versions`)
   const before = await rows(), later = (await query(all, 'SELECT name FROM schema_migrations')).filter((r) => r.name >= '036').length
-  await migrate(u.toString(), 'down', later); assert.deepEqual([await rows(), await query(all, `SELECT 1 FROM pg_proc WHERE proname IN ('rubric_fault','outside_scope')`)], [before, []]); await migrate(u.toString(), 'up')
+  await migrate(u.toString(), 'down', later); assert.deepEqual([await rows(), await query(all, `SELECT 1 FROM pg_proc WHERE proname IN ('rubric_faults','outside_scope','open_cases','has_judged')`)], [before, []])
+  // Asked too early, it says what to do first, and the operator's command still reminds of the address that was let in.
+  const bin = mkdtempSync(join(tmpdir(), 'a2a-bin-')); after(() => rmSync(bin, { recursive: true, force: true })); for (const [name, says] of [['npm', ''], ['curl', '203.0.113.5']]) writeFileSync(join(bin, name!), `#!/bin/sh\necho ${says}\n`, { mode: 0o755 })
+  const outside = new URL(u); outside.searchParams.set('sslmode', 'disable')
+  const reviews = () => spawnSync('bash', [at('scripts/operator.sh'), 'reviews'], { encoding: 'utf8', input: `${outside}\n`, env: { ...process.env, PATH: `${bin}:${process.env['PATH']}` } })
+  const early = reviews(); assert.deepEqual([early.status, early.stderr.trim().split('\n').length], [1, 1], early.stderr); assert.match(early.stderr, /先运行 bash scripts\/operator\.sh upgrade.*run bash scripts\/operator\.sh upgrade first/); assert.match(early.stdout, /203\.0\.113\.5[^]*把刚才加入的 IP 从数据库的网络访问设置里删掉。\n$/)
+  await migrate(u.toString(), 'up'); const now = reviews(); assert.equal(now.status, 0, now.stderr); assert.match(now.stdout, /asset:skill@1 {2}not_a_judgment[^]*删掉。\n$/); assert.equal(now.stdout.match(/删掉/g)!.length, 1)
   const { status, stdout, stderr } = spawnSync(process.execPath, [at('scripts/unsupported-approvals.ts')], { encoding: 'utf8', env: { ...process.env, MIGRATE_DATABASE_URL: u.toString() } })
   assert.equal(status, 0, stderr); assert.equal(stdout, 'guild: 0 approvals need a new review\nstudio: 1 approvals need a new review\n  asset:skill@1  not_a_judgment\n'); assert.deepEqual(await rows(), before)
 })
