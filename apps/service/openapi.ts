@@ -14,7 +14,7 @@ export function openapi(ops: readonly Documented[], config: ServiceConfig, alias
   const answer = (data: unknown) => ({ value: { data, request_id: REQUEST_ID } })
   const operation = (op: Documented, body: unknown, id: string) => ({
     operationId: id, summary: op.title, description: op.description,
-    ...(op.write ? { parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/Context' }] } : { parameters: [{ $ref: '#/components/parameters/Context' }] }),
+    ...(op.write && !op.repeatable ? { parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/Context' }] } : { parameters: [{ $ref: '#/components/parameters/Context' }] }),
     requestBody: { required: true, ...json(body, { examples: { request: { value: { input: op.example!.input } }, ...(op.confirm ? { after_approval: { value: { intent_id: confirmationExample['intent_id'] } } } : {}) } }) },
     responses: { 200: { description: 'OK', ...json(resultSchema(op), { examples: { ...(op.confirm ? { confirmation_required: answer(confirmationExample) } : {}), done: answer(op.example!.data) } }) }, ...errorResponses() },
     'x-a2a': { scope: op.scope, allow: op.allow ?? ['member'], needs_person_approval: !op.confirm ? 'never' : op.confirmSometimes ? 'sometimes' : 'always', needs_trusted_session: !!op.sensitive },

@@ -37,7 +37,7 @@ async function runAll(plan: string, e: Env, by: (arm: string, task: string) => R
   for (const task of tasks) for (const arm of ['M0', 'M1', 'M2', 'M3']) for (let repeat = 1; repeat <= repeats; repeat++) await run(plan, e, task, arm, by(arm, task), { repeat })
 }
 const useful = (arm: string) => ({ quality: { M0: 40, M1: 60, M2: 85, M3: 85 }[arm], cost_minor: arm === 'M3' ? 60 : 100 })
-const review = (target: string, e: Env, over: Record<string, unknown> = {}, by: Session = ren) => by.confirmed('record_review', { target, env_id: e.env_id, sample_digest: sha256(`review-${target}`), rubric_ref: 'judgment@1', verdict: 'pass', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'c1', result: 'pass', must_pass: true }], reasons: '新样本逐条核对，没有误报。', ...over })
+const review = (target: string, e: Env, over: Record<string, unknown> = {}, by: Session = ren) => by.confirmed('record_review', { target, env_id: e.env_id, sample_digest: sha256(`review-${target}`), rubric_ref: 'judgment@1', verdict: 'pass', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'c1', result: 'pass' }], reasons: '新样本逐条核对，没有误报。', ...over })
 const promote = (e: Env, over: Record<string, unknown> = {}) => mei.confirmed('set_default', { capability_id: 'subtitle-check', task_scope: TASK, env_id: e.env_id, action: 'promote', to_revision: 1, expected_generation: 0, reason: '独立复验已通过', ...over })
 const decision = (e: Env | '*', disposition: string, plan_id?: string, over: Record<string, unknown> = {}) => mei.call('record_adaptation_decision', { capability: CAP, task_scope: TASK, env_id: e === '*' ? '*' : e.env_id, disposition, reason: '根据对照评测结果', ...(plan_id ? { plan_id } : {}), ...over })
 const pointers = () => w.sql(`SELECT * FROM defaults ORDER BY env_id, task_scope`)
@@ -433,4 +433,41 @@ test('quarantine works at once, only in its environment, even while writes are p
   assert.equal((await status(e)).status, 'suspended')                                                 // recommending again still takes set_default
   assert.equal((await decision(e, 'retest')).state, 'retest')
   await assert.rejects(w.env.db.tx({ user: 'user_mei', org: 'studio' }, (tx) => tx.run(`UPDATE adaptation_decisions SET disposition='keep'`)), /permission denied/)
+})
+
+test('a run without a result says why, counted by reason; a run with a result cannot', async () => {
+  const e = await environment({ model: 'why-none' }), plan = await register([e]), none = { passed: null, quality: null }
+  const { run_id } = await mei.call('reserve_eval_run', slot(plan, e, 't1', 'M2'))
+  await rejects(mei.call('record_eval_run', report(run_id, e, 't1', { no_result_reason: 'timeout' })), 'INVALID')
+  await rejects(mei.call('record_eval_run', report(run_id, e, 't1', { ...none, no_result_reason: 'bored' })), 'INVALID')
+  const said = report(run_id, e, 't1', { ...none, no_result_reason: 'timeout' })
+  await mei.call('record_eval_run', said); assert.equal((await mei.call('record_eval_run', said)).duplicate, true)
+  await rejects(mei.call('record_eval_run', { ...said, no_result_reason: 'refused' }), 'CONFLICT')
+  await run(plan, e, 't2', 'M2', { ...none, no_result_reason: 'refused' }); await run(plan, e, 't3', 'M2', { ...none, no_result_reason: 'missing_credential' }); await run(plan, e, 't4', 'M2', { ...none, no_result_reason: 'env_unknown' }); await run(plan, e, 't5', 'M2', none)
+  const arms = (await mei.call('eval_summary', { plan_id: plan })).environments[0].arms
+  assert.deepEqual([arms[2].no_result, arms[2].no_result_reasons], [5, { timeout: 1, refused: 1, missing_credential: 1, env_unknown: 1, not_stated: 1 }])
+  await assert.rejects(w.sql(`UPDATE eval_runs SET no_result_reason='timeout' WHERE passed`), /check/)
+})
+
+test('inheritance: the capabilities that hold in a new environment over all that were listed, untested ones included', async () => {
+  const e = await environment({ model: 'inherit' }), elsewhere = await environment({ model: 'inherit-other' }), blank = 'capability:subtitle-check@2'
+  const trial = { experiment_id: 'inherit', purpose: 'inheritance', arms: ['target'], rule_version: 'rules@1', observe_from: '2026-12-24T00:00:00Z', observe_until: '2099-01-01T00:00:00Z', synthetic: true, plan: {}, targets: { env_id: e.env_id, capabilities: [`capability:${CAP}`, blank] } }
+  const { targets, ...bare } = trial
+  await rejects(mei.call('register_experiment', bare), 'INVALID'); await rejects(mei.call('register_experiment', { ...trial, purpose: 'reuse' }), 'INVALID')
+  await rejects(mei.call('register_experiment', { ...trial, targets: { ...targets, env_id: 'env_none' } }), 'NOT_FOUND'); await rejects(mei.call('register_experiment', { ...trial, targets: { ...targets, capabilities: ['capability:never@1'] } }), 'NOT_FOUND')
+  await mei.call('register_experiment', trial)
+  await rejects(mei.call('register_experiment', { ...trial, targets: { ...targets, capabilities: [`capability:${CAP}`] } }), 'CONFLICT')      // the list cannot shrink later
+  await rejects(mei.call('register_opportunity', { experiment_id: 'inherit', opportunity_id: '1', arm: 'target', user: 'zhou', sample_alias: 's', task_class: 't', deadline: '2027-01-01T00:00:00Z' }), 'INVALID')
+  await rejects(mei.call('pilot_summary', { experiment_id: 'inherit' }), 'PRECONDITION')
+  const read = async (id = 'inherit') => { const m = await mei.call('learning_metrics', { experiment_id: id }); return [m.passed, m.total, m.rate, m.failed, m.untested] }
+  await review(`capability:${CAP}`, elsewhere)
+  assert.deepEqual(await read(), [0, 2, 0, [], [`capability:${CAP}`, blank]], 'a pass somewhere else says nothing here')
+  await review(`capability:${CAP}`, e)
+  assert.deepEqual(await read(), [1, 2, 0.5, [], [blank]])
+  const { uncertainty } = await mei.call('learning_metrics', { experiment_id: 'inherit' })
+  assert.equal(uncertainty.units, 2); assert.ok(uncertainty.low < 0.5 && uncertainty.high > 0.5)
+  await mei.call('register_experiment', { ...trial, experiment_id: 'inherit-later', observe_from: '2098-01-01T00:00:00Z' })
+  assert.deepEqual((await read('inherit-later')).slice(0, 2), [0, 2], 'a review from before the window is not a new one')
+  await review(blank, e, { verdict: 'fail', reasons: '有误报' })
+  assert.deepEqual(await read(), [1, 2, 0.5, [blank], []])
 })

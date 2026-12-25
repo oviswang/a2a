@@ -1,6 +1,9 @@
 /** Turns recorded runs into per-environment, per-arm results. Pure: takes rows, returns numbers. */
 import { estimate, mean, MIN_UNITS, runMatrix, type Estimate } from './policy.ts'
 
+/** Why a run ended without a result. */
+export const NO_RESULT = ['timeout', 'refused', 'missing_credential', 'env_unknown'] as const
+
 export interface PlanView {
   env_ids: string[]; arms: string[]; tasks: string[]; repeats: number
   /** Pre-registered, in quality units: least useful gain, and largest tolerated loss. */
@@ -11,7 +14,7 @@ export interface PlanView {
 export interface RunRow {
   run_id: string; env_id: string; task: string; arm: string; repeat: number; attempt: number; state: string
   passed: boolean | null; hard_failure: boolean; quality: number | null; minutes: number | null; cost_minor: number | null
-  contaminated: string | null; observed_fingerprint: string | null
+  contaminated: string | null; observed_fingerprint: string | null; no_result_reason?: string | null
 }
 export type Finding = 'better' | 'worse' | 'within_margin' | 'inconclusive'
 export interface Delta {
@@ -24,6 +27,7 @@ export interface Delta {
 }
 export interface ArmResult {
   arm: string; units: number; planned_units: number; repeats: number; recorded_attempts: number; failed_attempts: number; no_result: number; hard_failures: number
+  no_result_reasons: Record<string, number>
   passed_slots: number; missing_slots: number; contaminated_attempts: number; quality_mean: number | null
   /** Null while any attempt's cost is unknown; known_cost_minor is then only a lower bound. */
   cost_minor: number | null; known_cost_minor: number; minutes: number
@@ -111,6 +115,7 @@ export function summarize(plan: PlanView, rows: readonly RunRow[]) {
       return {
         arm, units: new Set(done.map((s) => s.task)).size, planned_units: plan.tasks.length, repeats: plan.repeats,
         recorded_attempts: clean.length, failed_attempts: clean.filter((r) => r.passed !== true).length, no_result: clean.filter((r) => r.passed === null).length,
+        no_result_reasons: Object.fromEntries([...NO_RESULT, 'not_stated'].map((k) => [k, clean.filter((r) => r.passed === null && (r.no_result_reason ?? 'not_stated') === k).length])),
         hard_failures: clean.filter((r) => r.hard_failure).length, passed_slots: done.filter((s) => s.o.passed).length, missing_slots: slots.length - done.length,
         contaminated_attempts: mine.length - clean.length,
         quality_mean: perTask.length && !perTask.includes(null) ? mean(perTask as number[]) : null,

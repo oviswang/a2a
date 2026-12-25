@@ -1,7 +1,7 @@
 {
   "framework": null,
   "installCommand": "",
-  "buildCommand": "node scripts/build-site.ts production dist/site",
+  "buildCommand": "A2A_PUBLIC_MCP_URL=https://api.a2a.fun/mcp node scripts/build-site.ts production dist/site",
   "outputDirectory": "dist/site",
   "headers": [
     {

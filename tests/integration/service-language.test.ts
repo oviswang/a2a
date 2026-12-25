@@ -92,13 +92,26 @@ test('all pages other than the previews are in English, and warn as clearly', as
   const authorize = async (name: string, uri: string, scope = 'a2a a2a:session') => `/oauth/authorize?${new URLSearchParams({ client_id: await s.register(name, uri), redirect_uri: uri, response_type: 'code', scope, code_challenge: 'a'.repeat(43), code_challenge_method: 'S256' })}`
   const LOCAL = 'http://127.0.0.1:33418/callback'
   const consent = await b.open(await authorize('Claude Code', LOCAL))
-  for (const part of ['Allow this client to connect to A2A.FUN?', 'If you did not just start this connection, refuse it.', 'This computer (127.0.0.1:33418)', 'Choose separately for each session', 'read the restricted assets that you may see, and run sensitive operations', 'Always use: Demo studio', 'It cannot see restricted assets or run sensitive operations.', 'runs only after you confirm it on a secure page', '>Allow connection<', '>Refuse<']) assert.ok(english(consent).includes(part), part)
+  for (const part of ['Allow this client to connect to A2A.FUN?', 'If you did not just start this connection, refuse it.', 'This computer (127.0.0.1:33418)', 'Choose separately for each session', 'read the restricted assets that you may see, and run sensitive operations', 'Always use: Demo studio', 'It cannot see restricted assets or run sensitive operations such as inviting members.', 'runs only after you confirm it on a secure page', '>Allow connection<', '>Refuse<']) assert.ok(english(consent).includes(part), part)
   assert.match(english(await b.submit(consent, { decision: 'approve' })), /Choose which organization this connection uses/)
   assert.equal(new URL((await b.submit(consent, { decision: 'approve', choice: 'session' })).url).origin, 'http://127.0.0.1:33418')
   english(await b.submit(consent, { decision: 'approve', choice: 'none', csrf: 'x' }))
   english(await b.open('/consent/unknown'))
   assert.match((await b.open(await authorize('', 'https://client.test/cb'))).text, /未命名客户端 \(a client that gives no name is listed like this\)/)
   for (const bad of ['/oauth/authorize?client_id=none', '/oauth/authorize?client_id=%00', '/oauth/authorize?response_mode=form_post']) assert.match(english(await b.open(bad)), /could not be completed/)
+
+  // Joining and creating on the same page, what automatic lookup sends, and one's own connections.
+  const asks = await (await w.session('mei', 'codex', 'studio')).confirmed('invite_member', { email: 'pat@demo.invalid', permissions: ['maintainer'] }); await w.person('pat')
+  const pat = await reader('pat'), first = await pat.open(await authorize('Claude Code', LOCAL))
+  for (const part of ['Accept the invitation: join this organization and always use it', '<dt>Organization</dt><dd><strong>Demo studio</strong></dd><dt>Invited by</dt><dd>mei</dd><dt>Verified address</dt><dd>mei@demo.invalid</dd><dt>Your permissions</dt><dd>Member, Maintainer</dd><dt>Expires</dt><dd>27 Dec 2026, 16:00', 'It has no effect until an owner switches it on.', 'Create a new organization and always use it', 'You cannot invite members with this connection.', 'Name of the new organization', 'Members may let their agents look up the organization’s approved methods automatically', 'Look up this organization’s methods automatically while working', 'You agree once, and it lasts until you switch it off', 'conversations, files and code. Before content goes to the organization, you still see it and confirm it every time.', 'Stop looking things up by yourself'])
+    assert.ok(english(first).replaceAll('&#39;', '’').includes(part), part)
+  for (const fields of [{ choice: 'new' }, { choice: 'none', org_name: 'Two answers' }, { choice: 'invite:missing' }] as Record<string, string>[]) assert.match(english(await pat.submit(first, { decision: 'approve', ...fields })), /Nothing was authorized, and no organization was joined or created\. Choose again below\./)
+  await w.sql(`UPDATE invitations SET status='revoked' WHERE invitation_id=$1`, [asks.invitation_id]); assert.match(english(await pat.submit(first, { decision: 'approve', choice: `invite:${asks.invitation_id}` })), /This invitation was withdrawn/)
+  assert.match(english(await pat.open('/connections')), /No client is connected to your account now/); await pat.submit(first, { decision: 'approve', choice: 'new', org_name: 'Pat Org', auto_lookup: 'yes' })
+  assert.match(english(await pat.open('/connections')), /My connections.*Pat Org.*On, agreed 24 December 2026<.*Switch automatic lookup off.*Disconnect….*needs a new authorization.*Yes, disconnect.*What is not sent.*My organizations.*Automatic lookup by members<\/dt><dd>Allowed.*Switch off for the organization/s)
+  assert.match(english(await b.open('/connections')), /Chosen separately for each session.*Off<.*Switch automatic lookup on/s); english(await b.submit(await b.open('/connections'), { change: 'x' }))
+  await w.sql(`UPDATE connections SET auto_lookup_at=$1 WHERE user_id='user_lin'`, [w.clock]); const agreed = await w.connect('lin', 'other', { autoLookup: true }), ticket = (await agreed.call('select_org', { org_id: 'studio', challenge: 'A'.repeat(43) })).binding_id
+  assert.match(english(await b.open(`/bind/${ticket}`)), /You allowed this client to look things up automatically/)
 
   const lin = await w.connect('lin', 'other'), bind = async () => `/bind/${(await lin.call('select_org', { org_id: 'studio', challenge: 'A'.repeat(43) })).binding_id}`, one = await bind()
   const page = await b.open(one)
@@ -136,7 +149,8 @@ test('all pages other than the previews are in English, and warn as clearly', as
 })
 
 test('an error without a translation keeps its own words after the meaning of its code', () => {
-  assert.equal(problem('QUOTA', '每人最多创建 5 个组织，你已达到上限。'), 'A limit was reached. 每人最多创建 5 个组织，你已达到上限。')
+  assert.equal(problem('QUOTA', '组织的存储额度已用完，暂时不能新增内容。读取不受影响。'), 'A limit was reached. 组织的存储额度已用完，暂时不能新增内容。读取不受影响。')
+  assert.equal(problem('QUOTA', '每人最多创建 5 个组织，你已达到上限。'), 'Each person can create at most 5 organizations, and you have reached that limit.')
   assert.equal(problem('NOT_FOUND', 'constructor'), 'This was not found, or you do not have access to it. constructor')
 })
 
@@ -168,8 +182,9 @@ test('the confirm page of every operation is in English, and neither preview nor
     await look(mei, 'invite_member', { email: 'new@demo.invalid', permissions: ['maintainer'] }, 'Invite a member', '<dt>Valid for (hours)</dt><dd>72</dd>', '<li>Maintainer</li>', 'No message is sent.')
     await look(mei, 'set_member_permissions', { user_id: 'user_lin', permissions: ['owner'] }, 'Current permissions', 'New permissions', 'sessions in this organization will end')
     await look(mei, 'remove_member', { user_id: 'user_zhou' }, '<dt>Member to remove</dt><dd>zhou</dd>', 'ends at once. Versions already accepted are kept. What they have already read, copied or downloaded cannot be recalled.')
+    await look(lin, 'leave_org', { org_id: 'studio' }, 'Leave an organization', 'Versions you can download first', '<dt>Version</dt><dd>skill@1</dd>', 'Your access to this organization ends at once. Versions already accepted are kept. What you', 'After you leave you cannot')
     await mei.call('set_org_controls', { exports_paused: true })
-    await look(mei, 'set_org_controls', { exports_paused: false, auto_suggest: true }, 'Pause exports: on', 'Pause exports: off', 'Suggest assets automatically: on', 'Takes effect as soon as you confirm.')
+    await look(mei, 'set_org_controls', { exports_paused: false, auto_suggest: true }, 'Pause exports: on', 'Pause exports: off', 'Automatic lookup by members: on', 'Takes effect as soon as you confirm.')
     await go(mei, 'set_org_controls', { exports_paused: false, auto_archive: true }, 'still waiting will be archived automatically too')
     for (const backups of ['delete_with_content', 'expire_normally']) await look(mei, 'request_org_closure', { keep_days: 30, backups }, 'Nothing is deleted right after you confirm.', 'the service operator deletes the content and the backups', '<li>Unused invitations</li>')
     await go(mei, 'manage_license', { action: 'create', license_id: 'new-license', label: 'Teaching', purposes: ['internal_review', 'teaching'], can_read: true, can_modify: true, valid_until: '2027-06-01T00:00:00Z' }, 'Create a license', '<dd>Added: Teaching</dd>', '<li>Internal review</li><li>teaching</li>', '<dt>Reading allowed</dt><dd>Added: Yes</dd>', 'Added: 1 Jun 2027, 08:00 (UTC+8, Singapore time)')
@@ -181,19 +196,20 @@ test('the confirm page of every operation is in English, and neither preview nor
     await look(lin, 'prepare_share', inEnglish('skill'), 'Submit a proposal', '<dt>Purpose</dt><dd>Share</dd>', '<dt>Type</dt><dd>Skill</dd>', 'Everyone in the organization', 'You and the maintainers', 'All of it is new. It is listed below.', '<code>{"type":"boolean"}</code>', '<li>Chinese</li>')
     await look(lin, 'prepare_share', { ...inEnglish('knowledge'), audience: 'restricted', reader_ids: ['user_zhou'], reviewer_id: 'user_ana' }, 'Only people who were given access', '<li>zhou</li>', '<dd>You and ana</dd>', '<dt>Scope</dt><dd>org</dd>', '10 Dec 2026, 00:00 (UTC+8, Singapore time)')
     await look(lin, 'prepare_share', { ...inEnglish('skill'), title: 'Unfinished', details: {}, origin: undefined, reviewer_id: 'user_ana' }, 'More details · Template version: not filled in', 'You, ana and the maintainers', 'Incomplete. It must be completed before review', 'We cannot verify which organization the content comes from')
-    await look(zhou, 'propose_change', { baseline_ref: 'skill@1', title: 'Better check', payload: inEnglish('skill').payload, details: complete.skill.details, counterexample: { input: '[0,1000) and [1000,1800)', expected: 'none', observed: 'overlap' }, expected_change: 'touching is fine', regression_refs: ['failure@1'], rollback_ref: 'skill@1', origin: { org_id: 'studio' } },
-      '<dt>Purpose</dt><dd>Change</dd>', '<dt>Observed</dt><dd>overlap</dd>', ' changes to Better check', '<dt>Regression samples</dt>', '<dt>Roll back to</dt><dd>skill@1</dd>')
+    await look(zhou, 'propose_change', { baseline_ref: 'skill@1', title: 'Better check', payload: inEnglish('skill').payload, details: complete.skill.details, counterexample: { input: '[0,1000) and [1000,1800)', expected: 'none', observed: 'overlap' }, expected_change: 'touching is fine', regression_refs: ['failure@1'], rollback_ref: 'skill@1', rollback_when: 'two false alarms in a week', origin: { org_id: 'studio' } },
+      '<dt>Purpose</dt><dd>Change</dd>', '<dt>Observed</dt><dd>overlap</dd>', ' changes to Better check', '<dt>Regression samples</dt>', '<dt>Roll back to</dt><dd>skill@1</dd>', '<dt>When to roll back</dt><dd>two false alarms in a week</dd>')
 
     // Reviews and recommendations, with an environment whose client did not say its version.
     for (const [id, version] of [['env-a', '1.0'], ['env-b', null]]) await w.sql(`INSERT INTO environments(org_id,env_id,provider,model,model_revision,client,client_version,tools_digest,config_digest,confidence,fingerprint,reported_by) VALUES ('studio',$1,'p','m','r1','claude_code',$2,'t','c','reported',$1,'user_mei')`, [id, version])
     await look(mei, 'verify_environment', { env_id: 'env-a', evidence: { method: 'Compared with the about page', evidence_ref: 'check-7' } }, 'Verify a model environment', 'Compared with the about page')
-    const CAP = 'capability:subtitle-check', opinion = { target: `${CAP}@2`, baseline_rev: 1, env_id: 'env-a', sample_digest: 'one', rubric_ref: 'judgment@1', verdict: 'pass', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'c1', result: 'pass', must_pass: true, expected: false, note: 'not given' }], reasons: 'Looks right.' }
+    const CAP = 'capability:subtitle-check', opinion = { target: `${CAP}@2`, baseline_rev: 1, env_id: 'env-a', sample_digest: 'one', rubric_ref: 'judgment@1', verdict: 'pass', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'c1', result: 'pass', must_pass: false, expected: false, note: 'not given' }], reasons: 'Looks right.' }
     await look(ana, 'record_review', { ...opinion, env_id: 'env-b' }, 'p m r1 · claude_code version unknown (reported by the client)'); await look(ana, 'record_review', { ...opinion, env_id: undefined }, 'Not specified. It counts for every environment')
     await look(ana, 'record_review', { ...opinion, hard_failure: true, verdict: 'fail' }, 'this version stops being recommended. This cannot be undone. The only way on is to submit a new version.', '<dt>A case that must pass has failed</dt><dd>Yes</dd>')
     await look(lin, 'record_review', opinion, 'You took part in this version, so your opinion is for reference only.'); await look(ana, 'record_review', { ...opinion, reviewer_kind: 'model' }, 'Supporting opinion from a model', 'It cannot replace an independent review by a person.')
     await go(ana, 'record_review', opinion, 'Review by a person', '<dt>Conclusion</dt><dd>Pass</dd>', '<dt>Expected</dt><dd>false</dd>', '<dt>Note</dt><dd>not given</dd>', 'By confirming you state that you made this judgment yourself.', '<dt>Counts as an independent review</dt><dd>Yes</dd>')
     const cap = { capability_id: 'subtitle-check', task_scope: 'subtitle_check', env_id: 'env-a', reason: 'Fewer false alarms.' }
-    const first = await look(mei, 'set_default', { ...cap, action: 'promote', to_revision: 2, expected_generation: 0 }, '<dt>Action</dt><dd>Recommend</dd>', '<dt>Recommended now</dt><dd>None</dd>', 'Set for the first time', 'Assets approved along with it')
+    const first = await look(mei, 'set_default', { ...cap, action: 'promote', to_revision: 2, expected_generation: 0 }, '<dt>Action</dt><dd>Recommend</dd>', '<dt>Recommended now</dt><dd>None</dd>', 'Set for the first time', 'Assets approved along with it', '<dt>Review again on</dt><dd>Not set</dd>', 'Counterexample failure@1 is linked to it.')
+    await look(mei, 'set_default', { ...cap, action: 'promote', to_revision: 2, expected_generation: 0, revalidate_at: '2027-06-01T00:00:00Z' }, '<dt>Review again on</dt><dd>1 Jun 2027, 08:00 (UTC+8, Singapore time)</dd>')
     await mei.approve(first.intent_id); await mei.call('set_default', {}, { intentId: first.intent_id })
     const publish = async (form: 'full' | 'compact') => {
       const input = { capability: 'subtitle-check@2', form, template: form === 'full' ? 'Check that both spans are valid. Then compare them. Touching is not overlapping.' : 'Check the spans.', env_ids: ['env-a'] }
@@ -208,9 +224,11 @@ test('the confirm page of every operation is in English, and neither preview nor
 
     const two = { ...opinion, baseline_rev: undefined, env_id: undefined }, made = await go(lin, 'prepare_share', { ...inEnglish('skill'), title: 'Another check' })
     const { ref } = await mei.call('resolve_submission', { submission_id: made.submission_id, expected_version: 1, decision: 'accept', reason: 'Complete' })
-    await go(ana, 'record_review', { ...two, target: `asset:${ref}` }); await look(mei, 'approve_version', { ref, reason: 'Reviewed' }, 'Approve an asset version', 'After approval, colleagues who may see it can find and read it. No recommendation changes.')
+    await go(ana, 'record_review', { ...two, target: `asset:${ref}` }, '<dt>Who can read the reasons</dt><dd>Maintainers, other reviewers and the author of this version. The author does not see your name.</dd>'); await look(mei, 'approve_version', { ref, reason: 'Reviewed' }, 'Approve an asset version', 'After approval, colleagues who may see it can find and read it. No recommendation changes.')
+    await look(mei, 'approve_version', { ref: 'skill@1', reason: 'Look again', revalidate_at: '2027-06-01T00:00:00Z' }, 'Only the date of the next review changes.', '<dt>Date until now</dt><dd>Not set</dd>')
     await go(bo, 'record_review', { ...two, target: `asset:${ref}`, verdict: 'fail', cases: [{ id: 'c1', result: 'fail' }] })
-    await w.join('cy', 'studio', ['member', 'maintainer']); await look(await at('cy'), 'adjudicate', { target: `asset:${ref}`, sample_digest: 'one', verdict: 'pass', reasons: 'The first is better founded.' }, 'Your ruling', 'Not specified. See each opinion', '<dd>Fail</dd>', 'The opinions of both sides are kept.')
+    await w.join('cy', 'studio', ['member', 'maintainer']); await look(await at('cy'), 'adjudicate', { target: `asset:${ref}`, sample_digest: 'one', verdict: 'pass', reasons: 'The first is better founded.' }, 'Your ruling', 'Not specified. See each opinion', '<dd>Fail</dd>', 'The opinions of both sides are kept.', 'Cases with different results', '<dt>Criteria used</dt>', 'What each side found')
+    await go(mei, 'mark_sample_leaked', { sample_digest: 'one', reason: 'Posted in a chat' }, 'Mark a review sample as leaked', '<dt>Independent reviews that stop counting</dt><dd>4</dd>', 'need a new review on a new sample', 'This cannot be undone.')
 
     await look(mei, 'create_connector', { ...GRANT, fields: [...FIELDS, 'rework_minutes'], projects: { status: 'org', 'a.b': 'title' }, purpose: 'change' }, '<dt>status</dt><dd>org</dd>', '<dt>a.b</dt><dd>title</dd>', '<dt>Purpose</dt><dd>change</dd>', '<li>Minutes of rework</li>', '<li>Chat content</li><li>Drafts</li><li>File paths</li><li>Member activity</li>')
     const c = await connect(w, mei, { purpose: 'Accepted deliveries' }), file = await mei.call('import_preview', { connector_id: c.id, format: 'csv', content: `${FIELDS.join()}\ni-1,story,d-1,1,1,accepted,r-1\ni-2,other,d-2,1,1,accepted,r-1\n` })
@@ -336,7 +354,7 @@ test('every operation, and every Chinese text that a preview is built from, has 
   const found = new Map<string, string>(), roots: string[] = []
   for (const f of files) for (const [name, t] of source(f).defs) if (t.some((x, i) => (x.text === 'confirm' && t[i + 1]?.text === ':' && t[i + 2]?.kind === 'word') || (x.text === 'openConfirmation' && t[i + 1]?.text === '('))) { roots.push(name); texts(f, name, found) }
   assert.ok(roots.length >= allOps.filter((o) => o.confirm).length, roots.join())
-  for (const sample of ['操作', '默认许可', '首次设置', '必要资料 {} 不可用。', '你、{}和维护人', '（已暂停）', '双方意见都会保留。', '客户端自报', '自动提示资料']) assert.ok(found.has(sample), `the reader no longer finds ${sample}`)
+  for (const sample of ['操作', '默认许可', '首次设置', '必要资料 {} 不可用。', '你、{}和维护人', '（已暂停）', '双方意见都会保留。', '客户端自报', '成员自动查找']) assert.ok(found.has(sample), `the reader no longer finds ${sample}`)
   // Said when an approval is refused, never shown in a preview.
   for (const refusal of ['它依赖的资料还没有批准，请先处理那些资料。', '还没有独立真人复验通过。']) assert.ok(found.delete(refusal), refusal)
   const done = (zh: string) => heading(zh, LABELS[zh] ?? zh) !== zh && !HAN.test(heading(zh, LABELS[zh] ?? zh)) || !HAN.test(say(zh)) || !HAN.test(say(`{}${zh}`).replace('{}', '')) || zh === '你没有权限查看标题'
@@ -349,6 +367,7 @@ test('every refusal that these pages can show has an English one', () => {
   const missing: string[] = []
   const read = (file: string, only?: string[]) => { for (const [name, t] of source(file).defs) if (!only || only.includes(name)) for (let i = 0; i < t.length; i++) if (['fail', 'AppError', 'HttpError', 'refuse'].includes(t[i]!.text) && t[i + 1]?.text === '(') for (let j = i; j < end(t, i + 2, false); j++) if (/\p{Script=Han}/u.test(t[j]!.text) && HAN.test(problem('INVALID', t[j]!.text))) missing.push(t[j]!.text) }
   for (const f of ['login', 'web', 'oauth', 'respond', 'app']) read(`apps/service/${f}.ts`)
+  read('packages/domain/connect.ts'); read('packages/domain/ops/identity.ts', ['alreadyCreated', 'mayCreate', 'checkNewOrg', 'makeOrg', 'answerInvite', 'join', 'ownConnection', 'endConnection', 'stopLookup'])
   read('packages/domain/core/trusted.ts'); read('packages/domain/core/errors.ts'); read('packages/domain/downloads.ts'); read('packages/domain/receipts.ts', ['revealConnectorSecret', 'signingKey'])
   assert.deepEqual(missing, [])
   assert.doesNotMatch(problem('UNAVAILABLE', /OWNERS_ONLY = '([^']+)'/.exec(readFileSync(`${ROOT}packages/domain/core/execute.ts`, 'utf8'))![1]!), HAN)

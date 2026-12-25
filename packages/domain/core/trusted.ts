@@ -6,6 +6,7 @@ import type { Env } from './types.ts'
 import { fail, notFound } from './errors.ts'
 import type { Tx, Row } from './db.ts'
 import { OWNERS_ONLY } from './execute.ts'
+import { sameName, tail } from './util.ts'
 
 export type Decision = 'approve' | 'deny'
 
@@ -13,15 +14,19 @@ export type Decision = 'approve' | 'deny'
 const shutOut = async (tx: Tx, userId: string, orgId: string | null): Promise<boolean> => !!orgId && !!await tx.one(
   `SELECT 1 FROM orgs o WHERE o.id=$1 AND o.access_paused AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.org_id=o.id AND m.user_id=$2 AND m.status='active' AND 'owner'=ANY(m.permissions))`, [orgId, userId])
 
+/** An organization's name as this person can tell it apart: anybody may found another one with the same name and invite them. */
+const nameOf = async (tx: Tx, userId: string, id: string, name: string): Promise<string> => (
+  (await tx.rows(`SELECT o.id, o.name FROM memberships m JOIN orgs o ON o.id=m.org_id WHERE m.user_id=$1 AND m.status='active'`, [userId])).some((o) => o['id'] !== id && sameName(o['name'], name)) ? `${name}（${tail(id)}）` : name)
+
 export async function viewConfirmation(env: Env, userId: string, id: string) {
   return env.db.tx({ user: userId }, async (tx) => {
-    const c = await tx.one('SELECT id, org_id, action, preview, digest, status, expires_at, connection_id, rights_epoch FROM confirmations WHERE id=$1', [id])
+    const c = await tx.one(`SELECT id, org_id, action, preview, digest, status, expires_at, connection_id, rights_epoch, coalesce(org_id, CASE action WHEN 'leave_org' THEN payload->>'org_id' END) AS about FROM confirmations WHERE id=$1`, [id])
     if (!c) return notFound()
     const conn = await tx.one('SELECT client_kind FROM connections WHERE id=$1', [c['connection_id']])
     const org = c['org_id'] ? await tx.one('SELECT name, rights_epoch FROM orgs WHERE id=$1', [c['org_id']]) : undefined
     // Rights narrowed since the preview was made: it may show what this person can no longer read.
-    const stale = !!c['org_id'] && c['rights_epoch'] !== org?.['rights_epoch'], paused = await shutOut(tx, userId, c['org_id'])
-    return { id, action: c['action'] as string, org: (org?.['name'] ?? null) as string | null, client: conn?.['client_kind'] as string,
+    const stale = !!c['org_id'] && c['rights_epoch'] !== org?.['rights_epoch'], paused = await shutOut(tx, userId, c['about'])
+    return { id, action: c['action'] as string, org: org ? await nameOf(tx, userId, c['org_id'], org['name']) : null, client: conn?.['client_kind'] as string,
       stale, paused, preview: stale || paused ? null : c['preview'] as Record<string, unknown> | null, digest: c['digest'] as string, status: c['status'] as string, expiresAt: c['expires_at'] as Date }
   })
 }
@@ -49,9 +54,9 @@ export async function viewBinding(env: Env, userId: string, id: string) {
     const b = await tx.one('SELECT * FROM context_intents WHERE id=$1', [id])
     if (!b) return notFound()
     const org = await tx.one('SELECT name FROM orgs WHERE id=$1', [b['org_id']])
-    const conn = await tx.one('SELECT client_kind FROM connections WHERE id=$1', [b['connection_id']])
+    const conn = await tx.one('SELECT client_kind, auto_lookup_at FROM connections WHERE id=$1', [b['connection_id']])
     if (!org) return notFound()
-    return { id, org: org['name'] as string, client: conn?.['client_kind'] as string, status: b['status'] as string, expiresAt: b['expires_at'] as Date }
+    return { id, org: await nameOf(tx, userId, b['org_id'], org['name']), client: conn?.['client_kind'] as string, autoLookup: !!conn?.['auto_lookup_at'], status: b['status'] as string, expiresAt: b['expires_at'] as Date }
   })
 }
 
@@ -67,7 +72,7 @@ export async function decideBinding(env: Env, userId: string, id: string, decisi
   })
 }
 
-/** Organizations this person may pick on the consent page. */
+/** The organizations this person belongs to. */
 export const listOwnOrgs = (env: Env, userId: string): Promise<Row[]> => env.db.tx({ user: userId }, (tx) =>
   tx.rows(`SELECT o.id, o.name FROM memberships m JOIN orgs o ON o.id=m.org_id WHERE m.user_id=$1 AND m.status='active' ORDER BY o.name, o.id`, [userId]))
 

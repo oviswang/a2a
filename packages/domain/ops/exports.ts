@@ -44,7 +44,7 @@ async function present(ctx: Ctx, x: Row) {
 export const exportOps: Op[] = [
   defineOp<Request, unknown>({
     name: 'request_export', title: '导出组织资料',
-    description: 'Owners only. Use when the owner asks to take the organization\'s permitted material out as one offline package. The first call returns a preview: how many versions by type, feedback, reviews and batches are included, how many items are left out by reason, and whether business figures can be recomputed. After the owner approves on the trusted page, repeat with intent_id to queue the build, then poll export_status. The preview lists counts only and never names what is left out. Anything added after the preview is not in the package; if business figures changed meanwhile, preview again. Queued does not mean the package exists or may still be downloaded.',
+    description: 'Owners only. Use when the owner asks to take the organization\'s permitted material out as one offline package. The first call returns a preview: how many versions by type, capabilities, delivery forms, feedback, reviews, recorded human checks and batches are included, how many items are left out by reason, and whether business figures can be recomputed. After the owner approves on the trusted page, repeat with intent_id to queue the build, then poll export_status. The preview lists counts only and never names what is left out. Anything added after the preview is not in the package; if business figures changed meanwhile, preview again. Queued does not mean the package exists or may still be downloaded.',
     input: { type: 'object', additionalProperties: false, properties: { scope: { anyOf: [{ const: 'all' }, { type: 'object', additionalProperties: false, properties: {
       kinds: { type: 'array', minItems: 1, uniqueItems: true, items: { enum: KINDS }, description: 'Only these asset types.' },
       exclude: { type: 'array', maxItems: 500, uniqueItems: true, items: { type: 'string', pattern: '^[a-z0-9][a-z0-9._-]{0,79}@[1-9][0-9]{0,8}$' }, description: 'Exact versions to leave out, such as skill@1.' } } }], description: 'Default "all": everything the organization may export.' } } },
@@ -52,7 +52,7 @@ export const exportOps: Op[] = [
     confirm: async (ctx, input) => {
       const { counts, frozen, problems } = await plan(ctx, input)
       input.shown = frozen
-      return { preview: { scope: frozen.scope, included: { versions: counts.versions, by_kind: counts.by_kind, capabilities: counts.capabilities, feedback: counts.feedback, reviews: counts.reviews, batches: counts.batches }, excluded: counts.excluded, withheld_batches: counts.withheld_batches,
+      return { preview: { scope: frozen.scope, included: { versions: counts.versions, by_kind: counts.by_kind, capabilities: counts.capabilities, deliveries: counts.deliveries, feedback: counts.feedback, reviews: counts.reviews, checkpoints: counts.checkpoints, batches: counts.batches }, excluded: counts.excluded, withheld_batches: counts.withheld_batches,
         evidence_status: counts.evidence_status, content_problems: problems.length, available_hours: ctx.env.ttl.exportHours } }
     },
     handler: async (ctx, input) => {
@@ -135,8 +135,8 @@ async function build({ env, tx, org, now, key: id }: Job): Promise<void> {
   const f: Frozen = x['frozen']
   const versions = await loadVersions(tx, x['requested_by'], now, x['versions'])
   const notes = await loadNotes(tx, org, new Set([...x['versions'], ...f.capabilities.map((c) => `${c.id}@${c.revision}`)]), f)
-  const rows = [...notes.feedback, ...notes.reviews].map((n) => n['row'] as Row)
-  if (versions.length !== f.versions.length || rows.length !== f.feedback.length + f.reviews.length) return stop('failed', 'snapshot_incomplete')
+  const rows = [...notes.feedback, ...notes.reviews, ...notes.checkpoints].map((n) => n['row'] as Row)
+  if (versions.length !== f.versions.length || rows.length !== f.feedback.length + f.reviews.length + (f.checkpoints ?? []).length) return stop('failed', 'snapshot_incomplete')
   const problems = await contentProblems(tx, contentRows(versions, f, rows))
   if (problems.length) {
     await endExport(tx, id, 'blocked', 'content_check_failed', problems as unknown as Json)

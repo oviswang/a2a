@@ -171,7 +171,7 @@ test('binding page: approve and deny, for the right person only', async () => {
 
 test('sign-in goes through a real OpenID provider with state, nonce and PKCE; an unverified email is not kept', async (t) => {
   // A second, separate oidc-provider plays the company login service. Its login form is skipped: the test names the person.
-  let subject = 'emp-1', verified = true
+  let subject = 'emp-1', verified = true, name = '林工'
   const server = createServer((req, res) => handler(req, res)); let handler: Parameters<typeof createServer>[1] & {} = () => {}
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done)); t.after(() => { server.closeAllConnections(); server.close() })
   const issuer = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
@@ -179,7 +179,7 @@ test('sign-in goes through a real OpenID provider with state, nonce and PKCE; an
   const idp = new Provider(issuer, {
     clients: [{ client_id: 'a2a', client_secret: 'upstream-secret-for-tests-only-0001', redirect_uris: [`${svc.origin}/login/callback`] }], jwks: devJwks() as never, cookies: { keys: ['idp'] },
     claims: { openid: ['sub', 'email', 'email_verified', 'name'], email: ['email'], profile: ['name'] }, scopes: ['openid', 'profile', 'email'], conformIdTokenClaims: false,
-    findAccount: (_c, id) => ({ accountId: id, claims: () => ({ sub: id, email: 'Boss@Corp.test', email_verified: verified, name: '林工' }) }),
+    findAccount: (_c, id) => ({ accountId: id, claims: () => ({ sub: id, email: 'Boss@Corp.test', email_verified: verified, name }) }),
     interactions: { url: (_c, i) => `/act/${i.uid}` }, features: { devInteractions: { enabled: false } },
   })
   const app = idp.callback()
@@ -206,6 +206,10 @@ test('sign-in goes through a real OpenID provider with state, nonce and PKCE; an
   const other = new Browser(svc.origin), wrong = new URL(await signIn(other)); wrong.searchParams.set('state', 'forged')
   assert.equal((await other.open(wrong.href)).status, 401)
   assert.match((await other.open('/signed-in')).url, new RegExp(issuer))      // still signed out
+
+  // A name is shown to other people, so nothing invisible in it is kept, and it stays whole when it is cut.
+  subject = 'emp-9'; name = ` 林\u202e工\u2028 \u200b(已认证)${'😀'.repeat(60)}`; const named = new Browser(svc.origin); await named.open(await signIn(named))
+  assert.equal((await w.sql(`SELECT alias FROM users WHERE subject='emp-9'`))[0].alias, `林工 (已认证)${'😀'.repeat(52)}`); await w.sql(`DELETE FROM users WHERE subject='emp-9'`).catch(() => w.sql(`UPDATE users SET issuer='x' WHERE subject='emp-9'`))
 
   // Same email, different subject: a different account, never merged. Unverified: not stored at all.
   subject = 'emp-2'; verified = false

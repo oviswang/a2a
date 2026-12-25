@@ -21,6 +21,7 @@
 git clone https://github.com/oviswang/a2a.git && cd a2a
 bash scripts/operator.sh keys     # 得到 OAUTH_JWKS
 bash scripts/operator.sh db       # 建表，得到服务用的 DATABASE_URL
+bash scripts/operator.sh upgrade  # 发布新版服务之前，更新数据库结构
 bash scripts/operator.sh claude   # 启动带个人端的 Claude Code，用来导出、邀请成员
 ```
 
@@ -49,7 +50,7 @@ bash scripts/operator.sh claude   # 启动带个人端的 Claude Code，用来�
 - `closed`：谁都不能创建，只能受邀加入。
 - 名单：用逗号分开的邮箱或整个域名，例如 `mei@公司域名,公司域名`。只核对登录服务验证过的邮箱。不要填公共邮箱的域名，那等于对所有人开放。
 
-首次上线建议先填运营者和试点负责人的邮箱。每人最多创建 `MAX_ORGS_PER_PERSON` 个组织，默认 5 个。`ORG_STORAGE_MB` 按组织计算，所以没有这个上限，一个人可以靠多建组织绕过它。改了以后要重新部署，已有的组织不受影响。
+试运行时先填运营者和试点负责人的邮箱，对外开放时改成 `open`。每人最多创建 `MAX_ORGS_PER_PERSON` 个组织，默认 5 个。`ORG_STORAGE_MB` 按组织计算，所以没有这个上限，一个人可以靠多建组织绕过它。改了以后要重新部署，已有的组织不受影响。
 
 ## 二、登录服务和对象存储
 
@@ -94,10 +95,7 @@ bash scripts/operator.sh claude   # 启动带个人端的 Claude Code，用来�
 
 ## 四、发布后检查
 
-全部通过之前，不要在官网开放接入。官网要同时满足两项才显示连接地址：
-
-- 在 Vercel 设置 `A2A_PUBLIC_MCP_URL=https://api.a2a.fun/mcp`。
-- 在 `site/clients.json` 里，把**真人实测过**的客户端改为 `"status": "available"`，并在 `evidence` 填写 `reports/` 下的实测记录。没有记录时构建会失败。只设置地址而不改这里，页面仍显示“待验证”。
+官网显示的连接地址来自 `vercel.json` 里构建命令的 `A2A_PUBLIC_MCP_URL`（现为 `https://api.a2a.fun/mcp`）。地址是占位内容、本机地址，或者某个客户端没有官方接入文档时，构建会失败。更换服务地址后，先通过下面的检查，再改这个值。
 
 | 检查 | 应看到 |
 |---|---|
@@ -129,8 +127,39 @@ bash scripts/check-limits.sh
 
 1. `make test` 和 `make acceptance` 通过。
 2. 先做一次备份（见下一节）。
-3. 如有新迁移，用主人的连接串运行 `migrate.ts up`，步骤同上。旧版服务会继续在新结构上运行，所以迁移要兼容上一版。
+3. 如有新迁移，先更新数据库结构：`bash scripts/operator.sh upgrade`，或用主人的连接串运行 `migrate.ts up`。服务的登录名和连接串不变，不要重新运行 `operator.sh db`，它会换掉服务的密码。旧版服务会继续在新结构上运行，所以迁移要兼容上一版。
 4. 手动触发部署，再做第四节的检查。
+
+从 022 升级到 035 不改动任何内容和许可，旧资料照常可读可用，只有下面几点不同。请先告诉各组织的所有者：
+
+- 资源登记的授权依据如果是本组织一份已撤销或已过期的许可，运行迁移后，这项资源和依赖它的内容会立即停用。
+- 一个版本有更新的已批准版本，而新版后来被停用时，旧版不再自动推荐，除非维护人推荐的就是旧版，或者重新确认了旧版。
+- 资源以及需要它的内容，只能用于资源登记的允许用途和它的授权依据都允许的用途。以前只看内容本身的许可。
+- 开始日期还没到的规则（知识），以及需要它的内容，到那一天才能使用。以前批准后就能用。
+- 没有通过独立复验、或有未关闭严重问题的单份资料，不能再登记采用，正在使用的任务会收到停用提示。
+- 还在等待审核的提案，如果缺少新要求的内容（例如“决定”的理由和依据、失败记录的重现引用），不能直接接纳，要退回补齐后重新提交。
+- 批准和更改推荐的要求更严：必过用例要两位评审人，已知的失败样本要重新测过。已经批准的不受影响，除非之后又关联了严重反例。
+- 智能体在工作时自动查找组织的方法，现在要两边都同意：本人对这个客户端同意过，并且组织开着 `auto_suggest`。已有的连接一律是关闭，所以以前开过这个开关的组织，自动查找会先停下，直到每个人在 `/connections` 页面开启，或重新授权时勾选。本人开口查找不受影响。
+- 登记采用（`report_use`）也按这两个条件：没有同意时，智能体要先问本人，再用 `explicit:true` 登记。已经打开的旧对话和旧版 Companion 不知道这一点，会收到说明原因的拒绝；请更新 Companion。
+- 每次同意和关闭自动查找都会留下记录（`lookup_agreements`，只追加）。邀请会显示邀请人的登录邮箱；之前发出的邀请没有这一项。
+- 已有组织的 `auto_suggest` 保持原值。之后新建的组织默认开启，创建前的预览会写明，所有者随时可以在 `/connections` 页面或用 `set_org_controls` 关闭。没有 Companion 的所有者也能在这个页面开启和关闭。
+- 授权页面多了两种选择：接受发给本人的邀请并直接用这个组织，或创建新组织。以前要先选“暂时不使用组织”、在对话里接受邀请、再授权一次。已有的连接不变。
+
+其中允许用途和开始日期这两点，可以在迁移之前先查出会受影响的内容。下面的语句只读，只列组织、编号和原因，不显示正文。用 `psql "$MIGRATE_DATABASE_URL"` 执行，把结果告诉对应组织的所有者：
+
+```sql
+WITH RECURSIVE hit(org_id, type, id, revision, because, reason) AS (
+  SELECT org_id, 'asset', asset_id, revision, asset_id || '@' || revision, CASE kind WHEN 'knowledge' THEN '从 ' || starts || ' 起才能使用' ELSE '不能再用于 ' || array_to_string(lost, '、') END
+  FROM (SELECT v.org_id, v.asset_id, v.revision, v.kind, v.payload->>'valid_from' AS starts, ARRAY(SELECT p FROM unnest(l.purposes) p
+          WHERE v.kind = 'resource' AND ((jsonb_typeof(d.details->'allowed_uses') = 'array' AND NOT d.details->'allowed_uses' ? p) OR NOT p = ANY(r.purposes))) AS lost
+        FROM asset_versions v JOIN licenses l USING (org_id, license_id) LEFT JOIN asset_details d USING (org_id, asset_id, revision)
+          LEFT JOIN licenses r ON r.org_id = v.org_id AND r.license_id = d.details->>'rights_ref' WHERE v.status = 'verified') x
+  WHERE cardinality(lost) > 0 OR (kind = 'knowledge' AND as_deadline(starts) - CASE WHEN length(starts) = 10 THEN interval '1 day' ELSE interval '0' END > now())
+  UNION SELECT l.org_id, l.src_type, l.src_id, l.src_rev, h.because, h.reason FROM hit h
+    JOIN links l ON l.org_id = h.org_id AND l.dst_type = h.type AND l.dst_id = h.id AND l.dst_rev = h.revision AND l.requirement = 'required'
+)
+SELECT org_id, type, id || '@' || revision AS version, because, reason FROM hit ORDER BY 1, 4, 2, 3;
+```
 
 数据库平时不接受外部连接。每次从自己电脑连接（迁移、备份、第八节的语句），都要先临时加入出口 IP，用完移除。
 
@@ -171,9 +200,21 @@ node scripts/service-login.ts
 
 ## 七、回退
 
-- **只退代码**：在 Render 选上一次成功的部署回退。新增的表和列会保留，不影响旧代码。
-- **连结构一起退**：先停止写入（见下一节）并备份，在**新版**代码目录运行 `node scripts/migrate.ts down <步数>`，再部署旧版。退掉的表里的数据会丢失，所以优先只退代码。
+- **只退代码**：在 Render 选上一次成功的部署回退。新增的表和列会保留，不影响旧代码。有两个例外。一是旧代码不认识个人对自动查找的同意，只看组织的开关。退到 030 之前的代码时，请先为所有组织关闭这个开关（命令见下），否则没有同意过的人也会被自动查找。二是 2026-12-25 起，有些智能体用客户端密钥注册；退到更早的代码后它们连不上，换回新代码才恢复。
+- **连结构一起退**：先停止写入（见下一节）并备份，在**新版**代码目录运行 `node scripts/migrate.ts down <步数>`，再部署旧版。退掉的表里的数据会丢失，所以优先只退代码。退到 030 之前也要先关闭上面说的开关。例如从 031 退到 022（7 步）会丢失：每个人对自动查找的同意及其记录（再升级后都是关闭）、恢复旧版本的记录、泄露样本的登记、复验日期及其记录、人工检查记录、渠道数据、拆分问题和回访结果；“仅可调用”的方法会变成受限资料，不会公开。
 - 先在本机运行 `make rollback-demo`。
+
+退到 030 之前，用 `psql "$MIGRATE_DATABASE_URL"` 执行下面整段。只写中间一行没有用：这张表对它的所有者也按行隔离，会显示 `UPDATE 0`，什么也没有改。
+
+```sql
+BEGIN;
+ALTER TABLE orgs NO FORCE ROW LEVEL SECURITY;
+UPDATE orgs SET auto_suggest=false;
+ALTER TABLE orgs FORCE ROW LEVEL SECURITY;
+COMMIT;
+```
+
+`UPDATE` 后面的数字应等于组织的总数。不是这样就不要回退，先查明原因。换回新代码后，由各组织的所有者在 `/connections` 页面重新开启。
 
 ## 八、紧急停止
 
@@ -219,4 +260,4 @@ node scripts/service-login.ts
 | Cloudflare R2 | 导出包很小，通常在免费额度内 |
 | 模型评测 | 0。`EVAL_MAX_CALLS` 和 `EVAL_MAX_COST_MINOR` 为 0 时不会调用 |
 
-`ORG_STORAGE_MB` 可限制每个组织的存储量，0 为不限。谁能创建组织、每人能建几个，见第一节。
+`ORG_STORAGE_MB` 限制每个组织的存储量，单位 MB。生产环境不填时为 100，填 0 为不限。谁能创建组织、每人能建几个，见第一节。

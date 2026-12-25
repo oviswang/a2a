@@ -57,8 +57,6 @@
     "how": "接入说明",
     "how-title": "{client}接入说明",
     "badge-closed": "尚未开放",
-    "badge-unverified": "待验证",
-    "preview-question": "{client}接入待验证，仅提供能力检查提示词。",
     "preview-notice": "设计预览 · 示例地址未开通，请勿执行。",
     "preview-intro": "当前为设计预览，不会连接生产服务。",
     "open-notice": "复制后在你自己的环境添加，再由本人完成授权。",
@@ -66,9 +64,6 @@
     "closed-text": "开放后，可在这里复制{client}的接入方式。",
     "closed-notice": "正式地址只会在本站公布。",
     "closed-intro": "接入尚未开放，本页没有可执行的命令。",
-    "unverified-text": "尚未确认{client}能否安全接入。",
-    "unverified-notice": "验证通过后才会开放接入。",
-    "unverified-intro": "接入待验证，目前不提供接入方式。",
     "help-later": "以下步骤要等正式开放后才能使用。",
     "help-after": "接通后请核对本人身份，选择一个组织。要切换组织，请新开隔离会话。",
     "invite-title": "收到组织邀请？",
@@ -86,26 +81,15 @@
     "agents-label": "智能体目录",
     "agents-label-en": "Agent directory",
     "agents-title": "继续用你熟悉的智能体。",
-    "agents-lead": "支持远程 MCP 和本人登录授权的智能体，都可以用同一种标准方式接入。下面按各家的官方资料整理了 {count} 种。",
+    "agents-lead": "支持远程 MCP 和本人登录授权的智能体，都可以用同一种标准方式接入。下面是 {count} 种常用智能体的添加方法。",
     "agents-search": "搜索智能体",
     "agents-none": "目录里没有。只要它支持远程 MCP 和本人登录授权，也可以接入。",
     "group-coding": "编程智能体",
     "group-personal": "个人助理",
     "group-platform": "桌面客户端与搭建平台",
-    "state-tested": "已实测",
-    "state-documented": "有官方资料，未实测",
-    "state-partial": "登录方式待确认",
-    "state-bridge": "需要转接工具",
-    "state-none": "暂不能接入",
-    "state-tested-note": "我们用真实账号连接过。",
-    "state-documented-note": "官方资料写明支持远程 MCP 和登录授权。我们还没有实际连接过。",
-    "state-partial-note": "官方资料写明支持远程 MCP，但没有找到登录授权的说明，可能连不上。",
-    "state-bridge-note": "它不能直接连接远程 MCP，需要在本机另外运行转接工具。",
-    "state-none-note": "官方资料里没有找到可用的方法：不能添加自定义 MCP 服务，或者不支持本人登录授权。",
     "agent-command": "添加方法：在终端运行命令。",
     "agent-file": "添加方法：写入配置文件 {path}",
     "agent-settings": "添加方法：在设置里操作 {path}",
-    "agent-later": "实测通过并开放后，这里会给出可复制的配置。",
     "agent-docs": "官方资料",
     "agents-date": "整理于 2026 年 12 月。各产品会变化，请以官方资料为准。",
     "agents-all": "查看全部智能体",
@@ -113,7 +97,11 @@
     "idea-1-more": "每个人继续用自己熟悉的智能体工作，不用换工具。",
     "idea-2-more": "经本人确认，把有效的方法、标准和教训留给组织。",
     "idea-3-more": "同事验证、修正、更新版本，下一个人从最新的做法开始。",
-    "idea-4-more": "看返工有没有减少，合格交付有没有增加，而不是用了多少次 AI。"
+    "idea-4-more": "看返工有没有减少，合格交付有没有增加，而不是用了多少次 AI。",
+    "copy": "复制",
+    "agent-bridge": "这段配置会在你的电脑上运行一个小型开源程序，由它连接并打开登录页面。需要先安装 Node.js。",
+    "policy": "隐私政策",
+    "terms": "使用条款"
   },
   "clients": {
     "claude-code": {
@@ -123,8 +111,7 @@
       "help": "在终端添加服务。执行 codex mcp login a2a 完成授权，通过 codex mcp list 确认配置。"
     },
     "muse": {
-      "help": "尚未验证 Muse 的接入能力。先确认账号是否开放自定义连接器及独立会话。",
-      "question": "请检查你是否支持自定义远程 MCP 和本人授权。暂时不要连接或传送任何资料。"
+      "help": "把它加进 ~/.config/muse/settings.json。文件里已有内容时，只加入 mcpServers 这一部分。然后在终端运行 muse mcp login a2a，完成本人授权。"
     },
     "cursor": {
       "help": "在支持远程 MCP 的版本中合并到 mcp.json。保留已有配置，确认服务来源再授权。"

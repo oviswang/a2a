@@ -57,8 +57,6 @@
     "how": "Jak podłączyć",
     "how-title": "Jak podłączyć {client}",
     "badge-closed": "Jeszcze niedostępne",
-    "badge-unverified": "Niezweryfikowane",
-    "preview-question": "Podłączanie {client} nie jest zweryfikowane. Ten tekst tylko pyta, co jest obsługiwane.",
     "preview-notice": "Podgląd projektu · Przykładowy adres nie działa. Nie uruchamiaj tego.",
     "preview-intro": "To podgląd projektu. Nie łączy się z prawdziwą usługą.",
     "open-notice": "Dodaj skopiowany tekst we własnym środowisku, a potem samodzielnie autoryzuj dostęp.",
@@ -66,9 +64,6 @@
     "closed-text": "Po uruchomieniu dostępu skopiujesz tu konfigurację dla {client}.",
     "closed-notice": "Oficjalny adres opublikujemy wyłącznie na tej stronie.",
     "closed-intro": "Podłączanie nie jest jeszcze dostępne. Na tej stronie nie ma polecenia do uruchomienia.",
-    "unverified-text": "Nie potwierdziliśmy jeszcze, że można bezpiecznie podłączyć {client}.",
-    "unverified-notice": "Dostęp uruchomimy dopiero po pomyślnej weryfikacji.",
-    "unverified-intro": "To połączenie nie jest zweryfikowane, więc na razie nie podajemy konfiguracji.",
     "help-later": "Te kroki zadziałają dopiero po uruchomieniu dostępu.",
     "help-after": "Po połączeniu sprawdź, czy korzystasz ze swojego konta, i wybierz jedną organizację. Aby zmienić organizację, rozpocznij nową, oddzielną sesję.",
     "invite-title": "Masz zaproszenie?",
@@ -86,26 +81,15 @@
     "agents-label": "Katalog agentów",
     "agents-label-en": "",
     "agents-title": "Zostań przy agencie, którego znasz.",
-    "agents-lead": "Każdego agenta, który obsługuje zdalne serwery MCP i pozwala ci osobiście się zalogować i autoryzować dostęp, podłączysz w ten sam standardowy sposób. Poniżej zebraliśmy {count} agentów na podstawie oficjalnej dokumentacji ich producentów.",
+    "agents-lead": "Każdego agenta, który obsługuje zdalne serwery MCP i pozwala ci osobiście się zalogować i autoryzować dostęp, podłączysz w ten sam standardowy sposób. Poniżej pokazujemy, jak dodać {count} popularnych agentów.",
     "agents-search": "Szukaj agenta",
     "agents-none": "Nie ma go w katalogu. Można go jednak podłączyć, jeśli obsługuje zdalne serwery MCP i pozwala ci osobiście się zalogować i autoryzować dostęp.",
     "group-coding": "Agenci do programowania",
     "group-personal": "Asystenci osobiści",
     "group-platform": "Aplikacje desktopowe i kreatory agentów",
-    "state-tested": "Przetestowane",
-    "state-documented": "Opisane, nietestowane",
-    "state-partial": "Logowanie niejasne",
-    "state-bridge": "Wymaga mostka",
-    "state-none": "Na razie niemożliwe",
-    "state-tested-note": "Połączyliśmy się z nim, używając prawdziwego konta.",
-    "state-documented-note": "Oficjalna dokumentacja opisuje obsługę zdalnych serwerów MCP i autoryzację przez logowanie. Sami jeszcze się z nim nie łączyliśmy.",
-    "state-partial-note": "Oficjalna dokumentacja opisuje obsługę zdalnych serwerów MCP, ale nie znaleźliśmy w niej nic o autoryzacji przez logowanie, więc połączenie może się nie udać.",
-    "state-bridge-note": "Nie łączy się bezpośrednio ze zdalnymi serwerami MCP. Trzeba osobno uruchomić na swoim komputerze mostek, czyli narzędzie pośredniczące.",
-    "state-none-note": "W oficjalnej dokumentacji nie znaleźliśmy działającego sposobu: nie można dodać własnego serwera MCP albo nie można osobiście się zalogować i autoryzować dostępu.",
     "agent-command": "Aby dodać usługę, uruchom polecenie w terminalu.",
     "agent-file": "Aby dodać usługę, dopisz ją do pliku konfiguracyjnego: {path}",
     "agent-settings": "Aby dodać usługę, otwórz ustawienia: {path}",
-    "agent-later": "Gdy test się powiedzie i uruchomimy dostęp, skopiujesz tu gotową konfigurację.",
     "agent-docs": "Oficjalna dokumentacja",
     "agents-date": "Stan na grudzień 2026. Produkty się zmieniają, więc kieruj się ich oficjalną dokumentacją.",
     "agents-all": "Pokaż wszystkich agentów",
@@ -113,7 +97,11 @@
     "idea-1-more": "Każdy nadal pracuje z agentem, którego już zna. Nie trzeba zmieniać narzędzi.",
     "idea-2-more": "Skuteczne metody, standardy i wnioski zostają w organizacji, gdy potwierdzi je osoba, od której pochodzą.",
     "idea-3-more": "Współpracownicy sprawdzają, poprawiają i aktualizują metody, a następna osoba zaczyna od najnowszej wersji.",
-    "idea-4-more": "Liczy się to, czy jest mniej poprawek i więcej przyjętych prac, a nie to, ile razy użyto AI."
+    "idea-4-more": "Liczy się to, czy jest mniej poprawek i więcej przyjętych prac, a nie to, ile razy użyto AI.",
+    "copy": "Kopiuj",
+    "agent-bridge": "Ta konfiguracja uruchamia na twoim komputerze mały program open source, który nawiązuje połączenie i otwiera stronę logowania. Najpierw zainstaluj Node.js.",
+    "policy": "Polityka prywatności",
+    "terms": "Warunki korzystania"
   },
   "clients": {
     "claude-code": {
@@ -123,8 +111,7 @@
       "help": "Dodaj usługę w terminalu. Uruchom codex mcp login a2a, aby ją autoryzować, a potem codex mcp list, aby sprawdzić konfigurację."
     },
     "muse": {
-      "help": "Nie zweryfikowaliśmy jeszcze, czy Muse może się połączyć. Najpierw sprawdź, czy twoje konto pozwala na własne konektory i oddzielne sesje.",
-      "question": "Sprawdź, czy obsługujesz własne zdalne serwery MCP i autoryzację przeze mnie osobiście. Na razie z niczym się nie łącz i nie wysyłaj żadnych materiałów."
+      "help": "Dodaj ten tekst do ~/.config/muse/settings.json. Jeśli plik zawiera już ustawienia, dodaj tylko część mcpServers. Następnie uruchom w terminalu muse mcp login a2a i samodzielnie autoryzuj dostęp."
     },
     "cursor": {
       "help": "W wersji obsługującej zdalne serwery MCP dołącz ten tekst do pliku mcp.json. Zachowaj dotychczasowe ustawienia i przed autoryzacją sprawdź, skąd pochodzi usługa."

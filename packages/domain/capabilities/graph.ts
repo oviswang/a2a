@@ -4,6 +4,7 @@ import type { Row, Tx } from '#core/db.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
 import { newId, parseRef } from '#core/util.ts'
 import { accessParams, assetVersion, isKeeper, maintains, type Node, type NodeType } from '#domain/access.ts'
+import type { Kind } from '#contracts/kinds.ts'
 import type { Job } from '#domain/worker.ts'
 
 export const nodeRef = (n: Node): string => `${n.type}:${n.id}@${n.revision}`
@@ -73,6 +74,11 @@ export async function deliveryVersion(ctx: Ctx, id: string, revision: number): P
   await capabilityVersion(ctx, d['capability_id'], d['capability_revision'])
   return d
 }
+/** The capability version a delivery form hands over. */
+export const capabilityOf = async (ctx: Ctx, d: Node): Promise<Node> => {
+  const r = (await ctx.tx.one('SELECT capability_id, capability_revision FROM delivery_versions WHERE org_id=app_org() AND delivery_variant_id=$1 AND revision=$2', [d.id, d.revision]))!
+  return { type: 'capability', id: r['capability_id'], revision: r['capability_revision'] }
+}
 /** For approval pages: what each version is called, next to its exact reference. Every version must be visible to the caller. A delivery form goes by the name of its capability. */
 export async function named(ctx: Ctx, nodes: Node[], write: (n: Node) => string = nodeRef): Promise<{ title: string; ref: string }[]> {
   const out = []
@@ -97,6 +103,11 @@ export const lockGraph = (ctx: Ctx): Promise<void> => ctx.tx.lock(`links:${ctx.o
 /** Taken by everything that moves or stops a recommendation, always after lockGraph. */
 export const lockDefault = (ctx: Ctx, capability: string): Promise<void> => ctx.tx.lock(`default:${ctx.org.id}:${capability}`)
 
+/** What a relation may point at. The others may name any version. Applies to new links only: what is stored stays as it is. */
+const TARGETS: Partial<Record<Relation, Kind[]>> = {
+  validated_by: ['success'], contradicted_by: ['failure', 'knowledge', 'outcome'], uses_resource: ['resource'], produced_outcome: ['outcome'], governed_by: ['judgment', 'knowledge', 'decision'],
+}
+
 /** Caller holds lockGraph and has checked that both ends are visible. */
 export async function addLink(ctx: Ctx, l: NewLink): Promise<string> {
   if (nodeRef(l.src) === nodeRef(l.dst)) fail('INVALID', '一个版本不能关联自己。')
@@ -104,6 +115,9 @@ export async function addLink(ctx: Ctx, l: NewLink): Promise<string> {
   const blocking = l.requirement === 'required' || l.relation === 'depends_on'
   if (blocking && await reaches(ctx.tx, l.dst, l.src, `(l.requirement='required' OR l.relation='depends_on')`)) fail('CONFLICT', '这条依赖会形成循环，未写入。')
   if (l.relation === 'supersedes' && await reaches(ctx.tx, l.dst, l.src, `l.relation='supersedes'`)) fail('CONFLICT', '这条替代关系会形成循环，未写入。')
+  if (l.relation === 'supersedes' && l.src.id === l.dst.id && l.src.revision < l.dst.revision) fail('INVALID', '旧版本不能替代新版本。')
+  const kinds = TARGETS[l.relation], kind = kinds && l.dst.type === 'asset' ? (await ctx.tx.one('SELECT kind FROM assets WHERE org_id=app_org() AND asset_id=$1', [l.dst.id]))?.['kind'] : undefined
+  if (kinds && !kinds.includes(kind)) fail('INVALID', '这种关系不能指向这一类内容，请换一种关系或目标。', { allowed_kinds: kinds })
   const id = newId('link')
   await ctx.tx.run(`INSERT INTO links(org_id,link_id,src_type,src_id,src_rev,dst_type,dst_id,dst_rev,relation,requirement,scope,basis,position,valid_until,created_by)
     VALUES (app_org(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
@@ -142,15 +156,15 @@ export async function rebuildImpact({ tx, now, payload }: Pick<Job, 'tx' | 'now'
   if (named && !LAPSED.includes(payload.cause)) {
     const root: Node = { type: (named[1] as NodeType | undefined) ?? 'asset', ...parseRef(named[2]!)! }
     const needing = await dependents(tx, [root])
-    for (const node of needing) found.push({ node, ref: nodeRef(root), cause: String(payload.cause) })
-    // Whatever merely cites a replaced fact or standard deserves the same second look.
-    if (payload.cause === 'superseded') for (const l of await tx.rows(`SELECT DISTINCT l.src_type AS t, l.src_id AS i, l.src_rev AS r FROM ${NODES} JOIN links l ON l.org_id=app_org() AND l.dst_type=n.t AND l.dst_id=n.i AND l.dst_rev=n.r
-      WHERE l.requirement<>'required' AND l.relation<>'supersedes'`, nodeParams([root, ...needing]))) found.push({ node: { type: l['t'], id: l['i'], revision: l['r'] }, ref: nodeRef(root), cause: 'superseded' })
+    for (const node of payload.cause === 'source_changed' ? [root, ...needing] : needing) found.push({ node, ref: nodeRef(root), cause: String(payload.cause) })
+    // Whatever merely cites a replaced fact or standard, or one whose source has changed, deserves the same second look.
+    if (['superseded', 'source_changed'].includes(payload.cause)) for (const l of await tx.rows(`SELECT DISTINCT l.src_type AS t, l.src_id AS i, l.src_rev AS r FROM ${NODES} JOIN links l ON l.org_id=app_org() AND l.dst_type=n.t AND l.dst_id=n.i AND l.dst_rev=n.r
+      WHERE l.requirement<>'required' AND l.relation<>'supersedes'`, nodeParams([root, ...needing]))) found.push({ node: { type: l['t'], id: l['i'], revision: l['r'] }, ref: nodeRef(root), cause: payload.cause })
   }
   await tx.run('DELETE FROM impact WHERE org_id=app_org() AND cause = ANY($1)', [[...LAPSED, 'link_expired']])
   for (const f of found) await tx.run('INSERT INTO impact(org_id,node_type,node_id,revision,cause_ref,cause) VALUES (app_org(),$1,$2,$3,$4,$5) ON CONFLICT DO NOTHING',
     [f.node.type, f.node.id, f.node.revision, f.ref, f.cause])
-  // Nothing replaces a version once the newer ones have been stopped.
-  await tx.run(`DELETE FROM impact m WHERE m.org_id=app_org() AND m.cause='superseded' AND NOT EXISTS (SELECT 1 FROM asset_versions o JOIN asset_versions v ON v.org_id=o.org_id AND v.asset_id=o.asset_id AND v.revision>o.revision AND v.status='verified'
-    WHERE o.org_id=app_org() AND 'asset:'||o.asset_id||'@'||o.revision=m.cause_ref)`)
+  // Nothing replaces a version once the newer ones have been stopped, or before they hold.
+  await tx.run(`DELETE FROM impact m WHERE m.org_id=app_org() AND m.cause='superseded' AND NOT EXISTS (SELECT 1 FROM asset_versions o JOIN asset_versions v ON v.org_id=o.org_id AND v.asset_id=o.asset_id AND v.revision>o.revision AND v.status='verified' AND (v.kind='knowledge' AND as_start(v.payload->>'valid_from')>$1) IS NOT TRUE
+    WHERE o.org_id=app_org() AND 'asset:'||o.asset_id||'@'||o.revision=m.cause_ref)`, [now])
 }

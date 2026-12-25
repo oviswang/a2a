@@ -145,6 +145,17 @@ export function verifyFiles({ names, read }, org) {
     check(used.every(Array.isArray) && used.flat().every((r) => refs.has(r)), 'BAD_REFERENCE', '能力引用了包里没有的版本。', `${c.id}@${c.revision}`)
     capRefs.add(`${c.id}@${c.revision}`)
   }
+  // Packages made before delivery forms were included do not mention them at all.
+  const deliveries = m.deliveries ?? [], forms = new Set()
+  check(Array.isArray(deliveries) && deliveries.length === (m.delivery_count ?? 0), 'BAD_COUNT', '交付形式数与清单不一致。')
+  for (const d of deliveries) {
+    check(isObject(d) && d.org === org && isText(d.id) && Number.isSafeInteger(d.revision) && d.revision >= 1 && !forms.has(`${d.id}@${d.revision}`), 'BAD_DELIVERY', '交付形式条目不正确。')
+    const ref = `${d.id}@${d.revision}`
+    check(['full', 'compact', 'context_only'].includes(d.form) && typeof d.template === 'string' && (d.form === 'context_only') === (d.template === '') && Array.isArray(d.required_checks) && d.required_checks.every(isText)
+      && (d.author_alias === null || isText(d.author_alias)) && /^[0-9a-f]{64}$/.test(d.digest), 'BAD_DELIVERY', '交付形式的内容不正确。', ref)
+    check(capRefs.has(d.capability) && Array.isArray(d.context_refs) && d.context_refs.every((r) => refs.has(r)), 'BAD_REFERENCE', '交付形式引用了包里没有的版本。', ref)
+    forms.add(ref)
+  }
   const node = (s) => typeof s === 'string' && ((s.startsWith('asset:') && refs.has(s.slice(6))) || (s.startsWith('capability:') && capRefs.has(s.slice(11))))
   for (const l of m.links ?? []) check(isObject(l) && node(l.src) && node(l.dst), 'BAD_REFERENCE', '关联指向包里没有的版本。')
   for (const [ref, d] of Object.entries(m.details ?? {})) check(refs.has(ref) && isObject(d), 'BAD_REFERENCE', '补充说明指向包里没有的版本。')
@@ -160,7 +171,7 @@ export function verifyFiles({ names, read }, org) {
   }
   return {
     files, manifest: m,
-    summary: { org, format: m.format, snapshot_at: m.snapshot_at ?? null, versions: refs.size, capabilities: capRefs.size, feedback: feedback.length, excluded: excluded.length,
+    summary: { org, format: m.format, snapshot_at: m.snapshot_at ?? null, versions: refs.size, capabilities: capRefs.size, deliveries: forms.size, feedback: feedback.length, excluded: excluded.length,
       evidence_status: evidence.status, withheld: evidence.withheld, costs: evidence.costs, repeated_pieces: evidence.repeated, unrecognized },
   }
 }
@@ -232,7 +243,7 @@ export function parseArgs(argv, positional) {
 }
 const printable = (s) => s.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, '?')   // names come from the package, not from us
 export const describe = (s) => [
-  `通过：组织 ${s.org}，格式 ${s.format}，版本 ${s.versions}，能力 ${s.capabilities}，反馈 ${s.feedback}，排除 ${s.excluded}`,
+  `通过：组织 ${s.org}，格式 ${s.format}，版本 ${s.versions}，能力 ${s.capabilities}，交付形式 ${s.deliveries}，反馈 ${s.feedback}，排除 ${s.excluded}`,
   `证据：${s.evidence_status}，可重算批次 ${s.costs.length}，不可重算 ${s.withheld}`,
   ...(s.repeated_pieces ? [`  有 ${s.repeated_pieces} 件作品列在多个批次里，各批数字不能直接相加。`] : []),
   ...s.costs.map((c) => `  ${printable(c.source)} / ${printable(c.batch)}：每件合格 ${c.minor_per_accepted ?? '无（没有合格件）'}${c.minor_per_accepted === null ? '' : ` ${c.currency} 最小单位`}`),

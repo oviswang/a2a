@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto'
 
 export const PERMISSIONS = {
   manual_mcp: '连接 A2A.FUN，并在你开口时查找',
-  read_recommendations: '按任务类别接收组织推荐',
+  read_recommendations: '在你开口时，按任务类别接收组织推荐',
   project_discovery: '在选定的项目里留意检查结果',
   personal_submission: '向这个组织提交你选定的内容',
   feedback_return: '把使用记录和反馈发回这个组织',

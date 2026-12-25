@@ -1,32 +1,37 @@
-import { KINDS } from '#contracts/kinds.ts'
-import { any, anyObject, applicability, arr, bool, confirmation, confirmationExample, confirmable, count, describe, int, is, map, nullable, obj, oneOf, str, time, versionRef as ref, type OpDoc, type Schema } from './types.ts'
+import { HINTS, KINDS } from '#contracts/kinds.ts'
+import { any, anyObject, applicability, arr, bool, confirmation, confirmationExample, confirmable, count, day, describe, int, is, map, nullable, obj, oneOf, str, time, versionRef as ref, type OpDoc, type Schema } from './types.ts'
+import { opinionFields } from './capabilities.ts'
 
-const kind = oneOf(...KINDS), versionStatus = oneOf('draft', 'candidate', 'verified', 'suspended', 'retired'), audience = oneOf('org', 'restricted')
+const kind = oneOf(...KINDS), versionStatus = oneOf('draft', 'candidate', 'verified', 'suspended', 'retired'), audience = describe(oneOf('org', 'restricted', 'callable'), 'callable: everybody finds it with its inputs and outputs, and only maintainers and reviewers read the steps.')
 const level = describe(oneOf('unverified', 'not_yet_approved', 'recorded', 'independent_human_review'), 'How well this is supported. recorded: approved, but no independent human review of this version alone that still stands.')
-const reason = describe(str, 'Maintainers and owners only: why it is not usable.')
+const reason = describe(str, 'Maintainers and owners only: why it is not usable, such as license_expired, not_effective_yet, review_contested or newer_version_suspended.')
+const author = describe(nullable(str), 'null: you may still review it. The author is shown after your own review.'), usable = describe(bool, 'false: do not start using it or recommend it.')
 const until = describe(nullable(str), 'The earliest end of the license, the content or the resource; null: no end.')
 const payload = describe(anyObject, 'The fields of this kind.'), details = describe(anyObject, 'The extra fields of this kind.')
 const diff = arr(obj({ field: str, before: describe(any, 'null: not there before.'), after: describe(any, 'null: taken out.') })), problems = describe(arr(obj({ field: str, rule: str })), 'What is still missing before a reviewer could accept it. Names a field and a rule, never the text.')
 const flags = arr(oneOf('incomplete', 'origin_unknown', 'unverified')), similar = arr(obj({ ref, kind, title: str, overlap: oneOf('high', 'some') }))
-const change = obj({ counterexample: obj({ input: str, expected: str, observed: str }), expected_change: str })
+const change = obj({ counterexample: obj({ input: str, expected: str, observed: str }), expected_change: str }, { rollback_when: describe(str, 'When to go back to the version named in rollback_ref. Missing on older proposals.') })
+const reasonCode = oneOf('wrong', 'incomplete', 'duplicate', 'out_of_scope', 'other')
 const newer = nullable(obj({ ref, changed_fields: arr(str) }))
 const conflict = obj({ issue_id: str, other: obj({ ref, statement: nullable(str), source: nullable(str), valid_from: nullable(str), valid_until: nullable(str) }) })
 
 const sheet = obj({
   purpose: oneOf('share', 'change'), kind, title: str, payload, details, applicability, license_id: str, audience, export_allowed: bool, target_org: str, base_ref: nullable(ref), diff,
-  license: obj({ license_id: str, label: str, purposes: arr(str), valid_until: nullable(time) }), readers: { anyOf: [is('org'), arr(str)] }, reviewer: nullable(str), visible_during_review: str,
-  source_ref: nullable(str), not_ready: problems, flags, duplicate_of: nullable(ref), similar, contradicts: arr(ref),
-}, { change, regression_refs: arr(ref), rollback_ref: ref })
+  license: obj({ license_id: str, label: str, purposes: arr(str), valid_until: nullable(time) }), readers: { anyOf: [oneOf('org', 'callable'), arr(str)] }, reviewer: nullable(str), visible_during_review: str,
+  source_ref: nullable(str), not_ready: problems, flags, hints: describe(arr(oneOf(...HINTS)), 'Worth telling the person before they confirm; none of it stops the proposal. goal_missing: no goal written. basis_missing: no fixed version named as source_ref, so a change of the specification will not list this for another look. tool_grant: the text asks for tools; it grants none. not_a_code: a task kind, language or market is not a short code such as end_card_check, zh or sg, so other agents are not told it and hardly find this; offer to write codes instead.'), duplicate_of: nullable(ref), similar, contradicts: arr(ref),
+}, { change, regression_refs: describe(arr(ref), 'Known failures of the version this builds on and of earlier ones. The new version is approved only after each was tested again and passed.'), rollback_ref: ref,
+  open_issues: describe(arr(obj({ issue_id: str, issue_type: str, severity: oneOf('normal', 'critical'), occurrences: count })), 'Issues of the baseline that nobody has closed. A hint: the change need not answer all of them.'),
+  earlier_rejections: describe(arr(obj({ reason_code: describe(nullable(reasonCode), 'null: none was recorded.'), date: day, same_content: describe(nullable(bool), 'true: the very same content. null: too old to tell.') })), 'Changes of the same baseline that were sent back before, without who or why in words. Ask the maintainer.') })
 const preview: Schema = describe(obj({ ...confirmation['properties'] as Record<string, Schema>, preview: nullable(sheet), target_org_id: str, asset_id: str, base_revision: count, ready_for_review: bool, superseded_confirmations: count }),
   'A preview. Nothing is submitted until the person confirms on confirm_url and commit_share is called.')
 const HOLDS = { task_kinds: ['subtitle_check'], languages: ['zh'], markets: ['CN'] }, SKILL = { inputs: '字幕文件', steps: '逐条核对起止时间', outputs: '问题列表' }
-const SHOWN = { title: '字幕时间检查', payload: SKILL, applicability: HOLDS, audience: 'org', license_id: 'org-internal' }, DETAILS = { template_rev: 'skill-1', input_schema: { type: 'object' }, output_schema: { type: 'object' } }
+const SHOWN = { title: '字幕时间检查', payload: SKILL, applicability: HOLDS, audience: 'org', license_id: 'org-internal' }, DETAILS = { goal: '找出时间重叠的字幕', template_rev: 'skill-1', input_schema: { type: 'object' }, output_schema: { type: 'object' } }
 const previewData = {
   ...confirmationExample, target_org_id: 'org_demo', asset_id: 'skill', base_revision: 1, ready_for_review: true, superseded_confirmations: 0,
   preview: { purpose: 'share', kind: 'skill', ...SHOWN, details: DETAILS, export_allowed: false, target_org: '示例工作室', base_ref: 'skill@1', diff: [{ field: 'payload.steps', before: '抽查', after: SKILL.steps }],
-    license: { license_id: 'org-internal', label: '仅限组织内部使用', purposes: ['internal_production'], valid_until: null }, readers: 'org', reviewer: null, visible_during_review: '你和维护人', source_ref: null, not_ready: [], flags: [], duplicate_of: null, similar: [], contradicts: [] },
+    license: { license_id: 'org-internal', label: '仅限组织内部使用', purposes: ['internal_production'], valid_until: null }, readers: 'org', reviewer: null, visible_during_review: '你和维护人', source_ref: null, not_ready: [], flags: [], hints: ['basis_missing'], duplicate_of: null, similar: [], contradicts: [] },
 }
-const CHANGE = { counterexample: { input: '上一条在 1000 毫秒结束，下一条在 999 毫秒开始', expected: '报告重叠', observed: '没有报告' }, expected_change: '重叠一毫秒也要报告' }
+const CHANGE = { counterexample: { input: '上一条在 1000 毫秒结束，下一条在 999 毫秒开始', expected: '报告重叠', observed: '没有报告' }, expected_change: '重叠一毫秒也要报告', rollback_when: '两周内出现一次新的误报' }
 
 const licenseTerms = { license_id: str, label: str, purposes: arr(str), can_read: bool, can_modify: bool, can_download: bool, can_export: bool, valid_until: nullable(time) }
 const licenseRecord = { valid_from: time, epoch: describe(int, 'Pass it to manage_license as expected_epoch.'), status: oneOf('active', 'revoked') }
@@ -34,35 +39,43 @@ const LICENSE = { license_id: 'org-internal', label: '仅限组织内部使用',
 const RECORD = { valid_from: '2026-12-01T08:00:00.000Z', epoch: 1, status: 'active' }
 
 const heading = {
-  submission_id: str, purpose: oneOf('share', 'change'), kind, title: describe(nullable(str), 'null once the content has been erased.'), asset_id: str, base_revision: describe(count, '0: a new asset.'), submitter: str, audience,
+  submission_id: str, purpose: oneOf('share', 'change'), kind, title: describe(nullable(str), 'null once the content has been erased.'), asset_id: str, base_revision: describe(count, '0: a new asset.'), submitter: describe(nullable(str), 'null: you may still review the version that came of it. The name is shown after your own review.'), audience,
   status: oneOf('submitted', 'accepted', 'returned', 'rejected', 'withdrawn'), version: describe(int, 'Pass it to resolve_submission as expected_version.'), flags, submitted_at: time, result_ref: nullable(ref),
 }
 const HEADING = { submission_id: 'sub_demo', purpose: 'share', kind: 'skill', title: SHOWN.title, asset_id: 'skill', base_revision: 1, submitter: '林', audience: 'org', status: 'submitted', version: 1, flags: [], submitted_at: '2026-12-24T08:00:00.000Z', result_ref: null }
 
 export const assetSchemas: Record<string, OpDoc> = {
   search_assets: {
-    output: obj({ items: arr(obj({ ref, kind, title: str, summary: str, author: str, status: versionStatus, applicability, evidence_level: level, verified_at: nullable(time), revalidate_at: nullable(time), valid_until: until, usable: bool }, { reason, environment: describe(oneOf('verified', 'unknown', 'blocked'), 'Only when env_id was given: whether this version holds there. unknown: nobody has shown it.') })) }),
+    output: obj({ items: arr(obj({ ref, kind, title: str, summary: str, author, status: versionStatus, applicability, evidence_level: level, verified_at: nullable(time), revalidate_at: nullable(time), valid_until: until, usable }, { reason, notice: describe(str, 'Why it is not usable, for everybody.'), environment: describe(oneOf('verified', 'unknown', 'blocked'), 'Only when env_id was given: whether this version holds there. unknown: nobody has shown it.') })) }),
     example: { input: { query: '字幕 时间', kinds: ['skill'], limit: 20 }, data: { items: [{ ref: 'skill@2', kind: 'skill', title: SHOWN.title, summary: SKILL.inputs, author: '林', status: 'verified', applicability: HOLDS, evidence_level: 'independent_human_review', verified_at: '2026-12-20T08:00:00.000Z', revalidate_at: null, valid_until: null, usable: true }] } },
   },
   get_version: {
-    output: obj({ ref, kind, title: str, author: str, payload, details: nullable(details), applicability, digest: str, status: versionStatus, scope: audience, evidence_level: level, verified_at: nullable(time), revalidate_at: nullable(time), valid_until: until,
-      license: obj({ license_id: str, label: str, purposes: arr(str), can_modify: bool, can_download: bool, valid_until: nullable(time) }), usable: bool, newer_version: newer },
-    { reason, notice: str, conflicts: describe(arr(conflict), 'Maintainers and owners only: open contradictions, for resolve_conflict.') }),
-    example: { input: { ref: 'skill@2' }, data: { ref: 'skill@2', kind: 'skill', title: SHOWN.title, author: '林', payload: SKILL, details: DETAILS, applicability: HOLDS, digest: 'a'.repeat(64), status: 'verified', scope: 'org', evidence_level: 'recorded', verified_at: '2026-12-20T08:00:00.000Z', revalidate_at: null, valid_until: null,
+    output: obj({ ref, kind, title: str, author, maintainer: describe(nullable(str), 'Who looks after it now. null: that person has left, or the author is held back, which would often name the same person.'), payload: describe(anyObject, 'The fields of this kind. Of a method that may only be called: inputs and outputs, unless you maintain or review it.'), details: describe(nullable(details), 'A step whose action reads 稍后可见 is given by check_workflow once the check it waits for is recorded.'), applicability, digest: describe(nullable(str), 'null: the body is not shown in full.'), status: versionStatus, scope: audience, evidence_level: level, verified_at: nullable(time), revalidate_at: nullable(time), valid_until: until,
+      license: obj({ license_id: str, label: str, purposes: arr(str), can_modify: bool, can_download: bool, valid_until: nullable(time) }, { usable_for: describe(arr(str), 'Resources only: the purposes it can really be used for, which its own allowed uses and the license it rests on allow as well.') }), usable, newer_version: newer },
+    { reason, notice: str, approval: describe(nullable(obj({ by: nullable(str), at: time })), 'Decisions only: who approved this version and when. null: nobody has yet, or it is not on record.'), issue: describe(nullable(obj({ issue_id: str, status: oneOf('open', 'closed', 'reopened'), occurrences: count, updated_at: time })), 'Only for a learning record: how the problem it names stands now. null: it names none that you may see. reopened: it came back after it was closed.'), conflicts: describe(arr(conflict), 'Maintainers and owners only: open contradictions, for resolve_conflict.'),
+      rollback_ref: describe(nullable(ref), 'Only for a version made with propose_change: the version to go back to. null: you may not see it.'), rollback_when: describe(nullable(str), 'What would have to be seen to go back. null: not written down.'),
+      later_results: describe(arr(obj({ relation: oneOf('produced_outcome', 'validated_by', 'contradicted_by'), ref, kind, title: str, basis: str, linked_at: time })), 'Decisions only: what was linked to it since, newest first, as far as you may read it.'), ...opinionFields }),
+    example: { input: { ref: 'skill@2' }, data: { ref: 'skill@2', kind: 'skill', title: SHOWN.title, author: '林', maintainer: '梅', payload: SKILL, details: DETAILS, applicability: HOLDS, digest: 'a'.repeat(64), status: 'verified', scope: 'org', evidence_level: 'recorded', verified_at: '2026-12-20T08:00:00.000Z', revalidate_at: null, valid_until: null,
       license: { license_id: 'org-internal', label: LICENSE.label, purposes: LICENSE.purposes, can_modify: true, can_download: false, valid_until: null }, usable: true, newer_version: null } },
   },
   request_download: {
-    output: obj({ ref, filename: str, media_type: is('application/json'), digest: describe(str, 'Digest of the version, not of this file.'), content: describe(str, 'The whole file, as JSON text.') }),
+    output: obj({ ref, filename: str, media_type: oneOf('application/json', 'text/markdown'), digest: describe(str, 'Digest of the version, not of this file.'), content: describe(str, 'The whole file: JSON text, or a SKILL.md.') }, { folder: describe(str, 'Only for skill_md: the name of the folder that the file has to be in.') }),
     example: { input: { ref: 'skill@2' }, data: { ref: 'skill@2', filename: 'skill@2.json', media_type: 'application/json', digest: 'a'.repeat(64), content: '{"details":null,"kind":"skill","payload":{"inputs":"字幕文件"},"ref":"skill@2","rights":"仅限组织内部使用","title":"字幕时间检查"}' } },
   },
   suggest_assets: {
     output: obj({ cards: arr(obj({ ref, kind, title: str, why: arr(str), limits: describe(arr(str), 'Always show these together with the card.'), est_tokens: obj({ total: count, body: count }) })), budget_tokens: int, reduced_by_budget: describe(bool, 'true: something that fits was left out to stay within the budget.') },
-      { in_progress: obj({ ref, blocked: describe(bool, 'true: stop using this version now.') }, { newer_version: newer, notice: str }) }),
+      { omitted: describe(arr(obj({ ref, title: str, est_tokens: describe(count, 'Of its body.') })), 'What fits as well but was left out: too long, or three cards are the most. At most three; search_assets shows the rest. Read one with get_version.'), known_task_kinds: describe(arr(str), 'Only when nothing fits: task categories in use here that you may see, most common first, at most 20 and short codes only.'), other_task_kinds: describe(count, 'How many more there are that are not named here. The person may know them: search_assets finds their methods by words of the title.'),
+        not_matched: describe(obj({}, { language: arr(str), market: arr(str), purpose: arr(str) }), 'Only when nothing fits although there is a method for this kind of work: the conditions of yours that kept it away, each with the values the methods have instead. An empty list: they are not short codes, so leave that condition out.'), in_progress: obj({ ref, blocked: describe(bool, 'true: stop using this version now; notice says why.') }, { newer_version: newer, notice: str }) }),
     example: { input: { task_kind: 'subtitle_check', language: 'zh', explicit: true }, data: { cards: [{ ref: 'skill@2', kind: 'skill', title: SHOWN.title, why: ['适用于任务 subtitle_check', '语言符合 zh'], limits: ['仅限语言：zh', '尚未在当前环境验证'], est_tokens: { total: 220, body: 90 } }], budget_tokens: 1200, reduced_by_budget: false } },
   },
   check_workflow: {
-    output: obj({ can_continue: bool, pending: arr(obj({ check: str, confirm: nullable(str), by: describe(nullable(str), 'Who has to confirm it.') })) }, { recovery: str, resume_point: nullable(str), notice: str }),
-    example: { input: { ref: 'workflow@1', next_step: 'deliver', confirmed: [] }, data: { can_continue: false, pending: [{ check: 'deliver', confirm: '帧率已核对', by: '交付负责人' }], recovery: '回到核对步骤', resume_point: 'check_rate', notice: '请先完成待确认项，再继续交付。' } },
+    output: obj({ can_continue: bool, pending: arr(obj({ check: str, confirm: nullable(str), by: describe(nullable(str), 'Who has to confirm it.') })) }, { recovery: str, resume_point: nullable(str), notice: str,
+      exceptions: describe(arr(obj({ when: str, action: str, by: str, resume_at: str, source_ref: str })), 'What the workflow says to do when something is out of the ordinary, who does it, which step comes next, and the record it was taken from.'),
+      later: describe(arr(obj({ step: str, after: str, notice: str })), 'Do not show what these steps contain before the check named in after is confirmed.'),
+      revealed: describe(arr(obj({ step: str, action: str })), 'Only with use_id: steps that waited for a check which is now recorded.'),
+      recorded: describe(arr(obj({ check: str, by: describe(str, 'The member who confirmed it, from their sign-in.'), at: time, basis: str })), 'Only with use_id. Oldest first; a check confirmed again appears again.') }),
+    example: { input: { ref: 'workflow@1', next_step: 'deliver', use_id: 'use_demo0001' }, data: { can_continue: false, pending: [{ check: 'deliver', confirm: '帧率已核对', by: '交付负责人' }], exceptions: [{ when: '客户临时改帧率', action: '重新导出母版', by: '剪辑师', resume_at: 'check_rate', source_ref: 'failure@1' }],
+      later: [{ step: 'archive', after: 'deliver', notice: '稍后可见' }], recovery: '回到核对步骤', resume_point: 'check_rate', notice: '请先完成待确认项，再继续交付。', recorded: [{ check: 'check_rate', by: '周', at: '2026-12-20T08:00:00.000Z', basis: '抽查三段，帧率一致' }] } },
   },
   discover_candidates: {
     output: obj({ suggestion: obj({ kind, matched: describe(bool, 'false: no sign of any kind was found; the kind is only a fallback.'), alternatives: arr(kind), fields: obj({ payload: arr(str), details: map(obj({ required: bool, schema: describe(anyObject, 'JSON Schema of this field.') })) }) }),
@@ -75,7 +88,8 @@ export const assetSchemas: Record<string, OpDoc> = {
   propose_change: {
     output: preview,
     example: { input: { baseline_ref: 'skill@1', payload: SKILL, details: DETAILS, ...CHANGE, regression_refs: ['failure@1'], rollback_ref: 'skill@1' },
-      data: { ...previewData, preview: { ...previewData.preview, purpose: 'change', source_ref: 'skill@1', change: CHANGE, regression_refs: ['failure@1'], rollback_ref: 'skill@1' } } },
+      data: { ...previewData, preview: { ...previewData.preview, purpose: 'change', source_ref: 'skill@1', change: CHANGE, regression_refs: ['failure@1'], rollback_ref: 'skill@1',
+        open_issues: [{ issue_id: 'issue_demo', issue_type: 'missed_overlap', severity: 'normal', occurrences: 2 }], earlier_rejections: [{ reason_code: 'incomplete', date: '2026-12-20', same_content: false }] } } },
   },
   cancel_share: {
     output: obj({ intent_id: str, status: is('cancelled'), material_erased: is(true) }),
@@ -85,7 +99,7 @@ export const assetSchemas: Record<string, OpDoc> = {
     output: obj({ submission_id: str, status: is('submitted'), kind, asset_id: str, base_revision: count, audience, digest: str, submitted_at: time, notice: str }),
     example: { input: { intent_id: 'intent_demo' }, data: { submission_id: 'sub_demo', status: 'submitted', kind: 'skill', asset_id: 'skill', base_revision: 1, audience: 'org', digest: 'a'.repeat(64), submitted_at: '2026-12-24T08:05:00.000Z', notice: '已提交给审核人，还没有成为组织版本。' } },
   },
-  list_submissions: { output: obj({ items: arr(obj(heading)) }), example: { input: { status: 'submitted' }, data: { items: [HEADING] } } },
+  list_submissions: { output: obj({ items: arr(obj(heading)) }), example: { input: { waiting_for_me: true }, data: { items: [HEADING] } } },
   get_submission: {
     output: obj({ ...heading, content: describe(nullable(obj({ title: str }, { payload, details, applicability, reader_ids: arr(str), change })), 'null once erased. After acceptance the version holds the body, and only the counterexample behind a change is kept here.'),
       license_id: str, export_allowed: bool, digest: str, source_ref: nullable(str), regression_refs: arr(ref), rollback_ref: nullable(ref), reason: nullable(str), corrected_kind: nullable(kind) },
@@ -95,7 +109,7 @@ export const assetSchemas: Record<string, OpDoc> = {
   },
   withdraw_submission: {
     output: obj({ submission_id: str, status: is('withdrawn') }),
-    example: { input: { submission_id: 'sub_demo' }, data: { submission_id: 'sub_demo', status: 'withdrawn' } },
+    example: { input: { submission_id: 'sub_demo', reason: 'shared_by_mistake' }, data: { submission_id: 'sub_demo', status: 'withdrawn' } },
   },
   resolve_submission: {
     output: obj({ submission_id: str, status: oneOf('accepted', 'returned', 'rejected'), version: int, corrected_kind: nullable(kind) }, {
@@ -117,6 +131,11 @@ export const assetSchemas: Record<string, OpDoc> = {
   grant_access: {
     output: confirmable(obj({ grant_id: str, asset_id: str, revision: describe(nullable(int), 'null: all revisions, including future ones.'), user_id: str, actions: arr(oneOf('read', 'download', 'review')) })),
     example: { input: { asset_id: 'skill', user_id: 'user_demo', actions: ['read'], purpose: '参与复验' }, data: { grant_id: 'grant_demo', asset_id: 'skill', revision: null, user_id: 'user_demo', actions: ['read'] } },
+  },
+  list_access: {
+    output: obj({ asset_id: str, maintainer: describe(nullable(str), 'null: nobody active maintains it, or nothing of it was approved yet and you may still review a version, whose author this would often be.'), versions: arr(obj({ revision: int, status: versionStatus, scope: audience })),
+      grants: describe(arr(obj({ grant_id: describe(str, 'Pass it to revoke_access.'), user_id: str, member: str, actions: arr(oneOf('read', 'download', 'review')), revision: describe(nullable(int), 'null: all revisions, including future ones.'), purpose: str, valid_until: nullable(time), granted_at: time })), 'In force now.') }),
+    example: { input: { asset_id: 'skill' }, data: { asset_id: 'skill', maintainer: '林', versions: [{ revision: 1, status: 'verified', scope: 'restricted' }], grants: [{ grant_id: 'grant_demo', user_id: 'user_demo', member: '周', actions: ['read'], revision: null, purpose: '参与复验', valid_until: null, granted_at: '2026-12-24T08:00:00.000Z' }] } },
   },
   revoke_access: {
     output: obj({ grant_ids: arr(str), status: is('revoked') }),

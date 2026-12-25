@@ -12,7 +12,7 @@ const objectsFrom = ({ objectStore, objectKeys: k }: ServiceConfig): ObjectStore
 }
 
 export const envFrom = (config: ServiceConfig, db: Db): Env => ({
-  db, objects: objectsFrom(config), now: () => new Date(), appOrigin: config.appOrigin, connectorMasterKey: config.connectorMasterKey,
+  db, objects: objectsFrom(config), now: () => new Date(), appOrigin: config.appOrigin, mcpResource: config.mcpResource, connectorMasterKey: config.connectorMasterKey,
   evalLimits: config.evalLimits, storageLimit: config.storageLimit, disclosureFloor: 5,
   orgCreation: config.orgCreation, maxOrgsPerPerson: config.maxOrgsPerPerson, ttl: { contextHours: 8, confirmMinutes: config.confirmTtlMinutes, ticketMinutes: config.downloadTtlMinutes, exportHours: config.exportHours },
   log: (event, fields = {}) => { console.log(JSON.stringify({ at: new Date().toISOString(), event, ...fields })) },

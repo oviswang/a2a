@@ -49,7 +49,7 @@ export async function recordLearning(ctx: Ctx, e: LearningEvent): Promise<Learni
   const { tx, org } = ctx, target = [e.target.type, e.target.id, e.target.revision]
   const digest = digestOf({ target, envId, type: e.issueType, severity: e.severity, attempt: e.attemptAlias, trait, evidence })
   await tx.lock(`learning:${org.id}:${e.source}:${e.eventId}`)
-  const prior = await tx.one('SELECT digest, issue_id FROM learning_events WHERE org_id=$1 AND source=$2 AND event_id=$3', [org.id, e.source, e.eventId])
+  const prior = await tx.one('SELECT digest, issue_id FROM learning_events_now WHERE org_id=$1 AND source=$2 AND event_id=$3', [org.id, e.source, e.eventId])
   if (prior) {
     if (prior['digest'] !== digest) return fail('CONFLICT', '同一个事件编号已有不同内容，原记录保留不变。')
     const i = (await tx.one('SELECT * FROM issues WHERE org_id=$1 AND issue_id=$2', [org.id, prior['issue_id']]))!
@@ -63,7 +63,7 @@ export async function recordLearning(ctx: Ctx, e: LearningEvent): Promise<Learni
   await tx.run('INSERT INTO learning_events(org_id,source,event_id,digest,issue_id,attempt_alias,detail,reported_by,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
     [org.id, e.source, e.eventId, digest, before['issue_id'], e.attemptAlias, { severity: e.severity, ...evidence }, ctx.user.id, ctx.now])
   // Two events about the same attempt of the same person are one failure, reported twice.
-  const count = (await tx.one('SELECT count(DISTINCT (reported_by, attempt_alias)) AS n FROM learning_events WHERE org_id=$1 AND issue_id=$2', [org.id, before['issue_id']]))!['n'] as number
+  const count = (await tx.one('SELECT count(DISTINCT (reported_by, attempt_alias)) AS n FROM learning_events_now WHERE org_id=$1 AND issue_id=$2', [org.id, before['issue_id']]))!['n'] as number
   const recurred = before['status'] === 'closed' && count > before['occurrences']
   const confirmed = e.severity === 'critical' && (e.confirmed === true || isKeeper(ctx) && ctx.org.trusted || await provenHardFailure(ctx, e.target, envId, evidence))
   // Closing answered the earlier confirmation. A new report brings the issue back, but stops everyone only once it is confirmed itself.

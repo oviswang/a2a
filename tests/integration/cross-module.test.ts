@@ -53,7 +53,7 @@ test('one member cannot take a verified version away from everyone by calling it
   const w = await world(), zhou = await w.session('zhou', 'codex', 'studio'), mei = await w.session('mei', 'claude_code', 'studio')
   const report = { source: 'companion', event_id: 'e1', target: 'asset:skill@1', issue_type: 'conflict', severity: 'normal', attempt_alias: 't1' }
   await rejects(zhou.call('record_learning_event', report), 'INVALID')
-  await zhou.call('report_use', { ref: 'asset:skill@1', purpose: 'internal_production', task_alias: 't' })
+  await zhou.call('report_use', { explicit: true, ref: 'asset:skill@1', purpose: 'internal_production', task_alias: 't' })
   await w.sql(`INSERT INTO issues(org_id,issue_id,target_type,target_id,target_rev,issue_type,trait,severity) VALUES ('studio','iss1','asset','skill',1,'conflict','pair','normal')`)
   await rejects(mei.call('close_issue', { issue_id: 'iss1', changed: '已经核对过了', follow_up_by: 'mei', watch_until: '2027-01-10T00:00:00Z' }), 'PRECONDITION')
 })

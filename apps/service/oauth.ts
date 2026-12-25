@@ -4,7 +4,8 @@ import type { Request, RequestHandler } from 'express'
 import express from 'express'
 import type { ClientKind, Env, Principal } from '#core/types.ts'
 import { fail } from '#core/errors.ts'
-import { newId, sha256 } from '#core/util.ts'
+import { safeEqual, sha256 } from '#core/util.ts'
+import { openConnection, type Choice } from '#domain/connect.ts'
 import { isLoopback, type ServiceConfig } from './config.ts'
 import { html, page } from './html.ts'
 import { inLang, langOf, otherLanguage } from './language.ts'
@@ -19,6 +20,8 @@ export const SESSION_SCOPE = 'a2a:session'
  * restricted content and sensitive operations. Another program on the person's own machine could still pose as it.
  */
 export const mayUseSessions = (client: { redirectUris?: readonly string[] | undefined }): boolean => !!client.redirectUris?.length && client.redirectUris.every((u) => { const p = URL.parse(u); return p?.protocol === 'http:' && isLoopback(p.hostname) })
+/** How a client may prove itself at the token and revocation endpoints. Whatever it uses, PKCE is required as well. */
+const CLIENT_AUTH = ['none', 'client_secret_basic', 'client_secret_post'] as const
 const DAY = 86_400, GRANT_SECONDS = 180 * DAY
 
 export function createProvider(env: Env, config: ServiceConfig): Provider {
@@ -31,10 +34,10 @@ export function createProvider(env: Env, config: ServiceConfig): Provider {
   const provider = new Provider(config.appOrigin, {
     adapter: oauthAdapter(env.db),
     jwks: config.jwks as unknown as NonNullable<Configuration['jwks']>,
-    clientAuthMethods: ['none'],
+    clientAuthMethods: [...CLIENT_AUTH],
     clientDefaults: { grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' },
     responseTypes: ['code'],
-    // The second barrier behind publicClient(): holds however a registration got here, and nothing a client names is ever fetched.
+    // The second barrier behind clientMetadata(): holds however a registration got here, and nothing a client names is ever fetched.
     extraClientMetadata: { properties: ['redirect_uris'], validator: (_ctx, _key, uris) => { callbacks(uris) } },
     fetch: () => Promise.reject(new Error('outbound requests are off')),
     scopes: ['openid', 'offline_access', SCOPE, SESSION_SCOPE],
@@ -73,7 +76,9 @@ export function createProvider(env: Env, config: ServiceConfig): Provider {
       },
     },
   })
-  provider.use(async (ctx, next) => { await next(); if (ctx.oidc?.route === 'discovery') Object.assign(ctx.body as object, { response_modes_supported: RESPONSE_MODES }) })
+  provider.use(async (ctx, next) => { await next(); if (ctx.oidc?.route === 'discovery') Object.assign(ctx.body as object, { response_modes_supported: RESPONSE_MODES, revocation_endpoint_auth_methods_supported: CLIENT_AUTH }) })
+  // The store keeps only a hash of the secret, see oauth-store.ts.
+  provider.Client.prototype.compareClientSecret = function (given) { return safeEqual(this.clientSecret ?? '', sha256(given)) }
   provider.proxy = true       // app.ts replaces the forwarding headers with the configured origin first
   provider.on('server_error', (_ctx, e) => env.log('oauth.server_error', { name: e.name }))
   return provider
@@ -93,7 +98,7 @@ export function oauthRoutes(provider: Provider): RequestHandler[] {
   const callback = provider.callback()
   const json = express.json({ limit: '16kb' })
   return [
-    (req, res, next) => { if (req.method === 'POST' && req.path === '/oauth/register') json(req, res, (e) => { if (e) return next(e); try { req.body = publicClient(req.body); next() } catch (x) { sendOAuthError(res, x) } }); else next() },
+    (req, res, next) => { if (req.method === 'POST' && req.path === '/oauth/register') json(req, res, (e) => { if (e) return next(e); try { req.body = clientMetadata(req.body); next() } catch (x) { sendOAuthError(res, x) } }); else next() },
     (req, res, next) => {
       if (!OAUTH_PATH.test(req.path)) return next()
       const refuse = (status: number, code: string) => { res.status(status).type('html').send(failed(res, req, code)) }
@@ -113,7 +118,7 @@ export function oauthRoutes(provider: Provider): RequestHandler[] {
 }
 
 function sendOAuthError(res: Parameters<RequestHandler>[1], e: unknown) {
-  res.status(400).json({ error: e instanceof errors.OIDCProviderError ? e.error : 'invalid_client_metadata', error_description: 'redirect_uris must be https, loopback http, or a private-use scheme' })
+  res.status(400).json({ error: e instanceof errors.OIDCProviderError ? e.error : 'invalid_client_metadata', error_description: e instanceof errors.InvalidClientMetadata ? e.error_description : 'redirect_uris must be https, loopback http, or a private-use scheme' })
 }
 
 /** Where a client may be called back. Throws for anything that would send a code over plain http to another machine. */
@@ -127,14 +132,18 @@ function callbacks(uris: unknown): URL[] {
 }
 /** Stored when a client gives no name. A client may also choose it, so the consent page explains it instead of translating it. */
 export const UNNAMED = '未命名客户端'
-/** Only public clients, and only the metadata we use. */
-function publicClient(body: unknown): Record<string, unknown> {
+/** Only the metadata we use. The answer to a registration states what was kept, as RFC 7591 asks. */
+function clientMetadata(body: unknown): Record<string, unknown> {
   const b = (body ?? {}) as Record<string, unknown>, uris = b['redirect_uris']
   // Half a surrogate pair cannot be stored, so none is accepted and shortening never makes one.
   const name = typeof b['client_name'] === 'string' ? [...b['client_name'].replace(/[\p{Cc}\p{Cs}]/gu, ' ').trim()].slice(0, 80).join('') : ''
+  // Silence means client_secret_basic in RFC 7591, but a server may choose, and it says so in its answer. We choose public: most MCP
+  // clients run on the person's own machine, where a secret proves nothing. Anything we cannot check is refused, never weakened.
+  const method = CLIENT_AUTH.find((m) => m === (b['token_endpoint_auth_method'] || 'none'))
+  if (!method) throw new errors.InvalidClientMetadata(`token_endpoint_auth_method must be one of ${CLIENT_AUTH.join(', ')}`)
   const native = callbacks(uris).every((u) => u.protocol !== 'https:')       // native: any port on loopback (RFC 8252)
   return {
-    redirect_uris: uris, application_type: native ? 'native' : 'web', token_endpoint_auth_method: 'none',
+    redirect_uris: uris, application_type: native ? 'native' : 'web', token_endpoint_auth_method: method,
     client_name: name || UNNAMED,
     grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'],
   }
@@ -150,32 +159,25 @@ export function clientKind(name: string): ClientKind {
   return known.find(([re]) => re.test(name))?.[1] ?? 'other'
 }
 
-export type Choice = { mode: 'session' } | { mode: 'single_org'; org: string | null }
-
 /** Records one approved authorization as one connection. Returns undefined when this request was already answered. */
-export async function grantConnection(env: Env, provider: Provider, config: ServiceConfig, a: { uid: string; userId: string; clientId: string; requested: Set<string>; choice: Choice }): Promise<string | undefined> {
-  const { userId, clientId, choice } = a, client = await provider.Client.find(clientId)
+export async function grantConnection(env: Env, provider: Provider, config: ServiceConfig, a: { uid: string; userId: string; clientId: string; requested: Set<string>; choice: Choice; autoLookup: boolean }): Promise<string | undefined> {
+  const { userId, clientId, choice } = a, client = await provider.Client.find(clientId), session = choice.kind === 'session'
   if (!client) return fail('NOT_FOUND', '客户端不存在，请重新发起连接。')
-  if (choice.mode === 'session' && !mayUseSessions(client)) return fail('INVALID', '请选择这个连接使用哪个组织。')
-  const scopes = choice.mode === 'session' ? [SCOPE, SESSION_SCOPE] : [SCOPE]
-  const once = await env.db.tx({}, (tx) => tx.run(`INSERT INTO oauth_store(model,id,payload,expires_at) VALUES ('ConsentGiven',$1,'{}',now()+interval '1 hour') ON CONFLICT DO NOTHING`, [sha256(a.uid)]))
-  if (!once) return undefined
+  if (session && !mayUseSessions(client)) return fail('INVALID', '请选择这个连接使用哪个组织。')
+  const scopes = session ? [SCOPE, SESSION_SCOPE] : [SCOPE]
   // A client keeps its registration for a month after this grant can no longer be in use, so it can come back with the same id.
   await env.db.tx({}, (tx) => tx.run(`INSERT INTO oauth_store(model,id,payload,expires_at) VALUES ('ClientUse',$1,'{}',now()+make_interval(secs => $2)) ON CONFLICT (model,id) DO UPDATE SET expires_at=excluded.expires_at`, [clientId, GRANT_SECONDS + 30 * DAY]))
 
   const grant = new provider.Grant({ accountId: userId, clientId })
   grant.addOIDCScope([...scopes, ...['openid', 'offline_access'].filter((s) => a.requested.has(s))].join(' '))
   grant.addResourceScope(config.mcpResource, scopes.join(' '))
-  if (choice.mode !== 'session' && a.requested.has(SESSION_SCOPE)) { grant.rejectOIDCScope(SESSION_SCOPE); grant.rejectResourceScope(config.mcpResource, SESSION_SCOPE) }
+  if (!session && a.requested.has(SESSION_SCOPE)) { grant.rejectOIDCScope(SESSION_SCOPE); grant.rejectResourceScope(config.mcpResource, SESSION_SCOPE) }
   const grantId = await grant.save()
-  await env.db.tx({ user: userId }, async (tx) => {
-    const org = choice.mode === 'single_org' ? choice.org : null
-    const m = org ? await tx.one(`SELECT epoch FROM memberships WHERE org_id=$1 AND user_id=$2 AND status='active'`, [org, userId]) : undefined
-    if (org && !m) fail('NOT_FOUND', '没有找到可访问的组织。')
-    await tx.run(`INSERT INTO connections(id,user_id,client_id,grant_id,client_kind,mode,bound_org,bound_membership_epoch,scopes) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-      [newId('conn'), userId, clientId, grantId, clientKind(client.clientName ?? ''), choice.mode, org, m?.['epoch'] ?? null, scopes])
-  })
-  return grantId
+  let opened = false
+  try { opened = await openConnection(env, userId, { ...a, clientKind: clientKind(client.clientName ?? ''), grantId, scopes }) }
+  // Without a connection a grant is worth nothing, see activeConnection(). Failing to remove it must not hide why there is none.
+  finally { if (!opened) await grant.destroy().catch(() => {}) }
+  return opened ? grantId : undefined
 }
 
 async function activeConnection(env: Env, grantId: string, userId: string) {

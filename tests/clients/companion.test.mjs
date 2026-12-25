@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto'
 import { spawn, spawnSync } from 'node:child_process'
 import { Consent } from '../../packages/companion-core/src/consent.mjs'
 import { State } from '../../packages/companion-core/src/state.mjs'
+import { INSTRUCTIONS } from '../../packages/companion-core/src/bridge.mjs'
 import { BIN, startStub, openSession, hook, run, tempDir, contents, until, CLAUDE, CODEX, UNKNOWN } from '../../packages/companion-core/testing/kit.mjs'
 
 const CLIENTS = [['claude_code', CLAUDE], ['codex', CODEX]]
@@ -321,9 +322,9 @@ test('permissions are asked one at a time and refusing one sends nothing', async
   const { s, service } = await signedIn(t, CLAUDE, { answers: [false, true, true] })
   await s.call('select_org', { org_id: 'studio' })
   const before = service.requests.length
-  assert.equal((await s.call('suggest_assets', { task_kind: 'x' })).code, 'NOT_ALLOWED')
+  assert.equal((await s.call('suggest_assets', { task_kind: 'x', explicit: true })).code, 'NOT_ALLOWED')
   assert.equal(service.requests.length, before)
-  await s.call('suggest_assets', { task_kind: 'x' }); await s.call('report_use', { ref: 'asset:a@1' }); await s.call('suggest_assets', { task_kind: 'x' })
+  await s.call('suggest_assets', { task_kind: 'x', explicit: true }); await s.call('report_use', { ref: 'asset:a@1' }); await s.call('suggest_assets', { task_kind: 'x', explicit: true })
   assert.equal(s.asked.length, 3, 'one question per permission, not one for everything')
   await s.call('companion_forget', { what: 'permissions' })
   assert.equal((await s.call('report_use', { ref: 'asset:a@1' })).code, 'NOT_ALLOWED', 'withdrawn, so it is asked again')
@@ -338,6 +339,24 @@ test('keeping something local makes no request and is found again only in that s
   assert.equal((await s.call('companion_status')).drafts[0].draft_id, kept.draft_id)
   assert.equal((await s.call('companion_forget', { what: 'draft', id: kept.draft_id })).status, 'deleted')
   assert.equal(service.requests.length, before)
+})
+test('a SKILL.md becomes a preview of one skill: what was left out and what is missing are listed, and nothing is sent', async (t) => {
+  const { s, service } = await signedIn(t, CLAUDE, { answers: yes(1) })
+  await s.call('select_org', { org_id: 'studio' })
+  const md = '---\nname: subtitle-check\ndescription: 找出时间重叠的字幕\nallowed-tools: Bash(git:*)\n---\n按开始时间排序，再比较相邻两条。\n```bash\necho x\n```\n', before = service.requests.length
+  const first = await s.call('companion_preview', { skill_md: md })
+  assert.deepEqual([first.status, first.tool, first.content], ['local_preview', 'prepare_share', { title: 'subtitle-check', payload: { steps: '按开始时间排序，再比较相邻两条。' }, details: { goal: '找出时间重叠的字幕' }, kind: 'skill' }])
+  assert.deepEqual(first.dropped.map((d) => d.name), ['allowed-tools', '第 7 行的 bash 代码块'])
+  assert.ok(first.still_needed.includes('payload.inputs') && first.still_needed.includes('payload.outputs') && first.still_needed.includes('details.input_schema'))
+  const more = { title: '字幕重叠检查', payload: { inputs: '字幕文件', outputs: '问题列表' }, details: { template_rev: '1', input_schema: { type: 'string' }, output_schema: { type: 'array' } }, applicability: { task_kinds: ['subtitle_check'], languages: ['zh'], markets: ['CN'] }, audience: 'org', license_id: 'l', source_ref: 'spec@1' }
+  const whole = await s.call('companion_preview', { skill_md: md, arguments: more })
+  assert.deepEqual([whole.still_needed, whole.content.title, whole.content.payload], [[], '字幕重叠检查', { steps: '按开始时间排序，再比较相邻两条。', inputs: '字幕文件', outputs: '问题列表' }])
+  assert.equal((await s.call('companion_keep_local', { preview_id: whole.preview_id })).status, 'kept_local')
+  assert.equal((await s.call('companion_preview', { skill_md: '# 只有正文' })).code, 'INVALID')
+  assert.equal((await s.call('companion_preview', { skill_md: md, arguments: { kind: 'knowledge' } })).code, 'INVALID')
+  const blocked = await s.call('companion_preview', { skill_md: md.replace('按开始', '见 /home/lin/BAIT 按开始') })
+  assert.deepEqual([blocked.status, blocked.content, blocked.dropped], ['blocked', undefined, undefined], 'the ordinary checks still apply')
+  assert.equal(service.requests.length, before, 'nothing left the machine')
 })
 test('pausing stops sending and reminders at once; resuming needs the person', async (t) => {
   const { s, service, send, attempt } = await reminding(t, 'claude_code', CLAUDE)
@@ -584,23 +603,23 @@ test('text cannot leave unseen as the name of a field, as an approval or as an o
 test('withdrawing permissions in the personal space reaches every org, and says so only when it did', async (t) => {
   const { s, service, home, project } = await signedIn(t, CLAUDE, { answers: yes(9) })
   assert.equal((await s.call('companion_forget', { what: 'permissions' })).status, 'nothing_to_revoke')
-  await s.call('select_org', { org_id: 'studio' }); await s.call('suggest_assets', { task_kind: 'x' }); await s.close()
+  await s.call('select_org', { org_id: 'studio' }); await s.call('suggest_assets', { task_kind: 'x', explicit: true }); await s.close()
   const personal = openSession(t, { home, project, service })
   assert.equal((await personal.call('companion_status')).permissions.read_recommendations.allowed_in_orgs, 1)
   const r = await personal.call('companion_forget', { what: 'permissions' })
   assert.deepEqual([r.status, r.count, r.scope], ['revoked', 1, '所有组织'])
   const next = openSession(t, { home, project, service, answers: [false] })
   await next.call('select_org', { org_id: 'studio' })
-  assert.equal((await next.call('suggest_assets', { task_kind: 'x' })).code, 'NOT_ALLOWED')
+  assert.equal((await next.call('suggest_assets', { task_kind: 'x', explicit: true })).code, 'NOT_ALLOWED')
   assert.equal(service.named('suggest_assets').length, 1)
 })
 test('the next person on this machine is asked for their own permissions', async (t) => {
   const { s, service, home, project } = await signedIn(t, CLAUDE, { answers: yes(3) })
-  await s.call('select_org', { org_id: 'studio' }); await s.call('prepare_share', SHARE); await s.call('suggest_assets', { task_kind: 'x' }); await s.close()
+  await s.call('select_org', { org_id: 'studio' }); await s.call('prepare_share', SHARE); await s.call('suggest_assets', { task_kind: 'x', explicit: true }); await s.close()
   fs.rmSync(path.join(home, 'tokens.json')); service.person = 'zhou'
   const { s: z } = await signedIn(t, CLAUDE, { service, home, project })
   await z.call('select_org', { org_id: 'studio' })
-  assert.equal((await z.call('suggest_assets', { task_kind: 'x' })).code, 'NOT_ALLOWED')
+  assert.equal((await z.call('suggest_assets', { task_kind: 'x', explicit: true })).code, 'NOT_ALLOWED')
   assert.equal((await z.call('prepare_share', SHARE)).code, 'NOT_ALLOWED')
 })
 test('signing in from a terminal when the browser is on another device: only the address of this sign-in is taken, and the client finds the sign-in', { skip: spawnSync('script', ['--version']).status === 0 ? false : 'needs script(1) for a terminal' }, async (t) => {
@@ -735,4 +754,101 @@ test('terminal commands reach every folder the plugin has used, and uninstall na
   assert.ok(gone.code === 0 && [installed, tried].every((d) => gone.out.includes(`已清理：${d}`) && !fs.existsSync(d)), gone.out + gone.err)
   assert.deepEqual([service.tokens.size, service.revoked.length], [0, 2])
   assert.match((await cli('uninstall')).out, /没有 A2A 的内容/)
+})
+
+test('what the service says waits for the person is passed on once, when the organization opens', async (t) => {
+  const { s, service } = await signedIn(t), note = { stopped_uses: 1, proposals: 0, follow_ups: 0, refs: ['asset:a@1'], message: '你用过的 1 个版本现在不能继续使用。' }
+  service.attention = note
+  assert.deepEqual((await s.call('select_org', { org_id: 'studio' })).attention, note)
+  assert.equal((await s.call('select_org', { org_id: 'studio' })).attention, undefined, 'asking again in the same session does not repeat it')
+  service.attention = undefined
+  const quiet = await signedIn(t, CLAUDE, { service }); assert.ok(!('attention' in await quiet.s.call('select_org', { org_id: 'studio' })))
+})
+
+// ── Automatic lookup: agreed to on the trusted page, once ───────────────────────────────────
+
+test('agreed on the trusted page, looking up and registering a use ask nothing here; whatever goes further is asked as always', async (t) => {
+  const service = await startStub(t); service.lookup = true
+  const { s, home, project } = await signedIn(t, CLAUDE, { service, answers: [true, false, true, false] })
+  assert.match((await s.call('select_org', { org_id: 'studio' })).automatic_lookup, /call suggest_assets once/)
+  assert.deepEqual((await s.call('suggest_assets', { task_kind: 'x', language: 'zh' })).items, []); assert.equal((await s.call('report_use', { ref: 'asset:a@1', purpose: 'internal_production', task_alias: 'e1' })).use_id, 'use_1')
+  assert.equal(s.asked.length, 0)
+  // A delivery says more than the page named, so the permission and the full text are asked for, and feedback likewise.
+  const more = { ref: 'asset:a@1', delivery: { project: '客户项目' } }; await s.call('report_use', more)
+  assert.deepEqual([s.asked.length, s.asked[0].includes('把使用记录和反馈'), s.asked[1].includes('客户项目')], [2, true, true]); assert.equal(service.named('report_use').length, 1)
+  assert.equal((await s.call('suggest_assets', { task_kind: '见 /home/lin/a.txt' })).code, 'SENSITIVE_CONTENT')
+  await s.call('prepare_share', SHARE); assert.equal(service.proposals.length, 0, 'content still needs its own yes')
+  const now = await s.call('companion_status'); assert.equal(now.automatic_lookup.agreed, true); assert.match(now.automatic_lookup.note, /不再在本机询问/); assert.match(now.summary, /自动查找和采用登记/); assert.match(now.automatic_lookup.manage_url, /\/connections$/)
+  // The next window knows from the start.
+  const next = openSession(t, { home, project, service }); assert.equal((await next.ready).result.instructions, INSTRUCTIONS.auto)
+  await s.call('companion_pause'); const sent = service.requests.length; assert.equal((await s.call('suggest_assets', { task_kind: 'x' })).code, 'PAUSED'); assert.equal(service.requests.length, sent)
+})
+test('without the agreement nothing about the task leaves unasked, and an answer in the browser counts at the next call', async (t) => {
+  const { s, service } = await signedIn(t, CLAUDE, { answers: [true] }); assert.equal((await s.ready).result.instructions, INSTRUCTIONS.ask)
+  assert.equal((await s.call('select_org', { org_id: 'studio' })).automatic_lookup, undefined)
+  const no = await s.call('suggest_assets', { task_kind: 'quiet_task' }); assert.deepEqual([no.code, no.details.missing], ['PRECONDITION', 'person']); assert.match(no.message, /本次会话不要再问.*直接继续工作/); assert.ok(no.message.includes(no.details.switch_on_at))
+  assert.ok(!service.all().includes('quiet_task')); assert.equal(s.asked.length, 0, 'and nobody is interrupted')
+  assert.ok((await s.call('suggest_assets', { task_kind: 'x', explicit: true })).items); assert.equal(s.asked.length, 1, 'asking for it in words is a permission of its own')
+  service.lookup = true; assert.ok((await s.call('suggest_assets', { task_kind: 'x' })).items); service.lookup = false; assert.equal((await s.call('suggest_assets', { task_kind: 'x' })).code, 'PRECONDITION', 'switched off elsewhere, off here at once')
+})
+test('“stop looking things up” and withdrawing permissions switch it off here at once, also while the service cannot be told', async (t) => {
+  const service = await startStub(t); service.lookup = true
+  const { s, home, project } = await signedIn(t, CLAUDE, { service }); await s.call('select_org', { org_id: 'studio' })
+  assert.equal((await s.call('stop_automatic_lookup')).automatic_lookup, false); assert.equal(service.lookup, false); assert.equal((await s.call('companion_status')).automatic_lookup.agreed, false)
+  service.lookup = true; assert.ok((await s.call('suggest_assets', { task_kind: 'x' })).items, 'the person agreed again on the page')
+  service.down = true
+  const off = await s.call('companion_forget', { what: 'permissions' }); assert.deepEqual([off.status, off.count, off.automatic_lookup.on, off.automatic_lookup.service_informed], ['revoked', 0, false, false])
+  assert.match((await s.call('companion_status')).automatic_lookup.note, /还没能告诉服务/); assert.equal((await s.call('suggest_assets', { task_kind: 'x' })).code, 'OFFLINE')
+  // Back again: the service hears of it before anything else about lookups, in whichever window comes first.
+  service.down = false; const sent = service.named('suggest_assets').length, next = openSession(t, { home, project, service }); assert.equal((await next.ready).result.instructions, INSTRUCTIONS.ask)
+  await next.call('select_org', { org_id: 'studio' }); assert.equal((await next.call('suggest_assets', { task_kind: 'x' })).code, 'PRECONDITION'); assert.deepEqual([service.lookup, service.named('suggest_assets').length], [false, sent])
+  const again = await next.call('companion_forget', { what: 'permissions' }); assert.deepEqual([again.status, again.automatic_lookup.service_informed], ['nothing_to_revoke', true])
+  service.lookup = true; await next.call('companion_pause'); const before = service.requests.length; assert.equal((await next.call('companion_forget', { what: 'permissions' })).automatic_lookup.service_informed, false); assert.equal(service.requests.length, before, 'paused means nothing is sent')
+})
+test('the agreement belongs to one sign-in, and the next person does not inherit it', async (t) => {
+  const service = await startStub(t); service.lookup = true
+  const { s, home, project } = await signedIn(t, CLAUDE, { service }); assert.equal((await s.call('companion_status')).automatic_lookup.agreed, true); await s.close()
+  fs.rmSync(path.join(home, 'tokens.json')); service.person = 'zhou'; service.lookup = false
+  const before = openSession(t, { home, project, service }); assert.equal((await before.ready).result.instructions, INSTRUCTIONS.ask); assert.equal((await before.call('companion_status')).automatic_lookup.agreed, null); await before.close()
+  const { s: z } = await signedIn(t, CLAUDE, { service, home, project }); assert.equal((await z.call('companion_status')).automatic_lookup.agreed, false)
+})
+test('the instructions stay short, hold nothing a member wrote, and name only tools there are', () => {
+  for (const [kind, text] of Object.entries(INSTRUCTIONS)) { assert.ok(text.length < 1750, `${kind}: ${text.length}`); assert.doesNotMatch(text, /\$\{|\p{Script=Han}/u); assert.match(text, /Never choose an organization[^]*companion_preview[^]*Only the person can approve/) }
+  assert.match(INSTRUCTIONS.auto, /suggest_assets once[^]*say nothing and carry on[^]*get_version[^]*report_use[^]*offer once[^]*Only after a yes/); assert.match(INSTRUCTIONS.ask, /Do not look anything up by yourself/)
+})
+test('agreed but no organization yet: the agent asks once which one, among those where it works, also in a new session of the same project', async (t) => {
+  const service = await startStub(t); service.lookup = true; const { s, home, project } = await signedIn(t, CLAUDE, { service }), names = (r) => r.organizations.map((o) => o.name)
+  const first = await s.call('suggest_assets', { task_kind: 'quiet_task' }); assert.deepEqual([first.code, first.suggestion.kind, names(first)], ['ORG_NOT_SELECTED', 'none', Object.values(service.names)]); assert.match(first.message, /用一句话问本人一次：这次使用哪个组织.*select_org/)
+  assert.match((await s.call('suggest_assets', { task_kind: 'quiet_task' })).message, /已经问过本人，不要再问，直接继续工作/)
+  assert.equal(service.contexts.size, 0, 'nothing is chosen for them'); assert.ok(!service.all().includes('quiet_task')); assert.equal(s.asked.length, 0)
+  await s.call('select_org', { org_id: 'studio' }); assert.ok((await s.call('suggest_assets', { task_kind: 'x' })).items); await s.close()
+  // Reminders were never enabled here.
+  const next = openSession(t, { home, project, service }), again = await next.call('suggest_assets', { task_kind: 'quiet_task' }); assert.deepEqual([again.code, again.suggestion], ['ORG_NOT_SELECTED', { kind: 'one', org: { id: 'studio', name: service.names.studio } }]); assert.match(again.message, /这个项目上次用的是它/)
+  const elsewhere = openSession(t, { home, project: tempDir(t), service }); assert.equal((await elsewhere.call('suggest_assets', { task_kind: 'x' })).suggestion.kind, 'none')
+  // An organization where nothing would be looked up is not worth a question.
+  service.quiet.add('studio'); const third = openSession(t, { home, project, service }), rest = await third.call('suggest_assets', { task_kind: 'x' }); assert.deepEqual([rest.suggestion.kind, rest.organizations.some((o) => o.org_id === 'studio')], ['none', false])
+  for (const id of Object.keys(service.names)) service.quiet.add(id); const no = await third.call('suggest_assets', { task_kind: 'x' }); assert.deepEqual([no.code, no.details.missing], ['PRECONDITION', 'organization']); assert.match(no.message, /不要再问.*直接继续工作/)
+  service.lookup = false; assert.equal((await third.call('suggest_assets', { task_kind: 'x' })).details.missing, 'person'); assert.ok(!service.all().includes('quiet_task'))
+})
+test('registering a use follows both switches: with either one off the person is asked here, and the service hears that they were', async (t) => {
+  const service = await startStub(t); service.lookup = true; const { s } = await signedIn(t, CLAUDE, { service }); await s.call('select_org', { org_id: 'studio' })
+  const USE = { ref: 'asset:a@1', purpose: 'internal_production', task_alias: 'e1' }, sent = () => service.named('report_use').map((r) => JSON.parse(r.body).input.explicit)
+  assert.equal((await s.call('report_use', { ...USE, explicit: true })).use_id, 'use_1'); assert.deepEqual([s.asked.length, sent()], [0, [undefined]], 'the model cannot say it for the person')
+  // No answer means no.
+  service.quiet.add('studio'); assert.equal((await s.call('report_use', USE)).code, 'NOT_ALLOWED'); assert.deepEqual([s.asked.length, sent().length], [1, 1])
+  s.answers.push(true, true); assert.equal((await s.call('report_use', USE)).use_id, 'use_1'); assert.deepEqual([s.asked.length, sent()], [3, [undefined, true]], 'the permission and the text, then it is on their word')
+  service.quiet.clear(); service.lookup = false; assert.equal((await s.call('report_use', USE)).status, 'kept_local'); assert.deepEqual([s.asked.length, sent().length], [4, 2])
+})
+test('switching off works while paused, here at once and at the service before anything else', async (t) => {
+  const service = await startStub(t); service.lookup = true; const { s, home } = await signedIn(t, CLAUDE, { service, answers: [true] }); await s.call('select_org', { org_id: 'studio' }); await s.call('companion_pause'); const place = path.join(home, 'places.json'); assert.ok(fs.existsSync(place))
+  const before = service.requests.length, off = await s.call('stop_automatic_lookup'); assert.deepEqual([off.automatic_lookup, off.service_informed], [false, false]); assert.match(off.note, /已在本机关闭/); assert.ok(!fs.existsSync(place), 'where which organization was used is forgotten too'); assert.equal(service.requests.length, before, 'paused means nothing is sent')
+  assert.equal((await s.call('companion_status')).automatic_lookup.agreed, false); await s.call('companion_pause', { resume: true }); await s.call('search_assets', { query: 'x' })
+  assert.equal(service.lookup, false); const urls = service.requests.slice(before).map((r) => r.url); assert.ok(urls.indexOf('/v1/ops/stop_automatic_lookup') < urls.indexOf('/v1/ops/search_assets')); assert.equal((await s.call('suggest_assets', { task_kind: 'x' })).details.missing, 'person')
+})
+test('someone who takes their time to sign in still hears that automatic lookup is on, and for which organization', async (t) => {
+  for (const fixedOrg of [null, 'studio']) {
+    const service = await startStub(t, { fixedOrg }); service.lookup = true; const s = openSession(t, { home: tempDir(t), project: tempDir(t), service, client: CODEX })
+    const { login_url } = await s.call('companion_connect'); await service.consent(login_url); for (let n = 0; n < 50 && !service.named('whoami').length; n++) await new Promise((r) => setTimeout(r, 50)); await new Promise((r) => setTimeout(r, 300))
+    const late = await s.call('companion_connect'); assert.equal(late.status, 'connected'); assert.match(late.automatic_lookup, /call suggest_assets once/); assert.equal(late.org_name, fixedOrg ? service.names.studio : undefined)
+  }
 })

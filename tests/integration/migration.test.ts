@@ -6,10 +6,12 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
-import { adminUrl } from '../harness.ts'
+import { adminUrl, World } from '../harness.ts'
+import { accept, complete } from './assets-fixtures.ts'
 import { Db } from '#core/db.ts'
 import { newId, sha256 } from '#core/util.ts'
 import { zip } from '#domain/exports/build.ts'
+import { drainOutbox } from '#domain/worker.ts'
 import { verifyExport } from '../../tools/verify-export.mjs'
 import { migrate } from '../../scripts/migrate.ts'
 import { seedDemo } from '../../scripts/seed.ts'
@@ -129,4 +131,123 @@ test('reviews recorded before the upgrade keep their weight: an author\'s own ha
     await query(url, `INSERT INTO reviews(org_id,review_id,target_type,target_id,target_rev,sample_digest,rubric_ref,reviewer_id,reviewer_kind,independent,verdict,hard_failure,reasons) VALUES ('studio','${id}','${type}','${target}',${rev},'s','judgment@1','${who}','human',false,'fail',true,'x')`)
   await migrate(url, 'up')
   assert.deepEqual(await query(url, 'SELECT review_id, qualified FROM reviews ORDER BY review_id'), [{ review_id: 'author', qualified: false }, { review_id: 'other', qualified: true }, { review_id: 'part', qualified: false }])
+})
+
+test('025 applies to a database in use and comes off again: old reviews stay as they are, and what was told to their authors is nothing', async () => {
+  const url = await backup(), later = (await query(url, 'SELECT name FROM schema_migrations')).filter((r) => r.name >= '025').length
+  await migrate(url, 'down', later)
+  await query(url, `INSERT INTO reviews(org_id,review_id,target_type,target_id,target_rev,sample_digest,rubric_ref,reviewer_id,reviewer_kind,independent,verdict,reasons) VALUES ('studio','r-old','asset','skill',1,'s','judgment@1','user_zhou','human',true,'pass','旧理由')`)
+  await query(url, `INSERT INTO environments(org_id,env_id,provider,model,model_revision,client,client_version,tools_digest,config_digest,confidence,fingerprint,reported_by) VALUES ('studio','e1','p','m','r1','claude_code','1.0','t','c','reported','f1','user_mei')`)
+  await query(url, `INSERT INTO defaults(org_id,capability_id,task_scope,env_id,capability_revision,updated_by) VALUES ('studio','subtitle-check','subtitle_check','e1',1,'user_mei')`)
+  const state = () => query(url, `SELECT (SELECT json_agg(to_jsonb(r)-'shown_to_author') FROM reviews r) AS reviews, (SELECT json_agg(to_jsonb(d)-'revalidate_at') FROM defaults d) AS defaults, (SELECT json_agg(v ORDER BY asset_id, revision) FROM asset_versions v) AS versions`)
+  const before = await state(); assert(before[0].reviews.length === 1 && before[0].defaults?.length > 0); await migrate(url, 'up'); assert.deepEqual(await state(), before)
+  assert.deepEqual(await query(url, 'SELECT shown_to_author FROM reviews'), [{ shown_to_author: false }])
+  assert.deepEqual(await query(url, `SELECT relname, relrowsecurity AND relforcerowsecurity AS closed FROM pg_class WHERE relname IN ('leaked_samples','revalidations') ORDER BY 1`), [{ relname: 'leaked_samples', closed: true }, { relname: 'revalidations', closed: true }])
+  assert.deepEqual(await query(url, 'SELECT revalidate_at FROM defaults'), [{ revalidate_at: null }], 'no date was set, and none is made up')
+  await migrate(url, 'down', later); assert.deepEqual(await state(), before); await migrate(url, 'up')
+})
+
+test('a database in use at 022 goes up to the newest version: every kind recorded before the new fields still reads and can be used, exported and rolled back', async () => {
+  const url = await backup(), later = (await query(url, 'SELECT name FROM schema_migrations')).filter((r) => r.name >= '023').length
+  await migrate(url, 'down', later)
+  // What people had put in under the old rules: no reasons on decisions, free names where a reference is asked for now.
+  const old = structuredClone(complete)
+  old.decision.details = { options: ['保留人工终审', '全自动交付'], assumptions: [], owner: 'mei', review_trigger: { at: '2027-03-01T00:00:00+08:00' } }
+  old.failure.details['reproducer_ref'] = 'sample-7'; old.learning.details['proposal_ref'] = 'proposal-1'; old.outcome.details['definition_rev'] = 'v1'
+  const kinds = Object.entries(old), text = (v: unknown) => `'${(typeof v === 'string' ? v : JSON.stringify(v)).replaceAll("'", "''")}'`, scope = text({ task_kinds: ['subtitle_check'], languages: ['zh'], markets: ['demo'] })
+  for (const [kind, { payload, details }] of kinds) await query(url, `INSERT INTO assets(org_id,asset_id,kind,maintainer_id) VALUES ('studio','old-${kind}','${kind}','user_mei');
+    INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,export_allowed,payload,digest,applicability,status,verified_at) VALUES ('studio','old-${kind}',1,'${kind}','旧 ${kind}','user_lin','lin','org','studio-internal-demo','studio-internal-demo',true,${text(payload)},'d-${kind}',${scope},'verified','2026-12-01');
+    INSERT INTO asset_details(org_id,asset_id,revision,details) VALUES ('studio','old-${kind}',1,${text(details)})`)
+  await query(url, `INSERT INTO connections(id,user_id,client_id,client_kind,mode) VALUES ('c-old','user_zhou','t','codex','session');
+    INSERT INTO uses(org_id,use_id,ref_type,ref_id,ref_rev,user_id,connection_id,client_kind,task_alias,purpose) VALUES ('studio','u-old','asset','old-skill',1,'user_zhou','c-old','codex','e1','internal_production');
+    INSERT INTO feedback(org_id,feedback_id,use_id,note,export_allowed,author_id) VALUES ('studio','f-old','u-old','旧反馈',true,'user_zhou');
+    INSERT INTO reviews(org_id,review_id,target_type,target_id,target_rev,sample_digest,rubric_ref,reviewer_id,reviewer_kind,independent,verdict,reasons) VALUES ('studio','r-old','asset','old-skill',1,'s','judgment@1','user_zhou','human',true,'pass','旧理由');
+    INSERT INTO issues(org_id,issue_id,target_type,target_id,target_rev,issue_type,severity,occurrences,status,follow_up_by,watch_until) VALUES ('studio','i-old','asset','old-skill',1,'boundary','normal',2,'closed','mei','2026-12-20');
+    INSERT INTO learning_events(org_id,source,event_id,digest,issue_id,attempt_alias,detail,reported_by) VALUES ('studio','ci','e1','d','i-old','a1','{"severity":"normal","observed":"误报"}','user_zhou'), ('studio','ci','e2','d','i-old','a2','{"severity":"normal"}','user_zhou');
+    INSERT INTO submissions(org_id,submission_id,submitter_id,purpose,asset_id,kind,content,audience,license_id,export_allowed,digest,confirmation_id,flags) VALUES ('studio','s-old','user_lin','share','late-decision','decision',${text({ title: '等待中的决定', ...old.decision, applicability: JSON.parse(scope.slice(1, -1)) })},'org','studio-internal-demo',true,'d','c1','{}')`)
+  const before = await readState(url); assert.equal(before['studio']!.counts['asset_versions'], 21)
+  assert.equal((await migrate(url, 'up')).length, later); assert.deepEqual(await readState(url), before, 'contents, totals and what each person may do are as they were')
+
+  const db = new Db(url, 4), w = new World(url, db)
+  try {
+    const mei = await w.session('mei', 'claude_code', 'studio'), zhou = await w.session('zhou', 'codex', 'studio')
+    for (const [kind, { payload, details }] of kinds) { const v = await zhou.call('get_version', { ref: `old-${kind}@1` }); assert.deepEqual([v.payload, v.details, v.usable, v.author], [payload, details, true, 'lin'], kind) }
+    assert.equal((await zhou.call('report_use', { explicit: true, ref: 'asset:old-decision@1', purpose: 'internal_production', task_alias: 'e2' })).ref, 'asset:old-decision@1')
+    const issue = (await mei.call('list_issues', { status: 'closed' })).issues.find((i: any) => i.issue_id === 'i-old'); assert.deepEqual([issue.occurrences, issue.attempts.length, issue.follow_up_result], [2, 2, null])
+    assert.deepEqual((await mei.call('list_due_reviews')).follow_ups.map((f: any) => f.issue_id), ['i-old'])
+    // Still waiting from before: it can be read and returned, but a new acceptance needs the new fields.
+    assert.equal((await mei.call('get_submission', { submission_id: 's-old' })).status, 'submitted')
+    await assert.rejects(accept(mei, 's-old')); assert.equal((await mei.call('resolve_submission', { submission_id: 's-old', expected_version: 1, decision: 'return', reason: '请补上理由和依据' })).status, 'returned')
+    const { export_id } = await mei.confirmed('request_export', { scope: 'all' }); await drainOutbox(w.env)
+    assert.equal((await mei.call('export_status', { export_id })).status, 'ready')
+    verifyExport([...w.objects.map.values()].at(-1)!, 'studio')
+  } finally { await w.close() }
+  const used = await readState(url)
+  await migrate(url, 'down', later); assert.deepEqual(await readState(url), used); await migrate(url, 'up')
+})
+
+test('030 leaves automatic lookup off for every connection and organization that is there, and comes off again without touching them', async () => {
+  const url = await backup(), later = (await query(url, 'SELECT name FROM schema_migrations')).filter((r) => r.name >= '030').length
+  await migrate(url, 'down', later)
+  await query(url, `INSERT INTO connections(id,user_id,client_id,grant_id,client_kind,mode,bound_org,bound_membership_epoch,epoch,status) VALUES ('c-hosted','user_zhou','t','g1','other','single_org','studio',1,1,'active'), ('c-local','user_zhou','t','g2','claude_code','session',NULL,NULL,3,'active'), ('c-gone','user_lin','t','g3','codex','session',NULL,NULL,2,'revoked');
+    UPDATE orgs SET auto_suggest=true WHERE id='guild'`)
+  const state = () => query(url, `SELECT (SELECT json_agg(to_jsonb(c)-'auto_lookup_at' ORDER BY id) FROM connections c) AS connections, (SELECT json_agg(o ORDER BY id) FROM orgs o) AS orgs`)
+  const before = await state(); await migrate(url, 'up'); assert.deepEqual(await state(), before)
+  assert.deepEqual(await query(url, 'SELECT DISTINCT auto_lookup_at FROM connections'), [{ auto_lookup_at: null }])
+  // The lookup by grant returns the whole row, whatever columns it has by now.
+  assert.deepEqual(await query(url, `SELECT id, epoch, auto_lookup_at FROM find_connection_by_grant('g2')`), [{ id: 'c-local', epoch: 3, auto_lookup_at: null }])
+  await query(url, `UPDATE connections SET auto_lookup_at=now() WHERE id='c-hosted'`)
+  await migrate(url, 'down', later); assert.deepEqual(await state(), before); assert.equal((await query(url, `SELECT id FROM find_connection_by_grant('g2')`))[0].id, 'c-local')
+  await migrate(url, 'up'); assert.deepEqual(await query(url, 'SELECT DISTINCT auto_lookup_at FROM connections'), [{ auto_lookup_at: null }], 'nobody agreed again')
+})
+
+test('031 records agreements from then on, keeps the ones that are there, and comes off without changing what a connection may do', async () => {
+  const url = await backup(), later = (await query(url, 'SELECT name FROM schema_migrations')).filter((r) => r.name >= '031').length
+  await migrate(url, 'down', later)
+  await query(url, `INSERT INTO connections(id,user_id,client_id,grant_id,client_kind,mode,epoch,status,auto_lookup_at) VALUES ('c-on','user_zhou','t','g1','codex','session',1,'active','2026-12-20T00:00:00Z'), ('c-off','user_zhou','t','g2','codex','session',1,'active',NULL);
+    INSERT INTO invitations(org_id,invitation_id,org_name,inviter_alias,target_email,permissions,expires_at,created_by) VALUES ('studio','i-old','工作室','mei','new@demo.invalid','{member}','2027-01-01T00:00:00Z','user_mei')`)
+  const state = () => query(url, `SELECT (SELECT json_agg(c ORDER BY id) FROM connections c) AS connections, (SELECT json_agg(to_jsonb(i)-'inviter_email' ORDER BY invitation_id) FROM invitations i) AS invitations`)
+  const before = await state(); await migrate(url, 'up'); assert.deepEqual(await state(), before)
+  assert.deepEqual(await query(url, 'SELECT user_id, connection_id, agreed, at FROM lookup_agreements'), [{ user_id: 'user_zhou', connection_id: 'c-on', agreed: true, at: new Date('2026-12-20T00:00:00Z') }])
+  assert.deepEqual(await query(url, 'SELECT inviter_email FROM invitations'), [{ inviter_email: null }])
+  await migrate(url, 'down', later); assert.deepEqual(await state(), before); await migrate(url, 'up'); assert.deepEqual(await state(), before)
+})
+test('the handbook\'s command before going back to code that ignores the agreement works for the owner that migrations run as', async () => {
+  const tag = newId('x').slice(2, 14).toLowerCase(), owner = `t_owner_${tag}`, name = `t_${tag}`, u = new URL(adminUrl); u.pathname = '/' + name; const all = u.toString()
+  await query(adminUrl, `CREATE ROLE ${owner} LOGIN CREATEROLE PASSWORD '${tag}'`); await query(adminUrl, `GRANT a2a_app TO ${owner} WITH ADMIN OPTION`); await query(adminUrl, `CREATE DATABASE ${name} OWNER ${owner}`)
+  after(async () => { await query(adminUrl, `DROP DATABASE IF EXISTS ${name} WITH (FORCE)`); await query(adminUrl, `DROP ROLE IF EXISTS ${owner}`) })
+  u.username = owner; u.password = tag; await migrate(u.toString(), 'up'); const db = new Db(all, 1); await seedDemo(db); await db.close()
+  await query(all, 'UPDATE orgs SET auto_suggest=true'); const on = async () => (await query(all, 'SELECT count(*) FILTER (WHERE auto_suggest)::int AS n, count(*)::int AS orgs FROM orgs'))[0], { orgs } = await on(); assert.ok(orgs >= 2)
+  const command = /```sql\n(BEGIN;\nALTER TABLE orgs [^`]+)```/.exec(readFileSync(at('docs/deploy.md'), 'utf8'))![1]!
+  const c = new pg.Client({ connectionString: u.toString() }); await c.connect(); const done = await c.query(command) as unknown as pg.QueryResult[]; await c.end()
+  assert.deepEqual([done.find((r) => r.command === 'UPDATE')!.rowCount, (await on()).n], [orgs, 0]); assert.equal((await query(all, `SELECT relforcerowsecurity AS f FROM pg_class WHERE relname='orgs'`))[0].f, true)
+})
+
+test('before an upgrade from 022 the operator can list what will be stopped by the rules on purposes and start dates, and exactly that is', async () => {
+  const url = await backup(), later = (await query(url, 'SELECT name FROM schema_migrations')).filter((r) => r.name >= '023').length
+  await migrate(url, 'down', later)
+  const put = (id: string, kind: 'skill' | 'knowledge' | 'resource', payload = {}, details = {}) => query(url, `INSERT INTO assets(org_id,asset_id,kind,maintainer_id) VALUES ('studio','${id}','${kind}','user_mei');
+    INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,applicability,status,verified_at) VALUES ('studio','${id}',1,'${kind}','${id}','user_lin','lin','org','r','studio-internal-demo','${JSON.stringify({ ...complete[kind].payload, ...payload })}','d-${id}','{}','verified','2026-12-01');
+    INSERT INTO asset_details(org_id,asset_id,revision,details) VALUES ('studio','${id}',1,'${JSON.stringify({ ...complete[kind].details, ...details })}')`)
+  const needs = (type: string, src: string, dst: string) => query(url, `INSERT INTO links(org_id,link_id,src_type,src_id,src_rev,dst_type,dst_id,dst_rev,relation,requirement,basis,created_by) VALUES ('studio','${src}-${dst}','${type}','${src}',1,'asset','${dst}',1,'depends_on','required','x','user_mei')`)
+  await put('voice', 'resource'); await put('free', 'resource', {}, { allowed_uses: ['internal_production', 'internal_review'] }); await put('rule', 'knowledge', { valid_from: '2099-06-01' }); await put('current', 'knowledge')
+  for (const id of ['dub', 'plan', 'plain']) await put(id, 'skill'); await needs('asset', 'dub', 'voice'); await needs('asset', 'plan', 'rule'); await needs('asset', 'plain', 'free'); await needs('capability', 'subtitle-check', 'dub')
+  const sql = /```sql\n(WITH RECURSIVE hit[^`]*)```/.exec(readFileSync(new URL('../../docs/deploy.md', import.meta.url), 'utf8'))![1]!
+  assert.deepEqual((await query(url, sql)).map((r) => [r.type, r.version, r.because, r.reason]), [['asset', 'plan@1', 'rule@1', '从 2099-06-01 起才能使用'], ['asset', 'rule@1', 'rule@1', '从 2099-06-01 起才能使用'],
+    ['asset', 'dub@1', 'voice@1', '不能再用于 internal_production'], ['asset', 'voice@1', 'voice@1', '不能再用于 internal_production'], ['capability', 'subtitle-check@1', 'voice@1', '不能再用于 internal_production']])
+  await migrate(url, 'up'); const db = new Db(url, 4), w = new World(url, db)
+  try {
+    const zhou = await w.session('zhou', 'codex', 'studio'), refused: string[] = []
+    for (const id of ['voice', 'free', 'rule', 'current', 'dub', 'plan', 'plain']) await zhou.call('report_use', { explicit: true, ref: `asset:${id}@1`, purpose: 'internal_production', task_alias: 'x' }).catch(() => refused.push(id))
+    assert.deepEqual(refused, ['voice', 'rule', 'dub', 'plan'])
+  } finally { await w.close() }
+})
+
+test('028 applies to a database in use, closes its table to other organizations, and comes off again', async () => {
+  const url = await backup(), later = (await query(url, 'SELECT name FROM schema_migrations')).filter((r) => r.name >= '028').length
+  await migrate(url, 'down', later); const before = await readState(url); await migrate(url, 'up'); assert.deepEqual(await readState(url), before)
+  assert.deepEqual(await query(url, `SELECT relrowsecurity AND relforcerowsecurity AS closed FROM pg_class WHERE relname='restorations'`), [{ closed: true }])
+  await query(url, `INSERT INTO restorations(org_id,asset_id,revision,past,reason,actor) VALUES ('studio','skill',1,'{2}','x','user_mei')`)
+  const db = new Db(url, 2); try { for (const [org, n] of [['studio', 1], ['guild', 0]] as const) assert.equal((await db.tx({ user: 'user_mei', org }, (tx) => tx.one('SELECT count(*)::int AS n FROM restorations')))!['n'], n) } finally { await db.close() }
+  await migrate(url, 'down', later); assert.deepEqual(await readState(url), before); await migrate(url, 'up')
 })

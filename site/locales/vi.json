@@ -57,8 +57,6 @@
     "how": "Cách kết nối",
     "how-title": "Cách kết nối {client}",
     "badge-closed": "Chưa mở",
-    "badge-unverified": "Chưa xác minh",
-    "preview-question": "Kết nối với {client} chưa được xác minh. Câu này chỉ để hỏi nó hỗ trợ những gì.",
     "preview-notice": "Bản xem trước thiết kế · Địa chỉ ví dụ chưa hoạt động, đừng chạy lệnh này.",
     "preview-intro": "Đây là bản xem trước thiết kế, không kết nối tới dịch vụ thật.",
     "open-notice": "Sao chép và thêm vào môi trường của bạn, rồi tự mình cấp quyền.",
@@ -66,9 +64,6 @@
     "closed-text": "Khi kết nối được mở, bạn có thể sao chép cách kết nối {client} tại đây.",
     "closed-notice": "Địa chỉ dịch vụ chính thức sẽ chỉ được công bố trên trang web này.",
     "closed-intro": "Kết nối chưa mở. Trang này không có lệnh nào để chạy.",
-    "unverified-text": "Chưa xác nhận được {client} có thể kết nối an toàn hay không.",
-    "unverified-notice": "Chỉ mở kết nối sau khi đã xác minh.",
-    "unverified-intro": "Kết nối này chưa được xác minh nên hiện chưa cung cấp cách kết nối.",
     "help-later": "Các bước dưới đây chỉ dùng được sau khi kết nối chính thức mở.",
     "help-after": "Kết nối xong, hãy kiểm tra xem có đúng danh tính của bạn không rồi chọn một tổ chức. Muốn đổi tổ chức, hãy mở một phiên mới, tách biệt.",
     "invite-title": "Bạn được mời vào một tổ chức?",
@@ -86,26 +81,15 @@
     "agents-label": "Danh mục AI agent",
     "agents-label-en": "",
     "agents-title": "Cứ dùng AI agent bạn đã quen.",
-    "agents-lead": "Mọi AI agent hỗ trợ MCP từ xa và cho phép chính bạn đăng nhập, cấp quyền đều có thể kết nối theo cùng một cách tiêu chuẩn. Dưới đây là {count} AI agent, tổng hợp theo tài liệu chính thức của từng hãng.",
+    "agents-lead": "Mọi AI agent hỗ trợ MCP từ xa và cho phép chính bạn đăng nhập, cấp quyền đều có thể kết nối theo cùng một cách tiêu chuẩn. Dưới đây là cách thêm {count} AI agent phổ biến.",
     "agents-search": "Tìm AI agent",
     "agents-none": "Không có trong danh mục. AI agent đó vẫn có thể kết nối, miễn là hỗ trợ MCP từ xa và cho phép chính bạn đăng nhập, cấp quyền.",
     "group-coding": "AI agent lập trình",
     "group-personal": "Trợ lý cá nhân",
     "group-platform": "Ứng dụng máy tính và nền tảng tạo AI agent",
-    "state-tested": "Đã thử thực tế",
-    "state-documented": "Có tài liệu, chưa thử",
-    "state-partial": "Đăng nhập chưa rõ",
-    "state-bridge": "Cần công cụ cầu nối",
-    "state-none": "Chưa thể kết nối",
-    "state-tested-note": "Chúng tôi đã kết nối AI agent này bằng tài khoản thật.",
-    "state-documented-note": "Tài liệu chính thức ghi rõ có hỗ trợ MCP từ xa và cấp quyền qua đăng nhập. Chúng tôi vẫn chưa kết nối thử trên thực tế.",
-    "state-partial-note": "Tài liệu chính thức ghi rõ có hỗ trợ MCP từ xa, nhưng chúng tôi không tìm thấy thông tin nào về cấp quyền qua đăng nhập, nên có thể không kết nối được.",
-    "state-bridge-note": "AI agent này không thể kết nối trực tiếp tới MCP từ xa. Bạn cần chạy thêm một công cụ cầu nối riêng trên máy của mình.",
-    "state-none-note": "Chúng tôi không tìm thấy cách nào dùng được trong tài liệu chính thức: không thêm được dịch vụ MCP tùy chỉnh, hoặc không hỗ trợ việc chính bạn đăng nhập và cấp quyền.",
     "agent-command": "Cách thêm: chạy lệnh trong terminal.",
     "agent-file": "Cách thêm: ghi vào tệp cấu hình {path}",
     "agent-settings": "Cách thêm: mở phần cài đặt {path}",
-    "agent-later": "Khi đã thử nghiệm thành công và kết nối được mở, bạn có thể sao chép cấu hình tại đây.",
     "agent-docs": "Tài liệu chính thức",
     "agents-date": "Tổng hợp vào tháng 12 năm 2026. Các sản phẩm có thể thay đổi, nên hãy lấy tài liệu chính thức làm chuẩn.",
     "agents-all": "Xem tất cả AI agent",
@@ -113,7 +97,11 @@
     "idea-1-more": "Mỗi người vẫn làm việc với AI agent quen thuộc của mình, không cần đổi công cụ.",
     "idea-2-more": "Sau khi chính người làm xác nhận, những cách làm, tiêu chuẩn và bài học hữu ích được giữ lại cho tổ chức.",
     "idea-3-more": "Đồng nghiệp kiểm chứng, chỉnh sửa và cập nhật phiên bản, để người sau bắt đầu từ cách làm mới nhất.",
-    "idea-4-more": "Điều cần xem là số lần phải làm lại có giảm không, số sản phẩm bàn giao đạt yêu cầu có tăng không, chứ không phải đã dùng AI bao nhiêu lần."
+    "idea-4-more": "Điều cần xem là số lần phải làm lại có giảm không, số sản phẩm bàn giao đạt yêu cầu có tăng không, chứ không phải đã dùng AI bao nhiêu lần.",
+    "copy": "Sao chép",
+    "agent-bridge": "Cấu hình này chạy một chương trình mã nguồn mở nhỏ trên máy tính của bạn để tạo kết nối và mở trang đăng nhập. Hãy cài Node.js trước.",
+    "policy": "Chính sách quyền riêng tư",
+    "terms": "Điều khoản sử dụng"
   },
   "clients": {
     "claude-code": {
@@ -123,8 +111,7 @@
       "help": "Thêm dịch vụ từ terminal. Chạy codex mcp login a2a để cấp quyền, rồi dùng codex mcp list để kiểm tra cấu hình."
     },
     "muse": {
-      "help": "Chúng tôi chưa xác minh khả năng kết nối của Muse. Trước hết, hãy kiểm tra xem tài khoản của bạn có cho dùng trình kết nối tùy chỉnh và phiên riêng biệt hay không.",
-      "question": "Hãy kiểm tra xem bạn có hỗ trợ MCP từ xa tùy chỉnh và việc cấp quyền do chính tôi thực hiện hay không. Tạm thời đừng kết nối hay gửi bất kỳ tài liệu nào."
+      "help": "Thêm nội dung này vào ~/.config/muse/settings.json. Nếu tệp đã có cấu hình, chỉ thêm phần mcpServers. Sau đó chạy muse mcp login a2a trong terminal và tự mình cấp quyền."
     },
     "cursor": {
       "help": "Dùng phiên bản có hỗ trợ MCP từ xa và gộp phần này vào mcp.json. Giữ nguyên cấu hình đang có, xác nhận nguồn của dịch vụ rồi mới cấp quyền."

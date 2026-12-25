@@ -131,9 +131,9 @@ test('requests and stored bytes are counted per organization; a full organizatio
   assert.ok(grown > 150_000, `grew by ${grown}`)
 
   w.env.storageLimit = before.stored_bytes; after(() => { delete w.env.storageLimit })
-  const e = await rejects(mei.call('report_use', { ref: 'asset:skill@1', task_alias: 't', purpose: 'internal_production' }), 'QUOTA'); assert.equal(e.retryable, false)
+  const e = await rejects(mei.call('report_use', { explicit: true, ref: 'asset:skill@1', task_alias: 't', purpose: 'internal_production' }), 'QUOTA'); assert.equal(e.retryable, false)
   await mei.call('list_members'); await mei.call('close_context')                               // reading and stopping still work
-  assert.ok(await lin.call('report_use', { ref: 'asset:skill@1', task_alias: 't', purpose: 'internal_production' }))
+  assert.ok(await lin.call('report_use', { explicit: true, ref: 'asset:skill@1', task_alias: 't', purpose: 'internal_production' }))
   await recordRequests(w.env, 'guild', 1)
   assert.deepEqual((await lin.call('get_org_usage')).requests, [{ day: '2026-12-24', count: 2 }])
 })

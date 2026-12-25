@@ -20,7 +20,9 @@ trusted pages (login, consent, confirm) ── browser session ── core/trust
    local adapter holds (`session` mode) or from the org picked on the consent page (`single_org`
    mode, `ctx.org.trusted === false`: no restricted content, no sensitive writes). Only a client whose
    every callback is loopback http may ask for `session` mode. That keeps hosted clients out; it does not
-   stop a malicious program on the person's own machine from posing as the Companion.
+   stop a malicious program on the person's own machine from posing as the Companion. Clients register themselves
+   and are public unless they ask for a secret (`client_secret_basic`, `client_secret_post`). PKCE is required either
+   way, a secret brings no extra rights, and the database keeps only its hash.
 3. **Row level security is the second check.** The runtime role is `a2a_app`. Still filter in SQL;
    filter by permission before ranking, counting or paging.
 4. **`packages/domain/access.ts` answers "may they use this version now".** Do not re-implement it, do
@@ -45,10 +47,66 @@ trusted pages (login, consent, confirm) ── browser session ── core/trust
 10. **Every write ends by checking the caller again** (`stillAllowed` in `core/execute.ts`): connection and
     membership are locked `FOR SHARE NOWAIT` as the last statement, so a write that waited while its caller was
     removed does not apply. Writes need an idempotency key over every transport; a missing one is `INVALID`.
+    Only a `repeatable` write needs none: it sets one state and runs every time.
 11. Amounts are integer minor units. Times are timestamptz. References are `id@revision`.
 12. **Every operation says what it returns.** `packages/domain/schemas/<area>.ts` holds its output schema and one
     synthetic example; the registry refuses to load without them, and `Session.raw` in the tests fails on an answer
     or a field that is not described. Only content that people write themselves may be left open, with a description.
+13. **Nothing is pushed to people.** What waits for a person is told once, as a few counts and references (`attention`,
+    `packages/domain/attention.ts`), in the answer that opens an organization, and only when there is something to say.
+14. **An agent looks things up by itself only when two people said so.** The person agrees for one connection, on the consent
+    page or on `/connections` (`connections.auto_lookup_at`, null unless agreed), and an owner allows it for the organization
+    (`orgs.auto_suggest`). `suggest_assets` and `report_use` without `explicit:true` need both, read again at every call
+    (`mayActAlone` in `packages/domain/lookup.ts`). It covers a lookup and registering a use, never content or a delivery. An
+    organization created under a preview that says so starts with it on; any other is switched on by an owner only, on
+    `/connections` or with `set_org_controls`. Any client may switch its person's connections off (`stop_automatic_lookup`, which
+    runs again whenever it is repeated: `repeatable`); on needs the trusted page. `lookup_agreements` keeps each yes and each
+    withdrawal, and the audit log marks what was done under the agreement (`automatic`).
+15. **What agents are told fits the connection and holds nothing a member wrote** (`INSTRUCTIONS` in `apps/service/mcp.ts` and
+    in the Companion). Clients cut long instructions or ignore them, so the tool descriptions say the same on their own.
+
+## Connecting
+
+- The consent page offers a person's organizations, their open invitations, a new organization if they may create one, and
+  none for now. Nothing is chosen in advance unless it is the only possibility. `openConnection` in `packages/domain/connect.ts`
+  joins or creates, writes the connection and marks the request as answered in one transaction, with the functions that
+  `accept_invite` and `create_org` use. If any check fails, none of it happened: the page comes back with the reason and with
+  what the person had entered, as far as it is still open.
+- Names of people and organizations can be chosen freely. An invitation is shown field by field with the verified address of
+  whoever sent it, names lose invisible characters at sign-in, and organizations with one name are told apart by the end of
+  their id, there and on the pages for approving.
+- `/connections` lists a person's active clients and their organizations, with the owners' switch for automatic lookup.
+  Disconnecting there is `revoke_connection`.
+- An empty answer of `suggest_assets` names the task categories in use that the caller may see: at most 20, and only short
+  codes, because a longer one could be a sentence somebody wrote for other people's agents. Case, spaces, hyphens, dots and
+  underscores do not matter when names are compared, and a method for `zh` also fits a request for `zh-CN`. The asked name is
+  never replaced: every spelling in use counts (`sameTask`), so a stop recorded under one holds for all of them. Names that
+  are not codes are counted (`other_task_kinds`), and whoever writes one gets the hint `not_a_code`. When only the language,
+  market or purpose is in the way, `not_matched` names it with the codes in use instead.
+- At equal standing `suggest_assets` puts what can be followed (skill, workflow) first. `omitted` names up to three more.
+
+## What counts, and what only stays on record
+
+- A review counts through `capabilities/state.ts` alone. A sample marked as leaked (`leaked_samples`) voids every pass
+  on it but no veto. An asset or a recommendation past its `revalidate_at` needs a new review.
+- Reports of problems are never changed. `split_issue` appends to `learning_event_moves`; whatever counts or groups
+  reports reads the view `learning_events_now`, not `learning_events`.
+- Whether a human check of a workflow was done comes from `workflow_checkpoints`, never from what a caller claims.
+- A version with scope `callable` is found by everyone, with inputs and outputs only. `asset_access` keeps its steps
+  with those who maintain, wrote or review it.
+- Whoever still has to judge a version is not told its author or the other opinions (`authorHidden` in `access.ts`).
+  That includes the submitter of the proposal and, where it would name the same person, the maintainer (`maintainerOf`).
+- Whether work with a version has to stop is `stopped()` in `capabilities/state.ts`, and whether one asset may be offered
+  for new work is `assets/caution.ts`. Every tool that offers, registers or hands out a version asks there. A failed review, a
+  veto or an open critical issue stops everything. Disputed reviews, and a stopped newer version, only keep new work away.
+- A new version of an asset is approved only after every approved failure known of its earlier versions was run again and
+  passed, whichever way it was made (`CONCERNS` and `regressionRefs` in `capabilities/state.ts`).
+- Going back to an earlier approved version is a person's decision, appended to `restorations`. It names the stopped newer
+  versions it was made about and says nothing about later ones.
+- Steps of a workflow with `reveal_after` are masked for ordinary members (`bodyFor` in `assets/common.ts`) until the
+  check is recorded for their use. Show no other member a workflow's `ordered_steps` without it.
+
+Migration numbers may have gaps. An existing migration is never edited: its digest is checked before every run.
 
 ## Database logins
 

@@ -9,7 +9,7 @@ import { estimateTokens, missingChecks, readDelivery, requireApprovedContext } f
 import { bare, checkPlan, PLAN_SCHEMA, planView } from '#domain/evaluation/plan.ts'
 import { MIN_UNITS, runMatrix } from '#domain/evaluation/policy.ts'
 import { ANY_ENV, currentState, environment, quarantine, recordDecision, refOf, setState, text } from '#domain/evaluation/state.ts'
-import { summarize, type RunRow } from '#domain/evaluation/summary.ts'
+import { NO_RESULT, summarize, type RunRow } from '#domain/evaluation/summary.ts'
 
 const keepers = { allow: ['maintainer', 'owner'] as ('maintainer' | 'owner')[] }
 const object = (properties: Record<string, unknown>, required: string[]) => ({ type: 'object', additionalProperties: false, properties, required })
@@ -184,18 +184,20 @@ const reserveRun = defineOp({
 
 /** Arms that measure work without a delivered skill. Any skill loaded there spoils the comparison. */
 const NO_SKILLS = new Set(['M0', 'M1', 'W0'])
-interface RunReport { run_id: string; env_fingerprint: string; input_digest: string; passed: boolean | null; hard_failure: boolean; quality: number | null; minutes: number; cost_minor: number | null; observed: Record<string, Json>; injected_skills: string[]; answer_leak?: boolean }
+interface RunReport { run_id: string; env_fingerprint: string; input_digest: string; passed: boolean | null; hard_failure: boolean; quality: number | null; minutes: number; cost_minor: number | null; observed: Record<string, Json>; injected_skills: string[]; answer_leak?: boolean; no_result_reason?: string }
 const RERUN = { env_drift: 'new_plan_for_current_environment', answer_leak: 'new_plan_with_new_samples' } as Record<string, string>
 
 const recordRun = defineOp({
   name: 'record_eval_run', title: '上报一次评测结果',
-  description: 'Report the outcome of one reserved run, including failures. passed is null when the run produced no result; cost_minor is null when the charge is unknown, never 0. List every skill the session actually loaded, even unintended ones, and say if an answer or holdout sample reached the context: such a run and its matched runs are set aside and must be repeated. Resending the same report counts once; different content is refused. observed takes short labels and numbers, never outputs or transcripts. Results are what the client reports, not an independent review.',
+  description: 'Report the outcome of one reserved run, including failures. passed is null when the run produced no result, and no_result_reason then says why, if known; cost_minor is null when the charge is unknown, never 0. List every skill the session actually loaded, even unintended ones, and say if an answer or holdout sample reached the context: such a run and its matched runs are set aside and must be repeated. Resending the same report counts once; different content is refused. observed takes short labels and numbers, never outputs or transcripts. Results are what the client reports, not an independent review.',
   scope: 'org', ...keepers, write: true, sensitive: true,
   input: object({ run_id: id, env_fingerprint: { ...sha, description: 'From report_model_version, taken when this run finished' }, input_digest: { ...sha, description: 'Digest of the task input shared by all arms, without arm-specific context' }, passed: { type: ['boolean', 'null'] }, hard_failure: { type: 'boolean' }, quality: { type: ['number', 'null'] }, minutes: { type: 'number', minimum: 0, maximum: 100_000 }, cost_minor: { type: ['integer', 'null'], minimum: 0, maximum: 1_000_000_000 },
-    observed: { type: 'object', maxProperties: 20, propertyNames: { pattern: '^[a-z0-9_]{1,40}$' }, additionalProperties: { type: ['string', 'number', 'boolean', 'null'], maxLength: 200 } }, injected_skills: { type: 'array', maxItems: 50, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 200 } }, answer_leak: { type: 'boolean' } },
+    observed: { type: 'object', maxProperties: 20, propertyNames: { pattern: '^[a-z0-9_]{1,40}$' }, additionalProperties: { type: ['string', 'number', 'boolean', 'null'], maxLength: 200 } }, injected_skills: { type: 'array', maxItems: 50, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 200 } }, answer_leak: { type: 'boolean' },
+    no_result_reason: { type: 'string', enum: [...NO_RESULT], description: 'Only with passed null. timeout, refused by the model or client, missing_credential, or env_unknown: the environment could not be identified. Leave out if unknown.' } },
     ['run_id', 'env_fingerprint', 'input_digest', 'passed', 'hard_failure', 'quality', 'minutes', 'cost_minor', 'observed', 'injected_skills']),
   handler: async (ctx: Ctx, i: RunReport) => {
     const { tx, org } = ctx, { run_id, ...body } = i, digest = digestOf(body)
+    if (i.no_result_reason && i.passed !== null) fail('INVALID', '有结果的运行不用填写没有结果的原因。')
     if (i.passed === true && i.hard_failure) fail('INVALID', '硬性失败的运行不能记为通过。')
     if (scan({ observed: i.observed, skills: i.injected_skills }).length) fail('SENSITIVE_CONTENT', '观察值里含有不应上传的内容。')
     const where = await tx.one('SELECT plan_id FROM eval_runs WHERE org_id=$1 AND run_id=$2', [org.id, run_id])
@@ -210,8 +212,8 @@ const recordRun = defineOp({
     // An already set-aside run must not spoil the repeats made since.
     if (why && !r['contaminated']) await tx.run(`UPDATE eval_runs SET contaminated='matched_run' WHERE org_id=$1 AND plan_id=$2 AND env_id=$3 AND task=$4 AND repeat=$5 AND run_id<>$6 AND contaminated IS NULL`, [org.id, r['plan_id'], r['env_id'], r['task'], r['repeat'], run_id])
     const state = i.cost_minor === null ? 'cost_unknown' : i.passed === true ? 'recorded' : 'failed'
-    const saved = (await tx.one(`UPDATE eval_runs SET state=$3, digest=$4, input_digest=$5, passed=$6, hard_failure=$7, quality=$8, minutes=$9, cost_minor=$10, observed=$11, injected_skills=$12, observed_fingerprint=$13, contaminated=coalesce($14,contaminated), recorded_by=$15, recorded_at=$16
-      WHERE org_id=$1 AND run_id=$2 RETURNING *`, [org.id, run_id, state, digest, input, i.passed, i.hard_failure, i.quality, i.minutes, i.cost_minor, i.observed, i.injected_skills, bare(i.env_fingerprint), why, ctx.user.id, ctx.now]))!
+    const saved = (await tx.one(`UPDATE eval_runs SET state=$3, digest=$4, input_digest=$5, passed=$6, hard_failure=$7, quality=$8, minutes=$9, cost_minor=$10, observed=$11, injected_skills=$12, observed_fingerprint=$13, contaminated=coalesce($14,contaminated), recorded_by=$15, recorded_at=$16, no_result_reason=$17
+      WHERE org_id=$1 AND run_id=$2 RETURNING *`, [org.id, run_id, state, digest, input, i.passed, i.hard_failure, i.quality, i.minutes, i.cost_minor, i.observed, i.injected_skills, bare(i.env_fingerprint), why, ctx.user.id, ctx.now, i.no_result_reason ?? null]))!
     const plan = await settle(ctx, r['plan_id'], { cost: i.cost_minor ?? 0, holdCost: i.cost_minor === null ? 0 : -r['hold_cost_minor'], minutes: i.minutes, holdMinutes: -r['hold_minutes'] })
     return runReceipt(ctx, saved, plan, false)
   },

@@ -1,9 +1,13 @@
 /** Results of ops/learning.ts. */
-import { arr, bool, count, describe, is, nullable, obj, oneOf, str, time, versionRef, type OpDoc, type Schema } from './types.ts'
+import { arr, bool, count, describe, is, nodeRef, nullable, num, obj, oneOf, str, time, versionRef, type OpDoc, type Schema } from './types.ts'
 
 const status = oneOf('open', 'closed', 'reopened'), severity = oneOf('normal', 'critical')
 const rate: Schema = nullable({ type: 'number', minimum: 0, maximum: 1 })
 const evidence = obj({}, { expected: str, observed: str, reproducer_ref: str, regression_ref: str, baseline_ref: str, rollback_ref: str, review_id: str, run_id: str, failing_inputs: arr(str) })
+
+const followUp = oneOf('held', 'not_observed', 'recurred')
+const group = { reviewed: count, pending: count, withdrawn: count, accepted: obj({ count, rate: describe(rate, 'Null while nothing was reviewed') }),
+  wrong: obj({ count, refusals_without_reason: count, rate: describe(rate, 'Null while nothing was reviewed or a refusal has no reason code') }) }
 
 const ISSUE = 'issue_demo0001', TARGET = 'capability:subtitle-check@2', FIXED = 'capability:subtitle-check@3', AT = '2026-12-24T08:00:00.000Z', WATCH = '2027-01-24T00:00:00.000Z', CHANGED = '相接的字幕不再误报为重叠。'
 
@@ -23,14 +27,14 @@ export const learningSchemas: Record<string, OpDoc> = {
       issue_id: str, target: versionRef, env_id: describe(str, "'*' when no environment was given"), issue_type: str, trait: str, severity, status, occurrences: count, awaiting_confirmation: bool, created_at: time, updated_at: time,
       changed: describe(nullable(str), 'What the maintainer said when closing it'), watch_until: nullable(time),
     }, {
-      fixed_ref: describe(nullable(versionRef), 'This and the following fields are for maintainers only'), regression_refs: arr(str), follow_up_by: nullable(str),
+      fixed_ref: describe(nullable(versionRef), 'This and the following fields are for maintainers only'), regression_refs: arr(str), follow_up_by: nullable(str), follow_up_result: describe(nullable(followUp), 'null: nobody has recorded how it went.'), follow_up_note: nullable(str),
       attempts: arr(obj({ source: str, event_id: str, attempt_alias: str, severity, evidence, at: time })),
     })) }),
     example: {
       input: { status: 'unresolved', target: TARGET },
       data: { issues: [{
         issue_id: ISSUE, target: TARGET, env_id: 'env_demo0001', issue_type: 'boundary_false_positive', trait: 'touching-intervals', severity: 'normal', status: 'open', occurrences: 1, awaiting_confirmation: false, created_at: AT, updated_at: AT,
-        changed: null, watch_until: null, fixed_ref: null, regression_refs: [], follow_up_by: null,
+        changed: null, watch_until: null, fixed_ref: null, regression_refs: [], follow_up_by: null, follow_up_result: null, follow_up_note: null,
         attempts: [{ source: 'companion', event_id: 'run-20261224-01', attempt_alias: 'attempt-1', severity: 'normal', evidence: { expected: '不重叠', observed: '判为重叠', failing_inputs: ['case-07'] }, at: AT }],
       }] },
     },
@@ -41,6 +45,22 @@ export const learningSchemas: Record<string, OpDoc> = {
       input: { issue_id: ISSUE, changed: CHANGED, follow_up_by: 'zhou', watch_until: WATCH, fixed_ref: FIXED, regression_refs: ['review_demo0001'] },
       data: { issue_id: ISSUE, status: 'closed', follow_up_by: 'zhou', watch_until: WATCH, regression_evidence: true },
     },
+  },
+  split_issue: {
+    output: obj({ issue_id: str, occurrences: describe(count, 'Separate attempts left under the first issue'), new_issue_id: str, new_occurrences: count, moved: describe(count, 'Reports moved') }),
+    example: { input: { issue_id: ISSUE, events: [{ source: 'companion', event_id: 'run-20261224-02' }], issue_type: 'missed_overlap', reason: '这条是漏报，和误报不是同一个原因。' }, data: { issue_id: ISSUE, occurrences: 1, new_issue_id: 'issue_demo0002', new_occurrences: 1, moved: 1 } },
+  },
+  record_follow_up: {
+    output: obj({ issue_id: str, result: followUp, status: oneOf('closed', 'reopened') }),
+    example: { input: { issue_id: ISSUE, result: 'held', note: '一个月内用了 12 次，没有再误报。' }, data: { issue_id: ISSUE, result: 'held', status: 'closed' } },
+  },
+  report_source_change: {
+    output: obj({ facts: describe(arr(versionRef), 'Knowledge versions you may see that name the old digest'), status: oneOf('queued', 'nothing_found'), message: str }),
+    example: { input: { old_digest: 'a'.repeat(64), new_digest: 'b'.repeat(64) }, data: { facts: ['knowledge@1'], status: 'queued', message: '已加入待复核清单，稍后用 list_affected 查看受影响的版本。现有版本没有改动。' } },
+  },
+  my_affected_uses: {
+    output: obj({ uses: arr(obj({ ref: nodeRef, env_id: describe(nullable(str), 'null: no environment was recorded'), last_used_at: time, state: oneOf('suspended', 'retired', 'quarantined', 'failed', 'unavailable'), message: str })) }),
+    example: { input: {}, data: { uses: [{ ref: TARGET, env_id: 'env_demo0001', last_used_at: AT, state: 'quarantined', message: '这个版本已隔离，请先不要继续使用。' }] } },
   },
   my_feedback_receipts: {
     output: obj({ receipts: arr(obj({
@@ -54,14 +74,16 @@ export const learningSchemas: Record<string, OpDoc> = {
   },
   correction_summary: {
     output: obj({
-      window: obj({ from: time, until: time, closed: bool }), reviewed: count, pending: count, withdrawn: count, accepted: obj({ count, rate: describe(rate, 'Null while nothing was reviewed') }),
-      wrong: obj({ count, refusals_without_reason: count, rate: describe(rate, 'Null while nothing was reviewed or a refusal has no reason code') }), note: str,
+      window: obj({ from: time, until: time, closed: bool }), ...group, shares: describe(obj(group), 'The same for ordinary shares, apart from suggested changes'),
+      confirmation: describe(obj({ measured: count, unknown: describe(count, 'Older proposals, for which it was not recorded'), median_seconds: describe(nullable(num), 'Null while too few different people are behind it') }), 'From opening a preview to approving it'),
+      mistaken_shares: obj({ count, withdrawn_without_reason: describe(count, 'Withdrawn, and nobody said why') }), note: str,
     }),
     example: {
       input: { from: '2026-12-01T00:00:00Z', until: '2026-12-24T00:00:00Z' },
       data: {
         window: { from: '2026-12-01T00:00:00.000Z', until: '2026-12-24T00:00:00.000Z', closed: true }, reviewed: 8, pending: 2, withdrawn: 1, accepted: { count: 6, rate: 0.75 }, wrong: { count: 1, refusals_without_reason: 0, rate: 0.125 },
-        note: '采纳率和错误率分开计算，待处理的不计入分母。退回时没有写明原因的，不能当作没有错误。',
+        shares: { reviewed: 4, pending: 1, withdrawn: 1, accepted: { count: 3, rate: 0.75 }, wrong: { count: 0, refusals_without_reason: 1, rate: null } }, confirmation: { measured: 15, unknown: 2, median_seconds: 95 }, mistaken_shares: { count: 1, withdrawn_without_reason: 1 },
+        note: '采纳率和错误率分开计算，待处理的不计入分母。退回时没有写明原因的，不能当作没有错误。撤回时没有说明原因的，也不能当作没有误分享。',
       },
     },
   },

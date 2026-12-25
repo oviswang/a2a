@@ -2,10 +2,11 @@
 # The operator steps of docs/deploy.md in one command each, for Google Cloud Shell or any Linux terminal:
 #   bash scripts/operator.sh keys   makes OAUTH_JWKS
 #   bash scripts/operator.sh db     builds the tables and makes the service's DATABASE_URL
+#   bash scripts/operator.sh upgrade  brings the tables up to date before a new version of the service is deployed
 #   bash scripts/operator.sh claude starts Claude Code with the Companion, for exports and invitations; run it again to go on
 #   bash scripts/operator.sh down   (up, left, right, enter, esc) presses that key in it, from a second window
 #   bash scripts/operator.sh allow  shows in full what it wants to send, for you to decide, from a second window
-# Results of the first two go to files only this user can read, never to the screen, and are deleted at the end. They are in the home
+# Results of keys and db go to files only this user can read, never to the screen, and are deleted at the end. They are in the home
 # folder because Cloud Shell only offers downloads from there.
 set -euo pipefail
 umask 077
@@ -39,7 +40,7 @@ case "${1:-}" in
   keys)
     out=$(mktemp -d -p "$HOME" a2a-key.XXXXXX); node scripts/make-jwks.ts > "$out/OAUTH_JWKS.txt"
     hand_over "$out/OAUTH_JWKS.txt" OAUTH_JWKS ;;
-  db)
+  db|upgrade)
     echo "正在安装依赖……"; npm ci --ignore-scripts --no-audit --no-fund --loglevel=error >/dev/null
     ip=$(curl -4fs -m 10 https://api.ipify.org || true); ip="${ip:+$ip/32}"
     echo; echo "1. 在 Render 打开数据库 a2a-db，在网络访问设置里加入这个地址：${ip:-没有查到，请先停下}"
@@ -57,8 +58,10 @@ case "${1:-}" in
       console.log(u.href)') || url=""
     done; echo "已收到连接串。"
     export MIGRATE_DATABASE_URL="$url" NODE_NO_WARNINGS=1
-    echo "正在建立数据库结构……"; node scripts/migrate.ts up
+    echo "正在更新数据库结构……"; node scripts/migrate.ts up
     if node scripts/migrate.ts status | grep -v '^applied '; then echo "还有未完成的迁移，请停下。"; exit 1; fi
+    # An upgrade keeps the service's login: making a new one would lock out the running service.
+    if [ "$1" = upgrade ]; then echo; echo "✓ 数据库已经是最新结构，服务不用改连接串。"; echo "最后：回到 Render，把刚才加入的 IP 从数据库的网络访问设置里删掉。"; exit 0; fi
     out=$(mktemp -d -p "$HOME" a2a-key.XXXXXX)
     # The service reaches the database over Render's private network: the first label of the external host, without TLS parameters.
     node scripts/service-login.ts | node -e '
@@ -100,5 +103,5 @@ case "${1:-}" in
     # In tmux, so that a second window can press keys here and a closed browser does not end the session.
     command -v tmux >/dev/null || exec claude
     exec tmux -L a2a new-session -s claude claude \; set -g status off \; set -g escape-time 20 ;;
-  *) echo "用法：bash scripts/operator.sh keys、db、claude、allow，或 up、down、left、right、enter、esc"; exit 2 ;;
+  *) echo "用法：bash scripts/operator.sh keys、db、upgrade、claude、allow，或 up、down、left、right、enter、esc"; exit 2 ;;
 esac

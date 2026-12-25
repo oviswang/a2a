@@ -11,6 +11,8 @@ export const oauthAdapter = (db: Db) => (model: string): Adapter => {
   return {
     async upsert(id, payload, expiresIn) {
       const { jti: _jti, ...stored } = payload
+      // 512 random bits, so a plain hash is enough. The client sees the secret once, in the answer to its registration.
+      if (model === 'Client' && stored.client_secret) stored.client_secret = sha256(stored.client_secret)
       await db.tx({}, (tx) => tx.run(
         `INSERT INTO oauth_store(model,id,payload,grant_id,uid,expires_at) VALUES ($1,$2,$3,$4,$5,now()+make_interval(secs => $6))
          ON CONFLICT (model,id) DO UPDATE SET payload=excluded.payload, grant_id=excluded.grant_id, uid=excluded.uid, expires_at=excluded.expires_at`,

@@ -182,7 +182,7 @@ test('a counterexample or a named problem reaches the maintainers as an issue; a
   await rejects(mei.call('list_feedback', { cursor: 'nonsense' }), 'INVALID')
 
   // Feedback about a capability goes only to maintainers who may see every part it requires.
-  const cap = await zhou.call('report_use', { ref: 'capability:subtitle-check@1', purpose: 'internal_production', task_alias: '第八集' })
+  const cap = await zhou.call('report_use', { explicit: true, ref: 'capability:subtitle-check@1', purpose: 'internal_production', task_alias: '第八集' })
   await zhou.call('give_feedback', { use_id: cap.use_id, note: '提到了资料里的限定内容' })
   const about = async () => (await mei.call('list_feedback', { ref: 'capability:subtitle-check@1' })).feedback.length
   assert.equal(await about(), 1)
@@ -198,9 +198,9 @@ test('a reviewer may register a trial of a version under review, and nobody else
   await grant('g1', '{read}')
   await rejects(use(kim, candidate), 'NOT_FOUND')
   await grant('g2', '{read,review}')
-  for (const ref of [candidate, whole]) assert.equal((await kim.call('report_use', { task_alias: '试用', ...ref })).trial, true)
+  for (const ref of [candidate, whole]) assert.equal((await kim.call('report_use', { explicit: true, task_alias: '试用', ...ref })).trial, true)
   await rejects(use(kim, { ...candidate, purpose: 'internal_production' }), 'NOT_FOUND')
-  assert.equal((await kim.call('report_use', { ref: 'asset:skill@1', purpose: 'internal_review', task_alias: '对照' })).trial, false)
+  assert.equal((await kim.call('report_use', { explicit: true, ref: 'asset:skill@1', purpose: 'internal_review', task_alias: '对照' })).trial, false)
   await w.sql(`UPDATE licenses SET purposes='{internal_production}' WHERE org_id='studio'`)
   await rejects(use(kim, candidate), 'PRECONDITION')
   await w.sql(`UPDATE licenses SET status='revoked' WHERE org_id='studio'`)

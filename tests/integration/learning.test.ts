@@ -17,7 +17,7 @@ const send = (s: Session, over: Record<string, unknown> = {}) => s.call('record_
 const issue = async (id: string) => (await mei.call('list_issues')).issues.find((i: any) => i.issue_id === id)
 const defaults = () => w.sql(`SELECT * FROM defaults ORDER BY env_id`)
 const later = () => new Date(w.clock.getTime() + 14 * 86_400_000).toISOString()
-const review = (s: Session, target: string, over: Record<string, unknown> = {}) => s.confirmed('record_review', { target, sample_digest: sha256(`sample-${target}`), rubric_ref: 'judgment@1', verdict: 'pass', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'c1', result: 'pass', must_pass: true }], reasons: '逐条核对，边界相接不再误报。', ...over })
+const review = (s: Session, target: string, over: Record<string, unknown> = {}) => s.confirmed('record_review', { target, sample_digest: sha256(`sample-${target}`), rubric_ref: 'judgment@1', verdict: 'pass', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'c1', result: 'pass' }], reasons: '逐条核对，边界相接不再误报。', ...over })
 const promote = async (env_id: string) => {
   await review(ren, 'capability:subtitle-check@1', { env_id })
   await mei.confirmed('set_default', { capability_id: 'subtitle-check', task_scope: TASK, env_id, action: 'promote', to_revision: 1, expected_generation: 0, reason: '独立复验已通过' })
@@ -122,7 +122,7 @@ test('[D10][N25] a machine revision that fails the holdout stays a candidate, an
   // The revision is proposed by zhou's agent through propose_change, and accepted only as a candidate.
   const old = (await zhou.call('get_version', { ref: 'skill@1' })).payload
   const proposal = await submit(zhou, { baseline_ref: 'skill@1', payload: { ...old, steps: '先校验起止，再判断开始是否严格早于前一句结束' }, details: complete.skill.details, applicability, origin: { org_id: 'studio' },
-    counterexample: { input: '[0,1000) 与 [1000,1800)', expected: '不重叠', observed: '提示重叠' }, expected_change: '首尾相接不再误报', regression_refs: ['failure@1'], rollback_ref: 'skill@1' }, 'propose_change')
+    counterexample: { input: '[0,1000) 与 [1000,1800)', expected: '不重叠', observed: '提示重叠' }, expected_change: '首尾相接不再误报', regression_refs: ['failure@1'], rollback_ref: 'skill@1', rollback_when: '一周内误报两次' }, 'propose_change')
   const { ref: proposed } = await accept(mei, proposal.submission_id)
   const { ref: next } = await mei.call('publish_capability_version', { capability_id: 'subtitle-check', base_revision: 2, title: '字幕边界检查', scope: '单轨字幕', applicability, required: [proposed, 'judgment@1', 'knowledge@1'], evidence: ['failure@1'] })
   assert.deepEqual([proposed, next], ['skill@3', 'subtitle-check@3'])
@@ -208,7 +208,7 @@ test('a maintainer\'s word from a single-organization connection does not quaran
 test('a report that brings back a closed critical issue stops the version only once it is confirmed again', async () => {
   const w = await world(), mei = await w.session('mei', 'claude_code', 'studio'), zhou = await w.session('zhou', 'codex', 'studio')          // nothing else may be open on this version
   const single = await w.connect('mei', 'cursor', { singleOrg: 'studio' }), confirmed = async (id: string) => (await w.sql('SELECT status, confirmed_at IS NOT NULL AS confirmed FROM issues WHERE issue_id=$1', [id]))[0]
-  const useIt = () => zhou.call('report_use', { ref: 'capability:subtitle-check@1', purpose: 'internal_production', task_alias: '第九集' })
+  const useIt = () => zhou.call('report_use', { explicit: true, ref: 'capability:subtitle-check@1', purpose: 'internal_production', task_alias: '第九集' })
   const about = { issue_type: 'critical_again', trait: '' }, first = await send(mei, { ...about, severity: 'critical' }), close = { issue_id: first.issue_id, changed: '核对后更正了样例', follow_up_by: 'mei', watch_until: later() }
   await rejects(useIt(), 'NOT_FOUND')
   await rejects(single.call('close_issue', close), 'UNTRUSTED_SESSION')                                    // closing it lets the version be used again

@@ -9,19 +9,32 @@ export const text = (maxLength = 200, more: Obj = {}) => ({ type: 'string', minL
 export const array = (items: Obj, maxItems = 20) => ({ type: 'array', items, maxItems, uniqueItems: true })
 export const input = (properties: Obj, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false })
 export const REF = text(100, { description: 'One fixed version such as skill@2. Floating names like "latest" are refused.' })
-export const APPLICABILITY = { ...input({ task_kinds: array(text(80)), languages: array(text(40)), markets: array(text(40)) }), description: 'Where this has been shown to hold. Use "*" only when it truly holds everywhere; a success case may not.' }
+export const APPLICABILITY = { ...input({ task_kinds: array(text(80)), languages: array(text(40)), markets: array(text(40)) }), description: 'Where this has been shown to hold. task_kinds are short codes such as subtitle_check: they are how agents find it. Use "*" only when it truly holds everywhere; a success case may not.' }
 
 export const fixedRef = (ref: string): { id: string; revision: number } => parseRef(ref) ?? fail('INVALID', '请使用固定版本，例如 skill@2。')
 export type Version = Row & { access: AssetAccess }
 
-/** Loads a version for reading. A version the caller can see but not use right now says so. */
-export async function readable(ctx: Ctx, ref: string): Promise<Version> {
+/** A method everybody may find, though only its reviewers may read it: `v` as asset_access() answered for this caller. */
+export const catalogueOnly = (access: Pick<AssetAccess, 'can_see' | 'can_read' | 'reason'>): boolean => access.can_see && !access.can_read && access.reason === 'no_remote_capability'
+/** Loads a version for reading. A version the caller can see but not use right now says so. `listed` also takes one whose body stays closed. */
+export async function readable(ctx: Ctx, ref: string, listed = false): Promise<Version> {
   const { id, revision } = fixedRef(ref), v = await assetVersion(ctx, id, revision, 'can_see')
-  return v.access.can_read ? v : fail('NOT_FOUND', '这个版本目前不能使用，请重新搜索并选择。')
+  return v.access.can_read || (listed && catalogueOnly(v.access)) ? v : fail('NOT_FOUND', '这个版本目前不能使用，请重新搜索并选择。')
 }
 
 /** Everything a person could be told the version's body is, in one place, so costs and digests agree. */
 export const bodyOf = (v: Row): Obj => ({ payload: v['payload'], details: v['details'] ?? null })
+/** What stands in place of a step that is only shown once an earlier check is confirmed. */
+export const LATER = '稍后可见'
+/** Whether this reader is among those such steps are kept from. Whoever wrote or judges the workflow has to see all of it. */
+export const holdsBack = (ctx: Ctx, v: Version): boolean => v['kind'] === 'workflow' && !v.access.can_review && v['author_id'] !== ctx.user.id && !!v['details']?.ordered_steps?.some((s: Obj) => s['reveal_after'])
+/** bodyOf() for this reader. */
+export const bodyFor = (ctx: Ctx, v: Version): Obj => (!holdsBack(ctx, v) ? bodyOf(v) : { payload: v['payload'], details: { ...v['details'], ordered_steps: v['details'].ordered_steps.map((s: Obj) => (s['reveal_after'] ? { ...s, action: LATER } : s)) } })
+/** All that a method which may only be called shows to people who may not read it: what goes in and what comes out. */
+export const contractOf = (v: { payload: Obj; details?: Obj | null }): Obj => {
+  const only = (o: Obj | null | undefined, ...keys: string[]) => Object.fromEntries(keys.flatMap((k) => (o?.[k] === undefined ? [] : [[k, o[k]]])))
+  return { payload: only(v.payload, 'inputs', 'outputs'), details: only(v.details, 'input_schema', 'output_schema') }
+}
 export const refOf = (v: Row): string => formatRef(v['asset_id'], v['revision'])
 
 /** The newest version of an asset this person can see. Hidden newer ones are not hinted at. */

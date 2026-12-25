@@ -88,7 +88,7 @@ test('[C24] only distinct pieces, reused by others, independently reviewed and s
   const again = await use(people['r4']!, { delivery: { project: 'story-in-house', delivery_id: 'piece-r4', revision: 1 } })
   await mei.call('record_result', { experiment_id: 'exp', opportunity_id: 'same-piece', outcome: 'passed', author_help: false, completed_at: w.clock.toISOString(), use_id: again.use_id })
   await use(people['r6']!)                                                                                 // reported a use, delivered nothing
-  await people['r6']!.call('report_use', { ref: 'asset:skill@1', purpose: 'internal_review', task_alias: '只看了一遍' })
+  await people['r6']!.call('report_use', { explicit: true, ref: 'asset:skill@1', purpose: 'internal_review', task_alias: '只看了一遍' })
   const zhou = await w.session('zhou', 'codex', 'studio')                                                  // reads and downloads it, and never reports a use
   assert.equal((await zhou.call('get_version', { ref: SKILL })).ref, SKILL)
   assert.ok((await zhou.call('request_download', { ref: SKILL })).content.length > 0)
@@ -119,7 +119,7 @@ test('[C23] notices off means none are sent; after leaving, the old session cann
   assert.deepEqual(await sent(off.w), [])
   assert.equal((await mine(calm)).reuse.status, 'disclosed', 'asking still works')
 
-  const left = await run(async (_w, lin) => { assert.equal((await lin.call('leave_org', { org_id: 'studio' })).status, 'left') })
+  const left = await run(async (_w, lin) => { assert.equal((await lin.confirmed('leave_org', { org_id: 'studio' })).status, 'left') })
   await rejects(left.old.call('get_my_contributions'), 'ORG_NOT_SELECTED')
   await rejects(left.old.call('set_contribution_preferences', { notices: true }), 'ORG_NOT_SELECTED')
   left.w.clock = new Date('2027-01-02T08:00:00Z')

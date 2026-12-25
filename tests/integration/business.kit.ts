@@ -35,7 +35,7 @@ export async function deliver(w: World, c: Connector, event: object = {}): Promi
   return String(r.body['receipt_id'])
 }
 export const delivery = (id = 'd-07', revision = 1, project = 'story-in-house') => ({ project, delivery_id: id, revision })
-export const use = (s: Session, extra: object = {}): Promise<{ use_id: string }> => s.call('report_use', { ref: 'asset:skill@1', purpose: 'internal_production', task_alias: '第七集检查', ...extra })
+export const use = (s: Session, extra: object = {}): Promise<{ use_id: string }> => s.call('report_use', { explicit: true, ref: 'asset:skill@1', purpose: 'internal_production', task_alias: '第七集检查', ...extra })
 
 export const PLAN = { permission_ref: 'permit-1', stop_rule: '出现越权即停止', primary_comparison: '新做法对比原做法', planned_units: 4, minimum_benefit: 0.15, quality_margin: 0, budget: { max_calls: 10, max_cost_minor: 1000, max_minutes: 600, currency: 'CNY' } }
 /** A real work-mode trial with the complete W plan it has to cite. `over` changes the trial, `doc` the registered plan. */

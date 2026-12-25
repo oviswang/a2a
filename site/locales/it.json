@@ -57,8 +57,6 @@
     "how": "Come collegarsi",
     "how-title": "Come collegare {client}",
     "badge-closed": "Non ancora aperto",
-    "badge-unverified": "Da verificare",
-    "preview-question": "Il collegamento con {client} è ancora da verificare. Questo testo serve solo a chiedere quali funzioni sono supportate.",
     "preview-notice": "Anteprima del design · L’indirizzo di esempio non è attivo. Non eseguire il comando.",
     "preview-intro": "Questa è un’anteprima del design. Non si collega al servizio reale.",
     "open-notice": "Copialo, aggiungilo nel tuo ambiente e poi autorizzalo personalmente.",
@@ -66,9 +64,6 @@
     "closed-text": "All’apertura potrai copiare qui la configurazione per {client}.",
     "closed-notice": "L’indirizzo ufficiale sarà pubblicato solo su questo sito.",
     "closed-intro": "I collegamenti non sono ancora aperti. In questa pagina non ci sono comandi da eseguire.",
-    "unverified-text": "Non abbiamo ancora accertato se sia sicuro collegare {client}.",
-    "unverified-notice": "Il collegamento sarà aperto solo dopo aver superato la verifica.",
-    "unverified-intro": "Questo collegamento è ancora da verificare, perciò per ora non forniamo la configurazione.",
     "help-later": "Questi passaggi funzioneranno solo quando i collegamenti saranno aperti.",
     "help-after": "Dopo il collegamento, controlla che l’accesso sia a tuo nome e scegli un’organizzazione. Per cambiare organizzazione, apri una nuova sessione isolata.",
     "invite-title": "Hai ricevuto un invito?",
@@ -86,26 +81,15 @@
     "agents-label": "Elenco degli agenti",
     "agents-label-en": "",
     "agents-title": "Continua con l’agente che già conosci.",
-    "agents-lead": "Qualsiasi agente che supporti MCP remoto e ti permetta di accedere e autorizzare personalmente si può collegare nello stesso modo standard. Qui ne trovi {count}, elencati in base alla documentazione ufficiale di ciascuno.",
+    "agents-lead": "Qualsiasi agente che supporti MCP remoto e ti permetta di accedere e autorizzare personalmente si può collegare nello stesso modo standard. Ecco come aggiungere {count} agenti molto usati.",
     "agents-search": "Cerca un agente",
     "agents-none": "Non è nell’elenco. Si può collegare comunque, se supporta MCP remoto e ti permette di accedere e autorizzare personalmente.",
     "group-coding": "Agenti di programmazione",
     "group-personal": "Assistenti personali",
     "group-platform": "Client desktop e piattaforme per creare agenti",
-    "state-tested": "Testato",
-    "state-documented": "Documentato, da testare",
-    "state-partial": "Accesso da chiarire",
-    "state-bridge": "Richiede un bridge",
-    "state-none": "Non ancora compatibile",
-    "state-tested-note": "Lo abbiamo collegato con un account reale.",
-    "state-documented-note": "La documentazione ufficiale dice che supporta MCP remoto con accesso e autorizzazione. Noi non lo abbiamo ancora collegato.",
-    "state-partial-note": "La documentazione ufficiale dice che supporta MCP remoto, ma non abbiamo trovato nulla su accesso e autorizzazione, perciò il collegamento potrebbe non riuscire.",
-    "state-bridge-note": "Non può collegarsi direttamente a un servizio MCP remoto. Devi eseguire a parte uno strumento che faccia da bridge sul tuo computer.",
-    "state-none-note": "Nella documentazione ufficiale non abbiamo trovato un modo per collegarlo: non consente di aggiungere un servizio MCP personalizzato, oppure non ti permette di accedere e autorizzare personalmente.",
     "agent-command": "Per aggiungere il servizio, esegui un comando nel terminale.",
     "agent-file": "Per aggiungere il servizio, modifica il file di configurazione {path}",
     "agent-settings": "Per aggiungere il servizio, segui questo percorso nelle impostazioni: {path}",
-    "agent-later": "Quando il test sarà riuscito e i collegamenti saranno aperti, qui troverai una configurazione da copiare.",
     "agent-docs": "Documentazione ufficiale",
     "agents-date": "Informazioni raccolte a dicembre 2026. I prodotti cambiano, perciò fai sempre riferimento alla documentazione ufficiale.",
     "agents-all": "Vedi tutti gli agenti",
@@ -113,7 +97,11 @@
     "idea-1-more": "Ognuno continua a lavorare con l’agente che già conosce, senza cambiare strumento.",
     "idea-2-more": "Con la conferma di ciascuno, i metodi che funzionano, gli standard e le lezioni apprese restano nell’organizzazione.",
     "idea-3-more": "I colleghi verificano, correggono e aggiornano i metodi, così la persona successiva parte dalla versione più recente.",
-    "idea-4-more": "Quello che conta è avere meno lavoro da rifare e più consegne approvate, non quante volte si usa l’AI."
+    "idea-4-more": "Quello che conta è avere meno lavoro da rifare e più consegne approvate, non quante volte si usa l’AI.",
+    "copy": "Copia",
+    "agent-bridge": "Questa configurazione avvia sul tuo computer un piccolo programma open source, che stabilisce la connessione e apre la pagina di accesso. Prima installa Node.js.",
+    "policy": "Informativa sulla privacy",
+    "terms": "Condizioni d’uso"
   },
   "clients": {
     "claude-code": {
@@ -123,8 +111,7 @@
       "help": "Aggiungi il servizio da un terminale. Esegui codex mcp login a2a per autorizzarlo, poi controlla la configurazione con codex mcp list."
     },
     "muse": {
-      "help": "Non abbiamo ancora verificato se Muse si può collegare. Per prima cosa controlla che il tuo account consenta connettori personalizzati e sessioni separate.",
-      "question": "Controlla se supporti server MCP remoti personalizzati e l’autorizzazione data da me personalmente. Per ora non collegarti e non inviare alcun materiale."
+      "help": "Aggiungi questo testo a ~/.config/muse/settings.json. Se il file contiene già impostazioni, aggiungi solo la parte mcpServers. Poi esegui muse mcp login a2a in un terminale e autorizza personalmente l’accesso."
     },
     "cursor": {
       "help": "In una versione che supporta MCP remoto, unisci questo contenuto a mcp.json. Mantieni le impostazioni esistenti e verifica la provenienza del servizio prima di autorizzarlo."

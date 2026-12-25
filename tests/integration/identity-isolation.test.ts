@@ -49,7 +49,7 @@ test('[S02] versions and links of one org are refused in the other org\'s window
   const studio = await w.session('lin', 'claude_code', 'studio'), guild = await w.session('lin', 'claude_code', 'guild', studio)
   const [{ link_id }] = await w.sql(`SELECT link_id FROM links WHERE org_id='studio' LIMIT 1`)
   const answer = async (op: string, input: object) => { const e = await rejects(guild.call(op, input), 'NOT_FOUND'); return [e.message, e.details, e.retryable] }
-  const use = (ref: string) => ({ ref, task_alias: 't-1', purpose: 'internal_production' })
+  const use = (ref: string) => ({ explicit: true, ref, task_alias: 't-1', purpose: 'internal_production' })
   assert.equal((await studio.call('get_version', { ref: 'knowledge@1' })).ref, 'knowledge@1')
   for (const ref of ['knowledge@1', 'skill@2', 'judgment@1']) {
     assert.deepEqual(await answer('get_version', { ref }), await answer('get_version', { ref: 'no-such@1' }))
@@ -83,7 +83,7 @@ test('[R02] Lin leaves the studio: every old studio session dies, the guild stil
   const zhou = await w.session('zhou', 'codex', 'studio'), before = await zhou.call('get_version', { ref: 'skill@1' })
   for (const s of [one, two, other, fixed]) await s.call('search_assets', { query: '字幕' })
 
-  assert.equal((await guild.call('leave_org', { org_id: 'studio' })).status, 'left')
+  assert.equal((await guild.confirmed('leave_org', { org_id: 'studio' })).status, 'left')
   for (const s of [one, two, other, fixed]) {
     await rejects(s.call('search_assets', { query: '字幕' }), 'ORG_NOT_SELECTED')
     await rejects(s.call('get_version', { ref: 'skill@1' }), 'ORG_NOT_SELECTED')
@@ -94,5 +94,5 @@ test('[R02] Lin leaves the studio: every old studio session dies, the guild stil
 
   const after = await zhou.call('get_version', { ref: 'skill@1' })
   assert.deepEqual([after.digest, after.author, after.usable], [before.digest, before.author, true])
-  assert.match((await zhou.call('report_use', { ref: 'asset:skill@1', task_alias: 'ep7', purpose: 'internal_production' })).use_id, /^use/)
+  assert.match((await zhou.call('report_use', { explicit: true, ref: 'asset:skill@1', task_alias: 'ep7', purpose: 'internal_production' })).use_id, /^use/)
 })
