@@ -12,9 +12,12 @@ import { fileURLToPath } from 'node:url'
 import pg from 'pg'
 import { migrate } from './migrate.ts'
 
+/** For a connection that only copies: it may read every row (migration 040), and the server refuses whatever it might write. */
+export const READING = '-c a2a.backup=on -c default_transaction_read_only=on'
+
 /** Credentials go through the environment; arguments are visible to every process on the machine. */
-function tool(name: 'pg_dump' | 'pg_restore', url: string, args: string[], out: number | 'ignore' = 'ignore'): Promise<void> {
-  const u = new URL(url), env: Record<string, string> = { PATH: process.env['PATH'] ?? '', PGHOST: u.hostname, PGPORT: u.port || '5432', PGUSER: decodeURIComponent(u.username), PGPASSWORD: decodeURIComponent(u.password), PGDATABASE: decodeURIComponent(u.pathname.slice(1)) }
+function tool(name: 'pg_dump' | 'pg_restore', url: string, args: string[], out: number | 'ignore' = 'ignore', options = ''): Promise<void> {
+  const u = new URL(url), env: Record<string, string> = { PATH: process.env['PATH'] ?? '', PGOPTIONS: options, PGHOST: u.hostname, PGPORT: u.port || '5432', PGUSER: decodeURIComponent(u.username), PGPASSWORD: decodeURIComponent(u.password), PGDATABASE: decodeURIComponent(u.pathname.slice(1)) }
   const ssl = u.searchParams.get('sslmode'), root = u.searchParams.get('sslrootcert'); if (ssl) env['PGSSLMODE'] = ssl
   // The file carries every organization's content, so the server must prove who it is, as Node's client already demands.
   if (ssl === 'require' || ssl === 'verify-ca' || ssl === 'verify-full') { env['PGSSLMODE'] = 'verify-full'; env['PGSSLROOTCERT'] = root ?? 'system' }
@@ -26,30 +29,39 @@ function tool(name: 'pg_dump' | 'pg_restore', url: string, args: string[], out: 
     p.on('close', (code) => (code === 0 ? done() : failed(new Error(`${name} failed: ${said.split('\n')[0]!.slice(0, 200)}`))))
   })
 }
-async function withClient<T>(url: string, fn: (c: pg.Client) => Promise<T>): Promise<T> {
-  const c = new pg.Client({ connectionString: url }); await c.connect()
+export async function withClient<T>(url: string, fn: (c: pg.Client) => Promise<T>, options?: string): Promise<T> {
+  const c = new pg.Client({ connectionString: url, ...(options ? { options } : {}) }); await c.connect()
   try { return await fn(c) } finally { await c.end() }
 }
-/** FORCE makes the owner subject to row level security too. Every protected table has it except while a dump runs. */
+/** FORCE makes the owner subject to row level security too. Every protected table has it. */
 const force = (url: string, on: boolean) => withClient(url, async (c) => {
   const { rows } = await c.query(`SELECT oid::regclass AS name FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r' AND relrowsecurity ORDER BY relname`)
   await c.query('BEGIN'); await c.query(`SET LOCAL lock_timeout='10s'`)
   for (const r of rows) await c.query(`ALTER TABLE ${r.name} ${on ? '' : 'NO '}FORCE ROW LEVEL SECURITY`)
   await c.query('COMMIT')
 })
+/** Whether this login can copy every table as it stands, without changing any. */
+export const copiesUntouched = (url: string): Promise<boolean> => withClient(url, async (c) => (await c.query(`SELECT (SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname=current_user)
+  OR NOT EXISTS (SELECT 1 FROM pg_class t WHERE relnamespace='public'::regnamespace AND relkind='r' AND relrowsecurity AND NOT EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid=t.oid AND p.polname='backup_read' AND t.relowner=ANY(p.polroles))) AS yes`)).rows[0].yes, READING)
 
-export async function dump(url: string, file: string): Promise<void> {
+/** Only reads, whatever happens to this process or its machine. `snapshot`: the state exported by another transaction; asking for one also rules out the older way below. */
+export async function dump(url: string, file: string, snapshot?: string): Promise<void> {
   if (existsSync(file)) throw new Error('the file already exists')
-  // Under FORCE the owner sees almost nothing, and pg_dump refuses to run. Lifting it opens nothing to the service, whose
-  // login owns no table. If this process is killed midway, run it again to a new file: it always puts FORCE back.
-  const bypass = await withClient(url, async (c) => (await c.query('SELECT rolsuper OR rolbypassrls AS yes FROM pg_roles WHERE rolname=current_user')).rows[0].yes as boolean)
+  const untouched = await copiesUntouched(url)
+  if (snapshot && !untouched) throw new Error('the database is missing migration 040, so it cannot be copied without changing it')
+  // A database from before migration 040. Lifting FORCE opens nothing to the service, whose login owns no table and whose
+  // SECURITY DEFINER functions read only tables the owner may read anyway. A break or a lost terminal must not end this process
+  // while it is lifted; should the machine itself go away, a copy to a new file or migration 040 puts FORCE back.
+  const stay = () => {}, signals = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const
+  if (!untouched) for (const s of signals) process.on(s, stay)
   const out = openSync(`${file}.partial`, 'w', 0o600)
   try {
-    if (!bypass) await force(url, false)
-    await tool('pg_dump', url, ['--format=custom', '--no-owner', '--schema=public', '--exclude-table-data=public.oauth_store', '--exclude-table-data=public.web_sessions'], out)
+    if (!untouched) await force(url, false)
+    await tool('pg_dump', url, ['--format=custom', '--no-owner', '--schema=public', '--exclude-table-data=public.oauth_store', '--exclude-table-data=public.web_sessions', ...(snapshot ? [`--snapshot=${snapshot}`] : []),
+      ...(untouched ? ['--enable-row-security'] : [])], out, untouched ? READING : '')
   } finally {
     closeSync(out)
-    if (!bypass) await force(url, true)
+    if (!untouched) { await force(url, true); for (const s of signals) process.off(s, stay) }
   }
   renameSync(`${file}.partial`, file)
 }
