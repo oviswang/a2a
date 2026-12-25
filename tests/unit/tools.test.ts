@@ -38,6 +38,14 @@ test('the everyday list carries no output schemas, and what it leaves out is fou
   assert.deepEqual(all.done_by_the_person, { where: 'This needs the person themselves. Give them this address and stop: https://api.example.test/do', tools: ['invite_member', 'revoke_invite', 'set_member_permissions', 'resolve_submission', 'record_review', 'approve_version'] })
   assert.ok(all.others.every((o: any) => o.title)); assert.ok(JSON.stringify(all).length < 5000)
 })
+test('the everyday list shows the same inputs, shorter: only what tells a model nothing is left out, and what only a Companion can fill in', () => {
+  const noise = (x: any): any => JSON.parse(JSON.stringify(x, (k, v) => ((k === 'minLength' && v === 1) || (k === 'required' && !v.length) ? undefined : v)))
+  for (const t of box.short) {
+    const full = box.full.find((f) => f.name === t.name); if (!full) continue
+    const { origin, ...properties } = full.inputSchema.properties as any; assert.equal(!!origin, t.name === 'prepare_share', t.name)
+    assert.deepEqual([t.description, t.inputSchema], [full.description, noise({ ...full.inputSchema, properties })], t.name)
+  }
+})
 test('find_tools: plain words in English or Chinese lead to the operation, its input and how to run it', () => {
   for (const [query, want] of [['which clients can act for me', 'list_connections'], ['accept invitation', 'accept_invite'], ['退出组织', 'leave_org'], ['withdraw my proposal', 'withdraw_submission'], ['stop a version at once', 'suspend_version'], ['查看试点结果', 'pilot_summary'], ['reviews that are due', 'list_due_reviews'],
     ['who is in the organization', 'list_members'], ['download a method', 'request_download'], ['我用过的方法停用了吗', 'my_affected_uses'], ['cost of batches', 'outcome_summary'], ['create an organization', 'create_org'], ['disconnect my old laptop', 'revoke_connection'], ['license', 'list_licenses'],
