@@ -34,10 +34,10 @@ export const accessParams = (ctx: Ctx): [string, boolean, Date] => [ctx.user.id,
 /** SQL on asset_access `a` and its asset_versions `v`, for the person in $n: they may still review this candidate, so they judge it, with every case that has to pass, before they learn who wrote it. */
 export const authorHidden = (user: string): string => `(v.status='candidate' AND a.can_review AND v.author_id<>${user} AND NOT has_judged(${user},v.asset_id,v.revision))`
 
-/** Who looks after an asset now, by name. Null when that person has left. Also null while nothing of it was ever approved and this person still has to judge a version: a new asset is looked after by whoever wrote it, more often than not, so authorHidden would be for nothing. */
 /** Whether the maintainer of `s` in assets may be named to this caller: not while that could tell who wrote what they still have to judge. */
 export const KEEPER_SHOWN = `(EXISTS (SELECT 1 FROM asset_versions o WHERE o.org_id=s.org_id AND o.asset_id=s.asset_id AND o.verified_at IS NOT NULL)
     OR NOT EXISTS (SELECT 1 FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision WHERE a.asset_id=s.asset_id AND ${authorHidden('$1')}))`
+/** Who looks after an asset now, by name. Null when that person has left. Also null while nothing of it was ever approved and this person still has to judge a version: a new asset is looked after by whoever wrote it, more often than not, so authorHidden would be for nothing. */
 export const maintainerOf = async (ctx: Ctx, assetId: string): Promise<string | null> => (await ctx.tx.one(`SELECT m.alias FROM assets s JOIN memberships m ON m.org_id=s.org_id AND m.user_id=s.maintainer_id AND m.status='active' WHERE s.org_id=app_org() AND s.asset_id=$4 AND ${KEEPER_SHOWN}`, [...accessParams(ctx), assetId]))?.['alias'] ?? null
 
 /** Loads one version the caller may see, or throws NOT_FOUND whether it is missing or hidden. */

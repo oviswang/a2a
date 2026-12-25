@@ -28,9 +28,9 @@ type Obj = Record<string, any>
 export interface Place { id: string; name: string }
 export { CHANGED }
 export const OWN_WORK = '这是你自己提交的内容，要由另一位维护人批准。'
-/** The operations that have a page here. */
 /** The check and the approval of one candidate, pressed as one. */
 const BOTH = 'check_and_approve'
+/** The operations that have a page here. */
 export type Step = 'invite_member' | 'revoke_invite' | 'set_member_permissions' | 'resolve_submission' | 'record_review' | 'approve_version' | 'remove_member' | 'assign_maintainer'
 const SOME = 20
 
@@ -50,12 +50,12 @@ const unless = <T>(codes: string[], found: Promise<T>): Promise<T | undefined> =
 
 // ── Doing one step ──────────────────────────────────────────────────────────────────────────
 
+/** For an operation that asks nothing back in a chat and so has no preview: what its page shows. */
+const OWN_PREVIEW: Partial<Record<Step, NonNullable<Op['confirm']>>> = { assign_maintainer: previewAssign as NonNullable<Op['confirm']> }
 /**
  * What the person is shown before a step, complete but for the words they add themselves. A form carries its digest, and the step runs only while
  * the digest is the same. Null: the step only takes something back, so there is nothing to compare.
  */
-/** For an operation that asks nothing back in a chat and so has no preview: what its page shows. */
-const OWN_PREVIEW: Partial<Record<Step, NonNullable<Op['confirm']>>> = { assign_maintainer: previewAssign as NonNullable<Op['confirm']> }
 async function shownFor(c: Ctx, name: Step, input: Obj): Promise<{ preview: Obj; digest: string } | null> {
   if (name === 'revoke_invite') return null
   if (name === 'resolve_submission') {
