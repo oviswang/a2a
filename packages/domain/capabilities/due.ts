@@ -4,7 +4,7 @@ import type { Row } from '#core/db.ts'
 import { STANDARD } from './standard.ts'
 import { formatRef } from '#core/util.ts'
 import { accessParams, authorHidden, isKeeper, maintainerOf, type Node } from '#domain/access.ts'
-import { ifVisible, parseNode, visibleNode, visibleVersion } from './graph.ts'
+import { capabilityVersions, ifVisible, nodeRef, parseNode, visibleNode } from './graph.ts'
 import { mayName } from './state.ts'
 import { movedOn, rests, unsupported } from './support.ts'
 import { dueFollowUps } from '#domain/attention.ts'
@@ -60,9 +60,10 @@ export async function dueReviews(ctx: Ctx) {
       } : {}),
     })
   }
-  for (const d of await ctx.tx.rows(`SELECT d.*, m.alias FROM defaults d JOIN capabilities c USING (org_id,capability_id) LEFT JOIN memberships m ON m.org_id=c.org_id AND m.user_id=c.maintainer_id AND m.status='active'
-    WHERE d.org_id=app_org() AND d.status='active' AND d.revalidate_at<=$1 ORDER BY d.revalidate_at, d.capability_id, d.task_scope, d.env_id`, [ctx.now])) {
-    const v = await visibleVersion(ctx, d['capability_id'], d['capability_revision'])
+  const defaults = await ctx.tx.rows(`SELECT d.*, m.alias FROM defaults d JOIN capabilities c USING (org_id,capability_id) LEFT JOIN memberships m ON m.org_id=c.org_id AND m.user_id=c.maintainer_id AND m.status='active'
+    WHERE d.org_id=app_org() AND d.status='active' AND d.revalidate_at<=$1 ORDER BY d.revalidate_at, d.capability_id, d.task_scope, d.env_id`, [ctx.now]), nodeOf = (d: Row): Node => ({ type: 'capability', id: d['capability_id'], revision: d['capability_revision'] }), visible = await capabilityVersions(ctx, defaults.map(nodeOf))
+  for (const d of defaults) {
+    const v = visible.get(nodeRef(nodeOf(d)))
     if (v) items.push({ ref: formatRef(d['capability_id'], d['capability_revision']), kind: 'capability', title: v['title'], owner: d['alias'], due: [reached(d['revalidate_at'])], task_scope: d['task_scope'], env_id: d['env_id'] })
   }
   for (const u of isKeeper(ctx) ? await support(ctx) : []) {

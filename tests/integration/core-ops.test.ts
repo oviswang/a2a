@@ -59,12 +59,14 @@ test('the service does not start on a database that is missing migrations', asyn
 })
 
 test('the demo sign-in cannot be reached from another machine', async (t) => {
-  const outside = Object.values(networkInterfaces()).flat().find((a) => a && a.family === 'IPv4' && !a.internal)?.address
+  // Some sandboxes do not let a program list the network interfaces. Then there is no address to try, which proves nothing either way.
+  let outside: string | undefined, unknown = 'this machine has no other address to try'
+  try { outside = Object.values(networkInterfaces()).flat().find((a) => a && a.family === 'IPv4' && !a.internal)?.address } catch (e) { unknown = `this machine does not let a program list its network interfaces (${(e as { code?: string }).code ?? (e as Error).message}), so there is no address to try` }
   const fresh = await world(), dev = startService({ DATABASE_URL: fresh.url, DEV_LOGIN: '1', PORT: '0' })
   t.after(() => { dev.p.kill('SIGTERM') })
   const p = await dev.started()
   assert.equal((await fetch(`http://127.0.0.1:${p}/healthz`)).status, 200)
-  if (!outside) return t.diagnostic('this machine has no other address to try')
+  if (!outside) return t.skip(unknown)
   await assert.rejects(fetch(`http://${outside}:${p}/healthz`, { headers: { host: `127.0.0.1:${p}` } }))
 })
 

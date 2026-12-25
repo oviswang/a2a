@@ -32,10 +32,10 @@ export const LATER_EN = 'Shown later'
 export const holdsBack = (ctx: Ctx, v: Version): boolean => v['kind'] === 'workflow' && !v.access.can_review && v['author_id'] !== ctx.user.id && !!v['details']?.ordered_steps?.some((s: Obj) => s['reveal_after'])
 /** bodyOf() for this reader. */
 export const bodyFor = (ctx: Ctx, v: Version): Obj => (!holdsBack(ctx, v) ? bodyOf(v) : { payload: v['payload'], details: { ...v['details'], ordered_steps: v['details'].ordered_steps.map((s: Obj) => (s['reveal_after'] ? { ...s, action: LATER } : s)) } })
-/** All that a method which may only be called shows to people who may not read it: what goes in and what comes out. */
+/** All that a method which may only be called shows to people who may not read it: what goes in, what comes out, and the words it is found by. */
 export const contractOf = (v: { payload: Obj; details?: Obj | null }): Obj => {
   const only = (o: Obj | null | undefined, ...keys: string[]) => Object.fromEntries(keys.flatMap((k) => (o?.[k] === undefined ? [] : [[k, o[k]]])))
-  return { payload: only(v.payload, 'inputs', 'outputs'), details: only(v.details, 'input_schema', 'output_schema') }
+  return { payload: only(v.payload, 'inputs', 'outputs'), details: only(v.details, 'input_schema', 'output_schema', 'search_words') }
 }
 export const refOf = (v: Row): string => formatRef(v['asset_id'], v['revision'])
 

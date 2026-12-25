@@ -5,8 +5,10 @@
 - A malicious program on your own computer can pose as the Companion when it asks for access. The page explains what that would mean and you decide, but it cannot tell the difference.
 - Removing members, licenses, access to restricted content, recommending a method and exports have no page of their own yet. They need the Companion.
 - The general review standard covers only basics, such as whether somebody else can follow the steps. It is weaker than a standard written for the job. A version checked only by it says so.
-- After an organization is closed, the operator deletes its content by hand.
-- Restoring a backup brings back members and grants removed since then. Only the owner can enter until they have been checked.
+- The Companion on your computer is trusted as you. Whoever controls that computer or your account there can read what you may read and act as you. If they also control your signed-in browser, they can approve things in your name. If a computer is lost or infected, disconnect its clients on the connections page from another device.
+- What a colleague or their agent has already read, copied or downloaded cannot be taken back. Leaving, revoking or suspending only stops what comes after.
+- After an organization is closed, writing, exports and downloads stop at once, but nothing is deleted automatically, and members can still read. The operator deletes the content by hand after the period the owner chose, and the backups as the owner chose. Ask the operator to confirm that it was done.
+- Restoring a backup brings back members, grants and licenses that were removed, revoked or expired early since then. Everything is locked and only owners can enter until an owner has checked them and withdrawn again what should stay withdrawn. An owner removed after the backup comes back as an owner too, so the operator has to deal with that first.
 - The service answers agents in English. The Companion's own prompts are in Chinese. Agents usually answer you in your language.
 
 # 已知限制
@@ -16,6 +18,8 @@
 - 你电脑上的恶意程序可以冒充个人端请求授权。网页会说明后果并由你决定，但不能识别它。
 - 移除成员、许可、受限资料的授权、设为推荐和导出还没有自己的网页，需要用个人端完成。
 - 通用检查标准只看基本要求，例如别人能不能照着做。它不如专为这项工作写的标准严格。只按它检查过的版本会写明这一点。
-- 组织注销后，内容由运营方手动删除。
-- 从备份恢复后，备份之后移除的成员和撤销的授权会重新出现，所以核对完之前只有所有者能进入。
+- 你电脑上的个人端被当作你本人。谁控制了这台电脑或你在上面的账号，谁就能读到你能读的内容，并以你的身份操作；如果还控制了你已登录的浏览器，就能替你确认。电脑丢失或中毒时，请在另一台设备上打开“我的连接”页面，断开它的客户端。
+- 同事或他的智能体已经读到、复制或下载的内容无法收回。退出、撤销和停用只对之后有效。
+- 组织注销后，写入、导出和下载立即停止，但不会自动删除任何内容，成员仍可读取。所有者选定的保留期满后，由运营方手动删除内容，备份按所有者的选择处理。请要求运营方确认已删除。
+- 从备份恢复后，备份之后移除的成员、撤销的授权，以及撤销或提前结束的许可都会重新生效。核对完之前一切锁定，只有所有者能进入；所有者要把该撤的重新撤掉。备份之后才被移除的所有者也会恢复为所有者，须先由运营方处理。
 - 服务用英文回答智能体，个人端自己的提示只有中文。智能体通常会用你的语言回答。

@@ -15,6 +15,7 @@ const ROOT = new URL('../../', import.meta.url).pathname, CHINESE = /\p{Script=H
 /** Chinese that no agent is told as a message, and why. */
 const ELSEWHERE: Record<string, string[]> = {
   'a word looked for in what a person wrote': ['待补', '待定', '暂无', '无', '未知', '最新', '代码'],
+  'words of a question that say nothing about its subject, for search': ['多少 如何 可以 能否 是否 需要 应该 应當 為何 有没 没有 一下 一个 哪些 几个 どう こと です ます'],
   'stored as the reason of a person who gave none': ['核对后批准', '批准'],
   'the invitation, which comes in both languages': ['{} 邀请你加入 A2A.FUN 上的「{}」。请用{}登录，{}前有效。怎么加入：{}', '你在 A2A.FUN 的账号'],
   'the file of a method follows the language of the method': ['任务', '语言', '市场', '不限', '、', '；', '没有写明适用范围，使用前请先核对', '输入', '步骤', '输出', '输入格式', '输出格式', '{}。何时使用：{}。需要的输入：{}', '固定版本 {}，不会自动更新。{}使用前请确认它仍是组织认可的版本。'],

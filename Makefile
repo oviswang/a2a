@@ -1,4 +1,4 @@
-.PHONY: dev migrate seed-demo test test-isolation test-clients verify-export rollback-demo backup-demo load-test typecheck acceptance check-deps site
+.PHONY: dev migrate seed-demo test test-isolation test-clients verify-export rollback-demo backup-demo load-test typecheck acceptance evidence-levels check-deps site
 DB = $${DATABASE_URL:-$$(bash scripts/pg-local.sh start)}
 
 dev: ## Local service with demo people, on http://127.0.0.1:8787
@@ -30,5 +30,8 @@ load-test: ## One local instance held to Render's size, about 20 minutes; prints
 	node scripts/load-test.ts
 acceptance: ## Runs everything and appends the result to reports/acceptance.csv
 	node scripts/acceptance.ts
+evidence-levels: ## How far each client and case is proven, from the records of real people
+	node packages/companion-core/probe/matrix.mjs
+	node scripts/evidence-levels.ts
 site:
 	node scripts/build-site.ts production dist/site

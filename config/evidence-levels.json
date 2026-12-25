@@ -1,0 +1,18 @@
+{
+  "levels": {
+    "none": "没有接入办法，或没有任何记录",
+    "instructions": "有说明：写了怎么做，没有人试过",
+    "protocol": "试过协议：程序在本机用虚构人物或替身模型走通",
+    "one_person": "一位真人：用自己的账号走过",
+    "two_people": "两位真人：至少两人，并且有人接着用了另一人的成果",
+    "business": "真实业务验收：两位真人、获准的真实素材、独立评审，并有业务回执"
+  },
+  "blocked_cases": {
+    "C01": { "level": "protocol", "needs": "one_person", "evidence": "reports/client-matrix.csv" },
+    "L01": { "level": "protocol", "needs": "two_people", "evidence": "reports/handoff.md" },
+    "L02": { "level": "instructions", "needs": "one_person" },
+    "L03": { "level": "instructions", "needs": "business" },
+    "N28": { "level": "instructions", "needs": "two_people" },
+    "N29": { "level": "instructions", "needs": "two_people" }
+  }
+}

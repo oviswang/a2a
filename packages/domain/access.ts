@@ -50,35 +50,75 @@ export async function assetVersion(ctx: Ctx, id: string, revision: number, need:
   return r as Row & { access: AssetAccess }
 }
 
+const keyOf = (n: Node): string => `${n.type}:${n.id}@${n.revision}`
+export interface RequiredLink { to: Node; at: Date; lapsed: boolean }
+/** The `required` links of these versions and of everything they need. Read once for all of them; `reach` then follows them for each without asking again. */
+export async function requiredLinks(ctx: Pick<Ctx, 'tx' | 'now'>, start: Node[]) {
+  const from = new Map<string, RequiredLink[]>()
+  for (const l of !start.length ? [] : await ctx.tx.rows(`WITH RECURSIVE walk(t,i,r) AS (SELECT * FROM unnest($1::text[],$2::text[],$3::int[])
+      UNION SELECT l.dst_type,l.dst_id,l.dst_rev FROM walk w JOIN links l ON l.org_id=app_org() AND l.src_type=w.t AND l.src_id=w.i AND l.src_rev=w.r AND l.requirement='required')
+    SELECT w.*, l.dst_type, l.dst_id, l.dst_rev, l.created_at, coalesce(l.valid_until<=$4,false) AS lapsed FROM walk w JOIN links l ON l.org_id=app_org() AND l.src_type=w.t AND l.src_id=w.i AND l.src_rev=w.r AND l.requirement='required'
+    ORDER BY w.t, w.i, w.r, l.dst_type, l.dst_id, l.dst_rev`, [start.map((n) => n.type), start.map((n) => n.id), start.map((n) => n.revision), ctx.now])) {
+    const key = keyOf({ type: l['t'], id: l['i'], revision: l['r'] }), link = { to: { type: l['dst_type'], id: l['dst_id'], revision: l['dst_rev'] }, at: l['created_at'], lapsed: l['lapsed'] } as RequiredLink
+    if (!from.get(key)?.push(link)) from.set(key, [link])
+  }
+  const of = (n: Node): RequiredLink[] => from.get(keyOf(n)) ?? []
+  /** These and everything they need, each once, nearest first. */
+  const reach = (start: Node[]): Node[] => { const out = new Map(start.map((n) => [keyOf(n), n])); for (const n of out.values()) for (const { to } of of(n)) if (!out.has(keyOf(to))) out.set(keyOf(to), to); return [...out.values()] }
+  return { of, reach }
+}
+export type RequiredLinks = Awaited<ReturnType<typeof requiredLinks>>
+
+/** What this person may do with each of these asset versions, by `asset:id@revision`. Other kinds of versions are passed over. */
+export async function accessTo(ctx: Ctx, nodes: Node[]): Promise<Map<string, AssetAccess>> {
+  const assets = [...new Map(nodes.filter((n) => n.type === 'asset').map((n) => [keyOf(n), n])).values()]
+  // Named twice, so that only these are looked at and not everything the organization has.
+  return new Map((assets.length ? await ctx.tx.rows('SELECT a.* FROM asset_access($1,$2,$3) a JOIN unnest($4::text[],$5::int[]) AS n(i,r) ON a.asset_id=n.i AND a.revision=n.r WHERE a.asset_id=ANY($4)', [...accessParams(ctx), assets.map((n) => n.id), assets.map((n) => n.revision)]) : [])
+    .map((a) => [keyOf({ type: 'asset', id: a['asset_id'], revision: a['revision'] }), a as unknown as AssetAccess]))
+}
+
+export interface Closure { available: boolean; assets: { id: string; revision: number }[]; blocked: { node: Node; reason: string }[] }
+const DEEPEST = 32
 /**
- * Follows `required` links from one fixed version. Hidden or unusable requirements make it
+ * Follows `required` links from fixed versions, for each by itself. Hidden or unusable requirements make it
  * unavailable; the caller learns only that, never which one or how many. `blocked` is for the
  * service's own use (impact lists, keeper views) and must not be returned to ordinary members.
+ * `links` and `access` hold what was read about the starts and everything they need.
  */
-export async function requiredClosure(ctx: Ctx, start: Node): Promise<{ available: boolean; assets: { id: string; revision: number }[]; blocked: { node: Node; reason: string }[] }> {
-  const nodes = await ctx.tx.rows(
-    `WITH RECURSIVE walk(t,i,r,depth,path) AS (
-       SELECT $1::text,$2::text,$3::int,0,ARRAY[$1||':'||$2||'@'||$3::text]
+export async function closuresOf(ctx: Ctx, start: Node[], links: RequiredLinks, access: Map<string, AssetAccess>): Promise<Closure[]> {
+  const found = start.map((n) => links.reach([n])), long = [...start.keys()].filter((n) => found[n]!.length > DEEPEST), walked = new Map<number, Map<string, boolean>>()
+  // A way of 32 steps has 33 different versions on it, so only these can be too deep. Whether one is has to be walked.
+  for (const n of !long.length ? [] : await ctx.tx.rows(
+    `WITH RECURSIVE walk(s,t,i,r,depth,path) AS (
+       SELECT s::int,t,i,r,0,ARRAY[t||':'||i||'@'||r] FROM unnest($1::text[],$2::text[],$3::int[]) WITH ORDINALITY AS n(t,i,r,s)
        UNION ALL
-       SELECT l.dst_type,l.dst_id,l.dst_rev,w.depth+1,w.path||(l.dst_type||':'||l.dst_id||'@'||l.dst_rev) FROM walk w
+       SELECT w.s,l.dst_type,l.dst_id,l.dst_rev,w.depth+1,w.path||(l.dst_type||':'||l.dst_id||'@'||l.dst_rev) FROM walk w
        JOIN links l ON l.org_id=app_org() AND l.src_type=w.t AND l.src_id=w.i AND l.src_rev=w.r AND l.requirement='required'
-       WHERE w.depth<32 AND NOT (l.dst_type||':'||l.dst_id||'@'||l.dst_rev)=ANY(w.path)
+       WHERE w.depth<${DEEPEST} AND NOT (l.dst_type||':'||l.dst_id||'@'||l.dst_rev)=ANY(w.path)
          )
-     SELECT DISTINCT t,i,r,bool_or(depth>=32) AS too_deep FROM walk GROUP BY t,i,r`, [start.type, start.id, start.revision])
-  const expired = await ctx.tx.rows(`SELECT src_type,src_id,src_rev FROM links WHERE org_id=app_org() AND requirement='required' AND valid_until<=$1`, [ctx.now])
-  const access = new Map((await ctx.tx.rows('SELECT * FROM asset_access($1,$2,$3) WHERE asset_id=ANY($4)', [...accessParams(ctx), nodes.filter((n) => n['t'] === 'asset').map((n) => n['i'])])).map((a) => [`${a['asset_id']}@${a['revision']}`, a]))
-  const blocked: { node: Node; reason: string }[] = [], assets: { id: string; revision: number }[] = []
-  for (const n of nodes) {
-    const node: Node = { type: n['t'], id: n['i'], revision: n['r'] }
-    if (n['too_deep']) blocked.push({ node, reason: 'depth' })
-    if (expired.some((e) => e['src_type'] === node.type && e['src_id'] === node.id && e['src_rev'] === node.revision)) blocked.push({ node, reason: 'link_expired' })
-    if (node.type !== 'asset') continue
-    assets.push({ id: node.id, revision: node.revision })
-    const a = access.get(`${node.id}@${node.revision}`)
-    if (!a?.['usable']) blocked.push({ node, reason: a?.['can_see'] ? String(a['reason'] ?? 'not_permitted') : 'hidden' })
+     SELECT s,t,i,r,bool_or(depth>=${DEEPEST}) AS too_deep FROM walk GROUP BY s,t,i,r`, [long.map((n) => start[n]!.type), long.map((n) => start[n]!.id), long.map((n) => start[n]!.revision)])) {
+    const at = long[n['s'] - 1]!, key = keyOf({ type: n['t'], id: n['i'], revision: n['r'] })
+    if (!walked.get(at)?.set(key, n['too_deep'])) walked.set(at, new Map([[key, n['too_deep']]]))
   }
-  return { available: blocked.length === 0, assets, blocked }
+  return found.map((nodes, n): Closure => {
+    const depth = walked.get(n), blocked: Closure['blocked'] = [], assets: Closure['assets'] = []
+    for (const node of nodes.filter((x) => !depth || depth.has(keyOf(x))).sort((a, b) => (a.type < b.type ? -1 : a.type > b.type ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : a.revision - b.revision))) {
+      if (depth?.get(keyOf(node))) blocked.push({ node, reason: 'depth' })
+      if (links.of(node).some((l) => l.lapsed)) blocked.push({ node, reason: 'link_expired' })
+      if (node.type !== 'asset') continue
+      assets.push({ id: node.id, revision: node.revision })
+      const a = access.get(keyOf(node))
+      if (!a?.usable) blocked.push({ node, reason: a?.can_see ? String(a.reason ?? 'not_permitted') : 'hidden' })
+    }
+    return { available: blocked.length === 0, assets, blocked }
+  })
 }
+/** The same for versions of which nothing was read yet. */
+export async function requiredClosures(ctx: Ctx, start: Node[]): Promise<Closure[]> {
+  const links = await requiredLinks(ctx, start)
+  return closuresOf(ctx, start, links, await accessTo(ctx, links.reach(start)))
+}
+export const requiredClosure = async (ctx: Ctx, start: Node): Promise<Closure> => (await requiredClosures(ctx, [start]))[0]!
 
 /** Of these versions, as `id@revision`, the ones that need others at all. For the rest there is nothing to follow. */
 export async function needing(ctx: Ctx, assets: { id: string; revision: number }[]): Promise<Set<string>> {
@@ -87,8 +127,8 @@ export async function needing(ctx: Ctx, assets: { id: string; revision: number }
 }
 /** Of these versions, as `id@revision`, the ones that need something this person cannot use now. `usable` alone looks at one version by itself. */
 export async function lacking(ctx: Ctx, assets: { id: string; revision: number }[]): Promise<Set<string>> {
-  const out = await needing(ctx, assets)
-  for (const ref of out) { const { id, revision } = parseRef(ref)!; if ((await requiredClosure(ctx, { type: 'asset', id, revision })).available) out.delete(ref) }
+  const out = await needing(ctx, assets), refs = [...out], closures = await requiredClosures(ctx, refs.map((ref) => ({ type: 'asset', ...parseRef(ref)! })))
+  for (const [n, ref] of refs.entries()) if (closures[n]!.available) out.delete(ref)
   return out
 }
 

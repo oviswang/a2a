@@ -22,6 +22,7 @@
     "@types/pg": { "outbound": "none", "why": "types" },
     "@types/yauzl": { "outbound": "none", "why": "types" },
     "@types/yazl": { "outbound": "none", "why": "types" },
+    "playwright": { "outbound": "none", "why": "drives the browser of the website tests, only from .github/browser, never part of the service" },
     "typescript": { "outbound": "none", "why": "type checking, development only" }
   }
 }

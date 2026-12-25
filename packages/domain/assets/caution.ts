@@ -2,9 +2,9 @@
 import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { beijing, formatRef } from '#core/util.ts'
-import { accessParams, type Node } from '../access.ts'
-import { nodeRef, requiredNodes } from '../capabilities/graph.ts'
-import { contested, SAID, stopped } from '../capabilities/state.ts'
+import { accessParams, requiredLinks, type Node } from '../access.ts'
+import { nodeRef } from '../capabilities/graph.ts'
+import { contested, contestedAmong, SAID, stoppedAll } from '../capabilities/state.ts'
 
 /** A newer version was approved and then stopped, and no maintainer has gone back to this one since: neither by confirming it again nor by making it part of a current recommendation. For `v` and `a`, with $3 = now. */
 export const NEWER_STOPPED = `(a.newer_stopped AND NOT EXISTS (SELECT 1 FROM defaults p JOIN links k ON k.org_id=p.org_id AND k.src_type='capability' AND k.src_id=p.capability_id AND k.src_rev=p.capability_revision AND k.requirement='required'
@@ -26,12 +26,8 @@ export async function suspect(ctx: Ctx, assets: { id: string; revision: number }
 }
 /** What to say of each of those. */
 export async function doubtful(ctx: Ctx, assets: { id: string; revision: number }[], envId: string | null = null): Promise<Map<string, Aside>> {
-  const out = new Map<string, Aside>()
-  for (const { id, revision } of await suspect(ctx, assets, envId)) {
-    const why = await stopped(ctx, { type: 'asset', id, revision }, envId)
-    out.set(formatRef(id, revision), why ? { reason: why === 'failed' ? 'review_contested' : why, notice: SAID[why], stop: true } : DISPUTED)
-  }
-  return out
+  const found = (await suspect(ctx, assets, envId)).map((n): Node => ({ type: 'asset', ...n })), stopped = await stoppedAll(ctx, found, envId)
+  return new Map(found.map((n) => { const why = stopped.get(nodeRef(n)); return [formatRef(n.id, n.revision), why ? { reason: why === 'failed' ? 'review_contested' : why, notice: SAID[why], stop: true } : DISPUTED] }))
 }
 
 /** In words for everybody, or null when it may be offered. */
@@ -46,8 +42,13 @@ export function setAside(v: Row, doubt: Aside | undefined): Aside | null {
 const newerStopped = async (ctx: Ctx, n: Omit<Node, 'type'>): Promise<boolean> => !!(await ctx.tx.one(`SELECT ${NEWER_STOPPED} AS newer_stopped FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision WHERE v.asset_id=$4 AND v.revision=$5`, [...accessParams(ctx), n.id, n.revision]))?.['newer_stopped']
 /** Whether an asset that this person can use may be used for new work. */
 export const offered = async (ctx: Ctx, n: Omit<Node, 'type'>): Promise<boolean> => !await newerStopped(ctx, n) && !(await suspect(ctx, [n])).length
+/** Of these capability versions, by nodeRef, the ones that something was found against, in them or in what they require. */
+export async function contestedWithin(ctx: Ctx, nodes: Node[], envId: string | null): Promise<Set<string>> {
+  const links = await requiredLinks(ctx, nodes), found = await contestedAmong(ctx.tx, links.reach(nodes), envId)
+  return new Set(nodes.filter((n) => found(links.reach([n])).size).map(nodeRef))
+}
 /** The same for one version that this person has been found able to use, in words. */
 export async function caution(ctx: Ctx, n: Node, envId: string | null = null): Promise<Aside | null> {
-  if (n.type !== 'asset') return (await contested(ctx.tx, await requiredNodes(ctx.tx, [n]), envId)).size ? DISPUTED : null
+  if (n.type !== 'asset') return (await contestedWithin(ctx, [n], envId)).size ? DISPUTED : null
   return setAside({ newer_stopped: await newerStopped(ctx, n) }, (await doubtful(ctx, [n], envId)).get(formatRef(n.id, n.revision)))
 }

@@ -6,9 +6,9 @@ import { formatRef, parseRef } from '#core/util.ts'
 import { accessParams, authorHidden, isKeeper, outdated, type Node } from '#domain/access.ts'
 import { readCursor, writeCursor } from '#domain/assets/common.ts'
 import { termsOf } from '#domain/assets/find.ts'
-import { capabilityVersion, nodeParams, NODES, visibleVersion, yetToJudge } from './graph.ts'
+import { capabilityVersion, capabilityVersions, nodeParams, nodeRef, NODES, onlyVisible, OPEN, yetToJudge } from './graph.ts'
 import { opinionsFor, requireEnv } from './reviews.ts'
-import { LABEL, stateOf, type Applicability, type Status } from './state.ts'
+import { LABEL, statesOf, type Applicability, type DetailedState, type Status } from './state.ts'
 
 export interface CapabilityQuery { capability_id?: string; revision?: number; task_kind?: string; language?: string; market?: string; env_id?: string; query?: string; cursor?: string; limit?: number }
 
@@ -18,56 +18,71 @@ export async function findCapabilities(ctx: Ctx, { cursor, limit = 20, ...q }: C
   if (q.revision && !q.capability_id) return fail('INVALID', '指定版本时要同时写明能力编号。')
   await requireEnv(ctx, q.env_id)
   if (q.capability_id) {
-    const v = q.revision ? await capabilityVersion(ctx, q.capability_id, q.revision) : await currentVersion(ctx, q.capability_id, q)
+    const v = q.revision ? await capabilityVersion(ctx, q.capability_id, q.revision) : (await currentVersions(ctx, [q.capability_id], q)).get(q.capability_id)
     if (!v) return notFound()
-    return { items: [await view(ctx, v, q, true)] }
+    return { items: [await inFull(ctx, v, q)] }
   }
   const terms = termsOf(q.query ?? '')
   if (q.query !== undefined && !terms.length) return { items: [] }
-  const ids = await ctx.tx.rows('SELECT capability_id FROM capabilities WHERE org_id=app_org() ORDER BY capability_id'), found: { rank: Rank; item: Awaited<ReturnType<typeof view>> }[] = []
-  for (const { capability_id: id } of ids) {
-    const v = await currentVersion(ctx, id, q)
-    if (!v || (q.task_kind && !(v['applicability']?.task_kinds ?? []).map((t: string) => t.toLowerCase()).includes(q.task_kind.toLowerCase()))) continue
-    const words = [id, v['title'], v['scope'], ...(v['applicability']?.task_kinds ?? [])].join(' ').toLowerCase()
-    if (terms.length && !terms.some((t) => words.includes(t))) continue
-    const item = await view(ctx, v, q, false)
-    found.push({ item, rank: [item.recommendation.recommended ? 0 : 1, item.recommendation.outside.length, -(v['verified_at']?.getTime() ?? 0), id] })
-  }
+  // What orders them is worked out for all that match, before anything is cut off; what only the reader sees, for this page.
+  const matching = [...(await currentVersions(ctx, null, q))].filter(([id, v]) => {
+    const kinds: string[] = v['applicability']?.task_kinds ?? []
+    if (q.task_kind && !kinds.map((t) => t.toLowerCase()).includes(q.task_kind.toLowerCase())) return false
+    const words = [id, v['title'], v['scope'], ...kinds].join(' ').toLowerCase()
+    return !terms.length || terms.some((t) => words.includes(t))
+  }).map(([, v]) => v)
+  const states = await statesOf(ctx, matching.map((cap) => ({ cap, taskScope: q.task_kind?.toLowerCase() })), q.env_id), found = matching.map((v, n) => { const x = judge(v, states[n]!, q); return { x, rank: [x.recommended ? 0 : 1, x.outside.length, -(v['verified_at']?.getTime() ?? 0), v['capability_id']] as Rank } })
   const rest = found.sort((a, b) => order(a.rank, b.rank)).filter((x) => !after || order(x.rank, after) > 0), page = rest.slice(0, limit)
-  return { items: page.map((x) => x.item), ...(rest.length > limit ? { next_cursor: writeCursor(ctx, ['get_capability', q], page.at(-1)!.rank) } : {}) }
+  return { items: await cards(ctx, page.map(({ x }) => x), q), ...(rest.length > limit ? { next_cursor: writeCursor(ctx, ['get_capability', q], page.at(-1)!.rank) } : {}) }
 }
 type Rank = [recommended: number, outside: number, verified: number, id: string]
 const order = (a: Rank, b: Rank): number => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || (a[3] < b[3] ? -1 : a[3] > b[3] ? 1 : 0)
 
-/** The version the default points at, suspended or not; otherwise the newest one this person may see. */
-async function currentVersion(ctx: Ctx, id: string, q: CapabilityQuery): Promise<Row | undefined> {
-  const d = await ctx.tx.one(`SELECT capability_revision AS r FROM defaults WHERE org_id=app_org() AND capability_id=$1 AND ($2::text IS NULL OR env_id=$2) AND ($3::text IS NULL OR task_scope=lower($3))
-    ORDER BY status, updated_at DESC, env_id LIMIT 1`, [id, q.env_id ?? null, q.task_kind ?? null])
-  const revisions = d ? [d] : await ctx.tx.rows('SELECT revision AS r FROM capability_versions WHERE org_id=app_org() AND capability_id=$1 ORDER BY revision DESC', [id])
-  for (const { r } of revisions) { const v = await visibleVersion(ctx, id, r); if (v) return v }
-  return undefined
+/** Of each capability, or of these, in the order of their ids: the version the default points at, suspended or not; otherwise the newest one this person may see. A default that they may not see hides the capability: an older version is never put in its place. */
+async function currentVersions(ctx: Ctx, ids: string[] | null, q: CapabilityQuery): Promise<Map<string, Row>> {
+  // Without a default: down to the newest version open to them, and above it those that they may have been asked to review: only what needs an asset they hold a review grant
+  // for can be, so nothing is read of the others. What onlyVisible() says decides.
+  const rows = await onlyVisible(ctx, await ctx.tx.rows(`WITH RECURSIVE asked(t,i,r) AS (SELECT 'asset', v.asset_id, v.revision FROM grants g JOIN asset_versions v ON v.org_id=g.org_id AND v.asset_id=g.asset_id AND (g.revision IS NULL OR g.revision=v.revision)
+        WHERE NOT $4 AND g.org_id=app_org() AND g.user_id=$5 AND g.status='active' AND 'review'=ANY(g.actions)
+      UNION SELECT l.src_type, l.src_id, l.src_rev FROM asked a JOIN links l ON l.org_id=app_org() AND l.dst_type=a.t AND l.dst_id=a.i AND l.dst_rev=a.r AND l.requirement='required'),
+    pointed AS (SELECT DISTINCT ON (d.capability_id) d.capability_id, d.capability_revision FROM defaults d WHERE d.org_id=app_org() AND ($1::text[] IS NULL OR d.capability_id=ANY($1)) AND ($2::text IS NULL OR d.env_id=$2) AND ($3::text IS NULL OR d.task_scope=lower($3))
+      ORDER BY d.capability_id, d.status, d.updated_at DESC, d.env_id, d.task_scope)
+    SELECT v.* FROM capabilities c LEFT JOIN pointed p USING (capability_id)
+      LEFT JOIN LATERAL (SELECT v.revision FROM capability_versions v WHERE p.capability_id IS NULL AND v.org_id=c.org_id AND v.capability_id=c.capability_id AND ${OPEN('$4', '$5')} ORDER BY v.revision DESC LIMIT 1) o ON true
+      JOIN capability_versions v ON v.org_id=c.org_id AND v.capability_id=c.capability_id AND CASE WHEN p.capability_id IS NULL THEN v.revision>=coalesce(o.revision,0) ELSE v.revision=p.capability_revision END
+    WHERE c.org_id=app_org() AND ($1::text[] IS NULL OR c.capability_id=ANY($1)) AND (${OPEN('$4', '$5')} OR (v.capability_id,v.revision) IN (SELECT i,r FROM asked WHERE t='capability')) ORDER BY c.capability_id, v.revision DESC`, [ids, q.env_id ?? null, q.task_kind ?? null, isKeeper(ctx), ctx.user.id])), out = new Map<string, Row>()
+  for (const v of rows) if (!out.has(v['capability_id'])) out.set(v['capability_id'], v)
+  return out
 }
 
-async function view(ctx: Ctx, v: Row, q: CapabilityQuery, full: boolean) {
-  const id = v['capability_id'] as string, rev = v['revision'] as number, self: Node = { type: 'capability', id, revision: rev }
-  const s = await stateOf(ctx, v, { taskScope: q.task_kind?.toLowerCase(), envId: q.env_id }), { closure, covered, needsReview, nodes } = s.evaluation
-  const outside = ([['task_kinds', q.task_kind], ['languages', q.language], ['markets', q.market]] as [keyof Applicability, string | undefined][])
+/** Whether a version is recommended for what was asked, and what else is. */
+interface Judged { v: Row; s: DetailedState; outside: string[]; recommended: boolean; usable: boolean }
+function judge(v: Row, s: DetailedState, q: CapabilityQuery): Judged {
+  const { closure, covered } = s.evaluation, outside = ([['task_kinds', q.task_kind], ['languages', q.language], ['markets', q.market]] as [keyof Applicability, string | undefined][])
     .filter(([d, want]) => want && !covered[d].includes(want.toLowerCase())).map(([d]) => d)
   // Approval may still be pending for those allowed to look; anything else missing hides every detail.
-  const usable = closure.blocked.every((b) => b.reason === 'status_candidate')
-  const recommended = s.recommendable && !outside.length, newer = usable ? await outdated(ctx, closure.assets) : []
-  const status: Status = !usable ? 'unavailable' : s.status
-  const base = {
+  return { v, s, outside, recommended: s.recommendable && !outside.length, usable: closure.blocked.every((b) => b.reason === 'status_candidate') }
+}
+async function cards(ctx: Ctx, page: Judged[], q: CapabilityQuery) {
+  const basis = (x: Judged): string[] => (x.usable ? x.s.evaluation.closure.assets.map((n) => formatRef(n.id, n.revision)) : []), all = await outdated(ctx, [...new Set(page.flatMap(basis))].map((ref) => parseRef(ref)!))
+  return page.map((x) => { const refs = new Set(basis(x)); return card(ctx, x, q, all.filter((n) => refs.has(n.ref))) })
+}
+function card(ctx: Ctx, { v, s, outside, recommended, usable }: Judged, q: CapabilityQuery, newer: { ref: string; newer: string }[]) {
+  const id = v['capability_id'] as string, rev = v['revision'] as number, { covered, needsReview } = s.evaluation, status: Status = !usable ? 'unavailable' : s.status
+  return {
     ref: formatRef(id, rev), capability_id: id, revision: rev, title: v['title'], scope: v['scope'], version_status: v['status'], available: usable,
     conditions: { applies_to: covered, needs_review: needsReview },
     recommendation: { recommended, status, label: outside.length && s.recommendable ? '不在已验证范围内' : LABEL[status], outside, why: explain(status, covered, outside, !!q.env_id), ...(isKeeper(ctx) ? { reasons: s.reasons } : {}) }, revalidate_at: s.revalidateAt,
     ...(recommended && s.delivery ? { delivery: formatRef(s.delivery.id, s.delivery.revision) } : {}),
     ...(newer.length ? { newer_basis: { versions: newer, notice: '依据已有新版本，待复核。' } } : {}),
   }
-  if (!full) return base
+}
+async function inFull(ctx: Ctx, v: Row, q: CapabilityQuery) {
+  const id = v['capability_id'] as string, rev = v['revision'] as number, self: Node = { type: 'capability', id, revision: rev }
+  const x = judge(v, (await statesOf(ctx, [{ cap: v, taskScope: q.task_kind?.toLowerCase() }], q.env_id))[0]!, q), { usable } = x, { closure, nodes } = x.s.evaluation, [base] = await cards(ctx, [x], q)
   const blind = v['status'] === 'candidate' && !!await yetToJudge(ctx, self, nodes)
   return {
-    ...base,
+    ...base!,
     ...(usable || isKeeper(ctx) ? await parts(ctx, self, closure.assets, blind, q.env_id) : {}),
     environments: await environments(ctx, v, q, blind),
     versions: await visibleVersions(ctx, id),
@@ -125,15 +140,13 @@ async function environments(ctx: Ctx, v: Row, q: CapabilityQuery, blind: boolean
     ORDER BY e.env_id=$3 DESC NULLS LAST, e.created_at DESC, e.env_id LIMIT 10`, [v['capability_id'], v['revision'], q.env_id ?? null, blind])
   const out = []
   for (const e of rows) {
-    const { status } = await stateOf(ctx, v, { taskScope: q.task_kind?.toLowerCase(), envId: e['env_id'] })
+    const { status } = (await statesOf(ctx, [{ cap: v, taskScope: q.task_kind?.toLowerCase() }], e['env_id']))[0]!
     out.push({ env_id: e['env_id'], provider: e['provider'], model: e['model'], model_revision: e['model_revision'], client: e['client'], confidence: e['confidence'], status, label: LABEL[status] })
   }
   return out
 }
 
 async function visibleVersions(ctx: Ctx, id: string) {
-  const rows = await ctx.tx.rows('SELECT revision FROM capability_versions WHERE org_id=app_org() AND capability_id=$1 ORDER BY revision DESC LIMIT 20', [id])
-  const out = []
-  for (const { revision } of rows) { const v = await visibleVersion(ctx, id, revision); if (v) out.push({ ref: formatRef(id, revision), status: v['status'] }) }
-  return out
+  const rows = await ctx.tx.rows('SELECT * FROM capability_versions WHERE org_id=app_org() AND capability_id=$1 ORDER BY revision DESC LIMIT 20', [id])
+  return (await onlyVisible(ctx, rows)).map((v) => ({ ref: formatRef(id, v['revision']), status: v['status'] }))
 }

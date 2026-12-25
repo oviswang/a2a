@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { audit, BACKEND, DEMOS, MODULES } from '../../scripts/audit.ts'
+import { merged, shardOf, type Part } from '../../scripts/acceptance-cases.ts'
+import { csv as levelsCsv, current, levelOf, levels, LEVELS, realRuns, type Run } from '../../scripts/evidence-levels.ts'
 
 const root = fileURLToPath(new URL('../..', import.meta.url)), text = (p: string) => readFileSync(join(root, p), 'utf8')
 const dir = mkdtempSync(join(tmpdir(), 'a2a-reports-')); after(() => rmSync(dir, { recursive: true, force: true }))
@@ -132,4 +134,70 @@ test('reports hold no address, secret, machine path or connection string', () =>
   for (const [rule, bad] of Object.entries({ email: 'lin@demo.example', private_key: '-----BEGIN PRIVATE', token: `ghp_${'a'.repeat(36)}`, assigned: 'password=hunter22', connection: 'postgresql://x', machine_path: 'at /home/lin/a' })) assert.match(bad, FORBIDDEN[rule]!)
   assert.ok(files.length > 20)
   for (const f of files) for (const [rule, re] of Object.entries(FORBIDDEN)) assert.doesNotMatch(text(f), re, `${f}: ${rule}`)
+})
+
+test('evidence levels follow from the records, and no report says more or less than they do', () => {
+  const rows = current(), runs = realRuns(), rank = (l: string) => LEVELS.indexOf(l), config = JSON.parse(text('config/evidence-levels.json'))
+  assert.equal(text('reports/evidence-levels.csv'), levelsCsv(rows), 'run make evidence-levels')
+  assert.deepEqual(Object.keys(config.levels), LEVELS); for (const r of rows) assert.ok(rank(r.level) >= 0 && (!r.evidence || r.evidence.split(' ').every((p) => existsSync(join(root, p)))), r.id)
+  const cases = rows.filter((r) => r.kind === 'case'), clients = rows.filter((r) => r.kind === 'client'), status = new Map(table('acceptance-latest.csv').map((r) => [r['id'], r['status']]))
+  assert.deepEqual(cases.map((r) => r.id), [...stageOf.keys()])
+
+  // A case is blocked exactly as long as it is not proven as far as it needs, and what is only tried by programs has been run. Whether it passes today is for the acceptance report to say.
+  assert.deepEqual(Object.keys(config.blocked_cases).sort(), [...blocked].sort())
+  for (const r of cases) { assert.equal(rank(r.level) < rank(r.needs), blocked.includes(r.id), r.id); if (status.get(r.id) !== 'FAIL') assert.equal(status.get(r.id), blocked.includes(r.id) ? 'BLOCKED' : 'PASS', r.id) }
+
+  // Every record has its text and the other way round; they agree on how many people there were and name only what exists.
+  const texts = files.filter((f) => /^reports\/real-runs\/.*\.md$/.test(f)); assert.deepEqual(runs.map((r) => r.record).sort(), texts.sort())
+  for (const r of runs) {
+    const body = text(r.record), codes = new Set([...body.matchAll(/\bP\d+\b/g)].map((m) => m[0]))
+    assert.match(body, /^## 这份记录不能说明什么$/m); if (r.people === 1) { assert.match(body, /一位真人/); assert.equal(r.handover, false) } else assert.ok(codes.size >= r.people, `${r.record} names ${r.people} people by code, such as P1`)
+    assert.ok(['made_up', 'authorized'].includes(r.content)); if (r.content === 'made_up') assert.match(body, /虚构/); if (r.business_receipt) assert.ok(existsSync(join(root, r.business_receipt)))
+    for (const c of r.clients) { assert.ok(clients.some((x) => x.id === c.agent), c.agent); if (c.version) assert.ok(body.includes(c.version), `${r.record} names ${c.version}`) }
+    for (const [id, how] of Object.entries(r.cases)) assert.ok(stageOf.has(id) && ['whole', 'part'].includes(how), id)
+  }
+  // The directory on the website calls tested what a person used, and nothing else.
+  const agents = JSON.parse(text('site/agents.json')).agents as { id: string; state: string }[]
+  assert.deepEqual(agents.filter((a) => a.state === 'tested').map((a) => a.id), clients.filter((r) => rank(r.level) >= rank('one_person')).map((r) => r.id))
+  for (const r of table('client-matrix.csv')) if (r['status'] !== 'VERIFIED') assert.ok(rank(r['evidence_level']!) < rank('protocol'), `${r['client']} ${r['runtime']}`); else assert.ok(rank(r['evidence_level']!) >= rank('protocol'))
+
+  // The decision, the handover and the pilot say where the records stand today.
+  const best = Math.max(-1, ...runs.map((r) => rank(levelOf(r)))), decision = text('reports/decision.md'), handoff = text('reports/handoff.md'), pilot = text('reports/S4.md')
+  if (runs.length) for (const body of [decision, handoff, pilot]) { assert.doesNotMatch(body, /没有任何真人/); assert.ok(runs.some((r) => body.includes(r.record))) }
+  assert.match(decision, /reports\/evidence-levels\.csv/)
+  assert.equal(/没有两位真人之间的交接/.test(decision), best < rank('two_people')); assert.equal(/\*\*还没有真人完成过交接。\*\*/.test(handoff), best < rank('two_people')); if (best < rank('business')) assert.doesNotMatch(decision, /^结论：扩大试点$/m)
+})
+
+test('a record of real people proves only what it is: working side by side is no handover, made-up content no business', () => {
+  const run = (over: Partial<Run> = {}): Run => ({ record: 'reports/real-runs/x.md', people: 2, handover: true, content: 'authorized', independent_review: true, business_receipt: 'reports/receipts.csv', clients: [{ agent: 'a' }], cases: { L01: 'whole', N28: 'part' }, ...over })
+  assert.deepEqual([run(), run({ business_receipt: null }), run({ independent_review: false }), run({ content: 'made_up' }), run({ handover: false }), run({ people: 1 }), run({ people: 0 })].map(levelOf), ['business', 'two_people', 'two_people', 'two_people', 'one_person', 'one_person', 'none'])
+  const of = (runs: Run[]) => Object.fromEntries(levels({ agents: [{ id: 'a', state: 'documented' }, { id: 'b', state: 'none' }, { id: 'codex-cli', state: 'documented' }], probed: [{ client: 'codex' }], plan: ['A01', 'L01', 'N28'], blocked: { L01: { level: 'protocol', needs: 'two_people' }, N28: { level: 'instructions', needs: 'two_people' } }, runs }).map((r) => [r.id, [r.level, r.partly]]))
+  assert.deepEqual(of([]), { a: ['instructions', ''], b: ['none', ''], 'codex-cli': ['protocol', ''], A01: ['protocol', ''], L01: ['protocol', ''], N28: ['instructions', ''] })
+  assert.deepEqual(of([run({ people: 1 })]), { ...of([]), a: ['one_person', ''], L01: ['one_person', ''], N28: ['instructions', 'one_person'] }, 'one person settles neither case')
+  assert.deepEqual(of([run({ content: 'made_up' })]), { ...of([]), a: ['two_people', ''], L01: ['two_people', ''], N28: ['instructions', 'two_people'] }, 'a part never settles a case')
+})
+
+test('the parts of a run make one report only if they are of one commit, one set of versions, and ran every file once', () => {
+  const all = ['a', 'b', 'c', 'd', 'e'].map((file, n) => ({ file, size: 10 * (n + 1) })), names = all.map((f) => f.file), split = [1, 2, 3].map((i) => shardOf(all, i, 3))
+  assert.deepEqual(split.flat().sort(), names); assert.deepEqual(shardOf([...all].reverse(), 2, 3), split[1]); assert.ok(split.every((f) => f.length)); for (const [i, of] of [[0, 3], [4, 3], [1.5, 3], [NaN, NaN]] as const) assert.throws(() => shardOf(all, i, of), /no such part/)
+  const part = (i: number, over = {}): Part => ({ shard: { i, of: 3 }, files: split[i - 1]!, at: `2026-12-25T10:0${i}:00Z`, versions: { commit: 'x' } as Part['versions'], tests: split[i - 1]!.map((file) => ({ ok: true, file, name: `[A01] ${file}` })), crashed: [], failures: [], skipped: [`${i}: why`], ...over })
+  const one = merged([part(1), part(2), part(3)], names); assert.deepEqual([one.tests.length, one.at, one.skipped.length], [5, '2026-12-25T10:03:00Z', 3])
+  assert.throws(() => merged([part(1), part(3)], names), /not run exactly once/); assert.throws(() => merged([part(1), part(2), part(2), part(3)], names), /not run exactly once/); assert.throws(() => merged([], names), /no part/)
+  assert.throws(() => merged([part(1), part(2, { versions: { commit: 'y' } }), part(3)], names), /another commit/); assert.throws(() => merged([part(1), part(2), part(3, { files: [...split[2]!, 'gone'] })], names), /gone/)
+})
+
+test('the workflows ask for no more than they need: pinned actions, no secret, no write, no deployment', () => {
+  const dir = '.github/workflows', all = readdirSync(join(root, dir)).map((f) => [f, text(`${dir}/${f}`)] as const); assert.ok(all.length >= 3)
+  for (const [f, body] of all) {
+    for (const [, action] of body.matchAll(/^\s*(?:- )?uses:\s*(\S+)/gm)) assert.match(action!, /^[\w-]+\/[\w-]+@[0-9a-f]{40}$/, `${f}: ${action} is not pinned to a commit`)
+    assert.match(body, /^permissions:( \{\}|\n {2}contents: read)$/m, f); assert.equal(body.match(/^\s*permissions:/gm)!.length, 1, f)
+    assert.doesNotMatch(body, /secrets\.|: write\b|write-all|pull_request_target|git push/, f)
+    assert.equal(body.match(/^ {4}timeout-minutes:/gm)?.length, body.match(/^ {4}runs-on:/gm)!.length, `${f}: every job ends by itself`)
+    // Text that somebody else chose, such as a branch name, never becomes part of a script.
+    for (const [expression] of body.matchAll(/\$\{\{[^}]*\}\}/g)) assert.doesNotMatch(expression, /head_ref|\.title|\.body|\.message|ref_name|head\.ref/, f)
+  }
+  const checks = text(`${dir}/checks.yml`), driver = JSON.parse(text('.github/browser/package.json')).dependencies.playwright as string
+  assert.equal(JSON.parse(text('.github/browser/package-lock.json')).packages['node_modules/playwright'].version, driver); assert.ok(text('CONTRIBUTING.md').includes(`playwright@${driver}`), 'people and the runner use the same browser')
+  for (const line of checks.match(/npm (ci|i|install)\b.*/g)!) assert.match(line, /^npm ci --ignore-scripts/)
+  assert.doesNotMatch(checks, /acceptance\.ts(?! --(shard|merge))/, 'the run never writes into reports/')
 })

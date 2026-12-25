@@ -4,20 +4,21 @@ import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { beijing, canonical, formatRef } from '#core/util.ts'
 import { CODE, KINDS } from '#contracts/kinds.ts'
-import { accessParams, authorHidden, isKeeper, lacking, maintainerOf, needing, outdated, refusesPurpose, requiredClosure, type Node } from '../access.ts'
+import { accessParams, authorHidden, isKeeper, lacking, maintainerOf, needing, outdated, refusesPurpose, requiredClosure, requiredClosures, type Node } from '../access.ts'
 import { mayActAlone, sameTask } from '../lookup.ts'
 import { NO_LONGER, newsInPassing, sayStopped } from '../attention.ts'
+import { nodeRef } from '../capabilities/graph.ts'
 import { opinionsFor } from '../capabilities/reviews.ts'
-import { NEWER_STOPPED, caution, doubtful, setAside } from './caution.ts'
+import { NEWER_STOPPED, caution, contestedWithin, doubtful, setAside } from './caution.ts'
 import { refReadable } from './checks.ts'
-import { capabilityState, contested, UNLEAKED, type Status } from '../capabilities/state.ts'
+import { capabilityStates, contested, UNLEAKED, type Status } from '../capabilities/state.ts'
 import { onlyByStandard, STANDARD, STANDARD_NAME } from '../capabilities/standard.ts'
 import { gatesOf, workflowUse } from '../business/checkpoints.ts'
 import { skillMd } from './skill-md.ts'
+import { FOLD, FOUND, PIECES, asked, scores, type Hit } from './rank.ts'
 import { LATER, REF, array, bodyFor, bodyOf, catalogueOnly, holdsBack, contractOf, fixedRef, input, nothingUsable, openConflicts, readCursor, readable, refOf, text, writeCursor, type Obj, type Version } from './common.ts'
 
-/** Whole words where a language writes spaces. Where it does not, or where words change their ending, overlapping pieces: pairs for Chinese, Japanese and Korean, threes for Thai and its neighbours. */
-const PIECES: [RegExp, number][] = [[/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー々]+/gu, 2], [/[\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]+/gu, 3]]
+/** Whole words where a language writes spaces, overlapping pieces elsewhere. */
 export function termsOf(query: string): string[] {
   let words = query.normalize('NFC').toLowerCase()
   const pieces: string[] = []
@@ -39,6 +40,12 @@ export function estimateTokens(s: string): number {
 const SEARCH_TEXT = `folded(CASE WHEN a.can_read THEN v.title||' '||v.payload::text||' '||coalesce(CASE WHEN v.kind='workflow' AND NOT a.can_review AND v.author_id<>$1 AND d.details @? '$.ordered_steps[*].reveal_after' THEN d.details-'ordered_steps' ELSE d.details END::text,'') ELSE concat_ws(' ',v.title,v.payload->>'inputs',v.payload->>'outputs',d.details->>'input_schema',d.details->>'output_schema') END)`
 /** The same, joined to READABLE as `w.body`. OFFSET keeps the planner from writing it out again for every word looked for. */
 const WORDED = `CROSS JOIN LATERAL (SELECT ${SEARCH_TEXT} AS body OFFSET 0) w`
+/** For search_assets(). What a method is called: its title and the kinds of work it is for; then the search words it carries. Whoever finds the version may read all of it. */
+const HEAD_TEXT = `v.title||' | '||translate(coalesce((v.applicability->'task_kinds')::text,''),'_.-','   ')`, OWN_WORDS = `(d.details->'search_words')::text`
+/** What it says, without the names of the fields, and closed where SEARCH_TEXT is. */
+const SAYS = (doc: string): string => `(SELECT string_agg(x#>>'{}',' | ') FROM jsonb_path_query(${doc},'strict $.** ? (@.type()=="string" || @.type()=="number")') x)`
+const BODY_TEXT = `CASE WHEN a.can_read THEN concat_ws(' | ',${SAYS('v.payload')},${SAYS(`CASE WHEN v.kind='workflow' AND NOT a.can_review AND v.author_id<>$1 AND d.details @? '$.ordered_steps[*].reveal_after' THEN d.details-'ordered_steps' ELSE d.details END`)},d.details->>'input_schema',d.details->>'output_schema')
+  ELSE concat_ws(' | ',v.payload->>'inputs',v.payload->>'outputs',d.details->>'input_schema',d.details->>'output_schema') END`
 const HUMAN_REVIEW = `reviews r WHERE r.org_id=v.org_id AND r.target_type='asset' AND r.target_id=v.asset_id AND r.target_rev=v.revision AND r.independent AND r.reviewer_kind='human' AND r.verdict='pass' AND ${UNLEAKED}`
 /** The approved capability versions this one is a part of and was independently reviewed with, each with the environment of that review, best first. Their review is not a review of the part alone, so they are named. */
 const REVIEWED_IN = (env: string): string => `(SELECT jsonb_agg(jsonb_build_array(x.ref,x.env_id) ORDER BY coalesce(x.env_id=${env},false) DESC, x.at DESC, x.ref) FROM (SELECT c.capability_id||'@'||c.revision AS ref, r.env_id, max(r.created_at) AS at
@@ -69,33 +76,35 @@ async function weigh(ctx: Ctx, rows: Row[]): Promise<void> {
 /** States in which an earlier review or approval of a capability version no longer speaks for it. Lacking evidence in one environment is not one of them. */
 const OVERRULED: ReadonlySet<Status> = new Set(['failed', 'disputed', 'quarantined'])
 const STOPPED: ReadonlySet<Status> = new Set([...OVERRULED, 'unavailable', 'suspended', 'retired'])
-/** capabilityState(), worked out once per version, environment and task during one call. Of several names for one task the worst answer holds. */
+/** capabilityStates(), worked out once per version, environment and task during one call. Of several names for one task the worst answer holds. Whoever will ask about many versions reads them together first. */
 function states(ctx: Ctx) {
-  const known = new Map<string, Status>()
-  return async (ref: string, envId: string | null, tasks: string[] | null): Promise<Status> => {
-    let worst: Status | undefined
-    for (const taskScope of tasks ?? [null]) {
-      const key = JSON.stringify([ref, envId, taskScope]), { id, revision } = fixedRef(ref)
-      if (!known.has(key)) {
-        const { status } = await capabilityState(ctx, id, revision, { envId, taskScope })
-        known.set(key, status === 'unverified' && await caution(ctx, { type: 'capability', id, revision }, envId) ? 'disputed' : status)      // it had evidence, and that no longer counts
-      }
-      const now = known.get(key)!
-      if (OVERRULED.has(now)) return now
-      if (!worst || STOPPED.has(now)) worst = now
-    }
-    return worst!
+  type Asked = { ref: string; tasks: string[] | null }
+  const known = new Map<string, Status>(), keyOf = (ref: string, envId: string | null, taskScope: string | null): string => JSON.stringify([ref, envId, taskScope])
+  const read = async (asked: Asked[], envId: string | null): Promise<void> => {
+    const left = [...new Map(asked.flatMap(({ ref, tasks }) => (tasks ?? [null]).map((taskScope) => [keyOf(ref, envId, taskScope), { taskScope, type: 'capability' as const, ...fixedRef(ref) }] as const))).entries()].filter(([key]) => !known.has(key))
+    if (!left.length) return
+    const found = await capabilityStates(ctx, left.map(([, n]) => n), envId), unsure = left.flatMap(([, n], at) => (found[at]!.status === 'unverified' ? [n] : [])), against = unsure.length ? await contestedWithin(ctx, unsure, envId) : new Set<string>()
+    for (const [at, [key, n]] of left.entries()) known.set(key, found[at]!.status === 'unverified' && against.has(nodeRef(n)) ? 'disputed' : found[at]!.status)      // it had evidence, and that no longer counts
   }
+  const of = async (ref: string, envId: string | null, tasks: string[] | null): Promise<Status> => {
+    await read([{ ref, tasks }], envId)
+    const all = (tasks ?? [null]).map((taskScope) => known.get(keyOf(ref, envId, taskScope))!)
+    return all.find((s) => OVERRULED.has(s)) ?? all.findLast((s) => STOPPED.has(s)) ?? all[0]!
+  }
+  return { read, of }
 }
 /** Which capability versions were verified or stopped in one environment, as `id@revision`. A verification that was overruled since counts for nothing. */
-async function inEnvironment(ctx: Ctx, statusOf: ReturnType<typeof states>, env: string | undefined, tasks: string[] | null): Promise<{ good: string[]; bad: string[]; overruled: string[] }> {
+async function inEnvironment(ctx: Ctx, known: ReturnType<typeof states>, env: string | undefined, tasks: string[] | null): Promise<{ good: string[]; bad: string[]; overruled: string[] }> {
   const out = { good: [] as string[], bad: [] as string[], overruled: [] as string[] }
   if (env === undefined) return out
   if (!(await ctx.tx.one('SELECT 1 FROM environments WHERE org_id=$1 AND env_id=$2', [ctx.org.id, env]))) return notFound()
   const rows = await ctx.tx.rows(`SELECT capability_id||'@'||capability_revision AS ref, task_scope, state FROM adaptation_state WHERE org_id=app_org() AND env_id=$1 AND state<>'untested' AND ($2::text[] IS NULL OR task_scope=ANY($2||'{*}'::text[])) ORDER BY 1,2`, [env, tasks])
-  for (const { ref, task_scope, state } of rows) {
+  const asked = (r: Row): string[] | null => tasks ?? (r['task_scope'] === '*' ? null : [r['task_scope']])
+  await known.read(rows.filter((r) => r['state'] === 'verified').map((r) => ({ ref: r['ref'], tasks: asked(r) })), env)
+  for (const r of rows) {
+    const { ref, state } = r
     if (state !== 'verified') { out.bad.push(ref); continue }
-    const now = await statusOf(ref, env, tasks ?? (task_scope === '*' ? null : [task_scope]))
+    const now = await known.of(ref, env, asked(r))
     if (!STOPPED.has(now)) out.good.push(ref); else if (OVERRULED.has(now)) out.overruled.push(ref)
   }
   return out
@@ -119,48 +128,66 @@ export async function similar(ctx: Ctx, query: string, limit = 5): Promise<{ ref
 const lower = (s: string): string => s.toLowerCase()
 /** The names asked for in one dimension, from the search's seventh parameter. */
 const wanted = (k: string): string => `ARRAY(SELECT jsonb_array_elements_text($7::jsonb->'${k}'))`
-interface Search { query?: string; kinds?: string[]; task_kind?: string; language?: string; market?: string; env_id?: string; ref?: string; include_candidates?: boolean; cursor?: string; limit?: number }
+interface Search { query?: string; also?: string[]; kinds?: string[]; task_kind?: string; language?: string; market?: string; env_id?: string; ref?: string; include_candidates?: boolean; cursor?: string; limit?: number }
+/** What decides the order: may be used now, state in the environment, conditions (counted into the words when there are any), words, date, and the name so that no two are equal. */
+type Place = [ok: number, env: number, fit: number, score: number, at: string, id: string]
+function before(a: Place, b: Place): number {
+  for (let n = 0; n < 4; n++) if (a[n] !== b[n]) return (b[n] as number) - (a[n] as number)
+  return a[4] !== b[4] ? (a[4] > b[4] ? -1 : 1) : a[5] === b[5] ? 0 : a[5] < b[5] ? -1 : 1
+}
+/** So many of the best are looked at more closely before the first page is cut, whatever its length, so that all pages agree. */
+const FIRST_PLACES = 20
+const MOST_ALSO = 6
+const ALSO = 'Up to 6 short phrases for the same thing in other words, best 2 to 5 words each: how colleagues would title it, the name of the kind of work, and the same in the languages the organization writes in. Key words, never sentences or details from the conversation.'
 const search = defineOp<Search, unknown>({
   name: 'search_assets', title: '搜索组织资产', scope: 'org', write: false,
-  description: 'Use when the person wants to look something up in the selected organization. Returns short cards (ref, title, source, validity, evidence level) for versions this person may read, one approved version per asset; use get_version for the body. Give env_id if you know it: what was verified in that environment then comes first, even an older version of an asset, and each card says verified, blocked or unknown for that environment. After that come closeness to the given conditions, matching words (most in the title), latest verification. Pass on next_cursor for more. An empty result only means nothing readable matched these words; synonyms are not found, so try one or two other words for the same thing before saying there is nothing. Being listed does not mean a method was used or works in this environment; items with usable:false must not be recommended, unknown means nobody has shown it works there, and notice says what stands in the way.',
+  description: 'Use when the person wants to look something up in the selected organization. Matching is by words only: also takes other wordings and languages. Returns short cards for versions this person may read, one per asset; use get_version for the body. Order: may be used now, verified in env_id, words (title before body, rare before common) and closeness to the conditions given, date. Pass on next_cursor for more. With env_id each card says verified, blocked or unknown for that environment. An empty result only means nothing readable matched: if also was left out, try once more with it before saying there is nothing. Being listed does not mean a method was used or works in this environment; items with usable:false must not be recommended, unknown means nobody has shown it works there, and notice says what stands in the way.',
   input: input({
-    query: text(300, { description: 'A few words, not the conversation.' }), kinds: array({ enum: [...KINDS] }, 10), task_kind: text(80), language: text(40), market: text(40), env_id: text(100),
+    query: text(300, { description: 'A few words, not the conversation.' }), also: { ...array(text(60), MOST_ALSO), description: ALSO }, kinds: array({ enum: [...KINDS] }, 10), task_kind: text(80), language: text(40), market: text(40), env_id: text(100),
     ref: REF, include_candidates: { type: 'boolean', description: 'Reviewers only: also list versions waiting for review.' },
     cursor: text(2000), limit: { type: 'integer', minimum: 1, maximum: 50 },
   }),
   handler: async (ctx, i) => {
-    const { cursor, limit = 20, ...query } = i, ref = i.ref === undefined ? null : fixedRef(i.ref), at = readCursor(ctx, query, cursor, 5)
-    const terms = i.query === undefined ? [] : termsOf(i.query)
+    const { cursor, limit = 20, ...query } = i, ref = i.ref === undefined ? null : fixedRef(i.ref), after = readCursor(ctx, query, cursor, 6) as Place | null
+    const wordings = [...(i.query === undefined ? [] : [i.query]), ...(i.also ?? [])], q = asked(wordings)
     const tasks = i.task_kind === undefined ? null : await sameTask(ctx, i.task_kind), env = await inEnvironment(ctx, states(ctx), i.env_id, tasks)
     const found = async <T extends { items: unknown[] }>(out: T): Promise<T> => { await ctx.audit('asset.searched', null, { count: out.items.length }); return { ...out, ...(out.items.length || cursor ? {} : { ...await taskKinds(ctx), ...(await nothingUsable(ctx) ? { notice: '这里还没有你可以使用的方法。' } : {}) }), ...await newsInPassing(ctx) } }      // how many, never what was asked
-    if (i.query !== undefined && !terms.length) return found({ items: [] })
+    if (wordings.length && !q.terms.length) return found({ items: [] })
     // Per asset the matching revision verified in this environment, else the newest one in force. A reviewer looking for candidates always gets the newest.
-    const state = 'CASE WHEN a.good THEN 2 WHEN a.bad THEN 0 ELSE 1 END'
-    const rows = await ctx.tx.rows(
-      `WITH ${ADAPTED('$16', '$17')}, picked AS (      -- the only revisions that can win below, so that the others are not read word by word
+    const seen = await ctx.tx.rows(
+      `WITH ${ADAPTED('$12', '$13')}, picked AS (      -- the only revisions that can win below, so that the others are not read word by word
          SELECT * FROM (SELECT a.*, ad.good, ad.bad, row_number() OVER (PARTITION BY v.asset_id ORDER BY ($5 OR a.reason IS DISTINCT FROM 'not_effective_yet') DESC, v.revision DESC) AS nth FROM ${READABLE}
          LEFT JOIN adapted ad ON ad.dst_id=v.asset_id AND ad.dst_rev=v.revision
-         WHERE (a.can_read OR ${CATALOGUE}) AND (v.status='verified' OR (v.status='retired' AND $9::text IS NOT NULL) OR (v.status='candidate' AND $5 AND a.can_review))
+         WHERE (a.can_read OR ${CATALOGUE}) AND (v.status='verified' OR (v.status='retired' AND $8::text IS NOT NULL) OR (v.status='candidate' AND $5 AND a.can_review))
            AND ($6::text[] IS NULL OR v.kind=ANY($6)) AND ${['task_kinds', 'languages', 'markets'].map((k) => `($7::jsonb->'${k}' IS NULL OR ${HOLDS}->'${k}' ?| (${wanted(k)}||'{*}'::text[]))`).join(' AND ')}
-           AND ($9::text IS NULL OR (v.asset_id=$9 AND v.revision=$10::int))) x WHERE nth=1 OR good),
-       readable AS (
-         SELECT DISTINCT ON (v.asset_id) ${COLUMNS}, ${state} AS env, ${['task_kinds', 'languages', 'markets'].map((k) => `coalesce((${HOLDS}->'${k}' ?| ${wanted(k)})::int,0)`).join('+')} AS fit, s.score, ${authorHidden('$1')} AS author_hidden FROM ${versionsOf('picked')}
-         ${WORDED} CROSS JOIN LATERAL (SELECT coalesce(sum(CASE WHEN position(t IN folded(v.title))>0 THEN 3 ELSE 1 END),0)::int AS score FROM unnest($4::text[]) t WHERE position(t IN w.body)>0) s
-         ORDER BY v.asset_id, coalesce(a.good AND NOT $5 AND (cardinality($4::text[])=0 OR s.score>0),false) DESC, a.nth)
-       SELECT *, at::text AS at_text FROM readable
-       WHERE (cardinality($4::text[])=0 OR score>0) AND ($11::int IS NULL OR (env,fit,score,at)<($11,$12::int,$13::int,$14::timestamptz) OR ((env,fit,score,at)=($11,$12,$13,$14) AND asset_id>$15))
-       ORDER BY env DESC, fit DESC, score DESC, at DESC, asset_id LIMIT $8`,
-      [...accessParams(ctx), terms, i.include_candidates === true, i.kinds ?? null, JSON.stringify({ task_kinds: tasks?.map(lower), languages: i.language && [lower(i.language)], markets: i.market && [lower(i.market)] }), limit + 1, ref?.id ?? null, ref?.revision ?? null, ...(at ?? [null, null, null, null, null]), env.good, [...env.bad, ...env.overruled]])
-    const page = rows.slice(0, limit), last = page.at(-1), keeper = isKeeper(ctx)
+           AND ($8::text IS NULL OR (v.asset_id=$8 AND v.revision=$9::int))) x WHERE nth=1 OR good),
+       words AS (
+         SELECT v.asset_id, v.revision, a.nth, a.usable, a.good AND NOT $5 AS good, CASE WHEN a.good THEN 2 WHEN a.bad THEN 0 ELSE 1 END AS env, ($5 OR (a.usable AND (a.good OR a.bad IS NOT TRUE) AND NOT ${NEWER_STOPPED}))::int AS ok,
+           CASE WHEN $7::jsonb='{}' THEN 0 ELSE ${['task_kinds', 'languages', 'markets'].map((k) => `coalesce((${HOLDS}->'${k}' ?| ${wanted(k)})::int,0)`).join('+')} END AS fit, coalesce(v.verified_at,v.created_at)::text AS at,
+           CASE WHEN $10 THEN ${FOLD(HEAD_TEXT)} END AS head, CASE WHEN $10 THEN ${FOLD(OWN_WORDS)} END AS words, CASE WHEN $10 THEN ${FOLD(BODY_TEXT)} END AS body FROM ${versionsOf('picked')} OFFSET 0)
+       SELECT * FROM (SELECT asset_id, revision, nth, usable, good, env, ok, fit, at, (count(*) OVER ())::int AS all, CASE WHEN $10 THEN ${FOUND('head', '$4', '$11')} END AS head, CASE WHEN $10 THEN ${FOUND('words', '$4', '$11')} END AS words, CASE WHEN $10 THEN ${FOUND('body', '$4', '$11')} END AS body FROM words) x
+       WHERE NOT $10 OR cardinality(head)+cardinality(words)+cardinality(body)>0 ORDER BY asset_id, good DESC NULLS LAST, nth`,
+      [...accessParams(ctx), q.terms.map((t) => t.text), i.include_candidates === true, i.kinds ?? null, JSON.stringify({ task_kinds: tasks?.map(lower), languages: i.language && [lower(i.language)], markets: i.market && [lower(i.market)] }), ref?.id ?? null, ref?.revision ?? null, q.terms.length > 0, q.terms.map((t) => t.word), env.good, [...env.bad, ...env.overruled]])
+    const worth = q.terms.length ? scores(q, seen as unknown as Hit[], seen[0]?.['all'] ?? 0) : seen.map(() => 0), one = new Map<string, Row>()
+    seen.forEach((v, n) => { if (worth[n] !== null && !one.has(v['asset_id'])) one.set(v['asset_id'], q.terms.length ? { ...v, fit: 0, score: worth[n]! * (1 + v['fit'] / 10) } : { ...v, score: 0 }) })      // with words, conditions met by name only tip the balance: a weak match does not pass a good one that holds everywhere
+    const place = (v: Row): Place => [v['ok'], v['env'], v['fit'], v['score'], v['at'], v['asset_id']], order = (a: Row, b: Row) => before(place(a), place(b))
+    const ranked = [...one.values()].sort(order)
+    // What the database cannot say of a version by itself: something it needs is missing, or something was found against it. Those give way to what may be used, on every page alike.
+    const verdicts = async (rows: Row[]) => { const open = rows.filter((v) => v['usable']).map(idOf), short = await lacking(ctx, open); return { short, doubted: await doubtful(ctx, open.filter((v) => !short.has(formatRef(v.id, v.revision))), i.env_id ?? null) } }      // of something missing, not even that
+    const top = ranked.slice(0, FIRST_PLACES), known = await verdicts(top)
+    if (!i.include_candidates) for (const v of top) if (known.short.has(refOf(v)) || known.doubted.has(refOf(v))) v['ok'] = 0
+    const rest = ranked.sort(order).filter((v) => !after || before(after, place(v)) < 0), chosen = rest.slice(0, limit), last = chosen.at(-1), keeper = isKeeper(ctx), checked = new Set(top.map(refOf))
+    const more = await verdicts(chosen.filter((v) => !checked.has(refOf(v)))), short = new Set([...known.short, ...more.short]), doubted = new Map([...known.doubted, ...more.doubted])
+    const bodies = new Map((chosen.length ? await ctx.tx.rows(`SELECT ${COLUMNS}, ${authorHidden('$1')} AS author_hidden FROM ${READABLE} WHERE a.asset_id=ANY($4) AND a.asset_id||'@'||a.revision=ANY($5) AND (a.can_read OR ${CATALOGUE})`, [...accessParams(ctx), chosen.map((v) => v['asset_id']), chosen.map(refOf)]) : []).map((v) => [refOf(v), v]))
+    const page = chosen.flatMap((v) => { const b = bodies.get(refOf(v)); return b ? [{ ...b, env: v['env'] } as Row] : [] })
     await weigh(ctx, page)
-    const open = page.filter((v) => v['usable']).map(idOf), short = await lacking(ctx, open), doubted = await doubtful(ctx, open.filter((v) => !short.has(formatRef(v.id, v.revision))), i.env_id ?? null)      // of something missing, not even that
     const aside = (v: Row) => setAside(v, doubted.get(refOf(v))), usable = (v: Row): boolean => v['usable'] && v['env'] !== 0 && !short.has(refOf(v)) && !aside(v)
     return found({
       items: page.map((v) => ({
         ref: refOf(v), kind: v['kind'], title: v['title'], summary: summaryOf(v), author: v['author_hidden'] ? null : v['author_alias'], status: v['status'], applicability: v['applicability'],
         evidence_level: evidenceLevel(v), verified_at: v['verified_at'], revalidate_at: v['revalidate_at'], valid_until: validUntil(v), ...(i.env_id === undefined ? {} : { environment: ['blocked', 'unknown', 'verified'][v['env']] }), usable: usable(v), ...(keeper && !usable(v) ? { reason: v['reason'] ?? (v['env'] === 0 ? 'blocked_in_environment' : short.has(refOf(v)) ? LACKING : aside(v)!.reason) } : {}), ...(aside(v) ? { notice: aside(v)!.notice } : {}),
       })),
-      ...(rows.length > limit && last ? { next_cursor: writeCursor(ctx, query, [last['env'], last['fit'], last['score'], last['at_text'], last['asset_id']]) } : {}),
+      ...(rest.length > limit && last ? { next_cursor: writeCursor(ctx, query, place(last)) } : {}),
     })
   },
 })
@@ -256,7 +283,7 @@ const MAX_CARDS = 3, MAX_OMITTED = 3, MAX_NAMES = 20, BUDGET = 1200
 interface Suggest { task_kind: string; language?: string; market?: string; env_id?: string; purpose?: string; budget_tokens?: number; in_progress_ref?: string; explicit?: boolean }
 const suggest = defineOp<Suggest, unknown>({
   name: 'suggest_assets', title: '推荐适合当前任务的版本', scope: 'org', write: false,
-  description: 'Call once at the start of a real piece of work, not for small talk, to see whether the organization has an approved method for it. By yourself only while the person and the organization have automatic lookup on; if it is refused, do not bring it up, just carry on. Otherwise only when the person asks, with explicit:true. Send only a short task category such as subtitle_check, and the language if known; never conversation text. Nothing fits: carry on without a word, except for one more call in two cases. If known_task_kinds names this same task differently, use that name. If not_matched is there, a method exists for other conditions: use the listed value that is true for this work, or leave the condition out if it does not matter. If a card fits, read it with get_version, follow it within its limits, and tell the person in one short sentence which method you use. A card is not a use. omitted names more that fits. With in_progress_ref, that version stays in place unless blocked is true.',
+  description: 'Call once at the start of a real piece of work, not for small talk, to see whether the organization has an approved method for it. By yourself only while the person and the organization have automatic lookup on; if it is refused, do not bring it up, just carry on. Otherwise only when the person asks, with explicit:true. Send only a short task category such as subtitle_check, and the language if known; never conversation text. Nothing fits: carry on without a word, except for one more call: use the name in known_task_kinds that means this same task, or in too_wide the narrower one that is exactly this work; with not_matched use the listed value that is true for this work, or leave the condition out if it does not matter. If a card fits, read it with get_version, follow it within its limits, and tell the person in one short sentence which method you use. A card is not a use. omitted names more that fits. With in_progress_ref, that version stays in place unless blocked is true.',
   input: input({
     task_kind: text(80, { description: 'Short code for the kind of work, e.g. subtitle_check.' }), language: text(40, { description: 'Language of the material as a code, e.g. zh or en. Not a name such as Chinese.' }), market: text(40, { description: 'Leave out unless the person named one.' }),
     env_id: text(100, { description: 'Only an environment registered here, by its id. Leave out if you do not have one: do not make one up.' }), purpose: text(80, { description: 'License purpose needed, e.g. internal_production. Leave out unless the person named one.' }),
@@ -264,7 +291,7 @@ const suggest = defineOp<Suggest, unknown>({
   }, ['task_kind']),
   handler: async (ctx, i) => {
     if (!i.explicit) await mayActAlone(ctx, 'lookup')
-    const tasks = await sameTask(ctx, i.task_kind), statusOf = states(ctx), env = await inEnvironment(ctx, statusOf, i.env_id, tasks)
+    const tasks = await sameTask(ctx, i.task_kind), known = states(ctx), env = await inEnvironment(ctx, known, i.env_id, tasks)
     // zh_CN is zh-CN, and a method for the language holds for its regions.
     const spoken = i.language === undefined ? null : lower(i.language).trim().replaceAll('_', '-'), languages = spoken === null ? null : [spoken, spoken.replaceAll('-', '_'), spoken.split('-')[0]!]
     // Order: permission, license, purpose, environment, verified state, fit, latest verification, stable id.
@@ -288,17 +315,35 @@ const suggest = defineOp<Suggest, unknown>({
          ORDER BY v.asset_id, v.revision DESC)
        SELECT * FROM fit ORDER BY env_ok DESC, reviewed DESC, fit DESC, checked_at DESC NULLS LAST, asset_id`,
       [...accessParams(ctx), tasks.map(lower), languages, market, i.env_id ?? null, purpose, env.good, env.bad])
-    const rows = await fitting(languages, i.market ?? null, i.purpose ?? null)
+    let rows = await fitting(languages, i.market ?? null, i.purpose ?? null)
     /** Whether what was once said about this capability version still speaks for it, in all of these environments. */
-    const stands = async (ref: string, ...envs: (string | null)[]): Promise<boolean> => { for (const e of envs) if (STOPPED.has(await statusOf(ref, e, tasks))) return false; return true }
+    const stands = async (ref: string, ...envs: (string | null)[]): Promise<boolean> => { for (const e of envs) if (STOPPED.has(await known.of(ref, e, tasks))) return false; return true }
 
     await weigh(ctx, rows)
     const standing = (v: Row): number => +v['env_ok'] * 3 + (v['contested'] ? 0 : v['reviewed'] ? 2 : 1), toFollow = (v: Row): number => +['skill', 'workflow'].includes(v['kind'])
     // Among equals comes first what can be followed, before what only informs. Stable: fit and dates still decide the rest.
     rows.sort((a, b) => standing(b) - standing(a) || toFollow(b) - toFollow(a))
 
+    // Too many different things under one name: any three would be a guess. What the organization chose or tried here is none.
+    const here = i.env_id ?? null, doubted = await doubtful(ctx, rows.map(idOf), here), short = rows.length > MAX_CARDS ? await lacking(ctx, rows.map(idOf)) : new Set<string>()
+    const wide = await tooWide(ctx, rows.filter((v) => !doubted.has(refOf(v)) && !short.has(refOf(v))), tasks), chosen: Row[] = []
+    if (wide) {
+      await known.read(rows.flatMap((v) => (v['env_ok'] ? [] : (v['default_of'] as string[]).map((ref) => ({ ref, tasks })))), here)
+      for (const v of rows) { let picked = v['env_ok']; for (const ref of v['default_of']) picked ||= await stands(ref, here); if (picked) chosen.push(v) }
+      if (wide.task_kinds.length) rows = chosen
+    }
+    const apart = new Set(wide ? rows.filter((v) => !chosen.includes(v)) : [])      // no narrower name to ask with: these are named, not recommended
+
     const current = i.in_progress_ref === undefined ? undefined : await inProgress(ctx, i.in_progress_ref, i.env_id ?? null)
-    const cards: Obj[] = [], omitted: Obj[] = [], doubted = await doubtful(ctx, rows.map(idOf), i.env_id ?? null), linked = await needing(ctx, rows.map(idOf))
+    const cards: Obj[] = [], omitted: Obj[] = [], linked = await needing(ctx, rows.map(idOf))
+    const start = rows.filter((v) => linked.has(refOf(v))), found = await requiredClosures(ctx, start.map((v) => ({ type: 'asset', ...idOf(v) }))), closures = new Map(start.map((v, n) => [refOf(v), found[n]!]))
+    // What the first cards say of capabilities is read for all of them together, and later for each card that takes the place of one of them.
+    const reviewedWith = (v: Row): [string, string | null][] => v['reviewed_in'] ?? [], readAhead = async (vs: Row[]): Promise<void> => {
+      const about = vs.flatMap((v) => (v['reviewed'] ? [] : reviewedWith(v))), of = (refs: string[]) => refs.map((ref) => ({ ref, tasks }))
+      await known.read(of([...vs.flatMap((v) => v['default_of'] as string[]), ...about.map(([ref]) => ref)]), here)
+      for (const there of new Set(about.map(([, e]) => e))) await known.read(of(about.flatMap(([ref, e]) => (e === there ? [ref] : []))), there)
+    }
+    await readAhead(rows.filter((v) => !doubted.has(refOf(v)) && !apart.has(v) && closures.get(refOf(v))?.available !== false).slice(0, MAX_CARDS))
     let left = i.budget_tokens ?? BUDGET, reduced = false
     for (const v of rows) {
       if (cards.length === MAX_CARDS && omitted.length === MAX_OMITTED) break
@@ -307,13 +352,14 @@ const suggest = defineOp<Suggest, unknown>({
       const body = estimateTokens(canonical(bodyOf(v))), name = () => { if (omitted.length < MAX_OMITTED) omitted.push({ ref: refOf(v), title: v['title'], est_tokens: body }) }, drop = () => { reduced = true; name() }
       if (body >= left && omitted.length === MAX_OMITTED) continue
       // One that needs nothing else was found usable above.
-      const needs = linked.has(refOf(v)) ? await requiredClosure(ctx, { type: 'asset', ...idOf(v) }) : { available: true, assets: [idOf(v)] }
+      const needs = closures.get(refOf(v)) ?? { available: true, assets: [idOf(v)] }
       if (!needs.available || (i.purpose !== undefined && await refusesPurpose(ctx, needs.assets, i.purpose))) continue
-      if (cards.length === MAX_CARDS) { name(); continue }
+      if (cards.length === MAX_CARDS || apart.has(v)) { name(); continue }
       if (body >= left) { drop(); continue }                // too long whatever the card says
       // A capability that cannot be used now, or failed since, is not named: it would read as advice to use it.
-      const here = i.env_id ?? null, reviewedIn: [string, string | null][] = v['reviewed_in'] ?? []
+      const reviewedIn = reviewedWith(v)
       let within = reviewedIn.length ? '' : null
+      await readAhead([v])
       if (!v['reviewed']) for (const [ref, there] of reviewedIn) if (await stands(ref, here, there)) { within = ref; break }
       v['is_default'] = false
       for (const ref of v['default_of']) if (await stands(ref, here)) v['is_default'] = true
@@ -330,7 +376,7 @@ const suggest = defineOp<Suggest, unknown>({
       const there = others.filter((v) => !short.has(refOf(v)) && !aside.has(refOf(v)))
       return there.length ? { not_matched: notMatched(there, languages, i) } : taskKinds(ctx)
     }
-    return { cards, budget_tokens: i.budget_tokens ?? BUDGET, reduced_by_budget: reduced, ...(omitted.length ? { omitted } : {}), ...(cards.length || omitted.length ? {} : await nothing()), ...(current ? { in_progress: current } : {}),
+    return { cards, budget_tokens: i.budget_tokens ?? BUDGET, reduced_by_budget: reduced, ...(omitted.length ? { omitted } : {}), ...(wide ? { too_wide: wide } : cards.length || omitted.length ? {} : await nothing()), ...(current ? { in_progress: current } : {}),
       ...await newsInPassing(ctx, (news) => estimateTokens(JSON.stringify(news)) <= left) }      // counted like the cards, and never in place of one
   },
 })
@@ -342,10 +388,40 @@ function notMatched(there: Row[], languages: string[] | null, i: Suggest): Obj {
   const asked = all.filter(([, want]) => want), never = asked.filter(([, want, has]) => !there.some((v) => has(v).some((x) => x === '*' || want!.includes(x))))
   return Object.fromEntries((never.length ? never : asked).map(([k, , has]) => [k, [...new Set(there.flatMap(has))].filter((x) => CODE.test(x)).sort().slice(0, MAX_NAMES)]))
 }
-/** The names tasks are filed under in what this person may use now, most common first; those that agents are not told are only counted. */
+/**
+ * Whether what fits is for more different purposes than there are cards. Two methods belong together when they share a narrower kind of work, a good
+ * part of the words they are called by, or a link. Then the narrower kinds that they are also filed under: codes that the organization gave, and no titles.
+ */
+async function tooWide(ctx: Ctx, rows: Row[], tasks: string[]): Promise<{ task_kinds: string[] } | null> {
+  const asks = new Set(tasks.map(lower)), kindsOf = (v: Row): string[] => [...new Set(((v['applicability'].task_kinds ?? []) as string[]).map(lower))]
+  const first = (keep: (v: Row) => boolean, from: Row[]): Row[] => { const some = from.filter(keep); return some.length ? some : from }
+  const of = first((v) => ['skill', 'workflow'].includes(v['kind']), first((v) => kindsOf(v).some((k) => asks.has(k)), rows))       // the rest only informs about those
+  if (of.length <= MAX_CARDS) return null
+  const called = of.map((v) => new Set(asked([v['title'], ...(v['details']?.search_words ?? [])]).terms.filter((t) => t.weight === 1).map((t) => t.text)))
+  const linked = new Set((await ctx.tx.rows(`SELECT DISTINCT a.dst_id AS x, b.dst_id AS y FROM links a JOIN links b ON b.org_id=a.org_id AND b.src_type=a.src_type AND b.src_id=a.src_id AND b.src_rev=a.src_rev AND b.dst_type='asset'
+    WHERE a.org_id=app_org() AND a.dst_type='asset' AND a.dst_id=ANY($1) AND b.dst_id=ANY($1) AND a.dst_id<b.dst_id
+    UNION SELECT src_id, dst_id FROM links WHERE org_id=app_org() AND src_type='asset' AND dst_type='asset' AND src_id=ANY($1) AND dst_id=ANY($1)`, [of.map((v) => v['asset_id'])])).flatMap((l) => [`${l['x']} ${l['y']}`, `${l['y']} ${l['x']}`]))
+  const group = of.map((_, n) => n), top = (n: number): number => (group[n] === n ? n : top(group[n]!))
+  const join = (alike: (a: number, b: number) => boolean): boolean => { for (let a = 0; a < of.length; a++) for (let b = 0; b < a; b++) if (alike(a, b)) group[top(a)] = top(b); return new Set(of.map((_, n) => top(n))).size <= MAX_CARDS }
+  if (join((a, b) => { const same = [...called[a]!].filter((t) => called[b]!.has(t)).length; return (same > 0 && same >= Math.min(called[a]!.size, called[b]!.size) * ALIKE) || linked.has(`${of[a]!['asset_id']} ${of[b]!['asset_id']}`) })) return null
+  // How common each kind is takes a look at everything this person may use, so it is only asked where it can matter.
+  const others = of.map((v) => kindsOf(v).filter((k) => k !== '*' && !asks.has(k)))
+  if (!others.some((k) => k.length)) return { task_kinds: [] }
+  const used = await kindCounts(ctx), width = Math.max(...used.filter((k) => asks.has(k.name)).map((k) => k.n), 0), finer = new Map(used.filter((k) => !asks.has(k.name) && k.n < width).map((k) => [k.name, k.n]))
+  const narrow = others.map((ks) => ks.filter((k) => finer.has(k)))
+  if (join((a, b) => narrow[a]!.some((k) => narrow[b]!.includes(k)))) return null
+  return { task_kinds: [...new Set(narrow.flat())].filter((k) => CODE.test(k)).sort((a, b) => finer.get(b)! - finer.get(a)! || (a < b ? -1 : 1)).slice(0, MAX_NAMES) }
+}
+/** Which part of its words the shorter name has to share with the other one. */
+const ALIKE = 0.25
+
+/** The names tasks are filed under in what this person may use now, most common first. */
+const kindCounts = async (ctx: Ctx): Promise<{ name: string; n: number }[]> => await ctx.tx.rows(`SELECT lower(t.name) AS name, count(*)::int AS n FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision
+      CROSS JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(v.applicability->'task_kinds')='array' THEN v.applicability->'task_kinds' ELSE '[]' END) AS t(name)
+    WHERE a.usable AND v.provenance='recorded' AND t.name<>'*' GROUP BY 1 ORDER BY count(*) DESC, 1`, accessParams(ctx)) as { name: string; n: number }[]
+/** Those that agents are not told are only counted. */
 async function taskKinds(ctx: Ctx): Promise<Obj> {
-  const names = (await ctx.tx.rows(`SELECT t.name FROM ${READABLE} CROSS JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(${HOLDS}->'task_kinds')='array' THEN ${HOLDS}->'task_kinds' ELSE '[]' END) AS t(name)
-    WHERE a.usable AND v.provenance='recorded' AND t.name<>'*' GROUP BY 1 ORDER BY count(*) DESC, 1`, accessParams(ctx))).map((r) => r['name'] as string), known = names.filter((k) => CODE.test(k)).slice(0, MAX_NAMES)
+  const names = (await kindCounts(ctx)).map((r) => r.name), known = names.filter((k) => CODE.test(k)).slice(0, MAX_NAMES)
   return { known_task_kinds: known, ...(names.length > known.length ? { other_task_kinds: names.length - known.length } : {}) }
 }
 
