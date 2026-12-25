@@ -135,7 +135,8 @@ the person's own pages (/do) ───────────── browser ses
   clients would take the refusal for the end of their connection.
 - **A lookup never holds up the work** (`Op.lookup`). Without being asked, all of it ends within 4 seconds from the request on, the
   time in line included, and no statement runs longer than 3 (`Limit` in `core/db.ts`); what comes too late is rolled back, so the
-  daily notice is not used up. `search_assets` compares every long method word by word and may work 8 seconds. Late, a full line,
+  daily notice is not used up. A database that is gone without a word is given up half a second later (`within`), and after 10
+  seconds while the token is still being checked. `search_assets` compares every long method word by word and may work 8 seconds. Late, a full line,
   no connection or an error of our own all read the same: `UNAVAILABLE`, `lookup_not_answered`, not to be repeated, and never that
   there is no method. `suggest_assets` with `explicit:true` waits as anything else does.
 - **Nothing found is said in the same words whether nothing is there or something hidden is**, and only to whoever asked. A search

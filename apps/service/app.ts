@@ -1,6 +1,7 @@
 import express, { type Express, type Request } from 'express'
 import type { Env, Op } from '#core/types.ts'
-import { AppError } from '#core/errors.ts'
+import { within } from '#core/db.ts'
+import { AppError, BUSY } from '#core/errors.ts'
 import { newId } from '#core/util.ts'
 import { allOps } from '#domain/registry.ts'
 import { apiRoutes } from './api.ts'
@@ -13,6 +14,8 @@ import { HttpError, refuseDeep, sendError, toAppError, tooMany } from './respond
 import { UsageMeter } from './usage.ts'
 import { csp, sendProblem, webRoutes } from './web.ts'
 
+/** The longest somebody waits to learn whether their token is good. Usually that takes milliseconds. */
+const TOKEN_CHECK_MS = 10_000
 /** Everything the service answers over HTTP. `env.appOrigin` must equal `config.appOrigin`. */
 export function createApp(base: Env, config: ServiceConfig, ops: readonly Op[] = allOps, usage = new UsageMeter(base)): Express {
   const env = watchRefusals(base)
@@ -96,7 +99,8 @@ export function createApp(base: Env, config: ServiceConfig, ops: readonly Op[] =
     // whose tokens ran out are refused once before they renew them.
     const key = `bad-token:${network(req.ip)}`, most = config.limits.ip * 3, wait = limiter.full(key, most)
     if (wait) over(wait, 'bad-token', key)
-    const c = await authenticate(req).catch((e: unknown) => { if (req.headers.authorization && e instanceof HttpError && e.httpStatus === 401) limiter.hit(key, most); throw e })
+    // Somebody's work may wait for the answer, so a database that went silent is not waited for.
+    const c = await within(authenticate(req), since + TOKEN_CHECK_MS).catch((e: unknown) => { if ((e as { code?: string }).code === '57014') throw new AppError('UNAVAILABLE', BUSY); if (req.headers.authorization && e instanceof HttpError && e.httpStatus === 401) limiter.hit(key, most); throw e })
     charge(c)
     return { ...c, since }
   }

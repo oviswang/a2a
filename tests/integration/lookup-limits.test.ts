@@ -1,6 +1,7 @@
 /** A lookup never holds up the work: one deadline for all of it, one kind of client that can be stopped, and an organization that takes nothing new. Synthetic. */
 import test, { after, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
+import { connect, createServer, type AddressInfo, type Socket } from 'node:net'
 import { Db } from '#core/db.ts'
 import { execute } from '#core/execute.ts'
 import { getOp } from '#domain/registry.ts'
@@ -34,6 +35,18 @@ test('a database that hangs: a lookup unasked ends within its time and leaves no
   for (const { r, ms } of await alone) { gaveUp(r, ALONE); assert.ok(ms >= 2_900 && ms < 5_500, `${ms} ms`) }
   assert.deepEqual(await traces(), before); await new Promise((r) => setTimeout(r, 1_500)); await free()
   const late = await asked; assert.equal(late.r.status, 200); assert.ok(late.ms > 4_000, `${late.ms} ms`); assert.ok(late.r.body['data'].cards.length)
+})
+
+test('a database that says nothing any more, not even that it stopped: the lookup is over in its time, also when only the token was asked about', async (t) => {
+  // Between the service and the database, so that both sides can go silent without an end, as when a machine is gone.
+  const real = new URL(w.url), all: Socket[] = []; let silent = false
+  const between = createServer((a) => { const b = connect(Number(real.port), real.hostname); all.push(a, b); for (const [x, y] of [[a, b], [b, a]] as const) { x.on('data', (d) => { if (!silent) y.write(d) }); x.on('error', () => {}); x.on('close', () => y.destroy()) } })
+  await new Promise<void>((r) => between.listen(0, '127.0.0.1', r)); const url = Object.assign(new URL(w.url), { port: String((between.address() as AddressInfo).port) }).href
+  const db = new Db(url, CONNECTIONS), s = await startTestService({ env: Object.assign(Object.create(w.env), { db }) }); t.after(async () => { for (const x of all) x.destroy(); between.close(); await s.close(); await db.close().catch(() => {}) })
+  const token = (await s.authorize({ user: 'mei', clientName: 'Claude Code', singleOrg: 'studio', autoLookup: true })).accessToken; assert.equal((await s.http(token, 'suggest_assets', { input: LOOK })).status, 200)
+  const free = await lock(t, 'links'), within = timed(s.http(token, 'suggest_assets', { input: LOOK })); await new Promise((r) => setTimeout(r, 1_000)); silent = true
+  const [begun, next] = await Promise.all([within, timed(s.http(token, 'suggest_assets', { input: LOOK }))]); await free()
+  gaveUp(begun.r, ALONE); assert.ok(begun.ms < 6_000, `${begun.ms} ms`); assert.equal(next.r.status, 503); assert.ok(next.ms < 12_000, `${next.ms} ms`)
 })
 
 test('waiting in line counts, a full line is no answer, and neither says that there is no method', async (t) => {

@@ -15,6 +15,12 @@ const SLACK = 100
 const late = (): Error => Object.assign(new Error('out of time'), { code: '57014' })
 /** What the next statement may take. */
 const room = ({ until, each = Infinity }: Limit): number => { const left = until - Date.now(); if (left <= 0) throw late(); return Math.min(left, each) }
+/** The database stops a statement itself. One that is gone without a word does not, so nobody waits for its answer longer than this either. */
+const SILENT = 500
+/** `work`, but no longer than `until`. Then `over` is called, and what becomes of the work is nobody's concern any more. */
+export function within<T>(work: Promise<T>, until: number, over: () => void = () => {}): Promise<T> {
+  return new Promise((go, no) => { const timer = setTimeout(() => { over(); no(late()) }, Math.max(0, until - Date.now())); work.then((x) => { clearTimeout(timer); go(x) }, (e: unknown) => { clearTimeout(timer); no(e) }) })
+}
 
 /** One transaction with a fixed scope. Every query in the domain goes through this. */
 export class Tx {
@@ -23,7 +29,8 @@ export class Tx {
   constructor(client: pg.PoolClient, limit?: Limit, most = Infinity) { this.#client = client; this.#limit = limit; this.#most = most }
   /** With an end, no statement starts after it, and none runs on past it. The database is only told anew when little time is left. */
   async #query<T extends Row = Row>(sql: string, params?: unknown[]): Promise<pg.QueryResult<T>> {
-    if (this.#limit && !sql.startsWith('ROLLBACK')) {
+    if (sql.startsWith('ROLLBACK')) this.#most = Infinity          // it also takes back what the database was told
+    else if (this.#limit) {
       const most = room(this.#limit)
       if (most < this.#most - SLACK) { await this.#client.query(`SET LOCAL statement_timeout=${Math.ceil(most)}`); this.#most = most }
     }
@@ -56,9 +63,9 @@ export type Reads = Pick<Tx, 'rows'>
 export class Db {
   readonly pool: pg.Pool; readonly #report: (e: Error) => void
   constructor(url: string, max = 10, onProblem: (code: string) => void = () => {}, waitMs = 20_000) {
-    // No statement, forgotten transaction or full pool may hold a request for good: one slow caller would end up with every connection.
+    // No statement, forgotten transaction, full pool or database that went silent may hold a request for good: one slow caller would end up with every connection.
     // Compiling a query pays off when it runs for many seconds. Ours are short and only look expensive to the planner: searching 5,100 versions took ten times as long with it.
-    this.pool = new pg.Pool({ connectionString: url, max, options: '-c jit=off', connectionTimeoutMillis: waitMs, statement_timeout: 60_000, idle_in_transaction_session_timeout: 120_000 })
+    this.pool = new pg.Pool({ connectionString: url, max, options: '-c jit=off', connectionTimeoutMillis: waitMs, statement_timeout: 60_000, query_timeout: 65_000, idle_in_transaction_session_timeout: 120_000 })
     // Without listeners, one dropped idle connection (a database restart) would end the process.
     // A connection that breaks while in use still rejects the query that was running on it.
     this.#report = (e: Error) => onProblem(String((e as { code?: string }).code ?? 'ERROR').slice(0, 40))
@@ -83,6 +90,10 @@ export class Db {
       if (!e.code && /timeout exceeded/.test(e.message)) this.#report(Object.assign(e, { code: POOL_FULL }))
       throw e
     })
+    // Closing the connection ends whatever still waits on it, and the pool forgets it.
+    const work = this.#run(client, scope, fn, limit); return limit ? within(work, limit.until + SILENT, () => { void (client as unknown as pg.Client).end().catch(() => {}) }) : work
+  }
+  async #run<T>(client: pg.PoolClient, scope: Scope, fn: (tx: Tx) => Promise<T>, limit?: Limit): Promise<T> {
     let broken: Error | undefined
     try {
       const most = limit && room(limit)
