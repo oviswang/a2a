@@ -61,7 +61,12 @@ export class Alerts {
   /** The same Env with every log line noted here as well. */
   watch(env: Env): Env { return Object.assign(Object.create(env) as Env, { log: ((event, fields) => { env.log(event, fields); this.note(event, fields) }) satisfies Env['log'] }) }
   /** Last words before the process ends, but never waits longer than a few seconds for them. */
-  async close(waitMs = 5_000): Promise<void> { clearInterval(this.#timer); await Promise.race([this.flush(), new Promise((r) => setTimeout(r, waitMs).unref())]) }
+  async close(waitMs = 5_000): Promise<void> {
+    clearInterval(this.#timer)
+    let timer!: NodeJS.Timeout
+    await Promise.race([this.flush(), new Promise((r) => { timer = setTimeout(r, waitMs) })])
+    clearTimeout(timer)
+  }
 }
 
 // Addresses that lead nowhere outside: this machine, private networks, the hosting provider's own services.

@@ -1,0 +1,27 @@
+# Asks from outside, every 15 minutes, whether the service answers and reaches its database. If it does not, this run fails and GitHub
+# sends a mail. It needs no secret and no permission, and does not depend on the service or on Render. See docs/deploy.md section 九.
+name: health
+on:
+  schedule: [{ cron: '7,22,37,52 * * * *' }]
+  workflow_dispatch:
+permissions: {}
+concurrency: { group: health, cancel-in-progress: false }
+jobs:
+  health:
+    if: github.repository == 'oviswang/a2a'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env: { SERVICE: 'https://api.a2a.fun' }
+    steps:
+      - name: The service answers and reaches its database
+        run: |
+          # A deployment or one lost packet is no outage: four tries over about a minute and a half.
+          for path in /healthz /readyz; do
+            for try in 1 2 3 4; do
+              code=$(curl -s -o /dev/null -m 15 -w '%{http_code}' "$SERVICE$path" || true)
+              echo "$path: $code"
+              [ "$code" = 200 ] && continue 2
+              [ "$try" = 4 ] || sleep "${PAUSE:-25}"
+            done
+            echo "::error::$SERVICE$path did not answer with 200 (last: $code)"; exit 1
+          done

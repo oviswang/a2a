@@ -122,3 +122,11 @@ test('the running process: an unreachable alert address, a used port and strange
   clean('the process', p.output() + second.output()); assert.match(p.output(), /alert\.not_delivered/); assert.doesNotMatch(p.output(), /localdomain/)
   for (const line of p.output().trim().split('\n').filter((l) => l.startsWith('{'))) for (const v of Object.values(JSON.parse(line))) assert.ok(String(v).length <= 60, line)
 })
+
+test('a crash of the running process is one line with a name and a code, and the process ends so that the host starts it again', async () => {
+  for (const how of ['setTimeout(()=>{throw e},1500)', 'setTimeout(()=>{Promise.reject(e)},1500)']) {
+    const code = `const e=Object.assign(new Error('${mark('crash')} postgresql://u:p@h/db'),{code:'EBOOM'});${how}`
+    const p = startService({ DATABASE_URL: w.url, PORT: '0', DEV_LOGIN: '1', NODE_ENV: 'test', NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(code)}` })
+    assert.equal(await p.exit, 1, p.output()); assert.match(p.output(), /"event":"service\.crashed","name":"Error","code":"EBOOM"/); clean('the crash', p.output()); assert.doesNotMatch(p.output(), /postgresql/)
+  }
+})
