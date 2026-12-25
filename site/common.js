@@ -1,0 +1,93 @@
+/* What every page of the site shares: copying, dialogs, the language menu and the directory of agents. */
+const $ = id => document.getElementById(id)
+
+let toastTimer
+function notify(text) {
+  $('toast').textContent = text
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => { $('toast').textContent = '' }, 2300)
+}
+
+async function copy(source) {
+  const text = source.textContent
+  // A toast would sit underneath an open modal dialog.
+  source.closest('dialog')?.close()
+  try {
+    await navigator.clipboard.writeText(text)
+    notify($('toast').dataset.copied)
+  } catch {
+    $('copy-text').textContent = text
+    $('copy-dialog').showModal()
+    getSelection().selectAllChildren($('copy-text'))
+  }
+}
+
+document.addEventListener('click', e => {
+  const button = e.target.closest('button')
+  if (button?.dataset.copy) copy($(button.dataset.copy))
+  if (button?.dataset.dialog) $(button.dataset.dialog).showModal()
+  if (e.target.localName === 'dialog') {
+    const box = e.target.getBoundingClientRect()
+    if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) e.target.close()
+  }
+})
+
+const lang = $('lang')
+document.addEventListener('click', e => { if (!lang.contains(e.target)) lang.open = false })
+lang.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || !lang.open) return
+  lang.open = false
+  lang.firstElementChild.focus()
+})
+
+/* The directory. The front page holds the usual agents; the rest is taken from the page that has them all, once somebody wants it. */
+const find = $('find'), plain = text => text.normalize('NFKD').toLowerCase().replace(/[\p{M}\p{P}\p{S}\s]/gu, '')
+const unfolded = new Set()
+let whole = !find?.dataset.all, loading
+function show() {
+  const joined = plain(find.value), words = find.value.split(/\s+/).map(plain).filter(Boolean)
+  const wanted = li => li.dataset.find.includes(joined) || words.every(word => li.dataset.find.includes(word))
+  let any = false
+  $('agents').classList.toggle('searching', !!joined)
+  for (const li of document.querySelectorAll('#agents li')) {
+    li.hidden = joined ? !wanted(li) : 'rest' in li.dataset && !unfolded.has(li.closest('.group')?.id)
+    any ||= !li.hidden
+  }
+  for (const group of document.querySelectorAll('#agents .group')) {
+    group.hidden = !!joined && !group.querySelector('li:not([hidden])')
+    const more = group.querySelector('.more')
+    if (more) more.hidden = !!joined || unfolded.has(group.id)
+  }
+  if ($('cannot')) $('cannot').hidden = !joined
+  $('none').hidden = any || !whole
+}
+function load() {
+  return loading ??= fetch(find.dataset.all).then(async answer => {
+    if (!answer.ok) throw new Error(`directory ${answer.status}`)
+    const all = new DOMParser().parseFromString(await answer.text(), 'text/html')
+    for (const group of all.querySelectorAll('.group')) for (const li of group.querySelectorAll('li')) {
+      if ($(li.id)) continue
+      li.dataset.rest = ''
+      $(group.id).querySelector('ul').append(li)
+    }
+    document.querySelector('#agents .group:last-of-type').after(all.getElementById('cannot'))
+    whole = true
+    show()
+  }).catch(error => { loading = undefined; throw error })
+}
+if (find) {
+  const quietly = () => { if (!whole) load().catch(() => {}) }
+  find.onfocus = quietly
+  find.oninput = () => { quietly(); show() }
+  for (const more of document.querySelectorAll('#agents .more')) more.onclick = async e => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey) return
+    e.preventDefault()
+    const group = more.closest('.group')
+    // Without the list here, the page that has it is one step away.
+    try { await load() } catch { location.href = more.href; return }
+    unfolded.add(group.id)
+    show()
+    group.querySelector('li[data-rest] summary').focus({ preventScroll: true })
+  }
+  if (find.value) { quietly(); show() }
+}

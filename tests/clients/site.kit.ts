@@ -1,6 +1,7 @@
 /* Builds the site and serves it the way Vercel does: same headers, same redirects, no extra files. */
+import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import type { AddressInfo } from 'node:net'
@@ -21,6 +22,9 @@ export const NO_BROWSER = process.env['SKIP_BROWSER'] === '1' && 'SKIP_BROWSER=1
 export function loadPlaywright(load: () => any = () => createRequire(import.meta.url)('playwright')): any {
   try { return load() } catch { throw new Error('Playwright is not installed, so no page can be checked. Install it as CONTRIBUTING.md says, or set SKIP_BROWSER=1 to skip these tests') }
 }
+
+/** All translations; Chinese is the original. */
+export const LANGS = readdirSync(join(ROOT, 'site/locales')).map(f => f.replace('.json', '')).filter(l => l !== 'zh-CN')
 
 export const tempDir = (): string => mkdtempSync(join(tmpdir(), 'site-'))
 
@@ -59,3 +63,26 @@ export async function serveSite(dir: string, overrides = new Map<string, Overrid
     close: () => { server.closeAllConnections(); server.close() },
   }
 }
+
+/* Opens a page that fails the test on any console error, CSP violation, failed request or third-party call. */
+export const visitor = (browser: () => any) => async (url: string, context: Record<string, unknown> = {}, path = '/') => {
+  const ctx = await browser().newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN', ...context })
+  const page = await ctx.newPage(), problems: string[] = []
+  page.on('console', (m: any) => { if (['error', 'warning'].includes(m.type())) problems.push(m.text()) })
+  page.on('pageerror', (e: Error) => problems.push(e.message))
+  page.on('request', (r: any) => { if (!r.url().startsWith(url) && !r.url().startsWith('blob:')) problems.push(`external ${r.url()}`) })
+  page.on('response', (r: any) => { if (r.status() >= 400) problems.push(`${r.status()} ${r.url()}`) })
+  await page.goto(url + path)
+  return { page, close: async () => { await ctx.close(); assert.deepEqual(problems, []) } }
+}
+
+/* Nothing may stick out sideways, including what an overflow:hidden ancestor would silently cut off. */
+export const OVERFLOW = `(() => {
+  const wide = document.documentElement.clientWidth, out = []
+  if (document.documentElement.scrollWidth > wide) out.push('page')
+  for (const e of document.querySelectorAll('h1,h2,h3,p,a,button,code,q,span,.terminal,.pair')) {
+    const box = e.getBoundingClientRect()
+    if (box.width && getComputedStyle(e).visibility === 'visible' && e.checkVisibility() && (box.left < -.5 || box.right > wide + .5)) out.push(e.outerHTML.slice(0, 80))
+    if (e.matches('button,code,h1') && e.scrollWidth > e.clientWidth + 1 && e.clientWidth) out.push('clipped ' + e.outerHTML.slice(0, 80))
+  }
+  return out })()`
