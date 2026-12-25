@@ -3,7 +3,7 @@ import addFormats from 'ajv-formats'
 import type { Ctx, Env, Op, OrgScope, Permission, Principal, Result } from './types.ts'
 import type { Tx } from './db.ts'
 import { AppError, fail, fromDatabase } from './errors.ts'
-import { goesOn, refuseWhenStopped } from './stop.ts'
+import { goesOn, paused, refuseWhenStopped } from './stop.ts'
 import { storedBytes } from './usage.ts'
 import { digestOf, doUrl, forThePerson, newId, sha256, UNTRUSTED, type Json } from './util.ts'
 
@@ -35,11 +35,11 @@ function notByAgent(env: Env, op: Op, input: unknown): never {
  * What has to hold in an organization before an operation runs there, for a call by an agent and for the person's own page alike. The caller
  * has proved the membership and read the two pauses. `input` is not checked yet.
  */
-export async function admit(env: Env, tx: Tx, op: Op, org: Pick<OrgScope, 'id' | 'permissions' | 'trusted'>, paused: { access_paused: boolean; writes_paused: boolean }, input?: unknown): Promise<void> {
-  if (paused.access_paused && !org.permissions.has('owner')) fail('UNAVAILABLE', OWNERS_ONLY)
+export async function admit(env: Env, tx: Tx, op: Op, org: Pick<OrgScope, 'id' | 'permissions' | 'trusted'>, shut: { access_paused: boolean; writes_paused: boolean }, input?: unknown): Promise<void> {
+  if (shut.access_paused && !org.permissions.has('owner')) fail('UNAVAILABLE', OWNERS_ONLY)
   if (!(op.allow ?? ['member']).some((x) => org.permissions.has(x))) fail('FORBIDDEN', '你在当前组织没有执行此操作的权限。')
   if (op.sensitive && !org.trusted) notByAgent(env, op, input)
-  if (op.write && paused.writes_paused && !op.allowWhenPaused) fail('UNAVAILABLE', '组织已暂停写入。')
+  if (op.write && shut.writes_paused && !op.allowWhenPaused) throw paused()
   if (op.write && !op.allowWhenPaused && env.storageLimit && await storedBytes(tx, org.id) >= env.storageLimit)
     throw new AppError('QUOTA', '组织的存储额度已用完，暂时不能新增内容。读取不受影响。', { retryable: false })
 }

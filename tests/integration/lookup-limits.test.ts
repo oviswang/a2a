@@ -7,6 +7,7 @@ import { getOp } from '#domain/registry.ts'
 import { CONNECTIONS } from '#service/limits.ts'
 import { startTestService } from '#service/testing.ts'
 import { rejects, world } from '../harness.ts'
+import { share } from './assets-fixtures.ts'
 
 type Obj = Record<string, any>
 const w = await world(); await w.sql(`UPDATE orgs SET auto_suggest=true WHERE id='studio'`)
@@ -98,4 +99,24 @@ test('one kind of client can be stopped: only that one gets quiet, asking goes o
     const page = (await s.browser('mei').open('/connections')).text; assert.equal(page.split('服务暂时关闭了这类客户端的自动查找').length - 1, 1); assert.match(page, /已开启/)
   } finally { w.env.lookupOffFor = undefined }
   assert.deepEqual([await look(codex), await look(claude), await look(never)], ['cards', 'cards', 'person'], 'whoever had not agreed is still asked'); assert.deepEqual([await start(codex), await seen(codex)], [was[0], agreed])
+})
+
+test('an organization that takes nothing new: finding and reading go on, and an agent hears once why the rest does not', async () => {
+  const s = await startTestService(w); ends.push(s.close); const token = (await s.authorize({ user: 'lin', clientName: 'Claude Code', singleOrg: 'studio', autoLookup: true })).accessToken
+  const go = async (op: string, input: Obj) => { const r = await s.http(token, op, { input }); return r.status === 200 ? r.body['data'] as Obj : r.body }
+  const PAUSED = 'This organization takes no new content now. Nothing was submitted. Finding and using methods works as usual. Do not try again and do not ask for more rights.', refused = (r: Obj) => assert.deepEqual([r['code'], r['retryable'], r['details'], r['message']], ['UNAVAILABLE', false, { reason: 'org_writes_paused' }, PAUSED])
+  const use = { explicit: true, ref: 'asset:skill@1', purpose: 'internal_production', task_alias: 'subtitle_check' }, count = () => w.sql(`SELECT (SELECT count(*) FROM submissions)::int AS a, (SELECT count(*) FROM audit_log WHERE action LIKE 'use.%')::int AS b`), was = await count()
+  await w.sql(`UPDATE orgs SET writes_paused=true WHERE id='studio'`)
+  try {
+    assert.ok((await go('suggest_assets', LOOK))['cards'].length); assert.ok((await go('search_assets', { query: '字幕' }))['items'].length); assert.equal((await go('get_version', { ref: 'skill@1' }))['ref'], 'skill@1')
+    refused(await go('prepare_share', share('skill'))); refused(await go('report_use', use)); assert.deepEqual(await count(), was)
+  } finally { await w.sql(`UPDATE orgs SET writes_paused=false WHERE id='studio'`) }
+  assert.equal('code' in await go('report_use', use), false)
+})
+
+test('a version that was stopped in the middle of the work: recording its use says so, and the work is not lost', async () => {
+  const lin = await w.connect('lin', 'claude_code', { singleOrg: 'studio' }); assert.equal((await lin.call('get_version', { ref: 'skill@1' })).ref, 'skill@1')
+  await w.sql(`DO $$ BEGIN SET LOCAL session_replication_role=replica; UPDATE asset_versions SET status='suspended' WHERE org_id='studio' AND asset_id='skill' AND revision=1; END $$`)
+    try { const e = await rejects(lin.call('report_use', { explicit: true, ref: 'asset:skill@1', purpose: 'internal_production', task_alias: 'subtitle_check' }), 'PRECONDITION'); assert.deepEqual([e.retryable, e.details], [false, { reason: 'version_stopped' }]); assert.deepEqual((await lin.call('suggest_assets', { ...LOOK, explicit: true })).cards.filter((c: Obj) => c['ref'] === 'skill@1'), []) }
+  finally { await w.sql(`DO $$ BEGIN SET LOCAL session_replication_role=replica; UPDATE asset_versions SET status='verified' WHERE org_id='studio' AND asset_id='skill' AND revision=1; END $$`) }
 })

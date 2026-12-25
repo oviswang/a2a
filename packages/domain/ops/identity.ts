@@ -5,7 +5,7 @@ import type { Row, Scope } from '#core/db.ts'
 import { withOrg } from '#core/execute.ts'
 import { defineOp } from '#core/types.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
-import { refuseWhenPaused, refuseWhenStopped, writesStopped } from '#core/stop.ts'
+import { paused, refuseWhenPaused, refuseWhenStopped, writesStopped } from '#core/stop.ts'
 import { beijing, digestOf, formatRef, isCompanion, JOIN_PAGE, manageUrl, newId, plainName, safeEqual, sameName, sha256, tail } from '#core/util.ts'
 import { accessParams, rightsNarrowed } from '#domain/access.ts'
 import { newsInPassing, newsOnOpening } from '#domain/attention.ts'
@@ -215,7 +215,7 @@ const INVITE_ID = object({ invitation_id: text() }, ['invitation_id'])
 async function mayJoin(c: Ctx): Promise<{ org: Row; people: Row[]; prior: Row | undefined }> {
   const org = (await c.tx.one('SELECT name, writes_paused, access_paused FROM orgs WHERE id=$1', [c.org.id]))!
   if (org['access_paused']) fail('UNAVAILABLE', '组织正在核对成员和授权，请稍后再接受邀请。')
-  if (org['writes_paused']) fail('UNAVAILABLE', '组织已暂停写入，请稍后再接受邀请。')
+  if (org['writes_paused']) throw paused('组织已暂停写入，请稍后再接受邀请。')
   const people = await c.tx.rows('SELECT user_id, alias, status FROM memberships WHERE org_id=$1', [c.org.id])
   const prior = people.find((m) => m['user_id'] === c.user.id)
   if (prior?.['status'] === 'active') fail('CONFLICT', '你已经是该组织的成员。')

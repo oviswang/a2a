@@ -128,6 +128,7 @@ const SAYS: Record<string, string> = {
   // W1
   // W2
   // W3
+  '这个组织现在不接收新内容，这次没有提交。查找和使用方法照常。请不要重试，也不要申请更多权限。': 'This organization takes no new content now. Nothing was submitted. Finding and using methods works as usual. Do not try again and do not ask for more rights.',
   // W4
   // W5
   // W6
@@ -242,7 +243,6 @@ const PROBLEMS: Record<string, string> = {
   '没有找到这份许可。请先用 list_licenses 查看可用的许可。': 'This license was not found.',
   '用例编号重复。': 'Two examples have the same name.',
   '目前只接收静态说明，不接收脚本或二进制内容。': 'Only written instructions are accepted, no scripts or binary content.',
-  '组织已暂停写入。': 'The organization has paused writing.',
   '组织的存储额度已用完，暂时不能新增内容。读取不受影响。': 'The organization has used up its storage, so nothing can be added for now. Reading still works.',
   '翻页位置已失效，请重新搜索。': 'This place in the list is no longer valid. Search again.',
   '能力版本通过 set_default 确认。这里只批准单份资料，例如 skill@2。': 'Only single assets, such as skill@2, are approved here.',
