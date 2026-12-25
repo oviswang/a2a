@@ -24,7 +24,7 @@ bash scripts/operator.sh db       # 建表，得到服务用的 DATABASE_URL
 bash scripts/operator.sh claude   # 启动带个人端的 Claude Code，用来导出、邀请成员
 ```
 
-`claude` 只装验证过的 Claude Code 版本，都放在主目录里，断开后再运行同一条命令就能继续。A2A.FUN 同意授权后，手机会显示无法访问 `127.0.0.1`，这是正常的：把地址栏里的完整地址粘贴回命令行。信任文件夹和本机批准的画面要用方向键；手机键盘没有时，在 Cloud Shell 点 **+** 开第二个窗口，运行 `bash ~/a2a/scripts/operator.sh down`（还有 `up`、`enter`、`esc`），就会在 Claude Code 里按下那个键。窄屏上本机批准框会截断正文，所以分享内容请在 Claude 应用里用连接器完成。要清理时，说“删除 A2A 的所有本机内容”，再运行 `claude auth logout`，最后删掉 `~/.a2a-claude`、`~/.a2a-companion`、`~/a2a-work`。
+`claude` 只装验证过的 Claude Code 版本，都放在主目录里，断开后再运行同一条命令就能继续。A2A.FUN 同意授权后，手机会显示无法访问 `127.0.0.1`，这是正常的：把地址栏里的完整地址粘贴回命令行。信任文件夹和本机批准的画面要用方向键；手机键盘没有时，在 Cloud Shell 点 **+** 开第二个窗口，运行 `bash ~/a2a/scripts/operator.sh down`（还有 `up`、`left`、`right`、`enter`、`esc`），就会在 Claude Code 里按下那个键。窄屏上本机批准框会截断正文，所以分享内容请在 Claude 应用里用连接器完成。要清理时，说“删除 A2A 的所有本机内容”，再运行 `claude auth logout`，最后删掉 `~/.a2a-claude`、`~/.a2a-companion`、`~/a2a-work`。
 
 这条路在本机用真实的 Claude Code、替身模型和本机服务走通过；**还没有在真实的 Cloud Shell 和手机上走过**。
 

@@ -3,7 +3,7 @@
 #   bash scripts/operator.sh keys   makes OAUTH_JWKS
 #   bash scripts/operator.sh db     builds the tables and makes the service's DATABASE_URL
 #   bash scripts/operator.sh claude starts Claude Code with the Companion, for exports and invitations; run it again to go on
-#   bash scripts/operator.sh down   (up, enter, esc) presses that key in it, from a second window
+#   bash scripts/operator.sh down   (up, left, right, enter, esc) presses that key in it, from a second window
 # Results of the first two go to files only this user can read, never to the screen, and are deleted at the end. They are in the home
 # folder because Cloud Shell only offers downloads from there.
 set -euo pipefail
@@ -64,9 +64,9 @@ case "${1:-}" in
       const u = new URL(require("node:fs").readFileSync(0, "utf8").trim()); u.hostname = u.hostname.split(".")[0]; u.search = ""; console.log(u.href)' > "$out/DATABASE_URL.txt"
     hand_over "$out/DATABASE_URL.txt" DATABASE_URL
     echo; echo "最后：回到 Render，把刚才加入的 IP 从数据库的网络访问设置里删掉。" ;;
-  up|down|enter|esc)
+  up|down|left|right|enter|esc)
     # For a phone keyboard without these keys: typed in a second window, pressed in the one Claude Code runs in.
-    case "$1" in up) key=Up;; down) key=Down;; enter) key=Enter;; esc) key=Escape;; esac
+    case "$1" in up) key=Up;; down) key=Down;; left) key=Left;; right) key=Right;; enter) key=Enter;; esc) key=Escape;; esac
     tmux -L a2a send-keys -t claude "$key" 2>/dev/null || { echo "Claude Code 没有在运行。请先运行：bash scripts/operator.sh claude"; exit 1; }
     echo "已按下 $1。请回到 Claude Code 的窗口查看。" ;;
   claude)
@@ -94,5 +94,5 @@ case "${1:-}" in
     # In tmux, so that a second window can press keys here and a closed browser does not end the session.
     command -v tmux >/dev/null || exec claude
     exec tmux -L a2a new-session -s claude claude \; set -g status off \; set -g escape-time 20 ;;
-  *) echo "用法：bash scripts/operator.sh keys、db、claude，或 up、down、enter、esc"; exit 2 ;;
+  *) echo "用法：bash scripts/operator.sh keys、db、claude，或 up、down、left、right、enter、esc"; exit 2 ;;
 esac
