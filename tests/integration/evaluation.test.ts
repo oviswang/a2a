@@ -98,7 +98,7 @@ test('no delivery form can drop a required check, carry a script, or exist befor
   await rejects(drop({ capability: 'subtitle-check@2', required_checks: [GATE] }), 'PRECONDITION')
   await rejects(zhou.call('publish_delivery', { capability: CAP, form: 'full', template: '模板内容', required_checks: [GATE] }), 'FORBIDDEN')
   const context = await drop({ form: 'context_only', template: undefined, required_checks: [GATE] })
-  assert.equal(context.delivery, 'subtitle-check.context_only@1')
+  assert.match(context.delivery, /^subtitle-check\.[0-9a-f]{8}@1$/, 'the reference, which reviewers see, does not say which form it is')
   const again = await drop({ template: '校验起止，再判断重叠。', required_checks: [GATE] })
   assert.equal(again.delivery, compact.delivery); assert.equal(again.created, false)
   // A check added by one form binds every later form of the same version.
@@ -317,7 +317,7 @@ test('[N17] a compact form with a good mean but a critical regression stops bein
   const d = await decision(e, 'simplify', plan)
   assert.equal(d.verdict, 'BLOCK'); assert.equal(d.disposition, 'retest'); assert.equal(d.requested, 'simplify'); assert.ok(d.downgraded_because.includes('key_regression'))
   const [p] = (await pointers()).filter((x) => x.env_id === e.env_id)
-  assert.equal(p.status, 'suspended'); assert.equal(p.delivery_variant_id, 'subtitle-check.compact')
+  assert.equal(p.status, 'suspended'); assert.equal(`${p.delivery_variant_id}@1`, compact.delivery)
   const seen = await zhou.call('get_capability', { capability_id: 'subtitle-check', revision: 1, task_kind: TASK, language: 'zh', market: 'demo', env_id: e.env_id })
   assert.notEqual(seen.items[0]?.recommendation.recommended, true)
   const back = await rejects(mei.call('set_default', { capability_id: 'subtitle-check', task_scope: TASK, env_id: e.env_id, action: 'promote', to_revision: 1, delivery: compact.delivery, expected_generation: p.generation, reason: '均值更好' }), 'NOT_READY')
@@ -470,4 +470,22 @@ test('inheritance: the capabilities that hold in a new environment over all that
   assert.deepEqual((await read('inherit-later')).slice(0, 2), [0, 2], 'a review from before the window is not a new one')
   await review(blank, e, { verdict: 'fail', reasons: '有误报' })
   assert.deepEqual(await read(), [1, 2, 0.5, [blank], []])
+})
+
+test('an evaluation is measured only by judgments its planner may use for this work, and proves nothing once one of them is withdrawn', async () => {
+  const e = await environment({ model: 'gates' }), ask = (over: Record<string, unknown>) => mei.call('request_adaptation_eval', { plan: planOf([e], over) }), plans = () => w.sql('SELECT count(*)::int AS n FROM eval_plans')
+  for (const [org, id, scope, applies] of [['guild', 'guild-gate', 'org', '{}'], ['studio', 'hidden-gate', 'restricted', '{}'], ['studio', 'en-gate', 'org', '{"languages":["en"]}'], ['studio', 'aged-gate', 'org', '{}'], ['studio', 'my-gate', 'org', '{"languages":["zh"],"task_kinds":["subtitle_check"]}']] as const) {
+    await w.sql(`INSERT INTO assets(org_id,asset_id,kind,maintainer_id) VALUES ($1,$2,'judgment','user_lin')`, [org, id])
+    await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,applicability,status,verified_at,revalidate_at) VALUES ($1,$2,1,'judgment','SECRET-TITLE','user_lin','lin',$3,'r',$1||'-internal-demo','{}','d',$4,'verified',now(),$5)`, [org, id, scope, applies, id === 'aged-gate' ? '2026-12-24T07:00:00Z' : null])
+  }
+  const before = await plans()
+  for (const [ref, code] of [['guild-gate@1', 'NOT_FOUND'], ['hidden-gate@1', 'NOT_FOUND'], ['aged-gate@1', 'PRECONDITION'], ['en-gate@1', 'PRECONDITION'], ['skill@1', 'INVALID'], ['judgment', 'INVALID']] as const) {
+    const { message, details } = await rejects(ask({ hard_gate_refs: ['judgment@1', ref] }), code); assert.doesNotMatch(JSON.stringify([message, details]), /SECRET-TITLE/)
+  }
+  assert.deepEqual(await plans(), before)
+  const plan = await register([e], { repeats: 2, hard_gate_refs: ['judgment@1', 'my-gate@1'] }); await runAll(plan, e, useful, undefined, 2); await review(`capability:${CAP}`, e)
+  assert.equal((await decision(e, 'simplify', plan)).disposition, 'simplify')
+  const receipts = () => w.sql('SELECT count(*)::int AS n FROM eval_runs WHERE plan_id=$1', [plan]), kept = await receipts()
+  await mei.call('suspend_version', { ref: 'my-gate@1', reason: 'wrong_content' })
+  const d = await decision(e, 'simplify', plan); assert.equal(d.disposition, 'retest'); assert.deepEqual(d.downgraded_because, ['rubric_unfit']); assert.deepEqual(await receipts(), kept, 'the runs stay on record')
 })

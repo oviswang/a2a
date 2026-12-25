@@ -61,7 +61,7 @@ export const evaluationSchemas: Record<string, OpDoc> = {
   },
   get_delivery: {
     output: obj({
-      delivery: versionRef, capability: versionRef, form, template: str, required_checks: arr(str), est_tokens: count, context_refs: arr(versionRef), env_ids: describe(arr(str), 'Empty means any environment'), digest,
+      delivery: versionRef, capability: versionRef, form: describe(nullable(form), 'null: you may still review it, so judge it before learning which form it is.'), template: str, required_checks: arr(str), est_tokens: count, context_refs: arr(versionRef), env_ids: describe(arr(str), 'Empty means any environment'), digest,
       fits_environment: describe(nullable(bool), 'Null when no env_id was given and the version is bound to environments'),
     }),
     example: {

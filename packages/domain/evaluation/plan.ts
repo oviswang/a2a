@@ -2,9 +2,13 @@
 import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
+import { parseRef } from '#core/util.ts'
 import { scan, substantive } from '#contracts/content-checks.mjs'
 import type { PlanView } from './summary.ts'
 import { delivery } from './delivery.ts'
+import { assetVersion } from '#domain/access.ts'
+import { capabilityVersion } from '#domain/capabilities/graph.ts'
+import { requireRubric } from '#domain/capabilities/reviews.ts'
 import { refOf } from './state.ts'
 
 const nullable = (type: string, extra: Record<string, unknown> = {}) => ({ type: [type, 'null'], ...extra })
@@ -19,7 +23,7 @@ export const PLAN_SCHEMA = {
     primary_comparison: { enum: ['M1-M0', 'M2-M1', 'M3-M2', 'W1-W0', 'W2-W1', null] }, metric_definition: str,
     minimum_benefit: obj({ quality: { type: 'number', exclusiveMinimum: 0 }, relative_saving: { type: 'number', exclusiveMinimum: 0, maximum: 1 } }, { description: 'Smallest gain worth having: in quality units, and as a fraction of cost or time saved' }),
     quality_margin: nullable('number', { minimum: 0, description: 'Largest quality loss still acceptable, in quality units; for W, as a fraction of the tasks delivered' }),
-    hard_gate_refs: list, blind_review_protocol: str, reviewer_aliases: list, stop_rule: str,
+    hard_gate_refs: { ...list, description: 'The fixed judgment versions the results are measured by, e.g. subtitle-rules@1. Each must be usable now and meant for all of the work under test' }, blind_review_protocol: str, reviewer_aliases: list, stop_rule: str,
     budget: obj({ max_calls: { type: 'integer' }, max_cost_minor: { type: 'integer' }, currency: nullable('string', { pattern: '^[A-Z]{3}$' }), max_minutes: { type: 'integer' } }),
     window_utc: obj({ from: nullable('string', { format: 'date-time' }), to: nullable('string', { format: 'date-time' }) }),
     capability_ref: { ...str, description: 'Fixed capability version under test, e.g. subtitle-check@2' },
@@ -63,6 +67,13 @@ export async function checkPlan(ctx: Ctx, doc: any): Promise<void> {
   if (known.length !== doc.environment_refs.length) return notFound()
   if (!doc.exploratory && known.some((e) => e['confidence'] === 'unknown')) fail('PRECONDITION', '环境信息不完整，只能登记为探索性观察。')
   if (doc.experiment === 'M') await checkDeliveries(ctx, doc)
+  // Measured by the same kind of rule as a review, so the same rules are refused.
+  const cap = doc.capability_ref ? refOf(doc.capability_ref) : null
+  if (cap) await capabilityVersion(ctx, cap.id, cap.revision)
+  for (const ref of doc.hard_gate_refs as string[]) {
+    const r = parseRef(ref) ?? fail('INVALID', '评分规则必须写明固定版本，例如 judgment@1。')
+    await requireRubric(ctx, await assetVersion(ctx, r.id, r.revision, 'can_see'), cap && { type: 'capability', ...cap })
+  }
 }
 /** The registered snapshot behind a real trial of W0, W1 and W2, or a refusal that names what differs from it. */
 export async function checkTrial(ctx: Ctx, planId: string, t: { arms: string[]; from: string; until: string; plan: Record<string, any> }): Promise<void> {

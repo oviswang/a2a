@@ -26,7 +26,7 @@ export const accessParams = (ctx: Ctx): [string, boolean, Date] => [ctx.user.id,
 
 /** SQL on asset_access `a` and its asset_versions `v`, for the person in $n: they may still review this candidate, so they judge it, by itself or as a part of a capability, before they learn who wrote it. */
 export const authorHidden = (user: string): string => `(v.status='candidate' AND a.can_review AND v.author_id<>${user}
-  AND NOT EXISTS (SELECT 1 FROM reviews mine WHERE mine.org_id=v.org_id AND mine.reviewer_id=${user} AND mine.reviewer_kind='human' AND ((mine.target_type='asset' AND mine.target_id=v.asset_id AND mine.target_rev=v.revision)
+  AND NOT EXISTS (SELECT 1 FROM reviews mine WHERE mine.org_id=v.org_id AND mine.reviewer_id=${user} AND mine.reviewer_kind='human' AND mine.verdict<>'not_run' AND ((mine.target_type='asset' AND mine.target_id=v.asset_id AND mine.target_rev=v.revision)
     OR (mine.target_type='capability' AND EXISTS (SELECT 1 FROM links k WHERE k.org_id=v.org_id AND k.src_type='capability' AND k.src_id=mine.target_id AND k.src_rev=mine.target_rev AND k.dst_type='asset' AND k.dst_id=v.asset_id AND k.dst_rev=v.revision AND k.requirement='required'))))
   AND NOT EXISTS (SELECT 1 FROM adjudications mine WHERE mine.org_id=v.org_id AND mine.target_type='asset' AND mine.target_id=v.asset_id AND mine.target_rev=v.revision AND mine.adjudicator_id=${user}))`
 

@@ -52,6 +52,25 @@ export async function mayReview(ctx: Ctx, nodes: Node[]): Promise<boolean> {
   return r!['readable'] === assets.length && (isKeeper(ctx) || r!['granted'])
 }
 
+/** Whether this person has given, or settled, an opinion on exactly this version. A review that ran nothing judged nothing. */
+const judged = async (ctx: Ctx, target: Node): Promise<boolean> => !!await ctx.tx.one(`SELECT 1 FROM reviews WHERE org_id=app_org() AND target_type=$1 AND target_id=$2 AND target_rev=$3 AND reviewer_id=$4 AND reviewer_kind='human' AND verdict<>'not_run'
+    UNION ALL SELECT 1 FROM adjudications WHERE org_id=app_org() AND target_type=$1 AND target_id=$2 AND target_rev=$3 AND adjudicator_id=$4 LIMIT 1`, [target.type, target.id, target.revision, ctx.user.id])
+/** Someone who may still give or settle an opinion on an unapproved version, and has not. They should judge the work before learning whose it is, or what others think of it. */
+export async function yetToJudge(ctx: Ctx, target: Node, nodes: Node[]): Promise<boolean> {
+  return !await judged(ctx, target) && !(await authorsOf(ctx.tx, nodes)).has(ctx.user.id) && await mayReview(ctx, nodes)
+}
+
+/** Of these versions, as nodeRef, the unapproved ones that this person has yet to judge. A delivery form has no approval of its own: it counts as approved while it is part of a recommendation. */
+export async function unjudged(ctx: Ctx, nodes: Node[]): Promise<Set<string>> {
+  const out = new Set<string>()
+  for (const n of nodes) {
+    const open = n.type === 'delivery' ? !await ctx.tx.one('SELECT 1 FROM defaults WHERE org_id=app_org() AND delivery_variant_id=$1 AND delivery_revision=$2 LIMIT 1', [n.id, n.revision])
+      : !!await ctx.tx.one(`SELECT 1 FROM ${n.type}_versions WHERE org_id=app_org() AND ${n.type}_id=$1 AND revision=$2 AND status='candidate'`, [n.id, n.revision])
+    if (open && await yetToJudge(ctx, n, await requiredNodes(ctx.tx, n.type === 'delivery' ? [n, await capabilityOf(ctx, n)] : [n]))) out.add(nodeRef(n))
+  }
+  return out
+}
+
 /** Ordinary changes only. Emergency stops and independent reviews stay open to other maintainers. */
 export async function requireMaintainer(ctx: Ctx, type: 'asset' | 'capability', id: string): Promise<void> {
   if (!await maintains(ctx, type, id)) fail('FORBIDDEN', '这项内容由指定的维护人负责。请联系维护人或组织所有者。')

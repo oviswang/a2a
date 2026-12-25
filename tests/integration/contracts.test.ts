@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { drainOutbox } from '#domain/worker.ts'
 import { rejects, type Session, type World } from '../harness.ts'
-import { accept, applicability, approve, arrangeRecords, complete, markVerified, share, submit, world } from './assets-fixtures.ts'
+import { accept, applicability, approve, arrangeRecords, complete, markVerified, share, submit, world, judgeAll } from './assets-fixtures.ts'
 import { connect, deliver, delivery } from './business.kit.ts'
 
 const studio = async () => { const w = await world(); await arrangeRecords(w); return { w, lin: await w.session('lin', 'claude_code', 'studio'), zhou: await w.session('zhou', 'codex', 'studio'), mei: await w.session('mei', 'codex', 'studio') } }
@@ -17,7 +17,7 @@ const link = (s: Session, src: string, dst: string, relation: string, requiremen
 const edges = async (w: World, ref: string) => (await w.sql(`SELECT dst_type||':'||dst_id||'@'||dst_rev AS dst, relation, requirement FROM links WHERE src_type='asset' AND src_id||'@'||src_rev=$1 ORDER BY 1`, [ref])).map((l: Obj) => `${l['relation']} ${l['requirement']} ${l['dst']}`)
 
 test('[D01] a maintainer who sees two facts contradict each other stops both, although their scopes are worded differently', async () => {
-  const { w, lin, zhou, mei } = await studio(), only = { applicability: { ...applicability, task_kinds: ['spec'] } }
+  const { w, lin, zhou, mei } = await studio(), only = { applicability: { ...applicability, task_kinds: ['spec'] } }; await judgeAll(w)
   const spec = (scope: string, statement: string, more: Obj = only) => share('knowledge', { title: `规格 ${statement}`, payload: { ...complete.knowledge.payload, scope }, details: { statement, source_digest: 'c'.repeat(64) }, ...more })
   const a = await take(lin, mei, spec('竖屏样片交付规格', '帧率二十五')), b = await take(lin, mei, spec('竖屏样片的交付规格', '帧率三十'))
   assert.deepEqual([a['conflicts'], b['conflicts']], [[], []], 'different wording is not compared by guessing')

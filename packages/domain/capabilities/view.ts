@@ -6,8 +6,8 @@ import { formatRef, parseRef } from '#core/util.ts'
 import { accessParams, authorHidden, isKeeper, outdated, type Node } from '#domain/access.ts'
 import { readCursor, writeCursor } from '#domain/assets/common.ts'
 import { termsOf } from '#domain/assets/find.ts'
-import { capabilityVersion, nodeParams, NODES, visibleVersion } from './graph.ts'
-import { opinionsFor, requireEnv, yetToJudge } from './reviews.ts'
+import { capabilityVersion, nodeParams, NODES, visibleVersion, yetToJudge } from './graph.ts'
+import { opinionsFor, requireEnv } from './reviews.ts'
 import { LABEL, stateOf, type Applicability, type Status } from './state.ts'
 
 export interface CapabilityQuery { capability_id?: string; revision?: number; task_kind?: string; language?: string; market?: string; env_id?: string; query?: string; cursor?: string; limit?: number }
@@ -69,9 +69,9 @@ async function view(ctx: Ctx, v: Row, q: CapabilityQuery, full: boolean) {
   return {
     ...base,
     ...(usable || isKeeper(ctx) ? await parts(ctx, self, closure.assets, blind, q.env_id) : {}),
-    environments: await environments(ctx, v, q),
+    environments: await environments(ctx, v, q, blind),
     versions: await visibleVersions(ctx, id),
-    ...(isKeeper(ctx) ? { ...await opinionsFor(ctx, self, nodes, v['status'] === 'candidate'), history: await history(ctx, id) } : {}),
+    ...(isKeeper(ctx) ? { ...await opinionsFor(ctx, self, nodes, v['status'] === 'candidate'), history: (await history(ctx, id)).filter((h) => !blind || h['to_revision'] !== rev) } : {}),
   }
 }
 
@@ -116,13 +116,13 @@ async function parts(ctx: Ctx, self: Node, required: { id: string; revision: num
   return { method: method.map((r) => ({ ...show(r), content: r['payload'] })), evidence: side('evidence'), optional: side('optional') }
 }
 
-/** Verification is per environment. Older environments keep their own state when a new one appears. */
-async function environments(ctx: Ctx, v: Row, q: CapabilityQuery) {
+/** Verification is per environment. Older environments keep their own state when a new one appears. `blind`: that somebody reviewed it there is not told. */
+async function environments(ctx: Ctx, v: Row, q: CapabilityQuery, blind: boolean) {
   const rows = await ctx.tx.rows(`SELECT e.* FROM environments e WHERE e.org_id=app_org() AND (e.env_id=$3
       OR EXISTS (SELECT 1 FROM defaults d WHERE d.org_id=e.org_id AND d.env_id=e.env_id AND d.capability_id=$1 AND d.capability_revision=$2)
       OR EXISTS (SELECT 1 FROM adaptation_state s WHERE s.org_id=e.org_id AND s.env_id=e.env_id AND s.capability_id=$1 AND s.capability_revision=$2)
-      OR EXISTS (SELECT 1 FROM reviews r WHERE r.org_id=e.org_id AND r.env_id=e.env_id AND r.target_type='capability' AND r.target_id=$1 AND r.target_rev=$2))
-    ORDER BY e.env_id=$3 DESC NULLS LAST, e.created_at DESC, e.env_id LIMIT 10`, [v['capability_id'], v['revision'], q.env_id ?? null])
+      OR NOT $4 AND EXISTS (SELECT 1 FROM reviews r WHERE r.org_id=e.org_id AND r.env_id=e.env_id AND r.target_type='capability' AND r.target_id=$1 AND r.target_rev=$2))
+    ORDER BY e.env_id=$3 DESC NULLS LAST, e.created_at DESC, e.env_id LIMIT 10`, [v['capability_id'], v['revision'], q.env_id ?? null, blind])
   const out = []
   for (const e of rows) {
     const { status } = await stateOf(ctx, v, { taskScope: q.task_kind?.toLowerCase(), envId: e['env_id'] })

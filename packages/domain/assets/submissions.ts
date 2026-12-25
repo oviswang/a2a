@@ -27,8 +27,8 @@ const VISIBLE = `s.org_id=app_org() AND ($3 OR s.audience='org') AND (s.submitte
   OR EXISTS (SELECT 1 FROM assets a WHERE a.org_id=s.org_id AND a.asset_id=s.asset_id AND a.maintainer_id=$1 AND s.base_revision>0)
   OR (NOT ${REVIEWER} AND (${OWN_WORK} OR ${BASE('can_see')})))))`
 export const who = (ctx: Ctx): unknown[] => [ctx.user.id, isKeeper(ctx), ctx.org.trusted, ctx.now]
-/** Accepted as a version that the caller still has to judge, so its author stays unnamed here too. */
-const BLIND = `EXISTS (SELECT 1 FROM asset_access($1,$3,$4) a JOIN asset_versions v ON v.org_id=s.org_id AND v.asset_id=a.asset_id AND v.revision=a.revision WHERE a.asset_id=s.asset_id AND a.revision=s.result_revision AND ${authorHidden('$1')}) AS blind`
+/** Accepted as a version that the caller still has to judge, or not yet one: its author stays unnamed here too. */
+const BLIND = `(s.status IN ('submitted','returned') AND s.submitter_id<>$1 OR EXISTS (SELECT 1 FROM asset_access($1,$3,$4) a JOIN asset_versions v ON v.org_id=s.org_id AND v.asset_id=a.asset_id AND v.revision=a.revision WHERE a.asset_id=s.asset_id AND a.revision=s.result_revision AND ${authorHidden('$1')})) AS blind`
 async function load(ctx: Ctx, id: string, lock = false): Promise<Row> {
   return (await ctx.tx.one(`SELECT s.*, m.alias AS submitter, ${BLIND}, s.reviewer_id=$1 AND ${REVIEWER} AS designated FROM submissions s JOIN memberships m ON m.org_id=s.org_id AND m.user_id=s.submitter_id WHERE ${VISIBLE} AND s.submission_id=$5 ${lock ? 'FOR UPDATE OF s' : ''}`, [...who(ctx), id])) ?? notFound()
 }
