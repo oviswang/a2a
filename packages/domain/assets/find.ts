@@ -4,12 +4,13 @@ import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { beijing, canonical, formatRef } from '#core/util.ts'
 import { CODE, KINDS } from '#contracts/kinds.ts'
-import { accessParams, authorHidden, isKeeper, lacking, maintainerOf, needing, outdated, refusesPurpose, requiredClosure, type Node } from '../access.ts'
+import { accessParams, authorHidden, isKeeper, lacking, maintainerOf, needing, outdated, refusesPurpose, requiredClosure, requiredClosures, type Node } from '../access.ts'
 import { mayActAlone, sameTask } from '../lookup.ts'
+import { nodeRef } from '../capabilities/graph.ts'
 import { opinionsFor } from '../capabilities/reviews.ts'
-import { NEWER_STOPPED, caution, doubtful, setAside } from './caution.ts'
+import { NEWER_STOPPED, caution, contestedWithin, doubtful, setAside } from './caution.ts'
 import { refReadable } from './checks.ts'
-import { capabilityState, contested, UNLEAKED, type Status } from '../capabilities/state.ts'
+import { capabilityStates, contested, UNLEAKED, type Status } from '../capabilities/state.ts'
 import { gatesOf, workflowUse } from '../business/checkpoints.ts'
 import { skillMd } from './skill-md.ts'
 import { LATER, REF, array, bodyFor, bodyOf, catalogueOnly, holdsBack, contractOf, fixedRef, input, openConflicts, readCursor, readable, refOf, text, writeCursor, type Obj } from './common.ts'
@@ -67,33 +68,35 @@ async function weigh(ctx: Ctx, rows: Row[]): Promise<void> {
 /** States in which an earlier review or approval of a capability version no longer speaks for it. Lacking evidence in one environment is not one of them. */
 const OVERRULED: ReadonlySet<Status> = new Set(['failed', 'disputed', 'quarantined'])
 const STOPPED: ReadonlySet<Status> = new Set([...OVERRULED, 'unavailable', 'suspended', 'retired'])
-/** capabilityState(), worked out once per version, environment and task during one call. Of several names for one task the worst answer holds. */
+/** capabilityStates(), worked out once per version, environment and task during one call. Of several names for one task the worst answer holds. Whoever will ask about many versions reads them together first. */
 function states(ctx: Ctx) {
-  const known = new Map<string, Status>()
-  return async (ref: string, envId: string | null, tasks: string[] | null): Promise<Status> => {
-    let worst: Status | undefined
-    for (const taskScope of tasks ?? [null]) {
-      const key = JSON.stringify([ref, envId, taskScope]), { id, revision } = fixedRef(ref)
-      if (!known.has(key)) {
-        const { status } = await capabilityState(ctx, id, revision, { envId, taskScope })
-        known.set(key, status === 'unverified' && await caution(ctx, { type: 'capability', id, revision }, envId) ? 'disputed' : status)      // it had evidence, and that no longer counts
-      }
-      const now = known.get(key)!
-      if (OVERRULED.has(now)) return now
-      if (!worst || STOPPED.has(now)) worst = now
-    }
-    return worst!
+  type Asked = { ref: string; tasks: string[] | null }
+  const known = new Map<string, Status>(), keyOf = (ref: string, envId: string | null, taskScope: string | null): string => JSON.stringify([ref, envId, taskScope])
+  const read = async (asked: Asked[], envId: string | null): Promise<void> => {
+    const left = [...new Map(asked.flatMap(({ ref, tasks }) => (tasks ?? [null]).map((taskScope) => [keyOf(ref, envId, taskScope), { taskScope, type: 'capability' as const, ...fixedRef(ref) }] as const))).entries()].filter(([key]) => !known.has(key))
+    if (!left.length) return
+    const found = await capabilityStates(ctx, left.map(([, n]) => n), envId), unsure = left.flatMap(([, n], at) => (found[at]!.status === 'unverified' ? [n] : [])), against = unsure.length ? await contestedWithin(ctx, unsure, envId) : new Set<string>()
+    for (const [at, [key, n]] of left.entries()) known.set(key, found[at]!.status === 'unverified' && against.has(nodeRef(n)) ? 'disputed' : found[at]!.status)      // it had evidence, and that no longer counts
   }
+  const of = async (ref: string, envId: string | null, tasks: string[] | null): Promise<Status> => {
+    await read([{ ref, tasks }], envId)
+    const all = (tasks ?? [null]).map((taskScope) => known.get(keyOf(ref, envId, taskScope))!)
+    return all.find((s) => OVERRULED.has(s)) ?? all.findLast((s) => STOPPED.has(s)) ?? all[0]!
+  }
+  return { read, of }
 }
 /** Which capability versions were verified or stopped in one environment, as `id@revision`. A verification that was overruled since counts for nothing. */
-async function inEnvironment(ctx: Ctx, statusOf: ReturnType<typeof states>, env: string | undefined, tasks: string[] | null): Promise<{ good: string[]; bad: string[]; overruled: string[] }> {
+async function inEnvironment(ctx: Ctx, known: ReturnType<typeof states>, env: string | undefined, tasks: string[] | null): Promise<{ good: string[]; bad: string[]; overruled: string[] }> {
   const out = { good: [] as string[], bad: [] as string[], overruled: [] as string[] }
   if (env === undefined) return out
   if (!(await ctx.tx.one('SELECT 1 FROM environments WHERE org_id=$1 AND env_id=$2', [ctx.org.id, env]))) return notFound()
   const rows = await ctx.tx.rows(`SELECT capability_id||'@'||capability_revision AS ref, task_scope, state FROM adaptation_state WHERE org_id=app_org() AND env_id=$1 AND state<>'untested' AND ($2::text[] IS NULL OR task_scope=ANY($2||'{*}'::text[])) ORDER BY 1,2`, [env, tasks])
-  for (const { ref, task_scope, state } of rows) {
+  const asked = (r: Row): string[] | null => tasks ?? (r['task_scope'] === '*' ? null : [r['task_scope']])
+  await known.read(rows.filter((r) => r['state'] === 'verified').map((r) => ({ ref: r['ref'], tasks: asked(r) })), env)
+  for (const r of rows) {
+    const { ref, state } = r
     if (state !== 'verified') { out.bad.push(ref); continue }
-    const now = await statusOf(ref, env, tasks ?? (task_scope === '*' ? null : [task_scope]))
+    const now = await known.of(ref, env, asked(r))
     if (!STOPPED.has(now)) out.good.push(ref); else if (OVERRULED.has(now)) out.overruled.push(ref)
   }
   return out
@@ -259,7 +262,7 @@ const suggest = defineOp<Suggest, unknown>({
   }, ['task_kind']),
   handler: async (ctx, i) => {
     if (!i.explicit) await mayActAlone(ctx, 'lookup')
-    const tasks = await sameTask(ctx, i.task_kind), statusOf = states(ctx), env = await inEnvironment(ctx, statusOf, i.env_id, tasks)
+    const tasks = await sameTask(ctx, i.task_kind), known = states(ctx), env = await inEnvironment(ctx, known, i.env_id, tasks)
     // zh_CN is zh-CN, and a method for the language holds for its regions.
     const spoken = i.language === undefined ? null : lower(i.language).trim().replaceAll('_', '-'), languages = spoken === null ? null : [spoken, spoken.replaceAll('-', '_'), spoken.split('-')[0]!]
     // Order: permission, license, purpose, environment, verified state, fit, latest verification, stable id.
@@ -285,7 +288,7 @@ const suggest = defineOp<Suggest, unknown>({
       [...accessParams(ctx), tasks.map(lower), languages, market, i.env_id ?? null, purpose, env.good, env.bad])
     const rows = await fitting(languages, i.market ?? null, i.purpose ?? null)
     /** Whether what was once said about this capability version still speaks for it, in all of these environments. */
-    const stands = async (ref: string, ...envs: (string | null)[]): Promise<boolean> => { for (const e of envs) if (STOPPED.has(await statusOf(ref, e, tasks))) return false; return true }
+    const stands = async (ref: string, ...envs: (string | null)[]): Promise<boolean> => { for (const e of envs) if (STOPPED.has(await known.of(ref, e, tasks))) return false; return true }
 
     await weigh(ctx, rows)
     const standing = (v: Row): number => +v['env_ok'] * 3 + (v['contested'] ? 0 : v['reviewed'] ? 2 : 1), toFollow = (v: Row): number => +['skill', 'workflow'].includes(v['kind'])
@@ -294,6 +297,14 @@ const suggest = defineOp<Suggest, unknown>({
 
     const current = i.in_progress_ref === undefined ? undefined : await inProgress(ctx, i.in_progress_ref, i.env_id ?? null)
     const cards: Obj[] = [], omitted: Obj[] = [], doubted = await doubtful(ctx, rows.map(idOf), i.env_id ?? null), linked = await needing(ctx, rows.map(idOf))
+    const start = rows.filter((v) => linked.has(refOf(v))), found = await requiredClosures(ctx, start.map((v) => ({ type: 'asset', ...idOf(v) }))), closures = new Map(start.map((v, n) => [refOf(v), found[n]!]))
+    // What the first cards say of capabilities is read for all of them together, and later for each card that takes the place of one of them.
+    const here = i.env_id ?? null, reviewedWith = (v: Row): [string, string | null][] => v['reviewed_in'] ?? [], readAhead = async (vs: Row[]): Promise<void> => {
+      const about = vs.flatMap((v) => (v['reviewed'] ? [] : reviewedWith(v))), of = (refs: string[]) => refs.map((ref) => ({ ref, tasks }))
+      await known.read(of([...vs.flatMap((v) => v['default_of'] as string[]), ...about.map(([ref]) => ref)]), here)
+      for (const there of new Set(about.map(([, e]) => e))) await known.read(of(about.flatMap(([ref, e]) => (e === there ? [ref] : []))), there)
+    }
+    await readAhead(rows.filter((v) => !doubted.has(refOf(v)) && closures.get(refOf(v))?.available !== false).slice(0, MAX_CARDS))
     let left = i.budget_tokens ?? BUDGET, reduced = false
     for (const v of rows) {
       if (cards.length === MAX_CARDS && omitted.length === MAX_OMITTED) break
@@ -302,13 +313,14 @@ const suggest = defineOp<Suggest, unknown>({
       const body = estimateTokens(canonical(bodyOf(v))), name = () => { if (omitted.length < MAX_OMITTED) omitted.push({ ref: refOf(v), title: v['title'], est_tokens: body }) }, drop = () => { reduced = true; name() }
       if (body >= left && omitted.length === MAX_OMITTED) continue
       // One that needs nothing else was found usable above.
-      const needs = linked.has(refOf(v)) ? await requiredClosure(ctx, { type: 'asset', ...idOf(v) }) : { available: true, assets: [idOf(v)] }
+      const needs = closures.get(refOf(v)) ?? { available: true, assets: [idOf(v)] }
       if (!needs.available || (i.purpose !== undefined && await refusesPurpose(ctx, needs.assets, i.purpose))) continue
       if (cards.length === MAX_CARDS) { name(); continue }
       if (body >= left) { drop(); continue }                // too long whatever the card says
       // A capability that cannot be used now, or failed since, is not named: it would read as advice to use it.
-      const here = i.env_id ?? null, reviewedIn: [string, string | null][] = v['reviewed_in'] ?? []
+      const reviewedIn = reviewedWith(v)
       let within = reviewedIn.length ? '' : null
+      await readAhead([v])
       if (!v['reviewed']) for (const [ref, there] of reviewedIn) if (await stands(ref, here, there)) { within = ref; break }
       v['is_default'] = false
       for (const ref of v['default_of']) if (await stands(ref, here)) v['is_default'] = true
