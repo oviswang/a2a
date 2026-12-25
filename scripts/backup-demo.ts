@@ -3,7 +3,7 @@
  * an owner that is no superuser, and a service login that owns nothing. Never touches the database in DATABASE_URL.
  */
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, statSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -24,7 +24,7 @@ const PROTECTION = `SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity, (
 const step = (s: string) => console.log(`✓ ${s}`)
 
 const c = new pg.Client({ connectionString: admin }); await c.connect()
-const { source, login, to, drop } = await likeProduction(c, admin), target = inside(source, to)
+const folder = mkdtempSync(join(tmpdir(), 'a2a-backup-')), { source, login, to, drop } = await likeProduction(c, admin), target = inside(source, to)
 try {
   const live = new Db(login, 2)
   await live.assertSafeLogin(); await seedDemo(live)
@@ -35,7 +35,7 @@ try {
   const before = await readState(source), protection = await ask(source, PROTECTION)
   assert(Object.keys(before).length >= 2); step('表主人不是超级用户，服务登录名不拥有任何表')
 
-  const file = join(mkdtempSync(join(tmpdir(), 'a2a-backup-')), 'demo.dump')
+  const file = join(folder, 'demo.dump')
   await dump(source, file)
   assert.equal(statSync(file).mode & 0o777, 0o600); assert.deepEqual(await ask(source, PROTECTION), protection); step('备份完成，原库的行级隔离保持不变')
 
@@ -50,5 +50,5 @@ try {
   assert(!readFileSync(file).includes('SIGN-IN-SECRET')); step('恢复后所有连接已撤销，所有组织暂停写入，备份不含登录令牌')
   await Promise.all([live.close(), restored.close()])
 } finally {
-  await drop(); await c.end()
+  await drop(); await c.end(); rmSync(folder, { recursive: true })
 }
