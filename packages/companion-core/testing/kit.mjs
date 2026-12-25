@@ -83,11 +83,12 @@ export async function startStub(t, { fixedOrg = null } = {}) {
   })
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
   s.origin = `http://127.0.0.1:${server.address().port}`
-  /** The person signing in: opens the link and is sent back to the bridge's listener. */
-  s.consent = async (loginUrl) => {
+  /** The person signing in: opens the link and is sent back to the bridge's listener. With `open: false` their browser is on another device, and only the address comes back. */
+  s.consent = async (loginUrl, { open = true } = {}) => {
     const q = new URL(loginUrl).searchParams, code = randomBytes(8).toString('hex')
     codes.set(code, { challenge: q.get('code_challenge'), redirect: q.get('redirect_uri') })
-    return fetch(`${q.get('redirect_uri')}?${new URLSearchParams({ code, state: q.get('state'), iss: s.origin })}`)
+    const back = new URL(`${q.get('redirect_uri')}?${new URLSearchParams({ code, state: q.get('state'), iss: s.origin })}`)
+    return open ? fetch(back) : back
   }
   s.all = () => s.requests.map((r) => `${r.method} ${r.url}\n${JSON.stringify(r.headers)}\n${r.body}`).join('\n\n')
   s.named = (name) => s.requests.filter((r) => r.url === `/v1/ops/${name}`)

@@ -14,7 +14,7 @@ import { canonical, checkOutgoing, correctionDiff, describeFindings } from './ch
 import { spellOut } from './content-checks.mjs'
 import { needs, inOrg, HIDDEN, ID } from './policy.mjs'
 import { Egress, Offline } from './egress.mjs'
-import { Login, LoginChanged, LoginRequired, wipe } from './oauth.mjs'
+import { CONNECTION, Login, LoginChanged, LoginRequired, wipe } from './oauth.mjs'
 import { Remote } from './remote.mjs'
 
 export const VERSION = '0.1.0'
@@ -76,8 +76,7 @@ export class Bridge {
     this.can = capabilitiesOf(this.client.client, this.client.version, this.client.runtime, records(this.state))
     this.mode = this.can.can_bind_context ? 'session' : 'single_org'
     if (!this.egress) return
-    const names = { claude_code: 'A2A Companion (Claude Code)', codex: 'A2A Companion (Codex)' }
-    this.login = new Login({ state: this.state, egress: this.egress, mode: this.mode, name: names[this.client.client] ?? 'A2A Companion' })
+    this.login = new Login({ state: this.state, egress: this.egress, mode: this.mode, name: CONNECTION[this.client.client] })
     this.remote = new Remote({ egress: this.egress, login: this.login, state: this.state })
     this.#useFixedOrg()
   }
@@ -206,7 +205,7 @@ export class Bridge {
     this.#binding = null
     const r = await this.remote.redeem(b.binding, b.verifier)
     if (!r.ok) return result(r.body, true)
-    const name = await this.#nameOf(id, b.name)
+    const name = await this.remote.nameOf(id, b.name)
     this.org = { id, name, alias: this.ws.orgAlias(id), fixed: false, login: this.login.tokens?.client_id }
     this.#used = seenBy(this.person, id)
     this.#enter(this.#conversation, this.org)
@@ -249,20 +248,7 @@ export class Bridge {
     this.#signingIn = null
     return ok ? { status: 'connected', note: '如果看不到组织工具，请新开一次会话。' } : refuse('LOGIN_REQUIRED', '没有完成授权。')
   }
-  async #whoami() {
-    const signedIn = this.login.tokens?.client_id, r = await this.remote.op('whoami', {}, { useContext: false })
-    if (!r.ok) throw new LoginRequired()
-    const { user_id: id, alias, connection } = r.body.data, f = connection?.org_binding === 'fixed' ? connection.fixed_org : null
-    const fixed_org = f && { ...f, name: await this.#nameOf(f.org_id, f.name) }
-    if (this.login.tokens?.client_id !== signedIn) throw new LoginRequired()          // another window signed in meanwhile
-    this.login.save({ ...this.login.tokens, person: { id, alias }, fixed_org })
-    this.#useFixedOrg()
-  }
-  /** Names are not unique. When two of this person's orgs share one, the end of the id tells them apart. */
-  async #nameOf(id, name) {
-    const r = await this.remote.op('list_orgs', {}, { useContext: false }).catch(() => null)
-    return r?.body.data?.organizations?.some((o) => o.name === name && o.org_id !== id) ? `${name}（${id.slice(-6)}）` : name
-  }
+  async #whoami() { await this.remote.whoami(); this.#useFixedOrg() }
   async #syncTools() { this.#listed = true; if (await this.remote.refreshCatalog().catch(() => false)) this.rpc.notify('notifications/tools/list_changed') }
   #notPaused() { if (this.state.read('paused')) refuse('PAUSED', '已暂停，没有发送任何内容。要恢复请说“恢复 A2A”。') }
   #needService() { if (!this.egress || !this.login) refuse('NOT_CONFIGURED', '还没有配置 A2A.FUN 服务地址。目前只有本机功能可用。') }

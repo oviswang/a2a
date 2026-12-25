@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { startStub, openSession, hook, run, tempDir, contents, until, CLAUDE, CODEX, UNKNOWN } from '../../packages/companion-core/testing/kit.mjs'
+import { spawn, spawnSync } from 'node:child_process'
+import { BIN, startStub, openSession, hook, run, tempDir, contents, until, CLAUDE, CODEX, UNKNOWN } from '../../packages/companion-core/testing/kit.mjs'
 
 const CLIENTS = [['claude_code', CLAUDE], ['codex', CODEX]]
 const TRACE = new URL('../../packages/companion-core/testing/fs-trace.mjs', import.meta.url).href
@@ -582,6 +583,34 @@ test('the next person on this machine is asked for their own permissions', async
   assert.equal((await z.call('suggest_assets', { task_kind: 'x' })).code, 'NOT_ALLOWED')
   assert.equal((await z.call('prepare_share', SHARE)).code, 'NOT_ALLOWED')
 })
+test('signing in from a terminal when the browser is on another device: only the address of this sign-in is taken, and the client finds the sign-in', { skip: spawnSync('script', ['--version']).status === 0 ? false : 'needs script(1) for a terminal' }, async (t) => {
+  const service = await startStub(t), home = tempDir(t), project = tempDir(t), fake = path.join(tempDir(t), 'claude')
+  fs.writeFileSync(fake, '#!/bin/sh\necho "2.1.358 (Claude Code)"\n', { mode: 0o755 })
+  const env = { PATH: process.env.PATH, HOME: home, TERM: 'dumb', A2A_COMPANION_HOME: home, A2A_SERVICE_URL: `${service.origin}/mcp` }, args = ['login', fake, '--client', 'claude_code']
+  assert.equal((await run(args, { home, cwd: project, env })).code, 3, 'not a terminal')
+  assert.equal(service.requests.length, 0)
+  const p = spawn('script', ['-qec', [process.execPath, BIN, ...args].map((a) => `'${a}'`).join(' '), '/dev/null'], { cwd: project, env, stdio: 'pipe' })
+  t.after(() => p.kill())
+  let out = ''
+  p.stdout.on('data', (d) => { out += d })
+  const ended = new Promise((ok) => p.once('exit', ok)), url = new URL(await until(() => /http\S+\/oauth\/authorize\S+/.exec(out)?.[0]))
+  assert.equal(url.searchParams.get('scope'), 'a2a a2a:session offline_access', 'a verified version may choose an org per session')
+  // The person's browser cannot open the address, so it only gets shown there.
+  const shown = await service.consent(url.href, { open: false }), refused = () => out.split('这不是这次登录的地址').length - 1
+  p.stdin.write('\n')
+  for (const [i, wrong] of [`${service.origin}/callback${shown.search}`, shown.href.replace(/state=[^&]+/, 'state=forged')].entries()) { p.stdin.write(`${wrong}\n`); await until(() => refused() === i + 1) }
+  assert.ok(!fs.existsSync(path.join(home, 'tokens.json')))
+  p.stdin.write(`${shown.href}\n`)
+  assert.equal(await ended, 0, out)
+  assert.match(out, /已登录：lin/)
+  const { access_token, refresh_token } = JSON.parse(fs.readFileSync(path.join(home, 'tokens.json'), 'utf8'))
+  for (const secret of [access_token, refresh_token]) assert.ok(!out.includes(secret))
+  const s = openSession(t, { home, project, service })
+  assert.equal((await s.call('companion_connect')).status, 'connected')
+  assert.equal((await s.call('select_org', { org_id: 'studio' })).status, 'bound')
+  assert.equal(service.clients.length, 1, 'no second sign-in')
+})
+
 test('a terminal approval fits one org even when two share a name, and the names are told apart', async (t) => {
   const service = await startStub(t, { fixedOrg: 'studio' })
   service.names = { studio: '同名组织', guild: '同名组织' }

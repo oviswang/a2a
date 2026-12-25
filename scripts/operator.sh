@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# The two operator steps of docs/deploy.md in one command each, for Google Cloud Shell or any Linux terminal:
+# The operator steps of docs/deploy.md in one command each, for Google Cloud Shell or any Linux terminal:
 #   bash scripts/operator.sh keys   makes OAUTH_JWKS
 #   bash scripts/operator.sh db     builds the tables and makes the service's DATABASE_URL
-# Results go to files only this user can read, never to the screen, and are deleted at the end. They are in the home
+#   bash scripts/operator.sh claude starts Claude Code with the Companion, for exports and invitations; run it again to go on
+# Results of the first two go to files only this user can read, never to the screen, and are deleted at the end. They are in the home
 # folder because Cloud Shell only offers downloads from there.
 set -euo pipefail
 umask 077
@@ -62,5 +63,23 @@ case "${1:-}" in
       const u = new URL(require("node:fs").readFileSync(0, "utf8").trim()); u.hostname = u.hostname.split(".")[0]; u.search = ""; console.log(u.href)' > "$out/DATABASE_URL.txt"
     hand_over "$out/DATABASE_URL.txt" DATABASE_URL
     echo; echo "最后：回到 Render，把刚才加入的 IP 从数据库的网络访问设置里删掉。" ;;
-  *) echo "用法：bash scripts/operator.sh keys 或 db"; exit 2 ;;
+  claude)
+    # Exactly the version with evidence: any other gets no session with an organization, so no export and no invitation.
+    version=2.1.358; tool="$HOME/.a2a-claude"; plugin="$HOME/.a2a-companion"; work="$HOME/a2a-work"; url="${A2A_SERVICE_URL:-https://api.a2a.fun/mcp}"
+    export PATH="$tool/node_modules/.bin:$PATH" DISABLE_AUTOUPDATER=1
+    if [ "$("$tool/node_modules/.bin/claude" --version 2>/dev/null | cut -d' ' -f1)" != "$version" ]; then
+      echo "正在安装 Claude Code $version（只装在 $tool，约一两分钟）……"
+      mkdir -p "$tool"; npm install --prefix "$tool" --no-audit --no-fund --no-update-notifier --loglevel=error "@anthropic-ai/claude-code@$version" >/dev/null
+    fi
+    if ! claude auth status 2>/dev/null | grep -Eq '"loggedIn": *true'; then
+      echo; echo "第一次登录：你的 Claude 账号。打开下面的链接，同意后把网页给出的代码粘贴回来。"; claude auth login
+    fi
+    node packages/companion-core/package.mjs "$plugin" >/dev/null
+    claude plugin list 2>/dev/null | grep -q a2a-companion@a2a-fun || { claude plugin marketplace add "$plugin" >/dev/null; claude plugin install a2a-companion@a2a-fun --config "service_url=$url" >/dev/null; }
+    echo; echo "第二次登录：A2A.FUN。"
+    A2A_COMPANION_HOME="$HOME/.claude/plugins/data/a2a-companion-a2a-fun" A2A_SERVICE_URL="$url" node "$plugin/a2a-companion/companion/bin/a2a-companion.mjs" login "$tool/node_modules/.bin/claude" --client claude_code
+    mkdir -p "$work"; cd "$work"
+    echo; echo "都准备好了。接下来 Claude Code 会启动。遇到选择画面，用方向键选好后按回车。"
+    exec claude ;;
+  *) echo "用法：bash scripts/operator.sh keys、db 或 claude"; exit 2 ;;
 esac

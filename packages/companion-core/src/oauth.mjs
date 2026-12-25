@@ -10,6 +10,8 @@ import { Egress, Offline, serviceUrl } from './egress.mjs'
 // Without a2a:session the person picks one fixed org while signing in, and the service treats it as restricted.
 export const SCOPE = { session: 'a2a a2a:session', single_org: 'a2a' }
 export const FILE = { session: 'tokens', single_org: 'tokens-single-org' }
+/** What the person sees this client called on the service's pages. */
+export const CONNECTION = { claude_code: 'A2A Companion (Claude Code)', codex: 'A2A Companion (Codex)' }
 /** Another window signed in again, possibly for another org or as someone else. */
 export class LoginChanged extends Error { constructor() { super('login changed'); this.code = 'LOGIN_CHANGED' } }
 export class LoginRequired extends Error { constructor() { super('login required'); this.code = 'LOGIN_REQUIRED' } }
@@ -71,7 +73,7 @@ export class Login {
         await this.#revoke(old)                                   // signing in again replaces this client's connection
       }).finally(() => { this.#flow = null; listener.close(); listener.closeAllConnections?.() })
       done.catch(() => {})
-      return (this.#flow = { url: url.href, done, cancel: () => listener.emit('cancel') })
+      return (this.#flow = { url: url.href, redirect, done, cancel: () => listener.emit('cancel') })
     } catch (e) { listener.close(); throw e }
   }
   #callback(listener, expect) {

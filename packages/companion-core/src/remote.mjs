@@ -48,6 +48,21 @@ export class Remote {
     return { ok: r.status === 200, body: r.body }
   }
 
+  /** Asks the service who just signed in and keeps it with the sign-in, together with an org they tied it to. */
+  async whoami() {
+    const signedIn = this.login.tokens?.client_id, r = await this.op('whoami', {}, { useContext: false })
+    if (!r.ok) throw new LoginRequired()
+    const { user_id: id, alias, connection } = r.body.data, f = connection?.org_binding === 'fixed' ? connection.fixed_org : null
+    const fixed_org = f && { ...f, name: await this.nameOf(f.org_id, f.name) }
+    if (this.login.tokens?.client_id !== signedIn) throw new LoginRequired()          // another window signed in meanwhile
+    this.login.save({ ...this.login.tokens, person: { id, alias }, fixed_org })
+  }
+  /** Names are not unique. When two of this person's orgs share one, the end of the id tells them apart. */
+  async nameOf(id, name) {
+    const r = await this.op('list_orgs', {}, { useContext: false }).catch(() => null)
+    return r?.body.data?.organizations?.some((o) => o.name === name && o.org_id !== id) ? `${name}（${id.slice(-6)}）` : name
+  }
+
   // ── The session with one org ───────────────────────────────────────────────────────────
 
   dropContext() { this.#context = null }

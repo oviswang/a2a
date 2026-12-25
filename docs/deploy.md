@@ -15,13 +15,18 @@
 
 ## 只有手机时
 
-第一节的 `OAUTH_JWKS` 和第三节第 3、4 步可以在 Google Cloud Shell（网页命令行）里完成。脚本会检查连接串、加上加密参数，并把结果换成内部主机名；机密只写进临时文件，不显示在屏幕上：
+第一节的 `OAUTH_JWKS`、第三节第 3、4 步，以及需要个人端的操作，可以在 Google Cloud Shell（网页命令行）里完成。脚本会检查连接串、加上加密参数，并把结果换成内部主机名；机密只写进临时文件，不显示在屏幕上：
 
 ```bash
 git clone https://github.com/oviswang/a2a.git && cd a2a
 bash scripts/operator.sh keys     # 得到 OAUTH_JWKS
 bash scripts/operator.sh db       # 建表，得到服务用的 DATABASE_URL
+bash scripts/operator.sh claude   # 启动带个人端的 Claude Code，用来导出、邀请成员
 ```
+
+`claude` 只装验证过的 Claude Code 版本，都放在主目录里，断开后再运行同一条命令就能继续。A2A.FUN 同意授权后，手机会显示无法访问 `127.0.0.1`，这是正常的：把地址栏里的完整地址粘贴回命令行。信任文件夹和本机批准的画面要用方向键，屏幕键盘需要有方向键。窄屏上本机批准框会截断正文，所以分享内容请在 Claude 应用里用连接器完成。要清理时，说“删除 A2A 的所有本机内容”，再运行 `claude auth logout`，最后删掉 `~/.a2a-claude`、`~/.a2a-companion`、`~/a2a-work`。
+
+这条路在本机用真实的 Claude Code、替身模型和本机服务走通过；**还没有在真实的 Cloud Shell 和手机上走过**。
 
 `render.yaml` 里的数据库是试运行用的最小档，正式使用前在 Render 升级到 `0.5c-1g`。硬盘是 15 GB，按 GB 计费，只能加大不能缩小；快用满时要及时加大。
 
