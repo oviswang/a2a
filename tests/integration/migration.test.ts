@@ -272,6 +272,23 @@ test('036 changes no record, comes off again, and lets the owner that migrations
   assert.equal(status, 0, stderr); assert.equal(stdout, 'guild: 0 approvals need a new review\nstudio: 1 approvals need a new review\n  asset:skill@1  not_a_judgment\n'); assert.deepEqual(await rows(), before)
 })
 
+test('042 and 043 change no record of a database in use; what was checked by the general standard counts only while 043 is there', async () => {
+  const url = await backup(), from = async (n: string) => (await query(url, 'SELECT name FROM schema_migrations')).filter((r) => r.name >= n).length
+  await query(url, `INSERT INTO reviews(org_id,review_id,target_type,target_id,target_rev,sample_digest,rubric_ref,reviewer_id,reviewer_kind,independent,holdout,verdict,reasons,cases)
+    VALUES ('studio','r-own','asset','judgment',1,'s1','judgment@1','user_zhou','human',true,true,'pass','x','[]'), ('studio','r-bad','asset','skill',1,'s2','knowledge@1','user_zhou','human',true,true,'pass','x','[]')`)
+  const state = async () => [await readState(url), await query(url, 'SELECT * FROM reviews ORDER BY org_id, review_id'), await query(url, 'SELECT * FROM memberships ORDER BY org_id, user_id')]
+  // Every pair that the rules look at: a real standard, something that is none, one that does not exist, the general one for a single asset, and for what it may never measure.
+  const faults = async () => { const db = new Db(url, 1); try { return Object.fromEntries((await db.tx({ user: 'user_mei', org: 'studio' }, (tx) => tx.rows(`SELECT target_type||':'||target_id||' '||rubric_ref AS pair, fault FROM rubric_faults(
+    ARRAY['asset','asset','asset','asset','asset','capability'],ARRAY['skill','skill','skill','skill','judgment','subtitle-check'],ARRAY[1,1,1,1,1,2],ARRAY['judgment@1','knowledge@1','nothing@1','a2a:general-review@1','a2a:general-review@1','a2a:general-review@1'])`))).map((r) => [r['pair'], r['fault']])) } finally { await db.close() } }
+  const now = await faults(), before = await state(), general = 'asset:skill a2a:general-review@1'; assert.equal(now[general], undefined); for (const x of ['asset:judgment', 'capability:subtitle-check']) assert.ok(now[`${x} a2a:general-review@1`], x)
+  await migrate(url, 'down', await from('042')); assert.deepEqual(await state(), before); assert.deepEqual(await query(url, `SELECT to_regclass('attention_told') AS t`), [{ t: null }])
+  const old = await faults(); assert.ok(old[general], 'the old rule knows no such standard'); assert.deepEqual({ ...old, [general]: undefined }, { ...now, [general]: undefined }, 'and says the same as the new one of everything else')
+  await migrate(url, 'up'); assert.deepEqual(await state(), before); assert.deepEqual(await faults(), now)
+  // Work goes on, then somebody has to go back: the review stays on record and stops counting, and counts again afterwards.
+  await query(url, `INSERT INTO reviews(org_id,review_id,target_type,target_id,target_rev,sample_digest,rubric_ref,reviewer_id,reviewer_kind,independent,holdout,verdict,reasons,cases) VALUES ('studio','r-general','asset','skill',1,'s3','a2a:general-review@1','user_zhou','human',true,true,'pass','x','[]')`)
+  const used = await state(); await migrate(url, 'down', await from('043')); assert.deepEqual(await state(), used); assert.ok((await faults())[general]); await migrate(url, 'up'); assert.deepEqual([await state(), await faults()], [used, now])
+})
+
 test('going back before 022 or 023 opens nothing that was closed: a pause for checking stops it, and a resource whose own license ended is suspended', async () => {
   const url = await backup(), names = (await query(url, 'SELECT name FROM schema_migrations')).map((r) => r['name'] as string), from = (n: string) => names.filter((x) => x >= n).length
   await query(url, `INSERT INTO licenses(org_id,license_id,label,purposes,can_read,can_modify,can_download,can_export,valid_from,status,created_by) SELECT org_id,l,l,purposes,true,true,true,true,'2026-01-01',CASE l WHEN 'ended' THEN 'revoked' ELSE 'active' END,created_by FROM licenses, unnest('{ended,goes-on}'::text[]) l WHERE org_id='studio'`)
