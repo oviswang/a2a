@@ -248,10 +248,14 @@ test('the privacy policy and the terms open from the footer, fit a phone, and as
   }
 })
 
-test('every language fits at every width and its controls speak it', options, async () => {
+/** Runs the same check for all translations, six at a time. */
+async function everyLanguage(check: (lang: string, said: any) => Promise<void>) {
   const queue = LANGS.slice()
-  await Promise.all(Array.from({ length: 6 }, async () => { for (let lang; (lang = queue.shift());) {
-    const said = JSON.parse(readFileSync(join(ROOT, `site/locales/${lang}.json`), 'utf8'))
+  await Promise.all(Array.from({ length: 6 }, async () => { for (let lang; (lang = queue.shift());) await check(lang, JSON.parse(readFileSync(join(ROOT, `site/locales/${lang}.json`), 'utf8'))) }))
+}
+
+test('every language fits at every width', { ...options, timeout: 240_000 }, async () => {
+  await everyLanguage(async (lang, said) => {
     for (const width of [...WIDTHS, 1024, 1280, 1340]) {
       const { page, close } = await visit(production.url, { viewport: { width, height: 800 }, locale: lang }, `/${lang}/`)
       assert.equal(await page.locator('h1').textContent(), said.text.headline + said.text['headline-stop'])
@@ -262,23 +266,29 @@ test('every language fits at every width and its controls speak it', options, as
         assert.deepEqual(await page.evaluate(OVERFLOW), [], `${lang} menu at ${width}`)
         await page.keyboard.press('Escape')
       }
-      if (width === 390) {
-        assert.equal(await page.locator('#replay').getAttribute('aria-label'), said.text['film-pause'])         // first, while the film still runs
-        for (const tab of await page.locator('#list [role=tab], #stages [role=tab], #choices [role=tab]').all()) { await tab.click(); assert.deepEqual(await page.evaluate(OVERFLOW), [], `${lang} ${await tab.textContent()}`) }
-        assert.equal(await page.locator('#next').textContent(), said.text.again)
-        for (const group of await page.locator('#agents .group').all()) {
-          await group.locator('li summary').first().click()
-          assert.deepEqual(await page.evaluate(OVERFLOW), [], `${lang} directory`)
-        }
-        for (const id of ['help-codex-cli', 'help-claude', 'after-dialog', 'invite-dialog', 'privacy-dialog']) {
-          await page.evaluate(`document.getElementById('${id}').showModal()`)
-          assert.deepEqual(await page.evaluate(OVERFLOW), [], `${lang} ${id}`)
-          await page.keyboard.press('Escape')
-        }
-      }
       await close()
     }
-  } }))
+  })
+})
+
+test('on a phone every language keeps its tabs, directory and dialogs on the screen, and its controls speak it', { ...options, timeout: 240_000 }, async () => {
+  await everyLanguage(async (lang, said) => {
+    const { page, close } = await visit(production.url, { viewport: { width: 390, height: 800 }, locale: lang }, `/${lang}/`)
+    assert.equal(await page.locator('#replay').getAttribute('aria-label'), said.text['film-pause'])
+    await page.emulateMedia({ reducedMotion: 'reduce' })                       // the film is not what is looked at here
+    for (const tab of await page.locator('#list [role=tab], #stages [role=tab], #choices [role=tab]').all()) { await tab.click(); assert.deepEqual(await page.evaluate(OVERFLOW), [], `${lang} ${await tab.textContent()}`) }
+    assert.equal(await page.locator('#next').textContent(), said.text.again)
+    for (const group of await page.locator('#agents .group').all()) {
+      await group.locator('li summary').first().click()
+      assert.deepEqual(await page.evaluate(OVERFLOW), [], `${lang} directory`)
+    }
+    for (const id of ['help-codex-cli', 'help-claude', 'after-dialog', 'invite-dialog', 'privacy-dialog']) {
+      await page.evaluate(`document.getElementById('${id}').showModal()`)
+      assert.deepEqual(await page.evaluate(OVERFLOW), [], `${lang} ${id}`)
+      await page.keyboard.press('Escape')
+    }
+    await close()
+  })
 })
 
 test('the first visit follows the browser language and the menu overrules it', options, async () => {
