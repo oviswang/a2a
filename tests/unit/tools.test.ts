@@ -24,7 +24,8 @@ test('the everyday list carries no output schemas, and what it leaves out is fou
 })
 test('find_tools: plain words in English or Chinese lead to the operation, its input and how to run it', () => {
   for (const [query, want] of [['which clients can act for me', 'list_connections'], ['accept invitation', 'accept_invite'], ['退出组织', 'leave_org'], ['withdraw my proposal', 'withdraw_submission'], ['stop a version at once', 'suspend_version'], ['查看试点结果', 'pilot_summary'], ['reviews that are due', 'list_due_reviews'],
-    ['who is in the organization', 'list_members'], ['download a method', 'request_download'], ['我用过的方法停用了吗', 'my_affected_uses'], ['cost of batches', 'outcome_summary'], ['create an organization', 'create_org'], ['disconnect my old laptop', 'revoke_connection'], ['license', 'list_licenses']] as const) {
+    ['who is in the organization', 'list_members'], ['download a method', 'request_download'], ['我用过的方法停用了吗', 'my_affected_uses'], ['cost of batches', 'outcome_summary'], ['create an organization', 'create_org'], ['disconnect my old laptop', 'revoke_connection'], ['license', 'list_licenses'],
+    ['invite my colleague', 'invite_member'], ['propose a correction to a method', 'propose_change'], ['delete my organization', 'request_org_closure']] as const) {
     const names = find(query).matches.map((m: any) => m.name); assert.ok(names.includes(want), `${query}: ${names}`); assert.equal(names.length, 3)
   }
   assert.deepEqual(find('list_members').matches.map((m: any) => [m.name, m.run_with, m.input_schema.type]), [['list_members', 'run_read_tool', 'object']])
