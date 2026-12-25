@@ -6,8 +6,8 @@
   "independent_review": false,
   "business_receipt": null,
   "clients": [
-    { "agent": "claude" },
-    { "agent": "claude-code", "client": "claude_code", "version": "2.1.358", "runtime": "local_cli" }
+    { "agent": "claude", "route": "native" },
+    { "agent": "claude-code", "route": "companion", "client": "claude_code", "version": "2.1.358", "runtime": "local_cli" }
   ],
   "cases": { "A01": "part", "E02": "part", "I02": "part", "L01": "part" }
 }

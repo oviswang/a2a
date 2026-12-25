@@ -1,4 +1,7 @@
-/** Writes reports/client-matrix.csv from the shipped evidence. Combinations nobody has tested are listed as off. */
+/**
+ * Writes reports/client-matrix.csv from the shipped evidence. Combinations nobody has tested are listed as off. `route` says how the client was
+ * connected: `native` is the address added to the client itself, `companion` our program on the person's computer. One proves nothing about the other.
+ */
 import fs from 'node:fs'
 import { CAPABILITIES, capabilitiesOf, records } from '../src/capabilities.mjs'
 
@@ -6,7 +9,7 @@ const CONFIG = { claude_code: 'plugin: .mcp.json, hooks/hooks.json, userConfig.s
 const WHY = {
   ide: 'not installed here; needs a live session in the editor', cloud: 'needs a live cloud session under a real account; the bridge detects it where the client says so and stays in single-org read mode', other: 'not recognised, so everything stays off',
 }
-const COLUMNS = ['client', 'version', 'runtime', 'status', 'evidence_level', 'channel', 'config_source', 'trust', 'policy', ...CAPABILITIES, 'event_timing', 'content_range', 'evidence', 'probed_at', 'os']
+const COLUMNS = ['client', 'version', 'runtime', 'route', 'status', 'evidence_level', 'channel', 'config_source', 'trust', 'policy', ...CAPABILITIES, 'event_timing', 'content_range', 'evidence', 'probed_at', 'os']
 
 /** From weakest to strongest. What each one means is in config/evidence-levels.json; reports/evidence-levels.csv lists it for every client and case. */
 export const LEVELS = ['none', 'instructions', 'protocol', 'one_person', 'two_people', 'business']
@@ -22,7 +25,7 @@ const RUNS = new URL('../../../reports/real-runs/', import.meta.url)
 export const realRuns = () => (fs.existsSync(RUNS) ? fs.readdirSync(RUNS).filter((f) => f.endsWith('.json')).sort().map((f) => JSON.parse(fs.readFileSync(new URL(f, RUNS), 'utf8'))) : [])
 
 export function matrix(all = records(), runs = realRuns()) {
-  const rows = [], reached = (client, version, runtime, level) => runs.filter((r) => r.clients.some((c) => c.client === client && c.version === version && c.runtime === runtime)).map(levelOf).reduce(higher, level)
+  const rows = [], reached = (client, version, runtime, level) => runs.filter((r) => r.clients.some((c) => c.route === 'companion' && c.client === client && c.version === version && c.runtime === runtime)).map(levelOf).reduce(higher, level)
   for (const client of ['claude_code', 'codex']) {
     for (const r of all.filter((x) => x.client === client)) {
       const can = capabilitiesOf(client, r.version, r.runtime, all)
@@ -32,7 +35,8 @@ export function matrix(all = records(), runs = realRuns()) {
     for (const runtime of ['ide', 'cloud', 'other']) rows.push({ ...capabilitiesOf(client, 'any', runtime, all), version: 'any', status: 'NOT_PROBED', evidence_level: reached(client, 'any', runtime, runtime === 'other' ? 'none' : 'instructions'), channel: 'none', config_source: CONFIG[client], event_timing: 'unknown', content_range: 'unknown', evidence: `none: ${WHY[runtime]}`, probed_at: '', os: '' })
     rows.push({ ...capabilitiesOf(client, 'any other', 'local_cli', all), version: 'any other', status: 'NOT_PROBED', evidence_level: 'instructions', channel: 'none', config_source: CONFIG[client], event_timing: 'unknown', content_range: 'unknown', evidence: 'none: run "a2a-companion probe" for this version', probed_at: '', os: '' })
   }
-  rows.push({ ...capabilitiesOf('muse', null, 'other', all), status: 'BLOCKED', evidence_level: 'instructions', channel: 'none', config_source: 'none', event_timing: 'unknown', content_range: 'unknown', evidence: 'none: the maker documents how a server is added, but no authorized account is available here', probed_at: '', os: '' })
+  rows.push({ ...capabilitiesOf('muse', null, 'other', all), route: 'native', status: 'BLOCKED', evidence_level: 'instructions', channel: 'none', config_source: 'none', event_timing: 'unknown', content_range: 'unknown', evidence: 'none: the maker documents how a server is added, but no authorized account is available here', probed_at: '', os: '' })
+  for (const r of rows) r.route ??= 'companion'
   const cell = (v) => /[",\n]/.test(String(v)) ? `"${String(v).replaceAll('"', '""')}"` : String(v)
   return [COLUMNS, ...rows.map((r) => COLUMNS.map((c) => r[c]))].map((l) => l.map(cell).join(',')).join('\n') + '\n'
 }

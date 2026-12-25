@@ -7,7 +7,7 @@
  *
  * site/agents.json is the one source for every agent: the tabs on the front page, the directory and the search.
  */
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 
 const ROOT = resolve(import.meta.dirname, '..')
@@ -72,10 +72,11 @@ const REFUSED = ['waiting', 'none']
 const GROUPS = ['coding', 'personal', 'client', 'builder', 'business'], WAYS = ['command', 'inside', 'chat', 'file', 'settings']
 const THEN = ['opens', 'asks', 'run', 'type', 'press'] as const, NEEDS = ['paid', 'admin', 'us', 'adult', 'computer', 'node', 'mac', 'windows', 'android', 'self']
 const listed = (a: Agent): boolean => LISTED.includes(a.state)
-/** Whether `path` is a non-empty file under reports/: what we call tested must be on record. */
-function onRecord(path: string | undefined): boolean {
-  const file = resolve(ROOT, path ?? '')
-  return !!path && existsSync(file) && realpathSync(file).startsWith(realpathSync(ROOT) + sep + 'reports' + sep) && statSync(file).isFile() && statSync(file).size > 0
+const RUNS = 'reports/real-runs/'
+/** Whether a person is on record as having connected this agent the way we show. Our Companion is another way and proves nothing about this one. */
+function onRecord(a: Agent): boolean {
+  return readdirSync(join(ROOT, RUNS)).filter(f => f.endsWith('.json')).map(f => JSON.parse(read(RUNS + f)) as { record: string; people: number; clients: { agent: string; route: string }[] })
+    .some(r => r.people > 0 && r.record === a.evidence && existsSync(join(ROOT, r.record)) && r.clients.some(c => c.agent === a.id && c.route === 'native'))
 }
 function checkAgents({ front, makers, agents }: Directory): void {
   const ids = agents.map(a => a.id), vendors = new Set(agents.map(a => a.vendor)), known = (words: string[], from: readonly string[]): boolean => words.every(w => from.includes(w))
@@ -86,7 +87,7 @@ function checkAgents({ front, makers, agents }: Directory): void {
     const where = `site/agents.json: ${a.id}`, text = typeof a.snippet === 'string' ? a.snippet : JSON.stringify(a.snippet ?? ''), then = Object.keys(a.then ?? {})
     check(GROUPS.includes(a.group) && [...LISTED, ...REFUSED].includes(a.state) && (!a.add || WAYS.includes(a.add)), `${where} has an unknown group, state or way to add it`)
     check(/^https:\/\/[^\s"<>]+$/.test(a.docs), `${where} must name its source`)
-    check(a.state !== 'tested' || onRecord(a.evidence), `${where} is called tested, but its evidence file under reports/ is missing or empty (${a.evidence ?? 'none given'})`)
+    check(a.state !== 'tested' || onRecord(a), `${where} is called tested, but no record of people under ${RUNS} says that it was connected this way (${a.evidence ?? 'none given'})`)
     check(known(then, THEN) && known(a.needs ?? [], NEEDS), `${where} has an unknown sign-in step or need`)
     check([a.snippet && text, a.older?.snippet, a.link].every(t => !t || /\{endpoint%?\}/.test(t)), `${where} has a snippet or link without {endpoint}`)
     check(typeof a.snippet !== 'string' || !/^\s*[{[]"/.test(a.snippet), `${where} has JSON written as text`)
@@ -161,18 +162,24 @@ function steps(t: Words, lang: string, endpoint: string | null) {
   const block = (id: string, text: string, label = ''): string => endpoint === null ? ''
     : `${label && `<p class="for" lang="en">${esc(label)}</p>`}<code id="${id}" dir="ltr">${esc(filled(text, endpoint))}</code><button type="button" class="action js" data-copy="${id}">${e('copy')}</button>`
   /** `spot` makes the ids unique when an agent is on the page twice. */
-  const signIn = (a: Agent, spot: string): string => endpoint === null ? '' : THEN.filter(k => a.then?.[k]).map((k, n) => {
+  const signIn = (a: Agent, spot: string): string[] => endpoint === null ? [] : THEN.filter(k => a.then?.[k]).map((k, n) => {
     const what = a.then![k]!, id = `${spot}-${a.id}`
     return `<p>${e(`${n ? 'or' : 'then'}-${k}`)}${what === true ? '' : k === 'run' ? `${gap}<code class="line" id="${id}" dir="ltr">${esc(what)}</code> <button type="button" class="copy js" data-copy="${id}">${e('copy')}</button>` : `${gap}${path(what)}`}</p>`
-  }).join('')
+  })
+  const link = (a: Agent): string => a.link && endpoint !== null ? `<p><a class="open" href="${esc(filled(a.link, endpoint))}" rel="noopener noreferrer" target="_blank">${e('agent-link')}</a></p>` : ''
+  const add = (a: Agent, spot: string): string => [`<p>${how(a)}</p>`, keep(a), a.state === 'bridge' ? `<p>${e('agent-bridge')}</p>` : '', block(`${spot}-add-${a.id}`, written(a.snippet || '{endpoint}'), a.snippetFor)].filter(Boolean).join('\n')
+  const older = (a: Agent, spot: string): string => a.older ? block(`${spot}-older-${a.id}`, a.older.snippet, a.older.for) : ''
+  const needs = (a: Agent): string => a.needs || a.phone ? `<p class="needs">${[...(a.needs ?? []).map(n => `need-${n}`), ...(a.phone ? ['agent-phone'] : [])].map(k => `<span>${e(k)}</span>`).join('')}</p>` : ''
+  const docs = (a: Agent): string => `<p><a href="${esc(a.docs)}" rel="noopener noreferrer" target="_blank">${e('agent-docs')}</a></p>`
   const all = (a: Agent, spot: string): string => [
-    a.link && endpoint !== null ? `<p><a class="open" href="${esc(filled(a.link, endpoint))}" rel="noopener noreferrer" target="_blank">${e('agent-link')}</a></p>` : '',
-    `<p>${how(a)}</p>`, keep(a), a.state === 'bridge' ? `<p>${e('agent-bridge')}</p>` : '',
-    block(`${spot}-add-${a.id}`, written(a.snippet || '{endpoint}'), a.snippetFor), a.older ? block(`${spot}-older-${a.id}`, a.older.snippet, a.older.for) : '', signIn(a, `${spot}-run`),
-    a.needs || a.phone ? `<p class="needs">${[...(a.needs ?? []).map(n => `need-${n}`), ...(a.phone ? ['agent-phone'] : [])].map(k => `<span>${e(k)}</span>`).join('')}</p>` : '',
-    `<p><a href="${esc(a.docs)}" rel="noopener noreferrer" target="_blank">${e('agent-docs')}</a></p>`,
+    link(a), add(a, spot), older(a, spot), signIn(a, `${spot}-run`).join(''), needs(a), docs(a),
   ].filter(Boolean).join('\n')
-  return { own, how, signIn, all }
+  /** The join page: one way to add it and one to sign in. Whatever else there is waits below, for when nothing happens. */
+  const one = (a: Agent, spot: string): { way: string; spare: string } => {
+    const [first = '', ...others] = signIn(a, `${spot}-run`), quick = link(a)
+    return { way: [quick || add(a, spot), first, needs(a)].filter(Boolean).join('\n'), spare: [quick && add(a, spot), older(a, spot), ...others, docs(a)].filter(Boolean).join('\n') }
+  }
+  return { how, link, signIn, all, one, own }
 }
 
 /** The groups with their agents. The front page shows the usual ones; its button leads to the page with all of them, from which site/common.js takes the rest. */
@@ -211,7 +218,7 @@ function page(site: Site, locale: Locale, at: string): string {
   ]
   const front = [
     ...agents.map(a => ({ id: a.id, name: a.name.replace(/ CLI$/, ''), shell: a.add === 'command', text: written(a.snippet || '{endpoint}', true), help: show.all(a, 'help'),
-      say: `${a.link && endpoint !== null ? `<p><a class="open" href="${esc(filled(a.link, endpoint))}" rel="noopener noreferrer" target="_blank">${e('agent-link')}</a></p>` : a.add === 'settings' ? `<p>${e('front-settings')}</p>` : a.add === 'file' ? `<p>${show.how(a)}</p>` : ''}${show.signIn({ ...a, then: Object.fromEntries(Object.entries(a.then!).slice(0, 1)) }, 'front-run')}` })),
+      say: `${show.link(a) || (a.add === 'settings' ? `<p>${e('front-settings')}</p>` : a.add === 'file' ? `<p>${show.how(a)}</p>` : '')}${show.signIn(a, 'front-run')[0] ?? ''}` })),
     { id: 'other', name: t('other'), shell: false, text: '{endpoint}', help: `<p>${e('other-help')}</p>`, say: `<p><a href="#agents">${e('agents-all')}</a></p>` },
   ]
   const FIRST = 'claude-code'                                // what computers start with; site/app.js starts phones with Claude
@@ -223,8 +230,15 @@ function page(site: Site, locale: Locale, at: string): string {
 <div class="assist"><div>${live ? c.say : e(preview ? 'preview-notice' : 'closed-notice')}</div><button type="button" class="js" data-dialog="help-${c.id}">${e('how')}</button></div>`, c.name)
   }
   const home = `/${folder(lang)}`, link = (l: string): string => `${SITE}/${folder(l)}${at}`, first = (n: number): string => esc(t(`invite-${n}`))
-  const address = endpoint === null ? `<p>${e('closed-notice')}</p>` : `<code id="address" dir="ltr">${esc(endpoint)}</code><button type="button" class="action js" data-copy="address">${e('copy')}</button>`
-  const claude = agents.find(a => a.link)
+  /** The join page asks one question and then shows only that agent's steps. Nothing is chosen for anybody, and without scripts all of them stand there. */
+  const joining = (): string => {
+    if (endpoint === null) return `<p>${e('closed-notice')}</p>`
+    const ways = [...agents.map(a => ({ id: a.id, name: a.name.replace(/ CLI$/, ''), ...show.one(a, 'join') })), { id: 'other', name: t('join-other'), spare: `<p>${e('other-help')}</p>`,
+      way: `<p>${e('join-1-more')}</p>\n<code id="join-add-other" dir="ltr">${esc(endpoint)}</code><button type="button" class="action js" data-copy="join-add-other">${e('copy')}</button>\n<p><a class="open" href="/${folder(lang)}agents/">${e('join-agents')}</a></p>` }]
+    return `<p id="which">${e('join-which')}</p>
+<div id="ways" class="js" role="group" aria-labelledby="which">${ways.map(w => `<button type="button" aria-expanded="false" aria-controls="way-${w.id}">${read(`site/icons/${w.id}.svg`).trim()}${esc(w.name)}</button>`).join('\n')}</div>
+${ways.map(w => `<div id="way-${w.id}" class="way" hidden><h3>${esc(w.name)}</h3>\n${w.way}\n<details><summary>${e('join-if-not')}</summary><div>\n${w.spare}\n</div></details></div>`).join('\n')}`
+  }
   const slots: Record<string, string> = {
     ...Object.fromEntries(Object.entries(locale.text).map(([k, text]) => [k, esc(text).replaceAll('\n', '<br>')])),
     // The four beliefs are one sentence. As headings of their own they need no mark at the end.
@@ -247,7 +261,7 @@ function page(site: Site, locale: Locale, at: string): string {
     // Until connections are open an invitation cannot be answered, so the page does not offer it.
     'invite-button': live || preview ? `<button id="invite" class="js" type="button" data-dialog="invite-dialog">${e('invite')}</button>\n` : '',
     'no-invitation': first(3) + gap + e('join-switch'),
-    'after-do': onPage('after-do'), 'invite-own': onPage('invite-own'), 'own-pages': `<div class="links">${away(CONNECTIONS, 'connections')}</div>`, address, 'claude-link': claude && endpoint !== null ? `<p><a class="open" href="${esc(filled(claude.link!, endpoint))}" rel="noopener noreferrer" target="_blank">${e('join-claude')}</a></p>` : '',
+    'after-do': onPage('after-do'), 'invite-own': onPage('invite-own'), 'own-pages': `<div class="links">${away(CONNECTIONS, 'connections')}</div>`, 'join-ways': at === 'join/' ? joining() : '',
     dialogs: at === 'join/' ? '' : [
       ...at ? [] : front.map(c => dialog(`help-${c.id}`, e('how-title', c.id === 'other' ? t('other-called') : c.name), [...(live ? [] : [e(preview ? 'preview-intro' : 'closed-intro'), ...(preview ? [] : [e('help-later')])]), c.help, ...afterwards(`try-${c.id}`)])),
       dialog('after-dialog', e('after-title'), afterwards('try')),

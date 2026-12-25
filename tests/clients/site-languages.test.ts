@@ -89,8 +89,14 @@ test('the join page fits a phone in every language, keeps to it, and asks for no
   for (const lang of ['zh-CN', ...LANGS]) {
     const at = lang === 'zh-CN' ? '/join/' : `/${lang}/join/`, { page, close } = await visit(site.url, { viewport: { width: 320, height: 800 }, locale: lang }, at)
     assert.deepEqual(await page.evaluate(OVERFLOW), [], `${lang} at 320`)
-    await page.setViewportSize({ width: 390, height: 800 })
-    assert.deepEqual(await page.evaluate(OVERFLOW), [], `${lang} at 390`)
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 800 })
+      for (const button of await page.locator('#ways button').all()) {
+        await button.click(); await page.evaluate("for (const d of document.querySelectorAll('.way details')) d.open = true")
+        assert.equal(await page.locator('.way:visible').count(), 1); assert.deepEqual(await page.evaluate(OVERFLOW), [], `${lang} ${await button.textContent()} at ${width}`)
+        assert.ok((await button.boundingBox()).height >= 44, `${lang} ${width}`)
+      }
+    }
     assert.equal(await page.locator('html').getAttribute('dir'), ['ar', 'ur'].includes(lang) ? 'rtl' : 'ltr')
     assert.equal(await page.locator('link[rel=canonical]').getAttribute('href'), `https://a2a.fun${at}`)
     assert.equal(await page.locator('input, textarea, form:not([method=dialog])').count(), 0)

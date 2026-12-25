@@ -40,6 +40,16 @@ lang.addEventListener('keydown', e => {
   lang.firstElementChild.focus()
 })
 
+/* The join page: which agent, and then only the steps for that one. */
+const ways = $('ways')
+if (ways) ways.onclick = e => {
+  const chosen = e.target.closest('button')
+  if (chosen) for (const button of ways.children) {
+    button.setAttribute('aria-expanded', String(button === chosen))
+    $(button.getAttribute('aria-controls')).hidden = button !== chosen
+  }
+}
+
 /* The directory. The front page holds the usual agents; the rest is taken from the page that has them all, once somebody wants it. */
 const find = $('find'), plain = text => text.normalize('NFKD').toLowerCase().replace(/[\p{M}\p{P}\p{S}\s]/gu, '')
 const unfolded = new Set()

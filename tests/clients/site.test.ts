@@ -196,9 +196,46 @@ test('an invitation needs no sentence to type, and its page can be passed on', o
   assert.equal(await page.locator('#join ol > li').count(), 3)
   await page.locator('.forward [data-copy]').click()
   assert.equal(await page.evaluate('navigator.clipboard.readText()'), 'https://a2a.fun/join/')
-  await page.locator('#join ol [data-copy]').click()
+  await page.locator('#ways button', { hasText: '其他智能体' }).click()
+  await page.locator('#join .way:visible [data-copy]').click()
   assert.equal(await page.evaluate('navigator.clipboard.readText()'), ENDPOINT)
   await close()
+})
+
+test('the join page asks which agent somebody uses, and then shows only the one way for it', options, async () => {
+  const { page, close } = await visit(production.url, { viewport: { width: 390, height: 800 } }, '/join/'), way = page.locator('#join .way:visible'), spare = way.locator('details')
+  const buttons = page.locator('#ways button'), chosen = page.locator('#ways [aria-expanded=true]')
+  assert.equal(await page.getByRole('group', { name: '你平时用哪个智能体？' }).count(), 1)
+  assert.deepEqual(await buttons.allTextContents(), ['Claude', 'Claude Code', 'Codex', 'ChatGPT', 'Muse Code', 'OpenCode', '其他智能体'])
+  // Nothing is guessed: until the person answers there is a question and no steps for it.
+  assert.deepEqual([await way.count(), await chosen.count(), await page.locator('#join ol code:visible').count()], [0, 0, 0])
+  const expected = [
+    [/^Claude\s+打开添加页面，地址已经填好\s+然后登录，点击：\s*Connect\s+如果没有反应$/, /claude\.ai\/customize\/connectors[\s\S]*https:\/\/api\.a2a\.fun\/mcp/],
+    [/^Claude Code\s+添加方法：在终端运行命令。\s+claude mcp add [\s\S]*然后登录，在终端运行：\s*claude mcp login a2a/, /也可以在它里面输入：\s*\/mcp/],
+    [/^Codex\s[\s\S]*codex mcp add a2a --url [\s\S]*登录页面会自动打开。/, /也可以在终端运行：\s*codex mcp login a2a/], [/^ChatGPT\s[\s\S]*登录页面会自动打开。[\s\S]*只能在电脑上添加/, /也可以点击：\s*Authenticate/],
+    [/^Muse Code\s[\s\S]*muse mcp add a2a --user --url [\s\S]*muse mcp login a2a/, /官方资料/], [/^OpenCode\s[\s\S]*OpenCode 2\s+opencode mcp add a2a --global/, /OpenCode 1\s+opencode mcp add a2a --url/],
+    [/^其他智能体\s+打开智能体的设置，找到“连接器”或“MCP”，添加这个地址：\s+https:\/\/api\.a2a\.fun\/mcp[\s\S]*查看其他智能体的添加方法/, /Streamable HTTP/],
+  ] as const
+  for (const [i, [shown, more]] of expected.entries()) {
+    await buttons.nth(i).focus(); await page.keyboard.press('Enter')
+    assert.deepEqual([await way.count(), await chosen.allTextContents()], [1, [await buttons.nth(i).textContent()]])
+    const before = await way.innerText(); assert.match(before, shown); assert.doesNotMatch(before, /也可以|官方资料|示例|尚未/)
+    // One thing to paste or open, and one way to sign in.
+    assert.equal(await way.locator('code:not(.line):visible, a.open[target=_blank]:visible').count(), 1); assert.ok(await way.locator('code.line:visible').count() <= 1)
+    await spare.locator('summary').click(); assert.match(await spare.innerText(), more); assert.deepEqual(await page.evaluate(OVERFLOW), [], String(i))
+  }
+  assert.equal(await way.locator('a.open').getAttribute('href'), '/agents/')
+  await close()
+})
+
+test('without scripts the join page shows the steps of every agent under its name', options, async () => {
+  for (const width of [320, 1440]) {
+    const { page, close } = await visit(production.url, { javaScriptEnabled: false, viewport: { width, height: 800 } }, '/join/')
+    assert.deepEqual(await page.locator('#join .way:visible h3').allTextContents(), ['Claude', 'Claude Code', 'Codex', 'ChatGPT', 'Muse Code', 'OpenCode', '其他智能体'])
+    assert.equal(await page.locator('button:visible').count(), 0)
+    assert.deepEqual(await page.evaluate(OVERFLOW), [])
+    await close()
+  }
 })
 
 test('the privacy policy and the terms open from the footer, fit a phone, and ask nobody for personal details in public', options, async () => {
