@@ -6,7 +6,7 @@ import { allOps } from '#domain/registry.ts'
 import { apiRoutes } from './api.ts'
 import type { ServiceConfig } from './config.ts'
 import { languages } from './language.ts'
-import { Limiter, watchRefusals } from './limits.ts'
+import { Limiter, network, Turns, watchRefusals } from './limits.ts'
 import { mcpHandler, methodNotAllowed } from './mcp.ts'
 import { authenticator, createProvider, oauthRoutes, protectedResourceMetadata, type Caller } from './oauth.ts'
 import { HttpError, refuseDeep, sendError, toAppError, tooMany } from './respond.ts'
@@ -17,7 +17,7 @@ import { csp, sendProblem, webRoutes } from './web.ts'
 export function createApp(base: Env, config: ServiceConfig, ops: readonly Op[] = allOps, usage = new UsageMeter(base)): Express {
   const env = watchRefusals(base)
   if (env.appOrigin !== config.appOrigin) throw new Error('env.appOrigin and config.appOrigin differ')
-  const app = express(), provider = createProvider(env, config), authenticate = authenticator(env, provider, config), limiter = new Limiter()
+  const app = express(), provider = createProvider(env, config), authenticate = authenticator(env, provider, config), limiter = new Limiter(), turns = new Turns()
   const origin = new URL(config.appOrigin), hosts = new Set([origin.host, new URL(config.mcpResource).host])
   app.disable('x-powered-by'); app.disable('etag'); app.set('query parser', 'simple'); app.set('trust proxy', config.trustProxyHops)
 
@@ -46,38 +46,63 @@ export function createApp(base: Env, config: ServiceConfig, ops: readonly Op[] =
     next()
   })
 
-  const byIp = (scope: string) => (req: Request, _res: unknown, next: (e?: unknown) => void) => {
-    const wait = limiter.hit(`${scope}:${req.ip}`, config.limits.ip); next(wait ? tooMany(wait) : undefined)
+  /** Refuses, and leaves one line a minute for whoever reached a limit: which limit, and the organization if there is one. */
+  const over = (wait: number, limit: string, key: string, org: string | null = null): never => {
+    if (!limiter.hit(`told:${key}`, 1)) env.log('limit.reached', { limit, org_id: org })
+    throw tooMany(wait)
   }
-  app.use('/oauth', byIp('oauth')); app.use('/login', byIp('login'))
+  const byIp = (scope: string, share = 1) => (req: Request, _res: unknown, next: (e?: unknown) => void) => {
+    const key = `${scope}:${network(req.ip)}`, wait = limiter.hit(key, Math.ceil(config.limits.ip * share)); if (wait) over(wait, scope, key); next()
+  }
+  // Hosted clients such as ChatGPT and Claude do this part for all their people from a few addresses of their own. So their traffic does
+  // not share one budget with browsers, only a refused exchange counts like a guess, and what succeeds has room for thousands of them.
+  const exchange = byIp('token', 5), register = byIp('register', 1 / 4), other = byIp('oauth')
+  app.use('/oauth', (req, res, next) => {
+    if (req.path === '/register') return register(req, res, next)
+    if (req.path !== '/token' && req.path !== '/revoke') return other(req, res, next)
+    const key = `token-refused:${network(req.ip)}`, wait = limiter.full(key, config.limits.ip)
+    if (wait) over(wait, 'token-refused', key)
+    res.on('finish', () => { if (res.statusCode >= 400 && res.statusCode !== 429) limiter.hit(key, config.limits.ip) })
+    return exchange(req, res, next)
+  })
+  app.use('/login', byIp('login'))
 
   app.get(['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp'], (_req, res) => { res.json(protectedResourceMetadata(config)) })
   app.use(...oauthRoutes(provider))
 
   const charge = (c: Caller, n = 1) => {
-    const wait = limiter.hit(`conn:${c.principal.connectionId}`, config.limits.connection, undefined, n) || (c.org ? limiter.hit(`org:${c.org}`, config.limits.org, undefined, n) : 0)
-    if (wait) throw tooMany(wait)
+    // In this order: what is refused for one connection or person does not use up what their organization has left. A person with
+    // several connections or organizations has twice the budget of one connection, not one for each.
+    for (const [limit, id, most] of [['connection', c.principal.connectionId, config.limits.connection], ['person', c.principal.userId, config.limits.connection * 2], ['organization', c.org, config.limits.org]] as const) {
+      const key = `${limit}:${id}`, wait = id ? limiter.hit(key, most, undefined, n) : 0
+      if (wait) over(wait, limit, key, c.org)
+    }
     if (c.org) usage.add(c.org, n)
   }
+  const inTurn = <T>(c: Caller, work: () => Promise<T>): Promise<T> => turns.run(c.org ?? c.principal.userId, work)
   const caller = async (req: Request): Promise<Caller> => {
     const from = req.get('origin')
     if (from !== undefined && from !== config.appOrigin) throw new AppError('FORBIDDEN', '不接受来自其他网站的请求。')
-    const c = await authenticate(req)
+    // Looking up a token costs a query, so guessing them is limited by address. Three times the usual, because people behind one address
+    // whose tokens ran out are refused once before they renew them.
+    const key = `bad-token:${network(req.ip)}`, most = config.limits.ip * 3, wait = limiter.full(key, most)
+    if (wait) over(wait, 'bad-token', key)
+    const c = await authenticate(req).catch((e: unknown) => { if (req.headers.authorization && e instanceof HttpError && e.httpStatus === 401) limiter.hit(key, most); throw e })
     charge(c)
     return c
   }
-  const mcp = mcpHandler(env, ops), json = express.json({ limit: '1mb' })
+  const mcp = mcpHandler(env, ops, inTurn), json = express.json({ limit: '1mb' })
   app.post('/mcp', async (req, res, next) => { res.locals['caller'] = await caller(req); next() }, json, refuseDeep, (req, res) => {
     const c = res.locals['caller'] as Caller
     if (Array.isArray(req.body) && req.body.length > 1) charge(c, req.body.length - 1)      // every message of a batch counts
-    return mcp(req, res, c.principal)
+    return mcp(req, res, c)
   })
   app.all('/mcp', async (req, _res, next) => { await caller(req); next() }, methodNotAllowed)
-  app.use(apiRoutes(env, config, ops, async (req) => (await caller(req)).principal, {
-    arrived: (id, ip) => { const wait = limiter.hit(`events-ip:${ip}`, config.limits.connection) || limiter.full(`events:${id}`, config.limits.connection); if (wait) throw tooMany(wait) },
+  app.use(apiRoutes(env, config, ops, caller, inTurn, {
+    arrived: (id, ip) => { const wait = limiter.hit(`events-ip:${network(ip)}`, config.limits.connection) || limiter.full(`events:${id}`, config.limits.connection); if (wait) throw tooMany(wait) },
     verified: (id) => { limiter.hit(`events:${id}`, config.limits.connection) },
   }))
-  app.use(webRoutes(env, provider, config))
+  app.use(byIp('pages', 3), webRoutes(env, provider, config))
 
   app.use(() => { throw new AppError('NOT_FOUND', '没有这个页面。') })
   const onError: express.ErrorRequestHandler = (e, req, res, _next) => {

@@ -8,6 +8,8 @@ import { execute } from '#core/execute.ts'
 import { fail } from '#core/errors.ts'
 import { newId } from '#core/util.ts'
 import { getOp } from '#domain/registry.ts'
+import type { InTurn } from './api.ts'
+import type { Caller } from './oauth.ts'
 import { errorBody, toAppError } from './respond.ts'
 
 export const VERSION = '9.1.0'
@@ -67,13 +69,13 @@ export function toolFor(op: Op): Tool {
   }
 }
 
-export function mcpHandler(env: Env, ops: readonly Op[]): (req: Request, res: Response, principal: Principal) => Promise<void> {
+export function mcpHandler(env: Env, ops: readonly Op[], inTurn: InTurn): (req: Request, res: Response, caller: Caller) => Promise<void> {
   const listed = new Map(ops.filter((o) => !o.httpOnly).map((o) => [o.name, o]))
   const tools = [...listed.values()].map(toolFor)          // the same list for everyone: it says nothing about any org
 
   const icons = [{ src: `${env.appOrigin}/assets/icon-512.png`, mimeType: 'image/png', sizes: ['512x512'] }]
 
-  const call = async (principal: Principal, op: Op, args: Record<string, unknown>): Promise<CallToolResult> => {
+  const call = async (caller: Caller, op: Op, args: Record<string, unknown>): Promise<CallToolResult> => {
     const requestId = newId('req')
     try {
       const input = { ...args }
@@ -82,11 +84,11 @@ export function mcpHandler(env: Env, ops: readonly Op[]): (req: Request, res: Re
       if (op.write) delete input['idempotency_key']
       if (op.write && key !== undefined && typeof key !== 'string') fail('INVALID', 'idempotency_key 必须是字符串。')
       // A blank or non-string intent_id must fail as an unknown intent, not start a new preview.
-      const result = await execute(env, principal, op, input, {
+      const result = await inTurn(caller, () => execute(env, caller.principal, op, input, {
         requestId, intentId: op.confirm && intentId !== undefined ? String(intentId) : undefined,
         // MCP gives no stable identity to a retried call. A key made up here would let a retry write twice, so a missing one is refused as over HTTP.
         idempotencyKey: op.write ? key as string | undefined : undefined,
-      })
+      }))
       return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: { ...result } }
     } catch (e) {
       const body = errorBody(toAppError(e), requestId)
@@ -94,14 +96,14 @@ export function mcpHandler(env: Env, ops: readonly Op[]): (req: Request, res: Re
     }
   }
 
-  return async (req, res, principal) => {
+  return async (req, res, caller) => {
     const begins = [req.body].flat().some((m) => m?.method === 'initialize')
-    const server = new Server({ name: 'a2a', title: 'A2A.FUN', version: VERSION, icons }, { capabilities: { tools: {} }, ...(begins ? { instructions: await instructionsFor(env, principal) } : {}) })
+    const server = new Server({ name: 'a2a', title: 'A2A.FUN', version: VERSION, icons }, { capabilities: { tools: {} }, ...(begins ? { instructions: await instructionsFor(env, caller.principal) } : {}) })
     server.setRequestHandler(ListToolsRequestSchema, () => ({ tools }))
     server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
       const op = listed.get(params.name)
       if (!op) throw new McpError(ErrorCode.InvalidParams, 'unknown tool')
-      return call(principal, op, params.arguments ?? {})
+      return call(caller, op, params.arguments ?? {})
     })
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
     res.on('close', () => { void transport.close(); void server.close() })
