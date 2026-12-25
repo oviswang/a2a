@@ -719,7 +719,7 @@ export async function stopLookup(ctx: Ctx, id: string): Promise<{ connection_id:
 const stopAutomaticLookup = defineOp<{ connection_id?: string }, unknown>({
   name: 'stop_automatic_lookup', title: '停止自动查找', scope: 'user', write: true, repeatable: true,
   input: object({ connection_id: text({ description: 'Leave out for the connection in use. list_connections names the others.' }) }),
-  description: 'Use as soon as the person says to stop looking things up by yourself. Works at once, for this client or another one of their own. Do not call suggest_assets or report_use without being asked after that. Only the person can switch it on again, on manage_url.',
+  description: 'Use when the person says to stop looking things up by yourself for good. "Not this time" is no such wish: then just make no lookup for this work and call nothing. Works at once, for this client or another one of their own. Do not call suggest_assets or report_use without being asked after that. Only the person can switch it on again, on manage_url.',
   handler: async (ctx, i) => ({ ...await stopLookup(ctx, i.connection_id ?? ctx.connection.id), manage_url: manageUrl(ctx.env) }),
 })
 
