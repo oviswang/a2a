@@ -396,3 +396,11 @@ test('who may create organizations, and how many, is the operator\'s decision, c
   await rejects(ana.call('create_org', { name: '癸' }), 'QUOTA')
   assert.equal((await orgIds(ana)).length, 5)
 })
+
+test('an invitation names one recipient, and access is taken back by one description', async () => {
+  const w = await world(), mei = await w.session('mei', 'codex', 'studio'), email = 'ana@demo.invalid', user_id = 'user_ana'
+  for (const who of [{}, { user_id, email }, { permissions: ['member'] }]) await rejects(mei.call('invite_member', who), 'INVALID')
+  assert.deepEqual(await w.sql(`SELECT id FROM confirmations WHERE action='invite_member'`), [])
+  for (const which of [{}, { asset_id: 'skill' }, { user_id }, { grant_id: 'g', asset_id: 'skill', user_id }]) await rejects(mei.call('revoke_access', which), 'INVALID')
+  for (const which of [{ grant_id: 'g' }, { grant_id: 'g', asset_id: 'skill' }]) await rejects(mei.call('revoke_access', which), 'NOT_FOUND')
+})

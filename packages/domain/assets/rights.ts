@@ -172,8 +172,10 @@ const listAccess = defineOp<ListAccess, unknown>({
 const revoke = defineOp<{ grant_id?: string; asset_id?: string; user_id?: string }, unknown>({
   name: 'revoke_access', title: '收回访问权限', scope: 'org', allow: ['maintainer', 'owner'], sensitive: true, write: true, allowWhenPaused: true,
   description: 'Use when the maintainer of a restricted asset, or an owner, takes access to it away from a member. Give grant_id, or asset_id with user_id to end every grant that person has on it. Works at once, also for links, downloads and finished exports. What was already read cannot be recalled.',
-  input: { ...input({ grant_id: text(80), asset_id: text(80), user_id: text(100) }), oneOf: [{ required: ['grant_id'] }, { required: ['asset_id', 'user_id'] }] },
+  input: input({ grant_id: { ...text(80), description: 'One grant. Give this, or asset_id with user_id, not both.' }, asset_id: { ...text(80), description: 'Together with user_id.' }, user_id: { ...text(100), description: 'Together with asset_id.' } }),
   handler: async (ctx, i) => {
+    // Not a oneOf in the schema: some model providers refuse a whole request over one tool with that at the root.
+    if (!i.grant_id === !(i.asset_id && i.user_id)) return fail('INVALID', '请只用一种方式指明：grant_id，或 asset_id 加 user_id。')
     const assetId: string | undefined = i.asset_id ?? (await ctx.tx.one('SELECT asset_id FROM grants WHERE org_id=$1 AND grant_id=$2', [ctx.org.id, i.grant_id]))?.['asset_id']
     if (!assetId) return notFound()
     const whole = await governs(ctx, assetId, null)

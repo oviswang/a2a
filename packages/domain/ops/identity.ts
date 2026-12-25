@@ -249,13 +249,15 @@ const tellThem = (ctx: Ctx): string => `系统不会发通知，请自己告诉�
 const inviteMember = defineOp<InviteInput, unknown>({
   name: 'invite_member', title: '邀请成员', scope: 'org', allow: ['owner'], sensitive: true, write: true,
   input: object({
-    user_id: text({ description: 'The person\'s A2A user id. Give this or email, not both.' }),
-    email: text({ format: 'email', description: 'An address the person has verified with their login.' }),
+    user_id: text({ description: 'The person\'s A2A user id. Give exactly one of user_id and email.' }),
+    email: text({ format: 'email', description: 'An address the person has verified with their login. Give exactly one of user_id and email.' }),
     permissions: { ...PERMISSIONS, description: 'Default is member. maintainer looks after assets; owner manages members and exports.' },
     expires_in_hours: { type: 'integer', minimum: 1, maximum: 720, description: 'Default 72.' },
-  }, [], { oneOf: [{ required: ['user_id'] }, { required: ['email'] }] }),
+  }),
   description: 'Use when an owner asks to add one specific person to the current organization. An owner approves recipient, permissions and expiry on a trusted page, then repeat with intent_id. Returns invitation_id for revoke_invite. It replaces an earlier open invitation to the same recipient. No message is sent. note says what to tell the person: they add this service to their agent, sign in and accept on the authorization page. They are not a member until then.',
   confirm: async (ctx, i) => {
+    // Not a oneOf in the schema: some model providers refuse a whole request over one tool with that at the root.
+    if (!i.user_id === !i.email) fail('INVALID', '邀请对象请只填一项：user_id 或 email。')
     if (i.user_id) notAlreadyIn(new Set((await ctx.tx.rows(`SELECT user_id FROM memberships WHERE org_id=$1 AND status='active'`, [ctx.org.id])).map((m) => m['user_id'])), i.user_id)
     return { preview: { '组织': ctx.org.name, '邀请对象': i.user_id ?? i.email!.toLowerCase(), '权限': labels(withMember(i.permissions)), '有效时间（小时）': i.expires_in_hours ?? 72, '说明': tellThem(ctx) } }
   },
