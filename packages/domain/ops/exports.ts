@@ -48,7 +48,7 @@ export const exportOps: Op[] = [
     input: { type: 'object', additionalProperties: false, properties: { scope: { anyOf: [{ const: 'all' }, { type: 'object', additionalProperties: false, properties: {
       kinds: { type: 'array', minItems: 1, uniqueItems: true, items: { enum: KINDS }, description: 'Only these asset types.' },
       exclude: { type: 'array', maxItems: 500, uniqueItems: true, items: { type: 'string', pattern: '^[a-z0-9][a-z0-9._-]{0,79}@[1-9][0-9]{0,8}$' }, description: 'Exact versions to leave out, such as skill@1.' } } }], description: 'Default "all": everything the organization may export.' } } },
-    scope: 'org', allow: ['owner'], write: true, sensitive: true, allowWhenPaused: true,
+    scope: 'org', allow: ['owner'], write: true, sensitive: true, allowWhenPaused: true, allowWhenStopped: false,
     confirm: async (ctx, input) => {
       const { counts, frozen, problems } = await plan(ctx, input)
       input.shown = frozen

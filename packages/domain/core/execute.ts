@@ -3,6 +3,7 @@ import addFormats from 'ajv-formats'
 import type { Ctx, Env, Op, OrgScope, Permission, Principal, Result } from './types.ts'
 import type { Tx } from './db.ts'
 import { AppError, fail, fromDatabase } from './errors.ts'
+import { goesOn, refuseWhenStopped } from './stop.ts'
 import { storedBytes } from './usage.ts'
 import { digestOf, newId, sha256, UNTRUSTED, type Json } from './util.ts'
 
@@ -131,6 +132,7 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
   try {
     const data = await env.db.tx({ user: principal.userId }, async (tx) => {
       const ctx = await authorize(env, tx, principal, op, requestId, seen)
+      if (!goesOn(op)) await refuseWhenStopped(tx)
       const intentId = op.confirm ? opts.intentId : undefined
       if (intentId === undefined) {
         const problems = validate(op.input, input)

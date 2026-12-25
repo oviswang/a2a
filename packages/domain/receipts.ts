@@ -3,6 +3,7 @@ import { createHmac } from 'node:crypto'
 import type { Env } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
+import { STOPPED, writesStopped } from '#core/stop.ts'
 import { safeEqual } from '#core/util.ts'
 import { checkEvent, openConnector, rebuildDeliveries, storeEvent } from './business/events.ts'
 
@@ -53,6 +54,7 @@ async function receive(env: Env, connectorId: string, headers: Inbound['headers'
     if (c['epoch'] !== known['epoch'] || c['key_version'] !== known['key_version']) return UNKNOWN
     const { event, problems } = checkEvent(c, raw)
     if (!event) return refuse(422, 'INVALID', '事件包含未获准或不正确的字段，未保存。', { details: { problems } })
+    if (await writesStopped(tx)) return refuse(503, 'UNAVAILABLE', STOPPED)
     const stored = await storeEvent(tx, c, event, env.now())
     if (!stored) return refuse(409, 'CONFLICT', '同一事件编号对应了不同内容，原记录未改动。')
     if (stored.fresh) await tx.run('INSERT INTO audit_log(org_id,actor,action,object_ref,detail,at) VALUES ($1,$2,$3,$4,$5,$6)',

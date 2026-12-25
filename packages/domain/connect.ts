@@ -5,6 +5,7 @@
 import type { ClientKind, Ctx, Env, OrgScope } from '#core/types.ts'
 import { validate, withOrg } from '#core/execute.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
+import { refuseWhenStopped } from '#core/stop.ts'
 import { newId, sha256 } from '#core/util.ts'
 import { checkNewOrg, endConnection, invitedLookup, join, makeOrg, mayCreate, NEW_ORG, noteLookup, openInvites, ownConnections, ownOrgs, stopLookup, switchOrgLookup } from '#ops/identity.ts'
 
@@ -48,6 +49,7 @@ export function openConnection(env: Env, userId: string, a: { uid: string; clien
 }
 async function organization(ctx: Ctx, choice: Choice): Promise<string | null> {
   if (choice.kind === 'org') return choice.id
+  if (choice.kind === 'invite' || choice.kind === 'new') await refuseWhenStopped(ctx.tx)
   if (choice.kind === 'invite') return (await join(ctx, choice.id)).org_id
   if (choice.kind !== 'new') return null
   if (validate(NEW_ORG, { name: choice.name }).length) return fail('INVALID', '请填写组织名称：1 到 120 个字，不能只有空格，也不能含有不可见的字符。')

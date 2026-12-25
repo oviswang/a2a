@@ -5,6 +5,7 @@ import type { Row, Scope } from '#core/db.ts'
 import { withOrg } from '#core/execute.ts'
 import { defineOp } from '#core/types.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
+import { refuseWhenPaused } from '#core/stop.ts'
 import { digestOf, formatRef, manageUrl, newId, plainName, safeEqual, sameName, serviceUrl, sha256 } from '#core/util.ts'
 import { accessParams, rightsNarrowed } from '#domain/access.ts'
 import { attention } from '#domain/attention.ts'
@@ -167,7 +168,7 @@ export const FOUNDER = { 你的权限: labels(['member', 'maintainer', 'owner'])
 
 /** `auto_suggest` is set by the preview, never by the caller: an approval from before it said so leaves it off. */
 const createOrg = defineOp<{ name: string; auto_suggest?: true }, unknown>({
-  name: 'create_org', title: '创建组织', scope: 'user', write: true,
+  name: 'create_org', title: '创建组织', scope: 'user', write: true, allowWhenStopped: false,
   input: NEW_ORG,
   description: 'Use only when the person asks to start a new organization. The person approves it on a trusted page, then repeat the call with intent_id. Returns org_id and makes them its first owner; submitting again does not create a second one. It creates no departments or positions and invites nobody. Members of the new organization may let their agents look up approved methods automatically; an owner can switch that off on manage_url or with set_org_controls. The new organization is not in use yet: with org_binding per_session use select_org; with fixed the person has to connect again, as next says.',
   confirm: async (ctx, i) => {
@@ -227,7 +228,7 @@ export const join = (ctx: Ctx, invitation_id: string) => answerInvite(ctx, invit
   return { status: 'joined', org_id: c.org.id, org_name: org['name'], alias, permissions: i['permissions'] }
 })
 const acceptInvite = defineOp<{ invitation_id: string }, unknown>({
-  name: 'accept_invite', title: '接受邀请', scope: 'user', write: true, input: INVITE_ID,
+  name: 'accept_invite', title: '接受邀请', scope: 'user', write: true, allowWhenStopped: false, input: INVITE_ID,
   description: 'Use after the person has seen the inviter, organization and permissions from list_invites and clearly said to join. Works once, only for the person invited. Returns the organization joined. It is not in use yet: with org_binding per_session use select_org; with fixed the person has to connect again, as next says.',
   handler: async (ctx, { invitation_id }) => ({ ...await join(ctx, invitation_id), ...howToUse(ctx) }),
 })
@@ -339,7 +340,7 @@ const setMemberPermissions = defineOp<{ user_id: string; permissions: Permission
     if (!lost.length && !gained.length) return { user_id: i.user_id, permissions: after, changed: false }
     if (lost.includes('owner')) keepAnOwner(members, i.user_id)
     // While paused an owner can still take rights away, but not hand out more.
-    if (gained.length && (await ctx.tx.one('SELECT writes_paused FROM orgs WHERE id=$1', [ctx.org.id]))!['writes_paused']) fail('UNAVAILABLE', '组织已暂停写入，目前只能收回权限。')
+    if (gained.length) await refuseWhenPaused(ctx.tx, ctx.org.id, '组织已暂停写入，目前只能收回权限。')
     await ctx.tx.run('UPDATE memberships SET permissions=$3, epoch=epoch+1 WHERE org_id=$1 AND user_id=$2', [ctx.org.id, i.user_id, after])
     await endSessions(ctx, i.user_id)
     if (lost.includes('owner')) await ctx.tx.run(`UPDATE invitations SET status='revoked' WHERE org_id=$1 AND status='pending' AND created_by=$2`, [ctx.org.id, i.user_id])

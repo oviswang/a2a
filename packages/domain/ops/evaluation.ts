@@ -1,6 +1,7 @@
 import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
+import { refuseWhenPaused } from '#core/stop.ts'
 import { digestOf, newId, type Json } from '#core/util.ts'
 import { isPlaceholder, scan, substantive } from '#contracts/content-checks.mjs'
 import { capabilityVersion, requireMaintainer } from '#domain/capabilities/graph.ts'
@@ -278,7 +279,7 @@ const recordAdaptationDecision = defineOp({
   input: object({ capability: versionRef, task_scope: { type: 'string', minLength: 1, maxLength: 80 }, env_id: id, disposition: { enum: ['keep', 'simplify', 'rebuild', 'retire', 'quarantine', 'retest'] }, plan_id: id, reason: { type: 'string', minLength: 2, maxLength: 1000 } }, ['capability', 'task_scope', 'env_id', 'disposition', 'reason']),
   handler: async (ctx: Ctx, i: { capability: string; task_scope: string; env_id: string; disposition: Change | 'quarantine' | 'retest'; plan_id?: string; reason: string }) => {
     const { tx, org } = ctx, cap = refOf(i.capability), want = i.disposition, planId = i.plan_id ?? null
-    if (want !== 'quarantine' && (await tx.one('SELECT writes_paused FROM orgs WHERE id=$1', [org.id]))!['writes_paused']) fail('UNAVAILABLE', '组织已暂停写入。')
+    if (want !== 'quarantine') await refuseWhenPaused(tx, org.id)
     if (!substantive(i.reason)) fail('INVALID', '请写明处置理由。')
     if (scan(i.reason).length) fail('SENSITIVE_CONTENT', '理由里含有不应上传的内容。')
     await capabilityVersion(ctx, cap.id, cap.revision)

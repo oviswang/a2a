@@ -2,6 +2,7 @@
 import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
+import { refuseWhenPaused } from '#core/stop.ts'
 import { newId, type Json } from '#core/util.ts'
 import { ifVisible } from '../capabilities/graph.ts'
 import { accessParams, assetVersion, maintainerOf, maintains, rightsNarrowed } from '../access.ts'
@@ -37,7 +38,7 @@ async function licenseChange(ctx: Ctx, i: License): Promise<{ old: Row | undefin
   }
   if (end(next) <= next['valid_from'].getTime()) return fail('INVALID', '结束时间必须晚于开始时间。')
   const widens = !old || allowsMore(old, next), narrows = !!old && allowsMore(next, old)
-  if ((widens || !narrows) && (await ctx.tx.one('SELECT writes_paused FROM orgs WHERE id=$1', [ctx.org.id]))!['writes_paused']) return fail('UNAVAILABLE', '组织已暂停写入。')
+  if (widens || !narrows) await refuseWhenPaused(ctx.tx, ctx.org.id)
   return { old, next, widens, narrows }
 }
 

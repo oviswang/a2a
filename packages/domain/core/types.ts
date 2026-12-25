@@ -88,6 +88,8 @@ export interface Op<I = any, O = any> {
   sensitive?: boolean
   /** Still allowed while the org has paused writes, e.g. leaving, revoking, quarantining. */
   allowWhenPaused?: boolean
+  /** Whether it goes on while the operator has stopped all writes, see core/stop.ts. Left out: personal operations do, others as `allowWhenPaused` says. */
+  allowWhenStopped?: boolean
   /**
    * Present on operations only a person may approve. First call returns
    * {status:'confirmation_required', intent_id, confirm_url, ...}; the same call repeated with
