@@ -167,7 +167,7 @@ test('a database that cannot be reached is said in words, without its address or
 test('an upgrade that could not finish says that nothing is lost, that it can be run again and what to close', async () => {
   const r = rehearse(`${p.source}_gone?sslmode=disable`, 'upgrade'); assert.equal(await r.ended, 1)
   assert.match(r.said(), /✗ 数据库结构没有更新完。[\s\S]*再运行同一条命令[\s\S]*把刚才加入的 IP/); assert.doesNotMatch(r.said(), /✓/)
-  const again = rehearse(undefined, 'upgrade'); assert.equal(await again.ended, 0, again.said()); assert.match(again.said(), /✓ 数据库已经是最新结构/)
+  const again = rehearse(undefined, 'upgrade'); assert.equal(await again.ended, 0, again.said()); assert.match(again.said(), /✓ 数据库.*服务不用改连接串/)
 })
 
 test('access taken away before a rollback or a restore stays away: the release in production, older tables and an older backup, over HTTP', { timeout: 110_000 }, async () => {
