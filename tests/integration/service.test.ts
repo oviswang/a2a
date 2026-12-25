@@ -53,6 +53,7 @@ test('configuration: time limits and who may create organizations are set by the
   const set = env({ CONFIRM_TTL_MINUTES: '60', DOWNLOAD_TTL_MINUTES: '1', ORG_CREATION: 'Boss@Corp.test, a2a.fun', MAX_ORGS_PER_PERSON: '1' })
   assert.deepEqual([set.ttl.confirmMinutes, set.ttl.ticketMinutes, set.orgCreation, set.maxOrgsPerPerson], [60, 1, ['boss@corp.test', 'a2a.fun'], 1])
   assert.deepEqual(env({ ORG_CREATION: 'closed' }).orgCreation, [])
+  assert.deepEqual([env({}).storageLimit, env({ ORG_STORAGE_MB: '0' }).storageLimit, env({ ORG_STORAGE_MB: '7' }).storageLimit], [100 << 20, 0, 7 << 20], 'a public service limits what one organization stores unless told otherwise')
   for (const [k, ...values] of [['CONFIRM_TTL_MINUTES', '0', '61', 'x'], ['DOWNLOAD_TTL_MINUTES', '0', '16'], ['MAX_ORGS_PER_PERSON', '0', '-1'], ['ORG_CREATION', 'opne', 'a@b.test,', 'open,a2a.fun', 'closed, a@b.test']] as const) for (const v of values) assert.throws(() => env({ [k]: v }), new RegExp(`- ${k} must be`), `${k}=${v}`)
   assert.equal(loadConfig({ DATABASE_URL: 'x', DEV_LOGIN: '1' }).orgCreation, 'open')                  // only on a developer's own machine
 })

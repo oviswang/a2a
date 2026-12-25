@@ -57,8 +57,6 @@
     "how": "Nasıl bağlanır?",
     "how-title": "{client} nasıl bağlanır?",
     "badge-closed": "Henüz açık değil",
-    "badge-unverified": "Doğrulanmadı",
-    "preview-question": "{client} için bağlantı doğrulanmadı. Bu istem yalnızca nelerin desteklendiğini sorar.",
     "preview-notice": "Tasarım önizlemesi · Örnek adres etkin değil. Komutu çalıştırmayın.",
     "preview-intro": "Bu bir tasarım önizlemesidir. Gerçek hizmete bağlanmaz.",
     "open-notice": "Kendi ortamınıza ekleyin, ardından yetkilendirmeyi kendiniz yapın.",
@@ -66,9 +64,6 @@
     "closed-text": "{client} için kurulumu, açıldığında buradan kopyalayabilirsiniz.",
     "closed-notice": "Resmî adres yalnızca bu sitede yayımlanacak.",
     "closed-intro": "Bağlantılar henüz açılmadı. Bu sayfada çalıştırılacak bir komut yok.",
-    "unverified-text": "{client} için bağlantının güvenli olduğunu henüz doğrulamadık.",
-    "unverified-notice": "Bağlantı ancak doğrulandıktan sonra açılır.",
-    "unverified-intro": "Bu bağlantı doğrulanmadığı için şimdilik kurulum bilgisi sunulmuyor.",
     "help-later": "Bu adımlar ancak bağlantılar açıldıktan sonra işe yarar.",
     "help-after": "Bağlandıktan sonra kendi kimliğinizle giriş yapıldığını kontrol edin ve bir kurum seçin. Başka bir kuruma geçmek için yeni, ayrı bir oturum başlatın.",
     "invite-title": "Davet mi aldınız?",
@@ -86,26 +81,15 @@
     "agents-label": "Ajan dizini",
     "agents-label-en": "",
     "agents-title": "Alıştığınız ajanla devam edin.",
-    "agents-lead": "Uzak MCP destekleyen ve bizzat giriş yapıp yetki vermenize izin veren her ajan aynı standart yöntemle bağlanabilir. Aşağıdaki {count} ajanı, üreticilerinin resmî belgelerine dayanarak derledik.",
+    "agents-lead": "Uzak MCP destekleyen ve bizzat giriş yapıp yetki vermenize izin veren her ajan aynı standart yöntemle bağlanabilir. Aşağıda, yaygın kullanılan {count} ajanın nasıl ekleneceğini bulabilirsiniz.",
     "agents-search": "Ajan ara",
     "agents-none": "Dizinde yok. Uzak MCP destekliyorsa ve bizzat giriş yapıp yetki vermenize izin veriyorsa yine de bağlanabilir.",
     "group-coding": "Kodlama ajanları",
     "group-personal": "Kişisel asistanlar",
     "group-platform": "Masaüstü istemcileri ve ajan oluşturma platformları",
-    "state-tested": "Test edildi",
-    "state-documented": "Belgede var, denenmedi",
-    "state-partial": "Giriş belirsiz",
-    "state-bridge": "Köprü gerekiyor",
-    "state-none": "Henüz bağlanamıyor",
-    "state-tested-note": "Gerçek bir hesapla bağlantı kurduk.",
-    "state-documented-note": "Resmî belgelerinde uzak MCP’nin ve giriş yaparak yetkilendirmenin desteklendiği yazıyor. Biz henüz bağlantı kurup denemedik.",
-    "state-partial-note": "Resmî belgelerinde uzak MCP’nin desteklendiği yazıyor, ama giriş yaparak yetkilendirmeye dair bir açıklama bulamadık. Bu yüzden bağlanamayabilir.",
-    "state-bridge-note": "Uzak MCP’ye doğrudan bağlanamaz. Kendi bilgisayarınızda ayrıca bir köprü aracı çalıştırmanız gerekir.",
-    "state-none-note": "Resmî belgelerinde işe yarayan bir yöntem bulamadık: ya özel MCP sunucusu eklenemiyor ya da bizzat giriş yapıp yetki vermeniz desteklenmiyor.",
     "agent-command": "Hizmeti eklemek için terminalde bir komut çalıştırın.",
     "agent-file": "Hizmeti şu yapılandırma dosyasına ekleyin: {path}",
     "agent-settings": "Hizmeti eklemek için ayarlarda şurayı açın: {path}",
-    "agent-later": "Test başarıyla tamamlanıp bağlantılar açıldıktan sonra kurulumu buradan kopyalayabilirsiniz.",
     "agent-docs": "Resmî belgeler",
     "agents-date": "Aralık 2026’da derlendi. Ürünler değişebilir, bu yüzden resmî belgeleri esas alın.",
     "agents-all": "Tüm ajanları göster",
@@ -113,7 +97,11 @@
     "idea-1-more": "Herkes alıştığı ajanla çalışmaya devam eder. Araç değiştirmek gerekmez.",
     "idea-2-more": "İşe yarayan yöntemler, standartlar ve çıkarılan dersler, kişinin kendi onayıyla kurumda kalır.",
     "idea-3-more": "Ekip arkadaşları yöntemleri doğrular, düzeltir ve günceller. Sıradaki kişi işe en güncel sürümle başlar.",
-    "idea-4-more": "Önemli olan yapay zekânın kaç kez kullanıldığı değil, revizyonların azalması ve kabul edilen işlerin artmasıdır."
+    "idea-4-more": "Önemli olan yapay zekânın kaç kez kullanıldığı değil, revizyonların azalması ve kabul edilen işlerin artmasıdır.",
+    "copy": "Kopyala",
+    "agent-bridge": "Bu yapılandırma, bilgisayarınızda küçük bir açık kaynaklı program çalıştırır. Bağlantıyı bu program kurar ve giriş sayfasını açar. Önce Node.js’i yükleyin.",
+    "policy": "Gizlilik politikası",
+    "terms": "Kullanım koşulları"
   },
   "clients": {
     "claude-code": {
@@ -123,8 +111,7 @@
       "help": "Hizmeti terminalden ekleyin. Yetkilendirmek için codex mcp login a2a, ardından kurulumu kontrol etmek için codex mcp list komutunu çalıştırın."
     },
     "muse": {
-      "help": "Muse’un bağlanıp bağlanamadığını henüz doğrulamadık. Önce hesabınızın özel bağlayıcılara ve ayrı oturumlara izin verdiğini kontrol edin.",
-      "question": "Özel uzak MCP sunucularını ve yetkilendirmeyi bizzat benim yapmamı destekleyip desteklemediğini kontrol et. Şimdilik hiçbir yere bağlanma ve hiçbir materyal gönderme."
+      "help": "Bunu ~/.config/muse/settings.json dosyasına ekleyin. Dosyada zaten ayarlar varsa yalnızca mcpServers bölümünü ekleyin. Ardından terminalde muse mcp login a2a komutunu çalıştırın ve yetkilendirmeyi kendiniz yapın."
     },
     "cursor": {
       "help": "Uzak MCP destekleyen bir sürümde bunu mcp.json dosyasına ekleyin. Mevcut ayarlarınızı koruyun ve yetkilendirmeden önce hizmetin kaynağını kontrol edin."

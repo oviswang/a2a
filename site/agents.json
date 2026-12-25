@@ -107,7 +107,7 @@
       "group": "coding",
       "state": "documented",
       "add": "file",
-      "path": "~/.kimi-code/mcp.json",
+      "path": "~/.kimi-code/mcp.json, then enter /mcp-config login a2a",
       "snippet": "{\n  \"mcpServers\": {\n    \"a2a\": {\n      \"url\": \"{endpoint}\"\n    }\n  }\n}",
       "docs": "https://github.com/MoonshotAI/kimi-code/blob/main/docs/en/customization/mcp.md"
     },
@@ -142,7 +142,7 @@
       "add": null,
       "path": "",
       "snippet": "",
-      "docs": "https://aider.chat/docs/"
+      "docs": "https://github.com/Aider-AI/aider"
     },
     {
       "id": "mistral-vibe",
@@ -233,14 +233,25 @@
       "docs": "https://junie.jetbrains.com/docs/junie-cli-mcp-configuration.html"
     },
     {
+      "id": "jetbrains-air",
+      "name": "JetBrains Air",
+      "vendor": "JetBrains",
+      "group": "coding",
+      "state": "documented",
+      "add": "file",
+      "path": "~/.jetbrains/mcp/mcp.json",
+      "snippet": "{\n  \"mcpServers\": {\n    \"a2a\": {\n      \"url\": \"{endpoint}\"\n    }\n  }\n}",
+      "docs": "https://www.jetbrains.com/help/air/air-in-ides-extend-agent-capabilities.html"
+    },
+    {
       "id": "jetbrains-ai-assistant",
       "name": "JetBrains AI Assistant",
       "vendor": "JetBrains",
       "group": "coding",
-      "state": "partial",
+      "state": "bridge",
       "add": "settings",
       "path": "Settings > Tools > AI Assistant > Model Context Protocol (MCP) > Add > Command menu (top left of the dialog) > As JSON",
-      "snippet": "{\n  \"mcpServers\": {\n    \"a2a\": {\n      \"url\": \"{endpoint}\"\n    }\n  }\n}",
+      "snippet": "{\n  \"mcpServers\": {\n    \"a2a\": {\n      \"command\": \"npx\",\n      \"args\": [\"-y\", \"mcp-remote\", \"{endpoint}\"]\n    }\n  }\n}",
       "docs": "https://www.jetbrains.com/help/ai-assistant/mcp.html"
     },
     {
@@ -314,11 +325,11 @@
       "name": "QoderWork",
       "vendor": "Alibaba",
       "group": "personal",
-      "state": "partial",
+      "state": "documented",
       "add": "settings",
       "path": "Extensions > Connectors > + Add > Paste JSON Config > Import",
       "snippet": "{\n  \"mcpServers\": {\n    \"a2a\": {\n      \"type\": \"streamable-http\",\n      \"url\": \"{endpoint}\"\n    }\n  }\n}",
-      "docs": "https://docs.qoder.com/qoderwork/connectors"
+      "docs": "https://help.aliyun.com/en/polardb/polardb-for-mysql/access-polardb-agentic-database-through-qoderwork"
     },
     {
       "id": "lingma",
@@ -336,31 +347,31 @@
       "name": "Baidu Comate (文心快码)",
       "vendor": "Baidu",
       "group": "coding",
-      "state": "none",
-      "add": null,
-      "path": "",
-      "snippet": "",
-      "docs": "https://cloud.baidu.com/doc/COMATE/s/Ymir0x2ye"
+      "state": "bridge",
+      "add": "file",
+      "path": "~/.comate/mcp.json (Comate > ··· > MCP > Manual configuration (手动配置))",
+      "snippet": "{\n  \"mcpServers\": {\n    \"a2a\": {\n      \"command\": \"npx\",\n      \"args\": [\"-y\", \"mcp-remote\", \"{endpoint}\"]\n    }\n  }\n}",
+      "docs": "https://cloud.baidu.com/doc/COMATE/s/3msr9pbuy"
     },
     {
       "id": "coze",
       "name": "Coze (扣子)",
       "vendor": "ByteDance",
       "group": "platform",
-      "state": "partial",
-      "add": "settings",
-      "path": "Extensions (扩展) > MCP > Add custom MCP (添加自定义 MCP)",
-      "snippet": "{\n  \"mcpServers\": {\n    \"a2a\": {\n      \"url\": \"{endpoint}\"\n    }\n  }\n}",
+      "state": "none",
+      "add": null,
+      "path": "",
+      "snippet": "",
       "docs": "https://docs.coze.cn/mcp"
     },
     {
       "id": "doubao",
-      "name": "Doubao (豆包)",
+      "name": "Doubao Work (豆包工作)",
       "vendor": "ByteDance",
       "group": "personal",
-      "state": "partial",
+      "state": "documented",
       "add": "settings",
-      "path": "Connectors · Skills · Partners (连接器 · 技能 · 伙伴) > Add (添加) > New custom connector (新建自定义连接器) > transport HTTP > server URL",
+      "path": "Connectors · Skills · Partners (连接器 · 技能 · 伙伴) > + Add (添加) > New custom connector (新建自定义连接器) > HTTP > (server URL) > Save (保存)",
       "snippet": "",
       "docs": "https://www.doubao.com/work/docs/zh-cn/articles/705018132598-plugins"
     },
@@ -369,9 +380,9 @@
       "name": "Kimi Work",
       "vendor": "Moonshot AI",
       "group": "personal",
-      "state": "partial",
-      "add": "settings",
-      "path": "Plugins > New Plugin (or Custom Plugin), give the server URL to Plugin Builder, then Plugins > Personal > install",
+      "state": "none",
+      "add": null,
+      "path": "",
       "snippet": "",
       "docs": "https://www.kimi.com/en/help/plugins-and-skills/create"
     },
@@ -388,25 +399,25 @@
     },
     {
       "id": "qwen-chat",
-      "name": "Qwen Chat (千问)",
+      "name": "Qwen Chat Desktop (千问)",
       "vendor": "Alibaba",
       "group": "personal",
-      "state": "none",
-      "add": null,
-      "path": "",
-      "snippet": "",
-      "docs": "https://chat.qwen.ai"
+      "state": "bridge",
+      "add": "settings",
+      "path": "Qwen Chat Desktop (Mac, Windows): MCP in the chat window > MCP settings > Add MCP > JSON",
+      "snippet": "{\n  \"mcpServers\": {\n    \"a2a\": {\n      \"command\": \"npx\",\n      \"args\": [\"-y\", \"mcp-remote\", \"{endpoint}\"]\n    }\n  }\n}",
+      "docs": "https://docs.platform.statista.ai/mcp-server/connection-qwen"
     },
     {
       "id": "qwenwork",
       "name": "QwenWork (千问办公)",
       "vendor": "Alibaba Cloud",
       "group": "personal",
-      "state": "partial",
+      "state": "documented",
       "add": "settings",
-      "path": "Extensions (扩展) > Connectors (连接器) > + Add (添加) > Paste JSON configuration (粘贴 JSON 配置) > Import (导入)",
+      "path": "Extensions (扩展) > Connectors (连接器) > + Add (添加) > Paste JSON configuration (粘贴 JSON 配置) > Import (导入), or Fill in manually (手动填写配置) > server type Streamable HTTP > name, server URL > Add (添加); then sign in in the browser",
       "snippet": "{\n  \"mcpServers\": {\n    \"a2a\": {\n      \"type\": \"streamable-http\",\n      \"url\": \"{endpoint}\"\n    }\n  }\n}",
-      "docs": "https://help.aliyun.com/zh/qwenwork/qw-connectors"
+      "docs": "https://docs.apify.com/integrations/qwen"
     },
     {
       "id": "yuanbao",
@@ -491,7 +502,7 @@
       "name": "Microsoft Copilot Studio",
       "vendor": "Microsoft",
       "group": "platform",
-      "state": "partial",
+      "state": "documented",
       "add": "settings",
       "path": "(your agent) > Tools > Add a tool > New tool > Model Context Protocol > (Server name, Server description, Server URL) > OAuth 2.0 > Dynamic discovery > Create > Next > Create a new connection > Add to agent",
       "snippet": "",
@@ -513,7 +524,7 @@
       "name": "Perplexity",
       "vendor": "Perplexity AI",
       "group": "personal",
-      "state": "partial",
+      "state": "documented",
       "add": "settings",
       "path": "Plugins > Add custom > Add MCP connector > Remote > (Name, MCP server URL) > Advanced: Authentication OAuth, Transport Streamable HTTP; then Connect",
       "snippet": "",
@@ -543,14 +554,14 @@
     },
     {
       "id": "muse",
-      "name": "Muse",
+      "name": "Muse Code",
       "vendor": "Meta",
-      "group": "personal",
-      "state": "none",
-      "add": null,
-      "path": "",
-      "snippet": "",
-      "docs": "https://www.meta.com/help/superintelligence/1687253048996149/"
+      "group": "coding",
+      "state": "documented",
+      "add": "file",
+      "path": "~/.config/muse/settings.json, then run muse mcp login a2a",
+      "snippet": "{\n  \"schema_version\": 1,\n  \"mcpServers\": {\n    \"a2a\": {\n      \"type\": \"streamable-http\",\n      \"url\": \"{endpoint}\"\n    }\n  }\n}",
+      "docs": "https://meta-models.github.io/muse-code-sdk/1.5/guides/extend/mcp-servers/"
     },
     {
       "id": "meta-ai",
@@ -561,7 +572,7 @@
       "add": null,
       "path": "",
       "snippet": "",
-      "docs": "https://developers.meta.com/blog/meta-connect-recap/"
+      "docs": "https://dev.meta.ai/products/connectors"
     },
     {
       "id": "manus",
@@ -616,7 +627,7 @@
       "add": null,
       "path": "",
       "snippet": "",
-      "docs": "https://creator.poe.com/docs/server-bots/quick-start"
+      "docs": "https://creator.poe.com/docs/server-bots/function-calling"
     },
     {
       "id": "librechat",
@@ -653,14 +664,14 @@
     },
     {
       "id": "anythingllm",
-      "name": "AnythingLLM",
+      "name": "AnythingLLM Desktop",
       "vendor": "Mintplex Labs",
       "group": "platform",
-      "state": "none",
-      "add": null,
-      "path": "",
-      "snippet": "",
-      "docs": "https://docs.anythingllm.com/mcp-compatibility/overview"
+      "state": "bridge",
+      "add": "file",
+      "path": "plugins/anythingllm_mcp_servers.json (version number at the top right > Open storage)",
+      "snippet": "{\n  \"mcpServers\": {\n    \"a2a\": {\n      \"command\": \"npx\",\n      \"args\": [\"-y\", \"mcp-remote\", \"{endpoint}\"]\n    }\n  }\n}",
+      "docs": "https://docs.anythingllm.com/mcp-compatibility/desktop"
     },
     {
       "id": "lm-studio",
@@ -744,9 +755,9 @@
       "name": "v0",
       "vendor": "Vercel",
       "group": "platform",
-      "state": "partial",
+      "state": "documented",
       "add": "settings",
-      "path": "+ menu in the prompt form > MCPs > configure a custom MCP server",
+      "path": "+ menu in the prompt form > MCPs > configure a custom MCP server > (server URL) > authentication: OAuth > Authorize",
       "snippet": "",
       "docs": "https://v0.app/docs/MCP"
     },
@@ -782,6 +793,94 @@
       "path": "Integrations > Tools > MCP > Add MCP Server (HTTP) > Server URL, Name & Icon, Server Identifier: a2a, Use Dynamic Client Registration on > Add & Authorize",
       "snippet": "",
       "docs": "https://docs.dify.ai/en/cloud/use-dify/workspace/tools"
+    },
+    {
+      "id": "notion",
+      "name": "Notion",
+      "vendor": "Notion Labs",
+      "group": "personal",
+      "state": "documented",
+      "add": "settings",
+      "path": "Notion Agent: Settings > Connections > Discover > Add Custom MCP. Custom Agent: (agent) Settings > Tools & Access > Add connection > Custom MCP server > (URL, display name) > Connect > sign in",
+      "snippet": "",
+      "docs": "https://www.notion.com/help/mcp-connections-for-custom-agents"
+    },
+    {
+      "id": "dust",
+      "name": "Dust",
+      "vendor": "Dust",
+      "group": "platform",
+      "state": "documented",
+      "add": "settings",
+      "path": "Tools > Add tools > Add MCP server > (server URL) > Authentication: Automatic > sign in",
+      "snippet": "",
+      "docs": "https://github.com/dust-tt/docs/blob/main/docs/user-documentation/admins/tools-management/adding-an-mcp-server.mdx"
+    },
+    {
+      "id": "amazon-quick",
+      "name": "AWS Quick",
+      "vendor": "AWS",
+      "group": "platform",
+      "state": "documented",
+      "add": "settings",
+      "path": "Customize > Connectors > Create > Cloud connector > Model Context Protocol (MCP) > (name, MCP server endpoint) > user authentication > Create and continue > Next",
+      "snippet": "",
+      "docs": "https://docs.aws.amazon.com/quick/latest/userguide/mcp-integration.html"
+    },
+    {
+      "id": "gumloop",
+      "name": "Gumloop",
+      "vendor": "Gumloop",
+      "group": "platform",
+      "state": "documented",
+      "add": "settings",
+      "path": "Customize > Connectors > Add Custom MCP > (MCP Server URL) > Connect > Authenticate; then in the agent: Connectors > + Add > (server) > Save",
+      "snippet": "",
+      "docs": "https://docs.gumloop.com/nodes/mcp/custom_mcp_servers"
+    },
+    {
+      "id": "langdock",
+      "name": "Langdock",
+      "vendor": "Langdock",
+      "group": "platform",
+      "state": "documented",
+      "add": "settings",
+      "path": "Plugins > Create > Integration / MCP > Connect remote MCP > (server URL) > OAuth 2.0 (Dynamic Client Registration) > Add connection > List Server Features > select the tools > save",
+      "snippet": "",
+      "docs": "https://docs.langdock.com/en/using-langdock/guides/integrations/mcp/mcp"
+    },
+    {
+      "id": "bolt",
+      "name": "Bolt",
+      "vendor": "StackBlitz",
+      "group": "platform",
+      "state": "documented",
+      "add": "settings",
+      "path": "+ in the chatbox > Connectors > Manage connectors > Custom MCP server > (name, server URL), transport HTTP, authentication MCP OAuth > Connect",
+      "snippet": "",
+      "docs": "https://support.bolt.new/building/using-bolt/connect-mcp"
+    },
+    {
+      "id": "base44",
+      "name": "Base44",
+      "vendor": "Base44",
+      "group": "platform",
+      "state": "documented",
+      "add": "settings",
+      "path": "Connectors > Add custom MCP > (name, server URL) > Authentication: OAuth > Sign in and add. If Connectors does not show it: Account settings > Builder > MCP Connections > Add custom MCP > Authorize & Add",
+      "snippet": "",
+      "docs": "https://docs.base44.com/documentation/account-and-billing/setting-up-a-custom-mcp"
+    },
+    {
+      "id": "zapier",
+      "name": "Zapier",
+      "vendor": "Zapier",
+      "group": "platform",
+      "state": "documented",
+      "add": "settings",
+      "path": "Apps > + Add connection > MCP Client > Add connection > (Server URL), Transport: Streamable HTTP, OAuth: Yes > sign in",
+      "snippet": "",
+      "docs": "https://help.zapier.com/hc/en-us/articles/38777069364109-Connect-remote-MCP-servers-to-Zapier-using-MCP-Client"
     }
   ]
 }

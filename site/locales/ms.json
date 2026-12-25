@@ -57,8 +57,6 @@
     "how": "Cara menyambung",
     "how-title": "Cara menyambungkan {client}",
     "badge-closed": "Belum dibuka",
-    "badge-unverified": "Belum disahkan",
-    "preview-question": "Sambungan {client} belum disahkan. Soalan ini hanya untuk menyemak apa yang disokongnya.",
     "preview-notice": "Pratonton reka bentuk · Alamat contoh ini belum aktif. Jangan jalankannya.",
     "preview-intro": "Ini pratonton reka bentuk. Ia tidak bersambung dengan perkhidmatan sebenar.",
     "open-notice": "Tambahkannya dalam persekitaran anda sendiri, kemudian anda sendiri perlu memberikan kebenaran akses.",
@@ -66,9 +64,6 @@
     "closed-text": "Setelah dibuka, anda boleh menyalin cara menyambungkan {client} di sini.",
     "closed-notice": "Alamat rasmi perkhidmatan hanya akan diumumkan di laman web ini.",
     "closed-intro": "Sambungan belum dibuka. Tiada arahan untuk dijalankan pada halaman ini.",
-    "unverified-text": "Kami belum mengesahkan sama ada {client} boleh disambungkan dengan selamat.",
-    "unverified-notice": "Sambungan hanya akan dibuka setelah disahkan.",
-    "unverified-intro": "Sambungan ini belum disahkan, jadi cara menyambung belum disediakan.",
     "help-later": "Langkah berikut hanya boleh digunakan setelah sambungan dibuka.",
     "help-after": "Setelah bersambung, pastikan akaun yang dilog masuk ialah akaun anda, kemudian pilih satu organisasi. Untuk bertukar organisasi, mulakan sesi baharu yang berasingan.",
     "invite-title": "Menerima jemputan organisasi?",
@@ -86,26 +81,15 @@
     "agents-label": "Direktori ejen AI",
     "agents-label-en": "",
     "agents-title": "Kekal dengan ejen AI yang anda kenal.",
-    "agents-lead": "Semua ejen AI yang menyokong MCP jauh dan membolehkan anda sendiri log masuk serta memberikan kebenaran akses boleh disambungkan dengan cara standard yang sama. Di bawah ialah {count} ejen AI, disusun berdasarkan dokumentasi rasmi masing-masing.",
+    "agents-lead": "Semua ejen AI yang menyokong MCP jauh dan membolehkan anda sendiri log masuk serta memberikan kebenaran akses boleh disambungkan dengan cara standard yang sama. Di bawah ialah cara menambahkan {count} ejen AI yang popular.",
     "agents-search": "Cari ejen AI",
     "agents-none": "Tiada dalam direktori ini. Ejen AI itu masih boleh disambungkan jika ia menyokong MCP jauh dan membolehkan anda sendiri log masuk serta memberikan kebenaran akses.",
     "group-coding": "Ejen pengaturcaraan",
     "group-personal": "Pembantu peribadi",
     "group-platform": "Klien desktop dan platform pembinaan ejen",
-    "state-tested": "Sudah diuji",
-    "state-documented": "Info rasmi, belum diuji",
-    "state-partial": "Log masuk belum jelas",
-    "state-bridge": "Perlu alat perantara",
-    "state-none": "Belum boleh disambung",
-    "state-tested-note": "Kami pernah menyambungkannya dengan akaun sebenar.",
-    "state-documented-note": "Dokumentasi rasminya menyatakan sokongan untuk MCP jauh dan kebenaran akses melalui log masuk. Kami sendiri belum pernah menyambungkannya.",
-    "state-partial-note": "Dokumentasi rasminya menyatakan sokongan untuk MCP jauh, tetapi kami tidak menemui penjelasan tentang kebenaran akses melalui log masuk, jadi ia mungkin tidak dapat disambungkan.",
-    "state-bridge-note": "Ejen AI ini tidak boleh bersambung secara langsung dengan MCP jauh. Anda perlu menjalankan alat perantara yang berasingan di komputer anda sendiri.",
-    "state-none-note": "Kami tidak menemui cara yang boleh digunakan dalam dokumentasi rasminya: perkhidmatan MCP tersuai tidak boleh ditambah, atau log masuk dan kebenaran akses oleh anda sendiri tidak disokong.",
     "agent-command": "Cara menambah: jalankan arahan dalam terminal.",
     "agent-file": "Cara menambah: tulis ke dalam fail tetapan {path}",
     "agent-settings": "Cara menambah: buka tetapan {path}",
-    "agent-later": "Tetapan yang boleh disalin akan disediakan di sini setelah ujian berjaya dan sambungan dibuka.",
     "agent-docs": "Dokumentasi rasmi",
     "agents-date": "Disusun pada Disember 2026. Setiap produk boleh berubah, jadi rujuklah dokumentasi rasminya.",
     "agents-all": "Lihat semua ejen AI",
@@ -113,7 +97,11 @@
     "idea-1-more": "Setiap orang terus bekerja dengan ejen AI yang sudah biasa digunakannya. Tidak perlu bertukar alat.",
     "idea-2-more": "Dengan pengesahan individu yang berkenaan, kaedah, standard dan pengajaran yang berkesan kekal bersama organisasi.",
     "idea-3-more": "Rakan sekerja mengesahkan, membetulkan dan mengemas kini kaedah itu, supaya orang seterusnya bermula dengan versi terkini.",
-    "idea-4-more": "Yang penting ialah kerja semula berkurang dan lebih banyak hasil kerja diterima, bukan berapa kali AI digunakan."
+    "idea-4-more": "Yang penting ialah kerja semula berkurang dan lebih banyak hasil kerja diterima, bukan berapa kali AI digunakan.",
+    "copy": "Salin",
+    "agent-bridge": "Tetapan ini menjalankan program kecil sumber terbuka pada komputer anda. Program itu membuat sambungan dan membuka halaman log masuk. Pasang Node.js dahulu.",
+    "policy": "Dasar privasi",
+    "terms": "Terma penggunaan"
   },
   "clients": {
     "claude-code": {
@@ -123,8 +111,7 @@
       "help": "Tambahkan perkhidmatan ini melalui terminal. Jalankan codex mcp login a2a untuk memberikan kebenaran akses, kemudian codex mcp list untuk menyemak tetapan."
     },
     "muse": {
-      "help": "Kami belum mengesahkan sama ada Muse boleh disambungkan. Semak dahulu sama ada akaun anda membenarkan penyambung tersuai dan sesi berasingan.",
-      "question": "Sila semak sama ada anda menyokong pelayan MCP jauh tersuai dan kebenaran akses yang saya berikan sendiri. Buat masa ini, jangan buat sambungan atau hantar apa-apa bahan."
+      "help": "Tambahkan ini pada ~/.config/muse/settings.json. Jika fail itu sudah mempunyai tetapan, tambahkan bahagian mcpServers sahaja. Kemudian jalankan muse mcp login a2a dalam terminal dan berikan sendiri kebenaran akses."
     },
     "cursor": {
       "help": "Dalam versi yang menyokong MCP jauh, gabungkan kandungan ini ke dalam mcp.json. Kekalkan tetapan sedia ada, dan semak sumber perkhidmatan ini sebelum memberikan kebenaran akses."

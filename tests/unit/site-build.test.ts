@@ -36,34 +36,37 @@ test('production without an endpoint builds and offers nothing to copy', () => {
   assert.equal(buildSite('production', out).code, 0)
   assert.match(readFileSync(join(out, 'index.html'), 'utf8'), /复制其他智能体的接入方式/)       // the last option is not a product name
   const html = page(out)
-  assert.match(html, /class="state">尚未开放</)
-  assert.match(html, /id="panel-client-muse"[\s\S]*?class="state">待验证</)
-  assert.doesNotMatch(html, /<code|mcp add|mcpServers|复制示例|复制命令|\.example|noindex|设计预览/)
+  assert.equal(html.match(/class="state">尚未开放</g)?.length, 6)
+  assert.doesNotMatch(html, /<code|mcp add|复制示例|复制命令|\.example|noindex|设计预览/)
 })
 
-test('an endpoint alone does not open clients that have not been verified', () => {
+test('with an endpoint every client and every listed agent can be added, and nothing reads like a note to ourselves', () => {
   const out = join(tempDir(), 'out')
   assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: REAL }).code, 0)
-  assert.doesNotMatch(page(out), /mcp\.a2a\.fun|<code|尚未开放</)
-  assert.equal(page(out).match(/class="state">待验证</g)?.length, 6)
+  const { agents } = JSON.parse(readFileSync(join(ROOT, 'site/agents.json'), 'utf8')) as { agents: { id: string; state: string }[] }, listed = agents.filter(a => a.state !== 'none')
+  assert.ok(listed.length >= 50)
+  for (const lang of ['zh-CN', ...LANGS]) {
+    const html = readFileSync(join(out, lang === 'zh-CN' ? '' : lang, 'index.html'), 'utf8')
+    assert.match(html, /<code id="command-claude-code" dir="auto">claude mcp add --transport http a2a https:\/\/mcp\.a2a\.fun\/mcp<\/code>/)
+    assert.equal(html.match(/<code id="command-/g)?.length, 6)
+    assert.deepEqual(html.match(/(?<=<code id="config-)[^"]+/g)?.sort(), listed.map(a => a.id).sort())
+    for (const code of html.match(/<code [^>]*>[^<]*/g)!) assert.ok(code.includes(REAL), code)
+    assert.doesNotMatch(html, /class="state"/)
+  }
+  assert.doesNotMatch(page(out), /未实测|待验证|未开放|尚未|待确认|试运行/)
 })
 
-test('a client opens only with an evidence file, and only that client', () => {
-  const root = copyOfSources(), out = join(root, 'out')
-  editClient(root, 'claude-code', { status: 'available', evidence: 'reports/clients/claude-code.md' })
-  mkdirSync(join(root, 'reports/clients'), { recursive: true })
-  writeFileSync(join(root, 'reports/clients/claude-code.md'), 'record')
+test('an agent without a way in is not listed, and one of ours stays off the page until it has an address', () => {
+  const root = copyOfSources(), out = join(root, 'out'), none = (JSON.parse(readFileSync(join(root, 'site/agents.json'), 'utf8')) as { agents: { name: string; state: string }[] }).agents.filter(a => a.state === 'none')
+  editClient(root, 'codex', { status: 'pending' })
   assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: REAL }, root).code, 0)
-  assert.match(page(out), /<code id="command-claude-code" dir="auto">claude mcp add --transport http a2a https:\/\/mcp\.a2a\.fun\/mcp<\/code>/)
-  // Its panel and its line in the directory; the agents that are only documented stay without a setup to copy.
-  assert.deepEqual(page(out).match(/<code id="[^"]+/g), ['<code id="command-claude-code', '<code id="config-claude-code'])
-  assert.match(page(out), /id="panel-client-muse"[\s\S]*?class="state">待验证</)
-  // Verified, but nowhere to connect to yet.
-  assert.equal(buildSite('production', out, {}, root).code, 0)
-  assert.doesNotMatch(page(out), /<code/)
+  assert.ok(none.length)
+  for (const a of none) assert.ok(!page(out).includes(`<b lang="en">${a.name}</b>`), a.name)
+  assert.match(page(out), /id="panel-client-codex"[\s\S]*?class="state">尚未开放</)
+  assert.doesNotMatch(page(out), /<code id="command-codex/)
 })
 
-test('the directory calls an agent tested only with a record, and names its source', () => {
+test('the directory names its source for every agent, and calls one tested only with a record', () => {
   for (const [change, message] of [
     [{ state: 'tested', evidence: 'reports/none.md' }, /called tested, but its evidence file/], [{ state: 'supported' }, /unknown group, state/],
     [{ docs: '' }, /must name its source/], [{ add: null }, /does not say how it is added/],
@@ -76,16 +79,12 @@ test('the directory calls an agent tested only with a record, and names its sour
   }
 })
 
-test('production fails for an available client without usable evidence', () => {
+test('production fails for an available client without a command or the documentation behind it', () => {
   const root = copyOfSources(), out = join(root, 'out')
-  mkdirSync(join(root, 'reports/folder'), { recursive: true })
-  writeFileSync(join(root, 'reports/empty.md'), '')
-  for (const evidence of [null, '', 'reports/missing.md', 'reports/empty.md', 'reports/folder', 'package.json', 'reports/../package.json', '/etc/hostname']) {
-    editClient(root, 'codex', { status: 'available', evidence })
-    for (const env of [{}, { A2A_PUBLIC_MCP_URL: REAL }] as Record<string, string>[]) refuses(buildSite('production', out, env, root), out, /codex is marked available, but its evidence/)
+  for (const [change, message] of [[{ docs: '' }, /codex is marked available, but names no documentation/], [{ docs: 'http://x.test' }, /names no documentation/], [{ command: null }, /codex is available but has no command/], [{ status: 'connected' }, /codex has status "connected"/]] as const) {
+    editClient(root, 'codex', { status: 'available', docs: 'https://learn.chatgpt.com/docs/extend/mcp', command: 'x {endpoint}', ...change })
+    for (const env of [{}, { A2A_PUBLIC_MCP_URL: REAL }] as Record<string, string>[]) refuses(buildSite('production', out, env, root), out, message)
   }
-  editClient(root, 'codex', { status: 'connected' })
-  refuses(buildSite('production', out, {}, root), out, /codex has status "connected"/)
 })
 
 test('production fails for placeholder, local or unsafe endpoints', () => {
@@ -128,7 +127,7 @@ test('the Vercel command needs no packages and gives the same files as a local b
   const { A2A_PUBLIC_MCP_URL: _, ...env } = process.env
   const run = spawnSync(vercel.buildCommand, { cwd: root, env, shell: true, encoding: 'utf8' })
   assert.equal(run.status, 0, run.stderr)
-  assert.equal(buildSite('production', local).code, 0)
+  assert.equal(buildSite('production', local, { A2A_PUBLIC_MCP_URL: 'https://api.a2a.fun/mcp' }).code, 0)
   assert.deepEqual(tree(join(root, vercel.outputDirectory)), tree(local))
 })
 
@@ -187,7 +186,7 @@ test('no published page needs inline code or styles, and the policy forbids them
 })
 
 test('without a browser the page tests fail and say what to do, instead of passing with nothing checked', () => {
-  assert.throws(() => loadPlaywright(() => { throw new Error('Cannot find module') }), /not installed.*README\.md.*SKIP_BROWSER=1/)
+  assert.throws(() => loadPlaywright(() => { throw new Error('Cannot find module') }), /not installed.*CONTRIBUTING\.md.*SKIP_BROWSER=1/)
   const run = (skip: string) => spawnSync(process.execPath, ['--test', '--test-reporter=tap', join(ROOT, 'tests/clients/site.test.ts')], { cwd: ROOT, encoding: 'utf8', env: { PATH: process.env['PATH'], SKIP_BROWSER: skip } })
   const skipped = run('1'); assert.equal(skipped.status, 0); assert.match(skipped.stdout, /# SKIP SKIP_BROWSER=1/); assert.match(skipped.stdout, /^# pass 0$/m)
 })
