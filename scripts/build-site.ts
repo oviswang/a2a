@@ -70,7 +70,7 @@ const LISTED = ['tested', 'documented', 'bridge']
 const REFUSED = ['waiting', 'none']
 /** What a product mainly is for the person who uses it, by its maker's own description. Every one is a text `group-…`, and they are shown in this order. */
 const GROUPS = ['coding', 'personal', 'client', 'builder', 'business'], WAYS = ['command', 'inside', 'chat', 'file', 'settings']
-const THEN = ['opens', 'asks', 'run', 'type', 'press'] as const, NEEDS = ['paid', 'admin', 'us', 'adult', 'computer', 'node', 'mac', 'windows', 'android', 'self']
+const THEN = ['opens', 'asks', 'run', 'type', 'press'] as const, NEEDS = ['paid', 'admin', 'us', 'adult', 'google', 'history', 'english', 'computer', 'node', 'mac', 'windows', 'android', 'self']
 const listed = (a: Agent): boolean => LISTED.includes(a.state)
 const RUNS = 'reports/real-runs/'
 /** Whether a person is on record as having connected this agent the way we show. Our Companion is another way and proves nothing about this one. */

@@ -88,7 +88,7 @@ test('every setup is well formed, for all folders where the maker offers that, a
   // Our service accepts all that their makers let in, so nothing waits for us.
   assert.deepEqual(agents.filter(a => a.state === 'waiting'), [])
   assert.deepEqual([of('cursor').usual, of('cursor').then], [true, { asks: true }]); assert.ok(!front.includes('cursor'))
-  assert.deepEqual([of('gemini-app').then, of('gemini-app').needs], [{ press: 'Next' }, ['us', 'adult', 'computer']])
+  assert.deepEqual([of('gemini-app').then, of('gemini-app').needs], [{ press: 'Next' }, ['us', 'adult', 'google', 'history', 'english', 'computer']])
   assert.deepEqual([of('grok-bot').then, of('grok-bot').needs], [{ press: 'Authenticate' }, ['paid', 'computer']])
   assert.ok(agents.filter(a => a.state === 'none').length <= 40)
 })
