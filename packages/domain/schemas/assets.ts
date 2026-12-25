@@ -63,7 +63,7 @@ export const assetSchemas: Record<string, OpDoc> = {
   },
   suggest_assets: {
     output: obj({ cards: arr(obj({ ref, kind, title: str, why: arr(str), limits: describe(arr(str), 'Always show these together with the card.'), est_tokens: obj({ total: count, body: count }) })), budget_tokens: int, reduced_by_budget: describe(bool, 'true: something that fits was left out to stay within the budget.') },
-      { omitted: describe(arr(obj({ ref, title: str, est_tokens: describe(count, 'Of its body.') })), 'What was left out for length, at most three. Read one with get_version.'), known_task_kinds: describe(arr(str), 'Only when nothing fits: names of tasks that usable versions are filed under here, at most 20.'), in_progress: obj({ ref, blocked: describe(bool, 'true: stop using this version now.') }, { newer_version: newer, notice: str }) }),
+      { omitted: describe(arr(obj({ ref, title: str, est_tokens: describe(count, 'Of its body.') })), 'What was left out for length, at most three. Read one with get_version.'), known_task_kinds: describe(arr(str), 'Only when nothing fits: task categories in use here that you may see, most common first, at most 20 and short codes only. If yours is among them, the language, market or environment is what does not fit.'), in_progress: obj({ ref, blocked: describe(bool, 'true: stop using this version now.') }, { newer_version: newer, notice: str }) }),
     example: { input: { task_kind: 'subtitle_check', language: 'zh', explicit: true }, data: { cards: [{ ref: 'skill@2', kind: 'skill', title: SHOWN.title, why: ['适用于任务 subtitle_check', '语言符合 zh'], limits: ['仅限语言：zh', '尚未在当前环境验证'], est_tokens: { total: 220, body: 90 } }], budget_tokens: 1200, reduced_by_budget: false } },
   },
   check_workflow: {

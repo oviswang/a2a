@@ -49,9 +49,9 @@ export async function viewBinding(env: Env, userId: string, id: string) {
     const b = await tx.one('SELECT * FROM context_intents WHERE id=$1', [id])
     if (!b) return notFound()
     const org = await tx.one('SELECT name FROM orgs WHERE id=$1', [b['org_id']])
-    const conn = await tx.one('SELECT client_kind FROM connections WHERE id=$1', [b['connection_id']])
+    const conn = await tx.one('SELECT client_kind, auto_lookup_at FROM connections WHERE id=$1', [b['connection_id']])
     if (!org) return notFound()
-    return { id, org: org['name'] as string, client: conn?.['client_kind'] as string, status: b['status'] as string, expiresAt: b['expires_at'] as Date }
+    return { id, org: org['name'] as string, client: conn?.['client_kind'] as string, autoLookup: !!conn?.['auto_lookup_at'], status: b['status'] as string, expiresAt: b['expires_at'] as Date }
   })
 }
 

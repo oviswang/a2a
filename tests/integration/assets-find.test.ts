@@ -107,12 +107,13 @@ test('[C14] four usable versions over budget: at most three whole cards, fewer w
   assert.deepEqual([await log('asset.read'), await uses()], [1, 1])
 })
 
-test('suggestions need the org switch or an explicit request, and follow defaults, environment and conditions', async () => {
-  const w = await world(), zhou = await w.session('zhou', 'codex', 'studio')
+test('suggestions need the person\'s agreement and the org switch, or an explicit request, and follow defaults, environment and conditions', async () => {
+  const w = await world(), plain = await w.session('zhou', 'codex', 'studio'), zhou = await w.session('zhou', 'codex', 'studio', await w.connect('zhou', 'codex', { autoLookup: true }))
   const ask = async (more = {}) => (await zhou.call('suggest_assets', { task_kind: 'subtitle_check', explicit: true, ...more })).cards.map((c: any) => c.ref)
   await rejects(zhou.call('suggest_assets', { task_kind: 'subtitle_check' }), 'PRECONDITION')
   await w.sql(`UPDATE orgs SET auto_suggest=true WHERE id='studio'`)
   assert((await zhou.call('suggest_assets', { task_kind: 'subtitle_check' })).cards.length > 0)
+  await rejects(plain.call('suggest_assets', { task_kind: 'subtitle_check' }), 'PRECONDITION')
   assert.deepEqual([await ask({ market: 'other' }), await ask({ language: 'en' }), await ask({ task_kind: 'unknown' }), await ask({ purpose: 'resale' })], [[], [], [], []])
   await rejects(ask({ env_id: 'missing' }), 'NOT_FOUND')
 

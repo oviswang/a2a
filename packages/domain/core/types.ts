@@ -56,7 +56,7 @@ export interface Ctx {
   now: Date
   requestId: string
   user: { id: string; alias: string; email: string | null }
-  connection: { id: string; epoch: number; clientKind: ClientKind; mode: 'session' | 'single_org' }
+  connection: { id: string; epoch: number; clientKind: ClientKind; mode: 'session' | 'single_org'; /** When the person agreed that this client may look things up by itself. */ autoLookupAt: Date | null }
   /** Present iff the operation declared org scope. */
   org: OrgScope
   /** True only while running an input a person approved on the trusted page. */

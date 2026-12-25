@@ -100,6 +100,19 @@ test('all pages other than the previews are in English, and warn as clearly', as
   assert.match((await b.open(await authorize('', 'https://client.test/cb'))).text, /未命名客户端 \(a client that gives no name is listed like this\)/)
   for (const bad of ['/oauth/authorize?client_id=none', '/oauth/authorize?client_id=%00', '/oauth/authorize?response_mode=form_post']) assert.match(english(await b.open(bad)), /could not be completed/)
 
+  // Joining and creating on the same page, what automatic lookup sends, and one's own connections.
+  const asks = await (await w.session('mei', 'codex', 'studio')).confirmed('invite_member', { email: 'pat@demo.invalid', permissions: ['maintainer'] }); await w.person('pat')
+  const pat = await reader('pat'), first = await pat.open(await authorize('Claude Code', LOCAL))
+  for (const part of ['Accept the invitation and always use: Demo studio', 'Invited by: mei. Permissions: Member, Maintainer. The invitation expires: 27 Dec 2026, 16:00', 'you join this organization', 'Create a new organization and always use it', 'Name of the new organization', 'Members may let their agents look up the organization’s approved methods automatically', 'Look up this organization’s methods automatically while working', 'You agree once, and it lasts until you switch it off', 'Conversations, files and code. Before content goes to the organization, you still see it and confirm it every time.', 'Stop looking things up by yourself'])
+    assert.ok(english(first).replaceAll('&#39;', '’').includes(part), part)
+  for (const fields of [{ choice: 'new' }, { choice: 'none', org_name: 'Two answers' }, { choice: 'invite:missing' }] as Record<string, string>[]) assert.match(english(await pat.submit(first, { decision: 'approve', ...fields })), /Nothing was authorized, and no organization was joined or created\.<a href="[^"]+"> Choose again/)
+  await w.sql(`UPDATE invitations SET status='revoked' WHERE invitation_id=$1`, [asks.invitation_id]); assert.match(english(await pat.submit(first, { decision: 'approve', choice: `invite:${asks.invitation_id}` })), /This invitation was withdrawn/)
+  assert.match(english(await pat.open('/connections')), /No client is connected to your account now/); await pat.submit(first, { decision: 'approve', choice: 'new', org_name: 'Pat Org', auto_lookup: 'yes' })
+  assert.match(english(await pat.open('/connections')), /My connections.*Pat Org.*On \(agreed 24 Dec 2026, 16:00 \(UTC\+8, Singapore time\)\).*Switch automatic lookup off.*Disconnect.*What is not sent/s)
+  assert.match(english(await b.open('/connections')), /Chosen separately for each session.*Off<.*Switch automatic lookup on/s); english(await b.submit(await b.open('/connections'), { change: 'x' }))
+  await w.sql(`UPDATE connections SET auto_lookup_at=$1 WHERE user_id='user_lin'`, [w.clock]); const agreed = await w.connect('lin', 'other', { autoLookup: true }), ticket = (await agreed.call('select_org', { org_id: 'studio', challenge: 'A'.repeat(43) })).binding_id
+  assert.match(english(await b.open(`/bind/${ticket}`)), /You allowed this client to look things up automatically/)
+
   const lin = await w.connect('lin', 'other'), bind = async () => `/bind/${(await lin.call('select_org', { org_id: 'studio', challenge: 'A'.repeat(43) })).binding_id}`, one = await bind()
   const page = await b.open(one)
   for (const part of ['Let this session use this organization?', 'Another client', 'read the restricted assets that you may see, and run sensitive operations', 'If you did not just start this, refuse it.']) assert.ok(english(page).includes(part), part)
@@ -136,7 +149,8 @@ test('all pages other than the previews are in English, and warn as clearly', as
 })
 
 test('an error without a translation keeps its own words after the meaning of its code', () => {
-  assert.equal(problem('QUOTA', '每人最多创建 5 个组织，你已达到上限。'), 'A limit was reached. 每人最多创建 5 个组织，你已达到上限。')
+  assert.equal(problem('QUOTA', '组织的存储额度已用完，暂时不能新增内容。读取不受影响。'), 'A limit was reached. 组织的存储额度已用完，暂时不能新增内容。读取不受影响。')
+  assert.equal(problem('QUOTA', '每人最多创建 5 个组织，你已达到上限。'), 'Each person can create at most 5 organizations, and you have reached that limit.')
   assert.equal(problem('NOT_FOUND', 'constructor'), 'This was not found, or you do not have access to it. constructor')
 })
 
@@ -353,6 +367,7 @@ test('every refusal that these pages can show has an English one', () => {
   const missing: string[] = []
   const read = (file: string, only?: string[]) => { for (const [name, t] of source(file).defs) if (!only || only.includes(name)) for (let i = 0; i < t.length; i++) if (['fail', 'AppError', 'HttpError', 'refuse'].includes(t[i]!.text) && t[i + 1]?.text === '(') for (let j = i; j < end(t, i + 2, false); j++) if (/\p{Script=Han}/u.test(t[j]!.text) && HAN.test(problem('INVALID', t[j]!.text))) missing.push(t[j]!.text) }
   for (const f of ['login', 'web', 'oauth', 'respond', 'app']) read(`apps/service/${f}.ts`)
+  read('packages/domain/connect.ts'); read('packages/domain/ops/identity.ts', ['alreadyCreated', 'mayCreate', 'checkNewOrg', 'makeOrg', 'answerInvite', 'join', 'ownConnection', 'endConnection', 'stopLookup'])
   read('packages/domain/core/trusted.ts'); read('packages/domain/core/errors.ts'); read('packages/domain/downloads.ts'); read('packages/domain/receipts.ts', ['revealConnectorSecret', 'signingKey'])
   assert.deepEqual(missing, [])
   assert.doesNotMatch(problem('UNAVAILABLE', /OWNERS_ONLY = '([^']+)'/.exec(readFileSync(`${ROOT}packages/domain/core/execute.ts`, 'utf8'))![1]!), HAN)

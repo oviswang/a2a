@@ -17,7 +17,7 @@ export function readCookie(req: Request, name: string): string | undefined {
   return undefined
 }
 /** Only our own trusted pages may follow a login. */
-export const safeNext = (v: unknown): string => typeof v === 'string' && /^\/(consent|confirm|bind|exports|connectors)\/[\w-]{1,80}$/.test(v) ? v : '/signed-in'
+export const safeNext = (v: unknown): string => typeof v === 'string' && /^\/(connections|(consent|confirm|bind|exports|connectors)\/[\w-]{1,80})$/.test(v) ? v : '/signed-in'
 
 export function createLogin(env: Env, config: ServiceConfig) {
   const secure = config.appOrigin.startsWith('https:')

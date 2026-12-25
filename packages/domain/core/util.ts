@@ -26,3 +26,5 @@ export function parseRef(ref: string): { id: string; revision: number } | null {
   return m ? { id: m[1]!, revision: Number(m[2]) } : null
 }
 export const formatRef = (id: string, revision: number): string => `${id}@${revision}`
+/** The trusted page where a person sees, switches and ends their own client connections. */
+export const manageUrl = (env: { appOrigin: string }): string => `${env.appOrigin}/connections`

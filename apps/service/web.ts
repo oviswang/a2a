@@ -2,20 +2,23 @@
 import { readFileSync } from 'node:fs'
 import express, { type Request, type RequestHandler, type Response } from 'express'
 import type { Provider } from 'oidc-provider'
+import type { Row } from '#core/db.ts'
 import type { Env } from '#core/types.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
 import { safeEqual } from '#core/util.ts'
 import { decideBinding, decideConfirmation, listOwnOrgs, viewBinding, viewConfirmation, type Decision } from '#core/trusted.ts'
 import { getOp } from '#domain/registry.ts'
+import { changeConnection, newcomerChoices, viewConnections, type Choice } from '#domain/connect.ts'
+import { FOUNDER, LABEL } from '#ops/identity.ts'
 import { issueTicket, redeemDownload } from '#domain/downloads.ts'
 import { revealConnectorSecret } from '#domain/receipts.ts'
 import { isLoopback, type ServiceConfig } from './config.ts'
 import { CSS, describe, forPage, html, page, when, type Html } from './html.ts'
 import { inLang, langOf, languages, otherLanguage } from './language.ts'
 import { createLogin, DEV_PEOPLE, safeNext, type WebSession } from './login.ts'
-import { grantConnection, mayUseSessions, SESSION_SCOPE, UNNAMED, type Choice } from './oauth.ts'
+import { grantConnection, mayUseSessions, SESSION_SCOPE, UNNAMED } from './oauth.ts'
 import { HttpError, toAppError } from './respond.ts'
-import { problem, TITLES, type Lang } from './words.ts'
+import { problem, say, TITLES, type Lang } from './words.ts'
 
 export const CLIENT_NAMES: Record<string, string> = { claude_code: 'Claude Code', codex: 'Codex', muse: 'Muse', cursor: 'Cursor', chatgpt: 'ChatGPT', other: '其他客户端' }
 const clientName = (kind: string, lang: Lang): string => (lang === 'en' && kind === 'other' ? 'Another client' : CLIENT_NAMES[kind] ?? kind)
@@ -30,6 +33,15 @@ const NOT_DONE = { zh: '没有执行：这个请求已过期或已被拒绝。�
 const answered = (status: string, expiresAt: Date, now: Date, lang: Lang): string => (['confirmed', 'approved'].includes(status) && expiresAt <= now ? TOO_LATE : STATUS_TEXT[status]!)[lang]
 /** Someone who agreed too late must not read that they refused. */
 const outcome = (status: string, wanted: Decision, lang: Lang): string => (wanted === 'approve' && status === 'denied' ? NOT_DONE : STATUS_TEXT[status]!)[lang]
+
+/** What someone agrees to with automatic lookup, wherever they can switch it on. */
+const lookupFacts = (res: Response): Html => {
+  const t = inLang(res)
+  return html`<div class="facts"><dl><dt>${t('智能体会自己做', 'The agent does by itself')}</dt><dd>${t('开始一项工作时，在当时使用的组织里查一次有没有已批准的方法。真正用了某个方法后，登记这次采用。', 'When it starts a piece of work, it checks once whether the organization in use has an approved method for it. After it has really used one, it records that use.')}</dd>
+    <dt>${t('会发送', 'What is sent')}</dt><dd>${t('任务类别、语言、市场或环境。登记采用时，还有方法的版本、用途和一个简短的中性任务名。', 'The task category, language, market or environment. For a use, also the version of the method, the purpose and a short neutral task name.')}</dd>
+    <dt>${t('不会发送', 'What is not sent')}</dt><dd>${t('对话、文件和代码。要把内容提交给组织，仍然每次都由你先看过并确认。', 'Conversations, files and code. Before content goes to the organization, you still see it and confirm it every time.')}</dd>
+    <dt>${t('怎么关闭', 'How to switch it off')}</dt><dd>${t('随时可以在', 'At any time, on ')}<a href="/connections">${t('我的连接', 'My connections')}</a>${t('关闭，或对智能体说“不要再自动查找”，立即生效。组织的所有者也可以为整个组织关闭。', ', or by telling your agent “Stop looking things up by yourself”. It takes effect at once. An owner can also switch it off for the whole organization.')}</dd></dl></div>`
+}
 
 const icon = (name: string): Buffer => readFileSync(new URL(`./icons/${name}`, import.meta.url))
 const ICO = icon('favicon.ico'), PNG = icon('icon-512.png')
@@ -75,7 +87,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig): 
       <div class="facts"><dl><dt>${t('服务地址', 'Service address')}</dt><dd><code>${config.mcpResource}</code></dd></dl></div>
       <p>${t('把这个地址加到你的智能体，再按提示登录。需要你确认时，智能体会给你一个链接。', 'Add this address to your agent, then sign in when it asks you to. When something needs your confirmation, your agent gives you a link.')}</p>${me ? whoami(res, me) : html`<p><a href="/login">${t('登录', 'Sign in')}</a></p>`}`)
   })
-  r.get('/signed-in', signedIn(async (_req, res, me) => { const t = inLang(res); send(res, t('已登录', 'Signed in'), html`<p>${t('可以关闭此页面，回到你的智能体。', 'You can close this page and go back to your agent.')}</p>${whoami(res, me)}`) }))
+  r.get('/signed-in', signedIn(async (_req, res, me) => { const t = inLang(res); send(res, t('已登录', 'Signed in'), html`<p>${t('可以关闭此页面，回到你的智能体。', 'You can close this page and go back to your agent.')}</p><p><a href="/connections">${t('查看和管理我的连接', 'See and manage my connections')}</a></p>${whoami(res, me)}`) }))
 
   r.get('/login', async (req, res) => {
     const next = safeNext(req.query['next'])
@@ -102,9 +114,10 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig): 
   r.get('/consent/:uid', signedIn(async (req, res, me) => {
     const i = await interaction(req, res), client = await provider.Client.find(String(i.params['client_id']))
     if (!client) return notFound()
-    const orgs = await listOwnOrgs(env, me.userId), session = requestedScopes(i).has(SESSION_SCOPE) && mayUseSessions(client)
+    const orgs = await listOwnOrgs(env, me.userId), { invitations, mayCreate } = await newcomerChoices(env, me.userId), session = requestedScopes(i).has(SESSION_SCOPE) && mayUseSessions(client)
     const redirect = new URL(String(i.params['redirect_uri'])), name = client.clientName ?? ''
-    const t = inLang(res), option = (value: string, title: string, note: string, checked = false) => html`<label class="option"><input type="radio" name="choice" value="${value}" required${checked ? html` checked` : ''}> ${title}<small>${note}</small></label>`
+    const lang = langOf(res), t = inLang(res), fixed = t('只能访问这个组织。看不到受限资料，也不能执行敏感操作。', 'It can access only this organization. It cannot see restricted assets or run sensitive operations.')
+    const option = (value: string, title: string, note: string, checked = false) => html`<label class="option"><input type="radio" name="choice" value="${value}" required${checked ? html` checked` : ''}> ${title}<small>${note}</small></label>`
     send(res, t('允许这个客户端连接 A2A.FUN？', 'Allow this client to connect to A2A.FUN?'), html`
       <div class="facts"><dl><dt>${t('客户端自称', 'The client calls itself')}</dt><dd>${name}${name === UNNAMED && t('', ' (a client that gives no name is listed like this)')}</dd><dt>${t('授权后返回', 'After approval it returns to')}</dt><dd>${isLoopback(redirect.hostname) ? t(`本机（${redirect.host}）`, `This computer (${redirect.host})`) : redirect.host ? `${redirect.protocol}//${redirect.host}` : redirect.protocol}</dd></dl></div>
       <p>${t('名称由客户端自己填写。如果这不是你刚刚发起的连接，请拒绝。', 'The client chose this name itself. If you did not just start this connection, refuse it.')}</p>
@@ -112,9 +125,14 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig): 
       <p class="muted">${t('它不会得到你的登录密码，也不能使用其他客户端的授权。', 'It does not get your sign-in password, and it cannot use the authorization of other clients.')}</p>
       <form method="post">${csrf(me)}<fieldset><legend>${t('这个连接使用哪个组织', 'Which organization this connection uses')}</legend>
         ${session && option('session', t('每次会话单独选择', 'Choose separately for each session'), t('只在你自己刚刚从 A2A Companion 发起连接时选择。它能读取你有权看的受限资料，并执行敏感操作。每个会话绑定一个组织，绑定前会再次请你确认。', 'Choose this only if you yourself just started the connection from A2A Companion. It can read the restricted assets that you may see, and run sensitive operations. Each session is bound to one organization, and you are asked to confirm again before that.'))}
-        ${orgs.map((o) => option(`org:${o['id']}`, `${t('固定使用：', 'Always use: ')}${o['name']}`, t('只能访问这个组织。看不到受限资料，也不能执行敏感操作。', 'It can access only this organization. It cannot see restricted assets or run sensitive operations.')))}
-        ${option('none', t('暂不选择组织', 'No organization for now'), t('只能查看邀请和创建组织。', 'It can only see invitations and create organizations.'), !session && !orgs.length)}
-      </fieldset>${decide(res, t('同意连接', 'Allow connection'))}</form>${whoami(res, me)}`,
+        ${orgs.map((o) => option(`org:${o['id']}`, `${t('固定使用：', 'Always use: ')}${o['name']}`, fixed))}
+        ${invitations.map((i) => option(`invite:${i.invitation_id}`, t(`接受邀请并固定使用：${i.org_name}`, `Accept the invitation and always use: ${i.org_name}`), [t('邀请人：', 'Invited by: '), i.invited_by, t('。权限：', '. Permissions: '), i.permissions.map((p) => t(LABEL[p], say(LABEL[p]))).join(t('、', ', ')), t('。邀请到期：', '. The invitation expires: '), when(i.expires_at, lang), t('。同意连接后，你就加入这个组织。', '. When you allow the connection, you join this organization. '), fixed].join('')))}
+        ${mayCreate && html`${option('new', t('创建新组织并固定使用', 'Create a new organization and always use it'), fixed)}
+        <div class="facts"><p><input type="text" name="org_name" maxlength="120" autocomplete="off" aria-label="${t('新组织的名称', 'Name of the new organization')}" placeholder="${t('新组织的名称', 'Name of the new organization')}"></p>${describe(FOUNDER, '', lang)}</div>`}
+        ${option('none', t('暂不选择组织', 'No organization for now'), t('只能查看邀请和创建组织。', 'It can only see invitations and create organizations.'), !session && !orgs.length && !invitations.length && !mayCreate)}
+      </fieldset>
+      <h2>${t('自动查找（可选）', 'Automatic lookup (optional)')}</h2><label class="option"><input type="checkbox" name="auto_lookup" value="yes"> ${t('工作时自动查找这个组织的方法', 'Look up this organization\'s methods automatically while working')}<small>${t('只需同意一次，之后一直有效，直到你关闭。不勾选时，智能体只在你要求时查找。', 'You agree once, and it lasts until you switch it off. If you leave this unticked, the agent looks things up only when you ask.')}</small></label>${lookupFacts(res)}
+      ${decide(res, t('同意连接', 'Allow connection'))}</form>${whoami(res, me)}`,
       // Browsers apply form-action to the redirect that follows, so the client's own address must be listed.
       { formAction: redirect.protocol === 'https:' || (redirect.protocol === 'http:' && !redirect.hostname.startsWith('[')) ? redirect.origin : redirect.protocol })
   }))
@@ -122,12 +140,14 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig): 
     const i = await interaction(req, res)
     if (i.result) return res.redirect(303, i.returnTo)
     if (decision(req) === 'deny') return provider.interactionFinished(req, res, { error: 'access_denied', error_description: 'the person declined' }, { mergeWithLastSubmission: false })
-    const requested = requestedScopes(i), value = field(req, 'choice')
-    const choice: Choice = value === 'session' && requested.has(SESSION_SCOPE) ? { mode: 'session' } : value === 'none' ? { mode: 'single_org', org: null }
-      : value.startsWith('org:') ? { mode: 'single_org', org: value.slice(4) } : fail('INVALID', '请选择这个连接使用哪个组织。')
-    if (choice.mode === 'single_org' && choice.org && !(await listOwnOrgs(env, me.userId)).some((o) => o['id'] === choice.org)) return notFound()
-    const grantId = await grantConnection(env, provider, config, { uid: i.uid, userId: me.userId, clientId: String(i.params['client_id']), requested, choice })
-    if (!grantId) return fail('CONFLICT', '这次授权已经处理过，请回到客户端。')
+    // Nothing was done when this fails, so the person can choose again: the page then shows what is open now.
+    res.locals['back'] = html`<p>${inLang(res)('这次没有授权，也没有加入或创建组织。', 'Nothing was authorized, and no organization was joined or created.')}<a href="/consent/${i.uid}">${inLang(res)('重新选择', ' Choose again')}</a></p>`
+    const requested = requestedScopes(i), [, only, kind = only, id = ''] = /^(?:(session|none|new)|(org|invite):([\w-]{1,80}))$/.exec(field(req, 'choice')) ?? [], name = field(req, 'org_name')
+    const choice: Choice = kind === 'session' && requested.has(SESSION_SCOPE) ? { kind } : kind === 'none' ? { kind } : kind === 'new' ? { kind, name } : kind === 'org' || kind === 'invite' ? { kind, id } : fail('INVALID', '请选择这个连接使用哪个组织。')
+    // Someone who typed a name meant to create it. Which of the two they want is not ours to guess.
+    if (kind !== 'new' && name.trim()) return fail('INVALID', '你填写了新组织的名称，但选中的是另一项。请选择“创建新组织”，或者清空名称。')
+    const grantId = await grantConnection(env, provider, config, { uid: i.uid, userId: me.userId, clientId: String(i.params['client_id']), requested, choice, autoLookup: field(req, 'auto_lookup') === 'yes' })
+    if (!grantId) { delete res.locals['back']; return fail('CONFLICT', '这次授权已经处理过，请回到客户端。') }
     return provider.interactionFinished(req, res, { login: { accountId: me.userId, remember: false }, consent: { grantId } }, { mergeWithLastSubmission: false })
   }))
 
@@ -157,11 +177,32 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig): 
       <div class="facts"><dl><dt>${t('组织', 'Organization')}</dt><dd><strong>${b.org}</strong></dd><dt>${t('发起客户端', 'Requested by')}</dt><dd>${clientName(b.client, lang)}</dd><dt>${t('有效期至', 'Valid until')}</dt><dd>${when(b.expiresAt, lang)}</dd></dl></div>
       <p>${t('同意后，这个会话可以读取你有权看的受限资料，并执行敏感操作。', 'If you agree, this session can read the restricted assets that you may see, and run sensitive operations.')}</p>
       <p>${t('只影响发起请求的那一个会话。要换组织，请新开会话。如果这不是你刚刚发起的，请拒绝。', 'This affects only the one session that asked. To use another organization, open a new session. If you did not just start this, refuse it.')}</p>
+      ${b.autoLookup && html`<p>${t('你已允许这个客户端自动查找。这次会话里，它也会在这个组织查找已批准的方法。可以在', 'You allowed this client to look things up automatically. In this session it does so in this organization too. You can switch that off on ')}<a href="/connections">${t('我的连接', 'My connections')}</a>${t('关闭。', '.')}</p>`}
       <form method="post">${csrf(me)}${decide(res, t('同意使用', 'Agree'))}</form>${whoami(res, me)}`)
   }))
   r.post('/bind/:id', ...posted(async (req, res, me) => {
     const wanted = decision(req), { status } = await decideBinding(env, me.userId, String(req.params['id']), wanted)
     send(res, inLang(res)('选择组织', 'Choose an organization'), html`<p>${outcome(status, wanted, langOf(res))}</p>`)
+  }))
+
+  r.get('/connections', signedIn(async (_req, res, me) => {
+    const all = await viewConnections(env, me.userId), names = await Promise.all(all.map(async (c) => (await provider.Client.find(c['client_id']))?.clientName)), lang = langOf(res), t = inLang(res)
+    const row = (c: Row, name: string | undefined) => {
+      const session = c['mode'] === 'session', on = !!c['auto_lookup_at'], button = (change: string, text: string) => html`<button class="plain" name="change" value="${change}">${text}</button>`
+      return html`<div class="facts"><dl><dt>${t('客户端自称', 'The client calls itself')}</dt><dd><strong>${name && name !== UNNAMED ? name : clientName(c['client_kind'], lang)}</strong></dd>
+        <dt>${t('组织', 'Organization')}</dt><dd>${session ? t('每次会话单独选择', 'Chosen separately for each session') : c['org_name'] ?? (c['bound_org'] ? t('你已不在那个组织，这个连接不能再用', 'You are no longer in that organization, so this connection cannot be used') : t('没有选择组织', 'None'))}</dd>
+        <dt>${t('连接时间', 'Connected since')}</dt><dd>${when(c['created_at'], lang)}</dd>
+        <dt>${t('自动查找', 'Automatic lookup')}</dt><dd>${on ? t(`已开启（${when(c['auto_lookup_at'], lang)}同意）`, `On (agreed ${when(c['auto_lookup_at'], lang)})`) : t('已关闭', 'Off')}${on && c['auto_suggest'] === false && t('。组织目前关闭了自动查找，所以不会查找', '. The organization has switched automatic lookup off for now, so nothing is looked up')}</dd></dl>
+        <form method="post">${csrf(me)}<input type="hidden" name="connection" value="${c['id']}"><div class="actions">${on ? button('off', t('关闭自动查找', 'Switch automatic lookup off')) : (session || c['org_name']) && button('on', t('开启自动查找', 'Switch automatic lookup on'))}${button('disconnect', t('断开连接', 'Disconnect'))}</div></form></div>`
+    }
+    send(res, t('我的连接', 'My connections'), html`<p>${all.length ? t('这些客户端可以代表你使用 A2A.FUN。断开后，它要重新授权才能再用；你仍然是组织的成员。', 'These clients can use A2A.FUN on your behalf. After you disconnect one, it needs a new authorization; you remain a member of your organizations.') : t('现在没有客户端连接到你的账号。', 'No client is connected to your account now.')}</p>
+      ${all.map((c, n) => row(c, names[n]))}${!!all.length && html`<h2>${t('开启自动查找意味着什么', 'What it means to switch automatic lookup on')}</h2>${lookupFacts(res)}`}${whoami(res, me)}`)
+  }))
+  r.post('/connections', ...posted(async (req, res, me) => {
+    const change = field(req, 'change')
+    if (change !== 'on' && change !== 'off' && change !== 'disconnect') return fail('INVALID', '请选择要做什么。')
+    await changeConnection(env, me.userId, field(req, 'connection'), change)
+    res.redirect(303, '/connections')
   }))
 
   r.get('/exports/:id', signedIn(async (req, res, me) => {

@@ -29,7 +29,7 @@ async function authorize(env: Env, tx: Tx, p: Principal, op: Op, requestId: stri
   const base = {
     env, tx, now, requestId,
     user: { id: user['id'], alias: user['alias'], email: user['verified_email'] },
-    connection: { id: conn['id'], epoch: conn['epoch'], clientKind: conn['client_kind'], mode: conn['mode'] },
+    connection: { id: conn['id'], epoch: conn['epoch'], clientKind: conn['client_kind'], mode: conn['mode'], autoLookupAt: conn['auto_lookup_at'] },
   }
   if (op.scope === 'user') {
     await tx.setScope({ user: p.userId, email: user['verified_email'] })

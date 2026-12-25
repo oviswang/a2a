@@ -185,3 +185,18 @@ test('a database in use at 022 goes up to the newest version: every kind recorde
   const used = await readState(url)
   await migrate(url, 'down', later); assert.deepEqual(await readState(url), used); await migrate(url, 'up')
 })
+
+test('030 leaves automatic lookup off for every connection and organization that is there, and comes off again without touching them', async () => {
+  const url = await backup(), later = (await query(url, 'SELECT name FROM schema_migrations')).filter((r) => r.name >= '030').length
+  await migrate(url, 'down', later)
+  await query(url, `INSERT INTO connections(id,user_id,client_id,grant_id,client_kind,mode,bound_org,bound_membership_epoch,epoch,status) VALUES ('c-hosted','user_zhou','t','g1','other','single_org','studio',1,1,'active'), ('c-local','user_zhou','t','g2','claude_code','session',NULL,NULL,3,'active'), ('c-gone','user_lin','t','g3','codex','session',NULL,NULL,2,'revoked');
+    UPDATE orgs SET auto_suggest=true WHERE id='guild'`)
+  const state = () => query(url, `SELECT (SELECT json_agg(to_jsonb(c)-'auto_lookup_at' ORDER BY id) FROM connections c) AS connections, (SELECT json_agg(o ORDER BY id) FROM orgs o) AS orgs`)
+  const before = await state(); await migrate(url, 'up'); assert.deepEqual(await state(), before)
+  assert.deepEqual(await query(url, 'SELECT DISTINCT auto_lookup_at FROM connections'), [{ auto_lookup_at: null }])
+  // The lookup by grant returns the whole row, whatever columns it has by now.
+  assert.deepEqual(await query(url, `SELECT id, epoch, auto_lookup_at FROM find_connection_by_grant('g2')`), [{ id: 'c-local', epoch: 3, auto_lookup_at: null }])
+  await query(url, `UPDATE connections SET auto_lookup_at=now() WHERE id='c-hosted'`)
+  await migrate(url, 'down', later); assert.deepEqual(await state(), before); assert.equal((await query(url, `SELECT id FROM find_connection_by_grant('g2')`))[0].id, 'c-local')
+  await migrate(url, 'up'); assert.deepEqual(await query(url, 'SELECT DISTINCT auto_lookup_at FROM connections'), [{ auto_lookup_at: null }], 'nobody agreed again')
+})
