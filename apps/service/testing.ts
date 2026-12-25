@@ -22,15 +22,16 @@ let jwks: ServiceConfig['jwks'] | undefined
 /** A browser as the service sees one: cookies by path, manual redirects, forms submitted as rendered. */
 export class Browser {
   readonly origin: string
+  readonly #headers: Record<string, string>
   #jar = new Map<string, { value: string; path: string }>()
-  constructor(origin: string) { this.origin = origin }
+  constructor(origin: string, headers: Record<string, string> = {}) { this.origin = origin; this.#headers = headers }
   cookies(path: string): string { return [...this.#jar].filter(([, c]) => path === c.path || c.path === '/' || path.startsWith(c.path + '/')).map(([k, c]) => `${k.split('|')[0]}=${c.value}`).join('; ') }
 
   /** Follows redirects inside the service and stops at the first one that leaves it. */
   async open(url: string, init: { method?: string; body?: URLSearchParams; headers?: Record<string, string> } = {}): Promise<Page> {
     let target = new URL(url, this.origin), { method = 'GET', body } = init
     for (let hop = 0; hop < 12; hop++) {
-      const res = await fetch(target, { method, redirect: 'manual', ...(body ? { body } : {}), headers: { cookie: this.cookies(target.pathname), ...(method === 'POST' ? { origin: this.origin } : {}), ...init.headers } })
+      const res = await fetch(target, { method, redirect: 'manual', ...(body ? { body } : {}), headers: { cookie: this.cookies(target.pathname), ...(method === 'POST' ? { origin: this.origin } : {}), ...this.#headers, ...init.headers } })
       for (const line of res.headers.getSetCookie()) {
         const [pair = '', ...attrs] = line.split(/;\s*/), eq = pair.indexOf('='), path = attrs.find((a) => /^path=/i.test(a))?.slice(5) ?? '/'
         const gone = attrs.some((a) => /^expires=Thu, 01 Jan 1970/i.test(a)) || eq === pair.length - 1
@@ -70,17 +71,21 @@ export async function startTestService(world: { env: Env }, options: Partial<Ser
   // Prototype-linked, so a test that later replaces w.env.log or advances the clock is still seen here.
   const env: Env = Object.assign(Object.create(world.env), { appOrigin: origin, mcpResource: config.mcpResource })
   handler = ops ? createApp(env, config, ops) : createApp(env, config)
+  return { ...visitors(origin, config.mcpResource), config, env, close: async () => { server.closeAllConnections(); await new Promise((done) => server.close(done)) } }
+}
 
+/** Scripted people and their clients at a running service, over HTTP only. `extra` headers go with every request. */
+export function visitors(origin: string, resource = `${origin}/mcp`, extra: Record<string, string> = {}) {
   const browsers = new Map<string, Browser>()
   /** One browser per person, kept for the life of the service. */
-  const browser = (user: string) => { let b = browsers.get(user); if (!b) browsers.set(user, b = new Browser(origin)); return b }
+  const browser = (user: string) => { let b = browsers.get(user); if (!b) browsers.set(user, b = new Browser(origin, extra)); return b }
   const token = async (params: Record<string, string>, headers: Record<string, string> = {}) => {
-    const res = await fetch(`${origin}/oauth/token`, { method: 'POST', headers, body: new URLSearchParams(params) })
+    const res = await fetch(`${origin}/oauth/token`, { method: 'POST', headers: { ...extra, ...headers }, body: new URLSearchParams(params) })
     return { status: res.status, body: await res.json() as Record<string, any> }
   }
 
   const register = async (clientName: string, redirectUri = 'http://127.0.0.1:33418/callback'): Promise<string> => {
-    const res = await fetch(`${origin}/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: clientName, redirect_uris: [redirectUri], token_endpoint_auth_method: 'none' }) })
+    const res = await fetch(`${origin}/oauth/register`, { method: 'POST', headers: { ...extra, 'content-type': 'application/json' }, body: JSON.stringify({ client_name: clientName, redirect_uris: [redirectUri], token_endpoint_auth_method: 'none' }) })
     assert.equal(res.status, 201)
     return (await res.json() as { client_id: string }).client_id
   }
@@ -95,10 +100,10 @@ export async function startTestService(world: { env: Env }, options: Partial<Ser
   /** Registration, PKCE, sign-in, consent and code exchange, all over HTTP. */
   const authorize = async ({ user, clientName, scope = 'a2a', singleOrg, autoLookup }: AuthorizeInput): Promise<Tokens> => {
     const redirectUri = 'http://127.0.0.1:33418/callback', clientId = await register(clientName, redirectUri), verifier = randomBytes(32).toString('base64url'), state = randomBytes(8).toString('hex')
-    const url = `${origin}/oauth/authorize?${new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri, response_type: 'code', scope, state, resource: config.mcpResource, code_challenge_method: 'S256', code_challenge: createHash('sha256').update(verifier).digest('base64url') })}`
+    const url = `${origin}/oauth/authorize?${new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri, response_type: 'code', scope, state, resource, code_challenge_method: 'S256', code_challenge: createHash('sha256').update(verifier).digest('base64url') })}`
     const back = await consent(url, user, singleOrg ? `org:${singleOrg}` : scope.split(' ').includes('a2a:session') ? 'session' : 'none', 'approve', autoLookup ? { auto_lookup: 'yes' } : {})
     assert.equal(back.searchParams.get('state'), state)
-    const t = await token({ grant_type: 'authorization_code', client_id: clientId, code: back.searchParams.get('code') ?? '', redirect_uri: redirectUri, code_verifier: verifier, resource: config.mcpResource })
+    const t = await token({ grant_type: 'authorization_code', client_id: clientId, code: back.searchParams.get('code') ?? '', redirect_uri: redirectUri, code_verifier: verifier, resource })
     assert.equal(t.status, 200, JSON.stringify(t.body))
     return { accessToken: t.body['access_token'], refreshToken: t.body['refresh_token'], clientId }
   }
@@ -112,8 +117,17 @@ export async function startTestService(world: { env: Env }, options: Partial<Ser
   }
   /** One call through POST /v1/ops/:name. */
   const http = async (accessToken: string, op: string, body: Record<string, unknown> = {}, headers: Record<string, string> = {}) => {
-    const res = await fetch(`${origin}/v1/ops/${op}`, { method: 'POST', headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json', 'idempotency-key': randomBytes(12).toString('hex'), ...headers }, body: JSON.stringify(body) })
+    const res = await fetch(`${origin}/v1/ops/${op}`, { method: 'POST', headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json', 'idempotency-key': randomBytes(12).toString('hex'), ...extra, ...headers }, body: JSON.stringify(body) })
     return { status: res.status, headers: res.headers, body: await res.json() as Record<string, any> }
   }
-  return { origin, config, env, browser, register, consent, authorize, approvePage, token, http, close: async () => { server.closeAllConnections(); await new Promise((done) => server.close(done)) } }
+  return { origin, browser, register, consent, authorize, approvePage, token, http }
+}
+
+/** What the companion does for a client that may work in several organizations: the person approves one on the bind page, and the result goes into the a2a-context header. */
+export async function session(at: ReturnType<typeof visitors>, user: string, accessToken: string, org: string): Promise<string> {
+  const verifier = randomBytes(32).toString('base64url'), digest = (x: string) => createHash('sha256').update(x).digest('base64url')
+  const ask = async (op: string, input: Record<string, unknown>) => { const r = await at.http(accessToken, op, { input }); if (r.status !== 200) throw new Error(`${op}: ${r.status} ${r.body['code'] ?? ''}`); return r.body['data'] }
+  const { approve_url } = await ask('select_org', { org_id: org, challenge: digest(verifier) }), binding_id = new URL(approve_url).pathname.split('/').at(-1)!
+  await at.approvePage(user, approve_url); await ask('redeem_context', { binding_id, verifier })
+  return digest(`a2a-context:${binding_id}:${verifier}`)
 }

@@ -34,6 +34,7 @@ Settings are explained in [`.env.example`](.env.example).
 | `make acceptance` | Run the acceptance cases one by one |
 | `make verify-export` | Check a sample export with two independent programs |
 | `make backup-demo`, `make rollback-demo` | Rehearse restore and rollback on a temporary database |
+| `make load-test` | Measure one local instance held to the size of the hosted one, about 20 minutes, needs Linux and root |
 | `make site` | Build the website into `dist/site` |
 
 Tests also need `python3`, and Playwright with Chromium for the website: `npm install --no-save playwright && npx playwright install chromium`. To leave out the website pages on purpose, set `SKIP_BROWSER=1`; skipped tests never count as passed.

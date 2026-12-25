@@ -40,7 +40,8 @@ export class Db {
   readonly pool: pg.Pool; readonly #report: (e: Error) => void
   constructor(url: string, max = 10, onProblem: (code: string) => void = () => {}, waitMs = 20_000) {
     // No statement, forgotten transaction or full pool may hold a request for good: one slow caller would end up with every connection.
-    this.pool = new pg.Pool({ connectionString: url, max, connectionTimeoutMillis: waitMs, statement_timeout: 60_000, idle_in_transaction_session_timeout: 120_000 })
+    // Compiling a query pays off when it runs for many seconds. Ours are short and only look expensive to the planner: searching 5,100 versions took ten times as long with it.
+    this.pool = new pg.Pool({ connectionString: url, max, options: '-c jit=off', connectionTimeoutMillis: waitMs, statement_timeout: 60_000, idle_in_transaction_session_timeout: 120_000 })
     // Without listeners, one dropped idle connection (a database restart) would end the process.
     // A connection that breaks while in use still rejects the query that was running on it.
     this.#report = (e: Error) => onProblem(String((e as { code?: string }).code ?? 'ERROR').slice(0, 40))
@@ -56,8 +57,7 @@ export class Db {
     })
     let broken: Error | undefined
     try {
-      await client.query('BEGIN')
-      await client.query('SET LOCAL ROLE a2a_app')     // role and scope both end with the transaction
+      await client.query('BEGIN; SET LOCAL ROLE a2a_app')     // role and scope both end with the transaction
       const tx = new Tx(client)
       await tx.setScope(scope)
       const out = await fn(tx)

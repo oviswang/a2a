@@ -1,0 +1,27 @@
+/** The service as a process of its own on this machine, started as production starts it. For the load test and the rehearsals. */
+import { execFileSync, spawn } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { appendFileSync, readFileSync } from 'node:fs'
+import { createServer, type AddressInfo } from 'node:net'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+export const ROOT = fileURLToPath(new URL('..', import.meta.url))
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+export async function freePort(): Promise<number> { const s = createServer().listen(0, '127.0.0.1'); await new Promise((r) => s.on('listening', r)); const { port } = s.address() as AddressInfo; await new Promise((r) => s.close(r)); return port }
+
+/** What stays the same from one start to the next, as on Render: the address and the keys. `master` is the key connectors' secrets come from. */
+export const settings = (origin: string, folder: string, master = randomBytes(24).toString('hex')): Record<string, string> => ({
+  PORT: new URL(origin).port, APP_ORIGIN: origin, OBJECT_STORE: `file://${folder}/objects`, ORG_STORAGE_MB: '100', TRUST_PROXY_HOPS: '1', CONNECTOR_MASTER_KEY: master, COOKIE_KEYS: master,
+  OAUTH_JWKS: execFileSync(process.execPath, [join(ROOT, 'scripts/make-jwks.ts')], { encoding: 'utf8' }),
+  DEV_LOGIN: '1',      // the one difference from production: a stand-in for the sign-in, so no identity provider is asked
+})
+
+/** Starts the code in `code`, waits until it is ready, and returns how to stop it. `enter` is what a shell does before it becomes the service. */
+export async function runService(env: Record<string, string>, folder: string, code = ROOT, enter = ''): Promise<() => Promise<void>> {
+  const log = join(folder, 'service.log'), c = spawn('sh', ['-c', `${enter}exec "$0" apps/service/main.ts`, process.execPath], { cwd: code, stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: process.env['PATH'], ...env } })
+  for (const o of [c.stdout, c.stderr]) o.on('data', (d) => appendFileSync(log, d))
+  const stop = async () => { if (c.exitCode === null && c.signalCode === null) { c.kill('SIGTERM'); await new Promise((r) => c.on('exit', r)) } }
+  for (let i = 0; i < 600 && c.exitCode === null; i++) { try { if ((await fetch(`${env['APP_ORIGIN']}/readyz`)).ok) return stop } catch { /* not yet */ } await sleep(50) }
+  await stop(); throw new Error(`the service did not start: ${readFileSync(log, { encoding: 'utf8', flag: 'a+' }).slice(-500)}`)
+}

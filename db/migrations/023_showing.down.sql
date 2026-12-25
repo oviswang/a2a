@@ -5,6 +5,10 @@ DO $$ DECLARE o text; BEGIN
     PERFORM set_config('app.org', o, true);
     UPDATE asset_versions SET scope = 'restricted' WHERE org_id = o AND scope = 'callable';
     UPDATE submissions SET audience = 'restricted' WHERE org_id = o AND audience = 'callable';
+    -- The older rules look only at the license of the entry, not at the one the resource itself is under.
+    UPDATE asset_versions v SET status = 'suspended' FROM asset_details d JOIN licenses r ON r.org_id = d.org_id AND r.license_id = d.details->>'rights_ref'
+      WHERE v.org_id = o AND v.kind = 'resource' AND v.status <> 'suspended' AND d.org_id = o AND d.asset_id = v.asset_id AND d.revision = v.revision
+        AND (r.status <> 'active' OR r.valid_from > now() OR r.valid_until <= now());
   END LOOP;
   PERFORM set_config('app.org', '', true);
 END $$;

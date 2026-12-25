@@ -9,6 +9,7 @@
 #   bash scripts/operator.sh retry-jobs     queues what was given up again
 #   bash scripts/operator.sh test-alert     sends a test alert to the address you paste, before you give it to the service
 #   bash scripts/operator.sh reviews  only reads: which approvals rest on reviews that no longer count, as counts and references
+#   bash scripts/operator.sh rehearse-restore  copies the live database, restores the copy into a temporary one here, checks it and deletes both
 #   bash scripts/operator.sh claude starts Claude Code with the Companion, for exports and invitations; run it again to go on
 #   bash scripts/operator.sh down   (up, left, right, enter, esc) presses that key in it, from a second window
 #   bash scripts/operator.sh allow  shows in full what it wants to send, for you to decide, from a second window
@@ -44,6 +45,52 @@ hand_over() { # $1: file, $2: the variable it is for
   local said=""; until [ "$said" = ok ]; do read -rp "存好后输入 ok 再按回车，这里的文件会被删除：" said || break; done
 }
 
+# PostgreSQL of this major version or a newer one, server and tools, in front of whatever else there is.
+postgres_at_least() {
+  local newest; newest=$(ls /usr/lib/postgresql/*/bin/initdb 2>/dev/null | sort -V | tail -1 || true)
+  [ -n "$newest" ] && [ "$(cut -d/ -f5 <<<"$newest")" -ge "$1" ] && export PATH="$(dirname "$newest"):$PATH"
+}
+# From the system's own signed packages, else from the PostgreSQL project's, whose key comes with the system's. Cloud Shell forgets it later.
+install_postgres() {
+  local root=(); [ "$(id -u)" = 0 ] || root=(sudo); export DEBIAN_FRONTEND=noninteractive
+  echo "正在安装 PostgreSQL $1（官方软件包，约一分钟）……"
+  { "${root[@]}" apt-get update; "${root[@]}" apt-get install -y postgresql-common
+    # Only the programs: no server that starts by itself.
+    "${root[@]}" mkdir -p /etc/postgresql-common/createcluster.d; echo "create_main_cluster = false" | "${root[@]}" tee /etc/postgresql-common/createcluster.d/a2a.conf
+    apt-cache show "postgresql-$1" || "${root[@]}" /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+    "${root[@]}" apt-get install -y "postgresql-$1"; } >"$out/install.log" 2>&1 </dev/null || { tail -n 5 "$out/install.log"; return 1; }
+}
+# Stops the temporary server of a rehearsal and deletes it together with the copy.
+clear_rehearsal() { A2A_PG_DIR="$1/pg" bash scripts/pg-local.sh stop >/dev/null 2>&1 || true; rm -rf "$1"; }
+
+# Before anything is asked: whatever happens from here on, nothing of a rehearsal stays.
+prepare_rehearsal() {
+  # The copy holds everything in clear, so it is never in the home folder, which Cloud Shell keeps, and it goes however this ends.
+  job=""
+  trap 'trap "" INT TERM HUP
+    [ -z "$job" ] || { kill -- "-$job" 2>/dev/null; wait "$job" 2>/dev/null; } || true
+    if [ -n "$out" ]; then clear_rehearsal "$out"; if [ -e "$out" ]; then echo "✗ 没有删干净，请运行：rm -rf $out"; else echo "✓ 备份和临时数据库已删除"; fi; fi
+    echo "最后：回到 Render，把刚才加入的 IP 从数据库的网络访问设置里删掉。"' EXIT
+  trap 'echo; echo "✗ 演练被中断"; exit 130' INT TERM HUP
+  # Left by a rehearsal that was killed outright.
+  for left in /tmp/a2a-rehearsal.*; do [ ! -O "$left" ] || kill -0 "$(cat "$left/pid" 2>/dev/null)" 2>/dev/null || clear_rehearsal "$left"; done
+  echo "这个命令只读取生产数据库，不改动它。备份只放在这里的临时目录，结束后删除。"
+}
+# The connection string is there. Ends the script.
+rehearse() {
+  out=$(mktemp -d /tmp/a2a-rehearsal.XXXXXX); echo $$ > "$out/pid"; [ "$(id -u)" != 0 ] || chmod 711 "$out"      # root starts the server as another user
+  major=$(node scripts/rehearse-restore.ts version) || exit 1
+  postgres_at_least "$major" || { install_postgres "$major" && postgres_at_least "$major"; } || { echo "✗ PostgreSQL 没有装好，请把这个界面截图发给帮你部署的人。"; exit 1; }
+  A2A_PG_DIR="$out/pg"; A2A_PG_PASSWORD=$(node -p 'require("node:crypto").randomBytes(24).toString("hex")')
+  A2A_PG_PORT=$(node -e 'const s=require("node:net").createServer().listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})')
+  export A2A_PG_DIR A2A_PG_PASSWORD A2A_PG_PORT; bash scripts/pg-local.sh start >/dev/null
+  export REHEARSAL_DATABASE_URL="postgresql://postgres:$A2A_PG_PASSWORD@127.0.0.1:$A2A_PG_PORT/postgres"
+  echo "正在备份、恢复和核对……"; echo
+  # In a group of its own and waited for, so that an interruption is dealt with at once and nothing of it runs on.
+  setsid node scripts/rehearse-restore.ts run "$out" & job=$!
+  ok=0; wait "$job" || ok=$?; job=""; echo; exit "$ok"
+}
+
 case "${1:-}" in
   keys)
     out=$(mktemp -d -p "$HOME" a2a-key.XXXXXX); node scripts/make-jwks.ts > "$out/OAUTH_JWKS.txt"
@@ -52,7 +99,8 @@ case "${1:-}" in
     echo "粘贴接收告警的地址后按回车（屏幕上不会显示）："
     line=""; while [ -z "${line//[[:space:]]/}" ]; do read -rs line || { echo "没有收到地址，已停下。"; exit 1; }; done
     ALERT_WEBHOOK_URL="$line" NODE_NO_WARNINGS=1 node scripts/test-alert.ts ;;
-  db|upgrade|stop-writes|resume-writes|status|retry-jobs|reviews)
+  db|upgrade|rehearse-restore|stop-writes|resume-writes|status|retry-jobs|reviews)
+    [ "$1" != rehearse-restore ] || prepare_rehearsal
     # Already installed for this version: an emergency should not wait for it.
     # A linked node_modules belongs to another checkout, and npm ci would empty that one.
     [ -L node_modules ] || [ node_modules/.package-lock.json -nt package-lock.json ] || { echo "正在安装依赖……"; npm ci --ignore-scripts --no-audit --no-fund --loglevel=error >/dev/null; }
@@ -72,6 +120,7 @@ case "${1:-}" in
       console.log(u.href)') || url=""
     done; echo "已收到连接串。"
     export MIGRATE_DATABASE_URL="$url" NODE_NO_WARNINGS=1
+    [ "$1" != rehearse-restore ] || rehearse
     case "$1" in stop-writes|resume-writes|status|retry-jobs|reviews)
       if [ "$1" = reviews ]; then ask=(scripts/unsupported-approvals.ts); else ask=(scripts/service-control.ts "$1"); fi
       echo; done=0; node "${ask[@]}" || done=1
@@ -123,5 +172,5 @@ case "${1:-}" in
     # In tmux, so that a second window can press keys here and a closed browser does not end the session.
     command -v tmux >/dev/null || exec claude
     exec tmux -L a2a new-session -s claude claude \; set -g status off \; set -g escape-time 20 ;;
-  *) echo "用法：bash scripts/operator.sh keys、db、upgrade、stop-writes、resume-writes、status、retry-jobs、reviews、test-alert、claude、allow，或 up、down、left、right、enter、esc"; exit 2 ;;
+  *) echo "用法：bash scripts/operator.sh keys、db、upgrade、stop-writes、resume-writes、status、retry-jobs、reviews、rehearse-restore、test-alert、claude、allow，或 up、down、left、right、enter、esc"; exit 2 ;;
 esac

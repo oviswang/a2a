@@ -2,6 +2,7 @@
 import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { notFound } from '#core/errors.ts'
+import { parseRef } from '#core/util.ts'
 
 export interface AssetAccess { can_see: boolean; can_read: boolean; can_download: boolean; can_export: boolean; can_review: boolean; usable: boolean; reason: string | null
   /** A newer version of it was approved and then stopped. This one keeps working where it is in use, and is not offered in its place. */
@@ -73,11 +74,15 @@ export async function requiredClosure(ctx: Ctx, start: Node): Promise<{ availabl
   return { available: blocked.length === 0, assets, blocked }
 }
 
+/** Of these versions, as `id@revision`, the ones that need others at all. For the rest there is nothing to follow. */
+export async function needing(ctx: Ctx, assets: { id: string; revision: number }[]): Promise<Set<string>> {
+  const linked = assets.length ? await ctx.tx.rows(`SELECT i, r FROM unnest($1::text[],$2::int[]) AS n(i,r) WHERE EXISTS (SELECT 1 FROM links l WHERE l.org_id=app_org() AND l.src_type='asset' AND l.src_id=n.i AND l.src_rev=n.r AND l.requirement='required')`, [assets.map((a) => a.id), assets.map((a) => a.revision)]) : []
+  return new Set(linked.map((n) => `${n['i']}@${n['r']}`))
+}
 /** Of these versions, as `id@revision`, the ones that need something this person cannot use now. `usable` alone looks at one version by itself. */
 export async function lacking(ctx: Ctx, assets: { id: string; revision: number }[]): Promise<Set<string>> {
-  const linked = await ctx.tx.rows(`SELECT i, r FROM unnest($1::text[],$2::int[]) AS n(i,r) WHERE EXISTS (SELECT 1 FROM links l WHERE l.org_id=app_org() AND l.src_type='asset' AND l.src_id=n.i AND l.src_rev=n.r AND l.requirement='required')`, [assets.map((a) => a.id), assets.map((a) => a.revision)])
-  const out = new Set<string>()
-  for (const n of linked) if (!(await requiredClosure(ctx, { type: 'asset', id: n['i'], revision: n['r'] })).available) out.add(`${n['i']}@${n['r']}`)
+  const out = await needing(ctx, assets)
+  for (const ref of out) { const { id, revision } = parseRef(ref)!; if ((await requiredClosure(ctx, { type: 'asset', id, revision })).available) out.delete(ref) }
   return out
 }
 
@@ -91,6 +96,7 @@ export async function refusesPurpose(ctx: Ctx, assets: { id: string; revision: n
 
 /** The facts, standards and resources among these versions that have a newer one this person may use. What rests on them needs another look, and keeps working meanwhile. */
 export async function outdated(ctx: Ctx, assets: { id: string; revision: number }[]): Promise<{ ref: string; newer: string }[]> {
+  if (!assets.length) return []
   const rows = await ctx.tx.rows(
     `SELECT DISTINCT n.i, n.r, v.revision AS newer FROM unnest($4::text[],$5::int[]) AS n(i,r)
      JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=n.i AND v.revision>n.r AND v.kind IN ('knowledge','judgment','resource')

@@ -2,14 +2,13 @@ import type { Ctx, Op } from '#core/types.ts'
 import { defineOp } from '#core/types.ts'
 import type { Tx, Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
-import { canonical, newId, sha256, type Json } from '#core/util.ts'
+import { canonical, newId, type Json } from '#core/util.ts'
 import type { Job, JobHandler } from '#domain/worker.ts'
 import { unjudged } from '#domain/capabilities/graph.ts'
 import type { Node } from '#domain/access.ts'
 import { contentProblems, stopReason } from '#domain/exports/checks.ts'
 import { contentRows, loadNotes, loadVersions, planExport, type ExportScope, type Frozen } from '#domain/exports/plan.ts'
-import { packageFiles, tooLarge, zip } from '#domain/exports/build.ts'
-import { VerifyError, verifyExport } from '../../../tools/verify-export.mjs'
+import { pack } from '#domain/exports/pack.ts'
 
 const KINDS = ['knowledge', 'skill', 'workflow', 'judgment', 'success', 'failure', 'decision', 'outcome', 'resource', 'learning']
 const MAX_LIVE = 10
@@ -147,11 +146,9 @@ async function build({ env, tx, org, now, key: id }: Job): Promise<void> {
     env.log('export.content_blocked', { problems: problems.length })
     return
   }
-  const files = packageFiles(org, x['snapshot_at'], f, versions, rows)
-  if (tooLarge(files)) return stop('failed', 'too_large')
-  const body = await zip(files), digest = sha256(body)
-  // Last gate: the check the recipient will run must pass before the package exists anywhere.
-  try { verifyExport(body, org, { receipt: digest }) } catch (e) { if (!(e instanceof VerifyError)) throw e; return stop('failed', 'self_check_failed') }
+  const packed = await pack(org, x['snapshot_at'], f, versions, rows)
+  if ('failed' in packed) return stop('failed', packed.failed)
+  const { body, digest } = packed
 
   await env.objects.put(org, objectKey(id), body)
   const done = await tx.run(`UPDATE exports SET status='ready', object_key=$3, package_digest=$4, size_bytes=$5, finished_at=now() WHERE org_id=$1 AND export_id=$2 AND status='building'`, [org, id, objectKey(id), digest, body.length])
