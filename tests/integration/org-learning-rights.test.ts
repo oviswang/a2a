@@ -13,8 +13,8 @@ import type { Scope, Tx } from '#core/db.ts'
 import { AppError } from '#core/errors.ts'
 import { getOp } from '#domain/registry.ts'
 import { startTestService } from '#service/testing.ts'
-import { EVERYDAY } from '#service/tools.ts'
 import type { Session } from '../harness.ts'
+import { told, ways, type Got } from '../ways.ts'
 import { applicability, complete, judgeAll, LICENSE, share, submit, world } from './assets-fixtures.ts'
 
 const FINAL = false
@@ -208,22 +208,12 @@ const titleOf = (r: Row) => (r.name ? `${r.op}, ${r.name}` : r.op)
 const there = (r: Row) => (r.waits ? r.waits() : !!getOp(r.op))
 
 /* ---------- one call, and what came of it ---------- */
-interface Got { error: string | null; body: Obj }
-/** The whole answer without the number of the request, which is new each time. */
-const told = ({ request_id: _, ...body }: Obj): Obj => body
-async function mcp(token: string, name: string, args: Obj, handle?: string): Promise<Got> {
-  const res = await fetch(`${s.origin}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${token}`, ...(handle ? { 'a2a-context': handle } : {}) }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) })
-  const answer = await res.json() as Obj, body = answer['result']?.structuredContent ?? answer
-  return { error: answer['result'] && !answer['result'].isError ? null : body['code'] ?? 'BROKEN', body: told(body) }
-}
+const over = ways(s)
 const CALL: Record<Way, (p: Person, op: string, input: Obj) => Promise<Got>> = {
   domain: async (p, op, input) => { try { return { error: null, body: told(await p.inside.raw(op, input) as Obj) } } catch (e) { if (!(e instanceof AppError)) throw e; return { error: e.code, body: { code: e.code, message: e.message, ...(e.details ? { details: e.details } : {}) } } } },
-  http: async (p, op, input) => { const r = await s.http(p.token, op, { input }, { 'a2a-context': p.handle }); return { error: r.status === 200 ? null : r.body['code'], body: told(r.body) } },
-  mcp: (p, op, input) => mcp(p.token, op, { ...input, ...(getOp(op)!.write ? { idempotency_key: newSecret() } : {}) }, p.handle),
-  plain: (p, op, input) => {
-    const args = { ...input, ...(getOp(op)!.write ? { idempotency_key: newSecret() } : {}) }
-    return (EVERYDAY as readonly string[]).includes(op) ? mcp(p.plain, op, args) : mcp(p.plain, getOp(op)!.write ? 'run_change_tool' : 'run_read_tool', { tool: op, arguments_json: JSON.stringify(args) })
-  },
+  http: (p, op, input) => over.http(p.token, op, input, { handle: p.handle }),
+  mcp: (p, op, input) => over.mcp(p.token, op, input, { handle: p.handle }),
+  plain: (p, op, input) => over.plain(p.plain, op, input),
 }
 const WAYS = Object.keys(CALL) as Way[]
 
