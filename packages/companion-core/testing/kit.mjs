@@ -7,6 +7,8 @@ import readline from 'node:readline'
 import { spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
+import { Consent } from '../src/consent.mjs'
+import { State } from '../src/state.mjs'
 
 export const BIN = fileURLToPath(new URL('../bin/a2a-companion.mjs', import.meta.url))
 /** Point this at an older Node to test the bridge on it. */
@@ -97,7 +99,7 @@ export async function startStub(t, { fixedOrg = null } = {}) {
 }
 
 /** One client session. `answers` decides each dialog in order: true, false, or a function of its text. */
-export function openSession(t, { home, project, service, client = CLAUDE, session = randomBytes(8).toString('hex'), answers = [], dialogs = true, env = {} }) {
+export function openSession(t, { home, project, service, client = CLAUDE, session = randomBytes(8).toString('hex'), answers = [], dialogs = true, terminal = dialogs && client !== UNKNOWN, env = {} }) {
   const p = spawn(NODE, [BIN, 'mcp', '--client', client === CODEX ? 'codex' : client === CLAUDE ? 'claude_code' : 'other'], { cwd: project, stdio: 'pipe', env: {
     PATH: process.env.PATH, HOME: home, TMPDIR: home, A2A_COMPANION_HOME: home, A2A_NO_BROWSER: '1', ...(service ? { A2A_SERVICE_URL: `${service.origin}/mcp` } : {}), ...client.env,
     ...(client === CLAUDE ? { CLAUDE_CODE_SESSION_ID: session, CLAUDE_PROJECT_DIR: project } : {}), ...env } })
@@ -117,7 +119,16 @@ export function openSession(t, { home, project, service, client = CLAUDE, sessio
   let id = 0
   s.request = (method, params) => new Promise((ok) => { waiting.set(++id, ok); p.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n') })
   s.ready = s.request('initialize', { protocolVersion: client.protocolVersion, capabilities: dialogs ? { elicitation: { form: {} } } : {}, clientInfo: client.clientInfo })
-  s.raw = async (name, args = {}, thread = session) => { await s.ready; return (await s.request('tools/call', { name, arguments: args, ...(client === CODEX ? { _meta: { threadId: thread } } : {}) })).result }
+  const send = async (name, args, thread) => { await s.ready; return (await s.request('tools/call', { name, arguments: args, ...(client === CODEX ? { _meta: { threadId: thread } } : {}) })).result }
+  /** `answers` also decides what is too long for a dialog: the person reads it in their terminal, and the client repeats the call. */
+  s.raw = async (name, args = {}, thread = session) => {
+    const r = await send(name, args, thread), command = r?.structuredContent?.code === 'LOCAL_APPROVAL_REQUIRED' && terminal ? r.structuredContent.command : null
+    if (!command) return r
+    const consent = new Consent(new State(/--home "(.+)"/.exec(command)[1])), { code, text } = consent.pending(/allow (\w+)/.exec(command)[1]), a = s.answers.shift() ?? false
+    s.asked.push(text)
+    consent.answer(code, !!(typeof a === 'function' ? await a(text) : a))
+    return send(name, args, thread)
+  }
   s.call = async (...a) => { const r = (await s.raw(...a)).structuredContent; return r.data ?? r }
   s.tools = async () => { await s.ready; return (await s.request('tools/list', {})).result.tools }
   /** The person's part of signing in and choosing a space, on the service's own pages. */

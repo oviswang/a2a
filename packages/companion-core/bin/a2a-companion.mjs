@@ -10,7 +10,7 @@ const HELP = `用法：a2a-companion <命令> [--client claude_code|codex|other]
   hook                    供客户端事件调用，从标准输入读取一个事件
   check <名称>            运行登记过的检查，只记录是否通过
   login [程序路径]        在你自己的终端登录；浏览器在另一台设备（例如手机）上时用它
-  allow <代码> [--home <目录>]  在你自己的终端核对并决定一次请求
+  allow [代码] [--home <目录>]  在你自己的终端看完整内容并决定；不给代码则逐个显示等待中的请求
   status                  查看本机保存了什么
   pause | resume          暂停或恢复提醒和发送
   disable                 关闭当前项目的提醒并删除其记录
@@ -100,12 +100,16 @@ const commands = {
   async allow() {
     byPerson()
     const { Consent } = await import('../src/consent.mjs')
-    const all = (givenHome ? [new State(givenHome)] : states()).map((s) => new Consent(s)), consent = all.find((c) => c.pending(rest[0])), a = consent?.pending(rest[0])
-    if (!a) stop('没有这个待决定的请求，或它已过期。')
-    say(`\n${a.text}\n`)
-    const yes = await ask('输入“同意”才会允许，直接回车则拒绝：') === '同意'
-    consent.answer(a.code, yes)
-    say(yes ? '已允许一次。请回到你的智能体，重复刚才的操作。' : '已拒绝。没有发送任何内容。')
+    const all = (givenHome ? [new State(givenHome)] : states()).map((s) => new Consent(s))
+    const open = all.flatMap((consent) => (rest[0] === undefined ? consent.waiting() : [consent.pending(rest[0])]).filter(Boolean).map((a) => ({ consent, a })))
+    if (!open.length) stop('没有这个待决定的请求，或它已过期。')
+    for (const { consent, a } of open) {
+      say(`\n${a.text}\n`)
+      const yes = await ask('输入“同意”才会允许，直接回车则拒绝：') === '同意'
+      if (!consent.pending(a.code)) { say('这个请求已过期。没有发送任何内容。'); continue }
+      consent.answer(a.code, yes)
+      say(yes ? '已允许一次。请回到你的智能体，重复刚才的操作。' : '已拒绝。没有发送任何内容。')
+    }
   },
   async status() {
     for (const s of states()) say(`位置：${s.home}\n登录：${s.read('tokens') || s.read('tokens-single-org') ? '有' : '无'}\n启用提醒的项目：${Object.keys(s.read('projects', {})).length}\n草稿分区：${s.list('drafts').length}\n状态：${s.read('paused') ? '已暂停' : '正常'}`)

@@ -8,7 +8,7 @@ import { Workspace } from '../../packages/companion-core/src/workspace.mjs'
 import { emptySignals, observe, changed, takeCard, cardText, pick } from '../../packages/companion-core/src/signals.mjs'
 import { capabilitiesOf, identify, records, CAPABILITIES } from '../../packages/companion-core/src/capabilities.mjs'
 import { checkOutgoing, correctionDiff, canonical } from '../../packages/companion-core/src/checks.mjs'
-import { Consent, dialog, saidYes } from '../../packages/companion-core/src/consent.mjs'
+import { Consent, dialog, fitsDialog, saidYes } from '../../packages/companion-core/src/consent.mjs'
 import { scan, spellOut } from '../../packages/contracts/content-checks.mjs'
 import { Egress, Offline } from '../../packages/companion-core/src/egress.mjs'
 import { needs, inOrg } from '../../packages/companion-core/src/policy.mjs'
@@ -182,6 +182,10 @@ test('starting the bridge clears expired drafts, and questions nobody answered, 
   new Workspace(state).saveDraft('lin', 'studio', { digest: 'x', saved_at: Date.now() - 31 * 86_400_000 })
   new Bridge({ state, input: new PassThrough(), output: new PassThrough() })
   assert.deepEqual([state.list('approvals'), state.list('drafts')], [[open], []])
+})
+test('a dialog is used only for text it shows in full: three lines on a narrow terminal', () => {
+  assert.ok(fitsDialog('是否允许在「A2A 测试组织」：向这个组织提交你选定的内容？\n以后可以随时说“撤销 A2A 权限”。'))
+  assert.deepEqual(['a\nb\nc', 'a\nb\nc\nd', 'x'.repeat(120), 'x'.repeat(121), '字'.repeat(60), '字'.repeat(61), '\n\n\n'].map(fitsDialog), [true, false, true, false, true, false, false])
 })
 test('a dialog answer counts as yes only when yes was chosen', () => {
   assert.equal(dialog('codex', 'x').requestedSchema.properties.decision.enum[0], '不同意')

@@ -4,6 +4,7 @@
 #   bash scripts/operator.sh db     builds the tables and makes the service's DATABASE_URL
 #   bash scripts/operator.sh claude starts Claude Code with the Companion, for exports and invitations; run it again to go on
 #   bash scripts/operator.sh down   (up, left, right, enter, esc) presses that key in it, from a second window
+#   bash scripts/operator.sh allow  shows in full what it wants to send, for you to decide, from a second window
 # Results of the first two go to files only this user can read, never to the screen, and are deleted at the end. They are in the home
 # folder because Cloud Shell only offers downloads from there.
 set -euo pipefail
@@ -71,6 +72,9 @@ case "${1:-}" in
     # Show where that led, so that nobody has to guess whether a key counted, or press it twice.
     sleep 0.6; echo "已按下 $1。Claude Code 现在的画面："; echo
     tmux -L a2a capture-pane -p -t claude 2>/dev/null | grep -v '^[[:space:]]*$' | tail -n 16 || echo "（Claude Code 已退出）" ;;
+  allow)
+    # What Claude Code wants to send, in full, for the person to decide here.
+    exec node "$HOME/.a2a-companion/a2a-companion/companion/bin/a2a-companion.mjs" allow --client claude_code --home "$HOME/.claude/plugins/data/a2a-companion-a2a-fun" ;;
   claude)
     unset TMUX                                                     # Cloud Shell may already be inside one of its own
     # Still running, for example after the browser was closed: go back to it.
@@ -96,5 +100,5 @@ case "${1:-}" in
     # In tmux, so that a second window can press keys here and a closed browser does not end the session.
     command -v tmux >/dev/null || exec claude
     exec tmux -L a2a new-session -s claude claude \; set -g status off \; set -g escape-time 20 ;;
-  *) echo "用法：bash scripts/operator.sh keys、db、claude，或 up、down、left、right、enter、esc"; exit 2 ;;
+  *) echo "用法：bash scripts/operator.sh keys、db、claude、allow，或 up、down、left、right、enter、esc"; exit 2 ;;
 esac

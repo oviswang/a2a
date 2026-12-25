@@ -2,7 +2,7 @@
 
 方案：服务和数据库放在 Render 新加坡，导出包放在 Cloudflare R2，官网继续放在 Vercel。
 
-**还没有在真实的 Render、R2 或 Google 账号上执行过这份手册。** 本机验证过的是：服务用普通登录名启动、迁移、备份与恢复（`make backup-demo`）、回退（`make rollback-demo`）、替身对象存储和替身登录服务。标有“待核实”的地方，第一次执行时要实际确认并改写本文。
+**这份手册在真实的 Render、R2 和 Google 账号上执行过一次（2026-12-25），用于试运行。** 真实环境里没有做过备份恢复、回退和压力测试。本机验证过的是：服务用普通登录名启动、迁移、备份与恢复（`make backup-demo`）、回退（`make rollback-demo`）、替身对象存储和替身登录服务。标有“待核实”的地方，第一次执行时要实际确认并改写本文。
 
 ## 两个数据库登录名
 
@@ -24,9 +24,9 @@ bash scripts/operator.sh db       # 建表，得到服务用的 DATABASE_URL
 bash scripts/operator.sh claude   # 启动带个人端的 Claude Code，用来导出、邀请成员
 ```
 
-`claude` 只装验证过的 Claude Code 版本，都放在主目录里，断开后再运行同一条命令就能继续。A2A.FUN 同意授权后，手机会显示无法访问 `127.0.0.1`，这是正常的：把地址栏里的完整地址粘贴回命令行。信任文件夹和本机批准的画面要用方向键；手机键盘没有时，在 Cloud Shell 点 **+** 开第二个窗口，运行 `bash ~/a2a/scripts/operator.sh down`（还有 `up`、`left`、`right`、`enter`、`esc`），就会在 Claude Code 里按下那个键。窄屏上本机批准框会截断正文，所以分享内容请在 Claude 应用里用连接器完成。要清理时，说“删除 A2A 的所有本机内容”，再运行 `claude auth logout`，最后删掉 `~/.a2a-claude`、`~/.a2a-companion`、`~/a2a-work`。
+`claude` 只装验证过的 Claude Code 版本，都放在主目录里，断开后再运行同一条命令就能继续。A2A.FUN 同意授权后，手机会显示无法访问 `127.0.0.1`，这是正常的：把地址栏里的完整地址粘贴回命令行。信任文件夹和本机批准的画面要用方向键；手机键盘没有时，在 Cloud Shell 点 **+** 开第二个窗口，运行 `bash ~/a2a/scripts/operator.sh down`（还有 `up`、`left`、`right`、`enter`、`esc`），就会在 Claude Code 里按下那个键。要发送内容时，它会先停下来：在第二个窗口运行 `bash ~/a2a/scripts/operator.sh allow`，看完整内容，输入“同意”，再回去说“继续”。要清理时，说“删除 A2A 的所有本机内容”，再运行 `claude auth logout`，最后删掉 `~/.a2a-claude`、`~/.a2a-companion`、`~/a2a-work`。
 
-这条路在本机用真实的 Claude Code、替身模型和本机服务走通过；**还没有在真实的 Cloud Shell 和手机上走过**。
+2026-12-25 在真实的 Cloud Shell 和安卓手机上走通过：两次登录、选择组织、新建许可、接纳提案、导出、从 R2 下载，离线校验与回执一致。内容是虚构的，只有一个人参与。邀请成员没有在这条路上试过；`allow` 是这次之后改的，只在本机测过。
 
 `render.yaml` 里的数据库是试运行用的最小档，正式使用前在 Render 升级到 `0.5c-1g`。硬盘是 15 GB，按 GB 计费，只能加大不能缩小；快用满时要及时加大。
 
