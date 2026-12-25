@@ -3,10 +3,10 @@ import assert from 'node:assert/strict'
 import { MOST_TERMS, asked, fold, scores } from '#domain/assets/rank.ts'
 
 const texts = (...said: string[]) => asked(said).terms.map((t) => t.text)
-/** What `query` is worth for each document, as [title, body]; found the way the database does it. */
-function rank(said: string[], docs: [string, string][]): (number | null)[] {
+/** What `query` is worth for each document, as [title, body, search words]; found the way the database does it. */
+function rank(said: string[], docs: [string, string, string?][]): (number | null)[] {
   const q = asked(said), at = (body: string) => q.terms.flatMap((t, i) => (t.word ? new RegExp(`(?<![a-z0-9])${t.text.replace('.', '\\.')}`).test(fold(body)) : fold(body).includes(t.text)) ? [i] : [])
-  return scores(q, docs.map(([title, body]) => ({ head: at(title), body: at(body) })), docs.length)
+  return scores(q, docs.map(([title, body, words]) => ({ head: at(title), words: at(words ?? ''), body: at(body) })), docs.length)
 }
 
 test('accents, width, capitals and compatibility letters are one spelling', () => {
@@ -31,4 +31,20 @@ test('one weak word in common shows nothing, unless it is all that was asked for
   assert(rank(['检查太阳能板的清洗周期', '太阳能 检查'], docs).every((s) => s === null))
   assert.equal(rank(['检查'], docs).filter((s) => s !== null).length, 14)
   assert.deepEqual(rank(['停车场在哪里'], docs).filter((s) => s !== null), [])
+})
+test('with only a few methods, no word is called common: a new organization finds its first method by a good part of its name', () => {
+  const first: [string, string] = ['字幕时轴校验', '上一句没有消失，下一句已经出现，标出时间码重叠的两条字幕'], english: [string, string] = ['Caption timing check', 'Mark two captions that overlap in time']
+  for (const said of ['检查字幕时轴', '字幕时间码重叠', '时轴校验怎么做']) { const [s] = rank([said], [first]); assert(s !== null, said) }
+  for (const said of ['how to check caption overlap', 'captions overlapping']) { const [s] = rank([said], [english]); assert(s !== null, said) }
+  const [timing, font] = rank(['字幕时轴 检查'], [first, ['字幕导出格式', '导出字幕时用 srt'], ['字幕字体规范', '统一用思源黑体']]); assert(timing! > (font ?? 0))
+  assert.deepEqual(rank(['停车场在哪里', 'parking'], [first, english]), [null, null], 'still nothing for something else')
+})
+test('what every method says is found when nothing else was asked for', () => {
+  const all = Array.from({ length: 30 }, (_, i): [string, string] => [`方法 ${i}`, '字幕时间码重叠要标出']); assert(rank(['字幕重叠'], all).every((s) => s !== null))
+})
+test('words that a method carries to be found by never pass one that is called so', () => {
+  const others = Array.from({ length: 20 }, (_, i): [string, string] => [`设备领用登记 ${i}`, '登记姓名'])
+  for (const said of [['字幕时轴校验'], ['caption timing'], ['字幕时轴校验', '片尾名单核对']]) {
+    const [carries, called] = rank(said, [['我的方法', '', '字幕时轴校验 | 片尾名单核对 | caption timing check'], ['字幕时轴校验 caption timing check 片尾名单核对', ''], ...others]); assert(called! > carries!, said.join()); assert(carries! > 0)
+  }
 })

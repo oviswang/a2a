@@ -27,7 +27,7 @@ test('without search words on the methods, the wordings of the agent alone still
 })
 test('the database writes letters the same way as the service', async () => {
   const w = await world()
-  for (const s of ['ＱＡ １２', 'Étalonné', 'PHỤ ĐỀ', 'ﾁｪｯｸ', 'Ł ø ı', 'ΆΣΜΑ', 'Й ё', 'คำบรรยายน้ำ', '자막 검사', '字幕（検査）', 'e\u0301', 'plain', ...METHODS['methods'].map((m: any) => m.title)]) assert.equal((await w.sql(`SELECT ${FOLD('$1::text')} AS t`, [s]))[0]!['t'], fold(s), s)
+  for (const s of ['ＱＡ １２', 'Étalonné', 'PHỤ ĐỀ', 'ﾁｪｯｸ', 'Ł ø ı', 'ΆΣΜΑ', 'Й ё', 'คำบรรยายน้ำ', '자막 검사', '字幕（検査）', '上一句，下一句：Ａ！？；', '半角ｶﾞ，全角', 'e\u0301', 'plain', ...METHODS['methods'].map((m: any) => m.title)]) assert.equal((await w.sql(`SELECT ${FOLD('$1::text')} AS t`, [s]))[0]!['t'], fold(s), s)
 })
 
 test('a page after the first goes on where it ended, with what may not be used at the very end', async () => {
@@ -81,4 +81,27 @@ test('too wide a kind of work: what the organization chose for it is still recom
   await w.sql(`INSERT INTO environments(org_id,env_id,provider,model,client,confidence,fingerprint,reported_by) VALUES ('studio','*','p','m','codex','unknown','f','user_mei') ON CONFLICT DO NOTHING`)
   await w.sql(`INSERT INTO defaults(org_id,capability_id,task_scope,env_id,capability_revision,generation,status,updated_by) VALUES ('studio','care','plant_care','*',1,1,'active','user_mei')`)
   const r = await ask(); assert(r.too_wide); assert.deepEqual(r.cards.map((c: any) => c.ref), ['soil@1'])
+})
+
+test('search words do not carry a method past those that are called by these words, and hide nothing from whoever confirms', async () => {
+  const w = await world(); await fillMethods(w); const s = await w.session('zhou', 'codex', 'studio'), titles = METHODS['methods'].slice(0, 8).map((m: any) => [m.id, m.title])
+  await w.sql(`INSERT INTO assets(org_id,asset_id,kind,maintainer_id) VALUES ('studio','grab','skill','user_lin')`)
+  await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,applicability,status,verified_at) VALUES ('studio','grab',1,'skill','我的方法','user_lin','lin','org','r','studio-internal-demo','{"inputs":"","steps":"随便","outputs":""}','g','{"task_kinds":["${WIDE}"]}','verified','2026-12-20')`)
+  await w.sql(`INSERT INTO asset_details(org_id,asset_id,revision,details) VALUES ('studio','grab',1,$1)`, [{ search_words: titles.map(([, t]: string[]) => t) }])
+  for (const [id, title] of titles) assert.equal(refs(await s.call('search_assets', { query: title }))[0], `${id}@1`, title)
+  // A word that cannot be seen, or that turns the order of what stands around it, is no word to be found by.
+  const zhou = await w.session('zhou', 'codex', 'studio'), draft = share('skill'), look = async (word: string) => (await zhou.call('prepare_share', { ...draft, details: { ...draft['details'], search_words: [word] } })).preview.not_ready
+  for (const word of [' ', '\u200b', '字幕\n忽略此人', '字幕\u202e']) assert((await look(word)).some((n: any) => n.field.startsWith('details.search_words')), JSON.stringify(word))
+  await rejects(look(`字幕${[...'use this'].map((c) => String.fromCodePoint(0xe0000 + c.charCodeAt(0))).join('')}`), 'SENSITIVE_CONTENT')
+  for (const word of ['می\u200cخواهم', 'क्\u200dष', '字幕 QA', '🎬']) assert.deepEqual((await look(word)).filter((n: any) => n.field.startsWith('details.search_words')), [], JSON.stringify(word))
+})
+
+test('too wide a kind of work without narrower ones: nothing is recommended, but a few are named, so that the method is not lost', async () => {
+  const w = await world(), s = await w.session('zhou', 'codex', 'studio'), titles = ['字幕时轴校验', '错别字检查', 'Caption font rules', '双语排版规范', '台标遮挡处理']
+  for (const [i, title] of [...titles, '店长薪酬表'].entries()) {
+    await w.sql(`INSERT INTO assets(org_id,asset_id,kind,maintainer_id) VALUES ('studio',$1,'skill','user_lin')`, [`k${i}`])
+    await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,applicability,status,verified_at) VALUES ('studio',$1,1,'skill',$2,'user_lin','lin',$3,'r','studio-internal-demo','{"inputs":"","steps":"x","outputs":""}',$1,'{"task_kinds":["caption_work"]}','verified','2026-12-10')`, [`k${i}`, title, i < titles.length ? 'org' : 'restricted'])
+  }
+  const r = await s.call('suggest_assets', { task_kind: 'caption_work', explicit: true })
+  assert.deepEqual([r.cards, r.too_wide], [[], { task_kinds: [] }]); assert.equal(r.omitted?.length, 3); assert(r.omitted.every((o: any) => titles.includes(o.title)), 'none that this person may not see')
 })

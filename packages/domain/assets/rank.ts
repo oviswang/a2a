@@ -6,9 +6,9 @@
 
 /** One way to write the same letters: accents, width, capitals and compatibility forms do not matter. The same as FOLD. */
 export const fold = (s: string): string => s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').normalize('NFKC').replace(/[ĐđØøŁłı]/g, (c) => ({ Đ: 'D', đ: 'd', Ø: 'O', ø: 'o', Ł: 'L', ł: 'l', ı: 'i' })[c]!).toLowerCase()
-/** SQL. Texts without any such letter, most of them, take the short way. */
-export const FOLD = (x: string): string => `(SELECT folded(CASE WHEN t IS NFKC NORMALIZED AND t !~ '[\\u00C0-\\u045F\\u1E00-\\u1FFF]' THEN t
-  ELSE translate(normalize(regexp_replace(normalize(t,NFKD),'[\\u0300-\\u036f]','','g'),NFKC),'ĐđØøŁłı','DdOoLli') END) FROM (SELECT ${x} AS t OFFSET 0) f)`
+/** SQL. Texts without any such letter, most of them, take a short way: Chinese ones too, where only the wide punctuation has another form. */
+export const FOLD = (x: string): string => `(SELECT folded(coalesce(CASE WHEN t ~ '[\\u00C0-\\u045F\\u1E00-\\u1FFF]' THEN NULL WHEN t IS NFKC NORMALIZED THEN t ELSE (SELECT CASE WHEN p IS NFKC NORMALIZED THEN p END FROM (SELECT translate(t,'，：；！？（）',',:;!?()') AS p OFFSET 0) g) END,
+  translate(normalize(regexp_replace(normalize(t,NFKD),'[\\u0300-\\u036f]','','g'),NFKC),'ĐđØøŁłı','DdOoLli'))) FROM (SELECT ${x} AS t OFFSET 0) f)`
 
 /** Scripts that put no spaces between words are cut into overlapping pieces: pairs for Chinese, Japanese and Korean, threes for Thai and its neighbours. */
 export const PIECES: [RegExp, number][] = [[/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー々]+/gu, 2], [/[\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]+/gu, 3]]
@@ -74,35 +74,38 @@ export function asked(wordings: string[]): Asked {
 
 /** SQL: the numbers, from 0, of the terms that stand in `body`. Letters only count where a word begins; elsewhere nobody writes where that is. */
 export const FOUND = (body: string, texts: string, words: string): string => `ARRAY(SELECT (n-1)::int FROM unnest(${texts}::text[],${words}::bool[]) WITH ORDINALITY AS q(t,word,n)
-  WHERE strpos(${body},t)>0 AND (NOT word OR ${body} ~ ('(?<![a-z0-9\\u0370-\\u045f])'||replace(t,'.','\\.'))))`
+  WHERE strpos(${body},t)>0 AND (NOT word OR strpos(${body},' '||t)>0 OR ${body} ~ ('(?<![a-z0-9\\u0370-\\u045f])'||replace(t,'.','\\.'))))`
 
-export interface Hit { /** In the title, the search words or the name of the kind of work. */ head: number[]; body: number[] }
-/** A match in the body alone says less than one in what the method is called. */
-const BODY = 0.5
+export interface Hit { /** In the title or the name of the kind of work. */ head: number[]; /** In the search words. */ words?: number[]; body: number[] }
+/** A match in the body alone says less than one in what the method is called. The search words stand between: whoever puts the names of other methods there does not pass them. */
+const BODY = 0.5, WORDS = 0.8
 /** What a word is worth that nobody here uses: it may be the point of the question, or only a way of putting it. */
 const UNSEEN = 1
-/** The same for a piece that only joins two words that are used here, as the middle one of the three in 字幕检查. */
+/** The same for a piece that only joins two words that are used here, as the middle one of the three in 字幕检查. Never more than either of these. */
 const JOINT = 0.2
+/** With fewer methods than this nobody can say which words are common here: they count as if there were so many. */
+const FEW = 20
 
 /** What each hit is worth; null: too little to be shown. `all`: how many versions were looked through, matching or not. */
 export function scores(q: Asked, hits: Hit[], all: number): (number | null)[] {
-  const seen = q.terms.map(() => 0), sets = hits.map((h) => ({ head: new Set(h.head), any: new Set([...h.head, ...h.body]) }))
+  const seen = q.terms.map(() => 0), sets = hits.map((h) => ({ head: new Set(h.head), words: new Set(h.words), any: new Set([...h.head, ...h.words ?? [], ...h.body]) }))
   for (const s of sets) for (const t of s.any) seen[t]!++
-  const most = Math.log(1 + (all + 0.5) / 0.5)
+  const many = Math.max(all, FEW), used = (n: number) => Math.log(1 + (many - n + 0.5) / (n + 0.5)) / Math.log(1 + (many + 0.5) / 0.5)
   const common = seen.map((n) => all >= 10 && n > all / 2)
-  const worth = q.terms.map((t, i) => t.weight * (seen[i] ? Math.log(1 + (all - seen[i]! + 0.5) / (seen[i]! + 0.5)) / most : q.between.get(i)?.every((x) => seen[x]) ? JOINT : UNSEEN))
-  return sets.map(({ head, any }) => {
+  const worth = q.terms.map((t, i) => t.weight * (seen[i] ? used(seen[i]!) : q.between.get(i)?.every((x) => seen[x]) ? Math.min(JOINT, ...q.between.get(i)!.map((x) => used(seen[x]!))) : UNSEEN))
+  return sets.map(({ head, words, any }) => {
+    const where = (t: number) => (head.has(t) ? 1 : words.has(t) ? WORDS : BODY)
     let best = 0, shown = false
     const matched = new Set<number>()
     for (const [i, w] of q.wordings.entries()) {
       let asked = 0, got = 0, plain = 0, n = 0, telling = false
-      for (const t of w.terms) { asked += worth[t]!; if (any.has(t)) { matched.add(t); n++; telling ||= !common[t]; plain += worth[t]!; got += worth[t]! * (head.has(t) ? 1 : BODY) } }
+      for (const t of w.terms) { asked += worth[t]!; if (any.has(t)) { matched.add(t); n++; telling ||= !common[t]; plain += worth[t]!; got += worth[t]! * where(t) } }
       if (!n) continue
       const share = plain / asked, next = w.next.length ? w.next.filter((t) => any.has(t)).length / w.next.length : 0
       shown ||= (share >= SHARE && (telling || i === 0)) || (telling && n > 1 && plain >= ENOUGH)
       best = Math.max(best, (got / asked) ** 0.5 * (got / (got + 0.5)) * (1 + 0.25 * next))
     }
-    const sum = [...matched].reduce((x, t) => x + worth[t]! * (head.has(t) ? 1 : BODY), 0)
+    const sum = [...matched].reduce((x, t) => x + worth[t]! * where(t), 0)
     if (!shown && !(q.wordings.length > 1 && matched.size > 1 && sum >= ENOUGH && [...matched].some((t) => !common[t]))) return null
     return Math.round((best + 0.5 * sum / (sum + 2)) * 1e6) / 1e6
   })

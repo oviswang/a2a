@@ -37,8 +37,8 @@ export function estimateTokens(s: string): number {
 const SEARCH_TEXT = `folded(CASE WHEN a.can_read THEN v.title||' '||v.payload::text||' '||coalesce(CASE WHEN v.kind='workflow' AND NOT a.can_review AND v.author_id<>$1 AND d.details @? '$.ordered_steps[*].reveal_after' THEN d.details-'ordered_steps' ELSE d.details END::text,'') ELSE concat_ws(' ',v.title,v.payload->>'inputs',v.payload->>'outputs',d.details->>'input_schema',d.details->>'output_schema') END)`
 /** The same, joined to READABLE as `w.body`. OFFSET keeps the planner from writing it out again for every word looked for. */
 const WORDED = `CROSS JOIN LATERAL (SELECT ${SEARCH_TEXT} AS body OFFSET 0) w`
-/** For search_assets(). What a method is called: its title, the search words it carries and the kinds of work it is for. Whoever finds the version may read all of it. */
-const HEAD_TEXT = `v.title||' | '||coalesce((d.details->'search_words')::text,'')||' | '||translate(coalesce((v.applicability->'task_kinds')::text,''),'_.-','   ')`
+/** For search_assets(). What a method is called: its title and the kinds of work it is for; then the search words it carries. Whoever finds the version may read all of it. */
+const HEAD_TEXT = `v.title||' | '||translate(coalesce((v.applicability->'task_kinds')::text,''),'_.-','   ')`, OWN_WORDS = `(d.details->'search_words')::text`
 /** What it says, without the names of the fields, and closed where SEARCH_TEXT is. */
 const SAYS = (doc: string): string => `(SELECT string_agg(x#>>'{}',' | ') FROM jsonb_path_query(${doc},'strict $.** ? (@.type()=="string" || @.type()=="number")') x)`
 const BODY_TEXT = `CASE WHEN a.can_read THEN concat_ws(' | ',${SAYS('v.payload')},${SAYS(`CASE WHEN v.kind='workflow' AND NOT a.can_review AND v.author_id<>$1 AND d.details @? '$.ordered_steps[*].reveal_after' THEN d.details-'ordered_steps' ELSE d.details END`)},d.details->>'input_schema',d.details->>'output_schema')
@@ -159,9 +159,9 @@ const search = defineOp<Search, unknown>({
        words AS (
          SELECT v.asset_id, v.revision, a.nth, a.usable, a.good AND NOT $5 AS good, CASE WHEN a.good THEN 2 WHEN a.bad THEN 0 ELSE 1 END AS env, ($5 OR (a.usable AND (a.good OR a.bad IS NOT TRUE) AND NOT ${NEWER_STOPPED}))::int AS ok,
            ${['task_kinds', 'languages', 'markets'].map((k) => `coalesce((${HOLDS}->'${k}' ?| ${wanted(k)})::int,0)`).join('+')} AS fit, coalesce(v.verified_at,v.created_at)::text AS at,
-           CASE WHEN $10 THEN ${FOLD(HEAD_TEXT)} END AS head, CASE WHEN $10 THEN ${FOLD(BODY_TEXT)} END AS body FROM ${versionsOf('picked')} OFFSET 0)
-       SELECT * FROM (SELECT asset_id, revision, nth, usable, good, env, ok, fit, at, (count(*) OVER ())::int AS all, CASE WHEN $10 THEN ${FOUND('head', '$4', '$11')} END AS head, CASE WHEN $10 THEN ${FOUND('body', '$4', '$11')} END AS body FROM words) x
-       WHERE NOT $10 OR cardinality(head)+cardinality(body)>0 ORDER BY asset_id, good DESC NULLS LAST, nth`,
+           CASE WHEN $10 THEN ${FOLD(HEAD_TEXT)} END AS head, CASE WHEN $10 THEN ${FOLD(OWN_WORDS)} END AS words, CASE WHEN $10 THEN ${FOLD(BODY_TEXT)} END AS body FROM ${versionsOf('picked')} OFFSET 0)
+       SELECT * FROM (SELECT asset_id, revision, nth, usable, good, env, ok, fit, at, (count(*) OVER ())::int AS all, CASE WHEN $10 THEN ${FOUND('head', '$4', '$11')} END AS head, CASE WHEN $10 THEN ${FOUND('words', '$4', '$11')} END AS words, CASE WHEN $10 THEN ${FOUND('body', '$4', '$11')} END AS body FROM words) x
+       WHERE NOT $10 OR cardinality(head)+cardinality(words)+cardinality(body)>0 ORDER BY asset_id, good DESC NULLS LAST, nth`,
       [...accessParams(ctx), q.terms.map((t) => t.text), i.include_candidates === true, i.kinds ?? null, JSON.stringify({ task_kinds: tasks?.map(lower), languages: i.language && [lower(i.language)], markets: i.market && [lower(i.market)] }), ref?.id ?? null, ref?.revision ?? null, q.terms.length > 0, q.terms.map((t) => t.word), env.good, [...env.bad, ...env.overruled]])
     const worth = q.terms.length ? scores(q, seen as unknown as Hit[], seen[0]?.['all'] ?? 0) : seen.map(() => 0), one = new Map<string, Row>()
     seen.forEach((v, n) => { if (worth[n] !== null && !one.has(v['asset_id'])) one.set(v['asset_id'], q.terms.length ? { ...v, fit: 0, score: worth[n]! * (1 + v['fit'] / 10) } : { ...v, score: 0 }) })      // with words, conditions met by name only tip the balance: a weak match does not pass a good one that holds everywhere
@@ -319,7 +319,8 @@ const suggest = defineOp<Suggest, unknown>({
     // Too many different things under one name: any three would be a guess. What the organization chose or tried here is none.
     const doubted = await doubtful(ctx, rows.map(idOf), i.env_id ?? null), short = rows.length > MAX_CARDS ? await lacking(ctx, rows.map(idOf)) : new Set<string>()
     const wide = await tooWide(ctx, rows.filter((v) => !doubted.has(refOf(v)) && !short.has(refOf(v))), tasks), chosen: Row[] = []
-    if (wide) { for (const v of rows) { let picked = v['env_ok']; for (const ref of v['default_of']) picked ||= await stands(ref, i.env_id ?? null); if (picked) chosen.push(v) } rows = chosen }
+    if (wide) { for (const v of rows) { let picked = v['env_ok']; for (const ref of v['default_of']) picked ||= await stands(ref, i.env_id ?? null); if (picked) chosen.push(v) } if (wide.task_kinds.length) rows = chosen }
+    const apart = new Set(wide ? rows.filter((v) => !chosen.includes(v)) : [])      // no narrower name to ask with: these are named, not recommended
 
     const current = i.in_progress_ref === undefined ? undefined : await inProgress(ctx, i.in_progress_ref, i.env_id ?? null)
     const cards: Obj[] = [], omitted: Obj[] = [], linked = await needing(ctx, rows.map(idOf))
@@ -333,7 +334,7 @@ const suggest = defineOp<Suggest, unknown>({
       // One that needs nothing else was found usable above.
       const needs = linked.has(refOf(v)) ? await requiredClosure(ctx, { type: 'asset', ...idOf(v) }) : { available: true, assets: [idOf(v)] }
       if (!needs.available || (i.purpose !== undefined && await refusesPurpose(ctx, needs.assets, i.purpose))) continue
-      if (cards.length === MAX_CARDS) { name(); continue }
+      if (cards.length === MAX_CARDS || apart.has(v)) { name(); continue }
       if (body >= left) { drop(); continue }                // too long whatever the card says
       // A capability that cannot be used now, or failed since, is not named: it would read as advice to use it.
       const here = i.env_id ?? null, reviewedIn: [string, string | null][] = v['reviewed_in'] ?? []
