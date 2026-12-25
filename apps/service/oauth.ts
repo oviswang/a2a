@@ -4,7 +4,7 @@ import type { Request, RequestHandler } from 'express'
 import express from 'express'
 import type { ClientKind, Env, Principal } from '#core/types.ts'
 import { fail } from '#core/errors.ts'
-import { newId, sha256 } from '#core/util.ts'
+import { newId, safeEqual, sha256 } from '#core/util.ts'
 import { isLoopback, type ServiceConfig } from './config.ts'
 import { html, page } from './html.ts'
 import { inLang, langOf, otherLanguage } from './language.ts'
@@ -19,6 +19,8 @@ export const SESSION_SCOPE = 'a2a:session'
  * restricted content and sensitive operations. Another program on the person's own machine could still pose as it.
  */
 export const mayUseSessions = (client: { redirectUris?: readonly string[] | undefined }): boolean => !!client.redirectUris?.length && client.redirectUris.every((u) => { const p = URL.parse(u); return p?.protocol === 'http:' && isLoopback(p.hostname) })
+/** How a client may prove itself at the token and revocation endpoints. Whatever it uses, PKCE is required as well. */
+const CLIENT_AUTH = ['none', 'client_secret_basic', 'client_secret_post'] as const
 const DAY = 86_400, GRANT_SECONDS = 180 * DAY
 
 export function createProvider(env: Env, config: ServiceConfig): Provider {
@@ -31,10 +33,10 @@ export function createProvider(env: Env, config: ServiceConfig): Provider {
   const provider = new Provider(config.appOrigin, {
     adapter: oauthAdapter(env.db),
     jwks: config.jwks as unknown as NonNullable<Configuration['jwks']>,
-    clientAuthMethods: ['none'],
+    clientAuthMethods: [...CLIENT_AUTH],
     clientDefaults: { grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' },
     responseTypes: ['code'],
-    // The second barrier behind publicClient(): holds however a registration got here, and nothing a client names is ever fetched.
+    // The second barrier behind clientMetadata(): holds however a registration got here, and nothing a client names is ever fetched.
     extraClientMetadata: { properties: ['redirect_uris'], validator: (_ctx, _key, uris) => { callbacks(uris) } },
     fetch: () => Promise.reject(new Error('outbound requests are off')),
     scopes: ['openid', 'offline_access', SCOPE, SESSION_SCOPE],
@@ -73,7 +75,9 @@ export function createProvider(env: Env, config: ServiceConfig): Provider {
       },
     },
   })
-  provider.use(async (ctx, next) => { await next(); if (ctx.oidc?.route === 'discovery') Object.assign(ctx.body as object, { response_modes_supported: RESPONSE_MODES }) })
+  provider.use(async (ctx, next) => { await next(); if (ctx.oidc?.route === 'discovery') Object.assign(ctx.body as object, { response_modes_supported: RESPONSE_MODES, revocation_endpoint_auth_methods_supported: CLIENT_AUTH }) })
+  // The store keeps only a hash of the secret, see oauth-store.ts.
+  provider.Client.prototype.compareClientSecret = function (given) { return safeEqual(this.clientSecret ?? '', sha256(given)) }
   provider.proxy = true       // app.ts replaces the forwarding headers with the configured origin first
   provider.on('server_error', (_ctx, e) => env.log('oauth.server_error', { name: e.name }))
   return provider
@@ -93,7 +97,7 @@ export function oauthRoutes(provider: Provider): RequestHandler[] {
   const callback = provider.callback()
   const json = express.json({ limit: '16kb' })
   return [
-    (req, res, next) => { if (req.method === 'POST' && req.path === '/oauth/register') json(req, res, (e) => { if (e) return next(e); try { req.body = publicClient(req.body); next() } catch (x) { sendOAuthError(res, x) } }); else next() },
+    (req, res, next) => { if (req.method === 'POST' && req.path === '/oauth/register') json(req, res, (e) => { if (e) return next(e); try { req.body = clientMetadata(req.body); next() } catch (x) { sendOAuthError(res, x) } }); else next() },
     (req, res, next) => {
       if (!OAUTH_PATH.test(req.path)) return next()
       const refuse = (status: number, code: string) => { res.status(status).type('html').send(failed(res, req, code)) }
@@ -113,7 +117,7 @@ export function oauthRoutes(provider: Provider): RequestHandler[] {
 }
 
 function sendOAuthError(res: Parameters<RequestHandler>[1], e: unknown) {
-  res.status(400).json({ error: e instanceof errors.OIDCProviderError ? e.error : 'invalid_client_metadata', error_description: 'redirect_uris must be https, loopback http, or a private-use scheme' })
+  res.status(400).json({ error: e instanceof errors.OIDCProviderError ? e.error : 'invalid_client_metadata', error_description: e instanceof errors.InvalidClientMetadata ? e.error_description : 'redirect_uris must be https, loopback http, or a private-use scheme' })
 }
 
 /** Where a client may be called back. Throws for anything that would send a code over plain http to another machine. */
@@ -127,14 +131,18 @@ function callbacks(uris: unknown): URL[] {
 }
 /** Stored when a client gives no name. A client may also choose it, so the consent page explains it instead of translating it. */
 export const UNNAMED = '未命名客户端'
-/** Only public clients, and only the metadata we use. */
-function publicClient(body: unknown): Record<string, unknown> {
+/** Only the metadata we use. The answer to a registration states what was kept, as RFC 7591 asks. */
+function clientMetadata(body: unknown): Record<string, unknown> {
   const b = (body ?? {}) as Record<string, unknown>, uris = b['redirect_uris']
   // Half a surrogate pair cannot be stored, so none is accepted and shortening never makes one.
   const name = typeof b['client_name'] === 'string' ? [...b['client_name'].replace(/[\p{Cc}\p{Cs}]/gu, ' ').trim()].slice(0, 80).join('') : ''
+  // Silence means client_secret_basic in RFC 7591, but a server may choose, and it says so in its answer. We choose public: most MCP
+  // clients run on the person's own machine, where a secret proves nothing. Anything we cannot check is refused, never weakened.
+  const method = CLIENT_AUTH.find((m) => m === (b['token_endpoint_auth_method'] ?? 'none'))
+  if (!method) throw new errors.InvalidClientMetadata(`token_endpoint_auth_method must be one of ${CLIENT_AUTH.join(', ')}`)
   const native = callbacks(uris).every((u) => u.protocol !== 'https:')       // native: any port on loopback (RFC 8252)
   return {
-    redirect_uris: uris, application_type: native ? 'native' : 'web', token_endpoint_auth_method: 'none',
+    redirect_uris: uris, application_type: native ? 'native' : 'web', token_endpoint_auth_method: method,
     client_name: name || UNNAMED,
     grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'],
   }

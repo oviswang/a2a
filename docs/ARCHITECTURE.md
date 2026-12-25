@@ -20,7 +20,9 @@ trusted pages (login, consent, confirm) ── browser session ── core/trust
    local adapter holds (`session` mode) or from the org picked on the consent page (`single_org`
    mode, `ctx.org.trusted === false`: no restricted content, no sensitive writes). Only a client whose
    every callback is loopback http may ask for `session` mode. That keeps hosted clients out; it does not
-   stop a malicious program on the person's own machine from posing as the Companion.
+   stop a malicious program on the person's own machine from posing as the Companion. Clients register themselves
+   and are public unless they ask for a secret (`client_secret_basic`, `client_secret_post`). PKCE is required either
+   way, a secret brings no extra rights, and the database keeps only its hash.
 3. **Row level security is the second check.** The runtime role is `a2a_app`. Still filter in SQL;
    filter by permission before ranking, counting or paging.
 4. **`packages/domain/access.ts` answers "may they use this version now".** Do not re-implement it, do
