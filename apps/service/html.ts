@@ -125,7 +125,9 @@ export function inParts(action: string, shown: unknown): { main: unknown; techni
   const pick = (yes: boolean) => Object.fromEntries(Object.entries(details).filter(([k]) => NOTATION.includes(k) === yes)), notation = pick(true)
   if (!Object.keys(notation).length) return { main: shown, technical: null, open: false }
   const words = (v: unknown): string[] => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? [...(Array.isArray(v) ? [] : Object.keys(v)), ...Object.values(v).flatMap(words)] : [])
-  return { main: { ...all, details: pick(false) }, technical: notation, open: JSON.stringify(notation).length > 300 || words(notation).some((s) => s.length > 40) }
+  // The number of the license stands beside its name and terms already.
+  const { license_id, ...main } = all
+  return { main: { ...(typeof all['license'] === 'object' ? main : all), details: pick(false) }, technical: notation, open: JSON.stringify(notation).length > 300 || words(notation).some((s) => s.length > 40) }
 }
 /** What somebody can do in an organization that has nothing yet. */
 export const firstMethod = (lang: Lang): Html => html`<p>${lang === 'en' ? 'Give your agent a SKILL.md or guide you already have, and say “share this with my organization”.' : '把你已经写好的一份 SKILL.md 或操作说明交给智能体，对它说“共享给组织”。'}</p>`
@@ -223,7 +225,7 @@ button.plain,a.plain{background:transparent;color:var(--paper);border-color:var(
 button.link{border:0;background:none;color:var(--lime);padding:0 8px;font-weight:400;text-decoration:underline}
 :focus-visible{outline:3px solid var(--lime);outline-offset:3px}
 label.field{display:block;margin:0 0 18px;font-weight:600}label.field small{display:block;font-weight:400;color:var(--soft)}label.field :is(input,select,textarea){display:block;margin:6px 0;font-weight:400}textarea{resize:vertical}
-.row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}h3{font-size:16px;margin:20px 0 8px}section{margin:0 0 28px}
+.row{display:grid;grid-template-columns:repeat(3,minmax(min-content,1fr));gap:8px}.row label.option{padding:11px 8px 11px 32px;overflow-wrap:normal}h3{font-size:16px;margin:20px 0 8px}section{margin:0 0 28px}
 a.go{display:block;border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:0 0 10px;color:inherit;text-decoration:none;overflow-wrap:anywhere}a.go strong{display:block;color:var(--lime)}a.go small{color:var(--soft);font-size:14px}
 .links{display:flex;flex-wrap:wrap;gap:0 24px;margin-top:28px}.links a,.lang{display:inline-block;padding:9px 0;min-height:44px}
 /* One press marks all of it, so that nobody has to find where it begins and ends. */

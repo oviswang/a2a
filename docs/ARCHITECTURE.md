@@ -84,8 +84,11 @@ the person's own pages (/do) ───────────── browser ses
     membership check at the end. The form carries a digest of all that was shown and a key for one use: if anything changed, nothing
     happens and the new content is shown. Organizations and references are in the path, what a person writes never is. Nothing under
     `ops/` may import `act.ts`. Who still has to check a version does not see its author, nor whether others have checked it,
-    until they ask to approve without a check of their own; then the page says what `approve_version` says. The check and the
-    approval are separate parts of `/do/version`, so that one button can later cover both.
+    until they ask to approve without a check of their own; then the page says what `approve_version` says. A maintainer who
+    still has to check may do both with one button (`checkAndApprove`): `record_review`, then `approve_version`, in one
+    transaction and with their two lines in the ledger. What the page can say beforehand stops both. If what others said
+    stands in the way, the check is kept as given and the approval waits: refusing the whole step would tell that somebody
+    objected while the person could still change their mind. The page says so, in the same words for every version.
 
 ## Connecting
 
@@ -126,10 +129,16 @@ the person's own pages (/do) ───────────── browser ses
   on it but no veto. An asset or a recommendation past its `revalidate_at` needs a new review.
 - A pass also needs a judgment that qualifies: approved once, not withdrawn and meant for the task, language and market.
   Withdrawn is: it or something it requires was suspended, vetoed, has an open critical issue or a license that was
-  revoked or closed for reading, or its own license no longer allows internal review. `rubric_faults` (migration 036)
-  is the only place that says so, for approvals, recommendations, search, suggestions, exports and `list_due_reviews`
+  revoked or closed for reading, or its own license no longer allows internal review. `rubric_faults` (migrations
+  036 and 043) is the only place that says so, for approvals, recommendations, search, suggestions, exports and `list_due_reviews`
   alike. It is asked once for all reviews at hand, never per row. Objections and vetoes never fall away this way, and a
   ruling for a pass falls with that pass. A first judgment may be measured by its own text.
+- One standard is no asset: `a2a:general-review@1` (`capabilities/standard.ts`), which the service provides so that a first
+  method needs one item and two people, its author and an independent maintainer. It measures single assets only, never a
+  judgment, capability or delivery, and only while no judgment was ever approved for that kind of work; one that was stopped
+  counts too, or stopping it would be a way around it. Every point is recorded, unchecked ones as `not_run`; a pass needs
+  points 3 and 4 and a real example, and a broken point 4 is a veto. All else holds as for any review, `must_pass` included.
+  Whatever rests on it says so (`checked_by`), and exports carry its text. Change the text only under a new number.
 - What voids nothing: a newer version of the judgment, a date it reached, or that its own reviews have to be done
   again (or correcting a rule would stop all that was ever measured by it). Maintainers see `rubric_changed`. Recording a
   new review is stricter (`requireRubric`): the judgment must be usable today, and nothing search warns about.
@@ -177,4 +186,5 @@ only a verified event counts against its connector. `org_usage` holds requests p
 `A2A-Expected-Org` is sent by a window that was opened for one org. A token bound to another is refused with
 `NEW_SESSION_REQUIRED`.
 
-`reference/` is the read-only V9.1 acceptance baseline. Do not edit it.
+`reference/` is the read-only V9.1 acceptance baseline. Do not edit it. `tools/verify_export.py` runs its export check and
+also shows the general standard that a package may contain.

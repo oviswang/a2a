@@ -211,7 +211,7 @@ export function actPages(env: Env, { send, field, signedIn, posted, csrf, whoami
   /** Two people who name one example alike mean the same one, and a reference that somebody hands out stays as it is. */
   const sampleOf = (name: string): string => { const s = name.normalize('NFKC').trim().replace(/\s+/g, ' '); return /^[A-Za-z0-9:_.-]{3,100}$/.test(s) ? s : `text:${sha256(s.toLowerCase()).slice(0, 40)}` }
 
-  const MET = { pass: ['符合', 'Met'], fail: ['不符合', 'Not met'], not_run: ['没有核对', 'Not looked at'] } as const
+  const MET = { pass: ['符合', 'Met'], fail: ['不符合', 'Not met'], not_run: ['没核对', 'Not checked'] } as const
   /** Step one: what somebody says about it who really tried it. */
   function checkFields(res: Response, k: Check, was: (n: string) => string): Html {
     const t = inLang(res), again = k.open[0], tried = (name: string, title: string, table: Record<string, readonly [string, string]> = RESULTS) => html`<fieldset><legend>${title}</legend><div class="row">${Object.entries(table).map(([x, [zh, en]]) => option(name, x, t(zh, en), was(name)))}</div></fieldset>`
