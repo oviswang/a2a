@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# The two operator steps of docs/deploy.md in one command each, for Google Cloud Shell or any Linux terminal:
+#   bash scripts/operator.sh keys   makes OAUTH_JWKS
+#   bash scripts/operator.sh db     builds the tables and makes the service's DATABASE_URL
+# Results go to files only this user can read, never to the screen, and are deleted at the end.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+VERSION=v22.24.0
+
+node_ready() { node -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit(a>22||a===22&&b>=18?0:1)' 2>/dev/null; }
+if ! node_ready; then
+  dir="$HOME/.a2a-node"; export PATH="$dir/node-$VERSION-linux-x64/bin:$PATH"
+  if ! node_ready; then
+    [ "$(uname -sm)" = "Linux x86_64" ] || { echo "请先安装 Node.js 22.18 或更新的版本。"; exit 1; }
+    echo "正在安装 Node.js $VERSION（只装在 $dir）……"
+    mkdir -p "$dir"; file="node-$VERSION-linux-x64.tar.xz"
+    (cd "$dir" && curl -fsSO "https://nodejs.org/dist/$VERSION/$file" && curl -fsS "https://nodejs.org/dist/$VERSION/SHASUMS256.txt" | grep " $file\$" | sha256sum -c --quiet && tar xf "$file" && rm "$file")
+    node_ready
+  fi
+fi
+
+out=""
+trap '[ -z "$out" ] || rm -rf "$out"' EXIT
+hand_over() { # $1: file, $2: the variable it is for
+  echo; echo "✓ 已生成 $2，保存在 $1"
+  if command -v cloudshell >/dev/null; then cloudshell download "$1" || true; echo "  浏览器会提示下载。打开下载的文件，全选并复制，存进密码管理器，再删掉下载的文件。"
+  else echo "  另开一个窗口打开这个文件，全选并复制，存进密码管理器。"; fi
+  echo "  这是机密，不要截图，也不要发给任何人。"
+  read -rp "存好后按回车，这里的文件会被删除：" _ || true
+}
+
+case "${1:-}" in
+  keys)
+    out=$(mktemp -d); node scripts/make-jwks.ts > "$out/OAUTH_JWKS.txt"
+    hand_over "$out/OAUTH_JWKS.txt" OAUTH_JWKS ;;
+  db)
+    echo "正在安装依赖……"; npm ci --ignore-scripts --no-audit --no-fund --loglevel=error >/dev/null
+    ip=$(curl -4fs -m 10 https://api.ipify.org || true); ip="${ip:+$ip/32}"
+    echo; echo "1. 在 Render 打开数据库 a2a-db，在网络访问设置里加入这个地址：${ip:-没有查到，请先停下}"
+    echo "2. 复制 External Database URL，粘贴到这里后按回车（屏幕上不会显示）："
+    read -rs url; echo
+    url=$(URL_IN="$url" node -e '
+      const u = URL.parse(process.env.URL_IN.trim())
+      if (!u || !/^postgres(ql)?:$/.test(u.protocol) || !u.password) { console.error("这不是数据库连接串，应以 postgresql:// 开头。"); process.exit(1) }
+      if (!u.hostname.includes(".") && u.hostname !== "localhost") { console.error("这是内部连接串，请改为复制 External Database URL。"); process.exit(1) }
+      if (!u.searchParams.has("sslmode")) u.searchParams.set("sslmode", "require")
+      console.log(u.href)')
+    export MIGRATE_DATABASE_URL="$url" NODE_NO_WARNINGS=1
+    echo "正在建立数据库结构……"; node scripts/migrate.ts up
+    if node scripts/migrate.ts status | grep -v '^applied '; then echo "还有未完成的迁移，请停下。"; exit 1; fi
+    out=$(mktemp -d)
+    # The service reaches the database over Render's private network: the first label of the external host, without TLS parameters.
+    node scripts/service-login.ts | node -e '
+      const u = new URL(require("node:fs").readFileSync(0, "utf8").trim()); u.hostname = u.hostname.split(".")[0]; u.search = ""; console.log(u.href)' > "$out/DATABASE_URL.txt"
+    hand_over "$out/DATABASE_URL.txt" DATABASE_URL
+    echo; echo "最后：回到 Render，把刚才加入的 IP 从数据库的网络访问设置里删掉。" ;;
+  *) echo "用法：bash scripts/operator.sh keys 或 db"; exit 2 ;;
+esac

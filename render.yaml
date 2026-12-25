@@ -3,7 +3,7 @@
 databases:
   - name: a2a-db
     region: singapore
-    plan: basic-1gb
+    plan: basic-256mb          # enough for a trial; choose basic-1gb before real use
     postgresMajorVersion: "16"
     databaseName: a2a
     user: a2a_admin
