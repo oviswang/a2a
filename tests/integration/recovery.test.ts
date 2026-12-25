@@ -48,8 +48,8 @@ const running = new Set<ChildProcess>()
 const mine = () => readdirSync('/tmp').filter((n) => n.startsWith('a2a-rehearsal.')).map((n) => join('/tmp', n)).filter((d) => { try { return pids.has(readFileSync(join(d, 'pid'), 'utf8').trim()) } catch { return false } })
 const pids = new Set<string>()
 /** Starts the command the way a terminal does: a process group of its own, the pasted line on its input. */
-function rehearse(paste = `${p.source}?sslmode=disable`) {
-  const s = spawn('bash', ['scripts/operator.sh', 'rehearse-restore'], { cwd: root, detached: true, env: { PATH: `${home}:${process.env['PATH']}`, HOME: home, LANG: 'C.UTF-8' } }); let said = ''
+function rehearse(paste = `${p.source}?sslmode=disable`, command = 'rehearse-restore') {
+  const s = spawn('bash', ['scripts/operator.sh', command], { cwd: root, detached: true, env: { PATH: `${home}:${process.env['PATH']}`, HOME: home, LANG: 'C.UTF-8' } }); let said = ''
   for (const o of [s.stdout, s.stderr]) o.on('data', (d) => { said += d })
   s.stdin.end(`\n${paste}\n`); running.add(s); pids.add(String(s.pid))
   const ended = new Promise<number | null>((done) => s.on('close', (code) => { running.delete(s); done(code) }))
@@ -67,7 +67,7 @@ test('the operator rehearses a restore with one command: every check passes, pro
   const before = await fingerprint(), r = rehearse(), code = await r.ended, said = r.said()
   if (full) console.log(said)
   assert.equal(code, 0, said); assert.doesNotMatch(said, /✗/); assert.match(said, /✓ 全部通过/)
-  for (const line of [/张表的行数与备份时的生产库相同/, /张表逐行内容相同/, /撤销、停用、有效版本和在途任务的数量相同/, /业务结果和成本的合计相同/, /没有指定组织时.*都读不到内容/, /逐个进入 3 个组织/, /恢复前的 2 个连接全部失效/, /所有者重新登录后可以进入/, /其他成员重新登录后，核对完之前进不去/,
+  for (const line of [/张表的行数与备份时的生产库相同/, /张表逐行内容相同/, /撤销、停用、有效版本和在途任务的数量相同/, /业务结果和成本的合计相同/, /没有指定组织时，\d+ 张受保护的表都读不到内容（其中 \d+ 张有内容/, /没用过的邀请全部作废，业务连接逐个暂停/, /权限与这份代码新建的库相同/, /逐个进入 3 个组织/, /恢复前的 2 个连接全部失效/, /所有者重新登录后可以进入/, /其他成员重新登录后，核对完之前进不去/,
     /已移除或离开的人重新登录后也进不去/, /旧的登录会话和令牌不在备份里/, /所有组织都已暂停/, /排队中的后台任务 2/, /未完成的导出 1/, /已撤销的许可 3/, /核对用时/, /最新一条记录比它早/, /备份和临时数据库已删除/, /把刚才加入的 IP 从数据库的网络访问设置里删掉/]) assert.match(said, line)
   // Counts and times only: no address, password, organization, person, title or amount.
   for (const secret of [new URL(p.source).password, p.owner, p.from, 'large', 'user_', '演练组织', '要点', '45600', '91201', 'SIGN-IN-SECRET', '127.0.0.1']) assert(!said.includes(secret), secret)
@@ -124,7 +124,7 @@ test('killed outright, the machine and all: production is untouched, and the nex
   assert.equal(mine().length, 1); assert.equal(await fingerprint(), before, 'also while nobody has tidied up')
   const left = mine()[0]!, port = readFileSync(join(left, 'pg/postmaster.pid'), 'utf8').split('\n')[3]
   await until(async () => (await c.query(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname=$1 AND application_name='pg_dump'`, [p.from])).rows[0].n === 0)
-  const next = rehearse('postgresql://nobody:x@127.0.0.1:1/none?sslmode=disable'); assert.equal(await next.ended, 1); assert.match(next.said(), /演练中断/)
+  const next = rehearse('postgresql://nobody:x@127.0.0.1:1/none?sslmode=disable'); assert.equal(await next.ended, 1); assert.match(next.said(), /演练中断：连不上数据库，或者中途断开（ECONNREFUSED）/)
   assert(!existsSync(left)); await assert.rejects(withClient(`postgresql://postgres:x@127.0.0.1:${port}/postgres`, async () => {}), /ECONNREFUSED/)
   await nothingLeft()
 })
@@ -147,11 +147,31 @@ test('a copy that cannot be restored, or is not what production is, is reported 
   const broken = rehearse(); assert.equal(await broken.ended, 1, broken.said()); assert.match(broken.said(), /演练中断：.*broken/); assert.doesNotMatch(broken.said(), /全部通过/); await nothingLeft()
 
   instead(`"$(ls /usr/lib/postgresql/*/bin/pg_restore | sort -V | tail -1)" "$@" && psql -qc "UPDATE licenses SET status='active'; DROP POLICY org_scope ON feedback; CREATE POLICY org_scope ON feedback USING (true)"`)
-  const other = rehearse(); assert.equal(await other.ended, 1, other.said()); assert.match(other.said(), /✗ .*逐行内容相同.*：licenses/); assert.match(other.said(), /✗ 撤销、停用、有效版本/); assert.match(other.said(), /✗ 行级隔离、函数和服务的权限相同/); assert.match(other.said(), /有 3 项没有通过/); await nothingLeft()
+  const other = rehearse(); assert.equal(await other.ended, 1, other.said()); assert.match(other.said(), /✗ .*逐行内容相同.*：licenses/); assert.match(other.said(), /✗ 撤销、停用、有效版本/); assert.match(other.said(), /✗ 行级隔离、函数和服务的权限与生产库相同/); assert.match(other.said(), /有 4 项没有通过/); await nothingLeft()
+})
+
+test('a table that production leaves open to everybody is found, also while it is empty', async (t) => {
+  assert.equal((await sql('SELECT count(*)::int AS n FROM feedback'))[0].n, 0)
+  await sql('CREATE POLICY oops ON feedback FOR SELECT TO a2a_app USING (true)'); t.after(() => sql('DROP POLICY oops ON feedback'))
+  const r = rehearse(); assert.equal(await r.ended, 1, r.said()); assert.match(r.said(), /✗ 行级隔离、函数和服务的权限与这份代码新建的库相同/); assert.match(r.said(), /有 1 项没有通过/); await nothingLeft()
+})
+
+test('a database that cannot be reached is said in words, without its address or login', async () => {
+  for (const [paste, code] of [[`postgresql://a2a_admin:s3cretpw@dpg-secret-a.nowhere.invalid:5432/a2a_live`, /（E\w+）/], [`${p.source}_gone?sslmode=disable`, /（3D000）/]] as const) {
+    const r = rehearse(paste); assert.equal(await r.ended, 1); assert.match(r.said(), /✗ 演练中断：连不上数据库/); assert.match(r.said(), code)
+    for (const secret of ['dpg-secret-a', 'invalid', 'a2a_admin', 's3cretpw', 'a2a_live', p.owner, p.from]) assert(!r.said().includes(secret), secret)
+  }
+  await nothingLeft()
+})
+
+test('an upgrade that could not finish says that nothing is lost, that it can be run again and what to close', async () => {
+  const r = rehearse(`${p.source}_gone?sslmode=disable`, 'upgrade'); assert.equal(await r.ended, 1)
+  assert.match(r.said(), /✗ 数据库结构没有更新完。[\s\S]*再运行同一条命令[\s\S]*把刚才加入的 IP/); assert.doesNotMatch(r.said(), /✓/)
+  const again = rehearse(undefined, 'upgrade'); assert.equal(await again.ended, 0, again.said()); assert.match(again.said(), /✓ 数据库已经是最新结构/)
 })
 
 test('access taken away before a rollback or a restore stays away: the release in production, older tables and an older backup, over HTTP', { timeout: 110_000 }, async () => {
   const run = spawn(process.execPath, ['scripts/withdrawn-demo.ts'], { cwd: root, env: { ...process.env, TEST_DATABASE_URL: adminUrl }, stdio: ['ignore', 'pipe', 'pipe'] }); let out = '', err = ''
   run.stdout.on('data', (d) => { out += d }); run.stderr.on('data', (d) => { err += d })
-  assert.equal(await new Promise((r) => run.on('exit', r)), 0, err.slice(-2000)); assert.equal(out.match(/^✓/gm)?.length, 9, out)
+  assert.equal(await new Promise((r) => run.on('exit', r)), 0, err.slice(-2000)); assert.equal(out.match(/^✓/gm)?.length, 10, out)
 })

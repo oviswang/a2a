@@ -2,8 +2,8 @@
  * node scripts/backup.ts dump <new file> | restore <file>
  * A full copy of the database, and putting it into an empty one. Uses MIGRATE_DATABASE_URL, the table owner.
  * The file holds every organization's content in clear: keep it encrypted, and off this machine.
- * Sign-in sessions and OAuth tokens are left out, and a restore cuts every connection, pauses every
- * organization and lets only owners in, because whatever was revoked after the backup was made comes back with it.
+ * Sign-in sessions and OAuth tokens are left out, and a restore cuts every connection, withdraws open invitations, pauses every
+ * business connection and every organization and lets only owners in, because whatever was revoked after the backup was made comes back with it.
  * An older backup is brought up to this code's migrations first. See docs/deploy.md.
  */
 import { spawn } from 'node:child_process'
@@ -80,6 +80,8 @@ export async function restore(url: string, file: string): Promise<void> {
       UPDATE context_intents SET status='denied' WHERE status IN ('pending','approved');
       UPDATE confirmations SET expires_at=now() WHERE expires_at>now();
       UPDATE download_tickets SET expires_at=now() WHERE expires_at>now();
+      UPDATE invitations SET status='revoked' WHERE status='pending';
+      UPDATE connector_grants SET status='paused', inactive_since=coalesce(inactive_since,now()) WHERE status='active';
       UPDATE orgs SET rights_epoch=rights_epoch+1, access_paused=true, writes_paused=true, exports_paused=true, connectors_paused=true;
       COMMIT`))
     await force(url, true)

@@ -107,7 +107,9 @@ case "${1:-}" in
     done; echo "已收到连接串。"
     export MIGRATE_DATABASE_URL="$url" NODE_NO_WARNINGS=1
     [ "$1" != rehearse-restore ] || rehearse
-    echo "正在更新数据库结构……"; node scripts/migrate.ts up
+    echo "正在更新数据库结构……有人正在用的表会等一等再试，可能要几分钟。"
+    node scripts/migrate.ts up || { echo; echo "✗ 数据库结构没有更新完。已经完成的部分会保留，正在运行的服务不受影响，内容没有变化。"
+      echo "过几分钟再运行同一条命令，它从停下的地方继续。还是不行，就把这个界面截图发给帮你部署的人。"; echo "最后：回到 Render，把刚才加入的 IP 从数据库的网络访问设置里删掉。"; exit 1; }
     if node scripts/migrate.ts status | grep -v '^applied '; then echo "还有未完成的迁移，请停下。"; exit 1; fi
     # An upgrade keeps the service's login: making a new one would lock out the running service.
     if [ "$1" = upgrade ]; then echo; echo "✓ 数据库已经是最新结构，服务不用改连接串。"; echo "最后：回到 Render，把刚才加入的 IP 从数据库的网络访问设置里删掉。"; exit 0; fi

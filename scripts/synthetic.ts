@@ -22,16 +22,16 @@ export async function likeProduction(c: Client, admin: string): Promise<Shape> {
   } }
 }
 
-export interface Size { org: string; people: number; capabilities: number; assets: number; revisions: number; receipts?: number }
+export interface Size { org: string; people: number; capabilities: number; assets: number; revisions: number; receipts?: number; /** Characters in each version, when it should be more than a few sentences. */ length?: number }
 export const CONNECTOR = (org: string): string => `${org}-cms`, KEEPER = (org: string): string => `${org}-p1`, PERSON = (org: string, n: number): string => `${org}-p${n}`
 export const TASK = (n: number): string => `task_${n}`
 
 const WORDS = ['字幕', '转场', '配音', '片尾', '母版', '帧率', '封面', '竖屏', '终审', '台词', '音量', '画幅', '导出', '交付', '样片', '节奏', '口型', '黑场', '色彩', '标题']
 const word = (n: number): string => WORDS[Math.abs(n) % WORDS.length]!
 /** A few sentences that differ from one version to the next, about as long as a method people really write down. */
-const passage = (n: number): string => Array.from({ length: 8 }, (_, i) => `第${i + 1}步核对${word(n + i)}与${word(n * 3 + i)}，差异超过${(n + i) % 9 + 1}处时停下，由负责${word(n * 7 + i)}的人确认后再继续。`).join('')
+const passage = (n: number, length = 0): string => Array.from({ length: Math.max(8, Math.ceil(length / 50)) }, (_, i) => `第${i + 1}步核对${word(n + i)}与${word(n * 3 + i)}，差异超过${(n + i) % 9 + 1}处时停下，由负责${word(n * 7 + i)}的人确认后再继续。`).join('')
 
-export async function fill(c: Client, { org, people, capabilities, assets, revisions, receipts = 0 }: Size): Promise<void> {
+export async function fill(c: Client, { org, people, capabilities, assets, revisions, receipts = 0, length }: Size): Promise<void> {
   const put = async (table: string, rows: Record<string, unknown>[]) => {
     const cols = Object.keys(rows[0] ?? {}).map((k) => `"${k}"`).join(',')
     for (let i = 0; i < rows.length; i += 1000) await c.query(`INSERT INTO ${table}(${cols}) SELECT ${cols} FROM jsonb_populate_recordset(NULL::${table}, $1)`, [JSON.stringify(rows.slice(i, i + 1000))])
@@ -49,7 +49,7 @@ export async function fill(c: Client, { org, people, capabilities, assets, revis
   const versions = Array.from({ length: assets }, (_, a) => Array.from({ length: revisions }, (_, r) => ({ a, revision: r + 1 }))).flat()
   await put('assets', Array.from({ length: assets }, (_, a) => ({ org_id: org, asset_id: name(a), kind: kindOf(a), maintainer_id: a % 3 ? reviewer : keeper, created_at: day(80) })))
   await put('asset_versions', versions.map(({ a, revision }) => {
-    const kind = kindOf(a), [first, ...rest] = Object.entries(complete[kind].payload), payload = { ...Object.fromEntries([[first![0], `${first![1]}。${passage(a * revisions + revision)}`], ...rest]), ...(kind === 'resource' ? { expires_at: day(-300) } : kind === 'knowledge' ? { valid_from: day(90) } : {}) }
+    const kind = kindOf(a), [first, ...rest] = Object.entries(complete[kind].payload), payload = { ...Object.fromEntries([[first![0], `${first![1]}。${passage(a * revisions + revision, length)}`], ...rest]), ...(kind === 'resource' ? { expires_at: day(-300) } : kind === 'knowledge' ? { valid_from: day(90) } : {}) }
     const withdrawn = a % 50 === 49, status = revision > last(a) ? 'candidate' : a % 40 === 38 ? 'suspended' : 'verified'
     return { org_id: org, asset_id: name(a), revision, kind, title: `${word(a)}${word(a * 7 + 3)}要点 ${a}`, author_id: a % 3 ? keeper : reviewer, author_alias: a % 3 ? KEEPER(org) : PERSON(org, 2), scope: a % 25 === 24 ? 'restricted' : 'org', rights: withdrawn ? 'withdrawn' : LICENSE, license_id: withdrawn ? 'withdrawn' : LICENSE,
       export_allowed: true, payload, digest: digestOf(payload), applicability: { task_kinds: [TASK(a % capabilities)], languages: ['zh'], markets: a % 4 ? ['*'] : ['demo'] }, provenance: 'recorded', status, base_revision: revision - 1, created_at: day(70 - revision), verified_at: status === 'candidate' ? null : day(60 - revision) }
