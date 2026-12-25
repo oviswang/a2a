@@ -84,7 +84,7 @@ test('every setup is well formed, for all folders where the maker offers that, a
   assert.match(of('claude').link!, /^https:\/\/claude\.ai\//)
   assert.deepEqual(agents.filter(a => a.state === 'tested').map(a => a.id), ['claude', 'claude-code'])
   // What our service refuses today is not offered on the first screen or in the list.
-  assert.deepEqual(agents.filter(a => a.state === 'waiting').map(a => a.id).sort(), ['cursor', 'gemini-app'])
+  assert.deepEqual(agents.filter(a => a.state === 'waiting').map(a => a.id).sort(), ['cursor', 'gemini-app', 'grok-bot'])
   assert.ok(!front.includes('cursor')); assert.ok(agents.filter(a => a.state === 'none').length <= 40)
 })
 
