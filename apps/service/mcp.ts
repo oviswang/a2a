@@ -26,7 +26,7 @@ const RULES = `
 - Never guess an organization. On ORG_NOT_SELECTED, tell the person.`
 export const INSTRUCTIONS = {
   auto: `A2A.FUN: approved methods of the person's organization. At the start of real work, not small talk, call suggest_assets once with a short task category. If a card fits, follow it (get_version for its text); after real use call report_use.
-1. The person agreed to this. A task category is a short code such as subtitle_check. If known_task_kinds names the same task differently, or not_matched names a condition that does not matter here, correct that and call once more. If nothing fits, say nothing and carry on.
+1. The person agreed to this. A task category is a short code such as subtitle_check. If known_task_kinds names the same task differently, not_matched names a condition that does not matter here, or too_wide lists a narrower name for exactly this work, correct that and call once more. If nothing fits, say nothing and carry on.
 2. Read a fitting card with get_version, follow it within its limits, and say in one sentence which method you use. After real use, call report_use.
 3. When you solved a problem that is likely to come back, offer once, at the end, in one sentence, to keep it for the organization. Only after a yes call prepare_share.
 4. If they say to stop looking things up, call stop_automatic_lookup. If a call is refused, carry on without it.${RULES}`,

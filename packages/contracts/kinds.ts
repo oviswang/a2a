@@ -45,6 +45,9 @@ const DETAILS: Record<Kind, ReturnType<typeof obj>> = {
   resource: obj({ rights_ref: short, allowed_uses: list(short), custodian: short, valid_until: instant }),
   learning: obj({ issue_ref: short, baseline_ref: short, proposal_ref: short, evidence_refs: list(short, 0), rollback_ref: short, claim: { enum: ['proposed', 'improved'] } }, ['issue_ref', 'baseline_ref', 'proposal_ref', 'evidence_refs', 'rollback_ref']),
 }
+/** Every kind: by which colleagues would look for it. Says nothing about where it holds. */
+const SEARCH_WORDS = says({ type: 'array', items: { type: 'string', minLength: 1, maxLength: 60 }, minItems: 1, maxItems: 12, uniqueItems: true }, 'Up to 12 short words or phrases by which colleagues would look for this: other names for the same work or problem, in every language used in the organization. General words only, no names of people or customers.')
+for (const d of Object.values(DETAILS)) (d.properties as Obj)['search_words'] = SEARCH_WORDS
 const payloadSchema = (k: Kind): ReturnType<typeof obj> => (assetSchema.oneOf.find((b) => b.properties.kind.const === k)!.properties.payload) as unknown as ReturnType<typeof obj>
 const compiled = Object.fromEntries(KINDS.map((k) => [k, { payload: ajv.compile(payloadSchema(k)), details: ajv.compile(DETAILS[k]) }])) as Record<Kind, { payload: ValidateFunction; details: ValidateFunction }>
 
