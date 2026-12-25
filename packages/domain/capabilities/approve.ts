@@ -1,6 +1,6 @@
 /** Approving one version so that members can find and read it. Says nothing about what is recommended. */
 import type { Confirm, Ctx } from '#core/types.ts'
-import { fail, notFound } from '#core/errors.ts'
+import { AppError, fail, notFound } from '#core/errors.ts'
 import { digestOf, formatRef, parseRef } from '#core/util.ts'
 import { assetVersion, type Node } from '#domain/access.ts'
 import { type Row } from '#core/db.ts'
@@ -68,6 +68,9 @@ async function check(ctx: Ctx, i: ApproveInput) {
   if (!v.access.can_read) return notFound()
   return { node, v, until, had, renewing, past, passes: found, notices, basis: digestOf([had, ...found.map((p) => p.review_id).sort()]) }
 }
+
+/** Whether this person could approve it as it is now. */
+export const mayApprove = (ctx: Ctx, ref: string): Promise<boolean> => check(ctx, { ref, reason: '批准' }).then(() => true, (e: unknown) => { if (e instanceof AppError) return false; throw e })
 
 export async function previewApproval(ctx: Ctx, i: ApproveInput): Promise<Confirm> {
   const { node, v, until, had, renewing, past, passes, notices, basis } = await check(ctx, i), known = await mayName(ctx, past.map((r) => formatRef(node.id, r)))

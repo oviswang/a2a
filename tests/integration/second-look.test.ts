@@ -147,13 +147,13 @@ test('a confirmed critical issue stops a single asset in every tool, and only in
 })
 
 test('opening the organization looks closely only at uses that something could be wrong with, and finds the same ones', async () => {
-  const { w, lin, mei, zhou, ana, bo } = await studio(), made: Record<string, string> = {}
+  const { w, lin, mei, zhou, ana, bo, ned } = await studio(), made: Record<string, string> = {}
   for (const k of ['fine', 'failed', 'issue', 'part', 'counter']) { made[k] = await make(lin, mei, share('skill', { title: k })); await approve(mei, ana, made[k]!); await use(zhou, made[k]!, k === 'part' ? {} : { env_id: 'env-1' }) }
   const full = async () => new Set(((await zhou.call('my_affected_uses')).uses as Obj[]).map((x) => x['ref'])).size
   assert.deepEqual([await opened(w, 'zhou'), await full()], [0, 0])
   // Every session waits for this, so what it asks the database does not grow with the uses.
   const asked = async (user: string) => { const own = Tx.prototype.rows; let n = 0; Tx.prototype.rows = function (this: Tx, ...a: any[]) { n++; return (own as any).apply(this, a) } as any; try { await opened(w, user) } finally { Tx.prototype.rows = own } return n }
-  await use(ana, made['fine']!); assert.equal(await asked('zhou'), await asked('ana'), 'five used versions cost as many questions as one')
+  await use(ned, made['fine']!); assert.equal(await asked('zhou'), await asked('ned'), 'five used versions cost as many questions as one')
   await judge(bo, made['failed']!, { ...FAILS, sample_digest: 'other' }); assert.deepEqual([await opened(w, 'zhou'), await full()], [1, 1])
   await w.sql(`INSERT INTO issues(org_id,issue_id,target_type,target_id,target_rev,issue_type,severity,confirmed_at) VALUES ('studio','i-1','asset',$1,1,'wrong_result','critical',now())`, [idOf(made['issue']!)]); assert.deepEqual([await opened(w, 'zhou'), await full()], [2, 2])
   const base = await make(lin, mei, share('knowledge')); await approve(mei, ana, base)
@@ -164,7 +164,7 @@ test('opening the organization looks closely only at uses that something could b
 })
 
 test('what would call for going back stays with the version, and the maintainer can go back to the one named', async () => {
-  const { w, lin, mei, zhou, ana, kim } = await studio()
+  const { w, lin, mei, zhou, ana, kim, ned } = await studio()
   const one = await make(lin, mei, share('skill', { title: '边界检查' })), id = idOf(one); await approve(mei, ana, one)
   const two = await make(zhou, mei, fix(one), 'propose_change'); await judge(ana, two)
   const page = (await mei.call('approve_version', { ref: two, reason: '反例通过' })).preview
@@ -182,7 +182,7 @@ test('what would call for going back stays with the version, and the maintainer 
   assert.equal(back.status, 'confirmation_required'); assert.deepEqual([back.preview['已停用的新版本'], await state()], [[two], [false, false]], 'only a person does it')
   assert.match(back.preview['说明'], /旧版本重新可以推荐/)
   await mei.approve(back.intent_id); assert.match((await mei.call('approve_version', {}, { intentId: back.intent_id })).message, /已恢复/)
-  assert.deepEqual(await state(), [true, true]); await rejects(lin.call('get_version', { ref: two }), 'NOT_FOUND')
+  assert.deepEqual(await state(), [true, true]); assert.equal((await rejects(lin.call('get_version', { ref: two }), 'PRECONDITION')).message, '这个版本已停用，请不要继续使用。', 'lin read it before'); await rejects(ned.call('get_version', { ref: two }), 'NOT_FOUND')
   await rejects(mei.call('approve_version', { ref: one, reason: '再来一次' }), 'PRECONDITION')
   assert.deepEqual(await w.sql(`SELECT asset_id, revision, past, actor FROM restorations`), [{ asset_id: id, revision: 1, past: [2], actor: 'user_mei' }])
   assert.deepEqual(await w.sql(`SELECT p, has_table_privilege('a2a_app','restorations',p) AS may FROM unnest(ARRAY['INSERT','UPDATE','DELETE']) p`), [{ p: 'INSERT', may: true }, { p: 'UPDATE', may: false }, { p: 'DELETE', may: false }])

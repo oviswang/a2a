@@ -54,7 +54,12 @@ the person's own pages (/do) ───────────── browser ses
     synthetic example; the registry refuses to load without them, and `Session.raw` in the tests fails on an answer
     or a field that is not described. Only content that people write themselves may be left open, with a description.
 13. **Nothing is pushed to people.** What waits for a person is told once, as a few counts and references (`attention`,
-    `packages/domain/attention.ts`), in the answer that opens an organization, and only when there is something to say.
+    `packages/domain/attention.ts`), and only when there is something to say: in the answer that opens an organization, and
+    next to an ordinary lookup or `whoami` at most once in 20 hours for each person and organization (`attention_told`, a time
+    and nothing else). Never a title, an author or a reviewer, nor anything this session may not see; a version somebody has
+    not judged yet is only "to check" for them, whatever others said. The notice comes last and gives way: without room in the
+    answer, during a stop of all writes or after an error the lookup answers as if there were nothing. A Companion connecting
+    does not use it up. Only somebody who read or used a version before is told that it was stopped (`stoppedSince`).
 14. **An agent looks things up by itself only when two people said so.** The person agrees for one connection, on the consent
     page or on `/connections` (`connections.auto_lookup_at`, null unless agreed), and an owner allows it for the organization
     (`orgs.auto_suggest`). `suggest_assets` and `report_use` without `explicit:true` need both, read again at every call

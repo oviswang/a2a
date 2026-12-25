@@ -1,10 +1,14 @@
-/** What a person should hear once when they open an organization: a few counts and references, never content. Nothing here is sent to anyone. */
+/** What a person should hear once when they open an organization or while they work: a few counts and references, never content. Nothing here is sent to anyone. */
 import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
-import { accessParams, isKeeper, type Node } from './access.ts'
+import { AppError, fail } from '#core/errors.ts'
+import { writesStopped } from '#core/stop.ts'
+import { doUrl } from '#core/util.ts'
+import { accessParams, authorHidden, isKeeper, otherKeepers, type Node } from './access.ts'
+import { mayApprove } from './capabilities/approve.ts'
 import { NODES, capabilityOf, nodeParams, nodeRef, requiredNodes } from './capabilities/graph.ts'
 import { SAID, stopped } from './capabilities/state.ts'
-import { WAITING, who } from './assets/submissions.ts'
+import { WAITING, who } from './assets/proposals.ts'
 
 const RECENT_DAYS = 180, MOST_USES = 50, FEW = 3
 
@@ -65,12 +69,104 @@ export async function dueFollowUps(ctx: Ctx) {
     follow_up_by: i['follow_up_by'] as string, still_member: i['here'] === true, mine: i['follow_up_by'] === ctx.org.alias }))
 }
 
-/** Undefined when there is nothing to say. */
-export async function attention(ctx: Ctx) {
+/** Somebody whose own work waits for a person who is not there yet: they look after this organization alone. */
+const ALONE = '你的提案要由另一位维护人处理，现在组织里还没有第二位。可以在这里指定：'
+export const aloneHere = async (ctx: Ctx): Promise<string | null> => (isKeeper(ctx) && !await otherKeepers(ctx) ? ALONE + doUrl(ctx.env, 'invite') : null)
+
+const MOST_CANDIDATES = 50, MOST_APPROVALS = 10      // looking whether one could be approved asks the database a good deal
+/**
+ * Unapproved versions this session may see, unless a newer one was approved since. `check`: this person has yet to judge it. That is all they are told, whatever
+ * others have said by now: even the number would tell them. `approve`: they judged it, it has what an approval needs, and it is theirs to approve. `own`: they wrote it.
+ */
+async function candidates(ctx: Ctx): Promise<Record<'check' | 'approve' | 'own', string[]>> {
+  const out = { check: [] as string[], approve: [] as string[], own: [] as string[] }
+  // Asked at every lookup until there is something to say, and most people have nothing here: first the versions they may have to do with at all, then what asset_access says of those.
+  const near = await ctx.tx.rows(`SELECT v.asset_id, v.revision FROM asset_versions v WHERE v.org_id=app_org() AND v.status='candidate' AND ($2 OR v.author_id=$1 OR EXISTS (SELECT 1 FROM grants g WHERE g.org_id=v.org_id AND g.asset_id=v.asset_id AND g.user_id=$1 AND g.status='active' AND 'review'=ANY(g.actions)))
+    AND NOT EXISTS (SELECT 1 FROM asset_versions n WHERE n.org_id=v.org_id AND n.asset_id=v.asset_id AND n.revision>v.revision AND n.status='verified')`, [ctx.user.id, isKeeper(ctx)])
+  if (!near.length) return out
+  const rows = await ctx.tx.rows(`SELECT v.asset_id||'@'||v.revision AS ref, v.author_id=$1 AS mine, ${authorHidden('$1')} AS unjudged, ($6 OR EXISTS (SELECT 1 FROM assets s WHERE s.org_id=v.org_id AND s.asset_id=v.asset_id AND s.maintainer_id=$1)) AS theirs FROM unnest($4::text[],$5::int[]) AS c(i,r) JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=c.i AND v.revision=c.r
+    CROSS JOIN LATERAL (SELECT * FROM asset_access($1,$2,$3) x WHERE x.asset_id=v.asset_id AND x.revision=v.revision) a WHERE a.can_see AND (a.can_review OR v.author_id=$1) ORDER BY v.created_at, 1 LIMIT ${MOST_CANDIDATES}`,
+  [...accessParams(ctx), near.map((n) => n['asset_id']), near.map((n) => n['revision']), ctx.org.permissions.has('owner')])
+  let looked = 0
+  for (const { ref, mine, unjudged, theirs } of rows) if (mine) out.own.push(ref); else if (unjudged) out.check.push(ref); else if (theirs && looked++ < MOST_APPROVALS && await mayApprove(ctx, ref)) out.approve.push(ref)
+  return out
+}
+
+/** What became of this person's own proposals since then, decided by somebody else: the last thing that happened to each. */
+const results = (ctx: Ctx, since: Date): Promise<Row[]> => ctx.tx.rows(`SELECT CASE WHEN v.status='verified' AND v.verified_at>$3 THEN 'approved' ELSE s.status END AS became, coalesce(v.asset_id||'@'||v.revision,s.submission_id) AS ref
+  FROM submissions s LEFT JOIN asset_versions v ON v.org_id=s.org_id AND v.asset_id=s.asset_id AND v.revision=s.result_revision WHERE s.org_id=app_org() AND s.submitter_id=$1 AND ($2 OR s.audience='org')
+    AND (v.status='verified' AND v.verified_at>$3 OR s.status IN ('accepted','returned','rejected') AND s.resolved_at>$3 AND s.resolved_by<>$1) ORDER BY greatest(s.resolved_at,v.verified_at) DESC, s.submission_id`, [ctx.user.id, ctx.org.trusted, since])
+const BECAME: Record<string, string> = { accepted: '已接纳', returned: '已退回', rejected: '未采纳', approved: '已批准' }
+
+const HOUR = 3_600_000, QUIET_HOURS = 20
+/** For somebody who was never told anything here: what was decided longer ago is no news. */
+const FIRST_DAYS = 7
+const toldAt = async (ctx: Ctx): Promise<Date | undefined> => (await ctx.tx.one('SELECT told_at FROM attention_told WHERE org_id=app_org() AND user_id=$1', [ctx.user.id]))?.['told_at']
+
+/** Undefined when there is nothing to say. Counts and references only: no title, no author, no reviewer. */
+async function attention(ctx: Ctx, told: Date | undefined) {
   const uses = [...new Set((await stoppedUses(ctx, true)).map((u) => u.ref))], follow = (await dueFollowUps(ctx)).filter((f) => f.mine)
   const proposals = await ctx.tx.rows(`SELECT s.submission_id, count(*) OVER () AS n FROM submissions s WHERE ${WAITING} ORDER BY s.submitted_at, s.submission_id LIMIT ${FEW}`, who(ctx))
-  const n = { stopped_uses: uses.length, proposals: (proposals[0]?.['n'] ?? 0) as number, follow_ups: follow.length }
-  if (!n.stopped_uses && !n.proposals && !n.follow_ups) return undefined
-  const say = [...(n.stopped_uses ? [`你用过的 ${n.stopped_uses} 个版本现在不能继续使用`] : []), ...(n.proposals ? [`${n.proposals} 条提案等你处理`] : []), ...(n.follow_ups ? [`${n.follow_ups} 个已关闭的问题等你回访`] : [])]
-  return { ...n, refs: [...uses.slice(0, FEW), ...proposals.map((p) => p['submission_id'] as string), ...follow.slice(0, FEW).map((f) => f.issue_id)], message: `${say.join('；')}。` }
+  const { check, approve, own } = await candidates(ctx), news = await results(ctx, told ?? new Date(ctx.now.getTime() - FIRST_DAYS * 24 * HOUR))
+  const sent = (await ctx.tx.rows(`SELECT submission_id FROM submissions s WHERE s.org_id=app_org() AND s.submitter_id=$1 AND s.status='submitted' AND ($2 OR s.audience='org') ORDER BY s.submitted_at, s.submission_id`, [ctx.user.id, ctx.org.trusted])).map((s) => s['submission_id'] as string)
+  const stuck = [...sent, ...own], alone = stuck.length ? await aloneHere(ctx) : null
+  const n = { stopped_uses: uses.length, proposals: (proposals[0]?.['n'] ?? 0) as number, follow_ups: follow.length }, some = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).filter(([, x]) => x))
+  const more = some({ to_check: check.length, to_approve: approve.length, results: news.length, own_waiting: alone ? stuck.length : 0 }) as { to_check?: number; to_approve?: number; results?: number; own_waiting?: number }
+  const say = [...(n.stopped_uses ? [`你用过的 ${n.stopped_uses} 个版本现在不能继续使用`] : []), ...(n.proposals ? [`${n.proposals} 条提案等你处理`] : []), ...(check.length ? [`${check.length} 个候选版本等你检查`] : []), ...(approve.length ? [`${approve.length} 个候选版本等你批准`] : []),
+    ...(n.follow_ups ? [`${n.follow_ups} 个已关闭的问题等你回访`] : []), ...(news.length ? [`你分享的内容有了结果：${Object.entries(BECAME).flatMap(([k, word]) => { const x = news.filter((r) => r['became'] === k).length; return x ? [`${x} 条${word}`] : [] }).join('，')}`] : [])]
+  if (!say.length && !alone) return undefined
+  // One thing to decide is opened directly, several from the list.
+  const decide = [...proposals.map((p) => `proposal/${p['submission_id']}`), ...[...check, ...approve].map((ref) => `version/${ref}`)], page = decide.length ? `可以在这里处理：${doUrl(ctx.env, n.proposals + check.length + approve.length === 1 ? decide[0] : '')}` : ''
+  return { ...n, ...more, refs: [...new Set([...uses.slice(0, FEW), ...proposals.map((p) => p['submission_id'] as string), ...check.slice(0, FEW), ...approve.slice(0, FEW), ...follow.slice(0, FEW).map((f) => f.issue_id), ...news.slice(0, FEW).map((r) => r['ref'] as string), ...(alone ? stuck.slice(0, FEW) : [])])],
+    message: [...(say.length ? [`${say.join('；')}。${page}`] : []), ...(alone ? [alone] : [])].join('\n') }
+}
+export type News = NonNullable<Awaited<ReturnType<typeof attention>>>
+
+/** Takes the day's one mention, or finds that somebody else has it: many sessions of one person may ask at the same moment. `always`: said anyway, so only write down when. */
+const take = async (ctx: Ctx, always = false): Promise<boolean> => !!await ctx.tx.run(`INSERT INTO attention_told AS t (org_id,user_id,told_at) VALUES (app_org(),$1,$2) ON CONFLICT (org_id,user_id) DO UPDATE SET told_at=excluded.told_at WHERE $4 OR t.told_at<=$3`,
+  [ctx.user.id, ctx.now, new Date(ctx.now.getTime() - QUIET_HOURS * HOUR), always])
+/** Whatever goes wrong with a notice, what the person asked for goes on. */
+async function aside<T>(ctx: Ctx, fn: () => Promise<T>): Promise<T | undefined> {
+  await ctx.tx.run('SAVEPOINT aside')
+  try { const out = await fn(); await ctx.tx.run('RELEASE SAVEPOINT aside'); return out } catch (e) {
+    await ctx.tx.run('ROLLBACK TO SAVEPOINT aside')
+    ctx.env.log('attention.skipped', { code: String((e as { code?: string }).code ?? 'ERROR').slice(0, 40) })
+    return undefined
+  }
+}
+
+/** Told in every answer that opens an organization. A lookup soon after does not say it again. */
+export async function newsOnOpening(ctx: Ctx): Promise<{ attention?: News }> {
+  const stopped = await writesStopped(ctx.tx), news = await attention(ctx, await toldAt(ctx))
+  if (news && !stopped) await aside(ctx, () => take(ctx, true))
+  return news ? { attention: news } : {}
+}
+const HOW = "Mention this once, in one sentence, after the person's work is done. Do not interrupt."
+/**
+ * The same, next to the answer of an ordinary lookup, once in 20 hours for each person and organization. Call it last: until the transaction ends, other sessions of this person
+ * wait for it. `fits`: whether there is room for it. If not, nothing is used up and the next answer may say it.
+ */
+export async function newsInPassing(ctx: Ctx, fits: (news: object) => boolean = () => true): Promise<{ attention?: News & { how: string } }> {
+  const told = await toldAt(ctx)
+  if (told && ctx.now.getTime() - told.getTime() < QUIET_HOURS * HOUR || await writesStopped(ctx.tx)) return {}
+  return await aside(ctx, async () => {
+    const news = await attention(ctx, told), out = news && { attention: { ...news, how: HOW } }
+    return out && fits(out) && await take(ctx) ? out : {}
+  }) ?? {}
+}
+
+export const NO_LONGER = '这个版本已停用，请不要继续使用。'
+/** Whether this version was stopped, and this person read or used it before and would still see it otherwise. Anybody else learns no more than that there is nothing to be found. */
+export async function stoppedSince(ctx: Ctx, n: Node): Promise<boolean> {
+  if (!await ctx.tx.one(`SELECT 1 FROM ${n.type}_versions v WHERE v.org_id=app_org() AND v.${n.type}_id=$1 AND v.revision=$2 AND v.status IN ('suspended','retired') AND v.verified_at IS NOT NULL
+    AND (EXISTS (SELECT 1 FROM uses u WHERE u.org_id=v.org_id AND u.user_id=$3 AND u.ref_type=$4 AND u.ref_id=$1 AND u.ref_rev=$2) OR $4='asset' AND EXISTS (SELECT 1 FROM audit_log l WHERE l.org_id=v.org_id AND l.actor=$3 AND l.object_ref=$1||'@'||$2::int AND l.action='asset.read'))`,
+  [n.id, n.revision, ctx.user.id, n.type])) return false
+  return !await outOfReach(ctx, n)
+}
+/** Instead of NOT_FOUND for a version that this person worked with. */
+export async function sayStopped<T>(ctx: Ctx, n: Node, find: Promise<T>): Promise<T> {
+  try { return await find } catch (e) {
+    if (e instanceof AppError && e.code === 'NOT_FOUND' && await stoppedSince(ctx, n)) return fail('PRECONDITION', NO_LONGER, { reason: 'version_stopped' })
+    throw e
+  }
 }

@@ -5,6 +5,7 @@ import { refuseWhenStopped } from '#core/stop.ts'
 import { digestOf, formatRef, newId, sha256, UNTRUSTED, type Json } from '#core/util.ts'
 import { accessParams, refusesPurpose, requiredClosure } from '#domain/access.ts'
 import { caution } from '#domain/assets/caution.ts'
+import { sayStopped } from '#domain/attention.ts'
 import { mayActAlone } from '#domain/lookup.ts'
 import { contested } from '#domain/capabilities/state.ts'
 import { recordLearning } from '#domain/evaluation/learning.ts'
@@ -13,7 +14,7 @@ import { MAX_CHARS, previewImport } from '../business/imports.ts'
 import { checksOf, recordCheckpoint, type NewCheckpoint } from '../business/checkpoints.ts'
 import { outcomeSummary, recordOutcome, type OutcomeInput, type SummaryInput } from '../business/batches.ts'
 import { isClosed, lastClosedMonth, publish, schedulePublication, tally } from '../business/reuse.ts'
-import { clean, keeperSees, method, methodString, seenInFull, trialMethod } from '../business/refs.ts'
+import { clean, keeperSees, method, methodString, parseMethod, seenInFull, trialMethod } from '../business/refs.ts'
 import { code, int, LABEL, label, methodRef, obj, orNull, REVISION, str, when } from '../business/schema.ts'
 
 const delivery = obj({ project: label, delivery_id: code, revision: REVISION }, ['project', 'delivery_id', 'revision'])
@@ -33,7 +34,8 @@ const reportUse = defineOp<{ ref: string; purpose: string; task_alias: string; e
     if (!asked.explicit) await mayActAlone(ctx, 'use')
     const i = { ...asked, ref: asked.ref.includes(':') ? asked.ref : `asset:${asked.ref}` }
     clean({ purpose: i.purpose, task_alias: i.task_alias })
-    const trial = i.purpose === TRIAL ? await trialMethod(ctx, i.ref, i.env_id) : null, m = trial ?? await method(ctx, i.ref, 'usable', i.env_id)
+    const find = async () => { const trial = i.purpose === TRIAL ? await trialMethod(ctx, i.ref, i.env_id) : null; return { trial, m: trial ?? await method(ctx, i.ref, 'usable', i.env_id) } }
+    const { trial, m } = await sayStopped(ctx, parseMethod(i.ref), find())
     if (i.env_id && !await ctx.tx.one('SELECT 1 FROM environments WHERE org_id=app_org() AND env_id=$1', [i.env_id])) notFound()
     if (await refusesPurpose(ctx, (await requiredClosure(ctx, m)).assets, i.purpose)) fail('PRECONDITION', '许可不包含这个用途。')
     const against = trial ? null : await caution(ctx, m, i.env_id)

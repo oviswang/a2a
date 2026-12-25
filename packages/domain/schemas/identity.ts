@@ -6,16 +6,21 @@ const binding = describe(oneOf('fixed', 'per_session'), 'fixed: authorized for o
 const lookup = describe(obj({ agreed: describe(bool, 'The person agreed that this client may look up approved methods by itself.'), agreed_at: nullable(time), allowed_by_org: describe(nullable(bool), 'null: no organization in use.') }), 'Look things up without being asked only when agreed and allowed_by_org are both true.')
 const LOOKUP = { agreed: true, agreed_at: '2026-12-01T08:00:00.000Z', allowed_by_org: true }, manage = describe(str, 'Where the person sees, switches and ends their own connections.'), MANAGE = 'https://a2a.example/connections'
 const switches: Schema = obj(Object.fromEntries(controls.map((c) => [c, bool])))
-const attention = describe(obj({ stopped_uses: describe(count, 'Versions this person recorded a use of lately and that cannot be used now; my_affected_uses lists them.'), proposals: describe(count, 'list_submissions with waiting_for_me lists them.'), follow_ups: describe(count, 'list_due_reviews lists them.'),
-  refs: describe(arr(str), 'A few of them, by reference only.'), message: str }), 'Only when there is something to say. Tell the person once.')
-const ATTENTION = { stopped_uses: 1, proposals: 2, follow_ups: 0, refs: ['capability:subtitle-check@2', 'sub_demo0001', 'sub_demo0002'], message: '你用过的 1 个版本现在不能继续使用；2 条提案等你处理。' }
+const noted = obj({ stopped_uses: describe(count, 'Versions this person recorded a use of lately and that cannot be used now; my_affected_uses lists them.'), proposals: describe(count, 'list_submissions with waiting_for_me lists them.'), follow_ups: describe(count, 'list_due_reviews lists them.'),
+  refs: describe(arr(str), 'A few of them, by reference only.'), message: str },
+{ to_check: describe(count, 'Unapproved versions that this person may review and has not judged yet. Nothing is said of what others have done.'), to_approve: describe(count, 'Versions they judged that have what an approval needs and are theirs to approve.'), results: describe(count, 'Their own proposals that others accepted, returned, rejected or approved since they were last told.'),
+  own_waiting: describe(count, 'Their own work that waits for a second maintainer whom the organization does not have yet.') })
+const attention = describe(noted, 'Only when there is something to say. Tell the person once.')
+/** What an ordinary lookup may bring along. */
+export const inPassing = describe({ ...noted, properties: { ...noted['properties'] as object, how: str }, required: [...noted['required'] as string[], 'how'] }, 'At most once in 20 hours for this person and organization, and only when there is something to say. how says when to mention it.')
+const ATTENTION = { stopped_uses: 1, proposals: 2, follow_ups: 0, refs: ['capability:subtitle-check@2', 'sub_demo0001', 'sub_demo0002'], message: '你用过的 1 个版本现在不能继续使用；2 条提案等你处理。可以在这里处理：https://a2a.example/do' }
 const NOTE = '已经读到、复制或下载到本地的内容无法远程收回。', TELL = '系统不会发通知。请把 invitation_text 里的文字给这位所有者看，由他自己发给对方。'
 const INVITATION = { zh: '林 邀请你加入 A2A.FUN 上的「示例工作室」。请用 zhou@demo.invalid 登录，2026-12-27 16:00（北京时间）前有效。怎么加入：https://a2a.fun/join', en: '林 invited you to join "示例工作室" on A2A.FUN. Sign in with zhou@demo.invalid. Valid until 2026-12-27 16:00 (UTC+8). How to join: https://a2a.fun/en/join' }
 const next = describe(str, 'Only when this connection cannot use the organization: what the person has to do for that.'), NEXT = '这个连接的组织是授权时固定的。要使用这个组织，请本人在这个客户端重新连接 A2A.FUN，并在授权页面上选择它。'
 
 export const identitySchemas: Record<string, OpDoc> = {
   whoami: {
-    output: obj({ user_id: str, alias: str, email: nullable(str), connection: obj({ connection_id: str, client, org_binding: binding, fixed_org: nullable(org), automatic_lookup: lookup }), session_org: nullable(org), manage_url: manage }, { note: describe(str, 'Only when an organization is in use: the person has nothing left to set up.') }),
+    output: obj({ user_id: str, alias: str, email: nullable(str), connection: obj({ connection_id: str, client, org_binding: binding, fixed_org: nullable(org), automatic_lookup: lookup }), session_org: nullable(org), manage_url: manage }, { note: describe(str, 'Only when an organization is in use: the person has nothing left to set up.'), attention: inPassing }),
     example: { input: {}, data: { user_id: 'user_demo', alias: '林', email: 'lin@demo.invalid', connection: { connection_id: 'conn_demo', client: 'claude_code', org_binding: 'per_session', fixed_org: null, automatic_lookup: LOOKUP }, session_org: { org_id: 'org_demo', name: '示例工作室' }, manage_url: MANAGE, note: '连接好了。照常工作就行。' } },
   },
   list_orgs: {

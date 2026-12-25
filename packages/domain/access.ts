@@ -12,6 +12,12 @@ export interface Node { type: NodeType; id: string; revision: number }
 export const isKeeper = (ctx: Ctx): boolean => ctx.org.permissions.has('maintainer') || ctx.org.permissions.has('owner')
 
 /**
+ * How many others here may take a proposal or approve: active maintainers and owners besides the caller. None means that the caller's own work waits
+ * for somebody who does not exist yet. A number only, so it names nobody.
+ */
+export const otherKeepers = async (c: Ctx): Promise<number> => (await c.tx.one(`SELECT count(*)::int AS n FROM memberships WHERE org_id=$1 AND user_id<>$2 AND status='active' AND permissions && '{maintainer,owner}'`, [c.org.id, c.user.id]))!['n']
+
+/**
  * Ordinary changes to one asset or capability belong to its assigned maintainer or an owner.
  * Any keeper may still stop something in an emergency; undoing that is an ordinary change.
  */

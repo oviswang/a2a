@@ -10,23 +10,10 @@ import { refuseUnsafe } from './checks.ts'
 import { activeLicense, bodyFor, holdMembers, input, latestVisible, readCursor, refOf, text, writeCursor, type Obj } from './common.ts'
 import { contradicting, openConflictIssues } from './conflicts.ts'
 import { differences } from './find.ts'
-import { FREE_CHOICE, KIND, OWN_WORK, affectedFailures, passOn, readiness, versionDigest, type Content, type Held } from './share.ts'
+import { REVIEWER, VISIBLE, WAITING, who } from './proposals.ts'
+export { WAITING, who }
+import { KIND, affectedFailures, passOn, readiness, versionDigest, type Content, type Held } from './share.ts'
 
-/** The designated reviewer still has the membership they were named under. Someone who left and came back does not. */
-const REVIEWER = `EXISTS (SELECT 1 FROM memberships r WHERE r.org_id=s.org_id AND r.user_id=s.reviewer_id AND r.status='active' AND r.joined_at=(s.member_since->>r.user_id)::timestamptz)`
-/** The caller's own access to the revision a proposal builds on. */
-const BASE = (right: 'can_see' | 'can_review') => `(s.asset_id,s.base_revision) IN (SELECT asset_id, revision FROM asset_access($1,$3,$4) WHERE ${right})`
-/**
- * Submitter; the designated reviewer, who must still be allowed to review somebody else's restricted
- * revision it rests on; and maintainers. A restricted proposal, and one that would open a restricted
- * revision to everyone though its submitter may no longer decide that, shows only to the maintainer
- * of that asset, and, when no reviewer is left, to the others unless it rests on somebody else's
- * restricted revision that they cannot see. Restricted ones never show in untrusted sessions.
- */
-const VISIBLE = `s.org_id=app_org() AND ($3 OR s.audience='org') AND (s.submitter_id=$1 OR (s.reviewer_id=$1 AND ${REVIEWER} AND (${FREE_CHOICE} OR ${BASE('can_review')})) OR ($2 AND ((s.audience<>'restricted' AND ${FREE_CHOICE})
-  OR EXISTS (SELECT 1 FROM assets a WHERE a.org_id=s.org_id AND a.asset_id=s.asset_id AND a.maintainer_id=$1 AND s.base_revision>0)
-  OR (NOT ${REVIEWER} AND (${OWN_WORK} OR ${BASE('can_see')})))))`
-export const who = (ctx: Ctx): unknown[] => [ctx.user.id, isKeeper(ctx), ctx.org.trusted, ctx.now]
 /** Accepted as a version that the caller still has to judge, or not yet one: its author stays unnamed here too. */
 const BLIND = `(s.status IN ('submitted','returned') AND s.submitter_id<>$1 OR EXISTS (SELECT 1 FROM asset_access($1,$3,$4) a JOIN asset_versions v ON v.org_id=s.org_id AND v.asset_id=a.asset_id AND v.revision=a.revision WHERE a.asset_id=s.asset_id AND a.revision=s.result_revision AND ${authorHidden('$1')})) AS blind`
 async function load(ctx: Ctx, id: string, lock = false): Promise<Row> {
@@ -38,8 +25,6 @@ const head = (s: Row) => ({
 })
 
 const STATUS = ['submitted', 'accepted', 'returned', 'rejected', 'withdrawn']
-/** A submitted proposal of somebody else that this person is expected to decide: named as its reviewer, maintaining its asset, or a new one that names nobody. Takes who(ctx) as $1-$4. */
-export const WAITING = `${VISIBLE} AND s.status='submitted' AND s.submitter_id<>$1 AND ((s.reviewer_id=$1 AND ${REVIEWER}) OR EXISTS (SELECT 1 FROM assets a WHERE a.org_id=s.org_id AND a.asset_id=s.asset_id AND a.maintainer_id=$1 AND s.base_revision>0) OR ($2 AND s.base_revision=0 AND NOT ${REVIEWER}))`
 const list = defineOp<{ status?: string; waiting_for_me?: boolean; cursor?: string; limit?: number }, unknown>({
   name: 'list_submissions', title: '查看提案', scope: 'org', write: false,
   description: 'Use to see proposals the person submitted or may review. Returns headings and status only; get_submission has the content. With waiting_for_me only those that wait for this person to decide: they are the named reviewer, maintain the asset, or may take a new one that names no reviewer. A proposal is not an organization version and must not be used or recommended.',

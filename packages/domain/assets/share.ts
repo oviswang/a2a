@@ -11,6 +11,8 @@ import { checkRefs, refReadable, refuseUnsafe, type Origin } from './checks.ts'
 import { APPLICABILITY, REF, activeLicense, activeMember, LATER, array, bodyFor, fixedRef, input, latestVisible, readable, refOf, text, type Obj, type Version } from './common.ts'
 import { contradicting } from './conflicts.ts'
 import { differences, similar } from './find.ts'
+import { aloneHere } from '../attention.ts'
+import { FREE_CHOICE, OWN_WORK } from './proposals.ts'
 
 const ACTION = 'commit_share'
 export const KIND = { enum: [...KINDS] }
@@ -52,12 +54,6 @@ export async function readiness(ctx: Ctx, p: Pick<Proposal, 'kind' | 'content'>)
   return { problems: [...(substantive(p.content.title) ? [] : [{ field: 'title', rule: 'placeholder' }]), ...validateCandidate(p.kind, payload, details, applicability), ...refs.problems], unverified: refs.unverified }
 }
 
-/** SQL on a submission `s`: nobody but its submitter wrote a revision it builds on that is not open to everyone. */
-export const OWN_WORK = `NOT EXISTS (SELECT 1 FROM asset_versions o WHERE o.org_id=s.org_id AND o.asset_id=s.asset_id AND o.revision<=s.base_revision AND o.scope<>'org' AND o.author_id<>s.submitter_id)`
-/** SQL on a submission `s`: its submitter may choose who gets it, being the asset's maintainer, an owner, or the author of everything restricted in it. */
-export const FREE_CHOICE = `(${OWN_WORK} OR EXISTS (SELECT 1 FROM asset_versions b WHERE b.org_id=s.org_id AND b.asset_id=s.asset_id AND b.revision=s.base_revision AND b.scope='org')
-  OR EXISTS (SELECT 1 FROM memberships m JOIN assets a ON a.org_id=m.org_id AND a.asset_id=s.asset_id WHERE m.org_id=s.org_id AND m.user_id=s.submitter_id AND m.status='active'
-    AND ('owner'=ANY(m.permissions) OR ('maintainer'=ANY(m.permissions) AND a.maintainer_id=m.user_id))))`
 /** Until when a person may read and review: null is without end, undefined is not at all. */
 export interface Held { read: Date | null | undefined; review: Date | null | undefined }
 /**
@@ -241,7 +237,7 @@ const commit = defineOp<{ intent_id: string; digest?: string }, unknown>({
       const s = await ctx.tx.one('SELECT * FROM submissions WHERE org_id=$1 AND confirmation_id=$2 AND submitter_id=$3', [ctx.org.id, i.intent_id, ctx.user.id])
       if (!s) return notFound()
       if (c['connection_epoch'] !== ctx.connection.epoch || c['membership_epoch'] !== ctx.org.membershipEpoch || !['submitted', 'accepted'].includes(s['status'])) return fail('CONFIRMATION_REQUIRED', '原提案已失效，请重新预览并确认。')
-      return receipt(s)
+      return receipt(ctx, s)
     }
     // Leaving or removal updates this row, so it either happened already or waits for this proposal.
     const m = await ctx.tx.one('SELECT status, epoch FROM memberships WHERE org_id=$1 AND user_id=$2 FOR SHARE', [ctx.org.id, ctx.user.id])
@@ -256,7 +252,7 @@ const commit = defineOp<{ intent_id: string; digest?: string }, unknown>({
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING *`,
       [ctx.org.id, newId('sub'), ctx.user.id, p.reviewer_id, p.purpose, p.asset_id, p.kind, p.base_revision, JSON.stringify(p.content), p.audience, p.license_id, p.export_allowed, c['digest'], i.intent_id, p.source_ref, p.regression_refs, p.rollback_ref, flags, ctx.now, JSON.stringify(named), secondsToConfirm(ctx, c), versionDigest(p.kind, p.content)])
     await ctx.audit('submission.created', `submission:${s!['submission_id']}`)
-    return receipt(s!)
+    return receipt(ctx, s!)
   },
 })
 /** From opening the preview to the person's approval. A preview lives for a fixed time, so its end tells when it began. */
@@ -264,7 +260,7 @@ const secondsToConfirm = (ctx: Ctx, c: Obj): number | null => {
   const s = Math.round((c['confirmed_at'] - (c['expires_at'] - ctx.env.ttl.confirmMinutes * 60_000)) / 1000)
   return s >= 0 ? s : null
 }
-const receipt = (s: Obj) => ({ submission_id: s['submission_id'], status: 'submitted', kind: s['kind'], asset_id: s['asset_id'], base_revision: s['base_revision'], audience: s['audience'], digest: s['digest'], submitted_at: s['submitted_at'].toISOString(),
-  notice: '已提交给审核人，还没有成为组织版本。' })
+const receipt = async (ctx: Ctx, s: Obj) => ({ submission_id: s['submission_id'], status: 'submitted', kind: s['kind'], asset_id: s['asset_id'], base_revision: s['base_revision'], audience: s['audience'], digest: s['digest'], submitted_at: s['submitted_at'].toISOString(),
+  notice: await aloneHere(ctx).then((alone) => (alone ? `已提交，还没有成为组织版本。${alone}` : '已提交给审核人，还没有成为组织版本。')) })
 
 export const shareOps: Op[] = [discover, prepare, propose, cancel, commit]

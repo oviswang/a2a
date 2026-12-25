@@ -35,7 +35,8 @@ test('[K08] after the maintainer leaves, approved versions stay and the new main
   await rejects(lin.call('get_version', { ref: 'skill@2' }), 'NOT_FOUND')
   assert.equal((await mei.confirmed('leave_org', { org_id: 'studio' })).status, 'left')
   await rejects(mei.call('get_version', { ref: 'skill@1' }), 'ORG_NOT_SELECTED')
-  // The organization keeps what was approved, unchanged, including the version the leaver wrote.
+  // The organization keeps what was approved, unchanged, including the version the leaver wrote. That a candidate waits is said the first time only.
+  assert.deepEqual([kept.attention.to_check, 'attention' in await zhou.call('get_version', { ref: 'skill@1' })], [1, false]); delete kept.attention
   const { newer_version: _a, maintainer: nobody, ...now } = await zhou.call('get_version', { ref: 'skill@1' }), { newer_version: _b, maintainer: before, ...then } = kept
   assert.deepEqual([before, nobody], ['mei', null], 'whoever reads it is told that nobody looks after it now')
   assert.deepEqual(now, then)

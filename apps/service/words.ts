@@ -148,6 +148,7 @@ const CODES: Record<Code, string> = {
   INVALID: 'The request is not valid.', UNSUPPORTED_CONTENT: 'This kind of content is not accepted.', SENSITIVE_CONTENT: 'The content holds something that must not be uploaded.', NOT_READY: 'This is not ready yet.', PRECONDITION: 'A condition for this is not met.', QUOTA: 'A limit was reached.', BUDGET: 'The budget does not allow this.', UNAVAILABLE: 'This is not available right now.', INTERNAL: 'Something went wrong in the service.',
 }
 const PROBLEMS: Record<string, string> = {
+  '这个版本已停用，请不要继续使用。': 'This version was stopped. Do not use it any further.',
   // signing in
   '登录服务没有配置。': 'The sign-in service is not configured.', '登录服务暂时不可用，请稍后再试。': 'The sign-in service is not available right now. Try again later.', '登录已过期或已使用，请重新开始。': 'This sign-in has expired or was already used. Start again.', '登录没有完成，请重新开始。': 'The sign-in was not completed. Start again.',
   '登录请求无效，请重新开始。': 'The sign-in request is not valid. Start again.', '请选择一个演示账号。': 'Choose a demo account.', '登录已过期，请重新打开链接。': 'Your sign-in has expired. Open the link again.',
