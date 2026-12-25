@@ -104,6 +104,20 @@ trusted pages (login, consent, confirm) ── browser session ── core/trust
   are not codes are counted (`other_task_kinds`), and whoever writes one gets the hint `not_a_code`. When only the language,
   market or purpose is in the way, `not_matched` names it with the codes in use instead.
 - At equal standing `suggest_assets` puts what can be followed (skill, workflow) first. `omitted` names up to three more.
+- When more than three things that fit are for different purposes, `suggest_assets` guesses nothing. `too_wide` names the narrower
+  task categories those methods are also filed under, codes only and possibly none; only what the organization made the default or
+  verified in the environment is still a card. Without any narrower category `omitted` names up to three of them. Two methods belong together when they share a narrower category, a quarter of the
+  words they are called by, or a link (`tooWide`).
+- `search_assets` compares words and nothing else: no model, no outside service, no list of synonyms. Other wordings and languages
+  come from two sides: the agent that asks sends up to six in `also`, and a method carries `details.search_words`, up to twelve,
+  which the person sees before confirming and the next version corrects. They are part of the digest and of exports.
+- The database decides what the caller may find and says which words stand where; `assets/rank.ts` weighs them. A word counts less
+  the more of the caller's own methods have it (with fewer than twenty methods as if there were twenty), in the search words 0.8
+  and in the body half of what it counts in the title and the category, so that nobody passes a method by carrying its name, and more when the next word follows it. Shown is what has half of one wording, or several telling words. What may not
+  be used now comes last. Accents, width and capitals do not matter; Chinese, Japanese and Korean are compared in pairs of
+  letters, Thai and its neighbours in threes. Traditional and simplified Chinese are different letters: that takes `also`.
+- `node scripts/search-quality.ts --misses` measures this on invented methods; `tests/integration/search-quality.test.ts` holds
+  what was reached.
 
 ## What counts, and what only stays on record
 

@@ -24,7 +24,7 @@ export function page(title: string, body: Html, lang: Lang = 'zh', other?: Html)
 export const LABELS: Record<string, string> = {
   title: '标题', kind: '类型', payload: '正文', details: '补充信息', audience: '可见范围', scope: '范围', license_id: '许可编号', license: '许可', rights: '许可',
   export_allowed: '允许导出', base_revision: '基线版本', revision: '版本', asset_id: '标识', capability_id: '能力', diff: '差异', added: '新增', removed: '删除', changed: '修改',
-  applicability: '适用范围', task_kinds: '任务类型', languages: '语言', markets: '市场', purpose: '用途', purposes: '用途', valid_until: '有效期至', valid_from: '生效时间',
+  applicability: '适用范围', task_kinds: '任务类型', languages: '语言', markets: '市场', search_words: '搜索词', purpose: '用途', purposes: '用途', valid_until: '有效期至', valid_from: '生效时间',
   expires_at: '到期时间', name: '名称', org_name: '组织名称', org: '组织', email: '邮箱', target_email: '收件人邮箱', target_user: '收件人', permissions: '权限', alias: '名称', reason: '理由',
   action: '操作', digest: '内容摘要', inputs: '输入', steps: '步骤', outputs: '输出', expected_revision: '原指针版本', target: '目标', environment: '适用环境', source: '来源',
   project: '项目', fields: '字段', counts: '数量', total: '总数', included: '包含', excluded: '排除', errors: '错误', warnings: '注意', budget: '预算', currency: '币种', status: '状态', effect: '影响', note: '说明',
