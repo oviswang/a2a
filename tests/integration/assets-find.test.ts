@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { rejects, type World } from '../harness.ts'
 import { estimateTokens } from '#domain/assets/find.ts'
 import { drainOutbox } from '#domain/worker.ts'
-import { accept, applicability, approve, complete, markVerified, share, submit, traces, world } from './assets-fixtures.ts'
+import { accept, applicability, approve, complete, markVerified, share, submit, traces, world, judgeAll } from './assets-fixtures.ts'
 
 interface Seeded { id: string; revision?: number; title: string; org?: string; owner?: string; scope?: string; license?: string; payload?: object; a?: object; at?: string; kind?: string }
 /** Verified versions written directly, standing in for ones that were reviewed earlier. */
@@ -141,7 +141,7 @@ test('suggestions need the person\'s agreement and the org switch, or an explici
 })
 
 test('[C15] an ordinary new version only shows a difference while the task keeps its version; revoking the license blocks it at once', async () => {
-  const w = await world(), zhou = await w.session('zhou', 'codex', 'studio'), mei = await w.session('mei', 'codex', 'studio')
+  const w = await world(), zhou = await w.session('zhou', 'codex', 'studio'), mei = await w.session('mei', 'codex', 'studio'); await judgeAll(w)
   await mei.confirmed('manage_license', { action: 'create', license_id: 'project-x', label: 'project x', purposes: ['internal_production'], can_read: true })
   const lin = await w.session('lin', 'claude_code', 'studio'), a = { ...applicability, task_kinds: ['colour_check'] }
   const first = await accept(mei, (await submit(lin, share('skill', { title: '方法', license_id: 'project-x', export_allowed: false, applicability: a }))).submission_id), method = first.ref.split('@')[0], v1 = `${method}@1`, v2 = `${method}@2`
@@ -171,7 +171,7 @@ test('[C15] an ordinary new version only shows a difference while the task keeps
 })
 
 test('[D01] contradicting specifications: both sources and dates are shown side by side, and neither is recommended until a maintainer decides', async () => {
-  const w = await world(), lin = await w.session('lin', 'claude_code', 'studio'), zhou = await w.session('zhou', 'codex', 'studio'), mei = await w.session('mei', 'codex', 'studio')
+  const w = await world(), lin = await w.session('lin', 'claude_code', 'studio'), zhou = await w.session('zhou', 'codex', 'studio'), mei = await w.session('mei', 'codex', 'studio'); await judgeAll(w)
   const spec = (title: string, source: string, from: string, statement: string, more = {}) => share('knowledge', { title, payload: { source, valid_from: from, scope: '竖屏样片交付规格' }, details: { statement, source_digest: 'b'.repeat(64) }, ...more })
   const forSpec = async () => (await zhou.call('suggest_assets', { task_kind: 'spec', explicit: true })).cards.map((c: any) => c.ref)
   const only = { applicability: { ...applicability, task_kinds: ['spec'] } }

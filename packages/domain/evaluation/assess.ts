@@ -17,7 +17,7 @@ export type Change = 'keep' | 'simplify' | 'rebuild' | 'retire'
 /** Why a request was weakened, and which safeguard each reason belongs to. */
 const REASONS = {
   single_environment_only: 'known', environment_unknown: 'known', environment_not_tested: 'known', environment_drifted: 'known',
-  no_evaluation: 'adequate', exploratory: 'adequate', incomplete: 'adequate', too_few_units: 'adequate', too_few_repeats: 'adequate', quality_missing: 'adequate', review_conflict: 'adequate',
+  no_evaluation: 'adequate', exploratory: 'adequate', incomplete: 'adequate', too_few_units: 'adequate', too_few_repeats: 'adequate', quality_missing: 'adequate', review_conflict: 'adequate', rubric_unfit: 'adequate',
   budget_stopped: 'unspent', key_regression: 'hardPass', required_checks_missing: 'hardPass', open_critical_issue: 'hardPass', dependency_unavailable: 'rights',
   no_independent_review: 'independent', quarantine_needs_new_review: 'independent',
   no_proven_gain: 'noninferior', quality_loss_not_ruled_out: 'noninferior', no_proven_saving: 'noninferior', current_form_still_works: 'noninferior',
@@ -25,7 +25,7 @@ const REASONS = {
 export type Reason = keyof typeof REASONS
 export const REASON_TEXT: Record<Reason, string> = {
   single_environment_only: '结论只能针对一个环境', environment_unknown: '环境信息不完整', environment_not_tested: '这个环境没有被评测', environment_drifted: '评测中环境发生变化',
-  no_evaluation: '没有评测记录', exploratory: '只是探索性观察', incomplete: '评测还没有做完', too_few_units: '独立样本太少', too_few_repeats: '重复次数太少', quality_missing: '缺少质量评分', review_conflict: '评审有分歧',
+  no_evaluation: '没有评测记录', exploratory: '只是探索性观察', incomplete: '评测还没有做完', too_few_units: '独立样本太少', too_few_repeats: '重复次数太少', quality_missing: '缺少质量评分', review_conflict: '评审有分歧', rubric_unfit: '评测依据的判断标准不合格或已停用',
   budget_stopped: '预算中断', key_regression: '出现关键回归', required_checks_missing: '缺少必需检查', open_critical_issue: '有未解决的关键问题', dependency_unavailable: '必要资料不可用',
   no_independent_review: '没有独立真人复验', quarantine_needs_new_review: '隔离后还没有重新复验',
   no_proven_gain: '没有证明有效增益', quality_loss_not_ruled_out: '不能排除质量下降', no_proven_saving: '没有证明更省', current_form_still_works: '当前版本仍然有效',
@@ -33,7 +33,7 @@ export const REASON_TEXT: Record<Reason, string> = {
 /** Candidate arm, baseline arm. Retiring asks whether context alone (M1) is as good as the current form (M2). */
 const COMPARED: Record<Change, readonly [string, string]> = { keep: ['M2', 'M1'], simplify: ['M3', 'M2'], rebuild: ['M2', 'M1'], retire: ['M1', 'M2'] }
 
-export interface Assessment { verdict: Verdict; reasons: Reason[]; evidence: Record<string, Json> }
+export interface Assessment { verdict: Verdict; reasons: Reason[]; evidence: Record<string, Json>; subjects: Node[] }
 
 export async function assess(ctx: Ctx, cap: VersionRef, taskScope: string, env: Row, want: Change, planId: string | null): Promise<Assessment> {
   const { tx, org } = ctx, envId = env['env_id'] as string, reasons = new Set<Reason>(), evidence: Record<string, Json> = {}
@@ -49,6 +49,7 @@ export async function assess(ctx: Ctx, cap: VersionRef, taskScope: string, env: 
     const rows = await tx.rows('SELECT * FROM eval_runs WHERE org_id=$1 AND plan_id=$2', [org.id, planId]) as RunRow[], view = planView(plan)
     const [candidate, baseline] = COMPARED[want], here = summarize(view, rows).find((e) => e.env_id === envId)!
     if (plan['doc'].exploratory) reasons.add('exploratory')
+    if (await tx.one(`SELECT 1 FROM unnest($1::text[]) AS g(ref) WHERE rubric_fault('capability',$2,$3,g.ref) IS NOT NULL LIMIT 1`, [plan['doc'].hard_gate_refs, cap.id, cap.revision])) reasons.add('rubric_unfit')
     if (here.contaminated.some((r) => r.reason === 'env_drift')) reasons.add('environment_drifted')
     if (!here.complete) reasons.add(plan['status'] === 'stopped' ? 'budget_stopped' : 'incomplete')
     if (![candidate, baseline].every((a) => view.arms.includes(a))) reasons.add('no_evaluation')
@@ -76,7 +77,7 @@ export async function assess(ctx: Ctx, cap: VersionRef, taskScope: string, env: 
       if (!shorter && d.cost_minor.finding !== 'better' && d.minutes.finding !== 'better') reasons.add('no_proven_saving')
       evidence['context_tokens'] = { candidate: form?.['est_tokens'] ?? null, baseline: full?.['est_tokens'] ?? null }
     }
-    Object.assign(evidence, { plan_id: planId, plan_digest: plan['digest'], sample_digest: plan['sample_digest'], rubric_ref: plan['rubric_ref'], comparison: d as unknown as Json, contaminated: here.contaminated.length })
+    Object.assign(evidence, { plan_id: planId, plan_digest: plan['digest'], sample_digest: plan['sample_digest'], rubric_refs: plan['doc'].hard_gate_refs, comparison: d as unknown as Json, contaminated: here.contaminated.length })
   }
 
   const nodes = await requiredNodes(tx, starts), opinions = await standing(tx, nodes, envId)
@@ -96,5 +97,5 @@ export async function assess(ctx: Ctx, cap: VersionRef, taskScope: string, env: 
   // Approval is not decided here: a person gives it when the default is changed.
   const flags: Safeguards = { known: true, hardPass: true, independent: true, approved: true, unspent: 1, adequate: true, noninferior: true, rights: true }
   for (const r of reasons) { const f = REASONS[r]; if (f === 'unspent') flags.unspent = 0; else flags[f] = false }
-  return { verdict: decide(flags), reasons: [...reasons], evidence }
+  return { verdict: decide(flags), reasons: [...reasons], evidence, subjects: starts }
 }

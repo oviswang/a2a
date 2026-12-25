@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { rejects, world, type Session, type World } from '../harness.ts'
-import { accept, approve, complete, share, submit } from './assets-fixtures.ts'
+import { accept, approve, complete, share, submit, judgeAll } from './assets-fixtures.ts'
 import { drainOutbox } from '#domain/worker.ts'
 import { sweepExpired } from '../../apps/service/jobs.ts'
 
@@ -27,7 +27,7 @@ const verdict = (s: Session, ref: string, over = {}) => s.confirmed('record_revi
 const FAILS = { verdict: 'fail', cases: [{ id: 'c1', result: 'fail' }] }
 
 test('[D01] a rule that starts later replaces nothing before its date, and does so by itself on that date', async () => {
-  const { w, lin, mei, zhou } = await studio(), body = (statement: string, from: string) => ({ payload: { ...complete.knowledge.payload, valid_from: from }, details: { ...complete.knowledge.details, statement }, applicability: TASK })
+  const { w, lin, mei, zhou } = await studio(), body = (statement: string, from: string) => ({ payload: { ...complete.knowledge.payload, valid_from: from }, details: { ...complete.knowledge.details, statement }, applicability: TASK }); await judgeAll(w)
   const old = (await accept(mei, (await submit(lin, share('knowledge', body('每秒二十五帧', '2026-12-01T00:00:00+08:00')))).submission_id)).ref, id = old.split('@')[0]; await approve(mei, mei, old)
   const user = await put(w, 'user'); await needs(w, user, old)
   const next = (await accept(mei, (await submit(lin, share('knowledge', { ...body('每秒三十帧', '2027-02-01T00:00:00+08:00'), asset_id: id, base_revision: 1 }))).submission_id)).ref; await approve(mei, mei, next)      // the approval itself is possible ahead of time
@@ -52,7 +52,7 @@ test('[D01] a rule that starts later replaces nothing before its date, and does 
 })
 
 test('[D01] a recommendation does not move to a version whose basis does not hold yet', async () => {
-  const { w, mei } = await studio()
+  const { w, mei } = await studio(); await judgeAll(w)
   await w.sql(`INSERT INTO environments(org_id,env_id,provider,model,model_revision,client,client_version,tools_digest,config_digest,confidence,fingerprint,reported_by) VALUES ('studio','env-a','p','m','r','c','1','t','c','reported','f','user_mei')`)
   await w.join('ana', 'studio', ['member', 'maintainer']); const ana = await w.session('ana', 'codex', 'studio')
   const make = async (id: string, from: string) => {
@@ -86,7 +86,7 @@ test('once a newer version was stopped the older one is not offered in its place
 })
 
 test('[D04] a version that rests on something disputed is not offered, also not as the newer version, until a third person settles it', async () => {
-  const { w, mei, zhou } = await studio(); await w.join('ana', 'studio', ['member', 'maintainer']); await w.join('bo', 'studio', ['member', 'maintainer'])
+  const { w, mei, zhou } = await studio(); await w.join('ana', 'studio', ['member', 'maintainer']); await w.join('bo', 'studio', ['member', 'maintainer']); await judgeAll(w)
   const ana = await w.session('ana', 'codex', 'studio'), bo = await w.session('bo', 'codex', 'studio')
   await put(w, 'part', { applicability: { task_kinds: ['other'], languages: ['*'], markets: ['*'] } }); await put(w, 'whole'); await put(w, 'whole', { revision: 2 }); await needs(w, 'whole@2', 'part@1')
   const state = async () => [await refs(zhou), (await found(zhou, 'whole@2')).usable, (await zhou.call('get_version', { ref: 'whole@2' })).usable, (await zhou.call('get_version', { ref: 'whole@1' })).newer_version?.ref ?? null]
@@ -99,7 +99,7 @@ test('[D04] a version that rests on something disputed is not offered, also not 
 })
 
 test('[D04] a reviewer sees neither author nor other opinions of a candidate before giving their own, and both afterwards', async () => {
-  const { w, lin, mei, zhou } = await studio(); await put(w, 'draft', { status: 'candidate', at: null })
+  const { w, lin, mei, zhou } = await studio(); await put(w, 'draft', { status: 'candidate', at: null }); await judgeAll(w)
   await w.sql(`INSERT INTO grants(org_id,grant_id,asset_id,revision,user_id,actions,purpose,created_by) VALUES ('studio','g-z','draft',1,'user_zhou','{review}','r','user_mei')`)
   const listed = async (s: Session) => (await s.call('search_assets', { ref: 'draft@1', include_candidates: true })).items[0].author
   await mei.call('create_capability', { capability_id: 'cap', title: 'cap', scope: 's', applicability: TASK, required: ['draft@1'] })
@@ -156,7 +156,7 @@ test('[D09] a newer resource asks for another look at what uses the old one', as
 })
 
 test('a callable method is found with its inputs and outputs by everyone, and read only by those who maintain, wrote or review it', async () => {
-  const { w, lin, mei, zhou } = await studio(), secret = '先核对秘制口诀'
+  const { w, lin, mei, zhou } = await studio(), secret = '先核对秘制口诀'; await judgeAll(w)
   const input = share('skill', { title: '口型检查', audience: 'callable', export_allowed: false, applicability: TASK, payload: { inputs: '两段口型时间', steps: secret, outputs: '是否错位' } })
   for (const [over, why] of [[{ export_allowed: true }, /不能允许导出/], [{ reader_ids: ['user_zhou'] }, /不需要指定读者/]] as const) assert.match((await rejects(lin.call('prepare_share', { ...input, ...over }), 'INVALID')).message, why)
   await rejects(lin.call('prepare_share', share('decision', { audience: 'callable', export_allowed: false })), 'INVALID')

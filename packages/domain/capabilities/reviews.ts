@@ -4,9 +4,9 @@ import type { Row } from '#core/db.ts'
 import { fail } from '#core/errors.ts'
 import { scoreOnly } from '#contracts/kinds.ts'
 import { digestOf, formatRef, newId, parseRef, type Json } from '#core/util.ts'
-import { assetVersion, isKeeper, lacking, type Node } from '#domain/access.ts'
+import { assetVersion, isKeeper, lacking, refusesPurpose, type Node } from '#domain/access.ts'
 import { readDelivery } from '#domain/evaluation/delivery.ts'
-import { authorsOf, capabilityOf, ifVisible, lockDefault, lockGraph, mayReview, named, nodeParams, nodeRef, NODES, parseNode, requiredNodes, visibleNode } from './graph.ts'
+import { authorsOf, capabilityOf, ifVisible, lockDefault, lockGraph, mayReview, named, nodeParams, nodeRef, NODES, parseNode, requiredNodes, visibleNode, yetToJudge } from './graph.ts'
 import { counterexamples, mayName, regressionRefs, standing, type Group } from './state.ts'
 import { checkText } from './text.ts'
 
@@ -39,7 +39,7 @@ export const FORM: Record<string, string> = { full: '完整', compact: '精简',
 export async function deliveryContent(ctx: Ctx, d: Node): Promise<Json> {
   const x = await readDelivery(ctx, d)
   const envs = []; for (const id of x.env_ids as string[]) envs.push(await environmentName(ctx, id))
-  return { 形式: FORM[x.form] ?? '未知形式', 模板: x.template, 必需检查: x.required_checks, 一并加载的资料: await named(ctx, (x.context_refs as string[]).map((r) => parseNode(r, 'asset')), (n) => formatRef(n.id, n.revision)), 适用环境: envs.length ? envs : '不限' }
+  return { ...(x.form ? { 形式: FORM[x.form] ?? '未知形式' } : {}), 模板: x.template, 必需检查: x.required_checks, 一并加载的资料: await named(ctx, (x.context_refs as string[]).map((r) => parseNode(r, 'asset')), (n) => formatRef(n.id, n.revision)), 适用环境: envs.length ? envs : '不限' }
 }
 
 /** The reasons are what the next person learns from. A total alone tells nobody what to change. */
@@ -57,6 +57,25 @@ async function basisOf(ctx: Ctx, nodes: Node[], envId: string | undefined): Prom
   return digestOf([nodes.map(nodeRef).sort(), stops.map((s) => Object.values(s).join(' ')).sort()])
 }
 
+const DIMENSION: Record<string, string> = { task_kinds: '任务', languages: '语言', markets: '市场' }
+/** Refuses a version, loaded for the caller, that they may not measure this work by now. Without a target, only what holds for any. */
+export async function requireRubric(ctx: Ctx, rules: Row, n: Node | null): Promise<void> {
+  if (rules['kind'] !== 'judgment') fail('INVALID', '评分规则必须是一条判断标准，要写明标准、正例和反例。')
+  const q = { id: rules['asset_id'] as string, revision: rules['revision'] as number }, own = [q], rubric = formatRef(q.id, q.revision)
+  // A judgment under review may be measured by its own text; otherwise an organization could never approve its first one.
+  if (n && nodeRef(n) === nodeRef({ type: 'asset', ...q })) return
+  if (!rules['access'].usable || (await lacking(ctx, own)).size) fail('PRECONDITION', '这条判断标准目前不能使用，请换用已批准并在有效期内的标准。')
+  if (await refusesPurpose(ctx, own, 'internal_review')) fail('PRECONDITION', '这条判断标准的许可不包含内部复核，不能用来评审。')
+  if (!n) return
+  const fault = (await ctx.tx.one('SELECT rubric_fault($1,$2,$3,$4) AS f', [n.type, n.id, n.revision, rubric]))!['f']
+  if (fault === 'out_of_scope') {
+    const c = n.type === 'delivery' ? await capabilityOf(ctx, n) : n
+    const out = (await ctx.tx.one(`SELECT outside_scope((SELECT applicability FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2), (SELECT applicability FROM ${c.type}_versions WHERE org_id=app_org() AND ${c.type}_id=$3 AND revision=$4)) AS dims`, [q.id, q.revision, c.id, c.revision]))!['dims'] as string[]
+    fail('PRECONDITION', `这条判断标准没有覆盖评审对象的${out.map((d) => DIMENSION[d]).join('、')}。请换用适用范围覆盖它的标准，或先发布适用范围更宽的新版标准。`, { outside: out })
+  }
+  if (fault) fail('PRECONDITION', '这条判断标准有未解决的关键问题或否决项，不能用来评审。')
+}
+
 async function assess(ctx: Ctx, i: ReviewInput) {
   const target = parseNode(i.target)
   await visibleNode(ctx, target)
@@ -67,9 +86,7 @@ async function assess(ctx: Ctx, i: ReviewInput) {
   if (i.baseline_rev !== undefined) await visibleNode(ctx, { ...target, revision: i.baseline_rev })
   const rubric = parseRef(i.rubric_ref) ?? fail('INVALID', '评分规则必须写明固定版本，例如 judgment@1。')
   const rules = await assetVersion(ctx, rubric.id, rubric.revision, 'can_see')
-  if (rules['kind'] !== 'judgment') fail('INVALID', '评分规则必须是一条判断标准，要写明标准、正例和反例。')
-  // A judgment under review may be measured by its own text; otherwise an organization could never approve its first one.
-  if (nodeRef({ type: 'asset', ...rubric }) !== nodeRef(target) && (!rules.access.usable || (await lacking(ctx, [rubric])).size)) fail('PRECONDITION', '这条判断标准目前不能使用，请换用已批准并在有效期内的标准。')
+  await requireRubric(ctx, rules, target)
   if (await leaked(ctx, i.sample_digest)) fail('PRECONDITION', '这个样本的答案已经泄露，请换一个新样本。')
   checkReasons(i.reasons); checkText(i.cases, 'cases', false)
   const ids = i.cases.map((c) => c.id)
@@ -155,9 +172,8 @@ export async function opinionsFor(ctx: Ctx, target: Node, nodes: Node[], undecid
   const rows = await ctx.tx.rows(`SELECT r.*, m.alias FROM reviews r LEFT JOIN memberships m ON m.org_id=r.org_id AND m.user_id=r.reviewer_id
     WHERE r.org_id=app_org() AND r.target_type=$1 AND r.target_id=$2 AND r.target_rev=$3 ORDER BY r.created_at, r.review_id`, [target.type, target.id, target.revision])
   const disputed = (await standing(ctx.tx, [target], null)).some((g) => g.open), author = (await authorsOf(ctx.tx, nodes)).has(ctx.user.id)
-  if (undecided && rows.length && !disputed && !author && !await judged(ctx, target)) {
-    return { opinions: [], rulings: [], opinions_note: '已有他人意见。请先独立评审，提交后再查看。' }
-  }
+  // Said whether or not there are any: that a first opinion exists would already tell what the version still waits for.
+  if (undecided && !disputed && await yetToJudge(ctx, target, nodes)) return { opinions: [], rulings: [], opinions_note: '这里不显示他人的意见，也不说明有没有。请先独立评审，提交后再查看。' }
   const rulings = await ctx.tx.rows(`SELECT a.*, m.alias FROM adjudications a LEFT JOIN memberships m ON m.org_id=a.org_id AND m.user_id=a.adjudicator_id
     WHERE a.org_id=app_org() AND a.target_type=$1 AND a.target_id=$2 AND a.target_rev=$3 ORDER BY a.created_at`, [target.type, target.id, target.revision]), keeper = isKeeper(ctx)
   const gone = new Set((await ctx.tx.rows('SELECT sample_digest FROM leaked_samples WHERE org_id=app_org() AND sample_digest=ANY($1)', [rows.map((r) => r['sample_digest'])])).map((r) => r['sample_digest']))
@@ -170,13 +186,6 @@ export async function opinionsFor(ctx: Ctx, target: Node, nodes: Node[], undecid
       blind: r['blind'], holdout: r['holdout'], env_id: r['env_id'], sample_digest: r['sample_digest'], sample_leaked: gone.has(r['sample_digest']), rubric_ref: r['rubric_ref'], ...words(r), at: r['created_at'] })),
     rulings: rulings.map((a) => ({ adjudication_id: a['adjudication_id'], ...name(a['adjudicator_id'], a['alias'], ['adjudicator_id', 'adjudicator']), verdict: a['verdict'], reasons: a['reasons'], settles: a['settles'], sample_digest: a['sample_digest'], at: a['created_at'] })),
   }
-}
-
-const judged = async (ctx: Ctx, target: Node): Promise<boolean> => !!await ctx.tx.one(`SELECT 1 FROM reviews WHERE org_id=app_org() AND target_type=$1 AND target_id=$2 AND target_rev=$3 AND reviewer_id=$4 AND reviewer_kind='human'
-    UNION ALL SELECT 1 FROM adjudications WHERE org_id=app_org() AND target_type=$1 AND target_id=$2 AND target_rev=$3 AND adjudicator_id=$4 LIMIT 1`, [target.type, target.id, target.revision, ctx.user.id])
-/** Someone who may still give or settle an opinion on an unapproved version, and has not. They should judge the work before learning whose it is. */
-export async function yetToJudge(ctx: Ctx, target: Node, nodes: Node[]): Promise<boolean> {
-  return !await judged(ctx, target) && !(await authorsOf(ctx.tx, nodes)).has(ctx.user.id) && await mayReview(ctx, nodes)
 }
 
 export interface LeakInput { sample_digest: string; reason: string }

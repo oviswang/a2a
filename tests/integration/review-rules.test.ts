@@ -76,12 +76,14 @@ test('[D05] a success case is shown with its environment and limits, and says wh
 test('[D06] a changed version is accepted only once the failures it was made for were run again and passed', async () => {
   const { mei, zhou, ana, bo } = await studio()
   const ref = await add(zhou, mei, fix(), 'propose_change'), go = { ref, reason: '复验通过' }
-  assert.equal(ref, 'skill@3')
+  assert.equal(ref, 'skill@3'); await mei.call('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_ana' })
   const page = (await ana.call('record_review', opinion(onAsset(ref)))).preview
   assert.deepEqual(page['应测样本'], [{ 编号: 'failure@1', 结果: '没有列入用例' }])
-  await review(ana, onAsset(ref)); assert.deepEqual(await refused(mei, 'approve_version', go), ['regression_not_run'])
-  await review(ana, onAsset(ref, { sample_digest: 'two', cases: [{ id: 'c1', result: 'pass' }, { id: 'failure@1', result: 'not_run' }] })); assert.deepEqual(await refused(mei, 'approve_version', go), ['regression_not_run'])
-  await review(zhou, onAsset(ref, { cases: [{ id: 'failure@1', result: 'pass' }] })); assert.deepEqual(await refused(mei, 'approve_version', go), ['regression_not_run'], 'the author\'s own word is not enough')
+  await review(ana, onAsset(ref)); assert.deepEqual(await refused(ana, 'approve_version', go), ['regression_not_run'])
+  // mei, who has not judged it, is told what it has to pass, and nothing about what others said.
+  const blind = await rejects(mei.call('approve_version', go), 'NOT_READY'); assert.deepEqual(codes(blind), ['regression_not_run', 'no_independent_pass']); assert.doesNotMatch(JSON.stringify(blind.details), /没有.{0,4}测试通过/)
+  await review(ana, onAsset(ref, { sample_digest: 'two', cases: [{ id: 'c1', result: 'pass' }, { id: 'failure@1', result: 'not_run' }] })); assert.deepEqual(await refused(ana, 'approve_version', go), ['regression_not_run'])
+  await review(zhou, onAsset(ref, { cases: [{ id: 'failure@1', result: 'pass' }] })); assert.deepEqual(await refused(ana, 'approve_version', go), ['regression_not_run'], 'the author\'s own word is not enough')
   // The same holds where the part would be approved together with its capability.
   await mei.call('publish_capability_version', { capability_id: CAP, base_revision: 2, title: '字幕边界检查', scope: '单轨字幕', applicability, required: [ref, 'judgment@1'] })
   const whole = { target: `capability:${CAP}@3` }
@@ -114,7 +116,7 @@ test('[D06] a critical counterexample quarantines a recommended method until tha
 
 test('a critical counterexample that a keeper may not see still stops the version, without being named', async () => {
   const { w, mei, ana, kim } = await studio()
-  await w.sql(`UPDATE capabilities SET maintainer_id='user_ana' WHERE org_id='studio' AND capability_id=$1`, [CAP]); await review(kim)
+  await w.sql(`UPDATE capabilities SET maintainer_id='user_ana' WHERE org_id='studio' AND capability_id=$1`, [CAP]); await review(kim); await review(ana)
   await w.sql(`INSERT INTO assets(org_id,asset_id,kind,maintainer_id) VALUES ('studio','private-case','failure','user_mei')`)
   await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,status) VALUES ('studio','private-case',1,'failure','SECRET','user_mei','mei','restricted','r','studio-internal-demo','{}','d','verified')`)
   await w.sql(`INSERT INTO asset_details VALUES ('studio','private-case',1,'{"severity":"critical"}')`)
@@ -133,7 +135,8 @@ test('a case that must pass needs two independent reviewers; what was accepted b
   assert.equal((await look(zhou)).recommendation.status, 'recommended', 'accepted with one reviewer, under the rules of that time')
   await review(ana, key); assert.equal((await decide(mei, { expected_generation: 1 })).status, 'active')
   const ref = await add(lin, mei, share('skill'))
-  await review(ana, onAsset(ref, key)); assert.deepEqual(await refused(mei, 'approve_version', { ref, reason: '通过' }), ['needs_second_reviewer'])
+  await mei.call('assign_maintainer', { type: 'asset', id: ref.split('@')[0]!, user_id: 'user_ana' })
+  await review(ana, onAsset(ref, key)); assert.deepEqual(await refused(ana, 'approve_version', { ref, reason: '通过' }), ['needs_second_reviewer'])
   await review(bo, onAsset(ref)); await mei.confirmed('approve_version', { ref, reason: '通过' })
 })
 

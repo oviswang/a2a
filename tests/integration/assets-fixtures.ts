@@ -56,3 +56,6 @@ export async function traces(w: World, needle: string): Promise<string[]> {
   if ([...w.objects.map].some(([k, b]) => k.includes(needle) || Buffer.from(b).includes(needle))) hits.push('objects')
   return hits.sort()
 }
+/** The demo judgment is written for Chinese subtitles in one market. Where a test reviews other work by it, it names no conditions and so holds for all of it, past the rule that a version never changes. */
+export const judgeAll = (w: World): Promise<unknown> => w.sql(`DO $$ BEGIN SET LOCAL session_replication_role=replica;
+  UPDATE asset_versions SET applicability='{}' WHERE org_id='studio' AND asset_id='judgment'; END $$`)

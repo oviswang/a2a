@@ -4,7 +4,7 @@ import { fail, notFound } from '#core/errors.ts'
 import { refuseWhenPaused } from '#core/stop.ts'
 import { digestOf, newId, type Json } from '#core/util.ts'
 import { isPlaceholder, scan, substantive } from '#contracts/content-checks.mjs'
-import { capabilityVersion, requireMaintainer } from '#domain/capabilities/graph.ts'
+import { capabilityVersion, requireMaintainer, unjudged } from '#domain/capabilities/graph.ts'
 import { assess, REASON_TEXT, type Change } from '#domain/evaluation/assess.ts'
 import { estimateTokens, missingChecks, readDelivery, requireApprovedContext } from '#domain/evaluation/delivery.ts'
 import { bare, checkPlan, PLAN_SCHEMA, planView } from '#domain/evaluation/plan.ts'
@@ -73,12 +73,14 @@ const verifyEnvironment = defineOp({
 })
 
 // ---- delivery versions ----
+/** Tells the forms of a capability apart without saying which is which, because reviewers read the reference before they judge. Forms published earlier keep the name they have. */
+const neutral = async (ctx: Ctx, cap: string, form: string): Promise<string> => await ctx.tx.one('SELECT 1 FROM delivery_versions WHERE org_id=$1 AND delivery_variant_id=$2 LIMIT 1', [ctx.org.id, `${cap.slice(0, 66)}.${form}`]) ? form : digestOf([ctx.org.id, cap, form]).slice(0, 8)
 const publishDelivery = defineOp({
   name: 'publish_delivery', title: '发布能力的交付形式',
   description: 'Maintainers publish how one fixed capability version is handed to an agent: full, compact, or context_only (no skill template). Publish the full form first. Every required check must be listed in every form; the reply names any that are missing. List in context_refs the fixed asset versions to load with it, and in env_ids the environments it was made for; no env_ids means any. Same content returns the existing version. Publishing does not test, recommend or switch anything.',
   scope: 'org', ...keepers, write: true, sensitive: true,
   input: object({ capability: versionRef, form: { enum: ['full', 'compact', 'context_only'] }, template: { type: 'string', maxLength: 40_000 }, required_checks: { type: 'array', maxItems: 100, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 200 } },
-    delivery_id: { type: 'string', pattern: '^[a-z0-9][a-z0-9._-]{0,79}$', description: 'Only to keep several variants of the same form apart' },
+    delivery_id: { type: 'string', pattern: '^[a-z0-9][a-z0-9._-]{0,79}$', description: 'Only to keep several variants of the same form apart. Reviewers see it before they judge, so do not name the form or what you expect of it' },
     context_refs: { type: 'array', maxItems: 50, uniqueItems: true, items: versionRef, description: 'Fixed asset versions to load with the template, in order' }, env_ids: { type: 'array', maxItems: 50, uniqueItems: true, items: id, description: 'From report_model_version' } }, ['capability', 'form', 'required_checks']),
   handler: async (ctx: Ctx, i: { capability: string; form: 'full' | 'compact' | 'context_only'; template?: string; required_checks: string[]; delivery_id?: string; context_refs?: string[]; env_ids?: string[] }) => {
     const { tx, org } = ctx, cap = refOf(i.capability), template = i.template ?? '', context = i.context_refs ?? [], envs = (i.env_ids ?? []).toSorted()
@@ -96,7 +98,7 @@ const publishDelivery = defineOp({
     const lost = await missingChecks(ctx, cap, i.required_checks)
     if (lost.names.length || lost.hidden) fail('PRECONDITION', '任何交付形式都不能去掉必需检查。', { missing: lost.names })
 
-    const variant = i.delivery_id ?? `${cap.id.slice(0, 66)}.${i.form}`
+    const variant = i.delivery_id ?? `${cap.id.slice(0, 66)}.${await neutral(ctx, cap.id, i.form)}`
     const last = await tx.one('SELECT * FROM delivery_versions WHERE org_id=$1 AND delivery_variant_id=$2 ORDER BY revision DESC LIMIT 1', [org.id, variant])
     if (last && (last['capability_id'] !== cap.id || last['form'] !== i.form)) fail('CONFLICT', '这个交付编号已用于其他能力或形式。')
     const digest = digestOf({ capability: i.capability, form: i.form, template, checks: i.required_checks.toSorted(), ...(context.length ? { context } : {}), ...(envs.length ? { envs } : {}) })
@@ -150,7 +152,7 @@ const requestEval = defineOp({
     if (taken['calls'] + b.max_calls > ctx.env.evalLimits.maxCalls || taken['cost'] + b.max_cost_minor > ctx.env.evalLimits.maxCostMinor) fail('BUDGET', '超出组织可用的评测额度。')
     const planId = newId('plan')
     await tx.run(`INSERT INTO eval_plans(org_id,plan_id,experiment,capability_id,doc,digest,env_ids,arms,tasks,repeats,sample_digest,rubric_ref,max_calls,max_cost_minor,currency,max_minutes,deadline,created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
-      [org.id, planId, doc.experiment, doc.capability_ref ? refOf(doc.capability_ref).id : null, doc, digest, doc.environment_refs, doc.arms, doc.tasks, doc.repeats, bare(doc.sample_manifest_digest), doc.blind_review_protocol, b.max_calls, b.max_cost_minor, b.currency, b.max_minutes, doc.window_utc.to, ctx.user.id])
+      [org.id, planId, doc.experiment, doc.capability_ref ? refOf(doc.capability_ref).id : null, doc, digest, doc.environment_refs, doc.arms, doc.tasks, doc.repeats, bare(doc.sample_manifest_digest), doc.hard_gate_refs.join(' '), b.max_calls, b.max_cost_minor, b.currency, b.max_minutes, doc.window_utc.to, ctx.user.id])
     await ctx.audit('evaluation.registered', `plan:${planId}`)
     return reply(planId, true)
   },
@@ -300,8 +302,11 @@ const recordAdaptationDecision = defineOp({
     const passed = disposition === 'keep' || disposition === 'simplify', state = passed ? 'verified' : (await currentState(ctx, cap, i.task_scope, i.env_id))?.['state'] === 'quarantined' ? 'quarantined' : disposition === 'retire' ? 'retired' : 'retest'
     await setState(ctx, cap, i.task_scope, i.env_id, state)
     await ctx.audit('adaptation.decided', `capability:${text(cap)}`, { decision_id: decisionId, env_id: i.env_id, disposition, requested: want })
-    return { decision_id: decisionId, disposition, requested: want, verdict: a?.verdict ?? null, downgraded_because: a?.reasons ?? [], state, default_changed: false,
-      message: disposition !== want ? `证据不足，已改为待复验：${a!.reasons.map((r) => REASON_TEXT[r]).join('、')}。当前推荐不变。` : '已记录，只适用于这个环境。当前推荐不变，需要维护人另行确认才会切换。' }
+    // Whoever still has to judge it is not told whether somebody passed it, unless there is a disagreement to settle. The record keeps everything.
+    const blind = disposition !== want && !a!.reasons.includes('review_conflict') && (await unjudged(ctx, a!.subjects)).size > 0
+    const told = (a?.reasons ?? []).filter((r) => !blind || !['no_independent_review', 'quarantine_needs_new_review'].includes(r))
+    return { decision_id: decisionId, disposition, requested: want, verdict: a?.verdict ?? null, downgraded_because: told, state, default_changed: false,
+      message: disposition !== want ? `证据不足，已改为待复验${told.length ? `：${told.map((r) => REASON_TEXT[r]).join('、')}` : ''}。${blind ? '你还没有提交自己的独立意见，所以这里不说明他人是否评审过。' : ''}当前推荐不变。` : '已记录，只适用于这个环境。当前推荐不变，需要维护人另行确认才会切换。' }
   },
 })
 

@@ -217,7 +217,8 @@ test('the confirm page of every operation is in English, and neither preview nor
       return (await mei.call('publish_delivery', { ...input, required_checks: missing })).delivery as string
     }
     await publish('full'); const delivery = await publish('compact')
-    await go(ana, 'record_review', { ...opinion, target: `delivery:${delivery}`, baseline_rev: undefined }, '<dt>Form</dt><dd>Compact</dd>', '<li>p m r1 · claude_code 1.0 (reported by the client)</li>')
+    await go(ana, 'record_review', { ...opinion, target: `delivery:${delivery}`, baseline_rev: undefined }, '<li>p m r1 · claude_code 1.0 (reported by the client)</li>')
+    await look(ana, 'record_review', { ...opinion, target: `delivery:${delivery}`, baseline_rev: undefined }, '<dt>Form</dt><dd>Compact</dd>')       // told once her own opinion is given
     await go(mei, 'set_default', { ...cap, action: 'promote', to_revision: 2, delivery, expected_generation: 1 }, `Now: None. After: ${delivery} (Compact)`)
     await look(mei, 'set_default', { ...cap, action: 'retire', expected_generation: 2 }, '<dd>Retire</dd>'); await look(mei, 'set_default', { ...cap, action: 'rollback', to_revision: 1, expected_generation: 2 }, 'Roll back to an older version', 'Confirming only pauses the recommendation. It does not roll back.')
     await go(mei, 'set_default', { ...cap, action: 'suspend', expected_generation: 2 }, 'Pause the recommendation'); await look(mei, 'set_default', { ...cap, action: 'suspend', expected_generation: 3 }, 'subtitle-check@2 (paused)')

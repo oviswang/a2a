@@ -251,3 +251,17 @@ test('028 applies to a database in use, closes its table to other organizations,
   const db = new Db(url, 2); try { for (const [org, n] of [['studio', 1], ['guild', 0]] as const) assert.equal((await db.tx({ user: 'user_mei', org }, (tx) => tx.one('SELECT count(*)::int AS n FROM restorations')))!['n'], n) } finally { await db.close() }
   await migrate(url, 'down', later); assert.deepEqual(await readState(url), before); await migrate(url, 'up')
 })
+
+test('036 changes no record, comes off again, and lets the owner that migrations run as list by reference only what needs a new review', async () => {
+  const tag = newId('x').slice(2, 14).toLowerCase(), owner = `t_owner_${tag}`, name = `t_${tag}`, u = new URL(adminUrl); u.pathname = '/' + name; const all = u.toString()
+  await query(adminUrl, `CREATE ROLE ${owner} LOGIN CREATEROLE PASSWORD '${tag}'`); await query(adminUrl, `GRANT a2a_app TO ${owner} WITH ADMIN OPTION`); await query(adminUrl, `CREATE DATABASE ${name} OWNER ${owner}`)
+  after(async () => { await query(adminUrl, `DROP DATABASE IF EXISTS ${name} WITH (FORCE)`); await query(adminUrl, `DROP ROLE IF EXISTS ${owner}`) })
+  u.username = owner; u.password = tag; await migrate(u.toString(), 'up'); const db = new Db(all, 1); await seedDemo(db); await db.close()
+  await query(all, `INSERT INTO reviews(org_id,review_id,target_type,target_id,target_rev,sample_digest,rubric_ref,reviewer_id,reviewer_kind,independent,holdout,verdict,reasons)
+    VALUES ('studio','r-own','asset','judgment',1,'s1','judgment@1','user_zhou','human',true,true,'pass','PRIVATE'), ('studio','r-bad','asset','skill',1,'s2','knowledge@1','user_zhou','human',true,true,'pass','PRIVATE')`)
+  const rows = () => query(all, `SELECT (SELECT json_agg(r ORDER BY review_id) FROM reviews r) AS reviews, (SELECT json_agg(v ORDER BY asset_id, revision) FROM asset_versions v) AS versions`)
+  const before = await rows(), later = (await query(all, 'SELECT name FROM schema_migrations')).filter((r) => r.name >= '036').length
+  await migrate(u.toString(), 'down', later); assert.deepEqual([await rows(), await query(all, `SELECT 1 FROM pg_proc WHERE proname IN ('rubric_fault','outside_scope')`)], [before, []]); await migrate(u.toString(), 'up')
+  const { status, stdout, stderr } = spawnSync(process.execPath, [at('scripts/unsupported-approvals.ts')], { encoding: 'utf8', env: { ...process.env, MIGRATE_DATABASE_URL: u.toString() } })
+  assert.equal(status, 0, stderr); assert.equal(stdout, 'guild: 0 approvals need a new review\nstudio: 1 approvals need a new review\n  asset:skill@1  not_a_judgment\n'); assert.deepEqual(await rows(), before)
+})

@@ -5,8 +5,9 @@
  */
 import type { Tx, Row } from '#core/db.ts'
 import { formatRef, sha256 } from '#core/util.ts'
+import { authorHidden } from '#domain/access.ts'
 import { deliveryStates } from '#domain/business/events.ts'
-import { UNLEAKED } from '#domain/capabilities/state.ts'
+import { RUBRIC_FAULT, UNLEAKED } from '#domain/capabilities/state.ts'
 import { costPerAccepted } from '../../../tools/verify-export.mjs'
 import { contentProblems, strings, type Problem } from './checks.ts'
 
@@ -28,12 +29,12 @@ const refOf = (r: Row) => formatRef(r['asset_id'], r['revision'])
 const tally = (xs: string[]) => { const o: Record<string, number> = {}; for (const x of [...xs].sort()) o[x] = (o[x] ?? 0) + 1; return o }
 
 export const loadVersions = (tx: Tx, person: string, now: Date, refs: string[] | null = null): Promise<Row[]> => tx.rows(
-  `SELECT v.asset_id,v.revision,v.kind,v.title,v.author_alias,v.scope,v.rights,v.export_allowed,v.provenance,v.status,v.revalidate_at,v.payload,d.details,a.can_see,a.can_read,a.can_export,a.reason
+  `SELECT v.asset_id,v.revision,v.kind,v.title,CASE WHEN ${authorHidden('$1')} THEN 'hidden_until_reviewed' ELSE v.author_alias END AS author_alias,${authorHidden('$1')} AS author_hidden,v.scope,v.rights,v.export_allowed,v.provenance,v.status,v.revalidate_at,v.payload,d.details,a.can_see,a.can_read,a.can_export,a.reason
    FROM asset_versions v JOIN asset_access($1,true,$2) a USING (asset_id,revision) LEFT JOIN asset_details d USING (org_id,asset_id,revision)
    WHERE v.org_id=app_org() AND ($3::text[] IS NULL OR v.asset_id||'@'||v.revision=ANY($3)) ORDER BY v.asset_id COLLATE "C", v.revision`, [person, now, refs])
 
 /** Feedback people agreed to export, reviews reduced to their verdict, without names, reasons or case content, and recorded human checks with the member's name here. */
-export async function loadNotes(tx: Tx, org: string, refs: Set<string>, only?: Pick<Frozen, 'feedback' | 'reviews' | 'checkpoints'>): Promise<{ feedback: Row[]; reviews: Row[]; checkpoints: Row[]; excluded: Frozen['excluded'] }> {
+export async function loadNotes(tx: Tx, org: string, refs: Set<string>, only?: Pick<Frozen, 'feedback' | 'reviews' | 'checkpoints'>, waiting: ReadonlySet<string> = new Set()): Promise<{ feedback: Row[]; reviews: Row[]; checkpoints: Row[]; excluded: Frozen['excluded'] }> {
   const excluded: Frozen['excluded'] = [], feedback: Row[] = [], reviews: Row[] = [], checkpoints: Row[] = []
   for (const f of await tx.rows(`SELECT f.*, u.ref_id||'@'||u.ref_rev AS ref FROM feedback f JOIN uses u USING (org_id,use_id)
       WHERE f.org_id=app_org() AND ($1::text[] IS NULL OR f.feedback_id=ANY($1)) ORDER BY f.feedback_id COLLATE "C"`, [only?.feedback ?? null])) {
@@ -41,10 +42,11 @@ export async function loadNotes(tx: Tx, org: string, refs: Set<string>, only?: P
     else if (!refs.has(f['ref'])) excluded.push({ type: 'feedback', reason: 'reference_not_exported' })
     else feedback.push({ id: f['feedback_id'], row: { org, type: 'feedback', ref: f['ref'], note: f['note'], ...(f['counterexample'] ? { counterexample: f['counterexample'] } : {}) } })
   }
-  for (const r of await tx.rows(`SELECT r.*, NOT (${UNLEAKED}) AS leaked FROM reviews r WHERE r.org_id=app_org() AND ($1::text[] IS NULL OR r.review_id=ANY($1)) ORDER BY r.review_id COLLATE "C"`, [only?.reviews ?? null])) {
-    const ref = formatRef(r['target_id'], r['target_rev'])
+  for (const r of await tx.rows(`SELECT r.*, NOT (${UNLEAKED}) AS leaked, CASE WHEN r.verdict='pass' THEN ${RUBRIC_FAULT} END AS fault FROM reviews r WHERE r.org_id=app_org() AND ($1::text[] IS NULL OR r.review_id=ANY($1)) ORDER BY r.review_id COLLATE "C"`, [only?.reviews ?? null])) {
+    const ref = formatRef(r['target_id'], r['target_rev']), of = `${r['target_type']}:${ref}`
+    if (waiting.has(of)) continue                                                                   // not even counted: see planExport
     if (!refs.has(ref)) { excluded.push({ type: 'review', reason: 'reference_not_exported' }); continue }
-    reviews.push({ id: r['review_id'], row: { org, type: 'review', ref, verdict: r['verdict'], reviewer_kind: r['reviewer_kind'], independent: r['independent'], blind: r['blind'], holdout: r['holdout'], hard_failure: r['hard_failure'], sample_digest: r['sample_digest'], ...(r['leaked'] ? { sample_leaked: true } : {}), reviewed_at: r['created_at'].toISOString() } })
+    reviews.push({ id: r['review_id'], row: { org, type: 'review', ref, verdict: r['verdict'], reviewer_kind: r['reviewer_kind'], independent: r['independent'], blind: r['blind'], holdout: r['holdout'], hard_failure: r['hard_failure'], sample_digest: r['sample_digest'], ...(r['leaked'] ? { sample_leaked: true } : {}), ...(r['fault'] ? { rubric_fault: r['fault'] } : {}), reviewed_at: r['created_at'].toISOString() } })
   }
   // The use stays out, because its id leads back to a person; the alias only shows which checks belong together.
   for (const c of await tx.rows(`SELECT c.*, m.alias FROM workflow_checkpoints c JOIN memberships m ON m.org_id=c.org_id AND m.user_id=c.confirmed_by
@@ -69,9 +71,9 @@ function versionExclusion(v: Row, scope: ExportScope, hidden: Set<string>): stri
   return mentionsHidden(hidden, [v['title'], v['payload'], v['details']]) ? 'mentions_restricted' : null
 }
 
-/** With `shown`, the plan the owner approved, anything that became exportable since then is left out. */
-export async function planExport(tx: Tx, org: string, person: string, now: Date, scope: ExportScope, shown?: Frozen): Promise<{ frozen: Frozen; counts: Counts; problems: Problem[] }> {
-  const all = await loadVersions(tx, person, now), hidden = new Set(all.filter((v) => !v['can_see']).map(refOf))
+/** `unjudged`: capability versions and forms, as nodeRef, that the owner still has to judge. What others said of them stays behind, and that it does is said whether or not they said anything. With `shown`, the plan the owner approved, anything that became exportable since then is left out. */
+export async function planExport(tx: Tx, org: string, person: string, now: Date, scope: ExportScope, unjudged: ReadonlySet<string>, shown?: Frozen): Promise<{ frozen: Frozen; counts: Counts; problems: Problem[] }> {
+  const all = await loadVersions(tx, person, now), hidden = new Set(all.filter((v) => !v['can_see']).map(refOf)), waiting = new Set([...unjudged, ...all.filter((v) => v['author_hidden']).map((v) => `asset:${refOf(v)}`)])
   const { open: caps, dropped } = splitCapabilities(await tx.rows(`SELECT * FROM capability_versions WHERE org_id=app_org() ORDER BY capability_id COLLATE "C", revision`), person)
   const batches = await loadBatches(tx, now)
   for (const b of batches) b['closed'] = !b['detail_export_allowed'] || (b['method_type'] === 'asset' ? hidden.has(formatRef(b['method_id'], b['method_rev'])) : dropped.some((c) => c['scope'] === 'restricted' && c['capability_id'] === b['method_id'] && c['revision'] === b['method_rev']))
@@ -99,13 +101,13 @@ export async function planExport(tx: Tx, org: string, person: string, now: Date,
   excluded.push(...dropped.map((c) => ({ type: 'capability', reason: c['status'] === 'draft' ? 'draft' : 'restricted' })), ...late.map(() => ({ type: 'capability', reason: NEW })),
     ...caps.filter((c) => !sayable.includes(c)).map(() => ({ type: 'capability', reason: 'mentions_restricted' })), ...capsOut)
   const capRefs = new Set(capabilities.map((c) => formatRef(c.id, c.revision))), refs = new Set([...included.keys(), ...capRefs])
-  const notes = await loadNotes(tx, org, refs), forms = await loadDeliveries(tx, org)
+  const notes = await loadNotes(tx, org, refs, undefined, waiting), forms = await loadDeliveries(tx, org)
   const kept = (type: string, rows: Row[], reasonFor: (r: Row) => string | null): Row[] => rows.filter((r) => { const reason = reasonFor(r); if (reason) excluded.push({ type, reason }); return !reason })
   const feedback = kept('feedback', notes.feedback, (f) => mentionsClosed(f['row']) ? 'evidence_restricted' : mentionsHidden(hidden, [f['row'].note, f['row'].counterexample]) ? 'mentions_restricted' : isNew(shown?.feedback, f['id']) ? NEW : null)
   const reviews = kept('review', notes.reviews, (r) => isNew(shown?.reviews, r['id']) ? NEW : null)
   const checkpoints = kept('checkpoint', notes.checkpoints, (c) => mentionsClosed(c['row']) ? 'evidence_restricted' : mentionsHidden(hidden, c['row'].basis) ? 'mentions_restricted' : isNew(shown && (shown.checkpoints ?? []), c['id']) ? NEW : null)
-  excluded.push(...notes.excluded)
-  const deliveries = (kept('delivery', forms, (d) => !capRefs.has(d['capability']) || !d['context_refs'].every((r: string) => included.has(r)) ? 'reference_not_exported' : mentionsClosed([d['template'], d['required_checks']]) ? 'evidence_restricted'
+  excluded.push(...notes.excluded, ...[...waiting].filter((n) => refs.has(n.slice(n.indexOf(':') + 1))).map(() => ({ type: 'review', reason: UNJUDGED })))
+  const deliveries = (kept('delivery', forms, (d) => !capRefs.has(d['capability']) || !d['context_refs'].every((r: string) => included.has(r)) ? 'reference_not_exported' : unjudged.has(`delivery:${formatRef(d['id'], d['revision'])}`) ? UNJUDGED : mentionsClosed([d['template'], d['required_checks']]) ? 'evidence_restricted'
     : mentionsHidden(hidden, [d['template'], d['required_checks']]) ? 'mentions_restricted' : isNew(shown && (shown.deliveries ?? []).map((x) => formatRef(x.id, x.revision)), formatRef(d['id'], d['revision'])) ? NEW : null)) as unknown as DeliveryEntry[]
 
   const evidence = planEvidence(org, batches, [...included.values()], capRefs, permittedMetrics, scope)
@@ -138,7 +140,7 @@ export const contentRows = (versions: Row[], f: Pick<Frozen, 'capabilities' | 'd
   ...[...f.evidence.batches, ...f.evidence.withheld].map((b) => ({ ref: 'evidence', content: b })),
 ]
 
-const NEW = 'added_after_preview'
+const NEW = 'added_after_preview', UNJUDGED = 'judge_first'
 const isNew = (shown: string[] | undefined, id: string): boolean => !!shown && !shown.includes(id)
 
 const splitCapabilities = (caps: Row[], person: string) => {

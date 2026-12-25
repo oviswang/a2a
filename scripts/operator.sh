@@ -8,6 +8,7 @@
 #   bash scripts/operator.sh status         are writes stopped, and which background work was given up
 #   bash scripts/operator.sh retry-jobs     queues what was given up again
 #   bash scripts/operator.sh test-alert     sends a test alert to the address you paste, before you give it to the service
+#   bash scripts/operator.sh reviews  only reads: which approvals rest on reviews that no longer count, as counts and references
 #   bash scripts/operator.sh claude starts Claude Code with the Companion, for exports and invitations; run it again to go on
 #   bash scripts/operator.sh down   (up, left, right, enter, esc) presses that key in it, from a second window
 #   bash scripts/operator.sh allow  shows in full what it wants to send, for you to decide, from a second window
@@ -49,7 +50,7 @@ case "${1:-}" in
     echo "粘贴接收告警的地址后按回车（屏幕上不会显示）："
     line=""; while [ -z "${line//[[:space:]]/}" ]; do read -rs line || { echo "没有收到地址，已停下。"; exit 1; }; done
     ALERT_WEBHOOK_URL="$line" NODE_NO_WARNINGS=1 node scripts/test-alert.ts ;;
-  db|upgrade|stop-writes|resume-writes|status|retry-jobs)
+  db|upgrade|stop-writes|resume-writes|status|retry-jobs|reviews)
     # Already installed for this version: an emergency should not wait for it.
     # A linked node_modules belongs to another checkout, and npm ci would empty that one.
     [ -L node_modules ] || [ node_modules/.package-lock.json -nt package-lock.json ] || { echo "正在安装依赖……"; npm ci --ignore-scripts --no-audit --no-fund --loglevel=error >/dev/null; }
@@ -70,8 +71,9 @@ case "${1:-}" in
     done; echo "已收到连接串。"
     export MIGRATE_DATABASE_URL="$url" NODE_NO_WARNINGS=1
     last="最后：回到 Render，把刚才加入的 IP 从数据库的网络访问设置里删掉。"
-    case "$1" in stop-writes|resume-writes|status|retry-jobs)
-      echo; done=0; node scripts/service-control.ts "$1" || done=1
+    case "$1" in stop-writes|resume-writes|status|retry-jobs|reviews)
+      if [ "$1" = reviews ]; then ask=(scripts/unsupported-approvals.ts); else ask=(scripts/service-control.ts "$1"); fi
+      echo; done=0; node "${ask[@]}" || done=1
       echo; echo "$last"; exit "$done" ;;
     esac
     # An older copy of this repository would find nothing to do and look like a success.
@@ -121,5 +123,5 @@ case "${1:-}" in
     # In tmux, so that a second window can press keys here and a closed browser does not end the session.
     command -v tmux >/dev/null || exec claude
     exec tmux -L a2a new-session -s claude claude \; set -g status off \; set -g escape-time 20 ;;
-  *) echo "用法：bash scripts/operator.sh keys、db、upgrade、stop-writes、resume-writes、status、retry-jobs、test-alert、claude、allow，或 up、down、left、right、enter、esc"; exit 2 ;;
+  *) echo "用法：bash scripts/operator.sh keys、db、upgrade、stop-writes、resume-writes、status、retry-jobs、reviews、test-alert、claude、allow，或 up、down、left、right、enter、esc"; exit 2 ;;
 esac

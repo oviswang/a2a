@@ -7,7 +7,7 @@ import { capabilityState } from '#domain/capabilities/state.ts'
 import { drainOutbox } from '#domain/worker.ts'
 import type { Ctx } from '#core/types.ts'
 import type { AppError } from '#core/errors.ts'
-import { accept, applicability, approve, complete, share, submit } from './assets-fixtures.ts'
+import { accept, applicability, approve, complete, share, submit, judgeAll } from './assets-fixtures.ts'
 import { sweepExpired } from '../../apps/service/jobs.ts'
 
 const CAP = 'subtitle-check', TASK = 'subtitle_check'
@@ -318,7 +318,7 @@ test('[D04] two reviewers disagree: both reasons are kept, and nothing passes un
 })
 
 test('[D05] a method proven in one language is shown with its limits and never recommended for other markets', async () => {
-  const { mei, kim, zhou } = await studio()
+  const { w, mei, kim, zhou } = await studio(); await judgeAll(w)
   // Version 3 claims every market the organization works in; its parts and its success case are zh/demo only.
   const claim = { capability_id: CAP, base_revision: 2, title: '字幕边界检查', scope: '单轨字幕，毫秒', required: ['knowledge@1', 'skill@2', 'workflow@1', 'judgment@1'], evidence: ['success@1'] }
   const names = { task_kinds: [TASK], languages: ['zh', 'en', 'ja'], markets: ['demo', 'us', 'jp'] }
@@ -700,12 +700,13 @@ test('the review page shows every case, the environment, sample, rules and basel
 })
 
 test('the approver sees which delivery form members will get, and when the current one would be dropped', async () => {
-  const { w, mei, kim, zhou } = await studio()
+  const { w, mei, ana, kim, zhou } = await studio()
   for (const [id, form] of [['short', 'compact'], ['long', 'full']]) await w.sql(`INSERT INTO delivery_versions(org_id,delivery_variant_id,revision,capability_id,capability_revision,form,est_tokens,digest,created_by) VALUES ('studio',$1,1,$2,2,$3,100,'d','user_mei')`, [id, CAP, form])
   await review(kim)
   for (const d of ['short@1', 'long@1']) await review(kim, { target: `delivery:${d}`, baseline_rev: undefined })
   await w.sql(`UPDATE delivery_versions SET template='只检查交叉，保留人工确认', required_checks='{人工终审}' WHERE delivery_variant_id='short'`)
-  const judged = await kim.call('record_review', opinion({ target: 'delivery:short@1', baseline_rev: undefined, sample_digest: 'again' }))
+  const again = opinion({ target: 'delivery:short@1', baseline_rev: undefined, sample_digest: 'again' }), judged = await kim.call('record_review', again)
+  assert.deepEqual(Object.keys((await ana.call('record_review', again)).preview['交付内容']), ['模板', '必需检查', '一并加载的资料', '适用环境'], 'nobody is told which form it is before they have judged it')
   assert.deepEqual([judged.preview['交付内容']['形式'], judged.preview['交付内容']['模板'], judged.preview['交付内容']['必需检查']], ['精简', '只检查交叉，保留人工确认', ['人工终审']])
   assert.equal((await mei.call('set_default', change({ delivery: 'short@1' }))).preview['交付内容']['模板'], '只检查交叉，保留人工确认')
   const shown = async (over: Record<string, unknown>) => (await mei.call('set_default', change(over))).preview['交付方式']
@@ -765,7 +766,10 @@ test('approve_version refuses an author, a veto, a changed mind and a license th
   const own = await fresh(mei, '自己写的决定'); await judge(bo, own)
   await rejects(mei.call('approve_version', { ref: own, reason: '自己批准' }), 'FORBIDDEN')
   const bad = await fresh(lin, '有否决项的决定'); await judge(bo, bad); await judge(ana, bad, { sample_digest: 'other', verdict: 'fail', hard_failure: true })
-  assert(codes(await rejects(mei.call('approve_version', { ref: bad, reason: '批准' }), 'NOT_READY')).includes('hard_failure'))
+  // mei has not judged it, so she only hears that it is not ready; ana has, and hears why once she looks after it.
+  assert.deepEqual(codes(await rejects(mei.call('approve_version', { ref: bad, reason: '批准' }), 'NOT_READY')), ['no_independent_pass'])
+  await mei.call('assign_maintainer', { type: 'asset', id: bad.split('@')[0], user_id: 'user_ana' })
+  assert(codes(await rejects(ana.call('approve_version', { ref: bad, reason: '批准' }), 'NOT_READY')).includes('hard_failure'))
   const ref = await fresh(lin, '等待批准的决定'); await judge(bo, ref)
   const asked = await mei.call('approve_version', { ref, reason: '批准' }); await mei.approve(asked.intent_id)
   await judge(ana, ref, { verdict: 'fail' })
@@ -894,7 +898,7 @@ test('a card cites the review of a capability only while that capability holds: 
 })
 
 test('a version that failed its own review or is disputed is not suggested where that was found, counts as unreviewed everywhere, and returns once settled', async () => {
-  const { w, mei, ana, bo, zhou } = await studio(), a = { task_kinds: ['solo_check'], languages: ['zh'], markets: ['demo'] }; await env(w, 'env-b')
+  const { w, mei, ana, bo, zhou } = await studio(), a = { task_kinds: ['solo_check'], languages: ['zh'], markets: ['demo'] }; await env(w, 'env-b'); await judgeAll(w)
   for (const id of ['solo', 'plain']) {
     await w.sql(`INSERT INTO assets(org_id,asset_id,kind,maintainer_id) VALUES ('studio',$1,'skill','user_mei')`, [id])
     await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,applicability,status,verified_at) VALUES ('studio',$1,1,'skill','单独条目','user_lin','lin','org','r','studio-internal-demo',$2,'d',$3,'verified',$4)`, [id, complete.skill.payload, a, id === 'solo' ? '2026-12-20' : '2026-12-10'])
@@ -915,7 +919,7 @@ test('a version that failed its own review or is disputed is not suggested where
 })
 
 test('with two capabilities around the same part, the card names the one that can be used', async () => {
-  const { w, mei, ana, zhou } = await studio(), a = { task_kinds: ['pair_check'], languages: ['zh'], markets: ['demo'] }
+  const { w, mei, ana, zhou } = await studio(), a = { task_kinds: ['pair_check'], languages: ['zh'], markets: ['demo'] }; await judgeAll(w)
   for (const id of ['shared', 'other']) {
     await w.sql(`INSERT INTO assets(org_id,asset_id,kind,maintainer_id) VALUES ('studio',$1,'skill','user_mei')`, [id])
     await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,applicability,status,verified_at) VALUES ('studio',$1,1,'skill',$1,'user_lin','lin','org','r','studio-internal-demo',$2,'d',$3,'verified','2026-12-10')`, [id, complete.skill.payload, a])

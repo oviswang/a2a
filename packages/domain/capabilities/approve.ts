@@ -6,7 +6,7 @@ import { assetVersion, type Node } from '#domain/access.ts'
 import { type Row } from '#core/db.ts'
 import { AUDIENCES, type Audience } from '#contracts/kinds.ts'
 import { authorsOf, lockGraph, nodeRef, parseNode, requireMaintainer } from './graph.ts'
-import { inspect, mayName, needsSecond, SECOND } from './state.ts'
+import { BLIND, inspect, mayName, needsSecond, SECOND, unspoiled } from './state.ts'
 import { checkText } from './text.ts'
 
 export interface ApproveInput {
@@ -55,10 +55,14 @@ async function check(ctx: Ctx, i: ApproveInput) {
   // A first date, or an earlier one, only asks for a look sooner. A later one needs somebody who looked since the version was last accepted.
   const checked = renewing && (await ctx.tx.one('SELECT max(at) AS at FROM revalidations WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 AND cardinality(reviews)>0', [node.id, node.revision]))!['at'] || v['verified_at']
   if (renewing && (!had || until! < had && had > ctx.now)) return { node, v, until, had, renewing, past, passes: [], notices: [], basis: digestOf([had]) }
-  const { blockers, block, candidates, passes, notices } = await inspect(ctx, node, { promoting: true, accepting: true, redating: !!until }), found = passes((o) => !renewing || !checked || o.created_at > checked)
-  if (candidates.some((n) => nodeRef(n) !== nodeRef(node))) block('unavailable', 'part_not_approved', '它依赖的资料还没有批准，请先处理那些资料。')
-  if (!found.length) block('unverified', 'no_independent_pass', renewing ? '上次批准以后，还没有新的独立真人复验通过。' : '还没有独立真人复验通过。')
-  if (needsSecond(found)) block(...SECOND)
+  const { blockers, notices, found } = await unspoiled(ctx, [node], async (unseen) => {
+    const { block, passes, ...rest } = await inspect(ctx, node, { promoting: true, accepting: true, redating: !!until, ...(unseen ? { unseen } : {}) }), found = passes((o) => !renewing || !checked || o.created_at > checked)
+    if (rest.candidates.some((n) => nodeRef(n) !== nodeRef(node))) block('unavailable', 'part_not_approved', '它依赖的资料还没有批准，请先处理那些资料。')
+    if (unseen?.has(nodeRef(node))) block(...BLIND)
+    else if (!found.length) block('unverified', 'no_independent_pass', renewing ? '上次批准以后，还没有新的独立真人复验通过。' : '还没有独立真人复验通过。')
+    if (needsSecond(found)) block(...SECOND)
+    return { ...rest, found }
+  })
   if (blockers.length) return fail('NOT_READY', '还不能批准。', { reasons: blockers.map(({ code, text }) => ({ code, text })) })
   if (!v.access.can_read) return notFound()
   return { node, v, until, had, renewing, past, passes: found, notices, basis: digestOf([had, ...found.map((p) => p.review_id).sort()]) }

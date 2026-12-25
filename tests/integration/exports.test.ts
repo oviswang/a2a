@@ -563,7 +563,7 @@ test('delivery forms leave with everything they need and load: templates, checks
   const status = await mei.call('export_status', { export_id }), { body } = await redeemDownload(w.env, 'user_mei', (await issueTicket(w.env, 'user_mei', export_id)).ticket), { manifest, summary } = verifyExport(body, 'studio', { receipt: status.package_digest })
   assert.deepEqual([status.contents.deliveries, status.contents.excluded.added_after_preview, summary.deliveries], [2, 1, 2])
   assert.deepEqual(manifest.deliveries.map((d: any) => [`${d.id}@${d.revision}`, d.capability, d.form, d.template, d.required_checks, d.context_refs, d.author_alias, d.digest]),
-    [[bound.delivery, 'subtitle-check@1', 'full', text, ['反转镜头人工复审'], ['knowledge@1'], 'mei', bound.digest], [full.delivery, 'subtitle-check@1', 'full', text, ['反转镜头人工复审'], [], 'mei', full.digest]])
+    [[bound.delivery, 'subtitle-check@1', 'full', text, ['反转镜头人工复审'], ['knowledge@1'], 'mei', bound.digest], [full.delivery, 'subtitle-check@1', 'full', text, ['反转镜头人工复审'], [], 'mei', full.digest]].sort((a, b) => (a[0]! < b[0]! ? -1 : 1)))
   assert.doesNotMatch(Buffer.from(body).toString(), new RegExp(`预览之后才写|user_mei|${env_id}`))
   // Without an asset that the capability needs, neither it nor any of its forms leaves.
   const extra = (await accept(mei, (await submit(await w.session('lin', 'claude_code', 'studio'), share('knowledge', { title: '另一份规格' }))).submission_id)).ref; await markVerified(w, extra)
@@ -582,7 +582,7 @@ test('delivery forms leave with everything they need and load: templates, checks
   await refused((m) => { m.deliveries.pop() }, 'BAD_COUNT'); await refused((m) => { m.deliveries[0].template = '' }, 'BAD_DELIVERY'); await refused((m) => { m.deliveries[1] = m.deliveries[0] }, 'BAD_DELIVERY')
   assert.equal(python(body).code, 0, 'the reference verifier still accepts the package')
   const out = join(dir, 'with-deliveries'), r = spawnSync(process.execPath, [at('tools/restore-export.mjs'), save(body), 'studio', out], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, /交付形式 2/)
-  assert.deepEqual(JSON.parse(readFileSync(join(out, 'INDEX.json'), 'utf8')).delivery_index.map((d: any) => d.ref), [bound.delivery, full.delivery]); assert.ok(readFileSync(join(out, 'INDEX.md'), 'utf8').includes(full.delivery))
+  assert.deepEqual(JSON.parse(readFileSync(join(out, 'INDEX.json'), 'utf8')).delivery_index.map((d: any) => d.ref), [bound.delivery, full.delivery].sort()); assert.ok(readFileSync(join(out, 'INDEX.md'), 'utf8').includes(full.delivery))
 })
 
 test('a template with a secret stops the package like any other text', async () => {
