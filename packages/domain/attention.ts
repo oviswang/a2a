@@ -73,18 +73,22 @@ export async function dueFollowUps(ctx: Ctx) {
 const ALONE = '你的提案要由另一位维护人处理，现在组织里还没有第二位。可以在这里指定：'
 export const aloneHere = async (ctx: Ctx): Promise<string | null> => (isKeeper(ctx) && !await otherKeepers(ctx) ? ALONE + doUrl(ctx.env, 'invite') : null)
 
-const MOST_CANDIDATES = 50
+const MOST_CANDIDATES = 50, MOST_APPROVALS = 10      // looking whether one could be approved asks the database a good deal
 /**
  * Unapproved versions this session may see, unless a newer one was approved since. `check`: this person has yet to judge it. That is all they are told, whatever
  * others have said by now: even the number would tell them. `approve`: they judged it, it has what an approval needs, and it is theirs to approve. `own`: they wrote it.
  */
 async function candidates(ctx: Ctx): Promise<Record<'check' | 'approve' | 'own', string[]>> {
   const out = { check: [] as string[], approve: [] as string[], own: [] as string[] }
-  if (!await ctx.tx.one(`SELECT 1 FROM asset_versions WHERE org_id=app_org() AND status='candidate' LIMIT 1`)) return out      // most of the time, and much cheaper to ask
-  const rows = await ctx.tx.rows(`SELECT v.asset_id||'@'||v.revision AS ref, v.author_id=$1 AS mine, ${authorHidden('$1')} AS unjudged FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision
-    WHERE v.status='candidate' AND a.can_see AND (a.can_review OR v.author_id=$1) AND NOT EXISTS (SELECT 1 FROM asset_versions n WHERE n.org_id=v.org_id AND n.asset_id=v.asset_id AND n.revision>v.revision AND n.status='verified')
-    ORDER BY v.created_at, 1 LIMIT ${MOST_CANDIDATES}`, accessParams(ctx))
-  for (const { ref, mine, unjudged } of rows) if (mine) out.own.push(ref); else if (unjudged) out.check.push(ref); else if (await mayApprove(ctx, ref)) out.approve.push(ref)
+  // Asked at every lookup until there is something to say, and most people have nothing here: first the versions they may have to do with at all, then what asset_access says of those.
+  const near = await ctx.tx.rows(`SELECT v.asset_id, v.revision FROM asset_versions v WHERE v.org_id=app_org() AND v.status='candidate' AND ($2 OR v.author_id=$1 OR EXISTS (SELECT 1 FROM grants g WHERE g.org_id=v.org_id AND g.asset_id=v.asset_id AND g.user_id=$1 AND g.status='active' AND 'review'=ANY(g.actions)))
+    AND NOT EXISTS (SELECT 1 FROM asset_versions n WHERE n.org_id=v.org_id AND n.asset_id=v.asset_id AND n.revision>v.revision AND n.status='verified')`, [ctx.user.id, isKeeper(ctx)])
+  if (!near.length) return out
+  const rows = await ctx.tx.rows(`SELECT v.asset_id||'@'||v.revision AS ref, v.author_id=$1 AS mine, ${authorHidden('$1')} AS unjudged, ($6 OR EXISTS (SELECT 1 FROM assets s WHERE s.org_id=v.org_id AND s.asset_id=v.asset_id AND s.maintainer_id=$1)) AS theirs FROM unnest($4::text[],$5::int[]) AS c(i,r) JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=c.i AND v.revision=c.r
+    CROSS JOIN LATERAL (SELECT * FROM asset_access($1,$2,$3) x WHERE x.asset_id=v.asset_id AND x.revision=v.revision) a WHERE a.can_see AND (a.can_review OR v.author_id=$1) ORDER BY v.created_at, 1 LIMIT ${MOST_CANDIDATES}`,
+  [...accessParams(ctx), near.map((n) => n['asset_id']), near.map((n) => n['revision']), ctx.org.permissions.has('owner')])
+  let looked = 0
+  for (const { ref, mine, unjudged, theirs } of rows) if (mine) out.own.push(ref); else if (unjudged) out.check.push(ref); else if (theirs && looked++ < MOST_APPROVALS && await mayApprove(ctx, ref)) out.approve.push(ref)
   return out
 }
 

@@ -147,13 +147,13 @@ test('a confirmed critical issue stops a single asset in every tool, and only in
 })
 
 test('opening the organization looks closely only at uses that something could be wrong with, and finds the same ones', async () => {
-  const { w, lin, mei, zhou, ana, bo } = await studio(), made: Record<string, string> = {}
+  const { w, lin, mei, zhou, ana, bo, ned } = await studio(), made: Record<string, string> = {}
   for (const k of ['fine', 'failed', 'issue', 'part', 'counter']) { made[k] = await make(lin, mei, share('skill', { title: k })); await approve(mei, ana, made[k]!); await use(zhou, made[k]!, k === 'part' ? {} : { env_id: 'env-1' }) }
   const full = async () => new Set(((await zhou.call('my_affected_uses')).uses as Obj[]).map((x) => x['ref'])).size
   assert.deepEqual([await opened(w, 'zhou'), await full()], [0, 0])
   // Every session waits for this, so what it asks the database does not grow with the uses.
   const asked = async (user: string) => { const own = Tx.prototype.rows; let n = 0; Tx.prototype.rows = function (this: Tx, ...a: any[]) { n++; return (own as any).apply(this, a) } as any; try { await opened(w, user) } finally { Tx.prototype.rows = own } return n }
-  await use(ana, made['fine']!); assert.equal(await asked('zhou'), await asked('ana'), 'five used versions cost as many questions as one')
+  await use(ned, made['fine']!); assert.equal(await asked('zhou'), await asked('ned'), 'five used versions cost as many questions as one')
   await judge(bo, made['failed']!, { ...FAILS, sample_digest: 'other' }); assert.deepEqual([await opened(w, 'zhou'), await full()], [1, 1])
   await w.sql(`INSERT INTO issues(org_id,issue_id,target_type,target_id,target_rev,issue_type,severity,confirmed_at) VALUES ('studio','i-1','asset',$1,1,'wrong_result','critical',now())`, [idOf(made['issue']!)]); assert.deepEqual([await opened(w, 'zhou'), await full()], [2, 2])
   const base = await make(lin, mei, share('knowledge')); await approve(mei, ana, base)

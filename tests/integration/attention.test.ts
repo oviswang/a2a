@@ -3,6 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { control } from '../../scripts/service-control.ts'
+import { getOp } from '#domain/registry.ts'
 import { INSTRUCTIONS } from '#service/mcp.ts'
 import { startTestService } from '#service/testing.ts'
 import { rejects, type Session, type World } from '../harness.ts'
@@ -105,14 +106,14 @@ test('what a session may not see is neither counted nor named', async () => {
 })
 
 test('whoever keeps an organization alone is told what their own work waits for, and where to change that', async () => {
-  const w = await world(), lin = await w.session('lin', 'claude_code', 'guild'), org = { origin: { org_id: 'guild' }, license_id: (await w.sql(`SELECT license_id FROM licenses WHERE org_id='guild' LIMIT 1`))[0]?.license_id }
-  assert.ok(org.license_id); await w.sql(`UPDATE memberships SET permissions='{member,maintainer,owner}' WHERE org_id='guild' AND user_id='user_lin'`); const again = await w.session('lin', 'claude_code', 'guild')
-  const sent = await submit(again, share('skill', org)); assert.equal(sent.notice, `已提交，还没有成为组织版本。${ALONE}`)
-  const told1 = (await look(again)).attention; assert.deepEqual([told1.own_waiting, told1.refs, told1.message], [1, [sent.submission_id], ALONE])
-  await w.join('zoe', 'guild'); assert.match((await submit(again, share('skill', { ...org, title: '第二条' }))).notice, /还没有第二位/, 'a member cannot decide it')
+  const w = await world(), org = { origin: { org_id: 'guild' }, license_id: (await w.sql(`SELECT license_id FROM licenses WHERE org_id='guild' LIMIT 1`))[0]?.license_id }
+  assert.ok(org.license_id); await w.sql(`UPDATE memberships SET permissions='{member,maintainer,owner}' WHERE org_id='guild' AND user_id='user_lin'`)
+  const lin = await w.session('lin', 'claude_code', 'guild')
+  const sent = await submit(lin, share('skill', org)); assert.equal(sent.notice, `已提交，还没有成为组织版本。${ALONE}`)
+  const told1 = (await look(lin)).attention; assert.deepEqual([told1.own_waiting, told1.refs, told1.message], [1, [sent.submission_id], ALONE])
+  await w.join('zoe', 'guild'); assert.match((await submit(lin, share('skill', { ...org, title: '第二条' }))).notice, /还没有第二位/, 'a member cannot decide it')
   await w.sql(`UPDATE memberships SET permissions='{member,maintainer}' WHERE org_id='guild' AND user_id='user_zoe'`); await forget(w)
-  assert.equal('attention' in await look(again), false); assert.equal((await submit(again, share('skill', { ...org, title: '第三条' }))).notice, '已提交给审核人，还没有成为组织版本。')
-  void lin
+  assert.equal('attention' in await look(lin), false); assert.equal((await submit(lin, share('skill', { ...org, title: '第三条' }))).notice, '已提交给审核人，还没有成为组织版本。')
 })
 
 test('during a stop of all writes, after a failure and without room, the lookup answers as if there were nothing', async () => {
@@ -147,5 +148,5 @@ test('the time goes with the membership, and get_version says when to look again
   const { w, mei, lin } = await studio(); await submit(lin, share('skill')); assert.ok((await look(mei)).attention); assert.equal((await told(w)).length, 1)
   await w.sql(`DELETE FROM attention_told WHERE user_id<>'user_mei'`)
   const keys = await w.sql(`SELECT confdeltype FROM pg_constraint WHERE conrelid='attention_told'::regclass AND contype='f'`); assert.deepEqual(keys, [{ confdeltype: 'c' }])
-  const { getOp } = await import('#domain/registry.ts'); assert.match(getOp('get_version')!.description, /Before you hand over long work, call suggest_assets with in_progress_ref/)
+  assert.match(getOp('get_version')!.description, /Before you hand over long work, call suggest_assets with in_progress_ref/)
 })
