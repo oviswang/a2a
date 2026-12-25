@@ -99,7 +99,7 @@
     "idea-3-more": "Os colegas verificam, corrigem e atualizam os métodos, e a próxima pessoa já parte da versão mais recente.",
     "idea-4-more": "O que conta é ter menos retrabalho e mais entregas aprovadas, não quantas vezes a IA é usada.",
     "copy": "Copiar",
-    "agent-bridge": "O comando executa no seu computador um pequeno programa de código aberto, que faz a conexão e abre a página de login. Instale antes o Node.js.",
+    "agent-bridge": "Esta configuração executa no seu computador um pequeno programa de código aberto, que faz a conexão e abre a página de login. Instale antes o Node.js.",
     "policy": "Política de privacidade",
     "terms": "Termos de uso"
   },

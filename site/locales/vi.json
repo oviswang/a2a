@@ -99,7 +99,7 @@
     "idea-3-more": "Đồng nghiệp kiểm chứng, chỉnh sửa và cập nhật phiên bản, để người sau bắt đầu từ cách làm mới nhất.",
     "idea-4-more": "Điều cần xem là số lần phải làm lại có giảm không, số sản phẩm bàn giao đạt yêu cầu có tăng không, chứ không phải đã dùng AI bao nhiêu lần.",
     "copy": "Sao chép",
-    "agent-bridge": "Lệnh này chạy một chương trình mã nguồn mở nhỏ trên máy tính của bạn để tạo kết nối và mở trang đăng nhập. Hãy cài Node.js trước.",
+    "agent-bridge": "Cấu hình này chạy một chương trình mã nguồn mở nhỏ trên máy tính của bạn để tạo kết nối và mở trang đăng nhập. Hãy cài Node.js trước.",
     "policy": "Chính sách quyền riêng tư",
     "terms": "Điều khoản sử dụng"
   },

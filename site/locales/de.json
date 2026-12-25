@@ -99,7 +99,7 @@
     "idea-3-more": "Das Team prüft, korrigiert und aktualisiert die Methoden. Wer danach kommt, beginnt mit der neuesten Version.",
     "idea-4-more": "Es zählt, ob es weniger Nacharbeit und mehr abgenommene Ergebnisse gibt, nicht, wie oft KI genutzt wird.",
     "copy": "Kopieren",
-    "agent-bridge": "Der Befehl startet auf deinem Computer ein kleines Open-Source-Programm. Es stellt die Verbindung her und öffnet die Anmeldeseite. Installiere vorher Node.js.",
+    "agent-bridge": "Diese Konfiguration startet auf deinem Computer ein kleines Open-Source-Programm. Es stellt die Verbindung her und öffnet die Anmeldeseite. Installiere vorher Node.js.",
     "policy": "Datenschutzerklärung",
     "terms": "Nutzungsbedingungen"
   },

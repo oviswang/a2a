@@ -115,7 +115,7 @@ test('the directory finds an agent by part of its name and hands over what to pa
   // Agents that need a program of their own on the person's computer say so before it is run.
   await page.locator('#find').fill('comate')
   await row('Baidu Comate (文心快码)').locator('summary').click()
-  assert.match(await row('Baidu Comate (文心快码)').innerText(), /在你的电脑上运行一个开源小程序[\s\S]*Node\.js/)
+  assert.match(await row('Baidu Comate (文心快码)').innerText(), /在你的电脑上运行一个小型开源程序[\s\S]*Node\.js/)
   await page.locator('#find').fill('no such agent')
   assert.equal(await shown.count(), 0)
   assert.ok(await page.locator('#none').isVisible())

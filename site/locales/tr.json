@@ -99,7 +99,7 @@
     "idea-3-more": "Ekip arkadaşları yöntemleri doğrular, düzeltir ve günceller. Sıradaki kişi işe en güncel sürümle başlar.",
     "idea-4-more": "Önemli olan yapay zekânın kaç kez kullanıldığı değil, revizyonların azalması ve kabul edilen işlerin artmasıdır.",
     "copy": "Kopyala",
-    "agent-bridge": "Komut, bilgisayarınızda küçük bir açık kaynaklı program çalıştırır. Bağlantıyı bu program kurar ve giriş sayfasını açar. Önce Node.js’i yükleyin.",
+    "agent-bridge": "Bu yapılandırma, bilgisayarınızda küçük bir açık kaynaklı program çalıştırır. Bağlantıyı bu program kurar ve giriş sayfasını açar. Önce Node.js’i yükleyin.",
     "policy": "Gizlilik politikası",
     "terms": "Kullanım koşulları"
   },

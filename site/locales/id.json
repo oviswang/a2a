@@ -99,7 +99,7 @@
     "idea-3-more": "Rekan kerja memverifikasi, memperbaiki, dan memperbarui metode yang ada, sehingga orang berikutnya mulai dari versi terbaru.",
     "idea-4-more": "Yang dilihat adalah apakah kerja ulang berkurang dan hasil kerja yang lolos pemeriksaan bertambah, bukan seberapa sering AI dipakai.",
     "copy": "Salin",
-    "agent-bridge": "Perintah ini menjalankan program kecil sumber terbuka di komputer Anda. Program itu membuat koneksi dan membuka halaman login. Pasang Node.js terlebih dahulu.",
+    "agent-bridge": "Konfigurasi ini menjalankan program kecil sumber terbuka di komputer Anda. Program itu membuat koneksi dan membuka halaman login. Pasang Node.js terlebih dahulu.",
     "policy": "Kebijakan privasi",
     "terms": "Ketentuan penggunaan"
   },

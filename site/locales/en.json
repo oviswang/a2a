@@ -99,7 +99,7 @@
     "idea-3-more": "Colleagues verify, correct and update them, so the next person starts from the latest version.",
     "idea-4-more": "What counts is less rework and more accepted deliveries, not how often AI was used.",
     "copy": "Copy",
-    "agent-bridge": "The command runs a small open-source program on your computer. It makes the connection and opens the sign-in page. Install Node.js first.",
+    "agent-bridge": "This setup runs a small open-source program on your computer. It makes the connection and opens the sign-in page. Install Node.js first.",
     "policy": "Privacy policy",
     "terms": "Terms of use"
   },

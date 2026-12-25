@@ -99,7 +99,7 @@
     "idea-3-more": "Współpracownicy sprawdzają, poprawiają i aktualizują metody, a następna osoba zaczyna od najnowszej wersji.",
     "idea-4-more": "Liczy się to, czy jest mniej poprawek i więcej przyjętych prac, a nie to, ile razy użyto AI.",
     "copy": "Kopiuj",
-    "agent-bridge": "Polecenie uruchamia na twoim komputerze mały program open source, który nawiązuje połączenie i otwiera stronę logowania. Najpierw zainstaluj Node.js.",
+    "agent-bridge": "Ta konfiguracja uruchamia na twoim komputerze mały program open source, który nawiązuje połączenie i otwiera stronę logowania. Najpierw zainstaluj Node.js.",
     "policy": "Polityka prywatności",
     "terms": "Warunki korzystania"
   },
