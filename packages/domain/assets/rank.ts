@@ -4,11 +4,13 @@
  * come from the agent that asks and from the search words a method carries.
  */
 
+/** Letters that have one form only, and the wide punctuation of Chinese and Japanese, which no search is about. Most texts here have nothing else. */
+const SIMPLE = '\\u0001-\\u007e\\u00b7\\u2013\\u2014\\u2018\\u2019\\u201c\\u201d\\u3001-\\u3003\\u3005\\u3008-\\u3011\\u3041-\\u3096\\u30a1-\\u30fc\\u4e00-\\u9fff\\uac00-\\ud7a3\\uff01\\uff08\\uff09\\uff0c\\uff1a\\uff1b\\uff1f', PLAIN = new RegExp(`^[${SIMPLE}]*$`)
 /** One way to write the same letters: accents, width, capitals and compatibility forms do not matter. The same as FOLD. */
-export const fold = (s: string): string => s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').normalize('NFKC').replace(/[ĐđØøŁłı]/g, (c) => ({ Đ: 'D', đ: 'd', Ø: 'O', ø: 'o', Ł: 'L', ł: 'l', ı: 'i' })[c]!).toLowerCase()
-/** SQL. Texts without any such letter, most of them, take a short way: Chinese ones too, where only the wide punctuation has another form. */
-export const FOLD = (x: string): string => `(SELECT folded(coalesce(CASE WHEN t ~ '[\\u00C0-\\u045F\\u1E00-\\u1FFF]' THEN NULL WHEN t IS NFKC NORMALIZED THEN t ELSE (SELECT CASE WHEN p IS NFKC NORMALIZED THEN p END FROM (SELECT translate(t,'，：；！？（）',',:;!?()') AS p OFFSET 0) g) END,
-  translate(normalize(regexp_replace(normalize(t,NFKD),'[\\u0300-\\u036f]','','g'),NFKC),'ĐđØøŁłı','DdOoLli'))) FROM (SELECT ${x} AS t OFFSET 0) f)`
+export const fold = (s: string): string => PLAIN.test(s) ? s.toLowerCase() : s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').normalize('NFKC').replace(/[ĐđØøŁłı]/g, (c) => ({ Đ: 'D', đ: 'd', Ø: 'O', ø: 'o', Ł: 'L', ł: 'l', ı: 'i' })[c]!).toLowerCase()
+/** SQL. */
+export const FOLD = (x: string): string => `(SELECT CASE WHEN t !~ '[^${SIMPLE}]' THEN lower(t COLLATE "C") ELSE folded(CASE WHEN t !~ '[\\u00C0-\\u045F\\u1E00-\\u1FFF]' AND t IS NFKC NORMALIZED THEN t
+  ELSE translate(normalize(regexp_replace(normalize(t,NFKD),'[\\u0300-\\u036f]','','g'),NFKC),'ĐđØøŁłı','DdOoLli') END) END FROM (SELECT ${x} AS t OFFSET 0) f)`
 
 /** Scripts that put no spaces between words are cut into overlapping pieces: pairs for Chinese, Japanese and Korean, threes for Thai and its neighbours. */
 export const PIECES: [RegExp, number][] = [[/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー々]+/gu, 2], [/[\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]+/gu, 3]]

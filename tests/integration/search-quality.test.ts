@@ -27,7 +27,7 @@ test('without search words on the methods, the wordings of the agent alone still
 })
 test('the database writes letters the same way as the service', async () => {
   const w = await world()
-  for (const s of ['ＱＡ １２', 'Étalonné', 'PHỤ ĐỀ', 'ﾁｪｯｸ', 'Ł ø ı', 'ΆΣΜΑ', 'Й ё', 'คำบรรยายน้ำ', '자막 검사', '字幕（検査）', '上一句，下一句：Ａ！？；', '半角ｶﾞ，全角', 'e\u0301', 'plain', ...METHODS['methods'].map((m: any) => m.title)]) assert.equal((await w.sql(`SELECT ${FOLD('$1::text')} AS t`, [s]))[0]!['t'], fold(s), s)
+  for (const s of ['ＱＡ １２', 'Étalonné', 'PHỤ ĐỀ', 'ﾁｪｯｸ', 'Ł ø ı', 'ΆΣΜΑ', 'Й ё', 'คำบรรยายน้ำ', '자막 검사', '字幕（検査）', '上一句，下一句：Ａ！？；', '半角ｶﾞ，全角', 'e\u0301', 'plain', '字幕（检查）：QA，好！', '《片名》·“第一集” – END', '한국어 QA', '字幕（ＱＡ）é，', 'か\u3099', '第１集…', '行一\n行二\tA', '', ...METHODS['methods'].map((m: any) => m.title)]) assert.equal((await w.sql(`SELECT ${FOLD('$1::text')} AS t`, [s]))[0]!['t'], fold(s), s)
 })
 
 test('a page after the first goes on where it ended, with what may not be used at the very end', async () => {

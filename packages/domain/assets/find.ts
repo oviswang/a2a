@@ -161,7 +161,7 @@ const search = defineOp<Search, unknown>({
            AND ($8::text IS NULL OR (v.asset_id=$8 AND v.revision=$9::int))) x WHERE nth=1 OR good),
        words AS (
          SELECT v.asset_id, v.revision, a.nth, a.usable, a.good AND NOT $5 AS good, CASE WHEN a.good THEN 2 WHEN a.bad THEN 0 ELSE 1 END AS env, ($5 OR (a.usable AND (a.good OR a.bad IS NOT TRUE) AND NOT ${NEWER_STOPPED}))::int AS ok,
-           ${['task_kinds', 'languages', 'markets'].map((k) => `coalesce((${HOLDS}->'${k}' ?| ${wanted(k)})::int,0)`).join('+')} AS fit, coalesce(v.verified_at,v.created_at)::text AS at,
+           CASE WHEN $7::jsonb='{}' THEN 0 ELSE ${['task_kinds', 'languages', 'markets'].map((k) => `coalesce((${HOLDS}->'${k}' ?| ${wanted(k)})::int,0)`).join('+')} END AS fit, coalesce(v.verified_at,v.created_at)::text AS at,
            CASE WHEN $10 THEN ${FOLD(HEAD_TEXT)} END AS head, CASE WHEN $10 THEN ${FOLD(OWN_WORDS)} END AS words, CASE WHEN $10 THEN ${FOLD(BODY_TEXT)} END AS body FROM ${versionsOf('picked')} OFFSET 0)
        SELECT * FROM (SELECT asset_id, revision, nth, usable, good, env, ok, fit, at, (count(*) OVER ())::int AS all, CASE WHEN $10 THEN ${FOUND('head', '$4', '$11')} END AS head, CASE WHEN $10 THEN ${FOUND('words', '$4', '$11')} END AS words, CASE WHEN $10 THEN ${FOUND('body', '$4', '$11')} END AS body FROM words) x
        WHERE NOT $10 OR cardinality(head)+cardinality(words)+cardinality(body)>0 ORDER BY asset_id, good DESC NULLS LAST, nth`,
@@ -391,24 +391,27 @@ async function tooWide(ctx: Ctx, rows: Row[], tasks: string[]): Promise<{ task_k
   const first = (keep: (v: Row) => boolean, from: Row[]): Row[] => { const some = from.filter(keep); return some.length ? some : from }
   const of = first((v) => ['skill', 'workflow'].includes(v['kind']), first((v) => kindsOf(v).some((k) => asks.has(k)), rows))       // the rest only informs about those
   if (of.length <= MAX_CARDS) return null
-  const used = await kindCounts(ctx), width = Math.max(...used.filter((k) => asks.has(k.name)).map((k) => k.n), 0), finer = new Map(used.filter((k) => !asks.has(k.name) && k.n < width).map((k) => [k.name, k.n]))
-  const called = of.map((v) => new Set(asked([v['title'], ...(v['details']?.search_words ?? [])]).terms.filter((t) => t.weight === 1).map((t) => t.text))), narrow = of.map((v) => kindsOf(v).filter((k) => finer.has(k)))
+  const called = of.map((v) => new Set(asked([v['title'], ...(v['details']?.search_words ?? [])]).terms.filter((t) => t.weight === 1).map((t) => t.text)))
   const linked = new Set((await ctx.tx.rows(`SELECT DISTINCT a.dst_id AS x, b.dst_id AS y FROM links a JOIN links b ON b.org_id=a.org_id AND b.src_type=a.src_type AND b.src_id=a.src_id AND b.src_rev=a.src_rev AND b.dst_type='asset'
     WHERE a.org_id=app_org() AND a.dst_type='asset' AND a.dst_id=ANY($1) AND b.dst_id=ANY($1) AND a.dst_id<b.dst_id
     UNION SELECT src_id, dst_id FROM links WHERE org_id=app_org() AND src_type='asset' AND dst_type='asset' AND src_id=ANY($1) AND dst_id=ANY($1)`, [of.map((v) => v['asset_id'])])).flatMap((l) => [`${l['x']} ${l['y']}`, `${l['y']} ${l['x']}`]))
   const group = of.map((_, n) => n), top = (n: number): number => (group[n] === n ? n : top(group[n]!))
-  for (let a = 0; a < of.length; a++) for (let b = 0; b < a; b++) {
-    const same = [...called[a]!].filter((t) => called[b]!.has(t)).length, less = Math.min(called[a]!.size, called[b]!.size)
-    if (narrow[a]!.some((k) => narrow[b]!.includes(k)) || (same > 0 && same >= less * ALIKE) || linked.has(`${of[a]!['asset_id']} ${of[b]!['asset_id']}`)) group[top(a)] = top(b)
-  }
-  if (new Set(of.map((_, n) => top(n))).size <= MAX_CARDS) return null
+  const join = (alike: (a: number, b: number) => boolean): boolean => { for (let a = 0; a < of.length; a++) for (let b = 0; b < a; b++) if (alike(a, b)) group[top(a)] = top(b); return new Set(of.map((_, n) => top(n))).size <= MAX_CARDS }
+  if (join((a, b) => { const same = [...called[a]!].filter((t) => called[b]!.has(t)).length; return (same > 0 && same >= Math.min(called[a]!.size, called[b]!.size) * ALIKE) || linked.has(`${of[a]!['asset_id']} ${of[b]!['asset_id']}`) })) return null
+  // How common each kind is takes a look at everything this person may use, so it is only asked where it can matter.
+  const others = of.map((v) => kindsOf(v).filter((k) => k !== '*' && !asks.has(k)))
+  if (!others.some((k) => k.length)) return { task_kinds: [] }
+  const used = await kindCounts(ctx), width = Math.max(...used.filter((k) => asks.has(k.name)).map((k) => k.n), 0), finer = new Map(used.filter((k) => !asks.has(k.name) && k.n < width).map((k) => [k.name, k.n]))
+  const narrow = others.map((ks) => ks.filter((k) => finer.has(k)))
+  if (join((a, b) => narrow[a]!.some((k) => narrow[b]!.includes(k)))) return null
   return { task_kinds: [...new Set(narrow.flat())].filter((k) => CODE.test(k)).sort((a, b) => finer.get(b)! - finer.get(a)! || (a < b ? -1 : 1)).slice(0, MAX_NAMES) }
 }
 /** Which part of its words the shorter name has to share with the other one. */
 const ALIKE = 0.25
 
 /** The names tasks are filed under in what this person may use now, most common first. */
-const kindCounts = async (ctx: Ctx): Promise<{ name: string; n: number }[]> => await ctx.tx.rows(`SELECT t.name, count(*)::int AS n FROM ${READABLE} CROSS JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(${HOLDS}->'task_kinds')='array' THEN ${HOLDS}->'task_kinds' ELSE '[]' END) AS t(name)
+const kindCounts = async (ctx: Ctx): Promise<{ name: string; n: number }[]> => await ctx.tx.rows(`SELECT lower(t.name) AS name, count(*)::int AS n FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision
+      CROSS JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(v.applicability->'task_kinds')='array' THEN v.applicability->'task_kinds' ELSE '[]' END) AS t(name)
     WHERE a.usable AND v.provenance='recorded' AND t.name<>'*' GROUP BY 1 ORDER BY count(*) DESC, 1`, accessParams(ctx)) as { name: string; n: number }[]
 /** Those that agents are not told are only counted. */
 async function taskKinds(ctx: Ctx): Promise<Obj> {
