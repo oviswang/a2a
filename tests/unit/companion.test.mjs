@@ -346,7 +346,10 @@ test('the client matrix is generated from the evidence, with every untested comb
   assert.equal(csv, matrix())
   const lines = csv.trim().split('\n')
   for (const l of lines.slice(1)) assert.equal(/,true,/.test(l), /,VERIFIED,/.test(l))
-  assert.match(lines.at(-1), /^muse,unknown,other,BLOCKED,/)
+  assert.match(lines.at(-1), /^muse,unknown,other,native,BLOCKED,/)
+  // The probe starts our Companion inside the client. What people did without it counts for the other way.
+  const reached = (route) => matrix(records(), [{ people: 1, clients: [{ client: 'codex', version: '0.180.0', runtime: 'local_cli', route }] }]).split('\n').find((l) => l.startsWith('codex,0.180.0,local_cli,companion,VERIFIED,')).split(',')[5]
+  assert.deepEqual([reached('companion'), reached('native')], ['one_person', 'protocol'])
 })
 test('the package is self-contained, and its hooks and server start only our own program', (t) => {
   const out = path.join(tempDir(t), 'dist'), { plugin, codex: other } = build(out)

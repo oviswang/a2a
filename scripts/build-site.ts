@@ -7,7 +7,7 @@
  *
  * site/agents.json is the one source for every agent: the tabs on the front page, the directory and the search.
  */
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 
 const ROOT = resolve(import.meta.dirname, '..')
@@ -72,10 +72,11 @@ const REFUSED = ['waiting', 'none']
 const GROUPS = ['coding', 'personal', 'client', 'builder', 'business'], WAYS = ['command', 'inside', 'chat', 'file', 'settings']
 const THEN = ['opens', 'asks', 'run', 'type', 'press'] as const, NEEDS = ['paid', 'admin', 'us', 'adult', 'computer', 'node', 'mac', 'windows', 'android', 'self']
 const listed = (a: Agent): boolean => LISTED.includes(a.state)
-/** Whether `path` is a non-empty file under reports/: what we call tested must be on record. */
-function onRecord(path: string | undefined): boolean {
-  const file = resolve(ROOT, path ?? '')
-  return !!path && existsSync(file) && realpathSync(file).startsWith(realpathSync(ROOT) + sep + 'reports' + sep) && statSync(file).isFile() && statSync(file).size > 0
+const RUNS = 'reports/real-runs/'
+/** Whether a person is on record as having connected this agent the way we show. Our Companion is another way and proves nothing about this one. */
+function onRecord(a: Agent): boolean {
+  return readdirSync(join(ROOT, RUNS)).filter(f => f.endsWith('.json')).map(f => JSON.parse(read(RUNS + f)) as { record: string; people: number; clients: { agent: string; route: string }[] })
+    .some(r => r.people > 0 && r.record === a.evidence && existsSync(join(ROOT, r.record)) && r.clients.some(c => c.agent === a.id && c.route === 'native'))
 }
 function checkAgents({ front, makers, agents }: Directory): void {
   const ids = agents.map(a => a.id), vendors = new Set(agents.map(a => a.vendor)), known = (words: string[], from: readonly string[]): boolean => words.every(w => from.includes(w))
@@ -86,7 +87,7 @@ function checkAgents({ front, makers, agents }: Directory): void {
     const where = `site/agents.json: ${a.id}`, text = typeof a.snippet === 'string' ? a.snippet : JSON.stringify(a.snippet ?? ''), then = Object.keys(a.then ?? {})
     check(GROUPS.includes(a.group) && [...LISTED, ...REFUSED].includes(a.state) && (!a.add || WAYS.includes(a.add)), `${where} has an unknown group, state or way to add it`)
     check(/^https:\/\/[^\s"<>]+$/.test(a.docs), `${where} must name its source`)
-    check(a.state !== 'tested' || onRecord(a.evidence), `${where} is called tested, but its evidence file under reports/ is missing or empty (${a.evidence ?? 'none given'})`)
+    check(a.state !== 'tested' || onRecord(a), `${where} is called tested, but no record of people under ${RUNS} says that it was connected this way (${a.evidence ?? 'none given'})`)
     check(known(then, THEN) && known(a.needs ?? [], NEEDS), `${where} has an unknown sign-in step or need`)
     check([a.snippet && text, a.older?.snippet, a.link].every(t => !t || /\{endpoint%?\}/.test(t)), `${where} has a snippet or link without {endpoint}`)
     check(typeof a.snippet !== 'string' || !/^\s*[{[]"/.test(a.snippet), `${where} has JSON written as text`)

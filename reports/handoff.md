@@ -33,7 +33,7 @@
 | 证据位置 | 脱敏后的记录 |
 | 复核人 | 未参与制作的人 |
 
-记录存为 `reports/real-runs/<日期>.md`。同名的 `.json` 写明人数（`people`）、有没有人接着用另一人的成果（`handover`）、内容是虚构（`made_up`）还是获准的真实素材（`authorized`）、有没有独立评审和业务回执，以及用过的客户端和走过的验收项：整条走完写 `whole`，只走了一部分写 `part`。然后运行：
+记录存为 `reports/real-runs/<日期>.md`。同名的 `.json` 写明人数（`people`）、有没有人接着用另一人的成果（`handover`）、内容是虚构（`made_up`）还是获准的真实素材（`authorized`）、有没有独立评审和业务回执，以及用过的客户端和走过的验收项。每个客户端写明怎样连接（`route`）：`native` 是直接把地址加进客户端，`companion` 是装了个人端；一种走通，不算另一种走通。验收项：整条走完写 `whole`，只走了一部分写 `part`。然后运行：
 
 ```bash
 make evidence-levels

@@ -66,7 +66,7 @@
 | two_people 两位真人 | 至少两人，并且有人接着用了另一人的成果 |
 | business 真实业务验收 | 两位真人、获准的真实素材、独立评审，并有业务回执 |
 
-`none` 表示没有接入办法或没有记录。`reports/evidence-levels.csv` 为每个客户端和每条验收列出等级；`needs` 是通过所需的等级，`partly` 表示真人只走过其中一部分，不改变等级。验收里的 PASS 只到 protocol。
+`none` 表示没有接入办法或没有记录。`reports/evidence-levels.csv` 为每个客户端和每条验收列出等级；客户端按连接方式分开算，`route` 写 `native`（直接加地址，网站教的就是这种）或 `companion`（装了个人端）；`needs` 是通过所需的等级，`partly` 表示真人只走过其中一部分，不改变等级。验收里的 PASS 只到 protocol。
 
 ## 证据记录怎么读
 

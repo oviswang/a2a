@@ -82,7 +82,7 @@ test('every setup is well formed, for all folders where the maker offers that, a
   // Without it OpenClaw refuses the command while it is running, which is the usual case.
   assert.match(String(of('openclaw').snippet), / --no-probe$/)
   assert.match(of('claude').link!, /^https:\/\/claude\.ai\//)
-  assert.deepEqual(agents.filter(a => a.state === 'tested').map(a => a.id), ['claude', 'claude-code'])
+  assert.deepEqual(agents.filter(a => a.state === 'tested').map(a => a.id), ['claude'])
   // Our service accepts all that their makers let in, so nothing waits for us.
   assert.deepEqual(agents.filter(a => a.state === 'waiting'), [])
   assert.deepEqual([of('cursor').usual, of('cursor').then], [true, { asks: true }]); assert.ok(!front.includes('cursor'))
@@ -149,7 +149,7 @@ test('an agent that cannot be connected waits hidden for the search, and never t
 
 test('the directory names its source for every agent, and calls one tested only with a record', () => {
   for (const [change, message] of [
-    [{ state: 'tested', evidence: 'reports/none.md' }, /called tested, but its evidence file/], [{ state: 'supported' }, /unknown group, state/],
+    [{ state: 'tested', evidence: 'reports/none.md' }, /called tested, but no record of people/], [{ state: 'tested', evidence: 'reports/real-runs/2026-12-25.md' }, /called tested, but no record of people/], [{ state: 'supported' }, /unknown group, state/],
     [{ docs: '' }, /must name its source/], [{ docs: 'http://x.test' }, /must name its source/], [{ add: null }, /does not say how it is added/], [{ then: {} }, /does not say how to sign in/],
     [{ then: { guess: 'x' } }, /unknown sign-in step or need/], [{ needs: ['luck'] }, /unknown sign-in step or need/], [{ snippet: 'codex mcp add a2a' }, /without \{endpoint\}/],
     [{ snippet: '{"url":"{endpoint}"' }, /JSON written as text/], [{ link: 'vscode:mcp?{endpoint}' }, /not a web address/],
@@ -158,6 +158,17 @@ test('the directory names its source for every agent, and calls one tested only 
     editAgent(root, 'gemini-cli', change)
     for (const env of [{}, { A2A_PUBLIC_MCP_URL: REAL }] as Record<string, string>[]) refuses(buildSite('production', out, env, root), out, message)
   }
+})
+
+test('what a person did with the Companion does not make the way shown here a tested one', () => {
+  const root = copyOfSources(), out = join(root, 'out'), file = join(root, 'reports/real-runs/2026-12-25.json'), run = JSON.parse(readFileSync(file, 'utf8')), evidence = 'reports/real-runs/2026-12-25.md'
+  assert.deepEqual(run.clients.map((c: any) => [c.agent, c.route]), [['claude', 'native'], ['claude-code', 'companion']])
+  editAgent(root, 'claude-code', { state: 'tested', evidence })
+  refuses(buildSite('production', out, {}, root), out, /claude-code is called tested, but no record of people/)
+  run.clients[1].route = 'native'; writeFileSync(file, JSON.stringify(run))
+  assert.equal(buildSite('production', out, {}, root).code, 0)
+  rmSync(join(root, evidence))
+  refuses(buildSite('production', join(root, 'out2'), {}, root), join(root, 'out2'), /claude is called tested, but no record of people/)
 })
 
 test('production fails for placeholder, local or unsafe endpoints', () => {
