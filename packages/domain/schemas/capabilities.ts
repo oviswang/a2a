@@ -23,6 +23,7 @@ const VERSION = { capability_id: 'subtitle-check', title: '字幕时间检查', 
 const SAVED = '已保存为候选。通过独立复验并由维护人确认后，才会成为推荐。', ACCOUNT = '系统按账号判断独立性，不能识别同一个人的第二个账号；评审账号已留存，供维护人核对。'
 const CARD = { ref: 'skill@2', kind: 'skill', title: '字幕时间检查', author: '林', rights: '仅限组织内部使用', valid_until: null, verified_at: '2026-12-20T08:00:00.000Z', revalidate_at: null, evidence_level: '已复验' }
 
+const next = describe(str, 'Who does what now. Tell the person.')
 export const capabilitySchemas: Record<string, OpDoc> = {
   create_capability: { output: saved, example: { input: VERSION, data: { ref: 'subtitle-check@1', capability_id: 'subtitle-check', revision: 1, status: 'candidate', message: SAVED } } },
   publish_capability_version: { output: saved, example: { input: { ...VERSION, base_revision: 1 }, data: { ref: 'subtitle-check@2', capability_id: 'subtitle-check', revision: 2, status: 'candidate', message: SAVED } } },
@@ -58,7 +59,7 @@ export const capabilitySchemas: Record<string, OpDoc> = {
       recorded: [{ ref: 'capability:subtitle-check@2', cause_ref: 'asset:judgment@1', cause: 'license_expired', noted_at: '2026-12-24T08:00:00.000Z' }], index_pending: false } },
   },
   record_review: {
-    output: confirmable(obj({ review_id: str, target: nodeRef, reviewer_id: str, reviewer_kind: reviewerKind, verdict, hard_failure: bool, independent: bool, counts_as: oneOf('独立复验意见', '辅助意见'), needs_adjudication: describe(bool, 'true: independent reviewers now disagree; a third person has to settle it.'), note: str })),
+    output: confirmable(obj({ review_id: str, target: nodeRef, reviewer_id: str, reviewer_kind: reviewerKind, verdict, hard_failure: bool, independent: bool, counts_as: oneOf('独立复验意见', '辅助意见'), needs_adjudication: describe(bool, 'true: independent reviewers now disagree; a third person has to settle it.'), note: str }, { next })),
     example: { input: { target: 'capability:subtitle-check@2', env_id: 'env_demo', sample_digest: 'sha256:demo', rubric_ref: 'judgment@1', verdict: 'pass', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'case-1', result: 'pass', must_pass: true }], reasons: '五条样本全部判断正确。' },
       data: { review_id: 'review_demo', target: 'capability:subtitle-check@2', reviewer_id: 'user_demo', reviewer_kind: 'human', verdict: 'pass', hard_failure: false, independent: true, counts_as: '独立复验意见', needs_adjudication: false, note: ACCOUNT } },
   },
@@ -71,7 +72,7 @@ export const capabilitySchemas: Record<string, OpDoc> = {
     example: { input: { sample_digest: 'sha256:demo', reason: '样本答案出现在了群聊里。' }, data: { sample_digest: 'sha256:demo', voided_reviews: 2, versions: ['capability:subtitle-check@2'], message: '已登记。请换新样本，重新独立复验这些版本。' } },
   },
   approve_version: {
-    output: confirmable(obj({ ref, status: is('verified'), revalidate_at: revisit, message: str })),
+    output: confirmable(obj({ ref, status: is('verified'), revalidate_at: revisit, message: str }, { next })),
     example: { input: { ref: 'decision@2', reason: '复验通过，来源清楚。', revalidate_at: '2027-06-01T00:00:00.000Z' }, data: { ref: 'decision@2', status: 'verified', revalidate_at: '2027-06-01T00:00:00.000Z', message: '已批准。可见范围内的同事现在能搜索和查看，推荐没有变化。' } },
   },
   set_default: {

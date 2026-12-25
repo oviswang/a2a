@@ -2,13 +2,14 @@
 import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import { openConfirmation, consumeConfirmation } from '#core/execute.ts'
 import { fail, notFound } from '#core/errors.ts'
-import { digestOf, formatRef, newId, type Json } from '#core/util.ts'
+import { digestOf, doUrl, formatRef, newId, type Json } from '#core/util.ts'
 import { KINDS, fieldGuide, hasContact, hintsFor, validateCandidate, validateDraft, type Applicability, type Audience, type Kind, type Problem } from '#contracts/kinds.ts'
 import { substantive } from '#contracts/content-checks.mjs'
+import { readSkillMd } from '#contracts/skill-md.mjs'
 import { accessParams, isKeeper, maintains } from '../access.ts'
 import { CONCERNS } from '../capabilities/state.ts'
 import { checkRefs, refReadable, refuseUnsafe, type Origin } from './checks.ts'
-import { APPLICABILITY, REF, activeLicense, activeMember, LATER, array, bodyFor, fixedRef, input, latestVisible, readable, refOf, text, type Obj, type Version } from './common.ts'
+import { APPLICABILITY, REF, activeLicense, activeMember, LATER, array, bodyFor, fixedRef, input, latestVisible, licensesNow, readable, refOf, text, type Obj, type Version } from './common.ts'
 import { contradicting } from './conflicts.ts'
 import { differences, similar } from './find.ts'
 import { aloneHere } from '../attention.ts'
@@ -105,7 +106,7 @@ async function admissible(ctx: Ctx, p: Proposal, lock = false): Promise<{ licens
 }
 
 /** Shows the person exactly what would be submitted, and opens a one-time confirmation for it. */
-async function preview(ctx: Ctx, p: Proposal, origin: Origin | undefined, replaces?: string) {
+async function preview(ctx: Ctx, p: Proposal, origin: Origin | undefined, replaces?: string, filled: string[] = []) {
   const { content } = p
   refuseUnsafe(ctx, { ...content, source_ref: p.source_ref }, origin)
   const shape = validateDraft(p.kind, content.payload, content.details)
@@ -131,12 +132,15 @@ async function preview(ctx: Ctx, p: Proposal, origin: Origin | undefined, replac
     visible_during_review: !reviewer ? (others ? '你和能看到原版本的维护人' : '你和维护人') : !restricted ? `你、${reviewer['alias']}和维护人` : base ? `你、${reviewer['alias']}和这项资产的维护人` : `你和${reviewer['alias']}`,
     source_ref: p.source_ref, not_ready: problems, flags, hints: hintsFor(p.kind, p.asset_id, content.payload, content.details, p.source_ref, content.applicability), duplicate_of: same ? refOf(same) : null, similar: await similar(ctx, content.title, 3),
     contradicts: p.kind === 'knowledge' ? await contradicting(ctx, { asset_id: p.asset_id, ...content }) : [],
+    ...(filled.length ? { filled_in: filled } : {}),
     ...(content.change || p.regression_refs.length ? { regression_refs: p.regression_refs } : {}),
     ...(content.change ? { change: content.change, rollback_ref: p.rollback_ref, open_issues: await openIssues(ctx, base!), earlier_rejections: await earlierRejections(ctx, p) } : {}),
   }
   const c = await openConfirmation(ctx, ACTION, { ...p, member_since: since([...readers, reviewer]) }, sheet as Record<string, Json>)
   return { ...c, target_org_id: ctx.org.id, asset_id: p.asset_id, base_revision: p.base_revision, ready_for_review: problems.length === 0, superseded_confirmations: superseded }
 }
+/** What the agent and the person do with a preview. */
+const toConfirm = <T extends { ready_for_review: boolean }>(p: T) => ({ ...p, next: `${p.ready_for_review ? '' : '先问清 not_ready 里缺少的内容，补齐后重新预览。否则维护人不能接受。'}请本人打开 confirm_url，核对全部内容并确认。确认后再调用 commit_share。` })
 /** Problems of the version being changed that nobody has closed. A hint only: a change need not answer all of them. */
 const openIssues = async (ctx: Ctx, base: Version): Promise<Obj[]> => ctx.tx.rows(`SELECT issue_id, issue_type, severity, occurrences FROM issues WHERE org_id=app_org() AND target_type='asset' AND target_id=$1 AND target_rev=$2 AND status<>'closed'
   ORDER BY severity='critical' DESC, occurrences DESC, issue_id LIMIT 20`, [base['asset_id'], base['revision']])
@@ -158,20 +162,35 @@ const SHARED = {
   origin: { ...input({ org_id: text(100) }), description: 'Set by the local companion: the organization this text was written in. Leave out when unknown; a person will then check it.' },
   replaces_intent_id: text(100, { description: 'An earlier preview this one replaces. It stops being usable.' }),
 }
-interface Prepare { kind: Kind; asset_id?: string; title: string; payload: Obj; details?: Obj; applicability?: Applicability; audience: Audience; reader_ids?: string[]; license_id: string; export_allowed?: boolean; base_revision?: number; source_ref?: string; reviewer_id?: string; origin?: Origin; replaces_intent_id?: string }
+interface Prepare { skill_md?: string; kind?: Kind; asset_id?: string; title?: string; payload?: Obj; details?: Obj; applicability?: Applicability; audience?: Audience; reader_ids?: string[]; license_id?: string; export_allowed?: boolean; base_revision?: number; source_ref?: string; reviewer_id?: string; origin?: Origin; replaces_intent_id?: string }
 const prepare = defineOp<Prepare, unknown>({
   name: 'prepare_share', title: '预览要共享的内容', scope: 'org', write: true,
   description: 'Use only after the person said yes to keeping one piece of experience for the organization. When a problem was solved that is likely to come back, you may offer that once, at the end of the work, in one sentence. Write a short general method without names, paths, secrets or conversation text; this sends it to the selected organization for a preview. Returns the difference from the base version, target organization, who will see it, what is still missing, a digest, intent_id, confirm_url and expiry. Show the preview, then let the person confirm on the page and call commit_share. Nothing is submitted yet, and your own statement that the person agreed does not count. For new content leave out asset_id; to revise, give asset_id and the latest base_revision you can see. A revision has to be tested again on every known failure of the earlier versions: regression_refs lists them. Any change of content, kind or audience needs a new preview.',
-  input: input({ kind: KIND, asset_id: text(80), base_revision: { type: 'integer', minimum: 0 }, ...SHARED }, ['kind', 'title', 'payload', 'audience', 'license_id']),
+  input: input({ kind: KIND, asset_id: text(80), base_revision: { type: 'integer', minimum: 0 }, ...SHARED, license_id: text(100, { description: 'One of list_licenses. The person chooses it. If there is only one, leave it out.' }),
+    skill_md: text(65_536, { description: 'Instead of title and payload.steps: the text of one SKILL.md the person chose. Only its name, description and body are used; dropped lists the scripts, files and permissions left out. Ask the person for what is missing, do not invent it.' }) }, []),
   handler: async (ctx, i) => {
     const base = i.base_revision ?? 0
     // The service names new assets. Accepting a chosen id would reveal whether a hidden one exists.
     if ((i.asset_id === undefined) !== (base === 0)) return i.asset_id === undefined ? fail('INVALID', '修改已有内容时请同时给出 asset_id。') : (await latestVisible(ctx, i.asset_id)) ? fail('BASELINE_CONFLICT', '这项内容已有版本，请给出你能看到的最新版本号。') : notFound()
-    return preview(ctx, {
-      purpose: 'share', asset_id: i.asset_id ?? newId(i.kind), kind: i.kind, base_revision: base, audience: i.audience, license_id: i.license_id, export_allowed: i.export_allowed ?? false,
-      content: { title: i.title, payload: i.payload, details: i.details ?? {}, applicability: i.applicability ?? {}, reader_ids: i.reader_ids ?? [] },
+    const read = i.skill_md === undefined ? null : readSkillMd(i.skill_md)
+    if (read && (i.kind ?? 'skill') !== 'skill') return fail('INVALID', 'SKILL.md 只能整理成一项技能。')
+    if (read && 'problem' in read) return fail('INVALID', read.problem)
+    const kind = i.kind ?? (read ? 'skill' as const : undefined), filled: string[] = [], details: Obj = { ...read?.skill.details, ...i.details }
+    // Two values are ours to fill in, and both are shown: the first revision of the layout of a new method, and the license when there is nothing to choose.
+    if (kind === 'skill' && !base && details['template_rev'] === undefined) { details['template_rev'] = '1'; filled.push('details.template_rev') }
+    const content = { title: i.title ?? read?.skill.title ?? '', payload: { ...read?.skill.payload, ...i.payload }, details, applicability: i.applicability ?? {}, reader_ids: i.reader_ids ?? [] }
+    const licenses = i.license_id === undefined ? await licensesNow(ctx, i.export_allowed) : [], license_id = i.license_id ?? (licenses.length === 1 ? licenses[0]!['license_id'] as string : undefined), audience = i.audience
+    if (i.license_id === undefined && license_id) filled.push('license_id')
+    refuseUnsafe(ctx, { ...content, source_ref: i.source_ref ?? null }, i.origin)
+    const gaps = kind ? (await readiness(ctx, { kind, content })).problems.filter((p) => !(p.field === 'title' && !content.title)) : []
+    if (!kind || !content.title || !i.payload && !read || !audience || !license_id || read && gaps.length) return fail('INVALID', '还缺少一些内容。请一次问清并补齐，不要自己编写，再重新预览。', {
+      missing: [...Object.entries({ kind, title: content.title, payload: i.payload ?? read, audience, license_id }).filter(([, v]) => !v).map(([field]) => ({ field, rule: 'required' })), ...gaps],
+      ...(license_id ? {} : { licenses }), ...(kind ? { fields: fieldGuide(kind) } : {}), ...(read ? { dropped: read.dropped } : {}) })
+    const shown = await preview(ctx, {
+      purpose: 'share', asset_id: i.asset_id ?? newId(kind), kind, base_revision: base, audience, license_id, export_allowed: i.export_allowed ?? false, content,
       source_ref: i.source_ref ?? null, reviewer_id: i.reviewer_id ?? null, regression_refs: base ? await affectedFailures(ctx, formatRef(i.asset_id!, base)) : [], rollback_ref: null, origin_known: i.origin?.org_id === ctx.org.id,
-    }, i.origin, i.replaces_intent_id)
+    }, i.origin, i.replaces_intent_id, filled)
+    return { ...toConfirm(shown), ...(read ? { dropped: read.dropped } : {}) }
   },
 })
 
@@ -185,8 +204,8 @@ export async function affectedFailures(ctx: Ctx, ref: string): Promise<string[]>
   return rows.map(refOf)
 }
 
-interface Change extends Omit<Prepare, 'kind' | 'asset_id' | 'base_revision' | 'audience' | 'license_id' | 'title'> {
-  baseline_ref: string; title?: string; audience?: Audience; license_id?: string; counterexample: Obj; expected_change: string; rollback_when: string; regression_refs: string[]; rollback_ref: string }
+interface Change extends Omit<Prepare, 'skill_md' | 'payload' | 'kind' | 'asset_id' | 'base_revision' | 'audience' | 'license_id' | 'title'> {
+  baseline_ref: string; payload: Obj; title?: string; audience?: Audience; license_id?: string; counterexample: Obj; expected_change: string; rollback_when: string; regression_refs: string[]; rollback_ref: string }
 const propose = defineOp<Change, unknown>({
   name: 'propose_change', title: '用反例提出修改', scope: 'org', write: true,
   description: 'Use when a counterexample shows that an existing version is wrong. Give the baseline version, the full new body, the counterexample, the expected change, a version to roll back to, when to roll back (nothing goes back by itself: if the new version is suspended, the maintainer confirms the earlier approved one with approve_version), and every known failure sample of the baseline and its earlier versions as regression refs. To learn which samples those are, leave regression_refs empty first: the answer then lists the missing ones in missing_regression_refs. Returns the same preview and confirmation as prepare_share, with issues of the baseline that are still open and earlier changes of it that were sent back; if one is marked same_content, suggest asking the maintainer before sending it again. The person confirms and you call commit_share. The existing version is never overwritten, and a proposal proves no improvement.',
@@ -202,11 +221,11 @@ const propose = defineOp<Change, unknown>({
     for (const r of [...i.regression_refs, i.rollback_ref]) if (!(await refReadable(ctx, r))) return notFound()
     const back = fixedRef(i.rollback_ref)
     if (back.id === base['asset_id'] && back.revision > base['revision']) return fail('INVALID', '回退目标不能比基线更新。')
-    return preview(ctx, {
+    return toConfirm(await preview(ctx, {
       purpose: 'change', asset_id: base['asset_id'], kind: base['kind'], base_revision: base['revision'], audience: i.audience ?? base['scope'], license_id: i.license_id ?? base['license_id'], export_allowed: i.export_allowed ?? base['export_allowed'],
       content: { title: i.title ?? base['title'], payload: i.payload, details: i.details ?? {}, applicability: i.applicability ?? base['applicability'], reader_ids: i.reader_ids ?? [], change: { counterexample: i.counterexample, expected_change: i.expected_change, rollback_when: i.rollback_when } },
       source_ref: i.source_ref ?? i.baseline_ref, reviewer_id: i.reviewer_id ?? null, regression_refs: i.regression_refs, rollback_ref: i.rollback_ref, origin_known: i.origin?.org_id === ctx.org.id,
-    }, i.origin, i.replaces_intent_id)
+    }, i.origin, i.replaces_intent_id))
   },
 })
 
@@ -261,6 +280,7 @@ const secondsToConfirm = (ctx: Ctx, c: Obj): number | null => {
   return s >= 0 ? s : null
 }
 const receipt = async (ctx: Ctx, s: Obj) => ({ submission_id: s['submission_id'], status: 'submitted', kind: s['kind'], asset_id: s['asset_id'], base_revision: s['base_revision'], audience: s['audience'], digest: s['digest'], submitted_at: s['submitted_at'].toISOString(),
-  notice: await aloneHere(ctx).then((alone) => (alone ? `已提交，还没有成为组织版本。${alone}` : '已提交给审核人，还没有成为组织版本。')) })
+  ...await aloneHere(ctx).then((alone) => (alone ? { notice: `已提交，还没有成为组织版本。${alone}` } : { notice: '已提交给审核人，还没有成为组织版本。',
+    next: `现在等${s['reviewer_id'] ? '指定的审核人或' : ''}维护人决定是否接受。可以把这个地址发给他：${doUrl(ctx.env, `proposal/${s['submission_id']}`)}` })) })
 
 export const shareOps: Op[] = [discover, prepare, propose, cancel, commit]

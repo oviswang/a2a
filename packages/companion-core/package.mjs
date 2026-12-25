@@ -12,8 +12,10 @@ const PARTS = ['bin', 'src', 'probe', 'evidence', 'package.json']
 
 export function build(out) {
   // The package carries a copy so it needs nothing else; a copy that drifted must not ship.
-  const [ours, shared] = [path.join(HERE, 'src/content-checks.mjs'), path.join(ROOT, 'packages/contracts/content-checks.mjs')].map((f) => fs.readFileSync(f))
-  if (!ours.equals(shared)) throw new Error('src/content-checks.mjs differs from packages/contracts/content-checks.mjs; copy it again')
+  for (const file of ['content-checks.mjs', 'skill-md.mjs']) {
+    const [ours, shared] = [path.join(HERE, 'src', file), path.join(ROOT, 'packages/contracts', file)].map((f) => fs.readFileSync(f))
+    if (!ours.equals(shared)) throw new Error(`src/${file} differs from packages/contracts/${file}; copy it again`)
+  }
   if (fs.existsSync(out) && fs.readdirSync(out).length && !fs.existsSync(path.join(out, '.claude-plugin/marketplace.json'))) throw new Error('output directory is not empty')
   const plugin = path.join(out, 'a2a-companion'), codex = path.join(out, 'codex')
   for (const [adapter, to] of [['claude', plugin], ['codex', codex]]) {

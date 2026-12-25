@@ -3,8 +3,8 @@ import type { Confirm, Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { fail } from '#core/errors.ts'
 import { scoreOnly } from '#contracts/kinds.ts'
-import { digestOf, formatRef, newId, parseRef, type Json } from '#core/util.ts'
-import { assetVersion, isKeeper, lacking, refusesPurpose, type Node } from '#domain/access.ts'
+import { digestOf, doUrl, formatRef, newId, parseRef, type Json } from '#core/util.ts'
+import { assetVersion, isKeeper, lacking, maintains, refusesPurpose, type Node } from '#domain/access.ts'
 import { offered } from '#domain/assets/caution.ts'
 import { readDelivery } from '#domain/evaluation/delivery.ts'
 import { authorsOf, capabilityOf, ifVisible, lockDefault, lockGraph, mayReview, named, nodeParams, nodeRef, NODES, parseNode, requiredNodes, visibleNode, yetToJudge } from './graph.ts'
@@ -129,7 +129,17 @@ export async function saveReview(ctx: Ctx, i: ReviewInput) {
   const group = (await standing(ctx.tx, [a.target], i.env_id ?? null)).find((g) => g.open && g.sample === i.sample_digest)
   await ctx.audit('review.recorded', nodeRef(a.target), { review_id: id, kind: a.kind, independent: a.independent, verdict: i.verdict, hard_failure: a.hard })
   return { review_id: id, target: nodeRef(a.target), reviewer_id: ctx.user.id, reviewer_kind: a.kind, verdict: i.verdict, hard_failure: a.hard, independent: a.independent,
-    counts_as: a.independent && i.verdict !== 'not_run' ? '独立复验意见' : '辅助意见', needs_adjudication: !!group, note: ACCOUNT_NOTE }
+    counts_as: a.independent && i.verdict !== 'not_run' ? '独立复验意见' : '辅助意见', needs_adjudication: !!group, note: ACCOUNT_NOTE, ...(a.target.type === 'asset' ? { next: await nextAfter(ctx, a, i.verdict, !!group) } : {}) }
+}
+/** Who does what now. Rests on this check alone, and on a disagreement that the answer names anyway: what others said is read with get_version. */
+async function nextAfter(ctx: Ctx, a: Awaited<ReturnType<typeof assess>>, verdict: ReviewInput['verdict'], split: boolean): Promise<string> {
+  const page = doUrl(ctx.env, `version/${nodeRef(a.target).slice('asset:'.length)}`)
+  if (a.hard) return '这个版本不能批准。请作者改好后提交新版本。'
+  if (split) return `检查结论不一致。请一位没有参与制作、也没有检查过的同事裁定：${page}`
+  if (verdict === 'not_run') return '还没有结论。真正试用后，请再登记一次。'
+  if (verdict === 'fail') return '请作者按理由修改，再提交新版本。'
+  if (!a.independent) return `这次检查只作参考。还需要一位没有参与制作的同事检查：${page}`
+  return await maintains(ctx, 'asset', a.target.id) ? `可以打开这里看看是否能批准：${page}` : `请维护人打开这里决定是否批准：${page}`
 }
 
 export interface AdjudicateInput { target: string; sample_digest: string; env_id?: string; verdict: 'pass' | 'fail'; reasons: string; basis?: string }

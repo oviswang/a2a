@@ -11,7 +11,7 @@ import { AUDIENCES, type Audience } from '#contracts/kinds.ts'
 import { CHANGED, checkAndApprove, OWN_WORK, previewStep, takeStep, viewInvite, viewProposal, viewVersion, viewWaiting, type Approval, type Check, type Invitation, type Place, type ProposalView, type Step } from '#domain/act.ts'
 import { isPoint, pointId, STANDARD, STANDARD_NAME } from '#domain/capabilities/standard.ts'
 import { LABEL } from '#ops/identity.ts'
-import { describe, html, when, WORDS, type Html } from '../html.ts'
+import { describe, firstMethod, html, when, WORDS, type Html } from '../html.ts'
 import { inLang, langOf } from '../language.ts'
 import type { WebSession } from '../login.ts'
 import { problem, say } from '../words.ts'
@@ -104,6 +104,7 @@ export function actPages(env: Env, { send, field, signedIn, posted, csrf, whoami
         ${o.checks.map((v) => go(`/do/version/${v.ref}${at(o.place.id)}`, v.title, `${kindName(res, v.kind)}${dot}${t('请你检查', 'needs your check')}`))}
         ${o.approvals.map((v) => go(`/do/version/${v.ref}${at(o.place.id)}`, v.title, `${kindName(res, v.kind)}${dot}${t('检查通过了，可以批准', 'passed the check, ready to approve')}`))}
         ${!!o.own.length && html`<h3>${t('你提交的，等别人处理', 'Yours, waiting for somebody else')}</h3>${o.own.map((x) => go(x.id ? `/do/proposal/${x.id}` : `/do/version/${x.ref}${at(o.place.id)}`, x.title, x.id ? t('等另一位维护人接受', 'waits for another maintainer to accept it') : t('等别人检查并批准', 'waits for others to check and approve it')))}${o.alone && alone(res, o.owner, o.place)}`}
+        ${o.empty && html`<p>${t('这里还没有你可以使用的方法。', 'There is nothing here yet that you may use.')}</p>${firstMethod(langOf(res))}`}
         ${o.owner && !(o.alone && o.own.length) && html`<p><a class="button plain" href="/do/invite/${o.place.id}">${t('邀请成员、指定维护人', 'Invite or appoint people')}</a></p>`}</section>`)}${nav(res, me, false)}`)
   }))
 

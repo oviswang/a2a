@@ -119,5 +119,6 @@ export async function approveVersion(ctx: Ctx, i: ApproveInput) {
   }
   await ctx.tx.run(`UPDATE asset_versions SET status='verified', verified_at=now(), revalidate_at=$3 WHERE org_id=app_org() AND asset_id=$1 AND revision=$2`, [node.id, node.revision, until ?? had])
   await ctx.audit('version.approved', ref, { reviews: passes.map((p) => p.review_id) })
-  return { ref, status: 'verified', revalidate_at: at, message: v['scope'] === 'callable' ? '已批准。全员现在能找到它，步骤仍只给维护人和审核人。推荐没有变化。' : '已批准。可见范围内的同事现在能搜索和查看，推荐没有变化。' }
+  return { ref, status: 'verified', revalidate_at: at, message: v['scope'] === 'callable' ? '已批准。全员现在能找到它，步骤仍只给维护人和审核人。推荐没有变化。' : '已批准。可见范围内的同事现在能搜索和查看，推荐没有变化。',
+    next: '不用再做什么。同事做这类工作时，智能体可以找到它。发现问题时，维护人可以用 suspend_version 停用。' }
 }

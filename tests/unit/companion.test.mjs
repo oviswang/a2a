@@ -335,9 +335,9 @@ test('text separators inside a message do not end it, in either direction, and a
   assert.ok(!/[\u2028\u2029]/.test(out), 'a client that splits there still gets whole lines')
   assert.deepEqual(out.trim().split('\n').map((l) => JSON.parse(l)).map((m) => m.result?.text ?? m.error.code).sort(), [-32700, text, text])
 })
-test('the copied content checks are byte for byte the shared ones, and the package has no dependencies', () => {
+test('the copied content checks and the reading of a SKILL.md are byte for byte the shared ones, and the package has no dependencies', () => {
   const at = (p) => fs.readFileSync(new URL(`../../packages/${p}`, import.meta.url), 'utf8')
-  assert.equal(at('companion-core/src/content-checks.mjs'), at('contracts/content-checks.mjs'))
+  for (const f of ['content-checks.mjs', 'skill-md.mjs']) assert.equal(at(`companion-core/src/${f}`), at(`contracts/${f}`), f)
   const pkg = JSON.parse(at('companion-core/package.json'))
   assert.ok(!pkg.dependencies && !pkg.optionalDependencies && !pkg.scripts)
 })

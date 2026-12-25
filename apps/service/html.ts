@@ -33,7 +33,7 @@ export const LABELS: Record<string, string> = {
   versions: '版本数', by_kind: '按类型', capabilities: '能力', deliveries: '交付形式', feedback: '反馈', reviews: '评审', checkpoints: '人工检查记录', batches: '批次', withheld_batches: '未包含的批次', evidence_status: '业务数据', content_problems: '内容问题', available_hours: '保留小时数', exclude: '不包含', kinds: '类型',
   projects: '项目对应', retention_days: '保留天数', not_included: '不会接收', member: '成员', actions: '允许的操作', statement: '陈述', source_digest: '来源摘要', sequence: '顺序', human_gate: '人工确认点', recovery: '恢复方法', rubric: '标准', pass_example: '合格示例', fail_example: '不合格示例', context: '背景', method_ref: '方法版本', repro: '复现方法', choice: '选择', alternative: '其他选项', revisit: '复审条件', batch: '批次', metric: '指标', resource_ref: '资源', allowed_use: '允许用途', problem_ref: '问题', verification: '验证方法', reasons: '理由', ordered_steps: '步骤', required_checks: '必需检查', limits: '局限', severity: '严重程度', owner: '负责人',
   provider: '模型提供方', model: '模型', model_revision: '模型修订', client: '客户端', client_version: '客户端版本', tools_digest: '工具摘要', config_digest: '配置摘要', evidence: '依据',
-  template_rev: '模板版本', capability_ref: '所属能力', input_schema: '输入格式', output_schema: '输出格式', resume_point: '从哪一步恢复', id: '编号', confirm: '需要确认的内容', by: '由谁确认', rubric_rev: '标准版本', pass_ref: '合格示例版本', fail_ref: '不合格示例版本',
+  filled_in: '自动补上的', template_rev: '模板版本', capability_ref: '所属能力', input_schema: '输入格式', output_schema: '输出格式', resume_point: '从哪一步恢复', id: '编号', confirm: '需要确认的内容', by: '由谁确认', rubric_rev: '标准版本', pass_ref: '合格示例版本', fail_ref: '不合格示例版本',
   environment_ref: '环境', result_ref: '结果', reproducer_ref: '复现材料', regression_ref: '回归样本', options: '备选方案', assumptions: '前提', review_trigger: '何时复审', at: '时间', when: '条件', batch_ref: '批次', definition_rev: '口径版本', window: '统计时段', from: '开始', to: '结束', unit: '单位',
   accepted_count: '合格数', total_count: '总数', rights_ref: '许可依据', allowed_uses: '允许用途', custodian: '保管人', issue_ref: '问题', baseline_ref: '基线版本', proposal_ref: '提案', evidence_refs: '依据', claim: '结论', method: '方式', evidence_ref: '依据',
   goal: '要达成的目标', exceptions: '例外情况', resume_at: '之后回到哪一步', reveal_after: '确认哪一步后才能看', open_questions: '尚未解决的问题', rationale: '选择的理由', rejected: '没有选的方案', option: '方案', why: '没选的原因', hints: '建议',
@@ -75,7 +75,7 @@ export const RULES: Record<string, string> = {
   chat_transcript: '像是整段对话记录', transcript_json: '像是整段对话记录', shebang: '含有脚本', script_tag: '含有脚本', pipe_to_shell: '含有会直接运行的命令', auto_run: '要求自动运行', code_eval: '含有会运行代码的语句', shell_block: '含有命令行脚本', binary: '含有二进制内容',
 }
 /** What the person has to judge comes first. JSON from the database does not keep the order it was written in. */
-const FIRST = ['title', 'target_org', 'kind', 'purpose', 'audience', 'readers', 'visible_during_review', 'reviewer', 'export_allowed', 'license', 'flags', 'hints', 'not_ready', 'contradicts', 'duplicate_of', 'similar', 'base_ref', 'diff', 'change', 'payload', 'details', 'applicability', 'inputs', 'steps', 'outputs', 'expected', 'observed', 'id', 'action',
+const FIRST = ['title', 'target_org', 'kind', 'purpose', 'audience', 'readers', 'visible_during_review', 'reviewer', 'export_allowed', 'license', 'filled_in', 'flags', 'hints', 'not_ready', 'contradicts', 'duplicate_of', 'similar', 'base_ref', 'diff', 'change', 'payload', 'details', 'applicability', 'inputs', 'steps', 'outputs', 'expected', 'observed', 'id', 'action',
   '操作', '注销的组织', '组织名称', '组织', '邀请人', '邀请人邮箱', '移除成员', '成员', '邀请对象', '许可名称', '评审对象', '对象', '能力', '目标版本', '版本', '当前推荐', '标题', '作者', '编号', '结论', '你的裁定', '结果', '必须通过', '预期', '实际', '原来', '改为', '现有权限', '调整为', '你的权限', '权限', '变化', '理由', '内容', '补充信息', '用例']
 const LAST = ['影响', '注意', '说明']
 const rank = (k: string): number => { const i = FIRST.indexOf(k); return i >= 0 ? i : FIRST.length + 1 + LAST.indexOf(k) }
@@ -107,10 +107,28 @@ const muted = (s: string): Html => html`<span class="muted">${s}</span>`
 /** The same preview without its one repetition: for new content every difference is an addition that is listed in full anyway. */
 export function forPage(action: string, preview: Record<string, unknown> | null, lang: Lang = 'zh'): unknown {
   if (!preview) return preview
+  // What the service filled in stands with its value, so that nobody has to look for it.
+  if (action === 'commit_share' && Array.isArray(preview['filled_in'])) preview = { ...preview, filled_in: Object.fromEntries((preview['filled_in'] as string[]).map((f) => f.split('.')).map((path) => [path.at(-1)!, path.reduce((o: any, k) => o?.[k], preview)])) }
   if (action === 'commit_share' && preview['base_ref'] === null) return { ...preview, diff: lang === 'en' ? 'All of it is new. It is listed below.' : '全部是新增内容，列在下面。' }
   if (action === 'request_export' && preview['scope'] === 'all') return { ...preview, scope: lang === 'en' ? 'Everything that may be exported' : '全部可以导出的内容' }
   return preview
 }
+
+const NOTATION = ['template_rev', 'input_schema', 'output_schema']
+/**
+ * The page for sharing, in two parts: what a person judges, and the notation that agents need. Nothing is left out. The second part is folded, unless
+ * something in it is long enough to say more than notation does: then it has to be in view.
+ */
+export function inParts(action: string, shown: unknown): { main: unknown; technical: Record<string, unknown> | null; open: boolean } {
+  const all = shown as Record<string, any> | null, details = action === 'commit_share' ? all?.['details'] : undefined
+  if (!all || !details || typeof details !== 'object') return { main: shown, technical: null, open: false }
+  const pick = (yes: boolean) => Object.fromEntries(Object.entries(details).filter(([k]) => NOTATION.includes(k) === yes)), notation = pick(true)
+  if (!Object.keys(notation).length) return { main: shown, technical: null, open: false }
+  const words = (v: unknown): string[] => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? [...(Array.isArray(v) ? [] : Object.keys(v)), ...Object.values(v).flatMap(words)] : [])
+  return { main: { ...all, details: pick(false) }, technical: notation, open: JSON.stringify(notation).length > 300 || words(notation).some((s) => s.length > 40) }
+}
+/** What somebody can do in an organization that has nothing yet. */
+export const firstMethod = (lang: Lang): Html => html`<p>${lang === 'en' ? 'Give your agent a SKILL.md or guide you already have, and say “share this with my organization”.' : '把你已经写好的一份 SKILL.md 或操作说明交给智能体，对它说“共享给组织”。'}</p>`
 
 /** Shows a preview completely, whatever its shape. Unknown keys keep their own names rather than being hidden. */
 export function describe(v: unknown, key = '', lang: Lang = 'zh', whose: Whose = 'ours'): Html {

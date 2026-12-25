@@ -2,7 +2,7 @@
 import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
-import { formatRef, newId, parseRef } from '#core/util.ts'
+import { doUrl, formatRef, newId, parseRef } from '#core/util.ts'
 import { restsOn, type Kind } from '#contracts/kinds.ts'
 import { authorHidden, isKeeper, maintains, type Node } from '../access.ts'
 import { addLink, ifVisible, lockGraph, visibleNode } from '../capabilities/graph.ts'
@@ -93,7 +93,7 @@ const resolve = defineOp<Resolve, unknown>({
     if (i.corrected_kind && i.decision === 'reject') return fail('INVALID', '更正类型时请退回，不要拒绝。')
     const decision = i.corrected_kind ? 'return' : i.decision, status = { accept: 'accepted', return: 'returned', reject: 'rejected' }[decision]
     if (s['status'] !== 'submitted') {
-      if (s['status'] === status && s['resolved_by'] === ctx.user.id && s['version'] === i.expected_version + 1) return outcome(s, [])   // the same decision, sent again
+      if (s['status'] === status && s['resolved_by'] === ctx.user.id && s['version'] === i.expected_version + 1) return outcome(ctx, s, [])   // the same decision, sent again
       return fail('CONFLICT', '提案已经处理过，请重新查看。')
     }
     if (s['version'] !== i.expected_version) return fail('CONFLICT', '提案已有变化，请重新查看。')
@@ -105,13 +105,15 @@ const resolve = defineOp<Resolve, unknown>({
     const done = await ctx.tx.one(`UPDATE submissions SET status=$3, reason=$4, corrected_kind=$5, content=$6, result_revision=$7, version=version+1, resolved_at=$8, resolved_by=$9, reason_code=$10 WHERE org_id=$1 AND submission_id=$2 RETURNING *`,
       [ctx.org.id, i.submission_id, status, i.reason, i.corrected_kind ?? null, kept && JSON.stringify(kept), accepted?.revision ?? null, ctx.now, ctx.user.id, i.reason_code ?? null])
     await ctx.audit(`submission.${status}`, accepted ? formatRef(s['asset_id'], accepted.revision) : `submission:${i.submission_id}`, { submission: i.submission_id })
-    return { ...outcome(done!, accepted?.conflicts ?? []), ...(accepted?.skipped.length ? { skipped_readers: accepted.skipped, readers_notice: '这些读者已离开组织或无权查看原版本，没有授予访问。' } : {}) }
+    return { ...outcome(ctx, done!, accepted?.conflicts ?? []), ...(accepted?.skipped.length ? { skipped_readers: accepted.skipped, readers_notice: '这些读者已离开组织或无权查看原版本，没有授予访问。' } : {}) }
   },
 })
-const outcome = (s: Row, conflicts: unknown[]) => ({
+const outcome = (ctx: Ctx, s: Row, conflicts: unknown[]) => ({
   submission_id: s['submission_id'], status: s['status'], version: s['version'], corrected_kind: s['corrected_kind'],
   ...(s['result_revision'] ? { ref: formatRef(s['asset_id'], s['result_revision']), version_status: 'candidate', conflicts, notice: '已成为候选版本，通过独立真人复验后才能推荐。' } : {}),
   ...(s['corrected_kind'] ? { notice: '类型已更正，原提案无效。请提交人重新预览并确认。' } : {}),
+  next: s['result_revision'] ? `请一位没有参与制作的同事真正试用后检查，再由维护人批准：${doUrl(ctx.env, `version/${formatRef(s['asset_id'], s['result_revision'])}`)}`
+    : s['status'] === 'returned' || s['corrected_kind'] ? '现在等提交人按你写的理由修改，重新预览并确认。' : '到此为止，提案内容已经删除，不用再做什么。',
 })
 
 async function accept(ctx: Ctx, s: Row): Promise<{ revision: number; conflicts: { with: string; issue_ids: string[] }[]; skipped: string[] }> {

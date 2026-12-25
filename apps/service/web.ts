@@ -14,7 +14,7 @@ import { FOUNDER, LABEL } from '#ops/identity.ts'
 import { issueTicket, redeemDownload } from '#domain/downloads.ts'
 import { revealConnectorSecret } from '#domain/receipts.ts'
 import { isLoopback, type ServiceConfig } from './config.ts'
-import { CSS, day, describe, forPage, html, page, when, type Html } from './html.ts'
+import { CSS, day, describe, firstMethod, forPage, html, inParts, page, when, type Html } from './html.ts'
 import { inLang, langOf, languages, otherLanguage } from './language.ts'
 import { createLogin, DEV_PEOPLE, safeNext, type WebSession } from './login.ts'
 import { actPages } from './pages/act.ts'
@@ -212,18 +212,20 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
       : c.stale ? t('组织内的权限已变化，请回到智能体重新预览。', 'Permissions in the organization have changed. Go back to your agent and preview again.') : t('确认已过期，请回到智能体重新预览。', 'This confirmation has expired. Go back to your agent and preview again.')}</p>${whoami(res, me)}`)
     if (heldBack(c.action) && await env.db.tx({}, writesStopped)) return send(res, title, html`<p class="warn" role="alert">${t(STOPPED, problem('UNAVAILABLE', STOPPED))}</p>${whoami(res, me)}`, { status: 503 })
     const operation = c.action === 'commit_share' ? '提交提案' : getOp(c.action)?.title ?? c.action
+    const { main, technical, open: unfolded } = inParts(c.action, forPage(c.action, c.preview, lang))
     send(res, title, html`
       <div class="facts"><dl><dt>${t('操作', 'Action')}</dt><dd><strong>${t(operation, TITLES[operation] ?? operation)}</strong></dd>${!(c.org === null && c.preview && '组织' in c.preview) && html`<dt>${t('组织', 'Organization')}</dt><dd>${c.org ?? t('不属于任何组织', 'Does not belong to any organization')}</dd>`}<dt>${t('发起客户端', 'Requested by')}</dt><dd>${clientName(c.client, lang)}</dd>
         <dt>${t('有效期至', 'Valid until')}</dt><dd>${when(c.expiresAt, lang)}</dd><dt>${t('内容摘要', 'Content digest')}</dt><dd><code>${c.digest}</code></dd></dl></div>
-      <h2>${t('将要执行的内容', 'What will be done')}</h2><div class="preview">${describe(forPage(c.action, c.preview, lang), '', lang)}</div>
+      <h2>${t('将要执行的内容', 'What will be done')}</h2><div class="preview">${describe(main, '', lang)}</div>${technical && html`<details${unfolded && html` open`}><summary>${t('技术信息', 'Technical details')}</summary><div class="preview">${describe({ details: technical }, '', lang)}</div></details>`}
       <p>${t('请核对全部内容。确认只对这份内容有效一次。', 'Check all of it. Your confirmation is valid once, and only for this content.')}</p>
       <form method="post">${csrf(me)}<input type="hidden" name="digest" value="${c.digest}">${decide(res, t('确认执行', 'Confirm and run'))}</form>${whoami(res, me)}`)
   }))
   r.post('/confirm/:id', ...posted(async (req, res, me) => {
     const wanted = decision(req), id = String(req.params['id'])
-    if (wanted === 'approve' && heldBack((await viewConfirmation(env, me.userId, id)).action)) await env.db.tx({}, refuseWhenStopped)
+    const { action } = await viewConfirmation(env, me.userId, id)
+    if (wanted === 'approve' && heldBack(action)) await env.db.tx({}, refuseWhenStopped)
     const { status } = await decideConfirmation(env, me.userId, id, wanted, field(req, 'digest'))
-    send(res, inLang(res)('确认操作', 'Confirm an action'), html`<p>${outcome(status, wanted, langOf(res))}</p>${ways(res)}${whoami(res, me)}`)
+    send(res, inLang(res)('确认操作', 'Confirm an action'), html`<p>${outcome(status, wanted, langOf(res))}</p>${status === 'confirmed' && ['create_org', 'accept_invite'].includes(action) && firstMethod(langOf(res))}${ways(res)}${whoami(res, me)}`)
   }))
 
   r.get('/bind/:id', signedIn(async (req, res, me) => {

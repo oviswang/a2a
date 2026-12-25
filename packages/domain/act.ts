@@ -14,6 +14,7 @@ import { insideOwn, invitationText, otherKeepers, ownOrgs, shut } from '#ops/ide
 import { accessParams, assetVersion, maintains, type Node } from './access.ts'
 import { asPerson, NO_CONNECTION } from './connect.ts'
 import { getOp } from './registry.ts'
+import { nothingUsable } from './assets/common.ts'
 import { standingOf } from './assets/submissions.ts'
 import { approvalAhead, type Ahead } from './capabilities/approve.ts'
 import { authorsOf, nodeRef, requiredNodes, unjudged } from './capabilities/graph.ts'
@@ -157,12 +158,12 @@ const bothDigest = (c: Ctx, v: Obj, check: Check, ahead: Ahead): string => diges
 
 // ── What waits ──────────────────────────────────────────────────────────────────────────────
 
-export interface Waiting extends Omit<Waits, 'proposalsInAll'> { place: Place; owner: boolean; closed: boolean; alone: boolean }
+export interface Waiting extends Omit<Waits, 'proposalsInAll'> { place: Place; owner: boolean; closed: boolean; alone: boolean; empty: boolean }      // empty: nothing to use here yet, and nothing on its way that this person knows of
 /** Everything that waits for this person, in each of their organizations, by the rule that the notices count by. */
 export const viewWaiting = (env: Env, userId: string): Promise<{ stopped: boolean; orgs: Waiting[] }> => person(env, userId, async (ctx) => {
   const orgs: Waiting[] = []
-  for (const { owner, ...place } of await placesOf(ctx)) orgs.push(await insideOwn(ctx, place.id, true, async (c) => (await shut(c) ? { place, owner, closed: true, alone: false, proposals: [], checks: [], approvals: [], own: [] }
-    : { place, owner, closed: false, ...await waitingFor(c), alone: !await otherKeepers(c) })))
+  for (const { owner, ...place } of await placesOf(ctx)) orgs.push(await insideOwn(ctx, place.id, true, async (c) => (await shut(c) ? { place, owner, closed: true, alone: false, empty: false, proposals: [], checks: [], approvals: [], own: [] }
+    : await waitingFor(c).then(async (w) => ({ place, owner, closed: false, ...w, alone: !await otherKeepers(c), empty: ![w.proposals, w.checks, w.approvals, w.own].some((x) => x.length) && await nothingUsable(c) })))))
   return { stopped: await writesStopped(ctx.tx), orgs }
 })
 

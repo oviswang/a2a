@@ -14,7 +14,7 @@ import { capabilityState, contested, UNLEAKED, type Status } from '../capabiliti
 import { onlyByStandard, STANDARD, STANDARD_NAME } from '../capabilities/standard.ts'
 import { gatesOf, workflowUse } from '../business/checkpoints.ts'
 import { skillMd } from './skill-md.ts'
-import { LATER, REF, array, bodyFor, bodyOf, catalogueOnly, holdsBack, contractOf, fixedRef, input, openConflicts, readCursor, readable, refOf, text, writeCursor, type Obj, type Version } from './common.ts'
+import { LATER, REF, array, bodyFor, bodyOf, catalogueOnly, holdsBack, contractOf, fixedRef, input, nothingUsable, openConflicts, readCursor, readable, refOf, text, writeCursor, type Obj, type Version } from './common.ts'
 
 /** Whole words where a language writes spaces. Where it does not, or where words change their ending, overlapping pieces: pairs for Chinese, Japanese and Korean, threes for Thai and its neighbours. */
 const PIECES: [RegExp, number][] = [[/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー々]+/gu, 2], [/[\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]+/gu, 3]]
@@ -132,7 +132,7 @@ const search = defineOp<Search, unknown>({
     const { cursor, limit = 20, ...query } = i, ref = i.ref === undefined ? null : fixedRef(i.ref), at = readCursor(ctx, query, cursor, 5)
     const terms = i.query === undefined ? [] : termsOf(i.query)
     const tasks = i.task_kind === undefined ? null : await sameTask(ctx, i.task_kind), env = await inEnvironment(ctx, states(ctx), i.env_id, tasks)
-    const found = async <T extends { items: unknown[] }>(out: T): Promise<T> => { await ctx.audit('asset.searched', null, { count: out.items.length }); return { ...out, ...await newsInPassing(ctx) } }      // how many, never what was asked
+    const found = async <T extends { items: unknown[] }>(out: T): Promise<T> => { await ctx.audit('asset.searched', null, { count: out.items.length }); return { ...out, ...(out.items.length || cursor ? {} : { ...await taskKinds(ctx), ...(await nothingUsable(ctx) ? { notice: '这里还没有你可以使用的方法。' } : {}) }), ...await newsInPassing(ctx) } }      // how many, never what was asked
     if (i.query !== undefined && !terms.length) return found({ items: [] })
     // Per asset the matching revision verified in this environment, else the newest one in force. A reviewer looking for candidates always gets the newest.
     const state = 'CASE WHEN a.good THEN 2 WHEN a.bad THEN 0 ELSE 1 END'

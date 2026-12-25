@@ -52,6 +52,11 @@ export async function holdMembers(ctx: Ctx, ids: string[], since: Obj = {}): Pro
   await ctx.tx.lock(`members:${ctx.org.id}`)
   return ctx.tx.rows(`SELECT user_id, permissions, joined_at IS NOT DISTINCT FROM ($3::jsonb->>user_id)::timestamptz AS stayed FROM memberships WHERE org_id=$1 AND user_id=ANY($2) AND status='active'`, [ctx.org.id, ids, JSON.stringify(since)])
 }
+/** The licenses somebody may choose for sharing now, as list_licenses gives them to members. `exporting`: only those that allow export. */
+export const licensesNow = async (ctx: Ctx, exporting = false): Promise<Obj[]> => (await ctx.tx.rows(`SELECT license_id, label, purposes, can_modify, can_download, can_export, valid_until FROM licenses
+  WHERE org_id=app_org() AND status='active' AND can_read AND valid_from<=$1 AND (valid_until IS NULL OR valid_until>$1) AND (can_export OR NOT $2) ORDER BY license_id LIMIT 50`, [ctx.now, exporting])).map((l) => ({ ...l, valid_until: l['valid_until']?.toISOString() ?? null }))
+/** Whether this person finds nothing at all here that may be used now. */
+export const nothingUsable = async (ctx: Ctx): Promise<boolean> => !(await ctx.tx.one('SELECT 1 FROM asset_access($1,$2,$3) WHERE usable LIMIT 1', accessParams(ctx)))
 export async function activeLicense(ctx: Ctx, licenseId: string): Promise<Row> {
   const l = await ctx.tx.one('SELECT * FROM licenses WHERE org_id=$1 AND license_id=$2', [ctx.org.id, licenseId])
   if (!l) return fail('NOT_FOUND', '没有找到这份许可。请先用 list_licenses 查看可用的许可。')
