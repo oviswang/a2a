@@ -209,6 +209,22 @@ test('no translation is left in English, and every one keeps the names of our ow
   }
 })
 
+test('every language leads to the page where a person invites, accepts, checks and approves: after connecting, in the invitation dialog and on the join page', () => {
+  const out = join(tempDir(), 'out'); assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: REAL }).code, 0)
+  for (const lang of ['zh-CN', ...LANGS]) {
+    const { text } = JSON.parse(readFileSync(join(ROOT, `site/locales/${lang}.json`), 'utf8')) as { text: Record<string, string> }, at = lang === 'zh-CN' ? '' : `${lang}/`
+    const link = `<a href="https://api.a2a.fun/do" rel="noopener noreferrer" target="_blank">${text['do-link']}</a>`, read = (file: string) => readFileSync(join(out, at, file), 'utf8'), home = read('index.html'), join_ = read('join/index.html')
+    const dialog = (id: string) => home.slice(home.indexOf(`<dialog id="${id}"`)).split('</dialog>')[0]!
+    for (const [name, html] of [['after-dialog', dialog('after-dialog')], ['help-claude', dialog('help-claude')], ['invite-dialog', dialog('invite-dialog')], ['join', join_]] as const) assert.ok(html.includes(link), `${lang}: ${name}`)
+    assert.doesNotMatch(home + join_, /\{do\}|\{connections\}/, lang)
+  }
+})
+
+test('the privacy policy says in both languages what is kept about a reminder, and what the pages keep', () => {
+  const policy = readFileSync(join(ROOT, 'site/privacy/index.html'), 'utf8')
+  for (const said of [/when you were last told that something is waiting for you there\. This is only a time, and nobody else/, /stored only when you submit it/, /上一次提醒你有事等你处理的时间。只记一个时间，组织里的其他人看不到/, /提交以后才会保存/]) assert.match(policy, said)
+})
+
 test('a language that lacks a text, adds one or loses a placeholder stops the build', () => {
   for (const [change, message] of [
     [(d: any) => { delete d.text['privacy-1'] }, /lacks text\.privacy-1/], [(d: any) => { d.text.extra = 'x' }, /has text\.extra/], [(d: any) => { d.text.promise = '' }, /text\.promise is empty/],

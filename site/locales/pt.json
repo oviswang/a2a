@@ -124,11 +124,12 @@
     "after-try-lead": "Depois de conectar, experimente primeiro esta frase:",
     "after-try": "Veja se a minha organização tem um método para este trabalho.",
     "after-prompts": "Quando seu agente pedir para usar uma ferramenta, você pode escolher “não perguntar de novo” para suggest_assets, get_version e report_use. Para qualquer outra ferramenta, leia cada pedido antes de aceitar.",
-    "after-do": "Você mesmo convida membros, revisa e aprova em uma página que também funciona no celular.",
-    "do-link": "Abrir a página",
+    "after-do": "Você mesmo convida membros, aceita propostas, revisa e aprova na página {do}. Ela funciona com qualquer agente e também no celular.",
+    "do-link": "Aguardando você",
     "invite-1": "Adicione o A2A.FUN ao seu agente e faça login com a conta do Google que recebeu o convite.",
     "invite-2": "A página de autorização mostra o seu convite. Confira a organização e quem convidou você, escolha “Accept the invitation” (aceitar o convite) e clique em “Allow connection” (permitir a conexão).",
     "invite-3": "O convite não aparece? Provavelmente você entrou com outra conta. Clique em “Sign out” (sair) no fim da página de autorização, conecte de novo pelo seu agente e faça login com a conta que recebeu o convite.",
+    "invite-own": "Quer convidar alguém? Os proprietários de uma organização fazem isso na página {do} e recebem lá um texto para repassar.",
     "invite-link": "Ver os passos para entrar",
     "privacy-1": "Suas conversas, seus arquivos e seu código do dia a dia ficam no seu próprio agente. Eles não são enviados automaticamente ao A2A.FUN.",
     "privacy-2": "Antes de compartilhar algo, você vê o texto completo. Ele só passa para a organização que você escolheu depois que você confirma. Dentro da organização, só os membros com permissão podem ver.",
@@ -149,7 +150,7 @@
     "join-again": "Já conectou o A2A.FUN antes? Desconecte e conecte de novo para que a página de autorização apareça.",
     "join-expired": "O convite expirou? Peça a quem convidou você que envie um novo.",
     "join-safe": "Não há nada para preencher nesta página. Nunca envie senhas ou chaves a ninguém nem as cole em uma conversa.",
-    "join-forward": "É você quem está convidando? Depois de enviar o convite, repasse também este endereço:"
+    "join-forward": "O endereço destes passos, para repassar:"
   },
   "assets": [
     {

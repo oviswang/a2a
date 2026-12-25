@@ -124,11 +124,12 @@
     "after-try-lead": "Po podłączeniu wypróbuj najpierw to zdanie:",
     "after-try": "Sprawdź, czy moja organizacja ma metodę na to zadanie.",
     "after-prompts": "Gdy agent prosi o zgodę na użycie narzędzia, przy suggest_assets, get_version i report_use możesz wybrać „nie pytaj ponownie”. Przy każdym innym narzędziu przeczytaj prośbę, zanim się zgodzisz.",
-    "after-do": "Zapraszasz członków, oceniasz i zatwierdzasz samodzielnie na stronie, która działa też na telefonie.",
-    "do-link": "Otwórz stronę",
+    "after-do": "Zapraszasz członków, przyjmujesz propozycje, oceniasz i zatwierdzasz samodzielnie na stronie {do}. Działa ona z każdym agentem, także na telefonie.",
+    "do-link": "Czeka na ciebie",
     "invite-1": "Dodaj A2A.FUN do swojego agenta i zaloguj się na konto Google, na które przyszło zaproszenie.",
     "invite-2": "Na stronie autoryzacji zobaczysz swoje zaproszenie. Sprawdź organizację i to, kto cię zaprasza, wybierz „Accept the invitation” (przyjmij zaproszenie), a potem kliknij „Allow connection” (zezwól na połączenie).",
     "invite-3": "Nie widzisz zaproszenia? Prawdopodobnie używasz innego konta. Kliknij „Sign out” (wyloguj się) na dole strony autoryzacji, połącz się ponownie ze swojego agenta i zaloguj się na konto, na które przyszło zaproszenie.",
+    "invite-own": "Chcesz sam kogoś zaprosić? Właściciele organizacji robią to na stronie {do} i dostają tam tekst do przekazania.",
     "invite-link": "Zobacz, jak dołączyć",
     "privacy-1": "Twoje codzienne rozmowy, pliki i kod zostają w twoim agencie. Nie są automatycznie wysyłane do A2A.FUN.",
     "privacy-2": "Zanim coś udostępnisz, zobaczysz pełną treść. Dopiero gdy ją potwierdzisz, trafi do wybranej przez ciebie organizacji. W organizacji zobaczą ją tylko członkowie z odpowiednimi uprawnieniami.",
@@ -149,7 +150,7 @@
     "join-again": "A2A.FUN było już podłączone? Odłącz je i podłącz ponownie, aby pojawiła się strona autoryzacji.",
     "join-expired": "Zaproszenie wygasło? Poproś osobę, która cię zaprasza, o nowe.",
     "join-safe": "Na tej stronie nie trzeba niczego wypełniać. Nigdy nikomu nie wysyłaj hasła ani klucza i nie wklejaj ich do czatu.",
-    "join-forward": "To ty zapraszasz? Po wysłaniu zaproszenia przekaż też ten adres:"
+    "join-forward": "Adres tej instrukcji do przekazania:"
   },
   "assets": [
     {

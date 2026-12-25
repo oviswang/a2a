@@ -124,11 +124,12 @@
     "after-try-lead": "Probiere nach dem Verbinden zuerst diesen Satz:",
     "after-try": "Schau nach, ob meine Organisation eine Methode für diese Arbeit hat.",
     "after-prompts": "Wenn dein Agent ein Werkzeug benutzen möchte, kannst du bei suggest_assets, get_version und report_use „nicht mehr fragen“ wählen. Bei allen anderen Werkzeugen sieh dir jede Anfrage an, bevor du zustimmst.",
-    "after-do": "Einladen, prüfen und freigeben machst du selbst auf einer Seite, die auch am Handy funktioniert.",
-    "do-link": "Seite öffnen",
+    "after-do": "Mitglieder einladen, Vorschläge annehmen, prüfen und freigeben: Das machst du selbst auf der Seite {do}. Sie funktioniert mit jedem Agenten und auch am Handy.",
+    "do-link": "Wartet auf dich",
     "invite-1": "Füge A2A.FUN zu deinem Agenten hinzu und melde dich mit dem Google-Konto an, das eingeladen wurde.",
     "invite-2": "Die Autorisierungsseite zeigt deine Einladung. Prüfe, um welche Organisation es geht und wer dich eingeladen hat. Wähle „Accept the invitation“ (Einladung annehmen) und klicke dann auf „Allow connection“ (Verbindung erlauben).",
     "invite-3": "Keine Einladung zu sehen? Wahrscheinlich bist du mit einem anderen Konto angemeldet. Klicke unten auf der Autorisierungsseite auf „Sign out“ (Abmelden), verbinde dich von deinem Agenten aus neu und melde dich mit dem eingeladenen Konto an.",
+    "invite-own": "Du möchtest selbst jemanden einladen? Inhaberinnen und Inhaber einer Organisation machen das auf der Seite {do} und bekommen dort einen Text zum Weiterschicken.",
     "invite-link": "Schritte zum Beitreten ansehen",
     "privacy-1": "Deine alltäglichen Chats, deine Dateien und dein Code bleiben in deinem eigenen Agenten. Sie werden nicht automatisch an A2A.FUN gesendet.",
     "privacy-2": "Bevor du etwas teilst, siehst du den vollständigen Text. Erst wenn du bestätigst, geht er an die Organisation, die du gewählt hast. In der Organisation können ihn nur Mitglieder mit entsprechender Berechtigung sehen.",
@@ -149,7 +150,7 @@
     "join-again": "Schon einmal mit A2A.FUN verbunden? Trenne die Verbindung und verbinde dich neu, damit die Autorisierungsseite erscheint.",
     "join-expired": "Einladung abgelaufen? Bitte die Person, die dich eingeladen hat, um eine neue.",
     "join-safe": "Auf dieser Seite musst du nichts ausfüllen. Schicke niemandem ein Passwort oder einen Schlüssel und füge so etwas nie in einen Chat ein.",
-    "join-forward": "Du lädst selbst jemanden ein? Schick nach der Einladung auch diese Adresse weiter:"
+    "join-forward": "Die Adresse dieser Anleitung zum Weiterschicken:"
   },
   "assets": [
     {

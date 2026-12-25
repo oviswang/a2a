@@ -124,11 +124,12 @@
     "after-try-lead": "Bağlandıktan sonra önce şu cümleyi deneyin:",
     "after-try": "Kurumumda bu işe uygun bir yöntem var mı, bak.",
     "after-prompts": "Ajanınız bir araç kullanmak için izin istediğinde suggest_assets, get_version ve report_use için “don’t ask again” (bir daha sorma) seçeneğini kullanabilirsiniz. Diğer araçlarda her isteği okuyun, ondan sonra onaylayın.",
-    "after-do": "Üyeleri siz davet eder, incelemeyi ve onayı telefonda da çalışan bir sayfada kendiniz yaparsınız.",
-    "do-link": "Sayfayı aç",
+    "after-do": "Üyeleri davet etmeyi, önerileri kabul etmeyi, incelemeyi ve onayı {do} sayfasında kendiniz yaparsınız. Sayfa her ajanla ve telefonda da çalışır.",
+    "do-link": "Sizi bekleyenler",
     "invite-1": "A2A.FUN’ı ajanınıza ekleyin ve davet edilen Google hesabınızla giriş yapın.",
     "invite-2": "Davetiniz yetkilendirme sayfasında görünür. Kurumu ve sizi kimin davet ettiğini kontrol edin, “Accept the invitation” (daveti kabul et) seçeneğini işaretleyin, ardından “Allow connection” (bağlantıya izin ver) düğmesine basın.",
     "invite-3": "Davet orada görünmüyor mu? Büyük olasılıkla başka bir hesapla giriş yaptınız. Yetkilendirme sayfasının altındaki “Sign out” (çıkış yap) düğmesine basın, ajanınızdan yeniden bağlanın ve davet edilen hesapla giriş yapın.",
+    "invite-own": "Siz de birini davet etmek ister misiniz? Kurum sahipleri bunu {do} sayfasında yapar ve orada iletilecek bir metin alır.",
     "invite-link": "Katılma adımlarını görün",
     "privacy-1": "Günlük sohbetleriniz, dosyalarınız ve kodunuz kendi ajanınızda kalır. A2A.FUN’a otomatik olarak gönderilmez.",
     "privacy-2": "Bir şey paylaşmadan önce metnin tamamını görürsünüz. İçerik, seçtiğiniz kuruma ancak siz onayladıktan sonra ulaşır. Kurum içinde onu yalnızca yetkisi olan üyeler görebilir.",
@@ -149,7 +150,7 @@
     "join-again": "A2A.FUN’a daha önce bağlandınız mı? Yetkilendirme sayfasının açılması için bağlantıyı kesip yeniden bağlanın.",
     "join-expired": "Davetin süresi doldu mu? Sizi davet eden kişiden yeni bir davet göndermesini isteyin.",
     "join-safe": "Bu sayfada doldurmanız gereken hiçbir şey yok. Parolaları veya anahtarları kimseye göndermeyin, sohbete de yapıştırmayın.",
-    "join-forward": "Davet eden siz misiniz? Daveti gönderdikten sonra bu adresi karşı tarafa iletin:"
+    "join-forward": "İletmek için bu adımların adresi:"
   },
   "assets": [
     {

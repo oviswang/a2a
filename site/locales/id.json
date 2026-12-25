@@ -124,11 +124,12 @@
     "after-try-lead": "Setelah terhubung, coba dulu kalimat ini:",
     "after-try": "Coba lihat apakah organisasi saya punya metode untuk pekerjaan ini.",
     "after-prompts": "Saat agen AI meminta izin memakai alat, Anda boleh memilih “jangan tanya lagi” untuk suggest_assets, get_version, dan report_use. Untuk alat lain, periksa setiap permintaan sebelum menyetujuinya.",
-    "after-do": "Anda sendiri yang mengundang anggota, meninjau, dan memberi persetujuan di sebuah halaman yang juga bisa dibuka di ponsel.",
-    "do-link": "Buka halaman",
+    "after-do": "Anda sendiri yang mengundang anggota, menerima usulan, memeriksa, dan memberi persetujuan di halaman {do}. Halaman ini bisa dipakai dengan agen AI apa pun, juga di ponsel.",
+    "do-link": "Menunggu Anda",
     "invite-1": "Tambahkan A2A.FUN ke agen AI Anda dan login dengan akun Google yang diundang.",
     "invite-2": "Halaman otorisasi menampilkan undangan Anda. Periksa organisasinya dan siapa yang mengundang, pilih “Accept the invitation” (terima undangan), lalu tekan “Allow connection” (izinkan koneksi).",
     "invite-3": "Undangannya tidak muncul? Kemungkinan Anda login dengan akun lain. Tekan “Sign out” (keluar) di bagian bawah halaman otorisasi, hubungkan lagi dari agen AI Anda, lalu login dengan akun yang diundang.",
+    "invite-own": "Ingin mengundang seseorang? Pemilik organisasi melakukannya di halaman {do} dan mendapat teks untuk diteruskan.",
     "invite-link": "Lihat langkah bergabung",
     "privacy-1": "Percakapan, file, dan kode Anda sehari-hari tetap berada di agen AI Anda sendiri. Semua itu tidak dikirim ke A2A.FUN secara otomatis.",
     "privacy-2": "Sebelum membagikan sesuatu, Anda melihat isi lengkapnya terlebih dahulu. Isi itu baru diteruskan ke organisasi pilihan Anda setelah Anda mengonfirmasi. Di dalam organisasi, hanya anggota yang punya izin yang bisa melihatnya.",
@@ -149,7 +150,7 @@
     "join-again": "Pernah terhubung ke A2A.FUN? Putuskan koneksinya, lalu hubungkan lagi supaya halaman otorisasi muncul.",
     "join-expired": "Undangannya sudah kedaluwarsa? Minta orang yang mengundang Anda mengirim undangan baru.",
     "join-safe": "Tidak ada yang perlu diisi di halaman ini. Jangan pernah mengirim kata sandi atau kunci rahasia kepada siapa pun, atau menempelkannya di percakapan.",
-    "join-forward": "Anda yang mengundang? Setelah mengirim undangan, teruskan alamat ini kepada orang yang diundang:"
+    "join-forward": "Alamat langkah-langkah ini, untuk diteruskan:"
   },
   "assets": [
     {

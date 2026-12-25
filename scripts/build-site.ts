@@ -196,13 +196,15 @@ function page(site: Site, locale: Locale, at: string): string {
   const show = steps(t, lang, endpoint), live = endpoint !== null && !preview, count = String(directory.agents.filter(listed).length), agents = directory.front.map(id => directory.agents.find(a => a.id === id)!)
   const gap = between(lang)
   const away = (href: string, key: string): string => `<a href="${href}" rel="noopener noreferrer" target="_blank">${e(key)}</a>`
+  /** A text that names the page where the person does what no agent may do, with the way there. */
+  const onPage = (key: string): string => e(key).replace('{do}', () => away(DO, 'do-link'))
   const dialog = (id: string, title: string, lines: string[]): string =>
     `<dialog id="${id}" aria-labelledby="${id}-title"><form method="dialog"><button aria-label="${e('close')}">×</button></form><h3 id="${id}-title">${title}</h3>${lines.map(l => (/^<(p|div|ul|ol|a class)\b/.test(l) ? l : `<p>${l}</p>`)).join('')}</dialog>`
   /** What happens after connecting, and a first sentence to try. */
   const afterwards = (spot: string): string[] => [
     e('after-page'), e('after-change').replace('{connections}', () => away(CONNECTIONS, 'connections')),
     `<div class="try"><p>${e('after-try-lead')}</p><q id="${spot}">${e('after-try')}</q><button type="button" class="action js" data-copy="${spot}">${e('copy')}</button></div>`,
-    e('after-prompts'), `${e('after-do')}${gap}${away(DO, 'do-link')}`,
+    e('after-prompts'), onPage('after-do'),
   ]
   const front = [
     ...agents.map(a => ({ id: a.id, name: a.name.replace(/ CLI$/, ''), shell: a.add === 'command', text: written(a.snippet || '{endpoint}', true), help: show.all(a, 'help'),
@@ -242,11 +244,11 @@ function page(site: Site, locale: Locale, at: string): string {
     // Until connections are open an invitation cannot be answered, so the page does not offer it.
     'invite-button': live || preview ? `<button id="invite" class="js" type="button" data-dialog="invite-dialog">${e('invite')}</button>\n` : '',
     'no-invitation': first(3) + gap + e('join-switch'),
-    'after-do': e('after-do'), 'own-pages': `<div class="links">${away(CONNECTIONS, 'connections')}${away(DO, 'do-link')}</div>`, address, 'claude-link': claude && endpoint !== null ? `<p><a class="open" href="${esc(filled(claude.link!, endpoint))}" rel="noopener noreferrer" target="_blank">${e('join-claude')}</a></p>` : '',
+    'after-do': onPage('after-do'), 'invite-own': onPage('invite-own'), 'own-pages': `<div class="links">${away(CONNECTIONS, 'connections')}</div>`, address, 'claude-link': claude && endpoint !== null ? `<p><a class="open" href="${esc(filled(claude.link!, endpoint))}" rel="noopener noreferrer" target="_blank">${e('join-claude')}</a></p>` : '',
     dialogs: at === 'join/' ? '' : [
       ...at ? [] : front.map(c => dialog(`help-${c.id}`, e('how-title', c.id === 'other' ? t('other-called') : c.name), [...(live ? [] : [e(preview ? 'preview-intro' : 'closed-intro'), ...(preview ? [] : [e('help-later')])]), c.help, ...afterwards(`try-${c.id}`)])),
       dialog('after-dialog', e('after-title'), afterwards('try')),
-      ...at || !(live || preview) ? [] : [dialog('invite-dialog', e('invite-title'), [`<ol><li>${first(1)}</li><li>${first(2)}</li></ol>`, first(3), e('invite-secrets'), `<a class="open" href="${home}join/">${e('invite-link')}</a>`])],
+      ...at || !(live || preview) ? [] : [dialog('invite-dialog', e('invite-title'), [`<ol><li>${first(1)}</li><li>${first(2)}</li></ol>`, first(3), e('invite-secrets'), `<a class="open" href="${home}join/">${e('invite-link')}</a>`, onPage('invite-own')])],
       dialog('privacy-dialog', e('privacy'), [`<ul>${[1, 2, 3, 4].map(n => `<li>${e(`privacy-${n}`)}</li>`).join('')}</ul>`, `<div class="links"><a href="/privacy/${chinese ? '#zh' : ''}">${e('policy')}</a>${away(CONNECTIONS, 'connections')}</div>`]),
     ].join('\n'),
   }

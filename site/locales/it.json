@@ -124,11 +124,12 @@
     "after-try-lead": "Dopo il collegamento, prova prima questa frase:",
     "after-try": "Guarda se la mia organizzazione ha un metodo per questo lavoro.",
     "after-prompts": "Quando il tuo agente chiede di usare uno strumento, puoi scegliere «non chiedere più» per suggest_assets, get_version e report_use. Per qualsiasi altro strumento, leggi ogni richiesta prima di accettare.",
-    "after-do": "Inviti membri, revisioni e approvi tu, su una pagina che funziona anche dal telefono.",
-    "do-link": "Apri la pagina",
+    "after-do": "Inviti membri, accetti proposte, revisioni e approvi tu, nella pagina {do}. Funziona con qualsiasi agente e anche dal telefono.",
+    "do-link": "In attesa di te",
     "invite-1": "Aggiungi A2A.FUN al tuo agente e accedi con l’account Google che ha ricevuto l’invito.",
     "invite-2": "La pagina di autorizzazione mostra il tuo invito. Controlla l’organizzazione e chi ti ha invitato, scegli «Accept the invitation» (accetta l’invito), poi premi «Allow connection» (consenti il collegamento).",
     "invite-3": "Non vedi l’invito? Probabilmente hai usato un altro account. Premi «Sign out» (esci) in fondo alla pagina di autorizzazione, ripeti il collegamento dal tuo agente e accedi con l’account che ha ricevuto l’invito.",
+    "invite-own": "Vuoi invitare qualcuno? I proprietari di un’organizzazione lo fanno nella pagina {do}, dove ricevono un testo da inoltrare.",
     "invite-link": "Vedi i passaggi per entrare",
     "privacy-1": "Le tue conversazioni, i tuoi file e il tuo codice di ogni giorno restano nel tuo agente. Non vengono inviati automaticamente ad A2A.FUN.",
     "privacy-2": "Prima di condividere qualcosa, vedi il testo completo. Passa all’organizzazione che hai scelto solo dopo la tua conferma. Nell’organizzazione possono vederlo solo i membri autorizzati.",
@@ -149,7 +150,7 @@
     "join-again": "Hai già collegato A2A.FUN in passato? Scollegalo e collegalo di nuovo, così compare la pagina di autorizzazione.",
     "join-expired": "L’invito è scaduto? Chiedi a chi ti ha invitato di mandartene uno nuovo.",
     "join-safe": "In questa pagina non c’è nulla da compilare. Non inviare mai a nessuno password o chiavi e non incollarle in una chat.",
-    "join-forward": "Sei tu a invitare? Dopo aver inviato l’invito, condividi anche questo indirizzo:"
+    "join-forward": "L’indirizzo di questi passaggi, da condividere:"
   },
   "assets": [
     {

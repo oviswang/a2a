@@ -124,11 +124,12 @@
     "after-try-lead": "Kết nối xong, hãy thử câu này trước:",
     "after-try": "Xem giúp tôi tổ chức của tôi có cách làm nào phù hợp với việc này không.",
     "after-prompts": "Khi AI agent xin phép dùng công cụ, bạn có thể chọn “không hỏi lại” cho suggest_assets, get_version và report_use. Với các công cụ khác, hãy xem kỹ từng yêu cầu rồi mới đồng ý.",
-    "after-do": "Bạn tự mời thành viên, đánh giá và phê duyệt trên một trang dùng được cả trên điện thoại.",
-    "do-link": "Mở trang",
+    "after-do": "Bạn tự mời thành viên, tiếp nhận đề xuất, kiểm tra và phê duyệt trên trang {do}. Trang này dùng được với mọi AI agent, cả trên điện thoại.",
+    "do-link": "Đang chờ bạn",
     "invite-1": "Thêm A2A.FUN vào AI agent của bạn và đăng nhập bằng tài khoản Google đã được mời.",
     "invite-2": "Trang cấp quyền sẽ hiện lời mời của bạn. Kiểm tra tổ chức và người mời, chọn “Accept the invitation” (chấp nhận lời mời), rồi nhấn “Allow connection” (cho phép kết nối).",
     "invite-3": "Không thấy lời mời? Có thể bạn đang đăng nhập bằng tài khoản khác. Nhấn “Sign out” (đăng xuất) ở cuối trang cấp quyền, kết nối lại từ AI agent, rồi đăng nhập bằng tài khoản đã được mời.",
+    "invite-own": "Bạn muốn tự mời ai đó? Chủ sở hữu tổ chức làm việc này trên trang {do} và nhận ở đó một đoạn văn bản để chuyển đi.",
     "invite-link": "Xem các bước tham gia",
     "privacy-1": "Các đoạn chat, tệp và mã nguồn hằng ngày vẫn nằm trong AI agent của chính bạn. Chúng không tự động được gửi tới A2A.FUN.",
     "privacy-2": "Trước khi chia sẻ, bạn được xem toàn bộ nội dung. Nội dung chỉ được chuyển tới tổ chức bạn chọn sau khi bạn xác nhận. Trong tổ chức, chỉ thành viên có quyền mới xem được.",
@@ -149,7 +150,7 @@
     "join-again": "Trước đây bạn đã kết nối với A2A.FUN? Hãy ngắt kết nối rồi kết nối lại để trang cấp quyền hiện ra.",
     "join-expired": "Lời mời đã hết hạn? Hãy nhờ người mời gửi lại lời mời mới.",
     "join-safe": "Bạn không cần điền gì trên trang này. Đừng bao giờ gửi mật khẩu hay khóa bí mật cho bất kỳ ai, cũng đừng dán vào đoạn chat.",
-    "join-forward": "Bạn là người mời? Sau khi gửi lời mời, hãy chuyển địa chỉ này cho người được mời:"
+    "join-forward": "Địa chỉ của các bước này, để chuyển cho người khác:"
   },
   "assets": [
     {

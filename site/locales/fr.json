@@ -124,11 +124,12 @@
     "after-try-lead": "Une fois la connexion établie, essayez d’abord cette phrase :",
     "after-try": "Regarde si mon organisation a une méthode pour ce travail.",
     "after-prompts": "Quand votre agent demande à utiliser un outil, vous pouvez choisir « ne plus demander » pour suggest_assets, get_version et report_use. Pour tout autre outil, lisez chaque demande avant d’accepter.",
-    "after-do": "C’est vous qui invitez des membres, évaluez et approuvez, sur une page qui fonctionne aussi sur téléphone.",
-    "do-link": "Ouvrir la page",
+    "after-do": "C’est vous qui invitez des membres, acceptez des propositions, évaluez et approuvez, sur la page {do}. Elle fonctionne avec tous les agents, et aussi sur téléphone.",
+    "do-link": "En attente de votre action",
     "invite-1": "Ajoutez A2A.FUN à votre agent et identifiez-vous avec le compte Google qui a reçu l’invitation.",
     "invite-2": "La page d’autorisation affiche votre invitation. Vérifiez l’organisation et la personne qui vous invite, choisissez « Accept the invitation » (accepter l’invitation), puis appuyez sur « Allow connection » (autoriser la connexion).",
     "invite-3": "Vous ne voyez pas l’invitation ? Vous utilisez sans doute un autre compte. Appuyez sur « Sign out » (fermer la session) en bas de la page d’autorisation, reconnectez-vous depuis votre agent, puis identifiez-vous avec le compte qui a reçu l’invitation.",
+    "invite-own": "Vous voulez inviter quelqu’un ? Les propriétaires d’une organisation le font sur la page {do}, qui leur donne un texte à transmettre.",
     "invite-link": "Voir les étapes pour rejoindre l’organisation",
     "privacy-1": "Au quotidien, vos conversations, vos fichiers et votre code restent dans votre propre agent. Ils ne sont pas envoyés automatiquement à A2A.FUN.",
     "privacy-2": "Avant de partager un contenu, vous en voyez le texte intégral. Il n’est remis à l’organisation choisie qu’après votre confirmation. Dans l’organisation, seuls les membres autorisés peuvent le voir.",
@@ -149,7 +150,7 @@
     "join-again": "Déjà connecté à A2A.FUN ? Déconnectez-le, puis reconnectez-le pour faire apparaître la page d’autorisation.",
     "join-expired": "L’invitation a expiré ? Demandez-en une nouvelle à la personne qui vous invite.",
     "join-safe": "Il n’y a rien à remplir sur cette page. N’envoyez jamais de mot de passe ni de clé à qui que ce soit, et n’en collez jamais dans une conversation.",
-    "join-forward": "C’est vous qui invitez ? Après avoir envoyé l’invitation, transmettez aussi cette adresse :"
+    "join-forward": "L’adresse de ces étapes, à transmettre :"
   },
   "assets": [
     {

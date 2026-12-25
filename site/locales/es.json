@@ -124,11 +124,12 @@
     "after-try-lead": "Cuando te hayas conectado, prueba primero con esta frase:",
     "after-try": "Mira si mi organización tiene un método para este trabajo.",
     "after-prompts": "Cuando tu agente pida permiso para usar una herramienta, puedes elegir “no volver a preguntar” para suggest_assets, get_version y report_use. Con cualquier otra herramienta, revisa cada solicitud antes de aceptarla.",
-    "after-do": "Tú mismo invitas a miembros, revisas y apruebas en una página que también funciona en el móvil.",
-    "do-link": "Abrir la página",
+    "after-do": "Tú mismo invitas a miembros, aceptas propuestas, revisas y apruebas en la página {do}. Funciona con cualquier agente y también en el móvil.",
+    "do-link": "Pendiente de ti",
     "invite-1": "Agrega A2A.FUN a tu agente e inicia sesión con la cuenta de Google que recibió la invitación.",
     "invite-2": "La página de autorización muestra tu invitación. Comprueba la organización y quién te invitó, elige “Accept the invitation” (aceptar la invitación) y presiona “Allow connection” (permitir la conexión).",
     "invite-3": "¿No aparece la invitación? Lo más probable es que hayas iniciado sesión con otra cuenta. Presiona “Sign out” (cerrar sesión) al final de la página de autorización, vuelve a conectarte desde tu agente e inicia sesión con la cuenta que recibió la invitación.",
+    "invite-own": "¿Quieres invitar a alguien? Los propietarios de una organización lo hacen en la página {do}, donde reciben un texto para reenviar.",
     "invite-link": "Ver los pasos para unirte",
     "privacy-1": "Tus conversaciones, archivos y código del día a día se quedan en tu propio agente. No se envían automáticamente a A2A.FUN.",
     "privacy-2": "Antes de compartir algo, ves el texto completo. Solo cuando lo confirmas pasa a la organización que elegiste. Dentro de la organización, solo pueden verlo los miembros con permiso.",
@@ -149,7 +150,7 @@
     "join-again": "¿Ya te habías conectado a A2A.FUN? Desconéctalo y vuelve a conectarlo para que aparezca la página de autorización.",
     "join-expired": "¿La invitación venció? Pide a quien te invitó que te envíe una nueva.",
     "join-safe": "En esta página no hay que rellenar nada. Nunca envíes a nadie una contraseña o una clave, ni las pegues en una conversación.",
-    "join-forward": "¿Eres quien invita? Después de enviar la invitación, comparte también esta dirección:"
+    "join-forward": "La dirección de estos pasos, para compartirla:"
   },
   "assets": [
     {

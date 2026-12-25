@@ -124,11 +124,12 @@
     "after-try-lead": "Once connected, try this sentence first:",
     "after-try": "See whether my organization has a method for this work.",
     "after-prompts": "When your agent asks to use a tool, you can choose “don’t ask again” for suggest_assets, get_version and report_use. For any other tool, look at each request before you agree.",
-    "after-do": "You invite members, review and approve yourself, on a page that also works on a phone.",
-    "do-link": "Open the page",
+    "after-do": "You invite members, accept proposals, check and approve yourself, on the page {do}. It works with any agent, and on a phone too.",
+    "do-link": "Waiting for you",
     "invite-1": "Add A2A.FUN to your agent and sign in with the Google account that was invited.",
     "invite-2": "The authorization page lists your invitation. Check the organization and who invited you, choose “Accept the invitation”, then press “Allow connection”.",
     "invite-3": "No invitation there? You are probably signed in with another account. Press “Sign out” at the bottom of the authorization page, connect again from your agent, and sign in with the account that was invited.",
+    "invite-own": "Do you want to invite someone yourself? Owners of an organization do that on the page {do} and get a text there to pass on.",
     "invite-link": "See the steps to join",
     "privacy-1": "Your everyday conversations, files and code stay in your own agent. They are not sent to A2A.FUN automatically.",
     "privacy-2": "Before you share something, you see the full text. It goes to the organization you chose only after you confirm. In the organization, only members with permission can see it.",
@@ -149,7 +150,7 @@
     "join-again": "Connected to A2A.FUN before? Disconnect it and connect again, so that the authorization page appears.",
     "join-expired": "Has the invitation expired? Ask the person who invited you to send a new one.",
     "join-safe": "There is nothing to fill in on this page. Never send anyone a password or key, or paste one into a chat.",
-    "join-forward": "Are you the one inviting? After you send the invitation, pass this address on:"
+    "join-forward": "The address of these steps, to pass on:"
   },
   "assets": [
     {
