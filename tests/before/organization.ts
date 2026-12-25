@@ -91,6 +91,28 @@ export async function fill(w: World, seed: number, size: number) {
   for (const [id, rev] of caps) discuss('capability', id, rev, ['env-a', 'env-a', 'env-b', null], 0.6)
   for (const [id, rev] of forms) discuss('delivery', id, rev, ['env-a', 'env-b'], 0.8)
   for (const [id, rev] of versions) discuss('asset', id, rev, ['env-a', null], 0.12)
+  // A ruling in one environment on an opinion that names none: it is known in the others too, where nobody may have objected to anything.
+  const q = chance(seed + 7919)
+  for (const [id, rev] of caps) if (q.yes(0.2)) {
+    const sample_digest = `${p}-ruled`, settles = ([['pass', null, 'user_ria'], ['fail', q.one(['env-a', 'env-b']), 'user_ben']] as const).map(([verdict, env_id, reviewer_id]) => {
+      const review_id = `${p}-r${t['reviews']!.length}`
+      put('reviews', { review_id, target_type: 'capability', target_id: id, target_rev: rev, env_id, sample_digest, rubric_ref: `${standard}@1`, reviewer_id, reviewer_kind: 'human', independent: true, verdict, hard_failure: false, qualified: true, blind: true, holdout: true, cases: [], reasons: '逐条核对。', created_at: day(-2) })
+      return review_id
+    })
+    put('adjudications', { adjudication_id: `${p}-a${t['adjudications']!.length}`, target_type: 'capability', target_id: id, target_rev: rev, sample_digest, adjudicator_id: 'user_kim', verdict: q.mostly(0.7, 'fail', ['pass']), reasons: '看过双方。', settles, created_at: day(-1) })
+  }
+  // Parts that nobody reviewed by themselves, approved with a capability whose only review was of a sample that leaked since: of the method, of a form of it, with another review that holds, and approved at another time.
+  for (const [n, kind] of (['method', 'form', 'holds', 'apart'] as const).entries()) {
+    const part = `${p}-together${n}`, whole = `${p}-w${n}`, form = `${p}-dw${n}`, at = day(-8), mine = { task_kinds: [TASKS[0]], languages: ['zh'], markets: ['demo'] }
+    put('assets', { asset_id: part, kind: 'skill', maintainer_id: 'user_mei' }); put('capabilities', { capability_id: whole, maintainer_id: 'user_ana' })
+    put('asset_versions', { asset_id: part, revision: 1, kind: 'skill', title: 'skill', author_id: 'user_lin', author_alias: 'lin', scope: 'org', rights: 'r', license_id: good, export_allowed: true, digest: part, applicability: mine, payload: { statement: 'x', steps: 'y' }, status: 'verified', verified_at: kind === 'apart' ? day(-9) : at, provenance: 'recorded', base_revision: 0 })
+    put('capability_versions', { capability_id: whole, revision: 1, title: '字幕检查', scope: '单轨', author_id: 'user_lin', applicability: mine, status: 'verified', verified_at: at, created_at: day(-12) })
+    put('links', { link_id: `${p}-lw${n}`, src_type: 'capability', src_id: whole, src_rev: 1, dst_type: 'asset', dst_id: part, dst_rev: 1, relation: 'depends_on', requirement: 'required', scope: '', basis: 'random', position: 0, created_by: 'user_mei', created_at: day(-12) })
+    put('delivery_versions', { delivery_variant_id: form, revision: 1, capability_id: whole, capability_revision: 1, form: 'full', template: 't', required_checks: [], est_tokens: 5, digest: form, created_by: 'user_lin', created_at: day(-12), context_refs: [] })
+    for (const sample of kind === 'holds' ? ['gone', 'kept'] : ['gone']) put('reviews', { review_id: `${p}-rw${n}${sample}`, target_type: kind === 'form' ? 'delivery' : 'capability', target_id: kind === 'form' ? form : whole, target_rev: 1, env_id: 'env-a', sample_digest: `${p}-${sample}`, rubric_ref: `${standard}@1`, reviewer_id: 'user_ria', reviewer_kind: 'human', independent: true, verdict: 'pass', hard_failure: false, qualified: true, blind: true, holdout: true, cases: [], reasons: '逐条核对。', created_at: day(-9) })
+    versions.push([part, 1, 'skill', 'verified']); caps.push([whole, 1, 'verified']); forms.push([form, 1, whole, 1])
+  }
+  put('leaked_samples', { sample_digest: `${p}-gone`, reason: '答案泄露', marked_by: 'user_mei', created_at: day(-3) })
   // A lone objection to something not yet approved: whoever still has to judge it must not learn of it.
   for (const [type, id, rev, status] of [...caps.map((c) => ['capability', ...c] as const), ...versions.map((v) => ['asset', v[0], v[1], v[3]] as const)]) if (status === 'candidate' && r.yes(0.6)) say(type, id, rev, r.one(['env-a', null]), { verdict: 'fail', hard_failure: r.yes(0.7), reviewer_id: r.one(['user_ria', 'user_ben']), reviewer_kind: 'human', independent: true })
   if (r.yes(0.7)) put('leaked_samples', { sample_digest: `${p}-sample9`, reason: '答案泄露', marked_by: 'user_mei', created_at: day(-3) })

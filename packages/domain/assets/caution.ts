@@ -4,7 +4,7 @@ import type { Row } from '#core/db.ts'
 import { beijing, formatRef } from '#core/util.ts'
 import { accessParams, requiredLinks, type Node } from '../access.ts'
 import { nodeRef } from '../capabilities/graph.ts'
-import { contested, SAID, stoppedAll } from '../capabilities/state.ts'
+import { contested, contestedAmong, SAID, stoppedAll } from '../capabilities/state.ts'
 
 /** A newer version was approved and then stopped, and no maintainer has gone back to this one since: neither by confirming it again nor by making it part of a current recommendation. For `v` and `a`, with $3 = now. */
 export const NEWER_STOPPED = `(a.newer_stopped AND NOT EXISTS (SELECT 1 FROM defaults p JOIN links k ON k.org_id=p.org_id AND k.src_type='capability' AND k.src_id=p.capability_id AND k.src_rev=p.capability_revision AND k.requirement='required'
@@ -44,8 +44,8 @@ const newerStopped = async (ctx: Ctx, n: Omit<Node, 'type'>): Promise<boolean> =
 export const offered = async (ctx: Ctx, n: Omit<Node, 'type'>): Promise<boolean> => !await newerStopped(ctx, n) && !(await suspect(ctx, [n])).length
 /** Of these capability versions, by nodeRef, the ones that something was found against, in them or in what they require. */
 export async function contestedWithin(ctx: Ctx, nodes: Node[], envId: string | null): Promise<Set<string>> {
-  const links = await requiredLinks(ctx, nodes), bad = await contested(ctx.tx, links.reach(nodes), envId)
-  return new Set(bad.size ? nodes.filter((n) => links.reach([n]).some((x) => bad.has(nodeRef(x)))).map(nodeRef) : [])
+  const links = await requiredLinks(ctx, nodes), found = await contestedAmong(ctx.tx, links.reach(nodes), envId)
+  return new Set(nodes.filter((n) => found(links.reach([n])).size).map(nodeRef))
 }
 /** The same for one version that this person has been found able to use, in words. */
 export async function caution(ctx: Ctx, n: Node, envId: string | null = null): Promise<Aside | null> {

@@ -40,13 +40,17 @@ const order = (a: Rank, b: Rank): number => a[0] - b[0] || a[1] - b[1] || a[2] -
 
 /** Of each capability, or of these, in the order of their ids: the version the default points at, suspended or not; otherwise the newest one this person may see. A default that they may not see hides the capability: an older version is never put in its place. */
 async function currentVersions(ctx: Ctx, ids: string[] | null, q: CapabilityQuery): Promise<Map<string, Row>> {
-  // Without a default: down to the newest version open to them, and above it those that only some people may see.
-  const rows = await onlyVisible(ctx, await ctx.tx.rows(`WITH pointed AS (SELECT DISTINCT ON (d.capability_id) d.capability_id, d.capability_revision FROM defaults d WHERE d.org_id=app_org() AND ($1::text[] IS NULL OR d.capability_id=ANY($1)) AND ($2::text IS NULL OR d.env_id=$2) AND ($3::text IS NULL OR d.task_scope=lower($3))
+  // Without a default: down to the newest version open to them, and above it those that they may have been asked to review: only what needs an asset they hold a review grant
+  // for can be, so nothing is read of the others. What onlyVisible() says decides.
+  const rows = await onlyVisible(ctx, await ctx.tx.rows(`WITH RECURSIVE asked(t,i,r) AS (SELECT 'asset', v.asset_id, v.revision FROM grants g JOIN asset_versions v ON v.org_id=g.org_id AND v.asset_id=g.asset_id AND (g.revision IS NULL OR g.revision=v.revision)
+        WHERE NOT $4 AND g.org_id=app_org() AND g.user_id=$5 AND g.status='active' AND 'review'=ANY(g.actions)
+      UNION SELECT l.src_type, l.src_id, l.src_rev FROM asked a JOIN links l ON l.org_id=app_org() AND l.dst_type=a.t AND l.dst_id=a.i AND l.dst_rev=a.r AND l.requirement='required'),
+    pointed AS (SELECT DISTINCT ON (d.capability_id) d.capability_id, d.capability_revision FROM defaults d WHERE d.org_id=app_org() AND ($1::text[] IS NULL OR d.capability_id=ANY($1)) AND ($2::text IS NULL OR d.env_id=$2) AND ($3::text IS NULL OR d.task_scope=lower($3))
       ORDER BY d.capability_id, d.status, d.updated_at DESC, d.env_id, d.task_scope)
     SELECT v.* FROM capabilities c LEFT JOIN pointed p USING (capability_id)
       LEFT JOIN LATERAL (SELECT v.revision FROM capability_versions v WHERE p.capability_id IS NULL AND v.org_id=c.org_id AND v.capability_id=c.capability_id AND ${OPEN('$4', '$5')} ORDER BY v.revision DESC LIMIT 1) o ON true
       JOIN capability_versions v ON v.org_id=c.org_id AND v.capability_id=c.capability_id AND CASE WHEN p.capability_id IS NULL THEN v.revision>=coalesce(o.revision,0) ELSE v.revision=p.capability_revision END
-    WHERE c.org_id=app_org() AND ($1::text[] IS NULL OR c.capability_id=ANY($1)) ORDER BY c.capability_id, v.revision DESC`, [ids, q.env_id ?? null, q.task_kind ?? null, isKeeper(ctx), ctx.user.id])), out = new Map<string, Row>()
+    WHERE c.org_id=app_org() AND ($1::text[] IS NULL OR c.capability_id=ANY($1)) AND (${OPEN('$4', '$5')} OR (v.capability_id,v.revision) IN (SELECT i,r FROM asked WHERE t='capability')) ORDER BY c.capability_id, v.revision DESC`, [ids, q.env_id ?? null, q.task_kind ?? null, isKeeper(ctx), ctx.user.id])), out = new Map<string, Row>()
   for (const v of rows) if (!out.has(v['capability_id'])) out.set(v['capability_id'], v)
   return out
 }

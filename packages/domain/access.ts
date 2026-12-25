@@ -79,7 +79,7 @@ const DEEPEST = 32
  * `links` and `access` hold what was read about the starts and everything they need.
  */
 export async function closuresOf(ctx: Ctx, start: Node[], links: RequiredLinks, access: Map<string, AssetAccess>): Promise<Closure[]> {
-  const found = start.map((n) => links.reach([n])), long = start.filter((_, n) => found[n]!.length > DEEPEST), walked = new Map<number, Map<string, boolean>>()
+  const found = start.map((n) => links.reach([n])), long = [...start.keys()].filter((n) => found[n]!.length > DEEPEST), walked = new Map<number, Map<string, boolean>>()
   // A way of 32 steps has 33 different versions on it, so only these can be too deep. Whether one is has to be walked.
   for (const n of !long.length ? [] : await ctx.tx.rows(
     `WITH RECURSIVE walk(s,t,i,r,depth,path) AS (
@@ -89,8 +89,8 @@ export async function closuresOf(ctx: Ctx, start: Node[], links: RequiredLinks, 
        JOIN links l ON l.org_id=app_org() AND l.src_type=w.t AND l.src_id=w.i AND l.src_rev=w.r AND l.requirement='required'
        WHERE w.depth<${DEEPEST} AND NOT (l.dst_type||':'||l.dst_id||'@'||l.dst_rev)=ANY(w.path)
          )
-     SELECT s,t,i,r,bool_or(depth>=${DEEPEST}) AS too_deep FROM walk GROUP BY s,t,i,r`, [long.map((n) => n.type), long.map((n) => n.id), long.map((n) => n.revision)])) {
-    const at = start.indexOf(long[n['s'] - 1]!), key = keyOf({ type: n['t'], id: n['i'], revision: n['r'] })
+     SELECT s,t,i,r,bool_or(depth>=${DEEPEST}) AS too_deep FROM walk GROUP BY s,t,i,r`, [long.map((n) => start[n]!.type), long.map((n) => start[n]!.id), long.map((n) => start[n]!.revision)])) {
+    const at = long[n['s'] - 1]!, key = keyOf({ type: n['t'], id: n['i'], revision: n['r'] })
     if (!walked.get(at)?.set(key, n['too_deep'])) walked.set(at, new Map([[key, n['too_deep']]]))
   }
   return found.map((nodes, n): Closure => {

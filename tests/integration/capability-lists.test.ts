@@ -7,9 +7,9 @@ import { execute } from '#core/execute.ts'
 import { AppError } from '#core/errors.ts'
 import type { Ctx, Op } from '#core/types.ts'
 import { lacking, outdated, requiredClosure, requiredClosures, type Node } from '#domain/access.ts'
-import { doubtful } from '#domain/assets/caution.ts'
+import { contestedWithin, doubtful } from '#domain/assets/caution.ts'
 import { nodeRef, unjudged } from '#domain/capabilities/graph.ts'
-import { capabilityStates, evaluate, inspect, stoppedAll, type Target } from '#domain/capabilities/state.ts'
+import { capabilityStates, evaluate, inspect, stoppedAll, voidedWhole, type Target } from '#domain/capabilities/state.ts'
 import { findCapabilities, type CapabilityQuery } from '#domain/capabilities/view.ts'
 import * as before from '../before/capabilities.ts'
 import { chance, ENVS, fill, TASKS } from '../before/organization.ts'
@@ -80,14 +80,15 @@ test('lists, single answers and states are the same as when each capability was 
       same([...await lacking(ctx, parts)].sort(), [...await before.lacking(ctx, parts)].sort(), at('lacking', null))
       same(await outdated(ctx, parts), await before.outdated(ctx, parts), at('outdated', null))
       const some = parts.filter(() => r.yes(0.5)); same([...await doubtful(ctx, some, env)], [...await before.doubtful(ctx, some, env)], at('doubtful', env))
+      const voided = (await voidedWhole(ctx.tx, parts, env)).sort(); same(voided, (await before.voidedWhole(ctx.tx, parts, env)).sort(), at('approved with something void', env)); if (voided.length) seen.set('void', voided.length)
       const closures = await requiredClosures(ctx, nodes)
       for (const [i, x] of nodes.entries()) if (r.yes(0.1)) { const old = await before.requiredClosure(ctx, x), flat = (c: typeof old) => ({ available: c.available, assets: c.assets.map((a) => `${a.id}@${a.revision}`).sort(), blocked: c.blocked.map((b) => `${nodeRef(b.node)} ${b.reason}`).sort() }); same(flat(closures[i]!), flat(old), at('closure', x)) }
-      cases += 5
+      cases += 6
     })))
   }
   t.diagnostic(`${cases} answers compared, ${listed} cards: ${[...seen].sort().map(([k, n]) => `${k} ${n}`).join(', ')}`)
   // A comparison of nothing but empty or unusable answers would prove little.
-  if (!process.env['SEED']) for (const k of ['recommended', 'verified', 'unverified', 'suspended', 'quarantined', 'disputed', 'failed', 'unavailable', 'newer', 'delivery', 'left to judge']) assert.ok(seen.get(k), `nothing was ever ${k}`)
+  if (!process.env['SEED']) for (const k of ['recommended', 'verified', 'unverified', 'suspended', 'quarantined', 'disputed', 'failed', 'unavailable', 'newer', 'delivery', 'left to judge', 'void']) assert.ok(seen.get(k), `nothing was ever ${k}`)
   assert.ok(cases >= 300)
 })
 
@@ -105,6 +106,7 @@ test('a chain that is too long, a wide one and a circle are judged as before', a
     const now = (await requiredClosures(ctx, start)).map(plain)
     assert.deepEqual(now.map((c) => c.available), [false, false, true, true, true, true, true]); assert.deepEqual(now[0]!.blocked, ['chain-32 depth'])
     for (const [i, n] of start.entries()) { same(now[i], plain(await before.requiredClosure(ctx, n)), n); same(plain(await requiredClosure(ctx, n)), now[i], n) }
+    assert.deepEqual((await requiredClosures(ctx, [start[0]!, start[0]!])).map((c) => c.available), [false, false], 'asked twice')
   })
 })
 
@@ -136,6 +138,51 @@ test('a hard failure of one form in an experiment counts against that form, ther
       assert.equal(now.some((b) => b.code === 'hard_failure'), failed, `${form} in ${envId}`); same(now, (await before.evaluate(ctx, cap!, how)).blockers, { form, envId })
     }
   })
+})
+
+test('what is said of one capability does not change with what else is on the list', async () => {
+  const w = await world(), { member, owner } = await people(w)
+  await w.sql(`INSERT INTO environments(org_id,env_id,provider,model,model_revision,client,client_version,tools_digest,config_digest,confidence,fingerprint,reported_by) SELECT 'studio',e,'p','m','r1','codex','1','t','c','reported',e,'user_mei' FROM unnest('{env-a,env-b}'::text[]) e`)
+  await w.sql(`INSERT INTO capabilities(org_id,capability_id,maintainer_id) SELECT 'studio',i,'user_mei' FROM unnest('{ruled,other}'::text[]) i`)
+  await w.sql(`INSERT INTO capability_versions(org_id,capability_id,revision,title,scope,author_id,applicability,status,verified_at) SELECT 'studio',i,1,i,'scope','user_mei','{}','verified','2026-12-15' FROM unnest('{ruled,other}'::text[]) i`)
+  // Of `ruled`: a pass for no environment in particular, an objection in env-a, and a ruling there. In env-b somebody objects to `other`, and to nothing else.
+  await w.sql(`INSERT INTO reviews(org_id,review_id,env_id,target_type,target_id,target_rev,sample_digest,rubric_ref,reviewer_id,reviewer_kind,independent,verdict,reasons,holdout,cases) SELECT 'studio',r,e,'capability',c,1,'s','judgment@1','user_'||r,'human',true,v,'x',true,'[]' FROM (VALUES ('pass',NULL,'ruled','pass'),('fail','env-a','ruled','fail'),('elsewhere','env-b','other','fail')) x(r,e,c,v)`)
+  await w.sql(`INSERT INTO adjudications(org_id,adjudication_id,target_type,target_id,target_rev,sample_digest,adjudicator_id,verdict,reasons,settles) VALUES ('studio','a','capability','ruled',1,'s','user_kim','fail','x','{pass,fail}')`)
+  for (const s of [member, owner]) await as(w, s, async (ctx) => {
+    const ruled: Node = { type: 'capability', id: 'ruled', revision: 1 }, other: Node = { type: 'capability', id: 'other', revision: 1 }
+    for (const env_id of ['env-a', 'env-b']) {
+      const alone = ((await findCapabilities(ctx, { env_id, capability_id: 'ruled' })).items[0] as any).recommendation, listed = ((await findCapabilities(ctx, { env_id })).items as any[]).find((x) => x.capability_id === 'ruled').recommendation
+      assert.deepEqual(listed, alone, env_id); assert.equal(alone.status, env_id === 'env-a' ? 'failed' : 'unverified')
+      same(await findCapabilities(ctx, { env_id }), await before.findCapabilities(ctx, { env_id }), env_id)
+      // Whoever uses it is not told to stop, and it is not set aside, because of the other one.
+      assert.equal((await stoppedAll(ctx, [ruled, other], env_id)).get(nodeRef(ruled)) ?? null, await before.stopped(ctx, ruled, env_id))
+      assert.equal((await contestedWithin(ctx, [ruled, other], env_id)).has(nodeRef(ruled)), env_id === 'env-a')
+    }
+  })
+})
+
+test('versions that somebody was not asked to review are not even read for them', async (t) => {
+  const w = await world(), who = await people(w)
+  await w.sql(`INSERT INTO capabilities(org_id,capability_id,maintainer_id) VALUES ('studio','open','user_mei'),('studio','closed','user_mei')`)
+  await w.sql(`INSERT INTO capability_versions(org_id,capability_id,revision,title,scope,author_id,applicability,status) SELECT 'studio',c,r,c,'scope','user_lin','{}',CASE WHEN c='open' AND r=1 THEN 'verified' ELSE 'candidate' END FROM unnest('{open,closed}'::text[]) c, generate_series(1,500) r`)
+  // The part that kim is asked to review is needed by a part of version 400, not by the version itself.
+  await w.sql(`INSERT INTO assets(org_id,asset_id,kind,maintainer_id) SELECT 'studio',i,'skill','user_mei' FROM unnest('{inner,outer}'::text[]) i`)
+  await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,applicability,status,verified_at,base_revision) SELECT 'studio',i,1,'skill',i,'user_lin','lin','org','r','studio-internal-demo','{}','d','{}','verified','2026-12-14',0 FROM unnest('{inner,outer}'::text[]) i`)
+  await w.sql(`INSERT INTO links(org_id,link_id,src_type,src_id,src_rev,dst_type,dst_id,dst_rev,relation,requirement,basis,created_by) SELECT 'studio','l'||c||r,'capability',c,r,'asset',CASE r WHEN 400 THEN 'outer' ELSE 'skill' END,1,'depends_on','required','x','user_mei' FROM unnest('{open,closed}'::text[]) c, generate_series(1,500) r
+    UNION ALL SELECT 'studio','l','asset','outer',1,'asset','inner',1,'depends_on','required','x','user_mei'`)
+  await w.sql(`INSERT INTO grants(org_id,grant_id,asset_id,revision,user_id,actions,purpose,created_by) VALUES ('studio','g','inner',NULL,'user_kim','{review}','x','user_mei')`)
+  let read = 0
+  const query = pg.Client.prototype.query as (...a: unknown[]) => any
+  t.after(() => { pg.Client.prototype.query = query as any })
+  pg.Client.prototype.query = async function (this: pg.Client, ...a: unknown[]) { const r = await query.apply(this, a); read += r?.rows?.length ?? 0; return r } as any
+  // An organization with thousands of such versions made ten members who looked at once end the whole service for lack of memory.
+  for (const [name, seen] of [['member', ['open@1']], ['reviewer', ['open@400', 'closed@400']], ['author', ['open@500', 'closed@500']], ['maintainer', ['open@500', 'closed@500']]] as const) {
+    read = 0
+    const { items } = await as(w, who[name], (ctx) => findCapabilities(ctx, {}))
+    assert.deepEqual(items.map((x) => x.ref).filter((ref) => /^(open|closed)@/.test(ref)).sort(), [...seen].sort(), name); assert.ok(read < 200, `${read} rows read for the ${name}`)
+  }
+  await w.sql(`UPDATE grants SET status='revoked' WHERE grant_id='g'`)
+  assert.deepEqual((await as(w, who.reviewer, (ctx) => findCapabilities(ctx, {}))).items.map((x) => x.ref).filter((ref) => /^(open|closed)@/.test(ref)), ['open@1'])
 })
 
 /** `n` more capabilities with 85 versions each, the newest approved and in need of the same part. */
