@@ -142,8 +142,8 @@ test('[K01] one of each of the ten kinds can be submitted, accepted and read bac
     const r = await lin.call('commit_share', { intent_id: p.intent_id }), a = await accept(mei, r.submission_id)
     assert.deepEqual([a.status, a.version_status], ['accepted', 'candidate'])
     const v = await mei.call('get_version', { ref: a.ref })
-    assert.deepEqual([v.kind, v.payload, v.details, v.author, v.status], [kind, complete[kind].payload, complete[kind].details, 'lin', 'candidate'])
-    assert(schema({ org: 'studio', asset_id: r.asset_id, kind: v.kind, revision: 1, title: v.title, author_alias: v.author, scope: v.scope, rights: v.license.label, export_allowed: true, payload: v.payload }), kind)
+    assert.deepEqual([v.kind, v.payload, v.details, v.author, v.status], [kind, complete[kind].payload, complete[kind].details, null, 'candidate'], 'the author shows once mei has reviewed it')
+    assert(schema({ org: 'studio', asset_id: r.asset_id, kind: v.kind, revision: 1, title: v.title, author_alias: 'lin', scope: v.scope, rights: v.license.label, export_allowed: true, payload: v.payload }), kind)
     kinds.add(v.kind)
     // Every required field of the minimal payload is enforced before acceptance.
     for (const field of Object.keys(complete[kind].payload)) {

@@ -3,7 +3,7 @@ import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { formatRef } from '#core/util.ts'
-import { accessParams, isKeeper, outdated, type Node } from '#domain/access.ts'
+import { accessParams, authorHidden, isKeeper, outdated, type Node } from '#domain/access.ts'
 import { readCursor, writeCursor } from '#domain/assets/common.ts'
 import { termsOf } from '#domain/assets/find.ts'
 import { capabilityVersion, nodeParams, NODES, visibleVersion } from './graph.ts'
@@ -84,7 +84,7 @@ function explain(status: Status, covered: Applicability, outside: string[], envG
 
 /** Each reference is authorized on its own. What cannot be read is left out without a trace. */
 async function parts(ctx: Ctx, self: Node, required: { id: string; revision: number }[]) {
-  const card = `v.asset_id, v.revision, v.kind, v.title, v.author_alias, v.rights, v.status, v.verified_at, v.provenance,
+  const card = `v.asset_id, v.revision, v.kind, v.title, v.author_alias, v.rights, v.status, v.verified_at, v.provenance, ${authorHidden('$4')} AS author_hidden,
     least(l.valid_until, as_deadline(CASE v.kind WHEN 'resource' THEN v.payload->>'expires_at' END), as_deadline(d.details->>'valid_until')) AS valid_until`
   const from = `JOIN asset_access($4,$5,$6) a ON a.asset_id=v.asset_id AND a.revision=v.revision AND a.can_read
     JOIN licenses l ON l.org_id=v.org_id AND l.license_id=v.license_id LEFT JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision`
@@ -94,7 +94,7 @@ async function parts(ctx: Ctx, self: Node, required: { id: string; revision: num
     ORDER BY k.position NULLS LAST, v.asset_id, v.revision`, [...nodeParams(needed), ...accessParams(ctx), self.id, self.revision])
   const others = await ctx.tx.rows(`SELECT ${card}, k.requirement, k.relation, k.basis FROM unnest($1::text[],$2::text[],$3::int[]) AS c(t,i,r) JOIN links k ON k.org_id=app_org() AND k.src_type=c.t AND k.src_id=c.i AND k.src_rev=c.r AND k.dst_type='asset' AND k.requirement<>'required'
     JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=k.dst_id AND v.revision=k.dst_rev ${from} ORDER BY k.position, v.asset_id, v.revision`, [...nodeParams([self]), ...accessParams(ctx)])
-  const show = (r: Row) => ({ ref: formatRef(r['asset_id'], r['revision']), kind: r['kind'], title: r['title'], author: r['author_alias'], rights: r['rights'], valid_until: r['valid_until'], verified_at: r['verified_at'],
+  const show = (r: Row) => ({ ref: formatRef(r['asset_id'], r['revision']), kind: r['kind'], title: r['title'], author: r['author_hidden'] ? null : r['author_alias'], rights: r['rights'], valid_until: r['valid_until'], verified_at: r['verified_at'],
     evidence_level: r['provenance'] === 'unverified' ? '待核实' : r['status'] === 'verified' ? '已复验' : '待复验' })
   const side = (requirement: string) => others.filter((r) => r['requirement'] === requirement).map((r) => ({ ...show(r), relation: r['relation'], basis: r['basis'] }))
   return { method: method.map((r) => ({ ...show(r), content: r['payload'] })), evidence: side('evidence'), optional: side('optional') }

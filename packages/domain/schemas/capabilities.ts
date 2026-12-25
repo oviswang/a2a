@@ -6,10 +6,15 @@ const relation = oneOf('depends_on', 'governed_by', 'uses_resource', 'validated_
 const state = oneOf('recommended', 'ready', 'verified', 'unverified', 'suspended', 'retired', 'quarantined', 'disputed', 'failed', 'unavailable')
 const conditions = obj({ task_kinds: arr(str), languages: arr(str), markets: arr(str) }), reasons = arr(obj({ code: str, text: str }))
 const saved: Schema = obj({ ref, capability_id: str, revision: int, status: is('candidate'), message: str })
-const card = { ref, kind, title: str, author: str, rights: str, valid_until: nullable(time), verified_at: nullable(time), evidence_level: oneOf('待核实', '待复验', '已复验') }
+const card = { ref, kind, title: str, author: describe(nullable(str), 'null: still to be reviewed by you. Shown after your own review.'), rights: str, valid_until: nullable(time), verified_at: nullable(time), evidence_level: oneOf('待核实', '待复验', '已复验') }
 const cited = arr(obj({ ...card, relation, basis: str })), reviewerKind = oneOf('human', 'model', 'program')
 const written = describe(any, 'As the reviewer wrote it.')
 const reviewCase = obj({ id: str, result: verdict }, { must_pass: bool, expected: written, observed: written, note: str })
+/** What reviewers said about one version, and how disagreements were settled. */
+export const opinionFields = {
+  opinions: describe(arr(obj({ review_id: str, reviewer_id: str, reviewer: nullable(str), reviewer_kind: reviewerKind, independent: bool, can_veto: bool, verdict, hard_failure: bool, blind: bool, holdout: bool, env_id: nullable(str), sample_digest: str, rubric_ref: str, cases: arr(reviewCase), reasons: str, at: time })), 'Maintainers and owners only; of a single asset version also people asked to review it. Before your own review of a candidate, opinions_note says that there are some.'),
+  rulings: arr(obj({ adjudication_id: str, adjudicator_id: str, adjudicator: nullable(str), verdict: oneOf('pass', 'fail'), reasons: str, settles: arr(str), sample_digest: str, at: time })), opinions_note: str,
+}
 const pointer = { capability_id: str, task_scope: str, env_id: str, revision: int, status: oneOf('active', 'suspended'), generation: describe(int, 'Pass it to set_default as expected_generation.') }
 
 const HOLDS = { task_kinds: ['subtitle_check'], languages: ['zh'], markets: ['CN'] }, NONE = { task_kinds: [], languages: [], markets: [] }, POINTER = { capability_id: 'subtitle-check', task_scope: 'subtitle_check', env_id: 'env_demo' }
@@ -29,8 +34,7 @@ export const capabilitySchemas: Record<string, OpDoc> = {
       method: describe(arr(obj({ ...card, content: describe(anyObject, 'The fields of this kind.') })), 'Like every field below, only when one capability was asked for by its id.'), evidence: cited, optional: cited,
       environments: arr(obj({ env_id: str, provider: str, model: str, model_revision: nullable(str), client: str, confidence: oneOf('unknown', 'reported', 'verified'), status: state, label: str })),
       versions: arr(obj({ ref, status: versionStatus })),
-      opinions: describe(arr(obj({ review_id: str, reviewer_id: str, reviewer: nullable(str), reviewer_kind: reviewerKind, independent: bool, can_veto: bool, verdict, hard_failure: bool, blind: bool, holdout: bool, env_id: nullable(str), sample_digest: str, rubric_ref: str, cases: arr(reviewCase), reasons: str, at: time })), 'Maintainers and owners only.'),
-      rulings: arr(obj({ adjudication_id: str, adjudicator_id: str, adjudicator: nullable(str), verdict: oneOf('pass', 'fail'), reasons: str, settles: arr(str), sample_digest: str, at: time })), opinions_note: str,
+      ...opinionFields,
     })) }),
     example: { input: { capability_id: 'subtitle-check', env_id: 'env_demo', task_kind: 'subtitle_check' }, data: { items: [{
       ref: 'subtitle-check@2', capability_id: 'subtitle-check', revision: 2, title: VERSION.title, scope: VERSION.scope, version_status: 'verified', available: true, conditions: { applies_to: HOLDS, needs_review: NONE },

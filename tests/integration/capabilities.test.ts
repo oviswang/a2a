@@ -888,7 +888,7 @@ test('a card cites the review of a capability only while that capability holds: 
   for (const at of ['env-b', undefined]) silent((await cards(stopped.zhou, at)).get('skill@2')!)
 })
 
-test('a review of the version itself stops counting while it is overruled or disputed, in every environment, and counts again once settled', async () => {
+test('a version that failed its own review or is disputed is not suggested where that was found, counts as unreviewed everywhere, and returns once settled', async () => {
   const { w, mei, ana, bo, zhou } = await studio(), a = { task_kinds: ['solo_check'], languages: ['zh'], markets: ['demo'] }; await env(w, 'env-b')
   for (const id of ['solo', 'plain']) {
     await w.sql(`INSERT INTO assets(org_id,asset_id,kind,maintainer_id) VALUES ('studio',$1,'skill','user_mei')`, [id])
@@ -899,10 +899,10 @@ test('a review of the version itself stops counting while it is overruled or dis
     const level = [(await zhou.call('get_version', { ref: 'solo@1' })).evidence_level, (await zhou.call('search_assets', { query: '单独条目' })).items.find((x: any) => x.ref === 'solo@1').evidence_level]
     assert.equal(level[0], level[1])
     const cards = []
-    for (const at of [{}, { env_id: 'env-a' }, { env_id: 'env-b' }]) { const all = (await zhou.call('suggest_assets', { task_kind: 'solo_check', explicit: true, ...at })).cards, c = all.find((x: any) => x.ref === 'solo@1'); cards.push([all[0].ref, c.why.includes('有独立真人复验'), c.limits.includes(DOUBT)].join()) }
-    assert.equal(new Set(cards).size, 1, 'the same everywhere'); return [level[0], cards[0]]
+    for (const at of [{}, { env_id: 'env-a' }, { env_id: 'env-b' }]) { const all = (await zhou.call('suggest_assets', { task_kind: 'solo_check', explicit: true, ...at })).cards, c = all.find((x: any) => x.ref === 'solo@1'); cards.push([all[0].ref, ...(c ? [c.why.includes('有独立真人复验'), c.limits.includes(DOUBT)] : ['left out'])].join()) }
+    return [level[0], ...cards]
   }
-  const good = ['independent_human_review', 'solo@1,true,false'], doubted = ['recorded', 'plain@1,false,true']
+  const good = ['independent_human_review', ...Array(3).fill('solo@1,true,false')], doubted = ['recorded', 'plain@1,left out', 'plain@1,left out', 'plain@1,false,true']      // without a known environment, in the one it failed in, in another
   await review(ana, solo); assert.deepEqual(await seen(), good)
   await review(bo, { ...solo, verdict: 'fail', cases: [{ id: 'c', result: 'fail' }], reasons: '同一样本未通过。' }); assert.deepEqual(await seen(), doubted)
   await mei.confirmed('adjudicate', { target: solo.target, sample_digest: 'sample-one', env_id: 'env-a', verdict: 'pass', reasons: '核对后确认成立。' }); assert.deepEqual(await seen(), good)

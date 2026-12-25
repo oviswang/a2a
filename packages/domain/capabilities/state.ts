@@ -55,10 +55,10 @@ export async function standing(tx: Tx, nodes: Node[], envId: string | null): Pro
 
 const VETOES = `FROM ${NODES} JOIN reviews r ON r.org_id=app_org() AND r.target_type=n.t AND r.target_id=n.i AND r.target_rev=n.r
      WHERE r.hard_failure AND r.reviewer_kind IN ('human','program') AND ($4::text IS NULL OR r.env_id IS NULL OR r.env_id=$4)`
-/** Which of these, as nodeRef, were vetoed, failed or are disputed in any environment. A pass no longer speaks for them without saying where. */
-export async function contested(tx: Tx, nodes: Node[]): Promise<Set<string>> {
-  const vetoed = await tx.rows(`SELECT n.t AS type, n.i AS id, n.r AS revision ${VETOES} AND r.qualified`, [...nodeParams(nodes), null])
-  return new Set([...(await standing(tx, nodes, null)).filter((g) => g.open || g.outcome === 'fail').map((g) => nodeRef(g.target)), ...vetoed.map((v) => nodeRef(v as Node))])
+/** Which of these, as nodeRef, were vetoed, failed or are disputed, in any environment or in the one given. A pass no longer speaks for them without saying where. */
+export async function contested(tx: Tx, nodes: Node[], envId: string | null = null): Promise<Set<string>> {
+  const vetoed = await tx.rows(`SELECT n.t AS type, n.i AS id, n.r AS revision ${VETOES} AND r.qualified`, [...nodeParams(nodes), envId])
+  return new Set([...(await standing(tx, nodes, envId)).filter((g) => g.open || g.outcome === 'fail').map((g) => nodeRef(g.target)), ...vetoed.map((v) => nodeRef(v as Node))])
 }
 
 /** Where the version is actually supported: its own claim, cut down by required parts and success records. */
@@ -141,6 +141,9 @@ export async function evaluate(ctx: Ctx, cap: Row, { taskScope = null, envId = n
   const { tx, now } = ctx, self: Node = { type: 'capability', id: cap['capability_id'], revision: cap['revision'] }
   // 1. Everything that would stop any version.
   const { block, passes: passing, ...found } = await inspect(ctx, self, { envId, delivery, promoting }), { nodes } = found
+  // Approved now, these still could not be used: the current recommendation must not give way to them yet.
+  for (const v of await tx.rows(`SELECT v.asset_id, v.revision FROM ${NODES} JOIN asset_versions v ON v.org_id=app_org() AND n.t='asset' AND v.asset_id=n.i AND v.revision=n.r
+     WHERE v.scope='callable' OR (v.kind='knowledge' AND as_start(v.payload->>'valid_from')>$4)`, [...nodeParams(found.candidates), now])) block('unavailable', 'not_usable_yet', `必要资料 ${formatRef(v['asset_id'], v['revision'])} 不可用。`)
   if (['suspended', 'retired', 'draft'].includes(cap['status'])) block('unavailable', `status_${cap['status']}`, '这个版本已停用或尚未提交。')
   if (cap['revalidate_at'] && cap['revalidate_at'] <= now) block('unverified', 'revalidation_due', '已到复验日期。')
 
