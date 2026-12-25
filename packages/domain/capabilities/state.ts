@@ -78,10 +78,16 @@ export async function counterexamples(tx: Tx, nodes: Node[]): Promise<Counterexa
     LEFT JOIN asset_versions a ON a.org_id=l.org_id AND n.t='asset' AND a.asset_id=n.i AND a.revision=n.r LEFT JOIN capability_versions c ON c.org_id=l.org_id AND n.t='capability' AND c.capability_id=n.i AND c.revision=n.r
     ORDER BY ref, n.t, n.i, n.r`, nodeParams(nodes))).map((x) => ({ of: { type: x['t'], id: x['i'], revision: x['r'] }, ref: x['ref'], critical: x['critical'], late: x['late'] }))
 }
-/** The failures that an accepted change to these versions promised to fix. */
+/** SQL on a failure `v` with its asset_details `d`: it is known to concern this asset at revision `to` or an earlier one. It names one, is linked to one or to a capability that contained one, or an accepted revision on the way was made to answer it. */
+export const CONCERNS = (id: string, to: string): string => `(EXISTS (SELECT 1 FROM regexp_matches(v.payload::text||coalesce(d.details::text,''), '(?:^|[^a-z0-9._-])'||replace(${id},'.','\\.')||'@([0-9]{1,9})(?![0-9])', 'g') AS m WHERE m[1]::int<=${to})
+  OR EXISTS (SELECT 1 FROM links l WHERE l.org_id=v.org_id AND l.dst_type='asset' AND l.dst_id=v.asset_id AND l.dst_rev=v.revision AND l.relation='contradicted_by' AND ((l.src_type='asset' AND l.src_id=${id} AND l.src_rev<=${to})
+    OR EXISTS (SELECT 1 FROM links m WHERE m.org_id=l.org_id AND m.src_type=l.src_type AND m.src_id=l.src_id AND m.src_rev=l.src_rev AND m.dst_type='asset' AND m.dst_id=${id} AND m.dst_rev<=${to})))
+  OR EXISTS (SELECT 1 FROM submissions s WHERE s.org_id=v.org_id AND s.asset_id=${id} AND s.status='accepted' AND s.result_revision<=${to} AND v.asset_id||'@'||v.revision=ANY(s.regression_refs)))`
+/** The failures these versions have to be shown to handle: the ones their proposal named, and every approved one known of an earlier revision, however the new one was made. */
 export async function regressionRefs(tx: Tx, nodes: Node[]): Promise<{ of: Node; ref: string }[]> {
-  return (await tx.rows(`SELECT DISTINCT n.t, n.i, n.r, x.ref FROM ${NODES} JOIN submissions s ON s.org_id=app_org() AND n.t='asset' AND s.asset_id=n.i AND s.result_revision=n.r AND s.purpose='change' AND s.status='accepted'
-    CROSS JOIN LATERAL unnest(s.regression_refs) AS x(ref) ORDER BY x.ref, n.i, n.r`, nodeParams(nodes))).map((x) => ({ of: { type: x['t'], id: x['i'], revision: x['r'] }, ref: x['ref'] }))
+  return (await tx.rows(`SELECT DISTINCT n.t, n.i, n.r, x.ref FROM ${NODES} JOIN submissions s ON s.org_id=app_org() AND n.t='asset' AND s.asset_id=n.i AND s.result_revision=n.r AND s.status='accepted' CROSS JOIN LATERAL (
+      SELECT unnest(s.regression_refs) AS ref UNION SELECT v.asset_id||'@'||v.revision FROM asset_versions v LEFT JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision
+        WHERE v.org_id=s.org_id AND v.kind='failure' AND v.status='verified' AND ${CONCERNS('n.i', '(n.r-1)')}) x ORDER BY x.ref, n.i, n.r`, nodeParams(nodes))).map((x) => ({ of: { type: x['t'], id: x['i'], revision: x['r'] }, ref: x['ref'] }))
 }
 /** Whether an undisputed independent pass on one of these targets ran that very sample, by its reference, and it passed. */
 const passedCase = (groups: Group[], on: Node[], ref: string, by: (o: Opinion) => boolean = () => true): boolean => groups.some((g) => !g.open && g.outcome === 'pass' && on.some((n) => nodeRef(n) === nodeRef(g.target))
@@ -230,6 +236,17 @@ export async function evaluate(ctx: Ctx, cap: Row, { taskScope = null, envId = n
   const { covered, needsReview } = await coverage(tx, cap, nodes)
   if (taskScope && !covered.task_kinds.includes(taskScope.toLowerCase())) block('unverified', 'task_not_covered', '这个版本没有登记适用于该任务。')
   return { ...found, passes, covered, needsReview }
+}
+
+export type Stopped = 'suspended' | 'retired' | 'quarantined' | 'failed' | 'unavailable'
+/** What a person is told about a version that nobody should go on working with, wherever they meet it. */
+export const SAID: Record<Stopped, string> = { suspended: '这个版本已停用，请先不要继续使用。', retired: '这个版本已退役，请先查看有没有新版本。', quarantined: '这个版本已隔离，请先不要继续使用。', failed: '这个版本没有通过复验，请先不要继续使用。', unavailable: '这个版本现在不能使用，请先联系维护人。' }
+/** Why this version cannot be used now, or null. A disagreement between reviewers is no reason: work under way goes on, and only new work is not sent there. */
+export async function stopped(ctx: Ctx, n: Node, envId: string | null): Promise<Stopped | null> {
+  const v = (await ctx.tx.one(`SELECT * FROM ${n.type}_versions WHERE org_id=app_org() AND ${n.type}_id=$1 AND revision=$2`, [n.id, n.revision]))!
+  if (v['status'] === 'suspended' || v['status'] === 'retired') return v['status']
+  const { blockers } = n.type === 'asset' ? await inspect(ctx, n, { envId }) : await evaluate(ctx, v, { envId })
+  return (['quarantined', 'failed', 'unavailable'] as const).find((s) => blockers.some((b) => b.status === s)) ?? null
 }
 
 export interface CapabilityState { recommendable: boolean; status: Status; reasons: Reason[] }

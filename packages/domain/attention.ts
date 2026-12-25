@@ -3,12 +3,10 @@ import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { accessParams, isKeeper, type Node } from './access.ts'
 import { NODES, capabilityOf, nodeParams, nodeRef, requiredNodes } from './capabilities/graph.ts'
-import { evaluate, inspect } from './capabilities/state.ts'
+import { SAID, stopped } from './capabilities/state.ts'
 import { WAITING, who } from './assets/submissions.ts'
 
 const RECENT_DAYS = 180, MOST_USES = 50, FEW = 3
-export type Stopped = 'suspended' | 'retired' | 'quarantined' | 'failed' | 'unavailable'
-const SAID: Record<Stopped, string> = { suspended: '这个版本已停用，请先不要继续使用。', retired: '这个版本已退役，请先查看有没有新版本。', quarantined: '这个版本已隔离，请先不要继续使用。', failed: '这个版本没有通过复验，请先不要继续使用。', unavailable: '这个版本现在不能使用，请先联系维护人。' }
 
 /**
  * Restricted material this person has no hold on now, or cannot be shown in this session. Whether
@@ -21,21 +19,36 @@ export async function outOfReach(ctx: Ctx, t: Node): Promise<boolean> {
       AND g.status='active' AND (g.valid_until IS NULL OR g.valid_until>$6) AND g.actions && ARRAY['read','review']))) LIMIT 1`, [...nodeParams(nodes), ctx.org.trusted, ctx.user.id, ctx.now])
 }
 
-/** Why this version cannot be used now, by the same checks that report_use and the recommendations apply, or null. */
-async function stopped(ctx: Ctx, n: Node, envId: string | null): Promise<Stopped | null> {
-  const v = (await ctx.tx.one(`SELECT * FROM ${n.type}_versions WHERE org_id=app_org() AND ${n.type}_id=$1 AND revision=$2`, [n.id, n.revision]))!
-  if (v['status'] === 'suspended' || v['status'] === 'retired') return v['status']
-  const { blockers } = n.type === 'asset' ? await inspect(ctx, n, { envId }) : await evaluate(ctx, v, { envId })
-  return (['quarantined', 'failed', 'unavailable'] as const).find((s) => blockers.some((b) => b.status === s)) ?? null
+/**
+ * Of these versions, the ones that stopped() could find a reason against: they or something they require are not usable, or carry
+ * a critical issue, a failed review or run, a critical failure or a quarantine. One question for all of them, because opening
+ * an organization waits for it. Whatever stopped() learns to look at belongs here too.
+ */
+async function maybeStopped(ctx: Ctx, nodes: Node[]): Promise<Set<string>> {
+  if (!nodes.length) return new Set()
+  return new Set((await ctx.tx.rows(`WITH RECURSIVE need(ref,t,i,r) AS (SELECT u.t||':'||u.i||'@'||u.r, u.t, u.i, u.r FROM unnest($4::text[],$5::text[],$6::int[]) AS u(t,i,r)
+      UNION SELECT n.ref, l.dst_type, l.dst_id, l.dst_rev FROM need n JOIN links l ON l.org_id=app_org() AND l.src_type=n.t AND l.src_id=n.i AND l.src_rev=n.r AND l.requirement='required'),
+    good AS MATERIALIZED (SELECT asset_id, revision FROM asset_access($1,$2,$3) WHERE usable)
+    SELECT DISTINCT n.ref FROM need n LEFT JOIN good g ON n.t='asset' AND g.asset_id=n.i AND g.revision=n.r WHERE (n.t='asset' AND g.asset_id IS NULL)
+      OR EXISTS (SELECT 1 FROM asset_versions v WHERE v.org_id=app_org() AND n.t='asset' AND v.asset_id=n.i AND v.revision=n.r AND v.provenance='unverified')
+      OR EXISTS (SELECT 1 FROM capability_versions c WHERE c.org_id=app_org() AND n.t='capability' AND c.capability_id=n.i AND c.revision=n.r AND c.status<>'verified')
+      OR EXISTS (SELECT 1 FROM links l WHERE l.org_id=app_org() AND l.src_type=n.t AND l.src_id=n.i AND l.src_rev=n.r AND l.requirement='required' AND l.valid_until<=$3)
+      OR EXISTS (SELECT 1 FROM issues i WHERE i.org_id=app_org() AND i.target_type=n.t AND i.target_id=n.i AND i.target_rev=n.r AND i.severity='critical' AND i.status<>'closed')
+      OR EXISTS (SELECT 1 FROM reviews r WHERE r.org_id=app_org() AND r.target_type=n.t AND r.target_id=n.i AND r.target_rev=n.r AND (r.hard_failure OR r.verdict='fail'))
+      OR EXISTS (SELECT 1 FROM links l JOIN asset_details d ON d.org_id=l.org_id AND d.asset_id=l.dst_id AND d.revision=l.dst_rev AND d.details->>'severity'='critical' WHERE l.org_id=app_org() AND l.src_type=n.t AND l.src_id=n.i AND l.src_rev=n.r AND l.dst_type='asset' AND l.relation='contradicted_by')
+      OR EXISTS (SELECT 1 FROM adaptation_state s WHERE s.org_id=app_org() AND n.t='capability' AND s.capability_id=n.i AND s.capability_revision=n.r AND s.state='quarantined')
+      OR EXISTS (SELECT 1 FROM eval_runs e JOIN eval_plans p USING (org_id,plan_id) WHERE e.org_id=app_org() AND n.t='capability' AND e.hard_failure AND e.contaminated IS NULL AND p.doc->>'capability_ref'=n.i||'@'||n.r)`,
+  [...accessParams(ctx), nodes.map((n) => n.type), nodes.map((n) => n.id), nodes.map((n) => n.revision)])).map((r) => r['ref']))
 }
 
-/** Versions this person recorded a use of lately and that cannot be used now. One they have lost all access to is not named or counted. */
-export async function stoppedUses(ctx: Ctx) {
+/** Versions this person recorded a use of lately and that cannot be used now. One they have lost all access to is not named or counted. `quick`: look closer only where something could be wrong. */
+export async function stoppedUses(ctx: Ctx, quick = false) {
   const uses = await ctx.tx.rows(`SELECT ref_type, ref_id, ref_rev, env_id, max(created_at) AS last_used_at FROM uses WHERE org_id=app_org() AND user_id=$1 AND NOT trial AND created_at>$2
     GROUP BY 1,2,3,4 ORDER BY 5 DESC, 1, 2, 3, 4 LIMIT ${MOST_USES}`, [ctx.user.id, new Date(ctx.now.getTime() - RECENT_DAYS * 86_400_000)])
-  const out = []
+  const out = [], nodeOf = (u: Row): Node => ({ type: u['ref_type'], id: u['ref_id'], revision: u['ref_rev'] }), maybe = quick ? await maybeStopped(ctx, uses.map(nodeOf)) : null
   for (const u of uses) {
-    const n: Node = { type: u['ref_type'], id: u['ref_id'], revision: u['ref_rev'] }
+    const n = nodeOf(u)
+    if (maybe && !maybe.has(nodeRef(n))) continue
     if (await outOfReach(ctx, n)) continue
     const state = await stopped(ctx, n, u['env_id'])
     if (state) out.push({ ref: nodeRef(n), env_id: u['env_id'] as string | null, last_used_at: u['last_used_at'] as Date, state, message: SAID[state] })
@@ -54,7 +67,7 @@ export async function dueFollowUps(ctx: Ctx) {
 
 /** Undefined when there is nothing to say. */
 export async function attention(ctx: Ctx) {
-  const uses = [...new Set((await stoppedUses(ctx)).map((u) => u.ref))], follow = (await dueFollowUps(ctx)).filter((f) => f.mine)
+  const uses = [...new Set((await stoppedUses(ctx, true)).map((u) => u.ref))], follow = (await dueFollowUps(ctx)).filter((f) => f.mine)
   const proposals = await ctx.tx.rows(`SELECT s.submission_id, count(*) OVER () AS n FROM submissions s WHERE ${WAITING} ORDER BY s.submitted_at, s.submission_id LIMIT ${FEW}`, who(ctx))
   const n = { stopped_uses: uses.length, proposals: (proposals[0]?.['n'] ?? 0) as number, follow_ups: follow.length }
   if (!n.stopped_uses && !n.proposals && !n.follow_ups) return undefined

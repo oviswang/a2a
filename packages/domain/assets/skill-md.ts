@@ -1,5 +1,6 @@
 /** Writes one skill version as an Agent Skills file. Text only: it grants no tools and carries no scripts. */
 import type { Row } from '#core/db.ts'
+import { beijing } from '#core/util.ts'
 import { refOf, type Obj } from './common.ts'
 
 /** Lower-case letters, digits and single hyphens, as the format asks. */
@@ -15,7 +16,7 @@ export function skillMd(v: Row, validUntil: string | null): { folder: string; co
   // A JSON string is a valid YAML string, so nothing in a title can start a new field.
   const meta: [string, string][] = [['a2a-ref', ref], ['a2a-digest', v['digest']], ['license-id', v['license_id']], ['valid-until', validUntil ?? 'none']]
   const content = ['---', `name: ${JSON.stringify(folder)}`, `description: ${JSON.stringify(description)}`, `license: ${JSON.stringify(cut(v['rights'], 200))}`, 'metadata:', ...meta.map(([k, x]) => `  ${k}: ${JSON.stringify(String(x))}`), '---', '',
-    `# ${cut(v['title'], 200)}`, '', `固定版本 ${ref}，不会自动更新。${validUntil ? `有效期至 ${validUntil}，过期后请停止使用并重新获取。` : ''}使用前请确认它仍是组织认可的版本。`, '',
+    `# ${cut(v['title'], 200)}`, '', `固定版本 ${ref}，不会自动更新。${validUntil ? `有效期至 ${beijing(validUntil)}，过期后请停止使用并重新获取。` : ''}使用前请确认它仍是组织认可的版本。`, '',
     '## 输入', '', p['inputs'], '', '## 步骤', '', p['steps'], '', '## 输出', '', p['outputs'], '',
     ...(d['input_schema'] ? ['## 输入格式', '', block(JSON.stringify(d['input_schema'], null, 2), 'json'), ''] : []), ...(d['output_schema'] ? ['## 输出格式', '', block(JSON.stringify(d['output_schema'], null, 2), 'json'), ''] : [])].join('\n')
   return { folder, content }

@@ -64,6 +64,16 @@ trusted pages (login, consent, confirm) ── browser session ── core/trust
 - A version with scope `callable` is found by everyone, with inputs and outputs only. `asset_access` keeps its steps
   with those who maintain, wrote or review it.
 - Whoever still has to judge a version is not told its author or the other opinions (`authorHidden` in `access.ts`).
+  That includes the submitter of the proposal and, where it would name the same person, the maintainer (`maintainerOf`).
+- Whether work with a version has to stop is `stopped()` in `capabilities/state.ts`, and whether one asset may be offered
+  for new work is `assets/caution.ts`. Every tool that offers, registers or hands out a version asks there. A failed review, a
+  veto or an open critical issue stops everything. Disputed reviews, and a stopped newer version, only keep new work away.
+- A new version of an asset is approved only after every approved failure known of its earlier versions was run again and
+  passed, whichever way it was made (`CONCERNS` and `regressionRefs` in `capabilities/state.ts`).
+- Going back to an earlier approved version is a person's decision, appended to `restorations`. It names the stopped newer
+  versions it was made about and says nothing about later ones.
+- Steps of a workflow with `reveal_after` are masked for ordinary members (`bodyFor` in `assets/common.ts`) until the
+  check is recorded for their use. Show no other member a workflow's `ordered_steps` without it.
 
 Migration numbers may have gaps. An existing migration is never edited: its digest is checked before every run.
 

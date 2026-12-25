@@ -1,12 +1,12 @@
 /** Approving one version so that members can find and read it. Says nothing about what is recommended. */
 import type { Confirm, Ctx } from '#core/types.ts'
 import { fail, notFound } from '#core/errors.ts'
-import { digestOf, formatRef } from '#core/util.ts'
+import { digestOf, formatRef, parseRef } from '#core/util.ts'
 import { assetVersion, type Node } from '#domain/access.ts'
 import { type Row } from '#core/db.ts'
 import { AUDIENCES, type Audience } from '#contracts/kinds.ts'
 import { authorsOf, lockGraph, nodeRef, parseNode, requireMaintainer } from './graph.ts'
-import { inspect, needsSecond, SECOND } from './state.ts'
+import { inspect, mayName, needsSecond, SECOND } from './state.ts'
 import { checkText } from './text.ts'
 
 export interface ApproveInput {
@@ -23,6 +23,17 @@ export function reviewDate(ctx: Ctx, at: string | undefined): Date | null {
 }
 const said = (ctx: Ctx, passes: { review_id: string }[]): Promise<Row[]> => ctx.tx.rows('SELECT reasons, sample_digest FROM reviews WHERE org_id=app_org() AND review_id=ANY($1) ORDER BY created_at, review_id', [passes.map((p) => p.review_id)])
 
+/** The newer approved versions that were stopped, when they keep this one from being recommended and nobody has gone back to it since. */
+const stoppedAfter = async (ctx: Ctx, n: Node): Promise<number[]> => (await ctx.tx.one(`SELECT array_agg(n.revision ORDER BY n.revision) AS past FROM asset_versions n WHERE n.org_id=app_org() AND n.asset_id=$1 AND n.revision>$2 AND n.status='suspended' AND n.verified_at IS NOT NULL
+  HAVING NOT EXISTS (SELECT 1 FROM restorations r WHERE r.org_id=app_org() AND r.asset_id=$1 AND r.revision=$2 AND r.past @> array_agg(n.revision))`, [n.id, n.revision]))?.['past'] ?? []
+/** What was said about going back when this version was proposed as a change. A version to go back to that this person may not see is not named. */
+async function wayBack(ctx: Ctx, n: Node): Promise<Record<string, string>> {
+  const s = await ctx.tx.one(`SELECT rollback_ref, content->'change' AS change FROM submissions WHERE org_id=app_org() AND asset_id=$1 AND result_revision=$2 AND status='accepted' AND purpose='change'`, [n.id, n.revision])
+  if (!s) return {}
+  const ref: string | null = s['rollback_ref'], named = ref && (!parseRef(ref) || (await mayName(ctx, [ref])).has(ref))
+  return { 预期变化: s['change']?.expected_change ?? '没有登记', 回退到: named ? ref : ref ? '你无权查看的版本' : '没有登记', 回退条件: s['change']?.rollback_when ?? '没有登记' }
+}
+
 /** Everything that must hold. Runs for the preview and again, under the lock, when it takes effect. */
 async function check(ctx: Ctx, i: ApproveInput) {
   checkText(i.reason, 'reason')
@@ -31,33 +42,46 @@ async function check(ctx: Ctx, i: ApproveInput) {
   const v = await assetVersion(ctx, node.id, node.revision, 'can_see')
   await requireMaintainer(ctx, 'asset', node.id)
   const until = reviewDate(ctx, i.revalidate_at), had = v['revalidate_at'] as Date | null, renewing = v['status'] === 'verified' && !!until
-  if (v['status'] !== 'candidate' && !renewing) return fail('PRECONDITION', '只能批准候选版本。', { version_status: v['status'] })
+  const past = v['status'] === 'verified' && !until && v.access.newer_stopped ? await stoppedAfter(ctx, node) : [], restoring = past.length > 0
+  if (v['status'] !== 'candidate' && !renewing && !restoring) return fail('PRECONDITION', '只能批准候选版本。', { version_status: v['status'] })
   if ((await authorsOf(ctx.tx, [node])).has(ctx.user.id)) return fail('FORBIDDEN', '你参与了这个版本，不能自己批准。请联系组织所有者或其他维护人。')
+  if (restoring) {
+    // It passed before, so nothing is asked for again, but nothing may stand against it now.
+    const { blockers, notices } = await inspect(ctx, node, { promoting: true })
+    if (blockers.length) return fail('NOT_READY', '还不能恢复。', { reasons: blockers.map(({ code, text }) => ({ code, text })) })
+    if (!v.access.can_read) return notFound()
+    return { node, v, until, had, renewing, past, passes: [], notices, basis: digestOf([had, past]) }
+  }
   // A first date, or an earlier one, only asks for a look sooner. A later one needs somebody who looked since the version was last accepted.
   const checked = renewing && (await ctx.tx.one('SELECT max(at) AS at FROM revalidations WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 AND cardinality(reviews)>0', [node.id, node.revision]))!['at'] || v['verified_at']
-  if (renewing && (!had || until! < had && had > ctx.now)) return { node, v, until, had, renewing, passes: [], notices: [], basis: digestOf([had]) }
+  if (renewing && (!had || until! < had && had > ctx.now)) return { node, v, until, had, renewing, past, passes: [], notices: [], basis: digestOf([had]) }
   const { blockers, block, candidates, passes, notices } = await inspect(ctx, node, { promoting: true, accepting: true, redating: !!until }), found = passes((o) => !renewing || !checked || o.created_at > checked)
   if (candidates.some((n) => nodeRef(n) !== nodeRef(node))) block('unavailable', 'part_not_approved', '它依赖的资料还没有批准，请先处理那些资料。')
   if (!found.length) block('unverified', 'no_independent_pass', renewing ? '上次批准以后，还没有新的独立真人复验通过。' : '还没有独立真人复验通过。')
   if (needsSecond(found)) block(...SECOND)
   if (blockers.length) return fail('NOT_READY', '还不能批准。', { reasons: blockers.map(({ code, text }) => ({ code, text })) })
   if (!v.access.can_read) return notFound()
-  return { node, v, until, had, renewing, passes: found, notices, basis: digestOf([had, ...found.map((p) => p.review_id).sort()]) }
+  return { node, v, until, had, renewing, past, passes: found, notices, basis: digestOf([had, ...found.map((p) => p.review_id).sort()]) }
 }
 
 export async function previewApproval(ctx: Ctx, i: ApproveInput): Promise<Confirm> {
-  const { node, v, until, had, renewing, passes, notices, basis } = await check(ctx, i)
+  const { node, v, until, had, renewing, past, passes, notices, basis } = await check(ctx, i), known = await mayName(ctx, past.map((r) => formatRef(node.id, r)))
   i.basis = basis
-  return { preview: { 版本: formatRef(node.id, node.revision), 标题: v['title'], 作者: v['author_alias'], 可见范围: AUDIENCES[v['scope'] as Audience], 内容: v['payload'], 补充信息: v['details'] ?? null,
-    独立复验: (await said(ctx, passes)).map((r) => ({ 样本: r['sample_digest'], 理由: r['reasons'] })), 复验日期: (until ?? had)?.toISOString() ?? '没有设置', ...(renewing ? { 原复验日期: had?.toISOString() ?? '没有设置' } : {}), 理由: i.reason, ...(notices.length ? { 注意: notices } : {}), 说明: renewing ? '只更改复验日期。内容、可见范围和推荐都不变。' : '批准后，可见范围内的同事能搜索和查看。不会改变任何推荐。' } }
+  return { preview: { 版本: formatRef(node.id, node.revision), 标题: v['title'], 作者: v['author_alias'], 可见范围: AUDIENCES[v['scope'] as Audience], 内容: v['payload'], 补充信息: v['details'] ?? null, ...await wayBack(ctx, node), ...(past.length ? { 已停用的新版本: [...known] } : {}),
+    独立复验: (await said(ctx, passes)).map((r) => ({ 样本: r['sample_digest'], 理由: r['reasons'] })), 复验日期: (until ?? had)?.toISOString() ?? '没有设置', ...(renewing ? { 原复验日期: had?.toISOString() ?? '没有设置' } : {}), 理由: i.reason, ...(notices.length ? { 注意: notices } : {}), 说明: renewing ? '只更改复验日期。内容、可见范围和推荐都不变。' : past.length ? '确认后，这个旧版本重新可以推荐。已停用的新版本不会恢复，内容和可见范围都不变。' : v['scope'] === 'callable' ? '批准后，全员可以找到它的标题、输入和输出要求，步骤仍只给维护人和审核人。目前没有获准的远端能力，所以还不能使用。' : '批准后，可见范围内的同事能搜索和查看。不会改变任何推荐。' } }
 }
 
 export async function approveVersion(ctx: Ctx, i: ApproveInput) {
   await lockGraph(ctx)
   await ctx.tx.one('SELECT 1 FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 FOR UPDATE', [parseNode(i.ref, 'asset').id, parseNode(i.ref, 'asset').revision])
-  const { node, until, had, renewing, passes, basis } = await check(ctx, i), ref = formatRef(node.id, node.revision)
+  const { node, v, until, had, renewing, past, passes, basis } = await check(ctx, i), ref = formatRef(node.id, node.revision)
   if (i.basis !== basis) return fail('CONFIRMATION_REQUIRED', '你确认之后，复验意见有变化。请重新查看并确认。')
   const at = (until ?? had)?.toISOString() ?? null
+  if (past.length) {
+    await ctx.tx.run('INSERT INTO restorations(org_id,asset_id,revision,past,reason,actor) VALUES (app_org(),$1,$2,$3,$4,$5)', [node.id, node.revision, past, i.reason, ctx.user.id])
+    await ctx.audit('version.restored', ref, { past })
+    return { ref, status: 'verified', revalidate_at: at, message: '已恢复这个旧版本，它重新可以推荐。已停用的新版本仍然停用。' }
+  }
   if (renewing) {
     await ctx.tx.run('UPDATE asset_versions SET revalidate_at=$3 WHERE org_id=app_org() AND asset_id=$1 AND revision=$2', [node.id, node.revision, until])
     await ctx.tx.run('INSERT INTO revalidations(org_id,asset_id,revision,previous_at,revalidate_at,reviews,reason,actor) VALUES (app_org(),$1,$2,$3,$4,$5,$6,$7)', [node.id, node.revision, had, until, passes.map((p) => p.review_id), i.reason, ctx.user.id])
@@ -67,5 +91,5 @@ export async function approveVersion(ctx: Ctx, i: ApproveInput) {
   }
   await ctx.tx.run(`UPDATE asset_versions SET status='verified', verified_at=now(), revalidate_at=$3 WHERE org_id=app_org() AND asset_id=$1 AND revision=$2`, [node.id, node.revision, until ?? had])
   await ctx.audit('version.approved', ref, { reviews: passes.map((p) => p.review_id) })
-  return { ref, status: 'verified', revalidate_at: at, message: '已批准。可见范围内的同事现在能搜索和查看，推荐没有变化。' }
+  return { ref, status: 'verified', revalidate_at: at, message: v['scope'] === 'callable' ? '已批准。全员现在能找到它，步骤仍只给维护人和审核人。推荐没有变化。' : '已批准。可见范围内的同事现在能搜索和查看，推荐没有变化。' }
 }

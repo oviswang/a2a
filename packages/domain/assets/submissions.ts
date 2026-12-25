@@ -4,10 +4,10 @@ import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { formatRef, newId, parseRef } from '#core/util.ts'
 import { restsOn, type Kind } from '#contracts/kinds.ts'
-import { isKeeper, maintains, type Node } from '../access.ts'
+import { authorHidden, isKeeper, maintains, type Node } from '../access.ts'
 import { addLink, ifVisible, lockGraph, visibleNode } from '../capabilities/graph.ts'
 import { refuseUnsafe } from './checks.ts'
-import { activeLicense, bodyOf, holdMembers, input, latestVisible, readCursor, refOf, text, writeCursor, type Obj } from './common.ts'
+import { activeLicense, bodyFor, holdMembers, input, latestVisible, readCursor, refOf, text, writeCursor, type Obj } from './common.ts'
 import { contradicting, openConflictIssues } from './conflicts.ts'
 import { differences } from './find.ts'
 import { FREE_CHOICE, KIND, OWN_WORK, affectedFailures, passOn, readiness, versionDigest, type Content, type Held } from './share.ts'
@@ -27,11 +27,13 @@ const VISIBLE = `s.org_id=app_org() AND ($3 OR s.audience='org') AND (s.submitte
   OR EXISTS (SELECT 1 FROM assets a WHERE a.org_id=s.org_id AND a.asset_id=s.asset_id AND a.maintainer_id=$1 AND s.base_revision>0)
   OR (NOT ${REVIEWER} AND (${OWN_WORK} OR ${BASE('can_see')})))))`
 export const who = (ctx: Ctx): unknown[] => [ctx.user.id, isKeeper(ctx), ctx.org.trusted, ctx.now]
+/** Accepted as a version that the caller still has to judge, so its author stays unnamed here too. */
+const BLIND = `EXISTS (SELECT 1 FROM asset_access($1,$3,$4) a JOIN asset_versions v ON v.org_id=s.org_id AND v.asset_id=a.asset_id AND v.revision=a.revision WHERE a.asset_id=s.asset_id AND a.revision=s.result_revision AND ${authorHidden('$1')}) AS blind`
 async function load(ctx: Ctx, id: string, lock = false): Promise<Row> {
-  return (await ctx.tx.one(`SELECT s.*, m.alias AS submitter, s.reviewer_id=$1 AND ${REVIEWER} AS designated FROM submissions s JOIN memberships m ON m.org_id=s.org_id AND m.user_id=s.submitter_id WHERE ${VISIBLE} AND s.submission_id=$5 ${lock ? 'FOR UPDATE OF s' : ''}`, [...who(ctx), id])) ?? notFound()
+  return (await ctx.tx.one(`SELECT s.*, m.alias AS submitter, ${BLIND}, s.reviewer_id=$1 AND ${REVIEWER} AS designated FROM submissions s JOIN memberships m ON m.org_id=s.org_id AND m.user_id=s.submitter_id WHERE ${VISIBLE} AND s.submission_id=$5 ${lock ? 'FOR UPDATE OF s' : ''}`, [...who(ctx), id])) ?? notFound()
 }
 const head = (s: Row) => ({
-  submission_id: s['submission_id'], purpose: s['purpose'], kind: s['kind'], title: s['content']?.title ?? null, asset_id: s['asset_id'], base_revision: s['base_revision'], submitter: s['submitter'], audience: s['audience'],
+  submission_id: s['submission_id'], purpose: s['purpose'], kind: s['kind'], title: s['content']?.title ?? null, asset_id: s['asset_id'], base_revision: s['base_revision'], submitter: s['blind'] ? null : s['submitter'], audience: s['audience'],
   status: s['status'], version: s['version'], flags: s['flags'], submitted_at: s['submitted_at'], result_ref: s['result_revision'] ? formatRef(s['asset_id'], s['result_revision']) : null,
 })
 
@@ -44,7 +46,7 @@ const list = defineOp<{ status?: string; waiting_for_me?: boolean; cursor?: stri
   input: input({ status: { enum: STATUS }, waiting_for_me: { type: 'boolean' }, cursor: text(2000), limit: { type: 'integer', minimum: 1, maximum: 50 } }),
   handler: async (ctx, { cursor, limit = 20, ...query }) => {
     const at = readCursor(ctx, ['submissions', query], cursor, 2)
-    const rows = await ctx.tx.rows(`SELECT s.*, m.alias AS submitter, s.submitted_at::text AS at_text FROM submissions s JOIN memberships m ON m.org_id=s.org_id AND m.user_id=s.submitter_id
+    const rows = await ctx.tx.rows(`SELECT s.*, m.alias AS submitter, ${BLIND}, s.submitted_at::text AS at_text FROM submissions s JOIN memberships m ON m.org_id=s.org_id AND m.user_id=s.submitter_id
       WHERE ${query.waiting_for_me ? WAITING : VISIBLE} AND ($5::text IS NULL OR s.status=$5) AND ($6::timestamptz IS NULL OR (s.submitted_at,s.submission_id)<($6,$7)) ORDER BY s.submitted_at DESC, s.submission_id DESC LIMIT $8`, [...who(ctx), query.status ?? null, ...(at ?? [null, null]), limit + 1])
     const page = rows.slice(0, limit), last = page.at(-1)
     return { items: page.map(head), ...(rows.length > limit && last ? { next_cursor: writeCursor(ctx, ['submissions', query], [last['at_text'], last['submission_id']]) } : {}) }
@@ -60,10 +62,10 @@ const get = defineOp<{ submission_id: string }, unknown>({
     const more: Obj = {}
     if (c?.payload) {
       const base = s['base_revision'] ? await latestVisible(ctx, s['asset_id']) : undefined
-      more['diff'] = differences(base ? { title: base['title'], ...bodyOf(base), applicability: base['applicability'] } : null, { title: c.title, payload: c.payload, details: c.details, applicability: c.applicability })
+      more['diff'] = differences(base ? { title: base['title'], ...bodyFor(ctx, base), applicability: base['applicability'] } : null, { title: c.title, payload: c.payload, details: c.details, applicability: c.applicability })
       more['compared_with'] = base ? refOf(base) : null
       more['not_ready'] = (await readiness(ctx, { kind: s['kind'], content: c })).problems
-      if (s['purpose'] === 'change') more['missing_regression_refs'] = (await affectedFailures(ctx, formatRef(s['asset_id'], s['base_revision']))).filter((r) => !s['regression_refs'].includes(r))
+      if (s['base_revision']) more['missing_regression_refs'] = (await affectedFailures(ctx, formatRef(s['asset_id'], s['base_revision']))).filter((r) => !s['regression_refs'].includes(r))
       if (s['kind'] === 'knowledge') more['contradicts'] = await contradicting(ctx, { asset_id: s['asset_id'], ...c })
     }
     return { ...head(s), content: c, license_id: s['license_id'], export_allowed: s['export_allowed'], digest: s['digest'], source_ref: s['source_ref'], regression_refs: s['regression_refs'], rollback_ref: s['rollback_ref'], reason: s['reason'], corrected_kind: s['corrected_kind'], ...more }

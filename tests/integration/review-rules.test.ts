@@ -209,7 +209,7 @@ test('every kind can get a date for its next review; when it has come, only a ne
   const c = await mei.call('approve_version', { ...ask, revalidate_at: JUNE }); assert.equal(c.preview['复验日期'], JUNE)
   await mei.approve(c.intent_id); assert.equal((await mei.call('approve_version', {}, { intentId: c.intent_id })).revalidate_at, JUNE)
   const card = (await (await s('zhou')).call('suggest_assets', { task_kind: TASK, explicit: true })).cards.find((x: any) => x.ref === ref)
-  assert(card.limits.includes(`复验日期 ${JUNE}`), JSON.stringify(card.limits))
+  assert(card.limits.includes('复验日期 2027-06-01 08:00（北京时间）'), JSON.stringify(card.limits))
   // Approved long ago without a date: a first or an earlier one needs no new evidence, and changes nothing else.
   const [before] = await w.sql(`SELECT status, verified_at, digest FROM asset_versions WHERE org_id='studio' AND asset_id='knowledge'`)
   assert.match((await mei.confirmed('approve_version', { ref: 'knowledge@1', reason: '每季核对', revalidate_at: JULY })).message, /复验日期/)
@@ -245,7 +245,7 @@ test('a recommendation has its own date in each environment, and is renewed only
   await rejects(mei.call('set_default', change({ action: 'suspend', to_revision: undefined, expected_generation: 1, revalidate_at: JULY })), 'INVALID')
   assert.deepEqual([(await look(mei)).revalidate_at?.toISOString(), (await look(mei, { env_id: 'env-b' })).revalidate_at], [JUNE, null])
   const zhou0 = await s('zhou'), card = (await zhou0.call('suggest_assets', { task_kind: TASK, env_id: 'env-a', explicit: true })).cards.find((x: any) => x.ref === 'skill@2')
-  assert(card.limits.includes(`复验日期 ${JUNE}`))
+  assert(card.limits.includes('复验日期 2027-06-01 08:00（北京时间）'))
   assert.deepEqual(await refused(mei, 'set_default', change({ expected_generation: 1, revalidate_at: JULY })), ['new_review_needed'])
   w.clock = new Date(JUNE)
   const [zhou, keeper, judge] = [await s('zhou'), await s('mei'), await s('kim')]

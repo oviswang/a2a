@@ -200,3 +200,32 @@ test('030 leaves automatic lookup off for every connection and organization that
   await migrate(url, 'down', later); assert.deepEqual(await state(), before); assert.equal((await query(url, `SELECT id FROM find_connection_by_grant('g2')`))[0].id, 'c-local')
   await migrate(url, 'up'); assert.deepEqual(await query(url, 'SELECT DISTINCT auto_lookup_at FROM connections'), [{ auto_lookup_at: null }], 'nobody agreed again')
 })
+
+test('before an upgrade from 022 the operator can list what will be stopped by the rules on purposes and start dates, and exactly that is', async () => {
+  const url = await backup(), later = (await query(url, 'SELECT name FROM schema_migrations')).filter((r) => r.name >= '023').length
+  await migrate(url, 'down', later)
+  const put = (id: string, kind: 'skill' | 'knowledge' | 'resource', payload = {}, details = {}) => query(url, `INSERT INTO assets(org_id,asset_id,kind,maintainer_id) VALUES ('studio','${id}','${kind}','user_mei');
+    INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,applicability,status,verified_at) VALUES ('studio','${id}',1,'${kind}','${id}','user_lin','lin','org','r','studio-internal-demo','${JSON.stringify({ ...complete[kind].payload, ...payload })}','d-${id}','{}','verified','2026-12-01');
+    INSERT INTO asset_details(org_id,asset_id,revision,details) VALUES ('studio','${id}',1,'${JSON.stringify({ ...complete[kind].details, ...details })}')`)
+  const needs = (type: string, src: string, dst: string) => query(url, `INSERT INTO links(org_id,link_id,src_type,src_id,src_rev,dst_type,dst_id,dst_rev,relation,requirement,basis,created_by) VALUES ('studio','${src}-${dst}','${type}','${src}',1,'asset','${dst}',1,'depends_on','required','x','user_mei')`)
+  await put('voice', 'resource'); await put('free', 'resource', {}, { allowed_uses: ['internal_production', 'internal_review'] }); await put('rule', 'knowledge', { valid_from: '2099-06-01' }); await put('current', 'knowledge')
+  for (const id of ['dub', 'plan', 'plain']) await put(id, 'skill'); await needs('asset', 'dub', 'voice'); await needs('asset', 'plan', 'rule'); await needs('asset', 'plain', 'free'); await needs('capability', 'subtitle-check', 'dub')
+  const sql = /```sql\n(WITH RECURSIVE hit[^`]*)```/.exec(readFileSync(new URL('../../docs/deploy.md', import.meta.url), 'utf8'))![1]!
+  assert.deepEqual((await query(url, sql)).map((r) => [r.type, r.version, r.because, r.reason]), [['asset', 'plan@1', 'rule@1', '从 2099-06-01 起才能使用'], ['asset', 'rule@1', 'rule@1', '从 2099-06-01 起才能使用'],
+    ['asset', 'dub@1', 'voice@1', '不能再用于 internal_production'], ['asset', 'voice@1', 'voice@1', '不能再用于 internal_production'], ['capability', 'subtitle-check@1', 'voice@1', '不能再用于 internal_production']])
+  await migrate(url, 'up'); const db = new Db(url, 4), w = new World(url, db)
+  try {
+    const zhou = await w.session('zhou', 'codex', 'studio'), refused: string[] = []
+    for (const id of ['voice', 'free', 'rule', 'current', 'dub', 'plan', 'plain']) await zhou.call('report_use', { ref: `asset:${id}@1`, purpose: 'internal_production', task_alias: 'x' }).catch(() => refused.push(id))
+    assert.deepEqual(refused, ['voice', 'rule', 'dub', 'plan'])
+  } finally { await w.close() }
+})
+
+test('028 applies to a database in use, closes its table to other organizations, and comes off again', async () => {
+  const url = await backup(), later = (await query(url, 'SELECT name FROM schema_migrations')).filter((r) => r.name >= '028').length
+  await migrate(url, 'down', later); const before = await readState(url); await migrate(url, 'up'); assert.deepEqual(await readState(url), before)
+  assert.deepEqual(await query(url, `SELECT relrowsecurity AND relforcerowsecurity AS closed FROM pg_class WHERE relname='restorations'`), [{ closed: true }])
+  await query(url, `INSERT INTO restorations(org_id,asset_id,revision,past,reason,actor) VALUES ('studio','skill',1,'{2}','x','user_mei')`)
+  const db = new Db(url, 2); try { for (const [org, n] of [['studio', 1], ['guild', 0]] as const) assert.equal((await db.tx({ user: 'user_mei', org }, (tx) => tx.one('SELECT count(*)::int AS n FROM restorations')))!['n'], n) } finally { await db.close() }
+  await migrate(url, 'down', later); assert.deepEqual(await readState(url), before); await migrate(url, 'up')
+})

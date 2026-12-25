@@ -77,10 +77,11 @@ test('[D03] exceptions come back as written, and a step that waits for a check i
 })
 
 test('[D05] a success counts only with an independent pass of that method in that environment, or an accepted delivery', async () => {
-  const { w, lin, mei } = await studio()
+  const { w, lin, mei, zhou } = await studio()
   const review = (id: string, o: Obj = {}) => { const r = { env: 'env-1', target: 'skill', rev: 1, kind: 'human', independent: true, verdict: 'pass', hard: false, sample: id, ...o }; return w.sql(`INSERT INTO reviews(org_id,review_id,env_id,target_type,target_id,target_rev,sample_digest,rubric_ref,reviewer_id,reviewer_kind,independent,verdict,hard_failure,reasons) VALUES ('studio',$1,$2,$3,$4,$5,$6,'judgment@1','user_zhou',$7,$8,$9,$10,'x')`,
     [id, r.env, r.target === 'subtitle-check' ? 'capability' : 'asset', r.target, r.rev, r.sample, r.kind, r.independent, r.verdict, r.hard]) }
   await w.sql(`INSERT INTO environments(org_id,env_id,provider,model,client,confidence,fingerprint,reported_by) VALUES ('studio','env-2','p','m','codex','reported','f2','user_zhou')`)
+  for (const id of ['d-07', 'd-08']) await zhou.call('report_use', { ref: 'asset:skill@1', purpose: 'internal_production', task_alias: '第七集', env_id: 'env-1', delivery: delivery(id) })       // a receipt proves only what was used for it
   const at = async (result_ref: string, more: Obj = {}) => level(mei, (await take(lin, mei, share('success', { title: `案例 ${result_ref}`, ...details('success', { result_ref }), ...more })))['ref'])
   assert.notEqual(await at('rev-1'), 'unverified')
   await review('part', { target: 'subtitle-check', rev: 1 }); assert.notEqual(await at('part'), 'unverified', 'a review of the capability that contains the method')

@@ -24,6 +24,12 @@ export async function readable(ctx: Ctx, ref: string, listed = false): Promise<V
 
 /** Everything a person could be told the version's body is, in one place, so costs and digests agree. */
 export const bodyOf = (v: Row): Obj => ({ payload: v['payload'], details: v['details'] ?? null })
+/** What stands in place of a step that is only shown once an earlier check is confirmed. */
+export const LATER = '稍后可见'
+/** Whether this reader is among those such steps are kept from. Whoever wrote or judges the workflow has to see all of it. */
+export const holdsBack = (ctx: Ctx, v: Version): boolean => v['kind'] === 'workflow' && !v.access.can_review && v['author_id'] !== ctx.user.id && !!v['details']?.ordered_steps?.some((s: Obj) => s['reveal_after'])
+/** bodyOf() for this reader. */
+export const bodyFor = (ctx: Ctx, v: Version): Obj => (!holdsBack(ctx, v) ? bodyOf(v) : { payload: v['payload'], details: { ...v['details'], ordered_steps: v['details'].ordered_steps.map((s: Obj) => (s['reveal_after'] ? { ...s, action: LATER } : s)) } })
 /** All that a method which may only be called shows to people who may not read it: what goes in and what comes out. */
 export const contractOf = (v: { payload: Obj; details?: Obj | null }): Obj => {
   const only = (o: Obj | null | undefined, ...keys: string[]) => Object.fromEntries(keys.flatMap((k) => (o?.[k] === undefined ? [] : [[k, o[k]]])))
