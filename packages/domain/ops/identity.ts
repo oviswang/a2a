@@ -6,9 +6,9 @@ import { withOrg } from '#core/execute.ts'
 import { defineOp } from '#core/types.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
 import { refuseWhenPaused, refuseWhenStopped, writesStopped } from '#core/stop.ts'
-import { digestOf, formatRef, manageUrl, newId, plainName, safeEqual, sameName, serviceUrl, sha256, tail } from '#core/util.ts'
+import { digestOf, formatRef, isCompanion, manageUrl, newId, plainName, safeEqual, sameName, serviceUrl, sha256, tail } from '#core/util.ts'
 import { accessParams, rightsNarrowed } from '#domain/access.ts'
-import { attention } from '#domain/attention.ts'
+import { newsInPassing, newsOnOpening } from '#domain/attention.ts'
 
 const s256 = (s: string): string => createHash('sha256').update(s).digest('base64url')
 /** What the local adapter sends to select_org. It keeps the verifier to itself until redeem_context. */
@@ -99,6 +99,9 @@ const fixedOrg = async (ctx: Ctx): Promise<{ org_id: string; name: string } | nu
 /** What a client may look up by itself, as clients are told: agreed for the connection, and allowed by the organization in use. */
 const lookup = (agreedAt: Date | null, allowed: boolean | null | undefined) => ({ agreed: !!agreedAt, agreed_at: agreedAt, allowed_by_org: allowed ?? null })
 
+/** A Companion asks who it is by itself, whenever it connects, and nobody hears the answer. What waits is told when it opens the organization, and with lookups. */
+const byCompanion = async (ctx: Ctx): Promise<boolean> => isCompanion(ctx.connection.mode, (await ctx.tx.one(`SELECT r.payload->>'client_name' AS name FROM connections c JOIN oauth_store r ON r.model='Client' AND r.id=c.client_id WHERE c.id=$1`, [ctx.connection.id]))?.['name'])
+
 // ── The person ──────────────────────────────────────────────────────────────────────────────
 
 const whoami = defineOp({
@@ -111,6 +114,7 @@ const whoami = defineOp({
       user_id: ctx.user.id, alias: ctx.user.alias, email: ctx.user.email,
       connection: { connection_id: ctx.connection.id, client: ctx.connection.clientKind, org_binding: ctx.connection.mode === 'single_org' ? 'fixed' : 'per_session', fixed_org: fixed, automatic_lookup: lookup(ctx.connection.autoLookupAt, org ? org['auto_suggest'] : null) },
       session_org: ctx.session ? { org_id: ctx.session.orgId, name: ctx.session.orgName } : null, manage_url: manageUrl(ctx.env), ...(org ? { note: '连接好了。照常工作就行。' } : {}),
+      ...(fixed && !await byCompanion(ctx) ? await insideOwn(ctx, fixed.org_id, false, async (c) => (await shut(c) ? {} : newsInPassing(c))) : {}),
     }
   },
 })
@@ -411,11 +415,7 @@ export async function insideOwn<T>(ctx: Ctx, orgId: string, trusted: boolean, fn
 /** Closed to everyone but owners for now, so nothing of it may be shown to anybody else. */
 export const shut = async (c: Ctx): Promise<boolean> => !c.org.permissions.has('owner') && (await c.tx.one('SELECT access_paused FROM orgs WHERE id=$1', [c.org.id]))!['access_paused']
 
-/**
- * How many others here may take a proposal or approve: active maintainers and owners besides the caller. None means that the caller's own work waits
- * for somebody who does not exist yet. A number only, so it names nobody.
- */
-export const otherKeepers = async (c: Ctx): Promise<number> => (await c.tx.one(`SELECT count(*)::int AS n FROM memberships WHERE org_id=$1 AND user_id<>$2 AND status='active' AND permissions && '{maintainer,owner}'`, [c.org.id, c.user.id]))!['n']
+export { otherKeepers } from '#domain/access.ts'
 
 /** Versions this person submitted and may still download: the ones they can no longer fetch once they have left. */
 const ownCopies = async (c: Ctx): Promise<{ ref: string; title: string }[]> => await shut(c) ? [] : (await c.tx.rows(`SELECT v.asset_id, v.revision, v.title FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision
@@ -563,7 +563,7 @@ const cancelClosure = defineOp({
 // ── Binding one session to one organization ─────────────────────────────────────────────────
 
 /** Told once, when a session with the organization opens: used versions that are now stopped, and what waits for this person. */
-const newsOf = (ctx: Ctx, orgId: string, trusted: boolean) => insideOwn(ctx, orgId, trusted, async (c) => (await shut(c) ? undefined : attention(c)))
+const newsOf = (ctx: Ctx, orgId: string, trusted: boolean) => insideOwn(ctx, orgId, trusted, async (c) => (await shut(c) ? {} : newsOnOpening(c)))
 const selectOrg = defineOp<{ org_id: string; challenge?: string }, unknown>({
   name: 'select_org', title: '为本次会话选择组织', scope: 'user', write: true,
   input: object({
@@ -577,8 +577,7 @@ const selectOrg = defineOp<{ org_id: string; challenge?: string }, unknown>({
       const reconnect = '请本人在这个客户端重新连接 A2A.FUN，并在授权页面上选择组织。'
       if (!fixed) return fail('ORG_NOT_SELECTED', (await ctx.tx.one('SELECT bound_org FROM connections WHERE id=$1', [ctx.connection.id]))!['bound_org'] ? `你已不在这个连接固定的组织里，这个连接不能再用。${reconnect}` : `这个连接授权时没有选择组织，以后也不能在会话中选择。${reconnect}`)
       if (fixed.org_id !== org_id) return fail('NEW_SESSION_REQUIRED', '这个连接授权时已固定一个组织，不能在会话中更换。要使用其他组织，请重新授权一个连接。')
-      const news = await newsOf(ctx, org_id, false)
-      return { status: 'already_bound', org_id, org_name: fixed.name, ...(news ? { attention: news } : {}) }
+      return { status: 'already_bound', org_id, org_name: fixed.name, ...await newsOf(ctx, org_id, false) }
     }
     if (!challenge) return fail('UNTRUSTED_SESSION', '当前客户端不能安全地选择组织。请使用 A2A Companion，或授权一个只绑定单个组织的连接。')
     const org = await ownOrg(ctx, org_id)
@@ -617,8 +616,7 @@ const redeemContext = defineOp<{ binding_id: string; verifier: string }, unknown
     await ctx.tx.run(`UPDATE context_intents SET status='redeemed' WHERE id=$1`, [binding_id])
     await ctx.tx.run(`INSERT INTO contexts(id,token_hash,connection_id,user_id,org_id,connection_epoch,membership_epoch,channel,expires_at) VALUES ($1,$2,$3,$4,$5,$6,$7,'adapter',$8)`,
       [newId('ctx'), sha256(contextTokenFor(binding_id, verifier)), ctx.connection.id, ctx.user.id, b['org_id'], ctx.connection.epoch, org['epoch'], expires])
-    const news = await newsOf(ctx, b['org_id'], true)
-    return { org_id: b['org_id'], org_name: org['name'], expires_at: expires, ...(news ? { attention: news } : {}) }
+    return { org_id: b['org_id'], org_name: org['name'], expires_at: expires, ...await newsOf(ctx, b['org_id'], true) }
   },
 })
 

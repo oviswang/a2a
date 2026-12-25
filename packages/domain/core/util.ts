@@ -43,3 +43,9 @@ export const sameName = (a: string, b: string): boolean => { const n = (s: strin
 export const tail = (id: string): string => `…${id.slice(-6)}`
 /** A name on one line and in reading order: somebody else decides on it, so nothing in it may be invisible or change what stands next to it. */
 export const plainName = (s: string): string => s.replace(/[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/gu, '').replace(/\s+/g, ' ').trim()
+/**
+ * Installed Companions send nothing that says so but the name they registered under (packages/companion-core/src/oauth.mjs). Any client may
+ * take it: that brings a longer list and another order of choices on the consent page, and no rights.
+ */
+export const COMPANION_NAME = /^A2A Companion(?: \([^()]+\))?$/
+export const isCompanion = (mode: string, clientName: string | null | undefined): boolean => mode === 'session' || COMPANION_NAME.test(clientName ?? '')

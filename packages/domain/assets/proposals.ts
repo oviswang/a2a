@@ -1,0 +1,28 @@
+/** Who sees a proposal, and whom it waits for, as SQL on a submission `s`. Apart from the operations, so that the notices can use it as well. */
+import type { Ctx } from '#core/types.ts'
+import { isKeeper } from '../access.ts'
+
+/** SQL on a submission `s`: nobody but its submitter wrote a revision it builds on that is not open to everyone. */
+export const OWN_WORK = `NOT EXISTS (SELECT 1 FROM asset_versions o WHERE o.org_id=s.org_id AND o.asset_id=s.asset_id AND o.revision<=s.base_revision AND o.scope<>'org' AND o.author_id<>s.submitter_id)`
+/** SQL on a submission `s`: its submitter may choose who gets it, being the asset's maintainer, an owner, or the author of everything restricted in it. */
+export const FREE_CHOICE = `(${OWN_WORK} OR EXISTS (SELECT 1 FROM asset_versions b WHERE b.org_id=s.org_id AND b.asset_id=s.asset_id AND b.revision=s.base_revision AND b.scope='org')
+  OR EXISTS (SELECT 1 FROM memberships m JOIN assets a ON a.org_id=m.org_id AND a.asset_id=s.asset_id WHERE m.org_id=s.org_id AND m.user_id=s.submitter_id AND m.status='active'
+    AND ('owner'=ANY(m.permissions) OR ('maintainer'=ANY(m.permissions) AND a.maintainer_id=m.user_id))))`
+
+/** The designated reviewer still has the membership they were named under. Someone who left and came back does not. */
+export const REVIEWER = `EXISTS (SELECT 1 FROM memberships r WHERE r.org_id=s.org_id AND r.user_id=s.reviewer_id AND r.status='active' AND r.joined_at=(s.member_since->>r.user_id)::timestamptz)`
+/** The caller's own access to the revision a proposal builds on. */
+const BASE = (right: 'can_see' | 'can_review') => `(s.asset_id,s.base_revision) IN (SELECT asset_id, revision FROM asset_access($1,$3,$4) WHERE ${right})`
+/**
+ * Submitter; the designated reviewer, who must still be allowed to review somebody else's restricted
+ * revision it rests on; and maintainers. A restricted proposal, and one that would open a restricted
+ * revision to everyone though its submitter may no longer decide that, shows only to the maintainer
+ * of that asset, and, when no reviewer is left, to the others unless it rests on somebody else's
+ * restricted revision that they cannot see. Restricted ones never show in untrusted sessions.
+ */
+export const VISIBLE = `s.org_id=app_org() AND ($3 OR s.audience='org') AND (s.submitter_id=$1 OR (s.reviewer_id=$1 AND ${REVIEWER} AND (${FREE_CHOICE} OR ${BASE('can_review')})) OR ($2 AND ((s.audience<>'restricted' AND ${FREE_CHOICE})
+  OR EXISTS (SELECT 1 FROM assets a WHERE a.org_id=s.org_id AND a.asset_id=s.asset_id AND a.maintainer_id=$1 AND s.base_revision>0)
+  OR (NOT ${REVIEWER} AND (${OWN_WORK} OR ${BASE('can_see')})))))`
+export const who = (ctx: Ctx): unknown[] => [ctx.user.id, isKeeper(ctx), ctx.org.trusted, ctx.now]
+/** A submitted proposal of somebody else that this person is expected to decide: named as its reviewer, maintaining its asset, or a new one that names nobody. Takes who(ctx) as $1-$4. */
+export const WAITING = `${VISIBLE} AND s.status='submitted' AND s.submitter_id<>$1 AND ((s.reviewer_id=$1 AND ${REVIEWER}) OR EXISTS (SELECT 1 FROM assets a WHERE a.org_id=s.org_id AND a.asset_id=s.asset_id AND a.maintainer_id=$1 AND s.base_revision>0) OR ($2 AND s.base_revision=0 AND NOT ${REVIEWER}))`
