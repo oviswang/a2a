@@ -67,6 +67,11 @@ test("a person's own words are never changed, not even where they read like ours
   const kept = Object.freeze({ message: '记录已存在。', limits: Object.freeze(['记录已存在。']) }); assert.deepEqual(answer(kept), { message: 'The record already exists.', limits: ['The record already exists.'] }); assert.equal(kept.message, '记录已存在。')
 })
 
+test('a long text of a person does not keep the service busy', () => {
+  assert.ok(Math.max(...Object.keys(MESSAGES).map((zh) => zh.split(/(?<=。)(?=[^])/).length)) <= 4, 'answers.ts tries five sentences together')
+  for (const long of ['记录已存在。'.repeat(1300), 'a，'.repeat(4000), '”，“'.repeat(2700), '，；。\n：（）'.repeat(1100)]) { const t = performance.now(); tell(long); assert.ok(performance.now() - t < 2000, long.slice(0, 8)) }
+})
+
 test('codes and details of a refusal stay, and one without English of its own says what its code means', () => {
   assert.deepEqual(refused('CONFLICT', '记录已存在。', { missing: 'person', page: 'https://a2a.test/do' }), { message: 'The record already exists.', details: { missing: 'person', page: 'https://a2a.test/do' } })
   assert.match(refused('CONFLICT', '还没有英文的新句子').message, /^[A-Z][^\p{Script=Han}]+\. 还没有英文的新句子$/u)

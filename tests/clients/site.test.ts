@@ -186,7 +186,9 @@ test('an invitation needs no sentence to type, and its page can be passed on', o
   const dialog = page.locator('#invite-dialog')
   assert.equal(await dialog.locator('[data-copy], q').count(), 0)
   assert.match(await dialog.innerText(), /收到邀请的那个 Google 账号[\s\S]*接受邀请[\s\S]*没有看到邀请/)
-  await dialog.locator('a').click()
+  // One way to join, and one for whoever wants to invite.
+  assert.deepEqual(await dialog.locator('a').evaluateAll((all: any[]) => all.map(a => a.getAttribute('href'))), ['/join/', 'https://api.a2a.fun/do'])
+  await dialog.locator('a.open').click()
   await page.waitForURL('**/join/')
   assert.equal(await page.locator('#join ol > li').count(), 3)
   await page.locator('.forward [data-copy]').click()

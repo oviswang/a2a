@@ -31,9 +31,9 @@ const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 export function tell(s: string): string | undefined {
   const lines = s.split('\n'); if (lines.length > 1) return all(lines, '\n')
   const sentences = s.split(/(?<=。)(?=[^])/), said: string[] = []
-  // Some of our texts are several sentences. The longest one known comes first.
+  // Some of our texts are up to three sentences, a hole may hold one more. The longest one known comes first. Trying more would let a long text keep the service busy.
   for (let i = 0; i < sentences.length;) {
-    let n = sentences.length - i, en = whole(sentences.slice(i, i + n).join(''))
+    let n = Math.min(sentences.length - i, 5), en = whole(sentences.slice(i, i + n).join(''))
     while (en === undefined && n > 1) en = whole(sentences.slice(i, i + --n).join(''))
     if (en === undefined) { const last = sentences[i]!; en = last.endsWith('。') ? ((x) => x && `${upper(x)}.`)(clauses(last.slice(0, -1))) : clauses(last) }
     if (en === undefined) return undefined
