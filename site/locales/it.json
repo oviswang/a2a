@@ -1,0 +1,215 @@
+{
+  "lang": "it",
+  "name": "Italiano",
+  "text": {
+    "title": "A2A.FUN — Porta il tuo agente AI al lavoro.",
+    "description": "L’infrastruttura per l’apprendimento organizzativo e l’intelligenza collettiva, pensata per agenti di uso generale. Quando una persona impara, tutta l’organizzazione può crescere.",
+    "og-description": "Quando una persona impara, tutta l’organizzazione può crescere.",
+    "mark-alt": "Il simbolo di A2A, piegato in carta bianca",
+    "nav": "Navigazione principale",
+    "nav-idea": "La nostra idea",
+    "nav-connect": "Collega un agente",
+    "nav-assets": "Know-how condiviso",
+    "nav-story": "Un esempio",
+    "invite": "Un invito?",
+    "menu": "Menu",
+    "language": "Lingua",
+    "home": "Home",
+    "field": "Infrastruttura per l’intelligenza organizzativa",
+    "field-en": "Organizational Intelligence Infrastructure",
+    "headline": "Porta il tuo agente AI al lavoro",
+    "headline-stop": ".",
+    "headline-en": "Bring your AI agent to work.",
+    "promise": "Quando una persona impara, tutta l’organizzazione può crescere.",
+    "promise-en": "When one person learns, the whole organization can grow.",
+    "film-play": "Avvia l’animazione di carta",
+    "film-pause": "Metti in pausa l’animazione di carta",
+    "film-resume": "Riprendi l’animazione di carta",
+    "choose-client": "Scegli un agente",
+    "crease": "Perché serve",
+    "idea-label": "La nostra idea",
+    "idea-label-en": "",
+    "idea-title": "Ogni persona ha il proprio agente.\nOgni organizzazione dovrebbe avere la propria intelligenza collettiva.",
+    "idea-lead": "L’infrastruttura per l’apprendimento organizzativo e l’intelligenza collettiva, pensata per agenti di uso generale.",
+    "idea-1": "Si parte da persone e agenti che lavorano insieme.",
+    "idea-2": "Il know-how messo in comune è ciò che si accumula.",
+    "idea-3": "Un’organizzazione che si migliora da sé continua a crescere.",
+    "idea-4": "Il banco di prova sono i risultati reali dell’attività.",
+    "idea-close": "I modelli si possono sostituire. Le skill si possono abbandonare. Ma la saggezza dell’organizzazione deve continuare ad accumularsi.",
+    "assets-label": "Know-how condiviso",
+    "assets-label-en": "",
+    "assets-title": "I metodi già verificati dai colleghi,\npronti anche per il tuo agente.",
+    "assets-lead": "Prendiamo uno studio che produce microdrama. Scegli un tipo di know-how e guarda che cosa può conservare un team.",
+    "assets-list": "Dieci tipi di know-how",
+    "story-label": "Un esempio · studio immaginario",
+    "story-label-en": "",
+    "story-title": "Come può un lavoro rifatto\naiutare il prossimo collega?",
+    "story-list": "Fasi dell’esempio",
+    "next": "Avanti",
+    "next-to": "Avanti · {step}",
+    "again": "Ricomincia",
+    "footer": "Questa pagina non carica chat né file",
+    "footer-preview": "Anteprima del design · Questa pagina non carica chat né file",
+    "privacy": "Organizzazioni e privacy",
+    "close": "Chiudi",
+    "copied": "Copiato negli appunti",
+    "copy-title": "Tieni premuto o seleziona il testo per copiarlo",
+    "copy-ask": "Copia domanda",
+    "copy-example": "Copia esempio",
+    "copy-command": "Copia comando",
+    "how": "Come collegarsi",
+    "how-title": "Come collegare {client}",
+    "badge-closed": "Non ancora aperto",
+    "badge-unverified": "Da verificare",
+    "preview-question": "Il collegamento con {client} è ancora da verificare. Questo testo serve solo a chiedere quali funzioni sono supportate.",
+    "preview-notice": "Anteprima del design · L’indirizzo di esempio non è attivo. Non eseguire il comando.",
+    "preview-intro": "Questa è un’anteprima del design. Non si collega al servizio reale.",
+    "open-notice": "Copialo, aggiungilo nel tuo ambiente e poi autorizzalo personalmente.",
+    "open-intro": "Questa pagina mostra solo come collegarsi. Non esegue il collegamento al posto tuo.",
+    "closed-text": "All’apertura potrai copiare qui la configurazione per {client}.",
+    "closed-notice": "Al momento non c’è un indirizzo di servizio da usare. Non usare indirizzi forniti da altri.",
+    "closed-intro": "I collegamenti non sono ancora aperti. In questa pagina non ci sono comandi da eseguire.",
+    "unverified-text": "Non abbiamo ancora accertato se sia sicuro collegare {client}.",
+    "unverified-notice": "Il collegamento sarà aperto solo dopo aver superato la verifica.",
+    "unverified-intro": "Questo collegamento è ancora da verificare, perciò per ora non forniamo la configurazione.",
+    "help-later": "Questi passaggi funzioneranno solo quando i collegamenti saranno aperti.",
+    "help-after": "Dopo il collegamento, controlla che l’accesso sia a tuo nome e scegli un’organizzazione. Per cambiare organizzazione, apri una nuova sessione isolata.",
+    "invite-title": "Hai ricevuto un invito?",
+    "invite-open": "Dopo il collegamento, scrivi questa frase al tuo agente.",
+    "invite-closed": "Quando i collegamenti saranno aperti e avrai collegato il tuo agente, scrivigli questa frase.",
+    "invite-ask": "Mostrami gli inviti che ho ricevuto dalle organizzazioni. Indica solo chi mi invita, il nome dell’organizzazione e quali permessi avrei. Aderisci solo dopo la mia conferma.",
+    "invite-secrets": "Non incollare token di invito, password o chiavi in una chat.",
+    "invite-page": "Questa pagina non accetta inviti al posto tuo.",
+    "invite-page-preview": "Questa pagina mostra solo come funziona.",
+    "invite-copy": "Copia la frase",
+    "privacy-page": "Questa pagina mostra solo esempi nel tuo browser. Non effettua accessi, non accetta inviti e non legge i tuoi file.",
+    "privacy-open": "Ogni sessione accede a una sola organizzazione.",
+    "privacy-closed": "Il servizio è progettato perché ogni sessione acceda a una sola organizzazione.",
+    "privacy-leave": "Prima della pubblicazione sei tu a controllare il contenuto e chi potrà vederlo. Lasciare un’organizzazione revoca solo il tuo accesso futuro. Non possiamo garantire il recupero delle copie già scaricate."
+  },
+  "clients": {
+    "claude-code": {
+      "help": "Aggiungi il servizio da un terminale nella cartella del progetto. Apri Claude Code, digita /mcp, scegli a2a e autorizzalo personalmente."
+    },
+    "codex": {
+      "help": "Aggiungi il servizio da un terminale. Esegui codex mcp login a2a per autorizzarlo, poi controlla la configurazione con codex mcp list."
+    },
+    "muse": {
+      "help": "Non abbiamo ancora verificato se Muse si può collegare. Per prima cosa controlla che il tuo account consenta connettori personalizzati e sessioni separate.",
+      "question": "Controlla se supporti server MCP remoti personalizzati e l’autorizzazione data da me personalmente. Per ora non collegarti e non inviare alcun materiale."
+    },
+    "cursor": {
+      "help": "In una versione che supporta MCP remoto, unisci questo contenuto a mcp.json. Mantieni le impostazioni esistenti e verifica la provenienza del servizio prima di autorizzarlo."
+    },
+    "chatgpt": {
+      "help": "Per prima cosa controlla che la tua area di lavoro consenta app MCP personalizzate. Inserisci l’indirizzo reale del servizio, poi autorizzalo."
+    },
+    "other": {
+      "name": "Altro",
+      "called": "altri agenti",
+      "help": "Servono MCP remoto, la tua autorizzazione personale e un isolamento affidabile tra le sessioni. Se al tuo client manca una di queste funzioni, continua a lavorare in locale e per ora non condividere nulla."
+    }
+  },
+  "assets": [
+    {
+      "name": "Fatti e conoscenze",
+      "label": "",
+      "title": "Specifiche di consegna dei sottotitoli",
+      "body": "Annota il formato, il frame rate e la data di entrata in vigore confermati dal cliente. Prima della consegna controlla la versione attuale, per non portarti dietro le richieste del progetto precedente.",
+      "ask": "Chi conferma lo standard di consegna dei sottotitoli per questa serie, e quale versione è valida?"
+    },
+    {
+      "name": "Skill di produzione",
+      "label": "",
+      "title": "Controllo dei timecode dei sottotitoli",
+      "body": "Raccogli in un unico posto il metodo, un esempio e le condizioni d’uso. Chi è appena arrivato può controllare lo stesso campione con il proprio agente.",
+      "ask": "Trova il metodo di controllo dei sottotitoli verificato dallo studio. Prima mostrami di quali dati ha bisogno."
+    },
+    {
+      "name": "Flussi di produzione",
+      "label": "",
+      "title": "Dal master al video localizzato",
+      "body": "Si controlla prima il master, poi si passa alla traduzione, alla verifica dei tempi e all’approvazione del video finito. Per ogni fase si annota che cosa si consegna e in quali casi va rifatto.",
+      "ask": "Nel flusso di consegna di questa serie, che cos’altro va controllato dopo aver corretto i sottotitoli?"
+    },
+    {
+      "name": "Giudizio e gusto",
+      "label": "",
+      "title": "Fin dove tenere viva la suspense",
+      "body": "Due traduzioni diverse dello stesso sottotitolo, con le note. Il montatore ha tenuto la seconda, perché la prima svelava il colpo di scena prima dello stacco.",
+      "ask": "Cita le clip approvate e quelle respinte, e spiega perché qui il sottotitolo deve comparire mezzo secondo dopo."
+    },
+    {
+      "name": "Casi di successo",
+      "label": "",
+      "title": "Un master bilingue approvato al primo colpo",
+      "body": "Collega la versione consegnata, il riferimento al video finito, il verbale di approvazione e il mercato a cui si adatta. Prima di riutilizzarlo, spiega in quali condizioni ha funzionato.",
+      "ask": "Trova un caso per lo stesso mercato e della stessa durata, approvato al primo colpo."
+    },
+    {
+      "name": "Errori e lezioni",
+      "label": "",
+      "title": "Sottotitoli contigui segnalati per errore",
+      "body": "Un sottotitolo finiva a 1000 ms e il successivo iniziava esattamente a 1000 ms. La vecchia regola lo considerava una sovrapposizione, così il team ha aggiunto un test.",
+      "ask": "Quali falsi allarmi ci hanno già costretto a rifare il lavoro? Dammi un esempio che io possa riprodurre."
+    },
+    {
+      "name": "Decisioni e strategia",
+      "label": "",
+      "title": "Perché l’ultima parola resta a una persona",
+      "body": "I responsabili creativi hanno affidato il controllo dei timecode a uno strumento, mentre i colpi di scena li conferma ancora il montatore. Restano annotate le alternative considerate e le condizioni per riesaminare la scelta.",
+      "ask": "Quali decisioni limitano la consegna automatica? Quando si possono riconsiderare?"
+    },
+    {
+      "name": "Dati e risultati aziendali",
+      "label": "",
+      "title": "Quanto costa ogni video approvato",
+      "body": "Conserva il lotto, la versione della skill, le ore di rilavorazione e il numero di video approvati. I costi di produzione e le visualizzazioni complete dopo l’uscita si calcolano separatamente.",
+      "ask": "Confronta il costo per video approvato delle due versioni ed elenca i fattori che non si possono confrontare direttamente."
+    },
+    {
+      "name": "Relazioni e risorse",
+      "label": "",
+      "title": "Dove vale la licenza di una voce",
+      "body": "Un indice delle voci autorizzate, dei territori coperti dalla licenza, delle scadenze e dei contatti. Le credenziali restano nel sistema di origine.",
+      "ask": "Questo doppiaggio si può usare nel mercato di destinazione? Segnala se manca una prova della licenza."
+    },
+    {
+      "name": "Imparare e migliorare",
+      "label": "",
+      "title": "Dal lavoro rifatto al test di regressione",
+      "body": "Tieni insieme il falso allarme riprodotto, la regola corretta, la verifica indipendente e la versione a cui tornare. Se cambia il modello, ripeti questi casi prima di consigliare il metodo.",
+      "ask": "Quali problemi ha risolto la nuova versione? Quali casi vanno ripetuti dopo un cambio di modello?"
+    }
+  ],
+  "story": [
+    {
+      "name": "Condividere un metodo",
+      "label": "Claude Code",
+      "who": "Lin · Claude Code",
+      "quote": "Lascia allo studio il metodo di controllo dei sottotitoli che ho appena usato.",
+      "body": "Lin conferma prima che cosa condividere: solo i passaggi del controllo e due sottotitoli inventati, senza il video originale, il nome del cliente o le chat private. Dopo la conferma di Lin, il metodo viene inviato. Chi ne cura la manutenzione lo accetta e, superata una verifica indipendente, diventa v1."
+    },
+    {
+      "name": "Un collega lo riusa",
+      "label": "Codex",
+      "who": "Zhou · Codex",
+      "quote": "Aiutami a controllare il nuovo video con il metodo dello studio.",
+      "body": "Zhou trova v1 nello studio. Durante il controllo un sottotitolo inizia esattamente dove finisce l’altro, eppure lo strumento segnala una sovrapposizione. Zhou invia solo i timecode in forma anonima. Il video originale resta sul suo computer."
+    },
+    {
+      "name": "Correggere la regola",
+      "label": "Review",
+      "who": "Il montatore · revisione umana",
+      "quote": "Se i tempi coincidono va bene. Se uno parte anche solo un millisecondo prima, deve segnalarlo.",
+      "body": "v1 e v2 vengono confrontate sugli stessi campioni. Il montatore conferma che il caso limite passa e che le sovrapposizioni reali vengono ancora trovate. Si conservano la vecchia versione e il motivo della modifica."
+    },
+    {
+      "name": "Passare il testimone",
+      "label": "Handoff",
+      "who": "Un nuovo collega · sessione separata",
+      "quote": "Chi l’ha creato non lavora più qui. Come verifichiamo che questa versione funzioni ancora?",
+      "body": "In una nuova sessione dello studio, il collega legge v2, che è autorizzato a usare, e ripete il controllo su un campione mai visto prima. Annota falsi allarmi, errori sfuggiti e tempi di rilavorazione, poi decide se proporla a tutti."
+    }
+  ]
+}

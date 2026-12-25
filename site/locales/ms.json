@@ -1,0 +1,215 @@
+{
+  "lang": "ms",
+  "name": "Bahasa Melayu",
+  "text": {
+    "title": "A2A.FUN — Bawa ejen AI anda ke tempat kerja.",
+    "description": "Infrastruktur pembelajaran organisasi dan kecerdasan kolektif, dibina untuk ejen AI serba guna. Apabila seorang maju, seluruh organisasi berpeluang maju.",
+    "og-description": "Apabila seorang maju, seluruh organisasi berpeluang maju.",
+    "mark-alt": "Logo A2A daripada lipatan kertas putih",
+    "nav": "Navigasi utama",
+    "nav-idea": "Idea kami",
+    "nav-connect": "Sambungkan ejen",
+    "nav-assets": "Pengetahuan bersama",
+    "nav-story": "Contoh",
+    "invite": "Ada jemputan?",
+    "menu": "Menu",
+    "language": "Bahasa",
+    "home": "Laman utama",
+    "field": "Infrastruktur Kecerdasan Organisasi",
+    "field-en": "Organizational Intelligence Infrastructure",
+    "headline": "Bawa ejen AI anda ke tempat kerja",
+    "headline-stop": ".",
+    "headline-en": "Bring your AI agent to work.",
+    "promise": "Apabila seorang maju, seluruh organisasi berpeluang maju.",
+    "promise-en": "When one person learns, the whole organization can grow.",
+    "film-play": "Mainkan animasi kertas",
+    "film-pause": "Jeda animasi kertas",
+    "film-resume": "Sambung animasi kertas",
+    "choose-client": "Pilih ejen AI",
+    "crease": "Mengapa ia diperlukan",
+    "idea-label": "Idea kami",
+    "idea-label-en": "",
+    "idea-title": "Setiap orang memiliki ejen AI sendiri.\nSetiap organisasi patut memiliki kecerdasan kolektif sendiri.",
+    "idea-lead": "Infrastruktur pembelajaran organisasi dan kecerdasan kolektif, dibina untuk ejen AI serba guna.",
+    "idea-1": "Kerjasama manusia dengan ejen AI ialah titik mulanya.",
+    "idea-2": "Pengetahuan yang dijadikan aset bersama ialah simpanan yang terus bertambah.",
+    "idea-3": "Organisasi yang menambah baik dirinya sendiri ialah pemacu pertumbuhan yang berterusan.",
+    "idea-4": "Hasil perniagaan yang sebenar ialah kayu ukurnya.",
+    "idea-close": "Model boleh diganti, Skill boleh ditinggalkan, tetapi kebijaksanaan organisasi mesti terus terkumpul.",
+    "assets-label": "Pengetahuan bersama",
+    "assets-label-en": "",
+    "assets-title": "Kaedah terbukti rakan sekerja,\nboleh juga digunakan ejen AI anda.",
+    "assets-lead": "Ambil contoh sebuah studio drama pendek. Pilih satu jenis pengetahuan untuk melihat apa yang boleh disimpan oleh sesebuah pasukan.",
+    "assets-list": "Sepuluh jenis pengetahuan",
+    "story-label": "Contoh · studio rekaan",
+    "story-label-en": "",
+    "story-title": "Bagaimana sekali kerja semula\nmembantu rakan sekerja seterusnya?",
+    "story-list": "Langkah dalam contoh",
+    "next": "Teruskan",
+    "next-to": "Teruskan · {step}",
+    "again": "Mulakan semula",
+    "footer": "Halaman ini tidak memuat naik sembang atau fail",
+    "footer-preview": "Pratonton reka bentuk · Halaman ini tidak memuat naik sembang atau fail",
+    "privacy": "Organisasi dan privasi",
+    "close": "Tutup",
+    "copied": "Disalin ke papan klip",
+    "copy-title": "Tekan lama atau pilih teks untuk menyalin",
+    "copy-ask": "Salin soalan",
+    "copy-example": "Salin contoh",
+    "copy-command": "Salin arahan",
+    "how": "Cara menyambung",
+    "how-title": "Cara menyambungkan {client}",
+    "badge-closed": "Belum dibuka",
+    "badge-unverified": "Belum disahkan",
+    "preview-question": "Sambungan {client} belum disahkan. Soalan ini hanya untuk menyemak apa yang disokongnya.",
+    "preview-notice": "Pratonton reka bentuk · Alamat contoh ini belum aktif. Jangan jalankannya.",
+    "preview-intro": "Ini pratonton reka bentuk. Ia tidak bersambung dengan perkhidmatan sebenar.",
+    "open-notice": "Tambahkannya dalam persekitaran anda sendiri, kemudian anda sendiri perlu memberikan kebenaran akses.",
+    "open-intro": "Halaman ini hanya menunjukkan cara menyambung. Ia tidak membuat sambungan bagi pihak anda.",
+    "closed-text": "Setelah dibuka, anda boleh menyalin cara menyambungkan {client} di sini.",
+    "closed-notice": "Belum ada alamat perkhidmatan yang boleh digunakan. Jangan gunakan alamat yang diberikan oleh orang lain.",
+    "closed-intro": "Sambungan belum dibuka. Tiada arahan untuk dijalankan pada halaman ini.",
+    "unverified-text": "Kami belum mengesahkan sama ada {client} boleh disambungkan dengan selamat.",
+    "unverified-notice": "Sambungan hanya akan dibuka setelah disahkan.",
+    "unverified-intro": "Sambungan ini belum disahkan, jadi cara menyambung belum disediakan.",
+    "help-later": "Langkah berikut hanya boleh digunakan setelah sambungan dibuka.",
+    "help-after": "Setelah bersambung, pastikan akaun yang dilog masuk ialah akaun anda, kemudian pilih satu organisasi. Untuk bertukar organisasi, mulakan sesi baharu yang berasingan.",
+    "invite-title": "Menerima jemputan organisasi?",
+    "invite-open": "Setelah bersambung, taip ayat ini kepada ejen AI anda sendiri.",
+    "invite-closed": "Setelah sambungan dibuka dan anda sudah bersambung, taip ayat ini kepada ejen AI anda sendiri.",
+    "invite-ask": "Tunjukkan jemputan organisasi saya. Paparkan hanya nama penjemput, nama organisasi dan skop kebenaran yang akan diberikan kepada saya. Sertai organisasi itu hanya selepas saya mengesahkannya.",
+    "invite-secrets": "Jangan sekali-kali tampal token jemputan, kata laluan atau kunci rahsia dalam sembang.",
+    "invite-page": "Halaman ini tidak akan menerima jemputan bagi pihak anda.",
+    "invite-page-preview": "Halaman ini hanya menunjukkan caranya.",
+    "invite-copy": "Salin ayat",
+    "privacy-page": "Halaman ini hanya memaparkan contoh dalam pelayar anda. Ia tidak melakukan log masuk, menerima jemputan atau membaca fail anda.",
+    "privacy-open": "Setiap sesi hanya boleh mengakses satu organisasi.",
+    "privacy-closed": "Perkhidmatan ini direka supaya setiap sesi hanya boleh mengakses satu organisasi.",
+    "privacy-leave": "Anda menyemak kandungan dan siapa yang boleh melihatnya sebelum apa-apa diterbitkan. Apabila anda keluar daripada organisasi, hanya akses anda selepas itu yang ditamatkan. Salinan yang sudah dimuat turun tidak dapat dijamin boleh ditarik balik."
+  },
+  "clients": {
+    "claude-code": {
+      "help": "Tambahkan perkhidmatan ini melalui terminal dalam folder projek anda. Buka Claude Code, taip /mcp, pilih a2a, kemudian anda sendiri perlu memberikan kebenaran akses."
+    },
+    "codex": {
+      "help": "Tambahkan perkhidmatan ini melalui terminal. Jalankan codex mcp login a2a untuk memberikan kebenaran akses, kemudian codex mcp list untuk menyemak tetapan."
+    },
+    "muse": {
+      "help": "Kami belum mengesahkan sama ada Muse boleh disambungkan. Semak dahulu sama ada akaun anda membenarkan penyambung tersuai dan sesi berasingan.",
+      "question": "Sila semak sama ada anda menyokong pelayan MCP jauh tersuai dan kebenaran akses yang saya berikan sendiri. Buat masa ini, jangan buat sambungan atau hantar apa-apa bahan."
+    },
+    "cursor": {
+      "help": "Dalam versi yang menyokong MCP jauh, gabungkan kandungan ini ke dalam mcp.json. Kekalkan tetapan sedia ada, dan semak sumber perkhidmatan ini sebelum memberikan kebenaran akses."
+    },
+    "chatgpt": {
+      "help": "Semak dahulu sama ada ruang kerja anda membenarkan aplikasi MCP tersuai. Masukkan alamat perkhidmatan yang sebenar, kemudian berikan kebenaran akses."
+    },
+    "other": {
+      "name": "Lain",
+      "called": "ejen AI lain",
+      "help": "Ia memerlukan MCP jauh, kebenaran akses daripada anda sendiri dan sesi yang benar-benar terasing antara satu sama lain. Jika klien anda kekurangan salah satu daripadanya, teruskan kerja secara setempat dan tangguhkan perkongsian."
+    }
+  },
+  "assets": [
+    {
+      "name": "Fakta dan pengetahuan",
+      "label": "",
+      "title": "Spesifikasi penghantaran sari kata",
+      "body": "Catat format, kadar bingkai dan tarikh kuat kuasa yang disahkan pelanggan. Semak versi semasa sebelum penghantaran supaya keperluan projek lepas tidak terbawa masuk.",
+      "ask": "Siapa yang mengesahkan standard penghantaran sari kata siri ini, dan versi mana yang berkuat kuasa?"
+    },
+    {
+      "name": "Kemahiran produksi",
+      "label": "",
+      "title": "Semakan kod masa sari kata",
+      "body": "Simpan kaedah, contoh dan syarat penggunaannya di satu tempat. Rakan sekerja baharu boleh menyemak sampel yang sama dalam ejen AI mereka sendiri.",
+      "ask": "Cari kaedah semakan sari kata studio yang sudah disahkan. Tunjukkan dahulu input yang diperlukan."
+    },
+    {
+      "name": "Aliran kerja",
+      "label": "",
+      "title": "Daripada salinan induk kepada versi setempat",
+      "body": "Semak salinan induk dahulu, kemudian terjemah, semak semula garis masa dan luluskan video siap. Setiap langkah menyimpan hasilnya dan syarat untuk kerja semula.",
+      "ask": "Mengikut aliran penghantaran siri ini, apa lagi yang perlu disemak selepas sari kata dibetulkan?"
+    },
+    {
+      "name": "Pertimbangan dan cita rasa",
+      "label": "",
+      "title": "Berapa lama suspens dikekalkan",
+      "body": "Dua terjemahan sari kata yang berbeza ditandakan. Penyunting mengekalkan yang kedua kerana yang pertama membocorkan kejutan sebelum babak bertukar.",
+      "ask": "Petik klip yang lulus dan yang dikembalikan, dan terangkan mengapa sari kata di sini patut muncul setengah saat lebih lewat."
+    },
+    {
+      "name": "Contoh kejayaan",
+      "label": "",
+      "title": "Salinan induk dwibahasa yang lulus pada semakan pertama",
+      "body": "Kaitkan versi yang dihantar, video siap, rekod penerimaan dan pasaran yang sesuai. Nyatakan syarat yang menjadikannya berhasil sebelum ia digunakan semula.",
+      "ask": "Cari satu kes untuk pasaran dan durasi yang sama yang diterima pada semakan pertama."
+    },
+    {
+      "name": "Kegagalan dan pengajaran",
+      "label": "",
+      "title": "Sari kata bersebelahan disangka bertindih",
+      "body": "Satu baris tamat pada 1000 ms dan baris berikutnya bermula tepat pada 1000 ms. Peraturan lama mengiranya sebagai pertindihan, jadi pasukan menambah satu ujian.",
+      "ask": "Amaran palsu yang mana pernah menyebabkan kerja semula? Beri saya contoh yang boleh dihasilkan semula."
+    },
+    {
+      "name": "Keputusan dan strategi",
+      "label": "",
+      "title": "Mengapa manusia masih memberi kelulusan akhir",
+      "body": "Peneraju kreatif memutuskan bahawa alat menyemak kod masa, manakala babak kejutan tetap disahkan oleh penyunting. Rekod menyimpan pilihan lain yang pernah dipertimbangkan dan syarat untuk menilai semula.",
+      "ask": "Keputusan mana yang mengehadkan penghantaran automatik, dan bilakah ia boleh dinilai semula?"
+    },
+    {
+      "name": "Data dan hasil perniagaan",
+      "label": "",
+      "title": "Kos setiap video yang diterima",
+      "body": "Simpan rekod kelompok, versi kemahiran, jam kerja semula dan jumlah yang diterima. Kos produksi dan kadar tontonan hingga tamat selepas tayangan dikira berasingan.",
+      "ask": "Bandingkan kos setiap video yang diterima antara dua versi itu, dan senaraikan apa yang tidak boleh dibandingkan secara langsung."
+    },
+    {
+      "name": "Hubungan dan sumber",
+      "label": "",
+      "title": "Skop lesen alih suara",
+      "body": "Indeks bahan suara yang diluluskan, wilayah berlesen, tarikh tamat dan orang untuk dihubungi. Kelayakan log masuk kekal dalam sistem asalnya.",
+      "ask": "Bolehkah alih suara ini digunakan di pasaran sasaran? Tandakan jika bukti lesen tiada."
+    },
+    {
+      "name": "Pembelajaran dan penambahbaikan",
+      "label": "",
+      "title": "Daripada kerja semula kepada ujian regresi",
+      "body": "Satukan contoh amaran palsu yang boleh dihasilkan semula, peraturan yang dipinda, semakan semula oleh pihak bebas dan versi lama untuk dipulihkan jika perlu. Selepas model ditukar, jalankan semula kes ujian ini sebelum membuat saranan.",
+      "ask": "Apa yang dibetulkan dalam versi baharu? Kes mana perlu diuji semula selepas model ditukar?"
+    }
+  ],
+  "story": [
+    {
+      "name": "Kongsi kaedah",
+      "label": "Claude Code",
+      "who": "Lin · Claude Code",
+      "quote": "Simpan kaedah semakan sari kata tadi untuk studio.",
+      "body": "Lin mengesahkan dahulu apa yang akan dikongsi: hanya langkah semakan dan dua sari kata rekaan, tanpa rakaman asal, nama pelanggan atau sembang peribadi. Selepas Lin mengesahkan dan menghantarnya, penyelenggara menerimanya. Ia menjadi v1 setelah disemak semula oleh pihak bebas."
+    },
+    {
+      "name": "Guna semula",
+      "label": "Codex",
+      "who": "Zhou · Codex",
+      "quote": "Tolong semak filem baharu ini dengan kaedah studio.",
+      "body": "Zhou menemui v1 di studio. Semasa semakan, dua sari kata bersambung hujung ke hujung, tetapi alat melaporkan pertindihan. Zhou hanya menghantar kod masa tanpa identiti. Rakaman asal kekal di komputer sendiri."
+    },
+    {
+      "name": "Pinda peraturan",
+      "label": "Review",
+      "who": "Penyunting · semakan manusia",
+      "quote": "Benarkan jika masanya sama, tetapi tetap beri amaran jika lebih awal walaupun satu milisaat.",
+      "body": "v1 dan v2 dibandingkan pada sampel yang sama. Penyunting mengesahkan bahawa kes yang bersambung itu lulus dan pertindihan sebenar masih dikesan. Versi lama dan sebab perubahan disimpan."
+    },
+    {
+      "name": "Serah dan uji",
+      "label": "Handoff",
+      "who": "Rakan sekerja baharu · sesi berasingan",
+      "quote": "Penulis asalnya sudah keluar. Bagaimana kita tahu versi ini masih boleh dipakai?",
+      "body": "Dalam sesi studio yang baharu, rakan sekerja ini membaca v2 yang dibenarkan untuknya dan menjalankan semakan pada sampel yang belum pernah dilihat. Amaran palsu, ralat yang terlepas dan masa kerja semula dicatat, barulah dia memutuskan sama ada hendak menyarankannya."
+    }
+  ]
+}

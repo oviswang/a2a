@@ -46,7 +46,7 @@ async function copy(source) {
   source.closest('dialog')?.close()
   try {
     await navigator.clipboard.writeText(text)
-    notify('已复制到剪贴板')
+    notify($('toast').dataset.copied)
   } catch {
     $('copy-text').textContent = text
     $('copy-dialog').showModal()
@@ -99,17 +99,26 @@ const stages = [...$('stages').children]
 let stage
 const goTo = tabs($('stages'), i => {
   stage = i
-  $('next').textContent = i === stages.length - 1 ? '重新演示' : `下一步 · ${stages[i + 1].firstChild.textContent}`
+  const { next, again } = $('next').dataset
+  $('next').textContent = i === stages.length - 1 ? again : next.replace('{step}', () => stages[i + 1].firstChild.textContent)
 })
 goTo(0)
 $('next').onclick = () => goTo((stage + 1) % stages.length)
 
+const lang = $('lang')
 const setMenu = open => {
   $('nav').classList.toggle('open', open)
   $('menu').setAttribute('aria-expanded', String(open))
 }
+lang.addEventListener('toggle', () => { if (lang.open) setMenu(false) })
 $('menu').onclick = () => setMenu(!$('nav').classList.contains('open'))
 $('nav').onclick = () => setMenu(false)
+document.addEventListener('click', e => { if (!lang.contains(e.target)) lang.open = false })
+lang.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || !lang.open) return
+  lang.open = false
+  lang.firstElementChild.focus()
+})
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || !$('nav').classList.contains('open')) return
   setMenu(false)

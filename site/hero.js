@@ -45,7 +45,7 @@ function fit() {
 
 function set(next) {
   state = piece.dataset.state = next
-  button.setAttribute('aria-label', { playing: '暂停折纸动画', paused: '继续折纸动画' }[state] ?? '播放折纸动画')
+  button.setAttribute('aria-label', { playing: piece.dataset.pause, paused: piece.dataset.resume }[state] ?? piece.dataset.play)
   last = null
   if (frame === null) frame = requestAnimationFrame(step)
 }

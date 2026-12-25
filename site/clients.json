@@ -6,8 +6,7 @@
       "status": "pending",
       "evidence": null,
       "shell": true,
-      "command": "claude mcp add --transport http a2a {endpoint}",
-      "help": "{when}在项目目录的终端添加服务。打开 Claude Code，输入 /mcp，选择 a2a 并完成本人授权。"
+      "command": "claude mcp add --transport http a2a {endpoint}"
     },
     {
       "id": "codex",
@@ -15,41 +14,35 @@
       "status": "pending",
       "evidence": null,
       "shell": true,
-      "command": "codex mcp add a2a --url {endpoint}",
-      "help": "{when}在终端添加服务。执行 codex mcp login a2a 完成授权，通过 codex mcp list 确认配置。"
+      "command": "codex mcp add a2a --url {endpoint}"
     },
     {
       "id": "muse",
       "name": "Muse",
       "status": "blocked",
       "evidence": null,
-      "command": null,
-      "question": "请检查你是否支持自定义远程 MCP 和本人授权。暂时不要连接或传送任何资料。",
-      "help": "尚未验证 Muse 的接入能力。先确认账号是否开放自定义连接器及独立会话。"
+      "command": null
     },
     {
       "id": "cursor",
       "name": "Cursor",
       "status": "pending",
       "evidence": null,
-      "command": "{\"mcpServers\":{\"a2a\":{\"url\":\"{endpoint}\"}}}",
-      "help": "{when}在支持远程 MCP 的版本中合并到 mcp.json。保留已有配置，确认服务来源再授权。"
+      "command": "{\"mcpServers\":{\"a2a\":{\"url\":\"{endpoint}\"}}}"
     },
     {
       "id": "chatgpt",
       "name": "ChatGPT",
       "status": "pending",
       "evidence": null,
-      "command": "{endpoint}",
-      "help": "先确认当前工作区允许自定义 MCP 应用。{when}填入真实服务地址，再完成授权。"
+      "command": "{endpoint}"
     },
     {
       "id": "other",
-      "name": "其他",
+      "name": "Other",
       "status": "pending",
       "evidence": null,
-      "command": "{endpoint}",
-      "help": "需要远程 MCP、本人授权和可信会话隔离。若客户端不具备这些能力，保留本地工作，暂缓分享。"
+      "command": "{endpoint}"
     }
   ]
 }

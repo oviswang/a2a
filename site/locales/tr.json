@@ -1,0 +1,215 @@
+{
+  "lang": "tr",
+  "name": "Türkçe",
+  "text": {
+    "title": "A2A.FUN — Yapay zekâ ajanınızla işe gelin.",
+    "description": "Genel amaçlı ajanlar için kurumsal öğrenme ve ortak akıl altyapısı. Bir kişi öğrenince bütün kurum gelişebilir.",
+    "og-description": "Bir kişi öğrenince bütün kurum gelişebilir.",
+    "mark-alt": "Beyaz kâğıttan katlanmış A2A simgesi",
+    "nav": "Ana menü",
+    "nav-idea": "Yaklaşımımız",
+    "nav-connect": "Ajan bağlayın",
+    "nav-assets": "Ortak birikim",
+    "nav-story": "Örnek",
+    "invite": "Davetim var",
+    "menu": "Menü",
+    "language": "Dil",
+    "home": "Ana sayfa",
+    "field": "Kurumsal Zekâ Altyapısı",
+    "field-en": "Organizational Intelligence Infrastructure",
+    "headline": "Yapay zekâ ajanınızla işe gelin",
+    "headline-stop": ".",
+    "headline-en": "Bring your AI agent to work.",
+    "promise": "Bir kişi öğrenince bütün kurum gelişebilir.",
+    "promise-en": "When one person learns, the whole organization can grow.",
+    "film-play": "Kâğıt animasyonunu oynat",
+    "film-pause": "Kâğıt animasyonunu duraklat",
+    "film-resume": "Kâğıt animasyonunu devam ettir",
+    "choose-client": "Bir ajan seçin",
+    "crease": "Neden gerekli?",
+    "idea-label": "Yaklaşımımız",
+    "idea-label-en": "",
+    "idea-title": "Herkesin kendi ajanı var.\nHer kurumun da kendi ortak aklı olmalı.",
+    "idea-lead": "Genel amaçlı ajanlar için kurumsal öğrenme ve ortak akıl altyapısı.",
+    "idea-1": "Her şey insanlarla ajanların birlikte çalışmasıyla başlar.",
+    "idea-2": "Saklanan bilgi ve yöntemler ortak birikime dönüşür.",
+    "idea-3": "Sürekli büyümenin yolu, kurumun kendini geliştirmesidir.",
+    "idea-4": "Ölçüt, gerçek iş sonuçlarıdır.",
+    "idea-close": "Modeller değiştirilebilir. Beceriler kullanımdan kalkabilir. Kurumun öğrendikleri ise sürekli birikmelidir.",
+    "assets-label": "Ortak birikim",
+    "assets-label-en": "",
+    "assets-title": "Ekibinizin sınadığı yöntemleri\najanınız da kullanabilir.",
+    "assets-lead": "Bir kısa dizi stüdyosunu düşünün. Bir birikim türü seçin ve ekibin neleri saklayabileceğini görün.",
+    "assets-list": "On birikim türü",
+    "story-label": "Örnek · kurgusal stüdyo",
+    "story-label-en": "",
+    "story-title": "Bir revizyon, sıradaki\nekip arkadaşına nasıl yarar?",
+    "story-list": "Örneğin adımları",
+    "next": "İleri",
+    "next-to": "İleri · {step}",
+    "again": "Baştan başlat",
+    "footer": "Bu sayfa sohbetleri veya dosyaları karşıya yüklemez",
+    "footer-preview": "Tasarım önizlemesi · Bu sayfa sohbetleri veya dosyaları karşıya yüklemez",
+    "privacy": "Kurumlar ve gizlilik",
+    "close": "Kapat",
+    "copied": "Panoya kopyalandı",
+    "copy-title": "Kopyalamak için basılı tutun veya metni seçin",
+    "copy-ask": "Soruyu kopyala",
+    "copy-example": "Örneği kopyala",
+    "copy-command": "Komutu kopyala",
+    "how": "Nasıl bağlanır?",
+    "how-title": "{client} nasıl bağlanır?",
+    "badge-closed": "Henüz açık değil",
+    "badge-unverified": "Doğrulanmadı",
+    "preview-question": "{client} için bağlantı doğrulanmadı. Bu istem yalnızca nelerin desteklendiğini sorar.",
+    "preview-notice": "Tasarım önizlemesi · Örnek adres etkin değil. Komutu çalıştırmayın.",
+    "preview-intro": "Bu bir tasarım önizlemesidir. Gerçek hizmete bağlanmaz.",
+    "open-notice": "Kendi ortamınıza ekleyin, ardından yetkilendirmeyi kendiniz yapın.",
+    "open-intro": "Bu sayfa yalnızca nasıl bağlanacağınızı gösterir. Bağlantıyı sizin yerinize kurmaz.",
+    "closed-text": "{client} için kurulumu, açıldığında buradan kopyalayabilirsiniz.",
+    "closed-notice": "Henüz kullanılabilecek bir hizmet adresi yok. Başkalarının verdiği adresleri kullanmayın.",
+    "closed-intro": "Bağlantılar henüz açılmadı. Bu sayfada çalıştırılacak bir komut yok.",
+    "unverified-text": "{client} için bağlantının güvenli olduğunu henüz doğrulamadık.",
+    "unverified-notice": "Bağlantı ancak doğrulandıktan sonra açılır.",
+    "unverified-intro": "Bu bağlantı doğrulanmadığı için şimdilik kurulum bilgisi sunulmuyor.",
+    "help-later": "Bu adımlar ancak bağlantılar açıldıktan sonra işe yarar.",
+    "help-after": "Bağlandıktan sonra kendi kimliğinizle giriş yapıldığını kontrol edin ve bir kurum seçin. Başka bir kuruma geçmek için yeni, ayrı bir oturum başlatın.",
+    "invite-title": "Davet mi aldınız?",
+    "invite-open": "Bağlandıktan sonra kendi ajanınıza bu cümleyi yazın.",
+    "invite-closed": "Bağlantılar açılıp siz de bağlandıktan sonra kendi ajanınıza bu cümleyi yazın.",
+    "invite-ask": "Kurum davetlerimi göster. Yalnızca beni kimin davet ettiğini, kurumun adını ve bana hangi yetkilerin verileceğini listele. Ancak ben onayladıktan sonra katıl.",
+    "invite-secrets": "Davet belirteçlerini, parolaları veya anahtarları asla sohbete yapıştırmayın.",
+    "invite-page": "Bu sayfa daveti sizin yerinize kabul etmez.",
+    "invite-page-preview": "Bu sayfa yalnızca nasıl çalıştığını gösterir.",
+    "invite-copy": "Cümleyi kopyala",
+    "privacy-page": "Bu sayfa yalnızca tarayıcınızda örnekler gösterir. Sizin adınıza giriş yapmaz, davet kabul etmez ve dosyalarınızı okumaz.",
+    "privacy-open": "Her oturum yalnızca bir kuruma erişebilir.",
+    "privacy-closed": "Hizmet, her oturumun yalnızca bir kuruma erişebileceği şekilde tasarlandı.",
+    "privacy-leave": "Yayımlamadan önce içeriği ve kimlerin görebileceğini siz kontrol edersiniz. Bir kurumdan ayrılmak yalnızca o kuruma sonraki erişiminizi sona erdirir. Daha önce indirilmiş kopyaların geri alınacağı garanti edilemez."
+  },
+  "clients": {
+    "claude-code": {
+      "help": "Hizmeti proje klasörünüzde açtığınız terminalden ekleyin. Claude Code’u açın, /mcp yazın, a2a’yı seçin ve yetkilendirmeyi kendiniz yapın."
+    },
+    "codex": {
+      "help": "Hizmeti terminalden ekleyin. Yetkilendirmek için codex mcp login a2a, ardından kurulumu kontrol etmek için codex mcp list komutunu çalıştırın."
+    },
+    "muse": {
+      "help": "Muse’un bağlanıp bağlanamadığını henüz doğrulamadık. Önce hesabınızın özel bağlayıcılara ve ayrı oturumlara izin verdiğini kontrol edin.",
+      "question": "Özel uzak MCP sunucularını ve yetkilendirmeyi bizzat benim yapmamı destekleyip desteklemediğini kontrol et. Şimdilik hiçbir yere bağlanma ve hiçbir materyal gönderme."
+    },
+    "cursor": {
+      "help": "Uzak MCP destekleyen bir sürümde bunu mcp.json dosyasına ekleyin. Mevcut ayarlarınızı koruyun ve yetkilendirmeden önce hizmetin kaynağını kontrol edin."
+    },
+    "chatgpt": {
+      "help": "Önce çalışma alanınızın özel MCP uygulamalarına izin verdiğini kontrol edin. Gerçek hizmet adresini girin, ardından yetkilendirin."
+    },
+    "other": {
+      "name": "Diğer",
+      "called": "Diğer ajanlar",
+      "help": "Uzak MCP, sizin bizzat yapacağınız yetkilendirme ve birbirinden güvenilir biçimde ayrılmış oturumlar gerekir. İstemcinizde bunlardan biri eksikse yerelde çalışmaya devam edin ve paylaşımı erteleyin."
+    }
+  },
+  "assets": [
+    {
+      "name": "Olgular ve bilgiler",
+      "label": "",
+      "title": "Altyazı teslim koşulları",
+      "body": "Müşterinin onayladığı biçimi, kare hızını ve geçerlilik tarihini kaydedin. Önceki projenin koşulları karışmasın diye teslimden önce güncel sürüme bakın.",
+      "ask": "Bu dizinin altyazı teslim standardını kim onayladı, hangi sürüm geçerli?"
+    },
+    {
+      "name": "Üretim becerileri",
+      "label": "",
+      "title": "Altyazı zaman kodu kontrolü",
+      "body": "Yöntemi, bir örneği ve kullanım koşullarını bir arada tutun. Yeni gelen biri aynı örnek videoyu kendi ajanında kontrol edebilir.",
+      "ask": "Stüdyonun doğrulanmış altyazı kontrolünü bul. Önce hangi girdilere ihtiyaç duyduğunu göster."
+    },
+    {
+      "name": "İş akışları",
+      "label": "",
+      "title": "Masterdan yerelleştirilmiş videoya",
+      "body": "Önce master kontrol edilir, ardından çeviri, zamanlama kontrolü ve bitmiş videonun kabulü gelir. Her adımda neyin teslim edildiği ve hangi durumda revizyona döndüğü kayıtlıdır.",
+      "ask": "Bu dizinin teslim akışına göre altyazılar düzeltildikten sonra başka neler kontrol edilmeli?"
+    },
+    {
+      "name": "Muhakeme ve estetik",
+      "label": "",
+      "title": "Gerilim nereye kadar sürdürülmeli?",
+      "body": "İki farklı altyazı çevirisi işaretlendi. Kurgucu ikincisini seçti, çünkü ilki sürprizi sahne değişmeden ele veriyordu.",
+      "ask": "Kabul edilen ve geri gönderilen klipleri göster, altyazının burada neden yarım saniye geç çıkması gerektiğini açıkla."
+    },
+    {
+      "name": "Başarı örnekleri",
+      "label": "",
+      "title": "İlk seferde kabul edilen iki dilli master",
+      "body": "Teslim edilen sürümü, bitmiş videoyu, kabul kaydını ve uygun olduğu pazarı birbirine bağlayın. Yeniden kullanmadan önce örneğin hangi koşullarda işe yaradığını belirtin.",
+      "ask": "Aynı pazar ve aynı süre için ilk seferde kabul edilmiş bir örnek bul."
+    },
+    {
+      "name": "Başarısızlıklar",
+      "label": "",
+      "title": "Yanlışlıkla işaretlenen ardışık altyazılar",
+      "body": "Bir altyazı 1000 ms’de bitti, sonraki tam 1000 ms’de başladı. Eski kural bunu çakışma saydı, ekip de bir test ekledi.",
+      "ask": "Daha önce hangi yanlış alarmlar revizyona yol açtı? Bana yeniden üretebileceğim bir örnek ver."
+    },
+    {
+      "name": "Kararlar ve strateji",
+      "label": "",
+      "title": "Son onay neden hâlâ insanda?",
+      "body": "Yaratıcı ekip, zaman kodlarını bir aracın kontrol etmesine, sürpriz sahneleri ise yine kurgucunun onaylamasına karar verdi. Değerlendirilen seçenekler ve kararın ne zaman yeniden ele alınacağı da kayıtlı.",
+      "ask": "Otomatik teslimi hangi kararlar sınırlıyor ve bunlar ne zaman yeniden değerlendirilebilir?"
+    },
+    {
+      "name": "İş verileri ve sonuçlar",
+      "label": "",
+      "title": "Kabul edilen video başına maliyet",
+      "body": "Partiyi, beceri sürümünü, revizyon saatlerini ve kabul edilen video sayısını saklayın. Yapım maliyeti ile yayın sonrası izlenme ayrı ayrı hesaplanır.",
+      "ask": "İki sürümü kabul edilen video başına maliyetle karşılaştır, doğrudan karşılaştırılamayanları listele."
+    },
+    {
+      "name": "İlişkiler ve kaynaklar",
+      "label": "",
+      "title": "Seslendirme lisansı nerede geçerli?",
+      "body": "Kullanımı onaylanmış ses materyallerinin, lisans bölgelerinin, bitiş tarihlerinin ve ilgili kişilerin dizini. Kimlik bilgileri kendi sisteminde kalır.",
+      "ask": "Bu seslendirme hedef pazarda kullanılabilir mi? Eksik lisans belgelerini belirt."
+    },
+    {
+      "name": "Öğrenme ve iyileştirme",
+      "label": "",
+      "title": "Revizyondan regresyon testine",
+      "body": "Yeniden üretilen yanlış alarmı, düzeltilen kuralı, bağımsız kontrolü ve geri dönülecek sürümü birbirine bağlayın. Model değişince önce bu örnekleri yeniden çalıştırın, sonra önerin.",
+      "ask": "Yeni sürüm neleri düzeltti? Model değişince hangi örnekler yeniden test edilmeli?"
+    }
+  ],
+  "story": [
+    {
+      "name": "Yöntemi paylaşma",
+      "label": "Claude Code",
+      "who": "Lin · Claude Code",
+      "quote": "Az önce kullandığım altyazı kontrol yöntemini stüdyoya bırak.",
+      "body": "Lin önce neyin paylaşılacağını onaylar: yalnızca kontrol adımları ve iki uydurma altyazı. Ham görüntüler, müşterinin adı ve özel yazışmalar dışarıda kalır. Lin onaylayıp gönderdikten sonra yöntemi bir sorumlu kabul eder. Bağımsız biri yeniden kontrol edince yöntem v1 olur."
+    },
+    {
+      "name": "Yeniden kullanma",
+      "label": "Codex",
+      "who": "Zhou · Codex",
+      "quote": "Yeni videoyu stüdyonun yöntemiyle kontrol etmeme yardım et.",
+      "body": "Zhou stüdyoda v1’i bulur. Kontrol sırasında iki altyazı uç uca gelir, ama araç çakışma bildirir. Zhou yalnızca anonim zaman kodlarını gönderir. Ham görüntüler yerel bilgisayarda kalır."
+    },
+    {
+      "name": "Kuralı düzeltme",
+      "label": "Review",
+      "who": "Kurgucu · insan kontrolü",
+      "quote": "Tam aynı anda buluşuyorlarsa sorun yok, ama biri bir milisaniye bile erken başlarsa yine uyar.",
+      "body": "v1 ve v2 aynı örneklerde karşılaştırılır. Kurgucu, uç uca gelen örneğin geçtiğini ve gerçek çakışmaların hâlâ bulunduğunu onaylar. Eski sürüm ve değişikliğin nedeni saklanır."
+    },
+    {
+      "name": "Devretme",
+      "label": "Handoff",
+      "who": "Yeni ekip arkadaşı · ayrı oturum",
+      "quote": "Yöntemi yazan ayrıldı. Bu sürümün hâlâ işe yaradığını nasıl anlarız?",
+      "body": "Yeni ekip arkadaşı, stüdyoda açtığı yeni bir oturumda, kullanma yetkisi olan v2’yi okur ve daha önce kimsenin görmediği bir örnekle kontrolü yapar. Yanlış alarmları, kaçırılanları ve revizyon süresini kaydeder, sonra yöntemi önerip önermeyeceğine karar verir."
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { NO_BROWSER, ROOT, buildSite, loadPlaywright, serveSite, tempDir, type Override } from './site.kit.ts'
@@ -7,6 +7,7 @@ import { NO_BROWSER, ROOT, buildSite, loadPlaywright, serveSite, tempDir, type O
 const options = { skip: NO_BROWSER, timeout: 90_000 }
 
 const HEADLINE = '带上你的智能体来上班。', ENGLISH = 'Bring your AI agent to work.', PROMISE = '一个人进步，整个组织都有机会进步。'
+const LANGS = readdirSync(join(ROOT, 'site/locales')).map(f => f.replace('.json', '')).filter(l => l !== 'zh-CN')
 const WIDTHS = [320, 360, 390, 768, 1440]
 let browser: any, preview: Awaited<ReturnType<typeof serveSite>>, production: typeof preview
 
@@ -23,7 +24,7 @@ after(async () => { await browser?.close(); preview?.close(); production?.close(
 
 /* Opens a page that fails the test on any console error, CSP violation, failed request or third-party call. */
 async function visit(url: string, context: Record<string, unknown> = {}, path = '/') {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...context })
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN', ...context })
   const page = await ctx.newPage(), problems: string[] = []
   page.on('console', (m: any) => { if (['error', 'warning'].includes(m.type())) problems.push(m.text()) })
   page.on('pageerror', (e: Error) => problems.push(e.message))
@@ -51,10 +52,13 @@ const OVERFLOW = `(() => {
   if (document.documentElement.scrollWidth > wide) out.push('page')
   for (const e of document.querySelectorAll('h1,h2,h3,p,a,button,code,q,span,.terminal,.pair')) {
     const box = e.getBoundingClientRect()
-    if (box.width && getComputedStyle(e).visibility === 'visible' && (box.left < -.5 || box.right > wide + .5)) out.push(e.outerHTML.slice(0, 80))
+    if (box.width && getComputedStyle(e).visibility === 'visible' && e.checkVisibility() && (box.left < -.5 || box.right > wide + .5)) out.push(e.outerHTML.slice(0, 80))
     if (e.matches('button,code,h1') && e.scrollWidth > e.clientWidth + 1 && e.clientWidth) out.push('clipped ' + e.outerHTML.slice(0, 80))
   }
   return out })()`
+const HEADER = `(() => {
+  const all = [...document.querySelectorAll('header > *')].map(e => [e.id || e.className, e.getBoundingClientRect()]).filter(([, b]) => b.width).sort((a, b) => a[1].left - b[1].left)
+  return all.slice(1).filter(([, b], i) => b.left < all[i][1].right).map(([name]) => name).join() })()`
 
 test('[W01] homepage keeps its lines and the brand sentence opens the four-step example from the keyboard at every width', options, async () => {
   for (const width of WIDTHS) {
@@ -83,6 +87,69 @@ test('[W01] homepage keeps its lines and the brand sentence opens the four-step 
     }
     await close()
   }
+})
+
+test('the brand lines appear word for word', options, async () => {
+  const { page, close } = await visit(production.url)
+  const text = (await page.locator('body').innerText()).replace(/\s+/g, '')
+  for (const line of ['组织智能基础设施', 'Organizational Intelligence Infrastructure', HEADLINE, ENGLISH, PROMISE, 'When one person learns, the whole organization can grow.',
+    '面向通用智能体的组织学习与集体智慧基础设施。', '每个人都拥有自己的智能体。每个组织都应该拥有自己的集体智慧。',
+    '人机协作是起点，资产沉淀是积累，组织自我进化是持续增长的机制，真实业务结果是检验标准。', '模型可以替换，Skill 可以淘汰，但组织的智慧必须持续积累。']) assert.ok(text.includes(line.replace(/\s+/g, '')), line)
+  await close()
+})
+
+test('every language fits at every width and its controls speak it', options, async () => {
+  const queue = LANGS.slice()
+  await Promise.all(Array.from({ length: 6 }, async () => { for (let lang; (lang = queue.shift());) {
+    const said = JSON.parse(readFileSync(join(ROOT, `site/locales/${lang}.json`), 'utf8'))
+    for (const width of [...WIDTHS, 1024, 1280]) {
+      const { page, close } = await visit(production.url, { viewport: { width, height: 800 }, locale: lang }, `/${lang}/`)
+      assert.equal(await page.locator('h1').textContent(), said.text.headline + said.text['headline-stop'])
+      assert.deepEqual(await page.evaluate(OVERFLOW), [], `${lang} at ${width}`)
+      assert.equal(await page.evaluate(HEADER), '', `${lang} header at ${width}`)
+      if (width <= 390 || width === 1280) {
+        await page.locator('#lang summary').click()
+        assert.deepEqual(await page.evaluate(OVERFLOW), [], `${lang} menu at ${width}`)
+        await page.keyboard.press('Escape')
+      }
+      if (width === 390) {
+        for (const tab of await page.locator('#list [role=tab], #stages [role=tab], #choices [role=tab]').all()) { await tab.click(); assert.deepEqual(await page.evaluate(OVERFLOW), [], `${lang} ${await tab.textContent()}`) }
+        assert.equal(await page.locator('#next').textContent(), said.text.again)
+        assert.equal(await page.locator('#replay').getAttribute('aria-label'), said.text['film-pause'])
+        for (const id of ['help-codex', 'invite-dialog', 'privacy-dialog']) {
+          await page.evaluate(`document.getElementById('${id}').showModal()`)
+          assert.deepEqual(await page.evaluate(OVERFLOW), [], `${lang} ${id}`)
+          await page.keyboard.press('Escape')
+        }
+      }
+      await close()
+    }
+  } }))
+})
+
+test('the first visit follows the browser language and the menu overrules it', options, async () => {
+  const ask = async (language: string | null, path = '/') => {
+    const r = await fetch(production.url + path, { redirect: 'manual', headers: language === null ? { 'accept-language': '' } : { 'accept-language': language } })
+    return r.status === 200 ? path : `${r.status} ${r.headers.get('location')}`
+  }
+  for (const [language, place] of [['zh-CN,zh;q=0.9,en;q=0.8', '/'], ['zh', '/'], ['ZH-TW', '/'], ['en-SG,en;q=0.9', '307 /en/'], ['id-ID,id;q=0.9', '307 /id/'], ['in', '307 /id/'], ['ms', '307 /ms/'],
+    ['vi-VN', '307 /vi/'], ['th-TH,th;q=0.9', '307 /th/'], ['pt-BR,pt;q=0.9', '307 /pt/'], ['ar', '307 /ar/'], ['JA', '307 /ja/'], ['ko-KR', '307 /ko/'], ['fil-PH', '307 /en/'], ['itx', '307 /en/'], ['nl', '307 /en/'], ['*', '307 /en/'], ['', '/']] as const) assert.equal(await ask(language), place, language)
+  assert.equal(await ask('en', '/?lang=zh-CN'), '/?lang=zh-CN')
+  assert.equal(await ask('zh-CN', '/th/'), '/th/')
+
+  const { page, close } = await visit(production.url, { locale: 'th-TH', viewport: { width: 390, height: 800 } })
+  assert.equal(new URL(page.url()).pathname, '/th/')
+  const menu = page.locator('#lang')
+  await menu.locator('summary').press('Enter')
+  assert.deepEqual(await menu.locator('a').allTextContents(), ['简体中文', 'English', 'Español', 'Français', 'Português', 'Deutsch', 'Italiano', 'Polski', 'Türkçe', 'Русский', 'العربية', 'اردو', 'हिन्दी', 'বাংলা', '日本語', '한국어', 'Bahasa Indonesia', 'Bahasa Melayu', 'Tiếng Việt', 'ไทย'])
+  assert.deepEqual(await page.evaluate(OVERFLOW), [])
+  await page.keyboard.press('Escape')
+  assert.equal(await menu.locator('a').first().isVisible(), false)
+  await menu.locator('summary').click()
+  await menu.locator('a').first().click()
+  await page.waitForLoadState()
+  assert.equal(await page.locator('h1').textContent(), HEADLINE)
+  await close()
 })
 
 test('[W02] preview labels all six options as example or unverified, and production refuses placeholders and unproven claims', options, async () => {
@@ -301,7 +368,7 @@ test('dialogs and the small-screen menu open and close from the keyboard and ret
   assert.equal(await menu.getAttribute('aria-expanded'), 'false')
   assert.equal(await focused(page), 'menu')
   await menu.press('Enter')
-  await page.locator('nav a').nth(1).press('Enter')
+  await page.locator('nav a').nth(2).press('Enter')
   assert.equal(new URL(page.url()).hash, '#assets')
   assert.equal(await page.locator('nav').isVisible(), false)
   await close()
@@ -325,7 +392,7 @@ test('a browser that still has the retired game is cleaned up on its next visit'
   const out = join(tempDir(), 'out')
   assert.equal(buildSite('production', out).code, 0)
   const site = await serveSite(out, game)
-  const ctx = await browser.newContext(), page = await ctx.newPage()
+  const ctx = await browser.newContext({ locale: 'zh-CN' }), page = await ctx.newPage()
   try {
     await page.goto(site.url)
     await page.evaluate(`(async () => {

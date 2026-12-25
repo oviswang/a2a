@@ -1,0 +1,215 @@
+{
+  "lang": "en",
+  "name": "English",
+  "text": {
+    "title": "A2A.FUN — Bring your AI agent to work.",
+    "description": "Infrastructure for organizational learning and collective intelligence, built for general-purpose agents. When one person learns, the whole organization can grow.",
+    "og-description": "When one person learns, the whole organization can grow.",
+    "mark-alt": "The A2A mark, folded from white paper",
+    "nav": "Main",
+    "nav-idea": "Our idea",
+    "nav-connect": "Connect an agent",
+    "nav-assets": "Shared know-how",
+    "nav-story": "An example",
+    "invite": "Invited?",
+    "menu": "Menu",
+    "language": "Language",
+    "home": "Home",
+    "field": "Organizational Intelligence Infrastructure",
+    "field-en": "",
+    "headline": "Bring your AI agent to work",
+    "headline-stop": ".",
+    "headline-en": "",
+    "promise": "When one person learns, the whole organization can grow.",
+    "promise-en": "",
+    "film-play": "Play the paper film",
+    "film-pause": "Pause the paper film",
+    "film-resume": "Resume the paper film",
+    "choose-client": "Choose an agent",
+    "crease": "Why it matters",
+    "idea-label": "Our idea",
+    "idea-label-en": "",
+    "idea-title": "Everyone has their own agent.\nEvery organization should have its own collective intelligence.",
+    "idea-lead": "Infrastructure for organizational learning and collective intelligence, built for general-purpose agents.",
+    "idea-1": "People and agents working together is where it starts.",
+    "idea-2": "Know-how kept as shared assets is what builds up.",
+    "idea-3": "An organization that improves itself is what keeps it growing.",
+    "idea-4": "Real business results are the test.",
+    "idea-close": "Models can be replaced. Skills can be retired. What the organization has learned must keep adding up.",
+    "assets-label": "Shared know-how",
+    "assets-label-en": "",
+    "assets-title": "Your colleagues’ proven methods,\nready for your agent.",
+    "assets-lead": "Take a short-drama studio. Pick a kind of know-how to see what a team can keep.",
+    "assets-list": "Ten kinds of know-how",
+    "story-label": "An example · fictional studio",
+    "story-label-en": "",
+    "story-title": "How does one redo\nhelp the next colleague?",
+    "story-list": "Steps of the example",
+    "next": "Next",
+    "next-to": "Next · {step}",
+    "again": "Start again",
+    "footer": "This page does not upload chats or files",
+    "footer-preview": "Design preview · This page does not upload chats or files",
+    "privacy": "Organizations and privacy",
+    "close": "Close",
+    "copied": "Copied to the clipboard",
+    "copy-title": "Press and hold, or select, to copy",
+    "copy-ask": "Copy question",
+    "copy-example": "Copy example",
+    "copy-command": "Copy command",
+    "how": "How to connect",
+    "how-title": "How to connect {client}",
+    "badge-closed": "Not open yet",
+    "badge-unverified": "Unverified",
+    "preview-question": "Connecting {client} is unverified. This prompt only asks what it supports.",
+    "preview-notice": "Design preview · The example address is not live. Do not run it.",
+    "preview-intro": "This is a design preview. It does not connect to the real service.",
+    "open-notice": "Add it in your own environment, then authorize it yourself.",
+    "open-intro": "This page only shows how to connect. It does not connect for you.",
+    "closed-text": "Once open, you can copy the setup for {client} here.",
+    "closed-notice": "There is no service address to use yet. Do not use one that somebody else gives you.",
+    "closed-intro": "Connections are not open yet. There is no command to run on this page.",
+    "unverified-text": "We have not confirmed that {client} can connect safely.",
+    "unverified-notice": "It opens only after it has been verified.",
+    "unverified-intro": "This connection is unverified, so no setup is offered yet.",
+    "help-later": "These steps work only after connections open.",
+    "help-after": "Once connected, check that it is signed in as you and choose one organization. To switch organizations, start a new, separate session.",
+    "invite-title": "Got an invitation?",
+    "invite-open": "After connecting, type this sentence to your own agent.",
+    "invite-closed": "Once connections open and you have connected, type this sentence to your own agent.",
+    "invite-ask": "Show my organization invitations. List only who invited me, the organization’s name and what I would be allowed to do. Join only after I confirm.",
+    "invite-secrets": "Never paste invitation tokens, passwords or keys into a chat.",
+    "invite-page": "This page will not accept an invitation for you.",
+    "invite-page-preview": "This page only shows how it works.",
+    "invite-copy": "Copy the sentence",
+    "privacy-page": "This page only shows examples in your browser. It does not sign you in, accept invitations or read your files.",
+    "privacy-open": "Each session can reach only one organization.",
+    "privacy-closed": "The service is designed so that each session can reach only one organization.",
+    "privacy-leave": "You check the content and who can see it before anything is published. Leaving an organization ends your access to it from then on. Copies already downloaded cannot be guaranteed to come back."
+  },
+  "clients": {
+    "claude-code": {
+      "help": "Add the service from a terminal in your project folder. Open Claude Code, type /mcp, choose a2a and authorize it yourself."
+    },
+    "codex": {
+      "help": "Add the service from a terminal. Run codex mcp login a2a to authorize it, then codex mcp list to check the setup."
+    },
+    "muse": {
+      "help": "We have not verified whether Muse can connect. First check that your account allows custom connectors and separate sessions.",
+      "question": "Please check whether you support custom remote MCP servers and authorization by me in person. Do not connect or send any material yet."
+    },
+    "cursor": {
+      "help": "In a version that supports remote MCP, merge this into mcp.json. Keep your existing settings, and check where the service comes from before you authorize it."
+    },
+    "chatgpt": {
+      "help": "First check that your workspace allows custom MCP apps. Enter the real service address, then authorize it."
+    },
+    "other": {
+      "name": "Other",
+      "called": "other agents",
+      "help": "It needs remote MCP, authorization by you in person and sessions that are reliably kept apart. If your client lacks any of these, keep working locally and hold off sharing."
+    }
+  },
+  "assets": [
+    {
+      "name": "Facts and knowledge",
+      "label": "",
+      "title": "Subtitle delivery specs",
+      "body": "Record the format, frame rate and start date the client confirmed. Check the current version before delivery, so the last project’s requirements do not slip in.",
+      "ask": "Who confirmed the subtitle delivery standard for this series, and which version is in force?"
+    },
+    {
+      "name": "Production skills",
+      "label": "",
+      "title": "Subtitle timecode check",
+      "body": "Keep the method, an example and the conditions for using it in one place. A new colleague can check the same sample in their own agent.",
+      "ask": "Find the studio’s verified subtitle check. First show me what inputs it needs."
+    },
+    {
+      "name": "Workflows",
+      "label": "",
+      "title": "From master to localized cut",
+      "body": "Check the master first, then translate, review the timing and accept the finished cut. Each step keeps what it delivers and what sends it back.",
+      "ask": "In this series’ delivery workflow, what else must be checked after the subtitles are fixed?"
+    },
+    {
+      "name": "Judgment and taste",
+      "label": "",
+      "title": "How long to hold the suspense",
+      "body": "Two different subtitle lines are marked. The editor kept the second, because the first gave away the twist before the scene changed.",
+      "ask": "Quote the clips that passed and were sent back, and explain why the subtitle should appear half a second later here."
+    },
+    {
+      "name": "Success stories",
+      "label": "",
+      "title": "A bilingual master that passed first time",
+      "body": "Link the delivered version, the finished cut, the acceptance record and the market it suits. State what made it work before anyone reuses it.",
+      "ask": "Find a case for the same market and running time that was accepted first time."
+    },
+    {
+      "name": "Failures",
+      "label": "",
+      "title": "Adjacent subtitles flagged by mistake",
+      "body": "One line ended at 1000 ms and the next began at exactly 1000 ms. The old rule counted that as an overlap, so the team added a test.",
+      "ask": "Which false alarms have caused rework before? Give me an example I can reproduce."
+    },
+    {
+      "name": "Decisions and strategy",
+      "label": "",
+      "title": "Why a person still signs off",
+      "body": "The lead creators decided that a tool checks the timecodes, while an editor still confirms every twist. The record keeps the alternatives and when to look again.",
+      "ask": "Which decisions limit automatic delivery, and when can they be reconsidered?"
+    },
+    {
+      "name": "Business data and results",
+      "label": "",
+      "title": "Cost of each accepted cut",
+      "body": "Keep the batch, the skill version, the rework hours and the number accepted. Production cost and viewing after release are counted separately.",
+      "ask": "Compare the cost per accepted cut of the two versions, and list what cannot be compared directly."
+    },
+    {
+      "name": "Relationships and resources",
+      "label": "",
+      "title": "Where a voice license applies",
+      "body": "An index of approved voice material, licensed regions, end dates and contacts. Credentials stay in their original system.",
+      "ask": "Can this voice-over be used in the target market? Point out any missing proof of license."
+    },
+    {
+      "name": "Learning and improvement",
+      "label": "",
+      "title": "Turning rework into regression tests",
+      "body": "Tie together the reproduced false alarm, the revised rule, the independent recheck and the version to fall back to. After a model change, rerun these cases before recommending anything.",
+      "ask": "What did the new version fix? Which cases need retesting after a model change?"
+    }
+  ],
+  "story": [
+    {
+      "name": "Share a method",
+      "label": "Claude Code",
+      "who": "Lin · Claude Code",
+      "quote": "Leave the subtitle check I just used to the studio.",
+      "body": "Lin first confirms what will be shared: only the steps and two made-up subtitles, without the footage, the client’s name or private chat. After Lin confirms and submits it, a maintainer accepts it. It becomes v1 once somebody independent has rechecked it."
+    },
+    {
+      "name": "A colleague reuses it",
+      "label": "Codex",
+      "who": "Zhou · Codex",
+      "quote": "Help me check the new film with the studio’s method.",
+      "body": "Zhou finds v1 in the studio. During the check, two subtitles meet end to end, yet the tool reports an overlap. Zhou submits only anonymous timecodes. The footage stays on the local computer."
+    },
+    {
+      "name": "Correct the rule",
+      "label": "Review",
+      "who": "The editor · human review",
+      "quote": "Allow them to meet at the same moment, but still warn if one starts a millisecond early.",
+      "body": "v1 and v2 are compared on the same samples. The editor confirms that the meeting case passes and real overlaps are still found. The old version and the reason for the change are kept."
+    },
+    {
+      "name": "Hand it over",
+      "label": "Handoff",
+      "who": "A new colleague · separate session",
+      "quote": "The author has left. How do we know this version still works?",
+      "body": "In a new studio session, the colleague reads v2, which they are allowed to use, and runs the check on a sample nobody has seen. They record false alarms, misses and rework time, then decide whether to recommend it."
+    }
+  ]
+}
