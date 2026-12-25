@@ -159,6 +159,8 @@ for (const [lang, t] of Object.entries(TALK)) test(`with one thumb, ${lang}: wha
     await mei.goto(`${s.origin}/do`); await look(mei, 'do-long'); await mei.locator('a[href="/do/all/studio"]').first().click(); await look(mei, 'do-all')
 
     await w.connect('lin', 'claude_code', { singleOrg: 'studio', autoLookup: true }); const me = await as('lin', 390); await me.goto(`${s.origin}/connections`); assert.ok(await me.locator('table').isVisible()); await look(me, 'connections')
+    // Closed to all but its owners: the way out stays open, on its own page and from the page of the chat.
+    await w.sql(`UPDATE orgs SET access_paused=true WHERE id='studio'`); await me.goto((await (await w.connect('lin', 'codex', { singleOrg: 'studio' })).call('leave_org', { org_id: 'studio' })).confirm_url.replace(/^https?:\/\/[^/]+/, s.origin)); await look(me, 'confirm-closed'); await me.locator('a[href="/do/leave/studio"]').click(); await look(me, 'leave-closed'); await w.sql(`UPDATE orgs SET access_paused=false WHERE id='studio'`); await me.goto(`${s.origin}/connections`)
     await me.locator('a[href="/do/leave/studio"]').click(); await look(me, 'leave'); await me.getByRole('button', { name: p.yes }).click(); await me.getByRole('heading', { name: p.left }).waitFor(); await look(me, 'left')
     assert.equal(await me.locator('script').count(), 0); assert.deepEqual(problems, [])
   } finally { await s.close() }
