@@ -110,7 +110,7 @@ const whoami = defineOp({
     return {
       user_id: ctx.user.id, alias: ctx.user.alias, email: ctx.user.email,
       connection: { connection_id: ctx.connection.id, client: ctx.connection.clientKind, org_binding: ctx.connection.mode === 'single_org' ? 'fixed' : 'per_session', fixed_org: fixed, automatic_lookup: lookup(ctx.connection.autoLookupAt, org ? org['auto_suggest'] : null) },
-      session_org: ctx.session ? { org_id: ctx.session.orgId, name: ctx.session.orgName } : null, manage_url: manageUrl(ctx.env),
+      session_org: ctx.session ? { org_id: ctx.session.orgId, name: ctx.session.orgName } : null, manage_url: manageUrl(ctx.env), ...(org ? { note: '连接好了。照常工作就行。' } : {}),
     }
   },
 })
@@ -668,12 +668,13 @@ const listConnections = defineOp({
 
 /** One of the caller's own connections, locked. */
 const ownConnection = async (ctx: Ctx, id: string): Promise<Row> =>
-  await ctx.tx.one('SELECT status, grant_id, client_kind, mode, bound_org FROM connections WHERE id=$1 AND user_id=$2 FOR UPDATE', [id, ctx.user.id]) ?? notFound()
+  await ctx.tx.one('SELECT status, grant_id, client_kind, mode, bound_org, auto_lookup_at FROM connections WHERE id=$1 AND user_id=$2 FOR UPDATE', [id, ctx.user.id]) ?? notFound()
 
 export async function endConnection(ctx: Ctx, id: string): Promise<{ connection_id: string; client: string; status: 'revoked' }> {
   const c = await ownConnection(ctx, id)
   if (c['status'] === 'active') {
     await ctx.tx.run(`UPDATE connections SET status='revoked', epoch=epoch+1, revoked_at=$2 WHERE id=$1`, [id, ctx.now])
+    if (c['auto_lookup_at']) await noteLookup(ctx, id, false)      // so the page does not offer it as still agreed when the client comes back
     await ctx.tx.run('UPDATE contexts SET closed_at=$2 WHERE connection_id=$1 AND closed_at IS NULL', [id, ctx.now])
     await ctx.tx.run(`UPDATE context_intents SET status='denied' WHERE connection_id=$1 AND status IN ('pending','approved')`, [id])
     await ctx.tx.run(`${CANCEL} AND connection_id=$2`, [ctx.user.id, id])
