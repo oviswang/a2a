@@ -29,7 +29,7 @@ const env = (w: World, id: string, over: Record<string, string | null> = {}) => 
 }
 const opinion = (over: Record<string, unknown> = {}) => ({
   target: `capability:${CAP}@2`, baseline_rev: 1, env_id: 'env-a', sample_digest: 'sample-one', rubric_ref: 'judgment@1', verdict: 'pass', hard_failure: false, blind: true, holdout: true,
-  cases: [{ id: 'touching', result: 'pass', must_pass: true, expected: false, observed: false }], reasons: '首尾相接不再误报，交叉一毫秒仍能发现。', ...over,
+  cases: [{ id: 'touching', result: 'pass', expected: false, observed: false }], reasons: '首尾相接不再误报，交叉一毫秒仍能发现。', ...over,
 })
 const review = (s: Session, over: Record<string, unknown> = {}) => s.confirmed('record_review', opinion(over))
 const change = (over: Record<string, unknown> = {}) => ({ capability_id: CAP, task_scope: TASK, env_id: 'env-a', action: 'promote', to_revision: 2, expected_generation: 0, reason: '新版减少误报。', ...over })
@@ -105,9 +105,11 @@ test('[A05] a new version changes the default only after an independent pass and
   const published = await mei.call('publish_capability_version', { capability_id: CAP, base_revision: 2, title: '字幕边界检查', scope: '单轨字幕', applicability, required: [ref, 'judgment@1', 'knowledge@1'], evidence: ['failure@1'] })
   assert.deepEqual([published.ref, published.status], [`${CAP}@3`, 'candidate'])
   const next = change({ to_revision: 3 }), target = `capability:${CAP}@3`
-  assert.deepEqual(codes(await rejects(mei.call('set_default', next), 'NOT_READY')), ['no_independent_pass'])
+  assert.deepEqual(codes(await rejects(mei.call('set_default', next), 'NOT_READY')), ['regression_not_run', 'no_independent_pass'])
   await w.sql(`INSERT INTO grants(org_id,grant_id,asset_id,revision,user_id,actions,purpose,created_by) VALUES ('studio','g-kim-3','skill',3,'user_kim','{review}','internal_review','user_mei')`)
   await review(kim, { target })
+  assert.deepEqual(codes(await rejects(mei.call('set_default', next), 'NOT_READY')), ['regression_not_run'], 'the failure this change is meant to fix has to be run again')
+  await review(kim, { target, cases: [{ id: 'failure@1', result: 'pass' }] })
   const asked = await mei.call('set_default', change({ to_revision: 3 }))
   assert.equal(asked.status, 'confirmation_required')
   const title = (await mei.call('get_version', { ref })).title
@@ -305,7 +307,9 @@ test('[D04] two reviewers disagree: both reasons are kept, and nothing passes un
   await rejects(zhou.call('adjudicate', { ...ruling }), 'NOT_FOUND')
   const out = await bo.confirmed('adjudicate', { ...ruling })
   assert.equal(out.settles.length, 2)
-  const kept = await look(mei, { revision: 2 })
+  const own = await look(mei, { revision: 2 }), kept = await look(await w.session('bo', 'claude_code', 'studio'), { revision: 2 })
+  assert.deepEqual([...own.opinions.map((o: any) => [o.reviewer, o.reviewer_id]), [own.rulings[0].adjudicator, own.rulings[0].adjudicator_id]], Array(3).fill([null, null]), 'mei wrote part of it: she reads what was said, not who said it')
+  assert.deepEqual(own.opinions.map((o: any) => o.reasons), kept.opinions.map((o: any) => o.reasons))
   assert.deepEqual(kept.opinions.map((o: any) => [o.reviewer, o.verdict, o.reasons]), [['kim', 'pass', '观众此时已经知道答案，不算剧透。'], ['ana', 'fail', '关键名词早于转场出现，属于剧透。']])
   assert.equal(kept.rulings[0].reasons, ruling.reasons)
   await decide(mei); assert.equal((await look(zhou)).recommendation.recommended, true)

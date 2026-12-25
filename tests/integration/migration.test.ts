@@ -130,3 +130,17 @@ test('reviews recorded before the upgrade keep their weight: an author\'s own ha
   await migrate(url, 'up')
   assert.deepEqual(await query(url, 'SELECT review_id, qualified FROM reviews ORDER BY review_id'), [{ review_id: 'author', qualified: false }, { review_id: 'other', qualified: true }, { review_id: 'part', qualified: false }])
 })
+
+test('025 applies to a database in use and comes off again: old reviews stay as they are, and what was told to their authors is nothing', async () => {
+  const url = await backup(), later = (await query(url, 'SELECT name FROM schema_migrations')).filter((r) => r.name >= '025').length
+  await migrate(url, 'down', later)
+  await query(url, `INSERT INTO reviews(org_id,review_id,target_type,target_id,target_rev,sample_digest,rubric_ref,reviewer_id,reviewer_kind,independent,verdict,reasons) VALUES ('studio','r-old','asset','skill',1,'s','judgment@1','user_zhou','human',true,'pass','旧理由')`)
+  await query(url, `INSERT INTO environments(org_id,env_id,provider,model,model_revision,client,client_version,tools_digest,config_digest,confidence,fingerprint,reported_by) VALUES ('studio','e1','p','m','r1','claude_code','1.0','t','c','reported','f1','user_mei')`)
+  await query(url, `INSERT INTO defaults(org_id,capability_id,task_scope,env_id,capability_revision,updated_by) VALUES ('studio','subtitle-check','subtitle_check','e1',1,'user_mei')`)
+  const state = () => query(url, `SELECT (SELECT json_agg(to_jsonb(r)-'shown_to_author') FROM reviews r) AS reviews, (SELECT json_agg(to_jsonb(d)-'revalidate_at') FROM defaults d) AS defaults, (SELECT json_agg(v ORDER BY asset_id, revision) FROM asset_versions v) AS versions`)
+  const before = await state(); assert(before[0].reviews.length === 1 && before[0].defaults?.length > 0); await migrate(url, 'up'); assert.deepEqual(await state(), before)
+  assert.deepEqual(await query(url, 'SELECT shown_to_author FROM reviews'), [{ shown_to_author: false }])
+  assert.deepEqual(await query(url, `SELECT relname, relrowsecurity AND relforcerowsecurity AS closed FROM pg_class WHERE relname IN ('leaked_samples','revalidations') ORDER BY 1`), [{ relname: 'leaked_samples', closed: true }, { relname: 'revalidations', closed: true }])
+  assert.deepEqual(await query(url, 'SELECT revalidate_at FROM defaults'), [{ revalidate_at: null }], 'no date was set, and none is made up')
+  await migrate(url, 'down', later); assert.deepEqual(await state(), before); await migrate(url, 'up')
+})

@@ -26,7 +26,8 @@ export const accessParams = (ctx: Ctx): [string, boolean, Date] => [ctx.user.id,
 
 /** SQL on asset_access `a` and its asset_versions `v`, for the person in $n: they may still review this candidate, so they judge it before they learn who wrote it. */
 export const authorHidden = (user: string): string => `(v.status='candidate' AND a.can_review AND v.author_id<>${user}
-  AND NOT EXISTS (SELECT 1 FROM reviews mine WHERE mine.org_id=v.org_id AND mine.target_type='asset' AND mine.target_id=v.asset_id AND mine.target_rev=v.revision AND mine.reviewer_id=${user}))`
+  AND NOT EXISTS (SELECT 1 FROM reviews mine WHERE mine.org_id=v.org_id AND mine.target_type='asset' AND mine.target_id=v.asset_id AND mine.target_rev=v.revision AND mine.reviewer_id=${user} AND mine.reviewer_kind='human')
+  AND NOT EXISTS (SELECT 1 FROM adjudications mine WHERE mine.org_id=v.org_id AND mine.target_type='asset' AND mine.target_id=v.asset_id AND mine.target_rev=v.revision AND mine.adjudicator_id=${user}))`
 
 /** Loads one version the caller may see, or throws NOT_FOUND whether it is missing or hidden. */
 export async function assetVersion(ctx: Ctx, id: string, revision: number, need: 'can_see' | 'can_read' | 'can_download' | 'can_review' | 'usable' = 'can_read'): Promise<Row & { access: AssetAccess }> {

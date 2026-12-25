@@ -107,7 +107,8 @@ const closeIssue = defineOp({
     const refs = i.regression_refs ?? []
     if (refs.length) {
       if (!fixed) return fail('INVALID', '引用回归证据时需要写明修复版本。')
-      const ok = await tx.one(`SELECT count(*) AS n FROM reviews WHERE org_id=$1 AND review_id=ANY($2) AND target_type=$3 AND target_id=$4 AND target_rev=$5 AND verdict='pass' AND NOT hard_failure`, [org.id, refs, fixed.type, fixed.id, fixed.revision])
+      const ok = await tx.one(`SELECT count(*) AS n FROM reviews WHERE org_id=$1 AND review_id=ANY($2) AND target_type=$3 AND target_id=$4 AND target_rev=$5 AND verdict='pass' AND NOT hard_failure
+        AND NOT EXISTS (SELECT 1 FROM leaked_samples k WHERE k.org_id=reviews.org_id AND k.sample_digest=reviews.sample_digest)`, [org.id, refs, fixed.type, fixed.id, fixed.revision])
       if (ok!['n'] !== refs.length) fail('PRECONDITION', '回归证据必须是修复版本已通过的复核记录。')
     }
     await tx.run(`UPDATE issues SET status='closed', resolution=$3, follow_up_by=$4, watch_until=$5, fixed_ref=$6, regression_refs=$7, closed_by=$8, closed_at=$9, updated_at=$9 WHERE org_id=$1 AND issue_id=$2`,

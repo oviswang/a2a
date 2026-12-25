@@ -1,7 +1,7 @@
 /** Results of ops/business.ts. */
 import { FIELDS } from '#domain/business/events.ts'
 import { LIMITS } from '#domain/business/batches.ts'
-import { anyObject, arr, bool, confirmable, count, describe, either, int, is, map, nullable, obj, oneOf, str, time, versionRef, type OpDoc, type Schema } from './types.ts'
+import { anyObject, arr, bool, confirmable, count, describe, either, int, is, map, nodeRef, nullable, obj, oneOf, str, time, versionRef, type OpDoc, type Schema } from './types.ts'
 
 const digest: Schema = { type: 'string', pattern: '^[0-9a-f]{64}$' }
 const unknown = nullable(count)                     // null: not known, never zero
@@ -124,14 +124,17 @@ export const businessSchemas: Record<string, OpDoc> = {
   get_my_contributions: {
     output: obj({
       window: month, submissions: arr(obj({ submission_id: str, asset_id: str, status: oneOf('submitted', 'accepted', 'returned', 'rejected', 'withdrawn'), reason: nullable(str) })),
-      versions: arr(obj({ ref: versionRef, title: str, state: oneOf('草稿', '已接纳，待独立验证', '独立验证通过', '暂缓推广', '已退役'), reuse: either(obj({ status: is('disclosed'), successful_reuses: count }), obj({ status: is('not_shown'), reason: str })) })),
+      versions: arr(obj({ ref: versionRef, title: str, state: oneOf('草稿', '已接纳，待独立验证', '需补证据', '独立验证通过', '暂缓推广', '已退役'),
+        reviews: arr(obj({ verdict: oneOf('pass', 'fail', 'not_run'), reasons: describe(nullable(str), 'null: the reviewer was not told that the author would read it.') })),
+        improvements: arr(obj({ kind: describe(oneOf('change', 'issue'), 'change: what an accepted change is for. issue: what was done about a problem.'), text: str, ref: describe(nullable(nodeRef), 'The newer version, if you may see it.') })), reuse: either(obj({ status: is('disclosed'), successful_reuses: count }), obj({ status: is('not_shown'), reason: str })) })),
       notices: arr(obj({ ref: versionRef, window: month, text: str })), note: str,
     }),
     example: {
       input: { window: '2026-11' },
       data: {
         window: '2026-11', submissions: [{ submission_id: 'sub_demo0001', asset_id: 'subtitle-rules', status: 'accepted', reason: null }],
-        versions: [{ ref: 'subtitle-rules@1', title: '字幕重叠判断规则', state: '独立验证通过', reuse: { status: 'disclosed', successful_reuses: 7 } }],
+        versions: [{ ref: 'subtitle-rules@1', title: '字幕重叠判断规则', state: '独立验证通过',
+          reviews: [{ verdict: 'pass', reasons: '五条样本都判断正确。' }], improvements: [{ kind: 'change', text: '首尾相接不再误报', ref: 'asset:subtitle-rules@2' }], reuse: { status: 'disclosed', successful_reuses: 7 } }],
         notices: [{ ref: 'subtitle-rules@1', window: '2026-11', text: '你贡献的版本有新的复用反馈。' }], note: '只统计他人独立完成、另有人评审且业务系统最终验收的交付。',
       },
     },
