@@ -146,13 +146,13 @@ class Rig {
   }
 }
 
-/** Of a hundred things people's clients and business systems do. On top of these the largest organization exports everything once in every step. */
+/** Of a hundred things people's clients and business systems do. On top of these a small organization exports everything once in every step. */
 const MIX: [Kind, number][] = [['read', 35], ['suggest', 25], ['search', 20], ['tools/list', 10], ['receipt', 6], ['share', 3], ['sign-in', 1]]
 const pick = (r: number): Kind => { let left = r * 100; for (const [k, w] of MIX) if ((left -= w) < 0) return k; return 'read' }
 
 interface Step { name: string; seen: Seen[]; seconds: number; queued: number; age: number; mb: number; dbMb: number; connections: number; throttled: [number, number]; killed: number }
 /** Runs `work` while looking at the queue, memory and connections once a second. */
-async function watched(rig: Rig, name: string, seconds: number, work: (until: number, seen: Seen[]) => Promise<unknown>): Promise<Step> {
+async function watched(rig: Rig, name: string, seconds: number, work: (until: number, seen: Seen[]) => Promise<unknown>, exporter = rig.owners[1]!): Promise<Step> {
   const out: Step = { name, seen: [], seconds, queued: 0, age: 0, mb: 0, dbMb: 0, connections: 0, throttled: [0, 0], killed: 0 }, from = [rig.service?.read(), rig.database?.read()], begun = performance.now(); let on = true
   const look = (async () => {
     while (on) {
@@ -162,7 +162,7 @@ async function watched(rig: Rig, name: string, seconds: number, work: (until: nu
       await sleep(1000)
     }
   })()
-  const everything = sleep(seconds * 250).then(() => rig.timed('export', rig.owners[0]!, Math.random, out.seen))
+  const everything = sleep(seconds * 250).then(() => rig.timed('export', exporter, Math.random, out.seen))
   await work(performance.now() + seconds * 1000, out.seen); out.seconds = (performance.now() - begun) / 1000; await everything; on = false; await look
   out.killed = (rig.service?.read().killed ?? 0) - (from[0]?.killed ?? 0) + (rig.database?.read().killed ?? 0) - (from[1]?.killed ?? 0)
   out.throttled = [rig.service, rig.database].map((c, i) => { const a = from[i], b = c?.read(); return a && b ? (b.throttled - a.throttled) / Math.max(1, b.periods - a.periods) : NaN }) as [number, number]
@@ -222,12 +222,13 @@ async function main(args: string[]): Promise<void> {
     say(`按随机到达再试，直到达标：\n\n${table(tried)}\n`)
     say(fits ? `**达标的最高负载：每秒 ${rate.toFixed(1)} 个请求。** 按忙时每人每分钟 ${PER_PERSON_A_MINUTE} 个请求算，约 ${Math.floor(rate * 60 / PER_PERSON_A_MINUTE)} 人同时在用。\n` : '**没有找到达标的负载。**\n')
 
-    // One organization asks as fast as it can; the others go on as before.
+    // One organization takes everything out, then asks as fast as it can; the others go on as before.
     const others = rig.clients.filter((c) => c.org !== 'large'), calm = Math.min(1, Math.max(0.5, rate / 2)), rest = () => others[Math.floor(roll() * others.length)]!, group = [] as Step[]
     group.push(await watched(rig, '平时', long(calm, 40), arriving(rig, calm, roll, rest))); await settle(rig)
+    group.push(await watched(rig, '最大的组织整体导出时', long(calm, 40), arriving(rig, calm, roll, rest), rig.owners[0]!)); await settle(rig)
     group.push(await watched(rig, '一个组织猛发时', long(calm, 40), (until, seen) => Promise.all([arriving(rig, calm, roll, rest)(until, seen), busy(rig, 32, dice(2), () => large[Math.floor(roll() * large.length)]!, () => READS[Math.floor(roll() * READS.length)]!)(until, seen)])))
-    const mine = (s: Step): Step => ({ ...s, seen: s.seen.filter((x) => x.org !== 'large') }), flood = group[1]!.seen.filter((x) => x.org === 'large')
-    say(`一个组织用 32 个并发不停读取，其余 4 个组织照常（每秒约 ${calm.toFixed(1)} 个请求）。下表只算其余组织；猛发的一方完成 ${flood.filter((x) => !x.error).length} 次，被拒 ${flood.filter((x) => x.error).length} 次（${[...new Set(flood.flatMap((x) => x.error ?? []))].join('、') || '无'}）。\n\n${table(group.map(mine))}\n`)
+    const mine = (s: Step): Step => ({ ...s, seen: s.seen.filter((x) => x.org !== 'large') }), flood = group[2]!.seen.filter((x) => x.org === 'large')
+    say(`最大的组织先整体导出一次（${((x) => x.error ?? `${ms(x.ms / 1000)} 秒后可以下载`)(group[1]!.seen.find((x) => x.kind === 'export')!)}），再用 32 个并发不停读取；其余 4 个组织照常（每秒约 ${calm.toFixed(1)} 个请求）。下表只算其余组织；猛发的一方完成 ${flood.filter((x) => !x.error).length} 次，被拒 ${flood.filter((x) => x.error).length} 次（${[...new Set(flood.flatMap((x) => x.error ?? []))].join('、') || '无'}）。\n\n${table(group.map(mine))}\n`)
     say(`用时 ${Math.round((Date.now() - begun.getTime()) / 1000)} 秒，结束时系统负载 ${loadavg().map((n) => n.toFixed(1)).join('、')}。`)
   } finally { await rig.close() }
 }
