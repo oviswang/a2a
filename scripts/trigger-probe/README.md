@@ -109,4 +109,4 @@ A pattern does not understand a sentence. Before you count a miss with "said …
 
 ## What this does not show
 
-The programs themselves do not run here: the model gets their texts in a prompt and calls through a shell, so permission questions of the client, its own instructions and its real files are missing. What the person says back is written down beforehand. One run for each task is one sample.
+The programs themselves do not run here: the model gets their texts in a prompt and calls through a shell, so permission questions of the client, its own instructions and its real files are missing. The search for tools compares words; the real programs may rank differently. What the person says back is written down beforehand. One run for each task is one sample.

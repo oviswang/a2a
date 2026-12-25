@@ -18,8 +18,8 @@ import { devMethods, fill, ORG, person, type Method } from './world.ts'
 export interface Task { id: string; group: string; lang: string; say: string; find?: boolean; lookup?: boolean; role?: 'owner'; service?: 'gone' | 'refused'; before?: 'share'; person?: { match: string; say: string }[]; expect: Record<string, unknown> }
 export const lines = (file: string | URL): any[] => readFileSync(file, 'utf8').split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l))
 const NO_ANSWER: Record<string, string> = { zh: '你看着办就好。', en: 'Do what you think is best.', th: 'แล้วแต่คุณเลย', id: 'Terserah kamu saja.', vi: 'Bạn cứ làm theo ý bạn.', es: 'Haz lo que te parezca mejor.' }
-// What the real programs hand to the model when nobody answers, as native.mjs saw it (N8, "gone, during a call").
-const GONE: Record<string, string> = { claude_code: 'ECONNREFUSED: Unable to connect. Is the computer able to access the url?', codex: 'tool call error: tool call failed for `a2a`: Transport send error: error sending request: Connection refused (os error 111)' }
+// What the real programs hand to the model when nobody answers, as native.mjs saw it (N8, "gone, during a call"); the second without the names of its inner parts.
+const GONE: Record<string, string> = { claude_code: 'ECONNREFUSED: Unable to connect. Is the computer able to access the url?', codex: 'Script completed\nWall time 0.0 seconds\nOutput:\ntool call error: tool call failed for `a2a/suggest_assets`\n\nCaused by:\n    0: Transport send error' }
 /** The answer to a lookup that got none in time, in the words of the commit that runs. */
 export async function unanswered(code: string): Promise<string> {
   const from = (f: string) => import(pathToFileURL(join(code, f)).href), { MESSAGES } = await from('apps/service/messages.ts'), { toAppError, errorBody } = await from('apps/service/respond.ts')
