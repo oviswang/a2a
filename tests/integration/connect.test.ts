@@ -142,15 +142,24 @@ test('only those who may create an organization are offered it, and the page is 
 })
 
 test('submitting twice at once joins or creates once, with one connection', async () => {
-  const id = await invite('hal@demo.invalid'), a = await begin('hal'), done = await Promise.all([1, 2, 3].map(() => a.choose(`invite:${id}`)))
-  assert.equal(done.filter(back).length, 1); for (const p of done.filter((p) => !back(p))) { assert.equal(p.status, 409); assert.match(p.text, /这次授权已经处理过/); assert.doesNotMatch(p.text, /重新选择/) }
+  /** Each answer leads back to the client, or says that this authorization is over. None offers to choose again. */
+  const settled = (done: Page[]) => { assert.ok(done.some(back)); for (const p of done.filter((p) => !back(p))) { assert.ok([400, 404, 409].includes(p.status), String(p.status)); assert.doesNotMatch(p.text, /重新选择|name="choice"/) } }
+  const id = await invite('hal@demo.invalid'), a = await begin('hal'); settled(await Promise.all([1, 2, 3].map(() => a.choose(`invite:${id}`))))
   assert.deepEqual(await count('hal'), { connections: 1, memberships: 1, orgs: 0 })
-  const b = await begin('ivy'), made = await Promise.all([1, 2, 3].map(() => b.choose('new', { org_name: '一次' })))
-  assert.equal(made.filter(back).length, 1); assert.deepEqual(await count('ivy'), { connections: 1, memberships: 1, orgs: 1 })
+  const b = await begin('ivy'); settled(await Promise.all([1, 2, 3].map(() => b.choose('new', { org_name: '一次' })))); assert.deepEqual(await count('ivy'), { connections: 1, memberships: 1, orgs: 1 })
   // Different answers to one question: only one of them counts.
-  const c = await begin('jo'), both = await Promise.all([c.choose('new', { org_name: '甲' }), c.choose('new', { org_name: '乙' }), c.choose('none')])
-  assert.equal(both.filter(back).length, 1); const n = await count('jo'); assert.equal(n.connections, 1); assert.ok(n.orgs <= 1 && n.memberships === n.orgs)
+  const c = await begin('jo'); settled(await Promise.all([c.choose('new', { org_name: '甲' }), c.choose('new', { org_name: '乙' }), c.choose('none')]))
+  const n = await count('jo'); assert.equal(n.connections, 1); assert.ok(n.orgs <= 1 && n.memberships === n.orgs)
   assert.equal((await w.sql(`SELECT count(*)::int AS n FROM oauth_store g WHERE model='Grant' AND NOT EXISTS (SELECT 1 FROM connections c WHERE c.grant_id=g.id)`))[0].n, 0)
+})
+
+test('two quick taps on the button still lead back to the client: the browser shows only the answer to the second', async () => {
+  for (const user of ['tap1', 'tap2', 'tap3']) {
+    const id = await invite(`${user}@demo.invalid`), a = await begin(user), csrf = /name="csrf" value="([^"]+)"/.exec(a.page.text)![1]!
+    const first = fetch(a.page.url, { method: 'POST', redirect: 'manual', headers: { origin: s.origin, cookie: a.b.cookies(new URL(a.page.url).pathname) }, body: new URLSearchParams({ csrf, choice: `invite:${id}`, decision: 'approve' }) })
+    const second = await a.choose(`invite:${id}`); await first
+    assert.equal((await ask(await a.token(second), 'whoami')).connection.fixed_org.org_id, 'studio'); assert.deepEqual(await count(user), { connections: 1, memberships: 1, orgs: 0 })
+  }
 })
 
 test('refusing the connection joins and creates nothing', async () => {

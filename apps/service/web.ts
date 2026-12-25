@@ -185,7 +185,16 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
       res.locals['back'] = html`<p>${inLang(res)('这次没有授权，也没有加入或创建组织。', 'Nothing was authorized, and no organization was joined or created.')}<a href="/consent/${i.uid}">${inLang(res)('重新选择', ' Choose again')}</a></p>`
       throw e
     }
-    if (!grantId) return fail('CONFLICT', '这次授权已经处理过，请回到客户端。')
+    if (!grantId) {
+      // Two quick taps on the button: the browser shows only the answer to the second, so that one has to lead back to the client as well.
+      for (let n = 0; n < 40; n++) {
+        const first = await interaction(req, res).catch(() => undefined)
+        if (!first) break
+        if (first.result) return res.redirect(303, first.returnTo)
+        await new Promise((done) => setTimeout(done, 50))
+      }
+      return fail('CONFLICT', '这次授权已经处理过，请回到客户端。')
+    }
     return provider.interactionFinished(req, res, { login: { accountId: me.userId, remember: false }, consent: { grantId } }, { mergeWithLastSubmission: false })
   }))
 
