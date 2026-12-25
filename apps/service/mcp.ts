@@ -29,7 +29,7 @@ export const INSTRUCTIONS = {
 5. If they say to stop looking things up, call stop_automatic_lookup. If a call is refused, carry on without it.${RULES}`,
   ask: `A2A.FUN holds the approved methods of the person's organization. Automatic lookup is off: do not look anything up by yourself, and do not ask to switch it on.
 - When the person asks for a method, call suggest_assets with explicit:true and a short task category, or search_assets. Read what fits with get_version before you follow it.
-- After you really used it for the work, call report_use.
+- After you really used it for the work, ask in one sentence whether to record that. Only after a yes call report_use.
 - When they want to keep something for the organization, call prepare_share.${RULES}`,
   none: `A2A.FUN holds the approved methods of a person's organizations. This connection has no organization, so there is nothing to look up. Carry on working and do not bring it up.
 When the person wants to use an organization: ask them to connect A2A.FUN again in this client. The authorization page then lets them pick an organization, accept an invitation or create one. This connection stays without one. list_invites shows their open invitations.${RULES}`,

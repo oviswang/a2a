@@ -240,12 +240,12 @@ test('instructions fit the connection, are short, and hold nothing that a member
   await w.sql(`UPDATE orgs SET name='示例工作室' WHERE id='studio'`); await w.sql(`UPDATE users SET alias='zhou' WHERE id='user_zhou'`)
   for (const [kind, text] of Object.entries(INSTRUCTIONS)) { assert.ok(text.length < 1500, `${kind}: ${text.length}`); assert.doesNotMatch(text, /\p{Script=Han}/u); for (const [tool] of text.matchAll(/\b[a-z]+(?:_[a-z]+)+\b/g)) assert.ok(getOp(tool) || ['subtitle_check', 'known_task_kinds', 'confirmation_required', 'confirm_url', 'intent_id'].includes(tool), tool) }
   assert.match(INSTRUCTIONS.auto, /suggest_assets once[^]*say nothing and carry on[^]*get_version[^]*report_use[^]*offer once[^]*Only after a yes call prepare_share/)
-  assert.match(INSTRUCTIONS.ask, /do not look anything up by yourself/); assert.match(INSTRUCTIONS.none, /connect A2A\.FUN again/)
+  assert.match(INSTRUCTIONS.ask, /do not look anything up by yourself[^]*Only after a yes call report_use/); assert.match(INSTRUCTIONS.none, /connect A2A\.FUN again/)
 })
 test('the tools carry the same behaviour for clients that ignore instructions', () => {
   const says = (op: string, ...parts: RegExp[]) => { for (const p of parts) assert.match(allOps.find((o) => o.name === op)!.description, p, op) }
   says('suggest_assets', /once at the start of a real piece of work, not for small talk/, /never conversation text/, /carry on without a word/, /in one short sentence which method/, /if it is refused, do not bring it up/); says('get_version', /before you follow it/, /call report_use once, after it was really used/)
-  says('report_use', /really used for the work, never for reading/, /No need to ask first/); says('prepare_share', /only after the person said yes/, /offer that once, at the end/)
+  says('report_use', /really used for the work, never for reading/, /agreed to automatic lookup[^]*without asking; otherwise ask once first/); says('prepare_share', /only after the person said yes/, /offer that once, at the end/)
 })
 
 // ── Task categories ─────────────────────────────────────────────────────────────────────────
