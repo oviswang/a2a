@@ -216,15 +216,16 @@ async function main(args: string[]): Promise<void> {
     say(`${table(done)}\n`); await settle(rig)
 
     const best = done.filter((s) => holds(s.seen)).at(-1); let rate = best ? best.seen.length / best.seconds : 0.5, fits: Step | undefined; const tried: Step[] = []
-    // The next lower rate until it holds with requests that arrive by chance, as people's do.
-    for (let i = 0; i < 6 && !fits; i++, rate *= 0.75) { const s = await watched(rig, `每秒 ${rate.toFixed(1)} 个`, seconds * 2, arriving(rig, rate, roll)); tried.push(s); await settle(rig); if (holds(s.seen)) { fits = s; break } }
+    // The next lower rate until it holds with requests that arrive by chance, as people's do. Long enough for about 60 of them.
+    const long = (perSecond: number, requests: number) => Math.min(120, Math.max(seconds * 2, requests / perSecond))
+    while (!fits && rate >= 0.2) { const s = await watched(rig, `每秒 ${rate.toFixed(1)} 个`, long(rate, 60), arriving(rig, rate, roll)); tried.push(s); await settle(rig); if (holds(s.seen)) fits = s; else rate *= 0.75 }
     say(`按随机到达再试，直到达标：\n\n${table(tried)}\n`)
     say(fits ? `**达标的最高负载：每秒 ${rate.toFixed(1)} 个请求。** 按忙时每人每分钟 ${PER_PERSON_A_MINUTE} 个请求算，约 ${Math.floor(rate * 60 / PER_PERSON_A_MINUTE)} 人同时在用。\n` : '**没有找到达标的负载。**\n')
 
     // One organization asks as fast as it can; the others go on as before.
-    const others = rig.clients.filter((c) => c.org !== 'large'), calm = Math.min(1, rate / 2), rest = () => others[Math.floor(roll() * others.length)]!, group = [] as Step[]
-    group.push(await watched(rig, '平时', seconds * 2, arriving(rig, calm, roll, rest))); await settle(rig)
-    group.push(await watched(rig, '一个组织猛发时', seconds * 2, (until, seen) => Promise.all([arriving(rig, calm, roll, rest)(until, seen), busy(rig, 32, dice(2), () => large[Math.floor(roll() * large.length)]!, () => READS[Math.floor(roll() * READS.length)]!)(until, seen)])))
+    const others = rig.clients.filter((c) => c.org !== 'large'), calm = Math.min(1, Math.max(0.5, rate / 2)), rest = () => others[Math.floor(roll() * others.length)]!, group = [] as Step[]
+    group.push(await watched(rig, '平时', long(calm, 40), arriving(rig, calm, roll, rest))); await settle(rig)
+    group.push(await watched(rig, '一个组织猛发时', long(calm, 40), (until, seen) => Promise.all([arriving(rig, calm, roll, rest)(until, seen), busy(rig, 32, dice(2), () => large[Math.floor(roll() * large.length)]!, () => READS[Math.floor(roll() * READS.length)]!)(until, seen)])))
     const mine = (s: Step): Step => ({ ...s, seen: s.seen.filter((x) => x.org !== 'large') }), flood = group[1]!.seen.filter((x) => x.org === 'large')
     say(`一个组织用 32 个并发不停读取，其余 4 个组织照常（每秒约 ${calm.toFixed(1)} 个请求）。下表只算其余组织；猛发的一方完成 ${flood.filter((x) => !x.error).length} 次，被拒 ${flood.filter((x) => x.error).length} 次（${[...new Set(flood.flatMap((x) => x.error ?? []))].join('、') || '无'}）。\n\n${table(group.map(mine))}\n`)
     say(`用时 ${Math.round((Date.now() - begun.getTime()) / 1000)} 秒，结束时系统负载 ${loadavg().map((n) => n.toFixed(1)).join('、')}。`)
