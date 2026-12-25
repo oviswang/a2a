@@ -394,7 +394,7 @@ test('accept_invite asks on a page that says who invites, where to, and what hap
   await w.person('iwan'); const token = (await s.authorize({ user: 'iwan', clientName: 'Some Agent' })).accessToken, id = await invite('iwan@demo.invalid', { permissions: ['maintainer'] })
   const run = async (intent_id?: string) => (await s.http(token, 'accept_invite', intent_id ? { input: {}, intent_id } : { input: { invitation_id: id } })).body
   const asked = (await run())['data'], b = s.browser('iwan'), page = await b.signedIn(await b.open(new URL(asked.confirm_url).pathname), 'iwan')
-  for (const text of ['<dt>邀请人</dt><dd>mei</dd>', '<dt>邀请人邮箱</dt><dd>mei@demo.invalid</dd>', '成员</li><li>维护人', '（北京时间）', '发起请求的这个连接也会从此固定使用它']) assert.ok(page.text.includes(text), text)
+  for (const text of ['<dt>邀请人</dt><dd>mei</dd>', '<dt>邀请人邮箱</dt><dd>mei@demo.invalid</dd>', '成员</li><li>维护人', '<dt>邀请到期</dt><dd>2026年12月27日 16:00', '发起请求的这个连接也会从此固定使用它']) assert.ok(page.text.includes(text), text)
   assert.doesNotMatch(page.text, /不属于任何组织/)
   await b.open('/language/en?next=/signed-in'); const en = (await b.open(page.url)).text; await b.open('/language/zh?next=/signed-in')
   for (const text of ['Invited by', 'Verified address', 'Your permissions', 'and the connection that asked always uses it from then on']) assert.ok(en.includes(text), text)

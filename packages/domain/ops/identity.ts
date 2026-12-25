@@ -244,7 +244,7 @@ const acceptInvite = defineOp<{ invitation_id: string; bind?: true }, unknown>({
   confirm: async (ctx, i) => {
     const fixed = ctx.connection.mode === 'single_org', bind = fixed && !(await ctx.tx.one('SELECT bound_org FROM connections WHERE id=$1', [ctx.connection.id]))!['bound_org'], v = await answerInvite(ctx, i.invitation_id, async (c, invite) => { await mayJoin(c); return invite })
     if (bind) i.bind = true
-    return { preview: { 组织: await toldApart(ctx, v['org_id'], plainName(v['org_name'])), 邀请人: plainName(v['inviter_alias']), 邀请人邮箱: v['inviter_email'], 你的权限: labels(v['permissions']), 有效期至: v['expires_at'].toISOString(),
+    return { preview: { 组织: await toldApart(ctx, v['org_id'], plainName(v['org_name'])), 邀请人: plainName(v['inviter_alias']), 邀请人邮箱: v['inviter_email'], 你的权限: labels(v['permissions']), 邀请到期: v['expires_at'].toISOString(),
       影响: bind ? '确认后你会加入这个组织，发起请求的这个连接也会从此固定使用它。自动查找保持关闭，你可以在“我的连接”开启。'
         : fixed ? '确认后你会加入这个组织。发起请求的这个连接仍然使用原来的组织。' : '确认后你会加入这个组织。之后可以在新的会话里选择它。' } }
   },

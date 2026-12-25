@@ -180,7 +180,7 @@ test('the confirm page of every operation is in English, and neither preview nor
 
     await look(lin, 'create_org', { name: 'Export allowed' }, 'Create an organization', '<dt>Organization name</dt><dd>Export allowed</dd>', 'Can be read and changed within the organization. Export is not allowed')
     await look(mei, 'invite_member', { email: 'new@demo.invalid', permissions: ['maintainer'] }, 'Invite a member', '<dt>Valid for (hours)</dt><dd>72</dd>', '<li>Maintainer</li>', 'No message is sent.')
-    await w.person('ned'); const { invitation_id } = await mei.confirmed('invite_member', { user_id: 'user_ned' }), joining = ['Accept an invitation', '<dt>Organization</dt><dd>Demo studio</dd>', '<dt>Invited by</dt><dd>mei</dd>', '<dt>Verified address</dt><dd>mei@demo.invalid</dd>', '<li>Member</li>']
+    await w.person('ned'); const { invitation_id } = await mei.confirmed('invite_member', { user_id: 'user_ned' }), joining = ['Accept an invitation', '<dt>Organization</dt><dd>Demo studio</dd>', '<dt>Invited by</dt><dd>mei</dd>', '<dt>Verified address</dt><dd>mei@demo.invalid</dd>', '<li>Member</li>', '<dt>Invitation expires</dt><dd>27 Dec 2026, 16:00']
     await look(await w.connect('ned'), 'accept_invite', { invitation_id }, ...joining, 'After that you can choose it in a new session.')
     await w.join('ned', 'guild'); const fixed = await w.connect('ned', 'other', { singleOrg: 'guild' }); await look(fixed, 'accept_invite', { invitation_id }, ...joining, 'keeps using the organization it has now')
     await w.sql('UPDATE connections SET bound_org=NULL WHERE id=$1', [fixed.principal.connectionId]); await look(fixed, 'accept_invite', { invitation_id }, ...joining, 'the connection that asked always uses it from then on. Automatic lookup stays off.')
