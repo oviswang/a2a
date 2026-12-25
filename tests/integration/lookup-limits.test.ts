@@ -50,13 +50,25 @@ test('waiting in line counts, a full line is no answer, and neither says that th
 
 test('an answer that comes too late is not kept, no statement goes on past the end, and a connection that comes late goes back', async () => {
   const db = new Db(w.url, 1), rows = () => w.sql(`SELECT 1 FROM attention_told WHERE user_id='user_mei'`), write = `INSERT INTO attention_told VALUES ('studio','user_mei',now())`, scope = { user: 'user_mei', org: 'studio' }, late = { code: '57014' }; await w.sql('DELETE FROM attention_told')
-  await assert.rejects(db.tx(scope, async (tx) => { await tx.run(write); await new Promise((r) => setTimeout(r, 400)) }, Date.now() + 300), late); assert.deepEqual(await rows(), [])
-  const many = await timed(db.tx(scope, async (tx) => { for (;;) await tx.rows('SELECT pg_sleep(0.2)') }, Date.now() + 700).catch((e: Obj) => e['code'])); assert.equal(many.r, '57014'); assert.ok(many.ms < 1_500, `${many.ms} ms`)
-  // The answer itself was not in time for the person, but a note that goes wrong on the way does not end it.
-  assert.equal(await db.tx(scope, async (tx) => { await tx.run('SAVEPOINT a'); await tx.rows('SELECT 1/0').catch(() => tx.run('ROLLBACK TO SAVEPOINT a')); return (await tx.one('SELECT 7 AS n'))!['n'] }, Date.now() + 2_000), 7)
+  await assert.rejects(db.tx(scope, async (tx) => { await tx.run(write); await new Promise((r) => setTimeout(r, 400)) }, { until: Date.now() + 300 }), late); assert.deepEqual(await rows(), [])
+  const many = await timed(db.tx(scope, async (tx) => { for (;;) await tx.rows('SELECT pg_sleep(0.2)') }, { until: Date.now() + 700 }).catch((e: Obj) => e['code'])); assert.equal(many.r, '57014'); assert.ok(many.ms < 1_500, `${many.ms} ms`)
+  const one = await timed(db.tx(scope, (tx) => tx.rows('SELECT pg_sleep(5)'), { until: Date.now() + 5_000, each: 300 }).catch((e: Obj) => e['code'])); assert.equal(one.r, '57014'); assert.ok(one.ms < 1_500, `${one.ms} ms`)
+  // A note that goes wrong on the way does not end it.
+  assert.equal(await db.tx(scope, async (tx) => { await tx.run('SAVEPOINT a'); await tx.rows('SELECT 1/0').catch(() => tx.run('ROLLBACK TO SAVEPOINT a')); return (await tx.one('SELECT 7 AS n'))!['n'] }, { until: Date.now() + 2_000 }), 7)
   let go!: () => void; const busy = db.tx({}, () => new Promise<void>((r) => { go = r })); await new Promise((r) => setTimeout(r, 50))
-  await assert.rejects(db.tx({}, async () => assert.fail('ran'), Date.now() + 100), { code: 'POOL_FULL' }); go(); await busy; assert.equal((await db.tx({}, (tx) => tx.one('SELECT 1 AS n')))!['n'], 1)
-  await db.tx(scope, async (tx) => assert.equal((await tx.one('SHOW statement_timeout'))!['statement_timeout'], '1min'), undefined); await db.close()
+  await assert.rejects(db.tx({}, async () => assert.fail('ran'), { until: Date.now() + 100 }), { code: 'POOL_FULL' }); go(); await busy; assert.equal((await db.tx({}, (tx) => tx.one('SELECT 1 AS n')))!['n'], 1)
+  await db.tx(scope, async (tx) => assert.equal((await tx.one('SHOW statement_timeout'))!['statement_timeout'], '1min')); await db.close()
+})
+
+test('one search does not keep the database busy for as long as it likes, whatever is looked for in however many long methods', async (t) => {
+  const long = 'Kiểm tra phụ đề trước khi giao hàng, overlapping backgrounds rechecked. '.repeat(230)
+  await w.sql(`INSERT INTO assets(org_id,asset_id,kind,maintainer_id) SELECT 'guild','long'||i,'skill','user_lin' FROM generate_series(1,200) i`)
+  await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,applicability,status,verified_at) SELECT 'guild','long'||i,1,'skill','long'||i,'user_lin','lin','org','r','guild-internal-demo',jsonb_build_object('inputs','','steps',$1||i,'outputs',''),'d'||i,'{"task_kinds":["bulk_work"],"languages":["*"],"markets":["*"]}','verified','2026-12-10' FROM generate_series(1,200) i`, [long])
+  const lin = await w.connect('lin', 'codex', { singleOrg: 'guild' }), search = getOp('search_assets')!, hard = { query: 'kiểm tra phụ đề trước khi giao', also: ['verlapping ackgrounds', 'echecked'] }
+  const whole = await timed(execute(w.env, lin.principal, search, hard)); assert.ok((whole.r.data as Obj).items.length)
+  // The same with less time than it takes: over in time, and said as what it is.
+  assert.equal(search.lookup!({}).work, 8_000); const most = Math.max(50, Math.floor(whole.ms / 4)), cut = await timed(rejects(execute(w.env, lin.principal, search, hard, { until: Date.now() + most }), 'UNAVAILABLE'))
+  assert.deepEqual([cut.r.details?.['reason'], cut.r.retryable], ['lookup_not_answered', false]); assert.ok(cut.ms < whole.ms, `${cut.ms} of ${whole.ms} ms`); t.diagnostic(`${whole.ms} ms, cut after ${most}: ${cut.ms} ms`)
 })
 
 test('no connection and a stopped statement read as no answer; what the person has to do first keeps its own words', async () => {

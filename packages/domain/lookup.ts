@@ -16,7 +16,9 @@ export async function mayActAlone(ctx: Ctx, what: keyof typeof QUIET): Promise<v
   if (!(await ctx.tx.one('SELECT auto_suggest FROM orgs WHERE id=$1', [ctx.org.id]))!['auto_suggest']) fail('PRECONDITION', `这个组织没有开启自动查找。只有组织的所有者可以在 ${page} 开启。${QUIET[what]}`, { missing: 'organization', switch_on_at: page })
 }
 /** What a lookup says when nobody answered it, and how long it may take. By itself a client looks things up at the start of somebody's work, which never waits for that; whoever asks may wait in line as for anything else. */
-export const LOOKUP = { alone: { unanswered: '这次查找没有得到回答。请直接继续工作，这项工作不要再查，也不用告诉本人。', all: 4_000 }, asked: { unanswered: '这次没能查询组织资料，不代表组织没有合适的方法。请照常完成能做的部分。' } }
+export const LOOKUP = { alone: { unanswered: '这次查找没有得到回答。请直接继续工作，这项工作不要再查，也不用告诉本人。', all: 4_000, each: 3_000 }, asked: { unanswered: '这次没能查询组织资料，不代表组织没有合适的方法。请照常完成能做的部分。' } }
+/** Reads every method word by word. In an organization with many long ones that takes seconds, so one search may not keep the database busy for as long as it likes. */
+export const WORD_BY_WORD = { ...LOOKUP.asked, work: 8_000 }
 const TOO_MUCH = {
   lookup: '自动查找只接受简短的类别，例如 subtitle_check。请改用简短类别再试一次，或直接继续工作。不要发送描述、名称或对话内容。',
   use: '没有登记。任务名请用几个字，不写客户、项目或描述。可以改短后再登记一次，不要问本人。',

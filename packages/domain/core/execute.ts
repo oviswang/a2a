@@ -204,7 +204,7 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
       await tx.run('UPDATE idempotency SET response=$6 WHERE org_id=$1 AND actor=$2 AND client=$3 AND operation=$4 AND key=$5', [...scopeKey, JSON.stringify(forReplay(out))])
       await stillAllowed(ctx)
       return JSON.parse(JSON.stringify(out ?? null))
-    }, until)
+    }, until ? { until, each: most?.each } : undefined)
     if (data && typeof data === 'object' && 'next_cursor' in data) {
       const { next_cursor, ...rest } = data as Record<string, unknown>
       return { data: rest as T, request_id: requestId, ...(next_cursor ? { next_cursor: String(next_cursor) } : {}) }
