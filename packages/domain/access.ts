@@ -24,11 +24,8 @@ export async function maintains(ctx: Ctx, type: 'asset' | 'capability', id: stri
 /** FROM-clause fragment: `asset_access($1,$2,$3)`; append its three params with accessParams(ctx). */
 export const accessParams = (ctx: Ctx): [string, boolean, Date] => [ctx.user.id, ctx.org.trusted, ctx.now]
 
-/** SQL on asset_access `a` and its asset_versions `v`, for the person in $n: they may still review this candidate, so they judge it, by itself or as a part of a capability, before they learn who wrote it. */
-export const authorHidden = (user: string): string => `(v.status='candidate' AND a.can_review AND v.author_id<>${user}
-  AND NOT EXISTS (SELECT 1 FROM reviews mine WHERE mine.org_id=v.org_id AND mine.reviewer_id=${user} AND mine.reviewer_kind='human' AND mine.verdict<>'not_run' AND ((mine.target_type='asset' AND mine.target_id=v.asset_id AND mine.target_rev=v.revision)
-    OR (mine.target_type='capability' AND EXISTS (SELECT 1 FROM links k WHERE k.org_id=v.org_id AND k.src_type='capability' AND k.src_id=mine.target_id AND k.src_rev=mine.target_rev AND k.dst_type='asset' AND k.dst_id=v.asset_id AND k.dst_rev=v.revision AND k.requirement='required'))))
-  AND NOT EXISTS (SELECT 1 FROM adjudications mine WHERE mine.org_id=v.org_id AND mine.target_type='asset' AND mine.target_id=v.asset_id AND mine.target_rev=v.revision AND mine.adjudicator_id=${user}))`
+/** SQL on asset_access `a` and its asset_versions `v`, for the person in $n: they may still review this candidate, so they judge it, with every case that has to pass, before they learn who wrote it. */
+export const authorHidden = (user: string): string => `(v.status='candidate' AND a.can_review AND v.author_id<>${user} AND NOT has_judged(${user},v.asset_id,v.revision))`
 
 /** Who looks after an asset now, by name. Null when that person has left. Also null while nothing of it was ever approved and this person still has to judge a version: a new asset is looked after by whoever wrote it, more often than not, so authorHidden would be for nothing. */
 export const maintainerOf = async (ctx: Ctx, assetId: string): Promise<string | null> => (await ctx.tx.one(`SELECT m.alias FROM assets s JOIN memberships m ON m.org_id=s.org_id AND m.user_id=s.maintainer_id AND m.status='active' WHERE s.org_id=app_org() AND s.asset_id=$4

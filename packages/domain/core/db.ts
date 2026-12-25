@@ -33,6 +33,9 @@ export class Tx {
   }
 }
 
+/** Enough for whatever only looks. */
+export type Reads = Pick<Tx, 'rows'>
+
 export class Db {
   readonly pool: pg.Pool; readonly #report: (e: Error) => void
   constructor(url: string, max = 10, onProblem: (code: string) => void = () => {}, waitMs = 20_000) {

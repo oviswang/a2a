@@ -17,16 +17,19 @@ export interface Aside { reason?: string; notice: string; stop?: true }
 const DISPUTED: Aside = { reason: 'review_contested', notice: '它或它依赖的资料，独立复验存在分歧或已经失效，待维护人处理。新任务请先不要采用。' }
 
 /** Of these versions, as `id@revision`, the ones that something was found against, in them or in what they require. Given an environment, only what was found there or for every environment. */
-export async function doubtful(ctx: Ctx, assets: { id: string; revision: number }[], envId: string | null = null): Promise<Map<string, Aside>> {
+export async function suspect(ctx: Ctx, assets: { id: string; revision: number }[], envId: string | null = null): Promise<{ id: string; revision: number }[]> {
   const needs = await ctx.tx.rows(`WITH RECURSIVE need(ref,type,id,revision) AS (SELECT i||'@'||r,'asset',i,r FROM unnest($1::text[],$2::int[]) AS n(i,r)
       UNION SELECT n.ref,l.dst_type,l.dst_id,l.dst_rev FROM need n JOIN links l ON l.org_id=app_org() AND l.src_type=n.type AND l.src_id=n.id AND l.src_rev=n.revision AND l.requirement='required')
     SELECT n.*, EXISTS (SELECT 1 FROM issues i WHERE i.org_id=app_org() AND i.target_type=n.type AND i.target_id=n.id AND i.target_rev=n.revision AND i.severity='critical' AND i.status<>'closed' AND i.confirmed_at IS NOT NULL AND ($3::text IS NULL OR i.env_id IN ('*',$3))) AS critical FROM need n`, [assets.map((a) => a.id), assets.map((a) => a.revision), envId])
-  const bad = await contested(ctx.tx, [...new Map(needs.map((n) => [nodeRef(n as Node), n as Node])).values()], envId), out = new Map<string, Aside>()
-  for (const { id, revision } of assets) {
-    const ref = formatRef(id, revision)
-    if (!needs.some((n) => n['ref'] === ref && (n['critical'] || bad.has(nodeRef(n as Node))))) continue
+  const bad = await contested(ctx.tx, [...new Map(needs.map((n) => [nodeRef(n as Node), n as Node])).values()], envId)
+  return assets.filter(({ id, revision }) => needs.some((n) => n['ref'] === formatRef(id, revision) && (n['critical'] || bad.has(nodeRef(n as Node)))))
+}
+/** What to say of each of those. */
+export async function doubtful(ctx: Ctx, assets: { id: string; revision: number }[], envId: string | null = null): Promise<Map<string, Aside>> {
+  const out = new Map<string, Aside>()
+  for (const { id, revision } of await suspect(ctx, assets, envId)) {
     const why = await stopped(ctx, { type: 'asset', id, revision }, envId)
-    out.set(ref, why ? { reason: why === 'failed' ? 'review_contested' : why, notice: SAID[why], stop: true } : DISPUTED)
+    out.set(formatRef(id, revision), why ? { reason: why === 'failed' ? 'review_contested' : why, notice: SAID[why], stop: true } : DISPUTED)
   }
   return out
 }
@@ -40,9 +43,11 @@ export function setAside(v: Row, doubt: Aside | undefined): Aside | null {
   return v['newer_stopped'] ? { reason: 'newer_version_suspended', notice: '较新的版本已停用，这个旧版本也不再推荐。需要恢复时，请维护人重新确认这个版本。' } : null
 }
 
-/** The same for one version that this person has been found able to use. */
+const newerStopped = async (ctx: Ctx, n: Omit<Node, 'type'>): Promise<boolean> => !!(await ctx.tx.one(`SELECT ${NEWER_STOPPED} AS newer_stopped FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision WHERE v.asset_id=$4 AND v.revision=$5`, [...accessParams(ctx), n.id, n.revision]))?.['newer_stopped']
+/** Whether an asset that this person can use may be used for new work. */
+export const offered = async (ctx: Ctx, n: Omit<Node, 'type'>): Promise<boolean> => !await newerStopped(ctx, n) && !(await suspect(ctx, [n])).length
+/** The same for one version that this person has been found able to use, in words. */
 export async function caution(ctx: Ctx, n: Node, envId: string | null = null): Promise<Aside | null> {
   if (n.type !== 'asset') return (await contested(ctx.tx, await requiredNodes(ctx.tx, [n]), envId)).size ? DISPUTED : null
-  const v = await ctx.tx.one(`SELECT ${NEWER_STOPPED} AS newer_stopped FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision WHERE v.asset_id=$4 AND v.revision=$5`, [...accessParams(ctx), n.id, n.revision])
-  return setAside(v ?? {}, (await doubtful(ctx, [n], envId)).get(formatRef(n.id, n.revision)))
+  return setAside({ newer_stopped: await newerStopped(ctx, n) }, (await doubtful(ctx, [n], envId)).get(formatRef(n.id, n.revision)))
 }

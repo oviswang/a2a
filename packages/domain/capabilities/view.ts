@@ -65,7 +65,7 @@ async function view(ctx: Ctx, v: Row, q: CapabilityQuery, full: boolean) {
     ...(newer.length ? { newer_basis: { versions: newer, notice: '依据已有新版本，待复核。' } } : {}),
   }
   if (!full) return base
-  const blind = v['status'] === 'candidate' && await yetToJudge(ctx, self, nodes)
+  const blind = v['status'] === 'candidate' && !!await yetToJudge(ctx, self, nodes)
   return {
     ...base,
     ...(usable || isKeeper(ctx) ? await parts(ctx, self, closure.assets, blind, q.env_id) : {}),

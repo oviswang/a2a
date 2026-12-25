@@ -37,9 +37,9 @@ export async function readDelivery(ctx: Ctx, ref: VersionRef, envId?: string) {
   // A form that failed or was stopped is not handed out, although another form of the same version may be fine.
   if (!await mayReview(ctx, await requiredNodes(ctx.tx, nodes))) await method(ctx, `capability:${cap}`, 'usable', envId, nodes[1])
   await requireContext(ctx, d['context_refs'])
-  // Which of the compared forms it is would tell a reviewer what the comparison hopes for.
-  const form = (await unjudged(ctx, [nodes[1]!])).size ? null : d['form'] as string
-  return { delivery: formatRef(ref.id, ref.revision), capability: cap, form, template: d['template'], required_checks: d['required_checks'], est_tokens: d['est_tokens'], context_refs: d['context_refs'], env_ids: d['env_ids'], digest: d['digest'] }
+  // Which of the compared forms it is would tell a reviewer what the comparison hopes for. The digest covers the form, so it could be worked out from that.
+  const hidden = (await unjudged(ctx, [nodes[1]!])).size > 0, form = hidden ? null : d['form'] as string
+  return { delivery: formatRef(ref.id, ref.revision), capability: cap, form, template: d['template'], required_checks: d['required_checks'], est_tokens: d['est_tokens'], context_refs: d['context_refs'], env_ids: d['env_ids'], digest: hidden ? null : d['digest'] as string }
 }
 
 /**

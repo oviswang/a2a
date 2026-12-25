@@ -4,7 +4,7 @@ import type { Row } from '#core/db.ts'
 import { fail } from '#core/errors.ts'
 import { formatRef, parseRef, type Json } from '#core/util.ts'
 import type { Node } from '#domain/access.ts'
-import { capabilityVersion, deliveryVersion, lockDefault, lockGraph, named, nodeRef, requireMaintainer } from './graph.ts'
+import { capabilityVersion, deliveryVersion, lockDefault, lockGraph, named, nodeRef, requireMaintainer, unjudged } from './graph.ts'
 import { reviewDate } from './approve.ts'
 import { deliveryContent, environmentName, FORM, requireEnv } from './reviews.ts'
 import { evaluate, type Evaluation } from './state.ts'
@@ -86,8 +86,8 @@ export async function previewDefault(ctx: Ctx, i: DefaultInput): Promise<Confirm
 const bare = (n: Node): string => formatRef(n.id, n.revision)
 async function deliveryName(ctx: Ctx, id: string | null | undefined, revision: number | null | undefined): Promise<string> {
   if (!id || !revision) return '无'
-  const d = await ctx.tx.one('SELECT form FROM delivery_versions WHERE org_id=app_org() AND delivery_variant_id=$1 AND revision=$2', [id, revision])
-  return `${formatRef(id, revision)}（${FORM[d?.['form']] ?? '未知形式'}）`
+  const hidden = (await unjudged(ctx, [{ type: 'delivery', id, revision }])).size > 0, d = await ctx.tx.one('SELECT form FROM delivery_versions WHERE org_id=app_org() AND delivery_variant_id=$1 AND revision=$2', [id, revision])
+  return hidden ? formatRef(id, revision) : `${formatRef(id, revision)}（${FORM[d?.['form']] ?? '未知形式'}）`
 }
 async function partsDiff(ctx: Ctx, id: string, from: number, to: number) {
   const parts = async (r: number) => new Map((await ctx.tx.rows(`SELECT l.dst_type AS type, l.dst_id AS id, l.dst_rev AS revision FROM links l LEFT JOIN asset_access($3,$4,$5) a ON l.dst_type='asset' AND a.asset_id=l.dst_id AND a.revision=l.dst_rev

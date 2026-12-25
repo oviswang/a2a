@@ -109,13 +109,19 @@ trusted pages (login, consent, confirm) ── browser session ── core/trust
 
 - A review counts through `capabilities/state.ts` alone. A sample marked as leaked (`leaked_samples`) voids every pass
   on it but no veto. An asset or a recommendation past its `revalidate_at` needs a new review.
-- A pass also needs a judgment that qualifies: approved once, not withdrawn (suspended, license revoked, vetoed, or an
-  open critical issue) and meant for the task, language and market. `rubric_fault` (migration 036) is the only place
-  that says so, for approvals, recommendations, search, suggestions, exports and `list_due_reviews` alike. A new pass
-  by a judgment that qualifies restores the version. Objections and vetoes never fall away this way. A first judgment
-  may be measured by its own text. A newer version of the judgment, or a date it reached, voids nothing: maintainers
-  see `rubric_changed`. Recording a new review is stricter (`requireRubric`): the judgment must be usable today.
-- `scripts/unsupported-approvals.ts` lists what rests on reviews that no longer count, by reference only.
+- A pass also needs a judgment that qualifies: approved once, not withdrawn and meant for the task, language and market.
+  Withdrawn is: it or something it requires was suspended, vetoed, has an open critical issue or a license that was
+  revoked or closed for reading, or its own license no longer allows internal review. `rubric_faults` (migration 036)
+  is the only place that says so, for approvals, recommendations, search, suggestions, exports and `list_due_reviews`
+  alike. It is asked once for all reviews at hand, never per row. Objections and vetoes never fall away this way, and a
+  ruling for a pass falls with that pass. A first judgment may be measured by its own text.
+- What voids nothing: a newer version of the judgment, a date it reached, or that its own reviews have to be done
+  again (or correcting a rule would stop all that was ever measured by it). Maintainers see `rubric_changed`. Recording a
+  new review is stricter (`requireRubric`): the judgment must be usable today, and nothing search warns about.
+- A case marked `must_pass` needs two people who each ran and passed it on that same sample (`needsSecond`). That holds
+  for approvals, and again whenever a pass was voided: one new pass does not restore what took two.
+- `capabilities/support.ts` lists what rests on reviews that no longer count, and what needs such a thing. Maintainers
+  see it in `list_due_reviews`, the operator by reference only with `scripts/unsupported-approvals.ts`.
 - Reports of problems are never changed. `split_issue` appends to `learning_event_moves`; whatever counts or groups
   reports reads the view `learning_events_now`, not `learning_events`.
 - Whether a human check of a workflow was done comes from `workflow_checkpoints`, never from what a caller claims.
@@ -125,6 +131,8 @@ trusted pages (login, consent, confirm) ── browser session ── core/trust
   That includes the submitter of the proposal and, where it would name the same person, the maintainer (`maintainerOf`),
   the form of a delivery, and that opinions exist at all: `unspoiled` answers as if nobody had judged, exports always say
   `judge_first`. Only a version that is ready, or one with an open dispute, shows that others are done.
+  An opinion on something else does not open a `must_pass` case that the person has not run (`open_cases`): they are told
+  which case it is, because they have to run it, but not that somebody passed or failed it.
 - Whether work with a version has to stop is `stopped()` in `capabilities/state.ts`, and whether one asset may be offered
   for new work is `assets/caution.ts`. Every tool that offers, registers or hands out a version asks there. A failed review, a
   veto or an open critical issue stops everything. Disputed reviews, and a stopped newer version, only keep new work away.
