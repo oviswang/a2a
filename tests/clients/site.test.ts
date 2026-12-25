@@ -144,6 +144,8 @@ test('every language fits at every width and its controls speak it', options, as
     const said = JSON.parse(readFileSync(join(ROOT, `site/locales/${lang}.json`), 'utf8'))
     for (const width of [...WIDTHS, 1024, 1280, 1340]) {
       const { page, close } = await visit(production.url, { viewport: { width, height: 800 }, locale: lang }, `/${lang}/`)
+      // First of all: the film plays once, for ten seconds, and then the button offers to play it again.
+      if (width === 390) await page.locator(`#replay[aria-label="${said.text['film-pause']}"]`).waitFor()
       assert.equal(await page.locator('h1').textContent(), said.text.headline + said.text['headline-stop'])
       assert.deepEqual(await page.evaluate(OVERFLOW), [], `${lang} at ${width}`)
       assert.equal(await page.evaluate(HEADER), '', `${lang} header at ${width}`)
@@ -155,7 +157,6 @@ test('every language fits at every width and its controls speak it', options, as
       if (width === 390) {
         for (const tab of await page.locator('#list [role=tab], #stages [role=tab], #choices [role=tab]').all()) { await tab.click(); assert.deepEqual(await page.evaluate(OVERFLOW), [], `${lang} ${await tab.textContent()}`) }
         assert.equal(await page.locator('#next').textContent(), said.text.again)
-        assert.equal(await page.locator('#replay').getAttribute('aria-label'), said.text['film-pause'])
         for (const group of await page.locator('#agents .group').all()) {
           if (await group.getAttribute('open') === null) await group.locator('> summary').click()
           await group.locator('li summary').first().click()
