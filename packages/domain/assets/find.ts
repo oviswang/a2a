@@ -13,11 +13,17 @@ import { gatesOf, workflowUse } from '../business/checkpoints.ts'
 import { skillMd } from './skill-md.ts'
 import { LATER, REF, array, bodyFor, bodyOf, catalogueOnly, holdsBack, contractOf, fixedRef, input, openConflicts, readCursor, readable, refOf, text, writeCursor, type Obj } from './common.ts'
 
-/** Words for Latin text, character pairs for Chinese. */
+/** Whole words where a language writes spaces. Where it does not, or where words change their ending, overlapping pieces: pairs for Chinese, Japanese and Korean, threes for Thai and its neighbours. */
+const PIECES: [RegExp, number][] = [[/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー々]+/gu, 2], [/[\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]+/gu, 3]]
 export function termsOf(query: string): string[] {
-  const q = query.replace(/[A-Z]/g, (c) => c.toLowerCase())
-  const cjk = (q.match(/\p{Script=Han}+/gu) ?? []).flatMap((run) => (run.length < 2 ? [run] : Array.from({ length: run.length - 1 }, (_, i) => run.slice(i, i + 2))))
-  return [...new Set([...(q.match(/[a-z0-9_@.-]{2,}/g) ?? []), ...cjk])].slice(0, 64)
+  let words = query.normalize('NFC').toLowerCase()
+  const pieces: string[] = []
+  for (const [script, size] of PIECES) words = words.replace(script, (run) => {
+    const c = [...run]
+    for (let i = 0; i < Math.max(1, c.length - size + 1); i++) pieces.push(c.slice(i, i + size).join(''))
+    return ' '
+  })
+  return [...new Set([...(words.match(/[\p{L}\p{M}\p{N}_@.-]{2,}/gu) ?? []), ...pieces])].slice(0, 64)
 }
 /** Deliberately high, because the reader's tokenizer is unknown. */
 export function estimateTokens(s: string): number {
@@ -27,7 +33,7 @@ export function estimateTokens(s: string): number {
 }
 
 /** What a word is looked for in. Of a body that stays closed, only what is shown of it: a match must not tell what the rest says. The same for steps of a workflow that this reader gets to see later. */
-const SEARCH_TEXT = `lower(CASE WHEN a.can_read THEN v.title||' '||v.payload::text||' '||coalesce(CASE WHEN v.kind='workflow' AND NOT a.can_review AND v.author_id<>$1 AND d.details @? '$.ordered_steps[*].reveal_after' THEN d.details-'ordered_steps' ELSE d.details END::text,'') ELSE concat_ws(' ',v.title,v.payload->>'inputs',v.payload->>'outputs',d.details->>'input_schema',d.details->>'output_schema') END)`
+const SEARCH_TEXT = `folded(CASE WHEN a.can_read THEN v.title||' '||v.payload::text||' '||coalesce(CASE WHEN v.kind='workflow' AND NOT a.can_review AND v.author_id<>$1 AND d.details @? '$.ordered_steps[*].reveal_after' THEN d.details-'ordered_steps' ELSE d.details END::text,'') ELSE concat_ws(' ',v.title,v.payload->>'inputs',v.payload->>'outputs',d.details->>'input_schema',d.details->>'output_schema') END)`
 const HUMAN_REVIEW = `reviews r WHERE r.org_id=v.org_id AND r.target_type='asset' AND r.target_id=v.asset_id AND r.target_rev=v.revision AND r.independent AND r.reviewer_kind='human' AND r.verdict='pass' AND ${UNLEAKED}`
 /** The approved capability versions this one is a part of and was independently reviewed with, each with the environment of that review, best first. Their review is not a review of the part alone, so they are named. */
 const REVIEWED_IN = (env: string): string => `(SELECT jsonb_agg(jsonb_build_array(x.ref,x.env_id) ORDER BY coalesce(x.env_id=${env},false) DESC, x.at DESC, x.ref) FROM (SELECT c.capability_id||'@'||c.revision AS ref, r.env_id, max(r.created_at) AS at
@@ -115,7 +121,7 @@ const search = defineOp<Search, unknown>({
     const rows = await ctx.tx.rows(
       `WITH ${ADAPTED('$16', '$17')}, readable AS (
          SELECT DISTINCT ON (v.asset_id) ${COLUMNS}, ${state} AS env, ${['task_kinds', 'languages', 'markets'].map((k) => `coalesce((${HOLDS}->'${k}' ? (lower($7)::jsonb->>'${k}'))::int,0)`).join('+')} AS fit, s.score, ${authorHidden('$1')} AS author_hidden FROM ${READABLE}
-         LEFT JOIN adapted ad ON ad.dst_id=v.asset_id AND ad.dst_rev=v.revision CROSS JOIN LATERAL (SELECT coalesce(sum(CASE WHEN position(t IN lower(v.title))>0 THEN 3 ELSE 1 END),0)::int AS score FROM unnest($4::text[]) t WHERE position(t IN ${SEARCH_TEXT})>0) s
+         LEFT JOIN adapted ad ON ad.dst_id=v.asset_id AND ad.dst_rev=v.revision CROSS JOIN LATERAL (SELECT coalesce(sum(CASE WHEN position(t IN folded(v.title))>0 THEN 3 ELSE 1 END),0)::int AS score FROM unnest($4::text[]) t WHERE position(t IN ${SEARCH_TEXT})>0) s
          WHERE (a.can_read OR ${CATALOGUE}) AND (v.status='verified' OR (v.status='retired' AND $9::text IS NOT NULL) OR (v.status='candidate' AND $5 AND a.can_review))
            AND ($6::text[] IS NULL OR v.kind=ANY($6)) AND (lower($7)::jsonb = '{}' OR (${['task_kinds', 'languages', 'markets'].map((k) => `(lower($7)::jsonb->>'${k}' IS NULL OR ${HOLDS}->'${k}' ?| ARRAY[lower($7)::jsonb->>'${k}','*'])`).join(' AND ')}))
            AND ($9::text IS NULL OR (v.asset_id=$9 AND v.revision=$10::int))

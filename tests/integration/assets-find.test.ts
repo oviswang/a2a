@@ -315,3 +315,15 @@ test('search puts what is verified in the given environment first, then fit, the
   const renamed = async (more = {}) => (await zhou.call('search_assets', { query: '改名后', ...more })).items.map((x: any) => [x.ref, x.environment])
   assert.deepEqual([await renamed(), await renamed({ env_id: 'env-1' })], [[['good@3', undefined]], [['good@3', 'unknown']]])
 })
+
+test('search finds words in every script the website speaks, in capitals and accents too, and does not mix up other words', async () => {
+  const w = await world(), zhou = await w.session('zhou', 'codex', 'studio')
+  const cases: [id: string, title: string, query: string][] = [
+    ['ru', 'ПРОВЕРКА субтитров перед сдачей', 'проверка'], ['ko', '납품 전 자막 검사 방법', '자막을 검사'], ['ja', '納品前の字幕チェック手順', 'チェック'], ['th', 'วิธีตรวจคำบรรยายก่อนส่งงาน', 'คำบรรยาย'],
+    ['ar', 'فحص ترجمة الفيديو قبل التسليم', 'فحص'], ['ur', 'سب ٹائٹل کی جانچ', 'جانچ'], ['hi', 'उपशीर्षक की जाँच', 'उपशीर्षक'], ['bn', 'সাবটাইটেল যাচাই', 'যাচাই'],
+    ['vi', 'Kiểm tra PHỤ ĐỀ trước khi giao', 'phụ đề'], ['fr', 'Contrôle des sous-titres ÉTALONNÉS', 'étalonnés'], ['tr', 'Altyazı ölçüm kılavuzu', 'ÖLÇÜM'], ['pl', 'Sprawdzanie napisów', 'napisów'], ['zh', '交付前检查字幕', '字幕检查'],
+  ]
+  for (const [id, title] of cases) await put(w, { id: `lang-${id}`, title })
+  for (const [id, , query] of cases) assert.equal(refs(await zhou.call('search_assets', { query }))[0], `lang-${id}@1`, `${id}: ${query}`)
+  assert.deepEqual(refs(await zhou.call('search_assets', { query: 'несуществующее' })), [])
+})
