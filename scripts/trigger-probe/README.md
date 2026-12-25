@@ -20,8 +20,10 @@ node packages/companion-core/probe/native.mjs --programs <programs> --code <chec
 | Part | Values |
 |---|---|
 | client | `claude_code`, `codex` |
-| list | `short` (18 tools), `full` (98 tools) |
+| list | `short` (18 tools), `full` (98 tools) as a Companion gets it |
 | way | `usual`: what a signed-in person gets, most tools by name only or behind a search. `all_at_once`: every tool in full |
+
+**To compare the lists, run it once more with `--tool-list full` and another `--packs` folder.** The service then runs with `TOOL_LIST=full`, and `full` is what every client gets: the three lookup tools are marked to be loaded at once, and the instructions leave out the line on `find_tools`. The `full` packs of a run without it have neither.
 
 Take `usual`. Characters of one prompt on commit 3935da8, least and most over the 99 tasks, and the sum of all 99:
 

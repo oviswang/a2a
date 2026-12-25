@@ -4,11 +4,13 @@
  * local stand-in, the profile is temporary, and nothing but this machine can be reached. So it shows what the programs and the service
  * do with each other, never what an agent would decide.
  *
- *   node packages/companion-core/probe/native.mjs --programs <folder with node_modules/.bin> [--code <checkout>] [--out <file>] [--packs <folder>] [--only claude_code|codex] [--patience <seconds>]
+ *   node packages/companion-core/probe/native.mjs --programs <folder with node_modules/.bin> [--code <checkout>] [--out <file>] [--packs <folder>] [--only claude_code|codex] [--patience <seconds>] [--tool-list full]
  *
  * `--code` runs the service of another checkout. `--packs` keeps what each client gave the model, for scripts/trigger-probe. `--patience`:
- * how long a client is watched while the service says nothing; its own limit may be longer, then the result says so. Needs the repository,
- * a PostgreSQL like the tests, and tmux.
+ * how long a client is watched while the service says nothing; its own limit may be longer, then the result says so. `--tool-list full`: the
+ * service runs with TOOL_LIST=full, so `full` is what every client gets then. Without it `full` is the list as a Companion gets it, which has
+ * neither the hint to load the lookup tools at once nor the instructions that go with TOOL_LIST=full. Needs the repository, a PostgreSQL like
+ * the tests, and tmux.
  */
 import fs from 'node:fs'
 import os from 'node:os'
@@ -65,7 +67,7 @@ export function given(client, request, service) {
   }
 }
 
-export async function native(client, program, { code = REPO, packs, patience = 130, say = () => {} } = {}) {
+export async function native(client, program, { code = REPO, packs, patience = 130, toolList = 'short', say = () => {} } = {}) {
   const c = CLIENTS[client], { place, LABEL, FAR_AWAY } = await import(path.join(REPO, 'scripts/probe-place.ts'))
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'a2a-native-'))), home = path.join(root, 'home'), project = path.join(root, 'project'), urls = path.join(root, 'urls'), config = path.join(home, c.config), out = { client, steps: {} }
   for (const d of [project, path.dirname(config), path.join(home, path.dirname(c.secrets))]) fs.mkdirSync(d, { recursive: true })
@@ -75,7 +77,7 @@ export async function native(client, program, { code = REPO, packs, patience = 1
   const version = /\d+\.\d+\.\d+(-[\w.]+)?/.exec(spawnSync(program, ['--version'], { env: base, encoding: 'utf8' }).stdout ?? '')?.[0]
   if (!version) { fs.rmSync(root, { recursive: true, force: true }); return { client, skipped: `the program ${program} is not here` } }
   out.version = version
-  const p = await place(root, { code })
+  const p = await place(root, { code, env: { TOOL_LIST: toolList } })
   const active = () => p.sql(`SELECT id, client_kind, client_id, auto_lookup_at IS NOT NULL AS auto FROM connections WHERE status='active' AND user_id=$1`, [`user_${PERSON}`]), calls = (since) => p.door.seen.slice(since).filter((s) => s.method === 'tools/call').map((s) => s.tool), mark = () => p.door.seen.length
   /** Without what is new in every run: addresses, folders and one-time values. */
   const plain = (s) => s.replace(/https?:\/\/[^\s"]*\/oauth\/authorize\?\S*/g, '<address for signing in>').replaceAll(p.origin, 'https://service').replaceAll(root, '<temporary>').replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '')
@@ -142,9 +144,9 @@ export async function native(client, program, { code = REPO, packs, patience = 1
       const [{ name }] = await p.sql(`SELECT payload->>'client_name' AS name FROM oauth_store WHERE model='Client' AND id=$1`, [connection.client_id]), seen = {}
       const token = await p.at.authorize({ user: 'mei', clientName: 'probe', singleOrg: ORG, autoLookup: true }), [mine] = await p.sql(`SELECT client_id FROM connections WHERE status='active' AND user_id='user_mei'`)
       const rpc = async (method, params = {}) => (await (await fetch(`${p.origin}/mcp`, { method: 'POST', headers: { authorization: `Bearer ${token.accessToken}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json()).result
-      for (const list of ['short', 'full']) {
-        // Only the Companion gets the full list, and it is known by its name. So for this measurement the service takes the client for one.
-        if (list === 'full') { await rename('A2A Companion'); await p.sql(`UPDATE oauth_store SET payload=jsonb_set(payload,'{client_name}','"A2A Companion"') WHERE model='Client' AND id=$1`, [mine.client_id]) }
+      for (const list of toolList === 'full' ? ['full'] : ['short', 'full']) {
+        // Otherwise only the Companion gets the full list, and it is known by its name. So for this measurement the service takes the client for one.
+        if (list === 'full' && toolList !== 'full') { await rename('A2A Companion'); await p.sql(`UPDATE oauth_store SET payload=jsonb_set(payload,'{client_name}','"A2A Companion"') WHERE model='Client' AND id=$1`, [mine.client_id]) }
         const { instructions } = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'probe', version: '0' } }), { tools } = await rpc('tools/list')
         service[list] = { instructions, tools }
         for (const way of Object.keys(c.ways)) {
@@ -157,8 +159,8 @@ export async function native(client, program, { code = REPO, packs, patience = 1
         }
       }
       await rename(name); await p.sql(`UPDATE connections SET status='revoked', revoked_at=now() WHERE user_id='user_mei'`)
-      const short = seen['short, usual']
-      return [short?.instructions?.first_line_whole && (short.tools_not_shown.length === 0 || short.found_by_searching === service.short.tools.length), 'the first line of the instructions arrived whole, and every listed tool is shown to the model, in full or by name, or found when it searches', { registered_as: name, listed_by_the_service: Object.fromEntries(Object.entries(service).map(([k, v]) => [k, { tools: v.tools.length, characters: size(v.tools), instructions: v.instructions.length }])), ...seen }]
+      const usual = seen[`${toolList}, usual`]
+      return [usual?.instructions?.first_line_whole && (usual.tools_not_shown.length === 0 || usual.found_by_searching === service[toolList].tools.length), 'the first line of the instructions arrived whole, and every listed tool is shown to the model, in full or by name, or found when it searches', { registered_as: name, listed_by_the_service: Object.fromEntries(Object.entries(service).map(([k, v]) => [k, { tools: v.tools.length, characters: size(v.tools), instructions: v.instructions.length }])), ...seen }]
     })
     let ref
     await step('N4', 'suggest, read and report: the answers come back to the model', async () => {
@@ -215,10 +217,11 @@ function keepPack(folder, { client, version, list, way, commit, request, catalog
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { values: v } = (await import('node:util')).parseArgs({ options: { programs: { type: 'string' }, code: { type: 'string' }, out: { type: 'string' }, packs: { type: 'string' }, only: { type: 'string' }, patience: { type: 'string' } } })
+  const { values: v } = (await import('node:util')).parseArgs({ options: { programs: { type: 'string' }, code: { type: 'string' }, out: { type: 'string' }, packs: { type: 'string' }, only: { type: 'string' }, patience: { type: 'string' }, 'tool-list': { type: 'string', default: 'short' } } })
   if (!v.programs) { console.error('Give --programs <folder>, made with: npm install --prefix <folder> @anthropic-ai/claude-code @openai/codex'); process.exit(2) }
+  if (!['short', 'full'].includes(v['tool-list'])) { console.error('--tool-list is short or full'); process.exit(2) }
   const clients = []
-  for (const client of Object.keys(CLIENTS)) if (!v.only || v.only === client) clients.push(await native(client, path.resolve(v.programs, 'node_modules/.bin', CLIENTS[client].bin), { code: v.code ? path.resolve(v.code) : REPO, packs: v.packs && path.resolve(v.packs), ...(v.patience ? { patience: Number(v.patience) } : {}), say: console.log }))
+  for (const client of Object.keys(CLIENTS)) if (!v.only || v.only === client) clients.push(await native(client, path.resolve(v.programs, 'node_modules/.bin', CLIENTS[client].bin), { code: v.code ? path.resolve(v.code) : REPO, packs: v.packs && path.resolve(v.packs), ...(v.patience ? { patience: Number(v.patience) } : {}), toolList: v['tool-list'], say: console.log }))
   const { LABEL } = await import(path.join(REPO, 'scripts/probe-place.ts')), commit = clients.find((c) => c.commit)?.commit ?? null
   const report = { label: LABEL, level: 'protocol', route: 'native', commit, probed_at: new Date().toISOString(), system: `${os.type()} ${os.release()} ${os.arch()}, ${/PRETTY_NAME="(.*)"/.exec(read('/etc/os-release'))?.[1] ?? os.platform()}, Node ${process.version}`, model: 'local stand-in that replays fixed steps, no account and no paid call', clients: clients.map(({ label: _, commit: __, ...c }) => c) }
   if (v.out) { fs.mkdirSync(path.dirname(path.resolve(v.out)), { recursive: true }); fs.writeFileSync(v.out, `${JSON.stringify(report, null, 2)}\n`) } else console.log(JSON.stringify(report, null, 2))
