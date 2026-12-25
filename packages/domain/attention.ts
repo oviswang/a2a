@@ -89,7 +89,7 @@ async function attention(ctx: Ctx, told: Date | undefined, urgent = false) {
   const follow = (await dueFollowUps(ctx)).filter((f) => f.mine)
   const waits = await waitingFor(ctx, MOST_APPROVALS), { proposals } = waits, check = waits.checks.map((x) => x.ref), approve = waits.approvals.map((x) => x.ref), news = await results(ctx, told ?? new Date(ctx.now.getTime() - FIRST_DAYS * 24 * HOUR))
   const stuck = waits.own.map((x) => x.id ?? x.ref!), alone = stuck.length ? await aloneHere(ctx) : null
-  const n = { stopped_uses: uses.length, proposals: waits.proposalsInAll, follow_ups: follow.length }, some = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).filter(([, x]) => x))
+  const n = { stopped_uses: uses.length, proposals: proposals.length, follow_ups: follow.length }, some = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).filter(([, x]) => x))
   const more = some({ to_check: check.length, to_approve: approve.length, results: news.length, own_waiting: alone ? stuck.length : 0 }) as { to_check?: number; to_approve?: number; results?: number; own_waiting?: number }
   const say = [...(n.stopped_uses ? [`你用过的 ${n.stopped_uses} 个版本现在不能继续使用`] : []), ...(n.proposals ? [`${n.proposals} 条提案等你处理`] : []), ...(check.length ? [`${check.length} 个候选版本等你检查`] : []), ...(approve.length ? [`${approve.length} 个候选版本等你批准`] : []),
     ...(n.follow_ups ? [`${n.follow_ups} 个已关闭的问题等你回访`] : []), ...(news.length ? [`你分享的内容有了结果：${Object.entries(BECAME).flatMap(([k, word]) => { const x = news.filter((r) => r['became'] === k).length; return x ? [`${x} 条${word}`] : [] }).join('，')}`] : [])]

@@ -296,6 +296,20 @@ test('the page lists exactly what the notice counts, for everybody', async () =>
   }
 })
 
+test('a long list says how many there are and offers the rest, and the notice counts all of them', async () => {
+  const { w, s, lin, ana, web } = await studio(), sent = await submit(lin, share('skill', { title: '样片 0' })), ref = await candidate(lin, await w.session('mei', 'claude_code', 'studio')), [id] = ref.split('@'), of = (html: string, what: string) => [...html.matchAll(new RegExp(`class="go" href="/do/${what}/`, 'g'))].length
+  await w.sql(`DO $$ BEGIN SET LOCAL session_replication_role=replica;
+    INSERT INTO submissions SELECT (jsonb_populate_record(s, jsonb_build_object('submission_id','sub_copy'||n,'asset_id','copy'||n,'confirmation_id','copy'||n))).* FROM submissions s, generate_series(1,55) n WHERE s.submission_id='${sent.submission_id}';
+    INSERT INTO assets SELECT (jsonb_populate_record(a, jsonb_build_object('asset_id','more'||n))).* FROM assets a, generate_series(1,60) n WHERE a.org_id='studio' AND a.asset_id='${id}';
+    INSERT INTO asset_versions SELECT (jsonb_populate_record(v, jsonb_build_object('asset_id','more'||n,'submission_id','more'||n,'title','更多 '||n))).* FROM asset_versions v, generate_series(1,60) n WHERE v.org_id='studio' AND v.asset_id='${id}'; END $$`)
+  const told = (await ana.call('search_assets', { query: '没有这个' })).attention, some = main(await web.ana.open('/do')), all = await web.ana.open('/do/all/studio')
+  assert.equal(told.proposals, 56); assert.ok(told.to_check > 60); assert.deepEqual([of(some, 'proposal'), of(some, 'version')], [50, 50])
+  assert.match(some, /共 56 项，这里先列出 50 项。[^]*href="\/do\/all\/studio"/); assert.match(some, new RegExp(`共 ${told.to_check} 项，这里先列出 50 项`)); assert.deepEqual([of(main(all), 'proposal'), of(main(all), 'version'), main(all).includes('先列出')], [56, told.to_check, false])
+  // Those who sent them see theirs in the same way. Somebody from outside gets nothing.
+  assert.match(main(await web.lin.open('/do')), /共 \d+ 项，这里先列出 50 项/); assert.equal((await web.ana.open('/do/all/guild')).status, 404); assert.ok(!main(await web.mei.open('/do/all/studio')).includes('先列出'))
+  const phone = s.browser('another phone'), back = await phone.signedIn(await phone.open('/do/all/studio'), 'ana'); assert.equal(new URL(back.url).pathname, '/do/all/studio')
+})
+
 test('no operation can reach what stands behind these pages', () => {
   const files = globSync('packages/domain/**/*.ts').filter((f) => !/domain\/(act|connect)\.ts$|core\/trusted\.ts$/.test(f)); assert.ok(files.length > 50)
   for (const f of files) assert.doesNotMatch(readFileSync(f, 'utf8'), /from '[^']*\/act\.ts'/, f)
