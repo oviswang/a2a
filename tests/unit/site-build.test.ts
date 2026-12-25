@@ -19,8 +19,10 @@ function copyOfSources(): string {
   for (const path of ['site', 'public', 'scripts/build-site.ts', 'package.json', 'vercel.json', 'reports/real-runs']) cpSync(join(ROOT, path), join(root, path), { recursive: true })
   return root
 }
-type Agent = { id: string; name: string; group: string; usual?: true; state: string; add?: string; snippet?: unknown; older?: { snippet: string }; link?: string; needs?: string[]; aliases?: string[]; docs: string }
+type Agent = { id: string; name: string; vendor: string; group: string; usual?: true; state: string; add?: string; snippet?: unknown; older?: { snippet: string }; link?: string; needs?: string[]; aliases?: string[]; docs: string }
 const directory = (root = ROOT) => JSON.parse(readFileSync(join(root, 'site/agents.json'), 'utf8')) as { front: string[]; makers: Record<string, string[]>; agents: Agent[] }
+/** What a product mainly is for the person who uses it, in the order shown. */
+const KINDS = ['coding', 'personal', 'client', 'builder', 'business']
 const connects = (a: Agent): boolean => ['tested', 'documented', 'bridge'].includes(a.state)
 function editAgent(root: string, id: string, change: Record<string, unknown>): void {
   const data = directory(root)
@@ -46,20 +48,21 @@ test('with an endpoint every tab and every listed agent can be added, and nothin
   const out = join(tempDir(), 'out')
   assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: REAL }).code, 0)
   const { front, agents } = directory(), listed = agents.filter(connects), usual = listed.filter(a => a.usual), ids = (html: string) => html.match(/(?<=<code id="dir-add-)[^"]+/g)?.sort()
-  assert.equal(usual.length, 23); assert.ok(listed.length > 150)
+  assert.equal(usual.length, 28); assert.ok(listed.length > 150)
   for (const lang of ['zh-CN', ...LANGS]) {
     const at = lang === 'zh-CN' ? '' : lang, html = readFileSync(join(out, at, 'index.html'), 'utf8'), all = readFileSync(join(out, at, 'agents/index.html'), 'utf8'), join_ = readFileSync(join(out, at, 'join/index.html'), 'utf8')
     assert.match(html, /<code id="command-claude-code" dir="auto">claude mcp add --transport http a2a --scope user https:\/\/mcp\.a2a\.fun\/mcp<\/code>/)
     assert.equal(html.match(/<code id="command-/g)?.length, front.length + 1)
     // The front page holds the usual ones and leads to all of them.
     assert.deepEqual(ids(html), usual.map(a => a.id).sort()); assert.deepEqual(ids(all), listed.map(a => a.id).sort())
-    for (const g of ['coding', 'personal', 'platform']) {
+    assert.deepEqual([...html.matchAll(/<section class="group" id="(\w+)"><h3>/g)].map(m => m[1]), KINDS)
+    for (const g of KINDS) {
       const rest = listed.filter(a => a.group === g && !a.usual).length
       assert.match(html, new RegExp(`<a class="more" href="/${at && `${at}/`}agents/#${g}">[^<]*${rest}[^<]*</a>`))
     }
     for (const page of [html, all]) assert.ok(page.includes(String(listed.length)), `${lang} says how many`)
     for (const code of [html, all, join_].join('').match(/<code id="(?!self|[\w-]+-run-)[^>]*>[^<]*/g)!) assert.ok(code.includes(REAL), code)
-    assert.doesNotMatch(html + all + join_, /class="state"|\{endpoint|\{base64|\{count\}|\{path\}|\{\{/)
+    assert.doesNotMatch(html + all + join_, /class="state"|\{endpoint|\{register|\{base64|\{count\}|\{path\}|\{\{/)
   }
   for (const file of ['index.html', 'agents/index.html', 'join/index.html']) assert.doesNotMatch(readFileSync(join(out, file), 'utf8'), /未实测|待验证|未开放|尚未|待确认|试运行/, file)
   for (const file of ['en/index.html', 'en/agents/index.html', 'en/join/index.html']) assert.doesNotMatch(readFileSync(join(out, file), 'utf8'), /not tested|not verified|untested|unverified/i, file)
@@ -83,6 +86,38 @@ test('every setup is well formed, for all folders where the maker offers that, a
   // What our service refuses today is not offered on the first screen or in the list.
   assert.deepEqual(agents.filter(a => a.state === 'waiting').map(a => a.id).sort(), ['cursor', 'gemini-app'])
   assert.ok(!front.includes('cursor')); assert.ok(agents.filter(a => a.state === 'none').length <= 40)
+})
+
+test('every agent has a known kind, and products of one brand are told apart by name', () => {
+  const { agents } = directory(), plain = (s: string) => s.normalize('NFKD').toLowerCase().replace(/[\p{M}\p{P}\p{S}\s]/gu, ''), of = (id: string) => agents.find(a => a.id === id)!
+  for (const a of agents) assert.ok(KINDS.includes(a.group), a.id)
+  for (const kind of KINDS) assert.ok(agents.some(a => a.group === kind && a.usual), `${kind} starts with a usual one`)
+  // As shown to readers of Chinese, and to all others, who do not see the Chinese name in brackets.
+  for (const shown of [(s: string) => s, (s: string) => s.replace(/\s*\([^)]*\p{Script=Han}[^)]*\)/gu, '')]) {
+    const names = agents.map(a => plain(shown(a.name)))
+    assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), [])
+    // Whoever types the exact name of one product must not be led to another that merely claims it.
+    for (const a of agents) for (const other of a.aliases ?? []) assert.ok(!agents.some(b => b !== a && plain(shown(b.name)) === plain(other)), `${a.id} claims the name of another: ${other}`)
+  }
+  for (const [brand, ...ids] of [
+    ['muse', 'meta-muse', 'muse'], ['claude', 'claude', 'claude-code'], ['openai', 'chatgpt', 'codex-cli'], ['grok', 'grok', 'grok-bot', 'cursor', 'grok-build-cli'], ['kimi', 'kimi', 'kimi-code'],
+    ['mistral vibe', 'le-chat', 'mistral-vibe'], ['workbuddy', 'workbuddy', 'codebuddy'], ['qoder', 'qoder', 'lingma', 'qoderwork'], ['kiro', 'kiro', 'kiro-crew'], ['devin', 'devin', 'windsurf', 'devin-cli'],
+    ['t3', 't3-chat', 't3-code'], ['rovo', 'atlassian-rovo', 'rovo-dev'], ['gemini', 'gemini-app', 'gemini-cli', 'gemini-android-studio', 'gemini-enterprise'], ['databricks', 'databricks', 'databricks-genie-code', 'databricks-genie-one'],
+  ] as const) {
+    for (const id of ids) assert.ok([of(id).name, of(id).vendor, ...of(id).aliases ?? []].some(n => plain(n).includes(plain(brand))), `${brand} finds ${id}`)
+    assert.equal(new Set(ids.map(id => of(id).name)).size, ids.length, brand)
+  }
+  // The app that helps one person, and the agent that writes code, both by Meta.
+  assert.deepEqual([of('meta-muse'), of('muse')].map(a => [a.name, a.vendor, a.group]), [['Muse', 'Meta', 'personal'], ['Muse Code', 'Meta', 'coding']])
+})
+
+test('a file or box that may hold other servers comes with the advice to keep them', () => {
+  const out = join(tempDir(), 'out')
+  assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: REAL }).code, 0)
+  const html = readFileSync(join(out, 'agents/index.html'), 'utf8'), item = (id: string) => html.split(`<li id="agent-${id}"`)[1]!.split('</li>')[0]!
+  for (const a of directory().agents.filter(connects)) assert.equal(item(a.id).includes('请保留，只加上 a2a 这一项'), a.add === 'file' || (a.add === 'settings' && typeof a.snippet === 'object'), a.id)
+  // The address where a client registers itself follows the endpoint.
+  assert.ok(item('meta-muse').includes('https://mcp.a2a.fun/oauth/register'))
 })
 
 test('one-click addresses carry the endpoint in the form the maker asks for', () => {
