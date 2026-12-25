@@ -1,0 +1,243 @@
+{
+  "lang": "pl",
+  "name": "Polski",
+  "text": {
+    "title": "A2A.FUN — Zabierz swojego agenta AI do pracy.",
+    "description": "Infrastruktura uczenia się organizacji i inteligencji zbiorowej, stworzona dla uniwersalnych agentów. Gdy rozwija się jedna osoba, może rozwijać się cała organizacja.",
+    "mark-alt": "Znak A2A złożony z białego papieru",
+    "nav": "Menu główne",
+    "nav-idea": "Nasza idea",
+    "nav-connect": "Podłącz agenta",
+    "nav-assets": "Wspólne know-how",
+    "nav-story": "Przykład",
+    "invite": "Zaproszenie",
+    "menu": "Menu",
+    "language": "Język",
+    "home": "Strona główna",
+    "field": "Infrastruktura inteligencji organizacyjnej",
+    "field-en": "Organizational Intelligence Infrastructure",
+    "headline": "Zabierz swojego agenta AI do pracy",
+    "headline-stop": ".",
+    "headline-en": "Bring your AI agent to work.",
+    "promise": "Gdy rozwija się jedna osoba, może rozwijać się cała organizacja.",
+    "promise-en": "When one person learns, the whole organization can grow.",
+    "film-play": "Odtwórz papierową animację",
+    "film-pause": "Wstrzymaj papierową animację",
+    "film-resume": "Wznów papierową animację",
+    "choose-client": "Wybierz agenta",
+    "crease": "Dlaczego to potrzebne",
+    "idea-label": "Nasza idea",
+    "idea-label-en": "",
+    "idea-title": "Każdy ma własnego agenta.\nKażda organizacja powinna mieć własną inteligencję zbiorową.",
+    "idea-lead": "Infrastruktura uczenia się organizacji i inteligencji zbiorowej, stworzona dla uniwersalnych agentów.",
+    "idea-1": "Zaczyna się od współpracy ludzi i agentów.",
+    "idea-2": "Wspólne know-how, które zostaje, to rosnący dorobek.",
+    "idea-3": "Organizacja, która sama się doskonali, stale się rozwija.",
+    "idea-4": "Sprawdzianem są prawdziwe wyniki biznesowe.",
+    "idea-close": "Modele można wymienić. Skille można wycofać. Ale mądrość organizacji musi stale narastać.",
+    "assets-label": "Wspólne know-how",
+    "assets-label-en": "",
+    "assets-title": "Metody sprawdzone w zespole,\ngotowe dla twojego agenta.",
+    "assets-lead": "Weźmy studio krótkich seriali. Wybierz rodzaj know-how i zobacz, co zespół może zachować.",
+    "assets-list": "Dziesięć rodzajów know-how",
+    "story-label": "Przykład · fikcyjne studio",
+    "story-label-en": "",
+    "story-title": "Jak jedna poprawka\npomaga kolejnej osobie?",
+    "story-list": "Etapy przykładu",
+    "next": "Dalej",
+    "next-to": "Dalej · {step}",
+    "again": "Od początku",
+    "privacy": "Organizacje i prywatność",
+    "close": "Zamknij",
+    "copied": "Skopiowano do schowka",
+    "copy-title": "Przytrzymaj lub zaznacz, aby skopiować",
+    "copy-ask": "Kopiuj pytanie",
+    "copy-example": "Kopiuj przykład",
+    "copy-command": "Kopiuj polecenie",
+    "how": "Jak podłączyć",
+    "how-title": "Jak podłączyć {client}",
+    "badge-closed": "Jeszcze niedostępne",
+    "badge-unverified": "Niezweryfikowane",
+    "preview-question": "Podłączanie {client} nie jest zweryfikowane. Ten tekst tylko pyta, co jest obsługiwane.",
+    "preview-notice": "Podgląd projektu · Przykładowy adres nie działa. Nie uruchamiaj tego.",
+    "preview-intro": "To podgląd projektu. Nie łączy się z prawdziwą usługą.",
+    "open-notice": "Dodaj skopiowany tekst we własnym środowisku, a potem samodzielnie autoryzuj dostęp.",
+    "open-intro": "Ta strona tylko pokazuje, jak się połączyć. Nie zrobi tego za ciebie.",
+    "closed-text": "Po uruchomieniu dostępu skopiujesz tu konfigurację dla {client}.",
+    "closed-notice": "Oficjalny adres opublikujemy wyłącznie na tej stronie.",
+    "closed-intro": "Podłączanie nie jest jeszcze dostępne. Na tej stronie nie ma polecenia do uruchomienia.",
+    "unverified-text": "Nie potwierdziliśmy jeszcze, że można bezpiecznie podłączyć {client}.",
+    "unverified-notice": "Dostęp uruchomimy dopiero po pomyślnej weryfikacji.",
+    "unverified-intro": "To połączenie nie jest zweryfikowane, więc na razie nie podajemy konfiguracji.",
+    "help-later": "Te kroki zadziałają dopiero po uruchomieniu dostępu.",
+    "help-after": "Po połączeniu sprawdź, czy korzystasz ze swojego konta, i wybierz jedną organizację. Aby zmienić organizację, rozpocznij nową, oddzielną sesję.",
+    "invite-title": "Masz zaproszenie?",
+    "invite-open": "Po połączeniu wyślij ten tekst swojemu agentowi.",
+    "invite-closed": "Gdy uruchomimy dostęp i nawiążesz połączenie, wyślij ten tekst swojemu agentowi.",
+    "invite-ask": "Pokaż moje zaproszenia do organizacji. Podaj tylko, kto mnie zaprasza, nazwę organizacji i zakres moich uprawnień. Dołącz dopiero, gdy to potwierdzę.",
+    "invite-secrets": "Nigdy nie wklejaj do czatu tokenów zaproszeń, haseł ani kluczy.",
+    "invite-page": "Ta strona nie przyjmie zaproszenia za ciebie.",
+    "invite-page-preview": "Ta strona tylko pokazuje, jak to działa.",
+    "invite-copy": "Kopiuj tekst",
+    "privacy-page": "Ta strona tylko pokazuje przykłady w twojej przeglądarce. Nie loguje cię, nie przyjmuje zaproszeń i nie czyta twoich plików.",
+    "privacy-open": "Każda sesja ma dostęp tylko do jednej organizacji.",
+    "privacy-closed": "Usługa jest zaprojektowana tak, aby każda sesja miała dostęp tylko do jednej organizacji.",
+    "privacy-leave": "Przed publikacją sprawdzasz treść i to, kto ją zobaczy. Odejście z organizacji kończy tylko dalszy dostęp do niej. Nie możemy zagwarantować odzyskania już pobranych kopii.",
+    "agents-label": "Katalog agentów",
+    "agents-label-en": "",
+    "agents-title": "Zostań przy agencie, którego znasz.",
+    "agents-lead": "Każdego agenta, który obsługuje zdalne serwery MCP i pozwala ci osobiście się zalogować i autoryzować dostęp, podłączysz w ten sam standardowy sposób. Poniżej zebraliśmy {count} agentów na podstawie oficjalnej dokumentacji ich producentów.",
+    "agents-search": "Szukaj agenta",
+    "agents-none": "Nie ma go w katalogu. Można go jednak podłączyć, jeśli obsługuje zdalne serwery MCP i pozwala ci osobiście się zalogować i autoryzować dostęp.",
+    "group-coding": "Agenci do programowania",
+    "group-personal": "Asystenci osobiści",
+    "group-platform": "Aplikacje desktopowe i kreatory agentów",
+    "state-tested": "Przetestowane",
+    "state-documented": "Opisane, nietestowane",
+    "state-partial": "Logowanie niejasne",
+    "state-bridge": "Wymaga mostka",
+    "state-none": "Na razie niemożliwe",
+    "state-tested-note": "Połączyliśmy się z nim, używając prawdziwego konta.",
+    "state-documented-note": "Oficjalna dokumentacja opisuje obsługę zdalnych serwerów MCP i autoryzację przez logowanie. Sami jeszcze się z nim nie łączyliśmy.",
+    "state-partial-note": "Oficjalna dokumentacja opisuje obsługę zdalnych serwerów MCP, ale nie znaleźliśmy w niej nic o autoryzacji przez logowanie, więc połączenie może się nie udać.",
+    "state-bridge-note": "Nie łączy się bezpośrednio ze zdalnymi serwerami MCP. Trzeba osobno uruchomić na swoim komputerze mostek, czyli narzędzie pośredniczące.",
+    "state-none-note": "W oficjalnej dokumentacji nie znaleźliśmy działającego sposobu: nie można dodać własnego serwera MCP albo nie można osobiście się zalogować i autoryzować dostępu.",
+    "agent-command": "Aby dodać usługę, uruchom polecenie w terminalu.",
+    "agent-file": "Aby dodać usługę, dopisz ją do pliku konfiguracyjnego: {path}",
+    "agent-settings": "Aby dodać usługę, otwórz ustawienia: {path}",
+    "agent-later": "Gdy test się powiedzie i uruchomimy dostęp, skopiujesz tu gotową konfigurację.",
+    "agent-docs": "Oficjalna dokumentacja",
+    "agents-date": "Stan na grudzień 2026. Produkty się zmieniają, więc kieruj się ich oficjalną dokumentacją.",
+    "agents-all": "Pokaż wszystkich agentów",
+    "idea-why": "Każdy rozwija się, pracując z agentem, ale dobre metody często zostają w czatach poszczególnych osób. A2A.FUN pomaga organizacji je zachować, sprawdzić i wykorzystać.",
+    "idea-1-more": "Każdy nadal pracuje z agentem, którego już zna. Nie trzeba zmieniać narzędzi.",
+    "idea-2-more": "Skuteczne metody, standardy i wnioski zostają w organizacji, gdy potwierdzi je osoba, od której pochodzą.",
+    "idea-3-more": "Współpracownicy sprawdzają, poprawiają i aktualizują metody, a następna osoba zaczyna od najnowszej wersji.",
+    "idea-4-more": "Liczy się to, czy jest mniej poprawek i więcej przyjętych prac, a nie to, ile razy użyto AI."
+  },
+  "clients": {
+    "claude-code": {
+      "help": "Dodaj usługę w terminalu, w folderze swojego projektu. Otwórz Claude Code, wpisz /mcp, wybierz a2a i samodzielnie autoryzuj dostęp."
+    },
+    "codex": {
+      "help": "Dodaj usługę w terminalu. Uruchom codex mcp login a2a, aby ją autoryzować, a potem codex mcp list, aby sprawdzić konfigurację."
+    },
+    "muse": {
+      "help": "Nie zweryfikowaliśmy jeszcze, czy Muse może się połączyć. Najpierw sprawdź, czy twoje konto pozwala na własne konektory i oddzielne sesje.",
+      "question": "Sprawdź, czy obsługujesz własne zdalne serwery MCP i autoryzację przeze mnie osobiście. Na razie z niczym się nie łącz i nie wysyłaj żadnych materiałów."
+    },
+    "cursor": {
+      "help": "W wersji obsługującej zdalne serwery MCP dołącz ten tekst do pliku mcp.json. Zachowaj dotychczasowe ustawienia i przed autoryzacją sprawdź, skąd pochodzi usługa."
+    },
+    "chatgpt": {
+      "help": "Najpierw sprawdź, czy twoja przestrzeń robocza pozwala na własne aplikacje MCP. Wpisz prawdziwy adres usługi, a potem ją autoryzuj."
+    },
+    "other": {
+      "name": "Inny",
+      "called": "innych agentów",
+      "help": "Potrzebne są zdalne serwery MCP, autoryzacja przez ciebie osobiście i niezawodnie rozdzielone sesje. Jeśli twój program nie ma którejś z tych funkcji, pracuj dalej lokalnie i wstrzymaj się z udostępnianiem."
+    }
+  },
+  "assets": [
+    {
+      "name": "Fakty i wiedza",
+      "label": "",
+      "title": "Specyfikacja dostawy napisów",
+      "body": "Zapisz format, liczbę klatek na sekundę i datę wejścia w życie potwierdzone przez klienta. Przed dostawą zajrzyj do aktualnej wersji, aby nie przenieść wymagań z poprzedniego projektu.",
+      "ask": "Kto potwierdził standard dostawy napisów do tego serialu i która wersja obowiązuje?"
+    },
+    {
+      "name": "Skille produkcyjne",
+      "label": "",
+      "title": "Kontrola czasów w napisach",
+      "body": "Metoda, przykład i warunki użycia są w jednym miejscu. Nowa osoba w zespole może od razu sprawdzić tę samą próbkę za pomocą własnego agenta.",
+      "ask": "Znajdź zweryfikowaną metodę studia do kontroli napisów. Najpierw pokaż, jakich danych wejściowych potrzebuje."
+    },
+    {
+      "name": "Procesy produkcyjne",
+      "label": "",
+      "title": "Od mastera do lokalnej wersji",
+      "body": "Najpierw sprawdź master, potem przetłumacz, skontroluj synchronizację i odbierz gotowy materiał. Każdy etap ma zapisane, co dostarcza i kiedy wraca do poprawki.",
+      "ask": "Co jeszcze trzeba sprawdzić w procesie dostawy tego serialu po poprawieniu napisów?"
+    },
+    {
+      "name": "Ocena i gust",
+      "label": "",
+      "title": "Jak długo trzymać w napięciu",
+      "body": "Zaznaczono dwa różne tłumaczenia napisu. Montażystka zostawiła drugie, bo pierwsze zdradzało zwrot akcji jeszcze przed zmianą sceny.",
+      "ask": "Zacytuj fragmenty przyjęte i odrzucone i wyjaśnij, dlaczego napis powinien tu pojawić się pół sekundy później."
+    },
+    {
+      "name": "Udane przykłady",
+      "label": "",
+      "title": "Dwujęzyczny master przyjęty za pierwszym razem",
+      "body": "Powiąż dostarczoną wersję, gotowy materiał, protokół odbioru i rynek, do którego pasuje. Zanim ktoś użyje tego ponownie, opisz, w jakich warunkach się udało.",
+      "ask": "Znajdź przykład dla tego samego rynku i o tej samej długości, przyjęty za pierwszym razem."
+    },
+    {
+      "name": "Porażki",
+      "label": "",
+      "title": "Sąsiednie napisy uznane za błąd",
+      "body": "Jeden napis kończył się w 1000 ms, a następny zaczynał dokładnie w 1000 ms. Stara reguła uznała to za nakładanie się, więc zespół dodał test.",
+      "ask": "Które fałszywe alarmy wymusiły już poprawki? Podaj przykład, który mogę odtworzyć."
+    },
+    {
+      "name": "Decyzje i strategia",
+      "label": "",
+      "title": "Dlaczego na końcu zatwierdza człowiek",
+      "body": "Główni twórcy zdecydowali, że czasy sprawdza narzędzie, ale sceny ze zwrotem akcji nadal zatwierdza montażystka. Zapisano też rozważane alternatywy i warunki ponownej oceny.",
+      "ask": "Które decyzje ograniczają automatyczną dostawę i kiedy można je ponownie ocenić?"
+    },
+    {
+      "name": "Dane i wyniki biznesowe",
+      "label": "",
+      "title": "Koszt każdego przyjętego materiału",
+      "body": "Zachowaj partię, wersję skilla, godziny poprawek i liczbę przyjętych materiałów. Koszt produkcji i odsetek obejrzeń do końca po premierze liczy się osobno.",
+      "ask": "Porównaj koszt jednego przyjętego materiału w obu wersjach i wypisz, czego nie da się porównać wprost."
+    },
+    {
+      "name": "Relacje i zasoby",
+      "label": "",
+      "title": "Gdzie obowiązuje licencja na głos",
+      "body": "Spis dopuszczonych nagrań głosu, obszarów i dat wygaśnięcia licencji oraz osób do kontaktu. Dane logowania zostają w systemie, z którego pochodzą.",
+      "ask": "Czy tego nagrania głosu można użyć na rynku docelowym? Wskaż, gdzie brakuje dowodu licencji."
+    },
+    {
+      "name": "Nauka i doskonalenie",
+      "label": "",
+      "title": "Z poprawek powstają testy regresji",
+      "body": "Powiąż odtworzony fałszywy alarm, zmienioną regułę, niezależną ponowną kontrolę i wersję, do której można wrócić. Po zmianie modelu najpierw powtórz te przypadki, dopiero potem coś polecaj.",
+      "ask": "Co naprawiła nowa wersja? Które przypadki trzeba ponownie sprawdzić po zmianie modelu?"
+    }
+  ],
+  "story": [
+    {
+      "name": "Udostępnienie metody",
+      "label": "Claude Code",
+      "who": "Lin · Claude Code",
+      "quote": "Zostaw studiu metodę kontroli napisów, której właśnie używam.",
+      "body": "Lin najpierw potwierdza, co zostanie udostępnione: tylko kroki kontroli i dwa zmyślone napisy, bez materiału filmowego, nazwy klienta i prywatnych rozmów. Lin potwierdza i przesyła metodę, a jej opiekun ją przyjmuje. Po niezależnej ponownej kontroli metoda staje się v1."
+    },
+    {
+      "name": "Ponowne użycie",
+      "label": "Codex",
+      "who": "Zhou · Codex",
+      "quote": "Pomóż mi sprawdzić nowy film metodą studia.",
+      "body": "Zhou znajduje w studiu v1. Podczas kontroli dwa napisy następują bezpośrednio po sobie, a narzędzie zgłasza nakładanie się. Zhou przesyła tylko anonimowe czasy napisów. Materiał filmowy zostaje na lokalnym komputerze."
+    },
+    {
+      "name": "Poprawienie reguły",
+      "label": "Review",
+      "who": "Montażystka · sprawdza człowiek",
+      "quote": "Gdy czasy są równe, przejście jest w porządku. Milisekunda za wcześnie nadal ma dawać alarm.",
+      "body": "v1 i v2 są porównywane na tych samych próbkach. Montażystka potwierdza, że stykające się napisy przechodzą, a prawdziwe nakładanie się nadal jest wykrywane. Stara wersja i powód zmiany zostają zachowane."
+    },
+    {
+      "name": "Przekazanie i odbiór",
+      "label": "Handoff",
+      "who": "Nowa osoba · oddzielna sesja",
+      "quote": "Autora już tu nie ma. Skąd wiemy, że ta wersja nadal działa?",
+      "body": "W nowej sesji studia nowa osoba odczytuje v2, do której ma uprawnienia, i powtarza kontrolę na próbce, której nikt wcześniej nie widział. Zapisuje fałszywe alarmy, przeoczenia i czas poprawek, a potem decyduje, czy polecić tę wersję."
+    }
+  ]
+}

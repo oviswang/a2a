@@ -20,6 +20,25 @@
     }
   ],
   "redirects": [
+    { "source": "/", "has": [{ "type": "header", "key": "accept-language", "value": "^(es|ES)($|[^a-zA-Z].*)" }], "missing": [{ "type": "query", "key": "lang" }], "destination": "/es/", "permanent": false },
+    { "source": "/", "has": [{ "type": "header", "key": "accept-language", "value": "^(fr|FR)($|[^a-zA-Z].*)" }], "missing": [{ "type": "query", "key": "lang" }], "destination": "/fr/", "permanent": false },
+    { "source": "/", "has": [{ "type": "header", "key": "accept-language", "value": "^(pt|PT)($|[^a-zA-Z].*)" }], "missing": [{ "type": "query", "key": "lang" }], "destination": "/pt/", "permanent": false },
+    { "source": "/", "has": [{ "type": "header", "key": "accept-language", "value": "^(de|DE)($|[^a-zA-Z].*)" }], "missing": [{ "type": "query", "key": "lang" }], "destination": "/de/", "permanent": false },
+    { "source": "/", "has": [{ "type": "header", "key": "accept-language", "value": "^(it|IT)($|[^a-zA-Z].*)" }], "missing": [{ "type": "query", "key": "lang" }], "destination": "/it/", "permanent": false },
+    { "source": "/", "has": [{ "type": "header", "key": "accept-language", "value": "^(pl|PL)($|[^a-zA-Z].*)" }], "missing": [{ "type": "query", "key": "lang" }], "destination": "/pl/", "permanent": false },
+    { "source": "/", "has": [{ "type": "header", "key": "accept-language", "value": "^(tr|TR)($|[^a-zA-Z].*)" }], "missing": [{ "type": "query", "key": "lang" }], "destination": "/tr/", "permanent": false },
+    { "source": "/", "has": [{ "type": "header", "key": "accept-language", "value": "^(ru|RU)($|[^a-zA-Z].*)" }], "missing": [{ "type": "query", "key": "lang" }], "destination": "/ru/", "permanent": false },
+    { "source": "/", "has": [{ "type": "header", "key": "accept-language", "value": "^(ar|AR)($|[^a-zA-Z].*)" }], "missing": [{ "type": "query", "key": "lang" }], "destination": "/ar/", "permanent": false },
+    { "source": "/", "has": [{ "type": "header", "key": "accept-language", "value": "^(ur|UR)($|[^a-zA-Z].*)" }], "missing": [{ "type": "query", "key": "lang" }], "destination": "/ur/", "permanent": false },
+    { "source": "/", "has": [{ "type": "header", "key": "accept-language", "value": "^(hi|HI)($|[^a-zA-Z].*)" }], "missing": [{ "type": "query", "key": "lang" }], "destination": "/hi/", "permanent": false },
+    { "source": "/", "has": [{ "type": "header", "key": "accept-language", "value": "^(bn|BN)($|[^a-zA-Z].*)" }], "missing": [{ "type": "query", "key": "lang" }], "destination": "/bn/", "permanent": false },
+    { "source": "/", "has": [{ "type": "header", "key": "accept-language", "value": "^(ja|JA)($|[^a-zA-Z].*)" }], "missing": [{ "type": "query", "key": "lang" }], "destination": "/ja/", "permanent": false },
+    { "source": "/", "has": [{ "type": "header", "key": "accept-language", "value": "^(ko|KO)($|[^a-zA-Z].*)" }], "missing": [{ "type": "query", "key": "lang" }], "destination": "/ko/", "permanent": false },
+    { "source": "/", "has": [{ "type": "header", "key": "accept-language", "value": "^(id|ID|in|IN)($|[^a-zA-Z].*)" }], "missing": [{ "type": "query", "key": "lang" }], "destination": "/id/", "permanent": false },
+    { "source": "/", "has": [{ "type": "header", "key": "accept-language", "value": "^(ms|MS)($|[^a-zA-Z].*)" }], "missing": [{ "type": "query", "key": "lang" }], "destination": "/ms/", "permanent": false },
+    { "source": "/", "has": [{ "type": "header", "key": "accept-language", "value": "^(vi|VI)($|[^a-zA-Z].*)" }], "missing": [{ "type": "query", "key": "lang" }], "destination": "/vi/", "permanent": false },
+    { "source": "/", "has": [{ "type": "header", "key": "accept-language", "value": "^(th|TH)($|[^a-zA-Z].*)" }], "missing": [{ "type": "query", "key": "lang" }], "destination": "/th/", "permanent": false },
+    { "source": "/", "has": [{ "type": "header", "key": "accept-language", "value": "^[^zZ].*" }], "missing": [{ "type": "query", "key": "lang" }], "destination": "/en/", "permanent": false },
     { "source": "/guide.html", "destination": "/", "permanent": false }
   ]
 }

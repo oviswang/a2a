@@ -7,6 +7,7 @@ import { test } from 'node:test'
 import { ROOT, buildSite, loadPlaywright, tempDir, vercel } from '../clients/site.kit.ts'
 
 const REAL = 'https://mcp.a2a.fun/mcp'
+const LANGS = ['en', 'es', 'fr', 'pt', 'de', 'it', 'pl', 'tr', 'ru', 'ar', 'ur', 'hi', 'bn', 'ja', 'ko', 'id', 'ms', 'vi', 'th']
 const page = (dir: string): string => readFileSync(join(dir, 'index.html'), 'utf8')
 const digest = (path: string): string => createHash('sha256').update(readFileSync(path)).digest('hex')
 const tree = (dir: string): Record<string, string> => Object.fromEntries(readdirSync(dir, { recursive: true, encoding: 'utf8' }).sort()
@@ -15,7 +16,7 @@ const tree = (dir: string): Record<string, string> => Object.fromEntries(readdir
 /* A copy of only what the build reads: no node_modules, no server code. */
 function copyOfSources(): string {
   const root = tempDir()
-  for (const path of ['site', 'public', 'scripts/build-site.ts', 'package.json', 'vercel.json']) cpSync(join(ROOT, path), join(root, path), { recursive: true })
+  for (const path of ['site', 'public', 'scripts/build-site.ts', 'package.json', 'vercel.json', 'reports/real-runs']) cpSync(join(ROOT, path), join(root, path), { recursive: true })
   return root
 }
 function editClient(root: string, id: string, change: Record<string, unknown>): void {
@@ -53,12 +54,26 @@ test('a client opens only with an evidence file, and only that client', () => {
   mkdirSync(join(root, 'reports/clients'), { recursive: true })
   writeFileSync(join(root, 'reports/clients/claude-code.md'), 'record')
   assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: REAL }, root).code, 0)
-  assert.match(page(out), /<code id="command-claude-code">claude mcp add --transport http a2a https:\/\/mcp\.a2a\.fun\/mcp<\/code>/)
-  assert.equal(page(out).match(/<code/g)?.length, 1)
+  assert.match(page(out), /<code id="command-claude-code" dir="auto">claude mcp add --transport http a2a https:\/\/mcp\.a2a\.fun\/mcp<\/code>/)
+  // Its panel and its line in the directory; the agents that are only documented stay without a setup to copy.
+  assert.deepEqual(page(out).match(/<code id="[^"]+/g), ['<code id="command-claude-code', '<code id="config-claude-code'])
   assert.match(page(out), /id="panel-client-muse"[\s\S]*?class="state">待验证</)
   // Verified, but nowhere to connect to yet.
   assert.equal(buildSite('production', out, {}, root).code, 0)
   assert.doesNotMatch(page(out), /<code/)
+})
+
+test('the directory calls an agent tested only with a record, and names its source', () => {
+  for (const [change, message] of [
+    [{ state: 'tested', evidence: 'reports/none.md' }, /called tested, but its evidence file/], [{ state: 'supported' }, /unknown group, state/],
+    [{ docs: '' }, /must name its source/], [{ add: null }, /does not say how it is added/],
+  ] as const) {
+    const root = copyOfSources(), out = join(root, 'out'), file = join(root, 'site/agents.json')
+    const data = JSON.parse(readFileSync(file, 'utf8')) as { agents: { state: string }[] }
+    Object.assign(data.agents.find(a => a.state === 'documented')!, change)
+    writeFileSync(file, JSON.stringify(data))
+    refuses(buildSite('production', out, {}, root), out, message)
+  }
 })
 
 test('production fails for an available client without usable evidence', () => {
@@ -125,10 +140,38 @@ test('the build refuses to empty a directory it did not make', () => {
   assert.equal(buildSite('live', join(dir, 'x')).code, 1)
 })
 
+test('every language is published whole, points to the others, and makes the same promises', () => {
+  const out = join(tempDir(), 'out')
+  assert.equal(buildSite('production', out).code, 0)
+  const count = (html: string, what: RegExp) => html.match(what)?.length ?? 0
+  const original = page(out)
+  for (const lang of ['zh-CN', ...LANGS]) {
+    const html = lang === 'zh-CN' ? original : readFileSync(join(out, lang, 'index.html'), 'utf8'), at = `https://a2a.fun/${lang === 'zh-CN' ? '' : `${lang}/`}`
+    assert.ok(html.includes(`<html lang="${lang}" dir="${['ar', 'ur'].includes(lang) ? 'rtl' : 'ltr'}">`) && html.includes(`<link rel="canonical" href="${at}">`) && html.includes(`<meta property="og:url" content="${at}">`), lang)
+    assert.equal(count(html, /<link rel="alternate" hreflang=/g), 21)
+    assert.match(html, new RegExp(`lang="${lang}" hreflang="${lang}" aria-current="page"`))
+    for (const what of [/class="state"/g, /role="tabpanel"/g, /<dialog /g, /data-copy=/g]) assert.equal(count(html, what), count(original, what), `${lang} ${what}`)
+    assert.doesNotMatch(html, /<code|\{\{|\{client\}|noindex/)
+    // Nothing may be left in Chinese except the name of that language in the menu. Japanese shares the characters.
+    if (!['zh-CN', 'ja'].includes(lang)) assert.deepEqual(html.replace('>简体中文<', '><').replace('>日本語<', '><').match(/[\p{Script=Han}，。？！：；“”]+/gu)?.filter(s => !/^[“”]+$/.test(s)) ?? [], [], lang)
+  }
+})
+
+test('a language that lacks a text, adds one or loses a placeholder stops the build', () => {
+  for (const [change, message] of [
+    [(d: any) => { delete d.text['open-notice'] }, /lacks text\.open-notice/], [(d: any) => { d.text.extra = 'x' }, /has text\.extra/], [(d: any) => { d.text.promise = '' }, /text\.promise is empty/],
+    [(d: any) => { d.text['closed-text'] = 'x' }, /must keep \{client\}/], [(d: any) => { d.assets.pop() }, /lacks assets\.9/], [(d: any) => { d.lang = 'zh-CN' }, /says it is "zh-CN"/],
+  ] as const) {
+    const root = copyOfSources(), out = join(root, 'out'), file = join(root, 'site/locales/en.json'), data = JSON.parse(readFileSync(file, 'utf8'))
+    change(data); writeFileSync(file, JSON.stringify(data))
+    refuses(buildSite('production', out, {}, root), out, message)
+  }
+})
+
 test('no published page needs inline code or styles, and the policy forbids them', () => {
   const out = join(tempDir(), 'out')
   assert.equal(buildSite('production', out).code, 0)
-  for (const file of ['index.html', 'unfold/index.html']) {
+  for (const file of ['index.html', ...LANGS.map(l => `${l}/index.html`), 'unfold/index.html']) {
     const html = readFileSync(join(out, file), 'utf8')
     assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)|<style|\sstyle=|\son[a-z]+=|javascript:|\bdata:/i, file)
   }
@@ -140,7 +183,7 @@ test('no published page needs inline code or styles, and the policy forbids them
   assert.equal(header('/(.*)', 'X-Frame-Options'), 'SAMEORIGIN')
   assert.ok(header('/(.*)', 'Referrer-Policy'))
   assert.equal(header('/sw.js', 'Cache-Control'), 'no-cache')
-  assert.deepEqual(vercel.redirects, [{ source: '/guide.html', destination: '/', permanent: false }])
+  assert.deepEqual(vercel.redirects.filter(r => r.source !== '/'), [{ source: '/guide.html', destination: '/', permanent: false }])
 })
 
 test('without a browser the page tests fail and say what to do, instead of passing with nothing checked', () => {
@@ -156,7 +199,7 @@ test('sizes stay in budget and the kit scripts are shipped unchanged', () => {
   assert.ok(first.reduce((n, f) => n + statSync(join(out, f)).size, 0) < 200_000)
   assert.doesNotMatch(page(out), /\.mp4|\.webm/)
   assert.ok(statSync(join(out, 'unfold/A2A.FUN_Unfold.mp4')).size < 3_000_000)
-  for (const extra of ['clients.json', 'content.json', 'icons', 'media/render.mjs']) assert.ok(!existsSync(join(out, extra)), extra)
+  for (const extra of ['clients.json', 'locales', 'icons', 'media/render.mjs']) assert.ok(!existsSync(join(out, extra)), extra)
   assert.equal(digest(join(out, 'unfold/paper.js')), '7962313f1d325b657d231197d7c9d52afe7a10ebf32a8c1d8942e0b24f660343')
   assert.equal(digest(join(out, 'unfold/player.js')), '57e2ee1f2572d5e7f3fd7a050239418706689b5ed4fa8d26a75bd90e6c761d50')
 })

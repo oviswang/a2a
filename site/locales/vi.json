@@ -1,0 +1,243 @@
+{
+  "lang": "vi",
+  "name": "Tiếng Việt",
+  "text": {
+    "title": "A2A.FUN — Mang AI agent của bạn đi làm.",
+    "description": "Hạ tầng cho việc học hỏi của tổ chức và trí tuệ tập thể, dành cho AI agent đa năng. Một người tiến bộ, cả tổ chức đều có cơ hội tiến bộ.",
+    "mark-alt": "Biểu tượng A2A gấp từ giấy trắng",
+    "nav": "Điều hướng chính",
+    "nav-idea": "Triết lý",
+    "nav-connect": "Kết nối AI agent",
+    "nav-assets": "Tri thức chung",
+    "nav-story": "Ví dụ",
+    "invite": "Có lời mời?",
+    "menu": "Menu",
+    "language": "Ngôn ngữ",
+    "home": "Trang chủ",
+    "field": "Hạ tầng trí tuệ tổ chức",
+    "field-en": "Organizational Intelligence Infrastructure",
+    "headline": "Mang AI agent của bạn đi làm",
+    "headline-stop": ".",
+    "headline-en": "Bring your AI agent to work.",
+    "promise": "Một người tiến bộ, cả tổ chức đều có cơ hội tiến bộ.",
+    "promise-en": "When one person learns, the whole organization can grow.",
+    "film-play": "Phát phim gấp giấy",
+    "film-pause": "Tạm dừng phim gấp giấy",
+    "film-resume": "Phát tiếp phim gấp giấy",
+    "choose-client": "Chọn AI agent",
+    "crease": "Vì sao điều này cần thiết",
+    "idea-label": "Triết lý",
+    "idea-label-en": "",
+    "idea-title": "Mỗi người đều có AI agent riêng.\nMỗi tổ chức nên có trí tuệ tập thể riêng.",
+    "idea-lead": "Hạ tầng cho việc học hỏi của tổ chức và trí tuệ tập thể, dành cho AI agent đa năng.",
+    "idea-1": "Người và AI cùng làm việc là điểm khởi đầu.",
+    "idea-2": "Tri thức chung được giữ lại là phần tích lũy.",
+    "idea-3": "Tổ chức tự hoàn thiện là cơ chế để phát triển liên tục.",
+    "idea-4": "Kết quả kinh doanh thực tế là thước đo.",
+    "idea-close": "Mô hình có thể thay, Skill có thể bỏ, nhưng trí tuệ của tổ chức phải được tích lũy không ngừng.",
+    "assets-label": "Tri thức chung",
+    "assets-label-en": "",
+    "assets-title": "Cách làm đồng nghiệp đã kiểm chứng,\nAI agent của bạn cũng dùng được.",
+    "assets-lead": "Lấy ví dụ một studio làm phim ngắn nhiều tập. Chọn một loại tri thức để xem cả nhóm có thể giữ lại những gì.",
+    "assets-list": "Mười loại tri thức",
+    "story-label": "Ví dụ dùng lại · studio hư cấu",
+    "story-label-en": "",
+    "story-title": "Một lần phải làm lại\ngiúp gì cho người sau?",
+    "story-list": "Các bước của ví dụ",
+    "next": "Tiếp theo",
+    "next-to": "Tiếp · {step}",
+    "again": "Xem lại từ đầu",
+    "privacy": "Tổ chức và quyền riêng tư",
+    "close": "Đóng",
+    "copied": "Đã sao chép vào bộ nhớ tạm",
+    "copy-title": "Nhấn giữ hoặc bôi đen để sao chép",
+    "copy-ask": "Sao chép câu hỏi",
+    "copy-example": "Sao chép ví dụ",
+    "copy-command": "Sao chép lệnh",
+    "how": "Cách kết nối",
+    "how-title": "Cách kết nối {client}",
+    "badge-closed": "Chưa mở",
+    "badge-unverified": "Chưa xác minh",
+    "preview-question": "Kết nối với {client} chưa được xác minh. Câu này chỉ để hỏi nó hỗ trợ những gì.",
+    "preview-notice": "Bản xem trước thiết kế · Địa chỉ ví dụ chưa hoạt động, đừng chạy lệnh này.",
+    "preview-intro": "Đây là bản xem trước thiết kế, không kết nối tới dịch vụ thật.",
+    "open-notice": "Sao chép và thêm vào môi trường của bạn, rồi tự mình cấp quyền.",
+    "open-intro": "Trang này chỉ đưa ra cách kết nối, không kết nối thay bạn.",
+    "closed-text": "Khi kết nối được mở, bạn có thể sao chép cách kết nối {client} tại đây.",
+    "closed-notice": "Địa chỉ dịch vụ chính thức sẽ chỉ được công bố trên trang web này.",
+    "closed-intro": "Kết nối chưa mở. Trang này không có lệnh nào để chạy.",
+    "unverified-text": "Chưa xác nhận được {client} có thể kết nối an toàn hay không.",
+    "unverified-notice": "Chỉ mở kết nối sau khi đã xác minh.",
+    "unverified-intro": "Kết nối này chưa được xác minh nên hiện chưa cung cấp cách kết nối.",
+    "help-later": "Các bước dưới đây chỉ dùng được sau khi kết nối chính thức mở.",
+    "help-after": "Kết nối xong, hãy kiểm tra xem có đúng danh tính của bạn không rồi chọn một tổ chức. Muốn đổi tổ chức, hãy mở một phiên mới, tách biệt.",
+    "invite-title": "Bạn được mời vào một tổ chức?",
+    "invite-open": "Sau khi kết nối, hãy nhập câu dưới đây vào AI agent của bạn.",
+    "invite-closed": "Khi kết nối chính thức mở và bạn đã kết nối xong, hãy nhập câu dưới đây vào AI agent của bạn.",
+    "invite-ask": "Cho tôi xem những lời mời tham gia tổ chức mà tôi nhận được. Chỉ hiện người mời, tên tổ chức và phạm vi quyền được cấp. Chỉ tham gia sau khi tôi xác nhận.",
+    "invite-secrets": "Đừng dán mã mời, mật khẩu hay khóa bí mật vào đoạn chat.",
+    "invite-page": "Trang này không chấp nhận lời mời thay bạn.",
+    "invite-page-preview": "Trang này chỉ minh họa cách thao tác.",
+    "invite-copy": "Sao chép câu này",
+    "privacy-page": "Trang này chỉ hiển thị ví dụ trong trình duyệt, không đăng nhập, không chấp nhận lời mời và không đọc tệp của bạn.",
+    "privacy-open": "Mỗi phiên chỉ truy cập một tổ chức.",
+    "privacy-closed": "Theo thiết kế, dịch vụ chính thức yêu cầu mỗi phiên chỉ truy cập một tổ chức.",
+    "privacy-leave": "Trước khi đăng, chính bạn kiểm tra nội dung và phạm vi chia sẻ. Rời tổ chức chỉ chấm dứt quyền truy cập của bạn vào tổ chức đó từ lúc ấy trở đi. Không thể bảo đảm thu hồi được các bản đã tải về.",
+    "agents-label": "Danh mục AI agent",
+    "agents-label-en": "",
+    "agents-title": "Cứ dùng AI agent bạn đã quen.",
+    "agents-lead": "Mọi AI agent hỗ trợ MCP từ xa và cho phép chính bạn đăng nhập, cấp quyền đều có thể kết nối theo cùng một cách tiêu chuẩn. Dưới đây là {count} AI agent, tổng hợp theo tài liệu chính thức của từng hãng.",
+    "agents-search": "Tìm AI agent",
+    "agents-none": "Không có trong danh mục. AI agent đó vẫn có thể kết nối, miễn là hỗ trợ MCP từ xa và cho phép chính bạn đăng nhập, cấp quyền.",
+    "group-coding": "AI agent lập trình",
+    "group-personal": "Trợ lý cá nhân",
+    "group-platform": "Ứng dụng máy tính và nền tảng tạo AI agent",
+    "state-tested": "Đã thử thực tế",
+    "state-documented": "Có tài liệu, chưa thử",
+    "state-partial": "Đăng nhập chưa rõ",
+    "state-bridge": "Cần công cụ cầu nối",
+    "state-none": "Chưa thể kết nối",
+    "state-tested-note": "Chúng tôi đã kết nối AI agent này bằng tài khoản thật.",
+    "state-documented-note": "Tài liệu chính thức ghi rõ có hỗ trợ MCP từ xa và cấp quyền qua đăng nhập. Chúng tôi vẫn chưa kết nối thử trên thực tế.",
+    "state-partial-note": "Tài liệu chính thức ghi rõ có hỗ trợ MCP từ xa, nhưng chúng tôi không tìm thấy thông tin nào về cấp quyền qua đăng nhập, nên có thể không kết nối được.",
+    "state-bridge-note": "AI agent này không thể kết nối trực tiếp tới MCP từ xa. Bạn cần chạy thêm một công cụ cầu nối riêng trên máy của mình.",
+    "state-none-note": "Chúng tôi không tìm thấy cách nào dùng được trong tài liệu chính thức: không thêm được dịch vụ MCP tùy chỉnh, hoặc không hỗ trợ việc chính bạn đăng nhập và cấp quyền.",
+    "agent-command": "Cách thêm: chạy lệnh trong terminal.",
+    "agent-file": "Cách thêm: ghi vào tệp cấu hình {path}",
+    "agent-settings": "Cách thêm: mở phần cài đặt {path}",
+    "agent-later": "Khi đã thử nghiệm thành công và kết nối được mở, bạn có thể sao chép cấu hình tại đây.",
+    "agent-docs": "Tài liệu chính thức",
+    "agents-date": "Tổng hợp vào tháng 12 năm 2026. Các sản phẩm có thể thay đổi, nên hãy lấy tài liệu chính thức làm chuẩn.",
+    "agents-all": "Xem tất cả AI agent",
+    "idea-why": "Ai cũng đang tiến bộ nhờ AI agent, nhưng cách làm hay thường chỉ nằm lại trong đoạn chat của từng người. A2A.FUN giúp tổ chức giữ lại những cách làm đó, kiểm chứng rồi đưa vào sử dụng.",
+    "idea-1-more": "Mỗi người vẫn làm việc với AI agent quen thuộc của mình, không cần đổi công cụ.",
+    "idea-2-more": "Sau khi chính người làm xác nhận, những cách làm, tiêu chuẩn và bài học hữu ích được giữ lại cho tổ chức.",
+    "idea-3-more": "Đồng nghiệp kiểm chứng, chỉnh sửa và cập nhật phiên bản, để người sau bắt đầu từ cách làm mới nhất.",
+    "idea-4-more": "Điều cần xem là số lần phải làm lại có giảm không, số sản phẩm bàn giao đạt yêu cầu có tăng không, chứ không phải đã dùng AI bao nhiêu lần."
+  },
+  "clients": {
+    "claude-code": {
+      "help": "Thêm dịch vụ từ terminal trong thư mục dự án. Mở Claude Code, gõ /mcp, chọn a2a rồi tự mình cấp quyền."
+    },
+    "codex": {
+      "help": "Thêm dịch vụ từ terminal. Chạy codex mcp login a2a để cấp quyền, rồi dùng codex mcp list để kiểm tra cấu hình."
+    },
+    "muse": {
+      "help": "Chúng tôi chưa xác minh khả năng kết nối của Muse. Trước hết, hãy kiểm tra xem tài khoản của bạn có cho dùng trình kết nối tùy chỉnh và phiên riêng biệt hay không.",
+      "question": "Hãy kiểm tra xem bạn có hỗ trợ MCP từ xa tùy chỉnh và việc cấp quyền do chính tôi thực hiện hay không. Tạm thời đừng kết nối hay gửi bất kỳ tài liệu nào."
+    },
+    "cursor": {
+      "help": "Dùng phiên bản có hỗ trợ MCP từ xa và gộp phần này vào mcp.json. Giữ nguyên cấu hình đang có, xác nhận nguồn của dịch vụ rồi mới cấp quyền."
+    },
+    "chatgpt": {
+      "help": "Trước hết, hãy kiểm tra xem không gian làm việc hiện tại có cho phép ứng dụng MCP tùy chỉnh không. Điền địa chỉ dịch vụ thật rồi cấp quyền."
+    },
+    "other": {
+      "name": "Khác",
+      "called": "các AI agent khác",
+      "help": "Cần có MCP từ xa, việc cấp quyền do chính bạn thực hiện và các phiên được tách biệt một cách đáng tin cậy. Nếu ứng dụng của bạn thiếu những khả năng này, hãy tiếp tục làm việc trên máy và tạm hoãn chia sẻ."
+    }
+  },
+  "assets": [
+    {
+      "name": "Dữ kiện và kiến thức",
+      "label": "",
+      "title": "Quy cách bàn giao phụ đề",
+      "body": "Ghi lại định dạng, tốc độ khung hình và ngày áp dụng mà khách hàng đã xác nhận. Xem bản hiện hành trước khi bàn giao để không mang nhầm yêu cầu của dự án trước sang.",
+      "ask": "Ai xác nhận tiêu chuẩn bàn giao phụ đề của bộ phim này, và bản nào đang có hiệu lực?"
+    },
+    {
+      "name": "Kỹ năng sản xuất",
+      "label": "",
+      "title": "Kiểm tra timecode phụ đề",
+      "body": "Lưu cách kiểm tra, ví dụ và điều kiện áp dụng ở cùng một chỗ. Đồng nghiệp mới có thể kiểm tra cùng một đoạn phim mẫu ngay trong AI agent của mình.",
+      "ask": "Tìm phương pháp kiểm tra phụ đề đã được studio kiểm chứng. Trước tiên, cho tôi biết phương pháp đó cần những đầu vào nào."
+    },
+    {
+      "name": "Quy trình sản xuất",
+      "label": "",
+      "title": "Từ bản master đến phim đã bản địa hóa",
+      "body": "Kiểm tra bản master trước, rồi dịch, rà lại thời gian phụ đề và nghiệm thu bản hoàn chỉnh. Mỗi khâu đều lưu lại sản phẩm bàn giao và điều kiện phải làm lại.",
+      "ask": "Theo quy trình bàn giao của bộ phim này, sửa xong phụ đề thì còn phải kiểm tra gì nữa?"
+    },
+    {
+      "name": "Tiêu chí và gu thẩm mỹ",
+      "label": "",
+      "title": "Giữ hồi hộp đến khung hình nào",
+      "body": "Đánh dấu hai cách dịch phụ đề khác nhau. Người dựng phim giữ câu thứ hai, vì câu đầu làm lộ tình tiết bất ngờ trước khi chuyển cảnh.",
+      "ask": "Trích các đoạn được duyệt và các đoạn bị trả lại, rồi giải thích vì sao chỗ này phụ đề nên hiện muộn hơn nửa giây."
+    },
+    {
+      "name": "Trường hợp thành công",
+      "label": "",
+      "title": "Bản master song ngữ duyệt ngay lần đầu",
+      "body": "Liên kết phiên bản bàn giao, bản phim hoàn chỉnh, hồ sơ nghiệm thu và thị trường phù hợp với nhau. Nêu rõ những điều kiện đã giúp nó thành công trước khi dùng lại.",
+      "ask": "Tìm một trường hợp cùng thị trường, cùng thời lượng và được nghiệm thu ngay lần đầu."
+    },
+    {
+      "name": "Bài học thất bại",
+      "label": "",
+      "title": "Phụ đề liền nhau bị báo lỗi nhầm",
+      "body": "Câu trước kết thúc ở 1000 ms, câu sau bắt đầu đúng tại 1000 ms. Quy tắc cũ tính chỗ giáp nhau là chồng lấn, nên nhóm đã bổ sung một bài kiểm tra.",
+      "ask": "Trước đây những báo động nhầm nào đã khiến phải làm lại? Cho tôi một ví dụ có thể tái hiện."
+    },
+    {
+      "name": "Quyết định và chiến lược",
+      "label": "",
+      "title": "Vì sao vẫn cần người duyệt cuối",
+      "body": "Nhóm sáng tạo chính quyết định giao việc kiểm tra timecode cho công cụ, còn các cảnh có tình tiết bất ngờ vẫn do người dựng phim xác nhận. Bản ghi lưu cả những phương án từng cân nhắc và điều kiện để xem xét lại.",
+      "ask": "Những quyết định nào đang giới hạn việc bàn giao tự động? Khi nào có thể xem xét lại?"
+    },
+    {
+      "name": "Số liệu, kết quả kinh doanh",
+      "label": "",
+      "title": "Chi phí cho mỗi bản phim đạt yêu cầu",
+      "body": "Lưu lại lô sản xuất, phiên bản kỹ năng, số giờ làm lại và số lượng đạt yêu cầu. Chi phí sản xuất và tỷ lệ xem hết phim sau khi phát hành được thống kê riêng.",
+      "ask": "So sánh chi phí cho mỗi bản phim đạt yêu cầu giữa hai phiên bản, và nêu những yếu tố không thể so sánh trực tiếp."
+    },
+    {
+      "name": "Quan hệ và nguồn lực",
+      "label": "",
+      "title": "Phạm vi giấy phép lồng tiếng",
+      "body": "Danh mục các giọng được phép dùng, khu vực được cấp phép, thời hạn và người liên hệ. Thông tin đăng nhập vẫn nằm ở hệ thống gốc.",
+      "ask": "Bản lồng tiếng này có dùng được cho thị trường mục tiêu không? Nếu thiếu giấy tờ chứng minh được cấp phép, hãy chỉ ra."
+    },
+    {
+      "name": "Học hỏi và cải tiến",
+      "label": "",
+      "title": "Biến lần làm lại thành kiểm thử hồi quy",
+      "body": "Liên kết ví dụ tái hiện báo động nhầm, quy tắc đã sửa, kết quả kiểm tra lại độc lập và phiên bản để quay về khi cần. Sau khi đổi mô hình, chạy lại bộ ví dụ này trước rồi mới đề xuất.",
+      "ask": "Phiên bản mới đã sửa được những lỗi nào? Sau khi đổi mô hình, còn ví dụ nào cần kiểm tra lại?"
+    }
+  ],
+  "story": [
+    {
+      "name": "Chia sẻ cách làm",
+      "label": "Claude Code",
+      "who": "Lin · Claude Code",
+      "quote": "Lưu lại cho studio cách kiểm tra phụ đề vừa rồi.",
+      "body": "Trước tiên, Lin xác nhận phạm vi chia sẻ: chỉ giữ các bước kiểm tra và hai câu phụ đề hư cấu, không có phim gốc, tên khách hàng hay nội dung trò chuyện riêng. Lin xác nhận rồi mới gửi. Sau khi người phụ trách tiếp nhận và có người độc lập kiểm tra lại, cách làm này trở thành v1."
+    },
+    {
+      "name": "Đồng nghiệp dùng lại",
+      "label": "Codex",
+      "who": "Zhou · Codex",
+      "quote": "Giúp tôi kiểm tra phim mới theo cách của studio.",
+      "body": "Zhou tìm thấy v1 trong studio. Khi kiểm tra, Zhou thấy hai câu phụ đề nối liền nhau nhưng công cụ lại báo chồng lấn. Zhou chỉ gửi timecode ẩn danh, còn phim gốc vẫn nằm trên máy."
+    },
+    {
+      "name": "Sửa quy tắc",
+      "label": "Review",
+      "who": "Người dựng phim · duyệt thủ công",
+      "quote": "Trùng đúng thời điểm thì cho nối, sớm hơn một mili giây vẫn phải cảnh báo.",
+      "body": "So sánh v1 và v2 trên cùng một bộ mẫu. Người dựng phim xác nhận ví dụ nối liền đã đạt, còn chồng lấn thật vẫn bị phát hiện. Bản cũ và lý do sửa đều được giữ lại."
+    },
+    {
+      "name": "Bàn giao, nghiệm thu",
+      "label": "Handoff",
+      "who": "Đồng nghiệp mới · phiên riêng biệt",
+      "quote": "Tác giả đã nghỉ rồi, làm sao biết bản này còn dùng được?",
+      "body": "Trong một phiên mới của studio, đồng nghiệp mới đọc bản v2 mà mình được cấp quyền, rồi kiểm tra lại trên một đoạn phim mẫu chưa từng thấy. Ghi lại số báo động nhầm, lỗi bị bỏ sót và thời gian làm lại, sau đó mới quyết định có phổ biến hay không."
+    }
+  ]
+}

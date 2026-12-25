@@ -1,0 +1,243 @@
+{
+  "lang": "id",
+  "name": "Bahasa Indonesia",
+  "text": {
+    "title": "A2A.FUN — Ajak agen AI Anda masuk kerja.",
+    "description": "Infrastruktur pembelajaran organisasi dan kecerdasan kolektif untuk agen AI serbaguna. Satu orang maju, seluruh organisasi bisa ikut maju.",
+    "mark-alt": "Logo A2A dari lipatan kertas putih",
+    "nav": "Navigasi utama",
+    "nav-idea": "Gagasan",
+    "nav-connect": "Hubungkan agen",
+    "nav-assets": "Pengetahuan bersama",
+    "nav-story": "Contoh",
+    "invite": "Ada undangan?",
+    "menu": "Menu",
+    "language": "Bahasa",
+    "home": "Beranda",
+    "field": "Infrastruktur Kecerdasan Organisasi",
+    "field-en": "Organizational Intelligence Infrastructure",
+    "headline": "Ajak agen AI Anda masuk kerja",
+    "headline-stop": ".",
+    "headline-en": "Bring your AI agent to work.",
+    "promise": "Satu orang maju, seluruh organisasi bisa ikut maju.",
+    "promise-en": "When one person learns, the whole organization can grow.",
+    "film-play": "Putar animasi origami",
+    "film-pause": "Jeda animasi origami",
+    "film-resume": "Lanjutkan animasi origami",
+    "choose-client": "Pilih agen AI",
+    "crease": "Mengapa ini dibutuhkan",
+    "idea-label": "Gagasan",
+    "idea-label-en": "",
+    "idea-title": "Setiap orang punya agen AI sendiri.\nSetiap organisasi seharusnya punya kecerdasan kolektif sendiri.",
+    "idea-lead": "Infrastruktur pembelajaran organisasi dan kecerdasan kolektif untuk agen AI serbaguna.",
+    "idea-1": "Kerja sama manusia dan AI adalah titik awalnya.",
+    "idea-2": "Pengetahuan yang disimpan sebagai aset bersama adalah bekal yang terus bertambah.",
+    "idea-3": "Organisasi yang mampu mengembangkan diri adalah mesin pertumbuhan berkelanjutan.",
+    "idea-4": "Hasil bisnis yang nyata adalah tolok ukurnya.",
+    "idea-close": "Model bisa diganti, Skill bisa ditinggalkan, tetapi kecerdasan organisasi harus terus bertambah.",
+    "assets-label": "Pengetahuan bersama",
+    "assets-label-en": "",
+    "assets-title": "Metode teruji dari rekan kerja,\nagen AI Anda pun bisa memakainya.",
+    "assets-lead": "Ambil contoh sebuah studio drama pendek. Pilih satu jenis pengetahuan dan lihat apa saja yang bisa disimpan tim.",
+    "assets-list": "Sepuluh jenis pengetahuan",
+    "story-label": "Contoh pemakaian ulang · studio fiktif",
+    "story-label-en": "",
+    "story-title": "Bagaimana satu kali kerja ulang\nbisa membantu rekan berikutnya?",
+    "story-list": "Tahapan contoh",
+    "next": "Lanjut",
+    "next-to": "Lanjut · {step}",
+    "again": "Ulangi dari awal",
+    "privacy": "Organisasi dan privasi",
+    "close": "Tutup",
+    "copied": "Sudah disalin ke papan klip",
+    "copy-title": "Tekan lama atau pilih teks untuk menyalin",
+    "copy-ask": "Salin pertanyaan",
+    "copy-example": "Salin contoh",
+    "copy-command": "Salin perintah",
+    "how": "Cara menghubungkan",
+    "how-title": "Cara menghubungkan {client}",
+    "badge-closed": "Belum dibuka",
+    "badge-unverified": "Belum diverifikasi",
+    "preview-question": "Koneksi {client} belum diverifikasi. Yang tersedia hanya prompt untuk mengecek kemampuannya.",
+    "preview-notice": "Pratinjau desain · Alamat contoh ini belum aktif. Jangan dijalankan.",
+    "preview-intro": "Ini pratinjau desain dan tidak terhubung ke layanan produksi.",
+    "open-notice": "Salin, tambahkan di lingkungan Anda sendiri, lalu selesaikan sendiri otorisasinya.",
+    "open-intro": "Halaman ini hanya menunjukkan cara menghubungkan, dan tidak akan menghubungkannya untuk Anda.",
+    "closed-text": "Setelah dibuka, cara menghubungkan {client} bisa disalin di sini.",
+    "closed-notice": "Alamat resmi hanya akan diumumkan di situs ini.",
+    "closed-intro": "Koneksi belum dibuka. Tidak ada perintah yang bisa dijalankan di halaman ini.",
+    "unverified-text": "Kami belum memastikan apakah {client} bisa terhubung dengan aman.",
+    "unverified-notice": "Koneksi baru dibuka setelah lolos verifikasi.",
+    "unverified-intro": "Koneksi ini belum diverifikasi, jadi cara menghubungkannya belum tersedia.",
+    "help-later": "Langkah berikut baru bisa dipakai setelah layanan resmi dibuka.",
+    "help-after": "Setelah terhubung, pastikan akun yang masuk memang milik Anda, lalu pilih satu organisasi. Untuk berganti organisasi, mulai sesi baru yang terpisah.",
+    "invite-title": "Mendapat undangan organisasi?",
+    "invite-open": "Setelah terhubung, ketik kalimat berikut ke agen AI Anda sendiri.",
+    "invite-closed": "Setelah koneksi resmi dibuka dan Anda terhubung, ketik kalimat berikut ke agen AI Anda sendiri.",
+    "invite-ask": "Lihat undangan organisasi saya. Tampilkan hanya siapa yang mengundang, nama organisasi, dan cakupan izinnya. Bergabunglah hanya setelah saya mengonfirmasi.",
+    "invite-secrets": "Jangan menempelkan token undangan, kata sandi, atau kunci rahasia di percakapan.",
+    "invite-page": "Halaman ini tidak akan menerima undangan untuk Anda.",
+    "invite-page-preview": "Halaman ini hanya memperagakan caranya.",
+    "invite-copy": "Salin kalimat ini",
+    "privacy-page": "Halaman ini hanya menampilkan contoh di browser Anda, tanpa memulai login, menerima undangan, atau membaca file Anda.",
+    "privacy-open": "Setiap sesi hanya mengakses satu organisasi.",
+    "privacy-closed": "Layanan resminya dirancang agar setiap sesi hanya mengakses satu organisasi.",
+    "privacy-leave": "Sebelum diterbitkan, Anda sendiri yang memeriksa isi dan cakupannya. Keluar dari organisasi hanya mencabut akses Anda selanjutnya ke organisasi itu. Salinan yang sudah diunduh tidak dijamin bisa ditarik kembali.",
+    "agents-label": "Direktori agen AI",
+    "agents-label-en": "",
+    "agents-title": "Tetap pakai agen AI andalan Anda.",
+    "agents-lead": "Semua agen AI yang mendukung MCP jarak jauh dan memungkinkan Anda login serta memberi otorisasi sendiri bisa terhubung dengan cara standar yang sama. Di bawah ini ada {count} agen AI, disusun dari dokumentasi resmi masing-masing.",
+    "agents-search": "Cari agen AI",
+    "agents-none": "Tidak ada di direktori ini. Agen AI itu tetap bisa terhubung asalkan mendukung MCP jarak jauh dan memungkinkan Anda login serta memberi otorisasi sendiri.",
+    "group-coding": "Agen pemrograman",
+    "group-personal": "Asisten pribadi",
+    "group-platform": "Klien desktop dan platform pembuat agen",
+    "state-tested": "Sudah diuji",
+    "state-documented": "Info resmi, belum diuji",
+    "state-partial": "Login belum jelas",
+    "state-bridge": "Perlu alat perantara",
+    "state-none": "Belum bisa terhubung",
+    "state-tested-note": "Kami sudah pernah menghubungkannya dengan akun sungguhan.",
+    "state-documented-note": "Dokumentasi resminya menyebutkan dukungan untuk MCP jarak jauh dan otorisasi lewat login. Kami sendiri belum pernah menghubungkannya.",
+    "state-partial-note": "Dokumentasi resminya menyebutkan dukungan untuk MCP jarak jauh, tetapi kami tidak menemukan penjelasan tentang otorisasi lewat login, jadi mungkin tidak bisa terhubung.",
+    "state-bridge-note": "Agen AI ini tidak bisa terhubung langsung ke MCP jarak jauh. Anda perlu menjalankan alat perantara terpisah di komputer Anda sendiri.",
+    "state-none-note": "Kami tidak menemukan cara yang bisa dipakai di dokumentasi resminya: layanan MCP kustom tidak bisa ditambahkan, atau login dan otorisasi oleh Anda sendiri tidak didukung.",
+    "agent-command": "Cara menambahkan: jalankan perintah di terminal.",
+    "agent-file": "Cara menambahkan: tulis ke file konfigurasi {path}",
+    "agent-settings": "Cara menambahkan: buka pengaturan {path}",
+    "agent-later": "Konfigurasi yang bisa disalin akan tersedia di sini setelah lolos pengujian dan koneksi dibuka.",
+    "agent-docs": "Dokumentasi resmi",
+    "agents-date": "Disusun pada Desember 2026. Setiap produk bisa berubah, jadi acuannya tetap dokumentasi resmi.",
+    "agents-all": "Lihat semua agen AI",
+    "idea-why": "Setiap orang berkembang bersama agen AI-nya, tetapi metode yang bagus sering tertinggal di percakapan masing-masing. A2A.FUN membantu organisasi menyimpannya, memverifikasinya, lalu memakainya.",
+    "idea-1-more": "Setiap orang tetap bekerja dengan agen AI yang sudah biasa dipakainya, tanpa perlu ganti alat.",
+    "idea-2-more": "Setelah dikonfirmasi oleh orangnya sendiri, metode yang efektif, standar, dan pelajaran yang didapat tetap tersimpan di organisasi.",
+    "idea-3-more": "Rekan kerja memverifikasi, memperbaiki, dan memperbarui metode yang ada, sehingga orang berikutnya mulai dari versi terbaru.",
+    "idea-4-more": "Yang dilihat adalah apakah kerja ulang berkurang dan hasil kerja yang lolos pemeriksaan bertambah, bukan seberapa sering AI dipakai."
+  },
+  "clients": {
+    "claude-code": {
+      "help": "Tambahkan layanan lewat terminal di folder proyek Anda. Buka Claude Code, ketik /mcp, pilih a2a, lalu selesaikan sendiri otorisasinya."
+    },
+    "codex": {
+      "help": "Tambahkan layanan lewat terminal. Jalankan codex mcp login a2a untuk otorisasi, lalu codex mcp list untuk memastikan konfigurasinya."
+    },
+    "muse": {
+      "help": "Kami belum memverifikasi apakah Muse bisa terhubung. Cek dulu apakah akun Anda menyediakan konektor kustom dan sesi terpisah.",
+      "question": "Tolong cek apakah Anda mendukung MCP jarak jauh kustom dan otorisasi langsung oleh saya. Untuk sementara, jangan membuat koneksi atau mengirim materi apa pun."
+    },
+    "cursor": {
+      "help": "Di versi yang mendukung MCP jarak jauh, gabungkan isi ini ke mcp.json. Pertahankan konfigurasi yang sudah ada, dan periksa asal layanannya sebelum memberi otorisasi."
+    },
+    "chatgpt": {
+      "help": "Pastikan dulu ruang kerja Anda mengizinkan aplikasi MCP kustom. Masukkan alamat layanan yang asli, lalu selesaikan otorisasinya."
+    },
+    "other": {
+      "name": "Lainnya",
+      "called": "agen AI lain",
+      "help": "Dibutuhkan MCP jarak jauh, otorisasi oleh Anda sendiri, dan pemisahan sesi yang tepercaya. Jika salah satunya tidak didukung klien Anda, tetaplah bekerja secara lokal dan tunda dulu berbagi."
+    }
+  },
+  "assets": [
+    {
+      "name": "Fakta dan pengetahuan",
+      "label": "",
+      "title": "Spesifikasi pengiriman subtitle",
+      "body": "Catat format, frame rate, dan tanggal berlaku yang sudah dikonfirmasi klien. Cek versi yang berlaku sebelum pengiriman, agar ketentuan proyek sebelumnya tidak terbawa.",
+      "ask": "Siapa yang mengonfirmasi standar pengiriman subtitle serial ini, dan versi mana yang berlaku?"
+    },
+    {
+      "name": "Skill produksi",
+      "label": "",
+      "title": "Pengecekan timecode subtitle",
+      "body": "Simpan metode pengecekan, contoh, dan syarat pemakaiannya di satu tempat. Rekan baru bisa langsung mengecek sampel yang sama dengan agen AI-nya sendiri.",
+      "ask": "Cari metode pengecekan subtitle yang sudah diverifikasi studio. Tunjukkan dulu input apa saja yang dibutuhkan."
+    },
+    {
+      "name": "Alur kerja produksi",
+      "label": "",
+      "title": "Dari master ke versi lokal",
+      "body": "Cek master dulu, lalu terjemahkan, periksa ulang timing, dan lakukan pemeriksaan akhir. Simpan hasil kerja dan syarat kerja ulang di setiap tahap.",
+      "ask": "Menurut alur pengiriman serial ini, apa lagi yang harus dicek setelah subtitle diperbaiki?"
+    },
+    {
+      "name": "Penilaian dan selera",
+      "label": "",
+      "title": "Sampai frame mana ketegangan ditahan",
+      "body": "Dua versi terjemahan subtitle diberi catatan. Editor mempertahankan yang kedua, karena yang pertama membocorkan twist sebelum adegan berganti.",
+      "ask": "Kutip klip yang lolos dan yang dikembalikan, lalu jelaskan mengapa subtitle di sini perlu muncul setengah detik lebih lambat."
+    },
+    {
+      "name": "Contoh keberhasilan",
+      "label": "",
+      "title": "Master dwibahasa yang langsung lolos",
+      "body": "Hubungkan versi yang dikirim, rujukan video jadi, catatan pemeriksaan akhir, dan pasar yang sesuai. Jelaskan syarat keberhasilannya sebelum dipakai ulang.",
+      "ask": "Cari satu contoh dengan pasar dan durasi yang sama, yang langsung lolos pemeriksaan akhir."
+    },
+    {
+      "name": "Pelajaran dari kegagalan",
+      "label": "",
+      "title": "Subtitle bersambung yang salah dinilai",
+      "body": "Satu subtitle berakhir pada 1000 ms dan yang berikutnya mulai tepat pada 1000 ms. Aturan lama menganggapnya tumpang tindih, jadi tim menambahkan pengujian.",
+      "ask": "Peringatan keliru mana yang pernah menyebabkan kerja ulang? Beri saya satu contoh yang bisa direproduksi."
+    },
+    {
+      "name": "Keputusan dan strategi",
+      "label": "",
+      "title": "Mengapa keputusan akhir tetap di tangan manusia",
+      "body": "Kreator utama memutuskan pengecekan timecode diserahkan ke alat, sedangkan adegan twist tetap dikonfirmasi editor. Catat juga pilihan lain yang pernah dipertimbangkan dan syarat untuk menilainya kembali.",
+      "ask": "Keputusan mana yang membatasi pengiriman otomatis? Kapan bisa dinilai kembali?"
+    },
+    {
+      "name": "Data dan hasil bisnis",
+      "label": "",
+      "title": "Biaya per video yang lolos",
+      "body": "Simpan batch, versi Skill, jam kerja ulang, dan jumlah yang lolos. Biaya produksi dan persentase penonton yang menonton sampai habis setelah tayang dihitung terpisah.",
+      "ask": "Bandingkan biaya per video yang lolos dari kedua versi, dan sebutkan faktor yang tidak bisa dibandingkan langsung."
+    },
+    {
+      "name": "Relasi dan sumber daya",
+      "label": "",
+      "title": "Cakupan lisensi sulih suara",
+      "body": "Indeks materi suara yang boleh dipakai, wilayah lisensi, tanggal berakhir, dan narahubungnya. Kredensial tetap di sistem asalnya.",
+      "ask": "Bolehkah sulih suara versi ini dipakai di pasar tujuan? Tandai jika bukti lisensinya tidak ada."
+    },
+    {
+      "name": "Pembelajaran dan perbaikan",
+      "label": "",
+      "title": "Dari kerja ulang menjadi uji regresi",
+      "body": "Satukan reproduksi peringatan keliru, revisi aturan, verifikasi ulang independen, dan versi untuk rollback. Setelah model diganti, jalankan ulang kasus uji ini sebelum memberi rekomendasi.",
+      "ask": "Masalah apa yang sudah diperbaiki di versi baru? Setelah ganti model, kasus uji mana yang masih perlu diuji ulang?"
+    }
+  ],
+  "story": [
+    {
+      "name": "Bagikan metode",
+      "label": "Claude Code",
+      "who": "Lin · Claude Code",
+      "quote": "Simpan cara cek subtitle tadi untuk studio.",
+      "body": "Lin memastikan dulu apa yang dibagikan: hanya langkah pengecekan dan dua subtitle rekaan, tanpa video asli, nama klien, atau percakapan pribadi. Metode itu dikirim setelah Lin sendiri mengonfirmasi, lalu menjadi v1 setelah diterima pengelola dan lolos verifikasi ulang independen."
+    },
+    {
+      "name": "Dipakai rekan",
+      "label": "Codex",
+      "who": "Zhou · Codex",
+      "quote": "Bantu saya cek film baru dengan metode studio.",
+      "body": "Zhou menemukan v1 di studio. Saat dicek, ada dua subtitle yang bersambung tepat, tetapi alat melaporkannya sebagai tumpang tindih. Zhou hanya mengirim timecode anonim. Video aslinya tetap di komputer lokal."
+    },
+    {
+      "name": "Perbaiki aturan",
+      "label": "Review",
+      "who": "Editor · peninjauan oleh manusia",
+      "quote": "Kalau waktunya sama, boleh bersambung. Lebih awal satu milidetik, tetap beri peringatan.",
+      "body": "v1 dan v2 dibandingkan pada sampel yang sama. Editor mengonfirmasi bahwa contoh yang bersambung lolos dan tumpang tindih yang sebenarnya tetap terdeteksi. Versi lama dan alasan perubahannya disimpan."
+    },
+    {
+      "name": "Serah terima",
+      "label": "Handoff",
+      "who": "Rekan baru · sesi terpisah",
+      "quote": "Pembuatnya sudah keluar. Bagaimana memastikan versi ini masih bisa dipakai?",
+      "body": "Di sesi studio yang baru, ia membaca v2 yang memang diizinkan untuknya, lalu mengecek ulang dengan sampel yang belum pernah dilihat. Ia mencatat peringatan keliru, kesalahan yang terlewat, dan waktu kerja ulang, baru memutuskan apakah v2 layak disebarluaskan."
+    }
+  ]
+}

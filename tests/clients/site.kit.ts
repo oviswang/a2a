@@ -8,10 +8,11 @@ import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 
 export const ROOT = resolve(import.meta.dirname, '../..')
+type Redirect = { source: string; destination: string; permanent: boolean; has?: { type: 'header'; key: string; value: string }[]; missing?: { type: 'query'; key: string }[] }
 type Rule = { source: string; headers: { key: string; value: string }[] }
 export const vercel = JSON.parse(readFileSync(join(ROOT, 'vercel.json'), 'utf8')) as {
   installCommand: string; buildCommand: string; outputDirectory: string; headers: Rule[]
-  redirects: { source: string; destination: string; permanent: boolean }[]
+  redirects: Redirect[]
 }
 
 /* Playwright is provided by the machine, not by package.json. It has no types here, hence `any`.
@@ -38,11 +39,12 @@ export type Override = { type: string; body: string }
 /* `overrides` answers a path before the site does, to stand in for what used to be deployed. */
 export async function serveSite(dir: string, overrides = new Map<string, Override>()) {
   const server = createServer((req, res) => {
-    const path = new URL(req.url!, 'http://x').pathname
+    const url = new URL(req.url!, 'http://x'), path = url.pathname
     const old = overrides.get(path)
     if (old) return void res.writeHead(200, { 'content-type': old.type }).end(old.body)
-    const redirect = vercel.redirects.find(r => r.source === path)
-    if (redirect) return void res.writeHead(redirect.permanent ? 308 : 307, { location: redirect.destination }).end()
+    const redirect = vercel.redirects.find(r => r.source === path && !r.missing?.some(m => url.searchParams.has(m.key))
+      && (r.has ?? []).every(h => new RegExp(`^${h.value}$`).test(String(req.headers[h.key] ?? ''))))
+    if (redirect) return void res.writeHead(redirect.permanent ? 308 : 307, { location: redirect.destination + url.search }).end()
     for (const rule of vercel.headers) {
       if (new RegExp(`^${rule.source}$`).test(path)) for (const h of rule.headers) res.setHeader(h.key, h.value)
     }
