@@ -545,7 +545,7 @@ test('[K08] after a maintainer leaves, approved versions stay and the new mainta
   await twoVersions(w, ana)
   await review(bo, cutReview(1)); await decide(ana, { ...cut, to_revision: 1 })
   const kept = await look(zhou, cut)
-  await ana.call('leave_org', { org_id: 'studio' })
+  await ana.confirmed('leave_org', { org_id: 'studio' })
   await rejects(ana.call('get_capability', cut), 'ORG_NOT_SELECTED')
   assert.deepEqual(await look(zhou, cut), kept, 'the approved version, its method and its recommendation are unchanged')
   await mei.call('assign_maintainer', { type: 'capability', id: 'cut-check', user_id: 'user_bo' })

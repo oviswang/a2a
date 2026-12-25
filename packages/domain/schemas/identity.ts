@@ -9,6 +9,7 @@ const switches: Schema = obj(Object.fromEntries(controls.map((c) => [c, bool])))
 const noted = obj({ stopped_uses: describe(count, 'Versions this person recorded a use of lately and that cannot be used now; my_affected_uses lists them.'), proposals: describe(count, 'list_submissions with waiting_for_me lists them.'), follow_ups: describe(count, 'list_due_reviews lists them.'),
   refs: describe(arr(str), 'A few of them, by reference only.'), message: str },
 { to_check: describe(count, 'Unapproved versions that this person may review and has not judged yet. Nothing is said of what others have done.'), to_approve: describe(count, 'Versions they judged that have what an approval needs and are theirs to approve.'), results: describe(count, 'Their own proposals that others accepted, returned, rejected or approved since they were last told.'),
+  without_maintainer: describe(count, 'For owners: things whose maintainer has left or may not look after them any more. They choose a new one on the page the message names.'),
   own_waiting: describe(count, 'Their own work that waits for a second maintainer whom the organization does not have yet.') })
 const attention = describe(noted, 'Only when there is something to say. Tell the person once.')
 /** What an ordinary lookup may bring along. */

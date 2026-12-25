@@ -38,6 +38,7 @@ const HEADINGS: Record<string, string> = {
   // W3
   // W4
   // W5
+  由其维护: 'Looks after', 由你维护: 'You look after', 维护的内容: 'What that is', 你看不到的项数: 'More that you may not see', 再次加入: 'Coming back',
   // W6
   // W7
   // L2
@@ -48,7 +49,7 @@ const HEADINGS: Record<string, string> = {
 export const heading = (key: string, zh: string): string => own(HEADINGS, key) ?? own(HEADINGS, zh) ?? zh
 
 /** Preview fields whose text we write. Everywhere else a sentence belongs to a person, even if it reads like one of ours. */
-export const OURS = new Set(['评分规则', '标准内容', '盲评', '你的权限', '默认许可', '自动查找', '权限', '现有权限', '调整为', '影响', '说明', '原来', '改为', '立即停止', '备份', '操作', '有效期至', '可见范围', '注意', '形式', '方式', '结论', '结果', '你的裁定', '当前推荐', '交付方式', '资料变化', '复验日期', '原复验日期', '理由给谁看', 'not_included', 'visible_during_review'])
+export const OURS = new Set(['评分规则', '标准内容', '盲评', '你的权限', '默认许可', '自动查找', '权限', '现有权限', '调整为', '影响', '再次加入', '说明', '原来', '改为', '立即停止', '备份', '操作', '有效期至', '可见范围', '注意', '形式', '方式', '结论', '结果', '你的裁定', '当前推荐', '交付方式', '资料变化', '复验日期', '原复验日期', '理由给谁看', 'not_included', 'visible_during_review'])
 /** Our words and sentences. {} is somebody's own text or a version and stays as it is; {t} is more of ours. */
 const SAYS: Record<string, string> = {
   // codes, after html.ts has turned them into its Chinese words
@@ -131,6 +132,7 @@ const SAYS: Record<string, string> = {
   '这个组织现在不接收新内容，这次没有提交。查找和使用方法照常。请不要重试，也不要申请更多权限。': 'This organization takes no new content now. Nothing was submitted. Finding and using methods works as usual. Do not try again and do not ask for more rights.',
   // W4
   // W5
+  '需要新的邀请。': 'It takes a new invitation.',
   '你已经看过别人的意见，所以这次检查只作参考，不算独立检查。': 'You have read what others said, so this check counts for reference only and not as an independent one.',
   // W6
   // W7
@@ -256,6 +258,8 @@ const PROBLEMS: Record<string, string> = {
   '请写明实际内容，不要使用占位文字。': 'Write what you really mean, not a placeholder.',
   '请用文字写明理由，不能只写分数。': 'Give your reasons in words. A score alone is not enough.',
   '请选择一位成员。': 'Choose a member.',
+  '请选择由谁维护。': 'Choose who looks after it.', '只有组织的所有者可以移除成员和指定维护人。': 'Only an owner of the organization can remove members and say who looks after what.', '你还没有加入任何组织。': 'You do not belong to any organization yet.',
+  '对方还没有维护人权限，请先调整权限。': 'This person is not a maintainer yet. Change that first.',
   '请选择一种权限。': 'Choose what they may do.',
   '请选择你的结论。': 'Choose your verdict.',
   '还不能恢复。': 'It cannot be brought back yet.',

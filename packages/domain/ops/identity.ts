@@ -6,8 +6,9 @@ import { withOrg } from '#core/execute.ts'
 import { defineOp } from '#core/types.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
 import { refuseWhenPaused, refuseWhenStopped, writesStopped } from '#core/stop.ts'
-import { beijing, digestOf, doUrl, formatRef, isCompanion, manageUrl, newId, plainName, safeEqual, sameName, sha256, tail } from '#core/util.ts'
-import { accessParams, rightsNarrowed } from '#domain/access.ts'
+import { beijing, digestOf, doUrl, formatRef, isCompanion, manageUrl, newId, plainName, safeEqual, sameName, sha256, tail, type Json } from '#core/util.ts'
+import { accessParams, maintainerOf, rightsNarrowed } from '#domain/access.ts'
+import { CAP_TITLE, keeps, TITLE, unkept } from '#domain/keepers.ts'
 import { newsInPassing, newsOnOpening } from '#domain/attention.ts'
 
 const s256 = (s: string): string => createHash('sha256').update(s).digest('base64url')
@@ -52,8 +53,9 @@ async function lockMembersAsOwner(ctx: Ctx): Promise<Map<string, Row>> {
   if (!members.get(ctx.user.id)?.['permissions'].includes('owner')) fail('FORBIDDEN', '你已不是当前组织的所有者。')
   return members
 }
+const lastOwner = (members: Map<string, Row>, losing: string): boolean => ![...members].some(([id, m]) => id !== losing && m['permissions'].includes('owner'))
 function keepAnOwner(members: Map<string, Row>, losing: string): void {
-  if (![...members].some(([id, m]) => id !== losing && m['permissions'].includes('owner'))) {
+  if (lastOwner(members, losing)) {
     fail('LAST_OWNER', '这是组织的最后一位所有者。请先把所有者权限移交给其他成员，或走组织注销流程。')
   }
 }
@@ -328,7 +330,6 @@ export const revokeInvite = defineOp<{ invitation_id: string }, unknown>({
 // ── Members ─────────────────────────────────────────────────────────────────────────────────
 
 /** Whether the caller may see any version of `a.asset_id`. Takes accessParams as $1-$3. Capabilities have no visibility of their own. */
-const ASSET_SEEN = `EXISTS (SELECT 1 FROM asset_access($1,$2,$3) x WHERE x.asset_id=a.asset_id AND x.can_see)`
 
 /** Cursors die with the session, membership and connection that produced them. */
 const cursorSeal = (ctx: Ctx): string => digestOf(['list_members', ctx.org.id, ctx.org.membershipEpoch, ctx.org.contextId, ctx.connection.id, ctx.connection.epoch])
@@ -351,14 +352,7 @@ export const listMembers = defineOp<{ cursor?: string; limit?: number }, unknown
     const owners = cursor || !ctx.org.permissions.has('owner') || !ctx.org.trusted ? {} : {
       open_invitations: await ctx.tx.rows(`SELECT invitation_id, coalesce(target_user,target_email) AS recipient, permissions, expires_at FROM invitations
         WHERE org_id=$1 AND status='pending' AND expires_at>$2 ORDER BY expires_at, invitation_id LIMIT 100`, [ctx.org.id, ctx.now]),
-      needs_maintainer: await ctx.tx.rows(
-        `WITH gone AS (SELECT user_id FROM memberships WHERE org_id=app_org() AND (status<>'active' OR NOT permissions && '{maintainer,owner}'))
-         SELECT 'asset' AS type, a.asset_id AS id, 'maintainer' AS why FROM assets a WHERE a.org_id=app_org() AND a.maintainer_id IN (SELECT user_id FROM gone) AND ${ASSET_SEEN}
-         UNION ALL SELECT 'capability', c.capability_id, 'maintainer' FROM capabilities c WHERE c.org_id=app_org() AND c.maintainer_id IN (SELECT user_id FROM gone)
-         UNION ALL SELECT 'asset', a.asset_id, 'custodian' FROM (SELECT DISTINCT ON (v.asset_id) v.asset_id, d.details->>'custodian' AS custodian FROM asset_versions v JOIN asset_details d USING (org_id,asset_id,revision)
-           WHERE v.org_id=app_org() AND v.kind='resource' AND v.status IN ('verified','suspended') ORDER BY v.asset_id, v.revision DESC) a
-           WHERE a.custodian IS NOT NULL AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.org_id=app_org() AND m.alias=a.custodian AND m.status='active') AND ${ASSET_SEEN}
-         ORDER BY 1, 2, 3 LIMIT 100`, accessParams(ctx)),
+      needs_maintainer: (await unkept(ctx)).filter((x) => x.title !== null || x.type === 'capability').slice(0, 100).map(({ title, ...x }) => x),
     }
     return { org_name: ctx.org.name, members, ...owners, ...(more ? { next_cursor: Buffer.from(JSON.stringify([cursorSeal(ctx), members.at(-1)!['alias']])).toString('base64url') } : {}) }
   },
@@ -393,13 +387,13 @@ export const setMemberPermissions = defineOp<{ user_id: string; permissions: Per
 })
 
 const removeMember = defineOp<{ user_id: string }, unknown>({
-  name: 'remove_member', title: '移除成员', scope: 'org', allow: ['owner'], sensitive: true, write: true, allowWhenPaused: true,
+  name: 'remove_member', title: '移除成员', scope: 'org', allow: ['owner'], sensitive: true, page: () => 'people', write: true, allowWhenPaused: true,
   input: object({ user_id: text() }, ['user_id']),
   description: 'Use when an owner asks to end someone\'s membership of the current organization. An owner approves on a trusted page, then repeat with intent_id. Their sessions, grants, invitations and unused confirmations here stop at once; their other organizations are not affected. Approved organization versions stay; use assign_maintainer for what they looked after. Copies they already have cannot be recalled. To leave yourself, use leave_org.',
   confirm: async (ctx, i) => {
     if (i.user_id === ctx.user.id) fail('INVALID', '不能移除自己。要退出组织，请使用退出组织。')
     const m = await activeMember(ctx, i.user_id)
-    return { preview: { '组织': ctx.org.name, '移除成员': m['alias'], '现有权限': labels(m['permissions']), '影响': `其在本组织的访问立即结束，已接纳的版本保留。${COPIES_REMAIN}` } }
+    return { preview: { '组织': ctx.org.name, '移除成员': m['alias'], '现有权限': labels(m['permissions']), ...await keeps(ctx, i.user_id, '由其维护'), '影响': `其在本组织的访问立即结束，已接纳的版本保留。${COPIES_REMAIN}` } }
   },
   handler: async (ctx, i) => {
     const members = await lockMembersAsOwner(ctx)
@@ -434,45 +428,56 @@ const inThisSession = (ctx: Ctx, orgId: string): boolean => ctx.session?.orgId =
 async function onlyFixed(ctx: Ctx, orgId: string): Promise<void> {
   if (ctx.connection.mode === 'single_org' && (await fixedOrg(ctx))?.org_id !== orgId) fail('FORBIDDEN', '这个连接只能操作授权时选定的组织。')
 }
+/** What somebody should know before they leave. `last`: nobody else owns the organization, so they cannot. `preview` holds all of it, in the chat as on the page. */
+export async function beforeLeaving(c: Ctx): Promise<{ last: boolean; preview: Record<string, Json> }> {
+  const last = lastOwner(await lockMembers(c), c.user.id), copies = await ownCopies(c)
+  return { last, preview: { 组织: c.org.name, ...(copies.length ? { 可先下载的版本数: copies.length, 可先下载的版本: copies.slice(0, 50) } : {}), ...await keeps(c, c.user.id, '由你维护'), 影响: '你在本组织的访问立即结束，已接纳的版本保留。你已经读到、复制或下载到本地的内容无法远程收回。',
+    再次加入: '需要新的邀请。', ...(copies.length ? { 说明: '这些是你提交过、许可允许下载的版本。退出后不能再下载，需要的请先下载。只列出当前会话能看到的，最多 50 个。' } : {}) } }
+}
+/** The one way out, for the chat and for the page of its own. Other organizations are not touched. */
+export async function leave(c: Ctx) {
+  const members = await lockMembers(c)
+  if (!members.has(c.user.id)) return notFound()
+  keepAnOwner(members, c.user.id)
+  await endMembership(c, c.user.id, 'left')
+  await c.audit('leave_org', `user:${c.user.id}`)
+  return { status: 'left', org_id: c.org.id, org_name: c.org.name, note: COPIES_REMAIN }
+}
 const leaveOrg = defineOp<{ org_id: string }, unknown>({
-  name: 'leave_org', title: '退出组织', scope: 'user', write: true, confirmSometimes: true, input: object({ org_id: text() }, ['org_id']),
-  description: 'Use only when the person clearly says they want to leave this organization. Ends all their own sessions, grants and unused confirmations there at once, in every client; other organizations are not affected. The last owner must first hand ownership over with set_member_permissions. Coming back needs a new invitation. Approved versions stay with the organization, and local copies cannot be recalled. When they submitted versions that they may still download, a trusted page first lists these: fetch what they want with request_download, then let them approve and repeat with intent_id.',
+  name: 'leave_org', title: '退出组织', scope: 'user', write: true, input: object({ org_id: text() }, ['org_id']),
+  description: 'Use only when the person clearly says they want to leave this organization. A trusted page shows what stays, what they look after and which of their own versions they may still download; fetch what they want with request_download first. After they approve there, repeat with intent_id. Ends all their own sessions, grants and unused confirmations there at once, in every client; other organizations are not affected. The last owner must first hand ownership over with set_member_permissions. Coming back needs a new invitation. Approved versions stay with the organization, and local copies cannot be recalled.',
   confirm: async (ctx, { org_id }) => {
     if (!await ownOrg(ctx, org_id)) return notFound()
     await onlyFixed(ctx, org_id)
-    return insideOwn(ctx, org_id, inThisSession(ctx, org_id), async (c) => {
-      keepAnOwner(await lockMembers(c), ctx.user.id)
-      const copies = await ownCopies(c)
-      if (!copies.length) return null
-      return { preview: { 组织: c.org.name, 可先下载的版本数: copies.length, 可先下载的版本: copies.slice(0, 50).map((v) => ({ ref: v.ref, title: v.title })), 影响: '你在本组织的访问立即结束，已接纳的版本保留。你已经读到、复制或下载到本地的内容无法远程收回。', 说明: '这些是你提交过、许可允许下载的版本。退出后不能再下载，需要的请先下载。只列出当前会话能看到的，最多 50 个。' } }
-    })
+    return insideOwn(ctx, org_id, inThisSession(ctx, org_id), async (c) => { keepAnOwner(await lockMembers(c), ctx.user.id); return { preview: (await beforeLeaving(c)).preview } })
   },
   handler: async (ctx, { org_id }) => {
     if (!await ownOrg(ctx, org_id)) return notFound()
     await onlyFixed(ctx, org_id)
-    return insideOwn(ctx, org_id, inThisSession(ctx, org_id), async (c) => {
-      const members = await lockMembers(c)
-      if (!members.has(ctx.user.id)) return notFound()
-      keepAnOwner(members, ctx.user.id)
-      if (!ctx.confirmed && (await ownCopies(c)).length) return fail('CONFIRMATION_REQUIRED', '你有可以先下载的版本，请重新查看并确认。')
-      await endMembership(c, ctx.user.id, 'left')
-      await c.audit('leave_org', `user:${ctx.user.id}`)
-      return { status: 'left', org_id, org_name: c.org.name, note: COPIES_REMAIN }
-    })
+    return insideOwn(ctx, org_id, inThisSession(ctx, org_id), leave)
   },
 })
 
-const assignMaintainer = defineOp<{ type: 'asset' | 'capability'; id: string; user_id: string }, unknown>({
-  name: 'assign_maintainer', title: '指定维护人', scope: 'org', allow: ['owner'], sensitive: true, write: true,
+interface Assign { type: 'asset' | 'capability'; id: string; user_id: string }
+/** Who takes it over and who had it, both still so until we are done. */
+async function handover(ctx: Ctx, { type, id, user_id }: Assign): Promise<{ target: Row; prior: Row }> {
+  const target = await activeMember(ctx, user_id)
+  if (!target['permissions'].some((p: string) => p !== 'member')) fail('PRECONDITION', '对方还没有维护人权限，请先调整权限。')
+  return { target, prior: (type === 'asset'
+    ? await ctx.tx.one(`SELECT maintainer_id, ${TITLE} AS title FROM assets s WHERE s.org_id=app_org() AND s.asset_id=$4 AND ${TITLE} IS NOT NULL FOR UPDATE`, [...accessParams(ctx), id])
+    : await ctx.tx.one(`SELECT c.maintainer_id, m.alias, ${CAP_TITLE} AS title FROM capabilities c LEFT JOIN memberships m ON m.org_id=c.org_id AND m.user_id=c.maintainer_id AND m.status='active' WHERE c.org_id=app_org() AND c.capability_id=$4 FOR UPDATE OF c`, [...accessParams(ctx), id])) ?? notFound() }
+}
+/** What a page shows of one hand-over before it is pressed: the operation asks nothing back in a chat, so it has no preview of its own. */
+export async function previewAssign(ctx: Ctx, i: Assign): Promise<{ preview: Record<string, Json> }> {
+  const { target, prior } = await handover(ctx, i)
+  return { preview: { type: i.type, id: i.id, title: prior['title'] ?? notFound(), before: i.type === 'asset' ? await maintainerOf(ctx, i.id) : prior['alias'] ?? null, after: target['alias'] } }
+}
+const assignMaintainer = defineOp<Assign, unknown>({
+  name: 'assign_maintainer', title: '指定维护人', scope: 'org', allow: ['owner'], sensitive: true, page: () => 'people', write: true,
   input: object({ type: { enum: ['asset', 'capability'] }, id: text(), user_id: text({ description: 'An active member who already has maintainer or owner permission.' }) }, ['type', 'id', 'user_id']),
   description: 'Use when an owner hands an asset or capability to a new maintainer, for example after someone left. All versions and their history stay as they are. It gives no new access to restricted content, and does not count as a review or make anything verified.',
   handler: async (ctx, { type, id, user_id }) => {
-    const target = await activeMember(ctx, user_id)
-    if (!target['permissions'].some((p: string) => p !== 'member')) fail('PRECONDITION', '对方还没有维护人权限，请先调整权限。')
-    const prior = type === 'asset'
-      ? await ctx.tx.one(`SELECT maintainer_id FROM assets a WHERE a.org_id=app_org() AND a.asset_id=$4 AND ${ASSET_SEEN} FOR UPDATE`, [...accessParams(ctx), id])
-      : await ctx.tx.one('SELECT maintainer_id FROM capabilities WHERE org_id=$1 AND capability_id=$2 FOR UPDATE', [ctx.org.id, id])
-    if (!prior) return notFound()
+    const { target, prior } = await handover(ctx, { type, id, user_id })
     await ctx.tx.run(type === 'asset' ? 'UPDATE assets SET maintainer_id=$3 WHERE org_id=$1 AND asset_id=$2' : 'UPDATE capabilities SET maintainer_id=$3 WHERE org_id=$1 AND capability_id=$2', [ctx.org.id, id, user_id])
     await ctx.audit('maintainer.assigned', `${type}:${id}`, { from: prior['maintainer_id'], to: user_id })
     return { type, id, maintainer: target['alias'] }

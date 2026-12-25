@@ -7,6 +7,7 @@ import { doUrl } from '#core/util.ts'
 import { accessParams, isKeeper, otherKeepers, requiredLinks, type Node } from './access.ts'
 import { NODES, capabilitiesOf, nodeParams, nodeRef } from './capabilities/graph.ts'
 import { SAID, stoppedAll } from './capabilities/state.ts'
+import { unkept } from './keepers.ts'
 import { waitingFor } from './waiting.ts'
 
 const RECENT_DAYS = 180, MOST_USES = 50, FEW = 3
@@ -88,16 +89,18 @@ async function attention(ctx: Ctx, told: Date | undefined, urgent = false) {
   if (urgent && !uses.length) return undefined
   const follow = (await dueFollowUps(ctx)).filter((f) => f.mine)
   const waits = await waitingFor(ctx, MOST_APPROVALS), { proposals } = waits, check = waits.checks.map((x) => x.ref), approve = waits.approvals.map((x) => x.ref), news = await results(ctx, told ?? new Date(ctx.now.getTime() - FIRST_DAYS * 24 * HOUR))
+  // For owners, and only what the page lets them hand to somebody.
+  const orphans = ctx.org.permissions.has('owner') ? (await unkept(ctx)).filter((x) => x.why === 'maintainer' && x.title !== null).length : 0
   const stuck = waits.own.map((x) => x.id ?? x.ref!), alone = stuck.length ? await aloneHere(ctx) : null
   const n = { stopped_uses: uses.length, proposals: proposals.length, follow_ups: follow.length }, some = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).filter(([, x]) => x))
-  const more = some({ to_check: check.length, to_approve: approve.length, results: news.length, own_waiting: alone ? stuck.length : 0 }) as { to_check?: number; to_approve?: number; results?: number; own_waiting?: number }
+  const more = some({ to_check: check.length, to_approve: approve.length, results: news.length, without_maintainer: orphans, own_waiting: alone ? stuck.length : 0 }) as { to_check?: number; to_approve?: number; results?: number; without_maintainer?: number; own_waiting?: number }
   const say = [...(n.stopped_uses ? [`你用过的 ${n.stopped_uses} 个版本现在不能继续使用`] : []), ...(n.proposals ? [`${n.proposals} 条提案等你处理`] : []), ...(check.length ? [`${check.length} 个候选版本等你检查`] : []), ...(approve.length ? [`${approve.length} 个候选版本等你批准`] : []),
     ...(n.follow_ups ? [`${n.follow_ups} 个已关闭的问题等你回访`] : []), ...(news.length ? [`你分享的内容有了结果：${Object.entries(BECAME).flatMap(([k, word]) => { const x = news.filter((r) => r['became'] === k).length; return x ? [`${x} 条${word}`] : [] }).join('，')}`] : [])]
-  if (!say.length && !alone) return undefined
+  if (!say.length && !alone && !orphans) return undefined
   // One thing to decide is opened directly, several from the list.
   const decide = [...proposals.map((p) => `proposal/${p.id}`), ...[...check, ...approve].map((ref) => `version/${ref}`)], page = decide.length ? `可以在这里处理：${doUrl(ctx.env, n.proposals + check.length + approve.length === 1 ? decide[0] : '')}` : ''
   return { ...n, ...more, refs: [...new Set([...uses.slice(0, FEW), ...proposals.slice(0, FEW).map((p) => p.id), ...check.slice(0, FEW), ...approve.slice(0, FEW), ...follow.slice(0, FEW).map((f) => f.issue_id), ...news.slice(0, FEW).map((r) => r['ref'] as string), ...(alone ? stuck.slice(0, FEW) : [])])],
-    message: [...(say.length ? [`${say.join('；')}。${page}`] : []), ...(alone ? [alone] : [])].join('\n') }
+    message: [...(say.length ? [`${say.join('；')}。${page}`] : []), ...(alone ? [alone] : []), ...(orphans ? [`有 ${orphans} 项内容没有维护人。可以在这里指定：${doUrl(ctx.env, 'people')}`] : [])].join('\n') }
 }
 export type News = NonNullable<Awaited<ReturnType<typeof attention>>>
 

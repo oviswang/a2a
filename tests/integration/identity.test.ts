@@ -307,7 +307,7 @@ test('assign_maintainer: an orphaned asset is listed for owners and handed to so
   const mei = await w.session('mei', 'claude_code', 'studio'), [cap] = await w.sql(`SELECT capability_id FROM capabilities WHERE org_id='studio'`)
   assert.deepEqual((await mei.call('list_members')).needs_maintainer, [])
   const versions = () => w.sql(`SELECT asset_id, revision, status, digest, author_id FROM asset_versions WHERE org_id='studio' ORDER BY 1,2`), before = await versions()
-  await (await w.connect('ana')).call('leave_org', { org_id: 'studio' })
+  await (await w.connect('ana')).confirmed('leave_org', { org_id: 'studio' })
   assert.deepEqual((await mei.call('list_members')).needs_maintainer, [{ type: 'asset', id: 'skill', why: 'maintainer' }, { type: 'capability', id: cap.capability_id, why: 'maintainer' }])
   await rejects(mei.call('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_zhou' }), 'PRECONDITION')
   await rejects(mei.call('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_ana' }), 'NOT_FOUND')
@@ -352,8 +352,8 @@ test('user operations leave no org scope behind and cannot be pointed at a forei
     const fake = await rejects(zhou.call(op, { ...input, [op === 'revoke_connection' ? 'connection_id' : 'org_id']: newId('nope') }), 'NOT_FOUND')
     assert.equal(real.message, fake.message)
   }
-  assert.equal((await zhou.call('leave_org', { org_id: 'studio' }, { idempotencyKey: 'k' })).status, 'left')
-  assert.equal((await zhou.call('leave_org', { org_id: 'studio' }, { idempotencyKey: 'k' })).status, 'left', 'replay returns the first answer')
+  const { intent_id: intentId } = await zhou.call('leave_org', { org_id: 'studio' }); await zhou.approve(intentId)
+  for (const time of ['first', 'replay']) assert.equal((await zhou.call('leave_org', {}, { intentId, idempotencyKey: 'k' })).status, 'left', time)
 })
 
 test('while access is paused only owners get in, and only an owner\'s approval reopens it', async () => {

@@ -38,7 +38,7 @@ export interface PageKit {
 const LONG_FORM = '64kb'
 
 /** What the person had entered when they went back, or when it could not be done, and then why not. */
-interface Tried { error?: AppError; was: (name: string) => string }
+export interface Tried { error?: AppError; was: (name: string) => string }
 const KINDS = WORDS['kind']!, STATUS: Record<string, [zh: string, en: string]> = {
   submitted: ['等待处理', 'Waiting for a decision'], accepted: ['已接受', 'Accepted'], returned: ['已退回', 'Sent back'], rejected: ['已拒绝', 'Rejected'], withdrawn: ['提交人已撤回', 'Withdrawn'],
   draft: ['草稿', 'Draft'], candidate: ['还没有批准', 'Not approved yet'], verified: ['已批准', 'Approved'], suspended: ['已停用', 'Stopped'], retired: ['已退役', 'Retired'],
@@ -47,10 +47,8 @@ const KINDS = WORDS['kind']!, STATUS: Record<string, [zh: string, en: string]> =
 /** Parts of a record that say how software reads it. */
 const NOTATION = new Set(['input_schema', 'output_schema', 'template_rev', 'rubric_rev', 'definition_rev', 'source_digest'])
 
-export function actPages(env: Env, { send, field, signedIn, posted, csrf, whoami }: PageKit): express.Router {
-  const r = express.Router()
-
-  // ── Pieces ────────────────────────────────────────────────────────────────────────────────
+/** What the pages for doing something are put together from. */
+export function pieces({ send, field, csrf, whoami }: PageKit) {
   const ours = (res: Response, zh: string): string => inLang(res)(zh, say(zh))
   const codeName = (res: Response, table: Record<string, string>, code: string): string => (table[code] ? ours(res, table[code]) : code)
   const kindName = (res: Response, kind: string): string => codeName(res, KINDS, kind)
@@ -101,6 +99,12 @@ export function actPages(env: Env, { send, field, signedIn, posted, csrf, whoami
       <div class="actions"><button name="step" value="confirm">${o.yes}</button><button class="plain" name="step" value="edit">${t('返回修改', 'Go back and change')}</button></div></form>${nav(res, me)}`)
   }
   const kept = (req: Request, names: (name: string) => boolean): [string, string][] => Object.keys(req.body as Obj).filter(names).map((n) => [n, field(req, n)])
+  return { ours, codeName, kindName, statusName, rights, facts, shown, written, said, more, go, option, tick, words, once, nav, notice, pausedNotice, alone, choose, orAgain, taking, check, kept }
+}
+
+export function actPages(env: Env, kit: PageKit): express.Router {
+  const r = express.Router(), { send, field, signedIn, posted, csrf } = kit
+  const { ours, codeName, kindName, statusName, rights, facts, shown, written, said, more, go, option, tick, words, once, nav, notice, pausedNotice, alone, choose, orAgain, taking, check, kept } = pieces(kit)
 
   /** One line of the made-up example. */
   const made = (res: Response, of: keyof typeof EXAMPLE): string => inLang(res)(EXAMPLE[of], tell(EXAMPLE[of]) ?? EXAMPLE[of])
@@ -122,7 +126,7 @@ export function actPages(env: Env, { send, field, signedIn, posted, csrf, whoami
         ${!!o.own.length && html`<h3>${t('你提交的，等别人处理', 'Yours, waiting for somebody else')}</h3>${some(o.place, o.own, (x) => go(x.id ? `/do/proposal/${x.id}` : `/do/version/${x.ref}${at(o.place.id)}`, x.title, x.id ? t('等另一位维护人接受', 'waits for another maintainer to accept it') : t('等别人检查并批准', 'waits for others to check and approve it')))}${o.alone && alone(res, o.owner, o.place)}`}
         ${o.empty && html`<p>${t('这里还没有你可以使用的方法。', 'There is nothing here yet that you may use.')}</p>${firstMethod(langOf(res))}${o.owner && html`<p>${t('可以先放三条：一个常用方法、一个容易犯的错、一个看起来不对但其实允许的例子。', 'Start with three things: a method you use often, a usual mistake, and a case that looks wrong but is allowed.')}</p>`}
           <p class="note"><strong>${made(res, 'label')}</strong></p>${facts([[t('方法', 'Method'), made(res, 'title')], [t('步骤', 'Steps'), made(res, 'steps')], [t('容易犯的错', 'Usual mistake'), made(res, 'usual_mistake')], [t('例外', 'Exception'), made(res, 'exception')]])}`}
-        ${o.owner && !(o.alone && o.own.length) && html`<p><a class="button plain" href="/do/invite/${o.place.id}">${t('邀请成员、指定维护人', 'Invite or appoint people')}</a></p>`}</section>`)}${nav(res, me, !!whole)}`)
+        ${o.owner && !(o.alone && o.own.length) && html`<p><a class="button plain" href="/do/invite/${o.place.id}">${t('邀请成员、指定维护人', 'Invite or appoint people')}</a> <a class="button plain" href="/do/people/${o.place.id}">${t('成员和维护人', 'Members and maintainers')}</a></p>`}</section>`)}${nav(res, me, !!whole)}`)
   }))
 
   // ── Inviting, and who may decide ──────────────────────────────────────────────────────────

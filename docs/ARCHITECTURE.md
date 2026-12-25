@@ -99,6 +99,14 @@ the person's own pages (/do) ───────────── browser ses
     stands in the way, the check is kept as given and the approval waits: refusing the whole step would tell that somebody
     objected while the person could still change their mind. The page says so, in the same words for every version.
 
+18. **Stopping has four sizes, and each ends only what it says.** Not now is said to the agent and stored nowhere. Automatic lookup and one
+    connection are switched off on `/connections`, and the membership stays. Leaving is `leave()` in `ops/identity.ts`, the only way out: the chat
+    (`leave_org`, which always asks on the trusted page) and `/do/leave/<organization>` (`viewLeaving`, `leaveHere` in `domain/connect.ts`) show
+    `beforeLeaving()` and run it. An owner removes somebody and hands on what they looked after on `/do/people` (`apps/service/pages/people.ts`).
+    `packages/domain/keepers.ts` is the one place that knows who looks after what: what the reader may not see is counted there and never named, nor
+    is something named as a member's while the reader still has to judge it. An operation that asks nothing back in a chat needs an entry in
+    `OWN_PREVIEW` of `act.ts` before a page may offer it. The write stop holds back neither leaving nor removing.
+
 ## Connecting
 
 - An invitation has a page of its own, `/do/join/<id>` (`apps/service/pages/join.ts`, `packages/domain/joining.ts`), and the text to
