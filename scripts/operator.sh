@@ -70,6 +70,9 @@ case "${1:-}" in
     if [ "$("$tool/node_modules/.bin/claude" --version 2>/dev/null | cut -d' ' -f1)" != "$version" ]; then
       echo "正在安装 Claude Code $version（只装在 $tool，约一两分钟）……"
       mkdir -p "$tool"; npm install --prefix "$tool" --no-audit --no-fund --no-update-notifier --loglevel=error "@anthropic-ai/claude-code@$version" >/dev/null
+      # npm 12 leaves out install scripts, and this one puts the program in place. Running it again does no harm.
+      node "$tool/node_modules/@anthropic-ai/claude-code/install.cjs"
+      [ "$(claude --version | cut -d' ' -f1)" = "$version" ] || { echo "Claude Code 没有装好，请把这个界面截图发给帮你部署的人。"; exit 1; }
     fi
     if ! claude auth status 2>/dev/null | grep -Eq '"loggedIn": *true'; then
       echo; echo "第一次登录：你的 Claude 账号。打开下面的链接，同意后把网页给出的代码粘贴回来。"; claude auth login
