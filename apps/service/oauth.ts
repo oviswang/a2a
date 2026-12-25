@@ -9,7 +9,7 @@ import { openConnection, type Choice } from '#domain/connect.ts'
 import { isLoopback, type ServiceConfig } from './config.ts'
 import { html, page } from './html.ts'
 import { inLang, langOf, otherLanguage } from './language.ts'
-import { oauthAdapter } from './oauth-store.ts'
+import { DAY, GRANT_SECONDS, keepClient, keepGrant, oauthAdapter } from './oauth-store.ts'
 import { HttpError } from './respond.ts'
 
 export const SCOPE = 'a2a'
@@ -22,7 +22,6 @@ export const SESSION_SCOPE = 'a2a:session'
 export const mayUseSessions = (client: { redirectUris?: readonly string[] | undefined }): boolean => !!client.redirectUris?.length && client.redirectUris.every((u) => { const p = URL.parse(u); return p?.protocol === 'http:' && isLoopback(p.hostname) })
 /** How a client may prove itself at the token and revocation endpoints. Whatever it uses, PKCE is required as well. */
 const CLIENT_AUTH = ['none', 'client_secret_basic', 'client_secret_post'] as const
-const DAY = 86_400, GRANT_SECONDS = 180 * DAY
 
 export function createProvider(env: Env, config: ServiceConfig): Provider {
   const policy = interactionPolicy.base()
@@ -78,6 +77,12 @@ export function createProvider(env: Env, config: ServiceConfig): Provider {
   })
   // Some clients ask for every scope listed here. The session scope is for the Companion alone, which knows it by name.
   provider.use(async (ctx, next) => { await next(); if (ctx.oidc?.route === 'discovery') Object.assign(ctx.body as object, { scopes_supported: ['openid', 'offline_access', SCOPE], response_modes_supported: RESPONSE_MODES, revocation_endpoint_auth_methods_supported: CLIENT_AUTH }) })
+  // The new tokens are already stored, so failing here must not cost the client its answer. The next renewal tries again.
+  provider.use(async (ctx, next) => {
+    await next()
+    const { route, params, entities } = ctx.oidc ?? {}, grant = entities?.Grant
+    if (route === 'token' && ctx.status === 200 && params?.['grant_type'] === 'refresh_token' && grant?.jti) await keepGrant(env.db, grant.jti, grant.clientId!).catch((e: Error) => env.log('oauth.not_extended', { name: e.name }))
+  })
   // The store keeps only a hash of the secret, see oauth-store.ts.
   provider.Client.prototype.compareClientSecret = function (given) { return safeEqual(this.clientSecret ?? '', sha256(given)) }
   provider.proxy = true       // app.ts replaces the forwarding headers with the configured origin first
@@ -97,10 +102,29 @@ function failed(res: object, req: Pick<Request, 'method' | 'path'>, code: string
 // The provider's own router ignores letter case and a trailing slash. Only these exact paths reach it, so nothing passes the checks below by a variant.
 const OAUTH_PATH = /^\/(oauth\/(authorize(\/[\w-]{1,80})?|token|jwks|register|revoke)|\.well-known\/(oauth-authorization-server|openid-configuration))$/
 
-export function oauthRoutes(provider: Provider): RequestHandler[] {
+export function oauthRoutes(provider: Provider, config: ServiceConfig): RequestHandler[] {
   const callback = provider.callback()
-  const json = express.json({ limit: '16kb' })
+  const json = express.json({ limit: '16kb' }), form = express.urlencoded({ extended: false, limit: '56kb' })
+  /** People type the address with a slash at the end. It is the same service, and tokens name only the one address. */
+  const typed = `${config.mcpResource}/`
+  /** Repeating what it once asked for must not cost a client its connection. Only these two are dropped, and only if they were never granted. */
+  const granted = async (body: Record<string, unknown>): Promise<void> => {
+    const { grant_type: type, refresh_token: token, scope } = body, asked = typeof scope === 'string' ? scope.split(' ') : [], extra = ['openid', 'offline_access']
+    if (type !== 'refresh_token' || typeof token !== 'string' || !asked.some((s) => extra.includes(s))) return
+    const has = (await provider.RefreshToken.find(token))?.scopes, left = asked.filter((s) => !extra.includes(s) || has?.has(s))
+    if (left.length) body['scope'] = left.join(' '); else delete body['scope']
+  }
   return [
+    (req, res, next) => {
+      if (req.method !== 'POST' || req.path !== '/oauth/token') return next()
+      form(req, res, (e) => {
+        if (e) return void res.status(400).json({ error: 'invalid_request', error_description: 'failed to parse the request body' })
+        const body = req.body as Record<string, unknown> | undefined
+        if (!body) return next()
+        if (body['resource'] === typed) body['resource'] = config.mcpResource
+        granted(body).then(() => next(), next)
+      })
+    },
     (req, res, next) => { if (req.method === 'POST' && req.path === '/oauth/register') json(req, res, (e) => { if (e) return next(e); try { req.body = clientMetadata(req.body); next() } catch (x) { sendOAuthError(res, x) } }); else next() },
     (req, res, next) => {
       if (!OAUTH_PATH.test(req.path)) return next()
@@ -113,7 +137,10 @@ export function oauthRoutes(provider: Provider): RequestHandler[] {
         const u = new URL(req.url, 'http://x')
         if (u.searchParams.getAll('response_mode').some((m) => !RESPONSE_MODES.includes(m))) return refuse(400, 'unsupported_response_mode')
         const scopes = new Set((u.searchParams.get('scope') ?? '').split(' ').filter(Boolean))
-        if (!scopes.has(SCOPE)) { u.searchParams.set('scope', [...scopes, SCOPE].join(' ')); req.url = req.originalUrl = u.pathname + u.search }
+        const slash = u.searchParams.get('resource') === typed && u.searchParams.getAll('resource').length === 1
+        if (!scopes.has(SCOPE)) u.searchParams.set('scope', [...scopes, SCOPE].join(' '))
+        if (slash) u.searchParams.set('resource', config.mcpResource)
+        if (slash || !scopes.has(SCOPE)) req.url = req.originalUrl = u.pathname + u.search
       }
       void callback(req, res)
     },
@@ -170,8 +197,7 @@ export async function grantConnection(env: Env, provider: Provider, config: Serv
   if (!client) return fail('NOT_FOUND', '客户端不存在，请重新发起连接。')
   if (session && !mayUseSessions(client)) return fail('INVALID', '请选择这个连接使用哪个组织。')
   const scopes = session ? [SCOPE, SESSION_SCOPE] : [SCOPE]
-  // A client keeps its registration for a month after this grant can no longer be in use, so it can come back with the same id.
-  await env.db.tx({}, (tx) => tx.run(`INSERT INTO oauth_store(model,id,payload,expires_at) VALUES ('ClientUse',$1,'{}',now()+make_interval(secs => $2)) ON CONFLICT (model,id) DO UPDATE SET expires_at=excluded.expires_at`, [clientId, GRANT_SECONDS + 30 * DAY]))
+  await env.db.tx({}, (tx) => keepClient(tx, clientId))
 
   const grant = new provider.Grant({ accountId: userId, clientId })
   grant.addOIDCScope([...scopes, ...['openid', 'offline_access'].filter((s) => a.requested.has(s))].join(' '))
@@ -192,12 +218,12 @@ async function activeConnection(env: Env, grantId: string, userId: string) {
 
 export interface Caller { principal: Principal; /** Whose request budget this uses: only an org the caller can still work in. The pipeline decides authorization again. */ org: string | null }
 
+/** Says where a client finds out how to sign in. */
+export const refusal = (config: ServiceConfig, status: 401 | 403, message: string, error?: string): HttpError => new HttpError(status, status === 401 ? 'UNAUTHENTICATED' : 'FORBIDDEN', message,
+  { 'WWW-Authenticate': `Bearer ${error ? `error="${error}", ` : ''}scope="${SCOPE}", resource_metadata="${new URL(config.mcpResource).origin}/.well-known/oauth-protected-resource/mcp"` })
+
 export function authenticator(env: Env, provider: Provider, config: ServiceConfig) {
-  const metadata = `${new URL(config.mcpResource).origin}/.well-known/oauth-protected-resource/mcp`
-  const refuse = (status: 401 | 403, message: string, error?: string): never => {
-    throw new HttpError(status, status === 401 ? 'UNAUTHENTICATED' : 'FORBIDDEN', message,
-      { 'WWW-Authenticate': `Bearer ${error ? `error="${error}", ` : ''}scope="${SCOPE}", resource_metadata="${metadata}"` })
-  }
+  const refuse = (status: 401 | 403, message: string, error?: string): never => { throw refusal(config, status, message, error) }
   return async (req: Request): Promise<Caller> => {
     if ('access_token' in req.query) refuse(401, '令牌不能放在网址里，请使用 Authorization 头。', 'invalid_request')
     const header = req.headers.authorization

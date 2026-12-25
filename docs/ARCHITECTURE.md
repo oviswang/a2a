@@ -77,6 +77,11 @@ trusted pages (login, consent, confirm) ── browser session ── core/trust
   their id, there and on the pages for approving.
 - `/connections` lists a person's active clients and their organizations, with the owners' switch for automatic lookup.
   Disconnecting there is `revoke_connection`.
+- A connection lasts while it is used: every renewal gives it another 180 days (`keepGrant`), 30 days of silence end it. A used
+  refresh token works again for 60 seconds from its first use, because two windows of one client may renew at the same moment and
+  an answer may get lost. After that, using it again ends the connection. The price: a refresh token that was stolen and used
+  within that minute goes unnoticed. Codes get no such time. Over the limit `/oauth/token` answers in the words of OAuth, or
+  clients would take the refusal for the end of their connection.
 - An empty answer of `suggest_assets` names the task categories in use that the caller may see: at most 20, and only short
   codes, because a longer one could be a sentence somebody wrote for other people's agents. Case, spaces, hyphens, dots and
   underscores do not matter when names are compared, and a method for `zh` also fits a request for `zh-CN`. The asked name is
