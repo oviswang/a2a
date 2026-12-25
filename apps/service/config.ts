@@ -40,7 +40,7 @@ export interface ServiceConfig {
 
 const RESERVED = /(^|\.)(example|invalid|test|localhost|local|internal)$|(^|\.)example\.(com|net|org)$/
 export const isLoopback = (host: string): boolean => ['localhost', '127.0.0.1', '[::1]'].includes(host)
-export const DEFAULT_LIMITS = { connection: 300, org: 3000, ip: 120 }
+export const DEFAULT_LIMITS = { connection: 300, org: 1500, ip: 120 }
 
 export function loadConfig(e: Record<string, string | undefined> = process.env): ServiceConfig {
   const problems: string[] = [], get = (k: string) => e[k]?.trim() || undefined

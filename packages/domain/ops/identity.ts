@@ -325,12 +325,15 @@ const listMembers = defineOp<{ cursor?: string; limit?: number }, unknown>({
   },
 })
 
+const onlyLess = (ctx: Ctx & { org: OrgScope }): Promise<void> => refuseWhenPaused(ctx.tx, ctx.org.id, '组织已暂停写入，目前只能收回权限。')
+
 const setMemberPermissions = defineOp<{ user_id: string; permissions: Permission[] }, unknown>({
   name: 'set_member_permissions', title: '调整成员权限', scope: 'org', allow: ['owner'], sensitive: true, write: true, allowWhenPaused: true,
   input: object({ user_id: text(), permissions: { ...PERMISSIONS, description: 'The complete new set. member is always kept.' } }, ['user_id', 'permissions']),
   description: 'Use when an owner asks to make a member a maintainer or owner, or to take that away, including handing ownership over. An owner approves on a trusted page, then repeat with intent_id. The member\'s open sessions in this organization end and they must select it again. The last owner cannot be demoted.',
   confirm: async (ctx, i) => {
     const m = await activeMember(ctx, i.user_id)
+    if (withMember(i.permissions).some((p) => !m['permissions'].includes(p))) await onlyLess(ctx)      // before anybody is asked to approve it
     return { preview: { '组织': ctx.org.name, '成员': m['alias'], '现有权限': labels(m['permissions']), '调整为': labels(withMember(i.permissions)), '影响': '该成员在本组织的会话会结束，需要重新选择组织。' } }
   },
   handler: async (ctx, i) => {
@@ -340,7 +343,7 @@ const setMemberPermissions = defineOp<{ user_id: string; permissions: Permission
     if (!lost.length && !gained.length) return { user_id: i.user_id, permissions: after, changed: false }
     if (lost.includes('owner')) keepAnOwner(members, i.user_id)
     // While paused an owner can still take rights away, but not hand out more.
-    if (gained.length) await refuseWhenPaused(ctx.tx, ctx.org.id, '组织已暂停写入，目前只能收回权限。')
+    if (gained.length) await onlyLess(ctx)
     await ctx.tx.run('UPDATE memberships SET permissions=$3, epoch=epoch+1 WHERE org_id=$1 AND user_id=$2', [ctx.org.id, i.user_id, after])
     await endSessions(ctx, i.user_id)
     if (lost.includes('owner')) await ctx.tx.run(`UPDATE invitations SET status='revoked' WHERE org_id=$1 AND status='pending' AND created_by=$2`, [ctx.org.id, i.user_id])

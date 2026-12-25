@@ -40,6 +40,7 @@ export const OURS = new Set(['盲评', '你的权限', '默认许可', '自动�
 /** Our words and sentences. {} is somebody's own text or a version and stays as it is; {t} is more of ours. */
 const SAYS: Record<string, string> = {
   // codes, after html.ts has turned them into its Chinese words
+  '组织已暂停写入，目前只能收回权限。': 'The organization has paused writing. For now permissions can only be taken away.',
   知识: 'Knowledge', 技能: 'Skill', 流程: 'Workflow', 判断标准: 'Judgment', 成功案例: 'Success case', 失败样本: 'Failure sample', 决定: 'Decision', 结果: 'Outcome', 资源: 'Resource', 改进提案: 'Improvement proposal',
   没有同意导出的反馈: 'Feedback whose author did not agree to export', 引用的版本不在导出范围内: 'Refers to a version that is not in the export', 许可不允许导出: 'The license does not allow export', 许可已撤销: 'The license was revoked', 许可已过期: 'The license has expired', 许可还没有生效: 'The license is not in force yet', 内容已过期: 'The content has expired',
   作者没有允许导出: 'The author did not allow export', 你选择不包含: 'You chose to leave it out', 来源没有核实: 'The source was not verified', 受限资料: 'Restricted asset', 草稿: 'Drafts', 依据受限: 'The evidence is restricted', 提到了受限资料: 'Mentions a restricted asset', 预览之后新增: 'Added after the preview', 明细受限: 'The details are restricted',
