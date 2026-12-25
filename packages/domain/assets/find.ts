@@ -35,6 +35,8 @@ export function estimateTokens(s: string): number {
 
 /** What a word is looked for in. Of a body that stays closed, only what is shown of it: a match must not tell what the rest says. The same for steps of a workflow that this reader gets to see later. */
 const SEARCH_TEXT = `folded(CASE WHEN a.can_read THEN v.title||' '||v.payload::text||' '||coalesce(CASE WHEN v.kind='workflow' AND NOT a.can_review AND v.author_id<>$1 AND d.details @? '$.ordered_steps[*].reveal_after' THEN d.details-'ordered_steps' ELSE d.details END::text,'') ELSE concat_ws(' ',v.title,v.payload->>'inputs',v.payload->>'outputs',d.details->>'input_schema',d.details->>'output_schema') END)`
+/** The same, joined to READABLE as `w.body`. OFFSET keeps the planner from writing it out again for every word looked for. */
+const WORDED = `CROSS JOIN LATERAL (SELECT ${SEARCH_TEXT} AS body OFFSET 0) w`
 const HUMAN_REVIEW = `reviews r WHERE r.org_id=v.org_id AND r.target_type='asset' AND r.target_id=v.asset_id AND r.target_rev=v.revision AND r.independent AND r.reviewer_kind='human' AND r.verdict='pass' AND ${UNLEAKED}`
 /** The approved capability versions this one is a part of and was independently reviewed with, each with the environment of that review, best first. Their review is not a review of the part alone, so they are named. */
 const REVIEWED_IN = (env: string): string => `(SELECT jsonb_agg(jsonb_build_array(x.ref,x.env_id) ORDER BY coalesce(x.env_id=${env},false) DESC, x.at DESC, x.ref) FROM (SELECT c.capability_id||'@'||c.revision AS ref, r.env_id, max(r.created_at) AS at
@@ -44,9 +46,10 @@ const REVIEWED_IN = (env: string): string => `(SELECT jsonb_agg(jsonb_build_arra
   WHERE k.org_id=v.org_id AND k.src_type='capability' AND k.dst_type='asset' AND k.dst_id=v.asset_id AND k.dst_rev=v.revision AND k.requirement='required' GROUP BY 1,2) x)`
 const COLUMNS = `v.org_id, v.asset_id, v.revision, v.kind, v.title, v.author_alias, v.payload, d.details, v.digest, v.applicability, v.provenance, v.status, v.verified_at, v.revalidate_at,
   a.can_see, a.can_read, a.usable, a.reason, ${NEWER_STOPPED} AS newer_stopped, least(l.valid_until,u.valid_until) AS license_until, l.purposes, EXISTS(SELECT 1 FROM ${HUMAN_REVIEW}) AS reviewed, coalesce(v.verified_at, v.created_at) AS at`
-const READABLE = `asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision
+const versionsOf = (access: string): string => `${access} a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision
   JOIN licenses l ON l.org_id=v.org_id AND l.license_id=v.license_id LEFT JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision
   LEFT JOIN licenses u ON v.kind='resource' AND u.org_id=v.org_id AND u.license_id=d.details->>'rights_ref'`
+const READABLE = versionsOf('asset_access($1,$2,$3)')
 const CATALOGUE = `(a.can_see AND a.reason='no_remote_capability')`          // catalogueOnly(), in SQL
 
 const evidenceLevel = (v: Row): string => (v['provenance'] === 'unverified' ? 'unverified' : v['status'] !== 'verified' ? 'not_yet_approved' : v['reviewed'] ? 'independent_human_review' : 'recorded')
@@ -102,8 +105,8 @@ export async function similar(ctx: Ctx, query: string, limit = 5): Promise<{ ref
   const terms = termsOf(query)
   if (!terms.length) return []
   const rows = await ctx.tx.rows(
-    `SELECT * FROM (SELECT DISTINCT ON (v.asset_id) v.asset_id, v.revision, v.kind, v.title, (SELECT count(*) FROM unnest($4::text[]) t WHERE position(t IN ${SEARCH_TEXT})>0)::float/cardinality($4::text[]) AS share
-       FROM ${READABLE} WHERE a.can_read AND v.status='verified' ORDER BY v.asset_id, v.revision DESC) x
+    `SELECT * FROM (SELECT DISTINCT ON (v.asset_id) v.asset_id, v.revision, v.kind, v.title, (SELECT count(*) FROM unnest($4::text[]) t WHERE position(t IN w.body)>0)::float/cardinality($4::text[]) AS share
+       FROM ${READABLE} ${WORDED} WHERE a.can_read AND v.status='verified' ORDER BY v.asset_id, v.revision DESC) x
      WHERE share>=0.25 ORDER BY share DESC, asset_id LIMIT $5`, [...accessParams(ctx), terms, limit])
   return rows.map((r) => ({ ref: refOf(r), kind: r['kind'], title: r['title'], overlap: r['share'] >= 0.6 ? 'high' : 'some' }))
 }
@@ -127,15 +130,18 @@ const search = defineOp<Search, unknown>({
     const found = async <T extends { items: unknown[] }>(out: T): Promise<T> => { await ctx.audit('asset.searched', null, { count: out.items.length }); return out }      // how many, never what was asked
     if (i.query !== undefined && !terms.length) return found({ items: [] })
     // Per asset the matching revision verified in this environment, else the newest one in force. A reviewer looking for candidates always gets the newest.
-    const state = 'CASE WHEN ad.good THEN 2 WHEN ad.bad THEN 0 ELSE 1 END'
+    const state = 'CASE WHEN a.good THEN 2 WHEN a.bad THEN 0 ELSE 1 END'
     const rows = await ctx.tx.rows(
-      `WITH ${ADAPTED('$16', '$17')}, readable AS (
-         SELECT DISTINCT ON (v.asset_id) ${COLUMNS}, ${state} AS env, ${['task_kinds', 'languages', 'markets'].map((k) => `coalesce((${HOLDS}->'${k}' ?| ${wanted(k)})::int,0)`).join('+')} AS fit, s.score, ${authorHidden('$1')} AS author_hidden FROM ${READABLE}
-         LEFT JOIN adapted ad ON ad.dst_id=v.asset_id AND ad.dst_rev=v.revision CROSS JOIN LATERAL (SELECT coalesce(sum(CASE WHEN position(t IN folded(v.title))>0 THEN 3 ELSE 1 END),0)::int AS score FROM unnest($4::text[]) t WHERE position(t IN ${SEARCH_TEXT})>0) s
+      `WITH ${ADAPTED('$16', '$17')}, picked AS (      -- the only revisions that can win below, so that the others are not read word by word
+         SELECT * FROM (SELECT a.*, ad.good, ad.bad, row_number() OVER (PARTITION BY v.asset_id ORDER BY ($5 OR a.reason IS DISTINCT FROM 'not_effective_yet') DESC, v.revision DESC) AS nth FROM ${READABLE}
+         LEFT JOIN adapted ad ON ad.dst_id=v.asset_id AND ad.dst_rev=v.revision
          WHERE (a.can_read OR ${CATALOGUE}) AND (v.status='verified' OR (v.status='retired' AND $9::text IS NOT NULL) OR (v.status='candidate' AND $5 AND a.can_review))
            AND ($6::text[] IS NULL OR v.kind=ANY($6)) AND ${['task_kinds', 'languages', 'markets'].map((k) => `($7::jsonb->'${k}' IS NULL OR ${HOLDS}->'${k}' ?| (${wanted(k)}||'{*}'::text[]))`).join(' AND ')}
-           AND ($9::text IS NULL OR (v.asset_id=$9 AND v.revision=$10::int))
-         ORDER BY v.asset_id, coalesce(ad.good AND NOT $5 AND (cardinality($4::text[])=0 OR s.score>0),false) DESC, ($5 OR a.reason IS DISTINCT FROM 'not_effective_yet') DESC, v.revision DESC)
+           AND ($9::text IS NULL OR (v.asset_id=$9 AND v.revision=$10::int))) x WHERE nth=1 OR good),
+       readable AS (
+         SELECT DISTINCT ON (v.asset_id) ${COLUMNS}, ${state} AS env, ${['task_kinds', 'languages', 'markets'].map((k) => `coalesce((${HOLDS}->'${k}' ?| ${wanted(k)})::int,0)`).join('+')} AS fit, s.score, ${authorHidden('$1')} AS author_hidden FROM ${versionsOf('picked')}
+         ${WORDED} CROSS JOIN LATERAL (SELECT coalesce(sum(CASE WHEN position(t IN folded(v.title))>0 THEN 3 ELSE 1 END),0)::int AS score FROM unnest($4::text[]) t WHERE position(t IN w.body)>0) s
+         ORDER BY v.asset_id, coalesce(a.good AND NOT $5 AND (cardinality($4::text[])=0 OR s.score>0),false) DESC, a.nth)
        SELECT *, at::text AS at_text FROM readable
        WHERE (cardinality($4::text[])=0 OR score>0) AND ($11::int IS NULL OR (env,fit,score,at)<($11,$12::int,$13::int,$14::timestamptz) OR ((env,fit,score,at)=($11,$12,$13,$14) AND asset_id>$15))
        ORDER BY env DESC, fit DESC, score DESC, at DESC, asset_id LIMIT $8`,
