@@ -1,5 +1,6 @@
 import type { Tx, Db } from './db.ts'
 import type { Json } from './util.ts'
+import type { Effect } from '../effects.ts'
 
 export type Permission = 'member' | 'maintainer' | 'owner'
 export const CLIENT_KINDS = ['claude_code', 'codex', 'muse', 'cursor', 'chatgpt', 'other'] as const
@@ -35,6 +36,8 @@ export interface Env {
   orgCreation?: 'open' | string[]
   /** Kinds of client that may not look things up or record a use without being asked, for now. The client names itself, so this is a brake and protects nothing. */
   lookupOffFor?: ReadonlySet<ClientKind> | undefined
+  /** What clients other than a Companion are shown. It never decides what they may call. Undefined: short. */
+  toolList?: 'short' | 'full' | undefined
   /** Active organizations one person may have created. Undefined: 5. */
   maxOrgsPerPerson?: number
   ttl: { contextHours: number; confirmMinutes: number; ticketMinutes: number; exportHours: number }
@@ -87,6 +90,8 @@ export interface Op<I = any, O = any> {
   /** Any one of these is enough. Default: member. */
   allow?: Permission[]
   write: boolean
+  /** What a writing operation does to what was there: from effects.ts, put here by the registry. */
+  effect?: Effect
   /** Needs a trusted session: restricted reads, approvals, membership, exports. */
   sensitive?: boolean
   /** Next to `sensitive`: the page under /do where the person does this themselves, such as 'invite', from input that nobody has checked. Undefined: none does. */

@@ -20,7 +20,7 @@ node packages/companion-core/probe/native.mjs --programs <programs> --code <chec
 | Part | Values |
 |---|---|
 | client | `claude_code`, `codex` |
-| list | `short` (17 tools), `full` (98 tools) |
+| list | `short` (18 tools), `full` (98 tools) |
 | way | `usual`: what a signed-in person gets, most tools by name only or behind a search. `all_at_once`: every tool in full |
 
 Take `usual`. Characters of one prompt on commit 3935da8, least and most over the 99 tasks, and the sum of all 99:

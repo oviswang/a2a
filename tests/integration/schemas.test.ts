@@ -42,6 +42,10 @@ test('the registry refuses an operation without a description, and a description
   assert.throws(() => describeOps([op], {}), /made_up: no output schema/)
   assert.throws(() => describeOps([op], { made_up: { output: doc.output } as typeof doc }), /made_up: no output schema or example/)
   assert.throws(() => describeOps([op], { made_up: doc, gone: doc }), /without an operation: gone/)
+  const writes = { ...op, write: true }
+  assert.throws(() => describeOps([writes], { made_up: doc }), /made_up: says nothing about what it does/); assert.equal(describeOps([writes], { made_up: doc }, { removes: ['made_up'] })[0]!.effect, 'removes')
+  for (const wrong of [{ adds: ['made_up', 'gone'] }, { adds: ['made_up'], removes: ['made_up'] }]) assert.throws(() => describeOps([writes], { made_up: doc }, wrong), /effect without a writing operation, or two of them/)
+  assert.throws(() => describeOps([op], { made_up: doc }, { adds: ['made_up'] }), /effect without a writing operation/)
   assert.throws(() => toolFor(op), /made_up: no output schema/)
 })
 

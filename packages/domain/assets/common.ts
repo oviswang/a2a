@@ -8,7 +8,7 @@ export type Obj = Record<string, any>
 export const text = (maxLength = 200, more: Obj = {}) => ({ type: 'string', minLength: 1, maxLength, ...more })
 export const array = (items: Obj, maxItems = 20) => ({ type: 'array', items, maxItems, uniqueItems: true })
 export const input = (properties: Obj, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false })
-export const REF = text(100, { description: 'One fixed version such as skill@2. Floating names like "latest" are refused.' })
+export const REF = text(100, { description: 'One fixed version such as skill@2, never "latest".' })
 export const APPLICABILITY = { ...input({ task_kinds: array(text(80)), languages: array(text(40)), markets: array(text(40)) }), description: 'Where this has been shown to hold. task_kinds are short codes such as subtitle_check: they are how agents find it. Use "*" only when it truly holds everywhere; a success case may not.' }
 
 export const fixedRef = (ref: string): { id: string; revision: number } => parseRef(ref) ?? fail('INVALID', '请使用固定版本，例如 skill@2。')

@@ -57,6 +57,8 @@ the person's own pages (/do) ───────────── browser ses
 12. **Every operation says what it returns.** `packages/domain/schemas/<area>.ts` holds its output schema and one
     synthetic example; the registry refuses to load without them, and `Session.raw` in the tests fails on an answer
     or a field that is not described. Only content that people write themselves may be left open, with a description.
+    One that writes also has its place in `packages/domain/effects.ts`: it adds, changes, removes, or is a switch of the person's own.
+    Clients get that as `destructiveHint`, and it has nothing to do with approval. Take the place from the handler, not from the name.
 13. **Nothing is pushed to people.** What waits for a person is told once, as a few counts and references (`attention`,
     `packages/domain/attention.ts`), and only when there is something to say: in the answer that opens an organization, and
     next to an ordinary lookup or `whoami` at most once in 20 hours for each person and organization (`attention_told`, a time
@@ -80,8 +82,9 @@ the person's own pages (/do) ───────────── browser ses
     most 245. Others pass on nothing, so the tool descriptions say the same on their own, in at most 1,000 characters each.
 16. **Which tools a client is shown depends on the kind of client, never on a role or an organization** (`apps/service/tools.ts`),
     because clients keep the list. A Companion, known by its registered name or by `session` mode, gets every operation. All
-    others get 14 everyday ones without output schemas, and `find_tools`, `run_read_tool` and `run_change_tool` for the rest:
-    many clients send the whole list to the model with every message. The helpers use the same pipeline, but without the session
+    others get 15 everyday ones without output schemas, and `find_tools`, `run_read_tool` and `run_change_tool` for the rest:
+    many clients send the whole list to the model with every message. With `TOOL_LIST=full` the operator shows them every operation
+    instead: the way back should agents choose worse from the short list. It changes what is listed, never what may be called. The helpers use the same pipeline, but without the session
     handle, so nothing sensitive runs through them; `discover_candidates` and the choice of an organization do not either. Every
     operation still answers to its own name. A new one needs an English title, in `words.ts` or, if it only reads, in `tool-titles.ts`.
 17. **What only a person may do has a page of theirs, and an agent gets nothing but its address** (`/do`, `apps/service/pages/act.ts`,

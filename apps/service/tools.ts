@@ -12,7 +12,7 @@ import { TOO_DEEP, tooDeep } from './respond.ts'
 import { englishTitle, titleOf } from './tool-titles.ts'
 
 const INTENT = { type: 'string', maxLength: 100, description: 'Only after the person approved on confirm_url: the intent_id returned by the first call. The stored content runs, whatever else is sent.' }
-const KEY = { type: 'string', minLength: 1, maxLength: 200, description: 'A new random value for each new request. To retry the same request, for example after a lost reply, send the same value again: it then runs only once.' }
+const KEY = { type: 'string', minLength: 1, maxLength: 200, description: 'A new random value for each request. To retry one after a lost reply, send the same value again: it then runs only once.' }
 
 /** The result envelope, shared by MCP and OpenAPI. */
 export function resultSchema(op: Op): Record<string, unknown> {
@@ -32,34 +32,36 @@ export function toolFor(op: Op): Tool {
     inputSchema: { ...op.input, type: 'object', properties: { ...properties, ...(op.confirm ? { intent_id: INTENT } : {}), ...(op.write && !op.repeatable ? { idempotency_key: KEY } : {}) },
       ...(op.write && !op.repeatable ? { required: [...(op.input['required'] as string[] | undefined ?? []), 'idempotency_key'] } : {}) } as Tool['inputSchema'],
     outputSchema: { type: 'object', required: ['request_id'], properties: { ...resultSchema(op)['properties'] as object, ...ERROR } } as Tool['outputSchema'],
-    annotations: { title: titleOf(op), readOnlyHint: !op.write, destructiveHint: !!op.confirm, idempotentHint: !op.write, openWorldHint: false },
+    // Told from what it does, not from who approves it. Every write needs a key or sets one state, so sent again as it was it does nothing more. It reaches nothing but the organization itself.
+    annotations: { title: titleOf(op), readOnlyHint: !op.write, destructiveHint: op.effect === 'changes' || op.effect === 'removes', idempotentHint: true, openWorldHint: false },
     // Lets the Companion decide what it must show the person itself before anything leaves the machine.
     _meta: { 'a2a/confirm': !op.confirm ? 'never' : op.confirmSometimes ? 'sometimes' : 'always', 'a2a/write': op.write },
   }
 }
 
-export const EVERYDAY = ['suggest_assets', 'search_assets', 'get_version', 'get_capability', 'report_use', 'check_workflow', 'record_checkpoint', 'give_feedback', 'prepare_share', 'commit_share',
+export const EVERYDAY = ['suggest_assets', 'search_assets', 'get_version', 'get_capability', 'report_use', 'check_workflow', 'record_checkpoint', 'give_feedback', 'prepare_share', 'commit_share', 'cancel_share',
   'list_submissions', 'whoami', 'list_invites', 'stop_automatic_lookup'] as const
 /** Loaded at once by clients that otherwise show the model only names. Only where the agent is meant to look things up by itself. */
 const AT_ONCE: ReadonlySet<string> = new Set(['suggest_assets', 'get_version', 'report_use'])
 /** Not for the helpers. The first three belong to sessions of the Companion. The last sends a text that the Companion shows the person first. */
 const COMPANION_ONLY: ReadonlySet<string> = new Set(['select_org', 'context_status', 'close_context', 'discover_candidates'])
+/** An input as the everyday list shows it: without what tells a model nothing, and without `origin`, which only a Companion can truthfully fill in. What is accepted stays the same: execute() goes by op.input. */
+const plain = (input: Tool['inputSchema']): Tool['inputSchema'] => JSON.parse(JSON.stringify({ ...input, properties: { ...input.properties, origin: undefined } }, (k, v) => ((k === 'minLength' && v === 1) || (k === 'required' && !v.length) ? undefined : v)))
 const WHERE = 'Not on this connection. The person needs a session through the A2A Companion, a plugin for Claude Code and Codex: https://github.com/oviswang/a2a/tree/main/adapters'
 
 export { COMPANION_NAME, isCompanion } from '#core/util.ts'
 
 const helper = (name: string, title: string, reads: boolean, description: string, properties: Record<string, unknown>, required: string[] = []): Tool => ({
   name, title, description, inputSchema: { type: 'object', additionalProperties: false, properties, required } as Tool['inputSchema'],
-  annotations: { title, readOnlyHint: reads, destructiveHint: !reads, idempotentHint: reads, openWorldHint: false }, _meta: { 'a2a/confirm': reads ? 'never' : 'sometimes', 'a2a/write': !reads },
+  annotations: { title, readOnlyHint: reads, destructiveHint: !reads, idempotentHint: true, openWorldHint: false }, _meta: { 'a2a/confirm': reads ? 'never' : 'sometimes', 'a2a/write': !reads },
 })
 const helpers = (origin: string): Tool[] => {
-  const which = { tool: { type: 'string', minLength: 1, maxLength: 60, description: 'The exact name, as find_tools gives it.' }, arguments_json: { type: 'string', description: 'All its arguments as one JSON object in a string, following input_schema from find_tools, idempotency_key and intent_id included. Leave out if it takes none.' } }
-  const api = `What each operation takes and returns is also described at ${origin}/v1/openapi.json.`
+  const which = (more = '') => ({ tool: { type: 'string', minLength: 1, maxLength: 60, description: 'The exact name, as find_tools gives it.' }, arguments_json: { type: 'string', description: `Its arguments as one JSON object in a string, following input_schema from find_tools${more}. Leave out if it takes none.` } })
   return [
     helper('find_tools', 'Find other operations / 查找其他操作', true, 'Call this when the person wants something from A2A.FUN that no listed tool does, such as members, invitations, creating or leaving an organization, connected clients, reviews, known issues, licenses, downloads, business results or exports, or when a text names an operation that is not listed. Returns the best matches with their input schemas, and the names of all others. Then call run_read_tool or run_change_tool, as run_with says. It says nothing about the organization.',
       { query: { type: 'string', maxLength: 200, description: 'A few English or Chinese words, or the exact name of one operation.' } }),
-    helper('run_read_tool', 'Run a query / 执行一项查询', true, `Runs one operation that only reads, named by find_tools. ${api}`, which, ['tool']),
-    helper('run_change_tool', 'Make a change / 执行一项更改', false, `Runs one operation that changes something, named by find_tools. Only for what the person asked for. Some need the person's approval: the first call then only returns a preview and confirm_url. ${api}`, which, ['tool']),
+    helper('run_read_tool', 'Run a query / 执行一项查询', true, `Runs one operation that only reads, named by find_tools. All operations are also described at ${origin}/v1/openapi.json.`, which(), ['tool']),
+    helper('run_change_tool', 'Make a change / 执行一项更改', false, "Runs one operation that changes something, named by find_tools. Only for what the person asked for. Some need the person's approval: the first call then only returns a preview and confirm_url.", which(', idempotency_key and intent_id included'), ['tool']),
   ]
 }
 
@@ -71,11 +73,12 @@ const BEST = 3
 export function toolbox(ops: readonly Op[], origin: string) {
   const listed = new Map(ops.filter((o) => !o.httpOnly).map((o) => [o.name, o])), full = [...listed.values()].map(toolFor), extra = helpers(origin)
   /** The same for every person and organization, so that a client may keep it. Answers are described in openapi.json: no model was seen to get output schemas. */
-  const short = (atOnce: boolean): Tool[] => [...EVERYDAY.flatMap((n) => {
+  const short: Tool[] = [...EVERYDAY.flatMap((n) => {
     const op = listed.get(n); if (!op) return []
-    const { outputSchema: _, ...t } = toolFor(op)
-    return [atOnce && AT_ONCE.has(n) ? { ...t, _meta: { ...t._meta, 'anthropic/alwaysLoad': true } } : t]
+    const { outputSchema: _, ...t } = toolFor(op); t.inputSchema = plain(t.inputSchema)
+    return [t]
   }), ...extra]
+  const atOnce = (tools: Tool[]) => tools.map((t) => (AT_ONCE.has(t.name) ? { ...t, _meta: { ...t._meta, 'anthropic/alwaysLoad': true } } : t)), usual = { short, full }, looking = { short: atOnce(short), full: atOnce(full) }
   const elsewhere = (o: Op) => !!o.sensitive || COMPANION_ONLY.has(o.name), runWith = (o: Op) => (o.write ? 'run_change_tool' : 'run_read_tool')
   const rest = [...listed.values()].filter((o) => !(EVERYDAY as readonly string[]).includes(o.name)).map((op) => ({ op, verb: words(op.name.split('_')[0]!.replace(/^my$/, '')), heading: words(`${op.name} ${titleOf(op)}`), use: words(op.description.split('. ')[0]!), text: words(op.description) }))
   /** The verb of its name counts more, so that inviting comes before the three other things done with an invitation. Rare words count more too, so that "which of my" says little. */
@@ -89,7 +92,7 @@ export function toolbox(ops: readonly Op[], origin: string) {
   }
 
   return {
-    full, short: short(false), shortAtOnce: short(true), get: (name: string) => listed.get(name), helps: (name: string) => extra.some((t) => t.name === name),
+    full, short, list: (which: 'short' | 'full', auto: boolean): Tool[] => (auto ? looking : usual)[which], get: (name: string) => listed.get(name), helps: (name: string) => extra.some((t) => t.name === name),
     find(args: Record<string, unknown>) {
       check('find_tools', args)
       const query = String(args['query'] ?? '').trim(), exact = listed.get(query)
