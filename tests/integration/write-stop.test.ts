@@ -82,6 +82,26 @@ test('content waits; signing in, reading, leaving and taking away go on; afterwa
   assert.equal((await w.sql('SELECT count(*)::int AS n FROM write_stops WHERE resumed_at IS NOT NULL'))[0].n, 1, 'the record of the stop stays')
 })
 
+test('an owner cannot switch anything back on during a stop, only off', async (t) => {
+  const w = await world(), s = await startTestService(w); t.after(s.close); const mei = await w.session('mei', 'claude_code', 'studio'), c = await connect(w, mei)
+  await mei.call('set_org_controls', { exports_paused: true, auto_suggest: false }); await mei.call('set_connector_state', { connector_id: c.id, action: 'pause' })
+  const asked = await mei.call('set_org_controls', { exports_paused: false }), approved = await mei.call('set_org_controls', { auto_suggest: true }); await mei.approve(approved.intent_id)
+  await stop(w.url)
+  const was = await w.sql(`SELECT exports_paused, auto_suggest, (SELECT status || key_version FROM connector_grants) AS connector FROM orgs WHERE id='studio'`)
+  for (const action of ['resume', 'rotate']) await stopped(mei.call('set_connector_state', { connector_id: c.id, action }))
+  await stopped(mei.call('set_org_controls', { exports_paused: false, auto_suggest: true })); await stopped(mei.call('set_org_controls', {}, { intentId: approved.intent_id }))
+  // On pages: the confirmation has no button, and the switch on /connections says why.
+  const b = s.browser('mei'); await b.signedIn(await b.open('/connections'), 'mei')
+  const page = await b.open(`/confirm/${asked.intent_id}`); assert.equal(page.status, 503); assert.doesNotMatch(page.text, /value="approve"/)
+  const list = await b.open('/connections'), csrf = /name="csrf" value="([^"]+)"/.exec(list.text)![1]!
+  const on = await b.open('/connections', { method: 'POST', body: new URLSearchParams({ csrf, org: 'studio', change: 'org_on' }), headers: { 'accept-language': 'en' } })
+  assert.equal(on.status, 503); assert.match(on.text, /The operator has paused writing for the whole service/)
+  assert.deepEqual(await w.sql(`SELECT exports_paused, auto_suggest, (SELECT status || key_version FROM connector_grants) AS connector FROM orgs WHERE id='studio'`), was)
+  assert.equal((await mei.call('set_org_controls', { connectors_paused: true })).connectors_paused, true, 'pausing goes on')
+  assert.equal((await mei.call('set_connector_state', { connector_id: c.id, action: 'revoke' })).status, 'revoked')
+  await resume(w.url); assert.equal((await mei.call('set_org_controls', {}, { intentId: approved.intent_id })).auto_suggest, true)
+})
+
 test('an approval given before the stop is not used up by it', async () => {
   const w = await world(), lin = await w.session('lin', 'claude_code', 'studio')
   const p = await lin.call('prepare_share', share('skill')); await lin.approve(p.intent_id)

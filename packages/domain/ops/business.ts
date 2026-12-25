@@ -1,6 +1,7 @@
 import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import type { JobHandler } from '#domain/worker.ts'
 import { fail, notFound } from '#core/errors.ts'
+import { refuseWhenStopped } from '#core/stop.ts'
 import { digestOf, formatRef, newId, sha256, UNTRUSTED, type Json } from '#core/util.ts'
 import { accessParams, refusesPurpose, requiredClosure } from '#domain/access.ts'
 import { caution } from '#domain/assets/caution.ts'
@@ -152,6 +153,7 @@ const setConnectorState = defineOp<{ connector_id: string; action: 'pause' | 're
   handler: async (ctx, { connector_id: id, action }) => {
     // Closing must always work; opening needs a session known to belong to this org alone.
     if ((action === 'resume' || action === 'rotate') && !ctx.org.trusted) fail('UNTRUSTED_SESSION', UNTRUSTED)
+    if (action === 'resume' || action === 'rotate') await refuseWhenStopped(ctx.tx)
     await lockDeliveries(ctx.tx, ctx.org.id)
     const c = await ctx.tx.one('SELECT * FROM connector_grants WHERE org_id=app_org() AND connector_id=$1 FOR UPDATE', [id])
     if (!c) return notFound()

@@ -5,7 +5,7 @@ import type { Row, Scope } from '#core/db.ts'
 import { withOrg } from '#core/execute.ts'
 import { defineOp } from '#core/types.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
-import { refuseWhenPaused } from '#core/stop.ts'
+import { refuseWhenPaused, refuseWhenStopped, writesStopped } from '#core/stop.ts'
 import { digestOf, formatRef, manageUrl, newId, plainName, safeEqual, sameName, serviceUrl, sha256 } from '#core/util.ts'
 import { accessParams, rightsNarrowed } from '#domain/access.ts'
 import { attention } from '#domain/attention.ts'
@@ -448,10 +448,13 @@ const controlNames = Object.keys(CONTROLS) as Control[]
 
 /** What a call would change. `opens` holds what then runs that did not before: a pause lifted, or something automatic switched on. */
 async function switched(ctx: Ctx, input: Switches): Promise<{ before: Row; after: Row; changed: Control[]; opens: Control[] }> {
+  // Asked first: whoever asks while holding the organization's row could make the operator's command wait for the wrong one.
+  const stopped = await writesStopped(ctx.tx)
   const before = (await ctx.tx.one(`SELECT ${controlNames.join(',')} FROM orgs WHERE id=$1 FOR UPDATE`, [ctx.org.id]))!
   const after: Row = Object.fromEntries(controlNames.map((n) => [n, input[n] ?? before[n]])), changed = controlNames.filter((n) => before[n] !== after[n])
   const opens = changed.filter((n) => after[n] !== n.endsWith('_paused'))
   if (opens.length && await openClosure(ctx)) fail('PRECONDITION', '组织正在注销，不能恢复或开启这些功能。要继续使用组织，请先用 cancel_org_closure 取消注销。')
+  if (opens.length && stopped) await refuseWhenStopped(ctx.tx)
   return { before, after, changed, opens }
 }
 const setOrgControls = defineOp<Switches, unknown>({
