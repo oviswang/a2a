@@ -59,7 +59,8 @@ test('search words are shown before confirming, stay with the version, are corre
   const guild = await w.session('lin', 'claude_code', 'guild'); assert.deepEqual(refs(await guild.call('search_assets', { query: '字幕打架' })), [])
   // Too many, too long, or no list at all: named as any other field that is wrong.
   const bad = async (search_words: unknown) => (await zhou.call('prepare_share', { ...input, details: { ...draft['details'], search_words } })).preview.not_ready
-  for (const x of [Array.from({ length: 13 }, (_, i) => `词语${i}`), ['长'.repeat(61)], 'text']) assert((await bad(x)).some((n: any) => n.field.startsWith('details.search_words')), JSON.stringify(x).slice(0, 30))
+  for (const x of [Array.from({ length: 13 }, (_, i) => `词语${i}`), ['长'.repeat(61)], '长'.repeat(61), { one: 'text' }]) assert((await bad(x)).some((n: any) => n.field.startsWith('details.search_words')), JSON.stringify(x).slice(0, 30))
+  assert.deepEqual((await zhou.call('prepare_share', { ...input, details: { ...draft['details'], search_words: 'one phrase' } })).preview.details.search_words, ['one phrase'], 'one text is a list of one, and shown as that')
   await rejects(zhou.call('prepare_share', { ...input, details: { ...draft['details'], search_words: ['-----BEGIN PRIVATE KEY-----'] } }), 'SENSITIVE_CONTENT')
   const id = (await mei.confirmed('request_export', { scope: 'all' })).export_id; await drainOutbox(w.env); assert.equal((await mei.call('export_status', { export_id: id })).status, 'ready')
   const { files } = verifyExport((await redeemDownload(w.env, 'user_mei', (await issueTicket(w.env, 'user_mei', id)).ticket)).body, 'studio')

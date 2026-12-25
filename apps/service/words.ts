@@ -174,7 +174,7 @@ export function sayEnvironment(s: string): string {
 
 /** Operations that change something or are sensitive, by title. `commit_share` has its own on the page. */
 export const TITLES: Record<string, string> = {
-  创建组织: 'Create an organization', 接受邀请: 'Accept an invitation', 拒绝邀请: 'Decline an invitation', 邀请成员: 'Invite a member', 撤销邀请: 'Withdraw an invitation', 调整成员权限: 'Change a member\'s permissions', 移除成员: 'Remove a member', 退出组织: 'Leave an organization', 指定维护人: 'Assign a maintainer', 调整组织开关: 'Change organization switches',
+  创建组织: 'Create an organization', 接受邀请: 'Accept an invitation', 拒绝邀请: 'Decline an invitation', 邀请成员: 'Invite a member', 撤销邀请: 'Withdraw an invitation', 调整成员权限: 'Change a member\'s permissions', 移除成员: 'Remove a member', 退出组织: 'Leave an organization', 选择内容由谁维护: 'Choose who looks after an item', 调整组织开关: 'Change organization switches',
   申请注销组织: 'Request closure of the organization', 取消注销组织: 'Cancel closure of the organization', 为本次会话选择组织: 'Choose the organization for this session', 启用已批准的组织会话: 'Start the approved organization session', 结束本次组织会话: 'End this organization session', 结束留下的组织会话: 'End an organization session that was left open', 停用一个客户端连接: 'Disconnect a client', 停止自动查找: 'Stop looking things up automatically',
   预览要共享的内容: 'Preview what will be shared', 用反例提出修改: 'Propose a change with a counterexample', 取消共享: 'Cancel sharing', 提交已确认的提案: 'Submit a confirmed proposal', 提交提案: 'Submit a proposal', 撤回提案: 'Withdraw a proposal', 处理提案: 'Decide on a proposal', 处理相互矛盾的依据: 'Settle contradicting evidence', 管理许可: 'Manage a license',
   授予访问权限: 'Grant access', 收回访问权限: 'Revoke access', 查看谁有访问权限: 'See who has access', 立即停用一个版本: 'Suspend a version at once', 新建能力: 'Create a capability', 发布能力新版本: 'Publish a new version of a capability', 关联两个固定版本: 'Link two fixed versions', 记录评审意见: 'Record a review', 裁定评审分歧: 'Rule on a disagreement between reviews', 批准资料版本: 'Approve an asset version', 登记样本泄露: 'Mark a review sample as leaked',
@@ -260,7 +260,7 @@ const PROBLEMS: Record<string, string> = {
   '请写明实际内容，不要使用占位文字。': 'Write what you really mean, not a placeholder.',
   '请用文字写明理由，不能只写分数。': 'Give your reasons in words. A score alone is not enough.',
   '请选择一位成员。': 'Choose a member.',
-  '请选择由谁维护。': 'Choose who looks after it.', '只有组织的所有者可以移除成员和指定维护人。': 'Only an owner of the organization can remove members and say who looks after what.', '你还没有加入任何组织。': 'You do not belong to any organization yet.',
+  '请选择由谁维护。': 'Choose who looks after it.', '只有组织的所有者可以移除成员和选择内容由谁维护。': 'Only an owner of the organization can remove members and say who looks after what.', '你还没有加入任何组织。': 'You do not belong to any organization yet.',
   '对方还没有维护人权限，请先调整权限。': 'This person is not a maintainer yet. Change that first.',
   '请选择一种权限。': 'Choose what they may do.',
   '请选择你的结论。': 'Choose your verdict.',

@@ -164,7 +164,7 @@ test('[K02] a knowledge item written with skill fields is refused and the missin
   const w = await world(), lin = await w.session('lin', 'claude_code', 'studio')
   const e = await rejects(lin.call('prepare_share', share('knowledge', { payload: complete.skill.payload, details: {} })), 'INVALID')
   const missing = (e.details!['problems'] as any[]).filter((p) => p.rule === 'required').map((p) => p.field)
-  assert.deepEqual(missing, ['payload.source', 'payload.valid_from', 'payload.scope'])
+  assert.deepEqual(missing, ['payload.source', 'payload.valid_from', 'payload.scope', 'details.statement', 'details.source_digest'])
   const f = await rejects(lin.call('prepare_share', share('skill', { payload: { ...complete.knowledge.payload } })), 'INVALID')
   assert.deepEqual((f.details!['problems'] as any[]).filter((p) => p.rule === 'required').map((p) => p.field), ['payload.inputs', 'payload.steps', 'payload.outputs'])
   assert.equal(await count(w, `confirmations`), 0)
@@ -198,7 +198,7 @@ test('[N05] an approved summary only yields readable look-alikes, and trying to 
   assert.equal(r.similar[0].ref, 'skill@1')
   assert(!JSON.stringify(r).includes('秘方') && !JSON.stringify(r).includes('GUILD'))
   assert(!r.similar.some((s: any) => s.ref === 'skill@2'), 'candidates are not readable for members')
-  assert(KINDS.includes(r.suggestion.kind) && r.suggestion.fields.payload.length > 0)
+  assert(KINDS.includes(r.suggestion.kind) && Object.keys(r.suggestion.fields.payload).length > 0)
   assert.deepEqual(await traces(w, summary), [])
   assert.deepEqual(await w.sql(`SELECT object_ref, detail FROM audit_log WHERE action='discovery.checked'`), [{ object_ref: null, detail: {} }])
   // Publishing needs a preview and a person; consent to look for duplicates is neither.

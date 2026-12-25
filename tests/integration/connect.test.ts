@@ -265,7 +265,7 @@ test('instructions fit the connection, are short, and hold nothing that a member
 test('the tools carry the same behaviour for clients that ignore instructions', () => {
   const says = (op: string, ...parts: RegExp[]) => { for (const p of parts) assert.match(allOps.find((o) => o.name === op)!.description, p, op) }
   says('suggest_assets', /^Call once at the start of a real piece of work, not for small talk/, /never conversation text/, /carry on without a word/, /not_matched[^]*leave the condition out/, /in one sentence which method of which organization/, /if it is refused or not answered, do not bring it up/, /Only if none fits, call once more: use the name in known_task_kinds/, /By yourself only while the person and the organization have automatic lookup on[^.]*\. Otherwise only when the person asks, with explicit:true/); says('search_assets', /never by yourself/); says('stop_automatic_lookup', /"Not this time" is no such wish/); says('get_version', /before you follow it/, /which method of which organization/, /Reading is not using: call report_use once, after it was really used/)
-  says('report_use', /really used for the work, never for reading/, /agreed to automatic lookup[^]*without asking; otherwise ask once first, in one sentence, and set explicit:true only after a yes/); says('prepare_share', /only after the person said yes to sending one piece of experience, which they saw/, /offer that once, at the end/, /show the person this exact text in the chat and ask whether to send it to the service for a preview; if they say no, call nothing/, /cancel_share if they say no/, /your word that the person agreed does not count/)
+  says('report_use', /really used for the work, never for reading/, /agreed to automatic lookup[^]*without asking; otherwise ask once first, in one sentence, and set explicit:true only after a yes/); says('prepare_share', /call it once with the kind alone: it names every field, gives an example and stores nothing/, /language and market from the work just done and do not ask/, /only after the person said yes to sending one piece of experience, which they saw/, /offer that once, at the end/, /show the person this exact text in the chat and ask whether to send it to the service for a preview; if they say no, call nothing/, /cancel_share if they say no/, /your word that the person agreed does not count/)
 })
 
 // ── Task categories ─────────────────────────────────────────────────────────────────────────
@@ -285,7 +285,7 @@ test('a category written another way still finds its methods, and an unknown one
   await filed('coded', ['pin_check', written, 'x'.repeat(41), '检查 对位', 'Loud-Mix']); await filed('closed', ['quiet_work'], 'restricted')
   const known = (await found('nothing_like_it')).known_task_kinds; for (const yes of ['pin_check', 'loud-mix']) assert.ok(known.includes(yes), yes); for (const k of known) assert.match(k, /^[a-z0-9][a-z0-9_.-]{0,39}$/); assert.ok(!known.includes('quiet_work'))
   assert.deepEqual(refs(await found('loud_mix')), ['coded@1']); assert.deepEqual(refs(await found('检查-对位')), ['coded@1'], 'what cannot be named can still be found')
-  await filed('many', Array.from({ length: 20 }, (_, n) => `kind_${n}`)); assert.equal((await found('nothing_like_it')).known_task_kinds.length, 20)
+  await filed('many', Array.from({ length: 70 }, (_, n) => `kind_${n}`)); assert.equal((await found('nothing_like_it')).known_task_kinds.length, 60)
 })
 
 test('a stop holds however the task is written, and does not need the method to be filed under that spelling', async () => {

@@ -107,7 +107,7 @@ test('an owner removes a member on a phone and hands on what they looked after; 
   const done = await press(web.mei, check, 'confirm'); assert.equal(done.status, 200); assert.match(main(done), /已移除/); assert.match(main(done), /这些内容现在没有维护人/); assert.match(main(done), /另有 1 项你看不到内容/); assert.doesNotMatch(main(done), /保密做法/)
   await rejects(ana.call('get_version', { ref: one }), 'ORG_NOT_SELECTED'); assert.equal((await bo.call('get_version', { ref: one })).ref, one)
   // The owner's notice counts what they can hand on, with the address.
-  const told = (await mei.call('search_assets', { query: '片头检查' })).attention; assert.equal(told.without_maintainer, 2); assert.match(told.message, /有 2 项内容没有维护人。可以在这里指定：\S+\/do\/people$/)
+  const told = (await mei.call('search_assets', { query: '片头检查' })).attention; assert.equal(told.without_maintainer, 2); assert.match(told.message, /有 2 项内容没有维护人。可以在这里选择由谁维护：\S+\/do\/people$/)
   assert.equal((await lin.call('search_assets', { query: '片头检查' })).attention?.without_maintainer, undefined)
   assert.equal((await press(web.mei, done, 'assign')).status, 422)
   const next = await press(web.mei, done, 'assign', { all: 'user_mei', [`to:asset:${id(two)}`]: 'user_bo' }); assert.match(main(next), /没有维护人/); assert.match(main(next), /bo/); assert.match(main(next), /mei/)
@@ -115,7 +115,7 @@ test('an owner removes a member on a phone and hands on what they looked after; 
   await w.sql(`UPDATE memberships SET permissions='{member}' WHERE org_id='studio' AND user_id='user_bo'`); assert.notEqual((await press(web.mei, next, 'confirm')).status, 200)
   assert.deepEqual((await w.sql(`SELECT DISTINCT maintainer_id FROM assets WHERE asset_id=ANY($1)`, [[id(one), id(two)]])).map((r) => r.maintainer_id), ['user_ana'], 'all of it or nothing')
   await w.sql(`UPDATE memberships SET permissions='{member,maintainer}' WHERE org_id='studio' AND user_id='user_bo'`)
-  const fresh = await press(web.mei, await web.mei.open('/do/people/studio'), 'assign', { all: 'user_mei', [`to:asset:${id(two)}`]: 'user_bo' }), end = await press(web.mei, fresh, 'confirm'); assert.equal(end.status, 200, main(end)); assert.match(main(end), /已指定/); assert.doesNotMatch(main(end), /id="needs"/)
+  const fresh = await press(web.mei, await web.mei.open('/do/people/studio'), 'assign', { all: 'user_mei', [`to:asset:${id(two)}`]: 'user_bo' }), end = await press(web.mei, fresh, 'confirm'); assert.equal(end.status, 200, main(end)); assert.match(main(end), /现在由新的维护人维护/); assert.doesNotMatch(main(end), /id="needs"/)
   assert.equal((await press(web.mei, fresh, 'confirm')).status, 200, 'a second tap gets the same answer')
   assert.deepEqual((await w.sql(`SELECT maintainer_id AS m FROM assets WHERE asset_id=ANY($1) ORDER BY 1`, [[id(one), id(two)]])).map((r) => r.m), ['user_bo', 'user_mei'])
   await approve(bo, mei, two)

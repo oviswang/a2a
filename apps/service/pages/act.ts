@@ -78,7 +78,7 @@ export function pieces({ send, field, csrf, whoami }: PageKit) {
   }
   const pausedNotice = (res: Response): Html => html`<p class="warn" role="alert">${inLang(res)(STOPPED, problem('UNAVAILABLE', STOPPED))}</p>`
   /** In place of what only another person may do. */
-  const alone = (res: Response, owner: boolean, place: Place): Html => { const t = inLang(res); return html`<p>${t('现在组织里还没有第二位维护人。', 'This organization has no second maintainer yet.')} ${owner ? html`</p><p><a class="button" href="/do/invite/${place.id}">${t('邀请或指定一位', 'Invite or appoint one')}</a>` : t('请所有者指定一位。', 'Ask an owner to appoint one.')}</p>` }
+  const alone = (res: Response, owner: boolean, place: Place): Html => { const t = inLang(res); return html`<p>${t('现在组织里还没有第二位维护人。', 'This organization has no second maintainer yet.')} ${owner ? html`</p><p><a class="button" href="/do/invite/${place.id}">${t('邀请一位，或把一位成员设为维护人', 'Invite one, or make a member one')}</a>` : t('请所有者邀请一位，或把一位成员设为维护人。', 'Ask an owner to invite one, or to make a member one.')}</p>` }
   const choose = (res: Response, me: WebSession, title: string, places: Place[], href: (id: string) => string): void => {
     const t = inLang(res)
     send(res, title, html`<p>${t('你在多个组织里都可以打开这一页。要打开哪一个？', 'You can open this page in several organizations. Which one?')}</p>${places.map((p) => go(href(p.id), p.name, ''))}${nav(res, me)}`)
@@ -126,7 +126,7 @@ export function actPages(env: Env, kit: PageKit): express.Router {
         ${!!o.own.length && html`<h3>${t('你提交的，等别人处理', 'Yours, waiting for somebody else')}</h3>${some(o.place, o.own, (x) => go(x.id ? `/do/proposal/${x.id}` : `/do/version/${x.ref}${at(o.place.id)}`, x.title, x.id ? t('等另一位维护人接受', 'waits for another maintainer to accept it') : t('等别人检查并批准', 'waits for others to check and approve it')))}${o.alone && alone(res, o.owner, o.place)}`}
         ${o.empty && html`<p>${t('这里还没有你可以使用的方法。', 'There is nothing here yet that you may use.')}</p>${firstMethod(langOf(res))}${o.owner && html`<p>${t('可以先放三条：一个常用方法、一个容易犯的错、一个看起来不对但其实允许的例子。', 'Start with three things: a method you use often, a usual mistake, and a case that looks wrong but is allowed.')}</p>`}
           <p class="note"><strong>${made(res, 'label')}</strong></p>${facts([[t('方法', 'Method'), made(res, 'title')], [t('步骤', 'Steps'), made(res, 'steps')], [t('容易犯的错', 'Usual mistake'), made(res, 'usual_mistake')], [t('例外', 'Exception'), made(res, 'exception')]])}`}
-        ${o.owner && !(o.alone && o.own.length) && html`<div class="actions"><a class="button plain" href="/do/invite/${o.place.id}">${t('邀请成员、指定维护人', 'Invite or appoint people')}</a> <a class="button plain" href="/do/people/${o.place.id}">${t('组织成员', 'Organization members')}</a></div>`}</section>`)}${nav(res, me, !!whole)}`)
+        ${o.owner && !(o.alone && o.own.length) && html`<div class="actions"><a class="button plain" href="/do/invite/${o.place.id}">${t('邀请成员、调整权限', 'Invite people, change permissions')}</a> <a class="button plain" href="/do/people/${o.place.id}">${t('组织成员', 'Organization members')}</a></div>`}</section>`)}${nav(res, me, !!whole)}`)
   }))
 
   // ── Inviting, and who may decide ──────────────────────────────────────────────────────────
@@ -145,11 +145,11 @@ export function actPages(env: Env, kit: PageKit): express.Router {
       ${more(t('英文版（English）', 'Chinese version (中文)'), html`<p class="copy" tabindex="0">${t(i.text.en, i.text.zh)}</p>`)}`
   }
   async function invitePage(res: Response, me: WebSession, org: string | undefined, tried?: Tried): Promise<void> {
-    const v = await viewInvite(env, me.userId, org), t = inLang(res), title = t('邀请成员、指定维护人', 'Invite or appoint people')
+    const v = await viewInvite(env, me.userId, org), t = inLang(res), title = t('邀请成员、调整权限', 'Invite people, change permissions')
     if ('choose' in v) return choose(res, me, title, v.choose, (id) => `/do/invite/${id}`)
     const was = (name: string, otherwise = '') => tried?.was(name) || otherwise, action = `/do/invite/${v.place.id}`, days = was('days', '3')
     send(res, title, html`${notice(res, tried)}<p>${t('组织：', 'Organization: ')}<strong>${v.place.name}</strong></p>
-      ${v.alone && html`<p>${t('组织里现在只有你能批准内容，而你不能批准自己提交的内容。请再邀请或指定一位维护人。', 'You are the only one here who can approve content, and nobody can approve their own. Invite or appoint one more maintainer.')}</p>`}
+      ${v.alone && html`<p>${t('组织里现在只有你能批准内容，而你不能批准自己提交的内容。请再邀请一位维护人，或把一位成员设为维护人。', 'You are the only one here who can approve content, and nobody can approve their own. Invite one more maintainer, or make a member one.')}</p>`}
       <h2>${t('邀请一个人', 'Invite a person')}</h2><form method="post" action="${action}">${csrf(me)}
         <label class="field">${t('对方的邮箱', 'Their email address')}<input type="email" name="email" maxlength="200" autocomplete="off" inputmode="email" required value="${was('email')}"><small>${t('对方要用这个邮箱登录，所以请先问清楚用哪一个。', 'They have to sign in with this address, so ask which one they use.')}</small></label>
         <fieldset><legend>${t('对方可以做什么', 'What they may do')}</legend>${levels(res, 'level', was('level', v.alone ? 'maintainer' : 'member'))}</fieldset>
@@ -157,7 +157,7 @@ export function actPages(env: Env, kit: PageKit): express.Router {
         <div class="actions"><button name="step" value="invite">${t('下一步：核对', 'Next: look it over')}</button></div></form>
       ${!!v.invitations.length && html`<h2>${t('还没有接受的邀请', 'Invitations not accepted yet')}</h2>${v.invitations.map((i) => html`${facts([[t('邀请对象', 'Person invited'), i.recipient], [t('权限', 'Permissions'), rights(res, i.permissions)], [t('有效期至', 'Valid until'), when(i.expires, langOf(res))]])}${more(t('要发给对方的文字', 'The text to send them'), toPassOn(res, i))}
         ${more(t('撤销这份邀请…', 'Withdraw this invitation…'), html`<form method="post" action="${action}">${csrf(me)}${once()}<input type="hidden" name="invitation" value="${i.id}"><p>${t('撤销后，对方不能再用它加入。', 'They can no longer join with it.')}</p><div class="actions"><button class="plain" name="step" value="revoke">${t('确定撤销', 'Yes, withdraw')}</button></div></form>`)}`)}`}
-      <h2 id="members">${t('指定维护人', 'Appoint a maintainer')}</h2>${v.members.length ? html`<form method="post" action="${action}">${csrf(me)}
+      <h2 id="members">${t('调整成员权限', 'Change a member\'s permissions')}</h2>${v.members.length ? html`<form method="post" action="${action}">${csrf(me)}
         <fieldset><legend>${t('选择一位成员', 'Choose a member')}</legend>${v.members.map((m) => option('member', m.id, m.alias, was('member'), `${t('现在：', 'Now: ')}${rights(res, m.permissions)}`))}</fieldset>${v.more && html`<p class="muted">${t('这里只列出前 100 位成员。', 'Only the first 100 members are listed here.')}</p>`}
         <fieldset><legend>${t('以后可以做什么', 'What they may do from now on')}</legend>${levels(res, 'new_level', was('new_level', 'maintainer'))}</fieldset>
         <div class="actions"><button name="step" value="member">${t('下一步：核对', 'Next: look it over')}</button></div></form>` : html`<p>${t('组织里还没有其他成员。请先在上面邀请一位，并选“维护人”。', 'There are no other members yet. Invite somebody above and choose “Maintainer”.')}</p>`}${nav(res, me)}`)

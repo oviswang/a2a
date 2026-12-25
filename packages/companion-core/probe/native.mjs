@@ -145,11 +145,20 @@ export async function native(client, program, { code = REPO, packs, patience = 1
       const [{ name }] = await p.sql(`SELECT payload->>'client_name' AS name FROM oauth_store WHERE model='Client' AND id=$1`, [connection.client_id]), seen = {}
       const token = await p.at.authorize({ user: 'mei', clientName: 'probe', singleOrg: ORG, autoLookup: true }), [mine] = await p.sql(`SELECT client_id FROM connections WHERE status='active' AND user_id='user_mei'`)
       const rpc = async (method, params = {}) => (await (await fetch(`${p.origin}/mcp`, { method: 'POST', headers: { authorization: `Bearer ${token.accessToken}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json()).result
+      const START = { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'probe', version: '0' } }
       for (const list of toolList === 'full' ? ['full'] : ['short', 'full']) {
         // Otherwise only the Companion gets the full list, and it is known by its name. So for this measurement the service takes the client for one.
         if (list === 'full' && toolList !== 'full') { await rename('A2A Companion'); await p.sql(`UPDATE oauth_store SET payload=jsonb_set(payload,'{client_name}','"A2A Companion"') WHERE model='Client' AND id=$1`, [mine.client_id]) }
-        const { instructions } = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'probe', version: '0' } }), { tools } = await rpc('tools/list')
+        const { instructions } = await rpc('initialize', START), { tools } = await rpc('tools/list')
         service[list] = { instructions, tools }
+        const off = {}
+        if (packs) {
+          // Without automatic lookup the service says something else, and marks no tool to be loaded at once. Read the same way, for whoever has it off.
+          await p.sql(`UPDATE connections SET auto_lookup_at=NULL WHERE status='active'`)
+          Object.assign(off, { instructions: (await rpc('initialize', START)).instructions, tools: (await rpc('tools/list')).tools })
+          for (const way of Object.keys(c.ways)) off[way] = (await talk([{ text: 'done' }], { way })).requests[0]
+          await p.sql(`UPDATE connections SET auto_lookup_at=now() WHERE status='active'`)
+        }
         for (const way of Object.keys(c.ways)) {
           const r = await talk([{ text: 'done' }], { way }), request = r.requests[0]
           seen[`${list}, ${way}`] = request ? given(client, request, service[list]) : { nothing: r.text.slice(-300) }
@@ -157,6 +166,7 @@ export async function native(client, program, { code = REPO, packs, patience = 1
           let catalogue
           if (seen[`${list}, ${way}`].tools_not_shown?.length && c.catalogue) { const parts = Array.from({ length: Math.ceil(service[list].tools.length / 5) }, (_, i) => c.catalogue(i * 5, i * 5 + 5)); catalogue = (await talk([...parts, { text: 'done' }], { way, ms: 180_000 })).results.flatMap((r) => { try { return JSON.parse(/\[\{[\s\S]*\}\]/.exec(r)[0]) } catch { return [] } }); seen[`${list}, ${way}`].found_by_searching = catalogue.length }
           if (request && packs) keepPack(packs, { client, version, list, way, commit: p.commit, request, catalogue, service: service[list] })
+          if (off[way]) keepPack(packs, { client, version, list, way, lookup: 'off', commit: p.commit, request: off[way], catalogue, service: off })
         }
       }
       await rename(name); await p.sql(`UPDATE connections SET status='revoked', revoked_at=now() WHERE user_id='user_mei'`)
@@ -211,10 +221,10 @@ export async function native(client, program, { code = REPO, packs, patience = 1
   } finally { await p.close(); for (let i = 0; i < 10; i++) { try { fs.rmSync(root, { recursive: true, force: true }) } catch { /* it is still writing */ } await sleep(200); if (i > 1 && !fs.existsSync(root)) break } }
 }
 /** One client's view of our service, in the form scripts/trigger-probe gives to a model. */
-function keepPack(folder, { client, version, list, way, commit, request, catalogue, service }) {
+function keepPack(folder, { client, version, list, way, lookup = 'on', commit, request, catalogue, service }) {
   const c = CLIENTS[client], cut = beginningIn(service.instructions, strings(request).join('\n')), tools = c.tools(request), names = given(client, request, service).tools_by_name_only, whole = new Map(service.tools.map((t) => [t.name, t]))
   fs.mkdirSync(folder, { recursive: true })
-  fs.writeFileSync(path.join(folder, `${client}-${list}-${way}.json`), JSON.stringify({ client, version, list, way, commit, instructions: service.instructions.slice(0, cut), tools: tools.filter((t) => !names.includes(t.name)).map(({ later: _, ...t }) => t), by_name_only: names.map((n) => ({ name: n, description: whole.get(n).description, input_schema: whole.get(n).inputSchema })), ...(catalogue ? { catalogue: catalogue.map((t) => ({ ...t, name: t.name.slice(10) })) } : {}) }, null, 1))
+  fs.writeFileSync(path.join(folder, `${client}-${list}-${way}${lookup === 'off' ? '-off' : ''}.json`), JSON.stringify({ client, version, list, way, lookup, commit, instructions: service.instructions.slice(0, cut), tools: tools.filter((t) => !names.includes(t.name)).map(({ later: _, ...t }) => t), by_name_only: names.map((n) => ({ name: n, description: whole.get(n).description, input_schema: whole.get(n).inputSchema })), ...(catalogue ? { catalogue: catalogue.map((t) => ({ ...t, name: t.name.slice(10) })) } : {}) }, null, 1))
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {

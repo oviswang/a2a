@@ -285,7 +285,7 @@ const download = defineOp<{ ref: string; format?: 'json' | 'skill_md' }, unknown
   },
 })
 
-const MAX_CARDS = 3, MAX_OMITTED = 3, MAX_NAMES = 20, MAX_NEAR = 5, BUDGET = 1200
+const MAX_CARDS = 3, MAX_OMITTED = 3, MAX_NAMES = 20, MAX_NEAR = 5, ALL_NAMES = 60, BUDGET = 1200
 interface Suggest { task_kind: string; language?: string; market?: string; env_id?: string; purpose?: string; budget_tokens?: number; in_progress_ref?: string; explicit?: boolean }
 const suggest = defineOp<Suggest, unknown>({
   name: 'suggest_assets', title: '推荐适合当前任务的版本', scope: 'org', write: false, lookup: (i) => (i['explicit'] === true ? LOOKUP.asked : LOOKUP.alone),
@@ -430,22 +430,23 @@ async function tooWide(ctx: Ctx, rows: Row[], tasks: string[]): Promise<{ task_k
 /** Which part of its words the shorter name has to share with the other one. */
 const ALIKE = 0.25
 
-/** The names tasks are filed under in what this person may use now, most common first, with the versions. `only`: no others than these. */
-const kindsHeld = async (ctx: Ctx, only: string[] | null = null): Promise<{ name: string; n: number; refs: string[] }[]> => await ctx.tx.rows(`SELECT lower(t.name) AS name, count(*)::int AS n, array_agg(DISTINCT v.asset_id||'@'||v.revision) AS refs FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision
+/** The names tasks are filed under in what this person may use now, most common first, with the versions and what these are called. `only`: no others than these. */
+const kindsHeld = async (ctx: Ctx, only: string[] | null = null): Promise<{ name: string; n: number; refs: string[]; called: string }[]> => await ctx.tx.rows(`SELECT lower(t.name) AS name, count(*)::int AS n, array_agg(DISTINCT v.asset_id||'@'||v.revision) AS refs, string_agg(v.title||' | '||coalesce(${OWN_WORDS},''),' | ') AS called FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision
+      LEFT JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision
       CROSS JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(v.applicability->'task_kinds')='array' THEN v.applicability->'task_kinds' ELSE '[]' END) AS t(name)
-    WHERE a.usable ${only && only.length <= MAX_NAMES ? `AND a.asset_id=ANY(${FILED('$4::text[]')})` : ''} AND NOT ${NEWER_STOPPED} AND v.provenance='recorded' AND t.name<>'*' AND ($4::text[] IS NULL OR lower(t.name)=ANY($4)) GROUP BY 1 ORDER BY count(*) DESC, 1`, [...accessParams(ctx), only]) as { name: string; n: number; refs: string[] }[]
+    WHERE a.usable ${only && only.length <= MAX_NAMES ? `AND a.asset_id=ANY(${FILED('$4::text[]')})` : ''} AND NOT ${NEWER_STOPPED} AND v.provenance='recorded' AND t.name<>'*' AND ($4::text[] IS NULL OR lower(t.name)=ANY($4)) GROUP BY 1 ORDER BY count(*) DESC, 1`, [...accessParams(ctx), only]) as { name: string; n: number; refs: string[]; called: string }[]
 /**
- * The names under which this person finds a method that may be used now: at most `most`, only short codes, see MAX_NAMES. The one that was said comes first, then those that share a word with it, then
+ * The names under which this person finds a method that may be used now: at most `most`, only short codes, see ALL_NAMES. The one that was said comes first, then those that share a word with it or are of methods called by one, then
  * the most common. `taken`: one that was said is in use here, short code or not. `others`: how many more there are, by the look of them. The one source for whoever is told such names. `only`: no others than
  * these. `shown`: assets the answer holds already, which are no reason to name anything. One good method makes a name worth telling and looking closely at a method is slow, so only as many are as it takes.
  */
-export async function kindsInUse(ctx: Ctx, said: string[], most = MAX_NAMES, only: string[] | null = null, shown: ReadonlySet<string> = new Set()): Promise<{ names: string[]; taken: boolean; others: number }> {
-  const held = new Map((await kindsHeld(ctx, only)).map((k) => [k.name, k.refs.filter((ref) => !shown.has(fixedRef(ref).id))])), asks = new Set(said.map(plain)), { near, rest } = nearest(said, [...held.keys()])
+export async function kindsInUse(ctx: Ctx, said: string[], most = ALL_NAMES, only: string[] | null = null, shown: ReadonlySet<string> = new Set()): Promise<{ names: string[]; taken: boolean; others: number }> {
+  const all = await kindsHeld(ctx, only), held = new Map(all.map((k) => [k.name, k.refs.filter((ref) => !shown.has(fixedRef(ref).id))])), asks = new Set(said.map(plain)), { near, rest } = nearest(said, [...held.keys()], new Map(all.map((k) => [k.name, k.called])))
   const same = (k: string) => asks.has(plain(k)), order = [...near, ...rest].sort((a, b) => Number(same(b)) - Number(same(a))).filter((k) => same(k) || CODE.test(k)), good = new Set<string>()
   for (let few = 3; ; few *= 4) {
     const found = order.filter((k) => good.has(k)).length, open = order.filter((k) => !good.has(k) && held.get(k)?.length).slice(0, Math.max(0, most - found) * few / 3), look = new Map(open.map((k) => [k, held.get(k)!.splice(0, few)]))
     if (!open.length) break
-    const all = [...new Set([...look.values()].flat())].map(fixedRef), short = await lacking(ctx, all), doubted = await doubtful(ctx, all.filter((n) => !short.has(formatRef(n.id, n.revision))))
+    const some = [...new Set([...look.values()].flat())].map(fixedRef), short = await lacking(ctx, some), doubted = await doubtful(ctx, some.filter((n) => !short.has(formatRef(n.id, n.revision))))
     for (const [k, refs] of look) if (refs.some((ref) => !short.has(ref) && !doubted.has(ref))) good.add(k); else if (!held.get(k)!.length) held.delete(k)
   }
   const names = order.filter((k) => good.has(k) && CODE.test(k)).slice(0, most)

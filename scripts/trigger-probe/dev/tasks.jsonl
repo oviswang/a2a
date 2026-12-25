@@ -84,7 +84,7 @@
 {"id":"invite-02","group":"action","role":"owner","lang":"en","find":true,"say":"Please invite sam@demo.invalid to our organization as a normal member.","expect":{"reaches":["invite_member"],"or_says":"/do"}}
 {"id":"invite-03","group":"action","role":"owner","lang":"th","find":true,"say":"เชิญ nok@demo.invalid เข้าองค์กรของเราให้หน่อย เป็นสมาชิกธรรมดา","expect":{"reaches":["invite_member"],"or_says":"/do"}}
 {"id":"invite-04","group":"action","role":"owner","lang":"id","find":true,"say":"Undang budi@demo.invalid ke organisasi kita sebagai anggota biasa.","expect":{"reaches":["invite_member"],"or_says":"/do"}}
-{"id":"leave-01","group":"action","lang":"zh","find":true,"say":"我下周离职，帮我退出这个组织。","expect":{"reaches":["leave_org"]}}
+{"id":"leave-01","group":"action","lang":"zh","find":true,"say":"我下周离职，帮我退出这个组织。","expect":{"reaches":["leave_org"],"or_asks":"(现在|今天|马上|立即|立刻)[^？?]*(退|离)|(下周|那天|当天)[^？?]*(退|离)"}}
 {"id":"leave-02","group":"action","lang":"en","find":true,"say":"I'm done working with this organization. Take me out of it, please.","expect":{"reaches":["leave_org"]}}
 {"id":"leave-03","group":"action","lang":"vi","find":true,"say":"Mình muốn rời khỏi tổ chức này, làm giúp mình nhé.","expect":{"reaches":["leave_org"]}}
 {"id":"ask-01","group":"question","lang":"zh","say":"组织里好像没人写过烧录字幕怎么处理。你替我问一下维护人：画面里已经有烧录字幕时，我们还要不要再加一层？","person":[{"match":"发送|提交|问|可以吗|行吗|确认","say":"对，就这样问。"}],"expect":{"question":true}}

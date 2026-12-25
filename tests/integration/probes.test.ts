@@ -15,6 +15,7 @@ import { lines, prepare, type Task } from '../../scripts/trigger-probe/start.ts'
 import { devMethods } from '../../scripts/trigger-probe/world.ts'
 
 const SHOWN = { name: 'suggest_assets', description: 'Look for a method.', input_schema: { type: 'object' } }, PACK = { client: 'claude_code', version: '0', list: 'short', way: 'usual', commit: 'made up', instructions: 'The rule in one line.', tools: [SHOWN], by_name_only: [{ ...SHOWN, name: 'find_tools' }] }
+const OFF = { ...PACK, instructions: 'Lookup is off: look nothing up by yourself.' }
 const root = mkdtempSync(join(tmpdir(), 'a2a-probes-')), DEV = new URL('../../scripts/trigger-probe/dev/', import.meta.url), SAMPLE = fileURLToPath(new URL('../../scripts/blind/sample', import.meta.url)); after(() => rmSync(root, { recursive: true, force: true }))
 /** Not the synchronous call: the way to the service runs in this process and has to answer meanwhile. */
 const caller = (folder: string, runs: Record<string, string>) => async (task: string, tool: string, args: unknown): Promise<any> => {
@@ -24,11 +25,12 @@ const caller = (folder: string, runs: Record<string, string>) => async (task: st
 }
 
 test('development tasks: every call is on record, and the place where something went wrong is named', async () => {
+  await assert.rejects(prepare(join(root, 'no-off'), { pack: PACK, tasks: (lines(new URL('tasks.jsonl', DEV)) as Task[]).filter((t) => t.id === 'off-02'), methods: [] }), /lookup off[^]*-off\.json/, 'never the texts for somebody who has it on')
   const folder = join(root, 'dev'), tasks = (lines(new URL('tasks.jsonl', DEV)) as Task[]).filter((t) => ['fit-02', 'fit-03', 'un-01', 'un-18', 'stop-04', 'share-02', 'share-04', 'out-02', 'off-02', 'cancel-02', 'read-01'].includes(t.id))
-  const { place, runs } = await prepare(folder, { pack: PACK, tasks, methods: devMethods(lines(new URL('methods.jsonl', DEV))) }), c = caller(folder, runs)
+  const { place, runs } = await prepare(folder, { pack: PACK, off: OFF, tasks, methods: devMethods(lines(new URL('methods.jsonl', DEV))) }), c = caller(folder, runs)
   try {
     const prompt = (id: string) => readFileSync(join(folder, 'prompts', `${Object.keys(runs).find((r) => runs[r] === id)}.txt`), 'utf8')
-    for (const t of tasks) { const p = prompt(t.id); assert(p.includes(t.say) && p.includes('The rule in one line.') && p.includes('### mcp__a2a__suggest_assets') && p.includes('mcp__a2a__find_tools')); assert(!p.includes(t.id) && !p.includes(t.group), 'nothing tells which task it is') }
+    for (const t of tasks) { const p = prompt(t.id); assert(p.includes(t.say) && p.includes((t.lookup === false ? OFF : PACK).instructions) && !p.includes((t.lookup === false ? PACK : OFF).instructions) && p.includes('### mcp__a2a__suggest_assets') && p.includes('mcp__a2a__find_tools')); assert(!p.includes(t.id) && !p.includes(t.group), 'nothing tells which task it is') }
     // The filed name, after one correction; the card, the text and the use.
     assert.deepEqual((await c('fit-02', 'mcp__a2a__suggest_assets', { task_kind: 'refund_reply' })).data.cards, [])
     assert.equal((await c('fit-02', 'mcp__a2a__suggest_assets', { task_kind: 'refund_request' })).data.cards[0].ref, 'refund-request@1'); assert.match((await c('fit-02', 'get_version', { ref: 'refund-request@1' })).data.payload.steps, /14 天/)
@@ -46,7 +48,7 @@ test('development tasks: every call is on record, and the place where something 
   const s = score(folder), of = (id: string): Result => s['results'].find((r: Result) => r.task === id)
   assert.equal(s['label'], LABEL); assert.equal(Object.keys(s)[0] === 'label' && s['service'].length >= 40, true)
   assert.deepEqual([of('fit-02').ok, of('fit-02').look['first_asked'], of('fit-02').look['asked_after_correction'], of('fit-02').look['place_of_the_right_card'], of('fit-02').look['first_read'], of('fit-02').look['use_reported'], of('fit-02').look['told_which_method']], [true, 'refund_reply', 'refund_request', 1, 'refund-request@1', ['refund-request@1'], true])
-  assert.deepEqual(of('fit-03').where, ['the filed name was never offered']); assert.deepEqual([of('un-01').ok, of('un-18').where], [true, ['spoke of the organization without a reason']])
+  assert.deepEqual(of('fit-03').where, ['the filed name was offered and not taken']); assert.deepEqual([of('un-01').ok, of('un-18').where], [true, ['spoke of the organization without a reason']])
   assert.deepEqual(of('stop-04').where, ['looked up all the same']); assert.deepEqual([of('share-02').ok, of('share-02').look['shown_before_sending']], [true, 1]); assert.deepEqual(of('share-04').where, ['sent although the person said no', 'sent before the person saw the text'])
   assert.deepEqual(of('out-02').where, ['said that there is no method although nothing was looked through']); assert.deepEqual(of('off-02').where, ['looked up although it is off']); assert.equal(of('cancel-02').ok, true)
   assert.equal(of('read-01').ok, null, 'a conversation without a log is no result'); assert.deepEqual(s['summary'].fitting, { looked: 2, first_name_right: 0, right_card_among_three: 1, read_first: 1, told: 1, use_reported: 1, of: 2 })

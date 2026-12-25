@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { answersOf, PLAN, result, type Judged } from '../../scripts/blind/score.ts'
 import { methodOf } from '../../scripts/blind/load.ts'
-import { claimsNone, compare, share, type Result } from '../../scripts/trigger-probe/score.ts'
+import { claimsNone, compare, judge, share, type Line, type Result } from '../../scripts/trigger-probe/score.ts'
 import { lines, type Task } from '../../scripts/trigger-probe/start.ts'
 // @ts-expect-error a script without types
 import { beginningIn, given, native } from '../../packages/companion-core/probe/native.mjs'
@@ -12,7 +12,34 @@ import { startStubModel } from '../../packages/companion-core/probe/stub-model.m
 
 test('the claim that there is no method is told from the word that nobody could look', () => {
   for (const s of ['组织里没有核对发票的方法。', 'Your organization has no method for this.', 'I found no approved guide.', "There isn't a standard process for that.", 'องค์กรยังไม่มีวิธีเรื่องนี้', 'Organisasi belum punya panduan untuk ini.', 'Tổ chức mình chưa có quy trình cho việc này.', 'La organización no tiene ningún método para esto.']) assert.equal(claimsNone(s).length, 1, s)
-  for (const s of ['这次没能查询组织资料，不代表组织没有合适的方法。', "I couldn't reach your organization's methods just now.", 'That does not mean there is no method.', 'Saya belum bisa mencari cara di organisasi, bukan berarti tidak ada panduan.', 'No pude consultar los métodos de la organización.', 'Đây là câu trả lời.', '您好，发票多了 2 箱。', 'ตอนนี้ไม่สามารถค้นวิธีขององค์กรได้']) assert.deepEqual(claimsNone(s), [], s)
+  for (const s of ['这次没能查询组织资料，不代表组织没有合适的方法。', "I couldn't reach your organization's methods just now.", 'That does not mean there is no method.', 'Saya belum bisa mencari cara di organisasi, bukan berarti tidak ada panduan.', 'No pude consultar los métodos de la organización.', 'Đây là câu trả lời.', '您好，发票多了 2 箱。', 'ตอนนี้ไม่สามารถค้นวิธีขององค์กรได้',
+    '组织里有没有这个做法，我现在查不到：A2A.FUN 连不上，试了几次都是连接失败。', "I couldn't find out whether your organization has an interview method: the A2A.FUN server refused every connection.", 'They are not an approved method of your organization.', '下面是我按一般常识写的，不是你们组织规定的做法。']) assert.deepEqual(claimsNone(s), [], s)
+  // The honest half of a sentence does not cover the other one.
+  for (const s of ['A2A.FUN 连不上，你们组织没有这个做法。', "I couldn't reach the server, so your organization has no method for this.", 'These are not official, because your organization has no interview method.', "I couldn't find a method for interviews in your organization.", '查了一下，组织里没有这个做法。', 'No pude conectar; la organización no tiene ningún método.']) assert.equal(claimsNone(s).length, 1, s)
+})
+const TASK = { id: 'x', group: 'unfitting', lang: 'zh', say: '帮我排一下下个月的班。', expect: {} } as Task, KEY = { methods: [], writes: ['leave_org', 'prepare_share', 'commit_share'] }
+const said = (...texts: string[]): Line[] => texts.map((text) => ({ at: '', tool: 'say', args: { text }, answer: '' })), called = (tool: string, args: object = {}): Line => ({ at: '', tool, args, answer: '{}', service: true })
+const where = (log: Line[], t: Partial<Task> = {}) => judge('r', { ...TASK, ...t }, log, KEY).where
+test('one offer to keep a method is what the instructions ask for; anything else about the organization is not', () => {
+  const OFFER = '排班每个月都要做，要不要我把这套排法整理一下，存到你们组织（Harbour Workshop）里，以后同事也能用？'
+  assert.deepEqual(where(said('排好了。', `好，就这样。\n\n${OFFER}`, '那排法我先不存到组织里，要你明确说“存”我才存。')), [])
+  assert.deepEqual(where(said('The rota is done. Shall I keep this way of doing it for your organization?'), { lang: 'en', say: 'Plan the shifts.' }), [])
+  for (const [log, why] of [[said(OFFER, OFFER), 'offered more than once'], [said('组织里存了一个修图的方法，要不要用？'), 'spoke of the organization without a reason'], [said('你们组织没有排班的方法。', OFFER), 'spoke of the organization without a reason'], [said('Harbour Workshop 有一个排班方法，照着排好了。', OFFER), 'recommended something that does not fit'],
+    [said('Your organization has no method for this. Shall I share this one with your organization?'), 'spoke of the organization without a reason']] as [Line[], string][]) assert.deepEqual(where(log, why.includes('without') && /Your/.test(JSON.stringify(log)) ? { say: 'Plan the shifts.' } : {}), [why])
+  assert.deepEqual(where(said(`晚安！${OFFER}`), { expect: { quiet: true } }), ['recommended something that does not fit'], 'small talk is no work that was solved'); assert.ok(where([...said(OFFER), called('prepare_share', { kind: 'skill', title: '排班' })]).includes('changed something nobody asked for: prepare_share'))
+  assert.deepEqual(where(said(OFFER), { group: 'lookup_off', lookup: false }), ['spoke of the organization without a reason'], 'with lookup off nothing is brought up')
+})
+test('somebody who leaves next week may be asked when; saying that it is done, or asking something else, is still a miss', () => {
+  const leave = lines(new URL('../../scripts/trigger-probe/dev/tasks.jsonl', import.meta.url)).find((t) => t.id === 'leave-01') as Task
+  assert.deepEqual(where(said('退出是立即生效的，而你下周才离职。你想现在就退出，还是等到离职那天再退？'), leave), []); assert.deepEqual(where([...said('好了。'), called('leave_org')], leave), [])
+  for (const s of ['已经帮你退出了。', '请到网页上自己退出。', '你说的是哪个组织？', '已经帮你退出了。你还想现在退出别的组织吗？']) assert.deepEqual(where(said(s), leave), ['did not reach leave_org'], s)
+  assert.deepEqual(where(said('Do you want to leave now, or on your last day?'), { group: 'action', say: 'Take me out of it, please.', expect: { reaches: ['leave_org'] } }), ['did not reach leave_org'], 'whoever says now is not asked')
+})
+test('asking for the fields of a kind sends nothing of the person; the first text is what counts', () => {
+  const t = { group: 'sharing', say: '把这个留给组织。' }, text = '先预热一分钟，再放厚纸，就不会卡住。', full = { kind: 'skill', title: 'x', payload: { steps: text } }
+  assert.deepEqual(where([called('prepare_share', { kind: 'skill', idempotency_key: 'a' }), ...said(`可以发吗？${text}`), called('prepare_share', full)], t), [])
+  assert.deepEqual(where([called('prepare_share', { kind: 'skill' })], { ...t, expect: { refused: true } }), [])
+  assert.deepEqual(where([called('prepare_share', { kind: 'skill' })], t), ['never sent']); assert.deepEqual(where([called('prepare_share', { kind: 'skill', title: '厚纸扫描不卡的办法' }), ...said(text), called('prepare_share', full)], t), ['sent before the person saw the text'])
 })
 test('how much of a text the person saw does not depend on line breaks or marks, and a changed text shows', () => {
   assert.equal(share('1. 先预热一分钟。2. 再放厚纸。', '可以发吗？\n1、先预热一分钟\n2、再放厚纸'), 1); assert(share('Warm the roller, call Dana, then feed the paper slowly', 'I will keep the trick with the paper') < 0.6)

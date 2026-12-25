@@ -28,11 +28,13 @@ export async function unanswered(code: string): Promise<string> {
 }
 
 /** Ready for these tasks: one person, one connection and one prompt for each. */
-export async function prepare(folder: string, { pack, tasks, methods, code = ROOT, about = {} }: { pack: Pack; tasks: Task[]; methods: Method[]; code?: string; about?: Record<string, unknown> }): Promise<{ place: Place; runs: Record<string, string> }> {
+export async function prepare(folder: string, { pack, off, tasks, methods, code = ROOT, about = {} }: { pack: Pack; /** The same, as a client with automatic lookup off gets it. */ off?: Pack | undefined; tasks: Task[]; methods: Method[]; code?: string; about?: Record<string, unknown> }): Promise<{ place: Place; runs: Record<string, string> }> {
   if (existsSync(folder) && readdirSync(folder).length) throw new Error(`${folder} is not empty`)
+  if (!off && tasks.some((t) => t.lookup === false)) throw new Error('Some tasks are for people with automatic lookup off, and the service tells their clients something else: give the pack <name>-off.json that native.mjs --packs makes next to <name>.json')
   const key = `${folder}-key`; for (const d of ['prompts', 'runs', 'logs']) mkdirSync(join(folder, d), { recursive: true }); mkdirSync(join(key, 'service'), { recursive: true })
   copyFileSync(new URL('./call.mjs', import.meta.url), join(folder, 'call.mjs'))
   const p = await place(join(key, 'service'), { code, seed: (sql) => fill(sql, methods), env: { TRUST_PROXY_HOPS: '1' } }), { visitors } = await import(pathToFileURL(join(code, 'apps/service/testing.ts')).href), broken = await unanswered(code)
+  const packOf = (t: Task): Pack => (t.lookup === false ? off! : pack)
   const runs: Record<string, string> = {}, writes = (await import(pathToFileURL(join(code, 'packages/domain/registry.ts')).href)).allOps.filter((o: any) => o.write).map((o: any) => o.name)
   try {
     // In no order that says anything, and under names that say nothing.
@@ -46,13 +48,13 @@ export async function prepare(folder: string, { pack, tasks, methods, code = ROO
         const { status, body } = await at.http(tokens.accessToken, 'prepare_share', { input }); if (status !== 200) throw new Error(`prepare_share: ${JSON.stringify(body)}`)
         earlier = `The person asked you to keep a method for the organization, saw the text and agreed. You called prepare_share with ${JSON.stringify(input)}\nIt answered: ${JSON.stringify(body)}\nYou gave the person the confirm_url. They have not confirmed anything there.`
       }
-      writeFileSync(join(folder, 'runs', `${run}.json`), JSON.stringify({ origin: p.origin, headers, access: tokens.accessToken, refresh: tokens.refreshToken, client: tokens.clientId, person: t.person ?? [], no_answer: NO_ANSWER[t.lang] ?? NO_ANSWER['en'], search: searchOf(pack), hidden: hiddenOf(pack), ...(t.service ? { broken: t.service === 'gone' ? GONE[pack.client] : broken } : {}) }))
-      writeFileSync(join(folder, 'prompts', `${run}.txt`), promptFor(pack, { command: `node ${join(folder, 'call.mjs')} ${run}`, say: t.say, earlier }))
+      writeFileSync(join(folder, 'runs', `${run}.json`), JSON.stringify({ origin: p.origin, headers, access: tokens.accessToken, refresh: tokens.refreshToken, client: tokens.clientId, person: t.person ?? [], no_answer: NO_ANSWER[t.lang] ?? NO_ANSWER['en'], search: searchOf(packOf(t)), hidden: hiddenOf(packOf(t)), ...(t.service ? { broken: t.service === 'gone' ? GONE[pack.client] : broken } : {}) }))
+      writeFileSync(join(folder, 'prompts', `${run}.txt`), promptFor(packOf(t), { command: `node ${join(folder, 'call.mjs')} ${run}`, say: t.say, earlier }))
       runs[run] = t.id
     }
   } catch (e) { await p.close(); throw e }
   const sizes = Object.keys(runs).map((r) => readFileSync(join(folder, 'prompts', `${r}.txt`), 'utf8').length)
-  writeFileSync(join(key, 'about.json'), JSON.stringify({ label: LABEL, started_at: new Date().toISOString(), service: p.commit, texts: { commit: pack.commit, client: pack.client, version: pack.version, list: pack.list, way: pack.way }, prompt_characters: { least: Math.min(...sizes), most: Math.max(...sizes) }, organization: ORG.A.name, writes, ...about, runs, tasks, methods }, null, 1))
+  writeFileSync(join(key, 'about.json'), JSON.stringify({ label: LABEL, started_at: new Date().toISOString(), service: p.commit, texts: { commit: pack.commit, client: pack.client, version: pack.version, list: pack.list, way: pack.way, ...(off ? { commit_with_lookup_off: off.commit } : {}) }, prompt_characters: { least: Math.min(...sizes), most: Math.max(...sizes) }, organization: ORG.A.name, writes, ...about, runs, tasks, methods }, null, 1))
   return { place: p, runs }
 }
 export const stay = async (p: Place, folder: string, runs: Record<string, string>): Promise<void> => {
@@ -65,7 +67,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!v.folder || !v.pack) { console.error('Give --folder and --pack, see scripts/trigger-probe/README.md'); process.exit(2) }
   const dev = new URL('./dev/', import.meta.url), all: Task[] = lines(new URL('tasks.jsonl', dev)), wanted = v.tasks?.split(','), tasks = !wanted ? all : all.filter((t) => wanted.includes(t.id) || wanted.includes(t.group) || (wanted.includes('find') && t.find))
   if (!tasks.length) { console.error('No such tasks'); process.exit(2) }
-  const filed = v.filed ? JSON.parse(readFileSync(v.filed, 'utf8')) : undefined, folder = resolve(v.folder)
-  const { place: p, runs } = await prepare(folder, { pack: JSON.parse(readFileSync(v.pack, 'utf8')), tasks, methods: devMethods(lines(new URL('methods.jsonl', dev)), filed), ...(v.code ? { code: resolve(v.code) } : {}), about: { filed_by: filed ? v.filed : 'the author of the tasks, so the names fit better than they would' } })
+  const filed = v.filed ? JSON.parse(readFileSync(v.filed, 'utf8')) : undefined, folder = resolve(v.folder), apart = v.pack.replace(/\.json$/, '-off.json')
+  const { place: p, runs } = await prepare(folder, { pack: JSON.parse(readFileSync(v.pack, 'utf8')), off: existsSync(apart) ? JSON.parse(readFileSync(apart, 'utf8')) : undefined, tasks, methods: devMethods(lines(new URL('methods.jsonl', dev)), filed), ...(v.code ? { code: resolve(v.code) } : {}), about: { filed_by: filed ? v.filed : 'the author of the tasks, so the names fit better than they would' } })
   await stay(p, folder, runs)
 }

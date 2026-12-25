@@ -400,4 +400,7 @@ test('what is said about a use leaves under the permission for feedback, not und
   const tool = { _meta: { 'a2a/write': true }, inputSchema: { properties: { basis: { type: 'string' } } } }
   for (const name of ['report_use', 'give_feedback', 'record_checkpoint', 'record_follow_up']) assert.deepEqual(needs(name, tool, { basis: '逐帧对比一致' }), { permission: 'feedback_return', show: true }, name)
   assert.equal(needs('prepare_share', tool, { basis: 'x' }).permission, 'personal_submission')
+  // The kind alone is one word out of ten and nobody's text: to learn the fields of a kind needs no question.
+  const share = { ...tool, inputSchema: { properties: { kind: { enum: ['skill', 'failure'] }, title: { type: 'string' } } } }
+  assert.deepEqual([needs('prepare_share', share, { kind: 'skill' }), needs('prepare_share', share, { kind: 'skill', title: 'x' }).show, needs('prepare_share', share, { kind: 'my text' }).show], [{ permission: null, show: false }, true, true])
 })

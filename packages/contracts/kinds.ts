@@ -28,8 +28,8 @@ const list = (items: object, minItems = 1) => ({ type: 'array', items, minItems,
 const obj = (properties: Obj, required: string[] = Object.keys(properties)) => ({ type: 'object', properties, required, additionalProperties: false })
 
 const DETAILS: Record<Kind, ReturnType<typeof obj>> = {
-  knowledge: obj({ statement: text, source_digest: { type: 'string', pattern: '^[0-9a-f]{64}$' }, valid_until: instant }, ['statement', 'source_digest']),
-  skill: obj({ goal: says(text, 'What the person wants to have at the end.'), capability_ref: short, template_rev: short, input_schema: { type: 'object' }, output_schema: { type: 'object' } }, ['template_rev', 'input_schema', 'output_schema']),
+  knowledge: obj({ statement: says(text, 'The fact itself.'), source_digest: { type: 'string', pattern: '^[0-9a-f]{64}$', description: 'SHA-256 of the source, 64 small hex digits.' }, valid_until: instant }, ['statement', 'source_digest']),
+  skill: obj({ goal: says(text, 'What the person wants to have at the end.'), capability_ref: says(short, 'Only if it belongs to a capability here: one fixed version of that.'), template_rev: says(short, 'Leave it out for something new: it is filled in.'), input_schema: { type: 'object', description: 'JSON Schema of what goes in: {"type":"string"} for plain text or a file.' }, output_schema: { type: 'object', description: 'JSON Schema of what comes out, the same way.' } }, ['template_rev', 'input_schema', 'output_schema']),
   workflow: obj({
     ordered_steps: list(obj({ id: short, action: text, confirm: text, by: short, reveal_after: says(short, 'Id of an earlier required check. Until that check is recorded for a use, members read only that this step comes later; maintainers and reviewers always see it. The other fields, such as the sequence, are shown in full, so do not repeat it there.') }, ['id', 'action'])),   // `confirm`: what a person (`by`) must check before this step
     required_checks: list(short),                                                                       // ids of the steps that may not start without it
@@ -51,11 +51,62 @@ for (const d of Object.values(DETAILS)) (d.properties as Obj)['search_words'] = 
 const payloadSchema = (k: Kind): ReturnType<typeof obj> => (assetSchema.oneOf.find((b) => b.properties.kind.const === k)!.properties.payload) as unknown as ReturnType<typeof obj>
 const compiled = Object.fromEntries(KINDS.map((k) => [k, { payload: ajv.compile(payloadSchema(k)), details: ajv.compile(DETAILS[k]) }])) as Record<Kind, { payload: ValidateFunction; details: ValidateFunction }>
 
-/** Field names for one kind, so an agent can fill in what is missing. */
+/** What belongs into each field of the payload. All of them are texts. */
+const MEANS: Record<Kind, Record<string, string>> = {
+  knowledge: { source: 'What it rests on: a document with its version, or a fixed version here.', valid_from: 'Since when it holds, with a time zone.', scope: 'What it holds for, and what not.' },
+  skill: { inputs: 'What one starts with.', steps: 'What to do, in order, with its limits and exceptions, and how often it was tried.', outputs: 'What one has at the end.' },
+  workflow: { sequence: 'The order of the steps, in words.', human_gate: 'What a person has to check before it goes on, and who.', recovery: 'What to go back to when something is wrong.' },
+  judgment: { rubric: 'The rule to judge by.', pass_example: 'Something that passes.', fail_example: 'Something that does not pass.' },
+  success: { context: 'The one case in which it worked.', method_ref: 'The method that was used, a fixed version here.', evidence: 'What shows that it worked.' },
+  failure: { repro: 'How to make it happen again.', expected: 'What should have happened.', observed: 'What happened instead.' },
+  decision: { choice: 'What was decided.', alternative: 'What was not chosen.', revisit: 'When to look at it again.' },
+  outcome: { batch: 'The id of the batch.', metric: 'What was measured.', source: 'Where the numbers come from.' },
+  resource: { resource_ref: 'Which resource, without a key or a person in it.', allowed_use: 'What it may be used for.', expires_at: 'Until when, with a time zone.' },
+  learning: { problem_ref: 'The failure or issue it is about, a fixed version.', verification: 'How it was or will be checked.', rollback_ref: 'The version to go back to.' },
+}
+/** One complete share of each kind, made up. Versions it names have to be real ones. */
+const HOLDS = { task_kinds: ['paper_scanning'], languages: ['*'], markets: ['*'] }, WHEN = '2026-12-01T08:00:00+08:00', PLAIN_TEXT = { type: 'string' }
+const WRITTEN: Record<Kind, { title: string; payload: Obj; details: Obj; applicability?: Applicability }> = {
+  knowledge: { title: 'Thickest paper the scanner takes', payload: { source: 'Scanner manual, edition 3', valid_from: WHEN, scope: 'The scanner in the office only' }, details: { statement: 'It takes paper of up to 120 g.', source_digest: '0123456789abcdef'.repeat(4) } },
+  skill: { title: 'Scanning thick paper without a jam', payload: { inputs: 'Thick paper and the scanner', steps: '1. Warm the roller with an empty run.\n2. Feed the sheets one by one.\nNot for torn paper. Tried twice.', outputs: 'One file with all pages' }, details: { goal: 'No sheet gets stuck', input_schema: PLAIN_TEXT, output_schema: PLAIN_TEXT, template_rev: '1', search_words: ['paper jam', 'scanner stuck'] } },
+  workflow: { title: 'Scanning a contract', payload: { sequence: 'Scan, check, file', human_gate: 'Somebody of the office checks that every page is readable', recovery: 'Scan the missing pages again' }, details: { ordered_steps: [{ id: 'scan', action: 'Scan all pages' }, { id: 'file', action: 'File the scan', confirm: 'Every page is readable', by: 'office' }], required_checks: ['file'], resume_point: 'scan' } },
+  judgment: { title: 'When a scan is good enough', payload: { rubric: 'The smallest print can be read', pass_example: 'The footnotes are clear', fail_example: 'The footnotes are blurred' }, details: { rubric_rev: 'v1', reasons: ['Contracts are read by their footnotes'], pass_ref: 'success@1', fail_ref: 'failure@1' } },
+  success: { title: 'Forty contracts scanned in one go', payload: { context: 'Forty contracts on thick paper', method_ref: 'skill@1', evidence: 'All pages were accepted' }, details: { environment_ref: 'env-1', result_ref: 'review-1', limits: ['Only with this scanner'] }, applicability: { ...HOLDS, languages: ['en'], markets: ['sg'] } },
+  failure: { title: 'The scanner skips the last page', payload: { repro: 'Scan eleven sheets at once', expected: 'Eleven pages', observed: 'Ten pages' }, details: { expected: 'Eleven pages', observed: 'Ten pages', severity: 'normal' } },
+  decision: { title: 'Scan by hand', payload: { choice: 'Feed by hand', alternative: 'Buy a feeder', revisit: 'When there are more than 100 sheets a week' }, details: { options: ['Feed by hand', 'Buy a feeder'], rationale: 'There are too few sheets', evidence_refs: [], assumptions: ['About 20 sheets a week'], owner: 'office', review_trigger: { when: 'More than 100 sheets a week' } } },
+  outcome: { title: 'Scans accepted in one week', payload: { batch: 'week-49', metric: 'accepted_scans', source: 'ledger' }, details: { batch_ref: 'ledger/week-49', definition_rev: 'v1', method_ref: 'skill@1', window: { from: WHEN, to: '2026-12-08T08:00:00+08:00' }, unit: 'pages' } },
+  resource: { title: 'Sample pages', payload: { resource_ref: 'sample-pages-1', allowed_use: 'Trying the scanner', expires_at: '2027-12-01T08:00:00+08:00' }, details: { rights_ref: 'office-rights-1', allowed_uses: ['internal_review'], custodian: 'office', valid_until: '2027-11-01T08:00:00+08:00' } },
+  learning: { title: 'Fewer jams with thick paper', payload: { problem_ref: 'failure@1', verification: 'Twenty sheets will be scanned', rollback_ref: 'skill@1' }, details: { issue_ref: 'failure@1', baseline_ref: 'skill@1', proposal_ref: 'skill@2', evidence_refs: [], rollback_ref: 'skill@1' } },
+}
+export const example = (k: Kind) => ({ audience: 'org' as const, applicability: HOLDS, ...WRITTEN[k] })
+
+/** What one share of this kind consists of, so that an agent writes all of it at once. */
 export const fieldGuide = (k: Kind) => ({
-  payload: Object.keys(payloadSchema(k).properties),
-  details: Object.fromEntries(Object.entries(DETAILS[k].properties).map(([n, s]) => [n, { required: DETAILS[k].required.includes(n), schema: s }])),
+  payload: MEANS[k],
+  details: Object.fromEntries(Object.entries(DETAILS[k].properties).map(([n, s]) => [n, { required: DETAILS[k].required.includes(n), schema: n === 'search_words' ? { ...s, items: PLAIN_TEXT } : s }])),
+  applicability: { task_kinds: 'Short codes such as subtitle_check for the kind of work: the one in use here if there is one.',
+    languages: `Codes such as zh or en: the language of the work this comes from${k === 'success' ? '' : ', or "*" if the language makes no difference'}. Do not ask.`, markets: `Codes such as sg: the market that work was for${k === 'success' ? '' : ', or "*" if the market makes no difference'}. Do not ask.` },
 })
+
+/**
+ * The same content in the form its fields have, where that loses nothing: a list where one text belongs is written line by line, one text where a list
+ * of texts belongs becomes a list of one, and a field that only the other part has goes there. Anything else stays as it is, to be refused by its name.
+ */
+export function settle(kind: Kind, payload: Obj, details: Obj): { payload: Obj; details: Obj } {
+  const given = { payload, details }, known = { payload: payloadSchema(kind).properties, details: DETAILS[kind].properties } as Record<keyof typeof given, Obj>, out: Record<keyof typeof given, [string, unknown][]> = { payload: [], details: [] }
+  const form = (k: string, s: Obj | undefined, v: unknown): unknown => {
+    if (s?.['type'] === 'array' && s['items']['type'] === 'string' && typeof v === 'string') return [v]
+    if (s?.['type'] !== 'string') return v
+    if (typeof v === 'number') return String(v)
+    if (!Array.isArray(v) || !v.length || !v.every((x) => typeof x === 'string') || v.length > 1 && /_(?:ref|rev|at|from|until|digest)$/.test(k)) return v
+    return v.length > 1 && ['steps', 'sequence'].includes(k) && !v.some((x) => /^\s*(?:\d+\s*[.)、:：]|[-*•])/.test(x)) ? v.map((x, n) => `${n + 1}. ${x}`).join('\n') : v.join('\n')
+  }
+  for (const [part, other] of [['payload', 'details'], ['details', 'payload']] as const) for (const [k, v] of Object.entries(given[part])) {
+    const at = !Object.hasOwn(known[part], k) && Object.hasOwn(known[other], k) && !Object.hasOwn(given[other], k) ? other : part
+    out[at].push([k, form(k, Object.hasOwn(known[at], k) ? known[at][k] : undefined, v)])
+  }
+  return { payload: Object.fromEntries(out.payload), details: Object.fromEntries(out.details) }
+}
 
 /** Fields that must name one fixed version of an asset or capability in this org. */
 const VERSION_REFS: Partial<Record<Kind, string[]>> = {

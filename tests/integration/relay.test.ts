@@ -113,7 +113,7 @@ test('SYNTHETIC A is gone, his other organization is not, and C, who never met h
   assert.equal((await page('lin', `/do/version/${method}/${org}`)).status, 404); assert.match(ok(await guild('get_version', { ref: 'skill@1' }))['title'], /GUILD-ONLY/)
   assert.equal((await finds(bo))['ref'], method, 'whoever stays goes on using it')
 
-  chen = await joins('chen', 'maintainer', 'Claude Code', true); assert.match(main(await press('eve', await press('eve', await page('eve', '/do/people'), 'step', 'assign', { [`to:asset:${method.split('@')[0]}`]: 'user_chen' }), 'step', 'confirm')), /已指定新的维护人/)
+  chen = await joins('chen', 'maintainer', 'Claude Code', true); assert.match(main(await press('eve', await press('eve', await page('eve', '/do/people'), 'step', 'assign', { [`to:asset:${method.split('@')[0]}`]: 'user_chen' }), 'step', 'confirm')), /现在由新的维护人维护/)
   assert.equal((await w.sql('SELECT maintainer_id FROM assets WHERE org_id=$1 AND asset_id=$2', [org, method.split('@')[0]]))[0]!['maintainer_id'], 'user_chen')
   ok(await eve('register_experiment', { experiment_id: 'takeover', ...day, purpose: 'handoff' })); ok(await eve('register_opportunity', { experiment_id: 'takeover', opportunity_id: 'chen-1', arm: 'agent', user: 'chen', method: `asset:${method}`, sample_alias: 'clip-e', task_class: 'subtitle_overlap', deadline: soon(48) })); w.advance(1)
   const read = await finds(chen); assert.equal(read['ref'], method); assert.ok(read['payload'].steps.includes(EXCEPTION))

@@ -38,14 +38,29 @@ test('a card does not hide that a method stands under a name close to the one as
   assert.equal('known_task_kinds' in await ask({ in_progress_ref: undefined, task_kind: 'loudness' }), false)
 })
 
-test('a rare name that shares a word stands before 25 more common ones, for a suggestion and a search', async () => {
-  const w = await world(), zhou = await w.session('zhou', 'codex', 'studio'), letters = 'abcdefghijklmnopqrstuvwxy'
-  for (const [n, l] of [...letters].entries()) for (const k of [1, 2]) await put(w, `m${n}-${k}`, [`plain${l}_check`])
+test('a rare name that shares a word stands before 75 more common ones, for a suggestion and a search', async () => {
+  const w = await world(), zhou = await w.session('zhou', 'codex', 'studio'), letters = [...'abcdefghijklmnopqrstuvwxy'].flatMap((l) => [l, `x${l}`, `z${l}`])
+  for (const [n, l] of letters.entries()) for (const k of [1, 2]) await put(w, `m${n}-${k}`, [`plain${l}_check`])
   await put(w, 'rare', ['caption_overlap'])
   const none = await zhou.call('suggest_assets', { task_kind: 'overlap_check', explicit: true }); assert.deepEqual(none.cards, [])
-  assert.deepEqual([none.known_task_kinds.length, none.known_task_kinds[0]], [20, 'caption_overlap'], 'overlap says more than check, which nearly all of them have')
+  assert.deepEqual([none.known_task_kinds.length, none.known_task_kinds[0]], [60, 'caption_overlap'], 'overlap says more than check, which nearly all of them have')
   for (const q of [{ query: 'overlap 审校' }, { task_kind: 'overlap' }]) { const found = await zhou.call('search_assets', q); if (!found.items.length) assert.equal(found.known_task_kinds[0], 'caption_overlap', JSON.stringify(q)) }
   const far = await zhou.call('suggest_assets', { task_kind: 'quite_different', explicit: true }); assert.ok(!far.known_task_kinds.includes('caption_overlap'), 'without a word in common the most common come first'); assert.equal(far.other_task_kinds, none.other_task_kinds)
+})
+
+test('an organization of ordinary size shows all its names, and with 200 of them a word of the title or the search words still leads to the right one', async () => {
+  // Two conversations with a model: its own words, and the names the methods were filed under by somebody else.
+  const w = await world(), zhou = await w.session('zhou', 'codex', 'studio'), ask = (task_kind: string): Promise<Obj> => zhou.call('suggest_assets', { task_kind, explicit: true })
+  const names = 'subtitle_translation subtitle_formatting voice_casting dubbing_sync audio_mastering cover_design script_breakdown refund_handling chargeback_handling complaint_handling review_reply contract_review contract_renewal invoice_check expense_reimbursement meeting_minutes status_report interview_preparation employee_onboarding press_release product_copywriting survey_design data_cleaning sales_forecast code_review release_notes incident_review newsletter_writing event_planning supplier_comparison budget_planning travel_booking warehouse_count menu_planning'.split(' ')
+  for (const [n, k] of names.entries()) for (const i of n < 25 ? [1, 2] : [1]) await put(w, `n${n}-${i}`, [k])
+  const called = (id: string, search_words: string[]) => w.sql(`INSERT INTO asset_details(org_id,asset_id,revision,details) VALUES ('studio',$1,1,$2)`, [id, { ...complete.skill.details, search_words }])
+  await put(w, 'cv', ['resume_screening'], { title: '筛选简历' }); await called('cv', ['Screening applications', 'candidate shortlist']); await put(w, 'cut', ['video_editing'], { title: '预告片剪辑' }); await called('cut', ['Cutting a trailer'])
+  await put(w, 'shut', ['quiet_trailer'], { scope: 'restricted', title: 'Trailer scene order' }); await put(w, 'wait', ['trailer_waiting'], { status: 'candidate' })
+  const TASKS = { candidate_screening: 'resume_screening', candidate_shortlist: 'resume_screening', applicant_screening: 'resume_screening', trailer_scene_order: 'video_editing', episode_promo_clip: 'video_editing' }
+  for (const [said, filed] of Object.entries(TASKS)) { const a = await ask(said); assert.deepEqual([a.cards, a.known_task_kinds.includes(filed), 'other_task_kinds' in a], [[], true, false], said); for (const no of ['quiet_trailer', 'trailer_waiting']) assert.ok(!a.known_task_kinds.includes(no)) }
+  for (let n = 0; n < 165; n++) await put(w, `more${n}`, [`other${String.fromCharCode(97 + n % 26, 97 + Math.floor(n / 26))}_work`])
+  for (const said of ['candidate_screening', 'candidate_shortlist', 'applicant_screening', 'trailer_scene_order']) { const a = await ask(said); assert.deepEqual([a.known_task_kinds.length, a.known_task_kinds[0], a.other_task_kinds > 100], [60, TASKS[said as keyof typeof TASKS], true], said) }
+  assert.ok(!(await ask('trailer_scene_order')).known_task_kinds.some((k: string) => /quiet|waiting/.test(k)))
 })
 
 test('however many names are close, only as many methods are looked at as it takes, and one that cannot be used never hides one that can', async () => {
@@ -68,7 +83,7 @@ test('whoever shares a method under a new name first sees the names in use here'
   for (const known of [['subtitle_timing'], ['Subtitle-Timing'], ['something_new', 'loudness'], ['*']]) { const p = await look(known); assert.deepEqual(['task_kinds_in_use' in p, p.next.includes('task_kinds_in_use')], [false, false], String(known)) }
   const words = await look(['口型核对']); assert.ok(words.task_kinds_in_use.length); assert.ok(words.next.startsWith(LOOK_FIRST + CODE_FIRST), words.next)
   const old = await look(['片尾检查']); assert.deepEqual(['task_kinds_in_use' in old, old.next.startsWith(CODE_FIRST)], [false, true], 'in use, but no code: other agents are not told it')
-  assert.ok((await look(['new_kind'], { payload: { inputs: 'a', steps: '一步', outputs: 'b' }, details: {} })).next.includes('先问清 not_ready'), 'with everything else that is said there')
+  assert.ok((await look(['new_kind'], { payload: { inputs: 'a', steps: '一步', outputs: 'b' }, details: {} })).next.includes('按 fields 补齐 not_ready'), 'with everything else that is said there')
   // A change that keeps its kinds has nothing to look at; one that moves to a new name has.
   const change = { baseline_ref: 'skill@1', ...complete.skill, counterexample: { input: 'a', expected: 'b', observed: 'c' }, expected_change: 'x', rollback_when: '两周内再出现一次误报', regression_refs: (await lin.call('search_assets', { kinds: ['failure'] })).items.map((i: Obj) => i.ref), rollback_ref: 'skill@1' }
   assert.equal('task_kinds_in_use' in await lin.call('propose_change', change), false)

@@ -100,8 +100,8 @@ test('only an owner invites and appoints; the invitation can be passed on in bot
   page = await web.mei.open(ACTION); assert.match(main(page), /打开链接查看并加入：http:\/\/127\.0\.0\.1:\d+\/do\/join\/inv_/)
   await press(web.mei, page, ['step', 'revoke']); assert.equal((await w.sql(`SELECT status FROM invitations WHERE org_id='studio'`))[0]!['status'], 'revoked')
 
-  // Appointing somebody who is here already.
-  page = await web.mei.open(ACTION); page = await press(web.mei, page, ['step', 'member'], { member: 'user_lin', new_level: 'maintainer' }); page = await press(web.mei, page, ['step', 'confirm']); assert.match(page.text, /已调整/)
+  // Appointing somebody who is here already. That is a matter of their rights; who looks after one item is another one, on another page and under another name.
+  page = await web.mei.open(ACTION); assert.match(main(page), /<h2 id="members">调整成员权限</); assert.match(page.text, /<title>邀请成员、调整权限/); assert.doesNotMatch(main(page) + main(await web.mei.open('/do/people')), /指定(新的)?维护人/); page = await press(web.mei, page, ['step', 'member'], { member: 'user_lin', new_level: 'maintainer' }); page = await press(web.mei, page, ['step', 'confirm']); assert.match(page.text, /已调整/)
   assert.deepEqual((await w.sql(`SELECT permissions FROM memberships WHERE org_id='studio' AND user_id='user_lin'`))[0]!['permissions'].sort(), ['maintainer', 'member'])
   for (const action of ['invite_member', 'revoke_invite', 'set_member_permissions']) assert.deepEqual(await events(w, action), [{ actor: 'user_mei', action, org_id: 'studio' }], action)
   assert.ok(!w.logs.join('').includes('eve@demo.invalid')); assert.ok(s)

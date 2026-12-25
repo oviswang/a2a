@@ -163,7 +163,7 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
         const problems = validate(op.input, input)
         if (problems.length) fail('INVALID', '输入格式不正确。', { problems })
       }
-      if (!op.write) return op.handler(ctx, input)
+      if (!op.write || op.explains?.(input)) return op.handler(ctx, input)
       if (op.repeatable) {
         const out = await op.handler(ctx, input)
         await ctx.audit(op.name, null)

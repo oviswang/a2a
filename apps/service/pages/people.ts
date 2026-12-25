@@ -49,7 +49,7 @@ export function peoplePages(env: Env, kit: PageKit): express.Router {
         if (!member) return fail('INVALID', '请选择一位成员。')
         if (step === 'remove') {
           const { preview, digest } = await previewStep(env, me.userId, org, 'remove_member', { user_id: member })
-          return check(res, me, { title: t('请核对：移除成员', 'Please check: remove a member'), action, digest, yes: t('确认移除', 'Yes, remove'), fields: [['member', member]], body: html`${shown(res, preview)}${!!preview['由其维护'] && html`<p>${t('移除以后，你可以马上为这些内容指定新的维护人。', 'Right after that you can say who looks after these from now on.')}</p>`}` })
+          return check(res, me, { title: t('请核对：移除成员', 'Please check: remove a member'), action, digest, yes: t('确认移除', 'Yes, remove'), fields: [['member', member]], body: html`${shown(res, preview)}${!!preview['由其维护'] && html`<p>${t('移除以后，你可以马上选择这些内容以后由谁维护。', 'Right after that you can say who looks after these from now on.')}</p>`}` })
         }
         await takeStep(env, me.userId, org, 'remove_member', { user_id: member }, taking(req))
         return peoplePage(res, me, org, undefined, html`<p>${t('已移除。对方在这个组织的访问已经结束，其他组织不受影响。', 'Removed. Their access to this organization has ended. Their other organizations are not affected.')}</p>`)
@@ -61,11 +61,11 @@ export function peoplePages(env: Env, kit: PageKit): express.Router {
       if (!inputs.length) return fail('INVALID', '请选择由谁维护。')
       if (step === 'assign') {
         const { previews, digest } = await previewSteps(env, me.userId, org, 'assign_maintainer', inputs)
-        return check(res, me, { title: t('请核对：指定维护人', 'Please check: who looks after what'), action, digest, yes: t('确认指定', 'Yes, hand over'), fields: [...to, ...(all ? [['all', all] as [string, string]] : [])], body: html`${facts(previews.map((p) => [p['title'], html`${t('现在：', 'Now: ')}${p['before'] ?? t('没有维护人', 'nobody')}<br>${t('以后：', 'From now on: ')}<strong>${p['after']}</strong>`]))}
+        return check(res, me, { title: t('请核对：内容由谁维护', 'Please check: who looks after what'), action, digest, yes: t('确认指定', 'Yes, hand over'), fields: [...to, ...(all ? [['all', all] as [string, string]] : [])], body: html`${facts(previews.map((p) => [p['title'], html`${t('现在：', 'Now: ')}${p['before'] ?? t('没有维护人', 'nobody')}<br>${t('以后：', 'From now on: ')}<strong>${p['after']}</strong>`]))}
           <p>${t('新的维护人以后批准新版本、处理修改建议。已有的版本和历史不变，也不会因此看到受限的内容。', 'From now on they approve new versions and decide on suggested changes. Versions and history stay as they are, and it opens no restricted content.')}</p>` })
       }
       await takeStep(env, me.userId, org, 'assign_maintainer', inputs, taking(req))
-      return peoplePage(res, me, org, undefined, html`<p>${t('已指定新的维护人。', 'The new maintainer is set.')}</p>`)
+      return peoplePage(res, me, org, undefined, html`<p>${t('这些内容现在由新的维护人维护。', 'The new maintainer looks after these now.')}</p>`)
     })
   }))
 
@@ -84,7 +84,7 @@ export function peoplePages(env: Env, kit: PageKit): express.Router {
       <h2>${t('退出以后', 'After you leave')}</h2>${list([t('你在这个组织的访问立即结束，每个客户端都一样。', 'Your access to this organization ends at once, in every client.'), t('已批准的内容留在组织，同事照常使用。', 'Approved content stays with the organization, and colleagues go on using it.'), t('你的其他组织和其他客户端连接不变。', 'Your other organizations and connections do not change.'), t('已经读到、复制或下载到本地的内容无法远程收回。', 'What was already read, copied or downloaded cannot be recalled.'), t('要再加入，需要新的邀请。', 'To come back you need a new invitation.')])}
       ${!!p['注意'] && html`<p class="note">${(p['注意'] as string[]).map((x) => ours(res, x)).join(t('', ' '))}</p>`}
       ${!v.last && !!copies.length && html`<h2>${t('可以先下载', 'You may want to download first')}</h2><p>${t(`你提交过的 ${p['可先下载的版本数']} 个版本，许可允许下载。退出后不能再下载。需要哪个，就对你的智能体说：“下载 ${copies[0]!.ref}”。`, `Versions you submitted and may download: ${p['可先下载的版本数']}. After you leave you cannot. For one you want to keep, tell your agent: “Download ${copies[0]!.ref}”.`)}</p>${list(copies.map((c) => html`${c.title}<br><small class="muted">${c.ref}</small>`))}`}
-      ${!v.last && !!p['由你维护'] && html`<h2>${t('由你维护', 'You look after')}</h2><p>${t(`${p['由你维护']} 项。退出后，由所有者指定新的维护人。`, `${p['由你维护']} in all. After you leave, an owner says who takes them over.`)}</p>${!!titles.length && list(titles)}${further > 0 && html`<p>${t(`还有 ${further} 项。`, `And ${further} more.`)}</p>`}`}
+      ${!v.last && !!p['由你维护'] && html`<h2>${t('由你维护', 'You look after')}</h2><p>${t(`${p['由你维护']} 项。退出后，由所有者选择以后由谁维护。`, `${p['由你维护']} in all. After you leave, an owner says who takes them over.`)}</p>${!!titles.length && list(titles)}${further > 0 && html`<p>${t(`还有 ${further} 项。`, `And ${further} more.`)}</p>`}`}
       ${!v.last && !!v.questions.length && html`<h2>${t('你的提问', 'Your questions')}</h2><p>${t('退出后会一起收回。', 'They are taken back when you leave.')}</p>${list(v.questions)}`}
       ${!v.last && html`<form method="post" action="/do/leave/${v.org.id}">${csrf(me)}<input type="hidden" name="seen" value="${v.digest}"><div class="actions"><button name="step" value="leave">${t('确定退出', 'Yes, leave')}</button><a class="button plain" href="/connections">${t('不退出', 'Stay')}</a></div></form>`}${nav(res, me)}`)
   }

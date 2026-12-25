@@ -118,6 +118,8 @@ export interface Op<I = any, O = any> {
    * meanwhile, so the client is never told to try again.
    */
   lookup?: (input: Record<string, unknown>) => { unanswered: string; all?: number; work?: number; each?: number }
+  /** On a write, from input that fits its schema: this call only asks what a real one has to hold. It writes nothing, so it leaves no line and needs no key. */
+  explains?: (input: I) => boolean
   /** Not listed over MCP (e.g. raw file import). Still reachable over HTTP. */
   httpOnly?: boolean
   /**
