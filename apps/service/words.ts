@@ -1,0 +1,133 @@
+/**
+ * English for the trusted pages, keyed by our own Chinese text. Used when a page is drawn, never when something is stored.
+ * A text that is missing here is shown as it is. tests/integration/service-language.test.ts fails for one that can reach a page.
+ */
+import type { Code } from '#core/errors.ts'
+
+export type Lang = 'zh' | 'en'
+const own = <T,>(o: Record<string, T>, k: string): T | undefined => (Object.hasOwn(o, k) ? o[k] : undefined)
+
+/** Names of fields: by our code where one Chinese word stands for two English ones, else by the Chinese label. */
+const HEADINGS: Record<string, string> = {
+  标题: 'Title', 类型: 'Type', 正文: 'Body', 补充信息: 'More details', 可见范围: 'Who can see it', 范围: 'Scope', 许可编号: 'License ID', 许可: 'License', 允许导出: 'Export allowed', 基线版本: 'Base version', 版本: 'Version', 标识: 'ID', 能力: 'Capability', 差异: 'Differences',
+  新增: 'Added', 删除: 'Removed', 修改: 'Changed', 适用范围: 'Applies to', 任务类型: 'Task types', 语言: 'Languages', 市场: 'Markets', 用途: 'Purpose', 有效期至: 'Valid until', 生效时间: 'Valid from', 到期时间: 'Expires', 名称: 'Name', 组织名称: 'Organization name', 组织: 'Organization',
+  邮箱: 'Email', 收件人邮箱: 'Recipient email', 收件人: 'Recipient', 权限: 'Permissions', 理由: 'Reason', 操作: 'Action', 内容摘要: 'Content digest', 输入: 'Input', 步骤: 'Steps', 输出: 'Output', 原指针版本: 'Previous pointer version', 目标: 'Target', 适用环境: 'For environments', 来源: 'Source', 项目: 'Project', 字段: 'Fields',
+  数量: 'Counts', 总数: 'Total', 包含: 'Included', 排除: 'Left out', 错误: 'Errors', 注意: 'Warnings', 预算: 'Budget', 币种: 'Currency', 状态: 'Status', 影响: 'Effect', 说明: 'Note', 提交到: 'Submit to', 原来: 'Before', 改为: 'After', 规则: 'Rule', 指定读者: 'Chosen readers', 指定审核人: 'Chosen reviewer',
+  审核期间可见: 'Visible during review to', 还缺少: 'Still missing', 提醒: 'Notices', 内容相同的版本: 'Version with the same content', 相似内容: 'Similar content', 与之矛盾的版本: 'Versions that contradict it', 修改依据: 'Grounds for the change', 反例: 'Counterexample', 预期: 'Expected', 实际: 'Observed', 预期变化: 'Expected change',
+  回归样本: 'Regression samples', 回退到: 'Roll back to', 相似程度: 'Similarity', 版本数: 'Versions', 按类型: 'By type', 反馈: 'Feedback', 评审: 'Reviews', 批次: 'Batch', 未包含的批次: 'Batches not included', 业务数据: 'Business data', 内容问题: 'Content problems', 保留小时数: 'Hours available', 不包含: 'Not included',
+  项目对应: 'Project mapping', 保留天数: 'Days kept', 不会接收: 'Will not be received', 成员: 'Member', 允许的操作: 'Allowed actions', 陈述: 'Statement', 来源摘要: 'Source digest', 顺序: 'Sequence', 人工确认点: 'Human check', 恢复方法: 'How to recover', 标准: 'Criteria', 合格示例: 'Example that passes', 不合格示例: 'Example that fails',
+  背景: 'Context', 方法版本: 'Method version', 复现方法: 'How to reproduce', 选择: 'Choice', 其他选项: 'Alternative', 复审条件: 'When to revisit', 指标: 'Metric', 资源: 'Resource', 允许用途: 'Allowed uses', 问题: 'Problem', 验证方法: 'How it is verified', 必需检查: 'Required checks', 局限: 'Limits', 严重程度: 'Severity', 负责人: 'Person responsible',
+  模型提供方: 'Model provider', 模型: 'Model', 模型修订: 'Model revision', 客户端: 'Client', 客户端版本: 'Client version', 工具摘要: 'Tools digest', 配置摘要: 'Configuration digest', 依据: 'Evidence', 模板版本: 'Template version', 所属能力: 'Part of capability', 输入格式: 'Input format', 输出格式: 'Output format', 从哪一步恢复: 'Resume from step',
+  编号: 'ID', 需要确认的内容: 'What must be confirmed', 由谁确认: 'Who has to confirm it', 标准版本: 'Criteria version', 合格示例版本: 'Passing example version', 不合格示例版本: 'Failing example version', 环境: 'Environment', 结果: 'Result', 复现材料: 'Material to reproduce it', 备选方案: 'Options', 前提: 'Assumptions', 何时复审: 'Review again',
+  时间: 'Time', 条件: 'Condition', 口径版本: 'Definition version', 统计时段: 'Period measured', 开始: 'From', 结束: 'To', 单位: 'Unit', 合格数: 'Accepted', 许可依据: 'License relied on', 保管人: 'Custodian', 提案: 'Proposal', 结论: 'Conclusion', 方式: 'Method',
+  有必须通过的用例没过: 'A case that must pass has failed', 样本没有参与制作: 'Sample was not used to make it',
+  field: 'Field', capabilities: 'Capabilities', batches: 'Batches', claim: 'Claim', regression_ref: 'Regression sample', reasons: 'Reasons', inputs: 'Inputs', outputs: 'Outputs', reviewer: 'Chosen reviewer', rows: 'Rows in the file', ready: 'Rows to import', duplicate: 'Duplicate rows', unmapped_project: 'Rows of projects that are not approved',
+  // keys of the previews themselves
+  你的权限: 'Your permissions', 默认许可: 'Default license', 邀请对象: 'Person invited', '有效时间（小时）': 'Valid for (hours)', 现有权限: 'Current permissions', 调整为: 'New permissions', 移除成员: 'Member to remove', 注销的组织: 'Organization to close', 受影响的成员: 'Members affected', 资料版本数: 'Asset versions',
+  会失效的导出: 'Exports that become invalid', 立即停止: 'Stops at once', 内容保留天数: 'Days the content is kept', 备份: 'Backups', 许可名称: 'License name', 变化: 'Changes', 影响的版本数: 'Versions affected', 允许阅读: 'Reading allowed', 允许修改: 'Changes allowed', 允许下载: 'Download allowed',
+  作者: 'Author', 内容: 'Content', 独立复验: 'Independent reviews', 样本: 'Sample', 任务: 'Task', 当前推荐: 'Recommended now', 目标版本: 'Target version', 交付方式: 'Delivery form', 交付内容: 'What is delivered', 资料变化: 'Changes in its assets', 移除: 'Removed', 适用条件: 'Supported for', 仍需复验: 'Still needs review for',
+  同时批准的资料: 'Assets approved along with it', 形式: 'Form', 模板: 'Template', 一并加载的资料: 'Assets loaded with it', 评审对象: 'Reviewed version', 对象: 'Version in dispute', 一并评审的必要资料: 'Required assets reviewed with it', 对比版本: 'Compared with version', 评分规则: 'Criteria used', 盲评: 'Blind review', 用例: 'Cases',
+  必须通过: 'Must pass', 计为独立复验: 'Counts as an independent review', 已有意见: 'Opinions so far', 你的裁定: 'Your ruling',
+}
+export const heading = (key: string, zh: string): string => own(HEADINGS, key) ?? own(HEADINGS, zh) ?? zh
+
+/** Preview fields whose text we write. Everywhere else a sentence belongs to a person, even if it reads like one of ours. */
+export const OURS = new Set(['你的权限', '默认许可', '权限', '现有权限', '调整为', '影响', '说明', '原来', '改为', '立即停止', '备份', '操作', '有效期至', '可见范围', '注意', '形式', '方式', '结论', '结果', '你的裁定', '当前推荐', '交付方式', '资料变化', 'not_included', 'visible_during_review'])
+/** Our words and sentences. {} is somebody's own text or a version and stays as it is; {t} is more of ours. */
+const SAYS: Record<string, string> = {
+  // codes, after html.ts has turned them into its Chinese words
+  知识: 'Knowledge', 技能: 'Skill', 流程: 'Workflow', 判断标准: 'Judgment', 成功案例: 'Success case', 失败样本: 'Failure sample', 决定: 'Decision', 结果: 'Outcome', 资源: 'Resource', 改进提案: 'Improvement proposal',
+  没有同意导出的反馈: 'Feedback whose author did not agree to export', 引用的版本不在导出范围内: 'Refers to a version that is not in the export', 许可不允许导出: 'The license does not allow export', 许可已撤销: 'The license was revoked', 许可已过期: 'The license has expired', 许可还没有生效: 'The license is not in force yet', 内容已过期: 'The content has expired',
+  作者没有允许导出: 'The author did not allow export', 你选择不包含: 'You chose to leave it out', 来源没有核实: 'The source was not verified', 受限资料: 'Restricted asset', 草稿: 'Drafts', 依据受限: 'The evidence is restricted', 提到了受限资料: 'Mentions a restricted asset', 预览之后新增: 'Added after the preview', 明细受限: 'The details are restricted',
+  方法版本不在导出范围内: 'The method version is not in the export', 数值未知: 'A figure is unknown', 数据前后不一致: 'The data is inconsistent', 没有登记许可: 'No license is recorded', 没有登记: 'Not recorded',
+  中文: 'Chinese', 英文: 'English', 日文: 'Japanese', 韩文: 'Korean', 内部制作: 'Internal production', 内部复核: 'Internal review', 组织内全体成员: 'Everyone in the organization', 仅限获准的人: 'Only people who were given access', 成员: 'Member', 维护人: 'Maintainer', 所有者: 'Owner', 共享: 'Share', 修改: 'Change',
+  '内容不完整，审核前需要补齐': 'Incomplete. It must be completed before review', 无法核实内容来自哪个组织: 'We cannot verify which organization the content comes from', 含有未核实的依据: 'Contains evidence that was not verified', 高: 'High', 部分: 'Partial', 查看: 'Read', 下载: 'Download', 评审: 'Review', 一般: 'Normal', 严重: 'Critical',
+  完整: 'Complete', 部分可以计算: 'Part of it can be calculated', 没有可以计算的数据: 'No data that can be calculated', 事件编号: 'Event ID', 项目: 'Project', 交付编号: 'Delivery ID', 交付版本: 'Delivery version', 来源修订号: 'Source revision', 验收状态: 'Acceptance status', 评审编号: 'Review ID', 标准版本: 'Criteria version', 发生时间: 'Time it happened', 返工分钟数: 'Minutes of rework',
+  无: 'None', 全部版本: 'All versions', 长期有效: 'No end date', 未提供: 'Not given',
+  未填写: 'not filled in', 是占位内容: 'is only a placeholder', 需要写明固定版本: 'must name a fixed version', 引用的版本不可用: 'refers to a version that is not available', 已过期: 'has expired', 时间需要带时区: 'the time needs a time zone', 时间先后不对: 'the times are in the wrong order', 超出许可用途: 'goes beyond what the license allows',
+  跳过了人工检查: 'skips a human check', 需要写明由谁确认什么: 'must say who confirms what', 不是组织成员: 'is not a member of the organization', 有分数但没有理由: 'has a score but no reason', 没有写其他选项: 'names no alternative', 结论缺少依据: 'makes a claim without evidence', 无法复现: 'cannot be reproduced',
+  // organizations and members
+  '组织内可读可改，不允许导出': 'Can be read and changed within the organization. Export is not allowed', '系统不会发通知，请自己告诉对方，让对方在智能体里说“查看我的组织邀请”。': 'No message is sent. Tell the person yourself, and ask them to say “Show my organization invitations” to their agent.',
+  '该成员在本组织的会话会结束，需要重新选择组织。': 'This member\'s sessions in this organization will end. They will have to choose the organization again.', '其在本组织的访问立即结束，已接纳的版本保留。{}': 'Their access to this organization ends at once. Versions already accepted are kept. {t}', '已经读到、复制或下载到本地的内容无法远程收回。': 'What they have already read, copied or downloaded cannot be recalled.',
+  '{}：{}': '{t}: {t}', 开: 'on', 关: 'off', 暂停写入: 'Pause writing', 只允许所有者进入: 'Let only owners in', 暂停导出: 'Pause exports', 暂停业务连接: 'Pause business connections', 自动归档业务记录: 'Archive business records automatically', 自动提示资料: 'Suggest assets automatically', 后台通知: 'Background notices',
+  '确认后立即生效。之前收到、还没有处理的业务记录也会自动归档。': 'Takes effect as soon as you confirm. Business records that arrived earlier and are still waiting will be archived automatically too.', '确认后立即生效。': 'Takes effect as soon as you confirm.',
+  新增和修改: 'Adding and changing', 业务连接: 'Business connections', 导出和下载: 'Exports and downloads', 未使用的邀请: 'Unused invitations', 与内容一起删除: 'Deleted together with the content', 按备份周期自然过期: 'Expire on their normal schedule',
+  '确认后不会马上删除任何内容。保留期满后，由服务运营方删除内容和备份。删除前可以取消注销。需要的资料请先导出。': 'Nothing is deleted right after you confirm. When the period is over, the service operator deletes the content and the backups. The closure can be cancelled until the content is deleted. Export what you need first.',
+  // licenses, connections
+  放宽许可: 'Allow more under a license', 新建许可: 'Create a license', 长期: 'No end date', '确认后立即对这份许可下的所有版本生效。': 'Takes effect for every version under this license as soon as you confirm.', '确认后，成员可以选用这份许可共享内容。': 'After you confirm, members can choose this license when they share content.',
+  聊天内容: 'Chat content', 文件路径: 'File paths', 成员活动: 'Member activity',
+  // sharing
+  '你和能看到原版本的维护人': 'You, and maintainers who can see the earlier version', 你和维护人: 'You and the maintainers', '你、{}和维护人': 'You, {} and the maintainers', '你、{}和这项资产的维护人': 'You, {} and the maintainer of this asset', '你和{}': 'You and {}',
+  // reviews and recommendations
+  通过: 'Pass', 未通过: 'Fail', 未运行: 'Not run', 真人评审: 'Review by a person', 模型辅助意见: 'Supporting opinion from a model', 程序检查: 'Check by a program', 精简: 'Compact', 仅上下文: 'Context only', 未知形式: 'Unknown form', 不限: 'Any',
+  '未指定，对所有环境都算数': 'Not specified. It counts for every environment', '未指定，见各条意见': 'Not specified. See each opinion', 版本未知: 'version unknown', 已核实: 'verified', 客户端自报: 'reported by the client',
+  '确认后，这个版本会停止推荐，而且不能撤销，只能提交新版本。': 'After you confirm, this version stops being recommended. This cannot be undone. The only way on is to submit a new version.', '你参与了这个版本，意见只作参考。': 'You took part in this version, so your opinion is for reference only.', '确认即表示这是你本人作出的判断。': 'By confirming you state that you made this judgment yourself.',
+  '只作参考，不能代替真人复验。': 'For reference only. It cannot replace an independent review by a person.', '双方意见都会保留。': 'The opinions of both sides are kept.', '批准后，可见范围内的同事能搜索和查看。不会改变任何推荐。': 'After approval, colleagues who may see it can find and read it. No recommendation changes.',
+  '作者本人报告过否决项未通过。这不会自动阻止使用，请先核对。': 'The author reported that a check that must pass has failed. This does not stop its use automatically. Check it first.',
+  设为推荐: 'Recommend', 暂停推荐: 'Pause the recommendation', 回退到旧版: 'Roll back to an older version', 停用: 'Retire', '{}（已暂停）': '{} (paused)', '当前 {}，改为 {}': 'Now: {t}. After: {t}', '{}（{}）': '{} ({t})', 首次设置: 'Set for the first time',
+  '旧版本现在也不可用。确认后只会暂停推荐，不会回退。': 'The older version cannot be used now either. Confirming only pauses the recommendation. It does not roll back.', '有必要资料你无权查看。': 'You do not have permission to see a required asset.', '必要资料 {} 不可用。': 'Required asset {} is not available.', '必要资料还没有通过复验。': 'A required asset has not passed independent review yet.',
+  '一并加载的资料当前不可用。': 'An asset loaded with it is not available now.', '必要资料 {} 待核实或需要复验。': 'Required asset {} is waiting to be verified or needs a new review.', '必要的能力版本还没有通过复验。': 'A required capability version has not passed independent review yet.', '独立评审有分歧，需要第三位复核人裁定。': 'Independent reviewers disagree. A third reviewer has to rule.',
+  '有样本未通过独立复验。': 'A sample failed independent review.', '有否决项未通过，不能用其他分数抵消。请提交新版本。': 'A check that must pass has failed. Other scores cannot make up for it. Submit a new version.', '有关键问题尚未解决。': 'A critical issue is not resolved.', '这个版本已停用或尚未提交。': 'This version was retired or suspended, or has not been submitted yet.', '已到复验日期。': 'The date for a new review has come.',
+  '环境信息不完整，不能沿用其他环境的结论。': 'The information about the environment is incomplete. Conclusions from other environments do not carry over.', '这个环境里还没有独立真人复验通过。': 'No independent person has passed it in this environment yet.', '独立复验还没有覆盖保留样本。': 'No independent review covers a holdout sample yet.',
+  '该组合已隔离，重新独立复验通过后才能恢复。': 'This combination is quarantined. It can return only after it passes a new independent review.', '该组合需要先重新复验。': 'This combination needs a new review first.', '这个版本没有登记适用于该任务。': 'This version is not registered for this task.',
+}
+const holes = Object.entries(SAYS).filter(([zh]) => zh.includes('{}')).map(([zh, en]) => ({ zh, en, re: new RegExp(`^${zh.split('{}').join('([^]+)')}$`) }))
+/** A sentence of ours that names a person. A name may hold any words and marks, so it is put in rather than looked for. */
+export function sayAbout(s: string, name: string): string {
+  const found = holes.find(({ zh }) => zh.split('{}').join(name) === s)
+  return found ? found.en.split('{}').join(name) : s
+}
+/** Only for texts whose other parts are ours or a version: the parts are found by their marks. */
+function sayAround(s: string): string {
+  for (const { re, en } of holes) {
+    const found = re.exec(s); let i = 0
+    if (found) return en.replace(/\{(t?)\}/g, (_, ours: string) => { const part = found[++i]!; return ours ? say(part) : part })
+  }
+  return s
+}
+export const say = (s: string): string => own(SAYS, s) ?? sayAround(s)
+/** "provider model revision · client version（how we know）". Names in it may hold anything, so only what must be ours is translated. */
+export function sayEnvironment(s: string): string {
+  const [, names, known] = /^([^]*)（(已核实|客户端自报)）$/.exec(s) ?? []
+  if (names === undefined) return say(s)
+  const parts = names.split(' · '), sure = parts.length === 2 ? 0 : parts.length - 1
+  return `${parts.map((p, i) => (i < sure ? p : p.replace(/ 版本未知$/, ` ${say('版本未知')}`))).join(' · ')} (${say(known!)})`
+}
+
+/** Operations that change something or are sensitive, by title. `commit_share` has its own on the page. */
+export const TITLES: Record<string, string> = {
+  创建组织: 'Create an organization', 接受邀请: 'Accept an invitation', 拒绝邀请: 'Decline an invitation', 邀请成员: 'Invite a member', 撤销邀请: 'Withdraw an invitation', 调整成员权限: 'Change a member\'s permissions', 移除成员: 'Remove a member', 退出组织: 'Leave an organization', 指定维护人: 'Assign a maintainer', 调整组织开关: 'Change organization switches',
+  申请注销组织: 'Request closure of the organization', 取消注销组织: 'Cancel closure of the organization', 为本次会话选择组织: 'Choose the organization for this session', 启用已批准的组织会话: 'Start the approved organization session', 结束本次组织会话: 'End this organization session', 结束留下的组织会话: 'End an organization session that was left open', 停用一个客户端连接: 'Disconnect a client',
+  预览要共享的内容: 'Preview what will be shared', 用反例提出修改: 'Propose a change with a counterexample', 取消共享: 'Cancel sharing', 提交已确认的提案: 'Submit a confirmed proposal', 提交提案: 'Submit a proposal', 撤回提案: 'Withdraw a proposal', 处理提案: 'Decide on a proposal', 处理相互矛盾的依据: 'Settle contradicting evidence', 管理许可: 'Manage a license',
+  授予访问权限: 'Grant access', 收回访问权限: 'Revoke access', 立即停用一个版本: 'Suspend a version at once', 新建能力: 'Create a capability', 发布能力新版本: 'Publish a new version of a capability', 关联两个固定版本: 'Link two fixed versions', 记录评审意见: 'Record a review', 裁定评审分歧: 'Rule on a disagreement between reviews', 批准资料版本: 'Approve an asset version',
+  更改推荐版本: 'Change the recommended version', 紧急暂停推荐: 'Pause a recommendation at once', 登记当前模型环境: 'Register the current model environment', 核实模型环境: 'Verify a model environment', 发布能力的交付形式: 'Publish a delivery form of a capability', 登记一次对照评测: 'Register a comparative evaluation', 为一次评测运行预留额度: 'Reserve budget for an evaluation run',
+  上报一次评测结果: 'Report the result of an evaluation run', 核对未知的评测费用: 'Settle an unknown evaluation cost', 记录适配处置: 'Record an adaptation decision', 登记一次失败或纠错: 'Record a failure or a correction', 关闭问题并安排回访: 'Close an issue and plan a follow-up', 登记采用: 'Record a use', 反馈使用结果: 'Give feedback on a use',
+  批准业务连接: 'Approve a business connection', '暂停、恢复、换密钥或撤销业务连接': 'Pause, resume, rekey or revoke a business connection', 预检业务文件: 'Check a business file', 确认导入业务文件: 'Import a business file', 登记批次结果: 'Record the outcome of a batch', 设置贡献提醒: 'Set contribution reminders', 登记试验: 'Register a trial', 登记任务机会: 'Register a task opportunity',
+  标记样本污染: 'Mark a sample as contaminated', 登记任务结果: 'Record a task result', 登记试验成本: 'Record the cost of a trial', 导出组织资料: 'Export the organization\'s assets', 查看导出状态: 'See the status of an export', 查看导出记录: 'See past exports', 取消导出: 'Cancel an export',
+}
+
+/** What each code means, for a message that has no English of its own. */
+const CODES: Record<Code, string> = {
+  UNAUTHENTICATED: 'You are not signed in, or the sign-in is no longer valid.', FORBIDDEN: 'This is not allowed.', UNTRUSTED_SESSION: 'This client cannot keep sessions apart, so it may not do this.', ORG_NOT_SELECTED: 'No organization is selected.', CONFIRMATION_REQUIRED: 'This needs your confirmation first.',
+  NOT_FOUND: 'This was not found, or you do not have access to it.', CONFLICT: 'This does not fit the current state.', IDEMPOTENCY_CONFLICT: 'The same request key was used for different content.', BASELINE_CONFLICT: 'The version this builds on has changed.', LAST_OWNER: 'An organization must keep at least one owner.', NEW_SESSION_REQUIRED: 'This needs a new session.',
+  INVALID: 'The request is not valid.', UNSUPPORTED_CONTENT: 'This kind of content is not accepted.', SENSITIVE_CONTENT: 'The content holds something that must not be uploaded.', NOT_READY: 'This is not ready yet.', PRECONDITION: 'A condition for this is not met.', QUOTA: 'A limit was reached.', BUDGET: 'The budget does not allow this.', UNAVAILABLE: 'This is not available right now.', INTERNAL: 'Something went wrong in the service.',
+}
+const PROBLEMS: Record<string, string> = {
+  // signing in
+  '登录服务没有配置。': 'The sign-in service is not configured.', '登录服务暂时不可用，请稍后再试。': 'The sign-in service is not available right now. Try again later.', '登录已过期或已使用，请重新开始。': 'This sign-in has expired or was already used. Start again.', '登录没有完成，请重新开始。': 'The sign-in was not completed. Start again.',
+  '登录请求无效，请重新开始。': 'The sign-in request is not valid. Start again.', '请选择一个演示账号。': 'Choose a demo account.', '登录已过期，请重新打开链接。': 'Your sign-in has expired. Open the link again.',
+  // the pages themselves
+  '请求来源不正确，请在原页面操作。': 'The request came from the wrong place. Use the original page.', '页面已失效，请刷新后重试。': 'This page is no longer valid. Reload it and try again.', '请选择同意或拒绝。': 'Choose to agree or refuse.', '没有找到可访问的内容。': 'Nothing was found that you can access.', '没有这个页面。': 'There is no such page.',
+  '这次授权已过期或不属于当前浏览器，请回到客户端重新发起。': 'This authorization has expired or does not belong to this browser. Go back to the client and start again.', '请选择这个连接使用哪个组织。': 'Choose which organization this connection uses.', '这次授权已经处理过，请回到客户端。': 'This authorization was already answered. Go back to the client.', '客户端不存在，请重新发起连接。': 'The client does not exist. Start the connection again.', '没有找到可访问的组织。': 'No organization was found that you can access.',
+  '内容已变化，请刷新后重新核对。': 'The content has changed. Reload the page and check it again.', '这个客户端连接已撤销。': 'This client connection was revoked.', '你在该组织的访问已变化。': 'Your access to this organization has changed.', '组织正在核对成员和授权，暂时只有所有者可以进入。': 'The organization is checking its members and authorizations. For now only owners can enter.',
+  // exports and connection keys
+  '这个导出已过期，请重新导出。': 'This export has expired. Export again.', '导出还没有准备好。': 'The export is not ready yet.', '这个导出已失效，请重新导出。': 'This export is no longer valid. Export again.', '组织已暂停导出。': 'The organization has paused exports.', '权限已变化，这个导出已失效，请重新导出。': 'Permissions have changed and this export is no longer valid. Export again.',
+  '下载凭据已使用或已过期，请重新获取。': 'This download was already used or has expired. Open the download page again.', '导出文件暂时无法读取，请稍后重试。': 'The export file cannot be read right now. Try again later.', '密钥只显示一次。如已丢失，请更换密钥。': 'The key is shown only once. If it is lost, replace it with a new key.', '业务连接未启用。': 'Business connections are not enabled.',
+  // requests of any kind
+  '内容超过大小限制。': 'The content is larger than allowed.', '请求格式不正确。': 'The request is not in the right format.', '服务暂时出错。': 'Something went wrong in the service.', '内容嵌套过深。': 'The content is nested too deeply.', '请求过于频繁，请稍后再试。': 'Too many requests. Try again later.', '请求的主机名不正确。': 'The request used the wrong host name.', '不接受来自其他网站的请求。': 'Requests from other websites are not accepted.',
+  '并发冲突，请重试。': 'Two changes happened at the same time. Try again.', '服务已暂停写入，请稍后再试。': 'The service has paused writing. Try again later.', '记录已存在。': 'The record already exists.', '引用的内容不存在或不可访问。': 'Something this refers to does not exist or cannot be accessed.', '输入值不符合要求。': 'A value is not acceptable.',
+  '没有这个操作。': 'There is no such operation.', '没有这个接口。': 'There is no such API address.', '令牌不能放在网址里，请使用 Authorization 头。': 'A token must not be part of the address. Use the Authorization header.', '请先授权连接。': 'Authorize the connection first.', '授权无效或已过期，请重新授权。': 'The authorization is not valid or has expired. Authorize again.',
+  '此连接已撤销，请重新授权。': 'This connection was revoked. Authorize again.', '授权范围不足，请重新授权。': 'The authorization does not cover this. Authorize again.', '这个连接固定使用一个组织，不接受会话句柄。': 'This connection always uses one organization and does not accept a session handle.', '当前授权对应的组织已改变。请新开会话再继续，没有执行任何操作。': 'The current authorization now belongs to another organization. Open a new session to continue. Nothing was done.',
+}
+/** An error message for a page. One that has no translation follows the meaning of its code, in its own words. */
+export const problem = (code: Code, message: string): string => own(PROBLEMS, message) ?? `${CODES[code]} ${message}`

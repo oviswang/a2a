@@ -11,18 +11,25 @@ import { issueTicket, redeemDownload } from '#domain/downloads.ts'
 import { revealConnectorSecret } from '#domain/receipts.ts'
 import { isLoopback, type ServiceConfig } from './config.ts'
 import { CSS, describe, forPage, html, page, when, type Html } from './html.ts'
+import { inLang, langOf, languages, otherLanguage } from './language.ts'
 import { createLogin, DEV_PEOPLE, safeNext, type WebSession } from './login.ts'
-import { grantConnection, mayUseSessions, SESSION_SCOPE, type Choice } from './oauth.ts'
+import { grantConnection, mayUseSessions, SESSION_SCOPE, UNNAMED, type Choice } from './oauth.ts'
 import { HttpError, toAppError } from './respond.ts'
+import { problem, TITLES, type Lang } from './words.ts'
 
 export const CLIENT_NAMES: Record<string, string> = { claude_code: 'Claude Code', codex: 'Codex', muse: 'Muse', cursor: 'Cursor', chatgpt: 'ChatGPT', other: '其他客户端' }
-const STATUS_TEXT: Record<string, string> = {
-  confirmed: '已确认。请回到你的智能体继续。', approved: '已同意。请回到你的智能体继续。', consumed: '这次确认已经使用过。', redeemed: '这次绑定已经使用过。', denied: '已拒绝，没有执行任何操作。', cancelled: '这次操作已取消。',
+const clientName = (kind: string, lang: Lang): string => (lang === 'en' && kind === 'other' ? 'Another client' : CLIENT_NAMES[kind] ?? kind)
+const STATUS_TEXT: Record<string, Record<Lang, string>> = {
+  confirmed: { zh: '已确认。请回到你的智能体继续。', en: 'Confirmed. Go back to your agent to continue.' }, approved: { zh: '已同意。请回到你的智能体继续。', en: 'Agreed. Go back to your agent to continue.' },
+  consumed: { zh: '这次确认已经使用过。', en: 'This confirmation was already used.' }, redeemed: { zh: '这次绑定已经使用过。', en: 'This session binding was already used.' },
+  denied: { zh: '已拒绝，没有执行任何操作。', en: 'Refused. Nothing was done.' }, cancelled: { zh: '这次操作已取消。', en: 'This action was cancelled.' },
 }
+const TOO_LATE = { zh: '你同意过，但没有在有效期内使用，现在已过期，没有执行任何操作。请回到你的智能体重新发起。', en: 'You agreed, but it was not used in time. It has now expired and nothing was done. Go back to your agent and start again.' }
+const NOT_DONE = { zh: '没有执行：这个请求已过期或已被拒绝。请回到你的智能体重新发起。', en: 'Not done: this request has expired or was refused. Go back to your agent and start again.' }
 /** What an answer that was already given means now. An approval nobody used in time can no longer run. */
-const answered = (status: string, expiresAt: Date, now: Date): string => (['confirmed', 'approved'].includes(status) && expiresAt <= now ? '你同意过，但没有在有效期内使用，现在已过期，没有执行任何操作。请回到你的智能体重新发起。' : STATUS_TEXT[status]!)
+const answered = (status: string, expiresAt: Date, now: Date, lang: Lang): string => (['confirmed', 'approved'].includes(status) && expiresAt <= now ? TOO_LATE : STATUS_TEXT[status]!)[lang]
 /** Someone who agreed too late must not read that they refused. */
-const outcome = (status: string, wanted: Decision): string => (wanted === 'approve' && status === 'denied' ? '没有执行：这个请求已过期或已被拒绝。请回到你的智能体重新发起。' : STATUS_TEXT[status]!)
+const outcome = (status: string, wanted: Decision, lang: Lang): string => (wanted === 'approve' && status === 'denied' ? NOT_DONE : STATUS_TEXT[status]!)[lang]
 
 const icon = (name: string): Buffer => readFileSync(new URL(`./icons/${name}`, import.meta.url))
 const ICO = icon('favicon.ico'), PNG = icon('icon-512.png')
@@ -31,15 +38,15 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig): 
   const r = express.Router(), login = createLogin(env, config)
   const form = express.urlencoded({ extended: false, limit: '16kb' })
 
-  const send = (res: Response, title: string, body: Html, o: { status?: number; formAction?: string } = {}) => {
-    res.status(o.status ?? 200).set('Content-Security-Policy', csp(o.formAction)).type('html').send(page(title, body))
+  const send = (res: Response, title: string, body: Html, o: { status?: number; formAction?: string; next?: string } = {}) => {
+    res.status(o.status ?? 200).set('Content-Security-Policy', csp(o.formAction)).type('html').send(page(title, body, langOf(res), otherLanguage(res.req, langOf(res), o.next)))
   }
   const field = (req: Request, name: string): string => { const v = (req.body as Record<string, unknown> | undefined)?.[name]; return typeof v === 'string' ? v : '' }
   /** Pages for a signed-in person; anyone else goes to sign in first, whether or not the link exists. */
   const signedIn = (fn: (req: Request, res: Response, me: WebSession) => Promise<void>): RequestHandler => async (req, res) => {
     const me = await login.session(req)
     // Signed in as someone else is the usual reason a link is not found, so a refusal says who is signed in.
-    if (me) { res.locals['account'] = whoami(me); return fn(req, res, me) }
+    if (me) { res.locals['account'] = whoami(res, me); return fn(req, res, me) }
     if (req.method !== 'GET') throw new AppError('UNAUTHENTICATED', '登录已过期，请重新打开链接。')
     res.redirect(303, `/login?next=${encodeURIComponent(safeNext(req.path))}`)
   }
@@ -52,34 +59,36 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig): 
     return fn(req, res, me)
   })]
   const csrf = (me: WebSession) => html`<input type="hidden" name="csrf" value="${me.csrf}">`
-  const whoami = (me: WebSession) => html`<form method="post" action="/logout">${csrf(me)}<p class="muted">当前账号：${me.alias} · <button class="link">退出</button></p></form>`
+  const whoami = (res: Response, me: WebSession) => { const t = inLang(res); return html`<form method="post" action="/logout">${csrf(me)}<p class="muted">${t('当前账号：', 'Signed in as: ')}${me.alias} · <button class="link">${t('退出', 'Sign out')}</button></p></form>` }
   const decision = (req: Request): Decision => { const d = field(req, 'decision'); return d === 'approve' || d === 'deny' ? d : fail('INVALID', '请选择同意或拒绝。') }
-  const decide = (yes: string) => html`<div class="actions"><button name="decision" value="approve">${yes}</button><button class="plain" name="decision" value="deny" formnovalidate>拒绝</button></div>`
+  const decide = (res: Response, yes: string) => html`<div class="actions"><button name="decision" value="approve">${yes}</button><button class="plain" name="decision" value="deny" formnovalidate>${inLang(res)('拒绝', 'Refuse')}</button></div>`
 
   r.get('/assets/trusted.css', (_req, res) => { res.set('Cache-Control', 'public, max-age=3600').type('css').send(CSS) })
+  r.get('/language/:lang', languages(config).remember)
   // Clients show one of these next to the connection's name.
   r.get('/favicon.ico', (_req, res) => { res.set('Cache-Control', 'public, max-age=86400').type('image/x-icon').send(ICO) })
   r.get('/assets/icon-512.png', (_req, res) => { res.set('Cache-Control', 'public, max-age=86400').type('png').send(PNG) })
   // Whoever types the address of the service, or follows a link from its logs, should not meet an error.
   r.get('/', async (req, res) => {
-    const me = await login.session(req)
-    send(res, '在你的智能体里使用 A2A.FUN', html`<p>这里只用来登录、授权和确认操作。查找、分享和管理组织，请直接对你的智能体说。</p>
-      <div class="facts"><dl><dt>服务地址</dt><dd><code>${config.mcpResource}</code></dd></dl></div>
-      <p>把这个地址加到你的智能体，再按提示登录。需要你确认时，智能体会给你一个链接。</p>${me ? whoami(me) : html`<p><a href="/login">登录</a></p>`}`)
+    const me = await login.session(req), t = inLang(res)
+    send(res, t('在你的智能体里使用 A2A.FUN', 'Use A2A.FUN in your agent'), html`<p>${t('这里只用来登录、授权和确认操作。查找、分享和管理组织，请直接对你的智能体说。', 'This site is only for signing in, authorizing clients and confirming actions. To find or share something, or to manage an organization, ask your agent.')}</p>
+      <div class="facts"><dl><dt>${t('服务地址', 'Service address')}</dt><dd><code>${config.mcpResource}</code></dd></dl></div>
+      <p>${t('把这个地址加到你的智能体，再按提示登录。需要你确认时，智能体会给你一个链接。', 'Add this address to your agent, then sign in when it asks you to. When something needs your confirmation, your agent gives you a link.')}</p>${me ? whoami(res, me) : html`<p><a href="/login">${t('登录', 'Sign in')}</a></p>`}`)
   })
-  r.get('/signed-in', signedIn(async (_req, res, me) => send(res, '已登录', html`<p>可以关闭此页面，回到你的智能体。</p>${whoami(me)}`)))
+  r.get('/signed-in', signedIn(async (_req, res, me) => { const t = inLang(res); send(res, t('已登录', 'Signed in'), html`<p>${t('可以关闭此页面，回到你的智能体。', 'You can close this page and go back to your agent.')}</p>${whoami(res, me)}`) }))
 
   r.get('/login', async (req, res) => {
     const next = safeNext(req.query['next'])
     if (await login.session(req)) return res.redirect(303, next)
     const go = await login.begin(res, next)
     if ('redirect' in go) return res.redirect(303, go.redirect)
-    send(res, '选择演示账号', html`<p>仅用于本机开发，账号和组织都是虚构的。mei 是“工作室”的所有者，lin 和 zhou 是成员；lin 还是“行业协会”的所有者。</p><form method="post" action="/login"><input type="hidden" name="state" value="${go.devState}">
-      <div class="actions">${DEV_PEOPLE.map((p) => html`<button name="person" value="${p}">${p}</button>`)}</div></form>`)
+    const t = inLang(res)
+    send(res, t('选择演示账号', 'Choose a demo account'), html`<p>${t('仅用于本机开发，账号和组织都是虚构的。mei 是“工作室”的所有者，lin 和 zhou 是成员；lin 还是“行业协会”的所有者。', 'For development on this computer only. The accounts and organizations are made up. mei owns the studio; lin and zhou are members. lin also owns the guild.')}</p><form method="post" action="/login"><input type="hidden" name="state" value="${go.devState}">
+      <div class="actions">${DEV_PEOPLE.map((p) => html`<button name="person" value="${p}">${p}</button>`)}</div></form>`, { next })
   })
   r.post('/login', sameOrigin, form, async (req, res) => { res.redirect(303, await login.devSignIn(req, res, field(req, 'state'), field(req, 'person'))) })
   r.get('/login/callback', async (req, res) => { res.redirect(303, await login.callback(req, res)) })
-  r.post('/logout', ...posted(async (req, res) => { await login.signOut(req, res); send(res, '已退出', html`<p>可以关闭此页面。</p>`) }))
+  r.post('/logout', ...posted(async (req, res) => { await login.signOut(req, res); const t = inLang(res); send(res, t('已退出', 'Signed out'), html`<p>${t('可以关闭此页面。', 'You can close this page.')}</p>`) }))
 
   const interaction = async (req: Request, res: Response) => {
     try {
@@ -95,17 +104,17 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig): 
     if (!client) return notFound()
     const orgs = await listOwnOrgs(env, me.userId), session = requestedScopes(i).has(SESSION_SCOPE) && mayUseSessions(client)
     const redirect = new URL(String(i.params['redirect_uri'])), name = client.clientName ?? ''
-    const option = (value: string, title: string, note: string, checked = false) => html`<label class="option"><input type="radio" name="choice" value="${value}" required${checked ? html` checked` : ''}> ${title}<small>${note}</small></label>`
-    send(res, '允许这个客户端连接 A2A.FUN？', html`
-      <div class="facts"><dl><dt>客户端自称</dt><dd>${name}</dd><dt>授权后返回</dt><dd>${isLoopback(redirect.hostname) ? `本机（${redirect.host}）` : redirect.host ? `${redirect.protocol}//${redirect.host}` : redirect.protocol}</dd></dl></div>
-      <p>名称由客户端自己填写。如果这不是你刚刚发起的连接，请拒绝。</p>
-      <h2>它可以做什么</h2><ul><li>查看你的账号名称、你加入的组织和收到的邀请</li><li>在所选组织内，按你的权限查找和读取资料</li><li>为你准备提交、邀请、导出等操作。需要确认的操作，只有你在安全页面点确认后才会执行</li></ul>
-      <p class="muted">它不会得到你的登录密码，也不能使用其他客户端的授权。</p>
-      <form method="post">${csrf(me)}<fieldset><legend>这个连接使用哪个组织</legend>
-        ${session && option('session', '每次会话单独选择', '只在你自己刚刚从 A2A Companion 发起连接时选择。它能读取你有权看的受限资料，并执行敏感操作。每个会话绑定一个组织，绑定前会再次请你确认。')}
-        ${orgs.map((o) => option(`org:${o['id']}`, `固定使用：${o['name']}`, '只能访问这个组织。看不到受限资料，也不能执行敏感操作。'))}
-        ${option('none', '暂不选择组织', '只能查看邀请和创建组织。', !session && !orgs.length)}
-      </fieldset>${decide('同意连接')}</form>${whoami(me)}`,
+    const t = inLang(res), option = (value: string, title: string, note: string, checked = false) => html`<label class="option"><input type="radio" name="choice" value="${value}" required${checked ? html` checked` : ''}> ${title}<small>${note}</small></label>`
+    send(res, t('允许这个客户端连接 A2A.FUN？', 'Allow this client to connect to A2A.FUN?'), html`
+      <div class="facts"><dl><dt>${t('客户端自称', 'The client calls itself')}</dt><dd>${name}${name === UNNAMED && t('', ' (a client that gives no name is listed like this)')}</dd><dt>${t('授权后返回', 'After approval it returns to')}</dt><dd>${isLoopback(redirect.hostname) ? t(`本机（${redirect.host}）`, `This computer (${redirect.host})`) : redirect.host ? `${redirect.protocol}//${redirect.host}` : redirect.protocol}</dd></dl></div>
+      <p>${t('名称由客户端自己填写。如果这不是你刚刚发起的连接，请拒绝。', 'The client chose this name itself. If you did not just start this connection, refuse it.')}</p>
+      <h2>${t('它可以做什么', 'What it can do')}</h2><ul><li>${t('查看你的账号名称、你加入的组织和收到的邀请', 'See your account name, the organizations you belong to and the invitations you received')}</li><li>${t('在所选组织内，按你的权限查找和读取资料', 'In the organization you choose, find and read assets within your permissions')}</li><li>${t('为你准备提交、邀请、导出等操作。需要确认的操作，只有你在安全页面点确认后才会执行', 'Prepare actions for you, such as proposals, invitations and exports. An action that needs confirmation runs only after you confirm it on a secure page')}</li></ul>
+      <p class="muted">${t('它不会得到你的登录密码，也不能使用其他客户端的授权。', 'It does not get your sign-in password, and it cannot use the authorization of other clients.')}</p>
+      <form method="post">${csrf(me)}<fieldset><legend>${t('这个连接使用哪个组织', 'Which organization this connection uses')}</legend>
+        ${session && option('session', t('每次会话单独选择', 'Choose separately for each session'), t('只在你自己刚刚从 A2A Companion 发起连接时选择。它能读取你有权看的受限资料，并执行敏感操作。每个会话绑定一个组织，绑定前会再次请你确认。', 'Choose this only if you yourself just started the connection from A2A Companion. It can read the restricted assets that you may see, and run sensitive operations. Each session is bound to one organization, and you are asked to confirm again before that.'))}
+        ${orgs.map((o) => option(`org:${o['id']}`, `${t('固定使用：', 'Always use: ')}${o['name']}`, t('只能访问这个组织。看不到受限资料，也不能执行敏感操作。', 'It can access only this organization. It cannot see restricted assets or run sensitive operations.')))}
+        ${option('none', t('暂不选择组织', 'No organization for now'), t('只能查看邀请和创建组织。', 'It can only see invitations and create organizations.'), !session && !orgs.length)}
+      </fieldset>${decide(res, t('同意连接', 'Allow connection'))}</form>${whoami(res, me)}`,
       // Browsers apply form-action to the redirect that follows, so the client's own address must be listed.
       { formAction: redirect.protocol === 'https:' || (redirect.protocol === 'http:' && !redirect.hostname.startsWith('[')) ? redirect.origin : redirect.protocol })
   }))
@@ -124,60 +133,65 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig): 
 
   r.get('/confirm/:id', signedIn(async (req, res, me) => {
     const c = await viewConfirmation(env, me.userId, String(req.params['id']))
-    const open = c.status === 'pending' && c.expiresAt > env.now() && !c.stale && !c.paused
-    if (!open) return send(res, '确认操作', html`<p>${c.status !== 'pending' ? answered(c.status, c.expiresAt, env.now()) : c.paused ? '组织正在核对成员和授权，暂时只有所有者可以进入，所以这里不显示内容，也不能确认。重新开放后，请回到智能体重新发起。' : c.stale ? '组织内的权限已变化，请回到智能体重新预览。' : '确认已过期，请回到智能体重新预览。'}</p>${whoami(me)}`)
-    send(res, '确认操作', html`
-      <div class="facts"><dl><dt>操作</dt><dd><strong>${c.action === 'commit_share' ? '提交提案' : getOp(c.action)?.title ?? c.action}</strong></dd><dt>组织</dt><dd>${c.org ?? '不属于任何组织'}</dd><dt>发起客户端</dt><dd>${CLIENT_NAMES[c.client] ?? c.client}</dd>
-        <dt>有效期至</dt><dd>${when(c.expiresAt)}</dd><dt>内容摘要</dt><dd><code>${c.digest}</code></dd></dl></div>
-      <h2>将要执行的内容</h2><div class="preview">${describe(forPage(c.action, c.preview))}</div>
-      <p>请核对全部内容。确认只对这份内容有效一次。</p>
-      <form method="post">${csrf(me)}<input type="hidden" name="digest" value="${c.digest}">${decide('确认执行')}</form>${whoami(me)}`)
+    const open = c.status === 'pending' && c.expiresAt > env.now() && !c.stale && !c.paused, lang = langOf(res), t = inLang(res), title = t('确认操作', 'Confirm an action')
+    if (!open) return send(res, title, html`<p>${c.status !== 'pending' ? answered(c.status, c.expiresAt, env.now(), lang) : c.paused ? t('组织正在核对成员和授权，暂时只有所有者可以进入，所以这里不显示内容，也不能确认。重新开放后，请回到智能体重新发起。', 'The organization is checking its members and authorizations. For now only owners can enter, so the content is not shown here and cannot be confirmed. Once it is open again, go back to your agent and start again.')
+      : c.stale ? t('组织内的权限已变化，请回到智能体重新预览。', 'Permissions in the organization have changed. Go back to your agent and preview again.') : t('确认已过期，请回到智能体重新预览。', 'This confirmation has expired. Go back to your agent and preview again.')}</p>${whoami(res, me)}`)
+    const operation = c.action === 'commit_share' ? '提交提案' : getOp(c.action)?.title ?? c.action
+    send(res, title, html`
+      <div class="facts"><dl><dt>${t('操作', 'Action')}</dt><dd><strong>${t(operation, TITLES[operation] ?? operation)}</strong></dd><dt>${t('组织', 'Organization')}</dt><dd>${c.org ?? t('不属于任何组织', 'Does not belong to any organization')}</dd><dt>${t('发起客户端', 'Requested by')}</dt><dd>${clientName(c.client, lang)}</dd>
+        <dt>${t('有效期至', 'Valid until')}</dt><dd>${when(c.expiresAt, lang)}</dd><dt>${t('内容摘要', 'Content digest')}</dt><dd><code>${c.digest}</code></dd></dl></div>
+      <h2>${t('将要执行的内容', 'What will be done')}</h2><div class="preview">${describe(forPage(c.action, c.preview, lang), '', lang)}</div>
+      <p>${t('请核对全部内容。确认只对这份内容有效一次。', 'Check all of it. Your confirmation is valid once, and only for this content.')}</p>
+      <form method="post">${csrf(me)}<input type="hidden" name="digest" value="${c.digest}">${decide(res, t('确认执行', 'Confirm and run'))}</form>${whoami(res, me)}`)
   }))
   r.post('/confirm/:id', ...posted(async (req, res, me) => {
     const wanted = decision(req), { status } = await decideConfirmation(env, me.userId, String(req.params['id']), wanted, field(req, 'digest'))
-    send(res, '确认操作', html`<p>${outcome(status, wanted)}</p>`)
+    send(res, inLang(res)('确认操作', 'Confirm an action'), html`<p>${outcome(status, wanted, langOf(res))}</p>`)
   }))
 
   r.get('/bind/:id', signedIn(async (req, res, me) => {
     const b = await viewBinding(env, me.userId, String(req.params['id']))
-    const open = b.status === 'pending' && b.expiresAt > env.now()
-    if (!open) return send(res, '选择组织', html`<p>${b.status === 'pending' ? '请求已过期，请回到智能体重新选择。' : answered(b.status, b.expiresAt, env.now())}</p>${whoami(me)}`)
-    send(res, '让这次会话使用这个组织？', html`
-      <div class="facts"><dl><dt>组织</dt><dd><strong>${b.org}</strong></dd><dt>发起客户端</dt><dd>${CLIENT_NAMES[b.client] ?? b.client}</dd><dt>有效期至</dt><dd>${when(b.expiresAt)}</dd></dl></div>
-      <p>同意后，这个会话可以读取你有权看的受限资料，并执行敏感操作。</p>
-      <p>只影响发起请求的那一个会话。要换组织，请新开会话。如果这不是你刚刚发起的，请拒绝。</p>
-      <form method="post">${csrf(me)}${decide('同意使用')}</form>${whoami(me)}`)
+    const open = b.status === 'pending' && b.expiresAt > env.now(), lang = langOf(res), t = inLang(res)
+    if (!open) return send(res, t('选择组织', 'Choose an organization'), html`<p>${b.status === 'pending' ? t('请求已过期，请回到智能体重新选择。', 'This request has expired. Go back to your agent and choose again.') : answered(b.status, b.expiresAt, env.now(), lang)}</p>${whoami(res, me)}`)
+    send(res, t('让这次会话使用这个组织？', 'Let this session use this organization?'), html`
+      <div class="facts"><dl><dt>${t('组织', 'Organization')}</dt><dd><strong>${b.org}</strong></dd><dt>${t('发起客户端', 'Requested by')}</dt><dd>${clientName(b.client, lang)}</dd><dt>${t('有效期至', 'Valid until')}</dt><dd>${when(b.expiresAt, lang)}</dd></dl></div>
+      <p>${t('同意后，这个会话可以读取你有权看的受限资料，并执行敏感操作。', 'If you agree, this session can read the restricted assets that you may see, and run sensitive operations.')}</p>
+      <p>${t('只影响发起请求的那一个会话。要换组织，请新开会话。如果这不是你刚刚发起的，请拒绝。', 'This affects only the one session that asked. To use another organization, open a new session. If you did not just start this, refuse it.')}</p>
+      <form method="post">${csrf(me)}${decide(res, t('同意使用', 'Agree'))}</form>${whoami(res, me)}`)
   }))
   r.post('/bind/:id', ...posted(async (req, res, me) => {
     const wanted = decision(req), { status } = await decideBinding(env, me.userId, String(req.params['id']), wanted)
-    send(res, '选择组织', html`<p>${outcome(status, wanted)}</p>`)
+    send(res, inLang(res)('选择组织', 'Choose an organization'), html`<p>${outcome(status, wanted, langOf(res))}</p>`)
   }))
 
   r.get('/exports/:id', signedIn(async (req, res, me) => {
-    const t = await issueTicket(env, me.userId, String(req.params['id']))
-    send(res, '下载组织导出包', html`
-      <div class="facts"><dl><dt>大小</dt><dd>${size(t.size_bytes)}</dd><dt>整包摘要</dt><dd><code>${t.package_digest}</code></dd></dl></div>
-      <p>这个按钮只能使用一次，${when(new Date(t.expires_at))}前有效。请记下整包摘要，用来核对文件是否完整。</p>
-      <form method="post" action="/exports/download">${csrf(me)}<input type="hidden" name="export" value="${req.params['id']}"><input type="hidden" name="ticket" value="${t.ticket}"><div class="actions"><button>下载</button></div></form>${whoami(me)}`)
+    const ticket = await issueTicket(env, me.userId, String(req.params['id'])), t = inLang(res), until = when(new Date(ticket.expires_at), langOf(res))
+    send(res, t('下载组织导出包', 'Download the organization\'s export'), html`
+      <div class="facts"><dl><dt>${t('大小', 'Size')}</dt><dd>${size(ticket.size_bytes)}</dd><dt>${t('整包摘要', 'Package digest')}</dt><dd><code>${ticket.package_digest}</code></dd></dl></div>
+      <p>${t(`这个按钮只能使用一次，${until}前有效。请记下整包摘要，用来核对文件是否完整。`, `This button works only once, and only until ${until}. Keep a note of the package digest, to check that the file is complete.`)}</p>
+      <form method="post" action="/exports/download">${csrf(me)}<input type="hidden" name="export" value="${req.params['id']}"><input type="hidden" name="ticket" value="${ticket.ticket}"><div class="actions"><button>${t('下载', 'Download')}</button></div></form>${whoami(res, me)}`)
   }))
   r.post('/exports/download', ...posted(async (req, res, me) => {
     const id = field(req, 'export'), d = await redeemDownload(env, me.userId, field(req, 'ticket')).catch((e: unknown) => {
       // The page stays open after a download, so pressing the button again is the natural next step.
-      if (/^[\w-]{1,80}$/.test(id)) res.locals['back'] = html`<p><a href="/exports/${id}">重新打开下载页</a></p>`
+      if (/^[\w-]{1,80}$/.test(id)) res.locals['back'] = html`<p><a href="/exports/${id}">${inLang(res)('重新打开下载页', 'Open the download page again')}</a></p>`
       throw e
     })
     res.type('application/zip').attachment(d.filename).send(Buffer.from(d.body))
   }))
 
   // Showing the key is a one-time act, so opening the link must not spend it.
-  r.get('/connectors/:id', signedIn(async (req, res, me) => send(res, '查看业务连接密钥', html`
-    <div class="facts"><dl><dt>业务连接</dt><dd><code>${req.params['id']}</code></dd></dl></div>
-    <p>只有组织所有者可以查看，而且只显示一次。请准备好把它填入业务系统，不要发给智能体。</p>
-    <form method="post">${csrf(me)}<div class="actions"><button>显示密钥</button></div></form>${whoami(me)}`)))
+  r.get('/connectors/:id', signedIn(async (req, res, me) => {
+    const t = inLang(res)
+    send(res, t('查看业务连接密钥', 'See the key of a business connection'), html`
+    <div class="facts"><dl><dt>${t('业务连接', 'Business connection')}</dt><dd><code>${req.params['id']}</code></dd></dl></div>
+    <p>${t('只有组织所有者可以查看，而且只显示一次。请准备好把它填入业务系统，不要发给智能体。', 'Only an owner of the organization can see it, and it is shown only once. Be ready to enter it in the business system. Do not send it to an agent.')}</p>
+    <form method="post">${csrf(me)}<div class="actions"><button>${t('显示密钥', 'Show the key')}</button></div></form>${whoami(res, me)}`)
+  }))
   r.post('/connectors/:id', ...posted(async (req, res, me) => {
-    const k = await revealConnectorSecret(env, me.userId, String(req.params['id']))
-    send(res, '业务连接密钥', html`<div class="facts"><dl><dt>密钥</dt><dd><code>${k.secret}</code></dd><dt>编号</dt><dd><code>${k.key_ref}</code></dd><dt>请求头</dt><dd>${k.headers.join('、')}</dd><dt>接收地址</dt><dd><code>${new URL(config.mcpResource).origin}/v1/connectors/${req.params['id']}/events</code></dd></dl></div>
-      <p>对每次发送的原始内容签名，不要压缩请求体。关闭此页面后不能再次查看。如已丢失，请更换密钥。</p>`)
+    const k = await revealConnectorSecret(env, me.userId, String(req.params['id'])), t = inLang(res)
+    send(res, t('业务连接密钥', 'Business connection key'), html`<div class="facts"><dl><dt>${t('密钥', 'Key')}</dt><dd><code>${k.secret}</code></dd><dt>${t('编号', 'ID')}</dt><dd><code>${k.key_ref}</code></dd><dt>${t('请求头', 'Request headers')}</dt><dd>${k.headers.join(t('、', ', '))}</dd><dt>${t('接收地址', 'Address to send to')}</dt><dd><code>${new URL(config.mcpResource).origin}/v1/connectors/${req.params['id']}/events</code></dd></dl></div>
+      <p>${t('对每次发送的原始内容签名，不要压缩请求体。关闭此页面后不能再次查看。如已丢失，请更换密钥。', 'Sign the exact content of each message, and do not compress the request body. After you close this page you cannot see the key again. If it is lost, replace it with a new key.')}</p>`)
   }))
 
   const onError: express.ErrorRequestHandler = (e, _req, res, _next) => {
@@ -192,8 +206,9 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig): 
 
 export function sendProblem(res: Response, err: AppError): void {
   if (err instanceof HttpError) res.set(err.headers)
-  const body = html`<p>${err.message}</p>${res.locals['back']}<p class="muted">请求编号：<code>${res.locals['requestId']}</code></p>${res.locals['account'] && err.code === 'NOT_FOUND' ? html`<p>如果链接是给你的，请核对下面是不是你要用的账号。</p>` : ''}${res.locals['account']}`
-  res.status(err instanceof HttpError ? err.httpStatus : err.status).set('Content-Security-Policy', csp()).type('html').send(page(err.code === 'NOT_FOUND' ? '没有找到' : '操作没有完成', body))
+  const lang = langOf(res), t = inLang(res)
+  const body = html`<p>${t(err.message, problem(err.code, err.message))}</p>${res.locals['back']}<p class="muted">${t('请求编号：', 'Request ID: ')}<code>${res.locals['requestId']}</code></p>${res.locals['account'] && err.code === 'NOT_FOUND' ? html`<p>${t('如果链接是给你的，请核对下面是不是你要用的账号。', 'If the link was meant for you, check that the account below is the one you want to use.')}</p>` : ''}${res.locals['account']}`
+  res.status(err instanceof HttpError ? err.httpStatus : err.status).set('Content-Security-Policy', csp()).type('html').send(page(err.code === 'NOT_FOUND' ? t('没有找到', 'Not found') : t('操作没有完成', 'The action was not completed'), body, lang, otherLanguage(res.req, lang)))
 }
 const size = (bytes: number): string => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`)
 export const csp = (formAction = ''): string => `default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'${formAction ? ` ${formAction}` : ''}`

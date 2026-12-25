@@ -31,6 +31,9 @@ trusted pages (login, consent, confirm) ── browser session ── core/trust
    under its locks. Set `confirmSometimes: true` next to it (without it the call fails): clients show the person the text themselves
    unless a tool's `_meta['a2a/confirm']` is `always`. A stored preview is hidden once `orgs.rights_epoch`
    has moved past the one it was made under, and from everyone but owners while `access_paused` is on.
+   The pages exist in Chinese and English (`apps/service/words.ts`). Translation happens only when a page is drawn:
+   the stored preview and its digest never change, and text that a person wrote is shown exactly as written. A new
+   operation title, preview key or fixed sentence needs its English there, or `service-language.test.ts` fails.
 6. **Rights narrowing takes effect synchronously** (`rightsNarrowed(ctx, ...)`); lists of affected
    versions are rebuilt later by the worker.
 7. **Versions are immutable.** Changes append. Three separate things: version status, per-environment

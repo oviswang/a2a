@@ -5,6 +5,7 @@ import { newId } from '#core/util.ts'
 import { allOps } from '#domain/registry.ts'
 import { apiRoutes } from './api.ts'
 import type { ServiceConfig } from './config.ts'
+import { languages } from './language.ts'
 import { Limiter, watchRefusals } from './limits.ts'
 import { mcpHandler, methodNotAllowed } from './mcp.ts'
 import { authenticator, createProvider, oauthRoutes, protectedResourceMetadata, type Caller } from './oauth.ts'
@@ -30,6 +31,7 @@ export function createApp(base: Env, config: ServiceConfig, ops: readonly Op[] =
     })
     next()
   })
+  app.use(languages(config).choose)
   app.get('/healthz', (_req, res) => { res.json({ ok: true }) })
   app.get('/readyz', async (_req, res) => {
     try { await env.db.tx({}, (tx) => tx.rows('SELECT 1 FROM orgs LIMIT 0')); res.json({ ok: true }) } catch { res.status(503).json({ ok: false }) }

@@ -40,7 +40,7 @@ test("someone else's confirm link looks like one that does not exist, and cannot
   const page = await mei.signedIn(await mei.open(own.path), 'mei')
   const theirs = await mei.open(p.path), missing = await mei.open('/confirm/intent_000000000000000000000000')
   assert.equal(theirs.status, 404)
-  const strip = (t: string) => t.replace(/req_[0-9a-f]+/g, '')
+  const strip = (t: string) => t.replace(/req_[0-9a-f]+/g, '').replace(/\?next=[^"]+/, '')          // the language link leads back to the address that was opened
   assert.equal(strip(theirs.text), strip(missing.text))
   const csrf = /name="csrf" value="([^"]+)"/.exec(page.text)![1]!
   assert.equal((await mei.open(p.path, { method: 'POST', body: new URLSearchParams({ csrf, digest: p.digest, decision: 'approve' }) })).status, 404)

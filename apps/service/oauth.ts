@@ -7,6 +7,7 @@ import { fail } from '#core/errors.ts'
 import { newId, sha256 } from '#core/util.ts'
 import { isLoopback, type ServiceConfig } from './config.ts'
 import { html, page } from './html.ts'
+import { inLang, langOf, otherLanguage } from './language.ts'
 import { oauthAdapter } from './oauth-store.ts'
 import { HttpError } from './respond.ts'
 
@@ -56,7 +57,7 @@ export function createProvider(env: Env, config: ServiceConfig): Provider {
     },
     renderError: (ctx, out) => {
       ctx.type = 'html'
-      ctx.body = failed(out.error)
+      ctx.body = failed(ctx.res, ctx, out.error)
     },
     features: {
       devInteractions: { enabled: false }, userinfo: { enabled: false }, rpInitiatedLogout: { enabled: false }, dPoP: { enabled: false },
@@ -80,7 +81,10 @@ export function createProvider(env: Env, config: ServiceConfig): Provider {
 
 // form_post needs a page that runs a script and posts elsewhere, which our own page policy forbids.
 const RESPONSE_MODES = ['query', 'fragment']
-const failed = (code: string): string => page('无法完成授权', html`<p>请回到你的客户端重新发起连接。</p><p class="muted">错误代码：<code>${code}</code></p>`)
+function failed(res: object, req: Pick<Request, 'method' | 'path'>, code: string): string {
+  const t = inLang(res)
+  return page(t('无法完成授权', 'The authorization could not be completed'), html`<p>${t('请回到你的客户端重新发起连接。', 'Go back to your client and start the connection again.')}</p><p class="muted">${t('错误代码：', 'Error code: ')}<code>${code}</code></p>`, langOf(res), otherLanguage(req, langOf(res)))
+}
 
 // The provider's own router ignores letter case and a trailing slash. Only these exact paths reach it, so nothing passes the checks below by a variant.
 const OAUTH_PATH = /^\/(oauth\/(authorize(\/[\w-]{1,80})?|token|jwks|register|revoke)|\.well-known\/(oauth-authorization-server|openid-configuration))$/
@@ -92,7 +96,7 @@ export function oauthRoutes(provider: Provider): RequestHandler[] {
     (req, res, next) => { if (req.method === 'POST' && req.path === '/oauth/register') json(req, res, (e) => { if (e) return next(e); try { req.body = publicClient(req.body); next() } catch (x) { sendOAuthError(res, x) } }); else next() },
     (req, res, next) => {
       if (!OAUTH_PATH.test(req.path)) return next()
-      const refuse = (status: number, code: string) => { res.status(status).type('html').send(failed(code)) }
+      const refuse = (status: number, code: string) => { res.status(status).type('html').send(failed(res, req, code)) }
       if (/%00/.test(req.url)) return refuse(400, 'invalid_request')
       // Never let a remembered login of one person approve something for another.
       if (req.headers.cookie) req.headers.cookie = req.headers.cookie.split(/;\s*/).filter((c) => !/^_session(\.sig)?=/.test(c)).join('; ')
@@ -121,6 +125,8 @@ function callbacks(uris: unknown): URL[] {
     return p
   })
 }
+/** Stored when a client gives no name. A client may also choose it, so the consent page explains it instead of translating it. */
+export const UNNAMED = '未命名客户端'
 /** Only public clients, and only the metadata we use. */
 function publicClient(body: unknown): Record<string, unknown> {
   const b = (body ?? {}) as Record<string, unknown>, uris = b['redirect_uris']
@@ -129,7 +135,7 @@ function publicClient(body: unknown): Record<string, unknown> {
   const native = callbacks(uris).every((u) => u.protocol !== 'https:')       // native: any port on loopback (RFC 8252)
   return {
     redirect_uris: uris, application_type: native ? 'native' : 'web', token_endpoint_auth_method: 'none',
-    client_name: name || '未命名客户端',
+    client_name: name || UNNAMED,
     grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'],
   }
 }
