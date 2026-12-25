@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { NO_BROWSER, ROOT, buildSite, loadPlaywright, serveSite, tempDir, type Override } from './site.kit.ts'
+import { LANGS, NO_BROWSER, OVERFLOW, ROOT, buildSite, loadPlaywright, serveSite, tempDir, visitor, type Override } from './site.kit.ts'
 
 const options = { skip: NO_BROWSER, timeout: 90_000 }
 
 const HEADLINE = '带上你的智能体来上班。', ENGLISH = 'Bring your AI agent to work.', PROMISE = '一个人进步，整个组织都有机会进步。'
-const LANGS = readdirSync(join(ROOT, 'site/locales')).map(f => f.replace('.json', '')).filter(l => l !== 'zh-CN')
 const ENDPOINT = 'https://api.a2a.fun/mcp'
 const WIDTHS = [320, 360, 390, 768, 1440]
 let browser: any, preview: Awaited<ReturnType<typeof serveSite>>, production: typeof preview
+const visit = visitor(() => browser)
 
 before(async () => {
   if (NO_BROWSER) return
@@ -23,17 +23,6 @@ before(async () => {
 })
 after(async () => { await browser?.close(); preview?.close(); production?.close() })
 
-/* Opens a page that fails the test on any console error, CSP violation, failed request or third-party call. */
-async function visit(url: string, context: Record<string, unknown> = {}, path = '/') {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN', ...context })
-  const page = await ctx.newPage(), problems: string[] = []
-  page.on('console', (m: any) => { if (['error', 'warning'].includes(m.type())) problems.push(m.text()) })
-  page.on('pageerror', (e: Error) => problems.push(e.message))
-  page.on('request', (r: any) => { if (!r.url().startsWith(url) && !r.url().startsWith('blob:')) problems.push(`external ${r.url()}`) })
-  page.on('response', (r: any) => { if (r.status() >= 400) problems.push(`${r.status()} ${r.url()}`) })
-  await page.goto(url + path)
-  return { page, close: async () => { await ctx.close(); assert.deepEqual(problems, []) } }
-}
 const state = (page: any, value: string, timeout = 5000) => page.waitForSelector(`#piece[data-state="${value}"]`, { timeout })
 const pixels = (page: any): Promise<string> => page.evaluate("document.getElementById('film').toDataURL()")
 /* page.waitForFunction needs unsafe-eval, which the site's policy rightly refuses. */
@@ -46,20 +35,6 @@ async function tabTo(page: any, name: string) {
   for (let i = 0; i < 30; i++) { if (await focused(page) === name) return; await page.keyboard.press('Tab') }
   assert.fail(`${name} is not reachable with Tab`)
 }
-
-/* Nothing may stick out sideways, including what an overflow:hidden ancestor would silently cut off. */
-const OVERFLOW = `(() => {
-  const wide = document.documentElement.clientWidth, out = []
-  if (document.documentElement.scrollWidth > wide) out.push('page')
-  for (const e of document.querySelectorAll('h1,h2,h3,p,a,button,code,q,span,.terminal,.pair')) {
-    const box = e.getBoundingClientRect()
-    if (box.width && getComputedStyle(e).visibility === 'visible' && e.checkVisibility() && (box.left < -.5 || box.right > wide + .5)) out.push(e.outerHTML.slice(0, 80))
-    if (e.matches('button,code,h1') && e.scrollWidth > e.clientWidth + 1 && e.clientWidth) out.push('clipped ' + e.outerHTML.slice(0, 80))
-  }
-  return out })()`
-const HEADER = `(() => {
-  const all = [...document.querySelectorAll('header > *')].map(e => [e.id || e.className, e.getBoundingClientRect()]).filter(([, b]) => b.width).sort((a, b) => a[1].left - b[1].left)
-  return all.slice(1).filter(([, b], i) => b.left < all[i][1].right).map(([name]) => name).join() })()`
 
 test('[W01] homepage keeps its lines and the brand sentence opens the four-step example from the keyboard at every width', options, async () => {
   for (const width of WIDTHS) {
@@ -189,9 +164,9 @@ test('phones start with the agent that needs no command, computers with Claude C
   }
 })
 
-test('the privacy dialog makes four points in every language and leads to the policy and to the person’s connections', options, async () => {
-  for (const lang of ['zh-CN', ...LANGS]) {
-    const [path, policy] = lang === 'zh-CN' ? ['/', '/privacy/#zh'] : [`/${lang}/`, '/privacy/'], { page, close } = await visit(production.url, { viewport: { width: 320, height: 800 }, locale: lang }, path)
+test('the privacy dialog makes four points and leads to the policy and to the person’s connections', options, async () => {
+  for (const [path, policy] of [['/', '/privacy/#zh'], ['/en/', '/privacy/']] as const) {
+    const { page, close } = await visit(production.url, { viewport: { width: 320, height: 800 }, locale: path === '/' ? 'zh-CN' : 'en' }, path)
     await page.locator('footer [data-dialog=privacy-dialog]').click()
     const dialog = page.locator('#privacy-dialog')
     assert.equal(await dialog.locator('li').count(), 4)
@@ -218,23 +193,6 @@ test('an invitation needs no sentence to type, and its page can be passed on', o
   await close()
 })
 
-test('the join page fits a phone in every language, keeps to it, and asks for nothing', options, async () => {
-  for (const lang of ['zh-CN', ...LANGS]) for (const width of [320, 390]) {
-    const at = lang === 'zh-CN' ? '/join/' : `/${lang}/join/`, { page, close } = await visit(production.url, { viewport: { width, height: 800 }, locale: lang }, at)
-    assert.deepEqual(await page.evaluate(OVERFLOW), [], `${lang} at ${width}`)
-    assert.equal(await page.locator('html').getAttribute('dir'), ['ar', 'ur'].includes(lang) ? 'rtl' : 'ltr')
-    assert.equal(await page.locator('link[rel=canonical]').getAttribute('href'), `https://a2a.fun${at}`)
-    assert.equal(await page.locator('input, textarea, form:not([method=dialog])').count(), 0)
-    assert.doesNotMatch(await page.locator('body').innerText(), /[\w.]+@[\w.]+\.\w+/)
-    if (width === 390 && lang === 'ar') {
-      await page.locator('#lang summary').click()
-      await page.locator('#lang a[lang=en]').click()
-      await page.waitForURL('**/en/join/')
-    }
-    await close()
-  }
-})
-
 test('the privacy policy and the terms open from the footer, fit a phone, and ask nobody for personal details in public', options, async () => {
   for (const name of ['privacy', 'terms']) {
     const { page, close } = await visit(production.url, { viewport: { width: 320, height: 800 } })
@@ -246,49 +204,6 @@ test('the privacy policy and the terms open from the footer, fit a phone, and as
     assert.match(text, /GitHub/); assert.doesNotMatch(text, /[\w.]+@[\w.]+\.\w+/)
     await close()
   }
-})
-
-/** Runs the same check for all translations, six at a time. */
-async function everyLanguage(check: (lang: string, said: any) => Promise<void>) {
-  const queue = LANGS.slice()
-  await Promise.all(Array.from({ length: 6 }, async () => { for (let lang; (lang = queue.shift());) await check(lang, JSON.parse(readFileSync(join(ROOT, `site/locales/${lang}.json`), 'utf8'))) }))
-}
-
-test('every language fits at every width', { ...options, timeout: 240_000 }, async () => {
-  await everyLanguage(async (lang, said) => {
-    for (const width of [...WIDTHS, 1024, 1280, 1340]) {
-      const { page, close } = await visit(production.url, { viewport: { width, height: 800 }, locale: lang }, `/${lang}/`)
-      assert.equal(await page.locator('h1').textContent(), said.text.headline + said.text['headline-stop'])
-      assert.deepEqual(await page.evaluate(OVERFLOW), [], `${lang} at ${width}`)
-      assert.equal(await page.evaluate(HEADER), '', `${lang} header at ${width}`)
-      if (width <= 390 || width === 1280) {
-        await page.locator('#lang summary').click()
-        assert.deepEqual(await page.evaluate(OVERFLOW), [], `${lang} menu at ${width}`)
-        await page.keyboard.press('Escape')
-      }
-      await close()
-    }
-  })
-})
-
-test('on a phone every language keeps its tabs, directory and dialogs on the screen, and its controls speak it', { ...options, timeout: 240_000 }, async () => {
-  await everyLanguage(async (lang, said) => {
-    const { page, close } = await visit(production.url, { viewport: { width: 390, height: 800 }, locale: lang }, `/${lang}/`)
-    assert.equal(await page.locator('#replay').getAttribute('aria-label'), said.text['film-pause'])
-    await page.emulateMedia({ reducedMotion: 'reduce' })                       // the film is not what is looked at here
-    for (const tab of await page.locator('#list [role=tab], #stages [role=tab], #choices [role=tab]').all()) { await tab.click(); assert.deepEqual(await page.evaluate(OVERFLOW), [], `${lang} ${await tab.textContent()}`) }
-    assert.equal(await page.locator('#next').textContent(), said.text.again)
-    for (const group of await page.locator('#agents .group').all()) {
-      await group.locator('li summary').first().click()
-      assert.deepEqual(await page.evaluate(OVERFLOW), [], `${lang} directory`)
-    }
-    for (const id of ['help-codex-cli', 'help-claude', 'after-dialog', 'invite-dialog', 'privacy-dialog']) {
-      await page.evaluate(`document.getElementById('${id}').showModal()`)
-      assert.deepEqual(await page.evaluate(OVERFLOW), [], `${lang} ${id}`)
-      await page.keyboard.press('Escape')
-    }
-    await close()
-  })
 })
 
 test('the first visit follows the browser language and the menu overrules it', options, async () => {
