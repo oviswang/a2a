@@ -1,5 +1,5 @@
 /**
- * node scripts/load-test.ts [--database=basic-256mb|basic-1gb] [--steps=1,2,4,8,16] [--seconds=20]      (make load-test)
+ * node scripts/load-test.ts [--database=basic-256mb|basic-1gb] [--steps=1,2,4,8,16] [--seconds=20] [--only=export]      (make load-test)
  * How much one instance carries, on this machine only: a PostgreSQL and the service of its own, held to about what Render gives them, with
  * made-up organizations and scripted clients. Prints Markdown for reports/load.md. Removes everything it started. Needs Linux; the limits
  * need root and cgroup v1, and without them it says that there were none. It never calls an address that is not this machine.
@@ -33,7 +33,7 @@ const PLANS = { 'basic-256mb': { cpu: 0.1, mb: 256, buffers: '64MB' }, 'basic-1g
 const SERVICE = { cpu: 0.5, mb: 512 }
 const SIZES: Size[] = [{ org: 'large', people: 40, capabilities: 60, assets: 1020, revisions: 5, receipts: 2000 }, ...['s1', 's2', 's3', 's4'].map((org) => ({ org, people: 10, capabilities: 12, assets: 102, revisions: 5, receipts: 100 }))]
 /** Long texts, so that one export comes close to the most a package may hold (64 MiB). Added at the end, or it would weigh on the other steps. */
-const THICK: Size = { org: 'thick', people: 4, capabilities: 2, assets: 1400, revisions: 1, length: 17_000 }
+const THICK: Size = { org: 'thick', people: 4, capabilities: 2, assets: 2080, revisions: 1, length: 17_000 }
 const named = (k: string) => k.replace('tools/list', '列出工具')
 const READS = ['tools/list', 'search', 'suggest', 'read'] as const
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -123,7 +123,7 @@ class Rig {
 
   #n = 0
   async act(kind: Kind, c: Client, roll: () => number): Promise<void> {
-    const { capabilities, assets } = SIZES.find((s) => s.org === c.org)!, some = (n: number) => Math.floor(roll() * n), n = ++this.#n
+    const { capabilities, assets } = [...SIZES, THICK].find((s) => s.org === c.org)!, some = (n: number) => Math.floor(roll() * n), n = ++this.#n
     if (kind === 'tools/list') {
       const r = await fetch(`${this.origin}/mcp`, { method: 'POST', headers: { authorization: `Bearer ${c.tokens.accessToken}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'x-forwarded-for': '10.255.0.1' }, body: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' })
       const body = await r.json() as any; if (!body.result?.tools?.length) throw new Error(`${r.status}`)
@@ -194,10 +194,10 @@ const table = (steps: Step[]) => {
 }
 
 async function main(args: string[]): Promise<void> {
-  const opt = (k: string, d: string) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d, unknown = args.find((a) => !/^--(database|steps|seconds)=/.test(a))
+  const opt = (k: string, d: string) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d, unknown = args.find((a) => !/^--(database|steps|seconds|only)=/.test(a))
   if (unknown) { onlyHere(unknown); throw new Error('it starts a service of its own and takes no address') }
   const name = opt('database', 'basic-256mb') as keyof typeof PLANS, plan = PLANS[name], seconds = Number(opt('seconds', '20')), steps = opt('steps', '1,2,4,8,16').split(',').map(Number)
-  if (!plan || !(seconds > 0) || !steps.every((n) => n > 0 && n <= 200)) throw new Error('usage: node scripts/load-test.ts [--database=basic-256mb|basic-1gb] [--steps=1,2,4] [--seconds=20]')
+  if (!plan || !(seconds > 0) || !steps.every((n) => n > 0 && n <= 200)) throw new Error('usage: node scripts/load-test.ts [--database=basic-256mb|basic-1gb] [--steps=1,2,4] [--seconds=20] [--only=export]')
   const rig = new Rig(plan), say = (s: string) => console.log(s), stop = async () => { await rig.close(); process.exit(130) }
   // Once: a closed terminal can say so twice. After that nobody is there to read, which is no reason to leave things behind.
   let stopping: Promise<void> | undefined; for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => { stopping ??= stop() }); for (const o of [process.stdout, process.stderr]) o.on('error', () => {})
@@ -211,6 +211,8 @@ async function main(args: string[]): Promise<void> {
     for (const { org, people } of SIZES) { for (let i = 0; i < (people === 40 ? 24 : 6); i++) rig.clients.push(await sign(org, PERSON(org, 4 + i % (people - 3)))); rig.owners.push(await sign(org, PERSON(org, 1), true)) }
     say(`逐个登录并授权 ${signing.length} 次：P50 ${ms(percentile(signing.sort((a, b) => a - b), 0.5))} 毫秒，P95 ${ms(percentile(signing, 0.95))} 毫秒。\n`)
 
+    const small = rig.clients.filter((c) => c.org !== 'large')
+    if (opt('only', '') === 'export') return await largest(rig, 40, arriving(rig, 0.5, roll, () => small[Math.floor(roll() * small.length)]!), say)
     const large = rig.clients.filter((c) => c.org === 'large'), cold: string[] = []
     await rig.restart(); for (const c of [...rig.clients, ...rig.owners]) c.person = rig.person()
     for (const k of READS) { const first: Seen[] = [], then: Seen[] = []; await rig.timed(k, large[0]!, roll, first); const from = Date.now(); for (let i = 0; i < 3 || (i < 20 && Date.now() - from < 45_000); i++) await rig.timed(k, large[i % large.length]!, roll, then); if ([...first, ...then].some((x) => x.error)) throw new Error(`${k}: ${[...first, ...then].find((x) => x.error)!.error}`); const t = times(then, [k]); cold.push(`| ${named(k)} | ${ms(first[0]!.ms)} | ${ms(percentile(t, 0.5))} | ${ms(percentile(t, 0.95))} | ${t.length} |`) }
@@ -228,17 +230,21 @@ async function main(args: string[]): Promise<void> {
     say(fits ? `**达标的最高负载：每秒 ${rate.toFixed(1)} 个请求。** 按忙时每人每分钟 ${PER_PERSON_A_MINUTE} 个请求算，约 ${Math.floor(rate * 60 / PER_PERSON_A_MINUTE)} 人同时在用。\n` : '**没有找到达标的负载。**\n')
 
     // One organization takes everything out, then asks as fast as it can; the others go on as before.
-    const others = rig.clients.filter((c) => c.org !== 'large'), calm = Math.min(1, Math.max(0.5, rate / 2)), rest = () => others[Math.floor(roll() * others.length)]!, group = [] as Step[]
+    const calm = Math.min(1, Math.max(0.5, rate / 2)), rest = () => small[Math.floor(roll() * small.length)]!, group = [] as Step[]
     group.push(await watched(rig, '平时', long(calm, 40), arriving(rig, calm, roll, rest))); await settle(rig)
     group.push(await watched(rig, '最大的组织整体导出时', long(calm, 40), arriving(rig, calm, roll, rest), rig.owners[0]!)); await settle(rig)
     group.push(await watched(rig, '一个组织猛发时', long(calm, 40), (until, seen) => Promise.all([arriving(rig, calm, roll, rest)(until, seen), busy(rig, 32, dice(2), () => large[Math.floor(roll() * large.length)]!, () => READS[Math.floor(roll() * READS.length)]!)(until, seen)])))
     const mine = (s: Step): Step => ({ ...s, seen: s.seen.filter((x) => x.org !== 'large') }), flood = group[2]!.seen.filter((x) => x.org === 'large')
     say(`最大的组织先整体导出一次（${((x) => x.error ?? `${ms(x.ms / 1000)} 秒后可以下载`)(group[1]!.seen.find((x) => x.kind === 'export')!)}），再用 32 个并发不停读取；其余 4 个组织照常（每秒约 ${calm.toFixed(1)} 个请求）。下表只算其余组织；猛发的一方完成 ${flood.filter((x) => !x.error).length} 次，被拒 ${flood.filter((x) => x.error).length} 次（${[...new Set(flood.flatMap((x) => x.error ?? []))].join('、') || '无'}）。\n\n${table(group.map(mine))}\n`)
-    await settle(rig); await rig.addThick(); rig.owners.push(await rig.signIn(THICK.org, PERSON(THICK.org, 1), true))
-    const thick = await watched(rig, '接近上限的导出', long(calm, 40), arriving(rig, calm, roll, rest), rig.owners.at(-1)!), made = thick.seen.find((x) => x.org === THICK.org)!
-    say(`另一个组织有 ${THICK.assets} 份各约 ${Math.round(THICK.length! * 3 / 1024)} KB 的资料，整体导出（${made.error ?? `${ms(made.ms / 1000)} 秒后可以下载，${rig.packed.toFixed(1)} MB，上限 64 MB`}），其余 4 个小组织照常。下表只算这 4 个组织：\n\n${table([{ ...thick, seen: thick.seen.filter((x) => x.org !== THICK.org) }])}\n`)
+    await settle(rig); await largest(rig, long(calm, 40), arriving(rig, calm, roll, rest), say)
     say(`用时 ${Math.round((Date.now() - begun.getTime()) / 1000)} 秒，结束时系统负载 ${loadavg().map((n) => n.toFixed(1)).join('、')}。`)
   } finally { await rig.close() }
+}
+/** An export close to the most a package may hold, while the small organizations go on. */
+async function largest(rig: Rig, seconds: number, others: (until: number, seen: Seen[]) => Promise<unknown>, say: (s: string) => void): Promise<void> {
+  await rig.addThick(); const owner = await rig.signIn(THICK.org, PERSON(THICK.org, 1), true)
+  const s = await watched(rig, '接近上限的导出', seconds, others, owner), made = s.seen.find((x) => x.org === THICK.org)!
+  say(`另一个组织有 ${THICK.assets} 份各约 ${Math.round(THICK.length! * 3 / 1024)} KB 的资料，整体导出（${made.error ?? `${ms(made.ms / 1000)} 秒后可以下载，${rig.packed.toFixed(1)} MB，上限 64 MB`}），4 个小组织照常。下表只算这 4 个组织：\n\n${table([{ ...s, seen: s.seen.filter((x) => x.org !== THICK.org) }])}\n`)
 }
 /** Lets the background jobs of one step finish, so that the next does not pay for them. */
 async function settle(rig: Rig): Promise<void> { for (let i = 0; i < 60; i++) { if (!(await rig.sql(`SELECT 1 FROM outbox WHERE status='queued' AND next_at<=now() LIMIT 1`)).length) return; await sleep(500) } }
