@@ -4,7 +4,7 @@ databases:
   - name: a2a-db
     region: singapore
     plan: 0.1c-256mb           # enough for a trial; choose 0.5c-1g before real use
-    diskSizeGB: 1              # billed per GB, 15 when left out; it can grow later but never shrink
+    diskSizeGB: 15             # billed per GB; it can grow later but never shrink, so never lower this
     postgresMajorVersion: "16"
     databaseName: a2a
     user: a2a_admin
