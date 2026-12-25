@@ -99,8 +99,14 @@ the person's own pages (/do) ───────────── browser ses
 
 ## Connecting
 
+- An invitation has a page of its own, `/do/join/<id>` (`apps/service/pages/join.ts`, `packages/domain/joining.ts`), and the text to
+  pass on leads there. The id is no secret: signed out it only asks to sign in, and anybody but the person invited reads the same
+  whether it exists or not. Joining there makes somebody a member and nothing else: no client is connected and automatic lookup
+  stays off. Opened again it says what holds now: with which client the person is connected, or what is left to do. The choice of
+  agent links to the join page of the website, `#way-<id>`; `AGENTS` follows `front` in `site/agents.json`, held by a test.
 - The consent page offers a person's organizations, their open invitations, a new organization if they may create one, and
-  none for now. Nothing is chosen in advance unless it is the only possibility. `openConnection` in `packages/domain/connect.ts`
+  none for now. Chosen in advance is only what leaves no real choice: the one organization somebody belongs to, while no invitation
+  is open to them and the client asks for no choice per session, or none where there is nothing else. `openConnection` in `packages/domain/connect.ts`
   joins or creates, writes the connection and marks the request as answered in one transaction, with the functions that
   `accept_invite` and `create_org` use. If any check fails, none of it happened: the page comes back with the reason and with
   what the person had entered, as far as it is still open.
@@ -108,7 +114,12 @@ the person's own pages (/do) ───────────── browser ses
   who agreed to automatic lookup before sees that agreement with its date and a ticked box under the organization, and can untick
   it (`agreedBefore`). It counts only for the same person, the same client registration and the same organization, since the
   person last joined it, and only while the last thing they said was yes: switching lookup off, disconnecting, or connecting
-  again without the tick ends it. A connection that merely expired does not.
+  again without the tick ends it. A connection that merely expired does not, nor one that the same client replaced.
+- A client that connects again gets one connection in place of the one it had: `openConnection` ends the person's active connection
+  of the same registration and the same mode, whatever its organization, and the page says so before. Never by name, which proves
+  nothing: two clients with one name stay, and `/connections` points at the older. The Companion registers anew at each sign-in,
+  so its windows are not cut off. Where the organization or, on somebody's own computer, the account changes, the page asks for a
+  new conversation, because the service cannot see what the old one still holds.
 - Names of people and organizations can be chosen freely. An invitation is shown field by field with the verified address of
   whoever sent it, names lose invisible characters at sign-in, and organizations with one name are told apart by the end of
   their id, there and on the pages for approving.
@@ -137,6 +148,8 @@ the person's own pages (/do) ───────────── browser ses
   never replaced: every spelling in use counts (`sameTask`), so a stop recorded under one holds for all of them. Names that
   are not codes are counted (`other_task_kinds`), and whoever writes one gets the hint `not_a_code`. When only the language,
   market or purpose is in the way, `not_matched` names it with the codes in use instead.
+- While a person can use nothing at all in an organization, an explicit `suggest_assets` that finds nothing and `/do` show one made-up
+  example (`assets/example.ts`), labelled so. It has no reference and is stored and counted nowhere. An automatic lookup never gets it.
 - At equal standing `suggest_assets` puts what can be followed (skill, workflow) first. `omitted` names up to three more.
 - When more than three things that fit are for different purposes, `suggest_assets` guesses nothing. `too_wide` names the narrower
   task categories those methods are also filed under, codes only and possibly none; only what the organization made the default or
