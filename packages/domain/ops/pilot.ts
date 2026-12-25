@@ -5,8 +5,8 @@ import { digestOf } from '#core/util.ts'
 import { checkTrial } from '#domain/evaluation/plan.ts'
 import { estimate, mean, shareInterval } from '#domain/evaluation/policy.ts'
 import { isKeeper } from '#domain/access.ts'
-import { authorsOf, capabilityVersion, requiredNodes } from '../capabilities/graph.ts'
-import { stateOf, type Status } from '../capabilities/state.ts'
+import { authorsOf, capabilityVersions, nodeRef, requiredNodes } from '../capabilities/graph.ts'
+import { statesOf, type Status } from '../capabilities/state.ts'
 import { delivered, opportunityRows, proven, provenAt, reused, schedulePublication, selfUse, waiting } from '../business/reuse.ts'
 import { clean, displayNames, memberByAlias, method, methodString, parseMethod } from '../business/refs.ts'
 import { code, int, label, methodRef, obj, orNull, REVISION, str, when } from '../business/schema.ts'
@@ -333,8 +333,9 @@ const HOLDS: Status[] = ['recommended', 'verified', 'ready'], BROKEN: Status[] =
 /** Every capability on the list is in the denominator. Reviews of the whole version in exactly this environment and within the window count, whatever holds elsewhere. */
 async function inheritance(ctx: Ctx, e: Row) {
   const { env_id, capabilities } = e['doc'].targets as { env_id: string; capabilities: string[] }, by: Record<'passed' | 'failed' | 'untested', string[]> = { passed: [], failed: [], untested: [] }
-  for (const ref of capabilities) {
-    const { id, revision } = parseMethod(ref), { status, evaluation } = await stateOf(ctx, await capabilityVersion(ctx, id, revision), { envId: env_id })
+  const methods = capabilities.map((ref) => ({ ...parseMethod(ref), type: 'capability' as const })), found = await capabilityVersions(ctx, methods), states = await statesOf(ctx, methods.map((m) => ({ cap: found.get(nodeRef(m)) ?? notFound() })), env_id)
+  for (const [n, ref] of capabilities.entries()) {
+    const { status, evaluation } = states[n]!
     const fresh = evaluation.passes.some((p) => p.env_id === env_id && p.created_at >= e['observe_from'] && p.created_at <= e['observe_until'])
     by[[status, ...evaluation.blockers.map((b) => b.status)].some((x) => BROKEN.includes(x)) ? 'failed' : HOLDS.includes(status) && fresh ? 'passed' : 'untested'].push(ref)
   }

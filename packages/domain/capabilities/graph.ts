@@ -3,7 +3,7 @@ import type { Ctx } from '#core/types.ts'
 import type { Reads, Row, Tx } from '#core/db.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
 import { newId, parseRef } from '#core/util.ts'
-import { accessParams, assetVersion, isKeeper, maintains, type Node, type NodeType } from '#domain/access.ts'
+import { accessTo, assetVersion, isKeeper, maintains, requiredLinks, type AssetAccess, type Node, type NodeType } from '#domain/access.ts'
 import type { Kind } from '#contracts/kinds.ts'
 import type { Job } from '#domain/worker.ts'
 
@@ -33,53 +33,66 @@ export async function dependents(tx: Tx, start: Node[]): Promise<Node[]> {
     SELECT * FROM walk ORDER BY t,i,r`, nodeParams(start))).map(toNode).filter((n) => !from.has(nodeRef(n)))
 }
 
-/** People who wrote, submitted or packaged any of these versions. None of them can review independently. */
-export async function authorsOf(tx: Tx, nodes: Node[]): Promise<Set<string>> {
-  const rows = await tx.rows(
-    `WITH n AS (SELECT * FROM ${NODES}), a AS (SELECT v.author_id, v.submission_id FROM n JOIN asset_versions v ON v.org_id=app_org() AND n.t='asset' AND v.asset_id=n.i AND v.revision=n.r)
-     SELECT author_id AS u FROM a UNION SELECT s.submitter_id FROM a JOIN submissions s ON s.org_id=app_org() AND s.submission_id=a.submission_id
-     UNION SELECT c.author_id FROM n JOIN capability_versions c ON c.org_id=app_org() AND n.t='capability' AND c.capability_id=n.i AND c.revision=n.r
-     UNION SELECT d.created_by FROM n JOIN delivery_versions d ON d.org_id=app_org() AND n.t='delivery' AND d.delivery_variant_id=n.i AND d.revision=n.r`, nodeParams(nodes))
-  return new Set(rows.map((r) => r['u'] as string))
+/** People who wrote, submitted or packaged each of these versions, by nodeRef. None of them can review it independently. */
+export async function authorsBy(tx: Reads, nodes: Node[]): Promise<Map<string, Set<string>>> {
+  const out = new Map<string, Set<string>>()
+  for (const r of !nodes.length ? [] : await tx.rows(
+    `WITH n AS (SELECT DISTINCT * FROM ${NODES}), a AS (SELECT n.*, v.author_id, v.submission_id FROM n JOIN asset_versions v ON v.org_id=app_org() AND n.t='asset' AND v.asset_id=n.i AND v.revision=n.r)
+     SELECT t,i,r,author_id AS u FROM a UNION SELECT a.t,a.i,a.r,s.submitter_id FROM a JOIN submissions s ON s.org_id=app_org() AND s.submission_id=a.submission_id
+     UNION SELECT n.*,c.author_id FROM n JOIN capability_versions c ON c.org_id=app_org() AND n.t='capability' AND c.capability_id=n.i AND c.revision=n.r
+     UNION SELECT n.*,d.created_by FROM n JOIN delivery_versions d ON d.org_id=app_org() AND n.t='delivery' AND d.delivery_variant_id=n.i AND d.revision=n.r`, nodeParams(nodes))) {
+    const ref = nodeRef(toNode(r))
+    if (!out.get(ref)?.add(r['u'])) out.set(ref, new Set([r['u']]))
+  }
+  return out
 }
+/** The authors of any of them. */
+export const authorsOf = async (tx: Reads, nodes: Node[]): Promise<Set<string>> => new Set([...(await authorsBy(tx, nodes)).values()].flatMap((who) => [...who]))
 
-/** May this person judge the target? They must be able to read all of it, and be a keeper or hold a review grant. */
-export async function mayReview(ctx: Ctx, nodes: Node[]): Promise<boolean> {
-  const assets = nodes.filter((n) => n.type === 'asset')
-  const r = await ctx.tx.one(`SELECT count(*) FILTER (WHERE a.can_read)::int AS readable, coalesce(bool_or(a.can_review),false) AS granted
-    FROM asset_access($1,$2,$3) a JOIN unnest($4::text[],$5::int[]) AS n(i,r) ON a.asset_id=n.i AND a.revision=n.r`,
-    [...accessParams(ctx), assets.map((n) => n.id), assets.map((n) => n.revision)])
-  return r!['readable'] === assets.length && (isKeeper(ctx) || r!['granted'])
+/** May this person judge the target? They must be able to read all of it, and be a keeper or hold a review grant. `access`: as accessTo() gives it for these nodes. */
+const judges = (ctx: Ctx, nodes: Node[], access: Map<string, AssetAccess>): boolean => {
+  const assets = nodes.filter((n) => n.type === 'asset').map((n) => access.get(nodeRef(n)))
+  return assets.every((a) => a?.can_read) && (isKeeper(ctx) || assets.some((a) => a!.can_review))
 }
+export const mayReview = async (ctx: Ctx, nodes: Node[]): Promise<boolean> => judges(ctx, nodes, await accessTo(ctx, nodes))
 
-/** Whether this person has given an opinion on exactly this version, or settled those of others. A review that ran nothing judged nothing. */
-const judged = async (ctx: Ctx, target: Node): Promise<'ruling' | 'review' | undefined> => (await ctx.tx.one(`SELECT 'ruling' AS did FROM adjudications WHERE org_id=app_org() AND target_type=$1 AND target_id=$2 AND target_rev=$3 AND adjudicator_id=$4
-    UNION ALL SELECT 'review' FROM reviews WHERE org_id=app_org() AND target_type=$1 AND target_id=$2 AND target_rev=$3 AND reviewer_id=$4 AND reviewer_kind='human' AND verdict<>'not_run' ORDER BY 1 DESC LIMIT 1`, [target.type, target.id, target.revision, ctx.user.id]))?.['did']
+/** Whether this person has given an opinion on exactly these versions, or settled those of others. A review that ran nothing judged nothing. */
+async function judged(ctx: Ctx, targets: Node[]): Promise<Map<string, 'ruling' | 'review' | null>> {
+  return new Map((await ctx.tx.rows(`SELECT n.*, EXISTS (SELECT 1 FROM adjudications a WHERE a.org_id=app_org() AND a.target_type=n.t AND a.target_id=n.i AND a.target_rev=n.r AND a.adjudicator_id=$4) AS ruling,
+      EXISTS (SELECT 1 FROM reviews r WHERE r.org_id=app_org() AND r.target_type=n.t AND r.target_id=n.i AND r.target_rev=n.r AND r.reviewer_id=$4 AND r.reviewer_kind='human' AND r.verdict<>'not_run') AS review FROM ${NODES}`, [...nodeParams(targets), ctx.user.id]))
+    .map((r) => [nodeRef(toNode(r)), r['ruling'] ? 'ruling' : r['review'] ? 'review' : null]))
+}
 /**
  * Someone who may still give or settle an opinion on an unapproved version, and has not. They should judge the work before learning whose it is, or what others think of it.
  * null: nothing is left to judge. An empty list: they gave no opinion yet, and are told nothing of others. Otherwise the cases that somebody marked as having to pass and
  * that they have not run, so that an opinion on something else does not open the one that needs a second person who has not read the first. Who marked them, and with what result, is not said.
+ * `nodes`: the target and everything it needs. Answered in the order asked.
  */
-export async function yetToJudge(ctx: Ctx, target: Node, nodes: Node[], envId: string | null = null): Promise<string[] | null> {
-  if ((await authorsOf(ctx.tx, nodes)).has(ctx.user.id) || !await mayReview(ctx, nodes)) return null
-  const did = await judged(ctx, target)
-  if (!did) return []
-  const open = did === 'review' ? await ctx.tx.rows('SELECT * FROM open_cases($1,$2,$3,$4,$5)', [ctx.user.id, target.type, target.id, target.revision, envId]) : []
-  return open.length ? open.map((c) => `${c['sample']} / ${c['id']}`) : null
+async function leftToJudge(ctx: Ctx, asked: { target: Node; nodes: Node[] }[], envId: string | null): Promise<(string[] | null)[]> {
+  const written = await authorsBy(ctx.tx, asked.flatMap((x) => x.nodes)), others = asked.filter((x) => !x.nodes.some((n) => written.get(nodeRef(n))?.has(ctx.user.id)))
+  const access = await accessTo(ctx, others.flatMap((x) => x.nodes)), theirs = new Set(others.filter((x) => judges(ctx, x.nodes, access)))
+  const targets = [...theirs].map((x) => x.target), did = targets.length ? await judged(ctx, targets) : new Map(), again = targets.filter((n) => did.get(nodeRef(n)) === 'review'), open = new Map<string, string[]>()
+  for (const c of !again.length ? [] : await ctx.tx.rows(`SELECT n.*, c.sample, c.id FROM (SELECT DISTINCT * FROM ${NODES}) n CROSS JOIN LATERAL open_cases($4,n.t,n.i,n.r,$5) c ORDER BY n.t, n.i, n.r, c.sample, c.id`, [...nodeParams(again), ctx.user.id, envId])) {
+    const ref = nodeRef(toNode(c)), name = `${c['sample']} / ${c['id']}`
+    if (!open.get(ref)?.push(name)) open.set(ref, [name])
+  }
+  return asked.map((x) => (!theirs.has(x) ? null : !did.get(nodeRef(x.target)) ? [] : open.get(nodeRef(x.target)) ?? null))
 }
+export const yetToJudge = async (ctx: Ctx, target: Node, nodes: Node[], envId: string | null = null): Promise<string[] | null> => (await leftToJudge(ctx, [{ target, nodes }], envId))[0]!
 
 /** As nodeRef, with what yetToJudge says of each. */
 export type Unjudged = ReadonlyMap<string, readonly string[]>
 /** Of these versions the unapproved ones that this person has yet to judge, in any environment or in the one given. A delivery form has no approval of its own: it counts as approved while it is part of a recommendation. */
 export async function unjudged(ctx: Ctx, nodes: Node[], envId: string | null = null): Promise<Unjudged> {
-  const out = new Map<string, string[]>()
-  for (const n of nodes) {
-    const open = n.type === 'delivery' ? !await ctx.tx.one('SELECT 1 FROM defaults WHERE org_id=app_org() AND delivery_variant_id=$1 AND delivery_revision=$2 LIMIT 1', [n.id, n.revision])
-      : !!await ctx.tx.one(`SELECT 1 FROM ${n.type}_versions WHERE org_id=app_org() AND ${n.type}_id=$1 AND revision=$2 AND status='candidate'`, [n.id, n.revision])
-    const left = open && await yetToJudge(ctx, n, await requiredNodes(ctx.tx, n.type === 'delivery' ? [n, await capabilityOf(ctx, n)] : [n]), envId)
-    if (left) out.set(nodeRef(n), left)
-  }
-  return out
+  const open = new Set((nodes.length ? await ctx.tx.rows(`SELECT n.* FROM ${NODES} WHERE CASE n.t WHEN 'delivery' THEN NOT EXISTS (SELECT 1 FROM defaults d WHERE d.org_id=app_org() AND d.delivery_variant_id=n.i AND d.delivery_revision=n.r)
+    WHEN 'asset' THEN EXISTS (SELECT 1 FROM asset_versions v WHERE v.org_id=app_org() AND v.asset_id=n.i AND v.revision=n.r AND v.status='candidate')
+    ELSE EXISTS (SELECT 1 FROM capability_versions v WHERE v.org_id=app_org() AND v.capability_id=n.i AND v.revision=n.r AND v.status='candidate') END`, nodeParams(nodes)) : []).map((r) => nodeRef(toNode(r))))
+  const left = nodes.filter((n) => open.has(nodeRef(n)))
+  if (!left.length) return new Map()
+  const whole = await capabilitiesOf(ctx, left.filter((n) => n.type === 'delivery'))
+  const start = left.map((n) => (n.type === 'delivery' ? [n, whole.get(nodeRef(n))!] : [n])), links = await requiredLinks(ctx, start.flat())
+  const found = await leftToJudge(ctx, left.map((target, n) => ({ target, nodes: links.reach(start[n]!) })), envId)
+  return new Map(left.flatMap((n, at) => (found[at] ? [[nodeRef(n), found[at]] as const] : [])))
 }
 
 /** Ordinary changes only. Emergency stops and independent reviews stay open to other maintainers. */
@@ -87,28 +100,34 @@ export async function requireMaintainer(ctx: Ctx, type: 'asset' | 'capability', 
   if (!await maintains(ctx, type, id)) fail('FORBIDDEN', '这项内容由指定的维护人负责。请联系维护人或组织所有者。')
 }
 
-/** Unapproved capability versions are visible to keepers, their author and people asked to review them. */
-export async function capabilityVersion(ctx: Ctx, id: string, revision: number): Promise<Row> {
-  const v = await ctx.tx.one('SELECT * FROM capability_versions WHERE org_id=app_org() AND capability_id=$1 AND revision=$2', [id, revision])
-  if (!v) return notFound()
-  const open = ['verified', 'retired'].includes(v['status']) || isKeeper(ctx) || v['author_id'] === ctx.user.id
-  if (!open && !await mayReview(ctx, await requiredNodes(ctx.tx, [{ type: 'capability', id, revision }]))) return notFound()
-  return v
+/** Whether a capability version, loaded as `v`, is visible to anyone in the organization or to this person without looking at its parts. As SQL and here the same rule. */
+export const OPEN = (keeper: string, user: string): string => `(v.status IN ('verified','retired') OR ${keeper} OR v.author_id=${user})`
+/** Of these rows of capability versions, the ones this person may see: unapproved versions are visible to keepers, their author and people asked to review them. */
+export async function onlyVisible(ctx: Ctx, rows: Row[]): Promise<Row[]> {
+  const nodeOf = (v: Row): Node => ({ type: 'capability', id: v['capability_id'], revision: v['revision'] })
+  const closed = new Set(rows.filter((v) => !(['verified', 'retired'].includes(v['status']) || isKeeper(ctx) || v['author_id'] === ctx.user.id)))
+  if (!closed.size) return rows
+  const links = await requiredLinks(ctx, [...closed].map(nodeOf)), access = await accessTo(ctx, links.reach([...closed].map(nodeOf)))
+  return rows.filter((v) => !closed.has(v) || judges(ctx, links.reach([nodeOf(v)]), access))
 }
+/** The visible ones among these, by nodeRef. */
+export async function capabilityVersions(ctx: Ctx, nodes: { id: string; revision: number }[]): Promise<Map<string, Row>> {
+  const rows = nodes.length ? await ctx.tx.rows('SELECT v.* FROM (SELECT DISTINCT * FROM unnest($1::text[],$2::int[]) AS n(i,r)) n JOIN capability_versions v ON v.org_id=app_org() AND v.capability_id=n.i AND v.revision=n.r', [nodes.map((n) => n.id), nodes.map((n) => n.revision)]) : []
+  return new Map((await onlyVisible(ctx, rows)).map((v) => [nodeRef({ type: 'capability', id: v['capability_id'], revision: v['revision'] }), v]))
+}
+export const capabilityVersion = async (ctx: Ctx, id: string, revision: number): Promise<Row> => (await capabilityVersions(ctx, [{ id, revision }])).values().next().value ?? notFound()
 /** undefined instead of NOT_FOUND; every other error still surfaces. */
 export const ifVisible = <T>(found: Promise<T>): Promise<T | undefined> => found.catch((e: unknown) => { if (e instanceof AppError && e.code === 'NOT_FOUND') return undefined; throw e })
-export const visibleVersion = (ctx: Ctx, id: string, revision: number): Promise<Row | undefined> => ifVisible(capabilityVersion(ctx, id, revision))
 export async function deliveryVersion(ctx: Ctx, id: string, revision: number): Promise<Row> {
   const d = await ctx.tx.one('SELECT * FROM delivery_versions WHERE org_id=app_org() AND delivery_variant_id=$1 AND revision=$2', [id, revision])
   if (!d) return notFound()
   await capabilityVersion(ctx, d['capability_id'], d['capability_revision'])
   return d
 }
-/** The capability version a delivery form hands over. */
-export const capabilityOf = async (ctx: Ctx, d: Node): Promise<Node> => {
-  const r = (await ctx.tx.one('SELECT capability_id, capability_revision FROM delivery_versions WHERE org_id=app_org() AND delivery_variant_id=$1 AND revision=$2', [d.id, d.revision]))!
-  return { type: 'capability', id: r['capability_id'], revision: r['capability_revision'] }
-}
+/** The capability version that each of these delivery forms hands over, by the form's nodeRef. */
+export const capabilitiesOf = async (ctx: Ctx, forms: Node[]): Promise<Map<string, Node>> => new Map((!forms.length ? [] : await ctx.tx.rows(`SELECT n.*, d.capability_id, d.capability_revision FROM ${NODES} JOIN delivery_versions d ON d.org_id=app_org() AND d.delivery_variant_id=n.i AND d.revision=n.r`, nodeParams(forms)))
+  .map((r) => [nodeRef(toNode(r)), { type: 'capability', id: r['capability_id'], revision: r['capability_revision'] }]))
+export const capabilityOf = async (ctx: Ctx, d: Node): Promise<Node> => (await capabilitiesOf(ctx, [d])).get(nodeRef(d))!
 /** For approval pages: what each version is called, next to its exact reference. Every version must be visible to the caller. A delivery form goes by the name of its capability. */
 export async function named(ctx: Ctx, nodes: Node[], write: (n: Node) => string = nodeRef): Promise<{ title: string; ref: string }[]> {
   const out = []

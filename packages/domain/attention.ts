@@ -1,28 +1,31 @@
 /** What a person should hear once when they open an organization: a few counts and references, never content. Nothing here is sent to anyone. */
 import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
-import { accessParams, isKeeper, type Node } from './access.ts'
-import { NODES, capabilityOf, nodeParams, nodeRef, requiredNodes } from './capabilities/graph.ts'
-import { SAID, stopped } from './capabilities/state.ts'
+import { accessParams, isKeeper, requiredLinks, type Node } from './access.ts'
+import { NODES, capabilitiesOf, nodeParams, nodeRef } from './capabilities/graph.ts'
+import { SAID, stoppedAll } from './capabilities/state.ts'
 import { WAITING, who } from './assets/submissions.ts'
 
 const RECENT_DAYS = 180, MOST_USES = 50, FEW = 3
 
 /**
- * Restricted material this person has no hold on now, or cannot be shown in this session. Whether
+ * Of these versions, by nodeRef, those with restricted material that this person has no hold on now, or cannot be shown in this session. Whether
  * the version is still in use does not matter: a reporter or user is told about a suspended one as well.
  */
-export async function outOfReach(ctx: Ctx, t: Node): Promise<boolean> {
-  const nodes = await requiredNodes(ctx.tx, t.type === 'delivery' ? [t, await capabilityOf(ctx, t)] : [t])
-  return !!await ctx.tx.one(`SELECT 1 FROM ${NODES} JOIN asset_versions v ON v.org_id=app_org() AND n.t='asset' AND v.asset_id=n.i AND v.revision=n.r
+async function allOutOfReach(ctx: Ctx, asked: Node[]): Promise<Set<string>> {
+  if (!asked.length) return new Set()
+  const whole = await capabilitiesOf(ctx, asked.filter((t) => t.type === 'delivery')), start = (t: Node): Node[] => (t.type === 'delivery' ? [t, whole.get(nodeRef(t))!] : [t]), links = await requiredLinks(ctx, asked.flatMap(start))
+  const closed = new Set((await ctx.tx.rows(`SELECT n.t AS type, n.i AS id, n.r AS revision FROM ${NODES} JOIN asset_versions v ON v.org_id=app_org() AND n.t='asset' AND v.asset_id=n.i AND v.revision=n.r
     WHERE v.scope='restricted' AND NOT ($4 AND (v.author_id=$5 OR EXISTS (SELECT 1 FROM grants g WHERE g.org_id=v.org_id AND g.user_id=$5 AND g.asset_id=v.asset_id AND (g.revision IS NULL OR g.revision=v.revision)
-      AND g.status='active' AND (g.valid_until IS NULL OR g.valid_until>$6) AND g.actions && ARRAY['read','review']))) LIMIT 1`, [...nodeParams(nodes), ctx.org.trusted, ctx.user.id, ctx.now])
+      AND g.status='active' AND (g.valid_until IS NULL OR g.valid_until>$6) AND g.actions && ARRAY['read','review'])))`, [...nodeParams(links.reach(asked.flatMap(start))), ctx.org.trusted, ctx.user.id, ctx.now])).map((n) => nodeRef(n as Node)))
+  return new Set(asked.filter((t) => links.reach(start(t)).some((n) => closed.has(nodeRef(n)))).map(nodeRef))
 }
+export const outOfReach = async (ctx: Ctx, t: Node): Promise<boolean> => (await allOutOfReach(ctx, [t])).size > 0
 
 /**
- * Of these versions, the ones that stopped() could find a reason against: they or something they require are not usable, or carry
+ * Of these versions, the ones that stoppedAll() could find a reason against: they or something they require are not usable, or carry
  * a critical issue, a failed review or run, a critical failure or a quarantine. One question for all of them, because opening
- * an organization waits for it. Whatever stopped() learns to look at belongs here too.
+ * an organization waits for it. Whatever stoppedAll() learns to look at belongs here too.
  */
 async function maybeStopped(ctx: Ctx, nodes: Node[]): Promise<Set<string>> {
   if (!nodes.length) return new Set()
@@ -45,15 +48,10 @@ async function maybeStopped(ctx: Ctx, nodes: Node[]): Promise<Set<string>> {
 export async function stoppedUses(ctx: Ctx, quick = false) {
   const uses = await ctx.tx.rows(`SELECT ref_type, ref_id, ref_rev, env_id, max(created_at) AS last_used_at FROM uses WHERE org_id=app_org() AND user_id=$1 AND NOT trial AND created_at>$2
     GROUP BY 1,2,3,4 ORDER BY 5 DESC, 1, 2, 3, 4 LIMIT ${MOST_USES}`, [ctx.user.id, new Date(ctx.now.getTime() - RECENT_DAYS * 86_400_000)])
-  const out = [], nodeOf = (u: Row): Node => ({ type: u['ref_type'], id: u['ref_id'], revision: u['ref_rev'] }), maybe = quick ? await maybeStopped(ctx, uses.map(nodeOf)) : null
-  for (const u of uses) {
-    const n = nodeOf(u)
-    if (maybe && !maybe.has(nodeRef(n))) continue
-    if (await outOfReach(ctx, n)) continue
-    const state = await stopped(ctx, n, u['env_id'])
-    if (state) out.push({ ref: nodeRef(n), env_id: u['env_id'] as string | null, last_used_at: u['last_used_at'] as Date, state, message: SAID[state] })
-  }
-  return out
+  const nodeOf = (u: Row): Node => ({ type: u['ref_type'], id: u['ref_id'], revision: u['ref_rev'] }), maybe = quick ? await maybeStopped(ctx, uses.map(nodeOf)) : null
+  const doubtful = maybe ? uses.filter((u) => maybe.has(nodeRef(nodeOf(u)))) : uses, lost = await allOutOfReach(ctx, doubtful.map(nodeOf)), known = doubtful.filter((u) => !lost.has(nodeRef(nodeOf(u)))), found = new Map<string | null, Awaited<ReturnType<typeof stoppedAll>>>()
+  for (const env of new Set(known.map((u) => u['env_id'] as string | null))) found.set(env, await stoppedAll(ctx, known.filter((u) => u['env_id'] === env).map(nodeOf), env))
+  return known.flatMap((u) => { const ref = nodeRef(nodeOf(u)), state = found.get(u['env_id'])!.get(ref); return state ? [{ ref, env_id: u['env_id'] as string | null, last_used_at: u['last_used_at'] as Date, state, message: SAID[state] }] : [] })
 }
 
 /** Closed issues whose watch has ended without anybody saying how it went. For keepers, and for the person who agreed to look. */
