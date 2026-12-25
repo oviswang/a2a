@@ -8,6 +8,7 @@ Claude Code / Codex ── Companion (local stdio bridge, holds session handle) 
 any remote-MCP client (single-org connection) ────────────────────────────────┤→ /mcp ─┐
 HTTP adapters, business connectors ───────────────────────────────────────────┘  /v1  ─┤
 trusted pages (login, consent, confirm) ── browser session ── core/trusted.ts          │
+the person's own pages (/do) ───────────── browser session ── packages/domain/act.ts ──┤
                                                                                         ▼
                               core/execute.ts → packages/domain/ops/* → PostgreSQL (RLS)
 ```
@@ -71,6 +72,15 @@ trusted pages (login, consent, confirm) ── browser session ── core/trust
     many clients send the whole list to the model with every message. The helpers use the same pipeline, but without the session
     handle, so nothing sensitive runs through them; `discover_candidates` and the choice of an organization do not either. Every
     operation still answers to its own name. A new one needs an English title, in `words.ts` or, if it only reads, in `tool-titles.ts`.
+17. **What only a person may do has a page of theirs, and an agent gets nothing but its address** (`/do`, `apps/service/pages/act.ts`,
+    `packages/domain/act.ts`). `Op.page` names the page; `notByAgent` in `core/execute.ts` puts its address into the refusal, and an
+    operation without one still needs the Companion. A page is no second set of rules: each step runs `admit` (shared with `execute()`),
+    the write stop, the input schema, the operation's own preview and handler, one audit line under the operation's name, and the
+    membership check at the end. The form carries a digest of all that was shown and a key for one use: if anything changed, nothing
+    happens and the new content is shown. Organizations and references are in the path, what a person writes never is. Nothing under
+    `ops/` may import `act.ts`. Who still has to check a version does not see its author, nor whether others have checked it,
+    until they ask to approve without a check of their own; then the page says what `approve_version` says. The check and the
+    approval are separate parts of `/do/version`, so that one button can later cover both.
 
 ## Connecting
 
