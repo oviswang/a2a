@@ -69,7 +69,7 @@ export function mcpHandler(env: Env, ops: readonly Op[], inTurn: InTurn): (req: 
     try {
       let result: Result
       if (op) result = await run(caller, op, args, requestId)
-      else if (name === 'find_tools') result = { data: box.find(args), request_id: requestId }
+      else if (name === 'find_tools') result = { data: box.find(args, env.orgLearning !== 'off'), request_id: requestId }
       else {
         // Without the session handle nothing sensitive runs in here, whoever asks: those belong to a session that shows the person each call.
         const { userId, connectionId } = caller.principal, inner = box.inside(name, args)

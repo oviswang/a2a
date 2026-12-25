@@ -38,6 +38,8 @@ export interface Env {
   lookupOffFor?: ReadonlySet<ClientKind> | undefined
   /** What clients other than a Companion are shown. It never decides what they may call. Undefined: short. */
   toolList?: 'short' | 'full' | undefined
+  /** The operator's switch for what organization learning adds, see `orgLearning` of an operation. Undefined: on. */
+  orgLearning?: 'on' | 'off' | undefined
   /** Active organizations one person may have created. Undefined: 5. */
   maxOrgsPerPerson?: number
   ttl: { contextHours: number; confirmMinutes: number; ticketMinutes: number; exportHours: number }
@@ -98,6 +100,11 @@ export interface Op<I = any, O = any> {
   page?: (input: Record<string, unknown>) => string | undefined
   /** Still allowed while the org has paused writes, e.g. leaving, revoking, quarantining. */
   allowWhenPaused?: boolean
+  /**
+   * New work of organization learning, which ORG_LEARNING=off refuses: `true` for the whole operation, or with which input, from input that nobody has checked.
+   * Only here an operation is put under the switch. What reads, takes back, erases or releases stays outside, or the registry does not load.
+   */
+  orgLearning?: true | ((input: Record<string, unknown>) => boolean)
   /** Whether it goes on while the operator has stopped all writes, see core/stop.ts. Left out: personal operations do, others as `allowWhenPaused` says. */
   allowWhenStopped?: boolean
   /**

@@ -44,7 +44,7 @@ test('the service login owns nothing, sees nothing on its own, and works; the ta
   await w.sql(`REVOKE ${owner} FROM ${name}`); await w.sql(`ALTER ROLE ${owner} NOBYPASSRLS`); await w.sql(`ALTER TABLE asset_versions OWNER TO ${owner}`)
   await Promise.all([db.close(), own.close()])
 
-  const PROD = { NODE_ENV: 'production', DATABASE_URL: url, APP_ORIGIN: 'https://a2a.fun', OIDC_ISSUER: 'https://login.a2a.fun', OIDC_CLIENT_ID: 'a2a', OIDC_CLIENT_SECRET: 's'.repeat(40), OBJECT_STORE: 'file:///tmp/none', CONNECTOR_MASTER_KEY: 'k'.repeat(40), COOKIE_KEYS: 'c'.repeat(40), OAUTH_JWKS: JSON.stringify(devJwks()), ORG_CREATION: 'closed', TOOL_LIST: 'full', PORT: '0' }
+  const PROD = { NODE_ENV: 'production', DATABASE_URL: url, APP_ORIGIN: 'https://a2a.fun', OIDC_ISSUER: 'https://login.a2a.fun', OIDC_CLIENT_ID: 'a2a', OIDC_CLIENT_SECRET: 's'.repeat(40), OBJECT_STORE: 'file:///tmp/none', CONNECTOR_MASTER_KEY: 'k'.repeat(40), COOKIE_KEYS: 'c'.repeat(40), OAUTH_JWKS: JSON.stringify(devJwks()), ORG_CREATION: 'closed', TOOL_LIST: 'full', ORG_LEARNING: 'on', PORT: '0' }
   const { NODE_ENV: _, ...forgotten } = { ...PROD, DATABASE_URL: as.toString() }
   const refused = startService(forgotten); assert.equal(await refused.exit, 1); assert.match(refused.output(), /bypass row level security/)
   await w.sql(`ALTER TABLE asset_versions OWNER TO CURRENT_USER`)

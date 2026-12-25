@@ -109,6 +109,13 @@ the person's own pages (/do) ───────────── browser ses
     `packages/domain/keepers.ts` is the one place that knows who looks after what: what the reader may not see is counted there and never named, nor
     is something named as a member's while the reader still has to judge it. An operation that asks nothing back in a chat needs an entry in
     `OWN_PREVIEW` of `act.ts` before a page may offer it. The write stop holds back neither leaving nor removing.
+19. **What organization learning adds has one switch, the operator's `ORG_LEARNING=on|off`, and it stops new work only.** An operation says itself what
+    of it is new work (`Op.orgLearning`: `true`, or a function of its input), and nothing else decides it. `admit()` refuses that, for an agent and for a page alike, and
+    `execute()` asks again about what was approved, so a preview from before the switch is not carried out. The refusal rolls back and erases nothing: the
+    sweep does, when the preview has run out. `find_tools` does not lead to an operation that is new work altogether; the lists of tools stay as they
+    are, because clients keep them. Reading, taking back, erasing, releasing and exporting never belong to it: the registry does not load with an
+    operation under it that only reads, takes something back altogether, or has no organization. What an answer or a page adds of its own asks `env.orgLearning === 'off'`
+    (undefined is on). What belongs to it is listed in `tests/integration/org-learning-switch.test.ts`. `ORG_LEARNING=off` in front of any other test runs it with the switch off.
 
 ## Connecting
 
