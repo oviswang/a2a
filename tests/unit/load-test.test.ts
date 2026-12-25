@@ -5,6 +5,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { holds, onlyHere, percentile } from '../../scripts/load-test.ts'
+import { fill, PERSON, TASK } from '../../scripts/synthetic.ts'
+import { world } from '../harness.ts'
 
 test('the load test takes no address that is not this machine', () => {
   for (const ok of ['http://127.0.0.1:8787', 'http://localhost:1', 'http://[::1]:80/mcp', 'postgresql://postgres@127.0.0.1:5432/x']) assert.equal(onlyHere(ok), ok)
@@ -31,4 +33,14 @@ test('a closed terminal ends the load test and everything it started', async (t)
   // Ended, it stays in the list until its parent has looked.
   const there = () => { try { return process.kill(server, 0) } catch { return false } }
   for (const end = Date.now() + 5000; there();) { assert(Date.now() < end, 'its database still runs'); await new Promise((r) => setTimeout(r, 20)) }
+})
+
+test('every kind of work in the made-up data has something to suggest, reviewed ones too', async () => {
+  const w = await world()
+  await fill({ query: async (sql: string, params?: unknown[]) => (/^(BEGIN|COMMIT)$/.test(sql) ? undefined : w.sql(sql, params)) } as any, { org: 'made', people: 5, capabilities: 6, assets: 60, revisions: 2 })
+  w.advance((Date.now() - w.clock.getTime()) / 60_000 + 1)      // the data is dated back from today
+  const s = await w.session(PERSON('made', 4), 'codex', 'made')
+  let reviewed = 0
+  for (let n = 0; n < 6; n++) { const { cards } = await s.call('suggest_assets', { task_kind: TASK(n), language: 'zh', explicit: true }); assert.ok(cards.length, TASK(n)); reviewed += cards.filter((c: any) => c.why.includes('有独立真人复验')).length }
+  assert.ok(reviewed > 0, 'no review counts')
 })

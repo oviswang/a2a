@@ -55,6 +55,10 @@ export async function fill(c: Client, { org, people, capabilities, assets, revis
       export_allowed: true, payload, digest: digestOf(payload), applicability: { task_kinds: [TASK(a % capabilities)], languages: ['zh'], markets: a % 4 ? ['*'] : ['demo'] }, provenance: 'recorded', status, base_revision: revision - 1, created_at: day(70 - revision), verified_at: status === 'candidate' ? null : day(60 - revision) }
   }))
   await put('asset_details', versions.map(({ a, revision }) => ({ org_id: org, asset_id: name(a), revision, details: { ...complete[kindOf(a)].details, ...(kindOf(a) === 'resource' ? { valid_until: day(-200) } : {}) } })))
+  // The standard that all reviews below rest on. Without one that was approved and covers the work they would not count, and nothing they speak for would be suggested.
+  await put('assets', [{ org_id: org, asset_id: 'judgment', kind: 'judgment', maintainer_id: keeper, created_at: day(80) }])
+  await put('asset_versions', [{ org_id: org, asset_id: 'judgment', revision: 1, kind: 'judgment', title: '通用复验标准', author_id: keeper, author_alias: KEEPER(org), scope: 'org', rights: LICENSE, license_id: LICENSE, export_allowed: true, payload: complete.judgment.payload, digest: digestOf(complete.judgment.payload), applicability: { task_kinds: ['*'], languages: ['*'], markets: ['*'] }, provenance: 'recorded', status: 'verified', base_revision: 0, created_at: day(70), verified_at: day(60) }])
+  await put('asset_details', [{ org_id: org, asset_id: 'judgment', revision: 1, details: complete.judgment.details }])
   await put('grants', [['read', 'active'], ['read', 'revoked']].map(([action, status], i) => ({ org_id: org, grant_id: `grant-${i}`, asset_id: name(24), user_id: id(3 + i), actions: [action], purpose: 'internal_production', epoch: i + 1, status, created_by: keeper, created_at: day(40) })))
 
   await put('capabilities', Array.from({ length: capabilities }, (_, n) => ({ org_id: org, capability_id: `cap${n}`, maintainer_id: keeper, created_at: day(60) })))
