@@ -10,7 +10,7 @@ import { admit, OWNERS_ONLY, REFUSALS, stillMember, validate } from '#core/execu
 import { AppError, fail, fromDatabase, notFound } from '#core/errors.ts'
 import { refuseWhenStopped, goesOn, writesStopped } from '#core/stop.ts'
 import { digestOf, formatRef, parseRef, sameName, tail, type Json } from '#core/util.ts'
-import { insideOwn, invitationText, otherKeepers, ownOrgs, shut } from '#ops/identity.ts'
+import { insideOwn, invitationText, openInvites, otherKeepers, ownOrgs, shut } from '#ops/identity.ts'
 import { accessParams, assetVersion, maintains, type Node } from './access.ts'
 import { asPerson, NO_CONNECTION } from './connect.ts'
 import { getOp } from './registry.ts'
@@ -75,6 +75,7 @@ async function allowed(c: Ctx, name: Step, input: Obj): Promise<void> {
   await admit(c.env, c.tx, o, c.org, (await c.tx.one('SELECT access_paused, writes_paused FROM orgs WHERE id=$1', [c.org.id])) as { access_paused: boolean; writes_paused: boolean }, input)
   if (!goesOn(o)) await refuseWhenStopped(c.tx)
   const problems = validate(o.input, input)
+  if (problems.some((p) => p.startsWith('/email '))) fail('INVALID', '请核对对方的邮箱：写得不完整，或者里面有不支持的字符。', { problems })
   if (problems.length) fail('INVALID', '有一项没有填写，或格式不对。请检查后再试。', { problems })
 }
 
@@ -160,11 +161,11 @@ const bothDigest = (c: Ctx, v: Obj, check: Check, ahead: Ahead): string => diges
 
 export interface Waiting extends Omit<Waits, 'proposalsInAll'> { place: Place; owner: boolean; closed: boolean; alone: boolean; empty: boolean }      // empty: nothing to use here yet, and nothing on its way that this person knows of
 /** Everything that waits for this person, in each of their organizations, by the rule that the notices count by. */
-export const viewWaiting = (env: Env, userId: string): Promise<{ stopped: boolean; orgs: Waiting[] }> => person(env, userId, async (ctx) => {
+export const viewWaiting = (env: Env, userId: string): Promise<{ stopped: boolean; orgs: Waiting[]; invitations: Awaited<ReturnType<typeof openInvites>> }> => person(env, userId, async (ctx) => {
   const orgs: Waiting[] = []
   for (const { owner, ...place } of await placesOf(ctx)) orgs.push(await insideOwn(ctx, place.id, true, async (c) => (await shut(c) ? { place, owner, closed: true, alone: false, empty: false, proposals: [], checks: [], approvals: [], own: [] }
     : await waitingFor(c).then(async (w) => ({ place, owner, closed: false, ...w, alone: !await otherKeepers(c), empty: ![w.proposals, w.checks, w.approvals, w.own].some((x) => x.length) && await nothingUsable(c) })))))
-  return { stopped: await writesStopped(ctx.tx), orgs }
+  return { stopped: await writesStopped(ctx.tx), orgs, invitations: await openInvites(ctx) }
 })
 
 // ── Inviting, and who may decide ────────────────────────────────────────────────────────────
@@ -173,8 +174,8 @@ export interface Invitation { id: string; recipient: string; email: string | nul
 export type InviteView = { choose: Place[] } | { place: Place; alone: boolean; more: boolean; members: { id: string; alias: string; permissions: Permission[] }[]; invitations: Invitation[] }
 /** For owners. Without `orgId` it opens the only organization they own, or lets them choose. */
 export const viewInvite = (env: Env, userId: string, orgId?: string): Promise<InviteView> => person(env, userId, async (ctx) => {
-  const own = (await placesOf(ctx)).filter((o) => o.owner).map(({ id, name }) => ({ id, name })), place = orgId === undefined ? own.length === 1 ? own[0] : undefined : own.find((o) => o.id === orgId)
-  if (!place) return orgId === undefined ? own.length ? { choose: own } : fail('FORBIDDEN', '只有组织的所有者可以邀请成员和调整权限。') : (await ctx.tx.one(`SELECT 1 FROM memberships WHERE org_id=$1 AND user_id=$2 AND status='active'`, [orgId, userId])) ? fail('FORBIDDEN', '只有组织的所有者可以邀请成员和调整权限。') : notFound()
+  const all = await placesOf(ctx), own = all.filter((o) => o.owner).map(({ id, name }) => ({ id, name })), place = orgId === undefined ? own.length === 1 ? own[0] : undefined : own.find((o) => o.id === orgId)
+  if (!place) return orgId === undefined ? own.length ? { choose: own } : fail('FORBIDDEN', all.length ? '只有组织的所有者可以邀请成员和调整权限。' : '你还没有加入任何组织，所以还不能邀请别人。请先在你的智能体里连接 A2A.FUN，并在授权页面创建组织。') : (await ctx.tx.one(`SELECT 1 FROM memberships WHERE org_id=$1 AND user_id=$2 AND status='active'`, [orgId, userId])) ? fail('FORBIDDEN', '只有组织的所有者可以邀请成员和调整权限。') : notFound()
   return within(ctx, place.id, async (c) => {
     const list = await read(c, 'list_members', { limit: 100 }) as { members: { user_id: string; alias: string; permissions: Permission[] }[] }
     const invitations = await c.tx.rows(`SELECT invitation_id, org_name, inviter_alias, target_user, target_email, permissions, expires_at FROM invitations WHERE org_id=app_org() AND status='pending' AND expires_at>$1 ORDER BY expires_at, invitation_id LIMIT 100`, [c.now])
@@ -188,7 +189,14 @@ export const viewInvite = (env: Env, userId: string, orgId?: string): Promise<In
 
 // ── One proposal ────────────────────────────────────────────────────────────────────────────
 
-export interface ProposalView { place: Place; proposal: Obj; digest: string; own: boolean; decides: boolean; alone: boolean; owner: boolean }
+/** `chosen`: who gets to read it once it is accepted, and who was asked to decide, where only some people may see it. */
+export interface ProposalView { place: Place; proposal: Obj; digest: string; chosen: { readers: string[]; reviewer: string | null } | null; own: boolean; decides: boolean; alone: boolean; owner: boolean }
+async function chosenFor(c: Ctx, p: Obj): Promise<ProposalView['chosen']> {
+  if (p['audience'] !== 'restricted' || !p['content']) return null
+  const ids = p['content']['reader_ids'] as string[], names = new Map((await c.tx.rows(`SELECT user_id, alias FROM memberships WHERE org_id=app_org() AND status='active'
+    AND (user_id=ANY($1) OR user_id=(SELECT reviewer_id FROM submissions WHERE org_id=app_org() AND submission_id=$2))`, [ids, p['submission_id']])).map((m) => [m['user_id'] as string, m['alias'] as string]))
+  return { readers: ids.map((id) => names.get(id)).filter((x) => x !== undefined), reviewer: [...names].find(([id]) => !ids.includes(id))?.[1] ?? null }
+}
 /** Its number is known to nobody outside, and only one's own organizations are looked through. */
 export const viewProposal = (env: Env, userId: string, id: string): Promise<ProposalView> => person(env, userId, async (ctx) => {
   for (const { owner, ...place } of await placesOf(ctx)) {
@@ -197,7 +205,7 @@ export const viewProposal = (env: Env, userId: string, id: string): Promise<Prop
       if (!at) return undefined
       if (await shut(c)) return fail('UNAVAILABLE', OWNERS_ONLY)
       const proposal = await read(c, 'get_submission', { submission_id: id })
-      return { place, owner, proposal, digest: digestOf(['resolve_submission', c.org.id, proposal]), ...at, alone: !await otherKeepers(c) }
+      return { place, owner, proposal, digest: digestOf(['resolve_submission', c.org.id, proposal]), chosen: await chosenFor(c, proposal), ...at, alone: !await otherKeepers(c) }
     })
     if (found) return found
   }
@@ -232,7 +240,8 @@ async function checkOf(c: Ctx, node: Node): Promise<Check | null> {
   if (left.length) for (const o of await c.tx.rows('SELECT sample, id FROM open_cases($1,$2,$3,$4)', [c.user.id, node.type, node.id, node.revision])) open.set(o['sample'], [...open.get(o['sample']) ?? [], o['id']])
   return { rubrics, general: !rubrics.length && !why, why, known, open: [...open].map(([sample, ids]) => ({ sample, ids })) }
 }
-export type VersionView = { choose: Place[] } | { place: Place; version: Obj; own: boolean; keeper: boolean; owner: boolean; alone: boolean; check: Check | null; approval: Approval; both: (Ahead & { digest: string }) | null }
+/** `did`: this person recorded a check of it. */
+export type VersionView = { choose: Place[] } | { place: Place; version: Obj; own: boolean; did: boolean; keeper: boolean; owner: boolean; alone: boolean; check: Check | null; approval: Approval; both: (Ahead & { digest: string }) | null }
 /** One fixed version with everything this person may do about it. Numbers are per organization, so where several of theirs have this one, they choose. */
 export const viewVersion = (env: Env, userId: string, ref: string, orgId?: string): Promise<VersionView> => person(env, userId, async (ctx) => {
   const at = parseRef(ref) ?? notFound(), node: Node = { type: 'asset', ...at }, all = await placesOf(ctx), found: (Place & { owner: boolean })[] = []
@@ -243,6 +252,7 @@ export const viewVersion = (env: Env, userId: string, ref: string, orgId?: strin
   return within(ctx, place.id, async (c) => {
     const version = await read(c, 'get_version', { ref }), own = (await authorsOf(c.tx, [node])).has(userId), check = own ? null : await checkOf(c, node), keeper = await maintains(c, 'asset', node.id)
     const ahead = check && keeper ? await approvalAhead(c, node) : null
-    return { place, version, own, keeper, owner, alone: !await otherKeepers(c), check, approval: own ? null : await approvalOf(c, ref), both: check && ahead ? { ...ahead, digest: bothDigest(c, version, check, ahead) } : null }
+    const did = !!await c.tx.one(`SELECT 1 FROM reviews WHERE org_id=app_org() AND target_type='asset' AND target_id=$1 AND target_rev=$2 AND reviewer_id=$3 LIMIT 1`, [node.id, node.revision, userId])
+    return { place, version, own, did, keeper, owner, alone: !await otherKeepers(c), check, approval: own ? null : await approvalOf(c, ref), both: check && ahead ? { ...ahead, digest: bothDigest(c, version, check, ahead) } : null }
   })
 })

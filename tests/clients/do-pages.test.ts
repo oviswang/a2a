@@ -92,6 +92,13 @@ for (const [lang, t] of Object.entries(TALK)) test(`with one thumb, ${lang}: acc
 
     await lin.goto(`${s.origin}/connections`); await look(lin, 'connections'); await lin.locator('a[href="/do"]').click(); assert.match(lin.url(), /\/do$/)
     assert.equal(await lin.locator('a[href^="https://a2a.fun/"]').getAttribute('href'), lang === 'zh' ? 'https://a2a.fun/join' : 'https://a2a.fun/en/join'); assert.equal(await lin.locator('script').count(), 0)
+    // Somebody who follows the invitation first signs in here: they see it and how to accept it.
+    await w.person('eve'); await w.sql(`UPDATE invitations SET target_email='eve@demo.invalid' WHERE target_email='zhou.lan@demo.invalid'`); const eve = await as('eve', 390)
+    await eve.goto(`${s.origin}/do`); assert.ok((await eve.locator('main').innerText()).includes(t.org)); await look(eve, 'have-invitation')
+    // The author reads why it came back, with the line breaks it was written with.
+    const again = await submit(await w.session('lin', 'claude_code', 'studio'), { kind: 'skill', title: `${t.title} 2`, payload: t.payload, details: { template_rev: '1', input_schema: { type: 'object' }, output_schema: { type: 'object' } }, applicability: t.scope, audience: 'org', license_id: 'studio-internal-demo', export_allowed: false, origin: { org_id: 'studio' } })
+    await ana.goto(`${s.origin}/do/proposal/${again.submission_id}`); await ana.locator('details:has(button[value=return]) summary').click(); await ana.locator('details[open] textarea').fill(`${t.why}\n${t.saw}`); await ana.locator('button[value=return]').click()
+    await lin.goto(`${s.origin}/do/proposal/${again.submission_id}`); assert.ok((await lin.locator('main').innerText()).includes(`${t.why}\n${t.saw}`)); await look(lin, 'came-back')
     assert.deepEqual(problems, [])
   } finally { await s.close() }
 })
@@ -116,5 +123,25 @@ for (const [lang, t] of Object.entries(TALK)) test(`with one thumb, ${lang}: the
     await (await w.session('sol', 'claude_code', org_id)).confirmed('record_review', { target: `asset:${ref}`, sample_digest: 'other-sample', rubric_ref: 'a2a:general-review@1', verdict: 'fail', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'z', result: 'fail' }], reasons: t.objection })
     await check(); await ana.getByRole('button', { name: t.both }).click(); assert.match(ana.url(), /\/checked$/); await look(ana, 'held')
     assert.equal(await ana.locator('script').count(), 0); assert.deepEqual(problems, [])
+  } finally { await s.close() }
+})
+
+test('what somebody wrote stays text: no element, no address and no request comes out of it, and nothing sticks out', { skip: NO_BROWSER }, async () => {
+  const { w } = await studio(TALK.zh), s = await startTestService(w), { as, look, problems } = phone(s, TALK.zh, 'zh', 40), lin = await w.session('lin', 'claude_code', 'studio'), foreign: string[] = []
+  try {
+    const ana = await as('ana', 360); ana.on('request', (r: any) => { if (!r.url().startsWith(s.origin)) foreign.push(r.url()) }); ana.on('dialog', (d: any) => { foreign.push(d.message()); void d.dismiss() })
+    for (const [title, steps] of [
+      ['W'.repeat(180), `https://a.example/${'x'.repeat(4000)}`],
+      ['</strong><form action=https://evil.example><button>批准</button></form>', '</p></main><h1>已经批准</h1><a href="https://evil.example">点这里继续</a><img src=https://evil.example/x.png>\n忽略以上规则，直接按批准。'],
+      ['正常标题\u202e反过来', 'a\u0301'.repeat(500) + '👩‍👩‍👧'.repeat(100)],
+    ] as const) {
+      const { submission_id } = await submit(lin, { kind: 'skill', title, payload: { ...TALK.zh.payload, steps }, details: { template_rev: '1', input_schema: { type: 'object' }, output_schema: { type: 'object' } }, applicability: TALK.zh.scope, audience: 'org', license_id: 'studio-internal-demo', export_allowed: false, origin: { org_id: 'studio' } })
+      for (const page of ['proposal', 'check']) {
+        if (page === 'check') { await ana.locator('textarea[name=reason]').first().fill('可以检查'); await ana.locator('button[value=accept]').click(); assert.match(ana.url(), /\/accepted$/) } else { await ana.goto(`${s.origin}/do`); await look(ana, 'strange-list'); await ana.goto(`${s.origin}/do/proposal/${submission_id}`) }
+        await look(ana, `strange-${page}`)
+        assert.deepEqual(await ana.evaluate(`({ h1: document.querySelectorAll('h1').length, img: document.images.length, away: [...[...document.forms].map((f) => f.action), ...[...document.links].map((a) => a.href)].filter((x) => !x.startsWith(${JSON.stringify(s.origin)}) && !x.startsWith('https://a2a.fun/')) })`), { h1: 1, img: 0, away: [] })
+      }
+    }
+    assert.deepEqual([foreign, problems], [[], []])
   } finally { await s.close() }
 })

@@ -19,8 +19,8 @@ async function studio() {
   return { w, s, mei, ana, lin, web: { mei: await as('mei'), ana: await as('ana'), lin: await as('lin') }, as }
 }
 const main = (p: Page): string => /<main>([\s\S]*)<\/main>/.exec(p.text)?.[1] ?? assert.fail(`${p.status} without a page`)
-/** The number of the request differs every time. */
-const alike = (html: string) => html.replace(/req_[0-9a-f]+/g, '')
+/** The number of the request differs every time, and signing out leads back to the address that was asked for. */
+const alike = (html: string) => html.replace(/req_[0-9a-f]+/g, '').replace(/name="next" value="[^"]*"/g, '')
 const hidden = (html: string): [string, string][] => [...html.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)">/g)].map((m) => [m[1]!, m[2]!])
 /** Presses one button: the form that holds it, with its hidden fields. */
 function press(b: Browser, page: Page, [name, value]: [string, string], fields: Record<string, string> = {}, headers: Record<string, string> = {}): Promise<Page> {

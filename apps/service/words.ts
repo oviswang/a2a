@@ -192,6 +192,8 @@ const PROBLEMS: Record<string, string> = {
   '内容还不完整，不能接纳。请退回并说明需要补充什么。': 'It is incomplete and cannot be accepted. Send it back and say what to add.',
   '内容里有不应上传的信息，请删除后重试。': 'The text holds something that must not be uploaded. Remove it and try again.',
   '内容里有密钥、私人路径或聊天原文，请删除后重试。': 'The text holds a key, a private path or a copied conversation. Remove it and try again.',
+  '请核对对方的邮箱：写得不完整，或者里面有不支持的字符。': 'Check their email address: it is incomplete, or it has characters that are not supported.',
+  '你还没有加入任何组织，所以还不能邀请别人。请先在你的智能体里连接 A2A.FUN，并在授权页面创建组织。': 'You do not belong to any organization yet, so you cannot invite others. First connect A2A.FUN in your agent and create an organization on the authorization page.',
   '只有组织的所有者可以邀请成员和调整权限。': 'Only an owner of the organization can invite people and change permissions.',
   '只有这项资产的维护人或指定审核人可以处理。': 'Only the maintainer of this asset or the chosen reviewer can decide on it.',
   '只能批准候选版本。': 'Only a version that waits for approval can be approved.',

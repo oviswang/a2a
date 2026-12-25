@@ -64,14 +64,19 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
     if (o.status) res.status(o.status)
     res.set('Content-Security-Policy', csp(o.formAction)).type('html').send(page(title, body, langOf(res), otherLanguage(res.req, langOf(res), o.next)))
   }
-  const field = (req: Request, name: string): string => { const v = (req.body as Record<string, unknown> | undefined)?.[name]; return typeof v === 'string' ? v : '' }
+  /** Browsers send every line break as two characters, although the field counted one. */
+  const field = (req: Request, name: string): string => { const v = (req.body as Record<string, unknown> | undefined)?.[name]; return typeof v === 'string' ? v.replace(/\r\n?/g, '\n') : '' }
   /** Pages for a signed-in person; anyone else goes to sign in first, whether or not the link exists. */
   const signedIn = (fn: (req: Request, res: Response, me: WebSession) => Promise<void>): RequestHandler => async (req, res) => {
     const me = await login.session(req)
     // Signed in as someone else is the usual reason a link is not found, so a refusal says who is signed in.
     if (me) { res.locals['account'] = whoami(res, me); return inTurn(me.userId, () => fn(req, res, me)) }
-    if (req.method !== 'GET') throw new AppError('UNAUTHENTICATED', '登录已过期，请重新打开链接。')
-    res.redirect(303, `/login?next=${encodeURIComponent(safeNext(req.path))}`)
+    const next = safeNext(req.path)
+    if (req.method !== 'GET') {
+      if (next === req.path) res.locals['back'] = html`<p><a class="button" href="/login?next=${encodeURIComponent(next)}">${inLang(res)('重新登录，回到这一页', 'Sign in again and return to this page')}</a></p>`
+      throw new AppError('UNAUTHENTICATED', '登录已过期，请重新打开链接。')
+    }
+    res.redirect(303, `/login?next=${encodeURIComponent(next)}`)
   }
   const sameOrigin: RequestHandler = (req, _res, next) => {
     const origin = req.get('origin')
@@ -83,7 +88,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
   })]
   const csrf = (me: WebSession) => html`<input type="hidden" name="csrf" value="${me.csrf}">`
   /** Whoever signs out to use another account comes back to the page they were on. */
-  const whoami = (res: Response, me: WebSession) => { const t = inLang(res), { method, path } = res.req; return html`<form method="post" action="/logout">${csrf(me)}${method === 'GET' && path.startsWith('/consent/') && html`<input type="hidden" name="next" value="${path}">`}<p class="muted">${t('当前账号：', 'Signed in as: ')}${me.alias} · <button class="link">${t('退出', 'Sign out')}</button></p></form>` }
+  const whoami = (res: Response, me: WebSession) => { const t = inLang(res), { method, path } = res.req; return html`<form method="post" action="/logout">${csrf(me)}${method === 'GET' && safeNext(path) === path && html`<input type="hidden" name="next" value="${path}">`}<p class="muted">${t('当前账号：', 'Signed in as: ')}${me.alias} · <button class="link">${t('退出', 'Sign out')}</button></p></form>` }
   /** Where a person can go from a page that has nothing more to ask. */
   const ways = (res: Response) => { const t = inLang(res); return html`<p class="links"><a href="/do">${t('等你处理的事', 'Waiting for you')}</a><a href="/connections">${t('我的连接', 'My connections')}</a><a href="${t(JOIN_PAGE.zh, JOIN_PAGE.en)}">${t('怎么加入和连接', 'How to join and connect')}</a></p>` }
   const decision = (req: Request): Decision => { const d = field(req, 'decision'); return d === 'approve' || d === 'deny' ? d : fail('INVALID', '请选择同意或拒绝。') }
@@ -156,7 +161,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
           ${twin(v.org_id, v.org_name) && html`<small>${t('注意：上面或下面还有一个同名的组织，它们不是同一个。请按邀请人邮箱核对。', 'Careful: another organization in this list has the same name. They are not the same one. Check the address of whoever invited you.')}</small>`}${idle(v.lookup)}`))}
         ${mayCreate && html`${option('new', t('创建新组织并固定使用它', 'Create a new organization and always use it'))}<div class="founding${tried?.name ? ' shown' : ''}">
         <p><input type="text" name="org_name" maxlength="120" autocomplete="off" value="${plainName(tried?.name ?? '')}" aria-label="${t('新组织的名称', 'Name of the new organization')}" placeholder="${t('新组织的名称', 'Name of the new organization')}"></p>
-        <p>${t('创建以后，你可以在这个网站邀请成员：', 'Once it is created, you can invite people on this website: ')}<a href="/do/invite">${t('邀请成员', 'Invite people')}</a></p>
+        <p>${t('创建以后，你可以在这个网站邀请成员。同意连接后，打开“等你处理的事”：', 'Once it is created, you can invite people on this website. After you allow the connection, open “Waiting for you”: ')}<code>${config.appOrigin}/do</code></p>
         <div class="facts">${describe(FOUNDER, '', lang)}</div></div>`}
         ${option('none', t('暂不选择组织', 'No organization for now'), html`<small>${t('只能查看和接受邀请、创建组织。', 'It can only see and accept invitations, and create organizations.')}</small>`)}
         ${!first && each}${uninvited && !!orgs.length && html`<details><summary>${t('没有看到你的邀请？', 'Is an invitation missing?')}</summary><p>${uninvited}</p></details>`}

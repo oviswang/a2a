@@ -223,6 +223,7 @@ dd dl{border-left:2px solid var(--line);padding-left:12px}
 ul{margin:0;padding-left:18px}
 main>ul{margin-bottom:14px}
 li+li>dl{margin-top:14px}
+span.said{white-space:pre-line}
 pre,code{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
 pre{font:inherit}
 code{font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace}

@@ -110,7 +110,7 @@ test('creating on the page tells what create_org tells, and makes the same organ
   const other = await a.choose('none', { org_name: '新的工作室' }); assert.equal(other.status, 422); assert.match(other.text, /没有选中“创建新组织”/)
   // Nothing has to be entered twice, and nothing is chosen that the person did not choose.
   assert.deepEqual([kept(other), kept(await a.choose('', { org_name: '海风"影视', auto_lookup: 'yes' })), kept(await a.choose('new', { auto_lookup: 'yes' }))], [{ choice: 'none', name: '新的工作室', lookup: false }, { choice: undefined, name: '海风&#34;影视', lookup: true }, { choice: 'new', name: '', lookup: true }])
-  assert.match(a.page.text, /你可以在这个网站邀请成员[^]*href="\/do\/invite"/); assert.doesNotMatch(a.page.text, /set_org_controls/)
+  assert.match(a.page.text, /你可以在这个网站邀请成员[^]*<code>[^<]*\/do<\/code>/); assert.doesNotMatch(a.page.text, /set_org_controls/)
   assert.deepEqual(await count('fay'), { connections: 1, memberships: 0, orgs: 0 })
   const token = await a.token(await a.choose('new', { org_name: ' 新的 工作室 ', auto_lookup: 'yes' })), me = await ask(token, 'whoami')
   assert.deepEqual([me.connection.fixed_org.name, me.connection.automatic_lookup.agreed, me.connection.automatic_lookup.allowed_by_org], ['新的 工作室', true, true])
