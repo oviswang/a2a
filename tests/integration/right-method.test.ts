@@ -1,6 +1,7 @@
 /** The right method or nothing: the names of kinds of work that meet, what may be sent unasked, how long a lookup may take, and when it says nothing. Synthetic. */
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { Tx } from '#core/db.ts'
 import { LICENSE, complete, share, submit, traces, world } from './assets-fixtures.ts'
 import { rejects, type Session, type World } from '../harness.ts'
 
@@ -45,6 +46,17 @@ test('a rare name that shares a word stands before 25 more common ones, for a su
   assert.deepEqual([none.known_task_kinds.length, none.known_task_kinds[0]], [20, 'caption_overlap'], 'overlap says more than check, which nearly all of them have')
   for (const q of [{ query: 'overlap 审校' }, { task_kind: 'overlap' }]) { const found = await zhou.call('search_assets', q); if (!found.items.length) assert.equal(found.known_task_kinds[0], 'caption_overlap', JSON.stringify(q)) }
   const far = await zhou.call('suggest_assets', { task_kind: 'quite_different', explicit: true }); assert.ok(!far.known_task_kinds.includes('caption_overlap'), 'without a word in common the most common come first'); assert.equal(far.other_task_kinds, none.other_task_kinds)
+})
+
+test('however many names are close, only as many methods are looked at as it takes, and one that cannot be used never hides one that can', async () => {
+  const w = await world(), zhou = await w.session('zhou', 'codex', 'studio'), ask = async () => (await zhou.call('suggest_assets', { task_kind: 'subtitle_check', explicit: true })).known_task_kinds
+  await put(w, 'gone', ['other'], { status: 'suspended' })
+  // Names that seem more common, and one with a good method only after many that lack something.
+  for (const l of 'abcdefgh') for (const n of [1, 2]) { const ref = await put(w, `dud-${l}${n}`, [`subtitle_dud${l}`]); await needs(w, ref, 'gone@1') }
+  for (let n = 10; n < 24; n++) { const ref = await put(w, `late-${n}`, ['subtitle_late']); if (n < 23) await needs(w, ref, 'gone@1') }
+  await put(w, 'last', ['subtitle_last']); assert.deepEqual((await ask()).sort(), ['subtitle_last', 'subtitle_late'])
+  const seen: number[] = [], rows = Tx.prototype.rows; Tx.prototype.rows = function (this: Tx, sql: string, params: unknown[] = []) { if (sql.includes('AS (SELECT i||')) seen.push((params[0] as unknown[]).length); return rows.call(this, sql, params) } as typeof rows
+  try { for (const l of 'abcdefghijklmnopqrstuvwxyz') for (const n of [1, 2, 3, 4, 5]) await put(w, `many-${l}${n}`, [`subtitle_many${l}`]); assert.equal((await ask()).length, 5); assert.ok(seen.length, 'the reader no longer finds the question'); assert.ok(Math.max(...seen) <= 20, `${seen}`) } finally { Tx.prototype.rows = rows }
 })
 
 test('whoever shares a method under a new name first sees the names in use here', async () => {

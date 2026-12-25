@@ -11,7 +11,7 @@ import { CONCERNS } from '../capabilities/state.ts'
 import { checkRefs, refReadable, refuseUnsafe, type Origin } from './checks.ts'
 import { APPLICABILITY, REF, activeLicense, activeMember, LATER, array, bodyFor, fixedRef, input, LATER_EN, latestVisible, licensesNow, readable, refOf, text, type Obj, type Version } from './common.ts'
 import { contradicting } from './conflicts.ts'
-import { codes, differences, kindsInUse, similar } from './find.ts'
+import { differences, kindsInUse, similar } from './find.ts'
 import { aloneHere } from '../attention.ts'
 import { plain } from '../lookup.ts'
 import { FREE_CHOICE, OWN_WORK } from './proposals.ts'
@@ -143,8 +143,9 @@ async function preview(ctx: Ctx, p: Proposal, origin: Origin | undefined, replac
 /** A method under a name that nobody here uses is not found under the one they do. So the names in use are shown, unless one of the given ones is among them, or the version being changed has it. */
 async function newName(ctx: Ctx, { task_kinds: given = [] }: Applicability, before: string[]): Promise<{ task_kinds_in_use?: string[] }> {
   if (!given.length || given.includes('*')) return {}
-  const names = await kindsInUse(ctx, given), known = new Set([...names, ...before].map(plain)), told = codes(names)
-  return told.length && !given.some((k) => known.has(plain(k))) ? { task_kinds_in_use: told } : {}
+  const old = new Set(before.map(plain)); if (given.some((k) => old.has(plain(k)))) return {}
+  const { names, taken } = await kindsInUse(ctx, given)
+  return names.length && !taken ? { task_kinds_in_use: names } : {}
 }
 /** What the agent and the person do with a preview. */
 const toConfirm = async <T extends { ready_for_review: boolean; before: string[]; preview: Obj }>(ctx: Ctx, { before, ...p }: T) => { const name = await newName(ctx, p.preview['applicability'], before); return { ...p, ...name, next: `${name.task_kinds_in_use ? '先看 task_kinds_in_use：如果其中一个就是同一类工作，请改用它重新预览，再把地址交给本人。' : ''}${p.preview['applicability'].task_kinds?.some((k: string) => k !== '*' && !CODE.test(k.toLowerCase())) ? '请先把任务类型改成短代码，否则同事的智能体找不到。' : ''}${p.ready_for_review ? '' : '先问清 not_ready 里缺少的内容，补齐后重新预览。否则维护人不能接受。'}请本人打开 confirm_url，核对全部内容并确认。确认后再调用 commit_share。` } }

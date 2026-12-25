@@ -5,7 +5,7 @@ import { fail, notFound } from '#core/errors.ts'
 import { beijing, canonical, formatRef } from '#core/util.ts'
 import { CODE, KINDS } from '#contracts/kinds.ts'
 import { accessParams, authorHidden, isKeeper, lacking, maintainerOf, needing, outdated, refusesPurpose, requiredClosure, requiredClosures, type Node } from '../access.ts'
-import { LOOKUP, WORD_BY_WORD, mayActAlone, onlyShortFacts, sameTask, taskNames } from '../lookup.ts'
+import { LOOKUP, WORD_BY_WORD, mayActAlone, onlyShortFacts, plain, sameTask, taskNames } from '../lookup.ts'
 import { NO_LONGER, newsInPassing, sayStopped } from '../attention.ts'
 import { nodeRef } from '../capabilities/graph.ts'
 import { opinionsFor } from '../capabilities/reviews.ts'
@@ -381,7 +381,7 @@ const suggest = defineOp<Suggest, unknown>({
     }
     // A method for the same work may stand under a name close to this one. Asked of the names first: most of the time there is none, and that costs nothing.
     const same = new Set(tasks.map(lower)), near = cards.length && !wide ? nearest([i.task_kind], [...new Set(used.map(lower))].filter((k) => !same.has(k))).near : [], close = { known_task_kinds: [] as string[] }
-    if (near.length) close.known_task_kinds = (await kindsInUse(ctx, [i.task_kind], near, new Set([...cards.map((c) => fixedRef(c['ref']).id), ...(i.in_progress_ref === undefined ? [] : [fixedRef(i.in_progress_ref).id])]))).filter((k) => CODE.test(k)).slice(0, MAX_NEAR)
+    if (near.length) close.known_task_kinds = (await kindsInUse(ctx, [i.task_kind], MAX_NEAR, near, new Set([...cards.map((c) => fixedRef(c['ref']).id), ...(i.in_progress_ref === undefined ? [] : [fixedRef(i.in_progress_ref).id])]))).names
     while (close.known_task_kinds.length && estimateTokens(JSON.stringify(close)) > left) close.known_task_kinds.pop()
     if (close.known_task_kinds.length) left -= estimateTokens(JSON.stringify(close))
     const empty = !cards.length && !omitted.length && !wide
@@ -429,20 +429,26 @@ const kindsHeld = async (ctx: Ctx, only: string[] | null = null): Promise<{ name
       CROSS JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(v.applicability->'task_kinds')='array' THEN v.applicability->'task_kinds' ELSE '[]' END) AS t(name)
     WHERE a.usable AND NOT ${NEWER_STOPPED} AND v.provenance='recorded' AND t.name<>'*' AND ($4::text[] IS NULL OR lower(t.name)=ANY($4)) GROUP BY 1 ORDER BY count(*) DESC, 1`, [...accessParams(ctx), only]) as { name: string; n: number; refs: string[] }[]
 /**
- * The names under which this person finds a method that may be used now: those that share a word with what was said come first, then the most common. The one source for whoever is
- * told such names. `only`: no others than these. `shown`: assets the answer holds already, which are no reason to name anything.
+ * The names under which this person finds a method that may be used now: at most `most`, only short codes, see MAX_NAMES. The one that was said comes first, then those that share a word with it, then
+ * the most common. `taken`: one that was said is in use here, short code or not. `others`: how many more there are, by the look of them. The one source for whoever is told such names. `only`: no others than
+ * these. `shown`: assets the answer holds already, which are no reason to name anything. One good method makes a name worth telling and looking closely at a method is slow, so only as many are as it takes.
  */
-export async function kindsInUse(ctx: Ctx, said: string[], only: string[] | null = null, shown: ReadonlySet<string> = new Set()): Promise<string[]> {
-  const held = (await kindsHeld(ctx, only)).map((k) => ({ name: k.name, refs: k.refs.filter((ref) => !shown.has(fixedRef(ref).id)) })), all = [...new Set(held.flatMap((k) => k.refs))].map(fixedRef)
-  const short = await lacking(ctx, all), doubted = await doubtful(ctx, all.filter((n) => !short.has(formatRef(n.id, n.revision)))), { near, rest } = nearest(said, held.filter((k) => k.refs.some((ref) => !short.has(ref) && !doubted.has(ref))).map((k) => k.name))
-  return [...near, ...rest]
+export async function kindsInUse(ctx: Ctx, said: string[], most = MAX_NAMES, only: string[] | null = null, shown: ReadonlySet<string> = new Set()): Promise<{ names: string[]; taken: boolean; others: number }> {
+  const held = new Map((await kindsHeld(ctx, only)).map((k) => [k.name, k.refs.filter((ref) => !shown.has(fixedRef(ref).id))])), asks = new Set(said.map(plain)), { near, rest } = nearest(said, [...held.keys()])
+  const same = (k: string) => asks.has(plain(k)), order = [...near, ...rest].sort((a, b) => Number(same(b)) - Number(same(a))).filter((k) => same(k) || CODE.test(k)), good = new Set<string>()
+  for (let few = 3; ; few *= 4) {
+    const found = order.filter((k) => good.has(k)).length, open = order.filter((k) => !good.has(k) && held.get(k)?.length).slice(0, Math.max(0, most - found) * few / 3), look = new Map(open.map((k) => [k, held.get(k)!.splice(0, few)]))
+    if (!open.length) break
+    const all = [...new Set([...look.values()].flat())].map(fixedRef), short = await lacking(ctx, all), doubted = await doubtful(ctx, all.filter((n) => !short.has(formatRef(n.id, n.revision))))
+    for (const [k, refs] of look) if (refs.some((ref) => !short.has(ref) && !doubted.has(ref))) good.add(k); else if (!held.get(k)!.length) held.delete(k)
+  }
+  const names = order.filter((k) => good.has(k) && CODE.test(k)).slice(0, most)
+  return { names, taken: order.some((k) => same(k) && good.has(k)), others: held.size - names.length }
 }
-/** Only short codes are passed on, see MAX_NAMES. */
-export const codes = (names: string[]): string[] => names.filter((k) => CODE.test(k)).slice(0, MAX_NAMES)
-/** Those that agents are not told are only counted. */
+/** What to try instead. `said`: what was looked for, so that the closest names come first. */
 async function taskKinds(ctx: Ctx, said: string[]): Promise<Obj> {
-  const names = await kindsInUse(ctx, said), known = codes(names)
-  return { known_task_kinds: known, ...(names.length > known.length ? { other_task_kinds: names.length - known.length } : {}) }
+  const { names, others } = await kindsInUse(ctx, said)
+  return { known_task_kinds: names, ...(others ? { other_task_kinds: others } : {}) }
 }
 
 const brief = (s: unknown): string => { const t = typeof s === 'string' ? s : JSON.stringify(s ?? ''); return t.length > 120 ? t.slice(0, 119) + '…' : t }
