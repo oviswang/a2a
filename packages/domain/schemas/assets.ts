@@ -47,7 +47,7 @@ export const assetSchemas: Record<string, OpDoc> = {
   get_version: {
     output: obj({ ref, kind, title: str, author: str, payload, details: nullable(details), applicability, digest: str, status: versionStatus, scope: audience, evidence_level: level, verified_at: nullable(time), revalidate_at: nullable(time), valid_until: until,
       license: obj({ license_id: str, label: str, purposes: arr(str), can_modify: bool, can_download: bool, valid_until: nullable(time) }), usable: bool, newer_version: newer },
-    { reason, notice: str, conflicts: describe(arr(conflict), 'Maintainers and owners only: open contradictions, for resolve_conflict.') }),
+    { reason, notice: str, issue: describe(nullable(obj({ issue_id: str, status: oneOf('open', 'closed', 'reopened'), occurrences: count, updated_at: time })), 'Only for a learning record: how the problem it names stands now. null: it names none that you may see. reopened: it came back after it was closed.'), conflicts: describe(arr(conflict), 'Maintainers and owners only: open contradictions, for resolve_conflict.') }),
     example: { input: { ref: 'skill@2' }, data: { ref: 'skill@2', kind: 'skill', title: SHOWN.title, author: '林', payload: SKILL, details: DETAILS, applicability: HOLDS, digest: 'a'.repeat(64), status: 'verified', scope: 'org', evidence_level: 'recorded', verified_at: '2026-12-20T08:00:00.000Z', revalidate_at: null, valid_until: null,
       license: { license_id: 'org-internal', label: LICENSE.label, purposes: LICENSE.purposes, can_modify: true, can_download: false, valid_until: null }, usable: true, newer_version: null } },
   },

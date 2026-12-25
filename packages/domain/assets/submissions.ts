@@ -130,7 +130,7 @@ async function accept(ctx: Ctx, s: Row): Promise<{ revision: number; conflicts: 
   if (!last['revision'] !== (s['base_revision'] === 0) || (last['approved'] ?? 0) > s['base_revision']) return fail('BASELINE_CONFLICT', '提交后基线已更新，请退回并基于新版本重新提交。')
   // Opening a restricted revision to everyone needs somebody who may decide that now, not only when it was proposed.
   if (s['audience'] === 'org' && s['base_revision'] > 0 && !await maintains(ctx, 'asset', id) && await passOn(ctx, s['submitter_id'], id, s['base_revision'], [])) return fail('FORBIDDEN', '提交人已无权扩大原版本的可见范围，请由这项资产的维护人处理。')
-  const revision: number = (last['revision'] ?? 0) + 1, access = s['audience'] === 'restricted' ? await audience(ctx, s, c.reader_ids) : null
+  const revision: number = (last['revision'] ?? 0) + 1, access = s['audience'] === 'restricted' ? await audience(ctx, s, c.reader_ids) : { people: await judge(ctx, s), skipped: [] }
   if (revision === 1) await ctx.tx.run('INSERT INTO assets(org_id,asset_id,kind,maintainer_id,created_at) VALUES ($1,$2,$3,$4,$5)', [ctx.org.id, id, kind, isKeeper(ctx) ? ctx.user.id : s['submitter_id'], ctx.now])
   await ctx.tx.run(
     `INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,export_allowed,payload,digest,applicability,provenance,status,submission_id,base_revision,created_at,revalidate_at)
@@ -138,15 +138,21 @@ async function accept(ctx: Ctx, s: Row): Promise<{ revision: number; conflicts: 
     [ctx.org.id, id, revision, kind, c.title, s['submitter_id'], s['submitter'], s['audience'], license['label'], s['license_id'], s['export_allowed'], JSON.stringify(c.payload), versionDigest(kind, c), JSON.stringify(c.applicability),
       unverified ? 'unverified' : 'recorded', s['submission_id'], s['base_revision'] || null, ctx.now, kind === 'decision' ? c.details['review_trigger']?.at ?? null : null])
   await ctx.tx.run('INSERT INTO asset_details(org_id,asset_id,revision,details) VALUES ($1,$2,$3,$4)', [ctx.org.id, id, revision, JSON.stringify(c.details)])
-  for (const [user, { read, review }] of access?.people ?? []) for (const [actions, until] of review === undefined ? [[['read'], read]] : +read! === +review! ? [[['read', 'review'], read]] : [[['read'], read], [['review'], review]])
+  for (const [user, { read, review }] of access.people) for (const [actions, until] of review === undefined ? [[['read'], read]] : +read! === +review! ? [[['read', 'review'], read]] : [[['read'], read], [['review'], review]])
     await ctx.tx.run(`INSERT INTO grants(org_id,grant_id,asset_id,revision,user_id,actions,purpose,valid_until,created_by,created_at) VALUES ($1,$2,$3,$4,$5,$6,'submission',$7,$8,$9)`, [ctx.org.id, newId('grant'), id, revision, user, actions, until, ctx.user.id, ctx.now])
-  const skipped = access?.skipped ?? []
+  const skipped = access.skipped
   if (kind !== 'knowledge') return { revision, conflicts: [], skipped }
   const fact = { asset_id: id, payload: c.payload, details: c.details, applicability: c.applicability }, visible = await contradicting(ctx, fact)
   // Opening a contradiction stops the other side for everyone who relies on it, so a member's word alone does not do that to an approved version.
   if (!isKeeper(ctx) && visible.length && await ctx.tx.one(`SELECT 1 FROM asset_versions WHERE org_id=$1 AND status='verified' AND asset_id||'@'||revision=ANY($2) LIMIT 1`, [ctx.org.id, visible])) return fail('FORBIDDEN', '内容与已批准的依据矛盾，需要由维护人决定。请退回，并请提交人改由维护人审核。')
   const opened = await openConflictIssues(ctx, formatRef(id, revision), await contradicting(ctx, fact, true))
   return { revision, conflicts: opened.filter((o) => visible.includes(o.with)), skipped }     // a reviewer who is not a keeper may not see every candidate
+}
+
+/** A version for everyone is open only to keepers until it is approved, so the reviewer the submitter named needs access of their own. Keepers have it already. */
+async function judge(ctx: Ctx, s: Row): Promise<Map<string, Held>> {
+  const [r] = s['reviewer_id'] && s['reviewer_id'] !== s['submitter_id'] ? await holdMembers(ctx, [s['reviewer_id']], s['member_since']) : []
+  return new Map(r?.['stayed'] && r['permissions'].every((p: string) => p === 'member') ? [[r['user_id'], { read: null, review: null }]] : [])
 }
 
 /**

@@ -121,6 +121,8 @@ export function validateCandidate(kind: Kind, payload: Obj, details: Obj = {}, a
 type Bad = (field: string, rule: string, when?: boolean) => void
 const zoned = ajv.compile(instant)
 const checkInstant = (bad: Bad, field: string, v: unknown) => bad(field, 'time_zone_required', typeof v === 'string' && !zoned(v))
+/** "9" or "4/5 分": a score where a reason belongs. */
+export const scoreOnly = (s: string): boolean => /^[\d\s.,/%分星级:：+-]+$/.test(s)
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [])
 
 const RULES: Record<Kind, (p: Obj, d: Obj, bad: Bad) => void> = {
@@ -150,7 +152,7 @@ const RULES: Record<Kind, (p: Obj, d: Obj, bad: Bad) => void> = {
   judgment(p, d, bad) {
     bad('details.fail_ref', 'same_as_pass', same(d['pass_ref'], d['fail_ref']))
     bad('payload.fail_example', 'same_as_pass', same(p['pass_example'], p['fail_example']))
-    bad('details.reasons', 'score_without_reason', strings(d['reasons']).some((r) => /^[\d\s.,/%分星级:：+-]+$/.test(r)))
+    bad('details.reasons', 'score_without_reason', strings(d['reasons']).some(scoreOnly))
   },
   success() {},
   failure(p, d, bad) {

@@ -85,10 +85,10 @@ const RECORDS = new Set(['payload', 'details', 'applicability', 'change', '内�
 const THEIRS = new Set(['预期', '实际', 'projects'])
 /** Some fields hold our code in one preview and a person's own words in another. */
 function writer(whose: Whose, parent: string, row: Record<string, unknown>, k: string): Whose {
-  if (whose === 'theirs' || THEIRS.has(k) || (parent === '用例' && k === '说明') || (k === 'readers' && Array.isArray(row[k])) || (k === 'purpose' && !('target_org' in row))) return 'theirs'
+  if (whose === 'theirs' || THEIRS.has(k) || (['用例', '各方判断'].includes(parent) && k === '说明') || (k === 'readers' && Array.isArray(row[k])) || (k === 'purpose' && !('target_org' in row))) return 'theirs'
   return whose === 'record' || RECORDS.has(k) ? 'record' : 'ours'
 }
-const TIMES = new Set(['valid_from', 'valid_until', 'expires_at', 'occurred_at', 'at', 'from', 'to', '生效时间', '有效期至'])
+const TIMES = new Set(['valid_from', 'valid_until', 'expires_at', 'occurred_at', 'at', 'from', 'to', '生效时间', '有效期至', '复验日期', '原复验日期'])
 /** What grant_access shows instead of a title. Somebody may also have chosen it as a title, so it stays and is explained. */
 const NO_TITLE = '你没有权限查看标题'
 const muted = (s: string): Html => html`<span class="muted">${s}</span>`

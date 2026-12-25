@@ -37,7 +37,7 @@ async function runAll(plan: string, e: Env, by: (arm: string, task: string) => R
   for (const task of tasks) for (const arm of ['M0', 'M1', 'M2', 'M3']) for (let repeat = 1; repeat <= repeats; repeat++) await run(plan, e, task, arm, by(arm, task), { repeat })
 }
 const useful = (arm: string) => ({ quality: { M0: 40, M1: 60, M2: 85, M3: 85 }[arm], cost_minor: arm === 'M3' ? 60 : 100 })
-const review = (target: string, e: Env, over: Record<string, unknown> = {}, by: Session = ren) => by.confirmed('record_review', { target, env_id: e.env_id, sample_digest: sha256(`review-${target}`), rubric_ref: 'judgment@1', verdict: 'pass', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'c1', result: 'pass', must_pass: true }], reasons: '新样本逐条核对，没有误报。', ...over })
+const review = (target: string, e: Env, over: Record<string, unknown> = {}, by: Session = ren) => by.confirmed('record_review', { target, env_id: e.env_id, sample_digest: sha256(`review-${target}`), rubric_ref: 'judgment@1', verdict: 'pass', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'c1', result: 'pass' }], reasons: '新样本逐条核对，没有误报。', ...over })
 const promote = (e: Env, over: Record<string, unknown> = {}) => mei.confirmed('set_default', { capability_id: 'subtitle-check', task_scope: TASK, env_id: e.env_id, action: 'promote', to_revision: 1, expected_generation: 0, reason: '独立复验已通过', ...over })
 const decision = (e: Env | '*', disposition: string, plan_id?: string, over: Record<string, unknown> = {}) => mei.call('record_adaptation_decision', { capability: CAP, task_scope: TASK, env_id: e === '*' ? '*' : e.env_id, disposition, reason: '根据对照评测结果', ...(plan_id ? { plan_id } : {}), ...over })
 const pointers = () => w.sql(`SELECT * FROM defaults ORDER BY env_id, task_scope`)

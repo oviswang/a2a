@@ -2,12 +2,12 @@
 import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
-import { formatRef } from '#core/util.ts'
+import { formatRef, parseRef } from '#core/util.ts'
 import { accessParams, isKeeper, outdated, type Node } from '#domain/access.ts'
 import { readCursor, writeCursor } from '#domain/assets/common.ts'
 import { termsOf } from '#domain/assets/find.ts'
 import { capabilityVersion, nodeParams, NODES, visibleVersion } from './graph.ts'
-import { opinionsFor, requireEnv } from './reviews.ts'
+import { opinionsFor, requireEnv, yetToJudge } from './reviews.ts'
 import { LABEL, stateOf, type Applicability, type Status } from './state.ts'
 
 export interface CapabilityQuery { capability_id?: string; revision?: number; task_kind?: string; language?: string; market?: string; env_id?: string; query?: string; cursor?: string; limit?: number }
@@ -60,17 +60,18 @@ async function view(ctx: Ctx, v: Row, q: CapabilityQuery, full: boolean) {
   const base = {
     ref: formatRef(id, rev), capability_id: id, revision: rev, title: v['title'], scope: v['scope'], version_status: v['status'], available: usable,
     conditions: { applies_to: covered, needs_review: needsReview },
-    recommendation: { recommended, status, label: outside.length && s.recommendable ? '不在已验证范围内' : LABEL[status], outside, why: explain(status, covered, outside, !!q.env_id), ...(isKeeper(ctx) ? { reasons: s.reasons } : {}) },
+    recommendation: { recommended, status, label: outside.length && s.recommendable ? '不在已验证范围内' : LABEL[status], outside, why: explain(status, covered, outside, !!q.env_id), ...(isKeeper(ctx) ? { reasons: s.reasons } : {}) }, revalidate_at: s.revalidateAt,
     ...(recommended && s.delivery ? { delivery: formatRef(s.delivery.id, s.delivery.revision) } : {}),
     ...(newer.length ? { newer_basis: { versions: newer, notice: '依据已有新版本，待复核。' } } : {}),
   }
   if (!full) return base
+  const blind = v['status'] === 'candidate' && await yetToJudge(ctx, self, nodes)
   return {
     ...base,
-    ...(usable || isKeeper(ctx) ? await parts(ctx, self, closure.assets) : {}),
+    ...(usable || isKeeper(ctx) ? await parts(ctx, self, closure.assets, blind, q.env_id) : {}),
     environments: await environments(ctx, v, q),
     versions: await visibleVersions(ctx, id),
-    ...(isKeeper(ctx) ? await opinionsFor(ctx, self, nodes, v['status'] === 'candidate') : {}),
+    ...(isKeeper(ctx) ? { ...await opinionsFor(ctx, self, nodes, v['status'] === 'candidate'), history: await history(ctx, id) } : {}),
   }
 }
 
@@ -82,9 +83,17 @@ function explain(status: Status, covered: Applicability, outside: string[], envG
   return ({ unverified: '在这个环境里还没有通过独立复验。', ready: '已复验，等待维护人确认。', verified: '可以按固定版本查看，但不是当前推荐。', suspended: '维护人已暂停推荐。', retired: '在这个环境里已停用。' } as Partial<Record<Status, string>>)[status] ?? '目前不推荐使用。'
 }
 
-/** Each reference is authorized on its own. What cannot be read is left out without a trace. */
-async function parts(ctx: Ctx, self: Node, required: { id: string; revision: number }[]) {
-  const card = `v.asset_id, v.revision, v.kind, v.title, v.author_alias, v.rights, v.status, v.verified_at, v.provenance,
+/** What was decided about any version of it, newest first: changes of the recommendation, and what was done when an environment changed. */
+async function history(ctx: Ctx, id: string) {
+  return ctx.tx.rows(`SELECT x.at, x.kind, x.action, x.from_revision, x.to_revision, x.task_scope, x.env_id, x.reason, m.alias AS by FROM (
+      SELECT at, 'recommendation' AS kind, action, from_revision, to_revision, task_scope, env_id, reason, actor, id::text AS n FROM default_events WHERE org_id=app_org() AND capability_id=$1
+      UNION ALL SELECT created_at, 'adaptation', disposition, capability_revision, capability_revision, task_scope, env_id, reason, owner_id, decision_id FROM adaptation_decisions WHERE org_id=app_org() AND capability_id=$1) x
+    LEFT JOIN memberships m ON m.org_id=app_org() AND m.user_id=x.actor ORDER BY x.at DESC, x.kind, x.n DESC LIMIT 50`, [id])
+}
+
+/** Each reference is authorized on its own. What cannot be read is left out without a trace. `blind`: whoever still has to judge it is not told who wrote the parts under review. */
+async function parts(ctx: Ctx, self: Node, required: { id: string; revision: number }[], blind: boolean, envId: string | undefined) {
+  const card = `v.asset_id, v.revision, v.kind, v.title, v.author_alias, v.rights, v.status, v.verified_at, v.revalidate_at, v.provenance,
     least(l.valid_until, as_deadline(CASE v.kind WHEN 'resource' THEN v.payload->>'expires_at' END), as_deadline(d.details->>'valid_until')) AS valid_until`
   const from = `JOIN asset_access($4,$5,$6) a ON a.asset_id=v.asset_id AND a.revision=v.revision AND a.can_read
     JOIN licenses l ON l.org_id=v.org_id AND l.license_id=v.license_id LEFT JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision`
@@ -92,11 +101,18 @@ async function parts(ctx: Ctx, self: Node, required: { id: string; revision: num
   const method = await ctx.tx.rows(`SELECT ${card}, v.payload FROM ${NODES} JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=n.i AND v.revision=n.r ${from}
     LEFT JOIN links k ON k.org_id=app_org() AND k.src_type='capability' AND k.src_id=$7 AND k.src_rev=$8 AND k.dst_type='asset' AND k.dst_id=v.asset_id AND k.dst_rev=v.revision AND k.requirement='required'
     ORDER BY k.position NULLS LAST, v.asset_id, v.revision`, [...nodeParams(needed), ...accessParams(ctx), self.id, self.revision])
-  const others = await ctx.tx.rows(`SELECT ${card}, k.requirement, k.relation, k.basis FROM unnest($1::text[],$2::text[],$3::int[]) AS c(t,i,r) JOIN links k ON k.org_id=app_org() AND k.src_type=c.t AND k.src_id=c.i AND k.src_rev=c.r AND k.dst_type='asset' AND k.requirement<>'required'
+  const others = await ctx.tx.rows(`SELECT ${card}, k.requirement, k.relation, k.basis, d.details, v.payload FROM unnest($1::text[],$2::text[],$3::int[]) AS c(t,i,r) JOIN links k ON k.org_id=app_org() AND k.src_type=c.t AND k.src_id=c.i AND k.src_rev=c.r AND k.dst_type='asset' AND k.requirement<>'required'
     JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=k.dst_id AND v.revision=k.dst_rev ${from} ORDER BY k.position, v.asset_id, v.revision`, [...nodeParams([self]), ...accessParams(ctx)])
-  const show = (r: Row) => ({ ref: formatRef(r['asset_id'], r['revision']), kind: r['kind'], title: r['title'], author: r['author_alias'], rights: r['rights'], valid_until: r['valid_until'], verified_at: r['verified_at'],
+  const show = (r: Row) => ({ ref: formatRef(r['asset_id'], r['revision']), kind: r['kind'], title: r['title'], author: blind && r['status'] !== 'verified' ? null : r['author_alias'], rights: r['rights'], valid_until: r['valid_until'], verified_at: r['verified_at'], revalidate_at: r['revalidate_at'],
     evidence_level: r['provenance'] === 'unverified' ? '待核实' : r['status'] === 'verified' ? '已复验' : '待复验' })
-  const side = (requirement: string) => others.filter((r) => r['requirement'] === requirement).map((r) => ({ ...show(r), relation: r['relation'], basis: r['basis'] }))
+  // A success holds for the version and environment it was recorded with, and says nothing about others. Whether its method was stopped, hidden or never there is not told apart.
+  const cases = others.filter((r) => r['kind'] === 'success'), free = new Set((await ctx.tx.rows(`SELECT asset_id||'@'||revision AS ref FROM asset_access($1,$2,$3) WHERE usable AND asset_id||'@'||revision=ANY($4)
+    UNION ALL SELECT capability_id||'@'||revision FROM capability_versions WHERE org_id=app_org() AND status='verified' AND capability_id||'@'||revision=ANY($4)`, [...accessParams(ctx), cases.map((r) => String(r['payload'].method_ref))])).map((r) => r['ref']))
+  const proof = (r: Row) => {
+    const where = r['details']?.environment_ref ?? null
+    return { environment_ref: where, limits: r['details']?.limits ?? [], notices: [...(envId && where !== envId ? [where ? '其他环境的证明' : '没有登记环境，不能当作这个环境的证明'] : []), ...(parseRef(String(r['payload'].method_ref)) && !free.has(r['payload'].method_ref) ? ['所用的方法版本现在不能使用'] : [])] }
+  }
+  const side = (requirement: string) => others.filter((r) => r['requirement'] === requirement).map((r) => ({ ...show(r), relation: r['relation'], basis: r['basis'], ...(r['kind'] === 'success' ? proof(r) : {}) }))
   return { method: method.map((r) => ({ ...show(r), content: r['payload'] })), evidence: side('evidence'), optional: side('optional') }
 }
 

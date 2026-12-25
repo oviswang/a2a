@@ -5,22 +5,25 @@ import { fail } from '#core/errors.ts'
 import { formatRef, parseRef, type Json } from '#core/util.ts'
 import type { Node } from '#domain/access.ts'
 import { capabilityVersion, deliveryVersion, lockDefault, lockGraph, named, nodeRef, requireMaintainer } from './graph.ts'
+import { reviewDate } from './approve.ts'
 import { deliveryContent, environmentName, FORM, requireEnv } from './reviews.ts'
 import { evaluate, type Evaluation } from './state.ts'
 import { checkText } from './text.ts'
 
 export interface DefaultInput {
   capability_id: string; task_scope: string; env_id?: string; action: 'promote' | 'suspend' | 'rollback' | 'retire'
-  to_revision?: number; delivery?: string; expected_generation: number; reason: string
+  to_revision?: number; delivery?: string; expected_generation: number; reason: string; revalidate_at?: string
   /** Set by the preview, never by the caller: everything the version consisted of, if it could be recommended at all. */
   approves?: string[]
 }
 const ACTION = { promote: '设为推荐', suspend: '暂停推荐', rollback: '回退到旧版', retire: '停用' } as const
-type Step = { current: Row | undefined; target: Row | null; delivery: Node | null; evaluation: Evaluation | null }
+type Step = { current: Row | undefined; target: Row | null; delivery: Node | null; evaluation: Evaluation | null; until: Date | null }
 
 /** Everything that must hold right now. Runs for the preview and again, under the lock, when it takes effect. */
 async function plan(ctx: Ctx, i: DefaultInput): Promise<Step> {
   checkText(i.reason, 'reason')
+  if (i.revalidate_at !== undefined && i.action !== 'promote') return fail('INVALID', '只有设为推荐时才能写明复验日期。')
+  const asked = reviewDate(ctx, i.revalidate_at)
   if (!i.env_id) return fail('NOT_READY', '请先登记并写明环境。环境未知时不能设置推荐。', { reasons: [{ code: 'env_unknown', text: '环境未知。' }] })
   await requireEnv(ctx, i.env_id)
   const current = await ctx.tx.one('SELECT * FROM defaults WHERE org_id=app_org() AND capability_id=$1 AND task_scope=$2 AND env_id=$3 FOR UPDATE', [i.capability_id, i.task_scope, i.env_id])
@@ -32,7 +35,7 @@ async function plan(ctx: Ctx, i: DefaultInput): Promise<Step> {
   if (i.action === 'suspend' || i.action === 'retire') {
     if (!current) return fail('PRECONDITION', '这个任务和环境还没有推荐版本。')
     if (i.to_revision !== undefined && i.to_revision !== current['capability_revision']) return fail('BASELINE_CONFLICT', '当前推荐的不是这个版本。')
-    return { current, target: null, delivery: null, evaluation: null }
+    return { current, target: null, delivery: null, evaluation: null, until: null }
   }
   if (i.to_revision === undefined) return fail('INVALID', '请写明目标版本。')
   const target = await capabilityVersion(ctx, i.capability_id, i.to_revision)
@@ -47,13 +50,18 @@ async function plan(ctx: Ctx, i: DefaultInput): Promise<Step> {
     if (v['env_ids'].length && !v['env_ids'].includes(i.env_id)) return fail('NOT_READY', '还不能设为推荐。', { reasons: [{ code: 'delivery_environment', text: '这个交付方式不是为这个环境准备的。' }] })
   }
   const delivery: Node | null = d && { type: 'delivery', ...d }
-  const evaluation = await evaluate(ctx, target, { taskScope: i.task_scope, envId: i.env_id, delivery, promoting: true })
+  const evaluation = await evaluate(ctx, target, { taskScope: i.task_scope, envId: i.env_id, delivery, promoting: true, accepting: i.action === 'promote' })
+  // The date belongs to this version for this task and environment, also after another one was recommended in between. Putting it off needs a new review.
+  const last = await ctx.tx.one(`SELECT at, (evidence->>'revalidate_at')::timestamptz AS due FROM default_events WHERE org_id=app_org() AND capability_id=$1 AND task_scope=$2 AND env_id=$3 AND to_revision=$4 AND action IN ('promote','rollback') ORDER BY id DESC LIMIT 1`, [i.capability_id, i.task_scope, i.env_id, i.to_revision])
+  const had = (last?.['due'] ?? null) as Date | null, until = asked ?? had, over = !!had && had <= ctx.now
+  if (over && !asked) evaluation.blockers.push({ status: 'unverified', code: 'revalidation_due', text: '已到复验日期。请重新独立复验，并写明新的复验日期。' })
+  else if (had && (over || asked! > had) && !evaluation.passes.some((p) => p.holdout && p.created_at > last!['at'])) evaluation.blockers.push({ status: 'unverified', code: 'new_review_needed', text: '延后复验日期前，需要在这个环境里重新独立复验。' })
   if (i.action === 'promote' && evaluation.blockers.length) return fail('NOT_READY', '还不能设为推荐。', { reasons: evaluation.blockers.map(({ code, text }) => ({ code, text })) })
-  return { current, target, delivery, evaluation }
+  return { current, target, delivery, evaluation, until }
 }
 
 export async function previewDefault(ctx: Ctx, i: DefaultInput): Promise<Confirm> {
-  const { current, evaluation, delivery } = await plan(ctx, i)
+  const { current, evaluation, delivery, until } = await plan(ctx, i)
   const preview: Record<string, Json> = {
     操作: ACTION[i.action], 能力: i.capability_id, 任务: i.task_scope, 环境: await environmentName(ctx, i.env_id),
     当前推荐: current ? `${formatRef(i.capability_id, current['capability_revision'])}${current['status'] === 'suspended' ? '（已暂停）' : ''}` : '无', 理由: i.reason,
@@ -65,6 +73,7 @@ export async function previewDefault(ctx: Ctx, i: DefaultInput): Promise<Confirm
     if (delivery && !evaluation.blockers.length) preview['交付内容'] = await deliveryContent(ctx, delivery)
     preview['资料变化'] = current ? await partsDiff(ctx, i.capability_id, current['capability_revision'], i.to_revision) : '首次设置'
     preview['独立复验'] = new Set(evaluation.passes.map((p) => p.reviewer_id)).size
+    preview['复验日期'] = until?.toISOString() ?? '没有设置'
     preview['适用条件'] = evaluation.covered as unknown as Json
     preview['仍需复验'] = evaluation.needsReview as unknown as Json
     preview['同时批准的资料'] = await named(ctx, evaluation.candidates, bare)
@@ -92,7 +101,7 @@ export async function applyDefault(ctx: Ctx, i: DefaultInput) {
   await lockGraph(ctx)
   await lockDefault(ctx, i.capability_id)                    // also covers the case where no row exists yet to lock
   if (i.env_id && i.to_revision) await holdState(ctx, i.capability_id, i.to_revision, i.task_scope, i.env_id)
-  const step = await plan(ctx, i), { current, target, delivery, evaluation } = step, generation = i.expected_generation + 1
+  const step = await plan(ctx, i), { current, target, delivery, evaluation, until } = step, generation = i.expected_generation + 1
   const at = { capability_id: i.capability_id, task_scope: i.task_scope, env_id: i.env_id! }
 
   if (!target || !evaluation || evaluation.blockers.length) {
@@ -108,17 +117,17 @@ export async function applyDefault(ctx: Ctx, i: DefaultInput) {
   const approved = evaluation.candidates.map((n) => formatRef(n.id, n.revision))
   if (evaluation.nodes.some((n) => !i.approves?.includes(nodeRef(n)))) return fail('CONFIRMATION_REQUIRED', '你确认之后，目标版本的组成或可用状态有变化。请重新查看并确认。')
   const to = target['revision'] as number
-  await ctx.tx.run(`INSERT INTO defaults(org_id,capability_id,task_scope,env_id,capability_revision,delivery_variant_id,delivery_revision,generation,status,updated_by) VALUES (app_org(),$1,$2,$3,$4,$5,$6,$7,'active',$8)
-    ON CONFLICT (org_id,capability_id,task_scope,env_id) DO UPDATE SET capability_revision=$4, delivery_variant_id=$5, delivery_revision=$6, generation=$7, status='active', updated_by=$8, updated_at=now()`,
-    [at.capability_id, at.task_scope, at.env_id, to, delivery?.id ?? null, delivery?.revision ?? null, generation, ctx.user.id])
+  await ctx.tx.run(`INSERT INTO defaults(org_id,capability_id,task_scope,env_id,capability_revision,delivery_variant_id,delivery_revision,generation,status,updated_by,revalidate_at) VALUES (app_org(),$1,$2,$3,$4,$5,$6,$7,'active',$8,$9)
+    ON CONFLICT (org_id,capability_id,task_scope,env_id) DO UPDATE SET capability_revision=$4, delivery_variant_id=$5, delivery_revision=$6, generation=$7, status='active', updated_by=$8, updated_at=now(), revalidate_at=$9`,
+    [at.capability_id, at.task_scope, at.env_id, to, delivery?.id ?? null, delivery?.revision ?? null, generation, ctx.user.id, until])
   await ctx.tx.run(`UPDATE capability_versions SET status='verified', verified_at=now() WHERE org_id=app_org() AND capability_id=$1 AND revision=$2 AND status='candidate'`, [at.capability_id, to])
   // An independent pass of the capability covers its unapproved required parts: the reviewer had to be
   // able to read every one of them, wrote none of them, and any objection to a single part blocks above.
   for (const n of evaluation.candidates) await ctx.tx.run(`UPDATE asset_versions SET status='verified', verified_at=now() WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 AND status='candidate'`, [n.id, n.revision])
   await setAdaptation(ctx, at, to, 'verified')
   await ctx.tx.run(`UPDATE capabilities c SET maintainer_id=$2 WHERE org_id=app_org() AND capability_id=$1 AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.org_id=c.org_id AND m.user_id=c.maintainer_id AND m.status='active')`, [at.capability_id, ctx.user.id])
-  await record(ctx, at, i.action as 'promote' | 'rollback', current?.['capability_revision'] ?? null, to, generation, i.reason, { reviews: evaluation.passes.map((p) => p.review_id), approved })
-  return { ...at, revision: to, status: 'active', generation, approved, ...(i.action === 'rollback' ? { rolled_back: true } : {}), applies_to: evaluation.covered, needs_review: evaluation.needsReview }
+  await record(ctx, at, i.action as 'promote' | 'rollback', current?.['capability_revision'] ?? null, to, generation, i.reason, { reviews: evaluation.passes.map((p) => p.review_id), approved, ...(until ? { revalidate_at: until.toISOString() } : {}) })
+  return { ...at, revision: to, status: 'active', generation, revalidate_at: until?.toISOString() ?? null, approved, ...(i.action === 'rollback' ? { rolled_back: true } : {}), applies_to: evaluation.covered, needs_review: evaluation.needsReview }
 }
 
 /** Makes a quarantine raised elsewhere at this moment wait for us and then win, instead of being overwritten. */

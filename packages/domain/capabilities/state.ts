@@ -21,8 +21,11 @@ const SEVERITY: Status[] = ['unavailable', 'quarantined', 'failed', 'disputed', 
 export interface Applicability { task_kinds: string[]; languages: string[]; markets: string[] }
 const DIMENSIONS = ['task_kinds', 'languages', 'markets'] as const
 
-export interface Opinion { review_id: string; reviewer_id: string; verdict: string; holdout: boolean; env_id: string | null; created_at: Date }
+export interface Opinion { review_id: string; reviewer_id: string; verdict: string; holdout: boolean; env_id: string | null; cases: { id: string; result: string; must_pass?: boolean }[]; created_at: Date }
 export interface Group { target: Node; sample: string; opinions: Opinion[]; ruling: 'pass' | 'fail' | null; open: boolean; outcome: 'pass' | 'fail' }
+
+/** SQL condition on reviews r. A sample whose answers became known proves nothing; a hard failure found on it still stops the version. */
+export const UNLEAKED = 'NOT EXISTS (SELECT 1 FROM leaked_samples k WHERE k.org_id=r.org_id AND k.sample_digest=r.sample_digest)'
 
 /**
  * Independent human opinions per target and sample. A ruling replaces only the opinions it names;
@@ -33,7 +36,7 @@ export interface Group { target: Node; sample: string; opinions: Opinion[]; ruli
 export async function standing(tx: Tx, nodes: Node[], envId: string | null): Promise<Group[]> {
   const reviews = await tx.rows(
     `SELECT r.* FROM ${NODES} JOIN reviews r ON r.org_id=app_org() AND r.target_type=n.t AND r.target_id=n.i AND r.target_rev=n.r
-     WHERE r.independent AND r.reviewer_kind='human' AND r.verdict<>'not_run' AND ($4::text IS NULL OR r.env_id IS NULL OR r.env_id=$4) ORDER BY r.created_at, r.review_id`, [...nodeParams(nodes), envId])
+     WHERE r.independent AND r.reviewer_kind='human' AND r.verdict<>'not_run' AND ${UNLEAKED} AND ($4::text IS NULL OR r.env_id IS NULL OR r.env_id=$4) ORDER BY r.created_at, r.review_id`, [...nodeParams(nodes), envId])
   const rulings = await tx.rows(`SELECT a.verdict, a.settles FROM ${NODES} JOIN adjudications a ON a.org_id=app_org() AND a.target_type=n.t AND a.target_id=n.i AND a.target_rev=n.r
      ORDER BY a.created_at DESC, a.adjudication_id`, nodeParams(nodes))
   const groups = new Map<string, Group>()
@@ -55,10 +58,37 @@ export async function standing(tx: Tx, nodes: Node[], envId: string | null): Pro
 
 const VETOES = `FROM ${NODES} JOIN reviews r ON r.org_id=app_org() AND r.target_type=n.t AND r.target_id=n.i AND r.target_rev=n.r
      WHERE r.hard_failure AND r.reviewer_kind IN ('human','program') AND ($4::text IS NULL OR r.env_id IS NULL OR r.env_id=$4)`
-/** Which of these, as nodeRef, were vetoed, failed or are disputed in any environment. A pass no longer speaks for them without saying where. */
+/** Which of these, as nodeRef, were vetoed, failed, are disputed or contradicted by a critical failure in any environment, or have lost their only evidence. A pass no longer speaks for them without saying where. */
 export async function contested(tx: Tx, nodes: Node[]): Promise<Set<string>> {
-  const vetoed = await tx.rows(`SELECT n.t AS type, n.i AS id, n.r AS revision ${VETOES} AND r.qualified`, [...nodeParams(nodes), null])
-  return new Set([...(await standing(tx, nodes, null)).filter((g) => g.open || g.outcome === 'fail').map((g) => nodeRef(g.target)), ...vetoed.map((v) => nodeRef(v as Node))])
+  const vetoed = await tx.rows(`SELECT n.t AS type, n.i AS id, n.r AS revision ${VETOES} AND r.qualified`, [...nodeParams(nodes), null]), groups = await standing(tx, nodes, null)
+  const voided = await tx.rows(`SELECT n.t AS type, n.i AS id, n.r AS revision FROM ${NODES} JOIN reviews r ON r.org_id=app_org() AND r.target_type=n.t AND r.target_id=n.i AND r.target_rev=n.r
+     WHERE r.independent AND r.reviewer_kind='human' AND r.verdict='pass' GROUP BY 1,2,3 HAVING NOT bool_or(${UNLEAKED})`, nodeParams(nodes))
+  const against = (await counterexamples(tx, nodes)).filter((c) => c.critical && c.late && !passedCase(groups, [c.of], c.ref))
+  return new Set([...groups.filter((g) => g.open || g.outcome === 'fail').map((g) => nodeRef(g.target)), ...[...vetoed, ...voided].map((v) => nodeRef(v as Node)), ...against.map((c) => nodeRef(c.of))])
+}
+
+/** `late`: linked, or approved itself, after the version it speaks against was accepted. Earlier ones were there to be seen then. */
+export interface Counterexample { of: Node; ref: string; critical: boolean; late: boolean }
+/** Failures and other approved versions linked as contradicting these. A failure that never said how serious it is counts as not critical. */
+export async function counterexamples(tx: Tx, nodes: Node[]): Promise<Counterexample[]> {
+  return (await tx.rows(`SELECT n.t, n.i, n.r, l.dst_id||'@'||l.dst_rev AS ref, f.kind='failure' AND coalesce(d.details->>'severity','')='critical' AS critical,
+      coalesce(greatest(l.created_at,f.verified_at) > coalesce(a.verified_at,c.verified_at), true) AS late
+    FROM ${NODES} JOIN links l ON l.org_id=app_org() AND l.src_type=n.t AND l.src_id=n.i AND l.src_rev=n.r AND l.relation='contradicted_by' AND l.dst_type='asset'
+    JOIN asset_versions f ON f.org_id=l.org_id AND f.asset_id=l.dst_id AND f.revision=l.dst_rev AND f.status='verified' LEFT JOIN asset_details d ON d.org_id=f.org_id AND d.asset_id=f.asset_id AND d.revision=f.revision
+    LEFT JOIN asset_versions a ON a.org_id=l.org_id AND n.t='asset' AND a.asset_id=n.i AND a.revision=n.r LEFT JOIN capability_versions c ON c.org_id=l.org_id AND n.t='capability' AND c.capability_id=n.i AND c.revision=n.r
+    ORDER BY ref, n.t, n.i, n.r`, nodeParams(nodes))).map((x) => ({ of: { type: x['t'], id: x['i'], revision: x['r'] }, ref: x['ref'], critical: x['critical'], late: x['late'] }))
+}
+/** The failures that an accepted change to these versions promised to fix. */
+export async function regressionRefs(tx: Tx, nodes: Node[]): Promise<{ of: Node; ref: string }[]> {
+  return (await tx.rows(`SELECT DISTINCT n.t, n.i, n.r, x.ref FROM ${NODES} JOIN submissions s ON s.org_id=app_org() AND n.t='asset' AND s.asset_id=n.i AND s.result_revision=n.r AND s.purpose='change' AND s.status='accepted'
+    CROSS JOIN LATERAL unnest(s.regression_refs) AS x(ref) ORDER BY x.ref, n.i, n.r`, nodeParams(nodes))).map((x) => ({ of: { type: x['t'], id: x['i'], revision: x['r'] }, ref: x['ref'] }))
+}
+/** Whether an undisputed independent pass on one of these targets ran that very sample, by its reference, and it passed. */
+const passedCase = (groups: Group[], on: Node[], ref: string, by: (o: Opinion) => boolean = () => true): boolean => groups.some((g) => !g.open && g.outcome === 'pass' && on.some((n) => nodeRef(n) === nodeRef(g.target))
+  && g.opinions.some((o) => o.verdict === 'pass' && by(o) && o.cases.some((c) => c.id === ref && c.result === 'pass')))
+/** Of these asset references, the ones this person may know about. */
+export async function mayName(ctx: Ctx, refs: string[]): Promise<Set<string>> {
+  return new Set(!refs.length ? [] : (await ctx.tx.rows(`SELECT asset_id||'@'||revision AS ref FROM asset_access($1,$2,$3) WHERE can_see AND asset_id||'@'||revision=ANY($4)`, [...accessParams(ctx), refs])).map((r) => r['ref']))
 }
 
 /** Where the version is actually supported: its own claim, cut down by required parts and success records. */
@@ -89,10 +119,18 @@ export interface Evaluation {
   /** Things the approver should read that do not decide anything by themselves. */
   notices: string[]
 }
-export interface Target { taskScope?: string | null | undefined; envId?: string | null | undefined; delivery?: Node | null | undefined; promoting?: boolean }
+export interface Target {
+  taskScope?: string | null | undefined; envId?: string | null | undefined; delivery?: Node | null | undefined; promoting?: boolean
+  /** Somebody is about to accept it anew, so what only new acceptances need is asked for. A return to a version accepted before is not that. */
+  accepting?: boolean
+  /** When the recommendation in question has to be reviewed again. */
+  revalidateAt?: Date | null | undefined
+  /** The version gets a new date for its next review, so that the old one has passed does not stop it. */
+  redating?: boolean
+}
 
 /** What stops any version, whatever it is: rights and freshness of everything required, open or failed reviews, vetoes and critical issues. */
-export async function inspect(ctx: Ctx, self: Node, { envId = null, delivery = null, promoting = false }: Target) {
+export async function inspect(ctx: Ctx, self: Node, { envId = null, delivery = null, promoting = false, accepting = false, redating = false }: Target) {
   const { tx, now } = ctx, nodes = await requiredNodes(tx, delivery ? [self, delivery] : [self])
   const blockers: Blocker[] = [], block = (status: Status, code: string, text: string) => { if (!blockers.some((b) => b.code === code && b.text === text)) blockers.push({ status, code, text }) }
 
@@ -103,6 +141,7 @@ export async function inspect(ctx: Ctx, self: Node, { envId = null, delivery = n
   if (hidden.size) block('unavailable', 'part_hidden', '有必要资料你无权查看。')      // never which, never how many, never what else is wrong with it
   for (const b of closure.blocked) {
     if (hidden.has(nodeRef(b.node))) continue
+    if (redating && b.reason === 'revalidation_due' && nodeRef(b.node) === nodeRef(self)) continue
     if (b.reason === 'status_candidate') { if (!candidates.some((n) => nodeRef(n) === nodeRef(b.node))) candidates.push(b.node) }
     else block('unavailable', b.reason, `必要资料 ${formatRef(b.node.id, b.node.revision)} 不可用。`)
   }
@@ -112,7 +151,7 @@ export async function inspect(ctx: Ctx, self: Node, { envId = null, delivery = n
      WHERE d.org_id=app_org() AND d.delivery_variant_id=$4 AND d.revision=$5`, [...accessParams(ctx), delivery.id, delivery.revision]) : []).filter((l) => !nodes.some((n) => nodeRef(n) === `asset:${l['ref']}`))
   if (loaded.some((l) => !l['usable']) || (await lacking(ctx, loaded.map((l) => parseRef(l['ref'])!))).size) block('unavailable', 'context_unavailable', '一并加载的资料当前不可用。')
   const stale = await tx.rows(`SELECT v.asset_id, v.revision, v.provenance FROM ${NODES} JOIN asset_versions v ON v.org_id=app_org() AND n.t='asset' AND v.asset_id=n.i AND v.revision=n.r
-     WHERE v.revalidate_at<=$4 OR v.provenance='unverified'`, [...nodeParams(nodes), now])
+     WHERE (v.revalidate_at<=$4 AND NOT ($5 AND n.t=$6 AND n.i=$7 AND n.r=$8)) OR v.provenance='unverified'`, [...nodeParams(nodes), now, redating, self.type, self.id, self.revision])
   for (const s of stale) if (!hidden.has(`asset:${formatRef(s['asset_id'], s['revision'])}`)) block('unavailable', s['provenance'] === 'unverified' ? 'provenance_unverified' : 'revalidation_due', `必要资料 ${formatRef(s['asset_id'], s['revision'])} 待核实或需要复验。`)
   for (const n of nodes) if (n.type === 'capability' && nodeRef(n) !== nodeRef(self)) {
     const c = await tx.one('SELECT status FROM capability_versions WHERE org_id=app_org() AND capability_id=$1 AND revision=$2', [n.id, n.revision])
@@ -121,7 +160,10 @@ export async function inspect(ctx: Ctx, self: Node, { envId = null, delivery = n
 
   // No veto or open question anywhere in it. A hard failure from someone who could not judge it, such as its author, stops nobody.
   const groups = await standing(tx, nodes, envId), authors = await authorsOf(tx, nodes)
-  const changed = (await tx.one(`SELECT max(l.created_at) AS at FROM ${NODES} JOIN links l ON l.org_id=app_org() AND l.src_type=n.t AND l.src_id=n.i AND l.src_rev=n.r AND l.requirement='required'`, nodeParams(nodes)))?.['at'] as Date | null
+  // Voiding a sample that also held an objection must not clear the way by itself: a review after that has to speak for the version.
+  const changed = (await tx.one(`SELECT greatest((SELECT max(l.created_at) FROM ${NODES} JOIN links l ON l.org_id=app_org() AND l.src_type=n.t AND l.src_id=n.i AND l.src_rev=n.r AND l.requirement='required'),
+      (SELECT max(k.created_at) FROM ${NODES} JOIN reviews r ON r.org_id=app_org() AND r.target_type=n.t AND r.target_id=n.i AND r.target_rev=n.r AND r.independent AND r.reviewer_kind='human' AND r.verdict='fail'
+        JOIN leaked_samples k ON k.org_id=r.org_id AND k.sample_digest=r.sample_digest)) AS at`, nodeParams(nodes)))?.['at'] as Date | null
   if (groups.some((g) => g.open)) block('disputed', 'dispute', '独立评审有分歧，需要第三位复核人裁定。')
   if (groups.some((g) => !g.open && g.outcome === 'fail')) block('failed', 'sample_failed', '有样本未通过独立复验。')
   const veto = await tx.one(`SELECT r.qualified ${VETOES} ORDER BY r.qualified DESC LIMIT 1`, [...nodeParams(nodes), envId])
@@ -131,18 +173,32 @@ export async function inspect(ctx: Ctx, self: Node, { envId = null, delivery = n
      WHERE i.severity='critical' AND i.status<>'closed' AND ($5 OR i.confirmed_at IS NOT NULL) AND ($4::text IS NULL OR i.env_id IN ('*',$4))`, [...nodeParams(nodes), envId, promoting])
   if (critical) block('quarantined', 'critical_issue', '有关键问题尚未解决。')
 
+  // What is known to go wrong must be shown to work again: critical counterexamples wherever the version is used, the samples of a change before it is accepted.
+  const against = await counterexamples(tx, nodes), redone = (x: { of: Node; ref: string }): boolean => passedCase(groups, [delivery ?? self, x.of], x.ref, (o) => !authors.has(o.reviewer_id))
+  const unanswered = against.filter((c) => c.critical && (accepting || c.late) && !redone(c)), missed = accepting ? (await regressionRefs(tx, candidates)).filter((r) => !redone(r)) : []
+  const known = await mayName(ctx, [...against, ...missed].map((x) => x.ref)), names = (xs: { ref: string }[]): string[] => [...new Set(xs.map((x) => x.ref))].filter((r) => known.has(r))
+  // One the person may not see is not named. That is only said when there is nothing else to say.
+  const stop = (xs: { ref: string }[], status: Status, code: string, one: (ref: string) => string, hidden: string): void => { if (xs.length) for (const text of names(xs).length ? names(xs).map(one) : [hidden]) block(status, code, text) }
+  stop(unanswered, promoting || accepting ? 'unverified' : 'quarantined', 'critical_counterexample', (r) => `严重反例 ${r} 还没有重新测试通过。`, '有严重反例还没有重新测试通过。')
+  stop(missed, 'unverified', 'regression_not_run', (r) => `回归样本 ${r} 还没有测试通过。`, '有回归样本还没有测试通过。')
+  const notices = [...(veto && !veto['qualified'] ? ['作者本人报告过否决项未通过。这不会自动阻止使用，请先核对。'] : []), ...names(against).map((r) => `关联了反例 ${r}。`)]
+
   /** Opinions on exactly this target that count now: a pass, from nobody who wrote a part, given after the parts last changed. */
   const passes = (counts: (o: Opinion) => boolean): Opinion[] => groups.filter((g) => g.outcome === 'pass' && !g.open && nodeRef(g.target) === nodeRef(delivery ?? self))
     .flatMap((g) => g.opinions.filter((o) => o.verdict === 'pass' && !authors.has(o.reviewer_id) && (!changed || o.created_at > changed) && counts(o)))
-  return { blockers, block, nodes, closure, candidates, passes, notices: veto && !veto['qualified'] ? ['作者本人报告过否决项未通过。这不会自动阻止使用，请先核对。'] : [] }
+  return { blockers, block, nodes, closure, candidates, passes, notices }
 }
 
-export async function evaluate(ctx: Ctx, cap: Row, { taskScope = null, envId = null, delivery = null, promoting = false }: Target): Promise<Evaluation> {
+/** Where a case that must pass was judged, one person's word is not enough: two reviewers each give their own reasons. */
+export const needsSecond = (passes: Opinion[]): boolean => passes.some((o) => o.cases.some((c) => c.must_pass)) && new Set(passes.map((o) => o.reviewer_id)).size < 2
+export const SECOND = ['unverified', 'needs_second_reviewer', '评审里有必须通过的用例，需要两位独立评审人分别通过。'] as const
+
+export async function evaluate(ctx: Ctx, cap: Row, { taskScope = null, envId = null, delivery = null, promoting = false, accepting = cap['status'] === 'candidate', revalidateAt }: Target): Promise<Evaluation> {
   const { tx, now } = ctx, self: Node = { type: 'capability', id: cap['capability_id'], revision: cap['revision'] }
   // 1. Everything that would stop any version.
-  const { block, passes: passing, ...found } = await inspect(ctx, self, { envId, delivery, promoting }), { nodes } = found
+  const { block, passes: passing, ...found } = await inspect(ctx, self, { envId, delivery, promoting, accepting }), { nodes } = found
   if (['suspended', 'retired', 'draft'].includes(cap['status'])) block('unavailable', `status_${cap['status']}`, '这个版本已停用或尚未提交。')
-  if (cap['revalidate_at'] && cap['revalidate_at'] <= now) block('unverified', 'revalidation_due', '已到复验日期。')
+  if ([cap['revalidate_at'], revalidateAt].some((d) => d && d <= now)) block('unverified', 'revalidation_due', '已到复验日期。')
 
   // 2. Known environment, and nothing in it quarantined.
   const env = envId ? await tx.one('SELECT * FROM environments WHERE org_id=app_org() AND env_id=$1', [envId]) : undefined
@@ -160,6 +216,7 @@ export async function evaluate(ctx: Ctx, cap: Row, { taskScope = null, envId = n
   const passes = passing((o) => !!envId && o.env_id === envId)
   if (!passes.length) block('unverified', 'no_independent_pass', '这个环境里还没有独立真人复验通过。')
   else if (!passes.some((o) => o.holdout)) block('unverified', 'no_holdout', '独立复验还没有覆盖保留样本。')
+  if (accepting && needsSecond(passes)) block(...SECOND)
   for (const h of held) {
     if (h['state'] === 'verified') continue
     const lifted = promoting && h['own'] && passes.some((o) => o.holdout && o.created_at > h['updated_at'])
@@ -173,14 +230,14 @@ export async function evaluate(ctx: Ctx, cap: Row, { taskScope = null, envId = n
 }
 
 export interface CapabilityState { recommendable: boolean; status: Status; reasons: Reason[] }
-export interface DetailedState extends CapabilityState { evaluation: Evaluation; delivery: Node | null }
+export interface DetailedState extends CapabilityState { evaluation: Evaluation; delivery: Node | null; revalidateAt: Date | null }
 
 /** For a version already loaded through capabilityVersion(). */
 export async function stateOf(ctx: Ctx, cap: Row, { taskScope = null, envId = null }: { taskScope?: string | null | undefined; envId?: string | null | undefined }): Promise<DetailedState> {
   const d = envId ? await ctx.tx.one(`SELECT * FROM defaults WHERE org_id=app_org() AND capability_id=$1 AND capability_revision=$2 AND env_id=$3 AND ($4::text IS NULL OR task_scope=$4)
      ORDER BY status, task_scope LIMIT 1`, [cap['capability_id'], cap['revision'], envId, taskScope]) : undefined
   const delivery: Node | null = d?.['delivery_variant_id'] ? { type: 'delivery', id: d['delivery_variant_id'], revision: d['delivery_revision'] } : null
-  const evaluation = await evaluate(ctx, cap, { taskScope: taskScope ?? d?.['task_scope'], envId, delivery })
+  const evaluation = await evaluate(ctx, cap, { taskScope: taskScope ?? d?.['task_scope'], envId, delivery, revalidateAt: d?.['revalidate_at'] })
   const { blockers } = evaluation, worst = SEVERITY.find((s) => blockers.some((b) => b.status === s))
   const reasons: Reason[] = blockers.map(({ code, text }) => ({ code, text }))
   let status: Status
@@ -191,7 +248,7 @@ export async function stateOf(ctx: Ctx, cap: Row, { taskScope = null, envId = nu
   } else if (worst) status = worst
   else if (d) status = 'recommended'
   else { status = cap['status'] === 'verified' ? 'verified' : 'ready'; reasons.push({ code: 'not_default', text: '维护人没有把这个版本设为推荐。' }) }
-  return { recommendable: status === 'recommended', status, reasons: isKeeper(ctx) ? reasons : [], evaluation, delivery }
+  return { recommendable: status === 'recommended', status, reasons: isKeeper(ctx) ? reasons : [], evaluation, delivery, revalidateAt: d?.['revalidate_at'] ?? cap['revalidate_at'] ?? null }
 }
 
 /**
