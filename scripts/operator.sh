@@ -128,7 +128,9 @@ case "${1:-}" in
     esac
     # An older copy of this repository would find nothing to do and look like a success.
     newest=$(basename "$(ls db/migrations/*.up.sql | tail -n 1)" .up.sql); echo "这份代码：$(git log -1 --format='%h，%cs' 2>/dev/null || echo 版本未知)。最后一项迁移：$newest"
-    echo "正在更新数据库结构……"; node scripts/migrate.ts up
+    echo "正在更新数据库结构……有人正在用的表会等一等再试，可能要几分钟。"
+    node scripts/migrate.ts up || { echo; echo "✗ 数据库结构没有更新完。已经完成的部分会保留，正在运行的服务不受影响，内容没有变化。"
+      echo "过几分钟再运行同一条命令，它从停下的地方继续。还是不行，就把这个界面截图发给帮你部署的人。"; exit 1; }
     if node scripts/migrate.ts status | grep -v '^applied '; then echo "还有未完成的迁移，请停下。"; exit 1; fi
     # An upgrade keeps the service's login: making a new one would lock out the running service.
     if [ "$1" = upgrade ]; then echo; echo "✓ 数据库结构已到 $newest，服务不用改连接串。请核对这个编号不低于要发布的版本，见 docs/deploy.md 第八节。"; exit 0; fi

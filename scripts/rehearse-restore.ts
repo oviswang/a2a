@@ -16,13 +16,13 @@ import type { Env } from '#core/types.ts'
 import { newId } from '#core/util.ts'
 import { getOp } from '#domain/registry.ts'
 import { copiesUntouched, dump, READING, restore, withClient } from './backup.ts'
-import { pendingMigrations } from './migrate.ts'
+import { migrate, pendingMigrations } from './migrate.ts'
 import { serviceLogin } from './service-login.ts'
 
 /** Left out of every backup. */
 const LEFT_OUT = ['oauth_store', 'web_sessions']
 /** What a restore changes on purpose, see backup.ts. Everything else has to be the same. */
-const CHANGED: Record<string, string[]> = { connections: ['status', 'epoch', 'revoked_at'], contexts: ['closed_at'], context_intents: ['status'], confirmations: ['expires_at'], download_tickets: ['expires_at'], orgs: ['rights_epoch', 'access_paused', 'writes_paused', 'exports_paused', 'connectors_paused'] }
+const CHANGED: Record<string, string[]> = { connections: ['status', 'epoch', 'revoked_at'], contexts: ['closed_at'], context_intents: ['status'], confirmations: ['expires_at'], download_tickets: ['expires_at'], invitations: ['status'], connector_grants: ['status', 'inactive_since'], orgs: ['rights_epoch', 'access_paused', 'writes_paused', 'exports_paused', 'connectors_paused'] }
 /** When something was recorded, as opposed to when it ends or begins to hold. */
 const RECORDED = ['created_at', 'at', 'received_at', 'submitted_at', 'recorded_at', 'confirmed_at', 'updated_at', 'requested_at', 'moved_at', 'joined_at']
 
@@ -35,7 +35,8 @@ const RULES = `SELECT md5(string_agg(x, E'\\n' ORDER BY x COLLATE "C")) AS v FRO
   SELECT p.polrelid::regclass||p.polname||p.polcmd::text||p.polpermissive||coalesce((SELECT string_agg(r::regrole::text, ',' ORDER BY r::regrole::text) FROM unnest(p.polroles) r WHERE r<>0),'everyone')||coalesce(pg_get_expr(p.polqual,p.polrelid),'')||coalesce(pg_get_expr(p.polwithcheck,p.polrelid),'') AS x FROM pg_policy p
   UNION ALL SELECT c.relname||c.relrowsecurity||c.relforcerowsecurity FROM pg_class c WHERE relnamespace='public'::regnamespace AND relkind='r'
   UNION ALL SELECT pg_get_functiondef(oid) FROM pg_proc WHERE pronamespace='public'::regnamespace AND prokind='f'
-  UNION ALL SELECT table_name||privilege_type FROM information_schema.role_table_grants WHERE grantee='a2a_app' AND table_schema='public') y`
+  UNION ALL SELECT table_name||privilege_type||grantee FROM information_schema.table_privileges WHERE grantee IN ('a2a_app','PUBLIC') AND table_schema='public'
+  UNION ALL SELECT routine_name||privilege_type||grantee FROM information_schema.routine_privileges WHERE grantee IN ('a2a_app','PUBLIC') AND routine_schema='public') y`
 const AMOUNTS = `SELECT (SELECT coalesce(sum(value),0) FROM observations)||'/'||(SELECT coalesce(sum(amount_minor),0) FROM pilot_costs)||'/'||(SELECT coalesce(sum(cost_minor),0) FROM opportunity_results) AS v`
 /** What the person running this gets to see: numbers only. */
 const SHOWN: [string, string][] = [
@@ -76,7 +77,8 @@ async function throughTheService(url: string, admin: pg.Client): Promise<void> {
     await db.assertSafeLogin(); check(true, '服务登录名不能绕过隔离')
     const each = (cols: (t: { name: string; org: boolean }) => string, of: typeof all) => of.map((t) => `SELECT '${t.name}' AS name, ${cols(t)} FROM "${t.name}"`).join(' UNION ALL ')
     const closed = all.filter((t) => t.closed), open = await db.tx({}, (tx) => tx.rows(each(() => 'count(*)::int AS n', closed)))
-    check(closed.length > 0 && open.every((r) => !r['n']), `没有指定组织时，${closed.length} 张受保护的表都读不到内容`, open.filter((r) => r['n']).map((r) => r['name']).join('、'))
+    const filled = (await admin.query(each(() => 'count(*)::int AS n', closed))).rows.filter((r) => r.n).length
+    check(closed.length > 0 && open.every((r) => !r['n']), `没有指定组织时，${closed.length} 张受保护的表都读不到内容（其中 ${filled} 张有内容，其余是空的，只核对了规则）`, open.filter((r) => r['n']).map((r) => r['name']).join('、'))
     const orgs = (await admin.query('SELECT id FROM orgs ORDER BY id LIMIT 200')).rows, scoped = all.filter((t) => t.org), own: Record<string, number> = {}, leaks = new Set<string>()
     for (const { id } of orgs) for (const r of await db.tx({ org: id }, (tx) => tx.rows(each(() => `count(*) FILTER (WHERE org_id IS DISTINCT FROM '${id.replaceAll("'", "''")}')::int AS other, count(*)::int AS n`, scoped)))) { if (r['other']) leaks.add(r['name']); own[r['name']] = (own[r['name']] ?? 0) + r['n'] }
     check(orgs.length > 0 && !leaks.size, `逐个进入 ${orgs.length} 个组织，${scoped.length} 张表都只读到本组织的内容`, [...leaks].join('、'))
@@ -104,6 +106,15 @@ async function throughTheService(url: string, admin: pg.Client): Promise<void> {
   } finally { await db.close() }
 }
 
+/** Why it stopped, without what a connection string holds: the screen is meant to be photographed. */
+function explain(e: unknown): string {
+  const { code = '', message = '' } = e as { code?: string; message?: string }, said = message || String(e)
+  if (/^(ENOTFOUND|EAI_\w+|ECONN\w+|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|EPIPE|28\w{3}|3D000|57P\d\d|53300|.*CERT.*|UNABLE_TO_\w+)$/.test(code) || /[Cc]onnection terminated|timeout expired|SSL|connection to server/.test(said)) return `连不上数据库，或者中途断开${code && `（${code}）`}。请核对连接串，以及上面的 IP 是否已加入 Render，再运行一次`
+  let safe = said
+  for (const url of [process.env['MIGRATE_DATABASE_URL'], process.env['REHEARSAL_DATABASE_URL']]) { const u = URL.parse(url ?? ''); if (u) for (const part of [u.hostname, u.password, u.username, u.pathname.slice(1)]) if (part) safe = safe.replaceAll(decodeURIComponent(part), '…') }
+  return safe.replace(/\b\d{1,3}(\.\d{1,3}){3}\b/g, '…')
+}
+
 async function run(source: string, server: string, folder: string): Promise<void> {
   const begun = Date.now(), file = join(folder, 'copy.dump')
   if ((await withClient(source, (c) => pendingMigrations({ rows: async (sql: string) => (await c.query(sql)).rows } as Tx), READING)).length || !await copiesUntouched(source)) throw new Error('数据库还不是最新结构，不能在不改动它的情况下备份。请先运行：bash scripts/operator.sh upgrade')
@@ -120,11 +131,13 @@ async function run(source: string, server: string, folder: string): Promise<void
     // The same name, and no more rights than there: rules in the copy are written for it.
     const name = pg.escapeIdentifier(owner)
     await c.query('CREATE ROLE a2a_app NOLOGIN'); if (!(await c.query('SELECT 1 FROM pg_roles WHERE rolname=$1', [owner])).rowCount) await c.query(`CREATE ROLE ${name} LOGIN CREATEROLE PASSWORD ${pg.escapeLiteral(password)}`)
-    await c.query(`GRANT a2a_app TO ${name} WITH ADMIN OPTION`); await c.query(`CREATE DATABASE rehearsal OWNER ${name}`)
+    await c.query(`GRANT a2a_app TO ${name} WITH ADMIN OPTION`); for (const db of ['rehearsal', 'fresh']) await c.query(`CREATE DATABASE ${db} OWNER ${name}`)
   })
   const t = Date.now(), target = at(owner, password, 'rehearsal'); await restore(target, file); console.log(`✓ 恢复到临时库完成，用时 ${seconds(t)}`)
 
-  const checking = Date.now(), admin = new URL(server); admin.pathname = '/rehearsal'
+  // What the rules should be, from this code alone: a rule that was wrong in production already is just as wrong in the copy.
+  const checking = Date.now(), admin = new URL(server); admin.pathname = '/fresh'; await migrate(at(owner, password, 'fresh'), 'up')
+  const fresh = await withClient(admin.href, async (c) => (await c.query(RULES)).rows[0].v as string); admin.pathname = '/rehearsal'
   await withClient(admin.href, async (c) => {
     const after = await facts(c), changed = differing(before.prints, after.prints), one = async (sql: string) => (await c.query(sql)).rows[0].v
     console.log('\n恢复后的数量：'); SHOWN.forEach(([name], i) => console.log(`  ${name} ${after.shown[i]}${after.shown[i] === before.shown[i] ? '' : `（备份时是 ${before.shown[i]}）`}`)); console.log('')
@@ -133,12 +146,14 @@ async function run(source: string, server: string, folder: string): Promise<void
     check(!changed.length, `${Object.keys(before.prints).length} 张表逐行内容相同（成员、许可、授权、版本、任务、回执、账目都在内；恢复时特意关闭的状态除外）`, changed.join('、'))
     check(before.shown.every((n, i) => n === after.shown[i]), '撤销、停用、有效版本和在途任务的数量相同')
     check(before.amounts === after.amounts, '业务结果和成本的合计相同（不显示金额）')
-    check(before.rules === after.rules, '行级隔离、函数和服务的权限相同')
+    check(before.rules === after.rules, '行级隔离、函数和服务的权限与生产库相同')
+    check(fresh === after.rules, '行级隔离、函数和服务的权限与这份代码新建的库相同')
     check(await one(`SELECT bool_and(relforcerowsecurity) AS v FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r' AND relrowsecurity`), '受保护的表对表主人也隔离')
     await throughTheService(await serviceLogin(target), c)
     check(await one(`SELECT (SELECT count(*) FROM oauth_store)+(SELECT count(*) FROM web_sessions)=0 AS v`), '旧的登录会话和令牌不在备份里')
     check(await one(`SELECT NOT EXISTS (SELECT 1 FROM connections WHERE status='active' AND client_id<>'rehearsal') AND NOT EXISTS (SELECT 1 FROM contexts WHERE closed_at IS NULL) AND NOT EXISTS (SELECT 1 FROM context_intents WHERE status IN ('pending','approved'))
       AND NOT EXISTS (SELECT 1 FROM confirmations WHERE expires_at>now()) AND NOT EXISTS (SELECT 1 FROM download_tickets WHERE expires_at>now()) AS v`), '旧的会话、待确认操作和下载凭据全部失效')
+    check(await one(`SELECT NOT EXISTS (SELECT 1 FROM invitations WHERE status='pending') AND NOT EXISTS (SELECT 1 FROM connector_grants WHERE status='active') AS v`), '没用过的邀请全部作废，业务连接逐个暂停')
     check(await one('SELECT coalesce(bool_and(access_paused AND writes_paused AND exports_paused AND connectors_paused), false) AS v FROM orgs'), '所有组织都已暂停，等所有者核对')
   })
   console.log(`\n核对用时 ${seconds(checking)}，从开始备份到核对完共 ${seconds(begun)}`)
@@ -155,5 +170,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       await run(source, server, folder)
       console.log(failed ? `\n✗ 有 ${failed} 项没有通过。请不要用这份备份恢复，先查明原因。` : '\n✓ 全部通过'); process.exitCode = failed ? 1 : 0
     } else { console.error('用法：bash scripts/operator.sh rehearse-restore'); process.exitCode = 2 }
-  } catch (e) { console.error(`✗ 演练中断：${(e as Error).message}`); process.exitCode = 1 }
+  } catch (e) { console.error(`✗ 演练中断：${explain(e)}`); process.exitCode = 1 }
 }

@@ -32,6 +32,8 @@ export const PER_PERSON_A_MINUTE = 2
 const PLANS = { 'basic-256mb': { cpu: 0.1, mb: 256, buffers: '64MB' }, 'basic-1gb': { cpu: 0.5, mb: 1024, buffers: '256MB' } }
 const SERVICE = { cpu: 0.5, mb: 512 }
 const SIZES: Size[] = [{ org: 'large', people: 40, capabilities: 60, assets: 1020, revisions: 5, receipts: 2000 }, ...['s1', 's2', 's3', 's4'].map((org) => ({ org, people: 10, capabilities: 12, assets: 102, revisions: 5, receipts: 100 }))]
+/** Long texts, so that one export comes close to the most a package may hold (64 MiB). Added at the end, or it would weigh on the other steps. */
+const THICK: Size = { org: 'thick', people: 4, capabilities: 2, assets: 1400, revisions: 1, length: 17_000 }
 const named = (k: string) => k.replace('tools/list', '列出工具')
 const READS = ['tools/list', 'search', 'suggest', 'read'] as const
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -63,13 +65,13 @@ export const percentile = (sorted: number[], p: number): number => sorted.length
 const dice = (seed: number) => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32 }
 
 class Rig {
-  readonly folder = mkdtempSync('/tmp/a2a-load-')
+  readonly folder = mkdtempSync(`/tmp/a2a-load-${process.pid}-`)
   readonly plan: typeof PLANS[keyof typeof PLANS]
   readonly service?: Cage; readonly database?: Cage
   readonly #key = randomBytes(24).toString('hex'); #settings: Record<string, string> = {}
   origin = ''; admin = ''; login = ''
   #stop: (() => Promise<void>) | undefined; #sql: pg.Client | undefined; #address = 0
-  clients: Client[] = []; owners: Client[] = []
+  clients: Client[] = []; owners: Client[] = []; /** Size of the last package, in MB. */ packed = 0
   constructor(plan: typeof PLANS[keyof typeof PLANS]) {
     this.plan = plan; chmodSync(this.folder, 0o711)
     if (Cage.possible()) { this.service = new Cage('service').open(); this.database = new Cage('database').open() }
@@ -86,6 +88,7 @@ class Rig {
       return (await this.#sql.query(q, params)).rows
     } catch (e) { if (i >= 30 || !/connection|terminat|starting up|recovery|ECONNREFUSED/i.test((e as Error).message + (e as { code?: string }).code)) throw e; this.#sql = undefined; await sleep(1000) }
   }
+  async addThick(): Promise<void> { this.database?.limit(availableParallelism(), 8192); await this.sql('SELECT 1'); await fill(this.#sql!, THICK); await this.sql('VACUUM ANALYZE'); this.database?.limit(this.plan.cpu, this.plan.mb) }
   /** Filled at full speed; the limits come after. */
   async prepare(): Promise<void> {
     this.#pgPort = await freePort(); const server = onlyHere(this.#postgres('start')), u = new URL(server); u.password = this.#key
@@ -131,7 +134,7 @@ class Rig {
     else if (kind === 'share') await this.confirmed(c, 'prepare_share', { kind: 'skill', title: `压测提案 ${n}`, ...complete.skill, payload: { ...complete.skill.payload, steps: `${complete.skill.payload['steps']}，第${n}次` }, applicability: { task_kinds: [TASK(0)], languages: ['zh'], markets: ['*'] }, audience: 'org', license_id: LICENSE, export_allowed: true }, 'commit_share')
     else if (kind === 'export') {      // until the package is there; then it goes, to make room for the next
       const { export_id } = await this.confirmed(c, 'request_export', {}); let status = ''
-      for (let i = 0; i < 600 && !['ready', 'failed', 'blocked'].includes(status); i++) { await sleep(500); status = (await this.op(c, 'export_status', { export_id })).status }
+      for (let i = 0; i < 600 && !['ready', 'failed', 'blocked'].includes(status); i++) { await sleep(500); const x = await this.op(c, 'export_status', { export_id }); status = x.status; this.packed = (x.size_bytes ?? 0) / 1048576 }
       if (status !== 'ready') throw new Error(`export ${status}`); await this.op(c, 'cancel_export', { export_id })
     }
     else {
@@ -158,9 +161,9 @@ async function watched(rig: Rig, name: string, seconds: number, work: (until: nu
   const look = (async () => {
     while (on) {
       const [q] = await rig.sql(`SELECT count(*)::int AS n, coalesce(extract(epoch FROM now()-min(greatest(created_at,next_at))),0)::float AS age, (SELECT count(*)::int FROM pg_stat_activity WHERE datname='load' AND application_name<>'load-test') AS c FROM outbox WHERE status='queued' AND next_at<=now()`)
-      const s = rig.service?.read(), d = rig.database?.read()
-      out.queued = Math.max(out.queued, q.n); out.age = Math.max(out.age, q.age); out.connections = Math.max(out.connections, q.c); out.mb = Math.max(out.mb, s?.mb ?? 0); out.dbMb = Math.max(out.dbMb, d?.mb ?? 0)
-      await sleep(1000)
+      out.queued = Math.max(out.queued, q.n); out.age = Math.max(out.age, q.age); out.connections = Math.max(out.connections, q.c)
+      // Memory goes up and down faster than that.
+      for (let i = 0; i < 20 && on; i++) { out.mb = Math.max(out.mb, rig.service?.read().mb ?? 0); out.dbMb = Math.max(out.dbMb, rig.database?.read().mb ?? 0); await sleep(50) }
     }
   })()
   const everything = sleep(seconds * 250).then(() => rig.timed('export', exporter, Math.random, out.seen))
@@ -196,7 +199,8 @@ async function main(args: string[]): Promise<void> {
   const name = opt('database', 'basic-256mb') as keyof typeof PLANS, plan = PLANS[name], seconds = Number(opt('seconds', '20')), steps = opt('steps', '1,2,4,8,16').split(',').map(Number)
   if (!plan || !(seconds > 0) || !steps.every((n) => n > 0 && n <= 200)) throw new Error('usage: node scripts/load-test.ts [--database=basic-256mb|basic-1gb] [--steps=1,2,4] [--seconds=20]')
   const rig = new Rig(plan), say = (s: string) => console.log(s), stop = async () => { await rig.close(); process.exit(130) }
-  process.on('SIGINT', stop); process.on('SIGTERM', stop)
+  // Once: a closed terminal can say so twice. After that nobody is there to read, which is no reason to leave things behind.
+  let stopping: Promise<void> | undefined; for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => { stopping ??= stop() }); for (const o of [process.stdout, process.stderr]) o.on('error', () => {})
   try {
     const roll = dice(1), begun = new Date(); await rig.prepare(); await rig.start()
     const [v] = await rig.sql(`SELECT current_setting('server_version') AS v`)
@@ -230,6 +234,9 @@ async function main(args: string[]): Promise<void> {
     group.push(await watched(rig, '一个组织猛发时', long(calm, 40), (until, seen) => Promise.all([arriving(rig, calm, roll, rest)(until, seen), busy(rig, 32, dice(2), () => large[Math.floor(roll() * large.length)]!, () => READS[Math.floor(roll() * READS.length)]!)(until, seen)])))
     const mine = (s: Step): Step => ({ ...s, seen: s.seen.filter((x) => x.org !== 'large') }), flood = group[2]!.seen.filter((x) => x.org === 'large')
     say(`最大的组织先整体导出一次（${((x) => x.error ?? `${ms(x.ms / 1000)} 秒后可以下载`)(group[1]!.seen.find((x) => x.kind === 'export')!)}），再用 32 个并发不停读取；其余 4 个组织照常（每秒约 ${calm.toFixed(1)} 个请求）。下表只算其余组织；猛发的一方完成 ${flood.filter((x) => !x.error).length} 次，被拒 ${flood.filter((x) => x.error).length} 次（${[...new Set(flood.flatMap((x) => x.error ?? []))].join('、') || '无'}）。\n\n${table(group.map(mine))}\n`)
+    await settle(rig); await rig.addThick(); rig.owners.push(await rig.signIn(THICK.org, PERSON(THICK.org, 1), true))
+    const thick = await watched(rig, '接近上限的导出', long(calm, 40), arriving(rig, calm, roll, rest), rig.owners.at(-1)!), made = thick.seen.find((x) => x.org === THICK.org)!
+    say(`另一个组织有 ${THICK.assets} 份各约 ${Math.round(THICK.length! * 3 / 1024)} KB 的资料，整体导出（${made.error ?? `${ms(made.ms / 1000)} 秒后可以下载，${rig.packed.toFixed(1)} MB，上限 64 MB`}），其余 4 个小组织照常。下表只算这 4 个组织：\n\n${table([{ ...thick, seen: thick.seen.filter((x) => x.org !== THICK.org) }])}\n`)
     say(`用时 ${Math.round((Date.now() - begun.getTime()) / 1000)} 秒，结束时系统负载 ${loadavg().map((n) => n.toFixed(1)).join('、')}。`)
   } finally { await rig.close() }
 }

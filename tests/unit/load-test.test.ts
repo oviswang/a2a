@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { holds, onlyHere, percentile } from '../../scripts/load-test.ts'
 
@@ -16,4 +18,14 @@ test('a load holds only without errors and with every kind of read under the lim
   const seen = (kind: 'read' | 'search' | 'export', ms: number, error?: string) => ({ kind, ms, org: 'o', ...(error ? { error } : {}) })
   assert.equal(holds([seen('read', 10), seen('search', 999), seen('export', 5000)]), true, 'an export is no ordinary read')
   assert.equal(holds([seen('read', 10), seen('search', 1001)]), false); assert.equal(holds([seen('read', 10), seen('export', 10, '500')]), false)
+})
+
+test('a closed terminal ends the load test and everything it started', async (t) => {
+  const s = spawn(process.execPath, [fileURLToPath(new URL('../../scripts/load-test.ts', import.meta.url)), '--steps=1', '--seconds=1'], { stdio: 'ignore' }), ended = new Promise((r) => s.on('exit', r)); t.after(() => s.kill())
+  const mine = (dir: string) => existsSync(dir) ? readdirSync(dir).filter((n) => n.startsWith(`a2a-load-${s.pid}-`)).map((n) => join(dir, n)) : []
+  // While the folder is being set up the number is negative.
+  const started = () => { try { return Number(readFileSync(join(mine('/tmp')[0]!, 'pg/postmaster.pid'), 'utf8').split('\n')[0]) } catch { return 0 } }
+  for (const end = Date.now() + 30_000; started() <= 0;) { assert(Date.now() < end && s.exitCode === null, 'it did not start'); await new Promise((r) => setTimeout(r, 20)) }
+  const server = started(); assert(process.kill(server, 0)); s.kill('SIGHUP')
+  assert.equal(await ended, 130); assert.deepEqual(['/tmp', '/sys/fs/cgroup/cpu', '/sys/fs/cgroup/memory'].flatMap(mine), []); assert.throws(() => process.kill(server, 0), /ESRCH/)
 })
