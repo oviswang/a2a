@@ -17,9 +17,11 @@ import { needs, inAgreement, inOrg, HIDDEN, ID } from './policy.mjs'
 import { shortFact } from './short-fact.mjs'
 import { Egress, Offline, untimed, within } from './egress.mjs'
 import { CONNECTION, Login, LoginChanged, LoginRequired, wipe } from './oauth.mjs'
+import * as claude from './clients/claude.mjs'
+import * as codex from './clients/codex.mjs'
 import { Remote, failing } from './remote.mjs'
 
-export const VERSION = '0.2.0'
+export const VERSION = '0.3.0'
 const RULES = `
 - Never choose an organization for the person, even when a project matches: call select_org with the one they named. Another one needs a new session.
 - Before sharing, call companion_preview with only the fragment they selected: no conversation, source files or tool output. To keep it here, call companion_keep_local.
@@ -85,6 +87,7 @@ export class Bridge {
 
   constructor({ state, resource, env = process.env, input = process.stdin, output = process.stdout, fetch, waitMs = 20_000, pollMs = 1000 }) {
     Object.assign(this, { state, env, waitMs, pollMs })
+    state.settle()
     this.ws = new Workspace(state); this.consent = new Consent(state)
     this.dir = env.CLAUDE_PROJECT_DIR ?? process.cwd()
     this.#conversation = env.CLAUDE_CODE_SESSION_ID ?? null
@@ -158,12 +161,17 @@ export class Bridge {
   /** What the person is told about once. An update is told by its version alone, as earlier builds noted it. */
   get #news() { return this.can.elsewhere ? [this.can.version, this.can.os, ADAPTER, this.can.policy].join('|') : this.can.version }
   get #told() { return !!this.state.read('client_update', {})[this.#news] }
-  /** `note` asks the agent to pass it on in one answer per version only, whichever window gives it. */
-  #updateNews() {
-    const v = this.#news
+  /** `note` asks the agent to pass it on in one answer only, whichever window gives it. */
+  #once(what, message, how) {
     let first = false
-    try { this.state.update('client_update', {}, (all) => { first = !all[v]; all[v] = true }) } catch { /* the answer itself matters more */ }
-    return { first, client_update: { message: updatedText(this.can, this.#checkCommand), note: first ? 'Tell the person this once, in one sentence, with the command. Then carry on and do not bring it up again.' : 'The person was told. Repeat it only if they ask.' } }
+    try { this.state.update('client_update', {}, (all) => { first = !all[what]; all[what] = true }) } catch { /* the answer itself matters more */ }
+    return { first, news: { message, note: first ? `Tell the person this once, in one sentence${how}. Then carry on and do not bring it up again.` : 'The person was told. Repeat it only if they ask.' } }
+  }
+  #updateNews() { const { first, news } = this.#once(this.#news, updatedText(this.can, this.#checkCommand), ', with the command'); return { first, client_update: news } }
+  /** Two ways to the same service in one client: an agent may look the same thing up twice. */
+  get #alsoDirect() {
+    const name = this.egress && { claude_code: claude, codex }[this.client.client]?.direct(this.egress.resource.href, this.dir, this.env)
+    return name === undefined || !this.egress ? {} : { also_direct: { name: visible(name), ...this.#once('also_direct', ALSO_DIRECT, '').news } }
   }
   async call(name, args, meta) {
     const r = await this.#call(name, args, meta)
@@ -479,7 +487,7 @@ export class Bridge {
   async status() {
     const org = this.org, project = this.ws.project(this.dir), lookup = this.remote?.lookup
     return {
-      ...(this.#updated ? { client_update: this.#updateNews().client_update } : {}),
+      ...(this.#updated ? { client_update: this.#updateNews().client_update } : {}), ...this.#alsoDirect,
       workspace: org ? 'organization' : 'personal', org_name: org?.name ?? null,
       summary: this.state.read('paused') ? '已暂停：不提醒，也不发送。' : org ? `本次会话为「${org.name}」工作。你的查找${lookup?.agreed ? '、自动查找和采用登记' : ''}会直接发给它；${lookup?.agreed ? '其他' : ''}要写入的内容先在本机给你看全文，或在安全页面由你确认后才生效。` : '个人空间。没有内容会发给任何组织。',
       isolation: org?.fixed && this.mode === 'session' ? '登录时你选择了固定一个组织，因此不提供受限资料。' : this.mode === 'session' ? '每个会话单独选择组织。' : '这个客户端的会话隔离没有验证过，只能使用登录时固定的一个组织，不提供受限资料。' + (unchecked(this.can) ? `可以运行这条命令检查 / To check it, run: ${this.#checkCommand}` : ''),
@@ -583,6 +591,7 @@ export class Bridge {
 /** What the person reads must be what is sent: invisible and direction characters are spelled out. */
 const visible = (v) => spellOut(typeof v === 'string' ? JSON.stringify(v).slice(1, -1) : JSON.stringify(v, null, 2))
 const seenBy = (person, orgId) => JSON.stringify([person, orgId])
+const ALSO_DIRECT = '这个客户端里还有一条直接连接 A2A.FUN。两条都能用，但同一项工作可能查两次。只留一条就够。\nThis client also has a direct connection to A2A.FUN. Both work, but the same work may be looked up twice. One of them is enough.'
 const NO_TOOL = '没有这个工具。'
 const NOT_CHECKED = '这个版本的客户端还没有在这台电脑上检查过，所以现在不能每次会话选择组织。登录还在，没有发送任何内容。不要为此打断本人，直接继续工作。本人问起时，给出 companion_status 里的检查命令；本人想先固定用一个组织，再调用 companion_connect。\nThis version of the client is not checked on this computer yet, so choosing an organization per session is paused. The sign-in is kept and nothing was sent. Carry on without interrupting the person. If they ask, give them the command from companion_status; only if they want one fixed organization meanwhile, call companion_connect.'
 const QUIET = '本次会话不要再问，也不要为此打断本人，直接继续工作。本人明确要求查找时，再用 explicit:true。'

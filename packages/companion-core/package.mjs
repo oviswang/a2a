@@ -16,13 +16,15 @@ export function build(out) {
     const [ours, shared] = [path.join(HERE, 'src', file), path.join(ROOT, 'packages/contracts', file)].map((f) => fs.readFileSync(f))
     if (!ours.equals(shared)) throw new Error(`src/${file} differs from packages/contracts/${file}; copy it again`)
   }
-  if (fs.existsSync(out) && fs.readdirSync(out).length && !fs.existsSync(path.join(out, '.claude-plugin/marketplace.json'))) throw new Error('output directory is not empty')
+  if (fs.existsSync(out) && fs.readdirSync(out).some((f) => !f.endsWith('.new')) && !fs.existsSync(path.join(out, '.claude-plugin/marketplace.json'))) throw new Error('output directory is not empty')
   const plugin = path.join(out, 'a2a-companion'), codex = path.join(out, 'codex')
   for (const [adapter, to] of [['claude', plugin], ['codex', codex]]) {
-    fs.rmSync(to, { recursive: true, force: true })
-    fs.cpSync(path.join(ROOT, 'adapters', adapter), to, { recursive: true })
-    for (const p of PARTS) fs.cpSync(path.join(HERE, p), path.join(to, 'companion', p), { recursive: true })
+    // Copied next to it first: a build that breaks off leaves what is installed from here as it was.
+    fs.rmSync(`${to}.new`, { recursive: true, force: true })
+    fs.cpSync(path.join(ROOT, 'adapters', adapter), `${to}.new`, { recursive: true })
+    for (const p of PARTS) fs.cpSync(path.join(HERE, p), path.join(`${to}.new`, 'companion', p), { recursive: true })
   }
+  for (const to of [plugin, codex]) { fs.rmSync(to, { recursive: true, force: true }); fs.renameSync(`${to}.new`, to) }
   const { version, description } = JSON.parse(fs.readFileSync(path.join(plugin, '.claude-plugin/plugin.json'), 'utf8'))
   if (version !== JSON.parse(fs.readFileSync(path.join(HERE, 'package.json'), 'utf8')).version) throw new Error('plugin.json and package.json versions differ')
   fs.mkdirSync(path.join(out, '.claude-plugin'), { recursive: true })

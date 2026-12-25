@@ -101,9 +101,9 @@ export async function startStub(t, { fixedOrg = null } = {}) {
   return s
 }
 
-/** One client session. `answers` decides each dialog in order: true, false, or a function of its text. */
-export function openSession(t, { home, project, service, client = CLAUDE, session = randomBytes(8).toString('hex'), answers = [], dialogs = true, terminal = dialogs && client !== UNKNOWN, env = {} }) {
-  const p = spawn(NODE, [BIN, 'mcp', '--client', client === CODEX ? 'codex' : client === CLAUDE ? 'claude_code' : 'other'], { cwd: project, stdio: 'pipe', env: {
+/** One client session; `bin` runs another build. `answers` decides each dialog in order: true, false, or a function of its text. */
+export function openSession(t, { home, project, service, client = CLAUDE, session = randomBytes(8).toString('hex'), answers = [], dialogs = true, terminal = dialogs && client !== UNKNOWN, env = {}, bin = BIN }) {
+  const p = spawn(NODE, [bin, 'mcp', '--client', client === CODEX ? 'codex' : client === CLAUDE ? 'claude_code' : 'other'], { cwd: project, stdio: 'pipe', env: {
     PATH: process.env.PATH, HOME: home, TMPDIR: home, A2A_COMPANION_HOME: home, A2A_NO_BROWSER: '1', ...(service ? { A2A_SERVICE_URL: `${service.origin}/mcp` } : {}), ...client.env,
     ...(client === CLAUDE ? { CLAUDE_CODE_SESSION_ID: session, CLAUDE_PROJECT_DIR: project } : {}), ...env } })
   const s = { session, asked: [], out: '', err: '', notices: [], process: p, answers }, waiting = new Map()

@@ -1,3 +1,7 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+
 /**
  * Codex hook input (codex-rs/hooks/schema, 0.180.0). Its PostToolUse event looks the same for a
  * passing and a failing command and only the raw output would tell them apart. We do not read
@@ -8,6 +12,12 @@ export const locate = (raw) => ({ conversation: raw.session_id, dir: raw.cwd })
 
 const OWN = /^mcp__a2a__/
 const CHECK = /(?:^|[\s/\\"'])a2a-companion(?:\.mjs)?["']?\s+check\s+([\w.-]{1,80})\s*$/
+/** Under which name this client also has the service itself, without us. */
+export function direct(href, _dir, env = process.env) {
+  let text
+  try { text = fs.readFileSync(path.join(env.CODEX_HOME ?? path.join(os.homedir(), '.codex'), 'config.toml'), 'utf8') } catch { return }
+  return text.split(/^\s*\[/m).filter((part) => /^\s*url\s*=\s*["']([^"']*)["']/m.exec(part)?.[1] === href).map((part) => /^mcp_servers\.["']?([^"'\].]+)/.exec(part)?.[1]).find(Boolean)
+}
 /** @param receipt takes the oldest unused exit-code record for one test, unless this signal was already counted */
 export function signal(raw, { tests, alias, receipt }) {
   const turn_alias = alias(raw.turn_id)

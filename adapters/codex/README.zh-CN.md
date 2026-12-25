@@ -19,7 +19,7 @@ codex mcp add a2a --env A2A_SERVICE_URL=<组织给你的地址，以 /mcp 结尾
 
 到这里就是“仅 MCP”用法：可以查找、预览和提交，不感知本地行为。
 
-客户端更新到还没有检查过的版本时，登录会保留，智能体会告诉你一次原因和检查命令。见 [docs/companion.md](../../docs/companion.md) 的“客户端更新以后”。
+客户端的这个版本还没有在你这种电脑上检查过时（目前的记录来自 linux-x64，macOS 和 Windows 请先检查一次），登录会保留，智能体会告诉你一次原因和检查命令。见 [docs/companion.md](../../docs/companion.md) 的“客户端更新以后，或换到没有检查过的电脑”。
 
 ## 可选：自动查找
 

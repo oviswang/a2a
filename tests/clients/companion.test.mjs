@@ -2,6 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { spawn, spawnSync } from 'node:child_process'
@@ -196,7 +197,9 @@ test('[C07] a selected correction: only that fragment is used and no log, transc
   const lines = fs.readFileSync(trace, 'utf8').trim().split('\n').map((l) => JSON.parse(l)), core = path.resolve(import.meta.dirname, '../../packages/companion-core')
   const opened = lines.filter(([w]) => w === 'read').map(([, p]) => p.replace(/^file:\/\//, ''))
   assert.ok(opened.some((p) => p.startsWith(home)), 'the trace works')
-  assert.deepEqual(opened.filter((p) => !p.startsWith(home) && !p.startsWith(core) && !/\/a2a-[\w-]{24}\//.test(p)), [])
+  // The one place outside that is looked at: whether an organization's rules for the client lie on this computer. Exactly these names, nothing below or beside them.
+  const rules = os.platform() === 'linux' ? ['/etc/claude-code/managed-mcp.json', '/etc/claude-code/managed-settings.d', '/etc/claude-code/managed-settings.json'] : [], elsewhere = opened.filter((p) => !p.startsWith(home) && !p.startsWith(core) && !/\/a2a-[\w-]{24}\//.test(p))
+  if (rules.length) assert.deepEqual([...new Set(elsewhere)].sort(), rules)
   assert.deepEqual(lines.filter(([w]) => w === 'spawn'), [])
   assert.ok(!contents(home).includes(bait) && !service.all().includes(bait) && !s.out.includes(bait))
   assert.ok(!service.all().includes('称呼'), 'a local preview is not sent')
