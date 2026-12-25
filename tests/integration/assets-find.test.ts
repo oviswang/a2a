@@ -70,7 +70,7 @@ test('[C13] hidden, expired and foreign matches are removed before ranking and c
   const r = await zhou.raw('search_assets', { query: words, limit: 2 })
   // Cutting before filtering would return an empty first page, because twelve traps score higher.
   assert.deepEqual(refs(r.data), ['plain-b@1', 'plain-a@1'])
-  assert.equal(r.next_cursor, undefined); assert.deepEqual(Object.keys(r.data as object), ['items'])
+  assert.equal(r.next_cursor, undefined); assert.deepEqual(Object.keys(r.data as object), ['org', 'items'])
   const s = await zhou.call('suggest_assets', { task_kind: 'subtitle_check', explicit: true }), d = await zhou.call('discover_candidates', { summary: words, consent: { allow_remote_dedupe: true } })
   for (const out of [r, s, d]) assert(!/诱饵|trap-/.test(JSON.stringify(out)))
   // The answers are the same as in a world where the traps never existed.
