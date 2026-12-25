@@ -82,7 +82,7 @@ const commands = {
     const egress = new Egress({ resource }), login = new Login({ state, egress, mode, name: CONNECTION[client] }), remote = new Remote({ egress, login, state })
     if (login.tokens?.person) return say('已经登录。')
     const flow = await login.start().catch(() => stop('现在连不上服务，或服务的登录信息不正确。没有登录。'))
-    say(`\n1. 在浏览器里打开这个链接，登录并同意：\n\n${flow.url}\n\n2. 同意后，如果页面显示“授权已完成”，就不用再做什么。\n   如果显示无法访问此网站，是正常的：复制地址栏里的完整地址（以 ${flow.redirect} 开头），粘贴到这里后按回车。\n`)
+    say(`\n1. 在浏览器里打开这个链接，登录并同意：\n\n${flow.url}\n\n2. 同意后，如果页面显示“授权已完成”，就不用再做什么。\n   如果显示无法访问此网站，是正常的：复制地址栏里的完整地址（以 ${flow.redirect} 开头），在一分钟内粘贴到这里并按回车，过后它会失效。\n`)
     const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
     let settled = false
     rl.on('line', async (line) => {
@@ -92,7 +92,7 @@ const commands = {
     })
     const done = await flow.done.then(() => true, () => false)
     settled = true; rl.close()
-    if (!done) stop('没有完成登录。可以重新运行这条命令。')
+    if (!done) stop('没有完成登录：可能是点了拒绝，或地址超过一分钟已经失效。请重新运行刚才的命令。')
     await remote.whoami().catch(() => stop('已经授权，但没能读取账号信息。请重新运行这条命令。'))
     await remote.refreshCatalog().catch(() => {})
     say(`\n已登录：${login.tokens.person.alias}`)
