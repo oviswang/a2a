@@ -45,9 +45,10 @@ class Cage {
   #set(i: number, file: string, v: number) { writeFileSync(join(this.#dirs[i]!, file), String(v)) }
   /** What a shell does before it becomes the program. */
   get enter(): string { return this.#dirs.map((d) => `echo $$ > ${d}/cgroup.procs; `).join('') }
-  read(): { throttled: number; periods: number; mb: number } {
+  read(): { throttled: number; periods: number; mb: number; killed: number } {
     const stat = Object.fromEntries(readFileSync(join(this.#dirs[0]!, 'cpu.stat'), 'utf8').split('\n').map((l) => l.split(' '))), mem = Object.fromEntries(readFileSync(join(this.#dirs[1]!, 'memory.stat'), 'utf8').split('\n').map((l) => l.split(' ')))
-    return { throttled: Number(stat['nr_throttled']), periods: Number(stat['nr_periods']), mb: (Number(mem['total_rss']) + Number(mem['total_shmem'] ?? 0)) / 1048576 }
+    return { throttled: Number(stat['nr_throttled']), periods: Number(stat['nr_periods']), mb: (Number(mem['total_rss']) + Number(mem['total_shmem'] ?? 0)) / 1048576,
+      killed: Number(/oom_kill (\d+)/.exec(readFileSync(join(this.#dirs[1]!, 'memory.oom_control'), 'utf8'))?.[1] ?? 0) }
   }
   async close(): Promise<void> { for (const d of this.#dirs) for (let i = 0; i < 50; i++) try { rmdirSync(d); break } catch { await sleep(100) } }
 }
@@ -77,7 +78,13 @@ class Rig {
       env: { ...process.env, A2A_PG_DIR: join(this.folder, 'pg'), A2A_PG_PORT: String(this.#pgPort), A2A_PG_PASSWORD: this.#key, A2A_PG_OPTIONS: `-c fsync=on -c shared_buffers=${this.plan.buffers} -c max_connections=100` } }).trim()
   }
   #pgPort = 0
-  async sql(q: string, params: unknown[] = []): Promise<any[]> { if (!this.#sql) { this.#sql = new pg.Client({ connectionString: this.admin, application_name: 'load-test' }); this.#sql.on('error', () => {}); await this.#sql.connect() } return (await this.#sql.query(q, params)).rows }
+  /** Tries for a while: a database that ran out of memory comes back by itself. */
+  async sql(q: string, params: unknown[] = []): Promise<any[]> {
+    for (let i = 0; ; i++) try {
+      if (!this.#sql) { const c = new pg.Client({ connectionString: this.admin, application_name: 'load-test' }); c.on('error', () => { if (this.#sql === c) this.#sql = undefined }); await c.connect(); this.#sql = c }
+      return (await this.#sql.query(q, params)).rows
+    } catch (e) { if (i >= 30 || !/connection|terminat|starting up|recovery|ECONNREFUSED/i.test((e as Error).message + (e as { code?: string }).code)) throw e; this.#sql = undefined; await sleep(1000) }
+  }
   /** Filled at full speed; the limits come after. */
   async prepare(): Promise<void> {
     this.#pgPort = await freePort(); const server = onlyHere(this.#postgres('start')), u = new URL(server); u.password = this.#key
@@ -121,7 +128,11 @@ class Rig {
     } else if (kind === 'read') { let a = 1; do a = 1 + some(assets - 1); while (a % 25 === 24 || a % 40 === 38); await this.op(c, 'get_version', { ref: `a${a}@${1 + some(4)}` })      // not the ones fill() stopped or restricted
     } else if (kind === 'sign-in') await this.signIn(c.org, c.who)
     else if (kind === 'share') await this.confirmed(c, 'prepare_share', { kind: 'skill', title: `压测提案 ${n}`, ...complete.skill, payload: { ...complete.skill.payload, steps: `${complete.skill.payload['steps']}，第${n}次` }, applicability: { task_kinds: [TASK(0)], languages: ['zh'], markets: ['*'] }, audience: 'org', license_id: LICENSE, export_allowed: true }, 'commit_share')
-    else if (kind === 'export') { const o = this.owners[n % this.owners.length]!; await this.confirmed(o, 'request_export', {}) }
+    else if (kind === 'export') {      // until the package is there; then it goes, to make room for the next
+      const { export_id } = await this.confirmed(c, 'request_export', {}); let status = ''
+      for (let i = 0; i < 600 && !['ready', 'failed', 'blocked'].includes(status); i++) { await sleep(500); status = (await this.op(c, 'export_status', { export_id })).status }
+      if (status !== 'ready') throw new Error(`export ${status}`); await this.op(c, 'cancel_export', { export_id })
+    }
     else {
       const id = CONNECTOR(c.org), stamp = String(Math.floor(Date.now() / 1000)), body = JSON.stringify({ event_id: `load-${n}`, project: 'p1', delivery_id: `load-${n}`, revision: 1, source_revision: 1, status: 'accepted' }), secret = 'a2ac_' + createHmac('sha256', this.#key).update(`${id}:1`).digest('base64url')
       const r = await fetch(`${this.origin}/v1/connectors/${id}/events`, { method: 'POST', headers: { 'content-type': 'application/json', 'a2a-timestamp': stamp, 'a2a-signature': signature(secret, stamp, Buffer.from(body)), 'x-forwarded-for': `10.254.0.${n % 250}` }, body })
@@ -135,14 +146,14 @@ class Rig {
   }
 }
 
-/** Of a hundred things people's clients and business systems do. */
-const MIX: [Kind, number][] = [['read', 35], ['suggest', 25], ['search', 20], ['tools/list', 10], ['receipt', 6], ['share', 2], ['sign-in', 1], ['export', 1]]
+/** Of a hundred things people's clients and business systems do. On top of these the largest organization exports everything once in every step. */
+const MIX: [Kind, number][] = [['read', 35], ['suggest', 25], ['search', 20], ['tools/list', 10], ['receipt', 6], ['share', 3], ['sign-in', 1]]
 const pick = (r: number): Kind => { let left = r * 100; for (const [k, w] of MIX) if ((left -= w) < 0) return k; return 'read' }
 
-interface Step { name: string; seen: Seen[]; seconds: number; queued: number; age: number; mb: number; dbMb: number; connections: number; throttled: [number, number] }
+interface Step { name: string; seen: Seen[]; seconds: number; queued: number; age: number; mb: number; dbMb: number; connections: number; throttled: [number, number]; killed: number }
 /** Runs `work` while looking at the queue, memory and connections once a second. */
 async function watched(rig: Rig, name: string, seconds: number, work: (until: number, seen: Seen[]) => Promise<unknown>): Promise<Step> {
-  const out: Step = { name, seen: [], seconds, queued: 0, age: 0, mb: 0, dbMb: 0, connections: 0, throttled: [0, 0] }, from = [rig.service?.read(), rig.database?.read()], begun = performance.now(); let on = true
+  const out: Step = { name, seen: [], seconds, queued: 0, age: 0, mb: 0, dbMb: 0, connections: 0, throttled: [0, 0], killed: 0 }, from = [rig.service?.read(), rig.database?.read()], begun = performance.now(); let on = true
   const look = (async () => {
     while (on) {
       const [q] = await rig.sql(`SELECT count(*)::int AS n, coalesce(extract(epoch FROM now()-min(greatest(created_at,next_at))),0)::float AS age, (SELECT count(*)::int FROM pg_stat_activity WHERE datname='load' AND application_name<>'load-test') AS c FROM outbox WHERE status='queued' AND next_at<=now()`)
@@ -151,7 +162,9 @@ async function watched(rig: Rig, name: string, seconds: number, work: (until: nu
       await sleep(1000)
     }
   })()
-  await work(performance.now() + seconds * 1000, out.seen); out.seconds = (performance.now() - begun) / 1000; on = false; await look
+  const everything = sleep(seconds * 250).then(() => rig.timed('export', rig.owners[0]!, Math.random, out.seen))
+  await work(performance.now() + seconds * 1000, out.seen); out.seconds = (performance.now() - begun) / 1000; await everything; on = false; await look
+  out.killed = (rig.service?.read().killed ?? 0) - (from[0]?.killed ?? 0) + (rig.database?.read().killed ?? 0) - (from[1]?.killed ?? 0)
   out.throttled = [rig.service, rig.database].map((c, i) => { const a = from[i], b = c?.read(); return a && b ? (b.throttled - a.throttled) / Math.max(1, b.periods - a.periods) : NaN }) as [number, number]
   return out
 }
@@ -169,11 +182,11 @@ const times = (seen: Seen[], kinds: readonly string[]) => seen.filter((s) => kin
 export const holds = (seen: Seen[], p95 = LIMITS.p95): boolean => !seen.some((s) => s.error) && READS.every((k) => { const t = times(seen, [k]); return !t.length || percentile(t, 0.95) < p95 })
 const ms = (n: number) => Number.isNaN(n) ? '–' : n < 100 ? n.toFixed(0) : String(Math.round(n / 10) * 10)
 const table = (steps: Step[]) => {
-  const all = MIX.map(([k]) => k), cell = (s: Step, k: string) => { const t = times(s.seen, [k]); return t.length ? `${ms(percentile(t, 0.5))} / ${ms(percentile(t, 0.95))} / ${ms(percentile(t, 0.99))} (${t.length})` : '–' }, pc = (n: number) => Number.isNaN(n) ? '–' : `${Math.round(n * 100)}%`
+  const all = [...MIX.map(([k]) => k), 'export'], cell = (s: Step, k: string) => { const t = times(s.seen, [k]); return t.length ? `${ms(percentile(t, 0.5))} / ${ms(percentile(t, 0.95))} / ${ms(percentile(t, 0.99))} (${t.length})` : '–' }, pc = (n: number) => Number.isNaN(n) ? '–' : `${Math.round(n * 100)}%`
   const row = (name: string, f: (s: Step) => string) => `| ${name} | ${steps.map(f).join(' | ')} |`
   const errors = (s: Step) => { const e = s.seen.filter((x) => x.error); return e.length ? `${(e.length / s.seen.length * 100).toFixed(1)}%（${[...new Set(e.map((x) => `${x.kind} ${x.error}`))].slice(0, 3).join('；')}）` : '0' }
-  return [`| | ${steps.map((s) => s.name).join(' | ')} |`, `|---|${steps.map(() => '---|').join('')}`, row('每秒完成', (s) => (s.seen.length / s.seconds).toFixed(1)), ...all.map((k) => row(`${k}，毫秒`, (s) => cell(s, k))), row('失败', errors), row('后台任务最多排队 / 最久等待', (s) => `${s.queued} / ${s.age.toFixed(1)} 秒`),
-    row('服务 / 数据库内存，MB', (s) => `${s.mb.toFixed(0)} / ${s.dbMb.toFixed(0)}`), row('数据库连接', (s) => String(s.connections)), row('服务 / 数据库被限速的时段', (s) => s.throttled.map(pc).join(' / ')), row('达标', (s) => holds(s.seen) ? '是' : '否')].join('\n')
+  return [`| | ${steps.map((s) => s.name).join(' | ')} |`, `|---|${steps.map(() => '---|').join('')}`, row('每秒完成', (s) => (s.seen.length / s.seconds).toFixed(1)), ...all.map((k) => row(k === 'export' ? 'export，到可以下载，毫秒' : `${k}，毫秒`, (s) => cell(s, k))), row('失败', errors), row('后台任务最多排队 / 最久等待', (s) => `${s.queued} / ${s.age.toFixed(1)} 秒`),
+    row('服务 / 数据库内存，MB', (s) => `${s.mb.toFixed(0)} / ${s.dbMb.toFixed(0)}`), row('数据库连接', (s) => String(s.connections)), row('服务 / 数据库被限速的时段', (s) => s.throttled.map(pc).join(' / ')), row('因内存不足被系统终止的进程', (s) => String(s.killed)), row('达标', (s) => holds(s.seen) ? '是' : '否')].join('\n')
 }
 
 async function main(args: string[]): Promise<void> {
