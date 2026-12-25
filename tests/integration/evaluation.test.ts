@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { rejects, world, type Session } from '../harness.ts'
-import { sha256 } from '#core/util.ts'
+import { digestOf, sha256 } from '#core/util.ts'
 
 const w = await world()
 w.env.evalLimits.maxCalls = 100_000; w.env.evalLimits.maxCostMinor = 100_000_000
@@ -488,4 +488,14 @@ test('an evaluation is measured only by judgments its planner may use for this w
   const receipts = () => w.sql('SELECT count(*)::int AS n FROM eval_runs WHERE plan_id=$1', [plan]), kept = await receipts()
   await mei.call('suspend_version', { ref: 'my-gate@1', reason: 'wrong_content' })
   const d = await decision(e, 'simplify', plan); assert.equal(d.disposition, 'retest'); assert.deepEqual(d.downgraded_because, ['rubric_unfit']); assert.deepEqual(await receipts(), kept, 'the runs stay on record')
+})
+
+test('a plan registered before its gates were checked keeps what it was registered with, and is still the same plan', async () => {
+  const e = await environment({ model: 'older-plan' }), doc = planOf([e]), named = { ...doc, hard_gate_refs: ['no-missed-overlap'] }, { plan_id: plan } = await mei.call('request_adaptation_eval', { plan: doc })
+  // As the version before wrote it: the name of a gate, which nothing asked about then.
+  const { live_enabled: _l, plan_id: _p, org_id: _o, ...stored } = named; await w.sql('UPDATE eval_plans SET doc=$2, digest=$3, rubric_ref=$4 WHERE plan_id=$1', [plan, stored, digestOf(stored), 'no-missed-overlap'])
+  await runAll(plan, e, useful); await review(`capability:${CAP}`, e)
+  const again = await mei.call('request_adaptation_eval', { plan: named }); assert.deepEqual([again.plan_id, again.created], [plan, false])
+  const d = await decision(e, 'simplify', plan); assert.deepEqual([d.disposition, d.downgraded_because ?? []], ['simplify', []])
+  await rejects(mei.call('request_adaptation_eval', { plan: { ...named, stop_rule: 'another plan' } }), 'INVALID')
 })

@@ -72,8 +72,15 @@ const verifyEnvironment = defineOp({
 })
 
 // ---- delivery versions ----
-/** Tells the forms of a capability apart without saying which is which, because reviewers read the reference before they judge. Forms published earlier keep the name they have. */
-const neutral = async (ctx: Ctx, cap: string, form: string): Promise<string> => await ctx.tx.one('SELECT 1 FROM delivery_versions WHERE org_id=$1 AND delivery_variant_id=$2 LIMIT 1', [ctx.org.id, `${cap.slice(0, 66)}.${form}`]) ? form : digestOf([ctx.org.id, cap, form]).slice(0, 8)
+/**
+ * Names a form without saying which it is, because reviewers read the reference before they judge: at random, so that it cannot be worked out,
+ * and anew for each version of the capability, so that nobody knows it from the last one. The same form of the same version keeps the name it has.
+ */
+async function variantOf(ctx: Ctx, cap: { id: string; revision: number }, form: string): Promise<string> {
+  const start = `${cap.id.slice(0, 66)}.`
+  return (await ctx.tx.one(`SELECT delivery_variant_id AS id FROM delivery_versions WHERE org_id=$1 AND capability_id=$2 AND capability_revision=$3 AND form=$4 AND starts_with(delivery_variant_id,$5) AND substr(delivery_variant_id,length($5)+1) ~ ('^('||$4||'|[0-9a-f]{8})$') ORDER BY created_at, revision LIMIT 1`,
+    [ctx.org.id, cap.id, cap.revision, form, start]))?.['id'] ?? start + newId('form').slice(-8)
+}
 const publishDelivery = defineOp({
   name: 'publish_delivery', title: '发布能力的交付形式',
   description: 'Maintainers publish how one fixed capability version is handed to an agent: full, compact, or context_only (no skill template). Publish the full form first. Every required check must be listed in every form; the reply names any that are missing. List in context_refs the fixed asset versions to load with it, and in env_ids the environments it was made for; no env_ids means any. Same content returns the existing version. Publishing does not test, recommend or switch anything.',
@@ -97,7 +104,7 @@ const publishDelivery = defineOp({
     const lost = await missingChecks(ctx, cap, i.required_checks)
     if (lost.names.length || lost.hidden) fail('PRECONDITION', '任何交付形式都不能去掉必需检查。', { missing: lost.names })
 
-    const variant = i.delivery_id ?? `${cap.id.slice(0, 66)}.${await neutral(ctx, cap.id, i.form)}`
+    const variant = i.delivery_id ?? await variantOf(ctx, cap, i.form)
     const last = await tx.one('SELECT * FROM delivery_versions WHERE org_id=$1 AND delivery_variant_id=$2 ORDER BY revision DESC LIMIT 1', [org.id, variant])
     if (last && (last['capability_id'] !== cap.id || last['form'] !== i.form)) fail('CONFLICT', '这个交付编号已用于其他能力或形式。')
     const digest = digestOf({ capability: i.capability, form: i.form, template, checks: i.required_checks.toSorted(), ...(context.length ? { context } : {}), ...(envs.length ? { envs } : {}) })
@@ -138,13 +145,13 @@ const requestEval = defineOp({
   input: object({ plan: PLAN_SCHEMA }, ['plan']),
   handler: async (ctx: Ctx, i: { plan: any }) => {
     const { tx, org } = ctx, { plan } = i
-    await checkPlan(ctx, plan)
-    const { status: _s, live_enabled: _l, plan_id: _p, org_id: _o, allowed_arms_by_experiment: _a, ...doc } = plan, digest = digestOf(doc), b = doc.budget
+    const { status: _s, live_enabled: _l, plan_id: _p, org_id: _o, allowed_arms_by_experiment: _a, ...doc } = plan, digest = digestOf(doc)
     await tx.lock(`evalplans:${org.id}`)
-    const limits = { max_calls: b.max_calls, max_cost_minor: b.max_cost_minor, currency: b.currency, max_minutes: b.max_minutes }
-    const reply = (planId: string, created: boolean) => ({ plan_id: planId, digest, created, planned_runs: runMatrix(doc.environment_refs, doc.tasks, doc.arms, doc.repeats).length, limits, starts_at: doc.window_utc.from, deadline: doc.window_utc.to, exploratory: doc.exploratory === true, enough_units_for_a_decision: doc.tasks.length >= MIN_UNITS })
+    const reply = (planId: string, created: boolean) => ({ plan_id: planId, digest, created, planned_runs: runMatrix(doc.environment_refs, doc.tasks, doc.arms, doc.repeats).length, limits: { max_calls: doc.budget.max_calls, max_cost_minor: doc.budget.max_cost_minor, currency: doc.budget.currency, max_minutes: doc.budget.max_minutes }, starts_at: doc.window_utc.from, deadline: doc.window_utc.to, exploratory: doc.exploratory === true, enough_units_for_a_decision: doc.tasks.length >= MIN_UNITS })
     const same = await tx.one('SELECT plan_id FROM eval_plans WHERE org_id=$1 AND digest=$2', [org.id, digest])
-    if (same) return reply(same['plan_id'], false)
+    if (same) return reply(same['plan_id'], false)      // what was asked of it then is not asked again
+    await checkPlan(ctx, plan)
+    const b = doc.budget
     // Open plans count in full, finished ones by what they used. Currencies are added as they are: this is a ceiling, not a report.
     const taken = (await tx.one(`SELECT coalesce(sum(CASE WHEN live THEN max_calls ELSE used_calls END),0) AS calls, coalesce(sum(CASE WHEN live THEN greatest(max_cost_minor,used_cost_minor+held_cost_minor) ELSE used_cost_minor+held_cost_minor END),0)::bigint AS cost
       FROM (SELECT *, status<>'closed' AND deadline>$2 AS live FROM eval_plans WHERE org_id=$1) p`, [org.id, ctx.now]))!

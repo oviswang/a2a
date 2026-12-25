@@ -43,6 +43,7 @@ async function everything({ w, part, form, submission }: Studio, s: Session): Pr
   await ask('suggest', 'suggest_assets', { task_kind: TASK, env_id: 'env-a', explicit: true }); await ask('due', 'list_due_reviews', {}); await ask('mine', 'get_my_contributions', {})
   if (s.user === 'user_cat') {
     await ask('approve', 'approve_version', { ref: part, reason: '通过' }); await ask('promote', 'set_default', change()); await ask('promote form', 'set_default', change({ delivery: form }))
+    await ask('roll back', 'set_default', change({ action: 'rollback', delivery: form }))
     await ask('decide', 'record_adaptation_decision', { capability: `${CAP}@3`, task_scope: TASK, env_id: 'env-a', disposition: 'keep', reason: '先保留这个版本。' })
     const c = await s.call('request_export', { scope: 'all' }); out['export'] = c.preview; await s.approve(c.intent_id)
     const { export_id } = await s.call('request_export', {}, { intentId: c.intent_id }); await drainOutbox(w.env); const { files } = verifyExport((await redeemDownload(w.env, 'user_cat', (await issueTicket(w.env, 'user_cat', export_id)).ticket)).body, 'studio')
@@ -63,6 +64,7 @@ for (const [said, first] of [
     const quiet = await studio(), judged = await studio()
     const on = ({ part, form }: Studio) => [{ target: `asset:${part}`, env_id: undefined }, {}, { target: `delivery:${form}` }]
     for (const t of on(judged)) await review(judged.dan, { ...t, ...first, reasons: 'FIRST-OPINION 逐条看过。' })
+    for (const k of ['form', 'full'] as const) assert.notEqual(idOf(quiet[k]), idOf(judged[k]), 'the name of a form cannot be worked out')
     let blind: Record<string, any> = {}
     for (const u of ['kay', 'cat'] as const) {
       const a = await everything(quiet, quiet[u]), b = blind = await everything(judged, judged[u])
@@ -70,14 +72,21 @@ for (const [said, first] of [
       // One pass without a case that must pass is all it takes. That it is ready to be approved is said, because then no opinion is missing.
       for (const k of Object.keys(a)) if (!told(k)) assert.equal(plain(b[k], judged), plain(a[k], quiet), `${u}: ${k}`)
       const named = Object.entries(b).flatMap(([k, v]) => told(k) ? [] : (JSON.stringify(v, null, 1).match(/.*(FIRST-OPINION|user_dan|"dan"|user_eve|"eve").*/g) ?? []).map((l) => `${k}: ${l.trim()}`)); assert.deepEqual(named, [], u)
-      assert.deepEqual([b['delivery'].form, b['form: review'].preview['交付内容']['形式'], b['capability'].items[0].opinions, b['version'].author, b['submission'].submitter], [null, undefined, [], null, null])
+      assert.deepEqual([b['delivery'].form, b['delivery'].digest, b['form: review'].preview['交付内容']['形式'], b['capability'].items[0].opinions, b['version'].author, b['submission'].submitter], [null, null, undefined, [], null, null])
     }
     assert.equal(judged.waiting.submitter, null, 'nor who proposed it, while it waits to be accepted')
+    // An opinion on something else opens nothing about a case that must pass. Which one it is has to be said, so that they can run it. What it came to is not.
+    const vital = (first['cases'] as { must_pass?: boolean }[] ?? KEY.cases)[0]!.must_pass
+    if (vital) {
+      for (const t of on(judged)) await review(judged.cat, { ...t, sample_digest: 'sample-two', cases: [{ id: 'other', result: 'pass' }] })
+      for (const [k, v] of Object.entries(await everything(judged, judged.cat))) assert.doesNotMatch(JSON.stringify(v), /FIRST-OPINION|user_dan|"dan"|user_eve|"eve"|"code":"(hard_failure|sample_failed|dispute)"/, `${k} after a throwaway opinion`)
+      assert.match(JSON.stringify((await rejects(judged.cat.call('approve_version', { ref: judged.part, reason: '通过' }), 'NOT_READY')).details), /case_open.*sample-one \/ c1/)
+    }
     // Once their own judgment is locked, all of it is there.
-    for (const t of on(judged)) await review(judged.cat, { ...t, sample_digest: 'sample-two' })
+    for (const t of on(judged)) await review(judged.cat, { ...t, sample_digest: vital ? 'sample-one' : 'sample-two' })
     const after = await everything(judged, judged.cat), seen = after['capability'].items[0]
-    assert.deepEqual([seen.opinions.length, seen.opinions.some((o: any) => o.reviewer === 'dan'), after['version'].author, after['delivery'].form, after['submission'].submitter], [2, true, 'eve', 'compact', 'eve'])
-    assert.equal(after['package feedback.jsonl'].filter((r: any) => r.type === 'review').length, 4, 'both opinions on the part and on the whole; reviews of a form are never in the package'); assert.deepEqual([blind['export'].excluded.judge_first, after['export'].excluded.judge_first], [6, 3], 'what is left waits for a judgment on other versions')
+    assert.deepEqual([seen.opinions.length - Number(vital ?? false), seen.opinions.some((o: any) => o.reviewer === 'dan'), after['version'].author, after['delivery'].form, after['submission'].submitter], [2, true, 'eve', 'compact', 'eve'])
+    assert.equal(after['package feedback.jsonl'].filter((r: any) => r.type === 'review').length, vital ? 6 : 4, 'both opinions on the part and on the whole; reviews of a form are never in the package'); assert.deepEqual([blind['export'].excluded.judge_first, after['export'].excluded.judge_first], [6, 3], 'what is left waits for a judgment on other versions')
     if (said === 'passed it') assert.deepEqual([after['approve'].status, after['promote'].status, after['promote form'].status], ['confirmation_required', 'confirmation_required', 'confirmation_required'], 'two locked passes are enough')
     else if (!enough) for (const k of ['approve', 'promote', 'promote form']) assert.match(JSON.stringify(after[k].details), said === 'vetoed it' ? /hard_failure/ : /sample_failed/)
   })
@@ -104,6 +113,14 @@ test('the pages a reviewer opens in the browser say no more than the tools do, i
   assert.equal(pages.filter((p) => p.includes('我自己的理由')).length, 6, 'these are the confirmation pages')
   for (const p of pages) assert.doesNotMatch(p, /FIRST-OPINION|user_dan|>dan<|user_eve|>eve<|精简|>Compact</)
   assert.match(pages[6]!, /等你先独立评审/); assert.match(pages[7]!, /Waits for your own independent review/)
+})
+
+test('what a reviewer may not be told still stands in the way: a veto on a part they have yet to judge lets nothing through', async () => {
+  const s = await studio(), { w, cat, dan, kay, part } = s, on = { target: `asset:${part}`, env_id: undefined }
+  await review(dan, { ...on, cases: [{ id: 'c1', result: 'pass' }] }); await review(dan, { cases: [{ id: 'c1', result: 'pass' }] }); await review(cat, { cases: [{ id: 'c1', result: 'pass' }] }); assert.equal((await cat.call('set_default', change())).status, 'confirmation_required')
+  await review(kay, { ...on, sample_digest: 'sample-two', verdict: 'fail', hard_failure: true, reasons: 'SECOND-OPINION 会漏掉。', cases: [{ id: 'c1', result: 'fail', must_pass: true }] })
+  const e = await rejects(cat.call('set_default', change()), 'NOT_READY'); assert.doesNotMatch(JSON.stringify(e.details), /SECOND-OPINION|hard_failure|一票否决/); assert.match(JSON.stringify(e.details), new RegExp(`${part}：独立复验还没有完成`))
+  await review(cat, { ...on, sample_digest: 'sample-two' }); assert.match(JSON.stringify((await rejects(cat.call('set_default', change()), 'NOT_READY')).details), /hard_failure/); assert.equal((await w.sql('SELECT count(*)::int AS n FROM defaults'))[0].n, 0)
 })
 
 test('a disagreement between two locked judgments is shown to whoever may settle it, and only then', async () => {
