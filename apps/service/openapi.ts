@@ -1,7 +1,8 @@
 import { STATUS } from '#core/errors.ts'
 import { confirmationExample, is, obj, str, type Documented } from '#domain/schemas/types.ts'
 import type { ServiceConfig } from './config.ts'
-import { resultSchema, VERSION } from './mcp.ts'
+import { VERSION } from './mcp.ts'
+import { resultSchema } from './tools.ts'
 
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
 const json = (schema: unknown, extra = {}) => ({ content: { 'application/json': { schema, ...extra } } })

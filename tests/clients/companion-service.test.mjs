@@ -5,10 +5,13 @@ import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { startTestService } from '../../apps/service/testing.ts'
-import { getOp } from '../../packages/domain/registry.ts'
+import { isCompanion } from '../../apps/service/tools.ts'
+import { allOps, getOp } from '../../packages/domain/registry.ts'
 import { world, arrangeRecords, share, submit, accept, markVerified, traces } from '../integration/assets-fixtures.ts'
 import { connect, deliver } from '../integration/business.kit.ts'
 import { openSession, hook, tempDir, contents, CLAUDE, CODEX, UNKNOWN } from '../../packages/companion-core/testing/kit.mjs'
+import { CONNECTION, Login } from '../../packages/companion-core/src/oauth.mjs'
+import { HIDDEN } from '../../packages/companion-core/src/policy.mjs'
 
 const w = await world(), service = await startTestService(w)
 after(() => service.close())
@@ -251,6 +254,19 @@ test('the tools as the service describes them: what the model wrote is shown her
   assert.ok(s.asked.at(-1).includes(text))
   assert.deepEqual(grown(before, await rows()), [])
   assert.ok((await s.tools()).every((x) => !x.inputSchema.required?.includes('idempotency_key')), 'the bridge supplies the key')
+})
+
+test('fixed to one organization, the Companion still has every operation, and they work', async (t) => {
+  // Copies already installed are recognized by the name they register under.
+  for (const name of [new Login({}).name, ...Object.values(CONNECTION)]) assert.ok(isCompanion('single_org', name), name)
+  assert.ok(isCompanion('session', null)); for (const name of ['Claude Code', 'My A2A Companion', 'A2A Companions', null]) assert.equal(isCompanion('single_org', name), false)
+  const all = allOps.filter((o) => !o.httpOnly && !['select_org', ...HIDDEN].includes(o.name)).map((o) => o.name)
+  for (const [client, env, name] of [[CLAUDE, { CLAUDE_CODE_REMOTE: 'true' }, 'A2A Companion (Claude Code)'], [UNKNOWN, {}, 'A2A Companion']]) {
+    const { s } = await open(t, { client, env, choice: 'org:studio' }), names = (await s.tools()).map((x) => x.name)
+    assert.deepEqual(await w.sql(`SELECT c.mode, r.payload->>'client_name' AS name FROM connections c JOIN oauth_store r ON r.model='Client' AND r.id=c.client_id ORDER BY c.created_at DESC, c.xmin::text::bigint DESC LIMIT 1`), [{ mode: 'single_org', name }])
+    assert.deepEqual(all.filter((n) => !names.includes(n)), []); assert.equal(names.includes('find_tools'), false)
+    assert.ok((await s.call('list_members')).members.length)
+  }
 })
 
 const skip = getOp('end_left_context') ? false : 'the service has no end_left_context operation yet, so a session closed offline stays open there until it expires'

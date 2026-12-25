@@ -8,7 +8,7 @@ import { validate } from '#core/execute.ts'
 import { allOps, describeOps, getOp } from '#domain/registry.ts'
 import { confirmation, confirmationExample } from '#domain/schemas/types.ts'
 import { startTestService } from '#service/testing.ts'
-import { toolFor } from '#service/mcp.ts'
+import { toolFor } from '#service/tools.ts'
 import { closed, world } from '../harness.ts'
 
 type Node = Record<string, any>

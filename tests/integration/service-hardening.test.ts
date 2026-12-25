@@ -167,7 +167,7 @@ test('business events: a stranger cannot use up a connector\'s limit, and compre
 })
 
 test('MCP: writes require a caller\'s key, and every tool says whether a person will be asked', async () => {
-  const c = await s.authorize({ user: 'mei', clientName: 'Codex', singleOrg: 'studio' })
+  const c = await s.authorize({ user: 'mei', clientName: 'A2A Companion (Codex)', singleOrg: 'studio' })          // the one that gets the full list
   const rpc = async (method: string, params: object) => ((await (await fetch(`${s.origin}/mcp`, { method: 'POST', headers: { authorization: `Bearer ${c.accessToken}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json()) as any).result
   const tools = (await rpc('tools/list', {})).tools as any[]
   for (const tool of tools) {
@@ -175,6 +175,7 @@ test('MCP: writes require a caller\'s key, and every tool says whether a person 
     assert.deepEqual(tool._meta, { 'a2a/confirm': !op.confirm ? 'never' : op.confirmSometimes ? 'sometimes' : 'always', 'a2a/write': op.write }, tool.name)
     assert.equal((tool.inputSchema.required ?? []).includes('idempotency_key'), op.write && !op.repeatable, tool.name)
   }
+  assert.equal(tools.length, allOps.filter((o) => !o.httpOnly).length)
   assert.equal(tools.find((x) => x.name === 'create_org')._meta['a2a/confirm'], 'always')
   const create = async (more: object) => { const r = (await rpc('tools/call', { name: 'create_org', arguments: { name: '组织', ...more } })).structuredContent; return r.data ?? r }
   for (const bad of [{}, { idempotency_key: '' }, { idempotency_key: 7 }, { idempotency_key: null }, { idempotency_key: 'k'.repeat(201) }]) assert.equal((await create(bad)).code, 'INVALID', JSON.stringify(bad))
