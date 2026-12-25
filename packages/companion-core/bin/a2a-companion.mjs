@@ -9,7 +9,8 @@ const HELP = `用法：a2a-companion <命令> [--client claude_code|codex|other]
   mcp                     供客户端启动的本机 MCP 服务
   hook                    供客户端事件调用，从标准输入读取一个事件
   check <名称>            运行登记过的检查，只记录是否通过
-  allow <代码> [--home <目录>]  在你自己的终端核对并决定一次请求
+  login [程序路径]        在你自己的终端登录；浏览器在另一台设备（例如手机）上时用它
+  allow [代码] [--home <目录>]  在你自己的终端看完整内容并决定；不给代码则逐个显示等待中的请求
   status                  查看本机保存了什么
   pause | resume          暂停或恢复提醒和发送
   disable                 关闭当前项目的提醒并删除其记录
@@ -65,15 +66,50 @@ const commands = {
     if (r.status !== null && r.status !== 127 && !project.paused && !state.read('paused')) try { addReceipt(state, project.id, test.ref, r.status === 0) } catch { /* no record; the check itself still counts */ }
     process.exit(r.status ?? 1)
   },
+  /**
+   * Signs in where the browser runs on another device and cannot reach our listener: the person brings back
+   * the address it was sent to. That address is worth nothing without the verifier this process holds.
+   */
+  async login() {
+    byPerson()
+    const [{ Login, CONNECTION }, { Remote }, { Egress }, { capabilitiesOf, records }] = await Promise.all(['oauth', 'remote', 'egress', 'capabilities'].map((m) => import(`../src/${m}.mjs`)))
+    const resource = process.env.A2A_SERVICE_URL?.trim()
+    if (!resource) stop('请先用 A2A_SERVICE_URL 给出服务地址，以 /mcp 结尾。', 2)
+    const version = /\d+\.\d+\.\d+/.exec(spawnSync(rest[0] ?? (client === 'codex' ? 'codex' : 'claude'), ['--version'], { encoding: 'utf8' }).stdout ?? '')?.[0]
+    // The same choice the bridge makes when this client starts it, so it finds the sign-in it expects.
+    const mode = capabilitiesOf(client, version, 'local_cli', records(state)).can_bind_context ? 'session' : 'single_org'
+    if (mode === 'single_org') say(`这个版本（${version ?? '没有找到'}）没有验证过，登录后只能固定用一个组织，不能导出或邀请成员。`)
+    const egress = new Egress({ resource }), login = new Login({ state, egress, mode, name: CONNECTION[client] }), remote = new Remote({ egress, login, state })
+    if (login.tokens?.person) return say('已经登录。')
+    const flow = await login.start().catch(() => stop('现在连不上服务，或服务的登录信息不正确。没有登录。'))
+    say(`\n1. 在浏览器里打开这个链接，登录并同意：\n\n${flow.url}\n\n2. 同意后，如果页面显示“授权已完成”，就不用再做什么。\n   如果显示无法访问此网站，是正常的：复制地址栏里的完整地址（以 ${flow.redirect} 开头），在一分钟内粘贴到这里并按回车，过后它会失效。\n`)
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
+    let settled = false
+    rl.on('line', async (line) => {
+      if (!line.trim() || settled) return
+      const ok = line.trim().startsWith(`${flow.redirect}?`) && await fetch(line.trim()).then((r) => r.ok, () => false)
+      if (!ok && !settled) say('这不是这次登录的地址。请复制地址栏里的完整地址，粘贴后按回车。')
+    })
+    const done = await flow.done.then(() => true, () => false)
+    settled = true; rl.close()
+    if (!done) stop('没有完成登录：可能是点了拒绝，或地址超过一分钟已经失效。请重新运行刚才的命令。')
+    await remote.whoami().catch(() => stop('已经授权，但没能读取账号信息。请重新运行这条命令。'))
+    await remote.refreshCatalog().catch(() => {})
+    say(`\n已登录：${login.tokens.person.alias}`)
+  },
   async allow() {
     byPerson()
     const { Consent } = await import('../src/consent.mjs')
-    const all = (givenHome ? [new State(givenHome)] : states()).map((s) => new Consent(s)), consent = all.find((c) => c.pending(rest[0])), a = consent?.pending(rest[0])
-    if (!a) stop('没有这个待决定的请求，或它已过期。')
-    say(`\n${a.text}\n`)
-    const yes = await ask('输入“同意”才会允许，直接回车则拒绝：') === '同意'
-    consent.answer(a.code, yes)
-    say(yes ? '已允许一次。请回到你的智能体，重复刚才的操作。' : '已拒绝。没有发送任何内容。')
+    const all = (givenHome ? [new State(givenHome)] : states()).map((s) => new Consent(s))
+    const open = all.flatMap((consent) => (rest[0] === undefined ? consent.waiting() : [consent.pending(rest[0])]).filter(Boolean).map((a) => ({ consent, a })))
+    if (!open.length) stop('没有这个待决定的请求，或它已过期。')
+    for (const { consent, a } of open) {
+      say(`\n${a.text}\n`)
+      const yes = await ask('输入“同意”才会允许，直接回车则拒绝：') === '同意'
+      if (!consent.pending(a.code)) { say('这个请求已过期。没有发送任何内容。'); continue }
+      consent.answer(a.code, yes)
+      say(yes ? '已允许一次。请回到你的智能体，重复刚才的操作。' : '已拒绝。没有发送任何内容。')
+    }
   },
   async status() {
     for (const s of states()) say(`位置：${s.home}\n登录：${s.read('tokens') || s.read('tokens-single-org') ? '有' : '无'}\n启用提醒的项目：${Object.keys(s.read('projects', {})).length}\n草稿分区：${s.list('drafts').length}\n状态：${s.read('paused') ? '已暂停' : '正常'}`)

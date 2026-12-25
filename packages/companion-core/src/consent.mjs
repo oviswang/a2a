@@ -22,6 +22,13 @@ export const dialog = (client, message) => ({ message, requestedSchema: client =
   ? { type: 'object', properties: { decision: { type: 'string', title: '你的决定', enum: ['不同意', '同意'] } }, required: ['decision'] } : { type: 'object', properties: {} } })
 export const saidYes = (client, r) => r?.action === 'accept' && (client !== 'codex' || r.content?.decision === '同意')
 
+/**
+ * Whether a dialog shows all of a text. Claude Code 2.1.358 shows three lines however tall the terminal is and
+ * folds the rest with no way to open it, so longer text is read and answered in the person's own terminal. The
+ * width is unknown here: 40 columns fits a phone, and anything outside ASCII counts as wide.
+ */
+export const fitsDialog = (text) => text.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil([...l].reduce((w, c) => w + (c > '\x7f' ? 2 : 1), 0) / 40)), 0) <= 3
+
 export class Consent {
   constructor(state) { this.state = state }
   // One entry per permission, person and org. Entries from before people were told apart have two parts and never match.
@@ -43,7 +50,7 @@ export class Consent {
     return n
   }
 
-  // Terminal approvals, for clients whose dialogs have not been verified.
+  // Terminal approvals: for text a dialog would fold, and for clients whose dialogs have not been verified.
   request(digest, text) {
     const open = this.#approvals().find((a) => a.digest === digest && a.status === 'pending')
     if (open) return open.code
@@ -58,6 +65,8 @@ export class Consent {
     return a?.status ?? null
   }
   pending(code) { return /^[0-9a-f]{10}$/.test(code ?? '') ? this.#approvals().find((a) => a.code === code && a.status === 'pending') ?? null : null }
+  /** Every request still waiting for this person, oldest first. */
+  waiting() { return this.#approvals().filter((a) => a.status === 'pending').sort((a, b) => a.expires - b.expires) }
   answer(code, approved) { const a = this.pending(code); if (a) this.state.write(`approvals/${code}`, { ...a, text: null, status: approved ? 'approved' : 'denied' }); return !!a }
   /** A question nobody answered holds the full text, so it leaves the disk once it has expired. */
   sweep() { this.#approvals() }

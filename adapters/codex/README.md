@@ -21,7 +21,7 @@ codex mcp add a2a --env A2A_SERVICE_URL=<组织给你的地址，以 /mcp 结尾
 
 1. 把 `hooks.json` 里的 `<COMPANION>` 换成绝对路径，存为 `~/.codex/hooks.json`；已有该文件时把两段合并进去。
 2. 重新打开 Codex，在“Hooks need review”里核对命令后信任。没有信任时它们不会运行。
-3. 在项目里说“启用 A2A 提醒，检查名叫 unit，命令是 npm test”，并在弹出的对话框里同意。
+3. 在项目里说“启用 A2A 提醒，检查名叫 unit，命令是 npm test”，并按提示同意：放得下的在对话框里问，放不下的给出一条命令，在你自己的终端看完整内容并决定。
 4. 之后让 Codex 用 `node <COMPANION>/bin/a2a-companion.mjs check unit` 运行这项检查。
 
 第 4 步是必要的：Codex 的事件里，成功和失败的命令长得一样，区别只在命令输出里，而本插件不读输出。`check` 只记录是否通过。
