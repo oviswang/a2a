@@ -31,13 +31,16 @@ Settings are explained in [`.env.example`](.env.example).
 | `make migrate`, `make seed-demo` | Upgrade the database, add the demo organization |
 | `make test` | Types, dependency check and all tests |
 | `make test-isolation`, `make test-clients` | Only isolation and permissions, only agent connections |
-| `make acceptance` | Run the acceptance cases one by one |
+| `make acceptance` | Run the acceptance cases one by one and add the result to `reports/`. With `node scripts/acceptance.ts --out <folder>` the report goes there and nothing in the repository changes |
+| `make evidence-levels` | Work out again how far each client and case is proven, after a new record in `reports/real-runs/` |
 | `make verify-export` | Check a sample export with two independent programs |
 | `make backup-demo`, `make rollback-demo` | Rehearse restore and rollback on a temporary database |
 | `make load-test` | Measure one local instance held to the size of the hosted one, about 20 minutes, needs Linux and root |
 | `make site` | Build the website into `dist/site` |
 
-Tests also need `python3`, and Playwright with Chromium for the website: `npm install --no-save playwright && npx playwright install chromium`. To leave out the website pages on purpose, set `SKIP_BROWSER=1`; skipped tests never count as passed.
+Tests also need `python3`, and Playwright with Chromium for the website: `npm install --no-save playwright@1.63.0 && npx playwright install chromium`. To leave out the website pages on purpose, set `SKIP_BROWSER=1`; skipped tests never count as passed.
+
+Every push runs all of this on GitHub ([checks.yml](.github/workflows/checks.yml)), on two versions of Node. The acceptance report of a run is its artifact `acceptance-node-…`, with the commit, the hash of the lock file and all versions.
 
 To check and unpack an export while offline:
 

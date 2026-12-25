@@ -1,0 +1,7 @@
+{
+  "name": "a2a-browser-for-tests",
+  "private": true,
+  "description": "The browser driver of the website tests, apart from the service so that its image never contains it.",
+  "license": "Apache-2.0",
+  "dependencies": { "playwright": "1.63.0" }
+}

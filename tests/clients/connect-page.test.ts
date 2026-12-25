@@ -23,9 +23,9 @@ let browser: any
 before(async () => { if (!NO_BROWSER) browser = await loadPlaywright().chromium.launch() })
 after(async () => { await browser?.close(); client.close(); await s.close() })
 
-/* Sideways overflow of the page, or text cut off inside a control. */
+/* Sideways overflow of the page, text cut off inside a control, or a button too low for a thumb or broken into lines. */
 const OVERFLOW = `(() => { const wide = document.documentElement.clientWidth, out = document.documentElement.scrollWidth > wide ? ['page'] : []
-  for (const e of document.querySelectorAll('h1,h2,p,a,button,label,input,dt,dd,small,strong')) { const b = e.getBoundingClientRect(); if (b.width && (b.left < -.5 || b.right > wide + .5)) out.push(e.outerHTML.slice(0, 80)); if (e.matches('button') && e.scrollWidth > e.clientWidth + 1) out.push('clipped ' + e.outerHTML.slice(0, 80)); if (e.matches('main .actions button') && b.height > 60) out.push('broken into lines ' + e.outerHTML.slice(0, 80)) }
+  for (const e of document.querySelectorAll('h1,h2,p,a,button,label,input,dt,dd,small,strong')) { const b = e.getBoundingClientRect(); if (b.width && (b.left < -.5 || b.right > wide + .5)) out.push(e.outerHTML.slice(0, 80)); if (e.matches('button') && e.scrollWidth > e.clientWidth + 1) out.push('clipped ' + e.outerHTML.slice(0, 80)); if (e.matches('main .actions button') && b.height && b.height < 44) out.push('too low ' + e.outerHTML.slice(0, 80)); if (e.matches('main .actions button') && b.height > 60) out.push('broken into lines ' + e.outerHTML.slice(0, 80)) }
   return out })()`
 
 const WORDS = {
@@ -124,4 +124,14 @@ for (const lang of ['zh', 'en'] as const) for (const width of [360, 390]) test(`
 
   await authorize(await s.register('A2A Companion (Codex)', CALLBACK), 'a2a a2a:session'); assert.equal(await page.locator('input[name=choice]').first().getAttribute('value'), 'session'); await look('7-consent-companion')
   assert.deepEqual(problems.filter((x) => !/favicon/.test(x)), []); await ctx.close()
+})
+
+for (const lang of ['zh', 'en'] as const) test(`360 px, ${lang}: every button of an owner on the connections page is on one line and high enough`, { skip: NO_BROWSER }, async () => {
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 740 }, locale: WORDS[lang].locale, isMobile: true, hasTouch: true }), page = await ctx.newPage()
+  await w.sql(`UPDATE orgs SET auto_suggest=true WHERE id='studio'`); await w.connect('mei', 'claude_code', { singleOrg: 'studio', autoLookup: true })
+  await page.goto(`${s.origin}/login?next=/connections`); await page.locator('button[name=person][value=mei]').click(); await page.goto(`${s.origin}/connections`)
+  const change = async (from: string, to: string) => { await page.locator(`button[value=${from}]`).first().click(); await page.locator(`button[value=${to}]`).first().waitFor() }
+  const ends = async () => { for (const d of await page.locator('details').all()) await d.evaluate((e: any) => { e.open = true }) }
+  await ends(); assert.ok(await page.locator('button[value=off]').count() && await page.locator('button[value=org_off]').count() && await page.locator('button[value=disconnect]').first().isVisible()); assert.deepEqual(await page.evaluate(OVERFLOW), [])
+  await change('off', 'on'); await change('org_off', 'org_on'); await ends(); assert.deepEqual(await page.evaluate(OVERFLOW), []); await ctx.close()
 })

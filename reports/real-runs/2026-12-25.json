@@ -1,0 +1,13 @@
+{
+  "record": "reports/real-runs/2026-12-25.md",
+  "people": 1,
+  "handover": false,
+  "content": "made_up",
+  "independent_review": false,
+  "business_receipt": null,
+  "clients": [
+    { "agent": "claude" },
+    { "agent": "claude-code", "client": "claude_code", "version": "2.1.358", "runtime": "local_cli" }
+  ],
+  "cases": { "A01": "part", "E02": "part", "I02": "part", "L01": "part" }
+}

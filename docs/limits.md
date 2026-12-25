@@ -3,8 +3,10 @@
 - Rate limits live in the memory of one process, so only one instance can run.
 - Storage use is counted about once an hour, so an organization can briefly go over its limit.
 - A malicious program on your own computer can pose as the Companion when it asks for access. The page explains what that would mean and you decide, but it cannot tell the difference.
-- After an organization is closed, the operator deletes its content by hand.
-- Restoring a backup brings back members and grants removed since then. Only the owner can enter until they have been checked.
+- The Companion on your computer is trusted as you. Whoever controls that computer or your account there can read what you may read and act as you. If they also control your signed-in browser, they can approve things in your name. If a computer is lost or infected, disconnect its clients on the connections page from another device.
+- What a colleague or their agent has already read, copied or downloaded cannot be taken back. Leaving, revoking or suspending only stops what comes after.
+- After an organization is closed, writing, exports and downloads stop at once, but nothing is deleted automatically, and members can still read. The operator deletes the content by hand after the period the owner chose, and the backups as the owner chose. Ask the operator to confirm that it was done.
+- Restoring a backup brings back members, grants and licenses that were removed, revoked or expired early since then. Everything is locked and only owners can enter until an owner has checked them and withdrawn again what should stay withdrawn. An owner removed after the backup comes back as an owner too, so the operator has to deal with that first.
 - Messages from the service to agents, and the Companion's own prompts, are in Chinese. Agents usually answer you in your language.
 
 # 已知限制
@@ -12,6 +14,8 @@
 - 请求额度记在单个进程的内存里，只能运行一个实例。
 - 存储用量约每小时统计一次，组织可能短暂超出上限。
 - 你电脑上的恶意程序可以冒充个人端请求授权。网页会说明后果并由你决定，但不能识别它。
-- 组织注销后，内容由运营方手动删除。
-- 从备份恢复后，备份之后移除的成员和撤销的授权会重新出现，所以核对完之前只有所有者能进入。
+- 你电脑上的个人端被当作你本人。谁控制了这台电脑或你在上面的账号，谁就能读到你能读的内容，并以你的身份操作；如果还控制了你已登录的浏览器，就能替你确认。电脑丢失或中毒时，请在另一台设备上打开“我的连接”页面，断开它的客户端。
+- 同事或他的智能体已经读到、复制或下载的内容无法收回。退出、撤销和停用只对之后有效。
+- 组织注销后，写入、导出和下载立即停止，但不会自动删除任何内容，成员仍可读取。所有者选定的保留期满后，由运营方手动删除内容，备份按所有者的选择处理。请要求运营方确认已删除。
+- 从备份恢复后，备份之后移除的成员、撤销的授权，以及撤销或提前结束的许可都会重新生效。核对完之前一切锁定，只有所有者能进入；所有者要把该撤的重新撤掉。备份之后才被移除的所有者也会恢复为所有者，须先由运营方处理。
 - 服务给智能体的消息和个人端自己的提示只有中文。智能体通常会用你的语言回答。
