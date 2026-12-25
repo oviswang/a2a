@@ -138,7 +138,7 @@
     "invite-own": "Bạn muốn tự mời ai đó? Chủ sở hữu tổ chức làm việc này trên trang {do} và nhận ở đó một đoạn văn bản để chuyển đi.",
     "invite-link": "Xem các bước tham gia",
     "privacy-1": "Các đoạn chat, tệp và mã nguồn hằng ngày vẫn nằm trong AI agent của chính bạn. Chúng không tự động được gửi tới A2A.FUN.",
-    "privacy-2": "Trước khi chia sẻ, bạn được xem toàn bộ nội dung. Nội dung chỉ được chuyển tới tổ chức bạn chọn sau khi bạn xác nhận. Trong tổ chức, chỉ thành viên có quyền mới xem được.",
+    "privacy-2": "Khi bạn chia sẻ, đoạn văn bản bạn chọn được gửi đến A2A.FUN trước để bạn xem lại toàn bộ. Nội dung chỉ được chuyển tới tổ chức bạn chọn sau khi bạn xác nhận; nếu không, nội dung sẽ bị xóa. Trong tổ chức, chỉ thành viên có quyền mới xem được.",
     "privacy-3": "Tính năng tự động tìm cách làm mặc định là tắt. Khi bật, tính năng này chỉ gửi những thông tin ngắn như loại công việc và ngôn ngữ, cùng với cách làm nào đã được dùng và một tên công việc ngắn. Bạn có thể tắt bất cứ lúc nào.",
     "privacy-4": "Sau khi rời tổ chức, bạn không còn xem được nội dung của tổ chức đó. Những gì bạn đã chia sẻ vẫn ở lại với tổ chức, và không thể thu hồi các bản mà người khác đã tải về.",
     "join-title": "Tham gia tổ chức qua ba bước",

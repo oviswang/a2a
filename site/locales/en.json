@@ -138,7 +138,7 @@
     "invite-own": "Do you want to invite someone yourself? Owners of an organization do that on the page {do} and get a text there to pass on.",
     "invite-link": "See the steps to join",
     "privacy-1": "Your everyday conversations, files and code stay in your own agent. They are not sent to A2A.FUN automatically.",
-    "privacy-2": "Before you share something, you see the full text. It goes to the organization you chose only after you confirm. In the organization, only members with permission can see it.",
+    "privacy-2": "When you share something, the text you chose comes to A2A.FUN first, so that you can check all of it. Your organization gets it only after you confirm; otherwise it is erased. There, only members with permission can see it.",
     "privacy-3": "Automatic lookup is off by default. When it is on, it sends only short facts such as the kind of work and the language, and which method was used with a short task name. You can switch it off at any time.",
     "privacy-4": "After you leave an organization, you can no longer see its content. What you already shared stays with the organization, and copies that others downloaded cannot be taken back.",
     "join-title": "Join an organization in three steps",

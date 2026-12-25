@@ -138,7 +138,7 @@
     "invite-own": "Quer convidar alguém? Os proprietários de uma organização fazem isso na página {do} e recebem lá um texto para repassar.",
     "invite-link": "Ver os passos para entrar",
     "privacy-1": "Suas conversas, seus arquivos e seu código do dia a dia ficam no seu próprio agente. Eles não são enviados automaticamente ao A2A.FUN.",
-    "privacy-2": "Antes de compartilhar algo, você vê o texto completo. Ele só passa para a organização que você escolheu depois que você confirma. Dentro da organização, só os membros com permissão podem ver.",
+    "privacy-2": "Quando você compartilha algo, o texto escolhido chega primeiro ao A2A.FUN para que você confira tudo. Ele só passa para a organização que você escolheu depois que você confirma; caso contrário, é apagado. Dentro da organização, só os membros com permissão podem ver.",
     "privacy-3": "A busca automática vem desativada por padrão. Quando está ativada, ela envia apenas informações curtas, como o tipo de trabalho e o idioma, e também qual método foi usado, com um nome curto da tarefa. Você pode desativá-la a qualquer momento.",
     "privacy-4": "Depois de sair de uma organização, você não pode mais ver o conteúdo dela. O que você já compartilhou continua na organização, e as cópias que outras pessoas baixaram não podem ser recolhidas.",
     "join-title": "Entre em uma organização em três passos",

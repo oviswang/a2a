@@ -271,7 +271,7 @@ test('every language leads to the page where a person invites, accepts, checks a
 
 test('the privacy policy says in both languages what is kept about a reminder, and what the pages keep', () => {
   const policy = readFileSync(join(ROOT, 'site/privacy/index.html'), 'utf8')
-  for (const said of [/when you were last told that something is waiting for you there\. This is only a time, and nobody else/, /stored only when you submit it/, /上一次提醒你有事等你处理的时间。只记一个时间，组织里的其他人看不到/, /提交以后才会保存/]) assert.match(policy, said)
+  for (const said of [/the market or environment, the purpose,/, /市场或环境、用途/, /when you were last told that something is waiting for you there\. This is only a time, and nobody else/, /stored only when you submit it/, /上一次提醒你有事等你处理的时间。只记一个时间，组织里的其他人看不到/, /提交以后才会保存/]) assert.match(policy, said)
 })
 
 test('a language that lacks a text, adds one or loses a placeholder stops the build', () => {

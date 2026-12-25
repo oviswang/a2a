@@ -138,7 +138,7 @@
     "invite-own": "Vous voulez inviter quelqu’un ? Les propriétaires d’une organisation le font sur la page {do}, qui leur donne un texte à transmettre.",
     "invite-link": "Voir les étapes pour rejoindre l’organisation",
     "privacy-1": "Au quotidien, vos conversations, vos fichiers et votre code restent dans votre propre agent. Ils ne sont pas envoyés automatiquement à A2A.FUN.",
-    "privacy-2": "Avant de partager un contenu, vous en voyez le texte intégral. Il n’est remis à l’organisation choisie qu’après votre confirmation. Dans l’organisation, seuls les membres autorisés peuvent le voir.",
+    "privacy-2": "Quand vous partagez un contenu, le texte choisi arrive d’abord chez A2A.FUN pour que vous puissiez le vérifier en entier. Il n’est remis à l’organisation choisie qu’après votre confirmation ; sinon, il est effacé. Dans l’organisation, seuls les membres autorisés peuvent le voir.",
     "privacy-3": "La recherche automatique est désactivée par défaut. Une fois activée, elle n’envoie que de brèves informations, comme le type de travail et la langue, ainsi que la méthode utilisée avec un nom de tâche court. Vous pouvez la désactiver à tout moment.",
     "privacy-4": "Quand vous quittez une organisation, vous ne pouvez plus voir son contenu. Ce que vous avez déjà partagé reste dans l’organisation, et les copies téléchargées par d’autres ne peuvent pas être récupérées.",
     "join-title": "Rejoindre une organisation en trois étapes",

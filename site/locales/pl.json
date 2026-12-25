@@ -138,7 +138,7 @@
     "invite-own": "Chcesz sam kogoś zaprosić? Właściciele organizacji robią to na stronie {do} i dostają tam tekst do przekazania.",
     "invite-link": "Zobacz, jak dołączyć",
     "privacy-1": "Twoje codzienne rozmowy, pliki i kod zostają w twoim agencie. Nie są automatycznie wysyłane do A2A.FUN.",
-    "privacy-2": "Zanim coś udostępnisz, zobaczysz pełną treść. Dopiero gdy ją potwierdzisz, trafi do wybranej przez ciebie organizacji. W organizacji zobaczą ją tylko członkowie z odpowiednimi uprawnieniami.",
+    "privacy-2": "Gdy coś udostępniasz, wybrany tekst trafia najpierw do A2A.FUN, żeby można było sprawdzić całość. Dopiero gdy go potwierdzisz, dostanie go wybrana przez ciebie organizacja. Bez potwierdzenia zostanie usunięty. W organizacji zobaczą go tylko członkowie z odpowiednimi uprawnieniami.",
     "privacy-3": "Automatyczne wyszukiwanie jest domyślnie wyłączone. Gdy je włączysz, wysyła tylko krótkie informacje, takie jak rodzaj pracy i język, oraz to, której metody użyto, z krótką nazwą zadania. Możesz je wyłączyć w każdej chwili.",
     "privacy-4": "Po odejściu z organizacji nie zobaczysz już jej treści. Udostępnione wcześniej treści zostają w organizacji, a kopii pobranych przez inne osoby nie da się wycofać.",
     "join-title": "Dołącz do organizacji w trzech krokach",

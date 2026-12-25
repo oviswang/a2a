@@ -138,7 +138,7 @@
     "invite-own": "Siz de birini davet etmek ister misiniz? Kurum sahipleri bunu {do} sayfasında yapar ve orada iletilecek bir metin alır.",
     "invite-link": "Katılma adımlarını görün",
     "privacy-1": "Günlük sohbetleriniz, dosyalarınız ve kodunuz kendi ajanınızda kalır. A2A.FUN’a otomatik olarak gönderilmez.",
-    "privacy-2": "Bir şey paylaşmadan önce metnin tamamını görürsünüz. İçerik, seçtiğiniz kuruma ancak siz onayladıktan sonra ulaşır. Kurum içinde onu yalnızca yetkisi olan üyeler görebilir.",
+    "privacy-2": "Bir şey paylaştığınızda, seçtiğiniz metin tamamını kontrol edebilmeniz için önce A2A.FUN’a gelir. Seçtiğiniz kuruma ancak siz onayladıktan sonra ulaşır, onaylamazsanız silinir. Kurum içinde onu yalnızca yetkisi olan üyeler görebilir.",
     "privacy-3": "Otomatik yöntem araması başlangıçta kapalıdır. Açıldığında yalnızca işin türü ve dil gibi kısa bilgileri, bir de hangi yöntemin kullanıldığını kısa bir görev adıyla birlikte gönderir. İstediğiniz zaman kapatabilirsiniz.",
     "privacy-4": "Bir kurumdan ayrıldıktan sonra o kurumun içeriğini artık göremezsiniz. Daha önce paylaştıklarınız kurumda kalır. Başkalarının indirdiği kopyalar da geri alınamaz.",
     "join-title": "Üç adımda bir kuruma katılın",
