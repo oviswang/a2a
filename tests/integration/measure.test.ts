@@ -32,7 +32,7 @@ async function workflow(t: Awaited<ReturnType<typeof studio>>, more: object = {}
   const { ref } = await accept(t.mei, (await submit(t.lin, share('workflow', { ...structuredClone(FLOW), applicability, ...more }))).submission_id)
   await markVerified(t.w, ref); return ref
 }
-test('[D03][P17] a colleague who takes over sees who confirmed which step, when and on what basis, and continues from there', async () => {
+test('[D03] a colleague who takes over sees who confirmed which step, when and on what basis, and continues from there', async () => {
   const t = await studio(), { w, zhou } = t, ref = await workflow(t)
   const u = await use(zhou, { ref: `asset:${ref}` }) as any
   assert.deepEqual(u.checks_to_record.map((c: any) => [c.workflow, c.check, c.by]), [[ref, 'master', '剪辑师'], [ref, 'deliver', '交付负责人']], 'registering is not refused, but says what is still to be recorded')
@@ -113,7 +113,7 @@ test('recorded checks leave with the workflow in an export, without the use, and
 })
 
 /* ---------- business figures ---------- */
-test('[D08][P34] viewer figures are kept per channel and exposure, apart from cost, and unknown stays unknown', async () => {
+test('[D08] viewer figures are kept per channel and exposure, apart from cost, and unknown stays unknown', async () => {
   const { w, mei, zhou } = await studio(), one = (more: object = {}) => ({ metric: 'completion@1', channel: '短视频', exposure: '推荐', numerator: 420, denominator: 1000, source: 'channel-report', ...more })
   const send = (observations: object[], more: object = {}) => mei.call('record_outcome', { ...BATCH, observations, ...more })
   await rejects(send([one({ numerator: 1001 })]), 'INVALID'); await rejects(send([one(), one({ numerator: 1 })]), 'INVALID'); await rejects(zhou.call('record_outcome', { ...BATCH, observations: [one()] }), 'FORBIDDEN')
@@ -147,7 +147,7 @@ test('[D08] correcting a batch lists the outcome assets that quote it, and what 
   assert.equal((await listed()).length, 1, 'rebuilding the list does not forget it')
 })
 
-test('[P13][P19] piece costs from an approved source are summed per batch, apart from the ledger total; no currency or two currencies stop an import', async () => {
+test('piece costs from an approved source are summed per batch, apart from the ledger total; no currency or two currencies stop an import', async () => {
   const { w, mei } = await studio(), extra = [...FIELDS, 'cost_minor', 'currency']
   await rejects(connect(w, mei, { fields: [...FIELDS, 'cost_minor'] }), 'INVALID'); await rejects(connect(w, mei, { fields: [...FIELDS, 'currency'] }), 'INVALID')
   const plain = await connect(w, mei, { source: 'plain', projects: { other: 'other-in-house' } }), c = await connect(w, mei, { fields: extra })
@@ -171,7 +171,7 @@ test('[P13][P19] piece costs from an approved source are summed per batch, apart
   assert.equal((await totals(mei)).batches[0].receipt_cost.known_minor, 12_000_001_000, 'a corrected receipt replaces the amount')
 })
 
-test('[P37] the first-pass share counts each listed piece once, only when its first revision was never sent back', async () => {
+test('the first-pass share counts each listed piece once, only when its first revision was never sent back', async () => {
   const { w, mei } = await studio(), c = await connect(w, mei)
   let n = 0
   const say = (delivery_id: string, status: string, revision = 1, source_revision = 1) => deliver(w, c, { event_id: `f-${++n}`, delivery_id, status, revision, source_revision })
@@ -189,7 +189,7 @@ test('[P37] the first-pass share counts each listed piece once, only when its fi
 })
 
 /* ---------- trials ---------- */
-test('[P18] a trial use counts as reuse once that same version is approved, and its month is still published', async () => {
+test('a trial use counts as reuse once that same version is approved, and its month is still published', async () => {
   const { w, mei, zhou, ren } = await studio(), c = await connect(w, mei)
   await w.sql(`UPDATE asset_versions SET status='candidate', verified_at=NULL WHERE org_id='studio' AND asset_id='skill' AND revision=1`)
   await w.sql(`INSERT INTO grants(org_id,grant_id,asset_id,revision,user_id,actions,purpose,created_by) VALUES ('studio','g1','skill',1,'user_zhou','{read,review}','review','user_mei')`)
@@ -209,7 +209,7 @@ test('[P18] a trial use counts as reuse once that same version is approved, and 
   assert.deepEqual(await w.sql(`SELECT asset_id, revision, to_char(window_start,'YYYY-MM') AS month, distinct_reusers FROM contribution_snapshots`), [{ asset_id: 'skill', revision: 1, month: '2027-01', distinct_reusers: 1 }], 'counted in the month the last piece of proof arrived')
 })
 
-test('[P36] nobody judges the same sample twice in one trial; another reviewer can', async () => {
+test('nobody judges the same sample twice in one trial; another reviewer can', async () => {
   const { w, mei, ren } = await studio()
   await mei.call('register_experiment', await workTrial(mei))
   await register(mei, 'a', { arm: 'W1', sample_alias: '样本甲' }); const second = await register(mei, 'b', { arm: 'W2', user: 'kim', sample_alias: '样本甲', task_class: 'other' })
@@ -221,7 +221,7 @@ test('[P36] nobody judges the same sample twice in one trial; another reviewer c
   assert.equal((await arm(mei, 'W2')).delivery.passed, 2)
 })
 
-test('[P20][P36][P38] strata, blind verdicts, refusals and the environments really used are shown per group, and gaps stay unknown', async () => {
+test('strata, blind verdicts, refusals and the environments really used are shown per group, and gaps stay unknown', async () => {
   const { w, mei, zhou, kim } = await studio()
   await mei.call('register_experiment', { ...EXPERIMENT, arms: ['agent', 'other'] })
   const full = await register(mei, '1', { strata: { experience: '新人', language: 'zh', market: 'demo', difficulty: '中', channel: '短视频' } })
@@ -248,7 +248,7 @@ test('[P20][P36][P38] strata, blind verdicts, refusals and the environments real
   assert.equal(m.baseline.uncertainty.units, 1)
 })
 
-test('[P37] intervals come from independent works, not from tasks, and an empty group has none', async () => {
+test('intervals come from independent works, not from tasks, and an empty group has none', async () => {
   for (const [rate, units, low, high] of [[0.5, 4, 0.15, 0.85], [0, 10, 0, 0.2775], [1, 10, 0.7225, 1]] as const) { const i = shareInterval(rate, units)!; near(i.low, low); near(i.high, high) }
   assert.deepEqual([shareInterval(null, 5), shareInterval(0.5, 0)], [null, null])
   const { w, mei, ren } = await studio()
@@ -261,7 +261,7 @@ test('[P37] intervals come from independent works, not from tasks, and an empty 
   assert.deepEqual((await arm(mei, 'empty')).uncertainty, { delivery: null, reuse: null, proven_reuse: null, business_receipts: null })
 })
 
-test('[P37] known problems that came back are divided by the tasks that could meet them, and effort by every assigned task', async () => {
+test('known problems that came back are divided by the tasks that could meet them, and effort by every assigned task', async () => {
   const { w, mei } = await studio(), risk = { risk_types: ['overlap', 'frame_rate'] }
   await mei.call('register_experiment', EXPERIMENT)
   for (const id of ['1', '2']) await register(mei, id, risk)
@@ -277,7 +277,7 @@ test('[P37] known problems that came back are divided by the tasks that could me
   assert.deepEqual([a.effort.confirmation_minutes, a.effort.evaluation_minutes, a.effort.maintenance_minutes, a.effort.rework_minutes], [{ known: 3, unknown_tasks: 3 }, { known: 4, unknown_tasks: 3 }, { known: 5, unknown_tasks: 3 }, { known: 25, unknown_tasks: 0 }], 'listed apart, not added in')
 })
 
-test('[P37] handoff: median time to the first independent pass beside what did not succeed, timed out, and the cut-off', async () => {
+test('handoff: median time to the first independent pass beside what did not succeed, timed out, and the cut-off', async () => {
   const { w, mei } = await studio(), KINDS = ['knowledge', 'skill', 'judgment'], read = async (s: Session) => (await s.call('learning_metrics', { experiment_id: 'exp' }))
   await mei.call('register_experiment', { ...EXPERIMENT, purpose: 'handoff' })
   for (const id of KINDS) await register(mei, id, { method: `asset:${id}@1` })
@@ -292,7 +292,7 @@ test('[P37] handoff: median time to the first independent pass beside what did n
   assert.deepEqual([(await read(late)).time_to_first_pass].map((x: any) => [x.passed, x.passed_at_unknown_time, x.median_hours, x.median_text]), [[2, 1, null, '未知']])
 })
 
-test('[N5] reporting a use never enters a trial\'s reuse rate by itself, and says so', async () => {
+test('reporting a use never enters a trial\'s reuse rate by itself, and says so', async () => {
   const { w, mei, zhou } = await studio(), c = await connect(w, mei)
   await mei.call('register_experiment', EXPERIMENT); await register(mei, '1')
   const u = await use(zhou, { delivery: delivery('d-9') }) as any; await deliver(w, c, { event_id: 'n5', delivery_id: 'd-9' })

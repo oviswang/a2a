@@ -91,7 +91,7 @@ test('[D06] a changed version is accepted only once the failures it was made for
   assert.deepEqual((await decide(mei, { to_revision: 3 })).revision, 3)
 })
 
-test('[D06][P29] a critical counterexample quarantines a recommended method until that very sample passes in that environment', async () => {
+test('[D06] a critical counterexample quarantines a recommended method until that very sample passes in that environment', async () => {
   const { w, mei, lin, kim, ana, zhou } = await studio()
   for (const env_id of ['env-a', 'env-b']) { await review(kim, { env_id }); await decide(mei, { env_id }) }
   const mild = await failure(lin, mei, ana, 'normal'), bad = await failure(lin, mei, ana, 'critical')
@@ -123,7 +123,7 @@ test('a critical counterexample that a keeper may not see still stops the versio
   assert.deepEqual(codes(e), ['critical_counterexample']); assert.doesNotMatch(JSON.stringify([e.message, e.details, (await kim.call('record_review', opinion())).preview, await look(ana, { revision: 2 })]), /private-case|SECRET/)
 })
 
-test('[P30] a case that must pass needs two independent reviewers; what was accepted before stays recommended', async () => {
+test('a case that must pass needs two independent reviewers; what was accepted before stays recommended', async () => {
   const { w, mei, kim, ana, bo, lin, zhou } = await studio(), key = { cases: [{ id: 'c1', result: 'pass', must_pass: true }] }
   await review(kim, key); await review(kim, { ...key, sample_digest: 'other' }); await review(mei, key)
   assert.deepEqual(await refused(mei, 'set_default', change()), ['needs_second_reviewer'], 'the same person twice, or an author, is not a second reviewer')
@@ -137,7 +137,7 @@ test('[P30] a case that must pass needs two independent reviewers; what was acce
   await review(bo, onAsset(ref)); await mei.confirmed('approve_version', { ref, reason: '通过' })
 })
 
-test('[P30] a leaked sample voids every opinion on it, for good, and is refused afterwards; vetoes stay', async () => {
+test('a leaked sample voids every opinion on it, for good, and is refused afterwards; vetoes stay', async () => {
   const { w, mei, kim, ana, bo, lin, zhou } = await studio()
   const ref = await add(lin, mei, share('skill', { title: '另一项检查' }))
   await review(ana, onAsset(ref)); await mei.confirmed('approve_version', { ref, reason: '通过' })
@@ -164,7 +164,7 @@ test('[P30] a leaked sample voids every opinion on it, for good, and is refused 
   assert.deepEqual(await w.env.db.tx({ user: 'user_lin', org: 'guild' }, (tx) => tx.rows('SELECT * FROM leaked_samples')), [])
 })
 
-test('[P33] whoever settles a disagreement sees each side\'s criteria and the cases they judged differently', async () => {
+test('whoever settles a disagreement sees each side\'s criteria and the cases they judged differently', async () => {
   const { mei, lin, kim, ana, bo } = await studio()
   const other = await add(lin, mei, share('judgment', { title: '另一条标准' })); await approve(mei, ana, other)
   await review(kim, { cases: [{ id: 'same', result: 'pass' }, { id: 'touching', result: 'pass', expected: false, observed: false }] })
@@ -201,7 +201,7 @@ test('[D10] a learning record shows how its problem stands now', async () => {
   assert.equal((await mei.call('get_version', { ref: other })).issue.status, 'open'); assert.equal(await issue(other), null, 'a problem of something hidden is not told')
 })
 
-test('[M1] every kind can get a date for its next review; when it has come, only a new review moves it on', async () => {
+test('every kind can get a date for its next review; when it has come, only a new review moves it on', async () => {
   const { w, s, mei, ana, lin } = await studio()
   const ref = await add(lin, mei, share('skill', { title: '另一项检查' })), ask = { ref, reason: '复验通过' }
   await review(ana, onAsset(ref))
@@ -230,7 +230,7 @@ test('[M1] every kind can get a date for its next review; when it has come, only
   assert.deepEqual((await w.sql(`SELECT asset_id||'@'||revision AS ref, previous_at, cardinality(reviews) AS n FROM revalidations ORDER BY id`)).map((r) => [r.ref, r.previous_at?.toISOString() ?? null, r.n]), [['knowledge@1', null, 0], ['knowledge@1', JULY, 0], [ref, JUNE, 1]])
 })
 
-test('[M1] a decision keeps its own review date until a keeper sets another', async () => {
+test('a decision keeps its own review date until a keeper sets another', async () => {
   const { w, s, mei, lin, ana } = await studio()
   const ref = await add(lin, mei, share('decision'))      // its own date is 1 March
   await review(ana, onAsset(ref)); await mei.confirmed('approve_version', { ref, reason: '通过', revalidate_at: JUNE })
@@ -239,7 +239,7 @@ test('[M1] a decision keeps its own review date until a keeper sets another', as
   assert.deepEqual([item.ref, item.kind, item.due[0].since.toISOString(), item.decision.choice], [ref, 'decision', JUNE, '保留人工终审'])
 })
 
-test('[M1] a recommendation has its own date in each environment, and is renewed only by a new review there', async () => {
+test('a recommendation has its own date in each environment, and is renewed only by a new review there', async () => {
   const { w, s, mei, kim } = await studio()
   for (const [env_id, revalidate_at] of [['env-a', JUNE], ['env-b', undefined]]) { await review(kim, { env_id }); await decide(mei, { env_id, revalidate_at }) }
   await rejects(mei.call('set_default', change({ action: 'suspend', to_revision: undefined, expected_generation: 1, revalidate_at: JULY })), 'INVALID')
@@ -258,7 +258,7 @@ test('[M1] a recommendation has its own date in each environment, and is renewed
   assert.deepEqual([(await look(zhou)).recommendation.recommended, (await zhou.call('list_due_reviews')).items], [true, []])
 })
 
-test('[P11][P21] an author reads what was said about their version and what became of it, never by whom', async () => {
+test('an author reads what was said about their version and what became of it, never by whom', async () => {
   const { w, mei, ana, bo, lin, kim, zhou } = await studio()
   const mine = async (ref: string) => (await lin.call('get_my_contributions')).versions.find((v: any) => v.ref === ref)
   const ref = await add(lin, mei, share('skill', { title: '另一项检查' }))
@@ -294,7 +294,7 @@ test('[D04] whoever still has to judge a version is not told who wrote the parts
   assert((await look(zhou)).method.every((m: any) => m.author !== null), 'what is approved keeps its author')
 })
 
-test('[N4] the reviewer a submitter named can review the accepted version at once, as long as they stayed', async () => {
+test('the reviewer a submitter named can review the accepted version at once, as long as they stayed', async () => {
   const { w, s, mei, lin, kim, zhou } = await studio()
   const send = async (reviewer_id: string) => (await submit(lin, share('skill', { title: `给 ${reviewer_id}`, reviewer_id }))).submission_id
   const { ref } = await accept(mei, await send('user_kim'))

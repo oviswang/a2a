@@ -435,7 +435,7 @@ test('quarantine works at once, only in its environment, even while writes are p
   await assert.rejects(w.env.db.tx({ user: 'user_mei', org: 'studio' }, (tx) => tx.run(`UPDATE adaptation_decisions SET disposition='keep'`)), /permission denied/)
 })
 
-test('[P30] a run without a result says why, counted by reason; a run with a result cannot', async () => {
+test('a run without a result says why, counted by reason; a run with a result cannot', async () => {
   const e = await environment({ model: 'why-none' }), plan = await register([e]), none = { passed: null, quality: null }
   const { run_id } = await mei.call('reserve_eval_run', slot(plan, e, 't1', 'M2'))
   await rejects(mei.call('record_eval_run', report(run_id, e, 't1', { no_result_reason: 'timeout' })), 'INVALID')
@@ -449,7 +449,7 @@ test('[P30] a run without a result says why, counted by reason; a run with a res
   await assert.rejects(w.sql(`UPDATE eval_runs SET no_result_reason='timeout' WHERE passed`), /check/)
 })
 
-test('[P37] inheritance: the capabilities that hold in a new environment over all that were listed, untested ones included', async () => {
+test('inheritance: the capabilities that hold in a new environment over all that were listed, untested ones included', async () => {
   const e = await environment({ model: 'inherit' }), elsewhere = await environment({ model: 'inherit-other' }), blank = 'capability:subtitle-check@2'
   const trial = { experiment_id: 'inherit', purpose: 'inheritance', arms: ['target'], rule_version: 'rules@1', observe_from: '2026-12-24T00:00:00Z', observe_until: '2099-01-01T00:00:00Z', synthetic: true, plan: {}, targets: { env_id: e.env_id, capabilities: [`capability:${CAP}`, blank] } }
   const { targets, ...bare } = trial
