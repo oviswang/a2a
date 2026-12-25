@@ -32,6 +32,7 @@ export const PER_PERSON_A_MINUTE = 2
 const PLANS = { 'basic-256mb': { cpu: 0.1, mb: 256, buffers: '64MB' }, 'basic-1gb': { cpu: 0.5, mb: 1024, buffers: '256MB' } }
 const SERVICE = { cpu: 0.5, mb: 512 }
 const SIZES: Size[] = [{ org: 'large', people: 40, capabilities: 60, assets: 1020, revisions: 5, receipts: 2000 }, ...['s1', 's2', 's3', 's4'].map((org) => ({ org, people: 10, capabilities: 12, assets: 102, revisions: 5, receipts: 100 }))]
+const named = (k: string) => k.replace('tools/list', '列出工具')
 const READS = ['tools/list', 'search', 'suggest', 'read'] as const
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -185,7 +186,7 @@ const table = (steps: Step[]) => {
   const all = [...MIX.map(([k]) => k), 'export'], cell = (s: Step, k: string) => { const t = times(s.seen, [k]); return t.length ? `${ms(percentile(t, 0.5))} / ${ms(percentile(t, 0.95))} / ${ms(percentile(t, 0.99))} (${t.length})` : '–' }, pc = (n: number) => Number.isNaN(n) ? '–' : `${Math.round(n * 100)}%`
   const row = (name: string, f: (s: Step) => string) => `| ${name} | ${steps.map(f).join(' | ')} |`
   const errors = (s: Step) => { const e = s.seen.filter((x) => x.error); return e.length ? `${(e.length / s.seen.length * 100).toFixed(1)}%（${[...new Set(e.map((x) => `${x.kind} ${x.error}`))].slice(0, 3).join('；')}）` : '0' }
-  return [`| | ${steps.map((s) => s.name).join(' | ')} |`, `|---|${steps.map(() => '---|').join('')}`, row('每秒完成', (s) => (s.seen.length / s.seconds).toFixed(1)), ...all.map((k) => row(k === 'export' ? 'export，到可以下载，毫秒' : `${k}，毫秒`, (s) => cell(s, k))), row('失败', errors), row('后台任务最多排队 / 最久等待', (s) => `${s.queued} / ${s.age.toFixed(1)} 秒`),
+  return [`| | ${steps.map((s) => s.name).join(' | ')} |`, `|---|${steps.map(() => '---|').join('')}`, row('每秒完成', (s) => (s.seen.length / s.seconds).toFixed(1)), ...all.map((k) => row(k === 'export' ? 'export，到可以下载，毫秒' : `${named(k)}，毫秒`, (s) => cell(s, k))), row('失败', errors), row('后台任务最多排队 / 最久等待', (s) => `${s.queued} / ${s.age.toFixed(1)} 秒`),
     row('服务 / 数据库内存，MB', (s) => `${s.mb.toFixed(0)} / ${s.dbMb.toFixed(0)}`), row('数据库连接', (s) => String(s.connections)), row('服务 / 数据库被限速的时段', (s) => s.throttled.map(pc).join(' / ')), row('因内存不足被系统终止的进程', (s) => String(s.killed)), row('达标', (s) => holds(s.seen) ? '是' : '否')].join('\n')
 }
 
@@ -208,7 +209,7 @@ async function main(args: string[]): Promise<void> {
 
     const large = rig.clients.filter((c) => c.org === 'large'), cold: string[] = []
     await rig.restart(); for (const c of [...rig.clients, ...rig.owners]) c.person = rig.person()
-    for (const k of READS) { const first: Seen[] = [], then: Seen[] = []; await rig.timed(k, large[0]!, roll, first); const from = Date.now(); for (let i = 0; i < 3 || (i < 20 && Date.now() - from < 45_000); i++) await rig.timed(k, large[i % large.length]!, roll, then); if ([...first, ...then].some((x) => x.error)) throw new Error(`${k}: ${[...first, ...then].find((x) => x.error)!.error}`); const t = times(then, [k]); cold.push(`| ${k} | ${ms(first[0]!.ms)} | ${ms(percentile(t, 0.5))} | ${ms(percentile(t, 0.95))} | ${t.length} |`) }
+    for (const k of READS) { const first: Seen[] = [], then: Seen[] = []; await rig.timed(k, large[0]!, roll, first); const from = Date.now(); for (let i = 0; i < 3 || (i < 20 && Date.now() - from < 45_000); i++) await rig.timed(k, large[i % large.length]!, roll, then); if ([...first, ...then].some((x) => x.error)) throw new Error(`${k}: ${[...first, ...then].find((x) => x.error)!.error}`); const t = times(then, [k]); cold.push(`| ${named(k)} | ${ms(first[0]!.ms)} | ${ms(percentile(t, 0.5))} | ${ms(percentile(t, 0.95))} | ${t.length} |`) }
     say(`重启后第一次与随后最多 20 次（最大的组织，一次一个请求，毫秒）：\n\n| | 第一次 | 随后 P50 | P95 | 次数 |\n|---|---|---|---|---|\n${cold.join('\n')}\n`)
 
     const done: Step[] = []
