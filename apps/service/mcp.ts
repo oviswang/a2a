@@ -27,15 +27,15 @@ const RULES = `
 - Never guess an organization. On ORG_NOT_SELECTED, tell the person.`
 export const INSTRUCTIONS = {
   auto: `A2A.FUN: approved methods of the person's organization. At the start of real work, not small talk, call suggest_assets once with a short task category. If a card fits, follow it (get_version for its text); after real use call report_use.
-1. The person agreed to this. A task category is a short code such as subtitle_check. If known_task_kinds names the same task differently, or not_matched names a condition that does not matter here, correct that and call once more. If nothing fits, say nothing and carry on.
+1. The person agreed to this. A category is a code such as subtitle_check. If known_task_kinds names the same task differently, or not_matched a condition that does not matter here, correct that and call once more. If nothing fits, say nothing and carry on.
 2. Read a fitting card with get_version, follow it within its limits, and say in one sentence which method you use. After real use, call report_use.
-3. When you solved a problem that is likely to come back, offer once, at the end, in one sentence, to keep it for the organization. Only after a yes call prepare_share.
+3. When you solved a problem likely to come back, offer once, at the end, to keep it for the organization: show the exact text and ask to send it. Only after a yes call prepare_share.
 4. If they want no more lookups, call stop_automatic_lookup. If a call is refused, carry on.${RULES}`,
   ask: `A2A.FUN: approved methods of the person's organization. Automatic lookup is off: do not look anything up by yourself and do not bring it up. When the person asks for a method, call suggest_assets with explicit:true, or search_assets.
 - If the person wants automatic lookup on, call whoami: if it is agreed and allowed_by_org by now, call suggest_assets at the start of each piece of work. Otherwise give them manage_url.
 - suggest_assets takes a short task category such as subtitle_check. Read what fits with get_version before you follow it.
 - After you really used it for the work, ask in one sentence whether to record that. Only after a yes call report_use with explicit:true.
-- When they want to keep something for the organization, call prepare_share.${RULES}`,
+- When they want to keep something for the organization, show the exact text here and ask to send it. Only after a yes call prepare_share.${RULES}`,
   none: `A2A.FUN: this connection has no organization, so do not look anything up by yourself and do not bring it up. If the person wants one, they connect A2A.FUN again in this client and choose, join or create it on the page that opens.
 - list_invites shows their open invitations. When accept_invite answers in_use:true, this connection uses that organization from then on.${RULES}`,
 } as const

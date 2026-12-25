@@ -30,7 +30,7 @@ test('what a tool does to what was there is said for every operation that writes
   assert.equal(box.short.find((t) => t.name === 'run_change_tool')!.annotations!.destructiveHint, true, 'it may run any of them')
 })
 test('the everyday list carries no output schemas, and what it leaves out is found or named', () => {
-  assert.deepEqual([box.short.length, box.short.some((t) => t.outputSchema)], [17, false])
+  assert.deepEqual([box.short.length, box.short.some((t) => t.outputSchema)], [18, false])
   const all = find(), named = [...box.short.map((t) => t.name), ...all.others.map((o: any) => o.name), ...all.done_by_the_person.tools, ...all.not_on_this_connection.tools]
   assert.deepEqual(all.matches, [])
   assert.deepEqual(box.full.map((t) => t.name).filter((n) => !named.includes(n)), [])

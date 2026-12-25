@@ -31,7 +31,7 @@ const preview: Schema = describe(obj({ ...confirmation['properties'] as Record<s
 const HOLDS = { task_kinds: ['subtitle_check'], languages: ['zh'], markets: ['CN'] }, SKILL = { inputs: '字幕文件', steps: '逐条核对起止时间', outputs: '问题列表' }
 const SHOWN = { title: '字幕时间检查', payload: SKILL, applicability: HOLDS, audience: 'org', license_id: 'org-internal' }, DETAILS = { goal: '找出时间重叠的字幕', template_rev: 'skill-1', input_schema: { type: 'object' }, output_schema: { type: 'object' } }
 const previewData = {
-  ...confirmationExample, target_org_id: 'org_demo', asset_id: 'skill', base_revision: 1, ready_for_review: true, superseded_confirmations: 0, next: '请本人打开 confirm_url，核对全部内容并确认。确认后再调用 commit_share。',
+  ...confirmationExample, target_org_id: 'org_demo', asset_id: 'skill', base_revision: 1, ready_for_review: true, superseded_confirmations: 0, next: '请本人打开 confirm_url，核对全部内容并确认。确认后再调用 commit_share。本人看完不想提交，就调用 cancel_share，内容会立即清除。',
   preview: { purpose: 'share', kind: 'skill', ...SHOWN, details: DETAILS, export_allowed: false, target_org: '示例工作室', base_ref: 'skill@1', diff: [{ field: 'payload.steps', before: '抽查', after: SKILL.steps }],
     license: { license_id: 'org-internal', label: '仅限组织内部使用', purposes: ['internal_production'], valid_until: null }, readers: 'org', reviewer: null, visible_during_review: '你和维护人', source_ref: null, not_ready: [], flags: [], hints: ['basis_missing'], duplicate_of: null, similar: [], contradicts: [] },
 }

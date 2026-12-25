@@ -315,12 +315,18 @@ test('cancelling erases the material everywhere and the intent cannot be used', 
   const input = share('skill', { payload: { ...complete.skill.payload, steps: '橘色灯塔步骤' } })
   const p = await lin.call('prepare_share', input, { idempotencyKey: key })
   assert.deepEqual(await traces(w, '橘色灯塔'), ['confirmations'])
+  assert.match(p.next, /再调用 commit_share。本人看完不想提交，就调用 cancel_share，内容会立即清除。$/, 'the way back stands beside the way on')
   await lin.approve(p.intent_id)
   assert.equal((await lin.call('cancel_share', { intent_id: p.intent_id })).material_erased, true)
   assert.deepEqual(await traces(w, '橘色灯塔'), [])
   assert.equal((await lin.call('prepare_share', input, { idempotencyKey: key })).preview, null)
   await rejects(lin.call('commit_share', { intent_id: p.intent_id }), 'CONFIRMATION_REQUIRED')
   await rejects((await w.session('zhou', 'codex', 'studio')).call('cancel_share', { intent_id: p.intent_id }), 'NOT_FOUND')
+  // Any preview of a text to be kept is taken back the same way, a question's as well; the confirmation of something else is not.
+  for (const [action, erased] of [['leave_question', true], ['create_org', false]] as const) {
+    const q = await lin.call('prepare_share', input); await w.sql('UPDATE confirmations SET action=$2 WHERE id=$1', [q.intent_id, action])
+    if (erased) { assert.equal((await lin.call('cancel_share', { intent_id: q.intent_id })).material_erased, true); assert.deepEqual(await traces(w, '橘色灯塔'), []) } else await rejects(lin.call('cancel_share', { intent_id: q.intent_id }), 'NOT_FOUND')
+  }
 })
 
 test('propose_change needs every readable known failure, keeps the baseline, and records what the change is for', async () => {

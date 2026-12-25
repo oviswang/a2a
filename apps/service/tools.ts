@@ -39,7 +39,7 @@ export function toolFor(op: Op): Tool {
   }
 }
 
-export const EVERYDAY = ['suggest_assets', 'search_assets', 'get_version', 'get_capability', 'report_use', 'check_workflow', 'record_checkpoint', 'give_feedback', 'prepare_share', 'commit_share',
+export const EVERYDAY = ['suggest_assets', 'search_assets', 'get_version', 'get_capability', 'report_use', 'check_workflow', 'record_checkpoint', 'give_feedback', 'prepare_share', 'commit_share', 'cancel_share',
   'list_submissions', 'whoami', 'list_invites', 'stop_automatic_lookup'] as const
 /** Loaded at once by clients that otherwise show the model only names. Only where the agent is meant to look things up by itself. */
 const AT_ONCE: ReadonlySet<string> = new Set(['suggest_assets', 'get_version', 'report_use'])

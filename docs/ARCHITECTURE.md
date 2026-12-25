@@ -82,7 +82,7 @@ the person's own pages (/do) ───────────── browser ses
     most 245. Others pass on nothing, so the tool descriptions say the same on their own, in at most 1,000 characters each.
 16. **Which tools a client is shown depends on the kind of client, never on a role or an organization** (`apps/service/tools.ts`),
     because clients keep the list. A Companion, known by its registered name or by `session` mode, gets every operation. All
-    others get 14 everyday ones without output schemas, and `find_tools`, `run_read_tool` and `run_change_tool` for the rest:
+    others get 15 everyday ones without output schemas, and `find_tools`, `run_read_tool` and `run_change_tool` for the rest:
     many clients send the whole list to the model with every message. The helpers use the same pipeline, but without the session
     handle, so nothing sensitive runs through them; `discover_candidates` and the choice of an organization do not either. Every
     operation still answers to its own name. A new one needs an English title, in `words.ts` or, if it only reads, in `tool-titles.ts`.

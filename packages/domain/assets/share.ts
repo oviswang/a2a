@@ -17,6 +17,8 @@ import { plain } from '../lookup.ts'
 import { FREE_CHOICE, OWN_WORK } from './proposals.ts'
 
 const ACTION = 'commit_share'
+/** Previews of a text to be kept: cancel_share takes back any of them. A question to the organization joins with an operation of its own. */
+const PREVIEWS = [ACTION, 'leave_question']
 export const KIND = { enum: [...KINDS] }
 const HINTS: [Kind, RegExp][] = [
   ['failure', /复现|误报|漏报|报错|失败|出错|bug|expected|observed/i], ['decision', /决定|选择了|放弃|备选|方案|取舍|decision|alternative/i], ['judgment', /标准|评审|判断|合格|审美|rubric|criteria/i],
@@ -148,7 +150,7 @@ async function newName(ctx: Ctx, { task_kinds: given = [] }: Applicability, befo
   return names.length && !taken ? { task_kinds_in_use: names } : {}
 }
 /** What the agent and the person do with a preview. */
-const toConfirm = async <T extends { ready_for_review: boolean; before: string[]; preview: Obj }>(ctx: Ctx, { before, ...p }: T) => { const name = await newName(ctx, p.preview['applicability'], before); return { ...p, ...name, next: `${name.task_kinds_in_use ? '先看 task_kinds_in_use：如果其中一个就是同一类工作，请改用它重新预览，再把地址交给本人。' : ''}${p.preview['applicability'].task_kinds?.some((k: string) => k !== '*' && !CODE.test(k.toLowerCase())) ? '请先把任务类型改成短代码，否则同事的智能体找不到。' : ''}${p.ready_for_review ? '' : '先问清 not_ready 里缺少的内容，补齐后重新预览。否则维护人不能接受。'}请本人打开 confirm_url，核对全部内容并确认。确认后再调用 commit_share。` } }
+const toConfirm = async <T extends { ready_for_review: boolean; before: string[]; preview: Obj }>(ctx: Ctx, { before, ...p }: T) => { const name = await newName(ctx, p.preview['applicability'], before); return { ...p, ...name, next: `${name.task_kinds_in_use ? '先看 task_kinds_in_use：如果其中一个就是同一类工作，请改用它重新预览，再把地址交给本人。' : ''}${p.preview['applicability'].task_kinds?.some((k: string) => k !== '*' && !CODE.test(k.toLowerCase())) ? '请先把任务类型改成短代码，否则同事的智能体找不到。' : ''}${p.ready_for_review ? '' : '先问清 not_ready 里缺少的内容，补齐后重新预览。否则维护人不能接受。'}请本人打开 confirm_url，核对全部内容并确认。确认后再调用 commit_share。本人看完不想提交，就调用 cancel_share，内容会立即清除。` } }
 /** Problems of the version being changed that nobody has closed. A hint only: a change need not answer all of them. */
 const openIssues = async (ctx: Ctx, base: Version): Promise<Obj[]> => ctx.tx.rows(`SELECT issue_id, issue_type, severity, occurrences FROM issues WHERE org_id=app_org() AND target_type='asset' AND target_id=$1 AND target_rev=$2 AND status<>'closed'
   ORDER BY severity='critical' DESC, occurrences DESC, issue_id LIMIT 20`, [base['asset_id'], base['revision']])
@@ -173,7 +175,7 @@ const SHARED = {
 interface Prepare { skill_md?: string; kind?: Kind; asset_id?: string; title?: string; payload?: Obj; details?: Obj; applicability?: Applicability; audience?: Audience; reader_ids?: string[]; license_id?: string; export_allowed?: boolean; base_revision?: number; source_ref?: string; reviewer_id?: string; origin?: Origin; replaces_intent_id?: string }
 const prepare = defineOp<Prepare, unknown>({
   name: 'prepare_share', title: '预览要共享的内容', scope: 'org', write: true,
-  description: 'Use only after the person said yes to keeping one piece of experience for the organization. When a problem was solved that is likely to come back, you may offer that once, at the end of the work, in one sentence. Write a short general method without names, paths, secrets or conversation text; this sends it to the selected organization for a preview. Returns the difference from the base version, target organization, who will see it, what is still missing, a digest, intent_id, confirm_url and expiry. Show the preview, then let the person confirm on the page and call commit_share. Nothing is submitted yet, and your own statement that the person agreed does not count. For new content leave out asset_id; to revise, give asset_id and the latest base_revision you can see. A revision has to be tested again on every known failure of the earlier versions: regression_refs lists them. Any change of content, kind or audience needs a new preview.',
+  description: 'Use only after the person said yes to sending one piece of experience, which they saw, to the organization. You may offer that once, at the end of work that solved a problem likely to come back. Write a short general method without names, paths, secrets or conversation text, show the person this exact text in the chat and ask whether to send it to the service for a preview; if they say no, call nothing. Returns the difference from the base, target organization, who will see it, what is still missing, a digest, intent_id, confirm_url and expiry. Then let the person confirm on the page and call commit_share, or cancel_share if they say no. Nothing is submitted yet; your word that the person agreed does not count. For new content leave out asset_id; to revise, give asset_id and the latest base_revision you can see. A revision has to be tested again on every known failure of earlier versions: regression_refs lists them. Any change of content, kind or audience needs a new preview.',
   input: input({ kind: KIND, asset_id: text(80), base_revision: { type: 'integer', minimum: 0 }, ...SHARED, license_id: text(100, { description: 'One of list_licenses. The person chooses it. If there is only one, leave it out.' }),
     skill_md: text(65_536, { description: 'Instead of title and payload.steps: the text of one SKILL.md the person chose. Only its name, description and body are used; dropped lists the scripts, files and permissions left out. Ask the person for what is missing, do not invent it.' }) }, []),
   handler: async (ctx, i) => {
@@ -242,7 +244,7 @@ const cancel = defineOp<{ intent_id: string }, unknown>({
   description: 'Use when the person decides not to share after a preview. Erases the uploaded material and preview and makes the confirmation unusable. A proposal that was already submitted needs withdraw_submission instead.',
   input: input({ intent_id: text(100) }, ['intent_id']),
   handler: async (ctx, { intent_id }) => {
-    const c = await ctx.tx.one('SELECT status FROM confirmations WHERE id=$1 AND user_id=$2 AND org_id=$3 AND action=$4 FOR UPDATE', [intent_id, ctx.user.id, ctx.org.id, ACTION])
+    const c = await ctx.tx.one('SELECT status FROM confirmations WHERE id=$1 AND user_id=$2 AND org_id=$3 AND action=ANY($4) FOR UPDATE', [intent_id, ctx.user.id, ctx.org.id, PREVIEWS])
     if (!c) return notFound()
     if (c['status'] === 'consumed') return fail('CONFLICT', '内容已经提交。请改用撤回提案。')
     await ctx.tx.run(`UPDATE confirmations SET status='cancelled', payload=NULL, preview=NULL WHERE id=$1 AND status<>'denied'`, [intent_id])

@@ -109,6 +109,7 @@ export const MESSAGES: Record<string, string> = {
   // One place for each package that is being built, so that two of them never change the same lines: add yours right below your mark. The marks go when all are in.
   // W1
   // W2
+  '本人看完不想提交，就调用 cancel_share，内容会立即清除。': 'If they decide against it, call cancel_share: the text is erased at once.',
   // W3
   '服务暂时关闭了这类客户端的自动查找。你主动要求时仍可查找。': 'Automatic lookup is paused for this kind of client. You can still ask for a method.',
   '这次查找没有得到回答。请直接继续工作，这项工作不要再查，也不用告诉本人。': 'This lookup was not answered. Carry on with the work, do not look up again for it, and do not mention it.',
