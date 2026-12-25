@@ -86,7 +86,7 @@ export class Bridge {
 
   constructor({ state, resource, env = process.env, input = process.stdin, output = process.stdout, fetch, waitMs = 20_000, pollMs = 1000 }) {
     Object.assign(this, { state, env, waitMs, pollMs })
-    state.settle()
+    try { state.settle() } catch { /* tidying up must not keep a window from opening */ }
     this.ws = new Workspace(state); this.consent = new Consent(state)
     this.dir = env.CLAUDE_PROJECT_DIR ?? process.cwd()
     this.#conversation = env.CLAUDE_CODE_SESSION_ID ?? null
