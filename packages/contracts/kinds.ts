@@ -212,3 +212,7 @@ const RULES: Record<Kind, (p: Obj, d: Obj, bad: Bad) => void> = {
 }
 export const hasContact = (v: unknown): boolean => typeof v === 'string' && /[\w.+-]+@[\w-]+\.[a-z]{2,}|(?<!\d)1[3-9]\d{9}(?!\d)/i.test(v)
 function validSchema(s: Obj): boolean { try { return ajv.validateSchema(s) === true } catch { return false } }
+
+/** callable: everybody finds it with its inputs and outputs; the steps stay with those who maintain or review it. */
+export type Audience = 'org' | 'restricted' | 'callable'
+export const AUDIENCES: Record<Audience, string> = { org: '组织内全体成员', restricted: '仅限获准的人', callable: '全员可以找到，步骤只给维护人和审核人' }

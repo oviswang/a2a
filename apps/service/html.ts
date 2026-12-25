@@ -1,4 +1,5 @@
 /** Minimal server-side HTML. Every interpolated value is escaped unless it is already Html. */
+import { AUDIENCES } from '#contracts/kinds.ts'
 import { heading, OURS, say, sayAbout, sayEnvironment, type Lang } from './words.ts'
 
 export class Html { readonly text: string; constructor(text: string) { this.text = text } }
@@ -47,10 +48,9 @@ export const LEFT_OUT: Record<string, string> = {
 }
 const LANGUAGES: Record<string, string> = { zh: '中文', en: '英文', ja: '日文', ko: '韩文' }
 const PURPOSES: Record<string, string> = { internal_production: '内部制作', internal_review: '内部复核' }
-const WHO: Record<string, string> = { org: '组织内全体成员', restricted: '仅限获准的人', callable: '全员可以找到，步骤只给维护人和审核人' }
 /** Codes that are translated, by the field they appear in. The same word elsewhere may be somebody's own text. */
 export const WORDS: Record<string, Record<string, string>> = {
-  kind: KIND_WORDS, kinds: KIND_WORDS, audience: WHO, readers: WHO, permissions: { member: '成员', maintainer: '维护人', owner: '所有者' }, purpose: { share: '共享', change: '修改' },
+  kind: KIND_WORDS, kinds: KIND_WORDS, audience: AUDIENCES, readers: AUDIENCES, permissions: { member: '成员', maintainer: '维护人', owner: '所有者' }, purpose: { share: '共享', change: '修改' },
   flags: { incomplete: '内容不完整，审核前需要补齐', origin_unknown: '无法核实内容来自哪个组织', unverified: '含有未核实的依据' }, overlap: { high: '高', some: '部分' },
   hints: { goal_missing: '没有写要达成的目标，可以补上', basis_missing: '没有写明依据哪一份固定版本的规格。规格改版时，系统不会提醒复核这项内容', tool_grant: '正文开头要求使用某些工具。这里只当作文字，不会给任何人或智能体增加权限' },
   actions: { read: '查看', download: '下载', review: '评审' }, severity: { normal: '一般', critical: '严重' }, evidence_status: { complete: '完整', partial: '部分可以计算', unavailable: '没有可以计算的数据' },

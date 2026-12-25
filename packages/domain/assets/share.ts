@@ -3,7 +3,7 @@ import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import { openConfirmation, consumeConfirmation } from '#core/execute.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { digestOf, newId, type Json } from '#core/util.ts'
-import { KINDS, fieldGuide, hasContact, hintsFor, validateCandidate, validateDraft, type Applicability, type Kind, type Problem } from '#contracts/kinds.ts'
+import { KINDS, fieldGuide, hasContact, hintsFor, validateCandidate, validateDraft, type Applicability, type Audience, type Kind, type Problem } from '#contracts/kinds.ts'
 import { substantive } from '#contracts/content-checks.mjs'
 import { accessParams, isKeeper, maintains } from '../access.ts'
 import { checkRefs, refReadable, refuseUnsafe, type Origin } from './checks.ts'
@@ -38,8 +38,6 @@ const discover = defineOp<{ summary: string; consent: { allow_remote_dedupe: tru
 })
 
 export interface Content { title: string; payload: Obj; details: Obj; applicability: Applicability; reader_ids: string[]; change?: { counterexample: Obj; expected_change: string; rollback_when?: string } }
-/** callable: everybody finds it with its inputs and outputs; the steps stay with those who maintain or review it. */
-export type Audience = 'org' | 'restricted' | 'callable'
 export interface Proposal {
   purpose: 'share' | 'change'; asset_id: string; kind: Kind; base_revision: number; content: Content; audience: Audience; license_id: string; export_allowed: boolean
   source_ref: string | null; reviewer_id: string | null; regression_refs: string[]; rollback_ref: string | null; origin_known: boolean

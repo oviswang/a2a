@@ -341,3 +341,9 @@ test('the package is self-contained, and its hooks and server start only our own
   build(out)                                                         // building again replaces the old one
   assert.throws(() => { fs.mkdirSync(path.join(out, 'x')); build(path.dirname(out)) }, /not empty/)
 })
+
+test('what is said about a use leaves under the permission for feedback, not under the one for sharing', () => {
+  const tool = { _meta: { 'a2a/write': true }, inputSchema: { properties: { basis: { type: 'string' } } } }
+  for (const name of ['report_use', 'give_feedback', 'record_checkpoint', 'record_follow_up']) assert.deepEqual(needs(name, tool, { basis: '逐帧对比一致' }), { permission: 'feedback_return', show: true }, name)
+  assert.equal(needs('prepare_share', tool, { basis: 'x' }).permission, 'personal_submission')
+})

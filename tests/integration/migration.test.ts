@@ -6,10 +6,12 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
-import { adminUrl } from '../harness.ts'
+import { adminUrl, World } from '../harness.ts'
+import { accept, complete } from './assets-fixtures.ts'
 import { Db } from '#core/db.ts'
 import { newId, sha256 } from '#core/util.ts'
 import { zip } from '#domain/exports/build.ts'
+import { drainOutbox } from '#domain/worker.ts'
 import { verifyExport } from '../../tools/verify-export.mjs'
 import { migrate } from '../../scripts/migrate.ts'
 import { seedDemo } from '../../scripts/seed.ts'
@@ -143,4 +145,43 @@ test('025 applies to a database in use and comes off again: old reviews stay as 
   assert.deepEqual(await query(url, `SELECT relname, relrowsecurity AND relforcerowsecurity AS closed FROM pg_class WHERE relname IN ('leaked_samples','revalidations') ORDER BY 1`), [{ relname: 'leaked_samples', closed: true }, { relname: 'revalidations', closed: true }])
   assert.deepEqual(await query(url, 'SELECT revalidate_at FROM defaults'), [{ revalidate_at: null }], 'no date was set, and none is made up')
   await migrate(url, 'down', later); assert.deepEqual(await state(), before); await migrate(url, 'up')
+})
+
+test('a database in use at 022 goes up to the newest version: every kind recorded before the new fields still reads and can be used, exported and rolled back', async () => {
+  const url = await backup(), later = (await query(url, 'SELECT name FROM schema_migrations')).filter((r) => r.name >= '023').length
+  await migrate(url, 'down', later)
+  // What people had put in under the old rules: no reasons on decisions, free names where a reference is asked for now.
+  const old = structuredClone(complete)
+  old.decision.details = { options: ['保留人工终审', '全自动交付'], assumptions: [], owner: 'mei', review_trigger: { at: '2027-03-01T00:00:00+08:00' } }
+  old.failure.details['reproducer_ref'] = 'sample-7'; old.learning.details['proposal_ref'] = 'proposal-1'; old.outcome.details['definition_rev'] = 'v1'
+  const kinds = Object.entries(old), text = (v: unknown) => `'${(typeof v === 'string' ? v : JSON.stringify(v)).replaceAll("'", "''")}'`, scope = text({ task_kinds: ['subtitle_check'], languages: ['zh'], markets: ['demo'] })
+  for (const [kind, { payload, details }] of kinds) await query(url, `INSERT INTO assets(org_id,asset_id,kind,maintainer_id) VALUES ('studio','old-${kind}','${kind}','user_mei');
+    INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,export_allowed,payload,digest,applicability,status,verified_at) VALUES ('studio','old-${kind}',1,'${kind}','旧 ${kind}','user_lin','lin','org','studio-internal-demo','studio-internal-demo',true,${text(payload)},'d-${kind}',${scope},'verified','2026-12-01');
+    INSERT INTO asset_details(org_id,asset_id,revision,details) VALUES ('studio','old-${kind}',1,${text(details)})`)
+  await query(url, `INSERT INTO connections(id,user_id,client_id,client_kind,mode) VALUES ('c-old','user_zhou','t','codex','session');
+    INSERT INTO uses(org_id,use_id,ref_type,ref_id,ref_rev,user_id,connection_id,client_kind,task_alias,purpose) VALUES ('studio','u-old','asset','old-skill',1,'user_zhou','c-old','codex','e1','internal_production');
+    INSERT INTO feedback(org_id,feedback_id,use_id,note,export_allowed,author_id) VALUES ('studio','f-old','u-old','旧反馈',true,'user_zhou');
+    INSERT INTO reviews(org_id,review_id,target_type,target_id,target_rev,sample_digest,rubric_ref,reviewer_id,reviewer_kind,independent,verdict,reasons) VALUES ('studio','r-old','asset','old-skill',1,'s','judgment@1','user_zhou','human',true,'pass','旧理由');
+    INSERT INTO issues(org_id,issue_id,target_type,target_id,target_rev,issue_type,severity,occurrences,status,follow_up_by,watch_until) VALUES ('studio','i-old','asset','old-skill',1,'boundary','normal',2,'closed','mei','2026-12-20');
+    INSERT INTO learning_events(org_id,source,event_id,digest,issue_id,attempt_alias,detail,reported_by) VALUES ('studio','ci','e1','d','i-old','a1','{"severity":"normal","observed":"误报"}','user_zhou'), ('studio','ci','e2','d','i-old','a2','{"severity":"normal"}','user_zhou');
+    INSERT INTO submissions(org_id,submission_id,submitter_id,purpose,asset_id,kind,content,audience,license_id,export_allowed,digest,confirmation_id,flags) VALUES ('studio','s-old','user_lin','share','late-decision','decision',${text({ title: '等待中的决定', ...old.decision, applicability: JSON.parse(scope.slice(1, -1)) })},'org','studio-internal-demo',true,'d','c1','{}')`)
+  const before = await readState(url); assert.equal(before['studio']!.counts['asset_versions'], 21)
+  assert.equal((await migrate(url, 'up')).length, later); assert.deepEqual(await readState(url), before, 'contents, totals and what each person may do are as they were')
+
+  const db = new Db(url, 4), w = new World(url, db)
+  try {
+    const mei = await w.session('mei', 'claude_code', 'studio'), zhou = await w.session('zhou', 'codex', 'studio')
+    for (const [kind, { payload, details }] of kinds) { const v = await zhou.call('get_version', { ref: `old-${kind}@1` }); assert.deepEqual([v.payload, v.details, v.usable, v.author], [payload, details, true, 'lin'], kind) }
+    assert.equal((await zhou.call('report_use', { ref: 'asset:old-decision@1', purpose: 'internal_production', task_alias: 'e2' })).ref, 'asset:old-decision@1')
+    const issue = (await mei.call('list_issues', { status: 'closed' })).issues.find((i: any) => i.issue_id === 'i-old'); assert.deepEqual([issue.occurrences, issue.attempts.length, issue.follow_up_result], [2, 2, null])
+    assert.deepEqual((await mei.call('list_due_reviews')).follow_ups.map((f: any) => f.issue_id), ['i-old'])
+    // Still waiting from before: it can be read and returned, but a new acceptance needs the new fields.
+    assert.equal((await mei.call('get_submission', { submission_id: 's-old' })).status, 'submitted')
+    await assert.rejects(accept(mei, 's-old')); assert.equal((await mei.call('resolve_submission', { submission_id: 's-old', expected_version: 1, decision: 'return', reason: '请补上理由和依据' })).status, 'returned')
+    const { export_id } = await mei.confirmed('request_export', { scope: 'all' }); await drainOutbox(w.env)
+    assert.equal((await mei.call('export_status', { export_id })).status, 'ready')
+    verifyExport([...w.objects.map.values()].at(-1)!, 'studio')
+  } finally { await w.close() }
+  const used = await readState(url)
+  await migrate(url, 'down', later); assert.deepEqual(await readState(url), used); await migrate(url, 'up')
 })

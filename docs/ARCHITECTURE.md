@@ -54,6 +54,19 @@ trusted pages (login, consent, confirm) ── browser session ── core/trust
 13. **Nothing is pushed to people.** What waits for a person is told once, as a few counts and references (`attention`,
     `packages/domain/attention.ts`), in the answer that opens an organization, and only when there is something to say.
 
+## What counts, and what only stays on record
+
+- A review counts through `capabilities/state.ts` alone. A sample marked as leaked (`leaked_samples`) voids every pass
+  on it but no veto. An asset or a recommendation past its `revalidate_at` needs a new review.
+- Reports of problems are never changed. `split_issue` appends to `learning_event_moves`; whatever counts or groups
+  reports reads the view `learning_events_now`, not `learning_events`.
+- Whether a human check of a workflow was done comes from `workflow_checkpoints`, never from what a caller claims.
+- A version with scope `callable` is found by everyone, with inputs and outputs only. `asset_access` keeps its steps
+  with those who maintain, wrote or review it.
+- Whoever still has to judge a version is not told its author or the other opinions (`authorHidden` in `access.ts`).
+
+Migration numbers may have gaps. An existing migration is never edited: its digest is checked before every run.
+
 ## Database logins
 
 `MIGRATE_DATABASE_URL` is the table owner: migrations, `scripts/service-login.ts`, `scripts/backup.ts`, always

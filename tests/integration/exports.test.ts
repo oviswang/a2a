@@ -118,6 +118,21 @@ test('[E02] an owner completes a snapshot export: permitted versions and feedbac
   assert.doesNotMatch(w.logs.join('\n') + JSON.stringify(await w.sql(`SELECT * FROM audit_log`)), /绝密|相邻时误报|assets\/|"ticket"/)
 })
 
+test('viewer figures, a leaked sample and the date of the next review go into the package as they stand', async () => {
+  const w = await world(), mei = await owner(w)
+  const [first, second] = JSON.parse(readFileSync(at('reference/fixtures/trial.json'), 'utf8')).batches, seen = (channel: string, numerator: number | null, denominator: number | null) => ({ metric: 'completion@1', channel, exposure: '推荐', numerator, denominator, source: 'channel-report' })
+  for (const b of [first, second]) await mei.call('record_outcome', { source: b.source, batch: b.batch, method: `asset:${b.method}`, currency: b.currency, definition: b.definition, market: b.market, cohort: b.cohort, window: { days: b.window_days }, detail_export_allowed: true, synthetic: true,
+    values: { submitted: b.submitted, accepted: b.accepted, total_minor: b.total_fen, rework_min: b.rework_min }, ...(b === first ? { observations: [seen('短视频', 420, 1000), seen('长视频', null, null)] } : {}) })
+  for (const sample of ['known', 'kept']) await mei.confirmed('record_review', { target: 'asset:skill@1', sample_digest: sample, rubric_ref: 'judgment@1', verdict: 'pass', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'c1', result: 'pass' }], reasons: '逐条核对' })
+  await mei.confirmed('mark_sample_leaked', { sample_digest: 'known', reason: '题目被贴进了群里' })
+  await mei.confirmed('approve_version', { ref: 'knowledge@1', reason: '每季核对', revalidate_at: '2027-06-01T00:00:00Z' })
+  const { files, manifest, body } = await exported(w, mei), of = (id: string) => manifest.versions.find((v: any) => v.asset_id === id && v.revision === 1)
+  assert.deepEqual(json(files, 'evidence.json').batches.map((b: any) => b.observations?.map((o: any) => [o.channel, o.numerator, o.denominator]).sort()), [[['短视频', 420, 1000], ['长视频', null, null]], undefined], 'unknown stays unknown')
+  assert.deepEqual(lines(files, 'feedback.jsonl').filter((l) => l.verdict).map((l) => l.sample_leaked ?? false).sort(), [false, true])
+  assert.equal(new Date(of('knowledge').revalidate_at).toISOString(), '2027-06-01T00:00:00.000Z'); assert.equal('revalidate_at' in of('skill'), false)
+  assert.equal(python(body).code, 0, 'the reference verifier still accepts it')
+})
+
 test('[N24] a package whose amounts or batch revision were changed fails against the receipt the service gave, and restoring it gives back nothing', async () => {
   const w = await world(), mei = await owner(w); await batches(w)
   const { status, body } = await exported(w, mei), receipt: string = status.package_digest

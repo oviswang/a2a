@@ -4,6 +4,7 @@ import { fail, notFound } from '#core/errors.ts'
 import { digestOf, formatRef } from '#core/util.ts'
 import { assetVersion, type Node } from '#domain/access.ts'
 import { type Row } from '#core/db.ts'
+import { AUDIENCES, type Audience } from '#contracts/kinds.ts'
 import { authorsOf, lockGraph, nodeRef, parseNode, requireMaintainer } from './graph.ts'
 import { inspect, needsSecond, SECOND } from './state.ts'
 import { checkText } from './text.ts'
@@ -47,7 +48,7 @@ async function check(ctx: Ctx, i: ApproveInput) {
 export async function previewApproval(ctx: Ctx, i: ApproveInput): Promise<Confirm> {
   const { node, v, until, had, renewing, passes, notices, basis } = await check(ctx, i)
   i.basis = basis
-  return { preview: { 版本: formatRef(node.id, node.revision), 标题: v['title'], 作者: v['author_alias'], 可见范围: { org: '组织内全体成员', restricted: '仅限获准的人', callable: '全员可以找到，步骤只给维护人和审核人' }[v['scope'] as string]!, 内容: v['payload'], 补充信息: v['details'] ?? null,
+  return { preview: { 版本: formatRef(node.id, node.revision), 标题: v['title'], 作者: v['author_alias'], 可见范围: AUDIENCES[v['scope'] as Audience], 内容: v['payload'], 补充信息: v['details'] ?? null,
     独立复验: (await said(ctx, passes)).map((r) => ({ 样本: r['sample_digest'], 理由: r['reasons'] })), 复验日期: (until ?? had)?.toISOString() ?? '没有设置', ...(renewing ? { 原复验日期: had?.toISOString() ?? '没有设置' } : {}), 理由: i.reason, ...(notices.length ? { 注意: notices } : {}), 说明: renewing ? '只更改复验日期。内容、可见范围和推荐都不变。' : '批准后，可见范围内的同事能搜索和查看。不会改变任何推荐。' } }
 }
 
