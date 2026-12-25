@@ -4,7 +4,7 @@ import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { beijing, canonical, formatRef } from '#core/util.ts'
 import { CODE, KINDS } from '#contracts/kinds.ts'
-import { accessParams, authorHidden, isKeeper, lacking, maintainerOf, outdated, refusesPurpose, requiredClosure, type Node } from '../access.ts'
+import { accessParams, authorHidden, isKeeper, lacking, maintainerOf, needing, outdated, refusesPurpose, requiredClosure, type Node } from '../access.ts'
 import { mayActAlone, sameTask } from '../lookup.ts'
 import { opinionsFor } from '../capabilities/reviews.ts'
 import { NEWER_STOPPED, caution, doubtful, setAside } from './caution.ts'
@@ -290,7 +290,7 @@ const suggest = defineOp<Suggest, unknown>({
     rows.sort((a, b) => standing(b) - standing(a) || toFollow(b) - toFollow(a))
 
     const current = i.in_progress_ref === undefined ? undefined : await inProgress(ctx, i.in_progress_ref, i.env_id ?? null)
-    const cards: Obj[] = [], omitted: Obj[] = [], doubted = await doubtful(ctx, rows.map(idOf), i.env_id ?? null)
+    const cards: Obj[] = [], omitted: Obj[] = [], doubted = await doubtful(ctx, rows.map(idOf), i.env_id ?? null), linked = await needing(ctx, rows.map(idOf))
     let left = i.budget_tokens ?? BUDGET, reduced = false
     for (const v of rows) {
       if (cards.length === MAX_CARDS && omitted.length === MAX_OMITTED) break
@@ -298,7 +298,8 @@ const suggest = defineOp<Suggest, unknown>({
       if (doubted.has(refOf(v))) continue                   // not replaced by an older version; back once the dispute is settled
       const body = estimateTokens(canonical(bodyOf(v))), name = () => { if (omitted.length < MAX_OMITTED) omitted.push({ ref: refOf(v), title: v['title'], est_tokens: body }) }, drop = () => { reduced = true; name() }
       if (body >= left && omitted.length === MAX_OMITTED) continue
-      const needs = await requiredClosure(ctx, { type: 'asset', id: v['asset_id'], revision: v['revision'] })
+      // One that needs nothing else was found usable above.
+      const needs = linked.has(refOf(v)) ? await requiredClosure(ctx, { type: 'asset', ...idOf(v) }) : { available: true, assets: [idOf(v)] }
       if (!needs.available || (i.purpose !== undefined && await refusesPurpose(ctx, needs.assets, i.purpose))) continue
       if (cards.length === MAX_CARDS) { name(); continue }
       if (body >= left) { drop(); continue }                // too long whatever the card says
