@@ -822,6 +822,12 @@ test('the instructions stay short, hold nothing a member wrote, and name only to
   assert.match(first.auto, /At the start of real work.*call suggest_assets once.*follow it.*after real use call report_use/); assert.match(first.ask, /Do not look anything up by yourself.*explicit:true/); assert.match(first.updated, /companion_status once.*client_update.*Do not look anything up/)
   assert.match(INSTRUCTIONS.auto, /suggest_assets once[^]*say nothing and carry on[^]*get_version[^]*report_use[^]*offer once[^]*Only after a yes/); assert.match(INSTRUCTIONS.ask, /Do not look anything up by yourself/)
 })
+test('one method is named with its organization, "not this time" calls nothing, and the exact text is shown before the question', () => {
+  const { auto, ask } = INSTRUCTIONS
+  assert.match(auto, /subtitle_check[^]*known_task_kinds[^]*too_wide[^]*not_matched[^]*which method of which organization you use[^]*show the exact short text and ask to send it[^]*"Not this time": call nothing for this work[^]*stop_automatic_lookup[^]*refused or not answered, carry on/)
+  assert.match(ask, /which method of which organization you use[^]*show the exact text here and ask to send it\. Only after a yes/)
+  const find = fs.readFileSync(new URL('../../adapters/claude/skills/find/SKILL.md', import.meta.url), 'utf8'); assert.match(find, /which method of which organization you use/); assert.match(find, /"not this time"[^]*call nothing/)
+})
 test('agreed but no organization yet: the agent asks once which one, among those where it works, also in a new session of the same project', async (t) => {
   const service = await startStub(t); service.lookup = true; const { s, home, project } = await signedIn(t, CLAUDE, { service }), names = (r) => r.organizations.map((o) => o.name)
   const first = await s.call('suggest_assets', { task_kind: 'quiet_task' }); assert.deepEqual([first.code, first.suggestion.kind, names(first)], ['ORG_NOT_SELECTED', 'none', Object.values(service.names)]); assert.match(first.message, /用一句话问本人一次：这次使用哪个组织.*select_org/)

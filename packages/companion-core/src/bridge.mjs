@@ -31,20 +31,19 @@ const RULES = `
 // Some clients pass on only the first line, about 250 characters, so it has to carry the rule on its own.
 export const INSTRUCTIONS = {
   auto: `A2A Companion: approved methods of the person's organization. At the start of real work, not small talk, call suggest_assets once with a short task category. If a card fits, follow it; after real use call report_use.
-The person agreed to this.
-1. A category looks like subtitle_check. If known_task_kinds names the same task differently, or not_matched a condition that does not matter, correct that and call once more. If nothing fits, say nothing and carry on. On ORG_NOT_SELECTED ask once, in one sentence, which listed organization to use here, then call select_org.
-2. Read a card that fits with get_version, follow it within its limits, and say in one sentence which one you use.
-3. Call report_use only after really using it for the work.
-4. When you solved a problem that is likely to come back, offer once, at the end, in one sentence, to keep it for the organization. Only after a yes preview it, then call prepare_share.
-5. If they say to stop looking things up, call stop_automatic_lookup. If a call is refused, carry on without it.${RULES}`,
+1. The person agreed to this. A category is a code such as subtitle_check. Call once more only to correct it as known_task_kinds, too_wide or not_matched show. If nothing fits, say nothing and carry on. On ORG_NOT_SELECTED ask once which listed organization to use here, then call select_org.
+2. Best card first: read one that fits with get_version, follow it within its limits, and say in one sentence which method of which organization you use. Call report_use only after real use.
+3. When you solved a problem likely to come back, offer once, at the end, to keep it for the organization: show the exact short text and ask to send it. Only after a yes preview it, then call prepare_share.
+4. "Not this time": call nothing for this work. No more lookups at all: stop_automatic_lookup. If a call is refused or not answered, carry on.${RULES}`,
   ask: `A2A Companion: approved methods of the person's organization. Automatic lookup is off. Do not look anything up by yourself, and do not bring it up. When the person asks for a method, call suggest_assets with explicit:true, or search_assets.
 - One session works with at most one organization. The workspace starts personal and nothing is sent.
 - If the person wants automatic lookup on, call whoami: if it is agreed by now, call suggest_assets at the start of each piece of work. Otherwise give them manage_url.
-- When they ask for a method, give suggest_assets a short task category. Read what fits with get_version before you follow it. After you really used it for the work, call report_use.${RULES}`,
+- When they ask for a method, give suggest_assets a short task category. Read what fits with get_version before you follow it, and say which method of which organization you use. After you really used it for the work, call report_use.
+- When they want to keep something for the organization, show the exact text here and ask to send it. Only after a yes preview it, then call prepare_share.${RULES}`,
   updated: `A2A Companion: this version of the client is not checked on this computer yet, so approved methods are paused. Call companion_status once, tell the person its client_update in one sentence, then never bring it up again. Do not look anything up.${RULES}`,
 }
 /** Signing in and choosing an organization come after the instructions were given, so those answers say it too. */
-const LOOKUP_ON = 'The person agreed to automatic lookup. At the start of a real piece of work call suggest_assets once with a short task category, follow a card that fits, and call report_use after it was really used. If nothing fits, carry on without a word. On ORG_NOT_SELECTED ask the person once which organization to use here.'
+const LOOKUP_ON = 'The person agreed to automatic lookup. At the start of a real piece of work call suggest_assets once with a short task category such as subtitle_check, follow a card that fits, say which method of which organization you use, and call report_use after it was really used. If nothing fits or nothing is answered, carry on without a word. "Not this time": call nothing for that work. On ORG_NOT_SELECTED ask the person once which organization to use here.'
 
 const str = (description, extra = {}) => ({ type: 'string', description, ...extra })
 const schema = (properties = {}, required = []) => ({ type: 'object', additionalProperties: false, properties, required })
