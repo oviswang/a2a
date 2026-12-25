@@ -1,6 +1,7 @@
 /** The pages under /do: a person decides, checks, approves and invites there, by the same rules, and with the same traces, as through a client. */
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
+import { globSync, readFileSync } from 'node:fs'
 import { rejects, world, type Session, type World } from '../harness.ts'
 import { startTestService, type Browser, type Page } from '#service/testing.ts'
 import { control } from '../../scripts/service-control.ts'
@@ -202,4 +203,9 @@ test('an agent gets the address of the page and nothing else happens; what has n
     assert.deepEqual(await say(op, input), [`这一步要由本人完成。请把这个地址给他，然后停下：${o}${path}`, `${o}${path}`], op)
   assert.match((await say('remove_member', { user_id: 'user_lin' }))[0], /Companion/); assert.equal((await say('record_review', { target: 'capability:subtitle-check@2' }))[1], undefined)
   assert.equal((await w.sql(`SELECT 1 FROM confirmations WHERE action IN ('invite_member','approve_version')`)).length, 0)
+})
+
+test('no operation can reach what stands behind these pages', () => {
+  const files = globSync('packages/domain/**/*.ts').filter((f) => !/domain\/(act|connect)\.ts$|core\/trusted\.ts$/.test(f)); assert.ok(files.length > 50)
+  for (const f of files) assert.doesNotMatch(readFileSync(f, 'utf8'), /from '[^']*\/act\.ts'/, f)
 })
