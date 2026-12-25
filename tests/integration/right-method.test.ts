@@ -95,6 +95,10 @@ test('unasked, a lookup and a use take short names only; a sentence is refused a
     assert.equal((await rejects(zhou.call('report_use', { ref: 'skill@1', purpose: 'internal_production', task_alias: said }), 'INVALID')).message, SHORT_USE)
   }
   assert.equal((await rejects(zhou.call('report_use', { ref: 'skill@1', purpose: 'captions_of_the_new_unicorn_film_for_our_client', task_alias: 'captions' }), 'INVALID')).message, SHORT_USE)
+  // The same for a purpose that only owners see, because its license is not in force; one that members can choose is known.
+  const PURPOSE = 'review_of_the_quiet_project_before_anybody_hears', allow = (license: string, from: string) => w.sql(`INSERT INTO licenses(org_id,license_id,label,purposes,valid_from,created_by) VALUES ('studio',$1,'x',ARRAY[$2],$3,'user_mei')`, [license, PURPOSE, from])
+  await allow('later', '2027-06-01'); assert.equal((await rejects(zhou.call('suggest_assets', { task_kind: 'subtitle_check', purpose: PURPOSE }), 'INVALID')).message, ONLY_SHORT)
+  await allow('now', '2026-01-01'); assert.deepEqual((await zhou.call('suggest_assets', { task_kind: 'subtitle_check', purpose: PURPOSE })).cards, [])
   for (const trace of ['独角兽', 'ยูนิคอร์น', 'unicorn']) assert.deepEqual(await traces(w, trace), []); assert.deepEqual(await w.sql(`SELECT count(*)::int AS n FROM uses`), used)
   assert.deepEqual(await w.sql(`SELECT 1 FROM audit_log WHERE action LIKE 'asset.s%'`), [])
   // Short in any spelling, or long and in use where this person sees it.

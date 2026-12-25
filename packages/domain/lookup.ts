@@ -29,7 +29,7 @@ export async function onlyShortFacts(ctx: Ctx, what: keyof typeof TOO_MUCH, said
   const long = said.filter((s) => s !== undefined && !shortFact(s)) as string[]
   if (!long.length) return
   const known = new Set((await ctx.tx.rows(`SELECT n.name FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision CROSS JOIN LATERAL jsonb_path_query(v.applicability,'$.*[*]') q(x) CROSS JOIN LATERAL (SELECT q.x#>>'{}') n(name)
-    WHERE a.usable UNION SELECT unnest(purposes) FROM licenses WHERE org_id=app_org()`, accessParams(ctx))).map((r) => plain(r['name'])))
+    WHERE a.usable UNION SELECT unnest(purposes) FROM licenses WHERE org_id=app_org() AND status='active' AND valid_from<=$3 AND (valid_until IS NULL OR valid_until>$3)`, accessParams(ctx))).map((r) => plain(r['name'])))
   if (!long.every((s) => known.has(plain(s)))) fail('INVALID', TOO_MUCH[what])
 }
 /** Two spellings of one task: capitals, spaces, hyphens, dots and underscores do not matter. */
