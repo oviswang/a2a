@@ -1,12 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { PassThrough } from 'node:stream'
 import { State, homeFor, homesFor } from '../../packages/companion-core/src/state.mjs'
 import { Workspace } from '../../packages/companion-core/src/workspace.mjs'
 import { emptySignals, observe, changed, takeCard, cardText, pick } from '../../packages/companion-core/src/signals.mjs'
-import { capabilitiesOf, identify, records, unchecked, CAPABILITIES } from '../../packages/companion-core/src/capabilities.mjs'
+import { ADAPTER, capabilitiesOf, identify, policyOf, records, unchecked, CAPABILITIES } from '../../packages/companion-core/src/capabilities.mjs'
 import { checkOutgoing, correctionDiff, canonical } from '../../packages/companion-core/src/checks.mjs'
 import { Consent, dialog, fitsDialog, saidYes } from '../../packages/companion-core/src/consent.mjs'
 import { grantsTools, scan, spellOut } from '../../packages/contracts/content-checks.mjs'
@@ -24,6 +25,7 @@ import { MESSAGES } from '../../apps/service/messages.ts'
 import { LOOKUP } from '../../packages/domain/lookup.ts'
 import { build } from '../../packages/companion-core/package.mjs'
 
+const HERE = { os: `${os.platform()}-${os.arch()}`, policy: 'none found' }
 const RUN = { environment: 'local/linux', set: 'set-1' }
 const fail = (n, extra = {}) => ({ signal_id: `s${n}`, attempt_id: `a${n}`, turn_alias: 't1', test_ref: 'unit', result: 'fail', ...extra })
 const pass = (n, extra = {}) => fail(n, { result: 'pass', ...extra })
@@ -95,14 +97,29 @@ test('capabilities are off unless this exact client, version and runtime was obs
     const row = capabilitiesOf(c, v, r, all)
     assert.ok(!row.known && CAPABILITIES.every((k) => row[k] === false), `${c} ${v} ${r}`)
   }
-  const claim = (o) => capabilitiesOf('x', '1', 'other', [{ client: 'x', version: '1', runtime: 'other', probed_at: 'now', observed: { can_confirm: o } }]).can_confirm
+  const claim = (o) => capabilitiesOf('x', '1', 'other', [{ client: 'x', version: '1', runtime: 'other', os: HERE.os, adapter: ADAPTER, policy: 'none found', probed_at: 'now', observed: { can_confirm: o } }]).can_confirm
   assert.deepEqual([claim(true), claim({ result: true }), claim({ result: 'yes', evidence: 'e' }), claim({ result: true, evidence: 'e' })], [false, false, false, true])
+})
+test('a record counts only on the system it was made on, for this adapter, and under a policy it knows', () => {
+  const r = records().find((x) => x.client === 'claude_code' && x.version === '2.1.358'), on = (record, at) => { const c = capabilitiesOf('claude_code', '2.1.358', 'local_cli', [record], { ...HERE, ...at }); assert.equal(CAPABILITIES.every((k) => c[k]), c.known); return c.known }
+  for (const x of records()) assert.deepEqual([x.adapter, typeof x.os, typeof x.policy], [ADAPTER, 'string', 'string'], `${x.client} ${x.version}`)
+  assert.deepEqual([on(r, {}), on(r, { os: 'darwin-arm64' }), on(r, { os: 'linux-arm64' }), on({ ...r, adapter: ADAPTER + 1 }, {}), on({ ...r, adapter: undefined }, {}), on({ ...r, policy: undefined }, {})], [true, false, false, false, false, false])
+  // Not looked is no refusal, but it is shown. A file that is there and was not when the client was checked is one.
+  assert.deepEqual([on(r, { policy: 'unknown' }), on(r, { policy: 'managed:1' }), on({ ...r, policy: 'managed:1' }, { policy: 'managed:1' }), on({ ...r, policy: 'managed:1' }, { policy: 'managed:2' })], [true, false, true, false])
+  const far = capabilitiesOf('claude_code', '2.1.358', 'local_cli', [r], { ...HERE, os: 'darwin-arm64' }); assert.deepEqual([far.elsewhere, far.checked_at, unchecked(far)], [true, null, true])
+})
+test('a managed policy is looked for where each client reads it, and only its digest is kept', (t) => {
+  const root = tempDir(t), put = (file, text) => { fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); fs.writeFileSync(path.join(root, file), text) }, of = (client, platform = 'linux') => policyOf(client, platform, root)
+  assert.deepEqual([of('claude_code'), of('codex'), of('other'), of('claude_code', 'plan9')], ['none found', 'none found', 'unknown', 'unknown'])
+  put('etc/claude-code/managed-settings.json', '{"SECRET":1}'); const one = of('claude_code'); assert.match(one, /^managed:[\w-]{16}$/); assert.equal(of('codex'), 'none found')
+  put('etc/claude-code/managed-settings.d/20-hooks.json', '{}'); const two = of('claude_code'); assert.match(two, /^managed:/); assert.notEqual(one, two); assert.equal(of('claude_code'), two)
+  put('Library/Application Support/ClaudeCode/managed-mcp.json', '{}'); assert.match(of('claude_code', 'darwin'), /^managed:/); put('etc/codex/requirements.toml', ''); assert.match(of('codex'), /^managed:/)
 })
 test('only an unknown version of a client the probe can start counts as not checked yet', () => {
   const all = records(), of = (...x) => unchecked(capabilitiesOf(...x, all))
   assert.deepEqual([of('claude_code', '2.1.359', 'local_cli'), of('codex', '0.181.0-alpha.22', 'local_cli'), of('claude_code', '2.1.358', 'local_cli'), of('claude_code', '2.1.359', 'ide'), of('claude_code', null, 'local_cli'), of('other', '9', 'other')], [true, true, false, false, false, false])
   // Checked without success is not the same as not checked.
-  assert.equal(unchecked(capabilitiesOf('codex', '9.9.9', 'local_cli', [{ client: 'codex', version: '9.9.9', runtime: 'local_cli', probed_at: 'now', observed: {} }])), false)
+  assert.equal(unchecked(capabilitiesOf('codex', '9.9.9', 'local_cli', [{ client: 'codex', version: '9.9.9', runtime: 'local_cli', os: HERE.os, adapter: ADAPTER, policy: 'none found', probed_at: 'now', observed: {} }])), false)
 })
 test('new versions are those people get and nobody has checked; a record is offered only when everything was seen', async () => {
   const all = records(), tags = { '@anthropic-ai/claude-code': { latest: '2.1.400', stable: '2.1.358', next: '3.0.0' }, '@openai/codex': { latest: '$(id)' } }

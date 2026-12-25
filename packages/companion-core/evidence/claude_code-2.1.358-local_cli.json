@@ -3,9 +3,10 @@
   "version": "2.1.358",
   "runtime": "local_cli",
   "os": "linux-x64",
+  "adapter": 1,
   "channel": "interactive terminal and non-interactive run",
   "trust": "plugin loaded with --plugin-dir; folder marked trusted in a temporary profile",
-  "policy": "no managed policy",
+  "policy": "none found",
   "client_info": "claude-code",
   "event_order": [
     "PostToolUseFailure",
@@ -38,7 +39,7 @@
     "transcript_path"
   ],
   "model": "local stand-in, no account and no paid call",
-  "probed_at": "2026-12-24T17:42:10.656Z",
+  "probed_at": "2026-12-25T21:36:34.834Z",
   "observed": {
     "can_bind_context": {
       "result": true,

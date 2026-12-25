@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { State } from '../../packages/companion-core/src/state.mjs'
 import { INSTRUCTIONS } from '../../packages/companion-core/src/bridge.mjs'
-import { startStub, openSession, run, tempDir, contents, CLAUDE, CODEX } from '../../packages/companion-core/testing/kit.mjs'
+import { startStub, openSession, run, tempDir, contents, place, CLAUDE, CODEX } from '../../packages/companion-core/testing/kit.mjs'
 
 const SHARE = { title: '重复提醒的判断', payload: { purpose: '先区分动作是否完成。' } }
 async function signedIn(t, client = CLAUDE, { service } = {}) {
@@ -88,4 +88,33 @@ test('the check says what came of it, writes only where it was told to, and an u
   fs.writeFileSync(fake, '#!/bin/sh\necho "2.1.359-beta.1 (Claude Code)"\n', { mode: 0o755 })
   const r = await run(args(fake), { home: elsewhere, cwd: dir, env: { PATH: dir } }); assert.equal(r.code, 0, r.err); assert.match(r.out, /未证实 {2}can_confirm：.*tmux/); assert.match(r.out, /已检查 2\.1\.359-beta\.1：没能证实[^]*could not be proven/)
   assert.deepEqual([new State(home).list('evidence'), new State(elsewhere).list('evidence')], [['claude_code-2.1.359-beta.1-local_cli'], []])
+})
+
+// ── Records count only where they were made ─────────────────────────────────────────────────
+test('another system, or a policy file the record does not know: choosing pauses, the sign-in is kept, and one sentence says what to do', async (t) => {
+  for (const [why, env] of [['another architecture', { A2A_TEST_ARCH: 'riscv64' }], ['a managed policy', { A2A_TEST_POLICY: '{"allowManagedHooksOnly":true}' }]]) {
+    const service = await startStub(t); service.lookup = true
+    const { s, home, project } = await signedIn(t, CLAUDE, { service }); assert.match((await s.call('companion_status')).check.checked_on, /^2026-\d\d-\d\d$/); await s.close()
+    const before = kept(home), requests = service.requests.length, a = openSession(t, { home, project, service, env: place(env) })
+    assert.equal((await a.ready).result.instructions, INSTRUCTIONS.updated, why); assert.ok(!(await a.tools()).some((x) => x.name === 'select_org'), why)
+    const first = await a.call('suggest_assets', { task_kind: 'quiet_task' }); assert.equal(first.code, 'CLIENT_NOT_CHECKED'); const [zh, en] = first.client_update.message.split('\n')
+    assert.ok(zh.startsWith('你的 Claude Code 2.1.358 还没有在这台电脑的系统上检查过，所以暂时不能每次会话选择组织。你的登录还在。运行这条命令检查：'), zh); assert.ok(en.startsWith('Claude Code 2.1.358 has not been checked on this kind of computer, so choosing an organization per session is paused. Your sign-in is kept. Run this to check: '), en)
+    for (const line of [zh, en]) assert.ok(line.endsWith(`a2a-companion.mjs" probe --client claude_code --home "${home}"`), line)
+    const again = await a.call('whoami'); assert.deepEqual([again.code, again.client_update], ['CLIENT_NOT_CHECKED', undefined], 'said once')
+    const status = await a.call('companion_status'); assert.equal(status.check.checked_on, null); assert.equal(status.check.policy, env.A2A_TEST_POLICY ? 'managed' : 'none found')
+    assert.deepEqual([service.requests.length, kept(home)], [requests, before], why); await a.close()
+    // Where it was checked nothing was noticed, and it goes on.
+    const b = openSession(t, { home, project, service }); assert.equal((await b.call('select_org', { org_id: 'studio' })).status, 'bound'); assert.equal((await b.call('companion_status')).client_update, undefined)
+  }
+})
+test('a record made on this computer opens it again; one from an earlier adapter, or without saying where, does not', async (t) => {
+  const { s, service, home, project } = await signedIn(t); await s.close(); const env = place({ A2A_TEST_ARCH: 'riscv64' }), name = 'evidence/claude_code-2.1.358-local_cli'
+  const shipped = JSON.parse(fs.readFileSync(new URL('../../packages/companion-core/evidence/claude_code-2.1.358-local_cli.json', import.meta.url), 'utf8')), here = { ...shipped, os: 'linux-riscv64' }, state = new State(home)
+  const works = async () => { const w = openSession(t, { home, project, service, env }), r = await w.call('select_org', { org_id: 'studio' }); await w.close(); return r.status === 'bound' }
+  const { adapter: _a, ...noAdapter } = here, { os: _o, ...noSystem } = here, { policy: _p, ...noPolicy } = here
+  for (const [record, ok] of [[here, true], [{ ...here, adapter: here.adapter - 1 }, false], [noAdapter, false], [noSystem, false], [noPolicy, false], [here, true]]) { state.write(name, record); assert.equal(await works(), ok, JSON.stringify([record.os, record.adapter, record.policy])) }
+})
+test('someone who had tied the sign-in to one organization notices nothing on any computer', async (t) => {
+  const service = await startStub(t, { fixedOrg: 'studio' }); service.lookup = true; const { s, home, project } = await signedIn(t, CLAUDE, { service }); await s.close()
+  const a = openSession(t, { home, project, service, env: place({ A2A_TEST_ARCH: 'riscv64', A2A_TEST_POLICY: '{}' }) }); assert.ok((await a.call('suggest_assets', { task_kind: 'x' })).items); assert.equal((await a.call('companion_status')).client_update, undefined); assert.equal(service.clients.length, 1)
 })

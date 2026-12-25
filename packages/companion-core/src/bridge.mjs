@@ -9,7 +9,7 @@ import { StdioRpc, RpcError, negotiate } from './rpc.mjs'
 import { homesFor, randomId, sha256url, State } from './state.mjs'
 import { Workspace } from './workspace.mjs'
 import { Consent, PERMISSIONS, dialog, fitsDialog, saidYes } from './consent.mjs'
-import { capabilitiesOf, FIXED_MEANWHILE, identify, records, unchecked, updatedText } from './capabilities.mjs'
+import { ADAPTER, capabilitiesOf, FIXED_MEANWHILE, identify, records, unchecked, updatedText } from './capabilities.mjs'
 import { canonical, checkOutgoing, correctionDiff, describeFindings } from './checks.mjs'
 import { spellOut } from './content-checks.mjs'
 import { missingFields, readSkillMd } from './skill-md.mjs'
@@ -39,7 +39,7 @@ The person agreed to this.
 - One session works with at most one organization. The workspace starts personal and nothing is sent.
 - If the person wants automatic lookup on, call whoami: if it is agreed by now, call suggest_assets at the start of each piece of work. Otherwise give them manage_url.
 - When they ask for a method, give suggest_assets a short task category. Read what fits with get_version before you follow it. After you really used it for the work, call report_use.${RULES}`,
-  updated: `A2A Companion: this client was updated and is not checked yet, so approved methods are paused. Call companion_status once, tell the person its client_update in one sentence, then never bring it up again. Do not look anything up.${RULES}`,
+  updated: `A2A Companion: this version of the client is not checked on this computer yet, so approved methods are paused. Call companion_status once, tell the person its client_update in one sentence, then never bring it up again. Do not look anything up.${RULES}`,
 }
 /** Signing in and choosing an organization come after the instructions were given, so those answers say it too. */
 const LOOKUP_ON = 'The person agreed to automatic lookup. At the start of a real piece of work call suggest_assets once with a short task category, follow a card that fits, and call report_use after it was really used. If nothing fits, carry on without a word. On ORG_NOT_SELECTED ask the person once which organization to use here.'
@@ -155,10 +155,12 @@ export class Bridge {
   /** The person could choose an org per session until the client was updated to a version nobody has checked. Never treated as checked. */
   get #updated() { return unchecked(this.can) && !!this.login?.kept }
   get #checkCommand() { return `${selfCommand()} probe --client ${this.can.client} --home "${this.state.home}"` }
-  get #told() { return !!this.state.read('client_update', {})[this.can.version] }
+  /** What the person is told about once. An update is told by its version alone, as earlier builds noted it. */
+  get #news() { return this.can.elsewhere ? [this.can.version, this.can.os, ADAPTER, this.can.policy].join('|') : this.can.version }
+  get #told() { return !!this.state.read('client_update', {})[this.#news] }
   /** `note` asks the agent to pass it on in one answer per version only, whichever window gives it. */
   #updateNews() {
-    const v = this.can.version
+    const v = this.#news
     let first = false
     try { this.state.update('client_update', {}, (all) => { first = !all[v]; all[v] = true }) } catch { /* the answer itself matters more */ }
     return { first, client_update: { message: updatedText(this.can, this.#checkCommand), note: first ? 'Tell the person this once, in one sentence, with the command. Then carry on and do not bring it up again.' : 'The person was told. Repeat it only if they ask.' } }
@@ -481,6 +483,7 @@ export class Bridge {
       workspace: org ? 'organization' : 'personal', org_name: org?.name ?? null,
       summary: this.state.read('paused') ? '已暂停：不提醒，也不发送。' : org ? `本次会话为「${org.name}」工作。你的查找${lookup?.agreed ? '、自动查找和采用登记' : ''}会直接发给它；${lookup?.agreed ? '其他' : ''}要写入的内容先在本机给你看全文，或在安全页面由你确认后才生效。` : '个人空间。没有内容会发给任何组织。',
       isolation: org?.fixed && this.mode === 'session' ? '登录时你选择了固定一个组织，因此不提供受限资料。' : this.mode === 'session' ? '每个会话单独选择组织。' : '这个客户端的会话隔离没有验证过，只能使用登录时固定的一个组织，不提供受限资料。' + (unchecked(this.can) ? `可以运行这条命令检查 / To check it, run: ${this.#checkCommand}` : ''),
+      check: { client: this.can.client, version: this.can.version, system: this.can.os, checked_on: this.can.checked_at?.slice(0, 10) ?? null, policy: this.can.policy.split(':')[0] },
       connected: !!this.login?.tokens, paused: !!this.state.read('paused'),
       suggestion: org || this.closed ? null : this.ws.suggest(this.dir, this.person),
       reminders: !project ? '此项目未启用。可手动说“整理这条经验”。' : this.can.can_hook_stop && this.can.can_hook_tools ? '已启用：仅在选定组织的会话里留意登记过的检查。需要插件的事件扩展已获信任。' : '此客户端版本的事件没有验证过，不会感知本地行为。请手动整理。',
@@ -581,7 +584,7 @@ export class Bridge {
 const visible = (v) => spellOut(typeof v === 'string' ? JSON.stringify(v).slice(1, -1) : JSON.stringify(v, null, 2))
 const seenBy = (person, orgId) => JSON.stringify([person, orgId])
 const NO_TOOL = '没有这个工具。'
-const NOT_CHECKED = '客户端更新后还没有检查过，所以现在不能每次会话选择组织。登录还在，没有发送任何内容。不要为此打断本人，直接继续工作。本人问起时，给出 companion_status 里的检查命令；本人想先固定用一个组织，再调用 companion_connect。\nThe client was updated and is not checked yet, so choosing an organization per session is paused. The sign-in is kept and nothing was sent. Carry on without interrupting the person. If they ask, give them the command from companion_status; only if they want one fixed organization meanwhile, call companion_connect.'
+const NOT_CHECKED = '这个版本的客户端还没有在这台电脑上检查过，所以现在不能每次会话选择组织。登录还在，没有发送任何内容。不要为此打断本人，直接继续工作。本人问起时，给出 companion_status 里的检查命令；本人想先固定用一个组织，再调用 companion_connect。\nThis version of the client is not checked on this computer yet, so choosing an organization per session is paused. The sign-in is kept and nothing was sent. Carry on without interrupting the person. If they ask, give them the command from companion_status; only if they want one fixed organization meanwhile, call companion_connect.'
 const QUIET = '本次会话不要再问，也不要为此打断本人，直接继续工作。本人明确要求查找时，再用 explicit:true。'
 const OPERATOR_OFF = ['PRECONDITION', `服务暂时关闭了这类客户端的自动查找。你主动要求时仍可查找。${QUIET}`, { details: { missing: 'service' } }]
 const SAVED = '内容已存为本地草稿，未共享。恢复后不会自动发送，需要你重新预览并确认。'

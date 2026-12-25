@@ -8,7 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { records } from '../src/capabilities.mjs'
+import { capabilitiesOf, records } from '../src/capabilities.mjs'
 import { probe } from './run.mjs'
 
 /** `tags` are what people get: the usual channel, and the slower one where there is one. */
@@ -20,7 +20,7 @@ export async function unseen(tagsOf, all = records()) {
   const out = []
   for (const [client, { name, tags }] of Object.entries(PACKAGES)) {
     const known = await tagsOf(name)
-    for (const version of new Set(tags.map((t) => known[t]).filter((v) => VERSION.test(v ?? '')))) if (!all.some((r) => r.client === client && r.version === version && r.runtime === 'local_cli')) out.push({ client, version })
+    for (const version of new Set(tags.map((t) => known[t]).filter((v) => VERSION.test(v ?? '')))) if (!capabilitiesOf(client, version, 'local_cli', all).known) out.push({ client, version })
   }
   return out
 }

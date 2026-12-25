@@ -125,8 +125,8 @@ const commands = {
   async capabilities() {
     const { records, own, capabilitiesOf, CAPABILITIES } = await import('../src/capabilities.mjs')
     const all = [...records(), ...states().flatMap(own)]
-    for (const r of all) { const c = capabilitiesOf(r.client, r.version, r.runtime, all); say(`${r.client} ${r.version} ${r.runtime}  ${CAPABILITIES.map((k) => `${k}=${c[k]}`).join(' ')}`) }
-    say('没有列出的版本和环境一律关闭。')
+    for (const r of all) { const c = capabilitiesOf(r.client, r.version, r.runtime, all); say(`${r.client} ${r.version} ${r.runtime} ${r.os} ${r.probed_at?.slice(0, 10)}${c.known ? '' : '（这台电脑上不算）'}  ${CAPABILITIES.map((k) => `${k}=${c[k]}`).join(' ')}`) }
+    say('没有列出的版本、系统和环境一律关闭。')
   },
   async probe() {
     const { probe } = await import('../probe/run.mjs')

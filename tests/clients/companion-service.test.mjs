@@ -150,6 +150,18 @@ test('[S04] a client whose sessions are not proven separate gets one org only an
   }
 })
 
+test('a forged record of what the client can do gives no right on the service: what a sign-in may do was decided when the person allowed it', async (t) => {
+  const lin = await w.session('lin', 'claude_code', 'studio'), { submission_id: id } = await submit(lin, share('skill', { title: '高敏感做法 乙', audience: 'restricted', reader_ids: ['user_lin'] })), { ref } = await accept(mei, id); await markVerified(w, ref)
+  const NEW = { ...CLAUDE, clientInfo: { ...CLAUDE.clientInfo, version: '9.9.9' } }, { s, home, project } = await open(t, { client: NEW, env: { CLAUDE_CODE_ENTRYPOINT: 'cli' }, choice: 'org:studio' })
+  const refused = async (x) => { assert.equal((await x.call('get_version', { ref })).code, 'NOT_FOUND'); assert.ok(!JSON.stringify(await x.call('search_assets', { query: '高敏感做法' })).includes('高敏感做法')) }
+  await refused(s); await s.close()
+  const real = JSON.parse(fs.readFileSync(new URL('../../packages/companion-core/evidence/claude_code-2.1.358-local_cli.json', import.meta.url), 'utf8')), file = (name) => path.join(home, `${name}.json`), connections = () => w.sql(`SELECT id, mode, bound_org FROM connections WHERE user_id='user_lin' AND status='active' ORDER BY id`), before = await connections()
+  fs.mkdirSync(path.join(home, 'evidence'), { recursive: true }); fs.writeFileSync(file('evidence/claude_code-9.9.9-local_cli'), JSON.stringify({ ...real, version: '9.9.9' }))
+  // The bridge now believes it. It has no sign-in for that, and the one it had is worth as much as before, whatever it is called.
+  const a = openSession(t, { home, project, service, client: NEW }); assert.ok((await a.tools()).some((x) => x.name === 'select_org')); assert.equal((await a.call('list_orgs')).code, 'LOGIN_REQUIRED'); await a.close()
+  fs.copyFileSync(file('tokens-single-org'), file('tokens')); const b = openSession(t, { home, project, service, client: NEW }); await refused(b)
+  assert.notEqual((await b.call('select_org', { org_id: 'guild' })).status, 'bound'); await refused(b); assert.deepEqual(await connections(), before)
+})
 test('[S01] two real windows of one sign-in alternate a hundred requests, and the same-named skill always carries that window\'s own marker', async (t) => {
   const { s: a, home, project } = await open(t), b = openSession(t, { home, project, service, client: CLAUDE }), name = '窗口隔离检查'
   assert.equal((await a.choose('studio')).status, 'bound')
