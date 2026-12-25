@@ -6,12 +6,17 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { auth as authorizeWith, UnauthorizedError, type OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.js'
 import type { OAuthClientInformationMixed, OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js'
 import { sha256, newSecret } from '#core/util.ts'
+import { validate } from '#core/execute.ts'
 import { allOps } from '#domain/registry.ts'
 import { startTestService, type TestService } from '#service/testing.ts'
+import { toolFor } from '#service/tools.ts'
 import { world, type World } from '../harness.ts'
 
 const w: World = await world(), s: TestService = await startTestService(w)
 after(() => s.close())
+
+/** Hosted connections are not sent these, so the SDK cannot check answers against them: `call` below does. */
+const OUTPUT = new Map(allOps.filter((o) => !o.httpOnly).map((o) => [o.name, toolFor(o).outputSchema as Record<string, unknown>]))
 
 class MemoryAuth implements OAuthClientProvider {
   readonly name: string; info?: OAuthClientInformationMixed; saved?: OAuthTokens; verifier = ''; url?: URL; stateValue = newSecret()
@@ -37,9 +42,8 @@ async function connect(service: TestService, user: string, name: string, choice:
   await first.finishAuth(back.searchParams.get('code')!)
   const client = new Client({ name, version: '1' })
   await client.connect(new StreamableHTTPClientTransport(url, { authProvider: auth }) as never)
-  await client.listTools()                    // from here on the SDK refuses a result that does not match the tool's output schema
   /** Writes get a fresh key, as a careful client would send; pass idempotency_key yourself to test it. */
-  const call = async (tool: string, given: Record<string, unknown> = {}) => { const args = allOps.find((o) => o.name === tool)?.write ? { idempotency_key: newSecret(), ...given } : given; const r = await client.callTool({ name: tool, arguments: args }); return { isError: !!r.isError, ...(r.structuredContent as Record<string, any>) } as Record<string, any> }
+  const call = async (tool: string, given: Record<string, unknown> = {}) => { const args = allOps.find((o) => o.name === tool)?.write ? { idempotency_key: newSecret(), ...given } : given; const r = await client.callTool({ name: tool, arguments: args }), promised = OUTPUT.get(tool); if (promised) assert.deepEqual(validate(promised, r.structuredContent), [], `${tool}: the answer does not match its output schema`); return { isError: !!r.isError, ...(r.structuredContent as Record<string, any>) } as Record<string, any> }
   return { auth, client, call, token: () => auth.saved!.access_token }
 }
 const mcpPost = (service: TestService, token: string | undefined, headers: Record<string, string> = {}, path = '/mcp') => fetch(service.origin + path, {
@@ -99,16 +103,27 @@ test('discovery: 401 points to the resource metadata, which points to the author
   assert.equal(forged.token_endpoint, as.token_endpoint)
 })
 
-test('tools: every operation except HTTP-only ones, the same for everyone, with honest annotations', async () => {
-  const lin = await connect(s, 'lin', 'Cursor', 'org:guild'), zhou = await connect(s, 'zhou', 'Cursor', 'none')
-  const { tools } = await lin.client.listTools()
-  assert.deepEqual(tools, (await zhou.client.listTools()).tools)
+const rpc = async (accessToken: string, method: string, params: object, headers: Record<string, string> = {}) => (await (await fetch(`${s.origin}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${accessToken}`, ...headers }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json() as any).result
+const EVERYDAY = ['suggest_assets', 'search_assets', 'get_version', 'get_capability', 'report_use', 'check_workflow', 'record_checkpoint', 'give_feedback', 'prepare_share', 'commit_share', 'list_submissions', 'whoami', 'list_invites', 'stop_automatic_lookup']
+const LISTED = allOps.filter((o) => !o.httpOnly)
+test('tools: the everyday ones and three helpers, the same for everyone; a Companion gets every operation except HTTP-only ones, with honest annotations', async () => {
+  const lin = await connect(s, 'lin', 'Cursor', 'org:guild'), zhou = await connect(s, 'zhou', 'Cursor', 'none'), mei = await connect(s, 'mei', 'Claude Code', 'org:studio')
+  const { tools: short } = await lin.client.listTools()
+  assert.deepEqual(short.map((t) => t.name), [...EVERYDAY, 'find_tools', 'run_read_tool', 'run_change_tool'])
+  for (const other of [zhou, mei]) assert.deepEqual((await other.client.listTools()).tools, short)
+  for (const t of short) assert.ok(!t.outputSchema && !t._meta?.['anthropic/alwaysLoad'], t.name)
+  assert.ok(JSON.stringify(short).length < 30_000, 'many clients send all of it with every message')
   const [icon] = lin.client.getServerVersion()!.icons!, ico = await fetch(`${s.origin}/favicon.ico`)
   assert.equal(icon!.src, `${s.origin}/assets/icon-512.png`)
   const png = await fetch(icon!.src)
   assert.deepEqual([png.status, png.headers.get('content-type'), ico.status, ico.headers.get('content-type')], [200, 'image/png', 200, 'image/x-icon'])
-  assert.deepEqual(tools.map((t) => t.name).sort(), allOps.filter((o) => !o.httpOnly).map((o) => o.name).sort())
-  for (const t of tools) {
+
+  // Recognized by the name it registers under, because installed copies send nothing new. Also when one organization was chosen for it.
+  const listOf = async (accessToken: string) => (await rpc(accessToken, 'tools/list', {})).tools as typeof short
+  const [tools, ...same] = await Promise.all([{ clientName: 'A2A Companion (Codex)', singleOrg: 'studio', autoLookup: true }, { clientName: 'A2A Companion (Claude Code)', singleOrg: 'studio' }, { clientName: 'X', scope: 'a2a a2a:session' }].map(async (c) => listOf((await s.authorize({ user: 'lin', ...c })).accessToken)))
+  for (const other of same) assert.deepEqual(other, tools)
+  assert.deepEqual(tools!.map((t) => t.name).sort(), LISTED.map((o) => o.name).sort())
+  for (const t of [...tools!, ...short.filter((x) => EVERYDAY.includes(x.name))]) {
     const op = allOps.find((o) => o.name === t.name)!
     assert.equal(t.annotations?.readOnlyHint, !op.write, t.name); assert.equal(t.annotations?.destructiveHint, !!op.confirm, t.name)
     const own = Object.keys((op.input['properties'] ?? {}) as object), extra = Object.keys(t.inputSchema.properties ?? {}).filter((k) => !own.includes(k)).sort()
@@ -119,6 +134,45 @@ test('tools: every operation except HTTP-only ones, the same for everyone, with 
   await assert.rejects(lin.client.callTool({ name: 'redeem_context', arguments: {} }), /unknown tool/)
   const bad = await lin.call('revoke_connection', { connection_id: 'conn_missing' })
   assert.deepEqual([bad.isError, bad['code'], bad['retryable'], typeof bad['request_id']], [true, 'NOT_FOUND', false, 'string'])
+  // A client may have kept an earlier list: every name in it still answers, helpers or not.
+  for (const o of LISTED.filter((x) => !['close_context', 'stop_automatic_lookup'].includes(x.name))) { const r = await zhou.call(o.name); assert.ok(r['data'] ?? r['code'], o.name) }
+})
+test('the three tools of automatic lookup are loaded at once only where it is agreed and allowed', async () => {
+  const at = async (autoLookup: boolean) => { const c = await s.authorize({ user: 'lin', clientName: 'Claude Code', singleOrg: 'studio', autoLookup }); return async () => (await rpc(c.accessToken, 'tools/list', {})).tools.filter((t: any) => t._meta['anthropic/alwaysLoad'] === true).map((t: any) => t.name) }
+  const agreed = await at(true), not = await at(false)
+  await w.sql(`UPDATE orgs SET auto_suggest=true WHERE id='studio'`); assert.deepEqual([await agreed(), await not()], [['suggest_assets', 'get_version', 'report_use'], []])
+  await w.sql(`UPDATE orgs SET auto_suggest=false WHERE id='studio'`); assert.deepEqual(await agreed(), [])
+})
+
+test('helpers: any other operation is found, runs through the same checks, and what belongs to the Companion stays there', async () => {
+  const lin = await connect(s, 'lin', 'Cursor', 'org:studio'), mei = await connect(s, 'mei', 'Cursor', 'org:studio')
+  const inside = (c: typeof lin, kind: 'read' | 'change', tool: string, args?: object | string) => c.call(`run_${kind}_tool`, { tool, ...(args === undefined ? {} : { arguments_json: typeof args === 'string' ? args : JSON.stringify(args) }) })
+  const found = (await lin.call('find_tools', { query: 'leave this organization' })).data, leave = found.matches.find((m: any) => m.name === 'leave_org')
+  assert.deepEqual([leave.run_with, leave.input_schema.required, typeof leave.input_schema.properties.intent_id], ['run_change_tool', ['org_id', 'idempotency_key'], 'object'])
+
+  assert.deepEqual((await inside(lin, 'read', 'list_members')).data, (await lin.call('list_members')).data)
+  // The person's approval, the key and the limits of a role are exactly those of the operation.
+  const kept = { org_id: 'studio', idempotency_key: newSecret() }, asked = await inside(lin, 'change', 'leave_org', kept)
+  assert.equal(asked.data.status, 'confirmation_required'); assert.equal((await inside(lin, 'change', 'leave_org', kept)).data.intent_id, asked.data.intent_id)
+  assert.equal((await inside(lin, 'change', 'leave_org', { ...kept, intent_id: asked.data.intent_id }))['code'], 'CONFIRMATION_REQUIRED')
+  assert.equal((await w.sql(`SELECT status FROM memberships WHERE org_id='studio' AND user_id='user_lin'`))[0].status, 'active')
+  assert.equal((await inside(lin, 'change', 'set_contribution_preferences', { notices: true }))['code'], 'INVALID', 'no key of the caller')
+  assert.equal((await inside(lin, 'read', 'outcome_summary', {}))['code'], (await lin.call('outcome_summary'))['code'])
+
+  for (const [kind, tool, args, code] of [['read', 'leave_org', kept, 'INVALID'], ['change', 'whoami', {}, 'INVALID'], ['read', 'redeem_context', {}, 'NOT_FOUND'], ['read', 'run_read_tool', {}, 'NOT_FOUND'], ['read', 'whoami', '[]', 'INVALID'], ['read', 'whoami', '{', 'INVALID'], ['read', 'whoami', { other: 1 }, 'INVALID'],
+    ['read', 'whoami', `{"a":${'['.repeat(5000)}${']'.repeat(5000)}}`, 'INVALID']] as const) assert.equal((await inside(lin, kind, tool, args))['code'], code, `${tool} ${JSON.stringify(args).slice(0, 40)}`)
+  assert.deepEqual((await lin.call('run_change_tool', { tool: 'leave_org', idempotency_key: 'k' }))['details'].problems, ['/ additionalProperties:idempotency_key'])
+
+  // Neither the operations that need a trusted session, nor choosing one, nor the summary that the Companion shows first.
+  for (const o of LISTED.filter((x) => x.sensitive || ['select_org', 'context_status', 'close_context', 'discover_candidates'].includes(x.name))) {
+    const r = await inside(mei, o.write ? 'change' : 'read', o.name, { idempotency_key: newSecret() }); assert.equal(r['code'], 'UNTRUSTED_SESSION', o.name); assert.match(r['message'], /A2A Companion/)
+  }
+  assert.equal((await inside(lin, 'change', 'invite_member', { email: 'x@demo.invalid', idempotency_key: 'k' }))['code'], 'FORBIDDEN', 'a member hears that it is not theirs to do')
+  // Not even with the handle of a real session, where the Companion would have asked the person.
+  const session = await s.authorize({ user: 'mei', clientName: 'Claude Code', scope: 'a2a a2a:session' }), handle = newSecret()
+  await w.sql(`INSERT INTO contexts(id,token_hash,connection_id,user_id,org_id,connection_epoch,membership_epoch,channel,expires_at) SELECT 'ctx_helper',$1,id,'user_mei','studio',1,1,'adapter',$3 FROM connections WHERE client_id=$2`, [sha256(handle), session.clientId, new Date(w.clock.getTime() + 3600_000)])
+  const direct = async (name: string, args: object) => (await rpc(session.accessToken, 'tools/call', { name, arguments: args }, { 'a2a-context': handle })).structuredContent
+  assert.ok((await direct('list_exports', {})).data); assert.equal((await direct('run_read_tool', { tool: 'list_exports' })).code, 'ORG_NOT_SELECTED')
 })
 
 test('a hosted client that asks for a secret gets one and uses it for the whole flow, in either form', async () => {

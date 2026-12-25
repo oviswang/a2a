@@ -10,15 +10,18 @@ export function toAppError(e: unknown): AppError {
   return fromDatabase(e) ?? new AppError('INTERNAL', '服务暂时出错。')
 }
 const MAX_DEPTH = 64
-/** Goes right after a JSON parser: validation and digests recurse, and must not run out of stack on input. */
-export const refuseDeep: RequestHandler = (req, _res, next) => {
-  let level: unknown[] = [req.body]
+/** Validation and digests recurse, and must not run out of stack on input. */
+export function tooDeep(value: unknown): boolean {
+  let level: unknown[] = [value]
   for (let depth = 0; level.length; depth++) {
-    if (depth > MAX_DEPTH) return next(new AppError('INVALID', '内容嵌套过深。'))
+    if (depth > MAX_DEPTH) return true
     level = level.flatMap((v) => (v && typeof v === 'object' ? Object.values(v) : []))
   }
-  next()
+  return false
 }
+export const TOO_DEEP = '内容嵌套过深。'
+/** Goes right after a JSON parser. */
+export const refuseDeep: RequestHandler = (req, _res, next) => next(tooDeep(req.body) ? new AppError('INVALID', TOO_DEEP) : undefined)
 export function errorBody(e: AppError, requestId: string): ErrorBody {
   // Operations write `details` for the caller. An internal error's details are a stack trace and stay here.
   return { code: e.code, message: e.message, retryable: e.retryable, request_id: requestId, ...(e.details && e.code !== 'INTERNAL' ? { details: e.details } : {}) }
