@@ -5,7 +5,7 @@ import { scoreOnly } from '#contracts/kinds.ts'
 import { digestOf, formatRef, newId, parseRef, type Json } from '#core/util.ts'
 import { assetVersion, isKeeper, lacking, type Node } from '#domain/access.ts'
 import { readDelivery } from '#domain/evaluation/delivery.ts'
-import { authorsOf, ifVisible, lockDefault, lockGraph, mayReview, named, nodeParams, nodeRef, NODES, parseNode, requiredNodes, visibleNode } from './graph.ts'
+import { authorsOf, capabilityOf, ifVisible, lockDefault, lockGraph, mayReview, named, nodeParams, nodeRef, NODES, parseNode, requiredNodes, visibleNode } from './graph.ts'
 import { counterexamples, mayName, regressionRefs, standing, type Group } from './state.ts'
 import { checkText } from './text.ts'
 
@@ -59,7 +59,7 @@ async function basisOf(ctx: Ctx, nodes: Node[], envId: string | undefined): Prom
 async function assess(ctx: Ctx, i: ReviewInput) {
   const target = parseNode(i.target)
   await visibleNode(ctx, target)
-  const nodes = await requiredNodes(ctx.tx, target.type === 'delivery' ? [target, await deliveredCapability(ctx, target)] : [target])
+  const nodes = await requiredNodes(ctx.tx, target.type === 'delivery' ? [target, await capabilityOf(ctx, target)] : [target])
   const author = (await authorsOf(ctx.tx, nodes)).has(ctx.user.id), qualified = await mayReview(ctx, nodes)
   if (!qualified && !author) return fail('FORBIDDEN', '你没有被指定评审这个版本。')
   await requireEnv(ctx, i.env_id)
@@ -78,10 +78,6 @@ async function assess(ctx: Ctx, i: ReviewInput) {
   const kind = i.reviewer_kind ?? 'human'
   return { target, nodes, kind, author, hard: i.hard_failure || i.cases.some((c) => c.must_pass && c.result === 'fail'), qualified: qualified && !author || isKeeper(ctx), independent: kind === 'human' && ctx.org.trusted && qualified && !author }
 }
-async function deliveredCapability(ctx: Ctx, d: Node): Promise<Node> {
-  const r = await ctx.tx.one('SELECT capability_id, capability_revision FROM delivery_versions WHERE org_id=app_org() AND delivery_variant_id=$1 AND revision=$2', [d.id, d.revision])
-  return { type: 'capability', id: r!['capability_id'], revision: r!['capability_revision'] }
-}
 
 export async function previewReview(ctx: Ctx, i: ReviewInput): Promise<Confirm> {
   const a = await assess(ctx, i), ref = nodeRef(a.target), parts: Node[] = []
@@ -91,7 +87,7 @@ export async function previewReview(ctx: Ctx, i: ReviewInput): Promise<Confirm> 
   const due = await toTest(ctx, a.nodes), ran = new Map(i.cases.map((c) => [c.id, RESULT[c.result]]))
   return { preview: { 评审对象: (await named(ctx, [a.target]))[0]!, ...(a.target.type === 'delivery' ? { 交付内容: await deliveryContent(ctx, a.target) } : {}), 一并评审的必要资料: await named(ctx, parts), 对比版本: i.baseline_rev ?? null, 环境: await environmentName(ctx, i.env_id), 样本: i.sample_digest, 评分规则: (await named(ctx, [parseNode(i.rubric_ref, 'asset')], (n) => formatRef(n.id, n.revision)))[0]!,
     方式: KIND[a.kind], 结论: RESULT[i.verdict], 否决项未过: a.hard, 保留样本: i.holdout, 盲评: i.blind && '是，由评审人自己声明，系统没有核实',
-    用例: i.cases.map((c) => ({ 编号: c.id, 结果: RESULT[c.result], 必须通过: c.must_pass ?? false, 预期: c.expected ?? null, 实际: c.observed ?? null, 说明: c.note ?? null })), ...(due.length ? { 应测样本: due.map((ref) => ({ 编号: ref, 结果: ran.get(ref) ?? '没有列入用例' })) } : {}), 理由: i.reasons, 理由给谁看: a.kind === 'human' && a.independent && a.target.type === 'asset' ? '维护人和这个版本的作者。作者看不到你的名字。' : '维护人。',
+    用例: i.cases.map((c) => ({ 编号: c.id, 结果: RESULT[c.result], 必须通过: c.must_pass ?? false, 预期: c.expected ?? null, 实际: c.observed ?? null, 说明: c.note ?? null })), ...(due.length ? { 应测样本: due.map((ref) => ({ 编号: ref, 结果: ran.get(ref) ?? '没有列入用例' })) } : {}), 理由: i.reasons, 理由给谁看: a.kind === 'human' && a.independent && a.target.type === 'asset' ? '维护人、其他评审人和这个版本的作者。作者看不到你的名字。' : a.target.type === 'asset' ? '维护人和其他评审人。' : '维护人。',
     计为独立复验: a.independent, 说明: a.hard && a.qualified && a.kind !== 'model' ? '确认后，这个版本会停止推荐，而且不能撤销，只能提交新版本。' : a.author ? '你参与了这个版本，意见只作参考。' : a.kind === 'human' ? '确认即表示这是你本人作出的判断。' : '只作参考，不能代替真人复验。' } }
 }
 /** Failures this version has to be shown to handle: the samples of the change it came from, and critical counterexamples. Only the ones this person may know about. */
@@ -118,7 +114,7 @@ export interface AdjudicateInput { target: string; sample_digest: string; env_id
 async function dispute(ctx: Ctx, i: AdjudicateInput): Promise<{ target: Node; group: Group; basis: string }> {
   const target = parseNode(i.target)
   await visibleNode(ctx, target)
-  const nodes = await requiredNodes(ctx.tx, target.type === 'delivery' ? [target, await deliveredCapability(ctx, target)] : [target])
+  const nodes = await requiredNodes(ctx.tx, target.type === 'delivery' ? [target, await capabilityOf(ctx, target)] : [target])
   if ((await authorsOf(ctx.tx, nodes)).has(ctx.user.id)) return fail('FORBIDDEN', '你参与了这个版本，不能裁定它的评审。')
   if (!await mayReview(ctx, nodes)) return fail('FORBIDDEN', '你没有被指定评审这个版本。')
   await requireEnv(ctx, i.env_id)

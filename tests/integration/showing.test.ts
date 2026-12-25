@@ -176,7 +176,7 @@ test('a callable method is found with its inputs and outputs by everyone, and re
   assert.deepEqual([await refs(zhou), await refs(mei)], [[], []])
   await rejects(zhou.call('request_download', { ref }), 'NOT_FOUND'); await rejects(mei.call('request_download', { ref }), 'FORBIDDEN')
   await rejects(zhou.call('report_use', { ref: `asset:${ref}`, purpose: 'internal_production', task_alias: 'x' }), 'NOT_FOUND')
-  await rejects(zhou.call('propose_change', { baseline_ref: ref, ...complete.skill, counterexample: { input: 'a', expected: 'b', observed: 'c' }, expected_change: 'x', regression_refs: [], rollback_ref: ref }), 'NOT_FOUND')
+  await rejects(zhou.call('propose_change', { baseline_ref: ref, ...complete.skill, counterexample: { input: 'a', expected: 'b', observed: 'c' }, expected_change: 'x', regression_refs: [], rollback_ref: ref, rollback_when: '再次误报' }), 'NOT_FOUND')
   const id = ref.split('@')[0]
   await rejects(mei.call('grant_access', { asset_id: id, user_id: 'user_zhou', actions: ['read', 'download'], purpose: 'x' }), 'INVALID')
   await mei.confirmed('grant_access', { asset_id: id, user_id: 'user_zhou', actions: ['review'], purpose: '复验' }); assert.equal((await zhou.call('get_version', { ref })).payload.steps, secret)

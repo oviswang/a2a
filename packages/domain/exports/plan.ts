@@ -6,6 +6,7 @@
 import type { Tx, Row } from '#core/db.ts'
 import { formatRef, sha256 } from '#core/util.ts'
 import { deliveryStates } from '#domain/business/events.ts'
+import { UNLEAKED } from '#domain/capabilities/state.ts'
 import { costPerAccepted } from '../../../tools/verify-export.mjs'
 import { contentProblems, strings, type Problem } from './checks.ts'
 
@@ -15,7 +16,7 @@ export interface CapabilityEntry { org: string; id: string; revision: number; ti
 export interface DeliveryEntry { org: string; id: string; revision: number; capability: string; form: string; template: string; required_checks: string[]; context_refs: string[]; author_alias: string | null; digest: string }
 export interface Evidence { org: string; synthetic: boolean; batches: Row[]; withheld: Row[]; pieces_in_several_batches?: number }
 export interface Frozen {
-  scope: string; versions: { ref: string; status: string }[]; capabilities: CapabilityEntry[]; deliveries?: DeliveryEntry[]    // missing in plans made before they were exported
+  scope: string; versions: { ref: string; status: string; revalidate_at?: string }[]; capabilities: CapabilityEntry[]; deliveries?: DeliveryEntry[]    // missing in plans made before they were exported
   links: { src: string; dst: string; relation: string; requirement: string }[]
   feedback: string[]; reviews: string[]; checkpoints?: string[]   // missing in plans frozen before checks were recorded
   evidence: Evidence; evidence_status: 'complete' | 'partial' | 'unavailable'
@@ -27,7 +28,7 @@ const refOf = (r: Row) => formatRef(r['asset_id'], r['revision'])
 const tally = (xs: string[]) => { const o: Record<string, number> = {}; for (const x of [...xs].sort()) o[x] = (o[x] ?? 0) + 1; return o }
 
 export const loadVersions = (tx: Tx, person: string, now: Date, refs: string[] | null = null): Promise<Row[]> => tx.rows(
-  `SELECT v.asset_id,v.revision,v.kind,v.title,v.author_alias,v.scope,v.rights,v.export_allowed,v.provenance,v.status,v.payload,d.details,a.can_see,a.can_read,a.can_export,a.reason
+  `SELECT v.asset_id,v.revision,v.kind,v.title,v.author_alias,v.scope,v.rights,v.export_allowed,v.provenance,v.status,v.revalidate_at,v.payload,d.details,a.can_see,a.can_read,a.can_export,a.reason
    FROM asset_versions v JOIN asset_access($1,true,$2) a USING (asset_id,revision) LEFT JOIN asset_details d USING (org_id,asset_id,revision)
    WHERE v.org_id=app_org() AND ($3::text[] IS NULL OR v.asset_id||'@'||v.revision=ANY($3)) ORDER BY v.asset_id COLLATE "C", v.revision`, [person, now, refs])
 
@@ -40,10 +41,10 @@ export async function loadNotes(tx: Tx, org: string, refs: Set<string>, only?: P
     else if (!refs.has(f['ref'])) excluded.push({ type: 'feedback', reason: 'reference_not_exported' })
     else feedback.push({ id: f['feedback_id'], row: { org, type: 'feedback', ref: f['ref'], note: f['note'], ...(f['counterexample'] ? { counterexample: f['counterexample'] } : {}) } })
   }
-  for (const r of await tx.rows(`SELECT * FROM reviews WHERE org_id=app_org() AND ($1::text[] IS NULL OR review_id=ANY($1)) ORDER BY review_id COLLATE "C"`, [only?.reviews ?? null])) {
+  for (const r of await tx.rows(`SELECT r.*, NOT (${UNLEAKED}) AS leaked FROM reviews r WHERE r.org_id=app_org() AND ($1::text[] IS NULL OR r.review_id=ANY($1)) ORDER BY r.review_id COLLATE "C"`, [only?.reviews ?? null])) {
     const ref = formatRef(r['target_id'], r['target_rev'])
     if (!refs.has(ref)) { excluded.push({ type: 'review', reason: 'reference_not_exported' }); continue }
-    reviews.push({ id: r['review_id'], row: { org, type: 'review', ref, verdict: r['verdict'], reviewer_kind: r['reviewer_kind'], independent: r['independent'], blind: r['blind'], holdout: r['holdout'], hard_failure: r['hard_failure'], sample_digest: r['sample_digest'], reviewed_at: r['created_at'].toISOString() } })
+    reviews.push({ id: r['review_id'], row: { org, type: 'review', ref, verdict: r['verdict'], reviewer_kind: r['reviewer_kind'], independent: r['independent'], blind: r['blind'], holdout: r['holdout'], hard_failure: r['hard_failure'], sample_digest: r['sample_digest'], ...(r['leaked'] ? { sample_leaked: true } : {}), reviewed_at: r['created_at'].toISOString() } })
   }
   // The use stays out, because its id leads back to a person; the alias only shows which checks belong together.
   for (const c of await tx.rows(`SELECT c.*, m.alias FROM workflow_checkpoints c JOIN memberships m ON m.org_id=c.org_id AND m.user_id=c.confirmed_by
@@ -116,7 +117,7 @@ export async function planExport(tx: Tx, org: string, person: string, now: Date,
   if (repeated) evidence.pieces_in_several_batches = repeated
   const frozen: Frozen = {
     scope: [scope.kinds ? `kinds:${[...scope.kinds].sort().join(',')}` : 'all', ...(scope.exclude?.length ? ['with_owner_exclusions'] : [])].join(';'),
-    versions: [...included].map(([ref, v]) => ({ ref, status: v['status'] })), capabilities, deliveries, links,
+    versions: [...included].map(([ref, v]) => ({ ref, status: v['status'], ...(v['revalidate_at'] ? { revalidate_at: v['revalidate_at'].toISOString() } : {}) })), capabilities, deliveries, links,
     feedback: feedback.map((f) => f['id']), reviews: reviews.map((r) => r['id']), checkpoints: checkpoints.map((c) => c['id']), evidence,
     evidence_status: evidence.batches.length === 0 ? 'unavailable' : evidence.withheld.length ? 'partial' : 'complete',
     excluded: excluded.sort((a, b) => (`${a.reason} ${a.type}` < `${b.reason} ${b.type}` ? -1 : 1)),
@@ -149,7 +150,10 @@ const splitCapabilities = (caps: Row[], person: string) => {
 const loadBatches = (tx: Tx, now: Date): Promise<Row[]> => tx.rows(`WITH ${deliveryStates('$1')},
   latest AS (SELECT DISTINCT ON (source,batch_id,metric) source,batch_id,metric,value,revision FROM observations WHERE org_id=app_org() ORDER BY source,batch_id,metric,revision DESC),
   vals AS (SELECT source,batch_id,max(revision) AS revision,jsonb_object_agg(metric,value) AS metrics FROM latest GROUP BY source,batch_id)
-  SELECT b.*, v.revision, v.metrics, p.listed, p.passed, p.unsettled FROM batches b LEFT JOIN vals v USING (source,batch_id)
+  SELECT b.*, v.revision, v.metrics, p.listed, p.passed, p.unsettled,
+    (SELECT jsonb_agg(jsonb_build_object('metric',o.metric,'channel',o.channel,'exposure',o.exposure,'origin',o.origin,'numerator',o.numerator,'denominator',o.denominator) ORDER BY o.metric,o.channel,o.exposure,o.origin)
+      FROM channel_observations o WHERE o.org_id=b.org_id AND o.source=b.source AND o.batch_id=b.batch_id AND o.revision=v.revision) AS observations
+  FROM batches b LEFT JOIN vals v USING (source,batch_id)
   LEFT JOIN LATERAL (SELECT count(*) AS listed, count(*) FILTER (WHERE s.status='accepted') AS passed, count(*) FILTER (WHERE s.status IS NULL OR s.status='conflict') AS unsettled
     FROM batch_deliveries d LEFT JOIN state s ON s.project=d.project AND s.delivery_id=d.delivery_id AND s.revision=d.delivery_revision
     WHERE d.org_id=b.org_id AND d.source=b.source AND d.batch_id=b.batch_id AND d.revision=v.revision) p ON true
@@ -205,7 +209,7 @@ function planEvidence(org: string, batches: Row[], versions: Row[], capRefs: Set
     else if (Object.values(figures).some((v) => v! < 0) || figures.accepted! > figures.submitted!) withheld.push({ ...named, reason: 'inconsistent' })
     else out.push({ org, source: b['source'], batch: b['batch_id'], method, method_type: b['method_type'], currency: b['currency'], definition: b['definition'], market: b['market'], cohort: b['cohort'], window_days: b['window_days'],
       ...(b['window_from'] ? { window_from: b['window_from'].toISOString() } : {}), ...(b['window_to'] ? { window_to: b['window_to'].toISOString() } : {}),
-      [b['currency'] === 'CNY' ? 'total_fen' : 'total_minor']: figures.total_minor, submitted: figures.submitted, accepted: figures.accepted, accepted_from: receipts ? 'receipts' : 'reported', rework_min: figures.rework_min, revision: b['revision'], synthetic: b['synthetic'] })
+      [b['currency'] === 'CNY' ? 'total_fen' : 'total_minor']: figures.total_minor, submitted: figures.submitted, accepted: figures.accepted, accepted_from: receipts ? 'receipts' : 'reported', rework_min: figures.rework_min, ...(b['observations'] ? { observations: b['observations'] } : {}), revision: b['revision'], synthetic: b['synthetic'] })
   }
   for (const o of outcomes) if (!cited({ source: o['payload'].source, batch_id: o['payload'].batch }, batches.map((b) => ({ source: b['source'], batch: b['batch_id'] })))) withheld.push({ org, ref: refOf(o), recomputable: false, reason: 'not_recorded' })
   return { org, synthetic: inScope.length > 0 && inScope.every((b) => b['synthetic']), batches: out, withheld: withheld.map((w, i) => ({ id: `withheld-${String(i + 1).padStart(2, '0')}`, ...w })) }

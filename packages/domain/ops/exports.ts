@@ -52,7 +52,7 @@ export const exportOps: Op[] = [
     confirm: async (ctx, input) => {
       const { counts, frozen, problems } = await plan(ctx, input)
       input.shown = frozen
-      return { preview: { scope: frozen.scope, included: { versions: counts.versions, by_kind: counts.by_kind, capabilities: counts.capabilities, deliveries: counts.deliveries ?? 0, feedback: counts.feedback, reviews: counts.reviews, checkpoints: counts.checkpoints, batches: counts.batches }, excluded: counts.excluded, withheld_batches: counts.withheld_batches,
+      return { preview: { scope: frozen.scope, included: { versions: counts.versions, by_kind: counts.by_kind, capabilities: counts.capabilities, deliveries: counts.deliveries, feedback: counts.feedback, reviews: counts.reviews, checkpoints: counts.checkpoints, batches: counts.batches }, excluded: counts.excluded, withheld_batches: counts.withheld_batches,
         evidence_status: counts.evidence_status, content_problems: problems.length, available_hours: ctx.env.ttl.exportHours } }
     },
     handler: async (ctx, input) => {

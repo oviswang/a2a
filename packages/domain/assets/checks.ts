@@ -81,7 +81,7 @@ export async function checkRefs(ctx: Ctx, kind: Kind, payload: Obj, details: Obj
   const evidence = async (ref: string) => await refReadable(ctx, ref) || await has('reviews WHERE org_id=app_org() AND review_id=$1', ref) || await has(`receipt_events WHERE org_id=app_org() AND receipt_id=$1 AND state='applied'`, ref)
   /** Anything on record that a failure or an exception can be traced to. Issues count only where their version is visible. */
   const record = async (ref: string) => await evidence(ref) || await has('feedback WHERE org_id=app_org() AND feedback_id=$1', ref.replace(/^feedback:/, '')) || await has('eval_runs WHERE org_id=app_org() AND run_id=$1', ref)
-    || await has(`issues i LEFT JOIN learning_events e ON e.org_id=i.org_id AND e.issue_id=i.issue_id WHERE i.org_id=app_org() AND (i.issue_id=$1 OR e.event_id=$1)
+    || await has(`issues i LEFT JOIN learning_events_now e ON e.org_id=i.org_id AND e.issue_id=i.issue_id WHERE i.org_id=app_org() AND (i.issue_id=$1 OR e.event_id=$1)
       AND (i.target_type, i.target_id, i.target_rev) IN (SELECT node_type, node_id, revision FROM visible_targets($2,$3,$4)) LIMIT 1`, ref, ...accessParams(ctx))
   const all = async (field: string, refs: unknown[], found: (ref: string) => Promise<boolean>) => { for (const ref of refs) if (typeof ref === 'string' && !(await found(ref))) return bad(field) }
   const list = (k: string): any[] => (Array.isArray(details[k]) ? details[k] : [])

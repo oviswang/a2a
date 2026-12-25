@@ -30,7 +30,7 @@ async function failure(lin: Session, mei: Session, ana: Session, severity: strin
 }
 const link = (s: Session, src: string, dst: string) => s.call('link_assets', { src, dst: `asset:${dst}`, relation: 'contradicted_by', requirement: 'evidence', basis: '新样本上出错' })
 const fix = (over: Record<string, unknown> = {}) => ({ baseline_ref: 'skill@1', payload: { ...complete.skill.payload, steps: '先校验起止，再判断 max(start) < min(end)' }, details: complete.skill.details, applicability, origin: { org_id: 'studio' },
-  counterexample: { input: '[0,1000) 与 [1000,1800)', expected: '不重叠', observed: '提示重叠' }, expected_change: '首尾相接不再误报', regression_refs: ['failure@1'], rollback_ref: 'skill@1', ...over })
+  counterexample: { input: '[0,1000) 与 [1000,1800)', expected: '不重叠', observed: '提示重叠' }, expected_change: '首尾相接不再误报', regression_refs: ['failure@1'], rollback_ref: 'skill@1', rollback_when: '误报再次出现', ...over })
 
 test('[D04] a score alone is not a reason, neither in a review nor in a ruling', async () => {
   const { kim, ana, bo } = await studio()
@@ -65,7 +65,8 @@ test('[D05] a success case is shown with its environment and limits, and says wh
   assert.deepEqual([(await card('env-a')).environment_ref, (await card('env-a')).limits, (await card('env-a')).notices], ['env-1', ['只在中文样片上验证过'], ['其他环境的证明']])
   assert.deepEqual([(await card('env-1')).notices, (await card(undefined)).notices], [[], []], 'without an environment there is nothing to compare with')
   assert.deepEqual([(await card('env-a', 'success@1')).environment_ref, (await card('env-a', 'success@1')).notices], [null, ['没有登记环境，不能当作这个环境的证明']])
-  const whole = await add(lin, mei, share('success', { payload: { ...complete.success.payload, method_ref: `${CAP}@1` } })); await approve(mei, ana, whole)
+  await w.sql(`INSERT INTO reviews(org_id,review_id,env_id,target_type,target_id,target_rev,sample_digest,rubric_ref,reviewer_id,reviewer_kind,independent,verdict,reasons) VALUES ('studio','rev-2','env-1','capability',$1,1,'s2','judgment@1','user_zhou','human',true,'pass','五条都对')`, [CAP])
+  const whole = await add(lin, mei, share('success', { payload: { ...complete.success.payload, method_ref: `${CAP}@1` }, details: { ...complete.success.details, result_ref: 'rev-2' } })); await approve(mei, ana, whole)
   await mei.call('link_assets', { src: `capability:${CAP}@3`, dst: `asset:${whole}`, relation: 'validated_by', requirement: 'evidence', basis: '另一次使用' })
   assert.deepEqual((await card('env-1', whole)).notices, [], 'a method may also be a capability')
   await w.sql(`UPDATE asset_versions SET status='suspended' WHERE org_id='studio' AND asset_id='skill' AND revision=1`)
@@ -262,7 +263,7 @@ test('[P11][P21] an author reads what was said about their version and what beca
   const mine = async (ref: string) => (await lin.call('get_my_contributions')).versions.find((v: any) => v.ref === ref)
   const ref = await add(lin, mei, share('skill', { title: '另一项检查' }))
   assert.deepEqual([(await mine(ref)).state, (await mine(ref)).reviews], ['已接纳，待独立验证', []])
-  const page = await ana.call('record_review', opinion(onAsset(ref))); assert.equal(page.preview['理由给谁看'], '维护人和这个版本的作者。作者看不到你的名字。')
+  const page = await ana.call('record_review', opinion(onAsset(ref))); assert.equal(page.preview['理由给谁看'], '维护人、其他评审人和这个版本的作者。作者看不到你的名字。')
   await review(ana, onAsset(ref, { verdict: 'fail', reasons: '首尾相接时仍会误报。', cases: [{ id: 'c1', result: 'fail' }] }))
   await review(bo, onAsset(ref, { reviewer_kind: 'model', reasons: '模型认为可以。' }))
   assert.deepEqual([(await mine(ref)).state, (await mine(ref)).reviews], ['需补证据', [{ verdict: 'fail', reasons: '首尾相接时仍会误报。' }]])

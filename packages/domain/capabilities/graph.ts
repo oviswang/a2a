@@ -74,6 +74,11 @@ export async function deliveryVersion(ctx: Ctx, id: string, revision: number): P
   await capabilityVersion(ctx, d['capability_id'], d['capability_revision'])
   return d
 }
+/** The capability version a delivery form hands over. */
+export const capabilityOf = async (ctx: Ctx, d: Node): Promise<Node> => {
+  const r = (await ctx.tx.one('SELECT capability_id, capability_revision FROM delivery_versions WHERE org_id=app_org() AND delivery_variant_id=$1 AND revision=$2', [d.id, d.revision]))!
+  return { type: 'capability', id: r['capability_id'], revision: r['capability_revision'] }
+}
 /** For approval pages: what each version is called, next to its exact reference. Every version must be visible to the caller. A delivery form goes by the name of its capability. */
 export async function named(ctx: Ctx, nodes: Node[], write: (n: Node) => string = nodeRef): Promise<{ title: string; ref: string }[]> {
   const out = []

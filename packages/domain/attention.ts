@@ -2,7 +2,7 @@
 import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { accessParams, isKeeper, type Node } from './access.ts'
-import { NODES, nodeParams, nodeRef, requiredNodes } from './capabilities/graph.ts'
+import { NODES, capabilityOf, nodeParams, nodeRef, requiredNodes } from './capabilities/graph.ts'
 import { evaluate, inspect } from './capabilities/state.ts'
 import { WAITING, who } from './assets/submissions.ts'
 
@@ -10,10 +10,6 @@ const RECENT_DAYS = 180, MOST_USES = 50, FEW = 3
 export type Stopped = 'suspended' | 'retired' | 'quarantined' | 'failed' | 'unavailable'
 const SAID: Record<Stopped, string> = { suspended: '这个版本已停用，请先不要继续使用。', retired: '这个版本已退役，请先查看有没有新版本。', quarantined: '这个版本已隔离，请先不要继续使用。', failed: '这个版本没有通过复验，请先不要继续使用。', unavailable: '这个版本现在不能使用，请先联系维护人。' }
 
-export const capabilityOf = async (ctx: Ctx, d: Node): Promise<Node> => {
-  const r = (await ctx.tx.one('SELECT capability_id, capability_revision FROM delivery_versions WHERE org_id=app_org() AND delivery_variant_id=$1 AND revision=$2', [d.id, d.revision]))!
-  return { type: 'capability', id: r['capability_id'], revision: r['capability_revision'] }
-}
 /**
  * Restricted material this person has no hold on now, or cannot be shown in this session. Whether
  * the version is still in use does not matter: a reporter or user is told about a suspended one as well.
