@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { rejects, world, type Session, type World } from '../harness.ts'
 import { startTestService, type Browser, type Page } from '#service/testing.ts'
 import { control } from '../../scripts/service-control.ts'
-import { accept, judgeAll, share, submit, traces } from './assets-fixtures.ts'
+import { accept, applicability, complete, judgeAll, share, submit, traces } from './assets-fixtures.ts'
 
 const close: (() => Promise<void>)[] = []
 after(async () => { for (const c of close) await c() })
@@ -137,6 +137,38 @@ test('a maintainer approves what somebody else has checked, without a check of t
   const first = await web.mei.open(at); assert.ok(!main(first).includes('逐条核对，内容可用')); assert.equal(has(first, 'approve'), false)
   const ready = await press(web.mei, first, ['step', 'ahead']); assert.match(main(ready), /逐条核对，内容可用/)
   assert.equal((await press(web.mei, ready, ['step', 'approve'], { reason: '安娜检查过了' })).status, 200); assert.equal(await status(w, ref), 'verified')
+})
+
+test('a check covers what must pass and what went wrong before, and says what to do when there is no standard', async () => {
+  const { w, lin, ana, web } = await studio(), ref = await candidate(lin, await w.session('mei', 'claude_code', 'studio')), at = `/do/version/${ref}/studio`
+  let page = await press(web.mei, await web.mei.open(at), ['step', 'review'], CHECK); page = await press(web.mei, page, ['step', 'confirm']); assert.equal(has(page, 'approve'), true, main(page))
+  // Afterwards somebody names a case that must pass. It takes two people on that very example, so mei is asked for it, and approving waits.
+  await ana.confirmed('record_review', { target: `asset:${ref}`, sample_digest: 'sample-hard', rubric_ref: 'judgment@1', verdict: 'pass', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'overlap-at-cut', result: 'pass', must_pass: true }], reasons: '转场处也能找出来。' })
+  page = await web.mei.open(at); assert.match(main(page), /open:overlap-at-cut/); assert.equal(has(page, 'approve'), false)
+  const not = await press(web.mei, page, ['step', 'review'], { rubric: 'judgment@1', verdict: 'pass', reasons: '转场处的重叠也找出来了。', 'open:overlap-at-cut': 'not_run' }); assert.equal(not.status, 422); assert.match(main(not), /只能记为未运行/); assert.match(main(not), /转场处的重叠也找出来了。<\/textarea>/)
+  page = await press(web.mei, not, ['step', 'review'], { rubric: 'judgment@1', verdict: 'pass', reasons: '转场处的重叠也找出来了。', 'open:overlap-at-cut': 'pass', blind: 'yes', holdout: 'yes' }); page = await press(web.mei, page, ['step', 'confirm']); assert.equal(has(page, 'approve'), true, main(page))
+  const [second] = await w.sql(`SELECT sample_digest FROM reviews WHERE reviewer_id='user_mei' AND target_id=$1 ORDER BY created_at DESC, review_id LIMIT 1`, [ref.split('@')[0]]); assert.equal(second!['sample_digest'], 'sample-hard')
+
+  await w.sql(`UPDATE asset_versions SET status='suspended' WHERE org_id='studio' AND asset_id='judgment'`); const other = await candidate(lin, ana, { title: '另一个方法' })
+  page = await web.ana.open(`/do/version/${other}/studio`); assert.match(main(page), /组织里还没有适用的标准/); assert.equal(has(page, 'review'), false)
+})
+
+test('a suggested change: what changes and why comes first, sending it back names a reason, and its known failures are asked for', async () => {
+  const { w, lin, web } = await studio(), change = { baseline_ref: 'skill@1', ...complete.skill, payload: { ...complete.skill.payload, steps: '先校验起止，再按半开区间比较' }, applicability, origin: { org_id: 'studio' }, counterexample: { input: '[0,1000) 与 [1000,1800)', expected: '不重叠', observed: '提示重叠' }, expected_change: '相邻不再误报', regression_refs: ['failure@1'], rollback_ref: 'skill@1', rollback_when: '一周内误报两次' }
+  const first = await submit(lin, change, 'propose_change'), at = `/do/proposal/${first.submission_id}`; let page = await web.mei.open(at)
+  assert.match(main(page), /改了什么[^]*半开区间[^]*为什么要改[^]*相邻不再误报[^]*修改后的完整内容/)
+  page = await press(web.mei, page, ['decision', 'return'], { reason: '请补上第二个例子' }); assert.equal(page.status, 422); assert.match(main(page), /<details open>/); assert.match(main(page), /请补上第二个例子<\/textarea>/)
+  page = await press(web.mei, page, ['decision', 'return'], { reason: '请补上第二个例子', reason_code: /name="reason_code" value="(\w+)"/.exec(main(page))![1]! }); assert.equal(page.status, 200); assert.match(main(page), /已退回/)
+  const second = await submit(lin, { ...change, expected_change: '相邻的不再误报' }, 'propose_change'); page = await press(web.mei, await web.mei.open(`/do/proposal/${second.submission_id}`), ['decision', 'accept'], { reason: '例子清楚，进入检查' })
+  const ref = /href="\/do\/version\/([^/"]+)\/studio"/.exec(main(page))![1]!; page = await web.mei.open(`/do/version/${ref}/studio`); assert.match(main(page), /以前出过错的例子[^]*name="known:failure@1"/)
+  page = await press(web.mei, page, ['step', 'review'], { ...CHECK, 'known:failure@1': 'pass' }); page = await press(web.mei, page, ['step', 'confirm']); assert.equal(has(page, 'approve'), true, main(page))
+  const [r] = await w.sql(`SELECT cases FROM reviews WHERE reviewer_id='user_mei' AND target_id='skill' ORDER BY created_at DESC LIMIT 1`); assert.deepEqual(r!['cases'].map((c: any) => [c.id, c.result]), [['春节片头 第 3 版', 'pass'], ['failure@1', 'pass']])
+})
+
+test('one number in several organizations: the person chooses, and sees only that one', async () => {
+  const { w, lin, web } = await studio(); await w.join('ana', 'guild', ['member', 'maintainer']); const both = await w.sql(`SELECT asset_id||'@'||revision AS ref FROM asset_versions WHERE status='verified' GROUP BY 1 HAVING count(DISTINCT org_id)>1 LIMIT 1`)
+  const ref = both[0]?.['ref'] ?? assert.fail('the demo organizations share a number'), page = await web.ana.open(`/do/version/${ref}`); assert.match(main(page), /要打开哪一个/); assert.ok(main(page).includes(`/do/version/${ref}/studio"`) && main(page).includes(`/do/version/${ref}/guild"`))
+  assert.equal((await web.ana.open(`/do/version/${ref}/studio`)).status, 200); assert.ok(lin)
 })
 
 test('during a stop the pages can be read and nothing is written, but an invitation can still be withdrawn', async () => {
