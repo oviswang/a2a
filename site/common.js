@@ -102,5 +102,9 @@ if (find) {
   if (find.value) { quietly(); show() }
 }
 
-/* A link may name the agent, as the page behind an invitation does (join#way-codex-cli): its steps are open at once. */
-if (/^#way-[\w-]+$/.test(location.hash)) document.querySelector(`#ways [aria-controls="${location.hash.slice(1)}"]`)?.click()
+/* A link may name the agent, as the page behind an invitation does (join#way-codex-cli): its steps are open at once and in view, with the choice above them (scroll-margin-top). */
+const named = /^#way-[\w-]+$/.test(location.hash) && document.querySelector(`#ways [aria-controls="${location.hash.slice(1)}"]`)
+if (named) {
+  named.click()
+  $(location.hash.slice(1)).scrollIntoView({ behavior: 'instant' })
+}

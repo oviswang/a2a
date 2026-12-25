@@ -43,7 +43,7 @@ test('production without an endpoint builds and offers nothing to copy', () => {
   assert.equal(html.match(/class="state">尚未开放</g)?.length, 7)
   assert.doesNotMatch(html, /<code|mcp add|复制示例|复制命令|\.example|noindex|设计预览/)
   const joining = readFileSync(join(out, 'join/index.html'), 'utf8')
-  assert.match(joining, /正式地址只会在本站公布。/); assert.doesNotMatch(joining, /<code id="(?!self)|mcp add|id="ways"/)
+  assert.match(joining, /正式地址只会在本站公布。/); assert.doesNotMatch(joining, /<code id=|mcp add|id="ways"/)
 })
 
 test('with an endpoint every tab and every listed agent can be added, and nothing reads like a note to ourselves', () => {
@@ -63,7 +63,7 @@ test('with an endpoint every tab and every listed agent can be added, and nothin
       assert.match(html, new RegExp(`<a class="more" href="/${at && `${at}/`}agents/#${g}">[^<]*${rest}[^<]*</a>`))
     }
     for (const page of [html, all]) assert.ok(page.includes(String(listed.length)), `${lang} says how many`)
-    for (const code of [html, all, join_].join('').match(/<code id="(?!self|[\w-]+-run-)[^>]*>[^<]*/g)!) assert.ok(code.includes(REAL), code)
+    for (const code of [html, all, join_].join('').match(/<code id="(?![\w-]+-run-)[^>]*>[^<]*/g)!) assert.ok(code.includes(REAL), code)
     assert.doesNotMatch(html + all + join_, /class="state"|\{endpoint|\{register|\{base64|\{count\}|\{path\}|\{\{/)
   }
   for (const file of ['index.html', 'agents/index.html', 'join/index.html']) assert.doesNotMatch(readFileSync(join(out, file), 'utf8'), /未实测|待验证|未开放|尚未|待确认|试运行/, file)
@@ -88,7 +88,7 @@ test('every setup is well formed, for all folders where the maker offers that, a
   // Our service accepts all that their makers let in, so nothing waits for us.
   assert.deepEqual(agents.filter(a => a.state === 'waiting'), [])
   assert.deepEqual([of('cursor').usual, of('cursor').then], [true, { asks: true }]); assert.ok(!front.includes('cursor'))
-  assert.deepEqual([of('gemini-app').then, of('gemini-app').needs], [{ press: 'Next' }, ['us', 'adult', 'computer']])
+  assert.deepEqual([of('gemini-app').then, of('gemini-app').needs], [{ press: 'Next' }, ['us', 'adult', 'google', 'history', 'english', 'computer']])
   assert.deepEqual([of('grok-bot').then, of('grok-bot').needs], [{ press: 'Authenticate' }, ['paid', 'computer']])
   assert.ok(agents.filter(a => a.state === 'none').length <= 40)
 })
@@ -245,13 +245,19 @@ test('every language is published whole, points to the others, and makes the sam
   }
 })
 
+test('the buttons named in the steps to join are those on the pages of the service', () => {
+  const pages = ['web.ts', 'pages/join.ts'].map(f => readFileSync(join(ROOT, 'apps/service', f), 'utf8')).join(''), said = (lang: string) => { const { text } = JSON.parse(readFileSync(join(ROOT, `site/locales/${lang}.json`), 'utf8')) as { text: Record<string, string> }; return ['join-2-more', 'join-3-more', 'invite-3'].flatMap(k => [...text[k]!.matchAll(/“([^”]+)”/g)].map(m => m[1]!)) }
+  const zh = said('zh-CN'), en = said('en'); assert.deepEqual([zh.length, en.length], [3, 3])
+  for (const [i, own] of zh.entries()) assert.ok(pages.includes(`t('${own}', '${en[i]}')`), `${own} / ${en[i]}`)
+})
+
 test('no translation is left in English, and every one keeps the names of our own buttons, tools and settings', () => {
   const texts = (lang: string) => (JSON.parse(readFileSync(join(ROOT, `site/locales/${lang}.json`), 'utf8')) as { text: Record<string, string> }).text, english = texts('en')
   for (const lang of LANGS.filter(l => l !== 'en')) {
     const own = texts(lang), same = Object.keys(english).filter(k => own[k] === english[k] && !/-en$|^(headline-stop|menu|home)$/.test(k))
     assert.deepEqual(same, [], lang)
-    // The authorization page is in Chinese and English only, so its buttons are quoted as they stand there.
-    for (const [key, words] of [['invite-2', ['Accept the invitation', 'Allow connection']], ['invite-3', ['Sign out']], ['join-3-more', ['Accept the invitation', 'Allow connection']], ['after-page', ['Look up this organization’s methods automatically while working']],
+    // The pages of the service are in Chinese and English only, so their buttons are quoted as they stand there.
+    for (const [key, words] of [['join-2-more', ['Join']], ['join-3-more', ['Allow connection']], ['invite-3', ['Use another account']], ['after-page', ['Look up this organization’s methods automatically while working']],
       ['after-prompts', ['suggest_assets', 'get_version', 'report_use']], ['other-help', ['MCP', 'Streamable HTTP', 'OAuth']]] as const) {
       for (const w of words) assert.ok(own[key]!.includes(w), `${lang} ${key} lacks "${w}"`)
     }
@@ -271,7 +277,7 @@ test('every language leads to the page where a person invites, accepts, checks a
 
 test('the privacy policy says in both languages what is kept about a reminder, and what the pages keep', () => {
   const policy = readFileSync(join(ROOT, 'site/privacy/index.html'), 'utf8')
-  for (const said of [/when you were last told that something is waiting for you there\. This is only a time, and nobody else/, /stored only when you submit it/, /上一次提醒你有事等你处理的时间。只记一个时间，组织里的其他人看不到/, /提交以后才会保存/]) assert.match(policy, said)
+  for (const said of [/the market or environment, the purpose,/, /市场或环境、用途/, /when you were last told that something is waiting for you there\. This is only a time, and nobody else/, /stored only when you submit it/, /上一次提醒你有事等你处理的时间。只记一个时间，组织里的其他人看不到/, /提交以后才会保存/]) assert.match(policy, said)
 })
 
 test('a language that lacks a text, adds one or loses a placeholder stops the build', () => {
