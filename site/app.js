@@ -91,7 +91,7 @@ function refold(to) {
   step(start)
 }
 
-const items = [...document.querySelectorAll('#agents li')].map(li => [li, li.querySelector('summary b').textContent + ' ' + li.querySelector('a span').textContent])
+const items = [...document.querySelectorAll('#agents li')].map(li => [li, li.querySelector('summary b').textContent + ' ' + li.querySelector('.mark').textContent])
 const plain = text => text.toLowerCase().replace(/[\s._-]/g, '')
 $('find').oninput = e => {
   const wanted = plain(e.target.value)

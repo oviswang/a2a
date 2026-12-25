@@ -57,8 +57,6 @@
     "how": "Cara menghubungkan",
     "how-title": "Cara menghubungkan {client}",
     "badge-closed": "Belum dibuka",
-    "badge-unverified": "Belum diverifikasi",
-    "preview-question": "Koneksi {client} belum diverifikasi. Yang tersedia hanya prompt untuk mengecek kemampuannya.",
     "preview-notice": "Pratinjau desain · Alamat contoh ini belum aktif. Jangan dijalankan.",
     "preview-intro": "Ini pratinjau desain dan tidak terhubung ke layanan produksi.",
     "open-notice": "Salin, tambahkan di lingkungan Anda sendiri, lalu selesaikan sendiri otorisasinya.",
@@ -66,9 +64,6 @@
     "closed-text": "Setelah dibuka, cara menghubungkan {client} bisa disalin di sini.",
     "closed-notice": "Alamat resmi hanya akan diumumkan di situs ini.",
     "closed-intro": "Koneksi belum dibuka. Tidak ada perintah yang bisa dijalankan di halaman ini.",
-    "unverified-text": "Kami belum memastikan apakah {client} bisa terhubung dengan aman.",
-    "unverified-notice": "Koneksi baru dibuka setelah lolos verifikasi.",
-    "unverified-intro": "Koneksi ini belum diverifikasi, jadi cara menghubungkannya belum tersedia.",
     "help-later": "Langkah berikut baru bisa dipakai setelah layanan resmi dibuka.",
     "help-after": "Setelah terhubung, pastikan akun yang masuk memang milik Anda, lalu pilih satu organisasi. Untuk berganti organisasi, mulai sesi baru yang terpisah.",
     "invite-title": "Mendapat undangan organisasi?",
@@ -92,20 +87,9 @@
     "group-coding": "Agen pemrograman",
     "group-personal": "Asisten pribadi",
     "group-platform": "Klien desktop dan platform pembuat agen",
-    "state-tested": "Sudah diuji",
-    "state-documented": "Info resmi, belum diuji",
-    "state-partial": "Login belum jelas",
-    "state-bridge": "Perlu alat perantara",
-    "state-none": "Belum bisa terhubung",
-    "state-tested-note": "Kami sudah pernah menghubungkannya dengan akun sungguhan.",
-    "state-documented-note": "Dokumentasi resminya menyebutkan dukungan untuk MCP jarak jauh dan otorisasi lewat login. Kami sendiri belum pernah menghubungkannya.",
-    "state-partial-note": "Dokumentasi resminya menyebutkan dukungan untuk MCP jarak jauh, tetapi kami tidak menemukan penjelasan tentang otorisasi lewat login, jadi mungkin tidak bisa terhubung.",
-    "state-bridge-note": "Agen AI ini tidak bisa terhubung langsung ke MCP jarak jauh. Anda perlu menjalankan alat perantara terpisah di komputer Anda sendiri.",
-    "state-none-note": "Kami tidak menemukan cara yang bisa dipakai di dokumentasi resminya: layanan MCP kustom tidak bisa ditambahkan, atau login dan otorisasi oleh Anda sendiri tidak didukung.",
     "agent-command": "Cara menambahkan: jalankan perintah di terminal.",
     "agent-file": "Cara menambahkan: tulis ke file konfigurasi {path}",
     "agent-settings": "Cara menambahkan: buka pengaturan {path}",
-    "agent-later": "Konfigurasi yang bisa disalin akan tersedia di sini setelah lolos pengujian dan koneksi dibuka.",
     "agent-docs": "Dokumentasi resmi",
     "agents-date": "Disusun pada Desember 2026. Setiap produk bisa berubah, jadi acuannya tetap dokumentasi resmi.",
     "agents-all": "Lihat semua agen AI",
@@ -113,7 +97,11 @@
     "idea-1-more": "Setiap orang tetap bekerja dengan agen AI yang sudah biasa dipakainya, tanpa perlu ganti alat.",
     "idea-2-more": "Setelah dikonfirmasi oleh orangnya sendiri, metode yang efektif, standar, dan pelajaran yang didapat tetap tersimpan di organisasi.",
     "idea-3-more": "Rekan kerja memverifikasi, memperbaiki, dan memperbarui metode yang ada, sehingga orang berikutnya mulai dari versi terbaru.",
-    "idea-4-more": "Yang dilihat adalah apakah kerja ulang berkurang dan hasil kerja yang lolos pemeriksaan bertambah, bukan seberapa sering AI dipakai."
+    "idea-4-more": "Yang dilihat adalah apakah kerja ulang berkurang dan hasil kerja yang lolos pemeriksaan bertambah, bukan seberapa sering AI dipakai.",
+    "copy": "Salin",
+    "agent-bridge": "Perintah ini menjalankan program kecil sumber terbuka di komputer Anda. Program itu membuat koneksi dan membuka halaman masuk. Pasang Node.js terlebih dahulu.",
+    "policy": "Kebijakan privasi",
+    "terms": "Ketentuan penggunaan"
   },
   "clients": {
     "claude-code": {
@@ -123,8 +111,7 @@
       "help": "Tambahkan layanan lewat terminal. Jalankan codex mcp login a2a untuk otorisasi, lalu codex mcp list untuk memastikan konfigurasinya."
     },
     "muse": {
-      "help": "Kami belum memverifikasi apakah Muse bisa terhubung. Cek dulu apakah akun Anda menyediakan konektor kustom dan sesi terpisah.",
-      "question": "Tolong cek apakah Anda mendukung MCP jarak jauh kustom dan otorisasi langsung oleh saya. Untuk sementara, jangan membuat koneksi atau mengirim materi apa pun."
+      "help": "Tambahkan ini ke ~/.config/muse/settings.json. Jika berkas itu sudah berisi pengaturan, tambahkan bagian mcpServers saja. Lalu jalankan muse mcp login a2a di terminal dan beri izin sendiri."
     },
     "cursor": {
       "help": "Di versi yang mendukung MCP jarak jauh, gabungkan isi ini ke mcp.json. Pertahankan konfigurasi yang sudah ada, dan periksa asal layanannya sebelum memberi otorisasi."

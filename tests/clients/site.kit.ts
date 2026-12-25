@@ -19,7 +19,7 @@ export const vercel = JSON.parse(readFileSync(join(ROOT, 'vercel.json'), 'utf8')
    A missing one is a failure: a run that checked no page must not look green. */
 export const NO_BROWSER = process.env['SKIP_BROWSER'] === '1' && 'SKIP_BROWSER=1: no page was checked'
 export function loadPlaywright(load: () => any = () => createRequire(import.meta.url)('playwright')): any {
-  try { return load() } catch { throw new Error('Playwright is not installed, so no page can be checked. Install it as README.md says, or set SKIP_BROWSER=1 to skip these tests') }
+  try { return load() } catch { throw new Error('Playwright is not installed, so no page can be checked. Install it as CONTRIBUTING.md says, or set SKIP_BROWSER=1 to skip these tests') }
 }
 
 export const tempDir = (): string => mkdtempSync(join(tmpdir(), 'site-'))

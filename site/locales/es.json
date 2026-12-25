@@ -57,8 +57,6 @@
     "how": "Cómo conectarte",
     "how-title": "Cómo conectar {client}",
     "badge-closed": "Aún no disponible",
-    "badge-unverified": "Sin verificar",
-    "preview-question": "La conexión con {client} está sin verificar. Este texto solo sirve para preguntar qué funciones admite.",
     "preview-notice": "Vista previa del diseño · La dirección de ejemplo no está activa. No ejecutes el comando.",
     "preview-intro": "Esto es una vista previa del diseño. No se conecta al servicio real.",
     "open-notice": "Cópialo, agrégalo en tu propio entorno y luego autorízalo tú.",
@@ -66,9 +64,6 @@
     "closed-text": "Cuando esté disponible, copia aquí la configuración para {client}.",
     "closed-notice": "La dirección oficial se publicará únicamente en este sitio.",
     "closed-intro": "Las conexiones aún no están abiertas. En esta página no hay ningún comando que ejecutar.",
-    "unverified-text": "Aún no hemos confirmado si es seguro conectar {client}.",
-    "unverified-notice": "La conexión solo se abrirá cuando supere la verificación.",
-    "unverified-intro": "Esta conexión está sin verificar, así que por ahora no ofrecemos la configuración.",
     "help-later": "Estos pasos solo funcionarán cuando se abran las conexiones.",
     "help-after": "Con la conexión lista, comprueba que la sesión esté a tu nombre y elige una organización. Para cambiar de organización, abre una sesión nueva y aislada.",
     "invite-title": "¿Recibiste una invitación?",
@@ -92,20 +87,9 @@
     "group-coding": "Agentes de programación",
     "group-personal": "Asistentes personales",
     "group-platform": "Clientes de escritorio y plataformas para crear agentes",
-    "state-tested": "Probado",
-    "state-documented": "Documentado, sin probar",
-    "state-partial": "Acceso por confirmar",
-    "state-bridge": "Requiere un puente",
-    "state-none": "Aún no compatible",
-    "state-tested-note": "Lo hemos conectado con una cuenta real.",
-    "state-documented-note": "Su documentación oficial indica que admite MCP remoto con inicio de sesión y autorización. Nosotros aún no lo hemos conectado.",
-    "state-partial-note": "Su documentación oficial indica que admite MCP remoto, pero no encontramos nada sobre el inicio de sesión y la autorización, así que es posible que no se pueda conectar.",
-    "state-bridge-note": "No puede conectarse directamente a un servicio MCP remoto. Tienes que ejecutar aparte una herramienta puente en tu propia computadora.",
-    "state-none-note": "En su documentación oficial no encontramos ninguna forma de conectarlo: no permite agregar un servicio MCP personalizado, o bien no permite que seas tú quien inicie sesión y autorice el acceso.",
     "agent-command": "Para agregar el servicio, ejecuta un comando en la terminal.",
     "agent-file": "Para agregar el servicio, edita el archivo de configuración {path}",
     "agent-settings": "Para agregar el servicio, sigue esta ruta en los ajustes: {path}",
-    "agent-later": "Cuando lo hayamos probado con éxito y se abran las conexiones, aquí aparecerá una configuración lista para copiar.",
     "agent-docs": "Documentación oficial",
     "agents-date": "Información reunida en diciembre de 2026. Los productos cambian, así que consulta siempre la documentación oficial.",
     "agents-all": "Ver todos los agentes",
@@ -113,7 +97,11 @@
     "idea-1-more": "Cada persona sigue trabajando con el agente que ya conoce, sin cambiar de herramienta.",
     "idea-2-more": "Con la confirmación de cada persona, los métodos que funcionan, los estándares y las lecciones aprendidas se quedan en la organización.",
     "idea-3-more": "Los colegas verifican, corrigen y actualizan los métodos, y así la siguiente persona parte de la versión más reciente.",
-    "idea-4-more": "Lo que cuenta es que haya menos retrabajo y más entregas aprobadas, no cuántas veces se usa la IA."
+    "idea-4-more": "Lo que cuenta es que haya menos retrabajo y más entregas aprobadas, no cuántas veces se usa la IA.",
+    "copy": "Copiar",
+    "agent-bridge": "El comando ejecuta en tu ordenador un pequeño programa de código abierto, que establece la conexión y abre la página de inicio de sesión. Antes hay que instalar Node.js.",
+    "policy": "Política de privacidad",
+    "terms": "Condiciones de uso"
   },
   "clients": {
     "claude-code": {
@@ -123,8 +111,7 @@
       "help": "Agrega el servicio desde una terminal. Ejecuta codex mcp login a2a para autorizarlo y comprueba la configuración con codex mcp list."
     },
     "muse": {
-      "help": "Aún no hemos verificado si Muse se puede conectar. Primero comprueba que tu cuenta permita conectores personalizados y sesiones independientes.",
-      "question": "Comprueba si admites servidores MCP remotos personalizados y si permites que sea yo quien dé la autorización. Por ahora no te conectes ni envíes ningún material."
+      "help": "Añade esto a ~/.config/muse/settings.json. Si el archivo ya tiene ajustes, añade solo la parte mcpServers. Después ejecuta muse mcp login a2a en un terminal y autoriza el acceso en persona."
     },
     "cursor": {
       "help": "En una versión compatible con MCP remoto, integra esto en mcp.json. Conserva la configuración que ya tienes y confirma de dónde viene el servicio antes de autorizarlo."

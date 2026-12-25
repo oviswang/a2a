@@ -13,7 +13,7 @@ What matters most to us:
 - content leaving a person's computer without their approval;
 - a revoked member, license or export that still works.
 
-Known limits are listed in the [README](README.md#known-limits). Only the latest version on `main` is maintained.
+Known limits are listed in the [known limits](docs/limits.md). Only the latest version on `main` is maintained.
 
 ## 安全问题
 

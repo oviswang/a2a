@@ -57,8 +57,6 @@
     "how": "Anleitung",
     "how-title": "Anleitung für {client}",
     "badge-closed": "Noch nicht offen",
-    "badge-unverified": "Nicht geprüft",
-    "preview-question": "Die Verbindung für {client} ist nicht geprüft. Dieser Text fragt nur ab, was unterstützt wird.",
     "preview-notice": "Design-Vorschau · Die Beispieladresse ist nicht aktiv. Bitte nicht ausführen.",
     "preview-intro": "Das ist eine Design-Vorschau. Sie verbindet sich nicht mit dem echten Dienst.",
     "open-notice": "Füge das Kopierte in deiner eigenen Umgebung hinzu und autorisiere den Zugriff dann selbst.",
@@ -66,9 +64,6 @@
     "closed-text": "Nach der Freischaltung kopierst du hier die Einrichtung für {client}.",
     "closed-notice": "Die offizielle Adresse wird nur auf dieser Website veröffentlicht.",
     "closed-intro": "Verbindungen sind noch nicht freigeschaltet. Auf dieser Seite gibt es keinen Befehl zum Ausführen.",
-    "unverified-text": "Wir haben noch nicht bestätigt, dass eine sichere Verbindung für {client} möglich ist.",
-    "unverified-notice": "Freigeschaltet wird erst nach bestandener Prüfung.",
-    "unverified-intro": "Diese Verbindung ist nicht geprüft. Deshalb bieten wir noch keine Einrichtung an.",
     "help-later": "Diese Schritte funktionieren erst, wenn Verbindungen freigeschaltet sind.",
     "help-after": "Prüfe nach dem Verbinden, ob du mit deinem eigenen Konto angemeldet bist, und wähle eine Organisation. Um die Organisation zu wechseln, starte eine neue, getrennte Sitzung.",
     "invite-title": "Einladung bekommen?",
@@ -92,20 +87,9 @@
     "group-coding": "Coding-Agenten",
     "group-personal": "Persönliche Assistenten",
     "group-platform": "Desktop-Programme und Agenten-Baukästen",
-    "state-tested": "Getestet",
-    "state-documented": "Laut Doku, ungetestet",
-    "state-partial": "Anmeldung unklar",
-    "state-bridge": "Bridge nötig",
-    "state-none": "Noch nicht kompatibel",
-    "state-tested-note": "Wir haben ihn mit einem echten Konto verbunden.",
-    "state-documented-note": "Laut offizieller Dokumentation unterstützt er Remote-MCP mit Anmeldung und Autorisierung. Wir haben ihn selbst noch nicht verbunden.",
-    "state-partial-note": "Laut offizieller Dokumentation unterstützt er Remote-MCP. Zur Anmeldung und Autorisierung haben wir aber nichts gefunden, deshalb klappt die Verbindung vielleicht nicht.",
-    "state-bridge-note": "Er kann sich nicht direkt mit einem Remote-MCP-Dienst verbinden. Du musst dafür auf deinem eigenen Computer zusätzlich ein Bridge-Programm ausführen.",
-    "state-none-note": "In der offiziellen Dokumentation haben wir keinen brauchbaren Weg gefunden: Entweder lässt sich kein eigener MCP-Dienst hinzufügen, oder du kannst dich nicht selbst anmelden und den Zugriff autorisieren.",
     "agent-command": "Zum Hinzufügen führst du einen Befehl im Terminal aus.",
     "agent-file": "Zum Hinzufügen bearbeitest du die Konfigurationsdatei {path}",
     "agent-settings": "Zum Hinzufügen folgst du in den Einstellungen diesem Pfad: {path}",
-    "agent-later": "Sobald der Test bestanden ist und Verbindungen freigeschaltet sind, findest du hier eine Einrichtung zum Kopieren.",
     "agent-docs": "Offizielle Dokumentation",
     "agents-date": "Stand: Dezember 2026. Produkte ändern sich. Maßgeblich ist die offizielle Dokumentation.",
     "agents-all": "Alle Agenten ansehen",
@@ -113,7 +97,11 @@
     "idea-1-more": "Alle arbeiten weiter mit dem Agenten, den sie schon kennen. Niemand muss das Werkzeug wechseln.",
     "idea-2-more": "Wer etwas beiträgt, bestätigt es selbst. Danach bleiben wirksame Methoden, Standards und Erkenntnisse in der Organisation.",
     "idea-3-more": "Das Team prüft, korrigiert und aktualisiert die Methoden. Wer danach kommt, beginnt mit der neuesten Version.",
-    "idea-4-more": "Es zählt, ob es weniger Nacharbeit und mehr abgenommene Ergebnisse gibt, nicht, wie oft KI genutzt wird."
+    "idea-4-more": "Es zählt, ob es weniger Nacharbeit und mehr abgenommene Ergebnisse gibt, nicht, wie oft KI genutzt wird.",
+    "copy": "Kopieren",
+    "agent-bridge": "Der Befehl startet auf deinem Computer ein kleines Open-Source-Programm. Es stellt die Verbindung her und öffnet die Anmeldeseite. Installiere vorher Node.js.",
+    "policy": "Datenschutzerklärung",
+    "terms": "Nutzungsbedingungen"
   },
   "clients": {
     "claude-code": {
@@ -123,8 +111,7 @@
       "help": "Füge den Dienst in einem Terminal hinzu. Autorisiere ihn mit codex mcp login a2a und prüfe die Einrichtung mit codex mcp list."
     },
     "muse": {
-      "help": "Wir haben noch nicht geprüft, ob sich Muse verbinden kann. Kläre zuerst, ob dein Konto eigene Konnektoren und getrennte Sitzungen zulässt.",
-      "question": "Bitte prüfe, ob du eigene Remote-MCP-Server und eine Autorisierung durch mich persönlich unterstützt. Stell vorerst keine Verbindung her und übertrage keine Inhalte."
+      "help": "Füge den Text in ~/.config/muse/settings.json ein. Enthält die Datei schon Einstellungen, ergänze nur den Teil mcpServers. Führe danach in einem Terminal muse mcp login a2a aus und autorisiere den Zugriff selbst."
     },
     "cursor": {
       "help": "Füge den Text in einer Version, die Remote-MCP unterstützt, in deine mcp.json ein. Behalte vorhandene Einstellungen bei und prüfe, woher der Dienst stammt, bevor du ihn autorisierst."

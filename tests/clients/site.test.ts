@@ -8,6 +8,7 @@ const options = { skip: NO_BROWSER, timeout: 90_000 }
 
 const HEADLINE = '带上你的智能体来上班。', ENGLISH = 'Bring your AI agent to work.', PROMISE = '一个人进步，整个组织都有机会进步。'
 const LANGS = readdirSync(join(ROOT, 'site/locales')).map(f => f.replace('.json', '')).filter(l => l !== 'zh-CN')
+const ENDPOINT = 'https://api.a2a.fun/mcp'
 const WIDTHS = [320, 360, 390, 768, 1440]
 let browser: any, preview: Awaited<ReturnType<typeof serveSite>>, production: typeof preview
 
@@ -16,7 +17,7 @@ before(async () => {
   const playwright = loadPlaywright()
   const [a, b] = [join(tempDir(), 'out'), join(tempDir(), 'out')]
   assert.equal(buildSite('preview', a).code, 0)
-  assert.equal(buildSite('production', b).code, 0)
+  assert.equal(buildSite('production', b, { A2A_PUBLIC_MCP_URL: ENDPOINT }).code, 0)
   preview = await serveSite(a); production = await serveSite(b)
   browser = await playwright.chromium.launch()
 })
@@ -98,33 +99,50 @@ test('the brand lines appear word for word', options, async () => {
   await close()
 })
 
-test('the directory finds an agent by part of its name and says what was tested, and an unopened site offers no invitation', options, async () => {
-  const { page, close } = await visit(production.url, { viewport: { width: 390, height: 800 } })
-  const agents = (JSON.parse(readFileSync(join(ROOT, 'site/agents.json'), 'utf8')) as { agents: { name: string; state: string }[] }).agents
+test('the directory finds an agent by part of its name and hands over what to paste', options, async () => {
+  const { page, close } = await visit(production.url, { viewport: { width: 390, height: 800 }, permissions: ['clipboard-read', 'clipboard-write'] })
+  const agents = (JSON.parse(readFileSync(join(ROOT, 'site/agents.json'), 'utf8')) as { agents: { name: string; state: string }[] }).agents.filter(a => a.state !== 'none')
   const shown = page.locator('#agents li:visible'), row = (name: string) => page.locator('#agents li').filter({ has: page.locator(`summary b:text-is("${name}")`) })
   assert.ok(agents.length >= 50)
   assert.equal(await page.locator('#agents li').count(), agents.length)
   await page.locator('#find').fill('open claw')
   assert.deepEqual(await shown.locator('summary b').allTextContents(), ['OpenClaw'])
   await row('OpenClaw').locator('summary').click()
-  assert.match(await row('OpenClaw').innerText(), /有官方资料，未实测[\s\S]*我们还没有实际连接过[\s\S]*官方资料/)
+  await row('OpenClaw').locator('button').click()
+  assert.equal(await page.evaluate('navigator.clipboard.readText()'), await row('OpenClaw').locator('code').textContent())
+  assert.ok((await row('OpenClaw').locator('code').textContent()).includes(ENDPOINT))
   assert.deepEqual(await page.evaluate(OVERFLOW), [])
+  // Agents that need a program of their own on the person's computer say so before it is run.
+  await page.locator('#find').fill('comate')
+  await row('Baidu Comate (文心快码)').locator('summary').click()
+  assert.match(await row('Baidu Comate (文心快码)').innerText(), /在你的电脑上运行一个开源小程序[\s\S]*Node\.js/)
   await page.locator('#find').fill('no such agent')
   assert.equal(await shown.count(), 0)
   assert.ok(await page.locator('#none').isVisible())
   await page.locator('#find').fill('')
   assert.equal(await page.locator('#agents .group:visible').count(), 3)
-  assert.equal(await page.locator('#agents code').count(), 0)
-  assert.equal(await page.locator('#invite, #invite-dialog').count(), 0)
   assert.equal(await page.locator('footer a[href="https://github.com/oviswang/a2a"]').count(), 1)
   await close()
+})
+
+test('the privacy policy and the terms open from the footer, fit a phone, and ask nobody for personal details in public', options, async () => {
+  for (const name of ['privacy', 'terms']) {
+    const { page, close } = await visit(production.url, { viewport: { width: 320, height: 800 } })
+    await page.locator(`footer a[href="/${name}/#zh"]`).click()
+    await page.waitForLoadState()
+    assert.equal(new URL(page.url()).pathname, `/${name}/`)
+    assert.deepEqual(await page.evaluate(OVERFLOW), [])
+    const text = await page.locator('body').innerText()
+    assert.match(text, /GitHub/); assert.doesNotMatch(text, /[\w.]+@[\w.]+\.\w+/)
+    await close()
+  }
 })
 
 test('every language fits at every width and its controls speak it', options, async () => {
   const queue = LANGS.slice()
   await Promise.all(Array.from({ length: 6 }, async () => { for (let lang; (lang = queue.shift());) {
     const said = JSON.parse(readFileSync(join(ROOT, `site/locales/${lang}.json`), 'utf8'))
-    for (const width of [...WIDTHS, 1024, 1280]) {
+    for (const width of [...WIDTHS, 1024, 1280, 1340]) {
       const { page, close } = await visit(production.url, { viewport: { width, height: 800 }, locale: lang }, `/${lang}/`)
       assert.equal(await page.locator('h1').textContent(), said.text.headline + said.text['headline-stop'])
       assert.deepEqual(await page.evaluate(OVERFLOW), [], `${lang} at ${width}`)
@@ -179,21 +197,20 @@ test('the first visit follows the browser language and the menu overrules it', o
   await close()
 })
 
-test('[W02] preview labels all six options as example or unverified, and production refuses placeholders and unproven claims', options, async () => {
+test('[W02] preview labels all six options as examples, and production refuses placeholders and undocumented claims', options, async () => {
   const { page, close } = await visit(preview.url)
   const tabs = page.locator('#choices [role=tab]'), panel = page.locator('.client:not([hidden])')
-  assert.deepEqual(await tabs.allTextContents(), ['Claude Code', 'Codex', 'Muse', 'Cursor', 'ChatGPT', '其他'])
+  assert.deepEqual(await tabs.allTextContents(), ['Claude Code', 'Codex', 'Muse Code', 'Cursor', 'ChatGPT', '其他'])
   const commands = [
     'claude mcp add --transport http a2a https://api.a2a.example/mcp', 'codex mcp add a2a --url https://api.a2a.example/mcp',
-    /^请检查你是否支持自定义远程 MCP/, '{"mcpServers":{"a2a":{"url":"https://api.a2a.example/mcp"}}}', 'https://api.a2a.example/mcp', 'https://api.a2a.example/mcp',
+    '{"schema_version":1,"mcpServers":{"a2a":{"type":"streamable-http","url":"https://api.a2a.example/mcp"}}}', '{"mcpServers":{"a2a":{"url":"https://api.a2a.example/mcp"}}}', 'https://api.a2a.example/mcp', 'https://api.a2a.example/mcp',
   ]
   for (const [i, expected] of commands.entries()) {
     await tabs.nth(i).click()
     assert.equal(await panel.count(), 1)
     assert.equal(await tabs.nth(i).getAttribute('aria-selected'), 'true')
-    const text = await panel.locator('code').textContent()
-    if (typeof expected === 'string') assert.equal(text, expected); else assert.match(text, expected)
-    assert.match(await panel.innerText(), i === 2 ? /Muse 接入待验证/ : /复制示例[\s\S]*示例地址未开通/)
+    assert.equal(await panel.locator('code').textContent(), expected)
+    assert.match(await panel.innerText(), /复制示例[\s\S]*示例地址未开通/)
     assert.doesNotMatch(await panel.innerText(), /已连接|已支持|已验证/)
   }
   await close()
@@ -207,27 +224,24 @@ test('[W02] preview labels all six options as example or unverified, and product
   const file = join(root, 'site/clients.json'), original = readFileSync(file, 'utf8')
   for (const id of ['claude-code', 'codex', 'muse', 'cursor', 'chatgpt', 'other']) {
     const data = JSON.parse(original)
-    Object.assign(data.clients.find((c: any) => c.id === id), { status: 'available', command: '{endpoint}', evidence: `reports/clients/${id}.md` })
+    delete data.clients.find((c: any) => c.id === id).docs
     writeFileSync(file, JSON.stringify(data))
-    const run = buildSite('production', out, { A2A_PUBLIC_MCP_URL: 'https://mcp.a2a.fun/mcp' }, root)
+    const run = buildSite('production', out, { A2A_PUBLIC_MCP_URL: ENDPOINT }, root)
     assert.notEqual(run.code, 0)
-    assert.match(run.stderr, new RegExp(`${id} is marked available, but its evidence file`))
+    assert.match(run.stderr, new RegExp(`${id} is marked available, but names no documentation`))
     assert.equal(existsSync(out), false)
   }
-  // It was the missing evidence and nothing else: put back as it was, the same copy builds, and still offers nothing.
-  writeFileSync(file, original)
-  assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: 'https://mcp.a2a.fun/mcp' }, root).code, 0)
-  assert.doesNotMatch(readFileSync(join(out, 'index.html'), 'utf8'), /<code|mcp\.a2a\.fun|\.example/)
 })
 
-test('production page shows every client as closed or unverified with nothing to copy, at every width', options, async () => {
+test('production offers every client its setup, never claims a connection, and fits at every width', options, async () => {
   for (const width of WIDTHS) {
     const { page, close } = await visit(production.url, { viewport: { width, height: 800 } })
-    for (const [i, label] of ['尚未开放', '尚未开放', '待验证', '尚未开放', '尚未开放', '尚未开放'].entries()) {
+    for (let i = 0; i < 6; i++) {
       await page.locator('#choices [role=tab]').nth(i).click()
       const panel = page.locator('.client:not([hidden])')
-      assert.equal(await panel.locator('.state').textContent(), label)
-      assert.equal(await panel.locator('code, [data-copy]').count(), 0)
+      assert.ok((await panel.locator('code').textContent()).includes(ENDPOINT))
+      assert.equal(await panel.locator('[data-copy]').count(), 1)
+      assert.doesNotMatch(await panel.innerText(), /已连接|尚未|未实测|待验证|示例/)
       assert.deepEqual(await page.evaluate(OVERFLOW), [])
     }
     await close()
