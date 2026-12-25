@@ -1,4 +1,5 @@
 /** Trusted pages. The only code outside core/ that may import core/trusted.ts. */
+import { readFileSync } from 'node:fs'
 import express, { type Request, type RequestHandler, type Response } from 'express'
 import type { Provider } from 'oidc-provider'
 import type { Env } from '#core/types.ts'
@@ -22,6 +23,9 @@ const STATUS_TEXT: Record<string, string> = {
 const answered = (status: string, expiresAt: Date, now: Date): string => (['confirmed', 'approved'].includes(status) && expiresAt <= now ? '你同意过，但没有在有效期内使用，现在已过期，没有执行任何操作。请回到你的智能体重新发起。' : STATUS_TEXT[status]!)
 /** Someone who agreed too late must not read that they refused. */
 const outcome = (status: string, wanted: Decision): string => (wanted === 'approve' && status === 'denied' ? '没有执行：这个请求已过期或已被拒绝。请回到你的智能体重新发起。' : STATUS_TEXT[status]!)
+
+const icon = (name: string): Buffer => readFileSync(new URL(`./icons/${name}`, import.meta.url))
+const ICO = icon('favicon.ico'), PNG = icon('icon-512.png')
 
 export function webRoutes(env: Env, provider: Provider, config: ServiceConfig): express.Router {
   const r = express.Router(), login = createLogin(env, config)
@@ -53,6 +57,9 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig): 
   const decide = (yes: string) => html`<div class="actions"><button name="decision" value="approve">${yes}</button><button class="plain" name="decision" value="deny" formnovalidate>拒绝</button></div>`
 
   r.get('/assets/trusted.css', (_req, res) => { res.set('Cache-Control', 'public, max-age=3600').type('css').send(CSS) })
+  // Clients show one of these next to the connection's name.
+  r.get('/favicon.ico', (_req, res) => { res.set('Cache-Control', 'public, max-age=86400').type('image/x-icon').send(ICO) })
+  r.get('/assets/icon-512.png', (_req, res) => { res.set('Cache-Control', 'public, max-age=86400').type('png').send(PNG) })
   // Whoever types the address of the service, or follows a link from its logs, should not meet an error.
   r.get('/', async (req, res) => {
     const me = await login.session(req)
@@ -189,4 +196,4 @@ export function sendProblem(res: Response, err: AppError): void {
   res.status(err instanceof HttpError ? err.httpStatus : err.status).set('Content-Security-Policy', csp()).type('html').send(page(err.code === 'NOT_FOUND' ? '没有找到' : '操作没有完成', body))
 }
 const size = (bytes: number): string => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`)
-export const csp = (formAction = ''): string => `default-src 'none'; style-src 'self'; img-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'${formAction ? ` ${formAction}` : ''}`
+export const csp = (formAction = ''): string => `default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'${formAction ? ` ${formAction}` : ''}`

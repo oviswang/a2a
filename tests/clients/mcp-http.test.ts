@@ -101,6 +101,10 @@ test('tools: every operation except HTTP-only ones, the same for everyone, with 
   const lin = await connect(s, 'lin', 'Cursor', 'org:guild'), zhou = await connect(s, 'zhou', 'Cursor', 'none')
   const { tools } = await lin.client.listTools()
   assert.deepEqual(tools, (await zhou.client.listTools()).tools)
+  const [icon] = lin.client.getServerVersion()!.icons!, ico = await fetch(`${s.origin}/favicon.ico`)
+  assert.equal(icon!.src, `${s.origin}/assets/icon-512.png`)
+  const png = await fetch(icon!.src)
+  assert.deepEqual([png.status, png.headers.get('content-type'), ico.status, ico.headers.get('content-type')], [200, 'image/png', 200, 'image/x-icon'])
   assert.deepEqual(tools.map((t) => t.name).sort(), allOps.filter((o) => !o.httpOnly).map((o) => o.name).sort())
   for (const t of tools) {
     const op = allOps.find((o) => o.name === t.name)!

@@ -48,6 +48,8 @@ export function mcpHandler(env: Env, ops: readonly Op[]): (req: Request, res: Re
   const listed = new Map(ops.filter((o) => !o.httpOnly).map((o) => [o.name, o]))
   const tools = [...listed.values()].map(toolFor)          // the same list for everyone: it says nothing about any org
 
+  const icons = [{ src: `${env.appOrigin}/assets/icon-512.png`, mimeType: 'image/png', sizes: ['512x512'] }]
+
   const call = async (principal: Principal, op: Op, args: Record<string, unknown>): Promise<CallToolResult> => {
     const requestId = newId('req')
     try {
@@ -70,7 +72,7 @@ export function mcpHandler(env: Env, ops: readonly Op[]): (req: Request, res: Re
   }
 
   return async (req, res, principal) => {
-    const server = new Server({ name: 'a2a', title: 'A2A.FUN', version: VERSION }, { capabilities: { tools: {} }, instructions: INSTRUCTIONS })
+    const server = new Server({ name: 'a2a', title: 'A2A.FUN', version: VERSION, icons }, { capabilities: { tools: {} }, instructions: INSTRUCTIONS })
     server.setRequestHandler(ListToolsRequestSchema, () => ({ tools }))
     server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
       const op = listed.get(params.name)
