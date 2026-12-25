@@ -88,12 +88,43 @@ h1 span { color: var(--lime) }
 #idea { border-top: 1px solid var(--sep) }
 #idea .eyeline { border-color: var(--sep) }
 #idea .editorial > p { color: #c9ccc5; max-width: 40em }
+#idea .editorial > .lead { color: var(--lime); margin-bottom: 14px }
 .folds { list-style: none; padding: 0; margin: 48px 0 40px; display: grid; grid-template-columns: repeat(4, 1fr) }
 .folds li { padding: 30px 26px 34px; min-height: 168px; font-size: 1.08rem; line-height: 1.6; background: #1b1d1a }
 .folds li:nth-child(2) { background: #272a25 }
 .folds li:nth-child(3) { background: #353932 }
-.folds li:nth-child(4) { background: var(--lime); color: #161814; font-weight: 650 }
+.folds li:nth-child(4) { background: var(--lime); color: #161814 }
+.folds b { font-weight: 650 }
+.folds p { margin: 12px 0 0; font-size: .92rem; color: #c9ccc5 }
+.folds li:nth-child(4) p { color: #2c3120 }
 #idea .editorial > .close { color: #fafaf7; font-size: clamp(1.2rem, 2vw, 1.65rem); font-weight: 650; line-height: 1.5 }
+
+/* The directory: names first, details in place */
+#agents { background: #171916; border-top: 1px solid var(--sep) }
+#agents .eyeline { border-color: var(--sep) }
+#agents .editorial > p { color: #c9ccc5; max-width: 44em }
+#find { width: min(420px, 100%); margin-top: 32px; padding: 13px 18px; border: 1px solid #555850; border-radius: 10px; background: #101110; color: inherit; font: inherit }
+#find::placeholder { color: var(--sub) }
+.group { margin-top: 26px }
+.group > summary h3 { font-size: 1.2rem; margin: 0 }
+.group > summary span { font: .94rem var(--mono); color: var(--lime) }
+.group ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 28px; align-items: start }
+.group summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 8px 0; border-bottom: 1px solid var(--sep); list-style: none; cursor: pointer }
+.group > summary { min-height: 58px; border-color: #6a6d66 }
+.group summary::-webkit-details-marker { display: none }
+.group summary:hover :is(b, h3) { color: var(--lime) }
+.group summary b { font-weight: 600; min-width: 0; overflow-wrap: anywhere }
+.group details > div { background: #22241f; padding: 18px 22px 20px; margin-bottom: 12px }
+.group details p { color: #c9ccc5; margin-bottom: 8px }
+.group details a { color: var(--lime) }
+.path { color: #fafaf7; overflow-wrap: anywhere }
+.group code { display: block; font: .9rem/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; padding: 14px 16px; background: #101110; margin: 12px 0 }
+.group .action { margin-bottom: 14px }
+.mark { flex: none; max-width: 55%; font-size: .8rem; text-align: end; color: var(--sub) }
+.mark.tested { color: var(--lime); font-weight: 650 }
+.mark.documented { color: #e7e9e6 }
+#agents .small { margin-top: 36px; font-size: .86rem; color: var(--sub) }
+.all { display: inline-block; margin-top: 12px; color: var(--lime); font-size: .92rem }
 
 /* Assets and story */
 #assets { background: #f0f0eb; color: #151714; --focus: #1f6f60 }
@@ -145,11 +176,13 @@ dialog .plain { color: var(--lime); padding-block: 8px }
   nav.open { display: flex }
   #menu { display: block }
 }
+@media (max-width: 1100px) { .group ul { grid-template-columns: 1fr 1fr } }
 @media (max-width: 800px) {
   header { height: 66px; gap: 8px }
   .top { gap: 4px }
   #lang summary { min-width: 40px; justify-content: center }
   #lang summary span { display: none }
+  .group ul { grid-template-columns: 1fr }
   .folds { grid-template-columns: 1fr }
   .folds li { min-height: 0; padding: 18px 20px }
   .word { font-size: 1.12rem }

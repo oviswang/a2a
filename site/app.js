@@ -91,6 +91,18 @@ function refold(to) {
   step(start)
 }
 
+const items = [...document.querySelectorAll('#agents li')].map(li => [li, li.querySelector('summary b').textContent + ' ' + li.querySelector('a span').textContent])
+const plain = text => text.toLowerCase().replace(/[\s._-]/g, '')
+$('find').oninput = e => {
+  const wanted = plain(e.target.value)
+  for (const [li, name] of items) li.hidden = !plain(name).includes(wanted)
+  for (const group of document.querySelectorAll('#agents .group')) {
+    group.hidden = !group.querySelector('li:not([hidden])')
+    if (wanted) group.open = true
+  }
+  $('none').hidden = !!document.querySelector('#agents li:not([hidden])')
+}
+
 tabs($('choices'))
 drawPaper(0, 0)
 tabs($('list'), refold)

@@ -16,7 +16,7 @@ const tree = (dir: string): Record<string, string> => Object.fromEntries(readdir
 /* A copy of only what the build reads: no node_modules, no server code. */
 function copyOfSources(): string {
   const root = tempDir()
-  for (const path of ['site', 'public', 'scripts/build-site.ts', 'package.json', 'vercel.json']) cpSync(join(ROOT, path), join(root, path), { recursive: true })
+  for (const path of ['site', 'public', 'scripts/build-site.ts', 'package.json', 'vercel.json', 'reports/real-runs']) cpSync(join(ROOT, path), join(root, path), { recursive: true })
   return root
 }
 function editClient(root: string, id: string, change: Record<string, unknown>): void {
@@ -55,11 +55,25 @@ test('a client opens only with an evidence file, and only that client', () => {
   writeFileSync(join(root, 'reports/clients/claude-code.md'), 'record')
   assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: REAL }, root).code, 0)
   assert.match(page(out), /<code id="command-claude-code" dir="auto">claude mcp add --transport http a2a https:\/\/mcp\.a2a\.fun\/mcp<\/code>/)
-  assert.equal(page(out).match(/<code/g)?.length, 1)
+  // Its panel and its line in the directory; the agents that are only documented stay without a setup to copy.
+  assert.deepEqual(page(out).match(/<code id="[^"]+/g), ['<code id="command-claude-code', '<code id="config-claude-code'])
   assert.match(page(out), /id="panel-client-muse"[\s\S]*?class="state">待验证</)
   // Verified, but nowhere to connect to yet.
   assert.equal(buildSite('production', out, {}, root).code, 0)
   assert.doesNotMatch(page(out), /<code/)
+})
+
+test('the directory calls an agent tested only with a record, and names its source', () => {
+  for (const [change, message] of [
+    [{ state: 'tested', evidence: 'reports/none.md' }, /called tested, but its evidence file/], [{ state: 'supported' }, /unknown group, state/],
+    [{ docs: '' }, /must name its source/], [{ add: null }, /does not say how it is added/],
+  ] as const) {
+    const root = copyOfSources(), out = join(root, 'out'), file = join(root, 'site/agents.json')
+    const data = JSON.parse(readFileSync(file, 'utf8')) as { agents: { state: string }[] }
+    Object.assign(data.agents.find(a => a.state === 'documented')!, change)
+    writeFileSync(file, JSON.stringify(data))
+    refuses(buildSite('production', out, {}, root), out, message)
+  }
 })
 
 test('production fails for an available client without usable evidence', () => {

@@ -19,6 +19,8 @@ type Client = {
 }
 type Asset = { name: string; label: string; title: string; body: string; ask: string }
 type Step = { name: string; label: string; who: string; quote: string; body: string }
+/** One line of the directory: what the maker's documentation says, and whether we have connected it ourselves. */
+type Agent = { id: string; name: string; vendor: string; group: string; state: string; add: string | null; path: string; snippet: string; docs: string; evidence?: string }
 type Said = { name?: string; called?: string; help: string; question?: string }
 /** Everything a visitor reads, in one language. site/locales/zh-CN.json is the original; the others have the same shape. */
 type Locale = { lang: string; name: string; text: Record<string, string>; clients: Record<string, Said>; assets: Asset[]; story: Step[] }
@@ -52,16 +54,30 @@ function checkEndpoint(value: string): string {
   return url.href
 }
 
+const GROUPS = ['coding', 'personal', 'platform'], STATES = ['tested', 'documented', 'partial', 'bridge', 'none'], WAYS = ['command', 'file', 'settings', null]
+/** Whether `path` is a non-empty file under reports/: what we call tested or available must be on record. */
+function onRecord(path: string | null | undefined): boolean {
+  const file = resolve(ROOT, path ?? '')
+  return !!path && existsSync(file) && realpathSync(file).startsWith(realpathSync(ROOT) + sep + 'reports' + sep) && statSync(file).isFile() && statSync(file).size > 0
+}
+function checkAgents(agents: Agent[]): void {
+  check(new Set(agents.map(a => a.id)).size === agents.length, 'site/agents.json repeats an id')
+  for (const a of agents) {
+    const where = `site/agents.json: ${a.id}`
+    check(GROUPS.includes(a.group) && STATES.includes(a.state) && WAYS.includes(a.add), `${where} has an unknown group, state or way to add it`)
+    check(/^https:\/\/[^\s"<>]+$/.test(a.docs), `${where} must name its source`)
+    check(a.state === 'none' || a.add, `${where} does not say how it is added`)
+    check(a.state !== 'tested' || onRecord(a.evidence), `${where} is called tested, but its evidence file under reports/ is missing or empty (${a.evidence ?? 'none given'})`)
+  }
+}
+
 function checkClients(clients: Client[]): void {
   check(clients.length > 0 && new Set(clients.map(c => c.id)).size === clients.length, 'site/clients.json has no clients or repeats an id')
   for (const c of clients) {
     check(STATUSES.includes(c.status), `site/clients.json: ${c.id} has status "${c.status}", expected ${STATUSES.join(', ')}`)
     if (c.status !== 'available') continue
     check(c.command, `site/clients.json: ${c.id} is available but has no command`)
-    const file = resolve(ROOT, c.evidence ?? '')
-    const found = c.evidence && existsSync(file) && realpathSync(file).startsWith(realpathSync(ROOT) + sep + 'reports' + sep)
-      && statSync(file).isFile() && statSync(file).size > 0
-    check(found, `site/clients.json: ${c.id} is marked available, but its evidence file under reports/ is missing or empty (${c.evidence ?? 'none given'})`)
+    check(onRecord(c.evidence), `site/clients.json: ${c.id} is marked available, but its evidence file under reports/ is missing or empty (${c.evidence ?? 'none given'})`)
   }
 }
 
@@ -120,7 +136,26 @@ const panel = (id: string, first: boolean, cls: string, inner: string, name = ''
   `<div id="panel-${id}" class="${cls}"${name && ` data-name="${esc(name)}"`} role="tabpanel" aria-labelledby="tab-${id}"${first ? '' : ' hidden'}>\n${inner}\n</div>`
 const named = (a: { name: string; label: string }): string => esc(a.name) + (a.label && `<span lang="en">${esc(a.label)}</span>`)
 
-function page(target: Target, endpoint: string | null, clients: Client[], locale: Locale, all: Locale[]): string {
+/** Makers' own menu names and paths stay in English and left to right. */
+function agentList(agents: Agent[], t: Words, chinese: boolean, target: Target, endpoint: string | null, live: boolean): string {
+  const e = (key: string): string => esc(t(key))
+  // A Chinese product's own name and labels stand in brackets and help only those who read them.
+  const own = (text: string): string => esc(chinese ? text : text.replace(/\s*\([^)]*\p{Script=Han}[^)]*\)/gu, ''))
+  const item = (a: Agent): string => {
+    const open = a.snippet && endpoint && (target === 'preview' || (live && a.state === 'tested')), id = `config-${a.id}`
+    const [before, after] = a.add ? e(`agent-${a.add}`).split('{path}') : ['', '']
+    return `<li><details name="agent"><summary><b lang="en">${own(a.name)}</b><span class="mark ${a.state}">${e(`state-${a.state}`)}</span></summary><div>
+<p>${e(`state-${a.state}-note`)}</p>${a.add ? `<p>${before}${after === undefined ? '' : `<bdi class="path" lang="en">${own(a.path)}</bdi>${after}`}</p>` : ''}
+${open ? `<code id="${id}" dir="ltr">${esc(a.snippet.replaceAll('{endpoint}', () => endpoint!))}</code><button type="button" class="action js" data-copy="${id}">${e(target === 'preview' ? 'copy-example' : 'copy-command')}</button>` : a.snippet ? `<p>${e('agent-later')}</p>` : ''}
+<a href="${esc(a.docs)}" rel="noopener noreferrer" target="_blank">${e('agent-docs')} · <span lang="en">${esc(a.vendor)}</span></a></div></details></li>`
+  }
+  return GROUPS.map((g, i) => {
+    const own = agents.filter(a => a.group === g).sort((a, b) => STATES.indexOf(a.state) - STATES.indexOf(b.state))
+    return `<details class="group"${i ? '' : ' open'}><summary><h3>${e(`group-${g}`)}</h3><span>${own.length}</span></summary><ul>\n${own.map(item).join('\n')}\n</ul></details>`
+  }).join('\n')
+}
+
+function page(target: Target, endpoint: string | null, clients: Client[], agents: Agent[], locale: Locale, all: Locale[]): string {
   const t = wordsOf(locale), e = (key: string, c?: Client): string => esc(t(key, c))
   const { assets, story } = locale, preview = target === 'preview'
   const saidOf = (c: Client): Said => locale.clients[c.id] ?? check(false, `site/locales/${locale.lang}.json says nothing about ${c.id}`) as never
@@ -137,15 +172,18 @@ function page(target: Target, endpoint: string | null, clients: Client[], locale
       ? `<code id="${id}" dir="auto">${esc(v.text)}</code><button type="button" class="action js" data-copy="${id}">${copyIcon}<span>${esc(v.copy)}</span></button>`
       : `<span>${esc(v.text)}</span>`
     return panel(`client-${c.id}`, first, 'client', `<div class="terminal">${lead}${body}</div>
-<div class="assist"><span>${esc(v.notice)}</span><button type="button" class="js" data-dialog="help-${c.id}">${e('how')}</button></div>`, nameOf(c))
+<div class="assist"><span>${esc(v.notice)}</span><button type="button" class="js" data-dialog="help-${c.id}">${e('how')}</button></div>${c.id === 'other' ? `<a class="all" href="#agents">${e('agents-all')}</a>` : ''}`, nameOf(c))
   }
   const link = (lang: string): string => `${SITE}/${folder(lang)}`
   const slots: Record<string, string> = {
     ...Object.fromEntries(Object.entries(locale.text).map(([k, text]) => [k, esc(text).replaceAll('\n', '<br>')])),
+    // The four beliefs are one sentence. As headings of their own they need no mark at the end.
+    ...Object.fromEntries([1, 2, 3, 4].map(i => [`idea-${i}`, esc(t(`idea-${i}`).replace(/[\p{P}\s]+$/u, ''))])),
     lang: locale.lang, dir: RIGHT_TO_LEFT.includes(locale.lang) ? 'rtl' : 'ltr', name: esc(locale.name), url: link(locale.lang), 'og-locale': new Intl.Locale(locale.lang).maximize().toString().replace(/^(\w+)-\w+-(\w+)$/, '$1_$2'),
     alternates: [...all.map(l => `<link rel="alternate" hreflang="${l.lang}" href="${link(l.lang)}">`), `<link rel="alternate" hreflang="x-default" href="${link('en')}">`].join('\n'),
     languages: all.map(l => `<li><a href="${choose(l.lang)}" lang="${l.lang}" hreflang="${l.lang}"${l === locale ? ' aria-current="page"' : ''}>${esc(l.name)}</a></li>`).join('\n'),
     robots: preview ? '<meta name="robots" content="noindex">' : '',
+    'agents-intro': e('agents-lead').replace('{count}', String(agents.length)), agents: agentList(agents, t, locale.lang === 'zh-CN', target, endpoint, live),
     'client-tabs': clients.map((c, i) => tab(`client-${c.id}`, !i, read(`site/icons/${c.id}.svg`).trim() + esc(nameOf(c)))).join('\n'),
     'client-panels': clients.map((c, i) => clientPanel(c, views[i]!, !i)).join('\n'),
     'asset-tabs': assets.map((a, i) => tab(`asset-${i}`, !i, named(a))).join('\n'),
@@ -153,15 +191,16 @@ function page(target: Target, endpoint: string | null, clients: Client[], locale
 <div class="ask"><q id="ask-${i}">${esc(a.ask)}</q><button type="button" class="action js" data-copy="ask-${i}">${e('copy-ask')}</button></div>`)).join('\n'),
     'story-tabs': story.map((s, i) => tab(`story-${i}`, !i, named(s))).join('\n'),
     'story-panels': story.map((s, i) => panel(`story-${i}`, !i, 'step', `<div class="kind">${esc(s.who)}</div><strong><q>${esc(s.quote)}</q></strong><p>${esc(s.body)}</p>`)).join('\n'),
-    'footer-line': e(preview ? 'footer-preview' : 'footer'),
+    // Until connections are open an invitation cannot be answered from here, so the page does not offer it.
+    'invite-button': live || preview ? `<button id="invite" class="js" type="button" data-dialog="invite-dialog">${e('invite')}</button>\n` : '',
     dialogs: [
       ...clients.map((c, i) => dialog(`help-${c.id}`, e('how-title', c), [
         esc(views[i]!.intro), `${views[i]!.open ? '' : e('help-later') + gap}${esc(saidOf(c).help)}`, e('help-after'),
       ])),
-      dialog('invite-dialog', e('invite-title'), [
+      ...live || preview ? [dialog('invite-dialog', e('invite-title'), [
         e(live ? 'invite-open' : 'invite-closed'), `<q id="invite-ask">${e('invite-ask')}</q>`,
         `${e('invite-secrets')}${gap}${e(preview ? 'invite-page-preview' : 'invite-page')}`,
-      ], `<button type="button" class="plain" data-copy="invite-ask">${e('invite-copy')}</button>`),
+      ], `<button type="button" class="plain" data-copy="invite-ask">${e('invite-copy')}</button>`)] : [],
       dialog('privacy-dialog', e('privacy'), [e('privacy-page'), `${e(live ? 'privacy-open' : 'privacy-closed')}${gap}${e('privacy-leave')}`]),
     ].join('\n'),
   }
@@ -172,7 +211,7 @@ function page(target: Target, endpoint: string | null, clients: Client[], locale
 }
 
 // Inputs to the page, not files a visitor needs.
-const SOURCES = /^(index\.html|locales\/.*|clients\.json|icons\/.*|media\/[^/]+\.mjs)$/
+const SOURCES = /^(index\.html|locales\/.*|clients\.json|agents\.json|icons\/.*|media\/[^/]+\.mjs)$/
 function collect(dir: string, keep: (path: string) => boolean): [string, Buffer][] {
   const base = join(ROOT, dir)
   return readdirSync(base, { recursive: true, encoding: 'utf8' }).sort()
@@ -181,7 +220,8 @@ function collect(dir: string, keep: (path: string) => boolean): [string, Buffer]
 }
 
 function build(target: Target): Map<string, Buffer> {
-  const { clients } = JSON.parse(read('site/clients.json')) as { clients: Client[] }
+  const { clients } = JSON.parse(read('site/clients.json')) as { clients: Client[] }, { agents } = JSON.parse(read('site/agents.json')) as { agents: Agent[] }
+  checkAgents(agents)
   let endpoint: string | null = EXAMPLE_ENDPOINT
   if (target === 'production') {
     const configured = process.env.A2A_PUBLIC_MCP_URL?.trim()
@@ -192,7 +232,7 @@ function build(target: Target): Map<string, Buffer> {
   check(files.get('sw.js')?.includes('registration.unregister'), 'public/sw.js must stay the cleanup worker of the retired game')
   check(!files.has('index.html'), 'public/index.html would replace the homepage')
   const locales = loadLocales()
-  for (const l of locales) files.set(`${folder(l.lang)}index.html`, Buffer.from(page(target, endpoint, clients, l, locales)))
+  for (const l of locales) files.set(`${folder(l.lang)}index.html`, Buffer.from(page(target, endpoint, clients, agents, l, locales)))
   if (target === 'production') for (const [path, bytes] of files) {
     if (!/\.(html|css|js|json|svg|txt|xml)$/.test(path)) continue
     const found = bytes.toString().match(PLACEHOLDER_TEXT)

@@ -14,7 +14,7 @@
 <meta property="og:locale" content="{{og-locale}}">
 <meta property="og:url" content="{{url}}">
 <meta property="og:title" content="{{title}}">
-<meta property="og:description" content="{{og-description}}">
+<meta property="og:description" content="{{description}}">
 <meta property="og:image" content="https://a2a.fun/media/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -32,10 +32,9 @@
 <body>
 <header>
 <a class="word" lang="en" dir="ltr" href="#home"><img src="/favicon.svg" alt="" width="42" height="38">A2A.FUN</a>
-<nav id="nav" aria-label="{{nav}}"><a href="#idea">{{nav-idea}}</a><a href="#connect">{{nav-connect}}</a><a href="#assets">{{nav-assets}}</a><a href="#story">{{nav-story}}</a></nav>
+<nav id="nav" aria-label="{{nav}}"><a href="#idea">{{nav-idea}}</a><a href="#connect">{{nav-connect}}</a><a href="#agents">{{agents-label}}</a><a href="#assets">{{nav-assets}}</a><a href="#story">{{nav-story}}</a></nav>
 <div class="top">
-<button id="invite" class="js" type="button" data-dialog="invite-dialog">{{invite}}</button>
-<details id="lang"><summary aria-label="{{language}}"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5.5 5 12.5 0 18M12 3c-5 5.5-5 12.5 0 18"/></svg><span>{{name}}</span></summary><ul>
+{{invite-button}}<details id="lang"><summary aria-label="{{language}}"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5.5 5 12.5 0 18M12 3c-5 5.5-5 12.5 0 18"/></svg><span>{{name}}</span></summary><ul>
 {{languages}}
 </ul></details>
 <button id="menu" class="js" type="button" aria-label="{{menu}}" aria-controls="nav" aria-expanded="false">☰</button>
@@ -69,9 +68,21 @@
 <div class="editorial">
 <div class="eyeline"><span>{{idea-label}}</span><span lang="en" dir="ltr">{{idea-label-en}}</span></div>
 <h2 id="idea-title">{{idea-title}}</h2>
-<p>{{idea-lead}}</p>
-<ul class="folds"><li>{{idea-1}}</li><li>{{idea-2}}</li><li>{{idea-3}}</li><li>{{idea-4}}</li></ul>
+<p class="lead">{{idea-lead}}</p>
+<p>{{idea-why}}</p>
+<ul class="folds"><li><b>{{idea-1}}</b><p>{{idea-1-more}}</p></li><li><b>{{idea-2}}</b><p>{{idea-2-more}}</p></li><li><b>{{idea-3}}</b><p>{{idea-3-more}}</p></li><li><b>{{idea-4}}</b><p>{{idea-4-more}}</p></li></ul>
 <p class="close">{{idea-close}}</p>
+</div>
+</section>
+<section id="agents" tabindex="-1" aria-labelledby="agents-title">
+<div class="editorial">
+<div class="eyeline"><span>{{agents-label}}</span><span lang="en" dir="ltr">{{agents-label-en}}</span></div>
+<h2 id="agents-title">{{agents-title}}</h2>
+<p>{{agents-intro}}</p>
+<input id="find" class="js" type="search" aria-label="{{agents-search}}" placeholder="{{agents-search}}" autocomplete="off" spellcheck="false">
+{{agents}}
+<p id="none" hidden>{{agents-none}}</p>
+<p class="small">{{agents-date}}</p>
 </div>
 </section>
 <section id="assets" tabindex="-1" aria-labelledby="assets-title">
@@ -110,7 +121,7 @@
 </div>
 </section>
 </main>
-<footer><a class="word" lang="en" dir="ltr" href="#home"><img src="/favicon.svg" alt="" width="42" height="38">A2A.FUN</a><span>{{footer-line}}</span><button class="js" type="button" data-dialog="privacy-dialog">{{privacy}}</button></footer>
+<footer><a class="word" lang="en" dir="ltr" href="#home"><img src="/favicon.svg" alt="" width="42" height="38">A2A.FUN</a><span>{{idea-lead}}</span><a href="https://github.com/oviswang/a2a" rel="noopener noreferrer" target="_blank">GitHub</a><button class="js" type="button" data-dialog="privacy-dialog">{{privacy}}</button></footer>
 {{dialogs}}
 <dialog id="copy-dialog" aria-labelledby="copy-title"><form method="dialog"><button aria-label="{{close}}">×</button></form><h3 id="copy-title">{{copy-title}}</h3><p id="copy-text"></p></dialog>
 <div id="toast" role="status" data-copied="{{copied}}"></div>

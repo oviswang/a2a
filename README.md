@@ -29,7 +29,7 @@ Early trial. Access is not open to the public yet.
 
 | | |
 |---|---|
-| Website | Live at [a2a.fun](https://a2a.fun), in 20 languages. Sign-in and confirmation pages are in Chinese and English |
+| Website | Live at [a2a.fun](https://a2a.fun), in 20 languages, with a directory of 71 agents and how each one connects. Two of them have been connected for real, the others are listed from their documentation. Sign-in and confirmation pages are in Chinese and English |
 | Service | Running for the trial. One person has signed in, shared, accepted and exported fictional content with a real account (2026-12-25) |
 | Acceptance | 114 of 120 cases pass on a local machine with fictional data. The other 6 need real people or accounts and are `BLOCKED` |
 | Not shown yet | That it saves time or improves quality. No real team has tried it, and there has been no load test or outside security audit |

@@ -94,7 +94,29 @@ test('the brand lines appear word for word', options, async () => {
   const text = (await page.locator('body').innerText()).replace(/\s+/g, '')
   for (const line of ['组织智能基础设施', 'Organizational Intelligence Infrastructure', HEADLINE, ENGLISH, PROMISE, 'When one person learns, the whole organization can grow.',
     '面向通用智能体的组织学习与集体智慧基础设施。', '每个人都拥有自己的智能体。每个组织都应该拥有自己的集体智慧。',
-    '人机协作是起点，资产沉淀是积累，组织自我进化是持续增长的机制，真实业务结果是检验标准。', '模型可以替换，Skill 可以淘汰，但组织的智慧必须持续积累。']) assert.ok(text.includes(line.replace(/\s+/g, '')), line)
+    '人机协作是起点', '资产沉淀是积累', '组织自我进化是持续增长的机制', '真实业务结果是检验标准', '模型可以替换，Skill 可以淘汰，但组织的智慧必须持续积累。']) assert.ok(text.includes(line.replace(/\s+/g, '')), line)
+  await close()
+})
+
+test('the directory finds an agent by part of its name and says what was tested, and an unopened site offers no invitation', options, async () => {
+  const { page, close } = await visit(production.url, { viewport: { width: 390, height: 800 } })
+  const agents = (JSON.parse(readFileSync(join(ROOT, 'site/agents.json'), 'utf8')) as { agents: { name: string; state: string }[] }).agents
+  const shown = page.locator('#agents li:visible'), row = (name: string) => page.locator('#agents li').filter({ has: page.locator(`summary b:text-is("${name}")`) })
+  assert.ok(agents.length >= 50)
+  assert.equal(await page.locator('#agents li').count(), agents.length)
+  await page.locator('#find').fill('open claw')
+  assert.deepEqual(await shown.locator('summary b').allTextContents(), ['OpenClaw'])
+  await row('OpenClaw').locator('summary').click()
+  assert.match(await row('OpenClaw').innerText(), /有官方资料，未实测[\s\S]*我们还没有实际连接过[\s\S]*官方资料/)
+  assert.deepEqual(await page.evaluate(OVERFLOW), [])
+  await page.locator('#find').fill('no such agent')
+  assert.equal(await shown.count(), 0)
+  assert.ok(await page.locator('#none').isVisible())
+  await page.locator('#find').fill('')
+  assert.equal(await page.locator('#agents .group:visible').count(), 3)
+  assert.equal(await page.locator('#agents code').count(), 0)
+  assert.equal(await page.locator('#invite, #invite-dialog').count(), 0)
+  assert.equal(await page.locator('footer a[href="https://github.com/oviswang/a2a"]').count(), 1)
   await close()
 })
 
@@ -116,7 +138,12 @@ test('every language fits at every width and its controls speak it', options, as
         for (const tab of await page.locator('#list [role=tab], #stages [role=tab], #choices [role=tab]').all()) { await tab.click(); assert.deepEqual(await page.evaluate(OVERFLOW), [], `${lang} ${await tab.textContent()}`) }
         assert.equal(await page.locator('#next').textContent(), said.text.again)
         assert.equal(await page.locator('#replay').getAttribute('aria-label'), said.text['film-pause'])
-        for (const id of ['help-codex', 'invite-dialog', 'privacy-dialog']) {
+        for (const group of await page.locator('#agents .group').all()) {
+          if (await group.getAttribute('open') === null) await group.locator('> summary').click()
+          await group.locator('li summary').first().click()
+          assert.deepEqual(await page.evaluate(OVERFLOW), [], `${lang} directory`)
+        }
+        for (const id of ['help-codex', 'privacy-dialog']) {
           await page.evaluate(`document.getElementById('${id}').showModal()`)
           assert.deepEqual(await page.evaluate(OVERFLOW), [], `${lang} ${id}`)
           await page.keyboard.press('Escape')
@@ -176,7 +203,7 @@ test('[W02] preview labels all six options as example or unverified, and product
   assert.notEqual(placeholder.code, 0)
   assert.match(placeholder.stderr, /placeholder/)
   assert.equal(existsSync(out), false, 'nothing is left that could be published')
-  for (const path of ['site', 'public', 'scripts/build-site.ts']) cpSync(join(ROOT, path), join(root, path), { recursive: true })
+  for (const path of ['site', 'public', 'scripts/build-site.ts', 'reports/real-runs']) cpSync(join(ROOT, path), join(root, path), { recursive: true })
   const file = join(root, 'site/clients.json'), original = readFileSync(file, 'utf8')
   for (const id of ['claude-code', 'codex', 'muse', 'cursor', 'chatgpt', 'other']) {
     const data = JSON.parse(original)
@@ -369,7 +396,7 @@ test('dialogs and the small-screen menu open and close from the keyboard and ret
   assert.equal(await focused(page), 'menu')
   await menu.press('Enter')
   await page.locator('nav a').nth(2).press('Enter')
-  assert.equal(new URL(page.url()).hash, '#assets')
+  assert.equal(new URL(page.url()).hash, '#agents')
   assert.equal(await page.locator('nav').isVisible(), false)
   await close()
 })
