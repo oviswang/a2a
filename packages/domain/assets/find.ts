@@ -2,9 +2,10 @@
 import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
-import { beijing, canonical, formatRef, manageUrl } from '#core/util.ts'
-import { KINDS } from '#contracts/kinds.ts'
+import { beijing, canonical, formatRef } from '#core/util.ts'
+import { CODE, KINDS } from '#contracts/kinds.ts'
 import { accessParams, authorHidden, isKeeper, lacking, maintainerOf, outdated, refusesPurpose, requiredClosure, type Node } from '../access.ts'
+import { mayActAlone, sameTask } from '../lookup.ts'
 import { opinionsFor } from '../capabilities/reviews.ts'
 import { NEWER_STOPPED, caution, doubtful, setAside } from './caution.ts'
 import { refReadable } from './checks.ts'
@@ -57,24 +58,30 @@ async function weigh(ctx: Ctx, rows: Row[]): Promise<void> {
 /** States in which an earlier review or approval of a capability version no longer speaks for it. Lacking evidence in one environment is not one of them. */
 const OVERRULED: ReadonlySet<Status> = new Set(['failed', 'disputed', 'quarantined'])
 const STOPPED: ReadonlySet<Status> = new Set([...OVERRULED, 'unavailable', 'suspended', 'retired'])
-/** capabilityState(), worked out once per version, environment and task during one call. */
+/** capabilityState(), worked out once per version, environment and task during one call. Of several names for one task the worst answer holds. */
 function states(ctx: Ctx) {
   const known = new Map<string, Status>()
-  return async (ref: string, envId: string | null, taskScope: string | null): Promise<Status> => {
-    const key = JSON.stringify([ref, envId, taskScope]), { id, revision } = fixedRef(ref)
-    if (!known.has(key)) known.set(key, (await capabilityState(ctx, id, revision, { envId, taskScope })).status)
-    return known.get(key)!
+  return async (ref: string, envId: string | null, tasks: string[] | null): Promise<Status> => {
+    let worst: Status | undefined
+    for (const taskScope of tasks ?? [null]) {
+      const key = JSON.stringify([ref, envId, taskScope]), { id, revision } = fixedRef(ref)
+      if (!known.has(key)) known.set(key, (await capabilityState(ctx, id, revision, { envId, taskScope })).status)
+      const now = known.get(key)!
+      if (OVERRULED.has(now)) return now
+      if (!worst || STOPPED.has(now)) worst = now
+    }
+    return worst!
   }
 }
 /** Which capability versions were verified or stopped in one environment, as `id@revision`. A verification that was overruled since counts for nothing. */
-async function inEnvironment(ctx: Ctx, statusOf: ReturnType<typeof states>, env: string | undefined, task: string | undefined): Promise<{ good: string[]; bad: string[]; overruled: string[] }> {
+async function inEnvironment(ctx: Ctx, statusOf: ReturnType<typeof states>, env: string | undefined, tasks: string[] | null): Promise<{ good: string[]; bad: string[]; overruled: string[] }> {
   const out = { good: [] as string[], bad: [] as string[], overruled: [] as string[] }
   if (env === undefined) return out
   if (!(await ctx.tx.one('SELECT 1 FROM environments WHERE org_id=$1 AND env_id=$2', [ctx.org.id, env]))) return notFound()
-  const rows = await ctx.tx.rows(`SELECT capability_id||'@'||capability_revision AS ref, task_scope, state FROM adaptation_state WHERE org_id=app_org() AND env_id=$1 AND state<>'untested' AND ($2::text IS NULL OR task_scope IN ($2,'*')) ORDER BY 1,2`, [env, task ?? null])
+  const rows = await ctx.tx.rows(`SELECT capability_id||'@'||capability_revision AS ref, task_scope, state FROM adaptation_state WHERE org_id=app_org() AND env_id=$1 AND state<>'untested' AND ($2::text[] IS NULL OR task_scope=ANY($2||'{*}'::text[])) ORDER BY 1,2`, [env, tasks])
   for (const { ref, task_scope, state } of rows) {
     if (state !== 'verified') { out.bad.push(ref); continue }
-    const now = await statusOf(ref, env, task ?? (task_scope === '*' ? null : task_scope))
+    const now = await statusOf(ref, env, tasks ?? (task_scope === '*' ? null : [task_scope]))
     if (!STOPPED.has(now)) out.good.push(ref); else if (OVERRULED.has(now)) out.overruled.push(ref)
   }
   return out
@@ -95,6 +102,9 @@ export async function similar(ctx: Ctx, query: string, limit = 5): Promise<{ ref
   return rows.map((r) => ({ ref: refOf(r), kind: r['kind'], title: r['title'], overlap: r['share'] >= 0.6 ? 'high' : 'some' }))
 }
 
+const lower = (s: string): string => s.toLowerCase()
+/** The names asked for in one dimension, from the search's seventh parameter. */
+const wanted = (k: string): string => `ARRAY(SELECT jsonb_array_elements_text($7::jsonb->'${k}'))`
 interface Search { query?: string; kinds?: string[]; task_kind?: string; language?: string; market?: string; env_id?: string; ref?: string; include_candidates?: boolean; cursor?: string; limit?: number }
 const search = defineOp<Search, unknown>({
   name: 'search_assets', title: '搜索组织资产', scope: 'org', write: false,
@@ -107,23 +117,23 @@ const search = defineOp<Search, unknown>({
   handler: async (ctx, i) => {
     const { cursor, limit = 20, ...query } = i, ref = i.ref === undefined ? null : fixedRef(i.ref), at = readCursor(ctx, query, cursor, 5)
     const terms = i.query === undefined ? [] : termsOf(i.query)
-    const env = await inEnvironment(ctx, states(ctx), i.env_id, i.task_kind?.toLowerCase())
+    const tasks = i.task_kind === undefined ? null : await sameTask(ctx, i.task_kind), env = await inEnvironment(ctx, states(ctx), i.env_id, tasks)
     const found = async <T extends { items: unknown[] }>(out: T): Promise<T> => { await ctx.audit('asset.searched', null, { count: out.items.length }); return out }      // how many, never what was asked
     if (i.query !== undefined && !terms.length) return found({ items: [] })
     // Per asset the matching revision verified in this environment, else the newest one in force. A reviewer looking for candidates always gets the newest.
     const state = 'CASE WHEN ad.good THEN 2 WHEN ad.bad THEN 0 ELSE 1 END'
     const rows = await ctx.tx.rows(
       `WITH ${ADAPTED('$16', '$17')}, readable AS (
-         SELECT DISTINCT ON (v.asset_id) ${COLUMNS}, ${state} AS env, ${['task_kinds', 'languages', 'markets'].map((k) => `coalesce((${HOLDS}->'${k}' ? (lower($7)::jsonb->>'${k}'))::int,0)`).join('+')} AS fit, s.score, ${authorHidden('$1')} AS author_hidden FROM ${READABLE}
+         SELECT DISTINCT ON (v.asset_id) ${COLUMNS}, ${state} AS env, ${['task_kinds', 'languages', 'markets'].map((k) => `coalesce((${HOLDS}->'${k}' ?| ${wanted(k)})::int,0)`).join('+')} AS fit, s.score, ${authorHidden('$1')} AS author_hidden FROM ${READABLE}
          LEFT JOIN adapted ad ON ad.dst_id=v.asset_id AND ad.dst_rev=v.revision CROSS JOIN LATERAL (SELECT coalesce(sum(CASE WHEN position(t IN lower(v.title))>0 THEN 3 ELSE 1 END),0)::int AS score FROM unnest($4::text[]) t WHERE position(t IN ${SEARCH_TEXT})>0) s
          WHERE (a.can_read OR ${CATALOGUE}) AND (v.status='verified' OR (v.status='retired' AND $9::text IS NOT NULL) OR (v.status='candidate' AND $5 AND a.can_review))
-           AND ($6::text[] IS NULL OR v.kind=ANY($6)) AND (lower($7)::jsonb = '{}' OR (${['task_kinds', 'languages', 'markets'].map((k) => `(lower($7)::jsonb->>'${k}' IS NULL OR ${HOLDS}->'${k}' ?| ARRAY[lower($7)::jsonb->>'${k}','*'])`).join(' AND ')}))
+           AND ($6::text[] IS NULL OR v.kind=ANY($6)) AND ${['task_kinds', 'languages', 'markets'].map((k) => `($7::jsonb->'${k}' IS NULL OR ${HOLDS}->'${k}' ?| (${wanted(k)}||'{*}'::text[]))`).join(' AND ')}
            AND ($9::text IS NULL OR (v.asset_id=$9 AND v.revision=$10::int))
          ORDER BY v.asset_id, coalesce(ad.good AND NOT $5 AND (cardinality($4::text[])=0 OR s.score>0),false) DESC, ($5 OR a.reason IS DISTINCT FROM 'not_effective_yet') DESC, v.revision DESC)
        SELECT *, at::text AS at_text FROM readable
        WHERE (cardinality($4::text[])=0 OR score>0) AND ($11::int IS NULL OR (env,fit,score,at)<($11,$12::int,$13::int,$14::timestamptz) OR ((env,fit,score,at)=($11,$12,$13,$14) AND asset_id>$15))
        ORDER BY env DESC, fit DESC, score DESC, at DESC, asset_id LIMIT $8`,
-      [...accessParams(ctx), terms, i.include_candidates === true, i.kinds ?? null, JSON.stringify({ task_kinds: i.task_kind, languages: i.language, markets: i.market }), limit + 1, ref?.id ?? null, ref?.revision ?? null, ...(at ?? [null, null, null, null, null]), env.good, [...env.bad, ...env.overruled]])
+      [...accessParams(ctx), terms, i.include_candidates === true, i.kinds ?? null, JSON.stringify({ task_kinds: tasks?.map(lower), languages: i.language && [lower(i.language)], markets: i.market && [lower(i.market)] }), limit + 1, ref?.id ?? null, ref?.revision ?? null, ...(at ?? [null, null, null, null, null]), env.good, [...env.bad, ...env.overruled]])
     const page = rows.slice(0, limit), last = page.at(-1), keeper = isKeeper(ctx)
     await weigh(ctx, page)
     const open = page.filter((v) => v['usable']).map(idOf), short = await lacking(ctx, open), doubted = await doubtful(ctx, open.filter((v) => !short.has(formatRef(v.id, v.revision))), i.env_id ?? null)      // of something missing, not even that
@@ -222,58 +232,63 @@ const download = defineOp<{ ref: string; format?: 'json' | 'skill_md' }, unknown
   },
 })
 
-const MAX_CARDS = 3, MAX_OMITTED = 3, BUDGET = 1200
+const MAX_CARDS = 3, MAX_OMITTED = 3, MAX_NAMES = 20, BUDGET = 1200
 interface Suggest { task_kind: string; language?: string; market?: string; env_id?: string; purpose?: string; budget_tokens?: number; in_progress_ref?: string; explicit?: boolean }
 const suggest = defineOp<Suggest, unknown>({
   name: 'suggest_assets', title: '推荐适合当前任务的版本', scope: 'org', write: false,
-  description: 'Call once at the start of a real piece of work, not for small talk, to see whether the organization has an approved method for it. Send only a short task category such as subtitle_check, and language or market if known; never conversation text. If nothing fits, carry on without a word; if known_task_kinds names this same task differently, call once more with that name. If a card fits, read it with get_version, follow it within its limits, and tell the person in one short sentence which method you use. Without being asked, this works only while the person and the organization have automatic lookup on; if it is refused, do not bring it up, just carry on. Set explicit:true only when the person asked for suggestions now. A card is not a use. omitted names what fits but is too long: read it with get_version if it matters. With in_progress_ref, that version stays in place unless blocked is true.',
+  description: 'Call once at the start of a real piece of work, not for small talk, to see whether the organization has an approved method for it. Send only a short task category such as subtitle_check, and the language if known; never conversation text. Nothing fits: carry on without a word, except in two cases, each worth one more call. If known_task_kinds names this same task differently, use that name. If not_matched is there, a method exists for other conditions: use the listed value that is true for this work, or leave the condition out if it does not matter. If a card fits, read it with get_version, follow it within its limits, and tell the person in one short sentence which method you use. Without being asked, this works only while the person and the organization have automatic lookup on; if it is refused, do not bring it up, just carry on. Set explicit:true only when the person asked for suggestions now. A card is not a use. omitted names more that fits: read it with get_version if it matters. With in_progress_ref, that version stays in place unless blocked is true.',
   input: input({
-    task_kind: text(80, { description: 'Short code for the kind of work, e.g. subtitle_check.' }), language: text(40), market: text(40), env_id: text(100), purpose: text(80, { description: 'License purpose needed, e.g. internal_production.' }),
+    task_kind: text(80, { description: 'Short code for the kind of work, e.g. subtitle_check.' }), language: text(40, { description: 'Language of the material as a code, e.g. zh or en. Not a name such as Chinese.' }), market: text(40, { description: 'Leave out unless the person named one.' }),
+    env_id: text(100, { description: 'Only an environment registered here, by its id. Leave out if you do not have one: do not make one up.' }), purpose: text(80, { description: 'License purpose needed, e.g. internal_production. Leave out unless the person named one.' }),
     budget_tokens: { type: 'integer', minimum: 1, maximum: BUDGET }, in_progress_ref: REF, explicit: { type: 'boolean', description: 'true only when the person asked for suggestions now.' },
   }, ['task_kind']),
-  handler: async (ctx, asked) => {
-    if (!asked.explicit) await mayLookUp(ctx)
-    // From here on under the name it is filed under: everything below, stops included, compares exact names.
-    const kinds = await taskKinds(ctx), task = filedAs(asked.task_kind, kinds), i = { ...asked, task_kind: task }, statusOf = states(ctx), env = await inEnvironment(ctx, statusOf, i.env_id, task)
+  handler: async (ctx, i) => {
+    if (!i.explicit) await mayActAlone(ctx, 'lookup')
+    const tasks = await sameTask(ctx, i.task_kind), statusOf = states(ctx), env = await inEnvironment(ctx, statusOf, i.env_id, tasks)
+    // zh_CN is zh-CN, and a method for the language holds for its regions.
+    const spoken = i.language === undefined ? null : lower(i.language).trim().replaceAll('_', '-'), languages = spoken === null ? null : [spoken, spoken.replaceAll('-', '_'), spoken.split('-')[0]!]
     // Order: permission, license, purpose, environment, verified state, fit, latest verification, stable id.
     // Where a capability default exists, only the version it points to counts; passing tests promotes nothing.
-    const rows = await ctx.tx.rows(
+    const fitting = (languages: string[] | null, market: string | null, purpose: string | null): Promise<Row[]> => ctx.tx.rows(
       `WITH pinned AS (
-         SELECT l.dst_id, l.dst_rev, l.src_id||'@'||l.src_rev AS ref, d.status='active' AND (d.revalidate_at IS NULL OR d.revalidate_at>$3) AS active, d.revalidate_at FROM defaults d
+         SELECT l.dst_id, l.dst_rev, l.src_id||'@'||l.src_rev AS ref, bool_and(d.status='active' AND (d.revalidate_at IS NULL OR d.revalidate_at>$3)) OVER (PARTITION BY d.capability_id, d.capability_revision, d.env_id) AS active, d.revalidate_at FROM defaults d
          JOIN links l ON l.org_id=d.org_id AND l.src_type='capability' AND l.src_id=d.capability_id AND l.src_rev=d.capability_revision AND l.dst_type='asset' AND l.requirement='required'
-         WHERE d.org_id=app_org() AND lower(d.task_scope)=lower($4) AND d.env_id IN ('*', coalesce($7,'*'))),
+         WHERE d.org_id=app_org() AND lower(d.task_scope)=ANY($4::text[]) AND d.env_id IN ('*', coalesce($7,'*'))),
        ${ADAPTED('$9', '$10')},
        fit AS (
          SELECT DISTINCT ON (v.asset_id) ${COLUMNS}, coalesce(ad.good,false) AS env_ok, ARRAY(SELECT DISTINCT p.ref FROM pinned p WHERE p.dst_id=v.asset_id AND p.active) AS default_of,
-           (${HOLDS}->'task_kinds' ? lower($4))::int + coalesce((${HOLDS}->'languages' ? lower($5))::int,0) + coalesce((${HOLDS}->'markets' ? lower($6))::int,0) AS fit,
+           (${HOLDS}->'task_kinds' ?| $4::text[])::int + coalesce((${HOLDS}->'languages' ?| ($5::text[])[1:2])::int,0) + coalesce((${HOLDS}->'markets' ? lower($6))::int,0) AS fit,
            greatest(v.verified_at,(SELECT max(r.created_at) FROM ${HUMAN_REVIEW})) AS checked_at, ${REVIEWED_IN('$7')} AS reviewed_in,
            least(v.revalidate_at,(SELECT min(p.revalidate_at) FROM pinned p WHERE p.dst_id=v.asset_id AND p.dst_rev=v.revision AND p.active)) AS check_by
          FROM ${READABLE} LEFT JOIN adapted ad ON ad.dst_id=v.asset_id AND ad.dst_rev=v.revision
          WHERE a.usable AND NOT ${NEWER_STOPPED} AND v.provenance='recorded' AND ($8::text IS NULL OR $8=ANY(l.purposes))
-           AND ${HOLDS}->'task_kinds' ?| ARRAY[lower($4),'*'] AND ($5::text IS NULL OR ${HOLDS}->'languages' ?| ARRAY[lower($5),split_part(lower($5),'-',1),'*']) AND ($6::text IS NULL OR ${HOLDS}->'markets' ?| ARRAY[lower($6),'*'])
+           AND ${HOLDS}->'task_kinds' ?| ($4::text[]||'{*}'::text[]) AND ($5::text[] IS NULL OR ${HOLDS}->'languages' ?| ($5||'{*}'::text[])) AND ($6::text IS NULL OR ${HOLDS}->'markets' ?| ARRAY[lower($6),'*'])
            AND NOT (coalesce(ad.bad,false) AND NOT coalesce(ad.good,false))
            AND (NOT EXISTS (SELECT 1 FROM pinned p WHERE p.dst_id=v.asset_id) OR EXISTS (SELECT 1 FROM pinned p WHERE p.dst_id=v.asset_id AND p.dst_rev=v.revision AND p.active))
          ORDER BY v.asset_id, v.revision DESC)
        SELECT * FROM fit ORDER BY env_ok DESC, reviewed DESC, fit DESC, checked_at DESC NULLS LAST, asset_id`,
-      [...accessParams(ctx), i.task_kind, i.language ?? null, i.market ?? null, i.env_id ?? null, i.purpose ?? null, env.good, env.bad])
+      [...accessParams(ctx), tasks.map(lower), languages, market, i.env_id ?? null, purpose, env.good, env.bad])
+    const rows = await fitting(languages, i.market ?? null, i.purpose ?? null)
     /** Whether what was once said about this capability version still speaks for it, in all of these environments. */
-    const stands = async (ref: string, ...envs: (string | null)[]): Promise<boolean> => { for (const e of envs) if (STOPPED.has(await statusOf(ref, e, task))) return false; return true }
+    const stands = async (ref: string, ...envs: (string | null)[]): Promise<boolean> => { for (const e of envs) if (STOPPED.has(await statusOf(ref, e, tasks))) return false; return true }
 
     await weigh(ctx, rows)
-    const standing = (v: Row): number => +v['env_ok'] * 3 + (v['contested'] ? 0 : v['reviewed'] ? 2 : 1)
-    rows.sort((a, b) => standing(b) - standing(a))          // stable: fit and dates still decide among equals
+    const standing = (v: Row): number => +v['env_ok'] * 3 + (v['contested'] ? 0 : v['reviewed'] ? 2 : 1), toFollow = (v: Row): number => +['skill', 'workflow'].includes(v['kind'])
+    // Among equals comes first what can be followed, before what only informs. Stable: fit and dates still decide the rest.
+    rows.sort((a, b) => standing(b) - standing(a) || toFollow(b) - toFollow(a))
 
     const current = i.in_progress_ref === undefined ? undefined : await inProgress(ctx, i.in_progress_ref, i.env_id ?? null)
     const cards: Obj[] = [], omitted: Obj[] = [], doubted = await doubtful(ctx, rows.map(idOf), i.env_id ?? null)
     let left = i.budget_tokens ?? BUDGET, reduced = false
     for (const v of rows) {
-      if (cards.length === MAX_CARDS) break
+      if (cards.length === MAX_CARDS && omitted.length === MAX_OMITTED) break
       if (refOf(v) === i.in_progress_ref || (current && !current.blocked && v['asset_id'] === fixedRef(i.in_progress_ref!).id)) continue
       if (doubted.has(refOf(v))) continue                   // not replaced by an older version; back once the dispute is settled
-      const body = estimateTokens(canonical(bodyOf(v))), drop = () => { reduced = true; if (omitted.length < MAX_OMITTED) omitted.push({ ref: refOf(v), title: v['title'], est_tokens: body }) }
+      const body = estimateTokens(canonical(bodyOf(v))), name = () => { if (omitted.length < MAX_OMITTED) omitted.push({ ref: refOf(v), title: v['title'], est_tokens: body }) }, drop = () => { reduced = true; name() }
       if (body >= left && omitted.length === MAX_OMITTED) continue
       const needs = await requiredClosure(ctx, { type: 'asset', id: v['asset_id'], revision: v['revision'] })
       if (!needs.available || (i.purpose !== undefined && await refusesPurpose(ctx, needs.assets, i.purpose))) continue
+      if (cards.length === MAX_CARDS) { name(); continue }
       if (body >= left) { drop(); continue }                // too long whatever the card says
       // A capability that cannot be used now, or failed since, is not named: it would read as advice to use it.
       const here = i.env_id ?? null, reviewedIn: [string, string | null][] = v['reviewed_in'] ?? []
@@ -282,37 +297,41 @@ const suggest = defineOp<Suggest, unknown>({
       v['is_default'] = false
       for (const ref of v['default_of']) if (await stands(ref, here)) v['is_default'] = true
       const old = await outdated(ctx, needs.assets.filter((n) => n.id !== v['asset_id']))
-      const card = cardOf(v, i, within, old.map((o) => `依据 ${o.ref} 已有新版本 ${o.newer}，待复核`)), total = estimateTokens(JSON.stringify(card)) + body + 40   // 40 covers est_tokens itself
+      const card = cardOf(v, i, tasks, within, old.map((o) => `依据 ${o.ref} 已有新版本 ${o.newer}，待复核`)), total = estimateTokens(JSON.stringify(card)) + body + 40   // 40 covers est_tokens itself
       if (total > left) { drop(); continue }        // drop the whole item, never its limits
       left -= total
       cards.push({ ...card, est_tokens: { total, body } })
-      await ctx.audit('asset.suggested', refOf(v))
+      await ctx.audit('asset.suggested', refOf(v), i.explicit ? {} : { automatic: true })
     }
-    return { cards, budget_tokens: i.budget_tokens ?? BUDGET, reduced_by_budget: reduced, ...(omitted.length ? { omitted } : {}), ...(cards.length || omitted.length ? {} : { known_task_kinds: kinds.filter((k) => TASK_CODE.test(k)).slice(0, 20) }), ...(current ? { in_progress: current } : {}) }
+    // Nothing at all: say what stood in the way, or which names are in use, so that the agent does not take it for "there is no method".
+    const nothing = async (): Promise<Obj> => {
+      const others = rows.length || !(languages || i.market || i.purpose) ? [] : await fitting(null, null, null), short = await lacking(ctx, others.map(idOf)), aside = await doubtful(ctx, others.map(idOf), i.env_id ?? null)
+      const there = others.filter((v) => !short.has(refOf(v)) && !aside.has(refOf(v)))
+      return there.length ? { not_matched: notMatched(there, languages, i) } : taskKinds(ctx)
+    }
+    return { cards, budget_tokens: i.budget_tokens ?? BUDGET, reduced_by_budget: reduced, ...(omitted.length ? { omitted } : {}), ...(cards.length || omitted.length ? {} : await nothing()), ...(current ? { in_progress: current } : {}) }
   },
 })
 
-/** Looking things up without being asked takes both: this person, for this client, and the organization. */
-async function mayLookUp(ctx: Ctx): Promise<void> {
-  const quiet = '本次会话不要再问，也不要为此打断本人，直接继续工作。本人明确要求查找时，再用 explicit:true。'
-  if (!ctx.connection.autoLookupAt) fail('PRECONDITION', `本人没有允许这个客户端自动查找。只有本人可以在 ${manageUrl(ctx.env)} 开启。${quiet}`, { missing: 'person', switch_on_at: manageUrl(ctx.env) })
-  if (!(await ctx.tx.one('SELECT auto_suggest FROM orgs WHERE id=$1', [ctx.org.id]))!['auto_suggest']) fail('PRECONDITION', `这个组织没有开启自动查找。只有组织的所有者可以在通过 A2A Companion 连接的会话里，用 set_org_controls 开启 auto_suggest。${quiet}`, { missing: 'organization', switch_on_with: 'set_org_controls' })
+/** Each condition that keeps every one of these away, with the values they have instead; all that were given when it is only their combination. */
+function notMatched(there: Row[], languages: string[] | null, i: Suggest): Obj {
+  const held = (k: string) => (v: Row): string[] => (v['applicability'][k] ?? []).map(lower)
+  const all: [string, string[] | null | undefined, (v: Row) => string[]][] = [['language', languages, held('languages')], ['market', i.market === undefined ? null : [lower(i.market)], held('markets')], ['purpose', i.purpose === undefined ? null : [i.purpose], (v) => v['purposes']]]
+  const asked = all.filter(([, want]) => want), never = asked.filter(([, want, has]) => !there.some((v) => has(v).some((x) => x === '*' || want!.includes(x))))
+  return Object.fromEntries((never.length ? never : asked).map(([k, , has]) => [k, [...new Set(there.flatMap(has))].filter((x) => CODE.test(x)).sort().slice(0, MAX_NAMES)]))
 }
-/** Names that agents are told: short codes. Anything else may be a sentence that somebody wrote. */
-const TASK_CODE = /^[a-z0-9][a-z0-9_.-]{0,39}$/
-/** The name this task goes by here, also when its words are joined in another way. */
-const filedAs = (asked: string, kinds: string[]): string => {
-  const plain = (s: string) => s.trim().replace(/[\s_.-]+/g, '_'), task = asked.toLowerCase()
-  return kinds.includes(task) ? task : kinds.find((k) => plain(k) === plain(task)) ?? task
+/** The names tasks are filed under in what this person may use now, most common first; those that agents are not told are only counted. */
+async function taskKinds(ctx: Ctx): Promise<Obj> {
+  const names = (await ctx.tx.rows(`SELECT t.name FROM ${READABLE} CROSS JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(${HOLDS}->'task_kinds')='array' THEN ${HOLDS}->'task_kinds' ELSE '[]' END) AS t(name)
+    WHERE a.usable AND v.provenance='recorded' AND t.name<>'*' GROUP BY 1 ORDER BY count(*) DESC, 1`, accessParams(ctx))).map((r) => r['name'] as string), known = names.filter((k) => CODE.test(k)).slice(0, MAX_NAMES)
+  return { known_task_kinds: known, ...(names.length > known.length ? { other_task_kinds: names.length - known.length } : {}) }
 }
-/** The names tasks are filed under in what this person may use now, most common first. */
-const taskKinds = async (ctx: Ctx): Promise<string[]> => (await ctx.tx.rows(`SELECT t.name FROM ${READABLE} CROSS JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(${HOLDS}->'task_kinds')='array' THEN ${HOLDS}->'task_kinds' ELSE '[]' END) AS t(name)
-  WHERE a.usable AND v.provenance='recorded' AND t.name<>'*' GROUP BY 1 ORDER BY count(*) DESC, 1`, accessParams(ctx))).map((r) => r['name'])
 
 const brief = (s: unknown): string => { const t = typeof s === 'string' ? s : JSON.stringify(s ?? ''); return t.length > 120 ? t.slice(0, 119) + '…' : t }
 /** `within`: the capability it was reviewed with; '' when none of them can be used now, null when there is none. */
-function cardOf(v: Row, i: Suggest, within: string | null, review: string[]): Obj {
-  const why = [`适用于任务 ${i.task_kind}`, ...(i.language ? [`语言符合 ${i.language}`] : []), ...(i.market ? [`市场符合 ${i.market}`] : []), ...(v['env_ok'] ? ['已在当前环境验证'] : []), ...(v['is_default'] ? ['组织当前的默认方案'] : []), ...(v['reviewed'] ? ['有独立真人复验'] : within ? [`所属能力 ${within} 有独立真人复验`] : [])]
+function cardOf(v: Row, i: Suggest, tasks: string[], within: string | null, review: string[]): Obj {
+  const filed = (v['applicability'].task_kinds ?? []).find((k: string) => tasks.some((t) => lower(t) === lower(k)))
+  const why = [`适用于任务 ${filed ?? i.task_kind}`, ...(i.language ? [`语言符合 ${i.language}`] : []), ...(i.market ? [`市场符合 ${i.market}`] : []), ...(v['env_ok'] ? ['已在当前环境验证'] : []), ...(v['is_default'] ? ['组织当前的默认方案'] : []), ...(v['reviewed'] ? ['有独立真人复验'] : within ? [`所属能力 ${within} 有独立真人复验`] : [])]
   const until = validUntil(v), only = (k: string, name: string) => { const xs: string[] = v['applicability'][k] ?? []; return xs.length && !xs.includes('*') ? [`仅限${name}：${xs.join('、')}`] : [] }
   const own = v['kind'] === 'success' ? v['details']?.limits ?? [] : v['kind'] === 'workflow' ? (v['details']?.ordered_steps ?? []).filter((c: Obj) => c['confirm']).map((c: Obj) => `先由${c['by']}确认：${c['confirm']}`).concat(v['details'] ? [] : [v['payload'].human_gate]) : v['kind'] === 'resource' ? [v['payload'].allowed_use] : v['kind'] === 'failure' ? [`这是已知失败：实际是“${brief(v['payload'].observed)}”，预期是“${brief(v['payload'].expected)}”。遇到同样情况请停下。`] : []
   return { ref: refOf(v), kind: v['kind'], title: v['title'], why,

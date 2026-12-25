@@ -208,7 +208,7 @@ test('a maintainer\'s word from a single-organization connection does not quaran
 test('a report that brings back a closed critical issue stops the version only once it is confirmed again', async () => {
   const w = await world(), mei = await w.session('mei', 'claude_code', 'studio'), zhou = await w.session('zhou', 'codex', 'studio')          // nothing else may be open on this version
   const single = await w.connect('mei', 'cursor', { singleOrg: 'studio' }), confirmed = async (id: string) => (await w.sql('SELECT status, confirmed_at IS NOT NULL AS confirmed FROM issues WHERE issue_id=$1', [id]))[0]
-  const useIt = () => zhou.call('report_use', { ref: 'capability:subtitle-check@1', purpose: 'internal_production', task_alias: '第九集' })
+  const useIt = () => zhou.call('report_use', { explicit: true, ref: 'capability:subtitle-check@1', purpose: 'internal_production', task_alias: '第九集' })
   const about = { issue_type: 'critical_again', trait: '' }, first = await send(mei, { ...about, severity: 'critical' }), close = { issue_id: first.issue_id, changed: '核对后更正了样例', follow_up_by: 'mei', watch_until: later() }
   await rejects(useIt(), 'NOT_FOUND')
   await rejects(single.call('close_issue', close), 'UNTRUSTED_SESSION')                                    // closing it lets the version be used again

@@ -20,7 +20,7 @@ test('every kind can be written, found, reused, exported and withdrawn, one by o
     await markVerified(w, ref)                                                              // stands in for the review other tests walk through
     refs.set(kind, ref)
     assert.equal((await zhou.call('get_version', { ref })).kind, kind)
-    assert.match((await zhou.call('report_use', { ref: `asset:${ref}`, purpose: 'internal_review', task_alias: `试用 ${kind}` })).use_id, /./, kind)
+    assert.match((await zhou.call('report_use', { explicit: true, ref: `asset:${ref}`, purpose: 'internal_review', task_alias: `试用 ${kind}` })).use_id, /./, kind)
   }
   for (const kind of refs.keys()) assert.ok(await found(kind), `${kind} is found`)
   const { export_id } = await mei.confirmed('request_export', { scope: 'all' }); await drainOutbox(w.env)
@@ -30,7 +30,7 @@ test('every kind can be written, found, reused, exported and withdrawn, one by o
   await mei.call('manage_license', { action: 'revoke', license_id: LICENSE })
   for (const [kind, ref] of refs) {
     await rejects(zhou.call('get_version', { ref }), 'NOT_FOUND'); assert.equal(await found(kind), false, `${kind} is withdrawn`)
-    await rejects(zhou.call('report_use', { ref: `asset:${ref}`, purpose: 'internal_review', task_alias: '再次使用' }), 'NOT_FOUND')
+    await rejects(zhou.call('report_use', { explicit: true, ref: `asset:${ref}`, purpose: 'internal_review', task_alias: '再次使用' }), 'NOT_FOUND')
   }
   await rejects(issueTicket(w.env, 'user_mei', export_id), 'CONFLICT')                    // the older package is void
 })

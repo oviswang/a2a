@@ -3,7 +3,7 @@ import type { Request, Response } from 'express'
 import * as oidc from 'openid-client'
 import type { Env } from '#core/types.ts'
 import { fail } from '#core/errors.ts'
-import { newId, newSecret, safeEqual, sha256 } from '#core/util.ts'
+import { newId, newSecret, plainName, safeEqual, sha256 } from '#core/util.ts'
 import type { ServiceConfig } from './config.ts'
 
 export interface WebSession { userId: string; alias: string; csrf: string }
@@ -83,10 +83,10 @@ export function createLogin(env: Env, config: ServiceConfig) {
         claims = tokens.claims()
       } catch (e) { env.log('login.failed', { name: (e as Error).name }) }
       if (!claims) return fail('UNAUTHENTICATED', '登录没有完成，请重新开始。')
-      const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
+      const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined), name = (v: unknown) => (typeof v === 'string' && [...plainName(v)].slice(0, 60).join('')) || undefined
       // Accounts are keyed by issuer and subject. An email is only ever an attribute, and only when verified.
       const email = claims['email_verified'] === true ? text(claims['email']) ?? null : null
-      await signIn(res, { id: newId('user'), issuer: claims.iss, subject: claims.sub, alias: (text(claims['name']) ?? text(claims['preferred_username']) ?? '成员').slice(0, 60), email })
+      await signIn(res, { id: newId('user'), issuer: claims.iss, subject: claims.sub, alias: name(claims['name']) ?? name(claims['preferred_username']) ?? '成员', email })
       return s.next
     },
     async devSignIn(req: Request, res: Response, state: unknown, person: unknown): Promise<string> {

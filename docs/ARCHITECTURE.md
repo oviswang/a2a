@@ -47,6 +47,7 @@ trusted pages (login, consent, confirm) ── browser session ── core/trust
 10. **Every write ends by checking the caller again** (`stillAllowed` in `core/execute.ts`): connection and
     membership are locked `FOR SHARE NOWAIT` as the last statement, so a write that waited while its caller was
     removed does not apply. Writes need an idempotency key over every transport; a missing one is `INVALID`.
+    Only a `repeatable` write needs none: it sets one state and runs every time.
 11. Amounts are integer minor units. Times are timestamptz. References are `id@revision`.
 12. **Every operation says what it returns.** `packages/domain/schemas/<area>.ts` holds its output schema and one
     synthetic example; the registry refuses to load without them, and `Session.raw` in the tests fails on an answer
@@ -55,10 +56,12 @@ trusted pages (login, consent, confirm) ── browser session ── core/trust
     `packages/domain/attention.ts`), in the answer that opens an organization, and only when there is something to say.
 14. **An agent looks things up by itself only when two people said so.** The person agrees for one connection, on the consent
     page or on `/connections` (`connections.auto_lookup_at`, null unless agreed), and an owner allows it for the organization
-    (`orgs.auto_suggest`). `suggest_assets` without `explicit:true` needs both, read again at every call. It covers a lookup and
-    registering a use, never content. An organization created under a preview that says so starts with it on; no other
-    organization is switched on by anything but `set_org_controls`. Any client may switch its person's connections off
-    (`stop_automatic_lookup`); on needs the trusted page.
+    (`orgs.auto_suggest`). `suggest_assets` and `report_use` without `explicit:true` need both, read again at every call
+    (`mayActAlone` in `packages/domain/lookup.ts`). It covers a lookup and registering a use, never content or a delivery. An
+    organization created under a preview that says so starts with it on; any other is switched on by an owner only, on
+    `/connections` or with `set_org_controls`. Any client may switch its person's connections off (`stop_automatic_lookup`, which
+    runs again whenever it is repeated: `repeatable`); on needs the trusted page. `lookup_agreements` keeps each yes and each
+    withdrawal, and the audit log marks what was done under the agreement (`automatic`).
 15. **What agents are told fits the connection and holds nothing a member wrote** (`INSTRUCTIONS` in `apps/service/mcp.ts` and
     in the Companion). Clients cut long instructions or ignore them, so the tool descriptions say the same on their own.
 
@@ -67,11 +70,20 @@ trusted pages (login, consent, confirm) ── browser session ── core/trust
 - The consent page offers a person's organizations, their open invitations, a new organization if they may create one, and
   none for now. Nothing is chosen in advance unless it is the only possibility. `openConnection` in `packages/domain/connect.ts`
   joins or creates, writes the connection and marks the request as answered in one transaction, with the functions that
-  `accept_invite` and `create_org` use. If any check fails, none of it happened and the person can choose again.
-- `/connections` lists a person's active clients. Disconnecting there is `revoke_connection`.
+  `accept_invite` and `create_org` use. If any check fails, none of it happened: the page comes back with the reason and with
+  what the person had entered, as far as it is still open.
+- Names of people and organizations can be chosen freely. An invitation is shown field by field with the verified address of
+  whoever sent it, names lose invisible characters at sign-in, and organizations with one name are told apart by the end of
+  their id, there and on the pages for approving.
+- `/connections` lists a person's active clients and their organizations, with the owners' switch for automatic lookup.
+  Disconnecting there is `revoke_connection`.
 - An empty answer of `suggest_assets` names the task categories in use that the caller may see: at most 20, and only short
   codes, because a longer one could be a sentence somebody wrote for other people's agents. Case, spaces, hyphens, dots and
-  underscores do not matter when names are compared, and a method for `zh` also fits a request for `zh-CN`.
+  underscores do not matter when names are compared, and a method for `zh` also fits a request for `zh-CN`. The asked name is
+  never replaced: every spelling in use counts (`sameTask`), so a stop recorded under one holds for all of them. Names that
+  are not codes are counted (`other_task_kinds`), and whoever writes one gets the hint `not_a_code`. When only the language,
+  market or purpose is in the way, `not_matched` names it with the codes in use instead.
+- At equal standing `suggest_assets` puts what can be followed (skill, workflow) first. `omitted` names up to three more.
 
 ## What counts, and what only stays on record
 

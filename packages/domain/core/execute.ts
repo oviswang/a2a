@@ -4,7 +4,7 @@ import type { Ctx, Env, Op, OrgScope, Permission, Principal, Result } from './ty
 import type { Tx } from './db.ts'
 import { AppError, fail, fromDatabase } from './errors.ts'
 import { storedBytes } from './usage.ts'
-import { digestOf, newId, sha256, type Json } from './util.ts'
+import { digestOf, newId, sha256, UNTRUSTED, type Json } from './util.ts'
 
 const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false, allowUnionTypes: true })
 ;(addFormats as unknown as (a: Ajv2020) => void)(ajv)
@@ -55,7 +55,7 @@ async function authorize(env: Env, tx: Tx, p: Principal, op: Op, requestId: stri
   const permissions = new Set<Permission>(m['permissions'])
   if (m['access_paused'] && !permissions.has('owner')) return fail('UNAVAILABLE', OWNERS_ONLY)
   if (!(op.allow ?? ['member']).some((x) => permissions.has(x))) return fail('FORBIDDEN', '你在当前组织没有执行此操作的权限。')
-  if (op.sensitive && !trusted) return fail('UNTRUSTED_SESSION', '当前客户端没有可信的会话隔离。请使用 A2A Companion 连接后再执行此操作。')
+  if (op.sensitive && !trusted) return fail('UNTRUSTED_SESSION', UNTRUSTED)
   if (op.write && m['writes_paused'] && !op.allowWhenPaused) return fail('UNAVAILABLE', '组织已暂停写入。')
   if (op.write && !op.allowWhenPaused && env.storageLimit && await storedBytes(tx, orgId) >= env.storageLimit)
     throw new AppError('QUOTA', '组织的存储额度已用完，暂时不能新增内容。读取不受影响。', { retryable: false })
@@ -137,6 +137,12 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
         if (problems.length) fail('INVALID', '输入格式不正确。', { problems })
       }
       if (!op.write) return op.handler(ctx, input)
+      if (op.repeatable) {
+        const out = await op.handler(ctx, input)
+        await ctx.audit(op.name, null)
+        await stillAllowed(ctx)
+        return JSON.parse(JSON.stringify(out ?? null))
+      }
       if (!opts.idempotencyKey) return fail('INVALID', '写操作需要 Idempotency-Key。')
       if (opts.idempotencyKey.length > 200) return fail('INVALID', 'Idempotency-Key 过长。')
 

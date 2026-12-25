@@ -5,7 +5,7 @@ import type { Row, Scope } from '#core/db.ts'
 import { withOrg } from '#core/execute.ts'
 import { defineOp } from '#core/types.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
-import { digestOf, formatRef, manageUrl, newId, safeEqual, sha256 } from '#core/util.ts'
+import { digestOf, formatRef, manageUrl, newId, plainName, safeEqual, sameName, serviceUrl, sha256 } from '#core/util.ts'
 import { accessParams, rightsNarrowed } from '#domain/access.ts'
 import { attention } from '#domain/attention.ts'
 
@@ -102,33 +102,35 @@ const lookup = (agreedAt: Date | null, allowed: boolean | null | undefined) => (
 
 const whoami = defineOp({
   name: 'whoami', title: '查看本人身份', scope: 'user', write: false, input: object({}),
-  description: 'Use to check which person and which client connection you are acting for. Returns the person, this connection, and the organization if this connection is fixed to one. With org_binding "per_session" each window chooses its own organization; session_org is the one this window has selected, or null. automatic_lookup says whether you may use suggest_assets without being asked: only when agreed and allowed_by_org are both true.',
+  description: 'Use to check which person and which client connection you are acting for. Returns the person, this connection, and the organization if this connection is fixed to one. With org_binding "per_session" each window chooses its own organization; session_org is the one this window has selected, or null. automatic_lookup says whether you may use suggest_assets without being asked: only when agreed and allowed_by_org are both true; if the person wants it on, or asks about it, give them manage_url.',
   handler: async (ctx) => {
     const fixed = await fixedOrg(ctx), used = fixed?.org_id ?? ctx.session?.orgId
     const org = used && await ctx.tx.one('SELECT auto_suggest FROM orgs WHERE id=$1', [used])
     return {
       user_id: ctx.user.id, alias: ctx.user.alias, email: ctx.user.email,
       connection: { connection_id: ctx.connection.id, client: ctx.connection.clientKind, org_binding: ctx.connection.mode === 'single_org' ? 'fixed' : 'per_session', fixed_org: fixed, automatic_lookup: lookup(ctx.connection.autoLookupAt, org ? org['auto_suggest'] : null) },
-      session_org: ctx.session ? { org_id: ctx.session.orgId, name: ctx.session.orgName } : null,
+      session_org: ctx.session ? { org_id: ctx.session.orgId, name: ctx.session.orgName } : null, manage_url: manageUrl(ctx.env),
     }
   },
 })
 
 const listOrgs = defineOp({
   name: 'list_orgs', title: '列出我的组织', scope: 'user', write: false, input: object({}),
-  description: 'Use when the person asks which organizations they belong to, or before select_org. Returns only their own active memberships, sorted by name. Nothing here is a default or a last choice: if the person has not said which one, ask. It never tells an organization about the others.',
+  description: 'Use when the person asks which organizations they belong to, or before select_org. Returns only their own active memberships, sorted by name. Nothing here is a default or a last choice: if the person has not said which one, ask. automatic_lookup_allowed says whether its owners let members\' agents look things up by themselves. It never tells an organization about the others.',
   handler: async (ctx) => {
     const fixed = await fixedOrg(ctx)
-    const rows = await ctx.tx.rows(`SELECT o.id, o.name, m.permissions FROM memberships m JOIN orgs o ON o.id=m.org_id WHERE m.user_id=$1 AND m.status='active' ORDER BY o.name, o.id`, [ctx.user.id])
-    return { organizations: rows.map((o) => ({ org_id: o['id'], name: o['name'], permissions: o['permissions'], ...(fixed ? { fixed_for_this_connection: fixed.org_id === o['id'] } : {}), ...(ctx.session ? { selected_in_this_session: ctx.session.orgId === o['id'] } : {}) })) }
+    const rows = await ctx.tx.rows(`SELECT o.id, o.name, o.auto_suggest, m.permissions FROM memberships m JOIN orgs o ON o.id=m.org_id WHERE m.user_id=$1 AND m.status='active' ORDER BY o.name, o.id`, [ctx.user.id])
+    return { organizations: rows.map((o) => ({ org_id: o['id'], name: o['name'], permissions: o['permissions'], automatic_lookup_allowed: o['auto_suggest'], ...(fixed ? { fixed_for_this_connection: fixed.org_id === o['id'] } : {}), ...(ctx.session ? { selected_in_this_session: ctx.session.orgId === o['id'] } : {}) })) }
   },
 })
 
 // ── Creating an organization ────────────────────────────────────────────────────────────────
 
-const sameName = (a: string, b: string): boolean => { const n = (s: string) => s.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase(); return n(a) === n(b) }
 const alreadyCreated = async (ctx: Ctx, name: string): Promise<Row | undefined> =>
   (await ctx.tx.rows(`SELECT o.id, o.name FROM orgs o JOIN memberships m ON m.org_id=o.id AND m.user_id=$1 AND m.status='active' WHERE o.created_by=$1 ORDER BY o.created_at`, [ctx.user.id])).find((o) => sameName(o['name'], name))
+
+/** A connection chooses its organization once, on the consent page, so one joined or created later is out of its reach. */
+const howToUse = (ctx: Ctx): { next?: string } => (ctx.connection.mode === 'single_org' ? { next: '这个连接的组织是授权时固定的。要使用这个组织，请本人在这个客户端重新连接 A2A.FUN，并在授权页面上选择它。' } : {})
 
 /** The operator's policy, and how many this person has already created and still belongs to. */
 export async function mayCreate(ctx: Ctx): Promise<void> {
@@ -161,31 +163,31 @@ export async function makeOrg(ctx: Ctx, name: string, autoSuggest: boolean): Pro
   return { org_id: org.id, name: org.name, created: true }
 }
 /** What the founder is told and agrees to. The consent page says the same. */
-export const FOUNDER = { 你的权限: labels(['member', 'maintainer', 'owner']), 默认许可: '组织内可读可改，不允许导出', 自动查找: '成员可以让自己的智能体自动查找组织已批准的方法。每位成员自己决定是否开启。所有者可以随时用 set_org_controls 为整个组织关闭（需要通过 A2A Companion 连接）。' }
+export const FOUNDER = { 你的权限: labels(['member', 'maintainer', 'owner']), 默认许可: '组织内可读可改，不允许导出', 自动查找: '成员可以让自己的智能体自动查找组织已批准的方法。每位成员自己决定是否开启。所有者可以随时在“我的连接”页面为整个组织关闭。' }
 
 /** `auto_suggest` is set by the preview, never by the caller: an approval from before it said so leaves it off. */
 const createOrg = defineOp<{ name: string; auto_suggest?: true }, unknown>({
   name: 'create_org', title: '创建组织', scope: 'user', write: true,
   input: NEW_ORG,
-  description: 'Use only when the person asks to start a new organization. The person approves it on a trusted page, then repeat the call with intent_id. Returns org_id and makes them its first owner; submitting again does not create a second one. It creates no departments or positions and invites nobody. Members of the new organization may let their agents look up approved methods automatically; an owner can switch that off with set_org_controls. The new organization is not selected for this session: use select_org.',
+  description: 'Use only when the person asks to start a new organization. The person approves it on a trusted page, then repeat the call with intent_id. Returns org_id and makes them its first owner; submitting again does not create a second one. It creates no departments or positions and invites nobody. Members of the new organization may let their agents look up approved methods automatically; an owner can switch that off on manage_url or with set_org_controls. The new organization is not in use yet: with org_binding per_session use select_org; with fixed the person has to connect again, as next says.',
   confirm: async (ctx, i) => {
     await checkNewOrg(ctx, i.name)
     i.auto_suggest = true
     return { preview: { 组织名称: i.name.trim(), ...FOUNDER } }
   },
-  handler: (ctx, i) => makeOrg(ctx, i.name, i.auto_suggest === true),
+  handler: async (ctx, i) => ({ ...await makeOrg(ctx, i.name, i.auto_suggest === true), ...howToUse(ctx) }),
 })
 
 // ── Invitations ─────────────────────────────────────────────────────────────────────────────
 
 /** The open invitations addressed to this person. */
-export const openInvites = async (ctx: Ctx) => (await ctx.tx.rows(`SELECT invitation_id, org_id, org_name, inviter_alias, permissions, expires_at FROM invitations
+export const openInvites = async (ctx: Ctx) => (await ctx.tx.rows(`SELECT invitation_id, org_id, org_name, inviter_alias, inviter_email, permissions, expires_at FROM invitations
   WHERE status='pending' AND expires_at>$1 AND (target_user=$2 OR target_email=$3) ORDER BY expires_at, invitation_id`, [ctx.now, ctx.user.id, ctx.user.email]))
-  .map((i) => ({ invitation_id: i['invitation_id'] as string, org_id: i['org_id'] as string, org_name: i['org_name'] as string, invited_by: i['inviter_alias'] as string, permissions: i['permissions'] as Permission[], expires_at: i['expires_at'] as Date }))
+  .map((i) => ({ invitation_id: i['invitation_id'] as string, org_id: i['org_id'] as string, org_name: plainName(i['org_name']), invited_by: plainName(i['inviter_alias']), invited_by_email: i['inviter_email'] as string | null, permissions: i['permissions'] as Permission[], expires_at: i['expires_at'] as Date }))
 
 const listInvites = defineOp({
   name: 'list_invites', title: '查看我的邀请', scope: 'user', write: false, input: object({}),
-  description: 'Use when the person asks about invitations addressed to them. Returns the open ones: who invited them, which organization, which permissions, and when it expires. Show these to the person before accept_invite. Expired, used and revoked invitations are left out.',
+  description: 'Use when the person asks about invitations addressed to them. Returns the open ones: who invited them, with their verified address, which organization, which permissions, and when it expires. Show these to the person before accept_invite. Names can be chosen freely, by others too: the address and org_id tell two organizations with one name apart. Expired, used and revoked invitations are left out.',
   handler: async (ctx) => ({ invitations: await openInvites(ctx) }),
 })
 
@@ -226,8 +228,8 @@ export const join = (ctx: Ctx, invitation_id: string) => answerInvite(ctx, invit
 })
 const acceptInvite = defineOp<{ invitation_id: string }, unknown>({
   name: 'accept_invite', title: '接受邀请', scope: 'user', write: true, input: INVITE_ID,
-  description: 'Use after the person has seen the inviter, organization and permissions from list_invites and clearly said to join. Works once, only for the person invited. Returns the organization joined. It does not select that organization for this session: use select_org.',
-  handler: (ctx, { invitation_id }) => join(ctx, invitation_id),
+  description: 'Use after the person has seen the inviter, organization and permissions from list_invites and clearly said to join. Works once, only for the person invited. Returns the organization joined. It is not in use yet: with org_binding per_session use select_org; with fixed the person has to connect again, as next says.',
+  handler: async (ctx, { invitation_id }) => ({ ...await join(ctx, invitation_id), ...howToUse(ctx) }),
 })
 
 const declineInvite = defineOp<{ invitation_id: string }, unknown>({
@@ -242,7 +244,7 @@ const declineInvite = defineOp<{ invitation_id: string }, unknown>({
 
 interface InviteInput { user_id?: string; email?: string; permissions?: Permission[]; expires_in_hours?: number }
 const notAlreadyIn = (members: { has(id: string): boolean }, userId?: string): void => { if (userId && members.has(userId)) fail('CONFLICT', '对方已经是当前组织的成员。') }
-const TELL_THEM = '系统不会发通知，请自己告诉对方，让对方在智能体里说“查看我的组织邀请”。'
+const tellThem = (ctx: Ctx): string => `系统不会发通知，请自己告诉对方：在智能体里添加 ${serviceUrl(ctx.env)} ，用被邀请的账号登录，在授权页面上接受邀请。已经添加过的，重新连接一次。对方会看到你的名称和登录邮箱。`
 const inviteMember = defineOp<InviteInput, unknown>({
   name: 'invite_member', title: '邀请成员', scope: 'org', allow: ['owner'], sensitive: true, write: true,
   input: object({
@@ -251,20 +253,20 @@ const inviteMember = defineOp<InviteInput, unknown>({
     permissions: { ...PERMISSIONS, description: 'Default is member. maintainer looks after assets; owner manages members and exports.' },
     expires_in_hours: { type: 'integer', minimum: 1, maximum: 720, description: 'Default 72.' },
   }, [], { oneOf: [{ required: ['user_id'] }, { required: ['email'] }] }),
-  description: 'Use when an owner asks to add one specific person to the current organization. An owner approves recipient, permissions and expiry on a trusted page, then repeat with intent_id. Returns invitation_id for revoke_invite. It replaces an earlier open invitation to the same recipient. No message is sent: the person sees it with list_invites, and is not a member until they accept.',
+  description: 'Use when an owner asks to add one specific person to the current organization. An owner approves recipient, permissions and expiry on a trusted page, then repeat with intent_id. Returns invitation_id for revoke_invite. It replaces an earlier open invitation to the same recipient. No message is sent. note says what to tell the person: they add this service to their agent, sign in and accept on the authorization page. They are not a member until then.',
   confirm: async (ctx, i) => {
     if (i.user_id) notAlreadyIn(new Set((await ctx.tx.rows(`SELECT user_id FROM memberships WHERE org_id=$1 AND status='active'`, [ctx.org.id])).map((m) => m['user_id'])), i.user_id)
-    return { preview: { '组织': ctx.org.name, '邀请对象': i.user_id ?? i.email!.toLowerCase(), '权限': labels(withMember(i.permissions)), '有效时间（小时）': i.expires_in_hours ?? 72, '说明': TELL_THEM } }
+    return { preview: { '组织': ctx.org.name, '邀请对象': i.user_id ?? i.email!.toLowerCase(), '权限': labels(withMember(i.permissions)), '有效时间（小时）': i.expires_in_hours ?? 72, '说明': tellThem(ctx) } }
   },
   handler: async (ctx, i) => {
     notAlreadyIn(await lockMembersAsOwner(ctx), i.user_id)
     const user = i.user_id ?? null, email = i.email?.toLowerCase() ?? null, permissions = withMember(i.permissions)
     const id = newId('inv'), expires = new Date(ctx.now.getTime() + (i.expires_in_hours ?? 72) * 3600_000)
     await ctx.tx.run(`UPDATE invitations SET status='revoked' WHERE org_id=$1 AND status='pending' AND (target_user=$2 OR target_email=$3)`, [ctx.org.id, user, email])
-    await ctx.tx.run('INSERT INTO invitations(org_id,invitation_id,org_name,inviter_alias,target_user,target_email,permissions,expires_at,created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
-      [ctx.org.id, id, ctx.org.name, ctx.org.alias, user, email, permissions, expires, ctx.user.id])
+    await ctx.tx.run('INSERT INTO invitations(org_id,invitation_id,org_name,inviter_alias,target_user,target_email,permissions,expires_at,created_by,inviter_email) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+      [ctx.org.id, id, ctx.org.name, ctx.org.alias, user, email, permissions, expires, ctx.user.id, ctx.user.email])
     await ctx.audit('invitation.created', inviteRef(id), { permissions })
-    return { invitation_id: id, status: 'pending', permissions, expires_at: expires, note: TELL_THEM }
+    return { invitation_id: id, status: 'pending', permissions, expires_at: expires, note: tellThem(ctx) }
   },
 })
 
@@ -433,7 +435,7 @@ const CONTROLS = {
   access_paused: ['只允许所有者进入', 'Shuts everyone but owners out of this organization, reading included, for example while members and rights are checked after a restore. Leaving still works.'],
   exports_paused: ['暂停导出', 'Stops new exports and downloads.'], connectors_paused: ['暂停业务连接', 'Stops business connectors.'],
   auto_archive: ['自动归档业务记录', 'Allows authorized business records to be archived automatically. Off by default. While off, records that arrive are kept waiting and are not applied; switching it on applies them.'],
-  auto_suggest: ['自动提示资料', 'Allows automatic asset suggestions. Off by default.'], background_notices: ['后台通知', 'Allows background notices. Off by default.'],
+  auto_suggest: ['成员自动查找', 'Allows members\' agents to look up approved methods and to register their use by themselves, once each member agreed for their own client. An owner can also switch it on manage_url.'], background_notices: ['后台通知', 'Allows background notices. Off by default.'],
 } as const
 type Control = keyof typeof CONTROLS
 /** `opens` is set by the preview, never by the caller: what the owner was told would be allowed. */
@@ -459,14 +461,21 @@ const setOrgControls = defineOp<Switches, unknown>({
     const say = (n: Control, on: boolean) => `${CONTROLS[n][0]}：${on ? '开' : '关'}`
     return { preview: { 组织: ctx.org.name, 原来: changed.map((n) => say(n, before[n])), 改为: changed.map((n) => say(n, after[n])), 说明: opens.includes('auto_archive') ? '确认后立即生效。之前收到、还没有处理的业务记录也会自动归档。' : '确认后立即生效。' } }
   },
-  handler: async (ctx, input) => {
-    const { after, changed, opens } = await switched(ctx, input)
-    if (opens.some((n) => !ctx.confirmed || !input.opens?.includes(n))) return fail('CONFIRMATION_REQUIRED', '恢复或开启功能需要所有者重新查看并确认。')
-    await ctx.tx.run(`UPDATE orgs SET ${controlNames.map((n, k) => `${n}=$${k + 2}`).join(',')} WHERE id=$1`, [ctx.org.id, ...controlNames.map((n) => after[n])])
-    if (opens.includes('auto_archive')) await ctx.enqueue('receipts.sweep', `auto_archive:${ctx.requestId}`, {})
-    await ctx.audit('org.controls', `org:${ctx.org.id}`, Object.fromEntries(changed.map((n) => [n, after[n]])))
-    return after
-  },
+  handler: (ctx, input) => applySwitches(ctx, input, ctx.confirmed ? input.opens ?? [] : []),
+})
+/** `seen`: what the owner was shown on a trusted page and may therefore start. */
+async function applySwitches(ctx: Ctx, input: Switches, seen: Control[]): Promise<Row> {
+  const { after, changed, opens } = await switched(ctx, input)
+  if (opens.some((n) => !seen.includes(n))) return fail('CONFIRMATION_REQUIRED', '恢复或开启功能需要所有者重新查看并确认。')
+  await ctx.tx.run(`UPDATE orgs SET ${controlNames.map((n, k) => `${n}=$${k + 2}`).join(',')} WHERE id=$1`, [ctx.org.id, ...controlNames.map((n) => after[n])])
+  if (opens.includes('auto_archive')) await ctx.enqueue('receipts.sweep', `auto_archive:${ctx.requestId}`, {})
+  await ctx.audit('org.controls', `org:${ctx.org.id}`, Object.fromEntries(changed.map((n) => [n, after[n]])))
+  return after
+}
+/** The organization's switch for automatic lookup, for an owner on the trusted page. */
+export const switchOrgLookup = (ctx: Ctx, orgId: string, on: boolean): Promise<void> => insideOwn(ctx, orgId, true, async (c) => {
+  await lockMembersAsOwner(c)
+  await applySwitches(c, { auto_suggest: on }, ['auto_suggest'])
 })
 
 // ── Closing an organization ─────────────────────────────────────────────────────────────────
@@ -522,7 +531,8 @@ const selectOrg = defineOp<{ org_id: string; challenge?: string }, unknown>({
   handler: async (ctx, { org_id, challenge }) => {
     if (ctx.connection.mode === 'single_org') {
       const fixed = await fixedOrg(ctx)
-      if (!fixed) return fail('ORG_NOT_SELECTED', '这个连接绑定的组织已不可用，请重新授权并选择组织。')
+      const reconnect = '请本人在这个客户端重新连接 A2A.FUN，并在授权页面上选择组织。'
+      if (!fixed) return fail('ORG_NOT_SELECTED', (await ctx.tx.one('SELECT bound_org FROM connections WHERE id=$1', [ctx.connection.id]))!['bound_org'] ? `你已不在这个连接固定的组织里，这个连接不能再用。${reconnect}` : `这个连接授权时没有选择组织，以后也不能在会话中选择。${reconnect}`)
       if (fixed.org_id !== org_id) return fail('NEW_SESSION_REQUIRED', '这个连接授权时已固定一个组织，不能在会话中更换。要使用其他组织，请重新授权一个连接。')
       const news = await newsOf(ctx, org_id, false)
       return { status: 'already_bound', org_id, org_name: fixed.name, ...(news ? { attention: news } : {}) }
@@ -595,6 +605,18 @@ const endLeftContext = defineOp<{ handle_digest: string }, unknown>({
 
 // ── Client connections ──────────────────────────────────────────────────────────────────────
 
+/** This person's organizations, whether members' agents may look things up there, and for those who cannot change that, who can. */
+export async function ownOrgs(ctx: Ctx): Promise<{ id: string; name: string; lookup: boolean; owner: boolean; owners: string[] }[]> {
+  const orgs = await ctx.tx.rows(`SELECT o.id, o.name, o.auto_suggest, 'owner'=ANY(m.permissions) AS owner FROM memberships m JOIN orgs o ON o.id=m.org_id WHERE m.user_id=$1 AND m.status='active' ORDER BY o.name, o.id`, [ctx.user.id]), out = []
+  for (const o of orgs) {
+    const owners = o['owner'] ? [] : await insideOwn(ctx, o['id'], false, async (c) => (await shut(c) ? [] : (await c.tx.rows(`SELECT alias FROM memberships WHERE org_id=$1 AND status='active' AND 'owner'=ANY(permissions) ORDER BY alias`, [c.org.id])).map((m) => m['alias'] as string)))
+    out.push({ id: o['id'] as string, name: o['name'] as string, lookup: o['auto_suggest'] as boolean, owner: o['owner'] as boolean, owners })
+  }
+  return out
+}
+/** Whether automatic lookup is allowed in an organization that invited this person: worth knowing before joining. */
+export const invitedLookup = (ctx: Ctx, orgId: string): Promise<boolean> => inside(ctx, { id: orgId }, async (c) => !!(await c.tx.one('SELECT auto_suggest FROM orgs WHERE id=$1', [orgId]))?.['auto_suggest'])
+
 /** This person's own active connections. */
 export const ownConnections = (ctx: Ctx): Promise<Row[]> => ctx.tx.rows(`SELECT c.id, c.client_id, c.client_kind, c.mode, c.bound_org, c.created_at, c.auto_lookup_at, o.name AS org_name, o.auto_suggest FROM connections c
   LEFT JOIN memberships m ON m.org_id=c.bound_org AND m.user_id=c.user_id AND m.status='active' AND m.epoch=c.bound_membership_epoch LEFT JOIN orgs o ON o.id=m.org_id
@@ -633,16 +655,18 @@ const revokeConnection = defineOp<{ connection_id: string }, unknown>({
   handler: (ctx, { connection_id }) => endConnection(ctx, connection_id),
 })
 
+/** Keeps when a person agreed to automatic lookup and when they took it back, so that what a client did in between can be judged later. */
+export const noteLookup = (ctx: Ctx, id: string, agreed: boolean): Promise<number> => ctx.tx.run('INSERT INTO lookup_agreements(user_id,connection_id,agreed,at) VALUES ($1,$2,$3,$4)', [ctx.user.id, id, agreed, ctx.now])
 /** Off for one of the caller's own connections. Its tokens and sessions stay as they are. Switching on is only in connect.ts, for the trusted page. */
 export async function stopLookup(ctx: Ctx, id: string): Promise<{ connection_id: string; client: string; automatic_lookup: false }> {
   const c = await ownConnection(ctx, id)
-  await ctx.tx.run('UPDATE connections SET auto_lookup_at=NULL WHERE id=$1', [id])
+  if (await ctx.tx.run('UPDATE connections SET auto_lookup_at=NULL WHERE id=$1 AND auto_lookup_at IS NOT NULL', [id])) await noteLookup(ctx, id, false)
   return { connection_id: id, client: c['client_kind'], automatic_lookup: false }
 }
 const stopAutomaticLookup = defineOp<{ connection_id?: string }, unknown>({
-  name: 'stop_automatic_lookup', title: '停止自动查找', scope: 'user', write: true,
+  name: 'stop_automatic_lookup', title: '停止自动查找', scope: 'user', write: true, repeatable: true,
   input: object({ connection_id: text({ description: 'Leave out for the connection in use. list_connections names the others.' }) }),
-  description: 'Use as soon as the person says to stop looking things up by yourself. Works at once, for this client or another one of their own. Do not call suggest_assets without being asked after that. Only the person can switch it on again, on manage_url.',
+  description: 'Use as soon as the person says to stop looking things up by yourself. Works at once, for this client or another one of their own. Do not call suggest_assets or report_use without being asked after that. Only the person can switch it on again, on manage_url.',
   handler: async (ctx, i) => ({ ...await stopLookup(ctx, i.connection_id ?? ctx.connection.id), manage_url: manageUrl(ctx.env) }),
 })
 

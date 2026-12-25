@@ -81,7 +81,7 @@ test('[D05] a success counts only with an independent pass of that method in tha
   const review = (id: string, o: Obj = {}) => { const r = { env: 'env-1', target: 'skill', rev: 1, kind: 'human', independent: true, verdict: 'pass', hard: false, sample: id, ...o }; return w.sql(`INSERT INTO reviews(org_id,review_id,env_id,target_type,target_id,target_rev,sample_digest,rubric_ref,reviewer_id,reviewer_kind,independent,verdict,hard_failure,reasons) VALUES ('studio',$1,$2,$3,$4,$5,$6,'judgment@1','user_zhou',$7,$8,$9,$10,'x')`,
     [id, r.env, r.target === 'subtitle-check' ? 'capability' : 'asset', r.target, r.rev, r.sample, r.kind, r.independent, r.verdict, r.hard]) }
   await w.sql(`INSERT INTO environments(org_id,env_id,provider,model,client,confidence,fingerprint,reported_by) VALUES ('studio','env-2','p','m','codex','reported','f2','user_zhou')`)
-  for (const id of ['d-07', 'd-08']) await zhou.call('report_use', { ref: 'asset:skill@1', purpose: 'internal_production', task_alias: '第七集', env_id: 'env-1', delivery: delivery(id) })       // a receipt proves only what was used for it
+  for (const id of ['d-07', 'd-08']) await zhou.call('report_use', { explicit: true, ref: 'asset:skill@1', purpose: 'internal_production', task_alias: '第七集', env_id: 'env-1', delivery: delivery(id) })       // a receipt proves only what was used for it
   const at = async (result_ref: string, more: Obj = {}) => level(mei, (await take(lin, mei, share('success', { title: `案例 ${result_ref}`, ...details('success', { result_ref }), ...more })))['ref'])
   assert.notEqual(await at('rev-1'), 'unverified')
   await review('part', { target: 'subtitle-check', rev: 1 }); assert.notEqual(await at('part'), 'unverified', 'a review of the capability that contains the method')
@@ -97,7 +97,7 @@ test('[D05] a success counts only with an independent pass of that method in tha
 test('[D06] a failure is confirmed only if its reproduction leads to a record', async () => {
   const { w, lin, zhou, mei } = await studio()
   const at = async (reproducer_ref: string) => level(mei, (await take(lin, mei, share('failure', { title: `失败 ${reproducer_ref}`, ...details('failure', { reproducer_ref }) })))['ref'])
-  const { use_id } = await zhou.call('report_use', { ref: 'asset:skill@1', purpose: 'internal_production', task_alias: '第七集' }), { feedback_id } = await zhou.call('give_feedback', { use_id, note: '相接的两条被误报' })
+  const { use_id } = await zhou.call('report_use', { explicit: true, ref: 'asset:skill@1', purpose: 'internal_production', task_alias: '第七集' }), { feedback_id } = await zhou.call('give_feedback', { use_id, note: '相接的两条被误报' })
   await w.sql(`INSERT INTO issues(org_id,issue_id,target_type,target_id,target_rev,issue_type,severity) VALUES ('studio','issue-1','asset','skill',1,'failure','normal')`)
   await w.sql(`INSERT INTO learning_events(org_id,source,event_id,digest,issue_id,attempt_alias,reported_by) VALUES ('studio','ci','run-142','d','issue-1','a1','user_zhou')`)
   for (const ref of ['skill@1', 'rev-1', `feedback:${feedback_id}`, 'issue-1', 'run-142']) assert.notEqual(await at(ref), 'unverified', ref)

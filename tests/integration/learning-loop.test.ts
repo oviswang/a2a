@@ -116,7 +116,7 @@ test('[D01] a changed source puts the facts that name it, and what needs or cite
 
 test('a person hears on opening the organization that versions they used are stopped and what waits for them, and only that', async () => {
   const { w, mei, zhou, lin } = await studio()
-  const use = (s: Session, ref: string) => s.call('report_use', { ref, purpose: 'internal_production', task_alias: '第七集检查' })
+  const use = (s: Session, ref: string) => s.call('report_use', { explicit: true, ref, purpose: 'internal_production', task_alias: '第七集检查' })
   await use(zhou, 'asset:skill@1'); await use(zhou, 'asset:knowledge@1'); await use(lin, 'asset:skill@1')
   assert.deepEqual((await zhou.call('my_affected_uses')).uses, []); assert.equal((await open(w, 'zhou')).attention, undefined, 'nothing to say, so nothing is said')
   await mei.call('suspend_version', { ref: 'skill@1', reason: 'critical_failure' })
@@ -141,7 +141,7 @@ test('a person hears on opening the organization that versions they used are sto
 test('a stopped version the person has lost all access to is neither named nor counted', async () => {
   const { w, mei, zhou } = await studio(), { ref } = await accept(mei, (await submit(zhou, share('skill', { audience: 'restricted', reader_ids: ['user_zhou', 'user_lin'] }))).submission_id); await markVerified(w, ref)
   const lin = await w.session('lin', 'claude_code', 'studio'), asset_id = ref.split('@')[0]!
-  await lin.call('report_use', { ref: `asset:${ref}`, purpose: 'internal_production', task_alias: 't' }); await mei.call('suspend_version', { ref, reason: 'critical_failure' })
+  await lin.call('report_use', { explicit: true, ref: `asset:${ref}`, purpose: 'internal_production', task_alias: 't' }); await mei.call('suspend_version', { ref, reason: 'critical_failure' })
   assert.equal((await lin.call('my_affected_uses')).uses.length, 1)
   await mei.call('revoke_access', { asset_id, user_id: 'user_lin' })
   assert.deepEqual((await lin.call('my_affected_uses')).uses, []); assert.equal((await open(w, 'lin')).attention, undefined)

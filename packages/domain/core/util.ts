@@ -31,3 +31,13 @@ export const beijing = (at: string | Date): string => { const d = new Date(at); 
 export const formatRef = (id: string, revision: number): string => `${id}@${revision}`
 /** The trusted page where a person sees, switches and ends their own client connections. */
 export const manageUrl = (env: { appOrigin: string }): string => `${env.appOrigin}/connections`
+/** What a client without separate sessions is told, with where to get one that has them. */
+export const UNTRUSTED = '当前客户端没有可信的会话隔离。请使用 A2A Companion（装在 Claude Code 或 Codex 里的插件，安装说明：https://github.com/oviswang/a2a/tree/main/adapters ）连接后再执行此操作。'
+/** What people add to their agent. */
+export const serviceUrl = (env: { appOrigin: string; mcpResource?: string }): string => env.mcpResource ?? `${env.appOrigin}/mcp`
+/** Two names that people would take for one. */
+export const sameName = (a: string, b: string): boolean => { const n = (s: string) => s.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase(); return n(a) === n(b) }
+/** The end of an id, to tell two organizations with one name apart. */
+export const tail = (id: string): string => `…${id.slice(-6)}`
+/** A name on one line and in reading order: somebody else decides on it, so nothing in it may be invisible or change what stands next to it. */
+export const plainName = (s: string): string => s.replace(/[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/gu, '').replace(/\s+/g, ' ').trim()

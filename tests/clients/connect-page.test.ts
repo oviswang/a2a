@@ -24,8 +24,8 @@ const OVERFLOW = `(() => { const wide = document.documentElement.clientWidth, ou
   return out })()`
 
 const WORDS = {
-  zh: { locale: 'zh-CN', lookup: '工作时自动查找这个组织的方法', join: '接受邀请', make: '创建新组织', allow: '同意', on: '已开启', off: '关闭自动查找', back: '开启自动查找', end: '断开连接', none: '没有客户端' },
-  en: { locale: 'en-SG', lookup: "Look up this organization's methods automatically while working", join: 'Accept the invitation', make: 'Create a new organization', allow: 'Allow', on: 'On (agreed', off: 'Switch automatic lookup off', back: 'Switch automatic lookup on', end: 'Disconnect', none: 'No client is connected' },
+  zh: { locale: 'zh-CN', lookup: '工作时自动查找这个组织的方法', join: '接受邀请', make: '创建新组织', allow: '同意', on: '已开启', details: '具体会做什么', really: '确定断开', off: '关闭自动查找', back: '开启自动查找', end: '断开连接', none: '没有客户端' },
+  en: { locale: 'en-SG', lookup: "Look up this organization's methods automatically while working", join: 'Accept the invitation', make: 'Create a new organization', allow: 'Allow', on: 'On, agreed', details: 'Exactly what it does', really: 'Yes, disconnect', off: 'Switch automatic lookup off', back: 'Switch automatic lookup on', end: 'Disconnect', none: 'No client is connected' },
 } as const
 
 for (const [lang, t] of Object.entries(WORDS)) test(`phone, ${lang}: join and agree in one approval, then switch off and disconnect`, { skip: NO_BROWSER }, async () => {
@@ -43,6 +43,14 @@ for (const [lang, t] of Object.entries(WORDS)) test(`phone, ${lang}: join and ag
   assert.equal(await page.locator('input[name=choice]:checked').count(), 0); assert.equal(await page.locator('input[name=auto_lookup]').isChecked(), false); await pass()
   const box = page.getByLabel(t.lookup), allow = page.getByRole('button', { name: t.allow, exact: false }).first()
   await allow.click(); assert.match(page.url(), /\/consent\//, 'the browser asks for a choice first'); assert.equal(code, null)
+  // What everybody has to read fits in three small screens, also with this long name; the rest opens on a tap, without scripts.
+  const height = await page.evaluate('document.documentElement.scrollHeight') as number; assert.ok(height < 2300, `${height}`)
+  assert.equal(await page.locator('input[name=org_name]').isVisible(), false); await page.getByText(t.make).first().click(); await page.locator('input[name=org_name]').fill('Somewhere'); await page.locator('summary', { hasText: t.details }).click(); await pass()
+  // A name without the choice it belongs to: said on the page, with the name still there.
+  await page.locator('input[value=none]').check(); await box.check(); await allow.click(); await page.getByRole('alert').waitFor(); await pass()
+  assert.deepEqual([await page.locator('input[name=org_name]').inputValue(), await box.isChecked(), await page.locator('input[value=none]').isChecked()], ['Somewhere', true, true]); await page.locator('input[name=org_name]').fill('')
+  assert.deepEqual(problems.splice(0).filter((x) => !/status of 422/.test(x)), [])
+  if (process.env['SHOTS']) await page.screenshot({ path: `${process.env['SHOTS']}/consent-${lang}.png`, fullPage: true })
   // A tap on the words is enough, and every control is large enough for a thumb.
   for (const el of await page.locator('main label:has(input[type=radio]), main label:has(input[type=checkbox]), button[name=decision]').all()) assert.ok((await el.boundingBox())!.height >= 40, await el.textContent())
   await page.getByText(t.join).first().click(); await box.check(); await allow.click(); await page.waitForURL(`${CALLBACK}**`); assert.ok(code)
@@ -53,6 +61,9 @@ for (const [lang, t] of Object.entries(WORDS)) test(`phone, ${lang}: join and ag
   assert.ok((await page.locator('main').textContent()).includes(t.on))
   await page.getByRole('button', { name: t.off }).click(); await page.getByRole('button', { name: t.back }).waitFor(); assert.equal((await me()).body['data'].connection.automatic_lookup.agreed, false)
   await page.getByRole('button', { name: t.back }).click(); await page.getByRole('button', { name: t.off }).waitFor(); assert.equal((await me()).body['data'].connection.automatic_lookup.agreed, true)
-  await page.getByRole('button', { name: t.end, exact: true }).click(); await page.getByText(t.none).waitFor(); await pass(); assert.equal((await me()).status, 401)
+  if (process.env['SHOTS']) await page.screenshot({ path: `${process.env['SHOTS']}/connections-${lang}.png`, fullPage: true })
+  // Ending it for good takes a second tap, on words that say what it means.
+  assert.equal(await page.getByRole('button', { name: t.really }).isVisible(), false); await page.locator('summary', { hasText: t.end }).click(); await pass(); assert.equal((await me()).status, 200)
+  await page.getByRole('button', { name: t.really }).click(); await page.getByText(t.none).waitFor(); await pass(); assert.equal((await me()).status, 401)
   assert.deepEqual(problems, []); await ctx.close()
 })

@@ -22,14 +22,14 @@ const RULES = `
 - Never guess an organization. On ORG_NOT_SELECTED, tell the person.`
 export const INSTRUCTIONS = {
   auto: `A2A.FUN holds the approved methods of the person's organization. The person agreed that you use it by yourself:
-1. At the start of a real piece of work, not small talk, call suggest_assets once with a short task category such as subtitle_check. If known_task_kinds names the same task differently, call once more with that name. If nothing fits, say nothing and carry on.
+1. At the start of a real piece of work, not small talk, call suggest_assets once with a short task category such as subtitle_check. If known_task_kinds names the same task differently, or not_matched names a condition that does not matter here, correct that and call once more. If nothing fits, say nothing and carry on.
 2. If a card fits, read it with get_version, follow it within its limits, and say in one short sentence which method you use.
 3. After you really used it for the work, call report_use.
 4. When you solved a problem that is likely to come back, offer once, at the end, in one sentence, to keep it for the organization. Only after a yes call prepare_share.
 5. If they say to stop looking things up, call stop_automatic_lookup. If a call is refused, carry on without it.${RULES}`,
-  ask: `A2A.FUN holds the approved methods of the person's organization. Automatic lookup is off: do not look anything up by yourself, and do not ask to switch it on.
+  ask: `A2A.FUN holds the approved methods of the person's organization. Automatic lookup is off: do not look anything up by yourself, and do not bring that up. If the person wants it on, call whoami: if it is agreed and allowed_by_org by now, call suggest_assets at the start of each piece of work. Otherwise give them manage_url.
 - When the person asks for a method, call suggest_assets with explicit:true and a short task category, or search_assets. Read what fits with get_version before you follow it.
-- After you really used it for the work, ask in one sentence whether to record that. Only after a yes call report_use.
+- After you really used it for the work, ask in one sentence whether to record that. Only after a yes call report_use with explicit:true.
 - When they want to keep something for the organization, call prepare_share.${RULES}`,
   none: `A2A.FUN holds the approved methods of a person's organizations. This connection has no organization, so there is nothing to look up. Carry on working and do not bring it up.
 When the person wants to use an organization: ask them to connect A2A.FUN again in this client. The authorization page then lets them pick an organization, accept an invitation or create one. This connection stays without one. list_invites shows their open invitations.${RULES}`,
@@ -58,8 +58,8 @@ export function toolFor(op: Op): Tool {
   return {
     name: op.name, title: op.title,
     description: !op.confirm ? op.description : op.confirmSometimes ? `${op.description} Often needs the person's approval: the first call then only returns a preview and confirm_url.` : `${op.description} Needs the person's approval: the first call only returns a preview and confirm_url.`,
-    inputSchema: { ...op.input, type: 'object', properties: { ...properties, ...(op.confirm ? { intent_id: INTENT } : {}), ...(op.write ? { idempotency_key: KEY } : {}) },
-      ...(op.write ? { required: [...(op.input['required'] as string[] | undefined ?? []), 'idempotency_key'] } : {}) } as Tool['inputSchema'],
+    inputSchema: { ...op.input, type: 'object', properties: { ...properties, ...(op.confirm ? { intent_id: INTENT } : {}), ...(op.write && !op.repeatable ? { idempotency_key: KEY } : {}) },
+      ...(op.write && !op.repeatable ? { required: [...(op.input['required'] as string[] | undefined ?? []), 'idempotency_key'] } : {}) } as Tool['inputSchema'],
     outputSchema: { type: 'object', required: ['request_id'], properties: { ...resultSchema(op)['properties'] as object, ...ERROR } } as Tool['outputSchema'],
     annotations: { title: op.title, readOnlyHint: !op.write, destructiveHint: !!op.confirm, idempotentHint: !op.write, openWorldHint: false },
     // Lets the Companion decide what it must show the person itself before anything leaves the machine.

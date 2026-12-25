@@ -305,6 +305,9 @@ test('automatic lookup against the real service: one agreement, whichever organi
   const { cards } = await s.call('suggest_assets', { task_kind: 'subtitle-check', language: 'zh', market: 'demo' }); assert.ok(cards.length > 0)
   const used = await s.call('report_use', { ref: cards[0].ref, purpose: 'internal_production', task_alias: 'e1' }); assert.ok(used.use_id, JSON.stringify(used)); assert.equal(s.asked.length, 0, 'nothing was asked twice')
   const other = openSession(t, { home, project, service, client: CLAUDE }); await choose(other, 'guild'); assert.equal((await other.call('suggest_assets', { task_kind: 'subtitle_check' })).details.missing, 'organization')
+  // A third session of this project, without reminders: only the organization where it works is offered, and there a use is the person's word again.
+  const third = openSession(t, { home, project, service, client: CLAUDE, answers: [true, true] }), ask = await third.call('suggest_assets', { task_kind: 'subtitle_check' }); assert.deepEqual([ask.code, ask.suggestion.org?.id, ask.organizations.map((o) => o.org_id)], ['ORG_NOT_SELECTED', 'studio', ['studio']])
+  await choose(third, 'studio'); await w.sql(`UPDATE orgs SET auto_suggest=false WHERE id='studio'`); assert.ok((await third.call('report_use', { ref: cards[0].ref, purpose: 'internal_production', task_alias: 'e3' })).use_id); assert.equal(third.asked.length, 2); await w.sql(`UPDATE orgs SET auto_suggest=true WHERE id='studio'`)
   // Switched off in one window, off in the other.
   assert.equal((await other.call('stop_automatic_lookup')).automatic_lookup, false); assert.equal((await s.call('suggest_assets', { task_kind: 'subtitle_check' })).details.missing, 'person')
   await w.sql(`UPDATE orgs SET auto_suggest=false`)

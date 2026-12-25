@@ -1,6 +1,6 @@
 import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import { fail, notFound } from '#core/errors.ts'
-import { formatRef, newId } from '#core/util.ts'
+import { formatRef, newId, UNTRUSTED } from '#core/util.ts'
 import type { Row } from '#core/db.ts'
 import type { JobHandler } from '#domain/worker.ts'
 import { accessParams, isKeeper, maintains } from '#domain/access.ts'
@@ -100,7 +100,7 @@ const closeIssue = defineOp({
     const issue = await ownIssue(ctx, i.issue_id)
     if (issue['status'] === 'closed') return fail('CONFLICT', '这个问题已经关闭。')
     // A confirmed critical issue is what stops the version, so closing it opens the way again.
-    if (issue['confirmed_at'] && !org.trusted) fail('UNTRUSTED_SESSION', '当前客户端没有可信的会话隔离。请使用 A2A Companion 连接后再执行此操作。')
+    if (issue['confirmed_at'] && !org.trusted) fail('UNTRUSTED_SESSION', UNTRUSTED)
     if (issue['issue_type'] === 'conflict') return fail('PRECONDITION', '请用 resolve_conflict 说明保留哪一份依据。')
     if (!substantive(i.changed)) fail('INVALID', '请写明具体改了什么。')
     if (scan(i.changed).length) fail('SENSITIVE_CONTENT', '说明里含有不应上传的内容。')

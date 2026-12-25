@@ -23,6 +23,8 @@ export interface Env {
   objects: ObjectStore
   now: () => Date
   appOrigin: string
+  /** The address a client is connected to. Undefined: /mcp on appOrigin. */
+  mcpResource?: string
   /** Derives connector signing keys. Undefined turns connectors off. */
   connectorMasterKey?: string | undefined
   evalLimits: { maxCalls: number; maxCostMinor: number }   // 0 = no live evaluation allowed
@@ -101,6 +103,11 @@ export interface Op<I = any, O = any> {
   handler: (ctx: Ctx, input: I) => Promise<O>
   /** Not listed over MCP (e.g. raw file import). Still reachable over HTTP. */
   httpOnly?: boolean
+  /**
+   * A write that anybody may repeat because it only sets one state. It needs no idempotency key and always runs: a stored answer
+   * would say that it is done although it was undone since.
+   */
+  repeatable?: true
 }
 export const defineOp = <I, O>(op: Op<I, O>): Op<I, O> => op
 export interface Result<T = any> { data: T; request_id: string; next_cursor?: string }

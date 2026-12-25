@@ -68,7 +68,7 @@ export async function startTestService(world: { env: Env }, options: Partial<Ser
     limits: { connection: 100_000, org: 100_000, ip: 100_000 }, ...overrides,
   }
   // Prototype-linked, so a test that later replaces w.env.log or advances the clock is still seen here.
-  const env: Env = Object.assign(Object.create(world.env), { appOrigin: origin })
+  const env: Env = Object.assign(Object.create(world.env), { appOrigin: origin, mcpResource: config.mcpResource })
   handler = ops ? createApp(env, config, ops) : createApp(env, config)
 
   const browsers = new Map<string, Browser>()

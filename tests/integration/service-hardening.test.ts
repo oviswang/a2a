@@ -173,7 +173,7 @@ test('MCP: writes require a caller\'s key, and every tool says whether a person 
   for (const tool of tools) {
     const op = allOps.find((o) => o.name === tool.name)!
     assert.deepEqual(tool._meta, { 'a2a/confirm': !op.confirm ? 'never' : op.confirmSometimes ? 'sometimes' : 'always', 'a2a/write': op.write }, tool.name)
-    assert.equal((tool.inputSchema.required ?? []).includes('idempotency_key'), op.write, tool.name)
+    assert.equal((tool.inputSchema.required ?? []).includes('idempotency_key'), op.write && !op.repeatable, tool.name)
   }
   assert.equal(tools.find((x) => x.name === 'create_org')._meta['a2a/confirm'], 'always')
   const create = async (more: object) => { const r = (await rpc('tools/call', { name: 'create_org', arguments: { name: '组织', ...more } })).structuredContent; return r.data ?? r }

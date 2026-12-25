@@ -100,7 +100,7 @@ test('[D06] a critical counterexample quarantines a recommended method until tha
   await link(mei, 'asset:skill@2', bad)
   assert.deepEqual([(await look(zhou)).recommendation.status, (await look(zhou, { env_id: 'env-b' })).recommendation.status], ['quarantined', 'quarantined'])
   assert((await look(mei)).recommendation.reasons.some((r: any) => r.code === 'critical_counterexample' && r.text.includes(bad)))
-  await rejects(zhou.call('report_use', { ref: `capability:${CAP}@2`, purpose: 'internal_production', task_alias: 'e8', env_id: 'env-a' }), 'NOT_FOUND')
+  await rejects(zhou.call('report_use', { explicit: true, ref: `capability:${CAP}@2`, purpose: 'internal_production', task_alias: 'e8', env_id: 'env-a' }), 'NOT_FOUND')
   assert.deepEqual(await refused(mei, 'set_default', change({ expected_generation: 1 })), ['critical_counterexample'])
   const cards = async () => (await zhou.call('suggest_assets', { task_kind: TASK, env_id: 'env-a', explicit: true })).cards.filter((c: any) => c.ref === 'skill@2')
   assert(!JSON.stringify(await cards()).includes('已在当前环境验证'), 'the part it speaks against is not offered as verified there')

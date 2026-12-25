@@ -111,7 +111,7 @@ test('tools: every operation except HTTP-only ones, the same for everyone, with 
     const op = allOps.find((o) => o.name === t.name)!
     assert.equal(t.annotations?.readOnlyHint, !op.write, t.name); assert.equal(t.annotations?.destructiveHint, !!op.confirm, t.name)
     const own = Object.keys((op.input['properties'] ?? {}) as object), extra = Object.keys(t.inputSchema.properties ?? {}).filter((k) => !own.includes(k)).sort()
-    assert.deepEqual(extra, [...(op.write ? ['idempotency_key'] : []), ...(op.confirm ? ['intent_id'] : [])], t.name)
+    assert.deepEqual(extra, [...(op.write && !op.repeatable ? ['idempotency_key'] : []), ...(op.confirm ? ['intent_id'] : [])], t.name)
   }
   await assert.rejects(lin.client.callTool({ name: 'redeem_context', arguments: {} }), /unknown tool/)
   const bad = await lin.call('revoke_connection', { connection_id: 'conn_missing' })

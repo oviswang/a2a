@@ -52,7 +52,7 @@ const PURPOSES: Record<string, string> = { internal_production: '内部制作', 
 export const WORDS: Record<string, Record<string, string>> = {
   kind: KIND_WORDS, kinds: KIND_WORDS, audience: AUDIENCES, readers: AUDIENCES, permissions: { member: '成员', maintainer: '维护人', owner: '所有者' }, purpose: { share: '共享', change: '修改' },
   flags: { incomplete: '内容不完整，审核前需要补齐', origin_unknown: '无法核实内容来自哪个组织', unverified: '含有未核实的依据' }, overlap: { high: '高', some: '部分' },
-  hints: { goal_missing: '没有写要达成的目标，可以补上', basis_missing: '没有写明依据哪一份固定版本的规格。规格改版时，系统不会提醒复核这项内容', tool_grant: '正文开头要求使用某些工具。这里只当作文字，不会给任何人或智能体增加权限' },
+  hints: { goal_missing: '没有写要达成的目标，可以补上', basis_missing: '没有写明依据哪一份固定版本的规格。规格改版时，系统不会提醒复核这项内容', tool_grant: '正文开头要求使用某些工具。这里只当作文字，不会给任何人或智能体增加权限', not_a_code: '任务类型、语言或市场没有写成短代码。请写成例如 end_card_check、zh、sg，否则其他人的智能体很难找到它' },
   actions: { read: '查看', download: '下载', review: '评审' }, severity: { normal: '一般', critical: '严重' }, evidence_status: { complete: '完整', partial: '部分可以计算', unavailable: '没有可以计算的数据' },
   fields: { event_id: '事件编号', project: '项目', delivery_id: '交付编号', revision: '交付版本', source_revision: '来源修订号', status: '验收状态', review_ref: '评审编号', rubric_rev: '标准版本', occurred_at: '发生时间', rework_minutes: '返工分钟数', cost_minor: '每件成本（最小货币单位）', currency: '币种' },
   reason_code: { wrong: '内容有误', incomplete: '内容不完整', duplicate: '重复', out_of_scope: '不在范围内', other: '其他' },
@@ -150,6 +150,8 @@ const clock = (locale: string, timeStyle: 'short' | 'medium') => new Intl.DateTi
 const CLOCKS = { zh: { minutes: clock('zh-CN', 'short'), seconds: clock('zh-CN', 'medium') }, en: { minutes: clock('en-GB', 'short'), seconds: clock('en-GB', 'medium') } }
 /** Beijing and Singapore keep the same time, so both pages show the same hour. */
 export const when = (d: Date, lang: Lang = 'zh', to: 'minutes' | 'seconds' = 'minutes'): string => `${CLOCKS[lang][to].format(d)}${lang === 'en' ? ' (UTC+8, Singapore time)' : '（北京时间）'}`
+/** Only the day, on the same clock. */
+export const day = (d: Date, lang: Lang = 'zh'): string => new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : 'zh-CN', { dateStyle: 'long', timeZone: 'Asia/Shanghai' }).format(d)
 // Fractions of a second would be lost, and old local times are ambiguous, so those stay as written.
 const INSTANT = /^(2\d{3}-\d\d-\d\dT\d\d:\d\d)(?::(\d\d)(?:\.0+)?)?(?:Z|[+-]\d\d:\d\d)$/
 /** The same time in the reader's words, or undefined where that would change it: 30 February must not become 2 March. */
@@ -186,9 +188,13 @@ pre{font:inherit}
 code{font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace}
 fieldset{border:0;margin:0 0 18px;padding:0}
 legend{padding:0;margin-bottom:8px;font-weight:600}
+details{margin:0 0 14px}summary{cursor:pointer;padding:9px 0;color:var(--lime)}label.option dl{margin:6px 0 0 24px;font-size:14px}
+/* Details of a choice, shown once it is made. A browser that does not know :has drops the rule and always shows them. */
+fieldset:not(:has(input[value=new]:checked)) .founding:not(.shown){display:none}.founding{padding-left:24px}
+.warn{border:1px solid var(--lime);border-radius:12px;padding:12px 16px}
 label.option{display:block;border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-bottom:8px;cursor:pointer}
 label.option:has(input:checked){border-color:var(--lime)}
-label.option small{display:block;color:var(--soft);padding-left:24px}
+label.option small{display:block;color:var(--soft);padding-left:24px;overflow-wrap:anywhere}label.option{overflow-wrap:anywhere}
 input[type=text]{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#191b18;color:inherit;font:inherit}
 .actions{display:flex;flex-wrap:wrap;gap:12px;margin:22px 0 28px}.facts .actions{margin:8px 0 14px}
 button{font:inherit;font-weight:700;padding:11px 24px;border-radius:999px;border:1px solid var(--lime);background:var(--lime);color:var(--ink);cursor:pointer}

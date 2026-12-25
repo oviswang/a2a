@@ -124,6 +124,9 @@ test('a project match only suggests, per person, and two matches ask', (t) => {
   const ws = new Workspace(new State(tempDir(t))), dir = tempDir(t)
   ws.remember(dir, 'lin', { id: 'studio', name: 'S' })
   assert.deepEqual(ws.suggest(dir, 'lin'), { kind: 'none' }, 'a project that was not enabled is not remembered')
+  // Someone who agreed to automatic lookup is asked in each session, so there the last one is worth keeping, for this very project only.
+  ws.remember(dir, 'lin', { id: 'studio', name: 'S' }, true); assert.deepEqual([ws.suggest(dir, 'lin').kind, ws.suggest(path.join(dir, 'sub'), 'lin').kind, ws.suggest(dir, 'mei').kind], ['one', 'none', 'none'])
+  assert.ok(!fs.readFileSync(path.join(ws.state.home, 'places.json'), 'utf8').includes(path.basename(dir)), 'by its hashed path')
   ws.enable(dir)
   ws.remember(dir, 'lin', { id: 'studio', name: 'S' })
   assert.equal(ws.suggest(path.join(dir, 'sub'), 'lin').kind, 'one')
