@@ -12,10 +12,11 @@ import { checkNewOrg, endConnection, invitedLookup, join, makeOrg, mayCreate, NE
 /** Which organization a new connection uses. `invite` and `new` first make the person a member of it. */
 export type Choice = { kind: 'session' } | { kind: 'none' } | { kind: 'org' | 'invite'; id: string } | { kind: 'new'; name: string }
 type Connection = Ctx['connection']
-const NO_CONNECTION: Connection = { id: '', epoch: 1, clientKind: 'other', mode: 'single_org', autoLookupAt: null }
+/** A page belongs to no client. What is done there stands in the ledger without a connection. */
+export const NO_CONNECTION: Connection = { id: '', epoch: 1, clientKind: 'other', mode: 'single_org', autoLookupAt: null }
 
-/** One transaction in which the shared functions see this person as their caller. */
-const asPerson = <T>(env: Env, userId: string, connection: Connection, fn: (ctx: Ctx) => Promise<T>): Promise<T> => env.db.tx({ user: userId }, async (tx) => {
+/** One transaction in which the shared functions see this person as their caller, in no organization yet: insideOwn enters one. */
+export const asPerson = <T>(env: Env, userId: string, connection: Connection, fn: (ctx: Ctx) => Promise<T>): Promise<T> => env.db.tx({ user: userId }, async (tx) => {
   const u = await tx.one('SELECT alias, verified_email FROM users WHERE id=$1', [userId])
   if (!u) return notFound()
   await tx.setScope({ user: userId, email: u['verified_email'] })

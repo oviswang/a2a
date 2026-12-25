@@ -3,8 +3,11 @@ import assert from 'node:assert/strict'
 import { rejects, world, type Session, type World } from '../harness.ts'
 import { AppError } from '#core/errors.ts'
 import { decideConfirmation, viewConfirmation } from '#core/trusted.ts'
-import { newId } from '#core/util.ts'
+import type { Ctx } from '#core/types.ts'
+import { doUrl, newId } from '#core/util.ts'
+import { asPerson, NO_CONNECTION } from '#domain/connect.ts'
 import { drainOutbox } from '#domain/worker.ts'
+import { insideOwn, inviteMember, otherKeepers, shut } from '#ops/identity.ts'
 import { share } from './assets-fixtures.ts'
 
 const invite = (owner: Session, target: object) => owner.confirmed('invite_member', target)
@@ -403,4 +406,28 @@ test('an invitation names one recipient, and access is taken back by one descrip
   assert.deepEqual(await w.sql(`SELECT id FROM confirmations WHERE action='invite_member'`), [])
   for (const which of [{}, { asset_id: 'skill' }, { user_id }, { grant_id: 'g', asset_id: 'skill', user_id }]) await rejects(mei.call('revoke_access', which), 'INVALID')
   for (const which of [{ grant_id: 'g' }, { grant_id: 'g', asset_id: 'skill' }]) await rejects(mei.call('revoke_access', which), 'NOT_FOUND')
+})
+
+test('what the trusted pages and the notices share: one own organization, closed to others while access is paused, and how many others keep it', async () => {
+  const w = await world(), as = <T>(user: string, fn: (ctx: Ctx) => Promise<T>) => asPerson(w.env, `user_${user}`, NO_CONNECTION, fn)
+  const others = (user: string) => as(user, (ctx) => insideOwn(ctx, 'studio', true, otherKeepers)), closed = (user: string) => as(user, (ctx) => insideOwn(ctx, 'studio', true, shut))
+  assert.deepEqual([await others('mei'), await others('zhou')], [0, 1])                 // mei owns it alone
+  const mei = await w.session('mei', 'claude_code', 'studio')
+  await mei.confirmed('set_member_permissions', { user_id: 'user_zhou', permissions: ['maintainer'] }); assert.deepEqual([await others('mei'), await others('zhou'), await others('lin')], [1, 1, 2])
+  // Another organization's keepers never count, nor does a former one here.
+  assert.equal(await as('lin', (ctx) => insideOwn(ctx, 'guild', true, otherKeepers)), 0)
+  await mei.confirmed('remove_member', { user_id: 'user_zhou' }); assert.equal(await others('mei'), 0)
+  await rejects(as('mei', (ctx) => insideOwn(ctx, 'guild', true, otherKeepers)), 'NOT_FOUND'); await rejects(others('zhou'), 'NOT_FOUND')
+  await as('mei', async (ctx) => {
+    await insideOwn(ctx, 'studio', true, async (c) => { assert.equal(c.org.trusted, true); assert.ok((await c.tx.rows('SELECT 1 FROM audit_log')).length) })
+    assert.deepEqual(await ctx.tx.rows('SELECT 1 FROM audit_log'), [])                 // outside again nothing of it shows
+  })
+  // The page asks the same preview and leaves the same line in the ledger as the operation. Nothing is written by asking.
+  const input = { email: 'ana@demo.invalid' }, shown = await as('mei', (ctx) => insideOwn(ctx, 'studio', true, (c) => inviteMember.confirm!(c, input)))
+  assert.deepEqual(shown!.preview, (await mei.call('invite_member', input)).preview); assert.deepEqual(await w.sql('SELECT 1 FROM invitations'), [])
+  await as('mei', (ctx) => insideOwn(ctx, 'studio', true, (c) => inviteMember.handler(c, input)))
+  assert.equal((await audit(w, 'studio')).filter((a) => a.action === 'invitation.created').length, 1)
+  await rejects(as('lin', (ctx) => insideOwn(ctx, 'studio', true, (c) => inviteMember.handler(c, input))), 'FORBIDDEN')      // not an owner, also without the door in front
+  assert.equal(await closed('lin'), false); await mei.call('set_org_controls', { access_paused: true }); assert.deepEqual([await closed('lin'), await closed('mei')], [true, false])
+  assert.deepEqual([doUrl(w.env), doUrl(w.env, 'invite')], [`${w.env.appOrigin}/do`, `${w.env.appOrigin}/do/invite`])
 })

@@ -267,10 +267,10 @@ const declineInvite = defineOp<{ invitation_id: string }, unknown>({
   }),
 })
 
-interface InviteInput { user_id?: string; email?: string; permissions?: Permission[]; expires_in_hours?: number }
+export interface InviteInput { user_id?: string; email?: string; permissions?: Permission[]; expires_in_hours?: number }
 const notAlreadyIn = (members: { has(id: string): boolean }, userId?: string): void => { if (userId && members.has(userId)) fail('CONFLICT', '对方已经是当前组织的成员。') }
 const tellThem = (ctx: Ctx): string => `系统不会发通知，请自己告诉对方：在智能体里添加 ${serviceUrl(ctx.env)} ，用被邀请的账号登录，在授权页面上接受邀请。已经添加过的，重新连接一次。对方会看到你的名称和登录邮箱。`
-const inviteMember = defineOp<InviteInput, unknown>({
+export const inviteMember = defineOp<InviteInput, unknown>({
   name: 'invite_member', title: '邀请成员', scope: 'org', allow: ['owner'], sensitive: true, write: true,
   input: object({
     user_id: text({ description: 'The person\'s A2A user id. Give exactly one of user_id and email.' }),
@@ -297,7 +297,7 @@ const inviteMember = defineOp<InviteInput, unknown>({
   },
 })
 
-const revokeInvite = defineOp<{ invitation_id: string }, unknown>({
+export const revokeInvite = defineOp<{ invitation_id: string }, unknown>({
   name: 'revoke_invite', title: '撤销邀请', scope: 'org', allow: ['owner'], sensitive: true, write: true, allowWhenPaused: true, input: INVITE_ID,
   description: 'Use when an owner wants to withdraw an open invitation of the current organization. It can no longer be accepted. This does not remove someone who has already joined: use remove_member.',
   handler: async (ctx, { invitation_id }) => {
@@ -327,7 +327,7 @@ function openCursor(ctx: Ctx, cursor: string): string {
   return fail('INVALID', '翻页位置已失效，请重新查询。')
 }
 
-const listMembers = defineOp<{ cursor?: string; limit?: number }, unknown>({
+export const listMembers = defineOp<{ cursor?: string; limit?: number }, unknown>({
   name: 'list_members', title: '查看当前组织成员', scope: 'org', write: false,
   input: object({ cursor: text({ maxLength: 1000 }), limit: { type: 'integer', minimum: 1, maximum: 100 } }),
   description: 'Use to see who is in the current organization and get the user_id other member operations need. Returns active members with alias and permissions, in pages. Owners also get open invitations and items somebody has to take over: why is maintainer (use assign_maintainer) or custodian, when the person a resource names as its keeper has left (propose a new version that names another). It never says which other organizations someone belongs to, and maintainer or owner is not a job title.',
@@ -353,7 +353,7 @@ const listMembers = defineOp<{ cursor?: string; limit?: number }, unknown>({
 
 const onlyLess = (ctx: Ctx & { org: OrgScope }): Promise<void> => refuseWhenPaused(ctx.tx, ctx.org.id, '组织已暂停写入，目前只能收回权限。')
 
-const setMemberPermissions = defineOp<{ user_id: string; permissions: Permission[] }, unknown>({
+export const setMemberPermissions = defineOp<{ user_id: string; permissions: Permission[] }, unknown>({
   name: 'set_member_permissions', title: '调整成员权限', scope: 'org', allow: ['owner'], sensitive: true, write: true, allowWhenPaused: true,
   input: object({ user_id: text(), permissions: { ...PERMISSIONS, description: 'The complete new set. member is always kept.' } }, ['user_id', 'permissions']),
   description: 'Use when an owner asks to make a member a maintainer or owner, or to take that away, including handing ownership over. An owner approves on a trusted page, then repeat with intent_id. The member\'s open sessions in this organization end and they must select it again. The last owner cannot be demoted.',
@@ -398,14 +398,24 @@ const removeMember = defineOp<{ user_id: string }, unknown>({
   },
 })
 
-/** The caller's own organization, for operations that do not need it selected. */
-async function insideOwn<T>(ctx: Ctx, orgId: string, trusted: boolean, fn: (c: Ctx) => Promise<T>): Promise<T> {
+/**
+ * The caller's own organization, for operations that do not need it selected and for the trusted pages. It proves membership and nothing more:
+ * whoever uses it asks `shut` before showing anything, checks permissions, and before writing the pauses. `trusted` is true only for a session
+ * bound to this organization, or for the person's own signed-in browser.
+ */
+export async function insideOwn<T>(ctx: Ctx, orgId: string, trusted: boolean, fn: (c: Ctx) => Promise<T>): Promise<T> {
   const org = await ownOrg(ctx, orgId)
   if (!org) return notFound()
   return inside(ctx, { id: org['id'], name: org['name'], alias: org['alias'], permissions: new Set(org['permissions'] as Permission[]), membershipEpoch: org['epoch'], trusted }, fn)
 }
 /** Closed to everyone but owners for now, so nothing of it may be shown to anybody else. */
-const shut = async (c: Ctx): Promise<boolean> => !c.org.permissions.has('owner') && (await c.tx.one('SELECT access_paused FROM orgs WHERE id=$1', [c.org.id]))!['access_paused']
+export const shut = async (c: Ctx): Promise<boolean> => !c.org.permissions.has('owner') && (await c.tx.one('SELECT access_paused FROM orgs WHERE id=$1', [c.org.id]))!['access_paused']
+
+/**
+ * How many others here may take a proposal or approve: active maintainers and owners besides the caller. None means that the caller's own work waits
+ * for somebody who does not exist yet. A number only, so it names nobody.
+ */
+export const otherKeepers = async (c: Ctx): Promise<number> => (await c.tx.one(`SELECT count(*)::int AS n FROM memberships WHERE org_id=$1 AND user_id<>$2 AND status='active' AND permissions && '{maintainer,owner}'`, [c.org.id, c.user.id]))!['n']
 
 /** Versions this person submitted and may still download: the ones they can no longer fetch once they have left. */
 const ownCopies = async (c: Ctx): Promise<{ ref: string; title: string }[]> => await shut(c) ? [] : (await c.tx.rows(`SELECT v.asset_id, v.revision, v.title FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision
