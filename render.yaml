@@ -22,7 +22,7 @@ services:
     domains: [api.a2a.fun]
     envVars:
       - { key: APP_ORIGIN, value: https://api.a2a.fun }
-      - { key: TRUST_PROXY_HOPS, value: "1" }
+      - { key: TRUST_PROXY_HOPS, value: "3" }
       - { key: EXPORT_TTL, value: "24" }
       - { key: CONFIRM_TTL_MINUTES, value: "10" }
       - { key: DOWNLOAD_TTL_MINUTES, value: "5" }
