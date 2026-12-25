@@ -41,7 +41,8 @@ const CLIENTS = {
     // With the model it chooses itself this client lets the model write scripts that call the tools. A model it does not know gets every tool in full.
     step: (t, input, way) => (way === 'all_at_once' ? { tool: t, namespace: 'mcp__a2a', input } : { script: `try { const r = await tools.mcp__a2a__${t}(${JSON.stringify(input)}); text(r.content.map((c) => c.text).join('')) } catch (e) { text(String(e)) }` }),
     model: (url) => ({ env: {}, args: ['-c', `model_providers.probe.base_url="${url}/v1"`] }), ways: { usual: [], all_at_once: ['-c', 'model="probe-model"'] },
-    catalogue: { script: '// @exec: {"max_output_tokens": 1000000}\n' + "text(JSON.stringify(ALL_TOOLS.filter((t) => t.name.startsWith('mcp__a2a__'))))" },
+    // A few at a time: this client cuts the middle out of a long answer, however much was asked for.
+    catalogue: (from, to) => ({ script: `// @exec: {"max_output_tokens": 1000000}\ntext(JSON.stringify(ALL_TOOLS.filter((t) => t.name.startsWith('mcp__a2a__')).slice(${from}, ${to})))` }),
     before: (file) => fs.writeFileSync(file, '# my own notes, keep them\ncheck_for_update_on_startup = false\nmodel_provider = "probe"\n\n[model_providers.probe]\nname = "probe" # a comment at the end of a line\nbase_url = "http://127.0.0.1:9/v1"\nwire_api = "responses"\nenv_key = "PROBE_KEY"\n'),
     kept: (file) => read(file).replace(/\n*\[mcp_servers\.a2a\][^[]*/, '\n').trim(), entries: (file) => [...read(file).matchAll(/^\[mcp_servers\.([\w-]+)\]/gm)].map((m) => m[1]),
     ask: (prompt) => ['exec', '--skip-git-repo-check', '-c', 'approval_policy="never"', prompt], bare: (prompt) => ['exec', '--skip-git-repo-check', prompt],
@@ -154,7 +155,7 @@ export async function native(client, program, { code = REPO, packs, patience = 1
           seen[`${list}, ${way}`] = request ? given(client, request, service[list]) : { nothing: r.text.slice(-300) }
           // Where a request shows no tools at all, the model can still search a catalogue. What does it find there?
           let catalogue
-          if (seen[`${list}, ${way}`].tools_not_shown?.length && c.catalogue) { catalogue = JSON.parse(/\[\{[\s\S]*\}\]/.exec((await talk([c.catalogue, { text: 'done' }], { way })).results[0])?.[0] ?? '[]'); seen[`${list}, ${way}`].found_by_searching = catalogue.length }
+          if (seen[`${list}, ${way}`].tools_not_shown?.length && c.catalogue) { const parts = Array.from({ length: Math.ceil(service[list].tools.length / 5) }, (_, i) => c.catalogue(i * 5, i * 5 + 5)); catalogue = (await talk([...parts, { text: 'done' }], { way, ms: 180_000 })).results.flatMap((r) => { try { return JSON.parse(/\[\{[\s\S]*\}\]/.exec(r)[0]) } catch { return [] } }); seen[`${list}, ${way}`].found_by_searching = catalogue.length }
           if (request && packs) keepPack(packs, { client, version, list, way, commit: p.commit, request, catalogue, service: service[list] })
         }
       }
