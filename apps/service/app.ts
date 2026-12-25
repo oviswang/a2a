@@ -17,7 +17,7 @@ import { csp, sendProblem, webRoutes } from './web.ts'
 export function createApp(base: Env, config: ServiceConfig, ops: readonly Op[] = allOps, usage = new UsageMeter(base)): Express {
   const env = watchRefusals(base)
   if (env.appOrigin !== config.appOrigin) throw new Error('env.appOrigin and config.appOrigin differ')
-  const app = express(), provider = createProvider(env, config), authenticate = authenticator(env, provider, config), limiter = new Limiter(), turns = new Turns()
+  const app = express(), provider = createProvider(env, config), authenticate = authenticator(env, provider, config), limiter = new Limiter()
   const origin = new URL(config.appOrigin), hosts = new Set([origin.host, new URL(config.mcpResource).host])
   app.disable('x-powered-by'); app.disable('etag'); app.set('query parser', 'simple'); app.set('trust proxy', config.trustProxyHops)
 
@@ -47,10 +47,13 @@ export function createApp(base: Env, config: ServiceConfig, ops: readonly Op[] =
   })
 
   /** Refuses, and leaves one line a minute for whoever reached a limit: which limit, and the organization if there is one. */
-  const over = (wait: number, limit: string, key: string, org: string | null = null): never => {
-    if (!limiter.hit(`told:${key}`, 1)) env.log('limit.reached', { limit, org_id: org })
-    throw tooMany(wait)
-  }
+  const note = (limit: string, key: string, org: string | null) => { if (!limiter.hit(`told:${key}`, 1)) env.log('limit.reached', { limit, org_id: org }) }
+  const over = (wait: number, limit: string, key: string, org: string | null = null): never => { note(limit, key, org); throw tooMany(wait) }
+  // One line a minute as well when nothing in the whole service is free: that is no caller's doing, and the operator is told.
+  const turns = new Turns((key) => {
+    if (key !== 'all') note('turns', `turns:${key}`, key.startsWith('org:') ? key.slice(4) : null)
+    else if (!limiter.hit('told:busy', 1)) env.log('service.busy')
+  })
   const byIp = (scope: string, share = 1) => (req: Request, _res: unknown, next: (e?: unknown) => void) => {
     const key = `${scope}:${network(req.ip)}`, wait = limiter.hit(key, Math.ceil(config.limits.ip * share)); if (wait) over(wait, scope, key); next()
   }
@@ -79,7 +82,7 @@ export function createApp(base: Env, config: ServiceConfig, ops: readonly Op[] =
     }
     if (c.org) usage.add(c.org, n)
   }
-  const inTurn = <T>(c: Caller, work: () => Promise<T>): Promise<T> => turns.run(c.org ?? c.principal.userId, work)
+  const inTurn = <T>(c: Caller, work: () => Promise<T>): Promise<T> => turns.run([`person:${c.principal.userId}`, ...(c.org ? [`org:${c.org}`] : [])], work)
   const caller = async (req: Request): Promise<Caller> => {
     const from = req.get('origin')
     if (from !== undefined && from !== config.appOrigin) throw new AppError('FORBIDDEN', '不接受来自其他网站的请求。')
@@ -100,9 +103,10 @@ export function createApp(base: Env, config: ServiceConfig, ops: readonly Op[] =
   app.all('/mcp', async (req, _res, next) => { await caller(req); next() }, methodNotAllowed)
   app.use(apiRoutes(env, config, ops, caller, inTurn, {
     arrived: (id, ip) => { const wait = limiter.hit(`events-ip:${network(ip)}`, config.limits.connection) || limiter.full(`events:${id}`, config.limits.connection); if (wait) throw tooMany(wait) },
+    inTurn: (org, work) => turns.run([`org:${org}`], work),
     verified: (id) => { limiter.hit(`events:${id}`, config.limits.connection) },
   }))
-  app.use(byIp('pages', 3), webRoutes(env, provider, config))
+  app.use(byIp('pages', 3), webRoutes(env, provider, config, (userId, work) => turns.run([`person:${userId}`], work)))
 
   app.use(() => { throw new AppError('NOT_FOUND', '没有这个页面。') })
   const onError: express.ErrorRequestHandler = (e, req, res, _next) => {

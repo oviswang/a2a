@@ -15,7 +15,7 @@ const WATCHED: Record<string, { after: number; counts?: (f: Fields) => boolean }
   'service.started': { after: 1 }, 'service.crashed': { after: 1 },
   'access.alert': { after: 1 }, 'export.content_blocked': { after: 1 },
   'op.failed': { after: 1, counts: (f) => f['code'] === 'INTERNAL' }, 'http.failed': { after: 1 }, 'web.failed': { after: 1 }, 'oauth.server_error': { after: 1 },
-  'job.failed': { after: 1, counts: (f) => Number(f['attempts']) >= LAST_ATTEMPT }, 'job.loop_failed': { after: 3 }, 'db.idle_error': { after: 3 },
+  'job.failed': { after: 1, counts: (f) => Number(f['attempts']) >= LAST_ATTEMPT }, 'job.loop_failed': { after: 1, counts: (f) => Number(f['failures']) >= 3 }, 'service.busy': { after: 1 }, 'db.idle_error': { after: 3 },
   'login.discovery_failed': { after: 1 }, 'login.failed': { after: 10 }, 'receipt.refused': { after: 20 },
 }
 const MAX_KEYS = 500, MAX_LINES = 20
@@ -64,7 +64,8 @@ export class Alerts {
   async close(waitMs = 5_000): Promise<void> {
     clearInterval(this.#timer)
     let timer!: NodeJS.Timeout
-    await Promise.race([this.flush(), new Promise((r) => { timer = setTimeout(r, waitMs) })])
+    // What came in during a message that is still on its way, such as the crash itself, goes in one more after it.
+    await Promise.race([Promise.resolve(this.#sending).then(() => this.flush()), new Promise((r) => { timer = setTimeout(r, waitMs) })])
     clearTimeout(timer)
   }
 }

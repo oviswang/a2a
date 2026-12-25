@@ -3,7 +3,7 @@ import type { Request, RequestHandler, Response } from 'express'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError, type CallToolResult, type Tool } from '@modelcontextprotocol/sdk/types.js'
-import type { Env, Op, Principal } from '#core/types.ts'
+import type { Env, Op } from '#core/types.ts'
 import { execute } from '#core/execute.ts'
 import { fail } from '#core/errors.ts'
 import { newId } from '#core/util.ts'
@@ -37,8 +37,8 @@ export const INSTRUCTIONS = {
 When the person wants to use an organization: ask them to connect A2A.FUN again in this client. The authorization page then lets them pick an organization, accept an invitation or create one. This connection stays without one. list_invites shows their open invitations.${RULES}`,
 } as const
 /** The state of this connection as it is now. When in doubt, nothing is done without being asked. */
-async function instructionsFor(env: Env, principal: Principal): Promise<string> {
-  const me = await execute(env, principal, getOp('whoami')!, {}).then((r) => r.data, () => undefined), c = me?.connection
+async function instructionsFor(env: Env, caller: Caller, inTurn: InTurn): Promise<string> {
+  const me = await inTurn(caller, () => execute(env, caller.principal, getOp('whoami')!, {})).then((r) => r.data, () => undefined), c = me?.connection
   return INSTRUCTIONS[c?.org_binding === 'fixed' && !c.fixed_org ? 'none' : c?.automatic_lookup.agreed && c.automatic_lookup.allowed_by_org ? 'auto' : 'ask']
 }
 
@@ -98,7 +98,7 @@ export function mcpHandler(env: Env, ops: readonly Op[], inTurn: InTurn): (req: 
 
   return async (req, res, caller) => {
     const begins = [req.body].flat().some((m) => m?.method === 'initialize')
-    const server = new Server({ name: 'a2a', title: 'A2A.FUN', version: VERSION, icons }, { capabilities: { tools: {} }, ...(begins ? { instructions: await instructionsFor(env, caller.principal) } : {}) })
+    const server = new Server({ name: 'a2a', title: 'A2A.FUN', version: VERSION, icons }, { capabilities: { tools: {} }, ...(begins ? { instructions: await instructionsFor(env, caller, inTurn) } : {}) })
     server.setRequestHandler(ListToolsRequestSchema, () => ({ tools }))
     server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
       const op = listed.get(params.name)

@@ -1,4 +1,5 @@
 import pg from 'pg'
+import { POOL_FULL } from './errors.ts'
 
 // bigint columns hold counts and minor currency units, all far below 2^53.
 pg.types.setTypeParser(20, (v) => { const n = Number(v); if (!Number.isSafeInteger(n)) throw new Error('unsafe integer'); return n })
@@ -33,19 +34,23 @@ export class Tx {
 }
 
 export class Db {
-  readonly pool: pg.Pool
-  constructor(url: string, max = 10, onIdleError: (code: string) => void = () => {}) {
+  readonly pool: pg.Pool; readonly #report: (e: Error) => void
+  constructor(url: string, max = 10, onProblem: (code: string) => void = () => {}, waitMs = 20_000) {
     // No statement, forgotten transaction or full pool may hold a request for good: one slow caller would end up with every connection.
-    this.pool = new pg.Pool({ connectionString: url, max, connectionTimeoutMillis: 20_000, statement_timeout: 60_000, idle_in_transaction_session_timeout: 120_000 })
+    this.pool = new pg.Pool({ connectionString: url, max, connectionTimeoutMillis: waitMs, statement_timeout: 60_000, idle_in_transaction_session_timeout: 120_000 })
     // Without listeners, one dropped idle connection (a database restart) would end the process.
     // A connection that breaks while in use still rejects the query that was running on it.
-    const report = (e: Error) => onIdleError(String((e as { code?: string }).code ?? 'ERROR').slice(0, 40))
-    this.pool.on('error', report)
+    this.#report = (e: Error) => onProblem(String((e as { code?: string }).code ?? 'ERROR').slice(0, 40))
+    this.pool.on('error', this.#report)
     this.pool.on('connect', (c) => { c.on('error', () => {}) })
   }
 
   async tx<T>(scope: Scope, fn: (tx: Tx) => Promise<T>): Promise<T> {
-    const client = await this.pool.connect()
+    const client = await this.pool.connect().catch((e: Error & { code?: string }) => {
+      // The pool says this in words only. It is no fault of the request, and the operator should hear of it.
+      if (!e.code && /timeout exceeded/.test(e.message)) this.#report(Object.assign(e, { code: POOL_FULL }))
+      throw e
+    })
     let broken: Error | undefined
     try {
       await client.query('BEGIN')

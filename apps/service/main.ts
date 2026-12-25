@@ -8,11 +8,12 @@ import { createApp } from './app.ts'
 import { loadConfig } from './config.ts'
 import { envFrom } from './env.ts'
 import { startJobs } from './jobs.ts'
+import { CONNECTIONS } from './limits.ts'
 import { UsageMeter } from './usage.ts'
 
 async function main() {
   if (process.env['NODE_ENV'] !== 'production' && existsSync('.env')) process.loadEnvFile('.env')
-  const config = loadConfig(), db: Db = new Db(config.databaseUrl, 10, (code) => env.log('db.idle_error', { code })), plain = envFrom(config, db)
+  const config = loadConfig(), db: Db = new Db(config.databaseUrl, CONNECTIONS, (code) => env.log('db.idle_error', { code })), plain = envFrom(config, db)
   const alerts = config.alertWebhook && new Alerts(webhook(config.alertWebhook), plain.log), env: Env = alerts ? alerts.watch(plain) : plain
   // Printed as it is, such an error could show a connection string or a request. The host starts the service again.
   const crashed = (e: unknown) => { env.log('service.crashed', nameOf(e)); void Promise.resolve(alerts?.close(3_000)).finally(() => process.exit(1)) }

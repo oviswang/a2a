@@ -40,17 +40,23 @@ export async function sweepExpired(env: Env, maxUnused = 20_000): Promise<{ rows
   if (failure) throw failure
   return { rows, exports }
 }
-/** What has been over for a month, see migration 039. */
-export const cleanUp = (env: Env): Promise<number> => env.db.tx({}, async (tx) => Number((await tx.one('SELECT clean_up($1) AS n', [env.now()]))!['n']))
+/** Removes what has been over for a month, see migration 039. In parts, so that a long absence cannot make it one statement that never ends in time. */
+export async function cleanUp(env: Env, atOnce = 2_000): Promise<number> {
+  for (let total = 0; ;) {
+    const n = await env.db.tx({}, async (tx) => Number((await tx.one('SELECT clean_up($1,$2) AS n', [env.now(), atOnce]))!['n']))
+    total += n; if (n < atOnce) return total
+  }
+}
 
+/** Each failure in a row doubles the wait, so that an outage is neither hammered nor written down every two seconds. What runs rarely is tried again after a minute, not hours later. */
+export const retryIn = (everyMs: number, failures: number): number => Math.min(Math.min(everyMs * 2, 60_000) * 2 ** (failures - 1), Math.max(everyMs, 60_000))
 export interface Jobs { stop(): Promise<void> }
 export function startJobs(env: Env, usage: UsageMeter, everyMs = 2_000, sweepEveryMs = 60_000): Jobs {
   const loop = (name: string, ms: number, work: () => Promise<unknown>) => {
-    let timer: NodeJS.Timeout | undefined, running: Promise<void> = Promise.resolve(), stopped = false, wait = ms
+    let timer: NodeJS.Timeout | undefined, running: Promise<void> = Promise.resolve(), stopped = false, failures = 0
     const tick = () => {
-      // Each failure in a row doubles the wait, up to a minute, so that an outage is neither hammered nor written down every two seconds.
-      running = work().then(() => { wait = ms }, (e) => { wait = Math.max(ms, Math.min(wait * 2, 60_000)); env.log('job.loop_failed', { loop: name, code: String((e as { code?: string }).code ?? 'ERROR').slice(0, 40) }) })
-        .then(() => { if (!stopped) timer = setTimeout(tick, wait) })
+      running = work().then(() => { failures = 0 }, (e) => { env.log('job.loop_failed', { loop: name, code: String((e as { code?: string }).code ?? 'ERROR').slice(0, 40), failures: ++failures }) })
+        .then(() => { if (!stopped) timer = setTimeout(tick, failures ? retryIn(ms, failures) : ms) })
     }
     timer = setTimeout(tick, 0)
     return async () => { stopped = true; clearTimeout(timer); await running }

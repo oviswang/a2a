@@ -1,4 +1,5 @@
 import type { Env } from '#core/types.ts'
+import { AppError, BUSY } from '#core/errors.ts'
 import { REFUSALS } from '#core/execute.ts'
 import { tooMany } from './respond.ts'
 
@@ -34,25 +35,42 @@ export function network(ip = ''): string {
   return [...front, ...(tail === undefined ? [] : Array<string>(Math.max(0, 8 - front.length - back.length)).fill('0')), ...back].slice(0, 4).join(':')
 }
 
+/** Connections to the database. The work below may hold eight of them at most; signing in, tokens, /readyz and the sweeps share the rest. */
+export const CONNECTIONS = 12
 /**
- * How much of the service one organization may use at the same moment. The database pool has ten connections: with four at most for one
- * organization, whatever it asks for and however long that takes, the others always find room. The rest of its own requests wait in line.
+ * How much of the service may be in use at the same moment: four things at a time for one person, four for one organization, whatever they
+ * ask for and however long that takes, and eight in all. The rest waits in line, and is told to come back when the line is long or slow.
  */
 export class Turns {
-  readonly #running: number; readonly #waiting: number
-  readonly #lines = new Map<string, { running: number; line: (() => void)[] }>()
-  constructor(running = 4, waiting = 40) { this.#running = running; this.#waiting = waiting }
-  get size(): number { return this.#lines.size }
-  async run<T>(key: string, work: () => Promise<T>): Promise<T> {
-    let t = this.#lines.get(key)
-    if (!t) this.#lines.set(key, t = { running: 0, line: [] })
-    if (t.running < this.#running) t.running++
-    else if (t.line.length >= this.#waiting) throw tooMany(5)
-    else await new Promise<void>((go) => t.line.push(go))       // whoever finishes hands over the place
-    try { return await work() } finally {
-      const next = t.line.shift()
-      if (next) next(); else if (--t.running === 0) this.#lines.delete(key)
-    }
+  readonly #o: { each: number; all: number; line: number; waitMs: number }; readonly #refused: (key: string) => void
+  readonly #places = new Map<string, { running: number; line: (() => void)[] }>()
+  /** `refused` hears for whom there was no place: a key, or 'all'. */
+  constructor(refused: (key: string) => void = () => {}, o: { each?: number; all?: number; line?: number; waitMs?: number } = {}) { this.#refused = refused; this.#o = { each: 4, all: 8, line: 40, waitMs: 20_000, ...o } }
+  get size(): number { return this.#places.size }
+  /** Name the person before the organization: whoever waits for the second place keeps the first, and that should only cost them. */
+  async run<T>(keys: readonly string[], work: () => Promise<T>): Promise<T> {
+    const held: string[] = [], until = Date.now() + this.#o.waitMs
+    try {
+      for (const k of [...keys, 'all']) { await this.#take(k, until); held.push(k) }
+      return await work()
+    } finally { for (const k of held.reverse()) this.#free(k) }
+  }
+  async #take(key: string, until: number): Promise<void> {
+    const most = key === 'all' ? this.#o.all : this.#o.each
+    let p = this.#places.get(key)
+    if (!p) this.#places.set(key, p = { running: 0, line: [] })
+    if (p.running < most) { p.running++; return }
+    const { line } = p
+    if (line.length >= this.#o.line * (key === 'all' ? 3 : 1)) { this.#refused(key); throw tooMany(5) }
+    await new Promise<void>((go, no) => {                        // whoever finishes hands over the place
+      const mine = () => { clearTimeout(timer); go() }
+      const timer = setTimeout(() => { line.splice(line.indexOf(mine), 1); this.#refused(key); no(new AppError('UNAVAILABLE', BUSY)) }, Math.max(0, until - Date.now()))
+      line.push(mine)
+    })
+  }
+  #free(key: string): void {
+    const p = this.#places.get(key)!, next = p.line.shift()
+    if (next) next(); else if (--p.running === 0) this.#places.delete(key)
   }
 }
 

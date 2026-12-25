@@ -52,7 +52,8 @@ const COMPANION = 'https://github.com/oviswang/a2a/tree/main/adapters'
 const icon = (name: string): Buffer => readFileSync(new URL(`./icons/${name}`, import.meta.url))
 const ICO = icon('favicon.ico'), PNG = icon('icon-512.png')
 
-export function webRoutes(env: Env, provider: Provider, config: ServiceConfig): express.Router {
+/** `inTurn`: a page does what a call by the same person would do, so it waits for the same places, see Turns in limits.ts. */
+export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, inTurn: <T>(userId: string, work: () => Promise<T>) => Promise<T>): express.Router {
   const r = express.Router(), login = createLogin(env, config)
   const form = express.urlencoded({ extended: false, limit: '16kb' })
 
@@ -64,7 +65,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig): 
   const signedIn = (fn: (req: Request, res: Response, me: WebSession) => Promise<void>): RequestHandler => async (req, res) => {
     const me = await login.session(req)
     // Signed in as someone else is the usual reason a link is not found, so a refusal says who is signed in.
-    if (me) { res.locals['account'] = whoami(res, me); return fn(req, res, me) }
+    if (me) { res.locals['account'] = whoami(res, me); return inTurn(me.userId, () => fn(req, res, me)) }
     if (req.method !== 'GET') throw new AppError('UNAUTHENTICATED', '登录已过期，请重新打开链接。')
     res.redirect(303, `/login?next=${encodeURIComponent(safeNext(req.path))}`)
   }
@@ -174,8 +175,10 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig): 
     return provider.interactionFinished(req, res, { login: { accountId: me.userId, remember: false }, consent: { grantId } }, { mergeWithLastSubmission: false })
   }))
 
+  // Narrowing a license or pausing something runs without being asked about, so what waits here for an approval would open something.
+  const ONLY_TO_OPEN = new Set(['manage_license', 'set_org_controls'])
   /** Whether the operator's stop holds back what this confirmation is for. An operation we do not know waits as well. */
-  const heldBack = (action: string): boolean => { const op = getOp(action); return !op || !goesOn(op) }
+  const heldBack = (action: string): boolean => { const op = getOp(action); return !op || !goesOn(op) || ONLY_TO_OPEN.has(action) }
   r.get('/confirm/:id', signedIn(async (req, res, me) => {
     const c = await viewConfirmation(env, me.userId, String(req.params['id']))
     const open = c.status === 'pending' && c.expiresAt > env.now() && !c.stale && !c.paused, lang = langOf(res), t = inLang(res), title = t('确认操作', 'Confirm an action')

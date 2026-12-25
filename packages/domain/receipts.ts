@@ -16,6 +16,8 @@ export const signature = (secret: string, timestamp: string, body: Uint8Array): 
   'v1=' + createHmac('sha256', secret).update(`${timestamp}.`).update(body).digest('hex')
 
 export interface Inbound { connectorId: string; headers: Record<string, string | string[] | undefined>; rawBody: Uint8Array }
+/** Lets the transport decide when an organization may write, once the signature has shown which one it is. */
+export type OrgTurn = <T>(org: string, work: () => Promise<T>) => Promise<T>
 export interface Reply { status: number; body: Record<string, unknown> }
 const refuse = (status: number, code: string, message: string, extra: Record<string, unknown> = {}): Reply => ({ status, body: { code, message, retryable: status === 503, ...extra } })
 const UNKNOWN = refuse(401, 'UNAUTHENTICATED', '来源校验未通过。')
@@ -29,13 +31,13 @@ const CLOSED = {
  * Verifies the raw bytes before parsing anything, takes the org only from the connector row, stores
  * the approved fields and answers 202. Current state changes later, in the receipt.apply job.
  */
-export async function ingestReceipt(env: Env, { connectorId, headers, rawBody }: Inbound): Promise<Reply> {
-  const reply = await receive(env, connectorId, headers, rawBody)
+export async function ingestReceipt(env: Env, { connectorId, headers, rawBody }: Inbound, inTurn: OrgTurn = (_org, work) => work()): Promise<Reply> {
+  const reply = await receive(env, connectorId, headers, rawBody, inTurn)
   if (reply.status !== 202) env.log('receipt.refused', { code: String(reply.body['code']), status: reply.status })
   return reply
 }
 
-async function receive(env: Env, connectorId: string, headers: Inbound['headers'], rawBody: Uint8Array): Promise<Reply> {
+async function receive(env: Env, connectorId: string, headers: Inbound['headers'], rawBody: Uint8Array, inTurn: OrgTurn): Promise<Reply> {
   if (!env.connectorMasterKey) return refuse(503, 'UNAVAILABLE', '业务连接未启用。')
   if (rawBody.byteLength > MAX_BODY) return refuse(413, 'INVALID', '单个事件过大。')
   const header = (name: string) => { const v = Object.entries(headers).find(([k]) => k.toLowerCase() === name)?.[1]; return typeof v === 'string' ? v : '' }
@@ -48,7 +50,7 @@ async function receive(env: Env, connectorId: string, headers: Inbound['headers'
 
   let raw: unknown
   try { raw = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(rawBody)) } catch { return refuse(422, 'INVALID', '事件不是有效的 JSON。') }
-  return env.db.tx({ org: known['org_id'] }, async (tx): Promise<Reply> => {
+  return inTurn(known['org_id'], () => env.db.tx({ org: known['org_id'] }, async (tx): Promise<Reply> => {
     const { connector: c, closed } = await openConnector(tx, connectorId, env.now())
     if (!c) return CLOSED[closed!]
     if (c['epoch'] !== known['epoch'] || c['key_version'] !== known['key_version']) return UNKNOWN
@@ -60,7 +62,7 @@ async function receive(env: Env, connectorId: string, headers: Inbound['headers'
     if (stored.fresh) await tx.run('INSERT INTO audit_log(org_id,actor,action,object_ref,detail,at) VALUES ($1,$2,$3,$4,$5,$6)',
       [c['org_id'], `connector:${connectorId}`, 'receipt.received', stored.receipt_id, {}, env.now()])
     return { status: 202, body: { receipt_id: stored.receipt_id, status: 'received' } }
-  })
+  }))
 }
 
 /**

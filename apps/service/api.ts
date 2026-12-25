@@ -3,7 +3,7 @@ import express, { type Request, type Response } from 'express'
 import type { Env, Op } from '#core/types.ts'
 import { execute } from '#core/execute.ts'
 import { AppError, fail } from '#core/errors.ts'
-import { ingestReceipt } from '#domain/receipts.ts'
+import { ingestReceipt, type OrgTurn } from '#domain/receipts.ts'
 import type { ServiceConfig } from './config.ts'
 import type { Caller } from './oauth.ts'
 import { openapi } from './openapi.ts'
@@ -12,10 +12,10 @@ import { refuseDeep } from './respond.ts'
 /** Friendly paths for operations; body and headers are the same as /v1/ops/:name. */
 export const ALIASES: Record<string, string> = { '/v1/connectors': 'create_connector', '/v1/imports/preview': 'import_preview', '/v1/imports/commit': 'import_commit' }
 
-/** Runs work when it is the caller's organization's turn, see Turns in limits.ts. */
+/** Runs work when it is the turn of the caller and their organization, see Turns in limits.ts. */
 export type InTurn = <T>(c: Caller, work: () => Promise<T>) => Promise<T>
 
-export function apiRoutes(env: Env, config: ServiceConfig, ops: readonly Op[], callerOf: (req: Request) => Promise<Caller>, inTurn: InTurn, events: { arrived(id: string, ip: string): void; verified(id: string): void }): express.Router {
+export function apiRoutes(env: Env, config: ServiceConfig, ops: readonly Op[], callerOf: (req: Request) => Promise<Caller>, inTurn: InTurn, events: { arrived(id: string, ip: string): void; inTurn: OrgTurn; verified(id: string): void }): express.Router {
   const r = express.Router(), byName = new Map(ops.map((o) => [o.name, o]))
   const body = express.json({ limit: '1mb' })
   // Raw imports are larger; the operation itself enforces rows, fields and formats.
@@ -38,7 +38,7 @@ export function apiRoutes(env: Env, config: ServiceConfig, ops: readonly Op[], c
   // The signature covers the bytes as sent, so a compressed body is refused rather than unpacked for a stranger.
   r.post('/v1/connectors/:id/events', (req, _res, next) => { events.arrived(String(req.params['id']), req.ip ?? ''); next() }, express.raw({ type: () => true, limit: '256kb', inflate: false }), async (req, res) => {
     const headers = Object.fromEntries(Object.entries(req.headers).flatMap(([k, v]) => (typeof v === 'string' ? [[k, v]] : [])))
-    const out = await ingestReceipt(env, { connectorId: String(req.params['id']), headers, rawBody: Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0) })
+    const out = await ingestReceipt(env, { connectorId: String(req.params['id']), headers, rawBody: Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0) }, events.inTurn)
     // These answers come before the signature is accepted, or do not depend on it. Counting them would let a stranger use up the connector's limit.
     if (![401, 413, 503].includes(out.status)) events.verified(String(req.params['id']))
     res.status(out.status).json(out.status < 400 ? out.body : { ...out.body, request_id: res.locals['requestId'] })

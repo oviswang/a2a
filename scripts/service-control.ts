@@ -30,12 +30,18 @@ export async function control(url: string, what: Control, waitSeconds = 60): Pro
       const r = await one('UPDATE write_stops SET resumed_at=now() WHERE resumed_at IS NULL RETURNING stopped_at, resumed_at')
       return r ? [`✓ 写入已恢复。这次从 ${time(r['stopped_at'])} 停到 ${time(r['resumed_at'])}。`, '停止期间没有执行的操作不会自动补做，需要本人重新发起。等待中的后台任务会继续。'] : ['写入本来就没有停止，没有改动。']
     }
-    if (what === 'retry-jobs') return [`已把 ${(await c.query(`UPDATE outbox SET status='queued', attempts=0, next_at=now() WHERE status='manual_review'`)).rowCount} 项放弃的后台任务重新排队。`]
-    const stop = await open(), late = (await one(`SELECT count(*) AS n, min(next_at) AS since FROM outbox WHERE status='queued' AND next_at < now() - interval '5 minutes'`))!
+    if (what === 'retry-jobs') {
+      // Giving up an export closes it, so its owner knows. Running the job again would do nothing and only take it off the list.
+      const again = (await c.query(`UPDATE outbox SET status='queued', attempts=0, next_at=now() WHERE status='manual_review' AND topic<>'export.build'`)).rowCount
+      const closed = (await one(`SELECT count(*) AS n FROM outbox WHERE status='manual_review' AND topic='export.build'`))!['n']
+      return [`已把 ${again} 项放弃的后台任务重新排队。`, ...(Number(closed) ? [`另有 ${closed} 个没有做成的导出不能重排：它们已经结束。原因排除后，请组织的所有者重新申请导出。`] : [])]
+    }
+    const stop = await open(), cleaned = (await one(`SELECT finished_at, finished_at < now() - interval '13 hours' AS late FROM upkeep WHERE job='clean_up'`)), late = (await one(`SELECT count(*) AS n, min(next_at) AS since FROM outbox WHERE status='queued' AND next_at < now() - interval '5 minutes'`))!
     const given = (await c.query(`SELECT org_id, topic, last_error_code AS code, count(*) AS n, max(next_at) AS last FROM outbox WHERE status='manual_review' GROUP BY 1,2,3 ORDER BY 5 DESC LIMIT 50`)).rows as Row[]
     return [stop ? `写入：已停止，从 ${time(stop['stopped_at'])} 起` : '写入：正常',
       `等待超过 5 分钟的后台任务：${late['n']}${late['since'] ? `，最早的本应在 ${time(late['since'])} 运行` : ''}`,
-      `已放弃、等待人工处理的后台任务：${given.length ? '' : '没有'}`, ...given.map((g) => `- ${g['org_id']} · ${g['topic']} · ${g['code']} × ${g['n']} · 最近 ${time(g['last'])}`)]
+      `清理结束满 30 天的记录（每 6 小时）：${cleaned ? `最近一次完成于 ${time(cleaned['finished_at'])}${cleaned['late'] ? '，已经晚了。请查日志里的 job.loop_failed' : ''}` : '还没有完成过'}`,
+      `已放弃、等待人工处理的后台任务：${given.length ? '' : '没有'}`, ...given.map((g) => `- ${g['org_id']} · ${g['topic']} · ${g['code']} × ${g['n']} · 最近 ${time(g['last'])}${g['topic'] === 'export.build' ? ' · 由组织所有者重新申请导出' : ''}`)]
   } finally { await c.end() }
 }
 
