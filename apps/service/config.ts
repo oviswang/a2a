@@ -26,6 +26,8 @@ export interface ServiceConfig {
   lookupOffFor?: ReadonlySet<ClientKind>
   /** The everyday tools and three helpers, or every tool, for all clients but a Companion. */
   toolList?: 'short' | 'full'
+  /** Whether organizations can use what organization learning adds. off stops new things only. */
+  orgLearning?: 'on' | 'off'
   maxOrgsPerPerson: number
   evalLimits: { maxCalls: number; maxCostMinor: number }
   /** Bytes one organization may store. 0: measured, not limited. */
@@ -116,12 +118,14 @@ export function loadConfig(e: Record<string, string | undefined> = process.env):
 
   const toolList = (production ? need('TOOL_LIST') : get('TOOL_LIST')) === 'full' ? 'full' : 'short'
   if (get('TOOL_LIST') && get('TOOL_LIST') !== toolList) problems.push('TOOL_LIST must be short or full')
+  const orgLearning = (production ? need('ORG_LEARNING') : get('ORG_LEARNING')) === 'off' ? 'off' : 'on'
+  if (get('ORG_LEARNING') && get('ORG_LEARNING') !== orgLearning) problems.push('ORG_LEARNING must be on or off')
 
   const off = (get('LOOKUP_OFF_FOR')?.split(',') ?? []).map((x) => x.trim().toLowerCase()), known = (x: string): x is ClientKind => (CLIENT_KINDS as readonly string[]).includes(x)
   if (!off.every(known)) problems.push(`LOOKUP_OFF_FOR must be empty or a comma separated list of ${CLIENT_KINDS.join(', ')}`)
   const lookupOffFor = new Set(off.filter(known))
   if (problems.length) throw new Error(`Refusing to start:\n- ${problems.join('\n- ')}`)
-  return { production, databaseUrl, port, appOrigin, mcpResource, upstream, objectStore, objectKeys, exportHours, confirmTtlMinutes, downloadTtlMinutes, orgCreation, toolList, maxOrgsPerPerson, evalLimits, storageLimit, connectorMasterKey, cookieKeys, jwks, devLogin, alertWebhook, lookupOffFor, trustProxyHops, accessTokenSeconds: 900, limits: DEFAULT_LIMITS }
+  return { production, databaseUrl, port, appOrigin, mcpResource, upstream, objectStore, objectKeys, exportHours, confirmTtlMinutes, downloadTtlMinutes, orgCreation, toolList, orgLearning, maxOrgsPerPerson, evalLimits, storageLimit, connectorMasterKey, cookieKeys, jwks, devLogin, alertWebhook, lookupOffFor, trustProxyHops, accessTokenSeconds: 900, limits: DEFAULT_LIMITS }
 }
 
 export function devJwks(): ServiceConfig['jwks'] {

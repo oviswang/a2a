@@ -30,6 +30,7 @@ export function describeOps(ops: readonly Op[], docs: Record<string, OpDoc>, eff
     const doc = docs[o.name], effect = effectOf.get(o.name)
     if (!doc?.output || !doc.example) throw new Error(`${o.name}: no output schema or example`)
     if (o.write && !effect) throw new Error(`${o.name}: says nothing about what it does to what is there, see effects.ts`)
+    if (o.orgLearning && (o.scope !== 'org' || !o.write || (o.orgLearning === true && effect === 'removes'))) throw new Error(`${o.name}: cannot belong to ORG_LEARNING, which only stops new work in an organization`)
     return { ...o, ...doc, ...(effect ? { effect } : {}) }
   })
 }

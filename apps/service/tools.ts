@@ -93,13 +93,14 @@ export function toolbox(ops: readonly Op[], origin: string) {
 
   return {
     full, short, list: (which: 'short' | 'full', auto: boolean): Tool[] => (auto ? looking : usual)[which], get: (name: string) => listed.get(name), helps: (name: string) => extra.some((t) => t.name === name),
-    find(args: Record<string, unknown>) {
+    /** `learning` is false while ORG_LEARNING is off: then nothing leads to what is new work of it altogether. */
+    find(args: Record<string, unknown>, learning = true) {
       check('find_tools', args)
-      const query = String(args['query'] ?? '').trim(), exact = listed.get(query)
-      if (exact) return { matches: [show(exact)] }
+      const query = String(args['query'] ?? '').trim(), open = (o: Op) => learning || o.orgLearning !== true, exact = listed.get(query), here = rest.filter((o) => open(o.op))
+      if (exact && open(exact)) return { matches: [show(exact)] }
       const asked = [...words(query)].map((w) => [w, weight(w)] as const), score = (o: typeof rest[number]) => asked.reduce((n, [w, x]) => n + x * ((o.verb.has(w) ? 2 : 0) + (o.heading.has(w) ? 3 : 0) + (o.use.has(w) ? 1 : 0) + (o.text.has(w) ? 1 : 0)), 0)
-      const best = rest.map((o) => [score(o), o.op] as const).filter(([n]) => n > 0).sort((a, b) => b[0] - a[0]).slice(0, BEST).map(([, op]) => op)
-      const others = rest.map((o) => o.op).filter((o) => !best.includes(o))
+      const best = here.map((o) => [score(o), o.op] as const).filter(([n]) => n > 0).sort((a, b) => b[0] - a[0]).slice(0, BEST).map(([, op]) => op)
+      const others = here.map((o) => o.op).filter((o) => !best.includes(o))
       return { matches: best.map(show), others: others.filter((o) => !elsewhere(o)).map((o) => ({ name: o.name, title: englishTitle(o) })), done_by_the_person: { where: itself, tools: others.filter(byPerson).map((o) => o.name) }, not_on_this_connection: { where: WHERE, tools: others.filter((o) => elsewhere(o) && !byPerson(o)).map((o) => o.name) } }
     },
     /** The operation and its arguments inside a call of run_read_tool or run_change_tool. */

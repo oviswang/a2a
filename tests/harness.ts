@@ -81,6 +81,7 @@ export class World {
       db, objects: this.objects, now: () => this.clock, appOrigin: 'https://a2a.test', connectorMasterKey: 'test-only-master-key',
       evalLimits: { maxCalls: 200, maxCostMinor: 100_000 }, disclosureFloor: 5,
       ttl: { contextHours: 8, confirmMinutes: 10, ticketMinutes: 5, exportHours: 24 },
+      ...(process.env['ORG_LEARNING'] === 'off' ? { orgLearning: 'off' as const } : {}),        // ORG_LEARNING=off in front of any test runs it with that switch off
       log: (event, fields = {}) => { this.logs.push(JSON.stringify({ event, ...fields })) },
     }
   }

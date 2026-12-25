@@ -30,7 +30,7 @@ async function bound(user: string, org: string) {
 }
 
 const PROD = { NODE_ENV: 'production', DATABASE_URL: 'postgresql://app@db/a2a', APP_ORIGIN: 'https://a2a.fun', OIDC_ISSUER: 'https://login.a2a.fun', OIDC_CLIENT_ID: 'a2a', OIDC_CLIENT_SECRET: 's'.repeat(40),
-  OBJECT_STORE: 'file:///data', CONNECTOR_MASTER_KEY: 'k'.repeat(40), COOKIE_KEYS: 'c'.repeat(40), OAUTH_JWKS: JSON.stringify(devJwks()), ORG_CREATION: 'open', TOOL_LIST: 'full' }
+  OBJECT_STORE: 'file:///data', CONNECTOR_MASTER_KEY: 'k'.repeat(40), COOKIE_KEYS: 'c'.repeat(40), OAUTH_JWKS: JSON.stringify(devJwks()), ORG_CREATION: 'open', TOOL_LIST: 'full', ORG_LEARNING: 'on' }
 
 test('configuration: production refuses anything unsafe, and names keys without values', () => {
   const ok = loadConfig(PROD)
@@ -40,7 +40,7 @@ test('configuration: production refuses anything unsafe, and names keys without 
     [{ DEV_LOGIN: '1' }, /DEV_LOGIN/], [{ APP_ORIGIN: 'http://a2a.fun' }, /APP_ORIGIN must use https/], [{ APP_ORIGIN: 'https://api.a2a.example' }, /placeholder/], [{ APP_ORIGIN: 'https://127.0.0.1' }, /local host/],
     [{ MCP_RESOURCE: 'https://api.a2a.example/mcp' }, /MCP_RESOURCE/], [{ OIDC_ISSUER: 'https://login.demo.invalid' }, /OIDC_ISSUER/], [{ OIDC_ISSUER: 'http://login.a2a.fun' }, /OIDC_ISSUER must use https/],
     [{ COOKIE_KEYS: 'short' }, /COOKIE_KEYS/], [{ CONNECTOR_MASTER_KEY: 'hunter2' }, /CONNECTOR_MASTER_KEY/], [{ OAUTH_JWKS: '{"keys":[{"kty":"RSA"}]}' }, /OAUTH_JWKS/], [{ OBJECT_STORE: 's3://x' }, /OBJECT_STORE/], [{ PORT: '-1' }, /PORT/],
-    ...['DATABASE_URL', 'APP_ORIGIN', 'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'OBJECT_STORE', 'CONNECTOR_MASTER_KEY', 'COOKIE_KEYS', 'OAUTH_JWKS', 'ORG_CREATION', 'TOOL_LIST'].map((k) => [{ [k]: undefined }, new RegExp(`${k} is required`)] as [Record<string, undefined>, RegExp]),
+    ...['DATABASE_URL', 'APP_ORIGIN', 'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'OBJECT_STORE', 'CONNECTOR_MASTER_KEY', 'COOKIE_KEYS', 'OAUTH_JWKS', 'ORG_CREATION', 'TOOL_LIST', 'ORG_LEARNING'].map((k) => [{ [k]: undefined }, new RegExp(`${k} is required`)] as [Record<string, undefined>, RegExp]),
   ]
   for (const [change, expected] of bad) assert.throws(() => loadConfig({ ...PROD, ...change }), (e: Error) => { assert.match(e.message, expected); assert.doesNotMatch(e.message, /hunter2|ssss|a2a\.example/); return true })
   assert.throws(() => loadConfig({ DATABASE_URL: 'x', DEV_LOGIN: '1', APP_ORIGIN: 'https://a2a.fun' }), /loopback/)       // even when NODE_ENV was forgotten
@@ -54,9 +54,11 @@ test('configuration: time limits and who may create organizations are set by the
   assert.deepEqual([set.ttl.confirmMinutes, set.ttl.ticketMinutes, set.orgCreation, set.maxOrgsPerPerson], [60, 1, ['boss@corp.test', 'a2a.fun'], 1])
   assert.deepEqual(env({ ORG_CREATION: 'closed' }).orgCreation, []); assert.deepEqual([[...env({}).lookupOffFor!], [...env({ LOOKUP_OFF_FOR: 'Codex, cursor' }).lookupOffFor!]], [[], ['codex', 'cursor']])
   assert.deepEqual([env({}).storageLimit, env({ ORG_STORAGE_MB: '0' }).storageLimit, env({ ORG_STORAGE_MB: '7' }).storageLimit], [100 << 20, 0, 7 << 20], 'a public service limits what one organization stores unless told otherwise')
-  for (const [k, ...values] of [['CONFIRM_TTL_MINUTES', '0', '61', 'x'], ['DOWNLOAD_TTL_MINUTES', '0', '16'], ['MAX_ORGS_PER_PERSON', '0', '-1'], ['ORG_CREATION', 'opne', 'a@b.test,', 'open,a2a.fun', 'closed, a@b.test'], ['LOOKUP_OFF_FOR', 'codx', 'codex,', 'all'], ['TOOL_LIST', 'ful', 'short,full', 'SHORT']] as const) for (const v of values) assert.throws(() => env({ [k]: v }), new RegExp(`- ${k} must be`), `${k}=${v}`)
+  for (const [k, ...values] of [['CONFIRM_TTL_MINUTES', '0', '61', 'x'], ['DOWNLOAD_TTL_MINUTES', '0', '16'], ['MAX_ORGS_PER_PERSON', '0', '-1'], ['ORG_CREATION', 'opne', 'a@b.test,', 'open,a2a.fun', 'closed, a@b.test'], ['LOOKUP_OFF_FOR', 'codx', 'codex,', 'all'], ['TOOL_LIST', 'ful', 'short,full', 'SHORT'], ['ORG_LEARNING', 'maybe', 'OFF', 'true', 'on,off']] as const) for (const v of values) assert.throws(() => env({ [k]: v }), new RegExp(`- ${k} must be`), `${k}=${v}`)
   assert.deepEqual([env({}).toolList, env({ TOOL_LIST: 'short' }).toolList, loadConfig({ DATABASE_URL: 'x', DEV_LOGIN: '1' }).toolList], ['full', 'short', 'short'])
-  assert.match(await readFile('render.yaml', 'utf8'), /\{ key: TOOL_LIST, value: (short|full) \}/, 'or the next deployment does not start')
+  for (const TOOL_LIST of ['short', 'full']) for (const ORG_LEARNING of ['on', 'off']) { const both = env({ TOOL_LIST, ORG_LEARNING }); assert.deepEqual([both.toolList, both.orgLearning], [TOOL_LIST, ORG_LEARNING]) }
+  assert.equal(loadConfig({ DATABASE_URL: 'x', DEV_LOGIN: '1' }).orgLearning, 'on')
+  for (const required of [/\{ key: TOOL_LIST, value: (short|full) \}/, /\{ key: ORG_LEARNING, value: "(on|off)" \}/]) assert.match(await readFile('render.yaml', 'utf8'), required, 'or the next deployment does not start')
   assert.equal(loadConfig({ DATABASE_URL: 'x', DEV_LOGIN: '1' }).orgCreation, 'open')                  // only on a developer's own machine
 })
 

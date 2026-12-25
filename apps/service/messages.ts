@@ -133,6 +133,8 @@ export const MESSAGES: Record<string, string> = {
   '你已经看过别人的意见，所以这次检查只作参考，不算独立检查。': 'The person has read what others said, so this check counts for reference only and not as an independent one.',
   // W6
   // W7
+  // L1
+  '这项功能目前关闭，这次没有执行。': 'This is switched off at the moment. This call did nothing.',
   // L2
   // L3
   // L4

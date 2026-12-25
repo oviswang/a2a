@@ -3,7 +3,7 @@ import addFormats from 'ajv-formats'
 import type { Ctx, Env, Op, OrgScope, Permission, Principal, Result } from './types.ts'
 import type { Tx } from './db.ts'
 import { AppError, fail, fromDatabase } from './errors.ts'
-import { goesOn, paused, refuseWhenStopped } from './stop.ts'
+import { goesOn, paused, refuseNewLearning, refuseWhenStopped } from './stop.ts'
 import { storedBytes } from './usage.ts'
 import { digestOf, doUrl, forThePerson, newId, sha256, UNTRUSTED, type Json } from './util.ts'
 
@@ -33,11 +33,13 @@ function notByAgent(env: Env, op: Op, input: unknown): never {
 }
 /**
  * What has to hold in an organization before an operation runs there, for a call by an agent and for the person's own page alike. The caller
- * has proved the membership and read the two pauses. `input` is not checked yet.
+ * has proved the membership and read the two pauses. `input` is not checked yet, and undefined where
+ * what was approved before is to run, whatever comes along with the call.
  */
 export async function admit(env: Env, tx: Tx, op: Op, org: Pick<OrgScope, 'id' | 'permissions' | 'trusted'>, shut: { access_paused: boolean; writes_paused: boolean }, input?: unknown): Promise<void> {
   if (shut.access_paused && !org.permissions.has('owner')) fail('UNAVAILABLE', OWNERS_ONLY)
   if (!(op.allow ?? ['member']).some((x) => org.permissions.has(x))) fail('FORBIDDEN', '你在当前组织没有执行此操作的权限。')
+  refuseNewLearning(env, op, input)
   if (op.sensitive && !org.trusted) notByAgent(env, op, input)
   if (op.write && shut.writes_paused && !op.allowWhenPaused) throw paused()
   if (op.write && !op.allowWhenPaused && env.storageLimit && await storedBytes(tx, org.id) >= env.storageLimit)
@@ -156,9 +158,9 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
   input = structuredClone(input)                             // previews add what they showed; the caller's object stays as it was
   try {
     const data = await env.db.tx({ user: principal.userId }, async (tx) => {
-      const ctx = await authorize(env, tx, principal, op, input, requestId, seen)
-      if (!goesOn(op)) await refuseWhenStopped(tx)
       const intentId = op.confirm ? opts.intentId : undefined
+      const ctx = await authorize(env, tx, principal, op, intentId === undefined ? input : undefined, requestId, seen)
+      if (!goesOn(op)) await refuseWhenStopped(tx)
       if (intentId === undefined) {
         const problems = validate(op.input, input)
         if (problems.length) fail('INVALID', '输入格式不正确。', { problems })
@@ -197,6 +199,7 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
         out = await openConfirmation(ctx, op.name, input, ask.preview, ask.ttlMinutes)
       } else {
         const args = intentId === undefined ? input : (await consumeConfirmation(ctx, op.name, intentId)).payload
+        refuseNewLearning(env, op, args)
         ctx.confirmed = intentId !== undefined
         out = await op.handler(ctx, args)
         await ctx.audit(op.name, null)
