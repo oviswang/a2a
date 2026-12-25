@@ -27,5 +27,8 @@ test('a closed terminal ends the load test and everything it started', async (t)
   const started = () => { try { return Number(readFileSync(join(mine('/tmp')[0]!, 'pg/postmaster.pid'), 'utf8').split('\n')[0]) } catch { return 0 } }
   for (const end = Date.now() + 30_000; started() <= 0;) { assert(Date.now() < end && s.exitCode === null, 'it did not start'); await new Promise((r) => setTimeout(r, 20)) }
   const server = started(); assert(process.kill(server, 0)); s.kill('SIGHUP')
-  assert.equal(await ended, 130); assert.deepEqual(['/tmp', '/sys/fs/cgroup/cpu', '/sys/fs/cgroup/memory'].flatMap(mine), []); assert.throws(() => process.kill(server, 0), /ESRCH/)
+  assert.equal(await ended, 130); assert.deepEqual(['/tmp', '/sys/fs/cgroup/cpu', '/sys/fs/cgroup/memory'].flatMap(mine), []);
+  // Ended, it stays in the list until its parent has looked.
+  const there = () => { try { return process.kill(server, 0) } catch { return false } }
+  for (const end = Date.now() + 5000; there();) { assert(Date.now() < end, 'its database still runs'); await new Promise((r) => setTimeout(r, 20)) }
 })
