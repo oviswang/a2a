@@ -74,8 +74,8 @@ export async function startTestService(world: { env: Env }, options: Partial<Ser
   const browsers = new Map<string, Browser>()
   /** One browser per person, kept for the life of the service. */
   const browser = (user: string) => { let b = browsers.get(user); if (!b) browsers.set(user, b = new Browser(origin)); return b }
-  const token = async (params: Record<string, string>) => {
-    const res = await fetch(`${origin}/oauth/token`, { method: 'POST', body: new URLSearchParams(params) })
+  const token = async (params: Record<string, string>, headers: Record<string, string> = {}) => {
+    const res = await fetch(`${origin}/oauth/token`, { method: 'POST', headers, body: new URLSearchParams(params) })
     return { status: res.status, body: await res.json() as Record<string, any> }
   }
 

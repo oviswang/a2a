@@ -113,12 +113,67 @@ test('limits: per connection, per organization and per address, with Retry-After
   assert.equal((await fetch(`${strangers.origin}/oauth/jwks`)).status, 200); assert.equal((await fetch(`${strangers.origin}/oauth/jwks`)).status, 429)
 })
 
-test('registration accepts public clients with safe callback addresses only', async () => {
+test('registration accepts clients with safe callback addresses only', async () => {
   const register = (redirect_uris: unknown, extra = {}) => fetch(`${s.origin}/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: 'X', redirect_uris, ...extra }) })
   for (const uris of [['http://evil.test/cb'], ['javascript:alert(1)'], [], undefined, ['not a url'], ['https://ok.test/cb', 'http://evil.test/cb'], ['https://ok.test/cb#f']]) assert.equal((await register(uris)).status, 400, JSON.stringify(uris))
-  const made = await (await register(['https://client.test/cb'], { token_endpoint_auth_method: 'client_secret_post', grant_types: ['authorization_code', 'implicit'], jwks_uri: 'http://169.254.169.254/' })).json() as Record<string, unknown>
+  const made = await (await register(['https://client.test/cb'], { client_secret: 'chosen-by-the-client', grant_types: ['authorization_code', 'implicit'], jwks_uri: 'http://169.254.169.254/' })).json() as Record<string, unknown>
   assert.deepEqual([made['token_endpoint_auth_method'], made['client_secret'], made['jwks_uri'], made['grant_types']], ['none', undefined, undefined, ['authorization_code', 'refresh_token']])
   assert.equal((await register(['cursor://anysphere.cursor/callback', 'http://localhost:1/cb'])).status, 201)
+  assert.equal((await register(['http://evil.test/cb'], { token_endpoint_auth_method: 'client_secret_post' })).status, 400)
+
+  // A secret only for a client that asks for one, and always ours. What we cannot check is refused by name, not weakened.
+  for (const method of [undefined, null, '', 'none']) assert.equal((await (await register(['https://client.test/cb'], { token_endpoint_auth_method: method })).json() as any).token_endpoint_auth_method, 'none')
+  for (const method of ['client_secret_basic', 'client_secret_post']) {
+    const c = await (await register(['https://client.test/cb'], { token_endpoint_auth_method: method, client_secret: 'chosen-by-the-client', client_secret_expires_at: 1 })).json() as any
+    assert.deepEqual([c.token_endpoint_auth_method, c.client_secret_expires_at, c.client_secret.length], [method, 0, 86])
+  }
+  for (const method of ['private_key_jwt', 'client_secret_jwt', 'tls_client_auth', 'NONE', 1, ['none']]) {
+    const r = await register(['https://client.test/cb'], { token_endpoint_auth_method: method }), b = await r.json() as any
+    assert.deepEqual([r.status, b.error], [400, 'invalid_client_metadata'], String(method)); assert.match(b.error_description, /^token_endpoint_auth_method must be one of none, /)
+  }
+})
+
+test('a client with a secret must present it everywhere and still needs PKCE; a public client cannot use one', async () => {
+  const redirect_uri = 'https://client.test/cb', verifier = newSecret(), code_challenge = Buffer.from(sha256(verifier), 'hex').toString('base64url')
+  const register = async (method: string) => await (await fetch(`${s.origin}/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: 'Hosted', redirect_uris: [redirect_uri], token_endpoint_auth_method: method }) })).json() as { client_id: string; client_secret: string }
+  const url = (client_id: string, more: Record<string, string> = {}) => `${s.origin}/oauth/authorize?${new URLSearchParams({ client_id, redirect_uri, response_type: 'code', scope: 'a2a', code_challenge, code_challenge_method: 'S256', ...more })}`
+  const code = async (id: string) => (await s.consent(url(id), 'lin', 'org:studio')).searchParams.get('code')!
+  const basic = (id: string, secret: string) => ({ authorization: `Basic ${Buffer.from(`${id}:${secret}`).toString('base64')}` })
+  const { client_id, client_secret } = await register('client_secret_basic'), other = await register('client_secret_post'), open = await register('none')
+  assert.equal(open.client_secret, undefined)
+
+  const refused = async (params: Record<string, string>, headers = {}) => { const r = await s.token(params, headers); assert.deepEqual([r.status, r.body['error']], [401, 'invalid_client'], JSON.stringify(r.body)) }
+  const wrong = async (params: Record<string, string>) => {
+    await refused({ ...params, client_id }); await refused({ ...params, client_id, client_secret: '' }); await refused({ ...params, client_id, client_secret: other.client_secret })
+    await refused(params, basic(client_id, 'x')); await refused(params, basic(client_id, sha256(client_secret)))
+  }
+  const exchange = { grant_type: 'authorization_code', code: await code(client_id), redirect_uri }
+  await wrong({ ...exchange, code_verifier: verifier })
+  for (const more of [{}, { code_verifier: newSecret() }] as Record<string, string>[]) assert.equal((await s.token({ ...exchange, ...more }, basic(client_id, client_secret))).body['error'], 'invalid_grant')
+  const first = await s.token({ ...exchange, code_verifier: verifier }, basic(client_id, client_secret)); assert.equal(first.status, 200)
+
+  const refresh = { grant_type: 'refresh_token', refresh_token: first.body['refresh_token'] }
+  await wrong(refresh)
+  assert.equal((await s.token(refresh, basic(other.client_id, other.client_secret))).body['error'], 'invalid_grant')      // somebody else's token
+  const next = await s.token(refresh, basic(client_id, client_secret)); assert.equal(next.status, 200)
+  assert.equal((await s.token({ grant_type: 'client_credentials' }, basic(client_id, client_secret))).status, 400)        // a secret never stands in for a person
+
+  const revoke = (params: Record<string, string>, headers = {}) => fetch(`${s.origin}/oauth/revoke`, { method: 'POST', headers, body: new URLSearchParams({ token: next.body['refresh_token'], ...params }) }).then((r) => r.status)
+  assert.deepEqual([await revoke({ client_id }), await revoke({}, basic(client_id, 'x'))], [401, 401])
+  assert.equal((await s.http(next.body['access_token'], 'whoami')).status, 200)
+  assert.equal(await revoke({}, basic(client_id, client_secret)), 200)
+  assert.equal((await s.http(next.body['access_token'], 'whoami')).status, 401)
+
+  const given = { grant_type: 'authorization_code', code: await code(open.client_id), redirect_uri, code_verifier: verifier }
+  await refused({ ...given, client_id: open.client_id, client_secret }); await refused(given, basic(open.client_id, client_secret))
+  assert.equal((await s.token({ ...given, client_id: open.client_id })).status, 200)
+
+  // Neither PKCE nor the session rule depends on how the client proves itself, and no page shows the secret.
+  const b = s.browser('lin'), back = new URL((await b.open(url(client_id, { code_challenge: '' }))).url)
+  assert.equal(back.searchParams.get('error'), 'invalid_request')
+  const page = await b.open(url(client_id, { scope: 'a2a a2a:session' }))
+  assert.match(page.text, /client\.test/); assert.doesNotMatch(page.text, /value="session"/)
+  for (const secret of [client_secret, sha256(client_secret)]) assert.ok(!page.text.includes(secret))
 })
 
 test('business events: the key is shown once to an owner, signed bytes are accepted, everything else is refused', async () => {

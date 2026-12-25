@@ -25,4 +25,7 @@ export function parseRef(ref: string): { id: string; revision: number } | null {
   const m = /^([a-z0-9][a-z0-9._-]{0,79})@([1-9]\d{0,8})$/.exec(ref)
   return m ? { id: m[1]!, revision: Number(m[2]) } : null
 }
+const CLOCK = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', dateStyle: 'short', timeStyle: 'short' })
+/** A moment inside a sentence for people. A day without a time, and anything that is no date, stays as written. */
+export const beijing = (at: string | Date): string => { const d = new Date(at); return Number.isNaN(+d) || /^\d{4}-\d\d-\d\d$/.test(String(at)) ? String(at) : `${CLOCK.format(d)}（北京时间）` }
 export const formatRef = (id: string, revision: number): string => `${id}@${revision}`

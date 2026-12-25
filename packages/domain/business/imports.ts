@@ -51,7 +51,7 @@ function readRows(format: 'csv' | 'json', content: string): { rows: Record<strin
   const [head, ...body] = table as [string[], ...string[][]]
   if (new Set(head).size !== head.length) return { rule: 'repeated_column' }
   if (body.some((r) => r.length !== head.length)) return { rule: 'uneven_rows' }
-  return { rows: body.map((r) => Object.fromEntries(head.map((k, i): [string, unknown] => [k, INTEGER_FIELDS.includes(k) && /^\d{1,10}$/.test(r[i]!) ? Number(r[i]) : r[i]!]).filter(([, v]) => v !== ''))) }
+  return { rows: body.map((r) => Object.fromEntries(head.map((k, i): [string, unknown] => [k, INTEGER_FIELDS.includes(k) && /^\d{1,13}$/.test(r[i]!) ? Number(r[i]) : r[i]!]).filter(([, v]) => v !== ''))) }
 }
 
 export async function previewImport(tx: Tx, connector: Row, format: 'csv' | 'json', content: string): Promise<Preview> {
@@ -59,7 +59,7 @@ export async function previewImport(tx: Tx, connector: Row, format: 'csv' | 'jso
   const rows = 'rows' in read ? read.rows : []
   if ('rule' in read) errors.push({ row: 0, field: '/', rule: read.rule })
   else if (rows.length > MAX_ROWS) errors.push({ row: 0, field: '/', rule: 'too_many_rows' })
-  let duplicate = 0, unmapped = 0
+  let duplicate = 0, unmapped = 0, currency: unknown
   if (!errors.length) {
     const known = new Map((await tx.rows(`SELECT event_id, digest, state='received' AND NOT imported AS waiting FROM receipt_events WHERE org_id=app_org() AND connector_id=$1 AND event_id=ANY($2)`,
       [connector['connector_id'], rows.map((r) => String(r['event_id']))])).map((r) => [r['event_id'], r]))
@@ -69,6 +69,8 @@ export async function previewImport(tx: Tx, connector: Row, format: 'csv' | 'jso
       if (cells.length) { errors.push(...cells); continue }
       const { event, problems } = checkEvent(connector, raw)
       if (!event) { if (problems[0]?.rule === 'unmapped_project') unmapped++; else errors.push(...problems.map(at)); continue }
+      // One file, one currency: amounts that cannot be added up stop the whole import.
+      if (event.payload['currency'] !== undefined && event.payload['currency'] !== (currency ??= event.payload['currency'])) { errors.push(at({ field: 'currency', rule: 'currency_conflict' })); continue }
       const id = String(event.payload['event_id']), held = known.get(id), prior = events.get(id)?.digest ?? held?.['digest']
       // Received but not archived yet: importing it is how a person archives it by hand.
       if (prior === undefined || held?.['waiting'] && prior === event.digest && !events.has(id)) events.set(id, event)

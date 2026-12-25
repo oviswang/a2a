@@ -20,7 +20,9 @@ trusted pages (login, consent, confirm) ── browser session ── core/trust
    local adapter holds (`session` mode) or from the org picked on the consent page (`single_org`
    mode, `ctx.org.trusted === false`: no restricted content, no sensitive writes). Only a client whose
    every callback is loopback http may ask for `session` mode. That keeps hosted clients out; it does not
-   stop a malicious program on the person's own machine from posing as the Companion.
+   stop a malicious program on the person's own machine from posing as the Companion. Clients register themselves
+   and are public unless they ask for a secret (`client_secret_basic`, `client_secret_post`). PKCE is required either
+   way, a secret brings no extra rights, and the database keeps only its hash.
 3. **Row level security is the second check.** The runtime role is `a2a_app`. Still filter in SQL;
    filter by permission before ranking, counting or paging.
 4. **`packages/domain/access.ts` answers "may they use this version now".** Do not re-implement it, do
@@ -49,6 +51,31 @@ trusted pages (login, consent, confirm) ── browser session ── core/trust
 12. **Every operation says what it returns.** `packages/domain/schemas/<area>.ts` holds its output schema and one
     synthetic example; the registry refuses to load without them, and `Session.raw` in the tests fails on an answer
     or a field that is not described. Only content that people write themselves may be left open, with a description.
+13. **Nothing is pushed to people.** What waits for a person is told once, as a few counts and references (`attention`,
+    `packages/domain/attention.ts`), in the answer that opens an organization, and only when there is something to say.
+
+## What counts, and what only stays on record
+
+- A review counts through `capabilities/state.ts` alone. A sample marked as leaked (`leaked_samples`) voids every pass
+  on it but no veto. An asset or a recommendation past its `revalidate_at` needs a new review.
+- Reports of problems are never changed. `split_issue` appends to `learning_event_moves`; whatever counts or groups
+  reports reads the view `learning_events_now`, not `learning_events`.
+- Whether a human check of a workflow was done comes from `workflow_checkpoints`, never from what a caller claims.
+- A version with scope `callable` is found by everyone, with inputs and outputs only. `asset_access` keeps its steps
+  with those who maintain, wrote or review it.
+- Whoever still has to judge a version is not told its author or the other opinions (`authorHidden` in `access.ts`).
+  That includes the submitter of the proposal and, where it would name the same person, the maintainer (`maintainerOf`).
+- Whether work with a version has to stop is `stopped()` in `capabilities/state.ts`, and whether one asset may be offered
+  for new work is `assets/caution.ts`. Every tool that offers, registers or hands out a version asks there. A failed review, a
+  veto or an open critical issue stops everything. Disputed reviews, and a stopped newer version, only keep new work away.
+- A new version of an asset is approved only after every approved failure known of its earlier versions was run again and
+  passed, whichever way it was made (`CONCERNS` and `regressionRefs` in `capabilities/state.ts`).
+- Going back to an earlier approved version is a person's decision, appended to `restorations`. It names the stopped newer
+  versions it was made about and says nothing about later ones.
+- Steps of a workflow with `reveal_after` are masked for ordinary members (`bodyFor` in `assets/common.ts`) until the
+  check is recorded for their use. Show no other member a workflow's `ordered_steps` without it.
+
+Migration numbers may have gaps. An existing migration is never edited: its digest is checked before every run.
 
 ## Database logins
 

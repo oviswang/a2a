@@ -28,3 +28,14 @@ export function estimate(xs: readonly number[]): Estimate {
   const half = (T95[n - 2] ?? 2.042) * Math.sqrt(xs.reduce((a, x) => a + (x - m) ** 2, 0) / (n - 1) / n)
   return { n, mean: m, low: m - half, high: m + half }
 }
+
+export interface Interval { units: number; low: number; high: number }
+/**
+ * 95% Wilson interval for a share. `units` counts independent works, which may be fewer than the
+ * tasks behind the share: a work done twice says no more than one. Null when there is no share.
+ */
+export function shareInterval(rate: number | null, units: number): Interval | null {
+  if (rate === null || units < 1) return null
+  const z2 = 1.96 ** 2, mid = rate + z2 / (2 * units), half = 1.96 * Math.sqrt(rate * (1 - rate) / units + z2 / (4 * units ** 2)), all = 1 + z2 / units
+  return { units, low: Math.max(0, (mid - half) / all), high: Math.min(1, (mid + half) / all) }
+}

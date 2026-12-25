@@ -7,12 +7,14 @@ import { methodString } from './refs.ts'
 /** Every registered opportunity with its single result, if any, and what the business system finally said. */
 export async function opportunityRows(tx: Tx, now: Date, filter: { experiment?: string | undefined; withUseOnly?: boolean } = {}): Promise<Row[]> {
   return tx.rows(`WITH ${deliveryStates('$1')}
-    SELECT o.*, e.synthetic, r.outcome, r.author_help, r.on_time, r.reviewer_id, r.method_used, r.use_id, r.hard_failure, r.minutes, r.review_minutes, r.maintenance_minutes, r.cost_minor, r.currency, r.recorded_at,
-      u.ref_type, u.ref_id, u.ref_rev, u.trial, u.project, u.delivery_id, u.delivery_revision,
-      l.use_id IS NOT NULL AS linked, CASE WHEN l.use_id IS NOT NULL THEN s.status END AS receipt, s.accepted_at
+    SELECT o.*, e.synthetic, r.outcome, r.author_help, r.on_time, r.reviewer_id, r.method_used, r.use_id, r.hard_failure, r.minutes, r.review_minutes, r.maintenance_minutes, r.rework_minutes, r.confirmation_minutes, r.evaluation_minutes, r.issue_types_seen, r.completed_at, r.blind, r.cost_minor, r.currency, r.recorded_at,
+      u.ref_type, u.ref_id, u.ref_rev, u.trial, u.env_id AS used_env, u.project, u.delivery_id, u.delivery_revision,
+      l.use_id IS NOT NULL AS linked, CASE WHEN l.use_id IS NOT NULL THEN s.status END AS receipt, s.accepted_at, coalesce(av.verified_at, cv.verified_at) AS approved_at
     FROM opportunities o JOIN experiments e USING (org_id,experiment_id)
     LEFT JOIN opportunity_results r USING (org_id,experiment_id,opportunity_id)
     LEFT JOIN uses u ON u.org_id=o.org_id AND u.use_id=r.use_id
+    LEFT JOIN asset_versions av ON av.org_id=o.org_id AND u.ref_type='asset' AND av.asset_id=u.ref_id AND av.revision=u.ref_rev
+    LEFT JOIN capability_versions cv ON cv.org_id=o.org_id AND u.ref_type='capability' AND cv.capability_id=u.ref_id AND cv.revision=u.ref_rev
     LEFT JOIN LATERAL (SELECT use_id FROM use_delivery_links x WHERE x.org_id=o.org_id AND x.use_id=r.use_id LIMIT 1) l ON true
     LEFT JOIN state s ON s.project=u.project AND s.delivery_id=u.delivery_id AND s.revision=u.delivery_revision
     WHERE o.org_id=app_org() AND ($2::text IS NULL OR o.experiment_id=$2) AND (NOT $3 OR r.use_id IS NOT NULL)
@@ -23,12 +25,14 @@ export const selfUse = (r: Row): boolean => r['author_id'] !== null && r['author
 /** Done alone, in time, checked by a third person, and not later taken back by the business system. */
 export const delivered = (r: Row): boolean => r['outcome'] === 'passed' && !r['author_help'] && r['on_time'] && !r['hard_failure'] && !selfUse(r)
   && r['reviewer_id'] !== null && r['reviewer_id'] !== r['user_id'] && r['reviewer_id'] !== r['author_id'] && (!r['linked'] || r['receipt'] === 'accepted')
-/** The same, with exactly the version fixed in advance. Trying out an unapproved version is not reuse. */
-export const reused = (r: Row): boolean => delivered(r) && !r['trial'] && r['method_ref'] !== null && r['method_used'] === r['method_ref']
+/** A trial of a version that is still not approved. Approval settles it, because it is that same unchangeable version. */
+export const waiting = (r: Row): boolean => r['trial'] && r['approved_at'] === null
+/** The same, with exactly the version fixed in advance. Trying out a version is not reuse until it has been approved. */
+export const reused = (r: Row): boolean => delivered(r) && !waiting(r) && r['method_ref'] !== null && r['method_used'] === r['method_ref']
 /** The strictest reading: also a reported use linked to a receipt that is accepted now. */
 export const proven = (r: Row): boolean => reused(r) && r['linked'] && r['receipt'] === 'accepted'
 /** When the last piece of that proof arrived. */
-export const provenAt = (r: Row): Date => new Date(Math.max(r['recorded_at'].getTime(), r['accepted_at'].getTime()))
+export const provenAt = (r: Row): Date => new Date(Math.max(r['recorded_at'].getTime(), r['accepted_at'].getTime(), r['trial'] ? r['approved_at'].getTime() : 0))
 
 const month = (d: Date): string => d.toISOString().slice(0, 7)
 export const monthStart = (m: string): Date => new Date(`${m}-01T00:00:00Z`)
@@ -83,6 +87,9 @@ export function separable(shown: Pick<Tally, 'deliveries'>[], floor: number): bo
 export async function publish(tx: Tx, env: Env, org: string, m: string, now: Date): Promise<void> {
   if (!isClosed(m, now)) throw Object.assign(new Error('month not over'), { code: 'TOO_EARLY' })
   await tx.lock(`publish:${org}`)
+  // Approval of a version tried out this month may come in a later one, so that month has to be counted too.
+  const next = nextMonth(m)
+  if ((await opportunityRows(tx, now, { withUseOnly: true })).some((r) => delivered(r) && (waiting(r) || r['trial'] && r['approved_at'] >= monthStart(next)))) await queue(tx, org, 'contributions.publish', next, { month: next }, monthStart(nextMonth(next)))
   if (await tx.one('SELECT 1 FROM contribution_snapshots WHERE org_id=app_org() AND window_start=$1 LIMIT 1', [`${m}-01`])) return
   const active = (await tx.rows(`SELECT user_id FROM memberships WHERE org_id=app_org() AND status='active'`)).map((r) => r['user_id'])
   const floor = Math.max(2, env.disclosureFloor), shown = new Map<string, Tally[]>()

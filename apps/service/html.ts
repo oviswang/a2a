@@ -1,4 +1,5 @@
 /** Minimal server-side HTML. Every interpolated value is escaped unless it is already Html. */
+import { AUDIENCES } from '#contracts/kinds.ts'
 import { heading, OURS, say, sayAbout, sayEnvironment, type Lang } from './words.ts'
 
 export class Html { readonly text: string; constructor(text: string) { this.text = text } }
@@ -27,14 +28,15 @@ export const LABELS: Record<string, string> = {
   expires_at: '到期时间', name: '名称', org_name: '组织名称', org: '组织', email: '邮箱', target_email: '收件人邮箱', target_user: '收件人', permissions: '权限', alias: '名称', reason: '理由',
   action: '操作', digest: '内容摘要', inputs: '输入', steps: '步骤', outputs: '输出', expected_revision: '原指针版本', target: '目标', environment: '适用环境', source: '来源',
   project: '项目', fields: '字段', counts: '数量', total: '总数', included: '包含', excluded: '排除', errors: '错误', warnings: '注意', budget: '预算', currency: '币种', status: '状态', effect: '影响', note: '说明',
-  target_org: '提交到', base_ref: '基线版本', before: '原来', after: '改为', field: '字段', rule: '规则', label: '名称', readers: '指定读者', reviewer: '指定审核人', visible_during_review: '审核期间可见', source_ref: '来源', not_ready: '还缺少', flags: '提醒',
-  duplicate_of: '内容相同的版本', similar: '相似内容', contradicts: '与之矛盾的版本', change: '修改依据', counterexample: '反例', input: '输入', expected: '预期', observed: '实际', expected_change: '预期变化', regression_refs: '回归样本', rollback_ref: '回退到', ref: '版本', overlap: '相似程度',
-  versions: '版本数', by_kind: '按类型', capabilities: '能力', feedback: '反馈', reviews: '评审', batches: '批次', withheld_batches: '未包含的批次', evidence_status: '业务数据', content_problems: '内容问题', available_hours: '保留小时数', exclude: '不包含', kinds: '类型',
+  target_org: '提交到', base_ref: '基线版本', before: '原来', after: '改为', field: '字段', rule: '规则', label: '名称', readers: '指定读者', reviewer: '指定审核人', visible_during_review: '审核期间可见', source_ref: '所依据的版本', not_ready: '还缺少', flags: '提醒',
+  duplicate_of: '内容相同的版本', similar: '相似内容', contradicts: '与之矛盾的版本', change: '修改依据', counterexample: '反例', input: '输入', expected: '预期', observed: '实际', expected_change: '预期变化', regression_refs: '回归样本', rollback_ref: '回退到', rollback_when: '回退条件', open_issues: '基线版本还没有关闭的问题', issue_id: '问题编号', issue_type: '问题类型', occurrences: '出现次数', earlier_rejections: '同一基线版本以前被退回的修改', reason_code: '退回原因', date: '日期', same_content: '与这次内容相同', ref: '版本', overlap: '相似程度',
+  versions: '版本数', by_kind: '按类型', capabilities: '能力', deliveries: '交付形式', feedback: '反馈', reviews: '评审', checkpoints: '人工检查记录', batches: '批次', withheld_batches: '未包含的批次', evidence_status: '业务数据', content_problems: '内容问题', available_hours: '保留小时数', exclude: '不包含', kinds: '类型',
   projects: '项目对应', retention_days: '保留天数', not_included: '不会接收', member: '成员', actions: '允许的操作', statement: '陈述', source_digest: '来源摘要', sequence: '顺序', human_gate: '人工确认点', recovery: '恢复方法', rubric: '标准', pass_example: '合格示例', fail_example: '不合格示例', context: '背景', method_ref: '方法版本', repro: '复现方法', choice: '选择', alternative: '其他选项', revisit: '复审条件', batch: '批次', metric: '指标', resource_ref: '资源', allowed_use: '允许用途', problem_ref: '问题', verification: '验证方法', reasons: '理由', ordered_steps: '步骤', required_checks: '必需检查', limits: '局限', severity: '严重程度', owner: '负责人',
   provider: '模型提供方', model: '模型', model_revision: '模型修订', client: '客户端', client_version: '客户端版本', tools_digest: '工具摘要', config_digest: '配置摘要', evidence: '依据',
   template_rev: '模板版本', capability_ref: '所属能力', input_schema: '输入格式', output_schema: '输出格式', resume_point: '从哪一步恢复', id: '编号', confirm: '需要确认的内容', by: '由谁确认', rubric_rev: '标准版本', pass_ref: '合格示例版本', fail_ref: '不合格示例版本',
   environment_ref: '环境', result_ref: '结果', reproducer_ref: '复现材料', regression_ref: '回归样本', options: '备选方案', assumptions: '前提', review_trigger: '何时复审', at: '时间', when: '条件', batch_ref: '批次', definition_rev: '口径版本', window: '统计时段', from: '开始', to: '结束', unit: '单位',
   accepted_count: '合格数', total_count: '总数', rights_ref: '许可依据', allowed_uses: '允许用途', custodian: '保管人', issue_ref: '问题', baseline_ref: '基线版本', proposal_ref: '提案', evidence_refs: '依据', claim: '结论', method: '方式', evidence_ref: '依据',
+  goal: '要达成的目标', exceptions: '例外情况', resume_at: '之后回到哪一步', reveal_after: '确认哪一步后才能看', open_questions: '尚未解决的问题', rationale: '选择的理由', rejected: '没有选的方案', option: '方案', why: '没选的原因', hints: '建议',
   否决项未过: '有必须通过的用例没过', 保留样本: '样本没有参与制作',
 }
 const KIND_WORDS: Record<string, string> = { knowledge: '知识', skill: '技能', workflow: '流程', judgment: '判断标准', success: '成功案例', failure: '失败样本', decision: '决定', outcome: '结果', resource: '资源', learning: '改进提案' }
@@ -46,25 +48,34 @@ export const LEFT_OUT: Record<string, string> = {
 }
 const LANGUAGES: Record<string, string> = { zh: '中文', en: '英文', ja: '日文', ko: '韩文' }
 const PURPOSES: Record<string, string> = { internal_production: '内部制作', internal_review: '内部复核' }
-const WHO: Record<string, string> = { org: '组织内全体成员', restricted: '仅限获准的人' }
 /** Codes that are translated, by the field they appear in. The same word elsewhere may be somebody's own text. */
 export const WORDS: Record<string, Record<string, string>> = {
-  kind: KIND_WORDS, kinds: KIND_WORDS, audience: WHO, readers: WHO, permissions: { member: '成员', maintainer: '维护人', owner: '所有者' }, purpose: { share: '共享', change: '修改' },
+  kind: KIND_WORDS, kinds: KIND_WORDS, audience: AUDIENCES, readers: AUDIENCES, permissions: { member: '成员', maintainer: '维护人', owner: '所有者' }, purpose: { share: '共享', change: '修改' },
   flags: { incomplete: '内容不完整，审核前需要补齐', origin_unknown: '无法核实内容来自哪个组织', unverified: '含有未核实的依据' }, overlap: { high: '高', some: '部分' },
+  hints: { goal_missing: '没有写要达成的目标，可以补上', basis_missing: '没有写明依据哪一份固定版本的规格。规格改版时，系统不会提醒复核这项内容', tool_grant: '正文开头要求使用某些工具。这里只当作文字，不会给任何人或智能体增加权限' },
   actions: { read: '查看', download: '下载', review: '评审' }, severity: { normal: '一般', critical: '严重' }, evidence_status: { complete: '完整', partial: '部分可以计算', unavailable: '没有可以计算的数据' },
-  fields: { event_id: '事件编号', project: '项目', delivery_id: '交付编号', revision: '交付版本', source_revision: '来源修订号', status: '验收状态', review_ref: '评审编号', rubric_rev: '标准版本', occurred_at: '发生时间', rework_minutes: '返工分钟数' },
+  fields: { event_id: '事件编号', project: '项目', delivery_id: '交付编号', revision: '交付版本', source_revision: '来源修订号', status: '验收状态', review_ref: '评审编号', rubric_rev: '标准版本', occurred_at: '发生时间', rework_minutes: '返工分钟数', cost_minor: '每件成本（最小货币单位）', currency: '币种' },
+  reason_code: { wrong: '内容有误', incomplete: '内容不完整', duplicate: '重复', out_of_scope: '不在范围内', other: '其他' },
   languages: LANGUAGES, 语言: LANGUAGES, purposes: PURPOSES, allowed_uses: PURPOSES, 用途: PURPOSES,
 }
 /** What a null says in fields where it has a meaning of its own. */
-export const NOTHING: Record<string, string> = { duplicate_of: '无', base_ref: '无', reviewer: '无', revision: '全部版本', valid_until: '长期有效' }
+export const NOTHING: Record<string, string> = { duplicate_of: '无', base_ref: '无', reviewer: '无', revision: '全部版本', valid_until: '长期有效', reason_code: '没有写明', same_content: '无法比对' }
 /** Tables of counts, whose keys are codes themselves. */
 const COUNTED: Record<string, Record<string, string>> = { by_kind: KIND_WORDS, excluded: LEFT_OUT }
 export const RULES: Record<string, string> = {
   required: '未填写', placeholder: '是占位内容', fixed_version_required: '需要写明固定版本', ref_unavailable: '引用的版本不可用', expired: '已过期', time_zone_required: '时间需要带时区', time_order: '时间先后不对', beyond_license: '超出许可用途', human_check_skipped: '跳过了人工检查',
   confirm_and_by_required: '需要写明由谁确认什么', not_a_member: '不是组织成员', score_without_reason: '有分数但没有理由', no_alternative: '没有写其他选项', claim_without_evidence: '结论缺少依据', not_reproducible: '无法复现',
+  scope_overclaimed: '范围写得过大，请只写实际验证过的', unknown_step: '流程里没有这个步骤', reveal_order: '只能等前面的必需检查确认后再显示', unknown_option: '不在备选方案里，或就是选中的方案', definition_mismatch: '与台账的口径不同', currency_mismatch: '与台账的币种不同，请写三位货币代码核对',
+  count_mismatch: '与台账当前的数量不同，或台账还没有这个数量', keeper_checks_counts: '数量需要由维护人对照台账核对', rollback_not_verified: '回退目标还没有通过验证',
+  currency_unclear: '看不出是哪种货币，请写三位货币代码，例如 CNY、SGD', source_mismatch: '与写明的来源和批次不一致', mismatch: '两处写的版本不一致', method_mismatch: '与台账登记的方法版本不同', window_mismatch: '与台账的统计时段不同', exceeds_total: '合格数大于总数',
+  same_as_sequence: '和正常顺序写得一样，没有说明怎样恢复', same_as_pass: '和合格示例一样', same_as_expected: '和预期一样，看不出失败在哪里', same_as_proposal: '回退目标不能就是这次提案', duplicate_step: '步骤有重复', beyond_resource: '晚于资源本身的到期时间',
+  link_with_credentials: '链接里可能带有访问凭证，请换成编号', personal_contact: '含有个人联系方式', unknown_field: '有这个类型没有的字段', foreign_org: '带有其他组织的标记或引用', too_large: '内容过长',
+  type: '格式不对', minLength: '不能为空', maxLength: '太长', minItems: '至少要写一项', maxItems: '项目太多', uniqueItems: '有重复的项目', pattern: '格式不对', enum: '不在可选范围内', format: '格式不对', minimum: '数值太小', minProperties: '不能为空',
+  private_key: '含有私钥', api_token: '含有接口密钥', bearer_token: '含有访问令牌', jwt: '含有登录令牌', credential_assignment: '含有密码或密钥', connection_string: '含有数据库连接信息', local_path: '含有本机路径', local_draft: '含有本机草稿的标记', hidden_text: '含有看不见的文字',
+  chat_transcript: '像是整段对话记录', transcript_json: '像是整段对话记录', shebang: '含有脚本', script_tag: '含有脚本', pipe_to_shell: '含有会直接运行的命令', auto_run: '要求自动运行', code_eval: '含有会运行代码的语句', shell_block: '含有命令行脚本', binary: '含有二进制内容',
 }
 /** What the person has to judge comes first. JSON from the database does not keep the order it was written in. */
-const FIRST = ['title', 'target_org', 'kind', 'purpose', 'audience', 'readers', 'visible_during_review', 'reviewer', 'export_allowed', 'license', 'flags', 'not_ready', 'contradicts', 'duplicate_of', 'similar', 'base_ref', 'diff', 'change', 'payload', 'details', 'applicability', 'inputs', 'steps', 'outputs', 'expected', 'observed', 'id', 'action',
+const FIRST = ['title', 'target_org', 'kind', 'purpose', 'audience', 'readers', 'visible_during_review', 'reviewer', 'export_allowed', 'license', 'flags', 'hints', 'not_ready', 'contradicts', 'duplicate_of', 'similar', 'base_ref', 'diff', 'change', 'payload', 'details', 'applicability', 'inputs', 'steps', 'outputs', 'expected', 'observed', 'id', 'action',
   '操作', '注销的组织', '组织名称', '组织', '移除成员', '成员', '邀请对象', '许可名称', '评审对象', '对象', '能力', '目标版本', '版本', '当前推荐', '标题', '作者', '编号', '结论', '你的裁定', '结果', '必须通过', '预期', '实际', '原来', '改为', '现有权限', '调整为', '你的权限', '权限', '变化', '理由', '内容', '补充信息', '用例']
 const LAST = ['影响', '注意', '说明']
 const rank = (k: string): number => { const i = FIRST.indexOf(k); return i >= 0 ? i : FIRST.length + 1 + LAST.indexOf(k) }
@@ -85,10 +96,10 @@ const RECORDS = new Set(['payload', 'details', 'applicability', 'change', '内�
 const THEIRS = new Set(['预期', '实际', 'projects'])
 /** Some fields hold our code in one preview and a person's own words in another. */
 function writer(whose: Whose, parent: string, row: Record<string, unknown>, k: string): Whose {
-  if (whose === 'theirs' || THEIRS.has(k) || (parent === '用例' && k === '说明') || (k === 'readers' && Array.isArray(row[k])) || (k === 'purpose' && !('target_org' in row))) return 'theirs'
+  if (whose === 'theirs' || THEIRS.has(k) || (['用例', '各方判断'].includes(parent) && k === '说明') || (k === 'readers' && Array.isArray(row[k])) || (k === 'purpose' && !('target_org' in row))) return 'theirs'
   return whose === 'record' || RECORDS.has(k) ? 'record' : 'ours'
 }
-const TIMES = new Set(['valid_from', 'valid_until', 'expires_at', 'occurred_at', 'at', 'from', 'to', '生效时间', '有效期至'])
+const TIMES = new Set(['valid_from', 'valid_until', 'expires_at', 'occurred_at', 'at', 'from', 'to', '生效时间', '有效期至', '复验日期', '原复验日期'])
 /** What grant_access shows instead of a title. Somebody may also have chosen it as a title, so it stays and is explained. */
 const NO_TITLE = '你没有权限查看标题'
 const muted = (s: string): Html => html`<span class="muted">${s}</span>`

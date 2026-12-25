@@ -2,11 +2,12 @@
 import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
-import { formatRef, newId } from '#core/util.ts'
-import type { Kind } from '#contracts/kinds.ts'
-import { isKeeper, maintains } from '../access.ts'
+import { formatRef, newId, parseRef } from '#core/util.ts'
+import { restsOn, type Kind } from '#contracts/kinds.ts'
+import { authorHidden, isKeeper, maintains, type Node } from '../access.ts'
+import { addLink, ifVisible, lockGraph, visibleNode } from '../capabilities/graph.ts'
 import { refuseUnsafe } from './checks.ts'
-import { activeLicense, bodyOf, holdMembers, input, latestVisible, readCursor, refOf, text, writeCursor, type Obj } from './common.ts'
+import { activeLicense, bodyFor, holdMembers, input, latestVisible, readCursor, refOf, text, writeCursor, type Obj } from './common.ts'
 import { contradicting, openConflictIssues } from './conflicts.ts'
 import { differences } from './find.ts'
 import { FREE_CHOICE, KIND, OWN_WORK, affectedFailures, passOn, readiness, versionDigest, type Content, type Held } from './share.ts'
@@ -22,27 +23,31 @@ const BASE = (right: 'can_see' | 'can_review') => `(s.asset_id,s.base_revision) 
  * of that asset, and, when no reviewer is left, to the others unless it rests on somebody else's
  * restricted revision that they cannot see. Restricted ones never show in untrusted sessions.
  */
-const VISIBLE = `s.org_id=app_org() AND ($3 OR s.audience='org') AND (s.submitter_id=$1 OR (s.reviewer_id=$1 AND ${REVIEWER} AND (${FREE_CHOICE} OR ${BASE('can_review')})) OR ($2 AND ((s.audience='org' AND ${FREE_CHOICE})
+const VISIBLE = `s.org_id=app_org() AND ($3 OR s.audience='org') AND (s.submitter_id=$1 OR (s.reviewer_id=$1 AND ${REVIEWER} AND (${FREE_CHOICE} OR ${BASE('can_review')})) OR ($2 AND ((s.audience<>'restricted' AND ${FREE_CHOICE})
   OR EXISTS (SELECT 1 FROM assets a WHERE a.org_id=s.org_id AND a.asset_id=s.asset_id AND a.maintainer_id=$1 AND s.base_revision>0)
   OR (NOT ${REVIEWER} AND (${OWN_WORK} OR ${BASE('can_see')})))))`
-const who = (ctx: Ctx): unknown[] => [ctx.user.id, isKeeper(ctx), ctx.org.trusted, ctx.now]
+export const who = (ctx: Ctx): unknown[] => [ctx.user.id, isKeeper(ctx), ctx.org.trusted, ctx.now]
+/** Accepted as a version that the caller still has to judge, so its author stays unnamed here too. */
+const BLIND = `EXISTS (SELECT 1 FROM asset_access($1,$3,$4) a JOIN asset_versions v ON v.org_id=s.org_id AND v.asset_id=a.asset_id AND v.revision=a.revision WHERE a.asset_id=s.asset_id AND a.revision=s.result_revision AND ${authorHidden('$1')}) AS blind`
 async function load(ctx: Ctx, id: string, lock = false): Promise<Row> {
-  return (await ctx.tx.one(`SELECT s.*, m.alias AS submitter, s.reviewer_id=$1 AND ${REVIEWER} AS designated FROM submissions s JOIN memberships m ON m.org_id=s.org_id AND m.user_id=s.submitter_id WHERE ${VISIBLE} AND s.submission_id=$5 ${lock ? 'FOR UPDATE OF s' : ''}`, [...who(ctx), id])) ?? notFound()
+  return (await ctx.tx.one(`SELECT s.*, m.alias AS submitter, ${BLIND}, s.reviewer_id=$1 AND ${REVIEWER} AS designated FROM submissions s JOIN memberships m ON m.org_id=s.org_id AND m.user_id=s.submitter_id WHERE ${VISIBLE} AND s.submission_id=$5 ${lock ? 'FOR UPDATE OF s' : ''}`, [...who(ctx), id])) ?? notFound()
 }
 const head = (s: Row) => ({
-  submission_id: s['submission_id'], purpose: s['purpose'], kind: s['kind'], title: s['content']?.title ?? null, asset_id: s['asset_id'], base_revision: s['base_revision'], submitter: s['submitter'], audience: s['audience'],
+  submission_id: s['submission_id'], purpose: s['purpose'], kind: s['kind'], title: s['content']?.title ?? null, asset_id: s['asset_id'], base_revision: s['base_revision'], submitter: s['blind'] ? null : s['submitter'], audience: s['audience'],
   status: s['status'], version: s['version'], flags: s['flags'], submitted_at: s['submitted_at'], result_ref: s['result_revision'] ? formatRef(s['asset_id'], s['result_revision']) : null,
 })
 
 const STATUS = ['submitted', 'accepted', 'returned', 'rejected', 'withdrawn']
-const list = defineOp<{ status?: string; cursor?: string; limit?: number }, unknown>({
+/** A submitted proposal of somebody else that this person is expected to decide: named as its reviewer, maintaining its asset, or a new one that names nobody. Takes who(ctx) as $1-$4. */
+export const WAITING = `${VISIBLE} AND s.status='submitted' AND s.submitter_id<>$1 AND ((s.reviewer_id=$1 AND ${REVIEWER}) OR EXISTS (SELECT 1 FROM assets a WHERE a.org_id=s.org_id AND a.asset_id=s.asset_id AND a.maintainer_id=$1 AND s.base_revision>0) OR ($2 AND s.base_revision=0 AND NOT ${REVIEWER}))`
+const list = defineOp<{ status?: string; waiting_for_me?: boolean; cursor?: string; limit?: number }, unknown>({
   name: 'list_submissions', title: '查看提案', scope: 'org', write: false,
-  description: 'Use to see proposals the person submitted or may review. Returns headings and status only; get_submission has the content. A proposal is not an organization version and must not be used or recommended.',
-  input: input({ status: { enum: STATUS }, cursor: text(2000), limit: { type: 'integer', minimum: 1, maximum: 50 } }),
+  description: 'Use to see proposals the person submitted or may review. Returns headings and status only; get_submission has the content. With waiting_for_me only those that wait for this person to decide: they are the named reviewer, maintain the asset, or may take a new one that names no reviewer. A proposal is not an organization version and must not be used or recommended.',
+  input: input({ status: { enum: STATUS }, waiting_for_me: { type: 'boolean' }, cursor: text(2000), limit: { type: 'integer', minimum: 1, maximum: 50 } }),
   handler: async (ctx, { cursor, limit = 20, ...query }) => {
     const at = readCursor(ctx, ['submissions', query], cursor, 2)
-    const rows = await ctx.tx.rows(`SELECT s.*, m.alias AS submitter, s.submitted_at::text AS at_text FROM submissions s JOIN memberships m ON m.org_id=s.org_id AND m.user_id=s.submitter_id
-      WHERE ${VISIBLE} AND ($5::text IS NULL OR s.status=$5) AND ($6::timestamptz IS NULL OR (s.submitted_at,s.submission_id)<($6,$7)) ORDER BY s.submitted_at DESC, s.submission_id DESC LIMIT $8`, [...who(ctx), query.status ?? null, ...(at ?? [null, null]), limit + 1])
+    const rows = await ctx.tx.rows(`SELECT s.*, m.alias AS submitter, ${BLIND}, s.submitted_at::text AS at_text FROM submissions s JOIN memberships m ON m.org_id=s.org_id AND m.user_id=s.submitter_id
+      WHERE ${query.waiting_for_me ? WAITING : VISIBLE} AND ($5::text IS NULL OR s.status=$5) AND ($6::timestamptz IS NULL OR (s.submitted_at,s.submission_id)<($6,$7)) ORDER BY s.submitted_at DESC, s.submission_id DESC LIMIT $8`, [...who(ctx), query.status ?? null, ...(at ?? [null, null]), limit + 1])
     const page = rows.slice(0, limit), last = page.at(-1)
     return { items: page.map(head), ...(rows.length > limit && last ? { next_cursor: writeCursor(ctx, ['submissions', query], [last['at_text'], last['submission_id']]) } : {}) }
   },
@@ -57,27 +62,27 @@ const get = defineOp<{ submission_id: string }, unknown>({
     const more: Obj = {}
     if (c?.payload) {
       const base = s['base_revision'] ? await latestVisible(ctx, s['asset_id']) : undefined
-      more['diff'] = differences(base ? { title: base['title'], ...bodyOf(base), applicability: base['applicability'] } : null, { title: c.title, payload: c.payload, details: c.details, applicability: c.applicability })
+      more['diff'] = differences(base ? { title: base['title'], ...bodyFor(ctx, base), applicability: base['applicability'] } : null, { title: c.title, payload: c.payload, details: c.details, applicability: c.applicability })
       more['compared_with'] = base ? refOf(base) : null
       more['not_ready'] = (await readiness(ctx, { kind: s['kind'], content: c })).problems
-      if (s['purpose'] === 'change') more['missing_regression_refs'] = (await affectedFailures(ctx, formatRef(s['asset_id'], s['base_revision']))).filter((r) => !s['regression_refs'].includes(r))
+      if (s['base_revision']) more['missing_regression_refs'] = (await affectedFailures(ctx, formatRef(s['asset_id'], s['base_revision']))).filter((r) => !s['regression_refs'].includes(r))
       if (s['kind'] === 'knowledge') more['contradicts'] = await contradicting(ctx, { asset_id: s['asset_id'], ...c })
     }
     return { ...head(s), content: c, license_id: s['license_id'], export_allowed: s['export_allowed'], digest: s['digest'], source_ref: s['source_ref'], regression_refs: s['regression_refs'], rollback_ref: s['rollback_ref'], reason: s['reason'], corrected_kind: s['corrected_kind'], ...more }
   },
 })
 
-const withdraw = defineOp<{ submission_id: string; expected_version?: number }, unknown>({
+const withdraw = defineOp<{ submission_id: string; expected_version?: number; reason?: 'shared_by_mistake' }, unknown>({
   name: 'withdraw_submission', title: '撤回提案', scope: 'org', write: true, allowWhenPaused: true,
-  description: 'Use when the submitter no longer wants an unaccepted proposal reviewed. Erases its content. A version that was already accepted stays with the organization and is not affected.',
-  input: input({ submission_id: text(80), expected_version: { type: 'integer', minimum: 1 } }, ['submission_id']),
+  description: 'Use when the submitter no longer wants an unaccepted proposal reviewed. Erases its content. Set reason to shared_by_mistake only when the person says that they never meant to share it: it is counted, without a name, in correction_summary. A version that was already accepted stays with the organization and is not affected.',
+  input: input({ submission_id: text(80), expected_version: { type: 'integer', minimum: 1 }, reason: { enum: ['shared_by_mistake'] } }, ['submission_id']),
   handler: async (ctx, i) => {
     const s = await load(ctx, i.submission_id, true)
     if (s['submitter_id'] !== ctx.user.id) return fail('FORBIDDEN', '只有提交人可以撤回。')
     if (s['status'] === 'withdrawn') return { submission_id: i.submission_id, status: 'withdrawn' }
     if (i.expected_version !== undefined && i.expected_version !== s['version']) return fail('CONFLICT', '提案已有变化，请重新查看。')
     if (!['submitted', 'returned'].includes(s['status'])) return fail('CONFLICT', '提案已经处理完，不能撤回。')
-    await ctx.tx.run(`UPDATE submissions SET status='withdrawn', content=NULL, version=version+1, resolved_at=$3, resolved_by=$4 WHERE org_id=$1 AND submission_id=$2`, [ctx.org.id, i.submission_id, ctx.now, ctx.user.id])
+    await ctx.tx.run(`UPDATE submissions SET status='withdrawn', content=NULL, version=version+1, resolved_at=$3, resolved_by=$4, withdraw_reason=$5 WHERE org_id=$1 AND submission_id=$2`, [ctx.org.id, i.submission_id, ctx.now, ctx.user.id, i.reason ?? null])
     await ctx.audit('submission.withdrawn', `submission:${i.submission_id}`)
     return { submission_id: i.submission_id, status: 'withdrawn' }
   },
@@ -124,13 +129,14 @@ async function accept(ctx: Ctx, s: Row): Promise<{ revision: number; conflicts: 
   if (problems.length) return fail('NOT_READY', '内容还不完整，不能接纳。请退回并说明需要补充什么。', { problems })
   const license = await activeLicense(ctx, s['license_id'])
   if (s['export_allowed'] && !license['can_export']) return fail('PRECONDITION', '许可已不允许导出，请退回重新确认。')
+  await lockGraph(ctx)                                       // before the other locks, as in link_assets
   await ctx.tx.lock(`asset:${ctx.org.id}:${id}`)
   if (kind === 'knowledge') await ctx.tx.lock(`knowledge:${ctx.org.id}`)      // two contradicting facts must not miss each other
   const last = (await ctx.tx.one(`SELECT max(revision) AS revision, max(revision) FILTER (WHERE status IN ('verified','retired')) AS approved FROM asset_versions WHERE org_id=$1 AND asset_id=$2`, [ctx.org.id, id]))!
   if (!last['revision'] !== (s['base_revision'] === 0) || (last['approved'] ?? 0) > s['base_revision']) return fail('BASELINE_CONFLICT', '提交后基线已更新，请退回并基于新版本重新提交。')
   // Opening a restricted revision to everyone needs somebody who may decide that now, not only when it was proposed.
-  if (s['audience'] === 'org' && s['base_revision'] > 0 && !await maintains(ctx, 'asset', id) && await passOn(ctx, s['submitter_id'], id, s['base_revision'], [])) return fail('FORBIDDEN', '提交人已无权扩大原版本的可见范围，请由这项资产的维护人处理。')
-  const revision: number = (last['revision'] ?? 0) + 1, access = s['audience'] === 'restricted' ? await audience(ctx, s, c.reader_ids) : null
+  if (s['audience'] !== 'restricted' && s['base_revision'] > 0 && !await maintains(ctx, 'asset', id) && s['audience'] !== (await ctx.tx.one('SELECT scope FROM asset_versions WHERE org_id=$1 AND asset_id=$2 AND revision=$3', [ctx.org.id, id, s['base_revision']]))?.['scope'] && await passOn(ctx, s['submitter_id'], id, s['base_revision'], [])) return fail('FORBIDDEN', '提交人已无权扩大原版本的可见范围，请由这项资产的维护人处理。')
+  const revision: number = (last['revision'] ?? 0) + 1, access = s['audience'] === 'restricted' ? await audience(ctx, s, c.reader_ids) : { people: await judge(ctx, s), skipped: [] }
   if (revision === 1) await ctx.tx.run('INSERT INTO assets(org_id,asset_id,kind,maintainer_id,created_at) VALUES ($1,$2,$3,$4,$5)', [ctx.org.id, id, kind, isKeeper(ctx) ? ctx.user.id : s['submitter_id'], ctx.now])
   await ctx.tx.run(
     `INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,export_allowed,payload,digest,applicability,provenance,status,submission_id,base_revision,created_at,revalidate_at)
@@ -138,15 +144,32 @@ async function accept(ctx: Ctx, s: Row): Promise<{ revision: number; conflicts: 
     [ctx.org.id, id, revision, kind, c.title, s['submitter_id'], s['submitter'], s['audience'], license['label'], s['license_id'], s['export_allowed'], JSON.stringify(c.payload), versionDigest(kind, c), JSON.stringify(c.applicability),
       unverified ? 'unverified' : 'recorded', s['submission_id'], s['base_revision'] || null, ctx.now, kind === 'decision' ? c.details['review_trigger']?.at ?? null : null])
   await ctx.tx.run('INSERT INTO asset_details(org_id,asset_id,revision,details) VALUES ($1,$2,$3,$4)', [ctx.org.id, id, revision, JSON.stringify(c.details)])
-  for (const [user, { read, review }] of access?.people ?? []) for (const [actions, until] of review === undefined ? [[['read'], read]] : +read! === +review! ? [[['read', 'review'], read]] : [[['read'], read], [['review'], review]])
+  // What this content names as its basis becomes a link, so that a new version of that basis marks this one for another look.
+  for (const ref of new Set([...(parseRef(s['source_ref'] ?? '') ? [s['source_ref'] as string] : []), ...restsOn(kind, c.payload, c.details)])) {
+    const named = parseRef(ref)!, src: Node = { type: 'asset', id, revision }
+    if (named.id === id) continue
+    for (const type of ['asset', 'capability'] as const) {
+      const dst: Node = { type, ...named }
+      if (!await ifVisible(visibleNode(ctx, dst))) continue
+      await addLink(ctx, { src, dst, relation: 'derived_from', requirement: 'evidence', basis: '内容里写明的依据' })
+      break
+    }
+  }
+  for (const [user, { read, review }] of access.people) for (const [actions, until] of review === undefined ? [[['read'], read]] : +read! === +review! ? [[['read', 'review'], read]] : [[['read'], read], [['review'], review]])
     await ctx.tx.run(`INSERT INTO grants(org_id,grant_id,asset_id,revision,user_id,actions,purpose,valid_until,created_by,created_at) VALUES ($1,$2,$3,$4,$5,$6,'submission',$7,$8,$9)`, [ctx.org.id, newId('grant'), id, revision, user, actions, until, ctx.user.id, ctx.now])
-  const skipped = access?.skipped ?? []
+  const skipped = access.skipped
   if (kind !== 'knowledge') return { revision, conflicts: [], skipped }
   const fact = { asset_id: id, payload: c.payload, details: c.details, applicability: c.applicability }, visible = await contradicting(ctx, fact)
   // Opening a contradiction stops the other side for everyone who relies on it, so a member's word alone does not do that to an approved version.
   if (!isKeeper(ctx) && visible.length && await ctx.tx.one(`SELECT 1 FROM asset_versions WHERE org_id=$1 AND status='verified' AND asset_id||'@'||revision=ANY($2) LIMIT 1`, [ctx.org.id, visible])) return fail('FORBIDDEN', '内容与已批准的依据矛盾，需要由维护人决定。请退回，并请提交人改由维护人审核。')
   const opened = await openConflictIssues(ctx, formatRef(id, revision), await contradicting(ctx, fact, true))
   return { revision, conflicts: opened.filter((o) => visible.includes(o.with)), skipped }     // a reviewer who is not a keeper may not see every candidate
+}
+
+/** A version for everyone is open only to keepers until it is approved, so the reviewer the submitter named needs access of their own. Keepers have it already. */
+async function judge(ctx: Ctx, s: Row): Promise<Map<string, Held>> {
+  const [r] = s['reviewer_id'] && s['reviewer_id'] !== s['submitter_id'] ? await holdMembers(ctx, [s['reviewer_id']], s['member_since']) : []
+  return new Map(r?.['stayed'] && r['permissions'].every((p: string) => p === 'member') ? [[r['user_id'], { read: null, review: null }]] : [])
 }
 
 /**

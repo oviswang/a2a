@@ -28,15 +28,16 @@ export async function contradicting(ctx: Ctx, f: Fact, all = false): Promise<str
   }).map(refOf)
 }
 
-/** Opens one issue on each side. asset_access treats an open one as "not usable" from this transaction on. */
+/** Opens one issue on each side, or takes up the ones this pair already has. The caller holds the knowledge lock. asset_access treats an open one as "not usable" from this transaction on. */
 export async function openConflictIssues(ctx: Ctx, ref: string, others: string[]): Promise<{ with: string; issue_ids: string[] }[]> {
   const out = []
   for (const other of others) {
     const trait = digestOf([ref, other].sort()), issue_ids: string[] = []
     for (const side of [ref, other]) {
-      const t = fixedRef(side), id = newId('issue')
-      await ctx.tx.run(`INSERT INTO issues(org_id,issue_id,target_type,target_id,target_rev,issue_type,trait,severity,created_at,updated_at) VALUES ($1,$2,'asset',$3,$4,'conflict',$5,'normal',$6,$6)`, [ctx.org.id, id, t.id, t.revision, trait, ctx.now])
-      await ctx.enqueue('impact.rebuild', `${side}:${id}`, { cause: 'conflict', ref: side })
+      const t = fixedRef(side)
+      const id = (await ctx.tx.one(`INSERT INTO issues(org_id,issue_id,target_type,target_id,target_rev,issue_type,trait,severity,created_at,updated_at) VALUES ($1,$2,'asset',$3,$4,'conflict',$5,'normal',$6,$6)
+        ON CONFLICT (org_id,target_type,target_id,target_rev,env_id,issue_type,trait) DO UPDATE SET status=CASE WHEN issues.status='closed' THEN 'reopened' ELSE issues.status END, updated_at=$6 RETURNING issue_id`, [ctx.org.id, newId('issue'), t.id, t.revision, trait, ctx.now]))!['issue_id'] as string
+      await ctx.enqueue('impact.rebuild', `${side}:${id}:${ctx.now.getTime()}`, { cause: 'conflict', ref: side })
       issue_ids.push(id)
     }
     out.push({ with: other, issue_ids })

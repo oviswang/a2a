@@ -3,7 +3,7 @@ import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { UnauthorizedError, type OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.js'
+import { auth as authorizeWith, UnauthorizedError, type OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.js'
 import type { OAuthClientInformationMixed, OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js'
 import { sha256, newSecret } from '#core/util.ts'
 import { allOps } from '#domain/registry.ts'
@@ -15,9 +15,9 @@ after(() => s.close())
 
 class MemoryAuth implements OAuthClientProvider {
   readonly name: string; info?: OAuthClientInformationMixed; saved?: OAuthTokens; verifier = ''; url?: URL; stateValue = newSecret()
-  constructor(name: string) { this.name = name }
-  get redirectUrl() { return 'http://localhost:39017/callback' }
-  get clientMetadata() { return { client_name: this.name, redirect_uris: [this.redirectUrl], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' } }
+  readonly redirectUrl: string; readonly method: string
+  constructor(name: string, method = 'none', redirectUrl = 'http://localhost:39017/callback') { this.name = name; this.method = method; this.redirectUrl = redirectUrl }
+  get clientMetadata() { return { client_name: this.name, redirect_uris: [this.redirectUrl], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: this.method } }
   state() { return this.stateValue }
   clientInformation() { return this.info }
   saveClientInformation(i: OAuthClientInformationMixed) { this.info = i }
@@ -28,8 +28,8 @@ class MemoryAuth implements OAuthClientProvider {
   codeVerifier() { return this.verifier }
 }
 /** Connects the way a desktop client does: refused, sent to the browser, called back, connected. */
-async function connect(service: TestService, user: string, name: string, choice: string) {
-  const auth = new MemoryAuth(name), url = new URL(`${service.origin}/mcp`)
+async function connect(service: TestService, user: string, name: string, choice: string, auth = new MemoryAuth(name)) {
+  const url = new URL(`${service.origin}/mcp`)
   const first = new StreamableHTTPClientTransport(url, { authProvider: auth })
   await assert.rejects(new Client({ name, version: '1' }).connect(first as never), UnauthorizedError)
   const back = await service.consent(auth.url!.href, user, choice)
@@ -89,7 +89,8 @@ test('discovery: 401 points to the resource metadata, which points to the author
   const as = await (await fetch(`${prm.authorization_servers[0]}/.well-known/oauth-authorization-server`)).json() as any
   assert.equal(as.issuer, s.origin)
   assert.deepEqual(as.code_challenge_methods_supported, ['S256'])
-  assert.deepEqual(as.token_endpoint_auth_methods_supported, ['none'])
+  assert.deepEqual(as.token_endpoint_auth_methods_supported, ['none', 'client_secret_basic', 'client_secret_post'])
+  assert.deepEqual(as.revocation_endpoint_auth_methods_supported, as.token_endpoint_auth_methods_supported)
   assert.deepEqual(as.response_types_supported, ['code'])
   for (const k of ['authorization_endpoint', 'token_endpoint', 'registration_endpoint', 'revocation_endpoint']) assert.ok(as[k].startsWith(s.origin), k)
   // Neither a forged Host nor forwarding headers may change the advertised addresses.
@@ -115,6 +116,22 @@ test('tools: every operation except HTTP-only ones, the same for everyone, with 
   await assert.rejects(lin.client.callTool({ name: 'redeem_context', arguments: {} }), /unknown tool/)
   const bad = await lin.call('revoke_connection', { connection_id: 'conn_missing' })
   assert.deepEqual([bad.isError, bad['code'], bad['retryable'], typeof bad['request_id']], [true, 'NOT_FOUND', false, 'string'])
+})
+
+test('a hosted client that asks for a secret gets one and uses it for the whole flow, in either form', async () => {
+  for (const method of ['client_secret_basic', 'client_secret_post']) {
+    const c = await connect(s, 'lin', 'Hosted', 'org:studio', new MemoryAuth('Hosted', method, 'https://client.test/cb')), before = c.auth.saved!
+    const info = c.auth.info as { client_id: string; client_secret: string; client_secret_expires_at: number; token_endpoint_auth_method: string }
+    assert.deepEqual([info.token_endpoint_auth_method, info.client_secret_expires_at], [method, 0])
+    assert.equal(await authorizeWith(c.auth, { serverUrl: `${s.origin}/mcp` }), 'AUTHORIZED')      // the SDK refreshes
+    assert.notEqual(c.auth.saved!.access_token, before.access_token)
+    assert.equal((await c.call('whoami')).isError, false)
+    // The database never holds the secret, and what it does hold is not one.
+    const kept = JSON.stringify(await w.sql('SELECT * FROM oauth_store WHERE id=$1 OR payload::text LIKE $2', [info.client_id, `%${info.client_id}%`]))
+    assert.ok(kept.includes(sha256(info.client_secret))); assert.ok(!kept.includes(info.client_secret)); assert.ok(!w.logs.join().includes(info.client_secret))
+    const refresh = { grant_type: 'refresh_token', client_id: info.client_id, refresh_token: c.auth.saved!.refresh_token! }
+    assert.deepEqual([(await s.token({ ...refresh, client_secret: sha256(info.client_secret) })).status, (await s.token({ ...refresh, client_secret: info.client_secret })).status], [401, 200])
+  }
 })
 
 test('an authorization code works once; replaying it ends the whole connection', async () => {

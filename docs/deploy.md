@@ -132,6 +132,32 @@ bash scripts/check-limits.sh
 3. 如有新迁移，用主人的连接串运行 `migrate.ts up`，步骤同上。旧版服务会继续在新结构上运行，所以迁移要兼容上一版。
 4. 手动触发部署，再做第四节的检查。
 
+从 022 升级到 028 不改动任何内容和许可，旧资料照常可读可用，只有下面几点不同。请先告诉各组织的所有者：
+
+- 资源登记的授权依据如果是本组织一份已撤销或已过期的许可，运行迁移后，这项资源和依赖它的内容会立即停用。
+- 一个版本有更新的已批准版本，而新版后来被停用时，旧版不再自动推荐，除非维护人推荐的就是旧版，或者重新确认了旧版。
+- 资源以及需要它的内容，只能用于资源登记的允许用途和它的授权依据都允许的用途。以前只看内容本身的许可。
+- 开始日期还没到的规则（知识），以及需要它的内容，到那一天才能使用。以前批准后就能用。
+- 没有通过独立复验、或有未关闭严重问题的单份资料，不能再登记采用，正在使用的任务会收到停用提示。
+- 还在等待审核的提案，如果缺少新要求的内容（例如“决定”的理由和依据、失败记录的重现引用），不能直接接纳，要退回补齐后重新提交。
+- 批准和更改推荐的要求更严：必过用例要两位评审人，已知的失败样本要重新测过。已经批准的不受影响，除非之后又关联了严重反例。
+
+其中允许用途和开始日期这两点，可以在迁移之前先查出会受影响的内容。下面的语句只读，只列组织、编号和原因，不显示正文。用 `psql "$MIGRATE_DATABASE_URL"` 执行，把结果告诉对应组织的所有者：
+
+```sql
+WITH RECURSIVE hit(org_id, type, id, revision, because, reason) AS (
+  SELECT org_id, 'asset', asset_id, revision, asset_id || '@' || revision, CASE kind WHEN 'knowledge' THEN '从 ' || starts || ' 起才能使用' ELSE '不能再用于 ' || array_to_string(lost, '、') END
+  FROM (SELECT v.org_id, v.asset_id, v.revision, v.kind, v.payload->>'valid_from' AS starts, ARRAY(SELECT p FROM unnest(l.purposes) p
+          WHERE v.kind = 'resource' AND ((jsonb_typeof(d.details->'allowed_uses') = 'array' AND NOT d.details->'allowed_uses' ? p) OR NOT p = ANY(r.purposes))) AS lost
+        FROM asset_versions v JOIN licenses l USING (org_id, license_id) LEFT JOIN asset_details d USING (org_id, asset_id, revision)
+          LEFT JOIN licenses r ON r.org_id = v.org_id AND r.license_id = d.details->>'rights_ref' WHERE v.status = 'verified') x
+  WHERE cardinality(lost) > 0 OR (kind = 'knowledge' AND as_deadline(starts) - CASE WHEN length(starts) = 10 THEN interval '1 day' ELSE interval '0' END > now())
+  UNION SELECT l.org_id, l.src_type, l.src_id, l.src_rev, h.because, h.reason FROM hit h
+    JOIN links l ON l.org_id = h.org_id AND l.dst_type = h.type AND l.dst_id = h.id AND l.dst_rev = h.revision AND l.requirement = 'required'
+)
+SELECT org_id, type, id || '@' || revision AS version, because, reason FROM hit ORDER BY 1, 4, 2, 3;
+```
+
 数据库平时不接受外部连接。每次从自己电脑连接（迁移、备份、第八节的语句），都要先临时加入出口 IP，用完移除。
 
 `numInstances` 保持 1：请求额度记在进程内存里，多开一个实例，额度就翻一倍，重启后也会清零。
@@ -171,8 +197,8 @@ node scripts/service-login.ts
 
 ## 七、回退
 
-- **只退代码**：在 Render 选上一次成功的部署回退。新增的表和列会保留，不影响旧代码。
-- **连结构一起退**：先停止写入（见下一节）并备份，在**新版**代码目录运行 `node scripts/migrate.ts down <步数>`，再部署旧版。退掉的表里的数据会丢失，所以优先只退代码。
+- **只退代码**：在 Render 选上一次成功的部署回退。新增的表和列会保留，不影响旧代码。例外：2026-12-25 起，有些智能体用客户端密钥注册；退到更早的代码后它们连不上，换回新代码才恢复。
+- **连结构一起退**：先停止写入（见下一节）并备份，在**新版**代码目录运行 `node scripts/migrate.ts down <步数>`，再部署旧版。退掉的表里的数据会丢失，所以优先只退代码。例如从 028 退到 022（5 步）会丢失：恢复旧版本的记录、泄露样本的登记、复验日期及其记录、人工检查记录、渠道数据、拆分问题和回访结果；“仅可调用”的方法会变成受限资料，不会公开。
 - 先在本机运行 `make rollback-demo`。
 
 ## 八、紧急停止

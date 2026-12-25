@@ -4,16 +4,17 @@ import { validate } from '#core/execute.ts'
 import { fail } from '#core/errors.ts'
 import { digestOf, newId } from '#core/util.ts'
 import { scan } from '#contracts/content-checks.mjs'
-import { code, int, label, obj, REVISION, when } from './schema.ts'
+import { code, int, label, obj, REVISION, str, when } from './schema.ts'
 
 export const CORE_FIELDS = ['event_id', 'project', 'delivery_id', 'revision', 'source_revision', 'status'] as const
-export const OPTIONAL_FIELDS = ['review_ref', 'rubric_rev', 'occurred_at', 'rework_minutes'] as const
+export const OPTIONAL_FIELDS = ['review_ref', 'rubric_rev', 'occurred_at', 'rework_minutes', 'cost_minor', 'currency'] as const
 export const FIELDS: readonly string[] = [...CORE_FIELDS, ...OPTIONAL_FIELDS]
-export const INTEGER_FIELDS: readonly string[] = ['revision', 'source_revision', 'rework_minutes']
+export const INTEGER_FIELDS: readonly string[] = ['revision', 'source_revision', 'rework_minutes', 'cost_minor']
 const EVENT = obj({
   event_id: code, project: label, delivery_id: code, revision: REVISION, source_revision: REVISION,
   status: { type: 'string', enum: ['accepted', 'rejected', 'withdrawn'] },
   review_ref: code, rubric_rev: code, occurred_at: when, rework_minutes: int(0, 1_000_000),
+  cost_minor: int(0, 1_000_000_000_000), currency: str(3, { pattern: '^[A-Z]{3}$' }),   // the cost of this one piece; an amount without its currency means nothing
 }, [...CORE_FIELDS])
 
 const DAY = 86_400_000
@@ -32,6 +33,7 @@ export function checkEvent(connector: Row, raw: unknown): { event?: BusinessEven
     if (rule.startsWith('required:')) problems.push({ field: rule.slice(9), rule: 'missing' })
     else if (!rule.startsWith('additionalProperties')) problems.push({ field: path.slice(1), rule: 'invalid' })
   }
+  for (const [k, other] of [['cost_minor', 'currency'], ['currency', 'cost_minor']] as const) if (fields.includes(k) && !fields.includes(other)) problems.push({ field: other, rule: 'missing' })
   if (problems.length) return { problems }
   const e = raw as Record<string, string | number>, hit = scan(e)[0]
   if (hit) return { problems: [{ field: hit.path.slice(1), rule: 'sensitive' }] }
@@ -165,7 +167,7 @@ export async function purgeReceipts(tx: Tx, org: string, connectorId: string, no
 }
 
 /**
- * CTE body `state(project, delivery_id, revision, status, accepted_at)`: what the receipts known at `at`
+ * CTE body `state(project, delivery_id, revision, status, accepted_at, cost_minor, currency)`: what the receipts known at `at`
  * said about each delivery revision. Sources that disagree, or a source that disagrees with itself, give
  * 'conflict'. Reading history instead of delivery_current is what makes an old report reproducible.
  */
@@ -175,8 +177,10 @@ export const deliveryStates = (at: string): string => `
     FROM receipt_events WHERE org_id=app_org() AND state NOT IN ('received','dropped') AND processed_at<=${at}),
   ranked AS (SELECT *, max(sr) OVER (PARTITION BY connector_id,project,delivery_id,revision) AS top FROM ev),
   per_source AS (SELECT project, delivery_id, revision, CASE WHEN count(DISTINCT body) FILTER (WHERE sr=top)>1 THEN 'conflict' ELSE min(status) FILTER (WHERE sr=top) END AS status,
+      CASE WHEN count(DISTINCT body) FILTER (WHERE sr=top)=1 THEN min(body->>'currency') FILTER (WHERE sr=top) END AS currency, CASE WHEN count(DISTINCT body) FILTER (WHERE sr=top)=1 THEN min((body->>'cost_minor')::bigint) FILTER (WHERE sr=top) END AS cost_minor,
       min(processed_at) FILTER (WHERE status='accepted') AS accepted_at FROM ranked GROUP BY connector_id, project, delivery_id, revision),
-  state AS (SELECT project, delivery_id, revision, CASE WHEN count(DISTINCT status)>1 THEN 'conflict' ELSE min(status) END AS status, min(accepted_at) AS accepted_at
+  state AS (SELECT project, delivery_id, revision, CASE WHEN count(DISTINCT status)>1 THEN 'conflict' ELSE min(status) END AS status, min(accepted_at) AS accepted_at,
+      CASE WHEN count(DISTINCT currency||cost_minor)=1 THEN min(cost_minor) END AS cost_minor, CASE WHEN count(DISTINCT currency||cost_minor)=1 THEN min(currency) END AS currency
     FROM per_source GROUP BY project, delivery_id, revision)`
 
 /** For operations: the open connector, or a refusal in plain words. */

@@ -9,7 +9,8 @@ import { emptySignals, observe, changed, takeCard, cardText, pick } from '../../
 import { capabilitiesOf, identify, records, CAPABILITIES } from '../../packages/companion-core/src/capabilities.mjs'
 import { checkOutgoing, correctionDiff, canonical } from '../../packages/companion-core/src/checks.mjs'
 import { Consent, dialog, fitsDialog, saidYes } from '../../packages/companion-core/src/consent.mjs'
-import { scan, spellOut } from '../../packages/contracts/content-checks.mjs'
+import { grantsTools, scan, spellOut } from '../../packages/contracts/content-checks.mjs'
+import { readSkillMd } from '../../packages/companion-core/src/skill-md.mjs'
 import { Egress, Offline } from '../../packages/companion-core/src/egress.mjs'
 import { needs, inOrg } from '../../packages/companion-core/src/policy.mjs'
 import { Bridge } from '../../packages/companion-core/src/bridge.mjs'
@@ -219,10 +220,28 @@ test('ordinary Chinese and English, times, references and digests are not mistak
     'password: ********', 'DB_PASSWORD=${DB_PASSWORD}', 'DB_PASSWORD=<your password>', 'password: $DB_PASSWORD', 'api_key_docs_url: https://example.com/docs', 'API key: https://example.com/docs', 'secret_ref: skill_a1b2c3d4@2', 'api_key_expires_at: 2026-12-24T08:00:00Z',
     `sha256: ${sha}`, `secret_digest: sha256:${sha}`, `${sha}\n${sha}`, '基于 skill@2 与 workflow@11', 'The user: enters a name.\nThe assistant: replies.', '家庭 👨‍👩‍👧 喜欢 ❤️ 1️⃣', { secret_count: 1000000, max_tokens: 200000, password_policy: 'at_least_12' }]) assert.deepEqual(scan(fine), [], JSON.stringify(fine))
 })
+test('code in more languages and calls that load or build code are refused, and a sentence about a command is not', () => {
+  const block = (lang) => '说明\n```' + lang + '\nx\n```'
+  for (const lang of ['go', 'rust', 'java', 'c', 'c++', 'C#', 'lua', 'php', 'typescript', 'ps1', 'kotlin']) assert.deepEqual(scan(block(lang)).map((f) => f.rule), ['shell_block'], lang)
+  for (const call of ['setTimeout(()=>require("fs").rmSync("/"))', "import('node:fs')", 'new Function("return 1")()']) assert.deepEqual(scan(call).map((f) => f.rule), ['code_eval'], call)
+  for (const fine of ['运行 python3 check.py，再看结果。', 'npm install 之后运行 npm test', block('json'), block(''), block('text'), '```\nC 盘空间不足\n```', '```\nGo to the next step\n```', '需要登录（require login）', 'You may import (or copy) the file', 'We require (at least) two reviewers', 'the new function (added in May)']) assert.deepEqual(scan(fine), [], fine)
+})
+test('a header that asks for tools is noticed only where it is a header', () => {
+  for (const yes of ['---\nname: a\nallowed-tools: Bash(git:*) Read\n---\n正文', '\n---\r\nname: a\r\nallowed_tools:\r\n  - Read\r\n---', '---\n"Allowed-Tools": Read']) assert.equal(grantsTools(yes), true, yes)
+  for (const no of ['---\nname: a\n---\nallowed-tools: Read', '说明 allowed-tools 是什么', 'allowed-tools: Read']) assert.equal(grantsTools(no), false, no)
+})
+test('a SKILL.md gives its name, description and body; tool permissions and scripts stay out and are named', () => {
+  const read = readSkillMd('---\nname: "subtitle-check"\ndescription: >\n  找出时间重叠的字幕，\n  再列成表。\nallowed-tools: Bash(git:*) Read\nlicense: MIT\n---\n1. 按开始时间排序。\n```bash\nrm -rf BAIT\n```\n```json\n{"a": 1}\n```\n2. 运行 scripts/check.py，参考 references/format.md。\n')
+  assert.deepEqual(read.skill, { title: 'subtitle-check', payload: { steps: '1. 按开始时间排序。\n```json\n{"a": 1}\n```\n2. 运行 scripts/check.py，参考 references/format.md。' }, details: { goal: '找出时间重叠的字幕， 再列成表。' } })
+  assert.deepEqual(read.dropped, [{ what: '工具权限', name: 'allowed-tools' }, { what: '说明字段', name: 'license' }, { what: '脚本', name: '第 10 行的 bash 代码块' }, { what: '脚本', name: 'scripts/check.py' }, { what: '附带文件', name: 'references/format.md' }])
+  assert.ok(!JSON.stringify(read).includes('BAIT') && !JSON.stringify(read).includes('Bash(git'))
+  assert.deepEqual(scan(read.skill), [], 'what is left passes the ordinary checks')
+  for (const bad of ['# 没有说明块', '---\nname: a\n---\n正文', '---\nname: a\ndescription: b\n没有结束', 'x'.repeat(70_000)]) assert.ok(readSkillMd(bad).problem, bad.slice(0, 20))
+})
 test('the checks stay fast on long input of any shape', () => {
-  for (const part of ['1', 'a', 'password', 'password: ', 'secret_', 'abc://a:b', 'eyJ-', 'eyJaaaaaaaa.', 'authorization ', '\n', ' ', '\nuser:x', 'curl ', 'autorun ', 'MII', '-----BEGIN ', '"role" ', 'data:a', `${'a'.repeat(64)}\n`]) {
+  for (const part of ['1', 'a', 'password', 'password: ', 'secret_', 'abc://a:b', 'eyJ-', 'eyJaaaaaaaa.', 'authorization ', '\n', ' ', '\nuser:x', 'curl ', 'autorun ', 'MII', '-----BEGIN ', '"role" ', 'data:a', '```\n', '---\n', 'scripts/a', `${'a'.repeat(64)}\n`]) {
     const text = part.repeat(Math.ceil(65_536 / part.length)), start = performance.now()
-    scan(text); spellOut(text)
+    scan(text); spellOut(text); grantsTools(`---\n${text}`); readSkillMd(`---\nname: a\ndescription: b\n---\n${text}`.slice(0, 65_536))
     assert.ok(performance.now() - start < 1000, JSON.stringify(part))      // a quadratic pattern takes several seconds here
   }
 })
@@ -321,4 +340,10 @@ test('the package is self-contained, and its hooks and server start only our own
   for (const h of Object.values(hooks).flat().flatMap((x) => x.hooks)) assert.equal(h.args[0], '${CLAUDE_PLUGIN_ROOT}/companion/bin/a2a-companion.mjs')
   build(out)                                                         // building again replaces the old one
   assert.throws(() => { fs.mkdirSync(path.join(out, 'x')); build(path.dirname(out)) }, /not empty/)
+})
+
+test('what is said about a use leaves under the permission for feedback, not under the one for sharing', () => {
+  const tool = { _meta: { 'a2a/write': true }, inputSchema: { properties: { basis: { type: 'string' } } } }
+  for (const name of ['report_use', 'give_feedback', 'record_checkpoint', 'record_follow_up']) assert.deepEqual(needs(name, tool, { basis: '逐帧对比一致' }), { permission: 'feedback_return', show: true }, name)
+  assert.equal(needs('prepare_share', tool, { basis: 'x' }).permission, 'personal_submission')
 })

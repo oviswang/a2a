@@ -15,12 +15,12 @@ const shutOut = async (tx: Tx, userId: string, orgId: string | null): Promise<bo
 
 export async function viewConfirmation(env: Env, userId: string, id: string) {
   return env.db.tx({ user: userId }, async (tx) => {
-    const c = await tx.one('SELECT id, org_id, action, preview, digest, status, expires_at, connection_id, rights_epoch FROM confirmations WHERE id=$1', [id])
+    const c = await tx.one(`SELECT id, org_id, action, preview, digest, status, expires_at, connection_id, rights_epoch, coalesce(org_id, CASE action WHEN 'leave_org' THEN payload->>'org_id' END) AS about FROM confirmations WHERE id=$1`, [id])
     if (!c) return notFound()
     const conn = await tx.one('SELECT client_kind FROM connections WHERE id=$1', [c['connection_id']])
     const org = c['org_id'] ? await tx.one('SELECT name, rights_epoch FROM orgs WHERE id=$1', [c['org_id']]) : undefined
     // Rights narrowed since the preview was made: it may show what this person can no longer read.
-    const stale = !!c['org_id'] && c['rights_epoch'] !== org?.['rights_epoch'], paused = await shutOut(tx, userId, c['org_id'])
+    const stale = !!c['org_id'] && c['rights_epoch'] !== org?.['rights_epoch'], paused = await shutOut(tx, userId, c['about'])
     return { id, action: c['action'] as string, org: (org?.['name'] ?? null) as string | null, client: conn?.['client_kind'] as string,
       stale, paused, preview: stale || paused ? null : c['preview'] as Record<string, unknown> | null, digest: c['digest'] as string, status: c['status'] as string, expiresAt: c['expires_at'] as Date }
   })

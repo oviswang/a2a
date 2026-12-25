@@ -21,6 +21,11 @@ test('each kind refuses its own minimum failures', () => {
   has(check('workflow', (c) => { c.details.ordered_steps.push({ id: 'master', action: '再核对' }) }), 'details.ordered_steps duplicate_step')
   has(check('workflow', (c) => { c.details.ordered_steps[0] = { id: 'master', action: '核对母版', confirm: '母版编号', by: '制片' } }), 'details.required_checks human_check_skipped')
   has(check('workflow', (c) => { c.details.required_checks = ['master'] }), 'details.ordered_steps confirm_and_by_required')
+  has(check('workflow', (c) => { c.details.exceptions = [{ when: '母版缺失', action: '找客户重新要', by: '制片', resume_at: 'nowhere', source_ref: 'failure@1' }] }), 'details.exceptions unknown_step')
+  has(check('workflow', (c) => { c.details.exceptions = [{ when: '母版缺失', action: '找客户重新要', by: '制片', resume_at: 'master', source_ref: 'failure@latest' }] }), 'details.exceptions fixed_version_required')
+  has(check('workflow', (c) => { c.details.exceptions = [{ when: '母版缺失', action: '找客户重新要', by: '制片', resume_at: 'master' }] }), 'details.exceptions.0.source_ref required')
+  has(check('workflow', (c) => { c.details.ordered_steps[0].reveal_after = 'deliver' }), 'details.ordered_steps reveal_order')
+  has(check('workflow', (c) => { c.details.ordered_steps[1].reveal_after = 'master' }), 'details.ordered_steps reveal_order')
   has(check('workflow', (c) => { c.payload.recovery = '无' }), 'payload.recovery placeholder')
   has(check('workflow', (c) => { c.details.resume_point = 'nowhere' }), 'details.resume_point unknown_step')
   has(check('judgment', (c) => { c.details.fail_ref = c.details.pass_ref }), 'details.fail_ref same_as_pass')
@@ -29,6 +34,10 @@ test('each kind refuses its own minimum failures', () => {
   has(check('success', () => {}, { ...applicability, markets: ['全球'] }), 'applicability.markets scope_overclaimed')
   has(check('failure', (c) => { c.payload.observed = c.payload.expected }), 'payload.observed same_as_expected')
   has(check('decision', (c) => { c.details.options = ['保留人工终审'] }), 'details.options minItems')
+  has(check('decision', (c) => { delete c.details.rationale }), 'details.rationale required')
+  has(check('decision', (c) => { delete c.details.evidence_refs }), 'details.evidence_refs required')
+  has(check('decision', (c) => { c.details.evidence_refs = ['skill@latest'] }), 'details.evidence_refs fixed_version_required')
+  for (const option of ['外包', '保留人工终审']) has(check('decision', (c) => { c.details.rejected = [{ option, why: '太贵' }] }), 'details.rejected unknown_option')
   has(check('decision', (c) => { c.details.review_trigger = {} }), 'details.review_trigger minProperties')
   has(check('decision', (c) => { c.payload.alternative = c.payload.choice }), 'payload.alternative no_alternative')
   has(check('outcome', (c) => { c.details.accepted_count = 5; c.details.total_count = 4 }), 'details.accepted_count exceeds_total')
@@ -39,6 +48,18 @@ test('each kind refuses its own minimum failures', () => {
   has(check('learning', (c) => { c.payload.verification = '误报已改善' }), 'details.evidence_refs claim_without_evidence')
   has(check('learning', (c) => { delete c.details.rollback_ref }), 'details.rollback_ref required')
   has(check('learning', (c) => { c.details.rollback_ref = 'skill@2' }), 'details.rollback_ref mismatch')
+})
+
+test('fields that may be left out are accepted when they are filled in', () => {
+  for (const [kind, change] of [
+    ['skill', (c: any) => { c.details.goal = '找出重叠的字幕' }], ['judgment', (c: any) => { c.details.open_questions = ['旁白算不算提前泄露'] }], ['decision', (c: any) => { c.details.evidence_refs = []; delete c.details.rejected }],
+    ['workflow', (c: any) => { c.details.ordered_steps.push({ id: 'archive', action: '存档内部记录', reveal_after: 'deliver' }); c.details.exceptions = [{ when: '母版缺失', action: '找客户重新要', by: '制片', resume_at: 'master', source_ref: 'failure@1' }] }],
+  ] as const) assert.deepEqual(check(kind, change), [], kind)
+})
+
+test('a success may not claim every language or market, in whatever words', () => {
+  for (const x of ['所有语言', '全语种', '所有语种', '全部市场', '任何语言', '不限', 'multi', 'multilingual', 'All languages', 'any market', 'worldwide', 'mul', '*', '全球市场']) for (const k of ['languages', 'markets']) has(check('success', () => {}, { ...applicability, [k]: [x] }), `applicability.${k} scope_overclaimed`)
+  for (const x of ['zh', 'en', '中文', '中国大陆', '全国', 'global-shop', '多伦多', 'Allemagne']) assert.deepEqual(check('success', () => {}, { ...applicability, markets: [x] }), [], x)
 })
 
 test('a failure nobody can reproduce is allowed but marked as unverified', () => {

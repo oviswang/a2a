@@ -1,6 +1,6 @@
 /** What each service operation needs from the person before it may leave this machine. */
 const PERSONAL = new Set(['whoami', 'list_orgs', 'create_org', 'list_invites', 'accept_invite', 'decline_invite', 'leave_org', 'list_connections', 'revoke_connection'])
-const PERMISSION = { suggest_assets: 'read_recommendations', report_use: 'feedback_return', give_feedback: 'feedback_return', record_learning_event: 'feedback_return' }
+const PERMISSION = { suggest_assets: 'read_recommendations', report_use: 'feedback_return', record_checkpoint: 'feedback_return', record_follow_up: 'feedback_return', give_feedback: 'feedback_return', record_learning_event: 'feedback_return' }
 /** Used by the bridge itself; a model has no reason to call them. */
 export const HIDDEN = new Set(['context_status', 'redeem_context', 'end_left_context'])
 

@@ -1,11 +1,13 @@
 /** Review opinions, and settling a disagreement between them. */
 import type { Confirm, Ctx } from '#core/types.ts'
+import type { Row } from '#core/db.ts'
 import { fail } from '#core/errors.ts'
+import { scoreOnly } from '#contracts/kinds.ts'
 import { digestOf, formatRef, newId, parseRef, type Json } from '#core/util.ts'
-import { assetVersion, isKeeper, type Node } from '#domain/access.ts'
+import { assetVersion, isKeeper, lacking, type Node } from '#domain/access.ts'
 import { readDelivery } from '#domain/evaluation/delivery.ts'
-import { authorsOf, ifVisible, lockDefault, lockGraph, mayReview, named, nodeParams, nodeRef, NODES, parseNode, requiredNodes, visibleNode } from './graph.ts'
-import { standing, type Group } from './state.ts'
+import { authorsOf, capabilityOf, ifVisible, lockDefault, lockGraph, mayReview, named, nodeParams, nodeRef, NODES, parseNode, requiredNodes, visibleNode } from './graph.ts'
+import { counterexamples, mayName, regressionRefs, standing, type Group } from './state.ts'
 import { checkText } from './text.ts'
 
 export type Kind = 'human' | 'model' | 'program'
@@ -40,6 +42,13 @@ export async function deliveryContent(ctx: Ctx, d: Node): Promise<Json> {
   return { 形式: FORM[x.form] ?? '未知形式', 模板: x.template, 必需检查: x.required_checks, 一并加载的资料: await named(ctx, (x.context_refs as string[]).map((r) => parseNode(r, 'asset')), (n) => formatRef(n.id, n.revision)), 适用环境: envs.length ? envs : '不限' }
 }
 
+/** The reasons are what the next person learns from. A total alone tells nobody what to change. */
+function checkReasons(reasons: string): void {
+  checkText(reasons, 'reasons')
+  if (scoreOnly(reasons)) fail('INVALID', '请用文字写明理由，不能只写分数。')
+}
+const leaked = async (ctx: Ctx, sample: string): Promise<boolean> => !!await ctx.tx.one('SELECT 1 FROM leaked_samples WHERE org_id=app_org() AND sample_digest=$1', [sample])
+
 const moved = (): never => fail('CONFIRMATION_REQUIRED', '你确认之后，评审对象已有变化。请重新查看并确认。')
 /** The required parts and any stop recorded against them. A judgement approved before either changed says nothing about what is there now. */
 async function basisOf(ctx: Ctx, nodes: Node[], envId: string | undefined): Promise<string> {
@@ -51,14 +60,18 @@ async function basisOf(ctx: Ctx, nodes: Node[], envId: string | undefined): Prom
 async function assess(ctx: Ctx, i: ReviewInput) {
   const target = parseNode(i.target)
   await visibleNode(ctx, target)
-  const nodes = await requiredNodes(ctx.tx, target.type === 'delivery' ? [target, await deliveredCapability(ctx, target)] : [target])
+  const nodes = await requiredNodes(ctx.tx, target.type === 'delivery' ? [target, await capabilityOf(ctx, target)] : [target])
   const author = (await authorsOf(ctx.tx, nodes)).has(ctx.user.id), qualified = await mayReview(ctx, nodes)
   if (!qualified && !author) return fail('FORBIDDEN', '你没有被指定评审这个版本。')
   await requireEnv(ctx, i.env_id)
   if (i.baseline_rev !== undefined) await visibleNode(ctx, { ...target, revision: i.baseline_rev })
   const rubric = parseRef(i.rubric_ref) ?? fail('INVALID', '评分规则必须写明固定版本，例如 judgment@1。')
-  await assetVersion(ctx, rubric.id, rubric.revision, 'can_see')
-  checkText(i.reasons, 'reasons'); checkText(i.cases, 'cases', false)
+  const rules = await assetVersion(ctx, rubric.id, rubric.revision, 'can_see')
+  if (rules['kind'] !== 'judgment') fail('INVALID', '评分规则必须是一条判断标准，要写明标准、正例和反例。')
+  // A judgment under review may be measured by its own text; otherwise an organization could never approve its first one.
+  if (nodeRef({ type: 'asset', ...rubric }) !== nodeRef(target) && (!rules.access.usable || (await lacking(ctx, [rubric])).size)) fail('PRECONDITION', '这条判断标准目前不能使用，请换用已批准并在有效期内的标准。')
+  if (await leaked(ctx, i.sample_digest)) fail('PRECONDITION', '这个样本的答案已经泄露，请换一个新样本。')
+  checkReasons(i.reasons); checkText(i.cases, 'cases', false)
   const ids = i.cases.map((c) => c.id)
   if (new Set(ids).size !== ids.length) fail('INVALID', '用例编号重复。')
   if (i.verdict !== 'not_run' && !i.cases.some((c) => c.result !== 'not_run')) fail('INVALID', '没有实际运行的用例，只能记为未运行。')
@@ -66,20 +79,22 @@ async function assess(ctx: Ctx, i: ReviewInput) {
   const kind = i.reviewer_kind ?? 'human'
   return { target, nodes, kind, author, hard: i.hard_failure || i.cases.some((c) => c.must_pass && c.result === 'fail'), qualified: qualified && !author || isKeeper(ctx), independent: kind === 'human' && ctx.org.trusted && qualified && !author }
 }
-async function deliveredCapability(ctx: Ctx, d: Node): Promise<Node> {
-  const r = await ctx.tx.one('SELECT capability_id, capability_revision FROM delivery_versions WHERE org_id=app_org() AND delivery_variant_id=$1 AND revision=$2', [d.id, d.revision])
-  return { type: 'capability', id: r!['capability_id'], revision: r!['capability_revision'] }
-}
 
 export async function previewReview(ctx: Ctx, i: ReviewInput): Promise<Confirm> {
   const a = await assess(ctx, i), ref = nodeRef(a.target), parts: Node[] = []
   // An author may comment without being allowed to see every other part; those are not named.
   for (const n of a.nodes) if (nodeRef(n) !== ref && await ifVisible(visibleNode(ctx, n))) parts.push(n)
   i.basis = await basisOf(ctx, a.nodes, i.env_id)
+  const due = await toTest(ctx, a.nodes), ran = new Map(i.cases.map((c) => [c.id, RESULT[c.result]]))
   return { preview: { 评审对象: (await named(ctx, [a.target]))[0]!, ...(a.target.type === 'delivery' ? { 交付内容: await deliveryContent(ctx, a.target) } : {}), 一并评审的必要资料: await named(ctx, parts), 对比版本: i.baseline_rev ?? null, 环境: await environmentName(ctx, i.env_id), 样本: i.sample_digest, 评分规则: (await named(ctx, [parseNode(i.rubric_ref, 'asset')], (n) => formatRef(n.id, n.revision)))[0]!,
-    方式: KIND[a.kind], 结论: RESULT[i.verdict], 否决项未过: a.hard, 保留样本: i.holdout, 盲评: i.blind,
-    用例: i.cases.map((c) => ({ 编号: c.id, 结果: RESULT[c.result], 必须通过: c.must_pass ?? false, 预期: c.expected ?? null, 实际: c.observed ?? null, 说明: c.note ?? null })), 理由: i.reasons,
+    方式: KIND[a.kind], 结论: RESULT[i.verdict], 否决项未过: a.hard, 保留样本: i.holdout, 盲评: i.blind && '是，由评审人自己声明，系统没有核实',
+    用例: i.cases.map((c) => ({ 编号: c.id, 结果: RESULT[c.result], 必须通过: c.must_pass ?? false, 预期: c.expected ?? null, 实际: c.observed ?? null, 说明: c.note ?? null })), ...(due.length ? { 应测样本: due.map((ref) => ({ 编号: ref, 结果: ran.get(ref) ?? '没有列入用例' })) } : {}), 理由: i.reasons, 理由给谁看: a.kind === 'human' && a.independent && a.target.type === 'asset' ? '维护人、其他评审人和这个版本的作者。作者看不到你的名字。' : a.target.type === 'asset' ? '维护人和其他评审人。' : '维护人。',
     计为独立复验: a.independent, 说明: a.hard && a.qualified && a.kind !== 'model' ? '确认后，这个版本会停止推荐，而且不能撤销，只能提交新版本。' : a.author ? '你参与了这个版本，意见只作参考。' : a.kind === 'human' ? '确认即表示这是你本人作出的判断。' : '只作参考，不能代替真人复验。' } }
+}
+/** Failures this version has to be shown to handle: the samples of the change it came from, and critical counterexamples. Only the ones this person may know about. */
+async function toTest(ctx: Ctx, nodes: Node[]): Promise<string[]> {
+  const refs = [...(await regressionRefs(ctx.tx, nodes)), ...(await counterexamples(ctx.tx, nodes)).filter((c) => c.critical)].map((x) => x.ref)
+  return [...await mayName(ctx, refs)].sort()
 }
 export async function saveReview(ctx: Ctx, i: ReviewInput) {
   await lockGraph(ctx)                                       // the reviewed parts cannot change under the reviewer
@@ -87,8 +102,8 @@ export async function saveReview(ctx: Ctx, i: ReviewInput) {
   // An emergency stop either lands before the check below or is recorded as later than this review.
   for (const c of [...new Set(a.nodes.filter((n) => n.type === 'capability').map((n) => n.id))].sort()) await lockDefault(ctx, c)
   if (i.basis !== await basisOf(ctx, a.nodes, i.env_id)) return moved()
-  await ctx.tx.run(`INSERT INTO reviews(org_id,review_id,target_type,target_id,target_rev,baseline_rev,env_id,sample_digest,rubric_ref,reviewer_id,reviewer_kind,independent,qualified,verdict,hard_failure,blind,holdout,cases,reasons)
-    VALUES (app_org(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+  await ctx.tx.run(`INSERT INTO reviews(org_id,review_id,target_type,target_id,target_rev,baseline_rev,env_id,sample_digest,rubric_ref,reviewer_id,reviewer_kind,independent,qualified,verdict,hard_failure,blind,holdout,cases,reasons,shown_to_author)
+    VALUES (app_org(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,true)`,
     [id, a.target.type, a.target.id, a.target.revision, i.baseline_rev ?? null, i.env_id ?? null, i.sample_digest, i.rubric_ref, ctx.user.id, a.kind, a.independent, a.qualified, i.verdict, a.hard, i.blind, i.holdout, JSON.stringify(i.cases), i.reasons])
   const group = (await standing(ctx.tx, [a.target], i.env_id ?? null)).find((g) => g.open && g.sample === i.sample_digest)
   await ctx.audit('review.recorded', nodeRef(a.target), { review_id: id, kind: a.kind, independent: a.independent, verdict: i.verdict, hard_failure: a.hard })
@@ -100,11 +115,11 @@ export interface AdjudicateInput { target: string; sample_digest: string; env_id
 async function dispute(ctx: Ctx, i: AdjudicateInput): Promise<{ target: Node; group: Group; basis: string }> {
   const target = parseNode(i.target)
   await visibleNode(ctx, target)
-  const nodes = await requiredNodes(ctx.tx, target.type === 'delivery' ? [target, await deliveredCapability(ctx, target)] : [target])
+  const nodes = await requiredNodes(ctx.tx, target.type === 'delivery' ? [target, await capabilityOf(ctx, target)] : [target])
   if ((await authorsOf(ctx.tx, nodes)).has(ctx.user.id)) return fail('FORBIDDEN', '你参与了这个版本，不能裁定它的评审。')
   if (!await mayReview(ctx, nodes)) return fail('FORBIDDEN', '你没有被指定评审这个版本。')
   await requireEnv(ctx, i.env_id)
-  checkText(i.reasons, 'reasons')
+  checkReasons(i.reasons)
   const group = (await standing(ctx.tx, [target], i.env_id ?? null)).find((g) => g.open && g.sample === i.sample_digest)
   if (!group) return fail('PRECONDITION', '这个样本没有待裁定的独立评审分歧。')
   if (group.opinions.some((o) => o.reviewer_id === ctx.user.id)) return fail('FORBIDDEN', '裁定人不能是已经给出意见的评审人。')
@@ -113,10 +128,14 @@ async function dispute(ctx: Ctx, i: AdjudicateInput): Promise<{ target: Node; gr
 export async function previewAdjudication(ctx: Ctx, i: AdjudicateInput): Promise<Confirm> {
   const { target, group, basis } = await dispute(ctx, i)
   i.basis = basis
-  const said = await ctx.tx.rows('SELECT verdict, env_id, reasons, hard_failure FROM reviews WHERE org_id=app_org() AND review_id=ANY($1) ORDER BY created_at, review_id', [group.opinions.map((o) => o.review_id)])
+  const said = await ctx.tx.rows('SELECT verdict, env_id, reasons, hard_failure, rubric_ref, cases FROM reviews WHERE org_id=app_org() AND review_id=ANY($1) ORDER BY created_at, review_id', [group.opinions.map((o) => o.review_id)])
   const opinions: Json[] = []
-  for (const r of said) opinions.push({ 结论: RESULT[r['verdict'] as Verdict], 否决项未过: r['hard_failure'], 环境: await environmentName(ctx, r['env_id'] ?? undefined), 理由: r['reasons'] })
-  return { preview: { 对象: (await named(ctx, [target]))[0]!, 样本: i.sample_digest, 环境: i.env_id ? await environmentName(ctx, i.env_id) : '未指定，见各条意见', 已有意见: opinions, 你的裁定: RESULT[i.verdict], 理由: i.reasons, 说明: '双方意见都会保留。' } }
+  // Each side's criteria and the cases they judged differently: usually the disagreement is about one of these.
+  const rule = async (ref: string): Promise<Json> => (await ifVisible(named(ctx, [parseNode(ref, 'asset')], () => ref)))?.[0] ?? ref
+  const results = (id: string) => said.map((r, n) => ({ n, c: (r['cases'] as ReviewCase[]).find((c) => c.id === id) }))
+  const split = [...new Set(said.flatMap((r) => (r['cases'] as ReviewCase[]).map((c) => c.id)))].filter((id) => new Set(results(id).map(({ c }) => c?.result)).size > 1)
+  for (const [n, r] of said.entries()) opinions.push({ 意见: n + 1, 评分规则: await rule(r['rubric_ref']), 结论: RESULT[r['verdict'] as Verdict], 否决项未过: r['hard_failure'], 环境: await environmentName(ctx, r['env_id'] ?? undefined), 理由: r['reasons'] })
+  return { preview: { 对象: (await named(ctx, [target]))[0]!, 样本: i.sample_digest, 环境: i.env_id ? await environmentName(ctx, i.env_id) : '未指定，见各条意见', 已有意见: opinions, 结果不同的用例: split.map((id) => ({ 编号: id, 各方判断: results(id).map(({ n, c }) => ({ 意见: n + 1, 结果: c ? RESULT[c.result] : '没有列入用例', 预期: c?.expected ?? null, 实际: c?.observed ?? null, 说明: c?.note ?? null })) })), 你的裁定: RESULT[i.verdict], 理由: i.reasons, 说明: '双方意见都会保留。' } }
 }
 export async function saveAdjudication(ctx: Ctx, i: AdjudicateInput) {
   await lockGraph(ctx)
@@ -135,15 +154,49 @@ export async function saveAdjudication(ctx: Ctx, i: AdjudicateInput) {
 export async function opinionsFor(ctx: Ctx, target: Node, nodes: Node[], undecided: boolean) {
   const rows = await ctx.tx.rows(`SELECT r.*, m.alias FROM reviews r LEFT JOIN memberships m ON m.org_id=r.org_id AND m.user_id=r.reviewer_id
     WHERE r.org_id=app_org() AND r.target_type=$1 AND r.target_id=$2 AND r.target_rev=$3 ORDER BY r.created_at, r.review_id`, [target.type, target.id, target.revision])
-  const disputed = (await standing(ctx.tx, [target], null)).some((g) => g.open)
-  if (undecided && rows.length && !disputed && !rows.some((r) => r['reviewer_id'] === ctx.user.id) && !(await authorsOf(ctx.tx, nodes)).has(ctx.user.id)) {
+  const disputed = (await standing(ctx.tx, [target], null)).some((g) => g.open), author = (await authorsOf(ctx.tx, nodes)).has(ctx.user.id)
+  if (undecided && rows.length && !disputed && !author && !await judged(ctx, target)) {
     return { opinions: [], rulings: [], opinions_note: '已有他人意见。请先独立评审，提交后再查看。' }
   }
   const rulings = await ctx.tx.rows(`SELECT a.*, m.alias FROM adjudications a LEFT JOIN memberships m ON m.org_id=a.org_id AND m.user_id=a.adjudicator_id
-    WHERE a.org_id=app_org() AND a.target_type=$1 AND a.target_id=$2 AND a.target_rev=$3 ORDER BY a.created_at`, [target.type, target.id, target.revision])
+    WHERE a.org_id=app_org() AND a.target_type=$1 AND a.target_id=$2 AND a.target_rev=$3 ORDER BY a.created_at`, [target.type, target.id, target.revision]), keeper = isKeeper(ctx)
+  const gone = new Set((await ctx.tx.rows('SELECT sample_digest FROM leaked_samples WHERE org_id=app_org() AND sample_digest=ANY($1)', [rows.map((r) => r['sample_digest'])])).map((r) => r['sample_digest']))
+  // Whoever wrote part of it reads what was said, never who said it, keeper or not. Their own opinions stay theirs.
+  const name = (id: string, alias: string | null, as: [string, string]) => (author && id !== ctx.user.id ? { [as[0]]: null, [as[1]]: null } : { [as[0]]: id, [as[1]]: alias })
+  // The words of an earlier reviewer, who was told that only keepers read them.
+  const words = (r: Row) => (keeper || r['shown_to_author'] || r['reviewer_id'] === ctx.user.id ? { cases: r['cases'], reasons: r['reasons'] } : { cases: r['cases'].map(({ note, ...c }: ReviewCase) => c), reasons: null })
   return {
-    opinions: rows.map((r) => ({ review_id: r['review_id'], reviewer_id: r['reviewer_id'], reviewer: r['alias'], reviewer_kind: r['reviewer_kind'], independent: r['independent'], can_veto: r['qualified'], verdict: r['verdict'], hard_failure: r['hard_failure'],
-      blind: r['blind'], holdout: r['holdout'], env_id: r['env_id'], sample_digest: r['sample_digest'], rubric_ref: r['rubric_ref'], cases: r['cases'], reasons: r['reasons'], at: r['created_at'] })),
-    rulings: rulings.map((a) => ({ adjudication_id: a['adjudication_id'], adjudicator_id: a['adjudicator_id'], adjudicator: a['alias'], verdict: a['verdict'], reasons: a['reasons'], settles: a['settles'], sample_digest: a['sample_digest'], at: a['created_at'] })),
+    opinions: rows.map((r) => ({ review_id: r['review_id'], ...name(r['reviewer_id'], r['alias'], ['reviewer_id', 'reviewer']), reviewer_kind: r['reviewer_kind'], independent: r['independent'], can_veto: r['qualified'], verdict: r['verdict'], hard_failure: r['hard_failure'],
+      blind: r['blind'], holdout: r['holdout'], env_id: r['env_id'], sample_digest: r['sample_digest'], sample_leaked: gone.has(r['sample_digest']), rubric_ref: r['rubric_ref'], ...words(r), at: r['created_at'] })),
+    rulings: rulings.map((a) => ({ adjudication_id: a['adjudication_id'], ...name(a['adjudicator_id'], a['alias'], ['adjudicator_id', 'adjudicator']), verdict: a['verdict'], reasons: a['reasons'], settles: a['settles'], sample_digest: a['sample_digest'], at: a['created_at'] })),
   }
+}
+
+const judged = async (ctx: Ctx, target: Node): Promise<boolean> => !!await ctx.tx.one(`SELECT 1 FROM reviews WHERE org_id=app_org() AND target_type=$1 AND target_id=$2 AND target_rev=$3 AND reviewer_id=$4 AND reviewer_kind='human'
+    UNION ALL SELECT 1 FROM adjudications WHERE org_id=app_org() AND target_type=$1 AND target_id=$2 AND target_rev=$3 AND adjudicator_id=$4 LIMIT 1`, [target.type, target.id, target.revision, ctx.user.id])
+/** Someone who may still give or settle an opinion on an unapproved version, and has not. They should judge the work before learning whose it is. */
+export async function yetToJudge(ctx: Ctx, target: Node, nodes: Node[]): Promise<boolean> {
+  return !await judged(ctx, target) && !(await authorsOf(ctx.tx, nodes)).has(ctx.user.id) && await mayReview(ctx, nodes)
+}
+
+export interface LeakInput { sample_digest: string; reason: string }
+/** What rests on this sample. Versions the keeper may not see are left out. */
+async function leakOf(ctx: Ctx, i: LeakInput): Promise<{ reviews: number; versions: Node[] }> {
+  checkText(i.reason, 'reason')
+  if (await leaked(ctx, i.sample_digest)) return fail('CONFLICT', '这个样本已经登记过泄露。')
+  const rows = await ctx.tx.rows(`SELECT target_type AS type, target_id AS id, target_rev AS revision, count(*)::int AS n FROM reviews WHERE org_id=app_org() AND sample_digest=$1 AND independent AND reviewer_kind='human' AND verdict<>'not_run' GROUP BY 1,2,3 ORDER BY 1,2,3`, [i.sample_digest])
+  let reviews = 0; const versions: Node[] = []
+  for (const { n, ...node } of rows) if (await ifVisible(visibleNode(ctx, node as Node))) { versions.push(node as Node); reviews += n }
+  return { reviews, versions }
+}
+export async function previewLeak(ctx: Ctx, i: LeakInput): Promise<Confirm> {
+  const { reviews, versions } = await leakOf(ctx, i)
+  return { preview: { 样本: i.sample_digest, 作废的独立复验: reviews, 受影响的版本: await named(ctx, versions), 理由: i.reason, 说明: '确认后，用这个样本得出的独立复验都不再算数，这个样本也不能再用于评审。这些版本要换新样本重新复验。否决项未过的记录继续有效。不能撤销。' } }
+}
+export async function saveLeak(ctx: Ctx, i: LeakInput) {
+  await lockGraph(ctx)
+  const { reviews, versions } = await leakOf(ctx, i)
+  await ctx.tx.run('INSERT INTO leaked_samples(org_id,sample_digest,reason,marked_by) VALUES (app_org(),$1,$2,$3)', [i.sample_digest, i.reason, ctx.user.id])
+  await ctx.audit('sample.leaked', `sample:${i.sample_digest}`, { reviews })
+  return { sample_digest: i.sample_digest, voided_reviews: reviews, versions: versions.map(nodeRef), message: '已登记。请换新样本，重新独立复验这些版本。' }
 }

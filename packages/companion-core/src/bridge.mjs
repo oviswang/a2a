@@ -12,6 +12,7 @@ import { Consent, PERMISSIONS, dialog, fitsDialog, saidYes } from './consent.mjs
 import { capabilitiesOf, identify, records } from './capabilities.mjs'
 import { canonical, checkOutgoing, correctionDiff, describeFindings } from './checks.mjs'
 import { spellOut } from './content-checks.mjs'
+import { missingFields, readSkillMd } from './skill-md.mjs'
 import { needs, inOrg, HIDDEN, ID } from './policy.mjs'
 import { Egress, Offline } from './egress.mjs'
 import { CONNECTION, Login, LoginChanged, LoginRequired, wipe } from './oauth.mjs'
@@ -33,9 +34,10 @@ const tool = (name, title, description, inputSchema, readOnly) => ({ name, title
 const LOCAL_TOOLS = [
   tool('companion_status', '查看本机状态', 'Use when the person asks which organization this session works for, what has left or would leave this machine, or how to pause or revoke. Local only. Returns workspace, permissions, drafts of this workspace and a list of what was sent by name and size. It does not prove what the model provider itself received.', schema(), true),
   tool('companion_connect', '登录 A2A.FUN', 'Use when a call says login is required, or when the person asks to connect. Returns login_url for the person to open. Sends no work content.', schema(), false),
-  tool('companion_preview', '本机预览', 'Use before sharing anything. Give either the tool and arguments you intend to send, or one correction the person selected, or a saved draft_id. Checks and shows it on this machine only: nothing is sent, and it is not a submission.', schema({
+  tool('companion_preview', '本机预览', 'Use before sharing anything. Give either the tool and arguments you intend to send, or one correction the person selected, or the text of one SKILL.md, or a saved draft_id. Checks and shows it on this machine only: nothing is sent, and it is not a submission.', schema({
     tool: str('Name of the tool the content is for. Default prepare_share.'), arguments: { type: 'object', description: 'Exactly what would be sent. Only what the person selected.' },
     correction: { ...schema({ before: str('The text the person corrected.'), after: str('The corrected text.'), reason: str('Their reason, if they gave one.') }, ['before', 'after']) }, draft_id: str('A draft listed by companion_status.'),
+    skill_md: str('The full text of one SKILL.md the person selected, header included. Its name, description and body become a skill for prepare_share; tool permissions and scripts are left out and listed under dropped. Ask the person for what still_needed names, then call again with those fields in arguments.'),
   }), true),
   tool('companion_keep_local', '只留在本机', 'Use when the person wants to keep a preview without sharing it. Saves it as a local draft. No request, refusal or fingerprint is sent to anyone.', schema({ preview_id: str('From companion_preview.') }, ['preview_id']), false),
   tool('companion_enable', '在此项目启用提醒', 'Use only when the person asks for local reminders in this project. They approve it in a dialog. Afterwards the plugin notes results of the listed checks on this machine; it never reads conversations or sends anything.', schema({
@@ -46,7 +48,9 @@ const LOCAL_TOOLS = [
   tool('companion_forget', '删除本机内容', 'Use when the person asks to delete something the Companion keeps here. everything also signs out and removes drafts, permissions and credentials. It cannot recall what was already shared.', schema({
     what: { type: 'string', enum: ['preview', 'draft', 'all_drafts', 'signals', 'permissions', 'everything'] }, id: str('For preview or draft.') }, ['what']), false),
 ]
-const SELECT_ORG = tool('select_org', '为本次会话选择组织', 'Use after the person has named the organization for this session; never choose for them. Returns approve_url until they approve on the trusted page, then call it again. One session works with one organization; to change, open a new session.', schema({ org_id: str('From list_orgs.') }, ['org_id']), false)
+/** What the service says waits for this person: a few numbers and references. */
+const news = (d) => (d?.attention ? { attention: d.attention } : {})
+const SELECT_ORG = tool('select_org', '为本次会话选择组织', 'Use after the person has named the organization for this session; never choose for them. Returns approve_url until they approve on the trusted page, then call it again. If the answer has attention, tell the person its message once. One session works with one organization; to change, open a new session.', schema({ org_id: str('From list_orgs.') }, ['org_id']), false)
 
 class Refused extends Error { constructor(code, message, extra = {}) { super(message); this.code = code; this.extra = extra } }
 const refuse = (code, message, extra) => { throw new Refused(code, message, extra) }
@@ -189,7 +193,7 @@ export class Bridge {
       const r = await this.remote.op('select_org', { org_id: id, challenge: sha256url(verifier) })
       if (!r.ok) return result(r.body, true)
       const d = r.body.data
-      if (d.status === 'already_bound') { await this.#whoami(); return result({ data: { status: 'bound', org_name: d.org_name, restricted: true } }) }
+      if (d.status === 'already_bound') { await this.#whoami(); return result({ data: { status: 'bound', org_name: d.org_name, restricted: true, ...news(d) } }) }
       this.#binding = { org: id, name: d.org_name, binding: d.binding_id, verifier, url: d.approve_url }
       if (!this.#open(d.approve_url)) wait = 0
     }
@@ -213,7 +217,7 @@ export class Bridge {
     this.ws.remember(this.dir, this.person, { id, name: b.name })
     await this.#syncTools()
     const drafts = this.ws.drafts(this.person, id).length
-    return result({ data: { status: 'bound', org_name: name, expires_at: r.body.data?.expires_at, ...(drafts ? { local_drafts: drafts, note: '有未共享的本地草稿，不会自动发送。' } : {}) } })
+    return result({ data: { status: 'bound', org_name: name, expires_at: r.body.data?.expires_at, ...news(r.body.data), ...(drafts ? { local_drafts: drafts, note: '有未共享的本地草稿，不会自动发送。' } : {}) } })
   }
   async #closeOrg() {
     if (!this.org) return result({ data: { status: 'closed' } })
@@ -375,10 +379,16 @@ export class Bridge {
   #drawers() { return this.org ? [[this.person, this.org.id]] : [...new Set([this.person, 'local'])].map((p) => [p, null]) }
   #drafts() { return this.#drawers().flatMap(([p, o]) => this.ws.drafts(p, o)) }
   #dropDrafts(match) { return this.#drawers().reduce((n, [p, o]) => n + this.ws.dropDrafts(p, o, match), 0) }
-  async preview({ tool: name = 'prepare_share', arguments: args, correction, draft_id: draftId }) {
+  async preview({ tool: name = 'prepare_share', arguments: args, correction, draft_id: draftId, skill_md: skillMd }) {
+    let read
     if (draftId !== undefined) {
       const d = this.#drafts().find((x) => x.id === draftId) ?? refuse('NOT_FOUND', '当前空间没有这份草稿。')
       name = d.tool; args = d.arguments
+    } else if (skillMd !== undefined) {
+      if (typeof skillMd !== 'string' || name !== 'prepare_share' || (args?.kind ?? 'skill') !== 'skill') refuse('INVALID', 'SKILL.md 只能整理成一项技能，再用 prepare_share 分享。')
+      read = readSkillMd(skillMd)
+      if (read.problem) refuse('INVALID', read.problem)
+      args = { ...read.skill, ...args, kind: 'skill', payload: { ...read.skill.payload, ...args?.payload }, details: { ...read.skill.details, ...args?.details } }
     }
     const content = correction ? { rule_diff: correctionDiff(correction), ...(correction.reason ? { reason: correction.reason } : {}) } : args
     if (!content || typeof content !== 'object') refuse('INVALID', '请给出要预览的内容，只包含本人选中的片段。')
@@ -386,7 +396,7 @@ export class Bridge {
     if (!correction && !findings.length) this.#previews.set(id, { tool: name, arguments: content, digest: digestOf(name, content) })
     return {
       ...(correction || findings.length ? {} : { preview_id: id }), status: findings.length ? 'blocked' : 'local_preview', destination: this.org?.name ?? null, tool: correction ? null : name,
-      ...(findings.length ? { findings, message: `内容里可能有${describeFindings(findings)}。请去掉后再预览。` } : { content, bytes: Buffer.byteLength(canonical(content)) }),
+      ...(findings.length ? { findings, message: `内容里可能有${describeFindings(findings)}。请去掉后再预览。` } : { content, bytes: Buffer.byteLength(canonical(content)), ...(read ? { dropped: read.dropped, still_needed: missingFields(content) } : {}) }),
       note: correction ? '这是依据所选片段整理的差异，只在本机。确认后再写成要分享的内容。' : this.org ? `只在本机。调用 ${name} 时会再请本人确认，才会发给「${this.org.name}」。` : '只在本机。还没有选择组织，不会发给任何人。',
     }
   }

@@ -29,7 +29,7 @@ const env = (w: World, id: string, over: Record<string, string | null> = {}) => 
 }
 const opinion = (over: Record<string, unknown> = {}) => ({
   target: `capability:${CAP}@2`, baseline_rev: 1, env_id: 'env-a', sample_digest: 'sample-one', rubric_ref: 'judgment@1', verdict: 'pass', hard_failure: false, blind: true, holdout: true,
-  cases: [{ id: 'touching', result: 'pass', must_pass: true, expected: false, observed: false }], reasons: '首尾相接不再误报，交叉一毫秒仍能发现。', ...over,
+  cases: [{ id: 'touching', result: 'pass', expected: false, observed: false }], reasons: '首尾相接不再误报，交叉一毫秒仍能发现。', ...over,
 })
 const review = (s: Session, over: Record<string, unknown> = {}) => s.confirmed('record_review', opinion(over))
 const change = (over: Record<string, unknown> = {}) => ({ capability_id: CAP, task_scope: TASK, env_id: 'env-a', action: 'promote', to_revision: 2, expected_generation: 0, reason: '新版减少误报。', ...over })
@@ -99,15 +99,17 @@ test('[A05] a new version changes the default only after an independent pass and
   // The colleague's counterexample becomes a proposal, the proposal a version, and that version part of a new capability version.
   const old = (await zhou.call('get_version', { ref: 'skill@1' })).payload
   const proposal = await submit(zhou, { baseline_ref: 'skill@1', payload: { ...old, steps: '先校验起止，再判断 max(start) < min(end)，相等不算重叠' }, details: complete.skill.details, applicability, origin: { org_id: 'studio' },
-    counterexample: { input: '[0,1000) 与 [1000,1800)', expected: '不重叠', observed: '提示重叠' }, expected_change: '首尾相接不再误报', regression_refs: ['failure@1'], rollback_ref: 'skill@1' }, 'propose_change')
+    counterexample: { input: '[0,1000) 与 [1000,1800)', expected: '不重叠', observed: '提示重叠' }, expected_change: '首尾相接不再误报', regression_refs: ['failure@1'], rollback_ref: 'skill@1', rollback_when: '一周内误报两次' }, 'propose_change')
   const { ref } = await accept(mei, proposal.submission_id)
   assert.equal(ref, 'skill@3')
   const published = await mei.call('publish_capability_version', { capability_id: CAP, base_revision: 2, title: '字幕边界检查', scope: '单轨字幕', applicability, required: [ref, 'judgment@1', 'knowledge@1'], evidence: ['failure@1'] })
   assert.deepEqual([published.ref, published.status], [`${CAP}@3`, 'candidate'])
   const next = change({ to_revision: 3 }), target = `capability:${CAP}@3`
-  assert.deepEqual(codes(await rejects(mei.call('set_default', next), 'NOT_READY')), ['no_independent_pass'])
+  assert.deepEqual(codes(await rejects(mei.call('set_default', next), 'NOT_READY')), ['regression_not_run', 'no_independent_pass'])
   await w.sql(`INSERT INTO grants(org_id,grant_id,asset_id,revision,user_id,actions,purpose,created_by) VALUES ('studio','g-kim-3','skill',3,'user_kim','{review}','internal_review','user_mei')`)
   await review(kim, { target })
+  assert.deepEqual(codes(await rejects(mei.call('set_default', next), 'NOT_READY')), ['regression_not_run'], 'the failure this change is meant to fix has to be run again')
+  await review(kim, { target, cases: [{ id: 'failure@1', result: 'pass' }] })
   const asked = await mei.call('set_default', change({ to_revision: 3 }))
   assert.equal(asked.status, 'confirmation_required')
   const title = (await mei.call('get_version', { ref })).title
@@ -305,7 +307,9 @@ test('[D04] two reviewers disagree: both reasons are kept, and nothing passes un
   await rejects(zhou.call('adjudicate', { ...ruling }), 'NOT_FOUND')
   const out = await bo.confirmed('adjudicate', { ...ruling })
   assert.equal(out.settles.length, 2)
-  const kept = await look(mei, { revision: 2 })
+  const own = await look(mei, { revision: 2 }), kept = await look(await w.session('bo', 'claude_code', 'studio'), { revision: 2 })
+  assert.deepEqual([...own.opinions.map((o: any) => [o.reviewer, o.reviewer_id]), [own.rulings[0].adjudicator, own.rulings[0].adjudicator_id]], Array(3).fill([null, null]), 'mei wrote part of it: she reads what was said, not who said it')
+  assert.deepEqual(own.opinions.map((o: any) => o.reasons), kept.opinions.map((o: any) => o.reasons))
   assert.deepEqual(kept.opinions.map((o: any) => [o.reviewer, o.verdict, o.reasons]), [['kim', 'pass', '观众此时已经知道答案，不算剧透。'], ['ana', 'fail', '关键名词早于转场出现，属于剧透。']])
   assert.equal(kept.rulings[0].reasons, ruling.reasons)
   await decide(mei); assert.equal((await look(zhou)).recommendation.recommended, true)
@@ -338,7 +342,7 @@ test('[D05] a method proven in one language is shown with its limits and never r
 test('[D07] a decision comes due by date and by contradicting evidence; the old one stays readable beside its revision', async () => {
   const { w, mei, lin, zhou } = await studio()
   const { ref: old } = await accept(mei, (await submit(lin, share('decision', { title: '保留追问', payload: { choice: '保留合理追问', alternative: '删除全部重复问句', revisit: '出现反例' },
-    details: { options: ['保留', '删除'], assumptions: ['观众记得钥匙'], owner: 'lin', review_trigger: { at: '2027-01-10T00:00:00+08:00', when: '出现反例' } } }))).submission_id), route = old.split('@')[0]
+    details: { options: ['保留', '删除'], rationale: '观众容易错过第一次', evidence_refs: ['success@1'], rejected: [{ option: '删除', why: '观众会看不懂' }], assumptions: ['观众记得钥匙'], owner: 'lin', review_trigger: { at: '2027-01-10T00:00:00+08:00', when: '出现反例' } } }))).submission_id), route = old.split('@')[0]
   await approve(mei, mei, old)
   const due = async () => (await zhou.call('list_due_reviews')).items
   assert.deepEqual(await due(), [], 'neither trigger has happened; the free-text condition alone is not guessed at')
@@ -350,9 +354,10 @@ test('[D07] a decision comes due by date and by contradicting evidence; the old 
   const [item] = (await early.call('list_due_reviews')).items
   assert.deepEqual([item.ref, item.due.map((d: any) => d.code), item.due[1].evidence[0].ref], [old, ['date_reached', 'new_evidence'], 'failure@1'])
   assert.deepEqual([item.decision.choice, item.decision.alternative, item.decision.assumptions], ['保留合理追问', '删除全部重复问句', ['观众记得钥匙']])
+  assert.deepEqual([item.decision.rationale, item.decision.rejected, item.decision.evidence_refs], ['观众容易错过第一次', [{ option: '删除', why: '观众会看不懂' }], ['success@1']], 'the grounds stand next to the choice')
   const before = await w.sql(`SELECT * FROM asset_versions WHERE asset_id=$1`, [route]), keeper = await w.session('mei', 'claude_code', 'studio')
-  const { submission_id } = await submit(early, { baseline_ref: old, payload: { choice: '只保留第一次追问', alternative: '保留合理追问', revisit: '下季复盘' }, details: { ...complete.decision.details, options: ['只保留第一次追问', '保留合理追问'], review_trigger: { at: '2027-03-01T00:00:00Z' } }, applicability,
-    counterexample: { input: '第三集开头', expected: '观众记得钥匙', observed: '观众没有记住' }, expected_change: '减少重复追问', regression_refs: ['failure@1'], rollback_ref: old, origin: { org_id: 'studio' } }, 'propose_change')
+  const { submission_id } = await submit(early, { baseline_ref: old, payload: { choice: '只保留第一次追问', alternative: '保留合理追问', revisit: '下季复盘' }, details: { ...complete.decision.details, options: ['只保留第一次追问', '保留合理追问'], rejected: [{ option: '保留合理追问', why: '第三集的反例' }], review_trigger: { at: '2027-03-01T00:00:00Z' } }, applicability,
+    counterexample: { input: '第三集开头', expected: '观众记得钥匙', observed: '观众没有记住' }, expected_change: '减少重复追问', regression_refs: ['failure@1'], rollback_ref: old, rollback_when: '一周内误报两次', origin: { org_id: 'studio' } }, 'propose_change')
   assert.equal((await early.call('list_due_reviews')).items[0].ref, old, 'a proposal alone settles nothing')
   await accept(keeper, submission_id)
   assert.deepEqual((await keeper.call('list_due_reviews')).items, [], 'the revision answers what was raised against revision 1')
@@ -445,7 +450,7 @@ test('[N11] a required part expires while the queue is down: reads refuse at onc
   assert.deepEqual((await mei.call('list_affected')).recorded, [], 'a renewed license takes everything off the list by itself')
   await w.sql(`INSERT INTO outbox(org_id,topic,event_key,payload) VALUES ('studio','impact.rebuild','k2','{"cause":"source_changed","ref":"knowledge@1"}')`)
   await drainOutbox(w.env)
-  assert.deepEqual((await mei.call('list_affected')).recorded.map((r: any) => [r.ref, r.cause]).sort(), [[`capability:${CAP}@1`, 'source_changed'], [`capability:${CAP}@2`, 'source_changed']], 'restored rights clear their rows; other causes are kept')
+  assert.deepEqual((await mei.call('list_affected')).recorded.map((r: any) => [r.ref, r.cause]).sort(), [['asset:knowledge@1', 'source_changed'], [`capability:${CAP}@1`, 'source_changed'], [`capability:${CAP}@2`, 'source_changed']], 'restored rights clear their rows; other causes are kept')
   await rejects(zhou.call('list_affected'), 'FORBIDDEN')
 })
 
@@ -888,7 +893,7 @@ test('a card cites the review of a capability only while that capability holds: 
   for (const at of ['env-b', undefined]) silent((await cards(stopped.zhou, at)).get('skill@2')!)
 })
 
-test('a review of the version itself stops counting while it is overruled or disputed, in every environment, and counts again once settled', async () => {
+test('a version that failed its own review or is disputed is not suggested where that was found, counts as unreviewed everywhere, and returns once settled', async () => {
   const { w, mei, ana, bo, zhou } = await studio(), a = { task_kinds: ['solo_check'], languages: ['zh'], markets: ['demo'] }; await env(w, 'env-b')
   for (const id of ['solo', 'plain']) {
     await w.sql(`INSERT INTO assets(org_id,asset_id,kind,maintainer_id) VALUES ('studio',$1,'skill','user_mei')`, [id])
@@ -899,10 +904,10 @@ test('a review of the version itself stops counting while it is overruled or dis
     const level = [(await zhou.call('get_version', { ref: 'solo@1' })).evidence_level, (await zhou.call('search_assets', { query: '单独条目' })).items.find((x: any) => x.ref === 'solo@1').evidence_level]
     assert.equal(level[0], level[1])
     const cards = []
-    for (const at of [{}, { env_id: 'env-a' }, { env_id: 'env-b' }]) { const all = (await zhou.call('suggest_assets', { task_kind: 'solo_check', explicit: true, ...at })).cards, c = all.find((x: any) => x.ref === 'solo@1'); cards.push([all[0].ref, c.why.includes('有独立真人复验'), c.limits.includes(DOUBT)].join()) }
-    assert.equal(new Set(cards).size, 1, 'the same everywhere'); return [level[0], cards[0]]
+    for (const at of [{}, { env_id: 'env-a' }, { env_id: 'env-b' }]) { const all = (await zhou.call('suggest_assets', { task_kind: 'solo_check', explicit: true, ...at })).cards, c = all.find((x: any) => x.ref === 'solo@1'); cards.push([all[0].ref, ...(c ? [c.why.includes('有独立真人复验'), c.limits.includes(DOUBT)] : ['left out'])].join()) }
+    return [level[0], ...cards]
   }
-  const good = ['independent_human_review', 'solo@1,true,false'], doubted = ['recorded', 'plain@1,false,true']
+  const good = ['independent_human_review', ...Array(3).fill('solo@1,true,false')], doubted = ['recorded', 'plain@1,left out', 'plain@1,left out', 'plain@1,false,true']      // without a known environment, in the one it failed in, in another
   await review(ana, solo); assert.deepEqual(await seen(), good)
   await review(bo, { ...solo, verdict: 'fail', cases: [{ id: 'c', result: 'fail' }], reasons: '同一样本未通过。' }); assert.deepEqual(await seen(), doubted)
   await mei.confirmed('adjudicate', { target: solo.target, sample_digest: 'sample-one', env_id: 'env-a', verdict: 'pass', reasons: '核对后确认成立。' }); assert.deepEqual(await seen(), good)

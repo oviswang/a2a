@@ -2,12 +2,13 @@ import { defineOp, type Ctx, type Op, type Permission } from '#core/types.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { formatRef } from '#core/util.ts'
 import { accessParams, outdated, type Node } from '#domain/access.ts'
+import { openConflictIssues } from '#domain/assets/conflicts.ts'
 import type { JobHandler } from '#domain/worker.ts'
 import { approveVersion, previewApproval, type ApproveInput } from '#domain/capabilities/approve.ts'
 import { applyDefault, previewDefault, quarantine, type DefaultInput } from '#domain/capabilities/defaults.ts'
 import { dueReviews } from '#domain/capabilities/due.ts'
 import { addLink, dependents, lockGraph, nodeParams, nodeRef, NODES, parseNode, rebuildImpact, RELATIONS, requireMaintainer, visibleNode, type Relation, type Requirement } from '#domain/capabilities/graph.ts'
-import { previewAdjudication, previewReview, saveAdjudication, saveReview, type AdjudicateInput, type ReviewInput } from '#domain/capabilities/reviews.ts'
+import { previewAdjudication, previewLeak, previewReview, saveAdjudication, saveLeak, saveReview, type AdjudicateInput, type LeakInput, type ReviewInput } from '#domain/capabilities/reviews.ts'
 import { checkText } from '#domain/capabilities/text.ts'
 import { findCapabilities, type CapabilityQuery } from '#domain/capabilities/view.ts'
 
@@ -20,6 +21,7 @@ const TASK = { ...ID, description: 'Task category, e.g. subtitle_check.' }
 const NODE_REF = { type: 'string', pattern: '^(asset|capability|delivery):[a-z0-9][a-z0-9._-]{0,79}@[1-9]\\d{0,8}$', description: 'Typed fixed version, e.g. "asset:skill@2" or "capability:subtitle-check@2".' }
 const PART = { type: 'string', pattern: '^((asset|capability):)?[a-z0-9][a-z0-9._-]{0,79}@[1-9]\\d{0,8}$' }
 const parts = (description: string) => ({ type: 'array', items: PART, maxItems: 50, uniqueItems: true, description })
+const REVISIT = { type: 'string', format: 'date-time' }
 const names = { type: 'array', items: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,59}$' }, minItems: 1, maxItems: 30, uniqueItems: true }
 const object = (properties: Record<string, unknown>, required: string[]) => ({ type: 'object', additionalProperties: false, properties, required })
 
@@ -38,9 +40,9 @@ const VERSION = {
 const RELATION: Record<Requirement, Record<string, Relation>> = {
   required: { judgment: 'governed_by', resource: 'uses_resource' },
   evidence: { success: 'validated_by', failure: 'contradicted_by', outcome: 'produced_outcome' },
-  optional: {},
+  optional: { resource: 'uses_resource' },
 }
-const FALLBACK: Record<Requirement, Relation> = { required: 'depends_on', evidence: 'derived_from', optional: 'uses_resource' }
+const FALLBACK: Record<Requirement, Relation> = { required: 'depends_on', evidence: 'derived_from', optional: 'derived_from' }
 
 async function saveVersion(ctx: Ctx, i: VersionInput, revision: number) {
   checkText(i.title, 'title'); checkText(i.scope, 'scope')
@@ -86,7 +88,7 @@ const publishVersion = defineOp<VersionInput & { base_revision: number }, unknow
 
 const getCapability = defineOp<CapabilityQuery, unknown>({
   name: 'get_capability', title: '查看能力', scope: 'org', write: false,
-  description: 'Use to find how the current organization does a kind of task, or to open one fixed version. Give capability_id (optionally revision), or task_kind with language and market; always give env_id if you know it. For a kind of task described in words, use query. Pass on next_cursor for more. Returns items with the method, conditions, readable references and verification state per environment. Apply a method only when recommendation.recommended is true and its conditions fit; if delivery is given, load that exact form with get_delivery; otherwise tell the person the reason given. Reading is not using and proves nothing about results. Never substitute another organization\'s version.',
+  description: 'Use to find how the current organization does a kind of task, or to open one fixed version. Give capability_id (optionally revision), or task_kind with language and market; always give env_id if you know it. For a kind of task described in words, use query. Pass on next_cursor for more. Returns items with the method, conditions, date of the next review, readable references and verification state per environment; maintainers also get opinions and the history of decisions. A success case proves something only for its own environment. Apply a method only when recommendation.recommended is true and its conditions fit; if delivery is given, load that exact form with get_delivery; otherwise tell the person the reason given. Reading is not using and proves nothing about results. Never substitute another organization\'s version.',
   input: object({ capability_id: ID, revision: REV, task_kind: str(80, 'Task category, e.g. subtitle_check.'), language: str(60, 'Language the work is in, e.g. zh.'), market: str(60, 'Market the work is for.'), env_id: ENV,
     query: str(300, 'What the person wants to get done, in a few words, not the conversation.'), cursor: str(2000, 'next_cursor from the previous page, with everything else unchanged.'), limit: { type: 'integer', minimum: 1, maximum: 50 } }, []),
   handler: findCapabilities,
@@ -95,7 +97,7 @@ const getCapability = defineOp<CapabilityQuery, unknown>({
 interface LinkInput { src: string; dst: string; relation: Relation; requirement: Requirement; scope?: string; basis: string; valid_until?: string }
 const linkAssets = defineOp<LinkInput, unknown>({
   name: 'link_assets', title: '关联两个固定版本', scope: 'org', write: true, allow: KEEPERS, sensitive: true,
-  description: 'Use to record how two fixed versions relate: src depends on, is governed by, uses, is validated or contradicted by, is derived from, produced, or supersedes dst. Returns link_id. "required" means src may not be used without dst. Loops of required parts or of replacements are refused. A link states a relationship and its basis; it does not prove cause or quality.',
+  description: 'Use to record how two fixed versions relate: src depends on, is governed by, uses, is validated or contradicted by, is derived from, produced, or supersedes dst. Returns link_id. "required" means src may not be used without dst. validated_by points at a success, contradicted_by at a failure, a piece of knowledge or an outcome, uses_resource at a resource, produced_outcome at an outcome, governed_by at a judgment, knowledge or decision. Loops of required parts or of replacements are refused, and an older revision cannot supersede a newer one. contradicted_by between two current pieces of knowledge also opens a conflict on both, listed under conflicts: neither is recommended until a maintainer settles it with resolve_conflict. A link states a relationship and its basis; it does not prove cause or quality.',
   input: object({
     src: NODE_REF, dst: NODE_REF, relation: { enum: [...RELATIONS] }, requirement: { enum: ['required', 'optional', 'evidence'] },
     scope: { type: 'string', maxLength: 200, description: 'Where the relationship holds.' }, basis: str(1000, 'Why this relationship is believed.'),
@@ -105,20 +107,25 @@ const linkAssets = defineOp<LinkInput, unknown>({
     checkText(i.basis, 'basis'); if (i.scope) checkText(i.scope, 'scope')
     const src = parseNode(i.src), dst = parseNode(i.dst)
     await lockGraph(ctx)
-    const from = await visibleNode(ctx, src); await visibleNode(ctx, dst)
+    const from = await visibleNode(ctx, src), to = await visibleNode(ctx, dst)
     await requireMaintainer(ctx, src.type === 'asset' ? 'asset' : 'capability', src.type === 'delivery' ? from['capability_id'] : src.id)
     const link_id = await addLink(ctx, { src, dst, relation: i.relation, requirement: i.requirement, scope: i.scope, basis: i.basis, validUntil: i.valid_until })
     // Checked last so that a loop is reported as a loop. The transaction undoes the insert.
     if (i.requirement === 'required' && ['verified', 'retired'].includes(from['status'])) return fail('PRECONDITION', '已验证的版本不能再增加必要资料，请发布新版本。')
     await ctx.audit('link.created', nodeRef(src), { link_id, dst: nodeRef(dst), relation: i.relation })
-    return { link_id, src: nodeRef(src), dst: nodeRef(dst), relation: i.relation, requirement: i.requirement }
+    // A maintainer who sees two facts contradict each other says so here: the same stop as for a contradiction found on acceptance.
+    const facts = i.relation === 'contradicted_by' && src.id !== dst.id && [from, to].every((v) => v['kind'] === 'knowledge' && ['verified', 'candidate'].includes(v['status']))
+    if (facts) await ctx.tx.lock(`knowledge:${ctx.org.id}`)
+    const conflicts = facts ? await openConflictIssues(ctx, formatRef(src.id, src.revision), [formatRef(dst.id, dst.revision)]) : []
+    return { link_id, src: nodeRef(src), dst: nodeRef(dst), relation: i.relation, requirement: i.requirement, ...(facts ? { conflicts } : {}) }
   },
 })
 
 const approve = defineOp<ApproveInput, unknown>({
   name: 'approve_version', title: '批准资料版本', scope: 'org', write: true, allow: KEEPERS, sensitive: true,
-  description: 'Use when a maintainer accepts one candidate version of a single asset, such as a decision, failure, case or rule, so that colleagues can find and read it. Needs an independent human pass from record_review, a live license, a verifiable source and no open dispute, conflict, veto or critical issue. Only the assigned maintainer or an owner who wrote no part of it may approve, on a trusted page. It does not change what is recommended; methods are recommended with set_default, which also approves their required parts.',
-  input: object({ ref: { ...NODE_REF, pattern: PART.pattern, description: 'Fixed version of the asset, e.g. decision@2.' }, reason: str(1000, 'Why, for the permanent record.') }, ['ref', 'reason']),
+  description: 'Use when a maintainer accepts one candidate version of a single asset, such as a decision, failure, case or rule, so that colleagues can find and read it. Needs an independent human pass from record_review, a live license, a verifiable source and no open dispute, conflict, veto or critical issue. Only the assigned maintainer or an owner who wrote no part of it may approve, on a trusted page. It does not change what is recommended; methods are recommended with set_default, which also approves their required parts. If the review contains cases that must pass, two reviewers are needed. A version that came from propose_change also needs a counted pass with one case per regression sample, using its reference, such as failure@1, as the case id. For a version that is already approved, use it with revalidate_at to set or renew the date of its next review. For an earlier approved version whose newer one was stopped, use it without a date to go back: the version can then be recommended again, with nothing reviewed anew, as long as nothing stands against it now. Stopping another newer version ends that. Going back never happens by itself.',
+  input: object({ ref: { ...NODE_REF, pattern: PART.pattern, description: 'Fixed version of the asset, e.g. decision@2.' }, reason: str(1000, 'Why, for the permanent record.'),
+    revalidate_at: { ...REVISIT, description: 'When it has to be reviewed again, for any kind. From then on it is not used or recommended until renewed. Putting off a date that was set needs a new independent pass; an earlier or first date does not.' } }, ['ref', 'reason']),
   confirm: previewApproval, handler: approveVersion,
 })
 
@@ -142,7 +149,7 @@ const listAffected = defineOp<{ ref?: string }, unknown>({
     const hidden = new Set((await ctx.tx.rows('SELECT asset_id, revision FROM asset_access($1,$2,$3) WHERE NOT can_see', accessParams(ctx))).map((a) => `asset:${a['asset_id']}@${a['revision']}`))
     const open = (ref: string) => !hidden.has(ref)
     // That a newer version exists is told only to someone who may use that newer version.
-    const replaced = new Set((await outdated(ctx, noted.filter((x) => x['cause'] === 'superseded').map((x) => parseNode(x['cause_ref'])))).map((o) => `asset:${o.ref}`))
+    const replaced = new Set((await outdated(ctx, noted.filter((x) => x['cause'] === 'superseded' || x['cause'] === 'source_changed').map((x) => parseNode(x['cause_ref'])))).map((o) => `asset:${o.ref}`))
     blocking = blocking.filter((n) => open(nodeRef(n)))
     const caps = blocking.filter((n) => n.type === 'capability')
     if (i.ref?.startsWith('capability:')) caps.push(parseNode(i.ref))
@@ -152,26 +159,26 @@ const listAffected = defineOp<{ ref?: string }, unknown>({
         blocking: blocking.map((n) => ({ ref: nodeRef(n) })), review: review.filter((x) => open(nodeRef(x.node))).map((x) => ({ ref: nodeRef(x.node), relation: x.relation })),
         recommendations: defaults.map((d) => ({ capability: formatRef(d['capability_id'], d['capability_revision']), task_scope: d['task_scope'], env_id: d['env_id'], status: d['status'] })),
       } : {}),
-      recorded: noted.map((x) => ({ ref: `${x['t']}:${x['i']}@${x['r']}`, cause_ref: x['cause_ref'], cause: x['cause'], noted_at: x['noted_at'] })).filter((x) => open(x.ref) && open(x.cause_ref) && (x.cause !== 'superseded' || replaced.has(x.cause_ref))),
+      recorded: noted.map((x) => ({ ref: `${x['t']}:${x['i']}@${x['r']}`, cause_ref: x['cause_ref'], cause: x['cause'], noted_at: x['noted_at'] })).filter((x) => open(x.ref) && open(x.cause_ref) && (x.cause !== 'superseded' || replaced.has(x.cause_ref)) && (x.cause !== 'source_changed' || !replaced.has(x.cause_ref))),   // a newer fact answers a changed source
       index_pending: pending,
     }
   },
 })
 
 const CASE = object({
-  id: str(80, 'Case id, never the case text.'), result: { enum: ['pass', 'fail', 'not_run'] }, must_pass: { type: 'boolean', description: 'A failure here vetoes the version whatever else passed.' },
+  id: str(100, 'Case id, never the case text. For a known failure sample use its reference, e.g. failure@1.'), result: { enum: ['pass', 'fail', 'not_run'] }, must_pass: { type: 'boolean', description: 'A failure here vetoes the version whatever else passed.' },
   expected: { type: ['string', 'number', 'boolean', 'null'], maxLength: 500 }, observed: { type: ['string', 'number', 'boolean', 'null'], maxLength: 500 }, note: { type: 'string', maxLength: 1000 },
 }, ['id', 'result'])
 const SAMPLE = { type: 'string', pattern: '^[A-Za-z0-9:_.-]{3,100}$', description: 'Digest identifying the exact sample set.' }
 
 const recordReview = defineOp<ReviewInput, unknown>({
   name: 'record_review', title: '记录评审意见', scope: 'org', write: true, sensitive: true,
-  description: 'Use to record a judgement a person has actually made on one fixed version, sample and environment. Set reviewer_kind to "model" or "program" when the judgement came from you or a script: it is kept as advice only. The person confirms the exact text on a trusted page. The service decides whether it counts as independent; authors, submitters and people without review permission never do. Report cases that were not run as not_run. A pass does not change what is recommended.',
+  description: 'Use to record a judgement a person has actually made on one fixed version, sample and environment. Set reviewer_kind to "model" or "program" when the judgement came from you or a script: it is kept as advice only. The person confirms the exact text on a trusted page. The service decides whether it counts as independent; authors, submitters and people without review permission never do. Report cases that were not run as not_run. The page lists known failure samples that have to be tested; include each as a case. A sample that was marked as leaked is refused. A pass does not change what is recommended.',
   input: object({
-    target: NODE_REF, baseline_rev: REV, env_id: ENV, sample_digest: SAMPLE, rubric_ref: { type: 'string', maxLength: 100, description: 'Fixed version of the rules used, e.g. judgment@1.' },
+    target: NODE_REF, baseline_rev: REV, env_id: ENV, sample_digest: SAMPLE, rubric_ref: { type: 'string', maxLength: 100, description: 'The judgment asset the reviewer judged by, as a fixed version that can be used now, e.g. judgment@1. A judgment under review may name itself.' },
     verdict: { enum: ['pass', 'fail', 'not_run'] }, hard_failure: { type: 'boolean' }, blind: { type: 'boolean', description: 'The reviewer did not know the author, variant or other opinions.' },
     holdout: { type: 'boolean', description: 'The sample was kept out of drafting and tuning.' }, cases: { type: 'array', items: CASE, maxItems: 200 },
-    reasons: str(4000, 'The reviewer\'s own reasons.'), reviewer_kind: { enum: ['human', 'model', 'program'], description: 'Who judged. Defaults to human.' },
+    reasons: str(4000, 'The reviewer\'s own reasons, in words; a score alone is refused. The author of a reviewed asset can read them, without the reviewer\'s name.'), reviewer_kind: { enum: ['human', 'model', 'program'], description: 'Who judged. Defaults to human.' },
   }, ['target', 'sample_digest', 'rubric_ref', 'verdict', 'hard_failure', 'blind', 'holdout', 'cases', 'reasons']),
   confirm: previewReview, handler: saveReview,
 })
@@ -179,17 +186,25 @@ const recordReview = defineOp<ReviewInput, unknown>({
 const adjudicate = defineOp<AdjudicateInput, unknown>({
   name: 'adjudicate', title: '裁定评审分歧', scope: 'org', write: true, sensitive: true,
   description: 'Use when independent reviewers disagree about the same version and sample. Only a third qualified person who wrote neither opinion nor any part of the version can settle it, and they confirm on a trusted page. Returns which opinions were settled; both are kept. It does not lift a veto and does not change what is recommended.',
-  input: object({ target: NODE_REF, sample_digest: SAMPLE, env_id: ENV, verdict: { enum: ['pass', 'fail'] }, reasons: str(4000, 'The adjudicator\'s own reasons.') }, ['target', 'sample_digest', 'verdict', 'reasons']),
+  input: object({ target: NODE_REF, sample_digest: SAMPLE, env_id: ENV, verdict: { enum: ['pass', 'fail'] }, reasons: str(4000, 'The adjudicator\'s own reasons, in words; a score alone is refused.') }, ['target', 'sample_digest', 'verdict', 'reasons']),
   confirm: previewAdjudication, handler: saveAdjudication,
+})
+
+const markLeaked = defineOp<LeakInput, unknown>({
+  name: 'mark_sample_leaked', title: '登记样本泄露', scope: 'org', write: true, allow: KEEPERS, sensitive: true,
+  description: 'Use when the answers of a review sample became known to someone who drafts, tunes or reviews. The maintainer confirms on a trusted page. Every independent opinion on that sample stops counting, for every version, and the sample is refused in later reviews; versions that rested on it need a new review on a new sample. Vetoes stay in force. The opinions stay on record. It cannot be undone. For a task sample of a registered trial use mark_contamination.',
+  input: object({ sample_digest: SAMPLE, reason: str(1000, 'How the answers became known, without the answers themselves.') }, ['sample_digest', 'reason']),
+  confirm: previewLeak, handler: saveLeak,
 })
 
 const setDefault = defineOp<DefaultInput, unknown>({
   name: 'set_default', title: '更改推荐版本', scope: 'org', write: true, allow: KEEPERS, sensitive: true,
-  description: 'Use when a maintainer decides what the organization recommends for one task in one environment: promote, suspend, rollback or retire. The maintainer confirms on a trusted page. Pass the generation you last saw as expected_generation (0 if there is no default); if someone else changed it first you get BASELINE_CONFLICT and must look again. Promote and rollback need live licenses, a known environment, an independent human pass on a held-out sample and no open dispute, veto or critical issue. If the older version is no longer usable, rollback leaves the recommendation suspended. For emergencies use quarantine_default.',
+  description: 'Use when a maintainer decides what the organization recommends for one task in one environment: promote, suspend, rollback or retire. The maintainer confirms on a trusted page. Pass the generation you last saw as expected_generation (0 if there is no default); if someone else changed it first you get BASELINE_CONFLICT and must look again. Promote and rollback need live licenses, a known environment, an independent human pass on a held-out sample and no open dispute, veto or critical issue. Promote also needs two reviewers if there are cases that must pass, and a passed case for every critical counterexample linked to it and every regression sample of a changed part, with its reference as case id. If the older version is no longer usable, rollback leaves the recommendation suspended. For emergencies use quarantine_default.',
   input: object({
     capability_id: ID, task_scope: TASK, env_id: ENV, action: { enum: ['promote', 'suspend', 'rollback', 'retire'] }, to_revision: { ...REV, description: 'Needed for promote and rollback.' },
     delivery: { type: 'string', maxLength: 100, description: 'Optional delivery form, e.g. "subtitle-compact@1". The independent pass must then be on that delivery.' },
     expected_generation: { type: 'integer', minimum: 0 }, reason: str(1000, 'Why, for the permanent record.'),
+    revalidate_at: { ...REVISIT, description: 'Only for promote: when this recommendation has to be reviewed again. From then on it is no longer recommended. To renew, promote the same version with a new date after a new independent pass. Left out, a date set before stays.' },
   }, ['capability_id', 'task_scope', 'action', 'expected_generation', 'reason']),
   confirm: previewDefault, handler: applyDefault,
 })
@@ -202,11 +217,11 @@ const quarantineDefault = defineOp<{ capability_id: string; task_scope: string; 
 })
 
 const listDueReviews = defineOp<Record<string, never>, unknown>({
-  name: 'list_due_reviews', title: '查看到期复审的决定', scope: 'org', write: false,
-  description: 'Use to see which recorded decisions should be looked at again because their review date has come or evidence against them was linked later. Returns the decision, the alternatives rejected at the time, what triggered the review and earlier versions. A date or a contradiction is a prompt for people to decide, not proof the decision was wrong.',
+  name: 'list_due_reviews', title: '查看到期复验的内容', scope: 'org', write: false,
+  description: 'Use to see what should be looked at again: approved assets of any kind and recommendations whose review date has come, and decisions with evidence against them that was linked later, and which closed issues still wait for somebody to say whether the fix held (follow_ups, for maintainers and the member named; answer with record_follow_up). For a decision it returns the choice, the alternatives rejected at the time and earlier versions. A date or a contradiction is a prompt for people to decide, not proof that something is wrong. To keep using it, record a new independent review, then renew the date with approve_version or set_default.',
   input: object({}, []),
   handler: dueReviews,
 })
 
-export const capabilityOps: Op[] = [createCapability, publishVersion, getCapability, linkAssets, listAffected, recordReview, adjudicate, approve, setDefault, quarantineDefault, listDueReviews]
+export const capabilityOps: Op[] = [createCapability, publishVersion, getCapability, linkAssets, listAffected, recordReview, adjudicate, markLeaked, approve, setDefault, quarantineDefault, listDueReviews]
 export const capabilityJobs: Record<string, JobHandler> = { 'impact.rebuild': rebuildImpact }

@@ -22,6 +22,7 @@ const delta = obj({
 })
 const arm = obj({
   arm: str, units: count, planned_units: count, repeats: count, recorded_attempts: count, failed_attempts: count, no_result: count, hard_failures: count, passed_slots: count, missing_slots: count, contaminated_attempts: count,
+  no_result_reasons: describe(obj({ timeout: count, refused: count, missing_credential: count, env_unknown: count, not_stated: count }), 'Adds up to no_result'),
   quality_mean: nullable(num), cost_minor: describe(nullable(count), 'Null while the cost of any attempt is unknown'), known_cost_minor: count, minutes: amount,
 })
 const environment = obj({
@@ -35,6 +36,7 @@ const sha = (c: string): string => c.repeat(64)
 const LEFT = { calls: 19, cost_minor: 99_900, minutes: 590 }
 const armOf = (name: string, quality: number, cost: number, minutes: number): Json => ({
   arm: name, units: 5, planned_units: 5, repeats: 1, recorded_attempts: 5, failed_attempts: 0, no_result: 0, hard_failures: 0, passed_slots: 5, missing_slots: 0, contaminated_attempts: 0,
+  no_result_reasons: { timeout: 0, refused: 0, missing_credential: 0, env_unknown: 0, not_stated: 0 },
   quality_mean: quality, cost_minor: cost, known_cost_minor: cost, minutes,
 })
 

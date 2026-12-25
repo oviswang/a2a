@@ -2,10 +2,13 @@ import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import type { JobHandler } from '#domain/worker.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { digestOf, formatRef, newId, sha256, type Json } from '#core/util.ts'
-import { accessParams } from '#domain/access.ts'
+import { accessParams, refusesPurpose, requiredClosure } from '#domain/access.ts'
+import { caution } from '#domain/assets/caution.ts'
+import { contested } from '#domain/capabilities/state.ts'
 import { recordLearning } from '#domain/evaluation/learning.ts'
 import { applyReceipt, CORE_FIELDS, FIELDS, linkUses, lockDeliveries, mappedProjects, purgeReceipts, storeEvent, sweepReceipts, usableConnector } from '../business/events.ts'
 import { MAX_CHARS, previewImport } from '../business/imports.ts'
+import { checksOf, recordCheckpoint, type NewCheckpoint } from '../business/checkpoints.ts'
 import { outcomeSummary, recordOutcome, type OutcomeInput, type SummaryInput } from '../business/batches.ts'
 import { isClosed, lastClosedMonth, publish, schedulePublication, tally } from '../business/reuse.ts'
 import { clean, keeperSees, method, methodString, seenInFull, trialMethod } from '../business/refs.ts'
@@ -19,24 +22,33 @@ interface Delivery { project: string; delivery_id: string; revision: number }
 const TRIAL = 'internal_review'
 const reportUse = defineOp<{ ref: string; purpose: string; task_alias: string; env_id?: string; delivery?: Delivery }, unknown>({
   name: 'report_use', title: '登记采用', scope: 'org', write: true,
-  description: 'Call after the person decided to use one fixed version for a task. Returns use_id, needed later for feedback and results. Reading or recommending a version never creates a use. It proves only that this member reported a use: not that the work passed, nor that the version helped. If the person agrees, include the delivery so an approved business receipt can be matched to it. A version still under review is accepted only from someone asked to review it, with purpose internal_review; it is then marked as a trial and never counts as reuse.',
-  input: obj({ ref: methodRef, purpose: { ...code, description: "Purpose code the version's license allows, for example internal_production or internal_review." }, task_alias: { ...str(80), description: 'Short neutral name for the task. No titles of private work, paths or text.' }, env_id: code, delivery }, ['ref', 'purpose', 'task_alias']),
+  description: 'Call after the person decided to use one fixed version for a task. Returns use_id, needed later for feedback and results. Reading or recommending a version never creates a use. It proves only that this member reported a use: not that the work passed, nor that the version helped. If the person agrees, include the delivery so an approved business receipt can be matched to it. A version that failed its review or has an open critical issue is refused; one that reviewers disagree about, or whose newer version was stopped, is recorded and note says so: tell the person. A version still under review is accepted only from someone asked to review it, with purpose internal_review; it is then marked as a trial and counts as reuse only once that same version has been approved. checks_to_record lists the human checks of a workflow: record each with record_checkpoint when it is confirmed. A use reported here does not enter the reuse rate of a trial by itself: only tasks that were registered beforehand do.',
+  input: obj({ ref: methodRef, purpose: { ...code, description: "Purpose code that the license of the version and of everything it requires allows, for example internal_production or internal_review." }, task_alias: { ...str(80), description: 'Short neutral name for the task. No titles of private work, paths or text.' }, env_id: code, delivery }, ['ref', 'purpose', 'task_alias']),
   handler: async (ctx, i) => {
     clean({ purpose: i.purpose, task_alias: i.task_alias })
     const trial = i.purpose === TRIAL ? await trialMethod(ctx, i.ref, i.env_id) : null, m = trial ?? await method(ctx, i.ref, 'usable', i.env_id)
     if (i.env_id && !await ctx.tx.one('SELECT 1 FROM environments WHERE org_id=app_org() AND env_id=$1', [i.env_id])) notFound()
-    const refused = await ctx.tx.one(`SELECT 1 FROM asset_versions v JOIN licenses l USING (org_id,license_id) WHERE v.org_id=app_org() AND NOT $4=ANY(l.purposes)
-      AND (($1='asset' AND v.asset_id=$2 AND v.revision=$3) OR EXISTS (SELECT 1 FROM links k WHERE k.org_id=v.org_id AND k.src_type=$1 AND k.src_id=$2 AND k.src_rev=$3 AND k.requirement='required' AND k.dst_type='asset' AND k.dst_id=v.asset_id AND k.dst_rev=v.revision))`,
-      [m.type, m.id, m.revision, i.purpose])
-    if (refused) fail('PRECONDITION', '许可不包含这个用途。')
+    if (await refusesPurpose(ctx, (await requiredClosure(ctx, m)).assets, i.purpose)) fail('PRECONDITION', '许可不包含这个用途。')
+    const against = trial ? null : await caution(ctx, m, i.env_id)
+    if (against?.stop) fail('PRECONDITION', against.notice)
     const id = newId('use'), d = i.delivery
     if (d) await lockDeliveries(ctx.tx, ctx.org.id)
     await ctx.tx.run(`INSERT INTO uses(org_id,use_id,ref_type,ref_id,ref_rev,user_id,connection_id,client_kind,env_id,task_alias,purpose,project,delivery_id,delivery_revision,created_at,trial) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
       [ctx.org.id, id, m.type, m.id, m.revision, ctx.user.id, ctx.connection.id, ctx.connection.clientKind, i.env_id ?? null, i.task_alias, i.purpose, d?.project ?? null, d?.delivery_id ?? null, d?.revision ?? null, ctx.now, !!trial])
     if (d) await linkUses(ctx.tx, d)
+    const checks = await checksOf(ctx.tx, m)
     // Whether the delivery exists is not the caller's to learn by guessing ids.
-    return { use_id: id, ref: i.ref, delivery: d ? 'recorded' : 'not_given', verified: false, trial: !!trial, note: trial ? '已登记为试用。这个版本还没有批准，不计入复用。' : '已登记采用。是否合格以业务验收和独立评审为准。' }
+    return { use_id: id, ref: i.ref, delivery: d ? 'recorded' : 'not_given', verified: false, trial: !!trial, checks_to_record: checks,
+      note: [trial ? '已登记为试用。这个版本批准之前，不计入复用。' : '已登记采用。是否合格以业务验收和独立评审为准。', ...(against ? [against.notice] : []), '日常登记不会自动进入试点复用率，只有事先登记的任务才计入。', ...(checks.length ? [`有 ${checks.length} 项人工检查还没有记录，确认后请逐项登记。`] : [])].join('') }
   },
+})
+
+const recordCheckpointOp = defineOp<NewCheckpoint, unknown>({
+  name: 'record_checkpoint', title: '登记人工检查', scope: 'org', write: true,
+  description: "Call when the signed-in person has just confirmed one step of a workflow they are using, and only then: never because the work looks done. Keeps who confirmed which step, when and on what basis, for whoever continues the work; the name comes from the sign-in and cannot be given. Cannot be changed or removed. A step can be confirmed again after new work: say in basis what was checked this time, because the same words from the same person count as a resend. It is that person's own statement. The service does not verify that the check was done. Records leave in the organization's export together with the workflow, under the member's name here.",
+  input: obj({ use_id: { ...code, description: 'From report_use, for this workflow or for a capability that needs it. A colleague who continues the work uses the same one.' }, ref: str(100, { pattern: '^[a-z0-9][a-z0-9._-]*@[1-9][0-9]{0,8}$', description: 'The workflow version, such as workflow@2.' }),
+    step_id: { ...str(200), description: 'Id of the step. For an older workflow without separate checks: human_gate.' }, basis: { ...str(500), description: 'What the person looked at and found, in one or two sentences. No transcripts, paths or secrets.' } }, ['use_id', 'ref', 'step_id', 'basis']),
+  handler: recordCheckpoint,
 })
 
 const giveFeedback = defineOp<{ use_id: string; note: string; issue_type?: string; counterexample?: Record<string, Json>; export_allowed?: boolean }, unknown>({
@@ -77,7 +89,7 @@ const listFeedback = defineOp<{ ref?: string; feedback_id?: string; cursor?: str
     if (at !== null && (typeof at !== 'string' || typeof after !== 'string' || Number.isNaN(Date.parse(at)))) fail('INVALID', '分页游标无效。')
     const used = (await ctx.tx.rows(`SELECT DISTINCT u.ref_type||':'||u.ref_id||'@'||u.ref_rev AS ref FROM feedback f JOIN uses u USING (org_id,use_id) WHERE f.org_id=app_org()`)).map((r) => r['ref'])
     const rows = await ctx.tx.rows(`SELECT f.*, f.created_at::text AS at_text, u.ref_type, u.ref_id, u.ref_rev, u.env_id, u.trial, e.issue_id, s.status AS issue_status FROM feedback f JOIN uses u USING (org_id,use_id)
-        LEFT JOIN learning_events e ON e.org_id=f.org_id AND e.source='feedback' AND e.event_id=f.feedback_id LEFT JOIN issues s ON s.org_id=e.org_id AND s.issue_id=e.issue_id
+        LEFT JOIN learning_events_now e ON e.org_id=f.org_id AND e.source='feedback' AND e.event_id=f.feedback_id LEFT JOIN issues s ON s.org_id=e.org_id AND s.issue_id=e.issue_id
       WHERE f.org_id=app_org() AND u.ref_type||':'||u.ref_id||'@'||u.ref_rev=ANY($1) AND ($2::text IS NULL OR u.ref_type||':'||u.ref_id||'@'||u.ref_rev=$2) AND ($3::text IS NULL OR f.feedback_id=$3)
         AND ($4::timestamptz IS NULL OR (f.created_at,f.feedback_id)<($4,$5)) ORDER BY f.created_at DESC, f.feedback_id DESC LIMIT ${limit + 1}`,
       [await seenInFull(ctx, used), i.ref ?? null, i.feedback_id ?? null, at, after])
@@ -97,6 +109,7 @@ function checkGrant(ctx: Ctx, i: NewConnector) {
   clean(i)
   const missing = CORE_FIELDS.filter((f) => !i.fields.includes(f))
   if (missing.length) fail('INVALID', '缺少必需字段。', { missing })
+  if (i.fields.includes('cost_minor') !== i.fields.includes('currency')) fail('INVALID', '成本和币种必须同时批准。')
   if (new Set(Object.values(i.projects)).size !== Object.keys(i.projects).length) fail('INVALID', '两个外部项目不能对应同一个内部项目。')
   const until = new Date(i.valid_until), days = (until.getTime() - ctx.now.getTime()) / 86_400_000
   if (days <= 0 || days > 366) fail('INVALID', '有效期须在今后一年之内。')
@@ -107,7 +120,7 @@ const createConnector = defineOp<NewConnector, unknown>({
   input: obj({
     source: { ...code, description: 'Short name of the business system, for example loomore.' },
     projects: { type: 'object', minProperties: 1, maxProperties: 50, propertyNames: { pattern: LABEL, maxLength: 120 }, additionalProperties: label, description: 'External project name → project name used in this organization.' },
-    fields: { type: 'array', uniqueItems: true, minItems: CORE_FIELDS.length, items: { type: 'string', enum: [...FIELDS] }, description: 'Every field the source may send. Anything else is refused.' },
+    fields: { type: 'array', uniqueItems: true, minItems: CORE_FIELDS.length, items: { type: 'string', enum: [...FIELDS] }, description: 'Every field the source may send. Anything else is refused. cost_minor, the cost of one piece in integer minor units, needs currency as well.' },
     purpose: str(300), retention_days: int(1, 3650), valid_until: when,
   }, ['source', 'projects', 'fields', 'purpose', 'retention_days', 'valid_until']),
   confirm: async (ctx, i) => {
@@ -250,19 +263,21 @@ const importCommit = defineOp<{ import_id: string }, unknown>({
 const amount = orNull(int(0, 1_000_000_000_000))
 const recordOutcomeOp = defineOp<OutcomeInput, unknown>({
   name: 'record_outcome', title: '登记批次结果', scope: 'org', allow: [...KEEPERS], write: true,
-  description: "Record one batch's totals from an authorized ledger. Money is integer minor units (cents) and already includes failures, rework and labour. Leave a value out if it is unknown; never send 0 for unknown. Sending the same batch again records nothing. To correct one, send every value again with a higher revision; the old figures stay readable. It records an observation and cannot store a claim about causes.",
+  description: "Record one batch's totals from an authorized ledger. Money is integer minor units (cents) and already includes failures, rework and labour. Leave a value out if it is unknown; never send 0 for unknown. Sending the same batch again records nothing. To correct one, send every value again with a higher revision; the old figures stay readable. Viewer figures such as completion rate or retention go into observations, apart from cost; internal ratings do not belong there. A correction marks earlier outcome assets that quote this batch, see list_affected. It records an observation and cannot store a claim about causes.",
   input: obj({
     source: code, batch: code, method: methodRef, currency: str(3, { pattern: '^[A-Z]{3}$' }), definition: { ...code, description: 'Metric definition and its revision, for example accepted-cut@1.' }, market: label, cohort: label,
     window: obj({ days: int(1, 3660), from: when, to: when }, ['days']),
     values: obj({ submitted: amount, accepted: amount, total_minor: amount, rework_min: amount }),
     deliveries: { type: 'array', maxItems: 1000, items: delivery, description: 'Optional: every submitted piece. The accepted count then follows business receipts, including later withdrawals.' },
+    observations: { type: 'array', maxItems: 100, items: obj({ metric: { ...code, description: 'What was counted, with its definition, e.g. completion@1 or retention_d7@1.' }, channel: label, exposure: { ...label, description: 'How viewers came to see it, e.g. recommended or searched.' }, numerator: amount, denominator: amount, source: { ...code, description: 'Where the figures come from.' } }, ['metric', 'channel', 'exposure', 'numerator', 'denominator', 'source']),
+      description: 'Optional: what viewers did, one entry per metric, channel and exposure. null means unknown, never 0.' },
     revision: REVISION, detail_export_allowed: { type: 'boolean' }, synthetic: { type: 'boolean' }, claim: { ...str(500), description: 'Not stored. Present only so that a causal claim is answered instead of silently lost.' },
   }, ['source', 'batch', 'method', 'currency', 'definition', 'market', 'cohort', 'window', 'values']),
   handler: (ctx, i) => { const { claim: _, ...kept } = i; clean(kept); return recordOutcome(ctx, i) },
 })
 const outcomeSummaryOp = defineOp<SummaryInput, unknown>({
   name: 'outcome_summary', title: '查看批次成本', scope: 'org', allow: [...KEEPERS], write: false,
-  description: 'Cost per accepted piece, by method, within groups that share currency, window, definition, market and cohort. Different groups are never merged. A piece listed in several batches counts once, while its costs add up. With no accepted piece the cost is null and total spending is still shown. Pass as_of to reproduce an earlier report. Shows observed figures only; a difference between batches does not show what caused it.',
+  description: 'Cost per accepted piece, by method, within groups that share currency, window, definition, market and cohort. Different groups are never merged. A piece listed in several batches counts once, while its costs add up. With no accepted piece the cost is null and total spending is still shown. first_pass is the share of listed pieces accepted at the first attempt. Costs sent with receipts and viewer figures are listed apart and never added in. Intervals are 95%, over separate pieces. Pass as_of to reproduce an earlier report. Shows observed figures only; a difference between batches does not show what caused it.',
   input: obj({ source: code, method: methodRef, currency: str(3, { pattern: '^[A-Z]{3}$' }), market: label, definition: code, as_of: when }),
   handler: outcomeSummary,
 })
@@ -271,18 +286,27 @@ const outcomeSummaryOp = defineOp<SummaryInput, unknown>({
 const HIDDEN = '没有可公布的数量。人数不足、尚未公布或结果有变化时都这样显示。'
 const getMyContributions = defineOp<{ window?: string }, unknown>({
   name: 'get_my_contributions', title: '查看我的贡献反馈', scope: 'org', write: false,
-  description: "The caller's own submissions and versions in this organization, with their review state. Takes no person argument. A reuse count appears only for a finished calendar month (UTC) and only when enough different people reused the version; it never names people, projects or works. No count does not mean nobody used it. It cannot say how many mistakes were avoided.",
+  description: "The caller's own submissions and versions in this organization, with their review state, what independent reviewers said about each version and why, and improvements accepted by maintainers. Reviewers and proposers are never named; reasons is null where the reviewer was not told that the author would read them. Takes no person argument. A reuse count appears only for a finished calendar month (UTC) and only when enough different people reused the version; it never names people, projects or works. No count does not mean nobody used it. It cannot say how many mistakes were avoided.",
   input: obj({ window: { type: 'string', pattern: '^20[0-9]{2}-(0[1-9]|1[0-2])$', description: 'A finished month, YYYY-MM. Default: last month.' } }),
   handler: async (ctx, i) => {
     const m = i.window ?? lastClosedMonth(ctx.now)
     if (!isClosed(m, ctx.now)) fail('INVALID', '只能查询已经结束的自然月。')
     const submissions = await ctx.tx.rows(`SELECT submission_id, asset_id, status, reason FROM submissions WHERE org_id=app_org() AND submitter_id=$1 AND (audience='org' OR $2) ORDER BY submitted_at, submission_id`, [ctx.user.id, ctx.org.trusted])
-    const mine = await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.title, v.status, s.disclosed_count FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision
+    const mine = await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.title, v.status, v.revalidate_at, s.disclosed_count FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision
       LEFT JOIN contribution_snapshots s ON s.org_id=v.org_id AND s.asset_id=v.asset_id AND s.revision=v.revision AND s.window_start=$4
       WHERE a.can_see AND v.author_id=$1 ORDER BY v.asset_id, v.revision`, [...accessParams(ctx), `${m}-01`])
     const live = mine.some((v) => v['disclosed_count'] !== null) ? await tally(ctx.tx, m, ctx.now) : new Map()
     const notices = await ctx.tx.rows(`SELECT n.asset_id, n.revision, to_char(n.window_start,'YYYY-MM') AS window FROM contribution_notices n JOIN contribution_preferences p USING (org_id,user_id) JOIN orgs o ON o.id=n.org_id
       WHERE n.org_id=app_org() AND n.user_id=$1 AND p.notices AND o.background_notices ORDER BY n.window_start DESC, n.asset_id, n.revision LIMIT 20`, [ctx.user.id])
+    const refs = mine.map((v) => formatRef(v['asset_id'], v['revision'])), doubted = await contested(ctx.tx, mine.map((v) => ({ type: 'asset', id: v['asset_id'], revision: v['revision'] })))
+    const said = await ctx.tx.rows(`SELECT target_id||'@'||target_rev AS ref, verdict, CASE WHEN shown_to_author THEN reasons END AS reasons FROM reviews
+      WHERE org_id=app_org() AND target_type='asset' AND target_id||'@'||target_rev=ANY($1) AND independent AND reviewer_kind='human' ORDER BY created_at, review_id`, [refs])
+    // Words a maintainer has already dealt with: what an accepted change is for, and what was done about a problem. A new version is named only to someone who may see it.
+    const better = await ctx.tx.rows(`WITH t AS MATERIALIZED (SELECT * FROM visible_targets($1,$2,$3)) SELECT x.of, x.kind, x.text, (SELECT x.ref FROM t WHERE t.node_type||':'||t.node_id||'@'||t.revision=x.ref) AS ref FROM (
+        SELECT s.asset_id||'@'||s.base_revision AS of, 'change' AS kind, s.content->'change'->>'expected_change' AS text, 'asset:'||s.asset_id||'@'||s.result_revision AS ref, s.resolved_at AS at, s.audience FROM submissions s
+          WHERE s.org_id=app_org() AND s.purpose='change' AND s.status='accepted' AND s.submitter_id<>$1
+        UNION ALL SELECT i.target_id||'@'||i.target_rev, 'issue', i.resolution, i.fixed_ref, i.closed_at, 'org' FROM issues i WHERE i.org_id=app_org() AND i.target_type='asset' AND i.status='closed' AND i.issue_type<>'conflict') x
+      WHERE x.of=ANY($4) AND x.text IS NOT NULL AND (x.audience='org' OR x.ref IN (SELECT t.node_type||':'||t.node_id||'@'||t.revision FROM t)) ORDER BY x.at, x.kind, x.text`, [...accessParams(ctx), refs])
     const STATE: Record<string, string> = { draft: '草稿', candidate: '已接纳，待独立验证', verified: '独立验证通过', suspended: '暂缓推广', retired: '已退役' }
     return {
       window: m, submissions,
@@ -290,7 +314,9 @@ const getMyContributions = defineOp<{ window?: string }, unknown>({
         const ref = formatRef(v['asset_id'], v['revision']), shown: number | null = v['disclosed_count']
         // A published number is never replaced by a new one, but it is withheld once withdrawals make it untrue.
         const holds = shown !== null && (live.get(ref)?.deliveries.size ?? 0) >= shown
-        return { ref, title: v['title'], state: STATE[v['status']], reuse: holds ? { status: 'disclosed', successful_reuses: shown } : { status: 'not_shown', reason: HIDDEN } }
+        const open = ['candidate', 'verified'].includes(v['status']) && (doubted.has(`asset:${ref}`) || v['revalidate_at'] && v['revalidate_at'] <= ctx.now)
+        return { ref, title: v['title'], state: open ? '需补证据' : STATE[v['status']], reviews: said.filter((r) => r['ref'] === ref).map((r) => ({ verdict: r['verdict'], reasons: r['reasons'] })),
+          improvements: better.filter((b) => b['of'] === ref).map((b) => ({ kind: b['kind'], text: b['text'], ref: b['ref'] })), reuse: holds ? { status: 'disclosed', successful_reuses: shown } : { status: 'not_shown', reason: HIDDEN } }
       }),
       notices: notices.map((n) => ({ ref: formatRef(n['asset_id'], n['revision']), window: n['window'], text: '你贡献的版本有新的复用反馈。' })),
       note: '只统计他人独立完成、另有人评审且业务系统最终验收的交付。',
@@ -309,7 +335,7 @@ const setContributionPreferences = defineOp<{ notices: boolean }, unknown>({
   },
 })
 
-export const businessOps: Op[] = [reportUse, giveFeedback, listFeedback, createConnector, setConnectorState, listConnectors, getDeliveries, importPreview, importCommit, recordOutcomeOp, outcomeSummaryOp, getMyContributions, setContributionPreferences]
+export const businessOps: Op[] = [reportUse, recordCheckpointOp, giveFeedback, listFeedback, createConnector, setConnectorState, listConnectors, getDeliveries, importPreview, importCommit, recordOutcomeOp, outcomeSummaryOp, getMyContributions, setContributionPreferences]
 export const businessJobs: Record<string, JobHandler> = {
   'receipt.apply': async (j) => { if (await applyReceipt(j.tx, j.org, j.payload.receipt_id, j.now) === 'applied') await schedulePublication(j.tx, j.org, j.now) },
   'receipts.sweep': async (j) => { await sweepReceipts(j.tx, j.org, j.now); await schedulePublication(j.tx, j.org, j.now) },
