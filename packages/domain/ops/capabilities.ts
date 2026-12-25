@@ -1,0 +1,212 @@
+import { defineOp, type Ctx, type Op, type Permission } from '#core/types.ts'
+import { fail, notFound } from '#core/errors.ts'
+import { formatRef } from '#core/util.ts'
+import { accessParams, outdated, type Node } from '#domain/access.ts'
+import type { JobHandler } from '#domain/worker.ts'
+import { approveVersion, previewApproval, type ApproveInput } from '#domain/capabilities/approve.ts'
+import { applyDefault, previewDefault, quarantine, type DefaultInput } from '#domain/capabilities/defaults.ts'
+import { dueReviews } from '#domain/capabilities/due.ts'
+import { addLink, dependents, lockGraph, nodeParams, nodeRef, NODES, parseNode, rebuildImpact, RELATIONS, requireMaintainer, visibleNode, type Relation, type Requirement } from '#domain/capabilities/graph.ts'
+import { previewAdjudication, previewReview, saveAdjudication, saveReview, type AdjudicateInput, type ReviewInput } from '#domain/capabilities/reviews.ts'
+import { checkText } from '#domain/capabilities/text.ts'
+import { findCapabilities, type CapabilityQuery } from '#domain/capabilities/view.ts'
+
+const KEEPERS: Permission[] = ['maintainer', 'owner']
+const str = (maxLength: number, description: string) => ({ type: 'string', minLength: 1, maxLength, description })
+const ID = { type: 'string', pattern: '^[a-z0-9][a-z0-9._-]{0,79}$' }
+const ENV = str(120, 'Environment id from report_model_version. Results never carry over from one environment to another.')
+const REV = { type: 'integer', minimum: 1, maximum: 999_999_999 }
+const TASK = { ...ID, description: 'Task category, e.g. subtitle_check.' }
+const NODE_REF = { type: 'string', pattern: '^(asset|capability|delivery):[a-z0-9][a-z0-9._-]{0,79}@[1-9]\\d{0,8}$', description: 'Typed fixed version, e.g. "asset:skill@2" or "capability:subtitle-check@2".' }
+const PART = { type: 'string', pattern: '^((asset|capability):)?[a-z0-9][a-z0-9._-]{0,79}@[1-9]\\d{0,8}$' }
+const parts = (description: string) => ({ type: 'array', items: PART, maxItems: 50, uniqueItems: true, description })
+const names = { type: 'array', items: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,59}$' }, minItems: 1, maxItems: 30, uniqueItems: true }
+const object = (properties: Record<string, unknown>, required: string[]) => ({ type: 'object', additionalProperties: false, properties, required })
+
+interface VersionInput {
+  capability_id: string; base_revision?: number; title: string; scope: string
+  applicability: { task_kinds: string[]; languages: string[]; markets: string[] }; required: string[]; evidence?: string[]; optional?: string[]
+}
+const VERSION = {
+  capability_id: ID, title: str(200, 'Short name people will recognise.'), scope: str(500, 'What it covers and where it stops, in plain words.'),
+  applicability: { ...object({ task_kinds: names, languages: names, markets: names }, ['task_kinds', 'languages', 'markets']), description: 'List every condition by name. There is no "all": a condition without evidence stays "needs review".' },
+  required: { ...parts('Versions the method cannot work without, as "id@revision".'), minItems: 1 },
+  evidence: parts('Cases, decisions and results behind it, as "id@revision".'), optional: parts('Helpful but not needed, as "id@revision".'),
+}
+
+/** Default meaning of a link, by what it points at. */
+const RELATION: Record<Requirement, Record<string, Relation>> = {
+  required: { judgment: 'governed_by', resource: 'uses_resource' },
+  evidence: { success: 'validated_by', failure: 'contradicted_by', outcome: 'produced_outcome' },
+  optional: {},
+}
+const FALLBACK: Record<Requirement, Relation> = { required: 'depends_on', evidence: 'derived_from', optional: 'uses_resource' }
+
+async function saveVersion(ctx: Ctx, i: VersionInput, revision: number) {
+  checkText(i.title, 'title'); checkText(i.scope, 'scope')
+  const self: Node = { type: 'capability', id: i.capability_id, revision }
+  await ctx.tx.run(`INSERT INTO capability_versions(org_id,capability_id,revision,title,scope,author_id,applicability,status) VALUES (app_org(),$1,$2,$3,$4,$5,$6,'candidate')`,
+    [i.capability_id, revision, i.title, i.scope, ctx.user.id, i.applicability])
+  const used = new Set<string>()
+  for (const requirement of ['required', 'evidence', 'optional'] as const) for (const [position, raw] of (i[requirement] ?? []).entries()) {
+    const dst = parseNode(raw, 'asset'), target = await visibleNode(ctx, dst)
+    if (used.has(nodeRef(dst))) return fail('INVALID', '同一个版本只能列一次。')
+    used.add(nodeRef(dst))
+    await addLink(ctx, { src: self, dst, requirement, relation: RELATION[requirement][target['kind']] ?? FALLBACK[requirement], basis: '随能力版本发布', position })
+  }
+  if (revision > 1) await addLink(ctx, { src: self, dst: { ...self, revision: revision - 1 }, requirement: 'evidence', relation: 'supersedes', basis: '新版本' })
+  await ctx.audit('capability.published', nodeRef(self))
+  return { ref: formatRef(i.capability_id, revision), capability_id: i.capability_id, revision, status: 'candidate', message: '已保存为候选。通过独立复验并由维护人确认后，才会成为推荐。' }
+}
+
+const createCapability = defineOp<VersionInput, unknown>({
+  name: 'create_capability', title: '新建能力', scope: 'org', write: true, allow: KEEPERS, sensitive: true,
+  description: 'Use when a maintainer wants to bundle approved methods, rules and evidence into a new reusable capability. Returns revision 1 as a candidate. It is not verified and not recommended until someone independent reviews it and a maintainer confirms with set_default.',
+  input: object(VERSION, ['capability_id', 'title', 'scope', 'applicability', 'required']),
+  handler: async (ctx, i) => {
+    await lockGraph(ctx)
+    if (!await ctx.tx.run('INSERT INTO capabilities(org_id,capability_id,maintainer_id) VALUES (app_org(),$1,$2) ON CONFLICT DO NOTHING', [i.capability_id, ctx.user.id])) return fail('CONFLICT', '这个能力编号已存在，请发布新版本或换一个编号。')
+    return saveVersion(ctx, i, 1)
+  },
+})
+
+const publishVersion = defineOp<VersionInput & { base_revision: number }, unknown>({
+  name: 'publish_capability_version', title: '发布能力新版本', scope: 'org', write: true, allow: KEEPERS, sensitive: true,
+  description: 'Use to change what a capability consists of. Give the latest revision you looked at as base_revision and the complete list of parts; earlier versions stay as they are. Returns a new candidate. Defaults and past uses keep pointing at their old version.',
+  input: object({ ...VERSION, base_revision: REV }, ['capability_id', 'base_revision', 'title', 'scope', 'applicability', 'required']),
+  handler: async (ctx, i) => {
+    await lockGraph(ctx)
+    const latest = (await ctx.tx.one('SELECT max(revision) AS r FROM capability_versions WHERE org_id=app_org() AND capability_id=$1', [i.capability_id]))!['r'] as number | null
+    if (latest === null) return notFound()
+    await requireMaintainer(ctx, 'capability', i.capability_id)
+    if (latest !== i.base_revision) return fail('BASELINE_CONFLICT', '已有更新的版本，请查看后重新提交。', { latest_revision: latest })
+    return saveVersion(ctx, i, latest + 1)
+  },
+})
+
+const getCapability = defineOp<CapabilityQuery, unknown>({
+  name: 'get_capability', title: '查看能力', scope: 'org', write: false,
+  description: 'Use to find how the current organization does a kind of task, or to open one fixed version. Give capability_id (optionally revision), or task_kind with language and market; always give env_id if you know it. For a kind of task described in words, use query. Pass on next_cursor for more. Returns items with the method, conditions, readable references and verification state per environment. Apply a method only when recommendation.recommended is true and its conditions fit; if delivery is given, load that exact form with get_delivery; otherwise tell the person the reason given. Reading is not using and proves nothing about results. Never substitute another organization\'s version.',
+  input: object({ capability_id: ID, revision: REV, task_kind: str(80, 'Task category, e.g. subtitle_check.'), language: str(60, 'Language the work is in, e.g. zh.'), market: str(60, 'Market the work is for.'), env_id: ENV,
+    query: str(300, 'What the person wants to get done, in a few words, not the conversation.'), cursor: str(2000, 'next_cursor from the previous page, with everything else unchanged.'), limit: { type: 'integer', minimum: 1, maximum: 50 } }, []),
+  handler: findCapabilities,
+})
+
+interface LinkInput { src: string; dst: string; relation: Relation; requirement: Requirement; scope?: string; basis: string; valid_until?: string }
+const linkAssets = defineOp<LinkInput, unknown>({
+  name: 'link_assets', title: '关联两个固定版本', scope: 'org', write: true, allow: KEEPERS, sensitive: true,
+  description: 'Use to record how two fixed versions relate: src depends on, is governed by, uses, is validated or contradicted by, is derived from, produced, or supersedes dst. Returns link_id. "required" means src may not be used without dst. Loops of required parts or of replacements are refused. A link states a relationship and its basis; it does not prove cause or quality.',
+  input: object({
+    src: NODE_REF, dst: NODE_REF, relation: { enum: [...RELATIONS] }, requirement: { enum: ['required', 'optional', 'evidence'] },
+    scope: { type: 'string', maxLength: 200, description: 'Where the relationship holds.' }, basis: str(1000, 'Why this relationship is believed.'),
+    valid_until: { type: 'string', format: 'date-time' },
+  }, ['src', 'dst', 'relation', 'requirement', 'basis']),
+  handler: async (ctx, i) => {
+    checkText(i.basis, 'basis'); if (i.scope) checkText(i.scope, 'scope')
+    const src = parseNode(i.src), dst = parseNode(i.dst)
+    await lockGraph(ctx)
+    const from = await visibleNode(ctx, src); await visibleNode(ctx, dst)
+    await requireMaintainer(ctx, src.type === 'asset' ? 'asset' : 'capability', src.type === 'delivery' ? from['capability_id'] : src.id)
+    const link_id = await addLink(ctx, { src, dst, relation: i.relation, requirement: i.requirement, scope: i.scope, basis: i.basis, validUntil: i.valid_until })
+    // Checked last so that a loop is reported as a loop. The transaction undoes the insert.
+    if (i.requirement === 'required' && ['verified', 'retired'].includes(from['status'])) return fail('PRECONDITION', '已验证的版本不能再增加必要资料，请发布新版本。')
+    await ctx.audit('link.created', nodeRef(src), { link_id, dst: nodeRef(dst), relation: i.relation })
+    return { link_id, src: nodeRef(src), dst: nodeRef(dst), relation: i.relation, requirement: i.requirement }
+  },
+})
+
+const approve = defineOp<ApproveInput, unknown>({
+  name: 'approve_version', title: '批准资料版本', scope: 'org', write: true, allow: KEEPERS, sensitive: true,
+  description: 'Use when a maintainer accepts one candidate version of a single asset, such as a decision, failure, case or rule, so that colleagues can find and read it. Needs an independent human pass from record_review, a live license, a verifiable source and no open dispute, conflict, veto or critical issue. Only the assigned maintainer or an owner who wrote no part of it may approve, on a trusted page. It does not change what is recommended; methods are recommended with set_default, which also approves their required parts.',
+  input: object({ ref: { ...NODE_REF, pattern: PART.pattern, description: 'Fixed version of the asset, e.g. decision@2.' }, reason: str(1000, 'Why, for the permanent record.') }, ['ref', 'reason']),
+  confirm: previewApproval, handler: approveVersion,
+})
+
+const listAffected = defineOp<{ ref?: string }, unknown>({
+  name: 'list_affected', title: '查看受影响的版本', scope: 'org', write: false, allow: KEEPERS,
+  description: 'Use when a rule, source or license changes, to see what must be checked again. With ref, returns everything that needs that version (blocking), what merely cites it (review), and which recommendations are touched, computed now. Also returns the list last recorded by the background job; index_pending means that list is still catching up. Being listed does not mean a version is wrong. Versions you may not see are left out.',
+  input: object({ ref: NODE_REF }, []),
+  handler: async (ctx, i) => {
+    // Also behind while a date has passed that the regular sweep has not queued yet.
+    const pending = !!await ctx.tx.one(`SELECT 1 FROM outbox WHERE org_id=app_org() AND topic='impact.rebuild' AND status IN ('queued','manual_review')
+      UNION ALL SELECT 1 FROM impact_deadlines() d WHERE d.org_id=app_org() AND d.at<=$1 AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.org_id=app_org() AND o.topic='impact.rebuild' AND o.event_key=d.event_key) LIMIT 1`, [ctx.now])
+    const noted = await ctx.tx.rows('SELECT node_type AS t, node_id AS i, revision AS r, cause_ref, cause, noted_at FROM impact WHERE org_id=app_org() AND ($1::text IS NULL OR cause_ref=$1) ORDER BY noted_at DESC, t, i, r, cause_ref', [i.ref ?? null])
+    let blocking: Node[] = [], review: { node: Node; relation: string }[] = []
+    if (i.ref) {
+      const root = parseNode(i.ref); await visibleNode(ctx, root)
+      blocking = await dependents(ctx.tx, [root])
+      const known = new Set([root, ...blocking].map(nodeRef))
+      review = (await ctx.tx.rows(`SELECT DISTINCT l.src_type AS t, l.src_id AS i, l.src_rev AS r, l.relation FROM ${NODES} JOIN links l ON l.org_id=app_org() AND l.dst_type=n.t AND l.dst_id=n.i AND l.dst_rev=n.r
+        WHERE l.requirement<>'required' AND l.relation<>'supersedes' ORDER BY 1,2,3,4`, nodeParams([root, ...blocking]))).map((x) => ({ node: { type: x['t'], id: x['i'], revision: x['r'] } as Node, relation: x['relation'] as string })).filter((x) => !known.has(nodeRef(x.node)))
+    }
+    const hidden = new Set((await ctx.tx.rows('SELECT asset_id, revision FROM asset_access($1,$2,$3) WHERE NOT can_see', accessParams(ctx))).map((a) => `asset:${a['asset_id']}@${a['revision']}`))
+    const open = (ref: string) => !hidden.has(ref)
+    // That a newer version exists is told only to someone who may use that newer version.
+    const replaced = new Set((await outdated(ctx, noted.filter((x) => x['cause'] === 'superseded').map((x) => parseNode(x['cause_ref'])))).map((o) => `asset:${o.ref}`))
+    blocking = blocking.filter((n) => open(nodeRef(n)))
+    const caps = blocking.filter((n) => n.type === 'capability')
+    if (i.ref?.startsWith('capability:')) caps.push(parseNode(i.ref))
+    const defaults = await ctx.tx.rows(`SELECT d.capability_id, d.capability_revision, d.task_scope, d.env_id, d.status FROM ${NODES} JOIN defaults d ON d.org_id=app_org() AND d.capability_id=n.i AND d.capability_revision=n.r ORDER BY 1,3,4`, nodeParams(caps))
+    return {
+      ...(i.ref ? {
+        blocking: blocking.map((n) => ({ ref: nodeRef(n) })), review: review.filter((x) => open(nodeRef(x.node))).map((x) => ({ ref: nodeRef(x.node), relation: x.relation })),
+        recommendations: defaults.map((d) => ({ capability: formatRef(d['capability_id'], d['capability_revision']), task_scope: d['task_scope'], env_id: d['env_id'], status: d['status'] })),
+      } : {}),
+      recorded: noted.map((x) => ({ ref: `${x['t']}:${x['i']}@${x['r']}`, cause_ref: x['cause_ref'], cause: x['cause'], noted_at: x['noted_at'] })).filter((x) => open(x.ref) && open(x.cause_ref) && (x.cause !== 'superseded' || replaced.has(x.cause_ref))),
+      index_pending: pending,
+    }
+  },
+})
+
+const CASE = object({
+  id: str(80, 'Case id, never the case text.'), result: { enum: ['pass', 'fail', 'not_run'] }, must_pass: { type: 'boolean', description: 'A failure here vetoes the version whatever else passed.' },
+  expected: { type: ['string', 'number', 'boolean', 'null'], maxLength: 500 }, observed: { type: ['string', 'number', 'boolean', 'null'], maxLength: 500 }, note: { type: 'string', maxLength: 1000 },
+}, ['id', 'result'])
+const SAMPLE = { type: 'string', pattern: '^[A-Za-z0-9:_.-]{3,100}$', description: 'Digest identifying the exact sample set.' }
+
+const recordReview = defineOp<ReviewInput, unknown>({
+  name: 'record_review', title: '记录评审意见', scope: 'org', write: true, sensitive: true,
+  description: 'Use to record a judgement a person has actually made on one fixed version, sample and environment. Set reviewer_kind to "model" or "program" when the judgement came from you or a script: it is kept as advice only. The person confirms the exact text on a trusted page. The service decides whether it counts as independent; authors, submitters and people without review permission never do. Report cases that were not run as not_run. A pass does not change what is recommended.',
+  input: object({
+    target: NODE_REF, baseline_rev: REV, env_id: ENV, sample_digest: SAMPLE, rubric_ref: { type: 'string', maxLength: 100, description: 'Fixed version of the rules used, e.g. judgment@1.' },
+    verdict: { enum: ['pass', 'fail', 'not_run'] }, hard_failure: { type: 'boolean' }, blind: { type: 'boolean', description: 'The reviewer did not know the author, variant or other opinions.' },
+    holdout: { type: 'boolean', description: 'The sample was kept out of drafting and tuning.' }, cases: { type: 'array', items: CASE, maxItems: 200 },
+    reasons: str(4000, 'The reviewer\'s own reasons.'), reviewer_kind: { enum: ['human', 'model', 'program'], description: 'Who judged. Defaults to human.' },
+  }, ['target', 'sample_digest', 'rubric_ref', 'verdict', 'hard_failure', 'blind', 'holdout', 'cases', 'reasons']),
+  confirm: previewReview, handler: saveReview,
+})
+
+const adjudicate = defineOp<AdjudicateInput, unknown>({
+  name: 'adjudicate', title: '裁定评审分歧', scope: 'org', write: true, sensitive: true,
+  description: 'Use when independent reviewers disagree about the same version and sample. Only a third qualified person who wrote neither opinion nor any part of the version can settle it, and they confirm on a trusted page. Returns which opinions were settled; both are kept. It does not lift a veto and does not change what is recommended.',
+  input: object({ target: NODE_REF, sample_digest: SAMPLE, env_id: ENV, verdict: { enum: ['pass', 'fail'] }, reasons: str(4000, 'The adjudicator\'s own reasons.') }, ['target', 'sample_digest', 'verdict', 'reasons']),
+  confirm: previewAdjudication, handler: saveAdjudication,
+})
+
+const setDefault = defineOp<DefaultInput, unknown>({
+  name: 'set_default', title: '更改推荐版本', scope: 'org', write: true, allow: KEEPERS, sensitive: true,
+  description: 'Use when a maintainer decides what the organization recommends for one task in one environment: promote, suspend, rollback or retire. The maintainer confirms on a trusted page. Pass the generation you last saw as expected_generation (0 if there is no default); if someone else changed it first you get BASELINE_CONFLICT and must look again. Promote and rollback need live licenses, a known environment, an independent human pass on a held-out sample and no open dispute, veto or critical issue. If the older version is no longer usable, rollback leaves the recommendation suspended. For emergencies use quarantine_default.',
+  input: object({
+    capability_id: ID, task_scope: TASK, env_id: ENV, action: { enum: ['promote', 'suspend', 'rollback', 'retire'] }, to_revision: { ...REV, description: 'Needed for promote and rollback.' },
+    delivery: { type: 'string', maxLength: 100, description: 'Optional delivery form, e.g. "subtitle-compact@1". The independent pass must then be on that delivery.' },
+    expected_generation: { type: 'integer', minimum: 0 }, reason: str(1000, 'Why, for the permanent record.'),
+  }, ['capability_id', 'task_scope', 'action', 'expected_generation', 'reason']),
+  confirm: previewDefault, handler: applyDefault,
+})
+
+const quarantineDefault = defineOp<{ capability_id: string; task_scope: string; env_id?: string; reason: string }, unknown>({
+  name: 'quarantine_default', title: '紧急暂停推荐', scope: 'org', write: true, allow: KEEPERS, sensitive: true, allowWhenPaused: true,
+  description: 'Use to stop recommending a version at once when it causes serious errors. Takes effect immediately without a confirmation page, in one environment or, without env_id, in all of them. It never switches to another version; restoring needs a new independent review and set_default.',
+  input: object({ capability_id: ID, task_scope: TASK, env_id: ENV, reason: str(1000, 'What went wrong, without private content.') }, ['capability_id', 'task_scope', 'reason']),
+  handler: quarantine,
+})
+
+const listDueReviews = defineOp<Record<string, never>, unknown>({
+  name: 'list_due_reviews', title: '查看到期复审的决定', scope: 'org', write: false,
+  description: 'Use to see which recorded decisions should be looked at again because their review date has come or evidence against them was linked later. Returns the decision, the alternatives rejected at the time, what triggered the review and earlier versions. A date or a contradiction is a prompt for people to decide, not proof the decision was wrong.',
+  input: object({}, []),
+  handler: dueReviews,
+})
+
+export const capabilityOps: Op[] = [createCapability, publishVersion, getCapability, linkAssets, listAffected, recordReview, adjudicate, approve, setDefault, quarantineDefault, listDueReviews]
+export const capabilityJobs: Record<string, JobHandler> = { 'impact.rebuild': rebuildImpact }

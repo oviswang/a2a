@@ -1,0 +1,10 @@
+DROP TABLE org_closures;
+DROP FUNCTION sweep_expired(timestamptz);
+ALTER FUNCTION sweep_expired_rows(timestamptz) RENAME TO sweep_expired;
+DROP FUNCTION impact_deadlines();
+DROP POLICY owner_lookup ON licenses; DROP POLICY owner_lookup ON links; DROP POLICY owner_lookup ON asset_versions; DROP POLICY owner_lookup ON asset_details;
+ALTER TABLE links ALTER COLUMN created_at SET DEFAULT now();
+ALTER TABLE reviews ALTER COLUMN created_at SET DEFAULT now();
+ALTER TABLE adjudications ALTER COLUMN created_at SET DEFAULT now();
+ALTER TABLE adaptation_state ALTER COLUMN updated_at SET DEFAULT now();
+ALTER TABLE reviews DROP COLUMN qualified;

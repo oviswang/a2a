@@ -1,0 +1,41 @@
+# A2A Companion for Codex
+
+默认个人空间。不登录、不启用提醒时，不会连接网络。
+
+## 安装
+
+需要 Node.js 18 以上。先在仓库里运行 `node packages/companion-core/package.mjs`，把 `dist/companion/codex` 放到固定位置，下面记作 `<COMPANION>`（用绝对路径，指向其中的 `companion` 目录）。
+
+```bash
+codex mcp add a2a --env A2A_SERVICE_URL=<组织给你的地址，以 /mcp 结尾> --env A2A_RUNTIME=local_cli -- node <COMPANION>/bin/a2a-companion.mjs mcp --client codex
+```
+
+也可以把 `config.toml` 的内容抄进 `~/.codex/config.toml`。
+
+- `A2A_RUNTIME=local_cli` 只用于本机终端。Codex 不会告诉插件自己是终端、编辑器还是云端；编辑器和云端没有验证过，请不要写这一项，插件会改用单组织受限模式。
+- 第一次登录后请新开一次会话。Codex 0.180.0 只在启动时读取工具列表。
+
+到这里就是“仅 MCP”用法：可以查找、预览和提交，不感知本地行为。
+
+## 可选：项目提醒
+
+1. 把 `hooks.json` 里的 `<COMPANION>` 换成绝对路径，存为 `~/.codex/hooks.json`；已有该文件时把两段合并进去。
+2. 重新打开 Codex，在“Hooks need review”里核对命令后信任。没有信任时它们不会运行。
+3. 在项目里说“启用 A2A 提醒，检查名叫 unit，命令是 npm test”，并在弹出的对话框里同意。
+4. 之后让 Codex 用 `node <COMPANION>/bin/a2a-companion.mjs check unit` 运行这项检查。
+
+第 4 步是必要的：Codex 的事件里，成功和失败的命令长得一样，区别只在命令输出里，而本插件不读输出。`check` 只记录是否通过。
+
+会处理的事件：命令结束（只看是否为 `check <名称>`）、文件改动（只计次数）、一轮结束。只在启用过的项目、且选了组织的会话里处理，不会自动发给任何人。
+
+## 暂停与卸载
+
+- 暂停：说“暂停 A2A”。
+- 卸载：
+
+```bash
+node <COMPANION>/bin/a2a-companion.mjs uninstall --client codex   # 退出登录并清空本机内容
+codex mcp remove a2a
+```
+
+再从 `~/.codex/hooks.json` 删去两段，最后删除 `<COMPANION>`。已经共享的内容和组织另行授权的正式归档不受影响。

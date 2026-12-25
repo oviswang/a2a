@@ -1,0 +1,575 @@
+/** People, organizations, memberships, client connections and the org each session is bound to. */
+import { createHash } from 'node:crypto'
+import type { Ctx, Op, OrgScope, Permission } from '#core/types.ts'
+import type { Row, Scope } from '#core/db.ts'
+import { withOrg } from '#core/execute.ts'
+import { defineOp } from '#core/types.ts'
+import { AppError, fail, notFound } from '#core/errors.ts'
+import { digestOf, newId, safeEqual, sha256 } from '#core/util.ts'
+import { accessParams, rightsNarrowed } from '#domain/access.ts'
+
+const s256 = (s: string): string => createHash('sha256').update(s).digest('base64url')
+/** What the local adapter sends to select_org. It keeps the verifier to itself until redeem_context. */
+export const challengeFor = (verifier: string): string => s256(verifier)
+/** Both sides derive the session handle, so it is never in a response, the idempotency table or a log. */
+export const contextTokenFor = (bindingId: string, verifier: string): string => s256(`a2a-context:${bindingId}:${verifier}`)
+
+const text = (extra: object = {}) => ({ type: 'string', minLength: 1, maxLength: 200, ...extra })
+const object = (properties: Record<string, unknown>, required: string[] = [], extra: object = {}) => ({ type: 'object', additionalProperties: false, properties, required, ...extra })
+const PERMISSIONS = { type: 'array', items: { enum: ['member', 'maintainer', 'owner'] }, uniqueItems: true, maxItems: 3 }
+const LABEL: Record<Permission, string> = { member: '成员', maintainer: '维护人', owner: '所有者' }
+const labels = (p: Permission[]): string[] => p.map((x) => LABEL[x])
+const withMember = (p: Permission[] = []): Permission[] => (['member', 'maintainer', 'owner'] as const).filter((x) => x === 'member' || p.includes(x))
+const COPIES_REMAIN = '已经读到、复制或下载到本地的内容无法远程收回。'
+
+const scopeOf = (ctx: Ctx): Scope => ({ user: ctx.user.id, org: ctx.org?.id ?? null, email: ctx.user.email })
+/** Traceable across invite, accept and revoke without putting the redeemable id in the ledger. */
+const inviteRef = (id: string): string => `invite:${sha256(id).slice(0, 16)}`
+
+/**
+ * Lets a user-scope operation act inside one org, after it has proved the person's right to.
+ * On an error the whole transaction rolls back, so the scope is restored only on success.
+ */
+async function inside<T>(ctx: Ctx, org: Pick<OrgScope, 'id'> & Partial<OrgScope>, fn: (c: Ctx) => Promise<T>): Promise<T> {
+  const c = withOrg(ctx, { name: '', alias: ctx.user.alias, permissions: new Set(), membershipEpoch: 1, rightsEpoch: 1, trusted: false, contextId: null, ...org })
+  await ctx.tx.setScope(scopeOf(c))
+  const out = await fn(c)
+  await ctx.tx.setScope(scopeOf(ctx))
+  return out
+}
+
+/** Active members, read after taking the org's membership lock. Every membership change starts here. */
+async function lockMembers(ctx: Ctx): Promise<Map<string, Row>> {
+  await ctx.tx.lock(`members:${ctx.org.id}`)
+  const rows = await ctx.tx.rows(`SELECT user_id, alias, permissions, epoch FROM memberships WHERE org_id=$1 AND status='active'`, [ctx.org.id])
+  return new Map(rows.map((m) => [m['user_id'], m]))
+}
+/** The caller may have lost ownership while waiting for the lock. */
+async function lockMembersAsOwner(ctx: Ctx): Promise<Map<string, Row>> {
+  const members = await lockMembers(ctx)
+  if (!members.get(ctx.user.id)?.['permissions'].includes('owner')) fail('FORBIDDEN', '你已不是当前组织的所有者。')
+  return members
+}
+function keepAnOwner(members: Map<string, Row>, losing: string): void {
+  if (![...members].some(([id, m]) => id !== losing && m['permissions'].includes('owner'))) {
+    fail('LAST_OWNER', '这是组织的最后一位所有者。请先把所有者权限移交给其他成员，或走组织注销流程。')
+  }
+}
+const activeMember = async (ctx: Ctx, userId: string): Promise<Row> =>
+  await ctx.tx.one(`SELECT user_id, alias, permissions FROM memberships WHERE org_id=$1 AND user_id=$2 AND status='active'`, [ctx.org.id, userId]) ?? notFound()
+
+const CANCEL = `UPDATE confirmations SET status='cancelled', payload=NULL, preview=NULL WHERE status IN ('pending','confirmed') AND user_id=$1`
+
+/** Ends one person's sessions, bindings and unused confirmations in this org only. Returns their verified email. */
+async function endSessions(ctx: Ctx, userId: string): Promise<string | null> {
+  const { tx, org } = ctx
+  await tx.setScope({ user: userId, org: org.id })       // these tables are visible to their own person only
+  await tx.run('UPDATE contexts SET closed_at=$3 WHERE user_id=$1 AND org_id=$2 AND closed_at IS NULL', [userId, org.id, ctx.now])
+  await tx.run(`UPDATE context_intents SET status='denied' WHERE user_id=$1 AND org_id=$2 AND status IN ('pending','approved')`, [userId, org.id])
+  // One being used right now belongs to a transaction that may be waiting for our membership lock. Skip it: the new epoch kills it anyway.
+  await tx.run(`${CANCEL} AND id IN (SELECT id FROM confirmations WHERE user_id=$1 AND org_id=$2 AND status IN ('pending','confirmed') FOR UPDATE SKIP LOCKED)`, [userId, org.id])
+  const user = await tx.one('SELECT verified_email FROM users WHERE id=$1', [userId])
+  await tx.setScope(scopeOf(ctx))
+  return user?.['verified_email'] ?? null
+}
+
+async function endMembership(ctx: Ctx, userId: string, status: 'left' | 'removed'): Promise<void> {
+  const { tx, org, now } = ctx
+  await tx.run('UPDATE memberships SET status=$3, epoch=epoch+1, ended_at=$4 WHERE org_id=$1 AND user_id=$2', [org.id, userId, status, now])
+  await tx.run(`UPDATE grants SET status='revoked', epoch=epoch+1 WHERE org_id=$1 AND user_id=$2 AND status='active'`, [org.id, userId])
+  await tx.run('UPDATE contribution_preferences SET notices=false, updated_at=$3 WHERE org_id=$1 AND user_id=$2', [org.id, userId, now])
+  await tx.run('UPDATE download_tickets SET expires_at=$3 WHERE org_id=$1 AND user_id=$2 AND redeemed_at IS NULL AND expires_at>$3', [org.id, userId, now])
+  const email = await endSessions(ctx, userId)
+  // An older invitation must not let them back in, and invitations they issued no longer have an owner behind them.
+  await tx.run(`UPDATE invitations SET status='revoked' WHERE org_id=$1 AND status='pending' AND (target_user=$2 OR target_email=$3 OR created_by=$2)`, [org.id, userId, email])
+  await rightsNarrowed(ctx, 'membership_ended', `user:${userId}`)
+}
+
+const ownOrg = (ctx: Ctx, orgId: string): Promise<Row | undefined> => ctx.tx.one(
+  `SELECT o.id, o.name, m.epoch, m.alias, m.permissions FROM memberships m JOIN orgs o ON o.id=m.org_id WHERE m.org_id=$1 AND m.user_id=$2 AND m.status='active'`, [orgId, ctx.user.id])
+const fixedOrg = async (ctx: Ctx): Promise<{ org_id: string; name: string } | null> => {
+  if (ctx.connection.mode !== 'single_org') return null
+  const r = await ctx.tx.one(`SELECT o.id AS org_id, o.name FROM connections c JOIN memberships m ON m.org_id=c.bound_org AND m.user_id=c.user_id AND m.status='active' AND m.epoch=c.bound_membership_epoch
+    JOIN orgs o ON o.id=c.bound_org WHERE c.id=$1`, [ctx.connection.id])
+  return r ? { org_id: r['org_id'], name: r['name'] } : null
+}
+
+// ── The person ──────────────────────────────────────────────────────────────────────────────
+
+const whoami = defineOp({
+  name: 'whoami', title: '查看本人身份', scope: 'user', write: false, input: object({}),
+  description: 'Use to check which person and which client connection you are acting for. Returns the person, this connection, and the organization if this connection is fixed to one. With org_binding "per_session" each window chooses its own organization; session_org is the one this window has selected, or null.',
+  handler: async (ctx) => ({
+    user_id: ctx.user.id, alias: ctx.user.alias, email: ctx.user.email,
+    connection: { connection_id: ctx.connection.id, client: ctx.connection.clientKind, org_binding: ctx.connection.mode === 'single_org' ? 'fixed' : 'per_session', fixed_org: await fixedOrg(ctx) },
+    session_org: ctx.session ? { org_id: ctx.session.orgId, name: ctx.session.orgName } : null,
+  }),
+})
+
+const listOrgs = defineOp({
+  name: 'list_orgs', title: '列出我的组织', scope: 'user', write: false, input: object({}),
+  description: 'Use when the person asks which organizations they belong to, or before select_org. Returns only their own active memberships, sorted by name. Nothing here is a default or a last choice: if the person has not said which one, ask. It never tells an organization about the others.',
+  handler: async (ctx) => {
+    const fixed = await fixedOrg(ctx)
+    const rows = await ctx.tx.rows(`SELECT o.id, o.name, m.permissions FROM memberships m JOIN orgs o ON o.id=m.org_id WHERE m.user_id=$1 AND m.status='active' ORDER BY o.name, o.id`, [ctx.user.id])
+    return { organizations: rows.map((o) => ({ org_id: o['id'], name: o['name'], permissions: o['permissions'], ...(fixed ? { fixed_for_this_connection: fixed.org_id === o['id'] } : {}), ...(ctx.session ? { selected_in_this_session: ctx.session.orgId === o['id'] } : {}) })) }
+  },
+})
+
+// ── Creating an organization ────────────────────────────────────────────────────────────────
+
+const sameName = (a: string, b: string): boolean => { const n = (s: string) => s.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase(); return n(a) === n(b) }
+const alreadyCreated = async (ctx: Ctx, name: string): Promise<Row | undefined> =>
+  (await ctx.tx.rows(`SELECT o.id, o.name FROM orgs o JOIN memberships m ON m.org_id=o.id AND m.user_id=$1 AND m.status='active' WHERE o.created_by=$1 ORDER BY o.created_at`, [ctx.user.id])).find((o) => sameName(o['name'], name))
+
+/** The operator's policy, and how many this person has already created and still belongs to. */
+async function mayCreate(ctx: Ctx): Promise<void> {
+  const { orgCreation: allowed = 'open', maxOrgsPerPerson: max = 5 } = ctx.env, email = ctx.user.email?.toLowerCase() ?? '', domain = email.slice(email.lastIndexOf('@') + 1)
+  if (allowed !== 'open' && !(email && allowed.some((a) => [email, domain, `@${domain}`].includes(a.toLowerCase())))) fail('FORBIDDEN', '目前只有获准的人可以创建组织。请联系服务的运营者，或请已有组织邀请你加入。')
+  const { n } = (await ctx.tx.one(`SELECT count(*) AS n FROM orgs o JOIN memberships m ON m.org_id=o.id AND m.user_id=$1 AND m.status='active' WHERE o.created_by=$1`, [ctx.user.id]))!
+  if (n >= max) throw new AppError('QUOTA', `每人最多创建 ${max} 个组织，你已达到上限。`, { retryable: false })
+}
+
+const createOrg = defineOp<{ name: string }, unknown>({
+  name: 'create_org', title: '创建组织', scope: 'user', write: true,
+  // No control or invisible characters: this name is what people check before approving.
+  input: object({ name: text({ maxLength: 120, pattern: '^(?=.*\\S)[^\\p{C}]+$' }) }, ['name']),
+  description: 'Use only when the person asks to start a new organization. The person approves it on a trusted page, then repeat the call with intent_id. Returns org_id and makes them its first owner; submitting again does not create a second one. It creates no departments or positions and invites nobody. The new organization is not selected for this session: use select_org.',
+  confirm: async (ctx, { name }) => {
+    const prior = await alreadyCreated(ctx, name)
+    if (prior) fail('CONFLICT', '你已经创建过同名组织，无需重复创建。', { org_id: prior['id'] })
+    await mayCreate(ctx)
+    return { preview: { '组织名称': name.trim(), '你的权限': labels(['member', 'maintainer', 'owner']), '默认许可': '组织内可读可改，不允许导出' } }
+  },
+  handler: async (ctx, { name }) => {
+    await ctx.tx.lock(`create_org:${ctx.user.id}`)
+    const prior = await alreadyCreated(ctx, name)          // two previews may both have been approved
+    if (prior) return { org_id: prior['id'], name: prior['name'], created: false }
+    await mayCreate(ctx)                                   // either may have changed since the approval
+    const org = { id: newId('org'), name: name.trim() }
+    await inside(ctx, org, async (c) => {
+      await c.tx.run('INSERT INTO orgs(id,name,created_by) VALUES ($1,$2,$3)', [org.id, org.name, ctx.user.id])
+      await c.tx.run(`INSERT INTO memberships(org_id,user_id,alias,permissions,joined_at) VALUES ($1,$2,$3,'{member,maintainer,owner}',$4)`, [org.id, ctx.user.id, ctx.user.alias, ctx.now])
+      await c.tx.run(`INSERT INTO licenses(org_id,license_id,label,purposes,can_read,can_modify,can_download,can_export,valid_from,created_by) VALUES ($1,'org-internal','仅限组织内部使用','{internal_production,internal_review}',true,true,false,false,$2,$3)`, [org.id, ctx.now, ctx.user.id])
+      await c.audit('create_org', `org:${org.id}`)
+    })
+    return { org_id: org.id, name: org.name, created: true }
+  },
+})
+
+// ── Invitations ─────────────────────────────────────────────────────────────────────────────
+
+const listInvites = defineOp({
+  name: 'list_invites', title: '查看我的邀请', scope: 'user', write: false, input: object({}),
+  description: 'Use when the person asks about invitations addressed to them. Returns the open ones: who invited them, which organization, which permissions, and when it expires. Show these to the person before accept_invite. Expired, used and revoked invitations are left out.',
+  handler: async (ctx) => ({
+    invitations: (await ctx.tx.rows(`SELECT invitation_id, org_id, org_name, inviter_alias, permissions, expires_at FROM invitations
+      WHERE status='pending' AND expires_at>$1 AND (target_user=$2 OR target_email=$3) ORDER BY expires_at, invitation_id`, [ctx.now, ctx.user.id, ctx.user.email]))
+      .map((i) => ({ invitation_id: i['invitation_id'], org_id: i['org_id'], org_name: i['org_name'], invited_by: i['inviter_alias'], permissions: i['permissions'], expires_at: i['expires_at'] })),
+  }),
+})
+
+/** Runs `fn` on an invitation addressed to this person, locked and still open. */
+async function answerInvite<T>(ctx: Ctx, id: string, fn: (c: Ctx, invite: Row) => Promise<T>): Promise<T> {
+  // Read outside any org first: only the addressee can see it there.
+  const mine = await ctx.tx.one('SELECT org_id, org_name FROM invitations WHERE invitation_id=$1 AND (target_user=$2 OR target_email=$3)', [id, ctx.user.id, ctx.user.email])
+  if (!mine) return notFound()
+  return inside(ctx, { id: mine['org_id'], name: mine['org_name'] }, async (c) => {
+    await c.tx.lock(`members:${c.org.id}`)
+    const i = (await c.tx.one('SELECT * FROM invitations WHERE org_id=$1 AND invitation_id=$2 FOR UPDATE', [c.org.id, id]))!
+    if (i['status'] !== 'pending') fail('CONFLICT', i['status'] === 'revoked' ? '这份邀请已被撤销。' : '这份邀请已经处理过。')
+    if (i['expires_at'] <= ctx.now) fail('CONFLICT', '这份邀请已过期，请联系邀请人重新发送。')
+    return fn(c, i)
+  })
+}
+
+const INVITE_ID = object({ invitation_id: text() }, ['invitation_id'])
+const acceptInvite = defineOp<{ invitation_id: string }, unknown>({
+  name: 'accept_invite', title: '接受邀请', scope: 'user', write: true, input: INVITE_ID,
+  description: 'Use after the person has seen the inviter, organization and permissions from list_invites and clearly said to join. Works once, only for the person invited. Returns the organization joined. It does not select that organization for this session: use select_org.',
+  handler: (ctx, { invitation_id }) => answerInvite(ctx, invitation_id, async (c, i) => {
+    const org = (await c.tx.one('SELECT name, writes_paused, access_paused FROM orgs WHERE id=$1', [c.org.id]))!
+    if (org['access_paused']) fail('UNAVAILABLE', '组织正在核对成员和授权，请稍后再接受邀请。')
+    if (org['writes_paused']) fail('UNAVAILABLE', '组织已暂停写入，请稍后再接受邀请。')
+    const people = await c.tx.rows('SELECT user_id, alias, status FROM memberships WHERE org_id=$1', [c.org.id])
+    const prior = people.find((m) => m['user_id'] === ctx.user.id)
+    if (prior?.['status'] === 'active') fail('CONFLICT', '你已经是该组织的成员。')
+    // Aliases are unique per org; two people with the same name must stay distinguishable.
+    const taken = new Set(people.filter((m) => m !== prior).map((m) => m['alias']))
+    let alias = ctx.user.alias
+    for (let n = 2; taken.has(alias); n++) alias = `${ctx.user.alias}-${n}`
+    // Rejoining keeps the row but starts a new epoch, so nothing from before works again.
+    await c.tx.run(`INSERT INTO memberships(org_id,user_id,alias,permissions,joined_at) VALUES ($1,$2,$3,$4,$5)
+      ON CONFLICT (org_id,user_id) DO UPDATE SET alias=excluded.alias, permissions=excluded.permissions, joined_at=excluded.joined_at, status='active', ended_at=NULL, epoch=memberships.epoch+1`,
+      [c.org.id, ctx.user.id, alias, i['permissions'], ctx.now])
+    await c.tx.run(`UPDATE invitations SET status='accepted', redeemed_by=$3, redeemed_at=$4 WHERE org_id=$1 AND invitation_id=$2`, [c.org.id, invitation_id, ctx.user.id, ctx.now])
+    await c.audit('accept_invite', inviteRef(invitation_id), { permissions: i['permissions'] })
+    return { status: 'joined', org_id: c.org.id, org_name: org['name'], alias, permissions: i['permissions'] }
+  }),
+})
+
+const declineInvite = defineOp<{ invitation_id: string }, unknown>({
+  name: 'decline_invite', title: '拒绝邀请', scope: 'user', write: true, input: INVITE_ID,
+  description: 'Use when the person says they do not want to join. Closes that one invitation for good; joining later needs a new one.',
+  handler: (ctx, { invitation_id }) => answerInvite(ctx, invitation_id, async (c) => {
+    await c.tx.run(`UPDATE invitations SET status='declined' WHERE org_id=$1 AND invitation_id=$2`, [c.org.id, invitation_id])
+    await c.audit('decline_invite', inviteRef(invitation_id))
+    return { status: 'declined', org_name: c.org.name }
+  }),
+})
+
+interface InviteInput { user_id?: string; email?: string; permissions?: Permission[]; expires_in_hours?: number }
+const notAlreadyIn = (members: { has(id: string): boolean }, userId?: string): void => { if (userId && members.has(userId)) fail('CONFLICT', '对方已经是当前组织的成员。') }
+const TELL_THEM = '系统不会发通知，请自己告诉对方，让对方在智能体里说“查看我的组织邀请”。'
+const inviteMember = defineOp<InviteInput, unknown>({
+  name: 'invite_member', title: '邀请成员', scope: 'org', allow: ['owner'], sensitive: true, write: true,
+  input: object({
+    user_id: text({ description: 'The person\'s A2A user id. Give this or email, not both.' }),
+    email: text({ format: 'email', description: 'An address the person has verified with their login.' }),
+    permissions: { ...PERMISSIONS, description: 'Default is member. maintainer looks after assets; owner manages members and exports.' },
+    expires_in_hours: { type: 'integer', minimum: 1, maximum: 720, description: 'Default 72.' },
+  }, [], { oneOf: [{ required: ['user_id'] }, { required: ['email'] }] }),
+  description: 'Use when an owner asks to add one specific person to the current organization. An owner approves recipient, permissions and expiry on a trusted page, then repeat with intent_id. Returns invitation_id for revoke_invite. It replaces an earlier open invitation to the same recipient. No message is sent: the person sees it with list_invites, and is not a member until they accept.',
+  confirm: async (ctx, i) => {
+    if (i.user_id) notAlreadyIn(new Set((await ctx.tx.rows(`SELECT user_id FROM memberships WHERE org_id=$1 AND status='active'`, [ctx.org.id])).map((m) => m['user_id'])), i.user_id)
+    return { preview: { '组织': ctx.org.name, '邀请对象': i.user_id ?? i.email!.toLowerCase(), '权限': labels(withMember(i.permissions)), '有效时间（小时）': i.expires_in_hours ?? 72, '说明': TELL_THEM } }
+  },
+  handler: async (ctx, i) => {
+    notAlreadyIn(await lockMembersAsOwner(ctx), i.user_id)
+    const user = i.user_id ?? null, email = i.email?.toLowerCase() ?? null, permissions = withMember(i.permissions)
+    const id = newId('inv'), expires = new Date(ctx.now.getTime() + (i.expires_in_hours ?? 72) * 3600_000)
+    await ctx.tx.run(`UPDATE invitations SET status='revoked' WHERE org_id=$1 AND status='pending' AND (target_user=$2 OR target_email=$3)`, [ctx.org.id, user, email])
+    await ctx.tx.run('INSERT INTO invitations(org_id,invitation_id,org_name,inviter_alias,target_user,target_email,permissions,expires_at,created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+      [ctx.org.id, id, ctx.org.name, ctx.org.alias, user, email, permissions, expires, ctx.user.id])
+    await ctx.audit('invitation.created', inviteRef(id), { permissions })
+    return { invitation_id: id, status: 'pending', permissions, expires_at: expires, note: TELL_THEM }
+  },
+})
+
+const revokeInvite = defineOp<{ invitation_id: string }, unknown>({
+  name: 'revoke_invite', title: '撤销邀请', scope: 'org', allow: ['owner'], sensitive: true, write: true, allowWhenPaused: true, input: INVITE_ID,
+  description: 'Use when an owner wants to withdraw an open invitation of the current organization. It can no longer be accepted. This does not remove someone who has already joined: use remove_member.',
+  handler: async (ctx, { invitation_id }) => {
+    const i = await ctx.tx.one('SELECT status FROM invitations WHERE org_id=$1 AND invitation_id=$2 FOR UPDATE', [ctx.org.id, invitation_id])
+    if (!i) return notFound()
+    if (i['status'] === 'accepted') fail('CONFLICT', '对方已经加入。如需移出，请使用移除成员。')
+    if (i['status'] === 'pending') {
+      await ctx.tx.run(`UPDATE invitations SET status='revoked' WHERE org_id=$1 AND invitation_id=$2`, [ctx.org.id, invitation_id])
+      await ctx.audit('invitation.revoked', inviteRef(invitation_id))
+    }
+    return { status: i['status'] === 'declined' ? 'declined' : 'revoked' }
+  },
+})
+
+// ── Members ─────────────────────────────────────────────────────────────────────────────────
+
+/** Whether the caller may see any version of `a.asset_id`. Takes accessParams as $1-$3. Capabilities have no visibility of their own. */
+const ASSET_SEEN = `EXISTS (SELECT 1 FROM asset_access($1,$2,$3) x WHERE x.asset_id=a.asset_id AND x.can_see)`
+
+/** Cursors die with the session, membership and connection that produced them. */
+const cursorSeal = (ctx: Ctx): string => digestOf(['list_members', ctx.org.id, ctx.org.membershipEpoch, ctx.org.contextId, ctx.connection.id, ctx.connection.epoch])
+function openCursor(ctx: Ctx, cursor: string): string {
+  try {
+    const [seal, after] = JSON.parse(Buffer.from(cursor, 'base64url').toString()) as [string, string]
+    if (safeEqual(seal, cursorSeal(ctx)) && typeof after === 'string') return after
+  } catch { /* falls through to the same answer as a foreign cursor */ }
+  return fail('INVALID', '翻页位置已失效，请重新查询。')
+}
+
+const listMembers = defineOp<{ cursor?: string; limit?: number }, unknown>({
+  name: 'list_members', title: '查看当前组织成员', scope: 'org', write: false,
+  input: object({ cursor: text({ maxLength: 1000 }), limit: { type: 'integer', minimum: 1, maximum: 100 } }),
+  description: 'Use to see who is in the current organization and get the user_id other member operations need. Returns active members with alias and permissions, in pages. Owners also get open invitations and items whose maintainer is gone. It never says which other organizations someone belongs to, and maintainer or owner is not a job title.',
+  handler: async (ctx, { cursor, limit = 50 }) => {
+    const rows = await ctx.tx.rows(`SELECT user_id, alias, permissions, joined_at FROM memberships WHERE org_id=$1 AND status='active' AND alias>$2 ORDER BY alias LIMIT $3`,
+      [ctx.org.id, cursor ? openCursor(ctx, cursor) : '', limit + 1])
+    const members = rows.slice(0, limit), more = rows.length > limit
+    const owners = cursor || !ctx.org.permissions.has('owner') || !ctx.org.trusted ? {} : {
+      open_invitations: await ctx.tx.rows(`SELECT invitation_id, coalesce(target_user,target_email) AS recipient, permissions, expires_at FROM invitations
+        WHERE org_id=$1 AND status='pending' AND expires_at>$2 ORDER BY expires_at, invitation_id LIMIT 100`, [ctx.org.id, ctx.now]),
+      needs_maintainer: await ctx.tx.rows(
+        `WITH gone AS (SELECT user_id FROM memberships WHERE org_id=app_org() AND (status<>'active' OR NOT permissions && '{maintainer,owner}'))
+         SELECT 'asset' AS type, a.asset_id AS id FROM assets a WHERE a.org_id=app_org() AND a.maintainer_id IN (SELECT user_id FROM gone) AND ${ASSET_SEEN}
+         UNION ALL SELECT 'capability', c.capability_id FROM capabilities c WHERE c.org_id=app_org() AND c.maintainer_id IN (SELECT user_id FROM gone)
+         ORDER BY 1, 2 LIMIT 100`, accessParams(ctx)),
+    }
+    return { org_name: ctx.org.name, members, ...owners, ...(more ? { next_cursor: Buffer.from(JSON.stringify([cursorSeal(ctx), members.at(-1)!['alias']])).toString('base64url') } : {}) }
+  },
+})
+
+const setMemberPermissions = defineOp<{ user_id: string; permissions: Permission[] }, unknown>({
+  name: 'set_member_permissions', title: '调整成员权限', scope: 'org', allow: ['owner'], sensitive: true, write: true, allowWhenPaused: true,
+  input: object({ user_id: text(), permissions: { ...PERMISSIONS, description: 'The complete new set. member is always kept.' } }, ['user_id', 'permissions']),
+  description: 'Use when an owner asks to make a member a maintainer or owner, or to take that away, including handing ownership over. An owner approves on a trusted page, then repeat with intent_id. The member\'s open sessions in this organization end and they must select it again. The last owner cannot be demoted.',
+  confirm: async (ctx, i) => {
+    const m = await activeMember(ctx, i.user_id)
+    return { preview: { '组织': ctx.org.name, '成员': m['alias'], '现有权限': labels(m['permissions']), '调整为': labels(withMember(i.permissions)), '影响': '该成员在本组织的会话会结束，需要重新选择组织。' } }
+  },
+  handler: async (ctx, i) => {
+    const members = await lockMembersAsOwner(ctx), target = members.get(i.user_id) ?? notFound()
+    const before: Permission[] = target['permissions'], after = withMember(i.permissions)
+    const lost = before.filter((p) => !after.includes(p)), gained = after.filter((p) => !before.includes(p))
+    if (!lost.length && !gained.length) return { user_id: i.user_id, permissions: after, changed: false }
+    if (lost.includes('owner')) keepAnOwner(members, i.user_id)
+    // While paused an owner can still take rights away, but not hand out more.
+    if (gained.length && (await ctx.tx.one('SELECT writes_paused FROM orgs WHERE id=$1', [ctx.org.id]))!['writes_paused']) fail('UNAVAILABLE', '组织已暂停写入，目前只能收回权限。')
+    await ctx.tx.run('UPDATE memberships SET permissions=$3, epoch=epoch+1 WHERE org_id=$1 AND user_id=$2', [ctx.org.id, i.user_id, after])
+    await endSessions(ctx, i.user_id)
+    if (lost.includes('owner')) await ctx.tx.run(`UPDATE invitations SET status='revoked' WHERE org_id=$1 AND status='pending' AND created_by=$2`, [ctx.org.id, i.user_id])
+    if (lost.length) await rightsNarrowed(ctx, 'permissions_reduced', `user:${i.user_id}`)
+    await ctx.audit('member.permissions', `user:${i.user_id}`, { lost, gained })
+    return { user_id: i.user_id, permissions: after, changed: true }
+  },
+})
+
+const removeMember = defineOp<{ user_id: string }, unknown>({
+  name: 'remove_member', title: '移除成员', scope: 'org', allow: ['owner'], sensitive: true, write: true, allowWhenPaused: true,
+  input: object({ user_id: text() }, ['user_id']),
+  description: 'Use when an owner asks to end someone\'s membership of the current organization. An owner approves on a trusted page, then repeat with intent_id. Their sessions, grants, invitations and unused confirmations here stop at once; their other organizations are not affected. Approved organization versions stay; use assign_maintainer for what they looked after. Copies they already have cannot be recalled. To leave yourself, use leave_org.',
+  confirm: async (ctx, i) => {
+    if (i.user_id === ctx.user.id) fail('INVALID', '不能移除自己。要退出组织，请使用退出组织。')
+    const m = await activeMember(ctx, i.user_id)
+    return { preview: { '组织': ctx.org.name, '移除成员': m['alias'], '现有权限': labels(m['permissions']), '影响': `其在本组织的访问立即结束，已接纳的版本保留。${COPIES_REMAIN}` } }
+  },
+  handler: async (ctx, i) => {
+    const members = await lockMembersAsOwner(ctx)
+    if (!members.has(i.user_id)) return notFound()
+    keepAnOwner(members, i.user_id)
+    await endMembership(ctx, i.user_id, 'removed')
+    await ctx.audit('member.removed', `user:${i.user_id}`)
+    return { user_id: i.user_id, status: 'removed', note: COPIES_REMAIN }
+  },
+})
+
+const leaveOrg = defineOp<{ org_id: string }, unknown>({
+  name: 'leave_org', title: '退出组织', scope: 'user', write: true, input: object({ org_id: text() }, ['org_id']),
+  description: 'Use only when the person clearly says they want to leave this organization. Ends all their own sessions, grants and unused confirmations there at once, in every client; other organizations are not affected. The last owner must first hand ownership over with set_member_permissions. Coming back needs a new invitation. Approved versions stay with the organization, and local copies cannot be recalled.',
+  handler: async (ctx, { org_id }) => {
+    const org = await ownOrg(ctx, org_id)
+    if (!org) return notFound()
+    if (ctx.connection.mode === 'single_org' && (await fixedOrg(ctx))?.org_id !== org_id) fail('FORBIDDEN', '这个连接只能操作授权时选定的组织。')
+    return inside(ctx, { id: org['id'], name: org['name'], alias: org['alias'], permissions: new Set(org['permissions'] as Permission[]), membershipEpoch: org['epoch'] }, async (c) => {
+      const members = await lockMembers(c)
+      if (!members.has(ctx.user.id)) return notFound()
+      keepAnOwner(members, ctx.user.id)
+      await endMembership(c, ctx.user.id, 'left')
+      await c.audit('leave_org', `user:${ctx.user.id}`)
+      return { status: 'left', org_id, org_name: org['name'], note: COPIES_REMAIN }
+    })
+  },
+})
+
+const assignMaintainer = defineOp<{ type: 'asset' | 'capability'; id: string; user_id: string }, unknown>({
+  name: 'assign_maintainer', title: '指定维护人', scope: 'org', allow: ['owner'], sensitive: true, write: true,
+  input: object({ type: { enum: ['asset', 'capability'] }, id: text(), user_id: text({ description: 'An active member who already has maintainer or owner permission.' }) }, ['type', 'id', 'user_id']),
+  description: 'Use when an owner hands an asset or capability to a new maintainer, for example after someone left. All versions and their history stay as they are. It gives no new access to restricted content, and does not count as a review or make anything verified.',
+  handler: async (ctx, { type, id, user_id }) => {
+    const target = await activeMember(ctx, user_id)
+    if (!target['permissions'].some((p: string) => p !== 'member')) fail('PRECONDITION', '对方还没有维护人权限，请先调整权限。')
+    const prior = type === 'asset'
+      ? await ctx.tx.one(`SELECT maintainer_id FROM assets a WHERE a.org_id=app_org() AND a.asset_id=$4 AND ${ASSET_SEEN} FOR UPDATE`, [...accessParams(ctx), id])
+      : await ctx.tx.one('SELECT maintainer_id FROM capabilities WHERE org_id=$1 AND capability_id=$2 FOR UPDATE', [ctx.org.id, id])
+    if (!prior) return notFound()
+    await ctx.tx.run(type === 'asset' ? 'UPDATE assets SET maintainer_id=$3 WHERE org_id=$1 AND asset_id=$2' : 'UPDATE capabilities SET maintainer_id=$3 WHERE org_id=$1 AND capability_id=$2', [ctx.org.id, id, user_id])
+    await ctx.audit('maintainer.assigned', `${type}:${id}`, { from: prior['maintainer_id'], to: user_id })
+    return { type, id, maintainer: target['alias'] }
+  },
+})
+
+const CONTROLS = {
+  writes_paused: ['暂停写入', 'Stops all ordinary writes in this organization. Reading, leaving, revoking and this operation still work.'],
+  access_paused: ['只允许所有者进入', 'Shuts everyone but owners out of this organization, reading included, for example while members and rights are checked after a restore. Leaving still works.'],
+  exports_paused: ['暂停导出', 'Stops new exports and downloads.'], connectors_paused: ['暂停业务连接', 'Stops business connectors.'],
+  auto_archive: ['自动归档业务记录', 'Allows authorized business records to be archived automatically. Off by default. While off, records that arrive are kept waiting and are not applied; switching it on applies them.'],
+  auto_suggest: ['自动提示资料', 'Allows automatic asset suggestions. Off by default.'], background_notices: ['后台通知', 'Allows background notices. Off by default.'],
+} as const
+type Control = keyof typeof CONTROLS
+/** `opens` is set by the preview, never by the caller: what the owner was told would be allowed. */
+type Switches = Partial<Record<Control, boolean>> & { opens?: Control[] }
+const controlNames = Object.keys(CONTROLS) as Control[]
+
+/** What a call would change. `opens` holds what then runs that did not before: a pause lifted, or something automatic switched on. */
+async function switched(ctx: Ctx, input: Switches): Promise<{ before: Row; after: Row; changed: Control[]; opens: Control[] }> {
+  const before = (await ctx.tx.one(`SELECT ${controlNames.join(',')} FROM orgs WHERE id=$1 FOR UPDATE`, [ctx.org.id]))!
+  const after: Row = Object.fromEntries(controlNames.map((n) => [n, input[n] ?? before[n]])), changed = controlNames.filter((n) => before[n] !== after[n])
+  const opens = changed.filter((n) => after[n] !== n.endsWith('_paused'))
+  if (opens.length && await openClosure(ctx)) fail('PRECONDITION', '组织正在注销，不能恢复或开启这些功能。要继续使用组织，请先用 cancel_org_closure 取消注销。')
+  return { before, after, changed, opens }
+}
+const setOrgControls = defineOp<Switches, unknown>({
+  name: 'set_org_controls', title: '调整组织开关', scope: 'org', allow: ['owner'], sensitive: true, write: true, allowWhenPaused: true, confirmSometimes: true,
+  input: object(Object.fromEntries(controlNames.map((n) => [n, { type: 'boolean', description: CONTROLS[n][1] }])), [], { minProperties: 1 }),
+  description: 'Use when an owner asks to pause or resume writes, exports or connectors, or to turn automatic archiving, suggestions or notices on or off for the current organization. Pausing and switching off take effect at once. Resuming, or switching something automatic on, needs the owner\'s approval on the trusted page; ask for those separately so that they do not hold up a pause. Send only the switches to change; returns the state of all of them. Other organizations are not affected.',
+  confirm: async (ctx, input) => {
+    const { before, after, changed, opens } = await switched(ctx, input)
+    if (!opens.length) return null
+    input.opens = opens
+    const say = (n: Control, on: boolean) => `${CONTROLS[n][0]}：${on ? '开' : '关'}`
+    return { preview: { 组织: ctx.org.name, 原来: changed.map((n) => say(n, before[n])), 改为: changed.map((n) => say(n, after[n])), 说明: opens.includes('auto_archive') ? '确认后立即生效。之前收到、还没有处理的业务记录也会自动归档。' : '确认后立即生效。' } }
+  },
+  handler: async (ctx, input) => {
+    const { after, changed, opens } = await switched(ctx, input)
+    if (opens.some((n) => !ctx.confirmed || !input.opens?.includes(n))) return fail('CONFIRMATION_REQUIRED', '恢复或开启功能需要所有者重新查看并确认。')
+    await ctx.tx.run(`UPDATE orgs SET ${controlNames.map((n, k) => `${n}=$${k + 2}`).join(',')} WHERE id=$1`, [ctx.org.id, ...controlNames.map((n) => after[n])])
+    if (opens.includes('auto_archive')) await ctx.enqueue('receipts.sweep', `auto_archive:${ctx.requestId}`, {})
+    await ctx.audit('org.controls', `org:${ctx.org.id}`, Object.fromEntries(changed.map((n) => [n, after[n]])))
+    return after
+  },
+})
+
+// ── Closing an organization ─────────────────────────────────────────────────────────────────
+
+const openClosure = (ctx: Ctx): Promise<Row | undefined> => ctx.tx.one(`SELECT closure_id FROM org_closures WHERE org_id=$1 AND status='requested'`, [ctx.org.id])
+const BACKUPS = { delete_with_content: '与内容一起删除', expire_normally: '按备份周期自然过期' } as const
+const requestClosure = defineOp<{ keep_days: number; backups: keyof typeof BACKUPS }, unknown>({
+  name: 'request_org_closure', title: '申请注销组织', scope: 'org', allow: ['owner'], sensitive: true, write: true, allowWhenPaused: true,
+  input: object({ keep_days: { type: 'integer', minimum: 0, maximum: 3650, description: 'How many days the content is kept before it may be deleted. The owner must choose; there is no default.' },
+    backups: { enum: Object.keys(BACKUPS), description: 'Whether backups are deleted together with the content or expire on their normal schedule. The owner must choose.' } }, ['keep_days', 'backups']),
+  description: 'Use only when an owner clearly asks to close the current organization for everyone, for example because they are its last owner and want to leave. The owner chooses how long content is kept and what happens to backups, and approves on the trusted page. It stops writes, connectors, exports and downloads at once and cancels open invitations. It deletes nothing: the service operator deletes content and backups after the date the owner chose. Until then members can still read, and cancel_org_closure can undo it. Export anything that is needed before calling this.',
+  confirm: async (ctx, i) => {
+    if (await openClosure(ctx)) return fail('CONFLICT', '这个组织已经在注销中。')
+    const n = (await ctx.tx.one(`SELECT (SELECT count(*) FROM memberships WHERE org_id=$1 AND status='active')::int AS members, (SELECT count(*) FROM asset_versions WHERE org_id=$1)::int AS versions,
+      (SELECT count(*) FROM exports WHERE org_id=$1 AND status IN ('queued','building','ready') AND expires_at>$2)::int AS exports`, [ctx.org.id, ctx.now]))!
+    return { preview: { 注销的组织: ctx.org.name, 受影响的成员: n['members'], 资料版本数: n['versions'], 会失效的导出: n['exports'], 立即停止: ['新增和修改', '业务连接', '导出和下载', '未使用的邀请'],
+      内容保留天数: i.keep_days, 备份: BACKUPS[i.backups], 说明: '确认后不会马上删除任何内容。保留期满后，由服务运营方删除内容和备份。删除前可以取消注销。需要的资料请先导出。' } }
+  },
+  handler: async (ctx, i) => {
+    await lockMembersAsOwner(ctx)
+    await rightsNarrowed(ctx, 'org_closing', `org:${ctx.org.id}`)      // also locks the organization row, as set_org_controls does
+    if (await openClosure(ctx)) return fail('CONFLICT', '这个组织已经在注销中。')
+    const id = newId('closure'), until = new Date(ctx.now.getTime() + i.keep_days * 86_400_000), choice = { keep_until: until.toISOString(), backups: i.backups }
+    await ctx.tx.run('UPDATE orgs SET writes_paused=true, exports_paused=true, connectors_paused=true, auto_archive=false, auto_suggest=false, background_notices=false WHERE id=$1', [ctx.org.id])
+    await ctx.tx.run(`UPDATE invitations SET status='revoked' WHERE org_id=$1 AND status='pending'`, [ctx.org.id])
+    await ctx.tx.run('INSERT INTO org_closures(org_id,closure_id,keep_until,backups,requested_by,requested_at) VALUES ($1,$2,$3,$4,$5,$6)', [ctx.org.id, id, until, i.backups, ctx.user.id, ctx.now])
+    await ctx.audit('org.closure_requested', `org:${ctx.org.id}`, { closure_id: id, ...choice })
+    return { status: 'closing', org_name: ctx.org.name, closure_id: id, ...choice, note: '写入、业务连接和导出已停止。内容还没有删除，保留期满后由服务运营方删除。' }
+  },
+})
+const cancelClosure = defineOp({
+  name: 'cancel_org_closure', title: '取消注销组织', scope: 'org', allow: ['owner'], sensitive: true, write: true, allowWhenPaused: true, input: object({}),
+  description: 'Use when an owner changes their mind after request_org_closure. Nothing starts again by itself: writes, exports and connectors stay paused until an owner resumes them with set_org_controls, and cancelled invitations and old export packages do not come back.',
+  handler: async (ctx) => {
+    const c = await ctx.tx.one(`UPDATE org_closures SET status='cancelled', cancelled_by=$2, cancelled_at=$3 WHERE org_id=$1 AND status='requested' RETURNING closure_id`, [ctx.org.id, ctx.user.id, ctx.now])
+    if (!c) return fail('PRECONDITION', '这个组织没有在注销。')
+    await ctx.audit('org.closure_cancelled', `org:${ctx.org.id}`, { closure_id: c['closure_id'] })
+    return { status: 'open', org_name: ctx.org.name, note: '注销已取消。写入、导出和业务连接仍然暂停，需要时请逐项恢复。' }
+  },
+})
+
+// ── Binding one session to one organization ─────────────────────────────────────────────────
+
+const selectOrg = defineOp<{ org_id: string; challenge?: string }, unknown>({
+  name: 'select_org', title: '为本次会话选择组织', scope: 'user', write: true,
+  input: object({
+    org_id: text(),
+    challenge: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$', description: 'Filled in by the A2A Companion. Do not make one up.' },
+  }, ['org_id']),
+  description: 'Use after the person has named the organization for this session; never choose for them, even when a project name matches. Returns approve_url for the person to open: nothing is selected until they approve there. To change organization, start a new session, because this conversation still contains what was read before.',
+  handler: async (ctx, { org_id, challenge }) => {
+    if (ctx.connection.mode === 'single_org') {
+      const fixed = await fixedOrg(ctx)
+      if (!fixed) return fail('ORG_NOT_SELECTED', '这个连接绑定的组织已不可用，请重新授权并选择组织。')
+      if (fixed.org_id !== org_id) return fail('NEW_SESSION_REQUIRED', '这个连接授权时已固定一个组织，不能在会话中更换。要使用其他组织，请重新授权一个连接。')
+      return { status: 'already_bound', org_id, org_name: fixed.name }
+    }
+    if (!challenge) return fail('UNTRUSTED_SESSION', '当前客户端不能安全地选择组织。请使用 A2A Companion，或授权一个只绑定单个组织的连接。')
+    const org = await ownOrg(ctx, org_id)
+    if (!org) return notFound()
+    if (ctx.session && ctx.session.orgId !== org_id) return fail('NEW_SESSION_REQUIRED', '这次会话已经绑定另一个组织。请新开会话再选择，旧内容不会带过去。')
+    const id = newId('bind'), expires = new Date(ctx.now.getTime() + ctx.env.ttl.confirmMinutes * 60_000)
+    await ctx.tx.run('INSERT INTO context_intents(id,user_id,connection_id,org_id,challenge,expires_at) VALUES ($1,$2,$3,$4,$5,$6)', [id, ctx.user.id, ctx.connection.id, org_id, challenge, expires])
+    return { status: 'approval_required', binding_id: id, org_name: org['name'], approve_url: `${ctx.env.appOrigin}/bind/${id}`, expires_at: expires }
+  },
+})
+
+const contextStatus = defineOp<{ binding_id: string }, unknown>({
+  name: 'context_status', title: '查看组织选择是否已批准', scope: 'user', write: false, input: object({ binding_id: text() }, ['binding_id']),
+  description: 'Use after select_org to see whether the person has approved. Returns pending, approved, denied, redeemed or expired. approved is not yet a working session: the A2A Companion still has to redeem it.',
+  handler: async (ctx, { binding_id }) => {
+    const b = await ctx.tx.one('SELECT status, expires_at FROM context_intents WHERE id=$1 AND user_id=$2 AND connection_id=$3', [binding_id, ctx.user.id, ctx.connection.id])
+    if (!b) return notFound()
+    return { status: ['pending', 'approved'].includes(b['status']) && b['expires_at'] <= ctx.now ? 'expired' : b['status'] }
+  },
+})
+
+const redeemContext = defineOp<{ binding_id: string; verifier: string }, unknown>({
+  name: 'redeem_context', title: '启用已批准的组织会话', scope: 'user', write: true, httpOnly: true,
+  input: object({ binding_id: text(), verifier: { type: 'string', pattern: '^[A-Za-z0-9_-]{43,128}$' } }, ['binding_id', 'verifier']),
+  description: 'For the local adapter only. Turns an approved binding into one session handle, once. The response deliberately has no handle: the adapter derives it as base64url(sha256("a2a-context:" + binding_id + ":" + verifier)) and keeps it away from the model.',
+  handler: async (ctx, { binding_id, verifier }) => {
+    const b = await ctx.tx.one('SELECT * FROM context_intents WHERE id=$1 AND user_id=$2 AND connection_id=$3 FOR UPDATE', [binding_id, ctx.user.id, ctx.connection.id])
+    if (!b || !safeEqual(b['challenge'], challengeFor(verifier))) return notFound()
+    if (b['status'] === 'redeemed') return fail('CONFLICT', '这次选择已经使用过，请重新选择组织。')
+    if (b['status'] === 'denied') return fail('CONFLICT', '这次选择已被拒绝或取消。')
+    if (b['expires_at'] <= ctx.now) return fail('CONFLICT', '这次选择已过期，请重新选择组织。')
+    if (b['status'] !== 'approved') return fail('CONFIRMATION_REQUIRED', '请先在安全页面批准这次选择。')
+    const org = await ownOrg(ctx, b['org_id'])
+    if (!org) return notFound()
+    const expires = new Date(ctx.now.getTime() + ctx.env.ttl.contextHours * 3600_000)
+    await ctx.tx.run(`UPDATE context_intents SET status='redeemed' WHERE id=$1`, [binding_id])
+    await ctx.tx.run(`INSERT INTO contexts(id,token_hash,connection_id,user_id,org_id,connection_epoch,membership_epoch,channel,expires_at) VALUES ($1,$2,$3,$4,$5,$6,$7,'adapter',$8)`,
+      [newId('ctx'), sha256(contextTokenFor(binding_id, verifier)), ctx.connection.id, ctx.user.id, b['org_id'], ctx.connection.epoch, org['epoch'], expires])
+    return { org_id: b['org_id'], org_name: org['name'], expires_at: expires }
+  },
+})
+
+const closeContext = defineOp({
+  name: 'close_context', title: '结束本次组织会话', scope: 'org', write: true, allowWhenPaused: true, input: object({}),
+  description: 'Use when the person is done with this organization or wants another one. Ends this session\'s binding: its handle, page cursors and unused confirmations stop working, and temporary download links are dropped. Calling again answers ORG_NOT_SELECTED, which means it is already closed. It cannot erase what the model has already read, so continue in a new session.',
+  handler: async (ctx) => {
+    const { tx, org, now } = ctx, mine = [ctx.user.id, ctx.connection.id, org.id]
+    await tx.run(`${CANCEL} AND connection_id=$2 AND org_id=$3 AND context_id IS NOT DISTINCT FROM $4`, [...mine, org.contextId])
+    await tx.run(`UPDATE download_tickets t SET expires_at=$4 FROM exports e WHERE e.org_id=t.org_id AND e.export_id=t.export_id AND t.user_id=$1 AND e.connection_id=$2 AND t.org_id=$3 AND t.redeemed_at IS NULL AND t.expires_at>$4`, [...mine, now])
+    if (!org.contextId) return { status: 'fixed_binding', org_name: org.name, note: '这个连接固定绑定该组织。要停用，请撤销连接。' }
+    await tx.run('UPDATE contexts SET closed_at=$2 WHERE id=$1 AND closed_at IS NULL', [org.contextId, now])
+    return { status: 'closed', org_name: org.name }
+  },
+})
+
+const endLeftContext = defineOp<{ handle_digest: string }, unknown>({
+  name: 'end_left_context', title: '结束留下的组织会话', scope: 'user', write: true, httpOnly: true, input: object({ handle_digest: { type: 'string', pattern: '^[0-9a-f]{64}$' } }, ['handle_digest']),
+  description: 'For the local adapter only. Ends a session of this same connection whose window could not close it, for example because it was offline. Takes the SHA-256 of the session handle, which cannot be used as a handle. The answer is the same whether or not there was one.',
+  handler: async (ctx, { handle_digest }) => {
+    const mine = [ctx.user.id, ctx.connection.id]
+    const c = await ctx.tx.one('UPDATE contexts SET closed_at=$4 WHERE token_hash=$1 AND user_id=$2 AND connection_id=$3 AND closed_at IS NULL RETURNING id', [handle_digest, ...mine, ctx.now])
+    if (c) await ctx.tx.run(`${CANCEL} AND connection_id=$2 AND context_id=$3`, [...mine, c['id']])
+    return { status: 'closed' }
+  },
+})
+
+// ── Client connections ──────────────────────────────────────────────────────────────────────
+
+const listConnections = defineOp({
+  name: 'list_connections', title: '查看我的客户端连接', scope: 'user', write: false, input: object({}),
+  description: 'Use when the person asks which clients can act for them, or before revoke_connection. Returns their own active connections and marks the one in use. Each client is authorized separately; an entry here does not prove that client is installed or running.',
+  handler: async (ctx) => ({
+    connections: (await ctx.tx.rows(`SELECT c.id, c.client_kind, c.mode, c.created_at, o.name AS org_name FROM connections c LEFT JOIN orgs o ON o.id=c.bound_org
+      WHERE c.user_id=$1 AND c.status='active' ORDER BY c.created_at, c.id`, [ctx.user.id])).map((c) => ({
+      connection_id: c['id'], client: c['client_kind'], org_binding: c['mode'] === 'single_org' ? 'fixed' : 'per_session', ...(c['mode'] === 'single_org' ? { fixed_org_name: c['org_name'] } : {}),
+      created_at: c['created_at'], this_connection: c['id'] === ctx.connection.id })),
+  }),
+})
+
+const revokeConnection = defineOp<{ connection_id: string }, unknown>({
+  name: 'revoke_connection', title: '停用一个客户端连接', scope: 'user', write: true, input: object({ connection_id: text() }, ['connection_id']),
+  description: 'Use when the person asks to disconnect one client, for example a lost computer. All sessions and unused confirmations of that connection stop at once, in every organization. Their other clients and all memberships stay. Revoking the connection in use ends this one too; it needs a new authorization to return.',
+  handler: async (ctx, { connection_id }) => {
+    const c = await ctx.tx.one('SELECT status, grant_id, client_kind FROM connections WHERE id=$1 AND user_id=$2 FOR UPDATE', [connection_id, ctx.user.id])
+    if (!c) return notFound()
+    if (c['status'] === 'active') {
+      await ctx.tx.run(`UPDATE connections SET status='revoked', epoch=epoch+1, revoked_at=$2 WHERE id=$1`, [connection_id, ctx.now])
+      await ctx.tx.run('UPDATE contexts SET closed_at=$2 WHERE connection_id=$1 AND closed_at IS NULL', [connection_id, ctx.now])
+      await ctx.tx.run(`UPDATE context_intents SET status='denied' WHERE connection_id=$1 AND status IN ('pending','approved')`, [connection_id])
+      await ctx.tx.run(`${CANCEL} AND connection_id=$2`, [ctx.user.id, connection_id])
+      // Refresh tokens must not outlive the connection they belong to.
+      if (c['grant_id']) await ctx.tx.run(`DELETE FROM oauth_store WHERE grant_id=$1 OR (model='Grant' AND id=$1)`, [c['grant_id']])
+    }
+    return { connection_id, client: c['client_kind'], status: 'revoked' }
+  },
+})
+
+export const identityOps: Op[] = [
+  whoami, listOrgs, createOrg, listInvites, acceptInvite, declineInvite, inviteMember, revokeInvite,
+  listMembers, setMemberPermissions, removeMember, leaveOrg, assignMaintainer, setOrgControls, requestClosure, cancelClosure,
+  selectOrg, contextStatus, redeemContext, closeContext, endLeftContext, listConnections, revokeConnection,
+]

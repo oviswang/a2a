@@ -1,0 +1,132 @@
+import test, { after } from 'node:test'
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import pg from 'pg'
+import { adminUrl } from '../harness.ts'
+import { Db } from '#core/db.ts'
+import { newId, sha256 } from '#core/util.ts'
+import { zip } from '#domain/exports/build.ts'
+import { verifyExport } from '../../tools/verify-export.mjs'
+import { migrate } from '../../scripts/migrate.ts'
+import { seedDemo } from '../../scripts/seed.ts'
+import { clean, copyOf, readState, rehearse, rollback } from '../../scripts/legacy-import.ts'
+
+const at = (p: string) => fileURLToPath(new URL(`../../${p}`, import.meta.url))
+const dir = mkdtempSync(join(tmpdir(), 'a2a-legacy-')); after(() => rmSync(dir, { recursive: true, force: true }))
+
+/** A seeded database that nothing stays connected to, as a restored backup would be. */
+async function backup(): Promise<string> {
+  const name = `t_${newId('db').slice(3, 19)}`, u = new URL(adminUrl); u.pathname = '/' + name
+  const admin = new pg.Client({ connectionString: adminUrl }); await admin.connect(); await admin.query(`CREATE DATABASE ${name}`); await admin.end()
+  await migrate(u.toString(), 'up')
+  const db = new Db(u.toString(), 1); await seedDemo(db); await db.close()
+  after(async () => { await clean(u.toString()); const c = new pg.Client({ connectionString: adminUrl }); await c.connect(); await c.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`); await c.end() })
+  return u.toString()
+}
+const query = async (url: string, sql: string) => { const c = new pg.Client({ connectionString: url }); await c.connect(); try { return (await c.query(sql)).rows } finally { await c.end() } }
+
+/** A format 2 package made from the reference one, with parts an old service might have produced. */
+function legacyFiles(): Map<string, Buffer> {
+  const f = new Map([...verifyExport(readFileSync(at('reference/fixtures/studio-export.zip')), 'studio').files].map(([k, v]) => [k, Buffer.from(v)] as const))
+  const m = JSON.parse(f.get('manifest.json')!.toString()), put = (name: string, v: unknown) => f.set(name, Buffer.from(JSON.stringify(v) + '\n'))
+  const base = JSON.parse(f.get('assets/skill/1.json')!.toString())
+  const add = (over: Record<string, unknown>) => {
+    const row = { ...base, revision: 1, title: '旧资料', ...over }, path = `assets/${row.asset_id}/${row.revision}.json`; put(path, row)
+    m.versions.push({ ...Object.fromEntries(['asset_id', 'revision', 'org', 'author_alias', 'rights', 'export_allowed', 'kind'].map((k) => [k, row[k as keyof typeof row]])), path, digest: sha256(f.get(path)!) })
+  }
+  add({ asset_id: 'old-skill', author_alias: 'zhou', payload: { inputs: '旧输入', steps: '旧步骤', outputs: '旧输出' } })
+  add({ asset_id: 'old-playbook', kind: 'playbook', payload: { body: '旧类型的内容' } })
+  add({ asset_id: 'old-music', rights: 'licensed-elsewhere' })
+  add({ asset_id: 'old-blank', payload: { inputs: '待补', steps: '待补', outputs: '待补' } })
+  add({ asset_id: 'old-token', payload: { inputs: 'x', steps: 'password: hunter2hunter2', outputs: 'y' } })
+  add({ asset_id: 'skill', revision: 3, title: '后来的旧版', payload: { inputs: 'a', steps: 'b', outputs: 'c' } })
+  add({ asset_id: 'failure', revision: 2, kind: 'success', payload: { context: 'a', method_ref: 'skill@1', evidence: 'c' } })
+  const changed = JSON.parse(f.get('assets/decision/1.json')!.toString()); changed.payload.choice = '改动过的旧记录'; put('assets/decision/1.json', changed)
+  m.versions.find((v: any) => v.asset_id === 'decision').digest = sha256(f.get('assets/decision/1.json')!)
+  Object.assign(m, { format: 2, version_count: m.versions.length }); delete m.evidence_status; delete m.batch_count
+  f.delete('evidence.json'); f.delete('SHA256SUMS'); put('manifest.json', m)
+  return f.set('SHA256SUMS', Buffer.from([...f].sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, b]) => `${sha256(b)}  ${k}\n`).join('')))
+}
+
+test('[N02] migrating and rolling back a test copy leaves totals, digests, licenses and usable versions equal to the snapshot', async () => {
+  const url = await backup()
+  const applied = (await query(url, 'SELECT name FROM schema_migrations')).map((r) => r.name as string), later = applied.filter((n) => n >= '016')
+  await migrate(url, 'down', later.length)                 // the source is one release behind, with data in it
+  const snapshot = await readState(url), path = join(dir, 'old.zip'); writeFileSync(path, await zip(legacyFiles()))
+  assert.deepEqual([snapshot['studio']!.counts['asset_versions'], snapshot['guild']!.counts['asset_versions']], [11, 1])
+  assert.equal(snapshot['studio']!.access['user_zhou']!['usable']!.length, 10)
+
+  const r = await rehearse({ sourceUrl: url, path, org: 'studio', operator: 'user_mei' })
+  assert.deepEqual(r.mismatches, []); assert.equal(r.ready_to_switch, true)
+  assert.deepEqual([r.versions, r.places, r.capabilities_held, r.feedback_held], [18, { imported: 2, already_present: 10, held: 6 }, 1, 1])
+  assert.deepEqual(r.held, { content_incomplete: 1, differs_from_existing: 1, license_not_found: 1, sensitive_content: 1, type_conflict: 1, type_not_recognized: 1 })
+
+  const copy = copyOf(url).url, migrated = await readState(copy)
+  assert.equal(migrated['studio']!.counts['asset_versions'], 13)
+  for (const org of ['studio', 'guild']) {
+    assert.deepEqual(migrated[org]!.licenses, snapshot[org]!.licenses, 'no license invented')
+    for (const [ref, digest] of Object.entries(snapshot[org]!.versions)) assert.equal(migrated[org]!.versions[ref], digest)
+    for (const [user, had] of Object.entries(snapshot[org]!.access)) { assert.deepEqual(migrated[org]!.access[user]!['usable'], had['usable']); assert.deepEqual(migrated[org]!.access[user]!['can_export'], had['can_export']) }
+  }
+  assert.equal(migrated['studio']!.access['user_zhou']!['can_see']!.includes('old-skill@1'), false, 'arrivals wait for a maintainer')
+  assert.deepEqual(await query(copy, `SELECT author_id, author_alias, provenance, status FROM asset_versions WHERE asset_id='old-skill'`), [{ author_id: 'user_mei', author_alias: 'zhou', provenance: 'unverified', status: 'candidate' }])
+  assert.deepEqual(await query(copy, `SELECT original_kind, status FROM legacy_items WHERE item='old-playbook@1'`), [{ original_kind: 'playbook', status: 'pending' }])
+  assert.doesNotMatch(JSON.stringify(await query(copy, 'SELECT * FROM legacy_items')), /hunter2/)
+
+  // The schema alone can be taken back with the data in place …
+  const db = new Db(copy, 1); await db.pool.query(`ALTER TABLE asset_versions DISABLE TRIGGER USER`); await db.pool.query(`DELETE FROM asset_versions WHERE provenance='unverified'`)
+  await db.pool.query(`DELETE FROM nodes WHERE (node_id,revision) IN (('old-skill',1),('skill',3))`); await db.pool.query(`DELETE FROM assets WHERE asset_id='old-skill'`); await db.pool.query(`ALTER TABLE asset_versions ENABLE TRIGGER USER`); await db.close()
+  await migrate(copy, 'down', later.length)
+  assert.deepEqual(await readState(copy), snapshot)
+  // … a plain upgrade of the same data, without any import, changes none of it …
+  await migrate(copy, 'up'); assert.deepEqual(await readState(copy), snapshot, 'upgrading alone changes nothing')
+  // … and the ordinary way back is the verified snapshot, from a copy that is upgraded and has gone wrong.
+  await query(copy, `UPDATE licenses SET can_read=false WHERE org_id='studio'`); assert.notDeepEqual(await readState(copy), snapshot)
+  assert.deepEqual(await rollback(url), { restored: true })
+  assert.deepEqual(await readState(copy), snapshot, 'the copy equals the snapshot again')
+  assert.deepEqual((await query(copy, 'SELECT name FROM schema_migrations ORDER BY name')).map((x) => x.name), applied.filter((n) => n < '016').sort())
+  assert.deepEqual(await readState(url), snapshot, 'the source was only read')
+  assert.equal((await rehearse({ sourceUrl: url, path, org: 'studio', operator: 'user_mei' })).ready_to_switch, true, 'it can be rehearsed again')
+})
+
+test('a legacy folder reads like its zip; damaged, foreign, newer or linked input stops before any copy is made', async () => {
+  const url = await backup(), folder = join(dir, 'folder'), files = legacyFiles()
+  const spill = (to: string, f: Map<string, Buffer>) => { for (const [name, b] of f) { mkdirSync(dirname(join(to, name)), { recursive: true }); writeFileSync(join(to, name), b) } }
+  spill(folder, files)
+  const run = (path: string, org = 'studio', operator = 'user_mei') => rehearse({ sourceUrl: url, path, org, operator })
+  symlinkSync('/etc/hostname', join(folder, 'link')); await assert.rejects(run(folder), /link/); rmSync(join(folder, 'link'))
+  await assert.rejects(run(folder, 'guild', 'user_lin'), /不属于指定的组织/)
+  await assert.rejects(run(at('reference/fixtures/studio-export.zip')), /only format 2/)
+  writeFileSync(join(folder, 'assets/skill/1.json'), '{}\n'); await assert.rejects(run(folder), /校验和不一致/)
+  assert.deepEqual(await query(adminUrl, `SELECT datname FROM pg_database WHERE datname LIKE '${new URL(url).pathname.slice(1)}_%'`), [])
+  spill(folder, files)
+  await assert.rejects(run(folder, 'studio', 'user_zhou'), /active owner/)
+  assert.equal((await run(folder)).ready_to_switch, true)
+})
+
+test('the comparison notices a copy that does not match, and the tool never replaces a database it did not make', async () => {
+  const url = await backup(), path = join(dir, 'cli.zip'); writeFileSync(path, await zip(legacyFiles()))
+  const cli = (...args: string[]) => spawnSync(process.execPath, [at('scripts/legacy-import.ts'), ...args], { env: { ...process.env, LEGACY_SOURCE_URL: url }, encoding: 'utf8' })
+  // A rule on the source that alters arrivals stands in for a faulty import.
+  await query(url, `CREATE FUNCTION spoil() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.asset_id='old-skill' THEN NEW.rights='changed'; END IF; RETURN NEW; END $$`)
+  await query(url, 'CREATE TRIGGER spoil BEFORE INSERT ON asset_versions FOR EACH ROW EXECUTE FUNCTION spoil()')
+  const bad = cli('rehearse', path, 'studio', 'user_mei')
+  assert.equal(bad.status, 1, bad.stderr); assert.deepEqual(JSON.parse(bad.stdout).mismatches, ['content:old-skill@1']); assert.equal(JSON.parse(bad.stdout).ready_to_switch, false)
+  assert.equal(cli('rollback').status, 0); assert.equal(cli('clean').status, 0); assert.equal(cli('nonsense').status, 2)
+  const name = new URL(copyOf(url).url).pathname.slice(1)
+  await query(adminUrl, `CREATE DATABASE ${name}`)
+  try { const r = cli('rehearse', path, 'studio', 'user_mei'); assert.equal(r.status, 1); assert.match(r.stderr, /did not create/) } finally { await query(adminUrl, `DROP DATABASE ${name}`) }
+})
+
+test('reviews recorded before the upgrade keep their weight: an author\'s own hard failure no longer counts, everyone else\'s still does', async () => {
+  const url = await backup(), later = (await query(url, 'SELECT name FROM schema_migrations')).filter((r) => r.name >= '020').length
+  await migrate(url, 'down', later)
+  for (const [id, who, type, target, rev] of [['other', 'user_zhou', 'capability', 'subtitle-check', 1], ['author', 'user_lin', 'capability', 'subtitle-check', 1], ['part', 'user_mei', 'capability', 'subtitle-check', 2]])
+    await query(url, `INSERT INTO reviews(org_id,review_id,target_type,target_id,target_rev,sample_digest,rubric_ref,reviewer_id,reviewer_kind,independent,verdict,hard_failure,reasons) VALUES ('studio','${id}','${type}','${target}',${rev},'s','judgment@1','${who}','human',false,'fail',true,'x')`)
+  await migrate(url, 'up')
+  assert.deepEqual(await query(url, 'SELECT review_id, qualified FROM reviews ORDER BY review_id'), [{ review_id: 'author', qualified: false }, { review_id: 'other', qualified: true }, { review_id: 'part', qualified: false }])
+})

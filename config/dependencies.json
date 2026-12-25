@@ -1,0 +1,27 @@
+{
+  "licenses": ["MIT", "Apache-2.0", "ISC", "BSD-2-Clause", "BSD-3-Clause"],
+  "destinations": {
+    "OIDC_ISSUER": "People sign in there. It learns that a person signs in to A2A.FUN, and no content.",
+    "DATABASE_URL": "The product's own database.",
+    "OBJECT_STORE": "The product's own private store for export packages. Reached with Node's fetch, not a dependency."
+  },
+  "direct": {
+    "@modelcontextprotocol/sdk": { "outbound": "none", "why": "MCP protocol on incoming requests" },
+    "ajv": { "outbound": "none", "why": "JSON Schema validation" },
+    "ajv-formats": { "outbound": "none", "why": "date-time and similar formats" },
+    "express": { "outbound": "none", "why": "HTTP server" },
+    "jose": { "outbound": "none", "why": "token and key formats" },
+    "oidc-provider": { "outbound": "none", "why": "OAuth authorization server for MCP clients" },
+    "openid-client": { "outbound": ["OIDC_ISSUER"], "why": "sign-in with the organization-neutral identity provider" },
+    "pg": { "outbound": ["DATABASE_URL"], "why": "PostgreSQL" },
+    "yauzl": { "outbound": "none", "why": "reading packages in the verifier" },
+    "yazl": { "outbound": "none", "why": "writing packages" },
+    "@types/express": { "outbound": "none", "why": "types" },
+    "@types/node": { "outbound": "none", "why": "types" },
+    "@types/oidc-provider": { "outbound": "none", "why": "types" },
+    "@types/pg": { "outbound": "none", "why": "types" },
+    "@types/yauzl": { "outbound": "none", "why": "types" },
+    "@types/yazl": { "outbound": "none", "why": "types" },
+    "typescript": { "outbound": "none", "why": "type checking, development only" }
+  }
+}

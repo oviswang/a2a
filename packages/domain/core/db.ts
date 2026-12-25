@@ -1,0 +1,70 @@
+import pg from 'pg'
+
+// bigint columns hold counts and minor currency units, all far below 2^53.
+pg.types.setTypeParser(20, (v) => { const n = Number(v); if (!Number.isSafeInteger(n)) throw new Error('unsafe integer'); return n })
+pg.types.setTypeParser(1700, Number)
+
+export type Row = Record<string, any>
+export interface Scope { user?: string | null; org?: string | null; email?: string | null }
+
+/** One transaction with a fixed scope. Every query in the domain goes through this. */
+export class Tx {
+  readonly #client: pg.PoolClient
+  constructor(client: pg.PoolClient) { this.#client = client }
+  async rows<T extends Row = Row>(sql: string, params: unknown[] = []): Promise<T[]> {
+    return (await this.#client.query<T>(sql, params)).rows
+  }
+  async one<T extends Row = Row>(sql: string, params: unknown[] = []): Promise<T | undefined> {
+    return (await this.rows<T>(sql, params))[0]
+  }
+  /** Number of rows affected. */
+  async run(sql: string, params: unknown[] = []): Promise<number> {
+    return (await this.#client.query(sql, params)).rowCount ?? 0
+  }
+  /** Re-scope inside the transaction. Only core/execute.ts and system workers may call this. */
+  async setScope(s: Scope): Promise<void> {
+    await this.#client.query(`SELECT set_config('app.user',$1,true), set_config('app.org',$2,true), set_config('app.email',$3,true)`,
+      [s.user ?? '', s.org ?? '', s.email ?? ''])
+  }
+  /** Serializes work on one named thing within one org until commit. */
+  async lock(name: string): Promise<void> {
+    await this.#client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [name])
+  }
+}
+
+export class Db {
+  readonly pool: pg.Pool
+  constructor(url: string, max = 10, onIdleError: (code: string) => void = () => {}) {
+    this.pool = new pg.Pool({ connectionString: url, max })
+    // Without listeners, one dropped idle connection (a database restart) would end the process.
+    // A connection that breaks while in use still rejects the query that was running on it.
+    const report = (e: Error) => onIdleError(String((e as { code?: string }).code ?? 'ERROR').slice(0, 40))
+    this.pool.on('error', report)
+    this.pool.on('connect', (c) => { c.on('error', () => {}) })
+  }
+
+  async tx<T>(scope: Scope, fn: (tx: Tx) => Promise<T>): Promise<T> {
+    const client = await this.pool.connect()
+    let broken: Error | undefined
+    try {
+      await client.query('BEGIN')
+      await client.query('SET LOCAL ROLE a2a_app')     // role and scope both end with the transaction
+      const tx = new Tx(client)
+      await tx.setScope(scope)
+      const out = await fn(tx)
+      await client.query('COMMIT')
+      return out
+    } catch (e) {
+      try { await client.query('ROLLBACK') } catch (r) { broken = r as Error }
+      throw e
+    } finally { client.release(broken) }
+  }
+
+  /** Refuse to run in production with a login that is, or could become, a role that skips row level security or can switch it off: a superuser, BYPASSRLS, or whoever owns a table. */
+  async assertSafeLogin(): Promise<void> {
+    const r = await this.pool.query(`SELECT EXISTS (SELECT 1 FROM pg_roles WHERE (rolsuper OR rolbypassrls) AND pg_has_role(session_user, oid, 'MEMBER')) OR EXISTS (SELECT 1 FROM pg_class
+      WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r','p') AND pg_has_role(session_user, relowner, 'MEMBER')) AS unsafe`)
+    if (r.rows[0]?.unsafe) throw new Error('DATABASE_URL logs in as a role that can bypass row level security. Use a login that is only a member of a2a_app')
+  }
+  close(): Promise<void> { return this.pool.end() }
+}

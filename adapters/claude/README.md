@@ -1,0 +1,45 @@
+# A2A Companion for Claude Code
+
+安装后什么都不会发生，直到你开口，或在某个项目里明确启用提醒。
+
+## 会处理什么
+
+| | 默认 | 开启后 |
+|---|---|---|
+| 查找与提交 | 你开口才做。查找词直接发出；要写入的内容先在本机给你看全文，或在安全页面由你确认后才生效 | 同左 |
+| 项目提醒 | 关 | 仅当前项目、仅选了组织的会话：登记过的检查是否通过、文件改动次数、一轮结束 |
+| 不会读取 | 对话记录、提示、源码、命令输出、环境变量、其他会话 | 同左 |
+| 可能发给谁 | 无 | 只有你本次选定的组织。提醒本身不发送任何内容 |
+
+## 安装
+
+需要 Node.js 18 以上。先打包，再从本机目录安装：
+
+```bash
+node packages/companion-core/package.mjs            # 生成 dist/companion
+claude plugin marketplace add ./dist/companion
+claude plugin install a2a-companion@a2a-fun --config service_url=<组织给你的地址，以 /mcp 结尾>
+```
+
+只想试一次：`claude --plugin-dir ./dist/companion/a2a-companion`。
+
+然后说“登录 A2A”“用某某组织”。要启用提醒，说“在这个项目启用 A2A 提醒，检查是 npm test”。
+
+## 不用事件扩展
+
+在 Claude Code 里停用本插件的 hooks（设置 `disableAllHooks`），或只登记 MCP：
+
+```bash
+claude mcp add a2a -e A2A_SERVICE_URL=<地址> -- node <dist/companion/a2a-companion/companion 的绝对路径>/bin/a2a-companion.mjs mcp --client claude_code
+```
+
+查找、预览、提交都照常可用，只是不会感知本地行为。请自己说“整理这条经验”。
+
+## 暂停与卸载
+
+- 暂停：说“暂停 A2A”。立即停止提醒和外发。
+- 关闭某个项目的提醒：在该项目运行 `node <插件目录>/companion/bin/a2a-companion.mjs disable`。
+- 卸载：先说“删除 A2A 的所有本机内容”（退出登录并清空草稿、队列、缓存、确认和凭据），再运行 `claude plugin uninstall a2a-companion@a2a-fun`。
+- 也可以在终端运行 `node <插件目录>/companion/bin/a2a-companion.mjs uninstall`。它会清理试用和安装留下的每个目录，并逐个列出结果。
+- 只在界面里“停用”插件时不会有程序运行，因此不会自动清理；请先说“删除 A2A 的所有本机内容”。
+- 已经共享的内容不受影响。组织另行授权的正式归档也不受影响。

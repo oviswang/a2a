@@ -1,0 +1,179 @@
+/** Licenses, per-person grants and immediate suspension. Narrowing works from the same transaction on. */
+import { defineOp, type Ctx, type Op } from '#core/types.ts'
+import type { Row } from '#core/db.ts'
+import { fail, notFound } from '#core/errors.ts'
+import { newId, type Json } from '#core/util.ts'
+import { ifVisible } from '../capabilities/graph.ts'
+import { accessParams, assetVersion, maintains, rightsNarrowed } from '../access.ts'
+import { refuseUnsafe } from './checks.ts'
+import { REF, activeMember, array, fixedRef, holdMembers, input, latestVisible, readCursor, text, writeCursor } from './common.ts'
+
+const CAN = ['can_read', 'can_modify', 'can_download', 'can_export'] as const
+const WHEN = { type: ['string', 'null'], format: 'date-time', description: 'With a time zone. null means no end.' }
+interface License { action: 'create' | 'update' | 'revoke'; license_id: string; label?: string; purposes?: string[]; can_read?: boolean; can_modify?: boolean; can_download?: boolean; can_export?: boolean; valid_from?: string; valid_until?: string | null; expected_epoch?: number }
+const shown = (l: Row) => ({ license_id: l['license_id'], label: l['label'], purposes: l['purposes'], ...Object.fromEntries(CAN.map((k) => [k, l[k]])), valid_from: l['valid_from'], valid_until: l['valid_until'], epoch: l['epoch'], status: l['status'] })
+
+const end = (l: Row): number => l['valid_until']?.getTime() ?? Infinity
+/** True when `b` allows anything that `a` does not. */
+const allowsMore = (a: Row, b: Row): boolean => CAN.some((k) => b[k] && !a[k]) || b['purposes'].some((p: string) => !a['purposes'].includes(p)) || b['valid_from'] < a['valid_from'] || end(b) > end(a)
+
+/** What a call would do to the license. Holds its lock, so the preview or the handler acts on exactly this. */
+async function licenseChange(ctx: Ctx, i: License): Promise<{ old: Row | undefined; next: Row; widens: boolean; narrows: boolean }> {
+  refuseUnsafe(ctx, { purpose: [i.label ?? '', ...(i.purposes ?? [])] })
+  await ctx.tx.lock(`license:${ctx.org.id}:${i.license_id}`)
+  const old = await ctx.tx.one('SELECT * FROM licenses WHERE org_id=$1 AND license_id=$2 FOR UPDATE', [ctx.org.id, i.license_id])
+  if (i.action === 'create') {
+    if (old) return fail('CONFLICT', '这个许可编号已经存在。')
+    if (!i.label || !i.purposes?.length) return fail('INVALID', '新许可需要名称和用途。')
+  } else if (!old) return notFound()
+  if (old && i.expected_epoch !== undefined && i.expected_epoch !== old['epoch']) return fail('CONFLICT', '许可已有变化，请重新查看。')
+  if (i.action === 'revoke') return { old, next: old!, widens: false, narrows: true }
+  if (old?.['status'] === 'revoked') return fail('CONFLICT', '许可已撤销，请新建一份。')
+  const next: Row = {
+    label: i.label ?? old?.['label'], purposes: i.purposes ?? old?.['purposes'], ...Object.fromEntries(CAN.map((k) => [k, i[k] ?? old?.[k] ?? false])),
+    valid_from: i.valid_from ? new Date(i.valid_from) : old?.['valid_from'] ?? ctx.now, valid_until: i.valid_until === undefined ? old?.['valid_until'] ?? null : i.valid_until && new Date(i.valid_until),
+  }
+  if (end(next) <= next['valid_from'].getTime()) return fail('INVALID', '结束时间必须晚于开始时间。')
+  const widens = !old || allowsMore(old, next), narrows = !!old && allowsMore(next, old)
+  if ((widens || !narrows) && (await ctx.tx.one('SELECT writes_paused FROM orgs WHERE id=$1', [ctx.org.id]))!['writes_paused']) return fail('UNAVAILABLE', '组织已暂停写入。')
+  return { old, next, widens, narrows }
+}
+
+const TERMS: [string, string][] = [['label', '名称'], ['purposes', '用途'], ['can_read', '允许阅读'], ['can_modify', '允许修改'], ['can_download', '允许下载'], ['can_export', '允许导出'], ['valid_from', '生效时间'], ['valid_until', '有效期至']]
+/** Every term as it would stand, and how it stood before. */
+function terms(old: Row | undefined, next: Row): Json {
+  const say = (k: string, l: Row | undefined): Json => { const v = l?.[k]; return !l ? null : v instanceof Date ? v.toISOString() : v ?? (k === 'valid_until' ? '长期' : null) }
+  return TERMS.map(([k, field]) => ({ field, before: say(k, old), after: say(k, next) })).filter((t) => JSON.stringify(t.before) !== JSON.stringify(t.after))
+}
+
+const license = defineOp<License, unknown>({
+  name: 'manage_license', title: '管理许可', scope: 'org', allow: ['owner'], sensitive: true, write: true, allowWhenPaused: true, confirmSometimes: true,
+  description: 'Use when an owner creates, changes or revokes a license that assets are shared under. Everything not granted is refused. Creating one, or allowing more than before (an action, a purpose, an earlier start, a later or no end), needs the owner\'s approval on the trusted page. Narrowing or revoking applies at once to every version under the license, and invalidates finished exports; a revoked license cannot be revived. Get the current terms and epoch from list_licenses. Returns the license as it now stands. Copies people already read cannot be recalled.',
+  input: input({ action: { enum: ['create', 'update', 'revoke'] }, license_id: { type: 'string', pattern: '^[a-z0-9][a-z0-9._-]{0,79}$' }, label: text(120), purposes: array(text(80)), ...Object.fromEntries(CAN.map((k) => [k, { type: 'boolean' }])),
+    valid_from: { type: 'string', format: 'date-time' }, valid_until: WHEN, expected_epoch: { type: 'integer', minimum: 1 } }, ['action', 'license_id']),
+  confirm: async (ctx, i) => {
+    const { old, next, widens } = await licenseChange(ctx, i)
+    if (!widens) return null
+    if (old) i.expected_epoch = old['epoch']                  // the approval counts only for a change from the terms shown here
+    const { n } = (await ctx.tx.one('SELECT count(*)::int AS n FROM asset_versions WHERE org_id=$1 AND license_id=$2', [ctx.org.id, i.license_id]))!
+    return { preview: { 操作: old ? '放宽许可' : '新建许可', license_id: i.license_id, 许可名称: next['label'], 变化: terms(old, next), 影响的版本数: n, 说明: old ? '确认后立即对这份许可下的所有版本生效。' : '确认后，成员可以选用这份许可共享内容。' } }
+  },
+  handler: async (ctx, i) => {
+    const { old, next, widens, narrows } = await licenseChange(ctx, i)
+    if (widens && !ctx.confirmed) return fail('CONFIRMATION_REQUIRED', '放宽许可需要本人在安全页面确认。')
+    if (i.action === 'revoke') {
+      if (old!['status'] === 'revoked') return shown(old!)
+      const r = await ctx.tx.one(`UPDATE licenses SET status='revoked', epoch=epoch+1 WHERE org_id=$1 AND license_id=$2 RETURNING *`, [ctx.org.id, i.license_id])
+      return narrowed(ctx, r!, 'license_revoked')
+    }
+    const r = await ctx.tx.one(
+      `INSERT INTO licenses(org_id,license_id,label,purposes,can_read,can_modify,can_download,can_export,valid_from,valid_until,created_by,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+       ON CONFLICT (org_id,license_id) DO UPDATE SET label=excluded.label, purposes=excluded.purposes, can_read=excluded.can_read, can_modify=excluded.can_modify, can_download=excluded.can_download, can_export=excluded.can_export,
+         valid_from=excluded.valid_from, valid_until=excluded.valid_until, epoch=licenses.epoch+1 RETURNING *`,
+      [ctx.org.id, i.license_id, next['label'], next['purposes'], ...CAN.map((k) => next[k]), next['valid_from'], next['valid_until'], ctx.user.id, ctx.now])
+    // A renewed license takes what it covers off the list of affected versions.
+    if (old && !narrows) await ctx.enqueue('impact.rebuild', `license:${i.license_id}:epoch:${r!['epoch']}`, { cause: 'license_updated', ref: `license:${i.license_id}` })
+    return narrows ? narrowed(ctx, r!, 'license_narrowed') : (await ctx.audit(old ? 'license.updated' : 'license.created', `license:${i.license_id}`), shown(r!))
+  },
+})
+async function narrowed(ctx: Ctx, l: Row, cause: string) {
+  await rightsNarrowed(ctx, cause, `license:${l['license_id']}`)
+  await ctx.audit(cause.replace('_', '.'), `license:${l['license_id']}`)
+  return shown(l)
+}
+
+const listLicenses = defineOp<{ cursor?: string; limit?: number }, unknown>({
+  name: 'list_licenses', title: '查看许可', scope: 'org', write: false,
+  description: 'Use before prepare_share to find a license_id, or when an owner reviews licenses. Members get the licenses in force now: id, name, purposes, what each allows and its end date. Owners get all of them, with start, status, epoch (pass it to manage_license as expected_epoch) and the number of versions under each. Let the person choose the license; do not pick one for them.',
+  input: input({ cursor: text(2000), limit: { type: 'integer', minimum: 1, maximum: 50 } }),
+  handler: async (ctx, { cursor, limit = 50 }) => {
+    const owner = ctx.org.permissions.has('owner'), at = readCursor(ctx, ['licenses'], cursor, 1)
+    const rows = await ctx.tx.rows(
+      `SELECT l.*, (SELECT count(*)::int FROM asset_versions v WHERE v.org_id=l.org_id AND v.license_id=l.license_id AND ($3 OR v.scope='org')) AS versions FROM licenses l
+       WHERE l.org_id=app_org() AND ($1 OR (l.status='active' AND l.valid_from<=$2 AND (l.valid_until IS NULL OR l.valid_until>$2))) AND ($4::text IS NULL OR l.license_id>$4) ORDER BY l.license_id LIMIT $5`,
+      [owner, ctx.now, ctx.org.trusted, at?.[0] ?? null, limit + 1])
+    const items = rows.slice(0, limit).map((l) => {
+      const { valid_from, epoch, status, ...open } = shown(l)
+      return owner ? { ...open, valid_from, epoch, status, versions: l['versions'] } : open
+    })
+    return { items, ...(rows.length > limit ? { next_cursor: writeCursor(ctx, ['licenses'], [items.at(-1)!.license_id]) } : {}) }
+  },
+})
+
+/**
+ * Who has access to one asset is decided by its maintainer, or by an owner. Owners do not see every
+ * restricted asset; one without a working maintainer is the exception, so that somebody can act.
+ */
+async function governs(ctx: Ctx, assetId: string, revision: number | null): Promise<void> {
+  const seen = await ctx.tx.one(
+    `SELECT 1 FROM assets s WHERE s.org_id=app_org() AND s.asset_id=$4 AND ($5::int IS NULL OR EXISTS (SELECT 1 FROM asset_versions v WHERE v.org_id=s.org_id AND v.asset_id=s.asset_id AND v.revision=$5)) AND (
+       EXISTS (SELECT 1 FROM asset_access($1,$2,$3) a WHERE a.asset_id=s.asset_id AND a.can_see AND ($5::int IS NULL OR a.revision=$5)) OR s.maintainer_id=$1
+       OR ($6 AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.org_id=s.org_id AND m.user_id=s.maintainer_id AND m.status='active' AND m.permissions && ARRAY['maintainer','owner'])))`,
+    [...accessParams(ctx), assetId, revision, ctx.org.permissions.has('owner')])
+  if (!seen) return notFound()
+  if (!(await maintains(ctx, 'asset', assetId))) return fail('FORBIDDEN', '只有这项资产的维护人或组织所有者可以调整访问权限。')
+}
+
+interface Grant { asset_id: string; revision?: number; user_id: string; actions: string[]; purpose: string; valid_until?: string
+  /** Set by the preview, never by the caller: the membership the approval is for. Coming back starts another. */
+  member_since?: string }
+const grant = defineOp<Grant, unknown>({
+  name: 'grant_access', title: '授予访问权限', scope: 'org', allow: ['maintainer', 'owner'], sensitive: true, write: true,
+  description: 'Use when the maintainer of a restricted asset, or an owner, wants to let one member read, download or review it. That person confirms on the trusted page. Each action is separate: read does not include download. Without revision it covers all revisions, including future ones. Returns grant_id. It does not change the license, which still applies.',
+  input: input({ asset_id: text(80), revision: { type: 'integer', minimum: 1 }, user_id: text(100), actions: { ...array({ enum: ['read', 'download', 'review'] }, 3), minItems: 1 }, purpose: text(200), valid_until: { type: 'string', format: 'date-time' } }, ['asset_id', 'user_id', 'actions', 'purpose']),
+  confirm: async (ctx, i) => {
+    refuseUnsafe(ctx, { purpose: i.purpose })
+    await governs(ctx, i.asset_id, i.revision ?? null)
+    const m = await activeMember(ctx, i.user_id)
+    if (i.valid_until && new Date(i.valid_until) <= ctx.now) return fail('INVALID', '结束时间必须在将来。')
+    i.member_since = m['joined_at']
+    const v = i.revision ? await ifVisible(assetVersion(ctx, i.asset_id, i.revision, 'can_see')) : await latestVisible(ctx, i.asset_id)
+    return { preview: { title: v?.['title'] ?? '你没有权限查看标题', asset_id: i.asset_id, revision: i.revision ?? null, member: m['alias'], actions: i.actions, purpose: i.purpose, valid_until: i.valid_until ?? null } }
+  },
+  handler: async (ctx, i) => {
+    await governs(ctx, i.asset_id, i.revision ?? null)
+    const [m] = await holdMembers(ctx, [i.user_id], { [i.user_id]: i.member_since })        // a removal under way must not miss this grant
+    if (!m) return notFound()
+    if (!m['stayed']) return fail('CONFIRMATION_REQUIRED', '对方在你确认后离开并重新加入过，请重新预览并确认。')
+    const id = newId('grant')
+    await ctx.tx.run('INSERT INTO grants(org_id,grant_id,asset_id,revision,user_id,actions,purpose,valid_until,created_by,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)', [ctx.org.id, id, i.asset_id, i.revision ?? null, i.user_id, i.actions, i.purpose, i.valid_until ?? null, ctx.user.id, ctx.now])
+    await ctx.audit('grant.created', `asset:${i.asset_id}`, { grant: id, user: i.user_id, actions: i.actions })
+    return { grant_id: id, asset_id: i.asset_id, revision: i.revision ?? null, user_id: i.user_id, actions: i.actions }
+  },
+})
+
+const revoke = defineOp<{ grant_id?: string; asset_id?: string; user_id?: string }, unknown>({
+  name: 'revoke_access', title: '收回访问权限', scope: 'org', allow: ['maintainer', 'owner'], sensitive: true, write: true, allowWhenPaused: true,
+  description: 'Use when the maintainer of a restricted asset, or an owner, takes access to it away from a member. Give grant_id, or asset_id with user_id to end every grant that person has on it. Works at once, also for links, downloads and finished exports. What was already read cannot be recalled.',
+  input: { ...input({ grant_id: text(80), asset_id: text(80), user_id: text(100) }), oneOf: [{ required: ['grant_id'] }, { required: ['asset_id', 'user_id'] }] },
+  handler: async (ctx, i) => {
+    const assetId: string | undefined = i.asset_id ?? (await ctx.tx.one('SELECT asset_id FROM grants WHERE org_id=$1 AND grant_id=$2', [ctx.org.id, i.grant_id]))?.['asset_id']
+    if (!assetId) return notFound()
+    await governs(ctx, assetId, null)
+    const rows = await ctx.tx.rows(`SELECT grant_id, status FROM grants WHERE org_id=$1 AND ($2::text IS NULL OR grant_id=$2) AND ($3::text IS NULL OR (asset_id=$3 AND user_id=$4)) FOR UPDATE`, [ctx.org.id, i.grant_id ?? null, i.asset_id ?? null, i.user_id ?? null])
+    if (!rows.length) return notFound()
+    const live = rows.filter((r) => r['status'] === 'active').map((r) => r['grant_id'])
+    if (live.length) {
+      await ctx.tx.run(`UPDATE grants SET status='revoked', epoch=epoch+1 WHERE org_id=$1 AND grant_id=ANY($2)`, [ctx.org.id, live])
+      await rightsNarrowed(ctx, 'grant_revoked', `asset:${assetId}`)
+      await ctx.audit('grant.revoked', `asset:${assetId}`, { grants: live })
+    }
+    return { grant_ids: rows.map((r) => r['grant_id']), status: 'revoked' }
+  },
+})
+
+const suspend = defineOp<{ ref: string; reason: string }, unknown>({
+  name: 'suspend_version', title: '立即停用一个版本', scope: 'org', allow: ['maintainer', 'owner'], write: true, allowWhenPaused: true,
+  description: 'Use when a maintainer finds a serious problem and a version must stop being read, suggested or used right now. Takes effect at once for everyone, including running tasks. Bringing it back needs a new review; no other version is promoted in its place.',
+  input: input({ ref: REF, reason: { enum: ['critical_failure', 'rights_problem', 'wrong_content', 'leaked_content', 'other'] } }, ['ref', 'reason']),
+  handler: async (ctx, i) => {
+    const { id, revision } = fixedRef(i.ref), v = await assetVersion(ctx, id, revision, 'can_see')
+    if (v['status'] === 'suspended') return { ref: i.ref, status: 'suspended' }
+    if (!['candidate', 'verified'].includes(v['status'])) return fail('CONFLICT', '这个版本已经不在使用中。')
+    await ctx.tx.run(`UPDATE asset_versions SET status='suspended' WHERE org_id=$1 AND asset_id=$2 AND revision=$3`, [ctx.org.id, id, revision])
+    await rightsNarrowed(ctx, 'version_suspended', i.ref)
+    await ctx.audit('version.suspended', i.ref, { reason: i.reason })
+    return { ref: i.ref, status: 'suspended' }
+  },
+})
+export const rightsOps: Op[] = [license, listLicenses, grant, revoke, suspend]

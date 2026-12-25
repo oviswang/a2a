@@ -1,0 +1,28 @@
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+
+export type Json = null | boolean | number | string | Json[] | { [k: string]: Json }
+
+/** Canonical JSON: keys sorted, undefined dropped. Digests are taken over this. */
+export function canonical(v: unknown): string {
+  if (Array.isArray(v)) return '[' + v.map((x) => canonical(x ?? null)).join(',') + ']'
+  if (v instanceof Date) return JSON.stringify(v.toISOString())
+  if (v && typeof v === 'object') {
+    return '{' + Object.entries(v).filter(([, x]) => x !== undefined).sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([k, x]) => JSON.stringify(k) + ':' + canonical(x)).join(',') + '}'
+  }
+  return JSON.stringify(v) ?? 'null'
+}
+export const sha256 = (s: string | Uint8Array): string => createHash('sha256').update(s).digest('hex')
+export const digestOf = (v: unknown): string => sha256(canonical(v))
+export const newId = (prefix: string): string => `${prefix}_${randomBytes(12).toString('hex')}`
+export const newSecret = (): string => randomBytes(32).toString('base64url')
+export const safeEqual = (a: string, b: string): boolean => {
+  const x = Buffer.from(a), y = Buffer.from(b)
+  return x.length === y.length && timingSafeEqual(x, y)
+}
+/** "skill@2" → { id: 'skill', revision: 2 }. Floating references are rejected. */
+export function parseRef(ref: string): { id: string; revision: number } | null {
+  const m = /^([a-z0-9][a-z0-9._-]{0,79})@([1-9]\d{0,8})$/.exec(ref)
+  return m ? { id: m[1]!, revision: Number(m[2]) } : null
+}
+export const formatRef = (id: string, revision: number): string => `${id}@${revision}`

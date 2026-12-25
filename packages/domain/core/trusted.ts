@@ -1,0 +1,80 @@
+/**
+ * What the trusted web pages may do. The caller here is a browser session that belongs to a
+ * person, never a model. No operation in packages/domain/ops may import this file.
+ */
+import type { Env } from './types.ts'
+import { fail, notFound } from './errors.ts'
+import type { Tx, Row } from './db.ts'
+import { OWNERS_ONLY } from './execute.ts'
+
+export type Decision = 'approve' | 'deny'
+
+/** While an organization lets only owners in, its previews and approvals are closed to everyone else here too. */
+const shutOut = async (tx: Tx, userId: string, orgId: string | null): Promise<boolean> => !!orgId && !!await tx.one(
+  `SELECT 1 FROM orgs o WHERE o.id=$1 AND o.access_paused AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.org_id=o.id AND m.user_id=$2 AND m.status='active' AND 'owner'=ANY(m.permissions))`, [orgId, userId])
+
+export async function viewConfirmation(env: Env, userId: string, id: string) {
+  return env.db.tx({ user: userId }, async (tx) => {
+    const c = await tx.one('SELECT id, org_id, action, preview, digest, status, expires_at, connection_id, rights_epoch FROM confirmations WHERE id=$1', [id])
+    if (!c) return notFound()
+    const conn = await tx.one('SELECT client_kind FROM connections WHERE id=$1', [c['connection_id']])
+    const org = c['org_id'] ? await tx.one('SELECT name, rights_epoch FROM orgs WHERE id=$1', [c['org_id']]) : undefined
+    // Rights narrowed since the preview was made: it may show what this person can no longer read.
+    const stale = !!c['org_id'] && c['rights_epoch'] !== org?.['rights_epoch'], paused = await shutOut(tx, userId, c['org_id'])
+    return { id, action: c['action'] as string, org: (org?.['name'] ?? null) as string | null, client: conn?.['client_kind'] as string,
+      stale, paused, preview: stale || paused ? null : c['preview'] as Record<string, unknown> | null, digest: c['digest'] as string, status: c['status'] as string, expiresAt: c['expires_at'] as Date }
+  })
+}
+
+/** `digest` is what the page displayed; approving anything else is refused. */
+export async function decideConfirmation(env: Env, userId: string, id: string, decision: Decision, digest: string) {
+  return env.db.tx({ user: userId }, async (tx) => {
+    const c = await tx.one('SELECT * FROM confirmations WHERE id=$1 FOR UPDATE', [id])
+    if (!c) return notFound()
+    if (c['status'] !== 'pending') return { status: c['status'] as string }
+    if (c['digest'] !== digest) return fail('CONFLICT', '内容已变化，请刷新后重新核对。')
+    if (decision === 'deny' || c['expires_at'] <= env.now()) {
+      await tx.run(`UPDATE confirmations SET status='denied', payload=NULL, preview=NULL WHERE id=$1`, [id])
+      return { status: 'denied' }
+    }
+    await liveAccess(tx, userId, c['connection_id'], c['connection_epoch'], c['org_id'], c['membership_epoch'])
+    if (await shutOut(tx, userId, c['org_id'])) return fail('UNAVAILABLE', OWNERS_ONLY)
+    await tx.run(`UPDATE confirmations SET status='confirmed', confirmed_at=$2 WHERE id=$1`, [id, env.now()])
+    return { status: 'confirmed' }
+  })
+}
+
+export async function viewBinding(env: Env, userId: string, id: string) {
+  return env.db.tx({ user: userId }, async (tx) => {
+    const b = await tx.one('SELECT * FROM context_intents WHERE id=$1', [id])
+    if (!b) return notFound()
+    const org = await tx.one('SELECT name FROM orgs WHERE id=$1', [b['org_id']])
+    const conn = await tx.one('SELECT client_kind FROM connections WHERE id=$1', [b['connection_id']])
+    if (!org) return notFound()
+    return { id, org: org['name'] as string, client: conn?.['client_kind'] as string, status: b['status'] as string, expiresAt: b['expires_at'] as Date }
+  })
+}
+
+export async function decideBinding(env: Env, userId: string, id: string, decision: Decision) {
+  return env.db.tx({ user: userId }, async (tx) => {
+    const b = await tx.one('SELECT * FROM context_intents WHERE id=$1 FOR UPDATE', [id])
+    if (!b) return notFound()
+    if (b['status'] !== 'pending') return { status: b['status'] as string }
+    const status = decision === 'approve' && b['expires_at'] > env.now() ? 'approved' : 'denied'
+    if (status === 'approved') await liveAccess(tx, userId, b['connection_id'], null, b['org_id'], null)
+    await tx.run('UPDATE context_intents SET status=$2 WHERE id=$1', [id, status])
+    return { status }
+  })
+}
+
+/** Organizations this person may pick on the consent page. */
+export const listOwnOrgs = (env: Env, userId: string): Promise<Row[]> => env.db.tx({ user: userId }, (tx) =>
+  tx.rows(`SELECT o.id, o.name FROM memberships m JOIN orgs o ON o.id=m.org_id WHERE m.user_id=$1 AND m.status='active' ORDER BY o.name, o.id`, [userId]))
+
+async function liveAccess(tx: Tx, userId: string, connectionId: string, connEpoch: number | null, orgId: string | null, memberEpoch: number | null) {
+  const c = await tx.one(`SELECT epoch FROM connections WHERE id=$1 AND status='active'`, [connectionId])
+  if (!c || (connEpoch !== null && c['epoch'] !== connEpoch)) fail('CONFLICT', '这个客户端连接已撤销。')
+  if (!orgId) return
+  const m = await tx.one(`SELECT epoch FROM memberships WHERE org_id=$1 AND user_id=$2 AND status='active'`, [orgId, userId])
+  if (!m || (memberEpoch !== null && m['epoch'] !== memberEpoch)) fail('CONFLICT', '你在该组织的访问已变化。')
+}

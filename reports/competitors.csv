@@ -1,0 +1,6 @@
+product,tested_at,version_and_plan,step,evidence,operations,human_minutes,cost_minor,currency,status,blocked_reason,public_link
+现有文档流程,,未登记,贡献、纠错、修订、盲评、撤权、新人交付、导出,无,,,,,NOT_RUN,需要真人用同一份素材走一次并计时；素材、参与人和现用工具都还没有确定,
+TeamShared,,未登记,贡献、纠错、修订、盲评、撤权、新人交付、导出,无,,,,,BLOCKED,没有获准的测试账号；本次环境也打不开它的官网，只从第三方目录确认产品存在,https://mcpservers.org/servers/teamshared-ai/teamshared-plugin
+Notion,,未登记,贡献、纠错、修订、盲评、撤权、新人交付、导出,无,,,,,BLOCKED,没有获准的测试空间；放入素材前需要数据许可,https://developers.notion.com/guides/mcp/overview
+HQ,,未登记,贡献、纠错、修订、盲评、撤权、新人交付、导出,无,,,,,BLOCKED,没有获准的团队账号；公开仓库只看了首页，没有安装,https://github.com/indigoai-us/hq-core
+Tessl,,未登记,贡献、纠错、修订、盲评、撤权、新人交付、导出,无,,,,,BLOCKED,没有获准的账号和评测预算；本次环境打不开它的文档站,https://tessl.io/registry

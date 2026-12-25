@@ -1,0 +1,11 @@
+{
+  "name": "a2a-companion",
+  "version": "0.1.0",
+  "description": "Local side of A2A.FUN: nothing leaves this machine until the person allows it.",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=18" },
+  "bin": { "a2a-companion": "bin/a2a-companion.mjs" },
+  "exports": { "./*": "./src/*" },
+  "files": ["bin", "src", "evidence", "probe"]
+}

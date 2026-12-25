@@ -1,0 +1,45 @@
+# Render Blueprint. Nothing is created until someone applies it in the Render dashboard. Follow docs/deploy.md:
+# it has not been run on a real Render account yet.
+databases:
+  - name: a2a-db
+    region: singapore
+    plan: basic-1gb
+    postgresMajorVersion: "16"
+    databaseName: a2a
+    user: a2a_admin
+    ipAllowList: []            # private network only; an operator's address is added just while migrations run
+
+services:
+  - type: web
+    name: a2a-api
+    runtime: docker
+    region: singapore
+    plan: starter
+    numInstances: 1            # request limits are counted in memory; see docs/deploy.md before raising this
+    autoDeployTrigger: "off"
+    healthCheckPath: /readyz
+    domains: [api.a2a.fun]
+    envVars:
+      - { key: APP_ORIGIN, value: https://api.a2a.fun }
+      - { key: TRUST_PROXY_HOPS, value: "1" }
+      - { key: EXPORT_TTL, value: "24" }
+      - { key: CONFIRM_TTL_MINUTES, value: "10" }
+      - { key: DOWNLOAD_TTL_MINUTES, value: "5" }
+      - { key: MAX_ORGS_PER_PERSON, value: "5" }
+      - { key: EVAL_MAX_CALLS, value: "0" }
+      - { key: EVAL_MAX_COST_MINOR, value: "0" }
+      - { key: CONNECTOR_MASTER_KEY, generateValue: true }
+      - { key: COOKIE_KEYS, generateValue: true }
+      # Who may create organizations. The operator decides it in the dashboard: open, closed, or approved emails and domains.
+      - { key: ORG_CREATION, sync: false }
+      # Entered by hand in the dashboard. None of these belong in the repository.
+      # DATABASE_URL is the login printed by scripts/service-login.ts, never the owner a2a_admin that Render shows:
+      # the owner could switch row level security off, and the service refuses to start with it.
+      - { key: DATABASE_URL, sync: false }
+      - { key: OAUTH_JWKS, sync: false }
+      - { key: OIDC_ISSUER, sync: false }
+      - { key: OIDC_CLIENT_ID, sync: false }
+      - { key: OIDC_CLIENT_SECRET, sync: false }
+      - { key: OBJECT_STORE, sync: false }
+      - { key: OBJECT_STORE_KEY_ID, sync: false }
+      - { key: OBJECT_STORE_SECRET, sync: false }

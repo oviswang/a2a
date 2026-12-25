@@ -1,0 +1,19 @@
+命令：node --test --test-concurrency=2 --test-name-pattern='\[(R02|R03|K07|K08|A04|A05|I06|D07)\]' tests/integration/identity.test.ts tests/integration/identity-isolation.test.ts tests/integration/identity-sessions.test.ts tests/integration/assets-rights.test.ts tests/integration/capabilities.test.ts
+时间：2026-12-24T20:42:43Z
+环境：本机，虚构数据；Node 22.24.0；PostgreSQL 16.16；提交 71bd1a2
+退出码：0
+
+通过 [K08] after the maintainer leaves, approved versions stay and the new maintainer can review again
+通过 [A04] zhou reuses the approved subtitle rule: touching is fine, one millisecond of crossing is not
+通过 [A05] a new version changes the default only after an independent pass and the maintainer's own confirmation
+通过 [K07] a recorded use keeps its version after the default moves
+通过 [D07] a decision comes due by date and by contradicting evidence; the old one stays readable beside its revision
+通过 [K08] after a maintainer leaves, approved versions stay and the new maintainer can review again
+通过 [R02] Lin leaves the studio: every old studio session dies, the guild still works, and Zhou keeps using the approved version
+通过 [R03] someone who rejoins gets a new epoch, and their old sessions, confirmations and links stay dead
+通过 [I06] the last owner cannot leave, be demoted or be removed, even when two owners race
+tests 9
+pass 9
+fail 0
+cancelled 0
+skipped 0

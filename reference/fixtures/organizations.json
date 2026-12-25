@@ -1,0 +1,17 @@
+{
+ "users":["lin","zhou","mei"],
+ "organizations":[
+  {"id":"studio","owner":"mei","members":["lin","zhou","mei"],"marker":"STUDIO-ONLY"},
+  {"id":"guild","owner":"lin","members":["lin"],"marker":"GUILD-ONLY"}
+ ],
+ "sessions":[
+  {"client":"claude","user":"lin","org":"studio","context":"tab-1"},
+  {"client":"claude","user":"lin","org":"guild","context":"tab-2"},
+  {"client":"codex","user":"zhou","org":"studio","context":"tab-3"}
+ ],
+ "same_name":"字幕检查","private_marker":"LOCAL-DRAFT-ONLY",
+ "subtitle_examples":[
+  {"a":[0,1000],"b":[1000,2400],"overlap":false},
+  {"a":[0,1000],"b":[999,2400],"overlap":true}
+ ]
+}

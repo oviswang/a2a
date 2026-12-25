@@ -1,0 +1,10 @@
+{
+  "compilerOptions": {
+    "target": "ES2023", "lib": ["ES2023"], "types": ["node"],
+    "module": "NodeNext", "moduleResolution": "NodeNext",
+    "strict": true, "noUncheckedIndexedAccess": true, "noImplicitOverride": true,
+    "noEmit": true, "allowImportingTsExtensions": true, "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true, "skipLibCheck": true, "resolveJsonModule": true
+  },
+  "include": ["apps", "packages", "scripts", "tests"]
+}

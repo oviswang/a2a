@@ -1,0 +1,109 @@
+import { arr, bool, confirmable, describe, is, nullable, obj, oneOf, str, time, type OpDoc, type Schema } from './types.ts'
+
+const permissions = arr(oneOf('member', 'maintainer', 'owner')), client = oneOf('claude_code', 'codex', 'muse', 'cursor', 'chatgpt', 'other')
+const org = obj({ org_id: str, name: str }), controls = ['writes_paused', 'access_paused', 'exports_paused', 'connectors_paused', 'auto_archive', 'auto_suggest', 'background_notices']
+const binding = describe(oneOf('fixed', 'per_session'), 'fixed: authorized for one organization. per_session: every window chooses its own.')
+const switches: Schema = obj(Object.fromEntries(controls.map((c) => [c, bool])))
+const NOTE = '已经读到、复制或下载到本地的内容无法远程收回。', TELL = '系统不会发通知，请自己告诉对方，让对方在智能体里说“查看我的组织邀请”。'
+
+export const identitySchemas: Record<string, OpDoc> = {
+  whoami: {
+    output: obj({ user_id: str, alias: str, email: nullable(str), connection: obj({ connection_id: str, client, org_binding: binding, fixed_org: nullable(org) }), session_org: nullable(org) }),
+    example: { input: {}, data: { user_id: 'user_demo', alias: '林', email: 'lin@demo.invalid', connection: { connection_id: 'conn_demo', client: 'claude_code', org_binding: 'per_session', fixed_org: null }, session_org: { org_id: 'org_demo', name: '示例工作室' } } },
+  },
+  list_orgs: {
+    output: obj({ organizations: arr(obj({ org_id: str, name: str, permissions }, { fixed_for_this_connection: bool, selected_in_this_session: bool })) }),
+    example: { input: {}, data: { organizations: [{ org_id: 'org_demo', name: '示例工作室', permissions: ['member'], selected_in_this_session: true }] } },
+  },
+  create_org: {
+    output: confirmable(obj({ org_id: str, name: str, created: describe(bool, 'false: this person already had an organization with that name.') })),
+    example: { input: { name: '示例工作室' }, data: { org_id: 'org_demo', name: '示例工作室', created: true } },
+  },
+  list_invites: {
+    output: obj({ invitations: arr(obj({ invitation_id: str, org_id: str, org_name: str, invited_by: str, permissions, expires_at: time })) }),
+    example: { input: {}, data: { invitations: [{ invitation_id: 'inv_demo', org_id: 'org_demo', org_name: '示例工作室', invited_by: '林', permissions: ['member'], expires_at: '2026-12-27T08:00:00.000Z' }] } },
+  },
+  accept_invite: {
+    output: obj({ status: is('joined'), org_id: str, org_name: str, alias: str, permissions }),
+    example: { input: { invitation_id: 'inv_demo' }, data: { status: 'joined', org_id: 'org_demo', org_name: '示例工作室', alias: '周', permissions: ['member'] } },
+  },
+  decline_invite: {
+    output: obj({ status: is('declined'), org_name: str }),
+    example: { input: { invitation_id: 'inv_demo' }, data: { status: 'declined', org_name: '示例工作室' } },
+  },
+  invite_member: {
+    output: confirmable(obj({ invitation_id: str, status: is('pending'), permissions, expires_at: time, note: str })),
+    example: { input: { email: 'zhou@demo.invalid', permissions: ['member'], expires_in_hours: 72 }, data: { invitation_id: 'inv_demo', status: 'pending', permissions: ['member'], expires_at: '2026-12-27T08:00:00.000Z', note: TELL } },
+  },
+  revoke_invite: {
+    output: obj({ status: oneOf('revoked', 'declined') }),
+    example: { input: { invitation_id: 'inv_demo' }, data: { status: 'revoked' } },
+  },
+  list_members: {
+    output: obj({ org_name: str, members: arr(obj({ user_id: str, alias: str, permissions, joined_at: time })) }, {
+      open_invitations: describe(arr(obj({ invitation_id: str, recipient: str, permissions, expires_at: time })), 'Owners only, on the first page.'),
+      needs_maintainer: describe(arr(obj({ type: oneOf('asset', 'capability'), id: str })), 'Owners only, on the first page.'),
+    }),
+    example: { input: { limit: 50 }, data: { org_name: '示例工作室', members: [{ user_id: 'user_demo', alias: '林', permissions: ['member', 'owner'], joined_at: '2026-12-01T08:00:00.000Z' }],
+      open_invitations: [{ invitation_id: 'inv_demo', recipient: 'zhou@demo.invalid', permissions: ['member'], expires_at: '2026-12-27T08:00:00.000Z' }], needs_maintainer: [{ type: 'asset', id: 'skill' }] } },
+  },
+  set_member_permissions: {
+    output: confirmable(obj({ user_id: str, permissions, changed: bool })),
+    example: { input: { user_id: 'user_demo', permissions: ['member', 'maintainer'] }, data: { user_id: 'user_demo', permissions: ['member', 'maintainer'], changed: true } },
+  },
+  remove_member: {
+    output: confirmable(obj({ user_id: str, status: is('removed'), note: str })),
+    example: { input: { user_id: 'user_demo' }, data: { user_id: 'user_demo', status: 'removed', note: NOTE } },
+  },
+  leave_org: {
+    output: obj({ status: is('left'), org_id: str, org_name: str, note: str }),
+    example: { input: { org_id: 'org_demo' }, data: { status: 'left', org_id: 'org_demo', org_name: '示例工作室', note: NOTE } },
+  },
+  assign_maintainer: {
+    output: obj({ type: oneOf('asset', 'capability'), id: str, maintainer: describe(str, 'Alias of the new maintainer.') }),
+    example: { input: { type: 'asset', id: 'skill', user_id: 'user_demo' }, data: { type: 'asset', id: 'skill', maintainer: '林' } },
+  },
+  set_org_controls: {
+    output: confirmable(describe(switches, 'All switches as they now stand.')),
+    example: { input: { writes_paused: true }, data: { writes_paused: true, access_paused: false, exports_paused: false, connectors_paused: false, auto_archive: false, auto_suggest: false, background_notices: false } },
+  },
+  request_org_closure: {
+    output: confirmable(obj({ status: is('closing'), org_name: str, closure_id: str, keep_until: time, backups: oneOf('delete_with_content', 'expire_normally'), note: str })),
+    example: { input: { keep_days: 30, backups: 'expire_normally' }, data: { status: 'closing', org_name: '示例工作室', closure_id: 'closure_demo', keep_until: '2027-01-23T08:00:00.000Z', backups: 'expire_normally', note: '写入、业务连接和导出已停止。内容还没有删除，保留期满后由服务运营方删除。' } },
+  },
+  cancel_org_closure: {
+    output: obj({ status: is('open'), org_name: str, note: str }),
+    example: { input: {}, data: { status: 'open', org_name: '示例工作室', note: '注销已取消。写入、导出和业务连接仍然暂停，需要时请逐项恢复。' } },
+  },
+  select_org: {
+    output: { anyOf: [
+      obj({ status: is('approval_required'), binding_id: str, org_name: str, approve_url: describe(str, 'Nothing is selected until the person approves here.'), expires_at: time }),
+      describe(obj({ status: is('already_bound'), org_id: str, org_name: str }), 'Connections fixed to one organization.'),
+    ] },
+    example: { input: { org_id: 'org_demo', challenge: 'A'.repeat(43) }, data: { status: 'approval_required', binding_id: 'bind_demo', org_name: '示例工作室', approve_url: 'https://a2a.example/bind/bind_demo', expires_at: '2026-12-24T08:10:00.000Z' } },
+  },
+  context_status: {
+    output: obj({ status: oneOf('pending', 'approved', 'denied', 'redeemed', 'expired') }),
+    example: { input: { binding_id: 'bind_demo' }, data: { status: 'approved' } },
+  },
+  redeem_context: {
+    output: obj({ org_id: str, org_name: str, expires_at: time }),
+    example: { input: { binding_id: 'bind_demo', verifier: 'A'.repeat(43) }, data: { org_id: 'org_demo', org_name: '示例工作室', expires_at: '2026-12-24T16:00:00.000Z' } },
+  },
+  close_context: {
+    output: obj({ status: describe(oneOf('closed', 'fixed_binding'), 'fixed_binding: this connection stays bound to its organization until it is revoked.'), org_name: str }, { note: str }),
+    example: { input: {}, data: { status: 'closed', org_name: '示例工作室' } },
+  },
+  end_left_context: {
+    output: obj({ status: is('closed') }),
+    example: { input: { handle_digest: '0'.repeat(64) }, data: { status: 'closed' } },
+  },
+  list_connections: {
+    output: obj({ connections: arr(obj({ connection_id: str, client, org_binding: binding, created_at: time, this_connection: bool }, { fixed_org_name: nullable(str) })) }),
+    example: { input: {}, data: { connections: [{ connection_id: 'conn_demo', client: 'codex', org_binding: 'fixed', fixed_org_name: '示例工作室', created_at: '2026-12-01T08:00:00.000Z', this_connection: true }] } },
+  },
+  revoke_connection: {
+    output: obj({ connection_id: str, client, status: is('revoked') }),
+    example: { input: { connection_id: 'conn_demo' }, data: { connection_id: 'conn_demo', client: 'codex', status: 'revoked' } },
+  },
+}

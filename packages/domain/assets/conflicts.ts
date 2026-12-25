@@ -1,0 +1,79 @@
+/** Contradicting knowledge: same scope, overlapping conditions and dates, different statement. */
+import { defineOp, type Ctx, type Op } from '#core/types.ts'
+import { fail, notFound } from '#core/errors.ts'
+import { digestOf, newId } from '#core/util.ts'
+import { accessParams, assetVersion, maintains, rightsNarrowed } from '../access.ts'
+import { refuseUnsafe } from './checks.ts'
+import { REF, array, fixedRef, input, latestVisible, refOf, text, type Obj } from './common.ts'
+
+interface Fact { asset_id: string; payload: Obj; details: Obj | null; applicability: Obj }
+const overlap = (a: string[] = [], b: string[] = []): boolean => !a.length || !b.length || a.includes('*') || b.includes('*') || a.some((x) => b.includes(x))
+const at = (v: unknown, otherwise: number): number => { const t = typeof v === 'string' ? Date.parse(v) : NaN; return Number.isNaN(t) ? otherwise : t }
+const span = (f: Pick<Fact, 'payload' | 'details'>): [number, number] => [at(f.payload['valid_from'], -Infinity), at(f.details?.['valid_until'], Infinity)]
+
+/** `all` also covers org-wide versions the caller cannot see yet; use it for blocking, never for display. */
+export async function contradicting(ctx: Ctx, f: Fact, all = false): Promise<string[]> {
+  const rows = await ctx.tx.rows(
+    `SELECT v.asset_id, v.revision, v.payload, v.applicability, d.details FROM asset_access($1,$2,$3) a
+     JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision
+     LEFT JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision
+     WHERE v.kind='knowledge' AND v.status IN ('verified','candidate') AND v.asset_id<>$4 AND (a.can_see OR ($7 AND v.scope='org'))
+       AND regexp_replace(lower(v.payload->>'scope'),'\\s+','','g')=regexp_replace(lower($5),'\\s+','','g')
+       AND regexp_replace(lower(d.details->>'statement'),'\\s+','','g') IS DISTINCT FROM regexp_replace(lower($6),'\\s+','','g') ORDER BY 1,2`,
+    [...accessParams(ctx), f.asset_id, f.payload['scope'] ?? '', f.details?.['statement'] ?? null, all])
+  const [from, until] = span(f)
+  return rows.filter((r) => {
+    const [a, b] = span(r as unknown as Fact)
+    return from < b && a < until && ['task_kinds', 'languages', 'markets'].every((k) => overlap(f.applicability[k], r['applicability'][k]))
+  }).map(refOf)
+}
+
+/** Opens one issue on each side. asset_access treats an open one as "not usable" from this transaction on. */
+export async function openConflictIssues(ctx: Ctx, ref: string, others: string[]): Promise<{ with: string; issue_ids: string[] }[]> {
+  const out = []
+  for (const other of others) {
+    const trait = digestOf([ref, other].sort()), issue_ids: string[] = []
+    for (const side of [ref, other]) {
+      const t = fixedRef(side), id = newId('issue')
+      await ctx.tx.run(`INSERT INTO issues(org_id,issue_id,target_type,target_id,target_rev,issue_type,trait,severity,created_at,updated_at) VALUES ($1,$2,'asset',$3,$4,'conflict',$5,'normal',$6,$6)`, [ctx.org.id, id, t.id, t.revision, trait, ctx.now])
+      await ctx.enqueue('impact.rebuild', `${side}:${id}`, { cause: 'conflict', ref: side })
+      issue_ids.push(id)
+    }
+    out.push({ with: other, issue_ids })
+  }
+  return out
+}
+
+const resolve = defineOp<{ issue_ids: string[]; keep_ref: string; reason: string }, unknown>({
+  name: 'resolve_conflict', title: '处理相互矛盾的依据', scope: 'org', allow: ['maintainer', 'owner'], sensitive: true, write: true,
+  description: 'Use after a maintainer has read both sides of a contradiction (get_version shows them under conflicts) and decided which one holds. Keeps keep_ref, which must be an asset this person maintains unless they are an owner, suspends the contradicting versions, and closes these issues. The kept version still needs its normal review before it is recommended.',
+  input: input({ issue_ids: { ...array(text(80)), minItems: 1 }, keep_ref: REF, reason: text(1000) }, ['issue_ids', 'keep_ref', 'reason']),
+  handler: async (ctx, i) => {
+    refuseUnsafe(ctx, { reason: i.reason })
+    await ctx.tx.lock(`knowledge:${ctx.org.id}`)
+    const keep = fixedRef(i.keep_ref)
+    await assetVersion(ctx, keep.id, keep.revision, 'can_see')
+    const sides = await ctx.tx.rows(
+      `SELECT target_id AS asset_id, target_rev AS revision, trait FROM issues WHERE org_id=$1 AND issue_type='conflict' AND target_type='asset' AND status<>'closed'
+       AND trait IN (SELECT trait FROM issues WHERE org_id=$1 AND issue_id=ANY($2) AND issue_type='conflict' AND status<>'closed') FOR UPDATE`, [ctx.org.id, i.issue_ids])
+    const known = await ctx.tx.one(`SELECT count(*)::int AS n FROM issues WHERE org_id=$1 AND issue_id=ANY($2) AND issue_type='conflict' AND status<>'closed'`, [ctx.org.id, i.issue_ids])
+    if (known!['n'] !== i.issue_ids.length) return notFound()
+    const kept = new Set(sides.filter((s) => refOf(s) === i.keep_ref).map((s) => s['trait']))
+    if (sides.some((s) => !kept.has(s['trait']))) return fail('INVALID', '保留的版本必须是每一处冲突的其中一方。')
+    if (!(await maintains(ctx, 'asset', keep.id))) return fail('FORBIDDEN', '只有要保留的那一份的维护人或组织所有者可以这样决定。')   // it makes that version usable again
+    const losers = sides.filter((s) => refOf(s) !== i.keep_ref)
+    for (const l of losers) await assetVersion(ctx, l['asset_id'], l['revision'], 'can_see')    // decide only on what you can read
+    const suspended = [...new Set(losers.map(refOf))]
+    for (const ref of suspended) {
+      await ctx.tx.run(`UPDATE asset_versions SET status='suspended' WHERE org_id=$1 AND asset_id||'@'||revision=$2`, [ctx.org.id, ref])
+      await rightsNarrowed(ctx, 'conflict_resolved', ref)
+    }
+    // A suspended version no longer contradicts anyone, so its other open conflicts end too.
+    await ctx.tx.run(
+      `UPDATE issues SET status='closed', resolution=$3, updated_at=$4 WHERE org_id=$1 AND issue_type='conflict' AND status<>'closed'
+       AND trait IN (SELECT i.trait FROM issues i JOIN unnest($2::text[]) r ON i.target_id||'@'||i.target_rev=r WHERE i.org_id=$1 AND i.issue_type='conflict')`, [ctx.org.id, suspended, i.reason, ctx.now])
+    await ctx.audit('conflict.resolved', i.keep_ref, { issues: i.issue_ids })
+    return { kept: i.keep_ref, suspended, usable: (await latestVisible(ctx, keep.id))?.access.usable ?? false }
+  },
+})
+export const conflictOps: Op[] = [resolve]

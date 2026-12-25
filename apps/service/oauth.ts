@@ -1,0 +1,213 @@
+/** The OAuth authorization server, and what an access token proves about a request. */
+import { Provider, errors, interactionPolicy, type Configuration } from 'oidc-provider'
+import type { Request, RequestHandler } from 'express'
+import express from 'express'
+import type { ClientKind, Env, Principal } from '#core/types.ts'
+import { fail } from '#core/errors.ts'
+import { newId, sha256 } from '#core/util.ts'
+import { isLoopback, type ServiceConfig } from './config.ts'
+import { html, page } from './html.ts'
+import { oauthAdapter } from './oauth-store.ts'
+import { HttpError } from './respond.ts'
+
+export const SCOPE = 'a2a'
+/** Asked for by the local Companion, which keeps one session handle per window. */
+export const SESSION_SCOPE = 'a2a:session'
+/**
+ * The Companion always calls back to this machine. A hosted client cannot, so it never gets session mode, which opens
+ * restricted content and sensitive operations. Another program on the person's own machine could still pose as it.
+ */
+export const mayUseSessions = (client: { redirectUris?: readonly string[] | undefined }): boolean => !!client.redirectUris?.length && client.redirectUris.every((u) => { const p = URL.parse(u); return p?.protocol === 'http:' && isLoopback(p.hostname) })
+const DAY = 86_400, GRANT_SECONDS = 180 * DAY
+
+export function createProvider(env: Env, config: ServiceConfig): Provider {
+  const policy = interactionPolicy.base()
+  policy.get('consent')!.checks.add(new interactionPolicy.Check('every_time', 'each authorization is a separate connection', 'interaction_required',
+    (ctx) => !ctx.oidc.result?.consent))
+  const secure = config.appOrigin.startsWith('https:')
+  const cookie = { httpOnly: true, sameSite: 'lax' as const, signed: true, secure }
+
+  const provider = new Provider(config.appOrigin, {
+    adapter: oauthAdapter(env.db),
+    jwks: config.jwks as unknown as NonNullable<Configuration['jwks']>,
+    clientAuthMethods: ['none'],
+    clientDefaults: { grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' },
+    responseTypes: ['code'],
+    // The second barrier behind publicClient(): holds however a registration got here, and nothing a client names is ever fetched.
+    extraClientMetadata: { properties: ['redirect_uris'], validator: (_ctx, _key, uris) => { callbacks(uris) } },
+    fetch: () => Promise.reject(new Error('outbound requests are off')),
+    scopes: ['openid', 'offline_access', SCOPE, SESSION_SCOPE],
+    clockTolerance: 0,
+    cookies: { keys: config.cookieKeys, short: cookie, long: cookie },
+    routes: { authorization: '/oauth/authorize', token: '/oauth/token', jwks: '/oauth/jwks', registration: '/oauth/register', revocation: '/oauth/revoke' },
+    pkce: { required: () => true },
+    interactions: { policy, url: (_ctx, i) => `/consent/${i.uid}` },
+    ttl: { AccessToken: config.accessTokenSeconds, AuthorizationCode: 60, RefreshToken: 30 * DAY, Grant: GRANT_SECONDS, Interaction: 900, Session: 900, IdToken: 900 },
+    // A connection lives and dies by its own grant, not by the browser that approved it.
+    expiresWithSession: () => false,
+    loadExistingGrant: async (ctx) => { const id = ctx.oidc.result?.consent?.grantId; return id ? ctx.oidc.provider.Grant.find(id) : undefined },
+    issueRefreshToken: async (_ctx, client) => client.grantTypeAllowed('refresh_token'),
+    rotateRefreshToken: () => true,
+    // Runs before every code exchange and refresh, so a revoked connection cannot mint new tokens.
+    findAccount: async (_ctx, sub, token) => {
+      const grantId = (token as { grantId?: string } | undefined)?.grantId
+      if (grantId && !(await activeConnection(env, grantId, sub))) return undefined
+      return { accountId: sub, claims: () => ({ sub }) }
+    },
+    renderError: (ctx, out) => {
+      ctx.type = 'html'
+      ctx.body = failed(out.error)
+    },
+    features: {
+      devInteractions: { enabled: false }, userinfo: { enabled: false }, rpInitiatedLogout: { enabled: false }, dPoP: { enabled: false },
+      pushedAuthorizationRequests: { enabled: false }, registration: { enabled: true, issueRegistrationAccessToken: false }, revocation: { enabled: true },
+      resourceIndicators: {
+        enabled: true,
+        defaultResource: (_ctx, _client, oneOf) => oneOf ?? config.mcpResource,
+        useGrantedResource: () => true,
+        getResourceServerInfo: (_ctx, resource) => {
+          if (resource !== config.mcpResource) throw new errors.InvalidTarget()
+          return { scope: `${SCOPE} ${SESSION_SCOPE}`, audience: config.mcpResource, accessTokenFormat: 'opaque', accessTokenTTL: config.accessTokenSeconds }
+        },
+      },
+    },
+  })
+  provider.use(async (ctx, next) => { await next(); if (ctx.oidc?.route === 'discovery') Object.assign(ctx.body as object, { response_modes_supported: RESPONSE_MODES }) })
+  provider.proxy = true       // app.ts replaces the forwarding headers with the configured origin first
+  provider.on('server_error', (_ctx, e) => env.log('oauth.server_error', { name: e.name }))
+  return provider
+}
+
+// form_post needs a page that runs a script and posts elsewhere, which our own page policy forbids.
+const RESPONSE_MODES = ['query', 'fragment']
+const failed = (code: string): string => page('无法完成授权', html`<p>请回到你的客户端重新发起连接。</p><p class="muted">错误代码：<code>${code}</code></p>`)
+
+// The provider's own router ignores letter case and a trailing slash. Only these exact paths reach it, so nothing passes the checks below by a variant.
+const OAUTH_PATH = /^\/(oauth\/(authorize(\/[\w-]{1,80})?|token|jwks|register|revoke)|\.well-known\/(oauth-authorization-server|openid-configuration))$/
+
+export function oauthRoutes(provider: Provider): RequestHandler[] {
+  const callback = provider.callback()
+  const json = express.json({ limit: '16kb' })
+  return [
+    (req, res, next) => { if (req.method === 'POST' && req.path === '/oauth/register') json(req, res, (e) => { if (e) return next(e); try { req.body = publicClient(req.body); next() } catch (x) { sendOAuthError(res, x) } }); else next() },
+    (req, res, next) => {
+      if (!OAUTH_PATH.test(req.path)) return next()
+      const refuse = (status: number, code: string) => { res.status(status).type('html').send(failed(code)) }
+      if (/%00/.test(req.url)) return refuse(400, 'invalid_request')
+      // Never let a remembered login of one person approve something for another.
+      if (req.headers.cookie) req.headers.cookie = req.headers.cookie.split(/;\s*/).filter((c) => !/^_session(\.sig)?=/.test(c)).join('; ')
+      if (req.path === '/oauth/authorize') {
+        if (req.method !== 'GET') return refuse(405, 'invalid_request')          // a form post would arrive unchecked
+        const u = new URL(req.url, 'http://x')
+        if (u.searchParams.getAll('response_mode').some((m) => !RESPONSE_MODES.includes(m))) return refuse(400, 'unsupported_response_mode')
+        const scopes = new Set((u.searchParams.get('scope') ?? '').split(' ').filter(Boolean))
+        if (!scopes.has(SCOPE)) { u.searchParams.set('scope', [...scopes, SCOPE].join(' ')); req.url = req.originalUrl = u.pathname + u.search }
+      }
+      void callback(req, res)
+    },
+  ]
+}
+
+function sendOAuthError(res: Parameters<RequestHandler>[1], e: unknown) {
+  res.status(400).json({ error: e instanceof errors.OIDCProviderError ? e.error : 'invalid_client_metadata', error_description: 'redirect_uris must be https, loopback http, or a private-use scheme' })
+}
+
+/** Where a client may be called back. Throws for anything that would send a code over plain http to another machine. */
+function callbacks(uris: unknown): URL[] {
+  if (!Array.isArray(uris) || !uris.length || uris.length > 10) throw new errors.InvalidRedirectUri()
+  return uris.map((u) => {
+    const p = typeof u === 'string' && u.length <= 500 && !/[\p{Cc}\p{Cs}]/u.test(u) ? URL.parse(u) : null
+    if (!p || (p.protocol === 'http:' && !isLoopback(p.hostname))) throw new errors.InvalidRedirectUri()
+    return p
+  })
+}
+/** Only public clients, and only the metadata we use. */
+function publicClient(body: unknown): Record<string, unknown> {
+  const b = (body ?? {}) as Record<string, unknown>, uris = b['redirect_uris']
+  // Half a surrogate pair cannot be stored, so none is accepted and shortening never makes one.
+  const name = typeof b['client_name'] === 'string' ? [...b['client_name'].replace(/[\p{Cc}\p{Cs}]/gu, ' ').trim()].slice(0, 80).join('') : ''
+  const native = callbacks(uris).every((u) => u.protocol !== 'https:')       // native: any port on loopback (RFC 8252)
+  return {
+    redirect_uris: uris, application_type: native ? 'native' : 'web', token_endpoint_auth_method: 'none',
+    client_name: name || '未命名客户端',
+    grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'],
+  }
+}
+
+export function protectedResourceMetadata(config: ServiceConfig) {
+  return { resource: config.mcpResource, authorization_servers: [config.appOrigin], scopes_supported: [SCOPE], bearer_methods_supported: ['header'], resource_name: 'A2A.FUN' }
+}
+
+/** Display metadata only. Nothing may depend on it: clients choose their own names. */
+export function clientKind(name: string): ClientKind {
+  const known: [RegExp, ClientKind][] = [[/claude[ _-]?code/i, 'claude_code'], [/codex/i, 'codex'], [/cursor/i, 'cursor'], [/chatgpt|openai/i, 'chatgpt'], [/\bmuse\b/i, 'muse']]
+  return known.find(([re]) => re.test(name))?.[1] ?? 'other'
+}
+
+export type Choice = { mode: 'session' } | { mode: 'single_org'; org: string | null }
+
+/** Records one approved authorization as one connection. Returns undefined when this request was already answered. */
+export async function grantConnection(env: Env, provider: Provider, config: ServiceConfig, a: { uid: string; userId: string; clientId: string; requested: Set<string>; choice: Choice }): Promise<string | undefined> {
+  const { userId, clientId, choice } = a, client = await provider.Client.find(clientId)
+  if (!client) return fail('NOT_FOUND', '客户端不存在，请重新发起连接。')
+  if (choice.mode === 'session' && !mayUseSessions(client)) return fail('INVALID', '请选择这个连接使用哪个组织。')
+  const scopes = choice.mode === 'session' ? [SCOPE, SESSION_SCOPE] : [SCOPE]
+  const once = await env.db.tx({}, (tx) => tx.run(`INSERT INTO oauth_store(model,id,payload,expires_at) VALUES ('ConsentGiven',$1,'{}',now()+interval '1 hour') ON CONFLICT DO NOTHING`, [sha256(a.uid)]))
+  if (!once) return undefined
+  // A client keeps its registration for a month after this grant can no longer be in use, so it can come back with the same id.
+  await env.db.tx({}, (tx) => tx.run(`INSERT INTO oauth_store(model,id,payload,expires_at) VALUES ('ClientUse',$1,'{}',now()+make_interval(secs => $2)) ON CONFLICT (model,id) DO UPDATE SET expires_at=excluded.expires_at`, [clientId, GRANT_SECONDS + 30 * DAY]))
+
+  const grant = new provider.Grant({ accountId: userId, clientId })
+  grant.addOIDCScope([...scopes, ...['openid', 'offline_access'].filter((s) => a.requested.has(s))].join(' '))
+  grant.addResourceScope(config.mcpResource, scopes.join(' '))
+  if (choice.mode !== 'session' && a.requested.has(SESSION_SCOPE)) { grant.rejectOIDCScope(SESSION_SCOPE); grant.rejectResourceScope(config.mcpResource, SESSION_SCOPE) }
+  const grantId = await grant.save()
+  await env.db.tx({ user: userId }, async (tx) => {
+    const org = choice.mode === 'single_org' ? choice.org : null
+    const m = org ? await tx.one(`SELECT epoch FROM memberships WHERE org_id=$1 AND user_id=$2 AND status='active'`, [org, userId]) : undefined
+    if (org && !m) fail('NOT_FOUND', '没有找到可访问的组织。')
+    await tx.run(`INSERT INTO connections(id,user_id,client_id,grant_id,client_kind,mode,bound_org,bound_membership_epoch,scopes) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [newId('conn'), userId, clientId, grantId, clientKind(client.clientName ?? ''), choice.mode, org, m?.['epoch'] ?? null, scopes])
+  })
+  return grantId
+}
+
+async function activeConnection(env: Env, grantId: string, userId: string) {
+  const c = await env.db.tx({}, (tx) => tx.one('SELECT id, user_id, client_id, mode, bound_org, bound_membership_epoch, epoch, status FROM find_connection_by_grant($1)', [grantId]))
+  return c?.['id'] && c['status'] === 'active' && c['user_id'] === userId ? c : undefined
+}
+
+export interface Caller { principal: Principal; /** Whose request budget this uses: only an org the caller can still work in. The pipeline decides authorization again. */ org: string | null }
+
+export function authenticator(env: Env, provider: Provider, config: ServiceConfig) {
+  const metadata = `${new URL(config.mcpResource).origin}/.well-known/oauth-protected-resource/mcp`
+  const refuse = (status: 401 | 403, message: string, error?: string): never => {
+    throw new HttpError(status, status === 401 ? 'UNAUTHENTICATED' : 'FORBIDDEN', message,
+      { 'WWW-Authenticate': `Bearer ${error ? `error="${error}", ` : ''}scope="${SCOPE}", resource_metadata="${metadata}"` })
+  }
+  return async (req: Request): Promise<Caller> => {
+    if ('access_token' in req.query) refuse(401, '令牌不能放在网址里，请使用 Authorization 头。', 'invalid_request')
+    const header = req.headers.authorization
+    if (!header) return refuse(401, '请先授权连接。')
+    const value = /^Bearer ([\w~+/.-]{20,200}=*)$/i.exec(header)?.[1]
+    const token = value ? await provider.AccessToken.find(value) : undefined
+    if (!token || token.isExpired || token.aud !== config.mcpResource || !token.grantId || !token.accountId) return refuse(401, '授权无效或已过期，请重新授权。', 'invalid_token')
+    const conn = await activeConnection(env, token.grantId, token.accountId)
+    if (!conn || conn['client_id'] !== token.clientId) return refuse(401, '此连接已撤销，请重新授权。', 'invalid_token')
+    if (!token.scopes.has(SCOPE) || (conn['mode'] === 'session' && !token.scopes.has(SESSION_SCOPE))) return refuse(403, '授权范围不足，请重新授权。', 'insufficient_scope')
+
+    const contextToken = req.get('a2a-context')
+    const principal: Principal = { userId: token.accountId, connectionId: conn['id'], ...(contextToken === undefined ? {} : { contextToken }) }
+    // Ignoring it would let the caller believe it is working in one org while the connection is bound to another.
+    if (contextToken !== undefined && conn['mode'] !== 'session') return fail('ORG_NOT_SELECTED', '这个连接固定使用一个组织，不接受会话句柄。')
+    // `live`: still open and still a member. Someone removed must not be able to use up the budget of those who remain.
+    const bound = await env.db.tx({ user: token.accountId }, (tx) => conn['mode'] === 'session'
+      ? tx.one(`SELECT c.org_id AS org, c.closed_at IS NULL AND c.expires_at>$3 AND c.connection_epoch=$4 AND m.status='active' AND m.epoch=c.membership_epoch AS live
+          FROM contexts c JOIN memberships m USING (org_id, user_id) WHERE c.token_hash=$1 AND c.connection_id=$2`, [sha256(contextToken ?? ''), conn['id'], env.now(), conn['epoch']])
+      : tx.one(`SELECT org_id AS org, status='active' AND epoch=$3 AS live FROM memberships WHERE org_id=$1 AND user_id=$2`, [conn['bound_org'], token.accountId, conn['bound_membership_epoch']]))
+    // The local adapter says which org its window was opened for. After signing in again the token may belong to another.
+    const expected = req.get('a2a-expected-org')
+    if (expected !== undefined && expected !== bound?.['org']) return fail('NEW_SESSION_REQUIRED', '当前授权对应的组织已改变。请新开会话再继续，没有执行任何操作。')
+    return { principal, org: bound?.['live'] ? bound['org'] : null }
+  }
+}

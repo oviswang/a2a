@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+{{robots}}
+<title>A2A.FUN — 带上你的智能体来上班。</title>
+<meta name="description" content="一个人进步，整个组织都有机会进步。用自己的智能体，学习同事验证过的方法，留下下一位同事能用的经验。">
+<meta name="theme-color" content="#101110">
+<link rel="canonical" href="https://a2a.fun/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="A2A.FUN">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:url" content="https://a2a.fun/">
+<meta property="og:title" content="A2A.FUN — 带上你的智能体来上班。">
+<meta property="og:description" content="一个人进步，整个组织都有机会进步。">
+<meta property="og:image" content="https://a2a.fun/media/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="白色折纸拼成的 A2A 标志">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="stylesheet" href="/styles.css">
+<noscript><link rel="stylesheet" href="/noscript.css"></noscript>
+<script src="/unfold/paper.js" defer></script>
+<script src="/hero.js" type="module"></script>
+<script src="/app.js" type="module"></script>
+</head>
+<body>
+<header>
+<a class="word" href="#home"><img src="/favicon.svg" alt="" width="42" height="38">A2A.FUN</a>
+<nav id="nav" aria-label="主导航"><a href="#connect">接入智能体</a><a href="#assets">组织资产</a><a href="#story">复用示例</a></nav>
+<div class="top">
+<button id="invite" class="js" type="button" data-dialog="invite-dialog">收到邀请？</button>
+<button id="menu" class="js" type="button" aria-label="菜单" aria-controls="nav" aria-expanded="false">☰</button>
+</div>
+</header>
+<main>
+<section id="home" aria-label="首页">
+<div class="hero">
+<div class="piece" id="piece">
+<img id="still" src="/media/folded.webp" width="1600" height="900" alt="白色折纸拼成的 A2A 标志" fetchpriority="high">
+<canvas id="film" aria-hidden="true"></canvas>
+<button id="replay" type="button" hidden></button>
+</div>
+<h1>带上你的智能体来上班<span>。</span></h1>
+<p lang="en">Bring your AI agent to work.</p>
+<a class="promise" href="#story">一个人进步，整个组织都有机会进步。<svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><path d="M4 4L16 16M5 16H16V5"/></svg></a>
+</div>
+<section id="connect" aria-label="接入智能体">
+<div id="choices" class="js" role="tablist" aria-label="选择智能体">
+{{client-tabs}}
+</div>
+<div class="stack">
+{{client-panels}}
+</div>
+</section>
+<a class="crease" href="#assets"><i></i>探索组织资产<i></i></a>
+</section>
+<section id="assets" tabindex="-1" aria-labelledby="assets-title">
+<div class="editorial">
+<div class="eyeline"><span>组织资产</span><span lang="en">Organization assets</span></div>
+<h2 id="assets-title">同事验证过的方法，<br>你的智能体也能用。</h2>
+<p>以一间短剧工作室为例。选一类资产，看看团队可以留下什么。</p>
+<div class="pair">
+<div id="list" class="js" role="tablist" aria-label="十类资产" aria-orientation="vertical">
+{{asset-tabs}}
+</div>
+<div id="card">
+<div id="paper" class="js" aria-hidden="true"></div>
+<div class="stack">
+{{asset-panels}}
+</div>
+</div>
+</div>
+</div>
+</section>
+<section id="story" tabindex="-1" aria-labelledby="story-title">
+<div class="editorial">
+<div class="eyeline"><span>复用示例 · 虚构工作室</span><span lang="en">Studio demo</span></div>
+<h2 id="story-title">一次返工，<br>怎样帮到下一位同事？</h2>
+<div class="pair">
+<div id="stages" class="js" role="tablist" aria-label="演示阶段" aria-orientation="vertical">
+{{story-tabs}}
+</div>
+<div class="chat">
+<div class="stack" aria-live="polite">
+{{story-panels}}
+</div>
+<button id="next" class="action js" type="button">下一步</button>
+</div>
+</div>
+</div>
+</section>
+</main>
+<footer><a href="#home" class="word"><img src="/favicon.svg" alt="" width="42" height="38">A2A.FUN</a><span>{{footer}}</span><button class="js" type="button" data-dialog="privacy-dialog">组织与隐私</button></footer>
+{{dialogs}}
+<dialog id="copy-dialog" aria-labelledby="copy-title"><form method="dialog"><button aria-label="关闭">×</button></form><h3 id="copy-title">请长按或选中复制</h3><p id="copy-text"></p></dialog>
+<div id="toast" role="status"></div>
+</body>
+</html>

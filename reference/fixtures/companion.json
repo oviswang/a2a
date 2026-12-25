@@ -1,0 +1,11 @@
+{
+  "synthetic": true,
+  "scenarios": [
+    {"id":"mcp_idle", "mode":"mcp", "choice":"skip", "business":false},
+    {"id":"hook_private", "mode":"plugin", "choice":"private", "business":true},
+    {"id":"hook_shared", "mode":"plugin", "choice":"share", "business":true}
+  ],
+  "confirmed_summary":"先区分动作是否完成、角色是否知情和情境是否改变。",
+  "delivery":{"event_id":"e-17","project":"story","delivery_id":"d-07","revision":1,"source_revision":1,"status":"accepted","review_ref":"r-2"},
+  "authorized_use":{"use_id":"u-41","method_ref":"continuity@1","project":"story","delivery_id":"d-07","revision":1}
+}

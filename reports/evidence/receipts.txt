@@ -1,0 +1,23 @@
+命令：node --test tests/integration/reports-evidence.test.ts tests/integration/receipts.test.ts tests/integration/receipts-loomore.test.ts
+时间：2026-12-24T20:43:20Z
+环境：本机，虚构数据；Node 22.24.0；PostgreSQL 16.16；提交 71bd1a2
+退出码：0
+
+通过 loomore CLI: maps one approved row, signs it, and the service accepts it once
+通过 connector keys: only references reach a model; the owner reads each key once
+通过 ingest: bytes are authenticated before they are parsed, and nothing refused is kept
+通过 [C12] an approved archive takes only whitelisted business fields and says nothing about private work or method
+通过 [C16] a repeated receipt counts once, a changed one is isolated, an unverified source is refused
+通过 [C17] a late use links only to the same org, project and revision; everything else stays unknown
+通过 a use reported before the delivery arrives is linked when it does; a closed mapping links nothing new
+通过 revocation and pauses are checked again when a stored event is applied
+通过 while automatic archiving is off, events are kept but count nowhere; an import or the switch releases them
+通过 current state and links can be rebuilt from the event history alone
+通过 records disappear when the approved retention ends
+通过 every kind can be written, found, reused, exported and withdrawn, one by one
+通过 reports/receipts.csv holds exactly what the service answered to these synthetic events
+tests 13
+pass 13
+fail 0
+cancelled 0
+skipped 0

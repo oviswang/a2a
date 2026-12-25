@@ -1,0 +1,15 @@
+命令：在 reference 的临时副本里依次运行 python3 -B fixtures/make_export.py、acceptance/check_pack.py、acceptance/verify_export.py fixtures/studio-export.zip studio、acceptance/companion_demo.py，再与原示例包逐字节比较
+时间：2026-12-24T19:59:46Z
+环境：本机，虚构数据；Node 22.24.0；PostgreSQL 16.16；提交 f235b65，另有未提交改动
+退出码：0
+
+V9.1 examples PASS: placeholders, decision safeguards, M allocation, v3 offline costs and rejection examples
+Companion examples PASS: local choices, entitlement, receipt ordering, recommendation limits
+Synthetic non-author opportunities: {'passed': 2, 'total': 4, 'rate': 0.5}
+Offline PASS: types 10, versions 11, case definitions 120, scores [4, 5] costs [50.0, 45.0] + rebuild and 3 rejection checks. No live service tested.
+PASS export consistency, versions: 11
+Companion examples PASS: local choices, entitlement, receipt ordering, recommendation limits
+mcp_idle {"local_suggestion": false, "organization_received": [], "method_link": "unknown"}
+hook_private {"local_suggestion": true, "organization_received": ["formal_receipt"], "method_link": "unknown"}
+hook_shared {"local_suggestion": true, "organization_received": ["submitted", "accepted_candidate", "verified_use", "formal_receipt"], "method_link": "continuity@1"}
+重新生成的示例包与原包相同

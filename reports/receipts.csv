@@ -1,0 +1,11 @@
+seq,synthetic,event_id,project,delivery_id,revision,source_revision,status,review_ref,signature,scenario,http_status,stored_event_state,delivery_state_after,environment,evidence,reviewer
+1,synthetic,e-1,story,d-07,1,1,accepted,r-2,valid,正常回执,202,applied,accepted,本机虚构数据,tests/integration/reports-evidence.test.ts reports/evidence/receipts.txt,待指定
+2,synthetic,e-1,story,d-07,1,1,accepted,r-2,valid,同一事件重复送达,202,applied,accepted,本机虚构数据,tests/integration/reports-evidence.test.ts reports/evidence/receipts.txt,待指定
+3,synthetic,e-1,story,d-07,1,1,rejected,r-2,valid,同一事件号但内容不同,409,applied,accepted,本机虚构数据,tests/integration/reports-evidence.test.ts reports/evidence/receipts.txt,待指定
+4,synthetic,e-2,story,d-07,1,1,accepted,r-2,valid,同一账目换了事件号,202,duplicate,accepted,本机虚构数据,tests/integration/reports-evidence.test.ts reports/evidence/receipts.txt,待指定
+5,synthetic,e-3,story,d-07,1,2,withdrawn,r-2,valid,业务方撤回,202,applied,withdrawn,本机虚构数据,tests/integration/reports-evidence.test.ts reports/evidence/receipts.txt,待指定
+6,synthetic,e-4,story,d-07,1,1,accepted,r-9,valid,撤回后旧通过结果迟到,202,historical,withdrawn,本机虚构数据,tests/integration/reports-evidence.test.ts reports/evidence/receipts.txt,待指定
+7,synthetic,e-5,story,d-08,1,1,rejected,r-3,valid,另一件未通过,202,applied,rejected,本机虚构数据,tests/integration/reports-evidence.test.ts reports/evidence/receipts.txt,待指定
+8,synthetic,e-6,story,d-08,1,2,accepted,r-3,valid,返工后通过,202,applied,accepted,本机虚构数据,tests/integration/reports-evidence.test.ts reports/evidence/receipts.txt,待指定
+9,synthetic,e-7,story,d-09,1,1,accepted,r-4,invalid,签名不对,401,none,none,本机虚构数据,tests/integration/reports-evidence.test.ts reports/evidence/receipts.txt,待指定
+10,synthetic,e-8,other-series,d-10,1,1,accepted,r-5,valid,未获准的项目,422,none,none,本机虚构数据,tests/integration/reports-evidence.test.ts reports/evidence/receipts.txt,待指定

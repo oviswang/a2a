@@ -1,0 +1,77 @@
+命令：node --test --test-concurrency=2 tests/clients/companion.test.mjs tests/clients/companion-service.test.mjs
+时间：2026-12-24T20:41:26Z
+环境：本机，虚构数据；Node 22.24.0；PostgreSQL 16.16；提交 71bd1a2
+退出码：0
+
+oidc-provider WARNING: already parsed request body detected, having upstream middleware parser is not recommended, resolving to use req.body or request.body instead
+通过 Claude Code, MCP only: choose a space, find, share and commit against the real service
+通过 Codex, MCP only: choose a space, find, share and commit against the real service
+通过 [C03] a local tool fails and the turn ends: no acceptance, no recommendation, no record of any kind
+oidc-provider NOTICE: default features.revocation.allowedPolicy function called, you SHOULD change it in order to to check whether the caller is authorized to revoke the token.
+通过 [C10] keeping it personal or cancelling: no new asset or receipt in the org, and the business grant goes on by itself
+通过 [A01] previewing something to share: unselected conversation and LOCAL-DRAFT-ONLY appear in no request and no log
+通过 [S04] a client whose sessions are not proven separate gets one org only and never the restricted content
+通过 [S01] two real windows of one sign-in alternate a hundred requests, and the same-named skill always carries that window's own marker
+通过 [C05] the real service: a project used for two orgs, the person declines on the trusted page, and nothing is chosen, searched or bound
+通过 the three fixture scenarios: idle MCP leaves nothing, private leaves only the formal receipt, shared leaves both
+通过 closing a window ends its session on the service, and forgetting everything ends the connection
+通过 signing in again for another org in a second window: the first window reaches neither org, by reading or by writing
+通过 the tools as the service describes them: what the model wrote is shown here unless the trusted page always shows it
+通过 [C06] offline with a draft, the person changes org and reconnects: the old authorization cannot be replayed and the draft stays where it was
+通过 [C02] claude_code: with MCP only, search and sharing work and nothing claims to notice local activity
+通过 [C08] claude_code: the same failure delivered three times counts once; three real failures are one issue with three attempts
+通过 [C09] claude_code: fail to pass gives one card at most, silence for the same version, and no event about ignoring it
+通过 [C02] codex: with MCP only, search and sharing work and nothing claims to notice local activity
+通过 [C08] codex: the same failure delivered three times counts once; three real failures are one issue with three attempts
+通过 [C09] codex: fail to pass gives one card at most, silence for the same version, and no event about ignoring it
+通过 [C04] plugin in personal mode: an edit with sensitive values leaves nothing for the org, by network or in anything that could be sent
+通过 [C05] two orgs match the same project and the person declines: no default, no remote search, no binding
+通过 an offline draft survives switching org and reconnecting, unsent, in its own partition, and the old authorization is dead
+通过 an answer lost on the way is retried with the same key and counts once
+通过 [C07] a selected correction: only that fragment is used and no log, transcript or source is opened
+通过 [N04] the person refuses remote duplicate checking: no original or summary in network, reports, logs or queues
+通过 [K06] a whole chat or a private key is stopped in the local preview, and no log holds it
+通过 one process serves one org; another needs a new session, and so does another conversation
+通过 Claude Code: resuming another conversation in the same window cannot reach this org; clearing the window can go on
+通过 two windows of one client work for two orgs at once without mixing
+通过 an unverified client gets one fixed org: no choice of org, no session scope, no session handle
+通过 [N09] without a verified dialog the person decides in their own terminal, and a cloud session cannot send at all, whatever the model says
+通过 permissions are asked one at a time and refusing one sends nothing
+通过 keeping something local makes no request and is found again only in that space
+通过 pausing stops sending and reminders at once; resuming needs the person
+通过 the model never receives a token, verifier, binding or handle, and login is sent only to the service
+通过 an expired token is refreshed once for several windows; a revoked one asks to sign in again
+通过 a renewal the service is too busy for keeps the sign-in and the approved content; only a refused one ends it
+通过 forget everything and uninstall both end the grant and leave no file
+通过 without a service address only the local tools work
+通过 a hook that receives nonsense stays silent and never fails the client
+通过 hidden characters in content are spelled out before the person approves
+通过 a window that is killed leaves a session behind, and the next window ends it; a window still open keeps its own
+通过 sessions left behind do not hold up the next call when the service cannot be reached
+通过 when another window signs in for another org, this window sends nothing more: no read, no write, no feedback
+通过 a window opened before the sign-in can use it once asked to connect, but not one that has seen another org
+通过 a window with a fixed org learns once which tools changed since the sign-in
+通过 another window signing in for the same person and org does not stop this one
+通过 the login is replaced while the person is reading, or after the check: the content still reaches no other org
+通过 a sign-in left over from single-org use does not decide anything in a client that chooses per session
+通过 a conversation that used one org is not continued for another by a client with one fixed org, and the reverse
+通过 one process may serve several new conversations for one fixed org
+通过 text the model wrote is shown and approved before any write that the service does not confirm itself
+通过 text cannot leave unseen as the name of a field, as an approval or as an org id
+通过 withdrawing permissions in the personal space reaches every org, and says so only when it did
+通过 the next person on this machine is asked for their own permissions
+通过 a terminal approval fits one org even when two share a name, and the names are told apart
+通过 forget everything ends both kinds of sign-in, and nothing seen before can be kept afterwards
+通过 forget everything says when the service could not be told
+通过 approved content that the service refuses can still be kept, and is saved when the service is failing
+通过 after approving, the browser shows a page that says what happened and where to go
+通过 after refusing, the browser shows a page that says what happened and where to go
+通过 while paused, signing in does not touch the network either
+通过 text hidden in invisible characters is stopped, and other unseen characters are spelled out
+通过 text separators in a call are answered
+通过 terminal commands reach every folder the plugin has used, and uninstall names each one
+tests 65
+pass 65
+fail 0
+cancelled 0
+skipped 0

@@ -1,0 +1,77 @@
+import type { Ctx } from '#core/types.ts'
+import type { Row } from '#core/db.ts'
+import { fail, notFound } from '#core/errors.ts'
+import { digestOf, formatRef, parseRef } from '#core/util.ts'
+import { accessParams, assetVersion, isKeeper, type AssetAccess } from '../access.ts'
+
+export type Obj = Record<string, any>
+export const text = (maxLength = 200, more: Obj = {}) => ({ type: 'string', minLength: 1, maxLength, ...more })
+export const array = (items: Obj, maxItems = 20) => ({ type: 'array', items, maxItems, uniqueItems: true })
+export const input = (properties: Obj, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false })
+export const REF = text(100, { description: 'One fixed version such as skill@2. Floating names like "latest" are refused.' })
+export const APPLICABILITY = { ...input({ task_kinds: array(text(80)), languages: array(text(40)), markets: array(text(40)) }), description: 'Where this has been shown to hold. Use "*" only when it truly holds everywhere; a success case may not.' }
+
+export const fixedRef = (ref: string): { id: string; revision: number } => parseRef(ref) ?? fail('INVALID', '请使用固定版本，例如 skill@2。')
+export type Version = Row & { access: AssetAccess }
+
+/** Loads a version for reading. A version the caller can see but not use right now says so. */
+export async function readable(ctx: Ctx, ref: string): Promise<Version> {
+  const { id, revision } = fixedRef(ref), v = await assetVersion(ctx, id, revision, 'can_see')
+  return v.access.can_read ? v : fail('NOT_FOUND', '这个版本目前不能使用，请重新搜索并选择。')
+}
+
+/** Everything a person could be told the version's body is, in one place, so costs and digests agree. */
+export const bodyOf = (v: Row): Obj => ({ payload: v['payload'], details: v['details'] ?? null })
+export const refOf = (v: Row): string => formatRef(v['asset_id'], v['revision'])
+
+/** The newest version of an asset this person can see. Hidden newer ones are not hinted at. */
+export async function latestVisible(ctx: Ctx, assetId: string, lock = false): Promise<Version | undefined> {
+  if (lock) await ctx.tx.run('SELECT 1 FROM assets WHERE org_id=$1 AND asset_id=$2 FOR UPDATE', [ctx.org.id, assetId])
+  const r = await ctx.tx.one(`SELECT max(revision) AS revision FROM asset_access($1,$2,$3) WHERE asset_id=$4 AND can_see`, [...accessParams(ctx), assetId])
+  return r?.['revision'] ? assetVersion(ctx, assetId, r['revision'], 'can_see') : undefined
+}
+
+export async function activeMember(ctx: Ctx, userId: string): Promise<Row> {
+  return (await ctx.tx.one(`SELECT user_id, alias, permissions, joined_at::text AS joined_at FROM memberships WHERE org_id=$1 AND user_id=$2 AND status='active'`, [ctx.org.id, userId])) ?? notFound()
+}
+/** The active members among these, who stay so until we are done: every change to a membership takes the same lock. `stayed`: with the membership they had in `since`, {user_id: joined_at}. */
+export async function holdMembers(ctx: Ctx, ids: string[], since: Obj = {}): Promise<Row[]> {
+  await ctx.tx.lock(`members:${ctx.org.id}`)
+  return ctx.tx.rows(`SELECT user_id, permissions, joined_at IS NOT DISTINCT FROM ($3::jsonb->>user_id)::timestamptz AS stayed FROM memberships WHERE org_id=$1 AND user_id=ANY($2) AND status='active'`, [ctx.org.id, ids, JSON.stringify(since)])
+}
+export async function activeLicense(ctx: Ctx, licenseId: string): Promise<Row> {
+  const l = await ctx.tx.one('SELECT * FROM licenses WHERE org_id=$1 AND license_id=$2', [ctx.org.id, licenseId])
+  if (!l) return fail('NOT_FOUND', '没有找到这份许可。请先用 list_licenses 查看可用的许可。')
+  if (l['status'] !== 'active' || l['valid_from'] > ctx.now || (l['valid_until'] && l['valid_until'] <= ctx.now) || !l['can_read']) return fail('PRECONDITION', '这份许可目前无效，请换一份。')
+  return l
+}
+
+/**
+ * Page positions are opaque and tied to person, session, org, both epochs and the exact query, so
+ * one from another session or from before a rights change is refused. Rows are access-checked again
+ * on every page, so a cursor never carries permission.
+ */
+const binding = (ctx: Ctx, query: unknown): string => digestOf([ctx.org.id, ctx.org.contextId, ctx.user.id, ctx.connection.id, ctx.connection.epoch, ctx.org.membershipEpoch, ctx.org.rightsEpoch, query])
+export const writeCursor = (ctx: Ctx, query: unknown, at: unknown[]): string => Buffer.from(JSON.stringify([binding(ctx, query), ...at])).toString('base64url')
+export function readCursor(ctx: Ctx, query: unknown, cursor: string | undefined, length: number): any[] | null {
+  if (cursor === undefined) return null
+  let v: unknown
+  try { v = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) } catch { v = null }
+  if (!Array.isArray(v) || v.length !== length + 1 || v[0] !== binding(ctx, query)) return fail('INVALID', '翻页位置已失效，请重新搜索。')
+  return v.slice(1)
+}
+
+export interface Conflict { issue_id: string; other: { ref: string; statement: string | null; source: string | null; valid_from: string | null; valid_until: string | null } }
+/** Both sides of open contradictions, for keepers only. A side the keeper may not see is left out. */
+export async function openConflicts(ctx: Ctx, id: string, revision: number): Promise<Conflict[]> {
+  if (!isKeeper(ctx)) return []
+  const rows = await ctx.tx.rows(
+    `SELECT mine.issue_id, v.asset_id, v.revision, v.payload, d.details FROM issues mine
+     JOIN issues i ON i.org_id=mine.org_id AND i.issue_type='conflict' AND i.trait=mine.trait AND i.issue_id<>mine.issue_id AND i.status<>'closed'
+     JOIN asset_access($1,$2,$3) a ON a.asset_id=i.target_id AND a.revision=i.target_rev AND a.can_see
+     JOIN asset_versions v ON v.org_id=i.org_id AND v.asset_id=i.target_id AND v.revision=i.target_rev
+     LEFT JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision
+     WHERE mine.org_id=app_org() AND mine.issue_type='conflict' AND mine.status<>'closed' AND mine.target_type='asset' AND mine.target_id=$4 AND mine.target_rev=$5
+     ORDER BY v.asset_id, v.revision`, [...accessParams(ctx), id, revision])
+  return rows.map((r) => ({ issue_id: r['issue_id'], other: { ref: refOf(r), statement: r['details']?.statement ?? null, source: r['payload'].source ?? null, valid_from: r['payload'].valid_from ?? null, valid_until: r['details']?.valid_until ?? null } }))
+}

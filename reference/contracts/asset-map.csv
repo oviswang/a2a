@@ -1,0 +1,11 @@
+id,kind,name,phase,fields,reference,action,expectation
+D01,knowledge,企业事实与知识,S1,"source,valid_from,scope","HQ Core、OpenViking [01,28]",给两份适用范围相同且相互矛盾的交付规格,并列来源和生效日，确认前不推荐受影响的方案
+D02,skill,生产技能,S1,"inputs,steps,outputs","Agent Skills、SkillHub [07,18]",修改技能并附带会自动执行的脚本,拒绝脚本，仅静态版本可入库，已引用的旧版不变
+D03,workflow,生产流程,S1,"sequence,human_gate,recovery",Open Workflow [19],未核对帧率就请求下一步交付,列出待确认项与恢复步骤，不代替人执行交付
+D04,judgment,判断标准与审美,S2,"rubric,pass_example,fail_example",Label Studio、MLflow [20–22],同一译文两名评审对是否剧透有分歧,保留双方理由，复核前不得通过推荐
+D05,success,成功案例,S2,"context,method_ref,evidence",MLflow [20–21],拿单语种成功案例申请全市场推荐,展示适用条件，其他市场仍需复验
+D06,failure,失败经验,S2,"repro,expected,observed","TencentDB、MLflow [15,21]",同一交界误报提交两次，再次运行旧版,按幂等键去重，旧版可复现，新版有回归证据
+D07,decision,决策与战略,S2,"choice,alternative,revisit",MADR、Graphiti [23–24],复审日期到达并新增推翻原假设的证据,提示复审，旧决定和备选方案可查，修订另存
+D08,outcome,业务数据与结果,S3,"batch,metric,source","MetricFlow、MLflow [20,25]",上传两个币种的批次，其中一批合格数为零,分别展示，零分母返回空值，失败支出保留
+D09,resource,组织关系与资源,S3,"resource_ref,allowed_use,expires_at","Graphiti、OpenFGA [24,26]",必需素材到期后重用旧链接并切换组织,拒绝访问和旧包下载，当前组织不暴露另一组织信息
+D10,learning,组织学习与改进,S3,"problem_ref,verification,rollback_ref","SkillOpt、MLflow [21,27]",机器提议的修订通过旧样例却未过保留集,候选保留，默认版本不动，记录失败输入与回退目标
