@@ -203,5 +203,5 @@ button{font:inherit;font-weight:700;padding:11px 24px;border-radius:999px;border
 button.plain{background:transparent;color:var(--paper);border-color:var(--line)}
 button.link{border:0;background:none;color:var(--lime);padding:0;font-weight:400;text-decoration:underline}
 :focus-visible{outline:3px solid var(--lime);outline-offset:3px}
-@media (max-width:520px){dl,:lang(en)>body dl{grid-template-columns:1fr;gap:2px 0}dd{margin-bottom:8px}.actions button{flex:1 1 auto}}
+@media (max-width:520px){dl,:lang(en)>body dl{grid-template-columns:1fr;gap:2px 0}dd{margin-bottom:8px}.actions button{flex:1 1 auto;padding-inline:12px}}
 `
