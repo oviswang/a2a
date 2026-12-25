@@ -70,6 +70,7 @@ test('a proposal for chosen people names them before it is accepted, since accep
   await w.sql('UPDATE licenses SET can_export=true')
   // That it may leave the organization stands with the facts, not only behind a fold.
   const facts = async (over: object) => main(await web.ana.open(`/do/proposal/${(await submit(lin, share('skill', { title: '可以带走吗', ...over }))).submission_id}`)).split('<h2>')[0]!
+  const any = main(await web.ana.open(`/do/proposal/${(await submit(lin, share('skill', { title: '到处都行', applicability: { task_kinds: ['subtitle_check'], languages: ['zh'], markets: ['*'] } }))).submission_id}`)); assert.match(any, /<li>不限<\/li>/); assert.doesNotMatch(any, /<li>\*<\/li>/)
   assert.match(await facts({ export_allowed: true }), /<dt>允许导出<\/dt><dd>是/); assert.doesNotMatch(await facts({ export_allowed: false }), /允许导出/)
 })
 

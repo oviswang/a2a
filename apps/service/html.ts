@@ -47,7 +47,9 @@ export const LEFT_OUT: Record<string, string> = {
   export_not_allowed: '作者没有允许导出', left_out_by_owner: '你选择不包含', provenance_unverified: '来源没有核实', restricted: '受限资料', draft: '草稿', evidence_restricted: '依据受限', mentions_restricted: '提到了受限资料', added_after_preview: '预览之后新增', judge_first: '等你先独立评审',
   detail_restricted: '明细受限', method_not_exported: '方法版本不在导出范围内', value_unknown: '数值未知', inconsistent: '数据前后不一致', license_not_recorded: '没有登记许可', not_recorded: '没有登记',
 }
-const LANGUAGES: Record<string, string> = { zh: '中文', en: '英文', ja: '日文', ko: '韩文' }
+/** A person need not know what the sign means. */
+const ANY = { '*': '不限' }
+const LANGUAGES: Record<string, string> = { ...ANY, zh: '中文', en: '英文', ja: '日文', ko: '韩文' }
 const PURPOSES: Record<string, string> = { internal_production: '内部制作', internal_review: '内部复核' }
 /** Codes that are translated, by the field they appear in. The same word elsewhere may be somebody's own text. */
 export const WORDS: Record<string, Record<string, string>> = {
@@ -57,7 +59,7 @@ export const WORDS: Record<string, Record<string, string>> = {
   actions: { read: '查看', download: '下载', review: '评审' }, severity: { normal: '一般', critical: '严重' }, evidence_status: { complete: '完整', partial: '部分可以计算', unavailable: '没有可以计算的数据' },
   fields: { event_id: '事件编号', project: '项目', delivery_id: '交付编号', revision: '交付版本', source_revision: '来源修订号', status: '验收状态', review_ref: '评审编号', rubric_rev: '标准版本', occurred_at: '发生时间', rework_minutes: '返工分钟数', cost_minor: '每件成本（最小货币单位）', currency: '币种' },
   reason_code: { wrong: '内容有误', incomplete: '内容不完整', duplicate: '重复', out_of_scope: '不在范围内', other: '其他' },
-  languages: LANGUAGES, 语言: LANGUAGES, purposes: PURPOSES, allowed_uses: PURPOSES, 用途: PURPOSES,
+  markets: ANY, 市场: ANY, task_kinds: ANY, 任务类型: ANY, languages: LANGUAGES, 语言: LANGUAGES, purposes: PURPOSES, allowed_uses: PURPOSES, 用途: PURPOSES,
 }
 /** What a null says in fields where it has a meaning of its own. */
 export const NOTHING: Record<string, string> = { duplicate_of: '无', base_ref: '无', reviewer: '无', revision: '全部版本', valid_until: '长期有效', reason_code: '没有写明', same_content: '无法比对' }
