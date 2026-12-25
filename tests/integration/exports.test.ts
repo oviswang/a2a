@@ -12,7 +12,8 @@ import { exportJobs } from '#ops/exports.ts'
 import { zip } from '#domain/exports/build.ts'
 import { sha256 } from '#core/util.ts'
 import { connect, deliver } from './business.kit.ts'
-import { accept, markVerified, share, submit } from './assets-fixtures.ts'
+import { KINDS } from '#contracts/kinds.ts'
+import { accept, arrangeRecords, complete, markVerified, share, submit } from './assets-fixtures.ts'
 import { verifyExport } from '../../tools/verify-export.mjs'
 import { startTestService } from '../../apps/service/testing.ts'
 
@@ -382,6 +383,22 @@ test('figures recorded through the ordinary operation, and corrected there, are 
   // Closing the detail through the same operation voids the package.
   await mei.call('record_outcome', { ...said, revision: 3, detail_export_allowed: false, values: { submitted: 20, accepted: 18, total_minor: 81000, rework_min: 150 } })
   assert.equal((await mei.call('export_status', { export_id: e.id })).status, 'blocked')
+})
+
+test('of every kind only what may leave does: what its license keeps here and what is for some people only stays, counted and not named', async () => {
+  const w = await world(), mei = await owner(w); await arrangeRecords(w); await w.sql('UPDATE batches SET detail_export_allowed=true')
+  await w.sql(`INSERT INTO licenses(org_id,license_id,label,purposes,can_read,can_modify,can_download,can_export,valid_from,created_by) VALUES ('studio','stays-here','stays-here','{internal_production,internal_review}',true,true,true,false,'2026-12-01T00:00:00Z','user_mei')`)
+  for (const kind of KINDS) for (const [id, over] of [['free', {}], ['kept', { license: 'stays-here' }], ['few', { scope: 'restricted' }]] as const) await asset(w, `${id}-${kind}`, { kind, title: `${id.toUpperCase()}-SEAL ${kind}`, payload: complete[kind].payload, ...over })
+  for (const kind of KINDS) {
+    const { preview } = await mei.call('request_export', { scope: { kinds: [kind] } }), n = (await w.sql(`SELECT count(*)::int AS n FROM asset_versions WHERE org_id='studio' AND kind=$1 AND status<>'draft' AND asset_id NOT LIKE 'kept-%' AND asset_id NOT LIKE 'few-%'`, [kind]))[0]!['n']
+    assert.equal(preview.included.versions, n, kind); assert.deepEqual([preview.excluded.license_denies_export, preview.excluded.restricted], [1, 1], `${kind}: ${JSON.stringify(preview.excluded)}`)
+    // Asking for the one version does not get around it either.
+    await rejects(mei.call('request_download', { ref: `few-${kind}@1` }), 'NOT_FOUND')
+  }
+  const { files, manifest, status } = await exported(w, mei), inside = manifest.versions.map((v: any) => `${v.asset_id}@${v.revision}`), all = [...files.values()].map((b) => Buffer.from(b as Uint8Array).toString()).join('\n')
+  for (const kind of KINDS) assert.ok(inside.includes(`free-${kind}@1`) && !inside.includes(`kept-${kind}@1`) && !inside.includes(`few-${kind}@1`), kind)
+  assert.deepEqual([status.contents.excluded.license_denies_export, status.contents.excluded.restricted], [KINDS.length, KINDS.length])
+  assert.match(all, /FREE-SEAL/); assert.doesNotMatch(all, /KEPT-SEAL|FEW-SEAL|kept-|few-/)
 })
 
 test('a capability missing any reference is left out while its permitted parts stay', async () => {
