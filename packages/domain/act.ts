@@ -182,7 +182,7 @@ export const viewInvite = (env: Env, userId: string, orgId?: string): Promise<In
     return {
       place, alone: !await otherKeepers(c), more: 'next_cursor' in list, members: list.members.filter((m) => m.user_id !== userId).map((m) => ({ id: m.user_id, alias: m.alias, permissions: m.permissions })),
       invitations: invitations.map((i) => ({ id: i['invitation_id'], recipient: i['target_email'] ?? i['target_user'], email: i['target_email'], permissions: i['permissions'], expires: i['expires_at'],
-        text: invitationText({ inviter: i['inviter_alias'], org: i['org_name'], email: i['target_email'], expires: i['expires_at'] }) })),
+        text: invitationText(c.env, { id: i['invitation_id'], inviter: i['inviter_alias'], org: i['org_name'], email: i['target_email'], expires: i['expires_at'] }) })),
     }
   })
 })

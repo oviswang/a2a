@@ -6,7 +6,7 @@ import { withOrg } from '#core/execute.ts'
 import { defineOp } from '#core/types.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
 import { refuseWhenPaused, refuseWhenStopped, writesStopped } from '#core/stop.ts'
-import { beijing, digestOf, formatRef, isCompanion, JOIN_PAGE, manageUrl, newId, plainName, safeEqual, sameName, sha256, tail } from '#core/util.ts'
+import { beijing, digestOf, doUrl, formatRef, isCompanion, manageUrl, newId, plainName, safeEqual, sameName, sha256, tail } from '#core/util.ts'
 import { accessParams, rightsNarrowed } from '#domain/access.ts'
 import { newsInPassing, newsOnOpening } from '#domain/attention.ts'
 
@@ -221,7 +221,7 @@ async function mayJoin(c: Ctx): Promise<{ org: Row; people: Row[]; prior: Row | 
   if (prior?.['status'] === 'active') fail('CONFLICT', '你已经是该组织的成员。')
   return { org, people, prior }
 }
-/** The one way into an organization after its founding, for the chat and for the consent page. */
+/** The one way into an organization after its founding, for the chat, the consent page and the page behind the invitation. */
 export const join = (ctx: Ctx, invitation_id: string) => answerInvite(ctx, invitation_id, async (c, i) => {
   const { org, people, prior } = await mayJoin(c)
   // Aliases are unique per org; two people with the same name must stay distinguishable.
@@ -237,7 +237,7 @@ export const join = (ctx: Ctx, invitation_id: string) => answerInvite(ctx, invit
   return { status: 'joined', org_id: c.org.id, org_name: org['name'], alias, permissions: i['permissions'] }
 })
 /** Anybody may found an organization with a name that is taken and invite people to it, so equal names are told apart. */
-async function toldApart(ctx: Ctx, id: string, name: string): Promise<string> {
+export async function toldApart(ctx: Ctx, id: string, name: string): Promise<string> {
   const others = [...(await ownOrgs(ctx)).map((o) => ({ id: o.id, name: o.name })), ...(await openInvites(ctx)).map((i) => ({ id: i.org_id, name: i.org_name }))]
   return others.some((o) => o.id !== id && sameName(o.name, name)) ? `${name}（${tail(id)}）` : name
 }
@@ -264,22 +264,23 @@ const acceptInvite = defineOp<{ invitation_id: string; bind?: true }, unknown>({
 const declineInvite = defineOp<{ invitation_id: string }, unknown>({
   name: 'decline_invite', title: '拒绝邀请', scope: 'user', write: true, input: INVITE_ID,
   description: 'Use when the person says they do not want to join. Closes that one invitation for good; joining later needs a new one.',
-  handler: (ctx, { invitation_id }) => answerInvite(ctx, invitation_id, async (c) => {
-    await c.tx.run(`UPDATE invitations SET status='declined' WHERE org_id=$1 AND invitation_id=$2`, [c.org.id, invitation_id])
-    await c.audit('decline_invite', inviteRef(invitation_id))
-    return { status: 'declined', org_name: c.org.name }
-  }),
+  handler: (ctx, { invitation_id }) => decline(ctx, invitation_id),
+})
+export const decline = (ctx: Ctx, invitation_id: string) => answerInvite(ctx, invitation_id, async (c) => {
+  await c.tx.run(`UPDATE invitations SET status='declined' WHERE org_id=$1 AND invitation_id=$2`, [c.org.id, invitation_id])
+  await c.audit('decline_invite', inviteRef(invitation_id))
+  return { status: 'declined', org_name: c.org.name }
 })
 
 export interface InviteInput { user_id?: string; email?: string; permissions?: Permission[]; expires_in_hours?: number }
 const notAlreadyIn = (members: { has(id: string): boolean }, userId?: string): void => { if (userId && members.has(userId)) fail('CONFLICT', '对方已经是当前组织的成员。') }
 const TELL_THEM = '系统不会发通知。确认后会得到一段写好的邀请文字，由你自己发给对方。对方会看到你的名称和登录邮箱。'
-/** What the inviter passes on themselves, in both languages. Names stand on one line, so that nobody's name can add a line of its own. `email` null: invited by account. */
-export function invitationText(i: { inviter: string; org: string; email: string | null; expires: Date }): { zh: string; en: string } {
-  const who = plainName(i.inviter), org = plainName(i.org), until = beijing(i.expires)
+/** What the inviter passes on themselves, in both languages. Names stand on one line, so that nobody's name can add a line of its own. `email` null: invited by account. `id` is no secret: its page tells nothing to anybody but the person invited. */
+export function invitationText(env: Env, i: { id: string; inviter: string; org: string; email: string | null; expires: Date }): { zh: string; en: string } {
+  const who = plainName(i.inviter), org = plainName(i.org), until = beijing(i.expires), link = doUrl(env, `join/${i.id}`)
   return {
-    zh: `${who} 邀请你加入 A2A.FUN 上的「${org}」。请用${i.email ? ` ${i.email} ` : '你在 A2A.FUN 的账号'}登录，${until}前有效。怎么加入：${JOIN_PAGE.zh}`,
-    en: `${who} invited you to join "${org}" on A2A.FUN. Sign in with ${i.email ?? 'your A2A.FUN account'}. Valid until ${until.replace('（北京时间）', ' (UTC+8)')}. How to join: ${JOIN_PAGE.en}`,
+    zh: `${who} 邀请你加入 A2A.FUN 上的「${org}」。请用${i.email ? ` ${i.email} ` : '你在 A2A.FUN 的账号'}登录，${until}前有效。打开链接查看并加入：${link}`,
+    en: `${who} invited you to join "${org}" on A2A.FUN. Sign in with ${i.email ?? 'your A2A.FUN account'}. Valid until ${until.replace('（北京时间）', ' (UTC+8)')}. Open the link to see it and join: ${link}`,
   }
 }
 export const inviteMember = defineOp<InviteInput, unknown>({
@@ -305,7 +306,7 @@ export const inviteMember = defineOp<InviteInput, unknown>({
     await ctx.tx.run('INSERT INTO invitations(org_id,invitation_id,org_name,inviter_alias,target_user,target_email,permissions,expires_at,created_by,inviter_email) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
       [ctx.org.id, id, ctx.org.name, ctx.org.alias, user, email, permissions, expires, ctx.user.id, ctx.user.email])
     await ctx.audit('invitation.created', inviteRef(id), { permissions })
-    return { invitation_id: id, status: 'pending', permissions, expires_at: expires, invitation_text: invitationText({ inviter: ctx.org.alias, org: ctx.org.name, email, expires }), note: '系统不会发通知。请把 invitation_text 里的文字给这位所有者看，由他自己发给对方。' }
+    return { invitation_id: id, status: 'pending', permissions, expires_at: expires, invitation_text: invitationText(ctx.env, { id, inviter: ctx.org.alias, org: ctx.org.name, email, expires }), note: '系统不会发通知。请把 invitation_text 里的文字给这位所有者看，由他自己发给对方。' }
   },
 })
 
@@ -666,8 +667,9 @@ export async function ownOrgs(ctx: Ctx): Promise<{ id: string; name: string; loo
 /** Whether automatic lookup is allowed in an organization that invited this person: worth knowing before joining. */
 export const invitedLookup = (ctx: Ctx, orgId: string): Promise<boolean> => inside(ctx, { id: orgId }, async (c) => !!(await c.tx.one('SELECT auto_suggest FROM orgs WHERE id=$1', [orgId]))?.['auto_suggest'])
 
-/** This person's own active connections. */
-export const ownConnections = (ctx: Ctx): Promise<Row[]> => ctx.tx.rows(`SELECT c.id, c.client_id, c.client_kind, c.mode, c.bound_org, c.created_at, c.auto_lookup_at, o.name AS org_name, o.auto_suggest FROM connections c
+/** This person's own active connections. `called`: what the client says its name is. */
+export const ownConnections = (ctx: Ctx): Promise<Row[]> => ctx.tx.rows(`SELECT c.id, c.client_id, c.client_kind, c.mode, c.bound_org, c.created_at, c.auto_lookup_at, o.name AS org_name, o.auto_suggest, r.payload->>'client_name' AS called FROM connections c
+  LEFT JOIN oauth_store r ON r.model='Client' AND r.id=c.client_id
   LEFT JOIN memberships m ON m.org_id=c.bound_org AND m.user_id=c.user_id AND m.status='active' AND m.epoch=c.bound_membership_epoch LEFT JOIN orgs o ON o.id=m.org_id
   WHERE c.user_id=$1 AND c.status='active' ORDER BY c.created_at, c.id`, [ctx.user.id])
 
@@ -686,11 +688,12 @@ const listConnections = defineOp({
 const ownConnection = async (ctx: Ctx, id: string): Promise<Row> =>
   await ctx.tx.one('SELECT status, grant_id, client_kind, mode, bound_org, auto_lookup_at FROM connections WHERE id=$1 AND user_id=$2 FOR UPDATE', [id, ctx.user.id]) ?? notFound()
 
-export async function endConnection(ctx: Ctx, id: string): Promise<{ connection_id: string; client: string; status: 'revoked' }> {
+/** `withdrawn`: the person ends it. Not so when the same client only connects again: then what they agreed to for the organization stands until they say otherwise. */
+export async function endConnection(ctx: Ctx, id: string, withdrawn = true): Promise<{ connection_id: string; client: string; status: 'revoked' }> {
   const c = await ownConnection(ctx, id)
   if (c['status'] === 'active') {
     await ctx.tx.run(`UPDATE connections SET status='revoked', epoch=epoch+1, revoked_at=$2 WHERE id=$1`, [id, ctx.now])
-    if (c['auto_lookup_at']) await noteLookup(ctx, id, false)      // so the page does not offer it as still agreed when the client comes back
+    if (withdrawn && c['auto_lookup_at']) await noteLookup(ctx, id, false)      // so the page does not offer it as still agreed when the client comes back
     await ctx.tx.run('UPDATE contexts SET closed_at=$2 WHERE connection_id=$1 AND closed_at IS NULL', [id, ctx.now])
     await ctx.tx.run(`UPDATE context_intents SET status='denied' WHERE connection_id=$1 AND status IN ('pending','approved')`, [id])
     await ctx.tx.run(`${CANCEL} AND connection_id=$2`, [ctx.user.id, id])

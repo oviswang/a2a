@@ -15,7 +15,7 @@ const attention = describe(noted, 'Only when there is something to say. Tell the
 export const inPassing = describe({ ...noted, properties: { ...noted['properties'] as object, how: str }, required: [...noted['required'] as string[], 'how'] }, 'At most once in 20 hours for this person and organization, and only when there is something to say. how says when to mention it.')
 const ATTENTION = { stopped_uses: 1, proposals: 2, follow_ups: 0, refs: ['capability:subtitle-check@2', 'sub_demo0001', 'sub_demo0002'], message: '你用过的 1 个版本现在不能继续使用；2 条提案等你处理。可以在这里处理：https://a2a.example/do' }
 const NOTE = '已经读到、复制或下载到本地的内容无法远程收回。', TELL = '系统不会发通知。请把 invitation_text 里的文字给这位所有者看，由他自己发给对方。'
-const INVITATION = { zh: '林 邀请你加入 A2A.FUN 上的「示例工作室」。请用 zhou@demo.invalid 登录，2026-12-27 16:00（北京时间）前有效。怎么加入：https://a2a.fun/join', en: '林 invited you to join "示例工作室" on A2A.FUN. Sign in with zhou@demo.invalid. Valid until 2026-12-27 16:00 (UTC+8). How to join: https://a2a.fun/en/join' }
+const INVITATION = { zh: '林 邀请你加入 A2A.FUN 上的「示例工作室」。请用 zhou@demo.invalid 登录，2026-12-27 16:00（北京时间）前有效。打开链接查看并加入：https://a2a.example/do/join/inv_demo', en: '林 invited you to join "示例工作室" on A2A.FUN. Sign in with zhou@demo.invalid. Valid until 2026-12-27 16:00 (UTC+8). Open the link to see it and join: https://a2a.example/do/join/inv_demo' }
 const next = describe(str, 'Only when this connection cannot use the organization: what the person has to do for that.'), NEXT = '这个连接的组织是授权时固定的。要使用这个组织，请本人在这个客户端重新连接 A2A.FUN，并在授权页面上选择它。'
 
 export const identitySchemas: Record<string, OpDoc> = {

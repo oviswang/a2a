@@ -31,11 +31,18 @@ const agreedBefore = async (ctx: Ctx, clientId: string): Promise<Map<string, Dat
   FROM lookup_agreements l JOIN connections c ON c.id=l.connection_id AND c.user_id=l.user_id JOIN memberships m ON m.org_id=c.bound_org AND m.user_id=c.user_id AND m.status='active' AND m.joined_at<=l.at
   WHERE c.user_id=$1 AND c.client_id=$2 ORDER BY c.bound_org, l.at DESC, l.id DESC`, [ctx.user.id, clientId])).filter((l) => l['agreed']).map((l) => [l['bound_org'], l['at']]))
 
-/** What the consent page may offer. `lookup`: whether the organization lets members' agents look things up by themselves. `agreed`: see agreedBefore. */
-export const viewChoices = (env: Env, userId: string, clientId: string) => asPerson(env, userId, NO_CONNECTION, async (ctx) => {
-  const agreed = await agreedBefore(ctx, clientId), orgs = (await ownOrgs(ctx)).map((o) => ({ ...o, agreed: agreed.get(o.id) })), invitations = []
+/**
+ * What the consent page may offer. `lookup`: whether the organization lets members' agents look things up by themselves. `agreed`: see agreedBefore. `earlier`: the connections
+ * this registration has, which the new one takes the place of. `last`: the organization it used last, also in one that has ended. `shared`: another account approved it too,
+ * which says something only of a client on somebody's own computer (`local`): a hosted one may register once for everybody.
+ */
+export const viewChoices = (env: Env, userId: string, clientId: string, local = false) => asPerson(env, userId, NO_CONNECTION, async (ctx) => {
+  const agreed = await agreedBefore(ctx, clientId), earlier = (await ownConnections(ctx)).filter((c) => c['client_id'] === clientId).map((c) => ({ mode: c['mode'] as Connection['mode'], org: c['org_name'] ? { id: c['bound_org'] as string, name: c['org_name'] as string } : null }))
+  const last = (await ctx.tx.one('SELECT bound_org FROM connections WHERE user_id=$1 AND client_id=$2 AND bound_org IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT 1', [userId, clientId]))?.['bound_org'] as string | undefined
+  const shared = local && !!await ctx.tx.one(`SELECT 1 FROM oauth_store WHERE model='Grant' AND payload->>'clientId'=$1 AND payload->>'accountId'<>$2 LIMIT 1`, [clientId, userId])
+  const orgs = (await ownOrgs(ctx)).map((o) => ({ ...o, agreed: agreed.get(o.id) })), invitations = []
   for (const i of await openInvites(ctx)) invitations.push({ ...i, lookup: await invitedLookup(ctx, i.org_id) })
-  return { email: ctx.user.email, orgs, invitations, mayCreate: await mayCreate(ctx).then(() => true, (e: unknown) => { if (e instanceof AppError) return false; throw e }) }
+  return { email: ctx.user.email, orgs, invitations, earlier, last, shared, mayCreate: await mayCreate(ctx).then(() => true, (e: unknown) => { if (e instanceof AppError) return false; throw e }) }
 })
 
 /**
@@ -50,6 +57,9 @@ export function openConnection(env: Env, userId: string, a: { uid: string; clien
     const org = await organization(ctx, choice)
     const m = org === null ? undefined : await ctx.tx.one(`SELECT epoch FROM memberships WHERE org_id=$1 AND user_id=$2 AND status='active'`, [org, userId])
     if (org !== null && !m) fail('NOT_FOUND', '没有找到可访问的组织。')
+    // One registration keeps one token, so an earlier connection of it is no longer anybody's. Never by name: that would end the client of another computer.
+    await ctx.tx.lock(`connect:${userId}:${a.clientId}`)
+    for (const c of await ctx.tx.rows(`SELECT id FROM connections WHERE user_id=$1 AND client_id=$2 AND mode=$3 AND status='active' ORDER BY id`, [userId, a.clientId, connection.mode])) await endConnection(ctx, c['id'], false)
     await ctx.tx.run(`INSERT INTO connections(id,user_id,client_id,grant_id,client_kind,mode,bound_org,bound_membership_epoch,scopes,auto_lookup_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
       [connection.id, userId, a.clientId, a.grantId, connection.clientKind, connection.mode, org, m?.['epoch'] ?? null, a.scopes, connection.autoLookupAt])
     if (connection.autoLookupAt) await noteLookup(ctx, connection.id, true)

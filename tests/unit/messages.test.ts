@@ -17,7 +17,7 @@ const ELSEWHERE: Record<string, string[]> = {
   'a word looked for in what a person wrote': ['待补', '待定', '暂无', '无', '未知', '最新', '代码'],
   'words of a question that say nothing about its subject, for search': ['多少 如何 可以 能否 是否 需要 应该 应當 為何 有没 没有 一下 一个 哪些 几个 どう こと です ます'],
   'stored as the reason of a person who gave none': ['核对后批准', '批准'],
-  'the invitation, which comes in both languages': ['{} 邀请你加入 A2A.FUN 上的「{}」。请用{}登录，{}前有效。怎么加入：{}', '你在 A2A.FUN 的账号'],
+  'the invitation, which comes in both languages': ['{} 邀请你加入 A2A.FUN 上的「{}」。请用{}登录，{}前有效。打开链接查看并加入：{}', '你在 A2A.FUN 的账号'],
   'the file of a method follows the language of the method': ['任务', '语言', '市场', '不限', '、', '；', '没有写明适用范围，使用前请先核对', '输入', '步骤', '输出', '输入格式', '输出格式', '{}。何时使用：{}。需要的输入：{}', '固定版本 {}，不会自动更新。{}使用前请确认它仍是组织认可的版本。'],
   'part of a message that is tested as a whole below': ['仅限{}：{}', '{} 条{}', '{}（北京时间）', '指定的审核人或', '已接纳', '已退回', '未采纳', '已批准', '有效期至 {}，过期后请停止使用并重新获取。'],
   'a name that both languages stand in, or that a page shows': ['未命名客户端', '通用检查标准', '你没有权限查看标题'],

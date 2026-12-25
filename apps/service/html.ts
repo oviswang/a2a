@@ -235,7 +235,7 @@ details{margin:0 0 14px}summary{cursor:pointer;padding:9px 0;color:var(--lime)}l
 /* Details of a choice, shown once it is made. A browser that does not know :has drops the rule and always shows them. */
 fieldset:not(:has(input[value=new]:checked)) .founding:not(.shown){display:none}.founding{padding-left:24px}
 /* An earlier agreement stands under its organization while that one is chosen, in place of the general question. An older browser shows both. */
-label.kept:not(:has(input:checked))+.again,form:has(label.kept input:checked) .lookup{display:none}label.again{margin-left:24px}
+label.kept:not(:has(input:checked))+.again,form:has(label.kept input:checked) .lookup,form:has(label.same input:checked) .moved{display:none}label.again{margin-left:24px}
 .warn{border:1px solid var(--lime);border-radius:12px;padding:12px 16px}
 label.option{display:block;border:1px solid var(--line);border-radius:12px;padding:12px 16px 12px 38px;margin-bottom:8px;cursor:pointer}
 label.option:has(input:checked){border-color:var(--lime)}
