@@ -89,13 +89,22 @@ trusted pages (login, consent, confirm) ── browser session ── core/trust
 
 - A review counts through `capabilities/state.ts` alone. A sample marked as leaked (`leaked_samples`) voids every pass
   on it but no veto. An asset or a recommendation past its `revalidate_at` needs a new review.
+- A pass also needs a judgment that qualifies: approved once, not withdrawn (suspended, license revoked, vetoed, or an
+  open critical issue) and meant for the task, language and market. `rubric_fault` (migration 036) is the only place
+  that says so, for approvals, recommendations, search, suggestions, exports and `list_due_reviews` alike. A new pass
+  by a judgment that qualifies restores the version. Objections and vetoes never fall away this way. A first judgment
+  may be measured by its own text. A newer version of the judgment, or a date it reached, voids nothing: maintainers
+  see `rubric_changed`. Recording a new review is stricter (`requireRubric`): the judgment must be usable today.
+- `scripts/unsupported-approvals.ts` lists what rests on reviews that no longer count, by reference only.
 - Reports of problems are never changed. `split_issue` appends to `learning_event_moves`; whatever counts or groups
   reports reads the view `learning_events_now`, not `learning_events`.
 - Whether a human check of a workflow was done comes from `workflow_checkpoints`, never from what a caller claims.
 - A version with scope `callable` is found by everyone, with inputs and outputs only. `asset_access` keeps its steps
   with those who maintain, wrote or review it.
 - Whoever still has to judge a version is not told its author or the other opinions (`authorHidden` in `access.ts`).
-  That includes the submitter of the proposal and, where it would name the same person, the maintainer (`maintainerOf`).
+  That includes the submitter of the proposal and, where it would name the same person, the maintainer (`maintainerOf`),
+  the form of a delivery, and that opinions exist at all: `unspoiled` answers as if nobody had judged, exports always say
+  `judge_first`. Only a version that is ready, or one with an open dispute, shows that others are done.
 - Whether work with a version has to stop is `stopped()` in `capabilities/state.ts`, and whether one asset may be offered
   for new work is `assets/caution.ts`. Every tool that offers, registers or hands out a version asks there. A failed review, a
   veto or an open critical issue stops everything. Disputed reviews, and a stopped newer version, only keep new work away.
