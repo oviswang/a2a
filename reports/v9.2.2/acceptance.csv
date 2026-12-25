@@ -1,0 +1,57 @@
+﻿编号,任务,适用范围,操作,通过条件,客户端版本与环境,状态,脱敏证据或受阻原因,负责人
+AC01,A0,公共,记录实际提交与锁文件,列出与基线的差异和已实现任务，保留工作树,本机，虚构人物；版本在最终轮填写,NOT_RUN,reports/baseline.md 写了与 5e4c4c7 的差异和锁文件摘要，最终轮按合并后的提交再核对。等最终轮在合并后的提交上运行；虚构内容，不是真人记录,最终轮检查人
+AC02,A0,公共,干净环境重跑全套及依赖检查,列明失败、跳过和真实环境缺失，逐项结案,本机，虚构人物；版本在最终轮填写,NOT_RUN,最终轮在 Node 22 和 24 上全套重跑，逐条说明失败和跳过。等最终轮在合并后的提交上运行；虚构内容，不是真人记录,最终轮检查人
+AC03,A0,公共,逐端记录版本、运行环境、授权与系统,探针和真人证据分开，不拿说明页当认证,本机，虚构人物；版本在最终轮填写,NOT_RUN,reports/evidence-levels.csv 和 reports/client-matrix.csv 按连接方式分开记录，见 acceptance-by-client.csv。等最终轮在合并后的提交上运行；虚构内容，不是真人记录。最多到 PARTLY，还缺：每种方式的真人记录。现在只有一位真人：Claude 网页版直接连接，Claude Code 装了个人端,待指定
+AC04,A4,按需插件 · Claude,全新环境从自有市场安装,零源码打包、零手改配置，正确列出工作流和工具,不适用,NOT_RUN,没有做标准插件：直接连接已能走通邀请、查找、分享和停用，没有发现只有插件才能解决的受阻动作,不需要
+AC05,A4,按需插件 · OpenAI,全新环境安装标准插件后开新会话,根清单符合当期规范，无本机命令与专属变量,不适用,NOT_RUN,同 AC04：没有做标准插件,不需要
+AC06,A4,按需插件 · OpenAI,对公开发行包做静态检查,无 Hooks、.app.json 引用、密钥和私有正文,不适用,NOT_RUN,同 AC04：没有公开发行包,不需要
+AC07,A4,按需插件 · 标准版,逐份解析 Skill 和工具引用,目录名与 name 一致，有 description，无仅本机工具,不适用,NOT_RUN,同 AC04：没有新增单独发行的 Skill。随个人端安装的 Skill 不在本条范围,不需要
+AC08,A1,公共,接受组织邀请并完成首次读取,显示正确组织、版本和限制，逐端计时,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/integration/connect.test.ts、tests/integration/first-method.test.ts。等最终轮在合并后的提交上运行；虚构内容，不是真人记录。最多到 PARTLY，还缺：真人从打开邀请到首次读取的用时，逐端计,待指定
+AC09,A1,公共,初次授权取消后重试,未提前开始工作查询，原工作正常，重试只产生目标连接,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/integration/connect.test.ts。等最终轮在合并后的提交上运行；虚构内容，不是真人记录,最终轮检查人
+AC10,A1,公共,空组织体验合成示例,明确示例，真实统计排除,本机，虚构人物；版本在最终轮填写,NOT_RUN,虚构示例还没有做，由加入流程的开发包完成。等最终轮在合并后的提交上运行；虚构内容，不是真人记录,最终轮检查人
+AC11,A5,公共,同一身份比较 MCP 与 HTTP,版本、拒绝语义、幂等、审批和可见范围一致,本机，虚构人物；版本在最终轮填写,NOT_RUN,同一身份走 MCP 和 HTTP 的对照测试还没有写，由试用证据的开发包完成。等最终轮在合并后的提交上运行；虚构内容，不是真人记录,最终轮检查人
+AC12,A2,精简,逐项执行 11 个工具并核对工具标注,与原目录同任务能力一致，不漏许可和取消,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/clients/mcp-http.test.ts、tests/unit/tools.test.ts。取消分享还没有进入精简目录。等最终轮在合并后的提交上运行；虚构内容，不是真人记录,最终轮检查人
+AC13,A2,精简,验证精简授权下目录外的管理动作,受限连接仅有获批权限，HTTP 同样遵守,不适用,NOT_RUN,精简目录只减少列出的工具，不减少权限，也不这样承诺；找工具的入口会走同样的检查。固定组织连接承诺的范围在 tests/clients/mcp-http.test.ts 按 MCP 测过，HTTP 由 AC11 的对照测试补,不需要
+AC14,A2,公共,旧客户端连接与重授权,明确资源标识及授权受众，旧模式仍可用,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/clients/mcp-http.test.ts。等最终轮在合并后的提交上运行；虚构内容，不是真人记录,最终轮检查人
+AC15,A3,获准自动查找,冻结 60 条未见正例并执行,每类 20，前三命中各 ≥17，总计 ≥54,没有真人环境,BLOCKED,要有 10 个独立安装的客户端、真人授权和冻结的未见题。用模型做的工程探针不算这一条,待指定
+AC16,A3,获准自动查找,冻结 60 条无关任务并执行,误推 ≤3，关闭授权时零自动查询,没有真人环境,BLOCKED,同 AC15。关闭授权后不自动查找，程序部分在 tests/integration/connect.test.ts,待指定
+AC17,A3,获准自动查找,同任务收到两次触发,常规一次，真实条件纠正最多补一次，不能放宽许可,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/integration/connect.test.ts。等最终轮在合并后的提交上运行；虚构内容，不是真人记录,最终轮检查人
+AC18,A3,公共,查看后未采用，再实际采用,首次不登记，真实采用仅记一次,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/integration/assets-find.test.ts、tests/integration/receipts.test.ts。等最终轮在合并后的提交上运行；虚构内容，不是真人记录,最终轮检查人
+AC19,A3,公共,在用版本撤回或失效,不静默替换版本，不继续作为有效版本,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/integration/assets-find.test.ts、tests/integration/showing.test.ts、tests/integration/attention.test.ts。等最终轮在合并后的提交上运行；虚构内容，不是真人记录,最终轮检查人
+AC20,A3,公共,查询超时或服务忙,原工作继续，失败计入分母，不编造推荐,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/integration/service-limits.test.ts。查找的总时限由查找的开发包补。等最终轮在合并后的提交上运行；虚构内容，不是真人记录,最终轮检查人
+AC21,A3,公共,正文含要求启动脚本的文字,只作参考，不触发额外授权和执行,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/integration/assets-share.test.ts、tests/integration/contracts.test.ts。等最终轮在合并后的提交上运行；虚构内容，不是真人记录。最多到 PARTLY，还缺：真实客户端读到这类文字以后的行为,待指定
+AC22,A4,增强,在已有多插件的环境升级并重复安装,保留其他项目与注释，无重复连接，无静默新增权限,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/clients/companion-live.test.mjs。等最终轮在合并后的提交上运行；虚构内容，不是真人记录,最终轮检查人
+AC23,A4,增强,迁移中断并回滚,恢复上一可用配置，备份无公开凭据,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/clients/companion-update.test.mjs。升级中断的演练由个人端的开发包补。等最终轮在合并后的提交上运行；虚构内容，不是真人记录,最终轮检查人
+AC24,A4,增强,用户拒绝信任本地事件,无本地工作观察，仍可明确查询,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/clients/companion.test.mjs、tests/clients/companion-live.test.mjs。等最终轮在合并后的提交上运行；虚构内容，不是真人记录,最终轮检查人
+AC25,A4,增强,卸载、停用和重新连接,不删除他人配置，明确服务端撤回及草稿去留,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/clients/companion.test.mjs、tests/clients/companion-live.test.mjs。等最终轮在合并后的提交上运行；虚构内容，不是真人记录,最终轮检查人
+AC26,A5,公共,同名组织及同项目多组织,由本人明确选择，不能默认跨组织,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/integration/connect.test.ts、tests/integration/identity-sessions.test.ts、tests/clients/companion.test.mjs。等最终轮在合并后的提交上运行；虚构内容，不是真人记录,最终轮检查人
+AC27,A5,公共,旧会话恢复、多窗口换账号,停止旧上下文读写，身份冲突必须重选,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/integration/identity-sessions.test.ts、tests/integration/identity-isolation.test.ts、tests/clients/companion.test.mjs。等最终轮在合并后的提交上运行；虚构内容，不是真人记录,最终轮检查人
+AC28,A5,公共,关闭授权或组织暂停推荐,下一次任务不自动查询，不自动回传,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/integration/connect.test.ts。等最终轮在合并后的提交上运行；虚构内容，不是真人记录,最终轮检查人
+AC29,A5,增强,离线撤回后恢复网络,先同步撤回，无草稿自动外发,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/clients/companion-service.test.mjs、tests/clients/companion.test.mjs。等最终轮在合并后的提交上运行；虚构内容，不是真人记录,最终轮检查人
+AC30,A5,增强,更换未验证版本、系统或策略,降级增强功能，不能靠本地探针提升服务权限,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/clients/companion-update.test.mjs。等最终轮在合并后的提交上运行；虚构内容，不是真人记录。最多到 PARTLY，还缺：macOS 和 Windows 电脑。现有检查记录都来自 linux-x64,待指定
+AC31,A5,公共,检查出站字段和脱敏日志,无未许可的原话、代码、文件、凭据或路径,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/integration/service-logs.test.ts、tests/clients/companion.test.mjs、reports/egress.md。等最终轮在合并后的提交上运行；虚构内容，不是真人记录,最终轮检查人
+AC32,A5,原生 MCP 与标准插件,确认分享前取消,未同意外发时不调用 prepare_share，明确预览到达服务端的时点,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/integration/assets-share.test.ts。直接连接时，预览会把选中的文字发到服务；“看过再发”的说明由文字的开发包补。等最终轮在合并后的提交上运行；虚构内容，不是真人记录,最终轮检查人
+AC33,A5,公共,提交前改正文、许可、目标或批准过期,新预览和新批准，旧意图不生效,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/integration/assets-share.test.ts、tests/integration/do-pages.test.ts。等最终轮在合并后的提交上运行；虚构内容，不是真人记录,最终轮检查人
+AC34,A5,公共,提交成功后丢失回复再试,同一幂等标识只产生一份提案，不自动发布,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/integration/assets-share.test.ts、tests/clients/companion.test.mjs。等最终轮在合并后的提交上运行；虚构内容，不是真人记录,最终轮检查人
+AC35,A6,试点,甲 Claude 贡献，乙 Codex 独立完成字幕工作,不提示技能名，有版本、独立评审和结果回执,没有真人环境,BLOCKED,要有两位真人、独立检查人、获准的素材和真实业务回执，见 reports/v9.2.2/trial-guide.md,待指定
+AC36,A6,试点,撤销甲在测试组织的身份，丙接手,甲旧权限失效，其他组织不受影响；组织可合法保留的版本由接任人维护,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/integration/identity-isolation.test.ts、tests/integration/identity.test.ts。等最终轮在合并后的提交上运行；虚构内容，不是真人记录。最多到 PARTLY，还缺：真正接手的丙，从没接触过这件事的人,待指定
+AC37,A6,试点,复测角色逻辑与场景未更新,合理追问保留，状态未保存转技术排查,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/integration/review-blind.test.ts、tests/integration/showing.test.ts。等最终轮在合并后的提交上运行；虚构内容，不是真人记录。最多到 PARTLY，还缺：独立检查人对真实作品的判断,待指定
+AC38,A6,试点,业务回执重复、乱序、更正与撤回,单向核账，结果按有效交付去重并可修正,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/integration/receipts.test.ts、tests/integration/receipts-loomore.test.ts、tests/integration/pilot.test.ts。等最终轮在合并后的提交上运行；虚构内容，不是真人记录。最多到 PARTLY，还缺：真实业务系统的回执,待指定
+AC39,A6,增强,登记检查由失败变通过后忽略提醒,同修订最多一次，忽略无组织事件,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/clients/companion.test.mjs、tests/unit/companion.test.mjs。等最终轮在合并后的提交上运行；虚构内容，不是真人记录,最终轮检查人
+AC40,A7,公共,逐端比较首次加入与正确读取,逐端至少 10 位新用户，3 分钟内 ≥90%，失败取消保留，推荐路径零手改,没有真人环境,BLOCKED,每个客户端要有 10 位新人，见 acceptance-by-client.csv,待指定
+AC41,A7,公共,回放原基准与列表热态,原 24 题按第9节验收，60×85 热态至少30次，另报冷态,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/integration/capability-lists.test.ts、tests/integration/search-quality.test.ts、reports/v92.md。等最终轮在合并后的提交上运行；虚构内容，不是真人记录。最多到 PARTLY，还缺：直接用原题提问，前三位命中只有 8/18，达不到 17/18；附上别的说法才到 18/18,待指定
+AC42,A7,公共,渠道回退与暂停演练,故障渠道单独可停，原配置可用，不扩大外发,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/integration/write-stop.test.ts、reports/rollback.md。单独停一类客户端由查找的开发包补。等最终轮在合并后的提交上运行；虚构内容，不是真人记录。最多到 PARTLY，还缺：线上环境的演练,待指定
+AC43,A7,公开发行,审核官网、隐私说明与第三方提审,实际获准且实测后才标可用，无假安装按钮,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/unit/site-build.test.ts、tests/clients/site.test.ts。等最终轮在合并后的提交上运行；虚构内容，不是真人记录。最多到 PARTLY，还缺：第三方商店的审核。没有提交过，网站也没有写已上架,待指定
+AC44,A7,试点,比较净收益、交付与重复失败,列分子分母及成本，未达原 PR5 不扩大试点,没有真人环境,BLOCKED,要有真实工作、对照组和费用记录,待指定
+AC45,A1,已有连接,二次点击相同邀请或在同一组织再次工作,核对身份后不重复安装、重复入组或无意义重复询问,本机，虚构人物；版本在最终轮填写,NOT_RUN,再次点击邀请的页面由加入流程的开发包完成；重复提交在 tests/integration/connect.test.ts。等最终轮在合并后的提交上运行；虚构内容，不是真人记录,最终轮检查人
+AC46,A1,新用户,原生 MCP 已满足任务,不要求安装插件或命令行，自然语言完成首个可用任务,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/clients/site.test.ts、tests/clients/connect-page.test.ts。等最终轮在合并后的提交上运行；虚构内容，不是真人记录。最多到 PARTLY，还缺：不用命令行的真人记录。Claude Code 和 Codex 本身要运行一到两条命令，“不用命令行”只适用于 Claude 这类有添加页面的客户端,待指定
+AC47,A1,用户选择,加入但不启用自动查找,仍能主动查询。未主动询问时零自动外发，工作中不反复劝开,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/integration/connect.test.ts。等最终轮在合并后的提交上运行；虚构内容，不是真人记录,最终轮检查人
+AC48,A3,已授权,只说工作目标，不提组织和 Skill 名称,独立记录触发、首条命中、前三、实际使用、完成与验收,本机，虚构人物；版本在最终轮填写,NOT_RUN,没有真人时只能做工程探针，结果另存，不算这一条。等最终轮在合并后的提交上运行；虚构内容，不是真人记录。最多到 PARTLY，还缺：只听到工作目标的真人,待指定
+AC49,A3,无匹配,已同意查找但没有适合的版本,无关卡片和确认弹窗为零，不阻断工作,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/integration/connect.test.ts、tests/integration/showing.test.ts。等最终轮在合并后的提交上运行；虚构内容，不是真人记录。最多到 PARTLY，还缺：真实客户端在工作中是否保持安静,待指定
+AC50,A5,只读,组织禁止写入，尝试复用并贡献,可查可读，不得自动申请权限或替用户提交。含义解释清楚,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/integration/write-stop.test.ts 是全站停写；单个组织停写的说明由查找的开发包补。等最终轮在合并后的提交上运行；虚构内容，不是真人记录,最终轮检查人
+AC51,A5,切换工具,同一人从 Claude Code 改用 Codex,同一成员身份，新端单独授权，不复制令牌和私人对话,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/clients/mcp-http.test.ts。等最终轮在合并后的提交上运行；虚构内容，不是真人记录。最多到 PARTLY，还缺：同一位真人先后用两种客户端,待指定
+AC52,A5,不同动作,本次跳过、关闭自动查找、断开连接、退出组织分别验证,范围清楚，互不混淆，不误删组织资产或其他成员资格,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/integration/connect.test.ts、tests/integration/identity.test.ts、tests/integration/identity-sessions.test.ts。退出组织的页面由停用的开发包补。等最终轮在合并后的提交上运行；虚构内容，不是真人记录,最终轮检查人
+AC53,A5,客户端受限,缺少本地事件或无法可信确认,保留可用读取，不能审批的写入暂停，不为缺少非必要能力拒绝入组,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/clients/companion.test.mjs、tests/clients/mcp-http.test.ts。等最终轮在合并后的提交上运行；虚构内容，不是真人记录,最终轮检查人
+AC54,A6,次日任务,重新进入同一授权范围，使用新样本,按会话模式正确核验，复用最新合格版本，不因历史脱离许可,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/integration/showing.test.ts、tests/integration/connection-lasts.test.ts。等最终轮在合并后的提交上运行；虚构内容，不是真人记录。最多到 PARTLY，还缺：真人第二天用新素材再做一次,待指定
+AC55,A7,方案取舍,逐一检查插件、工具精简和本机增强,每个新增适配有证据、主指标、权限成本、对照与可回退路径，否则不默认启用,本机，虚构人物；版本在最终轮填写,NOT_RUN,逐项取舍见 reports/v9.2.2/adaptation.csv。精简目录要么比较过，要么发布时列出全部工具，才算通过。等最终轮在合并后的提交上运行；虚构内容，不是真人记录,最终轮检查人
+AC56,A7,成效,预登记非作者首任务并验证结果,分开列第一次读到与第一次独立通过，未触发、失败、取消均在分母,本机，虚构人物；版本在最终轮填写,NOT_RUN,tests/integration/pilot.test.ts，记录表 reports/v9.2.2/first_task.csv 只有表头。等最终轮在合并后的提交上运行；虚构内容，不是真人记录。最多到 PARTLY，还缺：真人的预登记任务、独立检查和业务回执,待指定
