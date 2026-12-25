@@ -6,7 +6,7 @@ import { withOrg } from '#core/execute.ts'
 import { defineOp } from '#core/types.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
 import { refuseWhenPaused, refuseWhenStopped, writesStopped } from '#core/stop.ts'
-import { digestOf, formatRef, manageUrl, newId, plainName, safeEqual, sameName, serviceUrl, sha256, tail } from '#core/util.ts'
+import { beijing, digestOf, formatRef, JOIN_PAGE, manageUrl, newId, plainName, safeEqual, sameName, sha256, tail } from '#core/util.ts'
 import { accessParams, rightsNarrowed } from '#domain/access.ts'
 import { attention } from '#domain/attention.ts'
 
@@ -269,21 +269,29 @@ const declineInvite = defineOp<{ invitation_id: string }, unknown>({
 
 export interface InviteInput { user_id?: string; email?: string; permissions?: Permission[]; expires_in_hours?: number }
 const notAlreadyIn = (members: { has(id: string): boolean }, userId?: string): void => { if (userId && members.has(userId)) fail('CONFLICT', '对方已经是当前组织的成员。') }
-const tellThem = (ctx: Ctx): string => `系统不会发通知，请自己告诉对方：在智能体里添加 ${serviceUrl(ctx.env)} ，用被邀请的账号登录，在授权页面上接受邀请。已经添加过的，重新连接一次。对方会看到你的名称和登录邮箱。`
+const TELL_THEM = '系统不会发通知。确认后会得到一段写好的邀请文字，由你自己发给对方。对方会看到你的名称和登录邮箱。'
+/** What the inviter passes on themselves, in both languages. Names stand on one line, so that nobody's name can add a line of its own. `email` null: invited by account. */
+export function invitationText(i: { inviter: string; org: string; email: string | null; expires: Date }): { zh: string; en: string } {
+  const who = plainName(i.inviter), org = plainName(i.org), until = beijing(i.expires)
+  return {
+    zh: `${who} 邀请你加入 A2A.FUN 上的「${org}」。请用${i.email ? ` ${i.email} ` : '你在 A2A.FUN 的账号'}登录，${until}前有效。怎么加入：${JOIN_PAGE.zh}`,
+    en: `${who} invited you to join "${org}" on A2A.FUN. Sign in with ${i.email ?? 'your A2A.FUN account'}. Valid until ${until.replace('（北京时间）', ' (UTC+8)')}. How to join: ${JOIN_PAGE.en}`,
+  }
+}
 export const inviteMember = defineOp<InviteInput, unknown>({
-  name: 'invite_member', title: '邀请成员', scope: 'org', allow: ['owner'], sensitive: true, write: true,
+  name: 'invite_member', title: '邀请成员', scope: 'org', allow: ['owner'], sensitive: true, page: () => 'invite', write: true,
   input: object({
     user_id: text({ description: 'The person\'s A2A user id. Give exactly one of user_id and email.' }),
     email: text({ format: 'email', description: 'An address the person has verified with their login. Give exactly one of user_id and email.' }),
     permissions: { ...PERMISSIONS, description: 'Default is member. maintainer looks after assets; owner manages members and exports.' },
     expires_in_hours: { type: 'integer', minimum: 1, maximum: 720, description: 'Default 72.' },
   }),
-  description: 'Use when an owner asks to add one specific person to the current organization. An owner approves recipient, permissions and expiry on a trusted page, then repeat with intent_id. Returns invitation_id for revoke_invite. It replaces an earlier open invitation to the same recipient. No message is sent. note says what to tell the person: they add this service to their agent, sign in and accept on the authorization page. They are not a member until then.',
+  description: 'Use when an owner asks to add one specific person to the current organization. An owner approves recipient, permissions and expiry on a trusted page, then repeat with intent_id. Returns invitation_id for revoke_invite. It replaces an earlier open invitation to the same recipient. No message is sent: invitation_text is a ready message in Chinese and English, without any secret. Show it to the owner, who passes it on. The person is not a member until they sign in and accept.',
   confirm: async (ctx, i) => {
     // Not a oneOf in the schema: some model providers refuse a whole request over one tool with that at the root.
     if (!i.user_id === !i.email) fail('INVALID', '邀请对象请只填一项：user_id 或 email。')
     if (i.user_id) notAlreadyIn(new Set((await ctx.tx.rows(`SELECT user_id FROM memberships WHERE org_id=$1 AND status='active'`, [ctx.org.id])).map((m) => m['user_id'])), i.user_id)
-    return { preview: { '组织': ctx.org.name, '邀请对象': i.user_id ?? i.email!.toLowerCase(), '权限': labels(withMember(i.permissions)), '有效时间（小时）': i.expires_in_hours ?? 72, '说明': tellThem(ctx) } }
+    return { preview: { '组织': ctx.org.name, '邀请对象': i.user_id ?? i.email!.toLowerCase(), '权限': labels(withMember(i.permissions)), '有效时间（小时）': i.expires_in_hours ?? 72, '说明': TELL_THEM } }
   },
   handler: async (ctx, i) => {
     notAlreadyIn(await lockMembersAsOwner(ctx), i.user_id)
@@ -293,12 +301,12 @@ export const inviteMember = defineOp<InviteInput, unknown>({
     await ctx.tx.run('INSERT INTO invitations(org_id,invitation_id,org_name,inviter_alias,target_user,target_email,permissions,expires_at,created_by,inviter_email) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
       [ctx.org.id, id, ctx.org.name, ctx.org.alias, user, email, permissions, expires, ctx.user.id, ctx.user.email])
     await ctx.audit('invitation.created', inviteRef(id), { permissions })
-    return { invitation_id: id, status: 'pending', permissions, expires_at: expires, note: tellThem(ctx) }
+    return { invitation_id: id, status: 'pending', permissions, expires_at: expires, invitation_text: invitationText({ inviter: ctx.org.alias, org: ctx.org.name, email, expires }), note: '系统不会发通知。请把 invitation_text 里的文字给这位所有者看，由他自己发给对方。' }
   },
 })
 
 export const revokeInvite = defineOp<{ invitation_id: string }, unknown>({
-  name: 'revoke_invite', title: '撤销邀请', scope: 'org', allow: ['owner'], sensitive: true, write: true, allowWhenPaused: true, input: INVITE_ID,
+  name: 'revoke_invite', title: '撤销邀请', scope: 'org', allow: ['owner'], sensitive: true, page: () => 'invite', write: true, allowWhenPaused: true, input: INVITE_ID,
   description: 'Use when an owner wants to withdraw an open invitation of the current organization. It can no longer be accepted. This does not remove someone who has already joined: use remove_member.',
   handler: async (ctx, { invitation_id }) => {
     const i = await ctx.tx.one('SELECT status FROM invitations WHERE org_id=$1 AND invitation_id=$2 FOR UPDATE', [ctx.org.id, invitation_id])
@@ -354,7 +362,7 @@ export const listMembers = defineOp<{ cursor?: string; limit?: number }, unknown
 const onlyLess = (ctx: Ctx & { org: OrgScope }): Promise<void> => refuseWhenPaused(ctx.tx, ctx.org.id, '组织已暂停写入，目前只能收回权限。')
 
 export const setMemberPermissions = defineOp<{ user_id: string; permissions: Permission[] }, unknown>({
-  name: 'set_member_permissions', title: '调整成员权限', scope: 'org', allow: ['owner'], sensitive: true, write: true, allowWhenPaused: true,
+  name: 'set_member_permissions', title: '调整成员权限', scope: 'org', allow: ['owner'], sensitive: true, page: () => 'invite', write: true, allowWhenPaused: true,
   input: object({ user_id: text(), permissions: { ...PERMISSIONS, description: 'The complete new set. member is always kept.' } }, ['user_id', 'permissions']),
   description: 'Use when an owner asks to make a member a maintainer or owner, or to take that away, including handing ownership over. An owner approves on a trusted page, then repeat with intent_id. The member\'s open sessions in this organization end and they must select it again. The last owner cannot be demoted.',
   confirm: async (ctx, i) => {

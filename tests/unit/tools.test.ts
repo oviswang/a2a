@@ -16,10 +16,11 @@ test('every tool has a title in both languages and a description that no client 
 })
 test('the everyday list carries no output schemas, and what it leaves out is found or named', () => {
   assert.deepEqual([box.short.length, box.short.some((t) => t.outputSchema)], [17, false])
-  const all = find(), named = [...box.short.map((t) => t.name), ...all.others.map((o: any) => o.name), ...all.not_on_this_connection.tools]
+  const all = find(), named = [...box.short.map((t) => t.name), ...all.others.map((o: any) => o.name), ...all.done_by_the_person.tools, ...all.not_on_this_connection.tools]
   assert.deepEqual(all.matches, [])
   assert.deepEqual(box.full.map((t) => t.name).filter((n) => !named.includes(n)), [])
   assert.deepEqual(all.not_on_this_connection.tools.filter((n: string) => !allOps.find((o) => o.name === n)!.sensitive), ['select_org', 'context_status', 'close_context', 'discover_candidates'])
+  assert.deepEqual(all.done_by_the_person, { where: 'This needs the person themselves. Give them this address and stop: https://api.example.test/do', tools: ['invite_member', 'revoke_invite', 'set_member_permissions', 'resolve_submission', 'record_review', 'approve_version'] })
   assert.ok(all.others.every((o: any) => o.title)); assert.ok(JSON.stringify(all).length < 5000)
 })
 test('find_tools: plain words in English or Chinese lead to the operation, its input and how to run it', () => {
@@ -30,7 +31,8 @@ test('find_tools: plain words in English or Chinese lead to the operation, its i
   }
   assert.deepEqual(find('list_members').matches.map((m: any) => [m.name, m.run_with, m.input_schema.type]), [['list_members', 'run_read_tool', 'object']])
   assert.deepEqual([find('leave_org').matches[0].run_with, find('qwzx').matches], ['run_change_tool', []])
-  // What needs the Companion is named with the way there and without a schema to try.
-  const [invite] = find('invite a colleague').matches; assert.equal(invite.name, 'invite_member'); assert.match(invite.where, /A2A Companion/); assert.ok(!('run_with' in invite) && !('input_schema' in invite))
+  // What the person does themselves is named with its page, what needs the Companion with the way there, both without a schema to try.
+  const [invite] = find('invite a colleague').matches; assert.equal(invite.name, 'invite_member'); assert.match(invite.where, /https:\/\/api\.example\.test\/do\/invite$/)
+  const [remove] = find('remove_member').matches; assert.match(remove.where, /A2A Companion/); for (const m of [invite, remove]) assert.ok(!('run_with' in m) && !('input_schema' in m))
   for (const bad of [{ query: 7 }, { query: 'x'.repeat(201) }, { q: 'x' }]) assert.throws(() => box.find(bad), { code: 'INVALID' })
 })

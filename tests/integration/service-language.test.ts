@@ -87,12 +87,12 @@ test('over https the cookie is as well protected as the others', async () => {
 
 test('all pages other than the previews are in English, and warn as clearly', async () => {
   const b = await reader('lin'), stranger = new Browser(s.origin); await stranger.open('/language/en')
-  assert.match(english(await stranger.open('/')), /only for signing in, authorizing clients and confirming actions/); english(await stranger.open('/login'))
+  assert.match(english(await stranger.open('/')), /is what you do here yourself/); english(await stranger.open('/login'))
   assert.match(english(await b.open('/')), /Signed in as: lin/); english(await b.open('/signed-in'))
   const authorize = async (name: string, uri: string, scope = 'a2a a2a:session') => `/oauth/authorize?${new URLSearchParams({ client_id: await s.register(name, uri), redirect_uri: uri, response_type: 'code', scope, code_challenge: 'a'.repeat(43), code_challenge_method: 'S256' })}`
   const LOCAL = 'http://127.0.0.1:33418/callback'
   const consent = await b.open(await authorize('Claude Code', LOCAL))
-  for (const part of ['Allow this client to connect to A2A.FUN?', 'If you did not just start this connection, refuse it.', 'This computer (127.0.0.1:33418)', 'Choose separately for each session', 'read the restricted assets that you may see, and run sensitive operations', 'Always use: Demo studio', 'It cannot see restricted assets or run sensitive operations such as inviting members.', 'runs only after you confirm it on a secure page', '>Allow connection<', '>Refuse<']) assert.ok(english(consent).includes(part), part)
+  for (const part of ['Allow this client to connect to A2A.FUN?', 'If you did not just start this connection, refuse it.', 'This computer (127.0.0.1:33418)', 'Choose separately for each session', 'read the restricted assets that you may see, and run sensitive operations', 'Always use: Demo studio', 'It cannot see restricted assets, and it cannot invite members or approve content for you. You do that yourself on this website.', 'runs only after you confirm it on a secure page', '>Allow connection<', '>Refuse<']) assert.ok(english(consent).includes(part), part)
   assert.match(english(await b.submit(consent, { decision: 'approve' })), /Choose which organization this connection uses/)
   assert.equal(new URL((await b.submit(consent, { decision: 'approve', choice: 'session' })).url).origin, 'http://127.0.0.1:33418')
   english(await b.submit(consent, { decision: 'approve', choice: 'none', csrf: 'x' }))
@@ -103,7 +103,7 @@ test('all pages other than the previews are in English, and warn as clearly', as
   // Joining and creating on the same page, what automatic lookup sends, and one's own connections.
   const asks = await (await w.session('mei', 'codex', 'studio')).confirmed('invite_member', { email: 'pat@demo.invalid', permissions: ['maintainer'] }); await w.person('pat')
   const pat = await reader('pat'), first = await pat.open(await authorize('Claude Code', LOCAL))
-  for (const part of ['Accept the invitation: join this organization and always use it', '<dt>Organization</dt><dd><strong>Demo studio</strong></dd><dt>Invited by</dt><dd>mei</dd><dt>Address of the inviter</dt><dd>mei@demo.invalid</dd><dt>Your permissions</dt><dd>Member, Maintainer</dd><dt>Expires</dt><dd>27 Dec 2026, 16:00', 'It has no effect until an owner switches it on.', 'Create a new organization and always use it', 'You cannot invite members with this connection.', 'Name of the new organization', 'Members may let their agents look up the organization’s approved methods automatically', 'Look up this organization’s methods automatically while working', 'Tick this if you want your agent to look up your organization’s methods while you work. An owner of the organization must allow it too.', 'You are signed in as</dt><dd>pat@demo.invalid', 'conversations, files and code. Before content goes to the organization, you still see it and confirm it every time.', 'Stop looking things up by yourself'])
+  for (const part of ['Accept the invitation: join this organization and always use it', '<dt>Organization</dt><dd><strong>Demo studio</strong></dd><dt>Invited by</dt><dd>mei</dd><dt>Address of the inviter</dt><dd>mei@demo.invalid</dd><dt>Your permissions</dt><dd>Member, Maintainer</dd><dt>Expires</dt><dd>27 Dec 2026, 16:00', 'It has no effect until an owner switches it on.', 'Create a new organization and always use it', 'Once it is created, you can invite people on this website', 'Name of the new organization', 'Members may let their agents look up the organization’s approved methods automatically', 'Look up this organization’s methods automatically while working', 'Tick this if you want your agent to look up your organization’s methods while you work. An owner of the organization must allow it too.', 'You are signed in as</dt><dd>pat@demo.invalid', 'conversations, files and code. Before content goes to the organization, you still see it and confirm it every time.', 'Stop looking things up by yourself'])
     assert.ok(english(first).replaceAll('&#39;', '’').includes(part), part)
   for (const fields of [{ choice: 'new' }, { choice: 'none', org_name: 'Two answers' }, { choice: 'invite:missing' }] as Record<string, string>[]) assert.match(english(await pat.submit(first, { decision: 'approve', ...fields })), /Nothing was authorized, and no organization was joined or created\. Choose again below\./)
   await w.sql(`UPDATE invitations SET status='revoked' WHERE invitation_id=$1`, [asks.invitation_id]); assert.match(english(await pat.submit(first, { decision: 'approve', choice: `invite:${asks.invitation_id}` })), /This invitation was withdrawn/)
@@ -149,7 +149,7 @@ test('all pages other than the previews are in English, and warn as clearly', as
 })
 
 test('an error without a translation keeps its own words after the meaning of its code', () => {
-  assert.equal(problem('QUOTA', '组织的存储额度已用完，暂时不能新增内容。读取不受影响。'), 'A limit was reached. 组织的存储额度已用完，暂时不能新增内容。读取不受影响。')
+  assert.equal(problem('QUOTA', '这句话还没有译文。'), 'A limit was reached. 这句话还没有译文。')
   assert.equal(problem('QUOTA', '每人最多创建 5 个组织，你已达到上限。'), 'Each person can create at most 5 organizations, and you have reached that limit.')
   assert.equal(problem('NOT_FOUND', 'constructor'), 'This was not found, or you do not have access to it. constructor')
 })
@@ -371,8 +371,13 @@ test('every operation, and every Chinese text that a preview is built from, has 
 test('every refusal that these pages can show has an English one', () => {
   const missing: string[] = []
   const read = (file: string, only?: string[]) => { for (const [name, t] of source(file).defs) if (!only || only.includes(name)) for (let i = 0; i < t.length; i++) if (['fail', 'AppError', 'HttpError', 'refuse'].includes(t[i]!.text) && t[i + 1]?.text === '(') for (let j = i; j < end(t, i + 2, false); j++) if (/\p{Script=Han}/u.test(t[j]!.text) && HAN.test(problem('INVALID', t[j]!.text))) missing.push(t[j]!.text) }
-  for (const f of ['login', 'web', 'oauth', 'respond', 'app']) read(`apps/service/${f}.ts`)
+  for (const f of ['login', 'web', 'oauth', 'respond', 'app', 'pages/act']) read(`apps/service/${f}.ts`)
   read('packages/domain/connect.ts'); read('packages/domain/ops/identity.ts', ['alreadyCreated', 'mayCreate', 'checkNewOrg', 'makeOrg', 'answerInvite', 'join', 'ownConnection', 'endConnection', 'stopLookup'])
+  // The pages under /do run these operations themselves, so every refusal of theirs can be shown.
+  for (const f of ['act', 'assets/checks', 'capabilities/approve', 'capabilities/text', 'core/stop']) read(`packages/domain/${f}.ts`)
+  read('packages/domain/capabilities/reviews.ts', ['requireEnv', 'checkReasons', 'moved', 'requireRubric', 'assess', 'saveReview']); read('packages/domain/core/execute.ts', ['admit', 'stillMember'])
+  read('packages/domain/assets/submissions.ts', ['resolve', 'decides', 'accept', 'audience', 'load']); read('packages/domain/assets/share.ts', ['passOn', 'readiness']); read('packages/domain/assets/common.ts'); read('packages/domain/capabilities/graph.ts', ['requireMaintainer', 'parseNode', 'addLink'])
+  read('packages/domain/ops/identity.ts', ['inviteMember', 'notAlreadyIn', 'revokeInvite', 'setMemberPermissions', 'onlyLess', 'lockMembersAsOwner', 'keepAnOwner'])
   read('packages/domain/core/trusted.ts'); read('packages/domain/core/errors.ts'); read('packages/domain/downloads.ts'); read('packages/domain/receipts.ts', ['revealConnectorSecret', 'signingKey'])
   assert.deepEqual(missing, [])
   assert.doesNotMatch(problem('UNAVAILABLE', /OWNERS_ONLY = '([^']+)'/.exec(readFileSync(`${ROOT}packages/domain/core/execute.ts`, 'utf8'))![1]!), HAN)

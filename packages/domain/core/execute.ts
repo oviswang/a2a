@@ -5,7 +5,7 @@ import type { Tx } from './db.ts'
 import { AppError, fail, fromDatabase } from './errors.ts'
 import { goesOn, refuseWhenStopped } from './stop.ts'
 import { storedBytes } from './usage.ts'
-import { digestOf, newId, sha256, UNTRUSTED, type Json } from './util.ts'
+import { digestOf, doUrl, forThePerson, newId, sha256, UNTRUSTED, type Json } from './util.ts'
 
 const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false, allowUnionTypes: true })
 ;(addFormats as unknown as (a: Ajv2020) => void)(ajv)
@@ -19,8 +19,28 @@ export function validate(schema: Record<string, unknown>, value: unknown): strin
 
 export interface CallOptions { idempotencyKey?: string | undefined; intentId?: string | undefined; requestId?: string | undefined }
 
+/** Said to an agent about something only the person may do: the page for it, or the Companion where there is none yet. */
+function notByAgent(env: Env, op: Op, input: unknown): never {
+  const page = op.page?.((input ?? {}) as Record<string, unknown>)
+  if (page === undefined) return fail('UNTRUSTED_SESSION', UNTRUSTED)
+  const url = doUrl(env, page), { zh, en } = forThePerson(url)
+  return fail('UNTRUSTED_SESSION', zh, { page: url, message_en: en })
+}
+/**
+ * What has to hold in an organization before an operation runs there, for a call by an agent and for the person's own page alike. The caller
+ * has proved the membership and read the two pauses. `input` is not checked yet.
+ */
+export async function admit(env: Env, tx: Tx, op: Op, org: Pick<OrgScope, 'id' | 'permissions' | 'trusted'>, paused: { access_paused: boolean; writes_paused: boolean }, input?: unknown): Promise<void> {
+  if (paused.access_paused && !org.permissions.has('owner')) fail('UNAVAILABLE', OWNERS_ONLY)
+  if (!(op.allow ?? ['member']).some((x) => org.permissions.has(x))) fail('FORBIDDEN', '你在当前组织没有执行此操作的权限。')
+  if (op.sensitive && !org.trusted) notByAgent(env, op, input)
+  if (op.write && paused.writes_paused && !op.allowWhenPaused) fail('UNAVAILABLE', '组织已暂停写入。')
+  if (op.write && !op.allowWhenPaused && env.storageLimit && await storedBytes(tx, org.id) >= env.storageLimit)
+    throw new AppError('QUOTA', '组织的存储额度已用完，暂时不能新增内容。读取不受影响。', { retryable: false })
+}
+
 /** Resolves who is calling and which org this one session is bound to. Never guesses an org. `seen.org` is set as soon as that org is known, for the log. */
-async function authorize(env: Env, tx: Tx, p: Principal, op: Op, requestId: string, seen: { org: string | null }): Promise<Ctx> {
+async function authorize(env: Env, tx: Tx, p: Principal, op: Op, input: unknown, requestId: string, seen: { org: string | null }): Promise<Ctx> {
   const now = env.now()
   const conn = await tx.one('SELECT * FROM connections WHERE id=$1 AND user_id=$2', [p.connectionId, p.userId])
   if (!conn || conn['status'] !== 'active') return fail('UNAUTHENTICATED', '此连接已撤销，请重新授权。')
@@ -54,12 +74,7 @@ async function authorize(env: Env, tx: Tx, p: Principal, op: Op, requestId: stri
      WHERE m.org_id=$1 AND m.user_id=$2`, [orgId, p.userId])
   if (!m || m['status'] !== 'active' || m['epoch'] !== membershipEpoch) return fail('ORG_NOT_SELECTED', ENDED)
   const permissions = new Set<Permission>(m['permissions'])
-  if (m['access_paused'] && !permissions.has('owner')) return fail('UNAVAILABLE', OWNERS_ONLY)
-  if (!(op.allow ?? ['member']).some((x) => permissions.has(x))) return fail('FORBIDDEN', '你在当前组织没有执行此操作的权限。')
-  if (op.sensitive && !trusted) return fail('UNTRUSTED_SESSION', UNTRUSTED)
-  if (op.write && m['writes_paused'] && !op.allowWhenPaused) return fail('UNAVAILABLE', '组织已暂停写入。')
-  if (op.write && !op.allowWhenPaused && env.storageLimit && await storedBytes(tx, orgId) >= env.storageLimit)
-    throw new AppError('QUOTA', '组织的存储额度已用完，暂时不能新增内容。读取不受影响。', { retryable: false })
+  await admit(env, tx, op, { id: orgId, permissions, trusted }, { access_paused: m['access_paused'], writes_paused: m['writes_paused'] }, input)
   return withOrg(base, { id: orgId, name: m['org_name'], alias: m['alias'], permissions, membershipEpoch, rightsEpoch: m['rights_epoch'], trusted, contextId })
 }
 
@@ -68,10 +83,15 @@ async function authorize(env: Env, tx: Tx, p: Principal, op: Op, requestId: stri
  * operation waited for a lock. NOWAIT, so this never joins a deadlock: a change that is still under way
  * makes the caller try again. A row this very transaction changed is its own doing (demoting oneself).
  */
-async function stillAllowed({ tx, connection, user, org }: Ctx): Promise<void> {
-  const live = (table: string, key: string) => `SELECT 1 FROM ${table} WHERE ${key} AND (status='active' AND epoch=$3 OR xmin=pg_current_xact_id()::xid) FOR SHARE NOWAIT`
+async function stillAllowed(ctx: Ctx): Promise<void> {
+  const { tx, connection, user, org } = ctx
   if (!await tx.one(live('connections', 'id=$1 AND user_id=$2'), [connection.id, user.id, connection.epoch])) fail('UNAUTHENTICATED', '此连接已撤销，请重新授权。')
-  if (org && !await tx.one(live('memberships', 'org_id=$1 AND user_id=$2'), [org.id, user.id, org.membershipEpoch])) fail('ORG_NOT_SELECTED', ENDED)
+  if (org) await stillMember(ctx)
+}
+const live = (table: string, key: string) => `SELECT 1 FROM ${table} WHERE ${key} AND (status='active' AND epoch=$3 OR xmin=pg_current_xact_id()::xid) FOR SHARE NOWAIT`
+/** The part of it that also holds for a page, which belongs to no connection. */
+export async function stillMember({ tx, user, org }: Ctx): Promise<void> {
+  if (!await tx.one(live('memberships', 'org_id=$1 AND user_id=$2'), [org.id, user.id, org.membershipEpoch])) fail('ORG_NOT_SELECTED', ENDED)
 }
 const ENDED = '你在该组织的访问已结束，请新开会话重新选择。'
 export const OWNERS_ONLY = '组织正在核对成员和授权，暂时只有所有者可以进入。'
@@ -131,7 +151,7 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
   input = structuredClone(input)                             // previews add what they showed; the caller's object stays as it was
   try {
     const data = await env.db.tx({ user: principal.userId }, async (tx) => {
-      const ctx = await authorize(env, tx, principal, op, requestId, seen)
+      const ctx = await authorize(env, tx, principal, op, input, requestId, seen)
       if (!goesOn(op)) await refuseWhenStopped(tx)
       const intentId = op.confirm ? opts.intentId : undefined
       if (intentId === undefined) {

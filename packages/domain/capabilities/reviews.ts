@@ -108,7 +108,7 @@ export async function previewReview(ctx: Ctx, i: ReviewInput): Promise<Confirm> 
     计为独立复验: a.independent, 说明: a.hard && a.qualified && a.kind !== 'model' ? '确认后，这个版本会停止推荐，而且不能撤销，只能提交新版本。' : a.author ? '你参与了这个版本，意见只作参考。' : a.kind === 'human' ? '确认即表示这是你本人作出的判断。' : '只作参考，不能代替真人复验。' } }
 }
 /** Failures this version has to be shown to handle: the samples of the change it came from, and critical counterexamples. Only the ones this person may know about. */
-async function toTest(ctx: Ctx, nodes: Node[]): Promise<string[]> {
+export async function toTest(ctx: Ctx, nodes: Node[]): Promise<string[]> {
   const refs = [...(await regressionRefs(ctx.tx, nodes)), ...(await counterexamples(ctx.tx, nodes)).filter((c) => c.critical)].map((x) => x.ref)
   return [...await mayName(ctx, refs)].sort()
 }
