@@ -163,9 +163,9 @@ test('helpers: any other operation is found, runs through the same checks, and w
     ['read', 'whoami', `{"a":${'['.repeat(5000)}${']'.repeat(5000)}}`, 'INVALID']] as const) assert.equal((await inside(lin, kind, tool, args))['code'], code, `${tool} ${JSON.stringify(args).slice(0, 40)}`)
   assert.deepEqual((await lin.call('run_change_tool', { tool: 'leave_org', idempotency_key: 'k' }))['details'].problems, ['/ additionalProperties:idempotency_key'])
 
-  // Neither the operations that need a trusted session, nor choosing one, nor the summary that the Companion shows first.
+  // Neither the operations that need a trusted session, which name the person's own page where there is one, nor choosing one, nor the summary that the Companion shows first.
   for (const o of LISTED.filter((x) => x.sensitive || ['select_org', 'context_status', 'close_context', 'discover_candidates'].includes(x.name))) {
-    const r = await inside(mei, o.write ? 'change' : 'read', o.name, { idempotency_key: newSecret() }); assert.equal(r['code'], 'UNTRUSTED_SESSION', o.name); assert.match(r['message'], /A2A Companion/)
+    const r = await inside(mei, o.write ? 'change' : 'read', o.name, { idempotency_key: newSecret() }); assert.equal(r['code'], 'UNTRUSTED_SESSION', o.name); const page = o.page?.({}); if (page === undefined) assert.match(r['message'], /A2A Companion/); else { assert.equal((r['details'] as any).page, `${s.origin}/do${page && `/${page}`}`, o.name); assert.doesNotMatch(r['message'], /Companion/) }
   }
   assert.equal((await inside(lin, 'change', 'invite_member', { email: 'x@demo.invalid', idempotency_key: 'k' }))['code'], 'FORBIDDEN', 'a member hears that it is not theirs to do')
   // Not even with the handle of a real session, where the Companion would have asked the person.

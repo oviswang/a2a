@@ -110,7 +110,7 @@ test('creating on the page tells what create_org tells, and makes the same organ
   const other = await a.choose('none', { org_name: '新的工作室' }); assert.equal(other.status, 422); assert.match(other.text, /没有选中“创建新组织”/)
   // Nothing has to be entered twice, and nothing is chosen that the person did not choose.
   assert.deepEqual([kept(other), kept(await a.choose('', { org_name: '海风"影视', auto_lookup: 'yes' })), kept(await a.choose('new', { auto_lookup: 'yes' }))], [{ choice: 'none', name: '新的工作室', lookup: false }, { choice: undefined, name: '海风&#34;影视', lookup: true }, { choice: 'new', name: '', lookup: true }])
-  assert.match(a.page.text, /用这个连接不能邀请成员[^]*Claude Code 或 Codex 里的 A2A Companion[^]*href="https:\/\/github\.com\/oviswang\/a2a\/tree\/main\/adapters"/); assert.doesNotMatch(a.page.text, /set_org_controls/)
+  assert.match(a.page.text, /你可以在这个网站邀请成员[^]*href="\/do\/invite"/); assert.doesNotMatch(a.page.text, /set_org_controls/)
   assert.deepEqual(await count('fay'), { connections: 1, memberships: 0, orgs: 0 })
   const token = await a.token(await a.choose('new', { org_name: ' 新的 工作室 ', auto_lookup: 'yes' })), me = await ask(token, 'whoami')
   assert.deepEqual([me.connection.fixed_org.name, me.connection.automatic_lookup.agreed, me.connection.automatic_lookup.allowed_by_org], ['新的 工作室', true, true])
@@ -396,7 +396,7 @@ test('joining or creating in the chat says what is needed to use it, and select_
   const fixed = await s.authorize({ user: 'una', clientName: 'ChatGPT', singleOrg: 'studio' }); await w.sql(`UPDATE memberships SET status='removed' WHERE org_id='studio' AND user_id='user_una'`)
   assert.match((await ask(fixed.accessToken, 'select_org', { org_id: 'studio' })).message, /你已不在这个连接固定的组织里.*重新连接/)
   const session = await w.connect('una'), id2 = await invite('una@demo.invalid'); assert.equal((await session.confirmed('accept_invite', { invitation_id: id2 })).next, undefined, 'there select_org will do')
-  const refused = await ask((await s.authorize({ user: 'mei', clientName: 'ChatGPT', singleOrg: 'studio' })).accessToken, 'invite_member', { email: 'x@demo.invalid' }); assert.equal(refused.code, 'UNTRUSTED_SESSION'); assert.match(refused.message, /装在 Claude Code 或 Codex 里的插件.*adapters/)
+  const refused = await ask((await s.authorize({ user: 'mei', clientName: 'ChatGPT', singleOrg: 'studio' })).accessToken, 'invite_member', { email: 'x@demo.invalid' }); assert.equal(refused.code, 'UNTRUSTED_SESSION'); assert.match(refused.message, /由本人完成.*\/do\/invite$/)
   assert.match((await s.browser('mei').open('/')).text, /href="\/connections"/)
 })
 

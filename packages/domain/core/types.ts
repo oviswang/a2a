@@ -86,6 +86,8 @@ export interface Op<I = any, O = any> {
   write: boolean
   /** Needs a trusted session: restricted reads, approvals, membership, exports. */
   sensitive?: boolean
+  /** Next to `sensitive`: the page under /do where the person does this themselves, such as 'invite', from input that nobody has checked. Undefined: none does. */
+  page?: (input: Record<string, unknown>) => string | undefined
   /** Still allowed while the org has paused writes, e.g. leaving, revoking, quarantining. */
   allowWhenPaused?: boolean
   /** Whether it goes on while the operator has stopped all writes, see core/stop.ts. Left out: personal operations do, others as `allowWhenPaused` says. */

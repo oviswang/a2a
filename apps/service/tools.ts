@@ -6,7 +6,7 @@ import type { Tool } from '@modelcontextprotocol/sdk/types.js'
 import type { Op } from '#core/types.ts'
 import { validate } from '#core/execute.ts'
 import { fail } from '#core/errors.ts'
-import { UNTRUSTED } from '#core/util.ts'
+import { doUrl, forThePerson, UNTRUSTED } from '#core/util.ts'
 import { TOO_DEEP, tooDeep } from './respond.ts'
 import { englishTitle, titleOf } from './tool-titles.ts'
 
@@ -84,7 +84,8 @@ export function toolbox(ops: readonly Op[], origin: string) {
   const rest = [...listed.values()].filter((o) => !(EVERYDAY as readonly string[]).includes(o.name)).map((op) => ({ op, verb: words(op.name.split('_')[0]!.replace(/^my$/, '')), heading: words(`${op.name} ${titleOf(op)}`), use: words(op.description.split('. ')[0]!), text: words(op.description) }))
   /** The verb of its name counts more, so that inviting comes before the three other things done with an invitation. Rare words count more too, so that "which of my" says little. */
   const weight = (word: string) => { const n = rest.filter((o) => o.heading.has(word) || o.text.has(word)).length; return n ? Math.log(1 + rest.length / n) : 0 }
-  const show = (op: Op) => (elsewhere(op) ? { name: op.name, title: englishTitle(op), where: WHERE } : { name: op.name, run_with: runWith(op), description: toolFor(op).description, input_schema: toolFor(op).inputSchema })
+  const itself = forThePerson(doUrl({ appOrigin: origin })).en, byPerson = (o: Op) => !!o.sensitive && !!o.page
+  const show = (op: Op) => (byPerson(op) ? { name: op.name, title: englishTitle(op), where: forThePerson(doUrl({ appOrigin: origin }, op.page!({}))).en } : elsewhere(op) ? { name: op.name, title: englishTitle(op), where: WHERE } : { name: op.name, run_with: runWith(op), description: toolFor(op).description, input_schema: toolFor(op).inputSchema })
 
   const check = (name: string, args: Record<string, unknown>): void => {
     const problems = validate(extra.find((t) => t.name === name)!.inputSchema as Record<string, unknown>, args)
@@ -100,7 +101,7 @@ export function toolbox(ops: readonly Op[], origin: string) {
       const asked = [...words(query)].map((w) => [w, weight(w)] as const), score = (o: typeof rest[number]) => asked.reduce((n, [w, x]) => n + x * ((o.verb.has(w) ? 2 : 0) + (o.heading.has(w) ? 3 : 0) + (o.use.has(w) ? 1 : 0) + (o.text.has(w) ? 1 : 0)), 0)
       const best = rest.map((o) => [score(o), o.op] as const).filter(([n]) => n > 0).sort((a, b) => b[0] - a[0]).slice(0, BEST).map(([, op]) => op)
       const others = rest.map((o) => o.op).filter((o) => !best.includes(o))
-      return { matches: best.map(show), others: others.filter((o) => !elsewhere(o)).map((o) => ({ name: o.name, title: englishTitle(o) })), not_on_this_connection: { where: WHERE, tools: others.filter(elsewhere).map((o) => o.name) } }
+      return { matches: best.map(show), others: others.filter((o) => !elsewhere(o)).map((o) => ({ name: o.name, title: englishTitle(o) })), done_by_the_person: { where: itself, tools: others.filter(byPerson).map((o) => o.name) }, not_on_this_connection: { where: WHERE, tools: others.filter((o) => elsewhere(o) && !byPerson(o)).map((o) => o.name) } }
     },
     /** The operation and its arguments inside a call of run_read_tool or run_change_tool. */
     inside(name: string, args: Record<string, unknown>): { op: Op; args: Record<string, unknown> } {

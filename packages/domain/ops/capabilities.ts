@@ -1,6 +1,6 @@
 import { defineOp, type Ctx, type Op, type Permission } from '#core/types.ts'
 import { fail, notFound } from '#core/errors.ts'
-import { formatRef } from '#core/util.ts'
+import { formatRef, parseRef } from '#core/util.ts'
 import { accessParams, outdated, type Node } from '#domain/access.ts'
 import { openConflictIssues } from '#domain/assets/conflicts.ts'
 import type { JobHandler } from '#domain/worker.ts'
@@ -121,8 +121,14 @@ const linkAssets = defineOp<LinkInput, unknown>({
   },
 })
 
+/** Its page. Capabilities and delivery forms have none yet, nor has a new date for the next review. */
+const ofVersion = (ref: unknown): string | undefined => {
+  if (ref === undefined) return ''
+  const [, asset] = /^(?:asset:)?([^:]+)$/.exec(String(ref)) ?? []
+  return asset === undefined ? undefined : parseRef(asset) ? `version/${asset}` : ''
+}
 const approve = defineOp<ApproveInput, unknown>({
-  name: 'approve_version', title: '批准资料版本', scope: 'org', write: true, allow: KEEPERS, sensitive: true,
+  name: 'approve_version', title: '批准资料版本', scope: 'org', write: true, allow: KEEPERS, sensitive: true, page: (i) => (i['revalidate_at'] === undefined ? ofVersion(i['ref']) : undefined),
   description: 'Use when a maintainer accepts one candidate version of a single asset, such as a decision, failure, case or rule, so that colleagues can find and read it. Needs an independent human pass from record_review, a live license, a verifiable source and no open dispute, conflict, veto or critical issue. Only the assigned maintainer or an owner who wrote no part of it may approve. Methods are recommended with set_default, which also approves their required parts. Cases that must pass need two reviewers. A version from propose_change also needs a counted pass with one case per regression sample, its reference, such as failure@1, as the case id. For an approved version, revalidate_at sets or renews its next review. For an earlier approved version whose newer one was stopped, use it without a date to go back: it can be recommended again, with nothing reviewed anew. Stopping another newer version ends that.',
   input: object({ ref: { ...NODE_REF, pattern: PART.pattern, description: 'Fixed version of the asset, e.g. decision@2.' }, reason: str(1000, 'Why, for the permanent record.'),
     revalidate_at: { ...REVISIT, description: 'When it has to be reviewed again, for any kind. From then on it is not used or recommended until renewed. Putting off a date that was set needs a new independent pass; an earlier or first date does not.' } }, ['ref', 'reason']),
@@ -172,7 +178,7 @@ const CASE = object({
 const SAMPLE = { type: 'string', pattern: '^[A-Za-z0-9:_.-]{3,100}$', description: 'Digest identifying the exact sample set.' }
 
 const recordReview = defineOp<ReviewInput, unknown>({
-  name: 'record_review', title: '记录评审意见', scope: 'org', write: true, sensitive: true,
+  name: 'record_review', title: '记录评审意见', scope: 'org', write: true, sensitive: true, page: (i) => (i['reviewer_kind'] === undefined || i['reviewer_kind'] === 'human' ? ofVersion(i['target']) : undefined),
   description: 'Use to record a judgement a person has actually made on one fixed version, sample and environment. Set reviewer_kind to "model" or "program" when the judgement came from you or a script: it is kept as advice only. The person confirms the exact text on a trusted page. The service decides whether it counts as independent; authors, submitters and people without review permission never do. Report cases that were not run as not_run. The page lists known failure samples that have to be tested; include each as a case. A sample that was marked as leaked is refused. A pass does not change what is recommended.',
   input: object({
     target: NODE_REF, baseline_rev: REV, env_id: ENV, sample_digest: SAMPLE, rubric_ref: { type: 'string', maxLength: 100, description: 'The judgment asset the reviewer judged by, as a fixed version that can be used now, e.g. judgment@1. A judgment under review may name itself.' },

@@ -203,7 +203,7 @@ test('no translation is left in English, and every one keeps the names of our ow
     assert.deepEqual(same, [], lang)
     // The authorization page is in Chinese and English only, so its buttons are quoted as they stand there.
     for (const [key, words] of [['invite-2', ['Accept the invitation', 'Allow connection']], ['invite-3', ['Sign out']], ['join-3-more', ['Accept the invitation', 'Allow connection']], ['after-page', ['Look up this organization’s methods automatically while working']],
-      ['after-prompts', ['suggest_assets', 'get_version', 'report_use']], ['after-companion', ['A2A Companion', 'Claude Code', 'Codex']], ['other-help', ['MCP', 'Streamable HTTP', 'OAuth']]] as const) {
+      ['after-prompts', ['suggest_assets', 'get_version', 'report_use']], ['other-help', ['MCP', 'Streamable HTTP', 'OAuth']]] as const) {
       for (const w of words) assert.ok(own[key]!.includes(w), `${lang} ${key} lacks "${w}"`)
     }
   }

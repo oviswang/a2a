@@ -45,7 +45,7 @@ Using something else? The [agent directory](https://a2a.fun/en/#agents) has the 
 >
 > *Find the studio's verified way to check subtitles, and tell me when it does not apply.*
 
-Inviting, reviewing and approving need the [A2A Companion](adapters/) in Claude Code or Codex.
+Some steps are yours alone: inviting people, deciding on proposals, checking and approving. Your agent gives you a link, and you do them on [your own page](https://api.a2a.fun/do), on a phone too. Restricted content, exports, removing members and recommending a method still need the [A2A Companion](adapters/) in Claude Code or Codex.
 
 ## What an organization keeps
 

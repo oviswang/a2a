@@ -88,16 +88,22 @@ const withdraw = defineOp<{ submission_id: string; expected_version?: number; re
   },
 })
 
+/** Whether this person may accept or return a proposal, as load() gives it. */
+const decides = async (ctx: Ctx, s: Row): Promise<boolean> => (s['base_revision'] > 0 ? await maintains(ctx, 'asset', s['asset_id']) : isKeeper(ctx)) || s['designated'] && s['submitter_id'] !== ctx.user.id
+/** For the page about one proposal: whether it is the caller's own, and whether they may decide it. */
+export async function standingOf(ctx: Ctx, id: string): Promise<{ own: boolean; decides: boolean }> {
+  const s = await load(ctx, id)
+  return { own: s['submitter_id'] === ctx.user.id, decides: await decides(ctx, s) }
+}
 interface Resolve { submission_id: string; expected_version: number; decision: 'accept' | 'return' | 'reject'; reason: string; reason_code?: string; corrected_kind?: Kind }
 const resolve = defineOp<Resolve, unknown>({
-  name: 'resolve_submission', title: '处理提案', scope: 'org', sensitive: true, write: true,
+  name: 'resolve_submission', title: '处理提案', scope: 'org', sensitive: true, page: (i) => (/^[\w-]{1,80}$/.test(String(i['submission_id'] ?? '')) ? `proposal/${i['submission_id']}` : ''), write: true,
   description: 'Use when a maintainer or the designated reviewer has read a proposal with get_submission and decided. A change to an existing asset is for its maintainer, an owner or the designated reviewer; any maintainer may take a new one and becomes its maintainer. accept creates exactly one candidate version, which still needs an independent human review before it can be recommended; return sends it back with a reason; reject erases its content. Returning or rejecting a suggested change also needs reason_code, which feeds correction_summary: wrong only when the suggestion itself was mistaken. Content, audience and license cannot be changed here. If the kind is wrong, give corrected_kind: the proposal goes back and the submitter must preview and confirm again.',
   input: input({ submission_id: text(80), expected_version: { type: 'integer', minimum: 1 }, decision: { enum: ['accept', 'return', 'reject'] }, reason: text(1000), reason_code: { enum: ['wrong', 'incomplete', 'duplicate', 'out_of_scope', 'other'] }, corrected_kind: KIND }, ['submission_id', 'expected_version', 'decision', 'reason']),
   handler: async (ctx, i) => {
     refuseUnsafe(ctx, { reason: i.reason })
     const s = await load(ctx, i.submission_id, true)
-    const inCharge = s['base_revision'] > 0 ? await maintains(ctx, 'asset', s['asset_id']) : isKeeper(ctx)
-    if (!inCharge && !(s['designated'] && s['submitter_id'] !== ctx.user.id)) return fail('FORBIDDEN', '只有这项资产的维护人或指定审核人可以处理。')
+    if (!await decides(ctx, s)) return fail('FORBIDDEN', '只有这项资产的维护人或指定审核人可以处理。')
     if (i.corrected_kind === s['kind']) return fail('INVALID', '更正后的类型与原类型相同。')
     if (i.corrected_kind && i.decision === 'reject') return fail('INVALID', '更正类型时请退回，不要拒绝。')
     const decision = i.corrected_kind ? 'return' : i.decision, status = { accept: 'accepted', return: 'returned', reject: 'rejected' }[decision]

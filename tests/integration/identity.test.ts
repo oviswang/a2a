@@ -62,8 +62,11 @@ test('[I02] submitting create_org again after approval leaves one org with one f
 test('inviting says on the page and in the result that nobody is notified', async () => {
   const w = await world(); await w.person('ana'); const mei = await w.session('mei', 'claude_code', 'studio')
   const ask = await mei.call('invite_member', { user_id: 'user_ana' }); await mei.approve(ask.intent_id)
-  const note = '系统不会发通知，请自己告诉对方：在智能体里添加 https://a2a.test/mcp ，用被邀请的账号登录，在授权页面上接受邀请。已经添加过的，重新连接一次。对方会看到你的名称和登录邮箱。'
-  assert.deepEqual([ask.preview['说明'], (await mei.call('invite_member', {}, { intentId: ask.intent_id })).note], [note, note])
+  const done = await mei.call('invite_member', {}, { intentId: ask.intent_id })
+  assert.deepEqual([ask.preview['说明'], done.note], ['系统不会发通知。确认后会得到一段写好的邀请文字，由你自己发给对方。对方会看到你的名称和登录邮箱。', '系统不会发通知。请把 invitation_text 里的文字给这位所有者看，由他自己发给对方。'])
+  // Invited by account, so no address is named that the inviter may not know.
+  assert.match(done.invitation_text.zh, /^mei 邀请你加入 A2A\.FUN 上的「[^」]+」。请用你在 A2A\.FUN 的账号登录，.+前有效。怎么加入：https:\/\/a2a\.fun\/join$/); assert.match(done.invitation_text.en, /^mei invited you to join "[^"]+" on A2A\.FUN\. Sign in with your A2A\.FUN account\. Valid until .+\. How to join: https:\/\/a2a\.fun\/en\/join$/)
+  assert.ok(!JSON.stringify(done).includes('demo.invalid'))
 })
 
 test('create_org refuses blank and invisible names, and a denied preview creates nothing', async () => {

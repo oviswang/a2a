@@ -47,7 +47,7 @@ codex mcp add a2a --url https://api.a2a.fun/mcp
 >
 > 找出工作室验证过的字幕检查方法，告诉我什么情况下不适用。
 
-邀请成员、评审和批准，目前需要在 Claude Code 或 Codex 里使用 [A2A Companion](adapters/)。
+有些步骤只能由你本人完成：邀请成员、处理提案、检查和批准。智能体会给你一个链接，你在[自己的页面](https://api.a2a.fun/do)上完成，手机上也可以。受限资料、导出、移除成员和把方法设为推荐，目前还需要 Claude Code 或 Codex 里的 [A2A Companion](adapters/)。
 
 ## 组织能留下什么
 

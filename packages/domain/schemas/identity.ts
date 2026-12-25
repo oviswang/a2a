@@ -9,7 +9,8 @@ const switches: Schema = obj(Object.fromEntries(controls.map((c) => [c, bool])))
 const attention = describe(obj({ stopped_uses: describe(count, 'Versions this person recorded a use of lately and that cannot be used now; my_affected_uses lists them.'), proposals: describe(count, 'list_submissions with waiting_for_me lists them.'), follow_ups: describe(count, 'list_due_reviews lists them.'),
   refs: describe(arr(str), 'A few of them, by reference only.'), message: str }), 'Only when there is something to say. Tell the person once.')
 const ATTENTION = { stopped_uses: 1, proposals: 2, follow_ups: 0, refs: ['capability:subtitle-check@2', 'sub_demo0001', 'sub_demo0002'], message: '你用过的 1 个版本现在不能继续使用；2 条提案等你处理。' }
-const NOTE = '已经读到、复制或下载到本地的内容无法远程收回。', TELL = '系统不会发通知，请自己告诉对方：在智能体里添加 https://a2a.example/mcp ，用被邀请的账号登录，在授权页面上接受邀请。已经添加过的，重新连接一次。对方会看到你的名称和登录邮箱。'
+const NOTE = '已经读到、复制或下载到本地的内容无法远程收回。', TELL = '系统不会发通知。请把 invitation_text 里的文字给这位所有者看，由他自己发给对方。'
+const INVITATION = { zh: '林 邀请你加入 A2A.FUN 上的「示例工作室」。请用 zhou@demo.invalid 登录，2026-12-27 16:00（北京时间）前有效。怎么加入：https://a2a.fun/join', en: '林 invited you to join "示例工作室" on A2A.FUN. Sign in with zhou@demo.invalid. Valid until 2026-12-27 16:00 (UTC+8). How to join: https://a2a.fun/en/join' }
 const next = describe(str, 'Only when this connection cannot use the organization: what the person has to do for that.'), NEXT = '这个连接的组织是授权时固定的。要使用这个组织，请本人在这个客户端重新连接 A2A.FUN，并在授权页面上选择它。'
 
 export const identitySchemas: Record<string, OpDoc> = {
@@ -38,8 +39,8 @@ export const identitySchemas: Record<string, OpDoc> = {
     example: { input: { invitation_id: 'inv_demo' }, data: { status: 'declined', org_name: '示例工作室' } },
   },
   invite_member: {
-    output: confirmable(obj({ invitation_id: str, status: is('pending'), permissions, expires_at: time, note: str })),
-    example: { input: { email: 'zhou@demo.invalid', permissions: ['member'], expires_in_hours: 72 }, data: { invitation_id: 'inv_demo', status: 'pending', permissions: ['member'], expires_at: '2026-12-27T08:00:00.000Z', note: TELL } },
+    output: confirmable(obj({ invitation_id: str, status: is('pending'), permissions, expires_at: time, invitation_text: describe(obj({ zh: str, en: str }), 'For the owner to pass on themselves. Not sent by the service.'), note: str })),
+    example: { input: { email: 'zhou@demo.invalid', permissions: ['member'], expires_in_hours: 72 }, data: { invitation_id: 'inv_demo', status: 'pending', permissions: ['member'], expires_at: '2026-12-27T08:00:00.000Z', invitation_text: INVITATION, note: TELL } },
   },
   revoke_invite: {
     output: obj({ status: oneOf('revoked', 'declined') }),
