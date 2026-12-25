@@ -47,6 +47,7 @@ test('waiting in line counts, a full line is no answer, and neither says that th
   const [alone, asked, search, other] = await Promise.all([timed(s.http(zhou!, 'suggest_assets', { input: LOOK })), s.http(zhou!, 'suggest_assets', { input: { ...LOOK, explicit: true } }), s.http(zhou!, 'search_assets', { input: { query: '字幕' } }), s.http(zhou!, 'get_version', { input: { ref: 'skill@1' } })])
   gaveUp(alone.r, ALONE); assert.ok(alone.ms < 3_000, 'at once'); gaveUp(asked, ASKED); gaveUp(search, ASKED); assert.equal(other.status, 429, 'anything else is told to come back')
   assert.deepEqual(await traces(), before); await free(); await Promise.all(stuck)
+  const lines = w.logs.map((l) => JSON.parse(l) as Obj).filter((l) => l['event'] === 'op.failed' && ['suggest_assets', 'search_assets'].includes(l['op'])); assert.ok(lines.length >= 4, 'the operator can count them'); assert.ok(lines.every((l) => !l['org_id'] && !l['connection_id']), 'and nobody is named')
 })
 
 test('an answer that comes too late is not kept, no statement goes on past the end, and a connection that comes late goes back', async () => {

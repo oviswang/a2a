@@ -18,7 +18,12 @@ export type InTurn = <T>(c: Caller, work: () => Promise<T>, latest?: number) => 
 /** One operation when its turn comes, the same for both transports. The time a lookup may take began with the request, and a line that is full or slow is no answer either. */
 export async function runInTurn(inTurn: InTurn, env: Env, c: Caller, op: Op, input: Record<string, unknown>, opts: CallOptions): Promise<Result> {
   const all = op.lookup?.(input)?.all, until = all === undefined ? undefined : (c.since ?? Date.now()) + all; let began = false
-  try { return await inTurn(c, () => { began = true; return execute(env, c.principal, op, input, { ...opts, until }) }, until) } catch (e) { throw began ? e : unanswered(op, input) ?? e }
+  try {
+    return await inTurn(c, () => { began = true; return execute(env, c.principal, op, input, { ...opts, until }) }, until)
+  } catch (e) {
+    const none = began ? undefined : unanswered(op, input); if (!none) throw e
+    env.log('op.failed', { op: op.name, code: none.code, request_id: opts.requestId ?? null }); throw none       // execute() logs what began
+  }
 }
 
 export function apiRoutes(env: Env, config: ServiceConfig, ops: readonly Op[], callerOf: (req: Request) => Promise<Caller>, inTurn: InTurn, events: { arrived(id: string, ip: string): void; inTurn: OrgTurn; verified(id: string): void }): express.Router {
