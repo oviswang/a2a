@@ -88,17 +88,17 @@ export function createApp(base: Env, config: ServiceConfig, ops: readonly Op[] =
     }
     if (c.org) usage.add(c.org, n)
   }
-  const inTurn = <T>(c: Caller, work: () => Promise<T>): Promise<T> => turns.run([`person:${c.principal.userId}`, ...(c.org ? [`org:${c.org}`] : [])], work)
+  const inTurn = <T>(c: Caller, work: () => Promise<T>, latest?: number): Promise<T> => turns.run([`person:${c.principal.userId}`, ...(c.org ? [`org:${c.org}`] : [])], work, latest)
   const ours = (req: Request): void => { const from = req.get('origin'); if (from !== undefined && from !== config.appOrigin) throw new AppError('FORBIDDEN', '不接受来自其他网站的请求。') }
   const caller = async (req: Request): Promise<Caller> => {
-    ours(req)
+    const since = Date.now(); ours(req)
     // Looking up a token costs a query, so guessing them is limited by address. Three times the usual, because people behind one address
     // whose tokens ran out are refused once before they renew them.
     const key = `bad-token:${network(req.ip)}`, most = config.limits.ip * 3, wait = limiter.full(key, most)
     if (wait) over(wait, 'bad-token', key)
     const c = await authenticate(req).catch((e: unknown) => { if (req.headers.authorization && e instanceof HttpError && e.httpStatus === 401) limiter.hit(key, most); throw e })
     charge(c)
-    return c
+    return { ...c, since }
   }
   const mcp = mcpHandler(env, ops, inTurn), json = express.json({ limit: '1mb' })
   app.post('/mcp', async (req, res, next) => { res.locals['caller'] = await caller(req); next() }, json, refuseDeep, (req, res) => {

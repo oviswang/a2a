@@ -4,11 +4,10 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import type { Env, Op, Result } from '#core/types.ts'
-import { execute } from '#core/execute.ts'
 import { fail } from '#core/errors.ts'
 import { newId } from '#core/util.ts'
 import { answer } from './answers.ts'
-import type { InTurn } from './api.ts'
+import { runInTurn, type InTurn } from './api.ts'
 import type { Caller } from './oauth.ts'
 import { errorBody, toAppError } from './respond.ts'
 import { isCompanion, toolbox } from './tools.ts'
@@ -59,11 +58,11 @@ export function mcpHandler(env: Env, ops: readonly Op[], inTurn: InTurn): (req: 
     if (op.write) delete input['idempotency_key']
     if (op.write && key !== undefined && typeof key !== 'string') fail('INVALID', 'idempotency_key 必须是字符串。')
     // A blank or non-string intent_id must fail as an unknown intent, not start a new preview.
-    return inTurn(caller, () => execute(env, caller.principal, op, input, {
+    return runInTurn(inTurn, env, caller, op, input, {
       requestId, intentId: op.confirm && intentId !== undefined ? String(intentId) : undefined,
       // MCP gives no stable identity to a retried call. A key made up here would let a retry write twice, so a missing one is refused as over HTTP.
       idempotencyKey: op.write ? key as string | undefined : undefined,
-    }))
+    })
   }
   const call = async (caller: Caller, name: string, args: Record<string, unknown>): Promise<CallToolResult> => {
     const requestId = newId('req'), op = box.get(name)

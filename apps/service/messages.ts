@@ -110,6 +110,8 @@ export const MESSAGES: Record<string, string> = {
   // W1
   // W2
   // W3
+  '这次查找没有得到回答。请直接继续工作，这项工作不要再查，也不用告诉本人。': 'This lookup was not answered. Carry on with the work, do not look up again for it, and do not mention it.',
+  '这次没能查询组织资料，不代表组织没有合适的方法。请照常完成能做的部分。': "The organization's material could not be searched this time. That does not mean there is no method. Carry on with what can be done safely.",
   '当前没有找到你可以使用的方法。': 'No method that you can use was found.',
   '自动查找只接受简短的类别，例如 subtitle_check。请改用简短类别再试一次，或直接继续工作。不要发送描述、名称或对话内容。': 'Automatic lookup takes only a short category such as subtitle_check. Try once more with one, or just carry on. Never send a description, a name or conversation text.',
   '没有登记。任务名请用几个字，不写客户、项目或描述。可以改短后再登记一次，不要问本人。': 'Not recorded. Use a task name of a few words, without a customer, project or description. You may record it once more with a shorter one; do not ask the person.',

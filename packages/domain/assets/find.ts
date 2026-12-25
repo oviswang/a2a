@@ -5,7 +5,7 @@ import { fail, notFound } from '#core/errors.ts'
 import { beijing, canonical, formatRef } from '#core/util.ts'
 import { CODE, KINDS } from '#contracts/kinds.ts'
 import { accessParams, authorHidden, isKeeper, lacking, maintainerOf, needing, outdated, refusesPurpose, requiredClosure, requiredClosures, type Node } from '../access.ts'
-import { mayActAlone, onlyShortFacts, sameTask, taskNames } from '../lookup.ts'
+import { LOOKUP, mayActAlone, onlyShortFacts, sameTask, taskNames } from '../lookup.ts'
 import { NO_LONGER, newsInPassing, sayStopped } from '../attention.ts'
 import { nodeRef } from '../capabilities/graph.ts'
 import { opinionsFor } from '../capabilities/reviews.ts'
@@ -143,7 +143,7 @@ const FIRST_PLACES = 20
 const MOST_ALSO = 6
 const ALSO = 'Up to 6 short phrases for the same thing in other words, best 2 to 5 words each: how colleagues would title it, the name of the kind of work, and the same in the languages the organization writes in. Key words, never sentences or details from the conversation.'
 const search = defineOp<Search, unknown>({
-  name: 'search_assets', title: '搜索组织资产', scope: 'org', write: false,
+  name: 'search_assets', title: '搜索组织资产', scope: 'org', write: false, lookup: () => LOOKUP.asked,
   description: 'Use when the person wants to look something up in the selected organization. Matching is by words only: also takes other wordings and languages. Returns short cards for versions this person may read, one per asset; use get_version for the body. Order: may be used now, verified in env_id, words (title before body, rare before common) and closeness to the conditions given, date. Pass on next_cursor for more. With env_id each card says verified, blocked or unknown for that environment. An empty result only means nothing readable matched: if also was left out, try once more with it before saying there is nothing. Being listed does not mean a method was used or works in this environment; items with usable:false must not be recommended, unknown means nobody has shown it works there, and notice says what stands in the way.',
   input: input({
     query: text(300, { description: 'A few words, not the conversation.' }), also: { ...array(text(60), MOST_ALSO), description: ALSO }, kinds: array({ enum: [...KINDS] }, 10), task_kind: text(80), language: text(40), market: text(40), env_id: text(100),
@@ -285,7 +285,7 @@ const download = defineOp<{ ref: string; format?: 'json' | 'skill_md' }, unknown
 const MAX_CARDS = 3, MAX_OMITTED = 3, MAX_NAMES = 20, MAX_NEAR = 5, BUDGET = 1200
 interface Suggest { task_kind: string; language?: string; market?: string; env_id?: string; purpose?: string; budget_tokens?: number; in_progress_ref?: string; explicit?: boolean }
 const suggest = defineOp<Suggest, unknown>({
-  name: 'suggest_assets', title: '推荐适合当前任务的版本', scope: 'org', write: false,
+  name: 'suggest_assets', title: '推荐适合当前任务的版本', scope: 'org', write: false, lookup: (i) => (i['explicit'] === true ? LOOKUP.asked : LOOKUP.alone),
   description: 'Call once at the start of a real piece of work, not for small talk, to see whether the organization has an approved method for it. By yourself only while the person and the organization have automatic lookup on; if it is refused, do not bring it up, just carry on. Otherwise only when the person asks, with explicit:true. Send only a short task category such as subtitle_check, and the language if known; never conversation text. Nothing fits: carry on without a word, except for one more call: use the name in known_task_kinds that means this same task, or in too_wide the narrower one that is exactly this work; with not_matched use the listed value that is true for this work, or leave the condition out if it does not matter. If a card fits, read it with get_version, follow it within its limits, and tell the person in one short sentence which method you use. A card is not a use. omitted names more that fits. With in_progress_ref, that version stays in place unless blocked is true.',
   input: input({
     task_kind: text(80, { description: 'Short code for the kind of work, e.g. subtitle_check.' }), language: text(40, { description: 'Language of the material as a code, e.g. zh or en. Not a name such as Chinese.' }), market: text(40, { description: 'Leave out unless the person named one.' }),

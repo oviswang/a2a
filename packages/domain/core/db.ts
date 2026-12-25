@@ -8,28 +8,43 @@ pg.types.setTypeParser(1700, Number)
 export type Row = Record<string, any>
 export interface Scope { user?: string | null; org?: string | null; email?: string | null }
 
+/** The longest one statement may take where the whole has an end. */
+const MOST = 3_000, SLACK = 100
+/** As PostgreSQL says it when a statement was stopped. */
+const late = (): Error => Object.assign(new Error('out of time'), { code: '57014' })
+
 /** One transaction with a fixed scope. Every query in the domain goes through this. */
 export class Tx {
-  readonly #client: pg.PoolClient
-  constructor(client: pg.PoolClient) { this.#client = client }
+  readonly #client: pg.PoolClient; readonly #until: number | undefined; #most: number
+  /** `most`: what the database was told already, in milliseconds. */
+  constructor(client: pg.PoolClient, until?: number, most = Infinity) { this.#client = client; this.#until = until; this.#most = most }
+  /** With an end, no statement starts after it, and none runs on past it. The database is only told anew when little time is left. */
+  async #query<T extends Row = Row>(sql: string, params?: unknown[]): Promise<pg.QueryResult<T>> {
+    if (this.#until !== undefined && !sql.startsWith('ROLLBACK')) {
+      const left = this.#until - Date.now(), most = Math.min(left, MOST)
+      if (left <= 0) throw late()
+      if (most < this.#most - SLACK) { await this.#client.query(`SET LOCAL statement_timeout=${Math.ceil(most)}`); this.#most = most }
+    }
+    return this.#client.query<T>(sql, params)
+  }
   async rows<T extends Row = Row>(sql: string, params: unknown[] = []): Promise<T[]> {
-    return (await this.#client.query<T>(sql, params)).rows
+    return (await this.#query<T>(sql, params)).rows
   }
   async one<T extends Row = Row>(sql: string, params: unknown[] = []): Promise<T | undefined> {
     return (await this.rows<T>(sql, params))[0]
   }
   /** Number of rows affected. */
   async run(sql: string, params: unknown[] = []): Promise<number> {
-    return (await this.#client.query(sql, params)).rowCount ?? 0
+    return (await this.#query(sql, params)).rowCount ?? 0
   }
   /** Re-scope inside the transaction. Only core/execute.ts and system workers may call this. */
   async setScope(s: Scope): Promise<void> {
-    await this.#client.query(`SELECT set_config('app.user',$1,true), set_config('app.org',$2,true), set_config('app.email',$3,true)`,
+    await this.#query(`SELECT set_config('app.user',$1,true), set_config('app.org',$2,true), set_config('app.email',$3,true)`,
       [s.user ?? '', s.org ?? '', s.email ?? ''])
   }
   /** Serializes work on one named thing within one org until commit. */
   async lock(name: string): Promise<void> {
-    await this.#client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [name])
+    await this.#query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [name])
   }
 }
 
@@ -49,18 +64,32 @@ export class Db {
     this.pool.on('connect', (c) => { c.on('error', () => {}) })
   }
 
-  async tx<T>(scope: Scope, fn: (tx: Tx) => Promise<T>): Promise<T> {
-    const client = await this.pool.connect().catch((e: Error & { code?: string }) => {
+  /** A connection, or nothing after `until`: one that comes later goes straight back. */
+  #connect(until: number | undefined): Promise<pg.PoolClient> {
+    const wait = this.pool.connect()
+    if (until === undefined) return wait
+    return new Promise((go, no) => {
+      let over = false; const timer = setTimeout(() => { over = true; no(new Error('timeout exceeded')) }, Math.max(0, until - Date.now()))
+      wait.then((c) => { clearTimeout(timer); if (over) c.release(); else go(c) }, (e: Error) => { clearTimeout(timer); no(e) })
+    })
+  }
+
+  /** `until`: the moment, as Date.now() gives it, after which nothing of it is waited for, goes on or is kept. */
+  async tx<T>(scope: Scope, fn: (tx: Tx) => Promise<T>, until?: number): Promise<T> {
+    const client = await this.#connect(until).catch((e: Error & { code?: string }) => {
       // The pool says this in words only. It is no fault of the request, and the operator should hear of it.
       if (!e.code && /timeout exceeded/.test(e.message)) this.#report(Object.assign(e, { code: POOL_FULL }))
       throw e
     })
     let broken: Error | undefined
     try {
-      await client.query('BEGIN; SET LOCAL ROLE a2a_app')     // role and scope both end with the transaction
-      const tx = new Tx(client)
+      const most = until === undefined ? undefined : Math.min(until - Date.now(), MOST)
+      if (most !== undefined && most <= 0) throw late()
+      await client.query(`BEGIN; SET LOCAL ROLE a2a_app${most === undefined ? '' : `; SET LOCAL statement_timeout=${Math.ceil(most)}`}`)     // role, limit and scope all end with the transaction
+      const tx = new Tx(client, until, most)
       await tx.setScope(scope)
       const out = await fn(tx)
+      if (until !== undefined && Date.now() > until) throw late()
       await client.query('COMMIT')
       return out
     } catch (e) {

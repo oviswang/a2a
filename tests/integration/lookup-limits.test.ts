@@ -1,0 +1,69 @@
+/** A lookup never holds up the work: one deadline for all of it, one kind of client that can be stopped, and an organization that takes nothing new. Synthetic. */
+import test, { after, type TestContext } from 'node:test'
+import assert from 'node:assert/strict'
+import { Db } from '#core/db.ts'
+import { execute } from '#core/execute.ts'
+import { getOp } from '#domain/registry.ts'
+import { CONNECTIONS } from '#service/limits.ts'
+import { startTestService } from '#service/testing.ts'
+import { rejects, world } from '../harness.ts'
+
+type Obj = Record<string, any>
+const w = await world(); await w.sql(`UPDATE orgs SET auto_suggest=true WHERE id='studio'`)
+const ends: (() => Promise<void>)[] = []; after(async () => { for (const e of ends) await e() })
+const ALONE = 'This lookup was not answered. Carry on with the work, do not look up again for it, and do not mention it.', ASKED = "The organization's material could not be searched this time. That does not mean there is no method. Carry on with what can be done safely."
+const LOOK = { task_kind: 'subtitle_check' }
+/** Holds a table, so that whatever needs it waits as for a slow query. */
+async function lock(t: TestContext, table: string) {
+  const c = await w.admin.connect(); let held = true; await c.query('BEGIN'); await c.query(`LOCK TABLE ${table} IN ACCESS EXCLUSIVE MODE`)
+  const free = async () => { if (held) { held = false; await c.query('ROLLBACK'); c.release() } }; t.after(free); return free
+}
+/** The service with as many connections to the database as in production. */
+async function service() { const db = new Db(w.url, CONNECTIONS), s = await startTestService({ env: Object.assign(Object.create(w.env), { db }) }); ends.push(async () => { await s.close(); await db.close() }); return s }
+const timed = async <T>(p: Promise<T>): Promise<{ r: T; ms: number }> => { const at = Date.now(), r = await p; return { r, ms: Date.now() - at } }
+const traces = () => w.sql(`SELECT (SELECT count(*) FROM attention_told)::int AS told, (SELECT count(*) FROM audit_log WHERE action LIKE 'asset.s%')::int AS audit`)
+const gaveUp = (r: { status: number; body: Obj }, text: string) => assert.deepEqual([r.status, r.body['code'], r.body['retryable'], r.body['details'], r.body['message']], [503, 'UNAVAILABLE', false, { reason: 'lookup_not_answered' }, text])
+
+test('a database that hangs: a lookup unasked ends within its time and leaves nothing behind; one that was asked for waits as before', async (t) => {
+  const s = await service(), token = (await s.authorize({ user: 'mei', clientName: 'Claude Code', singleOrg: 'studio', autoLookup: true })).accessToken, call = (op: string, input: Obj) => s.http(token, op, { input })
+  const mcp = async (input: Obj) => { const r = await fetch(`${s.origin}/mcp`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'suggest_assets', arguments: input } }) }); const { result } = await r.json() as Obj; return { status: 503, body: result.structuredContent as Obj } }
+  await call('list_members', {}); const before = await traces(), free = await lock(t, 'links')
+  // Within its time, with room for a machine that is busy with other tests.
+  const alone = Promise.all([timed(call('suggest_assets', LOOK)), timed(mcp(LOOK))]), asked = timed(call('suggest_assets', { ...LOOK, explicit: true }))
+  for (const { r, ms } of await alone) { gaveUp(r, ALONE); assert.ok(ms >= 2_900 && ms < 5_500, `${ms} ms`) }
+  assert.deepEqual(await traces(), before); await new Promise((r) => setTimeout(r, 1_500)); await free()
+  const late = await asked; assert.equal(late.r.status, 200); assert.ok(late.ms > 4_000, `${late.ms} ms`); assert.ok(late.r.body['data'].cards.length)
+})
+
+test('waiting in line counts, a full line is no answer, and neither says that there is no method', async (t) => {
+  const s = await service(), of = (user: string, autoLookup = true) => s.authorize({ user, clientName: 'Claude Code', singleOrg: 'studio', autoLookup }).then((a) => a.accessToken), [mei, lin, zhou] = [await of('mei'), await of('lin'), await of('zhou')], before = await traces()
+  const free = await lock(t, 'idempotency'), hold = (token: string, n: number) => Array.from({ length: n }, () => s.http(token, 'revoke_connection', { input: { connection_id: 'conn_none' } })), stuck = hold(mei!, 4)
+  await new Promise((r) => setTimeout(r, 300))
+  // All four places of the organization are taken: this one never starts, and still ends in time.
+  const waited = await timed(s.http(lin!, 'suggest_assets', { input: LOOK })); gaveUp(waited.r, ALONE); assert.ok(waited.ms >= 3_500 && waited.ms < 5_500, `${waited.ms} ms`)
+  // Then the line of one person is full as well: 4 places and 40 behind them.
+  stuck.push(...hold(zhou!, 44)); await new Promise((r) => setTimeout(r, 800))
+  const [alone, asked, search, other] = await Promise.all([timed(s.http(zhou!, 'suggest_assets', { input: LOOK })), s.http(zhou!, 'suggest_assets', { input: { ...LOOK, explicit: true } }), s.http(zhou!, 'search_assets', { input: { query: '字幕' } }), s.http(zhou!, 'get_version', { input: { ref: 'skill@1' } })])
+  gaveUp(alone.r, ALONE); assert.ok(alone.ms < 3_000, 'at once'); gaveUp(asked, ASKED); gaveUp(search, ASKED); assert.equal(other.status, 429, 'anything else is told to come back')
+  assert.deepEqual(await traces(), before); await free(); await Promise.all(stuck)
+})
+
+test('an answer that comes too late is not kept, no statement goes on past the end, and a connection that comes late goes back', async () => {
+  const db = new Db(w.url, 1), rows = () => w.sql(`SELECT 1 FROM attention_told WHERE user_id='user_mei'`), write = `INSERT INTO attention_told VALUES ('studio','user_mei',now())`, scope = { user: 'user_mei', org: 'studio' }, late = { code: '57014' }; await w.sql('DELETE FROM attention_told')
+  await assert.rejects(db.tx(scope, async (tx) => { await tx.run(write); await new Promise((r) => setTimeout(r, 400)) }, Date.now() + 300), late); assert.deepEqual(await rows(), [])
+  const many = await timed(db.tx(scope, async (tx) => { for (;;) await tx.rows('SELECT pg_sleep(0.2)') }, Date.now() + 700).catch((e: Obj) => e['code'])); assert.equal(many.r, '57014'); assert.ok(many.ms < 1_500, `${many.ms} ms`)
+  // The answer itself was not in time for the person, but a note that goes wrong on the way does not end it.
+  assert.equal(await db.tx(scope, async (tx) => { await tx.run('SAVEPOINT a'); await tx.rows('SELECT 1/0').catch(() => tx.run('ROLLBACK TO SAVEPOINT a')); return (await tx.one('SELECT 7 AS n'))!['n'] }, Date.now() + 2_000), 7)
+  let go!: () => void; const busy = db.tx({}, () => new Promise<void>((r) => { go = r })); await new Promise((r) => setTimeout(r, 50))
+  await assert.rejects(db.tx({}, async () => assert.fail('ran'), Date.now() + 100), { code: 'POOL_FULL' }); go(); await busy; assert.equal((await db.tx({}, (tx) => tx.one('SELECT 1 AS n')))!['n'], 1)
+  await db.tx(scope, async (tx) => assert.equal((await tx.one('SHOW statement_timeout'))!['statement_timeout'], '1min'), undefined); await db.close()
+})
+
+test('no connection and a stopped statement read as no answer; what the person has to do first keeps its own words', async () => {
+  const none = new Db(w.url, 1, undefined, 100), env = Object.assign(Object.create(w.env), { db: none }), mei = await w.connect('mei', 'codex', { singleOrg: 'studio' }); let go!: () => void
+  const busy = none.tx({}, () => new Promise<void>((r) => { go = r })), run = (op: string, input: Obj) => rejects(execute(env, mei.principal, getOp(op)!, input), 'UNAVAILABLE'); await new Promise((r) => setTimeout(r, 50))
+  for (const [op, input] of [['search_assets', { query: '字幕' }], ['suggest_assets', { ...LOOK, explicit: true }]] as const) assert.deepEqual([(await run(op, input)).message, (await run(op, input)).details], ['这次没能查询组织资料，不代表组织没有合适的方法。请照常完成能做的部分。', { reason: 'lookup_not_answered' }])
+  assert.equal((await run('whoami', {})).retryable, true); go(); await busy; await none.close()
+  const free = await w.connect('mei', 'codex'); for (const op of ['search_assets', 'suggest_assets']) { const e = await rejects(free.call(op, op === 'search_assets' ? {} : LOOK), 'ORG_NOT_SELECTED'); assert.doesNotMatch(e.message, /没有.*方法/); assert.equal(e.details?.['reason'], undefined) }
+  const off = await rejects(mei.call('suggest_assets', LOOK), 'PRECONDITION'); assert.equal(off.details?.['missing'], 'person')
+})

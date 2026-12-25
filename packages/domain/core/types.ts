@@ -105,6 +105,11 @@ export interface Op<I = any, O = any> {
   /** Set next to a `confirm` that may return null. Clients then show the person what is about to be sent. */
   confirmSometimes?: true
   handler: (ctx: Ctx, input: I) => Promise<O>
+  /**
+   * On a lookup, from input that nobody has checked: what is said when it got no answer, and how many milliseconds it may take, `all` with the time in line or `work` without. Somebody goes on working
+   * meanwhile, so the client is never told to try again.
+   */
+  lookup?: (input: Record<string, unknown>) => { unanswered: string; all?: number; work?: number }
   /** Not listed over MCP (e.g. raw file import). Still reachable over HTTP. */
   httpOnly?: boolean
   /**
