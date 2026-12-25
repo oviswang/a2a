@@ -111,6 +111,7 @@ test('a refused share names every field at once and is kept nowhere; an equal fo
   const empty = await rejects(eve.agent.call('prepare_share', { ...base, payload: {} }), 'INVALID') as any
   for (const f of ['payload.inputs', 'payload.steps', 'payload.outputs', 'details.input_schema', 'applicability.languages', 'applicability.markets']) assert.ok(names(empty, 'missing').includes(`${f} required`), f)
   assert.match(empty.message, /语言和市场也是，不要为此询问/); assert.ok(empty.details.fields.payload.steps && empty.details.fields.applicability.languages)
+  const elsewhere = await rejects(eve.agent.call('prepare_share', { ...base, kind: 'knowledge', payload: { statement: 'Warm rollers do not jam.' } }), 'INVALID') as any; for (const f of ['payload', 'payload.source', 'details.source_digest', 'applicability.markets']) assert.ok(names(elsewhere, 'missing').includes(`${f} required`), f)
   // A wrong name does not hide what else is missing, and is not repeated.
   const wrong = await rejects(eve.agent.call('prepare_share', { ...base, payload: { ...text, violet_basis: 'tried twice' }, details: { input_schema: 'text' } }), 'INVALID') as any
   for (const f of ['payload unknown_field', 'details.input_schema type', 'details.output_schema required', 'applicability.markets required']) assert.ok(names(wrong, 'problems').includes(f), `${f} in ${names(wrong, 'problems')}`)

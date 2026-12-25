@@ -203,7 +203,7 @@ const prepare = defineOp<Prepare, unknown>({
     if (i.license_id === undefined && license_id) filled.push('license_id')
     refuseUnsafe(ctx, { ...content, source_ref: i.source_ref ?? null }, i.origin)
     const gaps = kind ? (await readiness(ctx, { kind, content })).problems.filter((p) => !(p.field === 'title' && !content.title)) : []
-    const body = read || Object.keys(i.payload ?? {}).length || undefined
+    const body = Object.keys(content.payload).length || undefined      // a body of which nothing belongs there is none
     if (!kind || !content.title || !body || !audience || !license_id || read && gaps.length) return fail('INVALID', '内容还不完整，没有保存。请按 fields 一次补齐 missing 里的全部内容，再预览。能从刚完成的工作里知道的直接填写，语言和市场也是，不要为此询问。只有本人才知道的，一次问清，不要编造。', {
       missing: [...Object.entries({ kind, title: content.title, payload: body, audience, license_id }).filter(([, v]) => !v).map(([field]) => ({ field, rule: 'required' })), ...gaps],
       ...(license_id ? {} : { licenses }), ...(kind ? { fields: fieldGuide(kind) } : {}), ...(read ? { dropped: read.dropped } : {}) })
