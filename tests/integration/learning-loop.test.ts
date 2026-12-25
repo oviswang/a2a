@@ -50,7 +50,7 @@ test('a closed issue whose watch has ended is due, for its maintainers and the p
   assert.deepEqual(await zhou2.call('record_follow_up', { issue_id, result: 'recurred', note: '今天又出现一次误报。' }), { issue_id, result: 'recurred', status: 'reopened' })
   assert.equal((await issueOf(mei2, issue_id)).status, 'reopened')
   // Somebody who has left cannot look; whoever is due to act sees that.
-  await close(w, mei2, issue_id); await zhou2.call('leave_org', { org_id: 'studio' }); w.advance(2 * 24 * 60 + 1)
+  await close(w, mei2, issue_id); await zhou2.confirmed('leave_org', { org_id: 'studio' }); w.advance(2 * 24 * 60 + 1)
   assert.equal((await (await at('mei')).call('list_due_reviews')).follow_ups[0].still_member, false)
 })
 
@@ -192,10 +192,10 @@ test('leaving first shows what the person submitted and may still download', asy
   const c = await lin.call('leave_org', { org_id: 'studio' }); assert.equal(c.status, 'confirmation_required')
   assert.equal(c.preview.可先下载的版本数, c.preview.可先下载的版本.length); assert.ok(c.preview.可先下载的版本.some((v: any) => v.ref === 'skill@1'))
   assert.match(c.preview.说明, /先下载/); assert.equal((await lin.call('whoami')).alias, 'lin'); assert.ok((await lin.call('request_download', { ref: 'skill@1' })).content, 'still there while the person decides')
-  // What they may not download is not promised, and with nothing to take along nobody is asked.
-  assert.equal((await zhou.call('leave_org', { org_id: 'studio' })).status, 'left')
+  // What they may not download is not promised. They are asked all the same, because it cannot be undone.
+  const plain = await zhou.call('leave_org', { org_id: 'studio' }); assert.deepEqual([plain.status, '可先下载的版本数' in plain.preview, plain.preview.再次加入], ['confirmation_required', false, '需要新的邀请。']); assert.equal((await zhou.confirmed('leave_org', { org_id: 'studio' })).status, 'left')
   await mei.call('manage_license', { action: 'update', license_id: 'studio-internal-demo', can_download: false })
-  assert.equal((await (await w.connect('lin')).call('leave_org', { org_id: 'studio' })).status, 'left')
+  assert.equal((await (await w.connect('lin')).confirmed('leave_org', { org_id: 'studio' })).status, 'left')
 })
 
 test('owners see resources whose keeper has left, and a reader sees who looks after a version', async () => {
@@ -203,7 +203,7 @@ test('owners see resources whose keeper has left, and a reader sees who looks af
   assert.equal((await lin.call('get_version', { ref: 'skill@1' })).maintainer, 'mei')
   const made = await accept(mei, (await submit(lin, share('resource', { details: { ...complete.resource.details, custodian: 'zhou' } }))).submission_id); await approve(mei, ana, made.ref)
   assert.deepEqual((await mei.call('list_members')).needs_maintainer, [])
-  await (await w.connect('zhou')).call('leave_org', { org_id: 'studio' })
+  await (await w.connect('zhou')).confirmed('leave_org', { org_id: 'studio' })
   assert.deepEqual((await mei.call('list_members')).needs_maintainer, [{ type: 'asset', id: made.ref.split('@')[0], why: 'custodian' }])
 })
 

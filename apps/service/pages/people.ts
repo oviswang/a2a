@@ -1,0 +1,95 @@
+/**
+ * Two pages about belonging: /do/people, where an owner removes a member and says who looks after what nobody does, and /do/leave/<organization>,
+ * where anybody leaves. Both show first what it means, and do only what was shown. No scripts.
+ */
+import express, { type Response } from 'express'
+import type { Env } from '#core/types.ts'
+import { fail } from '#core/errors.ts'
+import { previewStep, previewSteps, takeStep, viewPeople } from '#domain/act.ts'
+import { leaveHere, viewLeaving } from '#domain/connect.ts'
+import { html, type Html } from '../html.ts'
+import { inLang } from '../language.ts'
+import type { WebSession } from '../login.ts'
+import { pieces, type PageKit, type Tried } from './act.ts'
+
+/** How many things are handed over in one go. The page comes back with the rest. */
+const AT_ONCE = 50
+
+export function peoplePages(env: Env, kit: PageKit): express.Router {
+  const r = express.Router(), { send, field, signedIn, posted, csrf, ways } = kit, { rights, facts, shown, option, more, once, nav, notice, choose, orAgain, taking, check, kept } = pieces(kit)
+  const list = (xs: unknown[]): Html => html`<ul>${xs.map((x) => html`<li>${x}</li>`)}</ul>`
+
+  // ── Members, and what nobody looks after ──────────────────────────────────────────────────
+  async function peoplePage(res: Response, me: WebSession, org: string | undefined, tried?: Tried, done?: Html): Promise<void> {
+    const v = await viewPeople(env, me.userId, org), t = inLang(res), title = t('组织成员', 'Organization members')
+    if ('choose' in v) return choose(res, me, title, v.choose, (id) => `/do/people/${id}`)
+    const was = (name: string) => tried?.was(name) ?? '', action = `/do/people/${v.place.id}`, now = v.needs.slice(0, AT_ONCE)
+    const who = (name: string, label: Html | string, none: string) => html`<label class="field">${label}<select name="${name}"><option value="">${none}</option>${v.keepers.map((k) => html`<option value="${k.id}"${was(name) === k.id && html` selected`}>${k.id === me.userId ? t(`${k.name}（我自己）`, `${k.name} (me)`) : k.name}</option>`)}</select></label>`
+    send(res, title, html`${notice(res, tried)}${done && html`<div class="note" role="status">${done}</div>`}<p>${t('组织：', 'Organization: ')}<strong>${v.place.name}</strong></p>
+      ${!!now.length && html`<h2 id="needs">${t('这些内容现在没有维护人', 'These have no maintainer now')}</h2><p>${t('它们照常可以使用，但没有人批准新版本、处理修改建议。请指定一位。', 'They work as before, but nobody approves new versions or decides on suggested changes. Choose somebody.')}</p>
+        ${v.needs.length > now.length && html`<p>${t(`共 ${v.needs.length} 项，这里先列出 ${now.length} 项。`, `${v.needs.length} in all. These are the first ${now.length}.`)}</p>`}<form method="post" action="${action}">${csrf(me)}
+        ${now.length === 1 ? who(`to:${now[0]!.type}:${now[0]!.id}`, now[0]!.title!, t('请选择', 'Choose')) : html`${list(now.map((x) => x.title))}${who('all', t('全部交给', 'All of them go to'), t('请选择', 'Choose'))}
+        ${more(t('逐项指定…', 'Choose for each…'), html`${now.map((x) => who(`to:${x.type}:${x.id}`, x.title!, t('和上面选的一样', 'Same as above')))}`)}`}
+        <div class="actions"><button name="step" value="assign">${t('下一步：核对', 'Next: look it over')}</button></div></form>`}
+      ${!!v.hidden && html`<p>${t(`另有 ${v.hidden} 项你看不到内容的资料也没有维护人或负责人。这里不显示它们的名称。`, `Nobody looks after ${v.hidden} more that you may not see. Their names are not shown here.`)}</p>`}
+      ${!!v.rewrite.length && html`<h2>${t('写明的负责人已经离开', 'The person they name has left')}</h2>${list(v.rewrite)}<p>${t('请对你的智能体说：“给这份资料提一个修改，把负责人换成……”。', 'Tell your agent: “Suggest a change to this resource that names … as the person responsible”.')}</p>`}
+      <h2 id="members">${t('移除成员', 'Remove a member')}</h2>${v.members.length ? html`<form method="post" action="${action}">${csrf(me)}
+        <fieldset><legend>${t('选择一位成员', 'Choose a member')}</legend>${v.members.map((m) => option('member', m.id, m.alias, was('member'), rights(res, m.permissions)))}</fieldset>${v.more && html`<p class="muted">${t('这里只列出前 100 位成员。', 'Only the first 100 members are listed here.')}</p>`}
+        <div class="actions"><button class="plain" name="step" value="remove">${t('下一步：看看会怎样', 'Next: see what it means')}</button></div></form>` : html`<p>${t('组织里没有其他成员。', 'There are no other members.')}</p>`}
+      <p class="links"><a href="/do/invite/${v.place.id}">${t('邀请成员、调整权限', 'Invite people, change permissions')}</a><a href="/do/leave/${v.place.id}">${t('我自己退出…', 'Leave myself…')}</a></p>${nav(res, me)}`)
+  }
+  r.get(['/do/people', '/do/people/:org'], signedIn(async (req, res, me) => peoplePage(res, me, req.params['org'] as string | undefined)))
+  r.post('/do/people/:org', ...posted(async (req, res, me) => {
+    const org = String(req.params['org']), step = field(req, 'step'), t = inLang(res), action = `/do/people/${org}`, ONE = /^to:(asset|capability):(.+)$/
+    await orAgain(req, res, (tried) => peoplePage(res, me, org, tried), async () => {
+      if (step === 'edit') return peoplePage(res, me, org, { was: (n) => field(req, n) })
+      const member = field(req, 'member')
+      if (step === 'remove' || step === 'confirm' && member) {
+        if (!member) return fail('INVALID', '请选择一位成员。')
+        if (step === 'remove') {
+          const { preview, digest } = await previewStep(env, me.userId, org, 'remove_member', { user_id: member })
+          return check(res, me, { title: t('请核对：移除成员', 'Please check: remove a member'), action, digest, yes: t('确认移除', 'Yes, remove'), fields: [['member', member]], body: html`${shown(res, preview)}${!!preview['由其维护'] && html`<p>${t('移除以后，你可以马上为这些内容指定新的维护人。', 'Right after that you can say who looks after these from now on.')}</p>`}` })
+        }
+        await takeStep(env, me.userId, org, 'remove_member', { user_id: member }, taking(req))
+        return peoplePage(res, me, org, undefined, html`<p>${t('已移除。对方在这个组织的访问已经结束，其他组织不受影响。', 'Removed. Their access to this organization has ended. Their other organizations are not affected.')}</p>`)
+      }
+      if (step !== 'assign' && step !== 'confirm') return fail('INVALID', '请选择要做什么。')
+      const each = kept(req, (n) => ONE.test(n)), all = field(req, 'all'), v = step === 'assign' && all ? await viewPeople(env, me.userId, org) : null
+      const to = new Map(v && 'needs' in v ? v.needs.slice(0, AT_ONCE).map((x) => [`to:${x.type}:${x.id}`, all]) : []); for (const [n, id] of each) if (id) to.set(n, id)
+      const inputs = [...to].map(([n, user_id]) => { const [, type, id] = ONE.exec(n)!; return { type, id, user_id } })
+      if (!inputs.length) return fail('INVALID', '请选择由谁维护。')
+      if (step === 'assign') {
+        const { previews, digest } = await previewSteps(env, me.userId, org, 'assign_maintainer', inputs)
+        return check(res, me, { title: t('请核对：指定维护人', 'Please check: who looks after what'), action, digest, yes: t('确认指定', 'Yes, hand over'), fields: [...to, ...(all ? [['all', all] as [string, string]] : [])], body: html`${facts(previews.map((p) => [p['title'], html`${t('现在：', 'Now: ')}${p['before'] ?? t('没有维护人', 'nobody')}<br>${t('以后：', 'From now on: ')}<strong>${p['after']}</strong>`]))}
+          <p>${t('新的维护人以后批准新版本、处理修改建议。已有的版本和历史不变，也不会因此看到受限的内容。', 'From now on they approve new versions and decide on suggested changes. Versions and history stay as they are, and it opens no restricted content.')}</p>` })
+      }
+      await takeStep(env, me.userId, org, 'assign_maintainer', inputs, taking(req))
+      return peoplePage(res, me, org, undefined, html`<p>${t('已指定新的维护人。', 'The new maintainer is set.')}</p>`)
+    })
+  }))
+
+  // ── Leaving ───────────────────────────────────────────────────────────────────────────────
+  /** Said whether they just left, left before or were removed: there is nothing more to do. */
+  const gone = (res: Response, me: WebSession, name?: string): void => {
+    const t = inLang(res)
+    send(res, t('你已不在这个组织', 'You are no longer in this organization'), html`<p>${name ? t(`你已退出「${name}」。你所有客户端在那里的访问都已结束。`, `You have left “${name}”. Your access there has ended in every client.`) : t('你在这个组织的访问已经结束。', 'Your access to this organization has ended.')} ${t('其他组织不变。要再加入，需要新的邀请。', 'Your other organizations have not changed. To come back you need a new invitation.')}</p>${ways(res)}${kit.whoami(res, me)}`)
+  }
+  async function leavePage(res: Response, me: WebSession, org: string, tried?: Tried): Promise<void> {
+    const v = await viewLeaving(env, me.userId, org), t = inLang(res)
+    if (!v) return gone(res, me)
+    const p = v.preview as Record<string, any>, copies = (p['可先下载的版本'] ?? []) as { ref: string; title: string }[], titles = (p['维护的内容'] ?? []) as string[], unseen = (p['未列出名称的项数'] ?? 0) as number, further = p['由你维护'] - unseen - titles.length
+    send(res, t('退出组织', 'Leave an organization'), html`${notice(res, tried)}<p>${t('组织：', 'Organization: ')}<strong>${v.org.name}</strong></p>
+      ${v.last && html`<div class="warn"><p>${t('你是最后一位所有者，所以现在不能退出。请先指定另一位所有者。', 'You are the last owner, so you cannot leave now. Appoint another owner first.')}</p><p><a class="button" href="/do/invite/${v.org.id}#members">${t('指定另一位所有者', 'Appoint another owner')}</a></p></div>`}
+      <h2>${t('退出以后', 'After you leave')}</h2>${list([t('你在这个组织的访问立即结束，每个客户端都一样。', 'Your access to this organization ends at once, in every client.'), t('已批准的内容留在组织，同事照常使用。', 'Approved content stays with the organization, and colleagues go on using it.'), t('你的其他组织和其他客户端连接不变。', 'Your other organizations and connections do not change.'), t('已经读到、复制或下载到本地的内容无法远程收回。', 'What was already read, copied or downloaded cannot be recalled.'), t('要再加入，需要新的邀请。', 'To come back you need a new invitation.')])}
+      ${!v.last && !!copies.length && html`<h2>${t('可以先下载', 'You may want to download first')}</h2><p>${t(`你提交过的 ${p['可先下载的版本数']} 个版本，许可允许下载。退出后不能再下载。需要哪个，就对你的智能体说：“下载 ${copies[0]!.ref}”。`, `Versions you submitted and may download: ${p['可先下载的版本数']}. After you leave you cannot. For one you want to keep, tell your agent: “Download ${copies[0]!.ref}”.`)}</p>${list(copies.map((c) => html`${c.title}<br><small class="muted">${c.ref}</small>`))}`}
+      ${!v.last && !!p['由你维护'] && html`<h2>${t('由你维护', 'You look after')}</h2><p>${t(`${p['由你维护']} 项。退出后，由所有者指定新的维护人。`, `${p['由你维护']} in all. After you leave, an owner says who takes them over.`)}</p>${!!titles.length && list(titles)}${further > 0 && html`<p>${t(`还有 ${further} 项。`, `And ${further} more.`)}</p>`}`}
+      ${!v.last && !!v.questions.length && html`<h2>${t('你的提问', 'Your questions')}</h2><p>${t('退出后会一起收回。', 'They are taken back when you leave.')}</p>${list(v.questions)}`}
+      ${!v.last && html`<form method="post" action="/do/leave/${v.org.id}">${csrf(me)}<input type="hidden" name="seen" value="${v.digest}"><div class="actions"><button name="step" value="leave">${t('确定退出', 'Yes, leave')}</button><a class="button plain" href="/connections">${t('不退出', 'Stay')}</a></div></form>`}${nav(res, me)}`)
+  }
+  r.get('/do/leave/:org', signedIn(async (req, res, me) => leavePage(res, me, String(req.params['org']))))
+  r.post('/do/leave/:org', ...posted(async (req, res, me) => {
+    const org = String(req.params['org'])
+    await orAgain(req, res, (tried) => leavePage(res, me, org, tried), async () => { gone(res, me, (await leaveHere(env, me.userId, org, field(req, 'seen')))?.org_name) })
+  }))
+  return r
+}

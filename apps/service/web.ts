@@ -19,6 +19,7 @@ import { inLang, langOf, languages, otherLanguage } from './language.ts'
 import { createLogin, DEV_PEOPLE, safeNext, type WebSession } from './login.ts'
 import { actPages, type PageKit } from './pages/act.ts'
 import { joinPages } from './pages/join.ts'
+import { peoplePages } from './pages/people.ts'
 import { grantConnection, mayUseSessions, SESSION_SCOPE, UNNAMED } from './oauth.ts'
 import { HttpError, toAppError } from './respond.ts'
 import { COMPANION_NAME } from './tools.ts'
@@ -92,7 +93,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
   })]
   const csrf = (me: WebSession) => html`<input type="hidden" name="csrf" value="${me.csrf}">`
   /** Whoever signs out to use another account comes back to the page they were on. */
-  const whoami = (res: Response, me: WebSession) => { const t = inLang(res), { method, path } = res.req; return html`<form method="post" action="/logout">${csrf(me)}${method === 'GET' && safeNext(path) === path && html`<input type="hidden" name="next" value="${path}">`}<p class="muted">${t('当前账号：', 'Signed in as: ')}${me.alias} · <button class="link">${t('退出', 'Sign out')}</button></p></form>` }
+  const whoami = (res: Response, me: WebSession) => { const t = inLang(res), { method, path } = res.req; return html`<form method="post" action="/logout">${csrf(me)}${method === 'GET' && safeNext(path) === path && html`<input type="hidden" name="next" value="${path}">`}<p class="muted">${t('当前账号：', 'Signed in as: ')}${me.alias} · <button class="link">${t('退出登录', 'Sign out')}</button></p></form>` }
   /** Where a person can go from a page that has nothing more to ask. */
   const ways = (res: Response) => { const t = inLang(res); return html`<p class="links"><a href="/do">${t('等你处理的事', 'Waiting for you')}</a><a href="/connections">${t('我的连接', 'My connections')}</a><a href="${t(JOIN_PAGE.zh, JOIN_PAGE.en)}">${t('怎么加入和连接', 'How to join and connect')}</a></p>` }
   const decision = (req: Request): Decision => { const d = field(req, 'decision'); return d === 'approve' || d === 'deny' ? d : fail('INVALID', '请选择同意或拒绝。') }
@@ -275,8 +276,15 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
     }
     // Members see who can change it: otherwise somebody who agreed for their own client waits for nothing.
     const allowed = (o: (typeof orgs)[number]) => html`<div class="facts"><dl><dt>${t('组织', 'Organization')}</dt><dd><strong>${titled(o.id, o.name)}</strong></dd><dt>${t('成员自动查找', 'Automatic lookup by members')}</dt><dd>${o.lookup ? t('允许', 'Allowed') : t('没有开启', 'Not switched on')}${!o.owner && (o.lookup ? t('。所有者可以关闭', '. An owner can switch it off') : t('。只有所有者可以在这个页面开启', '. Only an owner can switch it on, on this page'))}${!!o.owners.length && t('：', ': ')}${o.owners.join(t('、', ', '))}</dd></dl>
-      ${o.owner && html`<form method="post">${csrf(me)}<input type="hidden" name="org" value="${o.id}"><div class="actions">${o.lookup ? button('org_off', t('为整个组织关闭', 'Switch off for the organization')) : button('org_on', t('允许成员自动查找', 'Allow it for members'))}</div></form>`}</div>`
-    send(res, t('我的连接', 'My connections'), html`<p>${connections.some((c) => c['mode'] === 'session' || c['org_name']) && html`${t('连接好了。照常工作就行。', 'Connected. Just work as usual.')}<br>`}${connections.length ? t('这些客户端可以代表你使用 A2A.FUN。', 'These clients can use A2A.FUN on your behalf.') : t('现在没有客户端连接到你的账号。', 'No client is connected to your account now.')}</p>
+      ${o.owner && html`<form method="post">${csrf(me)}<input type="hidden" name="org" value="${o.id}"><div class="actions">${o.lookup ? button('org_off', t('为整个组织关闭', 'Switch off for the organization')) : button('org_on', t('允许成员自动查找', 'Allow it for members'))}</div></form>`}<p class="links">${o.owner && html`<a href="/do/people/${o.id}">${t('组织成员', 'Organization members')}</a>`}<a href="/do/leave/${o.id}">${t('退出组织…', 'Leave…')}</a></p></div>`
+    // The four ways to stop, side by side, because each is easily taken for another.
+    const looks = connections.some((c) => c['auto_lookup_at']), stops: [string, string, string][] = [
+      [t('这次不用', 'Not this time'), t('直接告诉智能体“这次不用”', 'Just tell your agent'), t('只有这项工作', 'Only this piece of work')],
+      ...(connections.length ? [[t('不再自动查找', 'No more automatic lookup'), looks ? t('下面的〔关闭自动查找〕', '“Switch automatic lookup off” below') : t('现在没有开启', 'It is not on now'), t('只有那个客户端。你主动要求时仍可查找', 'Only that client. You can still ask')],
+        [t('断开一个客户端', 'Disconnect a client'), t('下面的〔断开连接〕', '“Disconnect” below'), t('只有那个客户端。你仍是组织成员', 'Only that client. You stay a member')]] as [string, string, string][] : []),
+      ...(orgs.length ? [[t('退出组织', 'Leave an organization'), t('下面的〔退出组织…〕', '“Leave…” below'), t('你所有客户端在这个组织的访问。已批准的内容留在组织，其他组织不变', 'Your access there in every client. Approved content stays; other organizations do not change')]] as [string, string, string][] : [])]
+    const table = html`<table><thead><tr><th>${t('你想要', 'You want')}</th><th>${t('怎么做', 'How')}</th><th>${t('影响', 'What it affects')}</th></tr></thead><tbody>${stops.map(([want, how, what]) => html`<tr><th>${want}</th><td>${how}</td><td>${what}</td></tr>`)}</tbody></table>`
+    send(res, t('我的连接', 'My connections'), html`<p>${connections.some((c) => c['mode'] === 'session' || c['org_name']) && html`${t('连接好了。照常工作就行。', 'Connected. Just work as usual.')}<br>`}${connections.length ? t('这些客户端可以代表你使用 A2A.FUN。', 'These clients can use A2A.FUN on your behalf.') : t('现在没有客户端连接到你的账号。', 'No client is connected to your account now.')}</p>${!!(connections.length || orgs.length) && table}
       ${connections.map(row)}${!!connections.length && html`<h2>${t('开启自动查找意味着什么', 'What it means to switch automatic lookup on')}</h2>${lookupFacts(res)}<p class="muted">${t('开启后，新的对话会自动使用。正在进行的对话，对智能体说“开始自动查找”就可以。', 'After you switch it on, new conversations use it by themselves. In one that is already open, tell your agent “Start looking things up”.')}</p>`}
       ${!!orgs.length && html`<h2>${t('我的组织', 'My organizations')}</h2><p>${t('自动查找要两边都同意：每位成员为自己的客户端开启，所有者允许整个组织使用。', 'Automatic lookup takes both: each member switches it on for their own client, and an owner allows it for the organization.')}</p>${orgs.map(allowed)}`}${ways(res)}${whoami(res, me)}`)
   }))
@@ -319,7 +327,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
   }))
 
   const kit: PageKit = { send, field, signedIn, posted, csrf, whoami, ways, client: (res, kind, called) => itself(kind, langOf(res), called) }
-  r.use(actPages(env, kit)).use(joinPages(env, kit))
+  r.use(actPages(env, kit)).use(joinPages(env, kit)).use(peoplePages(env, kit))
 
   const onError: express.ErrorRequestHandler = (e, _req, res, _next) => {
     const err = toAppError(e)

@@ -94,11 +94,21 @@ the person's own pages (/do) ───────────── browser ses
     membership check at the end. The form carries a digest of all that was shown and a key for one use: if anything changed, nothing
     happens and the new content is shown. Organizations and references are in the path, what a person writes never is. Nothing under
     `ops/` may import `act.ts`. Who still has to check a version does not see its author, nor whether others have checked it,
-    until they ask to approve without a check of their own; then the page says what `approve_version` says. A maintainer who
+    until they ask to approve without a check of their own; then the page says what `approve_version` says. That they were shown
+    it is kept with their reading in the ledger (`noteShown` in `capabilities/reviews.ts`), whether a page or an agent showed it, and
+    whatever they record on that version from then on counts for reference only: `record_review` decides that, not the page. A maintainer who
     still has to check may do both with one button (`checkAndApprove`): `record_review`, then `approve_version`, in one
     transaction and with their two lines in the ledger. What the page can say beforehand stops both. If what others said
     stands in the way, the check is kept as given and the approval waits: refusing the whole step would tell that somebody
     objected while the person could still change their mind. The page says so, in the same words for every version.
+
+18. **Stopping has four sizes, and each ends only what it says.** Not now is said to the agent and stored nowhere. Automatic lookup and one
+    connection are switched off on `/connections`, and the membership stays. Leaving is `leave()` in `ops/identity.ts`, the only way out: the chat
+    (`leave_org`, which always asks on the trusted page) and `/do/leave/<organization>` (`viewLeaving`, `leaveHere` in `domain/connect.ts`) show
+    `beforeLeaving()` and run it. An owner removes somebody and hands on what they looked after on `/do/people` (`apps/service/pages/people.ts`).
+    `packages/domain/keepers.ts` is the one place that knows who looks after what: what the reader may not see is counted there and never named, nor
+    is something named as a member's while the reader still has to judge it. An operation that asks nothing back in a chat needs an entry in
+    `OWN_PREVIEW` of `act.ts` before a page may offer it. The write stop holds back neither leaving nor removing.
 
 ## Connecting
 

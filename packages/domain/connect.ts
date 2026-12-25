@@ -6,12 +6,13 @@ import type { ClientKind, Ctx, Env, OrgScope } from '#core/types.ts'
 import { validate, withOrg } from '#core/execute.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
 import { refuseWhenStopped } from '#core/stop.ts'
-import { newId, sha256 } from '#core/util.ts'
-import { checkNewOrg, endConnection, invitedLookup, join, makeOrg, mayCreate, NEW_ORG, noteLookup, openInvites, ownConnections, ownOrgs, stopLookup, switchOrgLookup } from '#ops/identity.ts'
+import { digestOf, newId, sha256, type Json } from '#core/util.ts'
+import { beforeLeaving, checkNewOrg, endConnection, insideOwn, invitedLookup, join, leave, makeOrg, mayCreate, NEW_ORG, noteLookup, openInvites, ownConnections, ownOrgs, stopLookup, switchOrgLookup } from '#ops/identity.ts'
 
 /** Which organization a new connection uses. `invite` and `new` first make the person a member of it. */
 export type Choice = { kind: 'session' } | { kind: 'none' } | { kind: 'org' | 'invite'; id: string } | { kind: 'new'; name: string }
 type Connection = Ctx['connection']
+export const CHANGED = '内容刚刚有变化，还没有执行。请重新核对。'
 /** A page belongs to no client. What is done there stands in the ledger without a connection. */
 export const NO_CONNECTION: Connection = { id: '', epoch: 1, clientKind: 'other', mode: 'single_org', autoLookupAt: null }
 
@@ -89,4 +90,19 @@ export const changeConnection = (env: Env, userId: string, id: string, change: '
   if (c['auto_lookup_at']) return                            // agreed already: it counts from then
   await ctx.tx.run('UPDATE connections SET auto_lookup_at=$2 WHERE id=$1', [id, ctx.now])
   await noteLookup(ctx, id, true)
+})
+
+/** `questions`: titles of what this person still asks colleagues, which would be taken back with them. There is no such thing yet. */
+export interface Leaving { org: { id: string; name: string }; last: boolean; preview: Record<string, Json>; digest: string; questions: string[] }
+const leaving = (ctx: Ctx, orgId: string): Promise<Leaving> => insideOwn(ctx, orgId, true, async (c) => { const { last, preview } = await beforeLeaving(c); return { org: { id: orgId, name: c.org.name }, last, preview, digest: digestOf(['leave_org', orgId, preview]), questions: [] } })
+/** Null: they belonged to it and do not any more, so there is nothing left to leave. An organization they never were in is not found. */
+const stillIn = async (ctx: Ctx, orgId: string): Promise<boolean> => ((await ctx.tx.one('SELECT status FROM memberships WHERE org_id=$1 AND user_id=$2', [orgId, ctx.user.id])) ?? notFound())['status'] === 'active'
+export const viewLeaving = (env: Env, userId: string, orgId: string): Promise<Leaving | null> => asPerson(env, userId, NO_CONNECTION, async (ctx) => (await stillIn(ctx, orgId) ? leaving(ctx, orgId) : null))
+/** Leaves with everything the page showed, or not at all. A second press finds them gone already, which is what they wanted. */
+export const leaveHere = (env: Env, userId: string, orgId: string, seen: string): Promise<{ org_name: string } | null> => asPerson(env, userId, NO_CONNECTION, async (ctx) => {
+  await ctx.tx.lock(`members:${orgId}`)
+  if (!await stillIn(ctx, orgId)) return null
+  const now = await leaving(ctx, orgId)
+  if (!now.last && now.digest !== seen) fail('CONFLICT', CHANGED)
+  return insideOwn(ctx, orgId, true, leave)
 })

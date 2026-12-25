@@ -142,6 +142,25 @@ test('a maintainer approves what somebody else has checked, without a check of t
   assert.equal((await press(web.mei, ready, ['step', 'approve'], { reason: '安娜检查过了' })).status, 200); assert.equal(await status(w, ref), 'verified')
 })
 
+test('whoever read what others said first can no longer give an independent check, on the page or through an agent', async () => {
+  const { w, lin, ana, mei, web } = await studio(); await w.join('zed', 'studio', ['member', 'maintainer']); const zed = await w.session('zed', 'claude_code', 'studio')
+  const PASS = { verdict: 'pass', cases: [{ id: 'z1', result: 'pass' }] }, ref = await candidate(lin, ana), at = `/do/version/${ref}/studio`, of = async (id: string) => (await reviews(w, ref)).filter((r) => r['reviewer_id'] === id).map((r) => [r['independent'], r['blind'], r['verdict']])
+  await ana.confirmed('record_review', said(ref, PASS))
+  // Opening the page shows nothing of it, so it takes nothing away. Asking to approve without a check does.
+  const first = await web.mei.open(at); assert.match(main(first), /之后你再登记的检查只作参考/); await press(web.mei, first, ['step', 'ahead'])
+  const again = await web.mei.open(at); assert.equal(has(again, 'both'), false); assert.equal(has(again, 'approve'), true); assert.match(main(again), /你已经看过别人的意见[^]*只作参考/)
+  // A form that was open before is refused as one step and says so as the check alone.
+  const old = await press(web.mei, first, ['step', 'both'], CHECK); assert.equal(old.status, 409); assert.deepEqual(await of('user_mei'), [])
+  const look = await press(web.mei, first, ['step', 'review'], CHECK); assert.match(main(look), /你已经看过别人的意见，所以这次检查只作参考/); await press(web.mei, look, ['step', 'confirm']); assert.deepEqual(await of('user_mei'), [[false, false, 'pass']])
+  // Through an agent, the preview of the approval is where the opinions are read. A second check does not wash it off.
+  await mei.call('assign_maintainer', { type: 'asset', id: ref.split('@')[0], user_id: 'user_zed' })
+  assert.equal((await zed.call('approve_version', { ref, reason: '安娜检查过了' })).status, 'confirmation_required')
+  for (const sample_digest of ['sample-y', 'sample-z']) { const r = await zed.confirmed('record_review', said(ref, { ...PASS, sample_digest })); assert.deepEqual([r.independent, r.counts_as], [false, '辅助意见']); assert.match(r.next, /批准/) }
+  assert.deepEqual(await of('user_zed'), [[false, false, 'pass'], [false, false, 'pass']]); assert.equal((await zed.confirmed('approve_version', { ref, reason: '安娜检查过了' })).status, 'verified')
+  // Where there was nothing to read, asking to approve takes nothing away.
+  const next = await candidate(lin, zed); await rejects(zed.call('approve_version', { ref: next, reason: '看看' }), 'NOT_READY'); assert.equal((await zed.confirmed('record_review', said(next, PASS))).independent, true)
+})
+
 test('a check covers what must pass and what went wrong before, and says what to do when there is no standard', async () => {
   const { w, lin, ana, web } = await studio(), ref = await candidate(lin, await w.session('mei', 'claude_code', 'studio')), at = `/do/version/${ref}/studio`
   let page = await press(web.mei, await web.mei.open(at), ['step', 'review'], CHECK); page = await press(web.mei, page, ['step', 'confirm']); assert.equal(has(page, 'approve'), true, main(page))
@@ -156,7 +175,7 @@ test('a check covers what must pass and what went wrong before, and says what to
   page = await web.ana.open(`/do/version/${other}/studio`); assert.match(main(page), /现在没有适用的标准/); assert.match(main(page), /已经为这类工作批准过自己的判断标准/); assert.equal(has(page, 'review'), false)
 })
 
-const reviews = (w: World, ref: string) => w.sql(`SELECT reviewer_id, verdict, rubric_ref, cases FROM reviews WHERE target_id=$1 ORDER BY created_at, review_id`, [ref.split('@')[0]])
+const reviews = (w: World, ref: string) => w.sql(`SELECT reviewer_id, verdict, independent, blind, rubric_ref, cases FROM reviews WHERE target_id=$1 ORDER BY created_at, review_id`, [ref.split('@')[0]])
 const said = (ref: string, over = {}) => ({ target: `asset:${ref}`, sample_digest: 'sample-z', rubric_ref: 'judgment@1', verdict: 'fail', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'z1', result: 'fail' }], reasons: '有一处重叠没有找出来。', ...over })
 
 test('a maintainer who wrote none of it records a check and approves with one button, as two steps in the records', async () => {
@@ -212,6 +231,11 @@ test('a suggested change: what changes and why comes first, sending it back name
   page = await press(web.mei, page, ['decision', 'return'], { reason: '请补上第二个例子', reason_code: /name="reason_code" value="(\w+)"/.exec(main(page))![1]! }); assert.equal(page.status, 200); assert.match(main(page), /已退回/)
   const second = await submit(lin, { ...change, expected_change: '相邻的不再误报' }, 'propose_change'); page = await press(web.mei, await web.mei.open(`/do/proposal/${second.submission_id}`), ['decision', 'accept'], { reason: '例子清楚，进入检查' })
   const ref = /\/do\/version\/([^/]+)\/studio\//.exec(page.url)![1]!; page = await web.mei.open(`/do/version/${ref}/studio`); assert.match(main(page), /以前出过错的例子[^]*name="known:failure@1"/)
+  // Whoever checks it sees what is new and why, before all of it, and nothing of who wrote it.
+  assert.match(main(page), /你检查之后才显示[^]*改了什么[^]*和 skill@1 相比[^]*先校验起止，再比较[^]*半开区间[^]*为什么要改[^]*一周内误报两次[^]*相邻的不再误报[^]*修改后的完整内容/)
+  // A version before it that this person may not read is neither shown nor named, and somebody who only uses methods is not shown the reasons.
+  await w.sql(`DO $$ BEGIN SET LOCAL session_replication_role=replica; UPDATE asset_versions SET scope='restricted' WHERE org_id='studio' AND asset_id='skill' AND revision=1; DELETE FROM grants WHERE org_id='studio' AND asset_id='skill' AND user_id='user_ana'; END $$`)
+  const closed = main(await web.ana.open(`/do/version/${ref}/studio`)); assert.ok(!closed.includes('改了什么') && !closed.includes('skill@1') && !closed.includes('先校验起止，再比较')); assert.match(closed, /为什么要改[^]*相邻的不再误报/)
   page = await press(web.mei, page, ['step', 'review'], { ...CHECK, 'known:failure@1': 'pass' }); page = await press(web.mei, page, ['step', 'confirm']); assert.equal(has(page, 'approve'), true, main(page))
   const [r] = await w.sql(`SELECT cases FROM reviews WHERE reviewer_id='user_mei' AND target_id='skill' ORDER BY created_at DESC LIMIT 1`); assert.deepEqual(r!['cases'].map((c: any) => [c.id, c.result]), [['春节片头 第 3 版', 'pass'], ['failure@1', 'pass']])
 })
@@ -248,10 +272,10 @@ test('foreign sites cannot post here, nothing is cached or framed, and what is w
 test('an agent gets the address of the page and nothing else happens; what has no page still names the Companion', async () => {
   const { w, s, lin, ana } = await studio(), ref = await candidate(lin, ana), auth = await s.authorize({ user: 'mei', clientName: 'Chat', singleOrg: 'studio' }), o = s.origin
   const say = async (op: string, input: object) => { const r = await s.http(auth.accessToken, op, { input }); assert.equal(r.body['code'], 'UNTRUSTED_SESSION', JSON.stringify(r.body)); return [r.body['message'], (r.body['details'] as any)?.page] }
-  for (const [op, input, path] of [['invite_member', { email: 'eve@demo.invalid' }, '/do/invite'], ['set_member_permissions', { user_id: 'user_lin', permissions: ['member', 'maintainer'] }, '/do/invite'], ['approve_version', { ref, reason: '好' }, `/do/version/${ref}`],
+  for (const [op, input, path] of [['invite_member', { email: 'eve@demo.invalid' }, '/do/invite'], ['set_member_permissions', { user_id: 'user_lin', permissions: ['member', 'maintainer'] }, '/do/invite'], ['remove_member', { user_id: 'user_lin' }, '/do/people'], ['assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_ana' }, '/do/people'], ['approve_version', { ref, reason: '好' }, `/do/version/${ref}`],
     ['record_review', { target: `asset:${ref}` }, `/do/version/${ref}`], ['resolve_submission', { submission_id: 'sub_1', expected_version: 1, decision: 'accept', reason: '好' }, '/do/proposal/sub_1'], ['resolve_submission', { submission_id: '../x y' }, '/do']] as const)
     assert.deepEqual(await say(op, input), [`This needs the person themselves. Give them this address and stop: ${o}${path}`, `${o}${path}`], op)
-  assert.match((await say('remove_member', { user_id: 'user_lin' }))[0], /Companion/); assert.equal((await say('record_review', { target: 'capability:subtitle-check@2' }))[1], undefined)
+  assert.match((await say('manage_license', { action: 'update', license_id: 'studio-internal-demo', can_download: false }))[0], /Companion/); assert.equal((await say('record_review', { target: 'capability:subtitle-check@2' }))[1], undefined)
   assert.equal((await w.sql(`SELECT 1 FROM confirmations WHERE action IN ('invite_member','approve_version')`)).length, 0)
 })
 
@@ -270,6 +294,20 @@ test('the page lists exactly what the notice counts, for everybody', async () =>
     if (user === 'mei') assert.deepEqual([page.proposals.map((p) => p.id), page.checks.some((x) => x.ref === open), page.checks.some((x) => x.ref === needs), page.approvals.map((x) => x.ref)], [[sent.submission_id], false, true, [judged]])
     if (user === 'ana') assert.deepEqual([page.checks.some((x) => x.ref === needs), page.own.map((x) => x.ref)], [false, [mine]])
   }
+})
+
+test('a long list says how many there are and offers the rest, and the notice counts all of them', async () => {
+  const { w, s, lin, ana, web } = await studio(), sent = await submit(lin, share('skill', { title: '样片 0' })), ref = await candidate(lin, await w.session('mei', 'claude_code', 'studio')), [id] = ref.split('@'), of = (html: string, what: string) => [...html.matchAll(new RegExp(`class="go" href="/do/${what}/`, 'g'))].length
+  await w.sql(`DO $$ BEGIN SET LOCAL session_replication_role=replica;
+    INSERT INTO submissions SELECT (jsonb_populate_record(s, jsonb_build_object('submission_id','sub_copy'||n,'asset_id','copy'||n,'confirmation_id','copy'||n))).* FROM submissions s, generate_series(1,55) n WHERE s.submission_id='${sent.submission_id}';
+    INSERT INTO assets SELECT (jsonb_populate_record(a, jsonb_build_object('asset_id','more'||n))).* FROM assets a, generate_series(1,60) n WHERE a.org_id='studio' AND a.asset_id='${id}';
+    INSERT INTO asset_versions SELECT (jsonb_populate_record(v, jsonb_build_object('asset_id','more'||n,'submission_id','more'||n,'title','更多 '||n))).* FROM asset_versions v, generate_series(1,60) n WHERE v.org_id='studio' AND v.asset_id='${id}'; END $$`)
+  const told = (await ana.call('search_assets', { query: '没有这个' })).attention, some = main(await web.ana.open('/do')), all = await web.ana.open('/do/all/studio')
+  assert.equal(told.proposals, 56); assert.ok(told.to_check > 60); assert.deepEqual([of(some, 'proposal'), of(some, 'version')], [50, 50])
+  assert.match(some, /共 56 项，这里先列出 50 项。[^]*href="\/do\/all\/studio"/); assert.match(some, new RegExp(`共 ${told.to_check} 项，这里先列出 50 项`)); assert.deepEqual([of(main(all), 'proposal'), of(main(all), 'version'), main(all).includes('先列出')], [56, told.to_check, false])
+  // Those who sent them see theirs in the same way. Somebody from outside gets nothing.
+  assert.match(main(await web.lin.open('/do')), /共 \d+ 项，这里先列出 50 项/); assert.equal((await web.ana.open('/do/all/guild')).status, 404); assert.ok(!main(await web.mei.open('/do/all/studio')).includes('先列出'))
+  const phone = s.browser('another phone'), back = await phone.signedIn(await phone.open('/do/all/studio'), 'ana'); assert.equal(new URL(back.url).pathname, '/do/all/studio')
 })
 
 test('no operation can reach what stands behind these pages', () => {

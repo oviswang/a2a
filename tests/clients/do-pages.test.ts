@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { startTestService } from '#service/testing.ts'
 import { world, type World } from '../harness.ts'
 import { loadPlaywright, NO_BROWSER } from './site.kit.ts'
-import { submit } from '../integration/assets-fixtures.ts'
+import { accept, approve, submit } from '../integration/assets-fixtures.ts'
 
 let browser: any
 before(async () => { if (!NO_BROWSER) browser = await loadPlaywright().chromium.launch() })
@@ -15,6 +15,9 @@ const PROBLEMS = `(() => { const wide = document.documentElement.clientWidth, ou
   for (const e of document.querySelectorAll('h1,h2,h3,p,a,button,label,input,select,textarea,summary,dt,dd,small,strong,li,legend')) { const b = e.getBoundingClientRect(); if (!b.width) continue
     if (b.left < -.5 || b.right > wide + .5) out.push('outside ' + e.outerHTML.slice(0, 90)); if (e.matches('button,.button') && e.scrollWidth > e.clientWidth + 1) out.push('cut off ' + e.outerHTML.slice(0, 90))
     if (e.matches('button,a.button,a.go,.links a,.lang,summary,select,textarea,label.option,input:not([type=radio],[type=checkbox],[type=hidden])') && b.height < 43.5) out.push(b.height + ' high: ' + e.outerHTML.slice(0, 90)) }
+  // Every line beside a tick starts where the first one does.
+  for (const l of document.querySelectorAll('label.option')) { const left = [...l.childNodes].filter((n) => n.nodeType === 3 && n.data.trim() || n.nodeName === 'SMALL').flatMap((n) => { const r = document.createRange(); r.selectNodeContents(n); return [...r.getClientRects()].filter((x) => x.width > 3).map((x) => x.left) })
+    if (Math.max(...left) - Math.min(...left) > .6) out.push('out of line by ' + (Math.max(...left) - Math.min(...left)).toFixed(1) + ': ' + l.outerHTML.slice(0, 90)) }
   return out })()`
 
 const TALK = {
@@ -123,6 +126,41 @@ for (const [lang, t] of Object.entries(TALK)) test(`with one thumb, ${lang}: the
     await (await w.session('sol', 'claude_code', org_id)).confirmed('record_review', { target: `asset:${ref}`, sample_digest: 'other-sample', rubric_ref: 'a2a:general-review@1', verdict: 'fail', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'z', result: 'fail' }], reasons: t.objection })
     await check(); await ana.getByRole('button', { name: t.both }).click(); assert.match(ana.url(), /\/checked$/); await look(ana, 'held')
     assert.equal(await ana.locator('script').count(), 0); assert.deepEqual(problems, [])
+  } finally { await s.close() }
+})
+
+const PART = {
+  zh: { remove: '下一步：看看会怎样', confirm: '确认移除', all: '全部交给', next: '下一步：核对', assign: '确认指定', leave: '退出组织…', yes: '确定退出', left: '你已不在这个组织', last: '指定另一位所有者', ahead: '不自己检查', steps: '一、从头到尾看一遍，确认字幕和人声对得上。\n二、检查有没有两条字幕同时出现。\n三、在手机上再看一遍，确认没有被画面遮住。',
+    why: '竖屏短片里最后一条字幕会被按钮挡住', back: '检查多花了一倍时间', case: { input: '竖屏短片的最后一条字幕', expected: '看得清', observed: '被按钮挡住' } },
+  en: { remove: 'Next: see what it means', confirm: 'Yes, remove', all: 'All of them go to', next: 'Next: look it over', assign: 'Yes, hand over', leave: 'Leave…', yes: 'Yes, leave', left: 'You are no longer in this organization', last: 'Appoint another owner', ahead: 'Approve without checking', steps: '1. Watch it once from start to end. Subtitles must match the voices.\n2. Look for two subtitles on screen at the same time.\n3. Watch it again on a phone. No button may cover them.',
+    why: 'In upright videos a button covers the last subtitle', back: 'Checking takes twice as long', case: { input: 'The last subtitle of an upright video', expected: 'It can be read', observed: 'A button covers it' } },
+} as const
+for (const [lang, t] of Object.entries(TALK)) test(`with one thumb, ${lang}: what a change alters, a long list, removing, handing on and leaving`, { skip: NO_BROWSER }, async () => {
+  const p = PART[lang as keyof typeof PART], { w, sent } = await studio(t), s = await startTestService(w), { as, look, problems } = phone(s, t, lang, 50)
+  try {
+    const [boss, keeper, lin] = [await w.session('mei', 'claude_code', 'studio'), await w.session('ana', 'claude_code', 'studio'), await w.session('lin', 'claude_code', 'studio')], { ref } = await accept(boss, sent); await approve(boss, keeper, ref)
+    const base = { title: t.title, payload: t.payload, details: { template_rev: '1', input_schema: { type: 'object' }, output_schema: { type: 'object' } }, applicability: t.scope, origin: { org_id: 'studio' } }
+    const change = (await submit(lin, { ...base, payload: { ...t.payload, steps: p.steps }, baseline_ref: ref, counterexample: p.case, expected_change: p.why, regression_refs: ['failure@1'], rollback_ref: ref, rollback_when: p.back }, 'propose_change')).submission_id, next = (await accept(boss, change)).ref
+    const mei = await as('mei', 390); await mei.goto(`${s.origin}/do/version/${next}/studio`); await look(mei, 'version-change', true)
+    const other = (await accept(boss, (await submit(lin, { ...base, kind: 'skill', title: `${t.title} 2`, audience: 'org', license_id: 'studio-internal-demo', export_allowed: false })).submission_id)).ref; await w.join('bo', 'studio', ['member', 'maintainer'])
+    await (await w.session('bo', 'claude_code', 'studio')).confirmed('record_review', { target: `asset:${other}`, sample_digest: 'sample-2', rubric_ref: 'judgment@1', verdict: 'pass', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'c1', result: 'pass' }], reasons: t.saw })
+    await mei.goto(`${s.origin}/do/version/${other}/studio`); await mei.locator('summary', { hasText: p.ahead }).click(); await mei.locator('button[value=ahead]').click(); await look(mei, 'version-seen', true)
+
+    // What the colleague looks after goes to the owner with one choice.
+    await w.sql(`UPDATE assets SET maintainer_id='user_ana' WHERE org_id='studio' AND asset_id=ANY($1)`, [[ref, other].map((r) => r.split('@')[0])])
+    await mei.goto(`${s.origin}/do/people`); await look(mei, 'people'); await mei.locator('input[name=member][value=user_ana]').check(); await mei.getByRole('button', { name: p.remove }).click(); await look(mei, 'people-remove')
+    await mei.getByRole('button', { name: p.confirm }).click(); await mei.locator('#needs').waitFor(); await look(mei, 'people-needs', true)
+    await mei.getByLabel(p.all).selectOption('user_mei'); await mei.getByRole('button', { name: p.next }).click(); await look(mei, 'people-assign'); await mei.getByRole('button', { name: p.assign }).click(); await mei.locator('[role=status]').waitFor(); assert.equal(await mei.locator('#needs').count(), 0); await look(mei, 'people-assigned')
+    await mei.goto(`${s.origin}/do`); await look(mei, 'do'); await mei.goto(`${s.origin}/do/leave/studio`); assert.equal(await mei.locator('button[value=leave]').count(), 0); await look(mei, 'leave-last'); await mei.getByRole('link', { name: p.last }).click(); assert.match(mei.url(), /\/do\/invite\/studio#members$/)
+
+    // More proposals than one page lists.
+    const one = (await submit(lin, { ...base, kind: 'skill', title: `${t.title} 3`, audience: 'org', license_id: 'studio-internal-demo', export_allowed: false })).submission_id
+    await w.sql(`DO $$ BEGIN SET LOCAL session_replication_role=replica; INSERT INTO submissions SELECT (jsonb_populate_record(s, jsonb_build_object('submission_id','more'||n,'asset_id','more'||n,'confirmation_id','more'||n))).* FROM submissions s, generate_series(1,54) n WHERE s.submission_id='${one}'; END $$`)
+    await mei.goto(`${s.origin}/do`); await look(mei, 'do-long'); await mei.locator('a[href="/do/all/studio"]').first().click(); await look(mei, 'do-all')
+
+    await w.connect('lin', 'claude_code', { singleOrg: 'studio', autoLookup: true }); const me = await as('lin', 390); await me.goto(`${s.origin}/connections`); assert.ok(await me.locator('table').isVisible()); await look(me, 'connections')
+    await me.locator('a[href="/do/leave/studio"]').click(); await look(me, 'leave'); await me.getByRole('button', { name: p.yes }).click(); await me.getByRole('heading', { name: p.left }).waitFor(); await look(me, 'left')
+    assert.equal(await me.locator('script').count(), 0); assert.deepEqual(problems, [])
   } finally { await s.close() }
 })
 

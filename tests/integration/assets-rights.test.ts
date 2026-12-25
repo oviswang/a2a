@@ -293,7 +293,6 @@ test('a grant and a removal at the same moment never leave the removed person wi
     const name = `${op.slice(0, 2)}${i}`; await w.join(name, 'studio')
     const g = await mei.call('grant_access', { asset_id, user_id: `user_${name}`, actions: ['read'], purpose: '复核' }); await mei.approve(g.intent_id)
     const by = actor ? mei : await w.session(name, 'codex', 'studio'), end = await by.call(op, input(`user_${name}`))
-    if (end.status !== 'confirmation_required') { await rejects(mei.call('grant_access', {}, { intentId: g.intent_id }), 'NOT_FOUND'); continue }
     await by.approve(end.intent_id)
     const [given, ended] = await Promise.allSettled([mei.call('grant_access', {}, { intentId: g.intent_id }), new Promise((r) => setTimeout(r, i % 4)).then(() => by.call(op, {}, { intentId: end.intent_id }))])
     assert.equal(ended.status, 'fulfilled'); if (given.status === 'rejected') assert.equal(given.reason.code, 'NOT_FOUND')

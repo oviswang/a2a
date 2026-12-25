@@ -223,7 +223,7 @@ dt{color:var(--soft)}
 dd{margin:0;min-width:0}
 dd dl{border-left:2px solid var(--line);padding-left:12px}
 ul{margin:0;padding-left:18px}
-main>ul{margin-bottom:14px}
+main>ul,form>ul{margin-bottom:14px}
 li+li>dl{margin-top:14px}
 span.said{white-space:pre-line}
 pre,code{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
@@ -231,7 +231,7 @@ pre{font:inherit}
 code{font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace}
 fieldset{border:0;margin:0 0 18px;padding:0}
 legend{padding:0;margin-bottom:8px;font-weight:600}
-details{margin:0 0 14px}summary{cursor:pointer;padding:9px 0;color:var(--lime)}label.option dl,:lang(en)>body label.option dl{margin:6px 0 0;font-size:14px;grid-template-columns:fit-content(38%) 1fr;gap:2px 14px}label.option dd{margin:0}label.option input{margin:0 6px 0 -22px}
+details{margin:0 0 14px}summary{cursor:pointer;padding:9px 0;color:var(--lime)}label.option dl,:lang(en)>body label.option dl{margin:6px 0 0;font-size:14px;grid-template-columns:fit-content(38%) 1fr;gap:2px 14px}label.option dd{margin:0}label.option input{float:left;width:14px;height:14px;margin:6px 0 0 -23px}
 /* Details of a choice, shown once it is made. A browser that does not know :has drops the rule and always shows them. */
 fieldset:not(:has(input[value=new]:checked)) .founding:not(.shown){display:none}.founding{padding-left:24px}
 /* An earlier agreement stands under its organization while that one is chosen, in place of the general question. An older browser shows both. */
@@ -249,9 +249,10 @@ button.link{border:0;background:none;color:var(--lime);padding:0 8px;font-weight
 label.field{display:block;margin:0 0 18px;font-weight:600}label.field small{display:block;font-weight:400;color:var(--soft)}label.field :is(input,select,textarea){display:block;margin:6px 0;font-weight:400}textarea{resize:vertical}
 .row{display:grid;grid-template-columns:repeat(3,minmax(min-content,1fr));gap:8px}.row label.option{padding:11px 8px 11px 32px;overflow-wrap:normal}h3{font-size:16px;margin:20px 0 8px}section{margin:0 0 28px}
 a.go{display:block;border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:0 0 10px;color:inherit;text-decoration:none;overflow-wrap:anywhere}a.go strong{display:block;color:var(--lime)}a.go small{color:var(--soft);font-size:14px}
-.links{display:flex;flex-wrap:wrap;gap:0 24px;margin-top:28px}.links a,.lang{display:inline-block;padding:9px 0;min-height:44px}
+table{width:100%;border-collapse:collapse;margin:0 0 22px;font-size:15px}th,td{text-align:left;vertical-align:top;font-weight:400;padding:9px 14px 9px 0;border-top:1px solid var(--line)}thead th{color:var(--soft);border:0}tbody th{font-weight:600}
+.links{display:flex;flex-wrap:wrap;gap:0 24px;margin-top:28px}.facts .links{margin:0}.links a,.lang{display:inline-block;padding:9px 0;min-height:44px}
 /* One press marks all of it, so that nobody has to find where it begins and ends. */
 .copy{border:1px solid var(--lime);border-radius:12px;padding:14px 16px;overflow-wrap:anywhere;-webkit-user-select:all;user-select:all}
 .warn>:last-child{margin-bottom:0}.warn ul{margin-bottom:14px}
-@media (max-width:520px){dl,:lang(en)>body dl{grid-template-columns:1fr;gap:2px 0}dd{margin-bottom:8px}.actions button{flex:1 1 auto;padding-inline:12px}}
+@media (max-width:520px){thead{display:none}tr{display:block;border-top:1px solid var(--line);padding:9px 0}th,td{display:block;border:0;padding:0}td+td{color:var(--soft)}dl,:lang(en)>body dl{grid-template-columns:1fr;gap:2px 0}dd{margin-bottom:8px}.actions button{flex:1 1 auto;padding-inline:12px}}
 `

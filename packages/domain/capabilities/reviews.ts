@@ -7,7 +7,7 @@ import { digestOf, doUrl, formatRef, newId, parseRef, type Json } from '#core/ut
 import { assetVersion, isKeeper, lacking, maintains, refusesPurpose, type Node } from '#domain/access.ts'
 import { offered } from '#domain/assets/caution.ts'
 import { readDelivery } from '#domain/evaluation/delivery.ts'
-import { authorsOf, capabilityOf, ifVisible, lockDefault, lockGraph, mayReview, named, nodeParams, nodeRef, NODES, parseNode, requiredNodes, visibleNode, yetToJudge } from './graph.ts'
+import { authorsOf, capabilityOf, ifVisible, lockDefault, lockGraph, mayReview, named, nodeParams, nodeRef, NODES, parseNode, requiredNodes, unjudged, visibleNode, yetToJudge } from './graph.ts'
 import { blind, counterexamples, mayName, regressionRefs, standing, type Group } from './state.ts'
 import { breaksPrivacy, requireStandard, STANDARD, STANDARD_NAME, withPoints } from './standard.ts'
 import { checkText } from './text.ts'
@@ -23,7 +23,14 @@ export interface ReviewInput {
 }
 const RESULT: Record<Verdict, string> = { pass: '通过', fail: '未通过', not_run: '未运行' }
 const KIND: Record<Kind, string> = { human: '真人评审', model: '模型辅助意见', program: '程序检查' }
+const SHOWN = '你已经看过别人的意见，所以这次检查只作参考，不算独立检查。'
 export const ACCOUNT_NOTE = '系统按账号判断独立性，不能识别同一个人的第二个账号；评审账号已留存，供维护人核对。'
+
+/** That somebody was shown what others said of an unapproved version before they gave an opinion of their own. It stays with their reading of it in the ledger: whatever they record afterwards is no independent check. */
+export async function noteShown(ctx: Ctx, target: Node): Promise<void> {
+  if ((await unjudged(ctx, [target])).size && !await wasShown(ctx, [target])) await ctx.audit('asset.read', formatRef(target.id, target.revision), { opinions: true })
+}
+export const wasShown = async (ctx: Ctx, nodes: Node[]): Promise<boolean> => !!await ctx.tx.one(`SELECT 1 FROM audit_log WHERE org_id=app_org() AND actor=$1 AND action='asset.read' AND object_ref=ANY($2) AND detail->'opinions'='true' LIMIT 1`, [ctx.user.id, nodes.filter((n) => n.type === 'asset').map((n) => formatRef(n.id, n.revision))])
 
 export async function requireEnv(ctx: Ctx, envId: string | undefined): Promise<void> {
   if (envId && !await ctx.tx.one('SELECT 1 FROM environments WHERE org_id=app_org() AND env_id=$1', [envId])) fail('NOT_FOUND', '没有找到这个环境，请先登记。')
@@ -97,8 +104,9 @@ async function assess(ctx: Ctx, i: ReviewInput) {
   if (i.verdict !== 'not_run' && !i.cases.some((c) => c.result !== 'not_run')) fail('INVALID', '没有实际运行的用例，只能记为未运行。')
   if (i.verdict === 'pass' && i.cases.some((c) => c.must_pass && c.result === 'not_run')) fail('INVALID', '有必过用例未运行，不能记为通过。')
   if (general) i.cases = withPoints(i)
-  const kind = i.reviewer_kind ?? 'human'
-  return { target, nodes, kind, author, hard: i.hard_failure || i.cases.some((c) => c.must_pass && c.result === 'fail') || general && breaksPrivacy(i.cases), qualified: qualified && !author || isKeeper(ctx), independent: kind === 'human' && ctx.org.trusted && qualified && !author }
+  const kind = i.reviewer_kind ?? 'human', shown = kind === 'human' && !author && await wasShown(ctx, nodes)
+  if (shown) i.blind = false
+  return { target, nodes, kind, author, shown, hard: i.hard_failure || i.cases.some((c) => c.must_pass && c.result === 'fail') || general && breaksPrivacy(i.cases), qualified: qualified && !author || isKeeper(ctx), independent: kind === 'human' && ctx.org.trusted && qualified && !author && !shown }
 }
 
 export async function previewReview(ctx: Ctx, i: ReviewInput): Promise<Confirm> {
@@ -110,7 +118,7 @@ export async function previewReview(ctx: Ctx, i: ReviewInput): Promise<Confirm> 
   return { preview: { 评审对象: (await named(ctx, [a.target]))[0]!, ...(a.target.type === 'delivery' ? { 交付内容: await deliveryContent(ctx, a.target) } : {}), 一并评审的必要资料: await named(ctx, parts), 对比版本: i.baseline_rev ?? null, 环境: await environmentName(ctx, i.env_id), 样本: i.sample_digest, 评分规则: i.rubric_ref === STANDARD.ref ? STANDARD_NAME : (await named(ctx, [parseNode(i.rubric_ref, 'asset')], (n) => formatRef(n.id, n.revision)))[0]!, ...(i.rubric_ref === STANDARD.ref ? { 标准内容: STANDARD.points.map((x) => x.zh) } : {}),
     方式: KIND[a.kind], 结论: RESULT[i.verdict], 否决项未过: a.hard, 保留样本: i.holdout, 盲评: i.blind && '是，由评审人自己声明，系统没有核实',
     用例: i.cases.map((c) => ({ 编号: c.id, 结果: RESULT[c.result], 必须通过: c.must_pass ?? false, 预期: c.expected ?? null, 实际: c.observed ?? null, 说明: c.note ?? null })), ...(due.length ? { 应测样本: due.map((ref) => ({ 编号: ref, 结果: ran.get(ref) ?? '没有列入用例' })) } : {}), 理由: i.reasons, 理由给谁看: a.kind === 'human' && a.independent && a.target.type === 'asset' ? '维护人、其他评审人和这个版本的作者。作者看不到你的名字。' : a.target.type === 'asset' ? '维护人和其他评审人。' : '维护人。',
-    计为独立复验: a.independent, 说明: a.hard && a.qualified && a.kind !== 'model' ? '确认后，这个版本会停止推荐，而且不能撤销，只能提交新版本。' : a.author ? '你参与了这个版本，意见只作参考。' : a.kind === 'human' ? '确认即表示这是你本人作出的判断。' : '只作参考，不能代替真人复验。' } }
+    计为独立复验: a.independent, 说明: a.hard && a.qualified && a.kind !== 'model' ? '确认后，这个版本会停止推荐，而且不能撤销，只能提交新版本。' : a.author ? '你参与了这个版本，意见只作参考。' : a.shown ? SHOWN : a.kind === 'human' ? '确认即表示这是你本人作出的判断。' : '只作参考，不能代替真人复验。' } }
 }
 /** Failures this version has to be shown to handle: the samples of the change it came from, and critical counterexamples. Only the ones this person may know about. */
 export async function toTest(ctx: Ctx, nodes: Node[]): Promise<string[]> {
@@ -138,7 +146,7 @@ async function nextAfter(ctx: Ctx, a: Awaited<ReturnType<typeof assess>>, verdic
   if (split) return `检查结论不一致。请一位没有参与制作、也没有检查过的同事裁定：${page}`
   if (verdict === 'not_run') return '还没有结论。真正试用后，请再登记一次。'
   if (verdict === 'fail') return '请作者按理由修改，再提交新版本。'
-  if (!a.independent) return `这次检查只作参考。还需要一位没有参与制作的同事检查：${page}`
+  if (!a.independent && !a.shown) return `这次检查只作参考。还需要一位没有参与制作的同事检查：${page}`
   return await maintains(ctx, 'asset', a.target.id) ? `可以打开这里看看是否能批准：${page}` : `请维护人打开这里决定是否批准：${page}`
 }
 
