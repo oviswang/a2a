@@ -47,4 +47,5 @@ test('words that a method carries to be found by never pass one that is called s
   for (const said of [['字幕时轴校验'], ['caption timing'], ['字幕时轴校验', '片尾名单核对']]) {
     const [carries, called] = rank(said, [['我的方法', '', '字幕时轴校验 | 片尾名单核对 | caption timing check'], ['字幕时轴校验 caption timing check 片尾名单核对', ''], ...others]); assert(called! > carries!, said.join()); assert(carries! > 0)
   }
+  const [carries, body] = rank(['字幕时轴校验'], [['我的方法', '', '字幕时轴校验'], ['另一个方法', '字幕时轴校验'], ...others]); assert(carries! > body!, 'but it does pass one that only mentions them')
 })
