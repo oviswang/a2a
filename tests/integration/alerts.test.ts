@@ -127,7 +127,7 @@ test('operator.sh on a phone: what is pasted stays unseen, and the answer is pla
   writeFileSync(join(dir, 'npm'), '#!/bin/sh\n'); chmodSync(join(dir, 'npm'), 0o755)
   const url = new URL(w.url); url.searchParams.set('sslmode', 'disable'); url.password ||= 'typed-secret'
   const op = (what: string, input = `\n${url}\n`) => run('bash', ['scripts/operator.sh', what], { PATH: `${dir}:${process.env['PATH']}` }, input)
-  for (const [what, says] of [['stop-writes', /✓ 全服务写入已停止/], ['status', /写入：已停止/], ['resume-writes', /✓ 写入已恢复/], ['status', /写入：正常/], ['retry-jobs', /0 项/]] as const) {
+  for (const [what, says] of [['stop-writes', /✓ 全服务写入已停止/], ['status', /写入：已停止/], ['resume-writes', /✓ 写入已恢复/], ['status', /写入：正常/], ['retry-jobs', /0 项/], ['reviews', /0 approvals need a new review/]] as const) {
     const r = await op(what); assert.equal(r.code, 0, r.out); assert.match(r.out, says); assert.match(r.out, /203\.0\.113\.9\/32/); assert.match(r.out, /IP 从数据库的网络访问设置里删掉/); assert.doesNotMatch(r.out, /postgres\w*:\/\/\w+:|typed-secret/)
   }
   const up = await op('upgrade'); assert.equal(up.code, 0, up.out); assert.match(up.out, /最后一项迁移：0\d\d_\w+/); assert.match(up.out, /✓ 数据库结构已到 0\d\d_\w+/)
