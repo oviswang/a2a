@@ -138,7 +138,7 @@ function clientMetadata(body: unknown): Record<string, unknown> {
   const name = typeof b['client_name'] === 'string' ? [...b['client_name'].replace(/[\p{Cc}\p{Cs}]/gu, ' ').trim()].slice(0, 80).join('') : ''
   // Silence means client_secret_basic in RFC 7591, but a server may choose, and it says so in its answer. We choose public: most MCP
   // clients run on the person's own machine, where a secret proves nothing. Anything we cannot check is refused, never weakened.
-  const method = CLIENT_AUTH.find((m) => m === (b['token_endpoint_auth_method'] ?? 'none'))
+  const method = CLIENT_AUTH.find((m) => m === (b['token_endpoint_auth_method'] || 'none'))
   if (!method) throw new errors.InvalidClientMetadata(`token_endpoint_auth_method must be one of ${CLIENT_AUTH.join(', ')}`)
   const native = callbacks(uris).every((u) => u.protocol !== 'https:')       // native: any port on loopback (RFC 8252)
   return {

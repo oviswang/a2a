@@ -122,12 +122,12 @@ test('registration accepts clients with safe callback addresses only', async () 
   assert.equal((await register(['http://evil.test/cb'], { token_endpoint_auth_method: 'client_secret_post' })).status, 400)
 
   // A secret only for a client that asks for one, and always ours. What we cannot check is refused by name, not weakened.
-  for (const method of [undefined, null, 'none']) assert.equal((await (await register(['https://client.test/cb'], { token_endpoint_auth_method: method })).json() as any).token_endpoint_auth_method, 'none')
+  for (const method of [undefined, null, '', 'none']) assert.equal((await (await register(['https://client.test/cb'], { token_endpoint_auth_method: method })).json() as any).token_endpoint_auth_method, 'none')
   for (const method of ['client_secret_basic', 'client_secret_post']) {
     const c = await (await register(['https://client.test/cb'], { token_endpoint_auth_method: method, client_secret: 'chosen-by-the-client', client_secret_expires_at: 1 })).json() as any
     assert.deepEqual([c.token_endpoint_auth_method, c.client_secret_expires_at, c.client_secret.length], [method, 0, 86])
   }
-  for (const method of ['private_key_jwt', 'client_secret_jwt', 'tls_client_auth', '', 'NONE', 1, ['none']]) {
+  for (const method of ['private_key_jwt', 'client_secret_jwt', 'tls_client_auth', 'NONE', 1, ['none']]) {
     const r = await register(['https://client.test/cb'], { token_endpoint_auth_method: method }), b = await r.json() as any
     assert.deepEqual([r.status, b.error], [400, 'invalid_client_metadata'], String(method)); assert.match(b.error_description, /^token_endpoint_auth_method must be one of none, /)
   }
