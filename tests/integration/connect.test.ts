@@ -165,6 +165,9 @@ test('automatic lookup needs the person and the organization; each refusal says 
   for (const t of [off, on]) assert.ok((await ask(t, 'suggest_assets', { ...LOOKUP, explicit: true })).cards.length > 0, 'asking in words always works')
   await mei.confirmed('set_org_controls', { auto_suggest: true })
   assert.deepEqual([(await told(off) as string[])[1], await told(on)], ['person', true])
+  // The whole round: the names one tool gives are the names the next one takes.
+  const { cards } = await ask(on, 'suggest_assets', LOOKUP), read = await ask(on, 'get_version', { ref: cards[0].ref }), use = await ask(on, 'report_use', { ref: read.ref, purpose: 'internal_production', task_alias: 'e1' })
+  assert.ok(use.use_id, JSON.stringify(use)); assert.equal(use.ref, `asset:${cards[0].ref}`)
   assert.deepEqual((await ask(on, 'whoami')).connection.automatic_lookup, { agreed: true, agreed_at: w.clock.toISOString(), allowed_by_org: true })
   // Off for everybody at once, also for a client that is running.
   await mei.call('set_org_controls', { auto_suggest: false }); assert.equal((await told(on) as string[])[1], 'organization')

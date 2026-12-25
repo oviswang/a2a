@@ -38,7 +38,7 @@ const outcome = (status: string, wanted: Decision, lang: Lang): string => (wante
 const lookupFacts = (res: Response): Html => {
   const t = inLang(res)
   return html`<div class="facts"><dl><dt>${t('智能体会自己做', 'The agent does by itself')}</dt><dd>${t('开始一项工作时，在当时使用的组织里查一次有没有已批准的方法。真正用了某个方法后，登记这次采用。', 'When it starts a piece of work, it checks once whether the organization in use has an approved method for it. After it has really used one, it records that use.')}</dd>
-    <dt>${t('会发送', 'What is sent')}</dt><dd>${t('任务类别、语言、市场或环境。登记采用时，还有方法的版本、用途和一个简短的中性任务名。', 'The task category, language, market or environment. For a use, also the version of the method, the purpose and a short neutral task name.')}</dd>
+    <dt>${t('会发送', 'What is sent')}</dt><dd>${t('任务类别、语言、市场或环境，有时还有所需的许可用途和正在使用的方法版本。登记采用时，是方法的版本、用途和一个简短的中性任务名。', 'The task category, language, market or environment, and sometimes the license purpose needed and the version already in use. For a use: the version of the method, the purpose and a short neutral task name.')}</dd>
     <dt>${t('不会发送', 'What is not sent')}</dt><dd>${t('对话、文件和代码。要把内容提交给组织，仍然每次都由你先看过并确认。', 'Conversations, files and code. Before content goes to the organization, you still see it and confirm it every time.')}</dd>
     <dt>${t('怎么关闭', 'How to switch it off')}</dt><dd>${t('随时可以在', 'At any time, on ')}<a href="/connections">${t('我的连接', 'My connections')}</a>${t('关闭，或对智能体说“不要再自动查找”，立即生效。组织的所有者也可以为整个组织关闭。', ', or by telling your agent “Stop looking things up by yourself”. It takes effect at once. An owner can also switch it off for the whole organization.')}</dd></dl></div>`
 }

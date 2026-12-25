@@ -295,3 +295,17 @@ test('[C06] offline with a draft, the person changes org and reconnects: the old
   await third.choose('studio')
   assert.deepEqual((await third.call('companion_preview', { draft_id: draft })).content, secret)
 })
+
+test('automatic lookup against the real service: one agreement, whichever organization the session chose, and both switches', async (t) => {
+  await w.sql(`UPDATE orgs SET auto_suggest=(id='studio') WHERE id IN ('studio','guild')`)
+  const home = tempDir(t), project = tempDir(t), s = openSession(t, { home, project, service, client: CLAUDE })
+  await s.signIn(async (url) => fetch(await service.consent(url, 'lin', 'session', 'approve', { auto_lookup: 'yes' })))
+  const choose = async (x, org) => { const r = await x.call('select_org', { org_id: org }); if (r.approve_url) await service.approvePage('lin', r.approve_url); return x.call('select_org', { org_id: org }) }
+  await choose(s, 'studio')
+  const { cards } = await s.call('suggest_assets', { task_kind: 'subtitle-check', language: 'zh', market: 'demo' }); assert.ok(cards.length > 0)
+  const used = await s.call('report_use', { ref: cards[0].ref, purpose: 'internal_production', task_alias: 'e1' }); assert.ok(used.use_id, JSON.stringify(used)); assert.equal(s.asked.length, 0, 'nothing was asked twice')
+  const other = openSession(t, { home, project, service, client: CLAUDE }); await choose(other, 'guild'); assert.equal((await other.call('suggest_assets', { task_kind: 'subtitle_check' })).details.missing, 'organization')
+  // Switched off in one window, off in the other.
+  assert.equal((await other.call('stop_automatic_lookup')).automatic_lookup, false); assert.equal((await s.call('suggest_assets', { task_kind: 'subtitle_check' })).details.missing, 'person')
+  await w.sql(`UPDATE orgs SET auto_suggest=false`)
+})
