@@ -5,6 +5,7 @@ import type { Provider } from 'oidc-provider'
 import type { Row } from '#core/db.ts'
 import type { Env } from '#core/types.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
+import { goesOn, refuseWhenStopped, STOPPED, writesStopped } from '#core/stop.ts'
 import { plainName, safeEqual, sameName, tail } from '#core/util.ts'
 import { decideBinding, decideConfirmation, viewBinding, viewConfirmation, type Decision } from '#core/trusted.ts'
 import { getOp } from '#domain/registry.ts'
@@ -173,11 +174,14 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig): 
     return provider.interactionFinished(req, res, { login: { accountId: me.userId, remember: false }, consent: { grantId } }, { mergeWithLastSubmission: false })
   }))
 
+  /** Whether the operator's stop holds back what this confirmation is for. An operation we do not know waits as well. */
+  const heldBack = (action: string): boolean => { const op = getOp(action); return !op || !goesOn(op) }
   r.get('/confirm/:id', signedIn(async (req, res, me) => {
     const c = await viewConfirmation(env, me.userId, String(req.params['id']))
     const open = c.status === 'pending' && c.expiresAt > env.now() && !c.stale && !c.paused, lang = langOf(res), t = inLang(res), title = t('确认操作', 'Confirm an action')
     if (!open) return send(res, title, html`<p>${c.status !== 'pending' ? answered(c.status, c.expiresAt, env.now(), lang) : c.paused ? t('组织正在核对成员和授权，暂时只有所有者可以进入，所以这里不显示内容，也不能确认。重新开放后，请回到智能体重新发起。', 'The organization is checking its members and authorizations. For now only owners can enter, so the content is not shown here and cannot be confirmed. Once it is open again, go back to your agent and start again.')
       : c.stale ? t('组织内的权限已变化，请回到智能体重新预览。', 'Permissions in the organization have changed. Go back to your agent and preview again.') : t('确认已过期，请回到智能体重新预览。', 'This confirmation has expired. Go back to your agent and preview again.')}</p>${whoami(res, me)}`)
+    if (heldBack(c.action) && await env.db.tx({}, writesStopped)) return send(res, title, html`<p class="warn" role="alert">${t(STOPPED, problem('UNAVAILABLE', STOPPED))}</p>${whoami(res, me)}`, { status: 503 })
     const operation = c.action === 'commit_share' ? '提交提案' : getOp(c.action)?.title ?? c.action
     send(res, title, html`
       <div class="facts"><dl><dt>${t('操作', 'Action')}</dt><dd><strong>${t(operation, TITLES[operation] ?? operation)}</strong></dd><dt>${t('组织', 'Organization')}</dt><dd>${c.org ?? t('不属于任何组织', 'Does not belong to any organization')}</dd><dt>${t('发起客户端', 'Requested by')}</dt><dd>${clientName(c.client, lang)}</dd>
@@ -187,7 +191,9 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig): 
       <form method="post">${csrf(me)}<input type="hidden" name="digest" value="${c.digest}">${decide(res, t('确认执行', 'Confirm and run'))}</form>${whoami(res, me)}`)
   }))
   r.post('/confirm/:id', ...posted(async (req, res, me) => {
-    const wanted = decision(req), { status } = await decideConfirmation(env, me.userId, String(req.params['id']), wanted, field(req, 'digest'))
+    const wanted = decision(req), id = String(req.params['id'])
+    if (wanted === 'approve' && heldBack((await viewConfirmation(env, me.userId, id)).action)) await env.db.tx({}, refuseWhenStopped)
+    const { status } = await decideConfirmation(env, me.userId, id, wanted, field(req, 'digest'))
     send(res, inLang(res)('确认操作', 'Confirm an action'), html`<p>${outcome(status, wanted, langOf(res))}</p>`)
   }))
 

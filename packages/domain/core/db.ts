@@ -35,7 +35,8 @@ export class Tx {
 export class Db {
   readonly pool: pg.Pool
   constructor(url: string, max = 10, onIdleError: (code: string) => void = () => {}) {
-    this.pool = new pg.Pool({ connectionString: url, max })
+    // No statement, forgotten transaction or full pool may hold a request for good: one slow caller would end up with every connection.
+    this.pool = new pg.Pool({ connectionString: url, max, connectionTimeoutMillis: 20_000, statement_timeout: 60_000, idle_in_transaction_session_timeout: 120_000 })
     // Without listeners, one dropped idle connection (a database restart) would end the process.
     // A connection that breaks while in use still rejects the query that was running on it.
     const report = (e: Error) => onIdleError(String((e as { code?: string }).code ?? 'ERROR').slice(0, 40))

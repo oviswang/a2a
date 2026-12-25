@@ -18,7 +18,7 @@ export async function refuseWhenStopped(tx: Tx): Promise<void> {
   if (await writesStopped(tx)) throw new AppError('UNAVAILABLE', STOPPED, { retryable: false, details: { reason: 'service_writes_stopped', message_en: IN_ENGLISH } })
 }
 /** For an operation that only adds something with some inputs: refuses while the organization's owner or the operator has paused writes. */
-export async function refuseWhenPaused(tx: Tx, orgId: string, message = '组织已暂停写入。'): Promise<void> {
-  if ((await tx.one('SELECT writes_paused FROM orgs WHERE id=$1', [orgId]))!['writes_paused']) fail('UNAVAILABLE', message)
+export async function refuseWhenPaused(tx: Tx, orgId: string, message?: string): Promise<void> {
+  if ((await tx.one('SELECT writes_paused FROM orgs WHERE id=$1', [orgId]))!['writes_paused']) fail('UNAVAILABLE', message ?? '组织已暂停写入。')
   await refuseWhenStopped(tx)
 }

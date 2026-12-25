@@ -3,6 +3,11 @@
 #   bash scripts/operator.sh keys   makes OAUTH_JWKS
 #   bash scripts/operator.sh db     builds the tables and makes the service's DATABASE_URL
 #   bash scripts/operator.sh upgrade  brings the tables up to date before a new version of the service is deployed
+#   bash scripts/operator.sh stop-writes    emergency: nobody can write content any more; signing in, reading and revoking go on
+#   bash scripts/operator.sh resume-writes  ends that
+#   bash scripts/operator.sh status         are writes stopped, and which background work was given up
+#   bash scripts/operator.sh retry-jobs     queues what was given up again
+#   bash scripts/operator.sh test-alert     sends a test alert to the address you paste, before you give it to the service
 #   bash scripts/operator.sh claude starts Claude Code with the Companion, for exports and invitations; run it again to go on
 #   bash scripts/operator.sh down   (up, left, right, enter, esc) presses that key in it, from a second window
 #   bash scripts/operator.sh allow  shows in full what it wants to send, for you to decide, from a second window
@@ -40,8 +45,13 @@ case "${1:-}" in
   keys)
     out=$(mktemp -d -p "$HOME" a2a-key.XXXXXX); node scripts/make-jwks.ts > "$out/OAUTH_JWKS.txt"
     hand_over "$out/OAUTH_JWKS.txt" OAUTH_JWKS ;;
-  db|upgrade)
-    echo "正在安装依赖……"; npm ci --ignore-scripts --no-audit --no-fund --loglevel=error >/dev/null
+  test-alert)
+    echo "粘贴接收告警的地址后按回车（屏幕上不会显示）："
+    line=""; while [ -z "${line//[[:space:]]/}" ]; do read -rs line || { echo "没有收到地址，已停下。"; exit 1; }; done
+    ALERT_WEBHOOK_URL="$line" NODE_NO_WARNINGS=1 node scripts/test-alert.ts ;;
+  db|upgrade|stop-writes|resume-writes|status|retry-jobs)
+    # Already installed for this version: an emergency should not wait for it.
+    [ node_modules/.package-lock.json -nt package-lock.json ] || { echo "正在安装依赖……"; npm ci --ignore-scripts --no-audit --no-fund --loglevel=error >/dev/null; }
     ip=$(curl -4fs -m 10 https://api.ipify.org || true); ip="${ip:+$ip/32}"
     echo; echo "1. 在 Render 打开数据库 a2a-db，在网络访问设置里加入这个地址：${ip:-没有查到，请先停下}"
     echo "2. 复制 External Database URL，粘贴到这里后按回车（屏幕上不会显示）："
@@ -58,16 +68,21 @@ case "${1:-}" in
       console.log(u.href)') || url=""
     done; echo "已收到连接串。"
     export MIGRATE_DATABASE_URL="$url" NODE_NO_WARNINGS=1
+    last="最后：回到 Render，把刚才加入的 IP 从数据库的网络访问设置里删掉。"
+    case "$1" in stop-writes|resume-writes|status|retry-jobs)
+      echo; done=0; node scripts/service-control.ts "$1" || done=1
+      echo; echo "$last"; exit "$done" ;;
+    esac
     echo "正在更新数据库结构……"; node scripts/migrate.ts up
     if node scripts/migrate.ts status | grep -v '^applied '; then echo "还有未完成的迁移，请停下。"; exit 1; fi
     # An upgrade keeps the service's login: making a new one would lock out the running service.
-    if [ "$1" = upgrade ]; then echo; echo "✓ 数据库已经是最新结构，服务不用改连接串。"; echo "最后：回到 Render，把刚才加入的 IP 从数据库的网络访问设置里删掉。"; exit 0; fi
+    if [ "$1" = upgrade ]; then echo; echo "✓ 数据库已经是最新结构，服务不用改连接串。"; echo "$last"; exit 0; fi
     out=$(mktemp -d -p "$HOME" a2a-key.XXXXXX)
     # The service reaches the database over Render's private network: the first label of the external host, without TLS parameters.
     node scripts/service-login.ts | node -e '
       const u = new URL(require("node:fs").readFileSync(0, "utf8").trim()); u.hostname = u.hostname.split(".")[0]; u.search = ""; console.log(u.href)' > "$out/DATABASE_URL.txt"
     hand_over "$out/DATABASE_URL.txt" DATABASE_URL
-    echo; echo "最后：回到 Render，把刚才加入的 IP 从数据库的网络访问设置里删掉。" ;;
+    echo; echo "$last" ;;
   up|down|left|right|enter|esc)
     # For a phone keyboard without these keys: typed in a second window, pressed in the one Claude Code runs in.
     case "$1" in up) key=Up;; down) key=Down;; left) key=Left;; right) key=Right;; enter) key=Enter;; esc) key=Escape;; esac
@@ -103,5 +118,5 @@ case "${1:-}" in
     # In tmux, so that a second window can press keys here and a closed browser does not end the session.
     command -v tmux >/dev/null || exec claude
     exec tmux -L a2a new-session -s claude claude \; set -g status off \; set -g escape-time 20 ;;
-  *) echo "用法：bash scripts/operator.sh keys、db、upgrade、claude、allow，或 up、down、left、right、enter、esc"; exit 2 ;;
+  *) echo "用法：bash scripts/operator.sh keys、db、upgrade、stop-writes、resume-writes、status、retry-jobs、test-alert、claude、allow，或 up、down、left、right、enter、esc"; exit 2 ;;
 esac

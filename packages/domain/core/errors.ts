@@ -24,6 +24,7 @@ export const fail = (code: Code, message: string, details?: Record<string, unkno
 export function fromDatabase(e: unknown): AppError | undefined {
   switch ((e as { code?: string } | undefined)?.code) {
     case '40001': case '40P01': case '55P03': return new AppError('UNAVAILABLE', '并发冲突，请重试。')
+    case '57014': return new AppError('UNAVAILABLE', '处理时间过长，已停止。请缩小范围后再试。')
     case '25006': return new AppError('UNAVAILABLE', '服务已暂停写入，请稍后再试。')            // the operator made the login read-only
     case '23505': return new AppError('CONFLICT', '记录已存在。')
     case '23503': return new AppError('NOT_FOUND', '引用的内容不存在或不可访问。')
