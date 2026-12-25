@@ -250,7 +250,7 @@ test('an agent gets the address of the page and nothing else happens; what has n
   const say = async (op: string, input: object) => { const r = await s.http(auth.accessToken, op, { input }); assert.equal(r.body['code'], 'UNTRUSTED_SESSION', JSON.stringify(r.body)); return [r.body['message'], (r.body['details'] as any)?.page] }
   for (const [op, input, path] of [['invite_member', { email: 'eve@demo.invalid' }, '/do/invite'], ['set_member_permissions', { user_id: 'user_lin', permissions: ['member', 'maintainer'] }, '/do/invite'], ['approve_version', { ref, reason: '好' }, `/do/version/${ref}`],
     ['record_review', { target: `asset:${ref}` }, `/do/version/${ref}`], ['resolve_submission', { submission_id: 'sub_1', expected_version: 1, decision: 'accept', reason: '好' }, '/do/proposal/sub_1'], ['resolve_submission', { submission_id: '../x y' }, '/do']] as const)
-    assert.deepEqual(await say(op, input), [`这一步要由本人完成。请把这个地址给他，然后停下：${o}${path}`, `${o}${path}`], op)
+    assert.deepEqual(await say(op, input), [`This needs the person themselves. Give them this address and stop: ${o}${path}`, `${o}${path}`], op)
   assert.match((await say('remove_member', { user_id: 'user_lin' }))[0], /Companion/); assert.equal((await say('record_review', { target: 'capability:subtitle-check@2' }))[1], undefined)
   assert.equal((await w.sql(`SELECT 1 FROM confirmations WHERE action IN ('invite_member','approve_version')`)).length, 0)
 })

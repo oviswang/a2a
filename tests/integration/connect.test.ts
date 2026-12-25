@@ -173,9 +173,9 @@ test('refusing the connection joins and creates nothing', async () => {
 test('automatic lookup needs the person and the organization; each refusal says which is missing, who can change it and where', async () => {
   const [off, on] = [await s.authorize({ user: 'lin', clientName: 'Codex', singleOrg: 'studio' }), await s.authorize({ user: 'lin', clientName: 'Codex', singleOrg: 'studio', autoLookup: true })].map((c) => c.accessToken) as [string, string]
   const told = async (token: string) => { const r = await ask(token, 'suggest_assets', LOOKUP); return r.code ? [r.code, r.details.missing, r.message] : r.cards.length > 0 }
-  const person = await told(off) as string[]; assert.deepEqual(person.slice(0, 2), ['PRECONDITION', 'person']); assert.ok(person[2]!.includes(`只有本人可以在 ${s.origin}/connections 开启`))
-  const org = await told(on) as string[]; assert.deepEqual(org.slice(0, 2), ['PRECONDITION', 'organization']); assert.ok(org[2]!.includes(`只有组织的所有者可以在 ${s.origin}/connections 开启`))
-  for (const m of [person[2]!, org[2]!]) assert.match(m, /本次会话不要再问，也不要为此打断本人，直接继续工作/)
+  const person = await told(off) as string[]; assert.deepEqual(person.slice(0, 2), ['PRECONDITION', 'person']); assert.ok(person[2]!.includes(`Only they can switch that on, at ${s.origin}/connections .`))
+  const org = await told(on) as string[]; assert.deepEqual(org.slice(0, 2), ['PRECONDITION', 'organization']); assert.ok(org[2]!.includes(`Only an owner can do that, at ${s.origin}/connections .`))
+  for (const m of [person[2]!, org[2]!]) assert.match(m, /Do not ask again in this session and do not interrupt the person about it\. Carry on/)
   for (const t of [off, on]) assert.ok((await ask(t, 'suggest_assets', { ...LOOKUP, explicit: true })).cards.length > 0, 'asking in words always works')
   await mei.confirmed('set_org_controls', { auto_suggest: true })
   assert.deepEqual([(await told(off) as string[])[1], await told(on)], ['person', true])
@@ -345,9 +345,9 @@ test('without being asked a use is recorded only under the agreement; with expli
   await ask(c, 'suggest_assets', LOOKUP); const told = await automatic(); assert.deepEqual([told.action, told.detail], ['asset.suggested', { automatic: true }])
   await ask(c, 'suggest_assets', { ...LOOKUP, explicit: true }); assert.deepEqual((await automatic()).detail, {})
   const first = await ask(c, 'report_use', USE); assert.equal(await uses(), 1); assert.equal((await automatic()).object_ref, `use:${first.use_id}`)
-  const more = await ask(c, 'report_use', { ...USE, delivery: { project: 'p', delivery_id: 'd1', revision: 1 } }); assert.equal(more.code, 'PRECONDITION'); assert.match(more.message, /附带交付信息的登记，每次都要先问本人/)
+  const more = await ask(c, 'report_use', { ...USE, delivery: { project: 'p', delivery_id: 'd1', revision: 1 } }); assert.equal(more.code, 'PRECONDITION'); assert.match(more.message, /Recording a use together with a delivery needs the person to be asked each time/)
   await w.sql(`UPDATE orgs SET auto_suggest=false WHERE id='studio'`); const org = await ask(c, 'report_use', USE); assert.deepEqual([org.code, org.details.missing], ['PRECONDITION', 'organization']); await w.sql(`UPDATE orgs SET auto_suggest=true WHERE id='studio'`)
-  await ask(c, 'stop_automatic_lookup'); const no = await ask(c, 'report_use', USE); assert.deepEqual([no.code, no.details.missing], ['PRECONDITION', 'person']); assert.match(no.message, /用一句话问本人要不要登记，同意后再用 explicit:true/)
+  await ask(c, 'stop_automatic_lookup'); const no = await ask(c, 'report_use', USE); assert.deepEqual([no.code, no.details.missing], ['PRECONDITION', 'person']); assert.match(no.message, /ask in one sentence whether to record it\. Only after a yes call again with explicit:true/)
   assert.equal(await uses(), 1); assert.ok((await ask(c, 'report_use', { ...USE, explicit: true })).use_id); assert.equal(await uses(), 2); assert.equal((await automatic()).object_ref, `use:${first.use_id}`, 'the second was asked for')
 })
 
@@ -390,13 +390,13 @@ test('names of others cannot pass for our words, and equal names are told apart'
 
 test('joining or creating in the chat says what is needed to use it, and select_org says what is true', async () => {
   await w.person('una'); const none = (await s.authorize({ user: 'una', clientName: 'ChatGPT' })).accessToken, id = await invite('una@demo.invalid')
-  const never = await ask(none, 'select_org', { org_id: 'studio' }); assert.equal(never.code, 'ORG_NOT_SELECTED'); assert.match(never.message, /这个连接授权时没有选择组织.*重新连接 A2A\.FUN/)
+  const never = await ask(none, 'select_org', { org_id: 'studio' }); assert.equal(never.code, 'ORG_NOT_SELECTED'); assert.match(never.message, /No organization was chosen when this connection was authorized.*connect A2A\.FUN again/)
   const asked = await ask(none, 'accept_invite', { invitation_id: id }); assert.deepEqual([asked.status, await count('una')], ['confirmation_required', { connections: 1, memberships: 0, orgs: 0 }]); await s.approvePage('una', asked.confirm_url)
-  const joined = (await s.http(none, 'accept_invite', { input: {}, intent_id: asked.intent_id })).body['data']; assert.deepEqual([joined.status, joined.in_use], ['joined', true]); assert.match(joined.next, /照常工作就行.*\/connections/)
+  const joined = (await s.http(none, 'accept_invite', { input: {}, intent_id: asked.intent_id })).body['data']; assert.deepEqual([joined.status, joined.in_use], ['joined', true]); assert.match(joined.next, /Just work as usual.*\/connections/)
   const fixed = await s.authorize({ user: 'una', clientName: 'ChatGPT', singleOrg: 'studio' }); await w.sql(`UPDATE memberships SET status='removed' WHERE org_id='studio' AND user_id='user_una'`)
-  assert.match((await ask(fixed.accessToken, 'select_org', { org_id: 'studio' })).message, /你已不在这个连接固定的组织里.*重新连接/)
+  assert.match((await ask(fixed.accessToken, 'select_org', { org_id: 'studio' })).message, /The person has left the organization of this connection.*connect A2A\.FUN again/)
   const session = await w.connect('una'), id2 = await invite('una@demo.invalid'); assert.equal((await session.confirmed('accept_invite', { invitation_id: id2 })).next, undefined, 'there select_org will do')
-  const refused = await ask((await s.authorize({ user: 'mei', clientName: 'ChatGPT', singleOrg: 'studio' })).accessToken, 'invite_member', { email: 'x@demo.invalid' }); assert.equal(refused.code, 'UNTRUSTED_SESSION'); assert.match(refused.message, /由本人完成.*\/do\/invite$/)
+  const refused = await ask((await s.authorize({ user: 'mei', clientName: 'ChatGPT', singleOrg: 'studio' })).accessToken, 'invite_member', { email: 'x@demo.invalid' }); assert.equal(refused.code, 'UNTRUSTED_SESSION'); assert.match(refused.message, /needs the person themselves.*\/do\/invite$/)
   assert.match((await s.browser('mei').open('/')).text, /href="\/connections"/)
 })
 
@@ -493,7 +493,7 @@ test('an earlier agreement is shown with its date and kept, only for this person
 test('once an organization is in use, the page and whoami say that nothing is left to do', async () => {
   const OK = '连接好了。照常工作就行。', say = async (user: string) => (await s.browser(user).open('/connections')).text.includes(OK)
   await w.join('wim', 'studio'); await w.person('xia'); const fixed = await s.authorize({ user: 'wim', clientName: 'Some Agent', singleOrg: 'studio' }), none = await s.authorize({ user: 'xia', clientName: 'Some Agent' })
-  assert.deepEqual([(await ask(fixed.accessToken, 'whoami')).note, (await ask(none.accessToken, 'whoami')).note], [OK, undefined]); assert.deepEqual([await say('wim'), await say('xia')], [true, false])
+  assert.deepEqual([(await ask(fixed.accessToken, 'whoami')).note, (await ask(none.accessToken, 'whoami')).note], ['Connected. Just work as usual.', undefined]); assert.deepEqual([await say('wim'), await say('xia')], [true, false])
   const b = s.browser('wim'); await b.open('/language/en?next=/signed-in'); assert.match((await b.open('/connections')).text, /Connected\. Just work as usual\./)
 })
 

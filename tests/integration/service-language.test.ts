@@ -11,6 +11,7 @@ import { otherLanguage, preferred } from '#service/language.ts'
 import { Browser, startTestService, type Page } from '#service/testing.ts'
 import { heading, problem, say, TITLES } from '#service/words.ts'
 import { world, type Session } from '../harness.ts'
+import { tokens, type Token } from '../source.ts'
 import { complete, share } from './assets-fixtures.ts'
 import { connect, FIELDS, GRANT } from './business.kit.ts'
 
@@ -292,33 +293,28 @@ test('an English time names its zone and is the same instant', () => {
   assert.ok(describe({ valid_until: '2026-02-30T00:00:00Z' }, '', 'en').text.includes('<dd>2026-02-30T00:00:00Z</dd>'))
 })
 
+// ── What agents are told ────────────────────────────────────────────────────────────────────
+
+test('agents are answered in English over both ways in; what is stored, the codes and what a person wrote stay as they are', async () => {
+  const auth = await s.authorize({ user: 'mei', clientName: 'Chat', singleOrg: 'studio' }), lin = await s.authorize({ user: 'lin', clientName: 'Chat', singleOrg: 'studio' })
+  const post = async (token: string, op: string, input: object) => (await s.http(token, op, { input })).body as any
+  const title = '市场：新版本。', draft = share('knowledge', { title, payload: { ...complete.knowledge.payload, source: '推荐' }, details: { ...complete.knowledge.details, statement: '记录已存在。' } })
+  // The license that every new organization starts with.
+  const [{ label: named }] = await w.sql(`SELECT label FROM licenses WHERE org_id='studio' AND license_id=$1`, [draft['license_id']]) as [{ label: string }]; await w.sql(`UPDATE licenses SET label='仅限组织内部使用' WHERE org_id='studio' AND license_id=$1`, [draft['license_id']])
+  const first = await post(lin.accessToken, 'prepare_share', draft), asked = first.data; assert.ok(asked, JSON.stringify(first)); assert.equal(asked.status, 'confirmation_required'); assert.match(asked.next, /^The person opens confirm_url, checks all of it and confirms/)
+  assert.deepEqual([asked.preview.title, asked.preview.details.statement, asked.preview.payload.source], [title, '记录已存在。', '推荐'])
+  assert.equal(asked.preview.license.label ?? asked.preview.license, 'For use inside the organization only'); assert.match(asked.preview.visible_during_review, /^[A-Z][^\p{Script=Han}]*$/u)
+  const [kept] = await w.sql(`SELECT preview FROM confirmations WHERE id=$1`, [asked.intent_id]); assert.match(JSON.stringify(kept!['preview']), /仅限组织内部使用/); assert.match(kept!['preview'].visible_during_review, /维护人/)
+  // The person still confirms in their own language what is stored, whatever language the agent got.
+  assert.match((await (await reader('lin', 'zh')).open(`/confirm/${asked.intent_id}`)).text, /仅限组织内部使用/)
+  const wrong = await post(auth.accessToken, 'get_version', { ref: 'nothing@1' }); assert.deepEqual([wrong.code, wrong.message], ['NOT_FOUND', 'Nothing was found that you can access.'])
+  const res = await fetch(`${s.origin}/mcp`, { method: 'POST', headers: { authorization: `Bearer ${auth.accessToken}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_version', arguments: { ref: 'nothing@1' } } }) })
+  const text = await res.text(); assert.match(text, /Nothing was found that you can access/); assert.match(text, /NOT_FOUND/); assert.doesNotMatch(text, HAN)
+  await w.sql(`UPDATE licenses SET label=$2 WHERE org_id='studio' AND license_id=$1`, [draft['license_id'], named])
+})
+
 // ── Nothing new without English ─────────────────────────────────────────────────────────────
 
-/** Just enough of a TypeScript reader: words, marks and strings. `${…}` in a template becomes {} and is read on its own as well. */
-type Token = { kind: 'word' | 'mark' | 'text'; text: string }
-function tokens(src: string): Token[] {
-  const out: Token[] = []; let i = 0
-  const run = (inHole = false): void => {
-    for (let depth = 0; i < src.length;) {
-      const c = src[i]!, last = out.at(-1)
-      if (inHole && c === '}' && !depth) return
-      const word = /^[\p{L}\p{N}_$]+/u.exec(src.slice(i, i + 100))?.[0]
-      if (src.startsWith('//', i)) { const end = src.indexOf('\n', i); i = end < 0 ? src.length : end }
-      else if (src.startsWith('/*', i)) i = src.indexOf('*/', i) + 2
-      else if (c === "'" || c === '"') { let s = ''; for (i++; src[i] !== c; i++) s += src[i] === '\\' ? src[++i] : src[i]; i++; out.push({ kind: 'text', text: s }) }
-      else if (c === '`') {
-        const t: Token = { kind: 'text', text: '' }; out.push(t)
-        for (i++; src[i] !== '`'; i++) if (src.startsWith('${', i)) { i += 2; out.push({ kind: 'mark', text: '(' }); run(true); out.push({ kind: 'mark', text: ')' }); t.text += '{}' } else t.text += src[i] === '\\' ? src[++i] : src[i]
-        i++
-      } else if (c === '/' && (!last || last.text === 'return' || (last.kind === 'mark' && !')]}'.includes(last.text)))) {
-        for (i++; src[i] !== '/'; i++) if (src[i] === '\\') i++; else if (src[i] === '[') while (src[i] !== ']') i += src[i] === '\\' ? 2 : 1
-        i++; out.push({ kind: 'mark', text: '/' })
-      } else if (word) { out.push({ kind: 'word', text: word }); i += word.length }
-      else { if ('{(['.includes(c)) depth++; else if ('})]'.includes(c)) depth--; if (c.trim()) out.push({ kind: 'mark', text: c }); i++ }
-    }
-  }
-  run(); return out
-}
 /** Index just after the value that starts at `i`: the next comma, or closing bracket, on the same level. */
 const end = (t: Token[], i: number, comma = true): number => { for (let d = 0; i < t.length; i++) { const m = t[i]!; if (m.kind !== 'mark') continue; if ('{(['.includes(m.text)) d++; else if ('})]'.includes(m.text)) { if (d-- === 0) break } else if (comma && m.text === ',' && !d) break } return i }
 const ROOT = new URL('../../', import.meta.url).pathname

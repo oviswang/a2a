@@ -12,7 +12,7 @@ const strata = describe(obj(Object.fromEntries(['experience', 'language', 'marke
 const effort = describe(obj({ known: amount, unknown_tasks: count }), 'known leaves out the tasks counted in unknown_tasks')
 const kind = oneOf('production', 'maintenance', 'confirmation', 'review', 'model', 'infrastructure')
 const shortfall = ['no_result', 'failed', 'timeout', 'abandoned', 'refused', 'not_found', 'author_helped', 'late', 'receipt_not_accepted', 'not_independently_reviewed', 'trial_use', 'other_version']
-const named = describe(str, 'The version, or 受限版本 when the caller may not see it')
+const named = describe(str, 'The version, or “Restricted version” when the caller may not see it')
 const side = obj({ arm: str, delivered: count, assigned: count, hard_failures: count, total_cost_minor: describe(nullable(count), 'Null while a cost kind is missing'), uncertainty: describe(interval, 'For delivered over assigned'), strata })
 const common = { experiment_id: str, synthetic: bool, window, note: str }
 

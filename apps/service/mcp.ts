@@ -7,6 +7,7 @@ import type { Env, Op, Result } from '#core/types.ts'
 import { execute } from '#core/execute.ts'
 import { fail } from '#core/errors.ts'
 import { newId } from '#core/util.ts'
+import { answer } from './answers.ts'
 import type { InTurn } from './api.ts'
 import type { Caller } from './oauth.ts'
 import { errorBody, toAppError } from './respond.ts'
@@ -76,6 +77,7 @@ export function mcpHandler(env: Env, ops: readonly Op[], inTurn: InTurn): (req: 
         const { userId, connectionId } = caller.principal, inner = box.inside(name, args)
         result = await run({ ...caller, principal: { userId, connectionId } }, inner.op, inner.args, requestId)
       }
+      result = { ...result, data: answer(result.data) }
       return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: { ...result } }
     } catch (e) {
       const body = errorBody(toAppError(e), requestId)

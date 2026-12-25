@@ -120,14 +120,20 @@ export function sayAbout(s: string, name: string): string {
   return found ? found.en.split('{}').join(name) : s
 }
 /** Only for texts whose other parts are ours or a version: the parts are found by their marks. */
-function sayAround(s: string): string {
-  for (const { re, en } of holes) {
+function sayAround(s: string, among = holes): string {
+  for (const { re, en } of among) {
     const found = re.exec(s); let i = 0
     if (found) return en.replace(/\{(t?)\}/g, (_, ours: string) => { const part = found[++i]!; return ours ? say(part) : part })
   }
   return s
 }
 export const say = (s: string): string => own(SAYS, s) ?? sayAround(s)
+/** One whole sentence of ours. A single word or a mere form, such as "a: b", could be somebody's own. */
+export const sentence = (s: string): string | undefined => {
+  if (!s.endsWith('。')) return undefined
+  const known = own(PROBLEMS, s) ?? own(SAYS, s); if (known !== undefined) return known
+  const en = sayAround(s, holes.filter((h) => h.zh.endsWith('。'))); return en === s ? undefined : en
+}
 /** "provider model revision · client version（how we know）". Names in it may hold anything, so only what must be ours is translated. */
 export function sayEnvironment(s: string): string {
   const [, names, known] = /^([^]*)（(已核实|客户端自报)）$/.exec(s) ?? []

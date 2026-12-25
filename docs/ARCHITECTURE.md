@@ -37,6 +37,10 @@ the person's own pages (/do) ───────────── browser ses
    The pages exist in Chinese and English (`apps/service/words.ts`). Translation happens only when a page is drawn:
    the stored preview and its digest never change, and text that a person wrote is shown exactly as written. A new
    operation title, preview key or fixed sentence needs its English there, or `service-language.test.ts` fails.
+   Agents and programs always get English. `apps/service/answers.ts` translates where an answer leaves the service (MCP and `/v1`):
+   the Chinese text in the code is the key, its English stands in `messages.ts`, and the fields that hold our own words are listed by path.
+   Codes, stored previews and digests stay as they are. A new message needs its English there, and a new field of ours its path, or
+   `tests/unit/messages.test.ts` or the check in `tests/english.ts`, which reads every answer in the integration tests, fails.
 6. **Rights narrowing takes effect synchronously** (`rightsNarrowed(ctx, ...)`); lists of affected
    versions are rebuilt later by the worker.
 7. **Versions are immutable.** Changes append. Three separate things: version status, per-environment

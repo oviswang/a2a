@@ -8,6 +8,7 @@ import { validate } from '#core/execute.ts'
 import { allOps, describeOps, getOp } from '#domain/registry.ts'
 import { confirmation, confirmationExample } from '#domain/schemas/types.ts'
 import { startTestService } from '#service/testing.ts'
+import { schema } from '#service/answers.ts'
 import { toolFor } from '#service/tools.ts'
 import { closed, world } from '../harness.ts'
 
@@ -49,8 +50,8 @@ test('OpenAPI and MCP hand out the same output schemas, and OpenAPI a valid exam
   const doc = await (await fetch(`${s.origin}/v1/openapi.json`)).json() as any, ajv = new Ajv2020({ strict: false }); (addFormats as unknown as (a: Ajv2020) => void)(ajv)
   for (const op of allOps) {
     const { requestBody, responses } = doc.paths[`/v1/ops/${op.name}`].post, ask = requestBody.content['application/json'], ok = responses[200].content['application/json']
-    assert.deepEqual(ok.schema.properties.data, op.output, op.name)
-    assert.deepEqual((toolFor(op).outputSchema as Node)['properties'].data, op.output, op.name)
+    assert.deepEqual(ok.schema.properties.data, schema(op.output), op.name)
+    assert.deepEqual((toolFor(op).outputSchema as Node)['properties'].data, schema(op.output), op.name)
     assert.deepEqual([Object.keys(ask.examples), Object.keys(ok.examples)], op.confirm ? [['request', 'after_approval'], ['confirmation_required', 'done']] : [['request'], ['done']], op.name)
     for (const part of [ask, ok]) { const valid = ajv.compile(part.schema); for (const [name, e] of Object.entries<Node>(part.examples)) assert.ok(valid(e['value']), `${op.name} ${name}: ${ajv.errorsText(valid.errors)}`) }
   }

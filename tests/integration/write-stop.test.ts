@@ -8,6 +8,7 @@ import { newId } from '#core/util.ts'
 import { issueTicket, redeemDownload } from '#domain/downloads.ts'
 import { allOps } from '#domain/registry.ts'
 import { drainOutbox } from '#domain/worker.ts'
+import { refused } from '#service/answers.ts'
 import { startTestService } from '#service/testing.ts'
 import { control } from '../../scripts/service-control.ts'
 import { rejects } from '../harness.ts'
@@ -43,7 +44,7 @@ test('content waits; signing in, reading, leaving and taking away go on; afterwa
   assert.match((await control(w.url, 'status'))[0]!, /已停止/)
 
   const why = await stopped(lin.call('prepare_share', share('decision')))
-  assert.equal(why.retryable, false); assert.match(why.message, /撤销授权/); assert.match(String((why.details as any).message_en), /paused writing for the whole service/)
+  assert.equal(why.retryable, false); assert.match(why.message, /撤销授权/); assert.match(refused(why.code, why.message).message, /paused writing for the whole service/)
   await stopped(lin.call('commit_share', { intent_id: approved.intent_id })); await stopped(lin.call('commit_share', { intent_id: waiting.intent_id }))
   await stopped(mei.call('request_export', { scope: 'all' })); await stopped(mei.call('invite_member', { email: 'x@demo.invalid' })); await stopped(lin.call('create_org', { name: '新组织' }))
   await stopped(mei.call('set_member_permissions', { user_id: 'user_ana', permissions: ['member', 'maintainer'] }))

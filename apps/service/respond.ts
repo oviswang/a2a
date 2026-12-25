@@ -1,5 +1,6 @@
 import type { RequestHandler, Response } from 'express'
 import { AppError, fromDatabase } from '#core/errors.ts'
+import { refused } from './answers.ts'
 
 export interface ErrorBody { code: string; message: string; retryable: boolean; request_id: string; details?: Record<string, unknown> }
 export function toAppError(e: unknown): AppError {
@@ -22,9 +23,11 @@ export function tooDeep(value: unknown): boolean {
 export const TOO_DEEP = '内容嵌套过深。'
 /** Goes right after a JSON parser. */
 export const refuseDeep: RequestHandler = (req, _res, next) => next(tooDeep(req.body) ? new AppError('INVALID', TOO_DEEP) : undefined)
+/** For programs, so in English. The pages say it in the reader's language, see problem() in words.ts. */
 export function errorBody(e: AppError, requestId: string): ErrorBody {
   // Operations write `details` for the caller. An internal error's details are a stack trace and stay here.
-  return { code: e.code, message: e.message, retryable: e.retryable, request_id: requestId, ...(e.details && e.code !== 'INTERNAL' ? { details: e.details } : {}) }
+  const { message, details } = refused(e.code, e.message, e.code === 'INTERNAL' ? undefined : e.details)
+  return { code: e.code, message, retryable: e.retryable, request_id: requestId, ...(details ? { details } : {}) }
 }
 /** Carries an HTTP-only status or headers that the shared code table does not know about. */
 export class HttpError extends AppError {

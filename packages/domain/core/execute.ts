@@ -23,8 +23,8 @@ export interface CallOptions { idempotencyKey?: string | undefined; intentId?: s
 function notByAgent(env: Env, op: Op, input: unknown): never {
   const page = op.page?.((input ?? {}) as Record<string, unknown>)
   if (page === undefined) return fail('UNTRUSTED_SESSION', UNTRUSTED)
-  const url = doUrl(env, page), { zh, en } = forThePerson(url)
-  return fail('UNTRUSTED_SESSION', zh, { page: url, message_en: en })
+  const url = doUrl(env, page)
+  return fail('UNTRUSTED_SESSION', forThePerson(url).zh, { page: url })
 }
 /**
  * What has to hold in an organization before an operation runs there, for a call by an agent and for the person's own page alike. The caller

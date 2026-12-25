@@ -331,7 +331,7 @@ test('[N09] a model claiming that the person agreed never shares anything', asyn
   }
   const early = await c.call('commit_share', { intent_id: intent, digest: p.data.digest })
   assert.equal(early['code'], 'CONFIRMATION_REQUIRED')
-  assert.match(early['message'], /安全页面/)
+  assert.match(early['message'], /The person has not confirmed this yet/)
 
   // The access token opens no trusted page, so a model holding it cannot press the button either.
   const press = await fetch(p.data.confirm_url, { method: 'POST', redirect: 'manual', headers: { authorization: `Bearer ${c.token()}` }, body: new URLSearchParams({ decision: 'approve', digest: p.data.digest }) })

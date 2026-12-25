@@ -20,6 +20,8 @@ import { decideConfirmation, viewConfirmation } from '#core/trusted.ts'
 import { AppError, type Code } from '#core/errors.ts'
 import { newId, newSecret, sha256 } from '#core/util.ts'
 import { getOp } from '#domain/registry.ts'
+import { schema } from '#service/answers.ts'
+import { readsInEnglish, refusesInEnglish } from './english.ts'
 import { migrate } from '../scripts/migrate.ts'
 import { seedDemo } from '../scripts/seed.ts'
 
@@ -44,14 +46,18 @@ export function closed(output: Record<string, unknown>): Record<string, unknown>
 }
 const shutSchemas = new WeakMap<object, Record<string, unknown>>()
 
+const englishSchemas = new WeakMap<object, Record<string, unknown>>()
+const inEnglish = (output: Record<string, unknown>) => { if (!englishSchemas.has(output)) englishSchemas.set(output, schema(output)); return englishSchemas.get(output)! }
+
 export class Session {
   readonly w: World; readonly user: string; readonly principal: Principal
   constructor(w: World, user: string, principal: Principal) { this.w = w; this.user = user; this.principal = principal }
   /** Full result including request_id and next_cursor. Writes get a fresh key unless you pass one. Every answer must be exactly what the operation says it returns. */
   async raw<T = any>(op: string, input: unknown = {}, opts: CallOptions = {}): Promise<Result<T>> {
     const o = getOp(op); assert(o, `no such operation: ${op}`)
-    const r = await execute<T>(this.w.env, this.principal, o, input, { idempotencyKey: newId('key'), ...opts })
+    const r = await execute<T>(this.w.env, this.principal, o, input, { idempotencyKey: newId('key'), ...opts }).catch((e: unknown) => { refusesInEnglish(op, e); throw e })
     assert.deepEqual(validate(closed(o.output), JSON.parse(JSON.stringify(r.data))), [], `${op} returned something its output schema does not allow`)
+    assert.deepEqual(validate(closed(inEnglish(o.output)), readsInEnglish(op, r.data)), [], `${op}: the English answer does not fit the schema that clients get`)
     return r
   }
   async call<T = any>(op: string, input: unknown = {}, opts: CallOptions = {}): Promise<T> { return (await this.raw<T>(op, input, opts)).data }

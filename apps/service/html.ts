@@ -1,5 +1,6 @@
 /** Minimal server-side HTML. Every interpolated value is escaped unless it is already Html. */
 import { AUDIENCES } from '#contracts/kinds.ts'
+import { LATER } from '#domain/assets/common.ts'
 import { heading, OURS, say, sayAbout, sayEnvironment, type Lang } from './words.ts'
 
 export class Html { readonly text: string; constructor(text: string) { this.text = text } }
@@ -112,6 +113,24 @@ export function forPage(action: string, preview: Record<string, unknown> | null,
   if (action === 'commit_share' && preview['base_ref'] === null) return { ...preview, diff: lang === 'en' ? 'All of it is new. It is listed below.' : '全部是新增内容，列在下面。' }
   if (action === 'request_export' && preview['scope'] === 'all') return { ...preview, scope: lang === 'en' ? 'Everything that may be exported' : '全部可以导出的内容' }
   return preview
+}
+
+/** A preview as an agent gets it: our words and names of fields in English, codes and everything a person wrote as they are. `label` knows the words that stand alone. */
+export function ourPreview(v: unknown, label: (s: string) => string, key = '', whose: Whose = 'ours'): unknown {
+  if (Array.isArray(v)) return v.map((x) => ourPreview(x, label, key, whose))
+  if (typeof v === 'string') return whose === 'theirs' ? v : key === 'action' ? (v === LATER ? label(v) : v) : ['rights', 'license', '许可名称'].includes(key) ? label(v) : whose !== 'ours' ? v : ['环境', '适用环境'].includes(key) ? sayEnvironment(v) : OURS.has(key) ? say(v) : v
+  if (!v || typeof v !== 'object') return v
+  const row = v as Record<string, unknown>, out: Record<string, unknown> = {}
+  if (whose !== 'theirs' && isChange(row)) {
+    const k = row.field.split('.').at(-1)!, by = writer(row.field.includes('.') ? 'record' : whose, key, {}, k), value = (x: unknown) => ourPreview(x, label, k, by)
+    return { field: by === 'ours' ? heading(row.field, row.field) : row.field, before: value(row.before), after: value(row.after) }
+  }
+  for (const [k, x] of Object.entries(row)) {
+    const en = whose === 'ours' && /\p{Script=Han}/u.test(k) ? heading(k, own(LABELS, k) ?? k) : k, by = writer(whose, key, row, k)
+    // Two of our words may be one in English. Then the second keeps its own, so that nothing is lost.
+    out[en in out ? k : en] = k === 'visible_during_review' && typeof row['reviewer'] === 'string' ? sayAbout(String(x), row['reviewer']) : key === 'license' && k === 'label' ? label(String(x)) : ourPreview(x, label, k, by)
+  }
+  return out
 }
 
 const NOTATION = ['template_rev', 'input_schema', 'output_schema']

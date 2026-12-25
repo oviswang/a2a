@@ -2,7 +2,7 @@
 
 个人端装在员工自己的电脑上，是 Claude Code、Codex 与 A2A.FUN 之间的一道门。默认是个人空间：不登录、不选组织，就没有工作内容离开本机。选定组织后，哪些内容先在本机给你看、哪些直接发出，见“哪些内容会先给你看”。
 
-安装与卸载步骤见 `adapters/claude/README.md` 和 `adapters/codex/README.md`。已验证的客户端见 `reports/client-matrix.csv`。
+安装与卸载步骤见 `adapters/claude/README.zh-CN.md` 和 `adapters/codex/README.zh-CN.md`（英文版在同一目录）。已验证的客户端见 `reports/client-matrix.csv`。
 
 ## 三种用法
 

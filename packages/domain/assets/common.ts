@@ -26,6 +26,8 @@ export async function readable(ctx: Ctx, ref: string, listed = false): Promise<V
 export const bodyOf = (v: Row): Obj => ({ payload: v['payload'], details: v['details'] ?? null })
 /** What stands in place of a step that is only shown once an earlier check is confirmed. */
 export const LATER = '稍后可见'
+/** The same word as agents get it, see apps/service/messages.ts. */
+export const LATER_EN = 'Shown later'
 /** Whether this reader is among those such steps are kept from. Whoever wrote or judges the workflow has to see all of it. */
 export const holdsBack = (ctx: Ctx, v: Version): boolean => v['kind'] === 'workflow' && !v.access.can_review && v['author_id'] !== ctx.user.id && !!v['details']?.ordered_steps?.some((s: Obj) => s['reveal_after'])
 /** bodyOf() for this reader. */

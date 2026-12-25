@@ -1,7 +1,9 @@
 import { STATUS } from '#core/errors.ts'
 import { confirmationExample, is, obj, str, type Documented } from '#domain/schemas/types.ts'
+import { answer as inEnglish } from './answers.ts'
 import type { ServiceConfig } from './config.ts'
 import { VERSION } from './mcp.ts'
+import { titleOf } from './tool-titles.ts'
 import { resultSchema } from './tools.ts'
 
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
@@ -12,9 +14,9 @@ const errorResponses = () => Object.fromEntries([...new Set(Object.values(STATUS
 /** OpenAPI 3.1 generated from the same registry that MCP uses. */
 export function openapi(ops: readonly Documented[], config: ServiceConfig, aliases: Record<string, string>): Record<string, unknown> {
   // The registry has checked that both parts exist. An operation that asks a person shows both calls and both answers.
-  const answer = (data: unknown) => ({ value: { data, request_id: REQUEST_ID } })
+  const answer = (data: unknown) => ({ value: { data: inEnglish(data), request_id: REQUEST_ID } })
   const operation = (op: Documented, body: unknown, id: string) => ({
-    operationId: id, summary: op.title, description: op.description,
+    operationId: id, summary: titleOf(op), description: op.description,
     ...(op.write && !op.repeatable ? { parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/Context' }] } : { parameters: [{ $ref: '#/components/parameters/Context' }] }),
     requestBody: { required: true, ...json(body, { examples: { request: { value: { input: op.example!.input } }, ...(op.confirm ? { after_approval: { value: { intent_id: confirmationExample['intent_id'] } } } : {}) } }) },
     responses: { 200: { description: 'OK', ...json(resultSchema(op), { examples: { ...(op.confirm ? { confirmation_required: answer(confirmationExample) } : {}), done: answer(op.example!.data) } }) }, ...errorResponses() },
@@ -34,7 +36,7 @@ export function openapi(ops: readonly Documented[], config: ServiceConfig, alias
       ...Object.fromEntries(ops.map((op) => [`/v1/ops/${op.name}`, { post: operation(op, envelope(op), op.name) }])),
       ...Object.fromEntries(Object.entries(aliases).flatMap(([path, name]) => { const op = byName.get(name); return op ? [[path, { post: operation(op, envelope(op), `${name}_rest`) }]] : [] })),
       '/v1/connectors/{id}/events': { post: {
-        operationId: 'receive_connector_event', summary: '业务系统回执', description: 'For the authorized business system only. Authenticated by a signature over the exact bytes sent, never by a person\'s token. Send the body uncompressed.', security: [],
+        operationId: 'receive_connector_event', summary: 'Receipt from a business system / 业务系统回执', description: 'For the authorized business system only. Authenticated by a signature over the exact bytes sent, never by a person\'s token. Send the body uncompressed.', security: [],
         parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], requestBody: { required: true, ...json({ type: 'object' }) },
         responses: { 202: { description: 'Stored', ...json(obj({ receipt_id: str, status: is('received') }), { example: { receipt_id: 'receipt_demo', status: 'received' } }) }, ...errorResponses() },
       } },

@@ -4,6 +4,7 @@ import type { Env, Op } from '#core/types.ts'
 import { execute } from '#core/execute.ts'
 import { AppError, fail } from '#core/errors.ts'
 import { ingestReceipt, type OrgTurn } from '#domain/receipts.ts'
+import { answer, refused } from './answers.ts'
 import type { ServiceConfig } from './config.ts'
 import type { Caller } from './oauth.ts'
 import { openapi } from './openapi.ts'
@@ -29,7 +30,8 @@ export function apiRoutes(env: Env, config: ServiceConfig, ops: readonly Op[], c
     if (!b || typeof b !== 'object' || Array.isArray(b) || Object.keys(b).some((k) => k !== 'input' && k !== 'intent_id')) return fail('INVALID', '请求体只能包含 input 和 intent_id。')
     const { input, intent_id: intentId } = b as { input?: unknown; intent_id?: unknown }
     if (intentId !== undefined && (typeof intentId !== 'string' || !op.confirm)) return fail('INVALID', 'intent_id 不适用。')
-    res.json(await inTurn(c, () => execute(env, c.principal, op, input ?? {}, { requestId: res.locals['requestId'], idempotencyKey: req.get('idempotency-key'), intentId: intentId as string | undefined })))
+    const result = await inTurn(c, () => execute(env, c.principal, op, input ?? {}, { requestId: res.locals['requestId'], idempotencyKey: req.get('idempotency-key'), intentId: intentId as string | undefined }))
+    res.json({ ...result, data: answer(result.data) })
   }
   // Authenticate before reading the body, so strangers cannot make us parse megabytes.
   const authenticated: express.RequestHandler = async (req, res, next) => { res.locals['caller'] = await callerOf(req); next() }
@@ -41,7 +43,7 @@ export function apiRoutes(env: Env, config: ServiceConfig, ops: readonly Op[], c
     const out = await ingestReceipt(env, { connectorId: String(req.params['id']), headers, rawBody: Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0) }, events.inTurn)
     // These answers come before the signature is accepted, or do not depend on it. Counting them would let a stranger use up the connector's limit.
     if (![401, 413, 503].includes(out.status)) events.verified(String(req.params['id']))
-    res.status(out.status).json(out.status < 400 ? out.body : { ...out.body, request_id: res.locals['requestId'] })
+    res.status(out.status).json(out.status < 400 ? out.body : { ...out.body, ...refused('INVALID', String(out.body['message'])), request_id: res.locals['requestId'] })
   })
   r.post('/v1/ops/:name', authenticated, parse, (req, res) => run(req, res, byName.get(String(req.params['name']))))
   for (const [path, name] of Object.entries(ALIASES)) r.post(path, authenticated, parse, (req, res) => run(req, res, byName.get(name)))

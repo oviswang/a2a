@@ -1,47 +1,51 @@
 # A2A Companion for Codex
 
-默认个人空间。不登录、不启用提醒时，不会连接网络。
+[中文](README.zh-CN.md)
 
-## 安装
+It starts in your personal space. As long as you do not sign in or switch reminders on, it does not use the network.
 
-需要 Node.js 18 以上。先在仓库里运行 `node packages/companion-core/package.mjs`，把 `dist/companion/codex` 放到固定位置，下面记作 `<COMPANION>`（用绝对路径，指向其中的 `companion` 目录）。
+## Install
+
+You need Node.js 18 or later. Run `node packages/companion-core/package.mjs` in the repository and put `dist/companion/codex` in a fixed place. Below, `<COMPANION>` is the absolute path of the `companion` folder in it.
 
 ```bash
-codex mcp add a2a --env A2A_SERVICE_URL=<组织给你的地址，以 /mcp 结尾> --env A2A_RUNTIME=local_cli -- node <COMPANION>/bin/a2a-companion.mjs mcp --client codex
+codex mcp add a2a --env A2A_SERVICE_URL=<the address your organization gave you, ending in /mcp> --env A2A_RUNTIME=local_cli -- node <COMPANION>/bin/a2a-companion.mjs mcp --client codex
 ```
 
-也可以把 `config.toml` 的内容抄进 `~/.codex/config.toml`。
+You can also copy the content of `config.toml` into `~/.codex/config.toml`.
 
-- `A2A_RUNTIME=local_cli` 只用于本机终端。Codex 不会告诉插件自己是终端、编辑器还是云端；编辑器和云端没有验证过，请不要写这一项，插件会改用单组织受限模式。
-- 第一次登录后请新开一次会话。Codex 0.180.0 只在启动时读取工具列表。
+- `A2A_RUNTIME=local_cli` is only for the terminal on your computer. Codex does not tell the plugin whether it runs in a terminal, an editor or the cloud. In an editor or the cloud, leave this out: the plugin then works in a restricted mode with one organization.
+- After the first sign-in, start a new session. Codex 0.180.0 reads the list of tools only at the start.
 
-到这里就是“仅 MCP”用法：可以查找、预览和提交，不感知本地行为。
+This is all you need for lookup, previews and sharing. Nothing that happens on your computer is noticed.
 
-客户端更新到还没有检查过的版本时，登录会保留，智能体会告诉你一次原因和检查命令。见 [docs/companion.md](../../docs/companion.md) 的“客户端更新以后”。
+When the client is updated to a version that has not been checked yet, you stay signed in. Your agent tells you once why, and which command runs the check. See "客户端更新以后" (after a client update) in [docs/companion.md](../../docs/companion.md), in Chinese.
 
-## 可选：自动查找
+The Companion's own questions and command line are in Chinese. What the service answers is in English, and your agent speaks your language.
 
-授权页面上有一个不预先勾选的选项“工作时自动查找这个组织的方法”。勾选一次后，Codex 开始工作时会用任务类别查一次本次会话选定的组织，真正用了某个方法后登记采用，不再逐次询问。新会话还没有选组织时，会用一句话问你一次用哪个。只发送任务类别、语言等简短信息和方法版本，不发送对话、文件和代码。要关闭，说“不要再自动查找”，或打开服务地址下的 `/connections` 页面。要重新开启，只能在那个页面。
+## Optional: automatic lookup
 
-## 可选：项目提醒
+The authorization page has an option that is not ticked beforehand, "Look up this organization's methods automatically while working". Once you tick it, Codex looks once when work starts, by kind of task, in the organization chosen for this session. When a method was really used, it records that. It does not ask each time. If a new session has no organization yet, it asks you once, in one sentence, which to use. It sends only short facts such as the kind of task and the language, and the version of the method, never conversations, files or code. To switch it off, say "stop looking things up automatically" or open the `/connections` page of the service address. Only that page can switch it on again.
 
-1. 把 `hooks.json` 里的 `<COMPANION>` 换成绝对路径，存为 `~/.codex/hooks.json`；已有该文件时把两段合并进去。
-2. 重新打开 Codex，在“Hooks need review”里核对命令后信任。没有信任时它们不会运行。
-3. 在项目里说“启用 A2A 提醒，检查名叫 unit，命令是 npm test”，并按提示同意：放得下的在对话框里问，放不下的给出一条命令，在你自己的终端看完整内容并决定。
-4. 之后让 Codex 用 `node <COMPANION>/bin/a2a-companion.mjs check unit` 运行这项检查。
+## Optional: reminders in a project
 
-第 4 步是必要的：Codex 的事件里，成功和失败的命令长得一样，区别只在命令输出里，而本插件不读输出。`check` 只记录是否通过。
+1. Replace `<COMPANION>` in `hooks.json` with the absolute path and save the file as `~/.codex/hooks.json`. If you already have that file, merge both parts into it.
+2. Open Codex again, check the commands under "Hooks need review" and trust them. Untrusted, they do not run.
+3. In the project, say "switch on A2A reminders, the check is called unit, the command is npm test", and agree as asked. What fits is asked in a dialog. For the rest you get a command that shows the full content in your own terminal, where you decide.
+4. From then on, let Codex run this check with `node <COMPANION>/bin/a2a-companion.mjs check unit`.
 
-会处理的事件：命令结束（只看是否为 `check <名称>`）、文件改动（只计次数）、一轮结束。只在启用过的项目、且选了组织的会话里处理，不会自动发给任何人。
+Step 4 is needed: in the events of Codex, a command that succeeded and one that failed look the same. Only the output differs, and this plugin does not read output. `check` records only whether it passed.
 
-## 暂停与卸载
+Events it handles: the end of a command (only whether it is `check <name>`), changes to files (only how many) and the end of a turn. It does so only in projects where you switched it on and in sessions where an organization is chosen, and it never sends anything to anyone by itself.
 
-- 暂停：说“暂停 A2A”。
-- 卸载：
+## Pause and remove
+
+- Pause: say "pause A2A".
+- Remove:
 
 ```bash
-node <COMPANION>/bin/a2a-companion.mjs uninstall --client codex   # 退出登录并清空本机内容
+node <COMPANION>/bin/a2a-companion.mjs uninstall --client codex   # signs you out and clears what is kept on this computer
 codex mcp remove a2a
 ```
 
-再从 `~/.codex/hooks.json` 删去两段，最后删除 `<COMPANION>`。已经共享的内容和组织另行授权的正式归档不受影响。
+Then remove both parts from `~/.codex/hooks.json`, and last delete `<COMPANION>`. What was already shared stays as it is, and so does any formal archive that the organization authorized separately.
