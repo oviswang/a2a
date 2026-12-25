@@ -159,7 +159,7 @@ test('evidence levels follow from the records, and no report says more or less t
   // The directory on the website shows the native way, so it calls tested what a person used that way, and nothing else.
   const agents = JSON.parse(text('site/agents.json')).agents as { id: string; state: string }[]
   assert.deepEqual(agents.filter((a) => a.state === 'tested').map((a) => a.id), clients.filter((r) => r.route === 'native' && rank(r.level) >= rank('one_person')).map((r) => r.id))
-  for (const r of table('client-matrix.csv')) if (r['status'] !== 'VERIFIED') assert.ok(rank(r['evidence_level']!) < rank('protocol'), `${r['client']} ${r['runtime']}`); else assert.ok(rank(r['evidence_level']!) >= rank('protocol'))
+  for (const r of table('client-matrix.csv')) if (!['VERIFIED', 'PROBED'].includes(r['status']!)) assert.ok(rank(r['evidence_level']!) < rank('protocol'), `${r['client']} ${r['runtime']}`); else assert.ok(rank(r['evidence_level']!) >= rank('protocol'))
 
   // The decision, the handover and the pilot say where the records stand today.
   const best = Math.max(-1, ...runs.map((r) => rank(levelOf(r)))), decision = text('reports/decision.md'), handoff = text('reports/handoff.md'), pilot = text('reports/S4.md')
@@ -171,11 +171,12 @@ test('evidence levels follow from the records, and no report says more or less t
 test('a record of real people proves only what it is: working side by side is no handover, made-up content no business', () => {
   const run = (over: Partial<Run> = {}): Run => ({ record: 'reports/real-runs/x.md', people: 2, handover: true, content: 'authorized', independent_review: true, business_receipt: 'reports/receipts.csv', clients: [{ agent: 'a', route: 'native' }], cases: { L01: 'whole', N28: 'part' }, ...over })
   assert.deepEqual([run(), run({ business_receipt: null }), run({ independent_review: false }), run({ content: 'made_up' }), run({ handover: false }), run({ people: 1 }), run({ people: 0 })].map(levelOf), ['business', 'two_people', 'two_people', 'two_people', 'one_person', 'one_person', 'none'])
-  const of = (runs: Run[]) => Object.fromEntries(levels({ agents: [{ id: 'a', state: 'documented' }, { id: 'b', state: 'none' }, { id: 'codex-cli', state: 'documented' }], probed: [{ client: 'codex' }], plan: ['A01', 'L01', 'N28'], blocked: { L01: { level: 'protocol', needs: 'two_people' }, N28: { level: 'instructions', needs: 'two_people' } }, runs }).map((r) => [r.route === 'companion' ? `${r.id} companion` : r.id, [r.level, r.partly]]))
+  const of = (runs: Run[], native: { client: string }[] = []) => Object.fromEntries(levels({ native, agents: [{ id: 'a', state: 'documented' }, { id: 'b', state: 'none' }, { id: 'codex-cli', state: 'documented' }], probed: [{ client: 'codex' }], plan: ['A01', 'L01', 'N28'], blocked: { L01: { level: 'protocol', needs: 'two_people' }, N28: { level: 'instructions', needs: 'two_people' } }, runs }).map((r) => [r.route === 'companion' ? `${r.id} companion` : r.id, [r.level, r.partly]]))
   assert.deepEqual(of([]), { a: ['instructions', ''], b: ['none', ''], 'codex-cli': ['instructions', ''], 'codex-cli companion': ['protocol', ''], A01: ['protocol', ''], L01: ['protocol', ''], N28: ['instructions', ''] })
   assert.deepEqual(of([run({ people: 1 })]), { ...of([]), a: ['one_person', ''], L01: ['one_person', ''], N28: ['instructions', 'one_person'] }, 'one person settles neither case')
   assert.deepEqual(of([run({ content: 'made_up' })]), { ...of([]), a: ['two_people', ''], L01: ['two_people', ''], N28: ['instructions', 'two_people'] }, 'a part never settles a case')
   assert.deepEqual(of([run({ people: 1, cases: {}, clients: [{ agent: 'a', route: 'companion' }] })]), { ...of([]), 'a companion': ['one_person', ''] }, 'what a person did with the Companion says nothing about the native way')
+  assert.deepEqual(of([], [{ client: 'codex' }]), { ...of([]), 'codex-cli': ['protocol', ''] }, 'the real program without our Companion, tried by a program, raises that way to protocol and no further')
 })
 
 test('the sheets of V9.2.2 are whole, and no row claims more than its evidence', () => {

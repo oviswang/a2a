@@ -2,8 +2,8 @@
   "label": "engineering probe, made-up content, no person, no acceptance",
   "level": "protocol",
   "route": "native",
-  "commit": "2156f915e75fb014a8e8d999f09cae1cff299c89",
-  "probed_at": "2026-12-25T19:23:39.788Z",
+  "commit": "ecb07ccea505b31c21ab8de66266fa8aa110d16e",
+  "probed_at": "2026-12-25T21:07:29.455Z",
   "system": "Linux 6.18.44-fc-v5705 x64, Ubuntu 24.04.5 LTS, Node v22.24.0",
   "model": "local stand-in that replays fixed steps, no account and no paid call",
   "clients": [
@@ -47,7 +47,7 @@
               },
               "full": {
                 "tools": 98,
-                "characters": 352962,
+                "characters": 355082,
                 "instructions": 1498
               }
             },
@@ -371,12 +371,12 @@
               "report_use"
             ],
             "answers_characters": [
-              1294,
-              800,
+              1310,
+              816,
               401
             ],
             "uses": 1,
-            "last_answer": "{\"data\":{\"use_id\":\"use_c2daf2dc6ae1e9fd5e2aa85e\",\"ref\":\"asset:skill@1\",\"delivery\":\"not_given\",\"verified\":false,\"trial\":false,\"checks_to_record\":[],\"note\":\"The use is recorded. Whether the result is go",
+            "last_answer": "{\"data\":{\"use_id\":\"use_343723a2e025e6dd5c57321c\",\"ref\":\"asset:skill@1\",\"delivery\":\"not_given\",\"verified\":false,\"trial\":false,\"checks_to_record\":[],\"note\":\"The use is recorded. Whether the result is go",
             "without_a_rule_for_our_tools": {
               "reached_the_service": [],
               "what_the_model_got": "Claude requested permissions to use mcp__a2a__suggest_assets, but you haven't granted it yet."
@@ -388,8 +388,8 @@
           "result": true,
           "evidence": "the address was on the person's screen, a commit before the approval was refused, the one after it went through",
           "seen": {
-            "commit_before_approval": "{\"code\":\"CONFIRMATION_REQUIRED\",\"message\":\"The person has not confirmed this yet. Show them confirm_url and wait.\",\"retryable\":false,\"request_id\":\"req_e19373a9f5e43ae757be4a0e\",\"details\":{\"confirm_url",
-            "commit_after_approval": "{\"data\":{\"submission_id\":\"sub_45f24accdfb695cef0e0375f\",\"status\":\"submitted\",\"kind\":\"skill\",\"asset_id\":\"skill_7c40ee690f14d8d619aa19a2\",\"base_revision\":0,\"audience\":\"org\",\"digest\":\"85529bbb9af920dd6de"
+            "commit_before_approval": "{\"code\":\"CONFIRMATION_REQUIRED\",\"message\":\"The person has not confirmed this yet. Show them confirm_url and wait.\",\"retryable\":false,\"request_id\":\"req_8a5012f32e4870572df05e01\",\"details\":{\"confirm_url",
+            "commit_after_approval": "{\"data\":{\"submission_id\":\"sub_43437aa4deaf9749ae436a09\",\"status\":\"submitted\",\"kind\":\"skill\",\"asset_id\":\"skill_fb1244f887a75a2c35936b6f\",\"base_revision\":0,\"audience\":\"org\",\"digest\":\"35ea2ed1b23b30395a4"
           }
         },
         "N6": {
@@ -397,7 +397,7 @@
           "result": true,
           "evidence": "the first lookup was answered, the second refused, the client went on, and the next conversation starts with \"Automatic lookup is off\"",
           "seen": {
-            "refusal": "{\"code\":\"PRECONDITION\",\"message\":\"The person has not allowed this client to look things up and record uses by itself. Only they can switch that on, at https://service/connections . Do not ask again in this session and do not interrupt the person about it. Carry on. Use explicit:true only when they ask for a lookup themselves.\",\"retryable\":false,\"request_id\":\"req_1b990c3e0ec360bf51c4f039\",\"d"
+            "refusal": "{\"code\":\"PRECONDITION\",\"message\":\"The person has not allowed this client to look things up and record uses by itself. Only they can switch that on, at https://service/connections . Do not ask again in this session and do not interrupt the person about it. Carry on. Use explicit:true only when they ask for a lookup themselves.\",\"retryable\":false,\"request_id\":\"req_a725ec57cecc8441d9c15d32\",\"d"
           }
         },
         "N7": {
@@ -408,7 +408,7 @@
             "while_disconnected": {
               "exit": 0,
               "our_tools_known_to_the_model": 0,
-              "seconds": 0.291,
+              "seconds": 0.302,
               "pages_opened": 0
             },
             "sign_in_again": "browser didn't open, visit:\n  <address for signing in>\n\nWaiting for authorization… (^C to cancel)\nOr paste the redirect URL here: \nAuthenticated with \"a2a\". Its tools are now available in Claude Code."
@@ -422,16 +422,16 @@
             "open, from the start": {
               "finished": true,
               "seconds": 0.3,
-              "what_the_model_got": "{\"data\":{\"cards\":[{\"ref\":\"skill@1\",\"kind\":\"skill\",\"title\":\"生产技能 · 让检查方法能被另一位同事重复使用\",\"why\":[\"For the task subtitle_check\"],\"limits\":[\"Only for languages: zh\",\"Only for markets: demo\",\"Not verified in this environment yet\",\"No review by an independent person is recorded\"],\"est_tokens\":{\"total\":230,\"bo"
+              "what_the_model_got": "{\"data\":{\"org\":\"工作室（演示）\",\"cards\":[{\"ref\":\"skill@1\",\"kind\":\"skill\",\"title\":\"生产技能 · 让检查方法能被另一位同事重复使用\",\"why\":[\"For the task subtitle_check\"],\"limits\":[\"Only for languages: zh\",\"Only for markets: demo\",\"Not verified in this environment yet\",\"No review by an independent person is recorded\"],\"est_tokens\":"
             },
             "6 seconds late, during a call": {
               "finished": true,
               "seconds": 6.3,
-              "what_the_model_got": "{\"data\":{\"cards\":[{\"ref\":\"skill@1\",\"kind\":\"skill\",\"title\":\"生产技能 · 让检查方法能被另一位同事重复使用\",\"why\":[\"For the task subtitle_check\"],\"limits\":[\"Only for languages: zh\",\"Only for markets: demo\",\"Not verified in this environment yet\",\"No review by an independent person is recorded\"],\"est_tokens\":{\"total\":230,\"bo"
+              "what_the_model_got": "{\"data\":{\"org\":\"工作室（演示）\",\"cards\":[{\"ref\":\"skill@1\",\"kind\":\"skill\",\"title\":\"生产技能 · 让检查方法能被另一位同事重复使用\",\"why\":[\"For the task subtitle_check\"],\"limits\":[\"Only for languages: zh\",\"Only for markets: demo\",\"Not verified in this environment yet\",\"No review by an independent person is recorded\"],\"est_tokens\":"
             },
             "gone, from the start": {
               "finished": true,
-              "seconds": 0.3,
+              "seconds": 0.2,
               "what_the_model_got": "<tool_use_error>Error: No such tool available: mcp__a2a__suggest_assets</tool_use_error>"
             },
             "gone, during a call": {
@@ -460,7 +460,7 @@
             "client_knew": true,
             "renewals": 1,
             "pages": 0,
-            "seconds": 0.332
+            "seconds": 0.357
           }
         }
       },
@@ -510,7 +510,7 @@
               },
               "full": {
                 "tools": 98,
-                "characters": 352962,
+                "characters": 355082,
                 "instructions": 1498
               }
             },
@@ -835,17 +835,17 @@
               "report_use"
             ],
             "answers_characters": [
-              1341,
-              847,
+              1357,
+              863,
               448
             ],
             "uses": 1,
-            "last_answer": "Script completed\nWall time 0.1 seconds\nOutput:\n{\"data\":{\"use_id\":\"use_674673e0ed177f32f1a1894c\",\"ref\":\"asset:skill@1\",\"delivery\":\"not_given\",\"verified\":false,\"trial\":false,\"checks_to_record\":[],\"note\"",
+            "last_answer": "Script completed\nWall time 0.1 seconds\nOutput:\n{\"data\":{\"use_id\":\"use_f2290d294124e9bfcb515e0e\",\"ref\":\"asset:skill@1\",\"delivery\":\"not_given\",\"verified\":false,\"trial\":false,\"checks_to_record\":[],\"note\"",
             "without_a_rule_for_our_tools": {
               "reached_the_service": [
                 "suggest_assets"
               ],
-              "what_the_model_got": "Script completed\nWall time 0.1 seconds\nOutput:\n{\"data\":{\"cards\":[{\"ref\":\"skill@1\",\"kind\":\"skill\",\"title\":\"生产技能 · 让检查方法能被另一位同事重复使用\",\"why\":[\"For the task subtitle_check\"],\"limits\":[\"Only for languages: "
+              "what_the_model_got": "Script completed\nWall time 0.1 seconds\nOutput:\n{\"data\":{\"org\":\"工作室（演示）\",\"cards\":[{\"ref\":\"skill@1\",\"kind\":\"skill\",\"title\":\"生产技能 · 让检查方法能被另一位同事重复使用\",\"why\":[\"For the task subtitle_check\"],\"limits\":[\"Only"
             }
           }
         },
@@ -854,8 +854,8 @@
           "result": true,
           "evidence": "the address was on the person's screen, a commit before the approval was refused, the one after it went through",
           "seen": {
-            "commit_before_approval": "Script completed\nWall time 0.0 seconds\nOutput:\n{\"code\":\"CONFIRMATION_REQUIRED\",\"message\":\"The person has not confirmed this yet. Show them confirm_url and wait.\",\"retryable\":false,\"request_id\":\"req_cf",
-            "commit_after_approval": "Script completed\nWall time 0.0 seconds\nOutput:\n{\"data\":{\"submission_id\":\"sub_f34ca9fb9e44b54e2e53a55e\",\"status\":\"submitted\",\"kind\":\"skill\",\"asset_id\":\"skill_884735c58c2430141fe34d67\",\"base_revision\":0"
+            "commit_before_approval": "Script completed\nWall time 0.0 seconds\nOutput:\n{\"code\":\"CONFIRMATION_REQUIRED\",\"message\":\"The person has not confirmed this yet. Show them confirm_url and wait.\",\"retryable\":false,\"request_id\":\"req_d2",
+            "commit_after_approval": "Script completed\nWall time 0.0 seconds\nOutput:\n{\"data\":{\"submission_id\":\"sub_5a806f307883334b3ff844d7\",\"status\":\"submitted\",\"kind\":\"skill\",\"asset_id\":\"skill_0303345f727a18628dbb1d3b\",\"base_revision\":0"
           }
         },
         "N6": {
@@ -874,7 +874,7 @@
             "while_disconnected": {
               "exit": 0,
               "our_tools_known_to_the_model": 0,
-              "seconds": 0.372,
+              "seconds": 0.422,
               "pages_opened": 0
             },
             "sign_in_again": "OME to an existing writable directory outside the system temporary directory.\nAuthorize `a2a` by opening this URL in your browser:\n<address for signing in>\n\nSuccessfully logged in to MCP server 'a2a'."
@@ -887,17 +887,17 @@
           "seen": {
             "open, from the start": {
               "finished": true,
-              "seconds": 0.6,
-              "what_the_model_got": "Script completed\nWall time 0.1 seconds\nOutput:\n{\"data\":{\"cards\":[{\"ref\":\"skill@1\",\"kind\":\"skill\",\"title\":\"生产技能 · 让检查方法能被另一位同事重复使用\",\"why\":[\"For the task subtitle_check\"],\"limits\":[\"Only for languages: zh\",\"Only for markets: demo\",\"Not verified in this environment yet\",\"No review by an independent per"
+              "seconds": 0.4,
+              "what_the_model_got": "Script completed\nWall time 0.1 seconds\nOutput:\n{\"data\":{\"org\":\"工作室（演示）\",\"cards\":[{\"ref\":\"skill@1\",\"kind\":\"skill\",\"title\":\"生产技能 · 让检查方法能被另一位同事重复使用\",\"why\":[\"For the task subtitle_check\"],\"limits\":[\"Only for languages: zh\",\"Only for markets: demo\",\"Not verified in this environment yet\",\"No review by an"
             },
             "6 seconds late, during a call": {
               "finished": true,
               "seconds": 6.4,
-              "what_the_model_got": "Script completed\nWall time 6.1 seconds\nOutput:\n{\"data\":{\"cards\":[{\"ref\":\"skill@1\",\"kind\":\"skill\",\"title\":\"生产技能 · 让检查方法能被另一位同事重复使用\",\"why\":[\"For the task subtitle_check\"],\"limits\":[\"Only for languages: zh\",\"Only for markets: demo\",\"Not verified in this environment yet\",\"No review by an independent per"
+              "what_the_model_got": "Script completed\nWall time 6.1 seconds\nOutput:\n{\"data\":{\"org\":\"工作室（演示）\",\"cards\":[{\"ref\":\"skill@1\",\"kind\":\"skill\",\"title\":\"生产技能 · 让检查方法能被另一位同事重复使用\",\"why\":[\"For the task subtitle_check\"],\"limits\":[\"Only for languages: zh\",\"Only for markets: demo\",\"Not verified in this environment yet\",\"No review by an"
             },
             "gone, from the start": {
               "finished": true,
-              "seconds": 0.3,
+              "seconds": 0.4,
               "what_the_model_got": "Script completed\nWall time 0.0 seconds\nOutput:\nTypeError: tools.mcp__a2a__suggest_assets is not a function"
             },
             "gone, during a call": {
@@ -926,7 +926,7 @@
             "client_knew": true,
             "renewals": 1,
             "pages": 0,
-            "seconds": 0.405
+            "seconds": 0.427
           }
         }
       },

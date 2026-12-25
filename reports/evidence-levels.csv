@@ -1,9 +1,9 @@
 kind,id,route,level,partly,needs,evidence
 client,chatgpt,native,instructions,,,site/agents.json
 client,claude,native,one_person,,,reports/real-runs/2026-12-25.md
-client,claude-code,native,instructions,,,site/agents.json
+client,claude-code,native,protocol,,,reports/v9.2.2/native-probe.json
 client,claude-code,companion,one_person,,,reports/real-runs/2026-12-25.md
-client,codex-cli,native,instructions,,,site/agents.json
+client,codex-cli,native,protocol,,,reports/v9.2.2/native-probe.json
 client,codex-cli,companion,protocol,,,reports/client-matrix.csv
 client,cursor,native,instructions,,,site/agents.json
 client,github-copilot-vscode,native,instructions,,,site/agents.json

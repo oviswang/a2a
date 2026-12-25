@@ -24,14 +24,20 @@ const RUNS = new URL('../../../reports/real-runs/', import.meta.url)
 /** The records of real people, next to the text each one belongs to. Only the repository has them, not an installed copy. */
 export const realRuns = () => (fs.existsSync(RUNS) ? fs.readdirSync(RUNS).filter((f) => f.endsWith('.json')).sort().map((f) => JSON.parse(fs.readFileSync(new URL(f, RUNS), 'utf8'))) : [])
 
-export function matrix(all = records(), runs = realRuns()) {
-  const rows = [], reached = (client, version, runtime, level) => runs.filter((r) => r.clients.some((c) => c.route === 'companion' && c.client === client && c.version === version && c.runtime === runtime)).map(levelOf).reduce(higher, level)
+const NATIVE = new URL('../../../reports/v9.2.2/native-probe.json', import.meta.url)
+/** The real programs connected without us (probe/native.mjs): `protocol` for a client whose every step went well. */
+export const nativeProbe = () => (fs.existsSync(NATIVE) ? JSON.parse(fs.readFileSync(NATIVE, 'utf8')) : null)
+export const nativePassed = (probe) => (probe?.clients ?? []).filter((c) => Object.values(c.steps).every((s) => s.result === true))
+
+export function matrix(all = records(), runs = realRuns(), probe = nativeProbe()) {
+  const rows = [], reached = (client, version, runtime, level, route = 'companion') => runs.filter((r) => r.clients.some((c) => c.route === route && c.client === client && c.version === version && c.runtime === runtime)).map(levelOf).reduce(higher, level)
   for (const client of ['claude_code', 'codex']) {
     for (const r of all.filter((x) => x.client === client)) {
       const can = capabilitiesOf(client, r.version, r.runtime, all)
       rows.push({ ...can, status: CAPABILITIES.every((c) => can[c]) ? 'VERIFIED' : 'PARTIAL', evidence_level: reached(client, r.version, r.runtime, 'protocol'), channel: r.channel, config_source: CONFIG[client], event_timing: r.event_order.join(' > '), content_range: `event carries: ${r.event_fields.join(' ')}. The adapter reads only ids, event name, tool name, the command of a registered check, and flags`,
         evidence: `packages/companion-core/evidence/${client}-${r.version}-${r.runtime}.json; ${CAPABILITIES.map((c) => `${c}: ${r.observed[c].evidence}`).join('; ')}`, probed_at: r.probed_at, os: r.os })
     }
+    for (const c of nativePassed(probe).filter((x) => x.client === client)) rows.push({ ...capabilitiesOf(client, 'any', 'other', all), version: c.version, runtime: 'local_cli', route: 'native', status: 'PROBED', evidence_level: reached(client, c.version, 'local_cli', 'protocol', 'native'), channel: 'commands as on the website', config_source: 'the client\'s own settings', event_timing: 'none', content_range: 'what the client sends to the service itself', evidence: 'reports/v9.2.2/native-probe.json', probed_at: probe.probed_at, os: probe.system })
     for (const runtime of ['ide', 'cloud', 'other']) rows.push({ ...capabilitiesOf(client, 'any', runtime, all), version: 'any', status: 'NOT_PROBED', evidence_level: reached(client, 'any', runtime, runtime === 'other' ? 'none' : 'instructions'), channel: 'none', config_source: CONFIG[client], event_timing: 'unknown', content_range: 'unknown', evidence: `none: ${WHY[runtime]}`, probed_at: '', os: '' })
     rows.push({ ...capabilitiesOf(client, 'any other', 'local_cli', all), version: 'any other', status: 'NOT_PROBED', evidence_level: 'instructions', channel: 'none', config_source: CONFIG[client], event_timing: 'unknown', content_range: 'unknown', evidence: 'none: run "a2a-companion probe" for this version', probed_at: '', os: '' })
   }

@@ -347,7 +347,12 @@ test('the client matrix is generated from the evidence, with every untested comb
   const lines = csv.trim().split('\n')
   for (const l of lines.slice(1)) assert.equal(/,true,/.test(l), /,VERIFIED,/.test(l))
   assert.match(lines.at(-1), /^muse,unknown,other,native,BLOCKED,/)
-  // The probe starts our Companion inside the client. What people did without it counts for the other way.
+  // The native way was tried with the real programs too: its own rows, none of our Companion's abilities, and gone as soon as one step fails.
+  const probe = JSON.parse(fs.readFileSync(new URL('../../reports/v9.2.2/native-probe.json', import.meta.url), 'utf8')), native = (p, runs = []) => matrix(records(), runs, p).split('\n').filter((l) => l.includes(',native,PROBED,')).map((l) => l.split(',').slice(0, 6).join())
+  assert.deepEqual(native(probe), probe.clients.map((c) => `${c.client},${c.version},local_cli,native,PROBED,protocol`))
+  assert.deepEqual(native({ ...probe, clients: probe.clients.map((c) => ({ ...c, steps: { ...c.steps, N8: { result: false } } })) }), []); assert.deepEqual(native(null), [])
+  assert.match(native(probe, [{ people: 1, clients: [{ client: 'codex', version: '0.180.0', runtime: 'local_cli', route: 'native' }] }]).at(-1), /one_person$/)
+  // The probe of the Companion starts it inside the client. What people did without it counts for the other way.
   const reached = (route) => matrix(records(), [{ people: 1, clients: [{ client: 'codex', version: '0.180.0', runtime: 'local_cli', route }] }]).split('\n').find((l) => l.startsWith('codex,0.180.0,local_cli,companion,VERIFIED,')).split(',')[5]
   assert.deepEqual([reached('companion'), reached('native')], ['one_person', 'protocol'])
 })
