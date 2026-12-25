@@ -134,6 +134,31 @@ test('registration accepts clients with safe callback addresses only', async () 
   }
 })
 
+test('desktop clients register an https address next to their own: it works, on any port of this machine, and never opens session mode', async () => {
+  // What Cursor and VS Code send.
+  const CURSOR = ['cursor://anysphere.cursor-mcp/oauth/callback', 'https://www.cursor.com/agents/mcp/oauth/callback', 'http://localhost:8787/callback']
+  const CODE = ['https://insiders.vscode.dev/redirect', 'https://vscode.dev/redirect', 'http://127.0.0.1/', 'http://127.0.0.1:33418/']
+  const register = async (redirect_uris: string[]) => { const r = await fetch(`${s.origin}/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: 'Desktop', redirect_uris, token_endpoint_auth_method: 'none' }) }), b = await r.json() as any; assert.equal(r.status, 201, JSON.stringify(b)); assert.deepEqual(b.redirect_uris, redirect_uris); return b.client_id as string }
+  const verifier = newSecret(), code_challenge = Buffer.from(sha256(verifier), 'hex').toString('base64url')
+  const url = (client_id: string, redirect_uri: string, scope = 'a2a') => `${s.origin}/oauth/authorize?${new URLSearchParams({ client_id, redirect_uri, response_type: 'code', scope, code_challenge, code_challenge_method: 'S256' })}`
+  const cursor = await register(CURSOR), code = await register(CODE), b = s.browser('lin')
+  for (const [client_id, redirect_uri] of [...CURSOR.map((u) => [cursor, u]), ...CODE.map((u) => [code, u]), [code, 'http://127.0.0.1:59656/']] as [string, string][]) {
+    const back = await s.consent(url(client_id, redirect_uri), 'lin', 'org:studio'); assert.ok(back.href.startsWith(redirect_uri), back.href)
+    const t = await s.token({ grant_type: 'authorization_code', client_id, code: back.searchParams.get('code')!, redirect_uri, code_verifier: verifier }); assert.equal(t.status, 200, redirect_uri)
+    assert.equal((await s.http(t.body['access_token'], 'whoami')).status, 200, redirect_uri)
+  }
+  // Only the port is free, and only on this machine.
+  for (const [client_id, redirect_uri] of [[code, 'http://localhost:59656/'], [code, 'http://127.0.0.1:59656/other'], [code, 'https://vscode.dev:444/redirect'], [cursor, 'https://www.cursor.com/other'], [cursor, 'cursor://other/oauth/callback'], [cursor, 'http://evil.test:8787/callback']] as const) {
+    const p = await b.open(url(client_id, redirect_uri)); assert.equal(p.status, 400, redirect_uri); assert.match(p.text, /invalid_redirect_uri/, redirect_uri)
+  }
+  for (const [client_id, redirect_uri] of [[cursor, CURSOR[2]!], [cursor, CURSOR[0]!], [code, 'http://127.0.0.1:59656/']] as const) {
+    const p = await b.open(url(client_id, redirect_uri, 'a2a a2a:session')); assert.equal(p.status, 200); assert.doesNotMatch(p.text, /value="session"/, redirect_uri)
+    assert.equal((await b.submit(p, { choice: 'session', decision: 'approve' })).status, 422, redirect_uri)
+  }
+  const own = ['https://localhost:8443/cb', 'http://localhost:8080/cb']                 // the same program with and without TLS
+  assert.equal((await b.open(url(await register(own), own[0]!))).status, 200)
+})
+
 test('a client with a secret must present it everywhere and still needs PKCE; a public client cannot use one', async () => {
   const redirect_uri = 'https://client.test/cb', verifier = newSecret(), code_challenge = Buffer.from(sha256(verifier), 'hex').toString('base64url')
   const register = async (method: string) => await (await fetch(`${s.origin}/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: 'Hosted', redirect_uris: [redirect_uri], token_endpoint_auth_method: method }) })).json() as { client_id: string; client_secret: string }

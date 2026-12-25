@@ -76,7 +76,8 @@ export function createProvider(env: Env, config: ServiceConfig): Provider {
       },
     },
   })
-  provider.use(async (ctx, next) => { await next(); if (ctx.oidc?.route === 'discovery') Object.assign(ctx.body as object, { response_modes_supported: RESPONSE_MODES, revocation_endpoint_auth_methods_supported: CLIENT_AUTH }) })
+  // Some clients ask for every scope listed here. The session scope is for the Companion alone, which knows it by name.
+  provider.use(async (ctx, next) => { await next(); if (ctx.oidc?.route === 'discovery') Object.assign(ctx.body as object, { scopes_supported: ['openid', 'offline_access', SCOPE], response_modes_supported: RESPONSE_MODES, revocation_endpoint_auth_methods_supported: CLIENT_AUTH }) })
   // The store keeps only a hash of the secret, see oauth-store.ts.
   provider.Client.prototype.compareClientSecret = function (given) { return safeEqual(this.clientSecret ?? '', sha256(given)) }
   provider.proxy = true       // app.ts replaces the forwarding headers with the configured origin first
@@ -143,7 +144,9 @@ function clientMetadata(body: unknown): Record<string, unknown> {
   // clients run on the person's own machine, where a secret proves nothing. Anything we cannot check is refused, never weakened.
   const method = CLIENT_AUTH.find((m) => m === (b['token_endpoint_auth_method'] || 'none'))
   if (!method) throw new errors.InvalidClientMetadata(`token_endpoint_auth_method must be one of ${CLIENT_AUTH.join(', ')}`)
-  const native = callbacks(uris).every((u) => u.protocol !== 'https:')       // native: any port on loopback (RFC 8252)
+  // One address of a program on the person's machine makes it native, which allows its own scheme and any port on loopback (RFC 8252).
+  // Desktop clients register such an address together with an https one. https on loopback is only possible for the other type.
+  const to = callbacks(uris), native = to.some((u) => u.protocol !== 'https:') && !to.some((u) => u.protocol === 'https:' && isLoopback(u.hostname))
   return {
     redirect_uris: uris, application_type: native ? 'native' : 'web', token_endpoint_auth_method: method,
     client_name: name || UNNAMED,

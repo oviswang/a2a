@@ -88,6 +88,7 @@ test('discovery: 401 points to the resource metadata, which points to the author
   assert.deepEqual(prm.scopes_supported, ['a2a'])         // session scope is not offered to ordinary clients
   const as = await (await fetch(`${prm.authorization_servers[0]}/.well-known/oauth-authorization-server`)).json() as any
   assert.equal(as.issuer, s.origin)
+  for (const at of ['oauth-authorization-server', 'openid-configuration']) assert.deepEqual((await (await fetch(`${s.origin}/.well-known/${at}`)).json() as any).scopes_supported, ['openid', 'offline_access', 'a2a'], 'some clients ask for all of these')
   assert.deepEqual(as.code_challenge_methods_supported, ['S256'])
   assert.deepEqual(as.token_endpoint_auth_methods_supported, ['none', 'client_secret_basic', 'client_secret_post'])
   assert.deepEqual(as.revocation_endpoint_auth_methods_supported, as.token_endpoint_auth_methods_supported)
@@ -111,6 +112,8 @@ test('tools: every operation except HTTP-only ones, the same for everyone, with 
     const op = allOps.find((o) => o.name === t.name)!
     assert.equal(t.annotations?.readOnlyHint, !op.write, t.name); assert.equal(t.annotations?.destructiveHint, !!op.confirm, t.name)
     const own = Object.keys((op.input['properties'] ?? {}) as object), extra = Object.keys(t.inputSchema.properties ?? {}).filter((k) => !own.includes(k)).sort()
+    // Some model providers refuse a whole request over one tool with such a keyword at the root.
+    for (const k of ['oneOf', 'anyOf', 'allOf']) assert.ok(!(k in t.inputSchema), `${t.name}: ${k}`)
     assert.deepEqual(extra, [...(op.write && !op.repeatable ? ['idempotency_key'] : []), ...(op.confirm ? ['intent_id'] : [])], t.name)
   }
   await assert.rejects(lin.client.callTool({ name: 'redeem_context', arguments: {} }), /unknown tool/)
