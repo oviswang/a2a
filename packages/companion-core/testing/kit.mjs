@@ -42,7 +42,7 @@ export async function startStub(t, { fixedOrg = null } = {}) {
     list_orgs: () => ({ organizations: Object.entries(s.names).map(([org_id, name]) => ({ org_id, name })) }),
     select_org: (i) => { const id = `bind_${s.bindings.size + 1}`; s.bindings.set(id, { ...i, status: s.autoApprove ? 'approved' : 'pending' }); return { status: 'approval_required', binding_id: id, org_name: s.names[i.org_id], approve_url: `${s.origin}/bind/${id}`, expires_at: 'x' } },
     context_status: (i) => ({ status: s.bindings.get(i.binding_id)?.status ?? 'expired' }),
-    redeem_context: (i) => { const b = s.bindings.get(i.binding_id); if (sha(i.verifier) !== b.challenge) throw 'CONFLICT'; s.contexts.set(sha(`a2a-context:${i.binding_id}:${i.verifier}`), b.org_id); return { org_id: b.org_id, org_name: s.names[b.org_id], expires_at: 'x' } },
+    redeem_context: (i) => { const b = s.bindings.get(i.binding_id); if (sha(i.verifier) !== b.challenge) throw 'CONFLICT'; s.contexts.set(sha(`a2a-context:${i.binding_id}:${i.verifier}`), b.org_id); return { org_id: b.org_id, org_name: s.names[b.org_id], expires_at: 'x', ...(s.attention ? { attention: s.attention } : {}) } },
     close_context: (_, c) => { s.contexts.delete(c); return { status: 'closed' } },
     end_left_context: (i) => { for (const c of s.contexts.keys()) if (createHash('sha256').update(c).digest('hex') === i.handle_digest) s.contexts.delete(c); return { status: 'closed' } },
     search_assets: (_, c, org) => ({ items: [{ ref: 'asset:a@1', org }] }), suggest_assets: () => ({ items: [] }), discover_candidates: () => ({ similar: [] }),

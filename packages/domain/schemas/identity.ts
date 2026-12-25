@@ -1,9 +1,12 @@
-import { arr, bool, confirmable, describe, is, nullable, obj, oneOf, str, time, type OpDoc, type Schema } from './types.ts'
+import { arr, bool, confirmable, count, describe, is, nullable, obj, oneOf, str, time, type OpDoc, type Schema } from './types.ts'
 
 const permissions = arr(oneOf('member', 'maintainer', 'owner')), client = oneOf('claude_code', 'codex', 'muse', 'cursor', 'chatgpt', 'other')
 const org = obj({ org_id: str, name: str }), controls = ['writes_paused', 'access_paused', 'exports_paused', 'connectors_paused', 'auto_archive', 'auto_suggest', 'background_notices']
 const binding = describe(oneOf('fixed', 'per_session'), 'fixed: authorized for one organization. per_session: every window chooses its own.')
 const switches: Schema = obj(Object.fromEntries(controls.map((c) => [c, bool])))
+const attention = describe(obj({ stopped_uses: describe(count, 'Versions this person recorded a use of lately and that cannot be used now; my_affected_uses lists them.'), proposals: describe(count, 'list_submissions with waiting_for_me lists them.'), follow_ups: describe(count, 'list_due_reviews lists them.'),
+  refs: describe(arr(str), 'A few of them, by reference only.'), message: str }), 'Only when there is something to say. Tell the person once.')
+const ATTENTION = { stopped_uses: 1, proposals: 2, follow_ups: 0, refs: ['capability:subtitle-check@2', 'sub_demo0001', 'sub_demo0002'], message: '你用过的 1 个版本现在不能继续使用；2 条提案等你处理。' }
 const NOTE = '已经读到、复制或下载到本地的内容无法远程收回。', TELL = '系统不会发通知，请自己告诉对方，让对方在智能体里说“查看我的组织邀请”。'
 
 export const identitySchemas: Record<string, OpDoc> = {
@@ -42,10 +45,10 @@ export const identitySchemas: Record<string, OpDoc> = {
   list_members: {
     output: obj({ org_name: str, members: arr(obj({ user_id: str, alias: str, permissions, joined_at: time })) }, {
       open_invitations: describe(arr(obj({ invitation_id: str, recipient: str, permissions, expires_at: time })), 'Owners only, on the first page.'),
-      needs_maintainer: describe(arr(obj({ type: oneOf('asset', 'capability'), id: str })), 'Owners only, on the first page.'),
+      needs_maintainer: describe(arr(obj({ type: oneOf('asset', 'capability'), id: str, why: describe(oneOf('maintainer', 'custodian'), 'Who is missing: its maintainer, or the custodian that a resource names.') })), 'Owners only, on the first page.'),
     }),
     example: { input: { limit: 50 }, data: { org_name: '示例工作室', members: [{ user_id: 'user_demo', alias: '林', permissions: ['member', 'owner'], joined_at: '2026-12-01T08:00:00.000Z' }],
-      open_invitations: [{ invitation_id: 'inv_demo', recipient: 'zhou@demo.invalid', permissions: ['member'], expires_at: '2026-12-27T08:00:00.000Z' }], needs_maintainer: [{ type: 'asset', id: 'skill' }] } },
+      open_invitations: [{ invitation_id: 'inv_demo', recipient: 'zhou@demo.invalid', permissions: ['member'], expires_at: '2026-12-27T08:00:00.000Z' }], needs_maintainer: [{ type: 'asset', id: 'skill', why: 'maintainer' }] } },
   },
   set_member_permissions: {
     output: confirmable(obj({ user_id: str, permissions, changed: bool })),
@@ -56,7 +59,7 @@ export const identitySchemas: Record<string, OpDoc> = {
     example: { input: { user_id: 'user_demo' }, data: { user_id: 'user_demo', status: 'removed', note: NOTE } },
   },
   leave_org: {
-    output: obj({ status: is('left'), org_id: str, org_name: str, note: str }),
+    output: confirmable(obj({ status: is('left'), org_id: str, org_name: str, note: str })),
     example: { input: { org_id: 'org_demo' }, data: { status: 'left', org_id: 'org_demo', org_name: '示例工作室', note: NOTE } },
   },
   assign_maintainer: {
@@ -78,7 +81,7 @@ export const identitySchemas: Record<string, OpDoc> = {
   select_org: {
     output: { anyOf: [
       obj({ status: is('approval_required'), binding_id: str, org_name: str, approve_url: describe(str, 'Nothing is selected until the person approves here.'), expires_at: time }),
-      describe(obj({ status: is('already_bound'), org_id: str, org_name: str }), 'Connections fixed to one organization.'),
+      describe(obj({ status: is('already_bound'), org_id: str, org_name: str }, { attention }), 'Connections fixed to one organization.'),
     ] },
     example: { input: { org_id: 'org_demo', challenge: 'A'.repeat(43) }, data: { status: 'approval_required', binding_id: 'bind_demo', org_name: '示例工作室', approve_url: 'https://a2a.example/bind/bind_demo', expires_at: '2026-12-24T08:10:00.000Z' } },
   },
@@ -87,8 +90,8 @@ export const identitySchemas: Record<string, OpDoc> = {
     example: { input: { binding_id: 'bind_demo' }, data: { status: 'approved' } },
   },
   redeem_context: {
-    output: obj({ org_id: str, org_name: str, expires_at: time }),
-    example: { input: { binding_id: 'bind_demo', verifier: 'A'.repeat(43) }, data: { org_id: 'org_demo', org_name: '示例工作室', expires_at: '2026-12-24T16:00:00.000Z' } },
+    output: obj({ org_id: str, org_name: str, expires_at: time }, { attention }),
+    example: { input: { binding_id: 'bind_demo', verifier: 'A'.repeat(43) }, data: { org_id: 'org_demo', org_name: '示例工作室', expires_at: '2026-12-24T16:00:00.000Z', attention: ATTENTION } },
   },
   close_context: {
     output: obj({ status: describe(oneOf('closed', 'fixed_binding'), 'fixed_binding: this connection stays bound to its organization until it is revoked.'), org_name: str }, { note: str }),

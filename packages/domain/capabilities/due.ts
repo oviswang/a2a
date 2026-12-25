@@ -4,6 +4,7 @@ import type { Row } from '#core/db.ts'
 import { formatRef } from '#core/util.ts'
 import { accessParams } from '#domain/access.ts'
 import { visibleVersion } from './graph.ts'
+import { dueFollowUps } from '#domain/attention.ts'
 
 /** 'details.review_trigger.at' is exact. The minimal payload only has free text, so a date in it counts from that day on. A date set when it was approved, or later, replaces both. */
 function dueDates(v: Row): Date[] {
@@ -43,5 +44,5 @@ export async function dueReviews(ctx: Ctx) {
     const v = await visibleVersion(ctx, d['capability_id'], d['capability_revision'])
     if (v) items.push({ ref: formatRef(d['capability_id'], d['capability_revision']), kind: 'capability', title: v['title'], owner: d['alias'], due: [reached(d['revalidate_at'])], task_scope: d['task_scope'], env_id: d['env_id'] })
   }
-  return { items, next_step: '决定需要改动时，用 propose_change 另存新版本，旧决定和备选方案会保留。继续沿用时，先重新独立复验，再由维护人写明新的复验日期。' }
+  return { items, follow_ups: await dueFollowUps(ctx), next_step: '决定需要改动时，用 propose_change 另存新版本，旧决定和备选方案会保留。继续沿用时，先重新独立复验，再由维护人写明新的复验日期。' }
 }

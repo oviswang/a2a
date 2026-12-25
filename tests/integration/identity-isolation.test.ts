@@ -83,7 +83,7 @@ test('[R02] Lin leaves the studio: every old studio session dies, the guild stil
   const zhou = await w.session('zhou', 'codex', 'studio'), before = await zhou.call('get_version', { ref: 'skill@1' })
   for (const s of [one, two, other, fixed]) await s.call('search_assets', { query: '字幕' })
 
-  assert.equal((await guild.call('leave_org', { org_id: 'studio' })).status, 'left')
+  assert.equal((await guild.confirmed('leave_org', { org_id: 'studio' })).status, 'left')
   for (const s of [one, two, other, fixed]) {
     await rejects(s.call('search_assets', { query: '字幕' }), 'ORG_NOT_SELECTED')
     await rejects(s.call('get_version', { ref: 'skill@1' }), 'ORG_NOT_SELECTED')

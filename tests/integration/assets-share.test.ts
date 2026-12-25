@@ -27,7 +27,7 @@ test('[S06] content that carries another org\'s marker, reference or origin is r
     assert(!`${e.message}${JSON.stringify(e.details)}`.includes(guildText), name)
   }
   await rejects(lin.call('discover_candidates', { summary: `${guildText} GUILD-ONLY`, consent: { allow_remote_dedupe: true } }), 'SENSITIVE_CONTENT')
-  await rejects(lin.call('propose_change', { baseline_ref: 'skill@1', ...complete.skill, counterexample: { input: `${guildText} GUILD-ONLY`, expected: 'a', observed: 'b' }, expected_change: '修正', regression_refs: ['failure@1'], rollback_ref: 'skill@1' }), 'SENSITIVE_CONTENT')
+  await rejects(lin.call('propose_change', { baseline_ref: 'skill@1', ...complete.skill, counterexample: { input: `${guildText} GUILD-ONLY`, expected: 'a', observed: 'b' }, expected_change: '修正', regression_refs: ['failure@1'], rollback_ref: 'skill@1', rollback_when: '一周内误报两次' }), 'SENSITIVE_CONTENT')
   assert.equal(await count(w, 'confirmations'), before)
   assert.equal(await count(w, `submissions`), 0)
   // The guild's own seeded asset is the only place this text exists.
@@ -284,7 +284,7 @@ test('[D02] a skill change with an auto-running script is refused, a static vers
     await rejects(lin.call('prepare_share', revise({ ...complete.skill.payload, steps })), 'UNSUPPORTED_CONTENT')
   await rejects(lin.call('prepare_share', { ...revise(complete.skill.payload), scripts: { run: 'x' } }), 'INVALID')
   await rejects(lin.call('prepare_share', revise({ ...complete.skill.payload, post_install: 'node run.js' })), 'INVALID')
-  await rejects(lin.call('propose_change', { baseline_ref: 'skill@1', payload: { ...complete.skill.payload, steps: '#!/bin/sh\ncheck' }, details: complete.skill.details, counterexample: { input: 'x', expected: 'a', observed: 'b' }, expected_change: '修正', regression_refs: ['failure@1'], rollback_ref: 'skill@1' }), 'UNSUPPORTED_CONTENT')
+  await rejects(lin.call('propose_change', { baseline_ref: 'skill@1', payload: { ...complete.skill.payload, steps: '#!/bin/sh\ncheck' }, details: complete.skill.details, counterexample: { input: 'x', expected: 'a', observed: 'b' }, expected_change: '修正', regression_refs: ['failure@1'], rollback_ref: 'skill@1', rollback_when: '一周内误报两次' }), 'UNSUPPORTED_CONTENT')
   assert.equal(await count(w, 'submissions'), 0)
   const a = await accept(mei, (await submit(lin, revise({ ...complete.skill.payload, steps: '先校验起止，再比较边界，相邻不算重叠' }))).submission_id)
   assert.equal(a.ref, 'skill@3')
@@ -325,7 +325,7 @@ test('cancelling erases the material everywhere and the intent cannot be used', 
 
 test('propose_change needs every readable known failure, keeps the baseline, and records what the change is for', async () => {
   const w = await world(), zhou = await w.session('zhou', 'codex', 'studio'), mei = await w.session('mei', 'codex', 'studio')
-  const change = { baseline_ref: 'skill@1', ...complete.skill, applicability, origin: { org_id: 'studio' }, counterexample: { input: '[0,1000) 与 [1000,1800)', expected: '不重叠', observed: '提示重叠' }, expected_change: '相邻不再误报', regression_refs: ['failure@1'], rollback_ref: 'skill@1' }
+  const change = { baseline_ref: 'skill@1', ...complete.skill, applicability, origin: { org_id: 'studio' }, counterexample: { input: '[0,1000) 与 [1000,1800)', expected: '不重叠', observed: '提示重叠' }, expected_change: '相邻不再误报', regression_refs: ['failure@1'], rollback_ref: 'skill@1', rollback_when: '一周内误报两次' }
   const e = await rejects(zhou.call('propose_change', { ...change, regression_refs: [] }), 'PRECONDITION')
   assert.deepEqual(e.details, { missing_regression_refs: ['failure@1'] })
   await rejects(zhou.call('propose_change', { ...change, rollback_ref: 'nothing@1' }), 'NOT_FOUND')
@@ -565,7 +565,7 @@ test('migration 019 can be taken back and applied again; a waiting proposal keep
 
 test('returning a suggested change needs a reason code, and the summary then has a wrong rate', async () => {
   const w = await world(), zhou = await w.session('zhou', 'codex', 'studio'), mei = await w.session('mei', 'codex', 'studio')
-  const change = { baseline_ref: 'skill@1', ...complete.skill, applicability, origin: { org_id: 'studio' }, counterexample: { input: '[0,1000) 与 [1000,1800)', expected: '不重叠', observed: '提示重叠' }, regression_refs: ['failure@1'], rollback_ref: 'skill@1' }
+  const change = { baseline_ref: 'skill@1', ...complete.skill, applicability, origin: { org_id: 'studio' }, counterexample: { input: '[0,1000) 与 [1000,1800)', expected: '不重叠', observed: '提示重叠' }, regression_refs: ['failure@1'], rollback_ref: 'skill@1', rollback_when: '一周内误报两次' }
   const made: string[] = []
   for (const expected_change of ['改法一', '改法二', '改法三']) made.push((await submit(zhou, { ...change, expected_change }, 'propose_change')).submission_id)
   const say = { submission_id: made[0], expected_version: 1, decision: 'reject', reason: '前提不成立' }

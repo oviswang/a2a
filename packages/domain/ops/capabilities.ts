@@ -149,7 +149,7 @@ const listAffected = defineOp<{ ref?: string }, unknown>({
     const hidden = new Set((await ctx.tx.rows('SELECT asset_id, revision FROM asset_access($1,$2,$3) WHERE NOT can_see', accessParams(ctx))).map((a) => `asset:${a['asset_id']}@${a['revision']}`))
     const open = (ref: string) => !hidden.has(ref)
     // That a newer version exists is told only to someone who may use that newer version.
-    const replaced = new Set((await outdated(ctx, noted.filter((x) => x['cause'] === 'superseded').map((x) => parseNode(x['cause_ref'])))).map((o) => `asset:${o.ref}`))
+    const replaced = new Set((await outdated(ctx, noted.filter((x) => x['cause'] === 'superseded' || x['cause'] === 'source_changed').map((x) => parseNode(x['cause_ref'])))).map((o) => `asset:${o.ref}`))
     blocking = blocking.filter((n) => open(nodeRef(n)))
     const caps = blocking.filter((n) => n.type === 'capability')
     if (i.ref?.startsWith('capability:')) caps.push(parseNode(i.ref))
@@ -159,7 +159,7 @@ const listAffected = defineOp<{ ref?: string }, unknown>({
         blocking: blocking.map((n) => ({ ref: nodeRef(n) })), review: review.filter((x) => open(nodeRef(x.node))).map((x) => ({ ref: nodeRef(x.node), relation: x.relation })),
         recommendations: defaults.map((d) => ({ capability: formatRef(d['capability_id'], d['capability_revision']), task_scope: d['task_scope'], env_id: d['env_id'], status: d['status'] })),
       } : {}),
-      recorded: noted.map((x) => ({ ref: `${x['t']}:${x['i']}@${x['r']}`, cause_ref: x['cause_ref'], cause: x['cause'], noted_at: x['noted_at'] })).filter((x) => open(x.ref) && open(x.cause_ref) && (x.cause !== 'superseded' || replaced.has(x.cause_ref))),
+      recorded: noted.map((x) => ({ ref: `${x['t']}:${x['i']}@${x['r']}`, cause_ref: x['cause_ref'], cause: x['cause'], noted_at: x['noted_at'] })).filter((x) => open(x.ref) && open(x.cause_ref) && (x.cause !== 'superseded' || replaced.has(x.cause_ref)) && (x.cause !== 'source_changed' || !replaced.has(x.cause_ref))),   // a newer fact answers a changed source
       index_pending: pending,
     }
   },
@@ -218,7 +218,7 @@ const quarantineDefault = defineOp<{ capability_id: string; task_scope: string; 
 
 const listDueReviews = defineOp<Record<string, never>, unknown>({
   name: 'list_due_reviews', title: '查看到期复审的内容', scope: 'org', write: false,
-  description: 'Use to see what should be looked at again: approved assets of any kind and recommendations whose review date has come, and decisions with evidence against them that was linked later. For a decision it returns the choice, the alternatives rejected at the time and earlier versions. A date or a contradiction is a prompt for people to decide, not proof that something is wrong. To keep using it, record a new independent review, then renew the date with approve_version or set_default.',
+  description: 'Use to see what should be looked at again: approved assets of any kind and recommendations whose review date has come, and decisions with evidence against them that was linked later, and which closed issues still wait for somebody to say whether the fix held (follow_ups, for maintainers and the member named; answer with record_follow_up). For a decision it returns the choice, the alternatives rejected at the time and earlier versions. A date or a contradiction is a prompt for people to decide, not proof that something is wrong. To keep using it, record a new independent review, then renew the date with approve_version or set_default.',
   input: object({}, []),
   handler: dueReviews,
 })

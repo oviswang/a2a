@@ -99,7 +99,7 @@ test('[A05] a new version changes the default only after an independent pass and
   // The colleague's counterexample becomes a proposal, the proposal a version, and that version part of a new capability version.
   const old = (await zhou.call('get_version', { ref: 'skill@1' })).payload
   const proposal = await submit(zhou, { baseline_ref: 'skill@1', payload: { ...old, steps: '先校验起止，再判断 max(start) < min(end)，相等不算重叠' }, details: complete.skill.details, applicability, origin: { org_id: 'studio' },
-    counterexample: { input: '[0,1000) 与 [1000,1800)', expected: '不重叠', observed: '提示重叠' }, expected_change: '首尾相接不再误报', regression_refs: ['failure@1'], rollback_ref: 'skill@1' }, 'propose_change')
+    counterexample: { input: '[0,1000) 与 [1000,1800)', expected: '不重叠', observed: '提示重叠' }, expected_change: '首尾相接不再误报', regression_refs: ['failure@1'], rollback_ref: 'skill@1', rollback_when: '一周内误报两次' }, 'propose_change')
   const { ref } = await accept(mei, proposal.submission_id)
   assert.equal(ref, 'skill@3')
   const published = await mei.call('publish_capability_version', { capability_id: CAP, base_revision: 2, title: '字幕边界检查', scope: '单轨字幕', applicability, required: [ref, 'judgment@1', 'knowledge@1'], evidence: ['failure@1'] })
@@ -357,7 +357,7 @@ test('[D07] a decision comes due by date and by contradicting evidence; the old 
   assert.deepEqual([item.decision.rationale, item.decision.rejected, item.decision.evidence_refs], ['观众容易错过第一次', [{ option: '删除', why: '观众会看不懂' }], ['success@1']], 'the grounds stand next to the choice')
   const before = await w.sql(`SELECT * FROM asset_versions WHERE asset_id=$1`, [route]), keeper = await w.session('mei', 'claude_code', 'studio')
   const { submission_id } = await submit(early, { baseline_ref: old, payload: { choice: '只保留第一次追问', alternative: '保留合理追问', revisit: '下季复盘' }, details: { ...complete.decision.details, options: ['只保留第一次追问', '保留合理追问'], rejected: [{ option: '保留合理追问', why: '第三集的反例' }], review_trigger: { at: '2027-03-01T00:00:00Z' } }, applicability,
-    counterexample: { input: '第三集开头', expected: '观众记得钥匙', observed: '观众没有记住' }, expected_change: '减少重复追问', regression_refs: ['failure@1'], rollback_ref: old, origin: { org_id: 'studio' } }, 'propose_change')
+    counterexample: { input: '第三集开头', expected: '观众记得钥匙', observed: '观众没有记住' }, expected_change: '减少重复追问', regression_refs: ['failure@1'], rollback_ref: old, rollback_when: '一周内误报两次', origin: { org_id: 'studio' } }, 'propose_change')
   assert.equal((await early.call('list_due_reviews')).items[0].ref, old, 'a proposal alone settles nothing')
   await accept(keeper, submission_id)
   assert.deepEqual((await keeper.call('list_due_reviews')).items, [], 'the revision answers what was raised against revision 1')
@@ -450,7 +450,7 @@ test('[N11] a required part expires while the queue is down: reads refuse at onc
   assert.deepEqual((await mei.call('list_affected')).recorded, [], 'a renewed license takes everything off the list by itself')
   await w.sql(`INSERT INTO outbox(org_id,topic,event_key,payload) VALUES ('studio','impact.rebuild','k2','{"cause":"source_changed","ref":"knowledge@1"}')`)
   await drainOutbox(w.env)
-  assert.deepEqual((await mei.call('list_affected')).recorded.map((r: any) => [r.ref, r.cause]).sort(), [[`capability:${CAP}@1`, 'source_changed'], [`capability:${CAP}@2`, 'source_changed']], 'restored rights clear their rows; other causes are kept')
+  assert.deepEqual((await mei.call('list_affected')).recorded.map((r: any) => [r.ref, r.cause]).sort(), [['asset:knowledge@1', 'source_changed'], [`capability:${CAP}@1`, 'source_changed'], [`capability:${CAP}@2`, 'source_changed']], 'restored rights clear their rows; other causes are kept')
   await rejects(zhou.call('list_affected'), 'FORBIDDEN')
 })
 

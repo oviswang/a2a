@@ -33,10 +33,11 @@ test('[K08] after the maintainer leaves, approved versions stay and the new main
   const zhou = await w.session('zhou', 'codex', 'studio')                                                 // new permissions need a new session
   const kept = await zhou.call('get_version', { ref: 'skill@1' })
   await rejects(lin.call('get_version', { ref: 'skill@2' }), 'NOT_FOUND')
-  assert.equal((await mei.call('leave_org', { org_id: 'studio' })).status, 'left')
+  assert.equal((await mei.confirmed('leave_org', { org_id: 'studio' })).status, 'left')
   await rejects(mei.call('get_version', { ref: 'skill@1' }), 'ORG_NOT_SELECTED')
   // The organization keeps what was approved, unchanged, including the version the leaver wrote.
-  const { newer_version: _a, ...now } = await zhou.call('get_version', { ref: 'skill@1' }), { newer_version: _b, ...then } = kept
+  const { newer_version: _a, maintainer: nobody, ...now } = await zhou.call('get_version', { ref: 'skill@1' }), { newer_version: _b, maintainer: before, ...then } = kept
+  assert.deepEqual([before, nobody], ['mei', null], 'whoever reads it is told that nobody looks after it now')
   assert.deepEqual(now, then)
   assert.equal((await lin.call('get_version', { ref: 'skill@1' })).usable, true)
   await zhou.call('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_zhou' })

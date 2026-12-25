@@ -11,15 +11,17 @@ import { contentProblems, strings, type Problem } from './checks.ts'
 
 export interface ExportScope { kinds?: string[]; exclude?: string[] }
 export interface CapabilityEntry { org: string; id: string; revision: number; title: string; scope: string; status: string; required: string[]; evidence: string[]; optional: string[] }
+/** How a capability is handed to an agent. It has no license of its own: it leaves only with everything it needs and loads. */
+export interface DeliveryEntry { org: string; id: string; revision: number; capability: string; form: string; template: string; required_checks: string[]; context_refs: string[]; author_alias: string | null; digest: string }
 export interface Evidence { org: string; synthetic: boolean; batches: Row[]; withheld: Row[]; pieces_in_several_batches?: number }
 export interface Frozen {
-  scope: string; versions: { ref: string; status: string }[]; capabilities: CapabilityEntry[]
+  scope: string; versions: { ref: string; status: string }[]; capabilities: CapabilityEntry[]; deliveries?: DeliveryEntry[]    // missing in plans made before they were exported
   links: { src: string; dst: string; relation: string; requirement: string }[]
   feedback: string[]; reviews: string[]; checkpoints?: string[]   // missing in plans frozen before checks were recorded
   evidence: Evidence; evidence_status: 'complete' | 'partial' | 'unavailable'
   excluded: { type: string; reason: string }[]
 }
-export interface Counts { versions: number; by_kind: Record<string, number>; capabilities: number; feedback: number; reviews: number; checkpoints: number; batches: number; withheld_batches: number; excluded: Record<string, number>; evidence_status: string }
+export interface Counts { versions: number; by_kind: Record<string, number>; capabilities: number; deliveries: number; feedback: number; reviews: number; checkpoints: number; batches: number; withheld_batches: number; excluded: Record<string, number>; evidence_status: string }
 
 const refOf = (r: Row) => formatRef(r['asset_id'], r['revision'])
 const tally = (xs: string[]) => { const o: Record<string, number> = {}; for (const x of [...xs].sort()) o[x] = (o[x] ?? 0) + 1; return o }
@@ -96,12 +98,14 @@ export async function planExport(tx: Tx, org: string, person: string, now: Date,
   excluded.push(...dropped.map((c) => ({ type: 'capability', reason: c['status'] === 'draft' ? 'draft' : 'restricted' })), ...late.map(() => ({ type: 'capability', reason: NEW })),
     ...caps.filter((c) => !sayable.includes(c)).map(() => ({ type: 'capability', reason: 'mentions_restricted' })), ...capsOut)
   const capRefs = new Set(capabilities.map((c) => formatRef(c.id, c.revision))), refs = new Set([...included.keys(), ...capRefs])
-  const notes = await loadNotes(tx, org, refs)
+  const notes = await loadNotes(tx, org, refs), forms = await loadDeliveries(tx, org)
   const kept = (type: string, rows: Row[], reasonFor: (r: Row) => string | null): Row[] => rows.filter((r) => { const reason = reasonFor(r); if (reason) excluded.push({ type, reason }); return !reason })
   const feedback = kept('feedback', notes.feedback, (f) => mentionsClosed(f['row']) ? 'evidence_restricted' : mentionsHidden(hidden, [f['row'].note, f['row'].counterexample]) ? 'mentions_restricted' : isNew(shown?.feedback, f['id']) ? NEW : null)
   const reviews = kept('review', notes.reviews, (r) => isNew(shown?.reviews, r['id']) ? NEW : null)
   const checkpoints = kept('checkpoint', notes.checkpoints, (c) => mentionsClosed(c['row']) ? 'evidence_restricted' : mentionsHidden(hidden, c['row'].basis) ? 'mentions_restricted' : isNew(shown && (shown.checkpoints ?? []), c['id']) ? NEW : null)
   excluded.push(...notes.excluded)
+  const deliveries = (kept('delivery', forms, (d) => !capRefs.has(d['capability']) || !d['context_refs'].every((r: string) => included.has(r)) ? 'reference_not_exported' : mentionsClosed([d['template'], d['required_checks']]) ? 'evidence_restricted'
+    : mentionsHidden(hidden, [d['template'], d['required_checks']]) ? 'mentions_restricted' : isNew(shown && (shown.deliveries ?? []).map((x) => formatRef(x.id, x.revision)), formatRef(d['id'], d['revision'])) ? NEW : null)) as unknown as DeliveryEntry[]
 
   const evidence = planEvidence(org, batches, [...included.values()], capRefs, permittedMetrics, scope)
   // Batches of one method may list the same piece, so their figures cannot simply be added up.
@@ -112,22 +116,23 @@ export async function planExport(tx: Tx, org: string, person: string, now: Date,
   if (repeated) evidence.pieces_in_several_batches = repeated
   const frozen: Frozen = {
     scope: [scope.kinds ? `kinds:${[...scope.kinds].sort().join(',')}` : 'all', ...(scope.exclude?.length ? ['with_owner_exclusions'] : [])].join(';'),
-    versions: [...included].map(([ref, v]) => ({ ref, status: v['status'] })), capabilities, links,
+    versions: [...included].map(([ref, v]) => ({ ref, status: v['status'] })), capabilities, deliveries, links,
     feedback: feedback.map((f) => f['id']), reviews: reviews.map((r) => r['id']), checkpoints: checkpoints.map((c) => c['id']), evidence,
     evidence_status: evidence.batches.length === 0 ? 'unavailable' : evidence.withheld.length ? 'partial' : 'complete',
     excluded: excluded.sort((a, b) => (`${a.reason} ${a.type}` < `${b.reason} ${b.type}` ? -1 : 1)),
   }
   const counts: Counts = {
-    versions: included.size, by_kind: tally([...included.values()].map((v) => v['kind'])), capabilities: capabilities.length, feedback: feedback.length, reviews: reviews.length, checkpoints: checkpoints.length,
+    versions: included.size, by_kind: tally([...included.values()].map((v) => v['kind'])), capabilities: capabilities.length, deliveries: deliveries.length, feedback: feedback.length, reviews: reviews.length, checkpoints: checkpoints.length,
     batches: evidence.batches.length, withheld_batches: evidence.withheld.length, excluded: tally(excluded.map((e) => e.reason)), evidence_status: frozen.evidence_status,
   }
   return { frozen, counts, problems: await contentProblems(tx, contentRows([...included.values()], frozen, [...feedback, ...checkpoints].map((f) => f['row']))) }
 }
 
 /** Everything a person wrote that is about to leave, with the reference to report if it must not. */
-export const contentRows = (versions: Row[], f: Pick<Frozen, 'capabilities' | 'evidence'>, feedback: Row[]) => [
+export const contentRows = (versions: Row[], f: Pick<Frozen, 'capabilities' | 'deliveries' | 'evidence'>, feedback: Row[]) => [
   ...versions.map((v) => ({ ref: refOf(v), content: [v['title'], v['author_alias'], v['rights'], v['payload'], v['details']] })),
   ...f.capabilities.map((c) => ({ ref: formatRef(c.id, c.revision), content: [c.title, c.scope] })),
+  ...(f.deliveries ?? []).map((d) => ({ ref: formatRef(d.id, d.revision), content: [d.template, d.required_checks, d.author_alias] })),
   ...feedback.map((r) => ({ ref: r['ref'] as string, content: [r['note'], r['counterexample'], r['basis'], r['confirmed_by']] })),
   ...[...f.evidence.batches, ...f.evidence.withheld].map((b) => ({ ref: 'evidence', content: b })),
 ]
@@ -150,6 +155,9 @@ const loadBatches = (tx: Tx, now: Date): Promise<Row[]> => tx.rows(`WITH ${deliv
     WHERE d.org_id=b.org_id AND d.source=b.source AND d.batch_id=b.batch_id AND d.revision=v.revision) p ON true
   WHERE b.org_id=app_org() ORDER BY b.source COLLATE "C", b.batch_id COLLATE "C"`, [now])
 
+const loadDeliveries = (tx: Tx, org: string): Promise<Row[]> => tx.rows(`SELECT $1::text AS org, d.delivery_variant_id AS id, d.revision, d.capability_id||'@'||d.capability_revision AS capability, d.form, d.template, d.required_checks, d.context_refs, m.alias AS author_alias, d.digest
+  FROM delivery_versions d LEFT JOIN memberships m ON m.org_id=d.org_id AND m.user_id=d.created_by WHERE d.org_id=app_org() ORDER BY d.delivery_variant_id COLLATE "C", d.revision`, [org])
+
 /** A capability is listed only if every version it links to is in the package. */
 async function planCapabilities(tx: Tx, org: string, now: Date, assets: Set<string>, caps: Row[]): Promise<Pick<Frozen, 'capabilities' | 'links' | 'excluded'>> {
   const links = await tx.rows(`SELECT *, valid_until<=$1 AS lapsed FROM links WHERE org_id=app_org() ORDER BY position, dst_id COLLATE "C", dst_rev, relation COLLATE "C", scope COLLATE "C"`, [now])
@@ -163,12 +171,10 @@ async function planCapabilities(tx: Tx, org: string, now: Date, assets: Set<stri
   }
   for (const c of kept) nodes.add(key(c))
   const refsOf = (c: Row, requirement: string) => [...new Set(links.filter((l) => ends(l)[0] === key(c) && l['requirement'] === requirement && l['dst_type'] === 'asset').map((l) => formatRef(l['dst_id'], l['dst_rev'])))]
-  const deliveries = await tx.rows('SELECT 1 FROM delivery_versions WHERE org_id=app_org()')
   return {
     capabilities: kept.map((c) => ({ org, id: c['capability_id'], revision: c['revision'], title: c['title'], scope: c['scope'], status: c['status'], required: refsOf(c, 'required'), evidence: refsOf(c, 'evidence'), optional: refsOf(c, 'optional') })),
     links: links.filter((l) => !l['lapsed'] && ends(l).every((n) => nodes.has(n))).map((l) => ({ src: ends(l)[0], dst: ends(l)[1], relation: l['relation'], requirement: l['requirement'] })),
-    // Delivery templates carry no license of their own, so they are counted, not exported.
-    excluded: [...caps.filter((c) => !kept.includes(c)).map((c) => ({ type: 'capability', reason: 'reference_not_exported' })), ...deliveries.map(() => ({ type: 'delivery', reason: 'license_not_recorded' }))],
+    excluded: caps.filter((c) => !kept.includes(c)).map(() => ({ type: 'capability', reason: 'reference_not_exported' })),
   }
 }
 

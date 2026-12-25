@@ -23,7 +23,8 @@ export function packageFiles(org: string, snapshotAt: Date, f: Frozen, versions:
   put('evidence.json', line(f.evidence))
   put('manifest.json', line({
     org, format: 3, snapshot_at: snapshotAt.toISOString(), scope: f.scope, evidence_status: f.evidence_status, batch_count: f.evidence.batches.length, withheld_count: f.evidence.withheld.length,
-    capabilities: f.capabilities, links: f.links, details, versions: entries, version_count: entries.length, feedback_count: notes.length, excluded_count: f.excluded.length,
+    // Inside the manifest, like details: earlier copies of the offline check refuse a file that is not a version.
+    capabilities: f.capabilities, ...(f.deliveries ? { deliveries: f.deliveries, delivery_count: f.deliveries.length } : {}), links: f.links, details, versions: entries, version_count: entries.length, feedback_count: notes.length, excluded_count: f.excluded.length,
   }))
   put('SHA256SUMS', [...files].sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, b]) => `${sha256(b)}  ${name}\n`).join(''))
   return files
