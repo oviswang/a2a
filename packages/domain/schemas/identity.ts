@@ -14,8 +14,8 @@ const next = describe(str, 'Only when this connection cannot use the organizatio
 
 export const identitySchemas: Record<string, OpDoc> = {
   whoami: {
-    output: obj({ user_id: str, alias: str, email: nullable(str), connection: obj({ connection_id: str, client, org_binding: binding, fixed_org: nullable(org), automatic_lookup: lookup }), session_org: nullable(org), manage_url: manage }),
-    example: { input: {}, data: { user_id: 'user_demo', alias: '林', email: 'lin@demo.invalid', connection: { connection_id: 'conn_demo', client: 'claude_code', org_binding: 'per_session', fixed_org: null, automatic_lookup: LOOKUP }, session_org: { org_id: 'org_demo', name: '示例工作室' }, manage_url: MANAGE } },
+    output: obj({ user_id: str, alias: str, email: nullable(str), connection: obj({ connection_id: str, client, org_binding: binding, fixed_org: nullable(org), automatic_lookup: lookup }), session_org: nullable(org), manage_url: manage }, { note: describe(str, 'Only when an organization is in use: the person has nothing left to set up.') }),
+    example: { input: {}, data: { user_id: 'user_demo', alias: '林', email: 'lin@demo.invalid', connection: { connection_id: 'conn_demo', client: 'claude_code', org_binding: 'per_session', fixed_org: null, automatic_lookup: LOOKUP }, session_org: { org_id: 'org_demo', name: '示例工作室' }, manage_url: MANAGE, note: '连接好了。照常工作就行。' } },
   },
   list_orgs: {
     output: obj({ organizations: arr(obj({ org_id: str, name: str, permissions, automatic_lookup_allowed: describe(bool, 'Its owners let members\' agents look things up by themselves.') }, { fixed_for_this_connection: bool, selected_in_this_session: bool })) }),
@@ -30,7 +30,7 @@ export const identitySchemas: Record<string, OpDoc> = {
     example: { input: {}, data: { invitations: [{ invitation_id: 'inv_demo', org_id: 'org_demo', org_name: '示例工作室', invited_by: '林', invited_by_email: 'lin@demo.invalid', permissions: ['member'], expires_at: '2026-12-27T08:00:00.000Z' }] } },
   },
   accept_invite: {
-    output: obj({ status: is('joined'), org_id: str, org_name: str, alias: str, permissions }, { next }),
+    output: confirmable(obj({ status: is('joined'), org_id: str, org_name: str, alias: str, permissions }, { in_use: describe(is(true), 'This connection had no organization and uses this one from now on.'), next: describe(str, 'What the person can do now, or has to do before this connection can use the organization.') })),
     example: { input: { invitation_id: 'inv_demo' }, data: { status: 'joined', org_id: 'org_demo', org_name: '示例工作室', alias: '周', permissions: ['member'], next: NEXT } },
   },
   decline_invite: {

@@ -76,7 +76,7 @@ export const RULES: Record<string, string> = {
 }
 /** What the person has to judge comes first. JSON from the database does not keep the order it was written in. */
 const FIRST = ['title', 'target_org', 'kind', 'purpose', 'audience', 'readers', 'visible_during_review', 'reviewer', 'export_allowed', 'license', 'flags', 'hints', 'not_ready', 'contradicts', 'duplicate_of', 'similar', 'base_ref', 'diff', 'change', 'payload', 'details', 'applicability', 'inputs', 'steps', 'outputs', 'expected', 'observed', 'id', 'action',
-  '操作', '注销的组织', '组织名称', '组织', '移除成员', '成员', '邀请对象', '许可名称', '评审对象', '对象', '能力', '目标版本', '版本', '当前推荐', '标题', '作者', '编号', '结论', '你的裁定', '结果', '必须通过', '预期', '实际', '原来', '改为', '现有权限', '调整为', '你的权限', '权限', '变化', '理由', '内容', '补充信息', '用例']
+  '操作', '注销的组织', '组织名称', '组织', '邀请人', '邀请人邮箱', '移除成员', '成员', '邀请对象', '许可名称', '评审对象', '对象', '能力', '目标版本', '版本', '当前推荐', '标题', '作者', '编号', '结论', '你的裁定', '结果', '必须通过', '预期', '实际', '原来', '改为', '现有权限', '调整为', '你的权限', '权限', '变化', '理由', '内容', '补充信息', '用例']
 const LAST = ['影响', '注意', '说明']
 const rank = (k: string): number => { const i = FIRST.indexOf(k); return i >= 0 ? i : FIRST.length + 1 + LAST.indexOf(k) }
 /** Own keys only: a field may be called "constructor". */
@@ -99,7 +99,7 @@ function writer(whose: Whose, parent: string, row: Record<string, unknown>, k: s
   if (whose === 'theirs' || THEIRS.has(k) || (['用例', '各方判断'].includes(parent) && k === '说明') || (k === 'readers' && Array.isArray(row[k])) || (k === 'purpose' && !('target_org' in row))) return 'theirs'
   return whose === 'record' || RECORDS.has(k) ? 'record' : 'ours'
 }
-const TIMES = new Set(['valid_from', 'valid_until', 'expires_at', 'occurred_at', 'at', 'from', 'to', '生效时间', '有效期至', '复验日期', '原复验日期'])
+const TIMES = new Set(['valid_from', 'valid_until', 'expires_at', 'occurred_at', 'at', 'from', 'to', '生效时间', '有效期至', '复验日期', '原复验日期', '邀请到期'])
 /** What grant_access shows instead of a title. Somebody may also have chosen it as a title, so it stays and is explained. */
 const NO_TITLE = '你没有权限查看标题'
 const muted = (s: string): Html => html`<span class="muted">${s}</span>`
@@ -191,6 +191,8 @@ legend{padding:0;margin-bottom:8px;font-weight:600}
 details{margin:0 0 14px}summary{cursor:pointer;padding:9px 0;color:var(--lime)}label.option dl,:lang(en)>body label.option dl{margin:6px 0 0;font-size:14px;grid-template-columns:fit-content(38%) 1fr;gap:2px 14px}label.option dd{margin:0}label.option input{margin:0 6px 0 -22px}
 /* Details of a choice, shown once it is made. A browser that does not know :has drops the rule and always shows them. */
 fieldset:not(:has(input[value=new]:checked)) .founding:not(.shown){display:none}.founding{padding-left:24px}
+/* An earlier agreement stands under its organization while that one is chosen, in place of the general question. An older browser shows both. */
+label.kept:not(:has(input:checked))+.again,form:has(label.kept input:checked) .lookup{display:none}label.again{margin-left:24px}
 .warn{border:1px solid var(--lime);border-radius:12px;padding:12px 16px}
 label.option{display:block;border:1px solid var(--line);border-radius:12px;padding:12px 16px 12px 38px;margin-bottom:8px;cursor:pointer}
 label.option:has(input:checked){border-color:var(--lime)}

@@ -8,7 +8,7 @@ import type { ServiceConfig } from './config.ts'
 import { languages } from './language.ts'
 import { Limiter, network, Turns, watchRefusals } from './limits.ts'
 import { mcpHandler, methodNotAllowed } from './mcp.ts'
-import { authenticator, createProvider, oauthRoutes, protectedResourceMetadata, type Caller } from './oauth.ts'
+import { authenticator, createProvider, oauthRoutes, protectedResourceMetadata, refusal, type Caller } from './oauth.ts'
 import { HttpError, refuseDeep, sendError, toAppError, tooMany } from './respond.ts'
 import { UsageMeter } from './usage.ts'
 import { csp, sendProblem, webRoutes } from './web.ts'
@@ -68,10 +68,16 @@ export function createApp(base: Env, config: ServiceConfig, ops: readonly Op[] =
     res.on('finish', () => { if (res.statusCode >= 400 && res.statusCode !== 429) limiter.hit(key, config.limits.ip) })
     return exchange(req, res, next)
   })
+  // In the words of OAuth, or clients take the refusal for the end of their connection and send the person to sign in again.
+  const wait: express.ErrorRequestHandler = (e, _req, res, next) => {
+    if (!(e instanceof HttpError) || e.httpStatus !== 429) return next(e)
+    res.set(e.headers).status(429).json({ error: 'temporarily_unavailable', error_description: 'Too many requests. Try again later.' })
+  }
+  app.use('/oauth/token', wait)
   app.use('/login', byIp('login'))
 
   app.get(['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp'], (_req, res) => { res.json(protectedResourceMetadata(config)) })
-  app.use(...oauthRoutes(provider))
+  app.use(...oauthRoutes(provider, config))
 
   const charge = (c: Caller, n = 1) => {
     // In this order: what is refused for one connection or person does not use up what their organization has left. A person with
@@ -83,9 +89,9 @@ export function createApp(base: Env, config: ServiceConfig, ops: readonly Op[] =
     if (c.org) usage.add(c.org, n)
   }
   const inTurn = <T>(c: Caller, work: () => Promise<T>): Promise<T> => turns.run([`person:${c.principal.userId}`, ...(c.org ? [`org:${c.org}`] : [])], work)
+  const ours = (req: Request): void => { const from = req.get('origin'); if (from !== undefined && from !== config.appOrigin) throw new AppError('FORBIDDEN', '不接受来自其他网站的请求。') }
   const caller = async (req: Request): Promise<Caller> => {
-    const from = req.get('origin')
-    if (from !== undefined && from !== config.appOrigin) throw new AppError('FORBIDDEN', '不接受来自其他网站的请求。')
+    ours(req)
     // Looking up a token costs a query, so guessing them is limited by address. Three times the usual, because people behind one address
     // whose tokens ran out are refused once before they renew them.
     const key = `bad-token:${network(req.ip)}`, most = config.limits.ip * 3, wait = limiter.full(key, most)
@@ -99,6 +105,12 @@ export function createApp(base: Env, config: ServiceConfig, ops: readonly Op[] =
     const c = res.locals['caller'] as Caller
     if (Array.isArray(req.body) && req.body.length > 1) charge(c, req.body.length - 1)      // every message of a batch counts
     return mcp(req, res, c)
+  })
+  // Somebody left out the end of the address. The answer leads to the right one. A client that has signed in already would only do so again and again.
+  app.post('/', (req) => {
+    ours(req)
+    const message = `服务地址是 ${config.mcpResource} 。`
+    throw req.headers.authorization ? new AppError('NOT_FOUND', message) : refusal(config, 401, message)
   })
   app.all('/mcp', async (req, _res, next) => { await caller(req); next() }, methodNotAllowed)
   app.use(apiRoutes(env, config, ops, caller, inTurn, {

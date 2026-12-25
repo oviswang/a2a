@@ -218,12 +218,13 @@ test('an authorization code works once; replaying it ends the whole connection',
   assert.equal(evil.status, 400); assert.equal(new URL(evil.url).origin, s.origin)
 })
 
-test('refresh tokens rotate, and reusing an old one ends the connection', async () => {
+test('refresh tokens rotate, and reusing an old one after its minute of grace ends the connection', async () => {
   const c = await s.authorize({ user: 'mei', clientName: 'Codex', singleOrg: 'studio' })
   const refresh = (token: string) => s.token({ grant_type: 'refresh_token', client_id: c.clientId, refresh_token: token })
   const next = await refresh(c.refreshToken); assert.equal(next.status, 200)
   assert.notEqual(next.body['refresh_token'], c.refreshToken)
   assert.equal((await mcpPost(s, next.body['access_token'])).status, 200)
+  await w.sql(`UPDATE oauth_store SET consumed_at=consumed_at - interval '61 seconds' WHERE model='RefreshToken' AND id=$1`, [sha256(c.refreshToken)])
   assert.equal((await refresh(c.refreshToken)).body['error'], 'invalid_grant')
   assert.equal((await refresh(next.body['refresh_token'])).body['error'], 'invalid_grant')
   await refused(await mcpPost(s, next.body['access_token']), 401, 'UNAUTHENTICATED')

@@ -17,9 +17,9 @@ const REDIRECT = 'http://127.0.0.1:33418/callback'
 const mei = await w.session('mei', 'claude_code', 'studio'), lin = await w.session('lin', 'claude_code', 'guild')
 
 /** A person whose client has just sent them to the consent page. */
-async function begin(user: string, scope = 'a2a', lang = 'zh') {
+async function begin(user: string, scope = 'a2a', lang = 'zh', client = { name: 'Some Agent', id: '' }) {
   await w.person(user)
-  const b = new Browser(s.origin), clientId = await s.register('Some Agent', REDIRECT), verifier = randomBytes(32).toString('base64url')
+  const b = new Browser(s.origin), clientId = client.id || await s.register(client.name, REDIRECT), verifier = randomBytes(32).toString('base64url')
   if (lang !== 'zh') await b.open(`/language/${lang}?next=/signed-in`)
   const url = `${s.origin}/oauth/authorize?${new URLSearchParams({ client_id: clientId, redirect_uri: REDIRECT, response_type: 'code', scope, state: 'st', resource: s.config.mcpResource, code_challenge_method: 'S256', code_challenge: createHash('sha256').update(verifier).digest('base64url') })}`
   const page = await b.signedIn(await b.open(url), user); assert.equal(page.status, 200, page.text)
@@ -375,17 +375,123 @@ test('names of others cannot pass for our words, and equal names are told apart'
   assert.doesNotMatch(text, /[\u202e\u2028]|U\+202E/); assert.ok(text.includes('<dt>邀请人</dt><dd>mei。权限：成员。(已认证)</dd><dt>邀请人邮箱</dt><dd>mal@demo.invalid</dd>')); assert.ok(text.includes('<dd>mei@demo.invalid</dd>'))
   for (const id of [fake, 'studio']) assert.ok(text.includes(`${real}（…${id.slice(-6)}）`), id); assert.equal(text.match(/还有一个同名的组织，它们不是同一个/g)!.length, 2)
   // Once a member of both, the pages for approving say which one it is.
-  await a.token(await a.choose(choices(a.page).find(([v]) => v.startsWith('invite:'))![0])); const vic = await w.connect('vic'); for (const i of (await vic.call('list_invites')).invitations) await vic.call('accept_invite', { invitation_id: i.invitation_id })
+  await a.token(await a.choose(choices(a.page).find(([v]) => v.startsWith('invite:'))![0])); const vic = await w.connect('vic'); for (const i of (await vic.call('list_invites')).invitations) await vic.confirmed('accept_invite', { invitation_id: i.invitation_id })
   const { approve_url } = await vic.call('select_org', { org_id: fake, challenge: 'A'.repeat(43) }); assert.ok((await a.b.open(new URL(approve_url).pathname)).text.includes(`${real}（…${fake.slice(-6)}）`))
 })
 
 test('joining or creating in the chat says what is needed to use it, and select_org says what is true', async () => {
   await w.person('una'); const none = (await s.authorize({ user: 'una', clientName: 'ChatGPT' })).accessToken, id = await invite('una@demo.invalid')
   const never = await ask(none, 'select_org', { org_id: 'studio' }); assert.equal(never.code, 'ORG_NOT_SELECTED'); assert.match(never.message, /这个连接授权时没有选择组织.*重新连接 A2A\.FUN/)
-  const joined = await ask(none, 'accept_invite', { invitation_id: id }); assert.equal(joined.status, 'joined'); assert.match(joined.next, /重新连接 A2A\.FUN.*授权页面/)
+  const asked = await ask(none, 'accept_invite', { invitation_id: id }); assert.deepEqual([asked.status, await count('una')], ['confirmation_required', { connections: 1, memberships: 0, orgs: 0 }]); await s.approvePage('una', asked.confirm_url)
+  const joined = (await s.http(none, 'accept_invite', { input: {}, intent_id: asked.intent_id })).body['data']; assert.deepEqual([joined.status, joined.in_use], ['joined', true]); assert.match(joined.next, /照常工作就行.*\/connections/)
   const fixed = await s.authorize({ user: 'una', clientName: 'ChatGPT', singleOrg: 'studio' }); await w.sql(`UPDATE memberships SET status='removed' WHERE org_id='studio' AND user_id='user_una'`)
   assert.match((await ask(fixed.accessToken, 'select_org', { org_id: 'studio' })).message, /你已不在这个连接固定的组织里.*重新连接/)
-  const session = await w.connect('una'), id2 = await invite('una@demo.invalid'); assert.equal((await session.call('accept_invite', { invitation_id: id2 })).next, undefined, 'there select_org will do')
+  const session = await w.connect('una'), id2 = await invite('una@demo.invalid'); assert.equal((await session.confirmed('accept_invite', { invitation_id: id2 })).next, undefined, 'there select_org will do')
   const refused = await ask((await s.authorize({ user: 'mei', clientName: 'ChatGPT', singleOrg: 'studio' })).accessToken, 'invite_member', { email: 'x@demo.invalid' }); assert.equal(refused.code, 'UNTRUSTED_SESSION'); assert.match(refused.message, /装在 Claude Code 或 Codex 里的插件.*adapters/)
   assert.match((await s.browser('mei').open('/')).text, /href="\/connections"/)
+})
+
+// ── Accepting an invitation in the chat ─────────────────────────────────────────────────────
+
+test('accept_invite asks on a page that says who invites, where to, and what happens to this connection', async () => {
+  await w.person('iwan'); const token = (await s.authorize({ user: 'iwan', clientName: 'Some Agent' })).accessToken, id = await invite('iwan@demo.invalid', { permissions: ['maintainer'] })
+  const run = async (intent_id?: string) => (await s.http(token, 'accept_invite', intent_id ? { input: {}, intent_id } : { input: { invitation_id: id } })).body
+  const asked = (await run())['data'], b = s.browser('iwan'), page = await b.signedIn(await b.open(new URL(asked.confirm_url).pathname), 'iwan')
+  for (const text of ['<dt>邀请人</dt><dd>mei</dd>', '<dt>邀请人邮箱</dt><dd>mei@demo.invalid</dd>', '成员</li><li>维护人', '<dt>邀请到期</dt><dd>2026年12月27日 16:00', '发起请求的这个连接也会从此固定使用它']) assert.ok(page.text.includes(text), text)
+  assert.doesNotMatch(page.text, /不属于任何组织/)
+  await b.open('/language/en?next=/signed-in'); const en = (await b.open(page.url)).text; await b.open('/language/zh?next=/signed-in')
+  for (const text of ['Invited by', 'Verified address', 'Your permissions', 'and the connection that asked always uses it from then on']) assert.ok(en.includes(text), text)
+
+  // Saying that the person agreed has no effect, and neither has asking again.
+  assert.equal((await run(asked.intent_id))['code'], 'CONFIRMATION_REQUIRED'); assert.deepEqual([await count('iwan'), (await ask(token, 'whoami')).connection.fixed_org], [{ connections: 1, memberships: 0, orgs: 0 }, null])
+  assert.equal((await ask(token, 'accept_invite', { invitation_id: id, bind: true })).code, 'INVALID')
+  await b.submit(page, { decision: 'approve' }); const done = (await run(asked.intent_id))['data'], me = await ask(token, 'whoami')
+  assert.deepEqual([done.status, done.in_use, done.permissions, me.connection.fixed_org.org_id, me.connection.automatic_lookup.agreed], ['joined', true, ['member', 'maintainer'], 'studio', false])
+  assert.equal((await ask(token, 'search_assets', { query: '字幕' })).code, undefined, 'the same connection works on')
+})
+
+test('the approved step binds only a connection without an organization, and only as far as the person was told', async () => {
+  const join = async (c: Awaited<ReturnType<typeof w.connect>>, id: string) => c.confirmed('accept_invite', { invitation_id: id }), org = async (c: Awaited<ReturnType<typeof w.connect>>) => (await c.call('whoami')).connection.fixed_org?.org_id
+  const toGuild = async (user_id: string) => (await lin.confirmed('invite_member', { user_id })).invitation_id
+  const none = async (name: string) => { await w.person(name); const c = await w.connect(name, 'other', { singleOrg: 'studio' }); await w.sql('UPDATE connections SET bound_org=NULL, bound_membership_epoch=NULL WHERE id=$1', [c.principal.connectionId]); return c }
+  // One that has an organization keeps it, and the page says so.
+  await w.join('jon', 'studio'); const fixed = await w.connect('jon', 'other', { singleOrg: 'studio' }), asked = await fixed.call('accept_invite', { invitation_id: await toGuild('user_jon') })
+  assert.match(asked.preview['影响'], /仍然使用原来的组织/); await fixed.approve(asked.intent_id); const other = await fixed.call('accept_invite', {}, { intentId: asked.intent_id })
+  assert.deepEqual([other.in_use, await org(fixed)], [undefined, 'studio']); assert.match(other.next, /重新连接/)
+  // Two invitations approved side by side: the first one run decides, the second only joins.
+  const two = await none('kai'), a = await two.call('accept_invite', { invitation_id: await invite('kai@demo.invalid') }), g = await two.call('accept_invite', { invitation_id: await toGuild('user_kai') })
+  await two.approve(a.intent_id); await two.approve(g.intent_id)
+  assert.equal((await two.call('accept_invite', {}, { intentId: g.intent_id })).in_use, true); const second = await two.call('accept_invite', {}, { intentId: a.intent_id }); assert.deepEqual([second.status, second.in_use, await org(two)], ['joined', undefined, 'guild'])
+  // Another connection of the same person is not touched.
+  const here = await none('leo'), there = await w.connect('leo', 'other', { singleOrg: 'studio' }); await w.sql('UPDATE connections SET bound_org=NULL WHERE id=$1', [there.principal.connectionId]); await join(here, await invite('leo@demo.invalid')); assert.deepEqual([await org(here), await org(there)], ['studio', undefined])
+  // What changed after the approval still counts.
+  const late = await none('mia'), id = await invite('mia@demo.invalid'), ok = await late.call('accept_invite', { invitation_id: id }); await late.approve(ok.intent_id); await mei.call('revoke_invite', { invitation_id: id })
+  await rejects(late.call('accept_invite', {}, { intentId: ok.intent_id }), 'CONFLICT'); assert.equal(await org(late), undefined); assert.equal((await count('mia')).memberships, 0)
+})
+
+// ── What the consent page says and remembers ────────────────────────────────────────────────
+
+test('organizations come first and separate sessions last, except for our own Companion', async () => {
+  const order = async (name: string) => choices((await begin('lin', 'a2a a2a:session', 'zh', { name, id: '' })).page).map(([v]) => v), orgs = ['org:studio', 'org:guild'].sort()
+  for (const name of ['Claude Code', 'Codex', 'Not A2A Companion (Codex)']) { const got = await order(name); assert.deepEqual([[...got.slice(0, 2)].sort(), got.slice(2)], [orgs, ['new', 'none', 'session']], name) }
+  for (const name of ['A2A Companion (Claude Code)', 'A2A Companion (Codex)']) { const got = await order(name); assert.deepEqual([got[0], [...got.slice(1, 3)].sort(), got.slice(3)], ['session', orgs, ['new', 'none']], name) }
+})
+
+test('the page always says who is signed in, why no invitation shows, and leads to another account and back', async () => {
+  const MISSING = (who: string) => `没有发给 ${who}@demo.invalid 的有效邀请。邀请只显示给被邀请的邮箱。`, address = (who: string) => `<dt>你登录的邮箱</dt><dd>${who}@demo.invalid</dd>`
+  const alone = await begin('nia'); assert.ok(alone.page.text.includes(address('nia'))); assert.ok(alone.page.text.includes(`<p class="muted">${MISSING('nia')}`), 'in plain sight for somebody without any organization')
+  await w.join('olaf', 'studio'); const member = await begin('olaf'); assert.ok(member.page.text.includes(address('olaf'))); assert.ok(member.page.text.includes(`<details><summary>没有看到你的邀请？</summary><p>${MISSING('olaf')}`), 'folded for a member')
+  await invite('oda@demo.invalid'); const invited = await begin('oda'); assert.ok(invited.page.text.includes(address('oda'))); assert.doesNotMatch(invited.page.text, /有效邀请/)
+  const en = await begin('pia', 'a2a', 'en'); assert.ok(en.page.text.includes('<dt>You are signed in as</dt><dd>pia@demo.invalid</dd>') && en.page.text.includes('No open invitation for pia@demo.invalid. An invitation only shows for the invited address.'))
+  await w.person('ray'); await w.sql(`UPDATE users SET verified_email=NULL WHERE id='user_nia'`); const none = (await alone.b.open(alone.page.url)).text; assert.match(none, /<dd>没有已验证的邮箱<\/dd>/); assert.match(none, /你登录的账号没有已验证的邮箱，所以看不到按邮箱发出的邀请/)
+
+  // Signing out here leads back to this very authorization, with the other account's invitations. Addresses that are not ours are not followed.
+  const [out] = [...alone.page.text.matchAll(/<form method="post" action="\/logout">.*?<\/form>/gs)].map((m) => m[0]), csrf = /name="csrf" value="([^"]+)"/.exec(out!)![1]!, next = /name="next" value="([^"]+)"/.exec(out!)![1]!
+  assert.equal(next, new URL(alone.page.url).pathname)
+  const left = await alone.b.open('/logout', { method: 'POST', body: new URLSearchParams({ csrf, next }) }), link = /href="(\/login\?[^"]+)"/.exec(left.text)![1]!.replaceAll('&#38;', '&'), other = await alone.b.signedIn(await alone.b.open(link), 'oda')
+  assert.equal(new URL(other.url).pathname, next); assert.equal(choices(other).filter(([v]) => v.startsWith('invite:')).length, 1)
+  const odd = await alone.b.open('/logout', { method: 'POST', body: new URLSearchParams({ csrf: /name="csrf" value="([^"]+)"/.exec(other.text)![1]!, next: 'https://evil.example/consent/x' }) }); assert.doesNotMatch(odd.text, /evil|\/login\?/)
+})
+
+test('an earlier agreement is shown with its date and kept, only for this person, client and organization, and until taken back', async () => {
+  await w.sql(`UPDATE orgs SET auto_suggest=true WHERE id IN ('studio','guild')`); for (const org of ['studio', 'guild']) await w.join('uma', org); await w.join('vera', 'studio'); await w.sql('UPDATE memberships SET joined_at=$1', [w.clock])
+  const id = await s.register('Some Agent', REDIRECT), at = (user = 'uma', client = id) => begin(user, 'a2a', 'zh', { name: 'Some Agent', id: client })
+  /** The organizations whose earlier agreement the page shows, and whether each box is ticked. */
+  const shown = (p: Page) => [...p.text.matchAll(/name="keep_lookup:([\w-]+)" value="yes"( checked)?>/g)].map((m) => [m[1], !!m[2]]), again = (org: string, keep = true) => ({ [`asked_again:${org}`]: 'yes', ...(keep ? { [`keep_lookup:${org}`]: 'yes' } : {}) })
+  const lookup = async (token: string) => { const c = (await ask(token, 'whoami')).connection; return { ...c.automatic_lookup, id: c.connection_id } }
+  const connect = async (org: string, more: Record<string, string>) => { const a = await at(); return lookup(await a.token(await a.choose(`org:${org}`, more))) }
+
+  assert.deepEqual(shown((await at()).page), []); await connect('studio', {}); assert.deepEqual(shown((await at()).page), [], 'connected without agreeing')
+  await connect('studio', { auto_lookup: 'yes' }); w.advance(3 * 1440); const page = (await at()).page
+  assert.deepEqual(shown(page), [['studio', true]]); assert.match(page.text, /你在 2026年12月\d+日 同意过，这次继续有效。不想继续，请取消勾选。/); assert.doesNotMatch(page.text, /name="auto_lookup"[^>]* checked/)
+  assert.deepEqual([shown((await at('vera')).page), shown((await at('uma', await s.register('Some Agent', REDIRECT))).page)], [[], []], 'nobody else, and no other registration under the same name')
+
+  // Kept on. The tick beside the date decides, not a tick that was hidden, and the general box still counts for the other organization.
+  const kept1 = await connect('studio', again('studio')); assert.equal(kept1.agreed, true)
+  assert.equal((await connect('guild', again('studio'))).agreed, false); assert.equal((await connect('guild', { ...again('studio', false), auto_lookup: 'yes' })).agreed, true); assert.deepEqual(shown((await at()).page).sort(), [['guild', true], ['studio', true]])
+  assert.equal((await connect('studio', { ...again('studio', false), auto_lookup: 'yes' })).agreed, false); assert.deepEqual(shown((await at()).page), [['guild', true]], 'refused this time, so it is over')
+
+  // Taken back on the page or in the chat, by ending the connection, or by leaving the organization.
+  const change = async (connection: string, what: string) => { const b = s.browser('uma'), p = await b.signedIn(await b.open('/connections'), 'uma'); await b.open('/connections', { method: 'POST', body: new URLSearchParams({ csrf: /name="csrf" value="([^"]+)"/.exec(p.text)![1]!, connection, change: what }) }) }
+  const studio = async () => shown((await at()).page).some(([org]) => org === 'studio')
+  for (const what of ['off', 'disconnect']) { const c = await connect('studio', { auto_lookup: 'yes' }); assert.equal(await studio(), true); await change(c.id, what); assert.equal(await studio(), false, what) }
+  await connect('studio', { auto_lookup: 'yes' }); await w.sql(`UPDATE memberships SET status='removed' WHERE org_id='studio' AND user_id='user_uma'`); assert.equal(await studio(), false)
+  w.advance(1); await w.sql(`UPDATE memberships SET status='active', joined_at=$1 WHERE org_id='studio' AND user_id='user_uma'`, [w.clock]); assert.equal(await studio(), false, 'a new membership starts without it')
+  // What went wrong keeps the person's own answer.
+  const a = await at(), no = await a.choose('org:guild', { ...again('guild', false), org_name: 'Something' }); assert.equal(no.status, 422); assert.deepEqual(shown(no), [['guild', false]])
+})
+
+test('once an organization is in use, the page and whoami say that nothing is left to do', async () => {
+  const OK = '连接好了。照常工作就行。', say = async (user: string) => (await s.browser(user).open('/connections')).text.includes(OK)
+  await w.join('wim', 'studio'); await w.person('xia'); const fixed = await s.authorize({ user: 'wim', clientName: 'Some Agent', singleOrg: 'studio' }), none = await s.authorize({ user: 'xia', clientName: 'Some Agent' })
+  assert.deepEqual([(await ask(fixed.accessToken, 'whoami')).note, (await ask(none.accessToken, 'whoami')).note], [OK, undefined]); assert.deepEqual([await say('wim'), await say('xia')], [true, false])
+  const b = s.browser('wim'); await b.open('/language/en?next=/signed-in'); assert.match((await b.open('/connections')).text, /Connected\. Just work as usual\./)
+})
+
+test('the line for standing instructions shows only beside a switch that is on, and only for clients that need it', async () => {
+  await w.join('yan', 'studio'); const line = async (clientName: string, autoLookup: boolean) => { await w.sql(`DELETE FROM contexts WHERE user_id='user_yan'`); await w.sql(`UPDATE connections SET status='revoked' WHERE user_id='user_yan'`); await s.authorize({ user: 'yan', clientName, singleOrg: 'studio', autoLookup }); return (await s.browser('yan').open('/connections')).text }
+  for (const name of ['Mistral Vibe', 'CodeBuddy Code (a2a)', 'Hermes Agent', 'Kimi Code CLI']) {
+    assert.match(await line(name, true), /可选：把这一行放进这个智能体的长期说明里。以后关闭自动查找时，请删掉它。<\/p><p><code>If the person agreed to automatic lookup in A2A\.FUN: at the start of real work/, name); assert.doesNotMatch(await line(name, false), /长期说明/, name)
+  }
+  for (const name of ['Claude Code', 'Codex', 'Vibereader']) assert.doesNotMatch(await line(name, true), /长期说明/, name)
 })

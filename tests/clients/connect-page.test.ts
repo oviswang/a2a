@@ -89,3 +89,39 @@ test('a hosted client that passes the person on to a second site gets its answer
     assert.match(page.url(), gets); assert.deepEqual(problems.filter((x) => !/favicon/.test(x)), [])
   }
 })
+
+// ── Every page of joining, on the two usual widths ──────────────────────────────────────────
+
+for (const lang of ['zh', 'en'] as const) for (const width of [360, 390]) test(`${width} px, ${lang}: consent, joining in the chat and the connections page fit and say what is next`, { skip: NO_BROWSER }, async () => {
+  const user = `p${width}${lang}`, t = WORDS[lang], mei = await w.session('mei', 'claude_code', 'studio'), ctx = await browser.newContext({ viewport: { width, height: 800 }, locale: t.locale, isMobile: true, hasTouch: true }), page = await ctx.newPage(), problems: string[] = []
+  page.on('console', (m: any) => { if (['error', 'warning'].includes(m.type())) problems.push(m.text()) }); await w.person(user); await w.sql(`UPDATE orgs SET auto_suggest=true, name='工作室 Demo studio' WHERE id='studio'`)
+  const look = async (name: string) => { assert.deepEqual(await page.evaluate(OVERFLOW), [], name); if (process.env['SHOTS']) await page.screenshot({ path: `${process.env['SHOTS']}/${name}-${lang}-${width}.png`, fullPage: true }) }
+  const authorize = async (id: string, scope = 'a2a') => {
+    code = null; const verifier = randomBytes(32).toString('base64url'); await page.goto(`${s.origin}/oauth/authorize?${new URLSearchParams({ client_id: id, redirect_uri: CALLBACK, response_type: 'code', scope, resource: s.config.mcpResource, code_challenge_method: 'S256', code_challenge: createHash('sha256').update(verifier).digest('base64url') })}`)
+    const person = page.locator('button[name=person]').first(); if (await person.count()) { await person.evaluate((b: any, u: string) => { b.value = u }, user); await person.click() }
+    return async () => { await page.getByRole('button', { name: t.allow, exact: false }).first().click(); await page.waitForURL(`${CALLBACK}**`); return (await s.token({ grant_type: 'authorization_code', client_id: id, code: code!, redirect_uri: CALLBACK, code_verifier: verifier, resource: s.config.mcpResource })).body['access_token'] as string }
+  }
+  const call = async (token: string, op: string, body: Record<string, unknown>) => (await s.http(token, op, body)).body['data'], id = await s.register('Kimi Code CLI', CALLBACK)
+
+  // Nobody invited this address yet: said in plain sight, with the way to another account.
+  const first = await authorize(id); await look('1-consent-no-invitation'); await page.locator('input[value=none]').check(); const token = await first()
+  await mei.confirmed('invite_member', { email: `${user}@demo.invalid`, permissions: ['maintainer'] }); await authorize(id); await look('2-consent-invitation')
+  await page.locator('form[action="/logout"] button').click(); await page.locator('a[href^="/login?another=1"]').waitFor(); await look('3-signed-out')
+
+  // Joining in the chat, with the connection that had chosen nothing.
+  const { invitations: [mine] } = await call(token, 'list_invites', { input: {} }), asked = await call(token, 'accept_invite', { input: { invitation_id: mine.invitation_id } })
+  await page.goto(asked.confirm_url); await page.locator('button[name=person]').first().evaluate((b: any, u: string) => { b.value = u }, user); await page.locator('button[name=person]').first().click()
+  await page.locator('button[value=approve]').waitFor(); await look('4-accept-invite'); await page.locator('button[value=approve]').click(); await page.locator('main').waitFor()
+  assert.equal((await call(token, 'accept_invite', { input: {}, intent_id: asked.intent_id })).in_use, true)
+
+  // Agreeing once. The next time the same client asks, the agreement stands under its organization, and only while that one is chosen.
+  await w.sql(`UPDATE memberships SET joined_at=$1 WHERE user_id=$2`, [w.clock, `user_${user}`]); const second = await authorize(id); await page.locator('input[value="org:studio"]').check(); await page.getByLabel(t.lookup).check(); await second()
+  const third = await authorize(id, 'a2a a2a:session'), kept = page.locator('input[name="keep_lookup:studio"]'), general = page.locator('input[name=auto_lookup]')
+  assert.deepEqual([await kept.isVisible(), await general.isVisible(), await general.isChecked()], [false, true, false]); await page.locator('input[value="org:studio"]').check()
+  assert.deepEqual([await kept.isVisible(), await kept.isChecked(), await general.isVisible()], [true, true, false]); await look('5-consent-earlier-agreement')
+  await page.locator('input[value=none]').check(); assert.deepEqual([await kept.isVisible(), await general.isVisible()], [false, true]); await page.locator('input[value="org:studio"]').check(); await third()
+  await page.goto(`${s.origin}/connections`); assert.equal(await page.getByText('If the person agreed to automatic lookup').count(), 2); await look('6-connections')
+
+  await authorize(await s.register('A2A Companion (Codex)', CALLBACK), 'a2a a2a:session'); assert.equal(await page.locator('input[name=choice]').first().getAttribute('value'), 'session'); await look('7-consent-companion')
+  assert.deepEqual(problems.filter((x) => !/favicon/.test(x)), []); await ctx.close()
+})

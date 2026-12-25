@@ -79,11 +79,24 @@ trusted pages (login, consent, confirm) ── browser session ── core/trust
   joins or creates, writes the connection and marks the request as answered in one transaction, with the functions that
   `accept_invite` and `create_org` use. If any check fails, none of it happened: the page comes back with the reason and with
   what the person had entered, as far as it is still open.
+- The consent page always shows the address the person is signed in with, and says so when no invitation is open for it. Somebody
+  who agreed to automatic lookup before sees that agreement with its date and a ticked box under the organization, and can untick
+  it (`agreedBefore`). It counts only for the same person, the same client registration and the same organization, since the
+  person last joined it, and only while the last thing they said was yes: switching lookup off, disconnecting, or connecting
+  again without the tick ends it. A connection that merely expired does not.
 - Names of people and organizations can be chosen freely. An invitation is shown field by field with the verified address of
   whoever sent it, names lose invisible characters at sign-in, and organizations with one name are told apart by the end of
   their id, there and on the pages for approving.
+- `accept_invite` runs only after the person approved it on `/confirm`, which names the organization, who invites, and what it does
+  to the connection that asked. That page is the second place where a connection gets its organization: the approved step also
+  binds the connection, but only if it had none, if the page said so, and never one that has an organization.
 - `/connections` lists a person's active clients and their organizations, with the owners' switch for automatic lookup.
   Disconnecting there is `revoke_connection`.
+- A connection lasts while it is used: every renewal gives it another 180 days (`keepGrant`), 30 days of silence end it. A used
+  refresh token works again for 60 seconds from its first use, because two windows of one client may renew at the same moment and
+  an answer may get lost. After that, using it again ends the connection. The price: a refresh token that was stolen and used
+  within that minute goes unnoticed. Codes get no such time. Over the limit `/oauth/token` answers in the words of OAuth, or
+  clients would take the refusal for the end of their connection.
 - An empty answer of `suggest_assets` names the task categories in use that the caller may see: at most 20, and only short
   codes, because a longer one could be a sentence somebody wrote for other people's agents. Case, spaces, hyphens, dots and
   underscores do not matter when names are compared, and a method for `zh` also fits a request for `zh-CN`. The asked name is

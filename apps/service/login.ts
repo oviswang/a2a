@@ -65,13 +65,13 @@ export function createLogin(env: Env, config: ServiceConfig) {
         return u && { userId: s['user_id'], alias: u['alias'], csrf: s['csrf'] }
       })
     },
-    /** Returns the URL of the sign-in service, or the form state for the dev page. */
-    async begin(res: Response, next: string): Promise<{ redirect: string } | { devState: string }> {
+    /** Returns the URL of the sign-in service, or the form state for the dev page. `another`: let the person pick, or they would be back with the account they just left. */
+    async begin(res: Response, next: string, another = false): Promise<{ redirect: string } | { devState: string }> {
       if (config.devLogin) return { devState: (await start(res, next)).state }
       const as = await upstream(), s = await start(res, next)
       return { redirect: oidc.buildAuthorizationUrl(as, {
         redirect_uri: `${config.appOrigin}/login/callback`, scope: 'openid profile email', state: s.state, nonce: s.nonce,
-        code_challenge: await oidc.calculatePKCECodeChallenge(s.verifier), code_challenge_method: 'S256',
+        code_challenge: await oidc.calculatePKCECodeChallenge(s.verifier), code_challenge_method: 'S256', ...(another ? { prompt: 'select_account' } : {}),
       }).href }
     },
     async callback(req: Request, res: Response): Promise<string> {

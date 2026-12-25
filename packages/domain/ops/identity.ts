@@ -6,7 +6,7 @@ import { withOrg } from '#core/execute.ts'
 import { defineOp } from '#core/types.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
 import { refuseWhenPaused, refuseWhenStopped, writesStopped } from '#core/stop.ts'
-import { digestOf, formatRef, manageUrl, newId, plainName, safeEqual, sameName, serviceUrl, sha256 } from '#core/util.ts'
+import { digestOf, formatRef, manageUrl, newId, plainName, safeEqual, sameName, serviceUrl, sha256, tail } from '#core/util.ts'
 import { accessParams, rightsNarrowed } from '#domain/access.ts'
 import { attention } from '#domain/attention.ts'
 
@@ -110,7 +110,7 @@ const whoami = defineOp({
     return {
       user_id: ctx.user.id, alias: ctx.user.alias, email: ctx.user.email,
       connection: { connection_id: ctx.connection.id, client: ctx.connection.clientKind, org_binding: ctx.connection.mode === 'single_org' ? 'fixed' : 'per_session', fixed_org: fixed, automatic_lookup: lookup(ctx.connection.autoLookupAt, org ? org['auto_suggest'] : null) },
-      session_org: ctx.session ? { org_id: ctx.session.orgId, name: ctx.session.orgName } : null, manage_url: manageUrl(ctx.env),
+      session_org: ctx.session ? { org_id: ctx.session.orgId, name: ctx.session.orgName } : null, manage_url: manageUrl(ctx.env), ...(org ? { note: '连接好了。照常工作就行。' } : {}),
     }
   },
 })
@@ -207,14 +207,19 @@ async function answerInvite<T>(ctx: Ctx, id: string, fn: (c: Ctx, invite: Row) =
 }
 
 const INVITE_ID = object({ invitation_id: text() }, ['invitation_id'])
-/** The one way into an organization after its founding, for the chat and for the consent page. */
-export const join = (ctx: Ctx, invitation_id: string) => answerInvite(ctx, invitation_id, async (c, i) => {
+/** Whether this person can join now, and everybody who is or was a member. */
+async function mayJoin(c: Ctx): Promise<{ org: Row; people: Row[]; prior: Row | undefined }> {
   const org = (await c.tx.one('SELECT name, writes_paused, access_paused FROM orgs WHERE id=$1', [c.org.id]))!
   if (org['access_paused']) fail('UNAVAILABLE', '组织正在核对成员和授权，请稍后再接受邀请。')
   if (org['writes_paused']) fail('UNAVAILABLE', '组织已暂停写入，请稍后再接受邀请。')
   const people = await c.tx.rows('SELECT user_id, alias, status FROM memberships WHERE org_id=$1', [c.org.id])
-  const prior = people.find((m) => m['user_id'] === ctx.user.id)
+  const prior = people.find((m) => m['user_id'] === c.user.id)
   if (prior?.['status'] === 'active') fail('CONFLICT', '你已经是该组织的成员。')
+  return { org, people, prior }
+}
+/** The one way into an organization after its founding, for the chat and for the consent page. */
+export const join = (ctx: Ctx, invitation_id: string) => answerInvite(ctx, invitation_id, async (c, i) => {
+  const { org, people, prior } = await mayJoin(c)
   // Aliases are unique per org; two people with the same name must stay distinguishable.
   const taken = new Set(people.filter((m) => m !== prior).map((m) => m['alias']))
   let alias = ctx.user.alias
@@ -227,10 +232,29 @@ export const join = (ctx: Ctx, invitation_id: string) => answerInvite(ctx, invit
   await c.audit('accept_invite', inviteRef(invitation_id), { permissions: i['permissions'] })
   return { status: 'joined', org_id: c.org.id, org_name: org['name'], alias, permissions: i['permissions'] }
 })
-const acceptInvite = defineOp<{ invitation_id: string }, unknown>({
+/** Anybody may found an organization with a name that is taken and invite people to it, so equal names are told apart. */
+async function toldApart(ctx: Ctx, id: string, name: string): Promise<string> {
+  const others = [...(await ownOrgs(ctx)).map((o) => ({ id: o.id, name: o.name })), ...(await openInvites(ctx)).map((i) => ({ id: i.org_id, name: i.org_name }))]
+  return others.some((o) => o.id !== id && sameName(o.name, name)) ? `${name}（${tail(id)}）` : name
+}
+/** `bind` is set by the preview, never by the caller: the person was told on the trusted page that this connection will use the organization. */
+const acceptInvite = defineOp<{ invitation_id: string; bind?: true }, unknown>({
   name: 'accept_invite', title: '接受邀请', scope: 'user', write: true, allowWhenStopped: false, input: INVITE_ID,
-  description: 'Use after the person has seen the inviter, organization and permissions from list_invites and clearly said to join. Works once, only for the person invited. Returns the organization joined. It is not in use yet: with org_binding per_session use select_org; with fixed the person has to connect again, as next says.',
-  handler: async (ctx, { invitation_id }) => ({ ...await join(ctx, invitation_id), ...howToUse(ctx) }),
+  description: 'Use after the person has seen the inviter, organization and permissions from list_invites and clearly said to join. They approve it on a trusted page, then repeat the call with intent_id. Works once, only for the person invited. Returns the organization joined. A connection that had no organization uses this one from then on: in_use is true. Otherwise it is not in use yet: with org_binding per_session use select_org; with fixed the person has to connect again, as next says.',
+  confirm: async (ctx, i) => {
+    const fixed = ctx.connection.mode === 'single_org', bind = fixed && !(await ctx.tx.one('SELECT bound_org FROM connections WHERE id=$1', [ctx.connection.id]))!['bound_org'], v = await answerInvite(ctx, i.invitation_id, async (c, invite) => { await mayJoin(c); return invite })
+    if (bind) i.bind = true
+    return { preview: { 组织: await toldApart(ctx, v['org_id'], plainName(v['org_name'])), 邀请人: plainName(v['inviter_alias']), 邀请人邮箱: v['inviter_email'], 你的权限: labels(v['permissions']), 邀请到期: v['expires_at'].toISOString(),
+      影响: bind ? '确认后你会加入这个组织，发起请求的这个连接也会从此固定使用它。自动查找保持关闭，你可以在“我的连接”开启。'
+        : fixed ? '确认后你会加入这个组织。发起请求的这个连接仍然使用原来的组织。' : '确认后你会加入这个组织。之后可以在新的会话里选择它。' } }
+  },
+  handler: async (ctx, { invitation_id, bind }) => {
+    const joined = await join(ctx, invitation_id)
+    // Only what the person was shown, and only while it is still true: they may have accepted another invitation here meanwhile.
+    const used = bind && await ctx.tx.run(`UPDATE connections SET bound_org=$2, bound_membership_epoch=(SELECT epoch FROM memberships WHERE org_id=$2 AND user_id=$3) WHERE id=$1 AND mode='single_org' AND bound_org IS NULL AND status='active' AND epoch=$4`,
+      [ctx.connection.id, joined.org_id, ctx.user.id, ctx.connection.epoch])
+    return used ? { ...joined, in_use: true, next: `这个连接现在固定使用这个组织，照常工作就行。自动查找没有开启，本人可以在 ${manageUrl(ctx.env)} 开启。` } : { ...joined, ...howToUse(ctx) }
+  },
 })
 
 const declineInvite = defineOp<{ invitation_id: string }, unknown>({
@@ -644,12 +668,13 @@ const listConnections = defineOp({
 
 /** One of the caller's own connections, locked. */
 const ownConnection = async (ctx: Ctx, id: string): Promise<Row> =>
-  await ctx.tx.one('SELECT status, grant_id, client_kind, mode, bound_org FROM connections WHERE id=$1 AND user_id=$2 FOR UPDATE', [id, ctx.user.id]) ?? notFound()
+  await ctx.tx.one('SELECT status, grant_id, client_kind, mode, bound_org, auto_lookup_at FROM connections WHERE id=$1 AND user_id=$2 FOR UPDATE', [id, ctx.user.id]) ?? notFound()
 
 export async function endConnection(ctx: Ctx, id: string): Promise<{ connection_id: string; client: string; status: 'revoked' }> {
   const c = await ownConnection(ctx, id)
   if (c['status'] === 'active') {
     await ctx.tx.run(`UPDATE connections SET status='revoked', epoch=epoch+1, revoked_at=$2 WHERE id=$1`, [id, ctx.now])
+    if (c['auto_lookup_at']) await noteLookup(ctx, id, false)      // so the page does not offer it as still agreed when the client comes back
     await ctx.tx.run('UPDATE contexts SET closed_at=$2 WHERE connection_id=$1 AND closed_at IS NULL', [id, ctx.now])
     await ctx.tx.run(`UPDATE context_intents SET status='denied' WHERE connection_id=$1 AND status IN ('pending','approved')`, [id])
     await ctx.tx.run(`${CANCEL} AND connection_id=$2`, [ctx.user.id, id])

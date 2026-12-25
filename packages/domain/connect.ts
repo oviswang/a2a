@@ -22,11 +22,19 @@ const asPerson = <T>(env: Env, userId: string, connection: Connection, fn: (ctx:
   return fn(withOrg({ env, tx, now: env.now(), requestId: newId('req'), user: { id: userId, alias: u['alias'], email: u['verified_email'] }, connection }, undefined as unknown as OrgScope))
 })
 
-/** What the consent page may offer. `lookup`: whether the organization lets members' agents look things up by themselves. */
-export const viewChoices = (env: Env, userId: string) => asPerson(env, userId, NO_CONNECTION, async (ctx) => {
-  const orgs = await ownOrgs(ctx), invitations = []
+/**
+ * When this person agreed to automatic lookup for this very registration of a client, by organization. What they did last counts: nothing is left
+ * of it once they switched it off, ended the connection or left the organization. A name proves nothing, so another registration never gets it.
+ */
+const agreedBefore = async (ctx: Ctx, clientId: string): Promise<Map<string, Date>> => new Map((await ctx.tx.rows(`SELECT DISTINCT ON (c.bound_org) c.bound_org, l.agreed, l.at
+  FROM lookup_agreements l JOIN connections c ON c.id=l.connection_id AND c.user_id=l.user_id JOIN memberships m ON m.org_id=c.bound_org AND m.user_id=c.user_id AND m.status='active' AND m.joined_at<=l.at
+  WHERE c.user_id=$1 AND c.client_id=$2 ORDER BY c.bound_org, l.at DESC, l.id DESC`, [ctx.user.id, clientId])).filter((l) => l['agreed']).map((l) => [l['bound_org'], l['at']]))
+
+/** What the consent page may offer. `lookup`: whether the organization lets members' agents look things up by themselves. `agreed`: see agreedBefore. */
+export const viewChoices = (env: Env, userId: string, clientId: string) => asPerson(env, userId, NO_CONNECTION, async (ctx) => {
+  const agreed = await agreedBefore(ctx, clientId), orgs = (await ownOrgs(ctx)).map((o) => ({ ...o, agreed: agreed.get(o.id) })), invitations = []
   for (const i of await openInvites(ctx)) invitations.push({ ...i, lookup: await invitedLookup(ctx, i.org_id) })
-  return { orgs, invitations, mayCreate: await mayCreate(ctx).then(() => true, (e: unknown) => { if (e instanceof AppError) return false; throw e }) }
+  return { email: ctx.user.email, orgs, invitations, mayCreate: await mayCreate(ctx).then(() => true, (e: unknown) => { if (e instanceof AppError) return false; throw e }) }
 })
 
 /**
@@ -44,6 +52,7 @@ export function openConnection(env: Env, userId: string, a: { uid: string; clien
     await ctx.tx.run(`INSERT INTO connections(id,user_id,client_id,grant_id,client_kind,mode,bound_org,bound_membership_epoch,scopes,auto_lookup_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
       [connection.id, userId, a.clientId, a.grantId, connection.clientKind, connection.mode, org, m?.['epoch'] ?? null, a.scopes, connection.autoLookupAt])
     if (connection.autoLookupAt) await noteLookup(ctx, connection.id, true)
+    else if (org !== null && (await agreedBefore(ctx, a.clientId)).has(org)) await noteLookup(ctx, connection.id, false)      // asked again, and this time the answer was no
     return true
   })
 }
