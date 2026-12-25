@@ -48,7 +48,9 @@ async function versions(): Promise<Versions> {
 async function runTests(mine: string[], shard: Part['shard']): Promise<Part> {
   process.env['TEST_DATABASE_URL'] ??= execFileSync('bash', ['scripts/pg-local.sh', 'start'], { encoding: 'utf8' }).trim()
   const part: Part = { shard, files: mine, at: '', versions: await versions(), tests: [], crashed: [], failures: [], skipped: [] }
-  for await (const e of run({ files: mine, concurrency: Number(args.jobs), timeout: 180_000 })) {
+  // The pages open in six browser windows at a time and have a limit of their own, so nothing else runs beside them.
+  const alone = mine.filter((f) => f.endsWith('site.test.ts')), rest = mine.filter((f) => !alone.includes(f))
+  for (const group of [alone, rest]) if (group.length) for await (const e of run({ files: group, concurrency: Number(args.jobs), timeout: 180_000 })) {
     if (e.type !== 'test:pass' && e.type !== 'test:fail') continue
     const d = e.data as { name: string; file?: string; skip?: unknown; todo?: unknown; details?: { type?: string; error?: unknown } }
     const whole = mine.find((f) => d.name.endsWith(f))
