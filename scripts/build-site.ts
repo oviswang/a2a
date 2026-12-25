@@ -197,14 +197,13 @@ function groups(d: Directory, t: Words, lang: string, endpoint: string | null, w
 }
 
 type Site = { target: Target; endpoint: string | null; directory: Directory; locales: Locale[] }
-/** The pages in every language: the front page, the whole directory, and the page an inviter can pass on. */
+/** The pages in every language: the front page, the whole directory, and what to do with an invitation. */
 const PAGES = ['', 'agents/', 'join/']
 
 function page(site: Site, locale: Locale, at: string): string {
   const { target, endpoint, directory, locales: all } = site, { assets, story } = locale, { lang } = locale
   const t = wordsOf(locale), e = (key: string, name?: string): string => esc(t(key, name)), preview = target === 'preview', chinese = lang === LANGUAGES[0]
   const show = steps(t, lang, endpoint), live = endpoint !== null && !preview, count = String(directory.agents.filter(listed).length), agents = directory.front.map(id => directory.agents.find(a => a.id === id)!)
-  const gap = between(lang)
   const away = (href: string, key: string): string => `<a href="${href}" rel="noopener noreferrer" target="_blank">${e(key)}</a>`
   /** A text that names the page where the person does what no agent may do, with the way there. */
   const onPage = (key: string): string => e(key).replace('{do}', () => away(DO, 'do-link'))
@@ -229,14 +228,13 @@ function page(site: Site, locale: Locale, at: string): string {
     return panel(`client-${c.id}`, c.id === FIRST, 'client', `<div class="terminal">${body}</div>
 <div class="assist"><div>${live ? c.say : e(preview ? 'preview-notice' : 'closed-notice')}</div><button type="button" class="js" data-dialog="help-${c.id}">${e('how')}</button></div>`, c.name)
   }
-  const home = `/${folder(lang)}`, link = (l: string): string => `${SITE}/${folder(l)}${at}`, first = (n: number): string => esc(t(`invite-${n}`))
+  const home = `/${folder(lang)}`, link = (l: string): string => `${SITE}/${folder(l)}${at}`
   /** The join page asks one question and then shows only that agent's steps. Nothing is chosen for anybody, and without scripts all of them stand there. */
   const joining = (): string => {
     if (endpoint === null) return `<p>${e('closed-notice')}</p>`
     const ways = [...agents.map(a => ({ id: a.id, name: a.name.replace(/ CLI$/, ''), ...show.one(a, 'join') })), { id: 'other', name: t('join-other'), spare: `<p>${e('other-help')}</p>`,
-      way: `<p>${e('join-1-more')}</p>\n<code id="join-add-other" dir="ltr">${esc(endpoint)}</code><button type="button" class="action js" data-copy="join-add-other">${e('copy')}</button>\n<p><a class="open" href="/${folder(lang)}agents/">${e('join-agents')}</a></p>` }]
-    return `<p id="which">${e('join-which')}</p>
-<div id="ways" class="js" role="group" aria-labelledby="which">${ways.map(w => `<button type="button" aria-expanded="false" aria-controls="way-${w.id}">${read(`site/icons/${w.id}.svg`).trim()}${esc(w.name)}</button>`).join('\n')}</div>
+      way: `<p>${e('join-other-more')}</p>\n<code id="join-add-other" dir="ltr">${esc(endpoint)}</code><button type="button" class="action js" data-copy="join-add-other">${e('copy')}</button>\n<p><a class="open" href="/${folder(lang)}agents/">${e('join-agents')}</a></p>` }]
+    return `<div id="ways" class="js" role="group" aria-labelledby="which">${ways.map(w => `<button type="button" aria-expanded="false" aria-controls="way-${w.id}">${read(`site/icons/${w.id}.svg`).trim()}${esc(w.name)}</button>`).join('\n')}</div>
 ${ways.map(w => `<div id="way-${w.id}" class="way" hidden><h3>${esc(w.name)}</h3>\n${w.way}\n<details><summary>${e('join-if-not')}</summary><div>\n${w.spare}\n</div></details></div>`).join('\n')}`
   }
   const slots: Record<string, string> = {
@@ -260,12 +258,11 @@ ${ways.map(w => `<div id="way-${w.id}" class="way" hidden><h3>${esc(w.name)}</h3
     'story-panels': story.map((s, i) => panel(`story-${i}`, !i, 'step', `<div class="kind">${esc(s.who)}</div><strong><q>${esc(s.quote)}</q></strong><p>${esc(s.body)}</p>`)).join('\n'),
     // Until connections are open an invitation cannot be answered, so the page does not offer it.
     'invite-button': live || preview ? `<button id="invite" class="js" type="button" data-dialog="invite-dialog">${e('invite')}</button>\n` : '',
-    'no-invitation': first(3) + gap + e('join-switch'),
-    'after-do': onPage('after-do'), 'invite-own': onPage('invite-own'), 'own-pages': `<div class="links">${away(CONNECTIONS, 'connections')}</div>`, 'join-ways': at === 'join/' ? joining() : '',
+    'join-lost': onPage('join-lost'), 'invite-own': onPage('invite-own'), 'own-pages': `<div class="links">${away(CONNECTIONS, 'connections')}</div>`, 'join-ways': at === 'join/' ? joining() : '',
     dialogs: at === 'join/' ? '' : [
       ...at ? [] : front.map(c => dialog(`help-${c.id}`, e('how-title', c.id === 'other' ? t('other-called') : c.name), [...(live ? [] : [e(preview ? 'preview-intro' : 'closed-intro'), ...(preview ? [] : [e('help-later')])]), c.help, ...afterwards(`try-${c.id}`)])),
       dialog('after-dialog', e('after-title'), afterwards('try')),
-      ...at || !(live || preview) ? [] : [dialog('invite-dialog', e('invite-title'), [`<ol><li>${first(1)}</li><li>${first(2)}</li></ol>`, first(3), e('invite-secrets'), `<a class="open" href="${home}join/">${e('invite-link')}</a>`, onPage('invite-own')])],
+      ...at || !(live || preview) ? [] : [dialog('invite-dialog', e('invite-title'), [`<ol>${[1, 2, 3].map(n => `<li><b>${e(`join-${n}`)}</b><br>${e(`join-${n}-more`)}</li>`).join('')}</ol>`, e('join-again'), `<a class="open" href="${home}join/">${e('invite-link')}</a>`, onPage('invite-own')])],
       dialog('privacy-dialog', e('privacy'), [`<ul>${[1, 2, 3, 4].map(n => `<li>${e(`privacy-${n}`)}</li>`).join('')}</ul>`, `<div class="links"><a href="/privacy/${chinese ? '#zh' : ''}">${e('policy')}</a>${away(CONNECTIONS, 'connections')}</div>`]),
     ].join('\n'),
   }

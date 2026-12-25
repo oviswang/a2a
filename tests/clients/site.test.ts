@@ -183,29 +183,41 @@ test('the privacy dialog makes four points and leads to the policy and to the pe
   }
 })
 
-test('an invitation needs no sentence to type, and its page can be passed on', options, async () => {
-  const { page, close } = await visit(production.url, { viewport: { width: 390, height: 800 }, permissions: ['clipboard-read', 'clipboard-write'] })
+test('the dialog and the join page tell of an invitation alike: open the link, join, then pick the agent', options, async () => {
+  const { page, close } = await visit(production.url, { viewport: { width: 390, height: 800 }, permissions: ['clipboard-read', 'clipboard-write'] }), steps = ['打开收到的链接', '加入组织', '选择你平时用的智能体']
   await page.locator('#invite').click()
   const dialog = page.locator('#invite-dialog')
   assert.equal(await dialog.locator('[data-copy], q').count(), 0)
-  assert.match(await dialog.innerText(), /收到邀请的那个 Google 账号[\s\S]*接受邀请[\s\S]*没有看到邀请/)
-  // One way to join, and one for whoever wants to invite.
+  assert.deepEqual(await dialog.locator('ol b').allTextContents(), steps)
+  assert.match(await dialog.innerText(), /点“加入”[\s\S]*点“同意连接”[\s\S]*已经连接过 A2A\.FUN？不用再添加/)
+  // One way on, and one for whoever wants to invite.
   assert.deepEqual(await dialog.locator('a').evaluateAll((all: any[]) => all.map(a => a.getAttribute('href'))), ['/join/', 'https://api.a2a.fun/do'])
   await dialog.locator('a.open').click()
   await page.waitForURL('**/join/')
-  assert.equal(await page.locator('#join ol > li').count(), 3)
-  await page.locator('.forward [data-copy]').click()
-  assert.equal(await page.evaluate('navigator.clipboard.readText()'), 'https://a2a.fun/join/')
+  assert.deepEqual(await page.locator('#join ol > li > h2').allTextContents(), steps)
+  assert.match(await page.locator('#join').innerText(), /已经连接过 A2A\.FUN？不用再添加[\s\S]*点“换一个账号”[\s\S]*链接找不到了？登录“等你处理的事”页面/)
+  // The invitation has a link of its own, so this page no longer offers its address to pass on.
+  assert.equal(await page.locator('#join [data-copy="self"]').count(), 0)
   await page.locator('#ways button', { hasText: '其他智能体' }).click()
   await page.locator('#join .way:visible [data-copy]').click()
   assert.equal(await page.evaluate('navigator.clipboard.readText()'), ENDPOINT)
   await close()
 })
 
+test('whoever comes from the page behind an invitation lands on the step that is left, with the steps of the agent they chose', options, async () => {
+  for (const at of ['/join/', '/ar/join/']) {
+    const { page, close } = await visit(production.url, { viewport: { width: 390, height: 800 } }, `${at}#way-codex-cli`)
+    assert.deepEqual(await page.locator('#ways [aria-expanded=true]').allTextContents(), ['Codex'])
+    const top = async (what: string) => (await page.locator(what).boundingBox()).y
+    assert.ok(await top('#which') >= 0 && await top('#which') < 200, at); assert.ok(await top('#way-codex-cli') < 800, at)
+    await close()
+  }
+})
+
 test('the join page asks which agent somebody uses, and then shows only the one way for it', options, async () => {
   const { page, close } = await visit(production.url, { viewport: { width: 390, height: 800 } }, '/join/'), way = page.locator('#join .way:visible'), spare = way.locator('details')
   const buttons = page.locator('#ways button'), chosen = page.locator('#ways [aria-expanded=true]')
-  assert.equal(await page.getByRole('group', { name: '你平时用哪个智能体？' }).count(), 1)
+  assert.equal(await page.getByRole('group', { name: '选择你平时用的智能体' }).count(), 1)
   assert.deepEqual(await buttons.allTextContents(), ['Claude', 'Claude Code', 'Codex', 'ChatGPT', 'Muse Code', 'OpenCode', '其他智能体'])
   // Nothing is guessed: until the person answers there is a question and no steps for it.
   assert.deepEqual([await way.count(), await chosen.count(), await page.locator('#join ol code:visible').count()], [0, 0, 0])
@@ -472,7 +484,7 @@ test('copy buttons fill the clipboard, and a blocked clipboard leaves the text s
 test('dialogs and the small-screen menu open and close from the keyboard and return focus', options, async () => {
   const { page, close } = await visit(preview.url, { viewport: { width: 390, height: 800 } })
   for (const [opener, id, text] of [
-    ['#invite', 'invite-dialog', /不要在对话里粘贴邀请令牌/], ['.client:not([hidden]) [data-dialog]', 'help-claude', /不会连接生产服务[\s\S]*第一次连接会打开授权页面/],
+    ['#invite', 'invite-dialog', /已经连接过 A2A\.FUN？不用再添加/], ['.client:not([hidden]) [data-dialog]', 'help-claude', /不会连接生产服务[\s\S]*第一次连接会打开授权页面/],
     ['footer [data-dialog]', 'privacy-dialog', /不会自动发给 A2A\.FUN[\s\S]*确认后才会交给你选的组织[\s\S]*自动查找默认关闭[\s\S]*离开组织后/],
   ] as const) {
     await page.locator(opener).focus()
