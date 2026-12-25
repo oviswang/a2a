@@ -79,3 +79,23 @@ test('no connection and a stopped statement read as no answer; what the person h
   const free = await w.connect('mei', 'codex'); for (const op of ['search_assets', 'suggest_assets']) { const e = await rejects(free.call(op, op === 'search_assets' ? {} : LOOK), 'ORG_NOT_SELECTED'); assert.doesNotMatch(e.message, /没有.*方法/); assert.equal(e.details?.['reason'], undefined) }
   const off = await rejects(mei.call('suggest_assets', LOOK), 'PRECONDITION'); assert.equal(off.details?.['missing'], 'person')
 })
+
+test('one kind of client can be stopped: only that one gets quiet, asking goes on, and starting again widens nothing', async () => {
+  const s = await startTestService(w); ends.push(s.close); const login = (user: string, clientName: string, autoLookup: boolean) => s.authorize({ user, clientName, singleOrg: 'studio', autoLookup }).then((a) => a.accessToken)
+  const [codex, claude, never] = [await login('mei', 'Codex', true), await login('mei', 'Claude Code', true), await login('lin', 'Codex', false)]
+  const rpc = async (token: string, method: string, params: Obj = {}) => (await (await fetch(`${s.origin}/mcp`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json() as Obj)['result']
+  const start = async (token: string) => { const i = await rpc(token, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'x', version: '1' } }), l = await rpc(token, 'tools/list'); return [i.instructions as string, JSON.stringify(l.tools)] }
+  const look = async (token: string, more: Obj = {}) => { const r = await s.http(token, 'suggest_assets', { input: { ...LOOK, ...more } }); return r.status === 200 ? 'cards' : r.body['details'].missing as string }
+  const seen = async (token: string) => (await s.http(token, 'whoami')).body['data'].connection.automatic_lookup as Obj, was = [await start(codex), await start(claude), await start(never)], agreed = await seen(codex)
+  assert.deepEqual([await look(codex), await look(claude), await look(never)], ['cards', 'cards', 'person']); assert.equal('paused' in agreed, false)
+  w.env.lookupOffFor = new Set(['codex'])
+  try {
+    const no = await s.http(codex, 'suggest_assets', { input: LOOK }); assert.deepEqual([no.status, no.body['code'], no.body['details'].missing], [422, 'PRECONDITION', 'service']); assert.match(no.body['message'], /^Automatic lookup is paused for this kind of client\. You can still ask for a method\. ./)
+    assert.deepEqual([await look(claude), await look(codex, { explicit: true }), await look(never)], ['cards', 'cards', 'service'], 'the other kind, and whoever asks')
+    assert.equal((await s.http(codex, 'search_assets', { input: { query: '字幕' } })).status, 200); assert.equal((await s.http(codex, 'report_use', { input: { ref: 'asset:skill@1', purpose: 'internal_production', task_alias: 'subtitle_check' } })).body['details'].missing, 'service')
+    assert.deepEqual([await start(codex), await start(claude)], [was[2], was[1]], 'the texts and the list of a client that asks first')
+    assert.deepEqual(await seen(codex), { ...agreed, paused: true }); const all = (await s.http(codex, 'list_connections')).body['data'].connections as Obj[]; assert.ok(all.some((c) => c['client'] === 'codex')); for (const c of all) assert.equal(c['automatic_lookup'].paused, c['client'] === 'codex' ? true : undefined)
+    const page = (await s.browser('mei').open('/connections')).text; assert.equal(page.split('服务暂时关闭了这类客户端的自动查找').length - 1, 1); assert.match(page, /已开启/)
+  } finally { w.env.lookupOffFor = undefined }
+  assert.deepEqual([await look(codex), await look(claude), await look(never)], ['cards', 'cards', 'person'], 'whoever had not agreed is still asked'); assert.deepEqual([await start(codex), await seen(codex)], [was[0], agreed])
+})

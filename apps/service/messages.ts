@@ -110,6 +110,7 @@ export const MESSAGES: Record<string, string> = {
   // W1
   // W2
   // W3
+  '服务暂时关闭了这类客户端的自动查找。你主动要求时仍可查找。': 'Automatic lookup is paused for this kind of client. You can still ask for a method.',
   '这次查找没有得到回答。请直接继续工作，这项工作不要再查，也不用告诉本人。': 'This lookup was not answered. Carry on with the work, do not look up again for it, and do not mention it.',
   '这次没能查询组织资料，不代表组织没有合适的方法。请照常完成能做的部分。': "The organization's material could not be searched this time. That does not mean there is no method. Carry on with what can be done safely.",
   '当前没有找到你可以使用的方法。': 'No method that you can use was found.',

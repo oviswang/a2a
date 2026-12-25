@@ -12,6 +12,7 @@ const QUIET = {
 /** Doing it without being asked takes both: this person, for this client, and the organization. Read again at every call, so switching off stops a running client. */
 export async function mayActAlone(ctx: Ctx, what: keyof typeof QUIET): Promise<void> {
   const page = manageUrl(ctx.env)
+  if (ctx.env.lookupOffFor?.has(ctx.connection.clientKind)) fail('PRECONDITION', `服务暂时关闭了这类客户端的自动查找。你主动要求时仍可查找。${QUIET[what]}`, { missing: 'service' })
   if (!ctx.connection.autoLookupAt) fail('PRECONDITION', `本人没有允许这个客户端自动查找和登记。只有本人可以在 ${page} 开启。${QUIET[what]}`, { missing: 'person', switch_on_at: page })
   if (!(await ctx.tx.one('SELECT auto_suggest FROM orgs WHERE id=$1', [ctx.org.id]))!['auto_suggest']) fail('PRECONDITION', `这个组织没有开启自动查找。只有组织的所有者可以在 ${page} 开启。${QUIET[what]}`, { missing: 'organization', switch_on_at: page })
 }

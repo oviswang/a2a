@@ -1,6 +1,6 @@
 /** People, organizations, memberships, client connections and the org each session is bound to. */
 import { createHash } from 'node:crypto'
-import type { Ctx, Op, OrgScope, Permission } from '#core/types.ts'
+import type { ClientKind, Ctx, Env, Op, OrgScope, Permission } from '#core/types.ts'
 import type { Row, Scope } from '#core/db.ts'
 import { withOrg } from '#core/execute.ts'
 import { defineOp } from '#core/types.ts'
@@ -97,7 +97,7 @@ const fixedOrg = async (ctx: Ctx): Promise<{ org_id: string; name: string } | nu
 }
 
 /** What a client may look up by itself, as clients are told: agreed for the connection, and allowed by the organization in use. */
-const lookup = (agreedAt: Date | null, allowed: boolean | null | undefined) => ({ agreed: !!agreedAt, agreed_at: agreedAt, allowed_by_org: allowed ?? null })
+const lookup = (env: Env, kind: ClientKind, agreedAt: Date | null, allowed: boolean | null | undefined) => ({ agreed: !!agreedAt, agreed_at: agreedAt, allowed_by_org: allowed ?? null, ...(env.lookupOffFor?.has(kind) ? { paused: true } : {}) })
 
 /** A Companion asks who it is by itself, whenever it connects, and nobody hears the answer. What waits is told when it opens the organization, and with lookups. */
 const byCompanion = async (ctx: Ctx): Promise<boolean> => isCompanion(ctx.connection.mode, (await ctx.tx.one(`SELECT r.payload->>'client_name' AS name FROM connections c JOIN oauth_store r ON r.model='Client' AND r.id=c.client_id WHERE c.id=$1`, [ctx.connection.id]))?.['name'])
@@ -112,7 +112,7 @@ const whoami = defineOp({
     const org = used && await ctx.tx.one('SELECT auto_suggest FROM orgs WHERE id=$1', [used])
     return {
       user_id: ctx.user.id, alias: ctx.user.alias, email: ctx.user.email,
-      connection: { connection_id: ctx.connection.id, client: ctx.connection.clientKind, org_binding: ctx.connection.mode === 'single_org' ? 'fixed' : 'per_session', fixed_org: fixed, automatic_lookup: lookup(ctx.connection.autoLookupAt, org ? org['auto_suggest'] : null) },
+      connection: { connection_id: ctx.connection.id, client: ctx.connection.clientKind, org_binding: ctx.connection.mode === 'single_org' ? 'fixed' : 'per_session', fixed_org: fixed, automatic_lookup: lookup(ctx.env, ctx.connection.clientKind, ctx.connection.autoLookupAt, org ? org['auto_suggest'] : null) },
       session_org: ctx.session ? { org_id: ctx.session.orgId, name: ctx.session.orgName } : null, manage_url: manageUrl(ctx.env), ...(org ? { note: '连接好了。照常工作就行。' } : {}),
       ...(fixed && !await byCompanion(ctx) ? await insideOwn(ctx, fixed.org_id, false, async (c) => (await shut(c) ? {} : newsInPassing(c))) : {}),
     }
@@ -677,7 +677,7 @@ const listConnections = defineOp({
   handler: async (ctx) => ({
     connections: (await ownConnections(ctx)).map((c) => ({
       connection_id: c['id'], client: c['client_kind'], org_binding: c['mode'] === 'single_org' ? 'fixed' : 'per_session', ...(c['mode'] === 'single_org' ? { fixed_org_name: c['org_name'] } : {}),
-      automatic_lookup: lookup(c['auto_lookup_at'], c['auto_suggest']), created_at: c['created_at'], this_connection: c['id'] === ctx.connection.id })),
+      automatic_lookup: lookup(ctx.env, c['client_kind'], c['auto_lookup_at'], c['auto_suggest']), created_at: c['created_at'], this_connection: c['id'] === ctx.connection.id })),
     manage_url: manageUrl(ctx.env),
   }),
 })

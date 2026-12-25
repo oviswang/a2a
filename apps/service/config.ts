@@ -1,5 +1,6 @@
 /** Typed settings from the environment. Problems are reported by key name only, never by value. */
 import { generateKeyPairSync } from 'node:crypto'
+import { CLIENT_KINDS, type ClientKind } from '#core/types.ts'
 import { webhookUrl } from './alerts.ts'
 
 export interface ServiceConfig {
@@ -21,6 +22,8 @@ export interface ServiceConfig {
   downloadTtlMinutes: number
   /** Who may create organizations: everyone who can sign in, or only these verified emails and whole domains. Empty: nobody. */
   orgCreation: 'open' | string[]
+  /** Kinds of client whose automatic lookup is stopped. */
+  lookupOffFor?: ReadonlySet<ClientKind>
   maxOrgsPerPerson: number
   evalLimits: { maxCalls: number; maxCostMinor: number }
   /** Bytes one organization may store. 0: measured, not limited. */
@@ -109,8 +112,11 @@ export function loadConfig(e: Record<string, string | undefined> = process.env):
   const orgCreation = creators === 'open' ? creators : creators === 'closed' || !creators ? [] : creators.split(',').map((x) => x.trim().toLowerCase())
   if (orgCreation !== 'open' && !orgCreation.every((x) => /^([^\s@]*@)?([a-z0-9-]+\.)+[a-z0-9-]+$/.test(x))) problems.push('ORG_CREATION must be open, closed, or a comma separated list of emails and domains')
 
+  const off = (get('LOOKUP_OFF_FOR')?.split(',') ?? []).map((x) => x.trim().toLowerCase()), known = (x: string): x is ClientKind => (CLIENT_KINDS as readonly string[]).includes(x)
+  if (!off.every(known)) problems.push(`LOOKUP_OFF_FOR must be empty or a comma separated list of ${CLIENT_KINDS.join(', ')}`)
+  const lookupOffFor = new Set(off.filter(known))
   if (problems.length) throw new Error(`Refusing to start:\n- ${problems.join('\n- ')}`)
-  return { production, databaseUrl, port, appOrigin, mcpResource, upstream, objectStore, objectKeys, exportHours, confirmTtlMinutes, downloadTtlMinutes, orgCreation, maxOrgsPerPerson, evalLimits, storageLimit, connectorMasterKey, cookieKeys, jwks, devLogin, alertWebhook, trustProxyHops, accessTokenSeconds: 900, limits: DEFAULT_LIMITS }
+  return { production, databaseUrl, port, appOrigin, mcpResource, upstream, objectStore, objectKeys, exportHours, confirmTtlMinutes, downloadTtlMinutes, orgCreation, maxOrgsPerPerson, evalLimits, storageLimit, connectorMasterKey, cookieKeys, jwks, devLogin, alertWebhook, lookupOffFor, trustProxyHops, accessTokenSeconds: 900, limits: DEFAULT_LIMITS }
 }
 
 export function devJwks(): ServiceConfig['jwks'] {
