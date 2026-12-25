@@ -33,7 +33,12 @@ export class Login {
     this.state = state; this.egress = egress; this.mode = mode; this.name = name
     this.file = FILE[mode]
   }
-  get tokens() { const t = this.state.read(this.file); return t?.resource === this.egress.resource.href ? t : null }
+  get tokens() { return this.#read(this.file) }
+  /** The sign-in that chooses an org per session. It stays as it is, unused, while this version of the client may not use it. */
+  get kept() { return this.file === FILE.single_org ? this.#read(FILE.session) : null }
+  /** One the person tied to a single org there gives the same rights in every version, so an update of the client does not interrupt it. */
+  carryOver() { if (!this.tokens && this.kept?.fixed_org) this.file = FILE.session }
+  #read(file) { const t = this.state.read(file); return t?.resource === this.egress.resource.href ? t : null }
   save(t) { this.state.write(this.file, t) }
 
   async #json(url, what) {
@@ -69,6 +74,7 @@ export class Login {
       const done = this.#callback(listener, { state, issuer: server.issuer }).then(async (code) => {
         const r = await this.egress.send(server.token_endpoint, form({ grant_type: 'authorization_code', code, redirect_uri: redirect, client_id: clientId, code_verifier: verifier, resource: this.egress.resource.href }), { what: '完成登录' })
         const old = this.tokens
+        this.file = FILE[this.mode]
         this.#keep(r, { client_id: clientId, issuer: server.issuer, token_endpoint: server.token_endpoint, revocation_endpoint: server.revocation_endpoint })
         await this.#revoke(old)                                   // signing in again replaces this client's connection
       }).finally(() => { this.#flow = null; listener.close(); listener.closeAllConnections?.() })

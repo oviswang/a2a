@@ -6,7 +6,7 @@ import { PassThrough } from 'node:stream'
 import { State, homeFor, homesFor } from '../../packages/companion-core/src/state.mjs'
 import { Workspace } from '../../packages/companion-core/src/workspace.mjs'
 import { emptySignals, observe, changed, takeCard, cardText, pick } from '../../packages/companion-core/src/signals.mjs'
-import { capabilitiesOf, identify, records, CAPABILITIES } from '../../packages/companion-core/src/capabilities.mjs'
+import { capabilitiesOf, identify, records, unchecked, CAPABILITIES } from '../../packages/companion-core/src/capabilities.mjs'
 import { checkOutgoing, correctionDiff, canonical } from '../../packages/companion-core/src/checks.mjs'
 import { Consent, dialog, fitsDialog, saidYes } from '../../packages/companion-core/src/consent.mjs'
 import { grantsTools, scan, spellOut } from '../../packages/contracts/content-checks.mjs'
@@ -19,6 +19,7 @@ import * as claude from '../../packages/companion-core/src/clients/claude.mjs'
 import * as codex from '../../packages/companion-core/src/clients/codex.mjs'
 import { tempDir, contents } from '../../packages/companion-core/testing/kit.mjs'
 import { matrix } from '../../packages/companion-core/probe/matrix.mjs'
+import { report, unseen } from '../../packages/companion-core/probe/new-versions.mjs'
 import { build } from '../../packages/companion-core/package.mjs'
 
 const RUN = { environment: 'local/linux', set: 'set-1' }
@@ -94,6 +95,24 @@ test('capabilities are off unless this exact client, version and runtime was obs
   }
   const claim = (o) => capabilitiesOf('x', '1', 'other', [{ client: 'x', version: '1', runtime: 'other', probed_at: 'now', observed: { can_confirm: o } }]).can_confirm
   assert.deepEqual([claim(true), claim({ result: true }), claim({ result: 'yes', evidence: 'e' }), claim({ result: true, evidence: 'e' })], [false, false, false, true])
+})
+test('only an unknown version of a client the probe can start counts as not checked yet', () => {
+  const all = records(), of = (...x) => unchecked(capabilitiesOf(...x, all))
+  assert.deepEqual([of('claude_code', '2.1.359', 'local_cli'), of('codex', '0.181.0-alpha.22', 'local_cli'), of('claude_code', '2.1.358', 'local_cli'), of('claude_code', '2.1.359', 'ide'), of('claude_code', null, 'local_cli'), of('other', '9', 'other')], [true, true, false, false, false, false])
+  // Checked without success is not the same as not checked.
+  assert.equal(unchecked(capabilitiesOf('codex', '9.9.9', 'local_cli', [{ client: 'codex', version: '9.9.9', runtime: 'local_cli', probed_at: 'now', observed: {} }])), false)
+})
+test('new versions are those people get and nobody has checked; a record is offered only when everything was seen', async () => {
+  const all = records(), tags = { '@anthropic-ai/claude-code': { latest: '2.1.400', stable: '2.1.358', next: '3.0.0' }, '@openai/codex': { latest: '$(id)' } }
+  assert.deepEqual(await unseen(async (n) => tags[n], all), [{ client: 'claude_code', version: '2.1.400' }])
+  const good = all.find((r) => r.client === 'claude_code' && r.version === '2.1.358'), bad = { ...good, observed: { ...good.observed, can_confirm: { result: false, evidence: 'not observed: x' } } }
+  assert.match(report('claude_code', '2.1.358', good), /ready to add[^]*evidence\/claude_code-2\.1\.358-local_cli\.json[^]*"probed_at"/)
+  for (const r of [bad, { ...good, version: '2.1.3' }]) assert.match(report('claude_code', '2.1.358', r), /needs a look[^]*before adding anything/)
+  assert.match(report('claude_code', '2.1.358', null), /could not be checked/)
+})
+test('the workflow for new versions has no permission, no secret and no third-party step', () => {
+  const yml = fs.readFileSync(new URL('../../.github/workflows/client-versions.yml', import.meta.url), 'utf8')
+  assert.match(yml, /^permissions: \{\}$/m); assert.doesNotMatch(yml, /secrets\.|uses:|github\.token|GITHUB_TOKEN|pull_request|\bgit push\b|permissions:\s*\n/)
 })
 test('the runtime comes from what the client says about itself, and unknown stays other', () => {
   const of = (name, env) => identify({ name, version: '1' }, env).runtime

@@ -814,6 +814,9 @@ test('the agreement belongs to one sign-in, and the next person does not inherit
 })
 test('the instructions stay short, hold nothing a member wrote, and name only tools there are', () => {
   for (const [kind, text] of Object.entries(INSTRUCTIONS)) { assert.ok(text.length < 1750, `${kind}: ${text.length}`); assert.doesNotMatch(text, /\$\{|\p{Script=Han}/u); assert.match(text, /Never choose an organization[^]*companion_preview[^]*Only the person can approve/) }
+  // Some clients hand on no more than the first line, about 250 characters.
+  const first = Object.fromEntries(Object.entries(INSTRUCTIONS).map(([kind, text]) => [kind, text.split('\n')[0]])); for (const [kind, line] of Object.entries(first)) assert.ok(line.length <= 245 && line.startsWith('A2A Companion: '), `${kind}: ${line.length}`)
+  assert.match(first.auto, /At the start of real work.*call suggest_assets once.*follow it.*after real use call report_use/); assert.match(first.ask, /Do not look anything up by yourself.*explicit:true/); assert.match(first.updated, /companion_status once.*client_update.*Do not look anything up/)
   assert.match(INSTRUCTIONS.auto, /suggest_assets once[^]*say nothing and carry on[^]*get_version[^]*report_use[^]*offer once[^]*Only after a yes/); assert.match(INSTRUCTIONS.ask, /Do not look anything up by yourself/)
 })
 test('agreed but no organization yet: the agent asks once which one, among those where it works, also in a new session of the same project', async (t) => {
