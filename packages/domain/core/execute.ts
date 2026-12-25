@@ -140,7 +140,8 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
       if (!opts.idempotencyKey) return fail('INVALID', '写操作需要 Idempotency-Key。')
       if (opts.idempotencyKey.length > 200) return fail('INVALID', 'Idempotency-Key 过长。')
 
-      const scopeKey = [ctx.org?.id ?? '', ctx.user.id, ctx.connection.id, op.name, opts.idempotencyKey]
+      // Asking and running after approval are two requests. Told to "repeat the call", clients keep the key, so each has its own keys.
+      const scopeKey = [ctx.org?.id ?? '', ctx.user.id, ctx.connection.id, intentId === undefined ? op.name : `${op.name}:approved`, opts.idempotencyKey]
       const digest = digestOf({ input: intentId === undefined ? input : null, intent: intentId ?? null })
       // A concurrent duplicate blocks here until the first commits, then reads its response.
       const fresh = await tx.run('INSERT INTO idempotency(org_id,actor,client,operation,key,digest) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING', [...scopeKey, digest])

@@ -81,7 +81,7 @@ test('HTTP: Idempotency-Key replays the first answer and refuses different conte
   assert.equal(one.body['data'].intent_id, two.body['data'].intent_id)
   assert.equal((await s.http(c.accessToken, 'create_org', { input: { name: '别的组织' } }, key)).body['code'], 'IDEMPOTENCY_CONFLICT')
   await s.approvePage('zhou', one.body['data'].confirm_url)
-  const done = await s.http(c.accessToken, 'create_org', { intent_id: one.body['data'].intent_id }, { 'idempotency-key': 'finish' }), retry = await s.http(c.accessToken, 'create_org', { intent_id: one.body['data'].intent_id }, { 'idempotency-key': 'finish' })
+  const done = await s.http(c.accessToken, 'create_org', { intent_id: one.body['data'].intent_id }, key), retry = await s.http(c.accessToken, 'create_org', { intent_id: one.body['data'].intent_id }, key)
   assert.equal(done.body['data'].created, true); assert.deepEqual(done.body['data'], retry.body['data'])
 })
 
