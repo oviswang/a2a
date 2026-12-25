@@ -1,0 +1,98 @@
+# Runs the types, the dependency check and every test on each push, on two fixed versions of Node, with PostgreSQL 16 and the pinned browser.
+# Nothing is deployed, no secret is used, and the only permission is to read the repository. Actions are pinned by full commit id.
+# The acceptance report is an artifact of the run (acceptance-node-...). It names the commit, the lock file and every version, and is never
+# written into the repository. Its PASS means that programs with made-up people passed; see reports/evidence-levels.csv.
+name: checks
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: { group: 'checks-${{ github.workflow }}-${{ github.ref }}', cancel-in-progress: true }
+env:
+  PGBIN: /usr/lib/postgresql/16/bin
+jobs:
+  types:
+    # A push to a branch of this repository has run already; a pull request only adds the ones from elsewhere.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: '22.24.0' }
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npm run check:deps
+      - run: node scripts/check-deps.ts ../.github/browser/package-lock.json
+      - name: A sample export passes both independent checks
+        run: make verify-export
+      - name: The evidence levels follow from the records
+        run: node scripts/evidence-levels.ts --check
+
+  tests:
+    needs: types
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22.24.0', '24.24.0']
+        part: [1, 2, 3, 4]
+    env:
+      # The browser and its driver come from their own lock file, .github/browser/package-lock.json.
+      NODE_PATH: ${{ github.workspace }}/.github/browser/node_modules
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: '${{ matrix.node }}' }
+      - run: npm ci --ignore-scripts
+      - name: The pinned browser, and a font for its pages
+        run: |
+          npm ci --ignore-scripts --prefix .github/browser
+          node .github/browser/node_modules/playwright/cli.js install --with-deps chromium
+          sudo apt-get install -y -q fonts-noto-core fonts-noto-cjk
+      - name: PostgreSQL 16, and nothing newer that the scripts would prefer
+        run: |
+          [ -x "$PGBIN/initdb" ] || { sudo apt-get update -q; sudo apt-get install -y -q postgresql-16; }
+          newest=$(ls /usr/lib/postgresql | sort -V | tail -1); [ "$newest" = 16 ] || { echo "::error::PostgreSQL $newest is installed, the tests need 16"; exit 1; }
+          echo "$PGBIN" >> "$GITHUB_PATH"
+      - name: Let the export test cut itself off from the network
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Tests, part ${{ matrix.part }} of 4
+        run: node scripts/acceptance.ts --shard ${{ matrix.part }}/4 --jobs 2 --out dist/acceptance
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with: { name: 'part-node-${{ matrix.node }}-${{ matrix.part }}', path: dist/acceptance, if-no-files-found: error, retention-days: 7 }
+
+  report:
+    # Also after a failed test: the report says which case it was.
+    if: ${{ !cancelled() && needs.types.result == 'success' }}
+    needs: [types, tests]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22.24.0', '24.24.0']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: '${{ matrix.node }}' }
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: 'part-node-${{ matrix.node }}-*', path: dist/acceptance, merge-multiple: true }
+      - name: One report of the four parts
+        run: |
+          set -o pipefail
+          node scripts/acceptance.ts --merge dist/acceptance 2>&1 | tee "$RUNNER_TEMP/summary.txt" || failed=1
+          { echo '```'; cat "$RUNNER_TEMP/summary.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "${failed:-0}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with: { name: 'acceptance-node-${{ matrix.node }}', path: dist/acceptance, if-no-files-found: error, retention-days: 90 }
