@@ -2,6 +2,7 @@ import { defineOp, type Ctx, type Op, type Permission } from '#core/types.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { formatRef } from '#core/util.ts'
 import { accessParams, outdated, type Node } from '#domain/access.ts'
+import { openConflictIssues } from '#domain/assets/conflicts.ts'
 import type { JobHandler } from '#domain/worker.ts'
 import { approveVersion, previewApproval, type ApproveInput } from '#domain/capabilities/approve.ts'
 import { applyDefault, previewDefault, quarantine, type DefaultInput } from '#domain/capabilities/defaults.ts'
@@ -38,9 +39,9 @@ const VERSION = {
 const RELATION: Record<Requirement, Record<string, Relation>> = {
   required: { judgment: 'governed_by', resource: 'uses_resource' },
   evidence: { success: 'validated_by', failure: 'contradicted_by', outcome: 'produced_outcome' },
-  optional: {},
+  optional: { resource: 'uses_resource' },
 }
-const FALLBACK: Record<Requirement, Relation> = { required: 'depends_on', evidence: 'derived_from', optional: 'uses_resource' }
+const FALLBACK: Record<Requirement, Relation> = { required: 'depends_on', evidence: 'derived_from', optional: 'derived_from' }
 
 async function saveVersion(ctx: Ctx, i: VersionInput, revision: number) {
   checkText(i.title, 'title'); checkText(i.scope, 'scope')
@@ -95,7 +96,7 @@ const getCapability = defineOp<CapabilityQuery, unknown>({
 interface LinkInput { src: string; dst: string; relation: Relation; requirement: Requirement; scope?: string; basis: string; valid_until?: string }
 const linkAssets = defineOp<LinkInput, unknown>({
   name: 'link_assets', title: '关联两个固定版本', scope: 'org', write: true, allow: KEEPERS, sensitive: true,
-  description: 'Use to record how two fixed versions relate: src depends on, is governed by, uses, is validated or contradicted by, is derived from, produced, or supersedes dst. Returns link_id. "required" means src may not be used without dst. Loops of required parts or of replacements are refused. A link states a relationship and its basis; it does not prove cause or quality.',
+  description: 'Use to record how two fixed versions relate: src depends on, is governed by, uses, is validated or contradicted by, is derived from, produced, or supersedes dst. Returns link_id. "required" means src may not be used without dst. validated_by points at a success, contradicted_by at a failure, a piece of knowledge or an outcome, uses_resource at a resource, produced_outcome at an outcome, governed_by at a judgment, knowledge or decision. Loops of required parts or of replacements are refused, and an older revision cannot supersede a newer one. contradicted_by between two current pieces of knowledge also opens a conflict on both, listed under conflicts: neither is recommended until a maintainer settles it with resolve_conflict. A link states a relationship and its basis; it does not prove cause or quality.',
   input: object({
     src: NODE_REF, dst: NODE_REF, relation: { enum: [...RELATIONS] }, requirement: { enum: ['required', 'optional', 'evidence'] },
     scope: { type: 'string', maxLength: 200, description: 'Where the relationship holds.' }, basis: str(1000, 'Why this relationship is believed.'),
@@ -105,13 +106,17 @@ const linkAssets = defineOp<LinkInput, unknown>({
     checkText(i.basis, 'basis'); if (i.scope) checkText(i.scope, 'scope')
     const src = parseNode(i.src), dst = parseNode(i.dst)
     await lockGraph(ctx)
-    const from = await visibleNode(ctx, src); await visibleNode(ctx, dst)
+    const from = await visibleNode(ctx, src), to = await visibleNode(ctx, dst)
     await requireMaintainer(ctx, src.type === 'asset' ? 'asset' : 'capability', src.type === 'delivery' ? from['capability_id'] : src.id)
     const link_id = await addLink(ctx, { src, dst, relation: i.relation, requirement: i.requirement, scope: i.scope, basis: i.basis, validUntil: i.valid_until })
     // Checked last so that a loop is reported as a loop. The transaction undoes the insert.
     if (i.requirement === 'required' && ['verified', 'retired'].includes(from['status'])) return fail('PRECONDITION', '已验证的版本不能再增加必要资料，请发布新版本。')
     await ctx.audit('link.created', nodeRef(src), { link_id, dst: nodeRef(dst), relation: i.relation })
-    return { link_id, src: nodeRef(src), dst: nodeRef(dst), relation: i.relation, requirement: i.requirement }
+    // A maintainer who sees two facts contradict each other says so here: the same stop as for a contradiction found on acceptance.
+    const facts = i.relation === 'contradicted_by' && src.id !== dst.id && [from, to].every((v) => v['kind'] === 'knowledge' && ['verified', 'candidate'].includes(v['status']))
+    if (facts) await ctx.tx.lock(`knowledge:${ctx.org.id}`)
+    const conflicts = facts ? await openConflictIssues(ctx, formatRef(src.id, src.revision), [formatRef(dst.id, dst.revision)]) : []
+    return { link_id, src: nodeRef(src), dst: nodeRef(dst), relation: i.relation, requirement: i.requirement, ...(facts ? { conflicts } : {}) }
   },
 })
 

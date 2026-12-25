@@ -4,6 +4,7 @@ import type { Row, Tx } from '#core/db.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
 import { newId, parseRef } from '#core/util.ts'
 import { accessParams, assetVersion, isKeeper, maintains, type Node, type NodeType } from '#domain/access.ts'
+import type { Kind } from '#contracts/kinds.ts'
 import type { Job } from '#domain/worker.ts'
 
 export const nodeRef = (n: Node): string => `${n.type}:${n.id}@${n.revision}`
@@ -97,6 +98,11 @@ export const lockGraph = (ctx: Ctx): Promise<void> => ctx.tx.lock(`links:${ctx.o
 /** Taken by everything that moves or stops a recommendation, always after lockGraph. */
 export const lockDefault = (ctx: Ctx, capability: string): Promise<void> => ctx.tx.lock(`default:${ctx.org.id}:${capability}`)
 
+/** What a relation may point at. The others may name any version. Applies to new links only: what is stored stays as it is. */
+const TARGETS: Partial<Record<Relation, Kind[]>> = {
+  validated_by: ['success'], contradicted_by: ['failure', 'knowledge', 'outcome'], uses_resource: ['resource'], produced_outcome: ['outcome'], governed_by: ['judgment', 'knowledge', 'decision'],
+}
+
 /** Caller holds lockGraph and has checked that both ends are visible. */
 export async function addLink(ctx: Ctx, l: NewLink): Promise<string> {
   if (nodeRef(l.src) === nodeRef(l.dst)) fail('INVALID', '一个版本不能关联自己。')
@@ -104,6 +110,9 @@ export async function addLink(ctx: Ctx, l: NewLink): Promise<string> {
   const blocking = l.requirement === 'required' || l.relation === 'depends_on'
   if (blocking && await reaches(ctx.tx, l.dst, l.src, `(l.requirement='required' OR l.relation='depends_on')`)) fail('CONFLICT', '这条依赖会形成循环，未写入。')
   if (l.relation === 'supersedes' && await reaches(ctx.tx, l.dst, l.src, `l.relation='supersedes'`)) fail('CONFLICT', '这条替代关系会形成循环，未写入。')
+  if (l.relation === 'supersedes' && l.src.id === l.dst.id && l.src.revision < l.dst.revision) fail('INVALID', '旧版本不能替代新版本。')
+  const kinds = TARGETS[l.relation], kind = kinds && l.dst.type === 'asset' ? (await ctx.tx.one('SELECT kind FROM assets WHERE org_id=app_org() AND asset_id=$1', [l.dst.id]))?.['kind'] : undefined
+  if (kinds && !kinds.includes(kind)) fail('INVALID', '这种关系不能指向这一类内容，请换一种关系或目标。', { allowed_kinds: kinds })
   const id = newId('link')
   await ctx.tx.run(`INSERT INTO links(org_id,link_id,src_type,src_id,src_rev,dst_type,dst_id,dst_rev,relation,requirement,scope,basis,position,valid_until,created_by)
     VALUES (app_org(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,

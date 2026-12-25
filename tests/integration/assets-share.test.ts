@@ -127,7 +127,7 @@ test('[C11] widening the audience after the preview needs a new preview, and not
 
 const REQUIRED_DETAILS: Record<Kind, string[]> = {
   knowledge: ['source_digest', 'statement'], skill: ['input_schema', 'output_schema', 'template_rev'], workflow: ['ordered_steps', 'required_checks', 'resume_point'], judgment: ['fail_ref', 'pass_ref', 'reasons', 'rubric_rev'],
-  success: ['environment_ref', 'limits', 'result_ref'], failure: ['expected', 'observed', 'severity'], decision: ['assumptions', 'options', 'owner', 'review_trigger'], outcome: ['batch_ref', 'definition_rev', 'method_ref', 'unit', 'window'],
+  success: ['environment_ref', 'limits', 'result_ref'], failure: ['expected', 'observed', 'severity'], decision: ['assumptions', 'evidence_refs', 'options', 'owner', 'rationale', 'review_trigger'], outcome: ['batch_ref', 'definition_rev', 'method_ref', 'unit', 'window'],
   resource: ['allowed_uses', 'custodian', 'rights_ref', 'valid_until'], learning: ['baseline_ref', 'evidence_refs', 'issue_ref', 'proposal_ref', 'rollback_ref'],
 }
 test('[K01] one of each of the ten kinds can be submitted, accepted and read back, with required fields enforced', async () => {

@@ -40,7 +40,7 @@ export const capabilitySchemas: Record<string, OpDoc> = {
     }] } },
   },
   link_assets: {
-    output: obj({ link_id: str, src: nodeRef, dst: nodeRef, relation, requirement }),
+    output: obj({ link_id: str, src: nodeRef, dst: nodeRef, relation, requirement }, { conflicts: describe(arr(obj({ with: ref, issue_ids: arr(str) })), 'Only for contradicted_by between two pieces of knowledge: the open conflict, for resolve_conflict.') }),
     example: { input: { src: 'asset:skill@2', dst: 'asset:judgment@1', relation: 'governed_by', requirement: 'evidence', basis: '按这份标准核对。' }, data: { link_id: 'link_demo', src: 'asset:skill@2', dst: 'asset:judgment@1', relation: 'governed_by', requirement: 'evidence' } },
   },
   list_affected: {
@@ -76,9 +76,9 @@ export const capabilitySchemas: Record<string, OpDoc> = {
   list_due_reviews: {
     output: obj({ items: arr(obj({ ref, title: str, owner: str, due: arr({ anyOf: [
       obj({ code: is('date_reached'), text: str, since: time }), obj({ code: is('new_evidence'), text: str, evidence: arr(obj({ ref, title: str, basis: str, linked_at: time })) })] }),
-    decision: obj({ choice: str, alternative: str, revisit: str, options: nullable(arr(str)), assumptions: nullable(arr(str)), when: nullable(str) }), earlier: arr(obj({ ref, choice: str, alternative: str })) })), next_step: str }),
+    decision: obj({ choice: str, alternative: str, revisit: str, options: nullable(arr(str)), rationale: describe(nullable(str), 'Why it was chosen. null here and below: not written down.'), rejected: nullable(arr(obj({ option: str, why: str }))), evidence_refs: nullable(arr(str)), assumptions: nullable(arr(str)), when: nullable(str) }), earlier: arr(obj({ ref, choice: str, alternative: str })) })), next_step: str }),
     example: { input: {}, data: { items: [{ ref: 'decision@2', title: '字幕检查方式', owner: '林', due: [{ code: 'date_reached', text: '已到复审日期。', since: '2026-12-20T00:00:00.000Z' }],
-      decision: { choice: '先检查时间，再检查文字', alternative: '两项一起检查', revisit: '2026-12-20', options: ['先检查时间', '一起检查'], assumptions: ['字幕按时间排序'], when: null }, earlier: [{ ref: 'decision@1', choice: '两项一起检查', alternative: '人工抽查' }] }],
+      decision: { choice: '先检查时间，再检查文字', alternative: '两项一起检查', revisit: '2026-12-20', options: ['先检查时间', '一起检查'], rationale: '时间错误会让文字检查白做', rejected: [{ option: '一起检查', why: '两类问题混在一起，容易漏掉' }], evidence_refs: ['failure@1'], assumptions: ['字幕按时间排序'], when: null }, earlier: [{ ref: 'decision@1', choice: '两项一起检查', alternative: '人工抽查' }] }],
     next_step: '需要改动时，用 propose_change 另存新版本。旧决定和备选方案会保留。' } },
   },
 }

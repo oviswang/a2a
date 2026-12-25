@@ -339,6 +339,24 @@ test('keeping something local makes no request and is found again only in that s
   assert.equal((await s.call('companion_forget', { what: 'draft', id: kept.draft_id })).status, 'deleted')
   assert.equal(service.requests.length, before)
 })
+test('a SKILL.md becomes a preview of one skill: what was left out and what is missing are listed, and nothing is sent', async (t) => {
+  const { s, service } = await signedIn(t, CLAUDE, { answers: yes(1) })
+  await s.call('select_org', { org_id: 'studio' })
+  const md = '---\nname: subtitle-check\ndescription: 找出时间重叠的字幕\nallowed-tools: Bash(git:*)\n---\n按开始时间排序，再比较相邻两条。\n```bash\necho x\n```\n', before = service.requests.length
+  const first = await s.call('companion_preview', { skill_md: md })
+  assert.deepEqual([first.status, first.tool, first.content], ['local_preview', 'prepare_share', { title: 'subtitle-check', payload: { steps: '按开始时间排序，再比较相邻两条。' }, details: { goal: '找出时间重叠的字幕' }, kind: 'skill' }])
+  assert.deepEqual(first.dropped.map((d) => d.name), ['allowed-tools', '第 7 行的 bash 代码块'])
+  assert.ok(first.still_needed.includes('payload.inputs') && first.still_needed.includes('payload.outputs') && first.still_needed.includes('details.input_schema'))
+  const more = { title: '字幕重叠检查', payload: { inputs: '字幕文件', outputs: '问题列表' }, details: { template_rev: '1', input_schema: { type: 'string' }, output_schema: { type: 'array' } }, applicability: { task_kinds: ['subtitle_check'], languages: ['zh'], markets: ['CN'] }, audience: 'org', license_id: 'l', source_ref: 'spec@1' }
+  const whole = await s.call('companion_preview', { skill_md: md, arguments: more })
+  assert.deepEqual([whole.still_needed, whole.content.title, whole.content.payload], [[], '字幕重叠检查', { steps: '按开始时间排序，再比较相邻两条。', inputs: '字幕文件', outputs: '问题列表' }])
+  assert.equal((await s.call('companion_keep_local', { preview_id: whole.preview_id })).status, 'kept_local')
+  assert.equal((await s.call('companion_preview', { skill_md: '# 只有正文' })).code, 'INVALID')
+  assert.equal((await s.call('companion_preview', { skill_md: md, arguments: { kind: 'knowledge' } })).code, 'INVALID')
+  const blocked = await s.call('companion_preview', { skill_md: md.replace('按开始', '见 /home/lin/BAIT 按开始') })
+  assert.deepEqual([blocked.status, blocked.content, blocked.dropped], ['blocked', undefined, undefined], 'the ordinary checks still apply')
+  assert.equal(service.requests.length, before, 'nothing left the machine')
+})
 test('pausing stops sending and reminders at once; resuming needs the person', async (t) => {
   const { s, service, send, attempt } = await reminding(t, 'claude_code', CLAUDE)
   await s.call('companion_pause')

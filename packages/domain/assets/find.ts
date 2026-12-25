@@ -153,10 +153,13 @@ const getVersion = defineOp<{ ref: string }, unknown>({
     const conflicts = await openConflicts(ctx, v['asset_id'], v['revision']), full: Row = { ...v, reviewed, license_until: l['valid_until'] }
     await weigh(ctx, [full])
     const usable = v.access.usable && !(await lacking(ctx, [idOf(v)])).size
+    // A decision also says who approved it and when: directly, or together with a recommendation. null: nobody has, or it is not on record.
+    const approval = v['kind'] !== 'decision' ? undefined : (await ctx.tx.one(`SELECT m.alias AS by, x.at FROM (SELECT actor, at FROM audit_log WHERE org_id=app_org() AND action='version.approved' AND object_ref=$1
+        UNION ALL SELECT actor, at FROM default_events WHERE org_id=app_org() AND evidence->'approved' ? $1) x LEFT JOIN memberships m ON m.org_id=app_org() AND m.user_id=x.actor ORDER BY x.at LIMIT 1`, [ref])) ?? null
     await ctx.audit('asset.read', ref)
     return {
       ref, kind: v['kind'], title: v['title'], author: v['author_alias'], ...bodyOf(v), applicability: v['applicability'], digest: v['digest'], status: v['status'], scope: v['scope'],
-      evidence_level: evidenceLevel(full), verified_at: v['verified_at'], revalidate_at: v['revalidate_at'], valid_until: validUntil(full),
+      evidence_level: evidenceLevel(full), verified_at: v['verified_at'], ...(approval === undefined ? {} : { approval }), revalidate_at: v['revalidate_at'], valid_until: validUntil(full),
       license: { license_id: l['license_id'], label: l['label'], purposes: l['purposes'], can_modify: l['can_modify'], can_download: v.access.can_download, valid_until: l['valid_until'] },
       usable, ...(isKeeper(ctx) && !usable ? { reason: v.access.reason ?? LACKING } : {}), ...(usable ? {} : { notice: '这个版本目前不建议使用，请先联系维护人。' }),
       newer_version: await newerThan(ctx, v), ...(conflicts.length ? { conflicts } : {}),
@@ -261,7 +264,7 @@ async function inProgress(ctx: Ctx, ref: string): Promise<Obj & { blocked: boole
 interface CheckWorkflow { ref: string; next_step: string; confirmed?: string[] }
 const checkWorkflow = defineOp<CheckWorkflow, unknown>({
   name: 'check_workflow', title: '检查流程能否进入下一步', scope: 'org', write: false,
-  description: 'Use before moving to the next step of a workflow asset. Give the id of the next step, and the ids of steps whose check a person has really confirmed. Returns whether every earlier check is covered, what is still open, who must confirm it, and where to resume. It does not do the step, does not verify the confirmations, and does not record a delivery.',
+  description: 'Use before moving to the next step of a workflow asset. Give the id of the next step, and the ids of steps whose check a person has really confirmed. Returns whether every earlier check is covered, what is still open, who must confirm it, where to resume, the exceptions written into the workflow, and under later the steps whose content must not be shown until an earlier check is confirmed. It does not do the step, does not verify the confirmations, and does not record a delivery.',
   input: input({ ref: REF, next_step: text(200), confirmed: array(text(200), 50) }, ['ref', 'next_step']),
   handler: async (ctx, i) => {
     const v = await readable(ctx, i.ref)
@@ -273,7 +276,8 @@ const checkWorkflow = defineOp<CheckWorkflow, unknown>({
     const steps: Obj[] = d['ordered_steps'], at = steps.findIndex((s) => s['id'] === i.next_step)
     if (at < 0) return fail('INVALID', '流程里没有这个步骤。')
     const pending = steps.slice(0, at + 1).filter((s) => d['required_checks'].includes(s['id']) && !done.has(s['id'])).map((s) => ({ check: s['id'], confirm: s['confirm'], by: s['by'] }))
-    return { can_continue: pending.length === 0, pending, ...(pending.length ? { recovery, resume_point: d['resume_point'], notice: '请先完成待确认项，再继续交付。' } : {}) }
+    const later = steps.filter((s) => s['reveal_after'] && !done.has(s['reveal_after'])).map((s) => ({ step: s['id'], after: s['reveal_after'], notice: '稍后可见' }))
+    return { can_continue: pending.length === 0, pending, ...(d['exceptions'] ? { exceptions: d['exceptions'] } : {}), ...(later.length ? { later } : {}), ...(pending.length ? { recovery, resume_point: d['resume_point'], notice: '请先完成待确认项，再继续交付。' } : {}) }
   },
 })
 

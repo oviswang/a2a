@@ -13,8 +13,8 @@ export { world } from '../harness.ts'
 export async function arrangeRecords(w: World) {
   await w.sql(`INSERT INTO environments(org_id,env_id,provider,model,client,confidence,fingerprint,reported_by) VALUES ('studio','env-1','p','m','codex','reported','f1','user_zhou')`)
   await w.sql(`INSERT INTO batches(org_id,source,batch_id,method_type,method_id,method_rev,currency,definition,market,cohort,window_from,window_to,window_days,digest,created_by)
-    VALUES ('studio','ledger','demo-b','asset','skill',1,'CNY','cost v1','demo','c1','2026-12-01T00:00:00Z','2026-12-08T00:00:00Z',7,'d','user_mei')`)
-  await w.sql(`INSERT INTO reviews(org_id,review_id,target_type,target_id,target_rev,sample_digest,rubric_ref,reviewer_id,reviewer_kind,independent,verdict,reasons) VALUES ('studio','rev-1','asset','skill',1,'s','judgment@1','user_zhou','human',true,'pass','五条都对')`)
+    VALUES ('studio','ledger','demo-b','asset','skill',1,'CNY','cost-v1','demo','c1','2026-12-01T00:00:00Z','2026-12-08T00:00:00Z',7,'d','user_mei')`)
+  await w.sql(`INSERT INTO reviews(org_id,review_id,env_id,target_type,target_id,target_rev,sample_digest,rubric_ref,reviewer_id,reviewer_kind,independent,verdict,reasons) VALUES ('studio','rev-1','env-1','asset','skill',1,'s','judgment@1','user_zhou','human',true,'pass','五条都对')`)
 }
 
 export const complete: Record<Kind, { payload: Obj; details: Obj }> = {
@@ -24,11 +24,11 @@ export const complete: Record<Kind, { payload: Obj; details: Obj }> = {
     details: { ordered_steps: [{ id: 'master', action: '核对母版' }, { id: 'deliver', action: '导出并交付', confirm: '成片帧率与母版一致', by: '剪辑师' }], required_checks: ['deliver'], resume_point: 'master' } },
   judgment: { payload: { rubric: '关键字幕不得提前泄露情节', pass_example: '转场后出现名字', fail_example: '转场前出现名字' }, details: { rubric_rev: 'v2', reasons: ['观众会提前知道答案'], pass_ref: 'success@1', fail_ref: 'failure@1' } },
   success: { payload: { context: '同语言样片', method_ref: 'skill@1', evidence: '验收单 demo-02' }, details: { environment_ref: 'env-1', result_ref: 'rev-1', limits: ['只在中文样片上验证过'] } },
-  failure: { payload: { repro: '[0,1000) 与 [1000,1800)', expected: '不重叠', observed: '误报重叠' }, details: { reproducer_ref: 'sample-7', expected: '不重叠', observed: '误报重叠', severity: 'normal' } },
-  decision: { payload: { choice: '保留人工终审', alternative: '全自动交付', revisit: '用例补齐后' }, details: { options: ['保留人工终审', '全自动交付'], assumptions: ['审美用例还不完整'], owner: 'mei', review_trigger: { at: '2027-03-01T00:00:00+08:00' } } },
-  outcome: { payload: { batch: 'demo-b', metric: 'cost_per_accepted', source: 'ledger' }, details: { batch_ref: 'ledger/demo-b', definition_rev: 'v1', method_ref: 'skill@1', window: { from: '2026-12-01T00:00:00Z', to: '2026-12-08T00:00:00Z' }, unit: 'CNY 分/条' } },
+  failure: { payload: { repro: '[0,1000) 与 [1000,1800)', expected: '不重叠', observed: '误报重叠' }, details: { reproducer_ref: 'skill@1', expected: '不重叠', observed: '误报重叠', severity: 'normal' } },
+  decision: { payload: { choice: '保留人工终审', alternative: '全自动交付', revisit: '用例补齐后' }, details: { options: ['保留人工终审', '全自动交付'], rationale: '审美判断还不能交给程序', evidence_refs: ['skill@1'], rejected: [{ option: '全自动交付', why: '漏掉的问题无人发现' }], assumptions: ['审美用例还不完整'], owner: 'mei', review_trigger: { at: '2027-03-01T00:00:00+08:00' } } },
+  outcome: { payload: { batch: 'demo-b', metric: 'cost_per_accepted', source: 'ledger' }, details: { batch_ref: 'ledger/demo-b', definition_rev: 'cost-v1', method_ref: 'skill@1', window: { from: '2026-12-01T00:00:00Z', to: '2026-12-08T00:00:00Z' }, unit: 'CNY 分/条' } },
   resource: { payload: { resource_ref: 'voice-demo-1', allowed_use: '仅供内部复核', expires_at: '2027-04-30T00:00:00+08:00' }, details: { rights_ref: LICENSE, allowed_uses: ['internal_review'], custodian: 'mei', valid_until: '2027-04-01T00:00:00+08:00' } },
-  learning: { payload: { problem_ref: 'failure@1', verification: '等待独立盲测', rollback_ref: 'skill@1' }, details: { issue_ref: 'failure@1', baseline_ref: 'skill@1', proposal_ref: 'proposal-1', evidence_refs: [], rollback_ref: 'skill@1' } },
+  learning: { payload: { problem_ref: 'failure@1', verification: '等待独立盲测', rollback_ref: 'skill@1' }, details: { issue_ref: 'failure@1', baseline_ref: 'skill@1', proposal_ref: 'subtitle-check@1', evidence_refs: [], rollback_ref: 'skill@1' } },
 }
 export const share = (kind: Kind, more: Obj = {}): Obj => ({ kind, title: `示例 ${kind}`, ...structuredClone(complete[kind]), applicability, audience: 'org', license_id: LICENSE, export_allowed: true, origin: { org_id: 'studio' }, ...more })
 

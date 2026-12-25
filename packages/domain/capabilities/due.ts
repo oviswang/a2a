@@ -28,7 +28,7 @@ export async function dueReviews(ctx: Ctx) {
       ref: formatRef(id, v['revision']), title: v['title'], owner: v['details']?.owner ?? v['author_alias'],
       due: [...(passed.length ? [{ code: 'date_reached', text: '已到复审日期。', since: new Date(Math.min(...passed.map(Number))) }] : []),
         ...(evidence.length ? [{ code: 'new_evidence', text: '有新证据与原决定不符。', evidence: evidence.map((e) => ({ ref: formatRef(e['asset_id'], e['revision']), title: e['title'], basis: e['basis'], linked_at: e['created_at'] })) }] : [])],
-      decision: { choice: v['payload'].choice, alternative: v['payload'].alternative, revisit: v['payload'].revisit, options: v['details']?.options ?? null, assumptions: v['details']?.assumptions ?? null, when: v['details']?.review_trigger?.when ?? null },
+      decision: { choice: v['payload'].choice, alternative: v['payload'].alternative, revisit: v['payload'].revisit, options: v['details']?.options ?? null, rationale: v['details']?.rationale ?? null, rejected: v['details']?.rejected ?? null, evidence_refs: v['details']?.evidence_refs ?? null, assumptions: v['details']?.assumptions ?? null, when: v['details']?.review_trigger?.when ?? null },
       earlier: versions.slice(1).map((e) => ({ ref: formatRef(id, e['revision']), choice: e['payload'].choice, alternative: e['payload'].alternative })),
     })
   }

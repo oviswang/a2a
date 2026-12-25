@@ -2,9 +2,10 @@
 import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
-import { formatRef, newId } from '#core/util.ts'
-import type { Kind } from '#contracts/kinds.ts'
-import { isKeeper, maintains } from '../access.ts'
+import { formatRef, newId, parseRef } from '#core/util.ts'
+import { restsOn, type Kind } from '#contracts/kinds.ts'
+import { isKeeper, maintains, type Node } from '../access.ts'
+import { addLink, ifVisible, lockGraph, visibleNode } from '../capabilities/graph.ts'
 import { refuseUnsafe } from './checks.ts'
 import { activeLicense, bodyOf, holdMembers, input, latestVisible, readCursor, refOf, text, writeCursor, type Obj } from './common.ts'
 import { contradicting, openConflictIssues } from './conflicts.ts'
@@ -124,6 +125,7 @@ async function accept(ctx: Ctx, s: Row): Promise<{ revision: number; conflicts: 
   if (problems.length) return fail('NOT_READY', '内容还不完整，不能接纳。请退回并说明需要补充什么。', { problems })
   const license = await activeLicense(ctx, s['license_id'])
   if (s['export_allowed'] && !license['can_export']) return fail('PRECONDITION', '许可已不允许导出，请退回重新确认。')
+  await lockGraph(ctx)                                       // before the other locks, as in link_assets
   await ctx.tx.lock(`asset:${ctx.org.id}:${id}`)
   if (kind === 'knowledge') await ctx.tx.lock(`knowledge:${ctx.org.id}`)      // two contradicting facts must not miss each other
   const last = (await ctx.tx.one(`SELECT max(revision) AS revision, max(revision) FILTER (WHERE status IN ('verified','retired')) AS approved FROM asset_versions WHERE org_id=$1 AND asset_id=$2`, [ctx.org.id, id]))!
@@ -138,6 +140,17 @@ async function accept(ctx: Ctx, s: Row): Promise<{ revision: number; conflicts: 
     [ctx.org.id, id, revision, kind, c.title, s['submitter_id'], s['submitter'], s['audience'], license['label'], s['license_id'], s['export_allowed'], JSON.stringify(c.payload), versionDigest(kind, c), JSON.stringify(c.applicability),
       unverified ? 'unverified' : 'recorded', s['submission_id'], s['base_revision'] || null, ctx.now, kind === 'decision' ? c.details['review_trigger']?.at ?? null : null])
   await ctx.tx.run('INSERT INTO asset_details(org_id,asset_id,revision,details) VALUES ($1,$2,$3,$4)', [ctx.org.id, id, revision, JSON.stringify(c.details)])
+  // What this content names as its basis becomes a link, so that a new version of that basis marks this one for another look.
+  for (const ref of new Set([...(parseRef(s['source_ref'] ?? '') ? [s['source_ref'] as string] : []), ...restsOn(kind, c.payload, c.details)])) {
+    const named = parseRef(ref)!, src: Node = { type: 'asset', id, revision }
+    if (named.id === id) continue
+    for (const type of ['asset', 'capability'] as const) {
+      const dst: Node = { type, ...named }
+      if (!await ifVisible(visibleNode(ctx, dst))) continue
+      await addLink(ctx, { src, dst, relation: 'derived_from', requirement: 'evidence', basis: '内容里写明的依据' })
+      break
+    }
+  }
   for (const [user, { read, review }] of access?.people ?? []) for (const [actions, until] of review === undefined ? [[['read'], read]] : +read! === +review! ? [[['read', 'review'], read]] : [[['read'], read], [['review'], review]])
     await ctx.tx.run(`INSERT INTO grants(org_id,grant_id,asset_id,revision,user_id,actions,purpose,valid_until,created_by,created_at) VALUES ($1,$2,$3,$4,$5,$6,'submission',$7,$8,$9)`, [ctx.org.id, newId('grant'), id, revision, user, actions, until, ctx.user.id, ctx.now])
   const skipped = access?.skipped ?? []
