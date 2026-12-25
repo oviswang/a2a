@@ -1,6 +1,6 @@
 /** Fixed-version links: references, visibility of endpoints, cycle checks and impact. */
 import type { Ctx } from '#core/types.ts'
-import type { Row, Tx } from '#core/db.ts'
+import type { Reads, Row, Tx } from '#core/db.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
 import { newId, parseRef } from '#core/util.ts'
 import { accessParams, assetVersion, isKeeper, maintains, type Node, type NodeType } from '#domain/access.ts'
@@ -20,7 +20,7 @@ export const nodeParams = (nodes: Node[]) => [nodes.map((n) => n.type), nodes.ma
 const toNode = (r: Row): Node => ({ type: r['t'], id: r['i'], revision: r['r'] })
 
 /** Everything reachable over required links, the start included. UNION visits each node once, so it always ends. */
-export async function requiredNodes(tx: Tx, start: Node[]): Promise<Node[]> {
+export async function requiredNodes(tx: Reads, start: Node[]): Promise<Node[]> {
   return (await tx.rows(`WITH RECURSIVE walk(t,i,r) AS (SELECT * FROM ${NODES}
       UNION SELECT l.dst_type,l.dst_id,l.dst_rev FROM walk w JOIN links l ON l.org_id=app_org() AND l.src_type=w.t AND l.src_id=w.i AND l.src_rev=w.r AND l.requirement='required')
     SELECT * FROM walk`, nodeParams(start))).map(toNode)
@@ -52,21 +52,32 @@ export async function mayReview(ctx: Ctx, nodes: Node[]): Promise<boolean> {
   return r!['readable'] === assets.length && (isKeeper(ctx) || r!['granted'])
 }
 
-/** Whether this person has given, or settled, an opinion on exactly this version. A review that ran nothing judged nothing. */
-const judged = async (ctx: Ctx, target: Node): Promise<boolean> => !!await ctx.tx.one(`SELECT 1 FROM reviews WHERE org_id=app_org() AND target_type=$1 AND target_id=$2 AND target_rev=$3 AND reviewer_id=$4 AND reviewer_kind='human' AND verdict<>'not_run'
-    UNION ALL SELECT 1 FROM adjudications WHERE org_id=app_org() AND target_type=$1 AND target_id=$2 AND target_rev=$3 AND adjudicator_id=$4 LIMIT 1`, [target.type, target.id, target.revision, ctx.user.id])
-/** Someone who may still give or settle an opinion on an unapproved version, and has not. They should judge the work before learning whose it is, or what others think of it. */
-export async function yetToJudge(ctx: Ctx, target: Node, nodes: Node[]): Promise<boolean> {
-  return !await judged(ctx, target) && !(await authorsOf(ctx.tx, nodes)).has(ctx.user.id) && await mayReview(ctx, nodes)
+/** Whether this person has given an opinion on exactly this version, or settled those of others. A review that ran nothing judged nothing. */
+const judged = async (ctx: Ctx, target: Node): Promise<'ruling' | 'review' | undefined> => (await ctx.tx.one(`SELECT 'ruling' AS did FROM adjudications WHERE org_id=app_org() AND target_type=$1 AND target_id=$2 AND target_rev=$3 AND adjudicator_id=$4
+    UNION ALL SELECT 'review' FROM reviews WHERE org_id=app_org() AND target_type=$1 AND target_id=$2 AND target_rev=$3 AND reviewer_id=$4 AND reviewer_kind='human' AND verdict<>'not_run' ORDER BY 1 DESC LIMIT 1`, [target.type, target.id, target.revision, ctx.user.id]))?.['did']
+/**
+ * Someone who may still give or settle an opinion on an unapproved version, and has not. They should judge the work before learning whose it is, or what others think of it.
+ * null: nothing is left to judge. An empty list: they gave no opinion yet, and are told nothing of others. Otherwise the cases that somebody marked as having to pass and
+ * that they have not run, so that an opinion on something else does not open the one that needs a second person who has not read the first. Who marked them, and with what result, is not said.
+ */
+export async function yetToJudge(ctx: Ctx, target: Node, nodes: Node[], envId: string | null = null): Promise<string[] | null> {
+  if ((await authorsOf(ctx.tx, nodes)).has(ctx.user.id) || !await mayReview(ctx, nodes)) return null
+  const did = await judged(ctx, target)
+  if (!did) return []
+  const open = did === 'review' ? await ctx.tx.rows('SELECT * FROM open_cases($1,$2,$3,$4,$5)', [ctx.user.id, target.type, target.id, target.revision, envId]) : []
+  return open.length ? open.map((c) => `${c['sample']} / ${c['id']}`) : null
 }
 
-/** Of these versions, as nodeRef, the unapproved ones that this person has yet to judge. A delivery form has no approval of its own: it counts as approved while it is part of a recommendation. */
-export async function unjudged(ctx: Ctx, nodes: Node[]): Promise<Set<string>> {
-  const out = new Set<string>()
+/** As nodeRef, with what yetToJudge says of each. */
+export type Unjudged = ReadonlyMap<string, readonly string[]>
+/** Of these versions the unapproved ones that this person has yet to judge, in any environment or in the one given. A delivery form has no approval of its own: it counts as approved while it is part of a recommendation. */
+export async function unjudged(ctx: Ctx, nodes: Node[], envId: string | null = null): Promise<Unjudged> {
+  const out = new Map<string, string[]>()
   for (const n of nodes) {
     const open = n.type === 'delivery' ? !await ctx.tx.one('SELECT 1 FROM defaults WHERE org_id=app_org() AND delivery_variant_id=$1 AND delivery_revision=$2 LIMIT 1', [n.id, n.revision])
       : !!await ctx.tx.one(`SELECT 1 FROM ${n.type}_versions WHERE org_id=app_org() AND ${n.type}_id=$1 AND revision=$2 AND status='candidate'`, [n.id, n.revision])
-    if (open && await yetToJudge(ctx, n, await requiredNodes(ctx.tx, n.type === 'delivery' ? [n, await capabilityOf(ctx, n)] : [n]))) out.add(nodeRef(n))
+    const left = open && await yetToJudge(ctx, n, await requiredNodes(ctx.tx, n.type === 'delivery' ? [n, await capabilityOf(ctx, n)] : [n]), envId)
+    if (left) out.set(nodeRef(n), left)
   }
   return out
 }

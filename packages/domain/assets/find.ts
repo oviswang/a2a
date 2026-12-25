@@ -9,7 +9,7 @@ import { mayActAlone, sameTask } from '../lookup.ts'
 import { opinionsFor } from '../capabilities/reviews.ts'
 import { NEWER_STOPPED, caution, doubtful, setAside } from './caution.ts'
 import { refReadable } from './checks.ts'
-import { capabilityState, contested, PROVES, type Status } from '../capabilities/state.ts'
+import { capabilityState, contested, UNLEAKED, type Status } from '../capabilities/state.ts'
 import { gatesOf, workflowUse } from '../business/checkpoints.ts'
 import { skillMd } from './skill-md.ts'
 import { LATER, REF, array, bodyFor, bodyOf, catalogueOnly, holdsBack, contractOf, fixedRef, input, openConflicts, readCursor, readable, refOf, text, writeCursor, type Obj } from './common.ts'
@@ -35,11 +35,11 @@ export function estimateTokens(s: string): number {
 
 /** What a word is looked for in. Of a body that stays closed, only what is shown of it: a match must not tell what the rest says. The same for steps of a workflow that this reader gets to see later. */
 const SEARCH_TEXT = `folded(CASE WHEN a.can_read THEN v.title||' '||v.payload::text||' '||coalesce(CASE WHEN v.kind='workflow' AND NOT a.can_review AND v.author_id<>$1 AND d.details @? '$.ordered_steps[*].reveal_after' THEN d.details-'ordered_steps' ELSE d.details END::text,'') ELSE concat_ws(' ',v.title,v.payload->>'inputs',v.payload->>'outputs',d.details->>'input_schema',d.details->>'output_schema') END)`
-const HUMAN_REVIEW = `reviews r WHERE r.org_id=v.org_id AND r.target_type='asset' AND r.target_id=v.asset_id AND r.target_rev=v.revision AND r.independent AND r.reviewer_kind='human' AND r.verdict='pass' AND ${PROVES}`
+const HUMAN_REVIEW = `reviews r WHERE r.org_id=v.org_id AND r.target_type='asset' AND r.target_id=v.asset_id AND r.target_rev=v.revision AND r.independent AND r.reviewer_kind='human' AND r.verdict='pass' AND ${UNLEAKED}`
 /** The approved capability versions this one is a part of and was independently reviewed with, each with the environment of that review, best first. Their review is not a review of the part alone, so they are named. */
 const REVIEWED_IN = (env: string): string => `(SELECT jsonb_agg(jsonb_build_array(x.ref,x.env_id) ORDER BY coalesce(x.env_id=${env},false) DESC, x.at DESC, x.ref) FROM (SELECT c.capability_id||'@'||c.revision AS ref, r.env_id, max(r.created_at) AS at
   FROM links k JOIN capability_versions c ON c.org_id=k.org_id AND c.capability_id=k.src_id AND c.revision=k.src_rev AND c.status='verified'
-  JOIN reviews r ON r.org_id=k.org_id AND r.independent AND r.reviewer_kind='human' AND r.verdict='pass' AND ${PROVES} AND ((r.target_type='capability' AND r.target_id=c.capability_id AND r.target_rev=c.revision)
+  JOIN reviews r ON r.org_id=k.org_id AND r.independent AND r.reviewer_kind='human' AND r.verdict='pass' AND ${UNLEAKED} AND ((r.target_type='capability' AND r.target_id=c.capability_id AND r.target_rev=c.revision)
     OR (r.target_type='delivery' AND EXISTS (SELECT 1 FROM delivery_versions f WHERE f.org_id=r.org_id AND f.delivery_variant_id=r.target_id AND f.revision=r.target_rev AND f.capability_id=c.capability_id AND f.capability_revision=c.revision)))
   WHERE k.org_id=v.org_id AND k.src_type='capability' AND k.dst_type='asset' AND k.dst_id=v.asset_id AND k.dst_rev=v.revision AND k.requirement='required' GROUP BY 1,2) x)`
 const COLUMNS = `v.org_id, v.asset_id, v.revision, v.kind, v.title, v.author_alias, v.payload, d.details, v.digest, v.applicability, v.provenance, v.status, v.verified_at, v.revalidate_at,

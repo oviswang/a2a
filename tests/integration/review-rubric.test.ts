@@ -104,6 +104,13 @@ for (const [what, withdraw] of [
   ['left without its license', ({ mei }) => mei.call('manage_license', { action: 'revoke', license_id: 'rule-only' })],
   ['vetoed', ({ bo, by }) => review(bo, { target: `asset:${by}`, env_id: undefined, rubric_ref: by, verdict: 'fail', hard_failure: true, cases: [{ id: 'c1', result: 'fail' }], reasons: '标准本身会放过提前泄露。' })],
   ['found critically wrong', ({ mei, by }) => mei.call('record_learning_event', { source: 'ci', event_id: 'e-1', target: `asset:${by}`, issue_type: 'wrong_rule', severity: 'critical', attempt_alias: 'a-1' })],
+  ['no longer licensed for internal review', ({ mei }) => mei.call('manage_license', { action: 'update', license_id: 'rule-only', expected_epoch: 1, purposes: ['internal_production'] })],
+  ['closed for reading', ({ mei }) => mei.call('manage_license', { action: 'update', license_id: 'rule-only', expected_epoch: 1, can_read: false })],
+  ['left without something it requires', async ({ w, mei, ana, lin, by }) => {
+    const basis = await add(lin, mei, share('knowledge', { title: '标准的依据' })); await review(ana, { target: `asset:${basis}`, env_id: undefined }); await mei.confirmed('approve_version', { ref: basis, reason: '通过' })
+    await w.sql(`INSERT INTO links(org_id,link_id,src_type,src_id,src_rev,dst_type,dst_id,dst_rev,relation,requirement,basis,created_by) VALUES ('studio','l-basis','asset',$1,1,'asset',$2,1,'depends_on','required','依据它判断','user_mei')`, [idOf(by), idOf(basis)])
+    await mei.call('suspend_version', { ref: basis, reason: 'wrong_content' })
+  }],
 ] as [string, (s: Awaited<ReturnType<typeof resting>>) => Promise<unknown>][]) {
   test(`once the judgment is ${what}, nothing that rests on it is recommended until it is reviewed by another, and every place says the same`, async () => {
     const s = await resting(), { w, mei, bo, zhou, part } = s
@@ -170,4 +177,92 @@ test('a pass by a judgment that was withdrawn can neither keep a dispute open no
   // A new pass by a standing judgment makes it a dispute again, and then it can be settled.
   await review(eva); await kim.confirmed('adjudicate', ruling); await ana.confirmed('set_default', change())
   assert.equal((await zhou.call('get_capability', { capability_id: CAP, env_id: 'env-a' })).items[0].recommendation.status, 'recommended')
+})
+
+/** Three more people, for what takes more than one opinion. */
+async function crowd() {
+  const s = await studio(), more: Record<string, Session> = {}
+  for (const u of ['kim', 'eva', 'gil']) { await s.w.join(u, 'studio', ['member', 'maintainer']); more[u] = await s.w.session(u, 'codex', 'studio') }
+  const status = async () => (await s.zhou.call('get_capability', { capability_id: CAP, env_id: 'env-a' })).items[0]?.recommendation.status
+  return { ...s, kim: more['kim']!, eva: more['eva']!, gil: more['gil']!, status }
+}
+const KEY = [{ id: 'c1', result: 'pass', must_pass: true }], part = (ref: string, over = {}) => ({ target: `asset:${ref}`, env_id: undefined, ...over })
+
+test('a case that must pass is passed by two people who both ran it on the same sample, for a part, a capability and a form', async () => {
+  const s = await crowd(), { w, mei, ana, bo, kim, lin, gil } = s
+  await w.sql(`INSERT INTO delivery_versions(org_id,delivery_variant_id,revision,capability_id,capability_revision,form,template,est_tokens,digest,created_by) VALUES ('studio','form',1,$1,2,'full','先校验起止，再判断重叠','100',repeat('a',64),'user_zhou')`, [CAP])
+  const ref = await add(lin, mei, share('skill', { title: '关键方法' })), approve = () => mei.call('approve_version', { ref, reason: '通过' }), promote = () => gil.call('set_default', change({ delivery: 'form@1' }))
+  await mei.call('assign_maintainer', { type: 'capability', id: CAP, user_id: 'user_gil' })
+  for (const [on, ask, keeper] of [[part(ref), approve, mei], [{}, () => gil.call('set_default', change()), gil], [{ target: 'delivery:form@1' }, promote, gil]] as const) {
+    // Who keeps it has given their own opinion on the case, so they are told what is missing. They are one of the two.
+    await review(keeper, { ...on, cases: KEY }); const refused = async (why: string, code = 'needs_second_reviewer') => assert.deepEqual(codes(await rejects(ask(), 'NOT_READY')), [code], why)
+    await refused('one alone')
+    await review(ana, { ...on, sample_digest: 'unrelated', cases: [{ id: 'zzz', result: 'pass' }], reasons: '看了标题。' }); await refused('the second judged something else')
+    await review(bo, { ...on, cases: [{ id: 'c1', result: 'not_run' }, { id: 'c2', result: 'pass' }], reasons: '这个用例没有运行。' }); await refused('the second says that they did not run it')
+    await review(ana, { ...on, sample_digest: 'unrelated', cases: KEY }); await refused('the same case on another sample is another one, which its keeper has yet to run', 'case_open')
+    await review(bo, { ...on, sample_digest: 'unrelated', cases: KEY }); await refused('two have passed that, and still only one the first', 'case_open')
+    await review(kim, { ...on, cases: [{ id: 'c1', result: 'pass' }] }); assert.equal((await ask()).status, 'confirmation_required')
+  }
+})
+
+test('what took two reviewers is not restored by one, whether both reviews fell away or only one', async () => {
+  for (const both of [true, false]) {
+    const s = await crowd(), { mei, ana, bo, kim, status } = s, by = await rule(s)
+    await review(ana, { rubric_ref: by, cases: KEY }); await review(bo, { cases: KEY, ...(both ? { rubric_ref: by } : {}) }); await mei.confirmed('set_default', change()); assert.equal(await status(), 'recommended')
+    await mei.call('suspend_version', { ref: by, reason: 'wrong_content' })
+    const stopped = async () => assert.deepEqual([await status(), (await due(mei, `${CAP}@2`))?.due[0].code, (await unsupportedApprovals(s.w.url))![1]!.found], ['unverified', 'review_void', { [`capability:${CAP}@2`]: ['withdrawn'] }])
+    await stopped()
+    if (both) { await review(ana, { sample_digest: 'sample-two', cases: KEY }); await stopped(); await review(ana, { sample_digest: 'sample-two', cases: KEY }); await stopped(); await review(bo, { sample_digest: 'sample-three', cases: [{ id: 'easy', result: 'pass' }] }); await stopped() }
+    await review(kim, { sample_digest: both ? 'sample-two' : 'sample-one', cases: KEY }); assert.deepEqual([await status(), await due(mei, `${CAP}@2`)], ['recommended', undefined])
+  }
+})
+
+test('a judgment that waits for its own new review measures nothing new; what it measured stands, and maintainers see it', async () => {
+  const s = await crowd(), { mei, ana, bo, lin, zhou, status } = s, first = await rule(s, { title: '规则' })
+  const fixed = await add(lin, mei, share('judgment', { asset_id: idOf(first), base_revision: 1, export_allowed: false, payload: { ...complete.judgment.payload, rubric: '改正后的标准：反转镜头也要看' } }))
+  await review(ana, part(fixed, { rubric_ref: first })); await mei.confirmed('approve_version', { ref: fixed, reason: '改正错误' }); await review(ana, { rubric_ref: fixed }); await mei.confirmed('set_default', change())
+  await mei.call('suspend_version', { ref: first, reason: 'wrong_content' })      // the mistake that `fixed` corrects
+  assert.deepEqual([await status(), (await zhou.call('search_assets', { ref: fixed })).items[0].usable, (await due(mei, fixed)).due[0].code, (await due(mei, `${CAP}@2`)).due[0].code], ['recommended', false, 'review_void', 'rubric_changed'])
+  await rejects(bo.call('record_review', opinion({ rubric_ref: fixed })), 'PRECONDITION')
+  await review(bo, part(fixed, { rubric_ref: fixed })); assert.equal((await bo.call('record_review', opinion({ rubric_ref: fixed }))).status, 'confirmation_required', 'measured by its own text, it stands on its own')
+  assert.deepEqual([await status(), await due(mei, `${CAP}@2`)], ['recommended', undefined])
+})
+
+test('a ruling for a pass falls with that pass: the objection counts again until somebody passes that very sample and it is ruled on anew', async () => {
+  const s = await crowd(), { mei, ana, bo, kim, eva, gil, status } = s, by = await rule(s), ruling = { target: `capability:${CAP}@2`, sample_digest: 'sample-one', env_id: 'env-a', verdict: 'pass', reasons: '第一位的依据充分。' }
+  await review(ana, { rubric_ref: by }); await review(bo, { verdict: 'fail', cases: [{ id: 'c1', result: 'fail' }], reasons: '反转镜头误报。' }); await kim.confirmed('adjudicate', ruling); await mei.confirmed('set_default', change()); assert.equal(await status(), 'recommended')
+  await mei.call('suspend_version', { ref: by, reason: 'wrong_content' }); assert.equal(await status(), 'failed')
+  await review(eva, { sample_digest: 'easy-sample' }); assert.equal(await status(), 'failed', 'an easier sample answers nothing')
+  await review(eva); assert.notEqual(await status(), 'recommended'); await gil.confirmed('adjudicate', ruling); assert.equal(await status(), 'recommended')
+})
+
+test('a capability that stops because of a part is listed under its own name, with that part, for maintainers and for the operator', async () => {
+  const s = await crowd(), { w, mei, ana, bo, lin, zhou, status } = s, by = await rule(s)
+  const ref = await add(lin, mei, share('skill', { title: '单独评审过的部分' })); await review(ana, part(ref, { rubric_ref: by })); await mei.confirmed('approve_version', { ref, reason: '通过' })
+  await mei.call('link_assets', { src: `capability:${CAP}@2`, dst: `asset:${ref}`, relation: 'depends_on', requirement: 'required', basis: '要用到它' }); await review(ana); await mei.confirmed('set_default', change()); assert.equal(await status(), 'recommended')
+  await mei.call('suspend_version', { ref: by, reason: 'wrong_content' }); assert.equal(await status(), 'unverified')
+  const whole = await due(mei, `${CAP}@2`); assert.deepEqual([whole.due[0].code, whole.due[0].needs, (await due(mei, ref)).due[0].code, await due(zhou, `${CAP}@2`)], ['part_void', [`asset:${ref}`], 'review_void', undefined])
+  assert.deepEqual((await unsupportedApprovals(w.url))![1]!.found, { [`asset:${ref}`]: ['withdrawn'], [`capability:${CAP}@2`]: [`needs asset:${ref}`] })
+  await review(bo, part(ref)); assert.deepEqual([await status(), await due(mei, `${CAP}@2`), (await unsupportedApprovals(w.url))![1]!.found], ['recommended', undefined, {}])
+})
+
+test('how many assets were reviewed does not decide how often their judgments are looked at', async () => {
+  const looked = async (n: number) => {
+    const { w, mei } = await studio(), zhou = await w.session('zhou', 'codex', 'studio')
+    await w.sql(`INSERT INTO assets(org_id,asset_id,kind,maintainer_id) SELECT 'studio','m-'||g,'skill','user_mei' FROM generate_series(1,$1) g`, [n])
+    await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,applicability,status,verified_at) SELECT 'studio','m-'||g,1,'skill','检查方法 '||g,'user_lin','lin','org','r',$2,'{}','d',$3,'verified',now() FROM generate_series(1,$1) g`, [n, LICENSE, applicability])
+    for (const u of ['ana', 'bo']) await w.sql(`INSERT INTO reviews(org_id,review_id,target_type,target_id,target_rev,sample_digest,rubric_ref,reviewer_id,reviewer_kind,independent,holdout,verdict,reasons) SELECT 'studio','r-'||$2||g,'asset','m-'||g,1,'s-'||g,'judgment@1','user_'||$2,'human',true,true,'pass','好' FROM generate_series(1,$1) g`, [n, u])
+    // Comparing the conditions of a judgment is what every look ends in. The database counts it. It reports a connection's counts when that one ends.
+    const reconnect = () => w.sql('SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()')
+    await w.sql('ANALYZE'); await w.sql(`ALTER DATABASE ${new URL(w.url).pathname.slice(1)} SET track_functions='all'`); await reconnect()
+    const slow: string[] = []
+    for (const [name, ask] of Object.entries({ search: () => zhou.call('search_assets', { query: '检查' }), task: () => zhou.call('search_assets', { task_kind: TASK }), suggest: () => zhou.call('suggest_assets', { task_kind: TASK, explicit: true }), due: () => mei.call('list_due_reviews', {}),
+      capability: () => mei.call('get_capability', { capability_id: CAP }), export: () => mei.call('request_export', { scope: 'all' }) })) {
+      const times: number[] = []; for (let i = 0; i < 3; i++) { const t = performance.now(); await ask(); times.push(performance.now() - t) }
+      if (Math.min(...times) > 1500) slow.push(`${name} ${times.map(Math.round).join(' ')} ms`)      // about 50 to 150 ms on an idle machine
+    }
+    assert.deepEqual(slow, []); await reconnect(); await w.sql('SELECT pg_stat_clear_snapshot()')
+    return w.sql(`SELECT funcname, calls::int FROM pg_stat_user_functions WHERE funcname IN ('rubric_faults','outside_scope','open_cases','has_judged') ORDER BY 1`)
+  }
+  const [few, many] = await Promise.all([looked(30), looked(300)]); assert.deepEqual(many, few); assert(few.some((f) => f.funcname === 'outside_scope'), JSON.stringify(few))
 })

@@ -5,9 +5,10 @@ import { fail } from '#core/errors.ts'
 import { scoreOnly } from '#contracts/kinds.ts'
 import { digestOf, formatRef, newId, parseRef, type Json } from '#core/util.ts'
 import { assetVersion, isKeeper, lacking, refusesPurpose, type Node } from '#domain/access.ts'
+import { offered } from '#domain/assets/caution.ts'
 import { readDelivery } from '#domain/evaluation/delivery.ts'
 import { authorsOf, capabilityOf, ifVisible, lockDefault, lockGraph, mayReview, named, nodeParams, nodeRef, NODES, parseNode, requiredNodes, visibleNode, yetToJudge } from './graph.ts'
-import { counterexamples, mayName, regressionRefs, standing, type Group } from './state.ts'
+import { blind, counterexamples, mayName, regressionRefs, standing, type Group } from './state.ts'
 import { checkText } from './text.ts'
 
 export type Kind = 'human' | 'model' | 'program'
@@ -61,19 +62,17 @@ const DIMENSION: Record<string, string> = { task_kinds: '任务', languages: '�
 /** Refuses a version, loaded for the caller, that they may not measure this work by now. Without a target, only what holds for any. */
 export async function requireRubric(ctx: Ctx, rules: Row, n: Node | null): Promise<void> {
   if (rules['kind'] !== 'judgment') fail('INVALID', '评分规则必须是一条判断标准，要写明标准、正例和反例。')
-  const q = { id: rules['asset_id'] as string, revision: rules['revision'] as number }, own = [q], rubric = formatRef(q.id, q.revision)
+  const q = { id: rules['asset_id'] as string, revision: rules['revision'] as number }, own = [q]
   // A judgment under review may be measured by its own text; otherwise an organization could never approve its first one.
   if (n && nodeRef(n) === nodeRef({ type: 'asset', ...q })) return
   if (!rules['access'].usable || (await lacking(ctx, own)).size) fail('PRECONDITION', '这条判断标准目前不能使用，请换用已批准并在有效期内的标准。')
   if (await refusesPurpose(ctx, own, 'internal_review')) fail('PRECONDITION', '这条判断标准的许可不包含内部复核，不能用来评审。')
+  // Search says of it that nobody should start using it: vetoed, disputed, or its own reviews do not count any more.
+  if (!await offered(ctx, q)) fail('PRECONDITION', '这条判断标准目前不能用来评审：它自己或它依赖的资料评审有分歧、评审已失效，或有未解决的问题。请换用另一条标准，或先重新独立评审它。')
   if (!n) return
-  const fault = (await ctx.tx.one('SELECT rubric_fault($1,$2,$3,$4) AS f', [n.type, n.id, n.revision, rubric]))!['f']
-  if (fault === 'out_of_scope') {
-    const c = n.type === 'delivery' ? await capabilityOf(ctx, n) : n
-    const out = (await ctx.tx.one(`SELECT outside_scope((SELECT applicability FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2), (SELECT applicability FROM ${c.type}_versions WHERE org_id=app_org() AND ${c.type}_id=$3 AND revision=$4)) AS dims`, [q.id, q.revision, c.id, c.revision]))!['dims'] as string[]
-    fail('PRECONDITION', `这条判断标准没有覆盖评审对象的${out.map((d) => DIMENSION[d]).join('、')}。请换用适用范围覆盖它的标准，或先发布适用范围更宽的新版标准。`, { outside: out })
-  }
-  if (fault) fail('PRECONDITION', '这条判断标准有未解决的关键问题或否决项，不能用来评审。')
+  const c = n.type === 'delivery' ? await capabilityOf(ctx, n) : n
+  const out = (await ctx.tx.one(`SELECT outside_scope((SELECT applicability FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2), (SELECT applicability FROM ${c.type}_versions WHERE org_id=app_org() AND ${c.type}_id=$3 AND revision=$4)) AS dims`, [q.id, q.revision, c.id, c.revision]))!['dims'] as string[]
+  if (out.length) fail('PRECONDITION', `这条判断标准没有覆盖评审对象的${out.map((d) => DIMENSION[d]).join('、')}。请换用适用范围覆盖它的标准，或先发布适用范围更宽的新版标准。`, { outside: out })
 }
 
 async function assess(ctx: Ctx, i: ReviewInput) {
@@ -166,23 +165,24 @@ export async function saveAdjudication(ctx: Ctx, i: AdjudicateInput) {
 
 /**
  * Opinions as a keeper may read them. Someone who could still give a first independent opinion on
- * an unapproved version sees none until they have, unless there is already a dispute to settle.
+ * an unapproved version sees none until they have, except the two sides of a dispute that they could settle.
  */
 export async function opinionsFor(ctx: Ctx, target: Node, nodes: Node[], undecided: boolean) {
   const rows = await ctx.tx.rows(`SELECT r.*, m.alias FROM reviews r LEFT JOIN memberships m ON m.org_id=r.org_id AND m.user_id=r.reviewer_id
     WHERE r.org_id=app_org() AND r.target_type=$1 AND r.target_id=$2 AND r.target_rev=$3 ORDER BY r.created_at, r.review_id`, [target.type, target.id, target.revision])
-  const disputed = (await standing(ctx.tx, [target], null)).some((g) => g.open), author = (await authorsOf(ctx.tx, nodes)).has(ctx.user.id)
+  const author = (await authorsOf(ctx.tx, nodes)).has(ctx.user.id), open = undecided ? await yetToJudge(ctx, target, nodes) : null
+  const dispute = new Set(open ? (await standing(ctx.tx, [target], null)).filter((g) => g.open).flatMap((g) => g.opinions.map((o) => o.review_id)) : []), may = rows.filter((r) => !open || dispute.has(r['review_id']) || (open.length && r['reviewer_id'] === ctx.user.id))
   // Said whether or not there are any: that a first opinion exists would already tell what the version still waits for.
-  if (undecided && !disputed && await yetToJudge(ctx, target, nodes)) return { opinions: [], rulings: [], opinions_note: '这里不显示他人的意见，也不说明有没有。请先独立评审，提交后再查看。' }
+  const note = !open || dispute.size && !open.length ? {} : { opinions_note: open.length ? `${blind(open)[2]}${dispute.size ? '有分歧的意见可以查看。' : ''}` : '这里不显示他人的意见，也不说明有没有。请先独立评审，提交后再查看。' }
   const rulings = await ctx.tx.rows(`SELECT a.*, m.alias FROM adjudications a LEFT JOIN memberships m ON m.org_id=a.org_id AND m.user_id=a.adjudicator_id
-    WHERE a.org_id=app_org() AND a.target_type=$1 AND a.target_id=$2 AND a.target_rev=$3 ORDER BY a.created_at`, [target.type, target.id, target.revision]), keeper = isKeeper(ctx)
+    WHERE a.org_id=app_org() AND a.target_type=$1 AND a.target_id=$2 AND a.target_rev=$3 AND NOT $4 ORDER BY a.created_at`, [target.type, target.id, target.revision, !!open]), keeper = isKeeper(ctx)
   const gone = new Set((await ctx.tx.rows('SELECT sample_digest FROM leaked_samples WHERE org_id=app_org() AND sample_digest=ANY($1)', [rows.map((r) => r['sample_digest'])])).map((r) => r['sample_digest']))
   // Whoever wrote part of it reads what was said, never who said it, keeper or not. Their own opinions stay theirs.
   const name = (id: string, alias: string | null, as: [string, string]) => (author && id !== ctx.user.id ? { [as[0]]: null, [as[1]]: null } : { [as[0]]: id, [as[1]]: alias })
   // The words of an earlier reviewer, who was told that only keepers read them.
   const words = (r: Row) => (keeper || r['shown_to_author'] || r['reviewer_id'] === ctx.user.id ? { cases: r['cases'], reasons: r['reasons'] } : { cases: r['cases'].map(({ note, ...c }: ReviewCase) => c), reasons: null })
   return {
-    opinions: rows.map((r) => ({ review_id: r['review_id'], ...name(r['reviewer_id'], r['alias'], ['reviewer_id', 'reviewer']), reviewer_kind: r['reviewer_kind'], independent: r['independent'], can_veto: r['qualified'], verdict: r['verdict'], hard_failure: r['hard_failure'],
+    ...note, opinions: may.map((r) => ({ review_id: r['review_id'], ...name(r['reviewer_id'], r['alias'], ['reviewer_id', 'reviewer']), reviewer_kind: r['reviewer_kind'], independent: r['independent'], can_veto: r['qualified'], verdict: r['verdict'], hard_failure: r['hard_failure'],
       blind: r['blind'], holdout: r['holdout'], env_id: r['env_id'], sample_digest: r['sample_digest'], sample_leaked: gone.has(r['sample_digest']), rubric_ref: r['rubric_ref'], ...words(r), at: r['created_at'] })),
     rulings: rulings.map((a) => ({ adjudication_id: a['adjudication_id'], ...name(a['adjudicator_id'], a['alias'], ['adjudicator_id', 'adjudicator']), verdict: a['verdict'], reasons: a['reasons'], settles: a['settles'], sample_digest: a['sample_digest'], at: a['created_at'] })),
   }

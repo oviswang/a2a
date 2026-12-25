@@ -3,10 +3,10 @@
  * Computed live on every call: rights, reviews and issues take effect without waiting for a job.
  */
 import type { Ctx } from '#core/types.ts'
-import type { Row, Tx } from '#core/db.ts'
+import type { Reads, Row, Tx } from '#core/db.ts'
 import { formatRef, parseRef } from '#core/util.ts'
 import { accessParams, isKeeper, lacking, requiredClosure, type Node } from '#domain/access.ts'
-import { NODES, authorsOf, nodeParams, nodeRef, requiredNodes, unjudged, visibleVersion } from './graph.ts'
+import { NODES, authorsOf, nodeParams, nodeRef, requiredNodes, unjudged, visibleVersion, type Unjudged } from './graph.ts'
 
 export type Status = 'recommended' | 'ready' | 'verified' | 'unverified' | 'suspended' | 'retired' | 'quarantined' | 'disputed' | 'failed' | 'unavailable'
 export const LABEL: Record<Status, string> = {
@@ -21,84 +21,89 @@ const SEVERITY: Status[] = ['unavailable', 'quarantined', 'failed', 'disputed', 
 export interface Applicability { task_kinds: string[]; languages: string[]; markets: string[] }
 const DIMENSIONS = ['task_kinds', 'languages', 'markets'] as const
 
-export interface Opinion { review_id: string; reviewer_id: string; verdict: string; holdout: boolean; env_id: string | null; cases: { id: string; result: string; must_pass?: boolean }[]; created_at: Date }
+export interface Opinion { review_id: string; reviewer_id: string; sample_digest: string; verdict: string; holdout: boolean; env_id: string | null; cases: { id: string; result: string; must_pass?: boolean }[]; created_at: Date }
 export interface Group { target: Node; sample: string; opinions: Opinion[]; ruling: 'pass' | 'fail' | null; open: boolean; outcome: 'pass' | 'fail' }
 
-/** SQL on reviews r: why the judgment it was measured by proves nothing for this version, or null. Defined in migration 036. */
-export const RUBRIC_FAULT = 'rubric_fault(r.target_type,r.target_id,r.target_rev,r.rubric_ref)'
-/** SQL condition on reviews r. A sample whose answers became known proves nothing; a hard failure found on it still stops the version. */
+/** SQL condition on reviews r: its sample is still a secret. */
 export const UNLEAKED = 'NOT EXISTS (SELECT 1 FROM leaked_samples k WHERE k.org_id=r.org_id AND k.sample_digest=r.sample_digest)'
-/** SQL condition on reviews r that are a pass: it may still speak for the version. An objection counts whatever it was measured by. */
-export const PROVES = `(${UNLEAKED} AND ${RUBRIC_FAULT} IS NULL)`
+const TARGET = ['target_type', 'target_id', 'target_rev', 'rubric_ref'] as const
+/** SQL on reviews r: what decides whether one counts, without what it says. */
+export const OPINION = `${TARGET.map((c) => `r.${c}`).join(',')}, r.review_id, r.reviewer_id, r.sample_digest, r.verdict, r.holdout, r.env_id, r.cases, r.created_at, NOT ${UNLEAKED} AS leaked`
+/** Rows by what `key` says of them, in the order they came. */
+const grouped = <T extends object>(xs: T[], key: (x: T) => string): Map<string, T[]> => { const out = new Map<string, T[]>(); for (const x of xs) { const k = key(x); if (!out.get(k)?.push(x)) out.set(k, [x]) } return out }
+/** What is wrong with the judgment each of these reviews was measured by, or null. Migration 036 says what can be; it is asked once for all of them. An objection counts whatever it was measured by. */
+export async function rubricFaults(tx: Reads, reviews: Row[]): Promise<(r: Row) => string | null> {
+  const key = (r: Row): string => TARGET.map((c) => r[c]).join(' '), asked = [...new Map(reviews.map((r) => [key(r), r])).values()]
+  const found = new Map((asked.length ? await tx.rows('SELECT * FROM rubric_faults($1,$2,$3,$4)', TARGET.map((c) => asked.map((r) => r[c]))) : []).map((f) => [key(f), f['fault'] as string]))
+  return (r) => found.get(key(r)) ?? null
+}
+/** Why each of these passes, read with OPINION, no longer speaks for its version, or null. */
+export async function passFaults(tx: Reads, passes: Row[]): Promise<(r: Row) => string | null> {
+  const fault = await rubricFaults(tx, passes.filter((r) => !r['leaked']))
+  return (r) => (r['leaked'] ? 'sample_leaked' : fault(r))
+}
+
+/** `gone`: passes that no longer count. That one of them had a case that must pass is not forgotten with it. Every such case needs two people who ran it on that very sample and passed it, each with their own reasons. */
+export function needsSecond(passes: Opinion[], gone: Opinion[] = []): boolean {
+  const vital = (o: Opinion): string[] => o.cases.filter((c) => c.must_pass).map((c) => JSON.stringify([o.sample_digest, c.id])), by = new Map(passes.flatMap(vital).map((k) => [k, new Set<string>()]))
+  for (const o of passes) for (const c of o.cases) if (c.result === 'pass') by.get(JSON.stringify([o.sample_digest, c.id]))?.add(o.reviewer_id)
+  return by.size ? [...by.values()].some((who) => who.size < 2) : gone.some((o) => vital(o).length)
+}
+const lostTo = (gone: Opinion[], passes: Opinion[]): boolean => gone.length > 0 && (!passes.length || needsSecond(passes, gone))
 
 /**
  * Independent human opinions per target and sample. A ruling replaces only the opinions it names;
  * an opinion written later counts again and can reopen the disagreement. Opinions that name no
  * environment speak to all of them. Without envId every environment is grouped on its own, because
  * different results in different environments are not a disagreement.
+ * `gone`: the passes that stopped counting, by nodeRef. `lost`: what they leave without enough to stand on.
  */
-export async function standing(tx: Tx, nodes: Node[], envId: string | null): Promise<Group[]> {
-  const reviews = await tx.rows(
-    `SELECT r.* FROM ${NODES} JOIN reviews r ON r.org_id=app_org() AND r.target_type=n.t AND r.target_id=n.i AND r.target_rev=n.r
-     WHERE r.independent AND r.reviewer_kind='human' AND r.verdict<>'not_run' AND ${UNLEAKED} AND (r.verdict<>'pass' OR ${RUBRIC_FAULT} IS NULL) AND ($4::text IS NULL OR r.env_id IS NULL OR r.env_id=$4) ORDER BY r.created_at, r.review_id`, [...nodeParams(nodes), envId])
-  const rulings = await tx.rows(`SELECT a.verdict, a.settles FROM ${NODES} JOIN adjudications a ON a.org_id=app_org() AND a.target_type=n.t AND a.target_id=n.i AND a.target_rev=n.r
+async function weigh(tx: Reads, nodes: Node[], envId: string | null): Promise<{ groups: Group[]; gone: Map<string, Opinion[]>; lost: Set<string> }> {
+  const said = await tx.rows(
+    `SELECT ${OPINION} FROM ${NODES} JOIN reviews r ON r.org_id=app_org() AND r.target_type=n.t AND r.target_id=n.i AND r.target_rev=n.r
+     WHERE r.independent AND r.reviewer_kind='human' AND r.verdict<>'not_run' AND ($4::text IS NULL OR r.env_id IS NULL OR r.env_id=$4) ORDER BY r.created_at, r.review_id`, [...nodeParams(nodes), envId])
+  const fault = await passFaults(tx, said.filter((r) => r['verdict'] === 'pass')), rulings = !said.some((r) => r['verdict'] === 'fail') ? [] : await tx.rows(`SELECT a.verdict, a.settles FROM ${NODES} JOIN adjudications a ON a.org_id=app_org() AND a.target_type=n.t AND a.target_id=n.i AND a.target_rev=n.r
      ORDER BY a.created_at DESC, a.adjudication_id`, nodeParams(nodes))
-  const groups = new Map<string, Group>()
-  for (const r of reviews) {
-    const target: Node = { type: r['target_type'], id: r['target_id'], revision: r['target_rev'] }, key = `${nodeRef(target)} ${r['sample_digest']} ${envId ?? r['env_id']}`
-    const g: Group = groups.get(key) ?? { target, sample: r['sample_digest'], opinions: [], ruling: null, open: false, outcome: 'pass' }
-    g.opinions.push(r as unknown as Opinion); groups.set(key, g)
-  }
-  for (const g of groups.values()) {
-    const mine = rulings.filter((a) => g.opinions.some((o) => a['settles'].includes(o.review_id)))
+  const nodeOf = (r: Row): Node => ({ type: r['target_type'], id: r['target_id'], revision: r['target_rev'] }), of = (rows: Row[]) => grouped(rows, (r) => nodeRef(nodeOf(r))) as unknown as Map<string, Opinion[]>
+  const passed = said.filter((r) => r['verdict'] === 'pass'), counts = said.filter((r) => (r['verdict'] === 'pass' ? !fault(r) : !r['leaked'])), gone = of(passed.filter(fault)), passes = of(passed.filter((r) => !fault(r)))
+  const groups = [...grouped(counts, (r) => `${nodeRef(nodeOf(r))} ${r['sample_digest']} ${envId ?? r['env_id']}`).values()].map((rs): Group => ({ target: nodeOf(rs[0]!), sample: rs[0]!['sample_digest'], opinions: rs as unknown as Opinion[], ruling: null, open: false, outcome: 'pass' }))
+  for (const g of groups) {
+    // A ruling for a pass falls with it: the objection was never answered by anything that still counts.
+    const mine = rulings.filter((a) => g.opinions.some((o) => a['settles'].includes(o.review_id) && (a['verdict'] === 'fail' || o.verdict === 'pass')))
     const settled = new Set(mine.flatMap((a) => a['settles'] as string[]))
     g.ruling = mine[0]?.['verdict'] ?? null
     const live = new Set([...g.opinions.filter((o) => !settled.has(o.review_id)).map((o) => o.verdict), ...(g.ruling ? [g.ruling] : [])])
     g.open = live.size > 1
     g.outcome = live.has('fail') ? 'fail' : 'pass'
   }
-  return [...groups.values()]
+  return { groups, gone, lost: new Set([...gone].filter(([ref, xs]) => lostTo(xs, passes.get(ref) ?? [])).map(([ref]) => ref)) }
 }
+export const standing = async (tx: Reads, nodes: Node[], envId: string | null): Promise<Group[]> => (await weigh(tx, nodes, envId)).groups
 
 const VETOES = `FROM ${NODES} JOIN reviews r ON r.org_id=app_org() AND r.target_type=n.t AND r.target_id=n.i AND r.target_rev=n.r
      WHERE r.hard_failure AND r.reviewer_kind IN ('human','program') AND ($4::text IS NULL OR r.env_id IS NULL OR r.env_id=$4)`
-/** Of these, as nodeRef, the ones whose independent passes, in any environment or in the one given, all stopped counting. */
-export async function voided(tx: Tx, nodes: Node[], envId: string | null = null): Promise<Set<string>> {
-  return new Set((await tx.rows(`SELECT n.t AS type, n.i AS id, n.r AS revision FROM ${NODES} JOIN reviews r ON r.org_id=app_org() AND r.target_type=n.t AND r.target_id=n.i AND r.target_rev=n.r
-     WHERE r.independent AND r.reviewer_kind='human' AND r.verdict='pass' AND ($4::text IS NULL OR r.env_id IS NULL OR r.env_id=$4) GROUP BY 1,2,3 HAVING NOT bool_or(${PROVES})`, [...nodeParams(nodes), envId])).map((v) => nodeRef(v as Node)))
+/** Parts that nobody reviewed by themselves and that were approved together with a capability, when no capability they are in has a review left that counts. */
+export async function voidedWhole(tx: Reads, nodes: Node[], envId: string | null): Promise<string[]> {
+  const rows = await tx.rows(`SELECT ${OPINION}, n.t||':'||n.i||'@'||n.r AS part, c.capability_id||'@'||c.revision AS whole, c.verified_at=v.verified_at AS together FROM ${NODES} JOIN asset_versions v ON v.org_id=app_org() AND n.t='asset' AND v.asset_id=n.i AND v.revision=n.r AND v.status='verified'
+      JOIN links l ON l.org_id=v.org_id AND l.dst_type='asset' AND l.dst_id=n.i AND l.dst_rev=n.r AND l.requirement='required' AND l.src_type='capability' JOIN capability_versions c ON c.org_id=l.org_id AND c.capability_id=l.src_id AND c.revision=l.src_rev
+      JOIN reviews r ON r.org_id=c.org_id AND (r.target_type='capability' AND r.target_id=c.capability_id AND r.target_rev=c.revision OR r.target_type='delivery' AND EXISTS (SELECT 1 FROM delivery_versions d WHERE d.org_id=r.org_id AND d.delivery_variant_id=r.target_id AND d.revision=r.target_rev AND d.capability_id=c.capability_id AND d.capability_revision=c.revision))
+    WHERE r.independent AND r.reviewer_kind='human' AND r.verdict='pass' AND ($4::text IS NULL OR r.env_id IS NULL OR r.env_id=$4)
+      AND NOT EXISTS (SELECT 1 FROM reviews o WHERE o.org_id=v.org_id AND o.target_type='asset' AND o.target_id=n.i AND o.target_rev=n.r AND o.independent AND o.reviewer_kind='human' AND o.verdict='pass')`, [...nodeParams(nodes), envId])
+  const fault = await passFaults(tx, rows), parts = grouped(rows, (r) => r['part'])
+  const holds = (of: Row[]): boolean => { const gone = of.filter(fault), passes = of.filter((r) => !fault(r)); return !lostTo(gone as unknown as Opinion[], passes as unknown as Opinion[]) }
+  return [...parts].filter(([, of]) => of.some((r) => r['together']) && ![...grouped(of, (r) => r['whole']).values()].some(holds)).map(([part]) => part)
 }
-/** Parts that nobody reviewed by themselves and that were approved together with a capability, whose reviews all stopped counting. */
-const voidedWhole = async (tx: Tx, nodes: Node[], envId: string | null): Promise<string[]> => (await tx.rows(`SELECT n.t AS type, n.i AS id, n.r AS revision FROM ${NODES} JOIN asset_versions v ON v.org_id=app_org() AND n.t='asset' AND v.asset_id=n.i AND v.revision=n.r AND v.status='verified'
-    JOIN links l ON l.org_id=v.org_id AND l.dst_type='asset' AND l.dst_id=n.i AND l.dst_rev=n.r AND l.requirement='required' AND l.src_type='capability' JOIN capability_versions c ON c.org_id=l.org_id AND c.capability_id=l.src_id AND c.revision=l.src_rev
-    JOIN reviews r ON r.org_id=c.org_id AND (r.target_type='capability' AND r.target_id=c.capability_id AND r.target_rev=c.revision OR r.target_type='delivery' AND EXISTS (SELECT 1 FROM delivery_versions d WHERE d.org_id=r.org_id AND d.delivery_variant_id=r.target_id AND d.revision=r.target_rev AND d.capability_id=c.capability_id AND d.capability_revision=c.revision))
-  WHERE r.independent AND r.reviewer_kind='human' AND r.verdict='pass' AND ($4::text IS NULL OR r.env_id IS NULL OR r.env_id=$4)
-    AND NOT EXISTS (SELECT 1 FROM reviews o WHERE o.org_id=v.org_id AND o.target_type='asset' AND o.target_id=n.i AND o.target_rev=n.r AND o.independent AND o.reviewer_kind='human' AND o.verdict='pass')
-  GROUP BY 1,2,3 HAVING NOT bool_or(${PROVES}) AND bool_or(c.verified_at=v.verified_at)`, [...nodeParams(nodes), envId])).map((v) => nodeRef(v as Node))
-/** SQL, `p`: every independent pass on something approved or recommended, with what is wrong with it, or null. */
-const RESTS = `p AS (SELECT r.target_type AS type, r.target_id AS id, r.target_rev AS revision, r.review_id, r.env_id, r.rubric_ref, CASE WHEN ${UNLEAKED} THEN ${RUBRIC_FAULT} ELSE 'sample_leaked' END AS fault FROM reviews r
-  WHERE r.org_id=app_org() AND r.independent AND r.reviewer_kind='human' AND r.verdict='pass' AND CASE r.target_type WHEN 'asset' THEN EXISTS (SELECT 1 FROM asset_versions v WHERE v.org_id=r.org_id AND v.asset_id=r.target_id AND v.revision=r.target_rev AND v.status='verified')
-    WHEN 'capability' THEN EXISTS (SELECT 1 FROM capability_versions v WHERE v.org_id=r.org_id AND v.capability_id=r.target_id AND v.revision=r.target_rev AND v.status='verified')
-    ELSE EXISTS (SELECT 1 FROM defaults d WHERE d.org_id=r.org_id AND d.delivery_variant_id=r.target_id AND d.delivery_revision=r.target_rev AND d.status='active') END)`
-/** Approvals that nothing supports any more, or that never had a review that counts: the passes that no longer count, where no other pass speaks for the same version and environment. The operator's script asks the same. */
-export const UNSUPPORTED = `WITH ${RESTS} SELECT x.* FROM p x WHERE x.fault IS NOT NULL AND NOT EXISTS (SELECT 1 FROM p y WHERE y.fault IS NULL AND (y.type,y.id,y.revision)=(x.type,x.id,x.revision) AND (y.env_id IS NULL OR y.env_id IS NOT DISTINCT FROM x.env_id))
-  ORDER BY x.type, x.id, x.revision, x.review_id`
-/** Takes $1 now. Current approvals whose every counting pass was measured by a judgment that has a newer version or has passed its date. They stand: a review keeps the meaning its standard had then. */
-export const OLD_RUBRIC = `WITH ${RESTS} SELECT p.type, p.id, p.revision, array_agg(DISTINCT p.rubric_ref ORDER BY p.rubric_ref) AS rubrics FROM p JOIN asset_versions q ON q.org_id=app_org() AND q.asset_id||'@'||q.revision=p.rubric_ref
-    JOIN licenses l ON l.org_id=q.org_id AND l.license_id=q.license_id LEFT JOIN asset_details d ON d.org_id=q.org_id AND d.asset_id=q.asset_id AND d.revision=q.revision
-  WHERE p.fault IS NULL AND p.rubric_ref<>p.id||'@'||p.revision AND NOT EXISTS (SELECT 1 FROM asset_versions n WHERE n.org_id=app_org() AND p.type='asset' AND n.asset_id=p.id AND n.revision>p.revision AND n.status='verified')
-    AND NOT EXISTS (SELECT 1 FROM capability_versions n WHERE n.org_id=app_org() AND p.type='capability' AND n.capability_id=p.id AND n.revision>p.revision AND n.status='verified')
-  GROUP BY 1,2,3 HAVING bool_and(coalesce(q.status='retired' OR q.revalidate_at<=$1 OR l.valid_until<=$1 OR as_deadline(d.details->>'valid_until')<=$1,false) OR EXISTS (SELECT 1 FROM asset_versions n WHERE n.org_id=q.org_id AND n.asset_id=q.asset_id AND n.revision>q.revision AND n.status='verified')) ORDER BY 1,2,3`
-/** Which of these, as nodeRef, were vetoed, failed, are disputed or contradicted by a critical failure, or have lost their only evidence, in any environment or in the one given. A pass no longer speaks for them without saying where. */
-export async function contested(tx: Tx, nodes: Node[], envId: string | null = null): Promise<Set<string>> {
-  const vetoed = await tx.rows(`SELECT n.t AS type, n.i AS id, n.r AS revision ${VETOES} AND r.qualified`, [...nodeParams(nodes), envId]), groups = await standing(tx, nodes, envId)
+/** Which of these, as nodeRef, were vetoed, failed, are disputed or contradicted by a critical failure, or have lost the evidence they stood on, in any environment or in the one given. A pass no longer speaks for them without saying where. */
+export async function contested(tx: Reads, nodes: Node[], envId: string | null = null): Promise<Set<string>> {
+  const vetoed = await tx.rows(`SELECT n.t AS type, n.i AS id, n.r AS revision ${VETOES} AND r.qualified`, [...nodeParams(nodes), envId]), { groups, lost } = await weigh(tx, nodes, envId)
   const against = (await counterexamples(tx, nodes)).filter((c) => c.critical && c.late && !passedCase(groups, [c.of], c.ref))
-  return new Set([...groups.filter((g) => g.open || g.outcome === 'fail').map((g) => nodeRef(g.target)), ...vetoed.map((v) => nodeRef(v as Node)), ...await voided(tx, nodes, envId), ...await voidedWhole(tx, nodes, envId), ...against.map((c) => nodeRef(c.of))])
+  return new Set([...groups.filter((g) => g.open || g.outcome === 'fail').map((g) => nodeRef(g.target)), ...vetoed.map((v) => nodeRef(v as Node)), ...lost, ...await voidedWhole(tx, nodes, envId), ...against.map((c) => nodeRef(c.of))])
 }
 
 /** `late`: linked, or approved itself, after the version it speaks against was accepted. Earlier ones were there to be seen then. */
 export interface Counterexample { of: Node; ref: string; critical: boolean; late: boolean }
 /** Failures and other approved versions linked as contradicting these. A failure that never said how serious it is counts as not critical. */
-export async function counterexamples(tx: Tx, nodes: Node[]): Promise<Counterexample[]> {
+export async function counterexamples(tx: Reads, nodes: Node[]): Promise<Counterexample[]> {
   return (await tx.rows(`SELECT n.t, n.i, n.r, l.dst_id||'@'||l.dst_rev AS ref, f.kind='failure' AND coalesce(d.details->>'severity','')='critical' AS critical,
       coalesce(greatest(l.created_at,f.verified_at) > coalesce(a.verified_at,c.verified_at), true) AS late
     FROM ${NODES} JOIN links l ON l.org_id=app_org() AND l.src_type=n.t AND l.src_id=n.i AND l.src_rev=n.r AND l.relation='contradicted_by' AND l.dst_type='asset'
@@ -161,12 +166,12 @@ export interface Target {
   revalidateAt?: Date | null | undefined
   /** The version gets a new date for its next review, so that the old one has passed does not stop it. */
   redating?: boolean
-  /** As nodeRef: versions the caller still has to judge. They are looked at as if nobody had judged them. */
-  unseen?: ReadonlySet<string>
+  /** Versions the caller still has to judge, as unjudged() gives them. They are looked at as if nobody had judged them. */
+  unseen?: Unjudged
 }
 
 /** What stops any version, whatever it is: rights and freshness of everything required, open or failed reviews, vetoes and critical issues. */
-export async function inspect(ctx: Ctx, self: Node, { envId = null, delivery = null, promoting = false, accepting = false, redating = false, unseen = new Set() }: Target) {
+export async function inspect(ctx: Ctx, self: Node, { envId = null, delivery = null, promoting = false, accepting = false, redating = false, unseen = new Map() }: Target) {
   const { tx, now } = ctx, nodes = await requiredNodes(tx, delivery ? [self, delivery] : [self])
   const blockers: Blocker[] = [], block = (status: Status, code: string, text: string) => { if (!blockers.some((b) => b.code === code && b.text === text)) blockers.push({ status, code, text }) }
 
@@ -195,7 +200,7 @@ export async function inspect(ctx: Ctx, self: Node, { envId = null, delivery = n
   }
 
   // No veto or open question anywhere in it. A hard failure from someone who could not judge it, such as its author, stops nobody.
-  const told = nodes.filter((n) => !unseen.has(nodeRef(n))), groups = await standing(tx, told, envId), authors = await authorsOf(tx, nodes)
+  const told = nodes.filter((n) => !unseen.has(nodeRef(n))), { groups, gone, lost } = await weigh(tx, told, envId), authors = await authorsOf(tx, nodes)
   // Voiding a sample that also held an objection must not clear the way by itself: a review after that has to speak for the version.
   const changed = (await tx.one(`SELECT greatest((SELECT max(l.created_at) FROM ${NODES} JOIN links l ON l.org_id=app_org() AND l.src_type=n.t AND l.src_id=n.i AND l.src_rev=n.r AND l.requirement='required'),
       (SELECT max(k.created_at) FROM ${NODES} JOIN reviews r ON r.org_id=app_org() AND r.target_type=n.t AND r.target_id=n.i AND r.target_rev=n.r AND r.independent AND r.reviewer_kind='human' AND r.verdict='fail'
@@ -205,8 +210,7 @@ export async function inspect(ctx: Ctx, self: Node, { envId = null, delivery = n
   const veto = await tx.one(`SELECT r.qualified ${VETOES} ORDER BY r.qualified DESC LIMIT 1`, [...nodeParams(told), envId])
   if (veto?.['qualified']) block('failed', 'hard_failure', HARD_FAILURE)
   // Whoever accepts it anew is told below that a review is missing; for anything else this is why it no longer holds.
-  const lost = await voided(tx, told.filter((n) => !accepting || nodeRef(n) !== nodeRef(delivery ?? self)), envId)
-  if (lost.size) block('unverified', 'review_void', '原有的独立复验不再算数：所用的样本已泄露，或判断标准不合格、已停用。需要重新独立复验。')
+  if ([...lost].some((ref) => !accepting || ref !== nodeRef(delivery ?? self))) block('unverified', 'review_void', '原有的独立复验不再算数：所用的样本已泄露，或判断标准不合格、已停用。需要重新独立复验。')
   // An unconfirmed report stops a promotion, but one member's word does not stop everyone's current method.
   const critical = await tx.one(`SELECT 1 FROM ${NODES} JOIN issues i ON i.org_id=app_org() AND i.target_type=n.t AND i.target_id=n.i AND i.target_rev=n.r
      WHERE i.severity='critical' AND i.status<>'closed' AND ($5 OR i.confirmed_at IS NOT NULL) AND ($4::text IS NULL OR i.env_id IN ('*',$4))`, [...nodeParams(nodes), envId, promoting])
@@ -224,37 +228,40 @@ export async function inspect(ctx: Ctx, self: Node, { envId = null, delivery = n
   const notices = [...(veto && !veto['qualified'] ? ['作者本人报告过否决项未通过。这不会自动阻止使用，请先核对。'] : []), ...names(against).map((r) => `关联了反例 ${r}。`)]
 
   /** Opinions on exactly this target that count now: a pass, from nobody who wrote a part, given after the parts last changed. */
-  const passes = (counts: (o: Opinion) => boolean): Opinion[] => groups.filter((g) => g.outcome === 'pass' && !g.open && nodeRef(g.target) === nodeRef(delivery ?? self))
-    .flatMap((g) => g.opinions.filter((o) => o.verdict === 'pass' && !authors.has(o.reviewer_id) && (!changed || o.created_at > changed) && counts(o)))
-  return { blockers, block, nodes, closure, candidates, passes, notices }
+  const own = nodeRef(delivery ?? self), all = groups.filter((g) => g.outcome === 'pass' && !g.open && nodeRef(g.target) === own).flatMap((g) => g.opinions.filter((o) => o.verdict === 'pass')), since = (o: Opinion): boolean => !changed || o.created_at > changed
+  const passes = (counts: (o: Opinion) => boolean): Opinion[] => all.filter((o) => !authors.has(o.reviewer_id) && since(o) && counts(o))
+  return { blockers, block, nodes, closure, candidates, passes, gone: [...gone.get(own) ?? [], ...all.filter((o) => !since(o))], notices }
 }
 
-/** Where a case that must pass was judged, one person's word is not enough: two reviewers each give their own reasons. */
-export const needsSecond = (passes: Opinion[]): boolean => passes.some((o) => o.cases.some((c) => c.must_pass)) && new Set(passes.map((o) => o.reviewer_id)).size < 2
-export const SECOND = ['unverified', 'needs_second_reviewer', '评审里有必须通过的用例，需要两位独立评审人分别通过。'] as const
+export const SECOND = ['unverified', 'needs_second_reviewer', '评审里有必须通过的用例，需要两位独立评审人在同一个样本上分别通过。'] as const
 
-/** Said to everyone who still has to judge it, whether or not others already did. */
-export const BLIND = ['unverified', 'no_independent_pass', '独立复验还没有完成。你还没有提交自己的独立意见，所以这里不说明他人是否评审过。'] as const
+/** Said to everyone who still has to judge it, whether or not others already did. `open`: what is left for someone who gave an opinion that did not cover it. */
+export const blind = (open: readonly string[]) => (open.length ? ['unverified', 'case_open', `你还没有独立评审这些必须通过的用例：${open.join('、')}。提交之前，这里不说明他人的意见。`]
+  : ['unverified', 'no_independent_pass', '独立复验还没有完成。你还没有提交自己的独立意见，所以这里不说明他人是否评审过。']) as readonly [Status, string, string]
 /**
  * Runs `look` and, when it found something in the way of an unapproved version that the caller still has to judge, once more
  * as if nobody had judged it: what is missing would tell what the first reviewer said. Two opinions that disagree, or all
  * that are needed, were given without knowing of each other, so there is nothing left to protect.
  */
-export async function unspoiled<T extends { blockers: Blocker[]; candidates: Node[] }>(ctx: Ctx, judges: Node[], look: (unseen?: ReadonlySet<string>) => Promise<T>): Promise<T> {
+export async function unspoiled<T extends { blockers: Blocker[]; candidates: Node[] }>(ctx: Ctx, judges: Node[], envId: string | null, look: (unseen?: Unjudged) => Promise<T>): Promise<T> {
   const found = await look()
   if (!found.blockers.length || found.blockers.some((b) => b.code === 'dispute')) return found
-  const unseen = await unjudged(ctx, [...judges, ...found.candidates.filter((c) => !judges.some((n) => nodeRef(n) === nodeRef(c)))])
-  return unseen.size ? look(unseen) : found
+  const unseen = await unjudged(ctx, [...judges, ...found.candidates.filter((c) => !judges.some((n) => nodeRef(n) === nodeRef(c)))], envId)
+  if (!unseen.size) return found
+  const again = await look(unseen)
+  // Something was found, and only against parts they have yet to judge. Leaving that unsaid must not let it through.
+  if (!again.blockers.length) for (const [ref, open] of unseen) { const [status, code, text] = blind(open); again.blockers.push({ status, code, text: `${ref}：${text}` }) }
+  return again
 }
 
 export async function evaluate(ctx: Ctx, cap: Row, at: Target): Promise<Evaluation> {
   const self: Node = { type: 'capability', id: cap['capability_id'], revision: cap['revision'] }
-  return unspoiled(ctx, at.delivery ? [self, at.delivery] : [self], (unseen) => weighed(ctx, cap, unseen ? { ...at, unseen } : at))
+  return unspoiled(ctx, at.delivery ? [self, at.delivery] : [self], at.envId ?? null, (unseen) => weighed(ctx, cap, unseen ? { ...at, unseen } : at))
 }
 async function weighed(ctx: Ctx, cap: Row, { taskScope = null, envId = null, delivery = null, promoting = false, accepting = cap['status'] === 'candidate', revalidateAt, unseen }: Target): Promise<Evaluation> {
   const { tx, now } = ctx, self: Node = { type: 'capability', id: cap['capability_id'], revision: cap['revision'] }
   // 1. Everything that would stop any version.
-  const { block, passes: passing, ...found } = await inspect(ctx, self, { envId, delivery, promoting, accepting, ...(unseen ? { unseen } : {}) }), { nodes } = found
+  const { block, passes: passing, gone, ...found } = await inspect(ctx, self, { envId, delivery, promoting, accepting, ...(unseen ? { unseen } : {}) }), { nodes } = found
   // Approved now, these still could not be used: the current recommendation must not give way to them yet.
   for (const v of await tx.rows(`SELECT v.asset_id, v.revision FROM ${NODES} JOIN asset_versions v ON v.org_id=app_org() AND n.t='asset' AND v.asset_id=n.i AND v.revision=n.r
      WHERE v.scope='callable' OR (v.kind='knowledge' AND as_start(v.payload->>'valid_from')>$4)`, [...nodeParams(found.candidates), now])) block('unavailable', 'not_usable_yet', `必要资料 ${formatRef(v['asset_id'], v['revision'])} 不可用。`)
@@ -275,10 +282,11 @@ async function weighed(ctx: Ctx, cap: Row, { taskScope = null, envId = null, del
      AND ((r.arm='M2' AND p.doc->>'capability_ref'=$2) OR p.doc->'deliveries'->>r.arm=$3)`, [envId, formatRef(self.id, self.revision), delivery && formatRef(delivery.id, delivery.revision)])
   if (failedRun) block('failed', 'hard_failure', HARD_FAILURE)
   const passes = passing((o) => !!envId && o.env_id === envId)
-  if (unseen?.has(nodeRef(delivery ?? self))) block(...BLIND)
+  const open = unseen?.get(nodeRef(delivery ?? self))
+  if (open) block(...blind(open))
   else if (!passes.length) block('unverified', 'no_independent_pass', '这个环境里还没有独立真人复验通过。')
   else if (!passes.some((o) => o.holdout)) block('unverified', 'no_holdout', '独立复验还没有覆盖保留样本。')
-  if (accepting && needsSecond(passes)) block(...SECOND)
+  if (accepting && needsSecond(passes, gone)) block(...SECOND)
   for (const h of held) {
     if (h['state'] === 'verified') continue
     const lifted = promoting && h['own'] && passes.some((o) => o.holdout && o.created_at > h['updated_at'])

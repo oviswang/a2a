@@ -6,8 +6,9 @@
 import type { Tx, Row } from '#core/db.ts'
 import { formatRef, sha256 } from '#core/util.ts'
 import { authorHidden } from '#domain/access.ts'
+import type { Unjudged } from '#domain/capabilities/graph.ts'
 import { deliveryStates } from '#domain/business/events.ts'
-import { RUBRIC_FAULT, UNLEAKED } from '#domain/capabilities/state.ts'
+import { rubricFaults, UNLEAKED } from '#domain/capabilities/state.ts'
 import { costPerAccepted } from '../../../tools/verify-export.mjs'
 import { contentProblems, strings, type Problem } from './checks.ts'
 
@@ -42,11 +43,12 @@ export async function loadNotes(tx: Tx, org: string, refs: Set<string>, only?: P
     else if (!refs.has(f['ref'])) excluded.push({ type: 'feedback', reason: 'reference_not_exported' })
     else feedback.push({ id: f['feedback_id'], row: { org, type: 'feedback', ref: f['ref'], note: f['note'], ...(f['counterexample'] ? { counterexample: f['counterexample'] } : {}) } })
   }
-  for (const r of await tx.rows(`SELECT r.*, NOT (${UNLEAKED}) AS leaked, CASE WHEN r.verdict='pass' THEN ${RUBRIC_FAULT} END AS fault FROM reviews r WHERE r.org_id=app_org() AND ($1::text[] IS NULL OR r.review_id=ANY($1)) ORDER BY r.review_id COLLATE "C"`, [only?.reviews ?? null])) {
+  const said = await tx.rows(`SELECT r.*, NOT (${UNLEAKED}) AS leaked FROM reviews r WHERE r.org_id=app_org() AND ($1::text[] IS NULL OR r.review_id=ANY($1)) ORDER BY r.review_id COLLATE "C"`, [only?.reviews ?? null]), fault = await rubricFaults(tx, said.filter((r) => r['verdict'] === 'pass'))
+  for (const r of said) {
     const ref = formatRef(r['target_id'], r['target_rev']), of = `${r['target_type']}:${ref}`
     if (waiting.has(of)) continue                                                                   // not even counted: see planExport
     if (!refs.has(ref)) { excluded.push({ type: 'review', reason: 'reference_not_exported' }); continue }
-    reviews.push({ id: r['review_id'], row: { org, type: 'review', ref, verdict: r['verdict'], reviewer_kind: r['reviewer_kind'], independent: r['independent'], blind: r['blind'], holdout: r['holdout'], hard_failure: r['hard_failure'], sample_digest: r['sample_digest'], ...(r['leaked'] ? { sample_leaked: true } : {}), ...(r['fault'] ? { rubric_fault: r['fault'] } : {}), reviewed_at: r['created_at'].toISOString() } })
+    reviews.push({ id: r['review_id'], row: { org, type: 'review', ref, verdict: r['verdict'], reviewer_kind: r['reviewer_kind'], independent: r['independent'], blind: r['blind'], holdout: r['holdout'], hard_failure: r['hard_failure'], sample_digest: r['sample_digest'], ...(r['leaked'] ? { sample_leaked: true } : {}), ...(fault(r) ? { rubric_fault: fault(r) } : {}), reviewed_at: r['created_at'].toISOString() } })
   }
   // The use stays out, because its id leads back to a person; the alias only shows which checks belong together.
   for (const c of await tx.rows(`SELECT c.*, m.alias FROM workflow_checkpoints c JOIN memberships m ON m.org_id=c.org_id AND m.user_id=c.confirmed_by
@@ -72,8 +74,8 @@ function versionExclusion(v: Row, scope: ExportScope, hidden: Set<string>): stri
 }
 
 /** `unjudged`: capability versions and forms, as nodeRef, that the owner still has to judge. What others said of them stays behind, and that it does is said whether or not they said anything. With `shown`, the plan the owner approved, anything that became exportable since then is left out. */
-export async function planExport(tx: Tx, org: string, person: string, now: Date, scope: ExportScope, unjudged: ReadonlySet<string>, shown?: Frozen): Promise<{ frozen: Frozen; counts: Counts; problems: Problem[] }> {
-  const all = await loadVersions(tx, person, now), hidden = new Set(all.filter((v) => !v['can_see']).map(refOf)), waiting = new Set([...unjudged, ...all.filter((v) => v['author_hidden']).map((v) => `asset:${refOf(v)}`)])
+export async function planExport(tx: Tx, org: string, person: string, now: Date, scope: ExportScope, unjudged: Unjudged, shown?: Frozen): Promise<{ frozen: Frozen; counts: Counts; problems: Problem[] }> {
+  const all = await loadVersions(tx, person, now), hidden = new Set(all.filter((v) => !v['can_see']).map(refOf)), waiting = new Set([...unjudged.keys(), ...all.filter((v) => v['author_hidden']).map((v) => `asset:${refOf(v)}`)])
   const { open: caps, dropped } = splitCapabilities(await tx.rows(`SELECT * FROM capability_versions WHERE org_id=app_org() ORDER BY capability_id COLLATE "C", revision`), person)
   const batches = await loadBatches(tx, now)
   for (const b of batches) b['closed'] = !b['detail_export_allowed'] || (b['method_type'] === 'asset' ? hidden.has(formatRef(b['method_id'], b['method_rev'])) : dropped.some((c) => c['scope'] === 'restricted' && c['capability_id'] === b['method_id'] && c['revision'] === b['method_rev']))

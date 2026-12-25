@@ -6,7 +6,7 @@ import type { JobHandler } from '#domain/worker.ts'
 import { accessParams, isKeeper, maintains } from '#domain/access.ts'
 import { outOfReach, stoppedUses } from '#domain/attention.ts'
 import { capabilityOf, nodeRef, rebuildImpact, requireMaintainer, unjudged } from '#domain/capabilities/graph.ts'
-import { PROVES } from '#domain/capabilities/state.ts'
+import { OPINION, passFaults } from '#domain/capabilities/state.ts'
 import { scan, substantive } from '#contracts/content-checks.mjs'
 import { canSee, evidenceJson, parseTarget, recordLearning, type Evidence } from '#domain/evaluation/learning.ts'
 
@@ -115,8 +115,8 @@ const closeIssue = defineOp({
     const refs = i.regression_refs ?? []
     if (refs.length) {
       if (!fixed) return fail('INVALID', '引用回归证据时需要写明修复版本。')
-      const ok = await tx.one(`SELECT count(*) AS n FROM reviews r WHERE org_id=$1 AND review_id=ANY($2) AND target_type=$3 AND target_id=$4 AND target_rev=$5 AND verdict='pass' AND NOT hard_failure AND ${PROVES}`, [org.id, refs, fixed.type, fixed.id, fixed.revision])
-      if (ok!['n'] !== refs.length) fail('PRECONDITION', '回归证据必须是修复版本已通过的复核记录。')
+      const cited = await tx.rows(`SELECT ${OPINION} FROM reviews r WHERE org_id=$1 AND review_id=ANY($2) AND target_type=$3 AND target_id=$4 AND target_rev=$5 AND verdict='pass' AND NOT hard_failure`, [org.id, refs, fixed.type, fixed.id, fixed.revision])
+      if (cited.length !== refs.length || cited.some(await passFaults(tx, cited))) fail('PRECONDITION', '回归证据必须是修复版本已通过的复核记录。')
     }
     await tx.run(`UPDATE issues SET status='closed', resolution=$3, follow_up_by=$4, watch_until=$5, fixed_ref=$6, regression_refs=$7, closed_by=$8, closed_at=$9, updated_at=$9,
       follow_up_result=NULL, follow_up_note=NULL, followed_up_by=NULL, followed_up_at=NULL WHERE org_id=$1 AND issue_id=$2`,
