@@ -149,8 +149,9 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
       </fieldset>
       <label class="option"><input type="checkbox" name="auto_lookup" value="yes"${tried?.lookup ? html` checked` : ''}> ${t('工作时自动查找这个组织的方法', 'Look up this organization\'s methods automatically while working')}<small>${t('可选。只需同意一次，之后一直有效，直到你关闭。不勾选时，智能体只在你要求时查找。', 'Optional. You agree once, and it lasts until you switch it off. If you leave this unticked, the agent looks things up only when you ask.')}</small></label>${lookupFacts(res)}
       ${decide(res, t('同意连接', 'Allow connection'))}</form>${whoami(res, me)}`,
-      // Browsers apply form-action to the redirect that follows, so the client's own address must be listed.
-      { ...(tried ? { status: tried.message.status } : {}), formAction: redirect.protocol === 'https:' || (redirect.protocol === 'http:' && !redirect.hostname.startsWith('[')) ? redirect.origin : redirect.protocol })
+      // Browsers apply form-action to every redirect that follows. A hosted client may pass the person on to a second site of its own, so any https
+      // address may follow an https one. Which address gets the code was checked before. An IPv6 address cannot be written in a policy.
+      { ...(tried ? { status: tried.message.status } : {}), formAction: redirect.protocol === 'http:' && !redirect.hostname.startsWith('[') ? redirect.origin : redirect.protocol })
   }
   r.get('/consent/:uid', signedIn(async (req, res, me) => consentPage(res, me, await interaction(req, res))))
   r.post('/consent/:uid', ...posted(async (req, res, me) => {

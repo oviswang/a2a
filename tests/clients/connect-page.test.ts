@@ -1,10 +1,15 @@
 /** Connecting a client and managing it later, in a real browser at phone width, in both languages. */
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { once } from 'node:events'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { createServer as createHttps } from 'node:https'
 import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { startTestService } from '#service/testing.ts'
 import { world } from '../harness.ts'
 import { loadPlaywright, NO_BROWSER } from './site.kit.ts'
@@ -66,4 +71,21 @@ for (const [lang, t] of Object.entries(WORDS)) test(`phone, ${lang}: join and ag
   assert.equal(await page.getByRole('button', { name: t.really }).isVisible(), false); await page.locator('summary', { hasText: t.end }).click(); await pass(); assert.equal((await me()).status, 200)
   await page.getByRole('button', { name: t.really }).click(); await page.getByText(t.none).waitFor(); await pass(); assert.equal((await me()).status, 401)
   assert.deepEqual(problems, []); await ctx.close()
+})
+
+test('a hosted client that passes the person on to a second site gets its answer, also a refusal', { skip: NO_BROWSER }, async (t) => {
+  // The Gemini app is called back on one Google address, which sends the browser on to another. A browser finds *.localhost on this machine.
+  const dir = mkdtempSync(join(tmpdir(), 'a2a-hosted-')); t.after(() => rmSync(dir, { recursive: true, force: true }))
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-keyout', join(dir, 'k'), '-out', join(dir, 'c'), '-days', '2', '-subj', '/CN=x'], { stdio: 'ignore' })
+  const hosted = createHttps({ key: readFileSync(join(dir, 'k')), cert: readFileSync(join(dir, 'c')) }, (req, res) => {
+    if (req.headers.host!.startsWith('callback.')) res.writeHead(302, { location: `https://app.localhost:${port}/connectors${new URL(req.url!, 'http://x').search}` }).end(); else res.end('back in the app')
+  }).listen(0, '127.0.0.1'); await once(hosted, 'listening'); t.after(() => { hosted.closeAllConnections(); hosted.close() })
+  const port = (hosted.address() as AddressInfo).port, callback = `https://callback.localhost:${port}/r/a2a`, id = await s.register('Gemini', callback)
+  for (const [answer, gets] of [['approve', /[?&]code=/], ['deny', /[?&]error=access_denied/]] as const) {
+    const page = await (await browser.newContext({ ignoreHTTPSErrors: true })).newPage(), problems: string[] = []; page.on('console', (m: any) => { if (m.type() === 'error') problems.push(m.text()) })
+    await page.goto(`${s.origin}/oauth/authorize?${new URLSearchParams({ client_id: id, redirect_uri: callback, response_type: 'code', scope: 'a2a', resource: s.config.mcpResource, code_challenge_method: 'S256', code_challenge: 'a'.repeat(43) })}`)
+    await page.locator('button[name=person][value=lin]').click(); if (answer === 'approve') await page.locator('input[value="org:studio"]').check()
+    await page.locator(`button[value=${answer}]`).click(); await page.waitForURL(/app\.localhost/, { timeout: 10_000 }).catch((e: Error) => assert.fail(`${answer}: still on ${new URL(page.url()).pathname}. ${problems.join(' ')} ${e.message}`))
+    assert.match(page.url(), gets); assert.deepEqual(problems.filter((x) => !/favicon/.test(x)), [])
+  }
 })

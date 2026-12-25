@@ -95,6 +95,18 @@ test('pages carry a strict policy, load no script, and escape what a client or m
   assert.equal((await w.sql('SELECT count(*)::int AS n FROM connections WHERE client_id=$1', [id]))[0].n, 0)
 })
 
+test('after the answer the page lets the browser go on to where the client may be called back, and nowhere else', async () => {
+  const b = s.browser('lin'), policy = async (uri: string) => {
+    const page = await b.signedIn(await b.open(`${s.origin}/oauth/authorize?${new URLSearchParams({ client_id: await s.register('X', uri), redirect_uri: uri, response_type: 'code', scope: 'a2a', code_challenge: 'a'.repeat(43), code_challenge_method: 'S256' })}`), 'lin')
+    return /form-action ([^;]*)/.exec(page.headers.get('content-security-policy')!)![1]
+  }
+  assert.equal(await policy('https://agent.test/cb'), "'self' https:")                 // its site may pass the person on to another one
+  assert.equal(await policy('http://localhost:8787/cb'), "'self' http://localhost:8787")
+  assert.equal(await policy('http://[::1]:8787/cb'), "'self' http:")
+  assert.equal(await policy('cursor://anysphere.cursor-mcp/oauth/callback'), "'self' cursor:")
+  for (const path of ['/', '/connections']) assert.match((await b.open(path)).headers.get('content-security-policy')!, /form-action 'self'$/, path)
+})
+
 test('previews are shown whole: nested values, unknown fields and hidden characters', () => {
   assert.equal(esc(`<a href='x'>&"`), '&#60;a href=&#39;x&#39;&#62;&#38;&#34;')
   assert.equal(esc('safe\u202egnp.exe\u200b'), 'safe‹U+202E›gnp.exe‹U+200B›')
