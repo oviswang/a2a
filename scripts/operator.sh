@@ -2,7 +2,8 @@
 # The two operator steps of docs/deploy.md in one command each, for Google Cloud Shell or any Linux terminal:
 #   bash scripts/operator.sh keys   makes OAUTH_JWKS
 #   bash scripts/operator.sh db     builds the tables and makes the service's DATABASE_URL
-# Results go to files only this user can read, never to the screen, and are deleted at the end.
+# Results go to files only this user can read, never to the screen, and are deleted at the end. They are in the home
+# folder because Cloud Shell only offers downloads from there.
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
@@ -24,15 +25,16 @@ out=""
 trap '[ -z "$out" ] || rm -rf "$out"' EXIT
 hand_over() { # $1: file, $2: the variable it is for
   echo; echo "✓ 已生成 $2，保存在 $1"
-  if command -v cloudshell >/dev/null; then cloudshell download "$1" || true; echo "  浏览器会提示下载。打开下载的文件，全选并复制，存进密码管理器，再删掉下载的文件。"
+  if command -v cloudshell >/dev/null; then cloudshell download "$1" || echo "  没有弹出下载：先不要输入 ok，把这个界面截图发给帮你部署的人。"; echo "  浏览器会提示下载。打开下载的文件，全选并复制，存进密码管理器，再删掉下载的文件。"
   else echo "  另开一个窗口打开这个文件，全选并复制，存进密码管理器。"; fi
   echo "  这是机密，不要截图，也不要发给任何人。"
-  read -rp "存好后按回车，这里的文件会被删除：" _ || true
+  # A word, not a bare Enter: pasting a command often brings an extra line break along.
+  local said=""; until [ "$said" = ok ]; do read -rp "存好后输入 ok 再按回车，这里的文件会被删除：" said || break; done
 }
 
 case "${1:-}" in
   keys)
-    out=$(mktemp -d); node scripts/make-jwks.ts > "$out/OAUTH_JWKS.txt"
+    out=$(mktemp -d -p "$HOME" a2a-key.XXXXXX); node scripts/make-jwks.ts > "$out/OAUTH_JWKS.txt"
     hand_over "$out/OAUTH_JWKS.txt" OAUTH_JWKS ;;
   db)
     echo "正在安装依赖……"; npm ci --ignore-scripts --no-audit --no-fund --loglevel=error >/dev/null
@@ -49,7 +51,7 @@ case "${1:-}" in
     export MIGRATE_DATABASE_URL="$url" NODE_NO_WARNINGS=1
     echo "正在建立数据库结构……"; node scripts/migrate.ts up
     if node scripts/migrate.ts status | grep -v '^applied '; then echo "还有未完成的迁移，请停下。"; exit 1; fi
-    out=$(mktemp -d)
+    out=$(mktemp -d -p "$HOME" a2a-key.XXXXXX)
     # The service reaches the database over Render's private network: the first label of the external host, without TLS parameters.
     node scripts/service-login.ts | node -e '
       const u = new URL(require("node:fs").readFileSync(0, "utf8").trim()); u.hostname = u.hostname.split(".")[0]; u.search = ""; console.log(u.href)' > "$out/DATABASE_URL.txt"

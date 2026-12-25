@@ -3,7 +3,8 @@
 databases:
   - name: a2a-db
     region: singapore
-    plan: basic-256mb          # enough for a trial; choose basic-1gb before real use
+    plan: 0.1c-256mb           # enough for a trial; choose 0.5c-1g before real use
+    diskSizeGB: 1              # billed per GB, 15 when left out; it can grow later but never shrink
     postgresMajorVersion: "16"
     databaseName: a2a
     user: a2a_admin
@@ -14,7 +15,7 @@ services:
     name: a2a-api
     runtime: docker
     region: singapore
-    plan: starter
+    plan: 0.5c-512mb
     numInstances: 1            # request limits are counted in memory; see docs/deploy.md before raising this
     autoDeployTrigger: "off"
     healthCheckPath: /readyz

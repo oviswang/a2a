@@ -23,7 +23,7 @@ bash scripts/operator.sh keys     # 得到 OAUTH_JWKS
 bash scripts/operator.sh db       # 建表，得到服务用的 DATABASE_URL
 ```
 
-`render.yaml` 里的数据库是试运行用的最小档，正式使用前在 Render 升级到 `basic-1gb`。
+`render.yaml` 里的数据库是试运行用的最小档，正式使用前在 Render 升级到 `0.5c-1g`。硬盘先用 1 GB，按 GB 计费，只能加大不能缩小；快用满时要及时加大。
 
 ## 一、准备密钥
 
