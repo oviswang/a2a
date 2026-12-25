@@ -106,6 +106,7 @@
     "need-paid": "Yalnızca ücretli veya bazı planlarda",
     "need-admin": "Yönetici gerekebilir",
     "need-us": "Yalnızca ABD’de",
+    "need-adult": "Yalnızca 18 yaş ve üzeri",
     "need-computer": "Yalnızca bilgisayarda eklenir",
     "need-node": "Node.js gerekir",
     "need-mac": "Yalnızca Mac",

@@ -69,7 +69,7 @@ const LISTED = ['tested', 'documented', 'bridge']
 /** Found only by the search, which says that they cannot be connected: `waiting` until our service accepts them, `none` until the maker does. */
 const REFUSED = ['waiting', 'none']
 const GROUPS = ['coding', 'personal', 'platform'], WAYS = ['command', 'inside', 'chat', 'file', 'settings']
-const THEN = ['opens', 'asks', 'run', 'type', 'press'] as const, NEEDS = ['paid', 'admin', 'us', 'computer', 'node', 'mac', 'windows', 'android', 'self']
+const THEN = ['opens', 'asks', 'run', 'type', 'press'] as const, NEEDS = ['paid', 'admin', 'us', 'adult', 'computer', 'node', 'mac', 'windows', 'android', 'self']
 const listed = (a: Agent): boolean => LISTED.includes(a.state)
 /** Whether `path` is a non-empty file under reports/: what we call tested must be on record. */
 function onRecord(path: string | undefined): boolean {

@@ -106,6 +106,7 @@
     "need-paid": "Offre payante ou certaines offres seulement",
     "need-admin": "Peut nécessiter un administrateur",
     "need-us": "Aux États-Unis seulement",
+    "need-adult": "Réservé aux 18 ans et plus",
     "need-computer": "Ajout sur ordinateur seulement",
     "need-node": "Nécessite Node.js",
     "need-mac": "Sur Mac seulement",

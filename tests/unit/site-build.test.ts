@@ -19,7 +19,7 @@ function copyOfSources(): string {
   for (const path of ['site', 'public', 'scripts/build-site.ts', 'package.json', 'vercel.json', 'reports/real-runs']) cpSync(join(ROOT, path), join(root, path), { recursive: true })
   return root
 }
-type Agent = { id: string; name: string; group: string; usual?: true; state: string; add?: string; snippet?: unknown; older?: { snippet: string }; link?: string; needs?: string[]; aliases?: string[]; docs: string }
+type Agent = { id: string; name: string; group: string; usual?: true; state: string; add?: string; snippet?: unknown; then?: Record<string, unknown>; older?: { snippet: string }; link?: string; needs?: string[]; aliases?: string[]; docs: string }
 const directory = (root = ROOT) => JSON.parse(readFileSync(join(root, 'site/agents.json'), 'utf8')) as { front: string[]; makers: Record<string, string[]>; agents: Agent[] }
 const connects = (a: Agent): boolean => ['tested', 'documented', 'bridge'].includes(a.state)
 function editAgent(root: string, id: string, change: Record<string, unknown>): void {
@@ -46,7 +46,7 @@ test('with an endpoint every tab and every listed agent can be added, and nothin
   const out = join(tempDir(), 'out')
   assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: REAL }).code, 0)
   const { front, agents } = directory(), listed = agents.filter(connects), usual = listed.filter(a => a.usual), ids = (html: string) => html.match(/(?<=<code id="dir-add-)[^"]+/g)?.sort()
-  assert.equal(usual.length, 23); assert.ok(listed.length > 150)
+  assert.equal(usual.length, 24); assert.ok(listed.length > 150)
   for (const lang of ['zh-CN', ...LANGS]) {
     const at = lang === 'zh-CN' ? '' : lang, html = readFileSync(join(out, at, 'index.html'), 'utf8'), all = readFileSync(join(out, at, 'agents/index.html'), 'utf8'), join_ = readFileSync(join(out, at, 'join/index.html'), 'utf8')
     assert.match(html, /<code id="command-claude-code" dir="auto">claude mcp add --transport http a2a --scope user https:\/\/mcp\.a2a\.fun\/mcp<\/code>/)
@@ -80,9 +80,11 @@ test('every setup is well formed, for all folders where the maker offers that, a
   assert.match(String(of('openclaw').snippet), / --no-probe$/)
   assert.match(of('claude').link!, /^https:\/\/claude\.ai\//)
   assert.deepEqual(agents.filter(a => a.state === 'tested').map(a => a.id), ['claude', 'claude-code'])
-  // What our service refuses today is not offered on the first screen or in the list.
-  assert.deepEqual(agents.filter(a => a.state === 'waiting').map(a => a.id).sort(), ['cursor', 'gemini-app'])
-  assert.ok(!front.includes('cursor')); assert.ok(agents.filter(a => a.state === 'none').length <= 40)
+  // Our service accepts all that their makers let in, so nothing waits for us.
+  assert.deepEqual(agents.filter(a => a.state === 'waiting'), [])
+  assert.deepEqual([of('cursor').usual, of('cursor').then], [true, { asks: true }]); assert.ok(!front.includes('cursor'))
+  assert.deepEqual([of('gemini-app').then, of('gemini-app').needs], [{ press: 'Next' }, ['us', 'adult', 'computer']])
+  assert.ok(agents.filter(a => a.state === 'none').length <= 40)
 })
 
 test('one-click addresses carry the endpoint in the form the maker asks for', () => {

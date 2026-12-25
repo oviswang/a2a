@@ -106,6 +106,7 @@
     "need-paid": "有料プランまたは特定のプランのみ",
     "need-admin": "管理者の操作が必要な場合あり",
     "need-us": "米国のみ",
+    "need-adult": "18歳以上のみ",
     "need-computer": "追加はパソコンからのみ",
     "need-node": "Node.jsが必要",
     "need-mac": "Macのみ",

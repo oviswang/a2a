@@ -106,6 +106,7 @@
     "need-paid": "Chỉ gói trả phí hoặc một số gói",
     "need-admin": "Có thể cần quản trị viên",
     "need-us": "Chỉ dùng được tại Mỹ",
+    "need-adult": "Chỉ dành cho người từ 18 tuổi",
     "need-computer": "Chỉ thêm được trên máy tính",
     "need-node": "Cần Node.js",
     "need-mac": "Chỉ cho Mac",

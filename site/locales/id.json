@@ -106,6 +106,7 @@
     "need-paid": "Khusus paket berbayar atau paket tertentu",
     "need-admin": "Mungkin perlu administrator",
     "need-us": "Hanya di Amerika Serikat",
+    "need-adult": "Hanya untuk usia 18 tahun ke atas",
     "need-computer": "Hanya bisa ditambahkan di komputer",
     "need-node": "Perlu Node.js",
     "need-mac": "Khusus Mac",

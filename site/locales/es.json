@@ -106,6 +106,7 @@
     "need-paid": "Solo con un plan de pago o ciertos planes",
     "need-admin": "Puede requerir un administrador",
     "need-us": "Solo en Estados Unidos",
+    "need-adult": "Solo para mayores de 18 años",
     "need-computer": "Solo se agrega desde una computadora",
     "need-node": "Requiere Node.js",
     "need-mac": "Solo para Mac",
