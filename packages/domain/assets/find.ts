@@ -5,7 +5,7 @@ import { fail, notFound } from '#core/errors.ts'
 import { beijing, canonical, formatRef } from '#core/util.ts'
 import { CODE, KINDS } from '#contracts/kinds.ts'
 import { accessParams, authorHidden, isKeeper, lacking, maintainerOf, needing, outdated, refusesPurpose, requiredClosure, requiredClosures, type Node } from '../access.ts'
-import { mayActAlone, sameTask, taskNames } from '../lookup.ts'
+import { mayActAlone, onlyShortFacts, sameTask, taskNames } from '../lookup.ts'
 import { NO_LONGER, newsInPassing, sayStopped } from '../attention.ts'
 import { nodeRef } from '../capabilities/graph.ts'
 import { opinionsFor } from '../capabilities/reviews.ts'
@@ -291,7 +291,7 @@ const suggest = defineOp<Suggest, unknown>({
     budget_tokens: { type: 'integer', minimum: 1, maximum: BUDGET }, in_progress_ref: REF, explicit: { type: 'boolean', description: 'true only when the person asked for suggestions now.' },
   }, ['task_kind']),
   handler: async (ctx, i) => {
-    if (!i.explicit) await mayActAlone(ctx, 'lookup')
+    if (!i.explicit) { await mayActAlone(ctx, 'lookup'); await onlyShortFacts(ctx, 'lookup', [i.task_kind, i.language, i.market, i.purpose]) }
     const used = await taskNames(ctx), tasks = sameTask(used, i.task_kind), known = states(ctx), env = await inEnvironment(ctx, known, i.env_id, tasks)
     // zh_CN is zh-CN, and a method for the language holds for its regions.
     const spoken = i.language === undefined ? null : lower(i.language).trim().replaceAll('_', '-'), languages = spoken === null ? null : [spoken, spoken.replaceAll('-', '_'), spoken.split('-')[0]!]

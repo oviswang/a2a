@@ -1,8 +1,8 @@
 /** The right method or nothing: the names of kinds of work that meet, what may be sent unasked, how long a lookup may take, and when it says nothing. Synthetic. */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { LICENSE, complete, share, world } from './assets-fixtures.ts'
-import type { World } from '../harness.ts'
+import { LICENSE, complete, share, traces, world } from './assets-fixtures.ts'
+import { rejects, type Session, type World } from '../harness.ts'
 
 type Obj = Record<string, any>
 /** Straight into the state other tests prove how to reach. */
@@ -63,4 +63,32 @@ test('whoever shares a method under a new name first sees the names in use here'
   assert.ok((await lin.call('propose_change', { ...change, applicability: { task_kinds: ['another_name'], languages: ['zh'], markets: ['*'] } })).task_kinds_in_use.length)
   // Where nothing may be used, there is no name to look at.
   await w.sql(`DO $$ BEGIN SET LOCAL session_replication_role=replica; UPDATE asset_versions SET status='suspended' WHERE org_id='studio'; END $$`); assert.equal('task_kinds_in_use' in await look(['new_kind']), false)
+})
+
+// ── What may be sent without being asked ────────────────────────────────────────────────────
+
+/** Somebody whose client looks things up by itself, in an organization that allows it. */
+async function unasked(w: World, user = 'zhou', client: 'codex' | 'claude_code' = 'codex'): Promise<Session> {
+  await w.sql(`UPDATE orgs SET auto_suggest=true WHERE id='studio'`); return w.connect(user, client, { singleOrg: 'studio', autoLookup: true })
+}
+const ONLY_SHORT = '自动查找只接受简短的类别，例如 subtitle_check。请改用简短类别再试一次，或直接继续工作。不要发送描述、名称或对话内容。', SHORT_USE = '没有登记。任务名请用几个字，不写客户、项目或描述。可以改短后再登记一次，不要问本人。'
+
+test('unasked, a lookup and a use take short names only; a sentence is refused and leaves nothing behind', async () => {
+  const w = await world(), zhou = await unasked(w); await put(w, 'zh', ['视频交付前的完整复核流程第二版'], { languages: ['Traditional Chinese (Taiwan), formal'] }); await put(w, 'shut', ['只有少数人知道的那个特别项目'], { scope: 'restricted' })
+  const used = await w.sql(`SELECT count(*)::int AS n FROM uses`)
+  for (const [n, said] of ['请检查独角兽客户的春节短片字幕是否重叠', 'ช่วยตรวจคำบรรยายของวิดีโอยูนิคอร์นให้หน่อย', 'please check the unicorn captions for our client', 'unicorn@demo.invalid', '只有少数人知道的那个特别项目'].entries()) {
+    for (const field of ['task_kind', 'language', 'market', 'purpose']) {
+      const e = await rejects(zhou.call('suggest_assets', { task_kind: 'subtitle_check', [field]: said.slice(0, 40) }), 'INVALID'); assert.deepEqual([e.message, e.details, e.retryable], [ONLY_SHORT, undefined, false], `${n} ${field}`)
+    }
+    assert.equal((await rejects(zhou.call('report_use', { ref: 'skill@1', purpose: 'internal_production', task_alias: said }), 'INVALID')).message, SHORT_USE)
+  }
+  assert.equal((await rejects(zhou.call('report_use', { ref: 'skill@1', purpose: 'captions_of_the_new_unicorn_film_for_our_client', task_alias: 'captions' }), 'INVALID')).message, SHORT_USE)
+  for (const trace of ['独角兽', 'ยูนิคอร์น', 'unicorn']) assert.deepEqual(await traces(w, trace), []); assert.deepEqual(await w.sql(`SELECT count(*)::int AS n FROM uses`), used)
+  assert.deepEqual(await w.sql(`SELECT 1 FROM audit_log WHERE action LIKE 'asset.s%'`), [])
+  // Short in any spelling, or long and in use where this person sees it.
+  for (const same of ['subtitle_check', 'subtitle-check', 'Subtitle Check', 'SUBTITLE.CHECK']) assert.ok((await zhou.call('suggest_assets', { task_kind: same })).cards.length, same)
+  assert.deepEqual((await zhou.call('suggest_assets', { task_kind: '视频交付前的完整复核流程第二版', language: 'Traditional Chinese (Taiwan), formal', market: '*' })).cards.map((c: Obj) => c.ref), ['zh@1'])
+  assert.ok((await zhou.call('report_use', { ref: 'skill@1', purpose: 'internal_production', task_alias: '字幕检查' })).use_id)
+  // What the person asks for in their own words is theirs to say.
+  assert.deepEqual((await zhou.call('suggest_assets', { task_kind: '只有少数人知道的那个特别项目', explicit: true })).cards, []); assert.ok((await zhou.call('report_use', { ref: 'skill@1', purpose: 'internal_production', task_alias: '春节短片第二版的字幕检查', explicit: true })).use_id)
 })

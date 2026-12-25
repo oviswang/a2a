@@ -110,6 +110,8 @@ export const MESSAGES: Record<string, string> = {
   // W1
   // W2
   // W3
+  '自动查找只接受简短的类别，例如 subtitle_check。请改用简短类别再试一次，或直接继续工作。不要发送描述、名称或对话内容。': 'Automatic lookup takes only a short category such as subtitle_check. Try once more with one, or just carry on. Never send a description, a name or conversation text.',
+  '没有登记。任务名请用几个字，不写客户、项目或描述。可以改短后再登记一次，不要问本人。': 'Not recorded. Use a task name of a few words, without a customer, project or description. You may record it once more with a shorter one; do not ask the person.',
   '先看 task_kinds_in_use：如果其中一个就是同一类工作，请改用它重新预览，再把地址交给本人。': 'Look at task_kinds_in_use first: if one of them means this same kind of work, preview again with it before you give the person the address.',
   '请先把任务类型改成短代码，否则同事的智能体找不到。': "Make the task kind a short code first, or colleagues' agents will not find this.",
   // W4

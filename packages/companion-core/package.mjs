@@ -12,7 +12,7 @@ const PARTS = ['bin', 'src', 'probe', 'evidence', 'package.json']
 
 export function build(out) {
   // The package carries a copy so it needs nothing else; a copy that drifted must not ship.
-  for (const file of ['content-checks.mjs', 'skill-md.mjs']) {
+  for (const file of ['content-checks.mjs', 'short-fact.mjs', 'skill-md.mjs']) {
     const [ours, shared] = [path.join(HERE, 'src', file), path.join(ROOT, 'packages/contracts', file)].map((f) => fs.readFileSync(f))
     if (!ours.equals(shared)) throw new Error(`src/${file} differs from packages/contracts/${file}; copy it again`)
   }
