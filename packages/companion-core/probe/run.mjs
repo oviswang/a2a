@@ -91,7 +91,10 @@ export async function probe(client, program, say = () => {}) {
     return { client, version: init?.info?.version ?? version, runtime: 'local_cli', os: `${os.platform()}-${os.arch()}`, channel: 'interactive terminal and non-interactive run', trust: c.trust, policy: 'no managed policy', client_info: init?.info?.name ?? null,
       event_order: a.events.flatMap((e) => e.hook ? [e.hook] : e.mcp === 'call' ? ['(tool call)'] : []), event_fields: [...new Set(a.events.flatMap((e) => e.fields ?? []))].sort(),
       model: 'local stand-in, no account and no paid call', probed_at: new Date().toISOString(), observed }
-  } finally { try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }) } catch { /* the client is still closing files in its temporary profile */ } }
+  } finally {
+    // A client that was just closed may write its log once more, which would bring the folder back.
+    for (let i = 0; i < 10; i++) { try { fs.rmSync(root, { recursive: true, force: true }) } catch { /* it is writing right now */ } await sleep(300); if (i > 2 && !fs.existsSync(root)) break }
+  }
 }
 
 /** Drives the interactive client in tmux and presses keys the way a person would. */
