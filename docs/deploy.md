@@ -13,6 +13,18 @@
 
 主人的连接串绝不放进服务的环境变量。服务若发现自己的登录名是超级用户、能绕过行级隔离，或拥有任何一张表，会拒绝启动；数据库缺少迁移时也会拒绝启动。
 
+## 只有手机时
+
+第一节的 `OAUTH_JWKS` 和第三节第 3、4 步可以在 Google Cloud Shell（网页命令行）里完成。脚本会检查连接串、加上加密参数，并把结果换成内部主机名；机密只写进临时文件，不显示在屏幕上：
+
+```bash
+git clone https://github.com/oviswang/a2a.git && cd a2a
+bash scripts/operator.sh keys     # 得到 OAUTH_JWKS
+bash scripts/operator.sh db       # 建表，得到服务用的 DATABASE_URL
+```
+
+`render.yaml` 里的数据库是试运行用的最小档，正式使用前在 Render 升级到 `basic-1gb`。
+
 ## 一、准备密钥
 
 在操作人的电脑上，进入要发布的那个提交，运行 `npm ci`。密钥直接存进密码管理器，不发聊天、不进仓库。
