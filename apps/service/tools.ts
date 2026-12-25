@@ -73,11 +73,12 @@ const BEST = 3
 export function toolbox(ops: readonly Op[], origin: string) {
   const listed = new Map(ops.filter((o) => !o.httpOnly).map((o) => [o.name, o])), full = [...listed.values()].map(toolFor), extra = helpers(origin)
   /** The same for every person and organization, so that a client may keep it. Answers are described in openapi.json: no model was seen to get output schemas. */
-  const short = (atOnce: boolean): Tool[] => [...EVERYDAY.flatMap((n) => {
+  const short: Tool[] = [...EVERYDAY.flatMap((n) => {
     const op = listed.get(n); if (!op) return []
     const { outputSchema: _, ...t } = toolFor(op); t.inputSchema = plain(t.inputSchema)
-    return [atOnce && AT_ONCE.has(n) ? { ...t, _meta: { ...t._meta, 'anthropic/alwaysLoad': true } } : t]
+    return [t]
   }), ...extra]
+  const atOnce = (tools: Tool[]) => tools.map((t) => (AT_ONCE.has(t.name) ? { ...t, _meta: { ...t._meta, 'anthropic/alwaysLoad': true } } : t)), usual = { short, full }, looking = { short: atOnce(short), full: atOnce(full) }
   const elsewhere = (o: Op) => !!o.sensitive || COMPANION_ONLY.has(o.name), runWith = (o: Op) => (o.write ? 'run_change_tool' : 'run_read_tool')
   const rest = [...listed.values()].filter((o) => !(EVERYDAY as readonly string[]).includes(o.name)).map((op) => ({ op, verb: words(op.name.split('_')[0]!.replace(/^my$/, '')), heading: words(`${op.name} ${titleOf(op)}`), use: words(op.description.split('. ')[0]!), text: words(op.description) }))
   /** The verb of its name counts more, so that inviting comes before the three other things done with an invitation. Rare words count more too, so that "which of my" says little. */
@@ -91,7 +92,7 @@ export function toolbox(ops: readonly Op[], origin: string) {
   }
 
   return {
-    full, short: short(false), shortAtOnce: short(true), get: (name: string) => listed.get(name), helps: (name: string) => extra.some((t) => t.name === name),
+    full, short, list: (which: 'short' | 'full', auto: boolean): Tool[] => (auto ? looking : usual)[which], get: (name: string) => listed.get(name), helps: (name: string) => extra.some((t) => t.name === name),
     find(args: Record<string, unknown>) {
       check('find_tools', args)
       const query = String(args['query'] ?? '').trim(), exact = listed.get(query)

@@ -144,6 +144,18 @@ test('the three tools of automatic lookup are loaded at once only where it is ag
   await w.sql(`UPDATE orgs SET auto_suggest=false WHERE id='studio'`); assert.deepEqual(await agreed(), [])
 })
 
+test('the operator can list everything for every client: other tools are shown, nothing more is allowed, and no text names a tool that is not there', async () => {
+  const c = await s.authorize({ user: 'lin', clientName: 'Claude Code', singleOrg: 'studio', autoLookup: true }), ask = async (method: string, params = {}) => rpc(c.accessToken, method, params)
+  const begin = async () => (await ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'x', version: '1' } })).instructions as string, call = async (name: string, args = {}) => JSON.parse((await ask('tools/call', { name, arguments: args })).content[0].text)
+  const atOnce = (tools: any[]) => tools.filter((t) => t._meta['anthropic/alwaysLoad']).map((t) => t.name), answers = async () => [(await call('list_invites')).data, (await call('leave_org', { idempotency_key: 'k' })).code, (await call('run_read_tool', { tool: 'list_orgs' })).data]
+  await w.sql(`UPDATE orgs SET auto_suggest=true WHERE id='studio'`); const [short, texts, usual] = [(await ask('tools/list')).tools, await begin(), await answers()]
+  s.env.toolList = 'full'
+  try {
+    const { tools } = await ask('tools/list'); assert.deepEqual(tools.map((t: any) => t.name).sort(), LISTED.map((o) => o.name).sort())
+    assert.deepEqual(atOnce(tools).sort(), atOnce(short).sort()); assert.equal(await begin(), texts.replace(/\n- For anything else, such as invitations, call find_tools\./, '')); assert.doesNotMatch(await begin(), /find_tools/)
+    assert.deepEqual(await answers(), usual); s.env.toolList = 'short'; assert.deepEqual((await ask('tools/list')).tools, short)
+  } finally { delete s.env.toolList; await w.sql(`UPDATE orgs SET auto_suggest=false WHERE id='studio'`) }
+})
 test('helpers: any other operation is found, runs through the same checks, and what belongs to the Companion stays there', async () => {
   const lin = await connect(s, 'lin', 'Cursor', 'org:studio'), mei = await connect(s, 'mei', 'Cursor', 'org:studio')
   const inside = (c: typeof lin, kind: 'read' | 'change', tool: string, args?: object | string) => c.call(`run_${kind}_tool`, { tool, ...(args === undefined ? {} : { arguments_json: typeof args === 'string' ? args : JSON.stringify(args) }) })

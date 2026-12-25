@@ -83,7 +83,8 @@ the person's own pages (/do) ───────────── browser ses
 16. **Which tools a client is shown depends on the kind of client, never on a role or an organization** (`apps/service/tools.ts`),
     because clients keep the list. A Companion, known by its registered name or by `session` mode, gets every operation. All
     others get 15 everyday ones without output schemas, and `find_tools`, `run_read_tool` and `run_change_tool` for the rest:
-    many clients send the whole list to the model with every message. The helpers use the same pipeline, but without the session
+    many clients send the whole list to the model with every message. With `TOOL_LIST=full` the operator shows them every operation
+    instead: the way back should agents choose worse from the short list. It changes what is listed, never what may be called. The helpers use the same pipeline, but without the session
     handle, so nothing sensitive runs through them; `discover_candidates` and the choice of an organization do not either. Every
     operation still answers to its own name. A new one needs an English title, in `words.ts` or, if it only reads, in `tool-titles.ts`.
 17. **What only a person may do has a page of theirs, and an agent gets nothing but its address** (`/do`, `apps/service/pages/act.ts`,

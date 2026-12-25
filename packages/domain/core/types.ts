@@ -36,6 +36,8 @@ export interface Env {
   orgCreation?: 'open' | string[]
   /** Kinds of client that may not look things up or record a use without being asked, for now. The client names itself, so this is a brake and protects nothing. */
   lookupOffFor?: ReadonlySet<ClientKind> | undefined
+  /** What clients other than a Companion are shown. It never decides what they may call. Undefined: short. */
+  toolList?: 'short' | 'full' | undefined
   /** Active organizations one person may have created. Undefined: 5. */
   maxOrgsPerPerson?: number
   ttl: { contextHours: number; confirmMinutes: number; ticketMinutes: number; exportHours: number }
