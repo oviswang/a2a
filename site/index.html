@@ -27,6 +27,7 @@
 <noscript><link rel="stylesheet" href="/noscript.css"></noscript>
 <script src="/unfold/paper.js" defer></script>
 <script src="/hero.js" type="module"></script>
+<script src="/common.js" type="module"></script>
 <script src="/app.js" type="module"></script>
 </head>
 <body>
@@ -79,9 +80,10 @@
 <div class="eyeline"><span>{{agents-label}}</span><span lang="en" dir="ltr">{{agents-label-en}}</span></div>
 <h2 id="agents-title">{{agents-title}}</h2>
 <p>{{agents-intro}}</p>
-<input id="find" class="js" type="search" aria-label="{{agents-search}}" placeholder="{{agents-search}}" autocomplete="off" spellcheck="false">
+<input id="find" class="js" type="search" data-all="{{directory}}" aria-label="{{agents-search}}" placeholder="{{agents-search}}" autocomplete="off" spellcheck="false">
 {{agents}}
 <p id="none" hidden>{{agents-none}}</p>
+<p><button class="open js" type="button" data-dialog="after-dialog">{{after-title}}</button></p>
 <p class="small">{{agents-date}}</p>
 </div>
 </section>

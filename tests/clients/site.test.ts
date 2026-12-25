@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { NO_BROWSER, ROOT, buildSite, loadPlaywright, serveSite, tempDir, type Override } from './site.kit.ts'
+import { LANGS, NO_BROWSER, OVERFLOW, ROOT, buildSite, loadPlaywright, serveSite, tempDir, visitor, type Override } from './site.kit.ts'
 
 const options = { skip: NO_BROWSER, timeout: 90_000 }
 
 const HEADLINE = '带上你的智能体来上班。', ENGLISH = 'Bring your AI agent to work.', PROMISE = '一个人进步，整个组织都有机会进步。'
-const LANGS = readdirSync(join(ROOT, 'site/locales')).map(f => f.replace('.json', '')).filter(l => l !== 'zh-CN')
 const ENDPOINT = 'https://api.a2a.fun/mcp'
 const WIDTHS = [320, 360, 390, 768, 1440]
 let browser: any, preview: Awaited<ReturnType<typeof serveSite>>, production: typeof preview
+const visit = visitor(() => browser)
 
 before(async () => {
   if (NO_BROWSER) return
@@ -23,17 +23,6 @@ before(async () => {
 })
 after(async () => { await browser?.close(); preview?.close(); production?.close() })
 
-/* Opens a page that fails the test on any console error, CSP violation, failed request or third-party call. */
-async function visit(url: string, context: Record<string, unknown> = {}, path = '/') {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN', ...context })
-  const page = await ctx.newPage(), problems: string[] = []
-  page.on('console', (m: any) => { if (['error', 'warning'].includes(m.type())) problems.push(m.text()) })
-  page.on('pageerror', (e: Error) => problems.push(e.message))
-  page.on('request', (r: any) => { if (!r.url().startsWith(url) && !r.url().startsWith('blob:')) problems.push(`external ${r.url()}`) })
-  page.on('response', (r: any) => { if (r.status() >= 400) problems.push(`${r.status()} ${r.url()}`) })
-  await page.goto(url + path)
-  return { page, close: async () => { await ctx.close(); assert.deepEqual(problems, []) } }
-}
 const state = (page: any, value: string, timeout = 5000) => page.waitForSelector(`#piece[data-state="${value}"]`, { timeout })
 const pixels = (page: any): Promise<string> => page.evaluate("document.getElementById('film').toDataURL()")
 /* page.waitForFunction needs unsafe-eval, which the site's policy rightly refuses. */
@@ -46,20 +35,6 @@ async function tabTo(page: any, name: string) {
   for (let i = 0; i < 30; i++) { if (await focused(page) === name) return; await page.keyboard.press('Tab') }
   assert.fail(`${name} is not reachable with Tab`)
 }
-
-/* Nothing may stick out sideways, including what an overflow:hidden ancestor would silently cut off. */
-const OVERFLOW = `(() => {
-  const wide = document.documentElement.clientWidth, out = []
-  if (document.documentElement.scrollWidth > wide) out.push('page')
-  for (const e of document.querySelectorAll('h1,h2,h3,p,a,button,code,q,span,.terminal,.pair')) {
-    const box = e.getBoundingClientRect()
-    if (box.width && getComputedStyle(e).visibility === 'visible' && e.checkVisibility() && (box.left < -.5 || box.right > wide + .5)) out.push(e.outerHTML.slice(0, 80))
-    if (e.matches('button,code,h1') && e.scrollWidth > e.clientWidth + 1 && e.clientWidth) out.push('clipped ' + e.outerHTML.slice(0, 80))
-  }
-  return out })()`
-const HEADER = `(() => {
-  const all = [...document.querySelectorAll('header > *')].map(e => [e.id || e.className, e.getBoundingClientRect()]).filter(([, b]) => b.width).sort((a, b) => a[1].left - b[1].left)
-  return all.slice(1).filter(([, b], i) => b.left < all[i][1].right).map(([name]) => name).join() })()`
 
 test('[W01] homepage keeps its lines and the brand sentence opens the four-step example from the keyboard at every width', options, async () => {
   for (const width of WIDTHS) {
@@ -99,29 +74,122 @@ test('the brand lines appear word for word', options, async () => {
   await close()
 })
 
-test('the directory finds an agent by part of its name and hands over what to paste', options, async () => {
+type Agent = { id: string; name: string; group: string; usual?: true; state: string }
+const AGENTS = (JSON.parse(readFileSync(join(ROOT, 'site/agents.json'), 'utf8')) as { agents: Agent[] }).agents, LISTED = AGENTS.filter(a => ['tested', 'documented', 'bridge'].includes(a.state))
+const row = (page: any, id: string) => page.locator(`#agent-${id}`)
+/** Types into the search and gives the ids of what is shown. */
+async function search(page: any, words: string): Promise<string[]> {
+  await page.locator('#find').fill(words)
+  await until(page, "!!document.getElementById('cannot')")
+  return page.locator('#agents li[data-find]:visible').evaluateAll((all: any[]) => all.map(e => e.id.replace('agent-', '')))
+}
+
+test('the directory finds an agent by any of its names and hands over what to paste', options, async () => {
   const { page, close } = await visit(production.url, { viewport: { width: 390, height: 800 }, permissions: ['clipboard-read', 'clipboard-write'] })
-  const agents = (JSON.parse(readFileSync(join(ROOT, 'site/agents.json'), 'utf8')) as { agents: { name: string; state: string }[] }).agents.filter(a => a.state !== 'none')
-  const shown = page.locator('#agents li:visible'), row = (name: string) => page.locator('#agents li').filter({ has: page.locator(`summary b:text-is("${name}")`) })
-  assert.ok(agents.length >= 50)
-  assert.equal(await page.locator('#agents li').count(), agents.length)
-  await page.locator('#find').fill('open claw')
-  assert.deepEqual(await shown.locator('summary b').allTextContents(), ['OpenClaw'])
-  await row('OpenClaw').locator('summary').click()
-  await row('OpenClaw').locator('button').click()
-  assert.equal(await page.evaluate('navigator.clipboard.readText()'), await row('OpenClaw').locator('code').textContent())
-  assert.ok((await row('OpenClaw').locator('code').textContent()).includes(ENDPOINT))
+  assert.equal(await page.locator('#agents li[data-find]').count(), LISTED.filter(a => a.usual).length)
+  assert.deepEqual(await search(page, 'open claw'), ['openclaw'])
+  await row(page, 'openclaw').locator('summary').click()
+  await row(page, 'openclaw').locator('button').first().click()
+  assert.equal(await page.evaluate('navigator.clipboard.readText()'), await row(page, 'openclaw').locator('code').first().textContent())
+  assert.ok((await row(page, 'openclaw').locator('code').first().textContent()).includes(ENDPOINT))
   assert.deepEqual(await page.evaluate(OVERFLOW), [])
+  // Case, width, accents, spaces, other scripts and other names make no difference.
+  for (const [words, id] of [['ＣＯＤＥＸ', 'codex-cli'], ['vscode', 'github-copilot-vscode'], ['Géminis', 'gemini-cli'], ['千问', 'qwenwork'], ['通义灵码', 'lingma'], ['腾讯', 'codebuddy'], ['クロード', 'claude'], ['كلود', 'claude'],
+    ['Клод', 'claude'], ['anthropic code', 'claude-code'], ['roo code', 'zoo-code']] as const) {
+    assert.ok((await search(page, words)).includes(id), words)
+  }
   // Agents that need a program of their own on the person's computer say so before it is run.
-  await page.locator('#find').fill('comate')
-  await row('Baidu Comate (文心快码)').locator('summary').click()
-  assert.match(await row('Baidu Comate (文心快码)').innerText(), /在你的电脑上运行一个小型开源程序[\s\S]*Node\.js/)
-  await page.locator('#find').fill('no such agent')
-  assert.equal(await shown.count(), 0)
+  await search(page, 'comate')
+  await row(page, 'comate').locator('summary').click()
+  assert.match(await row(page, 'comate').innerText(), /在你的电脑上运行一个小型开源程序[\s\S]*Node\.js/)
+  // Those that cannot be connected are found, and say so without a setup.
+  for (const [words, id] of [['Siri', 'siri'], ['扣子', 'coze'], ['豆包', 'doubao'], ['cursor', 'cursor'], ['腾讯元宝', 'yuanbao']] as const) {
+    assert.ok((await search(page, words)).includes(id), words)
+    assert.match(await row(page, id).innerText(), /目前还不能连接 A2A\.FUN。/)
+    assert.equal(await row(page, id).locator('code, button').count(), 0)
+  }
+  assert.deepEqual(await search(page, 'no such agent'), [])
   assert.ok(await page.locator('#none').isVisible())
   await page.locator('#find').fill('')
   assert.equal(await page.locator('#agents .group:visible').count(), 3)
+  assert.equal(await page.locator('#agents li[data-find]:visible').count(), LISTED.filter(a => a.usual).length)
+  assert.equal(await page.locator('#cannot').isVisible(), false)
   assert.equal(await page.locator('footer a[href="https://github.com/oviswang/a2a"]').count(), 1)
+  await close()
+})
+
+test('one button unfolds the rest of a group, and leads to the page of all agents when the list cannot be loaded', options, async () => {
+  const group = LISTED.filter(a => a.group === 'coding')
+  for (const lang of ['', 'ar/']) {
+    const { page, close } = await visit(production.url, { viewport: { width: 320, height: 800 }, locale: lang ? 'ar' : 'zh-CN' }, `/${lang}`)
+    const shown = page.locator('#coding li:visible'), more = page.locator('#coding .more')
+    assert.match(await more.textContent(), new RegExp(String(group.length - group.filter(a => a.usual).length)))
+    await more.click()
+    await until(page, `document.querySelectorAll('#coding li:not([hidden])').length === ${group.length}`)
+    assert.equal(await shown.count(), group.length); assert.equal(await more.isVisible(), false)
+    assert.equal(await page.locator('#personal li:visible').count(), LISTED.filter(a => a.group === 'personal' && a.usual).length)
+    assert.equal(await page.evaluate("document.activeElement.closest('li')?.dataset.rest"), '')
+    assert.deepEqual(await page.evaluate(OVERFLOW), [])
+    await close()
+  }
+  const ctx = await browser.newContext({ locale: 'zh-CN' }), page = await ctx.newPage()
+  await page.route('**/agents/', (route: any) => (route.request().resourceType() === 'fetch' ? route.abort() : route.continue()))
+  await page.goto(production.url)
+  await page.locator('#personal .more').click()
+  await page.waitForURL('**/agents/#personal')
+  assert.equal(await page.locator('#agents li:visible').count(), LISTED.length)
+  await ctx.close()
+})
+
+test('the page of all agents fits every setup on a phone, in both writing directions, and searches without loading more', options, async () => {
+  for (const [width, lang] of [[320, ''], [390, 'en/'], [320, 'ur/'], [390, 'ar/']] as const) {
+    const { page, close } = await visit(production.url, { viewport: { width, height: 800 }, locale: lang.slice(0, -1) || 'zh-CN' }, `/${lang}agents/`)
+    await page.evaluate("for (const d of document.querySelectorAll('#agents details')) { d.name = ''; d.open = true }")
+    assert.deepEqual(await page.evaluate(OVERFLOW), [], `${lang} at ${width}`)
+    // Commands and menu names keep their own direction.
+    assert.equal(await page.evaluate("[...document.querySelectorAll('#agents code')].every(c => getComputedStyle(c).direction === 'ltr')"), true)
+    assert.deepEqual(await search(page, '智谱 zcode'), ['zcode'])
+    await close()
+  }
+})
+
+test('phones start with the agent that needs no command, computers with Claude Code', options, async () => {
+  for (const [context, name] of [[{ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true }, 'Claude'], [{ viewport: { width: 1024, height: 1366 }, isMobile: true, hasTouch: true }, 'Claude'], [{}, 'Claude Code']] as const) {
+    const { page, close } = await visit(production.url, context)
+    assert.equal(await page.locator('#choices [aria-selected=true]').textContent(), name)
+    const panel = page.locator('.client:not([hidden])')
+    if (name === 'Claude') assert.equal(new URL(await panel.locator('a.open').getAttribute('href')).searchParams.get('connectorUrl'), ENDPOINT)
+    else assert.match(await panel.innerText(), /然后登录，在终端运行：\s*claude mcp login a2a/)
+    await close()
+  }
+})
+
+test('the privacy dialog makes four points and leads to the policy and to the person’s connections', options, async () => {
+  for (const [path, policy] of [['/', '/privacy/#zh'], ['/en/', '/privacy/']] as const) {
+    const { page, close } = await visit(production.url, { viewport: { width: 320, height: 800 }, locale: path === '/' ? 'zh-CN' : 'en' }, path)
+    await page.locator('footer [data-dialog=privacy-dialog]').click()
+    const dialog = page.locator('#privacy-dialog')
+    assert.equal(await dialog.locator('li').count(), 4)
+    assert.deepEqual(await dialog.locator('a').evaluateAll((all: any[]) => all.map(a => a.getAttribute('href'))), [policy, 'https://api.a2a.fun/connections'])
+    assert.doesNotMatch(await dialog.innerText(), /示例|sample|example/)
+    assert.deepEqual(await page.evaluate(OVERFLOW), [])
+    await close()
+  }
+})
+
+test('an invitation needs no sentence to type, and its page can be passed on', options, async () => {
+  const { page, close } = await visit(production.url, { viewport: { width: 390, height: 800 }, permissions: ['clipboard-read', 'clipboard-write'] })
+  await page.locator('#invite').click()
+  const dialog = page.locator('#invite-dialog')
+  assert.equal(await dialog.locator('[data-copy], q').count(), 0)
+  assert.match(await dialog.innerText(), /收到邀请的那个 Google 账号[\s\S]*接受邀请[\s\S]*没有看到邀请/)
+  await dialog.locator('a').click()
+  await page.waitForURL('**/join/')
+  assert.equal(await page.locator('#join ol > li').count(), 3)
+  await page.locator('.forward [data-copy]').click()
+  assert.equal(await page.evaluate('navigator.clipboard.readText()'), 'https://a2a.fun/join/')
+  await page.locator('#join ol [data-copy]').click()
+  assert.equal(await page.evaluate('navigator.clipboard.readText()'), ENDPOINT)
   await close()
 })
 
@@ -136,40 +204,6 @@ test('the privacy policy and the terms open from the footer, fit a phone, and as
     assert.match(text, /GitHub/); assert.doesNotMatch(text, /[\w.]+@[\w.]+\.\w+/)
     await close()
   }
-})
-
-test('every language fits at every width and its controls speak it', options, async () => {
-  const queue = LANGS.slice()
-  await Promise.all(Array.from({ length: 6 }, async () => { for (let lang; (lang = queue.shift());) {
-    const said = JSON.parse(readFileSync(join(ROOT, `site/locales/${lang}.json`), 'utf8'))
-    for (const width of [...WIDTHS, 1024, 1280, 1340]) {
-      const { page, close } = await visit(production.url, { viewport: { width, height: 800 }, locale: lang }, `/${lang}/`)
-      assert.equal(await page.locator('h1').textContent(), said.text.headline + said.text['headline-stop'])
-      assert.deepEqual(await page.evaluate(OVERFLOW), [], `${lang} at ${width}`)
-      assert.equal(await page.evaluate(HEADER), '', `${lang} header at ${width}`)
-      if (width <= 390 || width === 1280) {
-        await page.locator('#lang summary').click()
-        assert.deepEqual(await page.evaluate(OVERFLOW), [], `${lang} menu at ${width}`)
-        await page.keyboard.press('Escape')
-      }
-      if (width === 390) {
-        for (const tab of await page.locator('#list [role=tab], #stages [role=tab], #choices [role=tab]').all()) { await tab.click(); assert.deepEqual(await page.evaluate(OVERFLOW), [], `${lang} ${await tab.textContent()}`) }
-        assert.equal(await page.locator('#next').textContent(), said.text.again)
-        assert.equal(await page.locator('#replay').getAttribute('aria-label'), said.text['film-pause'])
-        for (const group of await page.locator('#agents .group').all()) {
-          if (await group.getAttribute('open') === null) await group.locator('> summary').click()
-          await group.locator('li summary').first().click()
-          assert.deepEqual(await page.evaluate(OVERFLOW), [], `${lang} directory`)
-        }
-        for (const id of ['help-codex', 'privacy-dialog']) {
-          await page.evaluate(`document.getElementById('${id}').showModal()`)
-          assert.deepEqual(await page.evaluate(OVERFLOW), [], `${lang} ${id}`)
-          await page.keyboard.press('Escape')
-        }
-      }
-      await close()
-    }
-  } }))
 })
 
 test('the first visit follows the browser language and the menu overrules it', options, async () => {
@@ -197,13 +231,13 @@ test('the first visit follows the browser language and the menu overrules it', o
   await close()
 })
 
-test('[W02] preview labels all six options as examples, and production refuses placeholders and undocumented claims', options, async () => {
+test('[W02] preview labels all seven options as examples, and production refuses placeholders and undocumented claims', options, async () => {
   const { page, close } = await visit(preview.url)
   const tabs = page.locator('#choices [role=tab]'), panel = page.locator('.client:not([hidden])')
-  assert.deepEqual(await tabs.allTextContents(), ['Claude Code', 'Codex', 'Muse Code', 'Cursor', 'ChatGPT', '其他'])
+  assert.deepEqual(await tabs.allTextContents(), ['Claude', 'Claude Code', 'Codex', 'ChatGPT', 'Muse Code', 'OpenCode', '其他'])
   const commands = [
-    'claude mcp add --transport http a2a https://api.a2a.example/mcp', 'codex mcp add a2a --url https://api.a2a.example/mcp',
-    '{"schema_version":1,"mcpServers":{"a2a":{"type":"streamable-http","url":"https://api.a2a.example/mcp"}}}', '{"mcpServers":{"a2a":{"url":"https://api.a2a.example/mcp"}}}', 'https://api.a2a.example/mcp', 'https://api.a2a.example/mcp',
+    'https://api.a2a.example/mcp', 'claude mcp add --transport http a2a --scope user https://api.a2a.example/mcp', 'codex mcp add a2a --url https://api.a2a.example/mcp', 'https://api.a2a.example/mcp',
+    '{"schema_version":1,"mcpServers":{"a2a":{"type":"streamable-http","url":"https://api.a2a.example/mcp"}}}', 'opencode mcp add a2a --global --url https://api.a2a.example/mcp', 'https://api.a2a.example/mcp',
   ]
   for (const [i, expected] of commands.entries()) {
     await tabs.nth(i).click()
@@ -221,14 +255,14 @@ test('[W02] preview labels all six options as examples, and production refuses p
   assert.match(placeholder.stderr, /placeholder/)
   assert.equal(existsSync(out), false, 'nothing is left that could be published')
   for (const path of ['site', 'public', 'scripts/build-site.ts', 'reports/real-runs']) cpSync(join(ROOT, path), join(root, path), { recursive: true })
-  const file = join(root, 'site/clients.json'), original = readFileSync(file, 'utf8')
-  for (const id of ['claude-code', 'codex', 'muse', 'cursor', 'chatgpt', 'other']) {
+  const file = join(root, 'site/agents.json'), original = readFileSync(file, 'utf8')
+  for (const id of JSON.parse(original).front) {
     const data = JSON.parse(original)
-    delete data.clients.find((c: any) => c.id === id).docs
+    delete data.agents.find((a: any) => a.id === id).docs
     writeFileSync(file, JSON.stringify(data))
     const run = buildSite('production', out, { A2A_PUBLIC_MCP_URL: ENDPOINT }, root)
     assert.notEqual(run.code, 0)
-    assert.match(run.stderr, new RegExp(`${id} is marked available, but names no documentation`))
+    assert.match(run.stderr, new RegExp(`${id} must name its source`))
     assert.equal(existsSync(out), false)
   }
 })
@@ -236,11 +270,11 @@ test('[W02] preview labels all six options as examples, and production refuses p
 test('production offers every client its setup, never claims a connection, and fits at every width', options, async () => {
   for (const width of WIDTHS) {
     const { page, close } = await visit(production.url, { viewport: { width, height: 800 } })
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 7; i++) {
       await page.locator('#choices [role=tab]').nth(i).click()
       const panel = page.locator('.client:not([hidden])')
-      assert.ok((await panel.locator('code').textContent()).includes(ENDPOINT))
-      assert.equal(await panel.locator('[data-copy]').count(), 1)
+      assert.ok((await panel.locator('.terminal code').textContent()).includes(ENDPOINT))
+      assert.equal(await panel.locator('.terminal [data-copy]').count(), 1)
       assert.doesNotMatch(await panel.innerText(), /已连接|尚未|未实测|待验证|示例/)
       assert.deepEqual(await page.evaluate(OVERFLOW), [])
     }
@@ -332,7 +366,7 @@ test('without scripts the poster and all content are readable', options, async (
   for (const width of [320, 1440]) {
     const { page, close } = await visit(preview.url, { javaScriptEnabled: false, viewport: { width, height: 800 } })
     assert.ok(await page.locator('#still').isVisible())
-    assert.equal(await page.locator('[role=tabpanel]:visible').count(), 6 + 10 + 4)
+    assert.equal(await page.locator('[role=tabpanel]:visible').count(), 7 + 10 + 4)
     assert.equal(await page.locator('button:visible').count(), 0)
     assert.ok(await page.locator('nav a').first().isVisible())
     assert.ok(await page.locator('html').evaluate((e: any) => e.scrollWidth <= e.clientWidth))
@@ -342,7 +376,7 @@ test('without scripts the poster and all content are readable', options, async (
 
 test('selectors work as tabs from the keyboard', options, async () => {
   const { page, close } = await visit(preview.url)
-  for (const [list, count] of [['choices', 6], ['list', 10], ['stages', 4]] as const) {
+  for (const [list, count] of [['choices', 7], ['list', 10], ['stages', 4]] as const) {
     const tabs = page.locator(`#${list} [role=tab]`)
     assert.equal(await tabs.count(), count)
     const check = async (at: number) => {
@@ -367,27 +401,27 @@ test('copy buttons fill the clipboard, and a blocked clipboard leaves the text s
   const { page, close } = await visit(preview.url, { permissions: ['clipboard-read', 'clipboard-write'] })
   await page.locator('.client:not([hidden]) [data-copy]').press('Enter')
   await until(page, "document.getElementById('toast').textContent === '已复制到剪贴板'")
-  assert.equal(await page.evaluate('navigator.clipboard.readText()'), 'claude mcp add --transport http a2a https://api.a2a.example/mcp')
+  assert.equal(await page.evaluate('navigator.clipboard.readText()'), 'claude mcp add --transport http a2a --scope user https://api.a2a.example/mcp')
   await page.locator('#list [role=tab]').nth(5).click()
   await page.locator('.assetbody:not([hidden]) [data-copy]').click()
   assert.equal(await page.evaluate('navigator.clipboard.readText()'), '之前哪些误报导致了返工？给我一个可以复现的样例。')
-  await page.locator('#invite').click()
-  await page.locator('#invite-dialog [data-copy]').click()
-  await until(page, "navigator.clipboard.readText().then(t => t.startsWith('查看我的组织邀请'))")
+  await page.locator('.client:not([hidden]) [data-dialog]').click()
+  await page.locator('#help-claude-code .try [data-copy]').click()
+  await until(page, "navigator.clipboard.readText().then(t => t === '看看我的组织有没有适合这项工作的方法。')")
   assert.equal(await page.locator('dialog[open]').count(), 0)
 
   await page.evaluate("navigator.clipboard.writeText = () => Promise.reject(new Error('blocked'))")
   await page.locator('.client:not([hidden]) [data-copy]').click()
   await page.waitForSelector('#copy-dialog[open]')
-  assert.equal(await page.evaluate('getSelection().toString().trim()'), 'claude mcp add --transport http a2a https://api.a2a.example/mcp')
+  assert.equal(await page.evaluate('getSelection().toString().trim()'), 'claude mcp add --transport http a2a --scope user https://api.a2a.example/mcp')
   await close()
 })
 
 test('dialogs and the small-screen menu open and close from the keyboard and return focus', options, async () => {
   const { page, close } = await visit(preview.url, { viewport: { width: 390, height: 800 } })
   for (const [opener, id, text] of [
-    ['#invite', 'invite-dialog', /不要在对话里粘贴邀请令牌/], ['.client:not([hidden]) [data-dialog]', 'help-claude-code', /不会连接生产服务/],
-    ['footer [data-dialog]', 'privacy-dialog', /每次会话只访问一个组织/],
+    ['#invite', 'invite-dialog', /不要在对话里粘贴邀请令牌/], ['.client:not([hidden]) [data-dialog]', 'help-claude', /不会连接生产服务[\s\S]*第一次连接会打开授权页面/],
+    ['footer [data-dialog]', 'privacy-dialog', /不会自动发给 A2A\.FUN[\s\S]*确认后才会交给你选的组织[\s\S]*自动查找默认关闭[\s\S]*离开组织后/],
   ] as const) {
     await page.locator(opener).focus()
     await page.keyboard.press('Enter')

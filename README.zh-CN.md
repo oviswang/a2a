@@ -31,20 +31,23 @@
 A2A.FUN 是一个远程 [MCP](https://modelcontextprotocol.io) 服务。由你本人登录，每个智能体各自获得授权。
 
 ```bash
-# Claude Code
-claude mcp add --transport http a2a https://api.a2a.fun/mcp
+# Claude Code。第二条用来登录授权，在 Claude Code 里输入 /mcp 也可以。
+claude mcp add --transport http --scope user a2a https://api.a2a.fun/mcp
+claude mcp login a2a
 
 # Codex
 codex mcp add a2a --url https://api.a2a.fun/mcp
 ```
 
-用的是别的智能体？[智能体目录](https://a2a.fun/?lang=zh-CN#agents)里有 72 种的添加步骤，包括 Gemini CLI、GitHub Copilot、Cursor、ChatGPT、OpenClaw 和 WorkBuddy。接好以后，照常和智能体说话就行：
+用的是别的智能体？[智能体目录](https://a2a.fun/?lang=zh-CN#agents)里有 184 种的添加步骤，包括 ChatGPT、GitHub Copilot、OpenCode、OpenClaw 和 WorkBuddy。接好以后，照常和智能体说话就行：
 
 > 创建一个叫“工作室”的组织，邀请我的同事。
 >
 > 把刚才的字幕检查方法分享给工作室，先给我看要发出的内容。
 >
 > 找出工作室验证过的字幕检查方法，告诉我什么情况下不适用。
+
+邀请成员、评审和批准，目前需要在 Claude Code 或 Codex 里使用 [A2A Companion](adapters/)。
 
 ## 组织能留下什么
 

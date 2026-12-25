@@ -33,37 +33,6 @@ function tabs(list, onSelect) {
   return select
 }
 
-let toastTimer
-function notify(text) {
-  $('toast').textContent = text
-  clearTimeout(toastTimer)
-  toastTimer = setTimeout(() => { $('toast').textContent = '' }, 2300)
-}
-
-async function copy(source) {
-  const text = source.textContent
-  // A toast would sit underneath an open modal dialog.
-  source.closest('dialog')?.close()
-  try {
-    await navigator.clipboard.writeText(text)
-    notify($('toast').dataset.copied)
-  } catch {
-    $('copy-text').textContent = text
-    $('copy-dialog').showModal()
-    getSelection().selectAllChildren($('copy-text'))
-  }
-}
-
-document.addEventListener('click', e => {
-  const button = e.target.closest('button')
-  if (button?.dataset.copy) copy($(button.dataset.copy))
-  if (button?.dataset.dialog) $(button.dataset.dialog).showModal()
-  if (e.target.localName === 'dialog') {
-    const box = e.target.getBoundingClientRect()
-    if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) e.target.close()
-  }
-})
-
 /* The strip of folded paper on the asset card. The shape is continuous in `at`, so it can refold between kinds. */
 const facet = (points, fill) => `<polygon points="${points.map(p => p.map(n => n.toFixed(1)).join()).join(' ')}" fill="${fill}"/>`
 const gradients = [['#f9f9f4', '#a4a69f'], ['#f7f7ef', '#c1c3bd'], ['#7d807a', '#e5e7e1'], ['#5b5e59', '#b4b6b3']]
@@ -91,19 +60,9 @@ function refold(to) {
   step(start)
 }
 
-const items = [...document.querySelectorAll('#agents li')].map(li => [li, li.querySelector('summary b').textContent + ' ' + li.querySelector('.mark').textContent])
-const plain = text => text.toLowerCase().replace(/[\s._-]/g, '')
-$('find').oninput = e => {
-  const wanted = plain(e.target.value)
-  for (const [li, name] of items) li.hidden = !plain(name).includes(wanted)
-  for (const group of document.querySelectorAll('#agents .group')) {
-    group.hidden = !group.querySelector('li:not([hidden])')
-    if (wanted) group.open = true
-  }
-  $('none').hidden = !!document.querySelector('#agents li:not([hidden])')
-}
-
-tabs($('choices'))
+// A phone cannot run a command, so it starts with the agent that needs none.
+const choose = tabs($('choices'))
+if (matchMedia('(pointer: coarse), (max-width: 480px)').matches) choose([...$('choices').children].findIndex(tab => tab.id === 'tab-client-claude'))
 drawPaper(0, 0)
 tabs($('list'), refold)
 
@@ -117,20 +76,13 @@ const goTo = tabs($('stages'), i => {
 goTo(0)
 $('next').onclick = () => goTo((stage + 1) % stages.length)
 
-const lang = $('lang')
 const setMenu = open => {
   $('nav').classList.toggle('open', open)
   $('menu').setAttribute('aria-expanded', String(open))
 }
-lang.addEventListener('toggle', () => { if (lang.open) setMenu(false) })
+$('lang').addEventListener('toggle', e => { if (e.target.open) setMenu(false) })
 $('menu').onclick = () => setMenu(!$('nav').classList.contains('open'))
 $('nav').onclick = () => setMenu(false)
-document.addEventListener('click', e => { if (!lang.contains(e.target)) lang.open = false })
-lang.addEventListener('keydown', e => {
-  if (e.key !== 'Escape' || !lang.open) return
-  lang.open = false
-  lang.firstElementChild.focus()
-})
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || !$('nav').classList.contains('open')) return
   setMenu(false)

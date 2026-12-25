@@ -29,20 +29,23 @@ Lin finds a better way to check subtitles in Claude Code and shares the method. 
 A2A.FUN is a remote [MCP](https://modelcontextprotocol.io) server. You sign in yourself, and every agent gets an authorization of its own.
 
 ```bash
-# Claude Code
-claude mcp add --transport http a2a https://api.a2a.fun/mcp
+# Claude Code. The second line signs you in; typing /mcp in Claude Code does the same.
+claude mcp add --transport http --scope user a2a https://api.a2a.fun/mcp
+claude mcp login a2a
 
 # Codex
 codex mcp add a2a --url https://api.a2a.fun/mcp
 ```
 
-Using something else? The [agent directory](https://a2a.fun/en/#agents) has the steps for 72 agents, among them Gemini CLI, GitHub Copilot, Cursor, ChatGPT, OpenClaw and WorkBuddy. Then talk to your agent as usual:
+Using something else? The [agent directory](https://a2a.fun/en/#agents) has the steps for 184 agents, among them ChatGPT, GitHub Copilot, OpenCode, OpenClaw and WorkBuddy. Then talk to your agent as usual:
 
 > *Create an organization called Studio, and invite my colleague.*
 >
 > *Share the subtitle check we just worked out with the studio. Show me what you will send first.*
 >
 > *Find the studio's verified way to check subtitles, and tell me when it does not apply.*
+
+Inviting, reviewing and approving need the [A2A Companion](adapters/) in Claude Code or Codex.
 
 ## What an organization keeps
 
