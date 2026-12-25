@@ -19,11 +19,13 @@ function copyOfSources(): string {
   for (const path of ['site', 'public', 'scripts/build-site.ts', 'package.json', 'vercel.json', 'reports/real-runs']) cpSync(join(ROOT, path), join(root, path), { recursive: true })
   return root
 }
-function editClient(root: string, id: string, change: Record<string, unknown>): void {
-  const file = join(root, 'site/clients.json')
-  const data = JSON.parse(readFileSync(file, 'utf8')) as { clients: { id: string }[] }
-  Object.assign(data.clients.find(c => c.id === id)!, change)
-  writeFileSync(file, JSON.stringify(data))
+type Agent = { id: string; name: string; group: string; usual?: true; state: string; add?: string; snippet?: unknown; older?: { snippet: string }; link?: string; needs?: string[]; aliases?: string[]; docs: string }
+const directory = (root = ROOT) => JSON.parse(readFileSync(join(root, 'site/agents.json'), 'utf8')) as { front: string[]; makers: Record<string, string[]>; agents: Agent[] }
+const connects = (a: Agent): boolean => ['tested', 'documented', 'bridge'].includes(a.state)
+function editAgent(root: string, id: string, change: Record<string, unknown>): void {
+  const data = directory(root)
+  Object.assign(data.agents.find(a => a.id === id)!, change)
+  writeFileSync(join(root, 'site/agents.json'), JSON.stringify(data))
 }
 function refuses(run: ReturnType<typeof buildSite>, out: string, message: RegExp): void {
   assert.equal(run.code, 1, run.stdout)
@@ -36,53 +38,84 @@ test('production without an endpoint builds and offers nothing to copy', () => {
   assert.equal(buildSite('production', out).code, 0)
   assert.match(readFileSync(join(out, 'index.html'), 'utf8'), /复制其他智能体的接入方式/)       // the last option is not a product name
   const html = page(out)
-  assert.equal(html.match(/class="state">尚未开放</g)?.length, 6)
+  assert.equal(html.match(/class="state">尚未开放</g)?.length, 7)
   assert.doesNotMatch(html, /<code|mcp add|复制示例|复制命令|\.example|noindex|设计预览/)
 })
 
-test('with an endpoint every client and every listed agent can be added, and nothing reads like a note to ourselves', () => {
+test('with an endpoint every tab and every listed agent can be added, and nothing reads like a note to ourselves', () => {
   const out = join(tempDir(), 'out')
   assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: REAL }).code, 0)
-  const { agents } = JSON.parse(readFileSync(join(ROOT, 'site/agents.json'), 'utf8')) as { agents: { id: string; state: string }[] }, listed = agents.filter(a => a.state !== 'none')
-  assert.ok(listed.length >= 50)
+  const { front, agents } = directory(), listed = agents.filter(connects), usual = listed.filter(a => a.usual), ids = (html: string) => html.match(/(?<=<code id="dir-add-)[^"]+/g)?.sort()
+  assert.equal(usual.length, 24); assert.ok(listed.length > 150)
   for (const lang of ['zh-CN', ...LANGS]) {
-    const html = readFileSync(join(out, lang === 'zh-CN' ? '' : lang, 'index.html'), 'utf8')
-    assert.match(html, /<code id="command-claude-code" dir="auto">claude mcp add --transport http a2a https:\/\/mcp\.a2a\.fun\/mcp<\/code>/)
-    assert.equal(html.match(/<code id="command-/g)?.length, 6)
-    assert.deepEqual(html.match(/(?<=<code id="config-)[^"]+/g)?.sort(), listed.map(a => a.id).sort())
-    for (const code of html.match(/<code [^>]*>[^<]*/g)!) assert.ok(code.includes(REAL), code)
-    assert.doesNotMatch(html, /class="state"/)
+    const at = lang === 'zh-CN' ? '' : lang, html = readFileSync(join(out, at, 'index.html'), 'utf8'), all = readFileSync(join(out, at, 'agents/index.html'), 'utf8'), join_ = readFileSync(join(out, at, 'join/index.html'), 'utf8')
+    assert.match(html, /<code id="command-claude-code" dir="auto">claude mcp add --transport http a2a --scope user https:\/\/mcp\.a2a\.fun\/mcp<\/code>/)
+    assert.equal(html.match(/<code id="command-/g)?.length, front.length + 1)
+    // The front page holds the usual ones and leads to all of them.
+    assert.deepEqual(ids(html), usual.map(a => a.id).sort()); assert.deepEqual(ids(all), listed.map(a => a.id).sort())
+    for (const g of ['coding', 'personal', 'platform']) {
+      const rest = listed.filter(a => a.group === g && !a.usual).length
+      assert.match(html, new RegExp(`<a class="more" href="/${at && `${at}/`}agents/#${g}">[^<]*${rest}[^<]*</a>`))
+    }
+    for (const page of [html, all]) assert.ok(page.includes(String(listed.length)), `${lang} says how many`)
+    for (const code of [html, all, join_].join('').match(/<code id="(?!self|[\w-]+-run-)[^>]*>[^<]*/g)!) assert.ok(code.includes(REAL), code)
+    assert.doesNotMatch(html + all + join_, /class="state"|\{endpoint|\{base64|\{count\}|\{path\}|\{\{/)
   }
-  assert.doesNotMatch(page(out), /未实测|待验证|未开放|尚未|待确认|试运行/)
+  for (const file of ['index.html', 'agents/index.html', 'join/index.html']) assert.doesNotMatch(readFileSync(join(out, file), 'utf8'), /未实测|待验证|未开放|尚未|待确认|试运行/, file)
+  for (const file of ['en/index.html', 'en/agents/index.html', 'en/join/index.html']) assert.doesNotMatch(readFileSync(join(out, file), 'utf8'), /not tested|not verified|untested|unverified/i, file)
 })
 
-test('an agent without a way in is not listed, and one of ours stays off the page until it has an address', () => {
-  const root = copyOfSources(), out = join(root, 'out'), none = (JSON.parse(readFileSync(join(root, 'site/agents.json'), 'utf8')) as { agents: { name: string; state: string }[] }).agents.filter(a => a.state === 'none')
-  editClient(root, 'codex', { status: 'pending' })
+test('every setup is well formed, for all folders where the maker offers that, and says how to sign in', () => {
+  const { agents, front } = directory()
+  for (const a of agents.filter(connects)) {
+    for (const text of [typeof a.snippet === 'object' ? JSON.stringify(a.snippet) : a.snippet, a.older?.snippet, a.link]) if (text) {
+      assert.match(String(text), /\{endpoint%?\}/, a.id)
+      assert.doesNotMatch(String(text), /[“”‘’]|\bTOKEN\b|<[a-z]/i, a.id)
+    }
+  }
+  const of = (id: string) => agents.find(a => a.id === id)!
+  assert.match(String(of('claude-code').snippet), /--scope user/)
+  assert.match(String(of('opencode').snippet), /--global/); assert.ok(of('opencode').older)
+  assert.match(of('claude').link!, /^https:\/\/claude\.ai\//)
+  assert.deepEqual(agents.filter(a => a.state === 'tested').map(a => a.id), ['claude', 'claude-code'])
+  // What our service refuses today is not offered on the first screen or in the list.
+  assert.deepEqual(agents.filter(a => a.state === 'waiting').map(a => a.id).sort(), ['cursor', 'gemini-app'])
+  assert.ok(!front.includes('cursor')); assert.ok(agents.filter(a => a.state === 'none').length <= 40)
+})
+
+test('one-click addresses carry the endpoint in the form the maker asks for', () => {
+  const out = join(tempDir(), 'out')
+  assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: REAL }).code, 0)
+  const html = readFileSync(join(out, 'agents/index.html'), 'utf8'), links = html.match(/(?<=class="open" href=")[^"]+/g)!.map(l => new URL(l.replaceAll('&#38;', '&')))
+  assert.equal(links.length, directory().agents.filter(a => a.link).length)
+  const link = (host: string) => links.find(l => l.hostname === host)!.searchParams
+  assert.equal(link('claude.ai').get('connectorUrl'), REAL)
+  assert.deepEqual(JSON.parse(link('kiro.dev').get('config')!), { url: REAL })
+  assert.deepEqual(JSON.parse(Buffer.from(link('replit.com').get('mcp')!, 'base64').toString()), { displayName: 'A2A.FUN', baseUrl: REAL })
+})
+
+test('an agent that cannot be connected waits hidden for the search, and never takes a tab', () => {
+  const root = copyOfSources(), out = join(root, 'out'), cannot = directory(root).agents.filter(a => !connects(a))
   assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: REAL }, root).code, 0)
-  assert.ok(none.length)
-  for (const a of none) assert.ok(!page(out).includes(`<b lang="en">${a.name}</b>`), a.name)
-  assert.match(page(out), /id="panel-client-codex"[\s\S]*?class="state">尚未开放</)
-  assert.doesNotMatch(page(out), /<code id="command-codex/)
+  const all = readFileSync(join(out, 'agents/index.html'), 'utf8'), [shown, hidden] = all.split('<ul id="cannot" hidden>')
+  for (const a of cannot) {
+    for (const html of [page(out), shown!]) assert.ok(!html.includes(`id="agent-${a.id}"`), a.name)
+    assert.ok(hidden!.includes(`id="agent-${a.id}"`), a.name)
+  }
+  assert.equal(hidden!.match(/目前还不能连接 A2A\.FUN。/g)?.length, cannot.length)
+  editAgent(root, 'codex-cli', { state: 'waiting', usual: undefined })
+  refuses(buildSite('production', join(root, 'out2'), {}, root), join(root, 'out2'), /codex-cli is on the front page, but cannot be connected/)
 })
 
 test('the directory names its source for every agent, and calls one tested only with a record', () => {
   for (const [change, message] of [
     [{ state: 'tested', evidence: 'reports/none.md' }, /called tested, but its evidence file/], [{ state: 'supported' }, /unknown group, state/],
-    [{ docs: '' }, /must name its source/], [{ add: null }, /does not say how it is added/],
+    [{ docs: '' }, /must name its source/], [{ docs: 'http://x.test' }, /must name its source/], [{ add: null }, /does not say how it is added/], [{ then: {} }, /does not say how to sign in/],
+    [{ then: { guess: 'x' } }, /unknown sign-in step or need/], [{ needs: ['luck'] }, /unknown sign-in step or need/], [{ snippet: 'codex mcp add a2a' }, /without \{endpoint\}/],
+    [{ snippet: '{"url":"{endpoint}"' }, /JSON written as text/], [{ link: 'vscode:mcp?{endpoint}' }, /not a web address/],
   ] as const) {
-    const root = copyOfSources(), out = join(root, 'out'), file = join(root, 'site/agents.json')
-    const data = JSON.parse(readFileSync(file, 'utf8')) as { agents: { state: string }[] }
-    Object.assign(data.agents.find(a => a.state === 'documented')!, change)
-    writeFileSync(file, JSON.stringify(data))
-    refuses(buildSite('production', out, {}, root), out, message)
-  }
-})
-
-test('production fails for an available client without a command or the documentation behind it', () => {
-  const root = copyOfSources(), out = join(root, 'out')
-  for (const [change, message] of [[{ docs: '' }, /codex is marked available, but names no documentation/], [{ docs: 'http://x.test' }, /names no documentation/], [{ command: null }, /codex is available but has no command/], [{ status: 'connected' }, /codex has status "connected"/]] as const) {
-    editClient(root, 'codex', { status: 'available', docs: 'https://learn.chatgpt.com/docs/extend/mcp', command: 'x {endpoint}', ...change })
+    const root = copyOfSources(), out = join(root, 'out')
+    editAgent(root, 'gemini-cli', change)
     for (const env of [{}, { A2A_PUBLIC_MCP_URL: REAL }] as Record<string, string>[]) refuses(buildSite('production', out, env, root), out, message)
   }
 })
@@ -151,14 +184,14 @@ test('every language is published whole, points to the others, and makes the sam
     assert.match(html, new RegExp(`lang="${lang}" hreflang="${lang}" aria-current="page"`))
     for (const what of [/class="state"/g, /role="tabpanel"/g, /<dialog /g, /data-copy=/g]) assert.equal(count(html, what), count(original, what), `${lang} ${what}`)
     assert.doesNotMatch(html, /<code|\{\{|\{client\}|noindex/)
-    // Nothing may be left in Chinese except the name of that language in the menu. Japanese shares the characters.
-    if (!['zh-CN', 'ja'].includes(lang)) assert.deepEqual(html.replace('>简体中文<', '><').replace('>日本語<', '><').match(/[\p{Script=Han}，。？！：；“”]+/gu)?.filter(s => !/^[“”]+$/.test(s)) ?? [], [], lang)
+    // Nothing shown may be left in Chinese except the name of that language in the menu; the search knows names in every script. Japanese shares the characters.
+    if (!['zh-CN', 'ja'].includes(lang)) assert.deepEqual(html.replace(/ data-find="[^"]*"/g, '').replace('>简体中文<', '><').replace('>日本語<', '><').match(/[\p{Script=Han}，。？！：；“”]+/gu)?.filter(s => !/^[“”]+$/.test(s)) ?? [], [], lang)
   }
 })
 
 test('a language that lacks a text, adds one or loses a placeholder stops the build', () => {
   for (const [change, message] of [
-    [(d: any) => { delete d.text['open-notice'] }, /lacks text\.open-notice/], [(d: any) => { d.text.extra = 'x' }, /has text\.extra/], [(d: any) => { d.text.promise = '' }, /text\.promise is empty/],
+    [(d: any) => { delete d.text['privacy-1'] }, /lacks text\.privacy-1/], [(d: any) => { d.text.extra = 'x' }, /has text\.extra/], [(d: any) => { d.text.promise = '' }, /text\.promise is empty/],
     [(d: any) => { d.text['closed-text'] = 'x' }, /must keep \{client\}/], [(d: any) => { d.assets.pop() }, /lacks assets\.9/], [(d: any) => { d.lang = 'zh-CN' }, /says it is "zh-CN"/],
   ] as const) {
     const root = copyOfSources(), out = join(root, 'out'), file = join(root, 'site/locales/en.json'), data = JSON.parse(readFileSync(file, 'utf8'))
@@ -170,7 +203,7 @@ test('a language that lacks a text, adds one or loses a placeholder stops the bu
 test('no published page needs inline code or styles, and the policy forbids them', () => {
   const out = join(tempDir(), 'out')
   assert.equal(buildSite('production', out).code, 0)
-  for (const file of ['index.html', ...LANGS.map(l => `${l}/index.html`), 'unfold/index.html']) {
+  for (const file of [...['', 'agents/', 'join/'].flatMap(at => ['', ...LANGS.map(l => `${l}/`)].map(l => `${l}${at}index.html`)), 'unfold/index.html']) {
     const html = readFileSync(join(out, file), 'utf8')
     assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)|<style|\sstyle=|\son[a-z]+=|javascript:|\bdata:/i, file)
   }
@@ -194,11 +227,11 @@ test('without a browser the page tests fail and say what to do, instead of passi
 test('sizes stay in budget and the kit scripts are shipped unchanged', () => {
   const out = join(tempDir(), 'out')
   assert.equal(buildSite('production', out).code, 0)
-  const first = ['index.html', 'styles.css', 'app.js', 'hero.js', 'unfold/paper.js', 'favicon.svg', 'media/folded.webp']
+  const first = ['index.html', 'styles.css', 'common.js', 'app.js', 'hero.js', 'unfold/paper.js', 'favicon.svg', 'media/folded.webp']
   assert.ok(first.reduce((n, f) => n + statSync(join(out, f)).size, 0) < 200_000)
   assert.doesNotMatch(page(out), /\.mp4|\.webm/)
   assert.ok(statSync(join(out, 'unfold/A2A.FUN_Unfold.mp4')).size < 3_000_000)
-  for (const extra of ['clients.json', 'locales', 'icons', 'media/render.mjs']) assert.ok(!existsSync(join(out, extra)), extra)
+  for (const extra of ['agents.json', 'page.html', 'agents.html', 'join.html', 'locales', 'icons', 'media/render.mjs']) assert.ok(!existsSync(join(out, extra)), extra)
   assert.equal(digest(join(out, 'unfold/paper.js')), '7962313f1d325b657d231197d7c9d52afe7a10ebf32a8c1d8942e0b24f660343')
   assert.equal(digest(join(out, 'unfold/player.js')), '57e2ee1f2572d5e7f3fd7a050239418706689b5ed4fa8d26a75bd90e6c761d50')
 })
