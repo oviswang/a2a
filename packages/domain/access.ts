@@ -66,7 +66,8 @@ export type RequiredLinks = Awaited<ReturnType<typeof requiredLinks>>
 /** What this person may do with each of these asset versions, by `asset:id@revision`. Other kinds of versions are passed over. */
 export async function accessTo(ctx: Ctx, nodes: Node[]): Promise<Map<string, AssetAccess>> {
   const assets = [...new Map(nodes.filter((n) => n.type === 'asset').map((n) => [keyOf(n), n])).values()]
-  return new Map((assets.length ? await ctx.tx.rows('SELECT a.* FROM asset_access($1,$2,$3) a JOIN unnest($4::text[],$5::int[]) AS n(i,r) ON a.asset_id=n.i AND a.revision=n.r', [...accessParams(ctx), assets.map((n) => n.id), assets.map((n) => n.revision)]) : [])
+  // Named twice, so that only these are looked at and not everything the organization has.
+  return new Map((assets.length ? await ctx.tx.rows('SELECT a.* FROM asset_access($1,$2,$3) a JOIN unnest($4::text[],$5::int[]) AS n(i,r) ON a.asset_id=n.i AND a.revision=n.r WHERE a.asset_id=ANY($4)', [...accessParams(ctx), assets.map((n) => n.id), assets.map((n) => n.revision)]) : [])
     .map((a) => [keyOf({ type: 'asset', id: a['asset_id'], revision: a['revision'] }), a as unknown as AssetAccess]))
 }
 
