@@ -27,10 +27,15 @@ export interface Counts { versions: number; by_kind: Record<string, number>; cap
 const refOf = (r: Row) => formatRef(r['asset_id'], r['revision'])
 const tally = (xs: string[]) => { const o: Record<string, number> = {}; for (const x of [...xs].sort()) o[x] = (o[x] ?? 0) + 1; return o }
 
-export const loadVersions = (tx: Tx, person: string, now: Date, refs: string[] | null = null): Promise<Row[]> => tx.rows(
-  `SELECT v.asset_id,v.revision,v.kind,v.title,v.author_alias,v.scope,v.rights,v.export_allowed,v.provenance,v.status,v.revalidate_at,v.payload,d.details,a.can_see,a.can_read,a.can_export,a.reason
+/** Every version, or the named ones, a page at a time: all of them together can be larger than what this service has room for. */
+export async function* loadVersions(tx: Tx, person: string, now: Date, refs: string[] | null = null): AsyncGenerator<Row[]> {
+  await tx.run('SET LOCAL cursor_tuple_fraction=1')
+  await tx.run(`DECLARE versions CURSOR FOR SELECT v.asset_id,v.revision,v.kind,v.title,v.author_alias,v.scope,v.rights,v.export_allowed,v.provenance,v.status,v.revalidate_at,v.payload,d.details,a.can_see,a.can_read,a.can_export,a.reason
    FROM asset_versions v JOIN asset_access($1,true,$2) a USING (asset_id,revision) LEFT JOIN asset_details d USING (org_id,asset_id,revision)
    WHERE v.org_id=app_org() AND ($3::text[] IS NULL OR v.asset_id||'@'||v.revision=ANY($3)) ORDER BY v.asset_id COLLATE "C", v.revision`, [person, now, refs])
+  for (let page: Row[]; (page = await tx.rows('FETCH 50 FROM versions')).length;) yield page
+  await tx.run('CLOSE versions')
+}
 
 /** Feedback people agreed to export, reviews reduced to their verdict, without names, reasons or case content, and recorded human checks with the member's name here. */
 export async function loadNotes(tx: Tx, org: string, refs: Set<string>, only?: Pick<Frozen, 'feedback' | 'reviews' | 'checkpoints'>): Promise<{ feedback: Row[]; reviews: Row[]; checkpoints: Row[]; excluded: Frozen['excluded'] }> {
@@ -71,7 +76,7 @@ function versionExclusion(v: Row, scope: ExportScope, hidden: Set<string>): stri
 
 /** With `shown`, the plan the owner approved, anything that became exportable since then is left out. */
 export async function planExport(tx: Tx, org: string, person: string, now: Date, scope: ExportScope, shown?: Frozen): Promise<{ frozen: Frozen; counts: Counts; problems: Problem[] }> {
-  const all = await loadVersions(tx, person, now), hidden = new Set(all.filter((v) => !v['can_see']).map(refOf))
+  const hidden = new Set((await tx.rows('SELECT asset_id, revision FROM asset_access($1,true,$2) WHERE can_see IS NOT TRUE', [person, now])).map(refOf))
   const { open: caps, dropped } = splitCapabilities(await tx.rows(`SELECT * FROM capability_versions WHERE org_id=app_org() ORDER BY capability_id COLLATE "C", revision`), person)
   const batches = await loadBatches(tx, now)
   for (const b of batches) b['closed'] = !b['detail_export_allowed'] || (b['method_type'] === 'asset' ? hidden.has(formatRef(b['method_id'], b['method_rev'])) : dropped.some((c) => c['scope'] === 'restricted' && c['capability_id'] === b['method_id'] && c['revision'] === b['method_rev']))
@@ -81,16 +86,25 @@ export async function planExport(tx: Tx, org: string, person: string, now: Date,
   const isClosed = (p: Row) => closed.some((b) => b['source'] === p['source'] && b['batch_id'] === p['batch'])
   const mentionsClosed = (v: unknown) => strings(v).some((s) => [...secretNames].some((n) => s === n || (n.length >= 5 && s.includes(n))))
 
-  const excluded: Frozen['excluded'] = [], included = new Map<string, Row>(), permittedMetrics: Row[] = []
-  for (const v of all) {
-    if (scope.kinds && !scope.kinds.includes(v['kind'])) continue
-    let reason = versionExclusion(v, scope, hidden)
+  const excluded: Frozen['excluded'] = [], included = new Map<string, Row>(), permittedMetrics: Row[] = [], problems: Problem[] = [], approved = shown?.versions.map((x) => x.ref)
+  const reasonFor = (v: Row): string | null => {
+    const reason = versionExclusion(v, scope, hidden)
     if (!reason && ((v['kind'] === 'outcome' && isClosed(v['payload'])) || mentionsClosed([v['title'], v['payload'], v['details']]))) {
-      reason = 'evidence_restricted'
       if (v['kind'] === 'outcome') permittedMetrics.push(v['payload'])
+      return 'evidence_restricted'
     }
-    if (!reason && isNew(shown?.versions.map((x) => x.ref), refOf(v))) reason = NEW
-    if (reason) excluded.push({ type: 'version', reason }); else included.set(refOf(v), v)
+    return reason ?? (isNew(approved, refOf(v)) ? NEW : null)
+  }
+  for await (const page of loadVersions(tx, person, now)) {
+    const leaving = page.filter((v) => {
+      if (scope.kinds && !scope.kinds.includes(v['kind'])) return false
+      const reason = reasonFor(v)
+      if (reason) excluded.push({ type: 'version', reason })
+      return !reason
+    })
+    problems.push(...await contentProblems(tx, versionRows(leaving)))
+    // Without what people wrote: only the figures of a business result are needed below.
+    for (const { payload, details: _, title: __, ...v } of leaving) included.set(refOf(v), v['kind'] === 'outcome' ? { ...v, payload } : v)
   }
 
   const sayable = caps.filter((c) => !mentionsHidden(hidden, [c['title'], c['scope']])), capRef = (c: Row | CapabilityEntry) => formatRef('id' in c ? c.id : c['capability_id'], c.revision)
@@ -126,12 +140,13 @@ export async function planExport(tx: Tx, org: string, person: string, now: Date,
     versions: included.size, by_kind: tally([...included.values()].map((v) => v['kind'])), capabilities: capabilities.length, deliveries: deliveries.length, feedback: feedback.length, reviews: reviews.length, checkpoints: checkpoints.length,
     batches: evidence.batches.length, withheld_batches: evidence.withheld.length, excluded: tally(excluded.map((e) => e.reason)), evidence_status: frozen.evidence_status,
   }
-  return { frozen, counts, problems: await contentProblems(tx, contentRows([...included.values()], frozen, [...feedback, ...checkpoints].map((f) => f['row']))) }
+  problems.push(...await contentProblems(tx, contentRows(frozen, [...feedback, ...checkpoints].map((f) => f['row']))))
+  return { frozen, counts, problems }
 }
 
 /** Everything a person wrote that is about to leave, with the reference to report if it must not. */
-export const contentRows = (versions: Row[], f: Pick<Frozen, 'capabilities' | 'deliveries' | 'evidence'>, feedback: Row[]) => [
-  ...versions.map((v) => ({ ref: refOf(v), content: [v['title'], v['author_alias'], v['rights'], v['payload'], v['details']] })),
+export const versionRows = (versions: Row[]) => versions.map((v) => ({ ref: refOf(v), content: [v['title'], v['author_alias'], v['rights'], v['payload'], v['details']] }))
+export const contentRows = (f: Pick<Frozen, 'capabilities' | 'deliveries' | 'evidence'>, feedback: Row[]) => [
   ...f.capabilities.map((c) => ({ ref: formatRef(c.id, c.revision), content: [c.title, c.scope] })),
   ...(f.deliveries ?? []).map((d) => ({ ref: formatRef(d.id, d.revision), content: [d.template, d.required_checks, d.author_alias] })),
   ...feedback.map((r) => ({ ref: r['ref'] as string, content: [r['note'], r['counterexample'], r['basis'], r['confirmed_by']] })),
