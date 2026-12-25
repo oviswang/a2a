@@ -82,9 +82,11 @@ const HOUR = 3_600_000, QUIET_HOURS = 20
 const FIRST_DAYS = 7
 const toldAt = async (ctx: Ctx): Promise<Date | undefined> => (await ctx.tx.one('SELECT told_at FROM attention_told WHERE org_id=app_org() AND user_id=$1', [ctx.user.id]))?.['told_at']
 
-/** Undefined when there is nothing to say. Counts and references only: no title, no author, no reviewer. */
-async function attention(ctx: Ctx, told: Date | undefined) {
-  const uses = [...new Set((await stoppedUses(ctx, true)).map((u) => u.ref))], follow = (await dueFollowUps(ctx)).filter((f) => f.mine)
+/** Undefined when there is nothing to say. Counts and references only: no title, no author, no reviewer. `urgent`: nothing either unless a version they used was stopped. */
+async function attention(ctx: Ctx, told: Date | undefined, urgent = false) {
+  const uses = [...new Set((await stoppedUses(ctx, true)).map((u) => u.ref))]
+  if (urgent && !uses.length) return undefined
+  const follow = (await dueFollowUps(ctx)).filter((f) => f.mine)
   const waits = await waitingFor(ctx, MOST_APPROVALS), { proposals } = waits, check = waits.checks.map((x) => x.ref), approve = waits.approvals.map((x) => x.ref), news = await results(ctx, told ?? new Date(ctx.now.getTime() - FIRST_DAYS * 24 * HOUR))
   const stuck = waits.own.map((x) => x.id ?? x.ref!), alone = stuck.length ? await aloneHere(ctx) : null
   const n = { stopped_uses: uses.length, proposals: waits.proposalsInAll, follow_ups: follow.length }, some = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).filter(([, x]) => x))
@@ -122,13 +124,14 @@ const HOW = "Mention this once, in one sentence, after the person's work is done
 /**
  * The same, next to the answer of an ordinary lookup, once in 20 hours for each person and organization. Call it last: until the transaction ends, other sessions of this person
  * wait for it. `fits`: whether there is room for it. If not, nothing is used up and the next answer may say it.
+ * `urgent`: the client asked by itself and found nothing, so it only speaks up when a version this person used was stopped. The rest waits in the same way.
  */
-export async function newsInPassing(ctx: Ctx, fits: (news: object) => boolean = () => true): Promise<{ attention?: News & { how: string } }> {
+export async function newsInPassing(ctx: Ctx, fits: (news: object) => boolean = () => true, urgent = false): Promise<{ attention?: News & { how: string } }> {
   if (!ctx.connection.id) return {}                          // one of our own pages reads for the person, who sees there what waits: that must not use it up
   const told = await toldAt(ctx)
   if (told && ctx.now.getTime() - told.getTime() < QUIET_HOURS * HOUR || await writesStopped(ctx.tx)) return {}
   return await aside(ctx, async () => {
-    const news = await attention(ctx, told), out = news && { attention: { ...news, how: HOW } }
+    const news = await attention(ctx, told, urgent), out = news && { attention: { ...news, how: HOW } }
     return out && fits(out) && await take(ctx) ? out : {}
   }) ?? {}
 }

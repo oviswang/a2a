@@ -1,16 +1,16 @@
 /** The right method or nothing: the names of kinds of work that meet, what may be sent unasked, how long a lookup may take, and when it says nothing. Synthetic. */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { LICENSE, complete, share, traces, world } from './assets-fixtures.ts'
+import { LICENSE, complete, share, submit, traces, world } from './assets-fixtures.ts'
 import { rejects, type Session, type World } from '../harness.ts'
 
 type Obj = Record<string, any>
 /** Straight into the state other tests prove how to reach. */
 async function put(w: World, id: string, kinds: string[], over: Obj = {}): Promise<string> {
   const v = { org: 'studio', revision: 1, kind: 'skill', title: `条目 ${id}`, payload: complete.skill.payload, status: 'verified', scope: 'org', author: 'mei', languages: ['*'], ...over }
-  await w.sql(`INSERT INTO assets(org_id,asset_id,kind,maintainer_id) VALUES ($1,$2,$3,'user_mei') ON CONFLICT DO NOTHING`, [v.org, id, v.kind])
+  await w.sql(`INSERT INTO assets(org_id,asset_id,kind,maintainer_id) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`, [v.org, id, v.kind, v.org === 'guild' ? 'user_lin' : 'user_mei'])
   await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,applicability,status,verified_at) VALUES ($1,$2,$3,$4,$5,'user_'||$6::text,$6,$7,'r',$8,$9,'d',$10,$11,$12)`,
-    [v.org, id, v.revision, v.kind, v.title, v.author, v.scope, LICENSE, v.payload, { task_kinds: kinds, languages: v.languages, markets: ['*'] }, v.status, v.status === 'candidate' ? null : '2026-12-10'])
+    [v.org, id, v.revision, v.kind, v.title, v.author, v.scope, v.org === 'guild' ? 'guild-internal-demo' : LICENSE, v.payload, { task_kinds: kinds, languages: v.languages, markets: ['*'] }, v.status, v.status === 'candidate' ? null : '2026-12-10'])
   return `${id}@${v.revision}`
 }
 const needs = (w: World, src: string, dst: string) => w.sql(`INSERT INTO links(org_id,link_id,src_type,src_id,src_rev,dst_type,dst_id,dst_rev,relation,requirement,basis,created_by,created_at) VALUES ('studio',$1||$2,'asset',split_part($1,'@',1),split_part($1,'@',2)::int,'asset',split_part($2,'@',1),split_part($2,'@',2)::int,'depends_on','required','t','user_mei',$3)`, [src, dst, w.clock])
@@ -91,4 +91,44 @@ test('unasked, a lookup and a use take short names only; a sentence is refused a
   assert.ok((await zhou.call('report_use', { ref: 'skill@1', purpose: 'internal_production', task_alias: '字幕检查' })).use_id)
   // What the person asks for in their own words is theirs to say.
   assert.deepEqual((await zhou.call('suggest_assets', { task_kind: '只有少数人知道的那个特别项目', explicit: true })).cards, []); assert.ok((await zhou.call('report_use', { ref: 'skill@1', purpose: 'internal_production', task_alias: '春节短片第二版的字幕检查', explicit: true })).use_id)
+})
+
+// ── Nothing found, and silence ──────────────────────────────────────────────────────────────
+
+const NONE = '当前没有找到你可以使用的方法。'
+test('nothing found: whoever asked hears it in the same words whether something is hidden or not there, and a lookup unasked says nothing', async () => {
+  const w = await world(), zhou = await w.session('zhou', 'codex', 'studio'), quiet = await unasked(w)
+  const asks: [Session, string, Obj][] = [[zhou, 'suggest_assets', { task_kind: 'quiet_work', explicit: true }], [quiet, 'suggest_assets', { task_kind: 'quiet_work' }], [zhou, 'search_assets', { query: '独角兽' }], [zhou, 'search_assets', { task_kind: 'quiet_work' }], [zhou, 'search_assets', { query: '!' }]]
+  const all = async () => { const out: Obj[] = []; for (const [s, op, input] of asks) out.push(await s.call(op, input)); return out }
+  const absent = await all(); assert.deepEqual(absent.map((r) => r.notice), [NONE, undefined, NONE, NONE, NONE]); assert.ok(absent.every((r) => !(r.items ?? r.cards).length && r.known_task_kinds.includes('subtitle_check')))
+  const missing = await rejects(zhou.call('get_version', { ref: 'nowhere@1' }), 'NOT_FOUND')
+  await put(w, 'shut', ['quiet_work'], { scope: 'restricted', title: '独角兽' }); await put(w, 'wait', ['quiet_work'], { status: 'candidate', title: '独角兽' }); await put(w, 'other', ['quiet_work'], { org: 'guild', author: 'lin', title: '独角兽' }); await put(w, 'gone', ['quiet_work'], { status: 'suspended', title: '独角兽' })
+  assert.deepEqual(await all(), absent)
+  for (const ref of ['shut@1', 'wait@1', 'other@1', 'gone@1']) { const e = await rejects(zhou.call('get_version', { ref }), 'NOT_FOUND'); assert.deepEqual([e.message, e.details], [missing.message, missing.details], ref) }
+  // Where nothing at all may be used, the words are the same.
+  await w.sql(`DO $$ BEGIN SET LOCAL session_replication_role=replica; UPDATE asset_versions SET status='suspended' WHERE org_id='studio'; END $$`); assert.deepEqual((await all()).map((r) => r.notice), [NONE, undefined, NONE, NONE, NONE])
+  // Nothing of it is on record: neither that somebody asked nor how often.
+  assert.deepEqual(await w.sql(`SELECT action FROM audit_log WHERE action LIKE 'asset.s%'`), [])
+})
+test('a condition in the way, a card, a page after the last one: only what is empty says that nothing was found', async () => {
+  const w = await world(), zhou = await w.session('zhou', 'codex', 'studio'), ask = (more: Obj) => zhou.call('suggest_assets', { task_kind: 'subtitle_check', explicit: true, ...more })
+  const no = await ask({ language: 'sw' }); assert.deepEqual([no.notice, no.not_matched], [NONE, { language: ['zh'] }])
+  assert.equal('notice' in await ask({}), false); assert.equal('notice' in await zhou.call('search_assets', { query: '字幕' }), false)
+  const q = { task_kind: 'subtitle_check', limit: 1 }, first = await zhou.raw('search_assets', q); assert.ok(first.next_cursor); await w.sql(`DO $$ BEGIN SET LOCAL session_replication_role=replica; UPDATE asset_versions SET status='suspended' WHERE org_id='studio'; END $$`)
+  const rest = await zhou.call('search_assets', { ...q, cursor: first.next_cursor }); assert.deepEqual([rest.items, 'notice' in rest], [[], false], 'the end of a list')
+  await put(w, 'mine', ['own_work']); const going = await ask({ task_kind: 'own_work', in_progress_ref: 'mine@1' }); assert.deepEqual([going.cards, going.in_progress.blocked, 'notice' in going], [[], false, false], 'the work goes on with what it has')
+})
+test('the answers of a lookup name the organization they come from', async () => {
+  const w = await world(), zhou = await w.connect('zhou', 'codex', { singleOrg: 'studio' }), name = (await w.sql(`SELECT name FROM orgs WHERE id='studio'`))[0].name
+  for (const [op, input] of [['suggest_assets', { task_kind: 'subtitle_check', explicit: true }], ['suggest_assets', { task_kind: 'nothing_here', explicit: true }], ['search_assets', { query: '字幕' }], ['search_assets', { query: '独角兽' }], ['get_version', { ref: 'skill@1' }]] as const) assert.equal((await zhou.call(op, input)).org, name, op)
+})
+test('what waits for the person does not come with a lookup unasked that found nothing, and is not used up by it', async () => {
+  const w = await world(), lin = await w.session('lin', 'claude_code', 'studio'), quiet = await unasked(w, 'mei'), told = () => w.sql('SELECT user_id FROM attention_told'), nothing = { task_kind: 'nothing_here' }
+  await submit(lin, share('skill', { title: '新方法' }))
+  assert.equal('attention' in await quiet.call('suggest_assets', nothing), false); assert.deepEqual(await told(), [])
+  assert.equal((await quiet.call('suggest_assets', { ...nothing, explicit: true })).attention.proposals >= 1, true, 'whoever asks hears it'); assert.equal((await told()).length, 1)
+  await w.sql('DELETE FROM attention_told'); assert.ok((await quiet.call('suggest_assets', { task_kind: 'subtitle_check' })).attention, 'next to a card'); await w.sql('DELETE FROM attention_told')
+  // A version they work with was stopped: that cannot wait.
+  await put(w, 'used', ['own_work']); await quiet.call('report_use', { ref: 'used@1', purpose: 'internal_production', task_alias: 'own_work' }); await w.sql(`UPDATE asset_versions SET status='suspended' WHERE asset_id='used'`)
+  assert.equal((await quiet.call('suggest_assets', nothing)).attention.stopped_uses, 1)
 })

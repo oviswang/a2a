@@ -98,17 +98,17 @@ test('notation that says more than notation is not folded away', () => {
 
 test('an empty organization says so and what helps; one with methods names its kinds of work', async () => {
   const { w, org, eve, bo, kim } = await fresh(), empty = await kim.agent.call('search_assets', { query: '字幕' })
-  assert.deepEqual([empty.items, empty.notice, empty.known_task_kinds], [[], '这里还没有你可以使用的方法。', []])
+  assert.deepEqual([empty.items, empty.notice, empty.known_task_kinds], [[], '当前没有找到你可以使用的方法。', []])
   assert.match(main(await kim.hand.open('/do')), /这里还没有你可以使用的方法。[^]*SKILL\.md[^]*共享给组织/); assert.match(main(await kim.hand.open('/language/en?next=/do')), /There is nothing here yet that you may use\.[^]*share this with my organization/)
   const asked = await eve.agent.call('prepare_share', { skill_md: MD, ...REST }); await eve.agent.approve(asked.intent_id); const { submission_id } = await eve.agent.call('commit_share', { intent_id: asked.intent_id })
   const taken = await bo.agent.call('resolve_submission', { submission_id, expected_version: 1, decision: 'accept', reason: '清楚' }); assert.ok(taken.next.includes(`/do/version/${taken.ref}`)); assert.match(taken.next, /没有参与制作的同事/)
   const seen = await bo.agent.confirmed('record_review', { target: `asset:${taken.ref}`, sample_digest: 'one', rubric_ref: 'a2a:general-review@1', verdict: 'pass', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'one', result: 'pass' }, ...[3, 4].map((n) => ({ id: `a2a:general-review@1#${n}`, result: 'pass' }))], reasons: '照着做了一遍，结果一致。' })
   assert.match(seen.next, /是否能批准/); assert.match((await bo.agent.confirmed('approve_version', { ref: taken.ref, reason: '检查通过' })).next, /不用再做什么/)
-  const other = await kim.agent.call('search_assets', { query: '完全不同的事' }); assert.deepEqual([other.items, other.notice, other.known_task_kinds], [[], undefined, ['subtitle_check']])
+  const other = await kim.agent.call('search_assets', { query: '完全不同的事' }); assert.deepEqual([other.items, other.notice, other.known_task_kinds], [[], '当前没有找到你可以使用的方法。', ['subtitle_check']])
   assert.equal((await kim.agent.call('search_assets', { query: 'subtitle' })).known_task_kinds, undefined, 'only when nothing was found')
   // What somebody may not see is not named, neither here nor by saying that the place is not empty.
   await w.sql(`DO $$ BEGIN SET LOCAL session_replication_role=replica; UPDATE asset_versions SET scope='restricted' WHERE org_id='${org}'; END $$`)
-  const hidden = await kim.agent.call('search_assets', { query: 'subtitle' }); assert.deepEqual([hidden.items, hidden.notice, hidden.known_task_kinds], [[], '这里还没有你可以使用的方法。', []])
+  const hidden = await kim.agent.call('search_assets', { query: 'subtitle' }); assert.deepEqual([hidden.items, hidden.notice, hidden.known_task_kinds], [[], '当前没有找到你可以使用的方法。', []])
 })
 
 test('after creating or joining an organization the page says how to begin, once', async () => {

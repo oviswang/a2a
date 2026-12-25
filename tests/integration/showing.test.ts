@@ -234,13 +234,13 @@ test('a failure sample is suggested as a warning, and a decision shows what came
   assert.equal((await lin.call('get_version', { ref: 'choice@1' })).notice, undefined)
 })
 
-test('search: the title counts most, a call is on record without its words, and a title that says nothing is not accepted', async () => {
+test('search: the title counts most, what was found is on record without the words asked for, and a title that says nothing is not accepted', async () => {
   const { w, lin, mei, zhou } = await studio()
   await put(w, 'body', { title: '别的', payload: { ...complete.skill.payload, steps: '比较响度峰值' }, at: '2026-12-20' }); await put(w, 'named', { title: '响度检查', at: '2026-12-01' })
   assert.deepEqual((await zhou.call('search_assets', { query: '响度' })).items.map((i: any) => i.ref), ['named@1', 'body@1'])
   await zhou.call('search_assets', { query: '!' })
   const log = await w.sql(`SELECT object_ref AS ref, detail FROM audit_log WHERE action='asset.searched' ORDER BY detail->>'count' DESC`)
-  assert.deepEqual(log.map((l: any) => [l.ref, l.detail]), [[null, { count: 2 }], [null, { count: 0 }]])
+  assert.deepEqual(log.map((l: any) => [l.ref, l.detail]), [[null, { count: 2 }]], 'an empty search leaves nothing')
   const s = await submit(lin, share('skill', { title: '待补' })), e = await rejects(accept(mei, s.submission_id), 'NOT_READY')
   assert.deepEqual(e.details!['problems'], [{ field: 'title', rule: 'placeholder' }])
 })

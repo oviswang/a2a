@@ -16,7 +16,7 @@ import { onlyByStandard, STANDARD, STANDARD_NAME } from '../capabilities/standar
 import { gatesOf, workflowUse } from '../business/checkpoints.ts'
 import { skillMd } from './skill-md.ts'
 import { FOLD, FOUND, PIECES, asked, nearest, scores, type Hit } from './rank.ts'
-import { LATER, REF, array, bodyFor, bodyOf, catalogueOnly, holdsBack, contractOf, fixedRef, input, nothingUsable, openConflicts, readCursor, readable, refOf, text, writeCursor, type Obj, type Version } from './common.ts'
+import { LATER, REF, array, bodyFor, bodyOf, catalogueOnly, holdsBack, contractOf, fixedRef, input, openConflicts, readCursor, readable, refOf, text, writeCursor, type Obj, type Version } from './common.ts'
 
 /** Whole words where a language writes spaces, overlapping pieces elsewhere. */
 export function termsOf(query: string): string[] {
@@ -126,6 +126,8 @@ export async function similar(ctx: Ctx, query: string, limit = 5): Promise<{ ref
   return rows.map((r) => ({ ref: refOf(r), kind: r['kind'], title: r['title'], overlap: r['share'] >= 0.6 ? 'high' : 'some' }))
 }
 
+/** To whoever asked, in the same words whether nothing is there or something they may not see. */
+const NOTHING = '当前没有找到你可以使用的方法。'
 const lower = (s: string): string => s.toLowerCase()
 /** The names asked for in one dimension, from the search's seventh parameter. */
 const wanted = (k: string): string => `ARRAY(SELECT jsonb_array_elements_text($7::jsonb->'${k}'))`
@@ -152,7 +154,7 @@ const search = defineOp<Search, unknown>({
     const { cursor, limit = 20, ...query } = i, ref = i.ref === undefined ? null : fixedRef(i.ref), after = readCursor(ctx, query, cursor, 6) as Place | null
     const wordings = [...(i.query === undefined ? [] : [i.query]), ...(i.also ?? [])], q = asked(wordings)
     const tasks = i.task_kind === undefined ? null : sameTask(await taskNames(ctx), i.task_kind), env = await inEnvironment(ctx, states(ctx), i.env_id, tasks)
-    const found = async <T extends { items: unknown[] }>(out: T): Promise<T> => { await ctx.audit('asset.searched', null, { count: out.items.length }); return { ...out, ...(out.items.length || cursor ? {} : { ...await taskKinds(ctx, [...(i.task_kind === undefined ? [] : [i.task_kind]), ...wordings]), ...(await nothingUsable(ctx) ? { notice: '这里还没有你可以使用的方法。' } : {}) }), ...await newsInPassing(ctx) } }      // how many, never what was asked
+    const found = async <T extends { items: unknown[] }>(out: T): Promise<T & { org: string }> => { if (out.items.length) await ctx.audit('asset.searched', null, { count: out.items.length }); return { org: ctx.org.name, ...out, ...(out.items.length || cursor ? {} : { ...await taskKinds(ctx, [...(i.task_kind === undefined ? [] : [i.task_kind]), ...wordings]), notice: NOTHING }), ...await newsInPassing(ctx) } }      // how many, never what was asked, and nothing at all when nothing was found
     if (wordings.length && !q.terms.length) return found({ items: [] })
     // Per asset the matching revision verified in this environment, else the newest one in force. A reviewer looking for candidates always gets the newest.
     const seen = await ctx.tx.rows(
@@ -239,7 +241,7 @@ const getVersion = defineOp<{ ref: string }, unknown>({
     const change = closed ? undefined : await ctx.tx.one(`SELECT rollback_ref, content->'change'->>'rollback_when' AS rollback_when FROM submissions WHERE org_id=app_org() AND asset_id=$1 AND result_revision=$2 AND status='accepted' AND purpose='change'`, [v['asset_id'], v['revision']])
     await ctx.audit('asset.read', ref)
     return {
-      ref, kind: v['kind'], title: v['title'], author: more['author_hidden'] ? null : v['author_alias'], maintainer: more['author_hidden'] ? null : await maintainerOf(ctx, v['asset_id']), ...(later ? bodyFor(ctx, v) : shown(v)), applicability: v['applicability'], digest: closed || later ? null : v['digest'], status: v['status'], scope: v['scope'],
+      org: ctx.org.name, ref, kind: v['kind'], title: v['title'], author: more['author_hidden'] ? null : v['author_alias'], maintainer: more['author_hidden'] ? null : await maintainerOf(ctx, v['asset_id']), ...(later ? bodyFor(ctx, v) : shown(v)), applicability: v['applicability'], digest: closed || later ? null : v['digest'], status: v['status'], scope: v['scope'],
       evidence_level: evidenceLevel(full), ...(v['status'] === 'verified' && await onlyByStandard(ctx, { type: 'asset', ...idOf(v) }) ? { checked_by: { ref: STANDARD.ref, title: STANDARD_NAME } } : {}), verified_at: v['verified_at'], ...(approval === undefined ? {} : { approval }), revalidate_at: v['revalidate_at'], valid_until: validUntil(full),
       license: { license_id: l['license_id'], label: l['label'], purposes: l['purposes'], can_modify: l['can_modify'], can_download: v.access.can_download, valid_until: l['valid_until'], ...(v['kind'] === 'resource' ? { usable_for: l['purposes'].filter((p: string) => (!Array.isArray(v['details']?.allowed_uses) || v['details'].allowed_uses.includes(p)) && (!more['under'] || more['under'].includes(p))) } : {}) },
       usable, ...(keeper && !usable ? { reason: v.access.reason ?? (short ? LACKING : aside!.reason) } : {}), ...(notices.length ? { notice: notices.join('') } : {}),
@@ -382,8 +384,9 @@ const suggest = defineOp<Suggest, unknown>({
     if (near.length) close.known_task_kinds = (await kindsInUse(ctx, [i.task_kind], near, new Set([...cards.map((c) => fixedRef(c['ref']).id), ...(i.in_progress_ref === undefined ? [] : [fixedRef(i.in_progress_ref).id])]))).filter((k) => CODE.test(k)).slice(0, MAX_NEAR)
     while (close.known_task_kinds.length && estimateTokens(JSON.stringify(close)) > left) close.known_task_kinds.pop()
     if (close.known_task_kinds.length) left -= estimateTokens(JSON.stringify(close))
-    return { cards, budget_tokens: i.budget_tokens ?? BUDGET, reduced_by_budget: reduced, ...(omitted.length ? { omitted } : {}), ...(close.known_task_kinds.length ? close : {}), ...(wide ? { too_wide: wide } : cards.length || omitted.length ? {} : await nothing()), ...(current ? { in_progress: current } : {}),
-      ...await newsInPassing(ctx, (news) => estimateTokens(JSON.stringify(news)) <= left) }      // counted like the cards, and never in place of one
+    const empty = !cards.length && !omitted.length && !wide
+    return { org: ctx.org.name, cards, budget_tokens: i.budget_tokens ?? BUDGET, reduced_by_budget: reduced, ...(omitted.length ? { omitted } : {}), ...(close.known_task_kinds.length ? close : {}), ...(wide ? { too_wide: wide } : empty ? await nothing() : {}), ...(empty && i.explicit && current?.blocked !== false ? { notice: NOTHING } : {}), ...(current ? { in_progress: current } : {}),
+      ...await newsInPassing(ctx, (news) => estimateTokens(JSON.stringify(news)) <= left, !i.explicit && !cards.length) }      // counted like the cards, and never in place of one
   },
 })
 
