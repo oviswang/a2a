@@ -221,33 +221,108 @@ COMMIT;
 | 情况 | 做法 | 影响 |
 |---|---|---|
 | 一个组织出问题 | 组织所有者暂停写入、导出或业务连接 | 只影响这个组织，读取照常 |
-| 停止所有写入 | 主人执行 `ALTER ROLE a2a_service SET default_transaction_read_only = on`，再重启服务 | 查找还能用约 15 分钟，之后登录令牌无法更新，也不能新登录。读取正文、接收推荐和下载会立即停止，因为它们要写入访问记录 |
+| 停止整个服务的写入 | `bash scripts/operator.sh stop-writes`，见下 | 新内容一律拒绝。登录、阅读和收回权限照常 |
 | 全部停止 | 在 Render 暂停服务；怀疑连接串泄漏时，再执行 `ALTER ROLE a2a_service NOLOGIN` | 全部中断 |
 | 怀疑登录令牌泄漏 | 主人执行 `UPDATE connections SET status='revoked', epoch=epoch+1, revoked_at=now() WHERE status='active'` | 每个人都要重新授权 |
 | 怀疑 `CONNECTOR_MASTER_KEY` 泄漏 | 更换后重新部署 | 所有业务连接的密钥立即作废，要逐个换发 |
 
-这些语句用 `psql "$MIGRATE_DATABASE_URL"` 执行。它们在本机试过，还没有在 Render 上演练过。
+表中的 SQL 用 `psql "$MIGRATE_DATABASE_URL"` 执行。
 
-恢复写入：`ALTER ROLE a2a_service RESET default_transaction_read_only`，再重启服务。停用过登录名时，另外执行 `ALTER ROLE a2a_service LOGIN`。
+### 停止和恢复写入
 
-更换服务密码：再运行一次 `scripts/service-login.ts`，更新 `DATABASE_URL` 并重新部署。密码只用字母和数字，免得写进连接串时出错。
+不用部署，也不用重启。用手机时，在 Google Cloud Shell 里打开本仓库的目录（和第一次更新数据库时相同），运行：
+
+```bash
+bash scripts/operator.sh stop-writes
+```
+
+按提示在 Render 加入显示的 IP，粘贴 External Database URL，按回车。看到“✓ 全服务写入已停止”才算完成：这时，之前已经开始的写入都已结束，新的写入一律被拒绝。如果显示仍有写入没有结束，就再运行一次；还是这样，就在 Render 重启服务。最后从 Render 删掉那个 IP。
+
+| 停止期间 | |
+|---|---|
+| 会被拒绝 | 共享、提案、复验、批准、设为推荐、反馈、使用记录、邀请、创建或加入组织、扩大权限或许可、申请和下载导出、业务回执 |
+| 照常 | 登录、更新令牌、连接新客户端、查找、推荐、阅读 |
+| 照常 | 撤销授权、停用版本、暂停推荐、移除成员、收回权限、断开连接、撤回提案、取消共享、退出和关闭组织 |
+
+- 智能体收到 `UNAVAILABLE`，原因是 `service_writes_stopped`，附中英文说明，并注明不要自动重试。确认页显示同样的说明，没有批准按钮。
+- 停止前准备好或已经批准的操作不会执行，也不会作废。恢复后，在确认的有效期（默认 10 分钟）内可以继续；过期的要重新发起。
+- 业务系统发来的回执得到 `503`，要由业务系统在恢复后重发。
+- 已经排队的导出和回执处理会等待，恢复后自动继续。
+
+恢复：`bash scripts/operator.sh resume-writes`。查看是否停止：`bash scripts/operator.sh status`。每次停止和恢复的时间都留在表 `write_stops` 里。
+
+开关只能用数据库主人的连接串改。服务自己的登录名只能读，成员和智能体没有任何操作能改它。
+
+**停止期间不要回退到没有这个开关的旧版本**：旧代码不看开关，会恢复写入。服务代码和数据库结构都在 038 或更高版本时，开关才有效。要连结构一起退到 038 之前，就改为在 Render 暂停服务。
+
+停用过登录名时，用 `ALTER ROLE a2a_service LOGIN` 恢复。更换服务密码：再运行一次 `scripts/service-login.ts`，更新 `DATABASE_URL` 并重新部署。密码只用字母和数字，免得写进连接串时出错。
 
 ## 九、日志与告警
 
-服务的事件日志每行一个 JSON，只含名称、代码和编号，不含内容、参数或令牌。启动失败的原因是普通文字，只写配置项名称。服务自己不会发出告警，要在日志平台里设置，并指定接收人：
+服务的事件日志每行一个 JSON，只含名称、代码和编号，不含内容、参数或令牌。启动失败的原因是普通文字，只写配置项名称或错误代码。
 
-| 事件 | 含义 |
+两条路互不依赖，**两条都要设**：
+
+### 1. 服务把严重事件发到手机
+
+以免费的 ntfy 为例，在手机上：
+
+1. 安装 App “ntfy”，允许通知。
+2. 点加号，订阅一个主题。主题名自己编，要长而无规律，例如 30 个随机字母和数字，可以用密码管理器生成。**知道主题名的人都能看到消息，也能往里面发**，所以把它当密码保管。
+3. 在 Google Cloud Shell 里运行 `bash scripts/operator.sh test-alert`，粘贴 `https://ntfy.sh/你的主题名`，按回车。手机上应收到带 `test` 的消息。
+4. 在 Render 打开服务 a2a-api 的 Environment，加入 `ALERT_WEBHOOK_URL`，值是同一个地址，保存并重新部署。
+5. 部署后约半分钟，手机上应收到 `service.started`。没有收到，就看日志里有没有 `alert.not_delivered`。
+
+也可以填 Slack、Discord 或 Google Chat 的“传入网络钩子”地址，或 Telegram 机器人的 `sendMessage` 地址（带 `?chat_id=`）。必须以 `https://` 开头，使用公开的域名；指向内部网络的地址会被拒绝，也不会跟随跳转。不填则只写日志。
+
+消息只有事件名、次数、时间和组织编号。同一事件先发一次，之后每 15 分钟最多汇总一次。送不到时会留着再试，不影响服务。
+
+| 事件 | 含义 | 何时发到手机 |
+|---|---|---|
+| `service.started` | 服务启动了。不是你在部署，就说明它重启过 | 每次 |
+| `service.crashed` | 服务意外退出，Render 会重新启动它 | 每次 |
+| `access.alert` | 一个连接在一分钟内被拒绝超过 30 次，可能在试探。日志里带连接和组织编号 | 每次 |
+| `op.failed` 且 `code` 为 `INTERNAL`，以及 `http.failed`、`web.failed` | 服务出错 | 每次 |
+| `oauth.server_error` | 授权出错，客户端可能无法登录或更新令牌 | 每次 |
+| `job.failed` 且 `attempts` 达到 5 | 后台任务已放弃，等待人工处理，见下 | 每次 |
+| `job.loop_failed`、`db.idle_error` | 数据库连接有问题 | 15 分钟内 3 次起 |
+| `export.content_blocked` | 导出包里查出不该有的内容，已停止发放，要人工查原因 | 每次 |
+| `login.discovery_failed` | 登录服务连不上 | 每次 |
+| `login.failed` | 登录服务故障，或有人在尝试 | 15 分钟内 10 次起 |
+| `receipt.refused` | 业务回执被拒，可能是密钥或字段不对 | 15 分钟内 20 次起 |
+| `limit.reached` | 达到每分钟的上限。`limit` 说明是哪一种，见下 | 不发，只写日志 |
+| `oauth.request_failed`、`alert.not_delivered` | 一次授权请求没有完成；告警没有送达 | 不发，只写日志 |
+
+### 2. 从外面检查服务还在不在
+
+服务停了就发不出告警，所以由 GitHub 每 15 分钟检查一次 `/healthz` 和 `/readyz`（`.github/workflows/health.yml`）。失败时 GitHub 发邮件。它不需要任何密钥。在手机上：
+
+1. 把这个文件合并到仓库的默认分支。在其他分支上，定时检查不会运行。
+2. 打开 GitHub 仓库的 Actions 页，选 health，点 Run workflow，看到绿色对勾。
+3. 在 GitHub 的 Settings → Notifications → Actions 里打开邮件通知，并在手机邮箱里允许通知。邮件只发给最后修改这个定时设置的人。这个文件如果是别人或自动工具提交的，就在 GitHub 上打开它，把 `cron` 里的一个分钟数改一下并提交，邮件才会发给你。
+
+GitHub 的定时可能晚几分钟到几十分钟。公开仓库连续 60 天没有改动时，GitHub 会停用定时检查并先发邮件提醒，到 Actions 页点一下启用即可。
+
+### 放弃的后台任务
+
+一项任务最多尝试 5 次，间隔越来越长，之后停下等人处理；进程中途退出也算一次。`bash scripts/operator.sh status` 列出组织编号、任务名和错误代码。查明原因后，用 `bash scripts/operator.sh retry-jobs` 全部重新排队。
+
+过期的登录、确认、令牌、导出文件和下载凭据每分钟清理一次。结束满 30 天的会话、幂等记录、未批准的确认和已完成的导出、回执任务每 6 小时清理一次。已使用的批准和审计记录不删。
+
+### 上限
+
+每分钟的次数在进程内计数，重启后清零：
+
+| 对象 | 每分钟 |
 |---|---|
-| `access.alert` | 一个连接在一分钟内被拒绝超过 30 次，可能在试探。带连接和组织编号 |
-| `op.failed` 且 `code` 为 `INTERNAL`，以及 `http.failed`、`web.failed` | 服务出错 |
-| `job.failed` 且 `attempts` 达到 5 | 后台任务已放弃，等待人工处理 |
-| `job.loop_failed`、`db.idle_error` 持续出现 | 数据库连接有问题 |
-| `export.content_blocked` | 导出包里查出不该有的内容，已停止发放，要人工查原因 |
-| `login.failed` 激增、`login.discovery_failed` | 登录服务故障，或有人在尝试 |
-| `oauth.server_error` | 授权出错，客户端可能无法登录或更新令牌 |
-| `receipt.refused` 激增 | 业务回执被拒，可能是密钥或字段不对 |
+| 一个连接 / 一个人的全部连接 / 一个组织 | 300 / 600 / 1500。每个组织同时最多运行 4 个操作，另有 40 个排队，再多就拒绝 |
+| 一个网络地址：登录页、授权页 | 各 120 |
+| 一个网络地址：其他网页 | 360 |
+| 一个网络地址：注册客户端 | 30 |
+| 一个网络地址：换取或更新令牌 | 600，其中被拒绝的最多 120 |
+| 一个网络地址：无效令牌 | 360 |
 
-另外对 `/readyz` 设置外部探测。
+ChatGPT、Claude 等托管客户端让所有用户从少数几个地址连接，所以成功更新令牌的额度比猜测高得多，已登录的调用不按地址限制。一个 IPv6 `/64` 网段算一个地址。
 
 ## 十、费用
 
