@@ -39,7 +39,7 @@ claude mcp login a2a
 codex mcp add a2a --url https://api.a2a.fun/mcp
 ```
 
-用的是别的智能体？[智能体目录](https://a2a.fun/?lang=zh-CN#agents)里有 197 种的添加步骤，包括 ChatGPT、GitHub Copilot、OpenCode、OpenClaw 和 WorkBuddy。接好以后，照常和智能体说话就行：
+用的是别的智能体？[智能体目录](https://a2a.fun/?lang=zh-CN#agents)里有 199 种的添加步骤，包括 ChatGPT、GitHub Copilot、OpenCode、OpenClaw 和 WorkBuddy。接好以后，照常和智能体说话就行：
 
 > 创建一个叫“工作室”的组织，邀请我的同事。
 >
