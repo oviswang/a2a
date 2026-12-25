@@ -5,11 +5,13 @@
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Db } from '#core/db.ts'
+import { newId, newSecret, sha256 } from '#core/util.ts'
 import { allOps } from '#domain/registry.ts'
 import { devJwks } from '#service/config.ts'
 import { startTestService } from '#service/testing.ts'
 import { startService, world } from '../harness.ts'
-import { connect, headers } from './business.kit.ts'
+import { share } from './assets-fixtures.ts'
+import { connect, GRANT, headers } from './business.kit.ts'
 
 const M = 'MARKED7Q', mark = (what: string) => `${M}-${what}`, w = await world()
 /** What the framework or a library prints by itself lands here as well. */
@@ -41,21 +43,46 @@ function filled(schema: any, key = 'x'): unknown {
   return key === 'email' ? `${mark('mail').toLowerCase()}@demo.invalid` : mark(key).slice(0, schema?.maxLength ?? 80)
 }
 
-test('every operation with marked content, over HTTP and MCP, valid and broken', async () => {
+/** What reaches the log of an operation differs with how far it gets, so each one runs twice: on a connection fixed to one organization, and in a trusted session, where nothing is refused for being sensitive. */
+test('every operation with marked content, over HTTP and MCP, valid and broken, refused as sensitive and not', async () => {
   secrets.add(M.toLowerCase())
-  const c = await s.authorize({ user: 'mei', clientName: mark('client'), singleOrg: 'studio' }); for (const x of [c.accessToken, c.refreshToken]) secrets.add(x)
-  const auth = { authorization: `Bearer ${c.accessToken}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'user-agent': mark('agent'), referer: `https://x.test/?q=${mark('referer')}`, 'x-request-id': mark('request') }
-  for (const op of allOps) {
-    const input = filled(op.input) as Record<string, unknown>, bad = { ...input, ...Object.fromEntries(Object.keys(input).slice(0, 1).map((k) => [k, { [mark('key')]: mark('value') }])) }
-    if (['revoke_connection', 'leave_org', 'request_org_closure'].includes(op.name)) continue      // would end the connection this uses; below by name
-    for (const body of [input, bad]) {
-      const r = await fetch(`${s.origin}/v1/ops/${op.name}?note=${mark('query')}`, { method: 'POST', headers: { ...auth, 'idempotency-key': mark(`${op.name}-${body === bad}`) }, body: JSON.stringify({ input: body }) }), text = await r.text()
-      if (r.status >= 500) assert.notEqual(r.status, 500, `${op.name}: ${text}`)
-      for (const x of [c.accessToken, 'postgres']) assert.ok(!text.includes(x), `${op.name} answers with a secret`)
+  const single = await s.authorize({ user: 'mei', clientName: mark('client'), singleOrg: 'studio' }), session = await s.authorize({ user: 'mei', clientName: `Claude Code ${mark('client')}`, scope: 'a2a a2a:session' }), handle = newSecret()
+  await w.sql(`INSERT INTO contexts(id,token_hash,connection_id,user_id,org_id,connection_epoch,membership_epoch,channel,expires_at) SELECT $1,$2,id,user_id,'studio',1,1,'adapter',$4 FROM connections WHERE client_id=$3`, [newId('ctx'), sha256(handle), session.clientId, new Date(w.clock.getTime() + 8 * 3600_000)])
+  for (const x of [single.accessToken, single.refreshToken, session.accessToken, session.refreshToken, handle]) secrets.add(x)
+  const run = async (trusted: boolean) => {
+    const token = trusted ? session.accessToken : single.accessToken, codes = new Map<string, string>()
+    const auth = { authorization: `Bearer ${token}`, ...(trusted ? { 'a2a-context': handle } : {}), 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'user-agent': mark('agent'), referer: `https://x.test/?q=${mark('referer')}`, 'x-request-id': mark('request') }
+    const post = async (name: string, body: object, key: string) => {
+      const r = await fetch(`${s.origin}/v1/ops/${name}?note=${mark('query')}`, { method: 'POST', headers: { ...auth, 'idempotency-key': mark(key) }, body: JSON.stringify(body) }), text = await r.text()
+      assert.notEqual(r.status, 500, `${name}: ${text}`)
+      for (const x of [token, handle, 'postgres']) assert.ok(!text.includes(x), `${name} answers with a secret`)
+      return JSON.parse(text)
     }
-    await fetch(`${s.origin}/mcp`, { method: 'POST', headers: auth, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: op.name, arguments: input } }) }).then((r) => r.text())
+    // These may end the connection this uses. Their marked input names nothing that exists, except for closing, which waits for an approval; so they come last.
+    // close_context does end the session, so the trusted one calls it at the very end.
+    const last = ['revoke_connection', 'leave_org', 'request_org_closure'], order = [...allOps.filter((o) => !last.includes(o.name)), ...allOps.filter((o) => last.includes(o.name))]
+    for (const op of order) {
+      if (trusted && op.name === 'close_context') continue
+      const input = filled(op.input) as Record<string, unknown>, bad = { ...input, ...Object.fromEntries(Object.keys(input).slice(0, 1).map((k) => [k, { [mark('key')]: mark('value') }])) }
+      for (const body of [input, bad]) { const r = await post(op.name, { input: body }, `${op.name}-${body === bad}-${trusted}`); if (body === input) codes.set(op.name, r.code ?? 'ok') }
+      await fetch(`${s.origin}/mcp`, { method: 'POST', headers: auth, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: op.name, arguments: input } }) }).then((r) => r.text())
+    }
+    return { post, codes }
   }
-  for (const [name, input] of [['revoke_connection', { connection_id: mark('conn') }], ['request_org_closure', { confirm_name: mark('org') }]] as const) await s.http(c.accessToken, name, { input })
+  const fixed = await run(false), open = await run(true), sensitive = allOps.filter((o) => o.sensitive).map((o) => o.name)
+  assert.ok(sensitive.length > 30); assert.deepEqual([...new Set(sensitive.map((n) => fixed.codes.get(n)))], ['UNTRUSTED_SESSION'])
+  assert.deepEqual(sensitive.filter((n) => ['UNTRUSTED_SESSION', 'ORG_NOT_SELECTED', 'UNAUTHENTICATED', 'QUOTA'].includes(open.codes.get(n)!)), [], 'every sensitive operation got past the door')
+  // Marked content all the way: asked, approved on the page, and done.
+  const mail = `${mark('guest').toLowerCase()}@demo.invalid`, doc = share('decision', { title: mark('title') }); doc.payload.choice = mark('choice')
+  for (const [name, input, done = name] of [
+    ['invite_member', { email: mail }], ['manage_license', { action: 'create', license_id: 'marked', label: mark('license'), purposes: [mark('purpose')], can_read: true }],
+    ['create_connector', { ...GRANT, source: 'marked', projects: { [mark('project')]: mark('internal') }, purpose: mark('purpose') }], ['remove_member', { user_id: 'user_zhou' }], ['prepare_share', doc, 'commit_share'],
+  ] as [string, object, string?][]) {
+    const asked = await open.post(name, { input }, `ask-${name}`); assert.equal(asked.data?.status, 'confirmation_required', `${name}: ${JSON.stringify(asked)}`)
+    await s.approvePage('mei', `${s.origin}/confirm/${asked.data.intent_id}`)
+    const r = await open.post(done, done === name ? { input: {}, intent_id: asked.data.intent_id } : { input: { intent_id: asked.data.intent_id } }, `do-${name}`); assert.ok(r.data && r.data.status !== 'confirmation_required', `${done}: ${JSON.stringify(r)}`)
+  }
+  await open.post('close_context', { input: {} }, 'close'); assert.equal((await open.post('list_members', { input: {} }, 'after')).code, 'ORG_NOT_SELECTED')
   assert.ok(w.logs.some((l) => l.includes('op.failed'))); cleanLogs('operations')
 })
 
