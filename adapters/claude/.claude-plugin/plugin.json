@@ -1,7 +1,7 @@
 {
   "name": "a2a-companion",
   "displayName": "A2A Companion",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A2A.FUN 个人端：默认个人空间。在你开口时查找组织经验，只分享你选中并确认的内容。",
   "author": { "name": "A2A.FUN" },
   "userConfig": {

@@ -8,11 +8,12 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
 import { build } from '../../packages/companion-core/package.mjs'
+import { capabilitiesOf, records } from '../../packages/companion-core/src/capabilities.mjs'
 import { startStubModel } from '../../packages/companion-core/probe/stub-model.mjs'
 import { startStub, openSession, tempDir, contents, CLAUDE } from '../../packages/companion-core/testing/kit.mjs'
 
 const version = /\d+\.\d+\.\d+/.exec(spawnSync('claude', ['--version'], { encoding: 'utf8' }).stdout ?? '')?.[0]
-const skip = version === '2.1.358' ? false : 'needs Claude Code 2.1.358, the version with evidence'
+const skip = !version ? 'Claude Code is not installed' : capabilitiesOf('claude_code', version, 'local_cli', records()).known ? false : `Claude Code ${version} has no record for this computer`
 const FAIL = 'node check.mjs', a2a = (tool, input = {}) => ({ tool: `mcp__plugin_a2a-companion_a2a__${tool}`, input }), bash = (command) => ({ tool: 'Bash', input: { command, description: 'x' } })
 
 /** Installs the packed plugin the way a person does, into an empty profile. */
@@ -46,7 +47,7 @@ test('installed plugin, signed in and enabled: checks are noticed only in an org
   t.after(model.close)
   const c = installed(t, service, model)
   fs.writeFileSync(path.join(c.project, 'check.mjs'), 'import fs from "node:fs"\nconsole.log("BAIT-output")\nprocess.exit(fs.existsSync("fixed") ? 0 : 1)\n')
-  const person = openSession(t, { home: c.data, project: c.project, service, client: CLAUDE, answers: [true] })
+  const person = openSession(t, { home: c.data, project: c.project, service, client: { ...CLAUDE, clientInfo: { ...CLAUDE.clientInfo, version } }, answers: [true] })
   await person.signIn()
   await person.call('companion_enable', { tests: [{ ref: 'unit', command: FAIL }] })
   await person.close()

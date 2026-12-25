@@ -1,3 +1,7 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+
 /**
  * Claude Code hook input (documented at code.claude.com/docs/en/hooks). Reads named fields only;
  * transcript_path, prompts, tool output, error text and last_assistant_message are never touched.
@@ -7,6 +11,11 @@ export const locate = (raw) => ({ conversation: raw.session_id, dir: process.env
 
 const OWN = /^mcp__(plugin_a2a-companion_)?a2a__/
 const EDITS = new Set(['Edit', 'Write', 'NotebookEdit'])
+/** Under which name this client also has the service itself, without us: in the person's settings, or in this project. */
+export function direct(href, dir, env = process.env) {
+  const read = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return null } }, own = read(path.join(env.CLAUDE_CONFIG_DIR ?? os.homedir(), '.claude.json'))
+  return Object.entries({ ...own?.mcpServers, ...own?.projects?.[dir]?.mcpServers, ...read(path.join(dir, '.mcp.json'))?.mcpServers }).find(([, s]) => s?.url === href)?.[0]
+}
 /** @returns {{kind: 'change'} | {kind: 'turn_end', turn_alias} | {kind: 'result', ...} | null} */
 export function signal(raw, { tests, alias }) {
   const turn_alias = alias(raw.prompt_id ?? raw.session_id)

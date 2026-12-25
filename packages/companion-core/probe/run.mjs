@@ -10,6 +10,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { randomBytes } from 'node:crypto'
 import { startStubModel } from './stub-model.mjs'
+import { ADAPTER, policyOf } from '../src/capabilities.mjs'
 
 const RECORDER = fileURLToPath(new URL('./recorder.mjs', import.meta.url))
 const nonce = (p) => `${p}-${randomBytes(5).toString('hex')}`
@@ -88,7 +89,7 @@ export async function probe(client, program, say = () => {}) {
     saw('can_confirm', t.dialog && t.waited && t.yes, t.reason ?? 'the dialog was on screen, nothing was answered before a key was pressed, and choosing yes came back as yes')
     const init = of(a, 'mcp', 'initialize')[0]
     // The bridge compares what the client calls itself, so that is what counts here.
-    return { client, version: init?.info?.version ?? version, runtime: 'local_cli', os: `${os.platform()}-${os.arch()}`, channel: 'interactive terminal and non-interactive run', trust: c.trust, policy: 'no managed policy', client_info: init?.info?.name ?? null,
+    return { client, version: init?.info?.version ?? version, runtime: 'local_cli', os: `${os.platform()}-${os.arch()}`, adapter: ADAPTER, channel: `${t.reason ? '' : 'interactive terminal and '}non-interactive run`, trust: c.trust, policy: policyOf(client), client_info: init?.info?.name ?? null,
       event_order: a.events.flatMap((e) => e.hook ? [e.hook] : e.mcp === 'call' ? ['(tool call)'] : []), event_fields: [...new Set(a.events.flatMap((e) => e.fields ?? []))].sort(),
       model: 'local stand-in, no account and no paid call', probed_at: new Date().toISOString(), observed }
   } finally {

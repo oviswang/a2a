@@ -28,7 +28,7 @@ claude plugin install a2a-companion@a2a-fun --config service_url=<组织给你�
 
 然后说“登录 A2A”“用某某组织”。被邀请的人在授权页面就能接受邀请，不用另外操作。要启用提醒，说“在这个项目启用 A2A 提醒，检查是 npm test”。
 
-客户端更新到还没有检查过的版本时，登录会保留，智能体会告诉你一次原因和检查命令。见 [docs/companion.md](../../docs/companion.md) 的“客户端更新以后”。
+客户端的这个版本还没有在你这种电脑上检查过时（目前的记录来自 linux-x64，macOS 和 Windows 请先检查一次），登录会保留，智能体会告诉你一次原因和检查命令。见 [docs/companion.md](../../docs/companion.md) 的“客户端更新以后，或换到没有检查过的电脑”。
 
 ## 不用事件扩展
 

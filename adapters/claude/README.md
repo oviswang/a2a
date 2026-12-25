@@ -28,7 +28,7 @@ To try it once: `claude --plugin-dir ./dist/companion/a2a-companion`.
 
 Then say "sign in to A2A" and "use the organization …". People who were invited can accept the invitation on the authorization page and need no other step. To switch reminders on, say "switch on A2A reminders in this project, the check is npm test".
 
-When the client is updated to a version that has not been checked yet, you stay signed in. Your agent tells you once why, and which command runs the check. See "客户端更新以后" (after a client update) in [docs/companion.md](../../docs/companion.md), in Chinese.
+When this version of the client has not been checked on your kind of computer (records so far are from linux-x64; on macOS and Windows run the check once), you stay signed in. Your agent tells you once why, and which command runs the check. See "客户端更新以后，或换到没有检查过的电脑" (after a client update, or on a computer not checked yet) in [docs/companion.md](../../docs/companion.md), in Chinese.
 
 The Companion's own questions and command line are in Chinese. What the service answers is in English, and your agent speaks your language.
 

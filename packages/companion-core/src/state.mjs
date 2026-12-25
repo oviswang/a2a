@@ -36,8 +36,18 @@ export function homesFor(client, env = process.env) {
 }
 export const alive = (pid) => { try { process.kill(pid, 0); return true } catch (e) { return e.code === 'EPERM' } }
 
+/** How this directory is written. Builds only ever add to it, so an earlier one still reads it; only a change that breaks this would need another number. */
+export const FORMAT = 1
+const HALF = /\.json\.(\d+)\.[0-9a-f]{8}$/
+
 export class State {
   constructor(home) { this.home = home }
+  /** At the start of a window: what a write that was cut off left behind goes, because it may hold a credential, and the directory says how it is written. An empty one stays empty. */
+  settle() {
+    const files = fs.existsSync(this.home) ? fs.readdirSync(this.home, { recursive: true }).map(String) : []
+    for (const f of files) { const pid = HALF.exec(f)?.[1]; if (pid && !alive(Number(pid))) fs.rmSync(path.join(this.home, f), { force: true }) }
+    if (files.length && !(this.read('format')?.format >= FORMAT)) this.write('format', { format: FORMAT })
+  }
   #file(rel) { return path.join(this.home, `${rel}.json`) }
   read(rel, fallback = null) {
     try { return JSON.parse(fs.readFileSync(this.#file(rel), 'utf8')) } catch { return fallback }

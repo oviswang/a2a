@@ -3,9 +3,10 @@
   "version": "0.180.0",
   "runtime": "local_cli",
   "os": "linux-x64",
+  "adapter": 1,
   "channel": "interactive terminal and non-interactive run",
   "trust": "interactive: hooks accepted on the client's own review screen; non-interactive: its flag that skips that review; folder marked trusted in a temporary profile",
-  "policy": "no managed policy",
+  "policy": "none found",
   "client_info": "codex-mcp-client",
   "event_order": [
     "PostToolUse",
@@ -30,7 +31,7 @@
     "turn_id"
   ],
   "model": "local stand-in, no account and no paid call",
-  "probed_at": "2026-12-24T17:42:03.212Z",
+  "probed_at": "2026-12-25T21:36:46.812Z",
   "observed": {
     "can_bind_context": {
       "result": true,

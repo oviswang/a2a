@@ -26,15 +26,15 @@ const T = (name, properties, required, readOnlyHint, confirm = 'never') => ({ na
 const S = { type: 'string' }
 const TOOLS = [
   T('whoami', {}, [], true), T('list_orgs', {}, [], true), T('select_org', { org_id: S, challenge: S, idempotency_key: S }, ['org_id', 'challenge'], false), T('context_status', { binding_id: S }, ['binding_id'], true),
-  T('close_context', { idempotency_key: S }, [], false), T('search_assets', { query: S }, [], true), T('suggest_assets', { task_kind: S, language: S, env_id: S, explicit: { type: 'boolean' } }, ['task_kind'], true), T('stop_automatic_lookup', { connection_id: S, idempotency_key: S }, [], false), T('discover_candidates', { summary: S }, ['summary'], true),
+  T('close_context', { idempotency_key: S }, [], false), T('search_assets', { query: S }, [], true), T('get_version', { ref: S }, ['ref'], true), T('suggest_assets', { task_kind: S, language: S, env_id: S, explicit: { type: 'boolean' } }, ['task_kind'], true), T('stop_automatic_lookup', { connection_id: S, idempotency_key: S }, [], false), T('discover_candidates', { summary: S }, ['summary'], true),
   T('prepare_share', { title: S, payload: { type: 'object' }, idempotency_key: S }, ['title', 'payload'], false), T('commit_share', { intent_id: S, idempotency_key: S }, ['intent_id'], false),
   T('set_default', { capability_id: S, intent_id: S, idempotency_key: S }, ['capability_id'], false, 'always'), T('report_use', { ref: S, purpose: S, task_alias: S, delivery: { type: 'object' }, explicit: { type: 'boolean' }, idempotency_key: S }, ['ref'], false), T('give_feedback', { use_id: S, note: S }, ['use_id', 'note'], false), T('create_capability', { capability_id: S, title: S }, ['capability_id'], false), T('record_learning_event', { trait: S }, ['trait'], false), T('brand_new_write', { text: S }, [], false),
 ]
 const ORGS = { studio: 'Studio', guild: 'Guild' }
 
-/** Behaves like apps/service as far as the bridge can see. `requests` holds method, url, headers and body as received; `fixedOrg` applies to the next sign-in, `lookup` is the person's agreement to automatic lookup, `quiet` holds the organizations that do not allow it. */
+/** Behaves like apps/service as far as the bridge can see. `requests` holds method, url, headers and body as received; `fixedOrg` applies to the next sign-in, `lookup` is the person's agreement to automatic lookup, `quiet` holds the organizations that do not allow it, `held` how long an operation (or `/oauth/token`) takes in ms, `says` an answer of an operation as it is. */
 export async function startStub(t, { fixedOrg = null } = {}) {
-  const s = { requests: [], down: false, dropAfter: null, bindings: new Map(), contexts: new Map(), tokens: new Map(), refresh: new Map(), clients: [], proposals: [], stored: [], results: new Map(), autoApprove: true, revoked: [], names: { ...ORGS }, person: 'lin', failWith: null, tokenAnswer: null, fixedOrg, lookup: false, quiet: new Set() }
+  const s = { requests: [], down: false, dropAfter: null, bindings: new Map(), contexts: new Map(), tokens: new Map(), refresh: new Map(), clients: [], proposals: [], stored: [], results: new Map(), autoApprove: true, revoked: [], names: { ...ORGS }, person: 'lin', failWith: null, tokenAnswer: null, fixedOrg, lookup: false, quiet: new Set(), held: {}, says: {} }
   const issue = (as = { fixed: s.fixedOrg, person: s.person }) => { const a = randomBytes(12).toString('hex'), r = randomBytes(12).toString('hex'); s.tokens.set(a, as); s.refresh.set(r, a); return { access_token: a, refresh_token: r, token_type: 'Bearer', expires_in: s.expiresIn ?? 3600 } }
   const codes = new Map()
   const ops = {
@@ -57,6 +57,8 @@ export async function startStub(t, { fixedOrg = null } = {}) {
     const body = Buffer.concat(chunks).toString('utf8')
     s.requests.push({ method: req.method, url: req.url, headers: req.headers, body })
     if (s.down) return req.socket.destroy()
+    const wait = s.held[req.url.split('/').at(-1)]
+    if (wait) await new Promise((r) => setTimeout(r, wait))
     const url = new URL(req.url, s.origin), json = (o, status = 200) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(o))
     if (url.pathname === '/.well-known/oauth-protected-resource/mcp') return json({ resource: `${s.origin}/mcp`, authorization_servers: [s.origin] })
     if (url.pathname === '/.well-known/oauth-authorization-server') return json({ issuer: s.origin, authorization_endpoint: `${s.origin}/oauth/authorize`, token_endpoint: `${s.origin}/oauth/token`, registration_endpoint: `${s.origin}/oauth/register`, revocation_endpoint: `${s.origin}/oauth/revoke`, code_challenge_methods_supported: ['S256'] })
@@ -73,13 +75,13 @@ export async function startStub(t, { fixedOrg = null } = {}) {
     if (!who) return json({ code: 'UNAUTHENTICATED', message: 'x', retryable: false }, 401)
     if (url.pathname === '/mcp') return json({ jsonrpc: '2.0', id: JSON.parse(body).id, result: { tools: TOOLS } })
     const name = url.pathname.slice('/v1/ops/'.length), { input, intent_id: intent } = JSON.parse(body), context = req.headers['a2a-context'], org = who.fixed ?? s.contexts.get(context), key = `${name}:${req.headers['idempotency-key']}`
-    if (!ops[name]) return json({ code: 'NOT_FOUND', message: 'x', retryable: false }, 404)
+    if (!ops[name] && !s.says[name]) return json({ code: 'NOT_FOUND', message: 'x', retryable: false }, 404)
     const personal = ['whoami', 'list_orgs', 'select_org', 'context_status', 'redeem_context', 'end_left_context', 'stop_automatic_lookup'].includes(name)
     if (!personal && !org) return json({ code: 'ORG_NOT_SELECTED', message: 'x', retryable: false }, 409)
     if (!personal && ![undefined, org].includes(req.headers['a2a-expected-org'])) return json({ code: 'NEW_SESSION_REQUIRED', message: 'x', retryable: false }, 409)
-    if (s.failWith?.op === name) return json({ code: s.failWith.code, message: s.failWith.message ?? 'x', retryable: s.failWith.retryable }, s.failWith.status)
+    if (s.failWith?.op === name) return json({ code: s.failWith.code, message: s.failWith.message ?? 'x', retryable: s.failWith.retryable, ...(s.failWith.details ? { details: s.failWith.details } : {}) }, s.failWith.status)
     let data
-    try { data = s.results.get(key) ?? ops[name](intent ? { approved: intent } : input, context, org, who) } catch (code) { return json({ code, message: 'x', retryable: false }, 409) }
+    try { data = s.results.get(key) ?? s.says[name] ?? ops[name](intent ? { approved: intent } : input, context, org, who) } catch (code) { return json({ code, message: 'x', retryable: false }, 409) }
     s.results.set(key, data)
     if (s.dropAfter === name) { s.dropAfter = null; return req.socket.destroy() }          // done, but the answer is lost
     json({ data, request_id: 'r' })
@@ -99,9 +101,9 @@ export async function startStub(t, { fixedOrg = null } = {}) {
   return s
 }
 
-/** One client session. `answers` decides each dialog in order: true, false, or a function of its text. */
-export function openSession(t, { home, project, service, client = CLAUDE, session = randomBytes(8).toString('hex'), answers = [], dialogs = true, terminal = dialogs && client !== UNKNOWN, env = {} }) {
-  const p = spawn(NODE, [BIN, 'mcp', '--client', client === CODEX ? 'codex' : client === CLAUDE ? 'claude_code' : 'other'], { cwd: project, stdio: 'pipe', env: {
+/** One client session; `bin` runs another build. `answers` decides each dialog in order: true, false, or a function of its text. */
+export function openSession(t, { home, project, service, client = CLAUDE, session = randomBytes(8).toString('hex'), answers = [], dialogs = true, terminal = dialogs && client !== UNKNOWN, env = {}, bin = BIN }) {
+  const p = spawn(NODE, [bin, 'mcp', '--client', client === CODEX ? 'codex' : client === CLAUDE ? 'claude_code' : 'other'], { cwd: project, stdio: 'pipe', env: {
     PATH: process.env.PATH, HOME: home, TMPDIR: home, A2A_COMPANION_HOME: home, A2A_NO_BROWSER: '1', ...(service ? { A2A_SERVICE_URL: `${service.origin}/mcp` } : {}), ...client.env,
     ...(client === CLAUDE ? { CLAUDE_CODE_SESSION_ID: session, CLAUDE_PROJECT_DIR: project } : {}), ...env } })
   const s = { session, asked: [], out: '', err: '', notices: [], process: p, answers }, waiting = new Map()
@@ -140,6 +142,8 @@ export function openSession(t, { home, project, service, client = CLAUDE, sessio
   t.after(() => p.kill())
   return s
 }
+/** Runs a session on another kind of computer, or one with a managed policy file. */
+export const place = (env) => ({ NODE_OPTIONS: `--import ${new URL('./place.mjs', import.meta.url).href}`, ...env })
 export const until = async (test, ms = 5000) => { for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 20))) { const v = await test(); if (v) return v } throw new Error('timed out waiting') }
 
 export function run(args, { home, cwd, input = '', env = {} }) {

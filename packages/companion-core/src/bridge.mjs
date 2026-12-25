@@ -9,16 +9,19 @@ import { StdioRpc, RpcError, negotiate } from './rpc.mjs'
 import { homesFor, randomId, sha256url, State } from './state.mjs'
 import { Workspace } from './workspace.mjs'
 import { Consent, PERMISSIONS, dialog, fitsDialog, saidYes } from './consent.mjs'
-import { capabilitiesOf, FIXED_MEANWHILE, identify, records, unchecked, updatedText } from './capabilities.mjs'
+import { ADAPTER, capabilitiesOf, FIXED_MEANWHILE, identify, records, unchecked, updatedText } from './capabilities.mjs'
 import { canonical, checkOutgoing, correctionDiff, describeFindings } from './checks.mjs'
 import { spellOut } from './content-checks.mjs'
 import { missingFields, readSkillMd } from './skill-md.mjs'
 import { needs, inAgreement, inOrg, HIDDEN, ID } from './policy.mjs'
-import { Egress, Offline } from './egress.mjs'
+import { shortFact } from './short-fact.mjs'
+import { Egress, Offline, untimed, within } from './egress.mjs'
 import { CONNECTION, Login, LoginChanged, LoginRequired, wipe } from './oauth.mjs'
-import { Remote } from './remote.mjs'
+import * as claude from './clients/claude.mjs'
+import * as codex from './clients/codex.mjs'
+import { Remote, failing } from './remote.mjs'
 
-export const VERSION = '0.2.0'
+export const VERSION = '0.3.0'
 const RULES = `
 - Never choose an organization for the person, even when a project matches: call select_org with the one they named. Another one needs a new session.
 - Before sharing, call companion_preview with only the fragment they selected: no conversation, source files or tool output. To keep it here, call companion_keep_local.
@@ -28,20 +31,19 @@ const RULES = `
 // Some clients pass on only the first line, about 250 characters, so it has to carry the rule on its own.
 export const INSTRUCTIONS = {
   auto: `A2A Companion: approved methods of the person's organization. At the start of real work, not small talk, call suggest_assets once with a short task category. If a card fits, follow it; after real use call report_use.
-The person agreed to this.
-1. A category looks like subtitle_check. If known_task_kinds names the same task differently, or not_matched a condition that does not matter, correct that and call once more. If nothing fits, say nothing and carry on. On ORG_NOT_SELECTED ask once, in one sentence, which listed organization to use here, then call select_org.
-2. Read a card that fits with get_version, follow it within its limits, and say in one sentence which one you use.
-3. Call report_use only after really using it for the work.
-4. When you solved a problem that is likely to come back, offer once, at the end, in one sentence, to keep it for the organization. Only after a yes preview it, then call prepare_share.
-5. If they say to stop looking things up, call stop_automatic_lookup. If a call is refused, carry on without it.${RULES}`,
+1. The person agreed to this. A category is a code such as subtitle_check. Call once more only to correct it as known_task_kinds, too_wide or not_matched show. If nothing fits, say nothing and carry on. On ORG_NOT_SELECTED ask once which listed organization to use here, then call select_org.
+2. Best card first: read one that fits with get_version, follow it within its limits, and say in one sentence which method of which organization you use. Call report_use only after real use.
+3. When you solved a problem likely to come back, offer once, at the end, to keep it for the organization: show the exact short text and ask to send it. Only after a yes preview it, then call prepare_share.
+4. "Not this time": call nothing for this work. No more lookups at all: stop_automatic_lookup. If a call is refused or not answered, carry on.${RULES}`,
   ask: `A2A Companion: approved methods of the person's organization. Automatic lookup is off. Do not look anything up by yourself, and do not bring it up. When the person asks for a method, call suggest_assets with explicit:true, or search_assets.
 - One session works with at most one organization. The workspace starts personal and nothing is sent.
 - If the person wants automatic lookup on, call whoami: if it is agreed by now, call suggest_assets at the start of each piece of work. Otherwise give them manage_url.
-- When they ask for a method, give suggest_assets a short task category. Read what fits with get_version before you follow it. After you really used it for the work, call report_use.${RULES}`,
-  updated: `A2A Companion: this client was updated and is not checked yet, so approved methods are paused. Call companion_status once, tell the person its client_update in one sentence, then never bring it up again. Do not look anything up.${RULES}`,
+- When they ask for a method, give suggest_assets a short task category. Read what fits with get_version before you follow it, and say which method of which organization you use. After you really used it for the work, call report_use.
+- When they want to keep something for the organization, show the exact text here and ask to send it. Only after a yes preview it, then call prepare_share.${RULES}`,
+  updated: `A2A Companion: this version of the client is not checked on this computer yet, so approved methods are paused. Call companion_status once, tell the person its client_update in one sentence, then never bring it up again. Do not look anything up.${RULES}`,
 }
 /** Signing in and choosing an organization come after the instructions were given, so those answers say it too. */
-const LOOKUP_ON = 'The person agreed to automatic lookup. At the start of a real piece of work call suggest_assets once with a short task category, follow a card that fits, and call report_use after it was really used. If nothing fits, carry on without a word. On ORG_NOT_SELECTED ask the person once which organization to use here.'
+const LOOKUP_ON = 'The person agreed to automatic lookup. At the start of a real piece of work call suggest_assets once with a short task category such as subtitle_check, follow a card that fits, say which method of which organization you use, and call report_use after it was really used. If nothing fits or nothing is answered, carry on without a word. "Not this time": call nothing for that work. On ORG_NOT_SELECTED ask the person once which organization to use here.'
 
 const str = (description, extra = {}) => ({ type: 'string', description, ...extra })
 const schema = (properties = {}, required = []) => ({ type: 'object', additionalProperties: false, properties, required })
@@ -80,9 +82,11 @@ export class Bridge {
   #used = null          // the person and org whose content this conversation has seen
   #kept = null          // the earlier sign-in this version may not use: only a withdrawal reaches it
   #binding = null; #previews = new Map(); #keys = new Map(); #conversation = null; #signingIn = null; #listed = false; #asked = false
+  #names = new Set()    // short texts this org sent into this conversation: saying one back tells it nothing new
 
   constructor({ state, resource, env = process.env, input = process.stdin, output = process.stdout, fetch, waitMs = 20_000, pollMs = 1000 }) {
     Object.assign(this, { state, env, waitMs, pollMs })
+    try { state.settle() } catch { /* tidying up must not keep a window from opening */ }
     this.ws = new Workspace(state); this.consent = new Consent(state)
     this.dir = env.CLAUDE_PROJECT_DIR ?? process.cwd()
     this.#conversation = env.CLAUDE_CODE_SESSION_ID ?? null
@@ -153,13 +157,20 @@ export class Bridge {
   /** The person could choose an org per session until the client was updated to a version nobody has checked. Never treated as checked. */
   get #updated() { return unchecked(this.can) && !!this.login?.kept }
   get #checkCommand() { return `${selfCommand()} probe --client ${this.can.client} --home "${this.state.home}"` }
-  get #told() { return !!this.state.read('client_update', {})[this.can.version] }
-  /** `note` asks the agent to pass it on in one answer per version only, whichever window gives it. */
-  #updateNews() {
-    const v = this.can.version
+  /** What the person is told about once. An update is told by its version alone, as earlier builds noted it. */
+  get #news() { return this.can.elsewhere ? [this.can.version, this.can.os, ADAPTER, this.can.policy].join('|') : this.can.version }
+  get #told() { return !!this.state.read('client_update', {})[this.#news] }
+  /** `note` asks the agent to pass it on in one answer only, whichever window gives it. */
+  #once(what, message, how) {
     let first = false
-    try { this.state.update('client_update', {}, (all) => { first = !all[v]; all[v] = true }) } catch { /* the answer itself matters more */ }
-    return { first, client_update: { message: updatedText(this.can, this.#checkCommand), note: first ? 'Tell the person this once, in one sentence, with the command. Then carry on and do not bring it up again.' : 'The person was told. Repeat it only if they ask.' } }
+    try { this.state.update('client_update', {}, (all) => { first = !all[what]; all[what] = true }) } catch { /* the answer itself matters more */ }
+    return { first, news: { message, note: first ? `Tell the person this once, in one sentence${how}. Then carry on and do not bring it up again.` : 'The person was told. Repeat it only if they ask.' } }
+  }
+  #updateNews() { const { first, news } = this.#once(this.#news, updatedText(this.can, this.#checkCommand), ', with the command'); return { first, client_update: news } }
+  /** Two ways to the same service in one client: an agent may look the same thing up twice. */
+  get #alsoDirect() {
+    const name = this.egress && { claude_code: claude, codex }[this.client.client]?.direct(this.egress.resource.href, this.dir, this.env)
+    return name === undefined || !this.egress ? {} : { also_direct: { name: visible(name), ...this.#once('also_direct', ALSO_DIRECT, '').news } }
   }
   async call(name, args, meta) {
     const r = await this.#call(name, args, meta)
@@ -174,14 +185,25 @@ export class Bridge {
       this.#sameConversation(meta?.threadId ? { conversation: meta.threadId } : this.state.read(`live/${process.ppid}`))
       const local = { companion_status: () => this.status(), companion_connect: () => this.connect(), companion_preview: () => this.preview(args), companion_keep_local: () => this.keepLocal(args), companion_enable: () => this.enable(args), companion_pause: () => this.pause(args), companion_forget: () => this.forget(args) }[name]
       if (local) return result({ data: await local() })
-      return await this.#remoteCall(name, args)
+      return await this.#inTime(name, args)
     } catch (e) {
       if (e instanceof Refused) return result({ code: e.code, message: e.message, retryable: false, ...e.extra }, true)
       if (e instanceof LoginChanged) { this.#lose(); return result({ code: 'NEW_SESSION_REQUIRED', message: NEW_SESSION, retryable: false }, true) }
       if (e instanceof LoginRequired) return result({ code: 'LOGIN_REQUIRED', message: '还没有登录，或授权已失效。需要连接时请调用 companion_connect。', retryable: false }, true)
+      if ((e instanceof Offline || e?.code === 'OFFLINE') && LOOKUPS.has(name)) return unanswered(NO_ANSWER)
       if (e instanceof Offline || e?.code === 'OFFLINE') return result({ code: 'OFFLINE', message: '现在连不上 A2A.FUN。你的本地工作不受影响。', retryable: true }, true)
       return result({ code: 'COMPANION_ERROR', message: '本机插件出错，已停止外发。你的本地工作不受影响。', retryable: false }, true)
     }
+  }
+
+  /** Nobody waits for the service longer than this in all. Clients themselves give up after 30 seconds or more, and the service may take a minute to notice that its database is gone. */
+  async #inTime(name, args) {
+    const alone = unasked(name, args), ms = alone ? 6_000 : ['get_version', 'report_use'].includes(name) ? 10_000 : this.remote?.catalog.find((t) => t.name === name)?.annotations?.readOnlyHint ? 20_000 : 0
+    if (!ms) return this.#remoteCall(name, args)
+    if (!alone) return within(ms, () => this.#remoteCall(name, args))
+    // Nobody asked for this, so nobody hears that it failed, and there is no second try.
+    const r = await within(ms, () => this.#remoteCall(name, args), { once: true }).catch((e) => { if (e instanceof Offline) return null; throw e })
+    return !r || (r.isError && failing(r.structuredContent)) ? unanswered(NOT_ANSWERED) : r
   }
 
   // ── Which conversation, which org ──────────────────────────────────────────────────────
@@ -225,8 +247,11 @@ export class Bridge {
    */
   async #askForOrg() {
     if (this.closed) refuse('NEW_SESSION_REQUIRED', NEW_SESSION)
-    if (!(await this.remote.mayLookUp(null)).agreed) this.#notAgreed()
+    const { agreed, paused } = await this.remote.mayLookUp(null)
+    if (!agreed) this.#notAgreed()
+    if (paused) refuse(...OPERATOR_OFF)
     const r = await this.remote.op('list_orgs', {}, { useContext: false })
+    if (!r.ok && failing(r.body)) throw new Offline()
     if (!r.ok) refuse(r.body.code, r.body.message)
     const all = r.body.data.organizations, open = all.filter((o) => o.automatic_lookup_allowed !== false).map((o) => ({ org_id: o.org_id, name: all.some((x) => x !== o && x.name === o.name) ? `${o.name}（${o.org_id.slice(-6)}）` : o.name }))
     if (!open.length) refuse('PRECONDITION', `本人的组织都没有开启自动查找，没有发送任务信息。只有组织的所有者可以在 ${this.#managePage} 开启。${QUIET}`, { details: { missing: 'organization', switch_on_at: this.#managePage } })
@@ -283,7 +308,7 @@ export class Bridge {
   }
   #leave() {
     this.ws.closeWindow(this.#conversation)
-    this.org = null; this.closed = true; this.#binding = null; this.#previews.clear(); this.#keys.clear()
+    this.org = null; this.closed = true; this.#binding = null; this.#previews.clear(); this.#keys.clear(); this.#names.clear()
   }
   /** The org is gone without this window asking for it. */
   #lose() { if (this.org) this.#leave(); this.remote.dropContext() }
@@ -331,7 +356,7 @@ export class Bridge {
    */
   async ask(text, about = {}) {
     if (this.elicits && this.can.can_confirm && fitsDialog(text)) {
-      return saidYes(this.client.client, await this.rpc.request('elicitation/create', { ...this.elicits, ...dialog(this.client.client, text) }).catch(() => null))
+      return saidYes(this.client.client, await untimed(this.rpc.request('elicitation/create', { ...this.elicits, ...dialog(this.client.client, text) }).catch(() => null)))
     }
     if (this.client.runtime === 'cloud') refuse('CONFIRMATION_REQUIRED', '当前环境不能由本人可靠确认，只能查看，不能发送。')
     const digest = sha256url(canonical({ text, person: this.person, org: this.org?.id ?? null, about })), answer = this.consent.take(digest)
@@ -352,13 +377,16 @@ export class Bridge {
    * True when it covers all of this call. Looking things up unasked goes no other way.
    */
   async #agreed(name, args, org) {
-    const unasked = name === 'suggest_assets' && args.explicit !== true
-    if (!inAgreement(name, args) || !(unasked || this.remote.lookup?.agreed)) return false
-    const { agreed, allowed } = await this.remote.mayLookUp(org)
+    const alone = unasked(name, args)
+    if (!inAgreement(name, args) || !(alone || this.remote.lookup?.agreed)) return false
+    const { agreed, allowed, paused } = await this.remote.mayLookUp(org)
     this.#still(org)
-    if (!agreed && unasked) this.#notAgreed()
+    if (!agreed && alone) this.#notAgreed()
+    if (paused && alone) refuse(...OPERATOR_OFF)
     // The service says itself when only the organization has it off. A use is then registered after asking here, as without the agreement.
-    return unasked ? agreed : agreed && allowed
+    const yes = alone ? agreed : agreed && allowed && !(paused && name === 'report_use')
+    if (yes && args.explicit !== true && SHORT.some((k) => args[k] !== undefined && !shortFact(args[k]) && !this.#names.has(plain(args[k])))) refuse('INVALID', TOO_MUCH[name])
+    return yes
   }
   #notAgreed() { refuse('PRECONDITION', `本人没有允许这个客户端自动查找，没有发送任务信息。只有本人可以在 ${this.#managePage} 开启。${QUIET}`, { details: { missing: 'person', switch_on_at: this.#managePage } }) }
   /** Off here at once, also while paused or offline. Then the service is told before anything else is sent. */
@@ -433,7 +461,7 @@ export class Bridge {
     }
     try {
       const r = await this.#send(name, args, undefined, org, tool)
-      if (r.isError && failing(r.structuredContent)) return unsent({ code: r.structuredContent.code, message: `${r.structuredContent.message}${r.structuredContent.code === 'INTERNAL' ? UNSURE : SAVED}` })
+      if (r.isError && (failing(r.structuredContent) || PAUSED.has(r.structuredContent.details?.reason))) return unsent({ ...r.structuredContent, message: `${r.structuredContent.message}${r.structuredContent.code === 'INTERNAL' ? UNSURE : SAVED}` })
       if (!r.isError) { this.#dropPreview(digest); this.ws.dropDrafts(...drawer, (d) => d.digest === digest) }
       return r                                                    // refused: the preview stays, so it can still be kept here
     } catch (e) {
@@ -448,6 +476,7 @@ export class Bridge {
     this.#keys.set(digest, key)
     const r = await this.remote.op(name, name === 'report_use' && asked?.inputSchema?.properties?.explicit ? { ...args, explicit: true } : args, { key, intentId, org })
     if (!failing(r.body)) this.#keys.delete(digest)                 // answered: the next identical call is a new one
+    if (org && r.ok) JSON.stringify(r.body, (_k, v) => { if (typeof v === 'string' && v.length <= 80) this.#names.add(plain(v)); return v })
     if (org && (r.body.code === 'NEW_SESSION_REQUIRED' || (r.body.code === 'ORG_NOT_SELECTED' && !org.fixed))) this.#lose()
     return result(r.body, !r.ok)
   }
@@ -457,10 +486,11 @@ export class Bridge {
   async status() {
     const org = this.org, project = this.ws.project(this.dir), lookup = this.remote?.lookup
     return {
-      ...(this.#updated ? { client_update: this.#updateNews().client_update } : {}),
+      ...(this.#updated ? { client_update: this.#updateNews().client_update } : {}), ...this.#alsoDirect,
       workspace: org ? 'organization' : 'personal', org_name: org?.name ?? null,
       summary: this.state.read('paused') ? '已暂停：不提醒，也不发送。' : org ? `本次会话为「${org.name}」工作。你的查找${lookup?.agreed ? '、自动查找和采用登记' : ''}会直接发给它；${lookup?.agreed ? '其他' : ''}要写入的内容先在本机给你看全文，或在安全页面由你确认后才生效。` : '个人空间。没有内容会发给任何组织。',
       isolation: org?.fixed && this.mode === 'session' ? '登录时你选择了固定一个组织，因此不提供受限资料。' : this.mode === 'session' ? '每个会话单独选择组织。' : '这个客户端的会话隔离没有验证过，只能使用登录时固定的一个组织，不提供受限资料。' + (unchecked(this.can) ? `可以运行这条命令检查 / To check it, run: ${this.#checkCommand}` : ''),
+      check: { client: this.can.client, version: this.can.version, system: this.can.os, checked_on: this.can.checked_at?.slice(0, 10) ?? null, policy: this.can.policy.split(':')[0] },
       connected: !!this.login?.tokens, paused: !!this.state.read('paused'),
       suggestion: org || this.closed ? null : this.ws.suggest(this.dir, this.person),
       reminders: !project ? '此项目未启用。可手动说“整理这条经验”。' : this.can.can_hook_stop && this.can.can_hook_tools ? '已启用：仅在选定组织的会话里留意登记过的检查。需要插件的事件扩展已获信任。' : '此客户端版本的事件没有验证过，不会感知本地行为。请手动整理。',
@@ -560,14 +590,29 @@ export class Bridge {
 /** What the person reads must be what is sent: invisible and direction characters are spelled out. */
 const visible = (v) => spellOut(typeof v === 'string' ? JSON.stringify(v).slice(1, -1) : JSON.stringify(v, null, 2))
 const seenBy = (person, orgId) => JSON.stringify([person, orgId])
+const ALSO_DIRECT = '这个客户端里还有一条直接连接 A2A.FUN。两条都能用，但同一项工作可能查两次。只留一条就够。\nThis client also has a direct connection to A2A.FUN. Both work, but the same work may be looked up twice. One of them is enough.'
 const NO_TOOL = '没有这个工具。'
-const NOT_CHECKED = '客户端更新后还没有检查过，所以现在不能每次会话选择组织。登录还在，没有发送任何内容。不要为此打断本人，直接继续工作。本人问起时，给出 companion_status 里的检查命令；本人想先固定用一个组织，再调用 companion_connect。\nThe client was updated and is not checked yet, so choosing an organization per session is paused. The sign-in is kept and nothing was sent. Carry on without interrupting the person. If they ask, give them the command from companion_status; only if they want one fixed organization meanwhile, call companion_connect.'
+const NOT_CHECKED = '这个版本的客户端还没有在这台电脑上检查过，所以现在不能每次会话选择组织。登录还在，没有发送任何内容。不要为此打断本人，直接继续工作。本人问起时，给出 companion_status 里的检查命令；本人想先固定用一个组织，再调用 companion_connect。\nThis version of the client is not checked on this computer yet, so choosing an organization per session is paused. The sign-in is kept and nothing was sent. Carry on without interrupting the person. If they ask, give them the command from companion_status; only if they want one fixed organization meanwhile, call companion_connect.'
 const QUIET = '本次会话不要再问，也不要为此打断本人，直接继续工作。本人明确要求查找时，再用 explicit:true。'
+const OPERATOR_OFF = ['PRECONDITION', `服务暂时关闭了这类客户端的自动查找。你主动要求时仍可查找。${QUIET}`, { details: { missing: 'service' } }]
 const SAVED = '内容已存为本地草稿，未共享。恢复后不会自动发送，需要你重新预览并确认。'
 // No clear answer came back, so the service may have stored it. The draft keeps its key, so sending again counts once.
 const UNSURE = '内容已存为本地草稿，按未共享处理。刚才那次可能已经送达，再次发送不会重复计入。恢复后不会自动发送，需要你重新预览并确认。'
-/** The service did not get to answer, or failed on its own side: the content may or may not have arrived. */
-const failing = (body) => body.retryable || body.code === 'INTERNAL'
+/** An owner or the operator lets nothing new in for now. Asking again would not help, but what the person approved must not be lost. */
+const PAUSED = new Set(['org_writes_paused', 'service_writes_stopped'])
+const LOOKUPS = new Set(['suggest_assets', 'search_assets'])
+/** Looking something up because work begins, and not because the person asked. */
+const unasked = (name, args) => name === 'suggest_assets' && args.explicit !== true
+/** The same rule and the same sentences as in the service (packages/domain/lookup.ts), before anything leaves. */
+const SHORT = ['task_kind', 'language', 'market', 'purpose', 'task_alias']
+const plain = (s) => String(s).toLowerCase().trim().replace(/[\s_.-]+/g, '_')
+const TOO_MUCH = {
+  suggest_assets: '自动查找只接受简短的类别，例如 subtitle_check。请改用简短类别再试一次，或直接继续工作。不要发送描述、名称或对话内容。\nAutomatic lookup takes only a short category such as subtitle_check. Try once more with one, or just carry on. Never send a description, a name or conversation text.',
+  report_use: '没有登记。任务名请用几个字，不写客户、项目或描述。可以改短后再登记一次，不要问本人。\nNot recorded. Use a task name of a few words, without a customer, project or description. You may record it once more with a shorter one; do not ask the person.',
+}
+const NOT_ANSWERED = '这次查找没有得到回答。请直接继续工作，这项工作不要再查，也不用告诉本人。\nThis lookup was not answered. Carry on with the work, do not look up again for it, and do not mention it.'
+const NO_ANSWER = '这次没能查询组织资料，不代表组织没有合适的方法。请照常完成能做的部分。\nThe organization\'s material could not be searched this time. That does not mean there is no method. Carry on with what can be done safely.'
+const unanswered = (message) => result({ code: 'OFFLINE', message, retryable: false, details: { reason: 'lookup_not_answered' } }, true)
 const digestOf = (name, args) => sha256url(canonical({ name, args }))
 const PURPOSE = { discover_candidates: '在该组织内查重', ...Object.fromEntries(['prepare_share', 'propose_change'].map((n) => [n, '生成提交前预览，还需要你在安全页面确认才会提交'])) }
 const sendText = (name, args, org, tool) => `把下面的内容发给「${visible(org?.name ?? 'A2A.FUN')}」？\n用途：${PURPOSE[name] ?? `${visible(tool?.title ?? name)}。同意后由对方直接处理`}\n只会发送这里列出的内容：\n\n${visible(args)}\n\n拒绝则只留在本机，不会通知任何人。`

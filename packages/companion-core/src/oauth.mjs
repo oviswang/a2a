@@ -5,7 +5,7 @@
 import http from 'node:http'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { sha256url } from './state.mjs'
-import { Egress, Offline, serviceUrl } from './egress.mjs'
+import { Egress, Offline, serviceUrl, toTheEnd } from './egress.mjs'
 
 // Without a2a:session the person picks one fixed org while signing in, and the service treats it as restricted.
 export const SCOPE = { session: 'a2a a2a:session', single_org: 'a2a' }
@@ -109,8 +109,8 @@ export class Login {
     const usable = (t) => t && t.access_token !== stale && t.expires_at > Date.now() + 30_000
     if (usable(this.tokens)) return this.tokens.access_token
     if (!this.tokens?.refresh_token) throw new LoginRequired()
-    // Windows of one client share this file, and a refresh token works once.
-    return this.state.withLock(this.file, async () => {
+    // Windows of one client share this file, and a refresh token works once. Used up without its answer kept here, it would end the sign-in.
+    return toTheEnd(() => this.state.withLock(this.file, async () => {
       const t = this.tokens
       if (usable(t)) return t.access_token
       if (!t?.refresh_token) throw new LoginRequired()
@@ -120,7 +120,7 @@ export class Login {
       if (r.status !== 200 || !r.body?.access_token) throw new Offline()
       this.#keep(r, t)
       return this.tokens.access_token
-    })
+    }))
   }
   cancel() { this.#flow?.cancel() }
   /** Ends this client's authorization. Local copies go first. @returns {Promise<boolean>} whether the service knows */

@@ -2,6 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { spawn, spawnSync } from 'node:child_process'
@@ -196,7 +197,9 @@ test('[C07] a selected correction: only that fragment is used and no log, transc
   const lines = fs.readFileSync(trace, 'utf8').trim().split('\n').map((l) => JSON.parse(l)), core = path.resolve(import.meta.dirname, '../../packages/companion-core')
   const opened = lines.filter(([w]) => w === 'read').map(([, p]) => p.replace(/^file:\/\//, ''))
   assert.ok(opened.some((p) => p.startsWith(home)), 'the trace works')
-  assert.deepEqual(opened.filter((p) => !p.startsWith(home) && !p.startsWith(core) && !/\/a2a-[\w-]{24}\//.test(p)), [])
+  // The one place outside that is looked at: whether an organization's rules for the client lie on this computer. Exactly these names, nothing below or beside them.
+  const rules = os.platform() === 'linux' ? ['/etc/claude-code/managed-mcp.json', '/etc/claude-code/managed-settings.d', '/etc/claude-code/managed-settings.json'] : [], elsewhere = opened.filter((p) => !p.startsWith(home) && !p.startsWith(core) && !/\/a2a-[\w-]{24}\//.test(p))
+  if (rules.length) assert.deepEqual([...new Set(elsewhere)].sort(), rules)
   assert.deepEqual(lines.filter(([w]) => w === 'spawn'), [])
   assert.ok(!contents(home).includes(bait) && !service.all().includes(bait) && !s.out.includes(bait))
   assert.ok(!service.all().includes('称呼'), 'a local preview is not sent')
@@ -818,6 +821,12 @@ test('the instructions stay short, hold nothing a member wrote, and name only to
   const first = Object.fromEntries(Object.entries(INSTRUCTIONS).map(([kind, text]) => [kind, text.split('\n')[0]])); for (const [kind, line] of Object.entries(first)) assert.ok(line.length <= 245 && line.startsWith('A2A Companion: '), `${kind}: ${line.length}`)
   assert.match(first.auto, /At the start of real work.*call suggest_assets once.*follow it.*after real use call report_use/); assert.match(first.ask, /Do not look anything up by yourself.*explicit:true/); assert.match(first.updated, /companion_status once.*client_update.*Do not look anything up/)
   assert.match(INSTRUCTIONS.auto, /suggest_assets once[^]*say nothing and carry on[^]*get_version[^]*report_use[^]*offer once[^]*Only after a yes/); assert.match(INSTRUCTIONS.ask, /Do not look anything up by yourself/)
+})
+test('one method is named with its organization, "not this time" calls nothing, and the exact text is shown before the question', () => {
+  const { auto, ask } = INSTRUCTIONS
+  assert.match(auto, /subtitle_check[^]*known_task_kinds[^]*too_wide[^]*not_matched[^]*which method of which organization you use[^]*show the exact short text and ask to send it[^]*"Not this time": call nothing for this work[^]*stop_automatic_lookup[^]*refused or not answered, carry on/)
+  assert.match(ask, /which method of which organization you use[^]*show the exact text here and ask to send it\. Only after a yes/)
+  const find = fs.readFileSync(new URL('../../adapters/claude/skills/find/SKILL.md', import.meta.url), 'utf8'); assert.match(find, /which method of which organization you use/); assert.match(find, /"not this time"[^]*call nothing/)
 })
 test('agreed but no organization yet: the agent asks once which one, among those where it works, also in a new session of the same project', async (t) => {
   const service = await startStub(t); service.lookup = true; const { s, home, project } = await signedIn(t, CLAUDE, { service }), names = (r) => r.organizations.map((o) => o.name)
