@@ -452,7 +452,7 @@ test('leaving ends what a proposal had addressed to a person, also when they com
   for (const user_id of ['user_ana', 'user_kim']) {
     await mei.confirmed('remove_member', { user_id })
     w.advance(1); const inv = await mei.confirmed('invite_member', { email: `${user_id.slice(5)}@demo.invalid`, permissions: ['member'] })
-    assert.equal((await (await w.connect(user_id.slice(5))).call('accept_invite', { invitation_id: inv.invitation_id })).status, 'joined')
+    assert.equal((await (await w.connect(user_id.slice(5))).confirmed('accept_invite', { invitation_id: inv.invitation_id })).status, 'joined')
   }
   const back = await w.session('kim', 'codex', 'studio')
   await rejects(back.call('get_submission', { submission_id: one }), 'NOT_FOUND')
@@ -500,7 +500,7 @@ test('an approval that names a person does not reach them after they left and ca
   const previews = [await lin.call('prepare_share', share('skill', { title: '给读者', ...secret })), await lin.call('prepare_share', share('skill', { title: '给审核人', reviewer_id: 'user_zhou' }))]
   await mei.approve(asked.intent_id); for (const p of previews) await lin.approve(p.intent_id)
   await mei.confirmed('remove_member', { user_id: 'user_zhou' }); w.advance(1)
-  await (await w.connect('zhou')).call('accept_invite', { invitation_id: (await mei.confirmed('invite_member', { user_id: 'user_zhou' })).invitation_id })
+  await (await w.connect('zhou')).confirmed('accept_invite', { invitation_id: (await mei.confirmed('invite_member', { user_id: 'user_zhou' })).invitation_id })
   await rejects(mei.call('grant_access', {}, { intentId: asked.intent_id }), 'CONFIRMATION_REQUIRED')
   for (const p of previews) await rejects(lin.call('commit_share', { intent_id: p.intent_id }), 'CONFIRMATION_REQUIRED')
   const zhou = await w.session('zhou', 'codex', 'studio')

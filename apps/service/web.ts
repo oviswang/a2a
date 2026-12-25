@@ -188,7 +188,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
     if (heldBack(c.action) && await env.db.tx({}, writesStopped)) return send(res, title, html`<p class="warn" role="alert">${t(STOPPED, problem('UNAVAILABLE', STOPPED))}</p>${whoami(res, me)}`, { status: 503 })
     const operation = c.action === 'commit_share' ? '提交提案' : getOp(c.action)?.title ?? c.action
     send(res, title, html`
-      <div class="facts"><dl><dt>${t('操作', 'Action')}</dt><dd><strong>${t(operation, TITLES[operation] ?? operation)}</strong></dd><dt>${t('组织', 'Organization')}</dt><dd>${c.org ?? t('不属于任何组织', 'Does not belong to any organization')}</dd><dt>${t('发起客户端', 'Requested by')}</dt><dd>${clientName(c.client, lang)}</dd>
+      <div class="facts"><dl><dt>${t('操作', 'Action')}</dt><dd><strong>${t(operation, TITLES[operation] ?? operation)}</strong></dd>${!(c.org === null && c.preview && '组织' in c.preview) && html`<dt>${t('组织', 'Organization')}</dt><dd>${c.org ?? t('不属于任何组织', 'Does not belong to any organization')}</dd>`}<dt>${t('发起客户端', 'Requested by')}</dt><dd>${clientName(c.client, lang)}</dd>
         <dt>${t('有效期至', 'Valid until')}</dt><dd>${when(c.expiresAt, lang)}</dd><dt>${t('内容摘要', 'Content digest')}</dt><dd><code>${c.digest}</code></dd></dl></div>
       <h2>${t('将要执行的内容', 'What will be done')}</h2><div class="preview">${describe(forPage(c.action, c.preview, lang), '', lang)}</div>
       <p>${t('请核对全部内容。确认只对这份内容有效一次。', 'Check all of it. Your confirmation is valid once, and only for this content.')}</p>

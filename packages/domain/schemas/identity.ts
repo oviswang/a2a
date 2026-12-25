@@ -30,7 +30,7 @@ export const identitySchemas: Record<string, OpDoc> = {
     example: { input: {}, data: { invitations: [{ invitation_id: 'inv_demo', org_id: 'org_demo', org_name: '示例工作室', invited_by: '林', invited_by_email: 'lin@demo.invalid', permissions: ['member'], expires_at: '2026-12-27T08:00:00.000Z' }] } },
   },
   accept_invite: {
-    output: obj({ status: is('joined'), org_id: str, org_name: str, alias: str, permissions }, { next }),
+    output: confirmable(obj({ status: is('joined'), org_id: str, org_name: str, alias: str, permissions }, { in_use: describe(is(true), 'This connection had no organization and uses this one from now on.'), next: describe(str, 'What the person can do now, or has to do before this connection can use the organization.') })),
     example: { input: { invitation_id: 'inv_demo' }, data: { status: 'joined', org_id: 'org_demo', org_name: '示例工作室', alias: '周', permissions: ['member'], next: NEXT } },
   },
   decline_invite: {

@@ -78,7 +78,7 @@ test('[I03] accepting invitations from two orgs gives two active memberships, an
   await invite(mei, { user_id: 'user_ana' }); await invite(lin, { email: 'ANA@demo.invalid', permissions: ['maintainer'] })
   const { invitations } = await ana.call('list_invites')
   assert.deepEqual(invitations.map((i: any) => [i.org_name, i.invited_by, i.permissions]).sort(), [['工作室（演示）', 'mei', ['member']], ['行业协会（演示）', 'lin', ['member', 'maintainer']]].sort())
-  for (const i of invitations) await ana.call('accept_invite', { invitation_id: i.invitation_id })
+  for (const i of invitations) await ana.confirmed('accept_invite', { invitation_id: i.invitation_id })
   assert.deepEqual(await w.sql(`SELECT org_id, status FROM memberships WHERE user_id='user_ana' ORDER BY 1`), [{ org_id: 'guild', status: 'active' }, { org_id: 'studio', status: 'active' }])
   assert.deepEqual(await orgIds(ana), ['guild', 'studio'])
   assert.deepEqual((await ana.call('list_invites')).invitations, [])
@@ -121,7 +121,7 @@ test('[I04] revoked, expired, used and misaddressed invitations add nobody, and 
   await rejects(bo.call('decline_invite', { invitation_id: good.invitation_id }), 'NOT_FOUND')
   assert.deepEqual(await members(), start)
 
-  await ana.call('accept_invite', { invitation_id: good.invitation_id })
+  await ana.confirmed('accept_invite', { invitation_id: good.invitation_id })
   await rejects(ana.call('accept_invite', { invitation_id: good.invitation_id }), 'CONFLICT')
   await rejects(bo.call('accept_invite', { invitation_id: good.invitation_id }), 'NOT_FOUND')
   assert.deepEqual(await members(), [...start, 'user_ana'].sort())
@@ -153,7 +153,7 @@ test('invitations: one open per person, decline is final, no upgrades through th
   await rejects(ana.call('accept_invite', { invitation_id: paused.invitation_id }), 'UNAVAILABLE')
   await mei.confirmed('set_org_controls', { writes_paused: false })
   await w.sql(`UPDATE memberships SET alias='ana' WHERE org_id='studio' AND user_id='user_lin'`)
-  assert.equal((await ana.call('accept_invite', { invitation_id: paused.invitation_id })).alias, 'ana-2', 'aliases stay unique per org')
+  assert.equal((await ana.confirmed('accept_invite', { invitation_id: paused.invitation_id })).alias, 'ana-2', 'aliases stay unique per org')
 })
 
 test('an unselected session is never offered a default, even by someone with a single org', async () => {
@@ -370,7 +370,7 @@ test('while access is paused only owners get in, and only an owner\'s approval r
   await rejects(zhou.call('get_version', { ref: 'skill@1' }), 'UNAVAILABLE')
   await mei.confirmed('set_org_controls', { access_paused: false })
   assert.equal((await zhou.call('get_version', { ref: 'skill@1' })).ref, 'skill@1')
-  assert.deepEqual([(await page()).paused, (await ana.call('accept_invite', { invitation_id })).status], [false, 'joined'])
+  assert.deepEqual([(await page()).paused, (await ana.confirmed('accept_invite', { invitation_id })).status], [false, 'joined'])
 })
 
 test('who may create organizations, and how many, is the operator\'s decision, checked again after the approval', async () => {

@@ -75,6 +75,9 @@ trusted pages (login, consent, confirm) ── browser session ── core/trust
 - Names of people and organizations can be chosen freely. An invitation is shown field by field with the verified address of
   whoever sent it, names lose invisible characters at sign-in, and organizations with one name are told apart by the end of
   their id, there and on the pages for approving.
+- `accept_invite` runs only after the person approved it on `/confirm`, which names the organization, who invites, and what it does
+  to the connection that asked. That page is the second place where a connection gets its organization: the approved step also
+  binds the connection, but only if it had none, if the page said so, and never one that has an organization.
 - `/connections` lists a person's active clients and their organizations, with the owners' switch for automatic lookup.
   Disconnecting there is `revoke_connection`.
 - A connection lasts while it is used: every renewal gives it another 180 days (`keepGrant`), 30 days of silence end it. A used

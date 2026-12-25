@@ -25,7 +25,7 @@ const HEADINGS: Record<string, string> = {
   回退条件: 'When to roll back', 基线版本还没有关闭的问题: 'Issues of the base version that are still open', 问题编号: 'Issue ID', 问题类型: 'Issue type', 出现次数: 'Times seen', 同一基线版本以前被退回的修改: 'Changes of the same base version that were sent back before', 退回原因: 'Why it was sent back', 日期: 'Date', 与这次内容相同: 'Same content as this one', 交付形式: 'Delivery forms',
   // keys of the previews themselves
   可先下载的版本数: 'Versions you can download first', 可先下载的版本: 'These versions',
-  你的权限: 'Your permissions', 默认许可: 'Default license', 自动查找: 'Automatic lookup', 邀请对象: 'Person invited', '有效时间（小时）': 'Valid for (hours)', 现有权限: 'Current permissions', 调整为: 'New permissions', 移除成员: 'Member to remove', 注销的组织: 'Organization to close', 受影响的成员: 'Members affected', 资料版本数: 'Asset versions',
+  你的权限: 'Your permissions', 默认许可: 'Default license', 自动查找: 'Automatic lookup', 邀请对象: 'Person invited', 邀请人: 'Invited by', 邀请人邮箱: 'Verified address', '有效时间（小时）': 'Valid for (hours)', 现有权限: 'Current permissions', 调整为: 'New permissions', 移除成员: 'Member to remove', 注销的组织: 'Organization to close', 受影响的成员: 'Members affected', 资料版本数: 'Asset versions',
   会失效的导出: 'Exports that become invalid', 立即停止: 'Stops at once', 内容保留天数: 'Days the content is kept', 备份: 'Backups', 许可名称: 'License name', 变化: 'Changes', 影响的版本数: 'Versions affected', 允许阅读: 'Reading allowed', 允许修改: 'Changes allowed', 允许下载: 'Download allowed',
   作者: 'Author', 内容: 'Content', 独立复验: 'Independent reviews', 样本: 'Sample', 任务: 'Task', 当前推荐: 'Recommended now', 目标版本: 'Target version', 交付方式: 'Delivery form', 交付内容: 'What is delivered', 资料变化: 'Changes in its assets', 移除: 'Removed', 适用条件: 'Supported for', 仍需复验: 'Still needs review for',
   同时批准的资料: 'Assets approved along with it', 形式: 'Form', 模板: 'Template', 一并加载的资料: 'Assets loaded with it', 评审对象: 'Reviewed version', 对象: 'Version in dispute', 一并评审的必要资料: 'Required assets reviewed with it', 对比版本: 'Compared with version', 评分规则: 'Criteria used', 盲评: 'Blind review', 用例: 'Cases',
@@ -72,6 +72,9 @@ const SAYS: Record<string, string> = {
   '确认后立即生效。之前收到、还没有处理的业务记录也会自动归档。': 'Takes effect as soon as you confirm. Business records that arrived earlier and are still waiting will be archived automatically too.', '确认后立即生效。': 'Takes effect as soon as you confirm.',
   新增和修改: 'Adding and changing', 业务连接: 'Business connections', 导出和下载: 'Exports and downloads', 未使用的邀请: 'Unused invitations', 与内容一起删除: 'Deleted together with the content', 按备份周期自然过期: 'Expire on their normal schedule',
   '确认后不会马上删除任何内容。保留期满后，由服务运营方删除内容和备份。删除前可以取消注销。需要的资料请先导出。': 'Nothing is deleted right after you confirm. When the period is over, the service operator deletes the content and the backups. The closure can be cancelled until the content is deleted. Export what you need first.',
+  '确认后你会加入这个组织，发起请求的这个连接也会从此固定使用它。自动查找保持关闭，你可以在“我的连接”开启。': 'Once you confirm, you join this organization, and the connection that asked always uses it from then on. Automatic lookup stays off. You can switch it on, on “My connections”.',
+  '确认后你会加入这个组织。发起请求的这个连接仍然使用原来的组织。': 'Once you confirm, you join this organization. The connection that asked keeps using the organization it has now.',
+  '确认后你会加入这个组织。之后可以在新的会话里选择它。': 'Once you confirm, you join this organization. After that you can choose it in a new session.',
   // licenses, connections
   放宽许可: 'Allow more under a license', 新建许可: 'Create a license', 长期: 'No end date', '确认后立即对这份许可下的所有版本生效。': 'Takes effect for every version under this license as soon as you confirm.', '确认后，成员可以选用这份许可共享内容。': 'After you confirm, members can choose this license when they share content.',
   聊天内容: 'Chat content', 文件路径: 'File paths', 成员活动: 'Member activity',
