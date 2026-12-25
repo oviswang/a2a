@@ -3,7 +3,7 @@ import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import { openConfirmation, consumeConfirmation } from '#core/execute.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { digestOf, newId, type Json } from '#core/util.ts'
-import { KINDS, fieldGuide, hasContact, validateCandidate, validateDraft, type Applicability, type Kind, type Problem } from '#contracts/kinds.ts'
+import { KINDS, fieldGuide, hasContact, hintsFor, validateCandidate, validateDraft, type Applicability, type Kind, type Problem } from '#contracts/kinds.ts'
 import { substantive } from '#contracts/content-checks.mjs'
 import { accessParams, isKeeper, maintains } from '../access.ts'
 import { checkRefs, refReadable, refuseUnsafe, type Origin } from './checks.ts'
@@ -133,7 +133,7 @@ async function preview(ctx: Ctx, p: Proposal, origin: Origin | undefined, replac
     license: { license_id: license['license_id'], label: license['label'], purposes: license['purposes'], valid_until: license['valid_until']?.toISOString() ?? null },
     readers: p.audience !== 'restricted' ? p.audience : readers.map((r) => r['alias']), reviewer: reviewer?.['alias'] ?? null,
     visible_during_review: !reviewer ? (others ? '你和能看到原版本的维护人' : '你和维护人') : !restricted ? `你、${reviewer['alias']}和维护人` : base ? `你、${reviewer['alias']}和这项资产的维护人` : `你和${reviewer['alias']}`,
-    source_ref: p.source_ref, not_ready: problems, flags, duplicate_of: same ? refOf(same) : null, similar: await similar(ctx, content.title, 3),
+    source_ref: p.source_ref, not_ready: problems, flags, hints: hintsFor(p.kind, p.asset_id, content.payload, content.details, p.source_ref), duplicate_of: same ? refOf(same) : null, similar: await similar(ctx, content.title, 3),
     contradicts: p.kind === 'knowledge' ? await contradicting(ctx, { asset_id: p.asset_id, ...content }) : [],
     ...(content.change ? { change: content.change, regression_refs: p.regression_refs, rollback_ref: p.rollback_ref } : {}),
   }
@@ -146,7 +146,7 @@ export const versionDigest = (kind: Kind, c: Pick<Content, 'title' | 'payload' |
 const SHARED = {
   title: text(200), payload: { type: 'object', description: 'The fields of this kind; discover_candidates and error details list them.' }, details: { type: 'object', description: 'The extra fields of this kind.' },
   applicability: APPLICABILITY, audience: { enum: ['org', 'restricted', 'callable'], description: 'callable, for a skill only: everybody finds its title, inputs, outputs and conditions, but the steps stay with maintainers and reviewers, and nobody can use it while the organization has no approved remote service for it.' }, reader_ids: array(text(100), 50), license_id: text(100, { description: 'One of list_licenses. The person chooses it.' }), export_allowed: { type: 'boolean' },
-  source_ref: text(200), reviewer_id: text(100, { description: 'A member who should review this. It must be someone who can already review the base when that is restricted. Without it a maintainer decides.' }),
+  source_ref: text(200, { description: 'What this rests on, best as one fixed version, for example the specification a method follows (spec@2). When that version is replaced, this content is listed for another look.' }), reviewer_id: text(100, { description: 'A member who should review this. It must be someone who can already review the base when that is restricted. Without it a maintainer decides.' }),
   origin: { ...input({ org_id: text(100) }), description: 'Set by the local companion: the organization this text was written in. Leave out when unknown; a person will then check it.' },
   replaces_intent_id: text(100, { description: 'An earlier preview this one replaces. It stops being usable.' }),
 }

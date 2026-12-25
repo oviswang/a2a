@@ -338,7 +338,7 @@ test('[D05] a method proven in one language is shown with its limits and never r
 test('[D07] a decision comes due by date and by contradicting evidence; the old one stays readable beside its revision', async () => {
   const { w, mei, lin, zhou } = await studio()
   const { ref: old } = await accept(mei, (await submit(lin, share('decision', { title: '保留追问', payload: { choice: '保留合理追问', alternative: '删除全部重复问句', revisit: '出现反例' },
-    details: { options: ['保留', '删除'], assumptions: ['观众记得钥匙'], owner: 'lin', review_trigger: { at: '2027-01-10T00:00:00+08:00', when: '出现反例' } } }))).submission_id), route = old.split('@')[0]
+    details: { options: ['保留', '删除'], rationale: '观众容易错过第一次', evidence_refs: ['success@1'], rejected: [{ option: '删除', why: '观众会看不懂' }], assumptions: ['观众记得钥匙'], owner: 'lin', review_trigger: { at: '2027-01-10T00:00:00+08:00', when: '出现反例' } } }))).submission_id), route = old.split('@')[0]
   await approve(mei, mei, old)
   const due = async () => (await zhou.call('list_due_reviews')).items
   assert.deepEqual(await due(), [], 'neither trigger has happened; the free-text condition alone is not guessed at')
@@ -350,8 +350,9 @@ test('[D07] a decision comes due by date and by contradicting evidence; the old 
   const [item] = (await early.call('list_due_reviews')).items
   assert.deepEqual([item.ref, item.due.map((d: any) => d.code), item.due[1].evidence[0].ref], [old, ['date_reached', 'new_evidence'], 'failure@1'])
   assert.deepEqual([item.decision.choice, item.decision.alternative, item.decision.assumptions], ['保留合理追问', '删除全部重复问句', ['观众记得钥匙']])
+  assert.deepEqual([item.decision.rationale, item.decision.rejected, item.decision.evidence_refs], ['观众容易错过第一次', [{ option: '删除', why: '观众会看不懂' }], ['success@1']], 'the grounds stand next to the choice')
   const before = await w.sql(`SELECT * FROM asset_versions WHERE asset_id=$1`, [route]), keeper = await w.session('mei', 'claude_code', 'studio')
-  const { submission_id } = await submit(early, { baseline_ref: old, payload: { choice: '只保留第一次追问', alternative: '保留合理追问', revisit: '下季复盘' }, details: { ...complete.decision.details, options: ['只保留第一次追问', '保留合理追问'], review_trigger: { at: '2027-03-01T00:00:00Z' } }, applicability,
+  const { submission_id } = await submit(early, { baseline_ref: old, payload: { choice: '只保留第一次追问', alternative: '保留合理追问', revisit: '下季复盘' }, details: { ...complete.decision.details, options: ['只保留第一次追问', '保留合理追问'], rejected: [{ option: '保留合理追问', why: '第三集的反例' }], review_trigger: { at: '2027-03-01T00:00:00Z' } }, applicability,
     counterexample: { input: '第三集开头', expected: '观众记得钥匙', observed: '观众没有记住' }, expected_change: '减少重复追问', regression_refs: ['failure@1'], rollback_ref: old, origin: { org_id: 'studio' } }, 'propose_change')
   assert.equal((await early.call('list_due_reviews')).items[0].ref, old, 'a proposal alone settles nothing')
   await accept(keeper, submission_id)

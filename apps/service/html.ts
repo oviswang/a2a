@@ -35,6 +35,7 @@ export const LABELS: Record<string, string> = {
   template_rev: '模板版本', capability_ref: '所属能力', input_schema: '输入格式', output_schema: '输出格式', resume_point: '从哪一步恢复', id: '编号', confirm: '需要确认的内容', by: '由谁确认', rubric_rev: '标准版本', pass_ref: '合格示例版本', fail_ref: '不合格示例版本',
   environment_ref: '环境', result_ref: '结果', reproducer_ref: '复现材料', regression_ref: '回归样本', options: '备选方案', assumptions: '前提', review_trigger: '何时复审', at: '时间', when: '条件', batch_ref: '批次', definition_rev: '口径版本', window: '统计时段', from: '开始', to: '结束', unit: '单位',
   accepted_count: '合格数', total_count: '总数', rights_ref: '许可依据', allowed_uses: '允许用途', custodian: '保管人', issue_ref: '问题', baseline_ref: '基线版本', proposal_ref: '提案', evidence_refs: '依据', claim: '结论', method: '方式', evidence_ref: '依据',
+  goal: '要达成的目标', exceptions: '例外情况', resume_at: '之后回到哪一步', reveal_after: '确认哪一步后才能看', open_questions: '尚未解决的问题', rationale: '选择的理由', rejected: '没有选的方案', option: '方案', why: '没选的原因', hints: '建议',
   否决项未过: '有必须通过的用例没过', 保留样本: '样本没有参与制作',
 }
 const KIND_WORDS: Record<string, string> = { knowledge: '知识', skill: '技能', workflow: '流程', judgment: '判断标准', success: '成功案例', failure: '失败样本', decision: '决定', outcome: '结果', resource: '资源', learning: '改进提案' }
@@ -51,6 +52,7 @@ const WHO: Record<string, string> = { org: '组织内全体成员', restricted: 
 export const WORDS: Record<string, Record<string, string>> = {
   kind: KIND_WORDS, kinds: KIND_WORDS, audience: WHO, readers: WHO, permissions: { member: '成员', maintainer: '维护人', owner: '所有者' }, purpose: { share: '共享', change: '修改' },
   flags: { incomplete: '内容不完整，审核前需要补齐', origin_unknown: '无法核实内容来自哪个组织', unverified: '含有未核实的依据' }, overlap: { high: '高', some: '部分' },
+  hints: { goal_missing: '没有写要达成的目标，可以补上', basis_missing: '没有写明依据哪一份固定版本的规格。规格改版时，系统不会提醒复核这项内容', tool_grant: '正文开头要求使用某些工具。这里只当作文字，不会给任何人或智能体增加权限' },
   actions: { read: '查看', download: '下载', review: '评审' }, severity: { normal: '一般', critical: '严重' }, evidence_status: { complete: '完整', partial: '部分可以计算', unavailable: '没有可以计算的数据' },
   fields: { event_id: '事件编号', project: '项目', delivery_id: '交付编号', revision: '交付版本', source_revision: '来源修订号', status: '验收状态', review_ref: '评审编号', rubric_rev: '标准版本', occurred_at: '发生时间', rework_minutes: '返工分钟数' },
   languages: LANGUAGES, 语言: LANGUAGES, purposes: PURPOSES, allowed_uses: PURPOSES, 用途: PURPOSES,
@@ -62,9 +64,11 @@ const COUNTED: Record<string, Record<string, string>> = { by_kind: KIND_WORDS, e
 export const RULES: Record<string, string> = {
   required: '未填写', placeholder: '是占位内容', fixed_version_required: '需要写明固定版本', ref_unavailable: '引用的版本不可用', expired: '已过期', time_zone_required: '时间需要带时区', time_order: '时间先后不对', beyond_license: '超出许可用途', human_check_skipped: '跳过了人工检查',
   confirm_and_by_required: '需要写明由谁确认什么', not_a_member: '不是组织成员', score_without_reason: '有分数但没有理由', no_alternative: '没有写其他选项', claim_without_evidence: '结论缺少依据', not_reproducible: '无法复现',
+  scope_overclaimed: '范围写得过大，请只写实际验证过的', unknown_step: '流程里没有这个步骤', reveal_order: '只能等前面的必需检查确认后再显示', unknown_option: '不在备选方案里，或就是选中的方案', definition_mismatch: '与台账的口径不同', currency_mismatch: '与台账的币种不同',
+  count_mismatch: '与台账当前的数量不同，或台账还没有这个数量', keeper_checks_counts: '数量需要由维护人对照台账核对', rollback_not_verified: '回退目标还没有通过验证',
 }
 /** What the person has to judge comes first. JSON from the database does not keep the order it was written in. */
-const FIRST = ['title', 'target_org', 'kind', 'purpose', 'audience', 'readers', 'visible_during_review', 'reviewer', 'export_allowed', 'license', 'flags', 'not_ready', 'contradicts', 'duplicate_of', 'similar', 'base_ref', 'diff', 'change', 'payload', 'details', 'applicability', 'inputs', 'steps', 'outputs', 'expected', 'observed', 'id', 'action',
+const FIRST = ['title', 'target_org', 'kind', 'purpose', 'audience', 'readers', 'visible_during_review', 'reviewer', 'export_allowed', 'license', 'flags', 'hints', 'not_ready', 'contradicts', 'duplicate_of', 'similar', 'base_ref', 'diff', 'change', 'payload', 'details', 'applicability', 'inputs', 'steps', 'outputs', 'expected', 'observed', 'id', 'action',
   '操作', '注销的组织', '组织名称', '组织', '移除成员', '成员', '邀请对象', '许可名称', '评审对象', '对象', '能力', '目标版本', '版本', '当前推荐', '标题', '作者', '编号', '结论', '你的裁定', '结果', '必须通过', '预期', '实际', '原来', '改为', '现有权限', '调整为', '你的权限', '权限', '变化', '理由', '内容', '补充信息', '用例']
 const LAST = ['影响', '注意', '说明']
 const rank = (k: string): number => { const i = FIRST.indexOf(k); return i >= 0 ? i : FIRST.length + 1 + LAST.indexOf(k) }

@@ -63,10 +63,13 @@ const EXECUTABLE = [
   ['script_tag', /<script\b/i],
   ['pipe_to_shell', /\b(?:curl|wget)\b[^\n|]{0,1000}\|\s{0,5}(?:sudo\s{1,5})?(?:ba|z)?sh\b/i],
   ['auto_run', /\b(?:postinstall|preinstall|autorun|on_install|run_on_load)\b\s{0,5}["']?\s{0,5}[:=]/i],
-  ['code_eval', /\b(?:eval|exec|os\.system|subprocess\.\w{1,40}|child_process)\s{0,5}\(/],
+  ['code_eval', /\b(?:eval|exec|os\.system|subprocess\.\w{1,40}|child_process)\s{0,5}\(|\bnew\s{1,5}Function\s{0,5}\(|\b(?:require|import)\s{0,5}\(\s{0,5}\\{0,2}["'`]/],
   ['shell_block', /```\s{0,5}(?:sh|bash|zsh|shell|powershell|bat|cmd|python|py|js|javascript|ts|ruby|perl|php)\b/i],
+  ['shell_block', /```[ \t]{0,5}(?:go|golang|rust|rs|java|kotlin|kt|swift|scala|c|cc|cpp|c\+\+|c#|cs|csharp|lua|r|typescript|jsx|tsx|mjs|cjs|node|ps1|pwsh|fish|dart|groovy|awk|vbs?|applescript)(?=[\s{:]|$)/i],
   ['binary', /[\u0000-\u0008\u000e-\u001f]|data:[\w/+.-]{1,100};base64,/],
 ]
+/** A SKILL.md header that asks for tools in advance. It is only text here, but the person confirming it should know it is there. */
+export const grantsTools = (text) => /^\s{0,20}---[ \t]*\r?\n(?:(?!---)[^\n]*\n){0,100}?[ \t]*["']?allowed[-_]tools["']?[ \t]*:/i.test(text)
 /** @returns {{rule: string, path: string}[]} */
 export function scan(value, { executable = true } = {}, path = '', key = '') {
   if (typeof value === 'string' || typeof value === 'number') {

@@ -8,7 +8,7 @@
 import { Ajv2020, type ErrorObject, type ValidateFunction } from 'ajv/dist/2020.js'
 import addFormats from 'ajv-formats'
 import assetSchema from '../../reference/contracts/asset.schema.json' with { type: 'json' }
-import { scan, substantive } from './content-checks.mjs'
+import { grantsTools, scan, substantive } from './content-checks.mjs'
 import { parseRef } from '#core/util.ts'
 
 export const KINDS = ['knowledge', 'skill', 'workflow', 'judgment', 'success', 'failure', 'decision', 'outcome', 'resource', 'learning'] as const
@@ -23,20 +23,23 @@ const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false, 
 const text = { type: 'string', minLength: 1, maxLength: 8000 }
 const short = { type: 'string', minLength: 1, maxLength: 200 }
 const instant = { type: 'string', format: 'date-time' }     // RFC 3339, so a time zone is mandatory
+const says = (schema: object, description: string) => ({ ...schema, description })
 const list = (items: object, minItems = 1) => ({ type: 'array', items, minItems, maxItems: 50, uniqueItems: true })
 const obj = (properties: Obj, required: string[] = Object.keys(properties)) => ({ type: 'object', properties, required, additionalProperties: false })
 
 const DETAILS: Record<Kind, ReturnType<typeof obj>> = {
   knowledge: obj({ statement: text, source_digest: { type: 'string', pattern: '^[0-9a-f]{64}$' }, valid_until: instant }, ['statement', 'source_digest']),
-  skill: obj({ capability_ref: short, template_rev: short, input_schema: { type: 'object' }, output_schema: { type: 'object' } }, ['template_rev', 'input_schema', 'output_schema']),
+  skill: obj({ goal: says(text, 'What the person wants to have at the end.'), capability_ref: short, template_rev: short, input_schema: { type: 'object' }, output_schema: { type: 'object' } }, ['template_rev', 'input_schema', 'output_schema']),
   workflow: obj({
-    ordered_steps: list(obj({ id: short, action: text, confirm: text, by: short }, ['id', 'action'])),   // `confirm`: what a person (`by`) must check before this step
+    ordered_steps: list(obj({ id: short, action: text, confirm: text, by: short, reveal_after: says(short, 'Id of an earlier required check. Until it is confirmed, this step is not shown.') }, ['id', 'action'])),   // `confirm`: what a person (`by`) must check before this step
     required_checks: list(short),                                                                       // ids of the steps that may not start without it
-    resume_point: short }),
-  judgment: obj({ rubric_rev: short, reasons: list(text), pass_ref: short, fail_ref: short }),
-  success: obj({ environment_ref: short, result_ref: short, limits: list(text) }),
-  failure: obj({ reproducer_ref: short, expected: text, observed: text, severity: { enum: ['normal', 'critical'] }, regression_ref: short }, ['expected', 'observed', 'severity']),
-  decision: obj({ options: list(text, 2), assumptions: list(text), owner: short, review_trigger: { ...obj({ at: instant, when: text }, []), minProperties: 1 } }),
+    resume_point: short,
+    exceptions: list(obj({ when: text, action: text, by: short, resume_at: short, source_ref: says(short, 'The approved record this exception was taken from.') })) }, ['ordered_steps', 'required_checks', 'resume_point']),
+  judgment: obj({ rubric_rev: short, reasons: list(text), pass_ref: short, fail_ref: short, open_questions: says(list(text), 'What this judgment leaves undecided.') }, ['rubric_rev', 'reasons', 'pass_ref', 'fail_ref']),
+  success: obj({ environment_ref: short, result_ref: says(short, 'The independent human review of this method in this environment, or the receipt of an accepted delivery. Anything else stays unverified.'), limits: list(text) }),
+  failure: obj({ reproducer_ref: says(short, 'A fixed version, review, feedback:<id>, issue, learning event or evaluation run that shows it. Anything else stays unverified.'), expected: text, observed: text, severity: { enum: ['normal', 'critical'] }, regression_ref: short }, ['expected', 'observed', 'severity']),
+  decision: obj({ options: list(text, 2), rationale: text, evidence_refs: says(list(short, 0), 'Fixed versions or reviews it rests on. An empty list says that there are none.'), rejected: says(list(obj({ option: text, why: text })), 'Options that were not chosen, worded as in options, and why.'), assumptions: list(text), owner: short,
+    review_trigger: { ...obj({ at: instant, when: text }, []), minProperties: 1 } }, ['options', 'rationale', 'evidence_refs', 'assumptions', 'owner', 'review_trigger']),
   outcome: obj({ batch_ref: short, definition_rev: short, method_ref: short, window: obj({ from: instant, to: instant }), unit: short,
     accepted_count: { type: 'integer', minimum: 0 }, total_count: { type: 'integer', minimum: 0 } }, ['batch_ref', 'definition_rev', 'method_ref', 'window', 'unit']),
   resource: obj({ rights_ref: short, allowed_uses: list(short), custodian: short, valid_until: instant }),
@@ -65,6 +68,8 @@ const RECORD_REFS: Partial<Record<Kind, string[]>> = {
 /** Legitimately empty or free-form; checked by their own rules instead of substantive(). */
 const FREE_FORM = new Set(['details.input_schema', 'details.output_schema', 'details.evidence_refs'])
 
+/** A success holds where it was seen. These name no language and no market. */
+const OVERCLAIM = /^(?:\*|mul|(?:(?:all|any|every|multi(?:ple)?)[ _-]?(?:languages?|markets?|regions?|countries|lingual)?|global(?:ly)?|world[ _-]?wide|universal|everywhere|(?:全部|所有|任何|任意|各种?|多种?|全)(?:的)?(?:语言|语种|语|市场|地区|国家)?|不限(?:语言|语种|市场|地区|国家)?|全球(?:市场)?|全世界|通用))$/i
 const pick = (body: Obj, field: string): any => field.split('.').reduce((o: any, k) => o?.[k], body)
 const FLOATING = /(?:^|[@:/\s])(?:latest|main|master|head|current|newest|next|最新|当前)$|[*^~<>]|\s/i
 const isFloating = (v: string): boolean => FLOATING.test(v) || (v.includes('@') && !parseRef(v))
@@ -74,6 +79,20 @@ const repeats = (xs: unknown[]): boolean => new Set(xs.map((x) => (typeof x === 
 
 export const versionRefs = (kind: Kind, payload: Obj, details: Obj): { field: string; ref: string }[] =>
   (VERSION_REFS[kind] ?? []).flatMap((field) => { const ref = pick({ payload, details }, field); return typeof ref === 'string' && parseRef(ref) ? [{ field, ref }] : [] })
+
+/** Fields that say what this content rests on. Someone has to look at it again once one of these is replaced. A rollback target or a capability that contains it is no basis. */
+const RESTS_ON: Partial<Record<Kind, string[]>> = { knowledge: ['payload.source'], judgment: ['details.pass_ref', 'details.fail_ref'], success: ['payload.method_ref'], outcome: ['details.method_ref'], learning: ['details.baseline_ref'] }
+export const restsOn = (kind: Kind, payload: Obj, details: Obj): string[] =>
+  [...(RESTS_ON[kind] ?? []).map((f) => pick({ payload, details }, f)), ...(Array.isArray(details['evidence_refs']) ? details['evidence_refs'] : []), ...objects(details['exceptions']).map((e) => e['source_ref'])]
+    .filter((v): v is string => typeof v === 'string' && !!parseRef(v))
+
+/** Worth telling the person before they confirm. None of it stops a proposal. */
+export const HINTS = ['goal_missing', 'basis_missing', 'tool_grant'] as const
+export function hintsFor(kind: Kind, assetId: string, payload: Obj, details: Obj, sourceRef: string | null): (typeof HINTS)[number][] {
+  const basis = parseRef(sourceRef ?? ''), texts = (v: unknown): string[] => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(texts) : [])
+  return [...(kind === 'skill' && !details['goal'] ? ['goal_missing' as const] : []), ...((kind === 'skill' || kind === 'workflow') && (!basis || basis.id === assetId) ? ['basis_missing' as const] : []),
+    ...(texts([payload, details]).some(grantsTools) ? ['tool_grant' as const] : [])]
+}
 
 /** Kept, but only as "to be confirmed": nobody can reproduce it from what was supplied. */
 export const lacksReproducer = (kind: Kind, details: Obj): boolean => kind === 'failure' && !details['reproducer_ref']
@@ -112,7 +131,7 @@ export function validateCandidate(kind: Kind, payload: Obj, details: Obj = {}, a
   for (const f of RECORD_REFS[kind] ?? []) { const v = pick(body, f); bad(f, 'fixed_version_required', typeof v === 'string' && isFloating(v)) }
   if (applicability) {
     for (const k of ['task_kinds', 'languages', 'markets'] as const) bad(`applicability.${k}`, 'required', !applicability[k]?.length || !substantive(applicability[k]))
-    if (kind === 'success') for (const k of ['languages', 'markets'] as const) bad(`applicability.${k}`, 'scope_overclaimed', !!applicability[k]?.some((x) => /^(\*|all|any|global|全部|所有|全球)$/i.test(x.trim())))
+    if (kind === 'success') for (const k of ['languages', 'markets'] as const) bad(`applicability.${k}`, 'scope_overclaimed', !!applicability[k]?.some((x) => OVERCLAIM.test(x.trim())))
   }
   RULES[kind](payload, details, bad)
   return unique(out)
@@ -121,6 +140,7 @@ export function validateCandidate(kind: Kind, payload: Obj, details: Obj = {}, a
 type Bad = (field: string, rule: string, when?: boolean) => void
 const zoned = ajv.compile(instant)
 const checkInstant = (bad: Bad, field: string, v: unknown) => bad(field, 'time_zone_required', typeof v === 'string' && !zoned(v))
+const objects = (v: unknown): Obj[] => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : [])
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [])
 
 const RULES: Record<Kind, (p: Obj, d: Obj, bad: Bad) => void> = {
@@ -145,6 +165,10 @@ const RULES: Record<Kind, (p: Obj, d: Obj, bad: Bad) => void> = {
     bad('details.required_checks', 'human_check_skipped', gated.some((s) => !checks.includes(s['id'])))
     bad('details.required_checks', 'unknown_step', checks.some((c) => !ids.has(c)))
     bad('details.resume_point', 'unknown_step', typeof d['resume_point'] === 'string' && !ids.has(d['resume_point']))
+    // Only a check that comes first can hold something back.
+    bad('details.ordered_steps', 'reveal_order', steps.some((s, n) => s?.['reveal_after'] !== undefined && !(checks.includes(s['reveal_after']) && steps.slice(0, n).some((x) => x?.['id'] === s['reveal_after']))))
+    bad('details.exceptions', 'unknown_step', objects(d['exceptions']).some((e) => typeof e['resume_at'] === 'string' && !ids.has(e['resume_at'])))
+    bad('details.exceptions', 'fixed_version_required', objects(d['exceptions']).some((e) => typeof e['source_ref'] === 'string' && isFloating(e['source_ref'])))
     bad('payload.recovery', 'same_as_sequence', same(p['recovery'], p['sequence']))
   },
   judgment(p, d, bad) {
@@ -160,6 +184,9 @@ const RULES: Record<Kind, (p: Obj, d: Obj, bad: Bad) => void> = {
   decision(p, d, bad) {
     bad('payload.alternative', 'no_alternative', same(p['choice'], p['alternative']))
     bad('details.options', 'no_alternative', repeats(strings(d['options'])))
+    const rejected = objects(d['rejected']).map((x) => x['option'])
+    bad('details.rejected', 'unknown_option', rejected.some((o) => !strings(d['options']).some((x) => same(x, o)) || same(o, p['choice'])) || repeats(rejected))
+    bad('details.evidence_refs', 'fixed_version_required', strings(d['evidence_refs']).some(isFloating))
   },
   outcome(p, d, bad) {
     bad('details.batch_ref', 'source_mismatch', typeof d['batch_ref'] === 'string' && d['batch_ref'] !== `${p['source']}/${p['batch']}`)

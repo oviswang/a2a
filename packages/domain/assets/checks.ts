@@ -3,7 +3,10 @@ import type { Ctx } from '#core/types.ts'
 import { fail } from '#core/errors.ts'
 import { parseRef } from '#core/util.ts'
 import { lacksReproducer, unsafe, versionRefs, type Kind, type Problem } from '#contracts/kinds.ts'
-import { accessParams, isKeeper } from '../access.ts'
+import { accessParams, isKeeper, type Node } from '../access.ts'
+import { deliveryStates } from '../business/events.ts'
+import { requiredNodes } from '../capabilities/graph.ts'
+import { standing } from '../capabilities/state.ts'
 import type { Obj } from './common.ts'
 
 export interface Origin { org_id?: string }
@@ -43,31 +46,73 @@ export async function refReadable(ctx: Ctx, ref: string): Promise<boolean> {
     [...accessParams(ctx), r.id, r.revision, isKeeper(ctx)]))
 }
 
+/** A result a success may rest on: an independent person passed this method in this very environment, or the business accepted the delivery. */
+async function provesSuccess(ctx: Ctx, ref: string, method: string, env: string): Promise<boolean> {
+  const m = parseRef(method), v = await ctx.tx.one(`SELECT target_type, target_id, target_rev FROM reviews WHERE org_id=app_org() AND review_id=$1 AND verdict='pass' AND reviewer_kind='human' AND independent AND NOT hard_failure AND env_id=$2`, [ref, env])
+  if (!v) return !!(await ctx.tx.one(`SELECT 1 FROM receipt_events e JOIN delivery_current d ON d.org_id=e.org_id AND d.connector_id=e.connector_id AND d.project=e.payload->>'project' AND d.delivery_id=e.payload->>'delivery_id' AND d.revision=(e.payload->>'revision')::int
+    WHERE e.org_id=app_org() AND e.receipt_id=$1 AND e.state='applied' AND d.status='accepted' AND NOT d.conflicted`, [ref]))
+  const target: Node = { type: v['target_type'], id: v['target_id'], revision: v['target_rev'] }
+  if (!m || !(await requiredNodes(ctx.tx, [target])).some((n) => n.type !== 'delivery' && n.id === m.id && n.revision === m.revision)) return false
+  const group = (await standing(ctx.tx, [target], env)).find((g) => g.opinions.some((o) => o.review_id === ref))
+  return !!group && !group.open && group.outcome === 'pass'                 // a pass that others dispute proves nothing yet
+}
+
+const CODES = new Set(Intl.supportedValuesOf('currency'))
+const MONEY: [RegExp, string][] = [[/美元|美金|美分|US\$/, 'USD'], [/欧元|€/, 'EUR'], [/日元|日圆/, 'JPY'], [/英镑|£/, 'GBP'], [/港元|港币|HK\$/, 'HKD'], [/韩元/, 'KRW'], [/(?:新)?台币/, 'TWD'], [/新加坡元|新币/, 'SGD'], [/澳元/, 'AUD'], [/加元/, 'CAD'], [/人民币|(?<!\p{L})[百千万亿]*元/u, 'CNY']]
+/** Every currency a unit names, in codes or in words. A plain "分/条" names none. */
+const currencies = (unit: string): string[] => [...(unit.match(/(?<![A-Za-z])[A-Z]{3}(?![A-Za-z])/g) ?? []).filter((c) => CODES.has(c)), ...MONEY.filter(([re]) => re.test(unit)).map(([, c]) => c)]
+/** What the ledger says now about one batch. Where finished pieces are listed, receipts decide how many were accepted. Null is unknown. */
+async function ledgerCounts(ctx: Ctx, source: string, batch: string): Promise<{ accepted: number | null; submitted: number | null }> {
+  const r = (await ctx.tx.one(`WITH ${deliveryStates('$1')},
+    vals AS (SELECT DISTINCT ON (metric) metric, value, revision FROM observations WHERE org_id=app_org() AND source=$2 AND batch_id=$3 ORDER BY metric, revision DESC),
+    pieces AS (SELECT s.status FROM batch_deliveries d LEFT JOIN state s ON s.project=d.project AND s.delivery_id=d.delivery_id AND s.revision=d.delivery_revision
+      WHERE d.org_id=app_org() AND d.source=$2 AND d.batch_id=$3 AND d.revision=(SELECT max(revision) FROM vals))
+    SELECT (SELECT value FROM vals WHERE metric='submitted') AS submitted, (SELECT value FROM vals WHERE metric='accepted') AS reported, count(*)::int AS listed,
+      count(*) FILTER (WHERE status='accepted')::int AS passed, count(*) FILTER (WHERE status IS NULL OR status='conflict')::int AS unsettled FROM pieces`, [ctx.now, source, batch]))!
+  const n = (v: unknown) => (v === null ? null : Number(v))
+  return { submitted: n(r['submitted']), accepted: !r['listed'] ? n(r['reported']) : r['unsettled'] ? null : r['passed'] }
+}
+
 /** Checks references against this org's records. Missing and hidden give the same rule name. */
 export async function checkRefs(ctx: Ctx, kind: Kind, payload: Obj, details: Obj): Promise<{ problems: Problem[]; unverified: boolean }> {
   const problems: Problem[] = [], bad = (field: string, rule = 'ref_unavailable') => { problems.push({ field, rule }) }
   const has = async (sql: string, ...params: unknown[]) => !!(await ctx.tx.one(`SELECT 1 FROM ${sql}`, params))
   /** An acceptance record: a review, a business receipt, or a readable version. */
   const evidence = async (ref: string) => await refReadable(ctx, ref) || await has('reviews WHERE org_id=app_org() AND review_id=$1', ref) || await has(`receipt_events WHERE org_id=app_org() AND receipt_id=$1 AND state='applied'`, ref)
+  /** Anything on record that a failure or an exception can be traced to. Issues count only where their version is visible. */
+  const record = async (ref: string) => await evidence(ref) || await has('feedback WHERE org_id=app_org() AND feedback_id=$1', ref.replace(/^feedback:/, '')) || await has('eval_runs WHERE org_id=app_org() AND run_id=$1', ref)
+    || await has(`issues i LEFT JOIN learning_events e ON e.org_id=i.org_id AND e.issue_id=i.issue_id WHERE i.org_id=app_org() AND (i.issue_id=$1 OR e.event_id=$1)
+      AND (i.target_type, i.target_id, i.target_rev) IN (SELECT node_type, node_id, revision FROM visible_targets($2,$3,$4)) LIMIT 1`, ref, ...accessParams(ctx))
+  const all = async (field: string, refs: unknown[], found: (ref: string) => Promise<boolean>) => { for (const ref of refs) if (typeof ref === 'string' && !(await found(ref))) return bad(field) }
+  const list = (k: string): any[] => (Array.isArray(details[k]) ? details[k] : [])
   let unverified = lacksReproducer(kind, details)
   for (const { field, ref } of versionRefs(kind, payload, details)) if (!(await refReadable(ctx, ref))) bad(field)
   const str = (k: string): string | undefined => (typeof details[k] === 'string' ? details[k] : undefined)
   if (kind === 'knowledge' && parseRef(payload['source'] ?? '') && !(await refReadable(ctx, payload['source']))) bad('payload.source')
   if (kind === 'success') {
     if (str('environment_ref') && !(await has('environments WHERE org_id=app_org() AND env_id=$1', str('environment_ref')))) bad('details.environment_ref')
-    if (str('result_ref') && !(await evidence(str('result_ref')!))) unverified = true
+    if (str('result_ref') && !(await provesSuccess(ctx, str('result_ref')!, payload['method_ref'] ?? '', str('environment_ref') ?? ''))) unverified = true
   }
+  if (kind === 'failure' && str('reproducer_ref') && !(await record(str('reproducer_ref')!))) unverified = true
+  if (kind === 'workflow') await all('details.exceptions', list('exceptions').map((e) => e?.source_ref), record)
+  if (kind === 'decision') await all('details.evidence_refs', list('evidence_refs'), evidence)
   if (kind === 'decision' && str('owner') && !(await member(str('owner')!))) bad('details.owner', 'not_a_member')
   if (kind === 'outcome') {
-    const b = await ctx.tx.one('SELECT method_id, method_rev, window_from, window_to FROM batches WHERE org_id=app_org() AND source=$1 AND batch_id=$2', [payload['source'], payload['batch']])
+    const b = await ctx.tx.one('SELECT method_id, method_rev, window_from, window_to, definition, currency FROM batches WHERE org_id=app_org() AND source=$1 AND batch_id=$2', [payload['source'], payload['batch']])
     const from = Date.parse(details['window']?.from), to = Date.parse(details['window']?.to), sameMethod = str('method_ref') === `${b?.['method_id']}@${b?.['method_rev']}`
+    const sameDefinition = str('definition_rev') === b?.['definition'], sameCurrency = currencies(str('unit') ?? '').every((c) => c === b?.['currency']), counted = ['accepted_count', 'total_count'].filter((k) => typeof details[k] === 'number')
     if (!isKeeper(ctx)) {
       // Batches are for keepers: anyone else learns only that the whole description did not match, never which part of it did.
-      const matches = b && sameMethod && await refReadable(ctx, str('method_ref')!) && (!b['window_from'] || from === b['window_from'].getTime()) && (!b['window_to'] || to === b['window_to'].getTime())
+      const matches = b && sameMethod && sameDefinition && sameCurrency && await refReadable(ctx, str('method_ref')!) && (!b['window_from'] || from === b['window_from'].getTime()) && (!b['window_to'] || to === b['window_to'].getTime())
       if (!matches) bad('details.batch_ref')
+      if (counted.length) bad(`details.${counted[0]}`, 'keeper_checks_counts')        // said whether or not they agree, so that nobody can find the figures by trying
     } else if (!b) bad('details.batch_ref')
     else {
       if (!sameMethod) bad('details.method_ref', 'method_mismatch')
+      if (!sameDefinition) bad('details.definition_rev', 'definition_mismatch')
+      if (!sameCurrency) bad('details.unit', 'currency_mismatch')
+      const now = counted.length ? await ledgerCounts(ctx, payload['source'], payload['batch']) : null
+      for (const k of counted) if (details[k] !== now![k === 'accepted_count' ? 'accepted' : 'submitted']) bad(`details.${k}`, 'count_mismatch')
       if (b['window_from'] && from !== b['window_from'].getTime()) bad('details.window.from', 'window_mismatch')
       if (b['window_to'] && to !== b['window_to'].getTime()) bad('details.window.to', 'window_mismatch')
     }
@@ -85,7 +130,10 @@ export async function checkRefs(ctx: Ctx, kind: Kind, payload: Obj, details: Obj
   }
   if (kind === 'learning') {
     if (str('issue_ref') && !(await has('issues WHERE org_id=app_org() AND issue_id=$1', str('issue_ref'))) && !(await refReadable(ctx, str('issue_ref')!))) bad('details.issue_ref')
-    for (const ref of Array.isArray(details['evidence_refs']) ? details['evidence_refs'] : []) if (typeof ref === 'string' && !(await evidence(ref))) { bad('details.evidence_refs'); break }
+    await all('details.evidence_refs', list('evidence_refs'), evidence)
+    if (str('proposal_ref') && !(await refReadable(ctx, str('proposal_ref')!)) && !(await has(`submissions WHERE org_id=app_org() AND submission_id=$1 AND (submitter_id=$2 OR reviewer_id=$2 OR (audience='org' AND $3))`, str('proposal_ref'), ctx.user.id, isKeeper(ctx)))) bad('details.proposal_ref')
+    const back = parseRef(str('rollback_ref') ?? '')
+    if (back && await refReadable(ctx, str('rollback_ref')!) && !(await has(`asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 AND status='verified' UNION ALL SELECT 1 FROM capability_versions WHERE org_id=app_org() AND capability_id=$1 AND revision=$2 AND status='verified' LIMIT 1`, back.id, back.revision))) bad('details.rollback_ref', 'rollback_not_verified')
   }
   return { problems, unverified }
 
