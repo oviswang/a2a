@@ -214,3 +214,28 @@ test('60 capabilities with 85 versions each cost as many questions to the databa
   assert.equal(got.data.items.length, 50); assert.ok(got.next_cursor); for (const s of ['recommended', 'disputed', 'suspended', 'quarantined', 'verified']) assert.ok(states.has(s), `none of them is ${s}, only ${[...states]}`)
   t.diagnostic(Object.entries(few).map(([k, n]) => `${n} ${k}`).join('\n'))
 })
+
+test('too wide a kind of work with many recommendations costs as many questions as one with a few', async (t) => {
+  const w = await world(), zhou = await w.session('zhou', 'codex', 'studio')
+  let calls = 0
+  const query = pg.Client.prototype.query as (...a: unknown[]) => unknown
+  t.after(() => { pg.Client.prototype.query = query as any })
+  pg.Client.prototype.query = function (this: pg.Client, ...a: unknown[]) { calls++; return query.apply(this, a) } as any
+  await w.sql(`INSERT INTO environments(org_id,env_id,provider,model,model_revision,client,client_version,tools_digest,config_digest,confidence,fingerprint,reported_by) VALUES ('studio','env-a','p','m','r1','codex','1','t','c','reported','env-a','user_mei')`)
+  // Every method has a name, a narrower kind of work and a recommended capability of its own. The first ones failed their review since, so they are looked at and passed over.
+  const add = async (from: number, to: number) => {
+    const word = `translate(md5(i::text),'0123456789','ghijklmnop')`
+    await w.sql(`INSERT INTO assets(org_id,asset_id,kind,maintainer_id) SELECT 'studio','wm'||i,'skill','user_mei' FROM generate_series($1::int,$2::int) i`, [from, to])
+    await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,applicability,status,verified_at,base_revision) SELECT 'studio','wm'||i,1,'skill',${word},'user_lin','lin','org','r','studio-internal-demo','{"steps":"x"}','d'||i,jsonb_build_object('task_kinds',jsonb_build_array('wide',${word})),'verified','2026-12-14',0 FROM generate_series($1::int,$2::int) i`, [from, to])
+    await w.sql(`INSERT INTO capabilities(org_id,capability_id,maintainer_id) SELECT 'studio','wc'||i,'user_mei' FROM generate_series($1::int,$2::int) i`, [from, to])
+    await w.sql(`INSERT INTO capability_versions(org_id,capability_id,revision,title,scope,author_id,applicability,status,verified_at) SELECT 'studio','wc'||i,1,'c','scope','user_lin','{"task_kinds":["wide"]}',CASE WHEN i>5 THEN 'verified' ELSE 'suspended' END,'2026-12-15' FROM generate_series($1::int,$2::int) i`, [from, to])
+    await w.sql(`INSERT INTO links(org_id,link_id,src_type,src_id,src_rev,dst_type,dst_id,dst_rev,relation,requirement,basis,created_by) SELECT 'studio','wl'||i,'capability','wc'||i,1,'asset','wm'||i,1,'depends_on','required','x','user_mei' FROM generate_series($1::int,$2::int) i`, [from, to])
+    await w.sql(`INSERT INTO defaults(org_id,capability_id,task_scope,env_id,capability_revision,status,updated_by) SELECT 'studio','wc'||i,'wide','env-a',1,'active','user_mei' FROM generate_series($1::int,$2::int) i`, [from, to])
+  }
+  const ask = async () => { calls = 0; const r = await zhou.call('suggest_assets', { task_kind: 'wide', env_id: 'env-a', explicit: true }); return { r, calls } }
+  await add(1, 10); const few = await ask()
+  await add(11, 60); const many = await ask()
+  for (const { r } of [few, many]) { assert.ok(r.too_wide.task_kinds.length); assert.equal(r.cards.length, 3); for (const c of r.cards) { assert.ok(c.why.includes('组织当前的默认方案')); assert.ok(Number(c.ref.slice(2, -2)) > 5, `${c.ref} was stopped`) } }
+  assert.ok(Math.abs(many.calls - few.calls) <= 4 && many.calls < 80, `${few.calls} questions with 10 methods and ${many.calls} with 60`)
+  t.diagnostic(`${few.calls} and ${many.calls}`)
+})
