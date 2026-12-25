@@ -46,7 +46,7 @@ test('with an endpoint every tab and every listed agent can be added, and nothin
   const out = join(tempDir(), 'out')
   assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: REAL }).code, 0)
   const { front, agents } = directory(), listed = agents.filter(connects), usual = listed.filter(a => a.usual), ids = (html: string) => html.match(/(?<=<code id="dir-add-)[^"]+/g)?.sort()
-  assert.equal(usual.length, 24); assert.ok(listed.length > 150)
+  assert.equal(usual.length, 23); assert.ok(listed.length > 150)
   for (const lang of ['zh-CN', ...LANGS]) {
     const at = lang === 'zh-CN' ? '' : lang, html = readFileSync(join(out, at, 'index.html'), 'utf8'), all = readFileSync(join(out, at, 'agents/index.html'), 'utf8'), join_ = readFileSync(join(out, at, 'join/index.html'), 'utf8')
     assert.match(html, /<code id="command-claude-code" dir="auto">claude mcp add --transport http a2a --scope user https:\/\/mcp\.a2a\.fun\/mcp<\/code>/)
@@ -76,6 +76,8 @@ test('every setup is well formed, for all folders where the maker offers that, a
   const of = (id: string) => agents.find(a => a.id === id)!
   assert.match(String(of('claude-code').snippet), /--scope user/)
   assert.match(String(of('opencode').snippet), /--global/); assert.ok(of('opencode').older)
+  // Without it OpenClaw refuses the command while it is running, which is the usual case.
+  assert.match(String(of('openclaw').snippet), / --no-probe$/)
   assert.match(of('claude').link!, /^https:\/\/claude\.ai\//)
   assert.deepEqual(agents.filter(a => a.state === 'tested').map(a => a.id), ['claude', 'claude-code'])
   // What our service refuses today is not offered on the first screen or in the list.
@@ -186,6 +188,19 @@ test('every language is published whole, points to the others, and makes the sam
     assert.doesNotMatch(html, /<code|\{\{|\{client\}|noindex/)
     // Nothing shown may be left in Chinese except the name of that language in the menu; the search knows names in every script. Japanese shares the characters.
     if (!['zh-CN', 'ja'].includes(lang)) assert.deepEqual(html.replace(/ data-find="[^"]*"/g, '').replace('>简体中文<', '><').replace('>日本語<', '><').match(/[\p{Script=Han}，。？！：；“”]+/gu)?.filter(s => !/^[“”]+$/.test(s)) ?? [], [], lang)
+  }
+})
+
+test('no translation is left in English, and every one keeps the names of our own buttons, tools and settings', () => {
+  const texts = (lang: string) => (JSON.parse(readFileSync(join(ROOT, `site/locales/${lang}.json`), 'utf8')) as { text: Record<string, string> }).text, english = texts('en')
+  for (const lang of LANGS.filter(l => l !== 'en')) {
+    const own = texts(lang), same = Object.keys(english).filter(k => own[k] === english[k] && !/-en$|^(headline-stop|menu|home)$/.test(k))
+    assert.deepEqual(same, [], lang)
+    // The authorization page is in Chinese and English only, so its buttons are quoted as they stand there.
+    for (const [key, words] of [['invite-2', ['Accept the invitation', 'Allow connection']], ['invite-3', ['Sign out']], ['join-3-more', ['Accept the invitation', 'Allow connection']], ['after-page', ['Look up this organization’s methods automatically while working']],
+      ['after-prompts', ['suggest_assets', 'get_version', 'report_use']], ['after-companion', ['A2A Companion', 'Claude Code', 'Codex']], ['other-help', ['MCP', 'Streamable HTTP', 'OAuth']]] as const) {
+      for (const w of words) assert.ok(own[key]!.includes(w), `${lang} ${key} lacks "${w}"`)
+    }
   }
 })
 

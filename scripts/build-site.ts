@@ -197,7 +197,7 @@ function page(site: Site, locale: Locale, at: string): string {
   const gap = between(lang)
   const away = (href: string, key: string): string => `<a href="${href}" rel="noopener noreferrer" target="_blank">${e(key)}</a>`
   const dialog = (id: string, title: string, lines: string[]): string =>
-    `<dialog id="${id}" aria-labelledby="${id}-title"><form method="dialog"><button aria-label="${e('close')}">×</button></form><h3 id="${id}-title">${title}</h3>${lines.map(l => (l.startsWith('<') ? l : `<p>${l}</p>`)).join('')}</dialog>`
+    `<dialog id="${id}" aria-labelledby="${id}-title"><form method="dialog"><button aria-label="${e('close')}">×</button></form><h3 id="${id}-title">${title}</h3>${lines.map(l => (/^<(p|div|ul|ol|a class)\b/.test(l) ? l : `<p>${l}</p>`)).join('')}</dialog>`
   /** What happens after connecting, and a first sentence to try. */
   const afterwards = (spot: string): string[] => [
     e('after-page'), e('after-change').replace('{connections}', () => away(CONNECTIONS, 'connections')),

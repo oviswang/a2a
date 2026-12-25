@@ -69,7 +69,7 @@
     "agents-label-en": "Agent directory",
     "agents-title": "继续用你熟悉的智能体。",
     "agents-lead": "常用的智能体大多可以连接 A2A.FUN，做法也差不多：把服务加进去，再用自己的账号登录。下面是 {count} 种智能体的添加方法，常用的排在前面。",
-    "agents-search": "搜索智能体，例如 Claude、豆包",
+    "agents-search": "搜索智能体，例如 Claude、千问",
     "agents-none": "目录里没有找到。只要它支持远程 MCP，并让你用自己的账号登录，也可以连接。",
     "group-coding": "编程智能体",
     "group-personal": "个人助理",
