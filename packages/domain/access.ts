@@ -30,6 +30,11 @@ export const authorHidden = (user: string): string => `(v.status='candidate' AND
     OR (mine.target_type='capability' AND EXISTS (SELECT 1 FROM links k WHERE k.org_id=v.org_id AND k.src_type='capability' AND k.src_id=mine.target_id AND k.src_rev=mine.target_rev AND k.dst_type='asset' AND k.dst_id=v.asset_id AND k.dst_rev=v.revision AND k.requirement='required'))))
   AND NOT EXISTS (SELECT 1 FROM adjudications mine WHERE mine.org_id=v.org_id AND mine.target_type='asset' AND mine.target_id=v.asset_id AND mine.target_rev=v.revision AND mine.adjudicator_id=${user}))`
 
+/** Who looks after an asset now, by name. Null when that person has left. Also null while nothing of it was ever approved and this person still has to judge a version: a new asset is looked after by whoever wrote it, more often than not, so authorHidden would be for nothing. */
+export const maintainerOf = async (ctx: Ctx, assetId: string): Promise<string | null> => (await ctx.tx.one(`SELECT m.alias FROM assets s JOIN memberships m ON m.org_id=s.org_id AND m.user_id=s.maintainer_id AND m.status='active' WHERE s.org_id=app_org() AND s.asset_id=$4
+  AND (EXISTS (SELECT 1 FROM asset_versions o WHERE o.org_id=s.org_id AND o.asset_id=s.asset_id AND o.verified_at IS NOT NULL)
+    OR NOT EXISTS (SELECT 1 FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision WHERE a.asset_id=$4 AND ${authorHidden('$1')}))`, [...accessParams(ctx), assetId]))?.['alias'] ?? null
+
 /** Loads one version the caller may see, or throws NOT_FOUND whether it is missing or hidden. */
 export async function assetVersion(ctx: Ctx, id: string, revision: number, need: 'can_see' | 'can_read' | 'can_download' | 'can_review' | 'usable' = 'can_read'): Promise<Row & { access: AssetAccess }> {
   const r = await ctx.tx.one(

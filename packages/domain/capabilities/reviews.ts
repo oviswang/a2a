@@ -1,5 +1,6 @@
 /** Review opinions, and settling a disagreement between them. */
 import type { Confirm, Ctx } from '#core/types.ts'
+import type { Row } from '#core/db.ts'
 import { fail } from '#core/errors.ts'
 import { scoreOnly } from '#contracts/kinds.ts'
 import { digestOf, formatRef, newId, parseRef, type Json } from '#core/util.ts'
@@ -158,13 +159,15 @@ export async function opinionsFor(ctx: Ctx, target: Node, nodes: Node[], undecid
     return { opinions: [], rulings: [], opinions_note: '已有他人意见。请先独立评审，提交后再查看。' }
   }
   const rulings = await ctx.tx.rows(`SELECT a.*, m.alias FROM adjudications a LEFT JOIN memberships m ON m.org_id=a.org_id AND m.user_id=a.adjudicator_id
-    WHERE a.org_id=app_org() AND a.target_type=$1 AND a.target_id=$2 AND a.target_rev=$3 ORDER BY a.created_at`, [target.type, target.id, target.revision])
+    WHERE a.org_id=app_org() AND a.target_type=$1 AND a.target_id=$2 AND a.target_rev=$3 ORDER BY a.created_at`, [target.type, target.id, target.revision]), keeper = isKeeper(ctx)
   const gone = new Set((await ctx.tx.rows('SELECT sample_digest FROM leaked_samples WHERE org_id=app_org() AND sample_digest=ANY($1)', [rows.map((r) => r['sample_digest'])])).map((r) => r['sample_digest']))
   // Whoever wrote part of it reads what was said, never who said it, keeper or not. Their own opinions stay theirs.
   const name = (id: string, alias: string | null, as: [string, string]) => (author && id !== ctx.user.id ? { [as[0]]: null, [as[1]]: null } : { [as[0]]: id, [as[1]]: alias })
+  // The words of an earlier reviewer, who was told that only keepers read them.
+  const words = (r: Row) => (keeper || r['shown_to_author'] || r['reviewer_id'] === ctx.user.id ? { cases: r['cases'], reasons: r['reasons'] } : { cases: r['cases'].map(({ note, ...c }: ReviewCase) => c), reasons: null })
   return {
     opinions: rows.map((r) => ({ review_id: r['review_id'], ...name(r['reviewer_id'], r['alias'], ['reviewer_id', 'reviewer']), reviewer_kind: r['reviewer_kind'], independent: r['independent'], can_veto: r['qualified'], verdict: r['verdict'], hard_failure: r['hard_failure'],
-      blind: r['blind'], holdout: r['holdout'], env_id: r['env_id'], sample_digest: r['sample_digest'], sample_leaked: gone.has(r['sample_digest']), rubric_ref: r['rubric_ref'], cases: r['cases'], reasons: r['reasons'], at: r['created_at'] })),
+      blind: r['blind'], holdout: r['holdout'], env_id: r['env_id'], sample_digest: r['sample_digest'], sample_leaked: gone.has(r['sample_digest']), rubric_ref: r['rubric_ref'], ...words(r), at: r['created_at'] })),
     rulings: rulings.map((a) => ({ adjudication_id: a['adjudication_id'], ...name(a['adjudicator_id'], a['alias'], ['adjudicator_id', 'adjudicator']), verdict: a['verdict'], reasons: a['reasons'], settles: a['settles'], sample_digest: a['sample_digest'], at: a['created_at'] })),
   }
 }

@@ -5,6 +5,7 @@ import { fail, notFound } from '#core/errors.ts'
 import { formatRef, newId, parseRef } from '#core/util.ts'
 import { assetVersion, lacking, type AssetAccess } from '#domain/access.ts'
 import { requiredNodes } from '../capabilities/graph.ts'
+import { caution } from '../assets/caution.ts'
 import { clean } from './refs.ts'
 
 export interface Gate { check: string; confirm: string; by: string | null }
@@ -23,12 +24,12 @@ export async function checksOf(tx: Tx, used: { type: 'asset' | 'capability'; id:
 }
 
 /** Checks recorded so far. A use_id that does not belong to this workflow, and one that does not exist, get the same answer. */
-export async function workflowUse(ctx: Ctx, useId: string, v: Workflow): Promise<{ trial: boolean; recorded: { check: string; by: string; at: string; basis: string }[] }> {
-  const u = await ctx.tx.one('SELECT ref_type, ref_id, ref_rev, trial FROM uses WHERE org_id=app_org() AND use_id=$1', [useId])
+export async function workflowUse(ctx: Ctx, useId: string, v: Workflow): Promise<{ trial: boolean; env_id: string | null; recorded: { check: string; by: string; at: string; basis: string }[] }> {
+  const u = await ctx.tx.one('SELECT ref_type, ref_id, ref_rev, trial, env_id FROM uses WHERE org_id=app_org() AND use_id=$1', [useId])
   if (!u || !(await requiredNodes(ctx.tx, [{ type: u['ref_type'], id: u['ref_id'], revision: u['ref_rev'] }])).some((n) => n.type === 'asset' && n.id === v['asset_id'] && n.revision === v['revision'])) return notFound()
   const rows = await ctx.tx.rows(`SELECT c.step_id, c.basis, c.confirmed_at, m.alias FROM workflow_checkpoints c JOIN memberships m ON m.org_id=c.org_id AND m.user_id=c.confirmed_by
     WHERE c.org_id=app_org() AND c.use_id=$1 AND c.asset_id=$2 AND c.revision=$3 ORDER BY c.confirmed_at, c.checkpoint_id`, [useId, v['asset_id'], v['revision']])
-  return { trial: u['trial'] && v.access.can_review, recorded: rows.map((r) => ({ check: r['step_id'], by: r['alias'], at: r['confirmed_at'].toISOString(), basis: r['basis'] })) }
+  return { trial: u['trial'] && v.access.can_review, env_id: u['env_id'], recorded: rows.map((r) => ({ check: r['step_id'], by: r['alias'], at: r['confirmed_at'].toISOString(), basis: r['basis'] })) }
 }
 
 export interface NewCheckpoint { use_id: string; ref: string; step_id: string; basis: string }
@@ -37,8 +38,10 @@ export async function recordCheckpoint(ctx: Ctx, i: NewCheckpoint) {
   const at = parseRef(i.ref) ?? fail('INVALID', '请使用固定版本，例如 workflow@2。'), v = await assetVersion(ctx, at.id, at.revision, 'can_see')
   if (v['kind'] !== 'workflow') fail('INVALID', '这不是一条流程。')
   await ctx.tx.lock(`checkpoint:${ctx.org.id}:${i.use_id}`)
-  const { trial, recorded } = await workflowUse(ctx, i.use_id, v)
+  const { trial, env_id, recorded } = await workflowUse(ctx, i.use_id, v)
   if (!trial && (!v.access.usable || (await lacking(ctx, [at])).size)) return notFound()
+  const against = trial ? null : await caution(ctx, { type: 'asset', ...at }, env_id)
+  if (against?.stop) fail('PRECONDITION', against.notice)
   const gates = gatesOf(v), steps: string[] = v['details'] ? v['details'].ordered_steps.map((s: Row) => s['id']) : ['human_gate']
   if (!steps.includes(i.step_id)) fail('INVALID', '流程里没有这个步骤。')
   // A resend is the same person repeating the last record of this step word for word.
