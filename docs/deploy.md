@@ -127,7 +127,7 @@ bash scripts/check-limits.sh
 
 1. `make test` 和 `make acceptance` 通过。
 2. 先做一次备份（见下一节）。
-3. 如有新迁移，先更新数据库结构：`bash scripts/operator.sh upgrade`，或用主人的连接串运行 `migrate.ts up`。服务的登录名和连接串不变，不要重新运行 `operator.sh db`，它会换掉服务的密码。旧版服务会继续在新结构上运行，所以迁移要兼容上一版。挑人少、没有大导出的时候做：它遇到正在使用的表会让出来再试，正在用的人最多多等两三秒，最后仍然失败时重新运行同一条命令，它从停下的地方继续。
+3. 如有新迁移，先更新数据库结构：`bash scripts/operator.sh upgrade`，或用主人的连接串运行 `migrate.ts up`。服务的登录名和连接串不变，不要重新运行 `operator.sh db`，它会换掉服务的密码。旧版服务会继续在新结构上运行，所以迁移要兼容上一版。
 4. 手动触发部署，再做第四节的检查。
 
 从 022 升级到 035 不改动任何内容和许可，旧资料照常可读可用，只有下面几点不同。请先告诉各组织的所有者：
@@ -160,6 +160,8 @@ WITH RECURSIVE hit(org_id, type, id, revision, because, reason) AS (
 )
 SELECT org_id, type, id || '@' || revision AS version, because, reason FROM hit ORDER BY 1, 4, 2, 3;
 ```
+
+更新数据库结构挑人少、没有大导出的时候做。它遇到正在使用的表会让出来再试，正在用的人通常最多多等两三秒，它自己可能要几分钟。最后仍然失败时，重新运行同一条命令，它从停下的地方继续。
 
 数据库平时不接受外部连接。每次从自己电脑连接（迁移、备份、第八节的语句），都要先临时加入出口 IP，用完移除。
 
