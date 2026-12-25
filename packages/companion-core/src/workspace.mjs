@@ -33,7 +33,7 @@ export class Workspace {
   disable(dir) {
     const p = this.project(dir)
     if (!p) return false
-    this.state.update('projects', {}, (all) => { delete all[p.id] })
+    this.state.update('projects', {}, (all) => { delete all[p.id] }); this.state.update('places', {}, (all) => { delete all[p.id] })
     for (const s of this.state.list('signals')) if (s.startsWith(p.id)) this.state.remove(`signals/${s}`)
     this.state.receipts.remove(p.id)
     return true
@@ -43,14 +43,18 @@ export class Workspace {
     if (p) this.state.update('projects', {}, (all) => { all[p.id].paused = paused })
     return !!p
   }
-  /** Remembered only after the person approved the binding on the trusted page. */
-  remember(dir, person, org) {
-    const p = this.project(dir)
-    if (p) this.state.update('projects', {}, (all) => { all[p.id].orgs = [...all[p.id].orgs.filter((o) => o.id !== org.id || o.person !== person), { ...org, person }] })
+  /** Remembered only after the person approved the binding on the trusted page. A project without reminders is remembered only for `lookup`, someone who agreed to automatic lookup, and by its hashed path. */
+  remember(dir, person, org, lookup = false) {
+    const p = this.project(dir), add = (orgs = []) => [...orgs.filter((o) => o.id !== org.id || o.person !== person), { ...org, person }]
+    if (p) return void this.state.update('projects', {}, (all) => { all[p.id].orgs = add(all[p.id].orgs) })
+    if (!lookup) return
+    const id = this.state.alias('project', real(dir))
+    this.state.update('places', {}, ({ [id]: before, ...all }) => Object.fromEntries([...Object.entries(all).slice(-199), [id, add(before)]]))
   }
   /** @returns {{kind: 'none'} | {kind: 'one', org} | {kind: 'ask', orgs}} */
   suggest(dir, person) {
-    const orgs = (this.project(dir)?.orgs ?? []).filter((o) => o.person === person).map(({ id, name }) => ({ id, name }))
+    const places = this.state.read('places')                       // a machine where nothing was remembered gets no file for asking
+    const orgs = [...new Map([...places?.[this.state.alias('project', real(dir))] ?? [], ...this.project(dir)?.orgs ?? []].filter((o) => o.person === person).map(({ id, name }) => [id, { id, name }])).values()]
     return orgs.length === 0 ? { kind: 'none' } : orgs.length === 1 ? { kind: 'one', org: orgs[0] } : { kind: 'ask', orgs }
   }
 

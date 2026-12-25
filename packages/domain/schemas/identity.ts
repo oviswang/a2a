@@ -3,32 +3,35 @@ import { arr, bool, confirmable, count, describe, is, nullable, obj, oneOf, str,
 const permissions = arr(oneOf('member', 'maintainer', 'owner')), client = oneOf('claude_code', 'codex', 'muse', 'cursor', 'chatgpt', 'other')
 const org = obj({ org_id: str, name: str }), controls = ['writes_paused', 'access_paused', 'exports_paused', 'connectors_paused', 'auto_archive', 'auto_suggest', 'background_notices']
 const binding = describe(oneOf('fixed', 'per_session'), 'fixed: authorized for one organization. per_session: every window chooses its own.')
+const lookup = describe(obj({ agreed: describe(bool, 'The person agreed that this client may look up approved methods by itself.'), agreed_at: nullable(time), allowed_by_org: describe(nullable(bool), 'null: no organization in use.') }), 'Look things up without being asked only when agreed and allowed_by_org are both true.')
+const LOOKUP = { agreed: true, agreed_at: '2026-12-01T08:00:00.000Z', allowed_by_org: true }, manage = describe(str, 'Where the person sees, switches and ends their own connections.'), MANAGE = 'https://a2a.example/connections'
 const switches: Schema = obj(Object.fromEntries(controls.map((c) => [c, bool])))
 const attention = describe(obj({ stopped_uses: describe(count, 'Versions this person recorded a use of lately and that cannot be used now; my_affected_uses lists them.'), proposals: describe(count, 'list_submissions with waiting_for_me lists them.'), follow_ups: describe(count, 'list_due_reviews lists them.'),
   refs: describe(arr(str), 'A few of them, by reference only.'), message: str }), 'Only when there is something to say. Tell the person once.')
 const ATTENTION = { stopped_uses: 1, proposals: 2, follow_ups: 0, refs: ['capability:subtitle-check@2', 'sub_demo0001', 'sub_demo0002'], message: '你用过的 1 个版本现在不能继续使用；2 条提案等你处理。' }
-const NOTE = '已经读到、复制或下载到本地的内容无法远程收回。', TELL = '系统不会发通知，请自己告诉对方，让对方在智能体里说“查看我的组织邀请”。'
+const NOTE = '已经读到、复制或下载到本地的内容无法远程收回。', TELL = '系统不会发通知，请自己告诉对方：在智能体里添加 https://a2a.example/mcp ，用被邀请的账号登录，在授权页面上接受邀请。已经添加过的，重新连接一次。对方会看到你的名称和登录邮箱。'
+const next = describe(str, 'Only when this connection cannot use the organization: what the person has to do for that.'), NEXT = '这个连接的组织是授权时固定的。要使用这个组织，请本人在这个客户端重新连接 A2A.FUN，并在授权页面上选择它。'
 
 export const identitySchemas: Record<string, OpDoc> = {
   whoami: {
-    output: obj({ user_id: str, alias: str, email: nullable(str), connection: obj({ connection_id: str, client, org_binding: binding, fixed_org: nullable(org) }), session_org: nullable(org) }),
-    example: { input: {}, data: { user_id: 'user_demo', alias: '林', email: 'lin@demo.invalid', connection: { connection_id: 'conn_demo', client: 'claude_code', org_binding: 'per_session', fixed_org: null }, session_org: { org_id: 'org_demo', name: '示例工作室' } } },
+    output: obj({ user_id: str, alias: str, email: nullable(str), connection: obj({ connection_id: str, client, org_binding: binding, fixed_org: nullable(org), automatic_lookup: lookup }), session_org: nullable(org), manage_url: manage }),
+    example: { input: {}, data: { user_id: 'user_demo', alias: '林', email: 'lin@demo.invalid', connection: { connection_id: 'conn_demo', client: 'claude_code', org_binding: 'per_session', fixed_org: null, automatic_lookup: LOOKUP }, session_org: { org_id: 'org_demo', name: '示例工作室' }, manage_url: MANAGE } },
   },
   list_orgs: {
-    output: obj({ organizations: arr(obj({ org_id: str, name: str, permissions }, { fixed_for_this_connection: bool, selected_in_this_session: bool })) }),
-    example: { input: {}, data: { organizations: [{ org_id: 'org_demo', name: '示例工作室', permissions: ['member'], selected_in_this_session: true }] } },
+    output: obj({ organizations: arr(obj({ org_id: str, name: str, permissions, automatic_lookup_allowed: describe(bool, 'Its owners let members\' agents look things up by themselves.') }, { fixed_for_this_connection: bool, selected_in_this_session: bool })) }),
+    example: { input: {}, data: { organizations: [{ org_id: 'org_demo', name: '示例工作室', permissions: ['member'], automatic_lookup_allowed: true, selected_in_this_session: true }] } },
   },
   create_org: {
-    output: confirmable(obj({ org_id: str, name: str, created: describe(bool, 'false: this person already had an organization with that name.') })),
-    example: { input: { name: '示例工作室' }, data: { org_id: 'org_demo', name: '示例工作室', created: true } },
+    output: confirmable(obj({ org_id: str, name: str, created: describe(bool, 'false: this person already had an organization with that name.') }, { next })),
+    example: { input: { name: '示例工作室' }, data: { org_id: 'org_demo', name: '示例工作室', created: true, next: NEXT } },
   },
   list_invites: {
-    output: obj({ invitations: arr(obj({ invitation_id: str, org_id: str, org_name: str, invited_by: str, permissions, expires_at: time })) }),
-    example: { input: {}, data: { invitations: [{ invitation_id: 'inv_demo', org_id: 'org_demo', org_name: '示例工作室', invited_by: '林', permissions: ['member'], expires_at: '2026-12-27T08:00:00.000Z' }] } },
+    output: obj({ invitations: arr(obj({ invitation_id: str, org_id: str, org_name: str, invited_by: str, invited_by_email: describe(nullable(str), 'The verified address of whoever invited. null: an older invitation without it.'), permissions, expires_at: time })) }),
+    example: { input: {}, data: { invitations: [{ invitation_id: 'inv_demo', org_id: 'org_demo', org_name: '示例工作室', invited_by: '林', invited_by_email: 'lin@demo.invalid', permissions: ['member'], expires_at: '2026-12-27T08:00:00.000Z' }] } },
   },
   accept_invite: {
-    output: obj({ status: is('joined'), org_id: str, org_name: str, alias: str, permissions }),
-    example: { input: { invitation_id: 'inv_demo' }, data: { status: 'joined', org_id: 'org_demo', org_name: '示例工作室', alias: '周', permissions: ['member'] } },
+    output: obj({ status: is('joined'), org_id: str, org_name: str, alias: str, permissions }, { next }),
+    example: { input: { invitation_id: 'inv_demo' }, data: { status: 'joined', org_id: 'org_demo', org_name: '示例工作室', alias: '周', permissions: ['member'], next: NEXT } },
   },
   decline_invite: {
     output: obj({ status: is('declined'), org_name: str }),
@@ -102,11 +105,15 @@ export const identitySchemas: Record<string, OpDoc> = {
     example: { input: { handle_digest: '0'.repeat(64) }, data: { status: 'closed' } },
   },
   list_connections: {
-    output: obj({ connections: arr(obj({ connection_id: str, client, org_binding: binding, created_at: time, this_connection: bool }, { fixed_org_name: nullable(str) })) }),
-    example: { input: {}, data: { connections: [{ connection_id: 'conn_demo', client: 'codex', org_binding: 'fixed', fixed_org_name: '示例工作室', created_at: '2026-12-01T08:00:00.000Z', this_connection: true }] } },
+    output: obj({ connections: arr(obj({ connection_id: str, client, org_binding: binding, automatic_lookup: lookup, created_at: time, this_connection: bool }, { fixed_org_name: nullable(str) })), manage_url: manage }),
+    example: { input: {}, data: { connections: [{ connection_id: 'conn_demo', client: 'codex', org_binding: 'fixed', fixed_org_name: '示例工作室', automatic_lookup: LOOKUP, created_at: '2026-12-01T08:00:00.000Z', this_connection: true }], manage_url: MANAGE } },
   },
   revoke_connection: {
     output: obj({ connection_id: str, client, status: is('revoked') }),
     example: { input: { connection_id: 'conn_demo' }, data: { connection_id: 'conn_demo', client: 'codex', status: 'revoked' } },
+  },
+  stop_automatic_lookup: {
+    output: obj({ connection_id: str, client, automatic_lookup: is(false), manage_url: manage }),
+    example: { input: {}, data: { connection_id: 'conn_demo', client: 'codex', automatic_lookup: false, manage_url: MANAGE } },
   },
 }

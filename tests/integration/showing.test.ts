@@ -40,7 +40,7 @@ test('[D01] a rule that starts later replaces nothing before its date, and does 
   const early = await zhou.call('get_version', { ref: next })
   assert.deepEqual([early.usable, early.reason, early.notice.includes('2027-02-01'), early.details.statement], [false, undefined, true, '每秒三十帧'], 'it can be read ahead')
   assert.equal((await mei.call('get_version', { ref: next })).reason, 'not_effective_yet')
-  await rejects(zhou.call('report_use', { ref: `asset:${next}`, purpose: 'internal_production', task_alias: 'x' }), 'NOT_FOUND')
+  await rejects(zhou.call('report_use', { explicit: true, ref: `asset:${next}`, purpose: 'internal_production', task_alias: 'x' }), 'NOT_FOUND')
   assert(!JSON.stringify((await suggest(zhou)).cards).includes('已有新版本'))
 
   w.clock = new Date('2027-02-01T08:00:00Z')
@@ -81,7 +81,7 @@ test('once a newer version was stopped the older one is not offered in its place
   assert.deepEqual([listed.usable, read.usable, kept.reason, listed.reason], [false, false, 'newer_version_suspended', undefined]); assert.equal(listed.notice, read.notice); assert.match(read.notice, /较新的版本已停用/)
   // Whoever works with it already is not stopped, and a new approved version ends the matter.
   assert.equal((await suggest(zhou, { in_progress_ref: 'pair@1' })).in_progress.blocked, false)
-  await zhou.call('report_use', { ref: 'asset:pair@1', purpose: 'internal_production', task_alias: 'x' })
+  await zhou.call('report_use', { explicit: true, ref: 'asset:pair@1', purpose: 'internal_production', task_alias: 'x' })
   await put(w, 'pair', { revision: 3 }); assert.deepEqual((await refs(zhou)).sort(), ['named@1', 'pair@3'])
 })
 
@@ -122,7 +122,7 @@ test('[D09] a resource stops with the license it is used under, and comes back w
   await mei.confirmed('manage_license', { action: 'create', license_id: 'voice', label: '配音授权', purposes: ['internal_production'], can_read: true, valid_until: '2027-03-01T00:00:00Z' })
   const voice = await put(w, 'voice', { kind: 'resource', payload: complete.resource.payload, details: { ...complete.resource.details, rights_ref: 'voice', allowed_uses: ['internal_production'] } }), method = await put(w, 'method'); await needs(w, method, voice, 'uses_resource')
   const plain = await put(w, 'plain', { kind: 'resource', payload: complete.resource.payload, details: { ...complete.resource.details, rights_ref: 'never-recorded' } })
-  const use = (ref: string) => zhou.call('report_use', { ref: `asset:${ref}`, purpose: 'internal_production', task_alias: 'x' })
+  const use = (ref: string) => zhou.call('report_use', { explicit: true, ref: `asset:${ref}`, purpose: 'internal_production', task_alias: 'x' })
   assert.deepEqual([(await refs(zhou)).sort(), (await found(zhou, voice)).valid_until], [['method@1', 'plain@1', 'voice@1'], '2027-03-01T00:00:00.000Z'])
   assert.equal((await mei.call('list_licenses')).items.find((l: any) => l.license_id === 'voice').versions, 1)
   await use(method)
@@ -140,7 +140,7 @@ test('[D09] a purpose must be allowed by the license and by every resource it ne
   const { w, zhou } = await studio(), resource = { kind: 'resource', payload: complete.resource.payload }
   const voice = await put(w, 'voice', { ...resource, details: { ...complete.resource.details, rights_ref: 'studio-internal-demo', allowed_uses: ['internal_review'] } })
   for (const [a, b] of [['mid', 'voice'], ['top', 'mid']] as const) await needs(w, await put(w, a), `${b}@1`)
-  const use = (ref: string, purpose: string) => zhou.call('report_use', { ref: `asset:${ref}`, purpose, task_alias: 'x' })
+  const use = (ref: string, purpose: string) => zhou.call('report_use', { explicit: true, ref: `asset:${ref}`, purpose, task_alias: 'x' })
   for (const ref of ['voice@1', 'mid@1', 'top@1']) { await rejects(use(ref, 'internal_production'), 'PRECONDITION'); await use(ref, 'internal_review') }
   assert.deepEqual([await refs(zhou, { purpose: 'internal_production' }), (await refs(zhou, { purpose: 'internal_review' })).length], [[], 3])
   await put(w, 'plain', resource); await use('plain@1', 'internal_production')        // an older record without the field
@@ -175,7 +175,7 @@ test('a callable method is found with its inputs and outputs by everyone, and re
 
   assert.deepEqual([await refs(zhou), await refs(mei)], [[], []])
   await rejects(zhou.call('request_download', { ref }), 'NOT_FOUND'); await rejects(mei.call('request_download', { ref }), 'FORBIDDEN')
-  await rejects(zhou.call('report_use', { ref: `asset:${ref}`, purpose: 'internal_production', task_alias: 'x' }), 'NOT_FOUND')
+  await rejects(zhou.call('report_use', { explicit: true, ref: `asset:${ref}`, purpose: 'internal_production', task_alias: 'x' }), 'NOT_FOUND')
   await rejects(zhou.call('propose_change', { baseline_ref: ref, ...complete.skill, counterexample: { input: 'a', expected: 'b', observed: 'c' }, expected_change: 'x', regression_refs: [], rollback_ref: ref, rollback_when: '再次误报' }), 'NOT_FOUND')
   const id = ref.split('@')[0]
   await rejects(mei.call('grant_access', { asset_id: id, user_id: 'user_zhou', actions: ['read', 'download'], purpose: 'x' }), 'INVALID')

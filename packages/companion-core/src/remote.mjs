@@ -56,6 +56,33 @@ export class Remote {
     const fixed_org = f && { ...f, name: await this.nameOf(f.org_id, f.name) }
     if (this.login.tokens?.client_id !== signedIn) throw new LoginRequired()          // another window signed in meanwhile
     this.login.save({ ...this.login.tokens, person: { id, alias }, fixed_org })
+    this.#noteLookup(connection)
+  }
+
+  // ── Automatic lookup: agreed to on the trusted page, so the service holds the truth ─────
+
+  get #lookupFile() { return `lookup-${this.login.file}` }
+  /** What was last heard for this sign-in, for texts shown without the network. `stop` is a withdrawal the service has not heard of yet. */
+  get lookup() { const l = this.state.read(this.#lookupFile); return l && l.login === this.login.tokens?.client_id ? l : null }
+  #noteLookup(connection) {
+    const login = this.login.tokens?.client_id
+    return this.state.update(this.#lookupFile, null, (l) => (l?.login === login && l.stop ? l : { login, agreed: connection?.automatic_lookup?.agreed === true }))
+  }
+  /** Asked anew before each use, because the person or an owner may have switched it off elsewhere. Says nothing about the work. */
+  async mayLookUp(org) {
+    if (this.lookup?.stop && !(await this.stopLookup()).ok) return { agreed: false, allowed: false }
+    const r = await this.op('whoami', {}, { org })
+    return { agreed: r.ok && this.#noteLookup(r.body.data.connection).agreed, allowed: r.ok && r.body.data.connection.automatic_lookup?.allowed_by_org === true }
+  }
+  /** Off here at once, whether or not the service can be told now. */
+  async stopLookup(quiet = false) {
+    const login = this.login.tokens?.client_id
+    this.state.write(this.#lookupFile, { login, agreed: false, stop: true })
+    this.state.remove('places')                                    // kept only for the question that automatic lookup asks
+    if (quiet) return { ok: false }
+    const r = await this.op('stop_automatic_lookup', {}, { useContext: false })
+    if (r.ok) this.state.write(this.#lookupFile, { login, agreed: false })
+    return r
   }
   /** Names are not unique. When two of this person's orgs share one, the end of the id tells them apart. */
   async nameOf(id, name) {

@@ -86,13 +86,13 @@ export class World {
     await this.person(name)
     await this.env.db.tx({ user: `user_${name}`, org }, (tx) => tx.run('INSERT INTO memberships(org_id,user_id,alias,permissions) VALUES ($1,$2,$3,$4)', [org, `user_${name}`, name, permissions]))
   }
-  /** An authorized client. Without `org` it is a session-mode connection with nothing selected. */
-  async connect(user: UserName, client: ClientKind = 'claude_code', opts: { singleOrg?: string } = {}): Promise<Session> {
+  /** An authorized client. Without `org` it is a session-mode connection with nothing selected. `autoLookup`: the person agreed that it looks things up by itself. */
+  async connect(user: UserName, client: ClientKind = 'claude_code', opts: { singleOrg?: string; autoLookup?: boolean } = {}): Promise<Session> {
     const userId = `user_${user}`, id = newId('conn')
     await this.env.db.tx({ user: userId }, async (tx) => {
       const m = opts.singleOrg ? await tx.one('SELECT epoch FROM memberships WHERE org_id=$1 AND user_id=$2', [opts.singleOrg, userId]) : undefined
-      await tx.run(`INSERT INTO connections(id,user_id,client_id,client_kind,mode,bound_org,bound_membership_epoch) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-        [id, userId, `test-${client}`, client, opts.singleOrg ? 'single_org' : 'session', opts.singleOrg ?? null, m?.['epoch'] ?? null])
+      await tx.run(`INSERT INTO connections(id,user_id,client_id,client_kind,mode,bound_org,bound_membership_epoch,auto_lookup_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [id, userId, `test-${client}`, client, opts.singleOrg ? 'single_org' : 'session', opts.singleOrg ?? null, m?.['epoch'] ?? null, opts.autoLookup ? this.clock : null])
     })
     return new Session(this, userId, { userId, connectionId: id })
   }

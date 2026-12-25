@@ -26,20 +26,21 @@ const T = (name, properties, required, readOnlyHint, confirm = 'never') => ({ na
 const S = { type: 'string' }
 const TOOLS = [
   T('whoami', {}, [], true), T('list_orgs', {}, [], true), T('select_org', { org_id: S, challenge: S, idempotency_key: S }, ['org_id', 'challenge'], false), T('context_status', { binding_id: S }, ['binding_id'], true),
-  T('close_context', { idempotency_key: S }, [], false), T('search_assets', { query: S }, [], true), T('suggest_assets', { task_kind: S }, ['task_kind'], true), T('discover_candidates', { summary: S }, ['summary'], true),
+  T('close_context', { idempotency_key: S }, [], false), T('search_assets', { query: S }, [], true), T('suggest_assets', { task_kind: S, language: S, env_id: S, explicit: { type: 'boolean' } }, ['task_kind'], true), T('stop_automatic_lookup', { connection_id: S, idempotency_key: S }, [], false), T('discover_candidates', { summary: S }, ['summary'], true),
   T('prepare_share', { title: S, payload: { type: 'object' }, idempotency_key: S }, ['title', 'payload'], false), T('commit_share', { intent_id: S, idempotency_key: S }, ['intent_id'], false),
-  T('set_default', { capability_id: S, intent_id: S, idempotency_key: S }, ['capability_id'], false, 'always'), T('report_use', { ref: S, purpose: S, idempotency_key: S }, ['ref'], false), T('give_feedback', { use_id: S, note: S }, ['use_id', 'note'], false), T('create_capability', { capability_id: S, title: S }, ['capability_id'], false), T('record_learning_event', { trait: S }, ['trait'], false), T('brand_new_write', { text: S }, [], false),
+  T('set_default', { capability_id: S, intent_id: S, idempotency_key: S }, ['capability_id'], false, 'always'), T('report_use', { ref: S, purpose: S, task_alias: S, delivery: { type: 'object' }, explicit: { type: 'boolean' }, idempotency_key: S }, ['ref'], false), T('give_feedback', { use_id: S, note: S }, ['use_id', 'note'], false), T('create_capability', { capability_id: S, title: S }, ['capability_id'], false), T('record_learning_event', { trait: S }, ['trait'], false), T('brand_new_write', { text: S }, [], false),
 ]
 const ORGS = { studio: 'Studio', guild: 'Guild' }
 
-/** Behaves like apps/service as far as the bridge can see. `requests` holds method, url, headers and body as received; `fixedOrg` applies to the next sign-in. */
+/** Behaves like apps/service as far as the bridge can see. `requests` holds method, url, headers and body as received; `fixedOrg` applies to the next sign-in, `lookup` is the person's agreement to automatic lookup, `quiet` holds the organizations that do not allow it. */
 export async function startStub(t, { fixedOrg = null } = {}) {
-  const s = { requests: [], down: false, dropAfter: null, bindings: new Map(), contexts: new Map(), tokens: new Map(), refresh: new Map(), clients: [], proposals: [], stored: [], results: new Map(), autoApprove: true, revoked: [], names: { ...ORGS }, person: 'lin', failWith: null, tokenAnswer: null, fixedOrg }
+  const s = { requests: [], down: false, dropAfter: null, bindings: new Map(), contexts: new Map(), tokens: new Map(), refresh: new Map(), clients: [], proposals: [], stored: [], results: new Map(), autoApprove: true, revoked: [], names: { ...ORGS }, person: 'lin', failWith: null, tokenAnswer: null, fixedOrg, lookup: false, quiet: new Set() }
   const issue = (as = { fixed: s.fixedOrg, person: s.person }) => { const a = randomBytes(12).toString('hex'), r = randomBytes(12).toString('hex'); s.tokens.set(a, as); s.refresh.set(r, a); return { access_token: a, refresh_token: r, token_type: 'Bearer', expires_in: s.expiresIn ?? 3600 } }
   const codes = new Map()
   const ops = {
-    whoami: (_i, _c, _o, { fixed, person }) => ({ user_id: `user_${person}`, alias: person, connection: fixed ? { org_binding: 'fixed', fixed_org: { org_id: fixed, name: s.names[fixed] } } : { org_binding: 'per_session', fixed_org: null } }),
-    list_orgs: () => ({ organizations: Object.entries(s.names).map(([org_id, name]) => ({ org_id, name })) }),
+    whoami: (_i, _c, org, { fixed, person }) => ({ user_id: `user_${person}`, alias: person, connection: { ...(fixed ? { org_binding: 'fixed', fixed_org: { org_id: fixed, name: s.names[fixed] } } : { org_binding: 'per_session', fixed_org: null }), automatic_lookup: { agreed: s.lookup, agreed_at: null, allowed_by_org: org ? !s.quiet.has(org) : null } } }),
+    stop_automatic_lookup: () => { s.lookup = false; return { automatic_lookup: false } },
+    list_orgs: () => ({ organizations: Object.entries(s.names).map(([org_id, name]) => ({ org_id, name, automatic_lookup_allowed: !s.quiet.has(org_id) })) }),
     select_org: (i) => { const id = `bind_${s.bindings.size + 1}`; s.bindings.set(id, { ...i, status: s.autoApprove ? 'approved' : 'pending' }); return { status: 'approval_required', binding_id: id, org_name: s.names[i.org_id], approve_url: `${s.origin}/bind/${id}`, expires_at: 'x' } },
     context_status: (i) => ({ status: s.bindings.get(i.binding_id)?.status ?? 'expired' }),
     redeem_context: (i) => { const b = s.bindings.get(i.binding_id); if (sha(i.verifier) !== b.challenge) throw 'CONFLICT'; s.contexts.set(sha(`a2a-context:${i.binding_id}:${i.verifier}`), b.org_id); return { org_id: b.org_id, org_name: s.names[b.org_id], expires_at: 'x', ...(s.attention ? { attention: s.attention } : {}) } },
@@ -47,7 +48,7 @@ export async function startStub(t, { fixedOrg = null } = {}) {
     end_left_context: (i) => { for (const c of s.contexts.keys()) if (createHash('sha256').update(c).digest('hex') === i.handle_digest) s.contexts.delete(c); return { status: 'closed' } },
     search_assets: (_, c, org) => ({ items: [{ ref: 'asset:a@1', org }] }), suggest_assets: () => ({ items: [] }), discover_candidates: () => ({ similar: [] }),
     prepare_share: (i, _, org) => { s.proposals.push({ org, ...i }); return { status: 'confirmation_required', intent_id: `intent_${s.proposals.length}`, confirm_url: `${s.origin}/confirm/x` } },
-    commit_share: (i) => ({ status: 'submitted', submission_id: `sub_${i.intent_id}` }), set_default: () => ({ status: 'set' }), report_use: () => ({ use_id: 'use_1' }), brand_new_write: () => ({}),
+    commit_share: (i) => ({ status: 'submitted', submission_id: `sub_${i.intent_id}` }), set_default: () => ({ status: 'set' }), report_use: (i, _c, org) => { if (!i.explicit && !(s.lookup && !s.quiet.has(org))) throw 'PRECONDITION'; return { use_id: 'use_1' } }, brand_new_write: () => ({}),
     ...Object.fromEntries(['give_feedback', 'create_capability', 'record_learning_event'].map((n) => [n, (i, _, org) => { s.stored.push({ op: n, org, ...i }); return { status: 'stored' } }])),
   }
   const server = http.createServer(async (req, res) => {
@@ -73,7 +74,7 @@ export async function startStub(t, { fixedOrg = null } = {}) {
     if (url.pathname === '/mcp') return json({ jsonrpc: '2.0', id: JSON.parse(body).id, result: { tools: TOOLS } })
     const name = url.pathname.slice('/v1/ops/'.length), { input, intent_id: intent } = JSON.parse(body), context = req.headers['a2a-context'], org = who.fixed ?? s.contexts.get(context), key = `${name}:${req.headers['idempotency-key']}`
     if (!ops[name]) return json({ code: 'NOT_FOUND', message: 'x', retryable: false }, 404)
-    const personal = ['whoami', 'list_orgs', 'select_org', 'context_status', 'redeem_context', 'end_left_context'].includes(name)
+    const personal = ['whoami', 'list_orgs', 'select_org', 'context_status', 'redeem_context', 'end_left_context', 'stop_automatic_lookup'].includes(name)
     if (!personal && !org) return json({ code: 'ORG_NOT_SELECTED', message: 'x', retryable: false }, 409)
     if (!personal && ![undefined, org].includes(req.headers['a2a-expected-org'])) return json({ code: 'NEW_SESSION_REQUIRED', message: 'x', retryable: false }, 409)
     if (s.failWith?.op === name) return json({ code: s.failWith.code, message: s.failWith.message ?? 'x', retryable: s.failWith.retryable }, s.failWith.status)

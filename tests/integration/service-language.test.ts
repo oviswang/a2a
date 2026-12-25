@@ -92,13 +92,26 @@ test('all pages other than the previews are in English, and warn as clearly', as
   const authorize = async (name: string, uri: string, scope = 'a2a a2a:session') => `/oauth/authorize?${new URLSearchParams({ client_id: await s.register(name, uri), redirect_uri: uri, response_type: 'code', scope, code_challenge: 'a'.repeat(43), code_challenge_method: 'S256' })}`
   const LOCAL = 'http://127.0.0.1:33418/callback'
   const consent = await b.open(await authorize('Claude Code', LOCAL))
-  for (const part of ['Allow this client to connect to A2A.FUN?', 'If you did not just start this connection, refuse it.', 'This computer (127.0.0.1:33418)', 'Choose separately for each session', 'read the restricted assets that you may see, and run sensitive operations', 'Always use: Demo studio', 'It cannot see restricted assets or run sensitive operations.', 'runs only after you confirm it on a secure page', '>Allow connection<', '>Refuse<']) assert.ok(english(consent).includes(part), part)
+  for (const part of ['Allow this client to connect to A2A.FUN?', 'If you did not just start this connection, refuse it.', 'This computer (127.0.0.1:33418)', 'Choose separately for each session', 'read the restricted assets that you may see, and run sensitive operations', 'Always use: Demo studio', 'It cannot see restricted assets or run sensitive operations such as inviting members.', 'runs only after you confirm it on a secure page', '>Allow connection<', '>Refuse<']) assert.ok(english(consent).includes(part), part)
   assert.match(english(await b.submit(consent, { decision: 'approve' })), /Choose which organization this connection uses/)
   assert.equal(new URL((await b.submit(consent, { decision: 'approve', choice: 'session' })).url).origin, 'http://127.0.0.1:33418')
   english(await b.submit(consent, { decision: 'approve', choice: 'none', csrf: 'x' }))
   english(await b.open('/consent/unknown'))
   assert.match((await b.open(await authorize('', 'https://client.test/cb'))).text, /未命名客户端 \(a client that gives no name is listed like this\)/)
   for (const bad of ['/oauth/authorize?client_id=none', '/oauth/authorize?client_id=%00', '/oauth/authorize?response_mode=form_post']) assert.match(english(await b.open(bad)), /could not be completed/)
+
+  // Joining and creating on the same page, what automatic lookup sends, and one's own connections.
+  const asks = await (await w.session('mei', 'codex', 'studio')).confirmed('invite_member', { email: 'pat@demo.invalid', permissions: ['maintainer'] }); await w.person('pat')
+  const pat = await reader('pat'), first = await pat.open(await authorize('Claude Code', LOCAL))
+  for (const part of ['Accept the invitation: join this organization and always use it', '<dt>Organization</dt><dd><strong>Demo studio</strong></dd><dt>Invited by</dt><dd>mei</dd><dt>Verified address</dt><dd>mei@demo.invalid</dd><dt>Your permissions</dt><dd>Member, Maintainer</dd><dt>Expires</dt><dd>27 Dec 2026, 16:00', 'It has no effect until an owner switches it on.', 'Create a new organization and always use it', 'You cannot invite members with this connection.', 'Name of the new organization', 'Members may let their agents look up the organization’s approved methods automatically', 'Look up this organization’s methods automatically while working', 'You agree once, and it lasts until you switch it off', 'conversations, files and code. Before content goes to the organization, you still see it and confirm it every time.', 'Stop looking things up by yourself'])
+    assert.ok(english(first).replaceAll('&#39;', '’').includes(part), part)
+  for (const fields of [{ choice: 'new' }, { choice: 'none', org_name: 'Two answers' }, { choice: 'invite:missing' }] as Record<string, string>[]) assert.match(english(await pat.submit(first, { decision: 'approve', ...fields })), /Nothing was authorized, and no organization was joined or created\. Choose again below\./)
+  await w.sql(`UPDATE invitations SET status='revoked' WHERE invitation_id=$1`, [asks.invitation_id]); assert.match(english(await pat.submit(first, { decision: 'approve', choice: `invite:${asks.invitation_id}` })), /This invitation was withdrawn/)
+  assert.match(english(await pat.open('/connections')), /No client is connected to your account now/); await pat.submit(first, { decision: 'approve', choice: 'new', org_name: 'Pat Org', auto_lookup: 'yes' })
+  assert.match(english(await pat.open('/connections')), /My connections.*Pat Org.*On, agreed 24 December 2026<.*Switch automatic lookup off.*Disconnect….*needs a new authorization.*Yes, disconnect.*What is not sent.*My organizations.*Automatic lookup by members<\/dt><dd>Allowed.*Switch off for the organization/s)
+  assert.match(english(await b.open('/connections')), /Chosen separately for each session.*Off<.*Switch automatic lookup on/s); english(await b.submit(await b.open('/connections'), { change: 'x' }))
+  await w.sql(`UPDATE connections SET auto_lookup_at=$1 WHERE user_id='user_lin'`, [w.clock]); const agreed = await w.connect('lin', 'other', { autoLookup: true }), ticket = (await agreed.call('select_org', { org_id: 'studio', challenge: 'A'.repeat(43) })).binding_id
+  assert.match(english(await b.open(`/bind/${ticket}`)), /You allowed this client to look things up automatically/)
 
   const lin = await w.connect('lin', 'other'), bind = async () => `/bind/${(await lin.call('select_org', { org_id: 'studio', challenge: 'A'.repeat(43) })).binding_id}`, one = await bind()
   const page = await b.open(one)
@@ -136,7 +149,8 @@ test('all pages other than the previews are in English, and warn as clearly', as
 })
 
 test('an error without a translation keeps its own words after the meaning of its code', () => {
-  assert.equal(problem('QUOTA', '每人最多创建 5 个组织，你已达到上限。'), 'A limit was reached. 每人最多创建 5 个组织，你已达到上限。')
+  assert.equal(problem('QUOTA', '组织的存储额度已用完，暂时不能新增内容。读取不受影响。'), 'A limit was reached. 组织的存储额度已用完，暂时不能新增内容。读取不受影响。')
+  assert.equal(problem('QUOTA', '每人最多创建 5 个组织，你已达到上限。'), 'Each person can create at most 5 organizations, and you have reached that limit.')
   assert.equal(problem('NOT_FOUND', 'constructor'), 'This was not found, or you do not have access to it. constructor')
 })
 
@@ -170,7 +184,7 @@ test('the confirm page of every operation is in English, and neither preview nor
     await look(mei, 'remove_member', { user_id: 'user_zhou' }, '<dt>Member to remove</dt><dd>zhou</dd>', 'ends at once. Versions already accepted are kept. What they have already read, copied or downloaded cannot be recalled.')
     await look(lin, 'leave_org', { org_id: 'studio' }, 'Leave an organization', 'Versions you can download first', '<dt>Version</dt><dd>skill@1</dd>', 'Your access to this organization ends at once. Versions already accepted are kept. What you', 'After you leave you cannot')
     await mei.call('set_org_controls', { exports_paused: true })
-    await look(mei, 'set_org_controls', { exports_paused: false, auto_suggest: true }, 'Pause exports: on', 'Pause exports: off', 'Suggest assets automatically: on', 'Takes effect as soon as you confirm.')
+    await look(mei, 'set_org_controls', { exports_paused: false, auto_suggest: true }, 'Pause exports: on', 'Pause exports: off', 'Automatic lookup by members: on', 'Takes effect as soon as you confirm.')
     await go(mei, 'set_org_controls', { exports_paused: false, auto_archive: true }, 'still waiting will be archived automatically too')
     for (const backups of ['delete_with_content', 'expire_normally']) await look(mei, 'request_org_closure', { keep_days: 30, backups }, 'Nothing is deleted right after you confirm.', 'the service operator deletes the content and the backups', '<li>Unused invitations</li>')
     await go(mei, 'manage_license', { action: 'create', license_id: 'new-license', label: 'Teaching', purposes: ['internal_review', 'teaching'], can_read: true, can_modify: true, valid_until: '2027-06-01T00:00:00Z' }, 'Create a license', '<dd>Added: Teaching</dd>', '<li>Internal review</li><li>teaching</li>', '<dt>Reading allowed</dt><dd>Added: Yes</dd>', 'Added: 1 Jun 2027, 08:00 (UTC+8, Singapore time)')
@@ -340,7 +354,7 @@ test('every operation, and every Chinese text that a preview is built from, has 
   const found = new Map<string, string>(), roots: string[] = []
   for (const f of files) for (const [name, t] of source(f).defs) if (t.some((x, i) => (x.text === 'confirm' && t[i + 1]?.text === ':' && t[i + 2]?.kind === 'word') || (x.text === 'openConfirmation' && t[i + 1]?.text === '('))) { roots.push(name); texts(f, name, found) }
   assert.ok(roots.length >= allOps.filter((o) => o.confirm).length, roots.join())
-  for (const sample of ['操作', '默认许可', '首次设置', '必要资料 {} 不可用。', '你、{}和维护人', '（已暂停）', '双方意见都会保留。', '客户端自报', '自动提示资料']) assert.ok(found.has(sample), `the reader no longer finds ${sample}`)
+  for (const sample of ['操作', '默认许可', '首次设置', '必要资料 {} 不可用。', '你、{}和维护人', '（已暂停）', '双方意见都会保留。', '客户端自报', '成员自动查找']) assert.ok(found.has(sample), `the reader no longer finds ${sample}`)
   // Said when an approval is refused, never shown in a preview.
   for (const refusal of ['它依赖的资料还没有批准，请先处理那些资料。', '还没有独立真人复验通过。']) assert.ok(found.delete(refusal), refusal)
   const done = (zh: string) => heading(zh, LABELS[zh] ?? zh) !== zh && !HAN.test(heading(zh, LABELS[zh] ?? zh)) || !HAN.test(say(zh)) || !HAN.test(say(`{}${zh}`).replace('{}', '')) || zh === '你没有权限查看标题'
@@ -353,6 +367,7 @@ test('every refusal that these pages can show has an English one', () => {
   const missing: string[] = []
   const read = (file: string, only?: string[]) => { for (const [name, t] of source(file).defs) if (!only || only.includes(name)) for (let i = 0; i < t.length; i++) if (['fail', 'AppError', 'HttpError', 'refuse'].includes(t[i]!.text) && t[i + 1]?.text === '(') for (let j = i; j < end(t, i + 2, false); j++) if (/\p{Script=Han}/u.test(t[j]!.text) && HAN.test(problem('INVALID', t[j]!.text))) missing.push(t[j]!.text) }
   for (const f of ['login', 'web', 'oauth', 'respond', 'app']) read(`apps/service/${f}.ts`)
+  read('packages/domain/connect.ts'); read('packages/domain/ops/identity.ts', ['alreadyCreated', 'mayCreate', 'checkNewOrg', 'makeOrg', 'answerInvite', 'join', 'ownConnection', 'endConnection', 'stopLookup'])
   read('packages/domain/core/trusted.ts'); read('packages/domain/core/errors.ts'); read('packages/domain/downloads.ts'); read('packages/domain/receipts.ts', ['revealConnectorSecret', 'signingKey'])
   assert.deepEqual(missing, [])
   assert.doesNotMatch(problem('UNAVAILABLE', /OWNERS_ONLY = '([^']+)'/.exec(readFileSync(`${ROOT}packages/domain/core/execute.ts`, 'utf8'))![1]!), HAN)

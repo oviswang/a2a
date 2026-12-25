@@ -77,7 +77,7 @@ test('[E02] an owner completes a snapshot export: permitted versions and feedbac
   const w = await world(), mei = await owner(w), lin = await w.session('lin', 'claude_code', 'studio'), zhou = await w.session('zhou', 'codex', 'studio')
   for (const b of JSON.parse(readFileSync(at('reference/fixtures/trial.json'), 'utf8')).batches) await mei.call('record_outcome', { source: b.source, batch: b.batch, method: `asset:${b.method}`, currency: b.currency, definition: b.definition, market: b.market, cohort: b.cohort,
     window: { days: b.window_days }, detail_export_allowed: true, synthetic: true, values: { submitted: b.submitted, accepted: b.accepted, total_minor: b.total_fen, rework_min: b.rework_min } })
-  const say = async (note: string, export_allowed: boolean) => zhou.call('give_feedback', { use_id: (await zhou.call('report_use', { ref: 'asset:skill@1', purpose: 'internal_production', task_alias: '第七集检查' })).use_id, note, export_allowed })
+  const say = async (note: string, export_allowed: boolean) => zhou.call('give_feedback', { use_id: (await zhou.call('report_use', { explicit: true, ref: 'asset:skill@1', purpose: 'internal_production', task_alias: '第七集检查' })).use_id, note, export_allowed })
   await say('相邻时误报\u2028第二行', true); await say('私人备注，不外传', false)
   // Another maintainer takes these in, so the exporting owner is not one of the few who may see the restricted one.
   await w.join('nora', 'studio', ['member', 'maintainer']); const nora = await w.session('nora', 'codex', 'studio')
@@ -303,7 +303,7 @@ test('[A08] when a dependency\'s license ends, distribution stops and the old pa
 test('[K05][D09] when a required resource expires it is no longer recommended or served, the old package is void, and another organization learns nothing', async () => {
   const w = await world(); w.clock = new Date('2027-04-30T20:00:00Z')
   await w.join('ana', 'studio', ['member', 'maintainer'])
-  const mei = await owner(w), ana = await w.session('ana', 'claude_code', 'studio'), zhou = await w.session('zhou', 'codex', 'studio'), terms = { task_kinds: ['subtitle_check'], languages: ['zh'], markets: ['demo'] }
+  const mei = await owner(w), ana = await w.session('ana', 'claude_code', 'studio'), zhou = await w.session('zhou', 'codex', 'studio', await w.connect('zhou', 'codex', { autoLookup: true })), terms = { task_kinds: ['subtitle_check'], languages: ['zh'], markets: ['demo'] }
   // A version that cannot do without resource@1, reviewed by someone who wrote none of it and made the default.
   await mei.confirmed('set_org_controls', { auto_suggest: true })
   const { env_id } = await mei.call('report_model_version', { provider: 'p', model: 'm', model_revision: 'r1', client: 'codex', client_version: '1', tools_digest: sha256('t'), config_digest: sha256('c'), confidence: 'reported' })

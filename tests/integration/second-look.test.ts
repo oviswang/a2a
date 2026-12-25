@@ -24,7 +24,7 @@ const steps = (text: string) => ({ payload: { ...complete.skill.payload, steps: 
 const judge = (s: Session, ref: string, over: Obj = {}) => s.confirmed('record_review', { target: `asset:${ref}`, sample_digest: 'one', rubric_ref: 'judgment@1', verdict: 'pass', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'c1', result: 'pass' }], reasons: '逐条核对过。', ...over })
 const FAILS = { verdict: 'fail', cases: [{ id: 'c1', result: 'fail' }] }
 const codes = (e: AppError) => (e.details!['reasons'] as Obj[]).map((r) => r['code'])
-const use = (s: Session, ref: string, more: Obj = {}) => s.call('report_use', { ref: `asset:${ref}`, purpose: 'internal_production', task_alias: '第七集', ...more })
+const use = (s: Session, ref: string, more: Obj = {}) => s.call('report_use', { explicit: true, ref: `asset:${ref}`, purpose: 'internal_production', task_alias: '第七集', ...more })
 const fix = (baseline_ref: string, over: Obj = {}) => ({ baseline_ref, ...steps('先校验起止，再比较半开区间'), details: complete.skill.details, applicability, origin: { org_id: 'studio' },
   counterexample: { input: '[0,1000) 与 [1000,1800)', expected: '不重叠', observed: '提示重叠' }, expected_change: '首尾相接不再误报', regression_refs: [], rollback_ref: baseline_ref, rollback_when: '两周内再次出现误报', ...over })
 /** How many of their versions a person is told to stop using when they open the organization. */

@@ -91,7 +91,7 @@ test('OpenAPI 3.1 covers every operation, and every schema in it compiles', asyn
   assert.equal(doc.openapi, '3.1.0')
   for (const op of allOps) {
     const p = doc.paths[`/v1/ops/${op.name}`].post
-    assert.equal(p.operationId, op.name); assert.equal(p.parameters.some((x: any) => x.$ref.endsWith('IdempotencyKey')), op.write, op.name)
+    assert.equal(p.operationId, op.name); assert.equal(p.parameters.some((x: any) => x.$ref.endsWith('IdempotencyKey')), op.write && !op.repeatable, op.name)
     const ajv = new Ajv2020({ strict: false, validateFormats: false })
     ajv.compile(p.requestBody.content['application/json'].schema); ajv.compile(p.responses[200].content['application/json'].schema)
   }

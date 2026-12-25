@@ -197,7 +197,7 @@ test('same-named projects in two orgs: the server offers no default and binds no
   const w = await world(), lin = await w.connect('lin')
   await (await w.session('lin', 'claude_code', 'studio', lin)).call('list_members')    // recent use of one org …
   const { organizations } = await lin.call('list_orgs')
-  assert.deepEqual(organizations.map((o: any) => Object.keys(o).sort().join()), ['name,org_id,permissions', 'name,org_id,permissions'], '… leaves no trace in the list')
+  assert.deepEqual(organizations.map((o: any) => Object.keys(o).sort().join()), Array(2).fill('automatic_lookup_allowed,name,org_id,permissions'), '… leaves no trace in the list')
   await rejects(lin.call('list_members'), 'ORG_NOT_SELECTED')
   await rejects(lin.call('select_org', { project: '第七集', challenge: challengeFor(newSecret()) }), 'INVALID')
   assert.equal((await w.sql('SELECT 1 FROM context_intents')).length, 0)

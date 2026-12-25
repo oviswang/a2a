@@ -1,9 +1,10 @@
 import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import type { JobHandler } from '#domain/worker.ts'
 import { fail, notFound } from '#core/errors.ts'
-import { digestOf, formatRef, newId, sha256, type Json } from '#core/util.ts'
+import { digestOf, formatRef, newId, sha256, UNTRUSTED, type Json } from '#core/util.ts'
 import { accessParams, refusesPurpose, requiredClosure } from '#domain/access.ts'
 import { caution } from '#domain/assets/caution.ts'
+import { mayActAlone } from '#domain/lookup.ts'
 import { contested } from '#domain/capabilities/state.ts'
 import { recordLearning } from '#domain/evaluation/learning.ts'
 import { applyReceipt, CORE_FIELDS, FIELDS, linkUses, lockDeliveries, mappedProjects, purgeReceipts, storeEvent, sweepReceipts, usableConnector } from '../business/events.ts'
@@ -20,11 +21,16 @@ interface Delivery { project: string; delivery_id: string; revision: number }
 
 /* ---------- uses and feedback ---------- */
 const TRIAL = 'internal_review'
-const reportUse = defineOp<{ ref: string; purpose: string; task_alias: string; env_id?: string; delivery?: Delivery }, unknown>({
+const reportUse = defineOp<{ ref: string; purpose: string; task_alias: string; env_id?: string; delivery?: Delivery; explicit?: boolean }, unknown>({
   name: 'report_use', title: '登记采用', scope: 'org', write: true,
-  description: 'Call after the person decided to use one fixed version for a task. Returns use_id, needed later for feedback and results. Reading or recommending a version never creates a use. It proves only that this member reported a use: not that the work passed, nor that the version helped. If the person agrees, include the delivery so an approved business receipt can be matched to it. A version that failed its review or has an open critical issue is refused; one that reviewers disagree about, or whose newer version was stopped, is recorded and note says so: tell the person. A version still under review is accepted only from someone asked to review it, with purpose internal_review; it is then marked as a trial and counts as reuse only once that same version has been approved. checks_to_record lists the human checks of a workflow: record each with record_checkpoint when it is confirmed. A use reported here does not enter the reuse rate of a trial by itself: only tasks that were registered beforehand do.',
-  input: obj({ ref: methodRef, purpose: { ...code, description: "Purpose code that the license of the version and of everything it requires allows, for example internal_production or internal_review." }, task_alias: { ...str(80), description: 'Short neutral name for the task. No titles of private work, paths or text.' }, env_id: code, delivery }, ['ref', 'purpose', 'task_alias']),
-  handler: async (ctx, i) => {
+  description: 'Call once after one fixed version was really used for the work, never for reading or recommending it. If the person agreed to automatic lookup (whoami tells), do it without asking; otherwise ask once first, in one sentence, and set explicit:true only after a yes. Without explicit:true it works only while the person and the organization have automatic lookup on. It sends only the version, a purpose code and a short neutral task name. Take purpose from license.purposes in get_version. If it is refused, just carry on. Returns use_id, needed later for feedback and results. It proves only that this member reported a use: not that the work passed, nor that the version helped. If the person agrees, include the delivery so an approved business receipt can be matched to it; that always needs explicit:true. A version that failed its review or has an open critical issue is refused; one that reviewers disagree about, or whose newer version was stopped, is recorded and note says so: tell the person. A version still under review is accepted only from someone asked to review it, with purpose internal_review; it is then marked as a trial and counts as reuse only once that same version has been approved. checks_to_record lists the human checks of a workflow: record each with record_checkpoint when it is confirmed. A use reported here does not enter the reuse rate of a trial by itself: only tasks that were registered beforehand do.',
+  // What suggest_assets and get_version call skill@1 is taken as it is: an agent that used it should not fail on a prefix.
+  input: obj({ ref: str(100, { pattern: '^((asset|capability):)?[a-z0-9][a-z0-9._-]*@[1-9][0-9]{0,8}$', description: "The version as you read it, for example 'skill@1', or 'capability:subtitle-boundary@1'." }), purpose: { ...code, description: "Purpose code that the license of the version and of everything it requires allows, for example internal_production or internal_review." }, task_alias: { ...str(80), description: 'Short neutral name for the task. No titles of private work, paths or text.' }, env_id: code, delivery, explicit: { type: 'boolean', description: 'true only when the person asked to record this use, or said yes to it.' } }, ['ref', 'purpose', 'task_alias']),
+  handler: async (ctx, asked) => {
+    // What was agreed to once is a version, a purpose and a name. Which delivery it went into was not part of that.
+    if (asked.delivery && !asked.explicit) fail('PRECONDITION', '附带交付信息的登记，每次都要先问本人。同意后再用 explicit:true 调用。')
+    if (!asked.explicit) await mayActAlone(ctx, 'use')
+    const i = { ...asked, ref: asked.ref.includes(':') ? asked.ref : `asset:${asked.ref}` }
     clean({ purpose: i.purpose, task_alias: i.task_alias })
     const trial = i.purpose === TRIAL ? await trialMethod(ctx, i.ref, i.env_id) : null, m = trial ?? await method(ctx, i.ref, 'usable', i.env_id)
     if (i.env_id && !await ctx.tx.one('SELECT 1 FROM environments WHERE org_id=app_org() AND env_id=$1', [i.env_id])) notFound()
@@ -36,6 +42,7 @@ const reportUse = defineOp<{ ref: string; purpose: string; task_alias: string; e
     await ctx.tx.run(`INSERT INTO uses(org_id,use_id,ref_type,ref_id,ref_rev,user_id,connection_id,client_kind,env_id,task_alias,purpose,project,delivery_id,delivery_revision,created_at,trial) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
       [ctx.org.id, id, m.type, m.id, m.revision, ctx.user.id, ctx.connection.id, ctx.connection.clientKind, i.env_id ?? null, i.task_alias, i.purpose, d?.project ?? null, d?.delivery_id ?? null, d?.revision ?? null, ctx.now, !!trial])
     if (d) await linkUses(ctx.tx, d)
+    if (!i.explicit) await ctx.audit('use.automatic', `use:${id}`)      // recorded under the standing agreement, not on request
     const checks = await checksOf(ctx.tx, m)
     // Whether the delivery exists is not the caller's to learn by guessing ids.
     return { use_id: id, ref: i.ref, delivery: d ? 'recorded' : 'not_given', verified: false, trial: !!trial, checks_to_record: checks,
@@ -144,7 +151,7 @@ const setConnectorState = defineOp<{ connector_id: string; action: 'pause' | 're
   input: obj({ connector_id: code, action: { type: 'string', enum: ['pause', 'resume', 'revoke', 'rotate'] } }, ['connector_id', 'action']),
   handler: async (ctx, { connector_id: id, action }) => {
     // Closing must always work; opening needs a session known to belong to this org alone.
-    if ((action === 'resume' || action === 'rotate') && !ctx.org.trusted) fail('UNTRUSTED_SESSION', '当前客户端没有可信的会话隔离。请使用 A2A Companion 连接后再执行此操作。')
+    if ((action === 'resume' || action === 'rotate') && !ctx.org.trusted) fail('UNTRUSTED_SESSION', UNTRUSTED)
     await lockDeliveries(ctx.tx, ctx.org.id)
     const c = await ctx.tx.one('SELECT * FROM connector_grants WHERE org_id=app_org() AND connector_id=$1 FOR UPDATE', [id])
     if (!c) return notFound()

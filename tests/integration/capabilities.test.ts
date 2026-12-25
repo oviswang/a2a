@@ -70,7 +70,7 @@ test('[A04] zhou reuses the approved subtitle rule: touching is fine, one millis
   assert.deepEqual(examples.map((e: any) => [e.a, e.b]), [[[0, 1000], [1000, 2400]], [[0, 1000], [999, 2400]]], 'touching, and crossing by one millisecond')
   assert.deepEqual(examples.map((e: any) => check([...e.a, ...e.b])), [false, true]); assert.deepEqual(examples.map((e: any) => e.overlap), [false, true])
   // The reuse is on record as his own statement, with the version he worked from.
-  await zhou.call('report_use', { ref: `capability:${got.ref}`, purpose: 'internal_production', task_alias: 'episode-8' })
+  await zhou.call('report_use', { explicit: true, ref: `capability:${got.ref}`, purpose: 'internal_production', task_alias: 'episode-8' })
   assert.deepEqual(await w.sql('SELECT user_id, client_kind, ref_id, ref_rev FROM uses'), [{ user_id: 'user_zhou', client_kind: 'codex', ref_id: CAP, ref_rev: 2 }])
 })
 
@@ -94,7 +94,7 @@ test('[T01] both stored versions, read from the service and followed as written,
 
 test('[A05] a new version changes the default only after an independent pass and the maintainer\'s own confirmation', async () => {
   const { w, mei, kim, zhou } = await studio()
-  const { use_id } = await zhou.call('report_use', { ref: `capability:${CAP}@1`, purpose: 'internal_production', task_alias: 'episode-7' })
+  const { use_id } = await zhou.call('report_use', { explicit: true, ref: `capability:${CAP}@1`, purpose: 'internal_production', task_alias: 'episode-7' })
   await zhou.call('give_feedback', { use_id, note: '首尾相接被误报。', counterexample: { input: [0, 1000, 1000, 1800], expected: false, observed: true } })
   // The colleague's counterexample becomes a proposal, the proposal a version, and that version part of a new capability version.
   const old = (await zhou.call('get_version', { ref: 'skill@1' })).payload
@@ -146,7 +146,7 @@ test('[K03] a same-named capability cannot reference another organization\'s ver
 
 test('[K07] a recorded use keeps its version after the default moves', async () => {
   const { w, mei, kim, zhou } = await studio()
-  await zhou.call('report_use', { ref: `capability:${CAP}@1`, purpose: 'internal_production', task_alias: 'episode-7' })
+  await zhou.call('report_use', { explicit: true, ref: `capability:${CAP}@1`, purpose: 'internal_production', task_alias: 'episode-7' })
   const before = await w.sql('SELECT * FROM uses')
   await review(kim); await decide(mei)
   assert.equal((await look(zhou)).ref, `${CAP}@2`)
@@ -595,7 +595,7 @@ test('an author\'s own hard failure is kept as advice: it stops nobody, whatever
   assert.deepEqual([said.independent, said.counts_as, said.hard_failure], [false, '辅助意见', true])
   await review(lin, { target: 'asset:knowledge@1', baseline_rev: undefined, verdict: 'fail', hard_failure: true, reviewer_kind: 'program', reasons: '脚本检查未通过。' })
   assert.equal((await look(zhou)).recommendation.recommended, true)
-  assert((await zhou.call('report_use', { ref: `capability:${CAP}@2`, purpose: 'internal_production', task_alias: 'after-veto' })).use_id)
+  assert((await zhou.call('report_use', { explicit: true, ref: `capability:${CAP}@2`, purpose: 'internal_production', task_alias: 'after-veto' })).use_id)
   assert.deepEqual((await w.sql('SELECT qualified FROM reviews ORDER BY created_at')).map((r) => r.qualified), [true, false, false])
   const again = await mei.call('set_default', change({ expected_generation: 1 }))
   assert.match(JSON.stringify(again.preview['注意']), /作者本人报告过否决项/)

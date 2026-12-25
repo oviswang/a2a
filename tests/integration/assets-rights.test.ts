@@ -96,7 +96,7 @@ test('[D09] a method whose required resource has expired is not usable by its fi
   const need = await made('resource', { payload: { ...c.payload, expires_at: until }, details: { ...c.details, valid_until: until } }); await approve(mei, mei, need)
   const ref = await made('skill', { title: '配旁白的方法' })
   await mei.call('link_assets', { src: `asset:${ref}`, dst: `asset:${need}`, relation: 'uses_resource', requirement: 'required', basis: '没有这份素材就不能配音' }); await approve(mei, mei, ref)
-  const adopt = () => zhou.call('report_use', { ref: `asset:${ref}`, purpose: 'internal_production', task_alias: '第七集旁白' })
+  const adopt = () => zhou.call('report_use', { explicit: true, ref: `asset:${ref}`, purpose: 'internal_production', task_alias: '第七集旁白' })
   assert.equal((await zhou.call('get_version', { ref })).usable, true); await adopt()
   w.clock = new Date('2026-12-24T10:00:30Z')
   const later = await zhou.call('get_version', { ref })

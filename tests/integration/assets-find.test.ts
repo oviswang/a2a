@@ -103,16 +103,17 @@ test('[C14] four usable versions over budget: at most three whole cards, fewer w
   const log = async (action: string) => (await w.sql(`SELECT count(*)::int AS n FROM audit_log WHERE action=$1 AND object_ref='dub-0@1'`, [action]))[0].n
   const uses = async () => (await w.sql(`SELECT count(*)::int AS n FROM uses`))[0].n
   assert.deepEqual([await log('asset.suggested') > 0, await log('asset.read'), await uses()], [true, 1, 0])
-  await zhou.call('report_use', { ref: 'asset:dub-0@1', purpose: 'internal_production', task_alias: 'episode' })
+  await zhou.call('report_use', { explicit: true, ref: 'asset:dub-0@1', purpose: 'internal_production', task_alias: 'episode' })
   assert.deepEqual([await log('asset.read'), await uses()], [1, 1])
 })
 
-test('suggestions need the org switch or an explicit request, and follow defaults, environment and conditions', async () => {
-  const w = await world(), zhou = await w.session('zhou', 'codex', 'studio')
+test('suggestions need the person\'s agreement and the org switch, or an explicit request, and follow defaults, environment and conditions', async () => {
+  const w = await world(), plain = await w.session('zhou', 'codex', 'studio'), zhou = await w.session('zhou', 'codex', 'studio', await w.connect('zhou', 'codex', { autoLookup: true }))
   const ask = async (more = {}) => (await zhou.call('suggest_assets', { task_kind: 'subtitle_check', explicit: true, ...more })).cards.map((c: any) => c.ref)
   await rejects(zhou.call('suggest_assets', { task_kind: 'subtitle_check' }), 'PRECONDITION')
   await w.sql(`UPDATE orgs SET auto_suggest=true WHERE id='studio'`)
   assert((await zhou.call('suggest_assets', { task_kind: 'subtitle_check' })).cards.length > 0)
+  await rejects(plain.call('suggest_assets', { task_kind: 'subtitle_check' }), 'PRECONDITION')
   assert.deepEqual([await ask({ market: 'other' }), await ask({ language: 'en' }), await ask({ task_kind: 'unknown' }), await ask({ purpose: 'resale' })], [[], [], [], []])
   await rejects(ask({ env_id: 'missing' }), 'NOT_FOUND')
 
@@ -157,7 +158,7 @@ test('[C15] an ordinary new version only shows a difference while the task keeps
   assert(!during.cards.some((c: any) => c.ref.startsWith(`${method}@`)), 'the update is a notice, not a replacement')
   const v = await zhou.call('get_version', { ref: v1 })
   assert.deepEqual([v.payload.steps, v.newer_version.ref, v.usable], [complete.skill.payload.steps, v2, true])
-  assert.ok((await zhou.call('report_use', { ref: `asset:${v1}`, purpose: 'internal_production', task_alias: 't' })).use_id, 'the task goes on with the version it began with')
+  assert.ok((await zhou.call('report_use', { explicit: true, ref: `asset:${v1}`, purpose: 'internal_production', task_alias: 't' })).use_id, 'the task goes on with the version it began with')
 
   await mei.call('manage_license', { action: 'revoke', license_id: 'project-x' })
   const after = await poll()
@@ -165,7 +166,7 @@ test('[C15] an ordinary new version only shows a difference while the task keeps
   assert.match(after.in_progress.notice, /重新选择/)
   assert.match((await rejects(zhou.call('get_version', { ref: v1 }), 'NOT_FOUND')).message, /重新.*选择/)
   await rejects(zhou.call('request_download', { ref: v1 }), 'NOT_FOUND')
-  await rejects(zhou.call('report_use', { ref: `asset:${v1}`, purpose: 'internal_production', task_alias: 't' }), 'NOT_FOUND')
+  await rejects(zhou.call('report_use', { explicit: true, ref: `asset:${v1}`, purpose: 'internal_production', task_alias: 't' }), 'NOT_FOUND')
   assert((await poll()).cards.some((c: any) => c.ref === v2), 'the new version can now be chosen')
 })
 

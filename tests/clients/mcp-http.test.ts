@@ -111,7 +111,7 @@ test('tools: every operation except HTTP-only ones, the same for everyone, with 
     const op = allOps.find((o) => o.name === t.name)!
     assert.equal(t.annotations?.readOnlyHint, !op.write, t.name); assert.equal(t.annotations?.destructiveHint, !!op.confirm, t.name)
     const own = Object.keys((op.input['properties'] ?? {}) as object), extra = Object.keys(t.inputSchema.properties ?? {}).filter((k) => !own.includes(k)).sort()
-    assert.deepEqual(extra, [...(op.write ? ['idempotency_key'] : []), ...(op.confirm ? ['intent_id'] : [])], t.name)
+    assert.deepEqual(extra, [...(op.write && !op.repeatable ? ['idempotency_key'] : []), ...(op.confirm ? ['intent_id'] : [])], t.name)
   }
   await assert.rejects(lin.client.callTool({ name: 'redeem_context', arguments: {} }), /unknown tool/)
   const bad = await lin.call('revoke_connection', { connection_id: 'conn_missing' })
@@ -253,7 +253,7 @@ test('[S04] a client without reliable session isolation gets one organization, n
   // Asking for sessions does not help: a client that calls back to another machine is offered single organizations only, and answering "session" anyway is refused.
   const hosted = await s.register('Hosted Agent', 'https://agent.test/callback'), b = s.browser('mei')
   const page = await b.signedIn(await b.open(`${s.origin}/oauth/authorize?${new URLSearchParams({ client_id: hosted, redirect_uri: 'https://agent.test/callback', response_type: 'code', scope: 'a2a a2a:session', state: 'x', resource: `${s.origin}/mcp`, code_challenge_method: 'S256', code_challenge: Buffer.from(sha256(newSecret()), 'hex').toString('base64url') })}`), 'mei')
-  assert.deepEqual([...page.text.matchAll(/name="choice" value="([^"]+)"/g)].map((m) => m[1]), ['org:studio', 'none'])
+  assert.deepEqual([...page.text.matchAll(/name="choice" value="([^"]+)"/g)].map((m) => m[1]), ['org:studio', 'new', 'none'])
   const forced = await b.submit(page, { choice: 'session', decision: 'approve' })
   assert.deepEqual([forced.status, new URL(forced.url).origin], [422, s.origin])
   assert.deepEqual(await w.sql('SELECT mode FROM connections WHERE client_id=$1', [hosted]), [])

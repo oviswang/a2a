@@ -15,7 +15,7 @@ import { devJwks, type ServiceConfig } from './config.ts'
 
 export interface Page { status: number; url: string; text: string; headers: Headers }
 export interface Tokens { accessToken: string; refreshToken: string; clientId: string }
-export interface AuthorizeInput { user: string; clientName: string; scope?: string; /** Omit for session mode, or for "no organization" when the scope has no a2a:session. */ singleOrg?: string }
+export interface AuthorizeInput { user: string; clientName: string; scope?: string; /** Omit for session mode, or for "no organization" when the scope has no a2a:session. */ singleOrg?: string; /** Agrees to automatic lookup. */ autoLookup?: boolean }
 
 let jwks: ServiceConfig['jwks'] | undefined
 
@@ -68,7 +68,7 @@ export async function startTestService(world: { env: Env }, options: Partial<Ser
     limits: { connection: 100_000, org: 100_000, ip: 100_000 }, ...overrides,
   }
   // Prototype-linked, so a test that later replaces w.env.log or advances the clock is still seen here.
-  const env: Env = Object.assign(Object.create(world.env), { appOrigin: origin })
+  const env: Env = Object.assign(Object.create(world.env), { appOrigin: origin, mcpResource: config.mcpResource })
   handler = ops ? createApp(env, config, ops) : createApp(env, config)
 
   const browsers = new Map<string, Browser>()
@@ -85,18 +85,18 @@ export async function startTestService(world: { env: Env }, options: Partial<Ser
     return (await res.json() as { client_id: string }).client_id
   }
   /** Runs the browser part for an authorization URL and returns where the client would be called back. */
-  const consent = async (url: string, user: string, choice: string, decision = 'approve'): Promise<URL> => {
+  const consent = async (url: string, user: string, choice: string, decision = 'approve', more: Record<string, string> = {}): Promise<URL> => {
     const b = browser(user), page = await b.signedIn(await b.open(url), user)
     assert.equal(page.status, 200, page.text)
-    const done = await b.submit(page, { choice, decision })
+    const done = await b.submit(page, { choice, decision, ...more })
     assert.notEqual(new URL(done.url).origin, origin, `consent did not return to the client: ${done.status} ${done.text}`)
     return new URL(done.url)
   }
   /** Registration, PKCE, sign-in, consent and code exchange, all over HTTP. */
-  const authorize = async ({ user, clientName, scope = 'a2a', singleOrg }: AuthorizeInput): Promise<Tokens> => {
+  const authorize = async ({ user, clientName, scope = 'a2a', singleOrg, autoLookup }: AuthorizeInput): Promise<Tokens> => {
     const redirectUri = 'http://127.0.0.1:33418/callback', clientId = await register(clientName, redirectUri), verifier = randomBytes(32).toString('base64url'), state = randomBytes(8).toString('hex')
     const url = `${origin}/oauth/authorize?${new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri, response_type: 'code', scope, state, resource: config.mcpResource, code_challenge_method: 'S256', code_challenge: createHash('sha256').update(verifier).digest('base64url') })}`
-    const back = await consent(url, user, singleOrg ? `org:${singleOrg}` : scope.split(' ').includes('a2a:session') ? 'session' : 'none')
+    const back = await consent(url, user, singleOrg ? `org:${singleOrg}` : scope.split(' ').includes('a2a:session') ? 'session' : 'none', 'approve', autoLookup ? { auto_lookup: 'yes' } : {})
     assert.equal(back.searchParams.get('state'), state)
     const t = await token({ grant_type: 'authorization_code', client_id: clientId, code: back.searchParams.get('code') ?? '', redirect_uri: redirectUri, code_verifier: verifier, resource: config.mcpResource })
     assert.equal(t.status, 200, JSON.stringify(t.body))

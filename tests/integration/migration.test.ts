@@ -172,7 +172,7 @@ test('a database in use at 022 goes up to the newest version: every kind recorde
   try {
     const mei = await w.session('mei', 'claude_code', 'studio'), zhou = await w.session('zhou', 'codex', 'studio')
     for (const [kind, { payload, details }] of kinds) { const v = await zhou.call('get_version', { ref: `old-${kind}@1` }); assert.deepEqual([v.payload, v.details, v.usable, v.author], [payload, details, true, 'lin'], kind) }
-    assert.equal((await zhou.call('report_use', { ref: 'asset:old-decision@1', purpose: 'internal_production', task_alias: 'e2' })).ref, 'asset:old-decision@1')
+    assert.equal((await zhou.call('report_use', { explicit: true, ref: 'asset:old-decision@1', purpose: 'internal_production', task_alias: 'e2' })).ref, 'asset:old-decision@1')
     const issue = (await mei.call('list_issues', { status: 'closed' })).issues.find((i: any) => i.issue_id === 'i-old'); assert.deepEqual([issue.occurrences, issue.attempts.length, issue.follow_up_result], [2, 2, null])
     assert.deepEqual((await mei.call('list_due_reviews')).follow_ups.map((f: any) => f.issue_id), ['i-old'])
     // Still waiting from before: it can be read and returned, but a new acceptance needs the new fields.
@@ -184,6 +184,43 @@ test('a database in use at 022 goes up to the newest version: every kind recorde
   } finally { await w.close() }
   const used = await readState(url)
   await migrate(url, 'down', later); assert.deepEqual(await readState(url), used); await migrate(url, 'up')
+})
+
+test('030 leaves automatic lookup off for every connection and organization that is there, and comes off again without touching them', async () => {
+  const url = await backup(), later = (await query(url, 'SELECT name FROM schema_migrations')).filter((r) => r.name >= '030').length
+  await migrate(url, 'down', later)
+  await query(url, `INSERT INTO connections(id,user_id,client_id,grant_id,client_kind,mode,bound_org,bound_membership_epoch,epoch,status) VALUES ('c-hosted','user_zhou','t','g1','other','single_org','studio',1,1,'active'), ('c-local','user_zhou','t','g2','claude_code','session',NULL,NULL,3,'active'), ('c-gone','user_lin','t','g3','codex','session',NULL,NULL,2,'revoked');
+    UPDATE orgs SET auto_suggest=true WHERE id='guild'`)
+  const state = () => query(url, `SELECT (SELECT json_agg(to_jsonb(c)-'auto_lookup_at' ORDER BY id) FROM connections c) AS connections, (SELECT json_agg(o ORDER BY id) FROM orgs o) AS orgs`)
+  const before = await state(); await migrate(url, 'up'); assert.deepEqual(await state(), before)
+  assert.deepEqual(await query(url, 'SELECT DISTINCT auto_lookup_at FROM connections'), [{ auto_lookup_at: null }])
+  // The lookup by grant returns the whole row, whatever columns it has by now.
+  assert.deepEqual(await query(url, `SELECT id, epoch, auto_lookup_at FROM find_connection_by_grant('g2')`), [{ id: 'c-local', epoch: 3, auto_lookup_at: null }])
+  await query(url, `UPDATE connections SET auto_lookup_at=now() WHERE id='c-hosted'`)
+  await migrate(url, 'down', later); assert.deepEqual(await state(), before); assert.equal((await query(url, `SELECT id FROM find_connection_by_grant('g2')`))[0].id, 'c-local')
+  await migrate(url, 'up'); assert.deepEqual(await query(url, 'SELECT DISTINCT auto_lookup_at FROM connections'), [{ auto_lookup_at: null }], 'nobody agreed again')
+})
+
+test('031 records agreements from then on, keeps the ones that are there, and comes off without changing what a connection may do', async () => {
+  const url = await backup(), later = (await query(url, 'SELECT name FROM schema_migrations')).filter((r) => r.name >= '031').length
+  await migrate(url, 'down', later)
+  await query(url, `INSERT INTO connections(id,user_id,client_id,grant_id,client_kind,mode,epoch,status,auto_lookup_at) VALUES ('c-on','user_zhou','t','g1','codex','session',1,'active','2026-12-20T00:00:00Z'), ('c-off','user_zhou','t','g2','codex','session',1,'active',NULL);
+    INSERT INTO invitations(org_id,invitation_id,org_name,inviter_alias,target_email,permissions,expires_at,created_by) VALUES ('studio','i-old','工作室','mei','new@demo.invalid','{member}','2027-01-01T00:00:00Z','user_mei')`)
+  const state = () => query(url, `SELECT (SELECT json_agg(c ORDER BY id) FROM connections c) AS connections, (SELECT json_agg(to_jsonb(i)-'inviter_email' ORDER BY invitation_id) FROM invitations i) AS invitations`)
+  const before = await state(); await migrate(url, 'up'); assert.deepEqual(await state(), before)
+  assert.deepEqual(await query(url, 'SELECT user_id, connection_id, agreed, at FROM lookup_agreements'), [{ user_id: 'user_zhou', connection_id: 'c-on', agreed: true, at: new Date('2026-12-20T00:00:00Z') }])
+  assert.deepEqual(await query(url, 'SELECT inviter_email FROM invitations'), [{ inviter_email: null }])
+  await migrate(url, 'down', later); assert.deepEqual(await state(), before); await migrate(url, 'up'); assert.deepEqual(await state(), before)
+})
+test('the handbook\'s command before going back to code that ignores the agreement works for the owner that migrations run as', async () => {
+  const tag = newId('x').slice(2, 14).toLowerCase(), owner = `t_owner_${tag}`, name = `t_${tag}`, u = new URL(adminUrl); u.pathname = '/' + name; const all = u.toString()
+  await query(adminUrl, `CREATE ROLE ${owner} LOGIN CREATEROLE PASSWORD '${tag}'`); await query(adminUrl, `GRANT a2a_app TO ${owner} WITH ADMIN OPTION`); await query(adminUrl, `CREATE DATABASE ${name} OWNER ${owner}`)
+  after(async () => { await query(adminUrl, `DROP DATABASE IF EXISTS ${name} WITH (FORCE)`); await query(adminUrl, `DROP ROLE IF EXISTS ${owner}`) })
+  u.username = owner; u.password = tag; await migrate(u.toString(), 'up'); const db = new Db(all, 1); await seedDemo(db); await db.close()
+  await query(all, 'UPDATE orgs SET auto_suggest=true'); const on = async () => (await query(all, 'SELECT count(*) FILTER (WHERE auto_suggest)::int AS n, count(*)::int AS orgs FROM orgs'))[0], { orgs } = await on(); assert.ok(orgs >= 2)
+  const command = /```sql\n(BEGIN;\nALTER TABLE orgs [^`]+)```/.exec(readFileSync(at('docs/deploy.md'), 'utf8'))![1]!
+  const c = new pg.Client({ connectionString: u.toString() }); await c.connect(); const done = await c.query(command) as unknown as pg.QueryResult[]; await c.end()
+  assert.deepEqual([done.find((r) => r.command === 'UPDATE')!.rowCount, (await on()).n], [orgs, 0]); assert.equal((await query(all, `SELECT relforcerowsecurity AS f FROM pg_class WHERE relname='orgs'`))[0].f, true)
 })
 
 test('before an upgrade from 022 the operator can list what will be stopped by the rules on purposes and start dates, and exactly that is', async () => {
@@ -201,7 +238,7 @@ test('before an upgrade from 022 the operator can list what will be stopped by t
   await migrate(url, 'up'); const db = new Db(url, 4), w = new World(url, db)
   try {
     const zhou = await w.session('zhou', 'codex', 'studio'), refused: string[] = []
-    for (const id of ['voice', 'free', 'rule', 'current', 'dub', 'plan', 'plain']) await zhou.call('report_use', { ref: `asset:${id}@1`, purpose: 'internal_production', task_alias: 'x' }).catch(() => refused.push(id))
+    for (const id of ['voice', 'free', 'rule', 'current', 'dub', 'plan', 'plain']) await zhou.call('report_use', { explicit: true, ref: `asset:${id}@1`, purpose: 'internal_production', task_alias: 'x' }).catch(() => refused.push(id))
     assert.deepEqual(refused, ['voice', 'rule', 'dub', 'plan'])
   } finally { await w.close() }
 })

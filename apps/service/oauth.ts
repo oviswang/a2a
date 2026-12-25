@@ -4,7 +4,8 @@ import type { Request, RequestHandler } from 'express'
 import express from 'express'
 import type { ClientKind, Env, Principal } from '#core/types.ts'
 import { fail } from '#core/errors.ts'
-import { newId, safeEqual, sha256 } from '#core/util.ts'
+import { safeEqual, sha256 } from '#core/util.ts'
+import { openConnection, type Choice } from '#domain/connect.ts'
 import { isLoopback, type ServiceConfig } from './config.ts'
 import { html, page } from './html.ts'
 import { inLang, langOf, otherLanguage } from './language.ts'
@@ -158,32 +159,25 @@ export function clientKind(name: string): ClientKind {
   return known.find(([re]) => re.test(name))?.[1] ?? 'other'
 }
 
-export type Choice = { mode: 'session' } | { mode: 'single_org'; org: string | null }
-
 /** Records one approved authorization as one connection. Returns undefined when this request was already answered. */
-export async function grantConnection(env: Env, provider: Provider, config: ServiceConfig, a: { uid: string; userId: string; clientId: string; requested: Set<string>; choice: Choice }): Promise<string | undefined> {
-  const { userId, clientId, choice } = a, client = await provider.Client.find(clientId)
+export async function grantConnection(env: Env, provider: Provider, config: ServiceConfig, a: { uid: string; userId: string; clientId: string; requested: Set<string>; choice: Choice; autoLookup: boolean }): Promise<string | undefined> {
+  const { userId, clientId, choice } = a, client = await provider.Client.find(clientId), session = choice.kind === 'session'
   if (!client) return fail('NOT_FOUND', '客户端不存在，请重新发起连接。')
-  if (choice.mode === 'session' && !mayUseSessions(client)) return fail('INVALID', '请选择这个连接使用哪个组织。')
-  const scopes = choice.mode === 'session' ? [SCOPE, SESSION_SCOPE] : [SCOPE]
-  const once = await env.db.tx({}, (tx) => tx.run(`INSERT INTO oauth_store(model,id,payload,expires_at) VALUES ('ConsentGiven',$1,'{}',now()+interval '1 hour') ON CONFLICT DO NOTHING`, [sha256(a.uid)]))
-  if (!once) return undefined
+  if (session && !mayUseSessions(client)) return fail('INVALID', '请选择这个连接使用哪个组织。')
+  const scopes = session ? [SCOPE, SESSION_SCOPE] : [SCOPE]
   // A client keeps its registration for a month after this grant can no longer be in use, so it can come back with the same id.
   await env.db.tx({}, (tx) => tx.run(`INSERT INTO oauth_store(model,id,payload,expires_at) VALUES ('ClientUse',$1,'{}',now()+make_interval(secs => $2)) ON CONFLICT (model,id) DO UPDATE SET expires_at=excluded.expires_at`, [clientId, GRANT_SECONDS + 30 * DAY]))
 
   const grant = new provider.Grant({ accountId: userId, clientId })
   grant.addOIDCScope([...scopes, ...['openid', 'offline_access'].filter((s) => a.requested.has(s))].join(' '))
   grant.addResourceScope(config.mcpResource, scopes.join(' '))
-  if (choice.mode !== 'session' && a.requested.has(SESSION_SCOPE)) { grant.rejectOIDCScope(SESSION_SCOPE); grant.rejectResourceScope(config.mcpResource, SESSION_SCOPE) }
+  if (!session && a.requested.has(SESSION_SCOPE)) { grant.rejectOIDCScope(SESSION_SCOPE); grant.rejectResourceScope(config.mcpResource, SESSION_SCOPE) }
   const grantId = await grant.save()
-  await env.db.tx({ user: userId }, async (tx) => {
-    const org = choice.mode === 'single_org' ? choice.org : null
-    const m = org ? await tx.one(`SELECT epoch FROM memberships WHERE org_id=$1 AND user_id=$2 AND status='active'`, [org, userId]) : undefined
-    if (org && !m) fail('NOT_FOUND', '没有找到可访问的组织。')
-    await tx.run(`INSERT INTO connections(id,user_id,client_id,grant_id,client_kind,mode,bound_org,bound_membership_epoch,scopes) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-      [newId('conn'), userId, clientId, grantId, clientKind(client.clientName ?? ''), choice.mode, org, m?.['epoch'] ?? null, scopes])
-  })
-  return grantId
+  let opened = false
+  try { opened = await openConnection(env, userId, { ...a, clientKind: clientKind(client.clientName ?? ''), grantId, scopes }) }
+  // Without a connection a grant is worth nothing, see activeConnection(). Failing to remove it must not hide why there is none.
+  finally { if (!opened) await grant.destroy().catch(() => {}) }
+  return opened ? grantId : undefined
 }
 
 async function activeConnection(env: Env, grantId: string, userId: string) {
