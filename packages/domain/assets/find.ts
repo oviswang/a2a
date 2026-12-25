@@ -16,7 +16,8 @@ import { onlyByStandard, STANDARD, STANDARD_NAME } from '../capabilities/standar
 import { gatesOf, workflowUse } from '../business/checkpoints.ts'
 import { skillMd } from './skill-md.ts'
 import { FOLD, FOUND, PIECES, asked, nearest, scores, type Hit } from './rank.ts'
-import { LATER, REF, array, bodyFor, bodyOf, catalogueOnly, holdsBack, contractOf, fixedRef, input, openConflicts, readCursor, readable, refOf, text, writeCursor, type Obj, type Version } from './common.ts'
+import { LATER, REF, array, bodyFor, bodyOf, catalogueOnly, holdsBack, contractOf, fixedRef, input, nothingUsable, openConflicts, readCursor, readable, refOf, text, writeCursor, type Obj, type Version } from './common.ts'
+import { EXAMPLE } from './example.ts'
 
 /** Whole words where a language writes spaces, overlapping pieces elsewhere. */
 export function termsOf(query: string): string[] {
@@ -387,7 +388,10 @@ const suggest = defineOp<Suggest, unknown>({
     while (close.known_task_kinds.length && estimateTokens(JSON.stringify(close)) > left) close.known_task_kinds.pop()
     if (close.known_task_kinds.length) left -= estimateTokens(JSON.stringify(close))
     const empty = !cards.length && !omitted.length && !wide
-    return { org: ctx.org.name, cards, budget_tokens: i.budget_tokens ?? BUDGET, reduced_by_budget: reduced, ...(omitted.length ? { omitted } : {}), ...(close.known_task_kinds.length ? close : {}), ...(wide ? { too_wide: wide } : empty ? await nothing() : {}), ...(empty && i.explicit && current?.blocked !== false ? { notice: NOTHING } : {}), ...(current ? { in_progress: current } : {}),
+    // Whoever asked and has nothing at all to use yet may see what a method is. Never unasked, and not while something else is to be said.
+    const example = empty && i.explicit && !current && await nothingUsable(ctx) && estimateTokens(JSON.stringify(EXAMPLE)) <= left ? EXAMPLE : undefined
+    if (example) left -= estimateTokens(JSON.stringify(example))
+    return { org: ctx.org.name, cards, budget_tokens: i.budget_tokens ?? BUDGET, reduced_by_budget: reduced, ...(omitted.length ? { omitted } : {}), ...(close.known_task_kinds.length ? close : {}), ...(wide ? { too_wide: wide } : empty ? await nothing() : {}), ...(empty && i.explicit && current?.blocked !== false ? { notice: NOTHING } : {}), ...(example ? { example } : {}), ...(current ? { in_progress: current } : {}),
       ...await newsInPassing(ctx, (news) => estimateTokens(JSON.stringify(news)) <= left, !i.explicit && !cards.length) }      // counted like the cards, and never in place of one
   },
 })

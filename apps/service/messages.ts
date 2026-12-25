@@ -119,6 +119,12 @@ export const MESSAGES: Record<string, string> = {
   '先看 task_kinds_in_use：如果其中一个就是同一类工作，请改用它重新预览，再把地址交给本人。': 'Look at task_kinds_in_use first: if one of them means this same kind of work, preview again with it before you give the person the address.',
   '请先把任务类型改成短代码，否则同事的智能体找不到。': "Make the task kind a short code first, or colleagues' agents will not find this.",
   // W4
+  '虚构示例，不是这个组织的方法': 'Made-up example, not a method of this organization',
+  '把会议记录整理成待办': 'Turn meeting notes into tasks',
+  '逐条找出有人答应要做的事；写明谁、做什么、什么时候；没有写明的列为“待确认”，不要猜。': 'Find every promise somebody made; write who, what and by when; list what is missing as "to confirm", do not guess.',
+  '把讨论过的想法也当成待办。': 'Ideas that were only discussed become tasks.',
+  '写着“以后再说”的事项不列待办，也不算遗漏。': 'Things marked "later" are no tasks and are not missing.',
+  '这是虚构的，用来说明方法怎么用。只在本人想试试时提出。不要用在真实工作上，也不要登记为已采用。': 'Made up, to show how this works. Offer it only if the person wants to try. Never apply it to real work and never report it as used.',
   // W5
   // W6
   // W7
