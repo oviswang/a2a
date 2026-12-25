@@ -147,7 +147,7 @@
     "join-2": "Sign in with the invited account",
     "join-2-more": "When the sign-in page opens, choose the Google account that was invited.",
     "join-3": "Accept the invitation",
-    "join-3-more": "The authorization page lists your invitation. Check the organization, who invited you and their address. Choose “Accept the invitation”, then press “Allow connection”. Then work as usual.",
+    "join-3-more": "The authorization page lists your invitation. Check the organization, who invited you and their address. Choose “Accept the invitation”, then press “Allow connection”. Then work as usual. Already joined through the invitation link? Then check that your organization is chosen and press “Allow connection”.",
     "join-help": "If something is not right",
     "join-switch": "If you are not offered a choice of account, switch to that Google account in your browser first.",
     "join-again": "Connected to A2A.FUN before? Disconnect it and connect again, so that the authorization page appears.",
