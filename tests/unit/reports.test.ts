@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { audit, BACKEND, DEMOS, MODULES } from '../../scripts/audit.ts'
 import { merged, shardOf, type Part } from '../../scripts/acceptance-cases.ts'
@@ -26,7 +26,7 @@ function csv(source: string): Record<string, string>[] {
   return rows.map((r) => Object.fromEntries(r.map((v, i) => [head[i]!, v])))
 }
 const table = (name: string) => csv(text(`reports/${name}`))
-const files = (readdirSync(join(root, 'reports'), { recursive: true, encoding: 'utf8' })).filter((f) => /\.\w+$/.test(f)).map((f) => `reports/${f}`)
+const files = (readdirSync(join(root, 'reports'), { recursive: true, withFileTypes: true })).filter((f) => f.isFile() && /\.\w+$/.test(f.name)).map((f) => relative(join(root, 'reports'), join(f.parentPath, f.name))).map((f) => `reports/${f}`)
 const STAGES = ['S0', 'S1', 'S2', 'S3', 'S4'], blocked = Object.keys(JSON.parse(text('config/blocked.json'))), stageOf = new Map(csv(text('reference/acceptance/plan.csv')).map((r) => [r['id']!, r['stage']!]))
 
 test('[N01] auditing a directory that only holds documents leaves the production backend 待核实 and lists the demo checks apart', () => {
