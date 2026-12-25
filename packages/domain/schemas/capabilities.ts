@@ -44,7 +44,7 @@ export const capabilitySchemas: Record<string, OpDoc> = {
     example: { input: { src: 'asset:skill@2', dst: 'asset:judgment@1', relation: 'governed_by', requirement: 'evidence', basis: '按这份标准核对。' }, data: { link_id: 'link_demo', src: 'asset:skill@2', dst: 'asset:judgment@1', relation: 'governed_by', requirement: 'evidence' } },
   },
   list_affected: {
-    output: obj({ recorded: arr(obj({ ref: nodeRef, cause_ref: str, cause: describe(str, 'Such as license_expired, conflict or superseded.'), noted_at: time })), index_pending: describe(bool, 'true: `recorded` is still catching up.') }, {
+    output: obj({ recorded: arr(obj({ ref: nodeRef, cause_ref: str, cause: describe(str, 'Such as license_expired, conflict, superseded or ledger_corrected: a batch quoted by an outcome was corrected.'), noted_at: time })), index_pending: describe(bool, 'true: `recorded` is still catching up.') }, {
       blocking: describe(arr(obj({ ref: nodeRef })), 'Like review and recommendations, only when ref was given: what cannot be used without it.'), review: arr(obj({ ref: nodeRef, relation })),
       recommendations: arr(obj({ capability: ref, task_scope: str, env_id: str, status: oneOf('active', 'suspended') })) }),
     example: { input: { ref: 'asset:judgment@1' }, data: { blocking: [{ ref: 'capability:subtitle-check@2' }], review: [{ ref: 'asset:decision@1', relation: 'derived_from' }], recommendations: [{ capability: 'subtitle-check@2', task_scope: 'subtitle_check', env_id: 'env_demo', status: 'active' }],

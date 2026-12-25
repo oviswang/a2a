@@ -6,6 +6,7 @@ import { accessParams } from '#domain/access.ts'
 import { recordLearning } from '#domain/evaluation/learning.ts'
 import { applyReceipt, CORE_FIELDS, FIELDS, linkUses, lockDeliveries, mappedProjects, purgeReceipts, storeEvent, sweepReceipts, usableConnector } from '../business/events.ts'
 import { MAX_CHARS, previewImport } from '../business/imports.ts'
+import { checksOf, recordCheckpoint, type NewCheckpoint } from '../business/checkpoints.ts'
 import { outcomeSummary, recordOutcome, type OutcomeInput, type SummaryInput } from '../business/batches.ts'
 import { isClosed, lastClosedMonth, publish, schedulePublication, tally } from '../business/reuse.ts'
 import { clean, keeperSees, method, methodString, seenInFull, trialMethod } from '../business/refs.ts'
@@ -19,7 +20,7 @@ interface Delivery { project: string; delivery_id: string; revision: number }
 const TRIAL = 'internal_review'
 const reportUse = defineOp<{ ref: string; purpose: string; task_alias: string; env_id?: string; delivery?: Delivery }, unknown>({
   name: 'report_use', title: '登记采用', scope: 'org', write: true,
-  description: 'Call after the person decided to use one fixed version for a task. Returns use_id, needed later for feedback and results. Reading or recommending a version never creates a use. It proves only that this member reported a use: not that the work passed, nor that the version helped. If the person agrees, include the delivery so an approved business receipt can be matched to it. A version still under review is accepted only from someone asked to review it, with purpose internal_review; it is then marked as a trial and never counts as reuse.',
+  description: 'Call after the person decided to use one fixed version for a task. Returns use_id, needed later for feedback and results. Reading or recommending a version never creates a use. It proves only that this member reported a use: not that the work passed, nor that the version helped. If the person agrees, include the delivery so an approved business receipt can be matched to it. A version still under review is accepted only from someone asked to review it, with purpose internal_review; it is then marked as a trial and counts as reuse only once that same version has been approved. checks_to_record lists the human checks of a workflow: record each with record_checkpoint when it is confirmed. A use reported here does not enter the reuse rate of a trial by itself: only tasks that were registered beforehand do.',
   input: obj({ ref: methodRef, purpose: { ...code, description: "Purpose code the version's license allows, for example internal_production or internal_review." }, task_alias: { ...str(80), description: 'Short neutral name for the task. No titles of private work, paths or text.' }, env_id: code, delivery }, ['ref', 'purpose', 'task_alias']),
   handler: async (ctx, i) => {
     clean({ purpose: i.purpose, task_alias: i.task_alias })
@@ -34,9 +35,19 @@ const reportUse = defineOp<{ ref: string; purpose: string; task_alias: string; e
     await ctx.tx.run(`INSERT INTO uses(org_id,use_id,ref_type,ref_id,ref_rev,user_id,connection_id,client_kind,env_id,task_alias,purpose,project,delivery_id,delivery_revision,created_at,trial) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
       [ctx.org.id, id, m.type, m.id, m.revision, ctx.user.id, ctx.connection.id, ctx.connection.clientKind, i.env_id ?? null, i.task_alias, i.purpose, d?.project ?? null, d?.delivery_id ?? null, d?.revision ?? null, ctx.now, !!trial])
     if (d) await linkUses(ctx.tx, d)
+    const checks = await checksOf(ctx.tx, m)
     // Whether the delivery exists is not the caller's to learn by guessing ids.
-    return { use_id: id, ref: i.ref, delivery: d ? 'recorded' : 'not_given', verified: false, trial: !!trial, note: trial ? '已登记为试用。这个版本还没有批准，不计入复用。' : '已登记采用。是否合格以业务验收和独立评审为准。' }
+    return { use_id: id, ref: i.ref, delivery: d ? 'recorded' : 'not_given', verified: false, trial: !!trial, checks_to_record: checks,
+      note: [trial ? '已登记为试用。这个版本批准之前，不计入复用。' : '已登记采用。是否合格以业务验收和独立评审为准。', '日常登记不会自动进入试点复用率，只有事先登记的任务才计入。', ...(checks.length ? [`有 ${checks.length} 项人工检查还没有记录，确认后请逐项登记。`] : [])].join('') }
   },
+})
+
+const recordCheckpointOp = defineOp<NewCheckpoint, unknown>({
+  name: 'record_checkpoint', title: '登记人工检查', scope: 'org', write: true,
+  description: "Call when the signed-in person has just confirmed one step of a workflow they are using, and only then: never because the work looks done. Keeps who confirmed which step, when and on what basis, for whoever continues the work; the name comes from the sign-in and cannot be given. Cannot be changed or removed. A step can be confirmed again after new work: say in basis what was checked this time, because the same words from the same person count as a resend. It is that person's own statement. The service does not verify that the check was done. Records leave in the organization's export together with the workflow, under the member's name here.",
+  input: obj({ use_id: { ...code, description: 'From report_use, for this workflow or for a capability that needs it. A colleague who continues the work uses the same one.' }, ref: str(100, { pattern: '^[a-z0-9][a-z0-9._-]*@[1-9][0-9]{0,8}$', description: 'The workflow version, such as workflow@2.' }),
+    step_id: { ...str(200), description: 'Id of the step. For an older workflow without separate checks: human_gate.' }, basis: { ...str(500), description: 'What the person looked at and found, in one or two sentences. No transcripts, paths or secrets.' } }, ['use_id', 'ref', 'step_id', 'basis']),
+  handler: recordCheckpoint,
 })
 
 const giveFeedback = defineOp<{ use_id: string; note: string; issue_type?: string; counterexample?: Record<string, Json>; export_allowed?: boolean }, unknown>({
@@ -97,6 +108,7 @@ function checkGrant(ctx: Ctx, i: NewConnector) {
   clean(i)
   const missing = CORE_FIELDS.filter((f) => !i.fields.includes(f))
   if (missing.length) fail('INVALID', '缺少必需字段。', { missing })
+  if (i.fields.includes('cost_minor') !== i.fields.includes('currency')) fail('INVALID', '成本和币种必须同时批准。')
   if (new Set(Object.values(i.projects)).size !== Object.keys(i.projects).length) fail('INVALID', '两个外部项目不能对应同一个内部项目。')
   const until = new Date(i.valid_until), days = (until.getTime() - ctx.now.getTime()) / 86_400_000
   if (days <= 0 || days > 366) fail('INVALID', '有效期须在今后一年之内。')
@@ -107,7 +119,7 @@ const createConnector = defineOp<NewConnector, unknown>({
   input: obj({
     source: { ...code, description: 'Short name of the business system, for example loomore.' },
     projects: { type: 'object', minProperties: 1, maxProperties: 50, propertyNames: { pattern: LABEL, maxLength: 120 }, additionalProperties: label, description: 'External project name → project name used in this organization.' },
-    fields: { type: 'array', uniqueItems: true, minItems: CORE_FIELDS.length, items: { type: 'string', enum: [...FIELDS] }, description: 'Every field the source may send. Anything else is refused.' },
+    fields: { type: 'array', uniqueItems: true, minItems: CORE_FIELDS.length, items: { type: 'string', enum: [...FIELDS] }, description: 'Every field the source may send. Anything else is refused. cost_minor, the cost of one piece in integer minor units, needs currency as well.' },
     purpose: str(300), retention_days: int(1, 3650), valid_until: when,
   }, ['source', 'projects', 'fields', 'purpose', 'retention_days', 'valid_until']),
   confirm: async (ctx, i) => {
@@ -250,19 +262,21 @@ const importCommit = defineOp<{ import_id: string }, unknown>({
 const amount = orNull(int(0, 1_000_000_000_000))
 const recordOutcomeOp = defineOp<OutcomeInput, unknown>({
   name: 'record_outcome', title: '登记批次结果', scope: 'org', allow: [...KEEPERS], write: true,
-  description: "Record one batch's totals from an authorized ledger. Money is integer minor units (cents) and already includes failures, rework and labour. Leave a value out if it is unknown; never send 0 for unknown. Sending the same batch again records nothing. To correct one, send every value again with a higher revision; the old figures stay readable. It records an observation and cannot store a claim about causes.",
+  description: "Record one batch's totals from an authorized ledger. Money is integer minor units (cents) and already includes failures, rework and labour. Leave a value out if it is unknown; never send 0 for unknown. Sending the same batch again records nothing. To correct one, send every value again with a higher revision; the old figures stay readable. Viewer figures such as completion rate or retention go into observations, apart from cost; internal ratings do not belong there. A correction marks earlier outcome assets that quote this batch, see list_affected. It records an observation and cannot store a claim about causes.",
   input: obj({
     source: code, batch: code, method: methodRef, currency: str(3, { pattern: '^[A-Z]{3}$' }), definition: { ...code, description: 'Metric definition and its revision, for example accepted-cut@1.' }, market: label, cohort: label,
     window: obj({ days: int(1, 3660), from: when, to: when }, ['days']),
     values: obj({ submitted: amount, accepted: amount, total_minor: amount, rework_min: amount }),
     deliveries: { type: 'array', maxItems: 1000, items: delivery, description: 'Optional: every submitted piece. The accepted count then follows business receipts, including later withdrawals.' },
+    observations: { type: 'array', maxItems: 100, items: obj({ metric: { ...code, description: 'What was counted, with its definition, e.g. completion@1 or retention_d7@1.' }, channel: label, exposure: { ...label, description: 'How viewers came to see it, e.g. recommended or searched.' }, numerator: amount, denominator: amount, source: { ...code, description: 'Where the figures come from.' } }, ['metric', 'channel', 'exposure', 'numerator', 'denominator', 'source']),
+      description: 'Optional: what viewers did, one entry per metric, channel and exposure. null means unknown, never 0.' },
     revision: REVISION, detail_export_allowed: { type: 'boolean' }, synthetic: { type: 'boolean' }, claim: { ...str(500), description: 'Not stored. Present only so that a causal claim is answered instead of silently lost.' },
   }, ['source', 'batch', 'method', 'currency', 'definition', 'market', 'cohort', 'window', 'values']),
   handler: (ctx, i) => { const { claim: _, ...kept } = i; clean(kept); return recordOutcome(ctx, i) },
 })
 const outcomeSummaryOp = defineOp<SummaryInput, unknown>({
   name: 'outcome_summary', title: '查看批次成本', scope: 'org', allow: [...KEEPERS], write: false,
-  description: 'Cost per accepted piece, by method, within groups that share currency, window, definition, market and cohort. Different groups are never merged. A piece listed in several batches counts once, while its costs add up. With no accepted piece the cost is null and total spending is still shown. Pass as_of to reproduce an earlier report. Shows observed figures only; a difference between batches does not show what caused it.',
+  description: 'Cost per accepted piece, by method, within groups that share currency, window, definition, market and cohort. Different groups are never merged. A piece listed in several batches counts once, while its costs add up. With no accepted piece the cost is null and total spending is still shown. first_pass is the share of listed pieces accepted at the first attempt. Costs sent with receipts and viewer figures are listed apart and never added in. Intervals are 95%, over separate pieces. Pass as_of to reproduce an earlier report. Shows observed figures only; a difference between batches does not show what caused it.',
   input: obj({ source: code, method: methodRef, currency: str(3, { pattern: '^[A-Z]{3}$' }), market: label, definition: code, as_of: when }),
   handler: outcomeSummary,
 })
@@ -309,7 +323,7 @@ const setContributionPreferences = defineOp<{ notices: boolean }, unknown>({
   },
 })
 
-export const businessOps: Op[] = [reportUse, giveFeedback, listFeedback, createConnector, setConnectorState, listConnectors, getDeliveries, importPreview, importCommit, recordOutcomeOp, outcomeSummaryOp, getMyContributions, setContributionPreferences]
+export const businessOps: Op[] = [reportUse, recordCheckpointOp, giveFeedback, listFeedback, createConnector, setConnectorState, listConnectors, getDeliveries, importPreview, importCommit, recordOutcomeOp, outcomeSummaryOp, getMyContributions, setContributionPreferences]
 export const businessJobs: Record<string, JobHandler> = {
   'receipt.apply': async (j) => { if (await applyReceipt(j.tx, j.org, j.payload.receipt_id, j.now) === 'applied') await schedulePublication(j.tx, j.org, j.now) },
   'receipts.sweep': async (j) => { await sweepReceipts(j.tx, j.org, j.now); await schedulePublication(j.tx, j.org, j.now) },

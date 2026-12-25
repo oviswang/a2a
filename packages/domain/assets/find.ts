@@ -6,6 +6,7 @@ import { canonical } from '#core/util.ts'
 import { KINDS } from '#contracts/kinds.ts'
 import { accessParams, isKeeper, lacking, outdated, requiredClosure } from '../access.ts'
 import { capabilityState, contested, type Status } from '../capabilities/state.ts'
+import { gatesOf, workflowUse } from '../business/checkpoints.ts'
 import { REF, array, bodyOf, fixedRef, input, openConflicts, readCursor, readable, refOf, text, writeCursor, type Obj } from './common.ts'
 
 /** Words for Latin text, character pairs for Chinese. */
@@ -258,22 +259,23 @@ async function inProgress(ctx: Ctx, ref: string): Promise<Obj & { blocked: boole
   return { ref, blocked: false, newer_version: newer, ...(newer ? { notice: '有新版本。当前任务保持原版本，是否更换由你决定。' } : {}) }
 }
 
-interface CheckWorkflow { ref: string; next_step: string; confirmed?: string[] }
+interface CheckWorkflow { ref: string; next_step: string; confirmed?: string[]; use_id?: string }
 const checkWorkflow = defineOp<CheckWorkflow, unknown>({
   name: 'check_workflow', title: '检查流程能否进入下一步', scope: 'org', write: false,
-  description: 'Use before moving to the next step of a workflow asset. Give the id of the next step, and the ids of steps whose check a person has really confirmed. Returns whether every earlier check is covered, what is still open, who must confirm it, and where to resume. It does not do the step, does not verify the confirmations, and does not record a delivery.',
-  input: input({ ref: REF, next_step: text(200), confirmed: array(text(200), 50) }, ['ref', 'next_step']),
+  description: 'Use before moving to the next step of a workflow asset. Give the id of the next step, and the ids of steps whose check a person has really confirmed. Returns whether every earlier check is covered, what is still open, who must confirm it, and where to resume. With use_id only checks recorded with record_checkpoint count, and recorded shows who confirmed what, when and on what basis, so that somebody else can continue the work. It does not do the step, does not verify the confirmations, and does not record a delivery.',
+  input: input({ ref: REF, next_step: text(200), confirmed: { ...array(text(200), 50), description: 'What the person says is confirmed. Not looked at when use_id is given.' }, use_id: text(120, { description: 'From report_use: go by the checks recorded for that use.' }) }, ['ref', 'next_step']),
   handler: async (ctx, i) => {
     const v = await readable(ctx, i.ref)
     if (v['kind'] !== 'workflow') return fail('INVALID', '这不是一条流程。')
-    if (!v.access.usable || (await lacking(ctx, [idOf(v)])).size) return fail('PRECONDITION', '这条流程目前不能使用，请先联系维护人。')
-    const recovery = v['payload'].recovery, done = new Set(i.confirmed ?? []), d = v['details']
-    // Older versions have no structured checks, so their human gate always stays open here.
-    if (!d) return { can_continue: false, pending: [{ check: 'human_gate', confirm: v['payload'].human_gate, by: null }], recovery, resume_point: null }
+    const use = i.use_id ? await workflowUse(ctx, i.use_id, v) : null
+    if (!use?.trial && (!v.access.usable || (await lacking(ctx, [idOf(v)])).size)) return fail('PRECONDITION', '这条流程目前不能使用，请先联系维护人。')
+    const recovery = v['payload'].recovery, done = new Set(use ? use.recorded.map((r) => r.check) : i.confirmed ?? []), d = v['details'], recorded = use ? { recorded: use.recorded } : {}
+    // Older versions have no structured checks, so without a record their human gate always stays open here.
+    if (!d) return use && done.has('human_gate') ? { can_continue: true, pending: [], ...recorded } : { can_continue: false, pending: gatesOf(v), recovery, resume_point: null, ...recorded }
     const steps: Obj[] = d['ordered_steps'], at = steps.findIndex((s) => s['id'] === i.next_step)
     if (at < 0) return fail('INVALID', '流程里没有这个步骤。')
-    const pending = steps.slice(0, at + 1).filter((s) => d['required_checks'].includes(s['id']) && !done.has(s['id'])).map((s) => ({ check: s['id'], confirm: s['confirm'], by: s['by'] }))
-    return { can_continue: pending.length === 0, pending, ...(pending.length ? { recovery, resume_point: d['resume_point'], notice: '请先完成待确认项，再继续交付。' } : {}) }
+    const upTo = new Set(steps.slice(0, at + 1).map((s) => s['id'])), pending = gatesOf(v).filter((g) => upTo.has(g.check) && !done.has(g.check))
+    return { can_continue: pending.length === 0, pending, ...(pending.length ? { recovery, resume_point: d['resume_point'], notice: '请先完成待确认项，再继续交付。' } : {}), ...recorded }
   },
 })
 

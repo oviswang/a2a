@@ -4,7 +4,7 @@
  * everything left out becomes a numbered row with a safe reason.
  */
 import type { Tx, Row } from '#core/db.ts'
-import { formatRef } from '#core/util.ts'
+import { formatRef, sha256 } from '#core/util.ts'
 import { deliveryStates } from '#domain/business/events.ts'
 import { costPerAccepted } from '../../../tools/verify-export.mjs'
 import { contentProblems, strings, type Problem } from './checks.ts'
@@ -15,10 +15,11 @@ export interface Evidence { org: string; synthetic: boolean; batches: Row[]; wit
 export interface Frozen {
   scope: string; versions: { ref: string; status: string }[]; capabilities: CapabilityEntry[]
   links: { src: string; dst: string; relation: string; requirement: string }[]
-  feedback: string[]; reviews: string[]; evidence: Evidence; evidence_status: 'complete' | 'partial' | 'unavailable'
+  feedback: string[]; reviews: string[]; checkpoints?: string[]   // missing in plans frozen before checks were recorded
+  evidence: Evidence; evidence_status: 'complete' | 'partial' | 'unavailable'
   excluded: { type: string; reason: string }[]
 }
-export interface Counts { versions: number; by_kind: Record<string, number>; capabilities: number; feedback: number; reviews: number; batches: number; withheld_batches: number; excluded: Record<string, number>; evidence_status: string }
+export interface Counts { versions: number; by_kind: Record<string, number>; capabilities: number; feedback: number; reviews: number; checkpoints: number; batches: number; withheld_batches: number; excluded: Record<string, number>; evidence_status: string }
 
 const refOf = (r: Row) => formatRef(r['asset_id'], r['revision'])
 const tally = (xs: string[]) => { const o: Record<string, number> = {}; for (const x of [...xs].sort()) o[x] = (o[x] ?? 0) + 1; return o }
@@ -28,9 +29,9 @@ export const loadVersions = (tx: Tx, person: string, now: Date, refs: string[] |
    FROM asset_versions v JOIN asset_access($1,true,$2) a USING (asset_id,revision) LEFT JOIN asset_details d USING (org_id,asset_id,revision)
    WHERE v.org_id=app_org() AND ($3::text[] IS NULL OR v.asset_id||'@'||v.revision=ANY($3)) ORDER BY v.asset_id COLLATE "C", v.revision`, [person, now, refs])
 
-/** Feedback people agreed to export, and reviews reduced to their verdict: no names, reasons or case content. */
-export async function loadNotes(tx: Tx, org: string, refs: Set<string>, only?: { feedback: string[]; reviews: string[] }): Promise<{ feedback: Row[]; reviews: Row[]; excluded: Frozen['excluded'] }> {
-  const excluded: Frozen['excluded'] = [], feedback: Row[] = [], reviews: Row[] = []
+/** Feedback people agreed to export, reviews reduced to their verdict, without names, reasons or case content, and recorded human checks with the member's name here. */
+export async function loadNotes(tx: Tx, org: string, refs: Set<string>, only?: Pick<Frozen, 'feedback' | 'reviews' | 'checkpoints'>): Promise<{ feedback: Row[]; reviews: Row[]; checkpoints: Row[]; excluded: Frozen['excluded'] }> {
+  const excluded: Frozen['excluded'] = [], feedback: Row[] = [], reviews: Row[] = [], checkpoints: Row[] = []
   for (const f of await tx.rows(`SELECT f.*, u.ref_id||'@'||u.ref_rev AS ref FROM feedback f JOIN uses u USING (org_id,use_id)
       WHERE f.org_id=app_org() AND ($1::text[] IS NULL OR f.feedback_id=ANY($1)) ORDER BY f.feedback_id COLLATE "C"`, [only?.feedback ?? null])) {
     if (!f['export_allowed']) excluded.push({ type: 'feedback', reason: 'feedback_private' })
@@ -42,7 +43,14 @@ export async function loadNotes(tx: Tx, org: string, refs: Set<string>, only?: {
     if (!refs.has(ref)) { excluded.push({ type: 'review', reason: 'reference_not_exported' }); continue }
     reviews.push({ id: r['review_id'], row: { org, type: 'review', ref, verdict: r['verdict'], reviewer_kind: r['reviewer_kind'], independent: r['independent'], blind: r['blind'], holdout: r['holdout'], hard_failure: r['hard_failure'], sample_digest: r['sample_digest'], reviewed_at: r['created_at'].toISOString() } })
   }
-  return { feedback, reviews, excluded }
+  // The use stays out, because its id leads back to a person; the alias only shows which checks belong together.
+  for (const c of await tx.rows(`SELECT c.*, m.alias FROM workflow_checkpoints c JOIN memberships m ON m.org_id=c.org_id AND m.user_id=c.confirmed_by
+      WHERE c.org_id=app_org() AND ($1::text[] IS NULL OR c.checkpoint_id=ANY($1)) ORDER BY c.confirmed_at, c.checkpoint_id COLLATE "C"`, [only ? only.checkpoints ?? [] : null])) {
+    const ref = formatRef(c['asset_id'], c['revision'])
+    if (!refs.has(ref)) { excluded.push({ type: 'checkpoint', reason: 'reference_not_exported' }); continue }
+    checkpoints.push({ id: c['checkpoint_id'], row: { org, type: 'checkpoint', ref, use: `use-${sha256(c['use_id']).slice(0, 16)}`, step_id: c['step_id'], confirmed_by: c['alias'], confirmed_at: c['confirmed_at'].toISOString(), basis: c['basis'] } })
+  }
+  return { feedback, reviews, checkpoints, excluded }
 }
 
 const CLOSED = new Set(['license_revoked', 'license_expired', 'license_not_started', 'expired'])
@@ -92,6 +100,7 @@ export async function planExport(tx: Tx, org: string, person: string, now: Date,
   const kept = (type: string, rows: Row[], reasonFor: (r: Row) => string | null): Row[] => rows.filter((r) => { const reason = reasonFor(r); if (reason) excluded.push({ type, reason }); return !reason })
   const feedback = kept('feedback', notes.feedback, (f) => mentionsClosed(f['row']) ? 'evidence_restricted' : mentionsHidden(hidden, [f['row'].note, f['row'].counterexample]) ? 'mentions_restricted' : isNew(shown?.feedback, f['id']) ? NEW : null)
   const reviews = kept('review', notes.reviews, (r) => isNew(shown?.reviews, r['id']) ? NEW : null)
+  const checkpoints = kept('checkpoint', notes.checkpoints, (c) => mentionsClosed(c['row']) ? 'evidence_restricted' : mentionsHidden(hidden, c['row'].basis) ? 'mentions_restricted' : isNew(shown && (shown.checkpoints ?? []), c['id']) ? NEW : null)
   excluded.push(...notes.excluded)
 
   const evidence = planEvidence(org, batches, [...included.values()], capRefs, permittedMetrics, scope)
@@ -104,22 +113,22 @@ export async function planExport(tx: Tx, org: string, person: string, now: Date,
   const frozen: Frozen = {
     scope: [scope.kinds ? `kinds:${[...scope.kinds].sort().join(',')}` : 'all', ...(scope.exclude?.length ? ['with_owner_exclusions'] : [])].join(';'),
     versions: [...included].map(([ref, v]) => ({ ref, status: v['status'] })), capabilities, links,
-    feedback: feedback.map((f) => f['id']), reviews: reviews.map((r) => r['id']), evidence,
+    feedback: feedback.map((f) => f['id']), reviews: reviews.map((r) => r['id']), checkpoints: checkpoints.map((c) => c['id']), evidence,
     evidence_status: evidence.batches.length === 0 ? 'unavailable' : evidence.withheld.length ? 'partial' : 'complete',
     excluded: excluded.sort((a, b) => (`${a.reason} ${a.type}` < `${b.reason} ${b.type}` ? -1 : 1)),
   }
   const counts: Counts = {
-    versions: included.size, by_kind: tally([...included.values()].map((v) => v['kind'])), capabilities: capabilities.length, feedback: feedback.length, reviews: reviews.length,
+    versions: included.size, by_kind: tally([...included.values()].map((v) => v['kind'])), capabilities: capabilities.length, feedback: feedback.length, reviews: reviews.length, checkpoints: checkpoints.length,
     batches: evidence.batches.length, withheld_batches: evidence.withheld.length, excluded: tally(excluded.map((e) => e.reason)), evidence_status: frozen.evidence_status,
   }
-  return { frozen, counts, problems: await contentProblems(tx, contentRows([...included.values()], frozen, feedback.map((f) => f['row']))) }
+  return { frozen, counts, problems: await contentProblems(tx, contentRows([...included.values()], frozen, [...feedback, ...checkpoints].map((f) => f['row']))) }
 }
 
 /** Everything a person wrote that is about to leave, with the reference to report if it must not. */
 export const contentRows = (versions: Row[], f: Pick<Frozen, 'capabilities' | 'evidence'>, feedback: Row[]) => [
   ...versions.map((v) => ({ ref: refOf(v), content: [v['title'], v['author_alias'], v['rights'], v['payload'], v['details']] })),
   ...f.capabilities.map((c) => ({ ref: formatRef(c.id, c.revision), content: [c.title, c.scope] })),
-  ...feedback.map((r) => ({ ref: r['ref'] as string, content: [r['note'], r['counterexample']] })),
+  ...feedback.map((r) => ({ ref: r['ref'] as string, content: [r['note'], r['counterexample'], r['basis'], r['confirmed_by']] })),
   ...[...f.evidence.batches, ...f.evidence.withheld].map((b) => ({ ref: 'evidence', content: b })),
 ]
 

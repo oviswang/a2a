@@ -61,8 +61,9 @@ export const assetSchemas: Record<string, OpDoc> = {
     example: { input: { task_kind: 'subtitle_check', language: 'zh', explicit: true }, data: { cards: [{ ref: 'skill@2', kind: 'skill', title: SHOWN.title, why: ['适用于任务 subtitle_check', '语言符合 zh'], limits: ['仅限语言：zh', '尚未在当前环境验证'], est_tokens: { total: 220, body: 90 } }], budget_tokens: 1200, reduced_by_budget: false } },
   },
   check_workflow: {
-    output: obj({ can_continue: bool, pending: arr(obj({ check: str, confirm: nullable(str), by: describe(nullable(str), 'Who has to confirm it.') })) }, { recovery: str, resume_point: nullable(str), notice: str }),
-    example: { input: { ref: 'workflow@1', next_step: 'deliver', confirmed: [] }, data: { can_continue: false, pending: [{ check: 'deliver', confirm: '帧率已核对', by: '交付负责人' }], recovery: '回到核对步骤', resume_point: 'check_rate', notice: '请先完成待确认项，再继续交付。' } },
+    output: obj({ can_continue: bool, pending: arr(obj({ check: str, confirm: nullable(str), by: describe(nullable(str), 'Who has to confirm it.') })) }, { recovery: str, resume_point: nullable(str), notice: str,
+      recorded: describe(arr(obj({ check: str, by: describe(str, 'The member who confirmed it, from their sign-in.'), at: time, basis: str })), 'Only with use_id. Oldest first; a check confirmed again appears again.') }),
+    example: { input: { ref: 'workflow@1', next_step: 'deliver', use_id: 'use_demo0001' }, data: { can_continue: false, pending: [{ check: 'deliver', confirm: '帧率已核对', by: '交付负责人' }], recovery: '回到核对步骤', resume_point: 'check_rate', notice: '请先完成待确认项，再继续交付。', recorded: [{ check: 'check_rate', by: '周', at: '2026-12-20T08:00:00.000Z', basis: '抽查三段，帧率一致' }] } },
   },
   discover_candidates: {
     output: obj({ suggestion: obj({ kind, matched: describe(bool, 'false: no sign of any kind was found; the kind is only a fallback.'), alternatives: arr(kind), fields: obj({ payload: arr(str), details: map(obj({ required: bool, schema: describe(anyObject, 'JSON Schema of this field.') })) }) }),
