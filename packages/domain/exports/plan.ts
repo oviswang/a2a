@@ -9,6 +9,7 @@ import { authorHidden } from '#domain/access.ts'
 import type { Unjudged } from '#domain/capabilities/graph.ts'
 import { deliveryStates } from '#domain/business/events.ts'
 import { rubricFaults, UNLEAKED } from '#domain/capabilities/state.ts'
+import { STANDARD } from '#domain/capabilities/standard.ts'
 import { costPerAccepted } from '../../../tools/verify-export.mjs'
 import { contentProblems, strings, type Problem } from './checks.ts'
 
@@ -53,7 +54,7 @@ export async function loadNotes(tx: Tx, org: string, refs: Set<string>, only?: P
     const ref = formatRef(r['target_id'], r['target_rev']), of = `${r['target_type']}:${ref}`
     if (waiting.has(of)) continue                                                                   // not even counted: see planExport
     if (!refs.has(ref)) { excluded.push({ type: 'review', reason: 'reference_not_exported' }); continue }
-    reviews.push({ id: r['review_id'], row: { org, type: 'review', ref, verdict: r['verdict'], reviewer_kind: r['reviewer_kind'], independent: r['independent'], blind: r['blind'], holdout: r['holdout'], hard_failure: r['hard_failure'], sample_digest: r['sample_digest'], ...(r['leaked'] ? { sample_leaked: true } : {}), ...(fault(r) ? { rubric_fault: fault(r) } : {}), reviewed_at: r['created_at'].toISOString() } })
+    reviews.push({ id: r['review_id'], row: { org, type: 'review', ref, verdict: r['verdict'], reviewer_kind: r['reviewer_kind'], independent: r['independent'], blind: r['blind'], holdout: r['holdout'], hard_failure: r['hard_failure'], sample_digest: r['sample_digest'], ...(r['rubric_ref'] === STANDARD.ref ? { rubric: STANDARD.ref } : {}), ...(r['leaked'] ? { sample_leaked: true } : {}), ...(fault(r) ? { rubric_fault: fault(r) } : {}), reviewed_at: r['created_at'].toISOString() } })
   }
   // The use stays out, because its id leads back to a person; the alias only shows which checks belong together.
   for (const c of await tx.rows(`SELECT c.*, m.alias FROM workflow_checkpoints c JOIN memberships m ON m.org_id=c.org_id AND m.user_id=c.confirmed_by

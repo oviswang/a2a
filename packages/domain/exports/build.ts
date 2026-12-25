@@ -3,6 +3,7 @@ import { ZipFile } from 'yazl'
 import type { Row } from '#core/db.ts'
 import { canonical, sha256 } from '#core/util.ts'
 import { MAX_ENTRIES, MAX_UNPACKED } from '../../../tools/verify-export.mjs'
+import { STANDARD } from '../capabilities/standard.ts'
 import type { Frozen } from './plan.ts'
 
 // Some readers also split lines at these characters, which JSON leaves unescaped.
@@ -33,7 +34,9 @@ export function packageFiles(org: string, snapshotAt: Date, f: Frozen): { add: (
     put('manifest.json', line({
       org, format: 3, snapshot_at: snapshotAt.toISOString(), scope: f.scope, evidence_status: f.evidence_status, batch_count: f.evidence.batches.length, withheld_count: f.evidence.withheld.length,
       // Inside the manifest, like details: earlier copies of the offline check refuse a file that is not a version.
-      capabilities: f.capabilities, ...(f.deliveries ? { deliveries: f.deliveries, delivery_count: f.deliveries.length } : {}), links: f.links, details, versions: entries, version_count: entries.length, feedback_count: notes.length, excluded_count: f.excluded.length,
+      capabilities: f.capabilities, ...(f.deliveries ? { deliveries: f.deliveries, delivery_count: f.deliveries.length } : {}), links: f.links, details,
+      // The one standard that is no version of the organization: whoever opens the package has to be able to read what was checked.
+      ...(notes.some((n) => n['rubric'] === STANDARD.ref) ? { standards: [STANDARD] } : {}), versions: entries, version_count: entries.length, feedback_count: notes.length, excluded_count: f.excluded.length,
     }))
     put('SHA256SUMS', [...files].sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, b]) => `${sha256(b)}  ${name}\n`).join(''))
     return full() ? null : files

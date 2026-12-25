@@ -1,9 +1,19 @@
 /** The general review standard of the service: it lets two people approve a first method, and is no way around a standard of the organization, a case that must pass or independence. */
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { rejects, world, type Session, type World } from '../harness.ts'
 import type { AppError } from '#core/errors.ts'
 import { STANDARD } from '#domain/capabilities/standard.ts'
+import { sha256 } from '#core/util.ts'
+import { issueTicket, redeemDownload } from '#domain/downloads.ts'
+import { zip } from '#domain/exports/build.ts'
+import { drainOutbox } from '#domain/worker.ts'
+import { verifyExport } from '../../tools/verify-export.mjs'
 import { accept, share, submit } from './assets-fixtures.ts'
 
 const point = (n: number, result = 'pass', more = {}) => ({ id: `${STANDARD.ref}#${n}`, result, ...more }), ALL = [1, 2, 3, 4, 5].map((n) => point(n))
@@ -89,4 +99,32 @@ test('a standard that only some may see is not given away, and neither judgments
   await rejects(mei.call('record_review', { ...review('x@1'), target: 'capability:subtitle-check@2' }), 'PRECONDITION'); assert.deepEqual(await s.sql('SELECT count(*)::int AS n FROM reviews'), before)
   const faults = await s.env.db.tx({ org: 'studio', user: 'user_mei' }, (tx) => tx.rows(`SELECT target_type||':'||target_id AS of, fault FROM rubric_faults(ARRAY['asset','asset','asset','capability'],ARRAY['skill','judgment','nothing','subtitle-check'],ARRAY[1,1,1,2],array_fill($1::text,ARRAY[4])) ORDER BY 1`, [STANDARD.ref]))
   assert.deepEqual(faults, ['asset:judgment', 'asset:nothing', 'capability:subtitle-check'].map((of) => ({ of, fault: 'not_a_judgment' })))
+})
+
+const run = (command: string, ...args: string[]) => { const r = spawnSync(command, args, { encoding: 'utf8' }); return { code: r.status, out: r.stdout + r.stderr } }
+const tool = (name: string) => fileURLToPath(new URL(`../../tools/${name}`, import.meta.url))
+test('an export carries the text of the general standard, and node and python show it offline and refuse a package where it does not fit', async () => {
+  const { w, org, eve, bo, mine } = await fresh(), dir = mkdtempSync(join(tmpdir(), 'a2a-standard-')); let n = 0
+  try {
+    await eve.confirmed('manage_license', { action: 'update', license_id: mine('skill').license_id, can_export: true, expected_epoch: 1 })
+    const ref = await add(eve, bo, mine('skill', { export_allowed: true })), take = async () => {
+      const { export_id } = await eve.confirmed('request_export', { scope: 'all' }); await drainOutbox(w.env); assert.equal((await eve.call('export_status', { export_id })).status, 'ready')
+      return (await redeemDownload(w.env, 'user_eve', (await issueTicket(w.env, 'user_eve', export_id)).ticket)).body }
+    const save = (b: Uint8Array) => { const p = join(dir, `${n++}.zip`); writeFileSync(p, b); return p }
+    const before = await take(); assert.doesNotMatch(run('node', tool('verify-export.mjs'), save(before), org).out, /通用标准/); assert.equal(verifyExport(before, org).manifest['standards'], undefined)
+    await bo.confirmed('record_review', review(ref)); await bo.confirmed('approve_version', { ref, reason: '检查通过' })
+    // Whoever approved may export, so the review is in it: with the standard it was made by, and never who made it.
+    const body = await take(), file = save(body), { files, manifest } = verifyExport(body, org), rows = Buffer.from(files.get('feedback.jsonl')!).toString().split('\n').filter(Boolean).map((l) => JSON.parse(l))
+    assert.deepEqual(rows.map((r) => [r.type, r.rubric, r.rubric_fault]), [['review', STANDARD.ref, undefined]]); assert.deepEqual(manifest['standards'], [JSON.parse(JSON.stringify(STANDARD))])
+    const shown = [run('node', tool('verify-export.mjs'), file, org), run('python3', tool('verify_export.py'), file, org), run('node', tool('restore-export.mjs'), file, org, join(dir, 'out'))]
+    for (const r of shown) { assert.equal(r.code, 0, r.out); for (const p of [STANDARD.note, ...STANDARD.points]) assert.ok(r.out.includes(p.zh) && r.out.includes(p.en), r.out) }
+    const index = readFileSync(join(dir, 'out/INDEX.md'), 'utf8'); for (const p of STANDARD.points) assert.ok(index.includes(p.zh) && index.includes(p.en))
+    // Left out, changed in form, or there without a review: refused by both.
+    const without = async (change: (m: any) => void) => {
+      const m = JSON.parse(Buffer.from(files.get('manifest.json')!).toString()); change(m); const out = new Map([...files].map(([k, v]) => [k, Buffer.from(v)])); out.set('manifest.json', Buffer.from(JSON.stringify(m) + '\n')); out.delete('SHA256SUMS')
+      out.set('SHA256SUMS', Buffer.from([...out].map(([k, b]) => `${sha256(b)}  ${k}\n`).join(''))); return save(await zip(out)) }
+    for (const change of [(m: any) => { delete m.standards }, (m: any) => { m.standards[0].points = [] }, (m: any) => { m.standards[0].points[0].en = '' }, (m: any) => { m.standards[0].ref = 'judgment@1' }, (m: any) => { m.standards.push({ ...m.standards[0], ref: 'a2a:other@1' }) }]) {
+      const p = await without(change); for (const [command, name] of [['node', 'verify-export.mjs'], ['python3', 'verify_export.py']] as const) assert.equal(run(command, tool(name), p, org).code, 1, `${name} ${change}`)
+    }
+  } finally { run('chmod', '-R', 'u+w', dir); rmSync(dir, { recursive: true, force: true }) }
 })

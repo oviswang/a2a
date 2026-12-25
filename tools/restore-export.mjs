@@ -25,6 +25,7 @@ export function buildIndex({ files, manifest: m, summary }) {
 const markdown = (i) => [`# ${line(i.org)} 离线资料`, '', `快照 ${line(i.snapshot_at)} · 证据 ${i.evidence_status} · 只读，不含账号、成员和凭据。`, '', '## 能力', '',
   ...i.capability_index.flatMap((c) => [`- ${c.ref} ${line(c.title)}（${line(c.status)}）`, ...['required', 'evidence', 'optional'].flatMap((k) => c[k].map((r) => `  - ${k}: [${r.ref}](${r.path})`))]),
   ...(i.delivery_index.length ? ['', '## 交付形式', '', '模板正文在 [manifest.json](manifest.json) 的 deliveries 里。', '', ...i.delivery_index.map((d) => `- ${line(d.ref)} ${line(d.capability)} · ${d.form}`)] : []),
+  ...(i.standards ?? []).flatMap((s) => ['', `## ${line(s.title.zh)}（${line(s.ref)}）`, '', line(s.note.zh), '', line(s.note.en), '', ...s.points.map((p, n) => `${n + 1}. ${line(p.zh)} ${line(p.en)}`)]),
   '', '## 版本', '', ...i.version_index.map((v) => `- [${v.ref}](${v.path}) ${v.kind} · ${line(v.title)} · ${line(v.author_alias)} · ${line(v.rights)}`), ''].join('\n')
 
 /** Verifies, then writes into a new folder in one step. An existing folder is never touched. */
