@@ -43,7 +43,7 @@
   "link": "https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=A2A.FUN&connectorUrl={endpoint%}",
   "docs": "https://claude.com/docs/connectors/custom/add-unlisted",
   "evidence": "reports/real-runs/2026-12-25.md" },
-{ "id": "claude-code", "name": "Claude Code", "vendor": "Anthropic", "group": "coding", "usual": true, "aliases": ["كلود كود", "クロードコード", "클로드 코드", "Клод Код", "克劳德"],
+{ "id": "claude-code", "name": "Claude Code", "vendor": "Anthropic", "group": "coding", "usual": true, "aliases": ["كلود كود", "クロードコード", "클로드 코드", "Клод Код", "克劳德", "क्लॉड", "ক্লড", "คลอด", "کلاڈ"],
   "state": "tested",
   "add": "command",
   "snippet": "claude mcp add --transport http a2a --scope user {endpoint}",
