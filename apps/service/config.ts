@@ -1,5 +1,6 @@
 /** Typed settings from the environment. Problems are reported by key name only, never by value. */
 import { generateKeyPairSync } from 'node:crypto'
+import { webhookUrl } from './alerts.ts'
 
 export interface ServiceConfig {
   production: boolean
@@ -28,6 +29,8 @@ export interface ServiceConfig {
   cookieKeys: string[]
   jwks: { keys: Record<string, unknown>[] }
   devLogin: boolean
+  /** Where alerts.ts sends what the operator should know at once. A secret: whoever has it can write there. Undefined: only the log. */
+  alertWebhook?: URL | undefined
   /** How many reverse proxies in front of us append to X-Forwarded-For. */
   trustProxyHops: number
   accessTokenSeconds: number
@@ -93,6 +96,8 @@ export function loadConfig(e: Record<string, string | undefined> = process.env):
     if (u && !/^\/[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(u.pathname)) problems.push('OBJECT_STORE must be file:///directory or https://endpoint/bucket')
     objectKeys = { id: need('OBJECT_STORE_KEY_ID'), secret: need('OBJECT_STORE_SECRET'), region: get('OBJECT_STORE_REGION') ?? 'auto' }
   }
+  const hook = get('ALERT_WEBHOOK_URL'), alertWebhook = hook === undefined ? undefined : webhookUrl(hook)
+  if (hook && !alertWebhook) problems.push('ALERT_WEBHOOK_URL must be an https URL with a public host name, without a user name in it')
   const databaseUrl = need('DATABASE_URL'), exportHours = int('EXPORT_TTL', 24)
   if (exportHours < 1) problems.push('EXPORT_TTL must be at least 1 hour')
   const evalLimits = { maxCalls: int('EVAL_MAX_CALLS', 0), maxCostMinor: int('EVAL_MAX_COST_MINOR', 0) }
@@ -105,7 +110,7 @@ export function loadConfig(e: Record<string, string | undefined> = process.env):
   if (orgCreation !== 'open' && !orgCreation.every((x) => /^([^\s@]*@)?([a-z0-9-]+\.)+[a-z0-9-]+$/.test(x))) problems.push('ORG_CREATION must be open, closed, or a comma separated list of emails and domains')
 
   if (problems.length) throw new Error(`Refusing to start:\n- ${problems.join('\n- ')}`)
-  return { production, databaseUrl, port, appOrigin, mcpResource, upstream, objectStore, objectKeys, exportHours, confirmTtlMinutes, downloadTtlMinutes, orgCreation, maxOrgsPerPerson, evalLimits, storageLimit, connectorMasterKey, cookieKeys, jwks, devLogin, trustProxyHops, accessTokenSeconds: 900, limits: DEFAULT_LIMITS }
+  return { production, databaseUrl, port, appOrigin, mcpResource, upstream, objectStore, objectKeys, exportHours, confirmTtlMinutes, downloadTtlMinutes, orgCreation, maxOrgsPerPerson, evalLimits, storageLimit, connectorMasterKey, cookieKeys, jwks, devLogin, alertWebhook, trustProxyHops, accessTokenSeconds: 900, limits: DEFAULT_LIMITS }
 }
 
 export function devJwks(): ServiceConfig['jwks'] {

@@ -44,3 +44,5 @@ services:
       - { key: OBJECT_STORE, sync: false }
       - { key: OBJECT_STORE_KEY_ID, sync: false }
       - { key: OBJECT_STORE_SECRET, sync: false }
+      # Optional: where alerts go. A secret, see docs/deploy.md section 九. Test it first with scripts/operator.sh test-alert.
+      - { key: ALERT_WEBHOOK_URL, sync: false }

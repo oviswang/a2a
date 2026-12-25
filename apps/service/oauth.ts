@@ -80,6 +80,8 @@ export function createProvider(env: Env, config: ServiceConfig): Provider {
   // The store keeps only a hash of the secret, see oauth-store.ts.
   provider.Client.prototype.compareClientSecret = function (given) { return safeEqual(this.clientSecret ?? '', sha256(given)) }
   provider.proxy = true       // app.ts replaces the forwarding headers with the configured origin first
+  // Without a listener the framework prints the whole error, and what it quotes is not ours to know.
+  ;(provider as NodeJS.EventEmitter).on('error', (e: Error) => env.log('oauth.request_failed', { name: e.name }))
   provider.on('server_error', (_ctx, e) => env.log('oauth.server_error', { name: e.name }))
   return provider
 }
