@@ -13,7 +13,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path'
 const ROOT = resolve(import.meta.dirname, '..')
 const EXAMPLE_ENDPOINT = 'https://api.a2a.example/mcp'
 const CONNECTIONS = 'https://api.a2a.fun/connections'
-const COMPANION = 'https://github.com/oviswang/a2a/tree/main/adapters'
+const DO = 'https://api.a2a.fun/do'
 
 /** How to sign in after adding. The first one given is the usual way, any other is offered as "or". `opens` and `asks` need nothing typed. */
 type Then = { opens?: true; asks?: true; run?: string; type?: string; press?: string }
@@ -202,7 +202,7 @@ function page(site: Site, locale: Locale, at: string): string {
   const afterwards = (spot: string): string[] => [
     e('after-page'), e('after-change').replace('{connections}', () => away(CONNECTIONS, 'connections')),
     `<div class="try"><p>${e('after-try-lead')}</p><q id="${spot}">${e('after-try')}</q><button type="button" class="action js" data-copy="${spot}">${e('copy')}</button></div>`,
-    e('after-prompts'), `${e('after-companion')}${gap}${away(COMPANION, 'companion-link')}`,
+    e('after-prompts'), `${e('after-do')}${gap}${away(DO, 'do-link')}`,
   ]
   const front = [
     ...agents.map(a => ({ id: a.id, name: a.name.replace(/ CLI$/, ''), shell: a.add === 'command', text: written(a.snippet || '{endpoint}', true), help: show.all(a, 'help'),
@@ -242,7 +242,7 @@ function page(site: Site, locale: Locale, at: string): string {
     // Until connections are open an invitation cannot be answered, so the page does not offer it.
     'invite-button': live || preview ? `<button id="invite" class="js" type="button" data-dialog="invite-dialog">${e('invite')}</button>\n` : '',
     'no-invitation': first(3) + gap + e('join-switch'),
-    address, 'claude-link': claude && endpoint !== null ? `<p><a class="open" href="${esc(filled(claude.link!, endpoint))}" rel="noopener noreferrer" target="_blank">${e('join-claude')}</a></p>` : '',
+    'after-do': e('after-do'), 'own-pages': `<div class="links">${away(CONNECTIONS, 'connections')}${away(DO, 'do-link')}</div>`, address, 'claude-link': claude && endpoint !== null ? `<p><a class="open" href="${esc(filled(claude.link!, endpoint))}" rel="noopener noreferrer" target="_blank">${e('join-claude')}</a></p>` : '',
     dialogs: at === 'join/' ? '' : [
       ...at ? [] : front.map(c => dialog(`help-${c.id}`, e('how-title', c.id === 'other' ? t('other-called') : c.name), [...(live ? [] : [e(preview ? 'preview-intro' : 'closed-intro'), ...(preview ? [] : [e('help-later')])]), c.help, ...afterwards(`try-${c.id}`)])),
       dialog('after-dialog', e('after-title'), afterwards('try')),
