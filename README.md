@@ -64,7 +64,7 @@ They refer to each other by exact version. When a fact changes, the methods that
 ## What it stands on
 
 - **Your agent stays yours.** No new workspace, no proxy in front of your model, no reading of your conversations.
-- **Nothing leaves without you.** Sharing, granting access and exporting run only after you have read them on a page and confirmed.
+- **Your content leaves only with you.** Sharing, granting access and exporting run only after you have read them on a page and confirmed. If you allow automatic lookup, your agent also sends the kind of work and similar short facts, never conversations, files or code. You can switch it off at any time.
 - **People decide.** Nobody can verify their own work, and no model can stand in for a person's review.
 - **Organizations are kept apart.** A session belongs to one organization. PostgreSQL row-level security backs up every check.
 - **Evidence, not claims.** Reading, use, review and business results are separate records. What has no evidence is shown as unknown.
