@@ -17,9 +17,11 @@ import { judgeAll } from './assets-fixtures.ts'
 
 /** Runs `look` as this person, authorized and isolated like any operation, in one transaction. */
 async function as<T>(w: World, s: Session, look: (ctx: Ctx) => Promise<T>): Promise<T> {
-  let out: T
-  await execute(w.env, s.principal, { name: 'compare', title: 'compare', scope: 'org', write: false, description: '', input: { type: 'object' }, output: {}, handler: async (ctx: Ctx) => { out = await look(ctx); return {} } } as unknown as Op, {})
-  return out!
+  let out: { found: T } | { problem: unknown } | undefined
+  await execute(w.env, s.principal, { name: 'compare', title: 'compare', scope: 'org', write: false, description: '', input: { type: 'object' }, output: {}, handler: async (ctx: Ctx) => { out = await look(ctx).then((found) => ({ found }), (problem: unknown) => ({ problem })); return {} } } as unknown as Op, {})
+  // Whatever went wrong would otherwise come out as a mere failure of the service.
+  if (!out || 'problem' in out) throw out?.problem
+  return out.found
 }
 /** The answer, or how it was refused. */
 const told = async (p: Promise<unknown>): Promise<unknown> => JSON.parse(JSON.stringify(await p.catch((e: unknown) => { if (e instanceof AppError) return { refused: e.code, message: e.message }; throw e })))
@@ -40,7 +42,7 @@ test('lists, single answers and states are the same as when each capability was 
   const count = (x: any) => { for (const i of x.items ?? []) { listed++; for (const k of [i.recommendation.status, i.available ? 'available' : 'hidden', ...(i.newer_basis ? ['newer'] : []), ...(i.delivery ? ['delivery'] : [])]) seen.set(k, (seen.get(k) ?? 0) + 1) } }
   // Between them these seeds make every kind of answer. More with ROUNDS=4 SEED=100 when something in these files changes.
   for (let seed = 1; seed <= Number(process.env['ROUNDS'] ?? 2); seed++) {
-    const org = await fill(w, Number(process.env['SEED'] ?? 6) + seed, 9), nodes: Node[] = [...org.caps.map(([id, revision]) => ({ type: 'capability' as const, id, revision })), ...org.parts.map(([id, revision]) => ({ type: 'asset' as const, id, revision })), ...org.forms.map(([id, revision]) => ({ type: 'delivery' as const, id, revision }))]
+    const org = await fill(w, Number(process.env['SEED'] ?? 15) + seed, 9), nodes: Node[] = [...org.caps.map(([id, revision]) => ({ type: 'capability' as const, id, revision })), ...org.parts.map(([id, revision]) => ({ type: 'asset' as const, id, revision })), ...org.forms.map(([id, revision]) => ({ type: 'delivery' as const, id, revision }))]
     await Promise.all(who.map(async ([name, s], n) => as(w, s, async (ctx) => {
       const r = chance(seed * 100 + n), at = (what: string, q: unknown) => ({ seed, name, what, q })
       const queries: CapabilityQuery[] = [{}, { env_id: 'env-a' }, { env_id: r.one(ENVS), task_kind: r.one(TASKS).toUpperCase() }, { env_id: r.one(ENVS), task_kind: TASKS[0], language: r.one(['zh', 'en']), market: r.one(['demo', 'sg']) }, { env_id: 'env-b', query: r.one(['字幕', 'cut', `s${seed}-c001 双轨`, '没有这个词']) }, r.one([{ task_kind: TASKS[0] }, { env_id: 'env-none' }])]
@@ -71,7 +73,9 @@ test('lists, single answers and states are the same as when each capability was 
         const how: Target = { promoting: true, accepting: r.yes(0.7), redating: r.yes(0.3) }, plain = (i: Awaited<ReturnType<typeof inspect>> | Awaited<ReturnType<typeof before.inspect>>) => ({ reasons: i.blockers, candidates: i.candidates.map(nodeRef).sort(), passes: i.passes(() => true), gone: i.gone, notices: i.notices })
         same(plain(await inspect(ctx, x, { ...how, envId: env })), plain(await before.inspect(ctx, x, { ...how, envId: env })), at('inspect', { x, env, how })); cases++
       }
-      same([...await unjudged(ctx, nodes, env)], [...await before.unjudged(ctx, nodes, env)], at('unjudged', env))
+      const left = await unjudged(ctx, nodes, env)
+      same([...left], [...await before.unjudged(ctx, nodes, env)], at('unjudged', env))
+      if (left.size) seen.set('left to judge', (seen.get('left to judge') ?? 0) + left.size)
       const parts = nodes.filter((x) => x.type === 'asset')
       same([...await lacking(ctx, parts)].sort(), [...await before.lacking(ctx, parts)].sort(), at('lacking', null))
       same(await outdated(ctx, parts), await before.outdated(ctx, parts), at('outdated', null))
@@ -83,8 +87,55 @@ test('lists, single answers and states are the same as when each capability was 
   }
   t.diagnostic(`${cases} answers compared, ${listed} cards: ${[...seen].sort().map(([k, n]) => `${k} ${n}`).join(', ')}`)
   // A comparison of nothing but empty or unusable answers would prove little.
-  if (!process.env['SEED']) for (const k of ['recommended', 'verified', 'unverified', 'suspended', 'quarantined', 'disputed', 'failed', 'unavailable', 'newer', 'delivery']) assert.ok(seen.get(k), `no card was ever ${k}`)
+  if (!process.env['SEED']) for (const k of ['recommended', 'verified', 'unverified', 'suspended', 'quarantined', 'disputed', 'failed', 'unavailable', 'newer', 'delivery', 'left to judge']) assert.ok(seen.get(k), `nothing was ever ${k}`)
   assert.ok(cases >= 300)
+})
+
+test('a chain that is too long, a wide one and a circle are judged as before', async () => {
+  const w = await world(), { member } = await people(w)
+  const put = async (ids: string[], links: [string, string][]) => {
+    await w.sql(`INSERT INTO assets(org_id,asset_id,kind,maintainer_id) SELECT 'studio',i,'skill','user_mei' FROM unnest($1::text[]) i`, [ids])
+    await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,applicability,status,verified_at,base_revision) SELECT 'studio',i,1,'skill',i,'user_lin','lin','org','r','studio-internal-demo','{}','d','{}','verified','2026-12-14',0 FROM unnest($1::text[]) i`, [ids])
+    await w.sql(`INSERT INTO links(org_id,link_id,src_type,src_id,src_rev,dst_type,dst_id,dst_rev,relation,requirement,basis,created_by) SELECT 'studio','l-'||a||b,'asset',a,1,'asset',b,1,'depends_on','required','x','user_mei' FROM unnest($1::text[],$2::text[]) l(a,b)`, [links.map((l) => l[0]), links.map((l) => l[1])])
+  }
+  const ids = (name: string, n: number) => Array.from({ length: n }, (_, i) => `${name}-${i}`), chain = ids('chain', 40), wide = ids('wide', 45), ring = ids('ring', 3)
+  await put(chain, chain.slice(1).map((x, i) => [chain[i]!, x])); await put(wide, wide.slice(1).map((x) => [wide[0]!, x])); await put(ring, ring.map((x, i) => [x, ring[(i + 1) % 3]!]))
+  await as(w, member, async (ctx) => {
+    const start = ['chain-0', 'chain-7', 'chain-8', 'chain-30', 'wide-0', 'ring-1', 'skill'].map((id): Node => ({ type: 'asset', id, revision: 1 })), plain = (c: Awaited<ReturnType<typeof requiredClosure>>) => ({ available: c.available, assets: c.assets.map((a) => a.id).sort(), blocked: c.blocked.map((b) => `${b.node.id} ${b.reason}`).sort() })
+    const now = (await requiredClosures(ctx, start)).map(plain)
+    assert.deepEqual(now.map((c) => c.available), [false, false, true, true, true, true, true]); assert.deepEqual(now[0]!.blocked, ['chain-32 depth'])
+    for (const [i, n] of start.entries()) { same(now[i], plain(await before.requiredClosure(ctx, n)), n); same(plain(await requiredClosure(ctx, n)), now[i], n) }
+  })
+})
+
+test('a recommendation that is suspended, or that somebody may not see, never gives way to an older version', async () => {
+  const w = await world(), who = await people(w)
+  await w.sql(`INSERT INTO environments(org_id,env_id,provider,model,model_revision,client,client_version,tools_digest,config_digest,confidence,fingerprint,reported_by) VALUES ('studio','env-a','p','m','r1','codex','1','t','c','reported','env-a','user_mei')`)
+  await w.sql(`INSERT INTO capabilities(org_id,capability_id,maintainer_id) SELECT 'studio',i,'user_mei' FROM unnest('{hidden,paused}'::text[]) i`)
+  await w.sql(`INSERT INTO capability_versions(org_id,capability_id,revision,title,scope,author_id,applicability,status,verified_at) SELECT 'studio',i,r,i,'scope','user_mei','{"task_kinds":["studio_review"]}',CASE WHEN i='hidden' AND r=2 THEN 'candidate' ELSE 'verified' END,'2026-12-15' FROM unnest('{hidden,paused}'::text[]) i, generate_series(1,3) r WHERE i='paused' OR r<3`)
+  await w.sql(`INSERT INTO defaults(org_id,capability_id,task_scope,env_id,capability_revision,status,updated_by) VALUES ('studio','hidden','studio_review','env-a',2,'active','user_mei'),('studio','paused','studio_review','env-a',2,'suspended','user_mei')`)
+  for (const [name, seen] of [['member', ['paused@2 suspended']], ['maintainer', ['hidden@2 unverified', 'paused@2 suspended']]] as const) for (const read of [before.findCapabilities, findCapabilities]) {
+    const { items } = await as(w, who[name], (ctx) => read(ctx, { task_kind: 'studio_review', env_id: 'env-a' }))
+    assert.deepEqual(items.map((x: any) => `${x.ref} ${x.recommendation.status}`).sort(), seen, name)
+  }
+})
+
+test('a hard failure of one form in an experiment counts against that form, there, and not against the method', async () => {
+  const w = await world(), { owner } = await people(w)
+  await w.sql(`INSERT INTO environments(org_id,env_id,provider,model,model_revision,client,client_version,tools_digest,config_digest,confidence,fingerprint,reported_by) SELECT 'studio',e,'p','m','r1','codex','1','t','c','reported',e,'user_mei' FROM unnest('{env-a,env-b}'::text[]) e`)
+  await w.sql(`INSERT INTO capabilities(org_id,capability_id,maintainer_id) VALUES ('studio','method','user_mei')`)
+  await w.sql(`INSERT INTO capability_versions(org_id,capability_id,revision,title,scope,author_id,applicability,status,verified_at) VALUES ('studio','method',1,'method','scope','user_lin','{}','verified','2026-12-15')`)
+  await w.sql(`INSERT INTO delivery_versions(org_id,delivery_variant_id,revision,capability_id,capability_revision,form,template,required_checks,est_tokens,digest,created_by) SELECT 'studio',f,1,'method',1,'full','t','{}',5,f,'user_mei' FROM unnest('{form,other}'::text[]) f`)
+  await w.sql(`INSERT INTO eval_plans(org_id,plan_id,experiment,capability_id,doc,digest,arms,sample_digest,rubric_ref,max_calls,max_cost_minor,currency,max_minutes,deadline,created_by,env_ids,tasks,repeats)
+    VALUES ('studio','plan','M','method','{"capability_ref":"method@1","deliveries":{"M1":"form@1"}}','d','{M1,M2}','s','judgment@1',5,5,'CNY',5,'2027-01-05','user_mei','{env-a}','{t}',1)`)
+  await w.sql(`INSERT INTO eval_runs(org_id,plan_id,env_id,task,arm,repeat,attempt,run_id,state,hard_failure) VALUES ('studio','plan','env-a','t','M1',1,1,'run','recorded',true)`)
+  await as(w, owner, async (ctx) => {
+    const [cap] = await ctx.tx.rows(`SELECT * FROM capability_versions WHERE org_id=app_org() AND capability_id='method'`)
+    for (const [form, envId, failed] of [['form', 'env-a', true], ['form', 'env-b', false], ['other', 'env-a', false], [null, 'env-a', false]] as const) {
+      const how: Target & { envId: string } = { envId, ...(form ? { delivery: { type: 'delivery', id: form, revision: 1 } } : {}) }, now = (await evaluate(ctx, cap!, how)).blockers
+      assert.equal(now.some((b) => b.code === 'hard_failure'), failed, `${form} in ${envId}`); same(now, (await before.evaluate(ctx, cap!, how)).blockers, { form, envId })
+    }
+  })
 })
 
 /** `n` more capabilities with 85 versions each, the newest approved and in need of the same part. */
