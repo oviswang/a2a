@@ -35,6 +35,14 @@ test('confirm page: sign in, see everything, approve once', async () => {
   assert.match(again.text, /已经使用过/); assert.doesNotMatch(again.text, /name="decision"/)
 })
 
+test('Muse and Muse Code, two products of one maker, are told apart by the name they registered under', async () => {
+  for (const [clientName, shown] of [['Muse', 'Muse'], ['Meta Muse', 'Muse'], ['Muse Code', 'Muse Code'], ['muse_code', 'Muse Code']] as const) {
+    const { accessToken } = await s.authorize({ user: 'zhou', clientName }), r = await s.http(accessToken, 'create_org', { input: { name: `缪斯 ${newId('x')}` } }), b = s.browser('zhou')
+    const page = await b.signedIn(await b.open(new URL(r.body['data'].confirm_url).pathname), 'zhou')
+    assert.equal(/发起客户端<\/dt><dd>([^<]*)</.exec(page.text)?.[1], shown, clientName)
+  }
+})
+
 test("someone else's confirm link looks like one that does not exist, and cannot be approved", async () => {
   const p = await pending('lin'), mei = new Browser(s.origin), own = await pending('mei')
   const page = await mei.signedIn(await mei.open(own.path), 'mei')

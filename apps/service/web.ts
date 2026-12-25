@@ -24,7 +24,8 @@ import { COMPANION_NAME } from './tools.ts'
 import { problem, say, TITLES, type Lang } from './words.ts'
 
 export const CLIENT_NAMES: Record<string, string> = { claude_code: 'Claude Code', codex: 'Codex', muse: 'Muse', cursor: 'Cursor', chatgpt: 'ChatGPT', other: '其他客户端' }
-const clientName = (kind: string, lang: Lang): string => (lang === 'en' && kind === 'other' ? 'Another client' : CLIENT_NAMES[kind] ?? kind)
+/** Two products are called Muse. They are one kind in the database, and which one it is only its own name says. */
+const clientName = (kind: string, lang: Lang, called?: string | null): string => (lang === 'en' && kind === 'other' ? 'Another client' : kind === 'muse' && /code/i.test(called ?? '') ? 'Muse Code' : CLIENT_NAMES[kind] ?? kind)
 const STATUS_TEXT: Record<string, Record<Lang, string>> = {
   confirmed: { zh: '已确认。请回到你的智能体继续。', en: 'Confirmed. Go back to your agent to continue.' }, approved: { zh: '已同意。请回到你的智能体继续。', en: 'Agreed. Go back to your agent to continue.' },
   consumed: { zh: '这次确认已经使用过。', en: 'This confirmation was already used.' }, redeemed: { zh: '这次绑定已经使用过。', en: 'This session binding was already used.' },
@@ -219,7 +220,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
     const operation = c.action === 'commit_share' ? '提交提案' : getOp(c.action)?.title ?? c.action
     const { main, technical, open: unfolded } = inParts(c.action, forPage(c.action, c.preview, lang))
     send(res, title, html`
-      <div class="facts"><dl><dt>${t('操作', 'Action')}</dt><dd><strong>${t(operation, TITLES[operation] ?? operation)}</strong></dd>${!(c.org === null && c.preview && '组织' in c.preview) && html`<dt>${t('组织', 'Organization')}</dt><dd>${c.org ?? t('不属于任何组织', 'Does not belong to any organization')}</dd>`}<dt>${t('发起客户端', 'Requested by')}</dt><dd>${clientName(c.client, lang)}</dd>
+      <div class="facts"><dl><dt>${t('操作', 'Action')}</dt><dd><strong>${t(operation, TITLES[operation] ?? operation)}</strong></dd>${!(c.org === null && c.preview && '组织' in c.preview) && html`<dt>${t('组织', 'Organization')}</dt><dd>${c.org ?? t('不属于任何组织', 'Does not belong to any organization')}</dd>`}<dt>${t('发起客户端', 'Requested by')}</dt><dd>${clientName(c.client, lang, c.called)}</dd>
         <dt>${t('有效期至', 'Valid until')}</dt><dd>${when(c.expiresAt, lang)}</dd><dt>${t('内容摘要', 'Content digest')}</dt><dd><code>${c.digest}</code></dd></dl></div>
       <h2>${t('将要执行的内容', 'What will be done')}</h2><div class="preview">${describe(main, '', lang)}</div>${technical && html`<details${unfolded && html` open`}><summary>${t('技术信息', 'Technical details')}</summary><div class="preview">${describe({ details: technical }, '', lang)}</div></details>`}
       <p>${t('请核对全部内容。确认只对这份内容有效一次。', 'Check all of it. Your confirmation is valid once, and only for this content.')}</p>
@@ -238,7 +239,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
     const open = b.status === 'pending' && b.expiresAt > env.now(), lang = langOf(res), t = inLang(res)
     if (!open) return send(res, t('选择组织', 'Choose an organization'), html`<p>${b.status === 'pending' ? t('请求已过期，请回到智能体重新选择。', 'This request has expired. Go back to your agent and choose again.') : answered(b.status, b.expiresAt, env.now(), lang)}</p>${whoami(res, me)}`)
     send(res, t('让这次会话使用这个组织？', 'Let this session use this organization?'), html`
-      <div class="facts"><dl><dt>${t('组织', 'Organization')}</dt><dd><strong>${b.org}</strong></dd><dt>${t('发起客户端', 'Requested by')}</dt><dd>${clientName(b.client, lang)}</dd><dt>${t('有效期至', 'Valid until')}</dt><dd>${when(b.expiresAt, lang)}</dd></dl></div>
+      <div class="facts"><dl><dt>${t('组织', 'Organization')}</dt><dd><strong>${b.org}</strong></dd><dt>${t('发起客户端', 'Requested by')}</dt><dd>${clientName(b.client, lang, b.called)}</dd><dt>${t('有效期至', 'Valid until')}</dt><dd>${when(b.expiresAt, lang)}</dd></dl></div>
       <p>${t('同意后，这个会话可以读取你有权看的受限资料，并执行敏感操作。', 'If you agree, this session can read the restricted assets that you may see, and run sensitive operations.')}</p>
       <p>${t('只影响发起请求的那一个会话。要换组织，请新开会话。如果这不是你刚刚发起的，请拒绝。', 'This affects only the one session that asked. To use another organization, open a new session. If you did not just start this, refuse it.')}</p>
       ${b.autoLookup && html`<p>${t('你已允许这个客户端自动查找。这次会话里，它也会在这个组织查找已批准的方法。可以在', 'You allowed this client to look things up automatically. In this session it does so in this organization too. You can switch that off on ')}<a href="/connections">${t('我的连接', 'My connections')}</a>${t('关闭。', '.')}</p>`}
