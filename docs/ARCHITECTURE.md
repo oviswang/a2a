@@ -72,6 +72,11 @@ trusted pages (login, consent, confirm) ── browser session ── core/trust
   joins or creates, writes the connection and marks the request as answered in one transaction, with the functions that
   `accept_invite` and `create_org` use. If any check fails, none of it happened: the page comes back with the reason and with
   what the person had entered, as far as it is still open.
+- The consent page always shows the address the person is signed in with, and says so when no invitation is open for it. Somebody
+  who agreed to automatic lookup before sees that agreement with its date and a ticked box under the organization, and can untick
+  it (`agreedBefore`). It counts only for the same person, the same client registration and the same organization, since the
+  person last joined it, and only while the last thing they said was yes: switching lookup off, disconnecting, or connecting
+  again without the tick ends it. A connection that merely expired does not.
 - Names of people and organizations can be chosen freely. An invitation is shown field by field with the verified address of
   whoever sent it, names lose invisible characters at sign-in, and organizations with one name are told apart by the end of
   their id, there and on the pages for approving.

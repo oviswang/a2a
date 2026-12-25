@@ -200,6 +200,9 @@ test('sign-in goes through a real OpenID provider with state, nonce and PKCE; an
     const i = await idp.interactionDetails(req, res), grant = new idp.Grant({ accountId: subject, clientId: 'a2a' }); grant.addOIDCScope('openid profile email')
     await idp.interactionFinished(req, res, { login: { accountId: subject, remember: false }, consent: { grantId: await grant.save() } })
   }
+  // Whoever signed out to use another account gets to pick one. Otherwise the sign-in service would send them straight back with the old one.
+  const prompt = async (path: string) => new URL((await fetch(svc.origin + path, { redirect: 'manual' })).headers.get('location')!).searchParams.get('prompt')
+  assert.deepEqual([await prompt('/login?next=/consent/x'), await prompt('/login?another=1&next=/consent/x')], [null, 'select_account'])
   const signIn = async (b: Browser) => {
     const away = await b.open('/login'); assert.equal(new URL(away.url).origin, issuer)
     const q = new URL(away.url).searchParams
