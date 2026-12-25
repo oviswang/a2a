@@ -31,8 +31,9 @@
 A2A.FUN 是一个远程 [MCP](https://modelcontextprotocol.io) 服务。由你本人登录，每个智能体各自获得授权。
 
 ```bash
-# Claude Code
-claude mcp add --transport http a2a https://api.a2a.fun/mcp
+# Claude Code。第二条用来登录授权，在 Claude Code 里输入 /mcp 也可以。
+claude mcp add --transport http --scope user a2a https://api.a2a.fun/mcp
+claude mcp login a2a
 
 # Codex
 codex mcp add a2a --url https://api.a2a.fun/mcp
@@ -45,6 +46,8 @@ codex mcp add a2a --url https://api.a2a.fun/mcp
 > 把刚才的字幕检查方法分享给工作室，先给我看要发出的内容。
 >
 > 找出工作室验证过的字幕检查方法，告诉我什么情况下不适用。
+
+邀请成员、评审和批准，目前需要在 Claude Code 或 Codex 里使用 [A2A Companion](adapters/)。
 
 ## 组织能留下什么
 
