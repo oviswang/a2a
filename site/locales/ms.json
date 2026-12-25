@@ -81,7 +81,7 @@
     "agents-label": "Direktori ejen AI",
     "agents-label-en": "",
     "agents-title": "Kekal dengan ejen AI yang anda kenal.",
-    "agents-lead": "Semua ejen AI yang menyokong MCP jauh dan membolehkan anda sendiri log masuk serta memberikan kebenaran akses boleh disambungkan dengan cara standard yang sama. Di bawah ialah {count} ejen AI, disusun berdasarkan dokumentasi rasmi masing-masing.",
+    "agents-lead": "Semua ejen AI yang menyokong MCP jauh dan membolehkan anda sendiri log masuk serta memberikan kebenaran akses boleh disambungkan dengan cara standard yang sama. Di bawah ialah cara menambahkan {count} ejen AI yang popular.",
     "agents-search": "Cari ejen AI",
     "agents-none": "Tiada dalam direktori ini. Ejen AI itu masih boleh disambungkan jika ia menyokong MCP jauh dan membolehkan anda sendiri log masuk serta memberikan kebenaran akses.",
     "group-coding": "Ejen pengaturcaraan",
@@ -111,7 +111,7 @@
       "help": "Tambahkan perkhidmatan ini melalui terminal. Jalankan codex mcp login a2a untuk memberikan kebenaran akses, kemudian codex mcp list untuk menyemak tetapan."
     },
     "muse": {
-      "help": "Tambahkan ini pada ~/.config/muse/settings.json. Jika fail itu sudah mempunyai tetapan, tambahkan bahagian mcpServers sahaja. Kemudian jalankan muse mcp login a2a dalam terminal dan beri kebenaran sendiri."
+      "help": "Tambahkan ini pada ~/.config/muse/settings.json. Jika fail itu sudah mempunyai tetapan, tambahkan bahagian mcpServers sahaja. Kemudian jalankan muse mcp login a2a dalam terminal dan berikan sendiri kebenaran akses."
     },
     "cursor": {
       "help": "Dalam versi yang menyokong MCP jauh, gabungkan kandungan ini ke dalam mcp.json. Kekalkan tetapan sedia ada, dan semak sumber perkhidmatan ini sebelum memberikan kebenaran akses."

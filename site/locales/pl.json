@@ -81,7 +81,7 @@
     "agents-label": "Katalog agentów",
     "agents-label-en": "",
     "agents-title": "Zostań przy agencie, którego znasz.",
-    "agents-lead": "Każdego agenta, który obsługuje zdalne serwery MCP i pozwala ci osobiście się zalogować i autoryzować dostęp, podłączysz w ten sam standardowy sposób. Poniżej zebraliśmy {count} agentów na podstawie oficjalnej dokumentacji ich producentów.",
+    "agents-lead": "Każdego agenta, który obsługuje zdalne serwery MCP i pozwala ci osobiście się zalogować i autoryzować dostęp, podłączysz w ten sam standardowy sposób. Poniżej pokazujemy, jak dodać {count} popularnych agentów.",
     "agents-search": "Szukaj agenta",
     "agents-none": "Nie ma go w katalogu. Można go jednak podłączyć, jeśli obsługuje zdalne serwery MCP i pozwala ci osobiście się zalogować i autoryzować dostęp.",
     "group-coding": "Agenci do programowania",
@@ -99,7 +99,7 @@
     "idea-3-more": "Współpracownicy sprawdzają, poprawiają i aktualizują metody, a następna osoba zaczyna od najnowszej wersji.",
     "idea-4-more": "Liczy się to, czy jest mniej poprawek i więcej przyjętych prac, a nie to, ile razy użyto AI.",
     "copy": "Kopiuj",
-    "agent-bridge": "Polecenie uruchamia na Twoim komputerze mały program open source, który nawiązuje połączenie i otwiera stronę logowania. Najpierw zainstaluj Node.js.",
+    "agent-bridge": "Polecenie uruchamia na twoim komputerze mały program open source, który nawiązuje połączenie i otwiera stronę logowania. Najpierw zainstaluj Node.js.",
     "policy": "Polityka prywatności",
     "terms": "Warunki korzystania"
   },
@@ -111,7 +111,7 @@
       "help": "Dodaj usługę w terminalu. Uruchom codex mcp login a2a, aby ją autoryzować, a potem codex mcp list, aby sprawdzić konfigurację."
     },
     "muse": {
-      "help": "Dodaj ten tekst do ~/.config/muse/settings.json. Jeśli plik zawiera już ustawienia, dodaj tylko część mcpServers. Następnie uruchom w terminalu muse mcp login a2a i samodzielnie autoryzuj dostęp."
+      "help": "Dodaj ten tekst do ~/.config/muse/settings.json. Jeśli plik zawiera już ustawienia, dodaj tylko część mcpServers. Następnie uruchom w terminalu muse mcp login a2a i samodzielnie autoryzuj dostęp."
     },
     "cursor": {
       "help": "W wersji obsługującej zdalne serwery MCP dołącz ten tekst do pliku mcp.json. Zachowaj dotychczasowe ustawienia i przed autoryzacją sprawdź, skąd pochodzi usługa."

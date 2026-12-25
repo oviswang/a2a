@@ -81,7 +81,7 @@
     "agents-label": "Annuaire des agents",
     "agents-label-en": "",
     "agents-title": "Gardez votre agent habituel.",
-    "agents-lead": "Tout agent qui prend en charge les serveurs MCP distants et vous permet de vous identifier et de donner vous-même l’autorisation peut se connecter de la même façon standard. Voici {count} agents, répertoriés d’après la documentation officielle de chacun.",
+    "agents-lead": "Tout agent qui prend en charge les serveurs MCP distants et vous permet de vous identifier et de donner vous-même l’autorisation peut se connecter de la même façon standard. Voici comment ajouter {count} agents populaires.",
     "agents-search": "Rechercher un agent",
     "agents-none": "Il n’est pas dans l’annuaire. Il peut quand même se connecter s’il prend en charge les serveurs MCP distants et vous permet de vous identifier et de donner vous-même l’autorisation.",
     "group-coding": "Agents de programmation",

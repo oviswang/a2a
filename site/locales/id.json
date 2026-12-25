@@ -81,7 +81,7 @@
     "agents-label": "Direktori agen AI",
     "agents-label-en": "",
     "agents-title": "Tetap pakai agen AI andalan Anda.",
-    "agents-lead": "Semua agen AI yang mendukung MCP jarak jauh dan memungkinkan Anda login serta memberi otorisasi sendiri bisa terhubung dengan cara standar yang sama. Di bawah ini ada {count} agen AI, disusun dari dokumentasi resmi masing-masing.",
+    "agents-lead": "Semua agen AI yang mendukung MCP jarak jauh dan memungkinkan Anda login serta memberi otorisasi sendiri bisa terhubung dengan cara standar yang sama. Berikut cara menambahkan {count} agen AI populer.",
     "agents-search": "Cari agen AI",
     "agents-none": "Tidak ada di direktori ini. Agen AI itu tetap bisa terhubung asalkan mendukung MCP jarak jauh dan memungkinkan Anda login serta memberi otorisasi sendiri.",
     "group-coding": "Agen pemrograman",
@@ -99,7 +99,7 @@
     "idea-3-more": "Rekan kerja memverifikasi, memperbaiki, dan memperbarui metode yang ada, sehingga orang berikutnya mulai dari versi terbaru.",
     "idea-4-more": "Yang dilihat adalah apakah kerja ulang berkurang dan hasil kerja yang lolos pemeriksaan bertambah, bukan seberapa sering AI dipakai.",
     "copy": "Salin",
-    "agent-bridge": "Perintah ini menjalankan program kecil sumber terbuka di komputer Anda. Program itu membuat koneksi dan membuka halaman masuk. Pasang Node.js terlebih dahulu.",
+    "agent-bridge": "Perintah ini menjalankan program kecil sumber terbuka di komputer Anda. Program itu membuat koneksi dan membuka halaman login. Pasang Node.js terlebih dahulu.",
     "policy": "Kebijakan privasi",
     "terms": "Ketentuan penggunaan"
   },
@@ -111,7 +111,7 @@
       "help": "Tambahkan layanan lewat terminal. Jalankan codex mcp login a2a untuk otorisasi, lalu codex mcp list untuk memastikan konfigurasinya."
     },
     "muse": {
-      "help": "Tambahkan ini ke ~/.config/muse/settings.json. Jika berkas itu sudah berisi pengaturan, tambahkan bagian mcpServers saja. Lalu jalankan muse mcp login a2a di terminal dan beri izin sendiri."
+      "help": "Tambahkan ini ke ~/.config/muse/settings.json. Jika file itu sudah berisi pengaturan, tambahkan bagian mcpServers saja. Lalu jalankan muse mcp login a2a di terminal dan selesaikan sendiri otorisasinya."
     },
     "cursor": {
       "help": "Di versi yang mendukung MCP jarak jauh, gabungkan isi ini ke mcp.json. Pertahankan konfigurasi yang sudah ada, dan periksa asal layanannya sebelum memberi otorisasi."

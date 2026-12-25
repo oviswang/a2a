@@ -81,7 +81,7 @@
     "agents-label": "Ajan dizini",
     "agents-label-en": "",
     "agents-title": "Alıştığınız ajanla devam edin.",
-    "agents-lead": "Uzak MCP destekleyen ve bizzat giriş yapıp yetki vermenize izin veren her ajan aynı standart yöntemle bağlanabilir. Aşağıdaki {count} ajanı, üreticilerinin resmî belgelerine dayanarak derledik.",
+    "agents-lead": "Uzak MCP destekleyen ve bizzat giriş yapıp yetki vermenize izin veren her ajan aynı standart yöntemle bağlanabilir. Aşağıda, yaygın kullanılan {count} ajanın nasıl ekleneceğini bulabilirsiniz.",
     "agents-search": "Ajan ara",
     "agents-none": "Dizinde yok. Uzak MCP destekliyorsa ve bizzat giriş yapıp yetki vermenize izin veriyorsa yine de bağlanabilir.",
     "group-coding": "Kodlama ajanları",
@@ -99,7 +99,7 @@
     "idea-3-more": "Ekip arkadaşları yöntemleri doğrular, düzeltir ve günceller. Sıradaki kişi işe en güncel sürümle başlar.",
     "idea-4-more": "Önemli olan yapay zekânın kaç kez kullanıldığı değil, revizyonların azalması ve kabul edilen işlerin artmasıdır.",
     "copy": "Kopyala",
-    "agent-bridge": "Komut, bilgisayarında küçük bir açık kaynak program çalıştırır. Bağlantıyı bu program kurar ve giriş sayfasını açar. Önce Node.js’i yükle.",
+    "agent-bridge": "Komut, bilgisayarınızda küçük bir açık kaynaklı program çalıştırır. Bağlantıyı bu program kurar ve giriş sayfasını açar. Önce Node.js’i yükleyin.",
     "policy": "Gizlilik politikası",
     "terms": "Kullanım koşulları"
   },
@@ -111,7 +111,7 @@
       "help": "Hizmeti terminalden ekleyin. Yetkilendirmek için codex mcp login a2a, ardından kurulumu kontrol etmek için codex mcp list komutunu çalıştırın."
     },
     "muse": {
-      "help": "Bunu ~/.config/muse/settings.json dosyasına ekle. Dosyada zaten ayarlar varsa yalnızca mcpServers bölümünü ekle. Sonra terminalde muse mcp login a2a komutunu çalıştır ve erişimi kendin onayla."
+      "help": "Bunu ~/.config/muse/settings.json dosyasına ekleyin. Dosyada zaten ayarlar varsa yalnızca mcpServers bölümünü ekleyin. Ardından terminalde muse mcp login a2a komutunu çalıştırın ve yetkilendirmeyi kendiniz yapın."
     },
     "cursor": {
       "help": "Uzak MCP destekleyen bir sürümde bunu mcp.json dosyasına ekleyin. Mevcut ayarlarınızı koruyun ve yetkilendirmeden önce hizmetin kaynağını kontrol edin."

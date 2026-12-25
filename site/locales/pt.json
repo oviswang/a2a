@@ -81,7 +81,7 @@
     "agents-label": "Diretório de agentes",
     "agents-label-en": "",
     "agents-title": "Siga com o agente que você já conhece.",
-    "agents-lead": "Qualquer agente que aceite MCP remoto, com login e autorização feitos por você, pode se conectar da mesma forma padronizada. Aqui reunimos {count}, com base na documentação oficial de cada um.",
+    "agents-lead": "Qualquer agente que aceite MCP remoto, com login e autorização feitos por você, pode se conectar da mesma forma padronizada. Veja como adicionar {count} agentes populares.",
     "agents-search": "Buscar agentes",
     "agents-none": "Não está no diretório. Mesmo assim, ele pode se conectar se aceitar MCP remoto, com login e autorização feitos por você.",
     "group-coding": "Agentes de programação",
@@ -111,7 +111,7 @@
       "help": "Adicione o serviço por um terminal. Execute codex mcp login a2a para autorizar e confira a configuração com codex mcp list."
     },
     "muse": {
-      "help": "Adicione isto a ~/.config/muse/settings.json. Se o arquivo já tiver configurações, adicione só a parte mcpServers. Depois execute muse mcp login a2a em um terminal e autorize o acesso você mesmo."
+      "help": "Adicione isto a ~/.config/muse/settings.json. Se o arquivo já tiver configurações, adicione só a parte mcpServers. Depois execute muse mcp login a2a em um terminal e faça você a autorização."
     },
     "cursor": {
       "help": "Em uma versão compatível com MCP remoto, junte isto ao mcp.json. Mantenha as configurações que já existem e confirme a origem do serviço antes de autorizar."

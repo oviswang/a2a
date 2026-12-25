@@ -81,7 +81,7 @@
     "agents-label": "Agentenverzeichnis",
     "agents-label-en": "",
     "agents-title": "Bleib bei dem Agenten, den du kennst.",
-    "agents-lead": "Jeder Agent, der Remote-MCP unterstützt und bei dem du dich selbst anmelden und den Zugriff autorisieren kannst, lässt sich auf demselben Standardweg verbinden. Hier findest du {count} Agenten, zusammengestellt nach der offiziellen Dokumentation des jeweiligen Anbieters.",
+    "agents-lead": "Jeder Agent, der Remote-MCP unterstützt und bei dem du dich selbst anmelden und den Zugriff autorisieren kannst, lässt sich auf demselben Standardweg verbinden. Hier siehst du, wie du {count} gängige Agenten hinzufügst.",
     "agents-search": "Agenten suchen",
     "agents-none": "Nicht im Verzeichnis. Verbinden lässt sich der Agent trotzdem, wenn er Remote-MCP unterstützt und du dich selbst anmelden und den Zugriff autorisieren kannst.",
     "group-coding": "Coding-Agenten",

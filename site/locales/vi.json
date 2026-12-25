@@ -81,7 +81,7 @@
     "agents-label": "Danh mục AI agent",
     "agents-label-en": "",
     "agents-title": "Cứ dùng AI agent bạn đã quen.",
-    "agents-lead": "Mọi AI agent hỗ trợ MCP từ xa và cho phép chính bạn đăng nhập, cấp quyền đều có thể kết nối theo cùng một cách tiêu chuẩn. Dưới đây là {count} AI agent, tổng hợp theo tài liệu chính thức của từng hãng.",
+    "agents-lead": "Mọi AI agent hỗ trợ MCP từ xa và cho phép chính bạn đăng nhập, cấp quyền đều có thể kết nối theo cùng một cách tiêu chuẩn. Dưới đây là cách thêm {count} AI agent phổ biến.",
     "agents-search": "Tìm AI agent",
     "agents-none": "Không có trong danh mục. AI agent đó vẫn có thể kết nối, miễn là hỗ trợ MCP từ xa và cho phép chính bạn đăng nhập, cấp quyền.",
     "group-coding": "AI agent lập trình",
@@ -111,7 +111,7 @@
       "help": "Thêm dịch vụ từ terminal. Chạy codex mcp login a2a để cấp quyền, rồi dùng codex mcp list để kiểm tra cấu hình."
     },
     "muse": {
-      "help": "Thêm nội dung này vào ~/.config/muse/settings.json. Nếu tệp đã có cài đặt, chỉ thêm phần mcpServers. Sau đó chạy muse mcp login a2a trong cửa sổ dòng lệnh và tự mình cấp quyền."
+      "help": "Thêm nội dung này vào ~/.config/muse/settings.json. Nếu tệp đã có cấu hình, chỉ thêm phần mcpServers. Sau đó chạy muse mcp login a2a trong terminal và tự mình cấp quyền."
     },
     "cursor": {
       "help": "Dùng phiên bản có hỗ trợ MCP từ xa và gộp phần này vào mcp.json. Giữ nguyên cấu hình đang có, xác nhận nguồn của dịch vụ rồi mới cấp quyền."
