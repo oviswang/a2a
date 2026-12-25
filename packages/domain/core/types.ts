@@ -2,7 +2,8 @@ import type { Tx, Db } from './db.ts'
 import type { Json } from './util.ts'
 
 export type Permission = 'member' | 'maintainer' | 'owner'
-export type ClientKind = 'claude_code' | 'codex' | 'muse' | 'cursor' | 'chatgpt' | 'other'
+export const CLIENT_KINDS = ['claude_code', 'codex', 'muse', 'cursor', 'chatgpt', 'other'] as const
+export type ClientKind = (typeof CLIENT_KINDS)[number]
 
 /** What the transport proved about the caller. Nothing here comes from model-supplied arguments. */
 export interface Principal {
@@ -32,6 +33,8 @@ export interface Env {
   storageLimit?: number
   /** Who may create organizations: anyone signed in ('open' or undefined), or only these verified emails or whole domains. An empty list closes it. */
   orgCreation?: 'open' | string[]
+  /** Kinds of client that may not look things up or record a use without being asked, for now. The client names itself, so this is a brake and protects nothing. */
+  lookupOffFor?: ReadonlySet<ClientKind> | undefined
   /** Active organizations one person may have created. Undefined: 5. */
   maxOrgsPerPerson?: number
   ttl: { contextHours: number; confirmMinutes: number; ticketMinutes: number; exportHours: number }
@@ -105,6 +108,11 @@ export interface Op<I = any, O = any> {
   /** Set next to a `confirm` that may return null. Clients then show the person what is about to be sent. */
   confirmSometimes?: true
   handler: (ctx: Ctx, input: I) => Promise<O>
+  /**
+   * On a lookup, from input that nobody has checked: what is said when it got no answer, and how many milliseconds it may take, `all` with the time in line or `work` without, and `each` statement of it. Somebody goes on working
+   * meanwhile, so the client is never told to try again.
+   */
+  lookup?: (input: Record<string, unknown>) => { unanswered: string; all?: number; work?: number; each?: number }
   /** Not listed over MCP (e.g. raw file import). Still reachable over HTTP. */
   httpOnly?: boolean
   /**

@@ -3,7 +3,7 @@ import addFormats from 'ajv-formats'
 import type { Ctx, Env, Op, OrgScope, Permission, Principal, Result } from './types.ts'
 import type { Tx } from './db.ts'
 import { AppError, fail, fromDatabase } from './errors.ts'
-import { goesOn, refuseWhenStopped } from './stop.ts'
+import { goesOn, paused, refuseWhenStopped } from './stop.ts'
 import { storedBytes } from './usage.ts'
 import { digestOf, doUrl, forThePerson, newId, sha256, UNTRUSTED, type Json } from './util.ts'
 
@@ -17,7 +17,12 @@ export function validate(schema: Record<string, unknown>, value: unknown): strin
   return v(value) ? [] : (v.errors ?? []).map((e) => `${e.instancePath || '/'} ${e.keyword}${e.keyword === 'required' ? ':' + e.params['missingProperty'] : e.keyword === 'additionalProperties' ? ':' + e.params['additionalProperty'] : ''}`)
 }
 
-export interface CallOptions { idempotencyKey?: string | undefined; intentId?: string | undefined; requestId?: string | undefined }
+export interface CallOptions { idempotencyKey?: string | undefined; intentId?: string | undefined; requestId?: string | undefined; /** When it has to be over, as Date.now() gives it. Left out: see `lookup` of the operation. */ until?: number | undefined }
+/** What a lookup ends with that nobody answered: too late, too much, or the database is gone. It never says that there is no method. Undefined for any other operation. */
+export function unanswered(op: Op, input: unknown, why?: AppError): AppError | undefined {
+  const l = op.lookup?.((input ?? {}) as Record<string, unknown>)
+  return l && new AppError('UNAVAILABLE', l.unanswered, { retryable: false, details: { ...why?.details, reason: 'lookup_not_answered' } })
+}
 
 /** Said to an agent about something only the person may do: the page for it, or the Companion where there is none yet. */
 function notByAgent(env: Env, op: Op, input: unknown): never {
@@ -30,11 +35,11 @@ function notByAgent(env: Env, op: Op, input: unknown): never {
  * What has to hold in an organization before an operation runs there, for a call by an agent and for the person's own page alike. The caller
  * has proved the membership and read the two pauses. `input` is not checked yet.
  */
-export async function admit(env: Env, tx: Tx, op: Op, org: Pick<OrgScope, 'id' | 'permissions' | 'trusted'>, paused: { access_paused: boolean; writes_paused: boolean }, input?: unknown): Promise<void> {
-  if (paused.access_paused && !org.permissions.has('owner')) fail('UNAVAILABLE', OWNERS_ONLY)
+export async function admit(env: Env, tx: Tx, op: Op, org: Pick<OrgScope, 'id' | 'permissions' | 'trusted'>, shut: { access_paused: boolean; writes_paused: boolean }, input?: unknown): Promise<void> {
+  if (shut.access_paused && !org.permissions.has('owner')) fail('UNAVAILABLE', OWNERS_ONLY)
   if (!(op.allow ?? ['member']).some((x) => org.permissions.has(x))) fail('FORBIDDEN', '你在当前组织没有执行此操作的权限。')
   if (op.sensitive && !org.trusted) notByAgent(env, op, input)
-  if (op.write && paused.writes_paused && !op.allowWhenPaused) fail('UNAVAILABLE', '组织已暂停写入。')
+  if (op.write && shut.writes_paused && !op.allowWhenPaused) throw paused()
   if (op.write && !op.allowWhenPaused && env.storageLimit && await storedBytes(tx, org.id) >= env.storageLimit)
     throw new AppError('QUOTA', '组织的存储额度已用完，暂时不能新增内容。读取不受影响。', { retryable: false })
 }
@@ -147,7 +152,7 @@ export async function consumeConfirmation(ctx: Ctx, action: string, intentId: st
 
 /** The only way any transport runs an operation: authorize → validate → once-only → act → audit, in one transaction. */
 export async function execute<T = any>(env: Env, principal: Principal, op: Op, input: unknown, opts: CallOptions = {}): Promise<Result<T>> {
-  const requestId = opts.requestId ?? newId('req'), seen: { org: string | null } = { org: null }
+  const requestId = opts.requestId ?? newId('req'), seen: { org: string | null } = { org: null }, most = op.lookup?.((input ?? {}) as Record<string, unknown>), ms = most?.all ?? most?.work, until = opts.until ?? (ms && Date.now() + ms)
   input = structuredClone(input)                             // previews add what they showed; the caller's object stays as it was
   try {
     const data = await env.db.tx({ user: principal.userId }, async (tx) => {
@@ -199,7 +204,7 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
       await tx.run('UPDATE idempotency SET response=$6 WHERE org_id=$1 AND actor=$2 AND client=$3 AND operation=$4 AND key=$5', [...scopeKey, JSON.stringify(forReplay(out))])
       await stillAllowed(ctx)
       return JSON.parse(JSON.stringify(out ?? null))
-    })
+    }, until ? { until, each: most?.each } : undefined)
     if (data && typeof data === 'object' && 'next_cursor' in data) {
       const { next_cursor, ...rest } = data as Record<string, unknown>
       return { data: rest as T, request_id: requestId, ...(next_cursor ? { next_cursor: String(next_cursor) } : {}) }
@@ -209,7 +214,7 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
     const err = e instanceof AppError ? e : fromDatabase(e) ?? unexpected(e)
     // Refused access is attributable, by identifiers only, so that repeated attempts can be noticed.
     env.log('op.failed', { op: op.name, code: err.code, request_id: requestId, ...(REFUSALS.has(err.code) ? { connection_id: principal.connectionId, org_id: seen.org } : {}) })
-    throw err
+    throw e !== err && (err.code === 'UNAVAILABLE' || err.code === 'INTERNAL') ? unanswered(op, input, err) ?? err : err
   }
 }
 

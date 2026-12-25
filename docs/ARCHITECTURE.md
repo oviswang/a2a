@@ -63,7 +63,7 @@ the person's own pages (/do) ───────────── browser ses
     and nothing else). Never a title, an author or a reviewer, nor anything this session may not see; a version somebody has
     not judged yet is only "to check" for them, whatever others said. The notice comes last and gives way: without room in the
     answer, during a stop of all writes or after an error the lookup answers as if there were nothing. A Companion connecting
-    does not use it up. Only somebody who read or used a version before is told that it was stopped (`stoppedSince`).
+    does not use it up, and a lookup unasked that found nothing brings only the news that a version they used was stopped. Only somebody who read or used a version before is told that it was stopped (`stoppedSince`).
 14. **An agent looks things up by itself only when two people said so.** The person agrees for one connection, on the consent
     page or on `/connections` (`connections.auto_lookup_at`, null unless agreed), and an owner allows it for the organization
     (`orgs.auto_suggest`). `suggest_assets` and `report_use` without `explicit:true` need both, read again at every call
@@ -71,7 +71,10 @@ the person's own pages (/do) ───────────── browser ses
     organization created under a preview that says so starts with it on; any other is switched on by an owner only, on
     `/connections` or with `set_org_controls`. Any client may switch its person's connections off (`stop_automatic_lookup`, which
     runs again whenever it is repeated: `repeatable`); on needs the trusted page. `lookup_agreements` keeps each yes and each
-    withdrawal, and the audit log marks what was done under the agreement (`automatic`).
+    withdrawal, and the audit log marks what was done under the agreement (`automatic`). Nobody saw what a client sends by itself, so
+    category, language, market, purpose and the name of the task are short codes (`packages/contracts/short-fact.mjs`) or names this
+    person finds here anyway; anything else is refused without being repeated. The operator can stop it for one kind of client
+    (`LOOKUP_OFF_FOR`): a brake and no protection, because the client names itself.
 15. **What agents are told fits the connection and holds nothing a member wrote** (`INSTRUCTIONS` in `apps/service/mcp.ts` and
     in the Companion). Some clients pass on only the first line, cut after about 250 characters: it holds the whole rule in at
     most 245. Others pass on nothing, so the tool descriptions say the same on their own, in at most 1,000 characters each.
@@ -96,8 +99,14 @@ the person's own pages (/do) ───────────── browser ses
 
 ## Connecting
 
+- An invitation has a page of its own, `/do/join/<id>` (`apps/service/pages/join.ts`, `packages/domain/joining.ts`), and the text to
+  pass on leads there. The id is no secret: signed out it only asks to sign in, and anybody but the person invited reads the same
+  whether it exists or not. Joining there makes somebody a member and nothing else: no client is connected and automatic lookup
+  stays off. Opened again it says what holds now: with which client the person is connected, or what is left to do. The choice of
+  agent links to the join page of the website, `#way-<id>`; `AGENTS` follows `front` in `site/agents.json`, held by a test.
 - The consent page offers a person's organizations, their open invitations, a new organization if they may create one, and
-  none for now. Nothing is chosen in advance unless it is the only possibility. `openConnection` in `packages/domain/connect.ts`
+  none for now. Chosen in advance is only what leaves no real choice: the one organization somebody belongs to, while no invitation
+  is open to them and the client asks for no choice per session, or none where there is nothing else. `openConnection` in `packages/domain/connect.ts`
   joins or creates, writes the connection and marks the request as answered in one transaction, with the functions that
   `accept_invite` and `create_org` use. If any check fails, none of it happened: the page comes back with the reason and with
   what the person had entered, as far as it is still open.
@@ -105,7 +114,12 @@ the person's own pages (/do) ───────────── browser ses
   who agreed to automatic lookup before sees that agreement with its date and a ticked box under the organization, and can untick
   it (`agreedBefore`). It counts only for the same person, the same client registration and the same organization, since the
   person last joined it, and only while the last thing they said was yes: switching lookup off, disconnecting, or connecting
-  again without the tick ends it. A connection that merely expired does not.
+  again without the tick ends it. A connection that merely expired does not, nor one that the same client replaced.
+- A client that connects again gets one connection in place of the one it had: `openConnection` ends the person's active connection
+  of the same registration and the same mode, whatever its organization, and the page says so before. Never by name, which proves
+  nothing: two clients with one name stay, and `/connections` points at the older. The Companion registers anew at each sign-in,
+  so its windows are not cut off. Where the organization or, on somebody's own computer, the account changes, the page asks for a
+  new conversation, because the service cannot see what the old one still holds.
 - Names of people and organizations can be chosen freely. An invitation is shown field by field with the verified address of
   whoever sent it, names lose invisible characters at sign-in, and organizations with one name are told apart by the end of
   their id, there and on the pages for approving.
@@ -119,12 +133,23 @@ the person's own pages (/do) ───────────── browser ses
   an answer may get lost. After that, using it again ends the connection. The price: a refresh token that was stolen and used
   within that minute goes unnoticed. Codes get no such time. Over the limit `/oauth/token` answers in the words of OAuth, or
   clients would take the refusal for the end of their connection.
+- **A lookup never holds up the work** (`Op.lookup`). Without being asked, all of it ends within 4 seconds from the request on, the
+  time in line included, and no statement runs longer than 3 (`Limit` in `core/db.ts`); what comes too late is rolled back, so the
+  daily notice is not used up. `search_assets` compares every long method word by word and may work 8 seconds. Late, a full line,
+  no connection or an error of our own all read the same: `UNAVAILABLE`, `lookup_not_answered`, not to be repeated, and never that
+  there is no method. `suggest_assets` with `explicit:true` waits as anything else does.
+- **Nothing found is said in the same words whether nothing is there or something hidden is**, and only to whoever asked. A search
+  that found nothing leaves no line in the ledger. The answers of a lookup name the organization in `org`.
+- The names of kinds of work are to meet (`nearest` in `assets/rank.ts`): next to a card up to five names in use that share a word
+  with the asked one, the preview of a share the names in use that are close to a new one. Only names of what the person may use.
 - An empty answer of `suggest_assets` names the task categories in use that the caller may see: at most 20, and only short
   codes, because a longer one could be a sentence somebody wrote for other people's agents. Case, spaces, hyphens, dots and
   underscores do not matter when names are compared, and a method for `zh` also fits a request for `zh-CN`. The asked name is
   never replaced: every spelling in use counts (`sameTask`), so a stop recorded under one holds for all of them. Names that
   are not codes are counted (`other_task_kinds`), and whoever writes one gets the hint `not_a_code`. When only the language,
   market or purpose is in the way, `not_matched` names it with the codes in use instead.
+- While a person can use nothing at all in an organization, an explicit `suggest_assets` that finds nothing and `/do` show one made-up
+  example (`assets/example.ts`), labelled so. It has no reference and is stored and counted nowhere. An automatic lookup never gets it.
 - At equal standing `suggest_assets` puts what can be followed (skill, workflow) first. `omitted` names up to three more.
 - When more than three things that fit are for different purposes, `suggest_assets` guesses nothing. `too_wide` names the narrower
   task categories those methods are also filed under, codes only and possibly none; only what the organization made the default or
@@ -199,7 +224,8 @@ Requests are limited per connection, org and address, in memory, so one instance
 JSON-RPC batch counts. Business events must be sent uncompressed: the signature covers the bytes as sent, and
 only a verified event counts against its connector. `org_usage` holds requests per day and stored bytes;
 `ORG_STORAGE_MB` makes ordinary writes of a full org fail with `QUOTA`, while reads, stops and other orgs go on.
-`ORG_CREATION` and `MAX_ORGS_PER_PERSON` decide who may create orgs, and how many.
+`ORG_CREATION` and `MAX_ORGS_PER_PERSON` decide who may create orgs, and how many. While an owner has paused writing, what is
+refused says `org_writes_paused` and that neither repeating nor more rights would help.
 
 `A2A-Expected-Org` is sent by a window that was opened for one org. A token bound to another is refused with
 `NEW_SESSION_REQUIRED`.

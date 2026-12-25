@@ -1,7 +1,7 @@
 /** HTTP adapter: the same operations as MCP, for clients and connectors that speak plain HTTP. */
 import express, { type Request, type Response } from 'express'
-import type { Env, Op } from '#core/types.ts'
-import { execute } from '#core/execute.ts'
+import type { Env, Op, Result } from '#core/types.ts'
+import { execute, unanswered, type CallOptions } from '#core/execute.ts'
 import { AppError, fail } from '#core/errors.ts'
 import { ingestReceipt, type OrgTurn } from '#domain/receipts.ts'
 import { answer, refused } from './answers.ts'
@@ -14,7 +14,17 @@ import { refuseDeep } from './respond.ts'
 export const ALIASES: Record<string, string> = { '/v1/connectors': 'create_connector', '/v1/imports/preview': 'import_preview', '/v1/imports/commit': 'import_commit' }
 
 /** Runs work when it is the turn of the caller and their organization, see Turns in limits.ts. */
-export type InTurn = <T>(c: Caller, work: () => Promise<T>) => Promise<T>
+export type InTurn = <T>(c: Caller, work: () => Promise<T>, latest?: number) => Promise<T>
+/** One operation when its turn comes, the same for both transports. The time a lookup may take began with the request, and a line that is full or slow is no answer either. */
+export async function runInTurn(inTurn: InTurn, env: Env, c: Caller, op: Op, input: Record<string, unknown>, opts: CallOptions): Promise<Result> {
+  const all = op.lookup?.(input)?.all, until = all === undefined ? undefined : (c.since ?? Date.now()) + all; let began = false
+  try {
+    return await inTurn(c, () => { began = true; return execute(env, c.principal, op, input, { ...opts, until }) }, until)
+  } catch (e) {
+    const none = began ? undefined : unanswered(op, input); if (!none) throw e
+    env.log('op.failed', { op: op.name, code: none.code, request_id: opts.requestId ?? null }); throw none       // execute() logs what began
+  }
+}
 
 export function apiRoutes(env: Env, config: ServiceConfig, ops: readonly Op[], callerOf: (req: Request) => Promise<Caller>, inTurn: InTurn, events: { arrived(id: string, ip: string): void; inTurn: OrgTurn; verified(id: string): void }): express.Router {
   const r = express.Router(), byName = new Map(ops.map((o) => [o.name, o]))
@@ -30,7 +40,7 @@ export function apiRoutes(env: Env, config: ServiceConfig, ops: readonly Op[], c
     if (!b || typeof b !== 'object' || Array.isArray(b) || Object.keys(b).some((k) => k !== 'input' && k !== 'intent_id')) return fail('INVALID', '请求体只能包含 input 和 intent_id。')
     const { input, intent_id: intentId } = b as { input?: unknown; intent_id?: unknown }
     if (intentId !== undefined && (typeof intentId !== 'string' || !op.confirm)) return fail('INVALID', 'intent_id 不适用。')
-    const result = await inTurn(c, () => execute(env, c.principal, op, input ?? {}, { requestId: res.locals['requestId'], idempotencyKey: req.get('idempotency-key'), intentId: intentId as string | undefined }))
+    const result = await runInTurn(inTurn, env, c, op, (input ?? {}) as Record<string, unknown>, { requestId: res.locals['requestId'], idempotencyKey: req.get('idempotency-key'), intentId: intentId as string | undefined })
     res.json({ ...result, data: answer(result.data) })
   }
   // Authenticate before reading the body, so strangers cannot make us parse megabytes.

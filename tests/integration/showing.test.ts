@@ -213,7 +213,7 @@ test('suggestions: capitals do not matter, what is too long is named, and withou
   await put(w, 'long', { title: '很长的方法', payload: { ...complete.skill.payload, steps: '逐条核对。'.repeat(300) }, at: '2026-12-20' }); await put(w, 'short')
   await put(w, 'dead', { payload: { ...complete.skill.payload, steps: '逐条核对。'.repeat(300) } }); await needs(w, 'dead@1', await put(w, 'off', { status: 'suspended' }))
   const got = await suggest(zhou, { task_kind: 'SHOW_check', language: 'zh', market: 'DEMO' })
-  assert.deepEqual([got.cards.map((c: any) => c.ref), got.reduced_by_budget, got.omitted.map((o: any) => [o.ref, o.title, o.est_tokens > 1200]), got.known_task_kinds], [['short@1'], true, [['long@1', '很长的方法', true]], undefined])
+  assert.deepEqual([got.cards.map((c: any) => c.ref), got.reduced_by_budget, got.omitted.map((o: any) => [o.ref, o.title, o.est_tokens > 1200]), got.known_task_kinds], [['short@1'], true, [['long@1', '很长的方法', true]], ['subtitle_check']], 'and the name that shares a word, which holds methods on none of the cards')
   assert.equal((await zhou.call('search_assets', { task_kind: 'show_check', language: 'zh' })).items.length, 3)
   const none = await suggest(zhou, { task_kind: 'show_checking' })
   assert.deepEqual([none.cards, none.known_task_kinds, none.omitted], [[], ['subtitle_check', 'show_check'], undefined])
@@ -234,13 +234,13 @@ test('a failure sample is suggested as a warning, and a decision shows what came
   assert.equal((await lin.call('get_version', { ref: 'choice@1' })).notice, undefined)
 })
 
-test('search: the title counts most, a call is on record without its words, and a title that says nothing is not accepted', async () => {
+test('search: the title counts most, what was found is on record without the words asked for, and a title that says nothing is not accepted', async () => {
   const { w, lin, mei, zhou } = await studio()
   await put(w, 'body', { title: '别的', payload: { ...complete.skill.payload, steps: '比较响度峰值' }, at: '2026-12-20' }); await put(w, 'named', { title: '响度检查', at: '2026-12-01' })
   assert.deepEqual((await zhou.call('search_assets', { query: '响度' })).items.map((i: any) => i.ref), ['named@1', 'body@1'])
   await zhou.call('search_assets', { query: '!' })
   const log = await w.sql(`SELECT object_ref AS ref, detail FROM audit_log WHERE action='asset.searched' ORDER BY detail->>'count' DESC`)
-  assert.deepEqual(log.map((l: any) => [l.ref, l.detail]), [[null, { count: 2 }], [null, { count: 0 }]])
+  assert.deepEqual(log.map((l: any) => [l.ref, l.detail]), [[null, { count: 2 }]], 'an empty search leaves nothing')
   const s = await submit(lin, share('skill', { title: '待补' })), e = await rejects(accept(mei, s.submission_id), 'NOT_READY')
   assert.deepEqual(e.details!['problems'], [{ field: 'title', rule: 'placeholder' }])
 })

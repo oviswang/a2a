@@ -33,6 +33,8 @@ services:
       - { key: COOKIE_KEYS, generateValue: true }
       # Who may create organizations. The operator decides it in the dashboard: open, closed, or approved emails and domains.
       - { key: ORG_CREATION, sync: false }
+      # Optional: kinds of client that may not look things up unasked for now, see docs/deploy.md section 八.
+      - { key: LOOKUP_OFF_FOR, sync: false }
       # Entered by hand in the dashboard. None of these belong in the repository.
       # DATABASE_URL is the login printed by scripts/service-login.ts, never the owner a2a_admin that Render shows:
       # the owner could switch row level security off, and the service refuses to start with it.

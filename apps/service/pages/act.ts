@@ -9,8 +9,10 @@ import { STOPPED } from '#core/stop.ts'
 import { JOIN_PAGE, newId, sha256 } from '#core/util.ts'
 import { AUDIENCES, type Audience } from '#contracts/kinds.ts'
 import { CHANGED, checkAndApprove, OWN_WORK, previewStep, takeStep, viewInvite, viewProposal, viewVersion, viewWaiting, type Approval, type Check, type Invitation, type Place, type ProposalView, type Step } from '#domain/act.ts'
+import { EXAMPLE } from '#domain/assets/example.ts'
 import { isPoint, pointId, STANDARD, STANDARD_NAME } from '#domain/capabilities/standard.ts'
 import { LABEL } from '#ops/identity.ts'
+import { tell } from '../answers.ts'
 import { describe, firstMethod, html, when, WORDS, type Html } from '../html.ts'
 import { inLang, langOf } from '../language.ts'
 import type { WebSession } from '../login.ts'
@@ -22,10 +24,15 @@ type Handler = (req: Request, res: Response, me: WebSession) => Promise<void>
 export interface PageKit {
   send: (res: Response, title: string, body: Html, o?: { status?: number }) => void
   field: (req: Request, name: string) => string
-  signedIn: (fn: Handler) => RequestHandler
+  /** `out`: what somebody sees who is not signed in, instead of being sent there at once. */
+  signedIn: (fn: Handler, out?: (req: Request, res: Response) => void) => RequestHandler
   posted: (fn: Handler, limit?: string) => RequestHandler[]
   csrf: (me: WebSession) => Html
   whoami: (res: Response, me: WebSession) => Html
+  /** Where a person can go from a page that has nothing more to ask. */
+  ways: (res: Response) => Html
+  /** A client by the name it gave itself, else by its kind. */
+  client: (res: Response, kind: string, called: string | null) => string
 }
 /** Four thousand Chinese characters, as a browser sends them, and room for the rest of the form. */
 const LONG_FORM = '64kb'
@@ -95,11 +102,14 @@ export function actPages(env: Env, { send, field, signedIn, posted, csrf, whoami
   }
   const kept = (req: Request, names: (name: string) => boolean): [string, string][] => Object.keys(req.body as Obj).filter(names).map((n) => [n, field(req, n)])
 
+  /** One line of the made-up example. */
+  const made = (res: Response, of: keyof typeof EXAMPLE): string => inLang(res)(EXAMPLE[of], tell(EXAMPLE[of]) ?? EXAMPLE[of])
+
   // ── What waits ────────────────────────────────────────────────────────────────────────────
   r.get('/do', signedIn(async (_req, res, me) => {
     const { stopped, orgs, invitations } = await viewWaiting(env, me.userId), t = inLang(res), several = orgs.length > 1
     const dot = t(' · ', ' · '), at = (id: string) => (several ? `/${id}` : ''), waits = orgs.some((o) => o.proposals.length || o.checks.length || o.approvals.length)
-    send(res, t('等你处理的事', 'Waiting for you'), html`${stopped && pausedNotice(res)}${invitations.map((i) => html`<section><h2>${t('你收到一份邀请', 'You have an invitation')}</h2>${facts([[t('组织', 'Organization'), i.org_name], [t('邀请人', 'Invited by'), i.invited_by], [t('邀请人邮箱', 'Address of the inviter'), i.invited_by_email ?? t('没有记录', 'Not recorded')], [t('你的权限', 'Your permissions'), rights(res, i.permissions)], [t('邀请到期', 'Expires'), when(i.expires_at, langOf(res))]])}<p>${t('要加入，请在你的智能体里连接 A2A.FUN，然后在授权页面选择“接受邀请”。如果已经连接，对智能体说“接受邀请”就可以。', 'To join, connect A2A.FUN in your agent and choose “Accept the invitation” on the authorization page. If it is connected already, just tell your agent “accept the invitation”.')}</p></section>`)}
+    send(res, t('等你处理的事', 'Waiting for you'), html`${stopped && pausedNotice(res)}${invitations.map((i) => html`<section><h2>${t('你收到一份邀请', 'You have an invitation')}</h2>${facts([[t('组织', 'Organization'), i.org_name], [t('邀请人', 'Invited by'), i.invited_by], [t('邀请人邮箱', 'Address of the inviter'), i.invited_by_email ?? t('没有记录', 'Not recorded')], [t('你的权限', 'Your permissions'), rights(res, i.permissions)], [t('邀请到期', 'Expires'), when(i.expires_at, langOf(res))]])}<p><a class="button" href="/do/join/${i.invitation_id}">${t('查看并加入', 'See it and join')}</a></p></section>`)}
       ${!waits && !invitations.length && html`<p>${t('现在没有等你处理的事。', 'Nothing is waiting for you.')}</p>`}${!orgs.length && !invitations.length && html`<p>${t('你还没有加入任何组织。', 'You do not belong to any organization yet.')}</p>`}
       ${orgs.filter((o) => orgs.length === 1 || o.owner || o.closed || o.proposals.length || o.checks.length || o.approvals.length || o.own.length).map((o) => html`<section><h2>${o.place.name}</h2>
         ${o.closed && html`<p>${t('组织正在核对成员和授权，暂时只有所有者可以进入。', 'The organization is checking its members and authorizations. For now only owners can enter.')}</p>`}
@@ -107,7 +117,8 @@ export function actPages(env: Env, { send, field, signedIn, posted, csrf, whoami
         ${o.checks.map((v) => go(`/do/version/${v.ref}${at(o.place.id)}`, v.title, `${kindName(res, v.kind)}${dot}${t('请你检查', 'needs your check')}`))}
         ${o.approvals.map((v) => go(`/do/version/${v.ref}${at(o.place.id)}`, v.title, `${kindName(res, v.kind)}${dot}${t('检查通过了，可以批准', 'passed the check, ready to approve')}`))}
         ${!!o.own.length && html`<h3>${t('你提交的，等别人处理', 'Yours, waiting for somebody else')}</h3>${o.own.map((x) => go(x.id ? `/do/proposal/${x.id}` : `/do/version/${x.ref}${at(o.place.id)}`, x.title, x.id ? t('等另一位维护人接受', 'waits for another maintainer to accept it') : t('等别人检查并批准', 'waits for others to check and approve it')))}${o.alone && alone(res, o.owner, o.place)}`}
-        ${o.empty && html`<p>${t('这里还没有你可以使用的方法。', 'There is nothing here yet that you may use.')}</p>${firstMethod(langOf(res))}`}
+        ${o.empty && html`<p>${t('这里还没有你可以使用的方法。', 'There is nothing here yet that you may use.')}</p>${firstMethod(langOf(res))}${o.owner && html`<p>${t('可以先放三条：一个常用方法、一个容易犯的错、一个看起来不对但其实允许的例子。', 'Start with three things: a method you use often, a usual mistake, and a case that looks wrong but is allowed.')}</p>`}
+          <p class="note"><strong>${made(res, 'label')}</strong></p>${facts([[t('方法', 'Method'), made(res, 'title')], [t('步骤', 'Steps'), made(res, 'steps')], [t('容易犯的错', 'Usual mistake'), made(res, 'usual_mistake')], [t('例外', 'Exception'), made(res, 'exception')]])}`}
         ${o.owner && !(o.alone && o.own.length) && html`<p><a class="button plain" href="/do/invite/${o.place.id}">${t('邀请成员、指定维护人', 'Invite or appoint people')}</a></p>`}</section>`)}${nav(res, me, false)}`)
   }))
 

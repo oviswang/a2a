@@ -3,12 +3,11 @@ import type { Request, RequestHandler, Response } from 'express'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
-import type { Env, Op, Result } from '#core/types.ts'
-import { execute } from '#core/execute.ts'
+import type { ClientKind, Env, Op, Result } from '#core/types.ts'
 import { fail } from '#core/errors.ts'
 import { newId } from '#core/util.ts'
 import { answer } from './answers.ts'
-import type { InTurn } from './api.ts'
+import { runInTurn, type InTurn } from './api.ts'
 import type { Caller } from './oauth.ts'
 import { errorBody, toAppError } from './respond.ts'
 import { isCompanion, toolbox } from './tools.ts'
@@ -40,12 +39,12 @@ export const INSTRUCTIONS = {
   none: `A2A.FUN: this connection has no organization, so do not look anything up by yourself and do not bring it up. If the person wants one, they connect A2A.FUN again in this client and choose, join or create it on the page that opens.
 - list_invites shows their open invitations. When accept_invite answers in_use:true, this connection uses that organization from then on.${RULES}`,
 } as const
-interface Connection { mode: 'session' | 'single_org'; name: string | null; org: string | null; auto: boolean | null }
+interface Connection { mode: 'session' | 'single_org'; name: string | null; org: string | null; auto: boolean | null; kind: ClientKind }
 /** What the texts and the list depend on, as it is now. Undefined if it cannot be read: then nothing is done without being asked, and the full list serves every client. */
 const connectionOf = (env: Env, caller: Caller, inTurn: InTurn): Promise<Connection | undefined> =>
-  inTurn(caller, () => env.db.tx({ user: caller.principal.userId }, (tx) => tx.one(`SELECT c.mode, r.payload->>'client_name' AS name, o.id AS org, c.auto_lookup_at IS NOT NULL AND o.auto_suggest AS auto FROM connections c
+  inTurn(caller, () => env.db.tx({ user: caller.principal.userId }, (tx) => tx.one(`SELECT c.mode, c.client_kind AS kind, r.payload->>'client_name' AS name, o.id AS org, c.auto_lookup_at IS NOT NULL AND o.auto_suggest AS auto FROM connections c
     LEFT JOIN memberships m ON m.org_id=c.bound_org AND m.user_id=c.user_id AND m.status='active' AND m.epoch=c.bound_membership_epoch LEFT JOIN orgs o ON o.id=m.org_id
-    LEFT JOIN oauth_store r ON r.model='Client' AND r.id=c.client_id WHERE c.id=$1`, [caller.principal.connectionId]))).then((r) => r as unknown as Connection | undefined, (e) => { env.log('mcp.connection_unread', { code: toAppError(e).code }); return undefined })
+    LEFT JOIN oauth_store r ON r.model='Client' AND r.id=c.client_id WHERE c.id=$1`, [caller.principal.connectionId]))).then((r) => r && { ...r as unknown as Connection, auto: r['auto'] && !env.lookupOffFor?.has(r['kind']) }, (e) => { env.log('mcp.connection_unread', { code: toAppError(e).code }); return undefined })
 const instructionsFor = (c: Connection | undefined): string => INSTRUCTIONS[c?.mode === 'single_org' && !c.org ? 'none' : c?.auto ? 'auto' : 'ask']
 
 export function mcpHandler(env: Env, ops: readonly Op[], inTurn: InTurn): (req: Request, res: Response, caller: Caller) => Promise<void> {
@@ -59,11 +58,11 @@ export function mcpHandler(env: Env, ops: readonly Op[], inTurn: InTurn): (req: 
     if (op.write) delete input['idempotency_key']
     if (op.write && key !== undefined && typeof key !== 'string') fail('INVALID', 'idempotency_key 必须是字符串。')
     // A blank or non-string intent_id must fail as an unknown intent, not start a new preview.
-    return inTurn(caller, () => execute(env, caller.principal, op, input, {
+    return runInTurn(inTurn, env, caller, op, input, {
       requestId, intentId: op.confirm && intentId !== undefined ? String(intentId) : undefined,
       // MCP gives no stable identity to a retried call. A key made up here would let a retry write twice, so a missing one is refused as over HTTP.
       idempotencyKey: op.write ? key as string | undefined : undefined,
-    }))
+    })
   }
   const call = async (caller: Caller, name: string, args: Record<string, unknown>): Promise<CallToolResult> => {
     const requestId = newId('req'), op = box.get(name)

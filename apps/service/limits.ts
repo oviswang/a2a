@@ -47,9 +47,9 @@ export class Turns {
   /** `refused` hears for whom there was no place: a key, or 'all'. */
   constructor(refused: (key: string) => void = () => {}, o: { each?: number; all?: number; line?: number; waitMs?: number } = {}) { this.#refused = refused; this.#o = { each: 4, all: 8, line: 40, waitMs: 20_000, ...o } }
   get size(): number { return this.#places.size }
-  /** Name the person before the organization: whoever waits for the second place keeps the first, and that should only cost them. */
-  async run<T>(keys: readonly string[], work: () => Promise<T>): Promise<T> {
-    const held: string[] = [], until = Date.now() + this.#o.waitMs
+  /** Name the person before the organization: whoever waits for the second place keeps the first, and that should only cost them. `latest`: when to stop waiting, if that is sooner. */
+  async run<T>(keys: readonly string[], work: () => Promise<T>, latest = Infinity): Promise<T> {
+    const held: string[] = [], until = Math.min(Date.now() + this.#o.waitMs, latest)
     try {
       for (const k of [...keys, 'all']) { await this.#take(k, until); held.push(k) }
       return await work()

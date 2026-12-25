@@ -88,7 +88,7 @@ test('several lines arrive as they were typed and count once each', async () => 
 test('somebody who was invited or belongs nowhere is told what to do next', async () => {
   const { w, mei, lin, web, as } = await studio(); await w.person('eve'); await w.person('kim'); const eve = await as('eve'), kim = await as('kim')
   await mei.confirmed('invite_member', { email: 'eve@demo.invalid', permissions: ['member', 'maintainer'] })
-  const page = main(await eve.open('/do')); assert.match(page, /工作室/); assert.match(page, /mei@demo\.invalid/); assert.match(page, /接受邀请/); assert.doesNotMatch(page, /现在没有等你处理的事/)
+  const page = main(await eve.open('/do')); assert.match(page, /工作室/); assert.match(page, /mei@demo\.invalid/); assert.match(page, /href="\/do\/join\/inv_\w+">查看并加入</); assert.doesNotMatch(page, /现在没有等你处理的事/)
   assert.doesNotMatch(main(await kim.open('/do')), /工作室|mei@/)
   const founding = await kim.open('/do/invite'); assert.equal(founding.status, 403); assert.match(main(founding), /你还没有加入任何组织.*创建组织/)
   // What was sent back says how it goes on.

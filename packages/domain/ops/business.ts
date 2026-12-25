@@ -6,7 +6,7 @@ import { digestOf, formatRef, newId, sha256, UNTRUSTED, type Json } from '#core/
 import { accessParams, refusesPurpose, requiredClosure } from '#domain/access.ts'
 import { caution } from '#domain/assets/caution.ts'
 import { sayStopped } from '#domain/attention.ts'
-import { mayActAlone } from '#domain/lookup.ts'
+import { mayActAlone, onlyShortFacts } from '#domain/lookup.ts'
 import { contested } from '#domain/capabilities/state.ts'
 import { recordLearning } from '#domain/evaluation/learning.ts'
 import { applyReceipt, CORE_FIELDS, FIELDS, linkUses, lockDeliveries, mappedProjects, purgeReceipts, storeEvent, sweepReceipts, usableConnector } from '../business/events.ts'
@@ -31,7 +31,7 @@ const reportUse = defineOp<{ ref: string; purpose: string; task_alias: string; e
   handler: async (ctx, asked) => {
     // What was agreed to once is a version, a purpose and a name. Which delivery it went into was not part of that.
     if (asked.delivery && !asked.explicit) fail('PRECONDITION', '附带交付信息的登记，每次都要先问本人。同意后再用 explicit:true 调用。')
-    if (!asked.explicit) await mayActAlone(ctx, 'use')
+    if (!asked.explicit) { await mayActAlone(ctx, 'use'); await onlyShortFacts(ctx, 'use', [asked.task_alias, asked.purpose]) }
     const i = { ...asked, ref: asked.ref.includes(':') ? asked.ref : `asset:${asked.ref}` }
     clean({ purpose: i.purpose, task_alias: i.task_alias })
     const find = async () => { const trial = i.purpose === TRIAL ? await trialMethod(ctx, i.ref, i.env_id) : null; return { trial, m: trial ?? await method(ctx, i.ref, 'usable', i.env_id) } }

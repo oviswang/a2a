@@ -120,7 +120,7 @@ for (const lang of ['zh', 'en'] as const) for (const width of [360, 390]) test(`
   assert.deepEqual([await kept.isVisible(), await general.isVisible(), await general.isChecked()], [false, true, false]); await page.locator('input[value="org:studio"]').check()
   assert.deepEqual([await kept.isVisible(), await kept.isChecked(), await general.isVisible()], [true, true, false]); await look('5-consent-earlier-agreement')
   await page.locator('input[value=none]').check(); assert.deepEqual([await kept.isVisible(), await general.isVisible()], [false, true]); await page.locator('input[value="org:studio"]').check(); await third()
-  await page.goto(`${s.origin}/connections`); assert.equal(await page.getByText('If the person agreed to automatic lookup').count(), 2); await look('6-connections')
+  await page.goto(`${s.origin}/connections`); assert.equal(await page.getByText('If the person agreed to automatic lookup').count(), 1, 'one client keeps one connection'); await look('6-connections')
 
   await authorize(await s.register('A2A Companion (Codex)', CALLBACK), 'a2a a2a:session'); assert.equal(await page.locator('input[name=choice]').first().getAttribute('value'), 'session'); await look('7-consent-companion')
   assert.deepEqual(problems.filter((x) => !/favicon/.test(x)), []); await ctx.close()

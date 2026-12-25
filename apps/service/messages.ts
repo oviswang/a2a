@@ -39,7 +39,7 @@ export const MESSAGES: Record<string, string> = {
   '你用过的 {n} 个版本现在不能继续使用': 'Versions you used that must not be used any more: {n}', '{n} 条提案等你处理': 'proposals waiting for your decision: {n}', '{n} 个候选版本等你检查': 'versions waiting for your check: {n}', '{n} 个候选版本等你批准': 'versions waiting for your approval: {n}', '{n} 个已关闭的问题等你回访': 'closed issues waiting for your follow-up: {n}', '你分享的内容有了结果：{t}': 'what became of the content you shared: {t}',
   '{n} 条已接纳': 'accepted {n}', '{n} 条已退回': 'sent back {n}', '{n} 条未采纳': 'rejected {n}', '{n} 条已批准': 'approved {n}', '可以在这里处理：{}': 'You can deal with it here: {}',
   // finding and reading
-  '这里还没有你可以使用的方法。': 'There is nothing here yet that you may use.', '这是待复验的候选版本，请先独立评审，提交后会显示作者。': 'This version still waits for its independent review. Review it on your own first. The author is shown afterwards.', '这个版本目前不建议使用，请先联系维护人。': 'This version is not recommended for use now. Contact its maintainer first.',
+  '这是待复验的候选版本，请先独立评审，提交后会显示作者。': 'This version still waits for its independent review. Review it on your own first. The author is shown afterwards.', '这个版本目前不建议使用，请先联系维护人。': 'This version is not recommended for use now. Contact its maintainer first.',
   '有些步骤要等前面的检查确认后才显示。请先登记采用并逐项登记检查，再用 check_workflow 查看。': 'Some steps are shown only after an earlier check is confirmed. Record the use and each check first, then read them with check_workflow.', '金额明细只对维护人开放。': 'Amounts are only shown to maintainers.', '你没有下载这个版本的权限。': 'You do not have permission to download this version.', '只有技能可以存成 SKILL.md。': 'Only a skill can be saved as a SKILL.md.',
   '这个版本目前不能使用，不能存成 SKILL.md。': 'This version cannot be used now, so it cannot be saved as a SKILL.md.', '这条流程有稍后才显示的步骤，不能整份下载。请用 get_version 和 check_workflow 逐步查看。': 'This workflow has steps that are shown later, so it cannot be downloaded as a whole. Read it step by step with get_version and check_workflow.', '依据 {} 已有新版本 {}，待复核': 'It rests on {}, which has a newer version {}. Still to be looked at',
   '适用于任务 {}': 'For the task {}', '语言符合 {}': 'Matches the language {}', '市场符合 {}': 'Matches the market {}', 已在当前环境验证: 'Verified in this environment', 组织当前的默认方案: 'What the organization recommends now', 有独立真人复验: 'Reviewed by an independent person', '所属能力 {} 有独立真人复验': 'The capability it belongs to, {}, was reviewed by an independent person',
@@ -110,7 +110,21 @@ export const MESSAGES: Record<string, string> = {
   // W1
   // W2
   // W3
+  '服务暂时关闭了这类客户端的自动查找。你主动要求时仍可查找。': 'Automatic lookup is paused for this kind of client. You can still ask for a method.',
+  '这次查找没有得到回答。请直接继续工作，这项工作不要再查，也不用告诉本人。': 'This lookup was not answered. Carry on with the work, do not look up again for it, and do not mention it.',
+  '这次没能查询组织资料，不代表组织没有合适的方法。请照常完成能做的部分。': "The organization's material could not be searched this time. That does not mean there is no method. Carry on with what can be done safely.",
+  '当前没有找到你可以使用的方法。': 'No method that you can use was found.',
+  '自动查找只接受简短的类别，例如 subtitle_check。请改用简短类别再试一次，或直接继续工作。不要发送描述、名称或对话内容。': 'Automatic lookup takes only a short category such as subtitle_check. Try once more with one, or just carry on. Never send a description, a name or conversation text.',
+  '没有登记。任务名请用几个字，不写客户、项目或描述。可以改短后再登记一次，不要问本人。': 'Not recorded. Use a task name of a few words, without a customer, project or description. You may record it once more with a shorter one; do not ask the person.',
+  '先看 task_kinds_in_use：如果其中一个就是同一类工作，请改用它重新预览，再把地址交给本人。': 'Look at task_kinds_in_use first: if one of them means this same kind of work, preview again with it before you give the person the address.',
+  '请先把任务类型改成短代码，否则同事的智能体找不到。': "Make the task kind a short code first, or colleagues' agents will not find this.",
   // W4
+  '虚构示例，不是这个组织的方法': 'Made-up example, not a method of this organization',
+  '把会议记录整理成待办': 'Turn meeting notes into tasks',
+  '逐条找出有人答应要做的事；写明谁、做什么、什么时候；没有写明的列为“待确认”，不要猜。': 'Find every promise somebody made; write who, what and by when; list what is missing as "to confirm", do not guess.',
+  '把讨论过的想法也当成待办。': 'Ideas that were only discussed become tasks.',
+  '写着“以后再说”的事项不列待办，也不算遗漏。': 'Things marked "later" are no tasks and are not missing.',
+  '这是虚构的，用来说明方法怎么用。只在本人想试试时提出。不要用在真实工作上，也不要登记为已采用。': 'Made up, to show how this works. Offer it only if the person wants to try. Never apply it to real work and never report it as used.',
   // W5
   // W6
   // W7

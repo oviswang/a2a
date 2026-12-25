@@ -337,7 +337,7 @@ test('text separators inside a message do not end it, in either direction, and a
 })
 test('the copied content checks and the reading of a SKILL.md are byte for byte the shared ones, and the package has no dependencies', () => {
   const at = (p) => fs.readFileSync(new URL(`../../packages/${p}`, import.meta.url), 'utf8')
-  for (const f of ['content-checks.mjs', 'skill-md.mjs']) assert.equal(at(`companion-core/src/${f}`), at(`contracts/${f}`), f)
+  for (const f of ['content-checks.mjs', 'short-fact.mjs', 'skill-md.mjs']) assert.equal(at(`companion-core/src/${f}`), at(`contracts/${f}`), f)
   const pkg = JSON.parse(at('companion-core/package.json'))
   assert.ok(!pkg.dependencies && !pkg.optionalDependencies && !pkg.scripts)
 })

@@ -4,7 +4,7 @@
  */
 import type { Op } from './types.ts'
 import type { Tx } from './db.ts'
-import { AppError, fail } from './errors.ts'
+import { AppError } from './errors.ts'
 
 export const STOPPED = '服务运营方已暂停整个服务的写入，这次没有执行。登录、查找和阅读照常，撤销授权、停用内容和移除成员也照常。恢复以后请重新操作。'
 
@@ -16,8 +16,10 @@ export async function refuseWhenStopped(tx: Tx): Promise<void> {
   // Not retryable by itself: an agent would only repeat it until somebody resumes.
   if (await writesStopped(tx)) throw new AppError('UNAVAILABLE', STOPPED, { retryable: false, details: { reason: 'service_writes_stopped' } })
 }
+/** An owner paused writing in one organization. Not retryable either, and no right is missing. */
+export const paused = (message = '这个组织现在不接收新内容，这次没有提交。查找和使用方法照常。请不要重试，也不要申请更多权限。'): AppError => new AppError('UNAVAILABLE', message, { retryable: false, details: { reason: 'org_writes_paused' } })
 /** For an operation that only adds something with some inputs: refuses while the organization's owner or the operator has paused writes. */
 export async function refuseWhenPaused(tx: Tx, orgId: string, message?: string): Promise<void> {
-  if ((await tx.one('SELECT writes_paused FROM orgs WHERE id=$1', [orgId]))!['writes_paused']) fail('UNAVAILABLE', message ?? '组织已暂停写入。')
+  if ((await tx.one('SELECT writes_paused FROM orgs WHERE id=$1', [orgId]))!['writes_paused']) throw paused(message)
   await refuseWhenStopped(tx)
 }

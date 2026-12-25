@@ -3,7 +3,7 @@ import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import { openConfirmation, consumeConfirmation } from '#core/execute.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { digestOf, doUrl, formatRef, newId, type Json } from '#core/util.ts'
-import { KINDS, fieldGuide, hasContact, hintsFor, validateCandidate, validateDraft, type Applicability, type Audience, type Kind, type Problem } from '#contracts/kinds.ts'
+import { CODE, KINDS, fieldGuide, hasContact, hintsFor, validateCandidate, validateDraft, type Applicability, type Audience, type Kind, type Problem } from '#contracts/kinds.ts'
 import { substantive } from '#contracts/content-checks.mjs'
 import { readSkillMd } from '#contracts/skill-md.mjs'
 import { accessParams, isKeeper, maintains } from '../access.ts'
@@ -11,8 +11,9 @@ import { CONCERNS } from '../capabilities/state.ts'
 import { checkRefs, refReadable, refuseUnsafe, type Origin } from './checks.ts'
 import { APPLICABILITY, REF, activeLicense, activeMember, LATER, array, bodyFor, fixedRef, input, LATER_EN, latestVisible, licensesNow, readable, refOf, text, type Obj, type Version } from './common.ts'
 import { contradicting } from './conflicts.ts'
-import { differences, similar } from './find.ts'
+import { differences, kindsInUse, similar } from './find.ts'
 import { aloneHere } from '../attention.ts'
+import { plain } from '../lookup.ts'
 import { FREE_CHOICE, OWN_WORK } from './proposals.ts'
 
 const ACTION = 'commit_share'
@@ -137,10 +138,17 @@ async function preview(ctx: Ctx, p: Proposal, origin: Origin | undefined, replac
     ...(content.change ? { change: content.change, rollback_ref: p.rollback_ref, open_issues: await openIssues(ctx, base!), earlier_rejections: await earlierRejections(ctx, p) } : {}),
   }
   const c = await openConfirmation(ctx, ACTION, { ...p, member_since: since([...readers, reviewer]) }, sheet as Record<string, Json>)
-  return { ...c, target_org_id: ctx.org.id, asset_id: p.asset_id, base_revision: p.base_revision, ready_for_review: problems.length === 0, superseded_confirmations: superseded }
+  return { ...c, target_org_id: ctx.org.id, asset_id: p.asset_id, base_revision: p.base_revision, ready_for_review: problems.length === 0, superseded_confirmations: superseded, before: (base?.['applicability'].task_kinds ?? []) as string[] }
+}
+/** A method under a name that nobody here uses is not found under the one they do. So the names in use are shown, unless one of the given ones is among them, or the version being changed has it. */
+async function newName(ctx: Ctx, { task_kinds: given = [] }: Applicability, before: string[]): Promise<{ task_kinds_in_use?: string[] }> {
+  if (!given.length || given.includes('*')) return {}
+  const old = new Set(before.map(plain)); if (given.some((k) => old.has(plain(k)))) return {}
+  const { names, taken } = await kindsInUse(ctx, given)
+  return names.length && !taken ? { task_kinds_in_use: names } : {}
 }
 /** What the agent and the person do with a preview. */
-const toConfirm = <T extends { ready_for_review: boolean }>(p: T) => ({ ...p, next: `${p.ready_for_review ? '' : '先问清 not_ready 里缺少的内容，补齐后重新预览。否则维护人不能接受。'}请本人打开 confirm_url，核对全部内容并确认。确认后再调用 commit_share。` })
+const toConfirm = async <T extends { ready_for_review: boolean; before: string[]; preview: Obj }>(ctx: Ctx, { before, ...p }: T) => { const name = await newName(ctx, p.preview['applicability'], before); return { ...p, ...name, next: `${name.task_kinds_in_use ? '先看 task_kinds_in_use：如果其中一个就是同一类工作，请改用它重新预览，再把地址交给本人。' : ''}${p.preview['applicability'].task_kinds?.some((k: string) => k !== '*' && !CODE.test(k.toLowerCase())) ? '请先把任务类型改成短代码，否则同事的智能体找不到。' : ''}${p.ready_for_review ? '' : '先问清 not_ready 里缺少的内容，补齐后重新预览。否则维护人不能接受。'}请本人打开 confirm_url，核对全部内容并确认。确认后再调用 commit_share。` } }
 /** Problems of the version being changed that nobody has closed. A hint only: a change need not answer all of them. */
 const openIssues = async (ctx: Ctx, base: Version): Promise<Obj[]> => ctx.tx.rows(`SELECT issue_id, issue_type, severity, occurrences FROM issues WHERE org_id=app_org() AND target_type='asset' AND target_id=$1 AND target_rev=$2 AND status<>'closed'
   ORDER BY severity='critical' DESC, occurrences DESC, issue_id LIMIT 20`, [base['asset_id'], base['revision']])
@@ -190,7 +198,7 @@ const prepare = defineOp<Prepare, unknown>({
       purpose: 'share', asset_id: i.asset_id ?? newId(kind), kind, base_revision: base, audience, license_id, export_allowed: i.export_allowed ?? false, content,
       source_ref: i.source_ref ?? null, reviewer_id: i.reviewer_id ?? null, regression_refs: base ? await affectedFailures(ctx, formatRef(i.asset_id!, base)) : [], rollback_ref: null, origin_known: i.origin?.org_id === ctx.org.id,
     }, i.origin, i.replaces_intent_id, filled)
-    return { ...toConfirm(shown), ...(read ? { dropped: read.dropped } : {}) }
+    return { ...await toConfirm(ctx, shown), ...(read ? { dropped: read.dropped } : {}) }
   },
 })
 
@@ -221,7 +229,7 @@ const propose = defineOp<Change, unknown>({
     for (const r of [...i.regression_refs, i.rollback_ref]) if (!(await refReadable(ctx, r))) return notFound()
     const back = fixedRef(i.rollback_ref)
     if (back.id === base['asset_id'] && back.revision > base['revision']) return fail('INVALID', '回退目标不能比基线更新。')
-    return toConfirm(await preview(ctx, {
+    return toConfirm(ctx, await preview(ctx, {
       purpose: 'change', asset_id: base['asset_id'], kind: base['kind'], base_revision: base['revision'], audience: i.audience ?? base['scope'], license_id: i.license_id ?? base['license_id'], export_allowed: i.export_allowed ?? base['export_allowed'],
       content: { title: i.title ?? base['title'], payload: i.payload, details: i.details ?? {}, applicability: i.applicability ?? base['applicability'], reader_ids: i.reader_ids ?? [], change: { counterexample: i.counterexample, expected_change: i.expected_change, rollback_when: i.rollback_when } },
       source_ref: i.source_ref ?? i.baseline_ref, reviewer_id: i.reviewer_id ?? null, regression_refs: i.regression_refs, rollback_ref: i.rollback_ref, origin_known: i.origin?.org_id === ctx.org.id,
