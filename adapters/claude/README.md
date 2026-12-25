@@ -26,6 +26,8 @@ claude plugin install a2a-companion@a2a-fun --config service_url=<组织给你�
 
 然后说“登录 A2A”“用某某组织”。被邀请的人在授权页面就能接受邀请，不用另外操作。要启用提醒，说“在这个项目启用 A2A 提醒，检查是 npm test”。
 
+客户端更新到还没有检查过的版本时，登录会保留，智能体会告诉你一次原因和检查命令。见 [docs/companion.md](../../docs/companion.md) 的“客户端更新以后”。
+
 ## 不用事件扩展
 
 在 Claude Code 里停用本插件的 hooks（设置 `disableAllHooks`），或只登记 MCP：

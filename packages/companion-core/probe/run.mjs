@@ -67,10 +67,10 @@ export async function probe(client, program, say = () => {}) {
     return { events: s.events(), requests: s.model.requests }
   }
   const observed = {}
-  const saw = (capability, result, evidence) => { observed[capability] = { result: !!result, evidence: result ? evidence : `not observed: ${evidence}` }; say(`${result ? '通过' : '未证实'}  ${capability}`) }
+  const saw = (capability, result, evidence) => { observed[capability] = { result: !!result, evidence: result ? evidence : `not observed: ${evidence}` }; say(result ? `通过  ${capability}` : `未证实  ${capability}：${observed[capability].evidence}`) }
   try {
-    const version = /\d+\.\d+\.\d+/.exec(spawnSync(program, ['--version'], { env: { PATH: process.env.PATH, HOME: root, CODEX_HOME: root }, encoding: 'utf8' }).stdout ?? '')?.[0]
-    if (!version) throw new Error('client not found')
+    const version = /\d+\.\d+\.\d+(-[\w.]+)?/.exec(spawnSync(program, ['--version'], { env: { PATH: process.env.PATH, HOME: root, CODEX_HOME: root }, encoding: 'utf8' }).stdout ?? '')?.[0]
+    if (!version) throw Object.assign(new Error('client not found'), { code: 'CLIENT_NOT_FOUND' })
     const [a, b] = await Promise.all([printed('one'), printed('two')])
     const of = (r, k, v) => r.events.filter((e) => e[k] === v), call = (r) => of(r, 'mcp', 'call')[0]
     const ids = [a, b].map((r) => ({ pids: new Set(r.events.filter((e) => e.pid).map((e) => e.pid)), sessions: new Set([...of(r, 'mcp', 'call').map((e) => e.session), ...r.events.filter((e) => e.hook).map((e) => e.session)]) }))
@@ -87,10 +87,14 @@ export async function probe(client, program, say = () => {}) {
     saw('can_hook_stop', [a, b].every((r) => of(r, 'hook', 'Stop').length === 1) && t.cardShown && !t.cardInModel, t.reason ?? 'Stop arrived once per turn; the notice was on the person\'s screen and in no model request, including the next turn')
     saw('can_confirm', t.dialog && t.waited && t.yes, t.reason ?? 'the dialog was on screen, nothing was answered before a key was pressed, and choosing yes came back as yes')
     const init = of(a, 'mcp', 'initialize')[0]
-    return { client, version, runtime: 'local_cli', os: `${os.platform()}-${os.arch()}`, channel: 'interactive terminal and non-interactive run', trust: c.trust, policy: 'no managed policy', client_info: init?.info?.name ?? null,
+    // The bridge compares what the client calls itself, so that is what counts here.
+    return { client, version: init?.info?.version ?? version, runtime: 'local_cli', os: `${os.platform()}-${os.arch()}`, channel: 'interactive terminal and non-interactive run', trust: c.trust, policy: 'no managed policy', client_info: init?.info?.name ?? null,
       event_order: a.events.flatMap((e) => e.hook ? [e.hook] : e.mcp === 'call' ? ['(tool call)'] : []), event_fields: [...new Set(a.events.flatMap((e) => e.fields ?? []))].sort(),
       model: 'local stand-in, no account and no paid call', probed_at: new Date().toISOString(), observed }
-  } finally { try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }) } catch { /* the client is still closing files in its temporary profile */ } }
+  } finally {
+    // A client that was just closed may write its log once more, which would bring the folder back.
+    for (let i = 0; i < 10; i++) { try { fs.rmSync(root, { recursive: true, force: true }) } catch { /* it is writing right now */ } await sleep(300); if (i > 2 && !fs.existsSync(root)) break }
+  }
 }
 
 /** Drives the interactive client in tmux and presses keys the way a person would. */

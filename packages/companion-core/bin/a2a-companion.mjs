@@ -15,7 +15,7 @@ const HELP = `用法：a2a-companion <命令> [--client claude_code|codex|other]
   pause | resume          暂停或恢复提醒和发送
   disable                 关闭当前项目的提醒并删除其记录
   capabilities            查看已验证的客户端能力
-  probe <程序路径>        用本机替身模型实测已安装的客户端
+  probe [程序路径] [--home <目录>]  客户端更新后，用本机替身模型检查它；不登录，不付费
   uninstall [--keep-drafts]  退出登录并删除本机全部内容`
 
 const [command, ...rest] = process.argv.slice(2)
@@ -31,7 +31,7 @@ if (!CLIENTS.includes(client)) stop(HELP, 2)
 const state = new State(homeFor(client))
 // The person's terminal cannot tell which of several folders a window uses, so what they decide holds for all of them.
 const states = () => { const l = homesFor(client).map((h) => new State(h)); return l.length ? l : [state] }
-const givenHome = command === 'allow' ? flag('home') : undefined
+const givenHome = ['allow', 'probe'].includes(command) ? flag('home') : undefined
 /** Someone sitting at a terminal, not a command an agent started. */
 const byPerson = () => { if (insideAgent || !process.stdin.isTTY || !process.stdout.isTTY) stop('请本人在自己的终端运行这条命令。', 3) }
 const ask = async (q) => { const rl = readline.createInterface({ input: process.stdin, output: process.stdout }); const a = await rl.question(q); rl.close(); return a.trim() }
@@ -72,14 +72,16 @@ const commands = {
    */
   async login() {
     byPerson()
-    const [{ Login, CONNECTION }, { Remote }, { Egress }, { capabilitiesOf, records }] = await Promise.all(['oauth', 'remote', 'egress', 'capabilities'].map((m) => import(`../src/${m}.mjs`)))
+    const [{ Login, CONNECTION }, { Remote }, { Egress }, { capabilitiesOf, records, unchecked, updatedText, FIXED_MEANWHILE }] = await Promise.all(['oauth', 'remote', 'egress', 'capabilities'].map((m) => import(`../src/${m}.mjs`)))
     const resource = process.env.A2A_SERVICE_URL?.trim()
     if (!resource) stop('请先用 A2A_SERVICE_URL 给出服务地址，以 /mcp 结尾。', 2)
-    const version = /\d+\.\d+\.\d+/.exec(spawnSync(rest[0] ?? (client === 'codex' ? 'codex' : 'claude'), ['--version'], { encoding: 'utf8' }).stdout ?? '')?.[0]
+    const version = /\d+\.\d+\.\d+(-[\w.]+)?/.exec(spawnSync(rest[0] ?? (client === 'codex' ? 'codex' : 'claude'), ['--version'], { encoding: 'utf8' }).stdout ?? '')?.[0]
     // The same choice the bridge makes when this client starts it, so it finds the sign-in it expects.
-    const mode = capabilitiesOf(client, version, 'local_cli', records(state)).can_bind_context ? 'session' : 'single_org'
-    if (mode === 'single_org') say(`这个版本（${version ?? '没有找到'}）没有验证过，登录后只能固定用一个组织，不能导出或邀请成员。`)
+    const can = capabilitiesOf(client, version, 'local_cli', records(state)), mode = can.can_bind_context ? 'session' : 'single_org'
     const egress = new Egress({ resource }), login = new Login({ state, egress, mode, name: CONNECTION[client] }), remote = new Remote({ egress, login, state })
+    if (unchecked(can)) login.carryOver()
+    if (unchecked(can) && login.kept) say(`${updatedText(can, `node "${process.argv[1]}" probe --client ${client} --home "${state.home}"`)}\n\n${FIXED_MEANWHILE}`)
+    else if (mode === 'single_org') say(`这个版本（${version ?? '没有找到'}）没有验证过，登录后只能固定用一个组织，不能导出或邀请成员。`)
     if (login.tokens?.person) return say('已经登录。')
     const flow = await login.start().catch(() => stop('现在连不上服务，或服务的登录信息不正确。没有登录。'))
     say(`\n1. 在浏览器里打开这个链接，登录并同意：\n\n${flow.url}\n\n2. 同意后，如果页面显示“授权已完成”，就不用再做什么。\n   如果显示无法访问此网站，是正常的：复制地址栏里的完整地址（以 ${flow.redirect} 开头），在一分钟内粘贴到这里并按回车，过后它会失效。\n`)
@@ -128,8 +130,13 @@ const commands = {
   },
   async probe() {
     const { probe } = await import('../probe/run.mjs')
-    const record = await probe(client, rest[0] ?? (client === 'codex' ? 'codex' : 'claude'), say)
-    for (const s of states()) s.write(`evidence/${record.client}-${record.version}-${record.runtime}`, record)
+    const program = rest[0] ?? (client === 'codex' ? 'codex' : 'claude')
+    const record = await probe(client, program, say).catch((e) => stop(e?.code === 'CLIENT_NOT_FOUND' ? `没有找到 ${program}。请在命令里写上它的路径。\n${program} was not found. Add its path to the command.` : '检查没有完成，什么也没有改变。请再运行一次。\nThe check did not finish and nothing was changed. Please run it again.'))
+    for (const s of givenHome ? [new State(givenHome)] : states()) s.write(`evidence/${record.client}-${record.version}-${record.runtime}`, record)
+    const yes = record.observed.can_bind_context.result, all = Object.values(record.observed).every((o) => o.result)
+    say(yes ? `已检查 ${record.version}：可以每次会话选择组织。请新开一次会话，原来的登录继续有效。\nChecked ${record.version}: you can choose an organization per session. Start a new session; your earlier sign-in works again.`
+      : `已检查 ${record.version}：没能证实会话是分开的，所以只能固定用一个组织。\nChecked ${record.version}: separate sessions could not be proven, so only one fixed organization can be used.`)
+    if (!all) say('上面“未证实”的功能保持关闭。\nWhat is listed above as 未证实 (not proven) stays off.')
   },
   async uninstall() {
     if (!insideAgent && process.stdin.isTTY && await ask('删除 A2A 在本机的全部内容？输入“删除”继续：') !== '删除') return say('没有改动。')

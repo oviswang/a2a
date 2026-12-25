@@ -244,6 +244,16 @@ test('signing in again for another org in a second window: the first window reac
   assert.deepEqual([late.status, late.body.code], [409, 'NEW_SESSION_REQUIRED'])
 })
 
+test('after a client update the real service still knows the sign-in: one tied to an organization goes on, one that chooses per session waits untouched', async (t) => {
+  const next = { ...CLAUDE, clientInfo: { name: 'claude-code', version: '2.1.359' } }, status = async (home, file) => (await service.http(JSON.parse(fs.readFileSync(path.join(home, `${file}.json`), 'utf8')).access_token, 'whoami')).status
+  const tied = await open(t, { choice: 'org:guild' }); await tied.s.close()
+  const a = openSession(t, { home: tied.home, project: tied.project, service, client: next }); assert.ok(Array.isArray((await a.call('search_assets', { query: '字幕' })).items)); assert.equal((await a.call('invite_member', { email: 'new@example.test', permissions: ['member'] })).code, 'UNTRUSTED_SESSION', 'and has no more rights than before')
+  const free = await open(t, { client: CLAUDE }); await free.s.close()
+  const b = await open(t, { choice: 'org:studio', client: next, home: free.home, project: free.project }); assert.ok(Array.isArray((await b.s.call('search_assets', { query: '字幕' })).items)); await b.s.close()
+  assert.deepEqual([await status(free.home, 'tokens'), await status(free.home, 'tokens-single-org')], [200, 200])
+  const c = openSession(t, { home: free.home, project: free.project, service }); assert.equal((await c.call('whoami')).connection.org_binding, 'per_session')
+})
+
 test('the tools as the service describes them: what the model wrote is shown here unless the trusted page always shows it', async (t) => {
   const { s } = await open(t, { user: 'mei', answers: [true, false] })
   await s.choose('studio')
