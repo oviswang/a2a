@@ -18,7 +18,7 @@ import { nothingUsable } from './assets/common.ts'
 import { standingOf } from './assets/submissions.ts'
 import { approvalAhead, type Ahead } from './capabilities/approve.ts'
 import { authorsOf, nodeRef, requiredNodes, unjudged } from './capabilities/graph.ts'
-import { requireRubric, toTest } from './capabilities/reviews.ts'
+import { requireRubric, toTest, wasShown } from './capabilities/reviews.ts'
 import { requireStandard } from './capabilities/standard.ts'
 import { waitingFor, type Waits } from './waiting.ts'
 
@@ -137,7 +137,7 @@ export async function checkAndApprove(env: Env, userId: string, orgId: string, g
       await allowed(c, 'record_review', review); await allowed(c, 'approve_version', approval)
       return onceOnly(c, BOTH, once, { review, approval }, async () => {
         const node: Node = { type: 'asset', ...parseRef(target) ?? notFound() }, version = await read(c, 'get_version', { ref: target }), check = await checkOf(c, node), ahead = check && await approvalAhead(c, node)
-        if (!check || !ahead) return fail('CONFLICT', CHANGED)
+        if (!check || !ahead || await wasShown(c, await requiredNodes(c.tx, [node]))) return fail('CONFLICT', CHANGED)
         if (bothDigest(c, version, check, ahead) !== seen) fail('CONFLICT', CHANGED)
         if (ahead.missing.length) fail('NOT_READY', '还不能批准。', { reasons: ahead.missing })
         if (review['verdict'] !== 'pass') fail('INVALID', '只有检查通过，才能同时批准。没有通过的话，请选“只登记我的检查”。')
@@ -240,10 +240,13 @@ async function checkOf(c: Ctx, node: Node): Promise<Check | null> {
   if (left.length) for (const o of await c.tx.rows('SELECT sample, id FROM open_cases($1,$2,$3,$4)', [c.user.id, node.type, node.id, node.revision])) open.set(o['sample'], [...open.get(o['sample']) ?? [], o['id']])
   return { rubrics, general: !rubrics.length && !why, why, known, open: [...open].map(([sample, ids]) => ({ sample, ids })) }
 }
-/** `did`: this person recorded a check of it. */
-export type VersionView = { choose: Place[] } | { place: Place; version: Obj; own: boolean; did: boolean; keeper: boolean; owner: boolean; alone: boolean; check: Check | null; approval: Approval; both: (Ahead & { digest: string }) | null }
-/** One fixed version with everything this person may do about it. Numbers are per organization, so where several of theirs have this one, they choose. */
-export const viewVersion = (env: Env, userId: string, ref: string, orgId?: string): Promise<VersionView> => person(env, userId, async (ctx) => {
+/** `did`: this person recorded a check of it. `shown`: they read what others said before they gave an opinion of their own, so a check of theirs counts for reference only. */
+export type VersionView = { choose: Place[] } | { place: Place; version: Obj; own: boolean; did: boolean; shown: boolean; keeper: boolean; owner: boolean; alone: boolean; check: Check | null; approval: Approval; both: (Ahead & { digest: string }) | null }
+/**
+ * One fixed version with everything this person may do about it. Numbers are per organization, so where several of theirs have this one, they choose.
+ * `asked`: to approve without a check of their own. Until then nothing is worked out that would show what others said, because reading that is kept.
+ */
+export const viewVersion = (env: Env, userId: string, ref: string, orgId?: string, asked = false): Promise<VersionView> => person(env, userId, async (ctx) => {
   const at = parseRef(ref) ?? notFound(), node: Node = { type: 'asset', ...at }, all = await placesOf(ctx), found: (Place & { owner: boolean })[] = []
   for (const p of all) if ((orgId === undefined || p.id === orgId) && await insideOwn(ctx, p.id, true, (c) => unless(['NOT_FOUND'], assetVersion(c, at.id, at.revision, 'can_see')))) found.push(p)
   if (!found.length) return notFound()
@@ -251,8 +254,8 @@ export const viewVersion = (env: Env, userId: string, ref: string, orgId?: strin
   const { owner, ...place } = found[0]!
   return within(ctx, place.id, async (c) => {
     const version = await read(c, 'get_version', { ref }), own = (await authorsOf(c.tx, [node])).has(userId), check = own ? null : await checkOf(c, node), keeper = await maintains(c, 'asset', node.id)
-    const ahead = check && keeper ? await approvalAhead(c, node) : null
+    const shown = !!check && await wasShown(c, await requiredNodes(c.tx, [node])), ahead = check && keeper && !shown ? await approvalAhead(c, node) : null
     const did = !!await c.tx.one(`SELECT 1 FROM reviews WHERE org_id=app_org() AND target_type='asset' AND target_id=$1 AND target_rev=$2 AND reviewer_id=$3 LIMIT 1`, [node.id, node.revision, userId])
-    return { place, version, own, did, keeper, owner, alone: !await otherKeepers(c), check, approval: own ? null : await approvalOf(c, ref), both: check && ahead ? { ...ahead, digest: bothDigest(c, version, check, ahead) } : null }
+    return { place, version, own, did, shown, keeper, owner, alone: !await otherKeepers(c), check, approval: own || ahead && !asked ? null : await approvalOf(c, ref), both: check && ahead ? { ...ahead, digest: bothDigest(c, version, check, ahead) } : null }
   })
 })

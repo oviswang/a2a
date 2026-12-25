@@ -131,6 +131,7 @@ const SAYS: Record<string, string> = {
   '这个组织现在不接收新内容，这次没有提交。查找和使用方法照常。请不要重试，也不要申请更多权限。': 'This organization takes no new content now. Nothing was submitted. Finding and using methods works as usual. Do not try again and do not ask for more rights.',
   // W4
   // W5
+  '你已经看过别人的意见，所以这次检查只作参考，不算独立检查。': 'You have read what others said, so this check counts for reference only and not as an independent one.',
   // W6
   // W7
   // L2

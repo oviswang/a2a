@@ -126,6 +126,7 @@ export const MESSAGES: Record<string, string> = {
   '写着“以后再说”的事项不列待办，也不算遗漏。': 'Things marked "later" are no tasks and are not missing.',
   '这是虚构的，用来说明方法怎么用。只在本人想试试时提出。不要用在真实工作上，也不要登记为已采用。': 'Made up, to show how this works. Offer it only if the person wants to try. Never apply it to real work and never report it as used.',
   // W5
+  '你已经看过别人的意见，所以这次检查只作参考，不算独立检查。': 'The person has read what others said, so this check counts for reference only and not as an independent one.',
   // W6
   // W7
   // L2

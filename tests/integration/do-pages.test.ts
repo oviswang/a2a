@@ -142,6 +142,25 @@ test('a maintainer approves what somebody else has checked, without a check of t
   assert.equal((await press(web.mei, ready, ['step', 'approve'], { reason: '安娜检查过了' })).status, 200); assert.equal(await status(w, ref), 'verified')
 })
 
+test('whoever read what others said first can no longer give an independent check, on the page or through an agent', async () => {
+  const { w, lin, ana, mei, web } = await studio(); await w.join('zed', 'studio', ['member', 'maintainer']); const zed = await w.session('zed', 'claude_code', 'studio')
+  const PASS = { verdict: 'pass', cases: [{ id: 'z1', result: 'pass' }] }, ref = await candidate(lin, ana), at = `/do/version/${ref}/studio`, of = async (id: string) => (await reviews(w, ref)).filter((r) => r['reviewer_id'] === id).map((r) => [r['independent'], r['blind'], r['verdict']])
+  await ana.confirmed('record_review', said(ref, PASS))
+  // Opening the page shows nothing of it, so it takes nothing away. Asking to approve without a check does.
+  const first = await web.mei.open(at); assert.match(main(first), /之后你再登记的检查只作参考/); await press(web.mei, first, ['step', 'ahead'])
+  const again = await web.mei.open(at); assert.equal(has(again, 'both'), false); assert.equal(has(again, 'approve'), true); assert.match(main(again), /你已经看过别人的意见[^]*只作参考/)
+  // A form that was open before is refused as one step and says so as the check alone.
+  const old = await press(web.mei, first, ['step', 'both'], CHECK); assert.equal(old.status, 409); assert.deepEqual(await of('user_mei'), [])
+  const look = await press(web.mei, first, ['step', 'review'], CHECK); assert.match(main(look), /你已经看过别人的意见，所以这次检查只作参考/); await press(web.mei, look, ['step', 'confirm']); assert.deepEqual(await of('user_mei'), [[false, false, 'pass']])
+  // Through an agent, the preview of the approval is where the opinions are read. A second check does not wash it off.
+  await mei.call('assign_maintainer', { type: 'asset', id: ref.split('@')[0], user_id: 'user_zed' })
+  assert.equal((await zed.call('approve_version', { ref, reason: '安娜检查过了' })).status, 'confirmation_required')
+  for (const sample_digest of ['sample-y', 'sample-z']) { const r = await zed.confirmed('record_review', said(ref, { ...PASS, sample_digest })); assert.deepEqual([r.independent, r.counts_as], [false, '辅助意见']); assert.match(r.next, /批准/) }
+  assert.deepEqual(await of('user_zed'), [[false, false, 'pass'], [false, false, 'pass']]); assert.equal((await zed.confirmed('approve_version', { ref, reason: '安娜检查过了' })).status, 'verified')
+  // Where there was nothing to read, asking to approve takes nothing away.
+  const next = await candidate(lin, zed); await rejects(zed.call('approve_version', { ref: next, reason: '看看' }), 'NOT_READY'); assert.equal((await zed.confirmed('record_review', said(next, PASS))).independent, true)
+})
+
 test('a check covers what must pass and what went wrong before, and says what to do when there is no standard', async () => {
   const { w, lin, ana, web } = await studio(), ref = await candidate(lin, await w.session('mei', 'claude_code', 'studio')), at = `/do/version/${ref}/studio`
   let page = await press(web.mei, await web.mei.open(at), ['step', 'review'], CHECK); page = await press(web.mei, page, ['step', 'confirm']); assert.equal(has(page, 'approve'), true, main(page))
@@ -156,7 +175,7 @@ test('a check covers what must pass and what went wrong before, and says what to
   page = await web.ana.open(`/do/version/${other}/studio`); assert.match(main(page), /现在没有适用的标准/); assert.match(main(page), /已经为这类工作批准过自己的判断标准/); assert.equal(has(page, 'review'), false)
 })
 
-const reviews = (w: World, ref: string) => w.sql(`SELECT reviewer_id, verdict, rubric_ref, cases FROM reviews WHERE target_id=$1 ORDER BY created_at, review_id`, [ref.split('@')[0]])
+const reviews = (w: World, ref: string) => w.sql(`SELECT reviewer_id, verdict, independent, blind, rubric_ref, cases FROM reviews WHERE target_id=$1 ORDER BY created_at, review_id`, [ref.split('@')[0]])
 const said = (ref: string, over = {}) => ({ target: `asset:${ref}`, sample_digest: 'sample-z', rubric_ref: 'judgment@1', verdict: 'fail', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'z1', result: 'fail' }], reasons: '有一处重叠没有找出来。', ...over })
 
 test('a maintainer who wrote none of it records a check and approves with one button, as two steps in the records', async () => {
