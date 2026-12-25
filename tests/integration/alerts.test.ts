@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer as createHttp } from 'node:http'
 import { createServer, globalAgent } from 'node:https'
 import type { AddressInfo, LookupFunction } from 'node:net'
@@ -50,6 +50,19 @@ test('what could not be delivered is kept, the reason is a code, and a flood can
   await a.close()
 })
 
+test('a crash during another message is still told, in one more', async () => {
+  const sent: string[] = []; let go!: () => void
+  const a = new Alerts((t) => { sent.push(t); return sent.length === 1 ? new Promise((r) => { go = r }) : Promise.resolve() }, () => {}, 3_600_000)
+  a.note('service.started'); void a.flush(); a.note('service.crashed'); const closed = a.close(3_000); go(); await closed
+  assert.deepEqual(sent.map((s) => /service\.\w+/.exec(s)![0]), ['service.started', 'service.crashed'])
+})
+
+test('a loop is reported from its third failure in a row, however rarely it runs, and again while it goes on', async () => {
+  const { a, sent } = collect(), t0 = Date.UTC(2026, 11, 24, 8, 0)
+  for (let n = 1; n <= 4; n++) { a.note('job.loop_failed', { loop: 'cleanup', code: '57014', failures: n }, t0 + n * 360 * MIN); await a.flush(t0 + n * 360 * MIN); assert.equal(sent.length, Math.max(0, n - 2)) }
+  assert.match(sent[0]!, /job\.loop_failed ×1/); await a.close()
+})
+
 test('a receiver that never answers holds up neither requests nor stopping', async () => {
   const a = new Alerts(() => new Promise(() => {}), () => {}, 5), began = Date.now(); a.note('web.failed'); await new Promise((r) => setTimeout(r, 50))
   const env = { log: () => {} } as never as Parameters<Alerts['watch']>[0]; a.watch(env).log('http.failed', { name: 'Error' })
@@ -82,9 +95,19 @@ test('the message as each receiver wants it, no redirect followed, and errors wi
   await assert.rejects(webhook(new URL(`https://localhost:${port}/hook-secret`))('x'), (e: any) => e.code === 'NOT_PUBLIC' && !/hook-secret/.test(e.stack)); assert.equal(got.length, 4)
 })
 
-const run = (cmd: string, args: string[], env: Record<string, string>, input = '') => new Promise<{ code: number | null; out: string }>((done) => {
-  const p = spawn(cmd, args, { cwd: root, env: { PATH: process.env['PATH']!, HOME: process.env['HOME']!, ...env } }); let out = ''
+const run = (cmd: string, args: string[], env: Record<string, string>, input = '', cwd = root) => new Promise<{ code: number | null; out: string }>((done) => {
+  const p = spawn(cmd, args, { cwd, env: { PATH: process.env['PATH']!, HOME: process.env['HOME']!, ...env } }); let out = ''
   p.stdout.on('data', (d) => { out += d }); p.stderr.on('data', (d) => { out += d }); p.on('close', (code) => done({ code, out })); p.stdin.end(input)
+})
+
+test('operator.sh leaves the packages of another checkout alone when node_modules is a link to them', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'a2a-linked-')); t.after(() => rmSync(dir, { recursive: true, force: true })); const at = (...p: string[]) => join(dir, ...p)
+  mkdirSync(at('copy/scripts'), { recursive: true }); mkdirSync(at('other/pg'), { recursive: true }); mkdirSync(at('bin')); symlinkSync(at('other'), at('copy/node_modules'))
+  cpSync(join(root, 'scripts/operator.sh'), at('copy/scripts/operator.sh')); writeFileSync(at('copy/scripts/service-control.ts'), 'console.log("ran")'); writeFileSync(at('copy/package.json'), '{"type":"module"}'); writeFileSync(at('copy/package-lock.json'), '{}')
+  // What npm ci begins with.
+  writeFileSync(at('bin/npm'), '#!/bin/sh\nrm -rf node_modules/*\n'); writeFileSync(at('bin/curl'), '#!/bin/sh\necho 203.0.113.9\n'); for (const f of ['npm', 'curl']) chmodSync(at('bin', f), 0o755)
+  const r = await run('bash', ['scripts/operator.sh', 'status'], { PATH: `${at('bin')}:${process.env['PATH']}` }, 'postgresql://u:p@db.a2a.fun/x\n', at('copy'))
+  assert.equal(r.code, 0, r.out); assert.match(r.out, /^ran$/m); assert.ok(existsSync(at('other/pg')), 'the packages are still there')
 })
 
 test('the outside check: runs what the workflow says, and fails when either address does', async (t) => {
@@ -100,11 +123,14 @@ test('operator.sh on a phone: what is pasted stays unseen, and the answer is pla
   const w = await world(), dir = mkdtempSync(join(tmpdir(), 'a2a-operator-')); t.after(() => rmSync(dir, { recursive: true, force: true }))
   // Stands in for the one request that asks which address this machine has.
   writeFileSync(join(dir, 'curl'), '#!/bin/sh\necho 203.0.113.9\n'); chmodSync(join(dir, 'curl'), 0o755)
+  // Nor does a test install anything into the checkout it runs in.
+  writeFileSync(join(dir, 'npm'), '#!/bin/sh\n'); chmodSync(join(dir, 'npm'), 0o755)
   const url = new URL(w.url); url.searchParams.set('sslmode', 'disable'); url.password ||= 'typed-secret'
   const op = (what: string, input = `\n${url}\n`) => run('bash', ['scripts/operator.sh', what], { PATH: `${dir}:${process.env['PATH']}` }, input)
   for (const [what, says] of [['stop-writes', /✓ 全服务写入已停止/], ['status', /写入：已停止/], ['resume-writes', /✓ 写入已恢复/], ['status', /写入：正常/], ['retry-jobs', /0 项/]] as const) {
     const r = await op(what); assert.equal(r.code, 0, r.out); assert.match(r.out, says); assert.match(r.out, /203\.0\.113\.9\/32/); assert.match(r.out, /IP 从数据库的网络访问设置里删掉/); assert.doesNotMatch(r.out, /postgres\w*:\/\/\w+:|typed-secret/)
   }
+  const up = await op('upgrade'); assert.equal(up.code, 0, up.out); assert.match(up.out, /最后一项迁移：0\d\d_\w+/); assert.match(up.out, /✓ 数据库结构已到 0\d\d_\w+/)
   const gone = new URL(url); gone.port = '1'; const no = await op('stop-writes', `${gone}\n`)
   assert.equal(no.code, 1); assert.match(no.out, /不要当作已经停止/); assert.doesNotMatch(no.out, /typed-secret/)
   const bad = await op('test-alert', 'https://127.0.0.1/typed-secret\n'); assert.notEqual(bad.code, 0); assert.match(bad.out, /不是可用的地址/); assert.doesNotMatch(bad.out, /typed-secret/)

@@ -51,7 +51,8 @@ case "${1:-}" in
     ALERT_WEBHOOK_URL="$line" NODE_NO_WARNINGS=1 node scripts/test-alert.ts ;;
   db|upgrade|stop-writes|resume-writes|status|retry-jobs)
     # Already installed for this version: an emergency should not wait for it.
-    [ node_modules/.package-lock.json -nt package-lock.json ] || { echo "正在安装依赖……"; npm ci --ignore-scripts --no-audit --no-fund --loglevel=error >/dev/null; }
+    # A linked node_modules belongs to another checkout, and npm ci would empty that one.
+    [ -L node_modules ] || [ node_modules/.package-lock.json -nt package-lock.json ] || { echo "正在安装依赖……"; npm ci --ignore-scripts --no-audit --no-fund --loglevel=error >/dev/null; }
     ip=$(curl -4fs -m 10 https://api.ipify.org || true); ip="${ip:+$ip/32}"
     echo; echo "1. 在 Render 打开数据库 a2a-db，在网络访问设置里加入这个地址：${ip:-没有查到，请先停下}"
     echo "2. 复制 External Database URL，粘贴到这里后按回车（屏幕上不会显示）："
@@ -73,10 +74,12 @@ case "${1:-}" in
       echo; done=0; node scripts/service-control.ts "$1" || done=1
       echo; echo "$last"; exit "$done" ;;
     esac
+    # An older copy of this repository would find nothing to do and look like a success.
+    newest=$(basename "$(ls db/migrations/*.up.sql | tail -n 1)" .up.sql); echo "这份代码：$(git log -1 --format='%h，%cs' 2>/dev/null || echo 版本未知)。最后一项迁移：$newest"
     echo "正在更新数据库结构……"; node scripts/migrate.ts up
     if node scripts/migrate.ts status | grep -v '^applied '; then echo "还有未完成的迁移，请停下。"; exit 1; fi
     # An upgrade keeps the service's login: making a new one would lock out the running service.
-    if [ "$1" = upgrade ]; then echo; echo "✓ 数据库已经是最新结构，服务不用改连接串。"; echo "$last"; exit 0; fi
+    if [ "$1" = upgrade ]; then echo; echo "✓ 数据库结构已到 $newest，服务不用改连接串。请核对这个编号不低于要发布的版本，见 docs/deploy.md 第八节。"; echo "$last"; exit 0; fi
     out=$(mktemp -d -p "$HOME" a2a-key.XXXXXX)
     # The service reaches the database over Render's private network: the first label of the external host, without TLS parameters.
     node scripts/service-login.ts | node -e '
