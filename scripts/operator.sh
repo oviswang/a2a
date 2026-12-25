@@ -41,13 +41,18 @@ case "${1:-}" in
     ip=$(curl -4fs -m 10 https://api.ipify.org || true); ip="${ip:+$ip/32}"
     echo; echo "1. 在 Render 打开数据库 a2a-db，在网络访问设置里加入这个地址：${ip:-没有查到，请先停下}"
     echo "2. 复制 External Database URL，粘贴到这里后按回车（屏幕上不会显示）："
-    read -rs url; echo
-    url=$(URL_IN="$url" node -e '
+    # Ask again after an empty or wrong line: pasting the command often brings an extra line break along.
+    url=""; while [ -z "$url" ]; do
+      read -rs line || { echo "没有收到连接串，已停下。"; exit 1; }
+      [ -n "${line//[[:space:]]/}" ] || continue
+      url=$(URL_IN="$line" node -e '
       const u = URL.parse(process.env.URL_IN.trim())
-      if (!u || !/^postgres(ql)?:$/.test(u.protocol) || !u.password) { console.error("这不是数据库连接串，应以 postgresql:// 开头。"); process.exit(1) }
-      if (!u.hostname.includes(".") && u.hostname !== "localhost") { console.error("这是内部连接串，请改为复制 External Database URL。"); process.exit(1) }
+      const no = (why) => { console.error(why + " 请重新复制，粘贴后按回车："); process.exit(1) }
+      if (!u || !/^postgres(ql)?:$/.test(u.protocol) || !u.password) no("这不是数据库连接串，应以 postgresql:// 开头。")
+      if (!u.hostname.includes(".") && u.hostname !== "localhost") no("这是内部连接串，请改为复制 External Database URL。")
       if (!u.searchParams.has("sslmode")) u.searchParams.set("sslmode", "require")
-      console.log(u.href)')
+      console.log(u.href)') || url=""
+    done; echo "已收到连接串。"
     export MIGRATE_DATABASE_URL="$url" NODE_NO_WARNINGS=1
     echo "正在建立数据库结构……"; node scripts/migrate.ts up
     if node scripts/migrate.ts status | grep -v '^applied '; then echo "还有未完成的迁移，请停下。"; exit 1; fi
