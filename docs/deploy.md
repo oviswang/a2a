@@ -21,6 +21,7 @@
 git clone https://github.com/oviswang/a2a.git && cd a2a
 bash scripts/operator.sh keys     # 得到 OAUTH_JWKS
 bash scripts/operator.sh db       # 建表，得到服务用的 DATABASE_URL
+bash scripts/operator.sh upgrade  # 发布新版服务之前，更新数据库结构
 bash scripts/operator.sh claude   # 启动带个人端的 Claude Code，用来导出、邀请成员
 ```
 
@@ -129,7 +130,7 @@ bash scripts/check-limits.sh
 
 1. `make test` 和 `make acceptance` 通过。
 2. 先做一次备份（见下一节）。
-3. 如有新迁移，用主人的连接串运行 `migrate.ts up`，步骤同上。旧版服务会继续在新结构上运行，所以迁移要兼容上一版。
+3. 如有新迁移，先更新数据库结构：`bash scripts/operator.sh upgrade`，或用主人的连接串运行 `migrate.ts up`。服务的登录名和连接串不变，不要重新运行 `operator.sh db`，它会换掉服务的密码。旧版服务会继续在新结构上运行，所以迁移要兼容上一版。
 4. 手动触发部署，再做第四节的检查。
 
 从 022 升级到 028 不改动任何内容和许可，旧资料照常可读可用，只有下面几点不同。请先告诉各组织的所有者：
