@@ -6,8 +6,8 @@ import { canonical, newId, type Json } from '#core/util.ts'
 import type { Job, JobHandler } from '#domain/worker.ts'
 import { unjudged } from '#domain/capabilities/graph.ts'
 import type { Node } from '#domain/access.ts'
-import { contentProblems, stopReason } from '#domain/exports/checks.ts'
-import { contentRows, loadNotes, loadVersions, planExport, type ExportScope, type Frozen } from '#domain/exports/plan.ts'
+import { contentProblems, stopReason, type Problem } from '#domain/exports/checks.ts'
+import { contentRows, loadNotes, loadVersions, planExport, versionRows, type ExportScope, type Frozen } from '#domain/exports/plan.ts'
 import { pack } from '#domain/exports/pack.ts'
 
 const KINDS = ['knowledge', 'skill', 'workflow', 'judgment', 'success', 'failure', 'decision', 'outcome', 'resource', 'learning']
@@ -135,25 +135,30 @@ async function build({ env, tx, org, now, key: id }: Job): Promise<void> {
   if (why) return stop('blocked', why)
 
   const f: Frozen = x['frozen']
-  const versions = await loadVersions(tx, x['requested_by'], now, x['versions'])
   const notes = await loadNotes(tx, org, new Set([...x['versions'], ...f.capabilities.map((c) => `${c.id}@${c.revision}`)]), f)
-  const rows = [...notes.feedback, ...notes.reviews, ...notes.checkpoints].map((n) => n['row'] as Row)
-  if (versions.length !== f.versions.length || rows.length !== f.feedback.length + f.reviews.length + (f.checkpoints ?? []).length) return stop('failed', 'snapshot_incomplete')
-  const problems = await contentProblems(tx, contentRows(versions, f, rows))
-  if (problems.length) {
-    await endExport(tx, id, 'blocked', 'content_check_failed', problems as unknown as Json)
-    for (const p of problems) await auditExport(tx, org, WORKER, 'export.content_blocked', p.ref, { export_id: id, rules: p.rules })
-    env.log('export.content_blocked', { problems: problems.length })
-    return
-  }
-  const packed = await pack(org, x['snapshot_at'], f, versions, rows)
+  const rows = [...notes.feedback, ...notes.reviews, ...notes.checkpoints].map((n) => n['row'] as Row), problems: Problem[] = [], packing = pack(org, x['snapshot_at'], f); let versions = 0, packed
+  try {
+    for await (const page of loadVersions(tx, x['requested_by'], now, x['versions'])) {
+      versions += page.length; problems.push(...await contentProblems(tx, versionRows(page)))
+      if (!problems.length) await packing.add(page)
+    }
+    if (versions !== f.versions.length || rows.length !== f.feedback.length + f.reviews.length + (f.checkpoints ?? []).length) return stop('failed', 'snapshot_incomplete')
+    problems.push(...await contentProblems(tx, contentRows(f, rows)))
+    if (problems.length) {
+      await endExport(tx, id, 'blocked', 'content_check_failed', problems as unknown as Json)
+      for (const p of problems) await auditExport(tx, org, WORKER, 'export.content_blocked', p.ref, { export_id: id, rules: p.rules })
+      env.log('export.content_blocked', { problems: problems.length })
+      return
+    }
+    packed = await packing.finish(rows)
+  } finally { await packing.end() }
   if ('failed' in packed) return stop('failed', packed.failed)
   const { body, digest } = packed
 
   await env.objects.put(org, objectKey(id), body)
   const done = await tx.run(`UPDATE exports SET status='ready', object_key=$3, package_digest=$4, size_bytes=$5, finished_at=now() WHERE org_id=$1 AND export_id=$2 AND status='building'`, [org, id, objectKey(id), digest, body.length])
   if (!done) return env.objects.delete(org, objectKey(id))      // cancelled while we were working
-  await auditExport(tx, org, WORKER, 'export.ready', id, { package_digest: digest, versions: versions.length })
+  await auditExport(tx, org, WORKER, 'export.ready', id, { package_digest: digest, versions })
 }
 
 export const exportJobs: Record<string, JobHandler> = {

@@ -10,7 +10,7 @@ import { spawn } from 'node:child_process'
 import { closeSync, existsSync, openSync, renameSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
-import { migrate } from './migrate.ts'
+import { inTurn, migrate } from './migrate.ts'
 
 /** For a connection that only copies: it may read every row (migration 040), and the server refuses whatever it might write. */
 export const READING = '-c a2a.backup=on -c default_transaction_read_only=on'
@@ -30,15 +30,13 @@ function tool(name: 'pg_dump' | 'pg_restore', url: string, args: string[], out: 
   })
 }
 export async function withClient<T>(url: string, fn: (c: pg.Client) => Promise<T>, options?: string): Promise<T> {
-  const c = new pg.Client({ connectionString: url, ...(options ? { options } : {}) }); await c.connect()
+  const c = new pg.Client({ connectionString: url, ...(options ? { options } : {}) }); c.on('error', () => {}); await c.connect()
   try { return await fn(c) } finally { await c.end() }
 }
 /** FORCE makes the owner subject to row level security too. Every protected table has it. */
 const force = (url: string, on: boolean) => withClient(url, async (c) => {
   const { rows } = await c.query(`SELECT oid::regclass AS name FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r' AND relrowsecurity ORDER BY relname`)
-  await c.query('BEGIN'); await c.query(`SET LOCAL lock_timeout='10s'`)
-  for (const r of rows) await c.query(`ALTER TABLE ${r.name} ${on ? '' : 'NO '}FORCE ROW LEVEL SECURITY`)
-  await c.query('COMMIT')
+  for (const r of rows) await inTurn(c, () => c.query(`ALTER TABLE ${r.name} ${on ? '' : 'NO '}FORCE ROW LEVEL SECURITY`))
 })
 /** Whether this login can copy every table as it stands, without changing any. */
 export const copiesUntouched = (url: string): Promise<boolean> => withClient(url, async (c) => (await c.query(`SELECT (SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname=current_user)
