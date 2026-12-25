@@ -99,7 +99,7 @@ export function settle(kind: Kind, payload: Obj, details: Obj): { payload: Obj; 
     if (s?.['type'] !== 'string') return v
     if (typeof v === 'number') return String(v)
     if (!Array.isArray(v) || !v.length || !v.every((x) => typeof x === 'string') || v.length > 1 && /_(?:ref|rev|at|from|until|digest)$/.test(k)) return v
-    return v.length > 1 && ['steps', 'sequence'].includes(k) && !v.some((x) => /^\s*(?:\d+\s*[.)、:：]|[-*•])/.test(x)) ? v.map((x, n) => `${n + 1}. ${x}`).join('\n') : v.join('\n')
+    return v.join('\n')      // nothing of ours between the lines: a number in front would hide a chat from the check
   }
   for (const [part, other] of [['payload', 'details'], ['details', 'payload']] as const) for (const [k, v] of Object.entries(given[part])) {
     const at = !Object.hasOwn(known[part], k) && Object.hasOwn(known[other], k) && !Object.hasOwn(given[other], k) ? other : part

@@ -33,13 +33,13 @@ function notByAgent(env: Env, op: Op, input: unknown): never {
 }
 /**
  * What has to hold in an organization before an operation runs there, for a call by an agent and for the person's own page alike. The caller
- * has proved the membership and read the two pauses. `input` is not checked yet, and undefined where
- * what was approved before is to run, whatever comes along with the call.
+ * has proved the membership and read the two pauses. `input` is not checked yet. `approved`: what a person
+ * approved before is to run, so whether it is new work is asked of that and not of what comes along with the call.
  */
-export async function admit(env: Env, tx: Tx, op: Op, org: Pick<OrgScope, 'id' | 'permissions' | 'trusted'>, shut: { access_paused: boolean; writes_paused: boolean }, input?: unknown): Promise<void> {
+export async function admit(env: Env, tx: Tx, op: Op, org: Pick<OrgScope, 'id' | 'permissions' | 'trusted'>, shut: { access_paused: boolean; writes_paused: boolean }, input?: unknown, approved = false): Promise<void> {
   if (shut.access_paused && !org.permissions.has('owner')) fail('UNAVAILABLE', OWNERS_ONLY)
   if (!(op.allow ?? ['member']).some((x) => org.permissions.has(x))) fail('FORBIDDEN', '你在当前组织没有执行此操作的权限。')
-  refuseNewLearning(env, op, input)
+  refuseNewLearning(env, op, approved ? undefined : input)
   if (op.sensitive && !org.trusted) notByAgent(env, op, input)
   if (op.write && shut.writes_paused && !op.allowWhenPaused) throw paused()
   if (op.write && !op.allowWhenPaused && env.storageLimit && await storedBytes(tx, org.id) >= env.storageLimit)
@@ -47,7 +47,7 @@ export async function admit(env: Env, tx: Tx, op: Op, org: Pick<OrgScope, 'id' |
 }
 
 /** Resolves who is calling and which org this one session is bound to. Never guesses an org. `seen.org` is set as soon as that org is known, for the log. */
-async function authorize(env: Env, tx: Tx, p: Principal, op: Op, input: unknown, requestId: string, seen: { org: string | null }): Promise<Ctx> {
+async function authorize(env: Env, tx: Tx, p: Principal, op: Op, input: unknown, requestId: string, seen: { org: string | null }, approved: boolean): Promise<Ctx> {
   const now = env.now()
   const conn = await tx.one('SELECT * FROM connections WHERE id=$1 AND user_id=$2', [p.connectionId, p.userId])
   if (!conn || conn['status'] !== 'active') return fail('UNAUTHENTICATED', '此连接已撤销，请重新授权。')
@@ -81,7 +81,7 @@ async function authorize(env: Env, tx: Tx, p: Principal, op: Op, input: unknown,
      WHERE m.org_id=$1 AND m.user_id=$2`, [orgId, p.userId])
   if (!m || m['status'] !== 'active' || m['epoch'] !== membershipEpoch) return fail('ORG_NOT_SELECTED', ENDED)
   const permissions = new Set<Permission>(m['permissions'])
-  await admit(env, tx, op, { id: orgId, permissions, trusted }, { access_paused: m['access_paused'], writes_paused: m['writes_paused'] }, input)
+  await admit(env, tx, op, { id: orgId, permissions, trusted }, { access_paused: m['access_paused'], writes_paused: m['writes_paused'] }, input, approved)
   return withOrg(base, { id: orgId, name: m['org_name'], alias: m['alias'], permissions, membershipEpoch, rightsEpoch: m['rights_epoch'], trusted, contextId })
 }
 
@@ -159,7 +159,7 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
   try {
     const data = await env.db.tx({ user: principal.userId }, async (tx) => {
       const intentId = op.confirm ? opts.intentId : undefined
-      const ctx = await authorize(env, tx, principal, op, intentId === undefined ? input : undefined, requestId, seen)
+      const ctx = await authorize(env, tx, principal, op, input, requestId, seen, intentId !== undefined)
       if (!goesOn(op)) await refuseWhenStopped(tx)
       if (intentId === undefined) {
         const problems = validate(op.input, input)

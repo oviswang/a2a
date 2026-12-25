@@ -70,6 +70,11 @@ test('off: what a person approved before is not carried out, whatever is sent al
   await off(async () => { w.advance(11); await sweepExpired(w.env); assert.equal(await texts(), 0) })
 })
 
+test('an ordinary connection that sends an intent along is still told the page for this very item', async () => {
+  const plain = await w.connect('ana', 'codex', { singleOrg: 'studio' })
+  for (const intent of [undefined, 'intent_of_nobody']) assert.equal((await rejects(run(plain, getOp('approve_version')! as Op, { ref: 'skill@1', reason: 'x' }, intent), 'UNTRUSTED_SESSION')).details!['page'], 'https://a2a.test/do/version/skill@1')
+})
+
 test("off: the person's own pages refuse the same step in the same words, in both languages", async () => {
   // No page has such a step yet, so one that exists is lent to the switch.
   const op = getOp('assign_maintainer')! as Op, given = { type: 'asset', id: 'subtitle-check', user_id: 'user_ana' }, once = () => ({ seen: 'x', once: newId('once') })

@@ -114,7 +114,7 @@ async function preview(ctx: Ctx, p: Proposal, origin: Origin | undefined, replac
   refuseUnsafe(ctx, { ...content, source_ref: p.source_ref }, origin)
   const shape = validateDraft(p.kind, content.payload, content.details)
   if (shape.length) return fail('INVALID', '内容没有保存。请只用 fields 里的字段，一次改正 problems 里的全部内容，再预览。能从刚完成的工作里知道的直接填写，语言和市场也是，不要为此询问。', { problems: [...shape, ...(await readiness(ctx, p)).problems.filter((x) => !shape.some((y) => y.field === x.field && y.rule === x.rule))], fields: fieldGuide(p.kind) })
-  if (p.kind === 'workflow' && (content.details['ordered_steps'] as Obj[] | undefined)?.some((s) => [LATER, LATER_EN].includes(String(s['action']).trim()))) return fail('INVALID', '有步骤的内容还没有对你显示，不能照原样提交。请让维护人修改这条流程。')
+  if (p.kind === 'workflow' && [content.details['ordered_steps']].flat().some((s) => [LATER, LATER_EN].includes(String(s?.['action']).trim()))) return fail('INVALID', '有步骤的内容还没有对你显示，不能照原样提交。请让维护人修改这条流程。')
   if (p.audience !== 'restricted' && content.reader_ids.length) return fail('INVALID', p.audience === 'callable' ? '仅可调用的方法全员都能找到，正文只给维护人和审核人，不需要指定读者。' : '全组织可见时不需要指定读者。')
   if (p.audience === 'restricted' && !content.reader_ids.length) return fail('INVALID', '限定成员时请指定读者。')
   const { license, base, readers, reviewer, others } = await admissible(ctx, p), restricted = p.audience === 'restricted'
