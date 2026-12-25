@@ -150,7 +150,7 @@ export async function rebuildImpact({ tx, now, payload }: Pick<Job, 'tx' | 'now'
   await tx.run('DELETE FROM impact WHERE org_id=app_org() AND cause = ANY($1)', [[...LAPSED, 'link_expired']])
   for (const f of found) await tx.run('INSERT INTO impact(org_id,node_type,node_id,revision,cause_ref,cause) VALUES (app_org(),$1,$2,$3,$4,$5) ON CONFLICT DO NOTHING',
     [f.node.type, f.node.id, f.node.revision, f.ref, f.cause])
-  // Nothing replaces a version once the newer ones have been stopped.
-  await tx.run(`DELETE FROM impact m WHERE m.org_id=app_org() AND m.cause='superseded' AND NOT EXISTS (SELECT 1 FROM asset_versions o JOIN asset_versions v ON v.org_id=o.org_id AND v.asset_id=o.asset_id AND v.revision>o.revision AND v.status='verified'
-    WHERE o.org_id=app_org() AND 'asset:'||o.asset_id||'@'||o.revision=m.cause_ref)`)
+  // Nothing replaces a version once the newer ones have been stopped, or before they hold.
+  await tx.run(`DELETE FROM impact m WHERE m.org_id=app_org() AND m.cause='superseded' AND NOT EXISTS (SELECT 1 FROM asset_versions o JOIN asset_versions v ON v.org_id=o.org_id AND v.asset_id=o.asset_id AND v.revision>o.revision AND v.status='verified' AND (v.kind='knowledge' AND as_start(v.payload->>'valid_from')>$1) IS NOT TRUE
+    WHERE o.org_id=app_org() AND 'asset:'||o.asset_id||'@'||o.revision=m.cause_ref)`, [now])
 }

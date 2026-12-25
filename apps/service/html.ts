@@ -46,7 +46,7 @@ export const LEFT_OUT: Record<string, string> = {
 }
 const LANGUAGES: Record<string, string> = { zh: '中文', en: '英文', ja: '日文', ko: '韩文' }
 const PURPOSES: Record<string, string> = { internal_production: '内部制作', internal_review: '内部复核' }
-const WHO: Record<string, string> = { org: '组织内全体成员', restricted: '仅限获准的人' }
+const WHO: Record<string, string> = { org: '组织内全体成员', restricted: '仅限获准的人', callable: '全员可以找到，步骤只给维护人和审核人' }
 /** Codes that are translated, by the field they appear in. The same word elsewhere may be somebody's own text. */
 export const WORDS: Record<string, Record<string, string>> = {
   kind: KIND_WORDS, kinds: KIND_WORDS, audience: WHO, readers: WHO, permissions: { member: '成员', maintainer: '维护人', owner: '所有者' }, purpose: { share: '共享', change: '修改' },

@@ -42,9 +42,9 @@ test('[K08] after the maintainer leaves, approved versions stay and the new main
   await zhou.call('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_zhou' })
   assert.equal((await w.sql(`SELECT maintainer_id FROM assets WHERE org_id='studio' AND asset_id='skill'`))[0].maintainer_id, 'user_zhou')
   const seen = await zhou.call('get_version', { ref: 'skill@2' })
-  assert.deepEqual([seen.author, seen.status], ['mei', 'candidate'])
+  assert.deepEqual([seen.author, seen.status], [null, 'candidate'], 'who wrote it shows after the review')
   const review = await zhou.confirmed('record_review', { target: 'asset:skill@2', sample_digest: 'set-1', rubric_ref: 'judgment@1', verdict: 'pass', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'c1', result: 'pass' }], reasons: '相邻区间不再误报' })
-  assert(review)
+  assert(review); assert.equal((await zhou.call('get_version', { ref: 'skill@2' })).author, 'mei')
   assert.deepEqual(await w.sql(`SELECT reviewer_id, independent, verdict FROM reviews WHERE target_id='skill' AND target_rev=2`), [{ reviewer_id: 'user_zhou', independent: true, verdict: 'pass' }])
   assert.equal((await zhou.call('get_version', { ref: 'skill@2' })).evidence_level, 'not_yet_approved', 'a review alone does not approve it')
 })
@@ -90,7 +90,7 @@ test('[D09] once a required resource expires, old references and old packages ar
 
 test('[D09] a method whose required resource has expired is not usable by its fixed reference either', async () => {
   const w = await world(), lin = await w.session('lin', 'claude_code', 'studio'), mei = await w.session('mei', 'codex', 'studio'), zhou = await w.session('zhou', 'codex', 'studio')
-  const until = '2026-12-24T10:00:00Z', c = complete.resource
+  const until = '2026-12-24T10:00:00Z', c = { ...complete.resource, details: { ...complete.resource.details, allowed_uses: ['internal_review', 'internal_production'] } }
   const made = async (kind: 'resource' | 'skill', more = {}) => (await accept(mei, (await submit(lin, share(kind, more))).submission_id)).ref as string
   const need = await made('resource', { payload: { ...c.payload, expires_at: until }, details: { ...c.details, valid_until: until } }); await approve(mei, mei, need)
   const ref = await made('skill', { title: '配旁白的方法' })

@@ -2,7 +2,7 @@ import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import type { JobHandler } from '#domain/worker.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { digestOf, formatRef, newId, sha256, type Json } from '#core/util.ts'
-import { accessParams } from '#domain/access.ts'
+import { accessParams, refusesPurpose, requiredClosure } from '#domain/access.ts'
 import { recordLearning } from '#domain/evaluation/learning.ts'
 import { applyReceipt, CORE_FIELDS, FIELDS, linkUses, lockDeliveries, mappedProjects, purgeReceipts, storeEvent, sweepReceipts, usableConnector } from '../business/events.ts'
 import { MAX_CHARS, previewImport } from '../business/imports.ts'
@@ -20,15 +20,12 @@ const TRIAL = 'internal_review'
 const reportUse = defineOp<{ ref: string; purpose: string; task_alias: string; env_id?: string; delivery?: Delivery }, unknown>({
   name: 'report_use', title: '登记采用', scope: 'org', write: true,
   description: 'Call after the person decided to use one fixed version for a task. Returns use_id, needed later for feedback and results. Reading or recommending a version never creates a use. It proves only that this member reported a use: not that the work passed, nor that the version helped. If the person agrees, include the delivery so an approved business receipt can be matched to it. A version still under review is accepted only from someone asked to review it, with purpose internal_review; it is then marked as a trial and never counts as reuse.',
-  input: obj({ ref: methodRef, purpose: { ...code, description: "Purpose code the version's license allows, for example internal_production or internal_review." }, task_alias: { ...str(80), description: 'Short neutral name for the task. No titles of private work, paths or text.' }, env_id: code, delivery }, ['ref', 'purpose', 'task_alias']),
+  input: obj({ ref: methodRef, purpose: { ...code, description: "Purpose code that the license of the version and of everything it requires allows, for example internal_production or internal_review." }, task_alias: { ...str(80), description: 'Short neutral name for the task. No titles of private work, paths or text.' }, env_id: code, delivery }, ['ref', 'purpose', 'task_alias']),
   handler: async (ctx, i) => {
     clean({ purpose: i.purpose, task_alias: i.task_alias })
     const trial = i.purpose === TRIAL ? await trialMethod(ctx, i.ref, i.env_id) : null, m = trial ?? await method(ctx, i.ref, 'usable', i.env_id)
     if (i.env_id && !await ctx.tx.one('SELECT 1 FROM environments WHERE org_id=app_org() AND env_id=$1', [i.env_id])) notFound()
-    const refused = await ctx.tx.one(`SELECT 1 FROM asset_versions v JOIN licenses l USING (org_id,license_id) WHERE v.org_id=app_org() AND NOT $4=ANY(l.purposes)
-      AND (($1='asset' AND v.asset_id=$2 AND v.revision=$3) OR EXISTS (SELECT 1 FROM links k WHERE k.org_id=v.org_id AND k.src_type=$1 AND k.src_id=$2 AND k.src_rev=$3 AND k.requirement='required' AND k.dst_type='asset' AND k.dst_id=v.asset_id AND k.dst_rev=v.revision))`,
-      [m.type, m.id, m.revision, i.purpose])
-    if (refused) fail('PRECONDITION', '许可不包含这个用途。')
+    if (await refusesPurpose(ctx, (await requiredClosure(ctx, m)).assets, i.purpose)) fail('PRECONDITION', '许可不包含这个用途。')
     const id = newId('use'), d = i.delivery
     if (d) await lockDeliveries(ctx.tx, ctx.org.id)
     await ctx.tx.run(`INSERT INTO uses(org_id,use_id,ref_type,ref_id,ref_rev,user_id,connection_id,client_kind,env_id,task_alias,purpose,project,delivery_id,delivery_revision,created_at,trial) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
