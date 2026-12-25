@@ -67,6 +67,8 @@ const validUntil = (v: Row): string | null => [v['license_until']?.toISOString()
 const summaryOf = (v: Row): string => { const s = String(!v['can_read'] ? v['payload'].inputs ?? '' : v['details']?.statement ?? Object.values(v['payload'])[0] ?? ''); return s.length > 120 ? s.slice(0, 119) + '…' : s }
 
 const HOLDS = `lower(v.applicability::text)::jsonb`          // names count the same in capitals
+/** The assets with any version under one of these names. Asked first, so that rights and reviews are only worked out for them and not for everything there is. It says nothing about who may see them. */
+const FILED = (names: string): string => `ARRAY(SELECT DISTINCT v.asset_id FROM asset_versions v WHERE v.org_id=app_org() AND ${HOLDS}->'task_kinds' ?| (${names}))`
 
 /** Marks the versions whose own independent review was overruled or is disputed. It no longer counts as one. */
 async function weigh(ctx: Ctx, rows: Row[]): Promise<void> {
@@ -311,7 +313,7 @@ const suggest = defineOp<Suggest, unknown>({
            greatest(v.verified_at,(SELECT max(r.created_at) FROM ${HUMAN_REVIEW})) AS checked_at, ${REVIEWED_IN('$7')} AS reviewed_in,
            least(v.revalidate_at,(SELECT min(p.revalidate_at) FROM pinned p WHERE p.dst_id=v.asset_id AND p.dst_rev=v.revision AND p.active)) AS check_by
          FROM ${READABLE} LEFT JOIN adapted ad ON ad.dst_id=v.asset_id AND ad.dst_rev=v.revision
-         WHERE a.usable AND NOT ${NEWER_STOPPED} AND v.provenance='recorded' AND ($8::text IS NULL OR $8=ANY(l.purposes))
+         WHERE a.usable AND a.asset_id=ANY(${FILED("$4::text[]||'{*}'::text[]")}) AND NOT ${NEWER_STOPPED} AND v.provenance='recorded' AND ($8::text IS NULL OR $8=ANY(l.purposes))
            AND ${HOLDS}->'task_kinds' ?| ($4::text[]||'{*}'::text[]) AND ($5::text[] IS NULL OR ${HOLDS}->'languages' ?| ($5||'{*}'::text[])) AND ($6::text IS NULL OR ${HOLDS}->'markets' ?| ARRAY[lower($6),'*'])
            AND NOT (coalesce(ad.bad,false) AND NOT coalesce(ad.good,false))
            AND (NOT EXISTS (SELECT 1 FROM pinned p WHERE p.dst_id=v.asset_id) OR EXISTS (SELECT 1 FROM pinned p WHERE p.dst_id=v.asset_id AND p.dst_rev=v.revision AND p.active))
@@ -427,7 +429,7 @@ const ALIKE = 0.25
 /** The names tasks are filed under in what this person may use now, most common first, with the versions. `only`: no others than these. */
 const kindsHeld = async (ctx: Ctx, only: string[] | null = null): Promise<{ name: string; n: number; refs: string[] }[]> => await ctx.tx.rows(`SELECT lower(t.name) AS name, count(*)::int AS n, array_agg(DISTINCT v.asset_id||'@'||v.revision) AS refs FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision
       CROSS JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(v.applicability->'task_kinds')='array' THEN v.applicability->'task_kinds' ELSE '[]' END) AS t(name)
-    WHERE a.usable AND NOT ${NEWER_STOPPED} AND v.provenance='recorded' AND t.name<>'*' AND ($4::text[] IS NULL OR lower(t.name)=ANY($4)) GROUP BY 1 ORDER BY count(*) DESC, 1`, [...accessParams(ctx), only]) as { name: string; n: number; refs: string[] }[]
+    WHERE a.usable ${only && only.length <= MAX_NAMES ? `AND a.asset_id=ANY(${FILED('$4::text[]')})` : ''} AND NOT ${NEWER_STOPPED} AND v.provenance='recorded' AND t.name<>'*' AND ($4::text[] IS NULL OR lower(t.name)=ANY($4)) GROUP BY 1 ORDER BY count(*) DESC, 1`, [...accessParams(ctx), only]) as { name: string; n: number; refs: string[] }[]
 /**
  * The names under which this person finds a method that may be used now: at most `most`, only short codes, see MAX_NAMES. The one that was said comes first, then those that share a word with it, then
  * the most common. `taken`: one that was said is in use here, short code or not. `others`: how many more there are, by the look of them. The one source for whoever is told such names. `only`: no others than
