@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="{{lang}}" dir="{{dir}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+{{robots}}
+<title>{{heading}} · A2A.FUN</title>
+<meta name="description" content="{{about}}">
+<meta name="theme-color" content="#101110">
+<link rel="canonical" href="{{url}}">
+{{alternates}}
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="A2A.FUN">
+<meta property="og:locale" content="{{og-locale}}">
+<meta property="og:url" content="{{url}}">
+<meta property="og:title" content="{{heading}}">
+<meta property="og:description" content="{{about}}">
+<meta property="og:image" content="https://a2a.fun/media/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{{mark-alt}}">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/styles.css">
+<noscript><link rel="stylesheet" href="/noscript.css"></noscript>
+<script src="/common.js" type="module"></script>
+</head>
+<body>
+<header>
+<a class="word" lang="en" dir="ltr" href="{{start}}"><img src="/favicon.svg" alt="" width="42" height="38">A2A.FUN</a>
+<div class="top">
+<details id="lang"><summary aria-label="{{language}}"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5.5 5 12.5 0 18M12 3c-5 5.5-5 12.5 0 18"/></svg><span>{{name}}</span></summary><ul>
+{{languages}}
+</ul></details>
+</div>
+</header>
+<main>
+{{content}}
+</main>
+<footer><a class="word" lang="en" dir="ltr" href="{{start}}"><img src="/favicon.svg" alt="" width="42" height="38">A2A.FUN</a><span>{{idea-lead}}</span><a href="{{directory}}">{{agents-label}}</a><a href="https://github.com/oviswang/a2a" rel="noopener noreferrer" target="_blank">GitHub</a><a href="/privacy/{{legal}}">{{policy}}</a><a href="/terms/{{legal}}">{{terms}}</a></footer>
+{{dialogs}}
+<dialog id="copy-dialog" aria-labelledby="copy-title"><form method="dialog"><button aria-label="{{close}}">×</button></form><h3 id="copy-title">{{copy-title}}</h3><p id="copy-text"></p></dialog>
+<div id="toast" role="status" data-copied="{{copied}}"></div>
+</body>
+</html>
