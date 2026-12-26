@@ -1,0 +1,84 @@
+/** The page where a person confirms: on a connection fixed to one organization their yes carries it out, at once and once. Over real HTTP. */
+import test, { after } from 'node:test'
+import assert from 'node:assert/strict'
+import { rejects, world } from '../harness.ts'
+import { startTestService, type Browser, type Page } from '#service/testing.ts'
+import { share } from './assets-fixtures.ts'
+
+const w = await world(), s = await startTestService(w); after(() => s.close())
+const main = (p: Page): string => /<main>([\s\S]*?)(?:<form method="post" action="\/logout">|<\/main>)/.exec(p.text)?.[1] ?? assert.fail(`${p.status} without a page`)
+const path = (c: { confirm_url: string }) => new URL(c.confirm_url).pathname
+const at = async (user: string, c: { confirm_url: string }, b: Browser = s.browser(user)) => { const p = await b.signedIn(await b.open(path(c)), user); assert.equal(p.status, 200, p.text); return { b, page: p, yes: () => b.submit(p, { decision: 'approve' }) } }
+const status = async (c: { intent_id: string }) => (await w.sql('SELECT status FROM confirmations WHERE id=$1', [c.intent_id]))[0].status
+const n = async (sql: string) => (await w.sql(`SELECT count(*)::int AS n FROM ${sql}`))[0].n as number
+const BACK = /可以回到对话，也可以关闭这个页面/, ASK = { text: '竖屏字幕压到人脸时怎么处理？', task_kind: 'subtitle_check' }
+/** Somebody new to the studio with a connection that always uses it. */
+const fixed = async (user: string, org = 'studio') => { await w.join(user, org); return w.connect(user, 'other', { singleOrg: org }) }
+
+test('sharing: the yes on the page submits it, the page says so, and the agent that repeats the call gets the same receipt', async () => {
+  const ana = await fixed('ana'), c = await ana.call('prepare_share', share('skill')); assert.match(c.next, /在那里确认就提交了/); assert.doesNotMatch(c.next, /确认后再调用/)
+  const { b, yes } = await at('ana', c), done = await yes(); assert.equal(done.status, 200)
+  assert.match(main(done), /已完成/); assert.match(main(done), /已提交给组织审核/); assert.match(main(done), BACK); assert.doesNotMatch(main(done), /请回到你的智能体继续/)
+  const [sub] = await w.sql(`SELECT submission_id, status, confirm_seconds FROM submissions WHERE submitter_id='user_ana'`); assert.equal(sub.status, 'submitted'); assert.equal(await status(c), 'consumed')
+  assert.deepEqual([(await ana.call('commit_share', { intent_id: c.intent_id })).submission_id, (await ana.call('commit_share', { intent_id: c.intent_id })).submission_id], [sub.submission_id, sub.submission_id])
+  const again = await b.open(path(c)); assert.match(main(again), /已提交给组织审核/); assert.doesNotMatch(main(again), /已经使用过|name="decision"/)
+  assert.equal(await n(`submissions WHERE submitter_id='user_ana'`), 1); assert.equal(await n(`audit_log WHERE actor='user_ana' AND action='submission.created'`), 1)
+})
+
+test('leaving a question, leaving, joining and founding are done on the page as well, and a repeat with intent_id answers the same', async () => {
+  const bo = await fixed('bo'), nobody = await w.connect(((await w.person('cai')), 'cai'), 'other', {}); await w.sql(`UPDATE connections SET mode='single_org' WHERE id=$1`, [nobody.principal.connectionId])
+  const run = async (user: string, who: typeof bo, op: string, input: object, says: RegExp) => {
+    const c = await who.call(op, input); assert.match(c.next, /在那里确认就会直接执行/); await rejects(who.call(op, {}, { intentId: c.intent_id }), 'CONFIRMATION_REQUIRED')
+    const { b, yes } = await at(user, c), done = main(await yes()); assert.match(done, says); assert.match(done, BACK); assert.match(main(await b.open(path(c))), says)
+    const first = await who.call(op, {}, { intentId: c.intent_id }); assert.deepEqual(await who.call(op, {}, { intentId: c.intent_id }), first); return { done, first }
+  }
+  const q = await run('bo', bo, 'leave_question', ASK, /问题已留给组织/); assert.equal(await n('questions'), 1); assert.equal(q.first.question_id, (await w.sql('SELECT question_id FROM questions'))[0].question_id)
+  const org = await run('cai', nobody, 'create_org', { name: '一格画面' }, /组织已创建/); assert.equal(await n(`orgs WHERE created_by='user_cai'`), 1); assert.match(org.done, /重新连接/); assert.equal(org.first.created, true)
+  const mei = await w.session('mei', 'claude_code', 'studio'), inv = await mei.confirmed('invite_member', { email: 'cai@demo.invalid' })
+  const joined = await run('cai', nobody, 'accept_invite', { invitation_id: inv.invitation_id }, /你已加入这个组织/); assert.equal(joined.first.in_use, true); assert.doesNotMatch(joined.done, /重新连接/); assert.match(joined.done, /SKILL\.md/)
+  // A connection that uses another organization keeps it, and the page says what to do.
+  const second = await (await w.session('lin', 'claude_code', 'guild')).confirmed('invite_member', { email: 'bo@demo.invalid' }), more = await run('bo', bo, 'accept_invite', { invitation_id: second.invitation_id }, /你已加入这个组织/); assert.equal(more.first.in_use, undefined); assert.match(more.done, /要在这个智能体里使用它，请重新连接/)
+  const left = await run('bo', bo, 'leave_org', { org_id: 'studio' }, /你已退出这个组织/); assert.equal(left.first.status, 'left'); assert.equal(await n(`memberships WHERE org_id='studio' AND user_id='user_bo' AND status='active'`), 0)
+})
+
+test('pressed twice, and in two tabs at the same moment: it is done once and every page says so', async () => {
+  const dan = await fixed('dan'), c = await dan.call('prepare_share', share('skill', { title: '两次点按' })), one = await at('dan', c), two = await at('dan', c, one.b)
+  const all = await Promise.all([one.yes(), two.yes(), one.yes(), dan.call('commit_share', { intent_id: c.intent_id }).then(() => null, (e) => (assert.equal(e.code, 'CONFIRMATION_REQUIRED'), null))])
+  for (const p of all) if (p) { assert.equal(p.status, 200, p.text); assert.match(main(p), /已提交给组织审核/) }
+  assert.equal(await n(`submissions WHERE submitter_id='user_dan'`), 1)
+  // The tab that was still open, afterwards: neither yes nor no changes anything any more.
+  for (const decision of ['approve', 'deny']) assert.match(main(await two.b.submit(two.page, { decision })), /已提交给组织审核/)
+  const q = await dan.call('leave_question', ASK), a = await at('dan', q), before = await n('questions'); await Promise.all([a.yes(), a.yes(), dan.call('leave_question', {}, { intentId: q.intent_id }).catch(() => null)]); assert.equal(await n('questions'), before + 1)
+})
+
+test('what goes wrong at that moment stands on the page in plain words, nothing is done, and it can be tried again while the yes is valid', async () => {
+  const eva = await fixed('eva'), before = await n('questions'), off = w.env.orgLearning
+  const c = await eva.call('leave_question', ASK), p = await at('eva', c)
+  try {
+    w.env.orgLearning = 'off'; const no = await p.yes(); assert.notEqual(no.status, 200); assert.match(main(no), /没有执行/); assert.doesNotMatch(main(no), /已完成|已留给组织/); assert.equal(await n('questions'), before)
+  } finally { if (off) w.env.orgLearning = off; else delete w.env.orgLearning }
+  const again = await p.b.open(path(c)); assert.match(main(again), /你已确认，但还没有执行/); assert.match(main(await p.b.submit(again, { decision: 'approve' })), /问题已留给组织/); assert.equal(await n('questions'), before + 1)
+  // Somebody named as the reviewer left meanwhile: the reason is said, and only preparing it again helps.
+  await w.join('fay', 'studio'); const d = await eva.call('prepare_share', share('skill', { title: '指定审核', reviewer_id: 'user_fay' })), q = await at('eva', d)
+  await w.sql(`UPDATE memberships SET status='removed' WHERE user_id='user_fay'`); const gone = await q.yes(); assert.ok(gone.status >= 400); assert.match(main(gone), /没有执行/); assert.doesNotMatch(main(gone), /name="decision"/); assert.match(main(gone), /重新准备/); assert.equal(await n(`submissions WHERE submitter_id='user_eva'`), 0)
+  // In English too.
+  await q.b.open('/language/en?next=/signed-in'); const en = main(await q.b.open(path(d))); assert.match(en, /You confirmed it, but it has not been carried out/); assert.doesNotMatch(en, /\p{Script=Han}/u)
+})
+
+test('too late, no longer a member, rights changed, organization closed, connection ended, somebody else signed in: nothing is done', async () => {
+  const gus = await fixed('gus'), hal = await fixed('hal'), ask = () => gus.call('leave_question', ASK), before = await n('questions'), same = async (p: Page, says: RegExp) => { assert.match(main(p), says); assert.doesNotMatch(main(p), /已留给组织/); assert.equal(await n('questions'), before) }
+  const late = await at('gus', await ask()); w.advance(11); await same(await late.yes(), /没有执行/)
+  const other = await at('gus', await ask()), b = s.browser('hal'), own = await b.signedIn(await b.open('/connections'), 'hal'), csrf = /name="csrf" value="([^"]+)"/.exec(own.text)![1]!
+  assert.equal((await b.submit({ ...other.page }, { decision: 'approve' })).status, 403); assert.equal((await b.submit({ ...other.page }, { decision: 'approve', csrf })).status, 404); assert.equal(await n('questions'), before)
+  await w.sql(`UPDATE orgs SET access_paused=true WHERE id='studio'`); await same(await other.yes(), /暂时只有所有者可以进入/); await w.sql(`UPDATE orgs SET access_paused=false WHERE id='studio'`)
+  const narrowed = await at('gus', await ask()); await (await w.session('mei', 'claude_code', 'studio')).confirmed('set_member_permissions', { user_id: 'user_gus', permissions: ['member', 'maintainer'] }); await same(await narrowed.yes(), /没有执行/)
+  const cut = await at('gus', await ask()); await gus.call('revoke_connection', {}).catch(async () => w.sql(`UPDATE connections SET status='revoked', epoch=epoch+1 WHERE id=$1`, [gus.principal.connectionId])); await same(await cut.yes(), /已撤销|没有执行/)
+  const c = await hal.call('leave_question', ASK), out = await at('hal', c); await (await w.session('mei', 'claude_code', 'studio')).confirmed('remove_member', { user_id: 'user_hal' }); await same(await out.yes(), /没有执行/)
+})
+
+test('through the Companion nothing changes: the page records the yes and the agent carries it out', async () => {
+  await w.join('ivy', 'studio'); const ivy = await w.session('ivy', 'claude_code', 'studio'), c = await ivy.call('leave_question', ASK), before = await n('questions'); assert.equal(c.next, undefined)
+  const done = main(await (await at('ivy', c)).yes()); assert.match(done, /已确认。请回到你的智能体继续/); assert.equal(await n('questions'), before)
+  assert.equal((await ivy.call('leave_question', {}, { intentId: c.intent_id })).status, 'waiting'); assert.equal(await n('questions'), before + 1); await rejects(ivy.call('leave_question', {}, { intentId: c.intent_id }), 'CONFLICT')
+  assert.match((await ivy.call('prepare_share', share('skill', { title: '另一份' }))).next, /确认后再调用 commit_share/)
+})

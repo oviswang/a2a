@@ -320,7 +320,7 @@ test('agents are answered in English over both ways in; what is stored, the code
   const title = '市场：新版本。', draft = share('knowledge', { title, payload: { ...complete.knowledge.payload, source: '推荐' }, details: { ...complete.knowledge.details, statement: '记录已存在。' } })
   // The license that every new organization starts with.
   const [{ label: named }] = await w.sql(`SELECT label FROM licenses WHERE org_id='studio' AND license_id=$1`, [draft['license_id']]) as [{ label: string }]; await w.sql(`UPDATE licenses SET label='仅限组织内部使用' WHERE org_id='studio' AND license_id=$1`, [draft['license_id']])
-  const first = await post(lin.accessToken, 'prepare_share', draft), asked = first.data; assert.ok(asked, JSON.stringify(first)); assert.equal(asked.status, 'confirmation_required'); assert.match(asked.next, /^The person opens confirm_url, checks all of it and confirms/)
+  const first = await post(lin.accessToken, 'prepare_share', draft), asked = first.data; assert.ok(asked, JSON.stringify(first)); assert.equal(asked.status, 'confirmation_required'); assert.match(asked.next, /^The person opens confirm_url and checks all of it\. Their yes there submits it/)
   assert.deepEqual([asked.preview.title, asked.preview.details.statement, asked.preview.payload.source], [title, '记录已存在。', '推荐'])
   assert.equal(asked.preview.license.label ?? asked.preview.license, 'For use inside the organization only'); assert.match(asked.preview.visible_during_review, /^[A-Z][^\p{Script=Han}]*$/u)
   const [kept] = await w.sql(`SELECT preview FROM confirmations WHERE id=$1`, [asked.intent_id]); assert.match(JSON.stringify(kept!['preview']), /仅限组织内部使用/); assert.match(kept!['preview'].visible_during_review, /维护人/)
@@ -391,8 +391,8 @@ test('every refusal that these pages can show has an English one', () => {
   // The pages under /do run these operations themselves, so every refusal of theirs can be shown.
   for (const f of ['act', 'keeping', 'assets/checks', 'assets/rights', 'capabilities/approve', 'capabilities/defaults', 'capabilities/standard', 'capabilities/text', 'core/stop']) read(`packages/domain/${f}.ts`)
   read('packages/domain/ops/exports.ts'); read('packages/domain/ops/questions.ts'); read('packages/domain/ops/learning.ts', ['lockIssue', 'recordFollowUp'])
-  read('packages/domain/capabilities/reviews.ts', ['requireEnv', 'checkReasons', 'moved', 'requireRubric', 'assess', 'saveReview']); read('packages/domain/core/execute.ts', ['admit', 'stillMember'])
-  read('packages/domain/assets/submissions.ts', ['resolve', 'decides', 'accept', 'audience', 'load']); read('packages/domain/assets/share.ts', ['passOn', 'readiness']); read('packages/domain/assets/common.ts'); read('packages/domain/capabilities/graph.ts', ['requireMaintainer', 'parseNode', 'addLink'])
+  read('packages/domain/capabilities/reviews.ts', ['requireEnv', 'checkReasons', 'moved', 'requireRubric', 'assess', 'saveReview']); read('packages/domain/core/execute.ts', ['admit', 'stillMember', 'authorize', 'stillAllowed', 'consumeConfirmation', 'refuseNewLearning', 'execute'])
+  read('packages/domain/assets/submissions.ts', ['resolve', 'decides', 'accept', 'audience', 'load']); read('packages/domain/assets/share.ts', ['passOn', 'readiness', 'admissible', 'commit']) /* the confirm page runs them */; read('packages/domain/assets/common.ts'); read('packages/domain/capabilities/graph.ts', ['requireMaintainer', 'parseNode', 'addLink'])
   read('packages/domain/ops/identity.ts', ['inviteMember', 'notAlreadyIn', 'revokeInvite', 'setMemberPermissions', 'onlyLess', 'lockMembersAsOwner', 'keepAnOwner'])
   read('packages/domain/core/trusted.ts'); read('packages/domain/core/errors.ts'); read('packages/domain/downloads.ts'); read('packages/domain/receipts.ts', ['revealConnectorSecret', 'signingKey'])
   assert.deepEqual(missing, [])

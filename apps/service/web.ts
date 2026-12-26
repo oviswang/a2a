@@ -5,6 +5,7 @@ import type { Provider } from 'oidc-provider'
 import type { Row } from '#core/db.ts'
 import type { Env } from '#core/types.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
+import { execute, pageKey } from '#core/execute.ts'
 import { goesOn, refuseWhenStopped, STOPPED, writesStopped } from '#core/stop.ts'
 import { JOIN_PAGE, plainName, safeEqual, sameName, tail } from '#core/util.ts'
 import { decideBinding, decideConfirmation, viewBinding, viewConfirmation, type Decision } from '#core/trusted.ts'
@@ -36,7 +37,12 @@ const helperNote = (res: Response): Html => html`<p class="note">${inLang(res)('
 const STATUS_TEXT: Record<string, Record<Lang, string>> = {
   confirmed: { zh: '已确认。请回到你的智能体继续。', en: 'Confirmed. Go back to your agent to continue.' }, approved: { zh: '已同意。请回到你的智能体继续。', en: 'Agreed. Go back to your agent to continue.' },
   consumed: { zh: '这次确认已经使用过。', en: 'This confirmation was already used.' }, redeemed: { zh: '这次绑定已经使用过。', en: 'This session binding was already used.' },
-  denied: { zh: '已拒绝，没有执行任何操作。', en: 'Refused. Nothing was done.' }, cancelled: { zh: '这次操作已取消。', en: 'This action was cancelled.' },
+  denied: { zh: '已拒绝，没有执行任何操作。', en: 'Refused. Nothing was done.' }, cancelled: { zh: '这次操作已过期或已取消，没有执行任何操作，内容已清除。需要的话，请让你的智能体重新准备。', en: 'This action has expired or was cancelled. Nothing was done and its content was erased. If you still want it, ask your agent to prepare it again.' },
+}
+/** What a page says that has carried something out itself, for every operation that a connection fixed to one organization can ask to have confirmed. */
+const DONE: Record<string, Record<Lang, string>> = {
+  commit_share: { zh: '已提交给组织审核。检查并批准以后，其他成员才能使用。', en: 'Submitted to the organization for review. Other members can use it once it has been checked and approved.' }, leave_question: { zh: '问题已留给组织。', en: 'The organization has your question.' },
+  leave_org: { zh: '你已退出这个组织。', en: 'You have left this organization.' }, accept_invite: { zh: '你已加入这个组织。', en: 'You have joined this organization.' }, create_org: { zh: '组织已创建。', en: 'The organization has been created.' },
 }
 const TOO_LATE = { zh: '你同意过，但没有在有效期内使用，现在已过期，没有执行任何操作。请回到你的智能体重新发起。', en: 'You agreed, but it was not used in time. It has now expired and nothing was done. Go back to your agent and start again.' }
 const NOT_DONE = { zh: '没有执行：这个请求已过期或已被拒绝。请回到你的智能体重新发起。', en: 'Not done: this request has expired or was refused. Go back to your agent and start again.' }
@@ -225,8 +231,23 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
   const ONLY_TO_OPEN = new Set(['manage_license', 'set_org_controls'])
   /** Whether the operator's stop holds back what this confirmation is for. An operation we do not know waits as well. */
   const heldBack = (action: string): boolean => { const op = getOp(action); return !op || !goesOn(op) || ONLY_TO_OPEN.has(action) }
+  type Confirming = Awaited<ReturnType<typeof viewConfirmation>>
+  /** Carried out here. `first`: just now, with the operation's own answer. */
+  const doneHere = (res: Response, me: WebSession, c: Confirming, first?: Row): void => {
+    const t = inLang(res), lang = langOf(res), joined = ['create_org', 'accept_invite'].includes(c.action)
+    send(res, t('已完成', 'Done'), html`<p class="note" role="status"><strong>${(DONE[c.action] ?? { zh: '已经执行。', en: 'It has been carried out.' })[lang]}</strong></p>${first && joined && !first['in_use'] && html`<p>${t('要在这个智能体里使用它，请重新连接 A2A.FUN，并在授权页面上选择它。', 'To use it in this agent, connect A2A.FUN again and choose it on the page that opens.')}</p>`}${first && joined && firstMethod(lang)}
+      <p>${t('不用再做别的。可以回到对话，也可以关闭这个页面。', 'Nothing more to do here. You can go back to the conversation or close this page.')}</p>${ways(res)}${whoami(res, me)}`)
+  }
+  /** Agreed to but not done. The yes stays valid until it expires, here and for the agent. */
+  const notDone = (res: Response, me: WebSession, c: Confirming, why?: AppError): void => {
+    const t = inLang(res), again = !why || why.retryable || why.code === 'INTERNAL'
+    send(res, t('没有执行', 'Not done'), html`<p class="warn" role="alert">${why ? html`${t('没有执行：', 'Nothing was done: ')}${t(why.message, problem(why.code, why.message))}` : t('你已确认，但还没有执行。', 'You confirmed it, but it has not been carried out.')}</p>
+      ${again ? html`<form method="post">${csrf(me)}<div class="actions"><button name="decision" value="approve">${why ? t('再试一次', 'Try again') : t('现在执行', 'Do it now')}</button></div></form>` : html`<p>${t('需要的话，请让你的智能体重新准备。', 'If you still want it, ask your agent to prepare it again.')}</p>`}${whoami(res, me)}`, { status: why?.status ?? 200 })
+  }
   r.get('/confirm/:id', signedIn(async (req, res, me) => {
     const c = await viewConfirmation(env, me.userId, String(req.params['id']))
+    if (c.atOnce && c.status === 'consumed') return doneHere(res, me, c)
+    if (c.atOnce && c.status === 'confirmed' && c.expiresAt > env.now()) return notDone(res, me, c)
     const open = c.status === 'pending' && c.expiresAt > env.now() && !c.stale && !c.paused, lang = langOf(res), t = inLang(res), title = t('确认操作', 'Confirm an action')
     if (!open) return send(res, title, html`<p>${c.status !== 'pending' ? answered(c.status, c.expiresAt, env.now(), lang) : c.paused && c.leaving ? html`${t('组织正在核对成员和授权，暂时只有所有者可以进入，所以这里不显示内容。你仍然可以退出。', 'The organization is checking its members and authorizations. For now only owners can enter, so the content is not shown here. You can still leave.')} <a href="/do/leave/${c.leaving}">${t('退出组织…', 'Leave…')}</a>` : c.paused ? t('组织正在核对成员和授权，暂时只有所有者可以进入，所以这里不显示内容，也不能确认。重新开放后，请回到智能体重新发起。', 'The organization is checking its members and authorizations. For now only owners can enter, so the content is not shown here and cannot be confirmed. Once it is open again, go back to your agent and start again.')
       : c.stale ? t('组织内的权限已变化，请回到智能体重新预览。', 'Permissions in the organization have changed. Go back to your agent and preview again.') : t('确认已过期，请回到智能体重新预览。', 'This confirmation has expired. Go back to your agent and preview again.')}</p>${whoami(res, me)}`)
@@ -242,9 +263,16 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
   }))
   r.post('/confirm/:id', ...posted(async (req, res, me) => {
     const wanted = decision(req), id = String(req.params['id'])
-    const { action } = await viewConfirmation(env, me.userId, id)
+    const c = await viewConfirmation(env, me.userId, id), { action } = c
     if (wanted === 'approve' && heldBack(action)) await env.db.tx({}, refuseWhenStopped)
     const { status } = await decideConfirmation(env, me.userId, id, wanted, field(req, 'digest'))
+    if (c.atOnce && status === 'consumed') return doneHere(res, me, c)
+    if (c.atOnce && status === 'confirmed') {
+      if (wanted === 'deny') return notDone(res, me, c)
+      // Under what holds at this moment. The same key for every press: a second one waits for the first and gets its answer.
+      const share = action === 'commit_share', out = await execute(env, { userId: me.userId, connectionId: c.connection }, getOp(action)!, share ? { intent_id: id } : {}, { idempotencyKey: pageKey(id), ...(share ? {} : { intentId: id }) }).catch(toAppError)
+      return out instanceof AppError ? notDone(res, me, c, out) : doneHere(res, me, c, out.data)
+    }
     send(res, inLang(res)('确认操作', 'Confirm an action'), html`<p>${outcome(status, wanted, langOf(res))}</p>${status === 'confirmed' && ['create_org', 'accept_invite'].includes(action) && firstMethod(langOf(res))}${ways(res)}${whoami(res, me)}`)
   }))
 

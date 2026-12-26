@@ -95,7 +95,7 @@ test('12: what a computer prepared is confirmed on a phone, stopping everywhere 
   await newcomer('eve', 'studio'); const laptop = await connect('eve', 'studio', { name: 'Laptop Agent', lookup: true }), phone = new Browser(s.origin), other = await connect('eve', 'studio', { name: 'Phone Agent', browser: phone })
   assert.deepEqual([await looks(laptop), await looks(other)], ['yes', 'PRECONDITION'])
   const { intent_id, confirm_url } = (await over.mcp(laptop, 'prepare_share', share('skill', { title: '片头检查', export_allowed: false }))).body['data'], page = await phone.open(new URL(confirm_url).pathname)
-  assert.match((await phone.submit(page, { decision: 'approve' })).text, /已确认/); assert.equal((await over.mcp(laptop, 'commit_share', { intent_id })).error, null)
+  assert.match((await phone.submit(page, { decision: 'approve' })).text, /已提交给组织审核/); assert.equal((await over.mcp(laptop, 'commit_share', { intent_id })).error, null)
   await over.http(other, 'stop_automatic_lookup'); assert.equal(await looks(laptop), 'yes')
   const list = await phone.open('/connections'), csrf = /name="csrf" value="([^"]+)"/.exec(list.text)![1]!; await phone.open('/connections', { method: 'POST', body: new URLSearchParams({ csrf, change: 'off_everywhere' }) })
   assert.equal(await looks(laptop), 'PRECONDITION')
@@ -106,7 +106,7 @@ test('7: a share prepared in another connection leads to its page and names no o
   const { intent_id, confirm_url } = (await over.mcp(a, 'prepare_share', share('skill', { title: '交接清单', export_allowed: false }))).body['data'], sent = async () => (await w.sql(`SELECT org_id FROM submissions WHERE submitter_id='user_fay'`)).map((r) => r.org_id)
   const elsewhere = async (token: string, op = 'commit_share') => { for (const way of ['http', 'mcp', 'plain'] as const) { const g: Got = await over[way](token, op, { intent_id }); assert.deepEqual([g.error, g.body['details'].confirm_url], ['PRECONDITION', confirm_url], op); assert.match(g.body['message'], /another connection/); assert.doesNotMatch(JSON.stringify(g.body), /studio|工作室|交接清单/) } }
   await elsewhere(b); await elsewhere(same); await elsewhere(b, 'cancel_share')
-  await s.approvePage('fay', confirm_url); await elsewhere(b); assert.deepEqual(await sent(), [])
+  await s.approvePage('fay', confirm_url); await elsewhere(b); assert.deepEqual(await sent(), ['studio'])          // the yes on the page submitted it
   assert.equal((await over.mcp(a, 'commit_share', { intent_id })).error, null); await elsewhere(b); assert.deepEqual(await sent(), ['studio'])
   // To anybody else, and with a number that nobody gave out, it is not there.
   await newcomer('gus', 'studio'); const stranger = await connect('gus', 'studio'); for (const id of [intent_id, 'intent_made_up']) assert.deepEqual([(await over.mcp(stranger, 'commit_share', { intent_id: id })).error, (await over.mcp(stranger, 'cancel_share', { intent_id: id })).error], ['NOT_FOUND', 'NOT_FOUND'])
