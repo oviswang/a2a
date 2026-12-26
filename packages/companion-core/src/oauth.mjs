@@ -4,6 +4,7 @@
  */
 import http from 'node:http'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { asked, tell } from './lang.mjs'
 import { sha256url } from './state.mjs'
 import { Egress, Offline, serviceUrl, toTheEnd } from './egress.mjs'
 
@@ -25,7 +26,7 @@ header{padding:20px 24px;border-bottom:1px solid #34372f;font-weight:800;letter-
 main{max-width:720px;margin:0 auto;padding:32px 24px 64px}
 h1{font-size:26px;line-height:1.3;margin:0 0 20px}
 p{margin:0}`
-const page = (title, text) => `<!doctype html><html lang="zh-CN"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · A2A.FUN</title><style>${CSS}</style><header>A2A.FUN</header><main><h1>${title}</h1><p>${text}</p></main></html>`
+const page = (lang, title, text) => `<!doctype html><html lang="${lang}"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · A2A.FUN</title><style>${CSS}</style><header>A2A.FUN</header><main><h1>${title}</h1><p>${text}</p></main></html>`
 
 export class Login {
   #flow = null
@@ -48,10 +49,10 @@ export class Login {
   }
   async #discover() {
     const { resource } = this.egress
-    const meta = await this.#json(`${resource.origin}/.well-known/oauth-protected-resource${resource.pathname}`, '读取登录地址')
+    const meta = await this.#json(`${resource.origin}/.well-known/oauth-protected-resource${resource.pathname}`, tell('读取登录地址', 'reading the sign-in addresses'))
     if (meta.resource !== resource.href) throw new Error('resource mismatch')
     const issuer = serviceUrl(meta.authorization_servers?.[0])
-    const server = await this.#json(`${issuer.origin}/.well-known/oauth-authorization-server${issuer.pathname.replace(/\/$/, '')}`, '读取登录地址')
+    const server = await this.#json(`${issuer.origin}/.well-known/oauth-authorization-server${issuer.pathname.replace(/\/$/, '')}`, tell('读取登录地址', 'reading the sign-in addresses'))
     if (serviceUrl(server.issuer).href !== issuer.href || !server.code_challenge_methods_supported?.includes('S256')) throw new Error('issuer mismatch')
     for (const k of ['authorization_endpoint', 'token_endpoint', 'registration_endpoint']) serviceUrl(server[k])
     return server
@@ -66,16 +67,16 @@ export class Login {
     const redirect = `http://127.0.0.1:${listener.address().port}/callback`, scope = `${SCOPE[this.mode]} offline_access`
     try {
       const reg = await this.egress.send(server.registration_endpoint, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({
-        client_name: this.name, application_type: 'native', redirect_uris: [redirect], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none', scope }) }, { what: '登记客户端' })
+        client_name: this.name, application_type: 'native', redirect_uris: [redirect], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none', scope }) }, { what: tell('登记客户端', 'registering this client') })
       const clientId = reg.body?.client_id
       if (!clientId) throw new Error('registration failed')
       const url = new URL(server.authorization_endpoint)
       for (const [k, v] of Object.entries({ response_type: 'code', client_id: clientId, redirect_uri: redirect, scope, state, code_challenge: sha256url(verifier), code_challenge_method: 'S256', resource: this.egress.resource.href, prompt: 'consent' })) url.searchParams.set(k, v)
-      const done = this.#callback(listener, { state, issuer: server.issuer }).then(async (code) => {
-        const r = await this.egress.send(server.token_endpoint, form({ grant_type: 'authorization_code', code, redirect_uri: redirect, client_id: clientId, code_verifier: verifier, resource: this.egress.resource.href }), { what: '完成登录' })
+      const done = this.#callback(listener, { state, issuer: server.issuer }).then(async ({ code, language }) => {
+        const r = await this.egress.send(server.token_endpoint, form({ grant_type: 'authorization_code', code, redirect_uri: redirect, client_id: clientId, code_verifier: verifier, resource: this.egress.resource.href }), { what: tell('完成登录', 'finishing the sign-in') })
         const old = this.tokens
         this.file = FILE[this.mode]
-        this.#keep(r, { client_id: clientId, issuer: server.issuer, token_endpoint: server.token_endpoint, revocation_endpoint: server.revocation_endpoint })
+        this.#keep(r, { ...(language ? { language } : {}), client_id: clientId, issuer: server.issuer, token_endpoint: server.token_endpoint, revocation_endpoint: server.revocation_endpoint })
         await this.#revoke(old)                                   // signing in again replaces this client's connection
       }).finally(() => { this.#flow = null; listener.close(); listener.closeAllConnections?.() })
       done.catch(() => {})
@@ -93,9 +94,11 @@ export class Login {
         if (req.method !== 'GET' || u.pathname !== '/callback' || !same(q.get('state') ?? '', expect.state) || (q.has('iss') && q.get('iss') !== expect.issuer)) { res.writeHead(400).end(); return }
         const code = q.get('code')
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': `default-src 'none'; style-src 'sha256-${createHash('sha256').update(CSS).digest('base64')}'`, connection: 'close' })
-        res.end(code ? page('授权已完成', '请回到你的智能体继续。这个页面可以关闭。') : page('没有完成授权', '没有连接，也没有上传任何工作内容。请回到你的智能体；想连接时，让它重新登录 A2A.FUN。这个页面可以关闭。'))
+        const language = asked(req.headers['accept-language'])           // the page is in it, and so is what the person reads here from now on
+        res.end(language === 'en' ? page('en', ...(code ? ['You are signed in', 'Go back to your agent. You can close this page.'] : ['You did not sign in', 'Nothing was connected and none of your work was sent. Go back to your agent; if you want to connect, ask it to sign in to A2A.FUN again. You can close this page.']))
+          : page('zh-CN', ...(code ? ['授权已完成', '请回到你的智能体继续。这个页面可以关闭。'] : ['没有完成授权', '没有连接，也没有上传任何工作内容。请回到你的智能体；想连接时，让它重新登录 A2A.FUN。这个页面可以关闭。'])))
         clearTimeout(timer)
-        code ? resolve(code) : reject(new Error('denied'))
+        code ? resolve({ code, language }) : reject(new Error('denied'))
       })
     })
   }
@@ -114,7 +117,7 @@ export class Login {
       const t = this.tokens
       if (usable(t)) return t.access_token
       if (!t?.refresh_token) throw new LoginRequired()
-      const r = await this.egress.send(t.token_endpoint, form({ grant_type: 'refresh_token', refresh_token: t.refresh_token, client_id: t.client_id, resource: t.resource }), { what: '续期登录' })
+      const r = await this.egress.send(t.token_endpoint, form({ grant_type: 'refresh_token', refresh_token: t.refresh_token, client_id: t.client_id, resource: t.resource }), { what: tell('续期登录', 'renewing the sign-in') })
       // Only this answer means the sign-in is over. A busy service or a proxy in between says nothing about it.
       if ([400, 401].includes(r.status) && ['invalid_grant', 'invalid_client'].includes(r.body?.error)) { this.state.remove(this.file); throw new LoginRequired() }
       if (r.status !== 200 || !r.body?.access_token) throw new Offline()
@@ -132,7 +135,7 @@ export class Login {
   }
   async #revoke(t) {
     if (!t?.refresh_token || !t.revocation_endpoint) return false
-    return this.egress.send(t.revocation_endpoint, form({ token: t.refresh_token, token_type_hint: 'refresh_token', client_id: t.client_id }), { what: '撤销授权' }).then((r) => r.status === 200, () => false)
+    return this.egress.send(t.revocation_endpoint, form({ token: t.refresh_token, token_type_hint: 'refresh_token', client_id: t.client_id }), { what: tell('撤销授权', 'ending the authorization') }).then((r) => r.status === 200, () => false)
   }
 }
 

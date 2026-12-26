@@ -35,7 +35,7 @@ claude plugin install a2a-companion@a2a-fun --config service_url=<组织给你�
 在 Claude Code 里停用本插件的 hooks（设置 `disableAllHooks`），或只登记 MCP：
 
 ```bash
-claude mcp add a2a -e A2A_SERVICE_URL=<地址> -- node <dist/companion/a2a-companion/companion 的绝对路径>/bin/a2a-companion.mjs mcp --client claude_code
+claude mcp add a2a-companion -e A2A_SERVICE_URL=<地址> -- node <dist/companion/a2a-companion/companion 的绝对路径>/bin/a2a-companion.mjs mcp --client claude_code
 ```
 
 查找、预览、提交都照常可用，只是不会感知本地行为。请自己说“整理这条经验”。

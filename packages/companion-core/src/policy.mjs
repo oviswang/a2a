@@ -18,13 +18,13 @@ const pointsOnly = (v, schema, field = '') => typeof v === 'boolean' || schema?.
 /** Works inside one organization, rather than on the person's own account. */
 export const inOrg = (name) => !PERSONAL.has(name)
 /**
- * permission: a standing yes for that organization, asked once.
  * show: the person reads and approves this exact content here first. That is every write with content
  * of its own, unless the service says it always asks on its trusted page. Unknown means show.
+ * permission: a standing yes for that organization, asked once, for what has no text to show. Never both: one decision, one question.
  */
 export function needs(name, tool, args) {
   const meta = tool?._meta ?? {}
   const write = meta['a2a/write'] === true || tool?.annotations?.readOnlyHint !== true
   const show = name === 'discover_candidates' || (write && meta['a2a/confirm'] !== 'always' && !pointsOnly(args, tool?.inputSchema))
-  return { permission: PERMISSION[name] ?? (inOrg(name) && show ? 'personal_submission' : null), show }
+  return { permission: show ? null : PERMISSION[name] ?? null, show }
 }

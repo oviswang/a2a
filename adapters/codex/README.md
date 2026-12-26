@@ -9,7 +9,7 @@ It starts in your personal space. As long as you do not sign in or switch remind
 You need Node.js 18 or later. Run `node packages/companion-core/package.mjs` in the repository and put `dist/companion/codex` in a fixed place. Below, `<COMPANION>` is the absolute path of the `companion` folder in it.
 
 ```bash
-codex mcp add a2a --env A2A_SERVICE_URL=<the address your organization gave you, ending in /mcp> --env A2A_RUNTIME=local_cli -- node <COMPANION>/bin/a2a-companion.mjs mcp --client codex
+codex mcp add a2a-companion --env A2A_SERVICE_URL=<the address your organization gave you, ending in /mcp> --env A2A_RUNTIME=local_cli -- node <COMPANION>/bin/a2a-companion.mjs mcp --client codex
 ```
 
 You can also copy the content of `config.toml` into `~/.codex/config.toml`.
@@ -45,7 +45,7 @@ Events it handles: the end of a command (only whether it is `check <name>`), cha
 
 ```bash
 node <COMPANION>/bin/a2a-companion.mjs uninstall --client codex   # signs you out and clears what is kept on this computer
-codex mcp remove a2a
+codex mcp remove a2a-companion
 ```
 
 Then remove both parts from `~/.codex/hooks.json`, and last delete `<COMPANION>`. What was already shared stays as it is, and so does any formal archive that the organization authorized separately.

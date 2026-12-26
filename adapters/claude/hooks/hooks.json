@@ -1,5 +1,5 @@
 {
-  "description": "只在你启用的项目里工作：记下登记过的检查是否通过，一轮结束时最多提示一次。不读取对话、源码或输出，不联网。",
+  "description": "只在你启用的项目里工作：记下登记过的检查是否通过，一轮结束时最多提示一次。不读取对话、源码或输出，不联网。/ Works only in projects where you switched it on: notes whether a listed check passed, and shows one notice at most when a turn ends. Never reads conversations, source code or output, and never uses the network.",
   "hooks": {
     "SessionStart": [
       {

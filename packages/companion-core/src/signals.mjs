@@ -3,6 +3,8 @@
  * results only. A finished tool call or turn is never treated as acceptance, and nothing here
  * can reach the network: this file has no access to it.
  */
+import { tell } from './lang.mjs'
+
 const FIELDS = ['signal_id', 'turn_alias', 'attempt_id', 'test_ref', 'result', 'revision']
 const empty = () => ({ revision: 0, seen: [], issues: [], silenced: {}, waiting: null, shown_turn: null })
 export const emptySignals = empty
@@ -48,5 +50,7 @@ export function takeCard(s, turn) {
 }
 
 export const cardText = (c) => c.kind === 'fixed'
-  ? `A2A（仅本机）：检查「${c.test_ref}」在同一环境里由失败变为通过。要整理成一条经验，再请同事用新样本复验吗？可以说“整理这条经验”。不理会即可跳过。这不是验收结论，内容也没有发出。`
-  : `A2A（仅本机）：检查「${c.test_ref}」已失败 ${c.attempts} 次。要补一个回归样例吗？可以说“整理这个问题”。不理会即可跳过，内容没有发出。`
+  ? tell(`A2A（仅本机）：检查「${c.test_ref}」在同一环境里由失败变为通过。要整理成一条经验，再请同事用新样本复验吗？可以说“整理这条经验”。不理会即可跳过。这不是验收结论，内容也没有发出。`,
+    `A2A (only on this computer): the check "${c.test_ref}" went from failing to passing in the same environment. Write it down, so that a colleague can try it on a new sample? Say "write down what we learned". Ignore this to skip it. It is no acceptance, and nothing was sent.`)
+  : tell(`A2A（仅本机）：检查「${c.test_ref}」已失败 ${c.attempts} 次。要补一个回归样例吗？可以说“整理这个问题”。不理会即可跳过，内容没有发出。`,
+    `A2A (only on this computer): the check "${c.test_ref}" has failed ${c.attempts} times. Add an example that would catch it next time? Say "write down this problem". Ignore this to skip it. Nothing was sent.`)

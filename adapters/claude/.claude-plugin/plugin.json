@@ -1,14 +1,14 @@
 {
   "name": "a2a-companion",
   "displayName": "A2A Companion",
-  "version": "0.3.0",
-  "description": "A2A.FUN 个人端：默认个人空间。在你开口时查找组织经验，只分享你选中并确认的内容。",
+  "version": "0.4.0",
+  "description": "A2A.FUN 个人端（可选）：默认个人空间。在你开口时查找组织经验，只分享你选中并确认的内容。/ The optional A2A.FUN program for your own computer: looks up your organization's know-how when you ask, and shares only what you chose and confirmed.",
   "author": { "name": "A2A.FUN" },
   "userConfig": {
     "service_url": {
       "type": "string",
-      "title": "A2A.FUN 服务地址",
-      "description": "以 /mcp 结尾的 https 地址，由你的组织提供。留空则只有本机功能，不会连接网络。",
+      "title": "A2A.FUN 服务地址 / Service address",
+      "description": "以 /mcp 结尾的 https 地址，由你的组织提供。留空则只有本机功能，不会连接网络。/ The https address ending in /mcp that your organization gave you. Left empty, only what works on this computer is available and nothing uses the network.",
       "default": ""
     }
   }

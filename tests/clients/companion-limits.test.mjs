@@ -94,7 +94,7 @@ test('lookups paused by the service for this kind of client: nothing leaves unas
   const r = await s.call('suggest_assets', { task_kind: 'quiet_task' }); assert.deepEqual([r.code, r.details], ['PRECONDITION', { missing: 'service' }]); assert.match(r.message, /暂时关闭了这类客户端的自动查找[^]*不要为此打断本人/)
   assert.ok(!service.all().includes('quiet_task')); assert.equal(s.asked.length, 0)
   const next = openSession(t, { home: s.home, project: tempDir(t), service }); assert.equal((await next.call('suggest_assets', { task_kind: 'quiet_task' })).details.missing, 'service', 'and nobody is asked for an organization for nothing')
-  assert.equal((await s.call('report_use', USE)).use_id, 'use_1'); assert.equal(s.asked.length, 2); assert.ok((await s.call('suggest_assets', { task_kind: 'x', explicit: true })).items)
+  assert.equal((await s.call('report_use', USE)).use_id, 'use_1'); assert.equal(s.asked.length, 1, 'the exact text, and no second question'); assert.ok((await s.call('suggest_assets', { task_kind: 'x', explicit: true })).items)
   delete service.says.whoami; assert.ok((await s.call('suggest_assets', { task_kind: 'x' })).items, 'over again: the agreement was kept')
 })
 test('approved content is kept as a draft when writing is paused, by the organization or for the whole service, and is not sent again and again', async (t) => {

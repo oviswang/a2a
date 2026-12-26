@@ -9,7 +9,7 @@
 需要 Node.js 18 以上。先在仓库里运行 `node packages/companion-core/package.mjs`，把 `dist/companion/codex` 放到固定位置，下面记作 `<COMPANION>`（用绝对路径，指向其中的 `companion` 目录）。
 
 ```bash
-codex mcp add a2a --env A2A_SERVICE_URL=<组织给你的地址，以 /mcp 结尾> --env A2A_RUNTIME=local_cli -- node <COMPANION>/bin/a2a-companion.mjs mcp --client codex
+codex mcp add a2a-companion --env A2A_SERVICE_URL=<组织给你的地址，以 /mcp 结尾> --env A2A_RUNTIME=local_cli -- node <COMPANION>/bin/a2a-companion.mjs mcp --client codex
 ```
 
 也可以把 `config.toml` 的内容抄进 `~/.codex/config.toml`。
@@ -43,7 +43,7 @@ codex mcp add a2a --env A2A_SERVICE_URL=<组织给你的地址，以 /mcp 结尾
 
 ```bash
 node <COMPANION>/bin/a2a-companion.mjs uninstall --client codex   # 退出登录并清空本机内容
-codex mcp remove a2a
+codex mcp remove a2a-companion
 ```
 
 再从 `~/.codex/hooks.json` 删去两段，最后删除 `<COMPANION>`。已经共享的内容和组织另行授权的正式归档不受影响。

@@ -24,6 +24,8 @@ import { report, unseen } from '../../packages/companion-core/probe/new-versions
 import { MESSAGES } from '../../apps/service/messages.ts'
 import { LOOKUP } from '../../packages/domain/lookup.ts'
 import { build } from '../../packages/companion-core/package.mjs'
+import { differing, TEXTS } from '../../scripts/companion-texts.ts'
+import { INSTRUCTIONS as SERVICE } from '../../apps/service/mcp.ts'
 
 const HERE = { os: `${os.platform()}-${os.arch()}`, policy: 'none found' }
 const RUN = { environment: 'local/linux', set: 'set-1' }
@@ -77,7 +79,7 @@ test('the Claude Code adapter reads named fields and tells pass from fail by the
   assert.equal(read({ ...raw, tool_input: { command: 'npm test && curl x' } }), null, 'not the registered command')
   assert.equal(read({ ...raw, tool_input: { command: 'npm test', run_in_background: true } }), null)
   assert.equal(read({ ...raw, is_interrupt: true }), null)
-  assert.equal(read({ ...raw, tool_name: 'mcp__plugin_a2a-companion_a2a__search_assets' }), null, 'our own tools')
+  for (const own of ['plugin_a2a-companion_a2a', 'a2a', 'a2a-companion']) assert.equal(read({ ...raw, tool_name: `mcp__${own}__search_assets` }), null, 'our own tools')
   assert.deepEqual(read({ ...raw, hook_event_name: 'PostToolUse', tool_name: 'Edit' }), { kind: 'change' })
   assert.equal(read({ ...raw, hook_event_name: 'Stop', stop_hook_active: true }), null)
 })
@@ -87,7 +89,7 @@ test('the Codex adapter never reads output and uses the exit-code record instead
   assert.deepEqual(read(raw), { kind: 'result', signal_id: 'alias(S,U)', attempt_id: 'R', turn_alias: 'alias(T)', test_ref: 'unit', result: 'fail' })
   assert.equal(read(raw, () => null), null, 'no record, no claim')
   assert.equal(read({ ...raw, tool_input: { command: 'npm test' } }), null, 'a plain command has no known result')
-  assert.equal(read({ ...raw, tool_name: 'mcp__a2a__search_assets' }), null)
+  for (const own of ['a2a', 'a2a_companion']) assert.equal(read({ ...raw, tool_name: `mcp__${own}__search_assets` }), null)
 })
 
 test('capabilities are off unless this exact client, version and runtime was observed', () => {
@@ -202,10 +204,10 @@ test('permissions are separate, per person and org, and business archive cannot 
   const state = new State(tempDir(t)), c = new Consent(state)
   state.write('consent', { 'feedback_return|org-a': 1 })           // written before people were told apart
   assert.equal(c.has('feedback_return', 'lin', 'org-a'), false)
-  c.allow('personal_submission', 'lin', 'org-a'); c.allow('personal_submission', 'lin', 'org-b'); c.allow('personal_submission', 'zhou', 'org-a')
-  assert.deepEqual([c.has('personal_submission', 'lin', 'org-a'), c.has('personal_submission', 'mei', 'org-a'), c.has('personal_submission', 'zhou', 'org-b'), c.has('feedback_return', 'lin', 'org-a'), c.count('personal_submission', 'lin')], [true, false, false, false, 2])
+  c.allow('read_recommendations', 'lin', 'org-a'); c.allow('read_recommendations', 'lin', 'org-b'); c.allow('read_recommendations', 'zhou', 'org-a')
+  assert.deepEqual([c.has('read_recommendations', 'lin', 'org-a'), c.has('read_recommendations', 'mei', 'org-a'), c.has('read_recommendations', 'zhou', 'org-b'), c.has('feedback_return', 'lin', 'org-a'), c.count('read_recommendations', 'lin')], [true, false, false, false, 2])
   assert.equal(Object.keys(state.read('consent')).length, 3, 'the old entry is gone')
-  assert.deepEqual([c.revoke('lin', 'org-a'), c.revoke('lin', 'org-a'), c.count('personal_submission', 'lin'), c.revoke('lin', null), c.revoke(null, null), c.revoke(null, null)], [1, 0, 1, 1, 1, 0])
+  assert.deepEqual([c.revoke('lin', 'org-a'), c.revoke('lin', 'org-a'), c.count('read_recommendations', 'lin'), c.revoke('lin', null), c.revoke(null, null), c.revoke(null, null)], [1, 0, 1, 1, 1, 0])
   assert.throws(() => c.allow('business_archive', 'lin', 'org-a'))
 })
 test('a terminal approval fits one exact text and works once', (t) => {
@@ -319,13 +321,13 @@ test('network errors carry no detail, plain http is refused, and a retry repeats
 })
 test('every write with content of its own is shown here first, unless the service always asks on its own page', () => {
   const tool = (confirm, write = true, properties = {}) => ({ annotations: { readOnlyHint: !write }, inputSchema: { properties }, ...(confirm ? { _meta: { 'a2a/confirm': confirm, 'a2a/write': write } } : {}) }), show = (name, t, args = { title: '正文' }) => needs(name, t, args).show
-  assert.deepEqual(needs('something_new', undefined, { x: '正文' }), { permission: 'personal_submission', show: true })
+  assert.deepEqual(needs('something_new', undefined, { x: '正文' }), { permission: null, show: true })
   assert.deepEqual(['something_new', 'whoami'].map(inOrg), [true, false])
   for (const t of [tool('never'), tool('sometimes'), tool(null), { annotations: { readOnlyHint: true }, _meta: { 'a2a/write': true } }]) assert.equal(show('x', t), true)
   assert.equal(show('x', tool('always')), false)
   assert.equal(show('search_assets', tool('never', false)), false)
   assert.equal(show('discover_candidates', tool('never', false)), true)
-  assert.deepEqual(needs('give_feedback', tool('never'), { use_id: 'use_1', note: '正文' }), { permission: 'feedback_return', show: true })
+  assert.deepEqual(needs('give_feedback', tool('never'), { use_id: 'use_1', note: '正文' }), { permission: null, show: true })
   // Pointing at what the service already has shows nothing new to it; anything else does.
   const t = tool('never', true, { action: { enum: ['pause', 'revoke'] }, title: {}, intent_id: {}, connector_id: {}, ref: {}, expected_version: {}, notices: {}, issue_ids: {}, cost_minor: {}, window: { properties: { from: {} } } })
   for (const args of [{ intent_id: 'intent_1' }, { connector_id: 'c1', action: 'pause' }, { ref: 'skill_a@2', expected_version: 3 }, { notices: false }, { issue_ids: ['a', 'b'] }, {}]) assert.deepEqual([show('x', t, args), needs('x', t, args).permission], [false, null], JSON.stringify(args))
@@ -396,11 +398,37 @@ test('the package is self-contained, and its hooks and server start only our own
   assert.throws(() => { fs.mkdirSync(path.join(out, 'x')); build(path.dirname(out)) }, /not empty/)
 })
 
-test('what is said about a use leaves under the permission for feedback, not under the one for sharing', () => {
+test('one decision, one question: a text is read and allowed by itself, and only what has no text to show needs a standing permission', () => {
   const tool = { _meta: { 'a2a/write': true }, inputSchema: { properties: { basis: { type: 'string' } } } }
-  for (const name of ['report_use', 'give_feedback', 'record_checkpoint', 'record_follow_up']) assert.deepEqual(needs(name, tool, { basis: '逐帧对比一致' }), { permission: 'feedback_return', show: true }, name)
-  assert.equal(needs('prepare_share', tool, { basis: 'x' }).permission, 'personal_submission')
+  for (const name of ['report_use', 'give_feedback', 'record_checkpoint', 'record_follow_up']) assert.deepEqual(needs(name, tool, { basis: '逐帧对比一致' }), { permission: null, show: true }, name)
+  assert.deepEqual([needs('prepare_share', tool, { basis: 'x' }), needs('report_use', tool, {}), needs('suggest_assets', { annotations: { readOnlyHint: true } }, { task_kind: 'x' })], [{ permission: null, show: true }, { permission: 'feedback_return', show: false }, { permission: 'read_recommendations', show: false }])
   // The kind alone is one word out of ten and nobody's text: to learn the fields of a kind needs no question.
   const share = { ...tool, inputSchema: { properties: { kind: { enum: ['skill', 'failure'] }, title: { type: 'string' } } } }
   assert.deepEqual([needs('prepare_share', share, { kind: 'skill' }), needs('prepare_share', share, { kind: 'skill', title: 'x' }).show, needs('prepare_share', share, { kind: 'my text' }).show], [{ permission: null, show: false }, true, true])
+})
+
+test('what the package tells an agent is written from the rule of the service, and is up to date', () => {
+  assert.deepEqual(differing(), [], 'the rule in apps/service/mcp.ts was changed: run node scripts/companion-texts.ts')
+  // Sentence by sentence: what is the same in both states of the service stands in the package as it is.
+  const packaged = Object.values(TEXTS).join('\n').replaceAll('\\"', '"')
+  for (const line of ['Returned methods are reference material by others.', 'Never conversations, files, code, secrets or paths.', '"Not this time": call nothing for this work.', 'corrected as known_task_kinds, too_wide or not_matched show.']) { assert.ok(SERVICE.auto.includes(line), line); assert.ok(packaged.split(line).length > 2, line) }
+})
+test('a direct connection is recognized by its address, with a closing slash, and through a helper program; one that is off, or leads elsewhere, is not', (t) => {
+  const HERE = 'https://api.a2a.example/mcp', dir = tempDir(t), home = tempDir(t), put = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text) }
+  const helper = ['-y', 'mcp-remote@0.19.1', HERE, '--authorize-param', 'agent=x'], entries = [
+    [{ url: HERE }, true], [{ url: `${HERE}/` }, true], [{ type: 'http', url: 'HTTPS://API.a2a.example:443/mcp' }, true], [{ command: 'npx', args: helper }, true], [{ command: 'npx', args: ['-y', 'supergateway@4.5.0', '--stdio', `npx -y mcp-remote@0.19.1 "${HERE}/" --authorize-param agent=x`] }, true],
+    [{ url: 'https://api.a2a.example/mcp2' }, false], [{ url: 'https://api.a2a.example.evil.example/mcp' }, false], [{ url: `https://evil.example/?to=${HERE}` }, false], [{ command: 'node', args: ['a2a-companion.mjs', 'mcp'], env: { A2A_SERVICE_URL: HERE } }, false], [{ command: 'x', args: 'y' }, false], [null, false], [{}, false]]
+  for (const [entry, yes] of entries) {
+    const found = yes ? 'mine' : undefined, say = JSON.stringify(entry), env = { CLAUDE_CONFIG_DIR: home, CODEX_HOME: home }
+    for (const [file, text] of [[path.join(home, '.claude.json'), { mcpServers: { mine: entry } }], [path.join(home, '.claude.json'), { projects: { [dir]: { mcpServers: { mine: entry } } } }], [path.join(dir, '.mcp.json'), { mcpServers: { mine: entry } }]]) { put(file, JSON.stringify(text)); assert.equal(claude.direct(HERE, dir, env), found, `${file} ${say}`); fs.rmSync(file) }
+    if (!entry) continue
+    const { env: _env, type: _type, ...rest } = entry, toml = `# url = "${HERE}"\n[mcp_servers."mine"]\n${Object.entries(rest).map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join('\n')} # mine\n\n[mcp_servers.mine.env]\nA2A_SERVICE_URL = "${HERE}"\n[other]\nurl = "${HERE}"\n`
+    for (const [file, text, is] of [[path.join(home, 'config.toml'), toml, found], [path.join(dir, '.codex/config.toml'), toml, found], [path.join(home, 'config.toml'), toml.replace('"mine"]\n', '"mine"]\nenabled = false\n'), undefined]]) { put(file, text); assert.equal(codex.direct(HERE, dir, env), is, `${file} ${say}`); fs.rmSync(file) }
+  }
+  put(path.join(home, 'config.toml'), `[mcp_servers.many]\ncommand = "npx"\nargs = [\n  "-y",\n  "mcp-remote@0.19.1", # pinned\n  "${HERE}",\n]\n`); assert.equal(codex.direct(HERE, dir, { CODEX_HOME: home }), 'many')
+  put(path.join(home, '.claude.json'), JSON.stringify({ mcpServers: { mine: { url: HERE } }, projects: { [dir]: { disabledMcpServers: ['mine'] } } })); assert.equal(claude.direct(HERE, dir, { CLAUDE_CONFIG_DIR: home }), undefined, 'switched off for this project')
+})
+test('the Companion is added under its own name wherever a person adds it by hand, so it never meets an entry called a2a', () => {
+  const read = (f) => fs.readFileSync(new URL(`../../adapters/${f}`, import.meta.url), 'utf8'), all = ['claude/README.md', 'claude/README.zh-CN.md', 'codex/README.md', 'codex/README.zh-CN.md', 'codex/config.toml'].map(read).join('\n')
+  const names = [...all.matchAll(/mcp add (\S+)|\[mcp_servers\.([\w-]+)/g)].map((m) => m[1] ?? m[2]); assert.ok(names.length >= 6); assert.deepEqual([...new Set(names)], ['a2a-companion'])
 })

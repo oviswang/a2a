@@ -37,7 +37,7 @@ The Companion's own questions and command line are in Chinese. What the service 
 Switch off this plugin's hooks in Claude Code (setting `disableAllHooks`), or register only the MCP server:
 
 ```bash
-claude mcp add a2a -e A2A_SERVICE_URL=<address> -- node <absolute path of dist/companion/a2a-companion/companion>/bin/a2a-companion.mjs mcp --client claude_code
+claude mcp add a2a-companion -e A2A_SERVICE_URL=<address> -- node <absolute path of dist/companion/a2a-companion/companion>/bin/a2a-companion.mjs mcp --client claude_code
 ```
 
 Lookup, previews and sharing work as usual. It then notices nothing that happens on your computer, so say it yourself: "write down what we learned here".
