@@ -79,7 +79,9 @@ test('what is refused: the same code, the same sentence and the same advice, and
 })
 
 test('what is written: a repeated request counts once whichever way it comes back, and other content under its key is refused', async () => {
-  await each('zhou', 'report_use', USE, undefined, alike); assert.equal(await uses(), 4, 'four requests are four uses')
+  // Only the helper program is another connection, so only there the same work is marked as told twice.
+  const mark = (g: Got) => g.body['data'].possible_repeat_of, four = await each('zhou', 'report_use', USE, undefined, (g) => { const { possible_repeat_of: _, ...data } = g.body['data']; return alike({ ...g, body: { ...g.body, data } }) }); assert.equal(await uses(), 4, 'four requests are kept as four uses')
+  assert.deepEqual(four.map(mark), [undefined, undefined, undefined, four[0]!.body['data'].use_id])
   const key = newSecret(), got = await each('zhou', 'report_use', { ...USE, task_alias: '第八集' }, () => ({ key }), undefined, ONE); assert.equal(await uses(), 5, 'one request sent three times is one use')
   assert.equal(got[0]!.error, null); assert.equal(new Set(got.map((g) => g.body['data'].use_id)).size, 1)
   const [other] = await each('zhou', 'report_use', { ...USE, task_alias: '第九集' }, () => ({ key }), undefined, ONE); assert.equal(other!.error, 'IDEMPOTENCY_CONFLICT'); assert.equal(await uses(), 5)
@@ -92,7 +94,7 @@ test('what needs the person: the same preview, no way around the page, and one a
   assert.equal(status, 'confirmation_required'); const sent = async () => (await w.sql(`SELECT 1 FROM submissions WHERE org_id='studio'`)).length
   const [early] = await each('zhou', 'commit_share', { intent_id }, undefined, undefined, ONE); assert.equal(early!.error, 'CONFIRMATION_REQUIRED', JSON.stringify(early!.body)); assert.equal(await sent(), 0)
   const [stranger] = await each('lin', 'commit_share', { intent_id }); assert.equal(stranger!.error, 'NOT_FOUND', 'the preview of somebody else is not there')
-  assert.equal((await through('zhou', 'helper', 'commit_share', { intent_id }, {})).error, 'NOT_FOUND', 'nor is it there for another connection of the same person')
+  const beside = await through('zhou', 'helper', 'commit_share', { intent_id }, {}); assert.deepEqual([beside.error, beside.body['details'].confirm_url], ['PRECONDITION', confirm_url], 'another connection of the same person is led to its page'); assert.equal(await sent(), 0)
   await s.approvePage('zhou', confirm_url)
   const [done] = await each('zhou', 'commit_share', { intent_id }, undefined, undefined, ONE); assert.equal(done!.error, null, JSON.stringify(done!.body)); assert.equal(await sent(), 1)
   // Elsewhere the approval comes beside the input over HTTP, and as one more argument over MCP. It is the same one.

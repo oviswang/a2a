@@ -140,19 +140,23 @@ export async function openConfirmation(ctx: Ctx, action: string, payload: unknow
   return { status: 'confirmation_required' as const, intent_id: id, digest, confirm_url: `${ctx.env.appOrigin}/confirm/${id}`, expires_at: expires.toISOString(), org: ctx.org?.name ?? null, preview }
 }
 
+export const PREPARE_AGAIN = '授权已变化，请重新预览并确认。'
 /**
  * What this person prepared in another connection of theirs can only go on there. They get the address of its page and not "not found", but nothing of where it belongs:
  * an agent that works in one organization is not told of another. Between the windows of one connection nothing is said, as before.
+ * Returns true if it can no longer be finished there either, as when the client signed in again meanwhile: then it is to be prepared again.
  */
-export async function preparedElsewhere(ctx: Ctx, intentId: string): Promise<void> {
-  if (await ctx.tx.one('SELECT 1 FROM confirmations WHERE id=$1 AND user_id=$2 AND connection_id<>$3', [intentId, ctx.user.id, ctx.connection.id]))
-    fail('PRECONDITION', '这是在本人的另一个连接里准备的，这里不能完成。请把 confirm_url 给本人核对，再回到准备它的智能体继续。', { confirm_url: `${ctx.env.appOrigin}/confirm/${intentId}` })
+export async function preparedElsewhere(ctx: Ctx, intentId: string): Promise<boolean> {
+  const c = await ctx.tx.one('SELECT status, expires_at FROM confirmations WHERE id=$1 AND user_id=$2 AND connection_id<>$3', [intentId, ctx.user.id, ctx.connection.id])
+  if (!c) return false
+  if (c['status'] !== 'consumed' && (!['pending', 'confirmed'].includes(c['status']) || c['expires_at'] <= ctx.now)) return true
+  return fail('PRECONDITION', '这是在本人的另一个连接里准备的，这里不能完成。请把 confirm_url 给本人核对，再回到准备它的智能体继续。', { confirm_url: `${ctx.env.appOrigin}/confirm/${intentId}` })
 }
 /** Atomically uses up a confirmation the person gave on the trusted page. */
 export async function consumeConfirmation(ctx: Ctx, action: string, intentId: string): Promise<{ id: string; payload: any; digest: string }> {
   const c = await ctx.tx.one('SELECT * FROM confirmations WHERE id=$1 AND user_id=$2 FOR UPDATE', [intentId, ctx.user.id])
-  if (!c || c['action'] !== action || c['connection_id'] !== ctx.connection.id || c['org_id'] !== (ctx.org?.id ?? null)) { await preparedElsewhere(ctx, intentId); return fail('NOT_FOUND', '没有找到这次确认。') }
-  if (c['connection_epoch'] !== ctx.connection.epoch || c['membership_epoch'] !== (ctx.org?.membershipEpoch ?? null)) return fail('CONFIRMATION_REQUIRED', '授权已变化，请重新预览并确认。')
+  if (!c || c['action'] !== action || c['connection_id'] !== ctx.connection.id || c['org_id'] !== (ctx.org?.id ?? null)) return await preparedElsewhere(ctx, intentId) ? fail('CONFIRMATION_REQUIRED', PREPARE_AGAIN) : fail('NOT_FOUND', '没有找到这次确认。')
+  if (c['connection_epoch'] !== ctx.connection.epoch || c['membership_epoch'] !== (ctx.org?.membershipEpoch ?? null)) return fail('CONFIRMATION_REQUIRED', PREPARE_AGAIN)
   if (c['status'] === 'consumed') return fail('CONFLICT', '这次确认已经使用过。')
   if (c['expires_at'] <= ctx.now) return fail('CONFIRMATION_REQUIRED', '确认已过期，请重新预览。')
   if (c['status'] === 'pending') return fail('CONFIRMATION_REQUIRED', '请先在安全页面核对并确认。', { confirm_url: `${ctx.env.appOrigin}/confirm/${intentId}` })
