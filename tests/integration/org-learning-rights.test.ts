@@ -334,8 +334,7 @@ test('somebody from whom everything is hidden gets, to the letter, what somebody
   }))))
 })
 
-/* ---------- known, and planned ---------- */
-test('who wrote a method is told to maintainers and owners alone, unless it is one\'s own', FINAL ? {} : { todo: 'known: L4 of V9.2.3 (point 7) hides the name; today every reader gets it' }, async () => {
+test('who wrote a method is told to maintainers and owners alone, unless it is one\'s own', async () => {
   const wrong: string[] = []
   await takenBack(async () => {
     for (const r of ['reader', 'outsider', 'keeper', 'owner'] as const) for (const way of WAYS) for (const [op, input] of [['get_version', { ref: 'open@1' }], ['search_assets', { ref: 'open@1' }], ['get_capability', { capability_id: 'subtitle-check' }]] as const) {

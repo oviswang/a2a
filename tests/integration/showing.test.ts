@@ -98,7 +98,7 @@ test('[D04] a version that rests on something disputed is not offered, also not 
   await mei.confirmed('adjudicate', { target: 'asset:part@1', sample_digest: 'one', verdict: 'pass', reasons: '核对后确认成立。' }); assert.deepEqual(await state(), good)
 })
 
-test('[D04] a reviewer sees neither author nor other opinions of a candidate before giving their own, and both afterwards', async () => {
+test('[D04] a reviewer sees neither author nor other opinions of a candidate before giving their own; afterwards the opinions, and as a maintainer the author', async () => {
   const { w, lin, mei, zhou } = await studio(); await put(w, 'draft', { status: 'candidate', at: null }); await judgeAll(w)
   await w.sql(`INSERT INTO grants(org_id,grant_id,asset_id,revision,user_id,actions,purpose,created_by) VALUES ('studio','g-z','draft',1,'user_zhou','{review}','r','user_mei')`)
   const listed = async (s: Session) => (await s.call('search_assets', { ref: 'draft@1', include_candidates: true })).items[0].author
@@ -106,13 +106,14 @@ test('[D04] a reviewer sees neither author nor other opinions of a candidate bef
   const inside = async (s: Session) => (await s.call('get_capability', { capability_id: 'cap' })).items[0].method[0].author
   await verdict(mei, 'draft@1', { ...FAILS, reasons: '漏了一条。' })
   const before = await zhou.call('get_version', { ref: 'draft@1' })
-  assert.deepEqual([before.author, before.opinions, await listed(zhou)], [null, [], null]); assert.match(before.notice, /提交后会显示作者/); assert.ok(before.opinions_note)
+  assert.deepEqual([before.author, before.opinions, await listed(zhou)], [null, [], null]); assert.equal(before.notice, '这是待复验的候选版本，请先独立评审。'); assert.ok(before.opinions_note)
   assert(!before.notice.includes('分歧') && !JSON.stringify(before).includes('漏了一条'), 'nor any hint of how others judged')
   assert.deepEqual([(await lin.call('get_version', { ref: 'draft@1' })).author, await inside(mei)], ['lin', 'lin'])
-  await w.join('ana', 'studio', ['member', 'maintainer']); assert.equal(await inside(await w.session('ana', 'codex', 'studio')), null)
+  await w.join('ana', 'studio', ['member', 'maintainer']); const ana = await w.session('ana', 'codex', 'studio'); assert.equal(await inside(ana), null); assert.match((await ana.call('get_version', { ref: 'draft@1' })).notice, /提交后会显示作者/)
   await verdict(zhou, 'draft@1')
   const after = await zhou.call('get_version', { ref: 'draft@1' })
-  assert.deepEqual([after.author, await listed(zhou), after.opinions.map((o: any) => o.reasons).sort()], ['lin', 'lin', ['漏了一条。', '逐条核对过。'].sort()])
+  assert.deepEqual([after.author, await listed(zhou), after.opinions.map((o: any) => o.reasons).sort()], [null, null, ['漏了一条。', '逐条核对过。'].sort()])
+  await verdict(ana, 'draft@1'); assert.deepEqual([(await ana.call('get_version', { ref: 'draft@1' })).author, await listed(ana)], ['lin', 'lin'])
   const page = await mei.call('record_review', { target: 'asset:draft@1', sample_digest: 'two', rubric_ref: 'judgment@1', verdict: 'pass', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'c1', result: 'pass' }], reasons: '第二份样本。' })
   assert.match(page.preview['盲评'], /自己声明/)
 })

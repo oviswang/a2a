@@ -6,7 +6,7 @@ import { inPassing } from './identity.ts'
 const kind = oneOf(...KINDS), versionStatus = oneOf('draft', 'candidate', 'verified', 'suspended', 'retired'), audience = describe(oneOf('org', 'restricted', 'callable'), 'callable: everybody finds it with its inputs and outputs, and only maintainers and reviewers read the steps.')
 const level = describe(oneOf('unverified', 'not_yet_approved', 'recorded', 'independent_human_review'), 'How well this is supported. recorded: approved, but no independent human review of this version alone that still stands.')
 const reason = describe(str, 'Maintainers and owners only: why it is not usable, such as license_expired, not_effective_yet, review_contested or newer_version_suspended.')
-const author = describe(nullable(str), 'null: you may still review it. The author is shown after your own review.'), usable = describe(bool, 'false: do not start using it or recommend it.')
+const author = describe(nullable(str), 'For maintainers, owners and the author. null: you are none of these, or you may still review it and it is shown after your own review.'), usable = describe(bool, 'false: do not start using it or recommend it.')
 const until = describe(nullable(str), 'The earliest end of the license, the content or the resource; null: no end.')
 const payload = describe(anyObject, 'The fields of this kind.'), details = describe(anyObject, 'The extra fields of this kind.')
 const diff = arr(obj({ field: str, before: describe(any, 'null: not there before.'), after: describe(any, 'null: taken out.') })), problems = describe(arr(obj({ field: str, rule: str })), 'What is still missing before a reviewer could accept it. Names a field and a rule, never the text.')
@@ -24,7 +24,7 @@ const conflict = obj({ issue_id: str, other: obj({ ref, statement: describe(null
 
 const sheet = obj({
   purpose: oneOf('share', 'change'), kind, title: str, payload, details, applicability, license_id: str, audience, export_allowed: bool, target_org: str, base_ref: nullable(ref), diff,
-  license: obj({ license_id: str, label: str, purposes: arr(str), valid_until: nullable(time) }), readers: { anyOf: [oneOf('org', 'callable'), arr(str)] }, reviewer: nullable(str), visible_during_review: str,
+  license: obj({ license_id: str, label: str, purposes: arr(str), valid_until: nullable(time) }), readers: { anyOf: [oneOf('org', 'callable'), arr(str)] }, reviewer: nullable(str), visible_during_review: str, name_seen_by: describe(str, 'Who is told the name of the person who shares this. The person reads it before they confirm.'),
   source_ref: nullable(str), not_ready: problems, flags, hints: describe(arr(oneOf(...HINTS)), 'Worth telling the person before they confirm; none of it stops the proposal. goal_missing: no goal written. basis_missing: no fixed version named as source_ref, so a change of the specification will not list this for another look. tool_grant: the text asks for tools; it grants none. not_a_code: a task kind, language or market is not a short code such as end_card_check, zh or sg, so other agents are not told it and hardly find this; offer to write codes instead.'), duplicate_of: nullable(ref), similar, contradicts: arr(ref),
 }, { change, regression_refs: describe(arr(ref), 'Known failures of the version this builds on and of earlier ones. The new version is approved only after each was tested again and passed.'), rollback_ref: ref, counterexample_seen_by: str,
   filled_in: describe(arr(oneOf('license_id', 'details.template_rev')), 'Values the caller left out and the service filled in. The person sees them marked.'),
@@ -38,7 +38,7 @@ const SHOWN = { title: '字幕时间检查', payload: SKILL, applicability: HOLD
 const previewData = {
   ...confirmationExample, target_org_id: 'org_demo', asset_id: 'skill', base_revision: 1, ready_for_review: true, superseded_confirmations: 0, next: 'hints 只是提醒，不必为此重新预览。请本人打开 confirm_url，核对全部内容并确认。确认后再调用 commit_share。本人看完不想提交，就调用 cancel_share，内容会立即清除。',
   preview: { purpose: 'share', kind: 'skill', ...SHOWN, details: DETAILS, export_allowed: false, target_org: '示例工作室', base_ref: 'skill@1', diff: [{ field: 'payload.steps', before: '抽查', after: SKILL.steps }],
-    license: { license_id: 'org-internal', label: '仅限组织内部使用', purposes: ['internal_production'], valid_until: null }, readers: 'org', reviewer: null, visible_during_review: '你和维护人', source_ref: null, not_ready: [], flags: [], hints: ['basis_missing'], duplicate_of: null, similar: [], contradicts: [] },
+    license: { license_id: 'org-internal', label: '仅限组织内部使用', purposes: ['internal_production'], valid_until: null }, readers: 'org', reviewer: null, visible_during_review: '你和维护人', name_seen_by: '其他成员看不到你的名字。维护人和所有者能看到，组织导出的资料里也有。', source_ref: null, not_ready: [], flags: [], hints: ['basis_missing'], duplicate_of: null, similar: [], contradicts: [] },
 }
 const CHANGE = { counterexample: { input: '上一条在 1000 毫秒结束，下一条在 999 毫秒开始', expected: '报告重叠', observed: '没有报告' }, expected_change: '重叠一毫秒也要报告', rollback_when: '两周内出现一次新的误报' }
 
@@ -48,7 +48,7 @@ const LICENSE = { license_id: 'org-internal', label: '仅限组织内部使用',
 const RECORD = { valid_from: '2026-12-01T08:00:00.000Z', epoch: 1, status: 'active' }
 
 const heading = {
-  submission_id: str, purpose: oneOf('share', 'change'), kind, title: describe(nullable(str), 'null once the content has been erased.'), asset_id: str, base_revision: describe(count, '0: a new asset.'), submitter: describe(nullable(str), 'null: you may still review the version that comes of it. The name is shown after your own review.'), audience,
+  submission_id: str, purpose: oneOf('share', 'change'), kind, title: describe(nullable(str), 'null once the content has been erased.'), asset_id: str, base_revision: describe(count, '0: a new asset.'), submitter: describe(nullable(str), 'For maintainers, owners and the submitter. null: you are none of these, or you may still review the version that comes of it and the name is shown after your own review.'), audience,
   status: oneOf('submitted', 'accepted', 'returned', 'rejected', 'withdrawn'), version: describe(int, 'Pass it to resolve_submission as expected_version.'), flags, submitted_at: time, result_ref: nullable(ref),
 }
 const HEADING = { submission_id: 'sub_demo', purpose: 'share', kind: 'skill', title: SHOWN.title, asset_id: 'skill', base_revision: 1, submitter: '林', audience: 'org', status: 'submitted', version: 1, flags: [], submitted_at: '2026-12-24T08:00:00.000Z', result_ref: null }

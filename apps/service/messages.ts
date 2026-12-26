@@ -138,6 +138,7 @@ export const MESSAGES: Record<string, string> = {
   // L2
   // L3
   // L4
+  '这是待复验的候选版本，请先独立评审。': 'This version still waits for its independent review. Review it on your own first.',
   '这条依据有争议，正在等维护人裁定。受影响的步骤先停下，其他检查可以继续，不要自行选一边。': 'This rule is disputed and waits for a maintainer. Pause the steps that depend on it, go on with the other checks, and do not pick a side yourself.',
   '需要的“{}”仅限{l}。这部分先停下，其余可以继续。': 'The required "{}" is limited to {l}. Pause that part; the rest can go on.',
   '已停用的标准不再作数：用它做过的检查不再计入，受影响的版本要按有效的标准重新检查。': 'A suspended standard no longer counts: checks measured by it stop counting, and the versions concerned need a new check by a standard in force.',
