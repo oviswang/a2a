@@ -18,8 +18,10 @@ import { asPerson, CHANGED, NO_CONNECTION } from './connect.ts'
 import { getOp } from './registry.ts'
 import { bodyFor, nothingUsable, refOf, type Version } from './assets/common.ts'
 import { differences } from './assets/find.ts'
+import { previewLicense } from './assets/rights.ts'
 import { standingOf } from './assets/submissions.ts'
 import { approvalAhead, type Ahead } from './capabilities/approve.ts'
+import { previewQuarantine } from './capabilities/defaults.ts'
 import { authorsOf, capabilityOf, nodeRef, requiredNodes, unjudged } from './capabilities/graph.ts'
 import { requireRubric, toTest, wasShown } from './capabilities/reviews.ts'
 import { requireStandard } from './capabilities/standard.ts'
@@ -35,27 +37,30 @@ const BOTH = 'check_and_approve'
 /** The operations that have a page here. */
 export type Step = 'invite_member' | 'revoke_invite' | 'set_member_permissions' | 'resolve_submission' | 'record_review' | 'approve_version' | 'remove_member' | 'assign_maintainer'
   | 'leave_question' | 'withdraw_question' | 'handle_question' | 'record_follow_up'
+  | 'request_export' | 'cancel_export' | 'manage_license' | 'grant_access' | 'revoke_access' | 'set_default' | 'quarantine_default'
 const SOME = 20
 
 /** Names the way a person tells them apart: two organizations may have the same one. */
-const placesOf = async (ctx: Ctx): Promise<(Place & { owner: boolean })[]> => {
+export const placesOf = async (ctx: Ctx): Promise<(Place & { owner: boolean })[]> => {
   const all = await ownOrgs(ctx)
   return all.map((o) => ({ id: o.id, name: all.some((x) => x.id !== o.id && sameName(x.name, o.name)) ? `${o.name}（${tail(o.id)}）` : o.name, owner: o.owner }))
 }
-const person = <T>(env: Env, userId: string, fn: (ctx: Ctx) => Promise<T>): Promise<T> => asPerson(env, userId, NO_CONNECTION, fn)
+export const person = <T>(env: Env, userId: string, fn: (ctx: Ctx) => Promise<T>): Promise<T> => asPerson(env, userId, NO_CONNECTION, fn)
 /** Inside one's own organization as its operations are. The browser session of the person counts as separate from others, as it does for confirmations. */
-const within = <T>(ctx: Ctx, orgId: string, fn: (c: Ctx) => Promise<T>): Promise<T> => insideOwn(ctx, orgId, true, async (c) => (await shut(c) ? fail('UNAVAILABLE', OWNERS_ONLY) : fn(c)))
+export const within = <T>(ctx: Ctx, orgId: string, fn: (c: Ctx) => Promise<T>): Promise<T> => insideOwn(ctx, orgId, true, async (c) => (await shut(c) ? fail('UNAVAILABLE', OWNERS_ONLY) : fn(c)))
 const op = (name: string): Op => getOp(name)!
 /** An answer as clients get it: dates are text. */
-const read = async (c: Ctx, name: string, input: Obj): Promise<Obj> => JSON.parse(JSON.stringify(await op(name).handler(c, input)))
+export const read = async (c: Ctx, name: string, input: Obj): Promise<Obj> => JSON.parse(JSON.stringify(await op(name).handler(c, input)))
 /** `undefined` for a refusal with one of these codes. Whatever else goes wrong still surfaces. */
-const unless = <T>(codes: string[], found: Promise<T>): Promise<T | undefined> => found.catch((e: unknown) => { if (e instanceof AppError && codes.includes(e.code)) return undefined; throw e })
+export const unless = <T>(codes: string[], found: Promise<T>): Promise<T | undefined> => found.catch((e: unknown) => { if (e instanceof AppError && codes.includes(e.code)) return undefined; throw e })
 
 // ── Doing one step ──────────────────────────────────────────────────────────────────────────
 
-/** For an operation that asks nothing back in a chat and so has no preview: what its page shows. */
+/** For an operation that asks nothing back in a chat, always or with some inputs, and so has no preview then: what its page shows. */
 const OWN_PREVIEW: Partial<Record<Step, NonNullable<Op['confirm']>>> = {
   assign_maintainer: previewAssign as NonNullable<Op['confirm']>,
+  manage_license: previewLicense as NonNullable<Op['confirm']>,
+  quarantine_default: previewQuarantine as NonNullable<Op['confirm']>,
   // Only the person's own words: whatever a keeper does meanwhile does not keep them from taking it back.
   withdraw_question: async (c, i) => {
     const [own] = await ownQuestions(c, i.question_id); if (!own) return notFound()
@@ -69,13 +74,13 @@ const OWN_PREVIEW: Partial<Record<Step, NonNullable<Op['confirm']>>> = {
  * that the form was drawn with, as taking a question and giving it back do.
  */
 async function shownFor(c: Ctx, name: Step, input: Obj): Promise<{ preview: Obj; digest: string } | null> {
-  if (name === 'revoke_invite') return null
+  if (['revoke_invite', 'cancel_export', 'revoke_access'].includes(name)) return null
   if (name === 'resolve_submission') {
     if ((await standingOf(c, input['submission_id'])).own) fail('FORBIDDEN', OWN_WORK)
     const preview = await read(c, 'get_submission', { submission_id: input['submission_id'] })
     return { preview, digest: digestOf([name, c.org.id, preview]) }
   }
-  const found = await (op(name).confirm ?? OWN_PREVIEW[name]!)(c, input)
+  const found = await (OWN_PREVIEW[name] ?? op(name).confirm!)(c, input)
   if (!found) return null
   const { preview } = found
   if (name === 'record_follow_up') return { preview, digest: digestOf([name, c.org.id, preview]) }      // the result is chosen on the page that shows the rest
@@ -208,7 +213,7 @@ export const viewWaiting = (env: Env, userId: string, orgId?: string): Promise<{
 export interface Invitation { id: string; recipient: string; email: string | null; permissions: Permission[]; expires: Date; text: { zh: string; en: string } }
 export type InviteView = { choose: Place[] } | { place: Place; alone: boolean; more: boolean; members: { id: string; alias: string; permissions: Permission[] }[]; invitations: Invitation[] }
 /** The organization of an owner's page. Without `orgId` the only one they own, or they choose. `refusal`: for its other members; `none`: for somebody who belongs nowhere. */
-async function owned(ctx: Ctx, orgId: string | undefined, refusal: string, none: string): Promise<Place | { choose: Place[] }> {
+export async function owned(ctx: Ctx, orgId: string | undefined, refusal: string, none: string): Promise<Place | { choose: Place[] }> {
   const all = await placesOf(ctx), own = all.filter((o) => o.owner).map(({ id, name }) => ({ id, name }))
   if (orgId === undefined) return own.length === 1 ? own[0]! : own.length ? { choose: own } : fail('FORBIDDEN', all.length ? refusal : none)
   return own.find((o) => o.id === orgId) ?? (all.some((o) => o.id === orgId) ? fail('FORBIDDEN', refusal) : notFound())

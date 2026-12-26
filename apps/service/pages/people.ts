@@ -37,7 +37,7 @@ export function peoplePages(env: Env, kit: PageKit): express.Router {
         <fieldset><legend>${t('选择一位成员', 'Choose a member')}</legend>${v.members.map((m) => option('member', m.id, m.alias, was('member'), rights(res, m.permissions)))}</fieldset>${v.more && html`<p class="muted">${t('这里只列出前 100 位成员。', 'Only the first 100 members are listed here.')}</p>`}
         <div class="actions"><button class="plain" name="step" value="remove">${t('下一步：看看会怎样', 'Next: see what it means')}</button></div></form>` : html`<p>${t('组织里没有其他成员。', 'There are no other members.')}</p>`}
       <p class="muted">${t('还有人维护的内容要换一位维护人，目前需要 Claude Code 或 Codex 里的个人端。', 'To hand on something that still has a maintainer, you need the A2A Companion in Claude Code or Codex for now.')}</p>
-      <p class="links"><a href="/do/invite/${v.place.id}">${t('邀请成员、调整权限', 'Invite and set permissions')}</a><a href="/do/leave/${v.place.id}">${t('我自己退出…', 'Leave myself…')}</a></p>${nav(res, me)}`)
+      <p class="links"><a href="/do/invite/${v.place.id}">${t('邀请成员、调整权限', 'Invite and set permissions')}</a><a href="/do/licenses/${v.place.id}">${t('许可', 'Licenses')}</a><a href="/do/access">${t('谁可以打开受限的内容', 'Who may open restricted content')}</a><a href="/do/recommend">${t('推荐哪个版本', 'Which version is recommended')}</a><a href="/do/exports/${v.place.id}">${t('导出组织的资料', 'Export the organization\'s content')}</a><a href="/do/leave/${v.place.id}">${t('我自己退出…', 'Leave myself…')}</a></p>${nav(res, me)}`)
   }
   r.get(['/do/people', '/do/people/:org'], signedIn(async (req, res, me) => peoplePage(res, me, req.params['org'] as string | undefined)))
   r.post('/do/people/:org', ...posted(async (req, res, me) => {

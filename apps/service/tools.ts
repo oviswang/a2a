@@ -8,6 +8,7 @@ import { validate } from '#core/execute.ts'
 import { fail } from '#core/errors.ts'
 import { doUrl, forThePerson, UNTRUSTED } from '#core/util.ts'
 import { schema } from './answers.ts'
+import { MESSAGES } from './messages.ts'
 import { TOO_DEEP, tooDeep } from './respond.ts'
 import { englishTitle, titleOf } from './tool-titles.ts'
 
@@ -47,7 +48,7 @@ const AT_ONCE: ReadonlySet<string> = new Set(['suggest_assets', 'get_version', '
 const COMPANION_ONLY: ReadonlySet<string> = new Set(['select_org', 'context_status', 'close_context', 'discover_candidates'])
 /** An input as the everyday list shows it: without what tells a model nothing, and without `origin`, which only a Companion can truthfully fill in. What is accepted stays the same: execute() goes by op.input. */
 const plain = (input: Tool['inputSchema']): Tool['inputSchema'] => JSON.parse(JSON.stringify({ ...input, properties: { ...input.properties, origin: undefined } }, (k, v) => ((k === 'minLength' && v === 1) || (k === 'required' && !v.length) ? undefined : v)))
-const WHERE = 'Not on this connection. The person needs a session through the A2A Companion, a plugin for Claude Code and Codex: https://github.com/oviswang/a2a/tree/main/adapters'
+const WHERE = MESSAGES[UNTRUSTED]!
 
 export { COMPANION_NAME, isCompanion } from '#core/util.ts'
 
@@ -85,7 +86,7 @@ export function toolbox(ops: readonly Op[], origin: string) {
   const rest = [...listed.values()].filter((o) => !(EVERYDAY as readonly string[]).includes(o.name)).map((op) => ({ op, verb: words(op.name.split('_')[0]!.replace(/^my$/, '')), heading: words(`${op.name} ${titleOf(op)}`), use: words(op.description.split('. ')[0]!), text: words(op.description) }))
   /** The verb of its name counts more, so that inviting comes before the three other things done with an invitation. Rare words count more too, so that "which of my" says little. */
   const weight = (word: string) => { const n = rest.filter((o) => o.heading.has(word) || o.text.has(word)).length; return n ? Math.log(1 + rest.length / n) : 0 }
-  const itself = forThePerson(doUrl({ appOrigin: origin })).en, byPerson = (o: Op) => !!o.sensitive && !!o.page
+  const itself = forThePerson(doUrl({ appOrigin: origin })).en, byPerson = (o: Op) => !!o.sensitive && o.page?.({}) !== undefined
   const show = (op: Op) => (byPerson(op) ? { name: op.name, title: englishTitle(op), where: forThePerson(doUrl({ appOrigin: origin }, op.page!({}))).en } : elsewhere(op) ? { name: op.name, title: englishTitle(op), where: WHERE } : { name: op.name, run_with: runWith(op), description: toolFor(op).description, input_schema: toolFor(op).inputSchema })
 
   const check = (name: string, args: Record<string, unknown>): void => {

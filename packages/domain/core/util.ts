@@ -31,14 +31,16 @@ export const beijing = (at: string | Date): string => { const d = new Date(at); 
 export const formatRef = (id: string, revision: number): string => `${id}@${revision}`
 /** The trusted page where a person sees, switches and ends their own client connections. */
 export const manageUrl = (env: { appOrigin: string }): string => `${env.appOrigin}/connections`
-/** The trusted pages where a person does what an agent may only point to: `do` lists what waits for them, `do/invite` and so on do one thing. */
-export const doUrl = (env: { appOrigin: string }, page = ''): string => `${env.appOrigin}/do${page && `/${page}`}`
+/** The trusted pages where a person does what an agent may only point to: `do` lists what waits for them, `do/invite` and so on do one thing. A page that stands elsewhere is given with its slash. */
+export const doUrl = (env: { appOrigin: string }, page = ''): string => (page.startsWith('/') ? env.appOrigin + page : `${env.appOrigin}/do${page && `/${page}`}`)
+/** `Op.page` for what has a page of its own by the id in `field`, and a list where it is left out or is none. */
+export const pageOf = (page: string, field: string) => (input: Record<string, unknown>): string => (/^[a-z0-9][a-z0-9._-]{0,79}$/.test(String(input[field] ?? '')) ? `${page}/${input[field]}` : page)
 /** Said to an agent instead of doing what only the person may do. It gets an address and no way to fill anything in there. */
 export const forThePerson = (url: string): { zh: string; en: string } => ({ zh: `这一步要由本人完成。请把这个地址给他，然后停下：${url}`, en: `This needs the person themselves. Give them this address and stop: ${url}` })
 /** The public page about joining. It holds no names, so an inviter can pass it on. Its Chinese form stands at the root, as scripts/build-site.ts puts it. */
 export const JOIN_PAGE = { zh: 'https://a2a.fun/join', en: 'https://a2a.fun/en/join' } as const
-/** For what has no page of its own: what a client without separate sessions is told, with where to get one that has them. */
-export const UNTRUSTED = '当前客户端没有可信的会话隔离。请使用 A2A Companion（装在 Claude Code 或 Codex 里的插件，安装说明：https://github.com/oviswang/a2a/tree/main/adapters ）连接后再执行此操作。'
+/** For what has no page yet: the one honest answer, wherever it is asked, so that nobody looks for a page or connects again for nothing. */
+export const UNTRUSTED = '这一步目前只能在 Claude Code 或 Codex 里通过 A2A Companion 完成，这个连接和网页都还不行。请告诉本人，然后停下。怎么设置或检查：https://github.com/oviswang/a2a/tree/main/adapters'
 /** What people add to their agent. */
 export const serviceUrl = (env: { appOrigin: string; mcpResource?: string }): string => env.mcpResource ?? `${env.appOrigin}/mcp`
 /** Two names that people would take for one. */

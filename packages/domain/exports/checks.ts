@@ -38,7 +38,8 @@ export async function stopReason(tx: Tx, x: Row, now: Date): Promise<string | nu
   const m = await tx.one('SELECT status, epoch, permissions FROM memberships WHERE org_id=$1 AND user_id=$2 FOR SHARE', [x['org_id'], x['requested_by']])
   const org = await tx.one('SELECT rights_epoch, exports_paused FROM orgs WHERE id=$1 FOR SHARE', [x['org_id']])
   if (m?.['status'] !== 'active' || m['epoch'] !== x['membership_epoch'] || !m['permissions'].includes('owner')) return 'requester_access_changed'
-  if ((await tx.one('SELECT status FROM find_connection($1)', [x['connection_id']]))?.['status'] !== 'active') return 'connection_revoked'
+  // Asked for on the person's own page, there is no client whose connection could end.
+  if (x['connection_id'] && (await tx.one('SELECT status FROM find_connection($1)', [x['connection_id']]))?.['status'] !== 'active') return 'connection_revoked'
   if (org!['rights_epoch'] !== x['rights_epoch']) return 'rights_changed'
   const lost = await tx.one(
     `SELECT 1 FROM unnest($4::text[]) ref LEFT JOIN asset_access($1,true,$2) a ON a.asset_id||'@'||a.revision=ref

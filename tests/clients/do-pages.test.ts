@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { startTestService } from '#service/testing.ts'
 import { world, type World } from '../harness.ts'
 import { loadPlaywright, NO_BROWSER } from './site.kit.ts'
+import { drainOutbox } from '#domain/worker.ts'
 import { accept, approve, submit } from '../integration/assets-fixtures.ts'
 
 let browser: any
@@ -226,5 +227,38 @@ test('what somebody wrote stays text: no element, no address and no request come
       }
     }
     assert.deepEqual([foreign, problems], [[], []])
+  } finally { await s.close() }
+})
+
+const KEEP = {
+  zh: { shut: '客户片头的调色做法', license: '合作方可以参考', other: '合作方内部参考', until: '2027-06-30', why: '一起做下个月的片头', reason: '独立检查通过，误报明显减少。', bad: '漏掉了两处重叠，先停下来。', cap: '字幕重叠检查', done: ['可以下载', '已修改', '对方现在可以打开了', '现在推荐这个版本', '已隔离'] },
+  en: { shut: 'Colour recipe for client openers', license: 'Partners may look at it', other: 'Reference for partners', until: '2027-06-30', why: 'We make the next opener together', reason: 'It passed an independent check with far fewer false alarms.', bad: 'It missed two overlaps. Stop it for now.', cap: 'Find overlapping subtitles', done: ['Ready to download', 'Changed', 'They can open it now', 'recommended now', 'Blocked'] },
+} as const
+for (const [lang, k] of Object.entries(KEEP)) test(`exports, licenses, access and what is recommended, on a phone, ${lang}`, { skip: NO_BROWSER }, async () => {
+  const t = TALK[lang as 'zh' | 'en'], w: World = await world(); await w.join('ana', 'studio', ['member', 'maintainer']); await w.join('kim', 'studio')
+  await w.sql(`INSERT INTO grants(org_id,grant_id,asset_id,revision,user_id,actions,purpose,created_by) VALUES ('studio','g-kim','skill',2,'user_kim','{review}','internal_review','user_mei')`)
+  await w.sql(`INSERT INTO environments(org_id,env_id,provider,model,model_revision,client,client_version,tools_digest,config_digest,confidence,fingerprint,reported_by) VALUES ('studio','env-a','demo','demo-model','r1','claude_code','1.0','t','c','reported','env-a','user_mei')`)
+  await (await w.session('kim', 'claude_code', 'studio')).confirmed('record_review', { target: 'capability:subtitle-check@2', baseline_rev: 1, env_id: 'env-a', sample_digest: 'sample-one', rubric_ref: 'judgment@1', verdict: 'pass', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'touching', result: 'pass' }], reasons: k.reason })
+  await w.sql(`UPDATE orgs SET name=CASE id WHEN 'studio' THEN $1 ELSE $2 END`, [t.org, t.guild]); await w.sql(`UPDATE licenses SET label=$1 WHERE org_id='studio'`, [lang === 'zh' ? '工作室内部使用' : 'For use in the studio'])
+  for (const [u, name] of Object.entries(t.people)) await w.sql(`UPDATE memberships SET alias=$2 WHERE user_id=$1 AND org_id='studio'`, [`user_${u}`, name])
+  await w.sql(`DO $$ BEGIN SET LOCAL session_replication_role=replica; UPDATE capability_versions SET title='${k.cap}'; END $$`)
+  await w.sql(`INSERT INTO assets(org_id,asset_id,kind,maintainer_id) VALUES ('studio','opener','skill','user_mei')`)
+  await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,status,verified_at) VALUES ('studio','opener',1,'skill',$1,'user_mei',$2,'restricted','studio-internal-demo','studio-internal-demo',$3,'d','verified',now())`, [k.shut, t.people.mei, t.payload])
+  const s = await startTestService(w), { as, look, problems } = phone(s, t, lang, 60), text = async (p: any) => await p.locator('main').innerText() as string, step = (p: any, v: string, nth = 0) => p.locator(`button[value=${v}]:visible`).nth(nth).click()
+  try {
+    const mei = await as('mei', 360); await mei.goto(`${s.origin}/do/people`); await look(mei, 'people-links')
+    await mei.locator('a[href="/do/exports/studio"]').click(); await look(mei, 'export', true); await step(mei, 'ask'); await look(mei, 'export-check', true); await step(mei, 'confirm'); await look(mei, 'export-asked'); await drainOutbox(w.env); await mei.goto(`${s.origin}/do/exports`); assert.ok((await text(mei)).includes(k.done[0])); await look(mei, 'export-ready', true); await mei.locator('a.button[href^="/exports/"]').click(); assert.match(mei.url(), /\/exports\/export_/)
+
+    await mei.goto(`${s.origin}/do/licenses`); await look(mei, 'licenses', true); await mei.locator('summary').first().click(); await mei.locator('details[open] input[name=can_download]').setChecked(true); await mei.locator('details[open] input[name=label]').fill(k.license); await mei.locator('details[open] input[name=other]').fill(k.other); await mei.locator('details[open] input[name=until]').fill(k.until)
+    await step(mei, 'change'); await look(mei, 'license-check'); await step(mei, 'confirm'); assert.ok((await text(mei)).includes(k.done[1])); await look(mei, 'license-changed'); await mei.locator('summary').first().click(); await step(mei, 'revoke'); await look(mei, 'license-revoke-check'); await step(mei, 'edit'); await look(mei, 'license-back')
+
+    await mei.goto(`${s.origin}/do/access`); await look(mei, 'access-list'); await mei.locator('a.go').first().click(); await look(mei, 'access'); await mei.locator('select[name=member]').selectOption('user_lin'); await mei.locator('input[name="action:read"]').check(); await mei.locator('input[name=purpose]').fill(k.why)
+    await step(mei, 'grant'); await look(mei, 'access-check'); await step(mei, 'confirm'); assert.ok((await text(mei)).includes(k.done[2])); await look(mei, 'access-given', true)
+
+    await mei.goto(`${s.origin}/do/recommend`); await look(mei, 'recommend-list'); await mei.locator('a.go').first().click(); await look(mei, 'recommend'); await mei.locator('select[name=to]').selectOption('2'); await mei.locator('textarea[name=reason]').fill(k.reason)
+    await step(mei, 'promote'); await look(mei, 'recommend-check'); await step(mei, 'confirm'); assert.ok((await text(mei)).includes(k.done[3])); await look(mei, 'recommended', true)
+    const ana = await as('ana', 360); await ana.goto(`${s.origin}/do/recommend/subtitle-check`); await look(ana, 'recommend-other', true); await ana.locator('summary').first().click(); await ana.locator('input[value=quarantine]').check(); await ana.locator('textarea[name=reason]').fill(k.bad); await step(ana, 'change'); await look(ana, 'block-check'); await step(ana, 'confirm'); assert.ok((await text(ana)).includes(k.done[4])); await look(ana, 'blocked')
+    assert.equal(await mei.locator('script').count(), 0); assert.deepEqual(problems, [])
+    if (lang === 'en') for (const p of ['exports', 'licenses', 'access', 'access/opener', 'recommend', 'recommend/subtitle-check']) { await mei.goto(`${s.origin}/do/${p}`); assert.doesNotMatch(await text(mei), /\p{Script=Han}/u, p) }
   } finally { await s.close() }
 })

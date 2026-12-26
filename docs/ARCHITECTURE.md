@@ -92,7 +92,7 @@ the person's own pages (/do) ───────────── browser ses
     operation still answers to its own name. A new one needs an English title, in `words.ts` or, if it only reads, in `tool-titles.ts`.
 17. **What only a person may do has a page of theirs, and an agent gets nothing but its address** (`/do`, `apps/service/pages/act.ts`,
     `packages/domain/act.ts`). `Op.page` names the page; `notByAgent` in `core/execute.ts` puts its address into the refusal, and an
-    operation without one still needs the Companion. A page is no second set of rules: each step runs `admit` (shared with `execute()`),
+    operation without one says in one sentence (`UNTRUSTED` in `core/util.ts`) that for now only the Companion can do it. A page is no second set of rules: each step runs `admit` (shared with `execute()`),
     the write stop, the input schema, the operation's own preview and handler, one audit line under the operation's name, and the
     membership check at the end. The form carries a digest of all that was shown and a key for one use: if anything changed, nothing
     happens and the new content is shown. Organizations and references are in the path, what a person writes never is. Nothing under
@@ -104,6 +104,10 @@ the person's own pages (/do) ───────────── browser ses
     transaction and with their two lines in the ledger. What the page can say beforehand stops both. If what others said
     stands in the way, the check is kept as given and the approval waits: refusing the whole step would tell that somebody
     objected while the person could still change their mind. The page says so, in the same words for every version.
+    `/do/exports`, `/do/licenses`, `/do/access` and `/do/recommend` (`apps/service/pages/keeping.ts`, read by `packages/domain/keeping.ts`) are
+    built the same way. Everything there that gives or changes something is looked over first, also what an agent need not ask about; withdrawing an
+    export or an access takes one step. An export asked for on a page belongs to no connection, so ending a connection does not stop it; leaving, losing
+    ownership and the switches do. The page of a recommendation does not read through `get_capability`: that is kept as having seen what others found.
 
 18. **Stopping has four sizes, and each ends only what it says.** Not now is said to the agent and stored nowhere. Automatic lookup and one
     connection are switched off on `/connections`, and the membership stays. Leaving is `leave()` in `ops/identity.ts`, the only way out: the chat

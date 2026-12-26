@@ -509,7 +509,7 @@ async function switched(ctx: Ctx, input: Switches): Promise<{ before: Row; after
   return { before, after, changed, opens }
 }
 const setOrgControls = defineOp<Switches, unknown>({
-  name: 'set_org_controls', title: '调整组织开关', scope: 'org', allow: ['owner'], sensitive: true, write: true, allowWhenPaused: true, confirmSometimes: true,
+  name: 'set_org_controls', title: '调整组织开关', scope: 'org', allow: ['owner'], sensitive: true, page: (i) => (Object.keys(i).join() === 'auto_suggest' ? '/connections' : undefined), write: true, allowWhenPaused: true, confirmSometimes: true,
   input: object(Object.fromEntries(controlNames.map((n) => [n, { type: 'boolean', description: CONTROLS[n][1] }])), [], { minProperties: 1 }),
   description: 'Use when an owner asks to pause or resume writes, exports or connectors, or to turn automatic archiving, suggestions or notices on or off for the current organization. Pausing and switching off take effect at once. Resuming, or switching something automatic on, needs the owner\'s approval on the trusted page; ask for those separately so that they do not hold up a pause. Send only the switches to change; returns the state of all of them. Other organizations are not affected.',
   confirm: async (ctx, input) => {

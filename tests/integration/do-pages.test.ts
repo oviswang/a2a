@@ -277,7 +277,7 @@ test('an agent gets the address of the page and nothing else happens; what has n
   for (const [op, input, path] of [['invite_member', { email: 'eve@demo.invalid' }, '/do/invite'], ['set_member_permissions', { user_id: 'user_lin', permissions: ['member', 'maintainer'] }, '/do/invite'], ['remove_member', { user_id: 'user_lin' }, '/do/people'], ['assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_ana' }, '/do/people'], ['approve_version', { ref, reason: '好' }, `/do/version/${ref}`],
     ['record_review', { target: `asset:${ref}` }, `/do/version/${ref}`], ['resolve_submission', { submission_id: 'sub_1', expected_version: 1, decision: 'accept', reason: '好' }, '/do/proposal/sub_1'], ['resolve_submission', { submission_id: '../x y' }, '/do']] as const)
     assert.deepEqual(await say(op, input), [`This needs the person themselves. Give them this address and stop: ${o}${path}`, `${o}${path}`], op)
-  assert.match((await say('manage_license', { action: 'update', license_id: 'studio-internal-demo', can_download: false }))[0], /Companion/); assert.equal((await say('record_review', { target: 'capability:subtitle-check@2' }))[1], undefined)
+  assert.match((await say('create_capability', { capability_id: 'x' }))[0], /Companion/); assert.equal((await say('record_review', { target: 'capability:subtitle-check@2' }))[1], undefined)
   assert.equal((await w.sql(`SELECT 1 FROM confirmations WHERE action IN ('invite_member','approve_version')`)).length, 0)
 })
 
@@ -313,6 +313,6 @@ test('a long list says how many there are and offers the rest, and the notice co
 })
 
 test('no operation can reach what stands behind these pages', () => {
-  const files = globSync('packages/domain/**/*.ts').filter((f) => !/domain\/(act|connect)\.ts$|core\/trusted\.ts$/.test(f)); assert.ok(files.length > 50)
-  for (const f of files) assert.doesNotMatch(readFileSync(f, 'utf8'), /from '[^']*\/act\.ts'/, f)
+  const files = globSync('packages/domain/**/*.ts').filter((f) => !/domain\/(act|connect|keeping)\.ts$|core\/trusted\.ts$/.test(f)); assert.ok(files.length > 50)
+  for (const f of files) assert.doesNotMatch(readFileSync(f, 'utf8'), /from '[^']*\/(act|keeping)\.ts'/, f)
 })
