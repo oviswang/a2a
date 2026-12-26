@@ -30,7 +30,7 @@ bash scripts/operator.sh claude   # 启动带 A2A Companion 的 Claude Code，�
 
 2026-12-25 在真实的 Cloud Shell 和安卓手机上走通过：两次登录、选择组织、新建许可、接纳提案、导出、从 R2 下载，离线校验与回执一致。内容是虚构的，只有一个人参与。邀请成员没有在这条路上试过；`allow` 是这次之后改的，只在本机测过。
 
-`render.yaml` 里的数据库是试运行用的最小档，正式使用前在 Render 升级到 `0.5c-1g`。硬盘是 15 GB，按 GB 计费，只能加大不能缩小；快用满时要及时加大。
+`render.yaml` 没有写数据库的规格，Render 新建时用最小档 `0.1c-256mb`，只够试运行；正式使用前在 Render 升级到 `0.5c-1g`，之后同步 Blueprint 不会改它。硬盘是 15 GB，按 GB 计费，只能加大不能缩小；快用满时要及时加大，并把 `render.yaml` 里的 `diskSizeGB` 改成同样的数。
 
 ## 一、准备密钥
 
@@ -59,7 +59,7 @@ bash scripts/operator.sh claude   # 启动带 A2A Companion 的 Claude Code，�
 - `full`：列出全部工具，和以前一样。
 - `short`：只列 15 个日常工具，其余由 3 个查找和运行工具带路。每条消息要带的文字少很多。`render.yaml` 里现在是这个值：真实模型做同样 30 道虚构任务，两种列法都全部选对，见 `reports/v9.2.2/model-probe.json` 里的 `e-new` 和 `f-newfull`。没有真人试过。
 
-要改回去，把它改成 `full` 并重新部署。改了以后，客户端重新连接或新开对话才会换成新的列表；旧列表里的工具照样能用。服务已经在运行、又不是由 Blueprint 更新时，先在 Render 的 Environment 里加上这一项再部署，否则新版本不启动，旧的部署继续运行。
+要改回去，把它改成 `full` 并重新部署。改了以后，客户端重新连接或新开对话才会换成新的列表。只改这一项、不换服务版本时，旧列表里的工具照样能用；换成新版服务时，打开着的对话要重新开始，见第五节。服务已经在运行、又不是由 Blueprint 更新时，先在 Render 的 Environment 里加上这一项再部署，否则新版本不启动，旧的部署继续运行。
 
 **决定是否开放组织学习的新增功能。** `ORG_LEARNING` 也没有默认值，只能填 `on` 或 `off`，不填或写错服务就不启动。`render.yaml` 里现在是 `off`，由运营者决定何时改成 `on`。归它管的有四件：
 
@@ -151,28 +151,69 @@ bash scripts/check-limits.sh
 
 这一版（9.2.3）按这个顺序，每一步成功了才做下一步：
 
-1. **先加两个变量。** 在 Render 的 Environment 里加上 `TOOL_LIST=short` 和 `ORG_LEARNING=off`，见第一节。没有它们，新版服务不启动，旧的部署继续运行。
-2. **合并到默认分支之前，先让网站不会自己上线。** 合并可能让 Vercel 自动发布新网站，那时新版服务还没有运行，网页上的命令和说明就对不上。在 Vercel 这个项目的 Settings > Environments > Production > Branch Tracking 里关闭 “Auto-assign Custom Production Domains”（那里现在怎样设置，由运营者核对）。关闭以后，合并仍会构建网站，但先不对外。然后再合并。
-3. **更新数据库。** 从线上的 `035` 升级时，新的迁移共 10 个：`036` 和 `038` 到 `046`（没有 `037`）。`036_rubrics`（检查所用的标准必须合格）、`038_write_stop`（停止写入的开关）、`039_upkeep`（清理过期记录）、`040_backup_read`（不解除隔离的备份）、`041_reading_speed`（读取更快）、`042_attention`（一天只提醒一次）、`043_general_standard`（通用检查标准）、`044_questions`（成员留下的问题）、`045_closings`（历次处理结论和复查）、`046_ways`（可能重复的登记和智能体编号）。它们只增加，不改动已有内容。旧版服务可以在新结构上运行，所以中间不用停机。线上现在是哪个编号，更新时屏幕会显示，以它为准。
+1. **先加两个变量。** 在 Render 的 Environment 里加上 `TOOL_LIST=short` 和 `ORG_LEARNING=off`，见第一节，保存时选 **Save only**。没有它们，新版服务不启动，旧的部署继续运行。
+2. **合并到默认分支之前，先关掉两处自动更新，再合并。** 合并必须在更新数据库之前：第 3 步的命令从默认分支取代码。
+   - Render：把 Blueprint 的 Auto Sync 改成 **No**，见下面“Blueprint 的自动同步”。
+   - Vercel：合并可能自动发布新网站，那时新版服务还没有运行，网页上的命令和说明就对不上。在这个项目的 Settings > Environments > Production > Branch Tracking 里关闭 “Auto-assign Custom Production Domains”（那里现在怎样设置，由运营者核对）。关闭以后，合并仍会构建网站，但先不对外。
+3. **更新数据库。** 从线上的 `035` 升级时，新的迁移共 10 个：`036` 和 `038` 到 `046`（没有 `037`）。`036_rubrics`（检查所用的标准必须合格）、`038_write_stop`（停止写入的开关）、`039_upkeep`（清理过期记录）、`040_backup_read`（不解除隔离的备份）、`041_reading_speed`（读取更快）、`042_attention`（一天只提醒一次）、`043_general_standard`（通用检查标准）、`044_questions`（成员留下的问题）、`045_closings`（历次处理结论和复查）、`046_ways`（可能重复的登记和智能体编号）。它们只增加，不改动已有内容。旧版服务可以在新结构上运行，所以中间不用停机。线上现在是哪个编号，更新时屏幕会显示，以它为准。怎样看出真的更新了，见下面“每次发布都要做的”第 3 步。更新之前先记下恢复点，见“更新之前的备份”。
 4. **发布新版服务之前，运行 `bash scripts/operator.sh reviews`，把列出的内容告诉对应组织的所有者。** 它只读。`036` 之后，只靠不合格标准通过的批准不再推荐，直到重新检查，原因见下面“独立评审所用的判断标准必须合格”一条。没有列出任何内容，就直接做下一步。
 5. **然后同一时间发布服务和网站。** 服务在 Render 手动触发部署；`/readyz` 正常以后，马上在 Vercel 的 Deployments 里打开这次提交的部署，选 Promote，网站就对外了。服务自己也要读 `site/agents.json`，和网站用的是同一份；镜像里已经包含，不是用镜像运行时要一起带上，缺了服务就不启动。网站上的隐私说明写了成员留下的问题怎样保存，所以打开 `ORG_LEARNING` 之前，网站必须已经是新的。
-6. **做第四节的检查，确认没有问题，再由运营者决定何时把 `ORG_LEARNING` 改成 `on`。**
+6. **请大家新开对话。** 见下面“打开着的对话要重新开始”。
+7. **做第四节的检查，确认没有问题，再由运营者决定何时把 `ORG_LEARNING` 改成 `on`。** 改的时候，把 `render.yaml` 里的值也改成 `"on"`，不然下一次同步 Blueprint 会把它改回 `off`。
 
 出了问题，先把 `ORG_LEARNING` 改回 `off`，不要退结构，见第七节。
 
-每次发布都要做的：
+### 每次发布都要做的
 
 1. `make test` 和 `make acceptance` 通过。
-2. 先做一次备份（见下一节）。
-3. 如有新迁移，先更新数据库结构。**先取得要发布的版本**：旧的代码目录不认识新的迁移，会直接显示没有要做的事。在 Google Cloud Shell 里整段粘贴（要发布的版本须已合并到默认分支）：
+2. 先备份：记下恢复点，能用电脑时再做一份自己的，见下面“更新之前的备份”。
+3. 如有新迁移，先更新数据库结构。**要发布的版本须先合并到默认分支 `main`**，命令从那里取代码。在 Google Cloud Shell 里整段粘贴：
 
    ```bash
    cd ~/a2a 2>/dev/null || { git clone https://github.com/oviswang/a2a.git ~/a2a && cd ~/a2a; }
    git pull --ff-only && bash scripts/operator.sh upgrade
    ```
 
-   屏幕会显示这份代码的提交和最后一项迁移。它必须和要发布的版本里 `db/migrations` 的最大编号相同，本版本是 `046_ways`。最后还要看到“✓ 数据库结构已到 046_ways”。没有显示编号，就是代码目录还是旧的。也可以用主人的连接串运行 `migrate.ts up`。服务的登录名和连接串不变，不要重新运行 `operator.sh db`，它会换掉服务的密码。旧版服务会继续在新结构上运行，所以迁移要兼容上一版。
-4. 手动触发部署，同时让网站对外（上面第 5 步），再做第四节的检查。
+   屏幕会显示三个编号：这份代码的最后一项迁移、GitHub 上 `main` 的最后一项迁移、数据库现在的编号。**真的更新了，会看到两样**：
+   - 一列刚加上的编号，每行一个。从 `035` 更新到本版本是 10 行，`036_rubrics`，然后 `038` 到 `046`；
+   - 结尾有一行以 ✓ 开头，写着从哪个编号更新到哪个编号，后一个是要发布的版本的最大编号，本版本是 `046_ways`。
+
+   写着“这次没有要更新的”，说明以前已经更新过。结尾是 ✗ 就是没有更新完，或者什么都没有更新：这份代码比 `main` 旧时，它不改动数据库，请你先取得新的代码；查不到 `main`、又没有要更新的，它不下结论。想再核对一次，重新运行同一条命令，不会有坏处。`046` 之前的 `operator.sh` 没有这项核对：合并之前运行，它显示 `nothing to do`，最后也有一个 ✓，其实什么都没有更新。所以先合并，并且一定要看到编号。
+
+   也可以用主人的连接串运行 `migrate.ts up`。服务的登录名和连接串不变，不要重新运行 `operator.sh db`，它会换掉服务的密码。旧版服务会继续在新结构上运行，所以迁移要兼容上一版。
+4. 手动触发部署，同时让网站对外（上面第 5 步），再做第四节的检查，并请大家新开对话。
+5. 把这个版本告诉客户端的回答格式存下来，下一次发布时用来核对：`node scripts/answer-descriptions.ts > tests/releases/<提交编号>.json`，再把它加进 `tests/integration/open-conversation.test.ts`。
+
+### 更新之前的备份
+
+- **恢复点（首选，手机就能看）。** Render 的付费数据库一直在自动备份，可以恢复到过去的某个时间：Hobby 工作区 3 天，Pro 或更高 7 天，免费的数据库没有。打开数据库的 **Recovery** 页，确认有 Point-in-Time Recovery，记下更新前的时间。不能恢复到最近 10 分钟以内，所以记下以后等 10 分钟再更新。恢复会新建一个数据库，原来的不动。
+- **自己的备份文件（要用电脑）。** 在合并后的代码目录运行 `node scripts/backup.ts dump`，见第六节。需要 PostgreSQL 16 或更新的 `pg_dump`。结构还没有到 `040` 时它会短暂改动一项隔离设置，见第六节。手机上没有现成的命令：`rehearse-restore` 要结构到了 `040` 才能用，所以在更新之后做。
+- **不要依赖 Render 的 Create export，也不要直接用 `pg_dump`。** 所有组织的表对主人也按行隔离。本机用主人的登录名直接运行 `pg_dump`，会因为这条规则而失败。Render 用什么登录名做导出，它的文档没有写，这里没有试过。
+
+### Blueprint 的自动同步
+
+Render 的文档写明（2026-12-26 查阅，[Blueprints](https://render.com/docs/infrastructure-as-code)、[文件格式](https://render.com/docs/blueprint-spec)）：用 `render.yaml` 创建的 Blueprint 默认打开 Auto Sync，每次推送到所连的分支、并且改动了 `render.yaml`，Render 就自动套用这个文件，并部署受影响的服务。没有在真实账号上试过。合并可能带来的事：
+
+- **服务自己开始部署。** 服务的自动部署已在 `render.yaml` 里关闭（`autoDeployTrigger: "off"`），但同步是另一条路，文档没有说它会不会因此停住，所以当作会。数据库还没有更新时，新版服务会拒绝启动，旧的部署继续运行。
+- **网页上改过、和文件不一样的设置被改回去。** 例如临时加入的 IP 会被清掉，`ORG_LEARNING` 变回文件里的值，硬盘大小和文件对不上。`sync: false` 的密钥不会动，文件里没有写的变量和规格也会保留。
+
+在哪里看、怎样关：Render > **Blueprints** > 这个 Blueprint > **Settings** > **Auto Sync**，改成 **No**。以后要套用文件时，在 Blueprint 的页面点 **Manual sync**，它同样会改回上面那些设置。`render.yaml` 里没有能关掉它的写法，只能在这个页面上关；用命令行创建 Blueprint 时另有选项 `--auto-sync`。服务不是由 Blueprint 创建的，就没有这一项。
+
+### 打开着的对话要重新开始
+
+客户端在对话开始时取得工具列表，之后不会再取。`9719cac` 及更早的版本在列表里写死了回答的格式，连显示给人看的文字也在内。换成新版以后，严格核对格式的客户端会拒绝一部分回答，显示类似：
+
+> Structured content does not match the tool's output schema
+
+- **事情已经做了**，只是回答没有显示出来。不要马上重做，先新开对话看一眼。
+- **怎么办**：新开一个对话。还是一样，就让客户端重新连接 A2A.FUN。原来的登录仍然有效。
+- 会遇到的是：查看能力的方法（`get_capability`）、查看自己的贡献（`get_my_contributions`）、接受邀请（`accept_invite`）、完成一次检查（`record_review`），以及内容里有新状态的 `commit_share`、`get_submission`、`list_submissions`、`list_due_reviews`、`get_delivery`。查找、阅读和登记采用不受影响。
+- 服务改不了这件事：它不知道一个对话手里是哪一份列表，而旧格式只容得下旧的文字，照着填就要写不真实的内容。
+- 试过：官方协议库的客户端会拒绝；一个 Claude Code 版本在 `get_capability` 上没有拒绝。其他客户端没有试过。
+
+这一版起，格式只固定类型、编号和状态，显示给人看的文字和可以不填的字段不再固定，短列表和 A2A Companion 根本不带格式。所以以后只改文字不会再这样；增加新的状态仍然可能，`tests/integration/open-conversation.test.ts` 会列出是哪些。
+
+### 这一版带来的变化
 
 从 022 升级到 046 不改动任何内容和许可，旧资料照常可读可用，只有下面几点不同。请先告诉各组织的所有者：
 
@@ -259,6 +300,8 @@ read -rs MIGRATE_DATABASE_URL && export MIGRATE_DATABASE_URL   # 新库的主人
 node scripts/backup.ts restore a2a-2026-12-24.dump
 node scripts/service-login.ts
 ```
+
+最后要看到 `done. Checked: all … organizations are paused …`。命令会在结束前重新读一遍数据库，核对所有组织确实已经暂停、旧的连接和邀请确实不能再用；有一项不是这样，就显示原因并以失败结束，这个库不能使用。备份来自哪个版本都一样，`040` 之前的也是。`046` 之前的 `backup.ts` 没有这项核对，恢复旧备份时会漏掉暂停和作废邀请，所以恢复一律用最新的代码。
 
 恢复后所有连接都已撤销，没用过的邀请全部作废，业务连接逐个暂停，所有组织的写入、导出和业务连接都处于暂停，并且**只有所有者能进入组织**。这是因为备份之后被移除的成员、被撤销的授权和许可会跟着备份一起回来。步骤：
 

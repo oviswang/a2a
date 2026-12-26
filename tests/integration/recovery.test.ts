@@ -43,7 +43,7 @@ before(async () => {
     await x.query('ANALYZE')
   })
   // Nothing may be installed or looked up from here.
-  for (const [name, does] of [['npm', 'exit 0'], ['curl', 'echo 192.0.2.7'], ['sudo', 'exit 1'], ['apt-get', 'exit 1']] as const) { writeFileSync(join(home, name), `#!/bin/sh\n${does}\n`); chmodSync(join(home, name), 0o755) }
+  for (const [name, does] of [['npm', 'exit 0'], ['curl', 'echo 192.0.2.7'], ['sudo', 'exit 1'], ['apt-get', 'exit 1'], ['git', 'exit 1']] as const) { writeFileSync(join(home, name), `#!/bin/sh\n${does}\n`); chmodSync(join(home, name), 0o755) }
 })
 after(async () => { await p?.drop(); await c.end(); rmSync(home, { recursive: true }) })
 
