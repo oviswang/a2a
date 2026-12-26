@@ -79,8 +79,8 @@ test('what is refused: the same code, the same sentence and the same advice, and
 })
 
 test('what is written: a repeated request counts once whichever way it comes back, and other content under its key is refused', async () => {
-  // Only the helper program is another connection, so only there the same work is marked as told twice.
-  const mark = (g: Got) => g.body['data'].possible_repeat_of, four = await each('zhou', 'report_use', USE, undefined, (g) => { const { possible_repeat_of: _, ...data } = g.body['data']; return alike({ ...g, body: { ...g.body, data } }) }); assert.equal(await uses(), 4, 'four requests are kept as four uses')
+  // Only the helper program is another connection, so only there the same work is marked as told twice. It names the first one, so a minute passes in between.
+  const mark = (g: Got) => g.body['data'].possible_repeat_of, four = await each('zhou', 'report_use', USE, () => (w.advance(1), {}), (g) => { const { possible_repeat_of: _, ...data } = g.body['data']; return alike({ ...g, body: { ...g.body, data } }) }); assert.equal(await uses(), 4, 'four requests are kept as four uses')
   assert.deepEqual(four.map(mark), [undefined, undefined, undefined, four[0]!.body['data'].use_id])
   const key = newSecret(), got = await each('zhou', 'report_use', { ...USE, task_alias: '第八集' }, () => ({ key }), undefined, ONE); assert.equal(await uses(), 5, 'one request sent three times is one use')
   assert.equal(got[0]!.error, null); assert.equal(new Set(got.map((g) => g.body['data'].use_id)).size, 1)
