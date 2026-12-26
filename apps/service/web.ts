@@ -14,6 +14,7 @@ import { changeConnection, changeOrgLookup, stopEverywhere, viewChoices, viewCon
 import { FOUNDER, LABEL, lookingUp } from '#ops/identity.ts'
 import { issueTicket, redeemDownload } from '#domain/downloads.ts'
 import { revealConnectorSecret } from '#domain/receipts.ts'
+import { tell } from './answers.ts'
 import { agentName, isHelper, knownAgent, through, UNNAMED } from './agents.ts'
 import { isLoopback, type ServiceConfig } from './config.ts'
 import { CSS, day, describe, firstMethod, forPage, html, inParts, page, when, type Html } from './html.ts'
@@ -236,8 +237,8 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
   type Confirming = Awaited<ReturnType<typeof viewConfirmation>>
   /** Carried out here. `first`: just now, with the operation's own answer. */
   const doneHere = (res: Response, me: WebSession, c: Confirming, first?: Row): void => {
-    const t = inLang(res), lang = langOf(res), joined = ['create_org', 'accept_invite'].includes(c.action)
-    send(res, t('已完成', 'Done'), html`<p class="note" role="status"><strong>${(DONE[c.action] ?? { zh: '已经执行。', en: 'It has been carried out.' })[lang]}</strong></p>${first && joined && !first['in_use'] && html`<p>${t('要在这个智能体里使用它，请重新连接 A2A.FUN，并在授权页面上选择它。', 'To use it in this agent, connect A2A.FUN again and choose it on the page that opens.')}</p>`}${first && joined && firstMethod(lang)}
+    const t = inLang(res), lang = langOf(res), joined = ['create_org', 'accept_invite'].includes(c.action), wait = c.action === 'commit_share' ? (first?.['next'] ?? first?.['notice']) as string | undefined : undefined
+    send(res, t('已完成', 'Done'), html`<p class="note" role="status"><strong>${(DONE[c.action] ?? { zh: '已经执行。', en: 'It has been carried out.' })[lang]}</strong></p>${first && joined && !first['in_use'] && html`<p>${t('要在这个智能体里使用它，请重新连接 A2A.FUN，并在授权页面上选择它。', 'To use it in this agent, connect A2A.FUN again and choose it on the page that opens.')}</p>`}${wait && html`<p>${t(wait, tell(wait) ?? wait)}</p>`}${first && joined && firstMethod(lang)}
       <p>${t('不用再做别的。可以回到对话，也可以关闭这个页面。', 'Nothing more to do here. You can go back to the conversation or close this page.')}</p>${ways(res)}${whoami(res, me)}`)
   }
   /** Agreed to but not done. The yes stays valid until it expires, here and for the agent. */

@@ -6,6 +6,7 @@ import { startTestService, type Browser, type Page } from '#service/testing.ts'
 import { share } from './assets-fixtures.ts'
 
 const w = await world(), s = await startTestService(w); after(() => s.close())
+w.env.orgLearning = 'on'          // leaving a question belongs to it; one test below switches it off in between
 const main = (p: Page): string => /<main>([\s\S]*?)(?:<form method="post" action="\/logout">|<\/main>)/.exec(p.text)?.[1] ?? assert.fail(`${p.status} without a page`)
 const path = (c: { confirm_url: string }) => new URL(c.confirm_url).pathname
 const at = async (user: string, c: { confirm_url: string }, b: Browser = s.browser(user)) => { const p = await b.signedIn(await b.open(path(c)), user); assert.equal(p.status, 200, p.text); return { b, page: p, yes: () => b.submit(p, { decision: 'approve' }) } }
@@ -19,6 +20,8 @@ test('sharing: the yes on the page submits it, the page says so, and the agent t
   const ana = await fixed('ana'), c = await ana.call('prepare_share', share('skill')); assert.match(c.next, /在那里确认就提交了/); assert.doesNotMatch(c.next, /确认后再调用/)
   const { b, yes } = await at('ana', c), done = await yes(); assert.equal(done.status, 200)
   assert.match(main(done), /已完成/); assert.match(main(done), /已提交给组织审核/); assert.match(main(done), BACK); assert.doesNotMatch(main(done), /请回到你的智能体继续/)
+  // Nobody is sent a message, and the agent that would pass this on may never ask again.
+  assert.match(main(done), /可以把这个地址发给他：http[^<]*\/do\/proposal\/sub_/)
   const [sub] = await w.sql(`SELECT submission_id, status, confirm_seconds FROM submissions WHERE submitter_id='user_ana'`); assert.equal(sub.status, 'submitted'); assert.equal(await status(c), 'consumed')
   assert.deepEqual([(await ana.call('commit_share', { intent_id: c.intent_id })).submission_id, (await ana.call('commit_share', { intent_id: c.intent_id })).submission_id], [sub.submission_id, sub.submission_id])
   const again = await b.open(path(c)); assert.match(main(again), /已提交给组织审核/); assert.doesNotMatch(main(again), /已经使用过|name="decision"/)
@@ -36,6 +39,9 @@ test('leaving a question, leaving, joining and founding are done on the page as 
   const org = await run('cai', nobody, 'create_org', { name: '一格画面' }, /组织已创建/); assert.equal(await n(`orgs WHERE created_by='user_cai'`), 1); assert.match(org.done, /重新连接/); assert.equal(org.first.created, true)
   const mei = await w.session('mei', 'claude_code', 'studio'), inv = await mei.confirmed('invite_member', { email: 'cai@demo.invalid' })
   const joined = await run('cai', nobody, 'accept_invite', { invitation_id: inv.invitation_id }, /你已加入这个组织/); assert.equal(joined.first.in_use, true); assert.doesNotMatch(joined.done, /重新连接/); assert.match(joined.done, /SKILL\.md/)
+  // Alone in an organization of one's own: whom it waits for, in English too.
+  const solo = await w.connect('cai', 'other', { singleOrg: org.first.org_id }), own = await at('cai', await solo.call('prepare_share', { ...share('skill'), license_id: 'org-internal', export_allowed: false, origin: undefined })); await own.b.open('/language/en?next=/signed-in')
+  const alone = main(await own.yes()); assert.match(alone, /Submitted to the organization for review/); assert.match(alone, /another maintainer/); assert.doesNotMatch(alone, /\p{Script=Han}/u)
   // A connection that uses another organization keeps it, and the page says what to do.
   const second = await (await w.session('lin', 'claude_code', 'guild')).confirmed('invite_member', { email: 'bo@demo.invalid' }), more = await run('bo', bo, 'accept_invite', { invitation_id: second.invitation_id }, /你已加入这个组织/); assert.equal(more.first.in_use, undefined); assert.match(more.done, /要在这个智能体里使用它，请重新连接/)
   const left = await run('bo', bo, 'leave_org', { org_id: 'studio' }, /你已退出这个组织/); assert.equal(left.first.status, 'left'); assert.equal(await n(`memberships WHERE org_id='studio' AND user_id='user_bo' AND status='active'`), 0)
@@ -52,11 +58,11 @@ test('pressed twice, and in two tabs at the same moment: it is done once and eve
 })
 
 test('what goes wrong at that moment stands on the page in plain words, nothing is done, and it can be tried again while the yes is valid', async () => {
-  const eva = await fixed('eva'), before = await n('questions'), off = w.env.orgLearning
+  const eva = await fixed('eva'), before = await n('questions')
   const c = await eva.call('leave_question', ASK), p = await at('eva', c)
   try {
     w.env.orgLearning = 'off'; const no = await p.yes(); assert.notEqual(no.status, 200); assert.match(main(no), /没有执行/); assert.doesNotMatch(main(no), /已完成|已留给组织/); assert.equal(await n('questions'), before)
-  } finally { if (off) w.env.orgLearning = off; else delete w.env.orgLearning }
+  } finally { w.env.orgLearning = 'on' }
   const again = await p.b.open(path(c)); assert.match(main(again), /你已确认，但还没有执行/); assert.match(main(await p.b.submit(again, { decision: 'approve' })), /问题已留给组织/); assert.equal(await n('questions'), before + 1)
   // Somebody named as the reviewer left meanwhile: the reason is said, and only preparing it again helps.
   await w.join('fay', 'studio'); const d = await eva.call('prepare_share', share('skill', { title: '指定审核', reviewer_id: 'user_fay' })), q = await at('eva', d)
