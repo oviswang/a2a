@@ -125,6 +125,8 @@ export async function planExport(tx: Tx, org: string, person: string, now: Date,
   const reviews = kept('review', notes.reviews, (r) => isNew(shown?.reviews, r['id']) ? NEW : null)
   const checkpoints = kept('checkpoint', notes.checkpoints, (c) => mentionsClosed(c['row']) ? 'evidence_restricted' : mentionsHidden(hidden, c['row'].basis) ? 'mentions_restricted' : isNew(shown && (shown.checkpoints ?? []), c['id']) ? NEW : null)
   excluded.push(...notes.excluded, ...[...waiting].filter((n) => refs.has(n.slice(n.indexOf(':') + 1))).map(() => ({ type: 'review', reason: UNJUDGED })))
+  // Said once and without a number: how many there are is for those who may see them.
+  if (await tx.one(`SELECT 1 FROM questions WHERE org_id=app_org() AND status<>'withdrawn' LIMIT 1`)) excluded.push({ type: 'question', reason: 'question_private' })
   const deliveries = (kept('delivery', forms, (d) => !capRefs.has(d['capability']) || !d['context_refs'].every((r: string) => included.has(r)) ? 'reference_not_exported' : unjudged.has(`delivery:${formatRef(d['id'], d['revision'])}`) ? UNJUDGED : mentionsClosed([d['template'], d['required_checks']]) ? 'evidence_restricted'
     : mentionsHidden(hidden, [d['template'], d['required_checks']]) ? 'mentions_restricted' : isNew(shown && (shown.deliveries ?? []).map((x) => formatRef(x.id, x.revision)), formatRef(d['id'], d['revision'])) ? NEW : null)) as unknown as DeliveryEntry[]
 

@@ -42,6 +42,7 @@ const HEADINGS: Record<string, string> = {
   // W6
   // W7
   // L2
+  '问题（原文）': 'Question (your exact text)', 你原来的问题: 'Your question so far', 相关版本: 'About this version', 谁能看到: 'Who can see it', 一起处理的问题: 'Dealt with together', 也会找到: 'This wording also finds', 你写的内容: 'What you wrote', 一起收回的提问数: 'Your questions, taken back with you',
   // L3
   // L4
   // L5
@@ -49,13 +50,13 @@ const HEADINGS: Record<string, string> = {
 export const heading = (key: string, zh: string): string => own(HEADINGS, key) ?? own(HEADINGS, zh) ?? zh
 
 /** Preview fields whose text we write. Everywhere else a sentence belongs to a person, even if it reads like one of ours. */
-export const OURS = new Set(['评分规则', '标准内容', '盲评', '你的权限', '默认许可', '自动查找', '权限', '现有权限', '调整为', '影响', '再次加入', '说明', '原来', '改为', '立即停止', '备份', '操作', '有效期至', '可见范围', '注意', '形式', '方式', '结论', '结果', '你的裁定', '当前推荐', '交付方式', '资料变化', '复验日期', '原复验日期', '理由给谁看', 'not_included', 'visible_during_review'])
+export const OURS = new Set(['谁能看到', '评分规则', '标准内容', '盲评', '你的权限', '默认许可', '自动查找', '权限', '现有权限', '调整为', '影响', '再次加入', '说明', '原来', '改为', '立即停止', '备份', '操作', '有效期至', '可见范围', '注意', '形式', '方式', '结论', '结果', '你的裁定', '当前推荐', '交付方式', '资料变化', '复验日期', '原复验日期', '理由给谁看', 'not_included', 'visible_during_review'])
 /** Our words and sentences. {} is somebody's own text or a version and stays as it is; {t} is more of ours. */
 const SAYS: Record<string, string> = {
   // codes, after html.ts has turned them into its Chinese words
   '组织已暂停写入，目前只能收回权限。': 'The organization has paused writing. For now permissions can only be taken away.',
   知识: 'Knowledge', 技能: 'Skill', 流程: 'Workflow', 判断标准: 'Judgment', 成功案例: 'Success case', 失败样本: 'Failure sample', 决定: 'Decision', 结果: 'Outcome', 资源: 'Resource', 改进提案: 'Improvement proposal',
-  等你先独立评审: 'Waits for your own independent review', 没有同意导出的反馈: 'Feedback whose author did not agree to export', 引用的版本不在导出范围内: 'Refers to a version that is not in the export', 许可不允许导出: 'The license does not allow export', 许可已撤销: 'The license was revoked', 许可已过期: 'The license has expired', 许可还没有生效: 'The license is not in force yet', 内容已过期: 'The content has expired',
+  等你先独立评审: 'Waits for your own independent review', 没有同意导出的反馈: 'Feedback whose author did not agree to export', 成员留下的问题不随组织导出: 'Questions of members are not part of an export', 引用的版本不在导出范围内: 'Refers to a version that is not in the export', 许可不允许导出: 'The license does not allow export', 许可已撤销: 'The license was revoked', 许可已过期: 'The license has expired', 许可还没有生效: 'The license is not in force yet', 内容已过期: 'The content has expired',
   作者没有允许导出: 'The author did not allow export', 你选择不包含: 'You chose to leave it out', 来源没有核实: 'The source was not verified', 受限资料: 'Restricted asset', 草稿: 'Drafts', 依据受限: 'The evidence is restricted', 提到了受限资料: 'Mentions a restricted asset', 预览之后新增: 'Added after the preview', 明细受限: 'The details are restricted',
   方法版本不在导出范围内: 'The method version is not in the export', 数值未知: 'A figure is unknown', 数据前后不一致: 'The data is inconsistent', 没有登记许可: 'No license is recorded', 没有登记: 'Not recorded',
   中文: 'Chinese', 英文: 'English', 日文: 'Japanese', 韩文: 'Korean', 内部制作: 'Internal production', 内部复核: 'Internal review', 组织内全体成员: 'Everyone in the organization', 仅限获准的人: 'Only people who were given access', '全员可以找到，步骤只给维护人和审核人': 'Everyone can find it; the steps stay with maintainers and reviewers', '是，由评审人自己声明，系统没有核实': 'Yes, as the reviewer states; the system did not check it', 成员: 'Member', 维护人: 'Maintainer', 所有者: 'Owner', 共享: 'Share', 修改: 'Change',
@@ -141,11 +142,22 @@ const SAYS: Record<string, string> = {
   // L1
   '这项功能目前关闭，这次没有执行。': 'This is switched off at the moment. This call did nothing.',
   // L2
+  '你和这个组织的维护人、所有者': 'You and the maintainers and owners of this organization', 你和这个组织的所有者: 'You and the owners of this organization',
+  '不显示你的名字，但组织人少或内容有线索时，别人可能猜到是你。你可以随时撤回，文字会清除。': 'Your name is not shown, but in a small organization or from the content somebody may guess that it is you. You can withdraw it at any time; the text is then erased.',
+  '这段文字已到达 A2A.FUN，只供你核对。组织里没有人能看到，不确认就清除。': 'This text has already reached A2A.FUN so that you can check it. Nobody in the organization can see it. It is erased if you do not confirm.',
+  '现在没有可以处理它的维护人。它会留在“待认领”，不会给更多人看。': 'Nobody can take this at the moment. It stays unclaimed and is not shown to more people.',
+  请提问的人补充: 'Ask the person for more', 合并处理: 'Deal with them together', 答复: 'Answer', 清除文字: 'Erase the text',
+  '已有方法：{}': 'There is a method: {}', '用“{}”也能找到“{}”。': 'The wording "{}" also finds "{}".', '适用条件已经改正：{}': 'The conditions were corrected: {}', '依据互相矛盾，先保留疑点。': 'The evidence contradicts itself. It stays open.', '目前没有结论。': 'No conclusion yet.', '修订已提出，还没有批准。': 'A correction has been proposed and is not approved yet.',
+  '合并后一起答复。提问的人不会知道有别人问过。只有能处理问题的人看到你写的理由。': 'They get one answer together. Whoever asked does not learn that somebody else asked too. Only those who can deal with questions see your reason.',
+  '这个问题的文字会全部清除，不能恢复。提问的人会看到文字已被清除，可以重新写。': 'All text of this question is erased and cannot be restored. Whoever asked sees that it was erased and may write it again.',
+  '提问的人和能看到这个问题的维护人、所有者会看到你写的内容。请不要写客户资料，也不要提到别人看不到的方法。': 'Whoever asked, and the maintainers and owners who can see this question, will see what you wrote. Leave out customer data, and do not mention a method that others cannot see.',
+  '其留下的提问（如有）会一起收回，文字会清除。': 'Questions they left, if any, are taken back with them, and their text is erased.', '你留下的提问也会收回，文字会清除。': 'The questions you left are taken back too, and their text is erased.',
   // L3
   // L4
   // L5
 }
-const holes = Object.entries(SAYS).filter(([zh]) => zh.includes('{}')).map(([zh, en]) => ({ zh, en, re: new RegExp(`^${zh.split('{}').join('([^]+)')}$`) }))
+/** Most words first, so that a mere form such as "a: b" is tried last. */
+const holes = Object.entries(SAYS).filter(([zh]) => zh.includes('{}')).sort(([a], [b]) => b.replaceAll('{}', '').length - a.replaceAll('{}', '').length).map(([zh, en]) => ({ zh, en, re: new RegExp(`^${zh.split('{}').join('([^]+)')}$`) }))
 /** A sentence of ours that names a person. A name may hold any words and marks, so it is put in rather than looked for. */
 export function sayAbout(s: string, name: string): string {
   const found = holes.find(({ zh }) => zh.split('{}').join(name) === s)
@@ -183,7 +195,7 @@ export const TITLES: Record<string, string> = {
   更改推荐版本: 'Change the recommended version', 紧急暂停推荐: 'Pause a recommendation at once', 登记当前模型环境: 'Register the current model environment', 核实模型环境: 'Verify a model environment', 发布能力的交付形式: 'Publish a delivery form of a capability', 登记一次对照评测: 'Register a comparative evaluation', 为一次评测运行预留额度: 'Reserve budget for an evaluation run',
   上报一次评测结果: 'Report the result of an evaluation run', 核对未知的评测费用: 'Settle an unknown evaluation cost', 记录适配处置: 'Record an adaptation decision', 登记一次失败或纠错: 'Record a failure or a correction', 关闭问题并安排回访: 'Close an issue and plan a follow-up', 拆分问题: 'Split an issue', 登记回访结果: 'Record how a closed issue went', 登记来源已变化: 'Record that a source has changed', 登记采用: 'Record a use', 登记人工检查: 'Record a human check', 反馈使用结果: 'Give feedback on a use',
   批准业务连接: 'Approve a business connection', '暂停、恢复、换密钥或撤销业务连接': 'Pause, resume, rekey or revoke a business connection', 预检业务文件: 'Check a business file', 确认导入业务文件: 'Import a business file', 登记批次结果: 'Record the outcome of a batch', 设置贡献提醒: 'Set contribution reminders', 登记试验: 'Register a trial', 登记任务机会: 'Register a task opportunity',
-  标记样本污染: 'Mark a sample as contaminated', 登记任务结果: 'Record a task result', 登记试验成本: 'Record the cost of a trial', 导出组织资料: 'Export the organization\'s assets', 查看导出状态: 'See the status of an export', 查看导出记录: 'See past exports', 取消导出: 'Cancel an export',
+  标记样本污染: 'Mark a sample as contaminated', 登记任务结果: 'Record a task result', 登记试验成本: 'Record the cost of a trial', 给维护人或所有者留下问题: 'Leave a question for the maintainers or owners', 收回自己的问题: 'Withdraw my question', 处理成员留下的问题: 'Deal with a question of a member', 导出组织资料: 'Export the organization\'s assets', 查看导出状态: 'See the status of an export', 查看导出记录: 'See past exports', 取消导出: 'Cancel an export',
 }
 
 /** What each code means, for a message that has no English of its own. */

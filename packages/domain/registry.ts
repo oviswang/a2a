@@ -8,6 +8,7 @@ import { businessOps } from '#ops/business.ts'
 import { pilotOps } from '#ops/pilot.ts'
 import { exportOps } from '#ops/exports.ts'
 import { usageOps } from '#ops/usage.ts'
+import { questionOps } from '#ops/questions.ts'
 import { identitySchemas } from './schemas/identity.ts'
 import { assetSchemas } from './schemas/assets.ts'
 import { capabilitySchemas } from './schemas/capabilities.ts'
@@ -17,6 +18,7 @@ import { businessSchemas } from './schemas/business.ts'
 import { pilotSchemas } from './schemas/pilot.ts'
 import { exportSchemas } from './schemas/exports.ts'
 import { usageSchemas } from './schemas/usage.ts'
+import { questionSchemas } from './schemas/questions.ts'
 import type { OpDoc } from './schemas/types.ts'
 import { EFFECTS, type Effect } from './effects.ts'
 
@@ -35,8 +37,8 @@ export function describeOps(ops: readonly Op[], docs: Record<string, OpDoc>, eff
   })
 }
 
-export const allOps = describeOps([...identityOps, ...assetOps, ...capabilityOps, ...evaluationOps, ...learningOps, ...businessOps, ...pilotOps, ...exportOps, ...usageOps],
-  { ...identitySchemas, ...assetSchemas, ...capabilitySchemas, ...evaluationSchemas, ...learningSchemas, ...businessSchemas, ...pilotSchemas, ...exportSchemas, ...usageSchemas }, EFFECTS)
+export const allOps = describeOps([...identityOps, ...assetOps, ...capabilityOps, ...evaluationOps, ...learningOps, ...businessOps, ...pilotOps, ...exportOps, ...usageOps, ...questionOps],
+  { ...identitySchemas, ...assetSchemas, ...capabilitySchemas, ...evaluationSchemas, ...learningSchemas, ...businessSchemas, ...pilotSchemas, ...exportSchemas, ...usageSchemas, ...questionSchemas }, EFFECTS)
 const byName = new Map(allOps.map((o) => [o.name, o]))
 if (byName.size !== allOps.length) throw new Error('duplicate operation name')
 export const getOp = (name: string): (Op & OpDoc) | undefined => byName.get(name)

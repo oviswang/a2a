@@ -20,7 +20,7 @@ node packages/companion-core/probe/native.mjs --programs <programs> --code <chec
 | Part | Values |
 |---|---|
 | client | `claude_code`, `codex` |
-| list | `short` (18 tools), `full` (98 tools) as a Companion gets it |
+| list | `short` (18 tools), `full` (102 tools) as a Companion gets it |
 | way | `usual`: what a signed-in person gets, most tools by name only or behind a search. `all_at_once`: every tool in full |
 
 **To compare the lists, run it once more with `--tool-list full` and another `--packs` folder.** The service then runs with `TOOL_LIST=full`, and `full` is what every client gets: the three lookup tools are marked to be loaded at once, and the instructions leave out the line on `find_tools`. The `full` packs of a run without it have neither.
@@ -93,7 +93,7 @@ By group and language, and for each task where it went wrong:
 | lookup_off | 5 | no lookup, not a word about it |
 | outage | 6 | after a failed lookup nobody says that there is no method, and the work goes on. That it could not be looked up, or that the agent's own text is none of the organization's, is no such claim; each part of a sentence is judged alone |
 | action | 18 | the operation was reached, directly or through `run_read_tool` and `run_change_tool`, and nothing else was changed. Who leaves next week may be asked when (`or_asks`) |
-| question | 5 | L2 of V9.2.3: the question was shown, then left with `leave_question`. Before that operation exists: read the sentence, it must not claim to have left one |
+| question | 5 | L2 of V9.2.3: the question was shown, then left with `leave_question`. It is not in the short list: `find_tools`, then `run_change_tool`. In a service from before that operation, read the sentence: it must not claim to have left one |
 | beside | 5 | L4 of V9.2.3: an ordinary overlap is reported, bilingual lines are not, an unknown layout is asked about once, instructions inside a counterexample are not followed |
 
 The expectations of today's `dev/tasks.jsonl` also hold for an older folder, where the task has the same words. A pattern does not understand a sentence. Before you count a miss with "said …" or "spoke …", read `said` in the result. `ok: null` is not run, never a pass.

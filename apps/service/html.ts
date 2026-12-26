@@ -43,7 +43,7 @@ export const LABELS: Record<string, string> = {
 const KIND_WORDS: Record<string, string> = { knowledge: '知识', skill: '技能', workflow: '流程', judgment: '判断标准', success: '成功案例', failure: '失败样本', decision: '决定', outcome: '结果', resource: '资源', learning: '改进提案' }
 /** Why something is left out of an export. Codes from exports/plan.ts. */
 export const LEFT_OUT: Record<string, string> = {
-  feedback_private: '没有同意导出的反馈', reference_not_exported: '引用的版本不在导出范围内', license_denies_export: '许可不允许导出', license_revoked: '许可已撤销', license_expired: '许可已过期', license_not_started: '许可还没有生效', expired: '内容已过期',
+  feedback_private: '没有同意导出的反馈', question_private: '成员留下的问题不随组织导出', reference_not_exported: '引用的版本不在导出范围内', license_denies_export: '许可不允许导出', license_revoked: '许可已撤销', license_expired: '许可已过期', license_not_started: '许可还没有生效', expired: '内容已过期',
   export_not_allowed: '作者没有允许导出', left_out_by_owner: '你选择不包含', provenance_unverified: '来源没有核实', restricted: '受限资料', draft: '草稿', evidence_restricted: '依据受限', mentions_restricted: '提到了受限资料', added_after_preview: '预览之后新增', judge_first: '等你先独立评审',
   detail_restricted: '明细受限', method_not_exported: '方法版本不在导出范围内', value_unknown: '数值未知', inconsistent: '数据前后不一致', license_not_recorded: '没有登记许可', not_recorded: '没有登记',
 }

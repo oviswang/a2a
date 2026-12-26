@@ -66,7 +66,10 @@ export const learningSchemas: Record<string, OpDoc> = {
     output: obj({ receipts: arr(obj({
       issue_id: str, target: describe(nullable(versionRef), 'Null when the caller may no longer see that version'), issue_type: str, reported_at: time, status, changed: nullable(str),
       fixed: describe(nullable(obj({ ref: versionRef, verified: bool, recommended: bool })), 'Null when there is no fixed version the caller may see'), watch_until: nullable(time), message: str,
-    })) }),
+    })) }, {
+      questions: describe(arr(obj({ question_id: str, task_kind: str, audience: oneOf('maintainers', 'owners'), about_ref: nullable(versionRef), asked_at: time, status: oneOf('waiting', 'being_looked_at', 'needs_more', 'answered'), message: str,
+        ref: describe(nullable(versionRef), 'The method the answer names, while the caller may use it'), entries: arr(obj({ by: oneOf('you', 'maintainer'), what: str, text: describe(nullable(str), 'Null once it was erased, or while it is about a method the caller cannot see'), at: time }, { outcome: str })) })), 'On the first page, only if there are any: the 50 newest questions the caller left with leave_question.'),
+    }),
     example: {
       input: {},
       data: { receipts: [{ issue_id: ISSUE, target: TARGET, issue_type: 'boundary_false_positive', reported_at: AT, status: 'closed', changed: CHANGED, fixed: { ref: FIXED, verified: true, recommended: true }, watch_until: WATCH, message: '你反馈的问题已在新版本中修订，新版本已开始推荐。' }] },
