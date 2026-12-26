@@ -65,7 +65,7 @@ the person's own pages (/do) ───────────── browser ses
    adaptation state, and the default pointer.
 8. **Unknown stays unknown.** Never fill in zero, never infer adoption from a read, never link by
    closeness in time or by display name.
-9. **Logs, audit rows and errors carry names and codes, never content**, arguments, paths or tokens.
+9. **Logs, audit rows and errors carry names and codes, never content**, arguments, paths or tokens. `clean_up` deletes audit rows after 365 days, all but approvals (migration 047).
     A refusal names the connection and org; more than 30 a minute from one connection logs `access.alert`.
 10. **Every write ends by checking the caller again** (`stillAllowed` in `core/execute.ts`): connection and
     membership are locked `FOR SHARE NOWAIT` as the last statement, so a write that waited while its caller was
@@ -135,7 +135,8 @@ the person's own pages (/do) ───────────── browser ses
 18. **Stopping has four sizes, and each ends only what it says.** Not now is said to the agent and stored nowhere. Automatic lookup and one
     connection are switched off on `/connections`, and the membership stays. Leaving is `leave()` in `ops/identity.ts`, the only way out: the chat
     (`leave_org`, which always asks on the trusted page) and `/do/leave/<organization>` (`viewLeaving`, `leaveHere` in `domain/connect.ts`) show
-    `beforeLeaving()` and run it. An owner removes somebody and hands on what they looked after on `/do/people` (`apps/service/pages/people.ts`).
+    `beforeLeaving()` and run it. Leaving and removal take back the questions and the proposals that nobody accepted, lock the proposals before the
+    members as a decision does (`holdProposals`), and say so before. An owner removes somebody and hands on what they looked after on `/do/people` (`apps/service/pages/people.ts`).
     `/do/question/<id>` is for the person who asked and for the keepers who may deal with it, `/do/report/<id>` for whoever maintains what was reported and for the member who agreed to look
     again (`apps/service/pages/questions.ts`); for everybody else neither exists. `/do` names no report on a version that the reader still has to judge.
     `packages/domain/keepers.ts` is the one place that knows who looks after what: what the reader may not see is counted there and never named, nor
@@ -231,7 +232,9 @@ the person's own pages (/do) ───────────── browser ses
 - What became of one's own proposals stands on `/do` (`becameHere` in `waiting.ts`: sent back for 30 days, everything else for 7; one that was
   only accepted stands there with what waits, or with what did not pass its check, and `commit_share` repeated says how that check stands in the same words), and
   `viewNext` offers the next thing that waits after a decision, in the order of the list, only ever one. A `Place` carries `closing`, so that every page
-  that is headed by the name of an organization that is being closed says so (`closingNote` in `html.ts`).
+  that is headed by the name of an organization that is being closed says so (`closingNote` in `html.ts`). After its date (`core/closing.ts`) only
+  `cancel_org_closure` and leaving still work there, for owners as well. `closures_due` (migration 047) names it to the operator every week, who deletes it
+  with `scripts/erase.ts`. That script finds the tables by their column `org_id` and their foreign keys, and looks again afterwards with the right to see every row.
   `settle` takes an equal form (a list for one text, one text for a list, a field in the other part) before the checks, so the
   person sees what is stored. Language and market are filled in from the work and shown, not asked about.
 - Categories are compared by name, and nobody knows what an author called theirs. So where `suggest_assets` has no card for the asked name, or too much under it, it

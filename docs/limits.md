@@ -10,7 +10,7 @@
 - The A2A Companion on your computer is trusted as you. Whoever controls that computer or your account there can read what you may read and act as you. If they also control your signed-in browser, they can approve things in your name. If a computer is lost or infected, disconnect its clients on the connections page from another device.
 - When the same work is reported as used through two of your connections within an hour, it counts once. That is recognized by its short name, so two different pieces of work with the same name can count once too. Both records are kept.
 - What a colleague or their agent has already read, copied or downloaded cannot be taken back. Leaving, revoking or suspending only stops what comes after.
-- Nobody in an organization can delete accepted content. A version can be stopped, so that it is no longer used, but its text stays. After an organization is closed, writing, exports and downloads stop at once, but nothing is deleted automatically, and members can still read. The operator deletes the content by hand after the period the owner chose, and the backups as the owner chose. Ask the operator to confirm that it was done.
+- Nobody in an organization can delete accepted content. A version can be stopped, so that it is no longer used, but its text stays. After an organization is closed, writing, exports and downloads stop at once, and members can still read. After the period the owner chose nobody can read it any more, and the operator deletes it by hand; the service reminds them every week until it is done. Backups made before run out at most 30 days after they were made. Ask the operator to confirm that it was done.
 - Restoring a backup brings back members, grants and licenses that were removed, revoked or expired early since then. Everything is locked and only owners can enter until an owner has checked them and withdrawn again what should stay withdrawn. An owner removed after the backup comes back as an owner too, so the operator has to deal with that first. Questions that were taken back since then return with their text too, and have to be taken back or erased again.
 - A question left for the organization shows no name. In a small organization, or from what it says, somebody may still guess who asked, and also when a question disappears just as a person leaves. Taking it back erases its text here at once, but not what a maintainer has already read, and backups keep it until they expire.
 - Whoever operates the service can reach the database, and so can see who left a question.
@@ -43,7 +43,7 @@ These steps have no page, and a direct connection refuses them. They work in Cla
 - 你电脑上的 A2A Companion 被当作你本人。谁控制了这台电脑或你在上面的账号，谁就能读到你能读的内容，并以你的身份操作；如果还控制了你已登录的浏览器，就能替你确认。电脑丢失或中毒时，请在另一台设备上打开“我的连接”页面，断开它的客户端。
 - 同一件工作在一小时内通过你的两个连接各登记一次使用时，只算一次。这是按简短的名称判断的，所以两件同名的工作也可能只算一次。两条记录都会保留。
 - 同事或他的智能体已经读到、复制或下载的内容无法收回。退出、撤销和停用只对之后有效。
-- 组织里没有人能删除已接受的内容。可以停用一个版本，让它不再被使用，但文字还在。组织注销后，写入、导出和下载立即停止，但不会自动删除任何内容，成员仍可读取。所有者选定的保留期满后，由运营方手动删除内容，备份按所有者的选择处理。请要求运营方确认已删除。
+- 组织里没有人能删除已接受的内容。可以停用一个版本，让它不再被使用，但文字还在。组织注销后，写入、导出和下载立即停止，成员仍可读取。所有者选定的保留期满后，没有人能再读取，由运营方手动删除；没有删除时，服务每周提醒运营方一次。之前做的备份，每份最多保留 30 天。请要求运营方确认已删除。
 - 从备份恢复后，备份之后移除的成员、撤销的授权，以及撤销或提前结束的许可都会重新生效。核对完之前一切锁定，只有所有者能进入；所有者要把该撤的重新撤掉。备份之后才被移除的所有者也会恢复为所有者，须先由运营方处理。备份之后撤回的提问会连同文字一起回来，需要重新撤回或清除。
 - 留给组织的提问不显示名字。但组织很小时，或者从内容本身，别人仍可能猜到是谁问的。有人退出或被移除时，其提问同时消失，也可能让人猜到。撤回会立即清除这里的文字，但维护人已经读到的收不回，备份里的要等备份到期。
 - 服务的运营方能接触数据库，因此能查到提问是谁留下的。
