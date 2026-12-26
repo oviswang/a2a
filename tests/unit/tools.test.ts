@@ -36,7 +36,8 @@ test('the everyday list carries no output schemas, and what it leaves out is fou
   const all = find(), named = [...box.short.map((t) => t.name), ...all.others.map((o: any) => o.name), ...all.done_by_the_person.tools, ...all.not_on_this_connection.tools]
   assert.deepEqual(all.matches, [])
   assert.deepEqual(box.full.map((t) => t.name).filter((n) => !named.includes(n)), [])
-  assert.deepEqual(all.not_on_this_connection.tools.filter((n: string) => !allOps.find((o) => o.name === n)!.sensitive), ['select_org', 'context_status', 'close_context', 'discover_candidates'])
+  assert.deepEqual(all.not_on_this_connection.tools.filter((n: string) => !allOps.find((o) => o.name === n)!.sensitive), ['discover_candidates'])
+  for (const n of ['set_org_controls', 'select_org', 'context_status', 'close_context']) assert.ok(all.others.some((o: any) => o.name === n), `${n}: the Companion is not what it needs, or not for all of it`)
   assert.deepEqual(all.done_by_the_person, { where: 'This needs the person themselves. Give them this address and stop: https://api.example.test/do', tools: ['invite_member', 'revoke_invite', 'set_member_permissions', 'remove_member', 'assign_maintainer', 'resolve_submission', 'manage_license', 'grant_access', 'list_access', 'revoke_access', 'record_review', 'approve_version', 'set_default', 'quarantine_default', 'request_export', 'export_status', 'list_exports', 'handle_question'] })
   assert.ok(all.others.every((o: any) => o.title)); assert.ok(JSON.stringify(all).length < 5000)
 })
@@ -55,6 +56,8 @@ test('find_tools: plain words in English or Chinese lead to the operation, its i
     ['leave a question for the maintainers', 'leave_question'], ['ask whoever looks after our methods', 'leave_question'], ['take back my question', 'withdraw_question'], ['questions members left', 'list_questions'], ['what became of my question', 'my_feedback_receipts']] as const) {
     const names = find(query).matches.map((m: any) => m.name); assert.ok(names.includes(want), `${query}: ${names}`); assert.equal(names.length, 3)
   }
+  // A report of theirs is not a question of theirs.
+  for (const query of ['我报告的问题还没解决', '我反馈的问题后来怎样了']) assert.equal(find(query).matches[0].name, 'my_feedback_receipts', query); assert.equal(find('撤回我的问题').matches[0].name, 'withdraw_question')
   for (const query of ['给维护人留一个问题', '替我问一下维护人', '问所有者一个问题']) assert.ok(find(query).matches.some((m: any) => m.name === 'leave_question'), query)
   assert.deepEqual(find('list_members').matches.map((m: any) => [m.name, m.run_with, m.input_schema.type]), [['list_members', 'run_read_tool', 'object']])
   assert.deepEqual([find('leave_org').matches[0].run_with, find('qwzx').matches], ['run_change_tool', []])
@@ -63,5 +66,9 @@ test('find_tools: plain words in English or Chinese lead to the operation, its i
   const [remove] = find('remove_member').matches; assert.match(remove.where, /https:\/\/api\.example\.test\/do\/people$/)
   const [license] = find('manage_license').matches; assert.match(license.where, /https:\/\/api\.example\.test\/do\/licenses$/)
   const [bundle] = find('create_capability').matches; assert.match(bundle.where, /^For now this can only be done in .*A2A Companion/); for (const m of [invite, remove, license, bundle]) assert.ok(!('run_with' in m) && !('input_schema' in m))
+  // An owner allows automatic lookup on a page. A connection for one organization is changed by connecting again, not by installing something.
+  for (const query of ['set_org_controls', 'turn automatic suggestions on for the current organization']) { const m = find(query).matches.find((x: any) => x.name === 'set_org_controls'); assert.match(m.where, /An owner allows or stops automatic lookup .* https:\/\/api\.example\.test\/connections .*For the other switches: .* A2A Companion/); assert.ok(!('run_with' in m)) }
+  for (const query of ['switch to another organization', '换一个组织', '换到另一个组织', 'context_status', 'close_context']) { const m = find(query).matches.find((x: any) => ['select_org', 'context_status', 'close_context'].includes(x.name)); assert.match(m?.where ?? query, /^This connection always uses one organization\. .* https:\/\/api\.example\.test\/connections .*chooses the other organization\.$/); assert.doesNotMatch(m.where, /Companion/) }
+  assert.throws(() => box.inside('run_change_tool', { tool: 'select_org', arguments_json: '{"org_id":"guild"}' }), (e: any) => e.code === 'NEW_SESSION_REQUIRED' && /^这个连接始终使用同一个组织。/.test(e.message)); assert.throws(() => box.inside('run_read_tool', { tool: 'context_status' }), { code: 'NEW_SESSION_REQUIRED' }); assert.throws(() => box.inside('run_read_tool', { tool: 'discover_candidates' }), { code: 'UNTRUSTED_SESSION' })
   for (const bad of [{ query: 7 }, { query: 'x'.repeat(201) }, { q: 'x' }]) assert.throws(() => box.find(bad), { code: 'INVALID' })
 })

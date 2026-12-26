@@ -580,7 +580,7 @@ const cancelClosure = defineOp({
 /** Told once, when a session with the organization opens: used versions that are now stopped, and what waits for this person. */
 const newsOf = (ctx: Ctx, orgId: string, trusted: boolean) => insideOwn(ctx, orgId, trusted, async (c) => (await shut(c) ? {} : newsOnOpening(c)))
 const selectOrg = defineOp<{ org_id: string; challenge?: string }, unknown>({
-  name: 'select_org', title: '为本次会话选择组织', scope: 'user', write: true,
+  name: 'select_org', title: '为本次会话选择或换一个组织', scope: 'user', write: true,
   input: object({
     org_id: text(),
     challenge: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$', description: 'Filled in by the A2A Companion. Do not make one up.' },
