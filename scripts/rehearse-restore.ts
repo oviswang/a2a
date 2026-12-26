@@ -26,7 +26,9 @@ const CHANGED: Record<string, string[]> = { connections: ['status', 'epoch', 're
 /** When something was recorded, as opposed to when it ends or begins to hold. */
 const RECORDED = ['created_at', 'at', 'received_at', 'submitted_at', 'recorded_at', 'confirmed_at', 'updated_at', 'requested_at', 'moved_at', 'joined_at']
 
-const tables = async (c: pg.Client): Promise<{ name: string; org: boolean; closed: boolean; recorded: string[] }[]> => (await c.query(`SELECT t.relname AS name, bool_or(a.attname='org_id') AS org, t.relrowsecurity AND t.relforcerowsecurity AS closed,
+/** `person`: the column that a rule for the service compares with the person asking. Read from the rules themselves, so that a new table needs no mention here. */
+const tables = async (c: pg.Client): Promise<{ name: string; org: boolean; closed: boolean; person: string | null; recorded: string[] }[]> => (await c.query(`SELECT t.relname AS name, bool_or(a.attname='org_id') AS org, t.relrowsecurity AND t.relforcerowsecurity AS closed,
+    (SELECT min(substring(pg_get_expr(p.polqual,p.polrelid) FROM '(\\w+) = app_user\\(\\)')) FROM pg_policy p WHERE p.polrelid=t.oid AND p.polroles && ARRAY[0,'a2a_app'::regrole::oid]) AS person,
     coalesce(array_agg(a.attname::text) FILTER (WHERE a.attname=ANY($1) AND a.atttypid='timestamptz'::regtype),'{}') AS recorded
   FROM pg_class t JOIN pg_attribute a ON a.attrelid=t.oid AND a.attnum>0 AND NOT a.attisdropped WHERE t.relnamespace='public'::regnamespace AND t.relkind='r' GROUP BY t.oid ORDER BY 1`, [RECORDED])).rows
 
@@ -69,6 +71,17 @@ const differing = (a: Record<string, unknown>, b: Record<string, unknown>) => [.
 const seconds = (from: number) => `${((Date.now() - from) / 1000).toFixed(1)} 秒`
 const span = (ms: number) => ms < 120_000 ? `${Math.round(ms / 1000)} 秒` : ms < 7_200_000 ? `${Math.round(ms / 60_000)} 分钟` : `${Math.round(ms / 3_600_000)} 小时`
 
+/** Whether each person finds every row of their own in these tables, and none of anybody else's. */
+async function asEachPerson(db: Db, admin: pg.Client, personal: { name: string; person: string | null }[]): Promise<[boolean, string, string]> {
+  const rows = (await admin.query(personal.map((t) => `SELECT '${t.name}' AS name, nullif(org_id,'') AS org, "${t.person}" AS person, count(*)::int AS n FROM "${t.name}" GROUP BY 2,3`).join(' UNION ALL '))).rows as { name: string; org: string | null; person: string | null; n: number }[]
+  const at = (...of: (string | null)[]) => JSON.stringify(of), wrong = new Set<string>(), people = new Map(rows.map((r) => [at(r.org, r.person), r])), expected = new Map(rows.map((r) => [at(r.name, r.org, r.person), r.n]))
+  for (const { org, person } of people.values()) {
+    const seen = await db.tx({ org, user: person }, (tx) => tx.rows(personal.map((t) => `SELECT '${t.name}' AS name, count(*) FILTER (WHERE "${t.person}"=$2 AND nullif(org_id,'') IS NOT DISTINCT FROM $1)::int AS own, count(*) FILTER (WHERE "${t.person}" IS DISTINCT FROM $2)::int AS other FROM "${t.name}"`).join(' UNION ALL '), [org, person]))
+    for (const s of seen) if (s['other'] || s['own'] !== (expected.get(at(s['name'], org, person)) ?? 0)) wrong.add(s['name'])
+  }
+  return [!wrong.size, `其中 ${personal.length} 张表只有本人能读，逐个以本人身份读过：自己的都在，别人的读不到`, [...wrong].join('、')]
+}
+
 /** What the running service would see, and whom it would let in. */
 async function throughTheService(url: string, admin: pg.Client): Promise<void> {
   const all = await tables(admin), db = new Db(url, 2)
@@ -83,10 +96,11 @@ async function throughTheService(url: string, admin: pg.Client): Promise<void> {
     for (const { id } of orgs) for (const r of await db.tx({ org: id }, (tx) => tx.rows(each(() => `count(*) FILTER (WHERE org_id IS DISTINCT FROM '${id.replaceAll("'", "''")}')::int AS other, count(*)::int AS n`, scoped)))) { if (r['other']) leaks.add(r['name']); own[r['name']] = (own[r['name']] ?? 0) + r['n'] }
     check(orgs.length > 0 && !leaks.size, `逐个进入 ${orgs.length} 个组织，${scoped.length} 张表都只读到本组织的内容`, [...leaks].join('、'))
     if (orgs.length < 200) {
-      const missing: string[] = []
-      // These are narrowed to a person as well, not only to an organization.
-      for (const t of scoped.filter((x) => !['idempotency', 'confirmations', 'contexts', 'context_intents'].includes(x.name))) if ((await admin.query(`SELECT count(*)::int AS n FROM "${t.name}"`)).rows[0].n !== (own[t.name] ?? 0)) missing.push(t.name)
-      check(!missing.length, '各组织读到的行数加起来等于总数', missing.join('、'))
+      const total = new Map<string, number>((await admin.query(scoped.map((t) => `SELECT '${t.name}' AS name, count(*)::int AS n FROM "${t.name}"`).join(' UNION ALL '))).rows.map((r) => [r.name, r.n])), missing = scoped.filter((t) => total.get(t.name) !== (own[t.name] ?? 0))
+      // Some are narrowed to a person as well. An organization alone does not see their rows, so they are read as each person, one after the other.
+      const personal = missing.filter((t) => t.person), lost = missing.filter((t) => !t.person).map((t) => t.name)
+      check(!lost.length, '各组织读到的行数加起来等于总数', lost.join('、'))
+      if (personal.length) check(...await asEachPerson(db, admin, personal)); else console.log('- 只有本人能读的表里还没有内容，没有试')
     }
 
     const enter = (userId: string, connectionId: string, op: string) => execute(env, { userId, connectionId }, getOp(op)!, {}).then(() => 'ok', (e) => (e instanceof AppError ? e.code : 'ERROR'))
