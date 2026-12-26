@@ -1,6 +1,6 @@
 命令：node --test tests/integration/migration.test.ts
-时间：2026-12-26T10:25:53Z
-环境：本机，虚构数据；Node 22.24.0；PostgreSQL 16.16；提交 0396f85
+时间：2026-12-26T11:06:29Z
+环境：本机，虚构数据；Node 22.24.0；PostgreSQL 16.16；提交 f93c1eb
 退出码：0
 
 通过 [N02] migrating and rolling back a test copy leaves totals, digests, licenses and usable versions equal to the snapshot

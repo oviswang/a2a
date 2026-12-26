@@ -1,6 +1,6 @@
 命令：node --test tests/integration/reports-evidence.test.ts tests/integration/receipts.test.ts tests/integration/receipts-loomore.test.ts
-时间：2026-12-26T10:26:05Z
-环境：本机，虚构数据；Node 22.24.0；PostgreSQL 16.16；提交 0396f85
+时间：2026-12-26T11:06:43Z
+环境：本机，虚构数据；Node 22.24.0；PostgreSQL 16.16；提交 f93c1eb
 退出码：0
 
 通过 loomore CLI: maps one approved row, signs it, and the service accepts it once
