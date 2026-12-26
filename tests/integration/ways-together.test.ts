@@ -115,7 +115,7 @@ test('7: a share prepared in another connection leads to its page and names no o
   await newcomer('gus', 'studio'); const stranger = await connect('gus', 'studio'); for (const id of [intent_id, 'intent_made_up']) assert.deepEqual([(await over.mcp(stranger, 'commit_share', { intent_id: id })).error, (await over.mcp(stranger, 'cancel_share', { intent_id: id })).error], ['NOT_FOUND', 'NOT_FOUND'])
   // Once it can no longer be finished anywhere, nobody is sent back to an agent that is gone or to a page that is over: it is prepared again.
   await newcomer('gil', 'studio'); const one = await begin('gil'), first = await one.fetchTokens(await one.agree('studio')), draft = async (token: string) => (await over.mcp(token, 'prepare_share', share('skill', { title: '重新登录', export_allowed: false }))).body['data'].intent_id as string, was = await draft(first)
-  const next = await begin('gil', { id: one.clientId }), now = await next.fetchTokens(await next.agree('studio')), late = await draft(await connect('gil', 'studio')); w.advance(60)
+  const next = await begin('gil', { id: one.clientId }), now = await next.fetchTokens(await next.agree('studio')), late = await draft(await connect('gil', 'studio')); w.advance(24 * 60 + 1)
   for (const id of [was, late]) { const g = await over.mcp(now, 'commit_share', { intent_id: id }); assert.deepEqual([g.error, g.body['details']?.confirm_url], ['CONFIRMATION_REQUIRED', undefined]); assert.match(g.body['message'], /Start again/) }
   // The same for everything that a person approves.
   const org = (await over.plain(a, 'create_org', { name: '演练' })).body['data']; await s.approvePage('fay', org.confirm_url)

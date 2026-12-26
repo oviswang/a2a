@@ -275,7 +275,7 @@ test('questions count as no use, are in no search, and an export leaves them out
 })
 
 test('a preview nobody confirms is erased when its time is over', async () => {
-  await askja.call('leave_question', ask({ text: '银色骆驼没有确认' })); assert.deepEqual(await traces('银色骆驼'), ['confirmations']); const was = w.clock; w.advance(11); await sweepExpired(w.env); assert.deepEqual(await traces('银色骆驼'), []); w.clock = was
+  await askja.call('leave_question', ask({ text: '银色骆驼没有确认' })); assert.deepEqual(await traces('银色骆驼'), ['confirmations']); const was = w.clock; w.advance(11); await sweepExpired(w.env); assert.deepEqual(await traces('银色骆驼'), ['confirmations'], 'it waits for a day'); w.advance(24 * 60); await sweepExpired(w.env); assert.deepEqual(await traces('银色骆驼'), []); w.clock = was
 })
 
 test('over HTTP the words of ours are English and those of a person stay as they are', async () => {

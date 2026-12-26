@@ -401,7 +401,7 @@ test('every operation, and every Chinese text that a preview is built from, has 
 test('every refusal that these pages can show has an English one', () => {
   const missing: string[] = []
   const read = (file: string, only?: string[]) => { for (const [name, t] of source(file).defs) if (!only || only.includes(name)) for (let i = 0; i < t.length; i++) if (['fail', 'AppError', 'HttpError', 'refuse'].includes(t[i]!.text) && t[i + 1]?.text === '(') for (let j = i; j < end(t, i + 2, false); j++) if (/\p{Script=Han}/u.test(t[j]!.text) && HAN.test(problem('INVALID', t[j]!.text))) missing.push(t[j]!.text) }
-  for (const f of ['login', 'web', 'oauth', 'respond', 'app', 'pages/act', 'pages/join', 'pages/people', 'pages/questions', 'pages/keeping']) read(`apps/service/${f}.ts`)
+  for (const f of ['login', 'web', 'oauth', 'respond', 'app', 'pages/act', 'pages/confirm', 'pages/join', 'pages/people', 'pages/questions', 'pages/keeping']) read(`apps/service/${f}.ts`)
   read('packages/domain/connect.ts'); read('packages/domain/joining.ts'); read('packages/domain/ops/identity.ts', ['alreadyCreated', 'mayCreate', 'checkNewOrg', 'makeOrg', 'answerInvite', 'join', 'ownConnection', 'endConnection', 'stopLookup'])
   // The pages under /do run these operations themselves, so every refusal of theirs can be shown.
   for (const f of ['act', 'keeping', 'assets/checks', 'assets/rights', 'capabilities/approve', 'capabilities/defaults', 'capabilities/standard', 'capabilities/text', 'core/stop']) read(`packages/domain/${f}.ts`)

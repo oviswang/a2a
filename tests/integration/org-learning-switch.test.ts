@@ -129,9 +129,9 @@ test('a question and an answer looked at before the switch cannot be carried out
   const was = await stored(), texts = async () => (await q.sql(`SELECT 1 FROM confirmations WHERE payload::text LIKE '%开关之前写好%'`)).length; assert.equal(await texts(), 2)
   q.env.orgLearning = 'off'
   await refused(who.call('leave_question', {}, { intentId: asked.intent_id })); await refused(keeper.call('handle_question', {}, { intentId: handled.intent_id })); await refused(takeStep(q.env, 'user_ana', 'studio', 'handle_question', answer, { seen: looked.digest, once: newId('once') }))
-  assert.deepEqual(await stored(), was); assert.equal(await texts(), 2, 'a refusal takes nothing away'); q.advance(11); await sweepExpired(q.env); assert.equal(await texts(), 0)
+  assert.deepEqual(await stored(), was); assert.equal(await texts(), 2, 'a refusal takes nothing away'); q.advance(24 * 60 + 1); await sweepExpired(q.env); assert.equal(await texts(), 0)
   // The person still has the way back, and the organization the way to erase.
-  assert.equal((await keeper.call('handle_question', { question_id, version: 1, action: 'erase' })).status, 'confirmation_required'); await who.call('withdraw_question', { question_id })
+  const [later, person] = [await q.session('ana', 'claude_code', 'studio'), await q.session('lin', 'claude_code', 'studio')]; assert.equal((await later.call('handle_question', { question_id, version: 1, action: 'erase' })).status, 'confirmation_required'); await person.call('withdraw_question', { question_id })
   assert.deepEqual(await q.sql(`SELECT text FROM question_events WHERE question_id=$1 AND text IS NOT NULL`, [question_id]), [])
 })
 

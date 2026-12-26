@@ -2,6 +2,7 @@
 import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
+import { DAY as LONG, roomForText } from '#core/execute.ts'
 import { canonical, newId, type Json } from '#core/util.ts'
 import { substantive } from '#contracts/content-checks.mjs'
 import { refuseUnsafe } from '../assets/checks.ts'
@@ -38,10 +39,12 @@ const leaveQuestion = defineOp<Leave, unknown>({
     about_ref: { ...REF, description: 'Only if the question is about one version that the whole organization can see, such as skill@2.' }, question_id: text(100) }, ['text']),
   confirm: async (ctx, i) => {
     const { prior, about } = await admissible(ctx, i), audience = prior?.['audience'] ?? i.audience ?? 'maintainers'
+    await roomForText(ctx)
     const before = prior ? (await eventsOf(ctx, [prior['question_id']])).filter((e) => e['mine'] && e['text']).map((e) => e['text'] as string) : []
-    return { preview: { 任务类型: prior?.['task_kind'] ?? i.task_kind!, '问题（原文）': i.text, ...(before.length ? { 你原来的问题: before.length === 1 ? before[0]! : before } : {}), 组织: ctx.org.name, ...(about ? { 相关版本: about } : {}), 谁能看到: audience === 'owners' ? '你和这个组织的所有者' : '你和这个组织的维护人、所有者',
+    return { ttlMinutes: LONG, preview: { 任务类型: prior?.['task_kind'] ?? i.task_kind!, '问题（原文）': i.text, ...(before.length ? { 你原来的问题: before.length === 1 ? before[0]! : before } : {}), 组织: ctx.org.name, ...(about ? { 相关版本: about } : {}), 谁能看到: audience === 'owners' ? '你和这个组织的所有者' : '你和这个组织的维护人、所有者',
       说明: ['不显示你的名字，但组织人少或内容有线索时，别人可能猜到是你。你可以随时撤回，文字会清除。', ...(await nobodyThere(ctx, audience) ? ['现在没有可以处理它的维护人。它会留在“待认领”，不会给更多人看。'] : [])] } }
   },
+  stillPossible: async (ctx, i: Leave) => { await admissible(ctx, i) },
   handler: async (ctx, i) => {
     const { prior, about } = await admissible(ctx, i), id = (prior?.['question_id'] as string | undefined) ?? newId('question'), at = about && fixedRef(about.ref)
     if (!prior) await ctx.tx.run(`INSERT INTO questions(org_id,question_id,asker_id,task_kind,audience,about_id,about_rev,case_id,created_at,updated_at) VALUES (app_org(),$1,$2,$3,$4,$5,$6,$1,$7,$7)`, [id, ctx.user.id, i.task_kind!.trim(), i.audience ?? 'maintainers', at?.id ?? null, at?.revision ?? null, ctx.now])

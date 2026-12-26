@@ -144,6 +144,26 @@ const DOES_IT = '请本人打开 confirm_url，核对全部内容。在那里确
 /** The key under which the trusted page itself carries out what was confirmed there, on a connection fixed to one organization. */
 export const pageKey = (intentId: string): string => `page:${intentId}`
 
+/** How long a text of the person's own waits for them, in minutes: prepared before they go home, it is still there the next day. What changes the rights of others or takes data away keeps the short time. */
+export const DAY = 24 * 60
+/** What this connection prepared here and a page could still take, except for one. `texts`: only those of the person's own, which wait for a day. */
+const waiting = async (ctx: Ctx, except: string | null, texts = false): Promise<number> => (await ctx.tx.one(`SELECT count(*)::int AS n FROM confirmations WHERE user_id=$1 AND connection_id=$2 AND org_id IS NOT DISTINCT FROM $3 AND id IS DISTINCT FROM $4 AND status='pending' AND expires_at>$5
+  AND rights_epoch IS NOT DISTINCT FROM $6 AND (NOT $7 OR action=ANY($8))`, [ctx.user.id, ctx.connection.id, ctx.org?.id ?? null, except, ctx.now, ctx.org?.rightsEpoch ?? null, texts, OWN_TEXTS]))!['n']
+/** The confirmations by which a person hands in something they wrote. Only these stand on one page with a tick each. */
+export const OWN_TEXTS = ['commit_share', 'leave_question']
+/** So many texts stand in one group of the page. More than that nobody reads. Other approvals are not limited here: they end after some minutes. */
+export const MOST_TEXTS = 20
+export async function roomForText(ctx: Ctx): Promise<void> {
+  if (await waiting(ctx, null, true) >= MOST_TEXTS) fail('PRECONDITION', `已经有 ${MOST_TEXTS} 份在等本人确认，这一份没有保存。请先把这个地址给他，处理完那些再准备新的：${ctx.env.appOrigin}/confirm`)
+}
+/** Said to the agent when more of what it prepared waits here: one address shows all of it. */
+export async function alsoWaiting(ctx: Ctx, intentId: string): Promise<string> {
+  const n = await waiting(ctx, intentId)
+  return n ? `还有 ${n} 份也在等本人确认。不用给他几个 confirm_url，只给这一个地址，全部都在那里：${ctx.env.appOrigin}/confirm` : ''
+}
+/** Said first, however late it is: a no is not an approval that ran out. */
+export const REFUSED = '本人拒绝了这一份，没有执行，内容已清除。除非本人自己再提出，不要重新准备。'
+
 export const PREPARE_AGAIN = '授权已变化，请重新预览并确认。'
 /**
  * What this person prepared in another connection of theirs can only go on there. They get the address of its page and not "not found", but nothing of where it belongs:
@@ -162,6 +182,7 @@ export async function consumeConfirmation(ctx: Ctx, action: string, intentId: st
   if (!c || c['action'] !== action || c['connection_id'] !== ctx.connection.id || c['org_id'] !== (ctx.org?.id ?? null)) return await preparedElsewhere(ctx, intentId) ? fail('CONFIRMATION_REQUIRED', PREPARE_AGAIN) : fail('NOT_FOUND', '没有找到这次确认。')
   if (c['connection_epoch'] !== ctx.connection.epoch || c['membership_epoch'] !== (ctx.org?.membershipEpoch ?? null)) return fail('CONFIRMATION_REQUIRED', PREPARE_AGAIN)
   if (c['status'] === 'consumed') return fail('CONFLICT', '这次确认已经使用过。')
+  if (c['status'] === 'denied') return fail('CONFLICT', REFUSED)
   if (c['expires_at'] <= ctx.now) return fail('CONFIRMATION_REQUIRED', '确认已过期，请重新预览。')
   // The page shows nothing and takes no yes any more, so nobody is sent there.
   if (c['status'] === 'pending' && c['rights_epoch'] !== (ctx.org?.rightsEpoch ?? null)) return fail('CONFIRMATION_REQUIRED', PREPARE_AGAIN)
@@ -199,17 +220,19 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
       const scopeKey = [ctx.org?.id ?? '', ctx.user.id, ctx.connection.id, intentId === undefined ? op.name : `${op.name}:approved`, opts.idempotencyKey]
       const digest = digestOf({ input: intentId === undefined ? input : null, intent: intentId ?? null })
       // A concurrent duplicate blocks here until the first commits, then reads its response.
-      const fresh = await tx.run('INSERT INTO idempotency(org_id,actor,client,operation,key,digest) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING', [...scopeKey, digest])
+      let fresh = await tx.run('INSERT INTO idempotency(org_id,actor,client,operation,key,digest) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING', [...scopeKey, digest])
       if (!fresh) {
-        const prior = await tx.one('SELECT digest, response FROM idempotency WHERE org_id=$1 AND actor=$2 AND client=$3 AND operation=$4 AND key=$5', scopeKey)
+        const prior = await tx.one('SELECT digest, response FROM idempotency WHERE org_id=$1 AND actor=$2 AND client=$3 AND operation=$4 AND key=$5 FOR UPDATE', scopeKey)
         if (prior?.['digest'] !== digest) return fail('IDEMPOTENCY_CONFLICT', '同一个幂等键对应了不同内容。')
         // The stored copy of a pending confirmation never holds the preview, so cancelling erases it everywhere.
         if (prior['response']?.status === 'confirmation_required') {
           // It also stays hidden once any right in the org has narrowed: it may show what the person can no longer read.
-          const c = await tx.one('SELECT preview FROM confirmations WHERE id=$1 AND rights_epoch IS NOT DISTINCT FROM $2 AND expires_at>$3', [prior['response'].intent_id, ctx.org?.rightsEpoch ?? null, ctx.now])
-          return { ...prior['response'], preview: c?.['preview'] ?? null }
-        }
-        return prior['response']
+          const c = await tx.one('SELECT status, preview, expires_at<=$3 AS late, rights_epoch IS NOT DISTINCT FROM $2 AS same FROM confirmations WHERE id=$1', [prior['response'].intent_id, ctx.org?.rightsEpoch ?? null, ctx.now])
+          if (c?.['status'] === 'denied') return fail('CONFLICT', REFUSED)
+          // Out of time, the old address leads nowhere, so it is prepared anew. One that was used or taken back in time is not: a late retry must not bring back what somebody erased.
+          if (!c?.['late'] || c['status'] === 'consumed') return { ...prior['response'], preview: c?.['same'] ? c['preview'] : null }
+          fresh = 1
+        } else return prior['response']
       }
       let out: unknown
       const ask = op.confirm && intentId === undefined ? await op.confirm(ctx, input) : null
@@ -218,7 +241,8 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
       if (ask) {
         // One that is being used right now holds its row and may wait for a lock of ours: it was approved, so it goes on.
         if (op.onlyLatest) await tx.run(`UPDATE confirmations SET status='cancelled', payload=NULL, preview=NULL WHERE id IN (SELECT id FROM confirmations WHERE user_id=$1 AND org_id IS NOT DISTINCT FROM $2 AND action=$3 AND status IN ('pending','confirmed') FOR UPDATE SKIP LOCKED)`, [ctx.user.id, ctx.org?.id ?? null, op.name])
-        out = { ...await openConfirmation(ctx, op.name, input, ask.preview, ask.ttlMinutes), ...(ctx.connection.mode === 'single_org' ? { next: DOES_IT } : {}) }
+        const opened = await openConfirmation(ctx, op.name, input, ask.preview, ask.ttlMinutes), next = `${ctx.connection.mode === 'single_org' ? DOES_IT : ''}${await alsoWaiting(ctx, opened.intent_id)}`
+        out = { ...opened, ...(next ? { next } : {}) }
       } else {
         // The trusted page did it already, or is at it: once its row is free, this call gets the same answer. So does the page when the agent was faster.
         const used = intentId !== undefined && (await tx.one('SELECT status FROM confirmations WHERE id=$1 AND user_id=$2 FOR UPDATE', [intentId, ctx.user.id]))?.['status'] === 'consumed'

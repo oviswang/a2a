@@ -1,6 +1,6 @@
 /** From an approved summary to a submitted proposal. Nothing here creates an organization version. */
 import { defineOp, type Ctx, type Op } from '#core/types.ts'
-import { openConfirmation, consumeConfirmation, preparedElsewhere, PREPARE_AGAIN } from '#core/execute.ts'
+import { alsoWaiting, consumeConfirmation, DAY, openConfirmation, OWN_TEXTS, preparedElsewhere, PREPARE_AGAIN, roomForText } from '#core/execute.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { digestOf, doUrl, formatRef, newId, UNTRUSTED, type Json } from '#core/util.ts'
 import { CODE, KINDS, example, fieldGuide, hasContact, hintsFor, settle, validateCandidate, validateDraft, type Applicability, type Audience, type Kind, type Problem } from '#contracts/kinds.ts'
@@ -17,8 +17,6 @@ import { plain } from '../lookup.ts'
 import { FREE_CHOICE, OWN_WORK, awaited } from './proposals.ts'
 
 const ACTION = 'commit_share'
-/** Previews of a text to be kept: cancel_share takes back any of them. */
-const PREVIEWS = [ACTION, 'leave_question']
 export const KIND = { enum: [...KINDS] }
 const HINTS: [Kind, RegExp][] = [
   ['failure', /复现|误报|漏报|报错|失败|出错|bug|expected|observed/i], ['decision', /决定|选择了|放弃|备选|方案|取舍|decision|alternative/i], ['judgment', /标准|评审|判断|合格|审美|rubric|criteria/i],
@@ -109,6 +107,12 @@ async function admissible(ctx: Ctx, p: Proposal, lock = false): Promise<{ licens
   return { license, base, readers, reviewer, others: held !== null }
 }
 
+/** The same rules for what was previewed, and that the people named in it are still who they were then. */
+async function stands(ctx: Ctx, p: Proposal, lock = false): Promise<Record<string, string>> {
+  const { readers, reviewer } = await admissible(ctx, p, lock), named = since([...readers, reviewer])
+  return Object.entries(named).some(([id, joined]) => p.member_since?.[id] !== joined) ? fail('CONFIRMATION_REQUIRED', '指定的成员在你确认后离开并重新加入过，请重新预览并确认。') : named
+}
+
 /** Shows the person exactly what would be submitted, and opens a one-time confirmation for it. */
 async function preview(ctx: Ctx, p: Proposal, origin: Origin | undefined, replaces?: string, filled: string[] = []) {
   const { content } = p
@@ -141,7 +145,8 @@ async function preview(ctx: Ctx, p: Proposal, origin: Origin | undefined, replac
     ...(content.change || p.regression_refs.length ? { regression_refs: p.regression_refs } : {}),
     ...(content.change ? { change, ...(beside ? { counterexample_seen_by: '批准后，这个反例会和新版本一起显示给能读到它的人。' } : {}), rollback_ref: p.rollback_ref, open_issues: await openIssues(ctx, base!), earlier_rejections: await earlierRejections(ctx, p) } : {}),
   }
-  const c = await openConfirmation(ctx, ACTION, { ...p, member_since: since([...readers, reviewer]) }, sheet as Record<string, Json>)
+  await roomForText(ctx)
+  const c = await openConfirmation(ctx, ACTION, { ...p, member_since: since([...readers, reviewer]) }, sheet as Record<string, Json>, DAY)
   return { ...c, target_org_id: ctx.org.id, asset_id: p.asset_id, base_revision: p.base_revision, ready_for_review: problems.length === 0, superseded_confirmations: superseded, before: (base?.['applicability'].task_kinds ?? []) as string[] }
 }
 /** A method under a name that nobody here uses is not found under the one they do. So the names in use are shown, unless one of the given ones is among them, or the version being changed has it. */
@@ -152,7 +157,7 @@ async function newName(ctx: Ctx, { task_kinds: given = [] }: Applicability, befo
   return names.length && !taken ? { task_kinds_in_use: names } : {}
 }
 /** What the agent and the person do with a preview. */
-const toConfirm = async <T extends { ready_for_review: boolean; before: string[]; preview: Obj }>(ctx: Ctx, { before, ...p }: T) => { const name = await newName(ctx, p.preview['applicability'], before); return { ...p, ...name, next: `${name.task_kinds_in_use ? '先看 task_kinds_in_use：如果其中一个就是同一类工作，请改用它重新预览，再把地址交给本人。' : ''}${p.preview['applicability'].task_kinds?.some((k: string) => k !== '*' && !CODE.test(k.toLowerCase())) ? '请先把任务类型改成短代码，否则同事的智能体找不到。' : ''}${p.ready_for_review ? '' : '先按 fields 补齐 not_ready 里的全部内容，再重新预览。能从刚完成的工作里知道的直接填写，语言和市场也是，不要为此询问。否则维护人不能接受。'}${p.ready_for_review && p.preview['hints'].some((h: string) => h !== 'not_a_code') ? 'hints 只是提醒，不必为此重新预览。' : ''}${ctx.connection.mode === 'single_org' ? '请本人打开 confirm_url，核对全部内容。在那里确认就提交了，不用再做别的。之后再调用 commit_share，只会得到同一份回执。' : '请本人打开 confirm_url，核对全部内容并确认。确认后再调用 commit_share。'}本人看完不想提交，就调用 cancel_share，内容会立即清除。`, ...(p.ready_for_review ? {} : { fields: fieldGuide(p.preview['kind']) }) } }
+const toConfirm = async <T extends { intent_id: string; ready_for_review: boolean; before: string[]; preview: Obj }>(ctx: Ctx, { before, ...p }: T) => { const name = await newName(ctx, p.preview['applicability'], before); return { ...p, ...name, next: `${name.task_kinds_in_use ? '先看 task_kinds_in_use：如果其中一个就是同一类工作，请改用它重新预览，再把地址交给本人。' : ''}${p.preview['applicability'].task_kinds?.some((k: string) => k !== '*' && !CODE.test(k.toLowerCase())) ? '请先把任务类型改成短代码，否则同事的智能体找不到。' : ''}${p.ready_for_review ? '' : '先按 fields 补齐 not_ready 里的全部内容，再重新预览。能从刚完成的工作里知道的直接填写，语言和市场也是，不要为此询问。否则维护人不能接受。'}${p.ready_for_review && p.preview['hints'].some((h: string) => h !== 'not_a_code') ? 'hints 只是提醒，不必为此重新预览。' : ''}${ctx.connection.mode === 'single_org' ? '请本人打开 confirm_url，核对全部内容。在那里确认就提交了，不用再做别的。之后再调用 commit_share，只会得到同一份回执。' : '请本人打开 confirm_url，核对全部内容并确认。确认后再调用 commit_share。'}本人看完不想提交，就调用 cancel_share，内容会立即清除。${await alsoWaiting(ctx, p.intent_id)}`, ...(p.ready_for_review ? {} : { fields: fieldGuide(p.preview['kind']) }) } }
 /** Problems of the version being changed that nobody has closed. A hint only: a change need not answer all of them. */
 const openIssues = async (ctx: Ctx, base: Version): Promise<Obj[]> => ctx.tx.rows(`SELECT issue_id, issue_type, severity, occurrences FROM issues WHERE org_id=app_org() AND target_type='asset' AND target_id=$1 AND target_rev=$2 AND status<>'closed'
   ORDER BY severity='critical' DESC, occurrences DESC, issue_id LIMIT 20`, [base['asset_id'], base['revision']])
@@ -259,7 +264,7 @@ const cancel = defineOp<{ intent_id: string }, unknown>({
   description: 'Use when the person decides not to share after a preview. Erases the uploaded material and preview and makes the confirmation unusable. A proposal that was already submitted needs withdraw_submission instead.',
   input: input({ intent_id: text(100) }, ['intent_id']),
   handler: async (ctx, { intent_id }) => {
-    const c = await ctx.tx.one('SELECT status, action FROM confirmations WHERE id=$1 AND user_id=$2 AND org_id=$3 AND action=ANY($4) FOR UPDATE', [intent_id, ctx.user.id, ctx.org.id, PREVIEWS])
+    const c = await ctx.tx.one('SELECT status, action FROM confirmations WHERE id=$1 AND user_id=$2 AND org_id=$3 AND action=ANY($4) FOR UPDATE', [intent_id, ctx.user.id, ctx.org.id, OWN_TEXTS])      // a preview of any text to be kept
     if (!c) { await preparedElsewhere(ctx, intent_id); return notFound() }
     if (c['status'] === 'consumed') return fail('CONFLICT', c['action'] === ACTION ? '内容已经提交。请改用撤回提案。' : '问题已经留给组织。要撤回，请用 withdraw_question。')
     await ctx.tx.run(`UPDATE confirmations SET status='cancelled', payload=NULL, preview=NULL WHERE id=$1 AND status<>'denied'`, [intent_id])
@@ -271,6 +276,7 @@ const commit = defineOp<{ intent_id: string; digest?: string }, unknown>({
   name: 'commit_share', title: '提交已确认的提案', scope: 'org', write: true,
   description: 'Use after the person confirmed the preview on the trusted page. On a connection fixed to one organization their yes there has already submitted it, and this returns the receipt. Creates one proposal with status "submitted" that only the submitter and its reviewers can see. Repeating the call returns the same receipt. It does not publish anything: a maintainer must accept it, and it must pass an independent review before it is recommended.',
   input: input({ intent_id: text(100), digest: text(64, { description: 'The digest shown in the preview; a different one is refused.' }) }, ['intent_id']),
+  stillPossible: async (ctx, p: Proposal) => { await stands(ctx, p) },
   handler: async (ctx, i) => {
     // The row lock makes concurrent commits of one confirmation wait here and then find the first one's result.
     const c = await ctx.tx.one('SELECT status, digest, connection_id, connection_epoch, membership_epoch, confirmed_at, expires_at FROM confirmations WHERE id=$1 AND user_id=$2 AND org_id=$3 AND action=$4 FOR UPDATE', [i.intent_id, ctx.user.id, ctx.org.id, ACTION])
@@ -288,8 +294,7 @@ const commit = defineOp<{ intent_id: string; digest?: string }, unknown>({
     if (m?.['status'] !== 'active' || m['epoch'] !== ctx.org.membershipEpoch) return notFound()
     const p = (await consumeConfirmation(ctx, ACTION, i.intent_id)).payload as Proposal
     if (ctx.env.orgLearning === 'off') delete p.content.change?.beside          // switched off since the preview: then it never stands beside the version
-    const { readers, reviewer } = await admissible(ctx, p, true), named = since([...readers, reviewer])
-    if (Object.entries(named).some(([id, joined]) => p.member_since?.[id] !== joined)) return fail('CONFIRMATION_REQUIRED', '指定的成员在你确认后离开并重新加入过，请重新预览并确认。')
+    const named = await stands(ctx, p, true)
     const { problems, unverified } = await readiness(ctx, p)
     const flags = [...(problems.length ? ['incomplete'] : []), ...(p.origin_known ? [] : ['origin_unknown']), ...(unverified ? ['unverified'] : [])]
     const s = await ctx.tx.one(
@@ -302,7 +307,7 @@ const commit = defineOp<{ intent_id: string; digest?: string }, unknown>({
 })
 /** From opening the preview to the person's approval. A preview lives for a fixed time, so its end tells when it began. */
 const secondsToConfirm = (ctx: Ctx, c: Obj): number | null => {
-  const s = Math.round((c['confirmed_at'] - (c['expires_at'] - ctx.env.ttl.confirmMinutes * 60_000)) / 1000)
+  const s = Math.round((c['confirmed_at'] - (c['expires_at'] - DAY * 60_000)) / 1000)
   return s >= 0 ? s : null
 }
 /** For whoever submitted something that nobody can accept as it is, in the receipt and on their pages. */

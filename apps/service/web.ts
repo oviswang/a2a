@@ -1,27 +1,23 @@
-/** Trusted pages. The only code outside core/ that may import core/trusted.ts. */
+/** Trusted pages. Together with pages/confirm.ts the only code outside core/ that may import core/trusted.ts. */
 import { readFileSync } from 'node:fs'
 import express, { type Request, type RequestHandler, type Response } from 'express'
 import type { Provider } from 'oidc-provider'
 import type { Row } from '#core/db.ts'
 import type { Env } from '#core/types.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
-import { execute, pageKey } from '#core/execute.ts'
-import { goesOn, refuseWhenStopped, STOPPED, writesStopped } from '#core/stop.ts'
 import { COPIES_REMAIN, JOIN_PAGE, plainName, safeEqual, sameName, tail } from '#core/util.ts'
-import { decideBinding, decideConfirmation, endConfirmation, viewBinding, viewConfirmation, type Decision } from '#core/trusted.ts'
-import { getOp } from '#domain/registry.ts'
-import { NOBODY, UNFINISHED } from '#domain/assets/share.ts'
+import { decideBinding, viewBinding, type Decision } from '#core/trusted.ts'
 import { changeConnection, changeOrgLookup, stopEverywhere, viewChoices, viewConnections, type Choice } from '#domain/connect.ts'
 import { FOUNDER, LABEL, lookingUp, looksItself } from '#ops/identity.ts'
 import { issueTicket, redeemDownload } from '#domain/downloads.ts'
 import { revealConnectorSecret } from '#domain/receipts.ts'
-import { tell } from './answers.ts'
 import { agentName, isHelper, knownAgent, through, UNNAMED } from './agents.ts'
 import { isLoopback, type ServiceConfig } from './config.ts'
-import { askYourself, CSS, day, describe, firstMethod, forPage, html, inParts, page, when, type Html } from './html.ts'
+import { CSS, day, describe, html, page, when, type Html } from './html.ts'
 import { inLang, langOf, languages, otherLanguage } from './language.ts'
 import { createLogin, DEV_PEOPLE, safeNext, type WebSession } from './login.ts'
 import { actPages, type PageKit } from './pages/act.ts'
+import { answered, confirmPages, outcome } from './pages/confirm.ts'
 import { joinPages } from './pages/join.ts'
 import { keepingPages } from './pages/keeping.ts'
 import { peoplePages } from './pages/people.ts'
@@ -29,31 +25,13 @@ import { questionPages } from './pages/questions.ts'
 import { grantConnection, mayUseSessions, SESSION_SCOPE } from './oauth.ts'
 import { HttpError, toAppError } from './respond.ts'
 import { COMPANION_NAME } from './tools.ts'
-import { problem, say, TITLES, type Lang } from './words.ts'
+import { problem, say, type Lang } from './words.ts'
 
 export const CLIENT_NAMES: Record<string, string> = { claude_code: 'Claude Code', codex: 'Codex', muse: 'Muse', cursor: 'Cursor', chatgpt: 'ChatGPT', other: '其他智能体' }
 /** The name it registered under, on every page. Its kind only where it gave none: two products are called Muse, and Claude is one of the others. */
 const itself = (kind: string, lang: Lang, called: string | null): string => (called && called !== UNNAMED ? called : lang === 'en' && kind === 'other' ? 'Another agent' : CLIENT_NAMES[kind] ?? kind)
 /** For a helper program that did not say which agent it serves: somebody who set up their agent does not know this name. */
 const helperNote = (res: Response): Html => html`<p class="note">${inLang(res)('这是一个小的辅助程序，有些智能体通过它连接。它没有说明是哪个智能体。', 'This is a small helper program that some agents connect through. It did not say which agent.')}</p>`
-const STATUS_TEXT: Record<string, Record<Lang, string>> = {
-  confirmed: { zh: '已确认。请回到你的智能体继续。', en: 'Confirmed. Go back to your agent to continue.' }, approved: { zh: '已同意。请回到你的智能体继续。', en: 'Agreed. Go back to your agent to continue.' },
-  consumed: { zh: '这次确认已经使用过。', en: 'This confirmation was already used.' }, redeemed: { zh: '这次绑定已经使用过。', en: 'This session binding was already used.' },
-  denied: { zh: '已拒绝，没有执行任何操作。', en: 'Refused. Nothing was done.' }, cancelled: { zh: '这次操作已过期或已取消，没有执行任何操作，内容已清除。需要的话，请让你的智能体重新准备。', en: 'This action has expired or was cancelled. Nothing was done and its content was erased. If you still want it, ask your agent to prepare it again.' },
-}
-/** Where a person confirms new text of their own, which had to be sent here to be shown. */
-const OWN_TEXT = ['commit_share', 'leave_question']
-/** What a page says that has carried something out itself, for every operation that a connection fixed to one organization can ask to have confirmed. */
-const DONE: Record<string, Record<Lang, string>> = {
-  commit_share: { zh: '已提交给组织审核。检查并批准以后，其他成员才能使用。', en: 'Submitted to the organization for review. Other members can use it once it has been checked and approved.' }, leave_question: { zh: '问题已留给组织。', en: 'The organization has your question.' },
-  leave_org: { zh: '你已退出这个组织。', en: 'You have left this organization.' }, accept_invite: { zh: '你已加入这个组织。', en: 'You have joined this organization.' }, create_org: { zh: '组织已创建。', en: 'The organization has been created.' },
-}
-const TOO_LATE = { zh: '你同意过，但没有在有效期内使用，现在已过期，没有执行任何操作。请回到你的智能体重新发起。', en: 'You agreed, but it was not used in time. It has now expired and nothing was done. Go back to your agent and start again.' }
-const NOT_DONE = { zh: '没有执行：这个请求已过期或已被拒绝。请回到你的智能体重新发起。', en: 'Not done: this request has expired or was refused. Go back to your agent and start again.' }
-/** What an answer that was already given means now. An approval nobody used in time can no longer run. */
-const answered = (status: string, expiresAt: Date, now: Date, lang: Lang): string => (['confirmed', 'approved'].includes(status) && expiresAt <= now ? TOO_LATE : STATUS_TEXT[status]!)[lang]
-/** Someone who agreed too late must not read that they refused. */
-const outcome = (status: string, wanted: Decision, lang: Lang): string => (wanted === 'approve' && ['denied', 'cancelled'].includes(status) ? NOT_DONE : STATUS_TEXT[status]!)[lang]
 
 const LOOK_UP = { zh: '工作时自动查找这个组织的方法', en: 'Look up this organization\'s methods automatically while working' }
 /** What someone agrees to with automatic lookup, wherever they can switch it on: the gist in view, every field one tap away. */
@@ -231,58 +209,6 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
     return provider.interactionFinished(req, res, { login: { accountId: me.userId, remember: false }, consent: { grantId } }, { mergeWithLastSubmission: false })
   }))
 
-  // Narrowing a license or pausing something runs without being asked about, so what waits here for an approval would open something.
-  const ONLY_TO_OPEN = new Set(['manage_license', 'set_org_controls'])
-  /** Whether the operator's stop holds back what this confirmation is for. An operation we do not know waits as well. */
-  const heldBack = (action: string): boolean => { const op = getOp(action); return !op || !goesOn(op) || ONLY_TO_OPEN.has(action) }
-  type Confirming = Awaited<ReturnType<typeof viewConfirmation>>
-  /** Carried out here. `first`: just now, with the operation's own answer, which speaks of the person to an agent. */
-  const doneHere = (res: Response, me: WebSession, c: Confirming, first?: Row): void => {
-    const t = inLang(res), lang = langOf(res), joined = ['create_org', 'accept_invite'].includes(c.action), connect = !!first && joined && !first['in_use'], wait = c.action === 'commit_share' ? (first?.['next'] ?? first?.['notice']) as string | undefined : undefined, unfinished = wait === UNFINISHED || wait === NOBODY
-    send(res, t('已完成', 'Done'), html`<p class="note" role="status"><strong>${(DONE[c.action] ?? { zh: '已经执行。', en: 'It has been carried out.' })[lang]}</strong></p>${first && joined && html`<p>${!connect ? askYourself(lang) : t('要在这个智能体里使用它，请重新连接 A2A.FUN，并在授权页面上选择它。', 'To use it in this agent, connect A2A.FUN again and choose it on the page that opens.')}</p>`}${wait && html`<p>${t(wait, (tell(wait) ?? wait).replace('The person can', 'You can'))}</p>`}${first && joined && firstMethod(lang)}
-      <p>${connect || unfinished ? '' : t('不用再做别的。', 'Nothing more to do here. ')}${t('可以回到对话，也可以关闭这个页面。', 'You can go back to the conversation or close this page.')}</p>${ways(res)}${whoami(res, me)}`)
-  }
-  /** Whether the same yes may still work a little later. */
-  const passing = (why: AppError): boolean => why.retryable || why.code === 'INTERNAL'
-  /** Agreed to but not done. Where trying again may help, the yes stays valid until it expires, here and for the agent, or until it is taken back here. */
-  const notDone = (res: Response, me: WebSession, c: Confirming, why?: AppError): void => {
-    const t = inLang(res), again = !why || passing(why)
-    send(res, t('没有执行', 'Not done'), html`<p class="warn" role="alert">${why ? html`${t('没有执行：', 'Nothing was done: ')}${t(why.message, problem(why.code, why.message))}` : t('你已确认，但还没有执行。', 'You confirmed it, but it has not been carried out.')}</p>
-      ${again ? html`<form method="post">${csrf(me)}${decide(res, why ? t('再试一次', 'Try again') : t('现在执行', 'Do it now'))}</form>` : html`<p>${t('需要的话，请让你的智能体重新准备。', 'If you still want it, ask your agent to prepare it again.')}</p>`}${whoami(res, me)}`, { status: why?.status ?? 200 })
-  }
-  r.get('/confirm/:id', signedIn(async (req, res, me) => {
-    const c = await viewConfirmation(env, me.userId, String(req.params['id']))
-    if (c.atOnce && c.status === 'consumed') return doneHere(res, me, c)
-    if (c.atOnce && c.status === 'confirmed' && c.expiresAt > env.now()) return notDone(res, me, c)
-    const open = c.status === 'pending' && c.expiresAt > env.now() && !c.stale && !c.paused, lang = langOf(res), t = inLang(res), title = t('确认操作', 'Confirm an action')
-    if (!open) return send(res, title, html`<p>${c.status !== 'pending' ? answered(c.status, c.expiresAt, env.now(), lang) : c.paused && c.leaving ? html`${t('组织正在核对成员和授权，暂时只有所有者可以进入，所以这里不显示内容。你仍然可以退出。', 'The organization is checking its members and authorizations. For now only owners can enter, so the content is not shown here. You can still leave.')} <a href="/do/leave/${c.leaving}">${t('退出组织…', 'Leave…')}</a>` : c.paused ? t('组织正在核对成员和授权，暂时只有所有者可以进入，所以这里不显示内容，也不能确认。重新开放后，请回到智能体重新发起。', 'The organization is checking its members and authorizations. For now only owners can enter, so the content is not shown here and cannot be confirmed. Once it is open again, go back to your agent and start again.')
-      : c.stale ? t('组织内的权限已变化，请回到智能体重新预览。', 'Permissions in the organization have changed. Go back to your agent and preview again.') : t('确认已过期，请回到智能体重新预览。', 'This confirmation has expired. Go back to your agent and preview again.')}</p>${whoami(res, me)}`)
-    if (heldBack(c.action) && await env.db.tx({}, writesStopped)) return send(res, title, html`<p class="warn" role="alert">${t(STOPPED, problem('UNAVAILABLE', STOPPED))}</p>${whoami(res, me)}`, { status: 503 })
-    const operation = c.action === 'commit_share' ? '提交提案' : getOp(c.action)?.title ?? c.action
-    const { main, technical, open: unfolded } = inParts(c.action, forPage(c.action, c.preview, lang))
-    send(res, title, html`
-      <div class="facts"><dl><dt>${t('操作', 'Action')}</dt><dd><strong>${t(operation, TITLES[operation] ?? operation)}</strong></dd>${!(c.org === null && c.preview && '组织' in c.preview) && html`<dt>${t('组织', 'Organization')}</dt><dd>${c.org ?? t('不属于任何组织', 'Does not belong to any organization')}</dd>`}<dt>${t('智能体自称', 'The agent calls itself')}</dt><dd>${through(c.agent, null, lang) ?? itself(c.client, lang, c.called)}</dd>
-        <dt>${t('有效期至', 'Valid until')}</dt><dd>${when(c.expiresAt, lang)}</dd></dl></div>
-      <h2>${t('将要执行的内容', 'What will be done')}</h2><div class="preview">${describe(main, '', lang)}</div><details${unfolded && html` open`}><summary>${t('技术信息', 'Technical details')}</summary><div class="preview">${technical && describe({ details: technical }, '', lang)}<dl><dt>${t('核对码', 'Check code')}</dt><dd><code>${c.digest}</code></dd></dl></div></details>
-      ${OWN_TEXT.includes(c.action) && html`<p>${t('这份内容已经到达 A2A.FUN，组织里只有你能看到。不确认，过了有效期就清除。', 'This content has already reached A2A.FUN. In the organization only you can see it. If you do not confirm, it is erased when the time above runs out.')}</p>`}
-      <p>${t('请核对全部内容。确认只对这份内容有效一次。', 'Check all of it. Your confirmation is valid once, and only for this content.')}</p>
-      <form method="post">${csrf(me)}<input type="hidden" name="digest" value="${c.digest}">${decide(res, t('确认执行', 'Confirm and run'))}</form>${whoami(res, me)}`)
-  }))
-  r.post('/confirm/:id', ...posted(async (req, res, me) => {
-    const wanted = decision(req), id = String(req.params['id'])
-    const c = await viewConfirmation(env, me.userId, id), { action } = c
-    if (wanted === 'approve' && heldBack(action)) await env.db.tx({}, refuseWhenStopped)
-    const { status } = await decideConfirmation(env, me.userId, id, wanted, field(req, 'digest'))
-    if (c.atOnce && status === 'consumed') return doneHere(res, me, c)
-    if (c.atOnce && status === 'confirmed') {
-      // Under what holds at this moment. The same key for every press: a second one waits for the first and gets its answer.
-      const share = action === 'commit_share', out = await execute(env, { userId: me.userId, connectionId: c.connection }, getOp(action)!, share ? { intent_id: id } : {}, { idempotencyKey: pageKey(id), ...(share ? {} : { intentId: id }) }).catch(toAppError)
-      if (!(out instanceof AppError)) return doneHere(res, me, c, out.data)
-      return !passing(out) && await endConfirmation(env, me.userId, id) === 'consumed' ? doneHere(res, me, c) : notDone(res, me, c, out)
-    }
-    send(res, inLang(res)('确认操作', 'Confirm an action'), html`<p>${outcome(status, wanted, langOf(res))}</p>${status === 'confirmed' && ['create_org', 'accept_invite'].includes(action) && firstMethod(langOf(res))}${ways(res)}${whoami(res, me)}`)
-  }))
-
   r.get('/bind/:id', signedIn(async (req, res, me) => {
     const b = await viewBinding(env, me.userId, String(req.params['id']))
     const open = b.status === 'pending' && b.expiresAt > env.now(), lang = langOf(res), t = inLang(res)
@@ -370,8 +296,8 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
       <p>${t('对每次发送的原始内容签名，不要压缩请求体。关闭此页面后不能再次查看。如已丢失，请更换密钥。', 'Sign the exact content of each message, and do not compress the request body. After you close this page you cannot see the key again. If it is lost, replace it with a new key.')}</p>`)
   }))
 
-  const kit: PageKit = { send, field, signedIn, posted, csrf, whoami, ways, client: (res, c) => agentName(c.agent) ?? itself(c.kind, langOf(res), c.called) }
-  r.use(actPages(env, kit)).use(joinPages(env, kit)).use(peoplePages(env, kit)).use(questionPages(env, kit)).use(keepingPages(env, kit))
+  const kit: PageKit = { send, field, signedIn, posted, csrf, whoami, ways, client: (res, c, inFull) => (inFull ? through(c.agent, null, langOf(res)) : agentName(c.agent)) ?? itself(c.kind, langOf(res), c.called), decision, decide }
+  r.use(confirmPages(env, kit)).use(actPages(env, kit)).use(joinPages(env, kit)).use(peoplePages(env, kit)).use(questionPages(env, kit)).use(keepingPages(env, kit))
 
   const onError: express.ErrorRequestHandler = (e, _req, res, _next) => {
     const err = toAppError(e)

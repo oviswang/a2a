@@ -27,17 +27,27 @@ const head = (s: Row, known: Set<string>) => ({
   status: s['status'], version: s['version'], flags: s['flags'], submitted_at: s['submitted_at'], result_ref: s['result_revision'] && known.has(formatRef(s['asset_id'], s['result_revision'])) ? formatRef(s['asset_id'], s['result_revision']) : null,
 })
 
+/** What this connection prepared here lately and how each stands, so that nobody has to guess what a person did on the page. Never a text: a title only while it waits. */
+async function previews(ctx: Ctx) {
+  const rows = await ctx.tx.rows(`SELECT c.id, c.action, c.status, c.expires_at, c.preview->>'title' AS title, c.status='pending' AND c.rights_epoch IS DISTINCT FROM $4 AS stale, s.submission_id FROM confirmations c LEFT JOIN submissions s ON s.org_id=c.org_id AND s.confirmation_id=c.id
+    WHERE c.user_id=$1 AND c.connection_id=$2 AND c.org_id=app_org() AND c.expires_at>$3 ORDER BY c.status='pending' DESC, c.created_at DESC, c.id LIMIT 40`, [ctx.user.id, ctx.connection.id, new Date(ctx.now.getTime() - 24 * 3_600_000), ctx.org.rightsEpoch])
+  return rows.map((c) => {
+    const late = c['expires_at'] <= ctx.now, state = c['status'] === 'consumed' ? (c['submission_id'] ? 'submitted' : 'done') : c['status'] === 'denied' ? 'refused' : late ? 'expired' : c['status'] === 'cancelled' || c['stale'] ? 'cancelled' : c['status'] === 'confirmed' ? 'agreed' : 'waiting'
+    return { intent_id: c['id'], action: c['action'], state, title: ['waiting', 'agreed'].includes(state) ? c['title'] : null, expires_at: c['expires_at'], ...(state === 'waiting' ? { confirm_url: `${ctx.env.appOrigin}/confirm/${c['id']}` } : {}), ...(c['submission_id'] ? { submission_id: c['submission_id'] } : {}) }
+  })
+}
+
 const STATUS = ['submitted', 'accepted', 'returned', 'rejected', 'withdrawn']
 const list = defineOp<{ status?: string; waiting_for_me?: boolean; cursor?: string; limit?: number }, unknown>({
   name: 'list_submissions', title: '查看提案', scope: 'org', write: false,
-  description: 'Use to see proposals the person submitted or may review. Returns headings and status only; get_submission has the content. With waiting_for_me only those that wait for this person to decide: they are the named reviewer, maintain the asset, or may take a new one that names no reviewer. A proposal is not an organization version and must not be used or recommended.',
+  description: 'Use to see proposals the person submitted or may review. Returns headings and status only; get_submission has the content. previews: how each thing this connection prepared stands. Look there, and do not guess, when the person says they confirmed. With waiting_for_me only those that wait for this person to decide: they are the named reviewer, maintain the asset, or may take a new one that names no reviewer. A proposal is not an organization version and must not be used or recommended.',
   input: input({ status: { enum: STATUS }, waiting_for_me: { type: 'boolean' }, cursor: text(2000), limit: { type: 'integer', minimum: 1, maximum: 50 } }),
   handler: async (ctx, { cursor, limit = 20, ...query }) => {
     const at = readCursor(ctx, ['submissions', query], cursor, 2)
     const rows = await ctx.tx.rows(`SELECT s.*, m.alias AS submitter, ${BLIND}, s.submitted_at::text AS at_text FROM submissions s JOIN memberships m ON m.org_id=s.org_id AND m.user_id=s.submitter_id
       WHERE ${query.waiting_for_me ? WAITING : VISIBLE} AND ($5::text IS NULL OR s.status=$5) AND ($6::timestamptz IS NULL OR (s.submitted_at,s.submission_id)<($6,$7)) ORDER BY s.submitted_at DESC, s.submission_id DESC LIMIT $8`, [...who(ctx), query.status ?? null, ...(at ?? [null, null]), limit + 1])
     const page = rows.slice(0, limit), last = page.at(-1), known = await mayName(ctx, page.flatMap(around))
-    return { items: page.map((s) => head(s, known)), ...(rows.length > limit && last ? { next_cursor: writeCursor(ctx, ['submissions', query], [last['at_text'], last['submission_id']]) } : {}) }
+    return { items: page.map((s) => head(s, known)), ...(cursor || query.waiting_for_me ? {} : { previews: await previews(ctx) }), ...(rows.length > limit && last ? { next_cursor: writeCursor(ctx, ['submissions', query], [last['at_text'], last['submission_id']]) } : {}) }
   },
 })
 

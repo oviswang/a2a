@@ -18,6 +18,7 @@ import { describe, firstMethod, html, when, WORDS, type Html } from '../html.ts'
 import { inLang, langOf } from '../language.ts'
 import type { WebSession } from '../login.ts'
 import { problem, say } from '../words.ts'
+import { waitsCard } from './confirm.ts'
 
 type Obj = Record<string, any>
 type Handler = (req: Request, res: Response, me: WebSession) => Promise<void>
@@ -33,7 +34,10 @@ export interface PageKit {
   /** Where a person can go from a page that has nothing more to ask. */
   ways: (res: Response) => Html
   /** A client by the name it gave itself, else by its kind. */
-  client: (res: Response, c: { kind: string; called: string | null; agent: string | null }) => string
+  client: (res: Response, c: { kind: string; called: string | null; agent: string | null }, /** Also says so when it came through a helper program. */ inFull?: boolean) => string
+  /** The answer of a form that `decide` ended: yes or no. */
+  decision: (req: Request) => 'approve' | 'deny'
+  decide: (res: Response, yes: string) => Html
 }
 /** Four thousand Chinese characters, as a browser sends them, and room for the rest of the form. */
 const LONG_FORM = '64kb'
@@ -123,12 +127,12 @@ export function actPages(env: Env, kit: PageKit): express.Router {
   // ── What waits ────────────────────────────────────────────────────────────────────────────
   const FIRST_FEW = 50
   r.get(['/do', '/do/all/:org'], signedIn(async (req, res, me) => {
-    const whole = req.params['org'] as string | undefined, { stopped, orgs, invitations: asked } = await viewWaiting(env, me.userId, whole), invitations = whole ? [] : asked, t = inLang(res), several = orgs.length > 1
+    const whole = req.params['org'] as string | undefined, { stopped, orgs, invitations: asked } = await viewWaiting(env, me.userId, whole), invitations = whole ? [] : asked, waiting = whole ? null : await waitsCard(env, res, me), t = inLang(res), several = orgs.length > 1
     const dot = t(' · ', ' · '), at = (id: string) => (several ? `/${id}` : ''), waits = orgs.some((o) => o.proposals.length || o.checks.length || o.approvals.length || o.later || o.questions.length || o.follow.length || o.reports.length || o.unkept || o.asked.some((q) => q.status === 'needs_more'))
     /** The first of a long list, and how many there are. */
     const some = <T>(o: Place, list: T[], show: (x: T) => Html): Html => html`${(whole ? list : list.slice(0, FIRST_FEW)).map(show)}${!whole && list.length > FIRST_FEW && html`<p>${t(`共 ${list.length} 项，这里先列出 ${FIRST_FEW} 项。`, `${list.length} in all. These are the first ${FIRST_FEW}.`)} <a href="/do/all/${o.id}">${t('看全部', 'See all')}</a></p>`}`
-    send(res, t('等你处理的事', 'Waiting for you'), html`${stopped && pausedNotice(res)}${invitations.map((i) => html`<section><h2>${t('你收到一份邀请', 'You have an invitation')}</h2>${facts([[t('组织', 'Organization'), i.org_name], [t('邀请人', 'Invited by'), i.invited_by], [t('邀请人邮箱', 'Address of the inviter'), i.invited_by_email ?? t('没有记录', 'Not recorded')], [t('你的权限', 'Your permissions'), rights(res, i.permissions)], [t('邀请到期', 'Expires'), when(i.expires_at, langOf(res))]])}<p><a class="button" href="/do/join/${i.invitation_id}">${t('查看并加入', 'See it and join')}</a></p></section>`)}
-      ${!waits && !invitations.length && html`<p>${t('现在没有等你处理的事。', 'Nothing is waiting for you.')}</p>`}${!orgs.length && !invitations.length && html`<p>${t('你还没有加入任何组织。', 'You do not belong to any organization yet.')}</p>`}
+    send(res, t('等你处理的事', 'Waiting for you'), html`${waiting}${stopped && pausedNotice(res)}${invitations.map((i) => html`<section><h2>${t('你收到一份邀请', 'You have an invitation')}</h2>${facts([[t('组织', 'Organization'), i.org_name], [t('邀请人', 'Invited by'), i.invited_by], [t('邀请人邮箱', 'Address of the inviter'), i.invited_by_email ?? t('没有记录', 'Not recorded')], [t('你的权限', 'Your permissions'), rights(res, i.permissions)], [t('邀请到期', 'Expires'), when(i.expires_at, langOf(res))]])}<p><a class="button" href="/do/join/${i.invitation_id}">${t('查看并加入', 'See it and join')}</a></p></section>`)}
+      ${!waits && !waiting && !invitations.length && html`<p>${t('现在没有等你处理的事。', 'Nothing is waiting for you.')}</p>`}${!orgs.length && !invitations.length && html`<p>${t('你还没有加入任何组织。', 'You do not belong to any organization yet.')}</p>`}
       ${orgs.filter((o) => orgs.length === 1 || o.owner || o.closed || o.proposals.length || o.checks.length || o.approvals.length || o.later || o.own.length || [o.questions, o.pending, o.asked, o.follow, o.reports].some((x) => x.length)).map((o) => html`<section><h2>${o.place.name}</h2>
         ${o.closed && html`<p>${t('组织正在核对成员和授权，暂时只有所有者可以进入。', 'The organization is checking its members and authorizations. For now only owners can enter.')}</p>`}
         ${some(o.place, o.proposals, (p) => go(`/do/proposal/${p.id}`, p.title, `${p.change ? t('修改建议', 'Suggested change') : t('新提案', 'New proposal')}${dot}${kindName(res, p.kind)}${dot}${t('接受或退回', 'accept or send back')}`))}
