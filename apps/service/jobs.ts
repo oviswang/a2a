@@ -11,8 +11,8 @@ export async function sweepExpired(env: Env, maxUnused = 20_000): Promise<{ rows
     rows: Number((await tx.one('SELECT sweep_expired($1) AS n', [now]))!['n'])
       + await tx.run('DELETE FROM web_sessions WHERE expires_at<=$1', [now])
       + await tx.run('DELETE FROM oauth_store WHERE expires_at<=now()')
-      // Registrations not approved for a long time. One with a live grant is kept, whatever its age.
-      + await tx.run(`DELETE FROM oauth_store c WHERE model='Client' AND (payload->>'client_id_issued_at')::bigint < extract(epoch FROM now()) - 30*86400
+      // Registrations not approved for a long time: a client keeps the one it has and is stuck without it. One with a live grant is kept, whatever its age.
+      + await tx.run(`DELETE FROM oauth_store c WHERE model='Client' AND (payload->>'client_id_issued_at')::bigint < extract(epoch FROM now()) - 400*86400
           AND NOT EXISTS (SELECT 1 FROM oauth_store g WHERE g.model='Grant' AND g.payload->>'clientId'=c.id)
           AND NOT EXISTS (SELECT 1 FROM oauth_store u WHERE u.model='ClientUse' AND u.id=c.id)`)
       // Anybody may register, so there is also a bound on how many wait to be approved: the oldest go first.

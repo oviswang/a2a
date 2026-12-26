@@ -95,14 +95,14 @@ test('what needs the person: the same preview, no way around the page, and one a
   const [early] = await each('zhou', 'commit_share', { intent_id }, undefined, undefined, ONE); assert.equal(early!.error, 'CONFIRMATION_REQUIRED', JSON.stringify(early!.body)); assert.equal(await sent(), 0)
   const [stranger] = await each('lin', 'commit_share', { intent_id }); assert.equal(stranger!.error, 'NOT_FOUND', 'the preview of somebody else is not there')
   const beside = await through('zhou', 'helper', 'commit_share', { intent_id }, {}); assert.deepEqual([beside.error, beside.body['details'].confirm_url], ['PRECONDITION', confirm_url], 'another connection of the same person is led to its page'); assert.equal(await sent(), 0)
-  await s.approvePage('zhou', confirm_url)
+  await s.approvePage('zhou', confirm_url); assert.equal(await sent(), 1, 'these connections always use one organization, so the yes on the page submits it')
   const [done] = await each('zhou', 'commit_share', { intent_id }, undefined, undefined, ONE); assert.equal(done!.error, null, JSON.stringify(done!.body)); assert.equal(await sent(), 1)
   // Elsewhere the approval comes beside the input over HTTP, and as one more argument over MCP. It is the same one.
   const again = newSecret(), [found] = await each('zhou', 'create_org', { name: '演练组织' }, () => ({ key: again }), undefined, ONE), intent = found!.body['data'].intent_id as string, own = async () => (await w.sql(`SELECT 1 FROM orgs WHERE created_by='user_zhou'`)).length
   const [tooSoon] = await each('zhou', 'create_org', {}, () => ({ intent }), undefined, ONE); assert.equal(tooSoon!.error, 'CONFIRMATION_REQUIRED'); assert.equal(await own(), 0)
   await s.approvePage('zhou', found!.body['data'].confirm_url); const once = newSecret()
-  const [made] = await each('zhou', 'create_org', {}, () => ({ intent, key: once }), undefined, ONE); assert.equal(made!.error, null, JSON.stringify(made!.body)); assert.equal(await own(), 1)
-  const [used] = await each('zhou', 'create_org', {}, () => ({ intent }), undefined, ONE); assert.equal(used!.error, 'CONFLICT', 'an approval is good for one request, not for a new one'); assert.equal(await own(), 1)
+  const [made] = await each('zhou', 'create_org', {}, () => ({ intent, key: once }), undefined, ONE); assert.equal(made!.error, null, JSON.stringify(made!.body)); assert.equal(made!.body['data'].created, true); assert.equal(await own(), 1)
+  const [used] = await each('zhou', 'create_org', {}, () => ({ intent }), undefined, ONE); assert.deepEqual(used!.body['data'], made!.body['data'], 'an approval is good for one organization, not for another one: a new request gets the same answer'); assert.equal(await own(), 1)
 })
 
 test('a preview made through the helper program is the same one, needs the same page, and is handed in once', async () => {

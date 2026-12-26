@@ -102,7 +102,7 @@ const live = (table: string, key: string) => `SELECT 1 FROM ${table} WHERE ${key
 export async function stillMember({ tx, user, org }: Ctx): Promise<void> {
   if (!await tx.one(live('memberships', 'org_id=$1 AND user_id=$2'), [org.id, user.id, org.membershipEpoch])) fail('ORG_NOT_SELECTED', ENDED)
 }
-const ENDED = '你在该组织的访问已结束，请新开会话重新选择。'
+const ENDED = '你在该组织的访问已结束，请新开会话重新选择。如果这个连接固定使用一个组织，请在这个客户端断开 A2A.FUN 后重新连接。'
 export const OWNERS_ONLY = '组织正在核对成员和授权，暂时只有所有者可以进入。'
 
 /** A dead or foreign handle is simply no session here; org-scoped operations refuse it above. */
@@ -139,6 +139,10 @@ export async function openConfirmation(ctx: Ctx, action: string, payload: unknow
     [id, ctx.org?.id ?? null, ctx.user.id, ctx.connection.id, ctx.connection.epoch, ctx.org?.membershipEpoch ?? null, action, JSON.stringify(payload), JSON.stringify(preview), digest, expires, ctx.org?.contextId ?? null, ctx.org?.rightsEpoch ?? null])
   return { status: 'confirmation_required' as const, intent_id: id, digest, confirm_url: `${ctx.env.appOrigin}/confirm/${id}`, expires_at: expires.toISOString(), org: ctx.org?.name ?? null, preview }
 }
+/** Where the yes on the page does it, the agent is told so. A share has its own words for it. */
+const DOES_IT = '请本人打开 confirm_url，核对全部内容。在那里确认就会直接执行，不用再做别的。之后带 intent_id 再调用一次，只会得到同一份结果。'
+/** The key under which the trusted page itself carries out what was confirmed there, on a connection fixed to one organization. */
+export const pageKey = (intentId: string): string => `page:${intentId}`
 
 export const PREPARE_AGAIN = '授权已变化，请重新预览并确认。'
 /**
@@ -212,13 +216,19 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
       if (ask) {
         // One that is being used right now holds its row and may wait for a lock of ours: it was approved, so it goes on.
         if (op.onlyLatest) await tx.run(`UPDATE confirmations SET status='cancelled', payload=NULL, preview=NULL WHERE id IN (SELECT id FROM confirmations WHERE user_id=$1 AND org_id IS NOT DISTINCT FROM $2 AND action=$3 AND status IN ('pending','confirmed') FOR UPDATE SKIP LOCKED)`, [ctx.user.id, ctx.org?.id ?? null, op.name])
-        out = await openConfirmation(ctx, op.name, input, ask.preview, ask.ttlMinutes)
+        out = { ...await openConfirmation(ctx, op.name, input, ask.preview, ask.ttlMinutes), ...(ctx.connection.mode === 'single_org' ? { next: DOES_IT } : {}) }
       } else {
-        const args = intentId === undefined ? input : (await consumeConfirmation(ctx, op.name, intentId)).payload
-        refuseNewLearning(env, op, args)
-        ctx.confirmed = intentId !== undefined
-        out = await op.handler(ctx, args)
-        await ctx.audit(op.name, null)
+        // The trusted page did it already, or is at it: once its row is free, this call gets the same answer.
+        const used = intentId !== undefined && (await tx.one('SELECT status FROM confirmations WHERE id=$1 AND user_id=$2 FOR UPDATE', [intentId, ctx.user.id]))?.['status'] === 'consumed'
+        const done = used && await tx.one('SELECT response FROM idempotency WHERE org_id=$1 AND actor=$2 AND client=$3 AND operation=$4 AND key=$5 AND digest=$6', [...scopeKey.slice(0, 4), pageKey(intentId), digest])
+        if (done) out = done['response']
+        else {
+          const args = intentId === undefined ? input : (await consumeConfirmation(ctx, op.name, intentId)).payload
+          refuseNewLearning(env, op, args)
+          ctx.confirmed = intentId !== undefined
+          out = await op.handler(ctx, args)
+          await ctx.audit(op.name, null)
+        }
       }
       await tx.run('UPDATE idempotency SET response=$6 WHERE org_id=$1 AND actor=$2 AND client=$3 AND operation=$4 AND key=$5', [...scopeKey, JSON.stringify(forReplay(out))])
       await stillAllowed(ctx)

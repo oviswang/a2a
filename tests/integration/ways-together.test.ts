@@ -83,11 +83,19 @@ test('6 and 22: stop ends lookup in this connection and tells how many go on, wi
   for (const input of [{ everywhere: false, on: true }, { automatic_lookup: true }]) assert.equal((await over.mcp(a, 'stop_automatic_lookup', input)).error, 'INVALID')
 })
 
+test('W18: stopping everywhere from several connections at the same moment works for each of them', async () => {
+  await newcomer('sam', 'studio'); const mine = []; for (let i = 0; i < 4; i++) mine.push(await w.connect('sam', 'codex', { singleOrg: 'studio' }))
+  for (let round = 0; round < 20; round++) {
+    await w.sql(`UPDATE connections SET auto_lookup_at=now() WHERE user_id='user_sam'`)
+    for (const r of await Promise.all(mine.map((c) => c.call('stop_automatic_lookup', { everywhere: true })))) assert.deepEqual([r.automatic_lookup, r.others_on], [false, 0])
+  }
+})
+
 test('12: what a computer prepared is confirmed on a phone, stopping everywhere there reaches the computer, and a tick on one is none on the other', async () => {
   await newcomer('eve', 'studio'); const laptop = await connect('eve', 'studio', { name: 'Laptop Agent', lookup: true }), phone = new Browser(s.origin), other = await connect('eve', 'studio', { name: 'Phone Agent', browser: phone })
   assert.deepEqual([await looks(laptop), await looks(other)], ['yes', 'PRECONDITION'])
   const { intent_id, confirm_url } = (await over.mcp(laptop, 'prepare_share', share('skill', { title: '片头检查', export_allowed: false }))).body['data'], page = await phone.open(new URL(confirm_url).pathname)
-  assert.match((await phone.submit(page, { decision: 'approve' })).text, /已确认/); assert.equal((await over.mcp(laptop, 'commit_share', { intent_id })).error, null)
+  assert.match((await phone.submit(page, { decision: 'approve' })).text, /已提交给组织审核/); assert.equal((await over.mcp(laptop, 'commit_share', { intent_id })).error, null)
   await over.http(other, 'stop_automatic_lookup'); assert.equal(await looks(laptop), 'yes')
   const list = await phone.open('/connections'), csrf = /name="csrf" value="([^"]+)"/.exec(list.text)![1]!; await phone.open('/connections', { method: 'POST', body: new URLSearchParams({ csrf, change: 'off_everywhere' }) })
   assert.equal(await looks(laptop), 'PRECONDITION')
@@ -98,7 +106,7 @@ test('7: a share prepared in another connection leads to its page and names no o
   const { intent_id, confirm_url } = (await over.mcp(a, 'prepare_share', share('skill', { title: '交接清单', export_allowed: false }))).body['data'], sent = async () => (await w.sql(`SELECT org_id FROM submissions WHERE submitter_id='user_fay'`)).map((r) => r.org_id)
   const elsewhere = async (token: string, op = 'commit_share') => { for (const way of ['http', 'mcp', 'plain'] as const) { const g: Got = await over[way](token, op, { intent_id }); assert.deepEqual([g.error, g.body['details'].confirm_url], ['PRECONDITION', confirm_url], op); assert.match(g.body['message'], /another connection/); assert.doesNotMatch(JSON.stringify(g.body), /studio|工作室|交接清单/) } }
   await elsewhere(b); await elsewhere(same); await elsewhere(b, 'cancel_share')
-  await s.approvePage('fay', confirm_url); await elsewhere(b); assert.deepEqual(await sent(), [])
+  await s.approvePage('fay', confirm_url); await elsewhere(b); assert.deepEqual(await sent(), ['studio'])          // the yes on the page submitted it
   assert.equal((await over.mcp(a, 'commit_share', { intent_id })).error, null); await elsewhere(b); assert.deepEqual(await sent(), ['studio'])
   // To anybody else, and with a number that nobody gave out, it is not there.
   await newcomer('gus', 'studio'); const stranger = await connect('gus', 'studio'); for (const id of [intent_id, 'intent_made_up']) assert.deepEqual([(await over.mcp(stranger, 'commit_share', { intent_id: id })).error, (await over.mcp(stranger, 'cancel_share', { intent_id: id })).error], ['NOT_FOUND', 'NOT_FOUND'])
@@ -195,6 +203,25 @@ test('16: once a membership or a connection has ended, every door says so at the
   const over401 = await Promise.all([...doors, long.accessToken].map((t) => s.http(t, 'whoami'))); assert.deepEqual([...new Set(over401.map((r) => `${r.status} ${r.body['message']}`))].length, 1); assert.equal(over401[0]!.status, 401); assert.ok(over401.every((r) => /resource_metadata=/.test(r.headers.get('www-authenticate')!)))
 })
 
+test('W1: more rights or fewer, also of oneself: every fixed connection goes on under the new ones; somebody removed and invited back has to connect again', async () => {
+  await newcomer('rea', 'studio'); const doors = [await connect('rea', 'studio', { name: 'Codex', lookup: true }), await connect('rea', 'studio', { agent: 'kode', lookup: true }), await connect('rea', 'studio', { name: 'A2A Companion (Codex)', lookup: true })]
+  const every = async (op: string, input: Obj = {}) => Promise.all(doors.flatMap((t) => (['http', 'mcp', 'plain'] as const).map((way) => over[way](t, op, input)))), codes = (all: Got[]) => [...new Set(all.map((g) => g.error))]
+  const mei = await w.session('mei', 'claude_code', 'studio'), set = (user_id: string, ...permissions: string[]) => mei.confirmed('set_member_permissions', { user_id, permissions })
+  for (const rights of [['maintainer'], ['maintainer', 'owner'], []]) {
+    await set('user_rea', ...rights)
+    assert.deepEqual([codes(await every('suggest_assets', LOOKUP)), codes(await every('get_version', { ref: 'skill@1' }))], [[null], [null]], rights.join())
+    for (const g of await every('whoami')) assert.equal(g.body['data'].connection.fixed_org.org_id, 'studio')
+    assert.deepEqual(codes(await every('list_questions')), [rights.length ? null : 'FORBIDDEN'], 'the rights are the new ones')
+  }
+  const page = await connections('rea'); assert.doesNotMatch(page.text, /你已不在那个组织/); for (const t of doors) assert.match(entry(page, await idOf(t)), /工作室/)
+  // An owner who changes their own rights is no exception.
+  await set('user_rea', 'maintainer', 'owner'); const own = await w.session('rea', 'codex', 'studio'); await own.confirmed('set_member_permissions', { user_id: 'user_rea', permissions: ['maintainer'] }); assert.deepEqual(codes(await every('suggest_assets', LOOKUP)), [null])
+  // Removed and invited back: nothing from before works again, also after the next change, and the sentence and the page say what helps.
+  await mei.confirmed('remove_member', { user_id: 'user_rea' }); const { invitation_id } = await mei.confirmed('invite_member', { user_id: 'user_rea' }); await (await w.connect('rea')).confirmed('accept_invite', { invitation_id }); await set('user_rea', 'maintainer')
+  const shut = await every('suggest_assets', LOOKUP); assert.deepEqual(codes(shut), ['ORG_NOT_SELECTED']); for (const g of shut) assert.match(g.body['message'], /disconnect A2A\.FUN in this client and connect it again/)
+  for (const lang of ['zh', 'en']) { const old = entry(await connections('rea', lang), await idOf(doors[0]!)); assert.match(old, lang === 'zh' ? /你仍是那个组织的成员，但这个连接不能再用。请在客户端重新连接，再断开这个/ : /You belong to that organization, but this connection no longer works\. Connect again in the client, then disconnect this one/); assert.doesNotMatch(old, /自动查找<\/dt>|Automatic lookup<\/dt>|value="off"/) }
+})
+
 const register = async (body: Obj) => { const r = await fetch(`${s.origin}/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json() as Obj } }
 
 test('17: one client that an administrator set up, two people: each has their own name, organization and stop, and signing in again ends only the own one', async () => {
@@ -227,8 +254,9 @@ test('24: with a secret, without one and without a word about it, for the web an
     assert.equal(t.status, 200, `${uri} ${method}: ${JSON.stringify(t.body)}`); assert.equal((await over.mcp(t.body['access_token'], 'whoami')).error, null); ids.push(id)
   }
   const waiting = (await register({ redirect_uris: [REDIRECT] })).body['client_id'], there = async () => (await w.sql(`SELECT id FROM oauth_store WHERE model='Client' AND id=ANY($1)`, [[...ids, waiting]])).map((r) => r.id).sort()
-  await w.sql(`UPDATE oauth_store SET payload=jsonb_set(payload,'{client_id_issued_at}',to_jsonb((extract(epoch FROM now())-31*86400)::bigint)) WHERE model='Client' AND id=ANY($1)`, [[...ids, waiting]])
-  await sweepExpired(w.env); assert.deepEqual(await there(), ids.sort())
+  const age = (days: number) => w.sql(`UPDATE oauth_store SET payload=jsonb_set(payload,'{client_id_issued_at}',to_jsonb((extract(epoch FROM now())-$2*86400)::bigint)) WHERE model='Client' AND id=ANY($1)`, [[...ids, waiting], days])
+  // A client keeps its registration for good and is stuck once it is gone, so one that nobody approved stays for more than a year.
+  await age(390); await sweepExpired(w.env); assert.deepEqual(await there(), [...ids, waiting].sort()); await age(401); await sweepExpired(w.env); assert.deepEqual(await there(), ids.sort())
 })
 
 test('the public description is for programs, and speaks of nothing that only the Companion uses', async () => {

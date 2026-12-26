@@ -180,6 +180,8 @@ test('a client with a secret must present it everywhere and still needs PKCE; a 
   const exchange = { grant_type: 'authorization_code', code: await code(client_id), redirect_uri }
   await wrong({ ...exchange, code_verifier: verifier })
   for (const more of [{}, { code_verifier: newSecret() }] as Record<string, string>[]) assert.equal((await s.token({ ...exchange, ...more }, basic(client_id, client_secret))).body['error'], 'invalid_grant')
+  // Helper programs print this to somebody who copied an address from one window to another and was not told how long they had.
+  const late = await s.token({ ...exchange, code: newSecret(), code_verifier: verifier }, basic(client_id, client_secret)); assert.deepEqual([late.status, late.body['error']], [400, 'invalid_grant']); assert.match(late.body['error_description'] as string, /within 60 seconds.*Start the connection again/)
   const first = await s.token({ ...exchange, code_verifier: verifier }, basic(client_id, client_secret)); assert.equal(first.status, 200)
 
   const refresh = { grant_type: 'refresh_token', refresh_token: first.body['refresh_token'] }

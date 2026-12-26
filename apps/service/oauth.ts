@@ -22,6 +22,8 @@ export const SESSION_SCOPE = 'a2a:session'
  */
 export const mayUseSessions = (client: { redirectUris?: readonly string[] | undefined }): boolean => !!client.redirectUris?.length && client.redirectUris.every((u) => { const p = URL.parse(u); return p?.protocol === 'http:' && isLoopback(p.hostname) })
 /** How a client may prove itself at the token and revocation endpoints. Whatever it uses, PKCE is required as well. */
+/** How long a client has to fetch its tokens after the person agreed. Not longer: whoever sees the code in that time could use it. */
+const CODE_SECONDS = 60
 const CLIENT_AUTH = ['none', 'client_secret_basic', 'client_secret_post'] as const
 
 export function createProvider(env: Env, config: ServiceConfig): Provider {
@@ -48,7 +50,7 @@ export function createProvider(env: Env, config: ServiceConfig): Provider {
     routes: { authorization: '/oauth/authorize', token: '/oauth/token', jwks: '/oauth/jwks', registration: '/oauth/register', revocation: '/oauth/revoke' },
     pkce: { required: () => true },
     interactions: { policy, url: (_ctx, i) => `/consent/${i.uid}` },
-    ttl: { AccessToken: config.accessTokenSeconds, AuthorizationCode: 60, RefreshToken: 30 * DAY, Grant: GRANT_SECONDS, Interaction: 900, Session: 900, IdToken: 900 },
+    ttl: { AccessToken: config.accessTokenSeconds, AuthorizationCode: CODE_SECONDS, RefreshToken: 30 * DAY, Grant: GRANT_SECONDS, Interaction: 900, Session: 900, IdToken: 900 },
     // A connection lives and dies by its own grant, not by the browser that approved it.
     expiresWithSession: () => false,
     loadExistingGrant: async (ctx) => { const id = ctx.oidc.result?.consent?.grantId; return id ? ctx.oidc.provider.Grant.find(id) : undefined },
@@ -62,7 +64,7 @@ export function createProvider(env: Env, config: ServiceConfig): Provider {
     },
     renderError: (ctx, out) => {
       ctx.type = 'html'
-      ctx.body = failed(ctx.res, ctx, out.error)
+      ctx.body = failed(ctx.res, ctx, out.error, ctx.query['agent'])
     },
     features: {
       devInteractions: { enabled: false }, userinfo: { enabled: false }, rpInitiatedLogout: { enabled: false }, dPoP: { enabled: false },
@@ -80,6 +82,12 @@ export function createProvider(env: Env, config: ServiceConfig): Provider {
   })
   // Some clients ask for every scope listed here. The session scope is for the Companion alone, which knows it by name.
   provider.use(async (ctx, next) => { await next(); if (ctx.oidc?.route === 'discovery') Object.assign(ctx.body as object, { scopes_supported: ['openid', 'offline_access', SCOPE], response_modes_supported: RESPONSE_MODES, revocation_endpoint_auth_methods_supported: CLIENT_AUTH }) })
+  // Whatever was wrong with a code, the same words: helper programs print them to somebody who was not told how long they had.
+  provider.use(async (ctx, next) => {
+    await next()
+    const { route, params } = ctx.oidc ?? {}, body = ctx.body as Record<string, unknown> | undefined
+    if (route === 'token' && params?.['grant_type'] === 'authorization_code' && body?.['error'] === 'invalid_grant') body['error_description'] = `This sign-in cannot be finished. It works once, and only within ${CODE_SECONDS} seconds after you agreed in the browser. Start the connection again.`
+  })
   // The new tokens are already stored, so failing here must not cost the client its answer. The next renewal tries again.
   provider.use(async (ctx, next) => {
     await next()
@@ -103,9 +111,10 @@ export function createProvider(env: Env, config: ServiceConfig): Provider {
 
 // form_post needs a page that runs a script and posts elsewhere, which our own page policy forbids.
 const RESPONSE_MODES = ['query', 'fragment']
-function failed(res: object, req: Pick<Request, 'method' | 'path'>, code: string): string {
-  const t = inLang(res)
-  return page(t('无法完成授权', 'The authorization could not be completed'), html`<p>${t('请回到你的客户端重新发起连接。', 'Go back to your client and start the connection again.')}</p><p class="muted">${t('错误代码：', 'Error code: ')}<code>${code}</code></p>`, langOf(res), otherLanguage(req, langOf(res)))
+/** `agent`: what a helper program said of itself, see agents.ts. It keeps its registration in a folder of its own, where adding the entry again does not reach. */
+function failed(res: object, req: Pick<Request, 'method' | 'path'>, code: string, agent?: unknown): string {
+  const t = inLang(res), gone = code === 'invalid_client', helper = gone && typeof agent === 'string' && !!knownAgent([agent])
+  return page(t('无法完成授权', 'The authorization could not be completed'), html`<p>${gone ? t('这个入口太旧了。请在你的智能体里删掉 A2A.FUN，再重新添加。如果是管理员配置的，请管理员这样做。', 'This entry is too old. Remove A2A.FUN from your agent and add it again. If an administrator set it up, ask them to do that.') : t('请回到你的客户端重新发起连接。', 'Go back to your client and start the connection again.')}</p>${helper && html`<p>${t('还是不行，就删除你的主文件夹里的 .mcp-auth 文件夹，再重新开始。所有用这个辅助程序的服务都会因此退出登录。', 'Or delete the folder .mcp-auth in your home folder and start again. This signs out every service that uses this helper program.')}</p>`}<p class="muted">${t('错误代码：', 'Error code: ')}<code>${code}</code></p>`, langOf(res), otherLanguage(req, langOf(res)))
 }
 
 // The provider's own router ignores letter case and a trailing slash. Only these exact paths reach it, so nothing passes the checks below by a variant.
@@ -137,7 +146,7 @@ export function oauthRoutes(provider: Provider, config: ServiceConfig): RequestH
     (req, res, next) => { if (req.method === 'POST' && req.path === '/oauth/register') json(req, res, (e) => { if (e) return next(e); try { req.body = clientMetadata(req.body); next() } catch (x) { sendOAuthError(res, x) } }); else next() },
     (req, res, next) => {
       if (!OAUTH_PATH.test(req.path)) return next()
-      const refuse = (status: number, code: string) => { res.status(status).type('html').send(failed(res, req, code)) }
+      const refuse = (status: number, code: string) => { res.status(status).type('html').send(failed(res, req, code, req.query['agent'])) }
       if (/%00/.test(req.url)) return refuse(400, 'invalid_request')
       // Never let a remembered login of one person approve something for another.
       if (req.headers.cookie) req.headers.cookie = req.headers.cookie.split(/;\s*/).filter((c) => !/^_session(\.sig)?=/.test(c)).join('; ')
@@ -201,7 +210,7 @@ export function clientKind(name: string): ClientKind {
 }
 
 /** Records one approved authorization as one connection. Returns undefined when this request was already answered. */
-export async function grantConnection(env: Env, provider: Provider, config: ServiceConfig, a: { uid: string; userId: string; clientId: string; requested: Set<string>; choice: Choice; autoLookup: boolean; agent?: string | undefined }): Promise<string | undefined> {
+export async function grantConnection(env: Env, provider: Provider, config: ServiceConfig, a: { uid: string; userId: string; clientId: string; requested: Set<string>; choice: Choice; autoLookup: boolean; kept?: boolean; agent?: string | undefined }): Promise<string | undefined> {
   const { userId, clientId, choice } = a, client = await provider.Client.find(clientId), session = choice.kind === 'session'
   if (!client) return fail('NOT_FOUND', '客户端不存在，请重新发起连接。')
   if (session && !mayUseSessions(client)) return fail('INVALID', '请选择这个连接使用哪个组织。')

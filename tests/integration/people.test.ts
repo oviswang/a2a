@@ -46,16 +46,18 @@ test('four ways to stop stand side by side, and each leaves the other three alon
   await change('disconnect', A); const ended = await state(w, 'user_lin'); assert.deepEqual(ended, { ...off, connections: off.connections.filter((c) => c !== A) })
   const left = await press(web.lin, await web.lin.open('/do/leave/studio'), 'leave'); assert.match(main(left), /你已退出/)
   const gone = await state(w, 'user_lin'); assert.deepEqual([gone.in, gone.versions], [['guild'], start.versions])
-  // With nothing switched on, the table says so instead of pointing at a button that is not there.
-  await change('off', B); assert.match(main(await web.lin.open('/connections')), /现在没有开启/)
+  // With nothing in use that looks things up, the table says so instead of pointing at a button that is not there. What was fixed to that organization can only be disconnected.
+  const after = main(await web.lin.open('/connections')); assert.match(after, /现在没有开启/); assert.match(after, /你已不在那个组织/); assert.doesNotMatch(after.split('<div class="facts">').find((x) => x.includes(B))!, /<dt>自动查找<\/dt>|name="change" value="off"/)
 })
 
 test('leaving in the chat is always asked on the trusted page, and says what stays, what may be downloaded and what they look after', async () => {
-  const { w, mei, ana, bo } = await studio(), ref = await made(ana, mei, { title: '片头检查' }); await approve(mei, bo, ref)
+  const { w, as, mei, ana, bo } = await studio(), ref = await made(ana, mei, { title: '片头检查' }); await approve(mei, bo, ref)
   await mei.call('assign_maintainer', { type: 'asset', id: ref.split('@')[0]!, user_id: 'user_ana' })
   const plain = await (await w.session('zhou', 'claude_code', 'studio')).call('leave_org', { org_id: 'studio' }); assert.deepEqual([plain.status, plain.preview.由你维护, plain.preview.再次加入, '可先下载的版本数' in plain.preview], ['confirmation_required', 0, '需要新的邀请。', false])
   assert.equal((await w.sql(`SELECT status FROM memberships WHERE org_id='studio' AND user_id='user_zhou'`))[0].status, 'active')
   const asked = await ana.call('leave_org', { org_id: 'studio' }); assert.deepEqual([asked.preview.由你维护, asked.preview.维护的内容, asked.preview.可先下载的版本数], [1, ['片头检查'], 1])
+  // What of theirs stays, and what does not, on the page as in the chat.
+  for (const text of [plain.preview.影响, main(await (await as('zhou')).open('/do/leave/studio'))]) for (const x of [/继续显示你的名字/, /写过的反馈也会保留/, /复查旧工作时写的备注会清除/]) assert.match(text, x)
   // The last owner hears it at once, and gets no page to approve on.
   await rejects((await w.connect('mei')).call('leave_org', { org_id: 'studio' }), 'LAST_OWNER')
 })

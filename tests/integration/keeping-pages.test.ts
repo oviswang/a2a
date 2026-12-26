@@ -61,6 +61,13 @@ test('an owner asks for an export, sees it being made, downloads it and withdraw
   await w.sql(`UPDATE memberships SET permissions='{member,maintainer,owner}' WHERE org_id='studio' AND user_id='user_ana'`); page = await ana.open('/do/exports'); assert.match(main(page), /只有发起的那位所有者可以下载/); assert.doesNotMatch(main(page), /href="\/exports\//)
 })
 
+test('an export asked for on the page works after a right was narrowed; one from before stays shut', async () => {
+  const { w, mei } = await studio(); await judgeAll(w)
+  const ask = async () => { const page = await press(mei, await press(mei, await mei.open('/do/exports'), ['step', 'ask']), ['step', 'confirm']); assert.equal(page.status, 200, main(page)); await drainOutbox(w.env) }
+  await ask(); await (await w.session('mei', 'claude_code', 'studio')).confirmed('remove_member', { user_id: 'user_zhou' }); await ask()
+  const [old, now] = await w.sql('SELECT export_id AS id, status FROM exports ORDER BY created_at'); assert.equal(now.status, 'ready'); assert.deepEqual([(await mei.open(`/exports/${old.id}`)).status, (await mei.open(`/exports/${now.id}`)).status], [409, 200])
+})
+
 test('some kinds only; a pause and the stop for the whole service hold on the page as everywhere', async () => {
   const { w, mei } = await studio(); await judgeAll(w)
   let page = await press(mei, await mei.open('/do/exports'), ['step', 'ask'], { 'kind:judgment': 'yes' }); assert.equal(page.status, 200, main(page)); assert.match(main(page), /判断标准/); assert.doesNotMatch(main(page), /全部可以导出/)
@@ -98,7 +105,7 @@ test('a maintainer lets one member open something restricted, and takes it back'
   let page = await mei.open('/do/access/shut'); assert.match(main(page), /还没有授权给任何人/)
   page = await press(mei, page, ['step', 'grant'], { member: 'user_zhou', purpose: '一起做片头' }); assert.equal(page.status, 422); assert.match(main(page), /请选择对方可以做什么/); assert.match(main(page), /value="一起做片头"/, 'what was typed is kept')
   page = await press(mei, page, ['step', 'grant'], { 'action:read': 'yes', until: '2027-01-31' }); assert.match(main(page), /zhou/); assert.match(main(page), /一起做片头/); assert.equal(await reads(), false)
-  const twice = filled(page, ['step', 'confirm']); page = await mei.open(twice.url, { method: 'POST', body: twice.body }); assert.match(main(page), /对方现在可以打开了/); await mei.open(twice.url, { method: 'POST', body: twice.body })
+  const twice = filled(page, ['step', 'confirm']); page = await mei.open(twice.url, { method: 'POST', body: twice.body }); assert.match(main(page), /对方现在可以打开了/); assert.ok(main(page).includes(`>${new URL(page.url).origin}/do/version/shut@1/studio<`)); assert.equal((await lin.open('/do/version/shut@1/studio')).status, 404); assert.match(main(page), /只能通过 A2A Companion/); await mei.open(twice.url, { method: 'POST', body: twice.body })
   assert.deepEqual(await w.sql(`SELECT user_id, actions, revision, valid_until FROM grants WHERE asset_id='shut'`), [{ user_id: 'user_zhou', actions: ['read'], revision: null, valid_until: new Date('2027-01-31T15:59:59Z') }]); assert.equal(await reads(), true)
   // Who left and came back between the two pages is somebody new to it.
   page = await press(mei, await mei.open('/do/access/shut'), ['step', 'grant'], { member: 'user_kim', 'action:read': 'yes', purpose: '看看' }); await w.sql(`UPDATE memberships SET joined_at=joined_at+interval '1 minute' WHERE user_id='user_kim'`)

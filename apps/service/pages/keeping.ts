@@ -163,7 +163,9 @@ export function keepingPages(env: Env, kit: PageKit): express.Router {
       const input: Obj = { asset_id: id, user_id, actions, purpose: field(req, 'purpose').trim(), ...(revision ? { revision } : {}), ...(until ? { valid_until: endOf(until) } : {}) }
       if (step === 'grant') return lookOver(req, res, me, { org, name: 'grant_access', input, action, yes: ['确认授权', 'Yes, give access'], keep: (n) => ['member', 'revision', 'purpose', 'until'].includes(n) || n.startsWith('action:') })
       await takeStep(env, me.userId, org, 'grant_access', input, taking(req))
-      return accessPage(res, me, id, org, undefined, html`${t('对方现在可以打开了。我们不会发送通知，请自己告诉对方。', 'They can open it now. We send no message, so tell them yourself.')}`)
+      // The newest version that this lets them open: one still waiting for its approval only if they are to review it.
+      const v = await viewAccess(env, me.userId, id, org), at = revision || ('choose' in v ? undefined : v.versions.find((x) => x.scope !== 'org' && (actions.includes('review') || ['verified', 'retired'].includes(x.status)))?.revision)
+      return accessPage(res, me, id, org, undefined, html`${t('对方现在可以打开了。我们不会发送通知，请自己告诉对方。', 'They can open it now. We send no message, so tell them yourself.')}${at && html` ${t('把这个地址发给对方：', 'Send them this address: ')}<br><code>${env.appOrigin}/do/version/${id}@${at}/${org}</code><br>${t('在这个页面上就能看。智能体只能通过 A2A Companion 读取。', 'It opens on this page. An agent can read it only through the A2A Companion.')}`}`)
     })
   }))
 
