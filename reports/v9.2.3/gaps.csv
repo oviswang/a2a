@@ -7,8 +7,8 @@ B1 问法不同,同类叫法、多种说法一起查,tests/integration/search-qu
 B1 留下问题,对用过的固定版本可以反馈，对固定版本可以报告失败,tests/integration/learning.test.ts；tests/integration/business.test.ts,没有可引用的版本时无处可留；硬填就要编造使用记录,问题单独成一种记录；只有本人要求才预览并提交，随时可撤回,L2；手机页面 L3
 B2 反例与标准,推荐时会列出同类失败，能力页列出相关内容,tests/integration/showing.test.ts；tests/integration/second-look.test.ts,按卡片直接读方法再去做事的人看不到反例和验收标准,读取时附上最多一个反例、一个标准，全按读者自己的权限；不建新表,L4
 B2 规则冲突,有争议的依据不再推荐，等第三人裁定,tests/integration/showing.test.ts；tests/integration/assets-find.test.ts,依据悄悄消失，使用者不知道该停哪一步；与判断标准的矛盾无法登记,说明正在等裁定，只停受影响的步骤；允许登记与判断标准的矛盾,L4
-B3 姓名,本人贡献只有本人能看，人数少时不显示；盲评时不显示作者,tests/integration/business-contributions.test.ts；tests/integration/review-blind.test.ts,默认应当匿名，但今天三个查询和 /do/version 页面把作者告诉每位可读的成员（tests/integration/org-learning-rights.test.ts 中登记为已知）,只对本人、维护人和所有者显示作者,L4 第 7 点
-B3 自愿署名,没有,packages/domain/capabilities/view.ts,需要每个版本、每个人单独同意，并在离职和盲评时收回,不建,先落实默认匿名，所有者需要时再做
+B3 姓名,本人贡献只有本人能看，人数少时不显示；盲评时不显示作者,tests/integration/business-contributions.test.ts；tests/integration/review-blind.test.ts,计划写的是默认匿名；所有者于 2026-12-26 决定：能看这个方法的成员都能看到作者（方案里的“默认匿名”不再有效）；谁留下问题仍不显示,不隐藏作者,L4 第 7 点
+B3 自愿署名,没有,packages/domain/capabilities/view.ts,需要每个版本、每个人单独同意，并在离职和盲评时收回,不建,作者对能看这个方法的成员可见（所有者 2026-12-26 决定），不需要另外署名
 B4 重新打开,关闭时写明处理和后续看的人；另一次失败会重新打开,tests/integration/learning.test.ts；tests/integration/learning-loop.test.ts,同一人就同一次使用说“还没解决”不会重新打开；再次关闭会盖掉上一次的结论,本人反馈即可重开；历次结论只增不改,L5
 B4 旧交付,用过的版本停用后本人会知道；业务回执重复只算一次,tests/integration/learning-loop.test.ts；tests/integration/receipts.test.ts,有了修正版时，本人不知道哪次旧工作要再看；看没看过也无处可记,只列本人登记过的使用；没有登记就说未知；不自动重做交付,L5
 B4 页面,待处理内容有一处页面和一句提醒,tests/integration/do-pages.test.ts；packages/domain/waiting.ts,未处理的失败报告不在其中,加进同一页和同一句提醒，不另发邮件,L3
