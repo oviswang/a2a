@@ -1,4 +1,4 @@
-import { arr, confirmable, count, describe, is, map, nullable, obj, oneOf, str, time, versionRef as ref, type OpDoc } from './types.ts'
+import { arr, confirmable, count, describe, is, map, nullable, obj, oneOf, str, time, type OpDoc } from './types.ts'
 
 const contents = obj({ versions: count, by_kind: map(count), capabilities: count, feedback: count, reviews: count, batches: count, withheld_batches: count, excluded: describe(map(count), 'Items left out, counted by reason. Never says which.'),
   evidence_status: describe(oneOf('complete', 'partial', 'unavailable'), 'Whether business figures can be recomputed from the package.') },

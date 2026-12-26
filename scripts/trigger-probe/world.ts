@@ -6,7 +6,7 @@ export type State = 'approved' | 'candidate' | 'suspended' | 'expired'
 export interface Method { id: string; revision: number; org: 'A' | 'B'; kind: string; task_kinds: string[]; title: string; payload: Record<string, unknown>; details?: Record<string, unknown>; languages: string[]; markets: string[]; state: State; restricted?: boolean; license?: string; valid_until?: string | null
   /** Refs of the same organization that this one is linked to. */ links?: { to: string; relation: 'contradicted_by' | 'governed_by' }[] }
 export const ORG = { A: { id: 'workshop', name: 'Harbour Workshop' }, B: { id: 'neighbours', name: 'Neighbours' } } as const
-const ISSUER = 'https://login.demo.invalid', KEEPER = 'keeper', CHECKER = 'checker', YEAR = 365 * 86_400_000, ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString()
+const ISSUER = 'https://login.demo.invalid', KEEPER = 'keeper', CHECKER = 'checker', ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString()
 export const refOf = (m: { id: string; revision: number }): string => `${m.id}@${m.revision}`
 
 export const person = async (sql: Place['sql'], name: string, org: 'A' | 'B', permissions: string[] = ['member']): Promise<void> => {
@@ -40,7 +40,6 @@ export async function fill(sql: Place['sql'], methods: Method[]): Promise<void> 
   await sql('ANALYZE')
 }
 const license = (m: Method): string => (m.valid_until ? `${m.license ?? 'team-internal'}-${m.valid_until.slice(0, 10)}` : m.state === 'expired' ? `${m.license ?? 'team-internal'}-over` : m.license ?? 'team-internal')
-export const inAYear = (): string => new Date(Date.now() + YEAR).toISOString()
 
 /** The development methods. `filed`: the kinds of work that somebody else gave them, by id; without it those in the file count, which have the same author as the tasks. */
 export function devMethods(lines: Record<string, any>[], filed: Record<string, string[]> = {}): Method[] {

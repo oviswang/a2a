@@ -9,7 +9,6 @@ import path from 'node:path'
 import { sha256url } from './state.mjs'
 
 export const CAPABILITIES = ['can_bind_context', 'can_confirm', 'can_hook_tools', 'can_hook_stop', 'can_read_selected', 'can_return_context']
-export const RUNTIMES = ['local_cli', 'ide', 'cloud', 'other']
 /** Rises only when the bridge or the hooks rely on something in a client that `probe` did not look for before. Then every record has to be made again. */
 export const ADAPTER = 1
 const SHIPPED = new URL('../evidence/', import.meta.url)

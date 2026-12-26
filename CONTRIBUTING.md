@@ -36,6 +36,8 @@ Settings are explained in [`.env.example`](.env.example).
 | `make verify-export` | Check a sample export with two independent programs |
 | `make backup-demo`, `make rollback-demo` | Rehearse restore and rollback on a temporary database |
 | `make load-test` | Measure one local instance held to the size of the hosted one, about 20 minutes, needs Linux and root |
+| `node scripts/companion-texts.ts` | Write the rule for agents into the Companion's texts again, after a change to it in `apps/service/mcp.ts` |
+| `node scripts/helper-probe.ts` | Try the helper program for agents that cannot sign in by themselves, before the website names a new version of it. Downloads it, needs `lsof` |
 | `make site` | Build the website into `dist/site` |
 
 Tests also need `python3`, and Playwright with Chromium for the website: `npm install --no-save playwright@1.63.0 && npx playwright install chromium`. To leave out the website pages on purpose, set `SKIP_BROWSER=1`; skipped tests never count as passed.
