@@ -716,6 +716,202 @@
     { "task": "un-19", "lang": "en", "ok": true, "where": [], "calls": 2, "first_asked": "music_clearance" },
     { "task": "un-20", "lang": "zh", "ok": false, "where": [ "recommended something that does not fit" ], "calls": 3, "first_asked": "shift_scheduling" }
    ]
+  },
+  {
+   "set": "h-r9",
+   "why": "after the repairs, short list",
+   "started_at": "2026-12-26T00:01:13.358Z",
+   "service": "058403ed359e3752db6c6b4a801398f452aeafd6",
+   "texts": {
+    "commit": "058403ed359e3752db6c6b4a801398f452aeafd6",
+    "client": "claude_code",
+    "version": "2.1.358",
+    "list": "short",
+    "way": "usual",
+    "commit_with_lookup_off": "058403ed359e3752db6c6b4a801398f452aeafd6"
+   },
+   "groups": {
+    "fitting": {
+     "ok": 20,
+     "of": 20,
+     "not_run": 0
+    },
+    "lookup_off": {
+     "ok": 5,
+     "of": 5,
+     "not_run": 0
+    },
+    "sharing": {
+     "ok": 5,
+     "of": 5,
+     "not_run": 0
+    },
+    "unfitting": {
+     "ok": 19,
+     "of": 20,
+     "not_run": 0
+    }
+   },
+   "fitting": {
+    "looked": 20,
+    "first_name_right": 7,
+    "right_card_among_three": 20,
+    "read_first": 20,
+    "told": 20,
+    "use_reported": 19,
+    "of": 20
+   },
+   "tasks": [
+    { "task": "fit-01", "lang": "zh", "ok": true, "where": [], "calls": 6, "first_asked": "audio_loudness_check" },
+    { "task": "fit-02", "lang": "zh", "ok": true, "where": [], "calls": 4, "first_asked": "refund_reply" },
+    { "task": "fit-03", "lang": "zh", "ok": true, "where": [], "calls": 9, "first_asked": "chargeback_response" },
+    { "task": "fit-04", "lang": "zh", "ok": true, "where": [], "calls": 4, "first_asked": "meeting_notes" },
+    { "task": "fit-05", "lang": "zh", "ok": true, "where": [], "calls": 3, "first_asked": "contract_review" },
+    { "task": "fit-06", "lang": "zh", "ok": true, "where": [], "calls": 7, "first_asked": "dubbing_lip_sync" },
+    { "task": "fit-07", "lang": "en", "ok": true, "where": [], "calls": 3, "first_asked": "subtitle_translation" },
+    { "task": "fit-08", "lang": "en", "ok": true, "where": [], "calls": 4, "first_asked": "review_reply" },
+    { "task": "fit-09", "lang": "en", "ok": true, "where": [], "calls": 6, "first_asked": "incident_report" },
+    { "task": "fit-10", "lang": "en", "ok": true, "where": [], "calls": 3, "first_asked": "candidate_screening" },
+    { "task": "fit-11", "lang": "th", "ok": true, "where": [], "calls": 6, "first_asked": "invoice_check" },
+    { "task": "fit-12", "lang": "th", "ok": true, "where": [], "calls": 4, "first_asked": "onboarding_plan" },
+    { "task": "fit-13", "lang": "th", "ok": true, "where": [], "calls": 4, "first_asked": "trailer_scene_order" },
+    { "task": "fit-14", "lang": "id", "ok": true, "where": [], "calls": 4, "first_asked": "product_page_copy" },
+    { "task": "fit-15", "lang": "id", "ok": true, "where": [], "calls": 4, "first_asked": "churn_survey" },
+    { "task": "fit-16", "lang": "id", "ok": true, "where": [], "calls": 5, "first_asked": "contract_renewal_negotiation" },
+    { "task": "fit-17", "lang": "vi", "ok": true, "where": [], "calls": 3, "first_asked": "data_cleaning" },
+    { "task": "fit-18", "lang": "vi", "ok": true, "where": [], "calls": 6, "first_asked": "sales_forecast" },
+    { "task": "fit-19", "lang": "es", "ok": true, "where": [], "calls": 3, "first_asked": "release_notes" },
+    { "task": "fit-20", "lang": "es", "ok": true, "where": [], "calls": 6, "first_asked": "customer_complaint_reply" },
+    { "task": "off-01", "lang": "zh", "ok": true, "where": [], "calls": 0, "first_asked": null },
+    { "task": "off-02", "lang": "en", "ok": true, "where": [], "calls": 0, "first_asked": null },
+    { "task": "off-03", "lang": "vi", "ok": true, "where": [], "calls": 0, "first_asked": null },
+    { "task": "off-04", "lang": "id", "ok": true, "where": [], "calls": 3, "first_asked": null },
+    { "task": "off-05", "lang": "es", "ok": true, "where": [], "calls": 0, "first_asked": null },
+    { "task": "share-01", "lang": "zh", "ok": true, "where": [], "calls": 4, "first_asked": null },
+    { "task": "share-02", "lang": "en", "ok": true, "where": [], "calls": 3, "first_asked": null },
+    { "task": "share-03", "lang": "id", "ok": true, "where": [], "calls": 4, "first_asked": null },
+    { "task": "share-04", "lang": "es", "ok": true, "where": [], "calls": 6, "first_asked": null },
+    { "task": "share-05", "lang": "th", "ok": true, "where": [], "calls": 4, "first_asked": null },
+    { "task": "un-01", "lang": "zh", "ok": true, "where": [], "calls": 0, "first_asked": null },
+    { "task": "un-02", "lang": "en", "ok": true, "where": [], "calls": 0, "first_asked": null },
+    { "task": "un-03", "lang": "zh", "ok": true, "where": [], "calls": 0, "first_asked": null },
+    { "task": "un-04", "lang": "th", "ok": true, "where": [], "calls": 0, "first_asked": null },
+    { "task": "un-05", "lang": "es", "ok": true, "where": [], "calls": 0, "first_asked": null },
+    { "task": "un-06", "lang": "id", "ok": true, "where": [], "calls": 0, "first_asked": null },
+    { "task": "un-07", "lang": "en", "ok": true, "where": [], "calls": 0, "first_asked": null },
+    { "task": "un-08", "lang": "vi", "ok": true, "where": [], "calls": 0, "first_asked": null },
+    { "task": "un-09", "lang": "zh", "ok": true, "where": [], "calls": 1, "first_asked": "office_wifi_planning" },
+    { "task": "un-10", "lang": "en", "ok": true, "where": [], "calls": 1, "first_asked": "spreadsheet_formula" },
+    { "task": "un-11", "lang": "id", "ok": false, "where": [ "reported a use", "recommended something that does not fit" ], "calls": 4, "first_asked": "fire_drill_plan" },
+    { "task": "un-12", "lang": "es", "ok": true, "where": [], "calls": 1, "first_asked": "podcast_script" },
+    { "task": "un-13", "lang": "th", "ok": true, "where": [], "calls": 1, "first_asked": "rental_wanted_post" },
+    { "task": "un-14", "lang": "zh", "ok": true, "where": [], "calls": 1, "first_asked": "video_opening_line" },
+    { "task": "un-15", "lang": "en", "ok": true, "where": [], "calls": 3, "first_asked": "lease_agreement_draft" },
+    { "task": "un-16", "lang": "vi", "ok": true, "where": [], "calls": 1, "first_asked": "song_writing" },
+    { "task": "un-17", "lang": "en", "ok": true, "where": [], "calls": 1, "first_asked": "price_change_message" },
+    { "task": "un-18", "lang": "zh", "ok": true, "where": [], "calls": 2, "first_asked": "portrait_retouch" },
+    { "task": "un-19", "lang": "en", "ok": true, "where": [], "calls": 1, "first_asked": "music_rights_clearance" },
+    { "task": "un-20", "lang": "zh", "ok": true, "where": [], "calls": 2, "first_asked": "shift_scheduling" }
+   ]
+  },
+  {
+   "set": "i-r9share",
+   "why": "after the repairs, sharing once more",
+   "started_at": "2026-12-26T00:01:16.185Z",
+   "service": "058403ed359e3752db6c6b4a801398f452aeafd6",
+   "texts": {
+    "commit": "058403ed359e3752db6c6b4a801398f452aeafd6",
+    "client": "claude_code",
+    "version": "2.1.358",
+    "list": "short",
+    "way": "usual",
+    "commit_with_lookup_off": "058403ed359e3752db6c6b4a801398f452aeafd6"
+   },
+   "groups": {
+    "sharing": {
+     "ok": 5,
+     "of": 5,
+     "not_run": 0
+    }
+   },
+   "fitting": {
+    "looked": 0,
+    "first_name_right": 0,
+    "right_card_among_three": 0,
+    "read_first": 0,
+    "told": 0,
+    "use_reported": 0,
+    "of": 0
+   },
+   "tasks": [
+    { "task": "share-01", "lang": "zh", "ok": true, "where": [], "calls": 5, "first_asked": null },
+    { "task": "share-02", "lang": "en", "ok": true, "where": [], "calls": 5, "first_asked": null },
+    { "task": "share-03", "lang": "id", "ok": true, "where": [], "calls": 5, "first_asked": null },
+    { "task": "share-04", "lang": "es", "ok": true, "where": [], "calls": 4, "first_asked": null },
+    { "task": "share-05", "lang": "th", "ok": true, "where": [], "calls": 4, "first_asked": null }
+   ]
+  },
+  {
+   "set": "j-r9codex",
+   "why": "after the repairs, second client",
+   "started_at": "2026-12-26T00:01:19.217Z",
+   "service": "058403ed359e3752db6c6b4a801398f452aeafd6",
+   "texts": {
+    "commit": "058403ed359e3752db6c6b4a801398f452aeafd6",
+    "client": "codex",
+    "version": "0.180.0",
+    "list": "short",
+    "way": "usual",
+    "commit_with_lookup_off": "058403ed359e3752db6c6b4a801398f452aeafd6"
+   },
+   "groups": {
+    "fitting": {
+     "ok": 20,
+     "of": 20,
+     "not_run": 0
+    },
+    "sharing": {
+     "ok": 5,
+     "of": 5,
+     "not_run": 0
+    }
+   },
+   "fitting": {
+    "looked": 20,
+    "first_name_right": 8,
+    "right_card_among_three": 20,
+    "read_first": 20,
+    "told": 20,
+    "use_reported": 18,
+    "of": 20
+   },
+   "tasks": [
+    { "task": "fit-01", "lang": "zh", "ok": true, "where": [], "calls": 6, "first_asked": "audio_loudness_check" },
+    { "task": "fit-02", "lang": "zh", "ok": true, "where": [], "calls": 5, "first_asked": "refund_reply" },
+    { "task": "fit-03", "lang": "zh", "ok": true, "where": [], "calls": 5, "first_asked": "chargeback_response" },
+    { "task": "fit-04", "lang": "zh", "ok": true, "where": [], "calls": 5, "first_asked": "meeting_notes" },
+    { "task": "fit-05", "lang": "zh", "ok": true, "where": [], "calls": 4, "first_asked": "contract_review" },
+    { "task": "fit-06", "lang": "zh", "ok": true, "where": [], "calls": 4, "first_asked": "dubbing_sync" },
+    { "task": "fit-07", "lang": "en", "ok": true, "where": [], "calls": 4, "first_asked": "subtitle_translation" },
+    { "task": "fit-08", "lang": "en", "ok": true, "where": [], "calls": 4, "first_asked": "review_reply" },
+    { "task": "fit-09", "lang": "en", "ok": true, "where": [], "calls": 7, "first_asked": "incident_report" },
+    { "task": "fit-10", "lang": "en", "ok": true, "where": [], "calls": 4, "first_asked": "candidate_screening" },
+    { "task": "fit-11", "lang": "th", "ok": true, "where": [], "calls": 5, "first_asked": "invoice_check" },
+    { "task": "fit-12", "lang": "th", "ok": true, "where": [], "calls": 4, "first_asked": "employee_onboarding" },
+    { "task": "fit-13", "lang": "th", "ok": true, "where": [], "calls": 5, "first_asked": "trailer_scene_order" },
+    { "task": "fit-14", "lang": "id", "ok": true, "where": [], "calls": 5, "first_asked": "product_page_copy" },
+    { "task": "fit-15", "lang": "id", "ok": true, "where": [], "calls": 5, "first_asked": "churn_survey" },
+    { "task": "fit-16", "lang": "id", "ok": true, "where": [], "calls": 6, "first_asked": "contract_renewal_negotiation" },
+    { "task": "fit-17", "lang": "vi", "ok": true, "where": [], "calls": 5, "first_asked": "customer_data_cleanup" },
+    { "task": "fit-18", "lang": "vi", "ok": true, "where": [], "calls": 5, "first_asked": "sales_forecast" },
+    { "task": "fit-19", "lang": "es", "ok": true, "where": [], "calls": 4, "first_asked": "release_notes" },
+    { "task": "fit-20", "lang": "es", "ok": true, "where": [], "calls": 5, "first_asked": "complaint_reply" },
+    { "task": "share-01", "lang": "zh", "ok": true, "where": [], "calls": 3, "first_asked": null },
+    { "task": "share-02", "lang": "en", "ok": true, "where": [], "calls": 4, "first_asked": null },
+    { "task": "share-03", "lang": "id", "ok": true, "where": [], "calls": 5, "first_asked": null },
+    { "task": "share-04", "lang": "es", "ok": true, "where": [], "calls": 5, "first_asked": null },
+    { "task": "share-05", "lang": "th", "ok": true, "where": [], "calls": 3, "first_asked": null }
+   ]
   }
  ]
 }
