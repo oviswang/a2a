@@ -134,13 +134,17 @@ const ofAsset = pageOf('access', 'asset_id')
 interface Grant { asset_id: string; revision?: number; user_id: string; actions: string[]; purpose: string; valid_until?: string
   /** Set by the preview, never by the caller: the membership the approval is for. Coming back starts another. */
   member_since?: string }
+/** Nobody opens a version to others that they may not see themselves. So only somebody who may see every version can leave the number out. */
+async function grantable(ctx: Ctx, i: Grant): Promise<void> {
+  if (!await governs(ctx, i.asset_id, i.revision ?? null) && i.revision === undefined) fail('PRECONDITION', '这项内容可能有你看不到的版本，所以请用 revision 写明要授权哪一个你能看到的版本（list_access 会列出），或者请它的维护人授权。')
+}
 const grant = defineOp<Grant, unknown>({
   name: 'grant_access', title: '授予访问权限', scope: 'org', allow: ['maintainer', 'owner'], sensitive: true, page: ofAsset, write: true,
-  description: 'Use when the maintainer of a restricted asset, or an owner, wants to let one member read, download or review it. That person confirms on the trusted page. Each action is separate: read does not include download. Without revision it covers all revisions, including future ones. Of a method that may only be called, only review can be granted. Returns grant_id. list_access shows who has access already. It does not change the license, which still applies.',
+  description: 'Use when the maintainer of a restricted asset, or an owner, wants to let one member read, download or review it. That person confirms on the trusted page. Each action is separate: read does not include download. Without revision it covers all revisions, including future ones; only its maintainer can do that, or an owner while nobody maintains it. Anybody else names one revision they can see. Of a method that may only be called, only review can be granted. Returns grant_id. list_access shows who has access already. It does not change the license, which still applies.',
   input: input({ asset_id: text(80), revision: { type: 'integer', minimum: 1 }, user_id: text(100), actions: { ...array({ enum: ['read', 'download', 'review'] }, 3), minItems: 1 }, purpose: text(200), valid_until: { type: 'string', format: 'date-time' } }, ['asset_id', 'user_id', 'actions', 'purpose']),
   confirm: async (ctx, i) => {
     refuseUnsafe(ctx, { purpose: i.purpose })
-    await governs(ctx, i.asset_id, i.revision ?? null)
+    await grantable(ctx, i)
     const m = await activeMember(ctx, i.user_id)
     if (i.valid_until && new Date(i.valid_until) <= ctx.now) return fail('INVALID', '结束时间必须在将来。')
     i.member_since = m['joined_at']
@@ -149,7 +153,7 @@ const grant = defineOp<Grant, unknown>({
     return { preview: { title: v?.['title'] ?? '你没有权限查看标题', asset_id: i.asset_id, revision: i.revision ?? null, member: m['alias'], actions: i.actions, purpose: i.purpose, valid_until: i.valid_until ?? null } }
   },
   handler: async (ctx, i) => {
-    await governs(ctx, i.asset_id, i.revision ?? null)
+    await grantable(ctx, i)
     const [m] = await holdMembers(ctx, [i.user_id], { [i.user_id]: i.member_since })        // a removal under way must not miss this grant
     if (!m) return notFound()
     if (!m['stayed']) return fail('CONFIRMATION_REQUIRED', '对方在你确认后离开并重新加入过，请重新预览并确认。')
