@@ -384,7 +384,7 @@ export const viewVersion = (env: Env, userId: string, ref: string, orgId?: strin
   const { owner, ...place } = found[0]!
   return within(ctx, place.id, async (c) => {
     const version = await read(c, 'get_version', { ref }), own = (await authorsOf(c.tx, [node])).has(userId), check = own ? null : await checkOf(c, node), keeper = await maintains(c, 'asset', node.id)
-    const shown = !!check && await wasShown(c, await requiredNodes(c.tx, [node])), ahead = check && keeper && !shown ? await approvalAhead(c, node) : null
+    const shown = !!check && await wasShown(c, await requiredNodes(c.tx, [node])), ahead = check && !shown ? await approvalAhead(c, node) : null
     const did = !!await c.tx.one(`SELECT 1 FROM reviews WHERE org_id=app_org() AND target_type='asset' AND target_id=$1 AND target_rev=$2 AND reviewer_id=$3 LIMIT 1`, [node.id, node.revision, userId])
     return { place, version, own, did, shown, keeper, owner, alone: !await otherKeepers(c), change: await changeOf(c, node, own), check, approval: own || ahead && !asked ? null : await approvalOf(c, ref), both: check && ahead ? { ...ahead, digest: bothDigest(c, version, check, ahead) } : null }
   })

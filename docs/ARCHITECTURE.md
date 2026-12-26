@@ -268,6 +268,9 @@ the person's own pages (/do) ───────────── browser ses
   `judge_first`. Only a version that is ready, or one with an open dispute, shows that others are done.
   An opinion on something else does not open a `must_pass` case that the person has not run (`open_cases`): they are told
   which case it is, because they have to run it, but not that somebody passed or failed it.
+- Changes to an asset are decided by its maintainer or an owner (`maintains`). What its maintainer changes in it, and not for some people only, any other
+  keeper may take and approve as well (`mayDecide`, and `WAITING` for the lists and the notice), never the author: else it would wait for nobody. So a second
+  maintainer who may decide can tell that the maintainer wrote it; that was accepted. Access, dates, going back and everything else stay with `maintains`.
 - Whether work with a version has to stop is `stopped()` in `capabilities/state.ts`, and whether one asset may be offered
   for new work is `assets/caution.ts`. Every tool that offers, registers or hands out a version asks there. A failed review, a
   veto or an open critical issue stops everything. Disputed reviews, and a stopped newer version, only keep new work away.

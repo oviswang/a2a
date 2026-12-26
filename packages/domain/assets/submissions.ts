@@ -4,7 +4,7 @@ import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { doUrl, formatRef, newId, parseRef } from '#core/util.ts'
 import { restsOn, type Kind } from '#contracts/kinds.ts'
-import { authorHidden, isKeeper, maintains, type Node } from '../access.ts'
+import { authorHidden, isKeeper, maintains, mayDecide, type Node } from '../access.ts'
 import { addLink, ifVisible, lockGraph, visibleNode } from '../capabilities/graph.ts'
 import { refuseUnsafe } from './checks.ts'
 import { activeLicense, bodyFor, holdMembers, input, latestVisible, readCursor, refOf, text, writeCursor, type Obj } from './common.ts'
@@ -74,7 +74,7 @@ const withdraw = defineOp<{ submission_id: string; expected_version?: number; re
 })
 
 /** Whether this person may accept or return a proposal, as load() gives it. */
-const decides = async (ctx: Ctx, s: Row): Promise<boolean> => (s['base_revision'] > 0 ? await maintains(ctx, 'asset', s['asset_id']) : isKeeper(ctx)) || s['designated'] && s['submitter_id'] !== ctx.user.id
+const decides = async (ctx: Ctx, s: Row): Promise<boolean> => (s['base_revision'] > 0 ? await mayDecide(ctx, s['asset_id'], s['submitter_id'], s['audience']) : isKeeper(ctx)) || s['designated'] && s['submitter_id'] !== ctx.user.id
 /** For the page about one proposal: whether it is the caller's own, and whether they may decide it. */
 export async function standingOf(ctx: Ctx, id: string): Promise<{ own: boolean; decides: boolean }> {
   const s = await load(ctx, id)
@@ -83,7 +83,7 @@ export async function standingOf(ctx: Ctx, id: string): Promise<{ own: boolean; 
 interface Resolve { submission_id: string; expected_version: number; decision: 'accept' | 'return' | 'reject'; reason: string; reason_code?: string; corrected_kind?: Kind }
 const resolve = defineOp<Resolve, unknown>({
   name: 'resolve_submission', title: '处理提案', scope: 'org', sensitive: true, page: (i) => (/^[\w-]{1,80}$/.test(String(i['submission_id'] ?? '')) ? `proposal/${i['submission_id']}` : ''), write: true,
-  description: 'Use when a maintainer or the designated reviewer has read a proposal with get_submission and decided. A change to an existing asset is for its maintainer, an owner or the designated reviewer; any maintainer may take a new one and becomes its maintainer. accept creates exactly one candidate version, which still needs an independent human review before it can be recommended; return sends it back with a reason; reject erases its content. Returning or rejecting a suggested change also needs reason_code, which feeds correction_summary: wrong only when the suggestion itself was mistaken. Content, audience and license cannot be changed here. If the kind is wrong, give corrected_kind: the proposal goes back and the submitter must preview and confirm again.',
+  description: 'Use when a maintainer or the designated reviewer has read a proposal with get_submission and decided. A change to an existing asset is for its maintainer, an owner or the designated reviewer, and for any other maintainer when its own maintainer wrote it; any maintainer may take a new one and becomes its maintainer. accept creates exactly one candidate version, which still needs an independent human review before it can be recommended; return sends it back with a reason; reject erases its content. Returning or rejecting a suggested change also needs reason_code, which feeds correction_summary: wrong only when the suggestion itself was mistaken. Content, audience and license cannot be changed here. If the kind is wrong, give corrected_kind: the proposal goes back and the submitter must preview and confirm again.',
   input: input({ submission_id: text(80), expected_version: { type: 'integer', minimum: 1 }, decision: { enum: ['accept', 'return', 'reject'] }, reason: text(1000), reason_code: { enum: ['wrong', 'incomplete', 'duplicate', 'out_of_scope', 'other'] }, corrected_kind: KIND }, ['submission_id', 'expected_version', 'decision', 'reason']),
   handler: async (ctx, i) => {
     refuseUnsafe(ctx, { reason: i.reason })

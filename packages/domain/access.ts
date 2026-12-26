@@ -27,6 +27,12 @@ export async function maintains(ctx: Ctx, type: 'asset' | 'capability', id: stri
   const [table, key] = type === 'asset' ? ['assets', 'asset_id'] : ['capabilities', 'capability_id']
   return !!await ctx.tx.one(`SELECT 1 FROM ${table} WHERE org_id=app_org() AND ${key}=$1 AND maintainer_id=$2`, [id, ctx.user.id])
 }
+/**
+ * Who may take a proposal to an asset and approve the version it became: whoever maintains() it, and, when the change is by its maintainer and not for some
+ * people only, every other keeper too. Else it would wait for nobody, or for an owner who is not told. Never for its author, and for nothing else that maintains() guards.
+ */
+export const mayDecide = async (ctx: Ctx, assetId: string, by: string, scope: string): Promise<boolean> => await maintains(ctx, 'asset', assetId)
+  || isKeeper(ctx) && by !== ctx.user.id && scope !== 'restricted' && !!await ctx.tx.one('SELECT 1 FROM assets WHERE org_id=app_org() AND asset_id=$1 AND maintainer_id=$2', [assetId, by])
 
 /** FROM-clause fragment: `asset_access($1,$2,$3)`; append its three params with accessParams(ctx). */
 export const accessParams = (ctx: Ctx): [string, boolean, Date] => [ctx.user.id, ctx.org.trusted, ctx.now]
