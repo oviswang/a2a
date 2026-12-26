@@ -3,7 +3,8 @@
  * itself, like its name: it is shown to the person so that they can tell their connections apart, and nothing else may depend on it.
  */
 import { readFileSync } from 'node:fs'
-import { e, plain, type Tag, z } from './texts.ts'
+import { pick, type Html } from './html.ts'
+import { e, z, type Tag } from './texts.ts'
 
 /** Stored when a client gives no name. A client may also choose it, so the consent page explains it instead of translating it. */
 export const UNNAMED = '未命名客户端'
@@ -13,9 +14,13 @@ export const knownAgent = (said: string[]): string | undefined => (said.length =
 /** Null also for an agent that has left the directory since. */
 export const agentName = (id: string | null | undefined): string | null => NAMES.get(id ?? '') ?? null
 /** With the name that the program itself registered, because the person may have seen that one. */
-export const through = (id: string | null | undefined, called: string | null, lang: Tag): string | null => {
+export const through = (id: string | null | undefined, called: string | null, lang: Tag): Html | null => {
   const name = agentName(id), own = called && called !== UNNAMED ? called : ''
-  return name && plain(lang === 'zh' ? (own ? z`${name}，通过辅助程序（${own}）` : z`${name}，通过辅助程序`) : own ? e`${name}, through a helper program (${own})` : e`${name}, through a helper program`, lang)
+  if (!name) return null
+  return own ? pick(lang, z`${name}，通过辅助程序（${own}）`, e`${name}, through a helper program (${own})`) : pick(lang, z`${name}，通过辅助程序`, e`${name}, through a helper program`)
 }
+const KINDS: Record<string, string> = { claude_code: 'Claude Code', codex: 'Codex', muse: 'Muse', cursor: 'Cursor', chatgpt: 'ChatGPT' }
+/** The name it registered under, on every page. Its kind only where it gave none: two products are called Muse, and Claude is one of the others. */
+export const called = (kind: string, name: string | null, lang: Tag): string => (name && name !== UNNAMED ? name : kind === 'other' ? pick(lang, '其他智能体', 'Another agent') : KINDS[kind] ?? kind)
 /** The helper that our join page names, under both names it uses: one for the first sign-in and one for the entry in the agent. */
 export const isHelper = (called: string | null | undefined): boolean => /^MCP CLI (Client|Proxy)$/.test(called ?? '')

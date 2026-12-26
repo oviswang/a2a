@@ -15,14 +15,15 @@ import { getOp } from '#domain/registry.ts'
 import type { Replaced } from '#core/place.ts'
 import { brief } from '#core/util.ts'
 import { AUDIENCES, type Audience } from '#contracts/kinds.ts'
-import { tell } from '../answers.ts'
+import { telling } from '../answers.ts'
 import { askYourself, closingNote, describe, firstMethod, forPage, html, inParts, linked, pick, type Html, when } from '../html.ts'
 import { inLang, tagOf } from '../language.ts'
 import type { WebSession } from '../login.ts'
 import { toAppError } from '../respond.ts'
-import type { Tag } from '../texts.ts'
-import { problem, say, TITLES, type Lang } from '../words.ts'
+import { e, many, z, type Tag } from '../texts.ts'
+import { problemOf, saying, TITLES, type Lang } from '../words.ts'
 import type { PageKit } from './act.ts'
+import { apart, inARow } from './row.ts'
 
 const STATUS_TEXT: Record<string, Record<Lang, string>> = {
   confirmed: { zh: '已确认。请回到你的智能体继续。', en: 'Confirmed. Go back to your agent to continue.' }, approved: { zh: '已同意。请回到你的智能体继续。', en: 'Agreed. Go back to your agent to continue.' },
@@ -58,34 +59,42 @@ const nameOf = (c: Confirmation): string | null => {
   const s = isText(c) && (c.action === 'commit_share' ? c.preview?.['title'] : c.preview?.['问题（原文）'])
   return typeof s !== 'string' || !s ? null : c.action === 'commit_share' ? s : brief(s)
 }
+const quoted = (res: Response, name: string | Html): Html => inLang(res)(z`“${name}”`, e`“${name}”`)
 /** The earlier texts whose place this one has. */
 const replaces = (c: Confirmation): Replaced[] => (isText(c) ? c.preview?.['replaces'] as Replaced[] | undefined : undefined) ?? []
 /** Said above the text itself: whoever said yes to the one before must not think that this counts for the new one, or that the old one was sent. */
 const instead = (res: Response, c: Confirmation): Html | false => {
   const all = replaces(c), t = inLang(res), yes = all.some((x) => x.agreed)
-  const names = all.filter((x) => x.title !== null).map((x) => `“${brief(x.title!)}”${x.agreed ? t('（你确认过）', ' (you had said yes to it)') : ''}`).join(t('、', ', '))
-  return !!all.length && html`<p class="note"><strong>${t('这一份代替前一份', 'This takes the place of an earlier one')}${names && `${t('：', ': ')}${names}`}${t('。', '.')}</strong> ${t('前一份没有提交，已经清除', 'The earlier one was not handed in and is erased')}${yes && t('，那次确认不再有效', ', and that yes no longer counts')}${t('。', '.')}</p>`
+  const names = all.filter((x) => x.title !== null).map((x) => { const name = brief(x.title!); return x.agreed ? t(z`“${name}”（你确认过）`, e`“${name}” (you had said yes to it)`) : quoted(res, name) }), which = inARow(names, tagOf(res))
+  return !!all.length && html`<p class="note"><strong>${names.length ? t(z`这一份代替前一份：${which}。`, e`This takes the place of an earlier one: ${which}.`) : t('这一份代替前一份。', 'This takes the place of an earlier one.')}</strong> ${yes ? t('前一份没有提交，已经清除，那次确认不再有效。', 'The earlier one was not handed in and is erased, and that yes no longer counts.') : t('前一份没有提交，已经清除。', 'The earlier one was not handed in and is erased.')}</p>`
 }
 /** In the order in which each kind first came. */
 const grouped = <T>(all: T[], by: (x: T) => string): [string, T[]][] => { const m = new Map<string, T[]>(); for (const x of all) m.set(by(x), [...(m.get(by(x)) ?? []), x]); return [...m] }
 /** Who can see a text of the person's own, and whether it may leave the organization, in the words that stand beside every button for it. */
-const reach = (res: Response, c: Confirmation): string => {
-  const t = inLang(res), p = c.preview ?? {}, share = c.action === 'commit_share', whom = share ? AUDIENCES[p['audience'] as Audience] ?? '' : String(p['谁能看到'] ?? ''), readers = p['readers']
-  return `${t('谁能看到：', 'Who can see it: ')}${t(whom, say(whom))}${share && Array.isArray(readers) ? `${t('：', ': ')}${readers.join(t('、', ', '))}` : ''} · ${!share ? t('不随组织导出', 'never part of an export') : p['export_allowed'] ? t('允许导出', 'export allowed') : t('不允许导出', 'no export')}`
+const reach = (res: Response, c: Confirmation): Html => {
+  const t = inLang(res), tag = tagOf(res), p = c.preview ?? {}, share = c.action === 'commit_share', whom = share ? AUDIENCES[p['audience'] as Audience] ?? '' : String(p['谁能看到'] ?? ''), who = t(whom, saying(whom)), readers = p['readers']
+  const names = share && Array.isArray(readers) && inARow(readers as string[], tag)
+  return apart([names ? t(z`谁能看到：${who}：${names}`, e`Who can see it: ${who}: ${names}`) : t(z`谁能看到：${who}`, e`Who can see it: ${who}`), !share ? t('不随组织导出', 'never part of an export') : p['export_allowed'] ? t('允许导出', 'export allowed') : t('不允许导出', 'no export')], tag)
 }
-const line = (res: Response, c: Confirmation): Html => html`<p class="note">${inLang(res)('送到：', 'Goes to: ')}<strong>${c.org}</strong> · ${reach(res, c)}</p>`
+const line = (res: Response, c: Confirmation): Html => { const org = html`<strong>${c.org}</strong>`; return html`<p class="note">${apart([inLang(res)(z`送到：${org}`, e`Goes to: ${org}`), reach(res, c)], tagOf(res))}</p>` }
 
 /** How many wait for this person's yes, as a link to all of them: the first thing on /do. Then what they agreed to and an agent has yet to hand in, and what was never handed in. Nothing if there is none of it. */
 export async function waitsCard(env: Env, res: Response, me: WebSession): Promise<Html | null> {
-  const { open, over, kept, gone: ended } = await viewOpen(env, me.userId), t = inLang(res), n = open.length, names = (all: Confirmation[]): string => `${all.slice(0, 3).map((c) => nameOf(c) ?? operation(res, c)).join(t('；', '; '))}${all.length > 3 ? '…' : ''}`
-  const card = (title: string, note: string): Html => html`<a class="go" href="/confirm"><strong>${title}</strong><small>${note}</small></a>`
-  const gone = !!over.length && t(`${over.length} 项不能再确认，打开后可以清除`, `${over.length} can no longer be confirmed. Open it to erase ${over.length === 1 ? 'it' : 'them'}`)
-  return n || gone || kept.length || ended.length ? html`${(!!n || gone) && card(n ? t(`${n} 项等你确认`, n === 1 ? '1 waits for your yes' : `${n} wait for your yes`) : t('等你确认', 'Waiting for your yes'), [...(n ? [names(open)] : []), ...(gone ? [gone] : [])].join(' · '))}
-    ${!!kept.length && card(t(`${kept.length} 项你已同意，等智能体提交`, `${kept.length} you agreed to, for your agent to hand in`), names(kept))}
-    ${!!ended.length && card(t(`${ended.length} 份内容没有提交，已经清除`, ended.length === 1 ? '1 text was not handed in and is erased' : `${ended.length} texts were not handed in and are erased`), t('打开看看原因', 'open it to see why'))}` : null
+  const { open, over, kept, gone: ended } = await viewOpen(env, me.userId), t = inLang(res), n = open.length, k = kept.length, m = over.length, last = ended.length
+  const names = (all: Confirmation[]): Html => html`${all.slice(0, 3).map((c): string | Html => nameOf(c) ?? operation(res, c)).reduce((some, one) => t(z`${some}；${one}`, e`${some}; ${one}`))}${all.length > 3 && '…'}`
+  const card = (title: string | Html, note: string | Html): Html => html`<a class="go" href="/confirm"><strong>${title}</strong><small>${note}</small></a>`
+  const gone = !!m && t(z`${m} 项不能再确认，打开后可以清除`, many(m, e`1 can no longer be confirmed. Open it to erase it`, e`${m} can no longer be confirmed. Open it to erase them`))
+  return n || gone || kept.length || ended.length ? html`${(!!n || gone) && card(n ? t(z`${n} 项等你确认`, many(n, e`1 waits for your yes`, e`${n} wait for your yes`)) : t('等你确认', 'Waiting for your yes'), apart([!!n && names(open), gone], tagOf(res)))}
+    ${!!k && card(t(z`${k} 项你已同意，等智能体提交`, many(k, e`1 you agreed to, for your agent to hand in`, e`${k} you agreed to, for your agent to hand in`)), names(kept))}
+    ${!!last && card(t(z`${last} 份内容没有提交，已经清除`, many(last, e`1 text was not handed in and is erased`, e`${last} texts were not handed in and are erased`)), t('打开看看原因', 'open it to see why'))}` : null
 }
 
-export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, whoami, ways, client, decision, decide }: PageKit): express.Router {
+/** Here a title and the name of an agent may be a sentence with a name in it. */
+export type Kit = Omit<PageKit, 'send' | 'client'> & {
+  send: (res: Response, title: string | Html, body: Html, o?: { status?: number }) => void
+  client: (...of: Parameters<PageKit['client']>) => string | Html
+}
+export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, whoami, ways, client, decision, decide }: Kit): express.Router {
   const r = express.Router(), now = () => env.now()
 
   // Narrowing a license or pausing something runs without being asked about, so what waits here for an approval would open something.
@@ -122,17 +131,26 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, wh
     const text = (out?.['next'] ?? out?.['notice']) as string | undefined
     return text ? { text, own: text === UNFINISHED || text === NOBODY, routine: text !== UNFINISHED && text !== NOBODY && !!out?.['next'] } : null
   }
-  const added = (res: Response, text: string): Html => html`<p>${linked(inLang(res)(text, (tell(text) ?? text).replace('The person can', 'You can')))}</p>`
+  const added = (res: Response, text: string): Html => {
+    // This one speaks of the person to an agent. Here they read it themselves.
+    const t = inLang(res), [, chosen, to] = /^现在等(指定的审核人或)?维护人决定是否接受。它会列在对方的“等你处理的事”里.*：(https?:\/\/\S+)$/.exec(text) ?? [], at = to && html`<a href="${to}">${to}</a>`
+    if (!at) return html`<p>${linked(told(res, text))}</p>`
+    return html`<p>${chosen ? t(z`现在等指定的审核人或维护人决定是否接受。它会列在对方的“等你处理的事”里，不用另外通知。想提醒对方，也可以自己发这个地址，那样对方会知道是你提交的：${at}`, e`Now the chosen reviewer or a maintainer has to decide whether to accept it. It is on their list “Waiting for you”, so nobody has to tell them. You can send them this address as a reminder, and then they know who submitted it: ${at}`)
+      : t(z`现在等维护人决定是否接受。它会列在对方的“等你处理的事”里，不用另外通知。想提醒对方，也可以自己发这个地址，那样对方会知道是你提交的：${at}`, e`Now a maintainer has to decide whether to accept it. It is on their list “Waiting for you”, so nobody has to tell them. You can send them this address as a reminder, and then they know who submitted it: ${at}`)}</p>`
+  }
+  const told = (res: Response, text: string): Html => html`${inLang(res)(text, telling(text) ?? text)}`
+  const refusal = (res: Response, why: AppError): Html => inLang(res)(why.message, problemOf(why.code, why.message))
+  const nothingDone = (res: Response, why: AppError): Html => { const says = refusal(res, why); return inLang(res)(z`没有执行：${says}`, e`Nothing was done: ${says}`) }
 
   // ── All of them ───────────────────────────────────────────────────────────────────────────
-  const more = (res: Response, n: number): string => inLang(res)(`还有 ${n} 项等你确认。`, n === 1 ? '1 more waits for your yes.' : `${n} more wait for your yes.`)
+  const more = (res: Response, n: number): Html => inLang(res)(z`还有 ${n} 项等你确认。`, many(n, e`1 more waits for your yes.`, e`${n} more wait for your yes.`))
   /**
    * What they said yes to for the same organization and no agent has handed in yet. If one of these is an earlier form of the text at hand, and the agent did not say so,
    * nobody else can tell them that it still goes out.
    */
   const agreedBefore = (res: Response, all: Confirmation[]): Html => {
-    const t = inLang(res), one = all.length === 1, names = all.slice(0, 5).map((c) => `“${brief(nameOf(c) ?? operation(res, c))}”`).join(t('、', ', '))
-    return html`<p class="note">${t('你同意过、还没有提交的：', `You said yes to ${one ? 'this, and it is' : 'these, and they are'} not handed in yet: `)}<strong>${names}${all.length > 5 && '…'}${t('。', '.')}</strong> ${one ? t('它会按你同意过的样子提交。如果这一份是它的修改，请先收回对它的同意。', 'It goes out as you agreed to it. If this one changes it, take back your yes to it first.')
+    const t = inLang(res), one = all.length === 1, some = html`${inARow(all.slice(0, 5).map((c) => quoted(res, brief(nameOf(c) ?? operation(res, c)))), tagOf(res))}${all.length > 5 && '…'}`, names = html`<strong>${t(z`${some}。`, e`${some}.`)}</strong>`
+    return html`<p class="note">${t(z`你同意过、还没有提交的：${names}`, one ? e`You said yes to this, and it is not handed in yet: ${names}` : e`You said yes to these, and they are not handed in yet: ${names}`)} ${one ? t('它会按你同意过的样子提交。如果这一份是它的修改，请先收回对它的同意。', 'It goes out as you agreed to it. If this one changes it, take back your yes to it first.')
       : t('它们会按你同意过的样子提交。如果这一份是其中一份的修改，请先收回对那一份的同意。', 'They go out as you agreed to them. If this one changes one of them, take back your yes to that one first.')} <a href="${one ? `/confirm/${all[0]!.id}` : '/confirm'}">${t('去收回', 'Take it back')}</a></p>`
   }
   /** For every page that is about one of them: how many others wait, and where, and in `left` which texts were agreed to before. */
@@ -146,14 +164,14 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, wh
     return html`${instead(res, c)}<div class="preview">${describe(main, '', lang)}</div><details${open && html` open`}><summary>${t('技术信息', 'Technical details')}</summary><div class="preview">${technical && describe({ details: technical }, '', lang)}<dl><dt>${t('核对码', 'Check code')}</dt><dd><code>${c.digest}</code></dd></dl></div></details>
       ${isText(c) && html`<p>${t('这份内容已经到达 A2A.FUN，组织里只有你能看到。不确认，过了有效期就清除。', 'This content has already reached A2A.FUN. In the organization only you can see it. If you do not confirm, it is erased when the time above runs out.')}</p>`}`
   }
-  const until = (res: Response, c: Confirmation): string => inLang(res)(`${when(c.expiresAt, 'zh')}前有效`, `valid until ${when(c.expiresAt, 'en')}`)
+  const until = (res: Response, c: Confirmation): Html => { const at = when(c.expiresAt, tagOf(res)); return inLang(res)(z`${at}前有效`, e`valid until ${at}`) }
   const mark = (c: Confirmation): string => `${c.id}.${c.digest}`
-  const go = (c: Confirmation, title: string, note: string): Html => html`<a class="go" href="/confirm/${c.id}"><strong>${title}</strong><small>${note}</small></a>`
+  const go = (c: Confirmation, title: string, note: Html): Html => html`<a class="go" href="/confirm/${c.id}"><strong>${title}</strong><small>${note}</small></a>`
 
   /** Folded, with what tells it from the others. Its tick stands below the whole text, so nobody can tick what they have not opened, and without scripts too. */
   const text = (res: Response, c: Confirmation, stopped: boolean): Html => {
     const t = inLang(res), share = c.action === 'commit_share'
-    return html`<details class="text"><summary><strong>${nameOf(c) ?? operation(res, c)}</strong><small>${reach(res, c)} · ${until(res, c)}</small>${!!replaces(c).length && html`<small><strong>${replaces(c).some((x) => x.agreed) ? t('代替你确认过的前一份', 'takes the place of one that you had said yes to') : t('代替前一份', 'takes the place of an earlier one')}</strong></small>`}</summary>${whole(res, c)}
+    return html`<details class="text"><summary><strong>${nameOf(c) ?? operation(res, c)}</strong><small>${apart([reach(res, c), until(res, c)], tagOf(res))}</small>${!!replaces(c).length && html`<small><strong>${replaces(c).some((x) => x.agreed) ? t('代替你确认过的前一份', 'takes the place of one that you had said yes to') : t('代替前一份', 'takes the place of an earlier one')}</strong></small>`}</summary>${whole(res, c)}
       ${line(res, c)}${!stopped && html`<label class="option"><input type="checkbox" name="yes" value="${mark(c)}" autocomplete="off"> ${share ? t('看过全文，同意提交这一份', 'I have read it all and agree to hand it in') : t('看过全文，同意把这个问题留给组织', 'I have read it all and agree to leave this question')}</label>`}
       <div class="actions"><button class="plain" form="refuse" name="refuse" value="${mark(c)}">${t('拒绝这一份，立即清除', 'Refuse this one and erase it')}</button></div></details>`
   }
@@ -168,33 +186,33 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, wh
    */
   const toTick = (res: Response, me: WebSession, all: Confirmation[], stopped: boolean): Html => {
     const t = inLang(res), shown = all.slice(0, MOST_TEXTS), left = all.length - shown.length
-    const groups = grouped(shown, (c) => `${c.place} ${c.connection}`).map(([, of]) => { const c = of[0]!; return html`<section class="group"><h2>${c.org}</h2><p class="muted">${t('由这个智能体准备：', 'Prepared by the agent: ')}${client(res, { kind: c.client, called: c.called, agent: c.agent })}${t('。', '.')} ${c.atOnce ? t('你按下按钮，打勾的就提交了。', 'Your press hands in what you ticked.') : t('你按下按钮后，由它继续提交打勾的。', 'After your press it goes on and hands in what you ticked.')}</p>${of.map((x) => text(res, x, stopped))}</section>` })
-    const later = !!left && html`<p>${t(`这里先列出 ${shown.length} 份，处理完再显示其余 ${left} 份。`, `These are the first ${shown.length}. The other ${left} are shown after them.`)}</p>`
-    const goes = grouped(shown, (c) => String(c.place)).map(([, of]) => html`<p class="note">${t('打勾的会送到：', 'What you ticked goes to: ')}<strong>${of[0]!.org}</strong>${grouped(of, (x) => reach(res, x)).map(([k, same]) => html`<br>${k}${shown.length > 1 && t(`（${same.length} 份）`, ` (${same.length})`)}`)}</p>`)
+    const groups = grouped(shown, (c) => `${c.place} ${c.connection}`).map(([, of]) => { const c = of[0]!, by = client(res, { kind: c.client, called: c.called, agent: c.agent }); return html`<section class="group"><h2>${c.org}</h2><p class="muted">${t(z`由这个智能体准备：${by}。`, e`Prepared by the agent: ${by}.`)} ${c.atOnce ? t('你按下按钮，打勾的就提交了。', 'Your press hands in what you ticked.') : t('你按下按钮后，由它继续提交打勾的。', 'After your press it goes on and hands in what you ticked.')}</p>${of.map((x) => text(res, x, stopped))}</section>` })
+    const later = !!left && html`<p>${t(z`这里先列出 ${shown.length} 份，处理完再显示其余 ${left} 份。`, e`These are the first ${shown.length}. The other ${left} are shown after them.`)}</p>`
+    const goes = grouped(shown, (c) => String(c.place)).map(([, of]) => { const org = html`<strong>${of[0]!.org}</strong>`; return html`<p class="note">${t(z`打勾的会送到：${org}`, e`What you ticked goes to: ${org}`)}${grouped(of, (x) => reach(res, x).text).map(([, same]) => { const whom = reach(res, same[0]!); return html`<br>${shown.length > 1 ? t(z`${whom}（${same.length} 份）`, e`${whom} (${same.length})`) : whom}` })}</p>` })
     return stopped ? html`${groups}${later}` : html`<form method="post" action="/confirm" autocomplete="off">${csrf(me)}${groups}${later}${goes}<div class="actions"><button>${t('确认打勾的', 'Confirm what I ticked')}</button></div></form>`
   }
   /** Agreed to, and an agent has yet to hand it in. Nothing waits for them here, but they see it and can take it back. */
   const agreedTo = (res: Response, kept: Confirmation[]): Html => {
     const t = inLang(res)
-    return html`<section><h2>${t('你已同意，等智能体提交', 'You agreed, for your agent to hand in')}</h2><p>${t('还没有提交。可以对准备它的智能体说：“提交我已经同意的内容”。', 'Not handed in yet. You can tell the agent that prepared it: “Hand in what I agreed to”.')}</p>${kept.map((c) => (isText(c) ? html`<div class="facts"><strong><a href="/confirm/${c.id}">${nameOf(c) ?? operation(res, c)}</a></strong><br><span class="muted">${c.org} · ${client(res, { kind: c.client, called: c.called, agent: c.agent })} · ${until(res, c)}</span>${instead(res, c)}
-      <div class="actions"><button class="plain" form="refuse" name="refuse" value="${mark(c)}">${t('收回同意，立即清除', 'Take back my yes and erase it')}</button></div></div>` : go(c, operation(res, c), [c.org ?? c.preview?.['组织'], until(res, c)].filter(Boolean).join(' · '))))}</section>`
+    return html`<section><h2>${t('你已同意，等智能体提交', 'You agreed, for your agent to hand in')}</h2><p>${t('还没有提交。可以对准备它的智能体说：“提交我已经同意的内容”。', 'Not handed in yet. You can tell the agent that prepared it: “Hand in what I agreed to”.')}</p>${kept.map((c) => (isText(c) ? html`<div class="facts"><strong><a href="/confirm/${c.id}">${nameOf(c) ?? operation(res, c)}</a></strong><br><span class="muted">${apart([c.org, client(res, { kind: c.client, called: c.called, agent: c.agent }), until(res, c)], tagOf(res))}</span>${instead(res, c)}
+      <div class="actions"><button class="plain" form="refuse" name="refuse" value="${mark(c)}">${t('收回同意，立即清除', 'Take back my yes and erase it')}</button></div></div>` : go(c, operation(res, c), apart([c.org ?? c.preview?.['组织'] as string | undefined, until(res, c)], tagOf(res)))))}</section>`
   }
   /** Whoever forgot one must not believe that it was sent. The text is erased, so only where it was to go and why it ended is left to say. */
   const notSent = (res: Response, gone: Lapsed[]): Html => {
     const t = inLang(res), WHY: Record<Lapsed['why'], string> = { late: t('到期前没有确认', 'not confirmed in time'), agreed: t('你同意过，但智能体没有在到期前提交', 'you agreed, but the agent did not hand it in in time'), changed: t('你的权限变了，或者智能体重新连接了，所以不能再确认', 'your permissions changed, or your agent connected again, so it could no longer be confirmed') }
-    return html`<section><h2>${t('没有提交的', 'Not handed in')}</h2><p>${t('这些没有提交，内容已经清除，所以这里不能显示标题。需要的话，请让你的智能体重新准备。这里保留 7 天。', 'These were not handed in. Their content is erased, so no title can be shown. If you still want one, ask your agent to prepare it again. They are listed here for 7 days.')}</p><ul>${gone.map((x) => html`<li>${when(x.at, tagOf(res))} · ${x.name} · ${WHY[x.why]}</li>`)}</ul></section>`
+    return html`<section><h2>${t('没有提交的', 'Not handed in')}</h2><p>${t('这些没有提交，内容已经清除，所以这里不能显示标题。需要的话，请让你的智能体重新准备。这里保留 7 天。', 'These were not handed in. Their content is erased, so no title can be shown. If you still want one, ask your agent to prepare it again. They are listed here for 7 days.')}</p><ul>${gone.map((x) => html`<li>${apart([when(x.at, tagOf(res)), x.name, WHY[x.why]], tagOf(res))}</li>`)}</ul></section>`
   }
   /** `said`: how the last press went, above what still waits. */
   async function list(res: Response, me: WebSession, o: { title?: string; /** All that was pressed was done. */ well?: boolean; said?: Html; status?: number; /** Ticks that were set before this press are gone. */ again?: boolean } = {}): Promise<void> {
     const { open, over, kept, gone } = await viewOpen(env, me.userId), stopped = await env.db.tx({}, writesStopped), t = inLang(res), texts = open.filter((c) => c.status === 'pending' && isText(c)), others = open.filter((c) => !texts.includes(c))
     // After a press that went well, what is left comes first: whoever reads only the heading must not think that this was all.
     const title = o.title === undefined ? t('等你确认', 'Waiting for your yes') : o.well && open.length ? t('还有等你确认的', 'More to confirm') : o.title
-    send(res, title, html`${o.said}${await closing(res, me, [...open, ...over, ...kept], true)}${stopped && !!open.length && html`<p class="warn" role="alert">${t(STOPPED, problem('UNAVAILABLE', STOPPED))}</p>`}
+    send(res, title, html`${o.said}${await closing(res, me, [...open, ...over, ...kept], true)}${stopped && !!open.length && html`<p class="warn" role="alert">${t(STOPPED, problemOf('UNAVAILABLE', STOPPED))}</p>`}
       ${open.length ? html`<p>${o.said ? html`<strong>${more(res, open.length)}</strong> ` : ''}${!!texts.length && !stopped && t('逐份打开，看完全文，在最下面打勾，再按最下面的按钮。没有打勾的不会提交。', 'Open each one, read all of it, tick it at its end, then press the button below them. What you do not tick is not handed in.')}</p>` : html`<p>${o.said ? t('没有别的等你确认了。', 'Nothing else waits for your yes.') : t('现在没有等你确认的内容。', 'Nothing waits for your yes now.')}</p>`}
       ${o.again && !!texts.length && html`<p class="note">${t('其他的都没有提交。刚才打过勾的，请重新打勾。', 'None of the others was handed in. If you had ticked some, please tick them again.')}</p>`}${!!texts.length && toTick(res, me, texts, stopped)}
-      ${!!others.length && html`<section><h2>${t('要单独打开确认的', 'To be confirmed on a page of its own')}</h2>${others.map((c) => go(c, nameOf(c) ?? operation(res, c), [nameOf(c) && operation(res, c), c.org ?? c.preview?.['组织'], c.status === 'confirmed' ? t('你已确认，还没有执行', 'you confirmed it, not carried out yet') : until(res, c)].filter(Boolean).join(' · ')))}</section>`}
+      ${!!others.length && html`<section><h2>${t('要单独打开确认的', 'To be confirmed on a page of its own')}</h2>${others.map((c) => go(c, nameOf(c) ?? operation(res, c), apart([nameOf(c) && operation(res, c), c.org ?? c.preview?.['组织'] as string | undefined, c.status === 'confirmed' ? t('你已确认，还没有执行', 'you confirmed it, not carried out yet') : until(res, c)], tagOf(res))))}</section>`}
       ${!!kept.length && agreedTo(res, kept)}
-      ${!!over.length && html`<section><h2>${t('不能再确认的', 'Can no longer be confirmed')}</h2><p>${t('组织内的权限变了、组织正在注销，或者组织暂时只有所有者可以进入。这些内容到期会清除，你也可以打开后现在清除。', 'Permissions in the organization have changed, it is being closed, or only owners can enter for now. This content is erased when its time is over. You can also open it and erase it now.')}</p>${over.map((c) => go(c, operation(res, c), [c.org, until(res, c)].filter(Boolean).join(' · ')))}</section>`}
+      ${!!over.length && html`<section><h2>${t('不能再确认的', 'Can no longer be confirmed')}</h2><p>${t('组织内的权限变了、组织正在注销，或者组织暂时只有所有者可以进入。这些内容到期会清除，你也可以打开后现在清除。', 'Permissions in the organization have changed, it is being closed, or only owners can enter for now. This content is erased when its time is over. You can also open it and erase it now.')}</p>${over.map((c) => go(c, operation(res, c), apart([c.org, until(res, c)], tagOf(res))))}</section>`}
       ${!!gone.length && notSent(res, gone)}
       ${[...texts, ...kept].some(isText) && html`<form id="refuse" method="post" action="/confirm">${csrf(me)}</form>`}${ways(res)}${whoami(res, me)}`, o.status ? { status: o.status } : {})
   }
@@ -203,21 +221,21 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, wh
   /** What a browser sends for several ticks. Each is `<id>.<digest>`: a tick agrees to the text it stood under and to nothing else. */
   const marks = (req: Request, name: string): [id: string, digest: string][] => [...new Set([(req.body as Record<string, unknown> | undefined)?.[name] ?? []].flat())].filter((x) => typeof x === 'string').map((x) => { const at = x.indexOf('.'); return at < 0 ? [x, ''] : [x.slice(0, at), x.slice(at + 1)] })
   const stillWaits = (res: Response): string => inLang(res)('内容还在等你确认。组织恢复接收以后，再回到这里确认。', 'The text still waits for your yes. Come back and confirm it once the organization takes new content again.')
-  type Told = { title: string; how: 'done' | 'kept' | 'refused' | 'not'; says: Html; note?: string | undefined }
+  type Told = { title: string | Html; how: 'done' | 'kept' | 'refused' | 'not'; says: Html; note?: string | undefined }
   /** One of them, by itself: whatever happens here ends here. */
   async function one(res: Response, me: WebSession, id: string, digest: string, wanted: Decision): Promise<Told> {
-    const t = inLang(res), lang = tagOf(res), not = (why: AppError) => html`${t('没有执行：', 'Nothing was done: ')}${t(why.message, problem(why.code, why.message))}`, again = html` ${t('需要的话，请让你的智能体重新准备。', 'If you still want it, ask your agent to prepare it again.')}`
-    let title = t('这一项', 'This one')
+    const t = inLang(res), lang = tagOf(res), not = (why: AppError) => nothingDone(res, why), again = html` ${t('需要的话，请让你的智能体重新准备。', 'If you still want it, ask your agent to prepare it again.')}`
+    let title: string | Html = t('这一项', 'This one')
     try {
       const c = await viewConfirmation(env, me.userId, id), page = (says: string) => html` <a href="/confirm/${c.id}">${says}</a>`
-      title = nameOf(c) ?? (c.status === 'consumed' ? await handedIn(env, me.userId, c) : null) ?? [operation(res, c), c.org].filter(Boolean).join(' · ')
+      title = nameOf(c) ?? (c.status === 'consumed' ? await handedIn(env, me.userId, c) : null) ?? apart([operation(res, c), c.org], lang)
       if (!isText(c)) return { title, how: 'not', says: html`${t('没有执行：这一项要在它自己的页面确认。', 'Nothing was done: this one is confirmed on its own page.')}${page(t('打开', 'Open'))}` }
       if (wanted === 'deny') {
         const { status } = await decideConfirmation(env, me.userId, id, 'deny', digest)
         return status === 'denied' ? { title, how: 'refused', says: html`${c.status === 'confirmed' ? inTag(TAKEN_BACK, lang) : t('已拒绝，没有提交，内容已清除。', 'Refused. It was not handed in, and its content is erased.')}` } : { title, how: 'not', says: html`${status === 'consumed' ? done(c.action, lang) : outcome(status, 'deny', lang)}` }
       }
       const x = await agree(me, c, digest)
-      if (x.how === 'done') { const note = adds(x.out); return { title, how: 'done', says: html`${done(c.action, lang)}${note?.own && html` ${t(note.text, tell(note.text) ?? note.text)}`}`, note: note && !note.own && !note.routine ? note.text : undefined } }
+      if (x.how === 'done') { const note = adds(x.out); return { title, how: 'done', says: html`${done(c.action, lang)}${note?.own && html` ${told(res, note.text)}`}`, note: note && !note.own && !note.routine ? note.text : undefined } }
       if (x.how === 'kept') return { title, how: 'kept', says: html`${inTag(STATUS_TEXT['confirmed']!, lang)}` }
       if (x.how === 'over') return { title, how: x.status === 'consumed' ? 'done' : 'not', says: html`${outcome(x.status, 'approve', lang, c.ended)}${c.ended === 'taken' && html` ${t('如果有更新的一份，它在下面。', 'If there is a newer one, it is below.')}`}` }
       if (x.how === 'waits') return { title, how: 'not', says: html`${not(x.why)} ${stillWaits(res)}` }
@@ -232,9 +250,10 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, wh
     if (!asked.length) return list(res, me, { status: 422, said: html`<p class="warn" role="alert">${t('没有打勾，所以什么都没有提交。请打开一份，看完全文后在最下面打勾。', 'Nothing was ticked, so nothing was handed in. Open one, read all of it and tick it at its end.')}</p>` })
     if (asked.length > MOST_TEXTS) return fail('INVALID', '一次处理的太多，请分几次。')
     const all: Told[] = []; for (const [id, digest] of asked) all.push(await one(res, me, id, digest, refused.length ? 'deny' : 'approve'))
-    const n = (how: Told['how']) => all.filter((x) => x.how === how).length, not = n('not'), sums = ([[n('done'), '项完成', 'done'], [n('kept'), '项已确认', 'confirmed'], [n('refused'), '项已拒绝', 'refused'], [not, '项没有完成', 'not done']] as const).filter(([k]) => k)
-    const title = not === all.length ? t('没有执行', 'Not done') : not ? t('有的没有完成', 'Some were not done') : n('kept') ? t('已确认', 'Confirmed') : n('refused') ? t('已拒绝', 'Refused') : t('已完成', 'Done')
-    return list(res, me, { title, well: !not, again: !!refused.length, said: html`<p class="${not ? 'warn' : 'note'}" role="${not ? 'alert' : 'status'}"><strong>${sums.map(([k, zh, en]) => t(`${k} ${zh}`, `${k} ${en}`)).join(t('，', ', '))}${t('。', '.')}</strong></p>
+    const n = (how: Told['how']) => all.filter((x) => x.how === how).length, not = n('not'), done = n('done'), kept = n('kept'), no = n('refused')
+    const sums = [!!done && t(z`${done} 项完成`, many(done, e`1 done`, e`${done} done`)), !!kept && t(z`${kept} 项已确认`, many(kept, e`1 confirmed`, e`${kept} confirmed`)), !!no && t(z`${no} 项已拒绝`, many(no, e`1 refused`, e`${no} refused`)), !!not && t(z`${not} 项没有完成`, many(not, e`1 not done`, e`${not} not done`))].filter((x) => x !== false).reduce((some, one) => t(z`${some}，${one}`, e`${some}, ${one}`))
+    const title = not === all.length ? t('没有执行', 'Not done') : not ? t('有的没有完成', 'Some were not done') : kept ? t('已确认', 'Confirmed') : no ? t('已拒绝', 'Refused') : t('已完成', 'Done')
+    return list(res, me, { title, well: !not, again: !!refused.length, said: html`<p class="${not ? 'warn' : 'note'}" role="${not ? 'alert' : 'status'}"><strong>${t(z`${sums}。`, e`${sums}.`)}</strong></p>
       ${all.map((x) => html`<div class="facts"><strong>${x.title}</strong><br>${x.says}</div>`)}${[...new Set(all.flatMap((x) => x.note ?? []))].map((x) => added(res, x))}` })
   }))
 
@@ -243,7 +262,7 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, wh
   const doneHere = async (res: Response, me: WebSession, c: Confirmation, first?: Row): Promise<void> => {
     const t = inLang(res), lang = tagOf(res), joined = ['create_org', 'accept_invite'].includes(c.action), connect = !!first && joined && !first['in_use'], note = c.action === 'commit_share' ? adds(first) : null, left = await rest(res, me, c)
     send(res, left.n ? t('这一项已完成，还有等你确认的', 'This one is done, more to confirm') : t('已完成', 'Done'), html`<p class="note" role="status"><strong>${done(c.action, lang)}</strong></p>${first && joined && html`<p>${!connect ? askYourself(lang) : t('要在这个智能体里使用它，请重新连接 A2A.FUN，并在授权页面上选择它。', 'To use it in this agent, connect A2A.FUN again and choose it on the page that opens.')}</p>`}${note && added(res, note.text)}${first && joined && firstMethod(lang)}
-      ${!left.n && html`<p>${connect || left.left || note && !note.routine ? '' : t('不用再做别的。', 'Nothing more to do here. ')}${t('可以回到对话，也可以关闭这个页面。', 'You can go back to the conversation or close this page.')}</p>`}${left.html}${ways(res)}${whoami(res, me)}`)
+      ${!left.n && html`<p>${connect || left.left || note && !note.routine ? t('可以回到对话，也可以关闭这个页面。', 'You can go back to the conversation or close this page.') : t('不用再做别的。可以回到对话，也可以关闭这个页面。', 'Nothing more to do here. You can go back to the conversation or close this page.')}</p>`}${left.html}${ways(res)}${whoami(res, me)}`)
   }
   /** An old link to a text that a newer one has replaced leads on to that one. */
   const onward = (res: Response, c: Confirmation): Html | false => !!c.newer && html`<p><a class="button" href="/confirm/${c.newer}">${inLang(res)('打开更新的一份', 'Open the newer one')}</a></p>`
@@ -255,7 +274,7 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, wh
   /** Agreed to but not done. Where trying again may help, the yes stays valid until it expires, here and for the agent, or until it is taken back here. `kept`: it was not agreed to at all. */
   const notDone = async (res: Response, me: WebSession, c: Confirmation, why?: AppError, kept = false): Promise<void> => {
     const t = inLang(res), again = !why || passing(why)
-    send(res, t('没有执行', 'Not done'), html`<p class="warn" role="alert">${why ? html`${t('没有执行：', 'Nothing was done: ')}${t(why.message, problem(why.code, why.message))}` : t('你已确认，但还没有执行。', 'You confirmed it, but it has not been carried out.')}</p>
+    send(res, t('没有执行', 'Not done'), html`<p class="warn" role="alert">${why ? nothingDone(res, why) : t('你已确认，但还没有执行。', 'You confirmed it, but it has not been carried out.')}</p>
       ${kept ? html`${prepareAgain(res)}${erase(res, me, c)}` : again ? html`<form method="post">${csrf(me)}${decide(res, why ? t('再试一次', 'Try again') : t('现在执行', 'Do it now'))}</form>` : prepareAgain(res)}${(await rest(res, me, c)).html}${whoami(res, me)}`, { status: why?.status ?? 200 })
   }
   r.get('/confirm/:id', signedIn(async (req, res, me) => {
@@ -265,20 +284,20 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, wh
     const waits = c.status === 'pending' && c.expiresAt > now(), lang = tagOf(res), t = inLang(res), title = t('确认操作', 'Confirm an action'), left = await rest(res, me, c), ends = waits ? await closing(res, me, [c], false) : []
     if (!waits || c.stale || c.paused) return send(res, title, html`${ends}<p>${isText(c) && c.ended === 'taken' ? inTag(c.newer ? NEWER : OVER, lang) : c.status !== 'pending' ? answered(c.status, c.expiresAt, now(), lang, c.ended) : c.paused && c.leaving ? html`${t('组织正在核对成员和授权，暂时只有所有者可以进入，所以这里不显示内容。你仍然可以退出。', 'The organization is checking its members and authorizations. For now only owners can enter, so the content is not shown here. You can still leave.')} <a href="/do/leave/${c.leaving}">${t('退出组织…', 'Leave…')}</a>` : c.paused ? t('组织正在核对成员和授权，暂时只有所有者可以进入，所以这里不显示内容，也不能确认。重新开放后，请回到智能体重新发起。', 'The organization is checking its members and authorizations. For now only owners can enter, so the content is not shown here and cannot be confirmed. Once it is open again, go back to your agent and start again.')
       : c.stale && ends.length ? t('这一项不能再确认，没有执行任何操作。', 'This can no longer be confirmed. Nothing was done.') : c.stale ? t('组织内的权限已变化，请回到智能体重新预览。', 'Permissions in the organization have changed. Go back to your agent and preview again.') : t('确认已过期，请回到智能体重新预览。', 'This confirmation has expired. Go back to your agent and preview again.')}</p>${onward(res, c)}${waits && erase(res, me, c)}${c.status === 'confirmed' && c.expiresAt > now() && takeBack(res, me, c)}${left.html}${whoami(res, me)}`)
-    if (heldBack(c.action) && await env.db.tx({}, writesStopped)) return send(res, title, html`<p class="warn" role="alert">${t(STOPPED, problem('UNAVAILABLE', STOPPED))}</p>${left.html}${whoami(res, me)}`, { status: 503 })
+    if (heldBack(c.action) && await env.db.tx({}, writesStopped)) return send(res, title, html`<p class="warn" role="alert">${t(STOPPED, problemOf('UNAVAILABLE', STOPPED))}</p>${left.html}${whoami(res, me)}`, { status: 503 })
     send(res, title, html`${ends}
       <div class="facts"><dl><dt>${t('操作', 'Action')}</dt><dd><strong>${operation(res, c)}</strong></dd>${!(c.org === null && c.preview && '组织' in c.preview) && html`<dt>${t('组织', 'Organization')}</dt><dd>${c.org ?? t('不属于任何组织', 'Does not belong to any organization')}</dd>`}<dt>${t('智能体自称', 'The agent calls itself')}</dt><dd>${client(res, { kind: c.client, called: c.called, agent: c.agent }, true)}</dd>
         <dt>${t('有效期至', 'Valid until')}</dt><dd>${when(c.expiresAt, lang)}</dd></dl></div>
       <h2>${t('将要执行的内容', 'What will be done')}</h2>${whole(res, c)}
       <p>${t('请核对全部内容。确认只对这份内容有效一次。', 'Check all of it. Your confirmation is valid once, and only for this content.')}</p>${isText(c) && line(res, c)}${left.left}
       <form method="post">${csrf(me)}<input type="hidden" name="digest" value="${c.digest}">${decide(res, t('确认执行', 'Confirm and run'))}</form>
-      ${left.n ? html`<p class="note">${t(`另外还有 ${left.n} 项等你确认。`, left.n === 1 ? '1 more waits for your yes.' : `${left.n} more wait for your yes.`)} <a href="/confirm">${t('看全部，可以一起处理', 'See all of them on one page')}</a></p>` : html`<p class="muted"><a href="/confirm">${t('所有等你确认的内容都在这里', 'Everything that waits for your yes is here')}</a></p>`}${whoami(res, me)}`)
+      ${left.n ? html`<p class="note">${t(z`另外还有 ${left.n} 项等你确认。`, many(left.n, e`1 more waits for your yes.`, e`${left.n} more wait for your yes.`))} <a href="/confirm">${t('看全部，可以一起处理', 'See all of them on one page')}</a></p>` : html`<p class="muted"><a href="/confirm">${t('所有等你确认的内容都在这里', 'Everything that waits for your yes is here')}</a></p>`}${whoami(res, me)}`)
   }))
   r.post('/confirm/:id', ...posted(async (req, res, me) => {
     const wanted = field(req, 'decision') === 'erase' ? 'erase' as const : decision(req), id = String(req.params['id']), c = await viewConfirmation(env, me.userId, id), lang = tagOf(res)
     const x: Result = wanted === 'approve' ? await agree(me, c, field(req, 'digest')) : { how: 'over', ...await decideConfirmation(env, me.userId, id, wanted, field(req, 'digest')) }
     if (x.how === 'done' || x.how === 'over' && c.atOnce && x.status === 'consumed') return doneHere(res, me, c, x.how === 'done' ? x.out : undefined)
-    if (x.how === 'waits') return send(res, inLang(res)('没有执行', 'Not done'), html`<p class="warn" role="alert">${inLang(res)('没有执行：', 'Nothing was done: ')}${inLang(res)(x.why.message, problem(x.why.code, x.why.message))}</p><p>${stillWaits(res)}</p>${(await rest(res, me, c)).html}${whoami(res, me)}`, { status: x.why.status })
+    if (x.how === 'waits') return send(res, inLang(res)('没有执行', 'Not done'), html`<p class="warn" role="alert">${nothingDone(res, x.why)}</p><p>${stillWaits(res)}</p>${(await rest(res, me, c)).html}${whoami(res, me)}`, { status: x.why.status })
     if (x.how === 'failed' || x.how === 'blocked') return notDone(res, me, c, x.why, x.how === 'blocked')
     const status = x.how === 'over' ? x.status : 'confirmed', left = await rest(res, me, c)
     send(res, inLang(res)('确认操作', 'Confirm an action'), html`<p>${wanted === 'erase' ? inTag(status === 'cancelled' ? ERASED : STATUS_TEXT[status]!, lang) : status === 'denied' && c.status === 'confirmed' && !c.atOnce ? inTag(TAKEN_BACK, lang) : wanted === 'approve' && c.newer ? inTag(NEWER, lang) : outcome(status, wanted, lang, c.ended)}</p>${wanted === 'approve' && onward(res, c)}${status === 'confirmed' && ['create_org', 'accept_invite'].includes(c.action) && firstMethod(lang)}${left.html}${ways(res)}${whoami(res, me)}`)
