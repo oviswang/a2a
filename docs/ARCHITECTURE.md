@@ -83,6 +83,7 @@ the person's own pages (/do) ───────────── browser ses
 15. **What agents are told fits the connection and holds nothing a member wrote** (`INSTRUCTIONS` in `apps/service/mcp.ts` and
     in the Companion). Some clients pass on only the first line, cut after about 250 characters: it holds the whole rule in at
     most 245. Others pass on nothing, so the tool descriptions say the same on their own, in at most 1,000 characters each.
+    The Companion's rule and its skill for finding are written from the service's by `scripts/companion-texts.ts`; a test compares them.
 16. **Which tools a client is shown depends on the kind of client, never on a role or an organization** (`apps/service/tools.ts`),
     because clients keep the list. A Companion, known by its registered name or by `session` mode, gets every operation. All
     others get 15 everyday ones without output schemas, and `find_tools`, `run_read_tool` and `run_change_tool` for the rest:

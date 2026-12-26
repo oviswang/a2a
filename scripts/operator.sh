@@ -169,7 +169,7 @@ case "${1:-}" in
     node packages/companion-core/package.mjs "$plugin" >/dev/null
     claude plugin list 2>/dev/null | grep -q a2a-companion@a2a-fun || { claude plugin marketplace add "$plugin" >/dev/null; claude plugin install a2a-companion@a2a-fun --config "service_url=$url" >/dev/null; }
     echo; echo "第二次登录：A2A.FUN。"
-    A2A_COMPANION_HOME="$HOME/.claude/plugins/data/a2a-companion-a2a-fun" A2A_SERVICE_URL="$url" node "$plugin/a2a-companion/companion/bin/a2a-companion.mjs" login "$tool/node_modules/.bin/claude" --client claude_code
+    A2A_COMPANION_HOME="$HOME/.claude/plugins/data/a2a-companion-a2a-fun" A2A_SERVICE_URL="$url" LC_ALL=zh_CN.UTF-8 node "$plugin/a2a-companion/companion/bin/a2a-companion.mjs" login "$tool/node_modules/.bin/claude" --client claude_code
     mkdir -p "$work"; cd "$work"
     # In tmux, so that a second window can press keys here and a closed browser does not end the session.
     command -v tmux >/dev/null || exec claude

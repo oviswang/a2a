@@ -12,7 +12,7 @@
 - A question left for the organization shows no name. In a small organization, or from what it says, somebody may still guess who asked, and also when a question disappears just as a person leaves. Taking it back erases its text here at once, but not what a maintainer has already read, and backups keep it until they expire.
 - Whoever operates the service can reach the database, and so can see who left a question.
 - When a problem was corrected, only old work with a recorded use is listed for another look, for 180 days. Work that was never recorded may be affected too. What somebody writes after looking again is their own word and proves nothing.
-- The service answers agents in English. The Companion's own prompts are in Chinese. Agents usually answer you in your language.
+- The service answers agents in English. The Companion's own prompts are in Chinese or English. Agents usually answer you in your language.
 - After you connect a client to another organization or with another account, an old conversation still holds what was read there before. The service cannot see or clear that. Open a new conversation.
 
 # 已知限制

@@ -5,7 +5,7 @@
 import fs from 'node:fs'
 import { CAPABILITIES, capabilitiesOf, records } from '../src/capabilities.mjs'
 
-const CONFIG = { claude_code: 'plugin: .mcp.json, hooks/hooks.json, userConfig.service_url', codex: 'config.toml [mcp_servers.a2a], hooks.json' }
+const CONFIG = { claude_code: 'plugin: .mcp.json, hooks/hooks.json, userConfig.service_url', codex: 'config.toml [mcp_servers.a2a-companion], hooks.json' }
 const WHY = {
   ide: 'not installed here; needs a live session in the editor', cloud: 'needs a live cloud session under a real account; the bridge detects it where the client says so and stays in single-org read mode', other: 'not recognised, so everything stays off',
 }
