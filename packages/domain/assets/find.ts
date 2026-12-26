@@ -290,7 +290,7 @@ async function laterResults(ctx: Ctx, v: Row): Promise<Obj[]> {
 
 const download = defineOp<{ ref: string; format?: 'json' | 'skill_md' }, unknown>({
   name: 'request_download', title: '下载一个版本', scope: 'org', write: false,
-  description: 'Use only when the person asks for a file of one version. Checks the download right again on every call and returns the file content directly; there is never a link that could be passed on. Being able to read a version does not include downloading it. For a skill, format skill_md gives a SKILL.md that Claude or Codex can load: text only, without scripts or tool permissions, and it names the fixed version, the license and the end date; it does not update itself. For a package of the organization\'s assets an owner uses request_export.',
+  description: 'Use only when the person asks for a file of one version. Checks the download right again on every call and returns the file content directly; there is never a link that could be passed on. Being able to read a version does not include downloading it. For a skill, format skill_md gives a SKILL.md that Claude or Codex can load: text only, without scripts or tool permissions, and it names the fixed version, the license and the end date; it does not update itself. An agent loads and follows it, so the person should read it first; commands and file references in it are written so that they neither run nor load by themselves. For a package of the organization\'s assets an owner uses request_export.',
   input: input({ ref: REF, format: { enum: ['json', 'skill_md'], description: 'Default json.' } }, ['ref']),
   handler: async (ctx, { ref, format = 'json' }) => {
     const v = await opened(ctx, ref)
