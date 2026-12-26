@@ -1,10 +1,12 @@
 /** Reading what a caller sends: how much, in what form, and how much of it the whole service holds at the same moment. */
 import express, { type Request, type RequestHandler, type Response } from 'express'
+import { AppError } from '#core/errors.ts'
 import { HttpError, refuseDeep, tooMany } from './respond.ts'
 
 const KB = 1024, MB = 1024 * KB, ORDINARY = 16 * KB, SMALL = 256 * KB, TINY = 2 * KB
 /** Far more than any operation takes. Each value costs many times its two or three characters in memory. */
 export const MAX_VALUES = 10_000
+const compressed = (req: Request): boolean => (req.headers['content-encoding'] ?? 'identity').toLowerCase() !== 'identity'
 const busy = () => new HttpError(503, 'UNAVAILABLE', '服务现在很忙，这次没有执行。请稍后重试。', { 'Retry-After': '5' })
 
 /** So much of something at once. Whoever finds none waits in line, first come first served. */
@@ -43,6 +45,53 @@ function refuseMany(_req: unknown, _res: unknown, body: Buffer, encoding: string
   }
 }
 
+/**
+ * Ends a request whose body comes too slowly: below a good pace while `awaited`, and in any case in the end. Returns what stops watching.
+ * Counted in ticks, so that a moment in which the service itself stood still is nobody's fault.
+ */
+function pace(req: Request, size: number, tickMs: number, awaited: () => boolean): () => void {
+  const from = req.socket.bytesRead; let ms = 0
+  const slow = setInterval(() => { ms += tickMs; if (ms > 20 * tickMs + size / 25 || awaited() && ms >= 4 * tickMs && req.socket.bytesRead - from < size * ms / (20 * tickMs)) req.destroy() }, tickMs)
+  return () => clearInterval(slow)
+}
+
+/** Of how much one part of what somebody holds is counted, such as an address: its name and the bytes it may have here at once. */
+export type Share = readonly [key: string, most: number]
+/**
+ * For what is read before we know who sends it: forms, tokens, events of business systems. `most` bytes at once for all of them, and less for each
+ * share, from before the first byte is read until the answer is out. The rest waits unread. These places are apart from those of bodyReader(), so that strangers never take one from a member.
+ */
+export function strangers(most: number, { waitMs = 20_000, tickMs = 500 } = {}): (req: Request, res: Response, limit: number, shares: readonly Share[]) => Promise<void> {
+  const all = new Room(most, 300, waitMs), each = new Map<string, { room: Room; used: number }>()
+  return async (req, res, limit, shares) => {
+    if (compressed(req)) throw new HttpError(415, 'INVALID', '不接受压缩的请求体。', { 'Accept-Encoding': 'identity' })
+    // One that says it is longer than the limit is not read at all: the parser refuses it. One that does not say counts as the longest.
+    const size = Math.max(TINY, Math.min(Number(req.headers['content-length'] ?? limit), limit)), held: (() => void)[] = []
+    const mine = shares.map(([key, most]) => { let p = each.get(key); if (!p) each.set(key, p = { room: new Room(most, 100, waitMs), used: 0 }); p.used++; held.push(() => { if (--p.used === 0) each.delete(key) }); return p.room })
+    let left = false; const leave = () => { if (!left) { left = true; for (const free of held.reverse()) free() } }
+    try { for (const room of mine) held.push(await room.take(size, () => tooMany(5))); held.push(await all.take(size, busy)) } catch (e) { leave(); throw e }
+    if (req.destroyed || res.destroyed) { leave(); throw busy() }          // nobody is there to read it
+    const watched = pace(req, size, tickMs, () => all.awaited || mine.some((room) => room.awaited))
+    held.push(watched); req.once('end', watched); res.once('finish', leave).once('close', leave)
+  }
+}
+/** The bytes of one event as they were sent, because the signature covers them. */
+export function eventReader(limit = ORDINARY): { refuse: (req: Request) => void; read: (req: Request, res: Response, connector: string, from: string) => Promise<Buffer> } {
+  const hold = strangers(40 * limit), parse = express.raw({ type: () => true, limit, inflate: false })
+  return {
+    /** What needs no look at who it is for. */
+    refuse: (req) => {
+      if (compressed(req)) throw new AppError('INVALID', '请求格式不正确。')
+      if (Number(req.headers['content-length'] ?? 0) > limit) throw new HttpError(413, 'INVALID', '内容超过大小限制。')
+    },
+    read: async (req, res, connector, from) => {
+      await hold(req, res, limit, [[`from:${from}`, 4 * limit], [`to:${connector}`, 12 * limit]])
+      await new Promise<void>((ok, no) => parse(req, res, (e?: unknown) => (e ? no(e) : ok())))
+      return Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0)
+    },
+  }
+}
+
 /** Somebody goes on working without an answer to this one. So it waits no longer than `latest`, and `unserved` is told instead of a refusal when there was no place. */
 export interface Lookup { latest: number; unserved: () => void }
 /**
@@ -66,14 +115,13 @@ export function bodyReader({ waitMs = 20_000, tickMs = 500, fetchMs = 60_000 } =
   }
   return (limit, personOf, lookupIn) => {
     const parse = express.json({ limit, inflate: false, verify: refuseMany })
-    /** Reads it, at a good pace while `awaited`. Counted in ticks, so that a moment in which the service itself stood still is nobody's fault. */
+    /** Reads it, at a good pace while `awaited`. */
     const read = (req: Request, res: Response, size: number, awaited: () => boolean) => new Promise<void>((ok, no) => {
-      const from = req.socket.bytesRead; let ms = 0
-      const slow = setInterval(() => { ms += tickMs; if (ms > 20 * tickMs + size / 25 || awaited() && ms >= 4 * tickMs && req.socket.bytesRead - from < size * ms / (20 * tickMs)) req.destroy() }, tickMs)
-      parse(req, res, (e?: unknown) => { clearInterval(slow); if (e) no((e as { answer?: Error }).answer ?? e); else refuseDeep(req, res, (e) => (e ? no(e) : ok())) })
+      const watched = pace(req, size, tickMs, awaited)
+      parse(req, res, (e?: unknown) => { watched(); if (e) no((e as { answer?: Error }).answer ?? e); else refuseDeep(req, res, (e) => (e ? no(e) : ok())) })
     })
     return async (req: Request, res, next) => {
-      if ((req.headers['content-encoding'] ?? 'identity').toLowerCase() !== 'identity') throw new HttpError(415, 'INVALID', '不接受压缩的请求体，请直接发送 JSON。', { 'Accept-Encoding': 'identity' })
+      if (compressed(req)) throw new HttpError(415, 'INVALID', '不接受压缩的请求体，请直接发送 JSON。', { 'Accept-Encoding': 'identity' })
       const said = req.headers['content-length'], size = said === undefined ? limit : Number(said)
       if (size > limit) throw new HttpError(413, 'INVALID', '内容超过大小限制。')
       const person = personOf(res), shared = size > SMALL ? large : small, p = people.get(person); let lookup: Lookup | undefined, early = false

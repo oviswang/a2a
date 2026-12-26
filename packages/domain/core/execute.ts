@@ -7,7 +7,7 @@ import { AppError, fail, fromDatabase } from './errors.ts'
 import { tooLong } from './bounds.ts'
 import { goesOn, paused, refuseNewLearning, refuseWhenStopped } from './stop.ts'
 import { leftOver, LEFT_OVER, NEWER, placed, takePlace, type Placed } from './place.ts'
-import { storedBytes } from './usage.ts'
+import { countStored, isFull } from './usage.ts'
 import { digestOf, doUrl, forThePerson, newId, sha256, UNTRUSTED, type Json } from './util.ts'
 
 const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false, allowUnionTypes: true })
@@ -51,7 +51,7 @@ export async function admit(env: Env, tx: Tx, op: Op, org: Pick<OrgScope, 'id' |
   refuseNewLearning(env, op, approved ? undefined : input)
   if (op.sensitive && !org.trusted) notByAgent(env, op, input)
   if (op.write && shut.writes_paused && !op.allowWhenPaused) throw paused()
-  if (op.write && !op.allowWhenPaused && env.storageLimit && await storedBytes(tx, org.id) >= env.storageLimit)
+  if (op.write && !op.allowWhenPaused && await isFull(env, tx, org.id))
     throw new AppError('QUOTA', '组织的存储额度已用完，暂时不能新增内容。读取不受影响。', { retryable: false })
 }
 
@@ -251,6 +251,7 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
         const out = await op.handler(ctx, input)
         await ctx.audit(op.name, null)
         await stillAllowed(ctx)
+        if (ctx.org) await countStored(env, tx, ctx.org.id)
         return JSON.parse(JSON.stringify(out ?? null))
       }
       if (!opts.idempotencyKey) return fail('INVALID', '写操作需要 Idempotency-Key。')
@@ -305,6 +306,7 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
       }
       await tx.run('UPDATE idempotency SET response=$6 WHERE org_id=$1 AND actor=$2 AND client=$3 AND operation=$4 AND key=$5', [...scopeKey, JSON.stringify(forReplay(out))])
       await stillAllowed(ctx)
+      if (ctx.org) await countStored(env, tx, ctx.org.id)
       return JSON.parse(JSON.stringify(out ?? null))
     }, until ? { until, each: most?.each } : undefined)
     if (data && typeof data === 'object' && 'next_cursor' in data) {

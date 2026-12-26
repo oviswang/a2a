@@ -5,7 +5,7 @@ import { AppError, BUSY } from '#core/errors.ts'
 import { newId } from '#core/util.ts'
 import { allOps } from '#domain/registry.ts'
 import { apiRoutes, lookupOf } from './api.ts'
-import { bodyReader } from './bodies.ts'
+import { bodyReader, eventReader, strangers } from './bodies.ts'
 import type { ServiceConfig } from './config.ts'
 import { languages } from './language.ts'
 import { Limiter, network, Turns, watchRefusals } from './limits.ts'
@@ -17,6 +17,7 @@ import { csp, sendProblem, webRoutes } from './web.ts'
 
 /** The longest somebody waits to learn whether their token is good. Usually that takes milliseconds. */
 const TOKEN_CHECK_MS = 10_000
+const inBrowser = (req: Request): boolean => ['GET', 'POST'].includes(req.method) && req.accepts(['json', 'html']) === 'html'
 /** Everything the service answers over HTTP. `env.appOrigin` must equal `config.appOrigin`. */
 export function createApp(base: Env, config: ServiceConfig, ops: readonly Op[] = allOps, usage = new UsageMeter(base)): Express {
   const env = watchRefusals(base)
@@ -72,10 +73,16 @@ export function createApp(base: Env, config: ServiceConfig, ops: readonly Op[] =
     res.on('finish', () => { if (res.statusCode >= 400 && res.statusCode !== 429) limiter.hit(key, config.limits.ip) })
     return exchange(req, res, next)
   })
+  /** The longest form there is, and how much of forms one address and everybody may have here at once. */
+  const FORM = 64 * 1024, forms = (scope: string): express.RequestHandler => {
+    const hold = strangers(40 * FORM)
+    return async (req, res, next) => { if (!['GET', 'HEAD'].includes(req.method)) await hold(req, res, FORM, [[`${scope}:${network(req.ip)}`, 4 * FORM]]); next() }
+  }
+  app.use('/oauth', forms('oauth'))
   // In the words of OAuth, or clients take the refusal for the end of their connection and send the person to sign in again.
   const wait: express.ErrorRequestHandler = (e, _req, res, next) => {
-    if (!(e instanceof HttpError) || e.httpStatus !== 429) return next(e)
-    res.set(e.headers).status(429).json({ error: 'temporarily_unavailable', error_description: 'Too many requests. Try again later.' })
+    if (!(e instanceof HttpError) || ![429, 503].includes(e.httpStatus)) return next(e)
+    res.set(e.headers).status(e.httpStatus).json({ error: 'temporarily_unavailable', error_description: 'Too many requests. Try again later.' })
   }
   app.use('/oauth/token', wait)
   app.use('/login', byIp('login'))
@@ -120,14 +127,22 @@ export function createApp(base: Env, config: ServiceConfig, ops: readonly Op[] =
     const message = `服务地址是 ${config.mcpResource} 。`
     throw req.headers.authorization ? new AppError('NOT_FOUND', message) : refusal(config, 401, message)
   })
-  app.all('/mcp', async (req, _res, next) => { await caller(req); next() }, methodNotAllowed)
+  app.all('/mcp', async (req, res, next) => {
+    try { await caller(req) } catch (e) {
+      if (!(e instanceof HttpError && e.httpStatus === 401 && inBrowser(req))) throw e
+      // Somebody opened the address of the service to see what is there. The start page says what to do with it.
+      res.set(e.headers).status(401); req.url = '/'; return next('route')
+    }
+    next()
+  }, methodNotAllowed)
   app.use('/v1/openapi.json', byIp('openapi'))
   app.use(apiRoutes(env, config, ops, bodies, caller, inTurn, {
     arrived: (id, ip) => { const wait = limiter.hit(`events-ip:${network(ip)}`, config.limits.connection) || limiter.full(`events:${id}`, config.limits.connection); if (wait) throw tooMany(wait) },
-    inTurn: (org, work) => turns.run([`org:${org}`], work),
+    ...eventReader(), from: (req) => network(req.ip),
+    inTurn: (org, work) => { usage.add(org, 0); return turns.run([`org:${org}`], work) },
     verified: (id) => { limiter.hit(`events:${id}`, config.limits.connection) },
   }))
-  app.use(byIp('pages', 3), webRoutes(env, provider, config, (userId, work) => turns.run([`person:${userId}`], work)))
+  app.use(byIp('pages', 3), forms('pages'), webRoutes(env, provider, config, (userId, work) => turns.run([`person:${userId}`], work)))
 
   app.use(() => { throw new AppError('NOT_FOUND', '没有这个页面。') })
   const onError: express.ErrorRequestHandler = (e, req, res, _next) => {
@@ -135,7 +150,7 @@ export function createApp(base: Env, config: ServiceConfig, ops: readonly Op[] =
     // execute() logs its own failures; this covers what never reached it.
     if (err.code === 'INTERNAL' && !(e instanceof AppError)) env.log('http.failed', { name: (e as Error)?.name ?? 'Error', request_id: res.locals['requestId'] })
     // Somebody looking at this in a browser gets a page. Programs, which do not ask for one, get JSON.
-    if (req.method === 'GET' && !res.headersSent && req.accepts(['json', 'html']) === 'html') sendProblem(res, err)
+    if (!res.headersSent && inBrowser(req)) sendProblem(res, err)
     else sendError(res, err)
   }
   app.use(onError)

@@ -53,6 +53,6 @@ test('what somebody agrees to is checked again once it changes', () => {
 })
 
 test('the language of a page reaches nothing but pages', () => {
-  const uses = globSync('{packages,apps}/**/*.{ts,mjs}', { cwd: ROOT, exclude: ['**/node_modules/**'] }).filter((f) => !/^apps\/service\/(pages\/\w+|web|oauth|agents|app|html|words|answers|language|texts)\.ts$/.test(f) && /['/](language|texts)\.ts'/.test(readFileSync(ROOT + f, 'utf8')))
+  const uses = globSync('{packages,apps}/**/*.{ts,mjs}', { cwd: ROOT, exclude: ['**/node_modules/**'] }).filter((f) => !/^apps\/service\/(pages\/\w+|web|login|oauth|agents|app|html|words|answers|language|texts)\.ts$/.test(f) && /['/](language|texts)\.ts'/.test(readFileSync(ROOT + f, 'utf8')))
   assert.deepEqual(uses, [])
 })

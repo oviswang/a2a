@@ -22,9 +22,13 @@ export function within<T>(work: Promise<T>, until: number, over: () => void = ()
   return new Promise((go, no) => { const timer = setTimeout(() => { over(); no(late()) }, Math.max(0, until - Date.now())); work.then((x) => { clearTimeout(timer); go(x) }, (e: unknown) => { clearTimeout(timer); no(e) }) })
 }
 
+/** About what a row takes beside its values. */
+const ROW = 40
+const bytesOf = (v: unknown): number => (typeof v === 'string' ? Buffer.byteLength(v) : v === null || v === undefined || typeof v !== 'object' || v instanceof Date ? 8 : ArrayBuffer.isView(v) ? v.byteLength : Buffer.byteLength(JSON.stringify(v)))
+
 /** One transaction with a fixed scope. Every query in the domain goes through this. */
 export class Tx {
-  readonly #client: pg.PoolClient; readonly #limit: Limit | undefined; #most: number
+  readonly #client: pg.PoolClient; readonly #limit: Limit | undefined; #most: number; #written = 0
   /** `most`: what the database was told already, in milliseconds. */
   constructor(client: pg.PoolClient, limit?: Limit, most = Infinity) { this.#client = client; this.#limit = limit; this.#most = most }
   /** With an end, no statement starts after it, and none runs on past it. The database is only told anew when little time is left. */
@@ -34,8 +38,11 @@ export class Tx {
       const most = room(this.#limit)
       if (most < this.#most - SLACK) { await this.#client.query(`SET LOCAL statement_timeout=${Math.ceil(most)}`); this.#most = most }
     }
+    if (params && /^\s*(INSERT|UPDATE)/.test(sql)) this.#written += params.reduce<number>((n, v) => n + bytesOf(v), ROW)
     return this.#client.query<T>(sql, params)
   }
+  /** About how many bytes this transaction has written: the values it handed over, not what a statement copied inside the database. */
+  get written(): number { return this.#written }
   async rows<T extends Row = Row>(sql: string, params: unknown[] = []): Promise<T[]> {
     return (await this.#query<T>(sql, params)).rows
   }

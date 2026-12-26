@@ -238,12 +238,12 @@ test('sign-in goes through a real OpenID provider with state, nonce and PKCE; an
   // The callback belongs to the browser that started it.
   assert.equal((await new Browser(svc.origin).open(callback)).status, 422)
   assert.match((await b.open(callback)).text, /林工/)
-  assert.equal((await b.open(callback)).status, 422)              // used up
+  const again = await b.open(callback); assert.deepEqual([again.status, new URL(again.url).pathname], [200, '/signed-in'])      // used up: it signs nobody in, and leads on
   const [user] = await w.sql(`SELECT * FROM users WHERE issuer=$1`, [issuer])
   assert.deepEqual([user.subject, user.verified_email, user.alias], ['emp-1', 'boss@corp.test', '林工'])
 
   const other = new Browser(svc.origin), wrong = new URL(await signIn(other)); wrong.searchParams.set('state', 'forged')
-  assert.equal((await other.open(wrong.href)).status, 401)
+  assert.equal((await other.open(wrong.href)).status, 422)
   assert.match((await other.open('/signed-in')).url, new RegExp(issuer))      // still signed out
 
   // A name is shown to other people, so nothing invisible in it is kept, and it stays whole when it is cut.

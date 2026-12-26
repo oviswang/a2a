@@ -5,7 +5,7 @@ import { execute, unanswered, type CallOptions } from '#core/execute.ts'
 import { AppError, fail } from '#core/errors.ts'
 import { ingestReceipt, type OrgTurn } from '#domain/receipts.ts'
 import { answer, refused } from './answers.ts'
-import type { bodyReader, Lookup } from './bodies.ts'
+import type { bodyReader, eventReader, Lookup } from './bodies.ts'
 import type { ServiceConfig } from './config.ts'
 import type { Caller } from './oauth.ts'
 import { openapi } from './openapi.ts'
@@ -31,7 +31,7 @@ export function lookupOf(res: Response, op: Op | undefined, input: unknown): Loo
   return l && { latest: l.all === undefined ? Infinity : (c.since ?? Date.now()) + l.all, unserved: () => { res.locals['caller'] = { ...c, unserved: true } satisfies Caller } }
 }
 
-export function apiRoutes(env: Env, config: ServiceConfig, ops: readonly Op[], bodies: ReturnType<typeof bodyReader>, callerOf: (req: Request) => Promise<Caller>, inTurn: InTurn, events: { arrived(id: string, ip: string): void; inTurn: OrgTurn; verified(id: string): void }): express.Router {
+export function apiRoutes(env: Env, config: ServiceConfig, ops: readonly Op[], bodies: ReturnType<typeof bodyReader>, callerOf: (req: Request) => Promise<Caller>, inTurn: InTurn, events: ReturnType<typeof eventReader> & { arrived(id: string, ip: string): void; from(req: Request): string; inTurn: OrgTurn; verified(id: string): void }): express.Router {
   const r = express.Router(), byName = new Map(ops.map((o) => [o.name, o]))
   const person = (res: Response) => (res.locals['caller'] as Caller).principal.userId, body = bodies(1024 * 1024, person, (req, res) => lookupOf(res, byName.get(String(req.params['name'])), (req.body as { input?: unknown } | undefined)?.input))
   // Raw imports are larger; the operation itself enforces rows, fields and formats.
@@ -54,12 +54,13 @@ export function apiRoutes(env: Env, config: ServiceConfig, ops: readonly Op[], b
   // The same for everybody until the next start, so it is written out once.
   let description: Buffer | undefined
   r.get('/v1/openapi.json', (_req, res) => { res.set('Cache-Control', 'public, max-age=300').type('json').send(description ??= Buffer.from(JSON.stringify(openapi(ops, config, ALIASES)))) })
-  // The signature covers the bytes as sent, so a compressed body is refused rather than unpacked for a stranger.
-  r.post('/v1/connectors/:id/events', (req, _res, next) => { events.arrived(String(req.params['id']), req.ip ?? ''); next() }, express.raw({ type: () => true, limit: '16kb', inflate: false }), async (req, res) => {
+  // The signature covers the bytes as sent, so a compressed body is refused rather than unpacked for a stranger. Nothing is read for a connection that does not exist.
+  r.post('/v1/connectors/:id/events', async (req, res) => {
+    const id = String(req.params['id']); events.arrived(id, req.ip ?? ''); events.refuse(req)
     const headers = Object.fromEntries(Object.entries(req.headers).flatMap(([k, v]) => (typeof v === 'string' ? [[k, v]] : [])))
-    const out = await ingestReceipt(env, { connectorId: String(req.params['id']), headers, rawBody: Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0) }, events.inTurn)
+    const out = await ingestReceipt(env, { connectorId: id, headers, rawBody: () => events.read(req, res, id, events.from(req)) }, events.inTurn)
     // These answers come before the signature is accepted, or do not depend on it. Counting them would let a stranger use up the connector's limit.
-    if (![401, 413, 503].includes(out.status)) events.verified(String(req.params['id']))
+    if (![401, 413, 503].includes(out.status)) events.verified(id)
     res.status(out.status).json(out.status < 400 ? out.body : { ...out.body, ...refused('INVALID', String(out.body['message'])), request_id: res.locals['requestId'] })
   })
   r.post('/v1/ops/:name', authenticated, parse, (req, res) => run(req, res, byName.get(String(req.params['name']))))

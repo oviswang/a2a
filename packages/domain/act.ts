@@ -9,6 +9,7 @@ import type { Row } from '#core/db.ts'
 import { admit, REFUSALS, stillMember, validate } from '#core/execute.ts'
 import { AppError, fail, fromDatabase, notFound } from '#core/errors.ts'
 import { refuseWhenStopped, goesOn, writesStopped } from '#core/stop.ts'
+import { countStored } from '#core/usage.ts'
 import { digestOf, formatRef, parseRef, sameName, tail, type Json } from '#core/util.ts'
 import { followFor } from './attention.ts'
 import { type Closing, closingOf, insideOwn, invitationText, openInvites, otherKeepers, ownOrgs, previewAssign, shut } from '#ops/identity.ts'
@@ -173,6 +174,7 @@ async function onceOnly(c: Ctx, name: string, once: string, input: Obj, act: () 
   const out = await act()
   await c.tx.run('UPDATE idempotency SET response=$6 WHERE org_id=$1 AND actor=$2 AND client=$3 AND operation=$4 AND key=$5', [...key, JSON.stringify(out)])
   await stillMember(c)
+  await countStored(c.env, c.tx, c.org.id)
   return out
 }
 /** The operation itself, after its preview was compared: `input` holds what the preview added to it. */
