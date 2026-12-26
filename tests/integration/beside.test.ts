@@ -1,9 +1,11 @@
 /** Whoever reads a method gets its exception with it: one counterexample, one standard, and which required part holds for less. Made-up people and content. */
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { Tx } from '#core/db.ts'
 import { estimateTokens } from '#domain/assets/find.ts'
 import { accept, approve, complete, join, judgeAll, markVerified, put, submit, world } from './assets-fixtures.ts'
+import { devMethods, fill, person } from '../../scripts/trigger-probe/world.ts'
 
 type Obj = Record<string, any>
 const w = await world(); delete w.env.orgLearning; await judgeAll(w)
@@ -141,4 +143,12 @@ test('switched off: nothing stands beside a method, no proposal says that it wil
     const send = () => lin.call('commit_share', { intent_id: p.intent_id }), { submission_id } = at === 'commit' ? await off(send) : await send(), { ref } = await accept(mei, submission_id)
     await markVerified(w, ref); assert.equal((await read(ref)).beside, undefined, n)
   }
+})
+
+test('the made-up place of the probe has beside its methods what the tasks of the group "beside" are about', async () => {
+  const w = await world(), sql = (text: string, params?: unknown[]) => w.sql(text, params)
+  await fill(sql, devMethods(readFileSync(new URL('../../scripts/trigger-probe/dev/methods.jsonl', import.meta.url), 'utf8').trim().split('\n').map((l) => JSON.parse(l)))); await person(sql, 'asker', 'A')
+  const s = await w.session('asker', 'codex', 'workshop'), at = async (ref: string) => { const { usable, beside } = await s.call('get_version', { ref }); return [usable, beside?.counterexample?.expected, beside?.acceptance?.rubric] }
+  assert.deepEqual(await at('subtitle-timing@1'), [true, '不报告为重叠', '同一种语言的两条同时显示才算重叠；标明双语并排的不算；没有说明版式时，列为待确认，不改动'])
+  assert.deepEqual(await at('glossary-check@1'), [true, '列为待确认，不改', undefined])
 })
