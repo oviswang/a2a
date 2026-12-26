@@ -191,7 +191,7 @@ export class Bridge {
       let e = thrown
       if (e instanceof LoginChanged) { this.#lose(); try { newSession() } catch (said) { e = said } }
       if (e instanceof Refused) return result({ code: e.code, message: e.message, retryable: false, ...e.extra }, true)
-            if (e instanceof LoginRequired) return result({ code: 'LOGIN_REQUIRED', message: tell('还没有登录，或授权已失效。需要连接时请调用 companion_connect。', 'Not signed in, or the authorization has ended. To connect, call companion_connect.'), retryable: false }, true)
+      if (e instanceof LoginRequired) return result({ code: 'LOGIN_REQUIRED', message: tell('还没有登录，或授权已失效。需要连接时请调用 companion_connect。', 'Not signed in, or the authorization has ended. To connect, call companion_connect.'), retryable: false }, true)
       if ((e instanceof Offline || e?.code === 'OFFLINE') && LOOKUPS.has(name)) return unanswered(NO_ANSWER)
       if (e instanceof Offline || e?.code === 'OFFLINE') return result({ code: 'OFFLINE', message: tell('现在连不上 A2A.FUN。你的本地工作不受影响。', 'A2A.FUN cannot be reached now. The local work is not affected.'), retryable: true }, true)
       return result({ code: 'COMPANION_ERROR', message: tell('本机插件出错，已停止外发。你的本地工作不受影响。', 'The Companion failed and sends nothing. The local work is not affected.'), retryable: false }, true)
@@ -394,16 +394,16 @@ export class Bridge {
   }
   #notAgreed() { refuse('PRECONDITION', tell(`本人没有允许这个客户端自动查找，没有发送任务信息。只有本人可以在 ${this.#managePage} 开启。${quiet()}`, `The person has not allowed automatic lookup for this client, so nothing about the task was sent. Only they can switch it on, at ${this.#managePage}. ${quiet()}`), { details: { missing: 'person', switch_on_at: this.#managePage } }) }
   /** Off here at once, also while paused or offline. Then the service is told before anything else is sent. */
-  async #stopLookup() {
+  async #stopLookup(everywhere) {
     if (!this.login.tokens && !this.login.kept) throw new LoginRequired()
-    const r = await this.#stopEverywhere()
-    return result(r.ok ? r.body : { data: { automatic_lookup: false, service_informed: false, note: tell('这个客户端的自动查找已在本机关闭。还没能告诉服务，下次连接时先告诉它。', 'Automatic lookup is off on this computer for this client. The service could not be told yet; it is told first at the next connection.'), manage_url: this.#managePage } })
+    const r = await this.#stopHere(everywhere)
+    return result(r.ok ? r.body : { data: { automatic_lookup: false, service_informed: false, note: tell('这个客户端的自动查找已在本机关闭。还没能告诉服务，下次连接时先告诉它。', 'Automatic lookup is off on this computer for this client. The service could not be told yet; it is told first at the next connection.') + (everywhere ? tell('在那之前，本人的其他连接还开着。要马上全部关闭，请本人打开 manage_url。', ' Until then the other connections of the person go on. To switch all off at once, they open manage_url.') : ''), manage_url: this.#managePage } })
   }
 
   /** Also for the sign-in kept through an update of the client, or lookups would be on again once that version is checked. */
-  async #stopEverywhere() {
+  async #stopHere(everywhere = false) {
     const quiet = !!this.state.read('paused'), all = [this.remote, this.#kept].filter((x) => x?.login.tokens)
-    const done = await Promise.all(all.map((x) => x.stopLookup(quiet).catch((e) => {
+    const done = await Promise.all(all.map((x) => x.stopLookup(quiet, everywhere).catch((e) => {
       if (e instanceof Offline) return { ok: false }
       if (e instanceof LoginRequired && x === this.#kept) return { ok: true, body: { data: { automatic_lookup: false } } }          // that sign-in is over anyway
       throw e
@@ -418,7 +418,7 @@ export class Bridge {
     if (HIDDEN.has(name)) refuse('NOT_FOUND', tell('没有这个工具。', 'There is no such tool.'))
     const findings = checkOutgoing(args)
     if (findings.length) refuse('SENSITIVE_CONTENT', tell(`内容里可能有${describeFindings(findings)}，已在本机拦下，没有发送。请只保留要分享的片段。`, `This may contain ${describeFindings(findings)}, so it was stopped on this computer and not sent. Keep only the part to be shared.`), { findings })
-    if (name === 'stop_automatic_lookup' && args.connection_id === undefined) return this.#stopLookup()
+    if (name === 'stop_automatic_lookup' && (args.everywhere === true || args.connection_id === undefined)) return this.#stopLookup(args.everywhere === true)
     this.#notPaused()
     if (this.#updated && !this.login.tokens) refuse('CLIENT_NOT_CHECKED', NOT_CHECKED)
     if (this.remote.lookup?.stop) await this.remote.stopLookup().catch(() => {})
@@ -577,7 +577,7 @@ export class Bridge {
       const count = this.consent.revoke(this.login?.tokens?.person?.id ?? null, this.org?.alias ?? null), scope = this.org?.name ?? tell('所有组织', 'all organizations')
       if (!this.login?.tokens && !this.login?.kept) return count ? { status: 'revoked', count, scope } : { status: 'nothing_to_revoke', count, scope, note: tell('没有已允许的权限。', 'Nothing was allowed.') }
       // It belongs to the connection and not to one org. Off here even if the service cannot be told, or must not be while paused.
-      const was = this.remote.lookup?.agreed || (this.login.kept && this.#kept?.lookup?.agreed), told = await this.#stopEverywhere().then((r) => r.ok, () => false)
+      const was = this.remote.lookup?.agreed || (this.login.kept && this.#kept?.lookup?.agreed), told = await this.#stopHere().then((r) => r.ok, () => false)
       return { status: count || was ? 'revoked' : 'nothing_to_revoke', count, scope, automatic_lookup: { on: false, service_informed: told, note: `${tell('这个客户端的自动查找已对所有组织关闭。', 'Automatic lookup is off for this client, for every organization. ')}${told ? '' : tell('还没能告诉服务，下次连接时先告诉它。', 'The service could not be told yet; it is told first at the next connection. ')}${tell(`要重新开启，请本人打开 ${this.#managePage}。`, `To switch it on again, the person opens ${this.#managePage}.`)}` } }
     }
     if (what === 'signals') { for (const s of this.state.list('signals')) this.state.remove(`signals/${s}`); return { status: 'deleted' } }

@@ -56,7 +56,7 @@ test('[1] the Companion gives the same answers, refusals and pages as a direct c
   assert.deepEqual(itself(await c.call('whoami')), itself(await d.call('whoami')))
   for (const [op, input] of [['suggest_assets', { ...TASK, explicit: true }], ['suggest_assets', TASK], ['suggest_assets', { task_kind: 'nothing_like_it' }], ['search_assets', { query: '检查方法' }], ['get_version', { ref: 'skill@1' }], ['list_licenses', {}],
     ['get_version', { ref: 'skill@99' }], ['get_version', {}], ['list_feedback', {}], ['report_use', { ...USE, ref: 'never@1' }], ['commit_share', { intent_id: 'int_never' }]]) assert.deepEqual(told(await c.call(op, input)), await d.call(op, input), `${op} ${JSON.stringify(input)}`)
-  const before = await uses('zhou'), [a, b] = [await d.call('report_use', USE), await c.call('report_use', USE)]; assert.equal(await uses('zhou'), before + 2); assert.deepEqual({ ...b, use_id: 0 }, { ...a, use_id: 0 }); assert.equal(c.asked.length, 0, 'agreed to on the page, so not asked here')
+  const before = await uses('zhou'), [a, b] = [await d.call('report_use', USE), await c.call('report_use', USE)]; assert.equal(await uses('zhou'), before + 2); assert.deepEqual({ ...b, use_id: 0 }, { ...a, use_id: 0, possible_repeat_of: a.use_id }, 'the same work reported through both: kept, and marked'); assert.equal(c.asked.length, 0, 'agreed to on the page, so not asked here')
   // One question here with the exact text, then the same page as everywhere.
   const draft = share('skill', { title: '字幕对齐检查', export_allowed: false }), p = await c.call('prepare_share', draft); assert.equal(p.status, 'confirmation_required', JSON.stringify(p)); assert.equal(c.asked.length, 1); assert.ok(c.asked[0].includes('字幕对齐检查'))
   assert.equal(new URL(p.confirm_url).origin, service.origin); assert.equal((await c.call('commit_share', { intent_id: p.intent_id })).code, 'CONFIRMATION_REQUIRED', 'the answer on this computer is not the one on the page'); await service.approvePage('zhou', p.confirm_url); assert.equal((await c.call('commit_share', { intent_id: p.intent_id })).status, 'submitted'); assert.equal(c.asked.length, 1)
@@ -90,6 +90,16 @@ test('[4] a direct connection and the Companion in one client: one lookup, one u
   assert.match(first.note, /Tell the person this once/); assert.equal((await c.raw('companion_connect')).structuredContent.also_direct, undefined)
 })
 
+test('[6] "everywhere" said to the Companion stops every connection, also when it could not tell the service at once; without the word only its own', async (t) => {
+  const d = await direct('lin', { auto: true, name: 'Another Agent' }), c = await companion(t, 'lin', { auto: true }), looks = async (x) => (await x.call('suggest_assets', TASK)).code ?? 'yes'
+  assert.deepEqual([await looks(d), await looks(c)], ['yes', 'yes'])
+  const one = await c.call('stop_automatic_lookup'); assert.ok(one.others_on >= 1); assert.match(one.note, /everywhere:true/); assert.deepEqual([await looks(d), await looks(c)], ['yes', 'PRECONDITION'])
+  const all = await c.call('stop_automatic_lookup', { everywhere: true }); assert.deepEqual([all.others_on, all.note, await looks(d)], [0, undefined, 'PRECONDITION'])
+  // Paused: nothing leaves this computer, so the others go on until then, and it says so. What was asked for is not forgotten.
+  const [e, late] = [await direct('lin', { auto: true, name: 'Another Agent' }), await companion(t, 'lin', { auto: true, answers: [true] })]; await late.call('companion_pause')
+  const off = await late.call('stop_automatic_lookup', { everywhere: true }); assert.equal(off.service_informed, false); assert.match(off.note, /(其他连接|other connections)[^]*manage_url/); assert.equal(await looks(e), 'yes')
+  await late.call('stop_automatic_lookup'); await late.call('companion_pause', { resume: true }); await late.call('search_assets', { query: 'x' }); assert.deepEqual([await looks(e), await looks(late)], ['PRECONDITION', 'PRECONDITION'])
+})
 test('[8] from one way to another and back: a new page each time, lookup off until it is ticked there, the old connection stays visible, and so does the history', async (t) => {
   const make = { direct: (o) => direct('mei', o), helper: (o) => helped(t, 'mei', o), companion: (o) => companion(t, 'mei', { client: UNKNOWN, ...o }) }
   for (const [from, to] of [['helper', 'direct'], ['companion', 'direct'], ['direct', 'helper'], ['direct', 'companion']]) {

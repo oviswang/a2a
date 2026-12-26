@@ -78,13 +78,13 @@ export class Remote {
     if (!r.ok && failing(r.body)) throw new Offline()              // that is not a no
     return { agreed: r.ok && this.#noteLookup(says).agreed, allowed: r.ok && says.automatic_lookup?.allowed_by_org === true, paused: r.ok && says.automatic_lookup?.paused === true }
   }
-  /** Off here at once, whether or not the service can be told now. */
-  async stopLookup(quiet = false) {
-    const login = this.login.tokens?.client_id
-    this.state.write(this.#lookupFile, { login, agreed: false, stop: true })
+  /** Off here at once, whether or not the service can be told now. `everywhere`: in all connections of the person, kept until the service has heard it. */
+  async stopLookup(quiet = false, everywhere = false) {
+    const login = this.login.tokens?.client_id, all = everywhere || this.lookup?.everywhere ? { everywhere: true } : {}
+    this.state.write(this.#lookupFile, { login, agreed: false, stop: true, ...all })
     this.state.remove('places')                                    // kept only for the question that automatic lookup asks
     if (quiet) return { ok: false }
-    const r = await this.op('stop_automatic_lookup', {}, { useContext: false })
+    const r = await this.op('stop_automatic_lookup', all, { useContext: false })
     if (r.ok) this.state.write(this.#lookupFile, { login, agreed: false })
     return r
   }

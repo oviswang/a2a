@@ -739,7 +739,7 @@ const stopAutomaticLookup = defineOp<{ connection_id?: string; everywhere?: bool
   handler: async (ctx, i) => {
     const stopped = await stopLookup(ctx, i.connection_id ?? ctx.connection.id); if (i.everywhere) await stopLookupEverywhere(ctx)
     // Only the number: the names of clients and organizations were chosen by others, and one organization is no business of an agent that works in another.
-    const n = lookingUp(await ownConnections(ctx)); return { ...stopped, others_on: n, manage_url: manageUrl(ctx.env), ...(n ? { note: `这里已停止。本人另外还有 ${n} 个连接开着自动查找。请告诉本人，并给出 manage_url。本人要全部停止时，再用 everywhere:true 调用。` } : {}) }
+    const n = lookingUp(await ownConnections(ctx)); return { ...stopped, others_on: n, manage_url: manageUrl(ctx.env), ...(n ? { note: `已停止。本人另外还有 ${n} 个连接开着自动查找。请告诉本人，并给出 manage_url，在那里也能全部关闭。本人要全部停止时，再用 everywhere:true 调用一次。` } : {}) }
   },
 })
 

@@ -195,7 +195,8 @@ test('switching off works at once from any own client, keeps the connection, and
   const { note, ...stopped } = await ask(a, 'stop_automatic_lookup'); assert.match(note, /still on in 1 more/); assert.deepEqual(stopped, { connection_id: await idOf(a), client: 'codex', automatic_lookup: false, others_on: 1, manage_url: `${s.origin}/connections` })
   assert.deepEqual([await looks(a), await looks(b)], [false, true], 'only the one in use')
   const { epoch, status } = (await w.sql('SELECT epoch, status FROM connections WHERE id=$1', [stopped.connection_id]))[0]; assert.deepEqual([epoch, status], [1, 'active'])
-  await ask(a, 'stop_automatic_lookup', { connection_id: await idOf(b) }); assert.equal(await looks(b), false)
+  // Said about another one while the one in use looks things up: it is that one that is stopped.
+  const three = await s.authorize({ user: 'zhou', clientName: 'Zed', singleOrg: 'studio', autoLookup: true }), said = await ask(three.accessToken, 'stop_automatic_lookup', { connection_id: await idOf(b) }); assert.equal(await looks(b), false); assert.equal(said.others_on, 1); assert.match(said.note, /^Stopped\. /); await ask(three.accessToken, 'revoke_connection', { connection_id: await idOf(three.accessToken) })
   assert.deepEqual((await mine()).filter((c) => c.org_binding === 'fixed').map((c) => c.automatic_lookup.agreed), [false, false, false])
   // Somebody else's connection does not exist, and there is no way to switch on from a client.
   const foreign = await w.connect('lin'); await rejects(foreign.call('stop_automatic_lookup', { connection_id: stopped.connection_id }), 'NOT_FOUND')
