@@ -327,3 +327,23 @@ test('settling a contradiction stops finished packages that hold the losing vers
   assert.notEqual((await mei.call('export_status', { export_id: x.export_id })).status, 'ready')
   await rejects(issueTicket(w.env, 'user_mei', x.export_id), 'CONFLICT')
 })
+
+test('an owner who does not see every version cannot open more than they see', async () => {
+  const w = await world(), lin = await w.session('lin', 'claude_code', 'studio'), mei = await w.session('mei', 'codex', 'studio')
+  await w.join('ana', 'studio', ['member', 'owner']); await w.join('kim', 'studio')
+  const ana = await w.session('ana', 'codex', 'studio'), kim = await w.session('kim', 'codex', 'studio')
+  const open = (await accept(mei, (await submit(lin, share('skill', { title: '公开的一版' }))).submission_id)).ref as string, id = open.split('@')[0]!; await markVerified(w, open)
+  const hidden = (await accept(mei, (await submit(mei, share('skill', { title: '只给少数人的一版', asset_id: id, base_revision: 1, audience: 'restricted', reader_ids: ['user_mei'], payload: { ...complete.skill.payload, steps: '另一种做法' } }))).submission_id)).ref as string; await markVerified(w, hidden)
+  await rejects(ana.call('get_version', { ref: hidden }), 'NOT_FOUND'); await rejects(kim.call('get_version', { ref: hidden }), 'NOT_FOUND')
+  const all = (user_id: string) => ({ asset_id: id, user_id, actions: ['read'], purpose: '试用' })
+  for (const who of ['user_kim', 'user_ana']) await rejects(ana.confirmed('grant_access', all(who)), 'PRECONDITION')
+  // The number of a version she does not see says no more than that nothing was found.
+  await rejects(ana.confirmed('grant_access', { ...all('user_kim'), revision: 2 }), 'NOT_FOUND')
+  await ana.confirmed('grant_access', { ...all('user_kim'), revision: 1 }); await rejects(kim.call('get_version', { ref: hidden }), 'NOT_FOUND')
+  // Approved while she maintained it, used after somebody else took over.
+  await w.sql(`UPDATE assets SET maintainer_id='user_ana' WHERE asset_id=$1`, [id])
+  const asked = await ana.call('grant_access', all('user_kim')); await ana.approve(asked.intent_id)
+  await w.sql(`UPDATE assets SET maintainer_id='user_mei' WHERE asset_id=$1`, [id])
+  await rejects(ana.call('grant_access', {}, { intentId: asked.intent_id }), 'PRECONDITION'); await rejects(kim.call('get_version', { ref: hidden }), 'NOT_FOUND')
+  await mei.confirmed('grant_access', all('user_kim')); assert.equal((await kim.call('get_version', { ref: hidden })).ref, hidden)
+})
