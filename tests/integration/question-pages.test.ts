@@ -48,6 +48,9 @@ test('from the notice to an answer on a phone, and the person who asked reads it
   assert.match(main(await mine.open('/do')), new RegExp(`href="${at}"`)); assert.equal(await notice(w, lin, false), undefined)
   // It is said once: a day later the same answer is no news.
   w.advance(21 * 60); assert.equal('replies' in (await notice(w, await w.session('lin', 'claude_code', 'studio'), false) ?? {}), false)
+  // Nor is what keepers do among themselves with an answered one.
+  const again = await w.session('ana', 'claude_code', 'studio'), version = (await w.sql('SELECT version FROM questions WHERE question_id=$1', [id]))[0]!['version']; await again.call('handle_question', { question_id: id, version, action: 'split' }); assert.equal((await lines(w, id)).at(-1)!['action'], 'split')
+  w.advance(21 * 60); assert.equal('replies' in (await notice(w, await w.session('lin', 'claude_code', 'studio'), false) ?? {}), false)
 })
 
 test('taking, giving back, asking back and answering what was asked back', async () => {
