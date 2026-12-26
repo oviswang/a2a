@@ -90,7 +90,8 @@ test('issue_id says which of one\'s own problems is still there: it fills in the
   const still = (s: Session, more: Obj) => s.call('give_feedback', { use_id, note: '还是不对', issue_id, ...more })
   const theirs = await use(lin, 'cut@1'), hidden = [await rejects(still(lin, { use_id: theirs }), 'NOT_FOUND'), await rejects(still(lin, { use_id: theirs, issue_id: 'issue_never' }), 'NOT_FOUND')]; assert.equal(hidden[0]!.message, hidden[1]!.message)
   await rejects(still(lin, {}), 'NOT_FOUND'); await rejects(still(zhou, { use_id: await use(zhou, 'other@1') }), 'PRECONDITION')
-  assert.equal(await status(w, issue_id), 'closed'); assert.equal((await w.sql('SELECT 1 FROM feedback')).length, 1, 'a refusal stores nothing')
+  const ahead = await use(zhou, 'cut@2'), of_new = await wrong(zhou, ahead, { issue_type: 'new_only' }); await rejects(still(zhou, { issue_id: of_new }), 'PRECONDITION')          // an older version says nothing about a problem of a newer one
+  assert.equal(await status(w, issue_id), 'closed'); assert.equal((await w.sql('SELECT 1 FROM feedback')).length, 2, 'a refusal stores nothing')
   assert.equal((await still(zhou, {})).issue_id, issue_id); assert.equal(await status(w, issue_id), 'reopened')
   // With the corrected version: the report is about that one, and the problem is open again.
   w.advance(1); await close(w, mei, issue_id, '再次修订', { fixed_ref: 'asset:cut@2' }); w.advance(1); const newer = await still(zhou, { use_id: await use(zhou, 'cut@2') })
@@ -185,10 +186,20 @@ test('ORG_LEARNING=off: nothing new to look at and nothing recorded; receipts, o
   await wrong(zhou, use_id); assert.equal((await receipt(zhou, issue_id))['earlier'].length, 1); await close(w, mei, issue_id, '边界再改'); w.advance(15 * DAY); assert.equal((await (await at(w, 'mei')).call('record_follow_up', { issue_id, result: 'held', note: '两周内没有再出现' })).status, 'closed')
 })
 
+test('two people with the same problem each read of their own use, and a version that is lost is not named through a part they may still read', async () => {
+  const { w, mei, zhou, lin } = await studio(); await put(w, 'cut@1'); await put(w, 'rule@1', { kind: 'knowledge' }); await put(w, 'cut-b@1'); await put(w, 'rule-b@1', { kind: 'knowledge' }); await join(w, 'cut@1', 'rule@1', 'depends_on', 'required'); await join(w, 'cut-b@1', 'rule-b@1', 'depends_on', 'required')
+  const [hers, his, hers_b] = [await use(zhou, 'cut@1'), await use(lin, 'cut@1'), await use(zhou, 'cut-b@1')], issue_id = await wrong(zhou, hers); w.advance(1); assert.equal(await wrong(lin, his), issue_id); assert.deepEqual([(await receipt(zhou, issue_id))['use_id'], (await receipt(lin, issue_id))['use_id']], [hers, his])
+  for (const target of ['asset:rule@1', 'asset:rule-b@1']) await close(w, mei, (await lin.call('record_learning_event', { source: 'ci', event_id: target.slice(6, -2), target, issue_type: 'stale', severity: 'normal', attempt_alias: 'x' })).issue_id, '规则已更新')
+  w.advance(1); assert.deepEqual((await old(zhou)).map((u: Obj) => u['use_id']).sort(), [hers, hers_b].sort())
+  await w.sql('ALTER TABLE asset_versions DISABLE TRIGGER freeze_body'); await w.sql(`UPDATE asset_versions SET scope='restricted' WHERE asset_id IN ('cut','rule-b')`); await w.sql('ALTER TABLE asset_versions ENABLE TRIGGER freeze_body')
+  assert.deepEqual(await old(zhou), [], 'neither the lost version through its part, nor the lost part through its version')
+})
+
 test('leaving erases what a person wrote about their old work; 045 cannot be taken back over what it holds, and can while it is empty', async () => {
   const { w, mei, zhou } = await studio(); const steps = async () => (await migrate(w.url, 'status')).filter((l) => l.split(' ')[1]! >= '045').length
   await migrate(w.url, 'down', await steps()); await migrate(w.url, 'up')
   await put(w, 'cut@1'); const use_id = await use(zhou, 'cut@1'), issue_id = await wrong(zhou, use_id); w.advance(1); await close(w, mei, issue_id, '边界已改'); w.advance(1); await looked(zhou, use_id, 'no_impact', '临走前的虚构说明')
   await zhou.confirmed('leave_org', { org_id: 'studio' }); assert.deepEqual(await traces(w, '临走前的虚构说明'), []); assert.deepEqual(await w.sql('SELECT result, note FROM use_rechecks'), [{ result: 'no_impact', note: null }])
   await assert.rejects(migrate(w.url, 'down', await steps()), /looked at again/)
+  await w.sql('DELETE FROM use_rechecks'); await w.sql(`UPDATE issues SET status='reopened'`); await assert.rejects(migrate(w.url, 'down', await steps()), /opened again/); await w.sql('DELETE FROM issue_closings'); await migrate(w.url, 'down', await steps()); await migrate(w.url, 'up')
 })

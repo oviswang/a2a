@@ -236,8 +236,8 @@ async function toRecheck(ctx: Ctx, use: string | null = null) {
     WHERE u.created_at<=c.closed_at OR s.ref IS NOT NULL
     GROUP BY 1,2,3,4,5,6,7 ORDER BY bool_or(k.id IS NULL) DESC, u.created_at DESC, u.use_id LIMIT ${MOST_USES}`, [...accessParams(ctx), new Date(ctx.now.getTime() - RECENT_DAYS * 86_400_000), use])
   const lost = new Map<string, boolean>(), fixes = new Map<string, Awaited<ReturnType<typeof fixedVersion>>>()
-  for (const ref of new Set(rows.flatMap((u) => [u['ref'], ...u['corrections'].map((c: Row) => c['target'])] as string[]))) lost.set(ref, await outOfReach(ctx, parseTarget(ref)))
-  const known = rows.filter((u) => !lost.get(u['ref'])).map((u): Row => ({ ...u, corrections: u['corrections'].filter((c: Row) => !lost.get(c['target'])) })).filter((u) => u['corrections'].length)
+  for (const ref of new Set(rows.map((u) => u['ref'] as string))) lost.set(ref, await outOfReach(ctx, parseTarget(ref)))
+  const known = rows.filter((u) => !lost.get(u['ref']))          // also when a part it needs is lost
   for (const ref of new Set(known.flatMap((u) => u['corrections'].map((c: Row) => c['fixed'] as string | null)))) if (ref) fixes.set(ref, await fixedVersion(ctx, ref))
   return known.map((u) => ({ use_id: u['use_id'] as string, ref: u['ref'] as string, task_alias: u['task_alias'] as string, delivery: u['delivery_id'] ? { project: u['project'], delivery_id: u['delivery_id'], revision: u['delivery_revision'] } : null, used_at: u['created_at'] as Date,
     corrections: (u['corrections'] as Row[]).map((c) => ({ issue_id: c['issue_id'] as string, target: c['target'] as string, changed: c['changed'] as string, fixed: fixes.get(c['fixed']) ?? null, closed_at: new Date(c['closed_at']), looked_at: c['looked_at'] && { ...c['looked_at'], at: new Date(c['looked_at'].at) } })) }))
