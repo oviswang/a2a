@@ -1,6 +1,8 @@
 import { defineOp, type Ctx, type Op } from '#core/types.ts'
-import { fail, notFound } from '#core/errors.ts'
+import { AppError, fail, notFound } from '#core/errors.ts'
 import { formatRef, newId, UNTRUSTED } from '#core/util.ts'
+import { caution } from '#domain/assets/caution.ts'
+import { method } from '#domain/business/refs.ts'
 import type { Row } from '#core/db.ts'
 import type { JobHandler } from '#domain/worker.ts'
 import { accessParams, isKeeper, maintains } from '#domain/access.ts'
@@ -9,7 +11,7 @@ import { ownQuestions } from '#domain/questions.ts'
 import { capabilityOf, nodeRef, rebuildImpact, requireMaintainer, unjudged } from '#domain/capabilities/graph.ts'
 import { OPINION, passFaults } from '#domain/capabilities/state.ts'
 import { scan, substantive } from '#contracts/content-checks.mjs'
-import { canSee, evidenceJson, parseTarget, recordLearning, type Evidence } from '#domain/evaluation/learning.ts'
+import { canSee, evidenceJson, newerApproved, parseTarget, recordLearning, type Evidence } from '#domain/evaluation/learning.ts'
 
 const PAGE = 50
 const ref = { type: 'string', pattern: '^((asset|capability|delivery):)?[a-z0-9][a-z0-9._-]{0,79}@[1-9][0-9]{0,8}$' }
@@ -102,10 +104,10 @@ async function ownIssue(ctx: Ctx, id: string): Promise<Row> {
 
 const closeIssue = defineOp({
   name: 'close_issue', title: '关闭问题并安排回访',
-  description: 'The assigned maintainer or an owner closes an issue after a change. Say what changed, which member follows up and until when recurrence is watched; cite the fixed version and passing reviews if there are any. The same problem reported later reopens it. When the watch ends, list_due_reviews reminds that member until record_follow_up says how it went. Closing neither publishes the fix nor lifts a quarantine.',
+  description: 'The assigned maintainer or an owner closes an issue after a change. Say what changed, which member follows up and until when recurrence is watched; name the version that mends it, if there is one, or the reporter hears of none; cite passing reviews if there are any. The same problem reported later reopens it. When the watch ends, list_due_reviews reminds that member until record_follow_up says how it went. Closing neither publishes the fix nor lifts a quarantine.',
   scope: 'org', allow: ['maintainer', 'owner'], write: true,
   input: object({ issue_id: slug, changed: { type: 'string', minLength: 4, maxLength: 500, description: 'What was changed, in words the reporter will read' }, follow_up_by: { type: 'string', minLength: 1, maxLength: 80, description: 'Alias of an active member' },
-    watch_until: { type: 'string', format: 'date-time' }, fixed_ref: ref, regression_refs: { type: 'array', maxItems: 20, uniqueItems: true, items: slug, description: 'Ids of passing reviews of fixed_ref' } }, ['issue_id', 'changed', 'follow_up_by', 'watch_until']),
+    watch_until: { type: 'string', format: 'date-time' }, fixed_ref: { ...ref, description: 'The later version that mends it, such as skill@2. Without a prefix it is of the kind that the report is about.' }, regression_refs: { type: 'array', maxItems: 20, uniqueItems: true, items: slug, description: 'Ids of passing reviews of fixed_ref' } }, ['issue_id', 'changed', 'follow_up_by', 'watch_until']),
   handler: async (ctx: Ctx, i: { issue_id: string; changed: string; follow_up_by: string; watch_until: string; fixed_ref?: string; regression_refs?: string[] }) => {
     const { tx, org } = ctx
     const issue = await ownIssue(ctx, i.issue_id)
@@ -117,7 +119,7 @@ const closeIssue = defineOp({
     if (scan(i.changed).length) fail('SENSITIVE_CONTENT', '说明里含有不应上传的内容。')
     if (new Date(i.watch_until) <= ctx.now) fail('INVALID', '观察截止时间必须晚于现在。')
     if (!await tx.one(`SELECT 1 FROM memberships WHERE org_id=$1 AND alias=$2 AND status='active'`, [org.id, i.follow_up_by])) fail('INVALID', '回访人必须是当前组织的有效成员。')
-    const fixed = i.fixed_ref ? parseTarget(i.fixed_ref) : null
+    const fixed = i.fixed_ref ? parseTarget(i.fixed_ref.includes(':') ? i.fixed_ref : `${issue['target_type']}:${i.fixed_ref}`) : null
     if (fixed && !await canSee(ctx, fixed)) return notFound()
     if (fixed && nodeRef(fixed) === targetOf(issue)) fail('PRECONDITION', '修复版本不能是出问题的版本本身。')
     const refs = i.regression_refs ?? []
@@ -130,7 +132,8 @@ const closeIssue = defineOp({
       follow_up_result=NULL, follow_up_note=NULL, followed_up_by=NULL, followed_up_at=NULL WHERE org_id=$1 AND issue_id=$2`,
       [org.id, i.issue_id, i.changed, i.follow_up_by, i.watch_until, fixed && nodeRef(fixed), refs, ctx.user.id, ctx.now])
     await ctx.audit('issue.closed', `issue:${i.issue_id}`)
-    return { issue_id: i.issue_id, status: 'closed', follow_up_by: i.follow_up_by, watch_until: i.watch_until, regression_evidence: refs.length > 0 }
+    const newer = fixed ? null : await newerApproved(ctx, parseTarget(targetOf(issue)))
+    return { issue_id: i.issue_id, status: 'closed', follow_up_by: i.follow_up_by, watch_until: i.watch_until, regression_evidence: refs.length > 0, ...(newer ? { note: `没有写明修好的版本，报告的人只会读到“请看最新版本”。目前最新的已批准版本是 ${newer}。` } : {}) }
   },
 })
 
@@ -235,10 +238,10 @@ async function toRecheck(ctx: Ctx, use: string | null = null) {
     LEFT JOIN LATERAL (SELECT * FROM use_rechecks r WHERE r.org_id=app_org() AND r.use_id=u.use_id AND r.issue_id=c.issue_id AND r.closed_at=c.closed_at ORDER BY r.id DESC LIMIT 1) k ON true
     WHERE u.created_at<=c.closed_at OR s.ref IS NOT NULL
     GROUP BY 1,2,3,4,5,6,7,8 ORDER BY bool_or(k.id IS NULL) DESC, u.created_at DESC, u.use_id LIMIT ${MOST_USES}`, [...accessParams(ctx), new Date(ctx.now.getTime() - RECENT_DAYS * 86_400_000), use])
-  const lost = new Map<string, boolean>(), fixes = new Map<string, Awaited<ReturnType<typeof fixedVersion>>>()
+  const lost = new Map<string, boolean>(), fixes = new Map<string, Pick<Fixed, 'ref' | 'verified' | 'recommended'>>()
   for (const ref of new Set(rows.map((u) => u['ref'] as string))) lost.set(ref, await outOfReach(ctx, parseTarget(ref)))
   const known = rows.filter((u) => !lost.get(u['ref']))          // also when a part it needs is lost
-  for (const ref of new Set(known.flatMap((u) => u['corrections'].map((c: Row) => c['fixed'] as string | null)))) if (ref) fixes.set(ref, await fixedVersion(ctx, ref))
+  for (const ref of new Set(known.flatMap((u) => u['corrections'].map((c: Row) => c['fixed'] as string | null)))) if (ref) { const fix = await fixedVersion(ctx, ref); if (fix) fixes.set(ref, plainly(fix)) }
   return known.map((u) => ({ use_id: u['use_id'] as string, ref: u['ref'] as string, task_alias: u['task_alias'] as string, delivery: u['delivery_id'] ? { project: u['project'], delivery_id: u['delivery_id'], revision: u['delivery_revision'] } : null, used_at: u['created_at'] as Date, ...(u['repeat_of'] ? { possible_repeat_of: u['repeat_of'] as string } : {}),
     corrections: (u['corrections'] as Row[]).map((c) => ({ issue_id: c['issue_id'] as string, target: c['target'] as string, changed: c['changed'] as string, fixed: fixes.get(c['fixed']) ?? null, closed_at: new Date(c['closed_at']), looked_at: c['looked_at'] && { ...c['looked_at'], at: new Date(c['looked_at'].at) } })) }))
 }
@@ -247,7 +250,7 @@ const myAffectedUses = defineOp({
   name: 'my_affected_uses', title: '我用过、已停用或有修订的版本',
   description: 'Use when the person asks, or when opening the organization said that versions they used cannot be used now. uses: their own recorded uses of the last 180 days whose version is now suspended, retired, quarantined, failed or otherwise unavailable, at most the 50 latest combinations of version and environment; tell the person to stop using them and look for another version. to_recheck: own recorded uses made with a version, or a part it needs, in which a reported problem was dealt with since. Tell the person what changed and let them decide whether to look at that old work again; never change or deliver finished work by yourself. When they have looked, record_follow_up with use_id keeps what they found. Only the caller\'s own uses, and only versions they may still know about. Uses that were never recorded cannot be listed: that is unknown, not unaffected.',
   scope: 'org', write: false, input: object({}),
-  handler: async (ctx: Ctx) => ({ uses: await stoppedUses(ctx), ...(ctx.env.orgLearning === 'off' ? {} : { to_recheck: await toRecheck(ctx), note: '这里只有登记过的使用。没有登记的，不能说明没有受影响。' }) }),
+  handler: async (ctx: Ctx) => ({ uses: await stoppedUses(ctx), ...(ctx.env.orgLearning === 'off' ? {} : { to_recheck: await toRecheck(ctx), note: '这里只有登记过的使用。没有登记的，不能说明没有受影响。列出来的，也可能不用做什么。' }) }),
 })
 
 const myReceipts = defineOp({
@@ -264,7 +267,7 @@ const myReceipts = defineOp({
     for (const r of shown) {
       const withheld = await outOfReach(ctx, parseTarget(targetOf(r))), fix = r['status'] === 'closed' && !withheld ? await fixedVersion(ctx, r['fixed_ref']) : null
       receipts.push({ issue_id: r['issue_id'], target: withheld ? null : targetOf(r), issue_type: r['issue_type'], reported_at: r['first_at'], status: r['status'],
-        changed: r['status'] === 'closed' && !withheld ? r['resolution'] : null, fixed: fix, watch_until: r['status'] === 'closed' ? r['watch_until'] : null, message: messageFor(r, fix), use_id: used.get(r['issue_id']) ?? null,
+        changed: r['status'] === 'closed' && !withheld ? r['resolution'] : null, fixed: fix && plainly(fix), watch_until: r['status'] === 'closed' ? r['watch_until'] : null, message: messageFor(r, fix), use_id: used.get(r['issue_id']) ?? null,
         ...(!withheld && earlier.has(r['issue_id']) ? { earlier: earlier.get(r['issue_id'])!.map((c) => ({ changed: c['resolution'], closed_at: c['closed_at'], reopened_at: c['reopened_at'] })) } : {}) })
     }
     const questions = at ? [] : await ownQuestions(ctx)
@@ -272,21 +275,26 @@ const myReceipts = defineOp({
   },
 })
 
+/** `verified`: approved, and may be used now. `held`: approved, and not to be used at the moment. */
+interface Fixed { ref: string; verified: boolean; recommended: boolean; held: boolean }
+const plainly = ({ ref, verified, recommended }: Fixed) => ({ ref, verified, recommended })
 /** Null when there is none, or when the reporter may not see it. */
-async function fixedVersion(ctx: Ctx, raw: string | null): Promise<{ ref: string; verified: boolean; recommended: boolean } | null> {
+async function fixedVersion(ctx: Ctx, raw: string | null): Promise<Fixed | null> {
   if (!raw) return null
   const n = parseTarget(raw)
   if (!await canSee(ctx, n)) return null
   const table = n.type === 'asset' ? 'asset_versions' : 'capability_versions'
-  const verified = n.type !== 'delivery' && !!await ctx.tx.one(`SELECT 1 FROM ${table} WHERE org_id=$1 AND ${n.type}_id=$2 AND revision=$3 AND status='verified'`, [ctx.org.id, n.id, n.revision])
+  const approved = n.type !== 'delivery' && !!await ctx.tx.one(`SELECT 1 FROM ${table} WHERE org_id=$1 AND ${n.type}_id=$2 AND revision=$3 AND status='verified'`, [ctx.org.id, n.id, n.revision])
   const recommended = n.type === 'capability' && !!await ctx.tx.one(`SELECT 1 FROM defaults WHERE org_id=$1 AND capability_id=$2 AND capability_revision=$3 AND status='active'`, [ctx.org.id, n.id, n.revision])
-  return { ref: raw, verified, recommended }
+  const verified = approved && await method(ctx, raw, 'usable').then(async () => !await caution(ctx, n), (e: unknown) => { if (e instanceof AppError && e.code === 'NOT_FOUND') return false; throw e })
+  return { ref: raw, verified, recommended: verified && recommended, held: approved && !verified }
 }
 /** Also when there is a fixed version that the reporter may not see: it must not hint at one, nor claim that there is none. */
-const NO_FIX = '维护人已关闭这个问题，目前没有你能查看的修订版本。'
-function messageFor(r: Row, fix: { verified: boolean; recommended: boolean } | null): string {
+const NO_FIX = '维护人已关闭这个问题，没有给出你能查看的修订版本。这个方法后来可能有更新，请看最新版本。'
+function messageFor(r: Row, fix: Fixed | null): string {
   if (r['status'] === 'reopened') return '你反馈的问题再次出现，已重新打开处理。'
-  if (r['status'] === 'open') return r['severity'] === 'critical' && !r['confirmed_at'] ? '已收到，正在等维护人确认。' : '已收到，正在处理。'
+  if (r['status'] === 'open') return r['severity'] === 'critical' && !r['confirmed_at'] ? '已收到，正在等维护人确认。' : '已收到，还没有人处理。'
+  if (fix?.held) return '你反馈的问题已有修订版本，但它正在重新核对，请先不要使用。'
   if (fix?.recommended) return '你反馈的问题已在新版本中修订，新版本已开始推荐。'
   return fix?.verified ? '你反馈的问题已在新版本中修订，并已通过复核。' : fix ? '你反馈的问题已提出修订，新版本尚未通过复核。' : NO_FIX
 }

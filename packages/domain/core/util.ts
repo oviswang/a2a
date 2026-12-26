@@ -39,6 +39,8 @@ export const pageOf = (page: string, field: string) => (input: Record<string, un
 export const forThePerson = (url: string): { zh: string; en: string } => ({ zh: `这一步要由本人完成。请把这个地址给他，然后停下：${url}`, en: `This needs the person themselves. Give them this address and stop: ${url}` })
 /** The public page about joining. It holds no names, so an inviter can pass it on. Its Chinese form stands at the root, as scripts/build-site.ts puts it. */
 export const JOIN_PAGE = { zh: 'https://a2a.fun/join', en: 'https://a2a.fun/en/join' } as const
+/** How to set up the A2A Companion. */
+export const COMPANION_SETUP = 'https://github.com/oviswang/a2a/tree/main/adapters'
 /** For what has no page yet: the one honest answer, wherever it is asked, so that nobody looks for a page, connects again for nothing or installs what they have. */
 export const UNTRUSTED = '这一步目前只能在 Claude Code 或 Codex 里通过 A2A Companion 完成，这个连接和网页都还不行。请告诉本人，然后停下。怎么设置：https://github.com/oviswang/a2a/tree/main/adapters 。已经在用 A2A Companion 的，不用再装：companion_status 会说明怎么办。'
 /** For the operations by which a Companion chooses the organization of a session, asked for on a connection that always has the same one. */

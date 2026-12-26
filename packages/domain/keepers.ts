@@ -20,6 +20,8 @@ export const unkept = async (c: Ctx, by: string | null = null): Promise<Unkept[]
      WHERE v.org_id=app_org() AND v.kind='resource' AND v.status IN ('verified','suspended') AND $4::text IS NULL ORDER BY v.asset_id, v.revision DESC) s
      WHERE s.custodian IS NOT NULL AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.org_id=app_org() AND m.alias=s.custodian AND m.status='active')
    ORDER BY 1, 2, 3`, [...accessParams(c), by]) as Unkept[]
+/** For owners: how much of it they can hand to somebody, by the same rule on the page and in the notice. */
+export const orphans = async (c: Ctx): Promise<number> => (c.org.permissions.has('owner') ? (await unkept(c)).filter((x) => x.why === 'maintainer' && x.title !== null).length : 0)
 /** For a preview: how many things this member looks after, the names of a few, and how many of them stay unnamed. */
 export async function keeps(c: Ctx, userId: string, heading: string): Promise<Record<string, Json>> {
   const all = await unkept(c, userId), named = all.filter((x) => x.title !== null)

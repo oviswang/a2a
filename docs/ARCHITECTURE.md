@@ -141,6 +141,9 @@ the person's own pages (/do) ───────────── browser ses
     (`keep_closing`, migration 045) whenever it is opened again, because several places open issues again. Feedback written after a closing opens the issue again, also about the
     same use; a tool that sends the same attempt twice does not. Only `to_recheck` and recording a recheck belong to `ORG_LEARNING`.
     Feedback about one use counts as one time, also when two agents each recorded that use (`repeat_of`).
+    Closing without naming the version that mends it tells whoever closes of a newer approved one (`newerApproved`), and the reporter that they should look at the newest version. `verified` of a
+    corrected version means that it is approved and may be used now. An earlier issue opens again also when the reporter may not see its version, but it is not named to them.
+- A follow-up promised by somebody who has left waits for whoever looks after the method and for the owners, on `/do` and in the notice (`followFor`); leaving says so before.
 
 ## Connecting
 

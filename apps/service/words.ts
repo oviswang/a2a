@@ -34,7 +34,7 @@ const HEADINGS: Record<string, string> = {
   要达成的目标: 'Goal', 例外情况: 'Exceptions', 之后回到哪一步: 'Step to go back to', 确认哪一步后才能看: 'Shown only after this check', 尚未解决的问题: 'Open questions', 选择的理由: 'Why it was chosen', 没有选的方案: 'Options not chosen', 方案: 'Option', 没选的原因: 'Why not', 建议: 'Suggestions',
   复验日期: 'Review again on', 原复验日期: 'Date until now', 应测样本: 'Known failures that have to be tested', 理由给谁看: 'Who can read the reasons', 意见: 'Opinion', 结果不同的用例: 'Cases with different results', 各方判断: 'What each side found', 作废的独立复验: 'Independent reviews that stop counting', 受影响的版本: 'Versions affected',
   由其维护: 'Looks after', 由你维护: 'You look after', 维护的内容: 'What that is', 未列出名称的项数: 'More, not named here', 再次加入: 'Coming back',
-  '问题（原文）': 'Question (exact text)', 你原来的问题: 'Your question so far', 相关版本: 'About this version', 谁能看到: 'Who can see it', 一起处理的问题: 'Dealt with together', 也会找到: 'This wording also finds', 你写的内容: 'What you wrote', 一起撤回的提问数: 'Your questions, taken back with you',
+  '问题（原文）': 'Question (exact text)', 你原来的问题: 'Your question so far', 相关版本: 'About this version', 谁能看到: 'Who can see it', 一起处理的问题: 'Dealt with together', 也会找到: 'This wording also finds', 你写的内容: 'What you wrote', 转给维护人和所有者的回访数: 'Follow-ups you promised that go to the maintainer and the owners', 一起撤回的提问数: 'Your questions, taken back with you',
   谁能看到反例: 'Who sees the counterexample', 谁能看到你的名字: 'Who sees your name', 批准后和新版本一起显示: 'Shown with the new version once approved',
 }
 export const heading = (key: string, zh: string): string => own(HEADINGS, key) ?? own(HEADINGS, zh) ?? zh
@@ -131,7 +131,7 @@ const SAYS: Record<string, string> = {
   '这段文字已到达 A2A.FUN，只供你核对。组织里没有人能看到，不确认就清除。': 'This text has already reached A2A.FUN so that you can check it. Nobody in the organization can see it. It is erased if you do not confirm.',
   '现在没有可以处理它的维护人。它会留在“待认领”，不会给更多人看。': 'Nobody can take this at the moment. It stays unclaimed and is not shown to more people.',
   请提问的人补充: 'Ask the person for more', 合并处理: 'Deal with them together', 答复: 'Answer', 清除文字: 'Erase the text',
-  '已有方法：{}': 'There is a method: {}', '用“{}”也能找到“{}”。': 'The wording "{}" also finds "{}".', '适用条件已经改正：{}': 'The conditions were corrected: {}', '依据互相矛盾，先保留疑点。': 'The evidence contradicts itself. It stays open.', '目前没有结论。': 'No conclusion yet.', '修订已提出，还没有批准。': 'A correction has been proposed and is not approved yet.',
+  '已有方法：{}': 'There is a method: {}', '用“{}”也能找到“{}”。': 'The wording "{}" also finds "{}".', '适用条件已经改正：{}': 'The conditions were corrected: {}', '依据互相矛盾，先保留疑点。': 'The evidence contradicts itself. It stays open.', '目前还没有现成的方法。': 'There is no method for this yet.', '修订已提出，还没有批准。': 'A correction has been proposed and is not approved yet.',
   '合并后一起答复。提问的人不会知道有别人问过。只有能处理问题的人看到你写的理由。': 'They get one answer together. Whoever asked does not learn that somebody else asked too. Only those who can deal with questions see your reason.',
   '这个问题的文字会全部清除，不能恢复。提问的人会看到文字已被清除，可以重新写。': 'All text of this question is erased and cannot be restored. Whoever asked sees that it was erased and may write it again.',
   '提问的人和能看到这个问题的维护人、所有者会看到你写的内容。请不要写客户资料，也不要提到别人看不到的方法。': 'Whoever asked, and the maintainers and owners who can see this question, will see what you wrote. Leave out customer data, and do not mention a method that others cannot see.',

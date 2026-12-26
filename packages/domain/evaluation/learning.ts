@@ -33,6 +33,13 @@ export async function canSee(ctx: Ctx, n: Node): Promise<boolean> {
   return !!await ctx.tx.one('SELECT 1 FROM visible_targets($1,$2,$3) WHERE node_type=$4 AND node_id=$5 AND revision=$6', [...accessParams(ctx), n.type, n.id, n.revision])
 }
 
+/** The newest approved version after this one that the caller may see, or null. That it came later does not say that it mends anything. */
+export async function newerApproved(ctx: Ctx, n: Node): Promise<string | null> {
+  if (n.type === 'delivery') return null
+  const v = await ctx.tx.one(`SELECT v.revision FROM visible_targets($1,$2,$3) t JOIN ${n.type}_versions v ON v.org_id=app_org() AND v.${n.type}_id=t.node_id AND v.revision=t.revision WHERE t.node_type=$4 AND t.node_id=$5 AND t.revision>$6 AND v.status='verified' ORDER BY 1 DESC LIMIT 1`, [...accessParams(ctx), n.type, n.id, n.revision])
+  return v ? nodeRef({ ...n, revision: v['revision'] }) : null
+}
+
 /** Also people asked to review a version, and people who used it before it was taken away. */
 async function mayReport(ctx: Ctx, n: Node): Promise<boolean> {
   return await canSee(ctx, n)
@@ -76,10 +83,11 @@ export async function recordLearning(ctx: Ctx, e: LearningEvent): Promise<Learni
   // The same problem on a later revision means an earlier closing did not hold.
   const reopened = (await tx.rows(`UPDATE issues SET status='reopened', confirmed_at=CASE WHEN $9 THEN confirmed_at END, updated_at=$8 WHERE org_id=$1 AND (target_type=$2 AND target_id=$3 AND target_rev<$4 AND env_id=$5 AND issue_type=$6 AND trait=$7 OR issue_id=$10) AND status='closed' RETURNING issue_id`,
     [...same, ctx.now, confirmed, e.again ?? null])).map((r) => r['issue_id'] as string)
-  if (recurred) reopened.unshift(issue['issue_id'])
   if (confirmed) await stopRecommending(ctx, e.target, envId, issue['issue_id'])
-  await ctx.audit('learning.recorded', `issue:${issue['issue_id']}`, { target: nodeRef(e.target), severity: e.severity, confirmed, reopened: reopened.length })
-  return receipt(issue, { duplicate: false, reopened, quarantined: confirmed })
+  await ctx.audit('learning.recorded', `issue:${issue['issue_id']}`, { target: nodeRef(e.target), severity: e.severity, confirmed, reopened: reopened.length + +recurred })
+  // Of the earlier ones, only those whose version the reporter may see, and the one they named themselves.
+  const told = reopened.length ? (await tx.rows('SELECT i.issue_id FROM issues i WHERE i.org_id=$4 AND i.issue_id=ANY($5) AND (i.issue_id=$6 OR EXISTS (SELECT 1 FROM visible_targets($1,$2,$3) v WHERE v.node_type=i.target_type AND v.node_id=i.target_id AND v.revision=i.target_rev)) ORDER BY i.target_rev, i.issue_id', [...accessParams(ctx), org.id, reopened, e.again ?? null])).map((r) => r['issue_id'] as string) : []
+  return receipt(issue, { duplicate: false, reopened: [...(recurred ? [issue['issue_id'] as string] : []), ...told], quarantined: confirmed })
 }
 
 const receipt = (i: Row, x: { duplicate: boolean; reopened: string[]; quarantined: boolean }): LearningReceipt =>
