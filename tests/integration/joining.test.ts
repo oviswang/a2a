@@ -68,11 +68,13 @@ test('the agents to choose from are those of the join page', () => {
   assert.deepEqual(AGENTS.filter((a) => a.id !== 'other'), site.front.map((id) => ({ id, name: site.agents.find((a) => a.id === id)!.name.replace(/ CLI$/, '') })))
 })
 
-test('once connected, the same link says with which client, and to carry on', async () => {
+test('once connected, the same link says with which client, how to ask, and where automatic lookup is switched on', async () => {
   const { id } = await invite('cas'), b = await signed('cas'); await press(b, await b.open(at(id)), 'join')
   const client = await s.register('Codex', REDIRECT); await (await asks(b, 'cas', client)).token('org:studio')
-  const page = main(await b.open(at(id))); assert.match(page, /你已连接「Demo studio」，用的是 Codex。照常工作就行。/); assert.doesNotMatch(page, /还差一步|a2a\.fun\/(en\/)?join#/)
-  await b.open('/language/en?next=/do'); assert.match(main(await b.open(at(id))), /You are connected to &#34;Demo studio&#34; with Codex\. Just work as usual\./)
+  const page = main(await b.open(at(id))); assert.match(page, /你已连接「Demo studio」，用的是 Codex。智能体只在你要求时查找，比如说：“看看组织里有没有适合这项工作的方法”。 <a href="\/connections">让它在工作时自己查找<\/a>/); assert.doesNotMatch(page, /还差一步|a2a\.fun\/(en\/)?join#/)
+  await b.open('/language/en?next=/do'); assert.match(main(await b.open(at(id))), /You are connected to &#34;Demo studio&#34; with Codex\. Your agent looks only when you ask/)
+  // Agreed and allowed, there is nothing to do.
+  await w.sql(`UPDATE connections SET auto_lookup_at=$1 WHERE user_id='user_cas'`, [w.clock]); await w.sql(`UPDATE orgs SET auto_suggest=true WHERE id='studio'`); assert.match(main(await b.open(at(id))), /with Codex\. Just work as usual\./)
 })
 
 test('a client that uses another organization, none, or one for each session is told apart', async () => {

@@ -46,7 +46,8 @@ export function joinPages(env: Env, { send, field, signedIn, posted, csrf, whoam
       <p>${t('加入后，你可以使用这个组织已批准的方法。你的对话、文件和私人内容不会交给组织。', 'After joining you can use the methods this organization approved. Your conversations, files and private content are not given to it.')}</p>
       ${answer('join', t('加入', 'Join'))}<details><summary>${t('不加入…', 'Do not join…')}</summary><p>${t('以后想加入，需要对方重新邀请。', 'To join later, you need a new invitation.')}</p>${answer('decline', t('确定不加入', 'Yes, do not join'), true)}</details>${whoami(res, me)}`)
     const several = (all: Client[]): string => [...new Set(all.map((c) => client(res, c)))].join(t('、', ', '))
-    if (v.here.length) return send(res, t('你已连接', 'You are connected'), html`<p>${t(`你已连接「${v.org}」，用的是 ${several(v.here)}。照常工作就行。`, `You are connected to "${v.org}" with ${several(v.here)}. Just work as usual.`)}</p>${ways(res)}${whoami(res, me)}`)
+    if (v.here.length) return send(res, t('你已连接', 'You are connected'), html`<p>${t(`你已连接「${v.org}」，用的是 ${several(v.here)}。`, `You are connected to "${v.org}" with ${several(v.here)}. `)}${v.here.some((c) => c.looks) ? t('照常工作就行。', 'Just work as usual.')
+      : html`${t('智能体只在你要求时查找，比如说：“看看组织里有没有适合这项工作的方法”。', 'Your agent looks only when you ask, for example: “See whether my organization has a method for this work.”')} <a href="/connections">${t('让它在工作时自己查找', 'Let it look by itself while you work')}</a>`}</p>${ways(res)}${whoami(res, me)}`)
     send(res, t('你已加入', 'You have joined'), html`<p>${t(`你已加入「${v.org}」。`, `You have joined "${v.org}". `)}${!v.others.length && t('还差一步：让你平时用的智能体连接一次。', 'One step is left: connect the agent you already use.')}</p>
       ${[...new Set(v.others.map((c) => move(res, c, v.org)))].map((x) => html`<p class="note">${x}</p>`)}${agents(res, v.others.length ? t('或者连接另一个智能体', 'Or connect another agent') : t('选择我的智能体', 'Choose my agent'))}${ways(res)}${whoami(res, me)}`)
   }

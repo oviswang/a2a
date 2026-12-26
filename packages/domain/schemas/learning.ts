@@ -41,7 +41,7 @@ export const learningSchemas: Record<string, OpDoc> = {
     },
   },
   close_issue: {
-    output: obj({ issue_id: str, status: is('closed'), follow_up_by: str, watch_until: time, regression_evidence: describe(bool, 'Whether passing reviews of the fixed version were cited') }),
+    output: obj({ issue_id: str, status: is('closed'), follow_up_by: str, watch_until: time, regression_evidence: describe(bool, 'Whether passing reviews of the fixed version were cited') }, { note: describe(str, 'Only when no fixed version was named and there is a newer approved one') }),
     example: {
       input: { issue_id: ISSUE, changed: CHANGED, follow_up_by: 'zhou', watch_until: WATCH, fixed_ref: FIXED, regression_refs: ['review_demo0001'] },
       data: { issue_id: ISSUE, status: 'closed', follow_up_by: 'zhou', watch_until: WATCH, regression_evidence: true },
@@ -62,17 +62,17 @@ export const learningSchemas: Record<string, OpDoc> = {
   my_affected_uses: {
     output: obj({ uses: arr(obj({ ref: nodeRef, env_id: describe(nullable(str), 'null: no environment was recorded'), last_used_at: time, state: oneOf('suspended', 'retired', 'quarantined', 'failed', 'unavailable'), message: str })) }, {
       to_recheck: describe(arr(obj({ use_id: str, ref: nodeRef, task_alias: str, delivery: describe(nullable(obj({ project: nullable(str), delivery_id: str, revision: count })), 'Which delivery it went into, if that was recorded'), used_at: time,
-        corrections: arr(obj({ issue_id: str, target: describe(nodeRef, 'The version with the problem: the one used, or a part it needs'), changed: nullable(str), fixed: describe(nullable(obj({ ref: versionRef, verified: bool, recommended: bool })), 'Null when there is no corrected version the caller may see'), closed_at: time,
+        corrections: arr(obj({ issue_id: str, target: describe(nodeRef, 'The version with the problem: the one used, or a part it needs'), changed: nullable(str), fixed: describe(nullable(obj({ ref: versionRef, verified: describe(bool, 'Approved, and may be used now'), recommended: bool })), 'Null when there is no corrected version the caller may see'), closed_at: time,
           looked_at: describe(nullable(obj({ result: oneOf('no_impact', 'corrected', 'cannot_tell'), note: nullable(str), at: time })), "The person's own word, no evidence. Null: not looked at again since this correction") })) }, { possible_repeat_of: describe(str, 'Probably the same piece of work as this other use, reported through two connections') })), 'At most 50, those not looked at first'),
       note: str,
     }),
     example: { input: {}, data: { uses: [{ ref: TARGET, env_id: 'env_demo0001', last_used_at: AT, state: 'quarantined', message: '这个版本已隔离，请先不要继续使用。' }],
-      to_recheck: [{ use_id: 'use_demo0001', ref: TARGET, task_alias: 'subtitle_overlap', delivery: null, used_at: AT, corrections: [{ issue_id: ISSUE, target: TARGET, changed: CHANGED, fixed: { ref: FIXED, verified: true, recommended: true }, closed_at: AT, looked_at: null }] }], note: '这里只有登记过的使用。没有登记的，不能说明没有受影响。' } },
+      to_recheck: [{ use_id: 'use_demo0001', ref: TARGET, task_alias: 'subtitle_overlap', delivery: null, used_at: AT, corrections: [{ issue_id: ISSUE, target: TARGET, changed: CHANGED, fixed: { ref: FIXED, verified: true, recommended: true }, closed_at: AT, looked_at: null }] }], note: '这里只有登记过的使用。没有登记的，不能说明没有受影响。列出来的，也可能不用做什么。' } },
   },
   my_feedback_receipts: {
     output: obj({ receipts: arr(obj({
       issue_id: str, target: describe(nullable(versionRef), 'Null when the caller may no longer see that version'), issue_type: str, reported_at: time, status, changed: nullable(str),
-      fixed: describe(nullable(obj({ ref: versionRef, verified: bool, recommended: bool })), 'Null when there is no fixed version the caller may see'), watch_until: nullable(time), message: str,
+      fixed: describe(nullable(obj({ ref: versionRef, verified: describe(bool, 'Approved, and may be used now'), recommended: bool })), 'Null when there is no fixed version the caller may see'), watch_until: nullable(time), message: str,
       use_id: describe(nullable(str), 'The own use that the latest report was about'),
     }, { earlier: describe(arr(obj({ changed: nullable(str), closed_at: nullable(time), reopened_at: time })), 'What was said before it was opened again, oldest first') })) }, {
       note: str,

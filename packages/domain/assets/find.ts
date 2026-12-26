@@ -1,15 +1,15 @@
 /** Finding and reading versions. Permission is decided in SQL before anything is scored, counted or cut. */
 import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
-import { fail, notFound } from '#core/errors.ts'
+import { AppError, fail, notFound } from '#core/errors.ts'
 import { beijing, canonical, formatRef } from '#core/util.ts'
 import { CODE, KINDS } from '#contracts/kinds.ts'
-import { accessParams, authorHidden, isKeeper, lacking, maintainerOf, needing, outdated, refusesPurpose, requiredClosure, requiredClosures, type Node } from '../access.ts'
+import { accessParams, assetVersion, authorHidden, isKeeper, lacking, maintainerOf, needing, outdated, refusesPurpose, requiredClosure, requiredClosures, type Node } from '../access.ts'
 import { LOOKUP, WORD_BY_WORD, mayActAlone, onlyShortFacts, plain, sameTask, taskNames } from '../lookup.ts'
 import { NO_LONGER, newsInPassing, sayStopped } from '../attention.ts'
 import { nodeRef } from '../capabilities/graph.ts'
 import { opinionsFor } from '../capabilities/reviews.ts'
-import { NEWER_STOPPED, RULE_DISPUTED, caution, contestedWithin, doubtful, onHold, setAside } from './caution.ts'
+import { NEWER_STOPPED, RULE_DISPUTED, caution, contestedWithin, doubtful, newerStopped, onHold, setAside } from './caution.ts'
 import { beside } from './beside.ts'
 import { refReadable } from './checks.ts'
 import { capabilityStates, contested, UNLEAKED, type Status } from '../capabilities/state.ts'
@@ -213,6 +213,22 @@ export function differences(before: Obj | null, after: Obj): { field: string; be
 }
 
 /** readable(), and for somebody who worked with it before, that it was stopped. */
+/** Whether a version that this person may read may also be used now, by itself and with what it requires, and in words why not: never which part, nor what is wrong with it. `v` with newer_stopped. */
+async function fitness(ctx: Ctx, v: Version) {
+  const short = v.access.usable && (await lacking(ctx, [idOf(v)])).size > 0, held = short && !!(await onHold(ctx, [await requiredClosure(ctx, { type: 'asset', ...idOf(v) })]))[0]
+  const aside = setAside({ ...v, reason: v.access.reason }, v.access.usable && (!short || held) ? (await doubtful(ctx, [idOf(v)])).get(refOf(v)) : undefined) ?? (held ? RULE_DISPUTED : null)
+  return { short, aside, usable: v.access.usable && !short && !aside, why: v['status'] === 'suspended' ? NO_LONGER : aside?.notice ?? '这个版本目前不建议使用，请先联系维护人。' }
+}
+/** Instead of NOT_FOUND for a version that this person can read and only not use: what get_version says of it. Whoever may not read it learns nothing, nor does anybody of a candidate, which somebody may still have to judge. */
+export async function sayWhyNot<T>(ctx: Ctx, n: Node, find: Promise<T>): Promise<T> {
+  try { return await find } catch (e) {
+    if (!(e instanceof AppError) || e.code !== 'NOT_FOUND' || n.type !== 'asset') throw e
+    const v = await assetVersion(ctx, n.id, n.revision).catch(() => { throw e })
+    if (v['status'] === 'candidate') throw e
+    const { usable, why } = await fitness(ctx, { ...v, newer_stopped: await newerStopped(ctx, n) } as Version)
+    return usable ? notFound() : fail('PRECONDITION', why)
+  }
+}
 const opened = (ctx: Ctx, ref: string, listed = false): Promise<Version> => sayStopped(ctx, { type: 'asset', ...fixedRef(ref) }, readable(ctx, ref, listed))
 
 const getVersion = defineOp<{ ref: string }, unknown>({
@@ -225,9 +241,8 @@ const getVersion = defineOp<{ ref: string }, unknown>({
     const more = (await ctx.tx.one(`SELECT EXISTS(SELECT 1 FROM ${HUMAN_REVIEW}) AS reviewed, ${NEWER_STOPPED} AS newer_stopped, ${authorHidden('$1')} AS author_hidden, least(l.valid_until,u.valid_until) AS license_until, l.purposes, u.purposes AS under FROM ${READABLE} WHERE v.asset_id=$4 AND v.revision=$5`, [...accessParams(ctx), v['asset_id'], v['revision']]))!
     const conflicts = await openConflicts(ctx, v['asset_id'], v['revision']), full: Row = { ...v, ...more, reason: v.access.reason }, keeper = isKeeper(ctx)
     await weigh(ctx, [full])
-    const short = v.access.usable && (await lacking(ctx, [idOf(v)])).size > 0, held = short && !!(await onHold(ctx, [await requiredClosure(ctx, { type: 'asset', ...idOf(v) })]))[0]
-    const aside = setAside(full, v.access.usable && (!short || held) ? (await doubtful(ctx, [idOf(v)])).get(ref) : undefined) ?? (held ? RULE_DISPUTED : null), usable = v.access.usable && !short && !aside
-    const notices = [...(more['author_hidden'] ? ['这是待复验的候选版本，请先独立评审，提交后会显示作者。'] : usable ? [] : [v['status'] === 'suspended' ? NO_LONGER : aside?.notice ?? '这个版本目前不建议使用，请先联系维护人。']), ...(later ? ['有些步骤要等前面的检查确认后才显示。请先登记采用并逐项登记检查，再用 check_workflow 查看。'] : []), ...(v['kind'] === 'outcome' && !keeper ? ['金额明细只对维护人开放。'] : [])]
+    const { usable, short, aside, why } = await fitness(ctx, full as Version)
+    const notices = [...(more['author_hidden'] ? ['这是待复验的候选版本，请先独立评审，提交后会显示作者。'] : usable ? [] : [why]), ...(later ? ['有些步骤要等前面的检查确认后才显示。请先登记采用并逐项登记检查，再用 check_workflow 查看。'] : []), ...(v['kind'] === 'outcome' && !keeper ? ['金额明细只对维护人开放。'] : [])]
     const said = v.access.can_review ? await opinionsFor(ctx, { type: 'asset', ...idOf(v) }, [{ type: 'asset', ...idOf(v) }], v['status'] === 'candidate' || !keeper) : null
     // A decision also says who approved it and when: directly, or together with a recommendation. null: nobody has, or it is not on record.
     const approval = v['kind'] !== 'decision' ? undefined : (await ctx.tx.one(`SELECT m.alias AS by, x.at FROM (SELECT actor, at FROM audit_log WHERE org_id=app_org() AND action='version.approved' AND object_ref=$1

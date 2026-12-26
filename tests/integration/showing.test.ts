@@ -40,7 +40,7 @@ test('[D01] a rule that starts later replaces nothing before its date, and does 
   const early = await zhou.call('get_version', { ref: next })
   assert.deepEqual([early.usable, early.reason, early.notice.includes('2027-02-01'), early.details.statement], [false, undefined, true, '每秒三十帧'], 'it can be read ahead')
   assert.equal((await mei.call('get_version', { ref: next })).reason, 'not_effective_yet')
-  await rejects(zhou.call('report_use', { explicit: true, ref: `asset:${next}`, purpose: 'internal_production', task_alias: 'x' }), 'NOT_FOUND')
+  assert.equal((await rejects(zhou.call('report_use', { explicit: true, ref: `asset:${next}`, purpose: 'internal_production', task_alias: 'x' }), 'PRECONDITION')).message, early.notice, 'the reason that reading it gives')
   assert(!JSON.stringify((await suggest(zhou)).cards).includes('已有新版本'))
 
   w.clock = new Date('2027-02-01T08:00:00Z')
@@ -128,7 +128,9 @@ test('[D09] a resource stops with the license it is used under, and comes back w
   await use(method)
   await mei.call('manage_license', { action: 'revoke', license_id: 'voice' })
   assert.deepEqual(await refs(zhou), [plain], 'one whose license was never recorded stays as it was')
-  await rejects(use(method), 'NOT_FOUND'); await rejects(zhou.call('get_version', { ref: voice }), 'NOT_FOUND')
+  // The method can still be read, so the refusal says what reading it says, and not which part it is about. The part itself cannot, and says nothing.
+  assert.equal((await rejects(use(method), 'PRECONDITION')).message, '这个版本目前不建议使用，请先联系维护人。'); assert.equal((await zhou.call('get_version', { ref: method })).notice, '这个版本目前不建议使用，请先联系维护人。')
+  await rejects(use(voice), 'NOT_FOUND'); await rejects(zhou.call('get_version', { ref: voice }), 'NOT_FOUND')
   assert.equal((await found(mei, method)).reason, 'requirement_unavailable')
   const right = async () => (await w.env.db.tx({ user: 'user_mei', org: 'studio' }, (tx) => tx.one(`SELECT can_read, can_export, reason FROM asset_access('user_mei',true,$1) WHERE asset_id='voice'`, [w.clock])))
   assert.deepEqual(await right(), { can_read: false, can_export: false, reason: 'license_revoked' })

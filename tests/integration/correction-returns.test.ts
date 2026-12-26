@@ -13,7 +13,7 @@ import { drainOutbox } from '#domain/worker.ts'
 import { join, put, traces } from './assets-fixtures.ts'
 
 type Obj = Record<string, any>
-const ONLY_RECORDED = '这里只有登记过的使用。没有登记的，不能说明没有受影响。', APART = '这只说明已有修订。旧交付是否复查过、别人是否已用它做成，要分别看。'
+const ONLY_RECORDED = '这里只有登记过的使用。没有登记的，不能说明没有受影响。列出来的，也可能不用做什么。', APART = '这只说明已有修订。旧交付是否复查过、别人是否已用它做成，要分别看。'
 const DAY = 24 * 60, at = (w: World, user: string, org = 'studio', client: 'codex' | 'claude_code' = 'codex') => w.session(user, client, org)
 async function studio() { const w = await world(); w.env.orgLearning = 'on'; return { w, mei: await at(w, 'mei', 'studio', 'claude_code'), zhou: await at(w, 'zhou'), lin: await at(w, 'lin') } }
 const use = async (s: Session, ref: string, more: Obj = {}): Promise<string> => (await s.call('report_use', { explicit: true, ref, purpose: 'internal_production', task_alias: '第七集', ...more })).use_id
@@ -164,7 +164,7 @@ test('without a recorded use the answer is that it is unknown, never that nothin
   const { w, mei, zhou, lin } = await studio(); await put(w, 'cut@1'); await close(w, mei, await wrong(zhou, await use(zhou, 'cut@1')), '边界已改'); w.advance(1)
   assert.deepEqual(await lin.call('my_affected_uses'), { uses: [], to_recheck: [], note: ONLY_RECORDED })
   const s = await startTestService(w)
-  try { const c = await s.authorize({ user: 'lin', clientName: 'Codex', singleOrg: 'studio' }); assert.deepEqual((await ways(s).plain(c.accessToken, 'my_affected_uses', {})).body['data'], { uses: [], to_recheck: [], note: 'Only recorded uses are listed. Work that was never recorded may still be affected.' }) } finally { await s.close() }
+  try { const c = await s.authorize({ user: 'lin', clientName: 'Codex', singleOrg: 'studio' }); assert.deepEqual((await ways(s).plain(c.accessToken, 'my_affected_uses', {})).body['data'], { uses: [], to_recheck: [], note: 'Only recorded uses are listed. Work that was never recorded may still be affected. What is listed may also need nothing from you.' }) } finally { await s.close() }
 })
 
 test('a newer version leaves running work on its own; a stopped one is refused at the next step; what somebody lost is neither named nor answered', async () => {
@@ -181,9 +181,11 @@ test('ORG_LEARNING=off: nothing new to look at and nothing recorded; receipts, o
   const { w, mei, zhou } = await studio(); await put(w, 'cut@1'); const use_id = await use(zhou, 'cut@1'), issue_id = await wrong(zhou, use_id); w.advance(1); await close(w, mei, issue_id, '边界已改'); w.advance(1); await looked(zhou, use_id, 'no_impact')
   w.env.orgLearning = 'off'
   assert.deepEqual(await zhou.call('my_affected_uses'), { uses: [] })
-  for (const p of [looked(zhou, use_id, 'corrected'), zhou.call('give_feedback', { use_id, note: '还是不对', issue_id })]) assert.equal((await rejects(p, 'UNAVAILABLE')).details!['reason'], 'org_learning_off')
+  assert.equal((await rejects(looked(zhou, use_id, 'corrected'), 'UNAVAILABLE')).details!['reason'], 'org_learning_off')
   assert.deepEqual([(await w.sql('SELECT 1 FROM use_rechecks')).length, (await receipt(zhou, issue_id))['status']], [1, 'closed'])
-  await wrong(zhou, use_id); assert.equal((await receipt(zhou, issue_id))['earlier'].length, 1); await close(w, mei, issue_id, '边界再改'); w.advance(15 * DAY); assert.equal((await (await at(w, 'mei')).call('record_follow_up', { issue_id, result: 'held', note: '两周内没有再出现' })).status, 'closed')
+  // Saying that it is still not solved is feedback like any other, by the number of the report or by the kind of problem.
+  await zhou.call('give_feedback', { use_id, note: '还是不对', issue_id }); assert.equal((await receipt(zhou, issue_id))['status'], 'reopened'); await close(w, mei, issue_id, '边界又改'); w.advance(1)
+  await wrong(zhou, use_id); assert.equal((await receipt(zhou, issue_id))['earlier'].length, 2); await close(w, mei, issue_id, '边界再改'); w.advance(15 * DAY); assert.equal((await (await at(w, 'mei')).call('record_follow_up', { issue_id, result: 'held', note: '两周内没有再出现' })).status, 'closed')
 })
 
 test('two people with the same problem each read of their own use, and a version that is lost is not named through a part they may still read', async () => {

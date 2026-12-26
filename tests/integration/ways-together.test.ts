@@ -57,6 +57,9 @@ test('5: the same use reported through two connections keeps both records and co
   assert.deepEqual((await w.sql(`SELECT count(*)::int AS kept, count(*) FILTER (WHERE repeat_of IS NULL)::int AS counted FROM uses WHERE user_id='user_ada'`))[0], { kept: 12, counted: 8 })
   // Nor what is told apart by nothing but the version, or by being a trial.
   for (const [n, other] of ['ref_rev=ref_rev+1', 'trial=true'].entries()) { const u = await report(a, `episode 2${n}`); await w.sql(`UPDATE uses SET ${other} WHERE use_id=$1`, [u['use_id']]); assert.equal((await report(b, `episode 2${n}`))['possible_repeat_of'], undefined, other) }
+  // A problem reported from both records of one use happened once, and from another use once more.
+  await w.join('una', 'studio', ['member', 'maintainer']); const una = await w.session('una', 'claude_code', 'studio'), tell = async (token: string, use_id: string) => { const g = await over.mcp(token, 'give_feedback', { use_id, note: '竖屏时两条字幕叠在一起，没有提示。', issue_type: 'missed_overlap' }); assert.equal(g.error, null, JSON.stringify(g.body)); return (g.body['data'] as Obj)['issue_id'] as string }
+  const times = async (id: string) => (await una.call('list_issues')).issues.find((x: Obj) => x['issue_id'] === id)['occurrences'], id = await tell(a, first['use_id']); assert.equal(await tell(b, second['use_id']), id); assert.equal(await times(id), 1); await tell(a, again['use_id']); assert.equal(await times(id), 2)
   // At the same moment: one of them is the first.
   for (let n = 30; n < 38; n++) { const both = await Promise.all([a, b, c].map((t) => report(t, `episode ${n}`))); assert.equal(both.filter((u) => !u['possible_repeat_of']).length, 1) }
 })

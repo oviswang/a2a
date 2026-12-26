@@ -6,6 +6,7 @@ import { digestOf, formatRef, newId, sha256, UNTRUSTED, type Json } from '#core/
 import { accessParams, refusesPurpose, requiredClosure } from '#domain/access.ts'
 import { caution } from '#domain/assets/caution.ts'
 import { sayStopped } from '#domain/attention.ts'
+import { sayWhyNot } from '#domain/assets/find.ts'
 import { mayActAlone, onlyShortFacts, plain } from '#domain/lookup.ts'
 import { contested } from '#domain/capabilities/state.ts'
 import { recordLearning } from '#domain/evaluation/learning.ts'
@@ -25,7 +26,7 @@ interface Delivery { project: string; delivery_id: string; revision: number }
 const TRIAL = 'internal_review'
 /**
  * The use that this one probably repeats: the same person, version, kind of use and task name, within an hour, through another connection of theirs. Two agents in one piece of
- * work both do as they are told. What came through one connection is never joined, and each use is repeated at most once by each other connection. A guess, so both records stay.
+ * work both do as they are told. What came through one connection is never joined, and each use is repeated at most once by each other connection. A guess, so both records stay, and what is reported from the two counts as one time.
  */
 async function repeats(ctx: Ctx, m: { type: string; id: string; revision: number }, trial: boolean, name: string, d: Delivery | undefined): Promise<string | undefined> {
   await ctx.tx.lock(`use:${ctx.org.id}:${ctx.user.id}`)        // both may arrive at the same moment
@@ -45,7 +46,7 @@ const reportUse = defineOp<{ ref: string; purpose: string; task_alias: string; e
     const i = { ...asked, ref: asked.ref.includes(':') ? asked.ref : `asset:${asked.ref}` }
     clean({ purpose: i.purpose, task_alias: i.task_alias })
     const find = async () => { const trial = i.purpose === TRIAL ? await trialMethod(ctx, i.ref, i.env_id) : null; return { trial, m: trial ?? await method(ctx, i.ref, 'usable', i.env_id) } }
-    const { trial, m } = await sayStopped(ctx, parseMethod(i.ref), find())
+    const { trial, m } = await sayWhyNot(ctx, parseMethod(i.ref), sayStopped(ctx, parseMethod(i.ref), find()))
     if (i.env_id && !await ctx.tx.one('SELECT 1 FROM environments WHERE org_id=app_org() AND env_id=$1', [i.env_id])) notFound()
     if (await refusesPurpose(ctx, (await requiredClosure(ctx, m)).assets, i.purpose)) fail('PRECONDITION', '许可不包含这个用途。')
     const against = trial ? null : await caution(ctx, m, i.env_id)
@@ -72,8 +73,8 @@ const recordCheckpointOp = defineOp<NewCheckpoint, unknown>({
 })
 
 const giveFeedback = defineOp<{ use_id: string; note: string; issue_id?: string; issue_type?: string; counterexample?: Record<string, Json>; export_allowed?: boolean }, unknown>({
-  name: 'give_feedback', title: '反馈使用结果', scope: 'org', write: true, orgLearning: (i) => i['issue_id'] !== undefined,
-  description: "Attach a note, and if possible a reproducible counterexample, to one of the caller's own uses. Send only text the person chose to share; maintainers who may see that version can read it, without the sender's name. A counterexample or an issue_type also opens or joins an issue, and issue_id is returned: my_feedback_receipts then shows what became of it. A plain note opens none. Feedback changes nothing by itself: a fix still goes through a proposal and independent review.",
+  name: 'give_feedback', title: '反馈使用结果', scope: 'org', write: true,
+  description: "Attach a note, and if possible a reproducible counterexample, to one of the caller's own uses. Show the person the exact note and counterexample and send them only after a yes, unless this client shows them itself before they leave. There is no page for this and no way to take it back: maintainers who may see that version read it at once, without the sender's name. A counterexample or an issue_type also opens or joins an issue, and issue_id is returned: my_feedback_receipts then shows what became of it. A plain note opens none. Feedback changes nothing by itself: a fix still goes through a proposal and independent review.",
   input: obj({ use_id: code, note: str(2000), export_allowed: { type: 'boolean', description: 'Only true if the person agreed this may leave the organization in an export. Default false.' },
     issue_type: { type: 'string', pattern: '^[a-z0-9][a-z0-9_-]{0,59}$', description: 'Stable short code of the problem, e.g. boundary_false_positive. The same code on the same version is one issue. Leave out if unsure.' },
     issue_id: { ...code, description: 'Only when the person says that a problem they reported is still there: its id from my_feedback_receipts. Opens it again.' },
@@ -91,7 +92,7 @@ const giveFeedback = defineOp<{ use_id: string; note: string; issue_id?: string;
       [ctx.org.id, id, i.use_id, i.note, i.counterexample ?? null, i.export_allowed ?? false, ctx.user.id, ctx.now])
     // The issue refers to the feedback; the text stays in one place, and the use_id, which leads back to a person, stays out. Without a code nobody has said that two reports are the same problem.
     const issue = i.counterexample || type ? await recordLearning(ctx, { source: 'feedback', eventId: id, target: { type: u['ref_type'], id: u['ref_id'], revision: u['ref_rev'] }, envId: u['env_id'] ?? again?.['env_id'], again: again?.['issue_id'],
-      issueType: type ?? 'counterexample', severity: 'normal', attemptAlias: `use-${sha256(i.use_id).slice(0, 16)}`, trait: again?.['trait'] ?? (type ? undefined : id), evidence: { reproducer_ref: `feedback:${id}` } }) : null
+      issueType: type ?? 'counterexample', severity: 'normal', attemptAlias: `use-${sha256(u['repeat_of'] ?? i.use_id).slice(0, 16)}`, trait: again?.['trait'] ?? (type ? undefined : id), evidence: { reproducer_ref: `feedback:${id}` } }) : null
     return { feedback_id: id, use_id: i.use_id, export_allowed: i.export_allowed ?? false, issue_id: issue?.issue_id ?? null }
   },
 })

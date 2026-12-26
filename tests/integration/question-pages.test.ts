@@ -68,9 +68,11 @@ test('taking, giving back, asking back and answering what was asked back', async
   let own = await asked.open(path); assert.match(main(own), /是硬字幕还是软字幕/)
   own = await press(asked, own, 'add', { text: '硬字幕，压在画面里。' }); assert.match(main(own), /硬字幕，压在画面里/); assert.match(main(own), /不显示你的名字/); own = await press(asked, own, 'confirm'); assert.equal(new URL(own.url).pathname, path)
   assert.deepEqual((await lines(w, id)).at(-1), { action: 'added', actor_id: 'user_lin' }); assert.equal((await notice(w, ana))!.questions, 1); assert.match(main(await kept.open(path)), /硬字幕，压在画面里/)
+  // Whoever knows the answer without a method for it is told how it becomes one.
+  assert.match(main(await kept.open(path)), /要让答案成为方法，请对你的智能体说一声，让它分享。批准以后，再到这里选“已经有方法”/)
   // An answer that did not help opens it again.
   await press(kept, await press(kept, await kept.open(path), 'answer', { outcome: 'no_conclusion', text: '还没有人试过。' }), 'confirm')
-  own = await asked.open(path); assert.match(main(own), /还没有人试过/); assert.match(main(own), /还没解决/); await press(asked, await press(asked, own, 'add', { text: '片头的也算吗？' }), 'confirm'); assert.equal((await w.sql('SELECT status FROM questions WHERE question_id=$1', [id]))[0]!['status'], 'waiting')
+  own = await asked.open(path); assert.match(main(own), /目前还没有现成的方法/); assert.match(main(own), /还没有人试过/); assert.match(main(own), /还没解决/); await press(asked, await press(asked, own, 'add', { text: '片头的也算吗？' }), 'confirm'); assert.equal((await w.sql('SELECT status FROM questions WHERE question_id=$1', [id]))[0]!['status'], 'waiting')
 })
 
 test('a page that is no longer true changes nothing, and neither does a second tap', async () => {

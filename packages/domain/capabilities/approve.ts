@@ -2,7 +2,7 @@
 import type { Confirm, Ctx } from '#core/types.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
 import { digestOf, formatRef, parseRef } from '#core/util.ts'
-import { assetVersion, maintains, type Node } from '#domain/access.ts'
+import { assetVersion, mayDecide, type Node } from '#domain/access.ts'
 import { type Row } from '#core/db.ts'
 import { AUDIENCES, type Audience } from '#contracts/kinds.ts'
 import { authorsOf, lockGraph, nodeRef, parseNode, requiredNodes, requireMaintainer, unjudged } from './graph.ts'
@@ -43,7 +43,7 @@ async function check(ctx: Ctx, i: ApproveInput) {
   const node: Node = parseNode(i.ref, 'asset')
   if (node.type !== 'asset') return fail('INVALID', '能力版本通过 set_default 确认。这里只批准单份资料，例如 skill@2。')
   const v = await assetVersion(ctx, node.id, node.revision, 'can_see')
-  await requireMaintainer(ctx, 'asset', node.id)
+  if (v['status'] !== 'candidate' || !await mayDecide(ctx, node.id, v['author_id'], v['scope'])) await requireMaintainer(ctx, 'asset', node.id)
   const until = reviewDate(ctx, i.revalidate_at), had = v['revalidate_at'] as Date | null, renewing = v['status'] === 'verified' && !!until
   const past = v['status'] === 'verified' && !until && v.access.newer_stopped ? await stoppedAfter(ctx, node) : [], restoring = past.length > 0
   if (v['status'] !== 'candidate' && !renewing && !restoring) return fail('PRECONDITION', '只能批准候选版本。', { version_status: v['status'] })
@@ -84,7 +84,7 @@ export interface Ahead { does: Record<string, unknown>; notices: string[]; missi
  */
 export async function approvalAhead(ctx: Ctx, node: Node): Promise<Ahead | null> {
   const v = await assetVersion(ctx, node.id, node.revision, 'can_see'), unseen = await unjudged(ctx, [node])
-  if (v['status'] !== 'candidate' || !v.access.can_read || !unseen.size || !await maintains(ctx, 'asset', node.id) || (await authorsOf(ctx.tx, [node])).has(ctx.user.id)) return null
+  if (v['status'] !== 'candidate' || !v.access.can_read || !unseen.size || !await mayDecide(ctx, node.id, v['author_id'], v['scope']) || (await authorsOf(ctx.tx, [node])).has(ctx.user.id)) return null
   const { blockers, notices, candidates } = await inspect(ctx, node, { promoting: true, accepting: true, unseen }), asked = await toTest(ctx, await requiredNodes(ctx.tx, [node]))
   // Known failures are on the form of the check. One that this person may not see is not, so it stays in the way.
   const missing = blockers.filter((b) => !(['critical_counterexample', 'regression_not_run'].includes(b.code) && asked.some((ref) => b.text.includes(` ${ref} `)))).map(({ code, text }) => ({ code, text }))

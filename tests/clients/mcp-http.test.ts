@@ -176,7 +176,8 @@ test('helpers: any other operation is found, runs through the same checks, and w
   assert.deepEqual((await lin.call('run_change_tool', { tool: 'leave_org', idempotency_key: 'k' }))['details'].problems, ['/ additionalProperties:idempotency_key'])
 
   // Neither the operations that need a trusted session, which name the person's own page where there is one, nor choosing one, nor the summary that the Companion shows first.
-  for (const o of LISTED.filter((x) => x.sensitive || ['select_org', 'context_status', 'close_context', 'discover_candidates'].includes(x.name))) {
+  for (const n of ['select_org', 'context_status', 'close_context']) { const r = await inside(mei, n === 'context_status' ? 'read' : 'change', n, {}); assert.equal(r['code'], 'NEW_SESSION_REQUIRED', n); assert.match(r['message'], /^This connection always uses one organization\..*\/connections/, 'no Companion changes that') }
+  for (const o of LISTED.filter((x) => x.sensitive || x.name === 'discover_candidates')) {
     const r = await inside(mei, o.write ? 'change' : 'read', o.name, { idempotency_key: newSecret() }); assert.equal(r['code'], 'UNTRUSTED_SESSION', o.name); const page = o.page?.({}); if (page === undefined) assert.match(r['message'], /A2A Companion/); else { assert.equal((r['details'] as any).page, `${s.origin}/do${page && `/${page}`}`, o.name); assert.doesNotMatch(r['message'], /Companion/) }
   }
   assert.equal((await inside(lin, 'change', 'invite_member', { email: 'x@demo.invalid', idempotency_key: 'k' }))['code'], 'FORBIDDEN', 'a member hears that it is not theirs to do')

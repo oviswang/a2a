@@ -66,7 +66,7 @@ export const LEFT = '已交给组织处理。这不代表已有答案，也不�
 /** An outcome in words. `method`: what it names, as this reader may know it. */
 export function saysOutcome(outcome: Outcome, method: { title: string } | null, name = ''): string {
   if (outcome === 'conflict') return '依据互相矛盾，先保留疑点。'
-  if (outcome === 'no_conclusion') return '目前没有结论。'
+  if (outcome === 'no_conclusion') return '目前还没有现成的方法。'
   return !method ? OUT_OF_SIGHT : outcome === 'other_name' ? `用“${name}”也能找到“${method.title}”。` : outcome === 'condition_corrected' ? `适用条件已经改正：${method.title}` : `已有方法：${method.title}`
 }
 const NOT_YET = '修订已提出，还没有批准。'

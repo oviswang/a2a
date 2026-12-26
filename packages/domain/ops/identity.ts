@@ -6,7 +6,7 @@ import { OWNERS_ONLY, withOrg } from '#core/execute.ts'
 import { defineOp } from '#core/types.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
 import { refuseWhenPaused, refuseWhenStopped, writesStopped } from '#core/stop.ts'
-import { beijing, digestOf, doUrl, formatRef, isCompanion, manageUrl, newId, plainName, safeEqual, sameName, sha256, tail, type Json } from '#core/util.ts'
+import { beijing, COPIES_REMAIN, digestOf, doUrl, formatRef, isCompanion, manageUrl, newId, plainName, safeEqual, sameName, sha256, tail, type Json } from '#core/util.ts'
 import { accessParams, maintainerOf, rightsNarrowed } from '#domain/access.ts'
 import { CAP_TITLE, keeps, TITLE, unkept } from '#domain/keepers.ts'
 import { newsInPassing, newsOnOpening } from '#domain/attention.ts'
@@ -24,7 +24,6 @@ const PERMISSIONS = { type: 'array', items: { enum: ['member', 'maintainer', 'ow
 export const LABEL: Record<Permission, string> = { member: '成员', maintainer: '维护人', owner: '所有者' }
 const labels = (p: Permission[]): string[] => p.map((x) => LABEL[x])
 const withMember = (p: Permission[] = []): Permission[] => (['member', 'maintainer', 'owner'] as const).filter((x) => x === 'member' || p.includes(x))
-const COPIES_REMAIN = '已经读到、复制或下载到本地的内容无法远程收回。'
 
 const scopeOf = (ctx: Ctx): Scope => ({ user: ctx.user.id, org: ctx.org?.id ?? null, email: ctx.user.email })
 /** Traceable across invite, accept and revoke without putting the redeemable id in the ledger. */
@@ -119,7 +118,7 @@ const whoami = defineOp({
     return {
       user_id: ctx.user.id, alias: ctx.user.alias, email: ctx.user.email,
       connection: { connection_id: ctx.connection.id, client: ctx.connection.clientKind, org_binding: ctx.connection.mode === 'single_org' ? 'fixed' : 'per_session', fixed_org: fixed, automatic_lookup: lookup(ctx.env, ctx.connection.clientKind, ctx.connection.autoLookupAt, org ? org['auto_suggest'] : null) },
-      session_org: ctx.session ? { org_id: ctx.session.orgId, name: ctx.session.orgName } : null, manage_url: manageUrl(ctx.env), ...(org ? { note: '连接好了。照常工作就行。' } : {}),
+      session_org: ctx.session ? { org_id: ctx.session.orgId, name: ctx.session.orgName } : null, manage_url: manageUrl(ctx.env), ...(org ? { note: ctx.connection.autoLookupAt && org['auto_suggest'] && !ctx.env.lookupOffFor?.has(ctx.connection.clientKind) ? '连接好了。照常工作就行。' : `连接好了。这个连接只在本人要求时查找，比如说：“看看组织里有没有适合这项工作的方法”。自动查找在 ${manageUrl(ctx.env)} 设置。` } : {}),
       ...(fixed && !await byCompanion(ctx) ? await insideOwn(ctx, fixed.org_id, false, async (c) => (await shut(c) ? {} : newsInPassing(c))) : {}),
     }
   },
@@ -250,7 +249,7 @@ export async function toldApart(ctx: Ctx, id: string, name: string): Promise<str
 /** `bind` is set by the preview, never by the caller: the person was told on the trusted page that this connection will use the organization. */
 const acceptInvite = defineOp<{ invitation_id: string; bind?: true }, unknown>({
   name: 'accept_invite', title: '接受邀请', scope: 'user', write: true, allowWhenStopped: false, input: INVITE_ID,
-  description: 'Use after the person has seen the inviter, organization and permissions from list_invites and clearly said to join. They approve it on a trusted page, then repeat the call with intent_id. Works once, only for the person invited. Returns the organization joined. A connection that had no organization uses this one from then on: in_use is true. Otherwise it is not in use yet: with org_binding per_session use select_org; with fixed the person has to connect again, as next says.',
+  description: 'Use when the person wants to join an organization that invited them. Take the number from list_invites; where two organizations look alike, ask which one is meant. Do not ask again whether to join: on confirm_url they read inviter, organization and permissions and decide. Then repeat the call with intent_id. Works once, only for the person invited. Returns the organization joined. A connection that had no organization uses this one from then on: in_use is true. Otherwise it is not in use yet: with org_binding per_session use select_org; with fixed the person has to connect again, as next says.',
   confirm: async (ctx, i) => {
     const fixed = ctx.connection.mode === 'single_org', bind = fixed && !(await ctx.tx.one('SELECT bound_org FROM connections WHERE id=$1', [ctx.connection.id]))!['bound_org'], v = await answerInvite(ctx, i.invitation_id, async (c, invite) => { await mayJoin(c); return invite })
     if (bind) i.bind = true
@@ -263,7 +262,7 @@ const acceptInvite = defineOp<{ invitation_id: string; bind?: true }, unknown>({
     // Only what the person was shown, and only while it is still true: they may have accepted another invitation here meanwhile.
     const used = bind && await ctx.tx.run(`UPDATE connections SET bound_org=$2, bound_membership_epoch=(SELECT epoch FROM memberships WHERE org_id=$2 AND user_id=$3) WHERE id=$1 AND mode='single_org' AND bound_org IS NULL AND status='active' AND epoch=$4`,
       [ctx.connection.id, joined.org_id, ctx.user.id, ctx.connection.epoch])
-    return used ? { ...joined, in_use: true, next: `这个连接现在固定使用这个组织，照常工作就行。自动查找没有开启，本人可以在 ${manageUrl(ctx.env)} 开启。` } : { ...joined, ...howToUse(ctx) }
+    return used ? { ...joined, in_use: true, next: `这个连接现在固定使用这个组织。它只在本人要求时查找，比如说：“看看组织里有没有适合这项工作的方法”。自动查找没有开启，本人可以在 ${manageUrl(ctx.env)} 开启。` } : { ...joined, ...howToUse(ctx) }
   },
 })
 
@@ -433,7 +432,8 @@ async function onlyFixed(ctx: Ctx, orgId: string): Promise<void> {
 /** What somebody should know before they leave. `last`: nobody else owns the organization, so they cannot. `preview` holds all of it, in the chat as on the page. */
 export async function beforeLeaving(c: Ctx): Promise<{ last: boolean; preview: Record<string, Json> }> {
   const last = lastOwner(await lockMembers(c), c.user.id), copies = await ownCopies(c), closed = await shut(c), asked = closed ? 0 : (await goesWithYou(c)).length
-  return { last, preview: { 组织: c.org.name, ...(copies.length ? { 可先下载的版本数: copies.length, 可先下载的版本: copies.slice(0, 50) } : {}), ...(closed ? { 注意: [OWNERS_ONLY, '这里不列出你维护的内容，也不列出你可以下载的版本。', '你留下的提问也会撤回，文字会清除。'] } : await keeps(c, c.user.id, '由你维护')), ...(asked ? { 一起撤回的提问数: asked } : {}), 影响: '你在本组织的访问立即结束。已接纳的版本保留，并继续显示你的名字，你写过的反馈也会保留。你复查旧工作时写的备注会清除。你已经读到、复制或下载到本地的内容无法远程收回。',
+  const promised = closed ? 0 : (await c.tx.one(`SELECT count(*)::int AS n FROM issues i JOIN visible_targets($1,$2,$3) v ON v.node_type=i.target_type AND v.node_id=i.target_id AND v.revision=i.target_rev WHERE i.org_id=app_org() AND i.status='closed' AND i.follow_up_result IS NULL AND i.follow_up_by=$4`, [...accessParams(c), c.org.alias]))!['n'] as number
+  return { last, preview: { 组织: c.org.name, ...(copies.length ? { 可先下载的版本数: copies.length, 可先下载的版本: copies.slice(0, 50) } : {}), ...(closed ? { 注意: [OWNERS_ONLY, '这里不列出你维护的内容，也不列出你可以下载的版本。', '你留下的提问也会撤回，文字会清除。'] } : await keeps(c, c.user.id, '由你维护')), ...(asked ? { 一起撤回的提问数: asked } : {}), ...(promised ? { 转给维护人和所有者的回访数: promised } : {}), 影响: '你在本组织的访问立即结束。已接纳的版本保留，并继续显示你的名字，你写过的反馈也会保留。你复查旧工作时写的备注会清除。你已经读到、复制或下载到本地的内容无法远程收回。',
     再次加入: '需要新的邀请。', ...(copies.length ? { 说明: '这些是你提交过、许可允许下载的版本。退出后不能再下载，需要的请先下载。只列出当前会话能看到的，最多 50 个。' } : {}) } }
 }
 /** The one way out, for the chat and for the page of its own. Other organizations are not touched. */
@@ -581,7 +581,7 @@ const cancelClosure = defineOp({
 /** Told once, when a session with the organization opens: used versions that are now stopped, and what waits for this person. */
 const newsOf = (ctx: Ctx, orgId: string, trusted: boolean) => insideOwn(ctx, orgId, trusted, async (c) => (await shut(c) ? {} : newsOnOpening(c)))
 const selectOrg = defineOp<{ org_id: string; challenge?: string }, unknown>({
-  name: 'select_org', title: '为本次会话选择组织', scope: 'user', write: true,
+  name: 'select_org', title: '为本次会话选择或换一个组织', scope: 'user', write: true,
   input: object({
     org_id: text(),
     challenge: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$', description: 'Filled in by the A2A Companion. Do not make one up.' },
@@ -733,6 +733,8 @@ export async function stopLookupEverywhere(ctx: Ctx): Promise<void> {
 }
 /** How many of this person's connections still look things up by themselves, as far as it is up to the person. */
 export const lookingUp = (all: Row[]): number => all.filter((c) => c['auto_lookup_at'] && c['ready'] && (c['mode'] === 'session' || c['org_name'])).length
+/** Whether one of them does so as things stand: the person agreed, the organization allows it, and it is not paused for this kind of client. `orgs`: what one that chooses for each session may choose. */
+export const looksItself = (env: Env, c: Row, orgs: { lookup: boolean }[] = []): boolean => !!lookingUp([c]) && (c['mode'] === 'session' ? orgs.some((o) => o.lookup) : c['auto_suggest'] === true) && !env.lookupOffFor?.has(c['client_kind'])
 const stopAutomaticLookup = defineOp<{ connection_id?: string; everywhere?: boolean }, unknown>({
   name: 'stop_automatic_lookup', title: '停止自动查找', scope: 'user', write: true, repeatable: true,
   input: object({ connection_id: text({ description: 'Leave out for the connection in use. list_connections names the others.' }), everywhere: { type: 'boolean', description: 'true only if the person wants it off in all their connections.' } }),

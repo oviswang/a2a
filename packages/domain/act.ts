@@ -10,10 +10,11 @@ import { admit, OWNERS_ONLY, REFUSALS, stillMember, validate } from '#core/execu
 import { AppError, fail, fromDatabase, notFound } from '#core/errors.ts'
 import { refuseWhenStopped, goesOn, writesStopped } from '#core/stop.ts'
 import { digestOf, formatRef, parseRef, sameName, tail, type Json } from '#core/util.ts'
-import { dueFollowUps } from './attention.ts'
+import { followFor } from './attention.ts'
 import { insideOwn, invitationText, openInvites, otherKeepers, ownOrgs, previewAssign, shut } from '#ops/identity.ts'
 import { accessParams, assetVersion, maintains, type Node } from './access.ts'
-import { unkept, type Unkept } from './keepers.ts'
+import { orphans, unkept, type Unkept } from './keepers.ts'
+import { newerApproved } from './evaluation/learning.ts'
 import { asPerson, CHANGED, NO_CONNECTION } from './connect.ts'
 import { getOp } from './registry.ts'
 import { bodyFor, nothingUsable, refOf, type Version } from './assets/common.ts'
@@ -196,14 +197,14 @@ const bothDigest = (c: Ctx, v: Obj, check: Check, ahead: Ahead): string => diges
 
 // ── What waits ──────────────────────────────────────────────────────────────────────────────
 
-export interface Waiting extends Waits { place: Place; owner: boolean; closed: boolean; alone: boolean; empty: boolean; follow: { id: string; changed: string | null }[]; reports: Report[] }      // empty: nothing to use here yet, and nothing on its way that this person knows of
+export interface Waiting extends Waits { place: Place; owner: boolean; closed: boolean; alone: boolean; empty: boolean; follow: { id: string; changed: string | null }[]; reports: Report[]; unkept: number }      // empty: nothing to use here yet, and nothing on its way that this person knows of
 /** How many versions the page looks at closely that somebody could perhaps approve, before they ask for all. */
 const LOOKED = 50
 /** Everything that waits for this person, in each of their organizations or in one, by the rule that the notices count by. */
 export const viewWaiting = (env: Env, userId: string, orgId?: string): Promise<{ stopped: boolean; orgs: Waiting[]; invitations: Awaited<ReturnType<typeof openInvites>> }> => person(env, userId, async (ctx) => {
   const orgs: Waiting[] = []
-  for (const { owner, ...place } of await placesOf(ctx)) if (orgId === undefined || place.id === orgId) orgs.push(await insideOwn(ctx, place.id, true, async (c) => (await shut(c) ? { place, owner, closed: true, alone: false, empty: false, proposals: [], checks: [], approvals: [], later: 0, own: [], questions: [], pending: [], asked: [], follow: [], reports: [] }
-    : await waitingFor(c, orgId ? Infinity : LOOKED).then(async (w) => ({ place, owner, closed: false, ...w, follow: (await dueFollowUps(c)).filter((f) => f.mine).map((f) => ({ id: f.issue_id, changed: f.changed })), reports: await reportsHere(c), alone: !await otherKeepers(c), empty: ![w.proposals, w.checks, w.approvals, w.own].some((x) => x.length) && await nothingUsable(c) })))))
+  for (const { owner, ...place } of await placesOf(ctx)) if (orgId === undefined || place.id === orgId) orgs.push(await insideOwn(ctx, place.id, true, async (c) => (await shut(c) ? { place, owner, closed: true, alone: false, empty: false, proposals: [], checks: [], approvals: [], later: 0, own: [], questions: [], pending: [], asked: [], follow: [], reports: [], unkept: 0 }
+    : await waitingFor(c, orgId ? Infinity : LOOKED).then(async (w) => ({ place, owner, closed: false, ...w, follow: (await followFor(c)).map((f) => ({ id: f.issue_id, changed: f.changed })), reports: await reportsHere(c), unkept: await orphans(c), alone: !await otherKeepers(c), empty: ![w.proposals, w.checks, w.approvals, w.own].some((x) => x.length) && await nothingUsable(c) })))))
   if (orgId !== undefined && !orgs.length) return notFound()
   return { stopped: await writesStopped(ctx.tx), orgs, invitations: await openInvites(ctx) }
 })
@@ -250,7 +251,8 @@ export const viewPeople = (env: Env, userId: string, orgId?: string): Promise<Pe
 // ── One proposal ────────────────────────────────────────────────────────────────────────────
 
 /** `chosen`: who gets to read it once it is accepted, and who was asked to decide, where only some people may see it. */
-export interface ProposalView { place: Place; proposal: Obj; digest: string; chosen: { readers: string[]; reviewer: string | null } | null; own: boolean; decides: boolean; alone: boolean; owner: boolean }
+/** `became`: how the version that came of it stands now, null while there is none or when this person may not see it. */
+export interface ProposalView { place: Place; proposal: Obj; became: string | null; digest: string; chosen: { readers: string[]; reviewer: string | null } | null; own: boolean; decides: boolean; alone: boolean; owner: boolean }
 async function chosenFor(c: Ctx, p: Obj): Promise<ProposalView['chosen']> {
   if (p['audience'] !== 'restricted' || !p['content']) return null
   const ids = p['content']['reader_ids'] as string[], names = new Map((await c.tx.rows(`SELECT user_id, alias FROM memberships WHERE org_id=app_org() AND status='active'
@@ -265,7 +267,8 @@ export const viewProposal = (env: Env, userId: string, id: string): Promise<Prop
       if (!at) return undefined
       if (await shut(c)) return fail('UNAVAILABLE', OWNERS_ONLY)
       const proposal = await read(c, 'get_submission', { submission_id: id })
-      return { place, owner, proposal, digest: digestOf(['resolve_submission', c.org.id, proposal]), chosen: await chosenFor(c, proposal), ...at, alone: !await otherKeepers(c) }
+      const made = proposal['result_ref'] && parseRef(proposal['result_ref'])
+      return { place, owner, proposal, became: made ? (await unless(['NOT_FOUND'], assetVersion(c, made.id, made.revision, 'can_see')))?.['status'] ?? null : null, digest: digestOf(['resolve_submission', c.org.id, proposal]), chosen: await chosenFor(c, proposal), ...at, alone: !await otherKeepers(c) }
     })
     if (found) return found
   }
@@ -311,8 +314,8 @@ export const viewQuestion = (env: Env, userId: string, id: string): Promise<Ques
 const issueHere = (c: Ctx, id: string): Promise<Row | undefined> => c.tx.one(`SELECT i.* FROM issues i WHERE i.org_id=app_org() AND i.issue_id=$4 AND EXISTS (SELECT 1 FROM visible_targets($1,$2,$3) v WHERE v.node_type=i.target_type AND v.node_id=i.target_id AND v.revision=i.target_rev)`, [...accessParams(c), id])
 /** What a follow-up is about: closed how, and until when it was watched. */
 const followedUp = async (c: Ctx, id: string): Promise<Obj> => { const i = await issueHere(c, id) ?? notFound(); return { issue: id, status: i['status'], changed: i['resolution'], until: i['watch_until']?.toISOString() ?? null } }
-/** `said`: what people wrote with it, for whoever maintains it; never who. `due`: this person may say now how it went. */
-export interface ReportView { place: Place; issue: Obj; title: string | null; keeper: boolean; said: Obj[]; due: boolean; digest: string }
+/** `said`: what people wrote with it, for whoever maintains it; never who. `due`: this person may say now how it went. `newer`: the newest approved version after the one it is about, whether or not it mends this. */
+export interface ReportView { place: Place; issue: Obj; title: string | null; keeper: boolean; said: Obj[]; due: boolean; newer: string | null; digest: string }
 /** For whoever maintains what it is about, and for the member who agreed to look again. Nobody else learns that it has a page. */
 export const viewReport = (env: Env, userId: string, id: string): Promise<ReportView> => person(env, userId, async (ctx) => {
   for (const { owner: _, ...place } of await placesOf(ctx)) {
@@ -326,7 +329,7 @@ export const viewReport = (env: Env, userId: string, id: string): Promise<Report
       if (!issue) return fail('CONFLICT', CHANGED)
       const said: Obj[] = []; if (keeper) for (const e of (issue['attempts'] as Obj[]).filter((e) => e['source'] === 'feedback').slice(-SOME)) said.push(...(await read(c, 'list_feedback', { feedback_id: e['event_id'] }))['feedback'])
       const v = at.type === 'delivery' ? undefined : await c.tx.one(`SELECT title FROM ${at.type}_versions WHERE org_id=app_org() AND ${at.type}_id=$1 AND revision=$2`, [at.id, at.revision])
-      return { place, issue, title: v?.['title'] ?? null, keeper, said, due: row['status'] === 'closed' && !row['follow_up_result'] && !!row['watch_until'] && row['watch_until'] <= c.now, digest: digestOf(['record_follow_up', c.org.id, await followedUp(c, id)]) }
+      return { place, issue, title: v?.['title'] ?? null, keeper, said, newer: await newerApproved(c, at), due: row['status'] === 'closed' && !row['follow_up_result'] && !!row['watch_until'] && row['watch_until'] <= c.now, digest: digestOf(['record_follow_up', c.org.id, await followedUp(c, id)]) }
     })
     if (found) return found
   }
@@ -384,7 +387,7 @@ export const viewVersion = (env: Env, userId: string, ref: string, orgId?: strin
   const { owner, ...place } = found[0]!
   return within(ctx, place.id, async (c) => {
     const version = await read(c, 'get_version', { ref }), own = (await authorsOf(c.tx, [node])).has(userId), check = own ? null : await checkOf(c, node), keeper = await maintains(c, 'asset', node.id)
-    const shown = !!check && await wasShown(c, await requiredNodes(c.tx, [node])), ahead = check && keeper && !shown ? await approvalAhead(c, node) : null
+    const shown = !!check && await wasShown(c, await requiredNodes(c.tx, [node])), ahead = check && !shown ? await approvalAhead(c, node) : null
     const did = !!await c.tx.one(`SELECT 1 FROM reviews WHERE org_id=app_org() AND target_type='asset' AND target_id=$1 AND target_rev=$2 AND reviewer_id=$3 LIMIT 1`, [node.id, node.revision, userId])
     return { place, version, own, did, shown, keeper, owner, alone: !await otherKeepers(c), change: await changeOf(c, node, own), check, approval: own || ahead && !asked ? null : await approvalOf(c, ref), both: check && ahead ? { ...ahead, digest: bothDigest(c, version, check, ahead) } : null }
   })

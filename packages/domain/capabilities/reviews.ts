@@ -4,7 +4,7 @@ import type { Row } from '#core/db.ts'
 import { fail } from '#core/errors.ts'
 import { scoreOnly } from '#contracts/kinds.ts'
 import { digestOf, doUrl, formatRef, newId, parseRef, type Json } from '#core/util.ts'
-import { assetVersion, isKeeper, lacking, maintains, refusesPurpose, type Node } from '#domain/access.ts'
+import { assetVersion, isKeeper, lacking, mayDecide, refusesPurpose, type Node } from '#domain/access.ts'
 import { offered } from '#domain/assets/caution.ts'
 import { readDelivery } from '#domain/evaluation/delivery.ts'
 import { authorsOf, capabilityOf, ifVisible, lockDefault, lockGraph, mayReview, named, nodeParams, nodeRef, NODES, parseNode, requiredNodes, unjudged, visibleNode, yetToJudge } from './graph.ts'
@@ -147,7 +147,8 @@ async function nextAfter(ctx: Ctx, a: Awaited<ReturnType<typeof assess>>, verdic
   if (verdict === 'not_run') return '还没有结论。真正试用后，请再登记一次。'
   if (verdict === 'fail') return '请作者按理由修改，再提交新版本。'
   if (!a.independent && !a.shown) return `这次检查只作参考。还需要一位没有参与制作的同事检查：${page}`
-  return await maintains(ctx, 'asset', a.target.id) ? `可以打开这里看看是否能批准：${page}` : `请维护人打开这里决定是否批准：${page}`
+  const v = await assetVersion(ctx, a.target.id, a.target.revision, 'can_see')
+  return await mayDecide(ctx, v['asset_id'], v['author_id'], v['scope']) ? `可以打开这里看看是否能批准：${page}` : `请维护人打开这里决定是否批准：${page}`
 }
 
 export interface AdjudicateInput { target: string; sample_digest: string; env_id?: string; verdict: 'pass' | 'fail'; reasons: string; basis?: string }

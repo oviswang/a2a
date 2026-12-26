@@ -3,7 +3,7 @@ import { defineOp, type Confirm, type Ctx, type Op } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { refuseWhenPaused } from '#core/stop.ts'
-import { newId, pageOf, type Json } from '#core/util.ts'
+import { COPIES_REMAIN, newId, pageOf, type Json } from '#core/util.ts'
 import { ifVisible } from '../capabilities/graph.ts'
 import { accessParams, assetVersion, maintainerOf, maintains, rightsNarrowed } from '../access.ts'
 import { refuseUnsafe } from './checks.ts'
@@ -202,16 +202,17 @@ const revoke = defineOp<{ grant_id?: string; asset_id?: string; user_id?: string
 
 const suspend = defineOp<{ ref: string; reason: string }, unknown>({
   name: 'suspend_version', title: '立即停用一个版本', scope: 'org', allow: ['maintainer', 'owner'], write: true, allowWhenPaused: true,
-  description: 'Use when a maintainer finds a serious problem and a version must stop being read, suggested or used right now. Takes effect at once for everyone, including running tasks. It cannot be brought back; corrected content is a new version with a new review. No other version is promoted in its place, and older versions are no longer suggested either, unless a current recommendation names one or the maintainer goes back to an earlier approved version with approve_version.',
+  description: 'Use when a maintainer finds a serious problem and a version must stop being read, suggested or used right now. Takes effect at once for everyone, including running tasks. Copies that people already have cannot be recalled; say so. It cannot be brought back; corrected content is a new version with a new review. No other version is promoted in its place, and older versions are no longer suggested either, unless a current recommendation names one or the maintainer goes back to an earlier approved version with approve_version.',
   input: input({ ref: REF, reason: { enum: ['critical_failure', 'rights_problem', 'wrong_content', 'leaked_content', 'other'] } }, ['ref', 'reason']),
   handler: async (ctx, i) => {
     const { id, revision } = fixedRef(i.ref), v = await assetVersion(ctx, id, revision, 'can_see')
-    if (v['status'] === 'suspended') return { ref: i.ref, status: 'suspended' }
+    const stopped = { ref: i.ref, status: 'suspended', note: COPIES_REMAIN }
+    if (v['status'] === 'suspended') return stopped
     if (!['candidate', 'verified'].includes(v['status'])) return fail('CONFLICT', '这个版本已经不在使用中。')
     await ctx.tx.run(`UPDATE asset_versions SET status='suspended' WHERE org_id=$1 AND asset_id=$2 AND revision=$3`, [ctx.org.id, id, revision])
     await rightsNarrowed(ctx, 'version_suspended', i.ref)
     await ctx.audit('version.suspended', i.ref, { reason: i.reason })
-    return { ref: i.ref, status: 'suspended' }
+    return stopped
   },
 })
 export const rightsOps: Op[] = [license, listLicenses, grant, listAccess, revoke, suspend]

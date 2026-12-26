@@ -6,13 +6,13 @@ import type { Tool } from '@modelcontextprotocol/sdk/types.js'
 import type { Op } from '#core/types.ts'
 import { validate } from '#core/execute.ts'
 import { fail } from '#core/errors.ts'
-import { doUrl, forThePerson, UNTRUSTED } from '#core/util.ts'
-import { schema } from './answers.ts'
+import { doUrl, forThePerson, manageUrl, oneOrg, UNTRUSTED } from '#core/util.ts'
+import { schema, tell } from './answers.ts'
 import { MESSAGES } from './messages.ts'
 import { TOO_DEEP, tooDeep } from './respond.ts'
 import { englishTitle, titleOf } from './tool-titles.ts'
 
-const INTENT = { type: 'string', maxLength: 100, description: 'Only after the person approved on confirm_url: the intent_id returned by the first call. The stored content runs, whatever else is sent.' }
+const INTENT = { type: 'string', maxLength: 100, description: 'Only after the person approved on confirm_url: the intent_id returned by the first call. The stored content counts, whatever else is sent.' }
 const KEY = { type: 'string', minLength: 1, maxLength: 200, description: 'A new random value for each request. To retry one after a lost reply, send the same value again: it then runs only once.' }
 
 /** The result envelope, shared by MCP and OpenAPI. */
@@ -44,8 +44,8 @@ export const EVERYDAY = ['suggest_assets', 'search_assets', 'get_version', 'get_
   'list_submissions', 'whoami', 'list_invites', 'stop_automatic_lookup'] as const
 /** Loaded at once by clients that otherwise show the model only names. Only where the agent is meant to look things up by itself. */
 const AT_ONCE: ReadonlySet<string> = new Set(['suggest_assets', 'get_version', 'report_use'])
-/** Not for the helpers. The first three belong to sessions of the Companion. The last sends a text that the Companion shows the person first. */
-const COMPANION_ONLY: ReadonlySet<string> = new Set(['select_org', 'context_status', 'close_context', 'discover_candidates'])
+/** Not for the helpers. The first belong to sessions of the Companion: any other connection has one organization for good. The last sends a text that the Companion shows the person first. */
+const SESSIONS: ReadonlySet<string> = new Set(['select_org', 'context_status', 'close_context']), COMPANION_ONLY: ReadonlySet<string> = new Set([...SESSIONS, 'discover_candidates'])
 /** An input as the everyday list shows it: without what tells a model nothing, and without `origin`, which only a Companion can truthfully fill in. What is accepted stays the same: execute() goes by op.input. */
 const plain = (input: Tool['inputSchema']): Tool['inputSchema'] => JSON.parse(JSON.stringify({ ...input, properties: { ...input.properties, origin: undefined } }, (k, v) => ((k === 'minLength' && v === 1) || (k === 'required' && !v.length) ? undefined : v)))
 const WHERE = MESSAGES[UNTRUSTED]!
@@ -87,7 +87,9 @@ export function toolbox(ops: readonly Op[], origin: string) {
   /** The verb of its name counts more, so that inviting comes before the three other things done with an invitation. Rare words count more too, so that "which of my" says little. */
   const weight = (word: string) => { const n = rest.filter((o) => o.heading.has(word) || o.text.has(word)).length; return n ? Math.log(1 + rest.length / n) : 0 }
   const itself = forThePerson(doUrl({ appOrigin: origin })).en, byPerson = (o: Op) => !!o.sensitive && o.page?.({}) !== undefined
-  const show = (op: Op) => (byPerson(op) ? { name: op.name, title: englishTitle(op), where: forThePerson(doUrl({ appOrigin: origin }, op.page!({}))).en } : elsewhere(op) ? { name: op.name, title: englishTitle(op), where: WHERE } : { name: op.name, run_with: runWith(op), description: toolFor(op).description, input_schema: toolFor(op).inputSchema })
+  /** Where the Companion is not what it takes, or only for a part of it: named among the rest, because running it says the same. */
+  const instead: Record<string, string> = { ...Object.fromEntries([...SESSIONS].map((n) => [n, tell(oneOrg({ appOrigin: origin }))!])), set_org_controls: `An owner allows or stops automatic lookup for the members at ${manageUrl({ appOrigin: origin })} . For the other switches: ${WHERE}` }
+  const show = (op: Op) => (Object.hasOwn(instead, op.name) ? { name: op.name, title: englishTitle(op), where: instead[op.name] } : byPerson(op) ? { name: op.name, title: englishTitle(op), where: forThePerson(doUrl({ appOrigin: origin }, op.page!({}))).en } : elsewhere(op) ? { name: op.name, title: englishTitle(op), where: WHERE } : { name: op.name, run_with: runWith(op), description: toolFor(op).description, input_schema: toolFor(op).inputSchema })
 
   const check = (name: string, args: Record<string, unknown>): void => {
     const problems = validate(extra.find((t) => t.name === name)!.inputSchema as Record<string, unknown>, args)
@@ -104,13 +106,14 @@ export function toolbox(ops: readonly Op[], origin: string) {
       const asked = [...words(query)].map((w) => [w, weight(w)] as const), score = (o: typeof rest[number]) => asked.reduce((n, [w, x]) => n + x * ((o.verb.has(w) ? 2 : 0) + (o.heading.has(w) ? 3 : 0) + (o.use.has(w) ? 1 : 0) + (o.text.has(w) ? 1 : 0)), 0)
       const best = here.map((o) => [score(o), o.op] as const).filter(([n]) => n > 0).sort((a, b) => b[0] - a[0]).slice(0, BEST).map(([, op]) => op)
       const others = here.map((o) => o.op).filter((o) => !best.includes(o))
-      return { matches: best.map(show), others: others.filter((o) => !elsewhere(o)).map((o) => ({ name: o.name, title: englishTitle(o) })), done_by_the_person: { where: itself, tools: others.filter(byPerson).map((o) => o.name) }, not_on_this_connection: { where: WHERE, tools: others.filter((o) => elsewhere(o) && !byPerson(o)).map((o) => o.name) } }
+      return { matches: best.map(show), others: others.filter((o) => !elsewhere(o) || Object.hasOwn(instead, o.name)).map((o) => ({ name: o.name, title: englishTitle(o) })), done_by_the_person: { where: itself, tools: others.filter(byPerson).map((o) => o.name) }, not_on_this_connection: { where: WHERE, tools: others.filter((o) => elsewhere(o) && !byPerson(o) && !Object.hasOwn(instead, o.name)).map((o) => o.name) } }
     },
     /** The operation and its arguments inside a call of run_read_tool or run_change_tool. */
     inside(name: string, args: Record<string, unknown>): { op: Op; args: Record<string, unknown> } {
       check(name, args)
       const op = listed.get(String(args['tool']))
       if (!op) return fail('NOT_FOUND', '没有这个操作。请先用 find_tools 查找。')
+      if (SESSIONS.has(op.name)) return fail('NEW_SESSION_REQUIRED', oneOrg({ appOrigin: origin }))
       if (COMPANION_ONLY.has(op.name)) return fail('UNTRUSTED_SESSION', UNTRUSTED)
       if (runWith(op) !== name) return fail('INVALID', `请改用 ${runWith(op)}。`)
       const given = parsed(args['arguments_json'])
