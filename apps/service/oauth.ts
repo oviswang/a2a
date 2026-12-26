@@ -22,6 +22,8 @@ export const SESSION_SCOPE = 'a2a:session'
  */
 export const mayUseSessions = (client: { redirectUris?: readonly string[] | undefined }): boolean => !!client.redirectUris?.length && client.redirectUris.every((u) => { const p = URL.parse(u); return p?.protocol === 'http:' && isLoopback(p.hostname) })
 /** How a client may prove itself at the token and revocation endpoints. Whatever it uses, PKCE is required as well. */
+/** How long a client has to fetch its tokens after the person agreed. Not longer: whoever sees the code in that time could use it. */
+const CODE_SECONDS = 60
 const CLIENT_AUTH = ['none', 'client_secret_basic', 'client_secret_post'] as const
 
 export function createProvider(env: Env, config: ServiceConfig): Provider {
@@ -48,7 +50,7 @@ export function createProvider(env: Env, config: ServiceConfig): Provider {
     routes: { authorization: '/oauth/authorize', token: '/oauth/token', jwks: '/oauth/jwks', registration: '/oauth/register', revocation: '/oauth/revoke' },
     pkce: { required: () => true },
     interactions: { policy, url: (_ctx, i) => `/consent/${i.uid}` },
-    ttl: { AccessToken: config.accessTokenSeconds, AuthorizationCode: 60, RefreshToken: 30 * DAY, Grant: GRANT_SECONDS, Interaction: 900, Session: 900, IdToken: 900 },
+    ttl: { AccessToken: config.accessTokenSeconds, AuthorizationCode: CODE_SECONDS, RefreshToken: 30 * DAY, Grant: GRANT_SECONDS, Interaction: 900, Session: 900, IdToken: 900 },
     // A connection lives and dies by its own grant, not by the browser that approved it.
     expiresWithSession: () => false,
     loadExistingGrant: async (ctx) => { const id = ctx.oidc.result?.consent?.grantId; return id ? ctx.oidc.provider.Grant.find(id) : undefined },
@@ -80,6 +82,12 @@ export function createProvider(env: Env, config: ServiceConfig): Provider {
   })
   // Some clients ask for every scope listed here. The session scope is for the Companion alone, which knows it by name.
   provider.use(async (ctx, next) => { await next(); if (ctx.oidc?.route === 'discovery') Object.assign(ctx.body as object, { scopes_supported: ['openid', 'offline_access', SCOPE], response_modes_supported: RESPONSE_MODES, revocation_endpoint_auth_methods_supported: CLIENT_AUTH }) })
+  // Whatever was wrong with a code, the same words: helper programs print them to somebody who was not told how long they had.
+  provider.use(async (ctx, next) => {
+    await next()
+    const { route, params } = ctx.oidc ?? {}, body = ctx.body as Record<string, unknown> | undefined
+    if (route === 'token' && params?.['grant_type'] === 'authorization_code' && body?.['error'] === 'invalid_grant') body['error_description'] = `This sign-in cannot be finished. It works once, and only within ${CODE_SECONDS} seconds after you agreed in the browser. Start the connection again.`
+  })
   // The new tokens are already stored, so failing here must not cost the client its answer. The next renewal tries again.
   provider.use(async (ctx, next) => {
     await next()
