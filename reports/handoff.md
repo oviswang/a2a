@@ -115,4 +115,5 @@ make evidence-levels
 | 甲被移除，读不到这个组织，其他组织照常；丙接手维护，用新样片交付 | 通过 | 本机，虚构数据 | `tests/integration/relay.test.ts` | 无 | 待指定 |
 | 隔天新对话，用上最新的已批准版本；做到一半版本停用，会说明，不悄悄换旧版 | 通过 | 本机，虚构数据 | `tests/integration/relay.test.ts` | 无 | 待指定 |
 | 五个虚构场景先盲读再核对：合理的追问保留，状态丢失转给技术 | 通过 | 本机，虚构数据 | `tests/integration/relay.test.ts` | 无 | 待指定 |
+| 做到一半换人：接手的人按交接单继续，只用自己的权限，打不开的逐项列出 | 通过 | 本机，虚构数据 | `tests/integration/synthetic-pilot-scenarios.test.ts`、`reports/v9.2.3/handover-rehearsal.md` | 无 | 待指定 |
 | 新人用另一种客户端交付陌生作品，并经盲评 | 未做 | 需要真人 | 无，N28 为 BLOCKED | 无 | 待指定 |

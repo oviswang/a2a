@@ -1,5 +1,5 @@
-# Render Blueprint. Nothing is created until someone applies it in the Render dashboard. Follow docs/deploy.md:
-# it has not been run on a real Render account yet.
+# Render Blueprint. Nothing is created until someone applies it in the Render dashboard. Follow docs/deploy.md.
+# It was run once on a real Render account, for a trial (2026-12-25). Settings added since then have not been tried there.
 databases:
   - name: a2a-db
     region: singapore

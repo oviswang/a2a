@@ -261,7 +261,7 @@ the person's own pages (/do) ───────────── browser ses
 - Whether a human check of a workflow was done comes from `workflow_checkpoints`, never from what a caller claims.
 - A version with scope `callable` is found by everyone, with inputs and outputs only. `asset_access` keeps its steps
   with those who maintain, wrote or review it.
-- Whoever may read a version is told who wrote it, and the person reads that before they share (`name_seen_by`). An export has the name.
+- Whoever may read a version is told who wrote it, by the owner's decision of 2026-12-26, and the person reads that before they share (`name_seen_by`). An export has the name. Who left a question is told to nobody (rule 20).
 - Whoever still has to judge a version is not told its author yet, nor the other opinions (`authorHidden` in `access.ts`).
   That includes the submitter of the proposal and, where it would name the same person, the maintainer (`maintainerOf`),
   the form of a delivery, and that opinions exist at all: `unspoiled` answers as if nobody had judged, exports always say

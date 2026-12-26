@@ -12,6 +12,7 @@
 | 退回只用手动查找和提交 | 关闭事件扩展 | 通过 | 本机，替身服务 | `reports/evidence/egress.txt`（C02） | 待指定 |
 | 方法出问题，切回旧版 | 维护人确认切换；旧版许可失效时保持暂停 | 通过 | 本机临时库 | `reports/evidence/evaluation.txt`（T10） | 待指定 |
 | 停止一类客户端的自动查找，再恢复 | `LOOKUP_OFF_FOR`，`docs/deploy.md` 第八节 | 通过。其他客户端和本人开口的查找照常，恢复后没有多出权限。托管平台上**未演练** | 本机临时库 | `tests/integration/lookup-limits.test.ts` | 待指定 |
+| 关闭组织学习的新增功能 | `ORG_LEARNING=off`，`docs/deploy.md` 第七、八节 | 通过。只停新增的动作，旧流程的整套测试在关闭时照常通过。开关之前准备好的不再执行。托管平台上**未演练** | 本机临时库 | `tests/integration/org-learning-switch.test.ts` | 待指定 |
 | 停止全部写入、停用服务登录名 | `docs/deploy.md` 第八节 | 手动试过一次：写入被拒，查找仍可用，读取正文也会停；恢复后正常。没有可重跑的脚本，托管平台上**未演练** | 本机临时库 | 无运行记录 | 待指定 |
 | 托管平台上退回上一版代码 | `docs/deploy.md` 第七节 | **未演练** | 无 | 无 | 待指定 |
 
