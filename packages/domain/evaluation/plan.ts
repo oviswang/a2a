@@ -40,8 +40,11 @@ const LIMITS = ['planned_units', 'repeats', 'budget.max_calls', 'budget.max_cost
 const SHA = /^(?:sha256:)?[0-9a-f]{64}$/
 const at = (doc: any, path: string): unknown => path.split('.').reduce((o, k) => o?.[k], doc)
 
+/** Asked first, so that nobody fills in a plan that cannot be registered here. */
+export function evaluationsOn(env: Ctx['env']): void { if (!env.evalLimits.maxCalls || !env.evalLimits.maxCostMinor) fail('PRECONDITION', '当前服务没有开启真实评测。') }
 export async function checkPlan(ctx: Ctx, doc: any): Promise<void> {
   const { tx, org, env, now } = ctx
+  evaluationsOn(env)
   if (scan(doc).length) fail('SENSITIVE_CONTENT', '评测计划里含有不应上传的内容。')
   const missing = [...REQUIRED, ...(doc.experiment === 'M' ? ['capability_ref'] : [])].filter((p) => !substantive(at(doc, p)))
   if (missing.length) fail('INVALID', '评测计划缺少必填项。', { missing })
@@ -49,7 +52,6 @@ export async function checkPlan(ctx: Ctx, doc: any): Promise<void> {
   if (zero.length) fail('INVALID', '评测上限和数量都必须大于零。', { zero })
   if (doc.live_enabled !== true) fail('PRECONDITION', '这份计划还没有开启真实评测。')
   if (doc.org_id != null && doc.org_id !== org.id) fail('INVALID', '计划里的组织与当前会话不一致。')
-  if (!env.evalLimits.maxCalls || !env.evalLimits.maxCostMinor) fail('PRECONDITION', '当前服务没有开启真实评测。')
 
   const from = new Date(doc.window_utc.from), to = new Date(doc.window_utc.to)
   if (to <= from || to <= now) fail('INVALID', '评测时间窗无效或已过期。')

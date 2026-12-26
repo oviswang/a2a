@@ -199,7 +199,7 @@ const RERUN = { env_drift: 'new_plan_for_current_environment', answer_leak: 'new
 
 const recordRun = defineOp({
   name: 'record_eval_run', title: '上报一次评测结果',
-  description: 'Report the outcome of one reserved run, including failures. passed is null when the run produced no result, and no_result_reason then says why, if known; cost_minor is null when the charge is unknown, never 0. List every skill the session actually loaded, even unintended ones, and say if an answer or holdout sample reached the context: such a run and its matched runs are set aside and must be repeated. Resending the same report counts once; different content is refused. observed takes short labels and numbers, never outputs or transcripts. Results are what the client reports, not an independent review.',
+  description: 'Report the outcome of one reserved run, including failures. passed is null when the run produced no result, and no_result_reason then says why, if known; cost_minor is null when the charge is unknown, never 0. List every skill the session actually loaded, even unintended ones, and say if an answer or holdout sample reached the context: such a run and the runs of its matched set reserved so far are set aside, and repeat names what to run again; what is reserved after that counts. Resending the same report counts once; different content is refused. observed takes short labels and numbers, never outputs or transcripts. Results are what the client reports, not an independent review.',
   scope: 'org', ...keepers, write: true, sensitive: true,
   input: object({ run_id: id, env_fingerprint: { ...sha, description: 'From report_model_version, taken when this run finished' }, input_digest: { ...sha, description: 'Digest of the task input shared by all arms, without arm-specific context' }, passed: { type: ['boolean', 'null'] }, hard_failure: { type: 'boolean' }, quality: { type: ['number', 'null'] }, minutes: { type: 'number', minimum: 0, maximum: 100_000 }, cost_minor: { type: ['integer', 'null'], minimum: 0, maximum: 1_000_000_000 },
     observed: { type: 'object', maxProperties: 20, propertyNames: { pattern: '^[a-z0-9_]{1,40}$' }, additionalProperties: { type: ['string', 'number', 'boolean', 'null'], maxLength: 200 } }, injected_skills: { type: 'array', maxItems: 50, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 200 } }, answer_leak: { type: 'boolean' },
@@ -228,10 +228,12 @@ const recordRun = defineOp({
     return runReceipt(ctx, saved, plan, false)
   },
 })
+/** One set is what was begun for one task, repeat and environment since a run of it was last spoiled. Whatever had been reserved by then is set aside with the spoiled run, and whatever is reserved afterwards counts. */
 async function runReceipt(ctx: Ctx, r: Row, p: Row, duplicate: boolean) {
-  const set = r['contaminated'] ? await ctx.tx.rows('SELECT run_id FROM eval_runs WHERE org_id=$1 AND plan_id=$2 AND env_id=$3 AND task=$4 AND repeat=$5 AND contaminated IS NOT NULL ORDER BY arm, attempt', [ctx.org.id, r['plan_id'], r['env_id'], r['task'], r['repeat']]) : []
+  const set = r['contaminated'] ? await ctx.tx.rows('SELECT run_id, arm, attempt, contaminated FROM eval_runs WHERE org_id=$1 AND plan_id=$2 AND env_id=$3 AND task=$4 AND repeat=$5 ORDER BY arm, attempt', [ctx.org.id, r['plan_id'], r['env_id'], r['task'], r['repeat']]) : []
+  const aside = set.filter((x) => x['contaminated']), last = new Map(set.map((x) => [x['arm'], x])), rerun = RERUN[r['contaminated']]
   return { run_id: r['run_id'], receipt: r['digest'], state: r['state'], duplicate, cost_held: r['state'] === 'cost_unknown', contaminated: r['contaminated'],
-    ...(r['contaminated'] ? { set_aside: set.map((x) => x['run_id']), rerun: RERUN[r['contaminated']] ?? 'whole_matched_set_with_next_attempt' } : {}), remaining: remaining(p), plan_status: p['status'] }
+    ...(r['contaminated'] ? { set_aside: aside.map((x) => x['run_id']), rerun: rerun ?? 'whole_matched_set_with_next_attempt', ...(rerun ? {} : { repeat: [...last.values()].filter((x) => x['contaminated']).map((x) => ({ arm: x['arm'], attempt: x['attempt'] + 1 })) }) } : {}), remaining: remaining(p), plan_status: p['status'] }
 }
 
 const reconcileCost = defineOp({
@@ -263,12 +265,13 @@ const evalSummary = defineOp({
     const { tx, org } = ctx, p = await tx.one('SELECT * FROM eval_plans WHERE org_id=$1 AND plan_id=$2', [org.id, i.plan_id])
     if (!p) return notFound()
     const rows = await tx.rows('SELECT * FROM eval_runs WHERE org_id=$1 AND plan_id=$2 ORDER BY env_id, task, arm, repeat, attempt', [org.id, i.plan_id]) as RunRow[]
-    const envs = await tx.rows('SELECT * FROM environments WHERE org_id=$1 AND env_id=ANY($2) ORDER BY env_id', [org.id, p['env_ids']])
+    const envs = await tx.rows('SELECT e.*, m.alias AS verifier FROM environments e LEFT JOIN memberships m ON m.org_id=e.org_id AND m.user_id=e.verified_by WHERE e.org_id=$1 AND e.env_id=ANY($2) ORDER BY e.env_id', [org.id, p['env_ids']])
     return {
       plan_id: i.plan_id, digest: p['digest'], status: p['status'], stop_reason: p['stop_reason'], exploratory: p['doc'].exploratory === true, primary_comparison: p['doc'].primary_comparison, minimum_units: MIN_UNITS,
       budget: { currency: p['currency'], max_calls: p['max_calls'], used_calls: p['used_calls'], max_cost_minor: p['max_cost_minor'], used_cost_minor: p['used_cost_minor'], held_cost_minor: p['held_cost_minor'], max_minutes: p['max_minutes'], used_minutes: p['used_minutes'] },
       cost_unknown_runs: rows.filter((r) => r.state === 'cost_unknown').map((r) => r.run_id), unreported_runs: rows.filter((r) => r.state === 'reserved').map((r) => r.run_id),
-      environments: summarize(planView(p), rows).map((s) => { const e = envs.find((x) => x['env_id'] === s.env_id)!; return { ...s, provider: e['provider'], model: e['model'], model_revision: e['model_revision'], client: e['client'], client_version: e['client_version'], confidence: e['confidence'] } }),
+      environments: summarize(planView(p), rows).map((s) => { const e = envs.find((x) => x['env_id'] === s.env_id)!; return { ...s, provider: e['provider'], model: e['model'], model_revision: e['model_revision'], client: e['client'], client_version: e['client_version'], confidence: e['confidence'],
+        verified: e['verify_evidence'] ? { by: e['verifier'], at: e['verified_at'].toISOString(), evidence: e['verify_evidence'] } : null } }),
       between_environments: envs.flatMap((a, n) => envs.slice(n + 1).map((b) => differences(a, b))),
     }
   },

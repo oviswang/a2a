@@ -2,7 +2,7 @@ import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { digestOf } from '#core/util.ts'
-import { checkTrial } from '#domain/evaluation/plan.ts'
+import { checkTrial, evaluationsOn } from '#domain/evaluation/plan.ts'
 import { estimate, mean, shareInterval } from '#domain/evaluation/policy.ts'
 import { isKeeper } from '#domain/access.ts'
 import { authorsOf, capabilityVersions, nodeRef, requiredNodes } from '../capabilities/graph.ts'
@@ -19,6 +19,12 @@ const opportunity = async (ctx: Ctx, e: string, id: string): Promise<Row> => awa
 const replay = (prior: Row | undefined, digest: string): boolean => prior ? prior['digest'] === digest || fail('CONFLICT', '这个编号已登记了不同内容，原记录未改动。') : false
 
 const AFTER_NEW_ARM = 'worked_in_new_arm_first'
+/** Taken before any task of such a trial is locked, because one person's tasks in several trials bear on each other. */
+const lockWorkModes = (ctx: Ctx): Promise<unknown> => ctx.tx.lock(`work_mode:${ctx.org.id}`)
+/** Deadlines only say what was planned. Marks every old-way task that this person really finished after a new-way one of the same class, in whichever trial. */
+const markOrder = (ctx: Ctx, o: Row): Promise<unknown> => ctx.tx.run(`WITH t AS (SELECT o.experiment_id, o.opportunity_id, o.arm=x.doc->>'new_arm' AS trained, r.completed_at FROM opportunities o JOIN experiments x USING (org_id,experiment_id) JOIN opportunity_results r USING (org_id,experiment_id,opportunity_id)
+    WHERE o.org_id=app_org() AND x.purpose='work_mode' AND o.user_id=$1 AND o.task_class=$2 AND r.completed_at IS NOT NULL)
+  UPDATE opportunities o SET contaminated=$3 FROM t WHERE o.org_id=app_org() AND o.experiment_id=t.experiment_id AND o.opportunity_id=t.opportunity_id AND NOT t.trained AND o.contaminated IS NULL AND t.completed_at>(SELECT min(n.completed_at) FROM t n WHERE n.trained)`, [o['user_id'], o['task_class'], AFTER_NEW_ARM])
 /** What makes tasks comparable. A stratum nobody filled in is reported as unknown. */
 const STRATA = ['experience', 'language', 'market', 'difficulty', 'channel'] as const
 const PURPOSES = ['reuse', 'work_mode', 'handoff', 'propagation', 'inheritance'] as const
@@ -36,7 +42,7 @@ function gaps(i: NewExperiment): string[] {
 }
 const registerExperiment = defineOp<NewExperiment, unknown>({
   name: 'register_experiment', title: '登记试验', scope: 'org', allow: [...KEEPERS], write: true,
-  description: "Fix a trial's purpose, groups, rule version and observation window before anything happens. Unless synthetic is true, the plan must state permission, stop rule, planned units, minimum benefit, quality margin and non-zero budgets. purpose: reuse, work_mode (W0/W1/W2), handoff, propagation, or inheritance: which of the named capabilities have been reviewed again and hold in one new environment; it needs targets and takes no tasks. A real work_mode trial also needs plan_id: register the complete W plan with request_adaptation_eval first; groups, comparison, limits, thresholds and window here must match it. It cannot be edited afterwards.",
+  description: "Fix a trial's purpose, groups, rule version and observation window before anything happens. Unless synthetic is true, the plan must state permission, stop rule, planned units, minimum benefit, quality margin and non-zero budgets. purpose: reuse, work_mode (W0/W1/W2), handoff, propagation, or inheritance: which of the named capabilities have been reviewed again and hold in one new environment; it needs targets and takes no tasks. A real work_mode trial also needs plan_id: register the complete W plan with request_adaptation_eval first; groups, comparison, limits, thresholds and window here must match it. Where the service has real evaluations switched off, there is no such plan and no real work_mode trial. It cannot be edited afterwards.",
   input: obj({
     experiment_id: code, purpose: { type: 'string', enum: [...PURPOSES] }, arms: { type: 'array', items: code, uniqueItems: true, minItems: 1, maxItems: 8 },
     plan_id: { ...code, description: 'work_mode only: the plan returned by request_adaptation_eval for experiment W.' },
@@ -53,6 +59,7 @@ const registerExperiment = defineOp<NewExperiment, unknown>({
     await ctx.tx.lock(`experiment:${ctx.org.id}:${i.experiment_id}`)
     if (replay(await ctx.tx.one('SELECT digest FROM experiments WHERE org_id=app_org() AND experiment_id=$1', [i.experiment_id]), digest)) return { experiment_id: i.experiment_id, status: 'already_registered' }
     if (new Date(i.observe_until) <= ctx.now || new Date(i.observe_from) >= new Date(i.observe_until)) fail('INVALID', '观察窗口须在今后结束，且结束晚于开始。')
+    if (i.purpose === 'work_mode' && !i.synthetic && !i.plan_id) evaluationsOn(ctx.env)      // the plan it is about to be asked for cannot be had here
     const missing = i.synthetic ? [] : gaps(i)
     if (missing.length) fail('NOT_READY', '试验方案还没有填完整，不能开始真实运行。', { missing })
     if (i.purpose === 'work_mode' && !(plan.baseline_arm && plan.new_arm && plan.baseline_arm !== plan.new_arm && i.arms.includes(plan.baseline_arm) && i.arms.includes(plan.new_arm))) fail('INVALID', '请写明对照组和新做法所在的组。')
@@ -85,6 +92,7 @@ const registerOpportunity = defineOp<NewOpportunity, unknown>({
     clean({ sample: i.sample_alias, strata: i.strata })
     await ctx.tx.lock(`experiment:${ctx.org.id}:${i.experiment_id}`)
     const e = await experiment(ctx, i.experiment_id), digest = digestOf(i), deadline = new Date(i.deadline)
+    if (e['purpose'] === 'work_mode') await lockWorkModes(ctx)
     if (replay(await ctx.tx.one('SELECT digest FROM opportunities WHERE org_id=app_org() AND experiment_id=$1 AND opportunity_id=$2', [i.experiment_id, i.opportunity_id]), digest)) return { opportunity_id: i.opportunity_id, status: 'already_registered' }
     if (await ctx.tx.one('SELECT 1 FROM opportunity_results WHERE org_id=app_org() AND experiment_id=$1 LIMIT 1', [i.experiment_id])) fail('PRECONDITION', '已经有结果，不能再增加任务。')
     if (e['purpose'] === 'inheritance') fail('INVALID', '新环境复验按能力清单直接核对，不登记任务。')
@@ -98,8 +106,8 @@ const registerOpportunity = defineOp<NewOpportunity, unknown>({
     const trained = e['purpose'] === 'work_mode' && !newArm && await ctx.tx.one(`SELECT 1 FROM opportunities o JOIN experiments x USING (org_id,experiment_id)
       WHERE o.org_id=app_org() AND x.purpose='work_mode' AND o.arm=x.doc->>'new_arm' AND o.user_id=$1 AND o.task_class=$2 AND o.deadline<=$3`, [user, i.task_class, deadline])
     const contaminated = trained ? AFTER_NEW_ARM : null
-    if (newArm) await ctx.tx.run(`UPDATE opportunities SET contaminated=$5 WHERE org_id=app_org() AND experiment_id=$1 AND user_id=$2 AND task_class=$3 AND deadline>=$4 AND arm<>$6 AND contaminated IS NULL`,
-      [i.experiment_id, user, i.task_class, deadline, AFTER_NEW_ARM, i.arm])
+    if (newArm) await ctx.tx.run(`UPDATE opportunities o SET contaminated=$4 FROM experiments x WHERE o.org_id=app_org() AND x.org_id=o.org_id AND x.experiment_id=o.experiment_id AND x.purpose='work_mode' AND o.arm<>x.doc->>'new_arm' AND o.user_id=$1 AND o.task_class=$2 AND o.deadline>=$3 AND o.contaminated IS NULL
+      AND NOT EXISTS (SELECT 1 FROM opportunity_results r WHERE r.org_id=o.org_id AND r.experiment_id=o.experiment_id AND r.opportunity_id=o.opportunity_id)`, [user, i.task_class, deadline, AFTER_NEW_ARM])      // what is finished came before
     await ctx.tx.run(`INSERT INTO opportunities(org_id,experiment_id,opportunity_id,arm,author_id,user_id,method_ref,sample_alias,task_class,deadline,digest,contaminated,created_by,created_at,strata,risk_types) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
       [ctx.org.id, i.experiment_id, i.opportunity_id, i.arm, m?.authorId ?? null, user, m?.ref ?? null, i.sample_alias, i.task_class, deadline, digest, contaminated, ctx.user.id, ctx.now, i.strata ?? {}, i.risk_types ?? null])
     const elsewhere = await ctx.tx.one('SELECT 1 FROM opportunities WHERE org_id=app_org() AND experiment_id=$1 AND sample_alias=$2 AND arm<>$3 LIMIT 1', [i.experiment_id, i.sample_alias, i.arm])
@@ -139,7 +147,9 @@ const recordResult = defineOp<NewResult, unknown>({
   handler: async (ctx, i) => {
     const { tx } = ctx, me = ctx.user.id
     await tx.lock(`experiment:${ctx.org.id}:${i.experiment_id}`)
-    const e = await experiment(ctx, i.experiment_id), o = await opportunity(ctx, i.experiment_id, i.opportunity_id), digest = digestOf({ ...i, by: me })
+    const e = await experiment(ctx, i.experiment_id)
+    if (e['purpose'] === 'work_mode') await lockWorkModes(ctx)
+    const o = await opportunity(ctx, i.experiment_id, i.opportunity_id), digest = digestOf({ ...i, by: me })
     const doer = o['user_id'] === me
     if (!doer && !isKeeper(ctx) && !(e['doc'].reviewers ?? []).includes(me)) return notFound()
     clean(i.reason)
@@ -177,6 +187,7 @@ const recordResult = defineOp<NewResult, unknown>({
       [ctx.org.id, i.experiment_id, i.opportunity_id, i.outcome, i.author_help, done !== null && done <= o['deadline'], i.blind ?? false, independent ? me : null, used, i.use_id ?? null,
         i.minutes ?? null, i.review_minutes ?? null, i.maintenance_minutes ?? null, i.cost_minor ?? null, i.currency ?? null, i.hard_failure ?? false, i.reason ?? null, digest, me, ctx.now,
         done, i.rework_minutes ?? null, i.confirmation_minutes ?? null, i.evaluation_minutes ?? null, i.issue_types_seen ?? null])
+    if (done && e['purpose'] === 'work_mode') await markOrder(ctx, o)
     if (i.outcome === 'passed' && i.use_id) await schedulePublication(tx, ctx.org.id, ctx.now)
     return { opportunity_id: i.opportunity_id, status: 'recorded', on_time: done !== null && done <= o['deadline'], reviewed_by_caller: independent }
   },
@@ -303,12 +314,12 @@ async function propagation(ctx: Ctx, e: Row, rows: Row[]) {
     note: '未完成的经验保留到截止时间，不只看已成功的部分。' }
 }
 
-/** Every preregistered capability is in the denominator, including those never tried. Mixed results do not pass. */
+/** Every preregistered capability is in the denominator, including those never tried. It passes when every task registered for it did: mixed results do not, and a task nobody reports leaves it untested. */
 async function handoff(ctx: Ctx, e: Row, rows: Row[]) {
   const by: Record<'passed' | 'failed' | 'untested', string[]> = { passed: [], failed: [], untested: [] }
   for (const ref of new Set(rows.map((r) => r['method_ref'] as string))) {
-    const tried = rows.filter((r) => r['method_ref'] === ref && !selfUse(r) && r['outcome'] !== null && r['outcome'] !== 'refused')
-    by[!tried.length ? 'untested' : tried.every(reused) ? 'passed' : 'failed'].push(ref)
+    const asked = rows.filter((r) => r['method_ref'] === ref && !selfUse(r)), tried = asked.filter((r) => r['outcome'] !== null && r['outcome'] !== 'refused')
+    by[!tried.every(reused) ? 'failed' : tried.length && tried.length === asked.length ? 'passed' : 'untested'].push(ref)
   }
   const names = await displayNames(ctx, Object.values(by).flat()), show = (refs: string[]) => refs.map((r) => names.get(r))
   const n = by.passed.length + by.failed.length + by.untested.length, share = ratio(by.passed.length, n)
