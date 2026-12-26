@@ -145,7 +145,7 @@ const createConnector = defineOp<NewConnector, unknown>({
   input: obj({
     source: { ...code, description: 'Short name of the business system, for example loomore.' },
     projects: { type: 'object', minProperties: 1, maxProperties: 50, propertyNames: { pattern: LABEL, maxLength: 120 }, additionalProperties: label, description: 'External project name → project name used in this organization.' },
-    fields: { type: 'array', uniqueItems: true, minItems: CORE_FIELDS.length, items: { type: 'string', enum: [...FIELDS] }, description: 'Every field the source may send. Anything else is refused. cost_minor, the cost of one piece in integer minor units, needs currency as well.' },
+    fields: { type: 'array', uniqueItems: true, minItems: CORE_FIELDS.length, maxItems: FIELDS.length, items: { type: 'string', enum: [...FIELDS] }, description: 'Every field the source may send. Anything else is refused. cost_minor, the cost of one piece in integer minor units, needs currency as well.' },
     purpose: str(300), retention_days: int(1, 3650), valid_until: when,
   }, ['source', 'projects', 'fields', 'purpose', 'retention_days', 'valid_until']),
   confirm: async (ctx, i) => {

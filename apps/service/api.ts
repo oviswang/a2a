@@ -5,10 +5,10 @@ import { execute, unanswered, type CallOptions } from '#core/execute.ts'
 import { AppError, fail } from '#core/errors.ts'
 import { ingestReceipt, type OrgTurn } from '#domain/receipts.ts'
 import { answer, refused } from './answers.ts'
+import type { bodyReader } from './bodies.ts'
 import type { ServiceConfig } from './config.ts'
 import type { Caller } from './oauth.ts'
 import { openapi } from './openapi.ts'
-import { refuseDeep } from './respond.ts'
 
 /** Friendly paths for operations; body and headers are the same as /v1/ops/:name. */
 export const ALIASES: Record<string, string> = { '/v1/connectors': 'create_connector', '/v1/imports/preview': 'import_preview', '/v1/imports/commit': 'import_commit' }
@@ -26,12 +26,12 @@ export async function runInTurn(inTurn: InTurn, env: Env, c: Caller, op: Op, inp
   }
 }
 
-export function apiRoutes(env: Env, config: ServiceConfig, ops: readonly Op[], callerOf: (req: Request) => Promise<Caller>, inTurn: InTurn, events: { arrived(id: string, ip: string): void; inTurn: OrgTurn; verified(id: string): void }): express.Router {
+export function apiRoutes(env: Env, config: ServiceConfig, ops: readonly Op[], bodies: ReturnType<typeof bodyReader>, callerOf: (req: Request) => Promise<Caller>, inTurn: InTurn, events: { arrived(id: string, ip: string): void; inTurn: OrgTurn; verified(id: string): void }): express.Router {
   const r = express.Router(), byName = new Map(ops.map((o) => [o.name, o]))
-  const body = express.json({ limit: '1mb' })
+  const person = (res: Response) => (res.locals['caller'] as Caller).principal.userId, body = bodies(1024 * 1024, person)
   // Raw imports are larger; the operation itself enforces rows, fields and formats.
-  const importBody = express.json({ limit: '6mb' })
-  const parse: express.RequestHandler = (req, res, next) => (/import/.test(req.path) ? importBody : body)(req, res, (e?: unknown) => (e ? next(e) : refuseDeep(req, res, next)))
+  const importBody = bodies(6 * 1024 * 1024, person)
+  const parse: express.RequestHandler = (req, res, next) => (/import/.test(req.path) ? importBody : body)(req, res, next)
 
   const run = async (req: Request, res: Response, op: Op | undefined) => {
     const c = res.locals['caller'] as Caller
@@ -46,9 +46,11 @@ export function apiRoutes(env: Env, config: ServiceConfig, ops: readonly Op[], c
   // Authenticate before reading the body, so strangers cannot make us parse megabytes.
   const authenticated: express.RequestHandler = async (req, res, next) => { res.locals['caller'] = await callerOf(req); next() }
 
-  r.get('/v1/openapi.json', (_req, res) => { res.json(openapi(ops, config, ALIASES)) })
+  // The same for everybody until the next start, so it is written out once.
+  let description: Buffer | undefined
+  r.get('/v1/openapi.json', (_req, res) => { res.set('Cache-Control', 'public, max-age=300').type('json').send(description ??= Buffer.from(JSON.stringify(openapi(ops, config, ALIASES)))) })
   // The signature covers the bytes as sent, so a compressed body is refused rather than unpacked for a stranger.
-  r.post('/v1/connectors/:id/events', (req, _res, next) => { events.arrived(String(req.params['id']), req.ip ?? ''); next() }, express.raw({ type: () => true, limit: '256kb', inflate: false }), async (req, res) => {
+  r.post('/v1/connectors/:id/events', (req, _res, next) => { events.arrived(String(req.params['id']), req.ip ?? ''); next() }, express.raw({ type: () => true, limit: '16kb', inflate: false }), async (req, res) => {
     const headers = Object.fromEntries(Object.entries(req.headers).flatMap(([k, v]) => (typeof v === 'string' ? [[k, v]] : [])))
     const out = await ingestReceipt(env, { connectorId: String(req.params['id']), headers, rawBody: Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0) }, events.inTurn)
     // These answers come before the signature is accepted, or do not depend on it. Counting them would let a stranger use up the connector's limit.

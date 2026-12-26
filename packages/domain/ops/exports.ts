@@ -56,7 +56,7 @@ export const exportOps: Op[] = [
     name: 'request_export', title: '导出组织资料',
     description: 'Owners only. Use when the owner asks to take the organization\'s permitted material out as one offline package. The first call returns a preview: how many versions by type, capabilities, delivery forms, feedback, reviews, recorded human checks and batches are included, how many items are left out by reason, whether business figures can be recomputed, and which included versions may not be used now. After the owner approves on the trusted page, repeat with intent_id to queue the build, then poll export_status. It never names what is left out. Anything added after the preview is not in the package; if business figures changed meanwhile, preview again. Queued does not mean the package exists or may still be downloaded.',
     input: { type: 'object', additionalProperties: false, properties: { scope: { anyOf: [{ const: 'all' }, { type: 'object', additionalProperties: false, properties: {
-      kinds: { type: 'array', minItems: 1, uniqueItems: true, items: { enum: [...KINDS] }, description: 'Only these asset types.' },
+      kinds: { type: 'array', minItems: 1, maxItems: KINDS.length, uniqueItems: true, items: { enum: [...KINDS] }, description: 'Only these asset types.' },
       exclude: { type: 'array', maxItems: 500, uniqueItems: true, items: { type: 'string', pattern: '^[a-z0-9][a-z0-9._-]{0,79}@[1-9][0-9]{0,8}$' }, description: 'Exact versions to leave out, such as skill@1.' } } }], description: 'Default "all": everything the organization may export.' } } },
     scope: 'org', allow: ['owner'], write: true, sensitive: true, page: () => 'exports', allowWhenPaused: true, allowWhenStopped: false,
     confirm: async (ctx, input) => {

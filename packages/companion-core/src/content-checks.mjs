@@ -4,7 +4,7 @@
  * Findings carry a rule name and field path only, never the matched text.
  */
 const PLACEHOLDER = new Set(['', '待补', '待定', '暂无', '无', 'todo', 'tbd', 'n/a', 'null', 'none', '-', '—', '...', '…', 'xxx', 'placeholder'])
-export const isPlaceholder = (v) => typeof v !== 'string' || PLACEHOLDER.has(v.trim().toLowerCase().replace(/[。.!！?？]+$/u, (m) => (v.trim() === m ? m : '')))
+export const isPlaceholder = (v) => typeof v !== 'string' || PLACEHOLDER.has(v.trim().toLowerCase().replace(/(?<![。.!！?？])[。.!！?？]+$/u, (m) => (v.trim() === m ? m : '')))
 /** Every leaf must say something. */
 export function substantive(v) {
   if (Array.isArray(v)) return v.length > 0 && v.every(substantive)

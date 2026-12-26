@@ -9,6 +9,7 @@ import { Ajv2020, type ErrorObject, type ValidateFunction } from 'ajv/dist/2020.
 import addFormats from 'ajv-formats'
 import assetSchema from '../../reference/contracts/asset.schema.json' with { type: 'json' }
 import { grantsTools, scan, substantive, tidy } from './content-checks.mjs'
+import { tooLong } from '#core/bounds.ts'
 import { parseRef } from '#core/util.ts'
 
 export const KINDS = ['knowledge', 'skill', 'workflow', 'judgment', 'success', 'failure', 'decision', 'outcome', 'resource', 'learning'] as const
@@ -155,15 +156,10 @@ export function hintsFor(kind: Kind, assetId: string, payload: Obj, details: Obj
 /** Kept, but only as "to be confirmed": nobody can reproduce it from what was supplied. */
 export const lacksReproducer = (kind: Kind, details: Obj): boolean => kind === 'failure' && !details['reproducer_ref']
 
-/** The same content with no list longer than allowed, and where one was cut. Everything after it compares the entries of a list with each other, which takes long on thousands of them. */
-function shortened(part: 'payload' | 'details', schema: Obj, value: Obj): { value: Obj; problems: Problem[] } {
-  const problems: Problem[] = []
-  const cut = (s: Obj | undefined, v: unknown, at: string): unknown => {
-    if (Array.isArray(v)) { const max = s?.['maxItems'] as number | undefined, long = max !== undefined && v.length > max; if (long) problems.push({ field: at, rule: 'maxItems' }); return (long ? v.slice(0, max) : v).map((x, i) => cut(s?.['items'], x, `${at}.${i}`)) }
-    return v && typeof v === 'object' && s?.['properties'] ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, Object.hasOwn(s['properties'], k) ? cut(s['properties'][k], x, `${at}.${k}`) : x])) : v
-  }
-  return { value: cut(schema, value, part) as Obj, problems }
-}
+/** Lists that are longer than allowed. Asked before anything compares their members, and told alone: the rest comes next, once they fit. */
+const longLists = (kind: Kind, payload: Obj, details: Obj): Problem[] =>
+  tooLong({ properties: { payload: payloadSchema(kind), details: DETAILS[kind] } }, { payload, details }).filter((l) => l.rule === 'maxItems').map((l) => ({ field: l.path.slice(1).replaceAll('/', '.'), rule: l.rule }))
+
 function schemaProblems(part: 'payload' | 'details', v: ValidateFunction, value: unknown): Problem[] {
   if (v(value)) return []
   return v.errors!.map((e: ErrorObject) => {
@@ -197,16 +193,17 @@ function speaksForUs(v: unknown, as: 'schema' | 'names' | 'value' = 'schema'): b
 const posing = (kind: Kind, details: Obj): Problem[] => (kind !== 'skill' ? [] : ['input_schema', 'output_schema'].filter((k) => speaksForUs(details[k])).map((k) => ({ field: `details.${k}`, rule: 'unknown_field' })))
 
 export function validateDraft(kind: Kind, payload: Obj, details: Obj = {}): Problem[] {
-  const p = schemaProblems('payload', compiled[kind].payload, shortened('payload', payloadSchema(kind), payload).value), d = schemaProblems('details', compiled[kind].details, shortened('details', DETAILS[kind], details).value)
+  const long = longLists(kind, payload, details); if (long.length) return long
+  const p = schemaProblems('payload', compiled[kind].payload, payload), d = schemaProblems('details', compiled[kind].details, details)
   const wrongShape = (ps: Problem[]) => (ps.some((x) => x.rule === 'unknown_field') ? ps.filter((x) => x.rule === 'unknown_field' || x.rule === 'required') : [])
   return unique([...wrongShape(p), ...wrongShape(d), ...posing(kind, details), ...unsafe({ payload, details })])
 }
 
 export function validateCandidate(kind: Kind, payload: Obj, details: Obj = {}, applicability?: Applicability): Problem[] {
-  const p = shortened('payload', payloadSchema(kind), payload), d = shortened('details', DETAILS[kind], details), whole = { payload, details }, out: Problem[] = [...p.problems, ...d.problems]
-  payload = p.value; details = d.value; const body = { payload, details }
+  const long = longLists(kind, payload, details); if (long.length) return long
+  const body = { payload, details }, out: Problem[] = []
   const bad = (field: string, rule: string, when = true) => { if (when) out.push({ field, rule }) }
-  out.push(...schemaProblems('payload', compiled[kind].payload, payload), ...schemaProblems('details', compiled[kind].details, details), ...posing(kind, details), ...unsafe(whole))
+  out.push(...schemaProblems('payload', compiled[kind].payload, payload), ...schemaProblems('details', compiled[kind].details, details), ...posing(kind, details), ...unsafe(body))
   for (const part of ['payload', 'details'] as const) for (const [k, v] of Object.entries(body[part])) if (!FREE_FORM.has(`${part}.${k}`)) bad(`${part}.${k}`, 'placeholder', !substantive(v))
   for (const f of VERSION_REFS[kind] ?? []) { const v = pick(body, f); bad(f, 'fixed_version_required', typeof v === 'string' && !parseRef(v)) }
   for (const f of RECORD_REFS[kind] ?? []) { const v = pick(body, f); bad(f, 'fixed_version_required', typeof v === 'string' && isFloating(v)) }
@@ -293,8 +290,8 @@ const RULES: Record<Kind, (p: Obj, d: Obj, bad: Bad) => void> = {
 }
 /** One character before the @ and two after the dot are enough to know, so nothing here is read twice. */
 export const hasContact = (v: unknown): boolean => typeof v === 'string' && /[\w.+-]@[\w-]+\.[a-z]{2}|(?<!\d)1[3-9]\d{9}(?!\d)/i.test(v)
-/** Nothing in a schema of ours has more than a thousand entries; the check of it compares them with each other. */
-const MOST = 1000, crowded = (v: unknown): boolean => !!v && typeof v === 'object' && (Array.isArray(v) && v.length > MOST || Object.values(v).some(crowded))
+/** Nothing in a schema of ours has more than a thousand entries, and `type` names a few of seven; the check of it compares them with each other. */
+const MOST = 1000, crowded = (v: unknown, name = ''): boolean => !!v && typeof v === 'object' && (Array.isArray(v) && v.length > (name === 'type' ? 100 : MOST) || Object.entries(v).some(([k, x]) => crowded(x, k)))
 function validSchema(s: Obj): boolean { if (crowded(s)) return false; try { return ajv.validateSchema(s) === true } catch { return false } }
 
 /** callable: everybody finds it with its inputs and outputs; the steps stay with those who maintain or review it. */
