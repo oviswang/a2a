@@ -138,10 +138,12 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, wh
       ${stopped ? html`${texts}${later}` : html`<form method="post" action="/confirm" autocomplete="off">${csrf(me)}${texts}${later}<p class="note">${t('打勾的会送到：', 'What you ticked goes to: ')}<strong>${c.org}</strong>${kinds.map(([k, of]) => html`<br>${k}${shown.length > 1 && t(`（${of.length} 份）`, ` (${of.length})`)}`)}</p><div class="actions"><button>${t('确认打勾的', 'Confirm what I ticked')}</button></div></form>`}</section>`
   }
   /** `said`: how the last press went, above what still waits. */
-  async function list(res: Response, me: WebSession, o: { title?: string; said?: Html; status?: number } = {}): Promise<void> {
+  async function list(res: Response, me: WebSession, o: { title?: string; /** All that was pressed was done. */ well?: boolean; said?: Html; status?: number } = {}): Promise<void> {
     const { open, over } = await viewOpen(env, me.userId), stopped = await env.db.tx({}, writesStopped), t = inLang(res), texts = open.filter((c) => c.status === 'pending' && isText(c)), others = open.filter((c) => !texts.includes(c))
     const groups = grouped(texts, (c) => `${c.place} ${c.connection}`).map(([, g]) => g)
-    send(res, o.title ?? t('等你确认', 'Waiting for your yes'), html`${o.said}${await closing(res, me, [...open, ...over], true)}${stopped && !!open.length && html`<p class="warn" role="alert">${t(STOPPED, problem('UNAVAILABLE', STOPPED))}</p>`}
+    // After a press that went well, what is left comes first: whoever reads only the heading must not think that this was all.
+    const title = o.title === undefined ? t('等你确认', 'Waiting for your yes') : o.well && open.length ? t('还有等你确认的', 'More to confirm') : o.title
+    send(res, title, html`${o.said}${await closing(res, me, [...open, ...over], true)}${stopped && !!open.length && html`<p class="warn" role="alert">${t(STOPPED, problem('UNAVAILABLE', STOPPED))}</p>`}
       ${open.length ? html`<p>${o.said ? html`<strong>${more(res, open.length)}</strong> ` : ''}${!!texts.length && !stopped && t('逐份打开，看完全文，在最下面打勾，再按那一组的按钮。没有打勾的不会提交。', 'Open each one, read all of it, tick it at its end, then press the button of its group. What you do not tick is not handed in.')}</p>` : html`<p>${o.said ? t('没有别的等你确认了。', 'Nothing else waits for your yes.') : t('现在没有等你确认的内容。', 'Nothing waits for your yes now.')}</p>`}
       ${groups.map((g) => group(res, me, g, stopped))}
       ${!!others.length && html`<section><h2>${t('要单独打开确认的', 'To be confirmed on a page of its own')}</h2>${others.map((c) => go(c, nameOf(c) ?? operation(res, c), [nameOf(c) && operation(res, c), c.org ?? c.preview?.['组织'], c.status === 'confirmed' ? t('你已确认，还没有执行', 'you confirmed it, not carried out yet') : until(res, c)].filter(Boolean).join(' · ')))}</section>`}
@@ -182,7 +184,7 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, wh
     const all: Told[] = []; for (const [id, digest] of asked) all.push(await one(res, me, id, digest, refused.length ? 'deny' : 'approve'))
     const n = (how: Told['how']) => all.filter((x) => x.how === how).length, not = n('not'), sums = ([[n('done'), '项完成', 'done'], [n('kept'), '项已确认', 'confirmed'], [n('refused'), '项已拒绝', 'refused'], [not, '项没有完成', 'not done']] as const).filter(([k]) => k)
     const title = not === all.length ? t('没有执行', 'Not done') : not ? t('有的没有完成', 'Some were not done') : n('kept') ? t('已确认', 'Confirmed') : n('refused') ? t('已拒绝', 'Refused') : t('已完成', 'Done')
-    return list(res, me, { title, said: html`<p class="${not ? 'warn' : 'note'}" role="${not ? 'alert' : 'status'}"><strong>${sums.map(([k, zh, en]) => t(`${k} ${zh}`, `${k} ${en}`)).join(t('，', ', '))}${t('。', '.')}</strong></p>
+    return list(res, me, { title, well: !not, said: html`<p class="${not ? 'warn' : 'note'}" role="${not ? 'alert' : 'status'}"><strong>${sums.map(([k, zh, en]) => t(`${k} ${zh}`, `${k} ${en}`)).join(t('，', ', '))}${t('。', '.')}</strong></p>
       ${all.map((x) => html`<div class="facts"><strong>${x.title}</strong><br>${x.says}</div>`)}${[...new Set(all.flatMap((x) => x.note ?? []))].map((x) => added(res, x))}` })
   }))
 

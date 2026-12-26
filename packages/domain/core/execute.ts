@@ -140,7 +140,9 @@ export async function openConfirmation(ctx: Ctx, action: string, payload: unknow
   return { status: 'confirmation_required' as const, intent_id: id, digest, confirm_url: `${ctx.env.appOrigin}/confirm/${id}`, expires_at: expires.toISOString(), org: ctx.org?.name ?? null, preview }
 }
 /** Where the yes on the page does it, the agent is told so. A share has its own words for it. */
-const DOES_IT = '请本人打开 confirm_url，核对全部内容。在那里确认就会直接执行，不用再做别的。之后带 intent_id 再调用一次，只会得到同一份结果。'
+/** `more`: others wait too, so this is not all. */
+const doesIt = (more: boolean): string => (more ? '请本人打开 confirm_url，核对全部内容。在那里确认就会直接执行。之后带 intent_id 再调用一次，只会得到同一份结果。'
+  : '请本人打开 confirm_url，核对全部内容。在那里确认就会直接执行，不用再做别的。之后带 intent_id 再调用一次，只会得到同一份结果。')
 /** The key under which the trusted page itself carries out what was confirmed there, on a connection fixed to one organization. */
 export const pageKey = (intentId: string): string => `page:${intentId}`
 
@@ -243,7 +245,7 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
       // Clients rely on that mark to know when they must show the person the text themselves.
       if (op.confirm && intentId === undefined && !ask && !op.confirmSometimes) throw new Error(`${op.name}: confirm returned null without confirmSometimes`)
       if (ask) {
-        const opened = await openConfirmation(ctx, op.name, input, ask.preview, ask.ttlMinutes), next = `${ctx.connection.mode === 'single_org' ? DOES_IT : ''}${await alsoWaiting(ctx, opened.intent_id)}`
+        const opened = await openConfirmation(ctx, op.name, input, ask.preview, ask.ttlMinutes), others = await alsoWaiting(ctx, opened.intent_id), next = `${ctx.connection.mode === 'single_org' ? doesIt(!!others) : ''}${others}`
         out = { ...opened, ...(next ? { next } : {}) }
       } else {
         // The trusted page did it already, or is at it: once its row is free, this call gets the same answer. So does the page when the agent was faster.
