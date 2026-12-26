@@ -406,7 +406,7 @@ const removeMember = defineOp<{ user_id: string }, unknown>({
   input: object({ user_id: text() }, ['user_id']),
   description: 'Use when an owner asks to end someone\'s membership of the current organization. An owner approves on a trusted page, then repeat with intent_id. Their sessions, grants, invitations and unused confirmations here stop at once, and their questions and proposals that nobody accepted yet are withdrawn; their other organizations are not affected. Approved organization versions stay; use assign_maintainer for what they looked after. Copies they already have cannot be recalled. To leave yourself, use leave_org.',
   confirm: async (ctx, i) => {
-    if (i.user_id === ctx.user.id) fail('INVALID', '不能移除自己。要退出组织，请使用退出组织。')
+    if (i.user_id === ctx.user.id) fail('INVALID', '不能移除自己。要退出，请用“退出组织”。')
     const m = await activeMember(ctx, i.user_id)
     return { preview: { '组织': ctx.org.name, '移除成员': m['alias'], '现有权限': labels(m['permissions']), ...await keeps(ctx, i.user_id, '由其维护'), '影响': `其在本组织的访问立即结束，已接纳的版本保留。${COPIES_REMAIN}`, '说明': '其留下的提问和还没有接纳的提案（如有）会一起撤回，文字会清除。' } }
   },
@@ -534,7 +534,7 @@ async function switched(ctx: Ctx, input: Switches): Promise<{ before: Row; after
   const before = (await ctx.tx.one(`SELECT ${controlNames.join(',')} FROM orgs WHERE id=$1 FOR UPDATE`, [ctx.org.id]))!
   const after: Row = Object.fromEntries(controlNames.map((n) => [n, input[n] ?? before[n]])), changed = controlNames.filter((n) => before[n] !== after[n])
   const opens = changed.filter((n) => after[n] !== n.endsWith('_paused'))
-  if (opens.length && await openClosure(ctx)) fail('PRECONDITION', '组织正在注销，不能恢复或开启这些功能。要继续使用组织，请先用 cancel_org_closure 取消注销。')
+  if (opens.length && await openClosure(ctx)) fail('PRECONDITION', '组织正在注销，不能恢复或开启这些功能。要继续使用组织，请先让智能体取消注销。')
   if (opens.length && stopped) await refuseWhenStopped(ctx.tx)
   return { before, after, changed, opens }
 }

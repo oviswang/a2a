@@ -2,7 +2,7 @@
  * Reads the static part of a SKILL.md that the person selected: name, description and body. It opens no file and runs nothing.
  * Whatever asks for tools, would run, or loads a file by itself is left out and named, so that the person sees what did not come along.
  */
-import { breakUp, scan, tidy } from './content-checks.mjs'
+import { breakUp, loadedNames, scan, tidy } from './content-checks.mjs'
 
 const MAX = 64 * 1024
 /** Top-level keys of a simple YAML header. Folded, listed and nested values become one line of text; only name and description are used. */
@@ -24,8 +24,12 @@ export function readSkillMd(text) {
   if (!head.get('name') || !head.get('description')) return { problem: '没有读到 name 和 description。请给出完整的 SKILL.md 文字，包括开头的说明块。' }
   const dropped = [...head.keys()].filter((k) => !['name', 'description'].includes(k)).map((k) => ({ what: /^allowed[-_]tools$/.test(k) ? '工具权限' : '说明字段', name: k })), kept = [], files = new Set()
   /** A line without what a client would run or load by itself, see breakUp(). The name of a file stays, for the person to rewrite the sentence. */
-  const plain = (line, n) => breakUp(line.replace(/(?<=^|\s)!`[^`]{1,2000}`/g, () => { dropped.push({ what: '脚本', name: `第 ${n + 1} 行的 ! 代码块` }); return '' })
-    .replace(/(?<=^|[\s"'(（\[]|[^\x00-\x7f])@(["']?)((?:~|\.{1,2})?[\\/][^\s`"'()（）<>]{1,200}|[^\s`"'()（）<>@:/\\]{1,80}(?:\/[^\s`"'()（）<>@:/\\]{1,80}){0,8}\.[A-Za-z]\w{0,9})/g, (_, q, file) => { files.add(file.replace(/[.,;:，。；]+$/, '')); return q + file }))
+  const plain = (line, n) => {
+    const left = line.replace(/(?<=^|\s)!`[^`]{1,2000}`/g, () => { dropped.push({ what: '脚本', name: `第 ${n + 1} 行的 ! 代码块` }); return '' })
+    .replace(/(?<=^|[\s"'(（\[]|[^\x00-\x7f])@(["']?)((?:~|\.{1,2})?[\\/][^\s`"'()（）<>]{1,200}|[^\s`"'()（）<>@:/\\]{1,80}(?:\/[^\s`"'()（）<>@:/\\]{1,80}){0,8}\.[A-Za-z]\w{0,9})/g, (_, q, file) => { files.add(file.replace(/[.,;:，。；]+$/, '')); return q + file })
+    for (const file of loadedNames(left)) files.add(file.replace(/[.,;:，。；]+$/, ''))
+    return breakUp(left)
+  }
   const lineOf = (key) => { const at = lines.findIndex((l, i) => i > start && i < end && new RegExp(`^["']?${key}["']?[ \\t]*:`, 'i').test(l)); return at < 0 ? start : at }
   const title = plain(head.get('name'), lineOf('name')).trim(), goal = plain(head.get('description'), lineOf('description')).trim()
   for (let i = end + 1; i < lines.length; i++) {

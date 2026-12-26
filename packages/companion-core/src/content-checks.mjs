@@ -38,10 +38,10 @@ const GAP = /\\{0,2}["'”’]?[ \t\u00a0\u202f\u200e\u200f]{0,5}/, VALUE = /\s{
 const KEYWORD = joined('gi', /(password|passwd|pwd|passphrase|secret(?: access)? key|secret|(?:api|private|encryption)[ _-]?key|access[_-]?key|(?:access|refresh|auth|api|bot|session|github|gitlab|npm)[ _-]?token|密码|口令|密钥)([\w-]{0,40})/, GAP, /(:=|=>|是[:：]|[:=：是为])/, VALUE)
 /** The word for a password in the other languages of the service. The first ones are found inside longer words as well, the others only where a word begins. */
 const WITHIN = /passw(?:o|ö)rt(?:er|es|s)?|kennw(?:o|ö)rt(?:er|es|s)?|パスワード|パスフレーズ|暗証番号|비밀번호|패스워드|암호|รหัสผ่าน|พาสเวิร์ด|密碼|密鑰/u
-const BEGINS = joined('u', /[وبلف]?كلم(?:ة|ه) (?:ال)?(?:مرور|سر)|الرقم السري|رمز (?:ال)?مرور|باسو?رد|پاس[ \u200c]?ورڈ|رمز عبور|গোপন নম্বর|পাসও(?:\u09df|\u09af\u09bc)ার্ড(?:টি|টা|ের)?|पासवर्ड|कूटशब्द|पासकोड|contrase(?:ñ|n)as?|clave (?:secreta|de acceso)|(?<!palabras? )clave/u, /|mots? de passe|mdp|code secret|kata sandi|sandi|kata laluan|parol[ae] d.ordine|codice segreto|has(?:ł|l)(?:o|a|em)|senhas?|palavras?[- ]passe|парол(?:ь|я|ю|ем|и|ей)|кодовое слово|(?:ş|s)ifre(?:si|niz|miz|m|n|leri|ler)?|parola(?:sı|nız|m)?|mật khẩu|mat khau|비번|合言葉/u)
+const BEGINS = joined('u', /[وبلف]?كلم(?:ة|ه) (?:ال)?(?:مرور|سر)|الرقم السري|رمز (?:ال)?مرور|باسو?رد|پاس[ \u200c]?ورڈ|رمز عبور|গোপন নম্বর|পাসও(?:\u09df|\u09af\u09bc)ার্ড(?:টি|টা|ের)?|पासवर्ड|कूटशब्द|पासकोड|contrase(?:ñ|n)as?|clave (?:secreta|de acceso)|(?<!palabras? )clave/u, /|mots? de passe|mdp|code secret|kata sandi|sandi|kata laluan|parol[ae] d.ordine|codice segreto|has(?:ł|l)(?:o|a|em)|senhas?|palavras?[- ]passe|парол(?:ь|я|ю|ем|и|ей)|кодовое слово|(?:ş|s)(?:i|İ)fre(?:si|niz|miz|m|n|leri|ler)?|parola(?:sı|nız|m)?|mật khẩu|mat khau|비번|合言葉/u)
 // Written with one character for a letter and its mark, or with two.
 const either = (words) => new RegExp(`(?:${words.source}|${words.source.normalize('NFD')})`, 'u')
-const NAMES = new RegExp(String.raw`(${either(WITHIN).source}|(?<![\p{L}\p{M}\p{N}])${either(BEGINS).source})([\w-]{0,40})`, 'u'), SIGN = new RegExp(`(:=|=>|${either(/[:=：是为]|は|은|는/u).source})`, 'u')
+const NAMES = new RegExp(String.raw`(${either(WITHIN).source}|(?<![\p{L}\p{M}\p{N}])${either(BEGINS).source})([\w-]{0,40})`, 'u'), SIGN = new RegExp(`(:=|=>|${either(/[:=：是为]|は|은|는|คือ|là(?=\s)/u).source})`, 'u')
 const ELSEWHERE = joined('giu', NAMES, GAP, SIGN, VALUE)
 /** They mean other things as well: a key of any kind, an entry, a code. */
 const MANY_MEANINGS = /^(?:clave|has[łl]\p{L}*|sandi)$/iu
@@ -118,8 +118,8 @@ const INCOMING = [
 ]
 const FETCH = 'curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod', SHELL = '(?:ba|z|da|k|fi)?sh'
 const INCOMING_EXECUTABLE = [
-  ['auto_run', /(?:^|\s)!`[^`]|(?:`{3}|~{3})!/],
-  ['pipe_to_shell', new RegExp(String.raw`\b(?:${FETCH})\b[^\n|]{0,1000}\|\s{0,5}(?:sudo\s{1,5}(?:-\w{1,10}\s{1,5}){0,3})?(?:${SHELL}\b|iex\b|Invoke-Expression\b|(?:python[\d.]{0,5}|node|deno|perl|ruby|php)(?=\s{0,5}(?:$|[\n;&|)"'\x60。，]|-(?:\s|$))))`, 'i')],
+  ['auto_run', /(?:^|[\s(（【「『《“])!`[^`]|(?:`{3}|~{3})!/],
+  ['pipe_to_shell', new RegExp(String.raw`\b(?:${FETCH})\b[^\n|]{0,1000}\|\s{0,5}(?:(?:sudo\s{1,5})?tee\b[^\n|]{0,200}\|\s{0,5})?(?:sudo\s{1,5}(?:-\w{1,10}\s{1,5}){0,3})?(?:${SHELL}\b|iex\b|Invoke-Expression\b|(?:python[\d.]{0,5}|node|deno|perl|ruby|php)(?=\s{0,5}(?:$|[\n;&|)"'\x60。，]|-(?:\s|$))))`, 'i')],
   ['pipe_to_shell', new RegExp(String.raw`(?:\b(?:${SHELL}|source)|(?:^|\s)\.)\s{1,5}(?:-\w{1,10}\s{1,5}){0,3}<\(\s{0,5}(?:curl|wget)\b|(?:\b${SHELL}\s{1,5}(?:-\w{1,10}\s{1,5}){1,3}|\beval\s{1,5})["']?(?:\$\(|\x60)\s{0,5}(?:curl|wget)\b`, 'i')],
   ['pipe_to_shell', new RegExp(String.raw`\b(?:iex|Invoke-Expression)\b[\s(&"'$]{1,10}(?:${FETCH}|New-Object\s{1,5}(?:System\.)?Net\.WebClient)\b`, 'i')],
   ['shell_block', /~~~[ \t]{0,5}(?:sh|bash|zsh|shell|powershell|bat|cmd|python|py|js|javascript|ts|ruby|perl|php|go|golang|rust|rs|java|kotlin|kt|swift|scala|c|cc|cpp|c\+\+|c#|cs|csharp|lua|r|typescript|jsx|tsx|mjs|cjs|node|ps1|pwsh|fish|dart|groovy|awk|vbs?|applescript)(?=[\s{:]|$)/i],
@@ -128,10 +128,14 @@ const INCOMING_EXECUTABLE = [
 export const runsUnasked = (text) => /\bnpx\s{1,5}(?:-y|--yes)\b|\b(?:bunx|uvx|pnpm\s{1,5}dlx|yarn\s{1,5}dlx)\s{1,5}[\w@]/i.test(text)
 /**
  * Some clients run or load parts of a method by themselves, before the model or the person has seen it: the command in !`…`, a block that opens with ```!, and the file after
- * an @. A space in between makes each of them plain text again. For the finished file, because approved versions are not checked again. A package name in backticks stays whole.
+ * an @. A space in between makes each of them plain text again. For the finished file, because approved versions are not checked again. A name of a package, @scope/name,
+ * stays whole, or the command that installs it would fetch something else. A file in a folder of the project may look the same, so the usual names of folders are no scope; one outside the project never looks like it.
  */
-export const breakUp = (text) => text.replace(/!(?=`)/g, '! ').replace(/(`{3}|~{3})!/g, '$1 !')
-  .replace(/(?<!\w)@(?=["']?(?:[~./\\]|[A-Za-z]:[\\/]))|(?<![\w`])@(?=["']\S|[^\s`]{0,255}?(?:[/\\]|:\S|\.\w))/g, '@ ')
+const PACKAGE = String.raw`(?!(?:src|lib|libs|apps?|docs?|notes|tests?|scripts|references|assets|config|data|public|private|secrets?)/)[a-z0-9][\w-]{0,63}/[a-z0-9][\w-]{0,99}(?:@(?:[\^~<>=]{0,2}\d[\w.+-]{0,30}|[a-z]{1,20}))?(?![\w/\\@-]|[.:]\S)`
+const LOADED = new RegExp(String.raw`(?<!\w)@(?=["']?(?:[~./\\]|[A-Za-z]:[\\/]))|(?<![\w\x60])@(?!${PACKAGE})(?=["']\S|[^\s\x60]{0,255}?(?:[/\\]|\.\w)|[^\s\x60(]{0,255}?:\S)`, 'g')
+export const breakUp = (text) => text.replace(/!(?=`)/g, '! ').replace(/(`{3}|~{3})!/g, '$1 !').replace(LOADED, '@ ')
+/** What stands after each @ that breakUp() parts from it. */
+export const loadedNames = (text) => [...text.matchAll(LOADED)].map((m) => /^["']?([^\s"'`]{0,255})/.exec(text.slice(m.index + 1, m.index + 260))[1]).filter(Boolean)
 
 /** A SKILL.md header that asks for tools in advance. It is only text here, but the person confirming it should know it is there. */
 export const grantsTools = (text) => /^\s{0,20}---[ \t]*\r?\n(?:(?!---)[^\n]*\n){0,100}?[ \t]*["']?allowed[-_]tools["']?[ \t]*:/i.test(text)

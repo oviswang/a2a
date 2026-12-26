@@ -34,8 +34,8 @@ export const MESSAGES: Record<string, string> = {
   '这次会话已经绑定另一个组织。请新开会话再选择，旧内容不会带过去。': 'This session already belongs to another organization. Choose in a new session; nothing is carried over.', '这次选择已经使用过，请重新选择组织。': 'This choice was already used. Choose the organization again.', '这次选择已被拒绝或取消。': 'This choice was refused or cancelled.', '这次选择已过期，请重新选择组织。': 'This choice has expired. Choose the organization again.',
   '请先在安全页面批准这次选择。': 'The person first has to approve this choice on the page.', '这个连接固定绑定该组织。要停用，请撤销连接。': 'This connection always uses this organization. To stop using it, revoke the connection.', '这个连接只能操作授权时选定的组织。': 'This connection only works for the organization chosen when it was authorized.',
   // members and the organization itself
-  '系统不会发通知。请把 invitation_text 里的文字给这位所有者看，由他自己发给对方。': 'No message is sent. Show the owner the text in invitation_text, in the language they want. They pass it on themselves.', '不能移除自己。要退出组织，请使用退出组织。': 'Nobody can remove themselves. To leave, use leave_org.',
-  '对方还没有维护人权限，请先调整权限。': 'This person does not have the maintainer permission yet. Change that first.', '组织正在注销，不能恢复或开启这些功能。要继续使用组织，请先用 cancel_org_closure 取消注销。': 'The organization is being closed, so nothing can be resumed or switched on. To keep using it, cancel the closure with cancel_org_closure first.', '恢复或开启功能需要所有者重新查看并确认。': 'Resuming something or switching it on needs an owner to look at it and confirm.',
+  '系统不会发通知。请把 invitation_text 里的文字给这位所有者看，由他自己发给对方。': 'No message is sent. Show the owner the text in invitation_text, in the language they want. They pass it on themselves.', '不能移除自己。要退出，请用“退出组织”。': 'Nobody can remove themselves. To leave, use “Leave an organization”.',
+  '对方还没有维护人权限，请先调整权限。': 'This person does not have the maintainer permission yet. Change that first.', '组织正在注销，不能恢复或开启这些功能。要继续使用组织，请先让智能体取消注销。': 'The organization is being closed, so nothing can be resumed or switched on. To keep using it, have your agent cancel the closure first.', '恢复或开启功能需要所有者重新查看并确认。': 'Resuming something or switching it on needs an owner to look at it and confirm.',
   '这个组织已经在注销中。': 'This organization is being closed already.', '这个组织没有在注销。': 'This organization is not being closed.', '注销已取消。写入、导出和业务连接仍然暂停，需要时请逐项恢复。': 'The closure was cancelled. Writing, exports and business connections are still paused. Resume each one when it is needed.',
   '已经读到、复制或下载到本地的内容无法远程收回。': 'What has already been read, copied or downloaded cannot be recalled.',
   // automatic lookup, and what is mentioned while working
@@ -218,7 +218,7 @@ export const MESSAGES: Record<string, string> = {
   '写入、业务连接和导出已停止。内容还没有删除，成员在保留期内仍可以查看，期满后由服务运营方删除。': 'Writing, business connections and exports have stopped. Nothing is deleted yet. Members can still read until the period is over, and then the service operator deletes the content.',
   '有 {n} 项你维护的内容已交给别人维护': 'things you looked after that now have another maintainer: {n}',
   '还有成员可以看这项内容的全部版本，所以也会看到这一版。请告诉本人。他们是谁，只有这项内容的维护人能看到。': 'Some other members may see all versions of this, so they will see this one too. Tell the person. Only the maintainer of this can see who they are.',
-  '这个组织已注销，保留期已满，内容不能再查看，等服务运营方删除。所有者在删除之前仍可以用 cancel_org_closure 取消注销。': 'This organization was closed and its period is over. Its content can no longer be read and waits for the service operator to delete it. Until then an owner can still cancel the closure with cancel_org_closure.',
+  '这个组织已注销，保留期已满，内容不能再查看，等服务运营方删除。所有者在删除之前仍可以让智能体取消注销。': 'This organization was closed and its period is over. Its content can no longer be read and waits for the service operator to delete it. Until then an owner can still have their agent cancel the closure.',
 }
 
 /** What only stands inside another text of ours. */

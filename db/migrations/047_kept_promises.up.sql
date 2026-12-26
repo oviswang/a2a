@@ -1,9 +1,17 @@
 -- What the privacy policy says about time and leaving, kept here.
 -- An invitation holds two addresses, and the record of actions says who read what. Neither may be deleted by a2a_app, so clean_up does it as the owner.
+-- Part by part, because every write adds to audit_log: it is never held while something else is waited for. Each part may run again.
+DROP POLICY IF EXISTS owner_lookup ON invitations;
 SELECT allow_owner_lookup('invitations');
-SELECT allow_owner_lookup('audit_log');
-CREATE INDEX audit_log_age ON audit_log (at) WHERE action NOT IN ('version.approved','version.suspended');
 
+-- then: the record of actions, held only for a moment
+DROP POLICY IF EXISTS owner_lookup ON audit_log;
+SELECT allow_owner_lookup('audit_log');
+
+-- then: its index alone, during which people read as usual and what they write waits
+CREATE INDEX IF NOT EXISTS audit_log_age ON audit_log (at) WHERE action NOT IN ('version.approved','version.suspended');
+
+-- then: the work itself
 CREATE OR REPLACE FUNCTION clean_up(p_now timestamptz, p_most integer) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE old timestamptz := p_now - interval '30 days'; n bigint; total bigint := 0;
 BEGIN
@@ -29,15 +37,17 @@ BEGIN
 END $$;
 
 -- An organization whose time is over waits for the operator, who is told, and told again every week until it is deleted or the closure is cancelled.
+DROP POLICY IF EXISTS owner_lookup ON org_closures;
 SELECT allow_owner_lookup('org_closures');
-ALTER TABLE org_closures ADD COLUMN operator_told_at timestamptz;
-CREATE FUNCTION closures_due(p_now timestamptz) RETURNS TABLE (org_id text) LANGUAGE sql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+ALTER TABLE org_closures ADD COLUMN IF NOT EXISTS operator_told_at timestamptz;
+CREATE OR REPLACE FUNCTION closures_due(p_now timestamptz) RETURNS TABLE (org_id text) LANGUAGE sql SECURITY DEFINER SET search_path = public, pg_temp AS $$
   UPDATE org_closures c SET operator_told_at = p_now
   WHERE c.status = 'requested' AND c.keep_until <= p_now AND (c.operator_told_at IS NULL OR c.operator_told_at <= p_now - interval '7 days') RETURNING c.org_id;
 $$;
 REVOKE ALL ON FUNCTION closures_due(timestamptz) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION closures_due(timestamptz) TO a2a_app;
 
+-- then: proposals already waiting
 -- Proposals that nobody can finish or take back any more, because their author has left. From now on leaving does this itself.
 DO $$ DECLARE o text; BEGIN
   FOR o IN SELECT id FROM orgs LOOP                -- the owner is subject to row level security too, so work org by org

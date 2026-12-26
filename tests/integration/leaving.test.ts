@@ -69,7 +69,7 @@ test('closing: only one way is offered for backups, members read until the date 
   const s = await startTestService(w); try {
     const page = async (who: string, path: string) => { const b = s.browser(who); await b.signedIn(await b.open('/login'), who); return (await b.open(path)).text }
     for (const who of ['lin', 'mei']) { const text = await page(who, '/connections'); assert.match(text, /现在没有人能再查看，还等服务运营方删除/); assert.doesNotMatch(await page(who, '/do'), /暂时只有所有者可以进入/) }
-    assert.match(await page('mei', '/do/people/studio'), /保留期已满/)
+    assert.match(await page('mei', '/do/people/studio'), /保留期已满/); const leave = await page('lin', '/do/leave/studio'); assert.match(leave, /直到组织被删除/); assert.doesNotMatch(leave, /同事照常使用|cancel_org_closure/)
   } finally { await s.close() }
   assert.equal((await again.call('cancel_org_closure')).status, 'open'); assert.equal((await read('lin')).ref, 'skill@1')
 })
@@ -88,5 +88,6 @@ test('the page for leaving names the proposals that go, and offers the way out t
     const b = s.browser('mei'); await b.signedIn(await b.open('/login'), 'mei'); assert.match((await b.open('/do/leave/studio')).text, /最后一位所有者，所以现在不能退出/)
     await (await w.session('mei', 'claude_code', 'studio')).confirmed('request_org_closure', { keep_days: 30 })
     const page = (await b.open('/do/leave/studio')).text; assert.match(page, /还没有接纳的提案[\s\S]*MINE AND OPEN/); assert.match(page, /没有人能再取消注销/); assert.match(page, /value="leave"/)
+    assert.match(page, /直到组织被删除/); assert.doesNotMatch(page, /同事照常使用/)
   } finally { await s.close() }
 })

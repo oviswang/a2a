@@ -5,6 +5,7 @@ import { globSync, readFileSync } from 'node:fs'
 import { catalogues, htmlLang, inSource, NAMES, offered, TAGS, type Entry } from '#service/texts.ts'
 import { catalogueFile, check, digest, texts, wasChecked } from '../../scripts/texts.ts'
 import { ROOT } from '../source.ts'
+import { allOps } from '#domain/registry.ts'
 
 const { needs, untagged } = texts()
 
@@ -14,6 +15,13 @@ test('the reader finds the texts of every page, with their Chinese, and numbers 
   for (const file of ['web.ts', 'oauth.ts', 'html.ts', 'words.ts', 'messages.ts', 'pages/act.ts', 'pages/confirm.ts', 'pages/join.ts', 'pages/keeping.ts', 'pages/people.ts', 'pages/questions.ts']) assert.ok([...needs.values()].some((n) => n.where.includes(file)), file)
   assert.deepEqual([...needs.keys()].filter((k) => /\p{Script=Han}|\{\w?\}/u.test(k.replace(/\{\d+\}/g, ''))), [])
   assert.ok(needs.get('Secure page')!.agree); assert.ok(!needs.get(Object.keys(Object.fromEntries([...needs].filter(([, n]) => n.where.join() === 'pages/keeping.ts')))[0]!)!.agree)
+})
+
+test('refusals of the steps that a page carries out are among them, and no page tells people the name of a tool', () => {
+  const zh = [...needs.values()].map((n) => n.zh).join('\n')
+  for (const s of ['组织正在注销，不能恢复或开启这些功能', '恢复或开启功能需要所有者重新查看并确认', '你确认之后，又有人可以看这项内容的全部版本', '指定的成员在你确认后离开并重新加入过', '不能移除自己', '对方还没有维护人权限', '你已经是该组织的成员', '还没有独立真人复验通过', '你的提案要由另一位维护人处理']) assert.ok(zh.includes(s), s)
+  const tools = new RegExp(`\\b(?:${allOps.map((o) => o.name).filter((n) => n.includes('_')).join('|')})\\b`), named = [...needs].filter(([en]) => tools.test(en))
+  assert.deepEqual(named.filter(([, n]) => n.where.some((w) => w !== 'messages.ts')), []); assert.deepEqual(named.map(([, n]) => n.zh.slice(0, 16)), ['确认已过期，请重新预览。', '这项内容可能有你看不到的版本，所'], 'refusals for agents: the pages have their own words, or do not offer it')
 })
 
 /** Texts with a value already in them, which no catalogue can know. A file only ever gets fewer; one that is done is taken off the list. */

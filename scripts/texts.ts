@@ -22,13 +22,13 @@ export function refusals(): Map<string, string> {
   const found = new Map<string, string>()
   const read = (file: string, only?: string[]) => { for (const [name, t] of source(file).defs) if (!only || only.includes(name)) for (let i = 0; i < t.length; i++) if (['fail', 'AppError', 'HttpError', 'refuse'].includes(t[i]!.text) && t[i + 1]?.text === '(') for (let j = i; j < end(t, i + 2, false); j++) if (HAN.test(t[j]!.text)) found.set(t[j]!.text, file) }
   for (const f of ['login', 'web', 'oauth', 'respond', 'app', 'pages/act', 'pages/confirm', 'pages/join', 'pages/people', 'pages/questions', 'pages/keeping']) read(`apps/service/${f}.ts`)
-  read('packages/domain/connect.ts'); read('packages/domain/joining.ts'); read('packages/domain/ops/identity.ts', ['alreadyCreated', 'mayCreate', 'checkNewOrg', 'makeOrg', 'answerInvite', 'join', 'ownConnection', 'endConnection', 'stopLookup'])
+  read('packages/domain/connect.ts'); read('packages/domain/joining.ts'); read('packages/domain/ops/identity.ts', ['alreadyCreated', 'mayCreate', 'checkNewOrg', 'makeOrg', 'answerInvite', 'join', 'mayJoin', 'ownConnection', 'endConnection', 'stopLookup', 'switched', 'applySwitches'])
   // The pages under /do run these operations themselves, so every refusal of theirs can be shown.
   for (const f of ['act', 'keeping', 'assets/checks', 'assets/rights', 'capabilities/approve', 'capabilities/defaults', 'capabilities/standard', 'capabilities/text', 'core/stop']) read(`packages/domain/${f}.ts`)
   read('packages/domain/ops/exports.ts'); read('packages/domain/ops/questions.ts'); read('packages/domain/ops/learning.ts', ['lockIssue', 'recordFollowUp'])
   read('packages/domain/capabilities/reviews.ts', ['requireEnv', 'checkReasons', 'moved', 'requireRubric', 'assess', 'saveReview']); read('packages/domain/core/execute.ts', ['admit', 'stillMember', 'authorize', 'stillAllowed', 'consumeConfirmation', 'refuseNewLearning', 'execute'])
-  read('packages/domain/assets/submissions.ts', ['resolve', 'decides', 'accept', 'audience', 'load']); read('packages/domain/assets/share.ts', ['passOn', 'readiness', 'admissible', 'commit']) /* the confirm page runs them */; read('packages/domain/assets/common.ts'); read('packages/domain/capabilities/graph.ts', ['requireMaintainer', 'parseNode', 'addLink'])
-  read('packages/domain/ops/identity.ts', ['inviteMember', 'notAlreadyIn', 'revokeInvite', 'setMemberPermissions', 'onlyLess', 'lockMembersAsOwner', 'keepAnOwner'])
+  read('packages/domain/assets/submissions.ts', ['resolve', 'decides', 'accept', 'audience', 'load']); read('packages/domain/assets/share.ts', ['passOn', 'readiness', 'admissible', 'stands', 'commit']) /* the confirm page runs them */; read('packages/domain/assets/common.ts'); read('packages/domain/capabilities/graph.ts', ['requireMaintainer', 'parseNode', 'addLink'])
+  read('packages/domain/ops/identity.ts', ['inviteMember', 'notAlreadyIn', 'revokeInvite', 'setMemberPermissions', 'onlyLess', 'lockMembersAsOwner', 'keepAnOwner', 'removeMember', 'handover'])
   read('packages/domain/core/trusted.ts'); read('packages/domain/core/errors.ts'); read('packages/domain/downloads.ts'); read('packages/domain/receipts.ts', ['revealConnectorSecret', 'signingKey'])
   const owners = /OWNERS_ONLY = '([^']+)'/.exec(readFileSync(`${ROOT}packages/domain/core/execute.ts`, 'utf8')); if (owners) found.set(owners[1]!, 'packages/domain/core/execute.ts')
   return found
@@ -41,7 +41,7 @@ const NOTES = new Set(['next', 'notice', 'notices', 'why'])
 function notes(): string[] {
   const found = new Map<string, string>()
   for (const file of globSync('packages/domain/{*,assets/*,capabilities/*,ops/*}.ts', { cwd: ROOT })) for (const t of source(file).defs.values()) for (let i = 0; i < t.length; i++) if (t[i]!.kind === 'word' && NOTES.has(t[i]!.text) && t[i + 1]?.kind === 'mark' && [':', '='].includes(t[i + 1]!.text) && t[i + 2]?.text !== '=') textsIn(file, t.slice(i + 2, end(t, i + 2)), found, new Set(), file)
-  for (const file of ['act', 'keeping', 'connect', 'assets/example', 'capabilities/outcome', 'capabilities/standard']) for (const x of tokens(readFileSync(`${ROOT}packages/domain/${file}.ts`, 'utf8'))) if (x.kind === 'text' && HAN.test(x.text)) found.set(x.text, file)
+  for (const file of ['act', 'keeping', 'connect', 'attention', 'assets/example', 'capabilities/outcome', 'capabilities/standard']) for (const x of tokens(readFileSync(`${ROOT}packages/domain/${file}.ts`, 'utf8'))) if (x.kind === 'text' && HAN.test(x.text)) found.set(x.text, file)
   return [...found.keys()]
 }
 
@@ -105,10 +105,13 @@ export function texts(): { needs: Map<string, Need>; untagged: Map<string, strin
   for (const title of [...allOps.filter((o) => o.confirm).map((o) => o.title), '提交提案']) if (TITLES[title]) need(TITLES[title]!, title, words, true)
   need(LABELS[FIRST_LICENSE]!, FIRST_LICENSE, 'messages.ts', true)
   need('{} {}', '', words, false); need('{} · {}', '', words, true); need('{} version unknown', '{} 版本未知', words, true); need('{} ({})', '{}（{}）', words, true)
-  // From the answers for agents only what a page takes over: refusals, and the notes written beside the pages.
-  const plain = (s: string) => s.replace(HOLE, '{}'), said = [...refusals().keys(), ...notes()].map(plain)
-  for (const [zh, en] of Object.entries(MESSAGES)) if (plain(zh).replaceAll('{}', '').length > 3 && !Object.hasOwn(PROBLEMS, zh) && said.some((x) => x.includes(plain(zh)))) need(en, zh, 'messages.ts', false)
-  for (const [zh, en] of Object.entries(PARTS)) if (said.some((x) => x === zh)) need(en, zh, 'messages.ts', false)
+  // From the answers for agents only what a page takes over: refusals, and the notes written beside the pages. A note that names a tool stays with the agents.
+  const TOOLS = new RegExp(`\\b(?:${allOps.map((o) => o.name).filter((n) => n.includes('_')).join('|')})\\b`)
+  const plain = (s: string) => s.replace(HOLE, '{}'), refused = [...refusals().keys()].map(plain), noted = notes().map(plain)
+  // An address may be put behind a text later: then the text ends where its last hole is.
+  const among = (all: string[], zh: string): boolean => all.some((x) => x.includes(zh) || zh.endsWith('：{}') && x.endsWith(zh.slice(0, -2)))
+  for (const [zh, en] of Object.entries(MESSAGES)) if (plain(zh).replaceAll('{}', '').length > 3 && !Object.hasOwn(PROBLEMS, zh) && (among(refused, plain(zh)) || !TOOLS.test(en) && among(noted, plain(zh)))) need(en, zh, 'messages.ts', false)
+  for (const [zh, en] of Object.entries(PARTS)) if (refused.includes(zh) || noted.includes(zh)) need(en, zh, 'messages.ts', false)
   return read = { needs, untagged }
 }
 

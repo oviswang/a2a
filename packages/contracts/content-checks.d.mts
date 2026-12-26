@@ -16,3 +16,4 @@ export function spellOut(text: string): string
 export function tidy<T>(v: T): T
 /** Text in which nothing is left that a client would run or load by itself. */
 export function breakUp(text: string): string
+export function loadedNames(text: string): string[]

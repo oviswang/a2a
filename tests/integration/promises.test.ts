@@ -78,6 +78,23 @@ test('proposals that somebody left behind before are withdrawn by the upgrade, i
   } finally { await w.close(); await p.drop(); await c.end() }
 })
 
+test('while the upgrade waits for another table, everybody goes on writing, and one that was cut off can simply be run again', async () => {
+  const c = new pg.Client({ connectionString: adminUrl }); await c.connect(); const p = await likeProduction(c, adminUrl), db = new Db(p.login, 4), w = new World(p.at(p.from), db)
+  try {
+    await seedDemo(db); w.clock = new Date(); await migrate(p.source, 'down', 2)
+    const busy = new pg.Client({ connectionString: p.at(p.from) }); await busy.connect(); let up: Promise<unknown>
+    try {
+      await busy.query('BEGIN'); await busy.query('LOCK TABLE org_closures IN ACCESS SHARE MODE'); up = migrate(p.source, 'up'); up.catch(() => {})
+      const there = async () => !!(await w.sql(`SELECT 1 FROM pg_indexes WHERE indexname='audit_log_age'`)).length
+      for (const end = Date.now() + 10_000; !await there() && Date.now() < end;) await new Promise((r) => setTimeout(r, 50)); assert.ok(await there(), 'the index is there and its table is free again')
+      await w.sql(`SET statement_timeout='300ms'; INSERT INTO audit_log(org_id,actor,action) VALUES ('studio','user_lin','asset.read'); RESET statement_timeout`)
+    } finally { await busy.end() }
+    assert.deepEqual(await up, ['047_kept_promises', '048_waiting_bytes'])
+    // As if it had been cut off after its last part and before it was noted.
+    await migrate(p.source, 'down', 1); await w.sql(`DELETE FROM schema_migrations WHERE name='047_kept_promises'`); assert.deepEqual(await migrate(p.source, 'up'), ['047_kept_promises', '048_waiting_bytes']); await cleanUp(w.env)
+  } finally { await w.close(); await p.drop(); await c.end() }
+})
+
 test('an account and an organization can be paused and resumed with the commands of the guide, as it prints them', async () => {
   const c = new pg.Client({ connectionString: adminUrl }); await c.connect(); const p = await likeProduction(c, adminUrl), db = new Db(p.login, 4), w = new World(p.at(p.from), db)
   const run = (what: string, id: string) => withClient(p.source, async (x) => {

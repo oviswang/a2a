@@ -6,6 +6,7 @@
 - Some rare steps have no page yet and need the A2A Companion. They are listed [below](#what-needs-the-a2a-companion-for-now). An owner without it cannot pause writes or exports in an emergency; the operator can stop writes, but only for every organization at once.
 - An organization cannot require that its members read a text on their own computer before it is sent. That happens only with the A2A Companion, and using it is an agreement among the members: the service does not check it. Pausing writes stops everybody, those with the Companion too.
 - Members see that somebody independent checked a method, but not who. Maintainers see the name, unless they wrote part of it.
+- The record of who has seen what others said about a version is deleted after 365 days, like the record of who read what. If the version is still not approved by then, a check by such a person counts as independent again.
 - The general review standard covers only basics, such as whether somebody else can follow the steps. It is weaker than a standard written for the job. A version checked only by it says so.
 - The A2A Companion on your computer is trusted as you. Whoever controls that computer or your account there can read what you may read and act as you. If they also control your signed-in browser, they can approve things in your name. If a computer is lost or infected, disconnect its clients on the connections page from another device.
 - When the same work is reported as used through two of your connections within an hour, it counts once. That is recognized by its short name, so two different pieces of work with the same name can count once too. Both records are kept.
@@ -39,6 +40,7 @@ These steps have no page, and a direct connection refuses them. They work in Cla
 - 有些很少用到的步骤还没有网页，需要 A2A Companion，[下面](#目前只能通过-a2a-companion-做的)全部列出。没有它的所有者，紧急时不能暂停写入或导出；运营方可以停止写入，但会同时停止所有组织的。
 - 组织不能要求成员先在自己的电脑上看过全文再发出。只有 A2A Companion 会这样做，而用不用它是成员之间的约定，服务不检查。暂停写入会让所有人都不能写，用 A2A Companion 的人也一样。
 - 成员能看到一个方法有人独立检查过，但看不到是谁。维护人能看到名字，除非自己参与写过。
+- 谁看过别人对某个版本的意见，这份记录和阅读记录一样，在 365 天后删除。到那时版本还没有批准的，这个人之后的检查会重新算作独立检查。
 - 通用检查标准只看基本要求，例如别人能不能照着做。它不如专为这项工作写的标准严格。只按它检查过的版本会写明这一点。
 - 你电脑上的 A2A Companion 被当作你本人。谁控制了这台电脑或你在上面的账号，谁就能读到你能读的内容，并以你的身份操作；如果还控制了你已登录的浏览器，就能替你确认。电脑丢失或中毒时，请在另一台设备上打开“我的连接”页面，断开它的客户端。
 - 同一件工作在一小时内通过你的两个连接各登记一次使用时，只算一次。这是按简短的名称判断的，所以两件同名的工作也可能只算一次。两条记录都会保留。
