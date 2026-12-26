@@ -5,6 +5,8 @@ import { viewWaiting } from '#domain/act.ts'
 import { startTestService, type Browser, type Page } from '#service/testing.ts'
 import { control } from '../../scripts/service-control.ts'
 import { rejects, world, type Session, type World } from '../harness.ts'
+import { getOp } from '#domain/registry.ts'
+import { put } from './assets-fixtures.ts'
 
 type Obj = Record<string, any>
 const close: (() => Promise<void>)[] = []
@@ -199,4 +201,34 @@ test('in English every word of ours is English, and what people wrote stays', as
   en(await press(a, await a.open(at), 'erase')); en(await press(a, await press(a, await a.open(at), 'ask', { text: 'Which format?' }), 'confirm'))
   en(await l.open(at)); en(await press(l, await l.open(at), 'add', { text: 'Vertical.' })); en(await press(l, await press(l, await l.open(at), 'withdraw'), 'confirm')); en(await l.open('/do'))
   const told = (await (async () => { await w.sql('DELETE FROM attention_told'); await ask(lin, 'Another one?'); const c = await s.authorize({ user: 'ana', clientName: 'Codex', singleOrg: 'studio' }); return s.http(c.accessToken, 'search_assets', { input: { query: 'x' } }) })()).body as Obj; assert.match(JSON.stringify(told), /Questions waiting for you: 1\. You can/); assert.doesNotMatch(told['data'].attention.message, HAN)
+})
+
+test('an answer whose method was stopped since says the same thing everywhere, and never that there is one', async () => {
+  const { w, lin, ana, mei, as } = await studio(), id = await ask(lin, ASKED), path = `/do/question/${id}`, l = await as('lin')
+  await ana.confirmed('handle_question', { question_id: id, version: 1, action: 'answer', outcome: 'already_answered', ref: 'skill@1', text: '第三步就是重叠检查。' }); assert.match(main(await l.open(path)), /已经有方法/)
+  await mei.call('suspend_version', { ref: 'skill@1', reason: 'critical_failure' })
+  const page = main(await l.open(path)); assert.doesNotMatch(page, /已经有方法|第三步|文字已清除/); assert.equal(page.split('已处理，目前没有你能查看的方法。').length, 3, 'where it stands, and what was answered')
+  const [q] = (await (await w.session('lin', 'claude_code', 'studio')).call('my_feedback_receipts')).questions; assert.deepEqual([q.ref, q.entries.at(-1).outcome, q.entries.at(-1).text], [null, undefined, null])
+})
+
+test('whoever still has to check a version does not read on /do that somebody reported it', async () => {
+  const { w, otto, as } = await studio(); await put(w, 'draft@1', { status: 'candidate', keeper: 'ana' }); await put(w, 'cut@1', { keeper: 'ana' })
+  const report = async (target: string) => (await otto.call('record_learning_event', { source: 'ci', event_id: target.replace(/\W/g, '-'), target: `asset:${target}`, issue_type: 'missed_overlap', severity: 'critical', attempt_alias: 'x' })).issue_id as string
+  const draft = await report('draft@1'), used = await report('cut@1'), list = async () => main(await (await as('ana')).open('/do')); let page = await list()
+  assert.ok(page.includes('/do/version/draft@1')); assert.ok(page.includes(used)); assert.ok(!page.includes(draft))
+  await w.sql(`INSERT INTO reviews(org_id,review_id,target_type,target_id,target_rev,sample_digest,rubric_ref,reviewer_id,reviewer_kind,independent,verdict,reasons) VALUES ('studio','rev-ana','asset','draft',1,'s','judgment@1','user_ana','human',true,'pass','看过了')`); page = await list(); assert.ok(page.includes(draft), 'their own check is given')
+})
+
+test('switched off, both pages say that nothing can be added or answered now', async () => {
+  const { w, lin, ana, as } = await studio(), id = await ask(lin, ASKED), path = `/do/question/${id}`; await ana.confirmed('handle_question', { question_id: id, version: 1, action: 'ask', text: '是硬字幕吗？' })
+  const read = async () => [main(await (await as('lin')).open(path)), main(await (await as('ana')).open(path))].map((p) => /目前关闭/.test(p)); assert.deepEqual(await read(), [false, false]); w.env.orgLearning = 'off'; assert.deepEqual(await read(), [true, true])
+})
+
+test('answered, or its report moved, between two looks of one page: the page says that something changed, and nothing breaks', async () => {
+  const { w, lin, ana, as } = await studio(), id = await ask(lin, ASKED), a = await as('ana'), between = async (name: string, change: () => Promise<unknown>, path: string) => {
+    const o = getOp(name)!, was = o.handler; let once = true
+    o.handler = async (c, i) => { if (once) { once = false; await change() } return was(c, i) }
+    try { return await a.open(path) } finally { o.handler = was }
+  }
+  const p = await between('list_questions', () => w.sql(`UPDATE questions SET status='answered', settled=true WHERE question_id=$1`, [id]), `/do/question/${id}`); assert.deepEqual([p.status, /内容刚刚有变化/.test(p.text)], [409, true]); assert.equal((await a.open(`/do/question/${id}`)).status, 200); assert.ok(ana)
 })

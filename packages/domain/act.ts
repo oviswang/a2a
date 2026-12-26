@@ -291,7 +291,7 @@ export const viewQuestion = (env: Env, userId: string, id: string): Promise<Ques
       }
       const all: Obj[] = []
       for (let cursor: string | undefined; ;) { const page = await read(c, 'list_questions', { status: q['settled'] ? 'answered' : 'open', task_kind: q['task_kind'], ...(cursor ? { cursor } : {}) }); all.push(...page['questions']); if (!(cursor = page['next_cursor'])) break }
-      const question = all.find((x) => x['question_id'] === id)!, of = (ids: string[]) => all.filter((x) => ids.includes(x['question_id'])); await name([question['about_ref'], ...question['entries'].map((e: Obj) => e['ref'])])
+      const question = all.find((x) => x['question_id'] === id) ?? fail('CONFLICT', CHANGED), of = (ids: string[]) => all.filter((x) => ids.includes(x['question_id'])); await name([question['about_ref'], ...question['entries'].map((e: Obj) => e['ref'])])
       const methods = await c.tx.rows(`SELECT v.asset_id||'@'||v.revision AS ref, v.title FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision WHERE a.usable AND a.can_see AND v.scope='org' AND v.verified_at IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM asset_versions n WHERE n.org_id=v.org_id AND n.asset_id=v.asset_id AND n.revision>v.revision AND n.status='verified') ORDER BY coalesce(jsonb_exists(v.applicability->'task_kinds',$4),false) DESC, v.title, v.asset_id LIMIT ${METHODS + 1}`, [...accessParams(c), q['task_kind']]) as { ref: string; title: string }[]
       return { ...base, own: null, question, group: of(question['together_with']), alike: of(question['same_kind']), methods: methods.slice(0, METHODS), more: methods.length > METHODS }
@@ -318,9 +318,10 @@ export const viewReport = (env: Env, userId: string, id: string): Promise<Report
       if (await shut(c)) return fail('UNAVAILABLE', OWNERS_ONLY)
       let issue: Obj | undefined
       for (let cursor: string | undefined; !issue;) { const page = await read(c, 'list_issues', { target: nodeRef(at), ...(cursor ? { cursor } : {}) }); issue = page['issues'].find((x: Obj) => x['issue_id'] === id); if (!(cursor = page['next_cursor'])) break }
-      const said: Obj[] = []; if (keeper) for (const e of (issue!['attempts'] as Obj[]).filter((e) => e['source'] === 'feedback').slice(-SOME)) said.push(...(await read(c, 'list_feedback', { feedback_id: e['event_id'] }))['feedback'])
+      if (!issue) return fail('CONFLICT', CHANGED)
+      const said: Obj[] = []; if (keeper) for (const e of (issue['attempts'] as Obj[]).filter((e) => e['source'] === 'feedback').slice(-SOME)) said.push(...(await read(c, 'list_feedback', { feedback_id: e['event_id'] }))['feedback'])
       const v = at.type === 'delivery' ? undefined : await c.tx.one(`SELECT title FROM ${at.type}_versions WHERE org_id=app_org() AND ${at.type}_id=$1 AND revision=$2`, [at.id, at.revision])
-      return { place, issue: issue!, title: v?.['title'] ?? null, keeper, said, due: row['status'] === 'closed' && !row['follow_up_result'] && !!row['watch_until'] && row['watch_until'] <= c.now, digest: digestOf(['record_follow_up', c.org.id, await followedUp(c, id)]) }
+      return { place, issue, title: v?.['title'] ?? null, keeper, said, due: row['status'] === 'closed' && !row['follow_up_result'] && !!row['watch_until'] && row['watch_until'] <= c.now, digest: digestOf(['record_follow_up', c.org.id, await followedUp(c, id)]) }
     })
     if (found) return found
   }

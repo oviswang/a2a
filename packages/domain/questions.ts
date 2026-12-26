@@ -84,7 +84,7 @@ export async function ownQuestions(ctx: Ctx, id: string | null = null) {
       question_id: q['question_id'] as string, task_kind: q['task_kind'] as string, audience: q['audience'] as string, about_ref: about && (await sharedMethod(ctx, about)) ? about : null, asked_at: q['created_at'] as Date, status,
       message: status === 'answered' && last ? said(last) : status === 'needs_more' ? (last?.['action'] === 'erased' ? '维护人清除了文字，里面可能有不该提交的内容。仍想问的话，请重新写。' : '维护人想多了解一些，请看最后一条。可以补充，也可以不管。') : status === 'being_looked_at' ? '有人正在处理。' : LEFT,
       ref: status === 'answered' ? told.get(last?.['ref'])?.ref ?? null : null,
-      entries: lines.map((e) => { const closed = e['ref'] && !told.get(e['ref']); return { by: e['mine'] ? 'you' : 'maintainer', what: e['action'] as string, ...(e['outcome'] ? { outcome: e['outcome'] as string } : {}), text: closed ? null : e['text'] as string | null, at: e['at'] as Date } }),
+      entries: lines.map((e) => { const closed = e['ref'] && !told.get(e['ref']); return { by: e['mine'] ? 'you' : 'maintainer', what: e['action'] as string, ...(e['outcome'] && !closed ? { outcome: e['outcome'] as string } : {}), text: closed ? null : e['text'] as string | null, at: e['at'] as Date } }),
     })
   }
   return out

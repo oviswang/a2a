@@ -50,11 +50,12 @@ export interface Report { id: string; ref: string; title: string | null; issue_t
 /** SQL on issues `i`: they are for owners, by $4, and for whoever maintains what they are about, as maintains() says. */
 const THEIRS = `($4 OR CASE i.target_type WHEN 'asset' THEN EXISTS (SELECT 1 FROM assets s WHERE s.org_id=i.org_id AND s.asset_id=i.target_id AND s.maintainer_id=$1)
   ELSE EXISTS (SELECT 1 FROM capabilities c WHERE c.org_id=i.org_id AND c.maintainer_id=$1 AND c.capability_id=CASE i.target_type WHEN 'delivery' THEN (SELECT d.capability_id FROM delivery_versions d WHERE d.org_id=i.org_id AND d.delivery_variant_id=i.target_id AND d.revision=i.target_rev) ELSE i.target_id END) END)`
-/** Open reports about what this person maintains, critical ones first. Only the page asks, not every lookup. */
+/** Open reports about what this person maintains, critical ones first. Of a version they still have to check nothing is said: that somebody found a fault would come before their own opinion. A form of delivery may be in use without ever being judged, so its reports are always there. Only the page asks, not every lookup. */
 export async function reportsHere(ctx: Ctx): Promise<Report[]> {
   if (!isKeeper(ctx)) return []
   const rows = await ctx.tx.rows(`SELECT i.*, to_char(i.created_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS day, coalesce(a.title,c.title) AS title FROM issues i JOIN visible_targets($1,$2,$3) v ON v.node_type=i.target_type AND v.node_id=i.target_id AND v.revision=i.target_rev
     LEFT JOIN asset_versions a ON a.org_id=i.org_id AND i.target_type='asset' AND a.asset_id=i.target_id AND a.revision=i.target_rev LEFT JOIN capability_versions c ON c.org_id=i.org_id AND i.target_type='capability' AND c.capability_id=i.target_id AND c.revision=i.target_rev
     WHERE i.org_id=app_org() AND i.status<>'closed' AND ${THEIRS} ORDER BY i.severity='critical' DESC, i.created_at, i.issue_id`, [...accessParams(ctx), ctx.org.permissions.has('owner')])
-  return rows.map((i) => ({ id: i['issue_id'], ref: nodeRef({ type: i['target_type'], id: i['target_id'], revision: i['target_rev'] }), title: i['title'], issue_type: i['issue_type'], severity: i['severity'], status: i['status'], day: i['day'] }))
+  const nodeOf = (i: Row): Node => ({ type: i['target_type'], id: i['target_id'], revision: i['target_rev'] }), open = await unjudged(ctx, [...new Map(rows.filter((i) => i['target_type'] !== 'delivery').map((i) => [nodeRef(nodeOf(i)), nodeOf(i)])).values()])
+  return rows.filter((i) => !open.has(nodeRef(nodeOf(i)))).map((i) => ({ id: i['issue_id'], ref: nodeRef(nodeOf(i)), title: i['title'], issue_type: i['issue_type'], severity: i['severity'], status: i['status'], day: i['day'] }))
 }

@@ -104,7 +104,7 @@ test('cancelling after it was left says how to take the question back, not a pro
 test('of two maintainers at once exactly one takes it, and a claim ends with the role', async () => {
   const { question_id } = await left(askja), version = (await listed(kim, question_id))!['version'], both = await Promise.allSettled([kim, otto].map((k) => k.call('handle_question', { question_id, version, action: 'claim' })))
   const [won, lost] = both[0]!.status === 'fulfilled' ? [kim, otto] : [otto, kim], no = both.find((x) => x.status === 'rejected') as PromiseRejectedResult; assert.equal(both.filter((x) => x.status === 'fulfilled').length, 1)
-  const TAKEN = '另一位维护人刚刚领取了这个问题。你可以处理下一个，或等他释放。'; assert.deepEqual([no.reason.code, no.reason.message], ['CONFLICT', TAKEN])
+  const TAKEN = '另一位维护人刚刚领取了这个问题。你可以处理下一个，或等他放回。'; assert.deepEqual([no.reason.code, no.reason.message], ['CONFLICT', TAKEN])
   assert.deepEqual([(await listed(won, question_id))!['taken'], (await listed(lost, question_id))!['taken']], ['by_you', 'by_another'])
   for (const x of [{ action: 'claim' }, { action: 'release' }, { action: 'ask', text: '哪种字幕？' }]) assert.equal((await rejects(handle(lost, question_id, x), 'CONFLICT')).message, TAKEN)
   await handle(won, question_id, { action: 'release' }); assert.equal((await handle(lost, question_id, { action: 'claim' })).status, 'being_looked_at')
