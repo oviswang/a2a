@@ -218,9 +218,25 @@ test('a preview nobody confirms is erased when its time is over', async () => {
   await askja.call('leave_question', ask({ text: '银色骆驼没有确认' })); assert.deepEqual(await traces('银色骆驼'), ['confirmations']); const was = w.clock; w.advance(11); await sweepExpired(w.env); assert.deepEqual(await traces('银色骆驼'), []); w.clock = was
 })
 
-test('over HTTP and MCP the words of ours are English and those of a person stay as they are', async () => {
+test('over HTTP the words of ours are English and those of a person stay as they are', async () => {
   const c = await s.authorize({ user: 'birk', clientName: 'Codex', singleOrg: 'studio' }), key = () => ({ 'idempotency-key': `k-${++n}` }), text = '竖排字幕按什么标准？'
   const p = (await s.http(c.accessToken, 'leave_question', { input: ask({ text }) }, key())).body.data; assert.deepEqual([p.preview['Question (your exact text)'], p.preview['Who can see it']], [text, 'You and the maintainers and owners of this organization']); assert.ok(!/\p{Script=Han}/u.test(JSON.stringify(p.preview).replaceAll(text, '').replace(p.org, '').replace(p.preview.Organization, '')), JSON.stringify(p.preview))
   await w.approve('user_birk', p.intent_id); const done = (await s.http(c.accessToken, 'leave_question', { input: {}, intent_id: p.intent_id }, key())).body.data; assert.equal(done.message, 'The organization has it now. That is not an answer yet, and it does not become a method by itself.')
   const found = (await s.http(c.accessToken, 'my_feedback_receipts', { input: {} })).body.data.questions.find((q: Obj) => q['question_id'] === done.question_id); assert.deepEqual([found.entries[0].text, found.message], [text, done.message])
+})
+
+test('an ordinary client with the short list: finds the way, the person confirms on the page, and the question is there once', async () => {
+  const c = await s.authorize({ user: 'askja', clientName: 'Codex', singleOrg: 'studio' }), text = '海报上的数字要不要也做成金色？', key = `mcp-${++n}`
+  const rpc = async (method: string, params: object) => ((await (await fetch(`${s.origin}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${c.accessToken}` }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json()) as Obj)['result']
+  const tool = async (name: string, args: object) => (await rpc('tools/call', { name, arguments: args })).structuredContent.data, change = (args: object) => tool('run_change_tool', { tool: 'leave_question', arguments_json: JSON.stringify(args) })
+  w.env.toolList = 'short'
+  try {
+    const listed = (await rpc('tools/list', {})).tools.map((t: Obj) => t['name']); assert.ok(listed.includes('find_tools') && !listed.includes('leave_question'))
+    const [way] = (await tool('find_tools', { query: 'leave a question for the maintainers' })).matches; assert.deepEqual([way.name, way.run_with], ['leave_question', 'run_change_tool'])
+    const asked = await change({ ...ask({ text }), idempotency_key: key }), there = async () => (await w.sql('SELECT 1 FROM question_events WHERE text=$1', [text])).length
+    assert.equal(asked.status, 'confirmation_required'); assert.equal(await there(), 0)
+    await s.approvePage('askja', asked.confirm_url)
+    const done = await change({ intent_id: asked.intent_id, idempotency_key: `mcp-${++n}` }); assert.equal(done.status, 'waiting'); assert.equal(await there(), 1)
+    const mine = (await tool('run_read_tool', { tool: 'my_feedback_receipts' })).questions; assert.ok(mine.some((q: Obj) => q['question_id'] === done.question_id && q['entries'][0].text === text))
+  } finally { delete w.env.toolList }
 })
