@@ -18,7 +18,7 @@ export function walk(s: TestService, org: string) {
   async function press(user: string, on: Page, name: string, value: string, fields: Obj = {}): Promise<Page> {
     const form = [...main(on).matchAll(/<form([^>]*)>([\s\S]*?)<\/form>/g)].find((f) => f[2]!.includes(`name="${name}" value="${value}"`)) ?? assert.fail(main(on))
     const kept = [...form[2]!.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)">/g)].map((m): [string, string] => [m[1]!, m[2]!])
-    const done = await s.browser(user).open(new URL(/action="([^"]+)"/.exec(form[1]!)?.[1] ?? on.url, on.url).href, { method: 'POST', body: new URLSearchParams([...kept, ...Object.entries(fields), [name, value]]) })
+    const done = await s.browser(user).open(new URL(/action="([^"]+)"/.exec(form[1]!)?.[1] ?? on.url, on.url).href, { method: 'POST', body: new URLSearchParams([...kept.filter(([k]) => !(k in fields)), ...Object.entries(fields), [name, value]]) })
     assert.equal(done.status, 200, main(done)); return done
   }
   const client = async (user: string, clientName: string, autoLookup = false, singleOrg = org): Promise<Client> => { const { accessToken } = await s.authorize({ user, clientName, singleOrg, autoLookup }); return (op, input = {}, extra = {}) => over.plain(accessToken, op, input, extra) }
