@@ -40,7 +40,7 @@ const HEADINGS: Record<string, string> = {
 export const heading = (key: string, zh: string): string => own(HEADINGS, key) ?? own(HEADINGS, zh) ?? zh
 
 /** Preview fields whose text we write. Everywhere else a sentence belongs to a person, even if it reads like one of ours. */
-export const OURS = new Set(['谁能看到', 'counterexample_seen_by', 'name_seen_by', '评分规则', '标准内容', '盲评', '你的权限', '默认许可', '自动查找', '权限', '现有权限', '调整为', '影响', '再次加入', '说明', '原来', '改为', '立即停止', '备份', '操作', '有效期至', '可见范围', '注意', '形式', '方式', '结论', '结果', '你的裁定', '当前推荐', '交付方式', '资料变化', '复验日期', '原复验日期', '理由给谁看', 'not_included', 'visible_during_review'])
+export const OURS = new Set(['谁能看到', 'counterexample_seen_by', 'name_seen_by', '评分规则', '标准内容', '盲评', '你的权限', '默认许可', '自动查找', '权限', '现有权限', '调整为', '影响', '再次加入', '说明', '原来', '改为', '立即停止', '备份', '操作', '有效期至', '可见范围', '注意', '形式', '方式', '结论', '结果', '你的裁定', '当前推荐', '交付方式', '资料变化', '复验日期', '原复验日期', '回退到', '理由给谁看', 'not_included', 'visible_during_review'])
 /** Our words and sentences. {} is somebody's own text or a version and stays as it is; {t} is more of ours. */
 const SAYS: Record<string, string> = {
   // codes, after html.ts has turned them into its Chinese words
