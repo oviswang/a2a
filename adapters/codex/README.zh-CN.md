@@ -9,7 +9,7 @@
 需要 Node.js 18 以上。先在仓库里运行 `node packages/companion-core/package.mjs`，把 `dist/companion/codex` 放到固定位置，下面记作 `<COMPANION>`（用绝对路径，指向其中的 `companion` 目录）。
 
 ```bash
-codex mcp add a2a --env A2A_SERVICE_URL=<组织给你的地址，以 /mcp 结尾> --env A2A_RUNTIME=local_cli -- node <COMPANION>/bin/a2a-companion.mjs mcp --client codex
+codex mcp add a2a-companion --env A2A_SERVICE_URL=<组织给你的地址，以 /mcp 结尾> --env A2A_RUNTIME=local_cli -- node <COMPANION>/bin/a2a-companion.mjs mcp --client codex
 ```
 
 也可以把 `config.toml` 的内容抄进 `~/.codex/config.toml`。
@@ -20,6 +20,12 @@ codex mcp add a2a --env A2A_SERVICE_URL=<组织给你的地址，以 /mcp 结尾
 到这里就是“仅 MCP”用法：可以查找、预览和提交，不感知本地行为。
 
 客户端的这个版本还没有在你这种电脑上检查过时（目前的记录来自 linux-x64，macOS 和 Windows 请先检查一次），登录会保留，智能体会告诉你一次原因和检查命令。见 [docs/companion.md](../../docs/companion.md) 的“客户端更新以后，或换到没有检查过的电脑”。
+
+个人端自己的提问、命令行和登录页面用你的语言，中文或英文：以你登录时浏览器的语言为准，登录之前以电脑的语言为准。
+
+每次会话开始时，它会查看客户端自己的连接列表（你的设置和这个项目的设置），只找通向 A2A.FUN 的那一条。如果有，智能体只告诉你一次。两条可以都留着，不会把同一件事查两次。
+
+以前用 `a2a` 这个名字添加的，可以继续使用，不用改动。
 
 ## 可选：自动查找
 
@@ -43,7 +49,7 @@ codex mcp add a2a --env A2A_SERVICE_URL=<组织给你的地址，以 /mcp 结尾
 
 ```bash
 node <COMPANION>/bin/a2a-companion.mjs uninstall --client codex   # 退出登录并清空本机内容
-codex mcp remove a2a
+codex mcp remove a2a-companion
 ```
 
 再从 `~/.codex/hooks.json` 删去两段，最后删除 `<COMPANION>`。已经共享的内容和组织另行授权的正式归档不受影响。

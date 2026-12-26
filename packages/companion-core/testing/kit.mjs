@@ -14,6 +14,8 @@ export const BIN = fileURLToPath(new URL('../bin/a2a-companion.mjs', import.meta
 /** Point this at an older Node to test the bridge on it. */
 const NODE = process.env.A2A_TEST_NODE ?? process.execPath
 const sha = (s) => createHash('sha256').update(s).digest('base64url')
+/** The people in these tests read Chinese, unless a test says otherwise. */
+const CHINESE = 'zh_CN.UTF-8'
 export const CLAUDE = { clientInfo: { name: 'claude-code', version: '2.1.358' }, env: { CLAUDE_CODE_ENTRYPOINT: 'cli' }, protocolVersion: '2025-11-25' }
 export const CODEX = { clientInfo: { name: 'codex-mcp-client', version: '0.180.0' }, env: { A2A_RUNTIME: 'local_cli' }, protocolVersion: '2025-06-18' }
 export const UNKNOWN = { clientInfo: { name: 'some-client', version: '9' }, env: {}, protocolVersion: '2025-06-18' }
@@ -88,12 +90,12 @@ export async function startStub(t, { fixedOrg = null } = {}) {
   })
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
   s.origin = `http://127.0.0.1:${server.address().port}`
-  /** The person signing in: opens the link and is sent back to the bridge's listener. With `open: false` their browser is on another device, and only the address comes back. */
-  s.consent = async (loginUrl, { open = true } = {}) => {
+  /** The person signing in: opens the link and is sent back to the bridge's listener. With `open: false` their browser is on another device, and only the address comes back. `language` is what that browser asks for. */
+  s.consent = async (loginUrl, { open = true, language } = {}) => {
     const q = new URL(loginUrl).searchParams, code = randomBytes(8).toString('hex')
     codes.set(code, { challenge: q.get('code_challenge'), redirect: q.get('redirect_uri') })
     const back = new URL(`${q.get('redirect_uri')}?${new URLSearchParams({ code, state: q.get('state'), iss: s.origin })}`)
-    return open ? fetch(back) : back
+    return open ? fetch(back, language ? { headers: { 'accept-language': language } } : {}) : back
   }
   s.all = () => s.requests.map((r) => `${r.method} ${r.url}\n${JSON.stringify(r.headers)}\n${r.body}`).join('\n\n')
   s.named = (name) => s.requests.filter((r) => r.url === `/v1/ops/${name}`)
@@ -104,7 +106,7 @@ export async function startStub(t, { fixedOrg = null } = {}) {
 /** One client session; `bin` runs another build. `answers` decides each dialog in order: true, false, or a function of its text. */
 export function openSession(t, { home, project, service, client = CLAUDE, session = randomBytes(8).toString('hex'), answers = [], dialogs = true, terminal = dialogs && client !== UNKNOWN, env = {}, bin = BIN }) {
   const p = spawn(NODE, [bin, 'mcp', '--client', client === CODEX ? 'codex' : client === CLAUDE ? 'claude_code' : 'other'], { cwd: project, stdio: 'pipe', env: {
-    PATH: process.env.PATH, HOME: home, TMPDIR: home, A2A_COMPANION_HOME: home, A2A_NO_BROWSER: '1', ...(service ? { A2A_SERVICE_URL: `${service.origin}/mcp` } : {}), ...client.env,
+    PATH: process.env.PATH, HOME: home, TMPDIR: home, LANG: CHINESE, A2A_COMPANION_HOME: home, A2A_NO_BROWSER: '1', ...(service ? { A2A_SERVICE_URL: `${service.origin}/mcp` } : {}), ...client.env,
     ...(client === CLAUDE ? { CLAUDE_CODE_SESSION_ID: session, CLAUDE_PROJECT_DIR: project } : {}), ...env } })
   const s = { session, asked: [], out: '', err: '', notices: [], process: p, answers }, waiting = new Map()
   p.stderr.on('data', (d) => { s.err += d })
@@ -114,7 +116,7 @@ export function openSession(t, { home, project, service, client = CLAUDE, sessio
     if (m.method === 'elicitation/create') {
       s.asked.push(m.params.message)
       const a = s.answers.shift() ?? false, yes = typeof a === 'function' ? a(m.params.message) : a, codex = client === CODEX
-      return p.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: codex ? { action: 'accept', content: { decision: yes ? '同意' : '不同意' } } : { action: yes ? 'accept' : 'decline' } }) + '\n')
+      return p.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: codex ? { action: 'accept', content: { decision: m.params.requestedSchema.properties.decision.enum[yes ? 1 : 0] } } : { action: yes ? 'accept' : 'decline' } }) + '\n')
     }
     if (m.method) return s.notices.push(m.method)
     waiting.get(m.id)?.(m); waiting.delete(m.id)
@@ -148,7 +150,7 @@ export const until = async (test, ms = 5000) => { for (const end = Date.now() + 
 
 export function run(args, { home, cwd, input = '', env = {} }) {
   return new Promise((ok) => {
-    const p = spawn(NODE, [BIN, ...args], { cwd, stdio: 'pipe', env: { PATH: process.env.PATH, HOME: home, TMPDIR: home, A2A_COMPANION_HOME: home, ...env } }), r = { out: '', err: '' }
+    const p = spawn(NODE, [BIN, ...args], { cwd, stdio: 'pipe', env: { PATH: process.env.PATH, HOME: home, TMPDIR: home, LANG: CHINESE, A2A_COMPANION_HOME: home, ...env } }), r = { out: '', err: '' }
     p.stdout.on('data', (d) => { r.out += d }); p.stderr.on('data', (d) => { r.err += d }); p.on('exit', (code) => ok({ ...r, code }))
     p.stdin.on('error', () => {}).end(input)
   })

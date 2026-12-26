@@ -30,14 +30,16 @@ Then say "sign in to A2A" and "use the organization …". People who were invite
 
 When this version of the client has not been checked on your kind of computer (records so far are from linux-x64; on macOS and Windows run the check once), you stay signed in. Your agent tells you once why, and which command runs the check. See "客户端更新以后，或换到没有检查过的电脑" (after a client update, or on a computer not checked yet) in [docs/companion.md](../../docs/companion.md), in Chinese.
 
-The Companion's own questions and command line are in Chinese. What the service answers is in English, and your agent speaks your language.
+The Companion's own questions, its command line and the sign-in page are in your language, Chinese or English: that of your browser when you signed in, and before that of your computer. What the service answers is in English, and your agent speaks your language.
+
+At the start of a session it looks in the client's own list of connections, yours and the project's, only for an entry that leads to A2A.FUN. If there is one, your agent tells you once. Both can stay: they do not look the same thing up twice.
 
 ## Without the event extension
 
 Switch off this plugin's hooks in Claude Code (setting `disableAllHooks`), or register only the MCP server:
 
 ```bash
-claude mcp add a2a -e A2A_SERVICE_URL=<address> -- node <absolute path of dist/companion/a2a-companion/companion>/bin/a2a-companion.mjs mcp --client claude_code
+claude mcp add a2a-companion -e A2A_SERVICE_URL=<address> -- node <absolute path of dist/companion/a2a-companion/companion>/bin/a2a-companion.mjs mcp --client claude_code
 ```
 
 Lookup, previews and sharing work as usual. It then notices nothing that happens on your computer, so say it yourself: "write down what we learned here".

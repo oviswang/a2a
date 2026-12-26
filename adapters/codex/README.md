@@ -9,7 +9,7 @@ It starts in your personal space. As long as you do not sign in or switch remind
 You need Node.js 18 or later. Run `node packages/companion-core/package.mjs` in the repository and put `dist/companion/codex` in a fixed place. Below, `<COMPANION>` is the absolute path of the `companion` folder in it.
 
 ```bash
-codex mcp add a2a --env A2A_SERVICE_URL=<the address your organization gave you, ending in /mcp> --env A2A_RUNTIME=local_cli -- node <COMPANION>/bin/a2a-companion.mjs mcp --client codex
+codex mcp add a2a-companion --env A2A_SERVICE_URL=<the address your organization gave you, ending in /mcp> --env A2A_RUNTIME=local_cli -- node <COMPANION>/bin/a2a-companion.mjs mcp --client codex
 ```
 
 You can also copy the content of `config.toml` into `~/.codex/config.toml`.
@@ -21,7 +21,11 @@ This is all you need for lookup, previews and sharing. Nothing that happens on y
 
 When this version of the client has not been checked on your kind of computer (records so far are from linux-x64; on macOS and Windows run the check once), you stay signed in. Your agent tells you once why, and which command runs the check. See "客户端更新以后，或换到没有检查过的电脑" (after a client update, or on a computer not checked yet) in [docs/companion.md](../../docs/companion.md), in Chinese.
 
-The Companion's own questions and command line are in Chinese. What the service answers is in English, and your agent speaks your language.
+The Companion's own questions, its command line and the sign-in page are in your language, Chinese or English: that of your browser when you signed in, and before that of your computer. What the service answers is in English, and your agent speaks your language.
+
+At the start of a session it looks in the client's own list of connections, yours and the project's, only for an entry that leads to A2A.FUN. If there is one, your agent tells you once. Both can stay: they do not look the same thing up twice.
+
+Added it earlier under the name `a2a`? It goes on working, and you need not change anything.
 
 ## Optional: automatic lookup
 
@@ -45,7 +49,7 @@ Events it handles: the end of a command (only whether it is `check <name>`), cha
 
 ```bash
 node <COMPANION>/bin/a2a-companion.mjs uninstall --client codex   # signs you out and clears what is kept on this computer
-codex mcp remove a2a
+codex mcp remove a2a-companion
 ```
 
 Then remove both parts from `~/.codex/hooks.json`, and last delete `<COMPANION>`. What was already shared stays as it is, and so does any formal archive that the organization authorized separately.

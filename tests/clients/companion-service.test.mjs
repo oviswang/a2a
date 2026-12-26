@@ -74,7 +74,7 @@ test('[C03] a local tool fails and the turn ends: no acceptance, no recommendati
 })
 
 test('[C10] keeping it personal or cancelling: no new asset or receipt in the org, and the business grant goes on by itself', async (t) => {
-  const connector = await connect(w, mei), { s, home } = await open(t, { answers: [true, false, true] })
+  const connector = await connect(w, mei), { s, home } = await open(t, { answers: [false, true] })
   await s.choose('studio')
   const before = await rows(), secret = '只属于我的一条做法', grants = async () => (await mei.call('list_connectors')).connectors, granted = await grants()
   const proposals = async () => [(await s.call('list_submissions', {})).items, (await mei.call('list_submissions')).items], listed = await proposals()
@@ -267,7 +267,7 @@ test('after a client update the real service still knows the sign-in: one tied t
 })
 
 test('the tools as the service describes them: what the model wrote is shown here unless the trusted page always shows it', async (t) => {
-  const { s } = await open(t, { user: 'mei', answers: [true, false] })
+  const { s } = await open(t, { user: 'mei', answers: [false] })
   await s.choose('studio')
   const confirm = Object.fromEntries((await s.tools()).map((x) => [x.name, x._meta?.['a2a/confirm']]))
   assert.deepEqual([confirm.create_capability, confirm.set_default], ['never', 'always'])
@@ -345,7 +345,7 @@ test('automatic lookup against the real service: one agreement, whichever organi
   const other = openSession(t, { home, project, service, client: CLAUDE }); await choose(other, 'guild'); assert.equal((await other.call('suggest_assets', { task_kind: 'subtitle_check' })).details.missing, 'organization')
   // A third session of this project, without reminders: only the organization where it works is offered, and there a use is the person's word again.
   const third = openSession(t, { home, project, service, client: CLAUDE, answers: [true, true] }), ask = await third.call('suggest_assets', { task_kind: 'subtitle_check' }); assert.deepEqual([ask.code, ask.suggestion.org?.id, ask.organizations.map((o) => o.org_id)], ['ORG_NOT_SELECTED', 'studio', ['studio']])
-  await choose(third, 'studio'); await w.sql(`UPDATE orgs SET auto_suggest=false WHERE id='studio'`); assert.ok((await third.call('report_use', { ref: cards[0].ref, purpose: 'internal_production', task_alias: 'e3' })).use_id); assert.equal(third.asked.length, 2); await w.sql(`UPDATE orgs SET auto_suggest=true WHERE id='studio'`)
+  await choose(third, 'studio'); await w.sql(`UPDATE orgs SET auto_suggest=false WHERE id='studio'`); assert.ok((await third.call('report_use', { ref: cards[0].ref, purpose: 'internal_production', task_alias: 'e3' })).use_id); assert.equal(third.asked.length, 1); await w.sql(`UPDATE orgs SET auto_suggest=true WHERE id='studio'`)
   // Switched off in one window, off in the other.
   assert.equal((await other.call('stop_automatic_lookup')).automatic_lookup, false); assert.equal((await s.call('suggest_assets', { task_kind: 'subtitle_check' })).details.missing, 'person')
   await w.sql(`UPDATE orgs SET auto_suggest=false`)

@@ -30,12 +30,16 @@ claude plugin install a2a-companion@a2a-fun --config service_url=<组织给你�
 
 客户端的这个版本还没有在你这种电脑上检查过时（目前的记录来自 linux-x64，macOS 和 Windows 请先检查一次），登录会保留，智能体会告诉你一次原因和检查命令。见 [docs/companion.md](../../docs/companion.md) 的“客户端更新以后，或换到没有检查过的电脑”。
 
+个人端自己的提问、命令行和登录页面用你的语言，中文或英文：以你登录时浏览器的语言为准，登录之前以电脑的语言为准。
+
+每次会话开始时，它会查看客户端自己的连接列表（你的设置和这个项目的设置），只找通向 A2A.FUN 的那一条。如果有，智能体只告诉你一次。两条可以都留着，不会把同一件事查两次。
+
 ## 不用事件扩展
 
 在 Claude Code 里停用本插件的 hooks（设置 `disableAllHooks`），或只登记 MCP：
 
 ```bash
-claude mcp add a2a -e A2A_SERVICE_URL=<地址> -- node <dist/companion/a2a-companion/companion 的绝对路径>/bin/a2a-companion.mjs mcp --client claude_code
+claude mcp add a2a-companion -e A2A_SERVICE_URL=<地址> -- node <dist/companion/a2a-companion/companion 的绝对路径>/bin/a2a-companion.mjs mcp --client claude_code
 ```
 
 查找、预览、提交都照常可用，只是不会感知本地行为。请自己说“整理这条经验”。

@@ -1,5 +1,6 @@
 /** Calls to the service: the tool list, and operations with one idempotency key per call. */
 import { createHash, randomUUID } from 'node:crypto'
+import { tell } from './lang.mjs'
 import { alive, sha256url } from './state.mjs'
 import { Offline } from './egress.mjs'
 import { LoginChanged, LoginRequired } from './oauth.mjs'
@@ -31,7 +32,7 @@ export class Remote {
   }
   /** Tool names and schemas only; the list is the same for everyone. Returns true when it changed. */
   async refreshCatalog() {
-    const r = await this.#post(this.egress.resource.href, { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }, { 'mcp-protocol-version': '2025-06-18' }, { what: '读取工具列表' }, RETRIES)
+    const r = await this.#post(this.egress.resource.href, { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }, { 'mcp-protocol-version': '2025-06-18' }, { what: tell('读取工具列表', 'reading the list of tools') }, RETRIES)
     const tools = r.body?.result?.tools
     if (!Array.isArray(tools) || JSON.stringify(tools) === JSON.stringify(this.catalog)) return false
     this.state.write('catalog', tools)
@@ -90,7 +91,7 @@ export class Remote {
   /** Names are not unique. When two of this person's orgs share one, the end of the id tells them apart. */
   async nameOf(id, name) {
     const r = await this.op('list_orgs', {}, { useContext: false }).catch(() => null)
-    return r?.body.data?.organizations?.some((o) => o.name === name && o.org_id !== id) ? `${name}（${id.slice(-6)}）` : name
+    return r?.body.data?.organizations?.some((o) => o.name === name && o.org_id !== id) ? tell(`${name}（${id.slice(-6)}）`, `${name} (${id.slice(-6)})`) : name
   }
 
   // ── The session with one org ───────────────────────────────────────────────────────────
