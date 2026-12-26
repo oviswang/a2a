@@ -10,7 +10,7 @@
 | 单元和集成测试 | 待填（最后一轮） |
 | 客户端和网站测试 | 待填（最后一轮） |
 | 回退演练、备份演练 | 待填（最后一轮） |
-| 旧版个人端 0.2.0、0.3.0、0.4.0 | 待填（最后一轮） |
+| 旧版 A2A Companion（个人端）0.2.0、0.3.0、0.4.0 | 待填（最后一轮） |
 | 容器镜像 | 待填（最后一轮） |
 
 没有部署过。测试全部用虚构的人物和内容，在本机完成。
@@ -29,7 +29,7 @@
 | 停止和离开：这次不要、关自动查找、断开、退出 | packages/domain/keepers.ts、apps/service/pages/people.ts | tests/integration/people.test.ts、tests/integration/attention.test.ts | 待填（最后一轮） | 无 | 0.4.0 之前的个人端说“全部关闭”时只关自己 | 撤回这项改动 |
 | 多种连接方式合起来像一个产品 | apps/service/agents.ts、site/agents.json、db/migrations/046_ways.up.sql | tests/integration/ways-together.test.ts、tests/clients/ways-together.test.mjs、tests/clients/same-answers.test.ts | 待填（最后一轮） | 需要各家的真实账号和设备 | 服务启动时要读 site/agents.json；一小时内两件同名的工作会只算一次 | 只退代码；046 也可以退回 |
 | 网站：各种智能体的添加步骤 | site/agents.json、scripts/build-site.ts | tests/clients/site.test.ts、tests/clients/join-page.test.ts、tests/clients/site-languages.test.ts、tests/unit/site-build.test.ts | 待填（最后一轮） | 翻译没有母语者读过 | 步骤随各家更新而过时 | 网站退回上一次部署，和服务一起 |
-| 个人端 0.4.0，给已经在用的人 | packages/companion-core/ | tests/unit/companion.test.mjs、tests/clients/companion.test.mjs、tests/clients/companion-upgrade.test.mjs、tests/clients/companion-service.test.mjs | 待填（最后一轮） | macOS 和 Windows 没有试过 | 无 | 不更新即可，旧版继续能用 |
+| A2A Companion 0.4.1，给已经在用的人 | packages/companion-core/ | tests/unit/companion.test.mjs、tests/clients/companion.test.mjs、tests/clients/companion-upgrade.test.mjs、tests/clients/companion-service.test.mjs | 待填（最后一轮） | macOS 和 Windows 没有试过 | 无 | 不更新即可，旧版继续能用 |
 | 方法从甲到乙再到丙 | packages/domain/ops/identity.ts、packages/domain/receipts.ts | tests/integration/relay.test.ts，全部是虚构 | 待填（最后一轮） | 两位真人，见 reports/handoff.md | 虚构演练不能说明真人会这样用 | 不涉及 |
 
 ## 设计、已实现、实测有效，分开看
@@ -45,7 +45,7 @@
 
 ## 真实模型做虚构任务
 
-记录在 reports/v9.2.2/model-probe.json，共 12 组，每题只做一次。做法见 scripts/trigger-probe/README.md。它们早于 V9.2.3 的改动，不能说明今天的提交。冻结的盲测：待填（最后一轮）。
+记录在 reports/v9.2.2/model-probe.json，共 10 组，每题只做一次。做法见 scripts/trigger-probe/README.md。它们早于 V9.2.3 的改动，不能说明今天的提交。冻结的盲测：待填（最后一轮）。
 
 ## 还受阻的
 

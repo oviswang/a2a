@@ -12,7 +12,9 @@
 
 ## V9.2.2 从哪里开始
 
-V9.2.2 以 `5e4c4c7` 为基线。实施前的合并点是 `3935da8`：比基线多 147 个提交，改动 259 个文件。其中到 `30d2ddd` 为止是 107 个提交、212 个文件，其余来自 V9.2 的分支和官网目录。锁文件没有变，sha256 是 `97190e54b39ed7448e059d2a3b338b131844c7f353f084b832b52f6c9e34777a`。
+V9.2.2 以 `5e4c4c7` 为基线。实施前的合并点是 `3935da8`：比基线多 147 个提交，改动 259 个文件。其中到 `30d2ddd` 为止是 107 个提交、212 个文件，其余来自 V9.2 的分支和官网目录。锁文件没有变，sha256 是 `97190e54b39ed7448e059d2a3b338b131844c7f353f084b832b52f6c9e34777a`。后来为网站测试加了一个开发依赖，现在是 `e12018c2e6f432d49f9d8d54b3e301edb1e704da1ea67a439955b39093c3aaf0`。
+
+V9.2.2 执行包自带的 `checks/baseline.mjs` 现在跑不通：它从 `apps/service/mcp.ts` 读取 `toolFor`，而这个函数后来移到了 `apps/service/tools.ts`。这不是产品出错，不为它再改代码。说明和工具清单的长度由 `npm test` 里的测试守住
 
 实施前已经做完，这次只回归、不重做：
 
@@ -28,6 +30,7 @@ V9.2.2 以 `5e4c4c7` 为基线。实施前的合并点是 `3935da8`：比基线�
 | 本机环境 | Node 22.24.0，PostgreSQL 16.16 |
 | 运行依赖 | @modelcontextprotocol/sdk 1.32.3，ajv 8.20.0，ajv-formats 3.0.1，express 5.3.0，jose 6.3.1，oidc-provider 9.16.3，openid-client 6.9.1，pg 8.23.1，yauzl 3.4.0，yazl 3.3.1 |
 | 开发依赖 | typescript 7.1.2 和六个类型包 |
+| 不能自己登录的智能体所用的辅助程序，由本人的电脑从 npm 下载 | mcp-remote 0.19.1 |
 | 完整清单 | `package-lock.json` |
 | 实测客户端 | `reports/client-matrix.csv` |
 

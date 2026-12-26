@@ -15,3 +15,6 @@ B4 页面,待处理内容有一处页面和一句提醒,tests/integration/do-pag
 B5 交接,所有者能看到无人维护的内容并指定接手人；接手人不自动得到权限,reports/handoff.md；tests/integration/identity.test.ts；tests/integration/capabilities.test.ts,没有真人交接过,用现有功能演练一次，不建新的交接记录,本机虚构演练已完成：reports/v9.2.3/handover-rehearsal.md；tests/integration/synthetic-pilot-scenarios.test.ts。没有发现必须新建交接记录。真人部分受阻
 B6 登记与核对,试点登记、独立验收和分母规则,tests/integration/pilot.test.ts,这一版的三张表没有核对办法,核对脚本；空表只说受阻，不给比例,已在 L1a 完成：scripts/pilot-check.ts
 B6 实测有效,还没有第二位真人用别人的方法独立完成新任务,reports/decision.md；reports/evidence-levels.csv,缺真人、获准样本、独立验收人和真实回执,不能用程序代替,受阻，等所有者提供
+关键方法由别人定期重做一遍,有固定的回看日期；检查时由没有参与编写的人判断,docs/ARCHITECTURE.md；docs/limits.md,到了回看日期，没有要求换人用新素材重做一遍,暂不修补。还没有真人用过，不知道有没有人愿意做,没有做
+说明哪些建议来自智能体自己,采用了组织的方法时，智能体用一句话说明用的是哪一个,apps/service/mcp.ts,没有采用组织方法时，不要求智能体说明建议是它自己的,不加说明文字。没有合适内容时保持安静更重要，说明的长度也已接近上限,没有做
+谁检查过方法,成员能看到方法由没有参与编写的人检查过，也能看到作者,docs/limits.md；docs/ARCHITECTURE.md,成员看不到是谁检查的,不改产品，只写明,已说明
