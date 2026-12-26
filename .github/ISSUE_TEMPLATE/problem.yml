@@ -1,0 +1,38 @@
+name: Something did not work
+description: You wanted to do something with A2A.FUN and it went wrong, or took more effort than it should.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Everybody can read what you write here. Please leave out passwords, keys, sign-in and confirmation links, names and email addresses, and anything from your organization: its methods, customers or files. Made-up words are fine.
+
+        Is it a security problem? Then please do not write it here. Use **Report a vulnerability** on the [Security page](https://github.com/oviswang/a2a/security), only the maintainers can read it.
+  - type: textarea
+    id: wanted
+    attributes:
+      label: What did you want to do?
+      placeholder: For example, share two pieces of experience with my colleagues.
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: What you did, one step after the other, and what you saw. If something took you longer than it should, say how often or how long.
+      placeholder: For example, I opened the page and agreed. My agent said that only one of the two was sent.
+    validations:
+      required: true
+  - type: input
+    id: agent
+    attributes:
+      label: Which agent do you use?
+      description: The name of the program and, if you know it, its version. If it happened only on the website, say so.
+    validations:
+      required: true
+  - type: checkboxes
+    id: public
+    attributes:
+      label: Before you send it
+      options:
+        - label: I left out secrets, personal data and the content of my organization.
+          required: true
