@@ -141,18 +141,17 @@ export async function openConfirmation(ctx: Ctx, action: string, payload: unknow
 }
 
 /**
- * What this person prepared in another connection of theirs, or in a session for another organization, can only go on there. They get the address of its page and not
- * "not found", but nothing of where it belongs: an agent that works in one organization is not told of another.
+ * What this person prepared in another connection of theirs can only go on there. They get the address of its page and not "not found", but nothing of where it belongs:
+ * an agent that works in one organization is not told of another. Between the windows of one connection nothing is said, as before.
  */
 export async function preparedElsewhere(ctx: Ctx, intentId: string): Promise<void> {
-  if (await ctx.tx.one('SELECT 1 FROM confirmations WHERE id=$1 AND user_id=$2 AND (connection_id<>$3 OR org_id IS DISTINCT FROM $4)', [intentId, ctx.user.id, ctx.connection.id, ctx.org?.id ?? null]))
+  if (await ctx.tx.one('SELECT 1 FROM confirmations WHERE id=$1 AND user_id=$2 AND connection_id<>$3', [intentId, ctx.user.id, ctx.connection.id]))
     fail('PRECONDITION', '这是在本人的另一个连接里准备的，这里不能完成。请把 confirm_url 给本人核对，再回到准备它的智能体继续。', { confirm_url: `${ctx.env.appOrigin}/confirm/${intentId}` })
 }
 /** Atomically uses up a confirmation the person gave on the trusted page. */
 export async function consumeConfirmation(ctx: Ctx, action: string, intentId: string): Promise<{ id: string; payload: any; digest: string }> {
   const c = await ctx.tx.one('SELECT * FROM confirmations WHERE id=$1 AND user_id=$2 FOR UPDATE', [intentId, ctx.user.id])
-  await preparedElsewhere(ctx, intentId)
-  if (!c || c['action'] !== action) return fail('NOT_FOUND', '没有找到这次确认。')
+  if (!c || c['action'] !== action || c['connection_id'] !== ctx.connection.id || c['org_id'] !== (ctx.org?.id ?? null)) { await preparedElsewhere(ctx, intentId); return fail('NOT_FOUND', '没有找到这次确认。') }
   if (c['connection_epoch'] !== ctx.connection.epoch || c['membership_epoch'] !== (ctx.org?.membershipEpoch ?? null)) return fail('CONFIRMATION_REQUIRED', '授权已变化，请重新预览并确认。')
   if (c['status'] === 'consumed') return fail('CONFLICT', '这次确认已经使用过。')
   if (c['expires_at'] <= ctx.now) return fail('CONFIRMATION_REQUIRED', '确认已过期，请重新预览。')
