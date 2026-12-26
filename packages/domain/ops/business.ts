@@ -3,11 +3,12 @@ import type { JobHandler } from '#domain/worker.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { refuseWhenStopped } from '#core/stop.ts'
 import { digestOf, formatRef, newId, sha256, UNTRUSTED, type Json } from '#core/util.ts'
-import { accessParams, refusesPurpose, requiredClosure } from '#domain/access.ts'
+import { accessParams, refusesPurpose, requiredClosure, type Node } from '#domain/access.ts'
 import { caution } from '#domain/assets/caution.ts'
 import { sayStopped } from '#domain/attention.ts'
 import { sayWhyNot } from '#domain/assets/find.ts'
 import { mayActAlone, onlyShortFacts, plain } from '#domain/lookup.ts'
+import { saidTo, toldAuthor } from '#domain/capabilities/outcome.ts'
 import { contested } from '#domain/capabilities/state.ts'
 import { recordLearning } from '#domain/evaluation/learning.ts'
 import { applyReceipt, CORE_FIELDS, FIELDS, linkUses, lockDeliveries, mappedProjects, purgeReceipts, storeEvent, sweepReceipts, usableConnector } from '../business/events.ts'
@@ -311,7 +312,7 @@ const outcomeSummaryOp = defineOp<SummaryInput, unknown>({
 const HIDDEN = '没有可公布的数量。人数不足、尚未公布或结果有变化时都这样显示。'
 const getMyContributions = defineOp<{ window?: string }, unknown>({
   name: 'get_my_contributions', title: '查看我的贡献反馈', scope: 'org', write: false,
-  description: "The caller's own submissions and versions in this organization, with their review state, what independent reviewers said about each version and why, and improvements accepted by maintainers. Reviewers and proposers are never named; reasons is null where the reviewer was not told that the author would read them. Takes no person argument. A reuse count appears only for a finished calendar month (UTC) and only when enough different people reused the version; it never names people, projects or works. No count does not mean nobody used it. It cannot say how many mistakes were avoided.",
+  description: "The caller's own submissions and versions in this organization, with their review state, what independent reviewers said about each version and why, and improvements accepted by maintainers. check says how the check of an unapproved version stands: results only once everybody asked has checked it, or after 7 days those so far; tell the person its text and next. Reviewers and proposers are never named; reasons is null where the reviewer was not told that the author would read them. Takes no person argument. A reuse count appears only for a finished calendar month (UTC) and only when enough different people reused the version; it never names people, projects or works. No count does not mean nobody used it. It cannot say how many mistakes were avoided.",
   input: obj({ window: { type: 'string', pattern: '^20[0-9]{2}-(0[1-9]|1[0-2])$', description: 'A finished month, YYYY-MM. Default: last month.' } }),
   handler: async (ctx, i) => {
     const m = i.window ?? lastClosedMonth(ctx.now)
@@ -323,9 +324,9 @@ const getMyContributions = defineOp<{ window?: string }, unknown>({
     const live = mine.some((v) => v['disclosed_count'] !== null) ? await tally(ctx.tx, m, ctx.now) : new Map()
     const notices = await ctx.tx.rows(`SELECT n.asset_id, n.revision, to_char(n.window_start,'YYYY-MM') AS window FROM contribution_notices n JOIN contribution_preferences p USING (org_id,user_id) JOIN orgs o ON o.id=n.org_id
       WHERE n.org_id=app_org() AND n.user_id=$1 AND p.notices AND o.background_notices ORDER BY n.window_start DESC, n.asset_id, n.revision LIMIT 20`, [ctx.user.id])
-    const refs = mine.map((v) => formatRef(v['asset_id'], v['revision'])), doubted = await contested(ctx.tx, mine.map((v) => ({ type: 'asset', id: v['asset_id'], revision: v['revision'] })))
-    const said = await ctx.tx.rows(`SELECT target_id||'@'||target_rev AS ref, verdict, CASE WHEN shown_to_author THEN reasons END AS reasons FROM reviews
-      WHERE org_id=app_org() AND target_type='asset' AND target_id||'@'||target_rev=ANY($1) AND independent AND reviewer_kind='human' ORDER BY created_at, review_id`, [refs])
+    // Nothing of a check that is still under way: neither what was said nor that something was.
+    const refs = mine.map((v) => formatRef(v['asset_id'], v['revision'])), nodes = mine.map((v): Node => ({ type: 'asset', id: v['asset_id'], revision: v['revision'] })), told = await toldAuthor(ctx, nodes), open = nodes.filter((n) => told.get(`asset:${formatRef(n.id, n.revision)}`)?.status !== 'being_checked')
+    const doubted = await contested(ctx.tx, open), said = await saidTo(ctx, open.map((n) => formatRef(n.id, n.revision)))
     // Words a maintainer has already dealt with: what an accepted change is for, and what was done about a problem. A new version is named only to someone who may see it.
     const better = await ctx.tx.rows(`WITH t AS MATERIALIZED (SELECT * FROM visible_targets($1,$2,$3)) SELECT x.of, x.kind, x.text, (SELECT x.ref FROM t WHERE t.node_type||':'||t.node_id||'@'||t.revision=x.ref) AS ref FROM (
         SELECT s.asset_id||'@'||s.base_revision AS of, 'change' AS kind, s.content->'change'->>'expected_change' AS text, 'asset:'||s.asset_id||'@'||s.result_revision AS ref, s.resolved_at AS at, s.audience FROM submissions s
@@ -339,8 +340,8 @@ const getMyContributions = defineOp<{ window?: string }, unknown>({
         const ref = formatRef(v['asset_id'], v['revision']), shown: number | null = v['disclosed_count']
         // A published number is never replaced by a new one, but it is withheld once withdrawals make it untrue.
         const holds = shown !== null && (live.get(ref)?.deliveries.size ?? 0) >= shown
-        const open = ['candidate', 'verified'].includes(v['status']) && (doubted.has(`asset:${ref}`) || v['revalidate_at'] && v['revalidate_at'] <= ctx.now)
-        return { ref, title: v['title'], state: open ? '需补证据' : STATE[v['status']], reviews: said.filter((r) => r['ref'] === ref).map((r) => ({ verdict: r['verdict'], reasons: r['reasons'] })),
+        const check = told.get(`asset:${ref}`), open = ['candidate', 'verified'].includes(v['status']) && (doubted.has(`asset:${ref}`) || v['revalidate_at'] && v['revalidate_at'] <= ctx.now)
+        return { ref, title: v['title'], state: open ? '需补证据' : STATE[v['status']], check: check ? { status: check.status, days: check.days, ...(check.left ? { not_checked_yet: check.left } : {}), text: check.text, next: check.next } : null, reviews: said.get(ref) ?? [],
           improvements: better.filter((b) => b['of'] === ref).map((b) => ({ kind: b['kind'], text: b['text'], ref: b['ref'] })), reuse: holds ? { status: 'disclosed', successful_reuses: shown } : { status: 'not_shown', reason: HIDDEN } }
       }),
       notices: notices.map((n) => ({ ref: formatRef(n['asset_id'], n['revision']), window: n['window'], text: '你贡献的版本有新的复用反馈。' })),

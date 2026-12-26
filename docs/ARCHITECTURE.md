@@ -269,6 +269,11 @@ the person's own pages (/do) ───────────── browser ses
 - A version with scope `callable` is found by everyone, with inputs and outputs only. `asset_access` keeps its steps
   with those who maintain, wrote or review it.
 - Whoever may read a version is told who wrote it, by the owner's decision of 2026-12-26, and the person reads that before they share (`name_seen_by`). An export has the name. It stays after the author left or was removed. That somebody independent checked a version is said without a name; keepers who wrote no part of it see who. Who left a question is told to nobody (rule 20).
+- The author of a version is told what its check came to once everybody has judged it who is to (owner's decision of 2026-12-26; `capabilities/author.ts` says when, `capabilities/outcome.ts` what).
+  "Everybody" is `askedAbout`: whoever has it on their own list now, asked with the very same question (`leftToJudge`), without those who read what others said (`wasShown`). It is worked out each time, so
+  leaving or losing the right ends the waiting. Until then the author, and whoever wrote a part, get the same answers as if nobody had judged (`heldBack`, `HELD`; exports say `being_checked`), and no number.
+  `REMIND_AFTER_DAYS` and `TELL_AFTER_DAYS` count from `asset_versions.created_at`, the moment the proposal was accepted: from the first, whoever has not checked finds it on top of their list; from the second, the author alone reads what
+  there is so far. No approval, refusal or closing ever comes from time. A new way for an author to read something about an unapproved version has to ask `heldBack` first; `check-result.test.ts` compares all of them.
 - Whoever still has to judge a version is not told its author yet, nor the other opinions (`authorHidden` in `access.ts`).
   That includes the submitter of the proposal and, where it would name the same person, the maintainer (`maintainerOf`),
   the form of a delivery, and that opinions exist at all: `unspoiled` answers as if nobody had judged, exports always say

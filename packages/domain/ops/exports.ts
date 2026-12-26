@@ -5,6 +5,7 @@ import { KINDS } from '#contracts/kinds.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { canonical, newId, type Json } from '#core/util.ts'
 import type { Job, JobHandler } from '#domain/worker.ts'
+import { heldBack } from '#domain/capabilities/author.ts'
 import { unjudged } from '#domain/capabilities/graph.ts'
 import type { Node } from '#domain/access.ts'
 import { contentProblems, stopReason, type Problem } from '#domain/exports/checks.ts'
@@ -25,7 +26,8 @@ async function plan(ctx: Ctx, input: Request) {
   const live = await ctx.tx.one(`SELECT count(*) AS n FROM exports WHERE org_id=app_org() AND status IN ('queued','building','ready') AND expires_at>$1`, [ctx.now])
   if (live!['n'] >= MAX_LIVE) fail('QUOTA', '未过期的导出太多，请先取消不需要的导出。')
   const open = await ctx.tx.rows(`SELECT 'capability' AS type, capability_id AS id, revision FROM capability_versions WHERE org_id=app_org() AND status='candidate' UNION ALL SELECT 'delivery', delivery_variant_id, revision FROM delivery_versions WHERE org_id=app_org()`)
-  const p = await planExport(ctx.tx, ctx.org.id, ctx.user.id, ctx.now, readScope(input.scope), await unjudged(ctx, open as Node[]), input.shown)
+  const own = await ctx.tx.rows(`SELECT 'asset' AS type, asset_id AS id, revision FROM asset_versions WHERE org_id=app_org() AND status='candidate'`)
+  const p = await planExport(ctx.tx, ctx.org.id, ctx.user.id, ctx.now, readScope(input.scope), new Map([...await unjudged(ctx, open as Node[]), ...await heldBack(ctx, own as Node[])]), input.shown)
   if (p.counts.versions === 0) fail('PRECONDITION', '没有获准导出的内容。')
   return p
 }

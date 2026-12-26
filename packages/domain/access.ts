@@ -95,6 +95,14 @@ export async function accessTo(ctx: Ctx, nodes: Node[]): Promise<Map<string, Ass
     .map((a) => [keyOf({ type: 'asset', id: a['asset_id'], revision: a['revision'] }), a as unknown as AssetAccess]))
 }
 
+/** The same for several people at once, each as they are on a trusted page, by person. For the service's own use: it says what others may do. */
+export async function accessOfAll(ctx: Ctx, people: string[], nodes: Node[]): Promise<Map<string, Map<string, AssetAccess>>> {
+  const assets = [...new Map(nodes.filter((n) => n.type === 'asset').map((n) => [keyOf(n), n])).values()], out = new Map(people.map((id) => [id, new Map<string, AssetAccess>()]))
+  for (const a of !assets.length || !people.length ? [] : await ctx.tx.rows('SELECT p.u, a.* FROM unnest($1::text[]) AS p(u) CROSS JOIN LATERAL asset_access(p.u,true,$2) a JOIN unnest($3::text[],$4::int[]) AS n(i,r) ON a.asset_id=n.i AND a.revision=n.r WHERE a.asset_id=ANY($3)', [people, ctx.now, assets.map((n) => n.id), assets.map((n) => n.revision)]))
+    out.get(a['u'])!.set(keyOf({ type: 'asset', id: a['asset_id'], revision: a['revision'] }), a as unknown as AssetAccess)
+  return out
+}
+
 export interface Closure { available: boolean; assets: { id: string; revision: number }[]; blocked: { node: Node; reason: string }[] }
 const DEEPEST = 32
 /**

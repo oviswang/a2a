@@ -50,35 +50,38 @@ export async function authorsBy(tx: Reads, nodes: Node[]): Promise<Map<string, S
 export const authorsOf = async (tx: Reads, nodes: Node[]): Promise<Set<string>> => new Set([...(await authorsBy(tx, nodes)).values()].flatMap((who) => [...who]))
 
 /** May this person judge the target? They must be able to read all of it, and be a keeper or hold a review grant. `access`: as accessTo() gives it for these nodes. */
-const judges = (ctx: Ctx, nodes: Node[], access: Map<string, AssetAccess>): boolean => {
+const judges = (keeper: boolean, nodes: Node[], access: Map<string, AssetAccess>): boolean => {
   const assets = nodes.filter((n) => n.type === 'asset').map((n) => access.get(nodeRef(n)))
-  return assets.every((a) => a?.can_read) && (isKeeper(ctx) || assets.some((a) => a!.can_review))
+  return assets.every((a) => a?.can_read) && (keeper || assets.some((a) => a!.can_review))
 }
-export const mayReview = async (ctx: Ctx, nodes: Node[]): Promise<boolean> => judges(ctx, nodes, await accessTo(ctx, nodes))
+export const mayReview = async (ctx: Ctx, nodes: Node[]): Promise<boolean> => judges(isKeeper(ctx), nodes, await accessTo(ctx, nodes))
 
-/** Whether this person has given an opinion on exactly these versions, or settled those of others. A review that ran nothing judged nothing. */
-async function judged(ctx: Ctx, targets: Node[]): Promise<Map<string, 'ruling' | 'review' | null>> {
-  return new Map((await ctx.tx.rows(`SELECT n.*, EXISTS (SELECT 1 FROM adjudications a WHERE a.org_id=app_org() AND a.target_type=n.t AND a.target_id=n.i AND a.target_rev=n.r AND a.adjudicator_id=$4) AS ruling,
-      EXISTS (SELECT 1 FROM reviews r WHERE r.org_id=app_org() AND r.target_type=n.t AND r.target_id=n.i AND r.target_rev=n.r AND r.reviewer_id=$4 AND r.reviewer_kind='human' AND r.verdict<>'not_run') AS review FROM ${NODES}`, [...nodeParams(targets), ctx.user.id]))
-    .map((r) => [nodeRef(toNode(r)), r['ruling'] ? 'ruling' : r['review'] ? 'review' : null]))
-}
+/** Whether each person has given an opinion on exactly this version, or settled those of others. A review that ran nothing judged nothing. Answered in the order asked. */
+const judged = async (ctx: Ctx, asked: { who: string; target: Node }[]): Promise<('ruling' | 'review' | null)[]> => (!asked.length ? [] :
+  await ctx.tx.rows(`SELECT EXISTS (SELECT 1 FROM adjudications a WHERE a.org_id=app_org() AND a.target_type=n.t AND a.target_id=n.i AND a.target_rev=n.r AND a.adjudicator_id=n.u) AS ruling,
+      EXISTS (SELECT 1 FROM reviews r WHERE r.org_id=app_org() AND r.target_type=n.t AND r.target_id=n.i AND r.target_rev=n.r AND r.reviewer_id=n.u AND r.reviewer_kind='human' AND r.verdict<>'not_run') AS review
+    FROM unnest($1::text[],$2::text[],$3::int[],$4::text[]) WITH ORDINALITY AS n(t,i,r,u,at) ORDER BY n.at`, [...nodeParams(asked.map((x) => x.target)), asked.map((x) => x.who)])).map((r) => (r['ruling'] ? 'ruling' : r['review'] ? 'review' : null))
+/** Somebody a version may wait for. */
+export interface Judge { id: string; keeper: boolean }
 /**
  * Someone who may still give or settle an opinion on an unapproved version, and has not. They should judge the work before learning whose it is, or what others think of it.
  * null: nothing is left to judge. An empty list: they gave no opinion yet, and are told nothing of others. Otherwise the cases that somebody marked as having to pass and
  * that they have not run, so that an opinion on something else does not open the one that needs a second person who has not read the first. Who marked them, and with what result, is not said.
- * `nodes`: the target and everything it needs. Answered in the order asked.
+ * `nodes`: the target and everything it needs. `access`: what each may do with those. Answered in the order asked.
  */
-async function leftToJudge(ctx: Ctx, asked: { target: Node; nodes: Node[] }[], envId: string | null): Promise<(string[] | null)[]> {
-  const written = await authorsBy(ctx.tx, asked.flatMap((x) => x.nodes)), others = asked.filter((x) => !x.nodes.some((n) => written.get(nodeRef(n))?.has(ctx.user.id)))
-  const access = await accessTo(ctx, others.flatMap((x) => x.nodes)), theirs = new Set(others.filter((x) => judges(ctx, x.nodes, access)))
-  const targets = [...theirs].map((x) => x.target), did = targets.length ? await judged(ctx, targets) : new Map(), again = targets.filter((n) => did.get(nodeRef(n)) === 'review'), open = new Map<string, string[]>()
-  for (const c of !again.length ? [] : await ctx.tx.rows(`SELECT n.*, c.sample, c.id FROM (SELECT DISTINCT * FROM ${NODES}) n CROSS JOIN LATERAL open_cases($4,n.t,n.i,n.r,$5) c ORDER BY n.t, n.i, n.r, c.sample, c.id`, [...nodeParams(again), ctx.user.id, envId])) {
-    const ref = nodeRef(toNode(c)), name = `${c['sample']} / ${c['id']}`
-    if (!open.get(ref)?.push(name)) open.set(ref, [name])
+export async function leftToJudge(ctx: Ctx, asked: { who: Judge; target: Node; nodes: Node[] }[], envId: string | null, access: (people: string[], nodes: Node[]) => Promise<Map<string, Map<string, AssetAccess>>>): Promise<(string[] | null)[]> {
+  const written = await authorsBy(ctx.tx, asked.flatMap((x) => x.nodes)), others = asked.filter((x) => !x.nodes.some((n) => written.get(nodeRef(n))?.has(x.who.id)))
+  const may = await access([...new Set(others.map((x) => x.who.id))], others.flatMap((x) => x.nodes)), theirs = others.filter((x) => judges(x.who.keeper, x.nodes, may.get(x.who.id)!))
+  const did = await judged(ctx, theirs.map((x) => ({ who: x.who.id, target: x.target }))), done = new Map(theirs.map((x, n) => [x, did[n]!])), again = theirs.filter((x) => done.get(x) === 'review'), open = new Map<unknown, string[]>()
+  for (const c of !again.length ? [] : await ctx.tx.rows(`SELECT DISTINCT n.at::int AS at, c.sample, c.id FROM unnest($1::text[],$2::text[],$3::int[],$4::text[]) WITH ORDINALITY AS n(t,i,r,u,at) CROSS JOIN LATERAL open_cases(n.u,n.t,n.i,n.r,$5) c ORDER BY at, c.sample, c.id`, [...nodeParams(again.map((x) => x.target)), again.map((x) => x.who.id), envId])) {
+    const x = again[c['at'] - 1], name = `${c['sample']} / ${c['id']}`
+    if (!open.get(x)?.push(name)) open.set(x, [name])
   }
-  return asked.map((x) => (!theirs.has(x) ? null : !did.get(nodeRef(x.target)) ? [] : open.get(nodeRef(x.target)) ?? null))
+  return asked.map((x) => (!done.has(x) ? null : !done.get(x) ? [] : open.get(x) ?? null))
 }
-export const yetToJudge = async (ctx: Ctx, target: Node, nodes: Node[], envId: string | null = null): Promise<string[] | null> => (await leftToJudge(ctx, [{ target, nodes }], envId))[0]!
+/** The caller's own answer. */
+const leftToMe = (ctx: Ctx, asked: { target: Node; nodes: Node[] }[], envId: string | null) => leftToJudge(ctx, asked.map((x) => ({ ...x, who: { id: ctx.user.id, keeper: isKeeper(ctx) } })), envId, async (_, nodes) => new Map([[ctx.user.id, await accessTo(ctx, nodes)]]))
+export const yetToJudge = async (ctx: Ctx, target: Node, nodes: Node[], envId: string | null = null): Promise<string[] | null> => (await leftToMe(ctx, [{ target, nodes }], envId))[0]!
 
 /** As nodeRef, with what yetToJudge says of each. */
 export type Unjudged = ReadonlyMap<string, readonly string[]>
@@ -91,7 +94,7 @@ export async function unjudged(ctx: Ctx, nodes: Node[], envId: string | null = n
   if (!left.length) return new Map()
   const whole = await capabilitiesOf(ctx, left.filter((n) => n.type === 'delivery'))
   const start = left.map((n) => (n.type === 'delivery' ? [n, whole.get(nodeRef(n))!] : [n])), links = await requiredLinks(ctx, start.flat())
-  const found = await leftToJudge(ctx, left.map((target, n) => ({ target, nodes: links.reach(start[n]!) })), envId)
+  const found = await leftToMe(ctx, left.map((target, n) => ({ target, nodes: links.reach(start[n]!) })), envId)
   return new Map(left.flatMap((n, at) => (found[at] ? [[nodeRef(n), found[at]] as const] : [])))
 }
 
@@ -108,7 +111,7 @@ export async function onlyVisible(ctx: Ctx, rows: Row[]): Promise<Row[]> {
   const closed = new Set(rows.filter((v) => !(['verified', 'retired'].includes(v['status']) || isKeeper(ctx) || v['author_id'] === ctx.user.id)))
   if (!closed.size) return rows
   const links = await requiredLinks(ctx, [...closed].map(nodeOf)), access = await accessTo(ctx, links.reach([...closed].map(nodeOf)))
-  return rows.filter((v) => !closed.has(v) || judges(ctx, links.reach([nodeOf(v)]), access))
+  return rows.filter((v) => !closed.has(v) || judges(isKeeper(ctx), links.reach([nodeOf(v)]), access))
 }
 /** The visible ones among these, by nodeRef. */
 export async function capabilityVersions(ctx: Ctx, nodes: { id: string; revision: number }[]): Promise<Map<string, Row>> {

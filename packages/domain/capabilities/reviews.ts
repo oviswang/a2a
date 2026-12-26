@@ -8,6 +8,7 @@ import { assetVersion, isKeeper, lacking, mayDecide, refusesPurpose, type Node }
 import { offered } from '#domain/assets/caution.ts'
 import { readDelivery } from '#domain/evaluation/delivery.ts'
 import { authorsOf, capabilityOf, ifVisible, lockDefault, lockGraph, mayReview, named, nodeParams, nodeRef, NODES, parseNode, requiredNodes, unjudged, visibleNode, yetToJudge } from './graph.ts'
+import { heldBack } from './author.ts'
 import { blind, counterexamples, mayName, regressionRefs, standing, type Group } from './state.ts'
 import { breaksPrivacy, requireStandard, STANDARD, STANDARD_NAME, withPoints } from './standard.ts'
 import { checkText } from './text.ts'
@@ -134,7 +135,8 @@ export async function saveReview(ctx: Ctx, i: ReviewInput) {
   await ctx.tx.run(`INSERT INTO reviews(org_id,review_id,target_type,target_id,target_rev,baseline_rev,env_id,sample_digest,rubric_ref,reviewer_id,reviewer_kind,independent,qualified,verdict,hard_failure,blind,holdout,cases,reasons,shown_to_author)
     VALUES (app_org(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,true)`,
     [id, a.target.type, a.target.id, a.target.revision, i.baseline_rev ?? null, i.env_id ?? null, i.sample_digest, i.rubric_ref, ctx.user.id, a.kind, a.independent, a.qualified, i.verdict, a.hard, i.blind, i.holdout, JSON.stringify(i.cases), i.reasons])
-  const group = (await standing(ctx.tx, [a.target], i.env_id ?? null)).find((g) => g.open && g.sample === i.sample_digest)
+  // To whoever wrote it, that others disagree is not said while somebody has yet to judge.
+  const group = a.author && (await heldBack(ctx, [a.target])).size ? undefined : (await standing(ctx.tx, [a.target], i.env_id ?? null)).find((g) => g.open && g.sample === i.sample_digest)
   await ctx.audit('review.recorded', nodeRef(a.target), { review_id: id, kind: a.kind, independent: a.independent, verdict: i.verdict, hard_failure: a.hard })
   return { review_id: id, target: nodeRef(a.target), reviewer_id: ctx.user.id, reviewer_kind: a.kind, verdict: i.verdict, hard_failure: a.hard, independent: a.independent,
     counts_as: a.independent && i.verdict !== 'not_run' ? '独立复验意见' : '辅助意见', needs_adjudication: !!group, note: ACCOUNT_NOTE, ...(a.target.type === 'asset' ? { next: await nextAfter(ctx, a, i.verdict, !!group) } : {}) }
@@ -190,16 +192,17 @@ export async function saveAdjudication(ctx: Ctx, i: AdjudicateInput) {
 /**
  * Opinions as a keeper may read them. Someone who could still give a first independent opinion on
  * an unapproved version sees none until they have, except the two sides of a dispute that they could settle.
+ * Whoever wrote it sees none but their own until everybody has judged it, see author.ts.
  */
 export async function opinionsFor(ctx: Ctx, target: Node, nodes: Node[], undecided: boolean) {
   const rows = await ctx.tx.rows(`SELECT r.*, m.alias FROM reviews r LEFT JOIN memberships m ON m.org_id=r.org_id AND m.user_id=r.reviewer_id
     WHERE r.org_id=app_org() AND r.target_type=$1 AND r.target_id=$2 AND r.target_rev=$3 ORDER BY r.created_at, r.review_id`, [target.type, target.id, target.revision])
-  const author = (await authorsOf(ctx.tx, nodes)).has(ctx.user.id), open = undecided ? await yetToJudge(ctx, target, nodes) : null
-  const dispute = new Set(open ? (await standing(ctx.tx, [target], null)).filter((g) => g.open).flatMap((g) => g.opinions.map((o) => o.review_id)) : []), may = rows.filter((r) => !open || dispute.has(r['review_id']) || (open.length && r['reviewer_id'] === ctx.user.id))
+  const author = (await authorsOf(ctx.tx, nodes)).has(ctx.user.id), open = undecided ? await yetToJudge(ctx, target, nodes) : null, held = undecided && (await heldBack(ctx, [target])).size > 0
+  const dispute = new Set(open ? (await standing(ctx.tx, [target], null)).filter((g) => g.open).flatMap((g) => g.opinions.map((o) => o.review_id)) : []), may = rows.filter((r) => held ? r['reviewer_id'] === ctx.user.id : !open || dispute.has(r['review_id']) || (open.length && r['reviewer_id'] === ctx.user.id))
   // Said whether or not there are any: that a first opinion exists would already tell what the version still waits for.
-  const note = !open || dispute.size && !open.length ? {} : { opinions_note: open.length ? `${blind(open)[2]}${dispute.size ? '有分歧的意见可以查看。' : ''}` : '这里不显示他人的意见，也不说明有没有。请先独立评审，提交后再查看。' }
+  const note = held ? { opinions_note: '还有人没有检查，所以这里不显示意见，也不说明有没有。' } : !open || dispute.size && !open.length ? {} : { opinions_note: open.length ? `${blind(open)[2]}${dispute.size ? '有分歧的意见可以查看。' : ''}` : '这里不显示他人的意见，也不说明有没有。请先独立评审，提交后再查看。' }
   const rulings = await ctx.tx.rows(`SELECT a.*, m.alias FROM adjudications a LEFT JOIN memberships m ON m.org_id=a.org_id AND m.user_id=a.adjudicator_id
-    WHERE a.org_id=app_org() AND a.target_type=$1 AND a.target_id=$2 AND a.target_rev=$3 AND NOT $4 ORDER BY a.created_at`, [target.type, target.id, target.revision, !!open]), keeper = isKeeper(ctx)
+    WHERE a.org_id=app_org() AND a.target_type=$1 AND a.target_id=$2 AND a.target_rev=$3 AND NOT $4 ORDER BY a.created_at`, [target.type, target.id, target.revision, !!open || held]), keeper = isKeeper(ctx)
   const gone = new Set((await ctx.tx.rows('SELECT sample_digest FROM leaked_samples WHERE org_id=app_org() AND sample_digest=ANY($1)', [rows.map((r) => r['sample_digest'])])).map((r) => r['sample_digest']))
   // Whoever wrote part of it reads what was said, never who said it, keeper or not. Their own opinions stay theirs.
   const name = (id: string, alias: string | null, as: [string, string]) => (author && id !== ctx.user.id ? { [as[0]]: null, [as[1]]: null } : { [as[0]]: id, [as[1]]: alias })

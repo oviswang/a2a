@@ -6,6 +6,7 @@
 import type { Tx, Row } from '#core/db.ts'
 import { formatRef, sha256 } from '#core/util.ts'
 import { authorHidden } from '#domain/access.ts'
+import { HELD } from '#domain/capabilities/author.ts'
 import type { Unjudged } from '#domain/capabilities/graph.ts'
 import { deliveryStates } from '#domain/business/events.ts'
 import { rubricFaults, UNLEAKED } from '#domain/capabilities/state.ts'
@@ -79,7 +80,7 @@ function versionExclusion(v: Row, scope: ExportScope, hidden: Set<string>): stri
   return mentionsHidden(hidden, [v['title'], v['payload'], v['details']]) ? 'mentions_restricted' : null
 }
 
-/** `unjudged`: capability versions and forms, as nodeRef, that the owner still has to judge. What others said of them stays behind, and that it does is said whether or not they said anything. With `shown`, the plan the owner approved, anything that became exportable since then is left out. */
+/** `unjudged`: capability versions and forms, as nodeRef, that the owner still has to judge, and versions of their own that others have to. What others said of them stays behind, and that it does is said whether or not they said anything. With `shown`, the plan the owner approved, anything that became exportable since then is left out. */
 export async function planExport(tx: Tx, org: string, person: string, now: Date, scope: ExportScope, unjudged: Unjudged, shown?: Frozen): Promise<{ frozen: Frozen; counts: Counts; problems: Problem[] }> {
   const hidden = new Set((await tx.rows('SELECT asset_id, revision FROM asset_access($1,true,$2) WHERE can_see IS NOT TRUE', [person, now])).map(refOf)), waiting = new Set<string>(unjudged.keys())
   const { open: caps, dropped } = splitCapabilities(await tx.rows(`SELECT * FROM capability_versions WHERE org_id=app_org() ORDER BY capability_id COLLATE "C", revision`), person)
@@ -124,7 +125,7 @@ export async function planExport(tx: Tx, org: string, person: string, now: Date,
   const feedback = kept('feedback', notes.feedback, (f) => mentionsClosed(f['row']) ? 'evidence_restricted' : mentionsHidden(hidden, [f['row'].note, f['row'].counterexample]) ? 'mentions_restricted' : isNew(shown?.feedback, f['id']) ? NEW : null)
   const reviews = kept('review', notes.reviews, (r) => isNew(shown?.reviews, r['id']) ? NEW : null)
   const checkpoints = kept('checkpoint', notes.checkpoints, (c) => mentionsClosed(c['row']) ? 'evidence_restricted' : mentionsHidden(hidden, c['row'].basis) ? 'mentions_restricted' : isNew(shown && (shown.checkpoints ?? []), c['id']) ? NEW : null)
-  excluded.push(...notes.excluded, ...[...waiting].filter((n) => refs.has(n.slice(n.indexOf(':') + 1))).map(() => ({ type: 'review', reason: UNJUDGED })))
+  excluded.push(...notes.excluded, ...[...waiting].filter((n) => refs.has(n.slice(n.indexOf(':') + 1))).map((n) => ({ type: 'review', reason: unjudged.get(n) === HELD ? CHECKING : UNJUDGED })))
   // Said once and without a number: how many there are is for those who may see them.
   if (await tx.one(`SELECT 1 FROM questions WHERE org_id=app_org() AND status<>'withdrawn' LIMIT 1`)) excluded.push({ type: 'question', reason: 'question_private' })
   const deliveries = (kept('delivery', forms, (d) => !capRefs.has(d['capability']) || !d['context_refs'].every((r: string) => included.has(r)) ? 'reference_not_exported' : unjudged.has(`delivery:${formatRef(d['id'], d['revision'])}`) ? UNJUDGED : mentionsClosed([d['template'], d['required_checks']]) ? 'evidence_restricted'
@@ -161,7 +162,7 @@ export const contentRows = (f: Pick<Frozen, 'capabilities' | 'deliveries' | 'evi
   ...[...f.evidence.batches, ...f.evidence.withheld].map((b) => ({ ref: 'evidence', content: b })),
 ]
 
-const NEW = 'added_after_preview', UNJUDGED = 'judge_first'
+const NEW = 'added_after_preview', UNJUDGED = 'judge_first', CHECKING = 'being_checked'
 const isNew = (shown: string[] | undefined, id: string): boolean => !!shown && !shown.includes(id)
 
 const splitCapabilities = (caps: Row[], person: string) => {

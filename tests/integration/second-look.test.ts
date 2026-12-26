@@ -87,14 +87,15 @@ test('every member who may read something is told who wrote it, whoever still ha
 })
 
 test('words of a reviewer who was told that only keepers read them stay with the keepers', async () => {
-  const { w, lin, mei, kim } = await studio(), ref = await make(lin, kim, share('skill'))
+  const { w, lin, mei, kim, ana, bo } = await studio(), ref = await make(lin, kim, share('skill'))
   await judge(kim, ref, { reasons: '只给维护人的旧理由', cases: [{ id: 'c1', result: 'pass', note: '旧备注' }] })
   await w.sql(`ALTER TABLE reviews DISABLE TRIGGER USER`); await w.sql(`UPDATE reviews SET shown_to_author=false WHERE target_id=$1`, [idOf(ref)]); await w.sql(`ALTER TABLE reviews ENABLE TRIGGER USER`)
   await mei.confirmed('grant_access', { asset_id: idOf(ref), revision: 1, user_id: 'user_lin', actions: ['read', 'review'], purpose: '作者复查' })
-  const got = async (s: Session) => (await s.call('get_version', { ref })).opinions[0]
-  assert.deepEqual([(await got(lin)).reasons, (await got(kim)).reasons], [null, '只给维护人的旧理由']); assert.doesNotMatch(JSON.stringify(await got(lin)), /旧备注/)
-  await judge(mei, ref, { reasons: '作者可以看的理由' })
-  assert.deepEqual((await lin.call('get_version', { ref })).opinions.map((o: Obj) => o['reasons']).sort(), [null, '作者可以看的理由'].sort())
+  const got = async (s: Session): Promise<Obj[]> => (await s.call('get_version', { ref })).opinions, reasons = async (s: Session) => (await got(s)).map((o) => o['reasons'])
+  assert.deepEqual([await reasons(lin), await reasons(kim)], [[], ['只给维护人的旧理由']], 'the author waits until everybody has judged it')
+  for (const s of [mei, ana, bo]) await judge(s, ref, { reasons: '作者可以看的理由' })
+  const all = (old: string | null) => [old, ...Array(3).fill('作者可以看的理由')].sort()
+  assert.deepEqual([(await reasons(lin)).sort(), (await reasons(kim)).sort()], [all(null), all('只给维护人的旧理由')]); assert.doesNotMatch(JSON.stringify(await got(lin)), /旧备注|旧理由/)
 })
 
 test('a known failure has to be run again whichever way the next version is made, and also in the one after it', async () => {
