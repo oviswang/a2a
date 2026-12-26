@@ -114,7 +114,16 @@ h1 span { color: var(--lime) }
 #agents { background: #171916; border-top: 1px solid var(--sep) }
 #agents .eyeline { border-color: var(--sep) }
 #agents .editorial > p { color: #c9ccc5; max-width: 44em }
-#find { width: min(420px, 100%); margin-top: 32px; padding: 13px 18px; border: 1px solid #555850; border-radius: 10px; background: #101110; color: inherit; font: inherit }
+/* Which ways there are; each button shows only its agents. */
+#ways-in { margin-top: 34px }
+#ways-in :is(h2, h3) { margin: 0 0 12px; font-size: 1.2rem }
+#ways-in p { color: #c9ccc5 }
+#ways-in div { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 18px }
+#ways-in button { min-height: 40px; padding: 5px 14px; border: 1px solid #6a6d66; border-radius: 200px; font-size: .9rem }
+#ways-in button span { margin-inline-start: 4px; font: .86rem var(--mono); color: var(--lime) }
+#ways-in button:hover { color: inherit; border-color: var(--lime) }
+#ways-in button[aria-pressed=true] { border-color: var(--lime); background: #2a2b29; box-shadow: inset 0 0 0 1px var(--lime) }
+#find { width: min(420px, 100%); margin-top: 14px; padding: 13px 18px; border: 1px solid #555850; border-radius: 10px; background: #101110; color: inherit; font: inherit }
 #find::placeholder { color: var(--sub) }
 #find::-webkit-search-cancel-button { filter: grayscale(1) brightness(1.6) }
 .group { margin-top: 44px }
@@ -126,7 +135,9 @@ h1 span { color: var(--lime) }
 .group summary::-webkit-details-marker { display: none }
 .group summary:hover b { color: var(--lime) }
 #agents li b { font-weight: 600; min-width: 0; overflow-wrap: anywhere }
-.mark { flex: none; max-width: 48%; font-size: .8rem; text-align: end; color: var(--sub) }
+.mark { flex: none; max-width: 48%; font-size: .8rem; text-align: end; line-height: 1.4; color: var(--sub) }
+.mark > * { display: block; font-style: normal }
+.mark em { color: #c9ccc5 }
 .group details > div { background: #22241f; padding: 18px 20px 12px; margin-bottom: 12px }
 .group details p, .steps p { color: #c9ccc5; margin-bottom: 10px }
 .group details a:not(.open), .assist a:not(.open) { color: var(--lime) }
@@ -138,6 +149,7 @@ code:not(.line, .terminal code) { display: block; font: .9rem/1.55 var(--mono); 
 .line { font: .9rem/1.55 var(--mono); color: #fafaf7; overflow-wrap: anywhere }
 .copy { color: var(--lime); font-size: .86rem; text-decoration: underline; text-underline-offset: 4px; padding: 4px 6px }
 .for { font: 600 .86rem var(--mono); margin-bottom: -6px !important }
+.mind { padding-inline-start: 12px; border-inline-start: 2px solid var(--lime) }
 .needs { display: flex; flex-wrap: wrap; gap: 6px }
 .needs span { padding: 2px 11px; border: 1px solid #6a6d66; border-radius: 200px; font-size: .82rem; color: #e3e5de }
 .open, .more { display: inline-block; padding: 9px 16px; border: 1px solid #6a6d66; border-radius: 8px; color: #fafaf7; font-size: .93rem; line-height: 1.4 }

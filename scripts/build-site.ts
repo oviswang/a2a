@@ -21,10 +21,13 @@ type Snippet = string | Record<string, unknown>
 /**
  * One product. `path`, `then` and `needs` hold only makers' own menu names, paths and commands, or keys of a translated text, so that no
  * language needs its own copy. `state` and `evidence` are our own record and never shown, `aliases` only feed the search.
+ * `solo`: it also answers other people, with the sign-in of whoever connected it. `each`: what an administrator chooses so that everybody signs in alone.
+ * An agent that cannot be connected says `why`, and which products work `instead`.
  */
 type Agent = {
   id: string; name: string; vendor: string; group: string; usual?: true; aliases?: string[]; state: string; docs: string; evidence?: string
   add?: string; path?: string; snippet?: Snippet; snippetFor?: string; older?: { for: string; snippet: string }; then?: Then; needs?: string[]; link?: string; phone?: true
+  solo?: true; each?: string; notes?: string[]; why?: string; instead?: string[]
 }
 /** `front`: the tabs of the first screen. `makers`: other names of the companies, for the search. */
 type Directory = { front: string[]; makers: Record<string, string[]>; agents: Agent[] }
@@ -71,6 +74,18 @@ const REFUSED = ['waiting', 'none']
 /** What a product mainly is for the person who uses it, by its maker's own description. Every one is a text `group-…`, and they are shown in this order. */
 const GROUPS = ['coding', 'personal', 'client', 'builder', 'business'], WAYS = ['command', 'inside', 'chat', 'file', 'settings']
 const THEN = ['opens', 'asks', 'run', 'type', 'press'] as const, NEEDS = ['paid', 'admin', 'us', 'adult', 'google', 'history', 'english', 'computer', 'node', 'mac', 'windows', 'android', 'self']
+const NOTES = ['owner', 'phone', 'no-phone', 'desktop', 'bot', 'claude-code', 'chat', 'model', 'server'], WHY = ['maker', 'key', 'shared', 'engine', 'unknown']
+/** Links that open an app in place of a web page: one form per product, as its maker documents it. */
+const APPS: Record<string, string> = {
+  cursor: 'cursor://anysphere.cursor-deeplink/mcp/install?name=a2a&config=', goose: 'goose://extension?url=', qoder: 'qoder://aicoding.aicoding-deeplink/mcp/add?name=a2a&config=', 'github-copilot-vscode': 'vscode:mcp/install?',
+}
+/** The program that signs in for agents that cannot. It keeps one sign-in per address and options, so both commands carry the same, and the name keeps two agents on one computer apart. */
+const HELPER = 'mcp-remote@0.19.1', helped = (a: Agent): string[] => ['{endpoint}', '--authorize-param', `agent=${a.id}`]
+const firstCommand = (a: Agent): string => `npx -y -p ${HELPER} mcp-remote-client ${helped(a).join(' ')}`
+const startsHelper = (a: Agent): boolean => { const args = ['-y', HELPER, ...helped(a)], text = typeof a.snippet === 'string' ? a.snippet : JSON.stringify(a.snippet); return new RegExp(`npx ${args.join(' ').replace(/[{}.]/g, '\\$&')}(?=$|")`).test(text) || text.includes(`"command":"npx","args":${JSON.stringify(args)}`) }
+/** The one word for how an agent is connected, in the order shown. Every one is a text `way-…`. */
+const WAYS_IN = ['tap', 'settings', 'command', 'file', 'type', 'helper', 'admin', 'none'] as const
+const wayIn = (a: Agent): (typeof WAYS_IN)[number] => !listed(a) ? 'none' : a.state === 'bridge' ? 'helper' : a.link ? 'tap' : a.needs?.includes('admin') ? 'admin' : a.add === 'inside' || a.add === 'chat' ? 'type' : a.add as 'settings' | 'command' | 'file'
 const listed = (a: Agent): boolean => LISTED.includes(a.state)
 const RUNS = 'reports/real-runs/'
 /** Whether a person is on record as having connected this agent the way we show. Our Companion is another way and proves nothing about this one. */
@@ -91,10 +106,14 @@ function checkAgents({ front, makers, agents }: Directory): void {
     check(known(then, THEN) && known(a.needs ?? [], NEEDS), `${where} has an unknown sign-in step or need`)
     check([a.snippet && text, a.older?.snippet, a.link].every(t => !t || /\{endpoint%?\}/.test(t)), `${where} has a snippet or link without {endpoint}`)
     check(typeof a.snippet !== 'string' || !/^\s*[{[]"/.test(a.snippet), `${where} has JSON written as text`)
-    check(!a.link || a.link.startsWith('https://'), `${where} has a link that is not a web address`)
+    check(!a.link || a.link.startsWith(APPS[a.id] ?? 'https://'), `${where} has a link that is not a web address or the known form for this app`)
+    check(known(a.notes ?? [], NOTES), `${where} has an unknown note`)
+    check(listed(a) ? !a.why && !a.instead : WHY.includes(a.why ?? ''), `${where} does not say why it cannot be connected, or says so although it can`)
+    check((a.instead ?? []).every(id => agents.some(b => b.id === id && listed(b))), `${where} names something instead that cannot be connected`)
     if (!listed(a)) { check(!a.usual, `${where} is among the usual ones, but cannot be connected`); continue }
     check(a.add && (a.snippet || a.add === 'settings') && (a.path || !['file', 'settings'].includes(a.add)), `${where} does not say how it is added`)
     check(then.length, `${where} does not say how to sign in`)
+    check(a.state !== 'bridge' || startsHelper(a), `${where} must start the helper as ${HELPER} with its own name`)
   }
 }
 
@@ -162,22 +181,29 @@ function steps(t: Words, lang: string, endpoint: string | null) {
   const block = (id: string, text: string, label = ''): string => endpoint === null ? ''
     : `${label && `<p class="for" lang="en">${esc(label)}</p>`}<code id="${id}" dir="ltr">${esc(filled(text, endpoint))}</code><button type="button" class="action js" data-copy="${id}">${e('copy')}</button>`
   /** `spot` makes the ids unique when an agent is on the page twice. */
-  const signIn = (a: Agent, spot: string): string[] => endpoint === null ? [] : THEN.filter(k => a.then?.[k]).map((k, n) => {
+  const signs = (a: Agent, spot: string): string[] => endpoint === null ? [] : THEN.filter(k => a.then?.[k]).map((k, n) => {
     const what = a.then![k]!, id = `${spot}-${a.id}`
     return `<p>${e(`${n ? 'or' : 'then'}-${k}`)}${what === true ? '' : k === 'run' ? `${gap}<code class="line" id="${id}" dir="ltr">${esc(what)}</code> <button type="button" class="copy js" data-copy="${id}">${e('copy')}</button>` : `${gap}${path(what)}`}</p>`
   })
-  const link = (a: Agent): string => a.link && endpoint !== null ? `<p><a class="open" href="${esc(filled(a.link, endpoint))}" rel="noopener noreferrer" target="_blank">${e('agent-link')}</a></p>` : ''
-  const add = (a: Agent, spot: string): string => [`<p>${how(a)}</p>`, keep(a), a.state === 'bridge' ? `<p>${e('agent-bridge')}</p>` : '', block(`${spot}-add-${a.id}`, written(a.snippet || '{endpoint}'), a.snippetFor)].filter(Boolean).join('\n')
+  /** With the helper a person signs in first, before the agent is touched. */
+  const signIn = (a: Agent, spot: string): string[] => a.state === 'bridge' ? [] : signs(a, spot)
+  const first = (a: Agent, spot: string): string => a.state !== 'bridge' ? '' : [`<p>${e('agent-bridge')}</p>`, block(`${spot}-first-${a.id}`, firstCommand(a)), ...signs(a, `${spot}-run`), `<p>${e('agent-bridge-done')}</p>`].join('\n')
+  const link = (a: Agent): string => a.link && endpoint !== null ? `<p><a class="open" href="${esc(filled(a.link, endpoint))}"${APPS[a.id] ? '' : ' rel="noopener noreferrer" target="_blank"'}>${e(APPS[a.id] ? 'agent-app' : 'agent-link')}</a></p>` : ''
+  const add = (a: Agent, spot: string): string => [first(a, spot), `<p>${how(a)}</p>`, keep(a), block(`${spot}-add-${a.id}`, written(a.snippet || '{endpoint}'), a.snippetFor)].filter(Boolean).join('\n')
   const older = (a: Agent, spot: string): string => a.older ? block(`${spot}-older-${a.id}`, a.older.snippet, a.older.for) : ''
   const needs = (a: Agent): string => a.needs || a.phone ? `<p class="needs">${[...(a.needs ?? []).map(n => `need-${n}`), ...(a.phone ? ['agent-phone'] : [])].map(k => `<span>${e(k)}</span>`).join('')}</p>` : ''
+  const said = (lines: string[]): string => lines.map(s => `<p class="mind">${s}</p>`).join('')
+  /** Who acts with this sign-in: a person must know it before connecting. */
+  const mind = (a: Agent): string => said([...a.solo ? [e('agent-solo')] : [], ...a.each ? [e('agent-each').replace('{path}', () => path(a.each!))] : []])
+  const notes = (a: Agent): string => said((a.notes ?? []).map(n => e(`note-${n}`)))
   const docs = (a: Agent): string => `<p><a href="${esc(a.docs)}" rel="noopener noreferrer" target="_blank">${e('agent-docs')}</a></p>`
   const all = (a: Agent, spot: string): string => [
-    link(a), add(a, spot), older(a, spot), signIn(a, `${spot}-run`).join(''), needs(a), docs(a),
+    link(a), a.link && endpoint !== null ? `<p>${e('agent-other')}</p>` : '', add(a, spot), older(a, spot), signIn(a, `${spot}-run`).join(''), mind(a), notes(a), needs(a), docs(a),
   ].filter(Boolean).join('\n')
   /** The join page: one way to add it and one to sign in. Whatever else there is waits below, for when nothing happens. */
   const one = (a: Agent, spot: string): { way: string; spare: string } => {
     const [first = '', ...others] = signIn(a, `${spot}-run`), quick = link(a)
-    return { way: [quick || add(a, spot), first, needs(a)].filter(Boolean).join('\n'), spare: [quick && add(a, spot), older(a, spot), ...others, docs(a)].filter(Boolean).join('\n') }
+    return { way: [quick || add(a, spot), first, mind(a), needs(a)].filter(Boolean).join('\n'), spare: [quick && add(a, spot), older(a, spot), ...others, notes(a), docs(a)].filter(Boolean).join('\n') }
   }
   return { how, link, signIn, all, one, own }
 }
@@ -186,14 +212,23 @@ function steps(t: Words, lang: string, endpoint: string | null) {
 function groups(d: Directory, t: Words, lang: string, endpoint: string | null, whole: boolean, place: string): string {
   const e = (key: string): string => esc(t(key)), { own, all } = steps(t, lang, endpoint)
   const found = (a: Agent): string => esc([...new Set([a.name, a.vendor, ...a.aliases ?? [], ...d.makers[a.vendor] ?? []].map(plain))].join('|'))
-  const head = (a: Agent): string => `<b lang="en">${own(a.name)}</b><span class="mark" lang="en">${own(a.vendor)}</span>`
-  const item = (a: Agent): string => `<li id="agent-${a.id}" data-find="${found(a)}"><details name="agent"><summary>${head(a)}</summary><div>\n${all(a, 'dir')}</div></details></li>`
+  const head = (a: Agent): string => `<b lang="en">${own(a.name)}</b><span class="mark"><span lang="en">${own(a.vendor)}</span><em>${e(`way-${wayIn(a)}`)}</em></span>`
+  /** Why not, and what works in its place. */
+  const cannot = (a: Agent): string => [e('agent-cannot'), e(`cannot-${a.why}`), ...a.instead ? [e('cannot-instead').replace('{agents}', () => a.instead!.map(id => `<b lang="en">${own(d.agents.find(b => b.id === id)!.name)}</b>`).join(' / '))] : []].join(between(lang))
+  const item = (a: Agent): string => `<li id="agent-${a.id}" data-way="${wayIn(a)}" data-find="${found(a)}"><details name="agent"><summary>${head(a)}</summary><div>\n${all(a, 'dir')}</div></details></li>`
   const parts = GROUPS.map(g => {
     const of = d.agents.filter(a => a.group === g && listed(a)).sort((a, b) => Number(!!b.usual) - Number(!!a.usual)), shown = whole ? of : of.filter(a => a.usual), rest = of.length - shown.length
     return `<section class="group" id="${g}"><h3>${e(`group-${g}`)}<span>${of.length}</span></h3><ul>\n${shown.map(item).join('\n')}\n</ul>${rest ? `<a class="more" href="/${place}agents/#${g}">${e('agents-more').replace('{count}', String(rest))}</a>` : ''}</section>`
   })
-  if (whole) parts.push(`<ul id="cannot" hidden>\n${d.agents.filter(a => !listed(a)).map(a => `<li id="agent-${a.id}" data-find="${found(a)}">${head(a)}<p>${e('agent-cannot')}</p></li>`).join('\n')}\n</ul>`)
+  if (whole) parts.push(`<ul id="cannot" hidden>\n${d.agents.filter(a => !listed(a)).map(a => `<li id="agent-${a.id}" data-way="none" data-find="${found(a)}">${head(a)}<p>${cannot(a)}</p></li>`).join('\n')}\n</ul>`)
   return parts.join('\n')
+}
+
+/** Which ways there are, each with its number of agents and a button that shows only those. A way that no agent has is not named. */
+function waysIn(d: Directory, t: Words): string {
+  const e = (key: string): string => esc(t(key)), count = (w: string): number => d.agents.filter(a => wayIn(a) === w).length
+  return ([['direct', WAYS_IN.slice(0, 5)], ['helper', ['helper']], ['admin', ['admin']], ['none', ['none']]] as const).map(([kind, of]) => [kind, of.filter(count)] as const).filter(([, of]) => of.length)
+    .map(([kind, of]) => `<p>${e(`ways-${kind}`)}</p>\n<div>${of.map(w => `<button type="button" class="js" data-way="${w}" aria-pressed="false">${e(`way-${w}`)} <span>${count(w)}</span></button>`).join('')}</div>`).join('\n')
 }
 
 type Site = { target: Target; endpoint: string | null; directory: Directory; locales: Locale[] }
@@ -212,6 +247,7 @@ function page(site: Site, locale: Locale, at: string): string {
   /** What happens after connecting, and a first sentence to try. */
   const afterwards = (spot: string): string[] => [
     e('after-page'), e('after-change').replace('{connections}', () => away(CONNECTIONS, 'connections')),
+    e('after-stop').replace('{connections}', () => away(CONNECTIONS, 'connections')),
     `<div class="try"><p>${e('after-try-lead')}</p><q id="${spot}">${e('after-try')}</q><button type="button" class="action js" data-copy="${spot}">${e('copy')}</button></div>`,
     e('after-prompts'), onPage('after-do'),
   ]
@@ -248,7 +284,7 @@ ${ways.map(w => `<div id="way-${w.id}" class="way" hidden><h3>${esc(w.name)}</h3
     // The two pages hold both languages, English first.
     legal: chinese ? '#zh' : '',
     robots: preview ? '<meta name="robots" content="noindex">' : '',
-    'agents-intro': e('agents-lead').replace('{count}', count), agents: groups(directory, t, lang, endpoint, at === 'agents/', folder(lang)),
+    'agents-intro': e('agents-lead').replace('{count}', count), ways: waysIn(directory, t), agents: groups(directory, t, lang, endpoint, at === 'agents/', folder(lang)),
     'client-tabs': front.map(c => tab(`client-${c.id}`, c.id === FIRST, read(`site/icons/${c.id}.svg`).trim() + esc(c.name))).join('\n'),
     'client-panels': front.map(clientPanel).join('\n'),
     'asset-tabs': assets.map((a, i) => tab(`asset-${i}`, !i, named(a))).join('\n'),
