@@ -167,7 +167,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
     const uninvited = !invitations.length && (email ? t(`没有发给 ${email} 的有效邀请。邀请只显示给被邀请的邮箱。如果对方邀请了另一个邮箱，请换那个邮箱登录，或请对方重新邀请。`, `No open invitation for ${email}. An invitation only shows for the invited address. If another address was invited, sign in with that one or ask to be invited again.`)
       : t('你登录的账号没有已验证的邮箱，所以看不到按邮箱发出的邀请。请换被邀请的邮箱登录。', 'The account you are signed in with has no verified address, so invitations sent to an address do not show. Sign in with the invited address.'))
     // One client keeps one connection of a kind. Where both kinds are offered, which one ends depends on the choice.
-    const ends = session ? earlier.length && [t('同意后，这个智能体原来用同一种方式的连接会断开。', 'When you agree, the earlier connection of this agent of the same kind ends.')]
+    const ends = session ? earlier.length > 0 && [t('同意后，这个智能体原来用同一种方式的连接会断开。', 'When you agree, the earlier connection of this agent of the same kind ends.')]
       : earlier.filter((c) => c.mode !== 'session').map((c) => (c.org ? t(`同意后，这个智能体原来到「${titled(c.org.id, c.org.name)}」的连接会断开。`, `When you agree, the earlier connection of this agent to "${titled(c.org.id, c.org.name)}" ends.`) : t('同意后，这个智能体原来的连接会断开。', 'When you agree, the earlier connection of this agent ends.')))
     const known = named ?? (name === UNNAMED ? t('这个智能体', 'this agent') : name)
     const keptChoice = orgs.some((o) => o.agreed && tried?.choice === `org:${o.id}`)
@@ -237,9 +237,9 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
   type Confirming = Awaited<ReturnType<typeof viewConfirmation>>
   /** Carried out here. `first`: just now, with the operation's own answer. */
   const doneHere = (res: Response, me: WebSession, c: Confirming, first?: Row): void => {
-    const t = inLang(res), lang = langOf(res), joined = ['create_org', 'accept_invite'].includes(c.action), wait = c.action === 'commit_share' ? (first?.['next'] ?? first?.['notice']) as string | undefined : undefined
-    send(res, t('已完成', 'Done'), html`<p class="note" role="status"><strong>${(DONE[c.action] ?? { zh: '已经执行。', en: 'It has been carried out.' })[lang]}</strong></p>${first && joined && html`<p>${first['in_use'] ? askYourself(lang) : t('要在这个智能体里使用它，请重新连接 A2A.FUN，并在授权页面上选择它。', 'To use it in this agent, connect A2A.FUN again and choose it on the page that opens.')}</p>`}${wait && html`<p>${t(wait, tell(wait) ?? wait)}</p>`}${first && joined && firstMethod(lang)}
-      <p>${t('不用再做别的。可以回到对话，也可以关闭这个页面。', 'Nothing more to do here. You can go back to the conversation or close this page.')}</p>${ways(res)}${whoami(res, me)}`)
+    const t = inLang(res), lang = langOf(res), joined = ['create_org', 'accept_invite'].includes(c.action), connect = !!first && joined && !first['in_use'], wait = c.action === 'commit_share' ? (first?.['next'] ?? first?.['notice']) as string | undefined : undefined
+    send(res, t('已完成', 'Done'), html`<p class="note" role="status"><strong>${(DONE[c.action] ?? { zh: '已经执行。', en: 'It has been carried out.' })[lang]}</strong></p>${first && joined && html`<p>${!connect ? askYourself(lang) : t('要在这个智能体里使用它，请重新连接 A2A.FUN，并在授权页面上选择它。', 'To use it in this agent, connect A2A.FUN again and choose it on the page that opens.')}</p>`}${wait && html`<p>${t(wait, tell(wait) ?? wait)}</p>`}${first && joined && firstMethod(lang)}
+      <p>${connect ? '' : t('不用再做别的。', 'Nothing more to do here. ')}${t('可以回到对话，也可以关闭这个页面。', 'You can go back to the conversation or close this page.')}</p>${ways(res)}${whoami(res, me)}`)
   }
   /** Agreed to but not done. The yes stays valid until it expires, here and for the agent. */
   const notDone = (res: Response, me: WebSession, c: Confirming, why?: AppError): void => {

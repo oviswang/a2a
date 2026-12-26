@@ -220,7 +220,7 @@ header{display:flex;align-items:center;gap:12px;padding:20px 24px;border-bottom:
 main{max-width:720px;margin:0 auto;padding:32px 24px 64px}
 h1{font-size:26px;line-height:1.3;margin:0 0 20px}
 h2{font-size:17px;margin:28px 0 8px}
-p{margin:0 0 14px}
+p{margin:0 0 14px;overflow-wrap:anywhere}
 a{color:var(--lime)}
 .muted{color:var(--soft)}
 .note{border-left:3px solid var(--line);padding-left:12px}[hidden]{display:none!important}

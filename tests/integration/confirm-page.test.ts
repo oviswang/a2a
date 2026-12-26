@@ -36,7 +36,7 @@ test('leaving a question, leaving, joining and founding are done on the page as 
     const first = await who.call(op, {}, { intentId: c.intent_id }); assert.deepEqual(await who.call(op, {}, { intentId: c.intent_id }), first); return { done, first }
   }
   const q = await run('bo', bo, 'leave_question', ASK, /问题已留给组织/); assert.equal(await n('questions'), 1); assert.equal(q.first.question_id, (await w.sql('SELECT question_id FROM questions'))[0].question_id)
-  const org = await run('cai', nobody, 'create_org', { name: '一格画面' }, /组织已创建/); assert.equal(await n(`orgs WHERE created_by='user_cai'`), 1); assert.match(org.done, /重新连接/); assert.equal(org.first.created, true)
+  const org = await run('cai', nobody, 'create_org', { name: '一格画面' }, /组织已创建/); assert.equal(await n(`orgs WHERE created_by='user_cai'`), 1); assert.match(org.done, /重新连接/); assert.doesNotMatch(org.done, /不用再做别的/, 'connecting again is still to do'); assert.equal(org.first.created, true)
   const mei = await w.session('mei', 'claude_code', 'studio'), inv = await mei.confirmed('invite_member', { email: 'cai@demo.invalid' })
   const joined = await run('cai', nobody, 'accept_invite', { invitation_id: inv.invitation_id }, /你已加入这个组织/); assert.equal(joined.first.in_use, true); assert.doesNotMatch(joined.done, /重新连接/); assert.match(joined.done, /SKILL\.md/)
   // The agent that is told how to use it may never call again, so the page says it, in the words of the page behind an invitation.

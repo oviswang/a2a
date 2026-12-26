@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { startTestService } from '#service/testing.ts'
 import { world } from '../harness.ts'
+import { share } from '../integration/assets-fixtures.ts'
 import { loadPlaywright, NO_BROWSER } from './site.kit.ts'
 
 const w = await world(), s = await startTestService(w)
@@ -113,6 +114,8 @@ for (const lang of ['zh', 'en'] as const) for (const width of [360, 390]) test(`
   await page.goto(asked.confirm_url); await page.locator('button[name=person]').first().evaluate((b: any, u: string) => { b.value = u }, user); await page.locator('button[name=person]').first().click()
   await page.locator('button[value=approve]').waitFor(); await look('4-accept-invite'); await page.locator('button[value=approve]').click(); await page.locator('main').waitFor()
   assert.equal((await call(token, 'accept_invite', { input: {}, intent_id: asked.intent_id })).in_use, true)
+  // Sharing: the page afterwards gives an address to pass on, which is longer than a phone is wide.
+  await page.goto((await call(token, 'prepare_share', { input: share('skill') })).confirm_url); await look('4-share'); await page.locator('button[value=approve]').click(); await page.getByText('/do/proposal/').waitFor(); await look('4-share-done')
 
   // Agreeing once. The next time the same client asks, the agreement stands under its organization, and only while that one is chosen.
   await w.sql(`UPDATE memberships SET joined_at=$1 WHERE user_id=$2`, [w.clock, `user_${user}`]); const second = await authorize(id); await page.locator('input[value="org:studio"]').check(); await page.getByLabel(t.lookup).check(); await second()
@@ -122,7 +125,7 @@ for (const lang of ['zh', 'en'] as const) for (const width of [360, 390]) test(`
   await page.locator('input[value=none]').check(); assert.deepEqual([await kept.isVisible(), await general.isVisible()], [false, true]); await page.locator('input[value="org:studio"]').check(); await third()
   await page.goto(`${s.origin}/connections`); assert.equal(await page.getByText('If the person agreed to automatic lookup').count(), 1, 'one client keeps one connection'); await look('6-connections')
 
-  await authorize(await s.register('A2A Companion (Codex)', CALLBACK), 'a2a a2a:session'); assert.equal(await page.locator('input[name=choice]').first().getAttribute('value'), 'session'); await look('7-consent-companion')
+  await authorize(await s.register('A2A Companion (Codex)', CALLBACK), 'a2a a2a:session'); assert.equal(await page.locator('input[name=choice]').first().getAttribute('value'), 'session'); await look('7-consent-companion'); assert.doesNotMatch(await page.locator('main').innerText(), /^\s*0\s*$/m, 'nothing earlier ends, and no figure stands there')
   assert.deepEqual(problems.filter((x) => !/favicon/.test(x)), []); await ctx.close()
 })
 
