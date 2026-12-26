@@ -37,7 +37,7 @@ test('the everyday list carries no output schemas, and what it leaves out is fou
   assert.deepEqual(all.matches, [])
   assert.deepEqual(box.full.map((t) => t.name).filter((n) => !named.includes(n)), [])
   assert.deepEqual(all.not_on_this_connection.tools.filter((n: string) => !allOps.find((o) => o.name === n)!.sensitive), ['select_org', 'context_status', 'close_context', 'discover_candidates'])
-  assert.deepEqual(all.done_by_the_person, { where: 'This needs the person themselves. Give them this address and stop: https://api.example.test/do', tools: ['invite_member', 'revoke_invite', 'set_member_permissions', 'remove_member', 'assign_maintainer', 'resolve_submission', 'record_review', 'approve_version'] })
+  assert.deepEqual(all.done_by_the_person, { where: 'This needs the person themselves. Give them this address and stop: https://api.example.test/do', tools: ['invite_member', 'revoke_invite', 'set_member_permissions', 'remove_member', 'assign_maintainer', 'resolve_submission', 'record_review', 'approve_version', 'handle_question'] })
   assert.ok(all.others.every((o: any) => o.title)); assert.ok(JSON.stringify(all).length < 5000)
 })
 test('the everyday list shows the same inputs, shorter: only what tells a model nothing is left out, and what only a Companion can fill in', () => {

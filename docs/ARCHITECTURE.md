@@ -67,7 +67,8 @@ the person's own pages (/do) ───────────── browser ses
     and nothing else). Never a title, an author or a reviewer, nor anything this session may not see; a version somebody has
     not judged yet is only "to check" for them, whatever others said. The notice comes last and gives way: without room in the
     answer, during a stop of all writes or after an error the lookup answers as if there were nothing. A Companion connecting
-    does not use it up, and a lookup unasked that found nothing brings only the news that a version they used was stopped. Only somebody who read or used a version before is told that it was stopped (`stoppedSince`).
+    does not use it up. Questions that members left count while this person can do something about them (`questionsHere`); a reply to one's own question is told once, by its id; reports
+    about what somebody maintains stand on `/do` only (`reportsHere`). A lookup unasked that found nothing brings only the news that a version they used was stopped. Only somebody who read or used a version before is told that it was stopped (`stoppedSince`).
 14. **An agent looks things up by itself only when two people said so.** The person agrees for one connection, on the consent
     page or on `/connections` (`connections.auto_lookup_at`, null unless agreed), and an owner allows it for the organization
     (`orgs.auto_suggest`). `suggest_assets` and `report_use` without `explicit:true` need both, read again at every call
@@ -108,6 +109,8 @@ the person's own pages (/do) ───────────── browser ses
     connection are switched off on `/connections`, and the membership stays. Leaving is `leave()` in `ops/identity.ts`, the only way out: the chat
     (`leave_org`, which always asks on the trusted page) and `/do/leave/<organization>` (`viewLeaving`, `leaveHere` in `domain/connect.ts`) show
     `beforeLeaving()` and run it. An owner removes somebody and hands on what they looked after on `/do/people` (`apps/service/pages/people.ts`).
+    `/do/question/<id>` is for the person who asked and for the keepers who may deal with it, `/do/report/<id>` for whoever maintains what was reported and for the member who agreed to look
+    again (`apps/service/pages/questions.ts`); for everybody else neither exists.
     `packages/domain/keepers.ts` is the one place that knows who looks after what: what the reader may not see is counted there and never named, nor
     is something named as a member's while the reader still has to judge it. An operation that asks nothing back in a chat needs an entry in
     `OWN_PREVIEW` of `act.ts` before a page may offer it. The write stop holds back neither leaving nor removing.

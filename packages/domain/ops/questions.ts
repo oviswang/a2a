@@ -8,7 +8,7 @@ import { refuseUnsafe } from '../assets/checks.ts'
 import { fixedRef, input, readCursor, REF, text, writeCursor, type Obj } from '../assets/common.ts'
 import { findOps } from '../assets/find.ts'
 import { plain } from '../lookup.ts'
-import { aboutOf, eventsOf, forget, HELD_BY, inOrder, LEFT, nobodyThere, NOT_OWN, OWN, record, saysOutcome, SEES, seesParams, sharedMethod, stateOf, takeBack, type Outcome } from '../questions.ts'
+import { aboutOf, DAY, eventsOf, forget, HELD_BY, inOrder, LEFT, nobodyThere, NOT_OWN, OWN, record, saysOutcome, SEES, seesParams, sharedMethod, stateOf, takeBack, type Outcome } from '../questions.ts'
 
 const OPEN = 5, A_DAY = 10, ADDITIONS = 3, PAGE = 20
 
@@ -69,8 +69,6 @@ const withdrawQuestion = defineOp<{ question_id: string }, unknown>({
 
 // ── Those who deal with it ──────────────────────────────────────────────────────────────────
 
-/** Keepers read the day, and within it any order: the moment could be held against what somebody was seen doing just then. */
-const DAY = `to_char(q.created_at AT TIME ZONE 'UTC','YYYY-MM-DD')`
 const sameWork = (a: Row, b: Row): boolean => a['audience'] === b['audience'] && plain(a['task_kind']) === plain(b['task_kind']) && aboutOf(a) === aboutOf(b)
 const listQuestions = defineOp<{ status?: 'open' | 'answered'; task_kind?: string; cursor?: string }, unknown>({
   name: 'list_questions', title: '查看成员留下的问题', scope: 'org', allow: ['maintainer', 'owner'], write: false,
@@ -131,7 +129,7 @@ async function leadsTo(ctx: Ctx, name: string, ref: string): Promise<Method[]> {
 }
 const WORDS: Partial<Record<Handle['action'], string>> = { ask: '请提问的人补充', merge: '合并处理', answer: '答复', erase: '清除文字' }
 const handleQuestion = defineOp<Handle, unknown>({
-  name: 'handle_question', title: '处理成员留下的问题', scope: 'org', allow: ['maintainer', 'owner'], write: true, sensitive: true, orgLearning: (i) => i['action'] !== 'release' && i['action'] !== 'erase', confirmSometimes: true,
+  name: 'handle_question', title: '处理成员留下的问题', scope: 'org', allow: ['maintainer', 'owner'], write: true, sensitive: true, page: (i) => (/^[\w-]{1,80}$/.test(String(i['question_id'] ?? '')) ? `question/${i['question_id']}` : ''), orgLearning: (i) => i['action'] !== 'release' && i['action'] !== 'erase', confirmSometimes: true,
   description: 'Maintainers and owners, for a question from list_questions, with its version. claim takes it so that nobody else works on it, release gives it back. ask: text for whoever asked. answer: outcome with ref to an approved version of the whole organization. already_answered: that method covers it. other_name: name is another wording that already finds it; if it does not, propose a change first. condition_corrected: ref is the corrected version, or none while the correction is not approved. conflict and no_conclusion: text says why; the question stays open. merge: with_question_id and the reason as text, only for the same question; split takes one out again. erase: for a secret or personal data in the text. An answer reaches everybody whose question is in the group. Never write that somebody may have asked, and name nothing that only some people can see.',
   input: input({ question_id: text(100), version: { type: 'integer', minimum: 1 }, action: { enum: [...ACTIONS] }, text: text(1000), outcome: { enum: [...OUTCOMES] }, ref: REF, name: text(60), with_question_id: text(100) }, ['question_id', 'version', 'action']),
   confirm: async (ctx, i) => {

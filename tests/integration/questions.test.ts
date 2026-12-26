@@ -280,7 +280,7 @@ test('a preview nobody confirms is erased when its time is over', async () => {
 
 test('over HTTP the words of ours are English and those of a person stay as they are', async () => {
   const c = await s.authorize({ user: 'birk', clientName: 'Codex', singleOrg: 'studio' }), key = () => ({ 'idempotency-key': `k-${++n}` }), text = '竖排字幕按什么标准？'
-  const p = (await s.http(c.accessToken, 'leave_question', { input: ask({ text }) }, key())).body.data; assert.deepEqual([p.preview['Question (your exact text)'], p.preview['Who can see it']], [text, 'You and the maintainers and owners of this organization']); assert.ok(!/\p{Script=Han}/u.test(JSON.stringify(p.preview).replaceAll(text, '').replace(p.org, '').replace(p.preview.Organization, '')), JSON.stringify(p.preview))
+  const p = (await s.http(c.accessToken, 'leave_question', { input: ask({ text }) }, key())).body.data; assert.deepEqual([p.preview['Question (exact text)'], p.preview['Who can see it']], [text, 'You and the maintainers and owners of this organization']); assert.ok(!/\p{Script=Han}/u.test(JSON.stringify(p.preview).replaceAll(text, '').replace(p.org, '').replace(p.preview.Organization, '')), JSON.stringify(p.preview))
   await w.approve('user_birk', p.intent_id); const done = (await s.http(c.accessToken, 'leave_question', { input: {}, intent_id: p.intent_id }, key())).body.data; assert.equal(done.message, 'The organization has it now. That is not an answer yet, and it does not become a method by itself.')
   const found = (await s.http(c.accessToken, 'my_feedback_receipts', { input: {} })).body.data.questions.find((q: Obj) => q['question_id'] === done.question_id); assert.deepEqual([found.entries[0].text, found.message], [text, done.message])
 })

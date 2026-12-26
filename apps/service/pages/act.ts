@@ -109,20 +109,29 @@ export function actPages(env: Env, kit: PageKit): express.Router {
   /** One line of the made-up example. */
   const made = (res: Response, of: keyof typeof EXAMPLE): string => inLang(res)(EXAMPLE[of], tell(EXAMPLE[of]) ?? EXAMPLE[of])
 
+  /** How a question stands, for keepers and for the person who asked. */
+  const PENDING: Record<string, readonly [zh: string, en: string]> = { waiting: ['等待处理', 'waiting'], being_looked_at: ['有人正在处理', 'somebody is looking at it'], needs_more: ['等提问的人补充', 'waits for the person who asked'], answered: ['已经答复，还没有方法', 'answered, without a method so far'] }
+  const ASKED: Record<string, readonly [zh: string, en: string]> = { ...PENDING, needs_more: ['需要你再看一下', 'needs another look from you'], answered: ['有答复', 'has an answer'] }
+
   // ── What waits ────────────────────────────────────────────────────────────────────────────
   const FIRST_FEW = 50
   r.get(['/do', '/do/all/:org'], signedIn(async (req, res, me) => {
     const whole = req.params['org'] as string | undefined, { stopped, orgs, invitations: asked } = await viewWaiting(env, me.userId, whole), invitations = whole ? [] : asked, t = inLang(res), several = orgs.length > 1
-    const dot = t(' · ', ' · '), at = (id: string) => (several ? `/${id}` : ''), waits = orgs.some((o) => o.proposals.length || o.checks.length || o.approvals.length || o.later)
+    const dot = t(' · ', ' · '), at = (id: string) => (several ? `/${id}` : ''), waits = orgs.some((o) => o.proposals.length || o.checks.length || o.approvals.length || o.later || o.questions.length || o.follow.length || o.reports.length || o.asked.some((q) => q.status === 'needs_more'))
     /** The first of a long list, and how many there are. */
     const some = <T>(o: Place, list: T[], show: (x: T) => Html): Html => html`${(whole ? list : list.slice(0, FIRST_FEW)).map(show)}${!whole && list.length > FIRST_FEW && html`<p>${t(`共 ${list.length} 项，这里先列出 ${FIRST_FEW} 项。`, `${list.length} in all. These are the first ${FIRST_FEW}.`)} <a href="/do/all/${o.id}">${t('看全部', 'See all')}</a></p>`}`
     send(res, t('等你处理的事', 'Waiting for you'), html`${stopped && pausedNotice(res)}${invitations.map((i) => html`<section><h2>${t('你收到一份邀请', 'You have an invitation')}</h2>${facts([[t('组织', 'Organization'), i.org_name], [t('邀请人', 'Invited by'), i.invited_by], [t('邀请人邮箱', 'Address of the inviter'), i.invited_by_email ?? t('没有记录', 'Not recorded')], [t('你的权限', 'Your permissions'), rights(res, i.permissions)], [t('邀请到期', 'Expires'), when(i.expires_at, langOf(res))]])}<p><a class="button" href="/do/join/${i.invitation_id}">${t('查看并加入', 'See it and join')}</a></p></section>`)}
       ${!waits && !invitations.length && html`<p>${t('现在没有等你处理的事。', 'Nothing is waiting for you.')}</p>`}${!orgs.length && !invitations.length && html`<p>${t('你还没有加入任何组织。', 'You do not belong to any organization yet.')}</p>`}
-      ${orgs.filter((o) => orgs.length === 1 || o.owner || o.closed || o.proposals.length || o.checks.length || o.approvals.length || o.later || o.own.length).map((o) => html`<section><h2>${o.place.name}</h2>
+      ${orgs.filter((o) => orgs.length === 1 || o.owner || o.closed || o.proposals.length || o.checks.length || o.approvals.length || o.later || o.own.length || [o.questions, o.pending, o.asked, o.follow, o.reports].some((x) => x.length)).map((o) => html`<section><h2>${o.place.name}</h2>
         ${o.closed && html`<p>${t('组织正在核对成员和授权，暂时只有所有者可以进入。', 'The organization is checking its members and authorizations. For now only owners can enter.')}</p>`}
         ${some(o.place, o.proposals, (p) => go(`/do/proposal/${p.id}`, p.title, `${p.change ? t('修改建议', 'Suggested change') : t('新提案', 'New proposal')}${dot}${kindName(res, p.kind)}${dot}${t('接受或退回', 'accept or send back')}`))}
         ${some(o.place, o.checks, (v) => go(`/do/version/${v.ref}${at(o.place.id)}`, v.title, `${kindName(res, v.kind)}${dot}${t('请你检查', 'needs your check')}`))}
         ${some(o.place, o.approvals, (v) => go(`/do/version/${v.ref}${at(o.place.id)}`, v.title, `${kindName(res, v.kind)}${dot}${t('检查通过了，可以批准', 'passed the check, ready to approve')}`))}${!!o.later && html`<p>${t(`还有 ${o.later} 个版本你检查过，这里没有逐个看能不能批准。`, `You checked ${o.later} more versions. Whether they can be approved was not looked at here.`)} <a href="/do/all/${o.place.id}">${t('看全部', 'See all')}</a></p>`}
+        ${some(o.place, o.questions, (q) => go(`/do/question/${q.id}`, q.text, `${t('成员的问题', 'Question of a member')}${dot}${q.day}${dot}${q.status === 'being_looked_at' ? t('你已经领取', 'you have taken it') : t('请你答复', 'needs an answer')}`))}
+        ${some(o.place, o.follow, (f) => go(`/do/report/${f.id}`, f.changed ?? f.id, t('请你说说后来怎样', 'please say how it went')))}
+        ${some(o.place, o.reports, (r) => go(`/do/report/${r.id}`, r.title ?? r.ref, `${r.severity === 'critical' ? t('严重问题', 'Critical problem') : t('使用反馈', 'Report from use')}${dot}${r.issue_type}${dot}${r.day}`))}
+        ${!!o.pending.length && more(t(`其他还没有解决的问题（${o.pending.length}）`, `Other open questions (${o.pending.length})`), some(o.place, o.pending, (q) => go(`/do/question/${q.id}`, q.text, `${q.day}${dot}${PENDING[q.status] ? t(...PENDING[q.status]!) : ''}`)))}
+        ${!!o.asked.length && html`<h3>${t('你留下的问题', 'Questions you left')}</h3>${some(o.place, o.asked, (q) => go(`/do/question/${q.id}`, q.text, `${q.day}${dot}${t(...ASKED[q.status]!)}`))}`}
         ${!!o.own.length && html`<h3>${t('你提交的，等别人处理', 'Yours, waiting for somebody else')}</h3>${some(o.place, o.own, (x) => go(x.id ? `/do/proposal/${x.id}` : `/do/version/${x.ref}${at(o.place.id)}`, x.title, x.id ? t('等另一位维护人接受', 'waits for another maintainer to accept it') : t('等别人检查并批准', 'waits for others to check and approve it')))}${o.alone && alone(res, o.owner, o.place)}`}
         ${o.empty && html`<p>${t('这里还没有你可以使用的方法。', 'There is nothing here yet that you may use.')}</p>${firstMethod(langOf(res))}${o.owner && html`<p>${t('可以先放三条：一个常用方法、一个容易犯的错、一个看起来不对但其实允许的例子。', 'Start with three things: a method you use often, a usual mistake, and a case that looks wrong but is allowed.')}</p>`}
           <p class="note"><strong>${made(res, 'label')}</strong></p>${facts([[t('方法', 'Method'), made(res, 'title')], [t('步骤', 'Steps'), made(res, 'steps')], [t('容易犯的错', 'Usual mistake'), made(res, 'usual_mistake')], [t('例外', 'Exception'), made(res, 'exception')]])}`}

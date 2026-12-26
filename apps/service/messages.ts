@@ -148,6 +148,7 @@ export const MESSAGES: Record<string, string> = {
   '请写明答复的结果 outcome。': 'Say what came of it in outcome.', '这一步的内容不对，请按 needs 和 may_have 填写。': 'This step was given the wrong fields. Follow needs and may_have.', '只能合并同一类工作、同样的人能看到、相关版本也相同的问题。': 'Only questions about the same kind of work, for the same audience and about the same version can be merged.',
   '只能用整个组织都能看到、现在可以使用的已批准版本来答复。': 'An answer can only name an approved version that the whole organization can see and may use now.', '用这个说法还找不到这个方法。请先提出修订，把它加进 details.search_words 或任务类型，批准以后再这样答复。': 'This wording does not find that method yet. Propose a change first that adds it to details.search_words or to the task kinds, and answer like this once it is approved.',
   // L3
+  '{n} 个问题等你处理': 'questions waiting for you: {n}', '你留下的问题有了答复': 'there is an answer to your question', '你留下的问题需要你再看一下': 'your question needs another look from you', '可以在这里查看：{}': 'See it here: {}',
   // L4
   '这是待复验的候选版本，请先独立评审。': 'This version still waits for its independent review. Review it on your own first.',
   '这条依据有争议，正在等维护人裁定。受影响的步骤先停下，其他检查可以继续，不要自行选一边。': 'This rule is disputed and waits for a maintainer. Pause the steps that depend on it, go on with the other checks, and do not pick a side yourself.',

@@ -166,6 +166,49 @@ for (const [lang, t] of Object.entries(TALK)) test(`with one thumb, ${lang}: wha
   } finally { await s.close() }
 })
 
+const ASK = {
+  zh: { first: '烧录进画面的字幕，按哪份标准检查重叠？片头和片尾也要看吗？', same: '硬字幕怎么查两条叠在一起？', later: '竖屏短片的字幕要离底边多远？', kind: '字幕检查', other: '竖屏排版', note: '第二步就是查重叠，片头片尾一起看。', why: '问的都是压进画面的字幕', back: '是整集还是只有预告片？', more: '只有预告片，三十秒以内。', still: '片尾的滚动字幕还是会误报。', report: '竖屏时两条字幕叠在一起，没有提示。', fixed: '第二步加上了竖屏画面', looked: '看了三条竖屏短片，重叠都有提示。' },
+  en: { first: 'Which standard covers overlaps in subtitles that are burnt into the picture? Do titles and credits count too?', same: 'How do I find two burnt-in subtitles on top of each other?', later: 'How far from the bottom edge do subtitles of a vertical short stay?', kind: 'subtitle check', other: 'vertical layout', note: 'Step 2 looks for overlaps. Include titles and credits.', why: 'Both are about subtitles in the picture', back: 'Is it the whole episode or only the trailer?', more: 'Only the trailer, less than thirty seconds.', still: 'Rolling credits are still reported by mistake.', report: 'On vertical video two subtitles overlap and nothing is said.', fixed: 'Step 2 now covers vertical video', looked: 'Watched three vertical shorts. Every overlap was reported.' },
+} as const
+for (const [lang, t] of Object.entries(TALK)) test(`with one thumb, ${lang}: a question is answered, read and taken back, and a report is followed up`, { skip: NO_BROWSER }, async () => {
+  const { w, sent } = await studio(t), a = ASK[lang as keyof typeof ASK]; w.env.orgLearning = 'on'
+  const s = await startTestService(w), { as, look, problems } = phone(s, t, lang, 60), at = (u: string) => w.session(u, 'claude_code', 'studio'), [lin, zhou, mei] = [await at('lin'), await at('zhou'), await at('mei')]
+  const left = async (who: typeof lin, text: string, kind: string): Promise<string> => (await who.confirmed('leave_question', { text, task_kind: kind })).question_id, step = (page: any, name: string) => page.locator(`button[name=step][value=${name}]:visible`).first().click(), text = (page: any) => page.locator('main').innerText() as Promise<string>
+  /** Unfolds the part that holds this button, and fills in what stands next to it. */
+  const fill = async (page: any, form: string, fields: Record<string, string>) => {
+    const part = page.locator(`details:has(${form})`); if (await part.count() && !await part.first().evaluate((d: any) => d.open)) await part.first().locator('summary').click()
+    for (const [name, value] of Object.entries(fields)) { const f = page.locator(`form:has(${form}) [name=${name}]`).first(); await (name === 'ref' ? f.selectOption(value) : f.fill(value)) }
+    await page.locator(`form:has(${form}) button[name=step]`).first().click()
+  }
+  try {
+    const { ref } = await accept(await at('ana'), sent); await w.sql(`DO $$ BEGIN SET LOCAL session_replication_role=replica; UPDATE asset_versions SET status='verified', verified_at=now() WHERE org_id='studio' AND asset_id||'@'||revision='${ref}'; END $$`)
+    const first = await left(lin, a.first, a.kind), same = await left(zhou, a.same, a.kind), later = await left(lin, a.later, a.other)
+    const { use_id } = await zhou.call('report_use', { explicit: true, ref: 'asset:' + ref, purpose: 'internal_production', task_alias: 'episode 7' }), { issue_id } = await zhou.call('give_feedback', { use_id, note: a.report, issue_type: 'missed_overlap' })
+
+    const ana = await as('ana', 390); await ana.goto(`${s.origin}/do`); await look(ana, 'waiting-questions', true)
+    await ana.locator(`a[href="/do/question/${first}"]`).click(); await look(ana, 'question', true); assert.equal(await ana.locator('script').count(), 0)
+    await step(ana, 'claim'); await look(ana, 'question-taken')
+    await fill(ana, 'button[value=merge]', { text: a.why }); await look(ana, 'question-together-check'); await step(ana, 'confirm'); await look(ana, 'question-together')
+    await fill(ana, 'button[value=ask]', { text: a.back }); await look(ana, 'question-ask-check'); await step(ana, 'confirm'); await look(ana, 'question-asked-back')
+
+    const own = await as('lin', 360); await own.goto(`${s.origin}/do`); await look(own, 'waiting-own-questions'); await own.goto(`${s.origin}/do/question/${first}`); await look(own, 'own-question-asked-back'); assert.ok(!(await text(own)).includes(a.same))
+    await fill(own, 'button[value=add]', { text: a.more }); await look(own, 'own-question-add-check'); await step(own, 'confirm')
+    await ana.goto(`${s.origin}/do/question/${first}`); assert.ok((await text(ana)).includes(a.more)); await fill(ana, 'input[value=already_answered]', { ref, text: a.note }); await look(ana, 'question-answer-check'); await step(ana, 'confirm'); await look(ana, 'question-answered', true)
+    await own.goto(`${s.origin}/do/question/${first}`); assert.ok((await text(own)).includes(a.note)); await look(own, 'own-question-answered', true); await own.goto(`${s.origin}/do/question/${same}`); assert.equal(await own.locator('h1').count(), 1); assert.ok(!(await text(own)).includes(a.same), 'the question of somebody else')
+    // Refused, with what was typed still there.
+    await own.goto(`${s.origin}/do/question/${first}`); await fill(own, 'button[value=add]', { text: `${a.still} password: hunter2-secret` }); await look(own, 'own-question-refused'); assert.ok((await own.locator('details[open] textarea').inputValue()).startsWith(a.still))
+    await own.goto(`${s.origin}/do/question/${later}`); await fill(own, 'button[value=withdraw]', {}); await look(own, 'own-question-withdraw-check'); await step(own, 'confirm'); await look(own, 'own-question-withdrawn')
+    const alone = await left(mei, a.later, a.other); await w.sql(`UPDATE memberships SET permissions='{member}' WHERE org_id='studio' AND user_id='user_ana'`)
+    const owner = await as('mei', 360); await owner.goto(`${s.origin}/do/question/${alone}`); await look(owner, 'own-question-alone')
+
+    await owner.goto(`${s.origin}/do`); await owner.locator(`a[href="/do/report/${issue_id}"]`).click(); assert.ok((await text(owner)).includes(a.report)); await look(owner, 'report')
+    await mei.call('close_issue', { issue_id, changed: a.fixed, follow_up_by: t.people.mei, watch_until: new Date(w.env.now().getTime() + 3_600_000).toISOString() }); w.advance(61)
+    await owner.goto(`${s.origin}/do`); await owner.locator(`a[href="/do/report/${issue_id}"]`).click(); await look(owner, 'report-follow-up'); await owner.locator('input[value=held]').check(); await owner.locator('textarea').fill(a.looked); await step(owner, 'follow'); await look(owner, 'report-done')
+    // The question of somebody else, and the text with a password in it.
+    assert.deepEqual(problems.map((x) => /status of (\d+)/.exec(x)?.[1] ?? x), ['404', '422'])
+  } finally { await s.close() }
+})
+
 test('what somebody wrote stays text: no element, no address and no request comes out of it, and nothing sticks out', { skip: NO_BROWSER }, async () => {
   const { w } = await studio(TALK.zh), s = await startTestService(w), { as, look, problems } = phone(s, TALK.zh, 'zh', 40), lin = await w.session('lin', 'claude_code', 'studio'), foreign: string[] = []
   try {
