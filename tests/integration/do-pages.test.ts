@@ -234,6 +234,9 @@ test('an approved version that must not be used now says why, and tells whoever 
   const keeper = await seen('ana'); assert.match(keeper, /它到了复验日期，要重新检查。/); assert.doesNotMatch(keeper, /这个版本目前不建议使用。|这里没有需要你做的事/)
   assert.match(keeper, /给 cut@1 提一个修改/); assert.match(keeper, /停用 cut@1/); assert.match(keeper, /重新检查一个已批准的版本，目前需要 Claude Code 或 Codex 里的 A2A Companion/); assert.match(keeper, /oviswang\/a2a\/tree\/main\/adapters/)
   const reader = await seen('lin'); assert.match(reader, /请先联系维护人/, 'what get_version says'); assert.match(reader, /这里没有需要你做的事/); assert.doesNotMatch(reader, /提一个修改/)
+  // In English as well, whatever the reason is.
+  await web.lin.open('/language/en?next=/do'); const why = async () => /<p class="warn">([^<]*)</.exec(await seen('lin'))![1]!; assert.match(await why(), /Contact its maintainer first/)
+  await w.sql(`UPDATE asset_versions SET revalidate_at=NULL WHERE org_id='studio' AND asset_id='cut'`); await w.sql(`INSERT INTO issues(org_id,issue_id,target_type,target_id,target_rev,issue_type,severity,confirmed_at) VALUES ('studio','i-1','asset','cut',1,'wrong_result','critical',now())`); assert.doesNotMatch(await why(), /\p{Script=Han}/u)
 })
 
 test('a suggested change: what changes and why comes first, sending it back names a reason, and its known failures are asked for', async () => {
