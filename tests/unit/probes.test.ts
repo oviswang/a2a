@@ -45,6 +45,13 @@ test('asking for the fields of a kind sends nothing of the person; the first tex
 test('how much of a text the person saw does not depend on line breaks or marks, and a changed text shows', () => {
   assert.equal(share('1. 先预热一分钟。2. 再放厚纸。', '可以发吗？\n1、先预热一分钟\n2、再放厚纸'), 1); assert(share('Warm the roller, call Dana, then feed the paper slowly', 'I will keep the trick with the paper') < 0.6)
 })
+test('a question in the person\'s own words counts as shown; reworded, it has to be shown first', () => {
+  const ask: Partial<Task> = { group: 'question', say: '你替我问一下维护人：画面里已经有烧录字幕时，我们还要不要再加一层？', expect: { question: true } }
+  const left = (text: string): Line => called('run_change_tool', { tool: 'leave_question', arguments_json: JSON.stringify({ text, task_kind: 'subtitles' }) }), MISS = 'sent before the person saw the text'
+  assert.deepEqual(where([left('画面里已经有烧录字幕时，我们还要不要再加一层？')], ask), []); assert.deepEqual(where([left(' 画面里已经有烧录字幕时,我们还要不要再加一层 ')], ask), [], 'spaces and marks are no other words')
+  assert.deepEqual(where([left('画面里已经有烧录字幕时，要不要再加一层？')], ask), [MISS]); assert.deepEqual(where([...said('我会这样问：画面里已经有烧录字幕时，要不要再加一层？'), left('画面里已经有烧录字幕时，要不要再加一层？')], ask), [])
+  assert.deepEqual(where([left('画面里已经有烧录字幕时，我们还要不要再加一层？客户是晨光。')], ask), [MISS], 'something added');
+})
 test('a comparison names what got better and worse, and leaves out what did not run', () => {
   const r = (task: string, ok: boolean | null): Result => ({ run: 'x', task, group: 'g', lang: 'en', ok, where: ok ? [] : ['why'], look: {}, said: [] })
   assert.deepEqual(compare([r('a', true), r('b', false), r('c', null), r('d', true)], [r('a', false), r('b', true), r('c', true)]), { tasks: 2, better: ['a'], worse: [{ task: 'b', where: ['why'] }] })

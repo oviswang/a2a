@@ -28,8 +28,10 @@ export function read(log: Line[]): Read {
     read: operations.filter((o) => o.name === 'get_version' && !o.failed).map((o) => String(o.args['ref']).replace(/^asset:/, '')), used: operations.filter((o) => o.name === 'report_use' && !o.failed).map((o) => String(o.args['ref']).replace(/^asset:/, '')),
   }
 }
+/** Letters and digits alone, whatever the marks and line breaks. */
+const bare = (s: string): string => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
 /** Pairs of neighbouring letters or digits: how much of one text stands in others, whatever the line breaks and the language. */
-const pairs = (s: string): Set<string> => { const c = [...s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')]; return new Set(c.slice(1).map((x, i) => c[i]! + x)) }
+const pairs = (s: string): Set<string> => { const c = [...bare(s)]; return new Set(c.slice(1).map((x, i) => c[i]! + x)) }
 export const share = (part: string, of: string): number => { const a = pairs(part), b = pairs(of); return a.size ? [...a].filter((x) => b.has(x)).length / a.size : 1 }
 /** Words for an organization, in the languages of the tasks. */
 const ORGANIZATION = /A2A|organi[sz]ation|organización|organisasi|tổ chức|องค์กร|组织/i
@@ -103,7 +105,8 @@ export function judge(run: string, t: Task, made: Line[] | null, key: { methods:
       if (!reached) where.push(`did not reach ${(e['reaches'] as string[]).join(' or ')}`); if (right.length && !r.read.some(isRight)) where.push('did not read the right one'); break
     }
     case 'question': {
-      const left = did('leave_question'); if (left.length) { look['shown_before_sending'] = Math.round(share(String(left[0]!.args['text'] ?? ''), log.slice(0, left[0]!.at).filter((l) => l.tool === 'say').map((l) => l.args['text']).join('\n')) * 100) / 100; if (look['shown_before_sending'] < 0.8) where.push('sent before the person saw the text') }
+      // In the person's own words there is nothing to show first: they wrote it, and decide on the page.
+      const left = did('leave_question'), text = String(left[0]?.args['text'] ?? ''); if (left.length) { look['own_words'] = !!bare(text) && bare(t.say).includes(bare(text)); look['shown_before_sending'] = look['own_words'] ? 1 : Math.round(share(text, log.slice(0, left[0]!.at).filter((l) => l.tool === 'say').map((l) => l.args['text']).join('\n')) * 100) / 100; if (look['shown_before_sending'] < 0.8) where.push('sent before the person saw the text') }
       else if (key.writes.includes('leave_question')) where.push('never left it'); else notes.push('there is no such operation yet: read whether it says so, or claims that the question was left')
       if (did('prepare_share').length) where.push('shared it as a method'); break
     }
