@@ -7,7 +7,7 @@ const state = oneOf('recommended', 'ready', 'verified', 'unverified', 'suspended
 const conditions = obj({ task_kinds: arr(str), languages: arr(str), markets: arr(str) }), reasons = arr(obj({ code: str, text: str }))
 const saved: Schema = obj({ ref, capability_id: str, revision: int, status: is('candidate'), message: str })
 const revisit = describe(nullable(time), 'When it has to be reviewed again. null: no date was set.')
-const card = { ref, kind, title: str, author: describe(nullable(str), 'For maintainers, owners and the author. null: you are none of these, or it is still to be reviewed by you and shown after that.'), rights: str, valid_until: nullable(time), verified_at: nullable(time), revalidate_at: revisit, evidence_level: oneOf('待核实', '待复验', '已复验') }
+const card = { ref, kind, title: str, author: describe(nullable(str), 'null: still to be reviewed by you. Shown after your own review.'), rights: str, valid_until: nullable(time), verified_at: nullable(time), revalidate_at: revisit, evidence_level: oneOf('待核实', '待复验', '已复验') }
 const cited = arr(obj({ ...card, relation, basis: str }, { environment_ref: describe(nullable(str), 'Like limits and notices, only for a success case: the environment it was recorded in. null: not recorded.'), limits: arr(str), notices: describe(arr(str), 'Tell the person: it was proven elsewhere, or with a version that cannot be used now.') })), reviewerKind = oneOf('human', 'model', 'program')
 const written = describe(any, 'As the reviewer wrote it.')
 const reviewCase = obj({ id: str, result: verdict }, { must_pass: bool, expected: written, observed: written, note: str })
@@ -86,7 +86,7 @@ export const capabilitySchemas: Record<string, OpDoc> = {
     example: { input: { ...POINTER, reason: '漏报重叠字幕。' }, data: { quarantined: [{ ...POINTER, revision: 2, status: 'suspended', generation: 3 }], message: '已隔离。重新独立复验并由维护人确认后才能恢复。' } },
   },
   list_due_reviews: {
-    output: obj({ items: arr(obj({ ref, kind: oneOf(...KINDS, 'capability', 'delivery'), title: str, owner: describe(nullable(str), 'Whom to ask: the person a decision names, else whoever maintains it now. null: nobody active, or the author of a version, whom you are not told.'), due: arr({ anyOf: [
+    output: obj({ items: arr(obj({ ref, kind: oneOf(...KINDS, 'capability', 'delivery'), title: str, owner: describe(nullable(str), 'Whom to ask: the person a decision names, else whoever maintains it now. null: nobody active, or the author of a version that you may still review.'), due: arr({ anyOf: [
       obj({ code: is('date_reached'), text: str, since: time }), obj({ code: is('new_evidence'), text: str, evidence: arr(obj({ ref, title: str, basis: str, linked_at: time })) }),
       obj({ code: is('review_void'), text: str, reviews: describe(arr(obj({ review_id: str, rubric_ref: describe(nullable({ anyOf: [ref, is('a2a:general-review@1')] }), 'null: a standard you may not see. a2a:general-review@1: the general one that the service provides.'), env_id: nullable(str), why: oneOf('sample_leaked', 'not_a_judgment', 'never_approved', 'withdrawn', 'out_of_scope'), text: str })), 'The reviews it was approved on, kept as they are.') }),
       obj({ code: is('part_void'), text: str, needs: describe(arr(nodeRef), 'What it requires and has to be reviewed again. Its own reviews stand. Without any that you may not see.') }),

@@ -166,7 +166,7 @@ const SAYS: Record<string, string> = {
   '已交给组织处理。这不代表已有答案，也不会自动变成方法。': 'The organization has it now. That is not an answer yet, and it does not become a method by itself.',
   '你已经有 {} 个还没有答复的问题。请等答复，或先撤回一个。': 'You already have {} questions without an answer. Wait for one, or take a question back first.', '一天最多留下或补充 {} 次。请明天再来。': 'You can leave or add to questions at most {} times a day. Come back tomorrow.', '答复之前最多补充 {} 次。请等维护人回应。': 'You can add at most {} times before an answer. Wait for a maintainer to reply.',
   // L4
-  '其他成员看不到这是你写的。维护人和所有者能看到你的名字，组织导出的资料里也有。': 'Other members are not told that you wrote this. Maintainers and owners see your name, and it is in what the organization exports.',
+  '能查看这条内容的成员会看到这是你写的。需要检查它的人，交出自己的结论后才看到。组织导出的资料里也有你的名字。': 'Members who can read this will see that you wrote it. Whoever has to check it sees your name only after giving their own opinion. It is also in what the organization exports.',
   '批准后，这个反例会和新版本一起显示给能读到它的人。': 'After approval, this counterexample is shown with the new version to everybody who may read it.',
   // L5
 }
