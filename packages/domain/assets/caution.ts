@@ -2,7 +2,7 @@
 import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { beijing, formatRef } from '#core/util.ts'
-import { accessParams, requiredLinks, type Node } from '../access.ts'
+import { accessParams, requiredLinks, type Closure, type Node } from '../access.ts'
 import { nodeRef } from '../capabilities/graph.ts'
 import { contested, contestedAmong, SAID, stoppedAll } from '../capabilities/state.ts'
 
@@ -14,6 +14,8 @@ export const NEWER_STOPPED = `(a.newer_stopped AND NOT EXISTS (SELECT 1 FROM def
 
 /** `reason` is for keepers. `stop`: work under way has to stop too. A disagreement, and a newer version that was stopped, only keep new work away. */
 export interface Aside { reason?: string; notice: string; stop?: true }
+/** A rule that another one contradicts, and whatever is kept from use by nothing but such a rule: it waits for a ruling, and the rest of the work does not. */
+export const RULE_DISPUTED: Aside = { reason: 'conflict', notice: '这条依据有争议，正在等维护人裁定。受影响的步骤先停下，其他检查可以继续，不要自行选一边。' }
 const DISPUTED: Aside = { reason: 'review_contested', notice: '它或它依赖的资料，独立复验存在分歧或已经失效，待维护人处理。新任务请先不要采用。' }
 
 /** Of these versions, as `id@revision`, the ones that something was found against, in them or in what they require. Given an environment, only what was found there or for every environment. */
@@ -31,10 +33,18 @@ export async function doubtful(ctx: Ctx, assets: { id: string; revision: number 
   return new Map(found.map((n) => { const why = stopped.get(nodeRef(n)); return [formatRef(n.id, n.revision), why ? { reason: why === 'failed' ? 'review_contested' : why, notice: SAID[why], stop: true } : DISPUTED] }))
 }
 
+/** Of these, the ones kept from use by nothing but approved rules in dispute that this person may read. Of the others nothing is said, not even that. */
+export async function onHold(ctx: Ctx, closures: Closure[]): Promise<boolean[]> {
+  const only = closures.map((c) => !c.available && c.blocked.every((b) => b.reason === 'conflict')), refsOf = (c: Closure) => c.blocked.map((b) => formatRef(b.node.id, b.node.revision)), refs = [...new Set(closures.flatMap((c, n) => (only[n] ? refsOf(c) : [])))]
+  const told = new Set(refs.length ? (await ctx.tx.rows(`SELECT a.asset_id||'@'||a.revision AS ref FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision WHERE a.asset_id||'@'||a.revision=ANY($4) AND a.can_read AND v.status='verified'`, [...accessParams(ctx), refs])).map((r) => r['ref']) : [])
+  return closures.map((c, n) => only[n]! && refsOf(c).every((r) => told.has(r)))
+}
+
 /** In words for everybody, or null when it may be offered. */
 export function setAside(v: Row, doubt: Aside | undefined): Aside | null {
   if (v['reason'] === 'no_remote_capability') return { notice: '当前不可用：没有获准的远端能力。只提供说明和输入输出要求。' }
   if (v['reason'] === 'not_effective_yet') return { notice: `这个版本从 ${beijing(v['payload'].valid_from)} 起生效，现在还不能使用。` }
+  if (v['reason'] === 'conflict' && ['verified', 'candidate'].includes(v['status'])) return RULE_DISPUTED          // one that was stopped as well is stopped
   if (v['reason']) return null
   if (doubt) return doubt
   return v['newer_stopped'] ? { reason: 'newer_version_suspended', notice: '较新的版本已停用，这个旧版本也不再推荐。需要恢复时，请维护人重新确认这个版本。' } : null

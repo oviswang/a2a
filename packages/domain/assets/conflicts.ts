@@ -47,7 +47,7 @@ export async function openConflictIssues(ctx: Ctx, ref: string, others: string[]
 
 const resolve = defineOp<{ issue_ids: string[]; keep_ref: string; reason: string }, unknown>({
   name: 'resolve_conflict', title: '处理相互矛盾的依据', scope: 'org', allow: ['maintainer', 'owner'], sensitive: true, write: true,
-  description: 'Use after a maintainer has read both sides of a contradiction (get_version shows them under conflicts) and decided which one holds. Keeps keep_ref, which must be an asset this person maintains unless they are an owner, suspends the contradicting versions, and closes these issues. The kept version still needs its normal review before it is recommended.',
+  description: 'Use after a maintainer has read both sides of a contradiction (get_version shows them under conflicts) and decided which one holds. Keeps keep_ref, which must be an asset this person maintains unless they are an owner, suspends the contradicting versions, and closes these issues. Whatever requires a suspended one stops, and checks measured by a suspended standard stop counting. The kept version still needs its normal review before it is recommended.',
   input: input({ issue_ids: { ...array(text(80)), minItems: 1 }, keep_ref: REF, reason: text(1000) }, ['issue_ids', 'keep_ref', 'reason']),
   handler: async (ctx, i) => {
     refuseUnsafe(ctx, { reason: i.reason })
@@ -74,7 +74,8 @@ const resolve = defineOp<{ issue_ids: string[]; keep_ref: string; reason: string
       `UPDATE issues SET status='closed', resolution=$3, updated_at=$4 WHERE org_id=$1 AND issue_type='conflict' AND status<>'closed'
        AND trait IN (SELECT i.trait FROM issues i JOIN unnest($2::text[]) r ON i.target_id||'@'||i.target_rev=r WHERE i.org_id=$1 AND i.issue_type='conflict')`, [ctx.org.id, suspended, i.reason, ctx.now])
     await ctx.audit('conflict.resolved', i.keep_ref, { issues: i.issue_ids })
-    return { kept: i.keep_ref, suspended, usable: (await latestVisible(ctx, keep.id))?.access.usable ?? false }
+    const standard = await ctx.tx.one(`SELECT 1 FROM asset_versions WHERE org_id=$1 AND kind='judgment' AND asset_id||'@'||revision=ANY($2) LIMIT 1`, [ctx.org.id, suspended])
+    return { kept: i.keep_ref, suspended, usable: (await latestVisible(ctx, keep.id))?.access.usable ?? false, ...(standard ? { notice: '已停用的标准不再作数：用它做过的检查不再计入，受影响的版本要按有效的标准重新检查。' } : {}) }
   },
 })
 export const conflictOps: Op[] = [resolve]

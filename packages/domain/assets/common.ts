@@ -93,7 +93,7 @@ export async function openConflicts(ctx: Ctx, id: string, revision: number): Pro
      LEFT JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision
      WHERE mine.org_id=app_org() AND mine.issue_type='conflict' AND mine.status<>'closed' AND mine.target_type='asset' AND mine.target_id=$4 AND mine.target_rev=$5
      ORDER BY v.asset_id, v.revision`, [...accessParams(ctx), id, revision])
-  return rows.map((r) => ({ issue_id: r['issue_id'], other: { ref: refOf(r), statement: r['details']?.statement ?? null, source: r['payload'].source ?? null, valid_from: r['payload'].valid_from ?? null, valid_until: r['details']?.valid_until ?? null } }))
+  return rows.map((r) => ({ issue_id: r['issue_id'], other: { ref: refOf(r), statement: r['details']?.statement ?? r['payload'].rubric ?? null, source: r['payload'].source ?? null, valid_from: r['payload'].valid_from ?? null, valid_until: r['details']?.valid_until ?? null } }))
 }
 
 /** The versions that some access rows `a` are about, as `v`, with the license as `l`, the details as `d` and, for a resource, what it is itself used under as `u`. */

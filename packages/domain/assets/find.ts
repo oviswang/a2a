@@ -9,7 +9,7 @@ import { LOOKUP, WORD_BY_WORD, mayActAlone, onlyShortFacts, plain, sameTask, tas
 import { NO_LONGER, newsInPassing, sayStopped } from '../attention.ts'
 import { nodeRef } from '../capabilities/graph.ts'
 import { opinionsFor } from '../capabilities/reviews.ts'
-import { NEWER_STOPPED, caution, contestedWithin, doubtful, setAside } from './caution.ts'
+import { NEWER_STOPPED, RULE_DISPUTED, caution, contestedWithin, doubtful, onHold, setAside } from './caution.ts'
 import { beside } from './beside.ts'
 import { refReadable } from './checks.ts'
 import { capabilityStates, contested, UNLEAKED, type Status } from '../capabilities/state.ts'
@@ -225,7 +225,8 @@ const getVersion = defineOp<{ ref: string }, unknown>({
     const more = (await ctx.tx.one(`SELECT EXISTS(SELECT 1 FROM ${HUMAN_REVIEW}) AS reviewed, ${NEWER_STOPPED} AS newer_stopped, ${authorHidden('$1')} AS author_hidden, least(l.valid_until,u.valid_until) AS license_until, l.purposes, u.purposes AS under FROM ${READABLE} WHERE v.asset_id=$4 AND v.revision=$5`, [...accessParams(ctx), v['asset_id'], v['revision']]))!
     const conflicts = await openConflicts(ctx, v['asset_id'], v['revision']), full: Row = { ...v, ...more, reason: v.access.reason }, keeper = isKeeper(ctx)
     await weigh(ctx, [full])
-    const short = v.access.usable && (await lacking(ctx, [idOf(v)])).size > 0, aside = setAside(full, v.access.usable && !short ? (await doubtful(ctx, [idOf(v)])).get(ref) : undefined), usable = v.access.usable && !short && !aside
+    const short = v.access.usable && (await lacking(ctx, [idOf(v)])).size > 0, held = short && !!(await onHold(ctx, [await requiredClosure(ctx, { type: 'asset', ...idOf(v) })]))[0]
+    const aside = setAside(full, v.access.usable && (!short || held) ? (await doubtful(ctx, [idOf(v)])).get(ref) : undefined) ?? (held ? RULE_DISPUTED : null), usable = v.access.usable && !short && !aside
     const notices = [...(more['author_hidden'] ? ['这是待复验的候选版本，请先独立评审，提交后会显示作者。'] : usable ? [] : [v['status'] === 'suspended' ? NO_LONGER : aside?.notice ?? '这个版本目前不建议使用，请先联系维护人。']), ...(later ? ['有些步骤要等前面的检查确认后才显示。请先登记采用并逐项登记检查，再用 check_workflow 查看。'] : []), ...(v['kind'] === 'outcome' && !keeper ? ['金额明细只对维护人开放。'] : [])]
     const said = v.access.can_review ? await opinionsFor(ctx, { type: 'asset', ...idOf(v) }, [{ type: 'asset', ...idOf(v) }], v['status'] === 'candidate' || !keeper) : null
     // A decision also says who approved it and when: directly, or together with a recommendation. null: nobody has, or it is not on record.
@@ -276,7 +277,7 @@ const download = defineOp<{ ref: string; format?: 'json' | 'skill_md' }, unknown
   },
 })
 
-const MAX_CARDS = 3, MAX_OMITTED = 3, MAX_NAMES = 20, MAX_NEAR = 5, ALL_NAMES = 60, BUDGET = 1200
+const MAX_CARDS = 3, MAX_OMITTED = 3, MAX_ON_HOLD = 2, MAX_NAMES = 20, MAX_NEAR = 5, ALL_NAMES = 60, BUDGET = 1200
 interface Suggest { task_kind: string; language?: string; market?: string; env_id?: string; purpose?: string; budget_tokens?: number; in_progress_ref?: string; explicit?: boolean }
 const suggest = defineOp<Suggest, unknown>({
   name: 'suggest_assets', title: '推荐适合当前任务的版本', scope: 'org', write: false, lookup: (i) => (i['explicit'] === true ? LOOKUP.asked : LOOKUP.alone),
@@ -293,7 +294,8 @@ const suggest = defineOp<Suggest, unknown>({
     const spoken = i.language === undefined ? null : lower(i.language).trim().replaceAll('_', '-'), languages = spoken === null ? null : [spoken, spoken.replaceAll('-', '_'), spoken.split('-')[0]!]
     // Order: permission, license, purpose, environment, verified state, fit, latest verification, stable id.
     // Where a capability default exists, only the version it points to counts; passing tests promotes nothing.
-    const fitting = (languages: string[] | null, market: string | null, purpose: string | null): Promise<Row[]> => ctx.tx.rows(
+    // `disputed`: also the rules that somebody contradicted, for what is to be said of them.
+    const fitting = (languages: string[] | null, market: string | null, purpose: string | null, disputed = false): Promise<Row[]> => ctx.tx.rows(
       `WITH pinned AS (
          SELECT l.dst_id, l.dst_rev, l.src_id||'@'||l.src_rev AS ref, bool_and(d.status='active' AND (d.revalidate_at IS NULL OR d.revalidate_at>$3)) OVER (PARTITION BY d.capability_id, d.capability_revision, d.env_id) AS active, d.revalidate_at FROM defaults d
          JOIN links l ON l.org_id=d.org_id AND l.src_type='capability' AND l.src_id=d.capability_id AND l.src_rev=d.capability_revision AND l.dst_type='asset' AND l.requirement='required'
@@ -305,14 +307,15 @@ const suggest = defineOp<Suggest, unknown>({
            greatest(v.verified_at,(SELECT max(r.created_at) FROM ${HUMAN_REVIEW})) AS checked_at, ${REVIEWED_IN('$7')} AS reviewed_in,
            least(v.revalidate_at,(SELECT min(p.revalidate_at) FROM pinned p WHERE p.dst_id=v.asset_id AND p.dst_rev=v.revision AND p.active)) AS check_by
          FROM ${READABLE} LEFT JOIN adapted ad ON ad.dst_id=v.asset_id AND ad.dst_rev=v.revision
-         WHERE a.usable AND a.asset_id=ANY(${FILED("$4::text[]||'{*}'::text[]")}) AND NOT ${NEWER_STOPPED} AND v.provenance='recorded' AND ($8::text IS NULL OR $8=ANY(l.purposes))
+         WHERE (a.usable OR ($11 AND a.can_read AND a.reason='conflict' AND v.status='verified')) AND a.asset_id=ANY(${FILED("$4::text[]||'{*}'::text[]")}) AND NOT ${NEWER_STOPPED} AND v.provenance='recorded' AND ($8::text IS NULL OR $8=ANY(l.purposes))
            AND ${HOLDS}->'task_kinds' ?| ($4::text[]||'{*}'::text[]) AND ($5::text[] IS NULL OR ${HOLDS}->'languages' ?| ($5||'{*}'::text[])) AND ($6::text IS NULL OR ${HOLDS}->'markets' ?| ARRAY[lower($6),'*'])
            AND NOT (coalesce(ad.bad,false) AND NOT coalesce(ad.good,false))
            AND (NOT EXISTS (SELECT 1 FROM pinned p WHERE p.dst_id=v.asset_id) OR EXISTS (SELECT 1 FROM pinned p WHERE p.dst_id=v.asset_id AND p.dst_rev=v.revision AND p.active))
          ORDER BY v.asset_id, v.revision DESC)
        SELECT * FROM fit ORDER BY env_ok DESC, reviewed DESC, fit DESC, checked_at DESC NULLS LAST, asset_id`,
-      [...accessParams(ctx), tasks.map(lower), languages, market, i.env_id ?? null, purpose, env.good, env.bad])
-    let rows = await fitting(languages, i.market ?? null, i.purpose ?? null)
+      [...accessParams(ctx), tasks.map(lower), languages, market, i.env_id ?? null, purpose, env.good, env.bad, disputed])
+    const all = await fitting(languages, i.market ?? null, i.purpose ?? null, ctx.env.orgLearning !== 'off'), rules = all.filter((v) => !v['usable'])
+    let rows = all.filter((v) => v['usable'])
     /** Whether what was once said about this capability version still speaks for it, in all of these environments. */
     const stands = async (ref: string, ...envs: (string | null)[]): Promise<boolean> => { for (const e of envs) if (STOPPED.has(await known.of(ref, e, tasks))) return false; return true }
 
@@ -342,6 +345,11 @@ const suggest = defineOp<Suggest, unknown>({
     }
     await readAhead(rows.filter((v) => !doubted.has(refOf(v)) && !apart.has(v) && closures.get(refOf(v))?.available !== false).slice(0, MAX_CARDS))
     let left = i.budget_tokens ?? BUDGET, reduced = false
+    // What a dispute keeps away is said before anything is recommended, and first of what could be followed: silence would read as "there is no method".
+    const held = ctx.env.orgLearning === 'off' ? [] : await onHold(ctx, found), waits = [...start.filter((v, n) => held[n] && !doubted.has(refOf(v))), ...rules].filter((v) => refOf(v) !== i.in_progress_ref).slice(0, MAX_ON_HOLD).map((v) => ({ ref: refOf(v), title: v['title'] }))
+    const hold = () => ({ on_hold: waits, notice: RULE_DISPUTED.notice }), size = () => estimateTokens(JSON.stringify(hold()))
+    while (waits.length && size() > left) waits.pop()
+    if (waits.length) left -= size()
     for (const v of rows) {
       if (cards.length === MAX_CARDS && omitted.length === MAX_OMITTED) break
       if (refOf(v) === i.in_progress_ref || (current && !current.blocked && v['asset_id'] === fixedRef(i.in_progress_ref!).id)) continue
@@ -360,8 +368,8 @@ const suggest = defineOp<Suggest, unknown>({
       if (!v['reviewed']) for (const [ref, there] of reviewedIn) if (await stands(ref, here, there)) { within = ref; break }
       v['is_default'] = false
       for (const ref of v['default_of']) if (await stands(ref, here)) v['is_default'] = true
-      const old = await outdated(ctx, needs.assets.filter((n) => n.id !== v['asset_id']))
-      const card = cardOf(v, i, tasks, within, old.map((o) => `依据 ${o.ref} 已有新版本 ${o.newer}，待复核`)), total = estimateTokens(JSON.stringify(card)) + body + 40   // 40 covers est_tokens itself
+      const parts = needs.assets.filter((n) => n.id !== v['asset_id']), old = await outdated(ctx, parts)
+      const card = cardOf(v, i, tasks, within, [...await limitedParts(ctx, parts, languages, i.market), ...old.map((o) => `依据 ${o.ref} 已有新版本 ${o.newer}，待复核`)]), total = estimateTokens(JSON.stringify(card)) + body + 40   // 40 covers est_tokens itself
       if (total > left) { drop(); continue }        // drop the whole item, never its limits
       left -= total
       cards.push({ ...card, est_tokens: { total, body } })
@@ -374,15 +382,15 @@ const suggest = defineOp<Suggest, unknown>({
       return there.length ? { not_matched: notMatched(there, languages, i) } : taskKinds(ctx, [i.task_kind])
     }
     // A method for the same work may stand under a name close to this one. Asked of the names first: most of the time there is none, and that costs nothing.
-    const same = new Set(tasks.map(lower)), near = cards.length && !wide ? nearest([i.task_kind], [...new Set(used.map(lower))].filter((k) => !same.has(k))).near : [], close = { known_task_kinds: [] as string[] }
+    const same = new Set(tasks.map(lower)), near = cards.length && !wide && !waits.length ? nearest([i.task_kind], [...new Set(used.map(lower))].filter((k) => !same.has(k))).near : [], close = { known_task_kinds: [] as string[] }
     if (near.length) close.known_task_kinds = (await kindsInUse(ctx, [i.task_kind], MAX_NEAR, near, new Set([...cards.map((c) => fixedRef(c['ref']).id), ...(i.in_progress_ref === undefined ? [] : [fixedRef(i.in_progress_ref).id])]))).names
     while (close.known_task_kinds.length && estimateTokens(JSON.stringify(close)) > left) close.known_task_kinds.pop()
     if (close.known_task_kinds.length) left -= estimateTokens(JSON.stringify(close))
-    const empty = !cards.length && !omitted.length && !wide
+    const empty = !cards.length && !omitted.length && !wide && !waits.length
     // Whoever asked and has nothing at all to use yet may see what a method is. Never unasked, and not while something else is to be said.
     const example = empty && i.explicit && !current && await nothingUsable(ctx) && estimateTokens(JSON.stringify(EXAMPLE)) <= left ? EXAMPLE : undefined
     if (example) left -= estimateTokens(JSON.stringify(example))
-    return { org: ctx.org.name, cards, budget_tokens: i.budget_tokens ?? BUDGET, reduced_by_budget: reduced, ...(omitted.length ? { omitted } : {}), ...(close.known_task_kinds.length ? close : {}), ...(wide ? { too_wide: wide } : empty ? await nothing() : {}), ...(empty && i.explicit && current?.blocked !== false ? { notice: NOTHING } : {}), ...(example ? { example } : {}), ...(current ? { in_progress: current } : {}),
+    return { org: ctx.org.name, cards, budget_tokens: i.budget_tokens ?? BUDGET, reduced_by_budget: reduced, ...(omitted.length ? { omitted } : {}), ...(close.known_task_kinds.length ? close : {}), ...(wide ? { too_wide: wide } : empty ? await nothing() : {}), ...(waits.length ? hold() : empty && i.explicit && current?.blocked !== false ? { notice: NOTHING } : {}), ...(example ? { example } : {}), ...(current ? { in_progress: current } : {}),
       ...await newsInPassing(ctx, (news) => estimateTokens(JSON.stringify(news)) <= left, !i.explicit && !cards.length) }      // counted like the cards, and never in place of one
   },
 })
@@ -449,6 +457,12 @@ async function taskKinds(ctx: Ctx, said: string[]): Promise<Obj> {
   return { known_task_kinds: names, ...(others ? { other_task_kinds: others } : {}) }
 }
 
+/** What a method needs that does not hold for the language or market that was named. The method goes on without it. */
+async function limitedParts(ctx: Ctx, parts: { id: string; revision: number }[], languages: string[] | null, market: string | undefined): Promise<string[]> {
+  const asked: [string, string[]][] = [...(languages ? [['languages', languages] as [string, string[]]] : []), ...(market === undefined ? [] : [['markets', [lower(market)]] as [string, string[]]])]
+  const rows = parts.length && asked.length ? await ctx.tx.rows(`SELECT title, applicability FROM asset_versions WHERE org_id=app_org() AND asset_id||'@'||revision=ANY($1) ORDER BY asset_id, revision`, [parts.map((n) => formatRef(n.id, n.revision))]) : []
+  return rows.flatMap((p) => { const only = asked.flatMap(([k, want]) => { const xs: string[] = p['applicability'][k] ?? []; return !xs.length || xs.some((x) => x === '*' || want.includes(lower(x))) ? [] : xs }); return only.length ? [`需要的“${p['title']}”仅限${only.join('、')}。这部分先停下，其余可以继续。`] : [] })
+}
 const brief = (s: unknown): string => { const t = typeof s === 'string' ? s : JSON.stringify(s ?? ''); return t.length > 120 ? t.slice(0, 119) + '…' : t }
 /** `within`: the capability it was reviewed with; '' when none of them can be used now, null when there is none. */
 function cardOf(v: Row, i: Suggest, tasks: string[], within: string | null, review: string[]): Obj {
@@ -464,7 +478,8 @@ function cardOf(v: Row, i: Suggest, tasks: string[], within: string | null, revi
 async function inProgress(ctx: Ctx, ref: string, envId: string | null): Promise<Obj & { blocked: boolean }> {
   const { id, revision } = fixedRef(ref)
   const v = await ctx.tx.one(`SELECT v.asset_id, v.revision, v.title, v.payload, v.applicability, d.details FROM ${READABLE} WHERE a.usable AND v.asset_id=$4 AND v.revision=$5`, [...accessParams(ctx), id, revision])
-  if (!v || !(await requiredClosure(ctx, { type: 'asset', id, revision })).available) return { ref, blocked: true, notice: '正在使用的版本已不能继续使用，请停下并重新选择。' }
+  const needs = await requiredClosure(ctx, { type: 'asset', id, revision })
+  if (!v || !needs.available) return { ref, blocked: true, notice: (await onHold(ctx, [needs]))[0] ? RULE_DISPUTED.notice : '正在使用的版本已不能继续使用，请停下并重新选择。' }
   const against = await caution(ctx, { type: 'asset', id, revision }, envId)
   if (against?.stop) return { ref, blocked: true, notice: against.notice }
   const newer = await newerThan(ctx, v), notice = [...(against ? [against.notice] : []), ...(newer ? ['有新版本。当前任务保持原版本，是否更换由你决定。'] : [])].join('')

@@ -154,7 +154,7 @@ export const lockDefault = (ctx: Ctx, capability: string): Promise<void> => ctx.
 
 /** What a relation may point at. The others may name any version. Applies to new links only: what is stored stays as it is. */
 const TARGETS: Partial<Record<Relation, Kind[]>> = {
-  validated_by: ['success'], contradicted_by: ['failure', 'knowledge', 'outcome'], uses_resource: ['resource'], produced_outcome: ['outcome'], governed_by: ['judgment', 'knowledge', 'decision'],
+  validated_by: ['success'], contradicted_by: ['failure', 'knowledge', 'judgment', 'outcome'], uses_resource: ['resource'], produced_outcome: ['outcome'], governed_by: ['judgment', 'knowledge', 'decision'],
 }
 
 /** Caller holds lockGraph and has checked that both ends are visible. */
