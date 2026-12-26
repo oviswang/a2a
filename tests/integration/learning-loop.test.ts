@@ -36,7 +36,7 @@ test('a closed issue whose watch has ended is due, for its maintainers and the p
   assert.deepEqual([due.issue_id, due.target, due.follow_up_by, due.still_member, due.mine], [issue_id, 'capability:subtitle-check@1', 'zhou', true, false])
   assert.deepEqual((await zhou2.call('list_due_reviews')).follow_ups.map((f: any) => [f.issue_id, f.mine]), [[issue_id, true]])
   assert.deepEqual((await lin2.call('list_due_reviews')).follow_ups, [], 'other members are not concerned')
-  assert.deepEqual((await open(w, 'zhou')).attention, { stopped_uses: 0, proposals: 0, follow_ups: 1, refs: [issue_id], message: '1 个已关闭的问题等你回访。' })
+  assert.deepEqual((await open(w, 'zhou')).attention, { stopped_uses: 0, proposals: 0, follow_ups: 1, refs: [issue_id], message: `1 个已关闭的问题等你回访。可以在这里处理：https://a2a.test/do/report/${issue_id}` })
   await rejects(lin2.call('record_follow_up', { issue_id, result: 'held', note: '看起来没有问题。' }), 'NOT_FOUND')
   await rejects(zhou2.call('record_follow_up', { issue_id, result: 'held', note: '待补待补'.slice(0, 2) }), 'INVALID')
   assert.equal((await zhou2.call('record_follow_up', { issue_id, result: 'not_observed', note: '这两天没有用到。' })).status, 'closed')

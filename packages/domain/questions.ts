@@ -95,18 +95,17 @@ const begins = (text: string): string => ([...text].length > 80 ? `${[...text].s
 /** What is taken back with somebody who leaves, as they themselves are shown it. */
 export const goesWithYou = async (ctx: Ctx): Promise<{ id: string; text: string }[]> => (await ctx.tx.rows(`SELECT q.question_id, ${BEGINS} AS text FROM questions q WHERE ${SEES} AND ${OWN} ORDER BY q.created_at, q.question_id`, seesParams(ctx))).map((q) => ({ id: q['question_id'], text: begins(q['text']) }))
 
-export interface Listed { id: string; text: string; task_kind: string; day: string; status: string }
+export interface Listed { id: string; text: string; task_kind: string; day: string; status: string; replied_at: Date | null }
+/** When a keeper last answered, asked back or erased the text, whichever the question stands at now. */
+const REPLIED = `(SELECT max(e.at) FROM question_events e WHERE e.org_id=q.org_id AND e.question_id=q.question_id AND CASE q.status WHEN 'answered' THEN e.action='answered' WHEN 'needs_more' THEN e.action IN ('asked_back','erased') END)`
 /**
  * For the page that lists what waits, and the notice that counts it. `open`: a keeper can do something about it now. `later`: it is with somebody else, or was answered
- * without a method. What is dealt with together stands there once. `own`: one's own, newest first. While ORG_LEARNING is off nothing waits, but all of it can be found.
+ * without a method. What is dealt with together stands there once. `own`: one's own, newest first, with the time of the last reply. While ORG_LEARNING is off nothing waits, but all of it can be found.
  */
 export async function questionsHere(ctx: Ctx): Promise<{ open: Listed[]; later: Listed[]; own: Listed[] }> {
-  const rows = await ctx.tx.rows(`SELECT q.question_id, q.case_id, q.task_kind, q.status, ${OWN} AS mine, ${DAY} AS day, ${HELD_BY} AS held_by, ${BEGINS} AS text FROM questions q WHERE ${SEES} AND (${OWN} OR NOT q.settled AND ${NOT_OWN}) ORDER BY day, q.question_id`, seesParams(ctx))
-  const listed = (q: Row): Listed => ({ id: q['question_id'], text: begins(q['text']), task_kind: q['task_kind'], day: q['day'], status: stateOf(q) }), others = rows.filter((q) => !q['mine'])
+  const rows = await ctx.tx.rows(`SELECT q.question_id, q.case_id, q.task_kind, q.status, ${OWN} AS mine, ${DAY} AS day, ${HELD_BY} AS held_by, ${BEGINS} AS text, CASE WHEN ${OWN} THEN ${REPLIED} END AS replied_at FROM questions q WHERE ${SEES} AND (${OWN} OR NOT q.settled AND ${NOT_OWN}) ORDER BY day, q.question_id`, seesParams(ctx))
+  const listed = (q: Row): Listed => ({ id: q['question_id'], text: begins(q['text']), task_kind: q['task_kind'], day: q['day'], status: stateOf(q), replied_at: ctx.env.orgLearning === 'off' ? null : q['replied_at'] }), others = rows.filter((q) => !q['mine'])
   const now = (q: Row): boolean => ctx.env.orgLearning !== 'off' && ['waiting', 'being_looked_at'].includes(q['status']) && (!q['held_by'] || q['held_by'] === ctx.user.id)
   const firsts = [...new Set(others.map((q) => q['case_id']))].map((id) => { const g = others.filter((q) => q['case_id'] === id); return g.find(now) ?? g[0]! })
   return { open: firsts.filter(now).map(listed), later: firsts.filter((q) => !now(q)).map(listed), own: rows.filter((q) => q['mine']).reverse().map(listed) }
 }
-/** One's own questions to which a keeper said something since then: an answer, or that they need to know more. */
-export const repliesSince = async (ctx: Ctx, since: Date): Promise<{ id: string; answered: boolean }[]> => (ctx.env.orgLearning === 'off' ? [] : (await ctx.tx.rows(`SELECT q.question_id, q.status='answered' AS answered FROM questions q WHERE ${SEES} AND ${OWN} AND EXISTS (SELECT 1 FROM question_events e WHERE e.org_id=q.org_id AND e.question_id=q.question_id AND e.at>$4
-  AND CASE q.status WHEN 'answered' THEN e.action='answered' WHEN 'needs_more' THEN e.action IN ('asked_back','erased') END) ORDER BY q.updated_at DESC, q.question_id`, [...seesParams(ctx), since])).map((q) => ({ id: q['question_id'], answered: q['answered'] })))

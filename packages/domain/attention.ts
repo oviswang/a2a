@@ -8,7 +8,6 @@ import { accessParams, isKeeper, otherKeepers, requiredLinks, type Node } from '
 import { NODES, capabilitiesOf, nodeParams, nodeRef } from './capabilities/graph.ts'
 import { SAID, stoppedAll } from './capabilities/state.ts'
 import { unkept } from './keepers.ts'
-import { repliesSince } from './questions.ts'
 import { waitingFor } from './waiting.ts'
 
 const RECENT_DAYS = 180, MOST_USES = 50, FEW = 3
@@ -89,7 +88,7 @@ async function attention(ctx: Ctx, told: Date | undefined, urgent = false) {
   const uses = [...new Set((await stoppedUses(ctx, true)).map((u) => u.ref))]
   if (urgent && !uses.length) return undefined
   const follow = (await dueFollowUps(ctx)).filter((f) => f.mine)
-  const since = told ?? new Date(ctx.now.getTime() - FIRST_DAYS * 24 * HOUR), waits = await waitingFor(ctx, MOST_APPROVALS), { proposals, questions } = waits, replies = await repliesSince(ctx, since), check = waits.checks.map((x) => x.ref), approve = waits.approvals.map((x) => x.ref), news = await results(ctx, since)
+  const since = told ?? new Date(ctx.now.getTime() - FIRST_DAYS * 24 * HOUR), waits = await waitingFor(ctx, MOST_APPROVALS), { proposals, questions } = waits, replies = waits.asked.filter((q) => q.replied_at && q.replied_at > since), check = waits.checks.map((x) => x.ref), approve = waits.approvals.map((x) => x.ref), news = await results(ctx, since)
   // For owners, and only what the page lets them hand to somebody.
   const orphans = ctx.org.permissions.has('owner') ? (await unkept(ctx)).filter((x) => x.why === 'maintainer' && x.title !== null).length : 0
   const stuck = waits.own.map((x) => x.id ?? x.ref!), alone = stuck.length ? await aloneHere(ctx) : null
@@ -97,7 +96,7 @@ async function attention(ctx: Ctx, told: Date | undefined, urgent = false) {
   const more = some({ to_check: check.length, to_approve: approve.length, results: news.length, without_maintainer: orphans, own_waiting: alone ? stuck.length : 0, questions: questions.length, replies: replies.length }) as { questions?: number; replies?: number; to_check?: number; to_approve?: number; results?: number; without_maintainer?: number; own_waiting?: number }
   const say = [...(n.stopped_uses ? [`你用过的 ${n.stopped_uses} 个版本现在不能继续使用`] : []), ...(n.proposals ? [`${n.proposals} 条提案等你处理`] : []), ...(check.length ? [`${check.length} 个候选版本等你检查`] : []), ...(approve.length ? [`${approve.length} 个候选版本等你批准`] : []), ...(questions.length ? [`${questions.length} 个问题等你处理`] : []),
     ...(n.follow_ups ? [`${n.follow_ups} 个已关闭的问题等你回访`] : []), ...(news.length ? [`你分享的内容有了结果：${Object.entries(BECAME).flatMap(([k, word]) => { const x = news.filter((r) => r['became'] === k).length; return x ? [`${x} 条${word}`] : [] }).join('，')}`] : []),
-    ...(replies.some((r) => r.answered) ? ['你留下的问题有了答复'] : []), ...(replies.some((r) => !r.answered) ? ['你留下的问题需要你再看一下'] : [])]
+    ...(replies.some((r) => r.status === 'answered') ? ['你留下的问题有了答复'] : []), ...(replies.some((r) => r.status !== 'answered') ? ['你留下的问题需要你再看一下'] : [])]
   if (!say.length && !alone && !orphans) return undefined
   // One thing to decide is opened directly, several from the list.
   const decide = [...proposals.map((p) => `proposal/${p.id}`), ...[...check, ...approve].map((ref) => `version/${ref}`), ...questions.map((q) => `question/${q.id}`), ...follow.map((f) => `report/${f.issue_id}`)], open = [...decide, ...replies.map((r) => `question/${r.id}`)]
