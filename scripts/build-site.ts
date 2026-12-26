@@ -78,7 +78,7 @@ const REFUSED = ['waiting', 'none']
 /** What a product mainly is for the person who uses it, by its maker's own description. Every one is a text `group-…`, and they are shown in this order. */
 const GROUPS = ['coding', 'personal', 'client', 'builder', 'business'], WAYS = ['command', 'inside', 'chat', 'file', 'settings']
 const THEN = ['opens', 'asks', 'maybe', 'run', 'type', 'press'] as const, NEEDS = ['paid', 'admin', 'us', 'adult', 'google', 'history', 'english', 'computer', 'node', 'mac', 'windows', 'android', 'self']
-const NOTES = ['owner', 'phone', 'no-phone', 'desktop', 'bot', 'claude-code', 'chat', 'model', 'grok-team', 'codex-name', 'members', 'runs', 'program'], PLACES = ['desktop', 'plans', 'iphone'], WHY = ['maker', 'key', 'id', 'shared', 'engine', 'unknown']
+const NOTES = ['owner', 'phone', 'no-phone', 'no-web', 'desktop', 'bot', 'claude-code', 'chat', 'model', 'grok-team', 'codex-name', 'claude-name', 'restart', 'members', 'runs', 'program'], PLACES = ['desktop', 'plans', 'iphone'], WHY = ['maker', 'key', 'id', 'shared', 'engine', 'unknown']
 /** Links that open an app in place of a web page: one form per product, as its maker documents it. */
 const APPS: Record<string, string> = {
   cursor: 'cursor://anysphere.cursor-deeplink/mcp/install?name=a2a&config=', goose: 'goose://extension?url=', 'qoder-ide': 'qoder://aicoding.aicoding-deeplink/mcp/add?name=a2a&config=', 'lm-studio': 'lmstudio://add_mcp?name=a2a&config=', 'github-copilot-vscode': 'vscode:mcp/install?',
@@ -213,7 +213,7 @@ function steps(t: Words, lang: string, endpoint: string | null) {
   ].filter(Boolean).join('\n')
   /** The join page: one way to add it and one to sign in. Whatever else there is waits below, for when nothing happens. */
   const one = (a: Agent, spot: string): { way: string; spare: string } => {
-    const [first = '', ...others] = signIn(a, `${spot}-run`), quick = link(a), before = (n: string): boolean => n === 'no-phone'
+    const [first = '', ...others] = signIn(a, `${spot}-run`), quick = link(a), before = (n: string): boolean => ['no-phone', 'restart'].includes(n)
     return { way: [quick ? quick + none(a) : add(a, spot), first, mind(a), notes(a, before), needs(a)].filter(Boolean).join('\n'), spare: [quick && add(a, spot), older(a, spot), ...others, notes(a, n => !before(n)), docs(a)].filter(Boolean).join('\n') }
   }
   return { how, link, signIn, all, one, own }
