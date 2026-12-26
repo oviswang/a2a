@@ -2,6 +2,7 @@
 import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { accessParams, isKeeper, type Node } from './access.ts'
+import { questionsHere, type Listed } from './questions.ts'
 import { WAITING, who } from './assets/proposals.ts'
 import { mayApprove } from './capabilities/approve.ts'
 import { nodeRef, unjudged } from './capabilities/graph.ts'
@@ -10,15 +11,17 @@ export interface Item { ref: string; title: string; kind: string }
 /**
  * `checks`: this person has yet to judge it. That is all they are told, whatever others have said by now: even the number would tell them. `approvals`: they judged it or cannot,
  * it has what an approval needs, and it is theirs to approve. `own`: they wrote it, so it waits for somebody else. `later`: how many more they judged and
- * could perhaps approve, that nobody looked at here.
+ * could perhaps approve, that nobody looked at here. `questions`: what members left and this person can deal with now. `pending`: such questions that are with somebody else or
+ * have no method as their answer. `asked`: their own.
  */
-export interface Waits { proposals: { id: string; title: string; kind: string; change: boolean }[]; checks: Item[]; approvals: Item[]; later: number; own: { title: string; id?: string; ref?: string }[] }
+export interface Waits { proposals: { id: string; title: string; kind: string; change: boolean }[]; checks: Item[]; approvals: Item[]; later: number; own: { title: string; id?: string; ref?: string }[]; questions: Listed[]; pending: Listed[]; asked: Listed[] }
 
 /** All that this session may see, the oldest first. `most`: how many approvals are looked at closely, because that asks the database a good deal. */
 export async function waitingFor(ctx: Ctx, most: number): Promise<Waits> {
   const proposals = await ctx.tx.rows(`SELECT s.submission_id, s.content->>'title' AS title, s.kind, s.purpose FROM submissions s WHERE ${WAITING} ORDER BY s.submitted_at, s.submission_id`, who(ctx))
   const sent = await ctx.tx.rows(`SELECT submission_id, content->>'title' AS title FROM submissions WHERE org_id=app_org() AND submitter_id=$1 AND status='submitted' AND ($2 OR audience='org') ORDER BY submitted_at, submission_id`, [ctx.user.id, ctx.org.trusted])
-  const out: Waits = { proposals: proposals.map((s) => ({ id: s['submission_id'], title: s['title'] ?? '', kind: s['kind'], change: s['purpose'] === 'change' })), checks: [], approvals: [], later: 0, own: sent.map((s) => ({ title: s['title'] ?? '', id: s['submission_id'] })) }
+  const { open: questions, later: pending, own: asked } = await questionsHere(ctx)
+  const out: Waits = { proposals: proposals.map((s) => ({ id: s['submission_id'], title: s['title'] ?? '', kind: s['kind'], change: s['purpose'] === 'change' })), checks: [], approvals: [], later: 0, own: sent.map((s) => ({ title: s['title'] ?? '', id: s['submission_id'] })), questions, pending, asked }
   // Asked at every lookup until there is something to say, and most people have nothing here: first the versions they may have to do with at all, then what asset_access says of those.
   const near = await ctx.tx.rows(`SELECT v.asset_id, v.revision FROM asset_versions v WHERE v.org_id=app_org() AND v.status='candidate' AND ($2 OR v.author_id=$1 OR EXISTS (SELECT 1 FROM grants g WHERE g.org_id=v.org_id AND g.asset_id=v.asset_id AND g.user_id=$1 AND g.status='active' AND 'review'=ANY(g.actions)))
     AND NOT EXISTS (SELECT 1 FROM asset_versions n WHERE n.org_id=v.org_id AND n.asset_id=v.asset_id AND n.revision>v.revision AND n.status='verified')`, [ctx.user.id, isKeeper(ctx)])
@@ -41,4 +44,17 @@ export async function waitingFor(ctx: Ctx, most: number): Promise<Waits> {
     else if (v['theirs'] && await mayApprove(ctx, item.ref)) out.approvals.push(item)
   }
   return out
+}
+
+export interface Report { id: string; ref: string; title: string | null; issue_type: string; severity: string; status: string; day: string }
+/** SQL on issues `i`: they are for owners, by $4, and for whoever maintains what they are about, as maintains() says. */
+const THEIRS = `($4 OR CASE i.target_type WHEN 'asset' THEN EXISTS (SELECT 1 FROM assets s WHERE s.org_id=i.org_id AND s.asset_id=i.target_id AND s.maintainer_id=$1)
+  ELSE EXISTS (SELECT 1 FROM capabilities c WHERE c.org_id=i.org_id AND c.maintainer_id=$1 AND c.capability_id=CASE i.target_type WHEN 'delivery' THEN (SELECT d.capability_id FROM delivery_versions d WHERE d.org_id=i.org_id AND d.delivery_variant_id=i.target_id AND d.revision=i.target_rev) ELSE i.target_id END) END)`
+/** Open reports about what this person maintains, critical ones first. Only the page asks, not every lookup. */
+export async function reportsHere(ctx: Ctx): Promise<Report[]> {
+  if (!isKeeper(ctx)) return []
+  const rows = await ctx.tx.rows(`SELECT i.*, to_char(i.created_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS day, coalesce(a.title,c.title) AS title FROM issues i JOIN visible_targets($1,$2,$3) v ON v.node_type=i.target_type AND v.node_id=i.target_id AND v.revision=i.target_rev
+    LEFT JOIN asset_versions a ON a.org_id=i.org_id AND i.target_type='asset' AND a.asset_id=i.target_id AND a.revision=i.target_rev LEFT JOIN capability_versions c ON c.org_id=i.org_id AND i.target_type='capability' AND c.capability_id=i.target_id AND c.revision=i.target_rev
+    WHERE i.org_id=app_org() AND i.status<>'closed' AND ${THEIRS} ORDER BY i.severity='critical' DESC, i.created_at, i.issue_id`, [...accessParams(ctx), ctx.org.permissions.has('owner')])
+  return rows.map((i) => ({ id: i['issue_id'], ref: nodeRef({ type: i['target_type'], id: i['target_id'], revision: i['target_rev'] }), title: i['title'], issue_type: i['issue_type'], severity: i['severity'], status: i['status'], day: i['day'] }))
 }

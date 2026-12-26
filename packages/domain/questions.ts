@@ -27,6 +27,8 @@ export const record = (ctx: Ctx, ids: string[], action: string, more: { outcome?
   `INSERT INTO question_events(org_id,question_id,actor_id,action,outcome,ref,text,at) SELECT app_org(),id,$2,$3,$4,$5,$6,$7 FROM unnest($1::text[]) AS n(id)`, [ids, ctx.user.id, action, more.outcome ?? null, more.ref ?? null, more.text ?? null, ctx.now])
 /** Its lines, oldest first. `mine`: the asker wrote it. */
 export const eventsOf = (ctx: Ctx, ids: string[]): Promise<Row[]> => ctx.tx.rows(`SELECT e.*, e.actor_id=q.asker_id AS mine FROM question_events e JOIN questions q USING (org_id,question_id) WHERE e.org_id=app_org() AND e.question_id=ANY($1) ORDER BY e.id`, [ids])
+/** Keepers read the day, and within it any order: the moment could be held against what somebody was seen doing just then. */
+export const DAY = `to_char(q.created_at AT TIME ZONE 'UTC','YYYY-MM-DD')`
 export const aboutOf = (q: Row): string | null => (q['about_id'] ? formatRef(q['about_id'], q['about_rev']) : null)
 
 /** A version of the whole organization that was approved once, as this person may know it now. `forWork`: and that may be used for new work. */
@@ -70,8 +72,8 @@ export function saysOutcome(outcome: Outcome, method: { title: string } | null, 
 const NOT_YET = '修订已提出，还没有批准。'
 
 /** One's own questions and what became of them, newest first. Nothing of how they were dealt with together with others, and a method only while one may use it. */
-export async function ownQuestions(ctx: Ctx) {
-  const rows = await ctx.tx.rows(`SELECT q.*, ${HELD_BY} AS held_by FROM questions q WHERE ${SEES} AND ${OWN} ORDER BY q.created_at DESC, q.question_id LIMIT 50`, seesParams(ctx))
+export async function ownQuestions(ctx: Ctx, id: string | null = null) {
+  const rows = await ctx.tx.rows(`SELECT q.*, ${HELD_BY} AS held_by FROM questions q WHERE ${SEES} AND ${OWN} AND ($4::text IS NULL OR q.question_id=$4) ORDER BY q.created_at DESC, q.question_id LIMIT 50`, [...seesParams(ctx), id])
   const events = await eventsOf(ctx, rows.map((q) => q['question_id'])), told = new Map<string, { ref: string; title: string } | null>()
   for (const ref of new Set(events.flatMap((e) => (e['ref'] ? [e['ref'] as string] : [])))) told.set(ref, await sharedMethod(ctx, ref, true))
   const out = []
@@ -87,6 +89,24 @@ export async function ownQuestions(ctx: Ctx) {
   }
   return out
 }
+/** How a list names it: by how it begins, or by the kind of work once its text is erased. */
+const BEGINS = `coalesce((SELECT e.text FROM question_events e WHERE e.org_id=q.org_id AND e.question_id=q.question_id AND e.action IN ('asked','added') AND e.text IS NOT NULL ORDER BY e.id LIMIT 1),q.task_kind)`
+const begins = (text: string): string => ([...text].length > 80 ? `${[...text].slice(0, 79).join('')}…` : text)
 /** What is taken back with somebody who leaves, as they themselves are shown it. */
-export const goesWithYou = async (ctx: Ctx): Promise<{ id: string; text: string }[]> => (await ctx.tx.rows(`SELECT q.question_id, coalesce((SELECT e.text FROM question_events e WHERE e.org_id=q.org_id AND e.question_id=q.question_id AND e.action IN ('asked','added') AND e.text IS NOT NULL ORDER BY e.id LIMIT 1),q.task_kind) AS text
-  FROM questions q WHERE ${SEES} AND ${OWN} ORDER BY q.created_at, q.question_id`, seesParams(ctx))).map((q) => ({ id: q['question_id'], text: [...q['text']].length > 80 ? `${[...q['text']].slice(0, 79).join('')}…` : q['text'] }))
+export const goesWithYou = async (ctx: Ctx): Promise<{ id: string; text: string }[]> => (await ctx.tx.rows(`SELECT q.question_id, ${BEGINS} AS text FROM questions q WHERE ${SEES} AND ${OWN} ORDER BY q.created_at, q.question_id`, seesParams(ctx))).map((q) => ({ id: q['question_id'], text: begins(q['text']) }))
+
+export interface Listed { id: string; text: string; task_kind: string; day: string; status: string }
+/**
+ * For the page that lists what waits, and the notice that counts it. `open`: a keeper can do something about it now. `later`: it is with somebody else, or was answered
+ * without a method. What is dealt with together stands there once. `own`: one's own, newest first. While ORG_LEARNING is off nothing waits, but all of it can be found.
+ */
+export async function questionsHere(ctx: Ctx): Promise<{ open: Listed[]; later: Listed[]; own: Listed[] }> {
+  const rows = await ctx.tx.rows(`SELECT q.question_id, q.case_id, q.task_kind, q.status, ${OWN} AS mine, ${DAY} AS day, ${HELD_BY} AS held_by, ${BEGINS} AS text FROM questions q WHERE ${SEES} AND (${OWN} OR NOT q.settled AND ${NOT_OWN}) ORDER BY day, q.question_id`, seesParams(ctx))
+  const listed = (q: Row): Listed => ({ id: q['question_id'], text: begins(q['text']), task_kind: q['task_kind'], day: q['day'], status: stateOf(q) }), others = rows.filter((q) => !q['mine'])
+  const now = (q: Row): boolean => ctx.env.orgLearning !== 'off' && ['waiting', 'being_looked_at'].includes(q['status']) && (!q['held_by'] || q['held_by'] === ctx.user.id)
+  const firsts = [...new Set(others.map((q) => q['case_id']))].map((id) => { const g = others.filter((q) => q['case_id'] === id); return g.find(now) ?? g[0]! })
+  return { open: firsts.filter(now).map(listed), later: firsts.filter((q) => !now(q)).map(listed), own: rows.filter((q) => q['mine']).reverse().map(listed) }
+}
+/** One's own questions to which a keeper said something since then: an answer, or that they need to know more. */
+export const repliesSince = async (ctx: Ctx, since: Date): Promise<{ id: string; answered: boolean }[]> => (ctx.env.orgLearning === 'off' ? [] : (await ctx.tx.rows(`SELECT q.question_id, q.status='answered' AS answered FROM questions q WHERE ${SEES} AND ${OWN} AND EXISTS (SELECT 1 FROM question_events e WHERE e.org_id=q.org_id AND e.question_id=q.question_id AND e.at>$4
+  AND CASE q.status WHEN 'answered' THEN e.action='answered' WHEN 'needs_more' THEN e.action IN ('asked_back','erased') END) ORDER BY q.updated_at DESC, q.question_id`, [...seesParams(ctx), since])).map((q) => ({ id: q['question_id'], answered: q['answered'] })))
