@@ -70,7 +70,8 @@ test('every operation with marked content, over HTTP and MCP, valid and broken, 
     return { post, codes }
   }
   const fixed = await run(false), open = await run(true), sensitive = allOps.filter((o) => o.sensitive).map((o) => o.name)
-  assert.ok(sensitive.length > 30); assert.deepEqual([...new Set(sensitive.map((n) => fixed.codes.get(n)))], ['UNTRUSTED_SESSION'])
+  assert.ok(sensitive.length > 30); const off = allOps.filter((o) => o.orgLearning && w.env.orgLearning === 'off').map((o) => o.name)      // ORG_LEARNING=off in front of this file: that is said first
+  assert.deepEqual(sensitive.filter((n) => fixed.codes.get(n) !== (off.includes(n) ? 'UNAVAILABLE' : 'UNTRUSTED_SESSION')), [])
   assert.deepEqual(sensitive.filter((n) => ['UNTRUSTED_SESSION', 'ORG_NOT_SELECTED', 'UNAUTHENTICATED', 'QUOTA'].includes(open.codes.get(n)!)), [], 'every sensitive operation got past the door')
   // Marked content all the way: asked, approved on the page, and done.
   const mail = `${mark('guest').toLowerCase()}@demo.invalid`, doc = share('decision', { title: mark('title') }); doc.payload.choice = mark('choice')
