@@ -29,13 +29,14 @@ the person's own pages (/do) ───────────── browser ses
 4. **`packages/domain/access.ts` answers "may they use this version now".** Do not re-implement it, do
    not cache it. Missing and hidden both throw `NOT_FOUND`.
 5. **People approve, models request.** Operations with `confirm` run only after a person approves the
-   exact digest on a trusted page. On a connection fixed to one organization that page then carries out what was stored, through
-   `execute()`; in a session of the Companion the agent repeats the call. `give_feedback` has no page and no way back: the agent
-   shows the exact words and sends them after a yes in the chat. Nothing in `ops/` may import `core/trusted.ts`. `confirm` may return
+   exact digest on a trusted page. On a connection fixed to one organization (`single_org`) that page then runs the operation itself,
+   once, through `execute` with the key `pageKey(id)`; the agent's repeat with `intent_id` gets the same answer. If it fails, the page says why
+   and the approval stays usable until it expires. In sessions of the Companion the agent's repeat runs it, as before. Nothing in `ops/` may import `core/trusted.ts`. `confirm` may return
    null when this input needs no approval; the handler then sees `ctx.confirmed === false` and decides again
    under its locks. Set `confirmSometimes: true` next to it (without it the call fails): clients show the person the text themselves
    unless a tool's `_meta['a2a/confirm']` is `always`. A stored preview is hidden once `orgs.rights_epoch`
    has moved past the one it was made under, and from everyone but owners while `access_paused` is on.
+   `give_feedback` has no page and no way back: the agent shows the exact words and sends them after a yes in the chat.
    The pages exist in Chinese and English (`apps/service/words.ts`). Translation happens only when a page is drawn:
    the stored preview and its digest never change, and text that a person wrote is shown exactly as written. A new
    operation title, preview key or fixed sentence needs its English there, or `service-language.test.ts` fails.
