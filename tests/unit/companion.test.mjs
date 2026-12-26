@@ -283,9 +283,9 @@ test('a SKILL.md gives its name, description and body; tool permissions and scri
 })
 test('the checks stay fast on long input of any shape', () => {
   for (const part of ['1', 'a', 'password', 'password: ', 'secret_', 'abc://a:b', 'eyJ-', 'eyJaaaaaaaa.', 'authorization ', '\n', ' ', '\nuser:x', 'curl ', 'autorun ', 'MII', '-----BEGIN ', '"role" ', 'data:a', '```\n', '---\n', 'scripts/a', `${'a'.repeat(64)}\n`]) {
-    const text = part.repeat(Math.ceil(65_536 / part.length)), start = performance.now()
+    const text = part.repeat(Math.ceil(65_536 / part.length)), start = process.cpuUsage()
     scan(text); spellOut(text); grantsTools(`---\n${text}`); readSkillMd(`---\nname: a\ndescription: b\n---\n${text}`.slice(0, 65_536))
-    assert.ok(performance.now() - start < 1000, JSON.stringify(part))      // a quadratic pattern takes several seconds here
+    const { user, system } = process.cpuUsage(start); assert.ok((user + system) / 1000 < 1000, JSON.stringify(part))      // a quadratic pattern takes several seconds here; other work on the machine does not count
   }
 })
 test('characters nobody can see are written out, and ordinary text, line breaks and emoji are not', () => {

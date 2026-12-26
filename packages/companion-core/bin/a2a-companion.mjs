@@ -78,7 +78,7 @@ const commands = {
     if (!test) stop(tell('当前项目没有登记这个检查。', 'This check is not listed in this project.'), 2)
     const r = spawnSync(test.command, { shell: true, stdio: 'inherit' })
     // Not started or killed says nothing about the check itself.
-    if (r.status !== null && r.status !== 127 && !project.paused && !state.read('paused')) try { addReceipt(state, project.id, test.ref, r.status === 0) } catch { /* no record; the check itself still counts */ }
+    if (r.status !== null && r.status !== 127 && !state.read('paused')) try { addReceipt(state, project.id, test.ref, r.status === 0) } catch { /* no record; the check itself still counts */ }
     process.exit(r.status ?? 1)
   },
   /**

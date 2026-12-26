@@ -11,7 +11,7 @@ import { Workspace } from './workspace.mjs'
 import { Consent, PERMISSIONS, dialog, fitsDialog, saidYes } from './consent.mjs'
 import { ADAPTER, capabilitiesOf, FIXED_MEANWHILE, identify, records, unchecked, updatedText } from './capabilities.mjs'
 import { canonical, checkOutgoing, correctionDiff, describeFindings } from './checks.mjs'
-import { spellOut } from './content-checks.mjs'
+import { spellOut, tidy } from './content-checks.mjs'
 import { speak, tell } from './lang.mjs'
 import { missingFields, readSkillMd } from './skill-md.mjs'
 import { needs, inAgreement, inOrg, HIDDEN, ID } from './policy.mjs'
@@ -413,8 +413,9 @@ export class Bridge {
 
   // ── Sending ───────────────────────────────────────────────────────────────────────────
 
-  async #remoteCall(name, { idempotency_key: _ignored, ...args }) {
+  async #remoteCall(name, { idempotency_key: _ignored, ...given }) {
     this.#needService()
+    const args = tidy(given)                                        // before the person reads it, so that what they read is what is sent
     if (HIDDEN.has(name)) refuse('NOT_FOUND', tell('没有这个工具。', 'There is no such tool.'))
     const findings = checkOutgoing(args)
     if (findings.length) refuse('SENSITIVE_CONTENT', tell(`内容里可能有${describeFindings(findings)}，已在本机拦下，没有发送。请只保留要分享的片段。`, `This may contain ${describeFindings(findings)}, so it was stopped on this computer and not sent. Keep only the part to be shared.`), { findings })
@@ -508,7 +509,7 @@ export class Bridge {
       suggestion: org || this.closed ? null : this.ws.suggest(this.dir, this.person),
       reminders: !project ? tell('此项目未启用。可手动说“整理这条经验”。', 'Not switched on in this project. You can say "write down what we learned".') : this.can.can_hook_stop && this.can.can_hook_tools ? tell('已启用：仅在选定组织的会话里留意登记过的检查。需要插件的事件扩展已获信任。', 'Switched on: only in sessions with an organization, for the checks you listed. The event extension of the plugin has to be trusted.')
         : tell('此客户端版本的事件没有验证过，不会感知本地行为。请手动整理。', 'The events of this client version were not checked, so nothing that happens here is noticed. Say it yourself.'),
-      permissions: Object.fromEntries(Object.entries(PERMISSIONS).map(([k, label]) => [k, { label: label(), ...(k === 'project_discovery' ? { allowed: !!project && !project.paused } : k === 'business_archive' ? { allowed: null } : k === 'manual_mcp' ? { allowed: !!this.login?.tokens?.person }
+      permissions: Object.fromEntries(Object.entries(PERMISSIONS).map(([k, label]) => [k, { label: label(), ...(k === 'project_discovery' ? { allowed: !!project } : k === 'business_archive' ? { allowed: null } : k === 'manual_mcp' ? { allowed: !!this.login?.tokens?.person }
         : org ? { allowed: this.consent.has(k, this.person, org.alias) } : { allowed: false, allowed_in_orgs: this.consent.count(k, this.person) }) }])),
       automatic_lookup: { agreed: lookup ? lookup.agreed : null, ...(this.login?.tokens ? { manage_url: this.#managePage } : {}),
         note: !lookup ? tell('还不知道。登录后以你在授权页面上的选择为准。', 'Not known yet. After the sign-in, what you chose on the authorization page counts.') : lookup.stop ? tell('已在本机关闭，还没能告诉服务，下次连接时先告诉它。', 'Off on this computer. The service could not be told yet; it is told first at the next connection.')
@@ -535,6 +536,7 @@ export class Bridge {
       if (read.problem) refuse('INVALID', skillWords(read.problem))
       args = { ...read.skill, ...args, kind: 'skill', payload: { ...read.skill.payload, ...args?.payload }, details: { ...read.skill.details, ...args?.details } }
     }
+    args = tidy(args)
     const content = correction ? { rule_diff: correctionDiff(correction), ...(correction.reason ? { reason: correction.reason } : {}) } : args
     if (!content || typeof content !== 'object') refuse('INVALID', tell('请给出要预览的内容，只包含本人选中的片段。', 'Give the content to preview, with only the part the person chose.'))
     const findings = checkOutgoing(correction ? { ...correction } : content), id = randomId('preview')

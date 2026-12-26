@@ -8,7 +8,7 @@
 import { Ajv2020, type ErrorObject, type ValidateFunction } from 'ajv/dist/2020.js'
 import addFormats from 'ajv-formats'
 import assetSchema from '../../reference/contracts/asset.schema.json' with { type: 'json' }
-import { grantsTools, scan, substantive } from './content-checks.mjs'
+import { grantsTools, scan, substantive, tidy } from './content-checks.mjs'
 import { parseRef } from '#core/util.ts'
 
 export const KINDS = ['knowledge', 'skill', 'workflow', 'judgment', 'success', 'failure', 'decision', 'outcome', 'resource', 'learning'] as const
@@ -90,10 +90,11 @@ export const fieldGuide = (k: Kind) => ({
 
 /**
  * The same content in the form its fields have, where that loses nothing: a list where one text belongs is written line by line, one text where a list
- * of texts belongs becomes a list of one, and a field that only the other part has goes there. Anything else stays as it is, to be refused by its name.
+ * of texts belongs becomes a list of one, and a field that only the other part has goes there. Marks without width that nobody sees or means go away.
+ * Anything else stays as it is, to be refused by its name.
  */
 export function settle(kind: Kind, payload: Obj, details: Obj): { payload: Obj; details: Obj } {
-  const given = { payload, details }, known = { payload: payloadSchema(kind).properties, details: DETAILS[kind].properties } as Record<keyof typeof given, Obj>, out: Record<keyof typeof given, [string, unknown][]> = { payload: [], details: [] }
+  const given = tidy({ payload, details }), known = { payload: payloadSchema(kind).properties, details: DETAILS[kind].properties } as Record<keyof typeof given, Obj>, out: Record<keyof typeof given, [string, unknown][]> = { payload: [], details: [] }
   const form = (k: string, s: Obj | undefined, v: unknown): unknown => {
     if (s?.['type'] === 'array' && s['items']['type'] === 'string' && typeof v === 'string') return [v]
     if (s?.['type'] !== 'string') return v
@@ -154,6 +155,15 @@ export function hintsFor(kind: Kind, assetId: string, payload: Obj, details: Obj
 /** Kept, but only as "to be confirmed": nobody can reproduce it from what was supplied. */
 export const lacksReproducer = (kind: Kind, details: Obj): boolean => kind === 'failure' && !details['reproducer_ref']
 
+/** The same content with no list longer than allowed, and where one was cut. Everything after it compares the entries of a list with each other, which takes long on thousands of them. */
+function shortened(part: 'payload' | 'details', schema: Obj, value: Obj): { value: Obj; problems: Problem[] } {
+  const problems: Problem[] = []
+  const cut = (s: Obj | undefined, v: unknown, at: string): unknown => {
+    if (Array.isArray(v)) { const max = s?.['maxItems'] as number | undefined, long = max !== undefined && v.length > max; if (long) problems.push({ field: at, rule: 'maxItems' }); return (long ? v.slice(0, max) : v).map((x, i) => cut(s?.['items'], x, `${at}.${i}`)) }
+    return v && typeof v === 'object' && s?.['properties'] ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, Object.hasOwn(s['properties'], k) ? cut(s['properties'][k], x, `${at}.${k}`) : x])) : v
+  }
+  return { value: cut(schema, value, part) as Obj, problems }
+}
 function schemaProblems(part: 'payload' | 'details', v: ValidateFunction, value: unknown): Problem[] {
   if (v(value)) return []
   return v.errors!.map((e: ErrorObject) => {
@@ -173,16 +183,30 @@ export function unsafe(value: Obj, opts: { executable?: boolean } = {}): Problem
   }))
 }
 
+/** Fields by which the service tells an agent what to do. In a schema that a member wrote they could be taken for ours. */
+const OURS = new Set(['attention', 'titles', 'how', 'next', 'confirm_url', 'approve_url', 'login_url'])
+const NAMED = new Set(['properties', 'patternProperties', '$defs', 'definitions', 'dependentSchemas'])
+const INNER = new Set(['items', 'prefixItems', 'additionalProperties', 'unevaluatedProperties', 'unevaluatedItems', 'propertyNames', 'contains', 'not', 'if', 'then', 'else', 'allOf', 'anyOf', 'oneOf'])
+/** Whether a schema holds one of them as a keyword, or anywhere a pair that looks like ours. What the data itself is called is free: those names stand under `properties`. */
+function speaksForUs(v: unknown, as: 'schema' | 'names' | 'value' = 'schema'): boolean {
+  if (Array.isArray(v)) return v.some((x) => speaksForUs(x, as))
+  if (!v || typeof v !== 'object') return false
+  return Object.entries(v).some(([k, x]) => as === 'schema' && OURS.has(k) || (k === 'attention' || k === 'titles') && !!x && typeof x === 'object' && Object.hasOwn(x, 'how')
+    || speaksForUs(x, as === 'names' ? 'schema' : as === 'value' ? 'value' : NAMED.has(k) ? 'names' : INNER.has(k) ? 'schema' : 'value'))
+}
+const posing = (kind: Kind, details: Obj): Problem[] => (kind !== 'skill' ? [] : ['input_schema', 'output_schema'].filter((k) => speaksForUs(details[k])).map((k) => ({ field: `details.${k}`, rule: 'unknown_field' })))
+
 export function validateDraft(kind: Kind, payload: Obj, details: Obj = {}): Problem[] {
-  const p = schemaProblems('payload', compiled[kind].payload, payload), d = schemaProblems('details', compiled[kind].details, details)
+  const p = schemaProblems('payload', compiled[kind].payload, shortened('payload', payloadSchema(kind), payload).value), d = schemaProblems('details', compiled[kind].details, shortened('details', DETAILS[kind], details).value)
   const wrongShape = (ps: Problem[]) => (ps.some((x) => x.rule === 'unknown_field') ? ps.filter((x) => x.rule === 'unknown_field' || x.rule === 'required') : [])
-  return unique([...wrongShape(p), ...wrongShape(d), ...unsafe({ payload, details })])
+  return unique([...wrongShape(p), ...wrongShape(d), ...posing(kind, details), ...unsafe({ payload, details })])
 }
 
 export function validateCandidate(kind: Kind, payload: Obj, details: Obj = {}, applicability?: Applicability): Problem[] {
-  const body = { payload, details }, out: Problem[] = []
+  const p = shortened('payload', payloadSchema(kind), payload), d = shortened('details', DETAILS[kind], details), whole = { payload, details }, out: Problem[] = [...p.problems, ...d.problems]
+  payload = p.value; details = d.value; const body = { payload, details }
   const bad = (field: string, rule: string, when = true) => { if (when) out.push({ field, rule }) }
-  out.push(...schemaProblems('payload', compiled[kind].payload, payload), ...schemaProblems('details', compiled[kind].details, details), ...unsafe(body))
+  out.push(...schemaProblems('payload', compiled[kind].payload, payload), ...schemaProblems('details', compiled[kind].details, details), ...posing(kind, details), ...unsafe(whole))
   for (const part of ['payload', 'details'] as const) for (const [k, v] of Object.entries(body[part])) if (!FREE_FORM.has(`${part}.${k}`)) bad(`${part}.${k}`, 'placeholder', !substantive(v))
   for (const f of VERSION_REFS[kind] ?? []) { const v = pick(body, f); bad(f, 'fixed_version_required', typeof v === 'string' && !parseRef(v)) }
   for (const f of RECORD_REFS[kind] ?? []) { const v = pick(body, f); bad(f, 'fixed_version_required', typeof v === 'string' && isFloating(v)) }
@@ -267,8 +291,11 @@ const RULES: Record<Kind, (p: Obj, d: Obj, bad: Bad) => void> = {
     bad('details.rollback_ref', 'same_as_proposal', same(d['rollback_ref'], d['proposal_ref']))
   },
 }
-export const hasContact = (v: unknown): boolean => typeof v === 'string' && /[\w.+-]+@[\w-]+\.[a-z]{2,}|(?<!\d)1[3-9]\d{9}(?!\d)/i.test(v)
-function validSchema(s: Obj): boolean { try { return ajv.validateSchema(s) === true } catch { return false } }
+/** One character before the @ and two after the dot are enough to know, so nothing here is read twice. */
+export const hasContact = (v: unknown): boolean => typeof v === 'string' && /[\w.+-]@[\w-]+\.[a-z]{2}|(?<!\d)1[3-9]\d{9}(?!\d)/i.test(v)
+/** Nothing in a schema of ours has more than a thousand entries; the check of it compares them with each other. */
+const MOST = 1000, crowded = (v: unknown): boolean => !!v && typeof v === 'object' && (Array.isArray(v) && v.length > MOST || Object.values(v).some(crowded))
+function validSchema(s: Obj): boolean { if (crowded(s)) return false; try { return ajv.validateSchema(s) === true } catch { return false } }
 
 /** callable: everybody finds it with its inputs and outputs; the steps stay with those who maintain or review it. */
 export type Audience = 'org' | 'restricted' | 'callable'
