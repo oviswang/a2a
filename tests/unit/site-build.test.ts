@@ -83,6 +83,8 @@ test('every setup is well formed, for all folders where the maker offers that, a
   assert.match(String(of('openclaw').snippet), / --no-probe$/)
   assert.match(of('claude').link!, /^https:\/\/claude\.ai\//)
   assert.deepEqual(agents.filter(a => a.state === 'tested').map(a => a.id), ['claude', 'claude-code'])
+  // This helper answers everybody in the same network unless it is told not to, and whoever reaches it acts as the person who signed in.
+  for (const a of agents) if (/supergateway/.test(JSON.stringify(a.snippet ?? ''))) assert.match(String(a.snippet), /supergateway@\d+\.\d+\.\d+ .* --host 127\.0\.0\.1$/, a.id)
   // What our service refuses today is not offered on the first screen or in the list.
   assert.deepEqual(agents.filter(a => a.state === 'waiting').map(a => a.id).sort(), ['cursor', 'gemini-app', 'grok-bot'])
   assert.ok(!front.includes('cursor')); assert.ok(agents.filter(a => a.state === 'none').length <= 40)
