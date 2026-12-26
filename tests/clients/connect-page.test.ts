@@ -29,8 +29,8 @@ const OVERFLOW = `(() => { const wide = document.documentElement.clientWidth, ou
   return out })()`
 
 const WORDS = {
-  zh: { locale: 'zh-CN', lookup: '工作时自动查找这个组织的方法', join: '接受邀请', make: '创建新组织', allow: '同意', on: '已开启', details: '具体会做什么', really: '确定断开', off: '关闭自动查找', back: '开启自动查找', end: '断开连接', none: '没有客户端' },
-  en: { locale: 'en-SG', lookup: "Look up this organization's methods automatically while working", join: 'Accept the invitation', make: 'Create a new organization', allow: 'Allow', on: 'On, agreed', details: 'Exactly what it does', really: 'Yes, disconnect', off: 'Switch automatic lookup off', back: 'Switch automatic lookup on', end: 'Disconnect', none: 'No client is connected' },
+  zh: { locale: 'zh-CN', lookup: '工作时自动查找这个组织的方法', join: '接受邀请', make: '创建新组织', allow: '同意', on: '已开启', details: '具体会做什么', really: '确定断开', off: '关闭自动查找', back: '开启自动查找', end: '断开连接', none: '没有智能体' },
+  en: { locale: 'en-SG', lookup: "Look up this organization's methods automatically while working", join: 'Accept the invitation', make: 'Create a new organization', allow: 'Allow', on: 'On, agreed', details: 'Exactly what it does', really: 'Yes, disconnect', off: 'Switch automatic lookup off', back: 'Switch automatic lookup on', end: 'Disconnect', none: 'No agent is connected' },
 } as const
 
 for (const [lang, t] of Object.entries(WORDS)) test(`phone, ${lang}: join and agree in one approval, then switch off and disconnect`, { skip: NO_BROWSER }, async () => {

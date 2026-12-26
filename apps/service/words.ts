@@ -80,7 +80,7 @@ const SAYS: Record<string, string> = {
   新增和修改: 'Adding and changing', 业务连接: 'Business connections', 导出和下载: 'Exports and downloads', 未使用的邀请: 'Unused invitations', 与内容一起删除: 'Deleted together with the content', 按备份周期自然过期: 'Expire on their normal schedule',
   '确认后不会马上删除任何内容。保留期满后，由服务运营方删除内容和备份。删除前可以取消注销。需要的资料请先导出。': 'Nothing is deleted right after you confirm. When the period is over, the service operator deletes the content and the backups. The closure can be cancelled until the content is deleted. Export what you need first.',
   '确认后你会加入这个组织，发起请求的这个连接也会从此固定使用它。自动查找保持关闭，你可以在“我的连接”开启。': 'Once you confirm, you join this organization, and the connection that asked always uses it from then on. Automatic lookup stays off. You can switch it on, on “My connections”.',
-  '确认后你会加入这个组织。发起请求的这个连接不会改用它。要使用这个组织，之后请在客户端重新连接。': 'Once you confirm, you join this organization. The connection that asked does not switch to it. To use this organization, connect again in the client afterwards.',
+  '确认后你会加入这个组织。发起请求的这个连接不会改用它。要使用这个组织，之后请在智能体里重新连接。': 'Once you confirm, you join this organization. The connection that asked does not switch to it. To use this organization, connect again in the agent afterwards.',
   '确认后你会加入这个组织。之后可以在新的会话里选择它。': 'Once you confirm, you join this organization. After that you can choose it in a new session.',
   // the pages under /do
   '这条判断标准没有覆盖评审对象的{}。请换用适用范围覆盖它的标准，或先发布适用范围更宽的新版标准。': 'This standard does not cover the task, language or market of what you checked. Choose one that does.',
@@ -201,8 +201,8 @@ const PROBLEMS: Record<string, string> = {
   '登录请求无效，请重新开始。': 'The sign-in request is not valid. Start again.', '请选择一个演示账号。': 'Choose a demo account.', '登录已过期，请重新打开链接。': 'Your sign-in has expired. Open the link again.',
   // the pages themselves
   '请求来源不正确，请在原页面操作。': 'The request came from the wrong place. Use the original page.', '页面已失效，请刷新后重试。': 'This page is no longer valid. Reload it and try again.', '请选择同意或拒绝。': 'Choose to agree or refuse.', '没有找到可访问的内容。': 'Nothing was found that you can access.', '没有这个页面。': 'There is no such page.',
-  '这次授权已过期或不属于当前浏览器，请回到客户端重新发起。': 'This authorization has expired or does not belong to this browser. Go back to the client and start again.', '请选择这个连接使用哪个组织。': 'Choose which organization this connection uses.', '这次授权已经处理过，请回到客户端。': 'This authorization was already answered. Go back to the client.', '客户端不存在，请重新发起连接。': 'The client does not exist. Start the connection again.', '没有找到可访问的组织。': 'No organization was found that you can access.',
-  '内容已变化，请刷新后重新核对。': 'The content has changed. Reload the page and check it again.', '这个客户端连接已撤销。': 'This client connection was revoked.', '你在该组织的访问已变化。': 'Your access to this organization has changed.',
+  '这次授权已过期或不属于当前浏览器，请回到你的智能体重新发起。': 'This authorization has expired or does not belong to this browser. Go back to your agent and start again.', '请选择这个连接使用哪个组织。': 'Choose which organization this connection uses.', '这次授权已经处理过，请回到你的智能体。': 'This authorization was already answered. Go back to your agent.', '智能体的登记不存在，请重新发起连接。': 'The agent is not registered. Start the connection again.', '没有找到可访问的组织。': 'No organization was found that you can access.',
+  '内容已变化，请刷新后重新核对。': 'The content has changed. Reload the page and check it again.', '这个连接已断开。': 'This connection was ended.', '你在该组织的访问已变化。': 'Your access to this organization has changed.',
   // choosing, joining or creating an organization, and one's own connections
   '你后来关闭了自动查找，所以没有照原来的同意继续。请重新选择。': 'You switched automatic lookup off since, so your earlier agreement was not used. Choose again.',
   '请填写组织名称：1 到 120 个字，不能只有空格，也不能含有不可见的字符。': 'Enter a name for the organization: 1 to 120 characters, not only spaces, and no invisible characters.', '你填写了新组织的名称，但没有选中“创建新组织”。请选中它，或者清空名称。': 'You typed a name for a new organization but did not select “Create a new organization”. Select that, or clear the name.',

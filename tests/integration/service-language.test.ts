@@ -97,12 +97,12 @@ test('all pages other than the previews are in English, and warn as clearly', as
   const collect = async (from: string, back: Page) => { const q = new URL(from, s.origin).searchParams; assert.equal((await s.token({ grant_type: 'authorization_code', client_id: q.get('client_id')!, redirect_uri: q.get('redirect_uri')!, code: new URL(back.url).searchParams.get('code')!, code_verifier: 'v'.repeat(43) })).status, 200) }
   const LOCAL = 'http://127.0.0.1:33418/callback'
   const asking = await authorize('Claude Code', LOCAL), consent = await b.open(asking)
-  for (const part of ['Allow this client to connect to A2A.FUN?', 'If you did not just start this connection, refuse it.', 'This computer (127.0.0.1:33418)', 'Choose separately for each session', 'read the restricted assets that you may see, and run sensitive operations', 'Always use: Demo studio', 'It cannot see restricted assets, and it cannot invite members, approve content or export for you. You do that yourself on this website.', 'runs only after you confirm it on a secure page', '>Allow connection<', '>Refuse<']) assert.ok(english(consent).includes(part), part)
+  for (const part of ['Allow this agent to connect to A2A.FUN?', 'If you did not just start this connection, refuse it.', 'This computer (127.0.0.1:33418)', 'Choose separately for each session', 'read the restricted assets that you may see, and run sensitive operations', 'Always use: Demo studio', 'It cannot see restricted assets, and it cannot invite members, approve content or export for you. You do that yourself on this website.', 'runs only after you confirm it on a secure page', '>Allow connection<', '>Refuse<']) assert.ok(english(consent).includes(part), part)
   assert.match(english(await b.submit(consent, { decision: 'approve' })), /Choose which organization this connection uses/)
   const back = await b.submit(consent, { decision: 'approve', choice: 'session' }); assert.equal(new URL(back.url).origin, 'http://127.0.0.1:33418'); await collect(asking, back)
   english(await b.submit(consent, { decision: 'approve', choice: 'none', csrf: 'x' }))
   english(await b.open('/consent/unknown'))
-  assert.match((await b.open(await authorize('', 'https://client.test/cb'))).text, /未命名客户端 \(a client that gives no name is listed like this\)/)
+  assert.match((await b.open(await authorize('', 'https://client.test/cb'))).text, /<dd>It gave no name<\/dd>/)
   for (const bad of ['/oauth/authorize?client_id=none', '/oauth/authorize?client_id=%00', '/oauth/authorize?response_mode=form_post']) assert.match(english(await b.open(bad)), /could not be completed/)
 
   // Joining and creating on the same page, what automatic lookup sends, and one's own connections.
@@ -123,11 +123,11 @@ test('all pages other than the previews are in English, and warn as clearly', as
   assert.match(english(await pat.open('/connections')), /My connections.*Pat Org.*On, agreed 24 December 2026<.*Switch automatic lookup off.*Disconnect….*needs a new authorization.*Yes, disconnect.*What is not sent.*My organizations.*Automatic lookup by members<\/dt><dd>Allowed.*Switch off for the organization/s)
   assert.match(english(await b.open('/connections')), /Chosen separately for each session.*Off<.*Switch automatic lookup on/s); english(await b.submit(await b.open('/connections'), { change: 'x' }))
   await w.sql(`UPDATE connections SET auto_lookup_at=$1 WHERE user_id='user_lin'`, [w.clock]); const agreed = await w.connect('lin', 'other', { autoLookup: true }), ticket = (await agreed.call('select_org', { org_id: 'studio', challenge: 'A'.repeat(43) })).binding_id
-  assert.match(english(await b.open(`/bind/${ticket}`)), /You allowed this client to look things up automatically/)
+  assert.match(english(await b.open(`/bind/${ticket}`)), /You allowed this agent to look things up automatically/)
 
   const lin = await w.connect('lin', 'other'), bind = async () => `/bind/${(await lin.call('select_org', { org_id: 'studio', challenge: 'A'.repeat(43) })).binding_id}`, one = await bind()
   const page = await b.open(one)
-  for (const part of ['Let this session use this organization?', 'Another client', 'read the restricted assets that you may see, and run sensitive operations', 'If you did not just start this, refuse it.']) assert.ok(english(page).includes(part), part)
+  for (const part of ['Let this session use this organization?', 'Another agent', 'read the restricted assets that you may see, and run sensitive operations', 'If you did not just start this, refuse it.']) assert.ok(english(page).includes(part), part)
   assert.match(english(await b.submit(page, { decision: 'approve' })), /Agreed\. Go back to your agent/); assert.match(english(await b.open(one)), /Agreed\./)
   assert.match(english(await b.submit(await b.open(await bind()), { decision: 'deny' })), /Refused\. Nothing was done\./)
 

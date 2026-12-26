@@ -124,7 +124,7 @@ test('7: a share prepared in another connection leads to its page and names no o
 
 test('9: two helper agents on one computer have two sign-ins, two organizations and two names; stopping or ending one leaves the other', async () => {
   await newcomer('hal', 'studio', 'guild'); const old = await connect('hal', 'studio', { name: 'MCP CLI Proxy' }), kode = await begin('hal', { agent: 'kode' })
-  assert.match(kode.page.text, /<dt>客户端自称<\/dt><dd>Kode，通过辅助程序/); assert.match(kode.page.text, /原来通过辅助程序的连接会保留/); assert.match(kode.page.text, /名称由客户端自己填写/)
+  assert.match(kode.page.text, /<dt>智能体自称<\/dt><dd>Kode，通过辅助程序/); assert.match(kode.page.text, /原来通过辅助程序的连接会保留/); assert.match(kode.page.text, /名称由智能体自己填写/)
   const a = await kode.fetchTokens(await kode.agree('studio', true)), b = await connect('hal', 'guild', { agent: '5ire', lookup: true }), [k, f, o] = [await idOf(a), await idOf(b), await idOf(old)]
   const page = await connections('hal'), en = await connections('hal', 'en'); await connections('hal')
   assert.match(entry(page, k), /Kode，通过辅助程序/); assert.match(entry(page, f), /5ire，通过辅助程序/); assert.match(entry(en, k), /Kode, through a helper program/)
@@ -221,8 +221,8 @@ test('W1: more rights or fewer, also of oneself: every fixed connection goes on 
   await set('user_rea', 'maintainer', 'owner'); const own = await w.session('rea', 'codex', 'studio'); await own.confirmed('set_member_permissions', { user_id: 'user_rea', permissions: ['maintainer'] }); assert.deepEqual(codes(await every('suggest_assets', LOOKUP)), [null])
   // Removed and invited back: nothing from before works again, also after the next change, and the sentence and the page say what helps.
   await mei.confirmed('remove_member', { user_id: 'user_rea' }); const { invitation_id } = await mei.confirmed('invite_member', { user_id: 'user_rea' }); await (await w.connect('rea')).confirmed('accept_invite', { invitation_id }); await set('user_rea', 'maintainer')
-  const shut = await every('suggest_assets', LOOKUP); assert.deepEqual(codes(shut), ['ORG_NOT_SELECTED']); for (const g of shut) assert.match(g.body['message'], /disconnect A2A\.FUN in this client and connect it again/)
-  for (const lang of ['zh', 'en']) { const old = entry(await connections('rea', lang), await idOf(doors[0]!)); assert.match(old, lang === 'zh' ? /你仍是那个组织的成员，但这个连接不能再用。请在客户端重新连接，再断开这个/ : /You belong to that organization, but this connection no longer works\. Connect again in the client, then disconnect this one/); assert.doesNotMatch(old, /自动查找<\/dt>|Automatic lookup<\/dt>|value="off"/) }
+  const shut = await every('suggest_assets', LOOKUP); assert.deepEqual(codes(shut), ['ORG_NOT_SELECTED']); for (const g of shut) assert.match(g.body['message'], /disconnect A2A\.FUN in this agent and connect it again/)
+  for (const lang of ['zh', 'en']) { const old = entry(await connections('rea', lang), await idOf(doors[0]!)); assert.match(old, lang === 'zh' ? /你仍是那个组织的成员，但这个连接不能再用。请在智能体里重新连接，再断开这个/ : /You belong to that organization, but this connection no longer works\. Connect again in the client, then disconnect this one/); assert.doesNotMatch(old, /自动查找<\/dt>|Automatic lookup<\/dt>|value="off"/) }
 })
 
 const register = async (body: Obj) => { const r = await fetch(`${s.origin}/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json() as Obj } }
@@ -261,6 +261,17 @@ test('24: with a secret, without one and without a word about it, for the web an
   const age = (days: number) => w.sql(`UPDATE oauth_store SET payload=jsonb_set(payload,'{client_id_issued_at}',to_jsonb((extract(epoch FROM now())-$2*86400)::bigint)) WHERE model='Client' AND id=ANY($1)`, [[...ids, waiting], days])
   // A client keeps its registration for good and is stuck once it is gone, so one that nobody approved stays for more than a year.
   await age(390); await sweepExpired(w.env); assert.deepEqual(await there(), [...ids, waiting].sort()); await age(401); await sweepExpired(w.env); assert.deepEqual(await there(), ids.sort())
+})
+
+test('the pages about connections speak of agents, as the website does, in both languages', async () => {
+  await newcomer('yva', 'studio'); const token = await connect('yva', 'studio', { name: 'Some Agent' }), b = s.browser('yva'), asked = (await over.mcp(token, 'leave_org', { org_id: 'studio' })).body['data'] as Obj
+  const bind = await (await w.connect('yva', 'codex')).call('select_org', { org_id: 'studio', challenge: 'A'.repeat(43) }) as Obj
+  for (const lang of ['zh', 'en']) {
+    await b.open(`/language/${lang}?next=/connections`)
+    for (const page of [(await begin('yva', { browser: b, name: 'Some Agent' })).page, ...await Promise.all(['/connections', new URL(asked['confirm_url']).pathname, new URL(bind['approve_url']).pathname, '/do/leave/studio'].map((x) => b.open(x)))]) {
+      assert.equal(page.status, 200); assert.match(page.text, lang === 'zh' ? /智能体/ : /\bagents?\b/i, page.url); assert.doesNotMatch(page.text.replace(/<style[\s\S]*?<\/style>|<[^>]+>/g, ' '), lang === 'zh' ? /客户端/ : /\bclients?\b/i, page.url)
+    }
+  }
 })
 
 test('the public description is for programs, and speaks of nothing that only the Companion uses', async () => {

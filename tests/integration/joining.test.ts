@@ -139,7 +139,7 @@ test('the same client again leaves one connection, says so beforehand, and keeps
   await w.join('nia', 'studio'); await w.sql(`UPDATE memberships SET joined_at=$1 WHERE user_id='user_nia'`, [w.clock]); const b = await signed('nia'), id = await s.register('Codex', REDIRECT)
   const first = await asks(b, 'nia', id); assert.doesNotMatch(main(first.page), /原来到|新开一个对话/); const one = await first.token('org:studio', { auto_lookup: 'yes' })
   w.advance(60 * 24); const second = await asks(b, 'nia', id)
-  assert.match(main(second.page), /同意后，这个客户端原来到「Demo studio」的连接会断开。/); assert.match(main(second.page), /你在 2026年12月24日 同意过，这次继续有效/); assert.match(main(second.page), /name="keep_lookup:studio" value="yes" checked/)
+  assert.match(main(second.page), /同意后，这个智能体原来到「Demo studio」的连接会断开。/); assert.match(main(second.page), /你在 2026年12月24日 同意过，这次继续有效/); assert.match(main(second.page), /name="keep_lookup:studio" value="yes" checked/)
   // Refusing leaves everything as it was, and in between nobody looks anything up under a new name.
   await second.answer({ decision: 'deny' }); assert.equal((await open('nia')).length, 1); assert.equal(await works(one), true)
   const two = await (await asks(b, 'nia', id)).token('org:studio', { 'asked_again:studio': 'yes', 'keep_lookup:studio': 'yes' })
@@ -169,7 +169,7 @@ test('two approvals at once, for one client: once it has fetched its tokens one 
 test('a client with the same name is another one: both stay, and the older one says there is a newer', async () => {
   await w.join('quy', 'studio'); const b = await signed('quy'), a = await (await asks(b, 'quy', await s.register('Codex', REDIRECT))).token('org:studio'); w.advance(1); const c = await (await asks(b, 'quy', await s.register('Codex', REDIRECT))).token('org:studio')
   assert.deepEqual([await works(a), await works(c)], [true, true]); const page = main(await b.open('/connections')), hint = /有一个同名的较新连接。如果这个已经不用，可以断开。/g
-  assert.equal(page.match(hint)?.length, 1); assert.ok(page.search(hint) < page.lastIndexOf('客户端自称')); await (await asks(b, 'quy', await s.register('Cursor', REDIRECT))).token('org:studio'); assert.equal(main(await b.open('/connections')).match(hint)?.length, 1)
+  assert.equal(page.match(hint)?.length, 1); assert.ok(page.search(hint) < page.lastIndexOf('智能体自称')); await (await asks(b, 'quy', await s.register('Cursor', REDIRECT))).token('org:studio'); assert.equal(main(await b.open('/connections')).match(hint)?.length, 1)
 })
 
 test('windows of a Companion go on when a fixed connection of the same registration is renewed', async () => {

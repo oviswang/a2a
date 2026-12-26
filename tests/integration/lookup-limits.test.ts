@@ -110,7 +110,7 @@ test('one kind of client can be stopped: only that one gets quiet, asking goes o
     assert.equal((await s.http(codex, 'search_assets', { input: { query: '字幕' } })).status, 200); assert.equal((await s.http(codex, 'report_use', { input: { ref: 'asset:skill@1', purpose: 'internal_production', task_alias: 'subtitle_check' } })).body['details'].missing, 'service')
     assert.deepEqual([await start(codex), await start(claude)], [was[2], was[1]], 'the texts and the list of a client that asks first')
     assert.deepEqual(await seen(codex), { ...agreed, paused: true }); const all = (await s.http(codex, 'list_connections')).body['data'].connections as Obj[]; assert.ok(all.some((c) => c['client'] === 'codex')); for (const c of all) assert.equal(c['automatic_lookup'].paused, c['client'] === 'codex' ? true : undefined)
-    const page = (await s.browser('mei').open('/connections')).text; assert.equal(page.split('服务暂时关闭了这类客户端的自动查找').length - 1, 1); assert.match(page, /已开启/)
+    const page = (await s.browser('mei').open('/connections')).text; assert.equal(page.split('服务暂时关闭了这类智能体的自动查找').length - 1, 1); assert.match(page, /已开启/)
   } finally { w.env.lookupOffFor = undefined }
   assert.deepEqual([await look(codex), await look(claude), await look(never)], ['cards', 'cards', 'person'], 'whoever had not agreed is still asked'); assert.deepEqual([await start(codex), await seen(codex)], [was[0], agreed])
 })

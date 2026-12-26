@@ -81,7 +81,7 @@ export const listOwnOrgs = (env: Env, userId: string): Promise<Row[]> => env.db.
 
 async function liveAccess(tx: Tx, userId: string, connectionId: string, connEpoch: number | null, orgId: string | null, memberEpoch: number | null) {
   const c = await tx.one(`SELECT epoch FROM connections WHERE id=$1 AND status='active'`, [connectionId])
-  if (!c || (connEpoch !== null && c['epoch'] !== connEpoch)) fail('CONFLICT', '这个客户端连接已撤销。')
+  if (!c || (connEpoch !== null && c['epoch'] !== connEpoch)) fail('CONFLICT', '这个连接已断开。')
   if (!orgId) return
   const m = await tx.one(`SELECT epoch FROM memberships WHERE org_id=$1 AND user_id=$2 AND status='active'`, [orgId, userId])
   if (!m || (memberEpoch !== null && m['epoch'] !== memberEpoch)) fail('CONFLICT', '你在该组织的访问已变化。')

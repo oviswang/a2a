@@ -158,6 +158,9 @@ export function inParts(action: string, shown: unknown): { main: unknown; techni
 /** What somebody can do in an organization that has nothing yet. */
 export const firstMethod = (lang: Lang): Html => html`<p>${lang === 'en' ? 'Give your agent a SKILL.md or guide you already have, and say “share this with my organization”.' : '把你已经写好的一份 SKILL.md 或操作说明交给智能体，对它说“共享给组织”。'}</p>`
 
+/** For somebody whose agent does not look things up by itself: how to ask, and where to change that. */
+export const askYourself = (lang: Lang): Html => html`${lang === 'en' ? 'Your agent looks only when you ask, for example: “See whether my organization has a method for this work.”' : '智能体只在你要求时查找，比如说：“看看组织里有没有适合这项工作的方法”。'} <a href="/connections">${lang === 'en' ? 'Let it look by itself while you work' : '让它在工作时自己查找'}</a>`
+
 /** Shows a preview completely, whatever its shape. Unknown keys keep their own names rather than being hidden. */
 export function describe(v: unknown, key = '', lang: Lang = 'zh', whose: Whose = 'ours'): Html {
   const t = (zh: string, en: string) => (lang === 'en' ? en : zh), name = (path: string, names?: Record<string, string>) => (lang === 'en' ? labelEn(path, whose, names) : whose === 'theirs' ? path : label(path, names))

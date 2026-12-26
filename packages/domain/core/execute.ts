@@ -102,7 +102,7 @@ const live = (table: string, key: string) => `SELECT 1 FROM ${table} WHERE ${key
 export async function stillMember({ tx, user, org }: Ctx): Promise<void> {
   if (!await tx.one(live('memberships', 'org_id=$1 AND user_id=$2'), [org.id, user.id, org.membershipEpoch])) fail('ORG_NOT_SELECTED', ENDED)
 }
-const ENDED = '你在该组织的访问已结束，请新开会话重新选择。如果这个连接固定使用一个组织，请在这个客户端断开 A2A.FUN 后重新连接。'
+const ENDED = '你在该组织的访问已结束，请新开会话重新选择。如果这个连接固定使用一个组织，请在这个智能体里断开 A2A.FUN 后重新连接。'
 export const OWNERS_ONLY = '组织正在核对成员和授权，暂时只有所有者可以进入。'
 
 /** A dead or foreign handle is simply no session here; org-scoped operations refuse it above. */

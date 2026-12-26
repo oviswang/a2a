@@ -57,7 +57,7 @@ const LOCAL_TOOLS = [
     environment: str('Name for where these checks run, so different environments are not compared.', { maxLength: 40 }),
   }, ['tests']), false),
   tool('companion_pause', 'Pause or resume / 暂停或恢复', 'Use when the person wants all reminders and sending to stop, or to resume. Pausing is immediate and local. Resuming needs their approval.', schema({ resume: { type: 'boolean' } }), false),
-  tool('companion_forget', 'Delete what is kept on this computer / 删除本机内容', 'Use when the person asks to delete something the Companion keeps here. permissions also switches automatic lookup off for this client. everything also signs out and removes drafts, permissions and credentials. It cannot recall what was already shared.', schema({
+  tool('companion_forget', 'Delete what is kept on this computer / 删除本机内容', 'Use when the person asks to delete something the A2A Companion keeps here. permissions also switches automatic lookup off for this client. everything also signs out and removes drafts, permissions and credentials. It cannot recall what was already shared.', schema({
     what: { type: 'string', enum: ['preview', 'draft', 'all_drafts', 'signals', 'permissions', 'everything'] }, id: str('For preview or draft.') }, ['what']), false),
 ]
 /** What the service says waits for this person: a few numbers and references. */
@@ -165,7 +165,7 @@ export class Bridge {
     return { first, news: { message, note: first ? `Tell the person this once, in one sentence${how}. Then carry on and do not bring it up again.` : 'The person was told. Repeat it only if they ask.' } }
   }
   #updateNews() { const { first, news } = this.#once(this.#news, updatedText(this.can, this.#checkCommand), ', with the command'); return { first, client_update: news } }
-  /** Two ways to the same service in one client: an agent may look the same thing up twice. The name may come from a file of the project, so only a plain one is repeated. */
+  /** Two ways to the same service in one client. Both can stay, the same work is looked up only once. The name may come from a file of the project, so only a plain one is repeated. */
   #alsoDirect() {
     if (this.#direct === null) return { first: false }
     const { first, news } = this.#once('also_direct', ALSO_DIRECT, '')

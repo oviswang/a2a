@@ -38,10 +38,10 @@ test('confirm page: sign in, see everything, approve once', async () => {
 })
 
 test('the pages name a client as it registered itself: Muse and Muse Code, two products of one maker, and Claude are told apart', async () => {
-  for (const [clientName, shown] of [['Muse', 'Muse'], ['Meta Muse', 'Meta Muse'], ['Muse Code', 'Muse Code'], ['Claude', 'Claude'], ['', '其他客户端']] as const) {
+  for (const [clientName, shown] of [['Muse', 'Muse'], ['Meta Muse', 'Meta Muse'], ['Muse Code', 'Muse Code'], ['Claude', 'Claude'], ['', '其他智能体']] as const) {
     const { accessToken } = await s.authorize({ user: 'zhou', clientName }), r = await s.http(accessToken, 'create_org', { input: { name: `缪斯 ${newId('x')}` } }), b = s.browser('zhou')
     const page = await b.signedIn(await b.open(new URL(r.body['data'].confirm_url).pathname), 'zhou')
-    assert.equal(/客户端自称<\/dt><dd>([^<]*)</.exec(page.text)?.[1], shown, clientName)
+    assert.equal(/智能体自称<\/dt><dd>([^<]*)</.exec(page.text)?.[1], shown, clientName)
   }
 })
 
@@ -221,7 +221,7 @@ test('sign-in goes through a real OpenID provider with state, nonce and PKCE; an
   const app = idp.callback()
   handler = async (req, res) => {
     if (!req.url!.startsWith('/act/')) return app(req, res)
-    const i = await idp.interactionDetails(req, res), grant = new idp.Grant({ accountId: subject, clientId: 'a2a' }); grant.addOIDCScope('openid profile email')
+    const grant = new idp.Grant({ accountId: subject, clientId: 'a2a' }); grant.addOIDCScope('openid profile email')
     await idp.interactionFinished(req, res, { login: { accountId: subject, remember: false }, consent: { grantId: await grant.save() } })
   }
   // Whoever signed out to use another account gets to pick one. Otherwise the sign-in service would send them straight back with the old one.

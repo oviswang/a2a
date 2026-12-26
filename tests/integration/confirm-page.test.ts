@@ -39,6 +39,8 @@ test('leaving a question, leaving, joining and founding are done on the page as 
   const org = await run('cai', nobody, 'create_org', { name: '一格画面' }, /组织已创建/); assert.equal(await n(`orgs WHERE created_by='user_cai'`), 1); assert.match(org.done, /重新连接/); assert.equal(org.first.created, true)
   const mei = await w.session('mei', 'claude_code', 'studio'), inv = await mei.confirmed('invite_member', { email: 'cai@demo.invalid' })
   const joined = await run('cai', nobody, 'accept_invite', { invitation_id: inv.invitation_id }, /你已加入这个组织/); assert.equal(joined.first.in_use, true); assert.doesNotMatch(joined.done, /重新连接/); assert.match(joined.done, /SKILL\.md/)
+  // The agent that is told how to use it may never call again, so the page says it, in the words of the page behind an invitation.
+  assert.match(joined.done, /智能体只在你要求时查找，比如说：“看看组织里有没有适合这项工作的方法”。\s*<a href="\/connections">让它在工作时自己查找</); assert.doesNotMatch(org.done, /只在你要求时查找/)
   // Alone in an organization of one's own: whom it waits for, in English too.
   const solo = await w.connect('cai', 'other', { singleOrg: org.first.org_id }), own = await at('cai', await solo.call('prepare_share', { ...share('skill'), license_id: 'org-internal', export_allowed: false, origin: undefined })); await own.b.open('/language/en?next=/signed-in')
   const alone = main(await own.yes()); assert.match(alone, /Submitted to the organization for review/); assert.match(alone, /another maintainer/); assert.doesNotMatch(alone, /\p{Script=Han}/u)
@@ -78,7 +80,7 @@ test('too late, no longer a member, rights changed, organization closed, connect
   assert.equal((await b.submit({ ...other.page }, { decision: 'approve' })).status, 403); assert.equal((await b.submit({ ...other.page }, { decision: 'approve', csrf })).status, 404); assert.equal(await n('questions'), before)
   await w.sql(`UPDATE orgs SET access_paused=true WHERE id='studio'`); await same(await other.yes(), /暂时只有所有者可以进入/); await w.sql(`UPDATE orgs SET access_paused=false WHERE id='studio'`)
   const narrowed = await at('gus', await ask()); await (await w.session('mei', 'claude_code', 'studio')).confirmed('set_member_permissions', { user_id: 'user_gus', permissions: ['member', 'maintainer'] }); await same(await narrowed.yes(), /没有执行/)
-  const cut = await at('gus', await ask()); await gus.call('revoke_connection', {}).catch(async () => w.sql(`UPDATE connections SET status='revoked', epoch=epoch+1 WHERE id=$1`, [gus.principal.connectionId])); await same(await cut.yes(), /已撤销|没有执行/)
+  const cut = await at('gus', await ask()); await gus.call('revoke_connection', {}).catch(async () => w.sql(`UPDATE connections SET status='revoked', epoch=epoch+1 WHERE id=$1`, [gus.principal.connectionId])); await same(await cut.yes(), /已断开|没有执行/)
   const c = await hal.call('leave_question', ASK), out = await at('hal', c); await (await w.session('mei', 'claude_code', 'studio')).confirmed('remove_member', { user_id: 'user_hal' }); await same(await out.yes(), /没有执行/)
 })
 

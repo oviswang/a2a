@@ -255,7 +255,7 @@ const acceptInvite = defineOp<{ invitation_id: string; bind?: true }, unknown>({
     if (bind) i.bind = true
     return { preview: { 组织: await toldApart(ctx, v['org_id'], plainName(v['org_name'])), 邀请人: plainName(v['inviter_alias']), 邀请人邮箱: v['inviter_email'], 你的权限: labels(v['permissions']), 邀请到期: v['expires_at'].toISOString(),
       影响: bind ? '确认后你会加入这个组织，发起请求的这个连接也会从此固定使用它。自动查找保持关闭，你可以在“我的连接”开启。'
-        : fixed ? '确认后你会加入这个组织。发起请求的这个连接不会改用它。要使用这个组织，之后请在客户端重新连接。' : '确认后你会加入这个组织。之后可以在新的会话里选择它。' } }
+        : fixed ? '确认后你会加入这个组织。发起请求的这个连接不会改用它。要使用这个组织，之后请在智能体里重新连接。' : '确认后你会加入这个组织。之后可以在新的会话里选择它。' } }
   },
   handler: async (ctx, { invitation_id, bind }) => {
     const joined = await join(ctx, invitation_id)

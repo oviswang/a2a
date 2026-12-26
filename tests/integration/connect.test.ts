@@ -221,7 +221,7 @@ test('a connection made before says off everywhere, and one without an organizat
   await w.sql(`UPDATE connections SET mode='single_org' WHERE id=$1`, [old.principal.connectionId])
   assert.deepEqual((await old.call('list_connections')).connections.map((c: any) => c.automatic_lookup), Array(2).fill({ agreed: false, agreed_at: null, allowed_by_org: null }))
   const b = s.browser('kay'), first = await b.signedIn(await b.open('/connections'), 'kay'); assert.equal(new URL(first.url).pathname, '/connections', 'signing in comes back here')
-  assert.match(first.text, /其他客户端/); assert.equal(first.text.match(/已关闭/g)!.length, 1); assert.match(first.text, /没有组织可查找。要使用组织，请在客户端重新连接/); assert.equal(first.text.match(/value="on"/g)!.length, 1); assert.equal(first.text.match(/value="disconnect"/g)!.length, 2)
+  assert.match(first.text, /其他智能体/); assert.equal(first.text.match(/已关闭/g)!.length, 1); assert.match(first.text, /没有组织可查找。要使用组织，请在智能体里重新连接/); assert.equal(first.text.match(/value="on"/g)!.length, 1); assert.equal(first.text.match(/value="disconnect"/g)!.length, 2)
   const post = (id: string) => b.open('/connections', { method: 'POST', body: new URLSearchParams({ csrf: /name="csrf" value="([^"]+)"/.exec(first.text)![1]!, connection: id, change: 'on' }) })
   assert.equal((await post(old.principal.connectionId)).status, 404); assert.equal((await post(session.principal.connectionId)).status, 200)
   assert.equal((await session.call('whoami')).connection.automatic_lookup.agreed, true)
@@ -236,7 +236,7 @@ test('in session mode the agreement holds for whichever organization the person 
   assert.ok((await studio.call('suggest_assets', LOOKUP)).cards.length); assert.deepEqual((await rejects(guild.call('suggest_assets', LOOKUP), 'PRECONDITION')).details!['missing'], 'organization')
   assert.deepEqual([(await studio.call('whoami')).connection.automatic_lookup.allowed_by_org, (await guild.call('whoami')).connection.automatic_lookup.allowed_by_org, (await c.call('whoami')).connection.automatic_lookup.allowed_by_org], [true, false, null])
   const bind = async (x: typeof c) => { const { approve_url } = await x.call('select_org', { org_id: 'studio', challenge: 'A'.repeat(43) }), b = s.browser('lin'); return (await b.signedIn(await b.open(new URL(approve_url).pathname), 'lin')).text }
-  assert.match(await bind(c), /你已允许这个客户端自动查找/); assert.doesNotMatch(await bind(await w.connect('lin')), /你已允许这个客户端自动查找/)
+  assert.match(await bind(c), /你已允许这个智能体自动查找/); assert.doesNotMatch(await bind(await w.connect('lin')), /你已允许这个智能体自动查找/)
   await c.call('stop_automatic_lookup'); assert.deepEqual((await rejects(studio.call('suggest_assets', LOOKUP), 'PRECONDITION')).details!['missing'], 'person')
 })
 
@@ -429,7 +429,7 @@ test('the approved step binds only a connection without an organization, and onl
   const none = async (name: string) => { await w.person(name); const c = await w.connect(name, 'other', { singleOrg: 'studio' }); await w.sql('UPDATE connections SET bound_org=NULL, bound_membership_epoch=NULL WHERE id=$1', [c.principal.connectionId]); return c }
   // One that has an organization keeps it, and the page says so.
   await w.join('jon', 'studio'); const fixed = await w.connect('jon', 'other', { singleOrg: 'studio' }), asked = await fixed.call('accept_invite', { invitation_id: await toGuild('user_jon') })
-  assert.match(asked.preview['影响'], /这个连接不会改用它。要使用这个组织，之后请在客户端重新连接/); await fixed.approve(asked.intent_id); const other = await fixed.call('accept_invite', {}, { intentId: asked.intent_id })
+  assert.match(asked.preview['影响'], /这个连接不会改用它。要使用这个组织，之后请在智能体里重新连接/); await fixed.approve(asked.intent_id); const other = await fixed.call('accept_invite', {}, { intentId: asked.intent_id })
   assert.deepEqual([other.in_use, await org(fixed)], [undefined, 'studio']); assert.match(other.next, /重新连接/)
   // Two invitations approved side by side: the first one run decides, the second only joins.
   const two = await none('kai'), a = await two.call('accept_invite', { invitation_id: await invite('kai@demo.invalid') }), g = await two.call('accept_invite', { invitation_id: await toGuild('user_kai') })

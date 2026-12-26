@@ -455,8 +455,8 @@ test('the privacy policy and the terms promise no more than the service does, th
     [en, [/your yes there carries it out\. Only with the A2A Companion/, /share something or to leave a question, the text you chose arrives here first/, /Feedback[^<]*sends it after your yes in the chat; there is no page for it, and you cannot take it back/]],
     [zh, [/你在页面上同意，就执行了。只有通过 A2A Companion/, /决定分享或留下提问时，选中的那段文字会先到达这里/, /反馈：你在对话里同意后，由智能体直接发出，没有确认页面，也不能撤回/]],
     // Nobody in an organization can delete, a name stays after leaving, and so does the record of a connection.
-    [en, [/Nobody in the organization can delete it/, /stopped[^<]*does not delete it/, /once the period its owner chose has ended/, /goes on showing your name/, /client you disconnected stays/]],
-    [zh, [/组织里没有人能删除/, /停用[^<]*不等于删除/, /所有者选定的保留期满后/, /继续显示你的名字/, /断开的客户端[^<]*会保留/]],
+    [en, [/Nobody in the organization can delete it/, /stopped[^<]*does not delete it/, /once the period its owner chose has ended/, /goes on showing your name/, /agent you disconnected stays/]],
+    [zh, [/组织里没有人能删除/, /停用[^<]*不等于删除/, /所有者选定的保留期满后/, /继续显示你的名字/, /断开的智能体[^<]*会保留/]],
     [termsEn, [/an owner can export what may be exported, as long as exports are not paused and the organization is not being closed/]], [termsZh, [/只要导出没有暂停、组织没有在注销，所有者可以导出允许导出的内容/]],
   ] as const) for (const said of all) assert.match(text, said)
   assert.doesNotMatch(en + zh, /until the organization removes it|直到组织移除内容|<li>What you confirm:[^<]*feedback|<li>经你确认的内容：[^<]*反馈/); assert.doesNotMatch(termsEn + termsZh, /assets at any time|可以随时导出/)

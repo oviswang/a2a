@@ -17,7 +17,7 @@ import { pieces, type PageKit, type Tried } from './act.ts'
 const AT_ONCE = 50
 
 export function peoplePages(env: Env, kit: PageKit): express.Router {
-  const r = express.Router(), { send, field, signedIn, posted, csrf, ways } = kit, { ours, rights, facts, shown, option, more, once, nav, notice, choose, orAgain, taking, check, kept } = pieces(kit)
+  const r = express.Router(), { send, field, signedIn, posted, csrf, ways } = kit, { ours, rights, facts, shown, option, more, nav, notice, choose, orAgain, taking, check, kept } = pieces(kit)
   const list = (xs: unknown[]): Html => html`<ul>${xs.map((x) => html`<li>${x}</li>`)}</ul>`
 
   // ── Members, and what nobody looks after ──────────────────────────────────────────────────
@@ -74,7 +74,7 @@ export function peoplePages(env: Env, kit: PageKit): express.Router {
   /** Said whether they just left, left before or were removed: there is nothing more to do. */
   const gone = (res: Response, me: WebSession, name?: string): void => {
     const t = inLang(res)
-    send(res, t('你已不在这个组织', 'You are no longer in this organization'), html`<p>${name ? t(`你已退出「${name}」。你所有客户端在那里的访问都已结束。`, `You have left “${name}”. Your access there has ended in every client.`) : t('你在这个组织的访问已经结束。', 'Your access to this organization has ended.')} ${t('其他组织不变。要再加入，需要新的邀请。', 'Your other organizations have not changed. To come back you need a new invitation.')}</p>${ways(res)}${kit.whoami(res, me)}`)
+    send(res, t('你已不在这个组织', 'You are no longer in this organization'), html`<p>${name ? t(`你已退出「${name}」。你所有智能体在那里的访问都已结束。`, `You have left “${name}”. Your access there has ended in every agent.`) : t('你在这个组织的访问已经结束。', 'Your access to this organization has ended.')} ${t('其他组织不变。要再加入，需要新的邀请。', 'Your other organizations have not changed. To come back you need a new invitation.')}</p>${ways(res)}${kit.whoami(res, me)}`)
   }
   async function leavePage(res: Response, me: WebSession, org: string, tried?: Tried): Promise<void> {
     const v = await viewLeaving(env, me.userId, org), t = inLang(res)
@@ -82,10 +82,11 @@ export function peoplePages(env: Env, kit: PageKit): express.Router {
     const p = v.preview as Record<string, any>, copies = (p['可先下载的版本'] ?? []) as { ref: string; title: string }[], titles = (p['维护的内容'] ?? []) as string[], unseen = (p['未列出名称的项数'] ?? 0) as number, further = p['由你维护'] - unseen - titles.length
     send(res, t('退出组织', 'Leave an organization'), html`${notice(res, tried)}<p>${t('组织：', 'Organization: ')}<strong>${v.org.name}</strong></p>
       ${v.last && html`<div class="warn"><p>${t('你是最后一位所有者，所以现在不能退出。请先指定另一位所有者。', 'You are the last owner, so you cannot leave now. Appoint another owner first.')}</p><p><a class="button" href="/do/invite/${v.org.id}#members">${t('指定另一位所有者', 'Appoint another owner')}</a></p></div>`}
-      <h2>${t('退出以后', 'After you leave')}</h2>${list([t('你在这个组织的访问立即结束，每个客户端都一样。', 'Your access to this organization ends at once, in every client.'), t('已批准的内容留在组织，同事照常使用，并继续显示你的名字。', 'Approved content stays with the organization, colleagues go on using it, and it goes on showing your name.'), t('你写过的反馈也会保留。你复查旧工作时写的备注会清除。', 'Feedback you wrote stays too. Notes you wrote when you looked at old work again are erased.'), t('你的其他组织和其他客户端连接不变。', 'Your other organizations and connections do not change.'), t('已经读到、复制或下载到本地的内容无法远程收回。', 'What was already read, copied or downloaded cannot be recalled.'), t('要再加入，需要新的邀请。', 'To come back you need a new invitation.')])}
+      <h2>${t('退出以后', 'After you leave')}</h2>${list([t('你在这个组织的访问立即结束，每个智能体都一样。', 'Your access to this organization ends at once, in every agent.'), t('已批准的内容留在组织，同事照常使用，并继续显示你的名字。', 'Approved content stays with the organization, colleagues go on using it, and it goes on showing your name.'), t('你写过的反馈也会保留。你复查旧工作时写的备注会清除。', 'Feedback you wrote stays too. Notes you wrote when you looked at old work again are erased.'), t('你的其他组织和其他连接不变。', 'Your other organizations and connections do not change.'), t('已经读到、复制或下载到本地的内容无法远程收回。', 'What was already read, copied or downloaded cannot be recalled.'), t('要再加入，需要新的邀请。', 'To come back you need a new invitation.')])}
       ${!!p['注意'] && html`<p class="note">${(p['注意'] as string[]).map((x) => ours(res, x)).join(t('', ' '))}</p>`}
       ${!v.last && !!copies.length && html`<h2>${t('可以先下载', 'You may want to download first')}</h2><p>${t(`你提交过的 ${p['可先下载的版本数']} 个版本，许可允许下载。退出后不能再下载。需要哪个，就对你的智能体说：“下载 ${copies[0]!.ref}”。`, `Versions you submitted and may download: ${p['可先下载的版本数']}. After you leave you cannot. For one you want to keep, tell your agent: “Download ${copies[0]!.ref}”.`)}</p>${list(copies.map((c) => html`${c.title}<br><small class="muted">${c.ref}</small>`))}`}
       ${!v.last && !!p['由你维护'] && html`<h2>${t('由你维护', 'You look after')}</h2><p>${t(`${p['由你维护']} 项。退出后，由所有者选择以后由谁维护。`, `${p['由你维护']} in all. After you leave, an owner says who takes them over.`)}</p>${!!titles.length && list(titles)}${further > 0 && html`<p>${t(`还有 ${further} 项。`, `And ${further} more.`)}</p>`}`}
+      ${!v.last && !!p['转给维护人和所有者的回访数'] && html`<p>${t(`你答应过的 ${p['转给维护人和所有者的回访数']} 次回访会转给维护人和所有者。`, `Follow-ups you promised that pass to the maintainers and owners: ${p['转给维护人和所有者的回访数']}.`)}</p>`}
       ${!v.last && !!v.questions.length && html`<h2>${t('你的提问', 'Your questions')}</h2><p>${t('退出后会一起撤回。', 'They are taken back when you leave.')}</p>${list(v.questions)}`}
       ${!v.last && html`<form method="post" action="/do/leave/${v.org.id}">${csrf(me)}<input type="hidden" name="seen" value="${v.digest}"><div class="actions"><button name="step" value="leave">${t('确定退出', 'Yes, leave')}</button><a class="button plain" href="/connections">${t('不退出', 'Stay')}</a></div></form>`}${nav(res, me)}`)
   }
