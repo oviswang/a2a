@@ -30,6 +30,8 @@ test('different things never touch each other: agreed to or waiting, under other
   // Another change of the same method takes the place of the first, although the person had agreed to it, and only of that one.
   const again = await change('basea', '先看轨道，再看时间'); assert.equal(again.superseded_confirmations, 1); assert.match(again.notice, YES); assert.deepEqual(await Promise.all([one, two, q, a, b, more].map(status)), ['confirmed', 'pending', 'confirmed', 'cancelled', 'pending', 'pending'])
   await rejects(ana.call('commit_share', { intent_id: a['intent_id'] }), 'CONFIRMATION_REQUIRED')
+  // A change of a method and a new one under one title and kind count as the same text, first sent the wrong way: rather one yes too many than an old version that goes out. Both are told.
+  const fresh = await agreed(ana, await ana.call('prepare_share', skill('CHANGE basec'))); await put(w, 'basec@1', { title: 'BASE basec' }); const instead = await change('basec', '先看画面'); assert.equal(await status(fresh), 'cancelled'); assert.match(instead.notice, YES); assert.deepEqual(instead.preview.replaces, [{ title: 'CHANGE basec', agreed: true }]); await ana.call('cancel_share', { intent_id: instead.intent_id })
   for (const c of [two, b, again]) await ana.approve(c.intent_id); for (const c of [one, two, b, again]) assert.equal((await ana.call('commit_share', { intent_id: c['intent_id'] })).status, 'submitted'); assert.equal(await sent('ana'), 4)
   assert.equal((await ana.call('leave_question', {}, { intentId: q['intent_id'] })).status, 'waiting')
 })
@@ -44,6 +46,37 @@ test('the same call once more stays one: it takes the place of the one that wait
     const was = await agreed(bea, await bea.call('prepare_share', skill(`FIELD ${n}`))), now = await bea.call('prepare_share', skill(`FIELD ${n}`, more)); assert.notEqual(now.intent_id, was['intent_id']); assert.equal(await status(was), 'cancelled', JSON.stringify(more))
   }
   const ask = { text: '片头要留多少秒？', task_kind: 'intro_check' }, q = await agreed(bea, await bea.call('leave_question', ask)), same = await bea.call('leave_question', ask); assert.equal(same.intent_id, q['intent_id']); assert.match(same.next, /不用再确认。请带 intent_id 再调用一次/); assert.equal((await bea.call('leave_question', {}, { intentId: q['intent_id'] })).status, 'waiting')
+})
+
+test('exactly the text that was agreed to, prepared once more, ends nothing else; one that it names ends, and agent and person hear what is true', async () => {
+  const lea = await by('lea'), one = await lea.call('prepare_share', skill('BOTH')), two = await lea.call('prepare_share', share('knowledge', { title: 'BOTH' })); for (const c of [one, two]) await agreed(lea, c)
+  const again = await lea.call('prepare_share', skill('BOTH')); assert.deepEqual([again.intent_id, again.superseded_confirmations, again.notice, await status(one), await status(two)], [one['intent_id'], 0, undefined, 'confirmed', 'confirmed']); assert.match(again.next, /请直接调用 commit_share/)
+  // Named, the other one ends. The yes to this one counts as before, so nobody is asked to check it again.
+  const x = await agreed(lea, await lea.call('prepare_share', skill('X 1'))), y = await agreed(lea, await lea.call('prepare_share', skill('X 2'))), z = await lea.call('prepare_share', skill('X 3')), was = (await row(x)).payload
+  const named = await lea.call('prepare_share', skill('X 1', { replaces_intent_id: y['intent_id'] })); assert.deepEqual([named.intent_id, named.digest, named.superseded_confirmations, await status(x), await row(y)], [x['intent_id'], x['digest'], 1, 'confirmed', ERASED])
+  assert.match(named.notice, /指明的那一份已作废，没有提交，本人对它的确认也不再有效。请告诉本人。/); assert.doesNotMatch(named.notice, /本人要核对/); assert.deepEqual(named.preview.replaces, [{ title: 'X 2', agreed: true }]); assert.deepEqual((await row(x)).payload, was, 'what was agreed to stays as it was')
+  const waits = await lea.call('prepare_share', skill('X 1', { replaces_intent_id: z.intent_id })); assert.match(waits.notice, /指明的那一份已取消，不能再确认。/); assert.equal(await status(z), 'cancelled')
+  for (const where of ['/confirm', path(x)]) { const { b, text } = await open('lea', where); assert.match(words(text), /这一份代替前一份：“X 2”（你确认过）、“X 3”。 前一份没有提交，已经清除，那次确认不再有效。/, where); await b.open('/language/zh?next=/signed-in') }
+  // Changed after that, the new one still tells of a yes that ended when the person had no reason to look.
+  const changed = await lea.call('prepare_share', skill('X 1', steps('改过的步骤'))); assert.deepEqual(changed.preview.replaces, [{ title: 'X 2', agreed: true }, { title: 'X 1', agreed: true }]); await lea.approve(changed.intent_id)
+  for (const c of [one, two, changed]) assert.equal((await lea.call('commit_share', { intent_id: c['intent_id'] })).status, 'submitted'); assert.equal(await sent('lea'), 3)
+  const ask = (text: string, more: Obj = {}) => lea.call('leave_question', { text, task_kind: 'intro_check', ...more }), p = await agreed(lea, await ask('片头要留多少秒？')), q = await agreed(lea, await ask('片尾要留多少秒？')), r = await ask('片头要留多少秒？', { replaces_intent_id: q['intent_id'] })
+  assert.deepEqual([r.intent_id, await status(p), await status(q)], [p['intent_id'], 'confirmed', 'cancelled']); assert.match(r.notice, /已作废/); assert.doesNotMatch(r.notice, /本人要核对/); assert.equal((await lea.call('leave_question', {}, { intentId: p['intent_id'] })).status, 'waiting')
+})
+
+test('a new title that names nothing: agent and person hear that the text agreed to before is still there and goes out as it was', async () => {
+  const moe = await by('moe'), old = await agreed(moe, await moe.call('prepare_share', skill('字幕检查'))), other = await moe.call('prepare_share', skill('WAITS')); assert.deepEqual(other.agreed_not_submitted, [{ intent_id: old['intent_id'], title: '字幕检查' }])
+  await w.join('moe', 'guild'); const there = await w.session('moe', 'claude_code', 'guild'); await agreed(there, await there.call('prepare_share', skill('ELSEWHERE', { license_id: 'guild-internal-demo', origin: undefined }))); await agreed(moe, await moe.call('leave_question', { text: '片头要留多少秒？', task_kind: 'intro_check' }))
+  const mine = skill('Subtitle check', { audience: 'restricted', reader_ids: ['user_zhou'] }), now = await moe.call('prepare_share', mine, { idempotencyKey: 'renamed' }); assert.equal(await status(old), 'confirmed', 'nothing is guessed'); assert.equal(now.notice, undefined)
+  assert.deepEqual(now.agreed_not_submitted, [{ intent_id: old['intent_id'], title: '字幕检查' }], 'of this organization and kind, and only what was agreed to'); assert.match(now.next, /本人确认过、还没有提交的其他内容列在 agreed_not_submitted。如果这一份是其中一份的修改，请用 replaces_intent_id 指明那一份，重新准备一次；不指明，那一份仍会按原样提交。/)
+  // The title is erased with the text, so no copy of it stays with the answer that is kept for a retry.
+  assert.deepEqual((await moe.call('prepare_share', mine, { idempotencyKey: 'renamed' })).agreed_not_submitted, [{ intent_id: old['intent_id'], title: null }]); assert.deepEqual(await w.sql(`SELECT 1 FROM idempotency WHERE actor='user_moe' AND response::text LIKE '%字幕检查%'`), [])
+  const said = /你同意过、还没有提交的： “字幕检查”。 它会按你同意过的样子提交。如果这一份是它的修改，请先收回对它的同意。 去收回/, { b, page, text } = await open('moe', path(now)); assert.match(words(text), said); assert.doesNotMatch(text, /ELSEWHERE|片头/)
+  await b.open('/language/en?next=/signed-in'); assert.match(words(main(await b.open(path(now)))), /You said yes to this, and it is not handed in yet: “字幕检查”\. It goes out as you agreed to it\. If this one changes it, take back your yes to it first\. Take it back/); await b.open('/language/zh?next=/signed-in')
+  assert.match(words(main(await b.submit(page, { decision: 'approve' }))), said, 'after the yes as well')
+  // Named after all, the old one ends, and nothing more is said of it.
+  const good = await moe.call('prepare_share', { ...mine, replaces_intent_id: old['intent_id'] }); assert.equal(good.intent_id, now.intent_id); assert.equal(await status(old), 'cancelled'); assert.equal(good.agreed_not_submitted, undefined); assert.doesNotMatch(good.next, /agreed_not_submitted/); assert.doesNotMatch((await open('moe', path(now))).text, /你同意过、还没有提交/)
+  const q = await moe.call('leave_question', { text: '片头留几秒？', task_kind: 'intro_check' }); assert.deepEqual(q.agreed_not_submitted.map((x: Obj) => x['title']), ['片头要留多少秒？']); assert.match(q.next, /^请本人打开 confirm_url，核对全部内容并确认。确认后带 intent_id 再调用一次。.*agreed_not_submitted/)
 })
 
 test('a corrected kind: a yes to the wrong one is void, and one that only waits stands beside the new one, with a word on how to end it', async () => {
@@ -101,6 +134,7 @@ test('a name that leads nowhere, or to somebody else, ends nothing and says so; 
   const said: string[] = []; for (const [n, id] of [hers['intent_id'], 'intent_never'].entries()) { const c = await hal.call('prepare_share', skill(`NOWHERE ${n}`, { replaces_intent_id: id })); said.push(c.notice); assert.equal(c.superseded_confirmations, 0) }
   assert.equal(said[0], said[1], 'nothing tells one from the other'); assert.match(said[0]!, /replaces_intent_id 没有指向一份还没提交的预览，所以没有代替任何内容。/); assert.equal(await status(hers), 'confirmed')
   await rejects(hal.call('prepare_share', skill('HIS', steps('待补'))), 'INVALID'); await rejects(hal.call('prepare_share', skill('HIS', { audience: 'restricted' })), 'INVALID'); assert.equal(await status(his), 'confirmed')
+  const byTitle = await hal.call('prepare_share', skill('NOWHERE 1', { ...steps('改过的步骤'), replaces_intent_id: 'intent_typo' })); assert.equal(byTitle.superseded_confirmations, 1); assert.match(byTitle.notice, /已由这一份替换，不能再确认。replaces_intent_id 没有指向一份还没提交的预览。$/, 'one half does not deny the other')
   // One of another organization is not reached from here.
   await w.join('hal', 'guild'); const there = await w.session('hal', 'claude_code', 'guild'), far = await agreed(there, await there.call('prepare_share', skill('HIS', { license_id: 'guild-internal-demo', origin: undefined }))); assert.equal(await status(his), 'confirmed'); await hal.call('prepare_share', skill('HIS', { ...steps('改过的步骤'), replaces_intent_id: far['intent_id'] })); assert.deepEqual([await status(his), await status(far)], ['cancelled', 'confirmed'])
 })

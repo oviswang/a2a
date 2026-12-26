@@ -4,7 +4,7 @@ import type { Ctx, Env, Op, OrgScope, Permission, Principal, Result } from './ty
 import type { Tx } from './db.ts'
 import { AppError, fail, fromDatabase } from './errors.ts'
 import { goesOn, paused, refuseNewLearning, refuseWhenStopped } from './stop.ts'
-import { NEWER, placed, takePlace } from './place.ts'
+import { leftOver, LEFT_OVER, NEWER, placed, takePlace, type Placed } from './place.ts'
 import { storedBytes } from './usage.ts'
 import { digestOf, doUrl, forThePerson, newId, sha256, UNTRUSTED, type Json } from './util.ts'
 
@@ -256,7 +256,7 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
       if (!fresh) {
         const prior = await tx.one('SELECT digest, response FROM idempotency WHERE org_id=$1 AND actor=$2 AND client=$3 AND operation=$4 AND key=$5 FOR UPDATE', scopeKey)
         if (prior?.['digest'] !== digest) return fail('IDEMPOTENCY_CONFLICT', '同一个幂等键对应了不同内容。')
-        // The stored copy of a pending confirmation never holds the preview, so cancelling erases it everywhere.
+        // The stored copy of a pending confirmation never holds the preview nor a title, so cancelling erases it everywhere.
         if (prior['response']?.status === 'confirmation_required') {
           // It also stays hidden once any right in the org has narrowed: it may show what the person can no longer read.
           const c = await tx.one('SELECT status, preview, expires_at<=$3 AS late, rights_epoch IS NOT DISTINCT FROM $2 AS same FROM confirmations WHERE id=$1', [prior['response'].intent_id, ctx.org?.rightsEpoch ?? null, ctx.now])
@@ -275,12 +275,13 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
       const ask = op.confirm && intentId === undefined && !place?.still ? await op.confirm(ctx, input) : null
       // Clients rely on that mark to know when they must show the person the text themselves.
       if (op.confirm && intentId === undefined && !ask && !place?.still && !op.confirmSometimes) throw new Error(`${op.name}: confirm returned null without confirmSometimes`)
-      if (place?.still) out = { ...stillAgreed(ctx, place.still, place.still.preview), next: '本人已经确认过内容完全相同的这一份，不用再确认。请带 intent_id 再调用一次。' }
+      const more = leftOver(place), notice = place ? `${placed(place, false)}${place.named === 'sent' ? '前一个问题已经留给组织，保持不变。要收回它，请用 withdraw_question。' : ''}` : ''
+      if (place?.still) out = { ...stillAgreed(ctx, place.still, place.still.preview), ...(notice ? { notice } : {}), ...more, next: `本人已经确认过内容完全相同的这一份，不用再确认。请带 intent_id 再调用一次。${place.left.length ? LEFT_OVER : ''}` }
       else if (ask) {
         const took = place?.took.length ? { took: place.took } : {}, shown = place?.replaces.length ? { ...ask.preview, replaces: place.replaces as unknown as Json } : ask.preview
-        const opened = await openConfirmation(ctx, op.name, { ...input as object, ...took }, shown, ask.ttlMinutes), others = await alsoWaiting(ctx, opened.intent_id), next = `${ctx.connection.mode === 'single_org' ? doesIt(!!others) : ''}${others}`
-        const notice = place ? `${placed(place, false)}${place.named === 'sent' ? '前一个问题已经留给组织，保持不变。要收回它，请用 withdraw_question。' : ''}` : ''
-        out = { ...opened, ...(notice ? { notice } : {}), ...(next ? { next } : {}) }
+        const opened = await openConfirmation(ctx, op.name, { ...input as object, ...took }, shown, ask.ttlMinutes), others = await alsoWaiting(ctx, opened.intent_id), left = place?.left.length ? LEFT_OVER : ''
+        const next = `${ctx.connection.mode === 'single_org' ? doesIt(!!others) : left && '请本人打开 confirm_url，核对全部内容并确认。确认后带 intent_id 再调用一次。'}${others}${left}`
+        out = { ...opened, ...(notice ? { notice } : {}), ...more, ...(next ? { next } : {}) }
       } else {
         // The trusted page did it already, or is at it: once its row is free, this call gets the same answer. So does the page when the agent was faster.
         const used = intentId !== undefined && (await tx.one('SELECT status FROM confirmations WHERE id=$1 AND user_id=$2 FOR UPDATE', [intentId, ctx.user.id]))?.['status'] === 'consumed'
@@ -313,7 +314,9 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
 
 function forReplay(out: unknown): unknown {
   const o = out as Record<string, unknown> | null | undefined
-  return o?.['status'] === 'confirmation_required' ? { ...o, preview: null } : o ?? null
+  if (o?.['status'] !== 'confirmation_required') return o ?? null
+  const left = o['agreed_not_submitted'] as Placed['left'] | undefined
+  return { ...o, preview: null, ...(left ? { agreed_not_submitted: left.map((x) => ({ ...x, title: null })) } : {}) }
 }
 
 export const REFUSALS: ReadonlySet<string> = new Set(['FORBIDDEN', 'NOT_FOUND', 'UNTRUSTED_SESSION'])
