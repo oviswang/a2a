@@ -129,7 +129,7 @@ test('SYNTHETIC material 3/4: a licence taken back during the work stops it at t
   assert.equal((await going()).blocked, false); const rows = async () => w.sql('SELECT * FROM uses ORDER BY use_id'), before = await rows()
   await (await at('mei', 'studio')).call('manage_license', { action: 'revoke', license_id: 'voice-a' }); assert.deepEqual(await rows(), before, 'what is on record does not change, and nobody is sent anything')
   assert.deepEqual([(await going()).blocked, (await going()).notice], [true, 'The version in use must not be used any more. Stop and choose again.'])
-  no(await lin('report_use', { ref: 'dub@1', purpose: 'internal_production', task_alias: 'dubbing', explicit: true }), 'NOT_FOUND'); assert.deepEqual(await rows(), before)
+  no(await lin('report_use', { ref: 'dub@1', purpose: 'internal_production', task_alias: 'dubbing', explicit: true }), 'PRECONDITION'); assert.deepEqual(await rows(), before)
 })
 
 test('SYNTHETIC material 4/4, the handover drill: whoever takes over goes on from the note with rights of their own, and is refused what they may not open', async () => {
