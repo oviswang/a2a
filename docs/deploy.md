@@ -182,7 +182,7 @@ bash scripts/check-limits.sh
 
    也可以用主人的连接串运行 `migrate.ts up`。服务的登录名和连接串不变，不要重新运行 `operator.sh db`，它会换掉服务的密码。旧版服务会继续在新结构上运行，所以迁移要兼容上一版。
 4. 手动触发部署，同时让网站对外（上面第 5 步），再做第四节的检查，并请大家新开对话。
-5. 把这个版本告诉客户端的回答格式存下来，下一次发布时用来核对：`node scripts/answer-descriptions.ts > tests/releases/<提交编号>.json`，再把它加进 `tests/integration/open-conversation.test.ts`。
+5. 把这个版本告诉客户端的回答格式存下来，下一次发布时用来核对：`node scripts/answer-descriptions.ts > tests/releases/<提交编号>.json`。放进去以后，`tests/integration/open-conversation.test.ts` 会自动核对它。
 
 ### 更新之前的备份
 
@@ -205,7 +205,7 @@ Render 的文档写明（2026-12-26 查阅，[Blueprints](https://render.com/doc
 
 > Structured content does not match the tool's output schema
 
-- **事情已经做了**，只是回答没有显示出来。不要马上重做，先新开对话看一眼。
+- **事情多半已经做了**，只是回答没有显示出来。不要马上重做，先新开对话看一眼。接受邀请是例外：现在要先在网页上确认，而网址没有显示出来，所以还没有加入，在新对话里再说一次就好。
 - **怎么办**：新开一个对话。还是一样，就让客户端重新连接 A2A.FUN。原来的登录仍然有效。
 - 会遇到的是：查看能力的方法（`get_capability`）、查看自己的贡献（`get_my_contributions`）、接受邀请（`accept_invite`）、完成一次检查（`record_review`），以及内容里有新状态的 `commit_share`、`get_submission`、`list_submissions`、`list_due_reviews`、`get_delivery`。查找、阅读和登记采用不受影响。
 - 服务改不了这件事：它不知道一个对话手里是哪一份列表，而旧格式只容得下旧的文字，照着填就要写不真实的内容。
@@ -301,7 +301,7 @@ node scripts/backup.ts restore a2a-2026-12-24.dump
 node scripts/service-login.ts
 ```
 
-最后要看到 `done. Checked: all … organizations are paused …`。命令会在结束前重新读一遍数据库，核对所有组织确实已经暂停、旧的连接和邀请确实不能再用；有一项不是这样，就显示原因并以失败结束，这个库不能使用。备份来自哪个版本都一样，`040` 之前的也是。`046` 之前的 `backup.ts` 没有这项核对，恢复旧备份时会漏掉暂停和作废邀请，所以恢复一律用最新的代码。
+最后要看到 `done. Checked: all … organizations are paused …`。命令会在结束前重新读一遍数据库，核对所有组织确实已经暂停、旧的连接和邀请确实不能再用；有一项不是这样，就显示原因并以失败结束，这个库不能使用。备份来自哪个版本都一样，`040` 之前的也是。旧版的代码没有这项核对，所以恢复一律用最新的代码。
 
 恢复后所有连接都已撤销，没用过的邀请全部作废，业务连接逐个暂停，所有组织的写入、导出和业务连接都处于暂停，并且**只有所有者能进入组织**。这是因为备份之后被移除的成员、被撤销的授权和许可会跟着备份一起回来。步骤：
 
