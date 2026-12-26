@@ -55,8 +55,10 @@ test('5: the same use reported through two connections keeps both records and co
   assert.equal((await report(b, 'episode 9', place('d2')))['possible_repeat_of'], undefined); assert.equal((await report(c, 'episode 9', place('d1')))['possible_repeat_of'], sent['use_id'])
   await report(a, 'episode 10'); w.advance(61); assert.equal((await report(b, 'episode 10'))['possible_repeat_of'], undefined)
   assert.deepEqual((await w.sql(`SELECT count(*)::int AS kept, count(*) FILTER (WHERE repeat_of IS NULL)::int AS counted FROM uses WHERE user_id='user_ada'`))[0], { kept: 12, counted: 8 })
+  // Nor what is told apart by nothing but the version, or by being a trial.
+  for (const [n, other] of ['ref_rev=ref_rev+1', 'trial=true'].entries()) { const u = await report(a, `episode 2${n}`); await w.sql(`UPDATE uses SET ${other} WHERE use_id=$1`, [u['use_id']]); assert.equal((await report(b, `episode 2${n}`))['possible_repeat_of'], undefined, other) }
   // At the same moment: one of them is the first.
-  const both = await Promise.all([a, b, c].map((t) => report(t, 'episode 11'))); assert.equal(both.filter((u) => !u['possible_repeat_of']).length, 1)
+  for (let n = 30; n < 38; n++) { const both = await Promise.all([a, b, c].map((t) => report(t, `episode ${n}`))); assert.equal(both.filter((u) => !u['possible_repeat_of']).length, 1) }
 })
 
 test('6 and 22: stop ends lookup in this connection and tells how many go on, without a name; everywhere ends all; no door brings it back', async () => {
@@ -68,6 +70,9 @@ test('6 and 22: stop ends lookup in this connection and tells how many go on, wi
   const page = await connections('cid'); assert.match(page.text, /name="change" value="off_everywhere"/)
   const all = (await over.plain(b, 'stop_automatic_lookup', { everywhere: true })).body['data']; assert.deepEqual([all.others_on, all.note, await looks(a), await looks(b), await looks(c)], [0, undefined, 'PRECONDITION', 'PRECONDITION', 'PRECONDITION'])
   assert.doesNotMatch((await connections('cid')).text, /off_everywhere/)
+  // One whose organization they have left has nothing to look up any more, so it is not counted either.
+  await newcomer('ned', 'studio', 'guild'); const [here] = [await connect('ned', 'studio', { lookup: true }), await connect('ned', 'guild', { lookup: true })] as [string, string]; await w.sql(`UPDATE memberships SET status='removed', epoch=epoch+1 WHERE user_id='user_ned' AND org_id='guild'`)
+  assert.equal((await over.http(here, 'stop_automatic_lookup')).body['data'].others_on, 0)
   // Another person's stay as they are, and what was agreed is not offered again in any of the clients.
   await newcomer('dot', 'studio'); const other = await connect('dot', 'studio', { lookup: true }); await over.http(b, 'stop_automatic_lookup', { everywhere: true }); assert.equal(await looks(other), 'yes')
   assert.deepEqual((await w.sql(`SELECT DISTINCT ON (connection_id) agreed FROM lookup_agreements WHERE user_id='user_cid' ORDER BY connection_id, at DESC, id DESC`)).map((r) => r.agreed), [false, false, false])
@@ -146,7 +151,11 @@ test('10: a sign-in that nobody collected ends nothing, is not shown as working,
   // No to automatic lookup in a tab that nobody collects is still a no.
   await newcomer('kim', 'studio'); const on = await begin('kim'), t = await on.fetchTokens(await on.agree('studio', true)), late = await begin('kim', { id: on.clientId }); await late.agree('studio', false, { 'asked_again:studio': 'yes' }); assert.equal(await looks(t), 'PRECONDITION')
   // Only a sign-in that never came through: nothing on the page says that all is well.
-  await newcomer('lea', 'studio'); await (await begin('lea')).agree('studio'); assert.doesNotMatch((await connections('lea')).text, /连接好了/)
+  await newcomer('lea', 'studio'); const lea = await begin('lea'); await lea.agree('studio'); assert.doesNotMatch((await connections('lea')).text, /连接好了/)
+  assert.doesNotMatch((await begin('lea', { id: lea.clientId })).page.text, /原来到|原来的连接会断开/, 'nor does the next sign-in speak of ending what never was')
+  // Two tabs answered, the older one collected first: the newer one may still come, and then takes its place.
+  await newcomer('max', 'studio'); const older = await begin('max'), newer = await begin('max', { id: older.clientId }), [p, q] = [await older.agree('studio'), await newer.agree('studio')], x = await older.fetchTokens(p); assert.equal((await over.http(x, 'whoami')).error, null)
+  const y = await newer.fetchTokens(q); assert.deepEqual([(await over.http(x, 'whoami')).error, (await over.http(y, 'whoami')).error], ['UNAUTHENTICATED', null])
 })
 
 test('11: disconnecting one of three ends that one at its next call; removing it from the agent alone does not, and the page says so', async () => {

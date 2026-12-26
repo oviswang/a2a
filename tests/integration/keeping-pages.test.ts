@@ -127,11 +127,18 @@ test('a maintainer recommends a version, goes back and blocks it; a second maint
 })
 
 test('members, other organizations and forged forms get nothing from any of the pages', async () => {
-  const { w, mei, ana, lin, vera } = await studio(); await shut(w); await ready(w); await passed(w)
+  const { w, as, mei, ana, lin, vera } = await studio(); await shut(w); await ready(w); await passed(w)
   for (const [path, ops] of Object.entries(OPS)) {
     const at = `/do/${path}`; assert.ok([403, 404].includes((await lin.open(`${at}/studio`)).status), `${path} for a member`); assert.equal((await vera.open(`${at}/studio`)).status, 404, path); assert.equal((await vera.open(`${at}/nowhere`)).status, 404, path)
     if (['exports', 'licenses'].includes(path)) assert.equal((await ana.open(at)).status, 403, `${path} for a maintainer`)
   }
+  // The lists: nothing for a member; for a maintainer what is theirs, not what they may only read; for an owner nothing they may not see.
+  for (const p of ['access', 'recommend']) { const none = await lin.open(`/do/${p}`); assert.doesNotMatch(main(none), /工作室|subtitle|字幕|shut/, p); assert.equal((await vera.open(`/do/${p}`)).text.includes('只给几个人看的方法'), false) }
+  await w.sql(`INSERT INTO grants(org_id,grant_id,asset_id,user_id,actions,purpose,created_by) VALUES ('studio','g-ana','shut','user_ana','{read}','r','user_mei')`); assert.doesNotMatch((await ana.open('/do/access')).text, /只给几个人看|shut/)
+  await w.sql(`DELETE FROM grants WHERE grant_id='g-ana'`); await w.sql(`UPDATE memberships SET permissions='{member,maintainer,owner}' WHERE user_id='user_ana'`); assert.doesNotMatch((await ana.open('/do/access')).text, /只给几个人看|shut/); await w.sql(`UPDATE memberships SET permissions='{member,maintainer}' WHERE user_id='user_ana'`)
+  // Something not approved yet is as if it were not there for a member, here too.
+  const was = await w.sql(`SELECT revision, status FROM capability_versions WHERE org_id='studio' AND capability_id=$1`, [CAP]); await w.sql(`UPDATE capability_versions SET status='candidate' WHERE org_id='studio' AND capability_id=$1`, [CAP]); assert.equal((await (await as('zhou')).open(`/do/recommend/${CAP}/studio`)).status, 404)
+  for (const v of was) await w.sql(`UPDATE capability_versions SET status=$3 WHERE org_id='studio' AND capability_id=$1 AND revision=$2`, [CAP, v['revision'], v['status']])
   const csrf = async (b: Browser) => /name="csrf" value="([^"]+)"/.exec((await b.open('/connections')).text)![1]!, forms: [string, Record<string, string>][] = [
     ['exports/studio', { step: 'confirm' }], ['exports/studio', { step: 'ask' }], ['licenses/studio', { step: 'confirm', do: 'create', label: 'x', can_read: 'yes', 'purpose:internal_production': 'yes' }], ['licenses/studio', { step: 'revoke', do: 'update', license: 'studio-internal-demo', epoch: '1' }],
     ['access/shut/studio', { step: 'grant', member: 'user_lin', 'action:read': 'yes', purpose: 'x' }], ['access/shut/studio', { step: 'confirm', member: 'user_lin', 'action:read': 'yes', purpose: 'x' }], [`recommend/${CAP}/studio`, { step: 'promote', do: 'promote', to: '2', task: TASK, env: ENV, reason: 'x' }], [`recommend/${CAP}/studio`, { step: 'change', do: 'change', change: 'quarantine', task: TASK, env: ENV, reason: 'x' }]]
