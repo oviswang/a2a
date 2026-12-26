@@ -391,7 +391,7 @@ test('every operation, and every Chinese text that a preview is built from, has 
   assert.ok(roots.length >= allOps.filter((o) => o.confirm).length, roots.join())
   for (const sample of ['操作', '默认许可', '首次设置', '必要资料 {} 不可用。', '你、{}和维护人', '（已暂停）', '双方意见都会保留。', '客户端自报', '成员自动查找']) assert.ok(found.has(sample), `the reader no longer finds ${sample}`)
   // Said when an approval is refused or a lookup gets no answer, never shown in a preview.
-  for (const refusal of ['它依赖的资料还没有批准，请先处理那些资料。', '还没有独立真人复验通过。', ...Object.values(LOOKUP).map((x) => x.unanswered)]) assert.ok(found.delete(refusal), refusal)
+  for (const refusal of ['它依赖的资料还没有批准，请先处理那些资料。', '还没有独立真人复验通过。', '独立复验还没有完成。还有人没有检查，所以这里不说明有没有结果。', ...Object.values(LOOKUP).map((x) => x.unanswered)]) assert.ok(found.delete(refusal), refusal)
   const done = (zh: string) => heading(zh, LABELS[zh] ?? zh) !== zh && !HAN.test(heading(zh, LABELS[zh] ?? zh)) || !HAN.test(say(zh)) || !HAN.test(say(`{}${zh}`).replace('{}', '')) || zh === '你没有权限查看标题'
   assert.deepEqual([...found].filter(([zh]) => !done(zh)).map(([zh, where]) => `${where}: ${zh}`), [])
   for (const zh of Object.values(LABELS)) assert.doesNotMatch(heading(zh, zh), HAN, zh)

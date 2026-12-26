@@ -89,7 +89,8 @@ test('[E02] an owner completes a snapshot export: permitted versions and feedbac
   const c = await mei.call('request_export', { scope: 'all' })
   assert.equal(c.status, 'confirmation_required')
   assert.deepEqual(c.preview.included, { versions: 11, by_kind: { decision: 1, failure: 1, judgment: 1, knowledge: 1, learning: 1, outcome: 1, resource: 1, skill: 2, success: 1, workflow: 1 }, capabilities: 2, deliveries: 0, feedback: 1, reviews: 1, checkpoints: 0, batches: 2 })
-  assert.deepEqual(c.preview.excluded, { export_not_allowed: 1, feedback_private: 1, restricted: 1 })
+  // The owner wrote skill@2 and nora has yet to check it: that opinions on it stay behind is said, whether or not there are any.
+  assert.deepEqual(c.preview.excluded, { being_checked: 1, export_not_allowed: 1, feedback_private: 1, restricted: 1 })
   assert.equal(c.preview.evidence_status, 'complete')
   const absent = (text: string) => { for (const x of ['绝密', '限定资料', closed, hidden, '私人备注']) assert(!text.includes(x), x) }
   absent(JSON.stringify(c))
@@ -104,7 +105,7 @@ test('[E02] an owner completes a snapshot export: permitted versions and feedbac
   const status = await mei.call('export_status', { export_id }), { ticket } = await issueTicket(w.env, 'user_mei', export_id), got = await redeemDownload(w.env, 'user_mei', ticket)
   assert.equal(status.status, 'ready'); assert.equal(got.package_digest, status.package_digest); assert.equal(sha256(got.body), status.package_digest)
   const { files, manifest, summary } = verifyExport(got.body, 'studio', { receipt: status.package_digest })
-  assert.deepEqual([summary.versions, summary.capabilities, summary.feedback, summary.excluded, summary.evidence_status], [11, 2, 2, 3, 'complete'])
+  assert.deepEqual([summary.versions, summary.capabilities, summary.feedback, summary.excluded, summary.evidence_status], [11, 2, 2, 4, 'complete'])
   assert.deepEqual(summary.costs.map((x) => x.minor_per_accepted), ['5000', '4500'])
   assert.deepEqual(python(got.body), { code: 0, out: 'PASS export consistency, versions: 11' }, 'the reference verifier agrees')
   const ref = verifyExport(readFileSync(at('reference/fixtures/studio-export.zip')), 'studio')
@@ -112,7 +113,7 @@ test('[E02] an owner completes a snapshot export: permitted versions and feedbac
   assert.deepEqual(Object.keys(ref.manifest).filter((k) => !(k in manifest)), [], 'every manifest field of the reference package is present')
   const { title: _, ...cap } = manifest.capabilities.find((x: any) => x.revision === 2)
   assert.deepEqual(cap, ref.manifest.capabilities[0])
-  assert.deepEqual(lines(files, 'excluded.jsonl').map((e) => e.reason), ['export_not_allowed', 'feedback_private', 'restricted'])
+  assert.deepEqual(lines(files, 'excluded.jsonl').map((e) => e.reason).sort(), ['being_checked', 'export_not_allowed', 'feedback_private', 'restricted'])
   assert.equal(lines(files, 'feedback.jsonl')[0].note, '相邻时误报\u2028第二行')
   absent(Buffer.from(got.body).toString()); assert(!Buffer.from(got.body).toString().includes(late))
   assert.doesNotMatch(Buffer.from(got.body).toString(), /之后才写|快照之后|内部理由|user_|GUILD/)

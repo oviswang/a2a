@@ -6,6 +6,7 @@ import type { Ctx } from '#core/types.ts'
 import type { Reads, Row } from '#core/db.ts'
 import { formatRef, parseRef } from '#core/util.ts'
 import { accessParams, accessTo, closuresOf, isKeeper, requiredLinks, type Closure, type Node } from '#domain/access.ts'
+import { HELD, heldBack } from './author.ts'
 import { NODES, authorsBy, capabilityVersions, nodeParams, nodeRef, unjudged, type Unjudged } from './graph.ts'
 
 export type Status = 'recommended' | 'ready' | 'verified' | 'unverified' | 'suspended' | 'retired' | 'quarantined' | 'disputed' | 'failed' | 'unavailable'
@@ -120,6 +121,18 @@ export async function contestedAmong(tx: Reads, nodes: Node[], envId: string | n
     const { groups, lost } = weighed(among)
     return new Set([...groups.filter((g) => g.open || g.outcome === 'fail').map((g) => nodeRef(g.target)), ...among.map(nodeRef).filter((ref) => vetoed.has(ref) || voided.has(ref)), ...lost, ...against.of(among).filter((c) => !passedCase(groups, [c.of], c.ref)).map((c) => nodeRef(c.of))])
   }
+}
+
+/** What the independent checks of a version come to by themselves. `more`: they do not count, or a case that has to pass needs a second person. */
+export type Verdict = 'none' | 'passed' | 'failed' | 'disputed' | 'more'
+/** Each of these by itself, by nodeRef. For the author and for whoever decides on it: whether it can be approved is asked elsewhere, and not changed by this. */
+export async function verdicts(tx: Reads, nodes: Node[]): Promise<Map<string, Verdict>> {
+  if (!nodes.length) return new Map()
+  const vetoed = new Set((await tx.rows(`SELECT n.t, n.i, n.r ${VETOES} AND r.qualified`, [...nodeParams(nodes), null])).map((v) => nodeRef(rowNode(v)))), weighed = await weigh(tx, nodes, null)
+  return new Map(nodes.map((n): [string, Verdict] => {
+    const ref = nodeRef(n), { groups, gone: all } = weighed([n]), gone = all.get(ref) ?? [], passes = groups.filter((g) => !g.open && g.outcome === 'pass').flatMap((g) => g.opinions.filter((o) => o.verdict === 'pass'))
+    return [ref, vetoed.has(ref) || groups.some((g) => !g.open && g.outcome === 'fail') ? 'failed' : groups.some((g) => g.open) ? 'disputed' : !groups.length && !gone.length ? 'none' : !passes.length || needsSecond(passes, gone) ? 'more' : 'passed']
+  }))
 }
 
 /** `late`: linked, or approved itself, after the version it speaks against was accepted. Earlier ones were there to be seen then. */
@@ -275,21 +288,22 @@ function inspected(all: Known, self: Node, { delivery = null, promoting = false,
 
 export const SECOND = ['unverified', 'needs_second_reviewer', '评审里有必须通过的用例，需要两位独立评审人在同一个样本上分别通过。'] as const
 
-/** Said to everyone who still has to judge it, whether or not others already did. `open`: what is left for someone who gave an opinion that did not cover it. */
-export const blind = (open: readonly string[]) => (open.length ? ['unverified', 'case_open', `你还没有独立评审这些必须通过的用例：${open.join('、')}。提交之前，这里不说明他人的意见。`]
+/** Said to everyone who still has to judge it, whether or not others already did. `open`: what is left for someone who gave an opinion that did not cover it, or HELD for whoever wrote it. */
+export const blind = (open: readonly string[]) => (open === HELD ? ['unverified', 'no_independent_pass', '独立复验还没有完成。还有人没有检查，所以这里不说明有没有结果。'] : open.length ? ['unverified', 'case_open', `你还没有独立评审这些必须通过的用例：${open.join('、')}。提交之前，这里不说明他人的意见。`]
   : ['unverified', 'no_independent_pass', '独立复验还没有完成。你还没有提交自己的独立意见，所以这里不说明他人是否评审过。']) as readonly [Status, string, string]
 /**
  * Runs `look` for each and, when it found something in the way of an unapproved version that the caller still has to judge, once more
  * as if nobody had judged it: what is missing would tell what the first reviewer said. Two opinions that disagree, or all
- * that are needed, were given without knowing of each other, so there is nothing left to protect. `judges`: what each is about.
+ * that are needed, were given without knowing of each other, so there is nothing left to protect. For whoever wrote the version, everything is held back until all have judged it, see author.ts.
+ * `judges`: what each is about.
  */
 async function unspoiledAll<T extends { blockers: Blocker[]; candidates: Node[] }>(ctx: Ctx, judges: Node[][], envId: string | null, look: (n: number, unseen?: Unjudged) => T | Promise<T>): Promise<T[]> {
   const out: T[] = []
   for (const n of judges.keys()) out.push(await look(n))
-  const doubt = out.flatMap((found, n) => (!found.blockers.length || found.blockers.some((b) => b.code === 'dispute') ? [] : [{ n, nodes: distinct([...judges[n]!, ...found.candidates]) }]))
-  const open = doubt.length ? await unjudged(ctx, distinct(doubt.flatMap((d) => d.nodes)), envId) : new Map() as Unjudged
-  for (const { n, nodes } of doubt) {
-    const unseen: Unjudged = new Map(nodes.flatMap((x) => { const left = open.get(nodeRef(x)); return left ? [[nodeRef(x), left] as const] : [] }))
+  const doubt = out.flatMap((found, n) => (!found.blockers.length ? [] : [{ n, nodes: distinct([...judges[n]!, ...found.candidates]), split: found.blockers.some((b) => b.code === 'dispute') }]))
+  const both = doubt.filter((d) => !d.split).flatMap((d) => d.nodes), open = both.length ? await unjudged(ctx, distinct(both), envId) : new Map() as Unjudged, held = await heldBack(ctx, distinct(doubt.flatMap((d) => d.nodes)))
+  for (const { n, nodes, split } of doubt) {
+    const unseen: Unjudged = new Map(nodes.flatMap((x) => { const left = held.get(nodeRef(x)) ?? (split ? undefined : open.get(nodeRef(x))); return left ? [[nodeRef(x), left] as const] : [] }))
     if (!unseen.size) continue
     const again = out[n] = await look(n, unseen)
     // Something was found, and only against parts they have yet to judge. Leaving that unsaid must not let it through.

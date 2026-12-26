@@ -8,7 +8,8 @@ import type { JobHandler } from '#domain/worker.ts'
 import { accessParams, isKeeper, maintains } from '#domain/access.ts'
 import { outOfReach, stoppedUses } from '#domain/attention.ts'
 import { ownQuestions } from '#domain/questions.ts'
-import { capabilityOf, nodeRef, rebuildImpact, requireMaintainer, unjudged } from '#domain/capabilities/graph.ts'
+import { unsaid } from '#domain/capabilities/author.ts'
+import { capabilityOf, nodeRef, rebuildImpact, requireMaintainer } from '#domain/capabilities/graph.ts'
 import { OPINION, passFaults } from '#domain/capabilities/state.ts'
 import { scan, substantive } from '#contracts/content-checks.mjs'
 import { canSee, evidenceJson, newerApproved, parseTarget, recordLearning, type Evidence } from '#domain/evaluation/learning.ts'
@@ -71,8 +72,8 @@ const listIssues = defineOp({
       [...accessParams(ctx), ctx.org.id, i.status ?? null, t?.type ?? null, t?.id ?? null, t?.revision ?? null, i.env_id ?? null, at, after])
     const { shown, next } = page(rows, 'issue_id')
     const earlier = isKeeper(ctx) ? await earlierClosings(ctx, shown) : null, events = isKeeper(ctx) ? await ctx.tx.rows('SELECT * FROM learning_events_now WHERE org_id=$1 AND issue_id=ANY($2) ORDER BY created_at, event_id', [ctx.org.id, shown.map((r) => r['issue_id'])]) : null
-    // Naming a review would tell whoever still has to give one that there is another, and what it said.
-    const waiting = await unjudged(ctx, [...new Set((events ?? []).filter((e) => e['detail'].review_id).map((e) => targetOf(shown.find((r) => r['issue_id'] === e['issue_id'])!)))].map(parseTarget))
+    // Naming a review would tell whoever still has to give one, or wrote it, that there is another, and what it said.
+    const waiting = await unsaid(ctx, [...new Set((events ?? []).filter((e) => e['detail'].review_id).map((e) => targetOf(shown.find((r) => r['issue_id'] === e['issue_id'])!)))].map(parseTarget))
     return {
       issues: shown.map((r) => ({
         issue_id: r['issue_id'], target: targetOf(r), env_id: r['env_id'], issue_type: r['issue_type'], trait: r['trait'], severity: r['severity'], status: r['status'],

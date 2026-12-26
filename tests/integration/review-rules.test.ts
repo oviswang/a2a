@@ -270,7 +270,9 @@ test('an author reads what was said about their version and what became of it, n
   const page = await ana.call('record_review', opinion(onAsset(ref))); assert.equal(page.preview['理由给谁看'], '维护人、其他评审人和这个版本的作者。作者看不到你的名字。')
   await review(ana, onAsset(ref, { verdict: 'fail', reasons: '首尾相接时仍会误报。', cases: [{ id: 'c1', result: 'fail' }] }))
   await review(bo, onAsset(ref, { reviewer_kind: 'model', reasons: '模型认为可以。' }))
-  assert.deepEqual([(await mine(ref)).state, (await mine(ref)).reviews], ['需补证据', [{ verdict: 'fail', reasons: '首尾相接时仍会误报。' }]])
+  assert.deepEqual([(await mine(ref)).state, (await mine(ref)).reviews], ['已接纳，待独立验证', []], 'nothing yet: others have still to judge it, and could hear of it from the author')
+  for (const [s, reasons] of [[mei, '边界没有写清。'], [bo, '相邻的两条也报了。']] as const) await review(s, onAsset(ref, { verdict: 'fail', reasons, cases: [{ id: 'c1', result: 'fail' }] }))
+  assert.deepEqual([(await mine(ref)).state, (await mine(ref)).reviews], ['需补证据', ['首尾相接时仍会误报。', '边界没有写清。', '相邻的两条也报了。'].map((reasons) => ({ verdict: 'fail', reasons }))])
   // Told before the author could read them: only the outcome is shown.
   await w.sql(`INSERT INTO reviews(org_id,review_id,target_type,target_id,target_rev,sample_digest,rubric_ref,reviewer_id,reviewer_kind,independent,verdict,reasons) VALUES ('studio','r-old','asset','skill',1,'s','judgment@1','user_zhou','human',true,'pass','PRIVATE-REASON')`)
   assert.deepEqual([(await mine('skill@1')).state, (await mine('skill@1')).reviews, (await mine('skill@1')).improvements], ['独立验证通过', [{ verdict: 'pass', reasons: null }], []])

@@ -2,11 +2,12 @@
 import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import { alsoWaiting, consumeConfirmation, DAY, openConfirmation, OWN_TEXTS, preparedElsewhere, PREPARE_AGAIN, roomForText } from '#core/execute.ts'
 import { fail, notFound } from '#core/errors.ts'
-import { digestOf, doUrl, formatRef, newId, UNTRUSTED, type Json } from '#core/util.ts'
+import { digestOf, doUrl, formatRef, newId, parseRef, UNTRUSTED, type Json } from '#core/util.ts'
 import { CODE, KINDS, example, fieldGuide, hasContact, hintsFor, settle, validateCandidate, validateDraft, type Applicability, type Audience, type Kind, type Problem } from '#contracts/kinds.ts'
 import { substantive } from '#contracts/content-checks.mjs'
 import { readSkillMd } from '#contracts/skill-md.mjs'
 import { accessParams, isKeeper, maintains } from '../access.ts'
+import { toldAuthor } from '../capabilities/outcome.ts'
 import { CONCERNS } from '../capabilities/state.ts'
 import { checkRefs, refReadable, refuseUnsafe, type Origin } from './checks.ts'
 import { APPLICABILITY, REF, activeLicense, activeMember, LATER, array, bodyFor, fixedRef, input, LATER_EN, latestVisible, licensesNow, readable, refOf, text, type Obj, type Version } from './common.ts'
@@ -344,8 +345,10 @@ const BECAME: Record<string, [notice: string, next?: string]> = {
 /** What became of it since, for whoever submitted it: as on their page. The reason may speak of restricted content, so there it is only on the page. */
 async function outcome(ctx: Ctx, s: Obj) {
   const at = (await ctx.tx.one(becameSql(`s.submission_id=$2`), [ctx.user.id, s['submission_id']]))!, became = at['became'] as string, [notice, next] = BECAME[became]!, open = ctx.org.trusted || s['audience'] === 'org'
+  // How its check stands, in the words that the author reads everywhere else.
+  const [check] = became === 'accepted' && at['ref'] ? (await toldAuthor(ctx, [{ type: 'asset', ...parseRef(at['ref'])! }])).values() : [], then = check && check.status !== 'being_checked' ? check.next : next
   return { ...submitted(s), status: became, ...(at['ref'] ? { ref: at['ref'] as string } : {}), ...(open && s['reason'] ? { reason: s['reason'] as string } : {}), ...(s['corrected_kind'] ? { corrected_kind: s['corrected_kind'] as Kind } : {}),
-    notice: `${became === 'approved' && at['stopped'] ? '批准过，但现在不能使用。' : notice}在这里查看：${doUrl(ctx.env, `proposal/${s['submission_id']}`)}`, ...(next ? { next } : {}) }
+    notice: `${became === 'approved' && at['stopped'] ? '批准过，但现在不能使用。' : notice}${check?.text ?? ''}在这里查看：${doUrl(ctx.env, `proposal/${s['submission_id']}`)}`, ...(then ? { next: then } : {}) }
 }
 
 export const shareOps: Op[] = [discover, prepare, propose, cancel, commit]
