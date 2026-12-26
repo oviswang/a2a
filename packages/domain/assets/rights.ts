@@ -126,6 +126,8 @@ async function governs(ctx: Ctx, assetId: string, revision: number | null): Prom
   if (!(await maintains(ctx, 'asset', assetId))) return fail('FORBIDDEN', '只有这项资产的维护人或组织所有者可以调整访问权限。')
   return seen['whole']
 }
+/** Whether this person decides on access to every version of it, and so may be told who has that. */
+export const governsAll = async (ctx: Ctx, assetId: string): Promise<boolean> => (await maintains(ctx, 'asset', assetId)) && governs(ctx, assetId, null)
 /** SQL on a `revision`: one of the asset in $4 this person may see, or every one when $5. */
 const KNOWN = (revision: string): string => `($5 OR ${revision} IN (SELECT a.revision FROM asset_access($1,$2,$3) a WHERE a.asset_id=$4 AND a.can_see))`
 
@@ -206,7 +208,7 @@ const revoke = defineOp<{ grant_id?: string; asset_id?: string; user_id?: string
 
 const suspend = defineOp<{ ref: string; reason: string }, unknown>({
   name: 'suspend_version', title: '立即停用一个版本', scope: 'org', allow: ['maintainer', 'owner'], write: true, allowWhenPaused: true,
-  description: 'Use when a maintainer finds a serious problem and a version must stop being read, suggested or used right now. Takes effect at once for everyone, including running tasks. Copies that people already have cannot be recalled; say so. It cannot be brought back; corrected content is a new version with a new review. No other version is promoted in its place, and older versions are no longer suggested either, unless a current recommendation names one or the maintainer goes back to an earlier approved version with approve_version.',
+  description: 'Use when a maintainer finds a serious problem and a version must stop being read, suggested or used right now. Takes effect at once for everyone, including running tasks. Copies that people already have cannot be recalled; say so. It cannot be brought back; corrected content is a new version with a new review. No other version is promoted in its place, and older versions are no longer suggested either, unless a current recommendation names one or the maintainer goes back to an earlier approved version with approve_version. People who used it are told the reason.',
   input: input({ ref: REF, reason: { enum: ['critical_failure', 'rights_problem', 'wrong_content', 'leaked_content', 'other'] } }, ['ref', 'reason']),
   handler: async (ctx, i) => {
     const { id, revision } = fixedRef(i.ref), v = await assetVersion(ctx, id, revision, 'can_see')
