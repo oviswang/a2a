@@ -188,7 +188,7 @@ export function actPages(env: Env, kit: PageKit): express.Router {
           body: shown(res, member ? preview : { ...rest, [t('有效', 'Valid for')]: t(`${input['expires_in_hours'] / 24} 天`, `${input['expires_in_hours'] / 24} days`) }) })
       }
       const done = await takeStep(env, me.userId, org, name, input, taking(req))
-      if (member) return send(res, t('已调整', 'Changed'), html`<p>${t('新的权限已经生效。对方正在使用的会话会结束，重新连接或重新选择组织就可以继续。', 'The new permissions are in force. Their open sessions end. They can go on after they connect or choose the organization again.')}</p><p><a class="button plain" href="${action}">${t('返回邀请和成员', 'Back to people')}</a></p>${nav(res, me)}`)
+      if (member) return send(res, t('已调整', 'Changed'), html`<p>${t('新的权限已经生效，对方的智能体可以继续使用。如果对方用 A2A Companion，请新开会话重新选择组织。', 'The new permissions are in force, and their agents can go on. If they use the A2A Companion, they open a new session and choose the organization again.')}</p><p><a class="button plain" href="${action}">${t('返回邀请和成员', 'Back to people')}</a></p>${nav(res, me)}`)
       const text = done['invitation_text'] as { zh: string; en: string }
       send(res, t('还差一步：把邀请发给对方', 'One more step: send the invitation'), html`<p>${t('邀请已经准备好。我们不会发送任何消息，请把下面的文字自己发给对方，用邮件或聊天都可以。', 'The invitation is ready. We send nothing ourselves: pass the text below on, by mail or chat.')}</p>
         ${toPassOn(res, { id: done['invitation_id'], recipient: input['email'], email: input['email'], permissions: done['permissions'], expires: new Date(done['expires_at']), text })}

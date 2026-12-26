@@ -46,8 +46,8 @@ test('four ways to stop stand side by side, and each leaves the other three alon
   await change('disconnect', A); const ended = await state(w, 'user_lin'); assert.deepEqual(ended, { ...off, connections: off.connections.filter((c) => c !== A) })
   const left = await press(web.lin, await web.lin.open('/do/leave/studio'), 'leave'); assert.match(main(left), /你已退出/)
   const gone = await state(w, 'user_lin'); assert.deepEqual([gone.in, gone.versions], [['guild'], start.versions])
-  // With nothing switched on, the table says so instead of pointing at a button that is not there.
-  await change('off', B); assert.match(main(await web.lin.open('/connections')), /现在没有开启/)
+  // With nothing in use that looks things up, the table says so instead of pointing at a button that is not there. What was fixed to that organization can only be disconnected.
+  const after = main(await web.lin.open('/connections')); assert.match(after, /现在没有开启/); assert.match(after, /你已不在那个组织/); assert.doesNotMatch(after.split('<div class="facts">').find((x) => x.includes(B))!, /<dt>自动查找<\/dt>|name="change" value="off"/)
 })
 
 test('leaving in the chat is always asked on the trusted page, and says what stays, what may be downloaded and what they look after', async () => {

@@ -19,7 +19,7 @@ export const MESSAGES: Record<string, string> = {
   '请先在安全页面核对并确认。': 'The person has not confirmed this yet. Show them confirm_url and wait.', '这次操作已取消。': 'This was cancelled.', '确认内容不一致。': 'The content is not what was confirmed.',
   // which organization
   '这个连接还没有绑定组织。请重新授权并在页面上选择一个组织。': 'This connection has no organization yet. The person has to connect A2A.FUN again in this client and choose one on the page that opens.', '请先选择这次会话使用哪个组织。': 'First the person has to choose which organization this session uses.',
-  '这次会话的组织绑定已失效，请新开会话重新选择。': 'This session is no longer bound to an organization. Open a new session and choose again.', '你在该组织的访问已结束，请新开会话重新选择。': 'The person\'s access to this organization has ended. Open a new session and choose again.',
+  '这次会话的组织绑定已失效，请新开会话重新选择。': 'This session is no longer bound to an organization. Open a new session and choose again.', '你在该组织的访问已结束，请新开会话重新选择。如果这个连接固定使用一个组织，请在这个客户端断开 A2A.FUN 后重新连接。': 'The person\'s access to this organization has ended. Open a new session and choose again. If this connection always uses one organization, disconnect A2A.FUN in this client and connect it again.',
   '连接好了。照常工作就行。': 'Connected. Just work as usual.', '这个连接的组织是授权时固定的。要使用这个组织，请本人在这个客户端重新连接 A2A.FUN，并在授权页面上选择它。': 'This connection keeps the organization chosen when it was authorized. To use this one, the person connects A2A.FUN again in this client and chooses it on the page that opens.',
   '这个连接现在固定使用这个组织，照常工作就行。自动查找没有开启，本人可以在 {} 开启。': 'This connection now always uses this organization. Just work as usual. Automatic lookup is off; the person can switch it on at {} .',
   '请本人在这个客户端重新连接 A2A.FUN，并在授权页面上选择组织。': 'The person has to connect A2A.FUN again in this client and choose an organization on the page that opens.',

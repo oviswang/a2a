@@ -61,6 +61,13 @@ test('an owner asks for an export, sees it being made, downloads it and withdraw
   await w.sql(`UPDATE memberships SET permissions='{member,maintainer,owner}' WHERE org_id='studio' AND user_id='user_ana'`); page = await ana.open('/do/exports'); assert.match(main(page), /只有发起的那位所有者可以下载/); assert.doesNotMatch(main(page), /href="\/exports\//)
 })
 
+test('an export asked for on the page works after a right was narrowed; one from before stays shut', async () => {
+  const { w, mei } = await studio(); await judgeAll(w)
+  const ask = async () => { const page = await press(mei, await press(mei, await mei.open('/do/exports'), ['step', 'ask']), ['step', 'confirm']); assert.equal(page.status, 200, main(page)); await drainOutbox(w.env) }
+  await ask(); await (await w.session('mei', 'claude_code', 'studio')).confirmed('remove_member', { user_id: 'user_zhou' }); await ask()
+  const [old, now] = await w.sql('SELECT export_id AS id, status FROM exports ORDER BY created_at'); assert.equal(now.status, 'ready'); assert.deepEqual([(await mei.open(`/exports/${old.id}`)).status, (await mei.open(`/exports/${now.id}`)).status], [409, 200])
+})
+
 test('some kinds only; a pause and the stop for the whole service hold on the page as everywhere', async () => {
   const { w, mei } = await studio(); await judgeAll(w)
   let page = await press(mei, await mei.open('/do/exports'), ['step', 'ask'], { 'kind:judgment': 'yes' }); assert.equal(page.status, 200, main(page)); assert.match(main(page), /判断标准/); assert.doesNotMatch(main(page), /全部可以导出/)

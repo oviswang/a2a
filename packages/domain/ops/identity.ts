@@ -65,14 +65,15 @@ const activeMember = async (ctx: Ctx, userId: string): Promise<Row> =>
 
 const CANCEL = `UPDATE confirmations SET status='cancelled', payload=NULL, preview=NULL WHERE status IN ('pending','confirmed') AND user_id=$1`
 
-/** Ends one person's sessions, bindings and unused confirmations in this org only. Returns their verified email. */
-async function endSessions(ctx: Ctx, userId: string): Promise<string | null> {
+/** Ends one person's sessions, bindings and unused confirmations in this org only. Returns their verified email. `was`: the epoch of a membership that goes on under a new one, and their fixed connections with it. One from before they last joined stays shut. */
+async function endSessions(ctx: Ctx, userId: string, was?: number): Promise<string | null> {
   const { tx, org } = ctx
   await tx.setScope({ user: userId, org: org.id })       // these tables are visible to their own person only
   await tx.run('UPDATE contexts SET closed_at=$3 WHERE user_id=$1 AND org_id=$2 AND closed_at IS NULL', [userId, org.id, ctx.now])
   await tx.run(`UPDATE context_intents SET status='denied' WHERE user_id=$1 AND org_id=$2 AND status IN ('pending','approved')`, [userId, org.id])
   // One being used right now belongs to a transaction that may be waiting for our membership lock. Skip it: the new epoch kills it anyway.
   await tx.run(`${CANCEL} AND id IN (SELECT id FROM confirmations WHERE user_id=$1 AND (org_id=$2 OR (action='leave_org' AND payload->>'org_id'=$2)) AND status IN ('pending','confirmed') FOR UPDATE SKIP LOCKED)`, [userId, org.id])
+  if (was !== undefined) await tx.run(`UPDATE connections SET bound_membership_epoch=$3 WHERE id IN (SELECT id FROM connections WHERE user_id=$1 AND bound_org=$2 AND status='active' AND bound_membership_epoch=$4 ORDER BY id FOR UPDATE)`, [userId, org.id, was + 1, was])
   const user = await tx.one('SELECT verified_email FROM users WHERE id=$1', [userId])
   await tx.setScope(scopeOf(ctx))
   return user?.['verified_email'] ?? null
@@ -93,7 +94,7 @@ async function endMembership(ctx: Ctx, userId: string, status: 'left' | 'removed
 }
 
 const ownOrg = (ctx: Ctx, orgId: string): Promise<Row | undefined> => ctx.tx.one(
-  `SELECT o.id, o.name, m.epoch, m.alias, m.permissions FROM memberships m JOIN orgs o ON o.id=m.org_id WHERE m.org_id=$1 AND m.user_id=$2 AND m.status='active'`, [orgId, ctx.user.id])
+  `SELECT o.id, o.name, o.rights_epoch, m.epoch, m.alias, m.permissions FROM memberships m JOIN orgs o ON o.id=m.org_id WHERE m.org_id=$1 AND m.user_id=$2 AND m.status='active'`, [orgId, ctx.user.id])
 const fixedOrg = async (ctx: Ctx): Promise<{ org_id: string; name: string } | null> => {
   if (ctx.connection.mode !== 'single_org') return null
   const r = await ctx.tx.one(`SELECT o.id AS org_id, o.name FROM connections c JOIN memberships m ON m.org_id=c.bound_org AND m.user_id=c.user_id AND m.status='active' AND m.epoch=c.bound_membership_epoch
@@ -364,11 +365,11 @@ const onlyLess = (ctx: Ctx & { org: OrgScope }): Promise<void> => refuseWhenPaus
 export const setMemberPermissions = defineOp<{ user_id: string; permissions: Permission[] }, unknown>({
   name: 'set_member_permissions', title: '调整成员权限', scope: 'org', allow: ['owner'], sensitive: true, page: () => 'invite', write: true, allowWhenPaused: true,
   input: object({ user_id: text(), permissions: { ...PERMISSIONS, description: 'The complete new set. member is always kept.' } }, ['user_id', 'permissions']),
-  description: 'Use when an owner asks to make a member a maintainer or owner, or to take that away, including handing ownership over. An owner approves on a trusted page, then repeat with intent_id. The member\'s open sessions in this organization end and they must select it again. The last owner cannot be demoted.',
+  description: 'Use when an owner asks to make a member a maintainer or owner, or to take that away, including handing ownership over. An owner approves on a trusted page, then repeat with intent_id. Their connections to this organization go on under the new permissions; open sessions of the A2A Companion end and choose it again. The last owner cannot be demoted.',
   confirm: async (ctx, i) => {
     const m = await activeMember(ctx, i.user_id)
     if (withMember(i.permissions).some((p) => !m['permissions'].includes(p))) await onlyLess(ctx)      // before anybody is asked to approve it
-    return { preview: { '组织': ctx.org.name, '成员': m['alias'], '现有权限': labels(m['permissions']), '调整为': labels(withMember(i.permissions)), '影响': '该成员在本组织的会话会结束，需要重新选择组织。' } }
+    return { preview: { '组织': ctx.org.name, '成员': m['alias'], '现有权限': labels(m['permissions']), '调整为': labels(withMember(i.permissions)), '影响': '该成员的智能体可以继续使用。通过 A2A Companion 打开的会话会结束，需要重新选择组织。' } }
   },
   handler: async (ctx, i) => {
     const members = await lockMembersAsOwner(ctx), target = members.get(i.user_id) ?? notFound()
@@ -379,7 +380,7 @@ export const setMemberPermissions = defineOp<{ user_id: string; permissions: Per
     // While paused an owner can still take rights away, but not hand out more.
     if (gained.length) await onlyLess(ctx)
     await ctx.tx.run('UPDATE memberships SET permissions=$3, epoch=epoch+1 WHERE org_id=$1 AND user_id=$2', [ctx.org.id, i.user_id, after])
-    await endSessions(ctx, i.user_id)
+    await endSessions(ctx, i.user_id, target['epoch'])
     if (lost.includes('owner')) await ctx.tx.run(`UPDATE invitations SET status='revoked' WHERE org_id=$1 AND status='pending' AND created_by=$2`, [ctx.org.id, i.user_id])
     if (lost.length) await rightsNarrowed(ctx, 'permissions_reduced', `user:${i.user_id}`)
     await ctx.audit('member.permissions', `user:${i.user_id}`, { lost, gained })
@@ -414,7 +415,7 @@ const removeMember = defineOp<{ user_id: string }, unknown>({
 export async function insideOwn<T>(ctx: Ctx, orgId: string, trusted: boolean, fn: (c: Ctx) => Promise<T>): Promise<T> {
   const org = await ownOrg(ctx, orgId)
   if (!org) return notFound()
-  return inside(ctx, { id: org['id'], name: org['name'], alias: org['alias'], permissions: new Set(org['permissions'] as Permission[]), membershipEpoch: org['epoch'], trusted }, fn)
+  return inside(ctx, { id: org['id'], name: org['name'], alias: org['alias'], permissions: new Set(org['permissions'] as Permission[]), membershipEpoch: org['epoch'], rightsEpoch: org['rights_epoch'], trusted }, fn)
 }
 /** Closed to everyone but owners for now, so nothing of it may be shown to anybody else. */
 export const shut = async (c: Ctx): Promise<boolean> => !c.org.permissions.has('owner') && (await c.tx.one('SELECT access_paused FROM orgs WHERE id=$1', [c.org.id]))!['access_paused']
@@ -675,9 +676,9 @@ export const invitedLookup = (ctx: Ctx, orgId: string): Promise<boolean> => insi
 
 /**
  * This person's own active connections. `called`: what the client says its name is. `agent`: which agent stands behind a helper program, as that program said, see oauth.ts.
- * `ready`: its client holds a token. Without one it can do nothing: nobody fetched what the sign-in brought, or it was not used for a month.
+ * `back`: they belong to its organization, but joined it again since. `ready`: its client holds a token. Without one it can do nothing: nobody fetched what the sign-in brought, or it was not used for a month.
  */
-export const ownConnections = (ctx: Ctx): Promise<Row[]> => ctx.tx.rows(`SELECT c.id, c.client_id, c.client_kind, c.agent, c.mode, c.bound_org, c.created_at, c.auto_lookup_at, o.name AS org_name, o.auto_suggest, r.payload->>'client_name' AS called,
+export const ownConnections = (ctx: Ctx): Promise<Row[]> => ctx.tx.rows(`SELECT c.id, c.client_id, c.client_kind, c.agent, c.mode, c.bound_org, c.created_at, c.auto_lookup_at, o.name AS org_name, o.auto_suggest, m.org_id IS NULL AND c.bound_org IS NOT NULL AND EXISTS (SELECT 1 FROM memberships x WHERE x.org_id=c.bound_org AND x.user_id=c.user_id AND x.status='active') AS back, r.payload->>'client_name' AS called,
     c.grant_id IS NULL OR EXISTS (SELECT 1 FROM oauth_store t WHERE t.grant_id=c.grant_id AND t.model IN ('AccessToken','RefreshToken') AND t.expires_at>now()) AS ready FROM connections c
   LEFT JOIN oauth_store r ON r.model='Client' AND r.id=c.client_id
   LEFT JOIN memberships m ON m.org_id=c.bound_org AND m.user_id=c.user_id AND m.status='active' AND m.epoch=c.bound_membership_epoch LEFT JOIN orgs o ON o.id=m.org_id
@@ -737,7 +738,8 @@ const stopAutomaticLookup = defineOp<{ connection_id?: string; everywhere?: bool
   input: object({ connection_id: text({ description: 'Leave out for the connection in use. list_connections names the others.' }), everywhere: { type: 'boolean', description: 'true only if the person wants it off in all their connections.' } }),
   description: 'Use when the person says to stop looking things up by yourself for good. "Not this time" is no such wish: then just make no lookup for this work and call nothing. Works at once, for this client, another one of their own, or all with everywhere:true. If the answer has a note, pass it on. Do not call suggest_assets or report_use without being asked after that. Only the person can switch it on again, on manage_url.',
   handler: async (ctx, i) => {
-    const stopped = await stopLookup(ctx, i.connection_id ?? ctx.connection.id); if (i.everywhere) await stopLookupEverywhere(ctx)
+    if (i.everywhere) await stopLookupEverywhere(ctx)      // first, so that all who do this at one moment take the rows in the same order
+    const stopped = await stopLookup(ctx, i.connection_id ?? ctx.connection.id)
     // Only the number: the names of clients and organizations were chosen by others, and one organization is no business of an agent that works in another.
     const n = lookingUp(await ownConnections(ctx)); return { ...stopped, others_on: n, manage_url: manageUrl(ctx.env), ...(n ? { note: `已停止。本人另外还有 ${n} 个连接开着自动查找。请告诉本人，并给出 manage_url，在那里也能全部关闭。本人要全部停止时，再用 everywhere:true 调用一次。` } : {}) }
   },

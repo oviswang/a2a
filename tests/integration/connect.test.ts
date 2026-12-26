@@ -494,6 +494,14 @@ test('an earlier agreement is shown with its date and kept, only for this person
   const a = await at(), no = await a.choose('org:guild', { ...again('guild', false), org_name: 'Something' }); assert.equal(no.status, 422); assert.deepEqual(shown(no), [['guild', false]])
 })
 
+test('a consent page from before lookup was stopped everywhere switches nothing on again: it is shown as it is now', async () => {
+  await w.join('ulf', 'studio'); await w.sql(`UPDATE memberships SET joined_at=$1 WHERE user_id='user_ulf'`, [w.clock]); const id = await s.register('Some Agent', REDIRECT), at = () => begin('ulf', 'a2a', 'zh', { name: 'Some Agent', id })
+  const first = await at(), token = await first.token(await first.choose('org:studio', { auto_lookup: 'yes' })), open = await at(), yes = { 'asked_again:studio': 'yes', 'keep_lookup:studio': 'yes' }; assert.match(open.page.text, /name="keep_lookup:studio" value="yes" checked/)
+  await ask(token, 'stop_automatic_lookup', { everywhere: true }); const before = await count('ulf'), again = await open.choose('org:studio', yes)
+  assert.equal(again.status, 409); assert.match(again.text, /你后来关闭了自动查找/); assert.deepEqual([kept(again), /keep_lookup:studio/.test(again.text), await count('ulf')], [{ choice: 'org:studio', name: '', lookup: false }, false, before])
+  const next = await open.token(await open.choose('org:studio', {}, again)); assert.equal((await ask(next, 'whoami')).connection.automatic_lookup.agreed, false)
+})
+
 test('once an organization is in use, the page and whoami say that nothing is left to do', async () => {
   const OK = '连接好了。照常工作就行。', say = async (user: string) => (await s.browser(user).open('/connections')).text.includes(OK)
   await w.join('wim', 'studio'); await w.person('xia'); const fixed = await s.authorize({ user: 'wim', clientName: 'Some Agent', singleOrg: 'studio' }), none = await s.authorize({ user: 'xia', clientName: 'Some Agent' })

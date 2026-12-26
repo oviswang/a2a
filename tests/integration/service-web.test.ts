@@ -35,12 +35,21 @@ test('confirm page: sign in, see everything, approve once', async () => {
   assert.match(again.text, /已经使用过/); assert.doesNotMatch(again.text, /name="decision"/)
 })
 
-test('Muse and Muse Code, two products of one maker, are told apart by the name they registered under', async () => {
-  for (const [clientName, shown] of [['Muse', 'Muse'], ['Meta Muse', 'Muse'], ['Muse Code', 'Muse Code'], ['muse_code', 'Muse Code']] as const) {
+test('the pages name a client as it registered itself: Muse and Muse Code, two products of one maker, and Claude are told apart', async () => {
+  for (const [clientName, shown] of [['Muse', 'Muse'], ['Meta Muse', 'Meta Muse'], ['Muse Code', 'Muse Code'], ['Claude', 'Claude'], ['', '其他客户端']] as const) {
     const { accessToken } = await s.authorize({ user: 'zhou', clientName }), r = await s.http(accessToken, 'create_org', { input: { name: `缪斯 ${newId('x')}` } }), b = s.browser('zhou')
     const page = await b.signedIn(await b.open(new URL(r.body['data'].confirm_url).pathname), 'zhou')
-    assert.equal(/发起客户端<\/dt><dd>([^<]*)</.exec(page.text)?.[1], shown, clientName)
+    assert.equal(/客户端自称<\/dt><dd>([^<]*)</.exec(page.text)?.[1], shown, clientName)
   }
+})
+
+test('a registration that is gone: the page says how to add the entry again, and for a helper program where it keeps the old one', async () => {
+  const at = (more = '') => `/oauth/authorize?client_id=gone&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&response_type=code&scope=a2a${more}`, b = new Browser(s.origin)
+  const plain = await b.open(at()); assert.equal(plain.status, 400); assert.match(plain.text, /invalid_client/); assert.match(plain.text, /在你的智能体里删掉 A2A\.FUN，再重新添加/); assert.match(plain.text, /管理员/); assert.doesNotMatch(plain.text, /\.mcp-auth/)
+  assert.match((await b.open(at('&agent=kode'))).text, /\.mcp-auth/); assert.doesNotMatch((await b.open(at('&agent=nobody'))).text, /\.mcp-auth/)
+  await b.open('/language/en?next=/signed-in'); assert.match((await b.open(at('&agent=kode'))).text, /Remove A2A\.FUN from your agent and add it again[\s\S]*\.mcp-auth in your home folder/)
+  // Any other failure still says to start again.
+  const other = await new Browser(s.origin).open('/oauth/authorize?response_type=code&response_mode=form_post&agent=kode'); assert.match(other.text, /重新发起连接/); assert.doesNotMatch(other.text, /\.mcp-auth/)
 })
 
 test("someone else's confirm link looks like one that does not exist, and cannot be approved", async () => {

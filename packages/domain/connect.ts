@@ -51,12 +51,14 @@ export const viewChoices = (env: Env, userId: string, clientId: string, local = 
  * Turns one approved authorization into one connection, and first joins or creates the organization it is for. All of it happens or
  * none, so after a refusal the person can choose again. Returns false when this authorization was already answered.
  */
-export function openConnection(env: Env, userId: string, a: { uid: string; clientId: string; clientKind: ClientKind; grantId: string; scopes: string[]; choice: Choice; autoLookup: boolean; agent?: string | undefined }): Promise<boolean> {
+export function openConnection(env: Env, userId: string, a: { uid: string; clientId: string; clientKind: ClientKind; grantId: string; scopes: string[]; choice: Choice; autoLookup: boolean; /** The yes is the earlier one that the page showed. */ kept?: boolean; agent?: string | undefined }): Promise<boolean> {
   const { choice } = a, connection: Connection = { id: newId('conn'), epoch: 1, clientKind: a.clientKind, mode: choice.kind === 'session' ? 'session' : 'single_org', autoLookupAt: a.autoLookup && choice.kind !== 'none' ? env.now() : null }
   return asPerson(env, userId, connection, async (ctx) => {
     // A second submission waits here for the first, and goes on only if that one failed.
     if (!await ctx.tx.run(`INSERT INTO oauth_store(model,id,payload,expires_at) VALUES ('ConsentGiven',$1,'{}',now()+interval '1 hour') ON CONFLICT DO NOTHING`, [sha256(a.uid)])) return false
     const org = await organization(ctx, choice)
+    // The page may have been open since before the person took it back somewhere else.
+    if (a.kept && a.autoLookup && !(await agreedBefore(ctx, a.clientId)).has(org!)) fail('CONFLICT', '你后来关闭了自动查找，所以没有照原来的同意继续。请重新选择。')
     const m = org === null ? undefined : await ctx.tx.one(`SELECT epoch FROM memberships WHERE org_id=$1 AND user_id=$2 AND status='active'`, [org, userId])
     if (org !== null && !m) fail('NOT_FOUND', '没有找到可访问的组织。')
     await ctx.tx.run(`INSERT INTO connections(id,user_id,client_id,grant_id,client_kind,mode,bound_org,bound_membership_epoch,scopes,auto_lookup_at,agent) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
