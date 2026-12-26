@@ -3,11 +3,15 @@ import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { digestOf, newId } from '#core/util.ts'
 import { accessParams, assetVersion, maintains, rightsNarrowed } from '../access.ts'
+import { plain } from '../lookup.ts'
 import { refuseUnsafe } from './checks.ts'
 import { REF, array, fixedRef, input, latestVisible, refOf, text, type Obj } from './common.ts'
+import { sameLanguage } from './language-tags.ts'
 
 interface Fact { asset_id: string; payload: Obj; details: Obj | null; applicability: Obj }
-const overlap = (a: string[] = [], b: string[] = []): boolean => !a.length || !b.length || a.includes('*') || b.includes('*') || a.some((x) => b.includes(x))
+/** When two names are for the same thing, as both lookups see it: what one lookup finds together may not contradict itself unnoticed. */
+const SAME: Record<string, (a: string, b: string) => boolean> = { task_kinds: (a, b) => plain(a) === plain(b), languages: sameLanguage, markets: (a, b) => plain(a) === plain(b) }
+const overlap = (a: string[] = [], b: string[] = [], same: (a: string, b: string) => boolean): boolean => !a.length || !b.length || a.includes('*') || b.includes('*') || a.some((x) => b.some((y) => same(x, y)))
 const at = (v: unknown, otherwise: number): number => { const t = typeof v === 'string' ? Date.parse(v) : NaN; return Number.isNaN(t) ? otherwise : t }
 const span = (f: Pick<Fact, 'payload' | 'details'>): [number, number] => [at(f.payload['valid_from'], -Infinity), at(f.details?.['valid_until'], Infinity)]
 
@@ -24,7 +28,7 @@ export async function contradicting(ctx: Ctx, f: Fact, all = false): Promise<str
   const [from, until] = span(f)
   return rows.filter((r) => {
     const [a, b] = span(r as unknown as Fact)
-    return from < b && a < until && ['task_kinds', 'languages', 'markets'].every((k) => overlap(f.applicability[k], r['applicability'][k]))
+    return from < b && a < until && Object.entries(SAME).every(([k, same]) => overlap(f.applicability[k], r['applicability'][k], same))
   }).map(refOf)
 }
 

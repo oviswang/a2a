@@ -71,7 +71,7 @@ export const assetSchemas: Record<string, OpDoc> = {
       license: { license_id: 'org-internal', label: LICENSE.label, purposes: LICENSE.purposes, can_modify: true, can_download: false, valid_until: null }, usable: true, newer_version: null } },
   },
   request_download: {
-    output: obj({ ref, filename: str, media_type: oneOf('application/json', 'text/markdown'), digest: describe(str, 'Digest of the version, not of this file.'), content: describe(str, 'The whole file: JSON text, or a SKILL.md.') }, { folder: describe(str, 'Only for skill_md: the name of the folder that the file has to be in.') }),
+    output: obj({ ref, filename: str, media_type: oneOf('application/json', 'text/markdown'), digest: describe(str, 'Digest of the version, not of this file.'), content: describe(str, 'The whole file: JSON text, or a SKILL.md.') }, { folder: describe(str, 'Only for skill_md: the name of the folder that the file has to be in.'), notice: describe(str, 'Only with json: this version should not be used now. Tell the person together with the file.') }),
     example: { input: { ref: 'skill@2' }, data: { ref: 'skill@2', filename: 'skill@2.json', media_type: 'application/json', digest: 'a'.repeat(64), content: '{"details":null,"kind":"skill","payload":{"inputs":"字幕文件"},"ref":"skill@2","rights":"仅限组织内部使用","title":"字幕时间检查"}' } },
   },
   suggest_assets: {

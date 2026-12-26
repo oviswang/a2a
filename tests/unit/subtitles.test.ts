@@ -30,3 +30,13 @@ test('invalid spans are null or listed, never counted as passing', () => {
   assert.equal(overlaps('0' as unknown as number, 5, 0, 10), null)
   assert.deepEqual(findOverlaps(cues([0, 1000], [900, 900])), { overlaps: [], invalid: ['c2'] })
 })
+
+/** Does what the example method says and no more: which entries it compares, and when it calls two of them an overlap. */
+function follow(steps: string, list: Cue[]): string[] {
+  const [, op] = /max\(start\) (<=|<) min\(end\)/.exec(steps) ?? assert.fail(steps), all = /每一条都和前面所有还没有结束的比较/.test(steps)
+  return list.flatMap((c, i) => list.slice(all ? 0 : Math.max(0, i - 1), i).filter((p) => { const from = Math.max(p.start, c.start), to = Math.min(p.end, c.end); return op === '<' ? from < to : from <= to }).map((p) => `${p.id}-${c.id}`))
+}
+test('[T02] whoever follows the words of the example method finds the long entry too, not only its neighbour', () => {
+  const { steps } = (JSON.parse(readFileSync(new URL('../../reference/fixtures/assets.json', import.meta.url), 'utf8')) as { asset_id: string; revision: number; payload: { steps: string } }[]).find((a) => a.asset_id === 'skill' && a.revision === 2)!.payload
+  for (const list of [cues([0, 1000], [100, 200], [300, 400]), cues([0, 1000], [1000, 1800], [1800, 2000]), cues([0, 10], [5, 7], [8, 12])]) assert.deepEqual(new Set(follow(steps, list).map((x) => x.split('-')[1])), new Set(findOverlaps(list).overlaps.map((o) => o.cue)))
+})

@@ -105,9 +105,17 @@ export const READABLE = versionsOf('asset_access($1,$2,$3)')
 /** The earliest end of the license, given as `license_until`, the content or the resource. */
 export const validUntil = (v: Row): string | null => [v['license_until']?.toISOString(), v['details']?.valid_until, v['kind'] === 'resource' ? v['payload'].expires_at : null]
   .filter((x): x is string => typeof x === 'string').sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null
-/** Deliberately high, because the reader's tokenizer is unknown. */
-export function estimateTokens(s: string): number {
+/** Deliberately high, because the reader's tokenizer is unknown. For lists of names and titles, whose ids take more than their letters say. */
+export function estimateHigh(s: string): number {
   let ascii = 0
   for (const c of s) if (c.charCodeAt(0) < 128) ascii++
   return Math.ceil(ascii / 3 + ([...s].length - ascii) * 1.5)
 }
+/** For running text, as in a card or a method: one for each sign of Chinese, Japanese, Korean, Hindi or Thai, less for a letter of another alphabet, more for an emoji. */
+export function estimateTokens(s: string): number {
+  let n = 0
+  for (const c of s) { const at = c.codePointAt(0)!; n += at < 0x80 ? 1 / 3 : at < 0x800 ? 0.7 : at < 0x10000 ? 1 : 1.5 }
+  return Math.ceil(Math.round(n * 1e6) / 1e6)
+}
+/** At most `most` signs. Never cut inside of one: half an emoji is no text, and a database refuses it. */
+export function shortened(s: string, most = 120): string { const signs = [...s]; return signs.length > most ? signs.slice(0, most - 1).join('') + '…' : s }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { MOST_TERMS, asked, fold, scores } from '#domain/assets/rank.ts'
+import { MOST_TERMS, asked, fold, nearest, scores, spellings } from '#domain/assets/rank.ts'
 
 const texts = (...said: string[]) => asked(said).terms.map((t) => t.text)
 /** What `query` is worth for each document, as [title, body, search words]; found the way the database does it. */
@@ -12,6 +12,12 @@ function rank(said: string[], docs: [string, string, string?][]): (number | null
 test('accents, width, capitals and compatibility letters are one spelling', () => {
   assert.equal(fold('ＱＡ Étalonné PHỤ ĐỀ ﾁｪｯｸ Ł'), 'qa etalonne phu de チェック l')
   assert.deepEqual(texts('CAPTIONS'), texts('ｃａｐｔｉｏｎ'))
+})
+test('letters that are left out or written in another way are one spelling too, and different words stay different', () => {
+  for (const same of [['إدارة', 'ادارة', 'اداره', 'إِدَارَة'], ['کیفی', 'كيفي', 'كيفى'], ['می‌روم', 'میروم'], ['काग़ज़', 'कागज'], ['हिन्दी', 'हिंदी'], ['জাতীয়', 'জাতীয়'], ['হঠাৎ', 'হঠাত্'], ['Straße', 'STRASSE', 'STRAẞE', 'strasse']]) assert.equal(new Set(same.map(fold)).size, 1, same.join())
+  assert.equal(new Set(['ساب', 'صاب', 'কাল', 'খাল', 'काल', 'खाल', 'জাতীয', 'জাতীয়'].map(fold)).size, 8)
+  assert.deepEqual([spellings(['Häufigkeit']), spellings(['Haeufigkeit', 'Steuer']), spellings(['caption overlap', 'Tuer', 'queue'])], [['Haeufigkeit'], ['Haufigkeit'], []])
+  assert.deepEqual(nearest(['Prüfung'], ['beleg_pruefung', 'andere']).near, ['beleg_pruefung']); assert.deepEqual(nearest(['pruefung'], ['beleg_prüfung', 'andere']).near, ['beleg_prüfung'])
 })
 test('endings do not matter, words of grammar do not count, and scripts without spaces are cut into pieces', () => {
   assert.deepEqual([texts('expiry')[0], texts('overlapping')[0], texts('deliveries')[0]], ['expir', 'overlap', 'deliver'])
