@@ -153,7 +153,7 @@ export const assetSchemas: Record<string, OpDoc> = {
     example: { input: { grant_id: 'grant_demo' }, data: { grant_ids: ['grant_demo'], status: 'revoked' } },
   },
   suspend_version: {
-    output: obj({ ref, status: is('suspended') }),
-    example: { input: { ref: 'skill@1', reason: 'critical_failure' }, data: { ref: 'skill@1', status: 'suspended' } },
+    output: obj({ ref, status: is('suspended'), note: str }),
+    example: { input: { ref: 'skill@1', reason: 'critical_failure' }, data: { ref: 'skill@1', status: 'suspended', note: '已经读到、复制或下载到本地的内容无法远程收回。' } },
   },
 }

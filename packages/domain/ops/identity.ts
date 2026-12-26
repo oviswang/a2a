@@ -6,7 +6,7 @@ import { OWNERS_ONLY, withOrg } from '#core/execute.ts'
 import { defineOp } from '#core/types.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
 import { refuseWhenPaused, refuseWhenStopped, writesStopped } from '#core/stop.ts'
-import { beijing, digestOf, doUrl, formatRef, isCompanion, manageUrl, newId, plainName, safeEqual, sameName, sha256, tail, type Json } from '#core/util.ts'
+import { beijing, COPIES_REMAIN, digestOf, doUrl, formatRef, isCompanion, manageUrl, newId, plainName, safeEqual, sameName, sha256, tail, type Json } from '#core/util.ts'
 import { accessParams, maintainerOf, rightsNarrowed } from '#domain/access.ts'
 import { CAP_TITLE, keeps, TITLE, unkept } from '#domain/keepers.ts'
 import { newsInPassing, newsOnOpening } from '#domain/attention.ts'
@@ -24,7 +24,6 @@ const PERMISSIONS = { type: 'array', items: { enum: ['member', 'maintainer', 'ow
 export const LABEL: Record<Permission, string> = { member: '成员', maintainer: '维护人', owner: '所有者' }
 const labels = (p: Permission[]): string[] => p.map((x) => LABEL[x])
 const withMember = (p: Permission[] = []): Permission[] => (['member', 'maintainer', 'owner'] as const).filter((x) => x === 'member' || p.includes(x))
-const COPIES_REMAIN = '已经读到、复制或下载到本地的内容无法远程收回。'
 
 const scopeOf = (ctx: Ctx): Scope => ({ user: ctx.user.id, org: ctx.org?.id ?? null, email: ctx.user.email })
 /** Traceable across invite, accept and revoke without putting the redeemable id in the ledger. */

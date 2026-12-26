@@ -6,7 +6,7 @@ import { rejects, world, type Session, type World } from '../harness.ts'
 import { startTestService, type Browser, type Page } from '#service/testing.ts'
 import { viewWaiting } from '#domain/act.ts'
 import { control } from '../../scripts/service-control.ts'
-import { accept, applicability, complete, judgeAll, share, submit, traces } from './assets-fixtures.ts'
+import { accept, applicability, complete, judgeAll, put, share, submit, traces } from './assets-fixtures.ts'
 
 const close: (() => Promise<void>)[] = []
 after(async () => { for (const c of close) await c() })
@@ -43,6 +43,7 @@ test('from proposal to approval on the pages alone, with the same records as thr
   assert.match(page.url, /\/accepted$/); assert.match(main(page), /已接受。现在可以检查和批准/); const ref = /\/do\/version\/([^/]+)\/studio\//.exec(page.url)?.[1] ?? assert.fail(page.url); assert.equal(await status(w, ref), 'candidate')
 
   // One independent maintainer: first the check, and only then the approval.
+  assert.match(main(await web.ana.open(at)), /下一步：要有人试用并检查[^]*打开这个版本，检查和批准/)
   page = await web.ana.open(`/do/version/${ref}`); assert.match(main(page), /第一步：你的检查/); assert.match(main(page), /第二步：批准/); assert.equal(has(page, 'approve'), false)
   page = await press(web.ana, page, ['step', 'review'], CHECK); assert.match(main(page), /请核对你的检查|确认提交/); assert.equal((await w.sql(`SELECT 1 FROM reviews WHERE target_id=$1`, [ref.split('@')[0]])).length, 0, 'nothing is written before it is confirmed')
   page = await press(web.ana, page, ['step', 'confirm']); assert.equal(page.status, 200, main(page)); assert.equal(has(page, 'approve'), true); assert.match(main(await web.ana.open('/do')), new RegExp(`/do/version/${ref}"><strong>字幕重叠检查</strong><small>[^<]*可以批准`))
@@ -51,6 +52,9 @@ test('from proposal to approval on the pages alone, with the same records as thr
   page = await press(web.ana, page, ['step', 'approve'], { reason: '检查通过，可以给大家用' }); assert.match(page.text, /已批准/); assert.equal(await status(w, ref), 'verified')
   for (const action of ['resolve_submission', 'record_review', 'approve_version']) assert.deepEqual(await events(w, action), [{ actor: 'user_ana', action, org_id: 'studio' }], action)
   const left = main(await web.ana.open('/do')); assert.ok(!left.includes(ref) && !left.includes(sent.submission_id))
+  // The page of the proposal no longer says that somebody has to check it, for whoever decided and for whoever wrote it.
+  for (const b of [web.ana, web.lin]) { const over = main(await b.open(at)); assert.match(over, /这个版本现在：已批准/); assert.match(over, />打开这个版本</); assert.doesNotMatch(over, /下一步|检查和批准/) }
+  await w.sql(`UPDATE asset_versions SET status='suspended' WHERE org_id='studio' AND asset_id=$1`, [ref.split('@')[0]]); assert.match(main(await web.lin.open(at)), /这个版本现在：已停用/)
 })
 
 test('nobody decides on their own work, whether they press or post', async () => {
@@ -221,6 +225,15 @@ test('the one button gives away nothing of what others said, and an objection ke
 test('reading on these pages does not use up what an agent would mention', async () => {
   const { w, lin, mei, web } = await studio(), ref = await candidate(lin, mei); await web.mei.open(`/do/version/${ref}/studio`); await web.mei.open('/do')
   assert.equal((await w.sql('SELECT 1 FROM attention_told')).length, 0); assert.equal((await mei.call('search_assets', { query: '没有这个' })).attention.to_check, 1)
+})
+
+test('an approved version that must not be used now says why, and tells whoever looks after it what helps', async () => {
+  const { w, web } = await studio(); await put(w, 'cut@1', { keeper: 'ana' }); const seen = async (u: 'ana' | 'lin') => main(await web[u].open('/do/version/cut@1/studio'))
+  assert.match(await seen('ana'), /这里没有需要你做的事/)
+  await w.sql(`UPDATE asset_versions SET revalidate_at=$1 WHERE org_id='studio' AND asset_id='cut'`, [new Date(+w.clock - 1000)])
+  const keeper = await seen('ana'); assert.match(keeper, /它到了复验日期，要重新检查。/); assert.doesNotMatch(keeper, /这个版本目前不建议使用。|这里没有需要你做的事/)
+  assert.match(keeper, /给 cut@1 提一个修改/); assert.match(keeper, /停用 cut@1/); assert.match(keeper, /重新检查一个已批准的版本，目前需要 Claude Code 或 Codex 里的 A2A Companion/); assert.match(keeper, /oviswang\/a2a\/tree\/main\/adapters/)
+  const reader = await seen('lin'); assert.match(reader, /请先联系维护人/, 'what get_version says'); assert.match(reader, /这里没有需要你做的事/); assert.doesNotMatch(reader, /提一个修改/)
 })
 
 test('a suggested change: what changes and why comes first, sending it back names a reason, and its known failures are asked for', async () => {

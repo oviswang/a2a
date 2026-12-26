@@ -39,6 +39,8 @@ export const pageOf = (page: string, field: string) => (input: Record<string, un
 export const forThePerson = (url: string): { zh: string; en: string } => ({ zh: `这一步要由本人完成。请把这个地址给他，然后停下：${url}`, en: `This needs the person themselves. Give them this address and stop: ${url}` })
 /** The public page about joining. It holds no names, so an inviter can pass it on. Its Chinese form stands at the root, as scripts/build-site.ts puts it. */
 export const JOIN_PAGE = { zh: 'https://a2a.fun/join', en: 'https://a2a.fun/en/join' } as const
+/** Said wherever access ends or a version is stopped. */
+export const COPIES_REMAIN = '已经读到、复制或下载到本地的内容无法远程收回。'
 /** How to set up the A2A Companion. */
 export const COMPANION_SETUP = 'https://github.com/oviswang/a2a/tree/main/adapters'
 /** For what has no page yet: the one honest answer, wherever it is asked, so that nobody looks for a page, connects again for nothing or installs what they have. */

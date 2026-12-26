@@ -251,7 +251,8 @@ export const viewPeople = (env: Env, userId: string, orgId?: string): Promise<Pe
 // ── One proposal ────────────────────────────────────────────────────────────────────────────
 
 /** `chosen`: who gets to read it once it is accepted, and who was asked to decide, where only some people may see it. */
-export interface ProposalView { place: Place; proposal: Obj; digest: string; chosen: { readers: string[]; reviewer: string | null } | null; own: boolean; decides: boolean; alone: boolean; owner: boolean }
+/** `became`: how the version that came of it stands now, null while there is none or when this person may not see it. */
+export interface ProposalView { place: Place; proposal: Obj; became: string | null; digest: string; chosen: { readers: string[]; reviewer: string | null } | null; own: boolean; decides: boolean; alone: boolean; owner: boolean }
 async function chosenFor(c: Ctx, p: Obj): Promise<ProposalView['chosen']> {
   if (p['audience'] !== 'restricted' || !p['content']) return null
   const ids = p['content']['reader_ids'] as string[], names = new Map((await c.tx.rows(`SELECT user_id, alias FROM memberships WHERE org_id=app_org() AND status='active'
@@ -266,7 +267,8 @@ export const viewProposal = (env: Env, userId: string, id: string): Promise<Prop
       if (!at) return undefined
       if (await shut(c)) return fail('UNAVAILABLE', OWNERS_ONLY)
       const proposal = await read(c, 'get_submission', { submission_id: id })
-      return { place, owner, proposal, digest: digestOf(['resolve_submission', c.org.id, proposal]), chosen: await chosenFor(c, proposal), ...at, alone: !await otherKeepers(c) }
+      const made = proposal['result_ref'] && parseRef(proposal['result_ref'])
+      return { place, owner, proposal, became: made ? (await unless(['NOT_FOUND'], assetVersion(c, made.id, made.revision, 'can_see')))?.['status'] ?? null : null, digest: digestOf(['resolve_submission', c.org.id, proposal]), chosen: await chosenFor(c, proposal), ...at, alone: !await otherKeepers(c) }
     })
     if (found) return found
   }
