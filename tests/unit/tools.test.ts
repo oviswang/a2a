@@ -37,7 +37,7 @@ test('the everyday list carries no output schemas, and what it leaves out is fou
   assert.deepEqual(all.matches, [])
   assert.deepEqual(box.full.map((t) => t.name).filter((n) => !named.includes(n)), [])
   assert.deepEqual(all.not_on_this_connection.tools.filter((n: string) => !allOps.find((o) => o.name === n)!.sensitive), ['select_org', 'context_status', 'close_context', 'discover_candidates'])
-  assert.deepEqual(all.done_by_the_person, { where: 'This needs the person themselves. Give them this address and stop: https://api.example.test/do', tools: ['invite_member', 'revoke_invite', 'set_member_permissions', 'remove_member', 'assign_maintainer', 'resolve_submission', 'record_review', 'approve_version', 'handle_question'] })
+  assert.deepEqual(all.done_by_the_person, { where: 'This needs the person themselves. Give them this address and stop: https://api.example.test/do', tools: ['invite_member', 'revoke_invite', 'set_member_permissions', 'remove_member', 'assign_maintainer', 'resolve_submission', 'manage_license', 'grant_access', 'list_access', 'revoke_access', 'record_review', 'approve_version', 'set_default', 'quarantine_default', 'request_export', 'export_status', 'list_exports', 'handle_question'] })
   assert.ok(all.others.every((o: any) => o.title)); assert.ok(JSON.stringify(all).length < 5000)
 })
 test('the everyday list shows the same inputs, shorter: only what tells a model nothing is left out, and what only a Companion can fill in', () => {
@@ -61,6 +61,7 @@ test('find_tools: plain words in English or Chinese lead to the operation, its i
   // What the person does themselves is named with its page, what needs the Companion with the way there, both without a schema to try.
   const [invite] = find('invite a colleague').matches; assert.equal(invite.name, 'invite_member'); assert.match(invite.where, /https:\/\/api\.example\.test\/do\/invite$/)
   const [remove] = find('remove_member').matches; assert.match(remove.where, /https:\/\/api\.example\.test\/do\/people$/)
-  const [license] = find('manage_license').matches; assert.match(license.where, /A2A Companion/); for (const m of [invite, remove, license]) assert.ok(!('run_with' in m) && !('input_schema' in m))
+  const [license] = find('manage_license').matches; assert.match(license.where, /https:\/\/api\.example\.test\/do\/licenses$/)
+  const [bundle] = find('create_capability').matches; assert.match(bundle.where, /^For now this can only be done in .*A2A Companion/); for (const m of [invite, remove, license, bundle]) assert.ok(!('run_with' in m) && !('input_schema' in m))
   for (const bad of [{ query: 7 }, { query: 'x'.repeat(201) }, { q: 'x' }]) assert.throws(() => box.find(bad), { code: 'INVALID' })
 })

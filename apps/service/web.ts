@@ -19,6 +19,7 @@ import { inLang, langOf, languages, otherLanguage } from './language.ts'
 import { createLogin, DEV_PEOPLE, safeNext, type WebSession } from './login.ts'
 import { actPages, type PageKit } from './pages/act.ts'
 import { joinPages } from './pages/join.ts'
+import { keepingPages } from './pages/keeping.ts'
 import { peoplePages } from './pages/people.ts'
 import { questionPages } from './pages/questions.ts'
 import { grantConnection, mayUseSessions, SESSION_SCOPE, UNNAMED } from './oauth.ts'
@@ -328,7 +329,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
   }))
 
   const kit: PageKit = { send, field, signedIn, posted, csrf, whoami, ways, client: (res, kind, called) => itself(kind, langOf(res), called) }
-  r.use(actPages(env, kit)).use(joinPages(env, kit)).use(peoplePages(env, kit)).use(questionPages(env, kit))
+  r.use(actPages(env, kit)).use(joinPages(env, kit)).use(peoplePages(env, kit)).use(questionPages(env, kit)).use(keepingPages(env, kit))
 
   const onError: express.ErrorRequestHandler = (e, _req, res, _next) => {
     const err = toAppError(e)

@@ -3,6 +3,7 @@
  * A text that is missing here is shown as it is. tests/integration/service-language.test.ts fails for one that can reach a page.
  */
 import type { Code } from '#core/errors.ts'
+import { MESSAGES } from './messages.ts'
 
 export type Lang = 'zh' | 'en'
 const own = <T,>(o: Record<string, T>, k: string): T | undefined => (Object.hasOwn(o, k) ? o[k] : undefined)
@@ -128,6 +129,11 @@ const SAYS: Record<string, string> = {
   '环境信息不完整，不能沿用其他环境的结论。': 'The information about the environment is incomplete. Conclusions from other environments do not carry over.', '这个环境里还没有独立真人复验通过。': 'No independent person has passed it in this environment yet.', '独立复验还没有覆盖保留样本。': 'No independent review covers a holdout sample yet.',
   '该组合已隔离，重新独立复验通过后才能恢复。': 'This combination is quarantined. It can return only after it passes a new independent review.', '该组合需要先重新复验。': 'This combination needs a new review first.', '这个版本没有登记适用于该任务。': 'This version is not registered for this task.',
   // One place for each package that is being built, so that two of them never change the same lines: add yours right below your mark. The marks go when all are in.
+  // B4
+  撤销许可: 'Revoke a license', 收窄许可: 'Allow less under a license', 修改名称: 'Change the name',
+  '确认后，这份许可下的所有版本立即不能再使用，也不能恢复这份许可。已经读到或下载的内容无法收回。': 'As soon as you confirm, no version under this license can be used any more, and the license cannot be brought back. What was already read or downloaded cannot be recalled.',
+  '{}已经做好的导出会失效，已经读到或下载的内容无法收回。': '{t} Finished exports become invalid. What was already read or downloaded cannot be recalled.',
+  隔离: 'Block until it passes a new check', '确认后立即停止推荐，也不会换成别的版本。重新独立复验并由维护人确认后才能恢复。': 'It is no longer recommended as soon as you confirm, and nothing takes its place. It comes back only after a new independent review and the approval of a maintainer.',
   // W1
   // W2
   // W3
@@ -213,6 +219,9 @@ const CODES: Record<Code, string> = {
   INVALID: 'The request is not valid.', UNSUPPORTED_CONTENT: 'This kind of content is not accepted.', SENSITIVE_CONTENT: 'The content holds something that must not be uploaded.', NOT_READY: 'This is not ready yet.', PRECONDITION: 'A condition for this is not met.', QUOTA: 'A limit was reached.', BUDGET: 'The budget does not allow this.', UNAVAILABLE: 'This is not available right now.', INTERNAL: 'Something went wrong in the service.',
 }
 const PROBLEMS: Record<string, string> = {
+  // B4
+  '只有组织的所有者可以导出组织的资料。': 'Only an owner of the organization can export its content.', '只有组织的所有者可以管理许可。': 'Only an owner of the organization can manage licenses.', '只有组织的维护人和所有者可以打开这一页。': 'Only maintainers and owners of the organization can open this page.',
+  '没有改动。': 'You changed nothing.', '对方在你确认后离开并重新加入过，请重新预览并确认。': 'This person left and joined again in between. Look it over again.', '你确认之后，业务数据有变化。请重新预览并确认。': 'The business data has changed in between. Look it over again.', '你确认之后，目标版本的组成或可用状态有变化。请重新查看并确认。': 'What the version consists of, or whether it can be used, has changed in between. Look it over again.', '日期写得不完整。': 'The date is not complete.', '请至少选择一种用途。': 'Choose at least one use.', '请选择对方可以做什么。': 'Choose what they may do.', '请选择退回到哪个版本。': 'Choose the version to go back to.',
   '这个版本已停用，请不要继续使用。': 'This version was stopped. Do not use it any further.',
   // signing in
   '登录服务没有配置。': 'The sign-in service is not configured.', '登录服务暂时不可用，请稍后再试。': 'The sign-in service is not available right now. Try again later.', '登录已过期或已使用，请重新开始。': 'This sign-in has expired or was already used. Start again.', '登录没有完成，请重新开始。': 'The sign-in was not completed. Start again.',
@@ -319,5 +328,5 @@ const PROBLEMS: Record<string, string> = {
   '没有这个操作。': 'There is no such operation.', '没有这个接口。': 'There is no such API address.', '令牌不能放在网址里，请使用 Authorization 头。': 'A token must not be part of the address. Use the Authorization header.', '请先授权连接。': 'Authorize the connection first.', '授权无效或已过期，请重新授权。': 'The authorization is not valid or has expired. Authorize again.',
   '此连接已撤销，请重新授权。': 'This connection was revoked. Authorize again.', '授权范围不足，请重新授权。': 'The authorization does not cover this. Authorize again.', '这个连接固定使用一个组织，不接受会话句柄。': 'This connection always uses one organization and does not accept a session handle.', '当前授权对应的组织已改变。请新开会话再继续，没有执行任何操作。': 'The current authorization now belongs to another organization. Open a new session to continue. Nothing was done.',
 }
-/** An error message for a page. One that has no translation follows the meaning of its code, in its own words. */
-export const problem = (code: Code, message: string): string => own(PROBLEMS, message) ?? (say(message) === message ? `${CODES[code]} ${message}` : say(message))
+/** An error message for a page, also as agents are told it. One that has no translation follows the meaning of its code, in its own words. */
+export const problem = (code: Code, message: string): string => own(PROBLEMS, message) ?? own(MESSAGES, message) ?? (say(message) === message ? `${CODES[code]} ${message}` : say(message))

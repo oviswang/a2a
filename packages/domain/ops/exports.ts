@@ -50,7 +50,7 @@ export const exportOps: Op[] = [
     input: { type: 'object', additionalProperties: false, properties: { scope: { anyOf: [{ const: 'all' }, { type: 'object', additionalProperties: false, properties: {
       kinds: { type: 'array', minItems: 1, uniqueItems: true, items: { enum: KINDS }, description: 'Only these asset types.' },
       exclude: { type: 'array', maxItems: 500, uniqueItems: true, items: { type: 'string', pattern: '^[a-z0-9][a-z0-9._-]{0,79}@[1-9][0-9]{0,8}$' }, description: 'Exact versions to leave out, such as skill@1.' } } }], description: 'Default "all": everything the organization may export.' } } },
-    scope: 'org', allow: ['owner'], write: true, sensitive: true, allowWhenPaused: true, allowWhenStopped: false,
+    scope: 'org', allow: ['owner'], write: true, sensitive: true, page: () => 'exports', allowWhenPaused: true, allowWhenStopped: false,
     confirm: async (ctx, input) => {
       const { counts, frozen, problems } = await plan(ctx, input)
       input.shown = frozen
@@ -74,14 +74,14 @@ export const exportOps: Op[] = [
   defineOp<{ export_id: string }, unknown>({
     name: 'export_status', title: '查看导出状态',
     description: 'Owners only. Returns queued, building, ready, blocked, failed or expired, with a safe reason, what is included and left out, and when it expires. When ready it returns package_digest, the trusted receipt to compare a downloaded file against, and a page where the person who asked signs in to download. Rights are checked again now and at download; ready does not promise a later download.',
-    input: idInput, scope: 'org', allow: ['owner'], write: false, sensitive: true,
+    input: idInput, scope: 'org', allow: ['owner'], write: false, sensitive: true, page: () => 'exports',
     handler: async (ctx, { export_id }) => present(ctx, await ctx.tx.one('SELECT * FROM exports WHERE org_id=app_org() AND export_id=$1', [export_id]) ?? notFound()),
   }),
   defineOp<{ limit?: number; cursor?: string }, unknown>({
     name: 'list_exports', title: '查看导出记录',
     description: 'Owners only. Lists this organization\'s exports, newest first, with current status and expiry. Use it to find an export_id or see what is still downloadable.',
     input: { type: 'object', additionalProperties: false, properties: { limit: { type: 'integer', minimum: 1, maximum: 50 }, cursor: { type: 'string', maxLength: 80 } } },
-    scope: 'org', allow: ['owner'], write: false, sensitive: true,
+    scope: 'org', allow: ['owner'], write: false, sensitive: true, page: () => 'exports',
     handler: async (ctx, { limit = 20, cursor }) => {
       const rows = await ctx.tx.rows(`SELECT * FROM exports WHERE org_id=app_org() AND ($1::text IS NULL OR (created_at,export_id)<(SELECT created_at,export_id FROM exports WHERE org_id=app_org() AND export_id=$1)) ORDER BY created_at DESC, export_id DESC LIMIT $2`, [cursor ?? null, limit + 1])
       // Every requester's membership before the first look at the organization row, in the order stopReason needs.

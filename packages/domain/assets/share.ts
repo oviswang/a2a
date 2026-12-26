@@ -2,7 +2,7 @@
 import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import { openConfirmation, consumeConfirmation } from '#core/execute.ts'
 import { fail, notFound } from '#core/errors.ts'
-import { digestOf, doUrl, formatRef, newId, type Json } from '#core/util.ts'
+import { digestOf, doUrl, formatRef, newId, UNTRUSTED, type Json } from '#core/util.ts'
 import { CODE, KINDS, example, fieldGuide, hasContact, hintsFor, settle, validateCandidate, validateDraft, type Applicability, type Audience, type Kind, type Problem } from '#contracts/kinds.ts'
 import { substantive } from '#contracts/content-checks.mjs'
 import { readSkillMd } from '#contracts/skill-md.mjs'
@@ -84,7 +84,7 @@ export async function passOn(ctx: Ctx, submitter: string, assetId: string, base:
 
 /** Rules that must hold at preview and again at commit, because either may have changed in between. */
 async function admissible(ctx: Ctx, p: Proposal, lock = false): Promise<{ license: Obj; base: Version | undefined; readers: Obj[]; reviewer: Obj | null; others: boolean }> {
-  if (p.audience !== 'org' && !ctx.org.trusted) return fail('UNTRUSTED_SESSION', '当前客户端没有可信的会话隔离，不能提交限定成员的内容。')
+  if (p.audience !== 'org' && !ctx.org.trusted) return fail('UNTRUSTED_SESSION', UNTRUSTED)
   if (p.audience === 'callable' && (p.kind !== 'skill' || p.export_allowed)) return fail('INVALID', p.kind !== 'skill' ? '只有方法可以设为仅可调用。' : '仅可调用的方法不能允许导出。')
   const license = await activeLicense(ctx, p.license_id)
   if (p.export_allowed && !license['can_export']) return fail('PRECONDITION', '这份许可不允许导出，请关闭导出或换一份许可。')

@@ -1,6 +1,6 @@
 import { defineOp, type Ctx, type Op, type Permission } from '#core/types.ts'
 import { fail, notFound } from '#core/errors.ts'
-import { formatRef, parseRef } from '#core/util.ts'
+import { formatRef, pageOf, parseRef } from '#core/util.ts'
 import { accessParams, outdated, type Node } from '#domain/access.ts'
 import { openConflictIssues } from '#domain/assets/conflicts.ts'
 import type { JobHandler } from '#domain/worker.ts'
@@ -204,7 +204,7 @@ const markLeaked = defineOp<LeakInput, unknown>({
 })
 
 const setDefault = defineOp<DefaultInput, unknown>({
-  name: 'set_default', title: '更改推荐版本', scope: 'org', write: true, allow: KEEPERS, sensitive: true,
+  name: 'set_default', title: '更改推荐版本', scope: 'org', write: true, allow: KEEPERS, sensitive: true, page: pageOf('recommend', 'capability_id'),
   description: 'Use when a maintainer decides what the organization recommends for one task in one environment: promote, suspend, rollback or retire. The maintainer confirms on a trusted page. Pass the generation you last saw as expected_generation (0 if there is no default); if someone else changed it first you get BASELINE_CONFLICT and must look again. Promote and rollback need live licenses, a known environment, an independent human pass on a held-out sample and no open dispute, veto or critical issue. Promote also needs two reviewers if there are cases that must pass, and a passed case for every critical counterexample linked to it and every regression sample of a changed part, with its reference as case id. If the older version is no longer usable, rollback leaves the recommendation suspended. For emergencies use quarantine_default.',
   input: object({
     capability_id: ID, task_scope: TASK, env_id: ENV, action: { enum: ['promote', 'suspend', 'rollback', 'retire'] }, to_revision: { ...REV, description: 'Needed for promote and rollback.' },
@@ -216,7 +216,7 @@ const setDefault = defineOp<DefaultInput, unknown>({
 })
 
 const quarantineDefault = defineOp<{ capability_id: string; task_scope: string; env_id?: string; reason: string }, unknown>({
-  name: 'quarantine_default', title: '紧急暂停推荐', scope: 'org', write: true, allow: KEEPERS, sensitive: true, allowWhenPaused: true,
+  name: 'quarantine_default', title: '紧急暂停推荐', scope: 'org', write: true, allow: KEEPERS, sensitive: true, page: pageOf('recommend', 'capability_id'), allowWhenPaused: true,
   description: 'Use to stop recommending a version at once when it causes serious errors. Takes effect immediately without a confirmation page, in one environment or, without env_id, in all of them. It never switches to another version; restoring needs a new independent review and set_default.',
   input: object({ capability_id: ID, task_scope: TASK, env_id: ENV, reason: str(1000, 'What went wrong, without private content.') }, ['capability_id', 'task_scope', 'reason']),
   handler: quarantine,

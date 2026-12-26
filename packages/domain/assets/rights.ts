@@ -1,9 +1,9 @@
 /** Licenses, per-person grants and immediate suspension. Narrowing works from the same transaction on. */
-import { defineOp, type Ctx, type Op } from '#core/types.ts'
+import { defineOp, type Confirm, type Ctx, type Op } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { refuseWhenPaused } from '#core/stop.ts'
-import { newId, type Json } from '#core/util.ts'
+import { newId, pageOf, type Json } from '#core/util.ts'
 import { ifVisible } from '../capabilities/graph.ts'
 import { accessParams, assetVersion, maintainerOf, maintains, rightsNarrowed } from '../access.ts'
 import { refuseUnsafe } from './checks.ts'
@@ -49,17 +49,23 @@ function terms(old: Row | undefined, next: Row): Json {
   return TERMS.map(([k, field]) => ({ field, before: say(k, old), after: say(k, next) })).filter((t) => JSON.stringify(t.before) !== JSON.stringify(t.after))
 }
 
+/** All of what a call would do, also where it needs no approval in a chat: the page for licenses shows it before anything. */
+export async function previewLicense(ctx: Ctx, i: License): Promise<Confirm & { widens: boolean }> {
+  const { old, next, widens, narrows } = await licenseChange(ctx, i)
+  if (old) i.expected_epoch = old['epoch']                    // the approval counts only for a change from the terms shown here
+  const { n } = (await ctx.tx.one(`SELECT count(*)::int AS n FROM asset_versions v WHERE v.org_id=$1 AND ${UNDER('$2')}`, [ctx.org.id, i.license_id]))!, now = '确认后立即对这份许可下的所有版本生效。'
+  return { widens, preview: { 操作: i.action === 'revoke' ? '撤销许可' : !old ? '新建许可' : widens ? '放宽许可' : narrows ? '收窄许可' : '修改名称', license_id: i.license_id, 许可名称: next['label'], ...(i.action === 'revoke' ? {} : { 变化: terms(old, next) }), 影响的版本数: n,
+    说明: !old ? '确认后，成员可以选用这份许可共享内容。' : i.action === 'revoke' ? '确认后，这份许可下的所有版本立即不能再使用，也不能恢复这份许可。已经读到或下载的内容无法收回。' : narrows ? `${now}已经做好的导出会失效，已经读到或下载的内容无法收回。` : now } }
+}
+
 const license = defineOp<License, unknown>({
-  name: 'manage_license', title: '管理许可', scope: 'org', allow: ['owner'], sensitive: true, write: true, allowWhenPaused: true, confirmSometimes: true,
+  name: 'manage_license', title: '管理许可', scope: 'org', allow: ['owner'], sensitive: true, page: () => 'licenses', write: true, allowWhenPaused: true, confirmSometimes: true,
   description: 'Use when an owner creates, changes or revokes a license that assets are shared under. Everything not granted is refused. Creating one, or allowing more than before (an action, a purpose, an earlier start, a later or no end), needs the owner\'s approval on the trusted page. Narrowing or revoking applies at once to every version under the license, and invalidates finished exports; a revoked license cannot be revived. Get the current terms and epoch from list_licenses. Returns the license as it now stands. Copies people already read cannot be recalled.',
   input: input({ action: { enum: ['create', 'update', 'revoke'] }, license_id: { type: 'string', pattern: '^[a-z0-9][a-z0-9._-]{0,79}$' }, label: text(120), purposes: array(text(80)), ...Object.fromEntries(CAN.map((k) => [k, { type: 'boolean' }])),
     valid_from: { type: 'string', format: 'date-time' }, valid_until: WHEN, expected_epoch: { type: 'integer', minimum: 1 } }, ['action', 'license_id']),
   confirm: async (ctx, i) => {
-    const { old, next, widens } = await licenseChange(ctx, i)
-    if (!widens) return null
-    if (old) i.expected_epoch = old['epoch']                  // the approval counts only for a change from the terms shown here
-    const { n } = (await ctx.tx.one(`SELECT count(*)::int AS n FROM asset_versions v WHERE v.org_id=$1 AND ${UNDER('$2')}`, [ctx.org.id, i.license_id]))!
-    return { preview: { 操作: old ? '放宽许可' : '新建许可', license_id: i.license_id, 许可名称: next['label'], 变化: terms(old, next), 影响的版本数: n, 说明: old ? '确认后立即对这份许可下的所有版本生效。' : '确认后，成员可以选用这份许可共享内容。' } }
+    const { widens, preview } = await previewLicense(ctx, i)
+    return widens ? { preview } : null
   },
   handler: async (ctx, i) => {
     const { old, next, widens, narrows } = await licenseChange(ctx, i)
@@ -123,11 +129,13 @@ async function governs(ctx: Ctx, assetId: string, revision: number | null): Prom
 /** SQL on a `revision`: one of the asset in $4 this person may see, or every one when $5. */
 const KNOWN = (revision: string): string => `($5 OR ${revision} IN (SELECT a.revision FROM asset_access($1,$2,$3) a WHERE a.asset_id=$4 AND a.can_see))`
 
+/** The page of one asset, or the list of those with chosen readers. */
+const ofAsset = pageOf('access', 'asset_id')
 interface Grant { asset_id: string; revision?: number; user_id: string; actions: string[]; purpose: string; valid_until?: string
   /** Set by the preview, never by the caller: the membership the approval is for. Coming back starts another. */
   member_since?: string }
 const grant = defineOp<Grant, unknown>({
-  name: 'grant_access', title: '授予访问权限', scope: 'org', allow: ['maintainer', 'owner'], sensitive: true, write: true,
+  name: 'grant_access', title: '授予访问权限', scope: 'org', allow: ['maintainer', 'owner'], sensitive: true, page: ofAsset, write: true,
   description: 'Use when the maintainer of a restricted asset, or an owner, wants to let one member read, download or review it. That person confirms on the trusted page. Each action is separate: read does not include download. Without revision it covers all revisions, including future ones. Of a method that may only be called, only review can be granted. Returns grant_id. list_access shows who has access already. It does not change the license, which still applies.',
   input: input({ asset_id: text(80), revision: { type: 'integer', minimum: 1 }, user_id: text(100), actions: { ...array({ enum: ['read', 'download', 'review'] }, 3), minItems: 1 }, purpose: text(200), valid_until: { type: 'string', format: 'date-time' } }, ['asset_id', 'user_id', 'actions', 'purpose']),
   confirm: async (ctx, i) => {
@@ -154,7 +162,7 @@ const grant = defineOp<Grant, unknown>({
 
 interface ListAccess { asset_id: string; revision?: number; cursor?: string; limit?: number }
 const listAccess = defineOp<ListAccess, unknown>({
-  name: 'list_access', title: '查看谁有访问权限', scope: 'org', allow: ['maintainer', 'owner'], sensitive: true, write: false,
+  name: 'list_access', title: '查看谁有访问权限', scope: 'org', allow: ['maintainer', 'owner'], sensitive: true, page: ofAsset, write: false,
   description: 'Use when the maintainer of an asset, or an owner, asks who was given access to it, for example before revoke_access. Returns the versions with who can find each (org, restricted, callable), and every grant in force now: member, actions, revision, purpose, end and grant_id. Without a grant, authors still see their own versions, and everybody in the organization reads what is open to it. Versions that this person may not see are left out, with their grants, unless they maintain the asset or nobody does. Opens no content.',
   input: input({ asset_id: text(80), revision: { type: 'integer', minimum: 1, description: 'Only this one and the grants that cover it.' }, cursor: text(2000), limit: { type: 'integer', minimum: 1, maximum: 50 } }, ['asset_id']),
   handler: async (ctx, { cursor, limit = 50, ...i }) => {
@@ -170,7 +178,7 @@ const listAccess = defineOp<ListAccess, unknown>({
 })
 
 const revoke = defineOp<{ grant_id?: string; asset_id?: string; user_id?: string }, unknown>({
-  name: 'revoke_access', title: '收回访问权限', scope: 'org', allow: ['maintainer', 'owner'], sensitive: true, write: true, allowWhenPaused: true,
+  name: 'revoke_access', title: '收回访问权限', scope: 'org', allow: ['maintainer', 'owner'], sensitive: true, page: ofAsset, write: true, allowWhenPaused: true,
   description: 'Use when the maintainer of a restricted asset, or an owner, takes access to it away from a member. Give grant_id, or asset_id with user_id to end every grant that person has on it. Works at once, also for links, downloads and finished exports. What was already read cannot be recalled.',
   input: input({ grant_id: { ...text(80), description: 'One grant. Give this, or asset_id with user_id, not both.' }, asset_id: { ...text(80), description: 'Together with user_id.' }, user_id: { ...text(100), description: 'Together with asset_id.' } }),
   handler: async (ctx, i) => {

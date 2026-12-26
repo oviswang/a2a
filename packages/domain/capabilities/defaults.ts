@@ -84,7 +84,7 @@ export async function previewDefault(ctx: Ctx, i: DefaultInput): Promise<Confirm
   return { preview }
 }
 const bare = (n: Node): string => formatRef(n.id, n.revision)
-async function deliveryName(ctx: Ctx, id: string | null | undefined, revision: number | null | undefined): Promise<string> {
+export async function deliveryName(ctx: Ctx, id: string | null | undefined, revision: number | null | undefined): Promise<string> {
   if (!id || !revision) return '无'
   const hidden = (await unjudged(ctx, [{ type: 'delivery', id, revision }])).size > 0, d = await ctx.tx.one('SELECT form FROM delivery_versions WHERE org_id=app_org() AND delivery_variant_id=$1 AND revision=$2', [id, revision])
   return hidden ? formatRef(id, revision) : `${formatRef(id, revision)}（${FORM[d?.['form']] ?? '未知形式'}）`
@@ -145,13 +145,24 @@ async function record(ctx: Ctx, k: Key, action: DefaultInput['action'], from: nu
   await ctx.audit(`default.${action}`, nodeRef({ type: 'capability', id: k.capability_id, revision: to }), { env_id: k.env_id, generation })
 }
 
-/** Emergency stop. Never moves the pointer to another version. */
-export async function quarantine(ctx: Ctx, i: { capability_id: string; task_scope: string; env_id?: string; reason: string }) {
+interface Stop { capability_id: string; task_scope: string; env_id?: string; reason: string }
+/** The recommendations that a stop is about, held until it is done. */
+async function stopping(ctx: Ctx, i: Stop): Promise<Row[]> {
   checkText(i.reason, 'reason')
   await requireEnv(ctx, i.env_id)
   await lockDefault(ctx, i.capability_id)
   const rows = await ctx.tx.rows('SELECT * FROM defaults WHERE org_id=app_org() AND capability_id=$1 AND task_scope=$2 AND ($3::text IS NULL OR env_id=$3) ORDER BY env_id', [i.capability_id, i.task_scope, i.env_id ?? null])
-  if (!rows.length) return fail('NOT_FOUND', '没有找到这项推荐。')
+  return rows.length ? rows : fail('NOT_FOUND', '没有找到这项推荐。')
+}
+/** In a chat it takes effect at once. The page for recommendations shows this before. */
+export async function previewQuarantine(ctx: Ctx, i: Stop): Promise<Confirm> {
+  const rows = await stopping(ctx, i), 环境: string[] = []; for (const d of rows) 环境.push(await environmentName(ctx, d['env_id']))
+  return { preview: { 操作: '隔离', 能力: i.capability_id, 任务: i.task_scope, 环境, 当前推荐: [...new Set(rows.map((d) => formatRef(i.capability_id, d['capability_revision'])))], 理由: i.reason, 说明: '确认后立即停止推荐，也不会换成别的版本。重新独立复验并由维护人确认后才能恢复。' } }
+}
+
+/** Emergency stop. Never moves the pointer to another version. */
+export async function quarantine(ctx: Ctx, i: Stop) {
+  const rows = await stopping(ctx, i)
   const quarantined = []
   for (const d of rows) {
     const k: Key = { capability_id: d['capability_id'], task_scope: d['task_scope'], env_id: d['env_id'] }, rev = d['capability_revision'] as number

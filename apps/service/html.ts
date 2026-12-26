@@ -240,7 +240,7 @@ label.kept:not(:has(input:checked))+.again,form:has(label.kept input:checked) .l
 label.option{display:block;border:1px solid var(--line);border-radius:12px;padding:12px 16px 12px 38px;margin-bottom:8px;cursor:pointer}
 label.option:has(input:checked){border-color:var(--lime)}
 label.option small{display:block;color:var(--soft);overflow-wrap:anywhere}label.option{overflow-wrap:anywhere}
-input[type=text],input[type=email],select,textarea{width:100%;min-height:44px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#191b18;color:inherit;font:inherit}
+input[type=text],input[type=email],input[type=date],select,textarea{width:100%;min-height:44px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#191b18;color:inherit;font:inherit}
 .actions{display:flex;flex-wrap:wrap;gap:12px;margin:22px 0 28px}.facts .actions{margin:8px 0 14px}
 a.button{display:inline-block;text-decoration:none;text-align:center}button,a.button{min-height:44px;font:inherit;font-weight:700;padding:11px 24px;border-radius:999px;border:1px solid var(--lime);background:var(--lime);color:var(--ink);cursor:pointer}
 button.plain,a.plain{background:transparent;color:var(--paper);border-color:var(--line)}
