@@ -71,7 +71,9 @@ async function authorize(env: Env, tx: Tx, p: Principal, op: Op, input: unknown,
   } else {
     if (!p.contextToken) return fail('ORG_NOT_SELECTED', '请先选择这次会话使用哪个组织。')
     const c = await tx.one('SELECT * FROM contexts WHERE token_hash=$1 AND user_id=$2 AND connection_id=$3', [sha256(p.contextToken), p.userId, p.connectionId])
-    if (!c || c['closed_at'] || c['expires_at'] <= now || c['connection_epoch'] !== conn['epoch']) return fail('ORG_NOT_SELECTED', '这次会话的组织绑定已失效，请新开会话重新选择。')
+    if (!c || c['closed_at'] || c['expires_at'] <= now || c['connection_epoch'] !== conn['epoch']) return fail('ORG_NOT_SELECTED',
+      // Ending a membership closes its sessions. Whoever lost it reads the same here as in any other connection.
+      c && !await tx.one(`SELECT 1 FROM memberships WHERE org_id=$1 AND user_id=$2 AND status='active' AND epoch=$3`, [c['org_id'], p.userId, c['membership_epoch']]) ? ENDED : '这次会话的组织绑定已失效，请新开会话重新选择。')
     orgId = c['org_id']; membershipEpoch = c['membership_epoch']; contextId = c['id']; trusted = true
   }
   seen.org = orgId
@@ -138,10 +140,19 @@ export async function openConfirmation(ctx: Ctx, action: string, payload: unknow
   return { status: 'confirmation_required' as const, intent_id: id, digest, confirm_url: `${ctx.env.appOrigin}/confirm/${id}`, expires_at: expires.toISOString(), org: ctx.org?.name ?? null, preview }
 }
 
+/**
+ * What this person prepared in another connection of theirs, or in a session for another organization, can only go on there. They get the address of its page and not
+ * "not found", but nothing of where it belongs: an agent that works in one organization is not told of another.
+ */
+export async function preparedElsewhere(ctx: Ctx, intentId: string): Promise<void> {
+  if (await ctx.tx.one('SELECT 1 FROM confirmations WHERE id=$1 AND user_id=$2 AND (connection_id<>$3 OR org_id IS DISTINCT FROM $4)', [intentId, ctx.user.id, ctx.connection.id, ctx.org?.id ?? null]))
+    fail('PRECONDITION', '这是在本人的另一个连接里准备的，这里不能完成。请把 confirm_url 给本人核对，再回到准备它的智能体继续。', { confirm_url: `${ctx.env.appOrigin}/confirm/${intentId}` })
+}
 /** Atomically uses up a confirmation the person gave on the trusted page. */
 export async function consumeConfirmation(ctx: Ctx, action: string, intentId: string): Promise<{ id: string; payload: any; digest: string }> {
   const c = await ctx.tx.one('SELECT * FROM confirmations WHERE id=$1 AND user_id=$2 FOR UPDATE', [intentId, ctx.user.id])
-  if (!c || c['action'] !== action || c['connection_id'] !== ctx.connection.id || c['org_id'] !== (ctx.org?.id ?? null)) return fail('NOT_FOUND', '没有找到这次确认。')
+  await preparedElsewhere(ctx, intentId)
+  if (!c || c['action'] !== action) return fail('NOT_FOUND', '没有找到这次确认。')
   if (c['connection_epoch'] !== ctx.connection.epoch || c['membership_epoch'] !== (ctx.org?.membershipEpoch ?? null)) return fail('CONFIRMATION_REQUIRED', '授权已变化，请重新预览并确认。')
   if (c['status'] === 'consumed') return fail('CONFLICT', '这次确认已经使用过。')
   if (c['expires_at'] <= ctx.now) return fail('CONFIRMATION_REQUIRED', '确认已过期，请重新预览。')

@@ -154,6 +154,9 @@ export const MESSAGES: Record<string, string> = {
   '这条依据有争议，正在等维护人裁定。受影响的步骤先停下，其他检查可以继续，不要自行选一边。': 'This rule is disputed and waits for a maintainer. Pause the steps that depend on it, go on with the other checks, and do not pick a side yourself.',
   '需要的“{}”仅限{l}。这部分先停下，其余可以继续。': 'The required "{}" is limited to {l}. Pause that part; the rest can go on.',
   '已停用的标准不再作数：用它做过的检查不再计入，受影响的版本要按有效的标准重新检查。': 'A suspended standard no longer counts: checks measured by it stop counting, and the versions concerned need a new check by a standard in force.',
+  // Ways in
+  '这里已停止。本人另外还有 {n} 个连接开着自动查找。请告诉本人，并给出 manage_url。本人要全部停止时，再用 everywhere:true 调用。': 'Stopped here. Automatic lookup is still on in {n} more, in other connections of the person. Tell them so and give them manage_url. If they want it to stop everywhere, call this again with everywhere:true.',
+  '这是在本人的另一个连接里准备的，这里不能完成。请把 confirm_url 给本人核对，再回到准备它的智能体继续。': 'This was prepared in another connection of the person and cannot be finished here. Give them confirm_url to check it, then go on in the agent that prepared it.',
   // L5
   '这次使用的不是出问题的那份内容，或者比它更旧。请换成对应的 use_id。': 'This use is of something else than what the problem was reported about, or of an older version. Give the use_id that belongs to it.',
   '回访用 issue_id，结果是 held、not_observed 或 recurred；重看旧工作用 use_id，结果是 no_impact、corrected 或 cannot_tell。两种只能选一种。': 'A follow-up takes issue_id with held, not_observed or recurred. Old work looked at again takes use_id with no_impact, corrected or cannot_tell. Give one of the two.',
