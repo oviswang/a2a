@@ -32,7 +32,7 @@ export interface PageKit {
   /** Where a person can go from a page that has nothing more to ask. */
   ways: (res: Response) => Html
   /** A client by the name it gave itself, else by its kind. */
-  client: (res: Response, kind: string, called: string | null) => string
+  client: (res: Response, c: { kind: string; called: string | null; agent: string | null }) => string
 }
 /** Four thousand Chinese characters, as a browser sends them, and room for the rest of the form. */
 const LONG_FORM = '64kb'

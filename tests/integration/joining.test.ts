@@ -159,9 +159,9 @@ test('to another organization and back: one connection each time, and the agreem
   const page = await b.open('/connections'); await b.open('/connections', { method: 'POST', body: new URLSearchParams({ csrf: csrf(page), connection: (await open('oda'))[0].id, change: 'disconnect' }) }); assert.doesNotMatch(main((await asks(b, 'oda', id)).page), /同意过/)
 })
 
-test('two approvals at once, for one client: one connection stays', async () => {
+test('two approvals at once, for one client: once it has fetched its tokens one connection stays, and that one works', async () => {
   await w.join('pia', 'studio'); const b = await signed('pia'), id = await s.register('Codex', REDIRECT), [x, y] = [await asks(b, 'pia', id), await asks(b, 'pia', id)]
-  await Promise.all([x.answer({ choice: 'org:studio' }), y.answer({ choice: 'org:studio' })]); assert.equal((await open('pia')).length, 1)
+  const tokens = (await Promise.all([x.token('org:studio'), y.token('org:studio')])).filter(Boolean); assert.equal((await open('pia')).length, 1); assert.equal((await Promise.all(tokens.map(works))).filter(Boolean).length, 1)
 })
 
 test('a client with the same name is another one: both stay, and the older one says there is a newer', async () => {

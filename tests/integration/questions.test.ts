@@ -81,7 +81,7 @@ test('a new preview ends the one before, so another audience or another organiza
   const i = ask(), first = await askja.call('leave_question', i); await askja.approve(first.intent_id)
   const second = await askja.call('leave_question', { ...i, audience: 'owners' }); assert.equal(second.preview['谁能看到'], '你和这个组织的所有者')
   await rejects(askja.call('leave_question', {}, { intentId: first.intent_id }), 'CONFLICT'); assert.equal((await w.sql('SELECT payload, preview FROM confirmations WHERE id=$1', [first.intent_id]))[0].payload, null)
-  await w.join('askja', 'guild'); const there = await at('askja', 'guild'); await askja.approve(second.intent_id); await rejects(there.call('leave_question', {}, { intentId: second.intent_id }), 'NOT_FOUND')
+  await w.join('askja', 'guild'); const there = await at('askja', 'guild'); await askja.approve(second.intent_id); await rejects(there.call('leave_question', {}, { intentId: second.intent_id }), 'PRECONDITION')
   const other = await there.call('leave_question', ask()); assert.equal(other.status, 'confirmation_required'); const { question_id } = await askja.call('leave_question', {}, { intentId: second.intent_id }); await there.call('cancel_share', { intent_id: other.intent_id })
   assert.equal(await listed(kim, question_id), undefined, 'maintainers do not see one for owners'); assert.ok(await listed(olga, question_id))
   assert.equal((await rejects(kim.call('handle_question', { question_id, version: 1, action: 'claim' }), 'NOT_FOUND')).message, (await rejects(kim.call('handle_question', { question_id: 'question-never', version: 1, action: 'claim' }), 'NOT_FOUND')).message)

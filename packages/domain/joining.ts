@@ -9,7 +9,7 @@ import { decline, join, ownConnections, ownOrgs, toldApart } from '#ops/identity
 import { asPerson, NO_CONNECTION } from './connect.ts'
 
 /** One of this person's clients. `uses`: the organization it always uses, null if none, undefined where it asks for each session. */
-export interface Client { kind: string; called: string | null; uses?: string | null }
+export interface Client { kind: string; called: string | null; agent: string | null; uses?: string | null }
 /** `unknown` is all that somebody else learns, whether the invitation exists or not. `over`: expired, withdrawn, declined, or used by somebody who has left since. */
 export type Joining = { state: 'unknown'; email: string | null } | { state: 'over'; org: string; inviter: string; declined: boolean }
   | { state: 'open'; org: string; inviter: string; address: string | null; permissions: Permission[]; expires: Date } | { state: 'member'; org: string; here: Client[]; others: Client[] }
@@ -20,8 +20,8 @@ export const viewJoining = (env: Env, userId: string, id: string): Promise<Joini
   const mine = (await ownOrgs(ctx)).find((o) => o.id === i['org_id']), org = await toldApart(ctx, i['org_id'], plainName(mine?.name ?? i['org_name'])), inviter = plainName(i['inviter_alias'])
   if (!mine) return i['status'] === 'pending' && i['expires_at'] > ctx.now ? { state: 'open', org, inviter, address: i['inviter_email'], permissions: i['permissions'], expires: i['expires_at'] } : { state: 'over', org, inviter, declined: i['status'] === 'declined' }
   const here: Client[] = [], others: Client[] = []
-  for (const c of await ownConnections(ctx)) {
-    const client = { kind: c['client_kind'], called: c['called'] }
+  for (const c of (await ownConnections(ctx)).filter((c) => c['ready'])) {
+    const client = { kind: c['client_kind'], called: c['called'], agent: c['agent'] }
     if (c['mode'] === 'session') others.push(client)
     else if (c['org_name'] && c['bound_org'] === i['org_id']) here.push(client)
     else others.push({ ...client, uses: c['org_name'] && await toldApart(ctx, c['bound_org'], plainName(c['org_name'])) })

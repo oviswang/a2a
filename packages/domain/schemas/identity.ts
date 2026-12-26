@@ -113,7 +113,7 @@ export const identitySchemas: Record<string, OpDoc> = {
     example: { input: { handle_digest: '0'.repeat(64) }, data: { status: 'closed' } },
   },
   list_connections: {
-    output: obj({ connections: arr(obj({ connection_id: str, client, org_binding: binding, automatic_lookup: lookup, created_at: time, this_connection: bool }, { fixed_org_name: nullable(str) })), manage_url: manage }),
+    output: obj({ connections: arr(obj({ connection_id: str, client, org_binding: binding, automatic_lookup: lookup, created_at: time, this_connection: bool }, { fixed_org_name: nullable(str), agent: describe(str, 'The agent behind a helper program, as that program said.'), ready: describe(is(false), 'Only where the sign-in was not completed, or it was not used for a month. It cannot be used until the person connects again.') })), manage_url: manage }),
     example: { input: {}, data: { connections: [{ connection_id: 'conn_demo', client: 'codex', org_binding: 'fixed', fixed_org_name: '示例工作室', automatic_lookup: LOOKUP, created_at: '2026-12-01T08:00:00.000Z', this_connection: true }], manage_url: MANAGE } },
   },
   revoke_connection: {
@@ -121,7 +121,7 @@ export const identitySchemas: Record<string, OpDoc> = {
     example: { input: { connection_id: 'conn_demo' }, data: { connection_id: 'conn_demo', client: 'codex', status: 'revoked' } },
   },
   stop_automatic_lookup: {
-    output: obj({ connection_id: str, client, automatic_lookup: is(false), manage_url: manage }),
-    example: { input: {}, data: { connection_id: 'conn_demo', client: 'codex', automatic_lookup: false, manage_url: MANAGE } },
+    output: obj({ connection_id: str, client, automatic_lookup: is(false), others_on: describe(count, 'How many other connections of the person still look things up.'), manage_url: manage }, { note: str }),
+    example: { input: {}, data: { connection_id: 'conn_demo', client: 'codex', automatic_lookup: false, others_on: 0, manage_url: MANAGE } },
   },
 }

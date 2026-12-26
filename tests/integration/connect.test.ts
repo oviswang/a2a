@@ -192,7 +192,7 @@ test('switching off works at once from any own client, keeps the connection, and
   const one = await s.authorize({ user: 'zhou', clientName: 'Codex', singleOrg: 'studio', autoLookup: true }), two = await s.authorize({ user: 'zhou', clientName: 'Cursor', singleOrg: 'studio', autoLookup: true }), looks = async (t: string) => !(await ask(t, 'suggest_assets', LOOKUP)).code
   const mine = async () => (await ask(one.accessToken, 'list_connections')).connections as any[], [a, b] = [one, two].map((c) => c.accessToken) as [string, string], idOf = async (t: string) => (await ask(t, 'whoami')).connection.connection_id as string
   assert.deepEqual([await looks(a), await looks(b)], [true, true])
-  const stopped = await ask(a, 'stop_automatic_lookup'); assert.deepEqual(stopped, { connection_id: await idOf(a), client: 'codex', automatic_lookup: false, manage_url: `${s.origin}/connections` })
+  const { note, ...stopped } = await ask(a, 'stop_automatic_lookup'); assert.match(note, /still on in 1 more/); assert.deepEqual(stopped, { connection_id: await idOf(a), client: 'codex', automatic_lookup: false, others_on: 1, manage_url: `${s.origin}/connections` })
   assert.deepEqual([await looks(a), await looks(b)], [false, true], 'only the one in use')
   const { epoch, status } = (await w.sql('SELECT epoch, status FROM connections WHERE id=$1', [stopped.connection_id]))[0]; assert.deepEqual([epoch, status], [1, 'active'])
   await ask(a, 'stop_automatic_lookup', { connection_id: await idOf(b) }); assert.equal(await looks(b), false)

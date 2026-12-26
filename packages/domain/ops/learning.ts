@@ -229,17 +229,17 @@ async function toRecheck(ctx: Ctx, use: string | null = null) {
       need(ref,t,i,r) AS (SELECT DISTINCT ref, ref_type, ref_id, ref_rev FROM mine UNION SELECT n.ref, l.dst_type, l.dst_id, l.dst_rev FROM need n JOIN links l ON l.org_id=app_org() AND l.src_type=n.t AND l.src_id=n.i AND l.src_rev=n.r AND l.requirement='required'),
       closed AS MATERIALIZED (SELECT i.*, n.ref FROM need n JOIN issues i ON i.org_id=app_org() AND i.target_type=n.t AND i.target_id=n.i AND i.target_rev=n.r AND i.status='closed' AND i.issue_type<>'conflict' AND i.closed_at IS NOT NULL),
       seen AS MATERIALIZED (SELECT node_type||':'||node_id||'@'||revision AS ref FROM visible_targets($1,$2,$3) WHERE EXISTS (SELECT 1 FROM closed WHERE fixed_ref IS NOT NULL))
-    SELECT u.use_id, u.ref, u.task_alias, u.project, u.delivery_id, u.delivery_revision, u.created_at, jsonb_agg(jsonb_build_object('issue_id',c.issue_id,'target',c.target_type||':'||c.target_id||'@'||c.target_rev,'changed',c.resolution,'fixed',s.ref,'closed_at',c.closed_at,
+    SELECT u.use_id, u.ref, u.task_alias, u.project, u.delivery_id, u.delivery_revision, u.created_at, u.repeat_of, jsonb_agg(jsonb_build_object('issue_id',c.issue_id,'target',c.target_type||':'||c.target_id||'@'||c.target_rev,'changed',c.resolution,'fixed',s.ref,'closed_at',c.closed_at,
         'looked_at',CASE WHEN k.id IS NOT NULL THEN jsonb_build_object('result',k.result,'note',k.note,'at',k.at) END) ORDER BY c.closed_at DESC, c.issue_id) AS corrections
     FROM mine u JOIN closed c ON c.ref=u.ref AND (u.env_id IS NULL OR c.env_id IN ('*',u.env_id)) LEFT JOIN seen s ON s.ref=c.fixed_ref
     LEFT JOIN LATERAL (SELECT * FROM use_rechecks r WHERE r.org_id=app_org() AND r.use_id=u.use_id AND r.issue_id=c.issue_id AND r.closed_at=c.closed_at ORDER BY r.id DESC LIMIT 1) k ON true
     WHERE u.created_at<=c.closed_at OR s.ref IS NOT NULL
-    GROUP BY 1,2,3,4,5,6,7 ORDER BY bool_or(k.id IS NULL) DESC, u.created_at DESC, u.use_id LIMIT ${MOST_USES}`, [...accessParams(ctx), new Date(ctx.now.getTime() - RECENT_DAYS * 86_400_000), use])
+    GROUP BY 1,2,3,4,5,6,7,8 ORDER BY bool_or(k.id IS NULL) DESC, u.created_at DESC, u.use_id LIMIT ${MOST_USES}`, [...accessParams(ctx), new Date(ctx.now.getTime() - RECENT_DAYS * 86_400_000), use])
   const lost = new Map<string, boolean>(), fixes = new Map<string, Awaited<ReturnType<typeof fixedVersion>>>()
   for (const ref of new Set(rows.map((u) => u['ref'] as string))) lost.set(ref, await outOfReach(ctx, parseTarget(ref)))
   const known = rows.filter((u) => !lost.get(u['ref']))          // also when a part it needs is lost
   for (const ref of new Set(known.flatMap((u) => u['corrections'].map((c: Row) => c['fixed'] as string | null)))) if (ref) fixes.set(ref, await fixedVersion(ctx, ref))
-  return known.map((u) => ({ use_id: u['use_id'] as string, ref: u['ref'] as string, task_alias: u['task_alias'] as string, delivery: u['delivery_id'] ? { project: u['project'], delivery_id: u['delivery_id'], revision: u['delivery_revision'] } : null, used_at: u['created_at'] as Date,
+  return known.map((u) => ({ use_id: u['use_id'] as string, ref: u['ref'] as string, task_alias: u['task_alias'] as string, delivery: u['delivery_id'] ? { project: u['project'], delivery_id: u['delivery_id'], revision: u['delivery_revision'] } : null, used_at: u['created_at'] as Date, ...(u['repeat_of'] ? { possible_repeat_of: u['repeat_of'] as string } : {}),
     corrections: (u['corrections'] as Row[]).map((c) => ({ issue_id: c['issue_id'] as string, target: c['target'] as string, changed: c['changed'] as string, fixed: fixes.get(c['fixed']) ?? null, closed_at: new Date(c['closed_at']), looked_at: c['looked_at'] && { ...c['looked_at'], at: new Date(c['looked_at'].at) } })) }))
 }
 

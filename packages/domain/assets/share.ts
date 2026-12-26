@@ -1,6 +1,6 @@
 /** From an approved summary to a submitted proposal. Nothing here creates an organization version. */
 import { defineOp, type Ctx, type Op } from '#core/types.ts'
-import { openConfirmation, consumeConfirmation } from '#core/execute.ts'
+import { openConfirmation, consumeConfirmation, preparedElsewhere } from '#core/execute.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { digestOf, doUrl, formatRef, newId, type Json } from '#core/util.ts'
 import { CODE, KINDS, example, fieldGuide, hasContact, hintsFor, settle, validateCandidate, validateDraft, type Applicability, type Audience, type Kind, type Problem } from '#contracts/kinds.ts'
@@ -258,7 +258,7 @@ const cancel = defineOp<{ intent_id: string }, unknown>({
   input: input({ intent_id: text(100) }, ['intent_id']),
   handler: async (ctx, { intent_id }) => {
     const c = await ctx.tx.one('SELECT status, action FROM confirmations WHERE id=$1 AND user_id=$2 AND org_id=$3 AND action=ANY($4) FOR UPDATE', [intent_id, ctx.user.id, ctx.org.id, PREVIEWS])
-    if (!c) return notFound()
+    if (!c) { await preparedElsewhere(ctx, intent_id); return notFound() }
     if (c['status'] === 'consumed') return fail('CONFLICT', c['action'] === ACTION ? '内容已经提交。请改用撤回提案。' : '问题已经留给组织。要撤回，请用 withdraw_question。')
     await ctx.tx.run(`UPDATE confirmations SET status='cancelled', payload=NULL, preview=NULL WHERE id=$1 AND status<>'denied'`, [intent_id])
     return { intent_id, status: 'cancelled', material_erased: true }
@@ -272,7 +272,7 @@ const commit = defineOp<{ intent_id: string; digest?: string }, unknown>({
   handler: async (ctx, i) => {
     // The row lock makes concurrent commits of one confirmation wait here and then find the first one's result.
     const c = await ctx.tx.one('SELECT status, digest, connection_id, connection_epoch, membership_epoch, confirmed_at, expires_at FROM confirmations WHERE id=$1 AND user_id=$2 AND org_id=$3 AND action=$4 FOR UPDATE', [i.intent_id, ctx.user.id, ctx.org.id, ACTION])
-    if (!c || c['connection_id'] !== ctx.connection.id) return notFound()
+    if (!c || c['connection_id'] !== ctx.connection.id) { await preparedElsewhere(ctx, i.intent_id); return notFound() }
     if (i.digest !== undefined && i.digest !== c['digest']) return fail('CONFLICT', '内容与确认时不一致，请重新预览并确认。')
     if (c['status'] === 'cancelled') return fail('CONFIRMATION_REQUIRED', '内容或范围已变化，请重新预览并确认。')
     if (c['status'] === 'consumed') {

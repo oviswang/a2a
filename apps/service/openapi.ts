@@ -17,7 +17,7 @@ export function openapi(ops: readonly Documented[], config: ServiceConfig, alias
   const answer = (data: unknown) => ({ value: { data: inEnglish(data), request_id: REQUEST_ID } })
   const operation = (op: Documented, body: unknown, id: string) => ({
     operationId: id, summary: titleOf(op), description: op.description,
-    ...(op.write && !op.repeatable ? { parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/Context' }] } : { parameters: [{ $ref: '#/components/parameters/Context' }] }),
+    parameters: op.write && !op.repeatable ? [{ $ref: '#/components/parameters/IdempotencyKey' }] : [],
     requestBody: { required: true, ...json(body, { examples: { request: { value: { input: op.example!.input } }, ...(op.confirm ? { after_approval: { value: { intent_id: confirmationExample['intent_id'] } } } : {}) } }) },
     responses: { 200: { description: 'OK', ...json(resultSchema(op), { examples: { ...(op.confirm ? { confirmation_required: answer(confirmationExample) } : {}), done: answer(op.example!.data) } }) }, ...errorResponses() },
     'x-a2a': { scope: op.scope, allow: op.allow ?? ['member'], needs_person_approval: !op.confirm ? 'never' : op.confirmSometimes ? 'sometimes' : 'always', needs_trusted_session: !!op.sensitive },
@@ -29,7 +29,7 @@ export function openapi(ops: readonly Documented[], config: ServiceConfig, alias
   const byName = new Map(ops.map((o) => [o.name, o]))
   return {
     openapi: '3.1.0',
-    info: { title: 'A2A.FUN', version: VERSION, description: 'Same operations, authorization and results as the MCP endpoint. Writes need an Idempotency-Key. Operations that need approval first return confirmation_required; repeat with intent_id after the person approves on confirm_url.' },
+    info: { title: 'A2A.FUN', version: VERSION, description: 'This interface is for programs; a person adds the address that ends in /mcp to their agent instead. Same operations, authorization and results as the MCP endpoint. Writes need an Idempotency-Key. Operations that need approval first return confirmation_required; repeat with intent_id after the person approves on confirm_url.' },
     servers: [{ url: new URL(config.mcpResource).origin }],
     security: [{ oauth: ['a2a'] }],
     paths: {
@@ -42,10 +42,9 @@ export function openapi(ops: readonly Documented[], config: ServiceConfig, alias
       } },
     },
     components: {
-      securitySchemes: { oauth: { type: 'oauth2', flows: { authorizationCode: { authorizationUrl: `${config.appOrigin}/oauth/authorize`, tokenUrl: `${config.appOrigin}/oauth/token`, refreshUrl: `${config.appOrigin}/oauth/token`, scopes: { a2a: 'Use A2A.FUN as this person', 'a2a:session': 'Bind each session to one organization (A2A Companion)' } } } } },
+      securitySchemes: { oauth: { type: 'oauth2', flows: { authorizationCode: { authorizationUrl: `${config.appOrigin}/oauth/authorize`, tokenUrl: `${config.appOrigin}/oauth/token`, refreshUrl: `${config.appOrigin}/oauth/token`, scopes: { a2a: 'Use A2A.FUN as this person' } } } } },
       parameters: {
         IdempotencyKey: { name: 'Idempotency-Key', in: 'header', required: true, schema: { type: 'string', maxLength: 200 }, description: 'Same key and same content returns the first result. Same key and different content is a conflict.' },
-        Context: { name: 'A2A-Context', in: 'header', required: false, schema: { type: 'string' }, description: 'Session handle held by the local adapter. Only for session connections. Never show it to a model.' },
       },
       schemas: { Error: { type: 'object', required: ['code', 'message', 'retryable', 'request_id'], properties: { code: { enum: Object.keys(STATUS) }, message: { type: 'string' }, retryable: { type: 'boolean' }, request_id: { type: 'string' }, details: { type: 'object' } } } },
       responses: Object.fromEntries([...new Set(Object.values(STATUS))].map((s) => {

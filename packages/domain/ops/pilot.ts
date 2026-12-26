@@ -152,7 +152,8 @@ const recordResult = defineOp<NewResult, unknown>({
       const actual = methodString(u['ref_type'], u['ref_id'], u['ref_rev'])
       if (used && used !== actual) fail('CONFLICT', '采用记录中的版本与填写的版本不一致。')
       if (u['created_at'] < o['created_at']) fail('PRECONDITION', '这次采用发生在任务登记之前，不能计入。')
-      if (await tx.one('SELECT 1 FROM opportunity_results WHERE org_id=app_org() AND use_id=$1', [i.use_id])) fail('CONFLICT', '这次采用已用于另一个任务。')
+      // A use that was reported through two connections is one use, whichever of its records is named.
+      if (await tx.one('SELECT 1 FROM opportunity_results r JOIN uses x USING (org_id,use_id) WHERE r.org_id=app_org() AND coalesce(x.repeat_of,x.use_id)=$1', [u['repeat_of'] ?? i.use_id])) fail('CONFLICT', '这次采用已用于另一个任务。')
       used = actual
     }
     const done = i.completed_at ? new Date(i.completed_at) : null

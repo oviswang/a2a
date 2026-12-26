@@ -25,11 +25,11 @@ export async function viewConfirmation(env: Env, userId: string, id: string) {
   return env.db.tx({ user: userId }, async (tx) => {
     const c = await tx.one(`SELECT id, org_id, action, preview, digest, status, expires_at, connection_id, rights_epoch, coalesce(org_id, CASE action WHEN 'leave_org' THEN payload->>'org_id' END) AS about FROM confirmations WHERE id=$1`, [id])
     if (!c) return notFound()
-    const conn = await tx.one(`SELECT client_kind, ${CALLED} FROM connections c WHERE id=$1`, [c['connection_id']])
+    const conn = await tx.one(`SELECT client_kind, agent, ${CALLED} FROM connections c WHERE id=$1`, [c['connection_id']])
     const org = c['org_id'] ? await tx.one('SELECT name, rights_epoch FROM orgs WHERE id=$1', [c['org_id']]) : undefined
     // Rights narrowed since the preview was made: it may show what this person can no longer read.
     const stale = !!c['org_id'] && c['rights_epoch'] !== org?.['rights_epoch'], paused = await shutOut(tx, userId, c['about'])
-    return { id, action: c['action'] as string, org: org ? await nameOf(tx, userId, c['org_id'], org['name']) : null, client: conn?.['client_kind'] as string, called: conn?.['called'] as string | null,
+    return { id, action: c['action'] as string, org: org ? await nameOf(tx, userId, c['org_id'], org['name']) : null, client: conn?.['client_kind'] as string, called: conn?.['called'] as string | null, agent: conn?.['agent'] as string | null,
       leaving: c['action'] === 'leave_org' ? c['about'] as string : null, stale, paused, preview: stale || paused ? null : c['preview'] as Record<string, unknown> | null, digest: c['digest'] as string, status: c['status'] as string, expiresAt: c['expires_at'] as Date }
   })
 }
@@ -57,9 +57,9 @@ export async function viewBinding(env: Env, userId: string, id: string) {
     const b = await tx.one('SELECT * FROM context_intents WHERE id=$1', [id])
     if (!b) return notFound()
     const org = await tx.one('SELECT name FROM orgs WHERE id=$1', [b['org_id']])
-    const conn = await tx.one(`SELECT client_kind, ${CALLED}, auto_lookup_at FROM connections c WHERE id=$1`, [b['connection_id']])
+    const conn = await tx.one(`SELECT client_kind, agent, ${CALLED}, auto_lookup_at FROM connections c WHERE id=$1`, [b['connection_id']])
     if (!org) return notFound()
-    return { id, org: await nameOf(tx, userId, b['org_id'], org['name']), client: conn?.['client_kind'] as string, called: conn?.['called'] as string | null, autoLookup: !!conn?.['auto_lookup_at'], status: b['status'] as string, expiresAt: b['expires_at'] as Date }
+    return { id, org: await nameOf(tx, userId, b['org_id'], org['name']), client: conn?.['client_kind'] as string, called: conn?.['called'] as string | null, agent: conn?.['agent'] as string | null, autoLookup: !!conn?.['auto_lookup_at'], status: b['status'] as string, expiresAt: b['expires_at'] as Date }
   })
 }
 

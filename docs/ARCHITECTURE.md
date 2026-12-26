@@ -154,11 +154,21 @@ the person's own pages (/do) ───────────── browser ses
   it (`agreedBefore`). It counts only for the same person, the same client registration and the same organization, since the
   person last joined it, and only while the last thing they said was yes: switching lookup off, disconnecting, or connecting
   again without the tick ends it. A connection that merely expired does not, nor one that the same client replaced.
-- A client that connects again gets one connection in place of the one it had: `openConnection` ends the person's active connection
-  of the same registration and the same mode, whatever its organization, and the page says so before. Never by name, which proves
+- A client that connects again gets one connection in place of the one it had: `takeOver` ends the person's active connection
+  of the same registration and the same mode, whatever its organization, and the page says so before. It runs when the client
+  fetches its tokens, not when the person agrees: a sign-in finished in a forgotten tab reaches nobody and must end nothing.
+  A connection without a token (`ready` in `ownConnections`) is shown as one that cannot be used. Never by name, which proves
   nothing: two clients with one name stay, and `/connections` points at the older. The Companion registers anew at each sign-in,
   so its windows are not cut off. Where the organization or, on somebody's own computer, the account changes, the page asks for a
   new conversation, because the service cannot see what the old one still holds.
+- Several agents may connect through one helper program, which registers under its own name. `agent=<id>` at the sign-in says which
+  one it serves (`apps/service/agents.ts`): only an id of `site/agents.json`, anything else is dropped without a word. It is what
+  the program says of itself, shown next to its name and never used for a right, a limit or the kind of client.
+- One person may have many connections, and they are to behave as one product (`tests/integration/ways-together.test.ts`). Stopping
+  lookup says how many others go on, as a number only, and `everywhere` stops all. A confirmation prepared in another connection
+  answers with its page and without the name of its organization (`preparedElsewhere`), and is still finished only where it was
+  prepared. The same use reported through two connections within an hour keeps both rows; the later one has `uses.repeat_of`, and
+  whatever counts uses counts `coalesce(repeat_of, use_id)`.
 - Names of people and organizations can be chosen freely. An invitation is shown field by field with the verified address of
   whoever sent it, names lose invisible characters at sign-in, and organizations with one name are told apart by the end of
   their id, there and on the pages for approving.

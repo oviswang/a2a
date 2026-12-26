@@ -70,7 +70,8 @@ test('[A02] ten concurrent commits of one confirmation make one proposal with on
   }
   const other = await w.session('lin', 'codex', 'studio'), p = await lin.call('prepare_share', share('skill', { title: '换客户端' }))
   await lin.approve(p.intent_id); await lin.call('commit_share', { intent_id: p.intent_id })
-  await rejects(other.call('commit_share', { intent_id: p.intent_id }), 'NOT_FOUND')
+  // Their own, only prepared elsewhere: they are told so, with its page. To anybody else it does not exist.
+  await rejects(other.call('commit_share', { intent_id: p.intent_id }), 'PRECONDITION')
   await rejects((await w.session('zhou', 'codex', 'studio')).call('commit_share', { intent_id: p.intent_id }), 'NOT_FOUND')
   await w.sql(`UPDATE memberships SET status='removed', epoch=epoch+1 WHERE org_id='studio' AND user_id='user_lin'`)
   await rejects(lin.call('commit_share', { intent_id: p.intent_id }), 'ORG_NOT_SELECTED')

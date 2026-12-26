@@ -27,7 +27,7 @@ export function joinPages(env: Env, { send, field, signedIn, posted, csrf, whoam
   }
   /** What to do with a client that is connected, but not to this organization. */
   const move = (res: Response, c: Client, org: string): string => {
-    const t = inLang(res), name = client(res, c.kind, c.called)
+    const t = inLang(res), name = client(res, c)
     if (c.uses === undefined) return t(`${name} 每次会话单独选择组织。新开会话时选「${org}」就可以。`, `${name} chooses an organization for each session. Choose "${org}" in a new one.`)
     return t(`${name} 现在${c.uses ? `固定使用「${c.uses}」` : '没有使用任何组织'}。要让它使用「${org}」，请在 ${name} 里断开 A2A.FUN 再连接，并在打开的页面上选「${org}」。`,
       `${name} ${c.uses ? `always uses "${c.uses}"` : 'uses no organization'} now. To use "${org}" there, disconnect A2A.FUN in ${name}, connect again and choose "${org}" on the page that opens.`)
@@ -45,7 +45,7 @@ export function joinPages(env: Env, { send, field, signedIn, posted, csrf, whoam
         <dt>${t('你的权限', 'Your permissions')}</dt><dd>${v.permissions.map((p) => t(LABEL[p], say(LABEL[p]))).join(t('、', ', '))}</dd><dt>${t('邀请到期', 'Expires')}</dt><dd>${when(v.expires, langOf(res))}</dd></dl></div>
       <p>${t('加入后，你可以使用这个组织已批准的方法。你的对话、文件和私人内容不会交给组织。', 'After joining you can use the methods this organization approved. Your conversations, files and private content are not given to it.')}</p>
       ${answer('join', t('加入', 'Join'))}<details><summary>${t('不加入…', 'Do not join…')}</summary><p>${t('以后想加入，需要对方重新邀请。', 'To join later, you need a new invitation.')}</p>${answer('decline', t('确定不加入', 'Yes, do not join'), true)}</details>${whoami(res, me)}`)
-    const several = (all: Client[]): string => [...new Set(all.map((c) => client(res, c.kind, c.called)))].join(t('、', ', '))
+    const several = (all: Client[]): string => [...new Set(all.map((c) => client(res, c)))].join(t('、', ', '))
     if (v.here.length) return send(res, t('你已连接', 'You are connected'), html`<p>${t(`你已连接「${v.org}」，用的是 ${several(v.here)}。照常工作就行。`, `You are connected to "${v.org}" with ${several(v.here)}. Just work as usual.`)}</p>${ways(res)}${whoami(res, me)}`)
     send(res, t('你已加入', 'You have joined'), html`<p>${t(`你已加入「${v.org}」。`, `You have joined "${v.org}". `)}${!v.others.length && t('还差一步：让你平时用的智能体连接一次。', 'One step is left: connect the agent you already use.')}</p>
       ${[...new Set(v.others.map((c) => move(res, c, v.org)))].map((x) => html`<p class="note">${x}</p>`)}${agents(res, v.others.length ? t('或者连接另一个智能体', 'Or connect another agent') : t('选择我的智能体', 'Choose my agent'))}${ways(res)}${whoami(res, me)}`)
