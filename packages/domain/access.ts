@@ -33,6 +33,11 @@ export async function maintains(ctx: Ctx, type: 'asset' | 'capability', id: stri
  */
 export const OTHERS_DECIDE = (asset: string, by: string, scope: string): string => `(${scope}<>'restricted' AND EXISTS (SELECT 1 FROM assets k JOIN memberships h ON h.org_id=k.org_id AND h.user_id=k.maintainer_id WHERE k.org_id=app_org() AND k.asset_id=${asset} AND k.maintainer_id=${by}
   AND h.status='active' AND h.permissions && '{maintainer,owner}') AND NOT EXISTS (SELECT 1 FROM asset_versions n WHERE n.org_id=app_org() AND n.asset_id=${asset} AND n.scope NOT IN ('org',${scope})))`
+/** SQL: what revision $2 of asset $1 would open to $3: an earlier one was for fewer people, and none since then that was approved for as many. */
+export const OPENED = `EXISTS (SELECT 1 FROM asset_versions n WHERE n.org_id=app_org() AND n.asset_id=$1 AND n.revision<$2 AND $3::text<>'restricted' AND n.scope NOT IN ('org',$3)
+  AND NOT EXISTS (SELECT 1 FROM asset_versions w WHERE w.org_id=n.org_id AND w.asset_id=n.asset_id AND w.revision>n.revision AND w.verified_at IS NOT NULL AND w.scope IN ('org',$3)))`
+/** Told to whoever decides on that. Not which version it was, nor anything of it: they may not see it. */
+export const OPENS = '以前有一个版本，完整内容只给一部分人看。这个版本会给更多人看。请先确认，里面没有原来不让大家看到的内容。'
 /**
  * Who may take a proposal to an asset and approve the version it became: whoever maintains() it, and, when the change is by its maintainer and opens nothing,
  * every other keeper too. Else it would wait for nobody, or for an owner who is not told. Never for its author, and for nothing else that maintains() guards.

@@ -388,6 +388,8 @@ test('the package is self-contained, and its hooks and server start only our own
     assert.ok(fs.readFileSync(path.join(dir, 'companion/src/content-checks.mjs')).equals(fs.readFileSync(new URL('../../packages/contracts/content-checks.mjs', import.meta.url))))
     const files = fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name))
     assert.ok(!files.some((f) => /testing|\.test\./.test(path.relative(dir, f))))
+    // Somebody who reads it there has no repository around it.
+    for (const f of files.filter((x) => x.endsWith('.md'))) for (const [, to] of fs.readFileSync(f, 'utf8').matchAll(/\]\(([^)#\s]+)/g)) assert.ok(/^https:/.test(to) || path.resolve(path.dirname(f), to).startsWith(dir + path.sep) && fs.existsSync(path.resolve(path.dirname(f), to)), `${f}: ${to}`)
     for (const f of files.filter((x) => x.endsWith('.mjs'))) for (const [, from] of fs.readFileSync(f, 'utf8').matchAll(/(?:from|import\() ?'([^']+)'/g)) assert.ok(/^(node:|\.\.?\/)/.test(from) && (from.startsWith('node:') || path.resolve(path.dirname(f), from).startsWith(dir)), `${f}: ${from}`)
   }
   const hooks = JSON.parse(fs.readFileSync(path.join(plugin, 'hooks/hooks.json'), 'utf8')).hooks

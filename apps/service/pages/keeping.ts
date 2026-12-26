@@ -8,7 +8,7 @@ import { fail } from '#core/errors.ts'
 import { newId } from '#core/util.ts'
 import { previewStep, takeStep, type Step } from '#domain/act.ts'
 import { viewAccess, viewCapabilities, viewExports, viewLicenses, viewRecommended, viewRestricted, type Recommended } from '#domain/keeping.ts'
-import { forPage, html, RULES, when, WORDS, type Html } from '../html.ts'
+import { describe, forPage, html, RULES, when, WORDS, type Html } from '../html.ts'
 import { inLang, langOf } from '../language.ts'
 import type { WebSession } from '../login.ts'
 import { pieces, type PageKit, type Tried } from './act.ts'
@@ -99,7 +99,7 @@ export function keepingPages(env: Env, kit: PageKit): express.Router {
     const v = await viewLicenses(env, me.userId, org), t = inLang(res)
     if ('choose' in v) return choose(res, me, t(...LICENSES), v.choose, (id) => `/do/licenses/${id}`)
     const action = `/do/licenses/${v.place.id}`, was = (n: string) => tried?.was(n) ?? '', live = v.licenses.filter((l) => l['status'] !== 'revoked'), ended = v.licenses.filter((l) => l['status'] === 'revoked')
-    const one = (l: Obj): Html => facts([[t('名称', 'Name'), html`<strong>${l['label']}</strong>`], [t('允许', 'Allows'), CAN.filter(([k]) => l[k]).map(([, zh, en]) => t(zh, en)).join(t('、', ', ')) || t('什么都不允许', 'nothing')], [t('用途', 'Used for'), (l['purposes'] as string[]).map((p) => purposeName(res, p)).join(t('、', ', '))],
+    const one = (l: Obj): Html => facts([[t('名称', 'Name'), html`<strong>${describe(l['label'], 'license', langOf(res))}</strong>`], [t('允许', 'Allows'), CAN.filter(([k]) => l[k]).map(([, zh, en]) => t(zh, en)).join(t('、', ', ')) || t('什么都不允许', 'nothing')], [t('用途', 'Used for'), (l['purposes'] as string[]).map((p) => purposeName(res, p)).join(t('、', ', '))],
       [t('有效期至', 'Valid until'), l['valid_until'] ? html`${when(new Date(l['valid_until']), langOf(res))}${new Date(l['valid_until']) <= v.now && html` <strong>${t('（已过期）', '(over)')}</strong>`}` : t('长期有效', 'No end')], [t('使用它的版本', 'Versions under it'), l['versions']]])
     const adding = !!tried && was('do') === 'create', none = !live.length && !ended.length
     send(res, t(...LICENSES), html`${notice(res, tried)}${note(done)}${inOrg(res, v.place.name)}<p>${t('许可说明一份内容可以怎样使用。没有写明允许的，都不允许。', 'A license says how something may be used. Whatever it does not allow is refused.')}</p>

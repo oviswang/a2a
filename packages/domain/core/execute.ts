@@ -163,6 +163,8 @@ export async function consumeConfirmation(ctx: Ctx, action: string, intentId: st
   if (c['connection_epoch'] !== ctx.connection.epoch || c['membership_epoch'] !== (ctx.org?.membershipEpoch ?? null)) return fail('CONFIRMATION_REQUIRED', PREPARE_AGAIN)
   if (c['status'] === 'consumed') return fail('CONFLICT', '这次确认已经使用过。')
   if (c['expires_at'] <= ctx.now) return fail('CONFIRMATION_REQUIRED', '确认已过期，请重新预览。')
+  // The page shows nothing and takes no yes any more, so nobody is sent there.
+  if (c['status'] === 'pending' && c['rights_epoch'] !== (ctx.org?.rightsEpoch ?? null)) return fail('CONFIRMATION_REQUIRED', PREPARE_AGAIN)
   if (c['status'] === 'pending') return fail('CONFIRMATION_REQUIRED', '请先在安全页面核对并确认。', { confirm_url: `${ctx.env.appOrigin}/confirm/${intentId}` })
   if (c['status'] !== 'confirmed') return fail('CONFLICT', '这次操作已取消。')
   if (c['digest'] !== digestOf({ action, org: ctx.org?.id ?? null, payload: c['payload'] })) return fail('CONFLICT', '确认内容不一致。')

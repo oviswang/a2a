@@ -8,6 +8,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(HERE, '../..')
+const REPOSITORY = 'https://github.com/oviswang/a2a/blob/main/'
 const PARTS = ['bin', 'src', 'probe', 'evidence', 'package.json']
 
 export function build(out) {
@@ -22,6 +23,12 @@ export function build(out) {
     // Copied next to it first: a build that breaks off leaves what is installed from here as it was.
     fs.rmSync(`${to}.new`, { recursive: true, force: true })
     fs.cpSync(path.join(ROOT, 'adapters', adapter), `${to}.new`, { recursive: true })
+    // What a text points to in the repository is not in the package.
+    for (const f of fs.readdirSync(`${to}.new`, { recursive: true }).filter((x) => x.endsWith('.md'))) {
+      const at = path.join(`${to}.new`, f), from = path.dirname(path.join(ROOT, 'adapters', adapter, f)), text = fs.readFileSync(at, 'utf8')
+      const whole = text.replace(/\]\((\.\.?\/[^)#\s]+)/g, (as, link) => (path.resolve(from, link).startsWith(path.join(ROOT, 'adapters', adapter) + path.sep) ? as : `](${REPOSITORY}${path.relative(ROOT, path.resolve(from, link)).split(path.sep).join('/')}`))
+      if (whole !== text) fs.writeFileSync(at, whole)
+    }
     for (const p of PARTS) fs.cpSync(path.join(HERE, p), path.join(`${to}.new`, 'companion', p), { recursive: true })
   }
   for (const to of [plugin, codex]) { fs.rmSync(to, { recursive: true, force: true }); fs.renameSync(`${to}.new`, to) }

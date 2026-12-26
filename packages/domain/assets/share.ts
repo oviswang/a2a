@@ -177,10 +177,12 @@ const SHARED = {
 interface Prepare { skill_md?: string; kind?: Kind; asset_id?: string; title?: string; payload?: Obj; details?: Obj; applicability?: Applicability; audience?: Audience; reader_ids?: string[]; license_id?: string; export_allowed?: boolean; base_revision?: number; source_ref?: string; reviewer_id?: string; origin?: Origin; replaces_intent_id?: string }
 /** The kind, and nothing that anybody wrote. */
 const onlyAsks = (i: Prepare): boolean => !!i.kind && [i.title, i.payload, i.details, i.skill_md, i.applicability, i.source_ref].every((x) => x === undefined)
+/** Without a license nothing can be shared, and only an owner can make one. */
+const noLicense = async (ctx: Ctx, licenses: Obj[], exported?: boolean): Promise<Obj> => (licenses.length ? {} : { notice: exported && (await licensesNow(ctx)).length ? `现在没有允许导出的许可。可以改为不允许导出，或者请组织的所有者在 ${doUrl(ctx.env, 'licenses')} 新建一份。` : `现在没有可用的许可，所以还不能共享。请组织的所有者在 ${doUrl(ctx.env, 'licenses')} 新建一份。` })
 /** What a share of this kind takes, before anything of it exists: also what would otherwise be learned from a first preview, a license to choose and the names in use. */
 async function guide(ctx: Ctx, kind: Kind, exported?: boolean): Promise<Obj> {
   const licenses = await (await licensesNow(ctx, exported)).map(({ license_id, label, purposes, can_export, valid_until }) => ({ license_id, label, purposes, can_export, valid_until })), { names } = await kindsInUse(ctx, [])
-  return { kind, fields: fieldGuide(kind), example: example(kind), ...(licenses.length === 1 ? {} : { licenses }), ...(names.length ? { task_kinds_in_use: names } : {}),
+  return { kind, fields: fieldGuide(kind), example: example(kind), ...(licenses.length === 1 ? {} : { licenses }), ...await noLicense(ctx, licenses, exported), ...(names.length ? { task_kinds_in_use: names } : {}),
     next: '这里没有收到也没有保存任何内容。请按 fields 一次写好全部字段，example 是写法示例。任务类型、语言和市场都从刚完成的工作里填，不要为此询问，本人会在预览里看到，可以更正。先在对话里给本人看完整文字，并问是否发送。同意后再调用 prepare_share。' }
 }
 const prepare = defineOp<Prepare, unknown>({
@@ -208,7 +210,7 @@ const prepare = defineOp<Prepare, unknown>({
     const body = Object.keys(content.payload).length || undefined      // a body of which nothing belongs there is none
     if (!kind || !content.title || !body || !audience || !license_id || read && gaps.length) return fail('INVALID', '内容还不完整，没有保存。请按 fields 一次补齐 missing 里的全部内容，再预览。能从刚完成的工作里知道的直接填写，语言和市场也是，不要为此询问。只有本人才知道的，一次问清，不要编造。', {
       missing: [...Object.entries({ kind, title: content.title, payload: body, audience, license_id }).filter(([, v]) => !v).map(([field]) => ({ field, rule: 'required' })), ...gaps],
-      ...(license_id ? {} : { licenses }), ...(kind ? { fields: fieldGuide(kind) } : {}), ...(read ? { dropped: read.dropped } : {}) })
+      ...(license_id ? {} : { licenses, ...await noLicense(ctx, licenses, i.export_allowed) }), ...(kind ? { fields: fieldGuide(kind) } : {}), ...(read ? { dropped: read.dropped } : {}) })
     const shown = await preview(ctx, {
       purpose: 'share', asset_id: i.asset_id ?? newId(kind), kind, base_revision: base, audience, license_id, export_allowed: i.export_allowed ?? false, content,
       source_ref: i.source_ref ?? null, reviewer_id: i.reviewer_id ?? null, regression_refs: base ? await affectedFailures(ctx, formatRef(i.asset_id!, base)) : [], rollback_ref: null, origin_known: i.origin?.org_id === ctx.org.id,
@@ -307,6 +309,6 @@ const secondsToConfirm = (ctx: Ctx, c: Obj): number | null => {
 export const UNFINISHED = '内容还不完整，维护人还不能接受。请由智能体撤回这一份，补齐后再共享一次。'
 const receipt = async (ctx: Ctx, s: Obj) => ({ submission_id: s['submission_id'], status: 'submitted', kind: s['kind'], asset_id: s['asset_id'], base_revision: s['base_revision'], audience: s['audience'], digest: s['digest'], submitted_at: s['submitted_at'].toISOString(),
   ...await aloneHere(ctx).then((alone) => (alone ? { notice: `已提交，还没有成为组织版本。${alone}`, ...(s['flags'].includes('incomplete') ? { next: UNFINISHED } : {}) } : { notice: '已提交给审核人，还没有成为组织版本。',
-    next: s['flags'].includes('incomplete') ? UNFINISHED : `现在等${s['reviewer_id'] ? '指定的审核人或' : ''}维护人决定是否接受。可以把这个地址发给他：${doUrl(ctx.env, `proposal/${s['submission_id']}`)}` })) })
+    next: s['flags'].includes('incomplete') ? UNFINISHED : `现在等${s['reviewer_id'] ? '指定的审核人或' : ''}维护人决定是否接受。它会列在对方的“等你处理的事”里，不用另外通知。想提醒对方，也可以自己发这个地址，那样对方会知道是你提交的：${doUrl(ctx.env, `proposal/${s['submission_id']}`)}` })) })
 
 export const shareOps: Op[] = [discover, prepare, propose, cancel, commit]

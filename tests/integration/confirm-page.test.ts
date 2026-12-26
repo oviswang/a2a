@@ -5,6 +5,7 @@ import { rejects, world } from '../harness.ts'
 import { startTestService, type Browser, type Page } from '#service/testing.ts'
 import { BUSY, fail } from '#core/errors.ts'
 import { getOp } from '#domain/registry.ts'
+import { refused } from '#service/answers.ts'
 import { share } from './assets-fixtures.ts'
 
 const w = await world(), s = await startTestService(w); after(() => s.close())
@@ -23,7 +24,7 @@ test('sharing: the yes on the page submits it, the page says so, and the agent t
   const { b, yes } = await at('ana', c), done = await yes(); assert.equal(done.status, 200)
   assert.match(main(done), /已完成/); assert.match(main(done), /已提交给组织审核/); assert.match(main(done), BACK); assert.doesNotMatch(main(done), /请回到你的智能体继续/)
   // Nobody is sent a message, and the agent that would pass this on may never ask again.
-  assert.match(main(done), /可以把这个地址发给他：http[^<]*\/do\/proposal\/sub_/)
+  assert.match(main(done), /它会列在对方的“等你处理的事”里，不用另外通知。想提醒对方，也可以自己发这个地址，那样对方会知道是你提交的：http[^<]*\/do\/proposal\/sub_/)
   const [sub] = await w.sql(`SELECT submission_id, status, confirm_seconds FROM submissions WHERE submitter_id='user_ana'`); assert.equal(sub.status, 'submitted'); assert.equal(await status(c), 'consumed')
   assert.deepEqual([(await ana.call('commit_share', { intent_id: c.intent_id })).submission_id, (await ana.call('commit_share', { intent_id: c.intent_id })).submission_id], [sub.submission_id, sub.submission_id])
   const again = await b.open(path(c)); assert.match(main(again), /已提交给组织审核/); assert.doesNotMatch(main(again), /已经使用过|name="decision"/)
@@ -102,6 +103,16 @@ test('what is not complete is sent, and the page and the receipt say that it can
   assert.match(done, SAYS); assert.doesNotMatch(done, /决定是否接受|不用再做别的/); const receipt = await una.call('commit_share', { intent_id: c.intent_id }); assert.match(receipt.next, SAYS); assert.equal(receipt.status, 'submitted')
   // The page of the proposal says the same, with what is missing, and so in English.
   const own = async () => main(await b.open(`/do/proposal/${receipt.submission_id}`)); assert.match(await own(), SAYS); await b.open('/language/en?next=/signed-in'); assert.match(await own(), /is not complete, so a maintainer cannot accept it yet/)
+})
+
+test('rights changed before the yes: the agent hears what the page says, and for a share which call prepares it again', async () => {
+  const ivo = await fixed('ivo'), say = async (c: { intent_id: string }, op: string, share = op === 'commit_share') => rejects(share ? ivo.call(op, { intent_id: c.intent_id }) : ivo.call(op, {}, { intentId: c.intent_id }), 'CONFIRMATION_REQUIRED')
+  const q = await ivo.call('leave_question', ASK), c = await ivo.call('prepare_share', share('skill', { title: '先准备好' })), AGAIN = '授权已变化，请重新预览并确认。'
+  assert.equal((await say(q, 'leave_question')).message, '请先在安全页面核对并确认。'); await w.sql(`UPDATE orgs SET rights_epoch=rights_epoch+1 WHERE id='studio'`)
+  assert.match(main((await at('ivo', q)).page), /组织内的权限已变化，请回到智能体重新预览/); for (const [x, op] of [[q, 'leave_question'], [c, 'commit_share']] as const) { const e = await say(x, op); assert.equal(e.message, AGAIN); assert.equal(e.details, undefined, 'no address that leads nowhere') }
+  // commit_share cannot be called without intent_id, so it is not told to be.
+  const late = await ivo.call('prepare_share', share('skill', { title: '太晚了' })); w.advance(11); const over = await say(late, 'commit_share')
+  for (const m of [AGAIN, over.message]) assert.match(refused('CONFIRMATION_REQUIRED', m).message, /For a share, call prepare_share or propose_change again/)
 })
 
 test('too late, no longer a member, rights changed, organization closed, connection ended, somebody else signed in: nothing is done', async () => {
