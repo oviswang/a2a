@@ -23,7 +23,7 @@ bash scripts/operator.sh keys     # 得到 OAUTH_JWKS
 bash scripts/operator.sh db       # 建表，得到服务用的 DATABASE_URL
 bash scripts/operator.sh upgrade  # 发布新版服务之前，更新数据库结构
 bash scripts/operator.sh reviews  # 只读：哪些批准需要重新独立评审，只显示数量和编号
-bash scripts/operator.sh claude   # 启动带个人端的 Claude Code，用来导出、邀请成员
+bash scripts/operator.sh claude   # 启动带个人端的 Claude Code，用来做还没有网页的少数步骤，例如注销组织
 ```
 
 `claude` 只装验证过的 Claude Code 版本，都放在主目录里，断开后再运行同一条命令就能继续。A2A.FUN 同意授权后，手机会显示无法访问 `127.0.0.1`，这是正常的：把地址栏里的完整地址粘贴回命令行。信任文件夹和本机批准的画面要用方向键；手机键盘没有时，在 Cloud Shell 点 **+** 开第二个窗口，运行 `bash ~/a2a/scripts/operator.sh down`（还有 `up`、`left`、`right`、`enter`、`esc`），就会在 Claude Code 里按下那个键。要发送内容时，它会先停下来：在第二个窗口运行 `bash ~/a2a/scripts/operator.sh allow`，看完整内容，输入“同意”，再回去说“继续”。要清理时，说“删除 A2A 的所有本机内容”，再运行 `claude auth logout`，最后删掉 `~/.a2a-claude`、`~/.a2a-companion`、`~/a2a-work`。
@@ -175,6 +175,7 @@ bash scripts/check-limits.sh
 - 邀请成员、把成员设为维护人、处理提案、检查和批准，现在由本人在 `/do` 网页上完成，用平常的登录，手机上也可以，不需要 Companion。智能体遇到这些操作时，会收到对应网页的地址，不能代填。已有的连接不用重新授权，用 Companion 的做法也照旧。邀请仍然不会自动发送：确认后得到一段中英文文字，由邀请人自己发给对方。
 - 移除成员、为没有维护人的内容选择由谁维护，以及本人退出组织，现在也有自己的网页（`/do/people`、`/do/leave`）。在对话里要求退出时，总是先在确认页核对，不再直接退出。
 - 成员留下的问题和使用反馈也有自己的网页（`/do/question`、`/do/report`），列在 `/do` 上。维护人在手机上就能领取、追问、答复，成员能看答复、补充和撤回，回访人能登记后来怎样。`ORG_LEARNING=off` 时，这些网页还能看、撤回、清除和放回，不能领取、答复或补充。
+- 导出、许可、谁能打开受限资料、推荐哪个版本，也有自己的网页（`/do/exports`、`/do/licenses`、`/do/access`、`/do/recommend`）。在网页上发起的导出不属于任何连接，断开连接不会让它停下；退出、不再是所有者和各个开关仍会。退回 `046` 之前的代码时，这样的导出会被拒绝，需要重新发起。
 - 看过别人的意见以后再登记的检查，只作参考，不算独立检查。
 - 邀请的文字现在指向一个可以直接加入的网页（`/do/join`），网站上“收到邀请”的说明也按这个写。服务和网站要一起发布，否则按钮和说明对不上。
 - 组织还没有为某类工作批准过判断标准时，可以先用通用检查标准 `a2a:general-review@1` 检查单份资料。它由 A2A.FUN 提供，不是组织自己的标准，检查过的版本会写明。检查人仍然不能是作者。组织批准过自己的标准后就不能再用它登记新的检查，已有的检查继续有效。退回 `043` 之前的代码时，只靠它通过的批准不再推荐，记录保留。

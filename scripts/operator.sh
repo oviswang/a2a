@@ -10,7 +10,7 @@
 #   bash scripts/operator.sh test-alert     sends a test alert to the address you paste, before you give it to the service
 #   bash scripts/operator.sh reviews  only reads: which approvals rest on reviews that no longer count, as counts and references
 #   bash scripts/operator.sh rehearse-restore  copies the live database, restores the copy into a temporary one here, checks it and deletes both
-#   bash scripts/operator.sh claude starts Claude Code with the Companion, for exports and invitations; run it again to go on
+#   bash scripts/operator.sh claude starts Claude Code with the Companion, for the few steps that have no page yet; run it again to go on
 #   bash scripts/operator.sh down   (up, left, right, enter, esc) presses that key in it, from a second window
 #   bash scripts/operator.sh allow  shows in full what it wants to send, for you to decide, from a second window
 # Results of keys and db go to files only this user can read, never to the screen, and are deleted at the end. They are in the home
