@@ -62,28 +62,28 @@ test('neither the maintainer nor the proposal gives away an author who is held b
   assert.deepEqual([await names(ned), await names(kim), (await from()).submitter, (await kim.call('get_submission', { submission_id: (await from()).submission_id })).submitter], [[null, null], [null, null], null, null])
   assert.equal((await mei.call('list_access', { asset_id })).maintainer, null)
   await judge(ned, ref); await judge(kim, ref)
-  assert.deepEqual([await names(ned), await names(kim), (await from()).submitter], [[null, null], ['lin', 'lin'], 'lin'], 'a maintainer hears it after their own review, a member not at all: who looks after it without being a maintainer is whoever wrote it')
+  assert.deepEqual([await names(ned), await names(kim), (await from()).submitter], [['lin', 'lin'], ['lin', 'lin'], 'lin'], 'each hears it after their own review')
   // Whom a decision itself names is part of what is judged.
   const due = await make(lin, zhou, share('decision', { reviewer_id: 'user_zhou', details: { ...complete.decision.details, review_trigger: { at: '2026-12-01T00:00:00+08:00' } } }))
   assert.equal((await kim.call('list_due_reviews')).items.find((x: Obj) => x['ref'] === due).owner, 'mei', 'whom the decision itself names')
 })
 
-test('other members are not told who wrote something, wherever they meet it, and whoever shares is told so before', async () => {
-  const { w, s, lin, mei, zhou, ned } = await studio(), line = '其他成员看不到这是你写的。维护人和所有者能看到你的名字，组织导出的资料里也有。'
+test('every member who may read something is told who wrote it, whoever still has to judge it only afterwards, and whoever shares is told so before', async () => {
+  const { w, s, lin, mei, zhou, ned } = await studio(), line = '能查看这条内容的成员会看到这是你写的。需要检查它的人，交出自己的结论后才看到。组织导出的资料里也有你的名字。'
   const p = await lin.call('prepare_share', share('skill', { reviewer_id: 'user_zhou' })); assert.equal(p.preview.name_seen_by, line)
   assert.equal((await lin.call('propose_change', fix('skill@1', { regression_refs: ['failure@1'] }))).preview.name_seen_by, line); await lin.approve(p.intent_id)
   const { submission_id } = await lin.call('commit_share', { intent_id: p.intent_id }), { ref } = await accept(mei, submission_id); await judge(zhou, ref); await judge(await s('kim'), ref)
   // The member who was asked to review it, a member who only reads, a maintainer, an owner and the author.
   const told = async (who: Session) => [(await who.call('get_version', { ref })).author, (await who.call('search_assets', { ref, include_candidates: true })).items[0].author]
-  assert.deepEqual([await told(zhou), await told(await s('kim')), await told(mei), (await lin.call('get_version', { ref })).author], [[null, null], ['lin', 'lin'], [null, null], 'lin'], 'mei has yet to judge it')
+  assert.deepEqual([await told(zhou), await told(await s('kim')), await told(mei), (await lin.call('get_version', { ref })).author], [['lin', 'lin'], ['lin', 'lin'], [null, null], 'lin'], 'mei has yet to judge it')
   const sent = async (who: Session) => [(await who.call('get_submission', { submission_id })).submitter, (await who.call('list_submissions')).items.find((x: Obj) => x['submission_id'] === submission_id).submitter]
-  assert.deepEqual([await sent(zhou), await sent(await s('kim')), await sent(lin)], [[null, null], ['lin', 'lin'], ['lin', 'lin']])
+  assert.deepEqual([await sent(zhou), await sent(await s('kim')), await sent(lin)], [['lin', 'lin'], ['lin', 'lin'], ['lin', 'lin']])
   await w.sql(`UPDATE asset_versions SET status='verified', verified_at=$2 WHERE asset_id=$1`, [idOf(ref), w.clock])
-  assert.deepEqual([await told(ned), await told(mei), await told(lin)], [[null, null], ['lin', 'lin'], ['lin', 'lin']])
-  // An old decision that names nobody to ask: a maintainer is told who made it.
+  assert.deepEqual([await told(ned), await told(mei), await told(lin)], [['lin', 'lin'], ['lin', 'lin'], ['lin', 'lin']])
+  // An old decision that names nobody to ask: everybody who may read it is told who made it.
   const { owner: _, ...unnamed } = complete.decision.details, old = await put(w, 'old-choice@1', { kind: 'decision', details: { ...unnamed, review_trigger: { at: '2026-12-01T00:00:00+08:00' } } })
   const ask = async (who: Session) => (await who.call('list_due_reviews')).items.find((x: Obj) => x['ref'] === old).owner
-  assert.deepEqual([await ask(ned), await ask(mei), await ask(lin)], [null, 'lin', 'lin'])
+  assert.deepEqual([await ask(ned), await ask(mei), await ask(lin)], ['lin', 'lin', 'lin'])
 })
 
 test('words of a reviewer who was told that only keepers read them stay with the keepers', async () => {

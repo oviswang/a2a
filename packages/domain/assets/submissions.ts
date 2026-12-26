@@ -14,10 +14,10 @@ import { REVIEWER, VISIBLE, WAITING, who } from './proposals.ts'
 export { WAITING, who }
 import { KIND, affectedFailures, passOn, readiness, versionDigest, type Content, type Held } from './share.ts'
 
-/** Accepted as a version that the caller still has to judge, or not yet one: its author stays unnamed here too. For a member who was asked to review it, for good. */
-const BLIND = (ctx: Ctx): string => `(s.submitter_id<>$1 AND (${!isKeeper(ctx)} OR s.status IN ('submitted','returned')) OR EXISTS (SELECT 1 FROM asset_access($1,$3,$4) a JOIN asset_versions v ON v.org_id=s.org_id AND v.asset_id=a.asset_id AND v.revision=a.revision WHERE a.asset_id=s.asset_id AND a.revision=s.result_revision AND ${authorHidden('$1')})) AS blind`
+/** Accepted as a version that the caller still has to judge, or not yet one: its author stays unnamed here too. */
+const BLIND = `(s.status IN ('submitted','returned') AND s.submitter_id<>$1 OR EXISTS (SELECT 1 FROM asset_access($1,$3,$4) a JOIN asset_versions v ON v.org_id=s.org_id AND v.asset_id=a.asset_id AND v.revision=a.revision WHERE a.asset_id=s.asset_id AND a.revision=s.result_revision AND ${authorHidden('$1')})) AS blind`
 async function load(ctx: Ctx, id: string, lock = false): Promise<Row> {
-  return (await ctx.tx.one(`SELECT s.*, m.alias AS submitter, ${BLIND(ctx)}, s.reviewer_id=$1 AND ${REVIEWER} AS designated FROM submissions s JOIN memberships m ON m.org_id=s.org_id AND m.user_id=s.submitter_id WHERE ${VISIBLE} AND s.submission_id=$5 ${lock ? 'FOR UPDATE OF s' : ''}`, [...who(ctx), id])) ?? notFound()
+  return (await ctx.tx.one(`SELECT s.*, m.alias AS submitter, ${BLIND}, s.reviewer_id=$1 AND ${REVIEWER} AS designated FROM submissions s JOIN memberships m ON m.org_id=s.org_id AND m.user_id=s.submitter_id WHERE ${VISIBLE} AND s.submission_id=$5 ${lock ? 'FOR UPDATE OF s' : ''}`, [...who(ctx), id])) ?? notFound()
 }
 const head = (s: Row) => ({
   submission_id: s['submission_id'], purpose: s['purpose'], kind: s['kind'], title: s['content']?.title ?? null, asset_id: s['asset_id'], base_revision: s['base_revision'], submitter: s['blind'] ? null : s['submitter'], audience: s['audience'],
@@ -31,7 +31,7 @@ const list = defineOp<{ status?: string; waiting_for_me?: boolean; cursor?: stri
   input: input({ status: { enum: STATUS }, waiting_for_me: { type: 'boolean' }, cursor: text(2000), limit: { type: 'integer', minimum: 1, maximum: 50 } }),
   handler: async (ctx, { cursor, limit = 20, ...query }) => {
     const at = readCursor(ctx, ['submissions', query], cursor, 2)
-    const rows = await ctx.tx.rows(`SELECT s.*, m.alias AS submitter, ${BLIND(ctx)}, s.submitted_at::text AS at_text FROM submissions s JOIN memberships m ON m.org_id=s.org_id AND m.user_id=s.submitter_id
+    const rows = await ctx.tx.rows(`SELECT s.*, m.alias AS submitter, ${BLIND}, s.submitted_at::text AS at_text FROM submissions s JOIN memberships m ON m.org_id=s.org_id AND m.user_id=s.submitter_id
       WHERE ${query.waiting_for_me ? WAITING : VISIBLE} AND ($5::text IS NULL OR s.status=$5) AND ($6::timestamptz IS NULL OR (s.submitted_at,s.submission_id)<($6,$7)) ORDER BY s.submitted_at DESC, s.submission_id DESC LIMIT $8`, [...who(ctx), query.status ?? null, ...(at ?? [null, null]), limit + 1])
     const page = rows.slice(0, limit), last = page.at(-1)
     return { items: page.map(head), ...(rows.length > limit && last ? { next_cursor: writeCursor(ctx, ['submissions', query], [last['at_text'], last['submission_id']]) } : {}) }

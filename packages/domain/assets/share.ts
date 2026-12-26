@@ -134,7 +134,7 @@ async function preview(ctx: Ctx, p: Proposal, origin: Origin | undefined, replac
     license: { license_id: license['license_id'], label: license['label'], purposes: license['purposes'], valid_until: license['valid_until']?.toISOString() ?? null },
     readers: p.audience !== 'restricted' ? p.audience : readers.map((r) => r['alias']), reviewer: reviewer?.['alias'] ?? null,
     visible_during_review: !reviewer ? (others ? '你和能看到原版本的维护人' : '你和维护人') : !restricted ? `你、${reviewer['alias']}和维护人` : base ? `你、${reviewer['alias']}和这项资产的维护人` : `你和${reviewer['alias']}`,
-    name_seen_by: '其他成员看不到这是你写的。维护人和所有者能看到你的名字，组织导出的资料里也有。',
+    name_seen_by: '能查看这条内容的成员会看到这是你写的。需要检查它的人，交出自己的结论后才看到。组织导出的资料里也有你的名字。',
     source_ref: p.source_ref, not_ready: problems, flags, hints: hintsFor(p.kind, p.asset_id, content.payload, content.details, p.source_ref, content.applicability), duplicate_of: same ? refOf(same) : null, similar: await similar(ctx, content.title, 3),
     contradicts: p.kind === 'knowledge' ? await contradicting(ctx, { asset_id: p.asset_id, ...content }) : [],
     ...(filled.length ? { filled_in: filled } : {}),

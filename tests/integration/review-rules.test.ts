@@ -288,14 +288,14 @@ test('an author reads what was said about their version and what became of it, n
   assert.deepEqual((await zhou.call('get_my_contributions')).versions.map((v: any) => v.ref), ['skill@3'], 'nobody sees what was said about somebody else\'s')
 })
 
-test('[D04] a maintainer who still has to judge a version is not told who wrote the parts under review, and a member never is', async () => {
+test('[D04] whoever still has to judge a version is not told who wrote the parts under review', async () => {
   const { ana, mei, zhou, kim } = await studio()
   const authors = async (s: Session) => (await look(s, { revision: 2 })).method.map((m: any) => [m.ref, m.author !== null])
   const blind = [['judgment@1', true], ['knowledge@1', true], ['skill@2', false], ['workflow@1', true]]
-  assert.deepEqual((await authors(ana)).sort(), blind); assert((await authors(kim)).every(([, known]: [string, boolean]) => !known), 'a member who was asked to review')
+  assert.deepEqual((await authors(ana)).sort(), blind); assert.deepEqual((await authors(kim)).sort(), blind)
   assert((await authors(mei)).every(([, known]: [string, boolean]) => known), 'mei wrote part of it')
   await review(ana); assert((await authors(ana)).every(([, known]: [string, boolean]) => known))
-  assert((await look(mei)).method.every((m: any) => m.author !== null), 'what is approved keeps its author'); assert((await look(zhou)).method.every((m: any) => m.author === null))
+  assert((await look(zhou)).method.every((m: any) => m.author !== null), 'what is approved keeps its author')
 })
 
 test('the reviewer a submitter named can review the accepted version at once, as long as they stayed', async () => {

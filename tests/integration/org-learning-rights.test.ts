@@ -335,12 +335,12 @@ test('somebody from whom everything is hidden gets, to the letter, what somebody
   }))))
 })
 
-test('who wrote a method is told to maintainers and owners alone, unless it is one\'s own', async () => {
+test('who wrote a method is told to every member who may read it', async () => {
   const wrong: string[] = []
   await takenBack(async () => {
     for (const r of ['reader', 'outsider', 'keeper', 'owner'] as const) for (const way of WAYS) for (const [op, input] of [['get_version', { ref: 'open@1' }], ['search_assets', { ref: 'open@1' }], ['get_capability', { capability_id: 'subtitle-check' }]] as const) {
       const named = /"author":"\w+"/.test(JSON.stringify((await CALL[way](people[r], op, input)).body))
-      if (named !== (r === 'keeper' || r === 'owner')) wrong.push(`${r} by ${way}: ${op}`)
+      if (!named) wrong.push(`${r} by ${way}: ${op}`)
     }
   })
   assert.deepEqual(wrong, [])

@@ -3,7 +3,7 @@ import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { STANDARD } from './standard.ts'
 import { formatRef } from '#core/util.ts'
-import { accessParams, authorTold, isKeeper, maintainerOf, type Node } from '#domain/access.ts'
+import { accessParams, authorHidden, isKeeper, maintainerOf, type Node } from '#domain/access.ts'
 import { capabilityVersions, ifVisible, nodeRef, parseNode, visibleNode } from './graph.ts'
 import { mayName } from './state.ts'
 import { movedOn, rests, unsupported } from './support.ts'
@@ -38,7 +38,7 @@ async function support(ctx: Ctx) {
 export async function dueReviews(ctx: Ctx) {
   // Only what this person may read: evidence they cannot see is not hinted at.
   const seen = `asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision`
-  const all = await ctx.tx.rows(`SELECT v.*, d.details, ${authorTold(ctx, '$1')} AS author FROM ${seen} LEFT JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision
+  const all = await ctx.tx.rows(`SELECT v.*, d.details, ${authorHidden('$1')} AS author_hidden FROM ${seen} LEFT JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision
     WHERE a.can_read AND (v.status='verified' OR v.kind='decision' AND v.status='candidate') AND (v.kind='decision' OR v.revalidate_at IS NOT NULL OR EXISTS (SELECT 1 FROM asset_versions o WHERE o.org_id=v.org_id AND o.asset_id=v.asset_id AND o.revalidate_at IS NOT NULL))
     ORDER BY v.asset_id, v.revision DESC`, accessParams(ctx))
   const against = await ctx.tx.rows(`SELECT l.src_id, l.src_rev, l.basis, l.created_at, v.asset_id, v.revision, v.title FROM ${seen}
@@ -51,7 +51,7 @@ export async function dueReviews(ctx: Ctx) {
     const passed = dueDates(v).filter((d) => d <= ctx.now)
     if (!evidence.length && !passed.length) continue
     items.push({
-      ref: formatRef(id, v['revision']), kind: v['kind'], title: v['title'], owner: decided ? v['details']?.owner ?? v['author'] : await maintainerOf(ctx, id),
+      ref: formatRef(id, v['revision']), kind: v['kind'], title: v['title'], owner: decided ? v['details']?.owner ?? (v['author_hidden'] ? null : v['author_alias']) : await maintainerOf(ctx, id),
       due: [...(passed.length ? [reached(new Date(Math.min(...passed.map(Number))))] : []),
         ...(evidence.length ? [{ code: 'new_evidence', text: '有新证据与原决定不符。', evidence: evidence.map((e) => ({ ref: formatRef(e['asset_id'], e['revision']), title: e['title'], basis: e['basis'], linked_at: e['created_at'] })) }] : [])],
       ...(decided ? {

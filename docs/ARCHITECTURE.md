@@ -201,7 +201,7 @@ the person's own pages (/do) ───────────── browser ses
   named by title, and `get_version` has it. Nothing beside a method costs one more query and no character.
 - A rule in dispute is said to be in dispute (`RULE_DISPUTED` in `assets/caution.ts`): `suggest_assets` names up to two that would have
   fitted (`on_hold`), without their content, and `get_version`, `resolve_conflict` and `report_use` say the same sentence.
-  `ORG_LEARNING=off` takes `beside`, `on_hold` and the line about a counterexample away; the sentence, and who is told an author, stay.
+  `ORG_LEARNING=off` takes `beside`, `on_hold` and the line about a counterexample away; the sentence stays.
 - At equal standing `suggest_assets` puts what can be followed (skill, workflow) first. `omitted` names up to three more.
 - When more than three things that fit are for different purposes, `suggest_assets` guesses nothing. `too_wide` names the narrower
   task categories those methods are also filed under, codes only and possibly none; only what the organization made the default or
@@ -246,9 +246,7 @@ the person's own pages (/do) ───────────── browser ses
 - Whether a human check of a workflow was done comes from `workflow_checkpoints`, never from what a caller claims.
 - A version with scope `callable` is found by everyone, with inputs and outputs only. `asset_access` keeps its steps
   with those who maintain, wrote or review it.
-- Who wrote something is told to its author, to maintainers and to owners only, wherever the name would stand (`authorTold` in `access.ts`),
-  nor are other members told that somebody without a maintainer's rights looks after it (`maintainerOf`),
-  and the person reads that before they share. An export has the name.
+- Whoever may read a version is told who wrote it, and the person reads that before they share (`name_seen_by`). An export has the name.
 - Whoever still has to judge a version is not told its author yet, nor the other opinions (`authorHidden` in `access.ts`).
   That includes the submitter of the proposal and, where it would name the same person, the maintainer (`maintainerOf`),
   the form of a delivery, and that opinions exist at all: `unspoiled` answers as if nobody had judged, exports always say

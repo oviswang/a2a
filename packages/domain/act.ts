@@ -12,7 +12,7 @@ import { refuseWhenStopped, goesOn, writesStopped } from '#core/stop.ts'
 import { digestOf, formatRef, parseRef, sameName, tail, type Json } from '#core/util.ts'
 import { dueFollowUps } from './attention.ts'
 import { insideOwn, invitationText, openInvites, otherKeepers, ownOrgs, previewAssign, shut } from '#ops/identity.ts'
-import { accessParams, assetVersion, isKeeper, maintains, type Node } from './access.ts'
+import { accessParams, assetVersion, maintains, type Node } from './access.ts'
 import { unkept, type Unkept } from './keepers.ts'
 import { asPerson, CHANGED, NO_CONNECTION } from './connect.ts'
 import { getOp } from './registry.ts'
@@ -365,8 +365,8 @@ async function changeOf(c: Ctx, node: Node, own: boolean): Promise<Change | null
   const s = await c.tx.one(`SELECT content->'change' AS why FROM submissions WHERE org_id=app_org() AND asset_id=$1 AND result_revision=$2 AND status='accepted'`, [node.id, node.revision])
   return { base: b ? refOf(b) : null, diff: b ? differences(of(b), of(v)) : [], why: s?.['why'] ?? null }
 }
-/** `did`: this person recorded a check of it. `shown`: they read what others said before they gave an opinion of their own, so a check of theirs counts for reference only. `named`: they are ever told who wrote it. */
-export type VersionView = { choose: Place[] } | { place: Place; version: Obj; own: boolean; did: boolean; shown: boolean; keeper: boolean; named: boolean; owner: boolean; alone: boolean; change: Change | null; check: Check | null; approval: Approval; both: (Ahead & { digest: string }) | null }
+/** `did`: this person recorded a check of it. `shown`: they read what others said before they gave an opinion of their own, so a check of theirs counts for reference only. */
+export type VersionView = { choose: Place[] } | { place: Place; version: Obj; own: boolean; did: boolean; shown: boolean; keeper: boolean; owner: boolean; alone: boolean; change: Change | null; check: Check | null; approval: Approval; both: (Ahead & { digest: string }) | null }
 /**
  * One fixed version with everything this person may do about it. Numbers are per organization, so where several of theirs have this one, they choose.
  * `asked`: to approve without a check of their own. Until then nothing is worked out that would show what others said, because reading that is kept.
@@ -381,6 +381,6 @@ export const viewVersion = (env: Env, userId: string, ref: string, orgId?: strin
     const version = await read(c, 'get_version', { ref }), own = (await authorsOf(c.tx, [node])).has(userId), check = own ? null : await checkOf(c, node), keeper = await maintains(c, 'asset', node.id)
     const shown = !!check && await wasShown(c, await requiredNodes(c.tx, [node])), ahead = check && keeper && !shown ? await approvalAhead(c, node) : null
     const did = !!await c.tx.one(`SELECT 1 FROM reviews WHERE org_id=app_org() AND target_type='asset' AND target_id=$1 AND target_rev=$2 AND reviewer_id=$3 LIMIT 1`, [node.id, node.revision, userId])
-    return { place, version, own, did, shown, keeper, named: isKeeper(c), owner, alone: !await otherKeepers(c), change: await changeOf(c, node, own), check, approval: own || ahead && !asked ? null : await approvalOf(c, ref), both: check && ahead ? { ...ahead, digest: bothDigest(c, version, check, ahead) } : null }
+    return { place, version, own, did, shown, keeper, owner, alone: !await otherKeepers(c), change: await changeOf(c, node, own), check, approval: own || ahead && !asked ? null : await approvalOf(c, ref), both: check && ahead ? { ...ahead, digest: bothDigest(c, version, check, ahead) } : null }
   })
 })
