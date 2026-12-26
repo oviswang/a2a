@@ -9,6 +9,7 @@ import { COPIES_REMAIN, JOIN_PAGE, plainName, safeEqual, sameName, tail } from '
 import { decideBinding, viewBinding, type Decision } from '#core/trusted.ts'
 import { changeConnection, changeOrgLookup, stopEverywhere, viewChoices, viewConnections, type Choice } from '#domain/connect.ts'
 import { FOUNDER, LABEL, lookingUp, looksItself } from '#ops/identity.ts'
+import { viewClosing } from '#domain/act.ts'
 import { issueTicket, redeemDownload } from '#domain/downloads.ts'
 import { revealConnectorSecret } from '#domain/receipts.ts'
 import { agentName, isHelper, knownAgent, through, UNNAMED } from './agents.ts'
@@ -158,7 +159,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
       <form method="post">${csrf(me)}<fieldset><legend>${t('这个连接使用哪个组织', 'Which organization this connection uses')}</legend>
         ${uninvited && !orgs.length && html`<p class="muted">${uninvited}</p>`}
         ${first && each}
-        ${orgs.map((o) => html`${option(`org:${o.id}`, `${t('固定使用：', 'Always use: ')}${titled(o.id, o.name)}`, idle(o.lookup, o.owner) || '', !!o.agreed)}${o.agreed && again(o, o.agreed)}`)}
+        ${orgs.map((o) => html`${option(`org:${o.id}`, `${t('固定使用：', 'Always use: ')}${titled(o.id, o.name)}`, idle(o.lookup, o.owner) || '', !!o.agreed)}${o.agreed && again(o, o.agreed)}${closingNote(o.closing, lang)}`)}
         ${invitations.map((v) => option(`invite:${v.invitation_id}`, t('接受邀请，加入并固定使用这个组织', 'Accept the invitation: join this organization and always use it'), html`<dl><dt>${t('组织', 'Organization')}</dt><dd><strong>${titled(v.org_id, v.org_name)}</strong></dd><dt>${t('邀请人', 'Invited by')}</dt><dd>${v.invited_by}</dd><dt>${t('邀请人邮箱', 'Address of the inviter')}</dt><dd>${v.invited_by_email ?? t('没有记录', 'Not recorded')}</dd><dt>${t('你的权限', 'Your permissions')}</dt><dd>${v.permissions.map((p) => t(LABEL[p], say(LABEL[p]))).join(t('、', ', '))}</dd><dt>${t('邀请到期', 'Expires')}</dt><dd>${when(v.expires_at, lang)}</dd></dl>
           ${twin(v.org_id, v.org_name) && html`<small>${t('注意：上面或下面还有一个同名的组织，它们不是同一个。请按邀请人邮箱核对。', 'Careful: another organization in this list has the same name. They are not the same one. Check the address of whoever invited you.')}</small>`}${idle(v.lookup)}`))}
         ${mayCreate && html`${option('new', t('创建新组织并固定使用它', 'Create a new organization and always use it'))}<div class="founding${tried?.name ? ' shown' : ''}">
@@ -213,7 +214,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
     const b = await viewBinding(env, me.userId, String(req.params['id']))
     const open = b.status === 'pending' && b.expiresAt > env.now(), lang = langOf(res), t = inLang(res)
     if (!open) return send(res, t('选择组织', 'Choose an organization'), html`<p>${b.status === 'pending' ? t('请求已过期，请回到智能体重新选择。', 'This request has expired. Go back to your agent and choose again.') : answered(b.status, b.expiresAt, env.now(), lang)}</p>${whoami(res, me)}`)
-    send(res, t('让这次会话使用这个组织？', 'Let this session use this organization?'), html`
+    send(res, t('让这次会话使用这个组织？', 'Let this session use this organization?'), html`${closingNote((await viewClosing(env, me.userId, [b.place])).get(b.place), lang)}
       <div class="facts"><dl><dt>${t('组织', 'Organization')}</dt><dd><strong>${b.org}</strong></dd><dt>${t('智能体自称', 'The agent calls itself')}</dt><dd>${through(b.agent, null, lang) ?? itself(b.client, lang, b.called)}</dd><dt>${t('有效期至', 'Valid until')}</dt><dd>${when(b.expiresAt, lang)}</dd></dl></div>
       <p>${t('同意后，这个会话可以读取你有权看的受限资料，并执行敏感操作。', 'If you agree, this session can read the restricted assets that you may see, and run sensitive operations.')}</p>
       <p>${t('只影响发起请求的那一个会话。要换组织，请新开会话。如果这不是你刚刚发起的，请拒绝。', 'This affects only the one session that asked. To use another organization, open a new session. If you did not just start this, refuse it.')}</p>

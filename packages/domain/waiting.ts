@@ -56,7 +56,7 @@ export const becameSql = (where: string): string => `SELECT s.submission_id AS i
 /** Decided by somebody else since $3, and nothing that this session may not see, by $2. */
 const DECIDED = `($2 OR s.audience='org') AND (v.verified_at>$3 OR s.status IN ('accepted','returned','rejected') AND s.resolved_at>$3 AND s.resolved_by<>$1)`
 export const becameSince = (ctx: Ctx, since: Date): Promise<Row[]> => ctx.tx.rows(`${becameSql(DECIDED)} ORDER BY at DESC, id`, [ctx.user.id, ctx.org.trusted, since])
-export interface Outcome { id: string; became: 'returned' | 'rejected' | 'accepted' | 'approved'; stopped: boolean; title: string | null; kind: string; reason: string | null; sent: string }
+export interface Outcome { id: string; /** The version that came of it. */ ref: string | null; became: 'returned' | 'rejected' | 'accepted' | 'approved'; stopped: boolean; title: string | null; kind: string; reason: string | null; sent: string }
 /** For how many days the page says what was decided, and for how many it keeps one that was sent back and so waits for the person. */
 export const DECIDED_DAYS = 7, RETURNED_DAYS = 30
 /** For the page: what was sent back stands first, unless the person took it back or sent the same thing again since. Then the rest of the last days, newest first. */
@@ -64,7 +64,7 @@ export async function becameHere(ctx: Ctx): Promise<Outcome[]> {
   const ago = (days: number) => new Date(ctx.now.getTime() - days * 86_400_000)
   const rows = await ctx.tx.rows(`${becameSql(`${DECIDED} AND (s.status='returned' AND NOT EXISTS (SELECT 1 FROM submissions n WHERE n.org_id=s.org_id AND n.submitter_id=s.submitter_id AND n.submitted_at>s.resolved_at
       AND (s.base_revision>0 AND n.asset_id=s.asset_id OR n.content->>'title'=s.content->>'title')) OR s.status<>'returned' AND (v.verified_at>$4 OR s.resolved_at>$4))`)} ORDER BY s.status='returned' DESC, at DESC, id`, [ctx.user.id, ctx.org.trusted, ago(RETURNED_DAYS), ago(DECIDED_DAYS)])
-  return rows.map((r) => ({ id: r['id'], became: r['became'], stopped: r['became'] === 'approved' && r['stopped'], title: r['title'], kind: r['kind'], reason: r['reason'], sent: r['sent'] }))
+  return rows.map((r) => ({ id: r['id'], ref: r['ref'], became: r['became'], stopped: r['became'] === 'approved' && r['stopped'], title: r['title'], kind: r['kind'], reason: r['reason'], sent: r['sent'] }))
 }
 
 export interface Report { id: string; ref: string; title: string | null; issue_type: string; severity: string; status: string; day: string }

@@ -169,6 +169,9 @@ export const firstMethod = (lang: Lang): Html => html`<p>${lang === 'en' ? 'Give
 /** For somebody whose agent does not look things up by itself: how to ask, and where to change that. */
 export const askYourself = (lang: Lang): Html => html`${lang === 'en' ? 'Your agent looks only when you ask, for example: “See whether my organization has a method for this work.”' : '智能体只在你要求时查找，比如说：“看看组织里有没有适合这项工作的方法”。'} <a href="/connections">${lang === 'en' ? 'Let it look by itself while you work' : '让它在工作时自己查找'}</a>`
 
+/** A sentence of ours that ends with an address: the address can be pressed. */
+export const linked = (text: string): Html => { const at = /^([^]*?)(https?:\/\/\S+)$/.exec(text); return at ? html`${at[1]}<a href="${at[2]}">${at[2]}</a>` : html`${text}` }
+
 /** Shows a preview completely, whatever its shape. Unknown keys keep their own names rather than being hidden. */
 export function describe(v: unknown, key = '', lang: Lang = 'zh', whose: Whose = 'ours'): Html {
   const t = (zh: string, en: string) => (lang === 'en' ? en : zh), name = (path: string, names?: Record<string, string>) => (lang === 'en' ? labelEn(path, whose, names) : whose === 'theirs' ? path : label(path, names))
@@ -191,9 +194,8 @@ export function describe(v: unknown, key = '', lang: Lang = 'zh', whose: Whose =
     return html`<dl>${rows.map(([k, x]) => html`<dt>${name(k, own(COUNTED, key))}</dt><dd>${lang === 'en' && k === 'visible_during_review' && typeof row['reviewer'] === 'string' ? sayAbout(String(x), row['reviewer']) : describe(x, k, lang, writer(whose, key, row, k))}${
       lang === 'en' && k === 'title' && x === NO_TITLE && 'member' in row ? muted(' (Unless this is the title itself, it means: you do not have permission to see the title.)') : ''}</dd>`)}</dl>`
   }
-  // Where to invite somebody. The address is ours and ends the sentence.
-  const invite = whose === 'ours' && key === 'second_maintainer' ? /^([^]*?)(https?:\/\/\S+)$/.exec(t(String(v), say(String(v)))) : null
-  if (invite) return html`${invite[1]}<a href="${invite[2]}">${invite[2]}</a>`
+  // Where to invite somebody.
+  if (whose === 'ours' && key === 'second_maintainer') return linked(t(String(v), say(String(v))))
   if (whose === 'ours' && typeof v === 'string' && STAMPS.has(key)) v = v.replace(/\.\d+Z$/, 'Z')
   const s = lang === 'en' ? english(v as string | number, key, whose) : (whose === 'theirs' ? undefined : own(own(WORDS, key) ?? {}, String(v))) ?? (typeof v === 'string' ? instant(v, lang) : undefined) ?? String(v)
   return s.includes('\n') ? html`<pre>${s}</pre>` : html`${s}`

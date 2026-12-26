@@ -90,7 +90,7 @@ export async function viewBinding(env: Env, userId: string, id: string) {
     const org = await tx.one('SELECT name FROM orgs WHERE id=$1', [b['org_id']])
     const conn = await tx.one(`SELECT client_kind, agent, ${CALLED}, auto_lookup_at FROM connections c WHERE id=$1`, [b['connection_id']])
     if (!org) return notFound()
-    return { id, org: await nameOf(tx, userId, b['org_id'], org['name']), client: conn?.['client_kind'] as string, called: conn?.['called'] as string | null, agent: conn?.['agent'] as string | null, autoLookup: !!conn?.['auto_lookup_at'], status: b['status'] as string, expiresAt: b['expires_at'] as Date }
+    return { id, place: b['org_id'] as string, org: await nameOf(tx, userId, b['org_id'], org['name']), client: conn?.['client_kind'] as string, called: conn?.['called'] as string | null, agent: conn?.['agent'] as string | null, autoLookup: !!conn?.['auto_lookup_at'], status: b['status'] as string, expiresAt: b['expires_at'] as Date }
   })
 }
 

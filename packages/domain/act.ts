@@ -11,7 +11,7 @@ import { AppError, fail, fromDatabase, notFound } from '#core/errors.ts'
 import { refuseWhenStopped, goesOn, writesStopped } from '#core/stop.ts'
 import { digestOf, formatRef, parseRef, sameName, tail, type Json } from '#core/util.ts'
 import { followFor } from './attention.ts'
-import { type Closing, insideOwn, invitationText, openInvites, otherKeepers, ownOrgs, previewAssign, shut } from '#ops/identity.ts'
+import { type Closing, closingOf, insideOwn, invitationText, openInvites, otherKeepers, ownOrgs, previewAssign, shut } from '#ops/identity.ts'
 import { accessParams, assetVersion, maintains, type Node } from './access.ts'
 import { orphans, unkept, type Unkept } from './keepers.ts'
 import { newerApproved } from './evaluation/learning.ts'
@@ -51,6 +51,12 @@ export const person = <T>(env: Env, userId: string, fn: (ctx: Ctx) => Promise<T>
 /** Inside one's own organization as its operations are. The browser session of the person counts as separate from others, as it does for confirmations. */
 export const within = <T>(ctx: Ctx, orgId: string, fn: (c: Ctx) => Promise<T>): Promise<T> => insideOwn(ctx, orgId, true, async (c) => (await shut(c) ? fail('UNAVAILABLE', OWNERS_ONLY) : fn(c)))
 const op = (name: string): Op => getOp(name)!
+/** Which of these organizations are being closed, for the pages that ask for a yes: they know an organization by its number only. One this person does not belong to is not among them. */
+export const viewClosing = (env: Env, userId: string, ids: (string | null)[]): Promise<Map<string, Closing>> => person(env, userId, async (ctx) => {
+  const out = new Map<string, Closing>()
+  for (const id of new Set(ids)) { const c = id === null ? undefined : await unless(['NOT_FOUND', 'UNAVAILABLE'], within(ctx, id, closingOf)); if (c) out.set(id!, c) }
+  return out
+})
 /** An answer as clients get it: dates are text. */
 export const read = async (c: Ctx, name: string, input: Obj): Promise<Obj> => JSON.parse(JSON.stringify(await op(name).handler(c, input)))
 /** `undefined` for a refusal with one of these codes. Whatever else goes wrong still surfaces. */
@@ -219,7 +225,7 @@ const LOOKED = 50
 export const viewWaiting = (env: Env, userId: string, orgId?: string): Promise<{ stopped: boolean; orgs: Waiting[]; invitations: Awaited<ReturnType<typeof openInvites>> }> => person(env, userId, async (ctx) => {
   const orgs: Waiting[] = []
   for (const { owner, ...place } of await placesOf(ctx)) if (orgId === undefined || place.id === orgId) orgs.push(await insideOwn(ctx, place.id, true, async (c) => (await shut(c) ? { place, owner, closed: true, alone: false, empty: false, proposals: [], checks: [], approvals: [], later: 0, own: [], questions: [], pending: [], asked: [], follow: [], reports: [], unkept: 0, became: [] }
-    : await waitingFor(c, orgId ? Infinity : LOOKED).then(async (w) => ({ place, owner, closed: false, ...w, follow: (await followFor(c)).map((f) => ({ id: f.issue_id, changed: f.changed })), reports: await reportsHere(c), became: await becameHere(c), unkept: await orphans(c), alone: !await otherKeepers(c), empty: ![w.proposals, w.checks, w.approvals, w.own].some((x) => x.length) && await nothingUsable(c) })))))
+    : await waitingFor(c, orgId ? Infinity : LOOKED).then(async (w) => ({ place, owner, closed: false, ...w, follow: (await followFor(c)).map((f) => ({ id: f.issue_id, changed: f.changed })), reports: await reportsHere(c), became: (await becameHere(c)).filter((x) => x.became !== 'accepted' || !w.own.some((o) => o.ref === x.ref)), unkept: await orphans(c), alone: !await otherKeepers(c), empty: ![w.proposals, w.checks, w.approvals, w.own].some((x) => x.length) && await nothingUsable(c) })))))
   if (orgId !== undefined && !orgs.length) return notFound()
   return { stopped: await writesStopped(ctx.tx), orgs, invitations: await openInvites(ctx) }
 })
