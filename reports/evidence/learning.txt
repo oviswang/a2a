@@ -1,6 +1,6 @@
 命令：node --test --test-concurrency=3 tests/integration/learning.test.ts tests/integration/pilot.test.ts tests/integration/business-contributions.test.ts
-时间：2026-12-26T12:26:15Z
-环境：本机，虚构数据；Node 22.24.0；PostgreSQL 16.16；提交 de2048a
+时间：2026-12-26T14:18:37Z
+环境：本机，虚构数据；Node 22.24.0；PostgreSQL 16.16；提交 1566f23
 退出码：0
 
 通过 [C22] below the floor, or when queries are repeated and shifted, only the allowed state is shown
