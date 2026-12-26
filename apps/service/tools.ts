@@ -55,10 +55,12 @@ const helper = (name: string, title: string, reads: boolean, description: string
   name, title, description, inputSchema: { type: 'object', additionalProperties: false, properties, required } as Tool['inputSchema'],
   annotations: { title, readOnlyHint: reads, destructiveHint: !reads, idempotentHint: true, openWorldHint: false }, _meta: { 'a2a/confirm': reads ? 'never' : 'sometimes', 'a2a/write': !reads },
 })
+/** Not said while ORG_LEARNING is off, because find_tools does not lead there then. */
+const QUESTION = 'a question to leave for the maintainers, '
 const helpers = (origin: string): Tool[] => {
   const which = (more = '') => ({ tool: { type: 'string', minLength: 1, maxLength: 60, description: 'The exact name, as find_tools gives it.' }, arguments_json: { type: 'string', description: `Its arguments as one JSON object in a string, following input_schema from find_tools${more}. Leave out if it takes none.` } })
   return [
-    helper('find_tools', 'Find other operations / 查找其他操作', true, 'Call this when the person wants something from A2A.FUN that no listed tool does, such as members, invitations, creating or leaving an organization, a question to leave for the maintainers, connected clients, reviews, known issues, licenses, downloads, business results or exports, or when a text names an operation that is not listed. Returns the best matches with their input schemas, and the names of all others. Then call run_read_tool or run_change_tool, as run_with says. It says nothing about the organization.',
+    helper('find_tools', 'Find other operations / 查找其他操作', true, `Call this when the person wants something from A2A.FUN that no listed tool does, such as members, invitations, creating or leaving an organization, ${QUESTION}connected clients, reviews, known issues, licenses, downloads, business results or exports, or when a text names an operation that is not listed. Returns the best matches with their input schemas, and the names of all others. Then call run_read_tool or run_change_tool, as run_with says. It says nothing about the organization.`,
       { query: { type: 'string', maxLength: 200, description: 'A few English or Chinese words, or the exact name of one operation.' } }),
     helper('run_read_tool', 'Run a query / 执行一项查询', true, `Runs one operation that only reads, named by find_tools. All operations are also described at ${origin}/v1/openapi.json.`, which(), ['tool']),
     helper('run_change_tool', 'Make a change / 执行一项更改', false, "Runs one operation that changes something, named by find_tools. Only for what the person asked for. Some need the person's approval: the first call then only returns a preview and confirm_url.", which(', idempotency_key and intent_id included'), ['tool']),
@@ -92,7 +94,7 @@ export function toolbox(ops: readonly Op[], origin: string) {
   }
 
   return {
-    full, short, list: (which: 'short' | 'full', auto: boolean): Tool[] => (auto ? looking : usual)[which], get: (name: string) => listed.get(name), helps: (name: string) => extra.some((t) => t.name === name),
+    full, short, list: (which: 'short' | 'full', auto: boolean, learning = true): Tool[] => { const tools = (auto ? looking : usual)[which]; return learning ? tools : tools.map((t) => (t.name === 'find_tools' ? { ...t, description: t.description!.replace(QUESTION, '') } : t)) }, get: (name: string) => listed.get(name), helps: (name: string) => extra.some((t) => t.name === name),
     /** `learning` is false while ORG_LEARNING is off: then nothing leads to what is new work of it altogether. */
     find(args: Record<string, unknown>, learning = true) {
       check('find_tools', args)

@@ -88,7 +88,7 @@ export function mcpHandler(env: Env, ops: readonly Op[], inTurn: InTurn): (req: 
     const connection = begins || asks('tools/list') ? await connectionOf(env, caller, inTurn) : undefined
     const server = new Server({ name: 'a2a', title: 'A2A.FUN', version: VERSION, icons }, { capabilities: { tools: {} }, ...(begins ? { instructions: instructionsFor(connection, env.toolList === 'full') } : {}) })
     // It depends on the kind of client, on TOOL_LIST, and in one hint on automatic lookup, never on a role: clients keep it, and it says nothing about any organization.
-    server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: !connection || isCompanion(connection.mode, connection.name) ? box.full : box.list(env.toolList ?? 'short', !!connection.auto) }))
+    server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: !connection || isCompanion(connection.mode, connection.name) ? box.full : box.list(env.toolList ?? 'short', !!connection.auto, env.orgLearning !== 'off') }))
     server.setRequestHandler(CallToolRequestSchema, ({ params }) => call(caller, params.name, params.arguments ?? {}))
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
     res.on('close', () => { void transport.close(); void server.close() })

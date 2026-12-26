@@ -99,6 +99,7 @@ test('over HTTP and MCP: the tool lists stay as they are, the call says that it 
   const c = await s.authorize({ user: 'lin', clientName: 'Codex', singleOrg: 'studio' }), way = ways(s)
   const rpc = async (method: string, params: object) => (await (await fetch(`${s.origin}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${c.accessToken}` }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json() as any).result
   const names = async () => (await rpc('tools/list', {})).tools.map((t: any) => t.name) as string[], find = async (query?: string) => (await rpc('tools/call', { name: 'find_tools', arguments: { ...(query ? { query } : {}) } })).structuredContent.data
+  const offers = async () => /a question to leave/.test((await rpc('tools/list', {})).tools.find((t: any) => t.name === 'find_tools')?.description)
   const shown = async () => { const [some, exact] = [await find('zebra note'), await find('stand_in_leave')]; return { some: some.matches.map((m: any) => m.name).sort(), exact: exact.matches[0].name, anywhere: JSON.stringify([await find(), some, exact]).includes('stand_in_leave') } }
   const call = { http: () => s.http(c.accessToken, 'stand_in_leave', { input: { text: 'x' } }, { 'idempotency-key': newId('key') }), mcp: () => rpc('tools/call', { name: 'stand_in_leave', arguments: { text: 'x', idempotency_key: newId('key') } }),
     plain: () => rpc('tools/call', { name: 'run_change_tool', arguments: { tool: 'stand_in_leave', arguments_json: JSON.stringify({ text: 'x', idempotency_key: newId('key') }) } }) }
@@ -106,9 +107,9 @@ test('over HTTP and MCP: the tool lists stay as they are, the call says that it 
     for (const list of ['short', 'full'] as const) {
       w.env.toolList = list; const listed = await names(), usual = (await way.mcp(c.accessToken, 'search_assets', { query: '字幕' })).body
       assert.equal(listed.includes('stand_in_leave'), list === 'full'); assert.deepEqual(await shown(), { some: ['stand_in_handle', 'stand_in_leave', 'stand_in_withdraw'], exact: 'stand_in_leave', anywhere: true })
-      assert.equal((await call.mcp()).structuredContent.data.status, 'confirmation_required')
+      assert.equal((await call.mcp()).structuredContent.data.status, 'confirmation_required'); assert.equal(await offers(), list === 'short')
       await off(async () => {
-        assert.deepEqual(await names(), listed, 'clients keep the list'); const now = await shown()
+        assert.deepEqual(await names(), listed, 'clients keep the list'); assert.equal(await offers(), false, 'no word of what it would not lead to'); const now = await shown()
         assert.deepEqual([now.some, now.anywhere], [['stand_in_handle', 'stand_in_list', 'stand_in_withdraw'], false]); assert.notEqual(now.exact, 'stand_in_leave')
         const answers = [(await call.http()).body, (await call.mcp()).structuredContent, (await call.plain()).structuredContent]
         for (const a of answers) assert.deepEqual([a.code, a.message, a.retryable, a.details], ['UNAVAILABLE', 'This is switched off at the moment. This call did nothing.', false, { reason: 'org_learning_off' }])
