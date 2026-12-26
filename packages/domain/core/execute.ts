@@ -4,6 +4,7 @@ import type { Ctx, Env, Op, OrgScope, Permission, Principal, Result } from './ty
 import type { Tx } from './db.ts'
 import { AppError, fail, fromDatabase } from './errors.ts'
 import { goesOn, paused, refuseNewLearning, refuseWhenStopped } from './stop.ts'
+import { NEWER, placed, takePlace } from './place.ts'
 import { storedBytes } from './usage.ts'
 import { digestOf, doUrl, forThePerson, newId, sha256, UNTRUSTED, type Json } from './util.ts'
 
@@ -186,6 +187,14 @@ export async function alsoWaiting(ctx: Ctx, intentId: string): Promise<string> {
 }
 /** Said first, however late it is: a no is not an approval that ran out. */
 export const REFUSED = '本人拒绝了这一份，没有执行，内容已清除。除非本人自己再提出，不要重新准备。'
+/** Said of one that somebody ended on purpose, where a newer one has its place: where to go on. Nothing if there is none, or none any more. */
+export async function newerOne(ctx: Ctx, intentId: string): Promise<{ message: string; confirm_url: string } | null> {
+  const id = (await ctx.tx.one(`SELECT ${NEWER} AS id FROM confirmations c WHERE c.id=$1 AND c.user_id=$2 AND c.status='cancelled'`, [intentId, ctx.user.id]))?.['id']
+  return id ? { message: '这一份已由更新的一份代替，没有提交。请改用更新的那一份，它需要本人自己的确认。', confirm_url: `${ctx.env.appOrigin}/confirm/${id}` } : null
+}
+/** What an approval that the person gave already is answered with, when the very same text is prepared again: that one, and no second. */
+export const stillAgreed = <T>(ctx: Ctx, c: { id: string; digest: string; expires_at: Date }, preview: T) => (
+  { status: 'confirmation_required' as const, intent_id: c.id, digest: c.digest, confirm_url: `${ctx.env.appOrigin}/confirm/${c.id}`, expires_at: c.expires_at.toISOString(), org: ctx.org?.name ?? null, preview })
 
 export const PREPARE_AGAIN = '授权已变化，请重新预览并确认。'
 /**
@@ -210,7 +219,7 @@ export async function consumeConfirmation(ctx: Ctx, action: string, intentId: st
   // The page shows nothing and takes no yes any more, so nobody is sent there.
   if (c['status'] === 'pending' && c['rights_epoch'] !== (ctx.org?.rightsEpoch ?? null)) return fail('CONFIRMATION_REQUIRED', PREPARE_AGAIN)
   if (c['status'] === 'pending') return fail('CONFIRMATION_REQUIRED', '请先在安全页面核对并确认。', { confirm_url: `${ctx.env.appOrigin}/confirm/${intentId}` })
-  if (c['status'] !== 'confirmed') return fail('CONFLICT', '这次操作已取消。')
+  if (c['status'] !== 'confirmed') { const newer = await newerOne(ctx, intentId); return newer ? fail('CONFLICT', newer.message, { confirm_url: newer.confirm_url }) : fail('CONFLICT', '这次操作已取消。') }
   if (c['digest'] !== digestOf({ action, org: ctx.org?.id ?? null, payload: c['payload'] })) return fail('CONFLICT', '确认内容不一致。')
   await ctx.tx.run(`UPDATE confirmations SET status='consumed', consumed_at=$2, payload=NULL, preview=NULL WHERE id=$1`, [intentId, ctx.now])
   return { id: intentId, payload: c['payload'], digest: c['digest'] }
@@ -253,7 +262,7 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
           const c = await tx.one('SELECT status, preview, expires_at<=$3 AS late, rights_epoch IS NOT DISTINCT FROM $2 AS same FROM confirmations WHERE id=$1', [prior['response'].intent_id, ctx.org?.rightsEpoch ?? null, ctx.now])
           if (c?.['status'] === 'denied') return fail('CONFLICT', REFUSED)
           // Out of time, the old address leads nowhere, so it is prepared anew. One that was used or taken back in time is not: a late retry must not bring back what somebody erased.
-          if (!c?.['late'] || c['status'] === 'consumed') return { ...prior['response'], preview: c?.['same'] ? c['preview'] : null }
+          if (!c?.['late'] || c['status'] === 'consumed') return { ...prior['response'], preview: c?.['same'] ? c['preview'] : null, ...(c?.['status'] === 'cancelled' ? { next: '这一份已经取消，或者已由更新的一份代替，不能再确认。不要再把它的 confirm_url 给本人。' } : {}) }
           fresh = 1
         } else if (op.answersAnew) {
           const out = await op.handler(ctx, input)
@@ -262,12 +271,16 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
         } else return prior['response']
       }
       let out: unknown
-      const ask = op.confirm && intentId === undefined ? await op.confirm(ctx, input) : null
+      const place = op.place && intentId === undefined ? await takePlace(ctx, op.name, op.place(input)) : null
+      const ask = op.confirm && intentId === undefined && !place?.still ? await op.confirm(ctx, input) : null
       // Clients rely on that mark to know when they must show the person the text themselves.
-      if (op.confirm && intentId === undefined && !ask && !op.confirmSometimes) throw new Error(`${op.name}: confirm returned null without confirmSometimes`)
-      if (ask) {
-        const opened = await openConfirmation(ctx, op.name, input, ask.preview, ask.ttlMinutes), others = await alsoWaiting(ctx, opened.intent_id), next = `${ctx.connection.mode === 'single_org' ? doesIt(!!others) : ''}${others}`
-        out = { ...opened, ...(next ? { next } : {}) }
+      if (op.confirm && intentId === undefined && !ask && !place?.still && !op.confirmSometimes) throw new Error(`${op.name}: confirm returned null without confirmSometimes`)
+      if (place?.still) out = { ...stillAgreed(ctx, place.still, place.still.preview), next: '本人已经确认过内容完全相同的这一份，不用再确认。请带 intent_id 再调用一次。' }
+      else if (ask) {
+        const took = place?.took.length ? { took: place.took } : {}, shown = place?.replaces.length ? { ...ask.preview, replaces: place.replaces as unknown as Json } : ask.preview
+        const opened = await openConfirmation(ctx, op.name, { ...input as object, ...took }, shown, ask.ttlMinutes), others = await alsoWaiting(ctx, opened.intent_id), next = `${ctx.connection.mode === 'single_org' ? doesIt(!!others) : ''}${others}`
+        const notice = place ? `${placed(place, false)}${place.named === 'sent' ? '前一个问题已经留给组织，保持不变。要收回它，请用 withdraw_question。' : ''}` : ''
+        out = { ...opened, ...(notice ? { notice } : {}), ...(next ? { next } : {}) }
       } else {
         // The trusted page did it already, or is at it: once its row is free, this call gets the same answer. So does the page when the agent was faster.
         const used = intentId !== undefined && (await tx.one('SELECT status FROM confirmations WHERE id=$1 AND user_id=$2 FOR UPDATE', [intentId, ctx.user.id]))?.['status'] === 'consumed'

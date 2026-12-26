@@ -2,7 +2,8 @@
 import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
-import { DAY as LONG, ENDED_NOW, roomForText } from '#core/execute.ts'
+import { DAY as LONG, roomForText } from '#core/execute.ts'
+import { alike, type Relation } from '#core/place.ts'
 import { canonical, newId, type Json } from '#core/util.ts'
 import { substantive } from '#contracts/content-checks.mjs'
 import { refuseUnsafe } from '../assets/checks.ts'
@@ -16,7 +17,7 @@ const OPEN = 5, A_DAY = 10, ADDITIONS = 3, PAGE = 20
 // ── The person who asks ─────────────────────────────────────────────────────────────────────
 
 type Method = { ref: string; title: string }
-interface Leave { text: string; task_kind?: string; audience?: 'maintainers' | 'owners'; about_ref?: string; question_id?: string }
+interface Leave { text: string; task_kind?: string; audience?: 'maintainers' | 'owners'; about_ref?: string; question_id?: string; replaces_intent_id?: string }
 /** Checked for the preview and again once it is approved. `prior`: their own question that this adds to. */
 async function admissible(ctx: Ctx, i: Leave): Promise<{ prior: Row | undefined; about: Method | null }> {
   await inOrder(ctx)
@@ -32,15 +33,19 @@ async function admissible(ctx: Ctx, i: Leave): Promise<{ prior: Row | undefined;
   const ref = prior ? aboutOf(prior) : i.about_ref
   return { prior, about: ref ? await sharedMethod(ctx, ref) ?? (prior ? null : notFound()) : null }
 }
+/** The same words are the same question: for other people, under another task or about another version it is that one, changed. Other words are another question, unless the caller names the earlier one. */
+const sameQuestion = (i: Leave, was: Leave): Relation => {
+  const terms = (x: Leave) => canonical([x.text, x.task_kind ?? null, x.audience ?? null, x.about_ref ?? null])
+  return was.question_id !== i.question_id || !alike(was.text, i.text) ? null : terms(was) === terms(i) ? 'same' : 'changed'
+}
 const leaveQuestion = defineOp<Leave, unknown>({
   name: 'leave_question', title: '给维护人或所有者留下问题', scope: 'org', write: true, orgLearning: true,
-  description: 'Use only when the person asks to leave a question for the organization. Never offer it by yourself, and not after a lookup that failed or was not answered. If it is in their own words, do not ask again whether to send it: call this at once, then give the text, who can see it and confirm_url in one message. If you changed the words, show them first. About a method they used, use give_feedback. Send the question alone, without names, customers, secrets or conversation text. A new question needs task_kind. With question_id, one of their own from my_feedback_receipts, the text is added to it, or opens it again after an answer that did not help; give nothing else then. The person\'s name is not shown. Several previews may wait side by side, each for its own yes: after correcting a text, call cancel_share for its earlier preview. withdraw_question takes back the question.',
+  description: 'Use only when the person asks to leave a question for the organization. Never offer it by yourself, and not after a lookup that failed or was not answered. If it is in their own words, do not ask again whether to send it: call this at once, then give the text, who can see it and confirm_url in one message. If you changed the words, show them first. About a method they used, use give_feedback. Send the question alone, without names, customers, secrets or conversation text. A new question needs task_kind. With question_id, one of their own from my_feedback_receipts, the text is added to it, or opens it again after an answer that did not help; give nothing else then. The person\'s name is not shown. Several previews may wait side by side, each for its own yes: a corrected text names its earlier preview in replaces_intent_id. withdraw_question takes back the question.',
   input: input({ text: text(1000, { description: 'The question, or what is to be added to it.' }), task_kind: text(80, { description: 'Required for a new question: the kind of work as a short code such as subtitle_check, one in use where there is one.' }), audience: { enum: ['maintainers', 'owners'], description: 'Who may see it. Default maintainers, which includes owners. owners only if the person says so.' },
-    about_ref: { ...REF, description: 'Only if the question is about one version that the whole organization can see, such as skill@2.' }, question_id: text(100) }, ['text']),
+    about_ref: { ...REF, description: 'Only if the question is about one version that the whole organization can see, such as skill@2.' }, question_id: text(100), replaces_intent_id: text(100, { description: 'The earlier preview that this corrects. It ends, also if the person said yes to it already.' }) }, ['text']),
+  place: (i) => ({ compare: (was: Leave) => sameQuestion(i, was), named: i.replaces_intent_id, title: (was: Leave) => was.text }),
   confirm: async (ctx, i) => {
     const { prior, about } = await admissible(ctx, i), audience = prior?.['audience'] ?? i.audience ?? 'maintainers'
-    // The same once more takes the place of the one that waits: nobody has to confirm one question twice.
-    await ctx.tx.run(`${ENDED_NOW(3)} WHERE id IN (SELECT id FROM confirmations WHERE user_id=$1 AND org_id=$2 AND connection_id=$4 AND action='leave_question' AND status='pending' AND expires_at>$3 AND payload=$5::jsonb FOR UPDATE)`, [ctx.user.id, ctx.org.id, ctx.now, ctx.connection.id, JSON.stringify(i)])
     await roomForText(ctx)
     const before = prior ? (await eventsOf(ctx, [prior['question_id']])).filter((e) => e['mine'] && e['text']).map((e) => e['text'] as string) : []
     return { ttlMinutes: LONG, preview: { 任务类型: prior?.['task_kind'] ?? i.task_kind!, '问题（原文）': i.text, ...(before.length ? { 你原来的问题: before.length === 1 ? before[0]! : before } : {}), 组织: ctx.org.name, ...(about ? { 相关版本: about } : {}), 谁能看到: audience === 'owners' ? '你和这个组织的所有者' : '你和这个组织的维护人、所有者',

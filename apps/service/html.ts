@@ -118,6 +118,7 @@ export function forPage(action: string, preview: Record<string, unknown> | null,
   if (!preview) return preview
   // What the service filled in stands with its value, so that nobody has to look for it.
   if (action === 'commit_share' && Array.isArray(preview['filled_in'])) preview = { ...preview, filled_in: Object.fromEntries((preview['filled_in'] as string[]).map((f) => f.split('.')).map((path) => [path.at(-1)!, path.reduce((o: any, k) => o?.[k], preview)])) }
+  if ('replaces' in preview && ['commit_share', 'leave_question'].includes(action)) { const { replaces: _, ...rest } = preview; preview = rest }      // said in words above it, see pages/confirm.ts
   if (action === 'commit_share' && preview['base_ref'] === null) return { ...preview, diff: lang === 'en' ? 'All of it is new. It is listed below.' : '全部是新增内容，列在下面。' }
   if (action === 'request_export' && preview['scope'] === 'all') return { ...preview, scope: lang === 'en' ? 'Everything that may be exported' : '全部可以导出的内容' }
   return preview
