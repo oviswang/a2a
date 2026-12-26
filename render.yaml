@@ -33,9 +33,9 @@ services:
       - { key: COOKIE_KEYS, generateValue: true }
       # Who may create organizations. The operator decides it in the dashboard: open, closed, or approved emails and domains.
       - { key: ORG_CREATION, sync: false }
-      # Which tools a client without the Companion is shown: short or full. It never decides what may be called. full is what people have had
-      # until now; short only once a comparison found no worse choice of tools, see docs/deploy.md section 一.
-      - { key: TOOL_LIST, value: full }
+      # Which tools a client without the Companion is shown: short or full. It never decides what may be called. short was no
+      # worse than full when real models did the same 30 made-up tasks with both, see docs/deploy.md section 一.
+      - { key: TOOL_LIST, value: short }
       # What organization learning adds: "on" or "off", in quotes, or YAML reads true and false. off stops new things of it only, see docs/deploy.md
       # section 一. It is off until the operator decides otherwise.
       - { key: ORG_LEARNING, value: "off" }

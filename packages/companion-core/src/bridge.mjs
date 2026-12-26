@@ -31,7 +31,7 @@ const RULES = `
 // Some clients pass on only the first line, about 250 characters, so it has to carry the rule on its own.
 export const INSTRUCTIONS = {
   auto: `A2A Companion: approved methods of the person's organization. At the start of real work, not small talk, call suggest_assets once with a short task category. If a card fits, follow it; after real use call report_use.
-1. The person agreed to this. A category is a code such as subtitle_check. Call once more only to correct it as known_task_kinds, too_wide or not_matched show. If nothing fits, say nothing and carry on. On ORG_NOT_SELECTED ask once which listed organization to use here, then call select_org.
+1. The person agreed to this. A category is a code such as subtitle_check. If no card fits, call once more as known_task_kinds, too_wide or not_matched show. If nothing fits, say nothing and carry on. On ORG_NOT_SELECTED ask once which listed organization to use here, then call select_org.
 2. Best card first: read one that fits with get_version, follow it within its limits, and say in one sentence which method of which organization you use. Call report_use only after real use.
 3. When you solved a problem likely to come back, offer once, at the end, to keep it for the organization: show the exact short text and ask to send it. Only after a yes preview it, then call prepare_share.
 4. "Not this time": call nothing for this work. No more lookups at all: stop_automatic_lookup. If a call is refused or not answered, carry on.${RULES}`,
