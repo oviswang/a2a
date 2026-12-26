@@ -2,7 +2,7 @@
 import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
-import { digestOf, newId, parseRef, type Json } from '#core/util.ts'
+import { digestOf, newId, type Json } from '#core/util.ts'
 import { accessParams, isKeeper, type Node } from '#domain/access.ts'
 import { dependents, mayReview, nodeRef, parseNode, requiredNodes } from '#domain/capabilities/graph.ts'
 import { scan } from '#contracts/content-checks.mjs'

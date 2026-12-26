@@ -2,7 +2,7 @@
  * V9.2.3, L5: a correction comes back to whoever reported the problem and to the work that was done before it. Three facts stay apart: there is a corrected
  * version, the old work was looked at again, somebody else succeeded with the new one. Made-up people and content.
  */
-import test, { after } from 'node:test'
+import test from 'node:test'
 import assert from 'node:assert/strict'
 import { migrate } from '../../scripts/migrate.ts'
 import { rejects, world, type Session, type World } from '../harness.ts'

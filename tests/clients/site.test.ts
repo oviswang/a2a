@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { LANGS, NO_BROWSER, OVERFLOW, ROOT, buildSite, loadPlaywright, serveSite, tempDir, visitor, type Override } from './site.kit.ts'
+import { NO_BROWSER, OVERFLOW, ROOT, buildSite, loadPlaywright, serveSite, tempDir, visitor, type Override } from './site.kit.ts'
 
 const options = { skip: NO_BROWSER, timeout: 90_000 }
 

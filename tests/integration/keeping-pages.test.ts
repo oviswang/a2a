@@ -135,7 +135,7 @@ test('a maintainer recommends a version, goes back and blocks it; a second maint
 
 test('members, other organizations and forged forms get nothing from any of the pages', async () => {
   const { w, as, mei, ana, lin, vera } = await studio(); await shut(w); await ready(w); await passed(w)
-  for (const [path, ops] of Object.entries(OPS)) {
+  for (const path of Object.keys(OPS)) {
     const at = `/do/${path}`; assert.ok([403, 404].includes((await lin.open(`${at}/studio`)).status), `${path} for a member`); assert.equal((await vera.open(`${at}/studio`)).status, 404, path); assert.equal((await vera.open(`${at}/nowhere`)).status, 404, path)
     if (['exports', 'licenses'].includes(path)) assert.equal((await ana.open(at)).status, 403, `${path} for a maintainer`)
   }
