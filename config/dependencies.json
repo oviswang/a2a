@@ -22,6 +22,7 @@
     "@types/pg": { "outbound": "none", "why": "types" },
     "@types/yauzl": { "outbound": "none", "why": "types" },
     "@types/yazl": { "outbound": "none", "why": "types" },
+    "mcp-remote": { "outbound": "none", "why": "the helper program that the website names for agents that cannot sign in by themselves. Only the tests start it, against a service on the same computer, never part of the service" },
     "playwright": { "outbound": "none", "why": "drives the browser of the website tests, only from .github/browser, never part of the service" },
     "typescript": { "outbound": "none", "why": "type checking, development only" }
   }
