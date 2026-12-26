@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { toolbox } from '../../apps/service/tools.ts'
 import { allOps } from '#domain/registry.ts'
 
 const root = new URL('../..', import.meta.url).pathname, read = (f: string) => readFileSync(join(root, f), 'utf8'), names = new Set(allOps.map((o) => o.name))
@@ -18,7 +19,8 @@ const PAGE_OFFERS_LESS = ['assign_maintainer', 'request_export', 'get_version']
 function onlyThere(): Set<string> {
   const found = new Set(Object.values(IN_PLACE).flat())
   for (const o of allOps.filter((x) => x.sensitive)) if (!o.page || [{}, ...Object.keys((o.input as any).properties).map((k) => ({ [k]: 'x' }))].some((i) => o.page!(i) === undefined)) found.add(o.name)
-  for (const [, n] of /COMPANION_ONLY[^=]*= new Set\(\[([^\]]+)\]/.exec(read('apps/service/tools.ts'))![1]!.matchAll(/'(\w+)'/g)) found.add(n!)
+  const box = toolbox(allOps, 'https://api.a2a.example')
+  for (const o of allOps.filter((x) => !x.httpOnly && !x.sensitive)) try { box.inside('run_read_tool', { tool: o.name, arguments_json: '{}' }) } catch (e) { if (['UNTRUSTED_SESSION', 'NEW_SESSION_REQUIRED'].includes((e as { code?: string }).code!)) found.add(o.name) }
   return found
 }
 
