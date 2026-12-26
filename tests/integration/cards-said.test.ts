@@ -73,3 +73,13 @@ test('a file of a method that may not be used now says so beside it, and is stil
   await w.sql(`UPDATE asset_details SET details=details||'{"valid_until":"2026-01-01T00:00:00Z"}' WHERE asset_id='old-part'`)
   const got = await file(); assert.equal(got.notice, NOT_NOW); assert.ok(JSON.parse(got.content).payload); assert.doesNotMatch(JSON.stringify(got), /old-part/, 'not which part')
 })
+
+test('the preview of an export names the versions in it that may not be used now, and leaves them in', async () => {
+  const x = await world(), owner = await x.session('mei', 'claude_code', 'studio'), preview = async () => (await owner.call('request_export', { scope: { kinds: ['skill', 'knowledge'] } })).preview as Obj
+  await put(x, 'whole@1', about('file_work')); await put(x, 'old-part@1', { kind: 'knowledge', ...about('file_part') }); await join(x, 'whole@1', 'old-part@1', 'depends_on', 'required')
+  const before = await preview(); assert.equal('注意' in before, false)
+  await x.sql(`UPDATE asset_details SET details=details||'{"valid_until":"2026-01-01T00:00:00Z"}' WHERE asset_id='old-part'`); const after = await preview()
+  assert.deepEqual(after['注意'], ['其中 1 个版本目前不建议使用，因为已经停用，或者需要的内容现在不能使用：whole@1。它们仍会包含在内。']); assert.equal(after['included'].versions, before['included'].versions - 1, 'only the expired part stays behind')
+  for (let n = 0; n < 7; n++) await put(x, `stopped-${n}@1`, { ...about('file_work'), status: 'suspended' })
+  assert.match((await preview())['注意'][0], /^其中 8 个版本[^]*：stopped-0@1、stopped-1@1、stopped-2@1、stopped-3@1、stopped-4@1 等。它们仍会包含在内。$/)
+})

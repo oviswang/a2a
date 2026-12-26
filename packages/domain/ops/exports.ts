@@ -3,11 +3,11 @@ import { defineOp } from '#core/types.ts'
 import type { Tx, Row } from '#core/db.ts'
 import { KINDS } from '#contracts/kinds.ts'
 import { fail, notFound } from '#core/errors.ts'
-import { canonical, newId, type Json } from '#core/util.ts'
+import { canonical, newId, parseRef, type Json } from '#core/util.ts'
 import type { Job, JobHandler } from '#domain/worker.ts'
 import { heldBack } from '#domain/capabilities/author.ts'
 import { unjudged } from '#domain/capabilities/graph.ts'
-import type { Node } from '#domain/access.ts'
+import { lacking, type Node } from '#domain/access.ts'
 import { contentProblems, stopReason, type Problem } from '#domain/exports/checks.ts'
 import { contentRows, loadNotes, loadVersions, planExport, versionRows, type ExportScope, type Frozen } from '#domain/exports/plan.ts'
 import { pack } from '#domain/exports/pack.ts'
@@ -32,6 +32,12 @@ async function plan(ctx: Ctx, input: Request) {
   return p
 }
 
+/** Versions that leave all the same and that nobody is advised to use now: stopped ones, and those that need something which may not be used. An owner may leave them out by name. */
+async function notAdvised(ctx: Ctx, versions: Frozen['versions']): Promise<string[]> {
+  const short = await lacking(ctx, versions.filter((v) => v.status === 'verified').map((v) => parseRef(v.ref)!)), refs = versions.filter((v) => ['suspended', 'retired'].includes(v.status) || short.has(v.ref)).map((v) => v.ref)
+  return refs.length ? [`其中 ${refs.length} 个版本目前不建议使用，因为已经停用，或者需要的内容现在不能使用：${refs.slice(0, 5).join('、')}${refs.length > 5 ? ' 等' : ''}。它们仍会包含在内。`] : []
+}
+
 /** What a person sees right now. A finished package whose rights have since narrowed is already blocked, even before anything rewrites its row. */
 async function present(ctx: Ctx, x: Row) {
   let status: string = x['status'], reason: string | null = x['block_reason']
@@ -48,7 +54,7 @@ async function present(ctx: Ctx, x: Row) {
 export const exportOps: Op[] = [
   defineOp<Request, unknown>({
     name: 'request_export', title: '导出组织资料',
-    description: 'Owners only. Use when the owner asks to take the organization\'s permitted material out as one offline package. The first call returns a preview: how many versions by type, capabilities, delivery forms, feedback, reviews, recorded human checks and batches are included, how many items are left out by reason, and whether business figures can be recomputed. After the owner approves on the trusted page, repeat with intent_id to queue the build, then poll export_status. The preview lists counts only and never names what is left out. Anything added after the preview is not in the package; if business figures changed meanwhile, preview again. Queued does not mean the package exists or may still be downloaded.',
+    description: 'Owners only. Use when the owner asks to take the organization\'s permitted material out as one offline package. The first call returns a preview: how many versions by type, capabilities, delivery forms, feedback, reviews, recorded human checks and batches are included, how many items are left out by reason, whether business figures can be recomputed, and which included versions may not be used now. After the owner approves on the trusted page, repeat with intent_id to queue the build, then poll export_status. It never names what is left out. Anything added after the preview is not in the package; if business figures changed meanwhile, preview again. Queued does not mean the package exists or may still be downloaded.',
     input: { type: 'object', additionalProperties: false, properties: { scope: { anyOf: [{ const: 'all' }, { type: 'object', additionalProperties: false, properties: {
       kinds: { type: 'array', minItems: 1, uniqueItems: true, items: { enum: [...KINDS] }, description: 'Only these asset types.' },
       exclude: { type: 'array', maxItems: 500, uniqueItems: true, items: { type: 'string', pattern: '^[a-z0-9][a-z0-9._-]{0,79}@[1-9][0-9]{0,8}$' }, description: 'Exact versions to leave out, such as skill@1.' } } }], description: 'Default "all": everything the organization may export.' } } },
@@ -56,8 +62,9 @@ export const exportOps: Op[] = [
     confirm: async (ctx, input) => {
       const { counts, frozen, problems } = await plan(ctx, input)
       input.shown = frozen
+      const warnings = await notAdvised(ctx, frozen.versions)
       return { preview: { scope: frozen.scope, included: { versions: counts.versions, by_kind: counts.by_kind, capabilities: counts.capabilities, deliveries: counts.deliveries, feedback: counts.feedback, reviews: counts.reviews, checkpoints: counts.checkpoints, batches: counts.batches }, excluded: counts.excluded, withheld_batches: counts.withheld_batches,
-        evidence_status: counts.evidence_status, content_problems: problems.length, available_hours: ctx.env.ttl.exportHours } }
+        evidence_status: counts.evidence_status, content_problems: problems.length, available_hours: ctx.env.ttl.exportHours, ...(warnings.length ? { 注意: warnings } : {}) } }
     },
     handler: async (ctx, input) => {
       const { frozen, counts } = await plan(ctx, input)
