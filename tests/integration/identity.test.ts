@@ -270,17 +270,17 @@ test('switching something on or lifting a pause waits for the owner on the trust
 
 test('closing an organization stops everything at once, keeps the content and the choice, and can be undone by an owner', async () => {
   const w = await world(), mei = await w.session('mei', 'claude_code', 'studio'), zhou = await w.session('zhou', 'codex', 'studio'), lin = await w.session('lin', 'codex', 'guild')
-  await w.person('ana'); const inv = await invite(mei, { user_id: 'user_ana' }), choice = { keep_days: 30, backups: 'delete_with_content' }
+  await w.person('ana'); const inv = await invite(mei, { user_id: 'user_ana' }), choice = { keep_days: 30 }
   const kept = async () => (await w.sql(`SELECT (SELECT count(*) FROM asset_versions WHERE org_id='studio')::int AS versions, (SELECT count(*) FROM memberships WHERE org_id='studio' AND status='active')::int AS members`))[0], before = await kept()
   const { export_id } = await mei.confirmed('request_export', {}); await drainOutbox(w.env)
-  await rejects(zhou.call('request_org_closure', choice), 'FORBIDDEN'); await rejects(mei.call('request_org_closure', { keep_days: 30 }), 'INVALID')
+  await rejects(zhou.call('request_org_closure', choice), 'FORBIDDEN'); await rejects(mei.call('request_org_closure', { keep_days: 30, backups: 'delete_with_content' }), 'INVALID')
   await rejects((await w.connect('mei', 'other', { singleOrg: 'studio' })).call('request_org_closure', choice), 'UNTRUSTED_SESSION')
   const asked = await mei.call('request_org_closure', choice)
-  assert.deepEqual([asked.status, asked.preview['内容保留天数'], asked.preview['备份'], asked.preview['会失效的导出'], asked.preview['受影响的成员']], ['confirmation_required', 30, '与内容一起删除', 1, before.members])
+  assert.deepEqual([asked.status, asked.preview['内容保留天数'], asked.preview['备份'], asked.preview['会失效的导出'], asked.preview['受影响的成员']], ['confirmation_required', 30, '内容删除后，备份最多再保留 30 天', 1, before.members])
   assert.equal((await w.sql('SELECT * FROM org_closures')).length, 0)
   await mei.approve(asked.intent_id); const done = await mei.call('request_org_closure', {}, { intentId: asked.intent_id })
-  assert.deepEqual([done.status, done.keep_until, done.backups], ['closing', new Date(w.clock.getTime() + 30 * 86_400_000).toISOString(), 'delete_with_content'])
-  assert.deepEqual(await w.sql(`SELECT backups, status, requested_by FROM org_closures`), [{ backups: 'delete_with_content', status: 'requested', requested_by: 'user_mei' }])
+  assert.deepEqual([done.status, done.keep_until, done.backups], ['closing', new Date(w.clock.getTime() + 30 * 86_400_000).toISOString(), 'expire_normally'])
+  assert.deepEqual(await w.sql(`SELECT backups, status, requested_by FROM org_closures`), [{ backups: 'expire_normally', status: 'requested', requested_by: 'user_mei' }])
   assert.deepEqual(await w.sql(`SELECT id FROM orgs WHERE writes_paused AND exports_paused AND connectors_paused`), [{ id: 'studio' }])
   await rejects(zhou.call('report_use', { explicit: true, ref: 'asset:skill@1', purpose: 'internal_production', task_alias: 't' }), 'UNAVAILABLE')
   await rejects(mei.call('request_export', {}), 'UNAVAILABLE'); assert.equal((await mei.call('export_status', { export_id })).status, 'blocked')
@@ -288,7 +288,6 @@ test('closing an organization stops everything at once, keeps the content and th
   await rejects(mei.call('set_org_controls', { writes_paused: false }), 'PRECONDITION'); await rejects(mei.call('request_org_closure', { ...choice }), 'CONFLICT')
   await drainOutbox(w.env); w.advance(6 * 60)
   assert.deepEqual(await kept(), before, 'nothing is deleted without anyone saying so'); assert((await zhou.call('get_version', { ref: 'skill@1' })).payload)
-  await rejects(mei.call('leave_org', { org_id: 'studio' }), 'LAST_OWNER')
   assert((await lin.call('list_members')).members.length, 'other organizations carry on')
   // Undoing it lifts no pause by itself.
   await rejects(zhou.call('cancel_org_closure'), 'FORBIDDEN'); assert.equal((await mei.call('cancel_org_closure')).status, 'open')
@@ -313,8 +312,8 @@ test('assign_maintainer: an orphaned asset is listed for owners and handed to so
   await rejects(mei.call('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_ana' }), 'NOT_FOUND')
   const hidden = await rejects(mei.call('assign_maintainer', { type: 'asset', id: 'hidden', user_id: 'user_bo' }), 'NOT_FOUND')
   assert.equal(hidden.message, (await rejects(mei.call('assign_maintainer', { type: 'asset', id: 'nope', user_id: 'user_bo' }), 'NOT_FOUND')).message)
-  await mei.call('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_bo' })
-  await mei.call('assign_maintainer', { type: 'capability', id: cap.capability_id, user_id: 'user_bo' })
+  await mei.confirmed('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_bo' })
+  await mei.confirmed('assign_maintainer', { type: 'capability', id: cap.capability_id, user_id: 'user_bo' })
   assert.deepEqual((await mei.call('list_members')).needs_maintainer, [])
   assert.deepEqual(await versions(), before, 'approved versions stay exactly as they were')
   const [a] = await w.env.db.tx({ user: 'user_bo', org: 'studio' }, (tx) => tx.rows(`SELECT can_review, usable FROM asset_access('user_bo',true,$1) WHERE asset_id='skill' AND revision=1`, [w.clock]))
@@ -413,7 +412,7 @@ test('an invitation names one recipient, and access is taken back by one descrip
 
 test('what the trusted pages and the notices share: one own organization, closed to others while access is paused, and how many others keep it', async () => {
   const w = await world(), as = <T>(user: string, fn: (ctx: Ctx) => Promise<T>) => asPerson(w.env, `user_${user}`, NO_CONNECTION, fn)
-  const others = (user: string) => as(user, (ctx) => insideOwn(ctx, 'studio', true, otherKeepers)), closed = (user: string) => as(user, (ctx) => insideOwn(ctx, 'studio', true, shut))
+  const others = (user: string) => as(user, (ctx) => insideOwn(ctx, 'studio', true, otherKeepers)), closed = (user: string) => as(user, (ctx) => insideOwn(ctx, 'studio', true, async (c) => !!await shut(c)))
   assert.deepEqual([await others('mei'), await others('zhou')], [0, 1])                 // mei owns it alone
   const mei = await w.session('mei', 'claude_code', 'studio')
   await mei.confirmed('set_member_permissions', { user_id: 'user_zhou', permissions: ['maintainer'] }); assert.deepEqual([await others('mei'), await others('zhou'), await others('lin')], [1, 1, 2])

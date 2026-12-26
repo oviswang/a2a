@@ -38,10 +38,12 @@ export async function control(url: string, what: Control, waitSeconds = 60): Pro
     }
     const stop = await open(), cleaned = (await one(`SELECT finished_at, finished_at < now() - interval '13 hours' AS late FROM upkeep WHERE job='clean_up'`)), late = (await one(`SELECT count(*) AS n, min(next_at) AS since FROM outbox WHERE status='queued' AND next_at < now() - interval '5 minutes'`))!
     const given = (await c.query(`SELECT org_id, topic, last_error_code AS code, count(*) AS n, max(next_at) AS last FROM outbox WHERE status='manual_review' GROUP BY 1,2,3 ORDER BY 5 DESC LIMIT 50`)).rows as Row[]
+    const over = (await c.query(`SELECT org_id, keep_until FROM org_closures WHERE status='requested' AND keep_until<=now() ORDER BY keep_until, org_id`)).rows as Row[]
     return [stop ? `写入：已停止，从 ${time(stop['stopped_at'])} 起` : '写入：正常',
       `等待超过 5 分钟的后台任务：${late['n']}${late['since'] ? `，最早的本应在 ${time(late['since'])} 运行` : ''}`,
       `清理结束满 30 天的记录（每 6 小时）：${cleaned ? `最近一次完成于 ${time(cleaned['finished_at'])}${cleaned['late'] ? '，已经晚了。请查日志里的 job.loop_failed' : ''}` : '还没有完成过'}`,
-      `已放弃、等待人工处理的后台任务：${given.length ? '' : '没有'}`, ...given.map((g) => `- ${g['org_id']} · ${g['topic']} · ${g['code']} × ${g['n']} · 最近 ${time(g['last'])}${g['topic'] === 'export.build' ? ' · 由组织所有者重新申请导出' : ''}`)]
+      `已放弃、等待人工处理的后台任务：${given.length ? '' : '没有'}`, ...given.map((g) => `- ${g['org_id']} · ${g['topic']} · ${g['code']} × ${g['n']} · 最近 ${time(g['last'])}${g['topic'] === 'export.build' ? ' · 由组织所有者重新申请导出' : ''}`),
+      `保留期已满、等你删除的组织：${over.length ? '' : '没有'}`, ...over.map((o) => `- ${o['org_id']} · 期满于 ${time(o['keep_until'])} · 删除：bash scripts/operator.sh delete-org`)]
   } finally { await c.end() }
 }
 

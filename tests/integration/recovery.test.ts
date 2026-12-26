@@ -48,7 +48,7 @@ before(async () => {
 after(async () => { await p?.drop(); await c.end(); rmSync(home, { recursive: true }) })
 
 const running = new Set<ChildProcess>()
-const mine = () => readdirSync('/tmp').filter((n) => n.startsWith('a2a-rehearsal.')).map((n) => join('/tmp', n)).filter((d) => { try { return pids.has(readFileSync(join(d, 'pid'), 'utf8').trim()) } catch { return false } })
+const mine = () => readdirSync('/tmp').filter((n) => n.startsWith('a2a-rehearsal.') && pids.has(n.split('.')[1]!)).map((n) => join('/tmp', n))
 const pids = new Set<string>()
 /** Starts the command the way a terminal does: a process group of its own, the pasted line on its input. */
 function rehearse(paste = `${p.source}?sslmode=disable`, command = 'rehearse-restore') {
@@ -196,4 +196,14 @@ test('access taken away before a rollback or a restore stays away: the release i
   const run = spawn(process.execPath, ['scripts/withdrawn-demo.ts'], { cwd: root, env: { ...process.env, TEST_DATABASE_URL: adminUrl }, stdio: ['ignore', 'pipe', 'pipe'] }); let out = '', err = ''
   run.stdout.on('data', (d) => { out += d }); run.stderr.on('data', (d) => { err += d })
   assert.equal(await new Promise((r) => run.on('exit', r)), 0, err.slice(-2000)); assert.equal(out.match(/^✓/gm)?.length, 10, out)
+})
+
+test('two rehearsals at once leave each other alone, even while one has only just made its folder', async (t) => {
+  // The first one is held in that very moment, until a second one has looked for what was left behind.
+  const held = join(home, 'held'), go = join(home, 'go'); t.after(() => rmSync(join(home, 'mktemp')))
+  writeFileSync(join(home, 'mktemp'), `#!/bin/sh\nd=$(/usr/bin/mktemp "$@"); case "$d" in *a2a-rehearsal*) if [ ! -e ${held} ]; then echo "$d" > ${held}; while [ ! -e ${go} ]; do sleep 0.05; done; fi;; esac; echo "$d"\n`); chmodSync(join(home, 'mktemp'), 0o755)
+  const first = rehearse(); await until(() => existsSync(held) && readFileSync(held, 'utf8').trim())
+  const second = rehearse('postgresql://nobody:x@127.0.0.1:1/none?sslmode=disable'); assert.equal(await second.ended, 1, second.said())
+  const kept = existsSync(readFileSync(held, 'utf8').trim()); writeFileSync(go, ''); assert(kept, 'the folder of the first is still there')
+  assert.equal(await first.ended, 0, first.said()); await nothingLeft()
 })

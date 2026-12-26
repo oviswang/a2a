@@ -11,7 +11,8 @@ const noted = obj({ stopped_uses: describe(count, 'Versions this person recorded
 { to_check: describe(count, 'Unapproved versions that this person may review and has not judged yet. Nothing is said of what others have done.'), longest_wait_days: describe(count, 'Only when an author has waited three days or more for this person\'s check: how many, at the most. Those come first.'), to_approve: describe(count, 'Versions they judged that have what an approval needs and are theirs to approve.'), to_settle: describe(count, 'Versions that everybody has checked and that are theirs to decide on, where the checks do not settle it.'), results: describe(count, 'What became of their own proposals and versions since they were last told: accepted, returned, rejected, checked or approved. get_my_contributions has the reasons of a check.'),
   without_maintainer: describe(count, 'For owners: things whose maintainer has left or may not look after them any more. They choose a new one on the page the message names.'),
   own_waiting: describe(count, 'Their own work that waits for a second maintainer whom the organization does not have yet.'),
-  questions: describe(count, 'Questions that members left and this person can deal with now. list_questions lists them.'), not_handed_in: describe(count, 'Texts of their own that they prepared to share or ask and that were never handed in, since they were last told: not confirmed in time, agreed to but not submitted by an agent, or ended by a change of rights. The content is erased. The page the message names says which organization and why.'), replies: describe(count, 'Their own questions that a maintainer answered or asked back about since they were last told. my_feedback_receipts has them.') })
+  questions: describe(count, 'Questions that members left and this person can deal with now. list_questions lists them.'), not_handed_in: describe(count, 'Texts of their own that they prepared to share or ask and that were never handed in, since they were last told: not confirmed in time, agreed to but not submitted by an agent, or ended by a change of rights. The content is erased. The page the message names says which organization and why.'), replies: describe(count, 'Their own questions that a maintainer answered or asked back about since they were last told. my_feedback_receipts has them.'),
+  taken_over: describe(count, 'Things they looked after that an owner gave to another maintainer since they were last told.') })
 const attention = describe(noted, 'Only when there is something to say. Tell the person once.')
 /** What an ordinary lookup may bring along. */
 export const inPassing = describe({ ...noted, properties: { ...noted['properties'] as object, how: str }, required: [...noted['required'] as string[], 'how'] }, 'At most once in 20 hours for this person and organization, and only when there is something to say. how says when to mention it.')
@@ -74,7 +75,7 @@ export const identitySchemas: Record<string, OpDoc> = {
     example: { input: { org_id: 'org_demo' }, data: { status: 'left', org_id: 'org_demo', org_name: '示例工作室', note: NOTE } },
   },
   assign_maintainer: {
-    output: obj({ type: oneOf('asset', 'capability'), id: str, maintainer: describe(str, 'Alias of the new maintainer.') }),
+    output: confirmable(obj({ type: oneOf('asset', 'capability'), id: str, maintainer: describe(str, 'Alias of the new maintainer.') })),
     example: { input: { type: 'asset', id: 'skill', user_id: 'user_demo' }, data: { type: 'asset', id: 'skill', maintainer: '林' } },
   },
   set_org_controls: {
@@ -82,8 +83,8 @@ export const identitySchemas: Record<string, OpDoc> = {
     example: { input: { writes_paused: true }, data: { writes_paused: true, access_paused: false, exports_paused: false, connectors_paused: false, auto_archive: false, auto_suggest: false, background_notices: false } },
   },
   request_org_closure: {
-    output: confirmable(obj({ status: is('closing'), org_name: str, closure_id: str, keep_until: time, backups: oneOf('delete_with_content', 'expire_normally'), note: str })),
-    example: { input: { keep_days: 30, backups: 'expire_normally' }, data: { status: 'closing', org_name: '示例工作室', closure_id: 'closure_demo', keep_until: '2027-01-23T08:00:00.000Z', backups: 'expire_normally', note: '写入、业务连接和导出已停止。内容还没有删除，保留期满后由服务运营方删除。' } },
+    output: confirmable(obj({ status: is('closing'), org_name: str, closure_id: str, keep_until: time, backups: is('expire_normally'), note: str })),
+    example: { input: { keep_days: 30 }, data: { status: 'closing', org_name: '示例工作室', closure_id: 'closure_demo', keep_until: '2027-01-23T08:00:00.000Z', backups: 'expire_normally', note: '写入、业务连接和导出已停止。内容还没有删除，成员在保留期内仍可以查看，期满后由服务运营方删除。' } },
   },
   cancel_org_closure: {
     output: obj({ status: is('open'), org_name: str, note: str }),
