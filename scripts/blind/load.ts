@@ -23,7 +23,7 @@ const STATES: [RegExp, State][] = [[/^(verified|approved|current|active|valid|su
 /** The set was written without knowing our names. What each kind means there and what it is here, translated by meaning. The other five have the same name. */
 export const THEIRS: Record<string, Kind> = { standard: 'judgment', fact: 'knowledge', result: 'outcome', improvement: 'learning', example: 'success' }
 /** Said again with every result. */
-export const DIFFERENCES = ['conditions.work has no field in our model: it stands word for word at the end of the text of the method', 'the task is the one entry of task_kinds, and approval is set in the database', 'a superseded version is an approved one with a newer revision', 'one license for each license name and end date',
+export const DIFFERENCES = ['conditions.work has no field in our model: it stands word for word at the end of the text of the method', 'the task is the one entry of task_kinds, and approval is set in the database', 'a superseded version is an approved one with a newer revision', 'a workflow of the set has no separate steps or checks of a person', 'one license for each license name and end date',
   `the set names some kinds otherwise, and they were translated by meaning: ${Object.entries(THEIRS).map(([theirs, ours]) => `${theirs} is ${ours}`).join(', ')}; workflow, skill, decision, failure and resource have the same name`, 'and some states: approved is verified, draft is candidate, stopped is suspended, expired is past license']
 
 export const assetId = (asset: string): string => { const id = asset.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^[^a-z0-9]+/, ''); if (!id) throw new Error('an asset without a usable name'); return id }
@@ -37,7 +37,7 @@ export function methodOf(r: Obj, n = 0): Method {
   const until = r['valid_until'] ? new Date(r['valid_until']) : null; if (until && Number.isNaN(+until)) throw wrong('a date that cannot be read')
   // A license that ran out is a state of its own, whether the record says so or only its date does.
   const over = !!until && +until < Date.now(), state: State = said_state === 'approved' && over ? 'expired' : said_state
-  return { id: assetId(String(r['asset'])), revision, org: r['org'], kind, task_kinds: [r['task']].flat().map(String), title: String(r['title']), payload: { [MAIN[kind]!]: [String(r['content']), ...said].join('\n') }, details: { search_words: words.slice(0, 12).map((w) => w.slice(0, 60)) },
+  return { id: assetId(String(r['asset'])), revision, org: r['org'], kind, task_kinds: [r['task']].flat().map(String), title: String(r['title']), payload: { [MAIN[kind]!]: [String(r['content']), ...said].join('\n') }, details: { search_words: words.slice(0, 12).map((w) => w.slice(0, 60)), ...(kind === 'workflow' ? { ordered_steps: [], required_checks: [] } : {}) },
     languages: values(r['conditions']?.languages), markets: values(r['conditions']?.markets), state, restricted: /restricted|private|personal/i.test(String(r['scope'])), license: assetId(String(r['license'] || 'team-internal')), valid_until: until && (state !== 'expired' || over) ? until.toISOString() : null }
 }
 /** Our fixed reference for each id of the set. */
