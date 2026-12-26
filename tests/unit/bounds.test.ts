@@ -9,8 +9,9 @@ import { grantsTools, isPlaceholder, scan, spellOut } from '#contracts/content-c
 import { hasContact, scoreOnly, validateCandidate, validateDraft, KINDS } from '#contracts/kinds.ts'
 
 const SIZE = 64 * 1024
-/** The best of three, so that a busy machine does not count as a slow check. */
-const time = (work: () => unknown): number => Math.min(...[1, 2, 3].map(() => { const t = performance.now(); work(); return performance.now() - t }))
+/** Milliseconds of work by this process, the best of three. Other programs on a busy machine do not count. */
+const spent = (work: () => unknown): number => { const at = process.cpuUsage(); work(); const { user, system } = process.cpuUsage(at); return (user + system) / 1000 }
+const time = (work: () => unknown): number => Math.min(...[1, 2, 3].map(() => spent(work)))
 const PUMPS = ['a', 'A', '0', ' ', '\n', '\t', '-', '_', '.', '@', '/', ':', '"', '`', '\\', '=', '元', '百', '👩', '👩\u200d', '\ufe0f', 'LY-', 'A-', 'AB_-', 'a-', 'a.', 'a@', 'a@a.', 'a/', 'a/a@', 'a a', 'user:', 'user:\n', '\nuser', '"role":', 'curl ', 'eyJaaaaaaaa.', 'password', 'password:', 'password="', 'token ', 'sk-', 'bearer ',
   '-----BEGIN ', '-----BEGIN A', '://', 'a://', 'ab://a:', 'org:', 'org:a', 'org_', 'org_0', '```', '```sh', 'import(', 'C:\\Users\\', '"/home/', 'MII', 'MIIaaa', '---\n', '--', 'x\n', 'data:', 'data:a/a', 'eval ', '19', 'postinstall ', '-ONLY', 'A-ONLY', '。', '?!', ')', '.x']
 const HEADS = ['', 'a', '"', 'x/', 'a@', 'org:', '---\n', 'password=', 'user:\nuser:\n']
