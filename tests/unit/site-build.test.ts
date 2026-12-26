@@ -418,6 +418,21 @@ test('the privacy policy says in both languages what is kept about a reminder, w
     /tell members who may read a method who wrote it/, /让能查看一个方法的成员知道是谁写的/, /see the question but not your name/, /能看到提问，看不到你的名字/]) assert.match(policy, said)
 })
 
+test('the privacy policy and the terms promise no more than the service does, the same in both languages', () => {
+  const read = (name: string) => readFileSync(join(ROOT, `site/${name}/index.html`), 'utf8').split('<article id="zh"'), [en, zh] = read('privacy') as [string, string], [termsEn, termsZh] = read('terms') as [string, string]
+  for (const [text, all] of [
+    // What is confirmed on a page, what is not, and where the text is meanwhile. Whose yes carries it out differs for the Companion.
+    [en, [/your yes there carries it out\. Only with the A2A Companion/, /share something or to leave a question, the text you chose arrives here first/, /Feedback[^<]*sends it after your yes in the chat; there is no page for it, and you cannot take it back/]],
+    [zh, [/你在页面上同意，就执行了。只有通过 A2A Companion/, /决定分享或留下提问时，选中的那段文字会先到达这里/, /反馈：你在对话里同意后，由智能体直接发出，没有确认页面，也不能撤回/]],
+    // Nobody in an organization can delete, a name stays after leaving, and so does the record of a connection.
+    [en, [/Nobody in the organization can delete it/, /stopped[^<]*does not delete it/, /once the period its owner chose has ended/, /goes on showing your name/, /client you disconnected stays/]],
+    [zh, [/组织里没有人能删除/, /停用[^<]*不等于删除/, /所有者选定的保留期满后/, /继续显示你的名字/, /断开的客户端[^<]*会保留/]],
+    [termsEn, [/an owner can export what may be exported, as long as exports are not paused and the organization is not being closed/]], [termsZh, [/只要导出没有暂停、组织没有在注销，所有者可以导出允许导出的内容/]],
+  ] as const) for (const said of all) assert.match(text, said)
+  assert.doesNotMatch(en + zh, /until the organization removes it|直到组织移除内容|<li>What you confirm:[^<]*feedback|<li>经你确认的内容：[^<]*反馈/); assert.doesNotMatch(termsEn + termsZh, /assets at any time|可以随时导出/)
+  for (const [a, b] of [[en, zh], [termsEn, termsZh]]) assert.deepEqual([a!.match(/<(p|li|h2)>/g)!.length, /\d+ \w+ 20\d\d/.exec(a!)![0].split(' ')[0]], [b!.match(/<(p|li|h2)>/g)!.length, /月 (\d+) 日/.exec(b!)![1]], 'as many paragraphs, the same date')
+})
+
 test('a language that lacks a text, adds one or loses a placeholder stops the build', () => {
   for (const [change, message] of [
     [(d: any) => { delete d.text['privacy-1'] }, /lacks text\.privacy-1/], [(d: any) => { d.text.extra = 'x' }, /has text\.extra/], [(d: any) => { d.text.promise = '' }, /text\.promise is empty/],
