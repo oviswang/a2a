@@ -48,8 +48,8 @@ const LICENSE = { license_id: 'org-internal', label: '仅限组织内部使用',
 const RECORD = { valid_from: '2026-12-01T08:00:00.000Z', epoch: 1, status: 'active' }
 
 const heading = {
-  submission_id: str, purpose: oneOf('share', 'change'), kind, title: describe(nullable(str), 'null once the content has been erased.'), asset_id: str, base_revision: describe(count, '0: a new asset.'), submitter: describe(nullable(str), 'null: you may still review the version that comes of it. The name is shown after your own review.'), audience,
-  status: oneOf('submitted', 'accepted', 'returned', 'rejected', 'withdrawn'), version: describe(int, 'Pass it to resolve_submission as expected_version.'), flags, submitted_at: time, result_ref: nullable(ref),
+  submission_id: str, purpose: oneOf('share', 'change'), kind, title: describe(nullable(str), 'null once the content has been erased.'), asset_id: str, base_revision: describe(nullable(count), '0: a new asset. null: a version that this person may not see.'), submitter: describe(nullable(str), 'null: you may still review the version that comes of it. The name is shown after your own review.'), audience,
+  status: oneOf('submitted', 'accepted', 'returned', 'rejected', 'withdrawn'), version: describe(int, 'Pass it to resolve_submission as expected_version.'), flags, submitted_at: time, result_ref: describe(nullable(ref), 'null: nothing came of it yet, or a version that this person may not see.'),
 }
 const HEADING = { submission_id: 'sub_demo', purpose: 'share', kind: 'skill', title: SHOWN.title, asset_id: 'skill', base_revision: 1, submitter: '林', audience: 'org', status: 'submitted', version: 1, flags: [], submitted_at: '2026-12-24T08:00:00.000Z', result_ref: null }
 

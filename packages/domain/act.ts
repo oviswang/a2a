@@ -251,8 +251,8 @@ export const viewPeople = (env: Env, userId: string, orgId?: string): Promise<Pe
 // ── One proposal ────────────────────────────────────────────────────────────────────────────
 
 /** `chosen`: who gets to read it once it is accepted, and who was asked to decide, where only some people may see it. */
-/** `became`: how the version that came of it stands now, null while there is none or when this person may not see it. `usable` is false only for an approved one. */
-export interface ProposalView { place: Place; proposal: Obj; became: Awaited<ReturnType<typeof standsNow>> | null; digest: string; chosen: { readers: string[]; reviewer: string | null } | null; own: boolean; decides: boolean; alone: boolean; owner: boolean }
+/** `became`: how the version that came of it stands now, null while there is none or when this person may not see it. `usable` is false only for an approved one. `nobody`: it is their own, and nobody has it on their list. */
+export interface ProposalView { place: Place; proposal: Obj; became: Awaited<ReturnType<typeof standsNow>> | null; digest: string; chosen: { readers: string[]; reviewer: string | null } | null; own: boolean; decides: boolean; nobody: boolean; alone: boolean; owner: boolean }
 async function chosenFor(c: Ctx, p: Obj): Promise<ProposalView['chosen']> {
   if (p['audience'] !== 'restricted' || !p['content']) return null
   const ids = p['content']['reader_ids'] as string[], names = new Map((await c.tx.rows(`SELECT user_id, alias FROM memberships WHERE org_id=app_org() AND status='active'

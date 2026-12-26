@@ -11,7 +11,7 @@ import { refReadable, refuseUnsafe } from './checks.ts'
 import { activeLicense, bodyFor, holdMembers, input, latestVisible, readCursor, refOf, text, writeCursor, type Obj } from './common.ts'
 import { contradicting, openConflictIssues } from './conflicts.ts'
 import { differences } from './find.ts'
-import { REVIEWER, VISIBLE, WAITING, who } from './proposals.ts'
+import { awaited, REVIEWER, VISIBLE, WAITING, who } from './proposals.ts'
 export { WAITING, who }
 import { KIND, affectedFailures, passOn, readiness, versionDigest, type Content, type Held } from './share.ts'
 
@@ -20,9 +20,11 @@ const BLIND = `(s.status IN ('submitted','returned') AND s.submitter_id<>$1 OR E
 async function load(ctx: Ctx, id: string, lock = false): Promise<Row> {
   return (await ctx.tx.one(`SELECT s.*, m.alias AS submitter, ${BLIND}, ${REVIEWER} AS named, s.reviewer_id=$1 AND ${REVIEWER} AS designated FROM submissions s JOIN memberships m ON m.org_id=s.org_id AND m.user_id=s.submitter_id WHERE ${VISIBLE} AND s.submission_id=$5 ${lock ? 'FOR UPDATE OF s' : ''}`, [...who(ctx), id])) ?? notFound()
 }
-const head = (s: Row) => ({
-  submission_id: s['submission_id'], purpose: s['purpose'], kind: s['kind'], title: s['content']?.title ?? null, asset_id: s['asset_id'], base_revision: s['base_revision'], submitter: s['blind'] ? null : s['submitter'], audience: s['audience'],
-  status: s['status'], version: s['version'], flags: s['flags'], submitted_at: s['submitted_at'], result_ref: s['result_revision'] ? formatRef(s['asset_id'], s['result_revision']) : null,
+/** What a proposal builds on and what became of it, as mayName() takes them. `known`: those of them that the caller may know of. Of any other, not even the number is told. */
+const around = (s: Row): string[] => [s['base_revision'], s['result_revision']].flatMap((r) => (r ? [formatRef(s['asset_id'], r)] : []))
+const head = (s: Row, known: Set<string>) => ({
+  submission_id: s['submission_id'], purpose: s['purpose'], kind: s['kind'], title: s['content']?.title ?? null, asset_id: s['asset_id'], base_revision: !s['base_revision'] || known.has(formatRef(s['asset_id'], s['base_revision'])) ? s['base_revision'] : null, submitter: s['blind'] ? null : s['submitter'], audience: s['audience'],
+  status: s['status'], version: s['version'], flags: s['flags'], submitted_at: s['submitted_at'], result_ref: s['result_revision'] && known.has(formatRef(s['asset_id'], s['result_revision'])) ? formatRef(s['asset_id'], s['result_revision']) : null,
 })
 
 const STATUS = ['submitted', 'accepted', 'returned', 'rejected', 'withdrawn']
@@ -34,8 +36,8 @@ const list = defineOp<{ status?: string; waiting_for_me?: boolean; cursor?: stri
     const at = readCursor(ctx, ['submissions', query], cursor, 2)
     const rows = await ctx.tx.rows(`SELECT s.*, m.alias AS submitter, ${BLIND}, s.submitted_at::text AS at_text FROM submissions s JOIN memberships m ON m.org_id=s.org_id AND m.user_id=s.submitter_id
       WHERE ${query.waiting_for_me ? WAITING : VISIBLE} AND ($5::text IS NULL OR s.status=$5) AND ($6::timestamptz IS NULL OR (s.submitted_at,s.submission_id)<($6,$7)) ORDER BY s.submitted_at DESC, s.submission_id DESC LIMIT $8`, [...who(ctx), query.status ?? null, ...(at ?? [null, null]), limit + 1])
-    const page = rows.slice(0, limit), last = page.at(-1)
-    return { items: page.map(head), ...(rows.length > limit && last ? { next_cursor: writeCursor(ctx, ['submissions', query], [last['at_text'], last['submission_id']]) } : {}) }
+    const page = rows.slice(0, limit), last = page.at(-1), known = await mayName(ctx, page.flatMap(around))
+    return { items: page.map((s) => head(s, known)), ...(rows.length > limit && last ? { next_cursor: writeCursor(ctx, ['submissions', query], [last['at_text'], last['submission_id']]) } : {}) }
   },
 })
 
@@ -55,12 +57,12 @@ const get = defineOp<{ submission_id: string }, unknown>({
       if (s['base_revision']) more['missing_regression_refs'] = (await affectedFailures(ctx, formatRef(s['asset_id'], s['base_revision']))).filter((r) => !s['regression_refs'].includes(r))
       if (s['kind'] === 'knowledge') more['contradicts'] = await contradicting(ctx, { asset_id: s['asset_id'], ...c })
     }
-    // Versions named beside the content by somebody who may see more than this reader. Neither they nor their numbers are told.
-    const named = [s['source_ref'], ...s['regression_refs'], s['rollback_ref']].filter((r) => r && parseRef(r)) as string[], known = await mayName(ctx, named), hidden = new Set<string | null>()
+    // Versions named beside the content by somebody who may see more than this reader, and the one it builds on. Neither they nor their numbers are told.
+    const named = [s['base_revision'] ? formatRef(s['asset_id'], s['base_revision']) : null, s['source_ref'], ...s['regression_refs'], s['rollback_ref']].filter((r) => r && parseRef(r)) as string[], known = await mayName(ctx, [...named, ...around(s)]), hidden = new Set<string | null>()
     for (const r of new Set(named)) if (!known.has(r) && !await refReadable(ctx, r)) hidden.add(r)
-    const open = s['status'] === 'submitted' && s['submitter_id'] !== ctx.user.id && await decides(ctx, s), seen = (ref: string | null) => (hidden.has(ref) ? null : ref)
-    const notices = [...(hidden.size ? [UNSEEN, ...(!open ? [] : ctx.org.trusted ? [UNSURE] : [`本人在网站上也许能看到它们。请本人打开这份提案，在那里决定：${doUrl(ctx.env, `proposal/${s['submission_id']}`)}`])] : []), ...(open && ctx.org.trusted && await ctx.tx.one(`SELECT 1 WHERE ${OPENED}`, [s['asset_id'], s['base_revision'] + 1, s['audience']]) ? [OPENS] : [])]
-    return { ...head(s), content: c, license_id: s['license_id'], export_allowed: s['export_allowed'], digest: s['digest'], source_ref: seen(s['source_ref']), regression_refs: s['regression_refs'].filter(seen), rollback_ref: seen(s['rollback_ref']), reason: s['reason'], corrected_kind: s['corrected_kind'], ...more, ...(notices.length ? { notices } : {}) }
+    const open = s['status'] === 'submitted' && s['submitter_id'] !== ctx.user.id && await decides(ctx, s), seen = (ref: string | null) => (hidden.has(ref) ? null : ref), page = doUrl(ctx.env, `proposal/${s['submission_id']}`)
+    const notices = [...(hidden.size ? [UNSEEN, ...(ctx.org.trusted ? open ? [UNSURE] : [] : [open ? `本人在网站上也许能看到它们。请本人打开这份提案，在那里决定：${page}` : `本人在网站上也许能看到它们。请本人打开这份提案，在那里查看：${page}`])] : []), ...(open && ctx.org.trusted && await ctx.tx.one(`SELECT 1 WHERE ${OPENED}`, [s['asset_id'], s['base_revision'] + 1, s['audience']]) ? [OPENS] : [])]
+    return { ...head(s, known), content: c, license_id: s['license_id'], export_allowed: s['export_allowed'], digest: s['digest'], source_ref: seen(s['source_ref']), regression_refs: s['regression_refs'].filter(seen), rollback_ref: seen(s['rollback_ref']), reason: s['reason'], corrected_kind: s['corrected_kind'], ...more, ...(notices.length ? { notices } : {}) }
   },
 })
 
@@ -82,10 +84,11 @@ const withdraw = defineOp<{ submission_id: string; expected_version?: number; re
 
 /** Whether this person may accept or return a proposal, as load() gives it. A change that names somebody waits for them or for whoever maintains it. */
 const decides = async (ctx: Ctx, s: Row): Promise<boolean> => (!s['base_revision'] ? isKeeper(ctx) : s['named'] ? await maintains(ctx, 'asset', s['asset_id']) : await mayDecide(ctx, s['asset_id'], s['submitter_id'], s['audience'])) || s['designated'] && s['submitter_id'] !== ctx.user.id
-/** For the page about one proposal: whether it is the caller's own, and whether they may decide it. */
-export async function standingOf(ctx: Ctx, id: string): Promise<{ own: boolean; decides: boolean }> {
+/** For the page about one proposal: whether it is the caller's own, whether they may decide it, and whether their own waits for anybody. */
+export async function standingOf(ctx: Ctx, id: string): Promise<{ own: boolean; decides: boolean; nobody: boolean }> {
   const s = await load(ctx, id)
-  return { own: s['submitter_id'] === ctx.user.id, decides: await decides(ctx, s) }
+  const own = s['submitter_id'] === ctx.user.id
+  return { own, decides: await decides(ctx, s), nobody: own && !await awaited(ctx, s) }
 }
 interface Resolve { submission_id: string; expected_version: number; decision: 'accept' | 'return' | 'reject'; reason: string; reason_code?: string; corrected_kind?: Kind }
 const resolve = defineOp<Resolve, unknown>({

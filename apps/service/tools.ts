@@ -69,7 +69,7 @@ const helpers = (origin: string): Tool[] => {
 }
 
 /** Everyday words that lead to an operation although neither its name nor its title has them. */
-const ALSO: Record<string, string> = { set_org_controls: 'look up automatic lookup looking auto / 自动查找 自己查找', revoke_connection: 'disconnect unlink remove agent end connection / 断开连接 取消连接 解除连接 移除智能体' }
+const ALSO: Record<string, string> = { list_connections: 'which agents / 智能体 我的智能体', set_org_controls: 'look up automatic lookup looking auto / 自动查找 自己查找', revoke_connection: 'disconnect unlink remove agent end connection / 断开连接 取消连接 移除智能体' }
 /** Words as they are compared: the first five letters, so that invite finds invitation, and Chinese in pairs of characters. */
 const words = (s: string): Set<string> => new Set((s.toLowerCase().match(/\p{Script=Han}+|[^\P{L}\p{Script=Han}]+/gu) ?? []).flatMap((x) =>
   !/\p{Script=Han}/u.test(x) ? [x.slice(0, 5)] : x.length < 3 ? [x] : Array.from({ length: x.length - 1 }, (_, i) => x.slice(i, i + 2))))

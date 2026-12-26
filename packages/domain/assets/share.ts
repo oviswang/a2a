@@ -14,7 +14,7 @@ import { contradicting } from './conflicts.ts'
 import { differences, kindsInUse, similar } from './find.ts'
 import { aloneHere } from '../attention.ts'
 import { plain } from '../lookup.ts'
-import { FREE_CHOICE, OWN_WORK } from './proposals.ts'
+import { FREE_CHOICE, OWN_WORK, awaited } from './proposals.ts'
 
 const ACTION = 'commit_share'
 /** Previews of a text to be kept: cancel_share takes back any of them. */
@@ -307,8 +307,13 @@ const secondsToConfirm = (ctx: Ctx, c: Obj): number | null => {
 }
 /** For whoever submitted something that nobody can accept as it is, in the receipt and on their pages. */
 export const UNFINISHED = '内容还不完整，维护人还不能接受。请由智能体撤回这一份，补齐后再共享一次。'
-const receipt = async (ctx: Ctx, s: Obj) => ({ submission_id: s['submission_id'], status: 'submitted', kind: s['kind'], asset_id: s['asset_id'], base_revision: s['base_revision'], audience: s['audience'], digest: s['digest'], submitted_at: s['submitted_at'].toISOString(),
-  ...await aloneHere(ctx).then((alone) => (alone ? { notice: `已提交，还没有成为组织版本。${alone}`, ...(s['flags'].includes('incomplete') ? { next: UNFINISHED } : {}) } : { notice: '已提交给审核人，还没有成为组织版本。',
-    next: s['flags'].includes('incomplete') ? UNFINISHED : `现在等${s['reviewer_id'] ? '指定的审核人或' : ''}维护人决定是否接受。它会列在对方的“等你处理的事”里，不用另外通知。想提醒对方，也可以自己发这个地址，那样对方会知道是你提交的：${doUrl(ctx.env, `proposal/${s['submission_id']}`)}` })) })
+/** For whoever submitted something that waits for nobody: no one else who looks after it, and no reviewer named. */
+export const NOBODY = '现在还没有人能接受它。请由智能体撤回这一份，指定一位能审核它的人，再共享一次。'
+const receipt = async (ctx: Ctx, s: Obj) => {
+  const alone = await aloneHere(ctx), unfinished = s['flags'].includes('incomplete'), nobody = !alone && !unfinished && !await awaited(ctx, s)
+  return { submission_id: s['submission_id'], status: 'submitted', kind: s['kind'], asset_id: s['asset_id'], base_revision: s['base_revision'], audience: s['audience'], digest: s['digest'], submitted_at: s['submitted_at'].toISOString(),
+    ...(alone ? { notice: `已提交，还没有成为组织版本。${alone}`, ...(unfinished ? { next: UNFINISHED } : {}) } : { notice: nobody ? '已提交，还没有成为组织版本。' : '已提交给审核人，还没有成为组织版本。',
+      next: unfinished ? UNFINISHED : nobody ? NOBODY : `现在等${s['reviewer_id'] ? '指定的审核人或' : ''}维护人决定是否接受。它会列在对方的“等你处理的事”里，不用另外通知。想提醒对方，也可以自己发这个地址，那样对方会知道是你提交的：${doUrl(ctx.env, `proposal/${s['submission_id']}`)}` }) }
+}
 
 export const shareOps: Op[] = [discover, prepare, propose, cancel, commit]

@@ -278,7 +278,8 @@ the person's own pages (/do) ───────────── browser ses
 - Changes to an asset are decided by its maintainer or an owner (`maintains`). What its maintainer changes in it any other
   keeper may take and approve as well (`mayDecide`, and `WAITING` for the lists and the notice), never the author: else it would wait for nobody. A change that
   names a reviewer who is still there waits for that person. One to an asset that had a version for fewer people than the new one, which another keeper may not see and would
-  open, and one by a maintainer who has left wait for an owner, who finds them (`OTHERS_DECIDE`). So a second
+  open, and one by a maintainer who has left or to an asset that nobody looks after any more wait for an owner, who finds them (`OTHERS_DECIDE`, `WAITING`).
+  Where nobody has it on their list, the receipt says so and how to go on (`NOBODY`). So a second
   maintainer who may decide can tell that the maintainer wrote it; that was accepted. Access, dates, going back and everything else stay with `maintains`.
 - Whether work with a version has to stop is `stopped()` in `capabilities/state.ts`, and whether one asset may be offered
   for new work is `assets/caution.ts`. Every tool that offers, registers or hands out a version asks there. A failed review, a

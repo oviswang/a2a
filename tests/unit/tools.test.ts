@@ -71,6 +71,9 @@ test('find_tools: plain words in English or Chinese lead to the operation, its i
     const m = find(query).matches.find((x: any) => x.name === 'set_org_controls'); assert.match(m?.where ?? query, /The person switches automatic lookup on or off for their own agents at https:\/\/api\.example\.test\/connections .*stop_automatic_lookup.*An owner allows or stops/)
   }
   for (const query of ['断开', '断开连接', '断开智能体', '断开这个智能体', '取消连接', '解除连接', '移除智能体', 'disconnect', 'disconnect this agent', 'remove this agent', 'unlink', 'end this connection']) { const m = find(query).matches.find((x: any) => x.name === 'revoke_connection'); assert.equal(m?.run_with, 'run_change_tool', query) }
+  // Asking which agents there are ends nothing, and neither does anything else that is lifted or taken apart.
+  for (const query of ['智能体', '我的智能体', '更换智能体', 'agent', 'which agents are connected', 'list my agents']) assert.equal(find(query).matches[0].name, 'list_connections', query)
+  assert.deepEqual(find('解除隔离').matches, []); assert.equal(find('解除关联').matches[0].name, 'link_assets')
   assert.equal(find('断开').matches[0].name, 'revoke_connection'); assert.equal(find('remove a member').matches[0].name, 'remove_member')
   // An owner allows automatic lookup on a page. A connection for one organization is changed by connecting again, not by installing something.
   for (const query of ['set_org_controls', 'turn automatic suggestions on for the current organization']) { const m = find(query).matches.find((x: any) => x.name === 'set_org_controls'); assert.match(m.where, /An owner allows or stops automatic lookup .* https:\/\/api\.example\.test\/connections .*For the other switches: .* A2A Companion/); assert.ok(!('run_with' in m)) }

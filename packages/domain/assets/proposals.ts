@@ -24,6 +24,14 @@ export const VISIBLE = `s.org_id=app_org() AND ($3 OR s.audience='org') AND (s.s
   OR EXISTS (SELECT 1 FROM assets a WHERE a.org_id=s.org_id AND a.asset_id=s.asset_id AND a.maintainer_id=$1 AND s.base_revision>0)
   OR (NOT ${REVIEWER} AND (${OWN_WORK} OR ${BASE('can_see')})))))`
 export const who = (ctx: Ctx): unknown[] => [ctx.user.id, isKeeper(ctx), ctx.org.trusted, ctx.now]
-/** A submitted proposal of somebody else that this person is expected to decide: named as its reviewer, maintaining its asset, a new one that names nobody, or a change by the maintainer themselves that names nobody, as mayDecide() says; owners also find the ones that only they may decide. Takes who(ctx) as $1-$4. */
-export const WAITING = `${VISIBLE} AND s.status='submitted' AND s.submitter_id<>$1 AND ((s.reviewer_id=$1 AND ${REVIEWER}) OR EXISTS (SELECT 1 FROM assets a WHERE a.org_id=s.org_id AND a.asset_id=s.asset_id AND a.maintainer_id=$1 AND s.base_revision>0) OR ($2 AND NOT ${REVIEWER} AND (s.base_revision=0 OR s.audience<>'restricted' AND EXISTS (SELECT 1 FROM assets a WHERE a.org_id=s.org_id AND a.asset_id=s.asset_id AND a.maintainer_id=s.submitter_id)
-  AND (EXISTS (SELECT 1 FROM memberships o WHERE o.org_id=s.org_id AND o.user_id=$1 AND 'owner'=ANY(o.permissions)) OR ${OTHERS_DECIDE('s.asset_id', 's.submitter_id', 's.audience')}))))`
+/** A submitted proposal of somebody else that this person is expected to decide: named as its reviewer, maintaining its asset, a new one that names nobody, or a change by the maintainer themselves that names nobody, as mayDecide() says; owners also find the ones that only they may decide, also where nobody looks after the asset any more. Takes who(ctx) as $1-$4. */
+export const WAITING = `${VISIBLE} AND s.status='submitted' AND s.submitter_id<>$1 AND ((s.reviewer_id=$1 AND ${REVIEWER}) OR EXISTS (SELECT 1 FROM assets a WHERE a.org_id=s.org_id AND a.asset_id=s.asset_id AND a.maintainer_id=$1 AND s.base_revision>0) OR ($2 AND NOT ${REVIEWER} AND (s.base_revision=0 OR ${OTHERS_DECIDE('s.asset_id', 's.submitter_id', 's.audience')}
+  OR EXISTS (SELECT 1 FROM memberships o WHERE o.org_id=s.org_id AND o.user_id=$1 AND 'owner'=ANY(o.permissions)) AND (s.audience<>'restricted' OR ${BASE('can_review')})
+    AND NOT EXISTS (SELECT 1 FROM assets a JOIN memberships k ON k.org_id=a.org_id AND k.user_id=a.maintainer_id WHERE a.org_id=s.org_id AND a.asset_id=s.asset_id AND k.user_id<>s.submitter_id AND k.status='active' AND k.permissions && '{maintainer,owner}'))))`
+/** Whether somebody has this proposal on their list. Once it was decided it is on nobody's, and what was said of it stays. */
+export async function awaited(ctx: Ctx, s: Record<string, any>): Promise<boolean> {
+  if (s['status'] !== 'submitted') return true
+  for (const m of await ctx.tx.rows(`SELECT user_id, permissions && '{maintainer,owner}' AS keeper FROM memberships WHERE org_id=app_org() AND status='active' AND (user_id=$1 OR permissions && '{maintainer,owner}')`, [s['reviewer_id']]))
+    if (await ctx.tx.one(`SELECT 1 FROM submissions s WHERE ${WAITING} AND s.submission_id=$5`, [m['user_id'], m['keeper'], true, ctx.now, s['submission_id']])) return true
+  return false
+}

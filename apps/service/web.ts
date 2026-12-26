@@ -10,7 +10,7 @@ import { goesOn, refuseWhenStopped, STOPPED, writesStopped } from '#core/stop.ts
 import { COPIES_REMAIN, JOIN_PAGE, plainName, safeEqual, sameName, tail } from '#core/util.ts'
 import { decideBinding, decideConfirmation, endConfirmation, viewBinding, viewConfirmation, type Decision } from '#core/trusted.ts'
 import { getOp } from '#domain/registry.ts'
-import { UNFINISHED } from '#domain/assets/share.ts'
+import { NOBODY, UNFINISHED } from '#domain/assets/share.ts'
 import { changeConnection, changeOrgLookup, stopEverywhere, viewChoices, viewConnections, type Choice } from '#domain/connect.ts'
 import { FOUNDER, LABEL, lookingUp, looksItself } from '#ops/identity.ts'
 import { issueTicket, redeemDownload } from '#domain/downloads.ts'
@@ -238,7 +238,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
   type Confirming = Awaited<ReturnType<typeof viewConfirmation>>
   /** Carried out here. `first`: just now, with the operation's own answer, which speaks of the person to an agent. */
   const doneHere = (res: Response, me: WebSession, c: Confirming, first?: Row): void => {
-    const t = inLang(res), lang = langOf(res), joined = ['create_org', 'accept_invite'].includes(c.action), connect = !!first && joined && !first['in_use'], wait = c.action === 'commit_share' ? (first?.['next'] ?? first?.['notice']) as string | undefined : undefined, unfinished = wait === UNFINISHED
+    const t = inLang(res), lang = langOf(res), joined = ['create_org', 'accept_invite'].includes(c.action), connect = !!first && joined && !first['in_use'], wait = c.action === 'commit_share' ? (first?.['next'] ?? first?.['notice']) as string | undefined : undefined, unfinished = wait === UNFINISHED || wait === NOBODY
     send(res, t('已完成', 'Done'), html`<p class="note" role="status"><strong>${(DONE[c.action] ?? { zh: '已经执行。', en: 'It has been carried out.' })[lang]}</strong></p>${first && joined && html`<p>${!connect ? askYourself(lang) : t('要在这个智能体里使用它，请重新连接 A2A.FUN，并在授权页面上选择它。', 'To use it in this agent, connect A2A.FUN again and choose it on the page that opens.')}</p>`}${wait && html`<p>${t(wait, (tell(wait) ?? wait).replace('The person can', 'You can'))}</p>`}${first && joined && firstMethod(lang)}
       <p>${connect || unfinished ? '' : t('不用再做别的。', 'Nothing more to do here. ')}${t('可以回到对话，也可以关闭这个页面。', 'You can go back to the conversation or close this page.')}</p>${ways(res)}${whoami(res, me)}`)
   }

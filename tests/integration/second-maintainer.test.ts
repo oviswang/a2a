@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { viewWaiting } from '#domain/act.ts'
 import { startTestService } from '#service/testing.ts'
 import { rejects, world, type Session, type World } from '../harness.ts'
-import { accept, applicability, complete, judgeAll, put, submit } from './assets-fixtures.ts'
+import { accept, applicability, complete, judgeAll, put, share, submit } from './assets-fixtures.ts'
 import { main, walk } from './walk.kit.ts'
 
 type Obj = Record<string, any>
@@ -97,6 +97,35 @@ test('what a proposal names is shown only as far as its reader may see it, on th
   const plain = (await submit(ana, change('method@1', { source_ref: 'spec@1' }), 'propose_change')).submission_id; assert.deepEqual(await seen(mei, plain), ['spec@1', [], 'method@1', undefined])
   const words = (await submit(ana, change('method@1', { source_ref: '客户的规格书' }), 'propose_change')).submission_id; assert.deepEqual((await seen(mei, words))[0], '客户的规格书')
   assert.match((await press('mei', await page('mei', `/do/proposal/${id}`), 'decision', 'accept', { reason: '例子清楚' })).url, /method@2/); assert.ok(lin)
+})
+
+test('the version that a change builds on is a version too: its number is told only to who may see it, and an agent never says that its person cannot', async () => {
+  const { w, mei, ana, otto } = await studio('ana'), HIDDEN = '这份提案提到了你看不到的版本，这里不写它们的编号。'; await put(w, 'secret@1', { author: 'ana', keeper: 'ana', scope: 'restricted', title: '保密做法' })
+  const id = (await submit(ana, change('secret@1', { audience: 'org', title: '公开做法' }), 'propose_change')).submission_id, head = async (who: Session) => { const [a, b] = [await who.call('get_submission', { submission_id: id }), (await who.call('list_submissions')).items[0]]; assert.equal(a.base_revision, b.base_revision); return [a.base_revision, a.notices] }
+  assert.deepEqual(await head(ana), [1, undefined]); assert.equal((await head(mei))[0], null); assert.deepEqual(await head(otto), [null, [HIDDEN]])
+  const s = await startTestService(w); close.push(s.close); const { page } = walk(s, 'studio'), at = async (u: string) => main(await page(u, `/do/proposal/${id}`)); for (const u of ['mei', 'otto']) assert.doesNotMatch(await at(u), /基线版本/); assert.match(await at('ana'), /基线版本<\/dt><dd>1</)
+  // The person who sent it sees all of it on the page, so their agent in one organization sends them there.
+  const [base, told] = await head(await w.connect('ana', 'other', { singleOrg: 'studio' })); assert.equal(base, null); assert.equal(told[0], HIDDEN); assert.match(told[1], /请本人打开这份提案，在那里查看：http[^ ]*\/do\/proposal\/sub_/)
+  // Nor what became of a proposal for some people only: another maintainer read it, and is not one of them.
+  const few = (await submit(ana, share('skill', { audience: 'restricted', reader_ids: ['user_lin'] }))).submission_id, { ref } = await accept(mei, few), became = async (who: Session) => { const [a, b] = [await who.call('get_submission', { submission_id: few }), (await who.call('list_submissions', { status: 'accepted' })).items[0]]; assert.equal(a.result_ref, b.result_ref); return a.result_ref }
+  assert.deepEqual([await became(ana), await became(mei), await became(otto)], [ref, ref, null])
+  // A new one builds on nothing.
+  assert.equal((await ana.call('get_submission', { submission_id: (await submit(mei, share('skill'))).submission_id })).base_revision, 0)
+})
+
+test('a receipt says that somebody has it on their list only where somebody has', async () => {
+  const { w, mei, ana, lin } = await studio('ana'), LISTED = /它会列在对方的“等你处理的事”里/, NOBODY = '现在还没有人能接受它。请由智能体撤回这一份，指定一位能审核它的人，再共享一次。', s = await startTestService(w); close.push(s.close); const { page } = walk(s, 'studio')
+  const FEW = { audience: 'restricted', reader_ids: ['user_lin'] }, sent = async (who: Session, input: Obj): Promise<[string, string]> => { const { submission_id, notice, next } = await submit(who, input, 'propose_change'); assert.equal(notice === '已提交给审核人，还没有成为组织版本。', next !== NOBODY); return [submission_id, next] }, waits = async (u: string, id: string) => (await listed(w, u)).proposals.some((p) => p.id === id)
+  await put(w, 'few@1', { author: 'ana', keeper: 'ana', scope: 'restricted' }); for (const ref of ['left@1', 'also@1']) await put(w, ref, { author: 'otto', keeper: 'otto' }); await put(w, 'mine@1', { author: 'mei', keeper: 'mei' })
+  // Nobody else may review it, so nobody is told of it.
+  const [few, alone] = await sent(ana, change('few@1', FEW)); for (const u of ['mei', 'otto', 'lin']) assert.equal(await waits(u, few), false); assert.equal(alone, NOBODY); assert.ok(main(await page('ana', `/do/proposal/${few}`)).includes(NOBODY), 'and on their own page'); assert.equal((await sent(mei, change('mine@1', FEW)))[1], NOBODY, 'an only owner, for some people')
+  // An owner who may review it finds it, and then the receipt says so.
+  await ana.confirmed('grant_access', { asset_id: 'few', revision: 1, user_id: 'user_mei', actions: ['read', 'review'], purpose: '一起审核' }); const [seen, next] = await sent(ana, change('few@1', FEW)); assert.equal(await waits('mei', seen), true); assert.match(next, LISTED); assert.ok(!main(await page('ana', `/do/proposal/${seen}`)).includes(NOBODY)); assert.equal((await accept(mei, seen)).ref, 'few@2')
+  // Whoever looked after it has left: an owner decides, and finds it.
+  await mei.confirmed('remove_member', { user_id: 'user_otto' }); const [left, told] = await sent(lin, change('left@1')); assert.equal(await waits('mei', left), true); assert.equal(await waits('ana', left), false); assert.match(told, LISTED); assert.equal((await accept(mei, left)).ref, 'left@2')
+  // The owner's own change to it waits for nobody, and the page that sends it does not say that all is done. With somebody named it goes on.
+  const agent = await w.connect('mei', 'other', { singleOrg: 'studio' }), c = await agent.call('propose_change', change('also@1')), b = s.browser('mei'); await page('mei', '/do'); const done = main(await b.submit(await b.open(new URL(c.confirm_url).pathname), { decision: 'approve' })); assert.ok(done.includes(NOBODY), done); assert.doesNotMatch(done, /不用再做别的/)
+  const [named, then] = await sent(mei, change('also@1', { reviewer_id: 'user_ana' })); assert.equal(await waits('ana', named), true); assert.match(then, LISTED)
 })
 
 test('whoever decides on opening what only some people could see is told so where they decide, without a word of it', async () => {
