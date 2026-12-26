@@ -9,20 +9,23 @@
 | | 默认 | 开启后 |
 |---|---|---|
 | 查找与提交 | 你开口才做。查找词直接发出；要写入的内容先在本机给你看全文，或在安全页面由你确认后才生效 | 同左 |
-| 自动查找 | 关 | 在授权页面勾选一次即可。开始工作时用任务类别查一次本次会话选定的组织，真正用了某个方法后登记采用；只发送任务类别、语言等简短信息和方法版本，不再逐次询问。新会话还没有选组织时，会用一句话问你一次用哪个 |
+| 自动查找 | 关 | 在授权页面勾选一次即可。开始工作时用任务类别查一次本次会话选定的组织，真正用了某个方法后登记采用；只发送任务类别、语言等简短信息、方法版本和一个简短的任务名，不再逐次询问。新会话还没有选组织时，会用一句话问你一次用哪个 |
 | 项目提醒 | 关 | 仅当前项目、仅选了组织的会话：登记过的检查是否通过、文件改动次数、一轮结束 |
 | 不会读取 | 对话记录、提示、源码、命令输出、环境变量、其他会话 | 同左 |
 | 可能发给谁 | 无 | 只有你本次选定的组织。提醒本身不发送任何内容 |
 
 ## 安装
 
-需要 Node.js 18 以上。先打包，再从本机目录安装：
+需要 git 和 Node.js 18 以上。先取得仓库的一份副本并打包，再从本机目录安装：
 
 ```bash
+git clone https://github.com/oviswang/a2a.git && cd a2a
 node packages/companion-core/package.mjs            # 生成 dist/companion
 claude plugin marketplace add ./dist/companion
-claude plugin install a2a-companion@a2a-fun --config service_url=<组织给你的地址，以 /mcp 结尾>
+claude plugin install a2a-companion@a2a-fun --config service_url=https://api.a2a.fun/mcp
 ```
+
+只有组织自己运行服务时，才换成它给你的地址，以 `/mcp` 结尾。
 
 只想试一次：`claude --plugin-dir ./dist/companion/a2a-companion`。
 
@@ -30,16 +33,18 @@ claude plugin install a2a-companion@a2a-fun --config service_url=<组织给你�
 
 客户端的这个版本还没有在你这种电脑上检查过时（目前的记录来自 linux-x64，macOS 和 Windows 请先检查一次），登录会保留，智能体会告诉你一次原因和检查命令。见 [docs/companion.md](../../docs/companion.md) 的“客户端更新以后，或换到没有检查过的电脑”。
 
-个人端自己的提问、命令行和登录页面用你的语言，中文或英文：以你登录时浏览器的语言为准，登录之前以电脑的语言为准。
+A2A Companion 自己的提问、命令行和登录页面用你的语言，中文或英文：以你登录时浏览器的语言为准，登录之前以电脑的语言为准。
 
-每次会话开始时，它会查看客户端自己的连接列表（你的设置和这个项目的设置），只找通向 A2A.FUN 的那一条。如果有，智能体只告诉你一次。两条可以都留着，不会把同一件事查两次。
+每次会话开始时，它会查看客户端自己的连接列表（你的设置和这个项目的设置），只找通向 A2A.FUN 的那一条。如果有，智能体只告诉你一次。两条可以都留，同一项工作只查一次。
+
+以前手工添加时用了 `a2a` 这个名字的，可以继续使用。网站上的直接连接也叫这个名字，所以添加它之前，请先在当时添加的那个目录里删除旧的：`claude mcp remove a2a -s local`。还想保留 A2A Companion 的，再按下文用 `a2a-companion` 这个名字添加一次。
 
 ## 不用事件扩展
 
 在 Claude Code 里停用本插件的 hooks（设置 `disableAllHooks`），或只登记 MCP：
 
 ```bash
-claude mcp add a2a-companion -e A2A_SERVICE_URL=<地址> -- node <dist/companion/a2a-companion/companion 的绝对路径>/bin/a2a-companion.mjs mcp --client claude_code
+claude mcp add a2a-companion -e A2A_SERVICE_URL=https://api.a2a.fun/mcp -- node <dist/companion/a2a-companion/companion 的绝对路径>/bin/a2a-companion.mjs mcp --client claude_code
 ```
 
 查找、预览、提交都照常可用，只是不会感知本地行为。请自己说“整理这条经验”。

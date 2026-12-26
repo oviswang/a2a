@@ -18,7 +18,7 @@ import { join, resolve } from 'node:path'
 import { run } from 'node:test'
 import { parseArgs } from 'node:util'
 import pg from 'pg'
-import { merged, outcomes, shardOf, why, type Outcome, type Part, type Versions } from './acceptance-cases.ts'
+import { merged, outcomes, shardOf, why, type Part, type Versions } from './acceptance-cases.ts'
 import { csv as levelsCsv, current } from './evidence-levels.ts'
 
 const { values: args } = parseArgs({ options: { shard: { type: 'string' }, out: { type: 'string' }, merge: { type: 'string' }, jobs: { type: 'string', default: '4' } } })

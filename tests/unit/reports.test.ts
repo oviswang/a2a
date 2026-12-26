@@ -212,7 +212,7 @@ test('the sheets of V9.2.2 are whole, and no row claims more than its evidence',
   // Every way to connect that is in the code has a row, and nothing is preferred over anything without two results on record.
   const ways = sheet('adaptation.csv'), of = (name: RegExp) => ways.filter((r) => name.test(r['宿主及版本']!))
   assert.equal(head('adaptation.csv'), '宿主及版本,系统及运行环境,具体受阻动作,当前 MCP 实测证据,客户端支持,组织许可,本人授权,资产许可,共用层能否解决,最小候选改动,新增权限与数据,预定成功标准,对照组结果,候选组结果,决定与原因,维护人,回退步骤')
-  for (const [code, name] of [['adapters/claude', /^Claude Code .*原生/], ['adapters/codex', /^Codex .*原生/], ['apps/service/tools.ts', /^精简工具目录/], ['packages/companion-core', /^个人端/], ['adapters/claude/hooks', /^本机提醒/]] as const) if (existsSync(join(root, code))) assert.equal(of(name).length, 1, code)
+  for (const [code, name] of [['adapters/claude', /^Claude Code .*原生/], ['adapters/codex', /^Codex .*原生/], ['apps/service/tools.ts', /^精简工具目录/], ['packages/companion-core', /^个人端/], ['adapters/claude/hooks', /^本机提醒/], ['scripts/helper-probe.ts', /^辅助程序 mcp-remote/]] as const) if (existsSync(join(root, code))) assert.equal(of(name).length, 1, code)
   assert.equal(of(/插件.*Skill/).length, 1, 'what was weighed and not built')
   for (const r of ways) {
     for (const [k, v] of Object.entries(r)) assert.ok(v, `${r['宿主及版本']}: ${k}`)

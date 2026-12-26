@@ -4,8 +4,8 @@ One hosted service, one PostgreSQL database, one private object store. People ke
 their own agent; the service only sees what they or an authorized business system sends.
 
 ```
-Claude Code / Codex ── Companion (local stdio bridge, holds session handle) ──┐
-any remote-MCP client (single-org connection) ────────────────────────────────┤→ /mcp ─┐
+any remote-MCP client (single-org connection) ────────────────────────────────┐
+optional: A2A Companion in Claude Code / Codex (stdio bridge, session handle) ┤→ /mcp ─┐
 HTTP adapters, business connectors ───────────────────────────────────────────┘  /v1  ─┤
 trusted pages (login, consent, confirm) ── browser session ── core/trusted.ts          │
 the person's own pages (/do) ───────────── browser session ── packages/domain/act.ts ──┤
@@ -36,6 +36,7 @@ the person's own pages (/do) ───────────── browser ses
    under its locks. Set `confirmSometimes: true` next to it (without it the call fails): clients show the person the text themselves
    unless a tool's `_meta['a2a/confirm']` is `always`. A stored preview is hidden once `orgs.rights_epoch`
    has moved past the one it was made under, and from everyone but owners while `access_paused` is on.
+   `give_feedback` has no page and no way back: the agent shows the exact words and sends them after a yes in the chat.
    The pages exist in Chinese and English (`apps/service/words.ts`). Translation happens only when a page is drawn:
    the stored preview and its digest never change, and text that a person wrote is shown exactly as written. A new
    operation title, preview key or fixed sentence needs its English there, or `service-language.test.ts` fails.
@@ -128,8 +129,8 @@ the person's own pages (/do) ───────────── browser ses
     are, because clients keep them. Reading, taking back, erasing, releasing and exporting never belong to it: the registry does not load with an
     operation under it that only reads, takes something back altogether, or has no organization. What an answer or a page adds of its own asks `env.orgLearning === 'off'`
     (undefined is on). What belongs to it is listed in `tests/integration/org-learning-switch.test.ts`. `ORG_LEARNING=off` in front of any other test runs it with the switch off.
-20. **A question without a method goes to people, and who asked is told to nobody.** `leave_question` stores the exact text only after the person confirmed it on the
-    trusted page. It is not in the short tool list: the wish is rare, and `find_tools` leads to it. `packages/domain/questions.ts` holds the one condition for who may
+20. **A question without a method goes to people, and who asked is told to nobody.** The text of `leave_question` reaches the service first, for the person to check
+    on the trusted page; the organization gets it only after they confirm, otherwise it is erased. It is not in the short tool list: the wish is rare, and `find_tools` leads to it. `packages/domain/questions.ts` holds the one condition for who may
     see a question (`SEES`; whoever deals with them adds `NOT_OWN`, so that their own is missing without a word). No answer, preview, refusal or audit detail for a
     maintainer names or hints at the person who asked: maintainers read the day and not the moment, and a group that holds a question of their own is hidden
     from them whole, or the part they leave out would tell whose it is. Nor is that person told of others who asked the same. A method that an answer names is checked again for the reader
@@ -263,7 +264,7 @@ the person's own pages (/do) ───────────── browser ses
 - Whether a human check of a workflow was done comes from `workflow_checkpoints`, never from what a caller claims.
 - A version with scope `callable` is found by everyone, with inputs and outputs only. `asset_access` keeps its steps
   with those who maintain, wrote or review it.
-- Whoever may read a version is told who wrote it, by the owner's decision of 2026-12-26, and the person reads that before they share (`name_seen_by`). An export has the name. Who left a question is told to nobody (rule 20).
+- Whoever may read a version is told who wrote it, by the owner's decision of 2026-12-26, and the person reads that before they share (`name_seen_by`). An export has the name. It stays after the author left or was removed. That somebody independent checked a version is said without a name; keepers who wrote no part of it see who. Who left a question is told to nobody (rule 20).
 - Whoever still has to judge a version is not told its author yet, nor the other opinions (`authorHidden` in `access.ts`).
   That includes the submitter of the proposal and, where it would name the same person, the maintainer (`maintainerOf`),
   the form of a delivery, and that opinions exist at all: `unspoiled` answers as if nobody had judged, exports always say

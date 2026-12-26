@@ -9,20 +9,23 @@ After you install it, nothing happens until you ask for something, agree to auto
 | | By default | When switched on |
 |---|---|---|
 | Lookup and sharing | Only when you ask. Search words are sent directly. Anything to be saved is first shown to you in full on this computer, or takes effect only after you confirm it on the secure page | The same |
-| Automatic lookup | Off | One tick on the authorization page. When work starts, it looks once, by kind of task, in the organization chosen for this session. When a method was really used, it records that. It sends only short facts such as the kind of task and the language, and the version of the method, and does not ask each time. If a new session has no organization yet, it asks you once, in one sentence, which to use |
+| Automatic lookup | Off | One tick on the authorization page. When work starts, it looks once, by kind of task, in the organization chosen for this session. When a method was really used, it records that. It sends only short facts such as the kind of task and the language, the version of the method and a short task name, and does not ask each time. If a new session has no organization yet, it asks you once, in one sentence, which to use |
 | Reminders in a project | Off | Only in this project, and only in sessions where an organization is chosen: whether a registered check passed, how many times files changed, and the end of a turn |
 | Never read | Conversations, prompts, source code, command output, environment variables, other sessions | The same |
 | Who may receive something | Nobody | Only the organization you chose for this session. Reminders themselves send nothing |
 
 ## Install
 
-You need Node.js 18 or later. Build the package first, then install it from the local folder:
+You need git and Node.js 18 or later. Get a copy of the repository, build the package, then install it from the local folder:
 
 ```bash
+git clone https://github.com/oviswang/a2a.git && cd a2a
 node packages/companion-core/package.mjs            # writes dist/companion
 claude plugin marketplace add ./dist/companion
-claude plugin install a2a-companion@a2a-fun --config service_url=<the address your organization gave you, ending in /mcp>
+claude plugin install a2a-companion@a2a-fun --config service_url=https://api.a2a.fun/mcp
 ```
+
+Only if your organization runs its own service, use the address it gave you instead. It ends in `/mcp`.
 
 To try it once: `claude --plugin-dir ./dist/companion/a2a-companion`.
 
@@ -32,14 +35,16 @@ When this version of the client has not been checked on your kind of computer (r
 
 The Companion's own questions, its command line and the sign-in page are in your language, Chinese or English: that of your browser when you signed in, and before that of your computer. What the service answers is in English, and your agent speaks your language.
 
-At the start of a session it looks in the client's own list of connections, yours and the project's, only for an entry that leads to A2A.FUN. If there is one, your agent tells you once. Both can stay: they do not look the same thing up twice.
+At the start of a session it looks in the client's own list of connections, yours and the project's, only for an entry that leads to A2A.FUN. If there is one, your agent tells you once. Both can stay: the same work is looked up only once.
+
+Added the Companion by hand earlier, under the name `a2a`? It goes on working. The direct connection from the website uses that name too, so before you add it, remove the old entry in the folder where you added it: `claude mcp remove a2a -s local`. To keep the Companion as well, add it again as `a2a-companion`, see below.
 
 ## Without the event extension
 
 Switch off this plugin's hooks in Claude Code (setting `disableAllHooks`), or register only the MCP server:
 
 ```bash
-claude mcp add a2a-companion -e A2A_SERVICE_URL=<address> -- node <absolute path of dist/companion/a2a-companion/companion>/bin/a2a-companion.mjs mcp --client claude_code
+claude mcp add a2a-companion -e A2A_SERVICE_URL=https://api.a2a.fun/mcp -- node <absolute path of dist/companion/a2a-companion/companion>/bin/a2a-companion.mjs mcp --client claude_code
 ```
 
 Lookup, previews and sharing work as usual. It then notices nothing that happens on your computer, so say it yourself: "write down what we learned here".

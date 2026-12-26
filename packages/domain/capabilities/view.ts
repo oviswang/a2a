@@ -6,7 +6,7 @@ import { formatRef, parseRef } from '#core/util.ts'
 import { accessParams, authorHidden, isKeeper, outdated, type Node } from '#domain/access.ts'
 import { readCursor, writeCursor } from '#domain/assets/common.ts'
 import { termsOf } from '#domain/assets/find.ts'
-import { capabilityVersion, capabilityVersions, nodeParams, nodeRef, NODES, onlyVisible, OPEN, yetToJudge } from './graph.ts'
+import { capabilityVersion, nodeParams, NODES, onlyVisible, OPEN, yetToJudge } from './graph.ts'
 import { opinionsFor, requireEnv } from './reviews.ts'
 import { LABEL, statesOf, type Applicability, type DetailedState, type Status } from './state.ts'
 

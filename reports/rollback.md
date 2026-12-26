@@ -8,7 +8,7 @@
 | 备份后恢复到空库 | `make backup-demo` | 通过。恢复后连接全部撤销，写入保持暂停。备份之后撤销的权限会恢复，要重做 | 本机临时库 | `reports/evidence/backup-demo.txt` | 待指定 |
 | 测试副本升级后退回，与快照比对 | `node --test tests/integration/migration.test.ts` | 通过 | 本机临时库 | `reports/evidence/migration.txt`（N02） | 待指定 |
 | 导入旧格式资料后退回快照 | `node scripts/legacy-import.ts rollback` | 通过，只用虚构旧包 | 本机临时库 | `reports/evidence/migration.txt` | 待指定 |
-| 关闭业务连接，在途事件停下，再从历史重建 | 所有者暂停或撤销连接 | 通过 | 本机临时库 | `reports/evidence/receipts.txt` | 待指定 |
+| 关闭业务连接，在途事件停下，再从历史重建 | 所有者暂停或撤销连接。从历史重建还没有命令，只在测试里跑过 | 通过 | 本机临时库 | `reports/evidence/receipts.txt` | 待指定 |
 | 退回只用手动查找和提交 | 关闭事件扩展 | 通过 | 本机，替身服务 | `reports/evidence/egress.txt`（C02） | 待指定 |
 | 方法出问题，切回旧版 | 维护人确认切换；旧版许可失效时保持暂停 | 通过 | 本机临时库 | `reports/evidence/evaluation.txt`（T10） | 待指定 |
 | 停止一类客户端的自动查找，再恢复 | `LOOKUP_OFF_FOR`，`docs/deploy.md` 第八节 | 通过。其他客户端和本人开口的查找照常，恢复后没有多出权限。托管平台上**未演练** | 本机临时库 | `tests/integration/lookup-limits.test.ts` | 待指定 |

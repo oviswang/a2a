@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
 import pg from 'pg'
 import { drainOutbox } from '#domain/worker.ts'
-import { rejects, type Session, type World } from '../harness.ts'
+import { rejects, type Session } from '../harness.ts'
 import { connect, deliver, delivery, EVENT, send, use, world } from './business.kit.ts'
 
 const BATCH = { source: 'ledger', batch: 'b-1', method: 'asset:skill@1', currency: 'CNY', definition: 'accepted-cut@1', market: 'demo', cohort: 'same-length', window: { days: 14 }, values: { submitted: 20, accepted: 16, total_minor: 80000, rework_min: 240 } }

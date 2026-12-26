@@ -77,8 +77,8 @@ They refer to each other by exact version. When a fact changes, the methods that
 
 ```mermaid
 flowchart LR
-  A["Claude Code · Codex<br/>with the local Companion"] --> S
-  B["Other agents<br/>remote MCP + OAuth"] --> S
+  A["Your agent<br/>remote MCP + OAuth"] --> S
+  B["Optional: A2A Companion<br/>in Claude Code or Codex"] --> S
   C["Your browser<br/>sign in and confirm"] --> S
   S["A2A.FUN service<br/>one pipeline: who, which organization, which rights"] --> D[("PostgreSQL<br/>row-level security")]
   S --> O[("Private storage<br/>export packages")]
@@ -108,13 +108,13 @@ Sign in as one of the demo people: `mei` owns the studio, `lin` and `zhou` are m
 | [Contributing](CONTRIBUTING.md) | Where things are, commands, tests |
 | [Known limits](docs/limits.md) | What it does not do yet, or cannot promise |
 | [Security](SECURITY.md) | How to report a problem in private |
-| [Companion](docs/companion.md) | The part that runs on your computer (Chinese) |
+| [A2A Companion](adapters/README.md) | An optional program for your own computer. [In detail](docs/companion.md) (Chinese) |
 | [Deployment](docs/deploy.md) | Hosting, backups, incidents (Chinese) |
 | [Evidence](reports/) | Acceptance results, open questions and decisions (Chinese) |
 
 ## Project status
 
-A2A.FUN is young. The whole path from sharing to export has been walked with a real account, and [120 acceptance cases](reports/acceptance-latest.csv) are tracked in the open. Whether it saves a real team time is what the first pilots are for. We will publish what they show, either way.
+A2A.FUN is young. One person has gone from sharing to export with a real account and made-up content. A check by a second person and reuse by a colleague have only been run in automated tests. [120 acceptance cases](reports/acceptance-latest.csv) are tracked in the open: they run on made-up data, and 6 still wait for real people or accounts. Whether it saves a real team time is what the first pilots are for. We will publish what they show, either way.
 
 ## Contributing
 

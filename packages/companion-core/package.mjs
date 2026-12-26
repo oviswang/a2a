@@ -28,7 +28,7 @@ export function build(out) {
   const { version, description } = JSON.parse(fs.readFileSync(path.join(plugin, '.claude-plugin/plugin.json'), 'utf8'))
   if (version !== JSON.parse(fs.readFileSync(path.join(HERE, 'package.json'), 'utf8')).version) throw new Error('plugin.json and package.json versions differ')
   fs.mkdirSync(path.join(out, '.claude-plugin'), { recursive: true })
-  fs.writeFileSync(path.join(out, '.claude-plugin/marketplace.json'), JSON.stringify({ name: 'a2a-fun', owner: { name: 'A2A.FUN' }, description: 'A2A.FUN 个人端 / The optional A2A.FUN program for your own computer', plugins: [{ name: 'a2a-companion', source: './a2a-companion', description, version }] }, null, 2) + '\n')
+  fs.writeFileSync(path.join(out, '.claude-plugin/marketplace.json'), JSON.stringify({ name: 'a2a-fun', owner: { name: 'A2A.FUN' }, description: 'A2A Companion：装在你自己电脑上，可选 / A2A Companion: optional, for your own computer', plugins: [{ name: 'a2a-companion', source: './a2a-companion', description, version }] }, null, 2) + '\n')
   return { plugin, codex }
 }
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {

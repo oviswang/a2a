@@ -18,12 +18,12 @@ import { needs, inAgreement, inOrg, HIDDEN, ID } from './policy.mjs'
 import { RULE } from './rule.mjs'
 import { shortFact } from './short-fact.mjs'
 import { Egress, Offline, untimed, within } from './egress.mjs'
-import { CONNECTION, Login, LoginChanged, LoginRequired, wipe } from './oauth.mjs'
+import { CONNECTION, Login, LoginChanged, LoginRequired, managePage, wipe } from './oauth.mjs'
 import * as claude from './clients/claude.mjs'
 import * as codex from './clients/codex.mjs'
 import { Remote, failing } from './remote.mjs'
 
-export const VERSION = '0.4.0'
+export const VERSION = '0.4.1'
 /** What the agent is told when a session starts. The rule itself is written from the service's, see rule.mjs; its first line stands on its own, because some clients pass on no more. */
 export const INSTRUCTIONS = {
   auto: RULE.auto + RULE.always, ask: RULE.ask + RULE.always,
@@ -194,7 +194,7 @@ export class Bridge {
       if (e instanceof LoginRequired) return result({ code: 'LOGIN_REQUIRED', message: tell('还没有登录，或授权已失效。需要连接时请调用 companion_connect。', 'Not signed in, or the authorization has ended. To connect, call companion_connect.'), retryable: false }, true)
       if ((e instanceof Offline || e?.code === 'OFFLINE') && LOOKUPS.has(name)) return unanswered(NO_ANSWER)
       if (e instanceof Offline || e?.code === 'OFFLINE') return result({ code: 'OFFLINE', message: tell('现在连不上 A2A.FUN。你的本地工作不受影响。', 'A2A.FUN cannot be reached now. The local work is not affected.'), retryable: true }, true)
-      return result({ code: 'COMPANION_ERROR', message: tell('本机插件出错，已停止外发。你的本地工作不受影响。', 'The Companion failed and sends nothing. The local work is not affected.'), retryable: false }, true)
+      return result({ code: 'COMPANION_ERROR', message: tell('A2A Companion 出错，已停止外发。你的本地工作不受影响。', 'The A2A Companion failed and sends nothing. The local work is not affected.'), retryable: false }, true)
     }
   }
 
@@ -586,13 +586,13 @@ export class Bridge {
     if (what === 'all_drafts') return { status: 'deleted', count: this.#dropDrafts(() => true) }
     await this.shutdown()
     this.login?.cancel()
-    let told = true
-    for (const home of new Set([this.state.home, ...homesFor(this.client.client, this.env)])) told = await wipe(home === this.state.home ? this.state : new State(home), { egress: this.egress }) && told
+    const open = new Set()
+    for (const home of new Set([this.state.home, ...homesFor(this.client.client, this.env)])) { const state = home === this.state.home ? this.state : new State(home), page = managePage(state); if (!await wipe(state, { egress: this.egress })) open.add(page) }
     if (this.org) this.#leave()
     this.closed ||= !!this.#used
     this.#previews.clear(); this.#keys.clear(); this.#binding = null; this.#signingIn = null
     this.state.salt = undefined
-    return { status: 'deleted', ...(told ? {} : { note: tell('本机内容已删除，但没能通知服务停用这个连接。请在其他客户端说“停用客户端连接”。', 'What was kept here is deleted, but the service could not be told to end this connection. In another client, say "disconnect a client".') }) }
+    return { status: 'deleted', ...(open.size ? { note: tell(`本机内容已删除，但没能通知服务停用这个连接。请本人打开 ${[...open].join(' ')} 断开它。`, `What was kept here is deleted, but the service could not be told to end this connection. The person ends it at ${[...open].join(' ')}.`) } : {}) }
   }
 
   /** The handle only ever lived in memory; telling the service is a courtesy with a short limit. */
@@ -608,7 +608,7 @@ export class Bridge {
 /** What the person reads must be what is sent: invisible and direction characters are spelled out. */
 const visible = (v) => spellOut(typeof v === 'string' ? JSON.stringify(v).slice(1, -1) : JSON.stringify(v, null, 2))
 const seenBy = (person, orgId) => JSON.stringify([person, orgId])
-const ALSO_DIRECT = '这个客户端里还有一条直接连接 A2A.FUN。两条都能用，但同一项工作可能查两次。只留一条就够。\nThis client also has a direct connection to A2A.FUN. Both work, but the same work may be looked up twice. One of them is enough.'
+const ALSO_DIRECT = '这个客户端里还有一条直接连接 A2A.FUN。两条可以都留，同一项工作只查一次。\nThis client also has a direct connection to A2A.FUN. Both can stay; the same work is looked up only once.'
 const NOT_CHECKED = '这个版本的客户端还没有在这台电脑上检查过，所以现在不能每次会话选择组织。登录还在，没有发送任何内容。不要为此打断本人，直接继续工作。本人问起时，给出 companion_status 里的检查命令；本人想先固定用一个组织，再调用 companion_connect。\nThis version of the client is not checked on this computer yet, so choosing an organization per session is paused. The sign-in is kept and nothing was sent. Carry on without interrupting the person. If they ask, give them the command from companion_status; only if they want one fixed organization meanwhile, call companion_connect.'
 const quiet = () => tell('本次会话不要再问，也不要为此打断本人，直接继续工作。本人明确要求查找时，再用 explicit:true。', 'Do not ask again in this session and do not interrupt the person for it; just carry on. When the person asks for a lookup, use explicit:true.')
 const operatorOff = () => refuse('PRECONDITION', `${tell('服务暂时关闭了这类客户端的自动查找。你主动要求时仍可查找。', 'The service has switched automatic lookup off for this kind of client for now. It still works when the person asks. ')}${quiet()}`, { details: { missing: 'service' } })

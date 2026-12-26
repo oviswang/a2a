@@ -96,7 +96,7 @@ const commands = {
     const egress = new Egress({ resource }), login = new Login({ state, egress, mode, name: CONNECTION[client] }), remote = new Remote({ egress, login, state })
     if (unchecked(can)) login.carryOver()
     if (unchecked(can) && login.kept) say(`${updatedText(can, `node "${process.argv[1]}" probe --client ${client} --home "${state.home}"`)}\n\n${FIXED_MEANWHILE}`)
-    else if (mode === 'single_org') say(tell(`这个版本（${version ?? '没有找到'}）没有验证过，登录后只能固定用一个组织，不能导出或邀请成员。`, `This version (${version ?? 'not found'}) was not checked, so after signing in only one fixed organization can be used, without exports or invitations.`))
+    else if (mode === 'single_org') say(tell(`这个版本（${version ?? '没有找到'}）没有验证过，登录后只能固定用一个组织。`, `This version (${version ?? 'not found'}) was not checked, so after signing in only one fixed organization can be used.`))
     if (login.tokens?.person) return say(tell('已经登录。', 'You are signed in already.'))
     const flow = await login.start().catch(() => stop(tell('现在连不上服务，或服务的登录信息不正确。没有登录。', 'The service cannot be reached now, or its sign-in details are not right. You are not signed in.')))
     say(tell(`\n1. 在浏览器里打开这个链接，登录并同意：\n\n${flow.url}\n\n2. 同意后，如果页面显示“授权已完成”，就不用再做什么。\n   如果显示无法访问此网站，是正常的：复制地址栏里的完整地址（以 ${flow.redirect} 开头），在一分钟内粘贴到这里并按回车，过后它会失效。\n`, `\n1. Open this link in a browser, sign in and agree:\n\n${flow.url}\n\n2. If the page then says "You are signed in", there is nothing more to do.\n   If it says that the site cannot be reached, that is normal: copy the full address from the address bar (it starts with ${flow.redirect}), paste it here within one minute and press Enter. After that it no longer works.\n`))
@@ -160,13 +160,13 @@ const commands = {
   async uninstall() {
     if (!insideAgent && process.stdin.isTTY && !['删除', 'delete'].includes((await ask(tell('删除 A2A 在本机的全部内容？输入“删除”继续：', 'Delete everything A2A keeps on this computer? Type delete to go on: '))).toLowerCase())) return say(tell('没有改动。', 'Nothing was changed.'))
     if (insideAgent) byPerson()
-    const { wipe } = await import('../src/oauth.mjs'), keepDrafts = has('keep-drafts'), homes = homesFor(client)
+    const { managePage, wipe } = await import('../src/oauth.mjs'), keepDrafts = has('keep-drafts'), homes = homesFor(client)
     if (!homes.length) return say(tell('本机没有 A2A 的内容。', 'A2A keeps nothing on this computer.'))
     let left = 0
     for (const home of homes) {
       try {
-        const told = await wipe(new State(home), { keepDrafts })
-        say(`${tell('已清理：', 'Cleared: ')}${home}${told ? '' : tell('\n  没能通知服务停用这个连接。请在其他客户端说“停用客户端连接”。', '\n  The service could not be told to end this connection. In another client, say "disconnect a client".')}`)
+        const s = new State(home), page = managePage(s), told = await wipe(s, { keepDrafts })
+        say(`${tell('已清理：', 'Cleared: ')}${home}${told ? '' : tell(`\n  没能通知服务停用这个连接。请打开 ${page} 断开它。`, `\n  The service could not be told to end this connection. End it at ${page}.`)}`)
       } catch { left++; say(tell(`没有清理干净，请手动删除：${home}`, `Not cleared completely. Please delete it by hand: ${home}`)) }
     }
     if (left) stop(tell('卸载没有完成。', 'The removal did not finish.'))

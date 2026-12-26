@@ -23,7 +23,6 @@ function press(b: Browser, page: Page, [name, value]: [string, string], fields: 
   const body = new URLSearchParams([...hidden(form[2]!).filter(([k]) => !(k in fields)), ...Object.entries(fields), [name, value]])
   return b.open(new URL(/action="([^"]+)"/.exec(form[1]!)?.[1] ?? page.url, page.url).href, { method: 'POST', body, headers })
 }
-const has = (page: Page, button: string) => main(page).includes(`value="${button}"`)
 const CHECK = { rubric: 'judgment@1', sample: '春节片头 第 3 版', verdict: 'pass', reasons: '逐条核对过，重叠都能找出来。', blind: 'yes', holdout: 'yes' }
 const candidate = async (from: Session, keeper: Session, more = {}): Promise<string> => (await accept(keeper, (await submit(from, share('skill', { title: '字幕重叠检查', ...more }))).submission_id)).ref
 const languageLink = (p: Page) => decodeURIComponent(/class="lang"[^>]*href="\/language\/en\?next=([^"]+)"/.exec(p.text)?.[1] ?? '')

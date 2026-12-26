@@ -1,7 +1,7 @@
 /** What a review must rest on, what makes it stop counting, when it has to be done again, and what the author learns from it. */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { rejects, world, type Session, type World } from '../harness.ts'
+import { rejects, world, type Session } from '../harness.ts'
 import type { AppError } from '#core/errors.ts'
 import { drainOutbox } from '#domain/worker.ts'
 import { accept, applicability, approve, arrangeRecords, complete, share, submit } from './assets-fixtures.ts'

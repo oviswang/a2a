@@ -18,6 +18,7 @@
 | 个人端：本地提醒 | 不发送 | 关。按项目启用 | 本机 | `reports/evidence/egress.txt`（C03、C04、C09） | 待指定 |
 | 业务系统 → 组织服务 | 白名单内的交付字段 | 关。所有者批准并单独打开自动归档 | 本机，虚构事件 | `reports/evidence/receipts.txt`（C12、C16） | 待指定 |
 | Loomore 映射程序 → 组织服务 | 一行获准的导出记录 | 关。只允许发往本机地址 | 本机，虚构的一行 | `reports/evidence/receipts.txt` | 待指定 |
+| 智能体 → 辅助程序 `mcp-remote` 0.19.1 → 组织服务 | 智能体发给服务的同样内容，另加智能体在公开目录里的编号（`agent=`）。登录凭据存在本人电脑的 `.mcp-auth` 目录。第一次运行时从 npm 下载这个程序 | 关。只有不能自己登录的智能体需要，本人运行命令后才有 | 本机，虚构人物 | `scripts/helper-probe.ts`、`tests/integration/ways-together.test.ts` | 待指定 |
 | 组织服务 → 登录服务 | 授权码等登录参数，不含内容 | 部署后开启 | 本机，替身登录服务 | `tests/integration/service-web.test.ts` | 待指定 |
 | 组织服务 → 数据库 | 全部业务数据 | 开 | 本机数据库 | `reports/evidence/isolation.txt` | 待指定 |
 | 组织服务 → 私有存储 | 所有者确认过的导出包 | 部署后开启 | 本机，替身存储 | `tests/integration/objects-s3.test.ts` | 待指定 |
