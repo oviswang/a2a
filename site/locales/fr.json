@@ -74,6 +74,7 @@
     "ways-helper": "Certains ont besoin d’un petit programme auxiliaire open source sur votre ordinateur.",
     "ways-admin": "Certains sont configurés par votre administrateur.",
     "ways-none": "Certains ne peuvent pas encore être connectés. Sélectionnez-les pour savoir pourquoi.",
+    "ways-companion": "Facultatif pour Claude Code et Codex : {companion}, un petit programme sur votre ordinateur qui vous montre ce que vous partagez avant que cela n’en sorte. Vous n’en avez pas besoin pour vous connecter.",
     "way-tap": "En un geste",
     "way-settings": "Ajouter dans les réglages",
     "way-command": "Avec une commande",

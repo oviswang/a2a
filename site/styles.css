@@ -118,6 +118,7 @@ h1 span { color: var(--lime) }
 #ways-in { margin-top: 34px }
 #ways-in :is(h2, h3) { margin: 0 0 12px; font-size: 1.2rem }
 #ways-in p { color: #c9ccc5; max-width: 44em }
+#ways-in p a { text-decoration: underline; text-underline-offset: 3px }
 #ways-in div { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 24px }
 #ways-in button { min-height: 40px; padding: 5px 14px; border: 1px solid #6a6d66; border-radius: 200px; font-size: .9rem }
 #ways-in button span { margin-inline-start: 4px; font: .86rem var(--mono); color: var(--lime) }

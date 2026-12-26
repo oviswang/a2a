@@ -153,6 +153,7 @@ test('every agent shows exactly one way in, and the part above the list counts t
     for (const html of [readFileSync(join(out, at, 'index.html'), 'utf8'), all]) {
       assert.deepEqual([...html.matchAll(/<button type="button" class="js" data-way="(\w+)" aria-pressed="false">([^<]*) <span>(\d+)<\/span><\/button>/g)].map(m => m.slice(1)),
         WAYS.map(w => [w, seen(text[`way-${w}`]!), String(agents.filter(a => wayOf(a) === w).length)]), lang)
+      const companion = seen(text['ways-companion']!).split('{companion}'); assert.equal(companion.length, 2); assert.ok(html.includes(`${companion[0]}<a href="https://github.com/oviswang/a2a/tree/main/adapters" rel="noopener noreferrer" target="_blank">A2A Companion</a>${companion[1]}`), `${lang}: the optional program is named once, beside the ways and not as one of them`)
       assert.ok(html.indexOf('data-way="tap" aria-pressed') < html.indexOf('id="find"') && html.indexOf('id="find"') < html.indexOf('class="group"'), 'above the list')
     }
     for (const a of agents) {

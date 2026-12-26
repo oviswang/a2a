@@ -74,6 +74,7 @@
     "ways-helper": "有些智能体需要在你的电脑上运行一个小型开源程序。",
     "ways-admin": "有些由你们的管理员来设置。",
     "ways-none": "有些目前还不能连接，点开可以看到原因。",
+    "ways-companion": "Claude Code 和 Codex 还可以另外安装 {companion}：它是你电脑上的一个小程序，分享的内容发出之前先给你看。连接并不需要它。",
     "way-tap": "点一下添加",
     "way-settings": "在设置里添加",
     "way-command": "运行一条命令",

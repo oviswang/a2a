@@ -74,6 +74,7 @@
     "ways-helper": "Bazıları için bilgisayarınızda küçük bir açık kaynaklı yardımcı program gerekir.",
     "ways-admin": "Bazılarını yöneticiniz ayarlar.",
     "ways-none": "Bazıları henüz bağlanamıyor. Nedenini görmek için seçin.",
+    "ways-companion": "Claude Code ve Codex için isteğe bağlı: {companion}, paylaştığınız içeriği bilgisayarınızdan çıkmadan önce size gösteren küçük bir program. Bağlanmak için gerekli değildir.",
     "way-tap": "Tek dokunuş",
     "way-settings": "Ayarlardan ekleme",
     "way-command": "Tek komut",

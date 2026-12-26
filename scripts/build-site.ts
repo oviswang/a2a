@@ -14,6 +14,7 @@ const ROOT = resolve(import.meta.dirname, '..')
 const EXAMPLE_ENDPOINT = 'https://api.a2a.example/mcp'
 const CONNECTIONS = 'https://api.a2a.fun/connections'
 const DO = 'https://api.a2a.fun/do'
+const COMPANION = 'https://github.com/oviswang/a2a/tree/main/adapters'
 
 /** How to sign in after adding. The first one given is the usual way, any other is offered as "or". `opens` and `asks` need nothing typed. */
 type Then = { opens?: true; asks?: true; run?: string; type?: string; press?: string }
@@ -224,12 +225,13 @@ function groups(d: Directory, t: Words, lang: string, endpoint: string | null, w
   return parts.join('\n')
 }
 
-/** Which ways there are, each with its number of agents and a button that shows only those. A way that no agent has is not named. */
+/** Which ways there are, each with its number of agents and a button that shows only those. A way that no agent has is not named. Last the program that nobody needs in order to connect. */
 function waysIn(d: Directory, t: Words, lang: string): string {
   const e = (key: string): string => esc(t(key)), count = (w: string): number => d.agents.filter(a => wayIn(a) === w).length
   const kinds = ([['direct', WAYS_IN.slice(0, 5)], ['helper', ['helper']], ['admin', ['admin']], ['none', ['none']]] as const).filter(([, of]) => of.some(count))
   return `<p>${kinds.map(([kind]) => e(`ways-${kind}`)).join(between(lang))}</p>
-<div>${WAYS_IN.filter(count).map(w => `<button type="button" class="js" data-way="${w}" aria-pressed="false">${e(`way-${w}`)} <span>${count(w)}</span></button>`).join('')}</div>`
+<div>${WAYS_IN.filter(count).map(w => `<button type="button" class="js" data-way="${w}" aria-pressed="false">${e(`way-${w}`)} <span>${count(w)}</span></button>`).join('')}</div>
+<p>${e('ways-companion').replace('{companion}', `<a href="${COMPANION}" rel="noopener noreferrer" target="_blank">A2A Companion</a>`)}</p>`
 }
 
 type Site = { target: Target; endpoint: string | null; directory: Directory; locales: Locale[] }

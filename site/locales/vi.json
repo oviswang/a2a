@@ -74,6 +74,7 @@
     "ways-helper": "Một số cần một chương trình hỗ trợ mã nguồn mở nhỏ trên máy tính của bạn.",
     "ways-admin": "Một số do quản trị viên của bạn thiết lập.",
     "ways-none": "Một số chưa kết nối được. Hãy chọn để xem lý do.",
+    "ways-companion": "Tùy chọn cho Claude Code và Codex: {companion}, một chương trình nhỏ trên máy tính của bạn, cho bạn xem nội dung bạn chia sẻ trước khi gửi đi. Bạn không cần nó để kết nối.",
     "way-tap": "Một lần chạm",
     "way-settings": "Thêm trong cài đặt",
     "way-command": "Một dòng lệnh",

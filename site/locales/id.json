@@ -74,6 +74,7 @@
     "ways-helper": "Sebagian memerlukan program pembantu kecil sumber terbuka di komputer Anda.",
     "ways-admin": "Sebagian diatur oleh administrator Anda.",
     "ways-none": "Sebagian belum bisa dihubungkan. Pilih untuk melihat alasannya.",
+    "ways-companion": "Opsional untuk Claude Code dan Codex: {companion}, program kecil di komputer Anda yang menunjukkan apa yang Anda bagikan sebelum dikirim. Anda tidak memerlukannya untuk terhubung.",
     "way-tap": "Sekali ketuk",
     "way-settings": "Tambahkan di pengaturan",
     "way-command": "Satu perintah",

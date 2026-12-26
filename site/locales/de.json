@@ -74,6 +74,7 @@
     "ways-helper": "Manche brauchen ein kleines Open-Source-Hilfsprogramm auf deinem Computer.",
     "ways-admin": "Manche richtet eure Administration ein.",
     "ways-none": "Manche lassen sich noch nicht verbinden. Wähle sie aus, um den Grund zu sehen.",
+    "ways-companion": "Freiwillig für Claude Code und Codex: {companion}, ein kleines Programm auf deinem Computer, das dir zeigt, was du teilst, bevor es ihn verlässt. Zum Verbinden brauchst du es nicht.",
     "way-tap": "Ein Klick",
     "way-settings": "In den Einstellungen",
     "way-command": "Ein Befehl",

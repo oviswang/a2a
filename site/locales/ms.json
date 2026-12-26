@@ -74,6 +74,7 @@
     "ways-helper": "Sesetengahnya memerlukan program pembantu kecil sumber terbuka pada komputer anda.",
     "ways-admin": "Sesetengahnya disediakan oleh pentadbir anda.",
     "ways-none": "Sesetengahnya belum boleh disambungkan. Pilih untuk melihat sebabnya.",
+    "ways-companion": "Pilihan untuk Claude Code dan Codex: {companion}, program kecil pada komputer anda yang menunjukkan apa yang anda kongsi sebelum dihantar. Anda tidak memerlukannya untuk menyambung.",
     "way-tap": "Satu ketikan",
     "way-settings": "Tambah dalam tetapan",
     "way-command": "Satu arahan",
