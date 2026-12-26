@@ -232,7 +232,7 @@ test('a failure sample is suggested as a warning, and a decision shows what came
   await needs(w, decision, 'result@1', 'produced_outcome', 'evidence'); await needs(w, decision, 'hidden@1', 'contradicted_by', 'evidence')
   const seen = async (s: Session) => (await s.call('get_version', { ref: decision })).later_results.map((r: any) => [r.relation, r.ref, r.title, new Date(r.linked_at).getTime() === w.clock.getTime()])
   assert.deepEqual([await seen(zhou), (await seen(mei)).length], [[['produced_outcome', 'result@1', '返工减少', true]], 2])
-  assert.match((await zhou.call('get_version', { ref: 'result@1' })).notice, /金额明细只对维护人开放/); assert.equal((await mei.call('get_version', { ref: 'result@1' })).notice, undefined)
+  assert.match((await zhou.call('get_version', { ref: 'result@1' })).notice, /金额明细只对维护人开放/); assert.equal((await mei.call('get_version', { ref: 'result@1' })).notice, '这是观察结果。两批前后的差异不能证明由某个版本导致，也不能外推到其他市场或时间。')
   assert.equal((await lin.call('get_version', { ref: 'choice@1' })).notice, undefined)
 })
 

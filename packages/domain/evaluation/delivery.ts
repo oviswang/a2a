@@ -66,5 +66,5 @@ export async function missingChecks(ctx: Ctx, cap: VersionRef, kept: readonly st
   return { names: lost.filter(([, visible]) => visible).map(([name]) => name), hidden: lost.some(([, visible]) => !visible) }
 }
 
-/** Deliberately high: the reader's real tokenizer is unknown. */
+/** Deliberately high: the reader's real tokenizer is unknown. Kept with each form and compared between them, so it stays as it is, whatever a lookup counts by. */
 export const estimateTokens = (s: string): number => { let n = 0; for (const c of s) n += c.charCodeAt(0) < 128 ? 1 / 3 : 1.5; return Math.ceil(n) }

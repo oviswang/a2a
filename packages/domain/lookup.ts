@@ -32,8 +32,8 @@ export async function onlyShortFacts(ctx: Ctx, what: keyof typeof TOO_MUCH, said
     WHERE a.usable UNION SELECT unnest(purposes) FROM licenses WHERE org_id=app_org() AND status='active' AND valid_from<=$3 AND (valid_until IS NULL OR valid_until>$3)`, accessParams(ctx))).map((r) => plain(r['name'])))
   if (!long.every((s) => known.has(plain(s)))) fail('INVALID', TOO_MUCH[what])
 }
-/** Two spellings of one task: capitals, spaces, hyphens, dots and underscores do not matter. */
-export const plain = (s: string): string => s.toLowerCase().trim().replace(/[\s_.-]+/g, '_')
+/** Two spellings of one task: capitals, spaces, hyphens, dots, underscores and how an accent is stored do not matter. */
+export const plain = (s: string): string => s.normalize('NFC').toLowerCase().trim().replace(/[\s_.-]+/g, '_')
 /** Every name of a task in use in the organization, also in what this person may not see: to compare with, never to be told. */
 export const taskNames = async (ctx: Ctx): Promise<string[]> => (await ctx.tx.rows(`SELECT t.name FROM asset_versions v CROSS JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(v.applicability->'task_kinds')='array' THEN v.applicability->'task_kinds' ELSE '[]' END) AS t(name) WHERE v.org_id=app_org()
     UNION SELECT task_scope FROM defaults WHERE org_id=app_org() UNION SELECT task_scope FROM adaptation_state WHERE org_id=app_org()`)).map((r) => r['name'])
