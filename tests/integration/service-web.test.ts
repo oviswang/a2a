@@ -86,7 +86,7 @@ test('an expired confirmation shows no button, and an expired or closed browser 
   w.advance(11)
   assert.match((await b.open(p.path)).text, /已过期/)
   await b.submit(page, { decision: 'approve' })
-  assert.equal(await statusOf(p.id), 'denied')
+  assert.equal(await statusOf(p.id), 'cancelled')
   const q = await pending('lin'), fresh = await b.open(q.path)
   const out = await b.submit({ ...fresh, text: fresh.text.slice(fresh.text.lastIndexOf('<form')) }, {})
   assert.match(out.text, /已退出/)

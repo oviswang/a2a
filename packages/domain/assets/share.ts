@@ -303,8 +303,10 @@ const secondsToConfirm = (ctx: Ctx, c: Obj): number | null => {
   const s = Math.round((c['confirmed_at'] - (c['expires_at'] - ctx.env.ttl.confirmMinutes * 60_000)) / 1000)
   return s >= 0 ? s : null
 }
+/** For whoever submitted something that nobody can accept as it is, in the receipt and on their pages. */
+export const UNFINISHED = '内容还不完整，维护人还不能接受。请由智能体撤回这一份，补齐后再共享一次。'
 const receipt = async (ctx: Ctx, s: Obj) => ({ submission_id: s['submission_id'], status: 'submitted', kind: s['kind'], asset_id: s['asset_id'], base_revision: s['base_revision'], audience: s['audience'], digest: s['digest'], submitted_at: s['submitted_at'].toISOString(),
-  ...await aloneHere(ctx).then((alone) => (alone ? { notice: `已提交，还没有成为组织版本。${alone}` } : { notice: '已提交给审核人，还没有成为组织版本。',
-    next: `现在等${s['reviewer_id'] ? '指定的审核人或' : ''}维护人决定是否接受。可以把这个地址发给他：${doUrl(ctx.env, `proposal/${s['submission_id']}`)}` })) })
+  ...await aloneHere(ctx).then((alone) => (alone ? { notice: `已提交，还没有成为组织版本。${alone}`, ...(s['flags'].includes('incomplete') ? { next: UNFINISHED } : {}) } : { notice: '已提交给审核人，还没有成为组织版本。',
+    next: s['flags'].includes('incomplete') ? UNFINISHED : `现在等${s['reviewer_id'] ? '指定的审核人或' : ''}维护人决定是否接受。可以把这个地址发给他：${doUrl(ctx.env, `proposal/${s['submission_id']}`)}` })) })
 
 export const shareOps: Op[] = [discover, prepare, propose, cancel, commit]

@@ -3,6 +3,8 @@ import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import { rejects, world } from '../harness.ts'
 import { startTestService, type Browser, type Page } from '#service/testing.ts'
+import { BUSY, fail } from '#core/errors.ts'
+import { getOp } from '#domain/registry.ts'
 import { share } from './assets-fixtures.ts'
 
 const w = await world(), s = await startTestService(w); after(() => s.close())
@@ -59,18 +61,47 @@ test('pressed twice, and in two tabs at the same moment: it is done once and eve
   const q = await dan.call('leave_question', ASK), a = await at('dan', q), before = await n('questions'); await Promise.all([a.yes(), a.yes(), dan.call('leave_question', {}, { intentId: q.intent_id }).catch(() => null)]); assert.equal(await n('questions'), before + 1)
 })
 
-test('what goes wrong at that moment stands on the page in plain words, nothing is done, and it can be tried again while the yes is valid', async () => {
-  const eva = await fixed('eva'), before = await n('questions')
-  const c = await eva.call('leave_question', ASK), p = await at('eva', c)
-  try {
-    w.env.orgLearning = 'off'; const no = await p.yes(); assert.notEqual(no.status, 200); assert.match(main(no), /没有执行/); assert.doesNotMatch(main(no), /已完成|已留给组织/); assert.equal(await n('questions'), before)
-  } finally { w.env.orgLearning = 'on' }
+test('the agent repeats the call between the yes and what the page does with it: it is done once, and every answer is the same receipt', async () => {
+  const ned = await fixed('ned'), c = await ned.call('leave_question', ASK), { yes } = await at('ned', c), before = await n('questions'), tx = w.env.db.tx; let first: any
+  // The agent is let in as soon as the yes is kept, before the page goes on.
+  w.env.db.tx = async (scope: any, run: any, limit?: any) => { const out: any = await tx.call(w.env.db, scope, run, limit); if (out?.status === 'confirmed') { w.env.db.tx = tx; first = await ned.call('leave_question', {}, { intentId: c.intent_id }) } return out }
+  try { assert.match(main(await yes()), /问题已留给组织/) } finally { w.env.db.tx = tx }
+  assert.equal(first.status, 'waiting'); assert.deepEqual(await ned.call('leave_question', {}, { intentId: c.intent_id }), first); assert.equal(await n('questions'), before + 1)
+})
+
+test('what goes wrong at that moment stands on the page in plain words and nothing is done: it can be tried again, or taken back, while the yes is valid', async () => {
+  const eva = await fixed('eva'), before = await n('questions'), op = getOp('leave_question')!, run = op.handler, busy = async (p: Awaited<ReturnType<typeof at>>) => { op.handler = () => fail('UNAVAILABLE', BUSY); try { return await p.yes() } finally { op.handler = run } }
+  const c = await eva.call('leave_question', ASK), p = await at('eva', c), no = await busy(p)
+  assert.equal(no.status, 503); assert.match(main(no), /没有执行/); assert.match(main(no), /再试一次/); assert.doesNotMatch(main(no), /已完成|已留给组织|重新准备/); assert.equal(await n('questions'), before)
   const again = await p.b.open(path(c)); assert.match(main(again), /你已确认，但还没有执行/); assert.match(main(await p.b.submit(again, { decision: 'approve' })), /问题已留给组织/); assert.equal(await n('questions'), before + 1)
-  // Somebody named as the reviewer left meanwhile: the reason is said, and only preparing it again helps.
-  await w.join('fay', 'studio'); const d = await eva.call('prepare_share', share('skill', { title: '指定审核', reviewer_id: 'user_fay' })), q = await at('eva', d)
-  await w.sql(`UPDATE memberships SET status='removed' WHERE user_id='user_fay'`); const gone = await q.yes(); assert.ok(gone.status >= 400); assert.match(main(gone), /没有执行/); assert.doesNotMatch(main(gone), /name="decision"/); assert.match(main(gone), /重新准备/); assert.equal(await n(`submissions WHERE submitter_id='user_eva'`), 0)
+  // The no after it counts, on the page with the reason and on the one from before: the agent cannot carry it out any more, and the text is gone.
+  for (const from of ['after', 'before']) {
+    const d = await eva.call('leave_question', ASK), q = await at('eva', d), failed = await busy(q); assert.match(main(failed), /value="deny"/)
+    assert.match(main(await q.b.submit(from === 'after' ? failed : q.page, { decision: 'deny' })), /已拒绝，没有执行任何操作/); await rejects(eva.call('leave_question', {}, { intentId: d.intent_id }), 'CONFLICT'); assert.equal(await n('questions'), before + 1)
+    assert.deepEqual(await w.sql('SELECT status, payload, preview FROM confirmations WHERE id=$1', [d.intent_id]), [{ status: 'denied', payload: null, preview: null }]); assert.match(main(await q.b.open(path(d))), /已拒绝/)
+  }
   // In English too.
-  await q.b.open('/language/en?next=/signed-in'); const en = main(await q.b.open(path(d))); assert.match(en, /You confirmed it, but it has not been carried out/); assert.doesNotMatch(en, /\p{Script=Han}/u)
+  const e = await eva.call('leave_question', ASK), r = await at('eva', e); await busy(r); await r.b.open('/language/en?next=/signed-in'); const en = main(await r.b.open(path(e))); assert.match(en, /You confirmed it, but it has not been carried out/); assert.match(en, /value="deny"/); assert.doesNotMatch(en, /\p{Script=Han}/u)
+})
+
+test('what cannot be tried again is over: the page says to prepare it again, and then nobody can carry out the old yes', async () => {
+  const kim = await fixed('kim'), before = await n('questions'), c = await kim.call('leave_question', ASK), p = await at('kim', c)
+  try { w.env.orgLearning = 'off'; const no = await p.yes(); assert.equal(no.status, 503); assert.match(main(no), /没有执行/); assert.match(main(no), /重新准备/); assert.doesNotMatch(main(no), /name="decision"/) } finally { w.env.orgLearning = 'on' }
+  await rejects(kim.call('leave_question', {}, { intentId: c.intent_id }), 'CONFLICT'); assert.equal(await n('questions'), before); assert.deepEqual(await w.sql('SELECT status, payload, preview FROM confirmations WHERE id=$1', [c.intent_id]), [{ status: 'cancelled', payload: null, preview: null }])
+  const later = main(await p.b.open(path(c))); assert.match(later, /没有执行任何操作/); assert.match(later, /重新准备/); assert.doesNotMatch(later, /已拒绝|name="decision"/, 'they did not refuse it')
+  // Somebody named as the reviewer left meanwhile: the reason is said, and only preparing it again helps.
+  await w.join('fay', 'studio'); const d = await kim.call('prepare_share', share('skill', { title: '指定审核', reviewer_id: 'user_fay' })), q = await at('kim', d)
+  await w.sql(`UPDATE memberships SET status='removed' WHERE user_id='user_fay'`); const gone = await q.yes(); assert.ok(gone.status >= 400); assert.match(main(gone), /没有执行/); assert.doesNotMatch(main(gone), /name="decision"/); assert.match(main(gone), /重新准备/); assert.equal(await n(`submissions WHERE submitter_id='user_kim'`), 0)
+  await rejects(kim.call('commit_share', { intent_id: d.intent_id }), 'CONFIRMATION_REQUIRED')
+  // Agreed to too late: afterwards it does not say that they refused.
+  const l = await kim.call('leave_question', ASK), late = await at('kim', l); w.advance(11); await late.yes(); assert.doesNotMatch(main(await late.b.open(path(l))), /已拒绝/)
+})
+
+test('what is not complete is sent, and the page and the receipt say that it cannot be accepted like that', async () => {
+  const una = await fixed('una'), c = await una.call('prepare_share', share('skill', { title: '还缺一半', details: {} })), { b, yes } = await at('una', c), done = main(await yes()), SAYS = /内容还不完整，维护人还不能接受。请由智能体撤回这一份，补齐后再共享一次。/
+  assert.match(done, SAYS); assert.doesNotMatch(done, /决定是否接受|不用再做别的/); const receipt = await una.call('commit_share', { intent_id: c.intent_id }); assert.match(receipt.next, SAYS); assert.equal(receipt.status, 'submitted')
+  // The page of the proposal says the same, with what is missing, and so in English.
+  const own = async () => main(await b.open(`/do/proposal/${receipt.submission_id}`)); assert.match(await own(), SAYS); await b.open('/language/en?next=/signed-in'); assert.match(await own(), /is not complete, so a maintainer cannot accept it yet/)
 })
 
 test('too late, no longer a member, rights changed, organization closed, connection ended, somebody else signed in: nothing is done', async () => {

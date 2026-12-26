@@ -8,8 +8,9 @@ import { AppError, fail, notFound } from '#core/errors.ts'
 import { execute, pageKey } from '#core/execute.ts'
 import { goesOn, refuseWhenStopped, STOPPED, writesStopped } from '#core/stop.ts'
 import { COPIES_REMAIN, JOIN_PAGE, plainName, safeEqual, sameName, tail } from '#core/util.ts'
-import { decideBinding, decideConfirmation, viewBinding, viewConfirmation, type Decision } from '#core/trusted.ts'
+import { decideBinding, decideConfirmation, endConfirmation, viewBinding, viewConfirmation, type Decision } from '#core/trusted.ts'
 import { getOp } from '#domain/registry.ts'
+import { UNFINISHED } from '#domain/assets/share.ts'
 import { changeConnection, changeOrgLookup, stopEverywhere, viewChoices, viewConnections, type Choice } from '#domain/connect.ts'
 import { FOUNDER, LABEL, lookingUp, looksItself } from '#ops/identity.ts'
 import { issueTicket, redeemDownload } from '#domain/downloads.ts'
@@ -52,7 +53,7 @@ const NOT_DONE = { zh: '没有执行：这个请求已过期或已被拒绝。�
 /** What an answer that was already given means now. An approval nobody used in time can no longer run. */
 const answered = (status: string, expiresAt: Date, now: Date, lang: Lang): string => (['confirmed', 'approved'].includes(status) && expiresAt <= now ? TOO_LATE : STATUS_TEXT[status]!)[lang]
 /** Someone who agreed too late must not read that they refused. */
-const outcome = (status: string, wanted: Decision, lang: Lang): string => (wanted === 'approve' && status === 'denied' ? NOT_DONE : STATUS_TEXT[status]!)[lang]
+const outcome = (status: string, wanted: Decision, lang: Lang): string => (wanted === 'approve' && ['denied', 'cancelled'].includes(status) ? NOT_DONE : STATUS_TEXT[status]!)[lang]
 
 const LOOK_UP = { zh: '工作时自动查找这个组织的方法', en: 'Look up this organization\'s methods automatically while working' }
 /** What someone agrees to with automatic lookup, wherever they can switch it on: the gist in view, every field one tap away. */
@@ -237,15 +238,17 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
   type Confirming = Awaited<ReturnType<typeof viewConfirmation>>
   /** Carried out here. `first`: just now, with the operation's own answer, which speaks of the person to an agent. */
   const doneHere = (res: Response, me: WebSession, c: Confirming, first?: Row): void => {
-    const t = inLang(res), lang = langOf(res), joined = ['create_org', 'accept_invite'].includes(c.action), connect = !!first && joined && !first['in_use'], wait = c.action === 'commit_share' ? (first?.['next'] ?? first?.['notice']) as string | undefined : undefined
+    const t = inLang(res), lang = langOf(res), joined = ['create_org', 'accept_invite'].includes(c.action), connect = !!first && joined && !first['in_use'], wait = c.action === 'commit_share' ? (first?.['next'] ?? first?.['notice']) as string | undefined : undefined, unfinished = wait === UNFINISHED
     send(res, t('已完成', 'Done'), html`<p class="note" role="status"><strong>${(DONE[c.action] ?? { zh: '已经执行。', en: 'It has been carried out.' })[lang]}</strong></p>${first && joined && html`<p>${!connect ? askYourself(lang) : t('要在这个智能体里使用它，请重新连接 A2A.FUN，并在授权页面上选择它。', 'To use it in this agent, connect A2A.FUN again and choose it on the page that opens.')}</p>`}${wait && html`<p>${t(wait, (tell(wait) ?? wait).replace('The person can', 'You can'))}</p>`}${first && joined && firstMethod(lang)}
-      <p>${connect ? '' : t('不用再做别的。', 'Nothing more to do here. ')}${t('可以回到对话，也可以关闭这个页面。', 'You can go back to the conversation or close this page.')}</p>${ways(res)}${whoami(res, me)}`)
+      <p>${connect || unfinished ? '' : t('不用再做别的。', 'Nothing more to do here. ')}${t('可以回到对话，也可以关闭这个页面。', 'You can go back to the conversation or close this page.')}</p>${ways(res)}${whoami(res, me)}`)
   }
-  /** Agreed to but not done. The yes stays valid until it expires, here and for the agent. */
+  /** Whether the same yes may still work a little later. */
+  const passing = (why: AppError): boolean => why.retryable || why.code === 'INTERNAL'
+  /** Agreed to but not done. Where trying again may help, the yes stays valid until it expires, here and for the agent, or until it is taken back here. */
   const notDone = (res: Response, me: WebSession, c: Confirming, why?: AppError): void => {
-    const t = inLang(res), again = !why || why.retryable || why.code === 'INTERNAL'
+    const t = inLang(res), again = !why || passing(why)
     send(res, t('没有执行', 'Not done'), html`<p class="warn" role="alert">${why ? html`${t('没有执行：', 'Nothing was done: ')}${t(why.message, problem(why.code, why.message))}` : t('你已确认，但还没有执行。', 'You confirmed it, but it has not been carried out.')}</p>
-      ${again ? html`<form method="post">${csrf(me)}<div class="actions"><button name="decision" value="approve">${why ? t('再试一次', 'Try again') : t('现在执行', 'Do it now')}</button></div></form>` : html`<p>${t('需要的话，请让你的智能体重新准备。', 'If you still want it, ask your agent to prepare it again.')}</p>`}${whoami(res, me)}`, { status: why?.status ?? 200 })
+      ${again ? html`<form method="post">${csrf(me)}${decide(res, why ? t('再试一次', 'Try again') : t('现在执行', 'Do it now'))}</form>` : html`<p>${t('需要的话，请让你的智能体重新准备。', 'If you still want it, ask your agent to prepare it again.')}</p>`}${whoami(res, me)}`, { status: why?.status ?? 200 })
   }
   r.get('/confirm/:id', signedIn(async (req, res, me) => {
     const c = await viewConfirmation(env, me.userId, String(req.params['id']))
@@ -272,10 +275,10 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
     const { status } = await decideConfirmation(env, me.userId, id, wanted, field(req, 'digest'))
     if (c.atOnce && status === 'consumed') return doneHere(res, me, c)
     if (c.atOnce && status === 'confirmed') {
-      if (wanted === 'deny') return notDone(res, me, c)
       // Under what holds at this moment. The same key for every press: a second one waits for the first and gets its answer.
       const share = action === 'commit_share', out = await execute(env, { userId: me.userId, connectionId: c.connection }, getOp(action)!, share ? { intent_id: id } : {}, { idempotencyKey: pageKey(id), ...(share ? {} : { intentId: id }) }).catch(toAppError)
-      return out instanceof AppError ? notDone(res, me, c, out) : doneHere(res, me, c, out.data)
+      if (!(out instanceof AppError)) return doneHere(res, me, c, out.data)
+      return !passing(out) && await endConfirmation(env, me.userId, id) === 'consumed' ? doneHere(res, me, c) : notDone(res, me, c, out)
     }
     send(res, inLang(res)('确认操作', 'Confirm an action'), html`<p>${outcome(status, wanted, langOf(res))}</p>${status === 'confirmed' && ['create_org', 'accept_invite'].includes(action) && firstMethod(langOf(res))}${ways(res)}${whoami(res, me)}`)
   }))

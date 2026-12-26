@@ -39,11 +39,13 @@ export async function decideConfirmation(env: Env, userId: string, id: string, d
   return env.db.tx({ user: userId }, async (tx) => {
     const c = await tx.one('SELECT * FROM confirmations WHERE id=$1 FOR UPDATE', [id])
     if (!c) return notFound()
-    if (c['status'] !== 'pending') return { status: c['status'] as string }
-    if (c['digest'] !== digest) return fail('CONFLICT', '内容已变化，请刷新后重新核对。')
+    const takenBack = decision === 'deny' && c['status'] === 'confirmed'           // agreed to, and not carried out yet
+    if (c['status'] !== 'pending' && !takenBack) return { status: c['status'] as string }
+    if (!takenBack && c['digest'] !== digest) return fail('CONFLICT', '内容已变化，请刷新后重新核对。')
     if (decision === 'deny' || c['expires_at'] <= env.now()) {
-      await tx.run(`UPDATE confirmations SET status='denied', payload=NULL, preview=NULL WHERE id=$1`, [id])
-      return { status: 'denied' }
+      const status = decision === 'deny' ? 'denied' : 'cancelled'                   // whoever agreed too late did not refuse
+      await tx.run('UPDATE confirmations SET status=$2, payload=NULL, preview=NULL WHERE id=$1', [id, status])
+      return { status }
     }
     await liveAccess(tx, userId, c['connection_id'], c['connection_epoch'], c['org_id'], c['membership_epoch'])
     if (await shutOut(tx, userId, c['org_id'])) return fail('UNAVAILABLE', OWNERS_ONLY)
@@ -51,6 +53,12 @@ export async function decideConfirmation(env: Env, userId: string, id: string, d
     return { status: 'confirmed' }
   })
 }
+
+/** What was agreed to can only be prepared again: then nobody carries out the old yes later. Returns how it stands, because the agent may have been faster. */
+export const endConfirmation = (env: Env, userId: string, id: string): Promise<string> => env.db.tx({ user: userId }, async (tx) => {
+  await tx.run(`UPDATE confirmations SET status='cancelled', payload=NULL, preview=NULL WHERE id=$1 AND status='confirmed'`, [id])
+  return (await tx.one('SELECT status FROM confirmations WHERE id=$1', [id]))!['status']
+})
 
 export async function viewBinding(env: Env, userId: string, id: string) {
   return env.db.tx({ user: userId }, async (tx) => {

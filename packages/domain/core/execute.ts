@@ -218,9 +218,9 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
         if (op.onlyLatest) await tx.run(`UPDATE confirmations SET status='cancelled', payload=NULL, preview=NULL WHERE id IN (SELECT id FROM confirmations WHERE user_id=$1 AND org_id IS NOT DISTINCT FROM $2 AND action=$3 AND status IN ('pending','confirmed') FOR UPDATE SKIP LOCKED)`, [ctx.user.id, ctx.org?.id ?? null, op.name])
         out = { ...await openConfirmation(ctx, op.name, input, ask.preview, ask.ttlMinutes), ...(ctx.connection.mode === 'single_org' ? { next: DOES_IT } : {}) }
       } else {
-        // The trusted page did it already, or is at it: once its row is free, this call gets the same answer.
+        // The trusted page did it already, or is at it: once its row is free, this call gets the same answer. So does the page when the agent was faster.
         const used = intentId !== undefined && (await tx.one('SELECT status FROM confirmations WHERE id=$1 AND user_id=$2 FOR UPDATE', [intentId, ctx.user.id]))?.['status'] === 'consumed'
-        const done = used && await tx.one('SELECT response FROM idempotency WHERE org_id=$1 AND actor=$2 AND client=$3 AND operation=$4 AND key=$5 AND digest=$6', [...scopeKey.slice(0, 4), pageKey(intentId), digest])
+        const done = used && await tx.one('SELECT response FROM idempotency WHERE org_id=$1 AND actor=$2 AND client=$3 AND operation=$4 AND digest=$5 AND response IS NOT NULL AND $6 IN (key,$7) LIMIT 1', [...scopeKey.slice(0, 4), digest, pageKey(intentId), opts.idempotencyKey])
         if (done) out = done['response']
         else {
           const args = intentId === undefined ? input : (await consumeConfirmation(ctx, op.name, intentId)).payload

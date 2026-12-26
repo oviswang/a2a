@@ -6,7 +6,7 @@ import { rejects, world, type Session, type World } from '../harness.ts'
 import { startTestService, type Browser, type Page } from '#service/testing.ts'
 import { viewWaiting } from '#domain/act.ts'
 import { control } from '../../scripts/service-control.ts'
-import { accept, applicability, complete, judgeAll, put, share, submit, traces } from './assets-fixtures.ts'
+import { accept, applicability, complete, judgeAll, markVerified, put, share, submit, traces } from './assets-fixtures.ts'
 
 const close: (() => Promise<void>)[] = []
 after(async () => { for (const c of close) await c() })
@@ -237,6 +237,17 @@ test('an approved version that must not be used now says why, and tells whoever 
   // In English as well, whatever the reason is.
   await web.lin.open('/language/en?next=/do'); const why = async () => /<p class="warn">([^<]*)</.exec(await seen('lin'))![1]!; assert.match(await why(), /Contact its maintainer first/)
   await w.sql(`UPDATE asset_versions SET revalidate_at=NULL WHERE org_id='studio' AND asset_id='cut'`); await w.sql(`INSERT INTO issues(org_id,issue_id,target_type,target_id,target_rev,issue_type,severity,confirmed_at) VALUES ('studio','i-1','asset','cut',1,'wrong_result','critical',now())`); assert.doesNotMatch(await why(), /\p{Script=Han}/u)
+})
+
+test('the page of a proposal does not call its version approved once it must not be used, and leads there only who can open it', async () => {
+  const { w, ana, lin, web } = await studio(), { submission_id: id } = await submit(lin, share('skill', { title: '后来停下' })), { ref } = await accept(ana, id), seen = async (u: 'ana' | 'lin') => main(await web[u].open(`/do/proposal/${id}`)), asset = ref.split('@')[0]; await markVerified(w, ref)
+  assert.match(await seen('ana'), /这个版本现在：已批准。/); assert.match(await seen('ana'), /打开这个版本/); const NOT = /这个版本批准过，但现在不要使用。/
+  // Something serious was found against it: it can still be opened, and says why there.
+  await w.sql(`INSERT INTO issues(org_id,issue_id,target_type,target_id,target_rev,issue_type,severity,confirmed_at) VALUES ('studio','i-2','asset',$1,1,'wrong_result','critical',now())`, [asset])
+  for (const u of ['ana', 'lin'] as const) { assert.match(await seen(u), NOT); assert.doesNotMatch(await seen(u), /已批准/); assert.match(await seen(u), /打开这个版本/) } await w.sql(`DELETE FROM issues WHERE issue_id='i-2'`)
+  // Its license was withdrawn: nobody can open it.
+  await w.sql(`UPDATE licenses SET status='revoked' WHERE org_id='studio' AND license_id=(SELECT license_id FROM asset_versions WHERE asset_id=$1)`, [asset]); assert.match(await seen('ana'), NOT); assert.doesNotMatch(await seen('ana'), /打开这个版本/)
+  await web.ana.open('/language/en?next=/do'); assert.match(await seen('ana'), /This version was approved, but do not use it now\./)
 })
 
 test('a suggested change: what changes and why comes first, sending it back names a reason, and its known failures are asked for', async () => {
