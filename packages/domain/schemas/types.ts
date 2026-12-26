@@ -54,7 +54,7 @@ export const applicability: Schema = obj({}, { task_kinds: arr(str), languages: 
 /** First answer of an operation that a person has to approve. */
 export const confirmation: Schema = describe(obj({
   status: is('confirmation_required'), intent_id: str, confirm_url: str, digest: str, expires_at: time, org: nullable(str), preview: describe(nullable(anyObject), 'What the person will be asked to approve; null once it has been cleared.'),
-}, { next: str }), 'Nothing has happened yet. Show the person confirm_url. Then do as next says; without next, repeat the call with intent_id after they approve there.')
+}, { next: str, notice: describe(str, 'Tell the person: what became of an earlier preview of the same thing.') }), 'Nothing has happened yet. Show the person confirm_url. Then do as next says; without next, repeat the call with intent_id after they approve there.')
 export const confirmationExample: { [k: string]: Json } = {
   status: 'confirmation_required', intent_id: 'intent_demo0001', confirm_url: 'https://a2a.example/confirm/intent_demo0001', digest: 'sha256:demo',
   expires_at: '2026-12-24T08:10:00.000Z', org: '示例工作室', preview: { 操作: '示例' },

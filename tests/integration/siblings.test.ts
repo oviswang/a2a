@@ -1,4 +1,4 @@
-/** What a person agreed to stays agreed to, and they and their agents hear what became of it, who is still missing and what comes next. Made-up people and content. */
+/** Several things wait side by side, and people and their agents hear what became of it, who is still missing and what comes next. Made-up people and content. */
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import { startTestService, type Page } from '#service/testing.ts'
@@ -26,15 +26,15 @@ test('several questions prepared in a row all wait, each is left with its own ye
   assert.deepEqual((await ana.call('my_feedback_receipts')).questions.length, 3)
 })
 
-test('a share takes the place only of an earlier one that still waits, with the same title and of the same kind, and says so', async () => {
+test('a share takes the place only of an earlier one with the same title and of the same kind that was not handed in yet, and says so', async () => {
   await w.join('bea', 'studio'); const bea = await at('bea'), prepare = (over: Obj, kind: 'skill' | 'knowledge' = 'skill') => bea.call('prepare_share', share(kind, { title: '同一个标题', ...over }))
   const first = await prepare({}); assert.equal(first.notice, undefined); assert.equal(first.superseded_confirmations, 0)
   const again = await prepare({ payload: { ...complete.skill.payload, steps: '改过的步骤：先看轨道，再看时间' } }); assert.equal(again.superseded_confirmations, 1); assert.match(again.notice, /标题和类型相同的前一份预览已由这一份替换，不能再确认。/); assert.equal(await status(first), 'cancelled')
   const other = await prepare({}, 'knowledge'); assert.equal(other.superseded_confirmations, 0); assert.equal(other.notice, undefined); assert.deepEqual([await status(again), await status(other)], ['pending', 'pending'], 'one of another kind is another piece')
-  // Agreed to already: it stays as it is, the agent learns that there are now two and how to take one back.
-  await bea.approve(again.intent_id); const third = await prepare({}); assert.equal(third.superseded_confirmations, 0); assert.equal(await status(again), 'confirmed'); assert.match(third.notice, new RegExp(`本人已经确认的一份是同一项内容，已确认的保持不变。如果这一份要代替它，请先用 cancel_share 取消那一份（${again.intent_id}）`))
-  const named = await prepare({ title: '换一个标题', replaces_intent_id: again.intent_id }); assert.equal(await status(again), 'confirmed', 'not even when the agent names it'); assert.match(named.notice, /本人已经确认/)
-  assert.equal((await bea.call('commit_share', { intent_id: again.intent_id })).status, 'submitted')
+  // Agreed to already and not handed in: a changed text of the same thing needs a yes of its own, and the old yes counts for nothing any more (A03).
+  await bea.approve(again.intent_id); const third = await prepare({}); assert.equal(third.superseded_confirmations, 1); assert.equal(await status(again), 'cancelled'); assert.match(third.notice, /本人确认过的前一份已由这一份代替/)
+  await bea.approve(third.intent_id); const named = await prepare({ title: '换一个标题', replaces_intent_id: third.intent_id }); assert.equal(await status(third), 'cancelled', 'the same when the agent names it'); assert.match(named.notice, /本人确认过的前一份已由这一份代替/)
+  await bea.approve(named.intent_id); assert.equal((await bea.call('commit_share', { intent_id: named.intent_id })).status, 'submitted')
   // One that waits can be replaced by name, whatever its title and kind.
   const moved = await prepare({ title: '又一个标题', replaces_intent_id: other.intent_id }); assert.equal(moved.superseded_confirmations, 1); assert.equal(await status(other), 'cancelled'); assert.match(moved.notice, /前一份预览已由这一份替换/)
 })

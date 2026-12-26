@@ -109,6 +109,16 @@ test('[C10] keeping it personal or cancelling: no new asset or receipt in the or
   assert.equal((await rows()).submissions, before.submissions)
 })
 
+test('[N06] a text of placeholders can be kept as a draft on this computer, and the organization gets nothing of it', async (t) => {
+  const { s } = await open(t, { answers: [true] }); await s.choose('studio')
+  const before = await rows(), unfinished = { ...EXPERIENCE, title: '还没写完的一条', payload: Object.fromEntries(Object.keys(EXPERIENCE.payload).map((k) => [k, '待补'])) }
+  const p = await s.call('companion_preview', { arguments: unfinished })
+  assert.equal((await s.call('companion_keep_local', { preview_id: p.preview_id })).status, 'kept_local')
+  const refused = await s.call('prepare_share', unfinished); assert.equal(refused.code, 'INVALID'); assert.ok(refused.details.missing.every((m) => m.rule === 'placeholder'))
+  assert.deepEqual(grown(before, await rows()), [], 'nothing for a checker'); assert.deepEqual(await traces(w, '还没写完的一条'), [])
+  assert.deepEqual((await s.call('companion_status')).drafts.map((d) => d.draft_id).length, 1, 'and it is still here')
+})
+
 test('[A01] previewing something to share: unselected conversation and LOCAL-DRAFT-ONLY appear in no request and no log', async (t) => {
   const project = tempDir(t), trace = path.join(tempDir(t), 'requests'), unselected = '未选中的会话：客户预算是一百万', draft = 'LOCAL-DRAFT-ONLY 还没想清楚'
   fs.writeFileSync(trace, ''); fs.writeFileSync(path.join(project, 'transcript.jsonl'), JSON.stringify({ content: unselected }))

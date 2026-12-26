@@ -1,5 +1,6 @@
 import type { Tx, Db } from './db.ts'
 import type { Json } from './util.ts'
+import type { Place } from './place.ts'
 import type { Effect } from '../effects.ts'
 
 export type Permission = 'member' | 'maintainer' | 'owner'
@@ -117,6 +118,8 @@ export interface Op<I = any, O = any> {
    * locks, that no approval is needed.
    */
   confirm?: (ctx: Ctx, input: I) => Promise<Confirm | null>
+  /** Next to `confirm`, on a text of the person's own: which earlier ones that were not handed in yet this one takes the place of, see core/place.ts. Never asked for a page where the person does it themselves. */
+  place?: (input: I) => Place
   /**
    * On a text of the person's own: refuses what would be refused if it were carried out now. The trusted page asks this before it keeps a yes that an
    * agent carries out later, so that nobody reads "confirmed" for something that can no longer happen. It writes nothing.
