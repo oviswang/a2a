@@ -9,6 +9,7 @@ import { sha256, newSecret } from '#core/util.ts'
 import { validate } from '#core/execute.ts'
 import { allOps } from '#domain/registry.ts'
 import { startTestService, type TestService } from '#service/testing.ts'
+import { schema } from '#service/answers.ts'
 import { toolFor } from '#service/tools.ts'
 import { world, type World } from '../harness.ts'
 import { applicability, complete } from '../complete.ts'
@@ -18,8 +19,8 @@ const w: World = await world(), s: TestService = await startTestService(w)
 const refusal = (o: (typeof allOps)[number]): string => (w.env.orgLearning === 'off' && (o.orgLearning === true || o.orgLearning?.({})) ? 'UNAVAILABLE' : 'UNTRUSTED_SESSION')
 after(() => s.close())
 
-/** Hosted connections are not sent these, so the SDK cannot check answers against them: `call` below does. */
-const OUTPUT = new Map(allOps.filter((o) => !o.httpOnly).map((o) => [o.name, toolFor(o).outputSchema as Record<string, unknown>]))
+/** Hosted connections are not sent these, so the SDK cannot check answers against them: `call` below does. Against everything that is answered today: clients are promised less, and would not show a word or field that is lost on the way. */
+const OUTPUT = new Map(allOps.filter((o) => !o.httpOnly).map((o) => { const told = toolFor(o).outputSchema as Record<string, any>; return [o.name, { ...told, properties: { ...told['properties'], data: schema(o.output) } } as Record<string, unknown>] }))
 
 class MemoryAuth implements OAuthClientProvider {
   readonly name: string; info?: OAuthClientInformationMixed; saved?: OAuthTokens; verifier = ''; url?: URL; stateValue = newSecret()
