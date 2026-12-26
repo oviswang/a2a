@@ -1,5 +1,6 @@
 /** Which judgment a review may be measured by, what happens to an approval when that judgment falls away, and how old approvals without one are found. */
 import test from 'node:test'
+import { byColleague } from './second-author.ts'
 import assert from 'node:assert/strict'
 import { rejects, world, type Session, type World } from '../harness.ts'
 import type { AppError } from '#core/errors.ts'
@@ -11,7 +12,7 @@ import { accept, applicability, complete, LICENSE, share, submit } from './asset
 
 const CAP = 'subtitle-check', TASK = 'subtitle_check', ALL = { task_kinds: ['*'], languages: ['*'], markets: ['*'] }
 async function studio() {
-  const w = await world()
+  const w = await world(); await byColleague(w)
   for (const u of ['ana', 'bo']) await w.join(u, 'studio', ['member', 'maintainer'])
   await w.sql(`INSERT INTO environments(org_id,env_id,provider,model,model_revision,client,client_version,tools_digest,config_digest,confidence,fingerprint,reported_by) VALUES ('studio','env-a','p','m','r1','claude_code','1.0','t','c','reported','env-a','user_mei')`)
   const s = (u: string) => w.session(u, u === 'zhou' ? 'codex' : 'claude_code', 'studio')
@@ -171,6 +172,7 @@ test('a pass by a judgment that was withdrawn can neither keep a dispute open no
   const ruling = { target: `capability:${CAP}@2`, sample_digest: 'sample-one', env_id: 'env-a', verdict: 'pass', reasons: '第一位的依据充分。' }, asked = await kim.call('adjudicate', ruling); await kim.approve(asked.intent_id)
   assert.equal(asked.status, 'confirmation_required')
   await mei.call('suspend_version', { ref: by, reason: 'wrong_content' })
+  await mei.call('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_ana' })
   // Both the ruling already shown and a new one: the pass it would confirm rests on nothing any more.
   await rejects(kim.call('adjudicate', {}, { intentId: asked.intent_id }), 'PRECONDITION'); await rejects(eva.call('adjudicate', ruling), 'PRECONDITION')
   assert.deepEqual(codes(await rejects(ana.call('set_default', change()), 'FORBIDDEN').then(async () => { await mei.call('assign_maintainer', { type: 'capability', id: CAP, user_id: 'user_ana' }); return rejects(ana.call('set_default', change()), 'NOT_READY') })), ['sample_failed', 'no_independent_pass'])
@@ -192,7 +194,7 @@ test('a case that must pass is passed by two people who both ran it on the same 
   const s = await crowd(), { w, mei, ana, bo, kim, lin, gil } = s
   await w.sql(`INSERT INTO delivery_versions(org_id,delivery_variant_id,revision,capability_id,capability_revision,form,template,est_tokens,digest,created_by) VALUES ('studio','form',1,$1,2,'full','先校验起止，再判断重叠','100',repeat('a',64),'user_zhou')`, [CAP])
   const ref = await add(lin, mei, share('skill', { title: '关键方法' })), approve = () => mei.call('approve_version', { ref, reason: '通过' }), promote = () => gil.call('set_default', change({ delivery: 'form@1' }))
-  await mei.call('assign_maintainer', { type: 'capability', id: CAP, user_id: 'user_gil' })
+  for (const [type, id] of [['capability', CAP], ['asset', 'skill']]) await mei.call('assign_maintainer', { type, id, user_id: 'user_gil' })
   for (const [on, ask, keeper] of [[part(ref), approve, mei], [{}, () => gil.call('set_default', change()), gil], [{ target: 'delivery:form@1' }, promote, gil]] as const) {
     // Who keeps it has given their own opinion on the case, so they are told what is missing. They are one of the two.
     await review(keeper, { ...on, cases: KEY }); const refused = async (why: string, code = 'needs_second_reviewer') => assert.deepEqual(codes(await rejects(ask(), 'NOT_READY')), [code], why)

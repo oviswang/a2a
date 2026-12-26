@@ -41,7 +41,7 @@ const page = (rows: Row[], id: string) => ({ shown: rows.slice(0, PAGE), next: r
 
 const recordEvent = defineOp({
   name: 'record_learning_event', title: '登记一次失败或纠错',
-  description: 'Report one failure or correction of a fixed version. Use the same source and event_id when resending, and a new event_id plus a new attempt_alias for a separate real failure. Returns the issue it was merged into: a resend is not counted again, separate attempts are kept under one issue. A critical report stops recommendation in that environment only once a maintainer or an existing failed review or evaluation run confirms it. Send references and digests, not transcripts. It does not prove a cause and never changes a published version.',
+  description: 'Report one failure or correction of a fixed version. Show the person the exact words of trait and evidence first, and send them only after a yes. Use the same source and event_id when resending, and a new event_id plus a new attempt_alias for a separate real failure. Returns the issue it was merged into: a resend is not counted again, separate attempts are kept under one issue. A critical report stops recommendation in that environment only once a maintainer or an existing failed review or evaluation run confirms it. Send references and digests, not transcripts. It does not prove a cause and never changes a published version.',
   scope: 'org', write: true,
   input: object({
     source: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,59}$', description: 'Reporting tool, e.g. companion or ci' }, event_id: slug,
@@ -74,16 +74,29 @@ const listIssues = defineOp({
     const earlier = isKeeper(ctx) ? await earlierClosings(ctx, shown) : null, events = isKeeper(ctx) ? await ctx.tx.rows('SELECT * FROM learning_events_now WHERE org_id=$1 AND issue_id=ANY($2) ORDER BY created_at, event_id', [ctx.org.id, shown.map((r) => r['issue_id'])]) : null
     // Naming a review would tell whoever still has to give one, or wrote it, that there is another, and what it said.
     const waiting = await unsaid(ctx, [...new Set((events ?? []).filter((e) => e['detail'].review_id).map((e) => targetOf(shown.find((r) => r['issue_id'] === e['issue_id'])!)))].map(parseTarget))
+    const named = await nameable(ctx, [...shown, ...[...earlier?.values() ?? []].flat()].map((r) => r['fixed_ref']).concat((events ?? []).flatMap((e) => POINTS.map((k) => e['detail'][k]))))
+    const of = (r: Row, d: Row) => { const not_shown = POINTS.filter((k) => d[k] && named(d[k]) === null), gone = [...not_shown, ...(waiting.has(targetOf(r)) ? ['review_id'] : [])]; return { ...evidenceJson(Object.fromEntries(Object.entries(d).filter(([k]) => !gone.includes(k)))), ...(not_shown.length ? { not_shown } : {}) } }
+    const moves = new Map((events?.length ? await ctx.tx.rows(`SELECT DISTINCT ON (source, event_id) source, event_id, from_issue, reason, moved_at FROM learning_event_moves WHERE org_id=app_org() AND to_issue=ANY($1) ORDER BY source, event_id, id DESC`, [shown.map((r) => r['issue_id'])]) : []).map((m) => [JSON.stringify([m['source'], m['event_id']]), { from: m['from_issue'], reason: m['reason'], at: m['moved_at'] }]))
+    const moved = (e: Row) => { const m = moves.get(JSON.stringify([e['source'], e['event_id']])); return m ? { moved: m } : {} }
     return {
       issues: shown.map((r) => ({
         issue_id: r['issue_id'], target: targetOf(r), env_id: r['env_id'], issue_type: r['issue_type'], trait: r['trait'], severity: r['severity'], status: r['status'],
         occurrences: r['occurrences'], awaiting_confirmation: r['severity'] === 'critical' && !r['confirmed_at'], created_at: r['created_at'], updated_at: r['updated_at'], changed: r['resolution'], watch_until: r['watch_until'],
-        ...(events ? { fixed_ref: r['fixed_ref'], regression_refs: r['regression_refs'], follow_up_by: r['follow_up_by'], follow_up_result: r['follow_up_result'], follow_up_note: r['follow_up_note'], ...((e) => (e?.length ? { earlier: e.map((c) => ({ changed: c['resolution'], fixed_ref: c['fixed_ref'], regression_refs: c['regression_refs'], follow_up_result: c['follow_up_result'], follow_up_note: c['follow_up_note'], closed_at: c['closed_at'], reopened_at: c['reopened_at'] })) } : {}))(earlier?.get(r['issue_id'])),
-          attempts: events.filter((e) => e['issue_id'] === r['issue_id']).map((e) => ({ source: e['source'], event_id: e['event_id'], attempt_alias: e['attempt_alias'], severity: e['detail'].severity, evidence: evidenceJson(waiting.has(targetOf(r)) ? { ...e['detail'], review_id: undefined } : e['detail']), at: e['created_at'] })) } : {}),
+        ...(events ? { fixed_ref: named(r['fixed_ref']), regression_refs: r['regression_refs'], follow_up_by: r['follow_up_by'], follow_up_result: r['follow_up_result'], follow_up_note: r['follow_up_note'], ...((e) => (e?.length ? { earlier: e.map((c) => ({ changed: c['resolution'], fixed_ref: named(c['fixed_ref']), regression_refs: c['regression_refs'], follow_up_result: c['follow_up_result'], follow_up_note: c['follow_up_note'], closed_at: c['closed_at'], reopened_at: c['reopened_at'] })) } : {}))(earlier?.get(r['issue_id'])),
+          attempts: events.filter((e) => e['issue_id'] === r['issue_id']).map((e) => ({ source: e['source'], event_id: e['event_id'], attempt_alias: e['attempt_alias'], severity: e['detail'].severity, evidence: of(r, e['detail']), at: e['created_at'], ...moved(e) })) } : {}),
       })), ...next,
     }
   },
 })
+
+/** Fields of the evidence that may name a version. Whoever reported it may have seen more than the reader. */
+const POINTS = ['baseline_ref', 'rollback_ref', 'reproducer_ref', 'regression_ref']
+/** Each of these as this person may read it: null for a version that they may not see, or that does not exist. Whatever is no reference to a version stays. */
+async function nameable(ctx: Ctx, refs: unknown[]): Promise<<T>(ref: T) => T | null> {
+  const parts = (x: unknown) => (typeof x === 'string' ? /^(?:(asset|capability|delivery):)?([a-z0-9][a-z0-9._-]*@[1-9]\d*)$/.exec(x) : null), asked = [...new Set(refs.flatMap((x) => parts(x)?.[2] ?? []))]
+  const seen = asked.length ? await ctx.tx.rows(`SELECT node_type AS type, node_id||'@'||revision AS ref FROM visible_targets($1,$2,$3) WHERE node_id||'@'||revision=ANY($4)`, [...accessParams(ctx), asked]) : []
+  return (x) => { const p = parts(x); return p && !seen.some((n) => n['ref'] === p[2] && (!p[1] || n['type'] === p[1])) ? null : x }
+}
 
 /** How these issues were closed before they were opened again, oldest first. Kept by the database, see migration 045. */
 async function earlierClosings(ctx: Ctx, issues: Row[]): Promise<Map<string, Row[]>> {
@@ -144,7 +157,7 @@ const splitIssue = defineOp({
   description: 'The assigned maintainer or an owner takes reports out of an issue that mixes two different problems and puts them under a new issue of the same version and environment. Name the reports by source and event_id from list_issues, and give the new issue another issue_type or trait. Both are counted again; the reports themselves are not changed, and the reporters see their own report under the new issue. It does not close anything and does not lift a stop.',
   scope: 'org', allow: ['maintainer', 'owner'], write: true,
   input: object({ issue_id: slug, events: { type: 'array', minItems: 1, maxItems: 100, uniqueItems: true, items: object({ source: { type: 'string', maxLength: 60 }, event_id: slug }, ['source', 'event_id']) },
-    issue_type: { type: 'string', pattern: '^[a-z0-9][a-z0-9_-]{0,59}$', description: 'Code of the new issue. Left out: the same as before.' }, trait: { type: 'string', maxLength: 120, description: 'What tells the new issue apart. Left out: none.' }, reason: { type: 'string', minLength: 4, maxLength: 500 } }, ['issue_id', 'events', 'reason']),
+    issue_type: { type: 'string', pattern: '^[a-z0-9][a-z0-9_-]{0,59}$', description: 'Code of the new issue. Left out: the same as before.' }, trait: { type: 'string', maxLength: 120, description: 'What tells the new issue apart. Left out: none.' }, reason: { type: 'string', minLength: 4, maxLength: 500, description: 'Maintainers and owners can read it.' } }, ['issue_id', 'events', 'reason']),
   handler: async (ctx: Ctx, i: { issue_id: string; events: EventId[]; issue_type?: string; trait?: string; reason: string }) => {
     const { tx, org, now } = ctx, old = await ownIssue(ctx, i.issue_id), type = i.issue_type ?? old['issue_type'], trait = i.trait ?? ''
     if (old['status'] === 'closed') return fail('CONFLICT', '这个问题已经关闭。')
@@ -183,7 +196,7 @@ async function lookedAgain(ctx: Ctx, use_id: string, result: string, note: strin
 
 const recordFollowUp = defineOp({
   name: 'record_follow_up', title: '登记回访或重看结果',
-  description: 'Record how a closed issue went after its watch ended, so that it leaves the reminders of list_due_reviews. For the member named as follow_up_by, the maintainer or an owner. held: it was used and the problem did not come back. not_observed: there was too little use to tell; do not call that held. recurred opens the issue again at once, also before the watch ends; report the new failure itself with record_learning_event. With use_id instead of issue_id: what the person found when they looked again at their own old work that my_affected_uses lists under to_recheck, only after they did: no_impact, corrected or cannot_tell. Only they can read it. It is their own word and no evidence, and it changes and delivers nothing.',
+  description: 'Record how a closed issue went after its watch ended, so that it leaves the reminders of list_due_reviews. For the member named as follow_up_by, the maintainer or an owner. held: it was used and the problem did not come back. not_observed: there was too little use to tell; do not call that held. recurred opens the issue again at once, also before the watch ends; report the new failure itself with record_learning_event. With use_id instead of issue_id: what the person found when they looked again at their own old work that my_affected_uses lists under to_recheck, only after they did: no_impact, corrected or cannot_tell. Only they can read it. It is their own word and no evidence, and it changes and delivers nothing. Show the person the exact words of note first, and send it only after a yes.',
   scope: 'org', write: true, orgLearning: (i) => i['use_id'] !== undefined,
   input: object({ issue_id: { ...slug, description: 'For a follow-up. Give this or use_id.' }, use_id: { ...slug, description: 'For old work, from to_recheck. Give this or issue_id.' }, result: { enum: [...FOLLOWED, ...LOOKED], description: 'held, not_observed or recurred with issue_id; no_impact, corrected or cannot_tell with use_id.' }, note: { type: 'string', minLength: 4, maxLength: 500, description: 'What was looked at' } }, ['result', 'note']),
   handler: async (ctx: Ctx, i: { issue_id?: string; use_id?: string; result: string; note: string }) => {

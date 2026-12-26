@@ -3,7 +3,7 @@ import { arr, bool, count, describe, is, nodeRef, nullable, num, obj, oneOf, str
 
 const status = oneOf('open', 'closed', 'reopened'), severity = oneOf('normal', 'critical')
 const rate: Schema = nullable({ type: 'number', minimum: 0, maximum: 1 })
-const evidence = obj({}, { expected: str, observed: str, reproducer_ref: str, regression_ref: str, baseline_ref: str, rollback_ref: str, review_id: str, run_id: str, failing_inputs: arr(str) })
+const evidence = obj({}, { expected: str, observed: str, reproducer_ref: str, regression_ref: str, baseline_ref: str, rollback_ref: str, review_id: str, run_id: str, failing_inputs: arr(str), not_shown: describe(arr(str), 'Fields that name a version you may not see.') })
 
 const followUp = oneOf('held', 'not_observed', 'recurred')
 const group = { reviewed: count, pending: count, withdrawn: count, accepted: obj({ count, rate: describe(rate, 'Null while nothing was reviewed') }),
@@ -27,9 +27,9 @@ export const learningSchemas: Record<string, OpDoc> = {
       issue_id: str, target: versionRef, env_id: describe(str, "'*' when no environment was given"), issue_type: str, trait: str, severity, status, occurrences: count, awaiting_confirmation: bool, created_at: time, updated_at: time,
       changed: describe(nullable(str), 'What the maintainer said when closing it'), watch_until: nullable(time),
     }, {
-      fixed_ref: describe(nullable(versionRef), 'This and the following fields are for maintainers only'), regression_refs: arr(str), follow_up_by: nullable(str), follow_up_result: describe(nullable(followUp), 'null: nobody has recorded how it went.'), follow_up_note: nullable(str),
+      fixed_ref: describe(nullable(versionRef), 'This and the following fields are for maintainers only. null: none was named, or one you may not see.'), regression_refs: arr(str), follow_up_by: nullable(str), follow_up_result: describe(nullable(followUp), 'null: nobody has recorded how it went.'), follow_up_note: nullable(str),
       earlier: describe(arr(obj({ changed: nullable(str), fixed_ref: nullable(versionRef), regression_refs: arr(str), follow_up_result: nullable(followUp), follow_up_note: nullable(str), closed_at: describe(nullable(time), 'Null when it was not recorded'), reopened_at: time })), 'Only if it was closed before and opened again, oldest first'),
-      attempts: arr(obj({ source: str, event_id: str, attempt_alias: str, severity, evidence, at: time })),
+      attempts: arr(obj({ source: str, event_id: str, attempt_alias: str, severity, evidence, at: time }, { moved: describe(obj({ from: str, reason: str, at: time }), 'Only if split_issue put it here: from which issue, and why.') })),
     })) }),
     example: {
       input: { status: 'unresolved', target: TARGET },

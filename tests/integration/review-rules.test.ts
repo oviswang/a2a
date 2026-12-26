@@ -1,5 +1,6 @@
 /** What a review must rest on, what makes it stop counting, when it has to be done again, and what the author learns from it. */
 import test from 'node:test'
+import { byColleague } from './second-author.ts'
 import assert from 'node:assert/strict'
 import { rejects, world, type Session } from '../harness.ts'
 import type { AppError } from '#core/errors.ts'
@@ -7,8 +8,8 @@ import { drainOutbox } from '#domain/worker.ts'
 import { accept, applicability, approve, arrangeRecords, complete, share, submit } from './assets-fixtures.ts'
 
 const CAP = 'subtitle-check', TASK = 'subtitle_check', JUNE = '2027-06-01T00:00:00.000Z', JULY = '2027-07-01T00:00:00.000Z'
-async function studio() {
-  const w = await world()
+async function studio(meiWrote = false) {
+  const w = await world(); if (!meiWrote) await byColleague(w)
   for (const u of ['ana', 'bo']) await w.join(u, 'studio', ['member', 'maintainer']); await w.join('kim', 'studio')
   await w.sql(`INSERT INTO grants(org_id,grant_id,asset_id,revision,user_id,actions,purpose,created_by) VALUES ('studio','g-kim','skill',2,'user_kim','{review}','internal_review','user_mei')`)
   for (const id of ['env-a', 'env-b']) await w.sql(`INSERT INTO environments(org_id,env_id,provider,model,model_revision,client,client_version,tools_digest,config_digest,confidence,fingerprint,reported_by) VALUES ('studio',$1,'p','m','r1','claude_code','1.0','t','c','reported',$1,'user_mei')`, [id])
@@ -116,7 +117,7 @@ test('[D06] a critical counterexample quarantines a recommended method until tha
 
 test('a critical counterexample that a keeper may not see still stops the version, without being named', async () => {
   const { w, mei, ana, kim } = await studio()
-  await w.sql(`UPDATE capabilities SET maintainer_id='user_ana' WHERE org_id='studio' AND capability_id=$1`, [CAP]); await review(kim); await review(ana)
+  await w.sql(`UPDATE capabilities SET maintainer_id='user_ana' WHERE org_id='studio' AND capability_id=$1`, [CAP]); await w.sql(`UPDATE assets SET maintainer_id='user_ana' WHERE org_id='studio' AND asset_id='skill'`); await review(kim); await review(ana)
   await w.sql(`INSERT INTO assets(org_id,asset_id,kind,maintainer_id) VALUES ('studio','private-case','failure','user_mei')`)
   await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,status) VALUES ('studio','private-case',1,'failure','SECRET','user_mei','mei','restricted','r','studio-internal-demo','{}','d','verified')`)
   await w.sql(`INSERT INTO asset_details VALUES ('studio','private-case',1,'{"severity":"critical"}')`)
@@ -126,9 +127,9 @@ test('a critical counterexample that a keeper may not see still stops the versio
 })
 
 test('a case that must pass needs two independent reviewers; what was accepted before stays recommended', async () => {
-  const { w, mei, kim, ana, bo, lin, zhou } = await studio(), key = { cases: [{ id: 'c1', result: 'pass', must_pass: true }] }
+  const { w, mei, kim, ana, bo, lin, zhou } = await studio(true), key = { cases: [{ id: 'c1', result: 'pass', must_pass: true }] }
   await review(kim, key); await review(kim, { ...key, sample_digest: 'other' }); await review(mei, key)
-  assert.deepEqual(await refused(mei, 'set_default', change()), ['needs_second_reviewer'], 'the same person twice, or an author, is not a second reviewer')
+  assert.deepEqual(await refused(mei, 'set_default', change()), ['needs_second_reviewer', 'own_part'], 'the same person twice, or an author, is not a second reviewer')
   assert((await look(mei, { revision: 2 })).recommendation.reasons.some((r: any) => r.code === 'needs_second_reviewer'))
   await w.sql(`UPDATE capability_versions SET status='verified', verified_at=now() WHERE capability_id=$1 AND revision=2`, [CAP]); await w.sql(`UPDATE asset_versions SET status='verified', verified_at=now() WHERE asset_id='skill' AND org_id='studio'`)
   await w.sql(`INSERT INTO defaults(org_id,capability_id,task_scope,env_id,capability_revision,updated_by) VALUES ('studio',$1,$2,'env-a',2,'user_mei')`, [CAP, TASK])
@@ -263,7 +264,7 @@ test('a recommendation has its own date in each environment, and is renewed only
 })
 
 test('an author reads what was said about their version and what became of it, never by whom', async () => {
-  const { w, mei, ana, bo, lin, kim, zhou } = await studio()
+  const { w, mei, ana, bo, lin, kim, zhou } = await studio(true)
   const mine = async (ref: string) => (await lin.call('get_my_contributions')).versions.find((v: any) => v.ref === ref)
   const ref = await add(lin, mei, share('skill', { title: '另一项检查' }))
   assert.deepEqual([(await mine(ref)).state, (await mine(ref)).reviews], ['已接纳，待独立验证', []])
@@ -291,7 +292,7 @@ test('an author reads what was said about their version and what became of it, n
 })
 
 test('[D04] whoever still has to judge a version is not told who wrote the parts under review', async () => {
-  const { ana, mei, zhou, kim } = await studio()
+  const { ana, mei, zhou, kim } = await studio(true)
   const authors = async (s: Session) => (await look(s, { revision: 2 })).method.map((m: any) => [m.ref, m.author !== null])
   const blind = [['judgment@1', true], ['knowledge@1', true], ['skill@2', false], ['workflow@1', true]]
   assert.deepEqual((await authors(ana)).sort(), blind); assert.deepEqual((await authors(kim)).sort(), blind)

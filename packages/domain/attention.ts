@@ -3,7 +3,7 @@ import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { AppError, fail } from '#core/errors.ts'
 import { writesStopped } from '#core/stop.ts'
-import { doUrl } from '#core/util.ts'
+import { doUrl, formatRef } from '#core/util.ts'
 import { LAPSED, lapsedParams } from '#core/execute.ts'
 import { accessParams, isKeeper, maintains, otherKeepers, requiredLinks, type Node } from './access.ts'
 import { TELL_AFTER_DAYS } from './capabilities/author.ts'
@@ -58,7 +58,8 @@ export async function stoppedUses(ctx: Ctx, quick = false) {
   const nodeOf = (u: Row): Node => ({ type: u['ref_type'], id: u['ref_id'], revision: u['ref_rev'] }), maybe = quick ? await maybeStopped(ctx, uses.map(nodeOf)) : null
   const doubtful = maybe ? uses.filter((u) => maybe.has(nodeRef(nodeOf(u)))) : uses, lost = await allOutOfReach(ctx, doubtful.map(nodeOf)), known = doubtful.filter((u) => !lost.has(nodeRef(nodeOf(u)))), found = new Map<string | null, Awaited<ReturnType<typeof stoppedAll>>>()
   for (const env of new Set(known.map((u) => u['env_id'] as string | null))) found.set(env, await stoppedAll(ctx, known.filter((u) => u['env_id'] === env).map(nodeOf), env))
-  return known.flatMap((u) => { const ref = nodeRef(nodeOf(u)), state = found.get(u['env_id'])!.get(ref); return state ? [{ ref, env_id: u['env_id'] as string | null, last_used_at: u['last_used_at'] as Date, state, message: SAID[state] }] : [] })
+  const why = quick ? new Map<string, string>() : await stoppedFor(ctx, [...found.values()].flatMap((by) => [...by].flatMap(([ref, state]) => (state === 'suspended' ? [parseNode(ref)] : []))))
+  return known.flatMap((u) => { const ref = nodeRef(nodeOf(u)), state = found.get(u['env_id'])!.get(ref); return state ? [{ ref, env_id: u['env_id'] as string | null, last_used_at: u['last_used_at'] as Date, state, message: state === 'suspended' && why.get(ref) || SAID[state] }] : [] })
 }
 
 /** Closed issues whose watch has ended without anybody saying how it went. For keepers, and for the person who agreed to look. */
@@ -166,6 +167,16 @@ export async function newsInPassing(ctx: Ctx, fits: (news: object) => boolean = 
 }
 
 export const NO_LONGER = '这个版本已停用，请不要继续使用。'
+const STOPPED_FOR: Record<string, string> = {
+  critical_failure: '这个版本已停用，原因是出现了严重错误。请不要继续使用。', rights_problem: '这个版本已停用，原因是使用权有问题。请不要继续使用。',
+  wrong_content: '这个版本已停用，原因是内容有误。请不要继续使用。', leaked_content: '这个版本已停用，原因是含有不该共享的内容。请不要继续使用。',
+}
+/** Why each of these asset versions was stopped, in words, by nodeRef, where a maintainer gave a reason that says something. For people who may know that it was. */
+export async function stoppedFor(ctx: Ctx, nodes: Node[]): Promise<Map<string, string>> {
+  const refs = nodes.filter((n) => n.type === 'asset').map((n) => formatRef(n.id, n.revision))
+  return new Map((refs.length ? await ctx.tx.rows(`SELECT DISTINCT ON (object_ref) object_ref, detail->>'reason' AS reason FROM audit_log WHERE org_id=app_org() AND action='version.suspended' AND object_ref=ANY($1) ORDER BY object_ref, id DESC`, [refs]) : [])
+    .flatMap((r) => (Object.hasOwn(STOPPED_FOR, r['reason']) ? [[`asset:${r['object_ref']}`, STOPPED_FOR[r['reason']]!] as const] : [])))
+}
 /** Whether this version was stopped, and this person read or used it before and would still see it otherwise. Anybody else learns no more than that there is nothing to be found. */
 export async function stoppedSince(ctx: Ctx, n: Node): Promise<boolean> {
   if (!await ctx.tx.one(`SELECT 1 FROM ${n.type}_versions v WHERE v.org_id=app_org() AND v.${n.type}_id=$1 AND v.revision=$2 AND v.status IN ('suspended','retired') AND v.verified_at IS NOT NULL
@@ -176,7 +187,7 @@ export async function stoppedSince(ctx: Ctx, n: Node): Promise<boolean> {
 /** Instead of NOT_FOUND for a version that this person worked with. */
 export async function sayStopped<T>(ctx: Ctx, n: Node, find: Promise<T>): Promise<T> {
   try { return await find } catch (e) {
-    if (e instanceof AppError && e.code === 'NOT_FOUND' && await stoppedSince(ctx, n)) return fail('PRECONDITION', NO_LONGER, { reason: 'version_stopped' })
+    if (e instanceof AppError && e.code === 'NOT_FOUND' && await stoppedSince(ctx, n)) return fail('PRECONDITION', (await stoppedFor(ctx, [n])).get(nodeRef(n)) ?? NO_LONGER, { reason: 'version_stopped' })
     throw e
   }
 }
