@@ -50,7 +50,7 @@ export function setAside(v: Row, doubt: Aside | undefined): Aside | null {
   return v['newer_stopped'] ? { reason: 'newer_version_suspended', notice: '较新的版本已停用，这个旧版本也不再推荐。需要恢复时，请维护人重新确认这个版本。' } : null
 }
 
-const newerStopped = async (ctx: Ctx, n: Omit<Node, 'type'>): Promise<boolean> => !!(await ctx.tx.one(`SELECT ${NEWER_STOPPED} AS newer_stopped FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision WHERE v.asset_id=$4 AND v.revision=$5`, [...accessParams(ctx), n.id, n.revision]))?.['newer_stopped']
+export const newerStopped = async (ctx: Ctx, n: Omit<Node, 'type'>): Promise<boolean> => !!(await ctx.tx.one(`SELECT ${NEWER_STOPPED} AS newer_stopped FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision WHERE v.asset_id=$4 AND v.revision=$5`, [...accessParams(ctx), n.id, n.revision]))?.['newer_stopped']
 /** Whether an asset that this person can use may be used for new work. */
 export const offered = async (ctx: Ctx, n: Omit<Node, 'type'>): Promise<boolean> => !await newerStopped(ctx, n) && !(await suspect(ctx, [n])).length
 /** Of these capability versions, by nodeRef, the ones that something was found against, in them or in what they require. */

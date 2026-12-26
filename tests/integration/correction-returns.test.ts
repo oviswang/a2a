@@ -181,9 +181,11 @@ test('ORG_LEARNING=off: nothing new to look at and nothing recorded; receipts, o
   const { w, mei, zhou } = await studio(); await put(w, 'cut@1'); const use_id = await use(zhou, 'cut@1'), issue_id = await wrong(zhou, use_id); w.advance(1); await close(w, mei, issue_id, '边界已改'); w.advance(1); await looked(zhou, use_id, 'no_impact')
   w.env.orgLearning = 'off'
   assert.deepEqual(await zhou.call('my_affected_uses'), { uses: [] })
-  for (const p of [looked(zhou, use_id, 'corrected'), zhou.call('give_feedback', { use_id, note: '还是不对', issue_id })]) assert.equal((await rejects(p, 'UNAVAILABLE')).details!['reason'], 'org_learning_off')
+  assert.equal((await rejects(looked(zhou, use_id, 'corrected'), 'UNAVAILABLE')).details!['reason'], 'org_learning_off')
   assert.deepEqual([(await w.sql('SELECT 1 FROM use_rechecks')).length, (await receipt(zhou, issue_id))['status']], [1, 'closed'])
-  await wrong(zhou, use_id); assert.equal((await receipt(zhou, issue_id))['earlier'].length, 1); await close(w, mei, issue_id, '边界再改'); w.advance(15 * DAY); assert.equal((await (await at(w, 'mei')).call('record_follow_up', { issue_id, result: 'held', note: '两周内没有再出现' })).status, 'closed')
+  // Saying that it is still not solved is feedback like any other, by the number of the report or by the kind of problem.
+  await zhou.call('give_feedback', { use_id, note: '还是不对', issue_id }); assert.equal((await receipt(zhou, issue_id))['status'], 'reopened'); await close(w, mei, issue_id, '边界又改'); w.advance(1)
+  await wrong(zhou, use_id); assert.equal((await receipt(zhou, issue_id))['earlier'].length, 2); await close(w, mei, issue_id, '边界再改'); w.advance(15 * DAY); assert.equal((await (await at(w, 'mei')).call('record_follow_up', { issue_id, result: 'held', note: '两周内没有再出现' })).status, 'closed')
 })
 
 test('two people with the same problem each read of their own use, and a version that is lost is not named through a part they may still read', async () => {

@@ -139,7 +139,8 @@ the person's own pages (/do) ───────────── browser ses
     succeeded with it (reuse, by receipts of the business). A recheck is the person's own word: it makes no receipt, delivery, reuse or check, nobody else gets it or a number of
     it, and its note is erased when they leave. Work without a recorded use is unknown, never "not affected". What was concluded when an issue was closed is kept by a trigger
     (`keep_closing`, migration 045) whenever it is opened again, because several places open issues again. Feedback written after a closing opens the issue again, also about the
-    same use; a tool that sends the same attempt twice does not. Only `to_recheck`, recording a recheck and `issue_id` in `give_feedback` belong to `ORG_LEARNING`.
+    same use; a tool that sends the same attempt twice does not. Only `to_recheck` and recording a recheck belong to `ORG_LEARNING`.
+    Feedback about one use counts as one time, also when two agents each recorded that use (`repeat_of`).
 
 ## Connecting
 
