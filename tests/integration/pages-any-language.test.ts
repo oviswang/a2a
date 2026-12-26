@@ -10,6 +10,7 @@ import { world } from '../harness.ts'
 import { share } from './assets-fixtures.ts'
 
 const w = await world(), s = await startTestService(w); after(() => s.close())
+w.env.orgLearning = 'on'          // the pages of a question are looked at as well, whatever the run is held with
 await w.sql(`UPDATE orgs SET name=CASE id WHEN 'studio' THEN 'Demo studio' ELSE 'Demo guild' END`)
 const { needs } = texts(), REDIRECT = 'http://127.0.0.1:33418/callback'
 /** As if a language were finished, for as long as something runs. */
