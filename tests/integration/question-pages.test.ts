@@ -156,7 +156,7 @@ test('an agent on an ordinary connection gets the address of the question, not t
 })
 
 test('reports about what somebody maintains stand on /do and open one page, and a follow-up that is due is recorded there', async () => {
-  const { w, lin, ana, mei, as } = await studio(), [m, a, l, o] = [await as('mei'), await as('ana'), await as('lin'), await as('otto')]
+  const { w, lin, ana, as, at } = await studio(), [m, a, l, o] = [await as('mei'), await as('ana'), await as('lin'), await as('otto')]
   await w.sql(`UPDATE assets SET maintainer_id='user_ana' WHERE org_id='studio' AND asset_id='skill'`)
   const { use_id } = await lin.call('report_use', { explicit: true, ref: 'asset:skill@1', purpose: 'internal_production', task_alias: '第七集检查' }), fb = await lin.call('give_feedback', { use_id, note: '竖屏时两条字幕叠在一起，没有提示。', issue_type: 'missed_overlap' })
   const id = fb.issue_id as string, path = `/do/report/${id}`; assert.match(main(await a.open('/do')), new RegExp(`href="${path}"`)); assert.match(main(await m.open('/do')), new RegExp(`href="${path}"`), 'an owner answers for everything')
@@ -169,7 +169,14 @@ test('reports about what somebody maintains stand on /do and open one page, and 
   const incomplete = await press(l, page, 'follow', { note: '看了三条竖屏' }); assert.equal(incomplete.status, 422); assert.ok(main(incomplete).includes('看了三条竖屏'))
   const done = await press(l, page, 'follow', { result: 'held', note: '看了三条竖屏，都有提示。' }); assert.equal(done.status, 200, main(done)); await press(l, page, 'follow', { result: 'held', note: '看了三条竖屏，都有提示。' })
   assert.equal((await w.sql(`SELECT 1 FROM audit_log WHERE action='issue.followed_up'`)).length, 1); assert.equal((await press(l, page, 'follow', { result: 'recurred', note: '又出现了，竖屏。', once: 'page_0123456789' })).status, 409); assert.ok(!main(await l.open('/do')).includes(path))
-  assert.ok(mei)
+  // Reported again before anybody looked: it is open, so there is nothing to follow up. Closed another way since the page was drawn: that is shown first.
+  const again = await at('lin'), next = (await again.call('give_feedback', { use_id, note: '第二种问题：斜体字幕漏检。', issue_type: 'missed_italics' })).issue_id as string, keeper = await at('ana'), soon = () => new Date(w.env.now().getTime() + 3_600_000).toISOString(), shut = (changed: string) => keeper.call('close_issue', { issue_id: next, changed, follow_up_by: 'lin', watch_until: soon() })
+  await shut('斜体也检查了'); w.advance(61); const drawn = await l.open(`/do/report/${next}`); assert.equal(has(drawn, 'follow'), true); await again.call('record_learning_event', { source: 'ci', event_id: 'italics-2', target: 'asset:skill@1', issue_type: 'missed_italics', severity: 'normal', attempt_alias: 'italics-2' })
+  assert.equal(has(await l.open(`/do/report/${next}`), 'follow'), false); assert.match(main(await a.open(`/do/report/${next}`)), /关闭后又出现/); await shut('换了一种检查方法'); w.advance(61)
+  const late = await press(l, drawn, 'follow', { result: 'held', note: '看了三条，都有提示。' }); assert.equal(late.status, 409); assert.match(main(late), /换了一种检查方法/); assert.equal((await w.sql(`SELECT follow_up_result FROM issues WHERE issue_id=$1`, [next]))[0]!['follow_up_result'], null)
+  // Methods of several parts and how they are delivered have reports too.
+  await w.sql(`INSERT INTO delivery_versions(org_id,delivery_variant_id,revision,capability_id,capability_revision,form,est_tokens,digest,created_by) VALUES ('studio','short',1,'subtitle-check',1,'compact',10,'x','user_mei')`); await w.sql(`UPDATE capabilities SET maintainer_id='user_ana' WHERE org_id='studio' AND capability_id='subtitle-check'`)
+  const owner = await at('mei'); for (const target of ['capability:subtitle-check@1', 'delivery:short@1']) { const { issue_id } = await owner.call('record_learning_event', { source: 'ci', event_id: target.replace(/[@:]/g, '-'), target, issue_type: 'missed_overlap', severity: 'critical', attempt_alias: target.replace(/[@:]/g, '-') }), p = main(await m.open(`/do/report/${issue_id}`)); assert.match(p, /程度<\/dt><dd>严重/); assert.ok(p.includes(`给 ${target} 提一个修改`)); for (const b of [m, a]) assert.ok(main(await b.open('/do')).includes(issue_id), target); assert.equal((await a.open(`/do/report/${issue_id}`)).status, 200, target); assert.equal((await o.open(`/do/report/${issue_id}`)).status, 404) }
 })
 
 test('the page lists what the notice counts, in one sentence, and several things lead to the list', async () => {
