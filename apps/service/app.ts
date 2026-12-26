@@ -4,12 +4,13 @@ import { AppError } from '#core/errors.ts'
 import { newId } from '#core/util.ts'
 import { allOps } from '#domain/registry.ts'
 import { apiRoutes } from './api.ts'
+import { bodyReader } from './bodies.ts'
 import type { ServiceConfig } from './config.ts'
 import { languages } from './language.ts'
 import { Limiter, watchRefusals } from './limits.ts'
-import { mcpHandler, methodNotAllowed } from './mcp.ts'
+import { MAX_BATCH, mcpHandler, methodNotAllowed } from './mcp.ts'
 import { authenticator, createProvider, oauthRoutes, protectedResourceMetadata, type Caller } from './oauth.ts'
-import { HttpError, refuseDeep, sendError, toAppError, tooMany } from './respond.ts'
+import { HttpError, sendError, toAppError, tooMany } from './respond.ts'
 import { UsageMeter } from './usage.ts'
 import { csp, sendProblem, webRoutes } from './web.ts'
 
@@ -54,8 +55,9 @@ export function createApp(base: Env, config: ServiceConfig, ops: readonly Op[] =
   app.get(['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp'], (_req, res) => { res.json(protectedResourceMetadata(config)) })
   app.use(...oauthRoutes(provider))
 
+  // A person with several connections has twice the budget of one, not one for each.
   const charge = (c: Caller, n = 1) => {
-    const wait = limiter.hit(`conn:${c.principal.connectionId}`, config.limits.connection, undefined, n) || (c.org ? limiter.hit(`org:${c.org}`, config.limits.org, undefined, n) : 0)
+    const wait = limiter.hit(`conn:${c.principal.connectionId}`, config.limits.connection, undefined, n) || limiter.hit(`person:${c.principal.userId}`, config.limits.connection * 2, undefined, n) || (c.org ? limiter.hit(`org:${c.org}`, config.limits.org, undefined, n) : 0)
     if (wait) throw tooMany(wait)
     if (c.org) usage.add(c.org, n)
   }
@@ -66,14 +68,17 @@ export function createApp(base: Env, config: ServiceConfig, ops: readonly Op[] =
     charge(c)
     return c
   }
-  const mcp = mcpHandler(env, ops), json = express.json({ limit: '1mb' })
-  app.post('/mcp', async (req, res, next) => { res.locals['caller'] = await caller(req); next() }, json, refuseDeep, (req, res) => {
+  const mcp = mcpHandler(env, ops), bodies = bodyReader(), json = bodies(1024 * 1024, (res) => (res.locals['caller'] as Caller).principal.userId)
+  app.post('/mcp', async (req, res, next) => { res.locals['caller'] = await caller(req); next() }, json, (req, res) => {
     const c = res.locals['caller'] as Caller
+    // Every message is worked on at the same time and all answers are sent as one.
+    if (Array.isArray(req.body) && (req.body.length > MAX_BATCH || req.body.filter((m) => m?.method === 'tools/list').length > 1)) throw new HttpError(413, 'INVALID', '一次发送的消息过多，请分开发送。每次最多十条，其中 tools/list 最多一条。')
     if (Array.isArray(req.body) && req.body.length > 1) charge(c, req.body.length - 1)      // every message of a batch counts
     return mcp(req, res, c.principal)
   })
   app.all('/mcp', async (req, _res, next) => { await caller(req); next() }, methodNotAllowed)
-  app.use(apiRoutes(env, config, ops, async (req) => (await caller(req)).principal, {
+  app.use('/v1/openapi.json', byIp('openapi'))
+  app.use(apiRoutes(env, config, ops, bodies, async (req) => (await caller(req)).principal, {
     arrived: (id, ip) => { const wait = limiter.hit(`events-ip:${ip}`, config.limits.connection) || limiter.full(`events:${id}`, config.limits.connection); if (wait) throw tooMany(wait) },
     verified: (id) => { limiter.hit(`events:${id}`, config.limits.connection) },
   }))
