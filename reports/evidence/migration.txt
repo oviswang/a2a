@@ -1,14 +1,25 @@
 命令：node --test tests/integration/migration.test.ts
-时间：2026-12-24T20:43:16Z
-环境：本机，虚构数据；Node 22.24.0；PostgreSQL 16.16；提交 71bd1a2
+时间：2026-12-26T10:25:53Z
+环境：本机，虚构数据；Node 22.24.0；PostgreSQL 16.16；提交 0396f85
 退出码：0
 
 通过 [N02] migrating and rolling back a test copy leaves totals, digests, licenses and usable versions equal to the snapshot
 通过 a legacy folder reads like its zip; damaged, foreign, newer or linked input stops before any copy is made
 通过 the comparison notices a copy that does not match, and the tool never replaces a database it did not make
 通过 reviews recorded before the upgrade keep their weight: an author's own hard failure no longer counts, everyone else's still does
-tests 4
-pass 4
+通过 025 applies to a database in use and comes off again: old reviews stay as they are, and what was told to their authors is nothing
+通过 a database in use at 022 goes up to the newest version: every kind recorded before the new fields still reads and can be used, exported and rolled back
+通过 030 leaves automatic lookup off for every connection and organization that is there, and comes off again without touching them
+通过 031 records agreements from then on, keeps the ones that are there, and comes off without changing what a connection may do
+通过 the handbook's command before going back to code that ignores the agreement works for the owner that migrations run as
+通过 before an upgrade from 022 the operator can list what will be stopped by the rules on purposes and start dates, and exactly that is
+通过 028 applies to a database in use, closes its table to other organizations, and comes off again
+通过 036 changes no record, comes off again, and lets the owner that migrations run as list by reference only what needs a new review
+通过 042 and 043 change no record of a database in use; what was checked by the general standard counts only while 043 is there
+通过 going back before 022 or 023 opens nothing that was closed: a pause for checking stops it, and a resource whose own license ended is suspended
+通过 040 is applied while people work: it never holds two tables, a long reader holds up nobody else for good, and what was broken off goes on
+tests 15
+pass 15
 fail 0
 cancelled 0
 skipped 0

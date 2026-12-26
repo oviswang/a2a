@@ -1,6 +1,6 @@
 命令：node --test --test-concurrency=2 tests/clients/companion.test.mjs tests/clients/companion-service.test.mjs
-时间：2026-12-24T20:41:26Z
-环境：本机，虚构数据；Node 22.24.0；PostgreSQL 16.16；提交 71bd1a2
+时间：2026-12-26T10:24:03Z
+环境：本机，虚构数据；Node 22.24.0；PostgreSQL 16.16；提交 0396f85
 退出码：0
 
 oidc-provider WARNING: already parsed request body detected, having upstream middleware parser is not recommended, resolving to use req.body or request.body instead
@@ -11,13 +11,17 @@ oidc-provider NOTICE: default features.revocation.allowedPolicy function called,
 通过 [C10] keeping it personal or cancelling: no new asset or receipt in the org, and the business grant goes on by itself
 通过 [A01] previewing something to share: unselected conversation and LOCAL-DRAFT-ONLY appear in no request and no log
 通过 [S04] a client whose sessions are not proven separate gets one org only and never the restricted content
+通过 a forged record of what the client can do gives no right on the service: what a sign-in may do was decided when the person allowed it
 通过 [S01] two real windows of one sign-in alternate a hundred requests, and the same-named skill always carries that window's own marker
 通过 [C05] the real service: a project used for two orgs, the person declines on the trusted page, and nothing is chosen, searched or bound
 通过 the three fixture scenarios: idle MCP leaves nothing, private leaves only the formal receipt, shared leaves both
 通过 closing a window ends its session on the service, and forgetting everything ends the connection
 通过 signing in again for another org in a second window: the first window reaches neither org, by reading or by writing
+通过 after a client update the real service still knows the sign-in: one tied to an organization goes on, one that chooses per session waits untouched
 通过 the tools as the service describes them: what the model wrote is shown here unless the trusted page always shows it
+通过 fixed to one organization, the Companion still has every operation, and they work
 通过 [C06] offline with a draft, the person changes org and reconnects: the old authorization cannot be replayed and the draft stays where it was
+通过 automatic lookup against the real service: one agreement, whichever organization the session chose, and both switches
 通过 [C02] claude_code: with MCP only, search and sharing work and nothing claims to notice local activity
 通过 [C08] claude_code: the same failure delivered three times counts once; three real failures are one issue with three attempts
 通过 [C09] claude_code: fail to pass gives one card at most, silence for the same version, and no event about ignoring it
@@ -36,8 +40,10 @@ oidc-provider NOTICE: default features.revocation.allowedPolicy function called,
 通过 two windows of one client work for two orgs at once without mixing
 通过 an unverified client gets one fixed org: no choice of org, no session scope, no session handle
 通过 [N09] without a verified dialog the person decides in their own terminal, and a cloud session cannot send at all, whatever the model says
+通过 content a dialog would fold is read and decided in the terminal, once, for exactly that content
 通过 permissions are asked one at a time and refusing one sends nothing
 通过 keeping something local makes no request and is found again only in that space
+通过 a SKILL.md becomes a preview of one skill: what was left out and what is missing are listed, and nothing is sent
 通过 pausing stops sending and reminders at once; resuming needs the person
 通过 the model never receives a token, verifier, binding or handle, and login is sent only to the service
 通过 an expired token is refreshed once for several windows; a revoked one asks to sign in again
@@ -60,6 +66,7 @@ oidc-provider NOTICE: default features.revocation.allowedPolicy function called,
 通过 text cannot leave unseen as the name of a field, as an approval or as an org id
 通过 withdrawing permissions in the personal space reaches every org, and says so only when it did
 通过 the next person on this machine is asked for their own permissions
+通过 signing in from a terminal when the browser is on another device: only the address of this sign-in is taken, and the client finds the sign-in
 通过 a terminal approval fits one org even when two share a name, and the names are told apart
 通过 forget everything ends both kinds of sign-in, and nothing seen before can be kept afterwards
 通过 forget everything says when the service could not be told
@@ -70,8 +77,20 @@ oidc-provider NOTICE: default features.revocation.allowedPolicy function called,
 通过 text hidden in invisible characters is stopped, and other unseen characters are spelled out
 通过 text separators in a call are answered
 通过 terminal commands reach every folder the plugin has used, and uninstall names each one
-tests 65
-pass 65
+通过 what the service says waits for the person is passed on once, when the organization opens
+通过 agreed on the trusted page, looking up and registering a use ask nothing here; whatever goes further is asked as always
+通过 without the agreement nothing about the task leaves unasked, and an answer in the browser counts at the next call
+通过 “stop looking things up” and withdrawing permissions switch it off here at once, also while the service cannot be told
+通过 the agreement belongs to one sign-in, and the next person does not inherit it
+通过 the instructions stay short, hold nothing a member wrote, and name only tools there are
+通过 beside a direct connection the first line already says that only one of the two looks things up
+通过 one method is named with its organization, "not this time" calls nothing, and the exact text is shown once, before it leaves
+通过 agreed but no organization yet: the agent asks once which one, among those where it works, also in a new session of the same project
+通过 registering a use follows both switches: with either one off the person is asked here, and the service hears that they were
+通过 switching off works while paused, here at once and at the service before anything else
+通过 someone who takes their time to sign in still hears that automatic lookup is on, and for which organization
+tests 84
+pass 84
 fail 0
 cancelled 0
 skipped 0
