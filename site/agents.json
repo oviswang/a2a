@@ -1065,7 +1065,7 @@
 { "id": "chatbox", "name": "Chatbox", "vendor": "Chatbox AI", "group": "client",
   "state": "documented",
   "add": "settings",
-  "path": "Settings > MCP > Add Server > Add Custom Server > Name, Remote (http/sse), URL > Connect > Save",
+  "path": "Settings > MCP > Add Server > Add Custom Server > Name, Remote (http/sse), URL > Connect > Save; then chat in Work Mode",
   "then": {"opens": true},
   "needs": ["computer"],
   "docs": "https://chatboxai.app/en/guide/work-mode/configuration" },
