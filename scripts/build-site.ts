@@ -1,4 +1,5 @@
-/* Builds the public site from site/ and public/ with plain Node, no packages.
+/* Builds the public site from site/ and public/ with plain Node, no packages. The names of buttons on the pages of the
+ * service come from apps/service/texts/ for every language that those pages are offered in.
  *
  *   node scripts/build-site.ts preview|production <output directory>
  *
@@ -9,11 +10,12 @@
  */
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
+import { lookup, offered, type Tag } from '../apps/service/texts.ts'
 
 const ROOT = resolve(import.meta.dirname, '..')
 const EXAMPLE_ENDPOINT = 'https://api.a2a.example/mcp'
-const CONNECTIONS = 'https://api.a2a.fun/connections'
-const DO = 'https://api.a2a.fun/do'
+/** A page of the service in the language of this one: the service keeps the choice in a cookie of its own and goes on to the page. */
+const service = (lang: string, page: 'connections' | 'do'): string => `https://api.a2a.fun/language/${tagOf(lang)}?next=/${page}`
 const COMPANION = 'https://github.com/oviswang/a2a/tree/main/adapters'
 const NODE = 'https://nodejs.org/en/download'
 
@@ -50,6 +52,8 @@ const SITE = 'https://a2a.fun'
 /** Chinese is served at /, the others each in a folder of their own. The order is that of the menu. */
 const LANGUAGES = ['zh-CN', 'en', 'es', 'fr', 'pt', 'de', 'it', 'pl', 'tr', 'ru', 'ar', 'ur', 'hi', 'bn', 'ja', 'ko', 'id', 'ms', 'vi', 'th']
 const RIGHT_TO_LEFT = ['ar', 'ur']
+/** The service knows Simplified Chinese as zh. */
+const tagOf = (lang: string): Tag => (lang === LANGUAGES[0] ? 'zh' : lang) as Tag
 const folder = (lang: string): string => (lang === LANGUAGES[0] ? '' : `${lang}/`)
 /** The choice in the menu wins over the browser's language, which vercel.json reads only when the address has no `lang`. */
 const choose = (lang: string): string => (folder(lang) ? `/${folder(lang)}` : `/?lang=${lang}`)
@@ -128,7 +132,27 @@ const strings = (v: unknown, path = ''): [string, string][] => typeof v === 'str
   : Object.entries(v as object).flatMap(([k, x]) => strings(x, path ? `${path}.${k}` : k))
 const placeholders = (s: string): string => (s.match(/\{\w+\}/g) ?? []).sort().join()
 /** Second-language lines and marks that a language may leave out. */
-const OPTIONAL = /^text\.(.*-en|headline-stop)$|\.label$/
+const OPTIONAL = /^text\.(.*-en|headline-stop|legal-in)$|\.label$/
+/** What a visitor is told to press or to open on the pages of the service, as it is called there. A text says `“{press_join}”[ (its meaning)]`: what stands in square brackets is left out once that page speaks the reader's language. */
+const NAMES: Record<string, [zh: string, en: string]> = {
+  press_join: ['加入', 'Join'], press_allow: ['同意连接', 'Allow connection'], press_another: ['换一个账号', 'Use another account'],
+  tick_lookup: ['工作时自动查找这个组织的方法', "Look up this organization's methods automatically while working"], page_connections: ['我的连接', 'My connections'], page_do: ['等你处理的事', 'Waiting for you'],
+}
+/** The texts that are nothing but the name of such a page. Until the page speaks the language they are ours to translate. */
+const TITLES: Record<string, string> = { connections: 'page_connections', 'do-link': 'page_do' }
+function withNames(locale: Locale): Locale {
+  const tag = tagOf(locale.lang), file = `site/locales/${locale.lang}.json`, translated = tag !== 'en' && offered.has(tag), own = Object.fromEntries(Object.entries(TITLES).map(([key, name]) => [name, locale.text[key]!]))
+  const named = (name: string): string => {
+    const [zh, en] = NAMES[name]!, text = tag === 'zh' ? zh : translated ? lookup(en, tag) : own[name] ?? en.replace("'", '’')
+    check(text, `apps/service/texts/${tag}.json has no "${en}"`)
+    return text!
+  }
+  return { ...locale, text: Object.fromEntries(Object.entries(locale.text).map(([key, text]) => {
+    const said = (TITLES[key] ? `{${TITLES[key]}}` : text).replace(/(\{\w+\}\s?[”“»’」])\[([^[\]]*)\]/g, (_, name: string, meaning: string) => name + (translated ? '' : meaning))
+    check(!/[[\]]/.test(said), `${file}: text.${key} has a square bracket that does not follow the name of a button`)
+    return [key, said.replace(/\{(\w+)\}/g, (as, name: string) => (Object.hasOwn(NAMES, name) ? named(name) : as))]
+  })) }
+}
 
 function loadLocales(): Locale[] {
   const all = LANGUAGES.map(lang => ({ lang, locale: JSON.parse(read(`site/locales/${lang}.json`)) as Locale }))
@@ -143,7 +167,7 @@ function loadLocales(): Locale[] {
     }
     for (const path of own.keys()) check(original.has(path), `${file} has ${path}, which the original does not`)
   }
-  return all.map(l => l.locale)
+  return all.map(l => withNames(l.locale))
 }
 
 type Words = (key: string, name?: string) => string
@@ -253,13 +277,14 @@ function page(site: Site, locale: Locale, at: string): string {
   const show = steps(t, lang, endpoint), live = endpoint !== null && !preview, count = String(directory.agents.filter(listed).length), agents = directory.front.map(id => directory.agents.find(a => a.id === id)!)
   const away = (href: string, key: string): string => `<a href="${href}" rel="noopener noreferrer" target="_blank">${e(key)}</a>`
   /** A text that names the page where the person does what no agent may do, with the way there. */
-  const onPage = (key: string): string => e(key).replace('{do}', () => away(DO, 'do-link'))
+  const onPage = (key: string): string => e(key).replace('{do}', () => away(service(lang, 'do'), 'do-link'))
   const dialog = (id: string, title: string, lines: string[]): string =>
     `<dialog id="${id}" aria-labelledby="${id}-title"><form method="dialog"><button aria-label="${e('close')}">×</button></form><h3 id="${id}-title">${title}</h3>${lines.map(l => (/^<(p|div|ul|ol|a class)\b/.test(l) ? l : `<p>${l}</p>`)).join('')}</dialog>`
+  const legalIn = t('legal-in') && ` <small>${e('legal-in')}</small>`
   /** What happens after connecting, and a first sentence to try. */
   const afterwards = (spot: string): string[] => [
-    e('after-page'), e('after-change').replace('{connections}', () => away(CONNECTIONS, 'connections')),
-    e('after-stop').replace('{connections}', () => away(CONNECTIONS, 'connections')),
+    e('after-page'), e('after-change').replace('{connections}', () => away(service(lang, 'connections'), 'connections')),
+    e('after-stop').replace('{connections}', () => away(service(lang, 'connections'), 'connections')),
     `<div class="try"><p>${e('after-try-lead')}</p><q id="${spot}">${e('after-try')}</q><button type="button" class="action js" data-copy="${spot}">${e('copy')}</button></div>`,
     e('after-prompts'), onPage('after-do'),
   ]
@@ -293,8 +318,8 @@ ${ways.map(w => `<div id="way-${w.id}" class="way" hidden><h3>${esc(w.name)}</h3
     alternates: [...all.map(l => `<link rel="alternate" hreflang="${l.lang}" href="${link(l.lang)}">`), `<link rel="alternate" hreflang="x-default" href="${link('en')}">`].join('\n'),
     languages: all.map(l => `<li><a href="${at ? `/${folder(l.lang)}${at}` : choose(l.lang)}" lang="${l.lang}" hreflang="${l.lang}"${l === locale ? ' aria-current="page"' : ''}>${esc(l.name)}</a></li>`).join('\n'),
     start: choose(lang), directory: `${home}agents/`,
-    // The two pages hold both languages, English first.
-    legal: chinese ? '#zh' : '',
+    // The two pages hold both languages, English first. Who reads neither is told so before opening them.
+    legal: chinese ? '#zh' : '', 'legal-in': legalIn,
     robots: preview ? '<meta name="robots" content="noindex">' : '',
     'agents-intro': e('agents-lead').replace('{count}', count), ways: waysIn(directory, t, lang), 'ways-companion': e('ways-companion').replace('{companion}', `<a href="${COMPANION}" rel="noopener noreferrer" target="_blank">A2A Companion</a>`), agents: groups(directory, t, lang, endpoint, at === 'agents/', folder(lang)),
     'client-tabs': front.map(c => tab(`client-${c.id}`, c.id === FIRST, read(`site/icons/${c.id}.svg`).trim() + esc(c.name))).join('\n'),
@@ -306,12 +331,12 @@ ${ways.map(w => `<div id="way-${w.id}" class="way" hidden><h3>${esc(w.name)}</h3
     'story-panels': story.map((s, i) => panel(`story-${i}`, !i, 'step', `<div class="kind">${esc(s.who)}</div><strong><q>${esc(s.quote)}</q></strong><p>${esc(s.body)}</p>`)).join('\n'),
     // Until connections are open an invitation cannot be answered, so the page does not offer it.
     'invite-button': live || preview ? `<button id="invite" class="js" type="button" data-dialog="invite-dialog">${e('invite')}</button>\n` : '',
-    'join-lost': onPage('join-lost'), 'invite-own': onPage('invite-own'), 'own-pages': `<div class="links">${away(CONNECTIONS, 'connections')}</div>`, 'join-ways': at === 'join/' ? joining() : '',
+    'join-lost': onPage('join-lost'), 'invite-own': onPage('invite-own'), 'own-pages': `<div class="links">${away(service(lang, 'connections'), 'connections')}</div>`, 'join-ways': at === 'join/' ? joining() : '',
     dialogs: at === 'join/' ? '' : [
       ...at ? [] : front.map(c => dialog(`help-${c.id}`, e('how-title', c.id === 'other' ? t('other-called') : c.name), [...(live ? [] : [e(preview ? 'preview-intro' : 'closed-intro'), ...(preview ? [] : [e('help-later')])]), c.help, ...afterwards(`try-${c.id}`)])),
       dialog('after-dialog', e('after-title'), afterwards('try')),
       ...at || !(live || preview) ? [] : [dialog('invite-dialog', e('invite-title'), [`<ol>${[1, 2, 3].map(n => `<li><b>${e(`join-${n}`)}</b><br>${e(`join-${n}-more`)}</li>`).join('')}</ol>`, e('join-again'), `<a class="open" href="${home}join/">${e('invite-link')}</a>`, onPage('invite-own')])],
-      dialog('privacy-dialog', e('privacy'), [`<ul>${[1, 2, 3, 4].map(n => `<li>${e(`privacy-${n}`)}</li>`).join('')}</ul>`, `<div class="links"><a href="/privacy/${chinese ? '#zh' : ''}">${e('policy')}</a>${away(CONNECTIONS, 'connections')}</div>`]),
+      dialog('privacy-dialog', e('privacy'), [`<ul>${[1, 2, 3, 4].map(n => `<li>${e(`privacy-${n}`)}</li>`).join('')}</ul>`, `<div class="links"><a href="/privacy/${chinese ? '#zh' : ''}">${e('policy')}</a>${legalIn}${away(service(lang, 'connections'), 'connections')}</div>`]),
     ].join('\n'),
   }
   const fill = (template: string): string => template.replace(/\{\{([\w-]+)\}\}\n?/g, (match, name: string) => {
@@ -324,6 +349,9 @@ ${ways.map(w => `<div id="way-${w.id}" class="way" hidden><h3>${esc(w.name)}</h3
   slots['content'] = fill(read(`site/${at.slice(0, -1)}.html`))
   return fill(read('site/page.html'))
 }
+
+/** Every page once; which languages a page has stands in the page. */
+const sitemap = (): string => `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[...LANGUAGES.flatMap(l => PAGES.map(at => `${folder(l)}${at}`)), 'privacy/', 'terms/'].map(path => `<url><loc>${SITE}/${path}</loc></url>`).join('\n')}\n</urlset>\n`
 
 // Inputs to the page, not files a visitor needs.
 const SOURCES = /^((index|page|agents|join)\.html|locales\/.*|agents\.json|icons\/.*|media\/[^/]+\.mjs)$/
@@ -347,10 +375,14 @@ function build(target: Target): Map<string, Buffer> {
   check(!files.has('index.html'), 'public/index.html would replace the homepage')
   const locales = loadLocales()
   for (const l of locales) for (const at of PAGES) files.set(`${folder(l.lang)}${at}index.html`, Buffer.from(page({ target, endpoint, directory, locales }, l, at)))
-  if (target === 'production') for (const [path, bytes] of files) {
-    if (!/\.(html|css|js|json|svg|txt|xml)$/.test(path)) continue
-    const found = bytes.toString().replaceAll(OWN_COMPUTER, '').match(PLACEHOLDER_TEXT)
-    check(!found, `${path} contains placeholder text "${found?.[0]}"`)
+  if (target === 'production') {
+    files.set('sitemap.xml', Buffer.from(sitemap()))
+    files.set('robots.txt', Buffer.from(`User-agent: *\nAllow: /\nSitemap: ${SITE}/sitemap.xml\n`))
+    for (const [path, bytes] of files) {
+      if (!/\.(html|css|js|json|svg|txt|xml)$/.test(path)) continue
+      const found = bytes.toString().replaceAll(OWN_COMPUTER, '').match(PLACEHOLDER_TEXT)
+      check(!found, `${path} contains placeholder text "${found?.[0]}"`)
+    }
   }
   return files
 }

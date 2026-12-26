@@ -216,7 +216,7 @@ test('the privacy dialog makes four points and leads to the policy and to the pe
     await page.locator('footer [data-dialog=privacy-dialog]').click()
     const dialog = page.locator('#privacy-dialog')
     assert.equal(await dialog.locator('li').count(), 4)
-    assert.deepEqual(await dialog.locator('a').evaluateAll((all: any[]) => all.map(a => a.getAttribute('href'))), [policy, 'https://api.a2a.fun/connections'])
+    assert.deepEqual(await dialog.locator('a').evaluateAll((all: any[]) => all.map(a => a.getAttribute('href'))), [policy, `https://api.a2a.fun/language/${path === '/' ? 'zh' : 'en'}?next=/connections`])
     assert.doesNotMatch(await dialog.innerText(), /示例|sample|example/)
     assert.deepEqual(await page.evaluate(OVERFLOW), [])
     await close()
@@ -231,7 +231,7 @@ test('the dialog and the join page tell of an invitation alike: open the link, j
   assert.deepEqual(await dialog.locator('ol b').allTextContents(), steps)
   assert.match(await dialog.innerText(), /点“加入”[\s\S]*点“同意连接”[\s\S]*已经连接过 A2A\.FUN？不用再添加/)
   // One way on, and one for whoever wants to invite.
-  assert.deepEqual(await dialog.locator('a').evaluateAll((all: any[]) => all.map(a => a.getAttribute('href'))), ['/join/', 'https://api.a2a.fun/do'])
+  assert.deepEqual(await dialog.locator('a').evaluateAll((all: any[]) => all.map(a => a.getAttribute('href'))), ['/join/', 'https://api.a2a.fun/language/zh?next=/do'])
   await dialog.locator('a.open').click()
   await page.waitForURL('**/join/')
   assert.deepEqual(await page.locator('#join ol > li > h2').allTextContents(), steps)
@@ -351,7 +351,7 @@ test('[W02] preview labels all seven options as examples, and production refuses
   assert.notEqual(placeholder.code, 0)
   assert.match(placeholder.stderr, /placeholder/)
   assert.equal(existsSync(out), false, 'nothing is left that could be published')
-  for (const path of ['site', 'public', 'scripts/build-site.ts', 'reports/real-runs']) cpSync(join(ROOT, path), join(root, path), { recursive: true })
+  for (const path of ['site', 'public', 'scripts/build-site.ts', 'reports/real-runs', 'apps/service/texts', 'apps/service/texts.ts']) cpSync(join(ROOT, path), join(root, path), { recursive: true })
   const file = join(root, 'site/agents.json'), original = readFileSync(file, 'utf8')
   for (const id of JSON.parse(original).front) {
     const data = JSON.parse(original)

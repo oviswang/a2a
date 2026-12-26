@@ -8,16 +8,44 @@ function notify(text) {
   toastTimer = setTimeout(() => { $('toast').textContent = '' }, 2300)
 }
 
+/* Safari before 15.4 has no dialogs of its own: there styles.css lays the element over the page, and we do what a browser does. */
+let opener
+function openBox(box) {
+  if (box.showModal) return box.showModal()
+  opener = document.activeElement
+  box.classList.add('own')
+  box.setAttribute('role', 'dialog')
+  box.setAttribute('aria-modal', 'true')
+  box.setAttribute('open', '')
+  box.querySelector('button').focus()
+}
+function closeBox(box) {
+  if (box.close) return box.close()
+  box.removeAttribute('open')
+  opener?.focus()
+}
+document.addEventListener('submit', e => {
+  const box = e.target.closest('dialog')
+  if (!box || box.close) return
+  e.preventDefault()
+  closeBox(box)
+})
+document.addEventListener('keydown', e => {
+  const box = e.key === 'Escape' && document.querySelector('dialog.own[open]')
+  if (box) closeBox(box)
+})
+
 async function copy(source) {
   const text = source.textContent
   // A toast would sit underneath an open modal dialog.
-  source.closest('dialog')?.close()
+  const box = source.closest('dialog')
+  if (box) closeBox(box)
   try {
     await navigator.clipboard.writeText(text)
     notify($('toast').dataset.copied)
   } catch {
     $('copy-text').textContent = text
-    $('copy-dialog').showModal()
+    openBox($('copy-dialog'))
     getSelection().selectAllChildren($('copy-text'))
   }
 }
@@ -25,10 +53,10 @@ async function copy(source) {
 document.addEventListener('click', e => {
   const button = e.target.closest('button')
   if (button?.dataset.copy) copy($(button.dataset.copy))
-  if (button?.dataset.dialog) $(button.dataset.dialog).showModal()
+  if (button?.dataset.dialog) openBox($(button.dataset.dialog))
   if (e.target.localName === 'dialog') {
     const box = e.target.getBoundingClientRect()
-    if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) e.target.close()
+    if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) closeBox(e.target)
   }
 })
 
