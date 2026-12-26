@@ -155,6 +155,12 @@ export const MESSAGES: Record<string, string> = {
   '需要的“{}”仅限{l}。这部分先停下，其余可以继续。': 'The required "{}" is limited to {l}. Pause that part; the rest can go on.',
   '已停用的标准不再作数：用它做过的检查不再计入，受影响的版本要按有效的标准重新检查。': 'A suspended standard no longer counts: checks measured by it stop counting, and the versions concerned need a new check by a standard in force.',
   // L5
+  '这次使用的不是出问题的那份内容，或者比它更旧。请换成对应的 use_id。': 'This use is of something else than what the problem was reported about, or of an older version. Give the use_id that belongs to it.',
+  '回访用 issue_id，结果是 held、not_observed 或 recurred；重看旧工作用 use_id，结果是 no_impact、corrected 或 cannot_tell。两种只能选一种。': 'A follow-up takes issue_id with held, not_observed or recurred. Old work looked at again takes use_id with no_impact, corrected or cannot_tell. Give one of the two.',
+  '现在没有为这次使用列出要重看的修订，所以没有记录。这不说明它没有受影响。': 'No correction is listed for this use now, so nothing was recorded. That does not mean that it was not affected.',
+  '已记下。这是你本人的说明，不作为证据，也没有改动或重新交付任何内容。': 'Noted. It is your own word and no evidence, and nothing was changed or delivered again.',
+  '这里只有登记过的使用。没有登记的，不能说明没有受影响。': 'Only recorded uses are listed. Work that was never recorded may still be affected.',
+  '这只说明已有修订。旧交付是否复查过、别人是否已用它做成，要分别看。': 'This only says that there is a corrected version. Whether old work was looked at again, and whether somebody else succeeded with it, are separate questions.',
 }
 
 /** What only stands inside another text of ours. */

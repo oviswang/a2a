@@ -61,11 +61,12 @@ const recordCheckpointOp = defineOp<NewCheckpoint, unknown>({
   handler: recordCheckpoint,
 })
 
-const giveFeedback = defineOp<{ use_id: string; note: string; issue_type?: string; counterexample?: Record<string, Json>; export_allowed?: boolean }, unknown>({
-  name: 'give_feedback', title: '反馈使用结果', scope: 'org', write: true,
+const giveFeedback = defineOp<{ use_id: string; note: string; issue_id?: string; issue_type?: string; counterexample?: Record<string, Json>; export_allowed?: boolean }, unknown>({
+  name: 'give_feedback', title: '反馈使用结果', scope: 'org', write: true, orgLearning: (i) => i['issue_id'] !== undefined,
   description: "Attach a note, and if possible a reproducible counterexample, to one of the caller's own uses. Send only text the person chose to share; maintainers who may see that version can read it, without the sender's name. A counterexample or an issue_type also opens or joins an issue, and issue_id is returned: my_feedback_receipts then shows what became of it. A plain note opens none. Feedback changes nothing by itself: a fix still goes through a proposal and independent review.",
   input: obj({ use_id: code, note: str(2000), export_allowed: { type: 'boolean', description: 'Only true if the person agreed this may leave the organization in an export. Default false.' },
     issue_type: { type: 'string', pattern: '^[a-z0-9][a-z0-9_-]{0,59}$', description: 'Stable short code of the problem, e.g. boundary_false_positive. The same code on the same version is one issue. Leave out if unsure.' },
+    issue_id: { ...code, description: 'Only when the person says that a problem they reported is still there: its id from my_feedback_receipts. Opens it again.' },
     counterexample: obj({ input: {}, expected: {}, observed: {} }, ['input', 'expected']) }, ['use_id', 'note']),
   handler: async (ctx, i) => {
     clean({ note: i.note, counterexample: i.counterexample })
@@ -73,12 +74,14 @@ const giveFeedback = defineOp<{ use_id: string; note: string; issue_type?: strin
     if (i.issue_type === 'conflict') fail('INVALID', '依据互相矛盾时，请提交修订建议并附上反例，由维护者判断。')
     const u = await ctx.tx.one('SELECT * FROM uses WHERE org_id=app_org() AND use_id=$1 AND user_id=$2', [i.use_id, ctx.user.id])
     if (!u) return notFound()
-    const id = newId('fb')
+    const again = i.issue_id ? await ctx.tx.one('SELECT i.* FROM issues i WHERE i.org_id=app_org() AND i.issue_id=$1 AND EXISTS (SELECT 1 FROM learning_events_now e WHERE e.org_id=i.org_id AND e.issue_id=i.issue_id AND e.reported_by=$2)', [i.issue_id, ctx.user.id]) ?? notFound() : null
+    if (again && (again['target_type'] !== u['ref_type'] || again['target_id'] !== u['ref_id'] || again['target_rev'] > u['ref_rev'])) fail('PRECONDITION', '这次使用的不是出问题的那份内容，或者比它更旧。请换成对应的 use_id。')
+    const id = newId('fb'), type = again?.['issue_type'] ?? i.issue_type
     await ctx.tx.run('INSERT INTO feedback(org_id,feedback_id,use_id,note,counterexample,export_allowed,author_id,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
       [ctx.org.id, id, i.use_id, i.note, i.counterexample ?? null, i.export_allowed ?? false, ctx.user.id, ctx.now])
     // The issue refers to the feedback; the text stays in one place, and the use_id, which leads back to a person, stays out. Without a code nobody has said that two reports are the same problem.
-    const issue = i.counterexample || i.issue_type ? await recordLearning(ctx, { source: 'feedback', eventId: id, target: { type: u['ref_type'], id: u['ref_id'], revision: u['ref_rev'] }, envId: u['env_id'],
-      issueType: i.issue_type ?? 'counterexample', severity: 'normal', attemptAlias: `use-${sha256(i.use_id).slice(0, 16)}`, trait: i.issue_type ? undefined : id, evidence: { reproducer_ref: `feedback:${id}` } }) : null
+    const issue = i.counterexample || type ? await recordLearning(ctx, { source: 'feedback', eventId: id, target: { type: u['ref_type'], id: u['ref_id'], revision: u['ref_rev'] }, envId: u['env_id'] ?? again?.['env_id'], again: again?.['issue_id'],
+      issueType: type ?? 'counterexample', severity: 'normal', attemptAlias: `use-${sha256(i.use_id).slice(0, 16)}`, trait: again?.['trait'] ?? (type ? undefined : id), evidence: { reproducer_ref: `feedback:${id}` } }) : null
     return { feedback_id: id, use_id: i.use_id, export_allowed: i.export_allowed ?? false, issue_id: issue?.issue_id ?? null }
   },
 })
