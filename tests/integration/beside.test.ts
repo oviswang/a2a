@@ -146,7 +146,7 @@ test('switched off: nothing stands beside a method, no proposal says that it wil
 })
 
 test('the made-up place of the probe has beside its methods what the tasks of the group "beside" are about', async () => {
-  const w = await world(), sql = (text: string, params?: unknown[]) => w.sql(text, params)
+  const w = await world(), sql = (text: string, params?: unknown[]) => w.sql(text, params); delete w.env.orgLearning
   await fill(sql, devMethods(readFileSync(new URL('../../scripts/trigger-probe/dev/methods.jsonl', import.meta.url), 'utf8').trim().split('\n').map((l) => JSON.parse(l)))); await person(sql, 'asker', 'A')
   const s = await w.session('asker', 'codex', 'workshop'), at = async (ref: string) => { const { usable, beside } = await s.call('get_version', { ref }); return [usable, beside?.counterexample?.expected, beside?.acceptance?.rubric] }
   assert.deepEqual(await at('subtitle-timing@1'), [true, '不报告为重叠', '同一种语言的两条同时显示才算重叠；标明双语并排的不算；没有说明版式时，列为待确认，不改动'])
