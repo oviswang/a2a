@@ -49,8 +49,8 @@ const choose = (lang: string): string => (folder(lang) ? `/${folder(lang)}` : `/
 
 const PLACEHOLDER_HOST = /(^|\.)(example|invalid|test|localhost|local|internal|example\.(com|net|org))$/i
 const PLACEHOLDER_TEXT = /[\w-]\.(example|invalid)(?![\w-])|\bexample\.(com|net|org)\b|\blocalhost\b|\b127\.0\.0\.1\b|\b0\.0\.0\.0\b|\[::1?\]|\{\{|\{(endpoint|register|when)\b|\{base64:/i
-/** The one address on the visitor's own computer that an agent's setup needs. */
-const OWN_COMPUTER = 'http://localhost:8000/sse'
+/** The one address on the visitor's own computer that an agent's setup needs, and what keeps the helper program there from answering the network. */
+const OWN_COMPUTER = /http:\/\/127\.0\.0\.1:8000\/sse|--host 127\.0\.0\.1\b/g
 
 function checkEndpoint(value: string): string {
   let url: URL

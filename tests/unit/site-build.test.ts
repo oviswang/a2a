@@ -91,6 +91,8 @@ test('every setup is well formed, for all folders where the maker offers that, a
   assert.deepEqual([of('gemini-app').then, of('gemini-app').needs], [{ press: 'Next' }, ['us', 'adult', 'google', 'history', 'english', 'computer']])
   assert.deepEqual([of('grok-bot').then, of('grok-bot').needs], [{ press: 'Authenticate' }, ['paid', 'computer']])
   assert.ok(agents.filter(a => a.state === 'none').length <= 40)
+  // This helper answers everybody in the same network unless it is told not to, and whoever reaches it acts as the person who signed in.
+  for (const a of agents) if (/supergateway/.test(JSON.stringify(a.snippet ?? ''))) assert.match(String(a.snippet), /supergateway@\d+\.\d+\.\d+ .* --host 127\.0\.0\.1$/, a.id)
 })
 
 test('every agent has a known kind, and products of one brand are told apart by name', () => {
