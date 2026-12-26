@@ -219,11 +219,13 @@ async function fitness(ctx: Ctx, v: Version) {
   const aside = setAside({ ...v, reason: v.access.reason }, v.access.usable && (!short || held) ? (await doubtful(ctx, [idOf(v)])).get(refOf(v)) : undefined) ?? (held ? RULE_DISPUTED : null)
   return { short, aside, usable: v.access.usable && !short && !aside, why: v['status'] === 'suspended' ? NO_LONGER : aside?.notice ?? '这个版本目前不建议使用，请先联系维护人。' }
 }
-/** Instead of NOT_FOUND for a version that this person can read and only not use: what get_version says of it. Whoever may not read it learns nothing. */
+/** Instead of NOT_FOUND for a version that this person can read and only not use: what get_version says of it. Whoever may not read it learns nothing, nor does anybody of a candidate, which somebody may still have to judge. */
 export async function sayWhyNot<T>(ctx: Ctx, n: Node, find: Promise<T>): Promise<T> {
   try { return await find } catch (e) {
     if (!(e instanceof AppError) || e.code !== 'NOT_FOUND' || n.type !== 'asset') throw e
-    const v = await assetVersion(ctx, n.id, n.revision).catch(() => { throw e }), { usable, why } = await fitness(ctx, { ...v, newer_stopped: await newerStopped(ctx, n) } as Version)
+    const v = await assetVersion(ctx, n.id, n.revision).catch(() => { throw e })
+    if (v['status'] === 'candidate') throw e
+    const { usable, why } = await fitness(ctx, { ...v, newer_stopped: await newerStopped(ctx, n) } as Version)
     return usable ? notFound() : fail('PRECONDITION', why)
   }
 }
