@@ -1,6 +1,7 @@
 /** The helper program that some agents need, exactly as published, on a made-up computer: its own home folder and a browser that only writes the address down. Contains no tests. */
 import { spawn } from 'node:child_process'
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { get } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -23,7 +24,8 @@ export function computer(agree: (url: string) => Promise<URL>) {
     signIn: async (...args: string[]): Promise<number | null> => {
       const n = pages().length, p = start('client.js', args), ended = new Promise<number | null>((r) => p.once('close', r)); p.stdout.resume()
       for (const end = Date.now() + 30_000; pages().length === n && p.exitCode === null; await soon(50)) if (Date.now() > end) throw new Error('the helper opened no page')
-      if (pages().length > n) await fetch(await agree(pages()[n]!))
+      // Not fetch: the helper takes its port from the address of the service, here another one each time, and fetch refuses a few ports.
+      if (pages().length > n) { const back = await agree(pages()[n]!); await new Promise<void>((ok, no) => { get(back, (r) => { r.resume().once('end', ok) }).once('error', no) }) }
       return ended
     },
     /** The entry in the agent: what it says and gets, line by line. */
