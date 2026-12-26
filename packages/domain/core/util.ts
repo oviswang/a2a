@@ -38,7 +38,7 @@ export const forThePerson = (url: string): { zh: string; en: string } => ({ zh: 
 /** The public page about joining. It holds no names, so an inviter can pass it on. Its Chinese form stands at the root, as scripts/build-site.ts puts it. */
 export const JOIN_PAGE = { zh: 'https://a2a.fun/join', en: 'https://a2a.fun/en/join' } as const
 /** For what has no page of its own: what a client without separate sessions is told, with where to get one that has them. */
-export const UNTRUSTED = '当前客户端没有可信的会话隔离。请使用 A2A Companion（装在 Claude Code 或 Codex 里的插件，安装说明：https://github.com/oviswang/a2a/tree/main/adapters ）连接后再执行此操作。'
+export const UNTRUSTED = '当前客户端没有可信的会话隔离。请使用 A2A Companion（装在 Claude Code 或 Codex 里的插件，安装说明：https://github.com/oviswang/a2a/tree/main/adapters ）连接后再执行此操作。已经在用 A2A Companion 的，不用再装：companion_status 会说明怎么办。'
 /** What people add to their agent. */
 export const serviceUrl = (env: { appOrigin: string; mcpResource?: string }): string => env.mcpResource ?? `${env.appOrigin}/mcp`
 /** Two names that people would take for one. */
