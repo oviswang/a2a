@@ -6,7 +6,7 @@ import { digestOf, formatRef, newId, sha256, UNTRUSTED, type Json } from '#core/
 import { accessParams, refusesPurpose, requiredClosure } from '#domain/access.ts'
 import { caution } from '#domain/assets/caution.ts'
 import { sayStopped } from '#domain/attention.ts'
-import { mayActAlone, onlyShortFacts } from '#domain/lookup.ts'
+import { mayActAlone, onlyShortFacts, plain } from '#domain/lookup.ts'
 import { contested } from '#domain/capabilities/state.ts'
 import { recordLearning } from '#domain/evaluation/learning.ts'
 import { applyReceipt, CORE_FIELDS, FIELDS, linkUses, lockDeliveries, mappedProjects, purgeReceipts, storeEvent, sweepReceipts, usableConnector } from '../business/events.ts'
@@ -23,6 +23,16 @@ interface Delivery { project: string; delivery_id: string; revision: number }
 
 /* ---------- uses and feedback ---------- */
 const TRIAL = 'internal_review'
+/**
+ * The use that this one probably repeats: the same person, version, kind of use and task name, within an hour, through another connection of theirs. Two agents in one piece of
+ * work both do as they are told. What came through one connection is never joined, and each use is repeated at most once by each other connection. A guess, so both records stay.
+ */
+async function repeats(ctx: Ctx, m: { type: string; id: string; revision: number }, trial: boolean, name: string, d: Delivery | undefined): Promise<string | undefined> {
+  await ctx.tx.lock(`use:${ctx.org.id}:${ctx.user.id}`)        // both may arrive at the same moment
+  return (await ctx.tx.rows(`SELECT u.use_id, u.task_alias FROM uses u WHERE u.org_id=app_org() AND u.user_id=$1 AND u.connection_id<>$2 AND u.ref_type=$3 AND u.ref_id=$4 AND u.ref_rev=$5 AND u.trial=$6 AND u.repeat_of IS NULL AND u.created_at>$7
+      AND ($8::text IS NULL OR u.delivery_id IS NULL OR (u.project,u.delivery_id,u.delivery_revision)=($9,$8,$10)) AND NOT EXISTS (SELECT 1 FROM uses r WHERE r.org_id=u.org_id AND r.repeat_of=u.use_id AND r.connection_id=$2) ORDER BY u.created_at, u.use_id`,
+  [ctx.user.id, ctx.connection.id, m.type, m.id, m.revision, trial, new Date(ctx.now.getTime() - 3_600_000), d?.delivery_id ?? null, d?.project ?? null, d?.revision ?? null])).find((u) => plain(u['task_alias']) === plain(name))?.['use_id']
+}
 const reportUse = defineOp<{ ref: string; purpose: string; task_alias: string; env_id?: string; delivery?: Delivery; explicit?: boolean }, unknown>({
   name: 'report_use', title: '登记采用', scope: 'org', write: true,
   description: 'Call once after one fixed version was really used for the work, never for reading or recommending it. If the person agreed to automatic lookup (whoami tells), do it without asking; otherwise ask once first, in one sentence, and set explicit:true only after a yes. If it is refused, just carry on. It sends only the version, a purpose code from license.purposes in get_version, and a short neutral task name. Returns use_id, needed later for feedback. It proves only that a use was reported, not that the work passed or the version helped. Include the delivery only if the person agrees, always with explicit:true, so that a business receipt can be matched to it. If note names a doubt, tell the person. A version still under review is accepted only from someone asked to review it, with purpose internal_review, as a trial. checks_to_record lists human checks: record each with record_checkpoint once confirmed.',
@@ -40,15 +50,15 @@ const reportUse = defineOp<{ ref: string; purpose: string; task_alias: string; e
     if (await refusesPurpose(ctx, (await requiredClosure(ctx, m)).assets, i.purpose)) fail('PRECONDITION', '许可不包含这个用途。')
     const against = trial ? null : await caution(ctx, m, i.env_id)
     if (against?.stop) fail('PRECONDITION', against.notice)
-    const id = newId('use'), d = i.delivery
+    const id = newId('use'), d = i.delivery, repeat = await repeats(ctx, m, !!trial, i.task_alias, d)
     if (d) await lockDeliveries(ctx.tx, ctx.org.id)
-    await ctx.tx.run(`INSERT INTO uses(org_id,use_id,ref_type,ref_id,ref_rev,user_id,connection_id,client_kind,env_id,task_alias,purpose,project,delivery_id,delivery_revision,created_at,trial) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
-      [ctx.org.id, id, m.type, m.id, m.revision, ctx.user.id, ctx.connection.id, ctx.connection.clientKind, i.env_id ?? null, i.task_alias, i.purpose, d?.project ?? null, d?.delivery_id ?? null, d?.revision ?? null, ctx.now, !!trial])
+    await ctx.tx.run(`INSERT INTO uses(org_id,use_id,ref_type,ref_id,ref_rev,user_id,connection_id,client_kind,env_id,task_alias,purpose,project,delivery_id,delivery_revision,created_at,trial,repeat_of) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+      [ctx.org.id, id, m.type, m.id, m.revision, ctx.user.id, ctx.connection.id, ctx.connection.clientKind, i.env_id ?? null, i.task_alias, i.purpose, d?.project ?? null, d?.delivery_id ?? null, d?.revision ?? null, ctx.now, !!trial, repeat ?? null])
     if (d) await linkUses(ctx.tx, d)
     if (!i.explicit) await ctx.audit('use.automatic', `use:${id}`)      // recorded under the standing agreement, not on request
     const checks = await checksOf(ctx.tx, m)
     // Whether the delivery exists is not the caller's to learn by guessing ids.
-    return { use_id: id, ref: i.ref, delivery: d ? 'recorded' : 'not_given', verified: false, trial: !!trial, checks_to_record: checks,
+    return { use_id: id, ref: i.ref, delivery: d ? 'recorded' : 'not_given', verified: false, trial: !!trial, ...(repeat ? { possible_repeat_of: repeat } : {}), checks_to_record: checks,
       note: [trial ? '已登记为试用。这个版本批准之前，不计入复用。' : '已登记采用。是否合格以业务验收和独立评审为准。', ...(against ? [against.notice] : []), '日常登记不会自动进入试点复用率，只有事先登记的任务才计入。', ...(checks.length ? [`有 ${checks.length} 项人工检查还没有记录，确认后请逐项登记。`] : [])].join('') }
   },
 })

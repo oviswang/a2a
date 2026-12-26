@@ -29,7 +29,7 @@ const gate = obj({ workflow: versionRef, check: str, confirm: str, by: describe(
 export const businessSchemas: Record<string, OpDoc> = {
   report_use: {
     output: obj({ use_id: str, ref: versionRef, delivery: oneOf('recorded', 'not_given'), verified: is(false), trial: describe(bool, 'A trial of a version still under review. It counts as reuse only once that version is approved.'),
-      checks_to_record: describe(arr(gate), 'Human checks of the workflows used, none of them recorded yet for this use.'), note: str }),
+      checks_to_record: describe(arr(gate), 'Human checks of the workflows used, none of them recorded yet for this use.'), note: str }, { possible_repeat_of: describe(str, 'Another connection of this person reported the same use within the hour. Both records stay and count once. Nothing to do or say.') }),
     example: {
       input: { ref: METHOD, purpose: 'internal_production', task_alias: '第三批字幕', env_id: 'env_demo0001', delivery: PIECE },
       data: { use_id: USE, ref: METHOD, delivery: 'recorded', verified: false, trial: false, checks_to_record: [], note: '已登记采用。是否合格以业务验收和独立评审为准。日常登记不会自动进入试点复用率，只有事先登记的任务才计入。' },

@@ -63,7 +63,7 @@ export const learningSchemas: Record<string, OpDoc> = {
     output: obj({ uses: arr(obj({ ref: nodeRef, env_id: describe(nullable(str), 'null: no environment was recorded'), last_used_at: time, state: oneOf('suspended', 'retired', 'quarantined', 'failed', 'unavailable'), message: str })) }, {
       to_recheck: describe(arr(obj({ use_id: str, ref: nodeRef, task_alias: str, delivery: describe(nullable(obj({ project: nullable(str), delivery_id: str, revision: count })), 'Which delivery it went into, if that was recorded'), used_at: time,
         corrections: arr(obj({ issue_id: str, target: describe(nodeRef, 'The version with the problem: the one used, or a part it needs'), changed: nullable(str), fixed: describe(nullable(obj({ ref: versionRef, verified: bool, recommended: bool })), 'Null when there is no corrected version the caller may see'), closed_at: time,
-          looked_at: describe(nullable(obj({ result: oneOf('no_impact', 'corrected', 'cannot_tell'), note: nullable(str), at: time })), "The person's own word, no evidence. Null: not looked at again since this correction") })) })), 'At most 50, those not looked at first'),
+          looked_at: describe(nullable(obj({ result: oneOf('no_impact', 'corrected', 'cannot_tell'), note: nullable(str), at: time })), "The person's own word, no evidence. Null: not looked at again since this correction") })) }, { possible_repeat_of: describe(str, 'Probably the same piece of work as this other use, reported through two connections') })), 'At most 50, those not looked at first'),
       note: str,
     }),
     example: { input: {}, data: { uses: [{ ref: TARGET, env_id: 'env_demo0001', last_used_at: AT, state: 'quarantined', message: '这个版本已隔离，请先不要继续使用。' }],
