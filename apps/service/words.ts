@@ -1,22 +1,25 @@
 /**
  * English for the trusted pages, keyed by our own Chinese text. Used when a page is drawn, never when something is stored.
  * A text that is missing here is shown as it is. tests/integration/service-language.test.ts fails for one that can reach a page.
+ * Each function has a form that ends in English, and one that keeps the parts apart for a page in any language: t(zh, saying(zh)).
  */
 import type { Code } from '#core/errors.ts'
 import { MESSAGES } from './messages.ts'
+import { e, plain, Said } from './texts.ts'
 
+/** The languages that stand in the source. All that pages may be shown in are in texts.ts. */
 export type Lang = 'zh' | 'en'
 const own = <T,>(o: Record<string, T>, k: string): T | undefined => (Object.hasOwn(o, k) ? o[k] : undefined)
 
 /** Names of fields: by our code where one Chinese word stands for two English ones, else by the Chinese label. */
-const HEADINGS: Record<string, string> = {
+export const HEADINGS: Record<string, string> = {
   自动补上的: 'Filled in for you', 标题: 'Title', 类型: 'Type', 正文: 'Body', 补充信息: 'More details', 可见范围: 'Who can see it', 范围: 'Scope', 许可编号: 'License ID', 许可: 'License', 允许导出: 'Export allowed', 基线版本: 'Base version', 版本: 'Version', 标识: 'ID', 能力: 'Capability', 差异: 'Differences',
   新增: 'Added', 删除: 'Removed', 修改: 'Changed', 适用范围: 'Applies to', 任务类型: 'Kind of work', 语言: 'Languages', 市场: 'Markets', 搜索词: 'Search words', 用途: 'Purpose', 有效期至: 'Valid until', 生效时间: 'Valid from', 到期时间: 'Expires', 名称: 'Name', 组织名称: 'Organization name', 组织: 'Organization',
   邮箱: 'Email', 收件人邮箱: 'Recipient email', 收件人: 'Recipient', 权限: 'Permissions', 理由: 'Reason', 操作: 'Action', 内容摘要: 'Content digest', 输入: 'Input', 步骤: 'Steps', 输出: 'Output', 原指针版本: 'Previous pointer version', 目标: 'Target', 适用环境: 'For environments', 来源: 'Source', 所依据的版本: 'Version it rests on', 已停用的新版本: 'Newer version that was stopped', 项目: 'Project', 字段: 'Fields',
-  数量: 'Counts', 总数: 'Total', 包含: 'Included', 排除: 'Left out', 错误: 'Errors', 注意: 'Warnings', 预算: 'Budget', 币种: 'Currency', 状态: 'Status', 影响: 'Effect', 说明: 'Note', 提交到: 'Submit to', 原来: 'Before', 改为: 'After', 规则: 'Rule', 指定读者: 'Chosen readers', 指定审核人: 'Chosen reviewer',
+  数量: 'Counts', 总数: 'Total', 包含: 'Included', 排除: 'Left out', 错误: 'Errors', 注意: 'Warnings', 预算: 'Budget', 币种: 'Currency', 状态: 'Status', 影响: 'Effect', 说明: 'Note', 提交到: 'Submit to', 原来: 'Before', 改为: 'After', 规则: 'Rule', 能阅读的人: 'Who can read it', 指定审核人: 'Chosen reviewer',
   审核期间可见: 'Visible during review to', 还缺少: 'Still missing', 提醒: 'Notices', 内容相同的版本: 'Version with the same content', 相似内容: 'Similar content', 与之矛盾的版本: 'Versions that contradict it', 修改依据: 'Grounds for the change', 反例: 'Counterexample', 预期: 'Expected', 实际: 'Observed', 预期变化: 'Expected change',
   回归样本: 'Regression samples', 回退到: 'Roll back to', 相似程度: 'Similarity', 版本数: 'Versions', 按类型: 'By type', 反馈: 'Feedback', 评审: 'Reviews', 人工检查记录: 'Recorded human checks', 批次: 'Batch', 未包含的批次: 'Batches not included', 业务数据: 'Business data', 内容问题: 'Content problems', 保留小时数: 'Hours available', 不包含: 'Not included',
-  项目对应: 'Project mapping', 保留天数: 'Days kept', 不会接收: 'Will not be received', 成员: 'Member', 允许的操作: 'Allowed actions', 陈述: 'Statement', '来源的校验值（没有人核对过）': 'Checksum of the source (nobody has checked it)', 谁来批准: 'Who approves it', 顺序: 'Sequence', 人工确认点: 'Human check', 恢复方法: 'How to recover', 标准: 'Criteria', 合格示例: 'Example that passes', 不合格示例: 'Example that fails',
+  项目对应: 'Project mapping', 保留天数: 'Days kept', 不会接收: 'Will not be received', 成员: 'Member', 允许的操作: 'Allowed actions', 陈述: 'Statement', '来源的校验值（没有人核对过）': 'Checksum of the source (nobody has checked it)', 谁来批准: 'Who approves it', 会直接运行程序: 'Runs a program without asking', 顺序: 'Sequence', 人工确认点: 'Human check', 恢复方法: 'How to recover', 标准: 'Criteria', 合格示例: 'Example that passes', 不合格示例: 'Example that fails',
   背景: 'Context', 方法版本: 'Method version', 复现方法: 'How to reproduce', 选择: 'Choice', 其他选项: 'Alternative', 复审条件: 'When to revisit', 指标: 'Metric', 资源: 'Resource', 允许用途: 'Allowed uses', 问题: 'Problem', 验证方法: 'How it is verified', 必需检查: 'Required checks', 局限: 'Limits', 严重程度: 'Severity', 负责人: 'Person responsible',
   模型提供方: 'Model provider', 模型: 'Model', 模型修订: 'Model revision', 客户端: 'Client', 客户端版本: 'Client version', 工具摘要: 'Tools digest', 配置摘要: 'Configuration digest', 依据: 'Evidence', 模板版本: 'Template version', 所属能力: 'Part of capability', 输入格式: 'Input format', 输出格式: 'Output format', 从哪一步恢复: 'Resume from step',
   编号: 'ID', 需要确认的内容: 'What must be confirmed', 由谁确认: 'Who has to confirm it', 标准版本: 'Criteria version', 合格示例版本: 'Passing example version', 不合格示例版本: 'Failing example version', 环境: 'Environment', 结果: 'Result', 复现材料: 'Material to reproduce it', 备选方案: 'Options', 前提: 'Assumptions', 何时复审: 'Review again',
@@ -36,13 +39,18 @@ const HEADINGS: Record<string, string> = {
   由其维护: 'Looks after', 由你维护: 'You look after', 维护的内容: 'What that is', 未列出名称的项数: 'More, not named here', 再次加入: 'Coming back',
   '问题（原文）': 'Question (exact text)', 你原来的问题: 'Your question so far', 相关版本: 'About this version', 谁能看到: 'Who can see it', 一起处理的问题: 'Dealt with together', 也会找到: 'This wording also finds', 你写的内容: 'What you wrote', 转给维护人和所有者的回访数: 'Follow-ups you promised that go to the maintainer and the owners', 一起撤回的提问数: 'Your questions, taken back with you',
   谁能看到反例: 'Who sees the counterexample', 谁能看到你的名字: 'Who sees your name', 批准后和新版本一起显示: 'Shown with the new version once approved',
+  '维护人': 'Maintainer',
+  '一起撤回的提案数': 'Your proposals that nobody has accepted yet, withdrawn with you',
+  '一起撤回的提案': 'These proposals',
+  '现在的维护人': 'Maintainer now',
+  '以后的维护人': 'Maintainer from now on',
 }
 export const heading = (key: string, zh: string): string => own(HEADINGS, key) ?? own(HEADINGS, zh) ?? zh
 
 /** Preview fields whose text we write. Everywhere else a sentence belongs to a person, even if it reads like one of ours. */
-export const OURS = new Set(['谁能看到', 'counterexample_seen_by', 'name_seen_by', 'second_maintainer', '评分规则', '标准内容', '盲评', '你的权限', '默认许可', '自动查找', '权限', '现有权限', '调整为', '影响', '再次加入', '说明', '原来', '改为', '立即停止', '备份', '操作', '有效期至', '可见范围', '注意', '形式', '方式', '结论', '结果', '你的裁定', '当前推荐', '交付方式', '资料变化', '复验日期', '原复验日期', '回退到', '理由给谁看', 'not_included', 'visible_during_review'])
+export const OURS = new Set(['谁能看到', 'counterexample_seen_by', 'name_seen_by', 'second_maintainer', 'runs_unasked', '评分规则', '标准内容', '盲评', '你的权限', '默认许可', '自动查找', '权限', '现有权限', '调整为', '影响', '再次加入', '说明', '原来', '改为', '立即停止', '备份', '操作', '有效期至', '可见范围', '注意', '形式', '方式', '结论', '结果', '你的裁定', '当前推荐', '交付方式', '资料变化', '复验日期', '原复验日期', '回退到', '理由给谁看', 'not_included', 'visible_during_review'])
 /** Our words and sentences. {} is somebody's own text or a version and stays as it is; {t} is more of ours. */
-const SAYS: Record<string, string> = {
+export const SAYS: Record<string, string> = {
   // codes, after html.ts has turned them into its Chinese words
   '组织已暂停写入，目前只能收回权限。': 'The organization has paused writing. For now permissions can only be taken away.',
   知识: 'Knowledge', 技能: 'Skill', 流程: 'Workflow', 判断标准: 'Judgment', 成功案例: 'Success case', 失败样本: 'Failure sample', 决定: 'Decision', 结果: 'Outcome', 资源: 'Resource', 改进提案: 'Improvement proposal',
@@ -51,6 +59,8 @@ const SAYS: Record<string, string> = {
   方法版本不在导出范围内: 'The method version is not in the export', 数值未知: 'A figure is unknown', 数据前后不一致: 'The data is inconsistent', 没有登记许可: 'No license is recorded', 没有登记: 'Not recorded',
   中文: 'Chinese', 英文: 'English', 日文: 'Japanese', 韩文: 'Korean', 内部制作: 'Internal production', 内部复核: 'Internal review', 组织内全体成员: 'Everyone in the organization', 仅限获准的人: 'Only people who were given access', '全员可以找到，步骤只给维护人和审核人': 'Everyone can find it; the steps stay with maintainers and reviewers', '是，由评审人自己声明，系统没有核实': 'Yes, as the reviewer states; the system did not check it', 成员: 'Member', 维护人: 'Maintainer', 所有者: 'Owner', 共享: 'Share', 修改: 'Change',
   '没有写要达成的目标，可以补上': 'No goal is written. You can add one', '没有写明依据哪一份固定版本的规格。规格改版时，系统不会提醒复核这项内容': 'It does not name the fixed version of the specification it rests on. When that specification changes, nobody will be reminded to look at this again',
+  '其中 {} 个版本目前不建议使用，因为已经停用，或者需要的内容现在不能使用，例如：{}。它们仍会包含在内。': '{t} of these versions are not recommended for use at present, because they were stopped or because something they need may not be used now, for example: {t}. They are still included.',
+  '正文里有一条命令，会直接下载并运行一个程序，中间不再询问（例如 npx -y）。照着做的人也会运行它。请确认这是你想分享的': 'The text holds a command that downloads a program and runs it without asking (such as npx -y). Whoever follows it runs that program too. Please make sure that you want to share this',
   '正文开头要求使用某些工具。这里只当作文字，不会给任何人或智能体增加权限': 'The text opens by asking for certain tools. Here it is only text and gives no person or agent any permission',
   '范围写得过大，请只写实际验证过的': 'claims too much; name only what was really tested', 流程里没有这个步骤: 'names a step that the workflow does not have', 只能等前面的必需检查确认后再显示: 'can only wait for an earlier required check', '不在备选方案里，或就是选中的方案': 'is not one of the options, or is the one that was chosen',
   与台账的口径不同: 'differs from the definition in the ledger', '与台账的币种不同，请写三位货币代码核对': 'differs from the currency in the ledger; check it with the three-letter code', '与台账当前的数量不同，或台账还没有这个数量': 'differs from the count in the ledger now, or the ledger does not have that count yet', 数量需要由维护人对照台账核对: 'must be checked against the ledger by a maintainer', 回退目标还没有通过验证: 'names a version to go back to that has not been verified',
@@ -147,36 +157,57 @@ const SAYS: Record<string, string> = {
   '现在组织里还没有第二位维护人。提交以后，要由另一位维护人接受和批准，同事才能用它。可以先邀请一位，或把一位成员设为维护人：{}': 'This organization has no second maintainer yet. Once this is submitted, another maintainer has to accept and approve it before colleagues can use it. You can invite one first, or make a member one: {}',
   '一次最多邀请 {} 位。请分几次邀请。': 'You can invite at most {} people at once. Do it in several rounds.',
   '批准后，这个反例会和新版本一起显示给能读到它的人。': 'After approval, this counterexample is shown with the new version to everybody who may read it.',
+  '你参与了必要资料 {}，不能自己批准。请先由其他维护人或组织所有者单独批准它。': 'You took part in the required part {}, so you cannot approve it yourself. Another maintainer or an owner has to approve it by itself first.',
+  '必要资料 {} 不由你维护，不能在这里一起批准。请先由它的维护人或组织所有者单独批准它。': 'You do not maintain the required part {}, so it cannot be approved along with this. Its maintainer or an owner has to approve it by itself first.',
+  '你在本组织的访问立即结束。已接纳的版本保留，并继续显示你的名字。你发出的反馈、问题记录、回访结果、工作流的检查说明和试用结果也会保留。你留下的提问和还没有接纳的提案会撤回，文字会清除。你复查旧工作时写的备注会清除。你已经读到、复制或下载到本地的内容无法远程收回。': 'Your access to this organization ends at once. Versions already accepted are kept and go on showing your name. Feedback, issue records, follow-ups, notes on workflow checks and trial results that you sent are kept too. Questions you left and proposals that nobody has accepted yet are withdrawn, and their text is erased. Notes you wrote when you looked at old work again are erased. What you have already read, copied or downloaded cannot be recalled.',
+  '内容删除后，备份最多再保留 {} 天': 'After the content is deleted, backups are kept for {} days at most',
+  '确认后不会马上删除任何内容。保留期满后，成员不能再查看，由服务运营方删除内容。删除前可以取消注销。需要的资料请先导出。': 'Nothing is deleted right after you confirm. When the period is over, members can no longer read the content, and the service operator deletes it. The closure can be cancelled until the content is deleted. Export what you need first.',
+  '新的维护人批准新版本、处理修改建议。': 'The new maintainer approves new versions and decides on suggested changes.',
+  '新的维护人也能给自己和别人打开受限的版本，包括你看不到的。': 'The new maintainer can also open restricted versions to themselves and to others, including those you cannot see.',
+  '已有的版本和历史不变。': 'Versions and history stay as they are.',
+  '原来的维护人会收到提醒。': 'The maintainer until now is told.',
+  '其留下的提问和还没有接纳的提案（如有）会一起撤回，文字会清除。': 'Questions they left and proposals of theirs that nobody has accepted yet, if any, are withdrawn with them, and their text is erased.',
+  '你留下的提问和还没有接纳的提案也会撤回，文字会清除。': 'Questions you left and proposals that nobody has accepted yet are withdrawn too, and their text is erased.',
+  '这个组织正在注销，你是最后一位所有者。你退出后，没有人能再取消注销，保留期满后内容由服务运营方删除。': 'This organization is being closed, and you are its last owner. Once you leave, nobody can cancel that any more, and the service operator deletes the content when the period is over.',
+  '这个组织已注销，保留期已满，内容不能再查看，等服务运营方删除。所有者在删除之前仍可以用 cancel_org_closure 取消注销。': 'This organization was closed and its period is over. Its content can no longer be read and waits for the service operator to delete it. Until then an owner can still cancel the closure with cancel_org_closure.',
+  '你和能看到原版本的维护人。另外，已有成员可以看这项内容的全部版本，也会看到这一版': 'You, and maintainers who can see the earlier version. Also, some members already have access to all versions of this and will see this one too',
+  '你和维护人。另外，已有成员可以看这项内容的全部版本，也会看到这一版': 'You and the maintainers. Also, some members already have access to all versions of this and will see this one too',
+  '你、{}和这项资产的维护人。另外，已有成员可以看这项内容的全部版本，也会看到这一版': 'You, {} and the maintainer of this asset. Also, some members already have access to all versions of this and will see this one too',
 }
+const HOLE = /\{t?\}/g
 /** Most words first, so that a mere form such as "a: b" is tried last. */
-const holes = Object.entries(SAYS).filter(([zh]) => zh.includes('{}')).sort(([a], [b]) => b.replaceAll('{}', '').length - a.replaceAll('{}', '').length).map(([zh, en]) => ({ zh, en, re: new RegExp(`^${zh.split('{}').join('([^]+)')}$`) }))
+const holes = Object.entries(SAYS).filter(([zh]) => zh.includes('{}')).sort(([a], [b]) => b.replaceAll('{}', '').length - a.replaceAll('{}', '').length).map(([zh, en]) => ({ zh, parts: en.split(HOLE), ours: (en.match(HOLE) ?? []).map((m) => m === '{t}'), re: new RegExp(`^${zh.split('{}').join('([^]+)')}$`) }))
+/** A text that we do not know is nobody's to translate, and no word of ours. */
+const asItIs = (s: string): Said => new Said(['', ''], [s]), whole = (en: string): Said => new Said([en], [])
 /** A sentence of ours that names a person. A name may hold any words and marks, so it is put in rather than looked for. */
-export function sayAbout(s: string, name: string): string {
+export function sayingAbout(s: string, name: string): Said {
   const found = holes.find(({ zh }) => zh.split('{}').join(name) === s)
-  return found ? found.en.split('{}').join(name) : s
+  return found ? new Said(found.parts, found.ours.map(() => name)) : asItIs(s)
 }
+export const sayAbout = (s: string, name: string): string => plain(sayingAbout(s, name))
+/** Several fixed versions in a row, with the comma of the language. */
+const inARow = (s: string): Said | undefined => (/^[\w.:-]+@\d+(?:、[\w.:-]+@\d+)+$/.test(s) ? e`${s.split('、').flatMap((x, i) => (i ? [e`, `, x] : [x]))}` : undefined)
 /** Only for texts whose other parts are ours or a version: the parts are found by their marks. */
-function sayAround(s: string, among = holes): string {
-  for (const { re, en } of among) {
-    const found = re.exec(s); let i = 0
-    if (found) return en.replace(/\{(t?)\}/g, (_, ours: string) => { const part = found[++i]!; return ours ? say(part) : part })
-  }
-  return s
+function around(s: string, among = holes): Said | undefined {
+  for (const { re, parts, ours } of among) { const found = re.exec(s); if (found) return new Said(parts, ours.map((x, i) => (x ? inARow(found[i + 1]!) ?? saying(found[i + 1]!) : found[i + 1]!))) }
+  return undefined
 }
-export const say = (s: string): string => own(SAYS, s) ?? sayAround(s)
+export const saying = (s: string): Said => { const known = own(SAYS, s); return known !== undefined ? whole(known) : around(s) ?? asItIs(s) }
+export const say = (s: string): string => plain(saying(s))
 /** One whole sentence of ours. A single word or a mere form, such as "a: b", could be somebody's own. */
-export const sentence = (s: string): string | undefined => {
+export const sentenceOf = (s: string): Said | undefined => {
   if (!s.endsWith('。')) return undefined
-  const known = own(PROBLEMS, s) ?? own(SAYS, s); if (known !== undefined) return known
-  const en = sayAround(s, holes.filter((h) => h.zh.endsWith('。'))); return en === s ? undefined : en
+  const known = own(PROBLEMS, s) ?? own(SAYS, s)
+  return known !== undefined ? whole(known) : around(s, holes.filter((h) => h.zh.endsWith('。')))
 }
 /** "provider model revision · client version（how we know）". Names in it may hold anything, so only what must be ours is translated. */
-export function sayEnvironment(s: string): string {
+export function sayingEnvironment(s: string): Said {
   const [, names, known] = /^([^]*)（(已核实|客户端自报)）$/.exec(s) ?? []
-  if (names === undefined) return say(s)
-  const parts = names.split(' · '), sure = parts.length === 2 ? 0 : parts.length - 1
-  return `${parts.map((p, i) => (i < sure ? p : p.replace(/ 版本未知$/, ` ${say('版本未知')}`))).join(' · ')} (${say(known!)})`
+  if (names === undefined) return saying(s)
+  const all = names.split(' · '), sure = all.length === 2 ? 0 : all.length - 1
+  return e`${all.flatMap((p, i) => { const x = i >= sure && p.endsWith(' 版本未知') ? e`${p.slice(0, -5)} version unknown` : p; return i ? [e` · `, x] : [x] })} (${saying(known!)})`
 }
+export const sayEnvironment = (s: string): string => plain(sayingEnvironment(s))
 
 /** Operations that change something or are sensitive, by title. `commit_share` has its own on the page. */
 export const TITLES: Record<string, string> = {
@@ -191,12 +222,12 @@ export const TITLES: Record<string, string> = {
 }
 
 /** What each code means, for a message that has no English of its own. */
-const CODES: Record<Code, string> = {
+export const CODES: Record<Code, string> = {
   UNAUTHENTICATED: 'You are not signed in, or the sign-in is no longer valid.', FORBIDDEN: 'This is not allowed.', UNTRUSTED_SESSION: 'This client cannot keep sessions apart, so it may not do this.', ORG_NOT_SELECTED: 'No organization is selected.', CONFIRMATION_REQUIRED: 'This needs your confirmation first.',
   NOT_FOUND: 'This was not found, or you do not have access to it.', CONFLICT: 'This does not fit the current state.', IDEMPOTENCY_CONFLICT: 'The same request key was used for different content.', BASELINE_CONFLICT: 'The version this builds on has changed.', LAST_OWNER: 'An organization must keep at least one owner.', NEW_SESSION_REQUIRED: 'This needs a new session.',
   INVALID: 'The request is not valid.', UNSUPPORTED_CONTENT: 'This kind of content is not accepted.', SENSITIVE_CONTENT: 'The content holds something that must not be uploaded.', NOT_READY: 'This is not ready yet.', PRECONDITION: 'A condition for this is not met.', QUOTA: 'A limit was reached.', BUDGET: 'The budget does not allow this.', UNAVAILABLE: 'This is not available right now.', INTERNAL: 'Something went wrong in the service.',
 }
-const PROBLEMS: Record<string, string> = {
+export const PROBLEMS: Record<string, string> = {
   '只有组织的所有者可以导出组织的资料。': 'Only an owner of the organization can export its content.', '只有组织的所有者可以管理许可。': 'Only an owner of the organization can manage licenses.', '只有组织的维护人和所有者可以打开这一页。': 'Only maintainers and owners of the organization can open this page.',
   '没有改动。': 'You changed nothing.', '对方在你确认后离开并重新加入过，请重新预览并确认。': 'This person left and joined again in between. Look it over again.', '你确认之后，业务数据有变化。请重新预览并确认。': 'The business data has changed in between. Look it over again.', '你确认之后，目标版本的组成或可用状态有变化。请重新查看并确认。': 'What the version consists of, or whether it can be used, has changed in between. Look it over again.', '日期写得不完整。': 'The date is not complete.', '请至少选择一种用途。': 'Choose at least one use.', '请选择对方可以做什么。': 'Choose what they may do.', '请选择退回到哪个版本。': 'Choose the version to go back to.',
   '这个版本已停用，请不要继续使用。': 'This version was stopped. Do not use it any further.',
@@ -308,4 +339,8 @@ const PROBLEMS: Record<string, string> = {
   '此连接已撤销，请重新授权。': 'This connection was revoked. Authorize again.', '授权范围不足，请重新授权。': 'The authorization does not cover this. Authorize again.', '这个连接固定使用一个组织，不接受会话句柄。': 'This connection always uses one organization and does not accept a session handle.', '当前授权对应的组织已改变。请新开会话再继续，没有执行任何操作。': 'The current authorization now belongs to another organization. Open a new session to continue. Nothing was done.',
 }
 /** An error message for a page, also as agents are told it. One that has no translation follows the meaning of its code, in its own words. */
-export const problem = (code: Code, message: string): string => own(PROBLEMS, message) ?? own(MESSAGES, message) ?? (say(message) === message ? `${CODES[code]} ${message}` : say(message))
+export const problemOf = (code: Code, message: string): Said => {
+  const known = own(PROBLEMS, message) ?? own(MESSAGES, message)
+  return known !== undefined ? whole(known) : say(message) === message ? e`${whole(CODES[code])} ${message}` : saying(message)
+}
+export const problem = (code: Code, message: string): string => plain(problemOf(code, message))

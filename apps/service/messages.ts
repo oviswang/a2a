@@ -6,6 +6,8 @@ import { LATER, LATER_EN } from '#domain/assets/common.ts'
  * tests/unit/messages.test.ts fails for a text without English, and tests/harness.ts reads every answer of every operation in the tests.
  */
 export const MESSAGES: Record<string, string> = {
+  // What a person wrote, where it stands among statements of ours. `tell` takes it as one, however long it is.
+  '作者说明：{}': 'The author says: {}', '作者说明：先由{}确认：{}': 'The author says: first to be confirmed by {}: {}',
   // any call
   '服务运营方已暂停整个服务的写入，这次没有执行。登录、查找和阅读照常，撤销授权、停用内容和移除成员也照常。恢复以后请重新操作。': 'The operator has paused writing for the whole service. This was not done. Signing in, searching and reading still work, and so do revoking access, suspending content and removing members. Do it again once writing is resumed. Do not keep retrying.',
   '输入格式不正确。': 'The input does not have the right form. details.problems says where.', '写操作需要 Idempotency-Key。': 'A call that changes something needs an idempotency key.', 'Idempotency-Key 过长。': 'The idempotency key is too long.', '同一个幂等键对应了不同内容。': 'This idempotency key was already used for different content.',
@@ -204,6 +206,19 @@ export const MESSAGES: Record<string, string> = {
   '已记下。这是你本人的说明，不作为证据，也没有改动或重新交付任何内容。': 'Noted. It is your own word and no evidence, and nothing was changed or delivered again.',
   '这里只有登记过的使用。没有登记的，不能说明没有受影响。列出来的，也可能不用做什么。': 'Only recorded uses are listed. Work that was never recorded may still be affected. What is listed may also need nothing from you.',
   '这只说明已有修订。旧交付是否复查过、别人是否已用它做成，要分别看。': 'This only says that there is a corrected version. Whether old work was looked at again, and whether somebody else succeeded with it, are separate questions.',
+  '这项内容可能有你看不到的版本，所以请用 revision 写明要授权哪一个你能看到的版本（list_access 会列出），或者请它的维护人授权。': 'This may have versions that you cannot see. So name in revision the one you can see and want to give access to (list_access lists them), or ask its maintainer to give access.',
+  '你确认之后，又有人可以看这项内容的全部版本，也会看到这一版。请重新预览并确认。': 'Since you confirmed, somebody else was given access to all versions of this and would see this one too. Please preview and confirm again.',
+  '这些人可以看这项内容的全部版本，所以也会看到这一版：{l}。请告诉本人。不该看到的，先请维护人用 revoke_access 收回，再重新预览。': 'These people may see all versions of this, so they will see this one too: {l}. Tell the person. If somebody should not, ask the maintainer to take the access back with revoke_access first, then preview again.',
+  '你参与了必要资料 {}，不能自己批准。请先由其他维护人或组织所有者单独批准它。': 'You took part in the required part {}, so you cannot approve it yourself. Another maintainer or an owner has to approve it by itself first.',
+  '必要资料 {} 不由你维护，不能在这里一起批准。请先由它的维护人或组织所有者单独批准它。': 'You do not maintain the required part {}, so it cannot be approved along with this. Its maintainer or an owner has to approve it by itself first.',
+  '这个版本已停用，原因是出现了严重错误。请不要继续使用。': 'This version was stopped because of a serious error. Do not use it any further.',
+  '这个版本已停用，原因是使用权有问题。请不要继续使用。': 'This version was stopped because of a problem with the rights to use it. Do not use it any further.',
+  '这个版本已停用，原因是内容有误。请不要继续使用。': 'This version was stopped because its content is wrong. Do not use it any further.',
+  '这个版本已停用，原因是含有不该共享的内容。请不要继续使用。': 'This version was stopped because it holds something that should not have been shared. Do not use it any further.',
+  '写入、业务连接和导出已停止。内容还没有删除，成员在保留期内仍可以查看，期满后由服务运营方删除。': 'Writing, business connections and exports have stopped. Nothing is deleted yet. Members can still read until the period is over, and then the service operator deletes the content.',
+  '有 {n} 项你维护的内容已交给别人维护': 'things you looked after that now have another maintainer: {n}',
+  '还有成员可以看这项内容的全部版本，所以也会看到这一版。请告诉本人。他们是谁，只有这项内容的维护人能看到。': 'Some other members may see all versions of this, so they will see this one too. Tell the person. Only the maintainer of this can see who they are.',
+  '这个组织已注销，保留期已满，内容不能再查看，等服务运营方删除。所有者在删除之前仍可以用 cancel_org_closure 取消注销。': 'This organization was closed and its period is over. Its content can no longer be read and waits for the service operator to delete it. Until then an owner can still cancel the closure with cancel_org_closure.',
 }
 
 /** What only stands inside another text of ours. */
