@@ -7,6 +7,7 @@ import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { audit, BACKEND, DEMOS, MODULES } from '../../scripts/audit.ts'
 import { merged, shardOf, type Part } from '../../scripts/acceptance-cases.ts'
+import { VERSION } from '#service/mcp.ts'
 import { csv as levelsCsv, current, levelOf, levels, LEVELS, realRuns, type Run } from '../../scripts/evidence-levels.ts'
 
 const root = fileURLToPath(new URL('../..', import.meta.url)), text = (p: string) => readFileSync(join(root, p), 'utf8')
@@ -177,6 +178,11 @@ test('a record of real people proves only what it is: working side by side is no
   assert.deepEqual(of([run({ content: 'made_up' })]), { ...of([]), a: ['two_people', ''], L01: ['two_people', ''], N28: ['instructions', 'two_people'] }, 'a part never settles a case')
   assert.deepEqual(of([run({ people: 1, cases: {}, clients: [{ agent: 'a', route: 'companion' }] })]), { ...of([]), 'a companion': ['one_person', ''] }, 'what a person did with the Companion says nothing about the native way')
   assert.deepEqual(of([], [{ client: 'codex' }]), { ...of([]), 'codex-cli': ['protocol', ''] }, 'the real program without our Companion, tried by a program, raises that way to protocol and no further')
+})
+
+test('the version that the service names is the one that the newest reports are about', () => {
+  const newest = files.flatMap((f) => /^reports\/v(\d+\.\d+\.\d+)\//.exec(f)?.[1] ?? []).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).at(-1)
+  assert.equal(VERSION, newest)
 })
 
 test('the sheets of V9.2.2 are whole, and no row claims more than its evidence', () => {
