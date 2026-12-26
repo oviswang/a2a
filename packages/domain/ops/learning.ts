@@ -222,7 +222,7 @@ const reportSourceChange = defineOp({
 const RECENT_DAYS = 180, MOST_USES = 50
 /**
  * This person's own recorded uses of a version, or of something that needs one, in which a reported problem was dealt with since: what changed, and whether they have looked at that work again.
- * A corrected version they may not read reads as none, and does not decide whether a use is listed. Those not looked at come first.
+ * A corrected version they may not read counts as none, in what is said and in what is listed. Those not looked at come first.
  */
 async function toRecheck(ctx: Ctx, use: string | null = null) {
   const rows = await ctx.tx.rows(`WITH RECURSIVE mine AS MATERIALIZED (SELECT *, ref_type||':'||ref_id||'@'||ref_rev AS ref FROM uses WHERE org_id=app_org() AND user_id=$1 AND NOT trial AND created_at>$4 AND ($5::text IS NULL OR use_id=$5)),

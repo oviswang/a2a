@@ -110,7 +110,7 @@ the person's own pages (/do) ───────────── browser ses
     (`leave_org`, which always asks on the trusted page) and `/do/leave/<organization>` (`viewLeaving`, `leaveHere` in `domain/connect.ts`) show
     `beforeLeaving()` and run it. An owner removes somebody and hands on what they looked after on `/do/people` (`apps/service/pages/people.ts`).
     `/do/question/<id>` is for the person who asked and for the keepers who may deal with it, `/do/report/<id>` for whoever maintains what was reported and for the member who agreed to look
-    again (`apps/service/pages/questions.ts`); for everybody else neither exists.
+    again (`apps/service/pages/questions.ts`); for everybody else neither exists. `/do` names no report on a version that the reader still has to judge.
     `packages/domain/keepers.ts` is the one place that knows who looks after what: what the reader may not see is counted there and never named, nor
     is something named as a member's while the reader still has to judge it. An operation that asks nothing back in a chat needs an entry in
     `OWN_PREVIEW` of `act.ts` before a page may offer it. The write stop holds back neither leaving nor removing.
