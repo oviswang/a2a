@@ -9,6 +9,8 @@ import type { AddressInfo, LookupFunction } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import pg from 'pg'
+import { sha256 } from '#core/util.ts'
 import { MAX_ATTEMPTS } from '#domain/worker.ts'
 import { Alerts, isPublic, publicOnly, webhook, webhookUrl } from '#service/alerts.ts'
 import { loadConfig } from '#service/config.ts'
@@ -161,6 +163,14 @@ test('operator.sh upgrade ends with a tick only when the database has what main 
   await w.sql(`INSERT INTO schema_migrations(name,digest) VALUES ('099_later','x')`)
   main(later); r = await upgrade(); assert.equal(r.code, 1); assert.match(r.out, /099_later[\s\S]*✗ 什么都没有更新/); assert.doesNotMatch(r.out, /✓|过几分钟/)
   await w.sql(`DELETE FROM schema_migrations WHERE name='099_later'`)
+  // A migration that was changed after it had been run: no waiting mends that.
+  await w.sql(`UPDATE schema_migrations SET digest='x' WHERE name=$1`, [before]); main(mine); r = await upgrade(); assert.equal(r.code, 1); assert.match(r.out, new RegExp(`${before}[\\s\\S]*✗ 什么都没有更新：数据库里已经执行过的一项迁移，和这份代码里的不一样。等一等不会有帮助。`)); assert.doesNotMatch(r.out, /✓|过几分钟/)
+  // Broken off on the way: that is the one case for trying again later.
+  await w.sql(`UPDATE schema_migrations SET digest=$2 WHERE name=$1`, [before, sha256(readFileSync(join(root, 'db/migrations', `${before}.up.sql`)))]); await w.sql(`DELETE FROM schema_migrations WHERE name=$1`, [last]); r = await upgrade(); assert.equal(r.code, 1, r.out); assert.match(r.out, /✗ 数据库结构没有更新完。已经完成的部分会保留[\s\S]*过几分钟再运行/)
+  // Another database, with nothing in it: only `db` builds one, and asking leaves nothing there.
+  const name = `a2a_empty_${process.pid}`; await w.sql(`CREATE DATABASE ${name}`); url.pathname = `/${name}`
+  r = await upgrade(); assert.equal(r.code, 1, r.out); assert.match(r.out, /✗ 什么都没有更新：这个数据库是空的[\s\S]*operator\.sh db/); assert.doesNotMatch(r.out, /✓/)
+  const c = new pg.Client({ connectionString: String(url) }); await c.connect(); assert.equal((await c.query(`SELECT 1 FROM pg_class WHERE relnamespace='public'::regnamespace`)).rowCount, 0); await c.end(); await w.sql(`DROP DATABASE ${name}`)
 })
 
 test('the section numbers that scripts and render.yaml give are those of docs/deploy.md', () => {

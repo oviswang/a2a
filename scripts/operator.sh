@@ -134,8 +134,18 @@ case "${1:-}" in
     outdated() { echo; echo "✗ 什么都没有更新：这份代码是旧的。请运行 git pull --ff-only，再运行同一条命令。还是这样，就把这个界面截图发给帮你部署的人。"; exit 1; }
     echo; echo "这份代码：$(git log -1 --format='%h，%cs' 2>/dev/null || echo 版本未知)。最后一项迁移：$newest"
     echo "GitHub 上的 main：$([ -n "$main" ] && tail -n 1 <<<"$main" || echo "没有查到")"
-    state=$(node scripts/migrate.ts status 2>&1) || { echo "$state"; if grep -q 'does not know' <<<"$state"; then outdated; else unfinished; fi; }
+    # Only looking changes nothing, so whatever fails here has nothing to do with somebody holding a table, and waiting is the wrong advice.
+    state=$(node scripts/migrate.ts status 2>&1) || { echo "$state"; case "$state" in
+      *'does not know'*) outdated ;;
+      *'changed after it was applied'*) echo; echo "✗ 什么都没有更新：数据库里已经执行过的一项迁移，和这份代码里的不一样。等一等不会有帮助。请把这个界面截图发给帮你部署的人。"; exit 1 ;;
+      *) echo; echo "✗ 没有读到数据库，所以什么都没有更新。等一等不会有帮助。请核对两样："
+        echo "一、上面第 1 步的 IP 已经加入数据库 a2a-db，并且已经保存。二、粘贴的是这个数据库现在的 External Database URL，完整，没有改动。"
+        echo "改好后再运行同一条命令。还是不行，就把这个界面截图发给帮你部署的人。"; exit 1 ;; esac; }
     had=$(sed -n 's/^applied //p' <<<"$state" | tail -n 1); echo "数据库现在：${had:-还没有结构}"
+    if [ "$1" = upgrade ] && [ -z "$had" ]; then
+      echo; echo "✗ 什么都没有更新：这个数据库是空的，或者不是 A2A.FUN 的数据库。多半是粘贴了另一个数据库的连接串，请在 Render 打开 a2a-db 重新复制。"
+      echo "真的要建一个新的库，请运行 bash scripts/operator.sh db。"; exit 1
+    fi
     [ -z "$main" ] || [ -z "$(grep -vxF "$mine" <<<"$main")" ] || outdated
     if grep -q '^pending ' <<<"$state"; then
       echo "正在更新数据库结构……有人正在用的表会等一等再试，可能要几分钟。"

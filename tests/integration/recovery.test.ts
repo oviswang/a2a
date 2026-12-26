@@ -183,9 +183,12 @@ test('a database that cannot be reached is said in words, without its address or
   await nothingLeft()
 })
 
-test('an upgrade that could not finish says that nothing is lost, that it can be run again and what to close', async () => {
-  const r = rehearse(`${p.source}_gone?sslmode=disable`, 'upgrade'); assert.equal(await r.ended, 1)
-  assert.match(r.said(), /✗ 数据库结构没有更新完。[\s\S]*再运行同一条命令[\s\S]*把刚才加入的 IP/); assert.doesNotMatch(r.said(), /✓/)
+test('an upgrade that reaches no database says that nothing has begun and what to look at, never to wait, and what to close', async () => {
+  const wrong = new URL(p.source); wrong.port = '1'
+  for (const where of [`${p.source}_gone?sslmode=disable`, `${wrong}?sslmode=disable`]) {
+    const r = rehearse(where, 'upgrade'); assert.equal(await r.ended, 1)
+    assert.match(r.said(), /✗ 没有读到数据库，所以什么都没有更新。等一等不会有帮助。[\s\S]*IP[\s\S]*External Database URL[\s\S]*再运行同一条命令[\s\S]*把刚才加入的 IP/); assert.doesNotMatch(r.said(), /✓|没有更新完|过几分钟/)
+  }
   const again = rehearse(undefined, 'upgrade'); assert.equal(await again.ended, 0, again.said()); assert.match(again.said(), /✓ 数据库.*服务不用改连接串/); assert.doesNotMatch(again.said(), /没有查到/)
 })
 
