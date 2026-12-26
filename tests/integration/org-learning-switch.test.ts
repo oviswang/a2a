@@ -1,6 +1,6 @@
 /**
- * ORG_LEARNING=off, the operator's switch for what organization learning adds: it stops new work and nothing else. The operations it is for come
- * later, so stand-ins take their places: one that is new work altogether, one with some inputs only, one that takes something back, one that reads.
+ * ORG_LEARNING=off, the operator's switch for what organization learning adds: it stops new work and nothing else. Stand-ins show the rule by itself:
+ * one that is new work altogether, one with some inputs only, one that takes something back, one that reads. The real operations come at the end.
  */
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -13,6 +13,8 @@ import { startTestService } from '#service/testing.ts'
 import { sweepExpired } from '../../apps/service/jobs.ts'
 import { rejects, world, type Session } from '../harness.ts'
 import { ways } from '../ways.ts'
+import { accept, approve, judgeAll, share, submit } from './assets-fixtures.ts'
+import { connect, delivery, deliver } from './business.kit.ts'
 
 /** What belongs to the switch today: true for an operation that is new work altogether, 'some' for one that is with some inputs. A package that adds one puts it here too. */
 const NEW_WORK: Record<string, true | 'some'> = { leave_question: true, handle_question: 'some', record_follow_up: 'some', give_feedback: 'some' }
@@ -117,4 +119,42 @@ test('over HTTP and MCP: the tool lists stay as they are, the call says that it 
       })
     }
   } finally { delete w.env.toolList }
+})
+
+test('a question and an answer looked at before the switch cannot be carried out after it, and what stood in them is erased when their time is over', async () => {
+  const q = await world(); delete q.env.orgLearning; await q.join('ana', 'studio', ['member', 'maintainer']); const [who, keeper] = [await q.session('lin', 'claude_code', 'studio'), await q.session('ana', 'claude_code', 'studio')]
+  const { question_id } = await who.confirmed('leave_question', { task_kind: 'burn_in_check', text: '虚构的第一个问题' }), stored = async () => q.sql('SELECT (SELECT count(*) FROM questions)::int AS questions, (SELECT count(*) FROM question_events)::int AS lines, (SELECT max(version) FROM questions)::int AS version')
+  const asked = await who.call('leave_question', { task_kind: 'burn_in_check', text: '开关之前写好的问题' }), answer = { question_id, version: 1, action: 'answer', outcome: 'no_conclusion', text: '开关之前写好的答复' }, looked = await previewStep(q.env, 'user_ana', 'studio', 'handle_question', answer), handled = await keeper.call('handle_question', answer)
+  for (const [s, c] of [[who, asked], [keeper, handled]] as const) await s.approve(c.intent_id)
+  const was = await stored(), texts = async () => (await q.sql(`SELECT 1 FROM confirmations WHERE payload::text LIKE '%开关之前写好%'`)).length; assert.equal(await texts(), 2)
+  q.env.orgLearning = 'off'
+  await refused(who.call('leave_question', {}, { intentId: asked.intent_id })); await refused(keeper.call('handle_question', {}, { intentId: handled.intent_id })); await refused(takeStep(q.env, 'user_ana', 'studio', 'handle_question', answer, { seen: looked.digest, once: newId('once') }))
+  assert.deepEqual(await stored(), was); assert.equal(await texts(), 2, 'a refusal takes nothing away'); q.advance(11); await sweepExpired(q.env); assert.equal(await texts(), 0)
+  // The person still has the way back, and the organization the way to erase.
+  assert.equal((await keeper.call('handle_question', { question_id, version: 1, action: 'erase' })).status, 'confirmation_required'); await who.call('withdraw_question', { question_id })
+  assert.deepEqual(await q.sql(`SELECT text FROM question_events WHERE question_id=$1 AND text IS NOT NULL`, [question_id]), [])
+})
+
+test('both switches in all four combinations: what the organization had before goes on the same, and only the new work is held back', async () => {
+  const seen: Record<string, unknown> = {}
+  for (const toolList of ['short', 'full'] as const) for (const orgLearning of ['on', 'off'] as const) {
+    const q = await world(), name = `${toolList}/${orgLearning}`; Object.assign(q.env, { toolList, orgLearning }); await judgeAll(q); await q.join('ana', 'studio', ['member', 'maintainer']); const t = await startTestService(q)
+    try {
+      const at = (u: string) => q.session(u, 'claude_code', 'studio'), [owner, author, checker] = [await at('mei'), await at('lin'), await at('ana')], way = ways(t), c = await t.authorize({ user: 'zhou', clientName: 'Codex', singleOrg: 'studio' }), as = way.mcp
+      const over = async (op: string, input: object) => { const got = await as(c.accessToken, op, input as Record<string, unknown>); assert.equal(got.error, null, `${name} ${op} ${JSON.stringify(got.body)}`); return got.body['data'] }
+      // Share, check, approve; look it up and use it over an ordinary connection; hear from the business; say what went wrong.
+      const { ref } = await accept(owner, (await submit(author, share('skill', { title: '四种组合的做法' }))).submission_id); await approve(owner, checker, ref)
+      const found = await over('search_assets', { query: '四种组合' }); assert.equal(found.items[0].ref, ref); assert.equal((await over('suggest_assets', { task_kind: 'subtitle_check', language: 'zh', explicit: true })).cards.length > 0, true); const read = await over('get_version', { ref }); assert.equal(read.usable, true)
+      const used = await over('report_use', { ref, purpose: 'internal_production', task_alias: 'subtitle_check', explicit: true, delivery: delivery('d-four') }), business = await connect(q, owner); await deliver(q, business, { delivery_id: 'd-four', event_id: 'e-four' })
+      const told = await over('give_feedback', { use_id: used.use_id, note: '虚构的反馈', issue_type: 'late' }); assert.ok(told.issue_id); assert.equal((await over('my_feedback_receipts', {})).receipts.length, 1)
+      const taken = await submit(author, share('knowledge', { title: '又撤回的内容' })); assert.equal((await author.call('withdraw_submission', { submission_id: taken.submission_id })).status, 'withdrawn')
+      assert.equal((await owner.confirmed('request_export', {})).status, 'queued'); await owner.call('suspend_version', { ref, reason: 'critical_failure' }); const stopped = await as(c.accessToken, 'get_version', { ref }); assert.equal(stopped.error, 'PRECONDITION')
+      seen[name] = { deliveries: (await owner.call('get_deliveries')).deliveries.map((d: any) => [d.delivery_id, d.status]), uses: (await q.sql('SELECT count(*)::int AS n FROM uses'))[0], affected: (await over('my_affected_uses', {})).uses.length, stopped: [stopped.body['message'], stopped.body['details']] }
+      // The list of tools follows the one switch, the answer to new work the other.
+      const listed = (await (await fetch(`${t.origin}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${c.accessToken}` }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }) })).json() as any).result.tools.map((x: any) => x.name)
+      assert.equal(listed.includes('leave_question'), toolList === 'full', name); assert.equal(listed.includes('find_tools'), toolList === 'short', name)
+      const ask = await as(c.accessToken, 'leave_question', { task_kind: 'burn_in_check', text: '虚构的问题' }); assert.deepEqual([ask.error, ask.body['details']?.reason], orgLearning === 'off' ? ['UNAVAILABLE', 'org_learning_off'] : [null, undefined], `${name} ${JSON.stringify(ask.body)}`)
+    } finally { await t.close() }
+  }
+  assert.deepEqual(Object.keys(seen), ['short/on', 'short/off', 'full/on', 'full/off']); for (const [name, got] of Object.entries(seen)) assert.deepEqual(got, seen['short/on'], name)
 })

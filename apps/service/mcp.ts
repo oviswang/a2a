@@ -12,7 +12,7 @@ import type { Caller } from './oauth.ts'
 import { errorBody, toAppError } from './respond.ts'
 import { isCompanion, toolbox } from './tools.ts'
 
-export const VERSION = '9.1.0'
+export const VERSION = '9.2.3'
 /**
  * What a client is told when it connects, by the state of its connection. Some clients pass on only the first line, cut after about
  * 250 characters, so that line holds the whole rule. Others pass on nothing: the tool descriptions say the same.
