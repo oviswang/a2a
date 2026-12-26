@@ -8,7 +8,7 @@ import { accessParams, isKeeper, maintains, otherKeepers, requiredLinks, type No
 import { NODES, capabilitiesOf, capabilityOf, nodeParams, nodeRef, parseNode } from './capabilities/graph.ts'
 import { SAID, stoppedAll } from './capabilities/state.ts'
 import { orphans } from './keepers.ts'
-import { waitingFor } from './waiting.ts'
+import { becameSince, DECIDED_DAYS, waitingFor } from './waiting.ts'
 
 const RECENT_DAYS = 180, MOST_USES = 50, FEW = 3
 
@@ -80,18 +80,15 @@ export async function followFor(ctx: Ctx) {
 
 /** Somebody whose own work waits for a person who is not there yet: they look after this organization alone. */
 const ALONE = '你的提案要由另一位维护人处理，现在组织里还没有第二位。可以在这里邀请一位，或把一位成员设为维护人：'
-export const aloneHere = async (ctx: Ctx): Promise<string | null> => (isKeeper(ctx) && !await otherKeepers(ctx) ? ALONE + doUrl(ctx.env, 'invite') : null)
+export const isAlone = async (ctx: Ctx): Promise<boolean> => isKeeper(ctx) && !await otherKeepers(ctx)
+export const aloneHere = async (ctx: Ctx): Promise<string | null> => (await isAlone(ctx) ? ALONE + doUrl(ctx.env, 'invite') : null)
 
 const MOST_APPROVALS = 10      // looking whether one could be approved asks the database a good deal, and this is asked at every lookup
-/** What became of this person's own proposals since then, decided by somebody else: the last thing that happened to each. */
-const results = (ctx: Ctx, since: Date): Promise<Row[]> => ctx.tx.rows(`SELECT CASE WHEN v.status='verified' AND v.verified_at>$3 THEN 'approved' ELSE s.status END AS became, coalesce(v.asset_id||'@'||v.revision,s.submission_id) AS ref
-  FROM submissions s LEFT JOIN asset_versions v ON v.org_id=s.org_id AND v.asset_id=s.asset_id AND v.revision=s.result_revision WHERE s.org_id=app_org() AND s.submitter_id=$1 AND ($2 OR s.audience='org')
-    AND (v.status='verified' AND v.verified_at>$3 OR s.status IN ('accepted','returned','rejected') AND s.resolved_at>$3 AND s.resolved_by<>$1) ORDER BY greatest(s.resolved_at,v.verified_at) DESC, s.submission_id`, [ctx.user.id, ctx.org.trusted, since])
 const BECAME: Record<string, string> = { accepted: '已接纳', returned: '已退回', rejected: '未采纳', approved: '已批准' }
 
 const HOUR = 3_600_000, QUIET_HOURS = 20
 /** For somebody who was never told anything here: what was decided longer ago is no news. */
-const FIRST_DAYS = 7
+const FIRST_DAYS = DECIDED_DAYS
 const toldAt = async (ctx: Ctx): Promise<Date | undefined> => (await ctx.tx.one('SELECT told_at FROM attention_told WHERE org_id=app_org() AND user_id=$1', [ctx.user.id]))?.['told_at']
 
 /** Undefined when there is nothing to say. Counts and references only: no title, no author, no reviewer. `urgent`: nothing either unless a version they used was stopped. */
@@ -99,19 +96,21 @@ async function attention(ctx: Ctx, told: Date | undefined, urgent = false) {
   const uses = [...new Set((await stoppedUses(ctx, true)).map((u) => u.ref))]
   if (urgent && !uses.length) return undefined
   const follow = await followFor(ctx)
-  const since = told ?? new Date(ctx.now.getTime() - FIRST_DAYS * 24 * HOUR), waits = await waitingFor(ctx, MOST_APPROVALS), { proposals, questions } = waits, replies = waits.asked.filter((q) => q.replied_at && q.replied_at > since), check = waits.checks.map((x) => x.ref), approve = waits.approvals.map((x) => x.ref), news = await results(ctx, since)
+  const since = told ?? new Date(ctx.now.getTime() - FIRST_DAYS * 24 * HOUR), waits = await waitingFor(ctx, MOST_APPROVALS), { proposals, questions } = waits, replies = waits.asked.filter((q) => q.replied_at && q.replied_at > since), check = waits.checks.map((x) => x.ref), approve = waits.approvals.map((x) => x.ref), news = (await becameSince(ctx, since)).map((r) => ({ id: r['id'] as string, at: r['at'] as Date, became: (r['became'] === 'approved' && r['stopped'] ? 'accepted' : r['became']) as string, ref: (r['ref'] ?? r['id']) as string }))
   const ownerless = await orphans(ctx)
   const stuck = waits.own.map((x) => x.id ?? x.ref!), alone = stuck.length ? await aloneHere(ctx) : null
   const n = { stopped_uses: uses.length, proposals: proposals.length, follow_ups: follow.length }, some = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).filter(([, x]) => x))
   const more = some({ to_check: check.length, to_approve: approve.length, results: news.length, without_maintainer: ownerless, own_waiting: alone ? stuck.length : 0, questions: questions.length, replies: replies.length }) as { questions?: number; replies?: number; to_check?: number; to_approve?: number; results?: number; without_maintainer?: number; own_waiting?: number }
   const say = [...(n.stopped_uses ? [`你用过的 ${n.stopped_uses} 个版本现在不能继续使用`] : []), ...(n.proposals ? [`${n.proposals} 条提案等你处理`] : []), ...(check.length ? [`${check.length} 个候选版本等你检查`] : []), ...(approve.length ? [`${approve.length} 个候选版本等你批准`] : []), ...(questions.length ? [`${questions.length} 个问题等你处理`] : []),
-    ...(n.follow_ups ? [`${n.follow_ups} 个已关闭的问题等你回访`] : []), ...(news.length ? [`你分享的内容有了结果：${Object.entries(BECAME).flatMap(([k, word]) => { const x = news.filter((r) => r['became'] === k).length; return x ? [`${x} 条${word}`] : [] }).join('，')}`] : []),
+    ...(n.follow_ups ? [`${n.follow_ups} 个已关闭的问题等你回访`] : []), ...(news.length ? [`你分享的内容有了结果：${Object.entries(BECAME).flatMap(([k, word]) => { const x = news.filter((r) => r.became === k).length; return x ? [`${x} 条${word}`] : [] }).join('，')}`] : []),
     ...(replies.some((r) => r.status === 'answered') ? ['你留下的问题有了答复'] : []), ...(replies.some((r) => r.status !== 'answered') ? ['你留下的问题需要你再看一下'] : [])]
   if (!say.length && !alone && !ownerless) return undefined
   // One thing to decide is opened directly, several from the list.
-  const decide = [...proposals.map((p) => `proposal/${p.id}`), ...[...check, ...approve].map((ref) => `version/${ref}`), ...questions.map((q) => `question/${q.id}`), ...follow.map((f) => `report/${f.issue_id}`)], open = [...decide, ...replies.map((r) => `question/${r.id}`)]
+  const decide = [...proposals.map((p) => `proposal/${p.id}`), ...[...check, ...approve].map((ref) => `version/${ref}`), ...questions.map((q) => `question/${q.id}`), ...follow.map((f) => `report/${f.issue_id}`)], listed = new Date(ctx.now.getTime() - DECIDED_DAYS * 24 * HOUR)
+  // What was decided is no work, so it only leads somewhere when nothing else does, and to the list only while all of it stands there.
+  const seen = decide.length || news.length > 1 && news.some((r) => r.at <= listed) ? [] : news.map((r) => `proposal/${r.id}`), open = [...decide, ...replies.map((r) => `question/${r.id}`), ...seen]
   const page = open.length ? `${decide.length ? '可以在这里处理：' : '可以在这里查看：'}${doUrl(ctx.env, open.length === 1 ? open[0] : '')}` : ''
-  return { ...n, ...more, refs: [...new Set([...uses.slice(0, FEW), ...proposals.slice(0, FEW).map((p) => p.id), ...check.slice(0, FEW), ...approve.slice(0, FEW), ...follow.slice(0, FEW).map((f) => f.issue_id), ...news.slice(0, FEW).map((r) => r['ref'] as string), ...questions.slice(0, FEW).map((q) => q.id), ...replies.slice(0, FEW).map((r) => r.id), ...(alone ? stuck.slice(0, FEW) : [])])],
+  return { ...n, ...more, refs: [...new Set([...uses.slice(0, FEW), ...proposals.slice(0, FEW).map((p) => p.id), ...check.slice(0, FEW), ...approve.slice(0, FEW), ...follow.slice(0, FEW).map((f) => f.issue_id), ...news.slice(0, FEW).map((r) => r.ref), ...questions.slice(0, FEW).map((q) => q.id), ...replies.slice(0, FEW).map((r) => r.id), ...(alone ? stuck.slice(0, FEW) : [])])],
     message: [...(say.length ? [`${say.join('；')}。${page}`] : []), ...(alone ? [alone] : []), ...(ownerless ? [`有 ${ownerless} 项内容没有维护人。可以在这里选择由谁维护：${doUrl(ctx.env, 'people')}`] : [])].join('\n') }
 }
 export type News = NonNullable<Awaited<ReturnType<typeof attention>>>

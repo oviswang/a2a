@@ -119,8 +119,6 @@ export interface Op<I = any, O = any> {
   confirm?: (ctx: Ctx, input: I) => Promise<Confirm | null>
   /** Set next to a `confirm` that may return null. Clients then show the person what is about to be sent. */
   confirmSometimes?: true
-  /** Next to `confirm`: a new preview ends the earlier ones of this person for this operation here, so that only what they saw last can be approved. */
-  onlyLatest?: true
   handler: (ctx: Ctx, input: I) => Promise<O>
   /**
    * On a lookup, from input that nobody has checked: what is said when it got no answer, and how many milliseconds it may take, `all` with the time in line or `work` without, and `each` statement of it. Somebody goes on working
@@ -136,6 +134,8 @@ export interface Op<I = any, O = any> {
    * would say that it is done although it was undone since.
    */
   repeatable?: true
+  /** On a write whose handler does nothing twice: a repeat with the same key is not given the stored answer but asks the handler again, because things have moved on since. */
+  answersAnew?: true
 }
 export const defineOp = <I, O>(op: Op<I, O>): Op<I, O> => op
 export interface Result<T = any> { data: T; request_id: string; next_cursor?: string }

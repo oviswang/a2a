@@ -94,7 +94,7 @@ test('somebody who was invited or belongs nowhere is told what to do next', asyn
   const sent = await submit(lin, share('skill', { title: '还差一点' })), at = `/do/proposal/${sent.submission_id}`
   await press(web.mei, await web.mei.open(at), ['decision', 'return'], { reason: '请写清楚第二步。' }); const own = main(await web.lin.open(at)); assert.match(own, /请写清楚第二步/); assert.match(own, /对你的智能体说/)
   // An address that was mistyped is what is named, not "something".
-  const typo = await press(web.mei, await web.mei.open('/do/invite/studio'), ['step', 'invite'], { email: 'eve@demo', level: 'member', days: '3' }); assert.equal(typo.status, 422); assert.match(main(typo), /邮箱/); assert.match(main(typo), /value="eve@demo"/)
+  const typo = await press(web.mei, await web.mei.open('/do/invite/studio'), ['step', 'invite'], { email: 'eve@demo', level: 'member', days: '3' }); assert.equal(typo.status, 422); assert.match(main(typo), /邮箱/); assert.match(main(typo), />eve@demo<\/textarea>/)
   assert.ok(/role="alert"><p>[^<]*邮箱/.test(main(typo)))
 })
 

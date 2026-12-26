@@ -6,9 +6,9 @@ import express, { type Request, type Response } from 'express'
 import type { Env } from '#core/types.ts'
 import { fail } from '#core/errors.ts'
 import { newId } from '#core/util.ts'
-import { previewStep, takeStep, type Step } from '#domain/act.ts'
+import { previewStep, takeStep, type Place, type Step } from '#domain/act.ts'
 import { viewAccess, viewCapabilities, viewExports, viewLicenses, viewRecommended, viewRestricted, type Recommended } from '#domain/keeping.ts'
-import { describe, forPage, html, RULES, when, WORDS, type Html } from '../html.ts'
+import { closingNote, describe, forPage, html, RULES, when, WORDS, type Html } from '../html.ts'
 import { inLang, langOf } from '../language.ts'
 import type { WebSession } from '../login.ts'
 import { pieces, type PageKit, type Tried } from './act.ts'
@@ -36,9 +36,9 @@ const dayOf = (at: string | Date | null | undefined): string => (at ? new Intl.D
 const endOf = (day: string): string => (/^\d{4}-\d\d-\d\d$/.test(day) ? `${day}T23:59:59+08:00` : fail('INVALID', '日期写得不完整。'))
 
 export function keepingPages(env: Env, kit: PageKit): express.Router {
-  const r = express.Router(), { send, field, signedIn, posted, csrf } = kit, { ours, codeName, kindName, statusName, facts, shown, more, go, option, tick, words, once, nav, notice, choose, orAgain, taking, check, kept } = pieces(kit)
+  const r = express.Router(), { send, field, signedIn, posted, csrf } = kit, { named, ours, codeName, kindName, statusName, facts, shown, more, go, option, tick, words, once, nav, notice, choose, orAgain, taking, check, kept } = pieces(kit)
   const note = (done?: Html | false): Html | false => !!done && html`<p class="note" role="status">${done}</p>`
-  const inOrg = (res: Response, name: string): Html => html`<p>${inLang(res)('组织：', 'Organization: ')}<strong>${name}</strong></p>`
+  const inOrg = (res: Response, place: Place): Html => html`<p>${inLang(res)('组织：', 'Organization: ')}<strong>${place.name}</strong></p>${closingNote(place.closing, langOf(res))}`
   const date = (name: string, title: string, was: string, small = ''): Html => html`<label class="field">${title}<input type="date" name="${name}" value="${was}">${small && html`<small>${small}</small>`}</label>`
   const select = (name: string, title: string, was: string, from: [value: string, label: string][], none?: string): Html => html`<label class="field">${title}<select name="${name}"${none === undefined && html` required`}>${none !== undefined && html`<option value="">${none}</option>`}${from.map(([v, l]) => html`<option value="${v}"${v === was && html` selected`}>${l}</option>`)}</select></label>`
   const next = (res: Response): Html => html`${inLang(res)('下一步：核对', 'Next: look it over')}`
@@ -64,7 +64,7 @@ export function keepingPages(env: Env, kit: PageKit): express.Router {
     const v = await viewExports(env, me.userId, org), t = inLang(res)
     if ('choose' in v) return choose(res, me, t(...EXPORTS), v.choose, (id) => `/do/exports/${id}`)
     const action = `/do/exports/${v.place.id}`, was = (n: string) => tried?.was(n) ?? '', some = KINDS.some((k) => was(`kind:${k}`))
-    send(res, t(...EXPORTS), html`${notice(res, tried)}${inOrg(res, v.place.name)}
+    send(res, t(...EXPORTS), html`${notice(res, tried)}${inOrg(res, v.place)}
       ${v.paused ? html`<p class="warn">${t('组织暂停了导出，现在不能导出，也不能下载。', 'The organization has paused exports. Nothing can be exported or downloaded now.')}</p>` : html`<p>${t('把组织允许带出的资料做成一个文件。先给你看里面有什么，你确认后才开始。', 'Makes one file of everything the organization allows to be taken out. You first see what is in it, and it starts only when you confirm.')}</p>
         <form method="post" action="${action}">${csrf(me)}<details${some && html` open`}><summary>${t('只要其中几类…', 'Only some kinds…')}</summary><fieldset><legend>${t('选了哪些就只导出哪些', 'Only what you tick is exported')}</legend>${KINDS.map((k) => tick(`kind:${k}`, kindName(res, k), was(`kind:${k}`)))}</fieldset></details>
           <div class="actions"><button name="step" value="ask">${t('下一步：看看里面有什么', 'Next: see what is in it')}</button></div></form>`}
@@ -102,7 +102,7 @@ export function keepingPages(env: Env, kit: PageKit): express.Router {
     const one = (l: Obj): Html => facts([[t('名称', 'Name'), html`<strong>${describe(l['label'], 'license', langOf(res))}</strong>`], [t('允许', 'Allows'), CAN.filter(([k]) => l[k]).map(([, zh, en]) => t(zh, en)).join(t('、', ', ')) || t('什么都不允许', 'nothing')], [t('用途', 'Used for'), (l['purposes'] as string[]).map((p) => purposeName(res, p)).join(t('、', ', '))],
       [t('有效期至', 'Valid until'), l['valid_until'] ? html`${when(new Date(l['valid_until']), langOf(res))}${new Date(l['valid_until']) <= v.now && html` <strong>${t('（已过期）', '(over)')}</strong>`}` : t('长期有效', 'No end')], [t('使用它的版本', 'Versions under it'), l['versions']]])
     const adding = !!tried && was('do') === 'create', none = !live.length && !ended.length
-    send(res, t(...LICENSES), html`${notice(res, tried)}${note(done)}${inOrg(res, v.place.name)}<p>${t('许可说明一份内容可以怎样使用。没有写明允许的，都不允许。', 'A license says how something may be used. Whatever it does not allow is refused.')}</p>
+    send(res, t(...LICENSES), html`${notice(res, tried)}${note(done)}${inOrg(res, v.place)}<p>${t('许可说明一份内容可以怎样使用。没有写明允许的，都不允许。', 'A license says how something may be used. Whatever it does not allow is refused.')}</p>
       ${live.map((l) => { const back = was('license') === l['license_id']; return html`${one(l)}<details${back && html` open`}><summary>${t('修改或撤销…', 'Change or revoke…')}</summary><form method="post" action="${action}">${csrf(me)}<input type="hidden" name="do" value="update"><input type="hidden" name="license" value="${l['license_id']}"><input type="hidden" name="epoch" value="${l['epoch']}">${terms(res, l, was, back)}
         <div class="actions"><button name="step" value="change">${next(res)}</button><button class="plain" name="step" value="revoke" formnovalidate>${t('撤销这份许可…', 'Revoke this license…')}</button></div></form></details>` })}
       <details${(adding || none) && html` open`}><summary>${t('新建一份许可…', 'New license…')}</summary><form method="post" action="${action}">${csrf(me)}<input type="hidden" name="do" value="create">${terms(res, null, was, adding)}<div class="actions"><button name="step" value="change">${next(res)}</button></div></form></details>
@@ -133,14 +133,14 @@ export function keepingPages(env: Env, kit: PageKit): express.Router {
   type Lists = Awaited<ReturnType<typeof viewRestricted>>
   const index = (res: Response, me: WebSession, title: Two, intro: Two, none: Two, all: Lists, page: string): void => {
     const t = inLang(res)
-    send(res, t(...title), html`<p>${t(...intro)}</p>${all.map((o) => html`<section><h2>${o.place.name}</h2>${o.items.length ? o.items.map((x) => go(`/do/${page}/${x.id}/${o.place.id}`, x.title, x.note ? `${t('现在推荐：', 'Recommended now: ')}${x.note}` : page === 'recommend' ? t('现在没有推荐', 'Nothing recommended now') : '')) : html`<p>${t(...none)}</p>`}${o.more && html`<p class="muted">${t('这里只列出前 100 项。', 'Only the first 100 are listed here.')}</p>`}</section>`)}${nav(res, me)}`)
+    send(res, t(...title), html`<p>${t(...intro)}</p>${all.map((o) => html`<section><h2>${o.place.name}</h2>${closingNote(o.place.closing, langOf(res))}${o.items.length ? o.items.map((x) => go(`/do/${page}/${x.id}/${o.place.id}`, x.title, x.note ? `${t('现在推荐：', 'Recommended now: ')}${x.note}` : page === 'recommend' ? t('现在没有推荐', 'Nothing recommended now') : '')) : html`<p>${t(...none)}</p>`}${o.more && html`<p class="muted">${t('这里只列出前 100 项。', 'Only the first 100 are listed here.')}</p>`}</section>`)}${nav(res, me)}`)
   }
   r.get('/do/access', signedIn(async (_req, res, me) => index(res, me, ACCESS, ['请选择一项内容。只列出限定了读者、由你决定的内容。', 'Choose something. Listed is what only some people may open and you decide on.'], ['没有这样的内容。', 'There is nothing of that kind.'], await viewRestricted(env, me.userId), 'access')))
   async function accessPage(res: Response, me: WebSession, id: string, org: string | undefined, tried?: Tried, done?: Html): Promise<void> {
     const v = await viewAccess(env, me.userId, id, org), t = inLang(res)
     if ('choose' in v) return choose(res, me, t(...ACCESS), v.choose, (o) => `/do/access/${id}/${o}`)
     const action = `/do/access/${id}/${v.place.id}`, was = (n: string) => tried?.was(n) ?? '', which = (n: number | null) => (n ? t(`只限第 ${n} 版`, `Only version ${n}`) : t('所有版本，包括以后的', 'All versions, also later ones')), callable = v.versions.every((x) => x.scope === 'callable'), open = v.versions.some((x) => x.scope === 'org')
-    send(res, t(...ACCESS), html`${notice(res, tried)}${note(done)}${facts([[t('组织', 'Organization'), v.place.name], [t('内容', 'Content'), html`<strong>${v.title ?? t('你没有权限查看标题', 'You may not see the title')}</strong>`], ...(v.title ? [] : [[t('编号', 'ID'), v.id] as [string, string]])])}
+    send(res, t(...ACCESS), html`${notice(res, tried)}${note(done)}${facts([[t('组织', 'Organization'), named(res, v.place)], [t('内容', 'Content'), html`<strong>${v.title ?? t('你没有权限查看标题', 'You may not see the title')}</strong>`], ...(v.title ? [] : [[t('编号', 'ID'), v.id] as [string, string]])])}
       ${open && html`<p class="note">${t('这项内容有对全组织开放的版本，那些版本不用授权就能打开。', 'Some versions of this are open to the whole organization. Those need no permission.')}</p>`}
       <h2>${t('现在可以打开的人', 'Who may open it now')}</h2><p>${t('写它的人总能看到自己写的版本，这里不列出。', 'Whoever wrote a version can always see it and is not listed here.')}</p>${v.grants.length ? v.grants.map((g) => html`${facts([[t('成员', 'Member'), html`<strong>${g['member']}</strong>`], [t('可以', 'May'), (g['actions'] as string[]).map((a) => ours(res, ACTIONS[a]!)).join(t('、', ', '))], [t('版本', 'Versions'), which(g['revision'])], [t('用途', 'What for'), g['purpose']], [t('有效期至', 'Valid until'), g['valid_until'] ? when(new Date(g['valid_until']), langOf(res)) : t('长期有效', 'No end')]])}
         ${more(t('收回…', 'Take it back…'), html`<form method="post" action="${action}">${csrf(me)}${once()}<input type="hidden" name="grant" value="${g['grant_id']}"><p>${t('立即生效。已经读过或下载的无法收回。', 'It works at once. What was already read or downloaded cannot be recalled.')}</p><div class="actions"><button class="plain" name="step" value="revoke">${t('确定收回', 'Yes, take it back')}</button></div></form>`)}`) : html`<p>${t('还没有授权给任何人。', 'Nobody has been given access yet.')}</p>`}
@@ -184,7 +184,7 @@ export function keepingPages(env: Env, kit: PageKit): express.Router {
           ${reason(back)}<div class="actions"><button name="step" value="change">${next(res)}</button></div></form></details>`}`
     }
     const back = was('do') === 'promote'
-    send(res, t(...RECOMMEND), html`${notice(res, tried)}${note(done)}${facts([[t('组织', 'Organization'), v.place.name], [t('能力', 'Capability'), html`<strong>${v.title}</strong>`]])}
+    send(res, t(...RECOMMEND), html`${notice(res, tried)}${note(done)}${facts([[t('组织', 'Organization'), named(res, v.place)], [t('能力', 'Capability'), html`<strong>${v.title}</strong>`]])}
       <h2>${t('现在的推荐', 'Recommended now')}</h2>${v.now.length ? v.now.map(one) : html`<p>${t('还没有推荐任何版本。', 'No version is recommended yet.')}</p>`}
       <h2>${t('推荐一个版本', 'Recommend a version')}</h2>${!v.keeper ? html`<p>${t('由指定的维护人或所有者选择推荐哪个版本。', 'Its own maintainer or an owner chooses what is recommended.')}${v.now.some((d) => d.state !== 'quarantined') && t('出了严重问题时，你也可以在上面隔离。', ' If there is a serious problem, you can block it above.')}</p>` : !v.environments.length ? html`<p>${t('要先登记在什么环境里使用。请对你的智能体说：“把你现在的模型和客户端环境登记到组织”，然后再打开这一页。', 'First record where it is used. Tell your agent: “Record your current model and client environment with the organization”, then open this page again.')}</p>` : html`<form method="post" action="${action}">${csrf(me)}<input type="hidden" name="do" value="promote">
         ${select('to', t('版本', 'Version'), back ? was('to') : '', v.versions.filter((x) => ['candidate', 'verified'].includes(x.status)).map((x) => [String(x.revision), `${version(x.revision)}${t('（', ' (')}${statusName(res, x.status)}${t('）', ')')}`]))}${select('task', t('任务', 'Task'), back ? was('task') : '', v.tasks.map((x) => [x, x]))}${select('env', t('环境', 'Environment'), back ? was('env') : '', v.environments.map((e) => [e.id, ours(res, e.name)]))}

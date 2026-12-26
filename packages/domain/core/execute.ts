@@ -209,6 +209,11 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
           const c = await tx.one('SELECT preview FROM confirmations WHERE id=$1 AND rights_epoch IS NOT DISTINCT FROM $2 AND expires_at>$3', [prior['response'].intent_id, ctx.org?.rightsEpoch ?? null, ctx.now])
           return { ...prior['response'], preview: c?.['preview'] ?? null }
         }
+        if (op.answersAnew) {
+          const out = await op.handler(ctx, input)
+          await stillAllowed(ctx)
+          return JSON.parse(JSON.stringify(out))
+        }
         return prior['response']
       }
       let out: unknown
@@ -216,8 +221,6 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
       // Clients rely on that mark to know when they must show the person the text themselves.
       if (op.confirm && intentId === undefined && !ask && !op.confirmSometimes) throw new Error(`${op.name}: confirm returned null without confirmSometimes`)
       if (ask) {
-        // One that is being used right now holds its row and may wait for a lock of ours: it was approved, so it goes on.
-        if (op.onlyLatest) await tx.run(`UPDATE confirmations SET status='cancelled', payload=NULL, preview=NULL WHERE id IN (SELECT id FROM confirmations WHERE user_id=$1 AND org_id IS NOT DISTINCT FROM $2 AND action=$3 AND status IN ('pending','confirmed') FOR UPDATE SKIP LOCKED)`, [ctx.user.id, ctx.org?.id ?? null, op.name])
         out = { ...await openConfirmation(ctx, op.name, input, ask.preview, ask.ttlMinutes), ...(ctx.connection.mode === 'single_org' ? { next: DOES_IT } : {}) }
       } else {
         // The trusted page did it already, or is at it: once its row is free, this call gets the same answer. So does the page when the agent was faster.

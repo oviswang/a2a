@@ -662,12 +662,16 @@ const endLeftContext = defineOp<{ handle_digest: string }, unknown>({
 
 // ── Client connections ──────────────────────────────────────────────────────────────────────
 
+/** That an owner asked to close an organization: until when its content is kept, and whether this person could still cancel it. */
+export interface Closing { until: Date; owner: boolean }
+export const closingOf = async (c: Ctx): Promise<Closing | undefined> => { const x = await c.tx.one(`SELECT keep_until FROM org_closures WHERE org_id=app_org() AND status='requested'`); return x && { until: x['keep_until'], owner: c.org!.permissions.has('owner') } }
 /** This person's organizations, whether members' agents may look things up there, and for those who cannot change that, who can. */
-export async function ownOrgs(ctx: Ctx): Promise<{ id: string; name: string; lookup: boolean; owner: boolean; owners: string[] }[]> {
+export async function ownOrgs(ctx: Ctx): Promise<{ id: string; name: string; lookup: boolean; owner: boolean; owners: string[]; closing?: Closing }[]> {
   const orgs = await ctx.tx.rows(`SELECT o.id, o.name, o.auto_suggest, 'owner'=ANY(m.permissions) AS owner FROM memberships m JOIN orgs o ON o.id=m.org_id WHERE m.user_id=$1 AND m.status='active' ORDER BY o.name, o.id`, [ctx.user.id]), out = []
   for (const o of orgs) {
-    const owners = o['owner'] ? [] : await insideOwn(ctx, o['id'], false, async (c) => (await shut(c) ? [] : (await c.tx.rows(`SELECT alias FROM memberships WHERE org_id=$1 AND status='active' AND 'owner'=ANY(permissions) ORDER BY alias`, [c.org.id])).map((m) => m['alias'] as string)))
-    out.push({ id: o['id'] as string, name: o['name'] as string, lookup: o['auto_suggest'] as boolean, owner: o['owner'] as boolean, owners })
+    const { owners, closing } = await insideOwn(ctx, o['id'], false, async (c) => (await shut(c) ? { owners: [], closing: undefined }
+      : { owners: o['owner'] ? [] : (await c.tx.rows(`SELECT alias FROM memberships WHERE org_id=$1 AND status='active' AND 'owner'=ANY(permissions) ORDER BY alias`, [c.org.id])).map((m) => m['alias'] as string), closing: await closingOf(c) }))
+    out.push({ id: o['id'] as string, name: o['name'] as string, lookup: o['auto_suggest'] as boolean, owner: o['owner'] as boolean, owners, ...(closing ? { closing } : {}) })
   }
   return out
 }

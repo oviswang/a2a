@@ -27,6 +27,12 @@ export async function submit(s: Session, input: Obj, op = 'prepare_share') {
   await s.approve(p.intent_id)
   return s.call('commit_share', { intent_id: p.intent_id })
 }
+/** A proposal with less in it than could be sent today, as one may still lie there: sent complete, and then changed where it is stored. */
+export async function submitShort(w: World, s: Session, input: Obj) {
+  const full = complete[input['kind'] as Kind], r = await submit(s, { ...input, payload: full.payload, details: full.details })
+  await w.sql(`UPDATE submissions SET content=content || $2::jsonb, flags=array_append(array_remove(flags,'incomplete'),'incomplete') WHERE submission_id=$1`, [r.submission_id, JSON.stringify({ payload: input['payload'], details: input['details'] })])
+  return r
+}
 export const accept = (keeper: Session, submission_id: string, more: Obj = {}) => keeper.call('resolve_submission', { submission_id, expected_version: 1, decision: 'accept', reason: '内容完整，进入复验', ...more })
 /** Stands in for the review and promotion that other modules own. */
 export const markVerified = (w: World, ref: string) => w.sql(`UPDATE asset_versions SET status='verified', verified_at=$2 WHERE org_id='studio' AND asset_id||'@'||revision=$1`, [ref, w.clock])

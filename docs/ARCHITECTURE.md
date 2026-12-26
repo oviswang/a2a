@@ -55,7 +55,8 @@ the person's own pages (/do) ───────────── browser ses
 10. **Every write ends by checking the caller again** (`stillAllowed` in `core/execute.ts`): connection and
     membership are locked `FOR SHARE NOWAIT` as the last statement, so a write that waited while its caller was
     removed does not apply. Writes need an idempotency key over every transport; a missing one is `INVALID`.
-    Only a `repeatable` write needs none: it sets one state and runs every time. A call that only asks what a write takes
+    Only a `repeatable` write needs none: it sets one state and runs every time. `answersAnew` (`commit_share`) keeps its key, but a repeat
+    asks the handler again: it does nothing twice and says what became of the proposal meanwhile. A call that only asks what a write takes
     (`explains`) writes nothing, not even the audit line: `prepare_share` with the kind alone answers with the fields of that kind,
     their limits, an example and the names in use, so that nothing of a person has to be sent to learn them.
 11. Amounts are integer minor units. Times are timestamptz. References are `id@revision`.
@@ -136,7 +137,8 @@ the person's own pages (/do) ───────────── browser ses
     from them whole, or the part they leave out would tell whose it is. Nor is that person told of others who asked the same. A method that an answer names is checked again for the reader
     each time. Taking back (`withdraw_question`, leaving, removal) erases every text of the question, also in what others have open about it; the empty row stays, so
     that taking back does not give new tries on the same day. Only an answer that leads to a method settles a question; all others stay on the open list. Exports leave
-    them out and say so once, without a number. `Op.onlyLatest`: a new preview ends the earlier ones of the same person for the same operation.
+    them out and say so once, without a number. Previews wait side by side and
+    none ends another; only a share replaces an earlier one that still waits, with the same title and kind, and says so.
 21. **A correction comes back to whoever reported the problem and to their own old work, when they ask, and touches neither.** Three facts stay apart, in fields and in
     words: there is a corrected version (`my_feedback_receipts`), the person looked at their old work again (`to_recheck` of `my_affected_uses`, `use_rechecks`), somebody else
     succeeded with it (reuse, by receipts of the business). A recheck is the person's own word: it makes no receipt, delivery, reuse or check, nobody else gets it or a number of
@@ -206,6 +208,11 @@ the person's own pages (/do) ───────────── browser ses
   with the asked one, the preview of a share the names in use that are close to a new one. Only names of what the person may use.
 - A share is written in one go: `fieldGuide` in `contracts/kinds.ts` is the one description of a kind, given with the kind alone, with every
   refusal and with an incomplete preview. A refusal lists everything that is missing or wrong, never a name or value the caller sent.
+  While something required is missing there is no preview and no address to confirm on. What only a maintainer can clear up, such as
+  a reference that cannot be found, is sent and marked. A checksum of a source is shown as one that nobody checked.
+- What became of one's own proposals stands on `/do` (`becameHere` in `waiting.ts`: sent back for 30 days, everything else for 7), and
+  `viewNext` offers the next thing that waits after a decision, only ever one. A `Place` carries `closing`, so that every page
+  that is headed by the name of an organization that is being closed says so (`closingNote` in `html.ts`).
   `settle` takes an equal form (a list for one text, one text for a list, a field in the other part) before the checks, so the
   person sees what is stored. Language and market are filled in from the work and shown, not asked about.
 - An empty answer of `suggest_assets` names the task categories in use that the caller may see: at most 60 (`ALL_NAMES`), so that an organization of ordinary

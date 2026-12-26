@@ -18,7 +18,7 @@ import { revealConnectorSecret } from '#domain/receipts.ts'
 import { tell } from './answers.ts'
 import { agentName, isHelper, knownAgent, through, UNNAMED } from './agents.ts'
 import { isLoopback, type ServiceConfig } from './config.ts'
-import { askYourself, CSS, day, describe, firstMethod, forPage, html, inParts, page, when, type Html } from './html.ts'
+import { askYourself, closingNote, CSS, day, describe, firstMethod, forPage, html, inParts, page, when, type Html } from './html.ts'
 import { inLang, langOf, languages, otherLanguage } from './language.ts'
 import { createLogin, DEV_PEOPLE, safeNext, type WebSession } from './login.ts'
 import { actPages, type PageKit } from './pages/act.ts'
@@ -238,9 +238,9 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
   type Confirming = Awaited<ReturnType<typeof viewConfirmation>>
   /** Carried out here. `first`: just now, with the operation's own answer, which speaks of the person to an agent. */
   const doneHere = (res: Response, me: WebSession, c: Confirming, first?: Row): void => {
-    const t = inLang(res), lang = langOf(res), joined = ['create_org', 'accept_invite'].includes(c.action), connect = !!first && joined && !first['in_use'], wait = c.action === 'commit_share' ? (first?.['next'] ?? first?.['notice']) as string | undefined : undefined, unfinished = wait === UNFINISHED || wait === NOBODY
+    const t = inLang(res), lang = langOf(res), joined = ['create_org', 'accept_invite'].includes(c.action), connect = !!first && joined && !first['in_use'], wait = c.action === 'commit_share' ? (first?.['next'] ?? first?.['notice']) as string | undefined : undefined, unfinished = wait === UNFINISHED || wait === NOBODY, alone = !!wait && !first?.['next']
     send(res, t('已完成', 'Done'), html`<p class="note" role="status"><strong>${(DONE[c.action] ?? { zh: '已经执行。', en: 'It has been carried out.' })[lang]}</strong></p>${first && joined && html`<p>${!connect ? askYourself(lang) : t('要在这个智能体里使用它，请重新连接 A2A.FUN，并在授权页面上选择它。', 'To use it in this agent, connect A2A.FUN again and choose it on the page that opens.')}</p>`}${wait && html`<p>${t(wait, (tell(wait) ?? wait).replace('The person can', 'You can'))}</p>`}${first && joined && firstMethod(lang)}
-      <p>${connect || unfinished ? '' : t('不用再做别的。', 'Nothing more to do here. ')}${t('可以回到对话，也可以关闭这个页面。', 'You can go back to the conversation or close this page.')}</p>${ways(res)}${whoami(res, me)}`)
+      <p>${connect || unfinished || alone ? '' : t('不用再做别的。', 'Nothing more to do here. ')}${t('可以回到对话，也可以关闭这个页面。', 'You can go back to the conversation or close this page.')}</p>${ways(res)}${whoami(res, me)}`)
   }
   /** Whether the same yes may still work a little later. */
   const passing = (why: AppError): boolean => why.retryable || why.code === 'INTERNAL'
@@ -317,7 +317,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
         <details><summary>${t('断开连接…', 'Disconnect…')}</summary><p>${t('断开后立即失效，要重新授权才能再用。你仍然是组织的成员。', 'It stops working at once and needs a new authorization to be used again. You remain a member of your organizations.')} ${t(COPIES_REMAIN, 'What has already been read, copied or downloaded cannot be recalled.')}</p><p>${t('只在智能体里删掉 A2A.FUN，不会结束它的访问。最好先在智能体里删掉，再在这里断开，它就不会又请你登录。', 'Removing A2A.FUN from the agent alone does not end its access. It is best to remove it there first and then disconnect here, so that it does not ask you to sign in again.')}</p><div class="actions">${button('disconnect', t('确定断开', 'Yes, disconnect'))}</div></details></form></div>`
     }
     // Members see who can change it: otherwise somebody who agreed for their own client waits for nothing.
-    const allowed = (o: (typeof orgs)[number]) => html`<div class="facts"><dl><dt>${t('组织', 'Organization')}</dt><dd><strong>${titled(o.id, o.name)}</strong></dd><dt>${t('成员自动查找', 'Automatic lookup by members')}</dt><dd>${o.lookup ? t('允许', 'Allowed') : t('没有开启', 'Not switched on')}${!o.owner && (o.lookup ? t('。所有者可以关闭', '. An owner can switch it off') : t('。只有所有者可以在这个页面开启', '. Only an owner can switch it on, on this page'))}${!!o.owners.length && t('：', ': ')}${o.owners.join(t('、', ', '))}</dd></dl>
+    const allowed = (o: (typeof orgs)[number]) => html`<div class="facts"><dl><dt>${t('组织', 'Organization')}</dt><dd><strong>${titled(o.id, o.name)}</strong></dd><dt>${t('成员自动查找', 'Automatic lookup by members')}</dt><dd>${o.lookup ? t('允许', 'Allowed') : t('没有开启', 'Not switched on')}${!o.owner && (o.lookup ? t('。所有者可以关闭', '. An owner can switch it off') : t('。只有所有者可以在这个页面开启', '. Only an owner can switch it on, on this page'))}${!!o.owners.length && t('：', ': ')}${o.owners.join(t('、', ', '))}</dd></dl>${closingNote(o.closing, lang)}
       ${o.owner && html`<form method="post">${csrf(me)}<input type="hidden" name="org" value="${o.id}"><div class="actions">${o.lookup ? button('org_off', t('为整个组织关闭', 'Switch off for the organization')) : button('org_on', t('允许成员自动查找', 'Allow it for members'))}</div></form>`}<p class="links">${o.owner && html`<a href="/do/people/${o.id}">${t('组织成员', 'Organization members')}</a>`}<a href="/do/leave/${o.id}">${t('退出组织…', 'Leave…')}</a></p></div>`
     // The four ways to stop, side by side, because each is easily taken for another.
     const looks = lookingUp(connections), stops: [string, string, string][] = [

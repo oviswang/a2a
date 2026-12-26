@@ -16,7 +16,7 @@ const HEADINGS: Record<string, string> = {
   数量: 'Counts', 总数: 'Total', 包含: 'Included', 排除: 'Left out', 错误: 'Errors', 注意: 'Warnings', 预算: 'Budget', 币种: 'Currency', 状态: 'Status', 影响: 'Effect', 说明: 'Note', 提交到: 'Submit to', 原来: 'Before', 改为: 'After', 规则: 'Rule', 指定读者: 'Chosen readers', 指定审核人: 'Chosen reviewer',
   审核期间可见: 'Visible during review to', 还缺少: 'Still missing', 提醒: 'Notices', 内容相同的版本: 'Version with the same content', 相似内容: 'Similar content', 与之矛盾的版本: 'Versions that contradict it', 修改依据: 'Grounds for the change', 反例: 'Counterexample', 预期: 'Expected', 实际: 'Observed', 预期变化: 'Expected change',
   回归样本: 'Regression samples', 回退到: 'Roll back to', 相似程度: 'Similarity', 版本数: 'Versions', 按类型: 'By type', 反馈: 'Feedback', 评审: 'Reviews', 人工检查记录: 'Recorded human checks', 批次: 'Batch', 未包含的批次: 'Batches not included', 业务数据: 'Business data', 内容问题: 'Content problems', 保留小时数: 'Hours available', 不包含: 'Not included',
-  项目对应: 'Project mapping', 保留天数: 'Days kept', 不会接收: 'Will not be received', 成员: 'Member', 允许的操作: 'Allowed actions', 陈述: 'Statement', 来源摘要: 'Source digest', 顺序: 'Sequence', 人工确认点: 'Human check', 恢复方法: 'How to recover', 标准: 'Criteria', 合格示例: 'Example that passes', 不合格示例: 'Example that fails',
+  项目对应: 'Project mapping', 保留天数: 'Days kept', 不会接收: 'Will not be received', 成员: 'Member', 允许的操作: 'Allowed actions', 陈述: 'Statement', '来源的校验值（没有人核对过）': 'Checksum of the source (nobody has checked it)', 谁来批准: 'Who approves it', 顺序: 'Sequence', 人工确认点: 'Human check', 恢复方法: 'How to recover', 标准: 'Criteria', 合格示例: 'Example that passes', 不合格示例: 'Example that fails',
   背景: 'Context', 方法版本: 'Method version', 复现方法: 'How to reproduce', 选择: 'Choice', 其他选项: 'Alternative', 复审条件: 'When to revisit', 指标: 'Metric', 资源: 'Resource', 允许用途: 'Allowed uses', 问题: 'Problem', 验证方法: 'How it is verified', 必需检查: 'Required checks', 局限: 'Limits', 严重程度: 'Severity', 负责人: 'Person responsible',
   模型提供方: 'Model provider', 模型: 'Model', 模型修订: 'Model revision', 客户端: 'Client', 客户端版本: 'Client version', 工具摘要: 'Tools digest', 配置摘要: 'Configuration digest', 依据: 'Evidence', 模板版本: 'Template version', 所属能力: 'Part of capability', 输入格式: 'Input format', 输出格式: 'Output format', 从哪一步恢复: 'Resume from step',
   编号: 'ID', 需要确认的内容: 'What must be confirmed', 由谁确认: 'Who has to confirm it', 标准版本: 'Criteria version', 合格示例版本: 'Passing example version', 不合格示例版本: 'Failing example version', 环境: 'Environment', 结果: 'Result', 复现材料: 'Material to reproduce it', 备选方案: 'Options', 前提: 'Assumptions', 何时复审: 'Review again',
@@ -40,7 +40,7 @@ const HEADINGS: Record<string, string> = {
 export const heading = (key: string, zh: string): string => own(HEADINGS, key) ?? own(HEADINGS, zh) ?? zh
 
 /** Preview fields whose text we write. Everywhere else a sentence belongs to a person, even if it reads like one of ours. */
-export const OURS = new Set(['谁能看到', 'counterexample_seen_by', 'name_seen_by', '评分规则', '标准内容', '盲评', '你的权限', '默认许可', '自动查找', '权限', '现有权限', '调整为', '影响', '再次加入', '说明', '原来', '改为', '立即停止', '备份', '操作', '有效期至', '可见范围', '注意', '形式', '方式', '结论', '结果', '你的裁定', '当前推荐', '交付方式', '资料变化', '复验日期', '原复验日期', '回退到', '理由给谁看', 'not_included', 'visible_during_review'])
+export const OURS = new Set(['谁能看到', 'counterexample_seen_by', 'name_seen_by', 'second_maintainer', '评分规则', '标准内容', '盲评', '你的权限', '默认许可', '自动查找', '权限', '现有权限', '调整为', '影响', '再次加入', '说明', '原来', '改为', '立即停止', '备份', '操作', '有效期至', '可见范围', '注意', '形式', '方式', '结论', '结果', '你的裁定', '当前推荐', '交付方式', '资料变化', '复验日期', '原复验日期', '回退到', '理由给谁看', 'not_included', 'visible_during_review'])
 /** Our words and sentences. {} is somebody's own text or a version and stays as it is; {t} is more of ours. */
 const SAYS: Record<string, string> = {
   // codes, after html.ts has turned them into its Chinese words
@@ -144,6 +144,8 @@ const SAYS: Record<string, string> = {
   '已交给组织处理。这不代表已有答案，也不会自动变成方法。': 'The organization has it now. That is not an answer yet, and it does not become a method by itself.',
   '你已经有 {} 个还没有答复的问题。请等答复，或先撤回一个。': 'You already have {} questions without an answer. Wait for one, or take a question back first.', '一天最多留下或补充 {} 次。请明天再来。': 'You can leave or add to questions at most {} times a day. Come back tomorrow.', '答复之前最多补充 {} 次。请等维护人回应。': 'You can add at most {} times before an answer. Wait for a maintainer to reply.',
   '能查看这条内容的成员会看到这是你写的。需要检查它的人，交出自己的结论后才看到。组织导出的资料里也有你的名字。': 'Members who can read this will see that you wrote it. Whoever has to check it sees your name only after giving their own opinion. It is also in what the organization exports.',
+  '现在组织里还没有第二位维护人。提交以后，要由另一位维护人接受和批准，同事才能用它。可以先邀请一位，或把一位成员设为维护人：{}': 'This organization has no second maintainer yet. Once this is submitted, another maintainer has to accept and approve it before colleagues can use it. You can invite one first, or make a member one: {}',
+  '一次最多邀请 {} 位。请分几次邀请。': 'You can invite at most {} people at once. Do it in several rounds.',
   '批准后，这个反例会和新版本一起显示给能读到它的人。': 'After approval, this counterexample is shown with the new version to everybody who may read it.',
 }
 /** Most words first, so that a mere form such as "a: b" is tried last. */

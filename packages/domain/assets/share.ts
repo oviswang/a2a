@@ -12,7 +12,8 @@ import { checkRefs, refReadable, refuseUnsafe, type Origin } from './checks.ts'
 import { APPLICABILITY, REF, activeLicense, activeMember, LATER, array, bodyFor, fixedRef, input, LATER_EN, latestVisible, licensesNow, readable, refOf, text, type Obj, type Version } from './common.ts'
 import { contradicting } from './conflicts.ts'
 import { differences, kindsInUse, similar } from './find.ts'
-import { aloneHere } from '../attention.ts'
+import { aloneHere, isAlone } from '../attention.ts'
+import { becameSql } from '../waiting.ts'
 import { plain } from '../lookup.ts'
 import { FREE_CHOICE, OWN_WORK, awaited } from './proposals.ts'
 
@@ -43,6 +44,10 @@ const discover = defineOp<{ summary: string; consent: { allow_remote_dedupe: tru
     return { suggestion: { ...guess, fields: fieldGuide(guess.kind) }, risks, similar: await similar(ctx, i.summary), notice: '这只是分类建议和相似内容，没有保存或共享任何东西。相似不等于相同。' }
   },
 })
+
+/** Something required that is not there at all, or only a word that holds its place. */
+const MISSING = new Set(['required', 'placeholder', 'minLength', 'minItems', 'minProperties'])
+const INCOMPLETE = '内容还不完整，没有保存。请按 fields 一次补齐 missing 里的全部内容，再预览。能从刚完成的工作里知道的直接填写，语言和市场也是，不要为此询问。只有本人才知道的，一次问清，不要编造。'
 
 export interface Content { title: string; payload: Obj; details: Obj; applicability: Applicability; reader_ids: string[]; change?: { counterexample: Obj; expected_change: string; rollback_when?: string
   /** The person was told that the counterexample will stand beside the version made of this, see beside.ts. Without it, it never does. */ beside?: true } }
@@ -121,20 +126,26 @@ async function preview(ctx: Ctx, p: Proposal, origin: Origin | undefined, replac
   const { license, base, readers, reviewer, others } = await admissible(ctx, p), restricted = p.audience === 'restricted', { beside, ...change } = content.change ?? {}
   const { problems, unverified } = await readiness(ctx, p)
   if (p.source_ref && p.source_ref.includes('@') && !(await refReadable(ctx, p.source_ref))) problems.push({ field: 'source_ref', rule: 'ref_unavailable' })
+  // Nobody could accept it like that, so nobody is asked to confirm it. What only a maintainer can clear up is sent and marked.
+  if (problems.some((x) => MISSING.has(x.rule))) return fail('INVALID', INCOMPLETE, { missing: problems, fields: fieldGuide(p.kind) })
   const flags = [...(problems.length ? ['incomplete'] : []), ...(p.origin_known ? [] : ['origin_unknown']), ...(unverified ? ['unverified'] : [])]
-  // Changed material, kind or audience makes the earlier confirmation of the same piece useless.
-  const superseded = await ctx.tx.run(
-    `UPDATE confirmations SET status='cancelled', payload=NULL, preview=NULL WHERE user_id=$1 AND org_id=$2 AND action=$3 AND status IN ('pending','confirmed')
-     AND (id=$4 OR payload->'content'->>'title'=$5 OR (payload->>'asset_id'=$6 AND $7))`, [ctx.user.id, ctx.org.id, ACTION, replaces ?? null, content.title, p.asset_id, p.base_revision > 0])
+  // A new text of the same piece takes the place of the one that still waits. What the person agreed to stays as it is: only they take that back.
+  const same_piece = await ctx.tx.rows(
+    `SELECT id, status, payload->'content'->>'title'=$5 AS titled FROM confirmations WHERE user_id=$1 AND org_id=$2 AND action=$3 AND status IN ('pending','confirmed') AND expires_at>$9
+     AND (id=$4 OR payload->'content'->>'title'=$5 AND payload->>'kind'=$8 OR (payload->>'asset_id'=$6 AND $7)) ORDER BY expires_at, id FOR UPDATE`, [ctx.user.id, ctx.org.id, ACTION, replaces ?? null, content.title, p.asset_id, p.base_revision > 0, p.kind, ctx.now])
+  const replaced = same_piece.filter((c) => c['status'] === 'pending'), agreed = same_piece.filter((c) => c['status'] === 'confirmed')
+  if (replaced.length) await ctx.tx.run(`UPDATE confirmations SET status='cancelled', payload=NULL, preview=NULL WHERE id=ANY($1)`, [replaced.map((c) => c['id'])])
   const shown = { title: content.title, payload: content.payload, details: content.details, applicability: content.applicability, license_id: p.license_id, audience: p.audience, export_allowed: p.export_allowed }
   const before = base ? { title: base['title'], ...bodyFor(ctx, base), applicability: base['applicability'], license_id: base['license_id'], audience: base['scope'], export_allowed: base['export_allowed'] } : null
   const same = await ctx.tx.one(`SELECT v.asset_id, v.revision FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision WHERE a.can_read AND v.digest=$4 LIMIT 1`, [...accessParams(ctx), versionDigest(p.kind, content)])
+  const alone = await isAlone(ctx)
   const sheet: Obj = {
     purpose: p.purpose, kind: p.kind, ...shown, target_org: ctx.org.name, base_ref: base ? refOf(base) : null, diff: differences(before, shown),
     license: { license_id: license['license_id'], label: license['label'], purposes: license['purposes'], valid_until: license['valid_until']?.toISOString() ?? null },
     readers: p.audience !== 'restricted' ? p.audience : readers.map((r) => r['alias']), reviewer: reviewer?.['alias'] ?? null,
     visible_during_review: !reviewer ? (others ? '你和能看到原版本的维护人' : '你和维护人') : !restricted ? `你、${reviewer['alias']}和维护人` : base ? `你、${reviewer['alias']}和这项资产的维护人` : `你和${reviewer['alias']}`,
     name_seen_by: '能查看这条内容的成员会看到这是你写的。需要检查它的人，交出自己的结论后才看到。组织导出的资料里也有你的名字。',
+    ...(alone ? { second_maintainer: `现在组织里还没有第二位维护人。提交以后，要由另一位维护人接受和批准，同事才能用它。可以先邀请一位，或把一位成员设为维护人：${doUrl(ctx.env, 'invite')}` } : {}),
     source_ref: p.source_ref, not_ready: problems, flags, hints: hintsFor(p.kind, p.asset_id, content.payload, content.details, p.source_ref, content.applicability), duplicate_of: same ? refOf(same) : null, similar: await similar(ctx, content.title, 3),
     contradicts: p.kind === 'knowledge' ? await contradicting(ctx, { asset_id: p.asset_id, ...content }) : [],
     ...(filled.length ? { filled_in: filled } : {}),
@@ -142,7 +153,8 @@ async function preview(ctx: Ctx, p: Proposal, origin: Origin | undefined, replac
     ...(content.change ? { change, ...(beside ? { counterexample_seen_by: '批准后，这个反例会和新版本一起显示给能读到它的人。' } : {}), rollback_ref: p.rollback_ref, open_issues: await openIssues(ctx, base!), earlier_rejections: await earlierRejections(ctx, p) } : {}),
   }
   const c = await openConfirmation(ctx, ACTION, { ...p, member_since: since([...readers, reviewer]) }, sheet as Record<string, Json>)
-  return { ...c, target_org_id: ctx.org.id, asset_id: p.asset_id, base_revision: p.base_revision, ready_for_review: problems.length === 0, superseded_confirmations: superseded, before: (base?.['applicability'].task_kinds ?? []) as string[] }
+  return { ...c, target_org_id: ctx.org.id, asset_id: p.asset_id, base_revision: p.base_revision, ready_for_review: problems.length === 0, superseded_confirmations: replaced.length, alone,
+    replaced: replaced.length ? replaced.some((c) => c['titled']) ? 'titled' as const : 'other' as const : null, agreed: agreed.map((c) => c['id'] as string), before: (base?.['applicability'].task_kinds ?? []) as string[] }
 }
 /** A method under a name that nobody here uses is not found under the one they do. So the names in use are shown, unless one of the given ones is among them, or the version being changed has it. */
 async function newName(ctx: Ctx, { task_kinds: given = [] }: Applicability, before: string[]): Promise<{ task_kinds_in_use?: string[] }> {
@@ -151,8 +163,12 @@ async function newName(ctx: Ctx, { task_kinds: given = [] }: Applicability, befo
   const { names, taken } = await kindsInUse(ctx, given)
   return names.length && !taken ? { task_kinds_in_use: names } : {}
 }
+/** What the agent hears about other previews of the same thing, and about who can approve this one. */
+const beforehand = async (ctx: Ctx, { replaced, agreed, alone }: { replaced: 'titled' | 'other' | null; agreed: string[]; alone: boolean }): Promise<string> => [
+  replaced === 'titled' ? '标题和类型相同的前一份预览已由这一份替换，不能再确认。' : replaced ? '前一份预览已由这一份替换，不能再确认。' : '',
+  agreed.length ? `这一份和本人已经确认的一份是同一项内容，已确认的保持不变。如果这一份要代替它，请先用 cancel_share 取消那一份（${agreed.join('、')}）。` : '', alone ? await aloneHere(ctx) : ''].join('')
 /** What the agent and the person do with a preview. */
-const toConfirm = async <T extends { ready_for_review: boolean; before: string[]; preview: Obj }>(ctx: Ctx, { before, ...p }: T) => { const name = await newName(ctx, p.preview['applicability'], before); return { ...p, ...name, next: `${name.task_kinds_in_use ? '先看 task_kinds_in_use：如果其中一个就是同一类工作，请改用它重新预览，再把地址交给本人。' : ''}${p.preview['applicability'].task_kinds?.some((k: string) => k !== '*' && !CODE.test(k.toLowerCase())) ? '请先把任务类型改成短代码，否则同事的智能体找不到。' : ''}${p.ready_for_review ? '' : '先按 fields 补齐 not_ready 里的全部内容，再重新预览。能从刚完成的工作里知道的直接填写，语言和市场也是，不要为此询问。否则维护人不能接受。'}${p.ready_for_review && p.preview['hints'].some((h: string) => h !== 'not_a_code') ? 'hints 只是提醒，不必为此重新预览。' : ''}${ctx.connection.mode === 'single_org' ? '请本人打开 confirm_url，核对全部内容。在那里确认就提交了，不用再做别的。之后再调用 commit_share，只会得到同一份回执。' : '请本人打开 confirm_url，核对全部内容并确认。确认后再调用 commit_share。'}本人看完不想提交，就调用 cancel_share，内容会立即清除。`, ...(p.ready_for_review ? {} : { fields: fieldGuide(p.preview['kind']) }) } }
+const toConfirm = async <T extends { ready_for_review: boolean; before: string[]; preview: Obj; alone: boolean; replaced: 'titled' | 'other' | null; agreed: string[] }>(ctx: Ctx, { before, alone, replaced, agreed, ...p }: T) => { const name = await newName(ctx, p.preview['applicability'], before), notice = await beforehand(ctx, { replaced, agreed, alone }); return { ...p, ...name, ...(notice ? { notice } : {}), next: `${name.task_kinds_in_use ? '先看 task_kinds_in_use：如果其中一个就是同一类工作，请改用它重新预览，再把地址交给本人。' : ''}${p.preview['applicability'].task_kinds?.some((k: string) => k !== '*' && !CODE.test(k.toLowerCase())) ? '请先把任务类型改成短代码，否则同事的智能体找不到。' : ''}${p.ready_for_review ? '' : '先按 fields 补齐 not_ready 里的全部内容，再重新预览。能从刚完成的工作里知道的直接填写，语言和市场也是，不要为此询问。否则维护人不能接受。'}${p.ready_for_review && p.preview['hints'].some((h: string) => h !== 'not_a_code') ? 'hints 只是提醒，不必为此重新预览。' : ''}${ctx.connection.mode === 'single_org' ? alone ? '请本人打开 confirm_url，核对全部内容。在那里确认就提交了。之后再调用 commit_share，只会得到同一份回执。' : '请本人打开 confirm_url，核对全部内容。在那里确认就提交了，不用再做别的。之后再调用 commit_share，只会得到同一份回执。' : '请本人打开 confirm_url，核对全部内容并确认。确认后再调用 commit_share。'}本人看完不想提交，就调用 cancel_share，内容会立即清除。`, ...(p.ready_for_review ? {} : { fields: fieldGuide(p.preview['kind']) }) } }
 /** Problems of the version being changed that nobody has closed. A hint only: a change need not answer all of them. */
 const openIssues = async (ctx: Ctx, base: Version): Promise<Obj[]> => ctx.tx.rows(`SELECT issue_id, issue_type, severity, occurrences FROM issues WHERE org_id=app_org() AND target_type='asset' AND target_id=$1 AND target_rev=$2 AND status<>'closed'
   ORDER BY severity='critical' DESC, occurrences DESC, issue_id LIMIT 20`, [base['asset_id'], base['revision']])
@@ -172,7 +188,7 @@ const SHARED = {
   applicability: APPLICABILITY, audience: { enum: ['org', 'restricted', 'callable'], description: 'callable, for a skill only: everybody finds its title, search words, inputs, outputs and conditions, but the steps stay with maintainers and reviewers, and nobody can use it while the organization has no approved remote service for it.' }, reader_ids: array(text(100), 50), license_id: text(100, { description: 'One of list_licenses. The person chooses it.' }), export_allowed: { type: 'boolean' },
   source_ref: text(200, { description: 'What this rests on, best one fixed version, such as the specification a method follows (spec@2). When that is replaced, this is listed for another look.' }), reviewer_id: text(100, { description: 'A member who should review this. For a restricted base, somebody who may already review it. Without it a maintainer decides.' }),
   origin: { ...input({ org_id: text(100) }), description: 'Set by the local companion: the organization this text was written in. Leave out when unknown; a person will then check it.' },
-  replaces_intent_id: text(100, { description: 'An earlier preview this one replaces. It stops being usable.' }),
+  replaces_intent_id: text(100, { description: 'An earlier preview this one replaces. It stops being usable, unless the person agreed to it already.' }),
 }
 interface Prepare { skill_md?: string; kind?: Kind; asset_id?: string; title?: string; payload?: Obj; details?: Obj; applicability?: Applicability; audience?: Audience; reader_ids?: string[]; license_id?: string; export_allowed?: boolean; base_revision?: number; source_ref?: string; reviewer_id?: string; origin?: Origin; replaces_intent_id?: string }
 /** The kind, and nothing that anybody wrote. */
@@ -208,7 +224,7 @@ const prepare = defineOp<Prepare, unknown>({
     refuseUnsafe(ctx, { ...content, source_ref: i.source_ref ?? null }, i.origin)
     const gaps = kind ? (await readiness(ctx, { kind, content })).problems.filter((p) => !(p.field === 'title' && !content.title)) : []
     const body = Object.keys(content.payload).length || undefined      // a body of which nothing belongs there is none
-    if (!kind || !content.title || !body || !audience || !license_id || read && gaps.length) return fail('INVALID', '内容还不完整，没有保存。请按 fields 一次补齐 missing 里的全部内容，再预览。能从刚完成的工作里知道的直接填写，语言和市场也是，不要为此询问。只有本人才知道的，一次问清，不要编造。', {
+    if (!kind || !content.title || !body || !audience || !license_id || read && gaps.length) return fail('INVALID', INCOMPLETE, {
       missing: [...Object.entries({ kind, title: content.title, payload: body, audience, license_id }).filter(([, v]) => !v).map(([field]) => ({ field, rule: 'required' })), ...gaps],
       ...(license_id ? {} : { licenses, ...await noLicense(ctx, licenses, i.export_allowed) }), ...(kind ? { fields: fieldGuide(kind) } : {}), ...(read ? { dropped: read.dropped } : {}) })
     const shown = await preview(ctx, {
@@ -268,8 +284,8 @@ const cancel = defineOp<{ intent_id: string }, unknown>({
 })
 
 const commit = defineOp<{ intent_id: string; digest?: string }, unknown>({
-  name: 'commit_share', title: '提交已确认的提案', scope: 'org', write: true,
-  description: 'Use after the person confirmed the preview on the trusted page. On a connection fixed to one organization their yes there has already submitted it, and this returns the receipt. Creates one proposal with status "submitted" that only the submitter and its reviewers can see. Repeating the call returns the same receipt. It does not publish anything: a maintainer must accept it, and it must pass an independent review before it is recommended.',
+  name: 'commit_share', title: '提交已确认的提案', scope: 'org', write: true, answersAnew: true,
+  description: 'Use after the person confirmed the preview on the trusted page. On a connection fixed to one organization their yes there has already submitted it, and this returns the receipt. Creates one proposal with status "submitted" that only the submitter and its reviewers can see. Repeating the call submits nothing again: it returns the receipt, or what became of the proposal since: accepted, approved, returned or rejected with the reason, or withdrawn. It does not publish anything: a maintainer must accept it, and it must pass an independent review before it is recommended.',
   input: input({ intent_id: text(100), digest: text(64, { description: 'The digest shown in the preview; a different one is refused.' }) }, ['intent_id']),
   handler: async (ctx, i) => {
     // The row lock makes concurrent commits of one confirmation wait here and then find the first one's result.
@@ -280,8 +296,8 @@ const commit = defineOp<{ intent_id: string; digest?: string }, unknown>({
     if (c['status'] === 'consumed') {
       const s = await ctx.tx.one('SELECT * FROM submissions WHERE org_id=$1 AND confirmation_id=$2 AND submitter_id=$3', [ctx.org.id, i.intent_id, ctx.user.id])
       if (!s) return notFound()
-      if (c['connection_epoch'] !== ctx.connection.epoch || c['membership_epoch'] !== ctx.org.membershipEpoch || !['submitted', 'accepted'].includes(s['status'])) return fail('CONFIRMATION_REQUIRED', '原提案已失效，请重新预览并确认。')
-      return receipt(ctx, s)
+      if (c['connection_epoch'] !== ctx.connection.epoch || c['membership_epoch'] !== ctx.org.membershipEpoch) return fail('CONFIRMATION_REQUIRED', '原提案已失效，请重新预览并确认。')
+      return s['status'] === 'submitted' ? receipt(ctx, s) : outcome(ctx, s)
     }
     // Leaving or removal updates this row, so it either happened already or waits for this proposal.
     const m = await ctx.tx.one('SELECT status, epoch FROM memberships WHERE org_id=$1 AND user_id=$2 FOR SHARE', [ctx.org.id, ctx.user.id])
@@ -309,11 +325,22 @@ const secondsToConfirm = (ctx: Ctx, c: Obj): number | null => {
 export const UNFINISHED = '内容还不完整，维护人还不能接受。请由智能体撤回这一份，补齐后再共享一次。'
 /** For whoever submitted something that waits for nobody: no one else who looks after it, and no reviewer named. */
 export const NOBODY = '现在还没有人能接受它。请由智能体撤回这一份，指定一位能审核它的人，再共享一次。'
+const submitted = (s: Obj) => ({ submission_id: s['submission_id'], kind: s['kind'], asset_id: s['asset_id'], base_revision: s['base_revision'], audience: s['audience'], digest: s['digest'], submitted_at: s['submitted_at'].toISOString() })
 const receipt = async (ctx: Ctx, s: Obj) => {
   const alone = await aloneHere(ctx), unfinished = s['flags'].includes('incomplete'), nobody = !alone && !unfinished && !await awaited(ctx, s)
-  return { submission_id: s['submission_id'], status: 'submitted', kind: s['kind'], asset_id: s['asset_id'], base_revision: s['base_revision'], audience: s['audience'], digest: s['digest'], submitted_at: s['submitted_at'].toISOString(),
+  return { ...submitted(s), status: 'submitted',
     ...(alone ? { notice: `已提交，还没有成为组织版本。${alone}`, ...(unfinished ? { next: UNFINISHED } : {}) } : { notice: nobody ? '已提交，还没有成为组织版本。' : '已提交给审核人，还没有成为组织版本。',
       next: unfinished ? UNFINISHED : nobody ? NOBODY : `现在等${s['reviewer_id'] ? '指定的审核人或' : ''}维护人决定是否接受。它会列在对方的“等你处理的事”里，不用另外通知。想提醒对方，也可以自己发这个地址，那样对方会知道是你提交的：${doUrl(ctx.env, `proposal/${s['submission_id']}`)}` }) }
+}
+
+const BECAME: Record<string, [notice: string, next?: string]> = {
+  accepted: ['已接受，还没有批准。', '现在要由没有参与制作的人检查，再由维护人批准，同事才能找到它。'], approved: ['已批准。'], returned: ['已退回，要修改后才能再提交。', '请给本人看退回的理由，按理由改好，再调用 prepare_share，由本人重新确认。'], rejected: ['没有被采纳，内容已删除。'], withdrawn: ['这份提案已撤回，内容已删除。'],
+}
+/** What became of it since, for whoever submitted it: as on their page. The reason may speak of restricted content, so there it is only on the page. */
+async function outcome(ctx: Ctx, s: Obj) {
+  const at = (await ctx.tx.one(becameSql(`s.submission_id=$2`), [ctx.user.id, s['submission_id']]))!, became = at['became'] as string, [notice, next] = BECAME[became]!, open = ctx.org.trusted || s['audience'] === 'org'
+  return { ...submitted(s), status: became, ...(at['ref'] ? { ref: at['ref'] as string } : {}), ...(open && s['reason'] ? { reason: s['reason'] as string } : {}), ...(s['corrected_kind'] ? { corrected_kind: s['corrected_kind'] as Kind } : {}),
+    notice: `${became === 'approved' && at['stopped'] ? '批准过，但现在不能使用。' : notice}在这里查看：${doUrl(ctx.env, `proposal/${s['submission_id']}`)}`, ...(next ? { next } : {}) }
 }
 
 export const shareOps: Op[] = [discover, prepare, propose, cancel, commit]

@@ -1,5 +1,6 @@
 /** Minimal server-side HTML. Every interpolated value is escaped unless it is already Html. */
 import { AUDIENCES } from '#contracts/kinds.ts'
+import { COMPANION_SETUP } from '#core/util.ts'
 import { LATER } from '#domain/assets/common.ts'
 import { LABELS as SHORT } from './messages.ts'
 import { heading, OURS, say, sayAbout, sayEnvironment, type Lang } from './words.ts'
@@ -30,10 +31,10 @@ export const LABELS: Record<string, string> = {
   expires_at: '到期时间', name: '名称', org_name: '组织名称', org: '组织', email: '邮箱', target_email: '收件人邮箱', target_user: '收件人', permissions: '权限', alias: '名称', reason: '理由',
   action: '操作', digest: '内容摘要', inputs: '输入', steps: '步骤', outputs: '输出', expected_revision: '原指针版本', target: '目标', environment: '适用环境', source: '来源',
   project: '项目', fields: '字段', counts: '数量', total: '总数', included: '包含', excluded: '排除', errors: '错误', warnings: '注意', budget: '预算', currency: '币种', status: '状态', effect: '影响', note: '说明',
-  target_org: '提交到', base_ref: '基线版本', before: '原来', after: '改为', field: '字段', rule: '规则', label: '名称', readers: '指定读者', reviewer: '指定审核人', visible_during_review: '审核期间可见', counterexample_seen_by: '谁能看到反例', name_seen_by: '谁能看到你的名字', source_ref: '所依据的版本', not_ready: '还缺少', flags: '提醒',
+  target_org: '提交到', base_ref: '基线版本', before: '原来', after: '改为', field: '字段', rule: '规则', label: '名称', readers: '指定读者', reviewer: '指定审核人', visible_during_review: '审核期间可见', counterexample_seen_by: '谁能看到反例', name_seen_by: '谁能看到你的名字', second_maintainer: '谁来批准', source_ref: '所依据的版本', not_ready: '还缺少', flags: '提醒',
   duplicate_of: '内容相同的版本', similar: '相似内容', contradicts: '与之矛盾的版本', change: '修改依据', counterexample: '反例', input: '输入', expected: '预期', observed: '实际', expected_change: '预期变化', beside: '批准后和新版本一起显示', regression_refs: '回归样本', rollback_ref: '回退到', rollback_when: '回退条件', open_issues: '基线版本还没有关闭的问题', issue_id: '问题编号', issue_type: '问题类型', occurrences: '出现次数', earlier_rejections: '同一基线版本以前被退回的修改', reason_code: '退回原因', date: '日期', same_content: '与这次内容相同', ref: '版本', overlap: '相似程度',
   versions: '版本数', by_kind: '按类型', capabilities: '能力', deliveries: '交付形式', feedback: '反馈', reviews: '评审', checkpoints: '人工检查记录', batches: '批次', withheld_batches: '未包含的批次', evidence_status: '业务数据', content_problems: '内容问题', available_hours: '保留小时数', exclude: '不包含', kinds: '类型',
-  projects: '项目对应', retention_days: '保留天数', not_included: '不会接收', member: '成员', actions: '允许的操作', statement: '陈述', source_digest: '来源摘要', sequence: '顺序', human_gate: '人工确认点', recovery: '恢复方法', rubric: '标准', pass_example: '合格示例', fail_example: '不合格示例', context: '背景', method_ref: '方法版本', repro: '复现方法', choice: '选择', alternative: '其他选项', revisit: '复审条件', batch: '批次', metric: '指标', resource_ref: '资源', allowed_use: '允许用途', problem_ref: '问题', verification: '验证方法', reasons: '理由', ordered_steps: '步骤', required_checks: '必需检查', limits: '局限', severity: '严重程度', owner: '负责人',
+  projects: '项目对应', retention_days: '保留天数', not_included: '不会接收', member: '成员', actions: '允许的操作', statement: '陈述', source_digest: '来源的校验值（没有人核对过）', sequence: '顺序', human_gate: '人工确认点', recovery: '恢复方法', rubric: '标准', pass_example: '合格示例', fail_example: '不合格示例', context: '背景', method_ref: '方法版本', repro: '复现方法', choice: '选择', alternative: '其他选项', revisit: '复审条件', batch: '批次', metric: '指标', resource_ref: '资源', allowed_use: '允许用途', problem_ref: '问题', verification: '验证方法', reasons: '理由', ordered_steps: '步骤', required_checks: '必需检查', limits: '局限', severity: '严重程度', owner: '负责人',
   provider: '模型提供方', model: '模型', model_revision: '模型修订', client: '客户端', client_version: '客户端版本', tools_digest: '工具摘要', config_digest: '配置摘要', evidence: '依据',
   filled_in: '自动补上的', template_rev: '模板版本', capability_ref: '所属能力', input_schema: '输入格式', output_schema: '输出格式', resume_point: '从哪一步恢复', id: '编号', confirm: '需要确认的内容', by: '由谁确认', rubric_rev: '标准版本', pass_ref: '合格示例版本', fail_ref: '不合格示例版本',
   environment_ref: '环境', result_ref: '结果', reproducer_ref: '复现材料', regression_ref: '回归样本', options: '备选方案', assumptions: '前提', review_trigger: '何时复审', at: '时间', when: '条件', batch_ref: '批次', definition_rev: '口径版本', window: '统计时段', from: '开始', to: '结束', unit: '单位',
@@ -79,7 +80,7 @@ export const RULES: Record<string, string> = {
   chat_transcript: '像是整段对话记录', transcript_json: '像是整段对话记录', shebang: '含有脚本', script_tag: '含有脚本', pipe_to_shell: '含有会直接运行的命令', auto_run: '要求自动运行', code_eval: '含有会运行代码的语句', shell_block: '含有命令行脚本', binary: '含有二进制内容',
 }
 /** What the person has to judge comes first. JSON from the database does not keep the order it was written in. */
-const FIRST = ['title', 'change', 'diff', 'payload', 'details', 'applicability', 'target_org', 'kind', 'purpose', 'audience', 'readers', 'visible_during_review', 'reviewer', 'name_seen_by', 'export_allowed', 'license', 'filled_in', 'flags', 'hints', 'not_ready', 'contradicts', 'duplicate_of', 'similar', 'base_ref', 'counterexample_seen_by', 'inputs', 'steps', 'outputs', 'expected', 'observed', 'id', 'action',
+const FIRST = ['second_maintainer', 'title', 'change', 'diff', 'payload', 'details', 'applicability', 'target_org', 'kind', 'purpose', 'audience', 'readers', 'visible_during_review', 'reviewer', 'name_seen_by', 'export_allowed', 'license', 'filled_in', 'flags', 'hints', 'not_ready', 'contradicts', 'duplicate_of', 'similar', 'base_ref', 'counterexample_seen_by', 'inputs', 'steps', 'outputs', 'expected', 'observed', 'id', 'action',
   '操作', '注销的组织', '组织名称', '组织', '邀请人', '邀请人邮箱', '移除成员', '成员', '邀请对象', '许可名称', '评审对象', '对象', '能力', '目标版本', '版本', '当前推荐', '标题', '作者', '编号', '结论', '你的裁定', '结果', '必须通过', '预期', '实际', '原来', '改为', '现有权限', '调整为', '你的权限', '权限', '变化', '理由', '内容', '补充信息', '用例']
 const LAST = ['影响', '注意', '说明']
 const rank = (k: string): number => { const i = FIRST.indexOf(k); return i >= 0 ? i : FIRST.length + 1 + LAST.indexOf(k) }
@@ -160,6 +161,8 @@ export function inParts(action: string, shown: unknown): { main: unknown; techni
   const empty = (v: unknown): boolean => v === null || v === undefined || typeof v === 'object' && !Object.keys(v).length
   return { main: Object.fromEntries(Object.entries(main).filter(([k, v]) => !(ONLY_IF_ANY.includes(k) && empty(v)) && !(k === 'readers' && v === all['audience']))), technical: Object.keys(technical).length ? technical : null, open: JSON.stringify(notation).length > 300 || words(notation).some((s) => s.length > 40) }
 }
+/** Beside the name of an organization that is being closed. For an owner: how to stop that, which no page can do yet. */
+export const closingNote = (c: { until: Date; owner: boolean } | undefined, lang: Lang): Html | false => !!c && html`<p class="warn">${lang === 'en' ? `This organization is being closed. Its content is kept until ${day(c.until, lang)} and then deleted. Members can read it until then.` : `这个组织正在注销。内容保留到 ${day(c.until, lang)}，之后会删除。在那之前，成员仍然可以查看。`}${c.owner && html`<br>${lang === 'en' ? 'To keep it, open it in Claude Code or Codex with the A2A Companion and say: “Cancel closing this organization”.' : '不想注销了，请在 Claude Code 或 Codex 里通过 A2A Companion 选择这个组织，然后说：“取消注销这个组织”。'} <a href="${COMPANION_SETUP}">${lang === 'en' ? 'How to set it up' : '怎么设置'}</a>`}</p>`
 /** What somebody can do in an organization that has nothing yet. */
 export const firstMethod = (lang: Lang): Html => html`<p>${lang === 'en' ? 'Give your agent a SKILL.md or guide you already have, and say “share this with my organization”.' : '把你已经写好的一份 SKILL.md 或操作说明交给智能体，对它说“共享给组织”。'}</p>`
 
@@ -188,6 +191,9 @@ export function describe(v: unknown, key = '', lang: Lang = 'zh', whose: Whose =
     return html`<dl>${rows.map(([k, x]) => html`<dt>${name(k, own(COUNTED, key))}</dt><dd>${lang === 'en' && k === 'visible_during_review' && typeof row['reviewer'] === 'string' ? sayAbout(String(x), row['reviewer']) : describe(x, k, lang, writer(whose, key, row, k))}${
       lang === 'en' && k === 'title' && x === NO_TITLE && 'member' in row ? muted(' (Unless this is the title itself, it means: you do not have permission to see the title.)') : ''}</dd>`)}</dl>`
   }
+  // Where to invite somebody. The address is ours and ends the sentence.
+  const invite = whose === 'ours' && key === 'second_maintainer' ? /^([^]*?)(https?:\/\/\S+)$/.exec(t(String(v), say(String(v)))) : null
+  if (invite) return html`${invite[1]}<a href="${invite[2]}">${invite[2]}</a>`
   if (whose === 'ours' && typeof v === 'string' && STAMPS.has(key)) v = v.replace(/\.\d+Z$/, 'Z')
   const s = lang === 'en' ? english(v as string | number, key, whose) : (whose === 'theirs' ? undefined : own(own(WORDS, key) ?? {}, String(v))) ?? (typeof v === 'string' ? instant(v, lang) : undefined) ?? String(v)
   return s.includes('\n') ? html`<pre>${s}</pre>` : html`${s}`

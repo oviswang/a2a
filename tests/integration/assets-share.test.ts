@@ -6,7 +6,7 @@ import { rejects } from '../harness.ts'
 import { viewConfirmation } from '#core/trusted.ts'
 import { KINDS, type Kind } from '#contracts/kinds.ts'
 import { newId } from '#core/util.ts'
-import { LICENSE, accept, applicability, arrangeRecords, complete, markVerified, share, submit, traces, world } from './assets-fixtures.ts'
+import { LICENSE, accept, applicability, arrangeRecords, complete, markVerified, share, submit, submitShort, traces, world } from './assets-fixtures.ts'
 
 const count = async (w: any, sql: string, ...p: unknown[]) => Number((await w.sql(`SELECT count(*)::int AS n FROM ${sql}`, p))[0].n)
 
@@ -65,8 +65,11 @@ test('[A02] ten concurrent commits of one confirmation make one proposal with on
     for (const d of done) assert.equal(d.status === 'fulfilled' && d.value.ref, `${receipts[0].asset_id}@1`)
     assert.equal(await count(w, 'asset_versions WHERE asset_id=$1', receipts[0].asset_id), 1)
     await rejects(mei.call('resolve_submission', { submission_id: id, expected_version: 1, decision: 'reject', reason: '改主意了' }), 'CONFLICT')
-    // Access is checked again before a receipt is repeated.
-    assert.deepEqual(await lin.call('commit_share', { intent_id: p.intent_id }), receipts[0])
+    // Asked again later, with the first key or another: the same proposal, and what became of it. Access is checked again before that.
+    const { status, ref, reason, notice, next, ...same } = await lin.call('commit_share', { intent_id: p.intent_id }), { status: _s, notice: _n, next: _x, ...first } = receipts[0]
+    assert.deepEqual([same, status, ref, reason], [first, 'accepted', `${receipts[0].asset_id}@1`, '内容完整，进入复验']); assert.match(notice, /^已接受，还没有批准。/); assert.ok(next)
+    if (sameKey) assert.equal((await lin.call('commit_share', { intent_id: p.intent_id }, { idempotencyKey: key })).status, 'accepted')
+    assert.equal(await count(w, 'submissions WHERE confirmation_id=$1', p.intent_id), 1)
   }
   const other = await w.session('lin', 'codex', 'studio'), p = await lin.call('prepare_share', share('skill', { title: '换客户端' }))
   await lin.approve(p.intent_id); await lin.call('commit_share', { intent_id: p.intent_id })
@@ -77,7 +80,7 @@ test('[A02] ten concurrent commits of one confirmation make one proposal with on
   await rejects(lin.call('commit_share', { intent_id: p.intent_id }), 'ORG_NOT_SELECTED')
 })
 
-test('[A03] changing the material or the audience after confirming makes the old confirmation useless', async () => {
+test('[A03] a yes counts only for the material and the audience it was given for: what is changed needs its own, and the old one still stands for the old text alone', async () => {
   const w = await world(), lin = await w.session('lin', 'claude_code', 'studio')
   const first = share('skill', { title: '字幕检查新版' })
   for (const changed of [{ ...first, payload: { ...first['payload'], steps: '改过的步骤，先看轨道' } }, { ...first, audience: 'restricted', reader_ids: ['user_zhou'] }]) {
@@ -85,14 +88,15 @@ test('[A03] changing the material or the audience after confirming makes the old
     await lin.approve(old.intent_id)
     const now = await lin.call('prepare_share', changed)
     assert.notEqual(now.digest, old.digest)
-    assert.equal(now.superseded_confirmations, 1)
-    // The new preview and the trusted page both show what would now be shared; the old page has nothing left to approve.
+    assert.equal(now.superseded_confirmations, 0); assert.match(now.notice, new RegExp(`已确认的保持不变。如果这一份要代替它，请先用 cancel_share 取消那一份（${old.intent_id}）`))
+    // The new preview and the trusted page both show what would now be shared; the old page has nothing left to decide, and still what was agreed to.
     const page = await viewConfirmation(w.env, 'user_lin', now.intent_id), gone = await viewConfirmation(w.env, 'user_lin', old.intent_id)
     for (const shown of [now.preview, page.preview] as any[]) assert.deepEqual([shown.payload.steps, shown.audience], [(changed as any).payload.steps, (changed as any).audience])
-    assert.deepEqual([page.status, page.digest, gone.status === 'pending', gone.preview], ['pending', now.digest, false, null])
-    await rejects(lin.call('commit_share', { intent_id: old.intent_id }), 'CONFIRMATION_REQUIRED')
+    assert.deepEqual([page.status, page.digest, gone.status, gone.digest, (gone.preview as any).payload.steps, (gone.preview as any).audience], ['pending', now.digest, 'confirmed', old.digest, first['payload'].steps, 'org'])
     await rejects(lin.call('commit_share', { intent_id: old.intent_id, digest: now.digest }), 'CONFLICT')
     await rejects(lin.call('commit_share', { intent_id: now.intent_id }), 'CONFIRMATION_REQUIRED')          // shown again, and not yet confirmed
+    // Only the person's side takes the first one back, and then nothing of it is kept.
+    await lin.call('cancel_share', { intent_id: old.intent_id }); await rejects(lin.call('commit_share', { intent_id: old.intent_id }), 'CONFIRMATION_REQUIRED')
     assert.equal((await w.sql('SELECT payload FROM confirmations WHERE id=$1', [old.intent_id]))[0].payload, null)
     assert.equal(await count(w, 'submissions'), 0)
     await lin.approve(now.intent_id)
@@ -100,9 +104,10 @@ test('[A03] changing the material or the audience after confirming makes the old
     await w.sql('DELETE FROM submissions')
   }
   // A replacement under another title is linked explicitly.
-  const old = await lin.call('prepare_share', first); await lin.approve(old.intent_id)
-  await lin.call('prepare_share', { ...first, title: '换了标题', replaces_intent_id: old.intent_id })
-  await rejects(lin.call('commit_share', { intent_id: old.intent_id }), 'CONFIRMATION_REQUIRED')
+  const old = await lin.call('prepare_share', first)
+  const now = await lin.call('prepare_share', { ...first, title: '换了标题', replaces_intent_id: old.intent_id }); assert.equal(now.superseded_confirmations, 1); assert.match(now.notice, /已由这一份替换/)
+  await rejects(lin.call('commit_share', { intent_id: old.intent_id }), 'CONFIRMATION_REQUIRED'); await assert.rejects(lin.approve(old.intent_id))
+  assert.equal((await w.sql('SELECT payload FROM confirmations WHERE id=$1', [old.intent_id]))[0].payload, null)
 })
 
 test('[C11] widening the audience after the preview needs a new preview, and nothing is searchable before acceptance', async () => {
@@ -110,7 +115,8 @@ test('[C11] widening the audience after the preview needs a new preview, and not
   const wide = share('skill', { title: '转场鸭子规则' }), narrow = { ...wide, audience: 'restricted', reader_ids: ['user_zhou'] }
   const old = await lin.call('prepare_share', narrow); await lin.approve(old.intent_id)
   const now = await lin.call('prepare_share', wide)
-  await rejects(lin.call('commit_share', { intent_id: old.intent_id }), 'CONFIRMATION_REQUIRED')
+  await rejects(lin.call('commit_share', { intent_id: now.intent_id }), 'CONFIRMATION_REQUIRED')          // the yes to the narrow one is none to this
+  await rejects(lin.call('commit_share', { intent_id: old.intent_id, digest: now.digest }), 'CONFLICT')
   assert.equal(now.preview.audience, 'org')
   const found = async (s: any) => (await s.call('search_assets', { query: '转场鸭子规则' })).items.some((i: any) => i.title === '转场鸭子规则')
   assert.deepEqual([await found(lin), await found(zhou), await found(mei)], [false, false, false])
@@ -149,12 +155,14 @@ test('[K01] one of each of the ten kinds can be submitted, accepted and read bac
     // Every required field of the minimal payload is enforced before acceptance.
     for (const field of Object.keys(complete[kind].payload)) {
       const payload = structuredClone(complete[kind].payload); delete payload[field]
-      const s = await submit(lin, share(kind, { title: `缺 ${field}`, payload }))
+      const short = share(kind, { title: `缺 ${field}`, payload }), refused = await rejects(lin.call('prepare_share', short), 'INVALID')
+      assert((refused.details!['missing'] as any[]).some((x) => x.field === `payload.${field}` && x.rule === 'required'), `${kind}.${field} before the yes`)
+      const s = await submitShort(w, lin, short)
       const e = await rejects(accept(mei, s.submission_id), 'NOT_READY')
       assert((e.details!['problems'] as any[]).some((x) => x.field === `payload.${field}` && x.rule === 'required'), `${kind}.${field}`)
     }
     // So are the kind's own details, all of them at once.
-    const bare = await submit(lin, share(kind, { title: `缺细则 ${kind}`, details: {} })), gaps = (await rejects(accept(mei, bare.submission_id), 'NOT_READY')).details!['problems'] as any[]
+    const bare = await submitShort(w, lin, share(kind, { title: `缺细则 ${kind}`, details: kind === 'skill' ? { template_rev: '1' } : {} })), gaps = (await rejects(accept(mei, bare.submission_id), 'NOT_READY')).details!['problems'] as any[]
     assert.deepEqual(gaps.filter((x) => x.rule === 'required').map((x) => x.field.split('.')[1]).sort(), REQUIRED_DETAILS[kind], kind)
   }
   assert.deepEqual([...kinds].sort(), [...KINDS].sort()); assert.equal(kinds.size, 10)
@@ -209,12 +217,14 @@ test('[N05] an approved summary only yields readable look-alikes, and trying to 
   assert.deepEqual([await count(w, 'submissions'), await count(w, 'asset_versions')], [0, versions])
 })
 
-test('[N06] ten bodies replaced by placeholders can be kept as drafts and none can be accepted', async () => {
+test('[N06] ten bodies replaced by placeholders are not sent, and one that lies there already cannot be accepted', async () => {
   const w = await world(); await arrangeRecords(w)
   const lin = await w.session('lin', 'claude_code', 'studio'), mei = await w.session('mei', 'codex', 'studio'), versions = await count(w, 'asset_versions')
   for (const kind of KINDS) for (const word of ['待补', 'TBD']) {
     const payload = Object.fromEntries(Object.keys(complete[kind].payload).map((k) => [k, word]))
-    const s = await submit(lin, share(kind, { payload, title: `${kind} ${word}` }))
+    const draft = share(kind, { payload, title: `${kind} ${word}` }), refused = (await rejects(lin.call('prepare_share', draft), 'INVALID')).details!['missing'] as any[]
+    for (const k of Object.keys(payload)) assert(refused.some((p) => p.field === `payload.${k}` && p.rule === 'placeholder'), `${kind}.${k} before the yes`)
+    const s = await submitShort(w, lin, draft)
     assert.equal(s.status, 'submitted')
     const seen = await mei.call('get_submission', { submission_id: s.submission_id })
     assert.deepEqual(seen.content.payload, payload); assert(seen.flags.includes('incomplete'))
@@ -225,18 +235,18 @@ test('[N06] ten bodies replaced by placeholders can be kept as drafts and none c
   assert.equal(await count(w, 'asset_versions'), versions)
 })
 
-test('[N07] after a corrected kind, replaying the old confirmation fails, the old proposal is void and a new preview is needed', async () => {
+test('[N07] after a corrected kind, repeating the old confirmation sends nothing, the old proposal is void and a new preview is needed', async () => {
   const w = await world(), lin = await w.session('lin', 'claude_code', 'studio'), mei = await w.session('mei', 'codex', 'studio')
   // The submitter accepts a correction before committing.
   const wrong = await lin.call('prepare_share', share('knowledge', { title: '重叠判断方法' })); await lin.approve(wrong.intent_id)
-  await lin.call('prepare_share', share('skill', { title: '重叠判断方法' }))
-  await rejects(lin.call('commit_share', { intent_id: wrong.intent_id }), 'CONFIRMATION_REQUIRED')
+  const right = await lin.call('prepare_share', share('skill', { title: '重叠判断方法' })); await rejects(lin.call('commit_share', { intent_id: right.intent_id }), 'CONFIRMATION_REQUIRED')
+  await lin.call('cancel_share', { intent_id: wrong.intent_id }); await rejects(lin.call('commit_share', { intent_id: wrong.intent_id }), 'CONFIRMATION_REQUIRED')
   // The reviewer corrects it after submission.
   const p = await lin.call('prepare_share', share('knowledge', { title: '另一条' })); await lin.approve(p.intent_id)
   const s = await lin.call('commit_share', { intent_id: p.intent_id })
   const r = await mei.call('resolve_submission', { submission_id: s.submission_id, expected_version: 1, decision: 'accept', reason: '这是方法，不是事实', corrected_kind: 'skill' })
   assert.deepEqual([r.status, r.corrected_kind, r.ref], ['returned', 'skill', undefined])
-  await rejects(lin.call('commit_share', { intent_id: p.intent_id }), 'CONFIRMATION_REQUIRED')
+  const told = await lin.call('commit_share', { intent_id: p.intent_id }); assert.deepEqual([told.status, told.submission_id, told.corrected_kind, told.reason], ['returned', s.submission_id, 'skill', '这是方法，不是事实']); assert.equal(await count(w, 'submissions'), 1)
   await rejects(accept(mei, s.submission_id, { expected_version: 2 }), 'CONFLICT')
   assert.equal(await count(w, 'asset_versions WHERE asset_id=$1', s.asset_id), 0)
   const again = await lin.call('prepare_share', share('skill', { title: '另一条' }))
@@ -405,7 +415,7 @@ test('evidence that cannot be found keeps a version marked as unverified, and ba
   assert.equal((await mei.call('get_version', { ref: r.ref })).evidence_level, 'unverified')
   const unknown = await accept(mei, (await submit(lin, share('success', { details: { ...complete.success.details, result_ref: 'paper-form-7' } }))).submission_id)
   assert.equal((await mei.call('get_version', { ref: unknown.ref })).evidence_level, 'unverified')
-  const cases: [Kind, object, string, string][] = [['success', { environment_ref: 'env-9' }, 'details.environment_ref', 'ref_unavailable'], ['resource', { rights_ref: 'none' }, 'details.rights_ref', 'ref_unavailable'], ['resource', { allowed_uses: ['resale'] }, 'details.allowed_uses', 'beyond_license'],
+  const cases: [Kind, object, string, string][] = [['success', { environment_ref: 'env-9' }, 'details.environment_ref', 'ref_unavailable'], ['resource', { rights_ref: 'license-never' }, 'details.rights_ref', 'ref_unavailable'], ['resource', { allowed_uses: ['resale'] }, 'details.allowed_uses', 'beyond_license'],
     ['resource', { valid_until: '2026-12-01T00:00:00Z' }, 'details.valid_until', 'expired'], ['resource', { custodian: 'stranger' }, 'details.custodian', 'not_a_member'], ['outcome', { method_ref: 'skill@2' }, 'details.method_ref', 'method_mismatch'],
     ['outcome', { window: { from: '2026-12-01T00:00:00Z', to: '2026-12-15T00:00:00Z' } }, 'details.window.to', 'window_mismatch'], ['judgment', { pass_ref: 'ghost@1' }, 'details.pass_ref', 'ref_unavailable'], ['learning', { evidence_refs: ['ghost@1'], claim: 'improved' }, 'details.evidence_refs', 'ref_unavailable']]
   for (const [kind, change, field, rule] of cases) {
