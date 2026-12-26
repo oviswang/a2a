@@ -42,7 +42,7 @@ const HEADINGS: Record<string, string> = {
   // W6
   // W7
   // L2
-  '问题（原文）': 'Question (your exact text)', 你原来的问题: 'Your question so far', 相关版本: 'About this version', 谁能看到: 'Who can see it', 一起处理的问题: 'Dealt with together', 也会找到: 'This wording also finds', 你写的内容: 'What you wrote', 一起撤回的提问数: 'Your questions, taken back with you',
+  '问题（原文）': 'Question (exact text)', 你原来的问题: 'Your question so far', 相关版本: 'About this version', 谁能看到: 'Who can see it', 一起处理的问题: 'Dealt with together', 也会找到: 'This wording also finds', 你写的内容: 'What you wrote', 一起撤回的提问数: 'Your questions, taken back with you',
   // L3
   // L4
   谁能看到反例: 'Who sees the counterexample', 谁能看到你的名字: 'Who sees your name', 批准后和新版本一起显示: 'Shown with the new version once approved',
@@ -154,6 +154,11 @@ const SAYS: Record<string, string> = {
   '提问的人和能看到这个问题的维护人、所有者会看到你写的内容。请不要写客户资料，也不要提到别人看不到的方法。': 'Whoever asked, and the maintainers and owners who can see this question, will see what you wrote. Leave out customer data, and do not mention a method that others cannot see.',
   '其留下的提问（如有）会一起撤回，文字会清除。': 'Questions they left, if any, are taken back with them, and their text is erased.', '你留下的提问也会撤回，文字会清除。': 'The questions you left are taken back too, and their text is erased.',
   // L3
+  '你写的内容和维护人的答复都会清除，不能恢复。已经有人看过的内容无法收回。': 'What you wrote and the answers of maintainers are erased and cannot be restored. What somebody has already read cannot be taken back.',
+  '有人正在处理。': 'Somebody is looking at it.', '已处理，目前没有你能查看的方法。': 'Dealt with. There is no method that you can see at the moment.',
+  '维护人想多了解一些，请看最后一条。可以补充，也可以不管。': 'A maintainer would like to know more, see the last entry. You may add something or leave it.', '维护人清除了文字，里面可能有不该提交的内容。仍想问的话，请重新写。': 'A maintainer erased the text. It may have held something that should not be sent. If you still want to ask, write it again.',
+  '已交给组织处理。这不代表已有答案，也不会自动变成方法。': 'The organization has it now. That is not an answer yet, and it does not become a method by itself.',
+  '你已经有 {} 个还没有答复的问题。请等答复，或先撤回一个。': 'You already have {} questions without an answer. Wait for one, or take a question back first.', '一天最多留下或补充 {} 次。请明天再来。': 'You can leave or add to questions at most {} times a day. Come back tomorrow.', '答复之前最多补充 {} 次。请等维护人回应。': 'You can add at most {} times before an answer. Wait for a maintainer to reply.',
   // L4
   '其他成员看不到这是你写的。维护人和所有者能看到你的名字，组织导出的资料里也有。': 'Other members are not told that you wrote this. Maintainers and owners see your name, and it is in what the organization exports.',
   '批准后，这个反例会和新版本一起显示给能读到它的人。': 'After approval, this counterexample is shown with the new version to everybody who may read it.',
@@ -298,6 +303,14 @@ const PROBLEMS: Record<string, string> = {
   '退回或拒绝修改建议时，请用 reason_code 选明原因。': 'Choose the main reason for sending back or rejecting.',
   '邀请对象请只填一项：user_id 或 email。': 'Name the person in one way only.',
   '内容刚刚有变化，还没有执行。请重新核对。': 'The content has just changed. Nothing was done. Please check it again.',
+  // questions that members leave, and how a report went
+  '请选择一个方法。': 'Choose a method.', '请写出具体内容。': 'Write something definite.', '请选择你看到了什么。': 'Choose what you saw.', '请写出想问的内容。': 'Write what you want to ask.', '请写明任务类型，例如 subtitle_check。': 'Give the kind of work, such as subtitle_check.',
+  '补充时不能改任务类型、谁能看到或相关版本。需要改的话，请撤回后重新留下。': 'What you add cannot change the kind of work, who can see it or the version it is about. For that, take the question back and leave it again.',
+  '另一位维护人刚刚领取了这个问题。你可以处理下一个，或等他释放。': 'Another maintainer has just taken this question. Take the next one, or wait until it is released.', '这个问题刚刚有变化，请重新查看后再处理。': 'This question has just changed. Look at it again before you deal with it.', '这个问题已经答复。': 'This question has been answered.', '这两个问题已经在一起处理。': 'These two questions are already dealt with together.',
+  '请写明答复的结果 outcome。': 'Choose what the answer is.', '这一步的内容不对，请按 needs 和 may_have 填写。': 'Something is missing, or does not belong here.', '只能合并同一类工作、同样的人能看到、相关版本也相同的问题。': 'Only questions about the same kind of work, for the same people and about the same version can be dealt with together.',
+  '只能用整个组织都能看到、现在可以使用的已批准版本来答复。': 'An answer can only name an approved version that the whole organization can see and may use now.', '用这个说法还找不到这个方法。请先提出修订，把它加进 details.search_words 或任务类型，批准以后再这样答复。': 'This wording does not find that method yet. First suggest a change that adds it to the search words or to the kinds of work of the method. Answer like this once it is approved.',
+  '请先在安全页面核对并确认。': 'Look it over and confirm it on the trusted page first.', '只有回访人、维护人或所有者可以登记。': 'Only the person who follows up, the maintainer or an owner can record this.', '这个问题没有关闭，不需要回访。': 'This report is not closed, so there is nothing to follow up.', '这个问题没有安排回访。': 'No follow-up was planned for this report.', '已经登记过回访结果。': 'How it went is recorded already.',
+  '观察期还没有结束。': 'The time for watching it is not over yet.', '请写明看了什么、结果怎样。': 'Write what you looked at and how it went.', '说明里含有不应上传的内容。': 'The text holds something that should not be sent.',
   // requests of any kind
   '内容超过大小限制。': 'The content is larger than allowed.', '请求格式不正确。': 'The request is not in the right format.', '服务暂时出错。': 'Something went wrong in the service.', '内容嵌套过深。': 'The content is nested too deeply.', '请求过于频繁，请稍后再试。': 'Too many requests. Try again later.', '请求的主机名不正确。': 'The request used the wrong host name.', '不接受来自其他网站的请求。': 'Requests from other websites are not accepted.',
   '并发冲突，请重试。': 'Two changes happened at the same time. Try again.', '服务已暂停写入，请稍后再试。': 'The service has paused writing. Try again later.', '处理时间过长，已停止。请缩小范围后再试。': 'This took too long and was stopped. Ask for less at a time and try again.',

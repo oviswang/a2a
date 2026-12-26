@@ -253,6 +253,6 @@ table{width:100%;border-collapse:collapse;margin:0 0 22px;font-size:15px}th,td{t
 .links{display:flex;flex-wrap:wrap;gap:0 24px;margin-top:28px}.facts .links{margin:0}.links a,.lang{display:inline-block;padding:9px 0;min-height:44px}
 /* One press marks all of it, so that nobody has to find where it begins and ends. */
 .copy{border:1px solid var(--lime);border-radius:12px;padding:14px 16px;overflow-wrap:anywhere;-webkit-user-select:all;user-select:all}
-.warn>:last-child{margin-bottom:0}.warn ul{margin-bottom:14px}
+.warn>:last-child{margin-bottom:0}.warn+.note{margin-top:16px}.warn ul{margin-bottom:14px}
 @media (max-width:520px){thead{display:none}tr{display:block;border-top:1px solid var(--line);padding:9px 0}th,td{display:block;border:0;padding:0}td+td{color:var(--soft)}dl,:lang(en)>body dl{grid-template-columns:1fr;gap:2px 0}dd{margin-bottom:8px}.actions button{flex:1 1 auto;padding-inline:12px}}
 `

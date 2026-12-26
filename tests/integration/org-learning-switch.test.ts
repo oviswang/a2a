@@ -76,7 +76,7 @@ test('an ordinary connection that sends an intent along is still told the page f
 })
 
 test("off: the person's own pages refuse the same step in the same words, in both languages", async () => {
-  // No page has such a step yet, so one that exists is lent to the switch.
+  // What the pages of questions do then is in question-pages.test.ts. Here another step is lent to the switch.
   const op = getOp('assign_maintainer')! as Op, given = { type: 'asset', id: 'subtitle-check', user_id: 'user_ana' }, once = () => ({ seen: 'x', once: newId('once') })
   const b = s.browser('mei'); await b.signedIn(await b.open('/login'), 'mei')
   const form = async (lang: string) => {
