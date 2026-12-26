@@ -201,7 +201,7 @@ test('what would call for going back stays with the version, and the maintainer 
   assert.equal(back.status, 'confirmation_required'); assert.deepEqual([back.preview['已停用的新版本'], await state()], [[two], [false, false]], 'only a person does it')
   assert.match(back.preview['说明'], /旧版本重新可以推荐/)
   await mei.approve(back.intent_id); assert.match((await mei.call('approve_version', {}, { intentId: back.intent_id })).message, /已恢复/)
-  assert.deepEqual(await state(), [true, true]); assert.equal((await rejects(lin.call('get_version', { ref: two }), 'PRECONDITION')).message, '这个版本已停用，请不要继续使用。', 'lin read it before'); await rejects(ned.call('get_version', { ref: two }), 'NOT_FOUND')
+  assert.deepEqual(await state(), [true, true]); assert.equal((await rejects(lin.call('get_version', { ref: two }), 'PRECONDITION')).message, '这个版本已停用，原因是出现了严重错误。请不要继续使用。', 'lin read it before'); await rejects(ned.call('get_version', { ref: two }), 'NOT_FOUND')
   await rejects(mei.call('approve_version', { ref: one, reason: '再来一次' }), 'PRECONDITION')
   assert.deepEqual(await w.sql(`SELECT asset_id, revision, past, actor FROM restorations`), [{ asset_id: id, revision: 1, past: [2], actor: 'user_mei' }])
   assert.deepEqual(await w.sql(`SELECT p, has_table_privilege('a2a_app','restorations',p) AS may FROM unnest(ARRAY['INSERT','UPDATE','DELETE']) p`), [{ p: 'INSERT', may: true }, { p: 'UPDATE', may: false }, { p: 'DELETE', may: false }])

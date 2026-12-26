@@ -67,6 +67,9 @@ async function basisOf(ctx: Ctx, nodes: Node[], envId: string | undefined): Prom
   return digestOf([nodes.map(nodeRef).sort(), stops.map((s) => Object.values(s).join(' ')).sort()])
 }
 
+/** For which work, languages and markets a version claims to hold, for whoever judges it. A version that names none is left as it is. */
+export const scopeOf = (v: Row): Record<string, Json> => (Object.values(v['applicability'] ?? {}).some((x) => Array.isArray(x) && x.length) ? { 适用范围: v['applicability'] } : {})
+
 const DIMENSION: Record<string, string> = { task_kinds: '任务', languages: '语言', markets: '市场' }
 /** Refuses a version, loaded for the caller, that they may not measure this work by now. Without a target, only what holds for any. */
 export async function requireRubric(ctx: Ctx, rules: Row, n: Node | null): Promise<void> {
@@ -116,7 +119,8 @@ export async function previewReview(ctx: Ctx, i: ReviewInput): Promise<Confirm> 
   for (const n of a.nodes) if (nodeRef(n) !== ref && await ifVisible(visibleNode(ctx, n))) parts.push(n)
   i.basis = await basisOf(ctx, a.nodes, i.env_id)
   const due = await toTest(ctx, a.nodes), ran = new Map(i.cases.map((c) => [c.id, RESULT[c.result]]))
-  return { preview: { 评审对象: (await named(ctx, [a.target]))[0]!, ...(a.target.type === 'delivery' ? { 交付内容: await deliveryContent(ctx, a.target) } : {}), 一并评审的必要资料: await named(ctx, parts), 对比版本: i.baseline_rev ?? null, 环境: await environmentName(ctx, i.env_id), 样本: i.sample_digest, 评分规则: i.rubric_ref === STANDARD.ref ? STANDARD_NAME : (await named(ctx, [parseNode(i.rubric_ref, 'asset')], (n) => formatRef(n.id, n.revision)))[0]!, ...(i.rubric_ref === STANDARD.ref ? { 标准内容: STANDARD.points.map((x) => x.zh) } : {}),
+  const whole = await visibleNode(ctx, a.target.type === 'delivery' ? await capabilityOf(ctx, a.target) : a.target)
+  return { preview: { 评审对象: (await named(ctx, [a.target]))[0]!, ...scopeOf(whole), ...(a.target.type === 'delivery' ? { 交付内容: await deliveryContent(ctx, a.target) } : {}), 一并评审的必要资料: await named(ctx, parts), 对比版本: i.baseline_rev ?? null, 环境: await environmentName(ctx, i.env_id), 样本: i.sample_digest, 评分规则: i.rubric_ref === STANDARD.ref ? STANDARD_NAME : (await named(ctx, [parseNode(i.rubric_ref, 'asset')], (n) => formatRef(n.id, n.revision)))[0]!, ...(i.rubric_ref === STANDARD.ref ? { 标准内容: STANDARD.points.map((x) => x.zh) } : {}),
     方式: KIND[a.kind], 结论: RESULT[i.verdict], 否决项未过: a.hard, 保留样本: i.holdout, 盲评: i.blind && '是，由评审人自己声明，系统没有核实',
     用例: i.cases.map((c) => ({ 编号: c.id, 结果: RESULT[c.result], 必须通过: c.must_pass ?? false, 预期: c.expected ?? null, 实际: c.observed ?? null, 说明: c.note ?? null })), ...(due.length ? { 应测样本: due.map((ref) => ({ 编号: ref, 结果: ran.get(ref) ?? '没有列入用例' })) } : {}), 理由: i.reasons, 理由给谁看: a.kind === 'human' && a.independent && a.target.type === 'asset' ? '维护人、其他评审人和这个版本的作者。作者看不到你的名字。' : a.target.type === 'asset' ? '维护人和其他评审人。' : '维护人。',
     计为独立复验: a.independent, 说明: a.hard && a.qualified && a.kind !== 'model' ? '确认后，这个版本会停止推荐，而且不能撤销，只能提交新版本。' : a.author ? '你参与了这个版本，意见只作参考。' : a.shown ? SHOWN : a.kind === 'human' ? '确认即表示这是你本人作出的判断。' : '只作参考，不能代替真人复验。' } }
@@ -173,7 +177,7 @@ export async function previewAdjudication(ctx: Ctx, i: AdjudicateInput): Promise
   const said = await ctx.tx.rows('SELECT verdict, env_id, reasons, hard_failure, rubric_ref, cases FROM reviews WHERE org_id=app_org() AND review_id=ANY($1) ORDER BY created_at, review_id', [group.opinions.map((o) => o.review_id)])
   const opinions: Json[] = []
   // Each side's criteria and the cases they judged differently: usually the disagreement is about one of these.
-  const rule = async (ref: string): Promise<Json> => ref === STANDARD.ref ? STANDARD_NAME : (await ifVisible(named(ctx, [parseNode(ref, 'asset')], () => ref)))?.[0] ?? ref
+  const rule = async (ref: string): Promise<Json> => ref === STANDARD.ref ? STANDARD_NAME : (await ifVisible(named(ctx, [parseNode(ref, 'asset')], () => ref)))?.[0] ?? '你无权查看的版本'
   const results = (id: string) => said.map((r, n) => ({ n, c: (r['cases'] as ReviewCase[]).find((c) => c.id === id) }))
   const split = [...new Set(said.flatMap((r) => (r['cases'] as ReviewCase[]).map((c) => c.id)))].filter((id) => new Set(results(id).map(({ c }) => c?.result)).size > 1)
   for (const [n, r] of said.entries()) opinions.push({ 意见: n + 1, 评分规则: await rule(r['rubric_ref']), 结论: RESULT[r['verdict'] as Verdict], 否决项未过: r['hard_failure'], 环境: await environmentName(ctx, r['env_id'] ?? undefined), 理由: r['reasons'] })
@@ -203,14 +207,16 @@ export async function opinionsFor(ctx: Ctx, target: Node, nodes: Node[], undecid
   const note = held ? { opinions_note: '还有人没有检查，所以这里不显示意见，也不说明有没有。' } : !open || dispute.size && !open.length ? {} : { opinions_note: open.length ? `${blind(open)[2]}${dispute.size ? '有分歧的意见可以查看。' : ''}` : '这里不显示他人的意见，也不说明有没有。请先独立评审，提交后再查看。' }
   const rulings = await ctx.tx.rows(`SELECT a.*, m.alias FROM adjudications a LEFT JOIN memberships m ON m.org_id=a.org_id AND m.user_id=a.adjudicator_id
     WHERE a.org_id=app_org() AND a.target_type=$1 AND a.target_id=$2 AND a.target_rev=$3 AND NOT $4 ORDER BY a.created_at`, [target.type, target.id, target.revision, !!open || held]), keeper = isKeeper(ctx)
-  const gone = new Set((await ctx.tx.rows('SELECT sample_digest FROM leaked_samples WHERE org_id=app_org() AND sample_digest=ANY($1)', [rows.map((r) => r['sample_digest'])])).map((r) => r['sample_digest']))
+  const known = await mayName(ctx, [...new Set(rows.map((r) => r['rubric_ref'] as string))]).then((s) => s.add(STANDARD.ref))
+  const gone = new Map((await ctx.tx.rows('SELECT sample_digest, reason FROM leaked_samples WHERE org_id=app_org() AND sample_digest=ANY($1)', [rows.map((r) => r['sample_digest'])])).map((r) => [r['sample_digest'], r['reason']]))
   // Whoever wrote part of it reads what was said, never who said it, keeper or not. Their own opinions stay theirs.
   const name = (id: string, alias: string | null, as: [string, string]) => (author && id !== ctx.user.id ? { [as[0]]: null, [as[1]]: null } : { [as[0]]: id, [as[1]]: alias })
+  // How a sample leaked may name who reviewed on it, so a keeper who wrote part of it is not told.
   // The words of an earlier reviewer, who was told that only keepers read them.
   const words = (r: Row) => (keeper || r['shown_to_author'] || r['reviewer_id'] === ctx.user.id ? { cases: r['cases'], reasons: r['reasons'] } : { cases: r['cases'].map(({ note, ...c }: ReviewCase) => c), reasons: null })
   return {
     ...note, opinions: may.map((r) => ({ review_id: r['review_id'], ...name(r['reviewer_id'], r['alias'], ['reviewer_id', 'reviewer']), reviewer_kind: r['reviewer_kind'], independent: r['independent'], can_veto: r['qualified'], verdict: r['verdict'], hard_failure: r['hard_failure'],
-      blind: r['blind'], holdout: r['holdout'], env_id: r['env_id'], sample_digest: r['sample_digest'], sample_leaked: gone.has(r['sample_digest']), rubric_ref: r['rubric_ref'], ...words(r), at: r['created_at'] })),
+      blind: r['blind'], holdout: r['holdout'], env_id: r['env_id'], sample_digest: r['sample_digest'], sample_leaked: gone.has(r['sample_digest']), ...(keeper && !author && gone.has(r['sample_digest']) ? { leak_reason: gone.get(r['sample_digest']) } : {}), rubric_ref: known.has(r['rubric_ref']) ? r['rubric_ref'] : 'not_shown', ...words(r), at: r['created_at'] })),
     rulings: rulings.map((a) => ({ adjudication_id: a['adjudication_id'], ...name(a['adjudicator_id'], a['alias'], ['adjudicator_id', 'adjudicator']), verdict: a['verdict'], reasons: a['reasons'], settles: a['settles'], sample_digest: a['sample_digest'], at: a['created_at'] })),
   }
 }

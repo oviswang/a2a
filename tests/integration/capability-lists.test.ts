@@ -1,5 +1,6 @@
 /** Reading many capabilities at once gives, word for word, what reading them one after the other gave, and costs the same few questions however many there are. */
 import test from 'node:test'
+import { byColleague } from './second-author.ts'
 import assert from 'node:assert/strict'
 import pg from 'pg'
 import { world, type Session, type World } from '../harness.ts'
@@ -25,11 +26,12 @@ async function as<T>(w: World, s: Session, look: (ctx: Ctx) => Promise<T>): Prom
 }
 /** The answer, or how it was refused. */
 const told = async (p: Promise<unknown>): Promise<unknown> => JSON.parse(JSON.stringify(await p.catch((e: unknown) => { if (e instanceof AppError) return { refused: e.code, message: e.message }; throw e })))
-/** The old queries left open in which order several unusable parts are reported. Everything else has to come in the same order. */
-const ordered = (x: any): any => (Array.isArray(x) ? x.map(ordered) : !x || typeof x !== 'object' ? x : Object.fromEntries(Object.entries(x).map(([k, v]) => [k, k === 'reasons' && Array.isArray(v) ? [...v].map((r) => JSON.stringify(r)).sort() : ordered(v)])))
+/** The old queries left open in which order several unusable parts are reported. Everything else has to come in the same order. They did not say either how a sample leaked. */
+const ordered = (x: any): any => (Array.isArray(x) ? x.map(ordered) : !x || typeof x !== 'object' ? x : Object.fromEntries(Object.entries(x).filter(([k]) => k !== 'leak_reason').map(([k, v]) => [k, k === 'reasons' && Array.isArray(v) ? [...v].map((r) => JSON.stringify(r)).sort() : ordered(v)])))
 const same = (now: unknown, then: unknown, what: unknown) => assert.deepEqual(ordered(now), ordered(then), JSON.stringify(what))
 
 async function people(w: World) {
+  await byColleague(w)
   await w.join('ana', 'studio', ['member', 'maintainer']); await w.join('kim', 'studio')
   const s = (u: string) => w.session(u, 'claude_code', 'studio')
   // Without a session of its own nothing restricted may be shown, whoever asks.

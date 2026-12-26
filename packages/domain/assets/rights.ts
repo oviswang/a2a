@@ -126,6 +126,8 @@ async function governs(ctx: Ctx, assetId: string, revision: number | null): Prom
   if (!(await maintains(ctx, 'asset', assetId))) return fail('FORBIDDEN', '只有这项资产的维护人或组织所有者可以调整访问权限。')
   return seen['whole']
 }
+/** Whether this person decides on access to every version of it, and so may be told who has that. */
+export const governsAll = async (ctx: Ctx, assetId: string): Promise<boolean> => (await maintains(ctx, 'asset', assetId)) && governs(ctx, assetId, null)
 /** SQL on a `revision`: one of the asset in $4 this person may see, or every one when $5. */
 const KNOWN = (revision: string): string => `($5 OR ${revision} IN (SELECT a.revision FROM asset_access($1,$2,$3) a WHERE a.asset_id=$4 AND a.can_see))`
 
@@ -134,13 +136,17 @@ const ofAsset = pageOf('access', 'asset_id')
 interface Grant { asset_id: string; revision?: number; user_id: string; actions: string[]; purpose: string; valid_until?: string
   /** Set by the preview, never by the caller: the membership the approval is for. Coming back starts another. */
   member_since?: string }
+/** Nobody opens a version to others that they may not see themselves. So only somebody who may see every version can leave the number out. */
+async function grantable(ctx: Ctx, i: Grant): Promise<void> {
+  if (!await governs(ctx, i.asset_id, i.revision ?? null) && i.revision === undefined) fail('PRECONDITION', '这项内容可能有你看不到的版本，所以请用 revision 写明要授权哪一个你能看到的版本（list_access 会列出），或者请它的维护人授权。')
+}
 const grant = defineOp<Grant, unknown>({
   name: 'grant_access', title: '授予访问权限', scope: 'org', allow: ['maintainer', 'owner'], sensitive: true, page: ofAsset, write: true,
-  description: 'Use when the maintainer of a restricted asset, or an owner, wants to let one member read, download or review it. That person confirms on the trusted page. Each action is separate: read does not include download. Without revision it covers all revisions, including future ones. Of a method that may only be called, only review can be granted. Returns grant_id. list_access shows who has access already. It does not change the license, which still applies.',
+  description: 'Use when the maintainer of a restricted asset, or an owner, wants to let one member read, download or review it. That person confirms on the trusted page. Each action is separate: read does not include download. Without revision it covers all revisions, including future ones; only its maintainer can do that, or an owner while nobody maintains it. Anybody else names one revision they can see. Of a method that may only be called, only review can be granted. Returns grant_id. list_access shows who has access already. It does not change the license, which still applies.',
   input: input({ asset_id: text(80), revision: { type: 'integer', minimum: 1 }, user_id: text(100), actions: { ...array({ enum: ['read', 'download', 'review'] }, 3), minItems: 1 }, purpose: text(200), valid_until: { type: 'string', format: 'date-time' } }, ['asset_id', 'user_id', 'actions', 'purpose']),
   confirm: async (ctx, i) => {
     refuseUnsafe(ctx, { purpose: i.purpose })
-    await governs(ctx, i.asset_id, i.revision ?? null)
+    await grantable(ctx, i)
     const m = await activeMember(ctx, i.user_id)
     if (i.valid_until && new Date(i.valid_until) <= ctx.now) return fail('INVALID', '结束时间必须在将来。')
     i.member_since = m['joined_at']
@@ -149,7 +155,7 @@ const grant = defineOp<Grant, unknown>({
     return { preview: { title: v?.['title'] ?? '你没有权限查看标题', asset_id: i.asset_id, revision: i.revision ?? null, member: m['alias'], actions: i.actions, purpose: i.purpose, valid_until: i.valid_until ?? null } }
   },
   handler: async (ctx, i) => {
-    await governs(ctx, i.asset_id, i.revision ?? null)
+    await grantable(ctx, i)
     const [m] = await holdMembers(ctx, [i.user_id], { [i.user_id]: i.member_since })        // a removal under way must not miss this grant
     if (!m) return notFound()
     if (!m['stayed']) return fail('CONFIRMATION_REQUIRED', '对方在你确认后离开并重新加入过，请重新预览并确认。')
@@ -202,7 +208,7 @@ const revoke = defineOp<{ grant_id?: string; asset_id?: string; user_id?: string
 
 const suspend = defineOp<{ ref: string; reason: string }, unknown>({
   name: 'suspend_version', title: '立即停用一个版本', scope: 'org', allow: ['maintainer', 'owner'], write: true, allowWhenPaused: true,
-  description: 'Use when a maintainer finds a serious problem and a version must stop being read, suggested or used right now. Takes effect at once for everyone, including running tasks. Copies that people already have cannot be recalled; say so. It cannot be brought back; corrected content is a new version with a new review. No other version is promoted in its place, and older versions are no longer suggested either, unless a current recommendation names one or the maintainer goes back to an earlier approved version with approve_version.',
+  description: 'Use when a maintainer finds a serious problem and a version must stop being read, suggested or used right now. Takes effect at once for everyone, including running tasks. Copies that people already have cannot be recalled; say so. It cannot be brought back; corrected content is a new version with a new review. No other version is promoted in its place, and older versions are no longer suggested either, unless a current recommendation names one or the maintainer goes back to an earlier approved version with approve_version. People who used it are told the reason.',
   input: input({ ref: REF, reason: { enum: ['critical_failure', 'rights_problem', 'wrong_content', 'leaked_content', 'other'] } }, ['ref', 'reason']),
   handler: async (ctx, i) => {
     const { id, revision } = fixedRef(i.ref), v = await assetVersion(ctx, id, revision, 'can_see')

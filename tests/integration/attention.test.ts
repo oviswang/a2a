@@ -10,7 +10,7 @@ import { rejects, type Session, type World } from '../harness.ts'
 import { accept, approve, arrangeRecords, markVerified, share, submit, world } from './assets-fixtures.ts'
 
 type Obj = Record<string, any>
-const HOW = "Mention this once, in one sentence, after the person's work is done. Do not interrupt.", GONE = '这个版本已停用，请不要继续使用。'
+const HOW = "Mention this once, in one sentence, after the person's work is done. Do not interrupt.", GONE = '这个版本已停用，原因是出现了严重错误。请不要继续使用。'
 const ALONE = '你的提案要由另一位维护人处理，现在组织里还没有第二位。可以在这里邀请一位，或把一位成员设为维护人：https://a2a.test/do/invite'
 const studio = async () => {
   const w = await world(); await arrangeRecords(w); await w.join('ana', 'studio', ['member', 'maintainer']); await w.join('kim', 'studio', ['member', 'maintainer']); await w.join('ned', 'studio')
@@ -135,7 +135,7 @@ test('a stopped version says so to those who read or used it, and to nobody else
   const says = async (p: Promise<unknown>) => { const e = await rejects(p, 'PRECONDITION'); assert.deepEqual([e.message, e.details], [GONE, { reason: 'version_stopped' }]) }
   for (let i = 0; i < 2; i++) { await says(lin.call('get_version', { ref })); await says(use(lin, ref)) }      // not only once a day
   await rejects(ned.call('get_version', { ref }), 'NOT_FOUND'); await rejects(use(ned, ref), 'NOT_FOUND')
-  const kept = await mei.call('get_version', { ref }); assert.deepEqual([kept.usable, kept.notice], [false, GONE], 'whoever looks after it still reads it')
+  const kept = await mei.call('get_version', { ref }); assert.equal(kept.usable, false); assert.match(kept.notice, /^这个版本已停用，.*请不要继续使用。$/, 'whoever looks after it still reads it')
   // A restricted one, after the access was taken away or in a session that may not show it: as if there were nothing.
   const open = (await accept(mei, (await submit(ana, share('skill', { title: '限定', audience: 'restricted', reader_ids: ['user_lin', 'user_ned'] }))).submission_id)).ref; await markVerified(w, open)
   for (const s of [lin, ned]) { await s.call('get_version', { ref: open }); await use(s, open) }
