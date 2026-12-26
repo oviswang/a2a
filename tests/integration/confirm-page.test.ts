@@ -14,6 +14,8 @@ const main = (p: Page): string => /<main>([\s\S]*?)(?:<form method="post" action
 const path = (c: { confirm_url: string }) => new URL(c.confirm_url).pathname
 const at = async (user: string, c: { confirm_url: string }, b: Browser = s.browser(user)) => { const p = await b.signedIn(await b.open(path(c)), user); assert.equal(p.status, 200, p.text); return { b, page: p, yes: () => b.submit(p, { decision: 'approve' }) } }
 const status = async (c: { intent_id: string }) => (await w.sql('SELECT status FROM confirmations WHERE id=$1', [c.intent_id]))[0].status
+/** Its time is over while the page is still open. */
+const over = (c: { intent_id: string }) => w.sql('UPDATE confirmations SET expires_at=$2 WHERE id=$1', [c.intent_id, new Date(+w.clock - 1000)])
 const n = async (sql: string) => (await w.sql(`SELECT count(*)::int AS n FROM ${sql}`))[0].n as number
 const BACK = /可以回到对话，也可以关闭这个页面/, ASK = { text: '竖屏字幕压到人脸时怎么处理？', task_kind: 'subtitle_check' }
 /** Somebody new to the studio with a connection that always uses it. */
@@ -95,7 +97,7 @@ test('what cannot be tried again is over: the page says to prepare it again, and
   await w.sql(`UPDATE memberships SET status='removed' WHERE user_id='user_fay'`); const gone = await q.yes(); assert.ok(gone.status >= 400); assert.match(main(gone), /没有执行/); assert.doesNotMatch(main(gone), /name="decision"/); assert.match(main(gone), /重新准备/); assert.equal(await n(`submissions WHERE submitter_id='user_kim'`), 0)
   await rejects(kim.call('commit_share', { intent_id: d.intent_id }), 'CONFIRMATION_REQUIRED')
   // Agreed to too late: afterwards it does not say that they refused.
-  const l = await kim.call('leave_question', ASK), late = await at('kim', l); w.advance(11); await late.yes(); assert.doesNotMatch(main(await late.b.open(path(l))), /已拒绝/)
+  const l = await kim.call('leave_question', ASK), late = await at('kim', l); await over(l); await late.yes(); assert.doesNotMatch(main(await late.b.open(path(l))), /已拒绝/)
 })
 
 test('what is not complete is sent, and the page and the receipt say that it cannot be accepted like that', async () => {
@@ -111,13 +113,13 @@ test('rights changed before the yes: the agent hears what the page says, and for
   assert.equal((await say(q, 'leave_question')).message, '请先在安全页面核对并确认。'); await w.sql(`UPDATE orgs SET rights_epoch=rights_epoch+1 WHERE id='studio'`)
   assert.match(main((await at('ivo', q)).page), /组织内的权限已变化，请回到智能体重新预览/); for (const [x, op] of [[q, 'leave_question'], [c, 'commit_share']] as const) { const e = await say(x, op); assert.equal(e.message, AGAIN); assert.equal(e.details, undefined, 'no address that leads nowhere') }
   // commit_share cannot be called without intent_id, so it is not told to be.
-  const late = await ivo.call('prepare_share', share('skill', { title: '太晚了' })); w.advance(11); const over = await say(late, 'commit_share')
+  const late = await ivo.call('prepare_share', share('skill', { title: '太晚了' })); w.advance(24 * 60 + 1); const over = await say(late, 'commit_share')
   for (const m of [AGAIN, over.message]) assert.match(refused('CONFIRMATION_REQUIRED', m).message, /For a share, call prepare_share or propose_change again/)
 })
 
 test('too late, no longer a member, rights changed, organization closed, connection ended, somebody else signed in: nothing is done', async () => {
   const gus = await fixed('gus'), hal = await fixed('hal'), ask = () => gus.call('leave_question', ASK), before = await n('questions'), same = async (p: Page, says: RegExp) => { assert.match(main(p), says); assert.doesNotMatch(main(p), /已留给组织/); assert.equal(await n('questions'), before) }
-  const late = await at('gus', await ask()); w.advance(11); await same(await late.yes(), /没有执行/)
+  const old = await ask(), late = await at('gus', old); await over(old); await same(await late.yes(), /没有执行/)
   const other = await at('gus', await ask()), b = s.browser('hal'), own = await b.signedIn(await b.open('/connections'), 'hal'), csrf = /name="csrf" value="([^"]+)"/.exec(own.text)![1]!
   assert.equal((await b.submit({ ...other.page }, { decision: 'approve' })).status, 403); assert.equal((await b.submit({ ...other.page }, { decision: 'approve', csrf })).status, 404); assert.equal(await n('questions'), before)
   await w.sql(`UPDATE orgs SET access_paused=true WHERE id='studio'`); await same(await other.yes(), /暂时只有所有者可以进入/); await w.sql(`UPDATE orgs SET access_paused=false WHERE id='studio'`)

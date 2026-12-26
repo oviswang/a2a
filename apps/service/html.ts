@@ -266,6 +266,7 @@ input[type=date]{color-scheme:dark}label.field{display:block;margin:0 0 18px;fon
 a.go{display:block;border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:0 0 10px;color:inherit;text-decoration:none;overflow-wrap:anywhere}a.go strong{display:block;color:var(--lime)}a.go small{color:var(--soft);font-size:14px}
 table{width:100%;border-collapse:collapse;margin:0 0 22px;font-size:15px}th,td{text-align:left;vertical-align:top;font-weight:400;padding:9px 14px 9px 0;border-top:1px solid var(--line)}thead th{color:var(--soft);border:0}tbody th{font-weight:600}
 .links{display:flex;flex-wrap:wrap;gap:0 24px;margin-top:28px}.facts .links{margin:0}.links a,.lang{display:inline-block;padding:9px 0;min-height:44px}
+details.text{border:1px solid var(--line);border-radius:12px;padding:4px 16px}details.text:has(input[name=yes]:checked){border-color:var(--lime)}details.text>summary{overflow-wrap:anywhere}details.text>summary small{display:block;color:var(--soft);font-size:14px}details.text>summary strong{font-weight:600}details.text:has(input[name=yes]:checked)>summary strong::after{content:" ✓"}
 /* One press marks all of it, so that nobody has to find where it begins and ends. */
 .copy{border:1px solid var(--lime);border-radius:12px;padding:14px 16px;overflow-wrap:anywhere;-webkit-user-select:all;user-select:all}
 .warn>:last-child{margin-bottom:0}.warn+.note{margin-top:16px}.warn ul{margin-bottom:14px}

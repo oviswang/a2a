@@ -204,6 +204,7 @@ const PROBLEMS: Record<string, string> = {
   // the pages themselves
   '请求来源不正确，请在原页面操作。': 'The request came from the wrong place. Use the original page.', '页面已失效，请刷新后重试。': 'This page is no longer valid. Reload it and try again.', '请选择同意或拒绝。': 'Choose to agree or refuse.', '没有找到可访问的内容。': 'Nothing was found that you can access.', '没有这个页面。': 'There is no such page.',
   '这次授权已过期或不属于当前浏览器，请回到你的智能体重新发起。': 'This authorization has expired or does not belong to this browser. Go back to your agent and start again.', '请选择这个连接使用哪个组织。': 'Choose which organization this connection uses.', '这次授权已经处理过，请回到你的智能体。': 'This authorization was already answered. Go back to your agent.', '智能体的登记不存在，请重新发起连接。': 'The agent is not registered. Start the connection again.', '没有找到可访问的组织。': 'No organization was found that you can access.',
+  '组织内的权限已变化，请回到智能体重新预览。': 'Permissions in the organization have changed. Go back to your agent and preview again.', '一次处理的太多，请分几次。': 'This is too many at once. Do them in several turns.',
   '内容已变化，请刷新后重新核对。': 'The content has changed. Reload the page and check it again.', '这个连接已断开。': 'This connection was ended.', '你在该组织的访问已变化。': 'Your access to this organization has changed.',
   // choosing, joining or creating an organization, and one's own connections
   '你后来关闭了自动查找，所以没有照原来的同意继续。请重新选择。': 'You switched automatic lookup off since, so your earlier agreement was not used. Choose again.',

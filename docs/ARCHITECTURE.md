@@ -31,7 +31,13 @@ the person's own pages (/do) ───────────── browser ses
 5. **People approve, models request.** Operations with `confirm` run only after a person approves the
    exact digest on a trusted page. On a connection fixed to one organization (`single_org`) that page then runs the operation itself,
    once, through `execute` with the key `pageKey(id)`; the agent's repeat with `intent_id` gets the same answer. If it fails, the page says why.
-   Where trying again may help, the approval stays usable until it expires or the person refuses after all; otherwise it ends there, and has to be prepared again. In sessions of the Companion the agent's repeat runs it, as before. Nothing in `ops/` may import `core/trusted.ts`. `confirm` may return
+   Where trying again may help, the approval stays usable until it expires or the person refuses after all; otherwise it ends there, and has to be prepared again. In sessions of the Companion the agent's repeat runs it, as before.
+   `/confirm` has everything that waits for a person, from all their connections and organizations (`apps/service/pages/confirm.ts`): the texts of their own (`OWN_TEXTS`: shares,
+   changes, questions) in full, folded, each with a tick of its own that carries its own digest, one form for each organization and connection; whatever else waits only as a link to its own
+   page, so that nothing larger ever stands beside a tick. Every tick goes by itself through `agree`, which the single page uses too: one that fails holds back no other. There is no tick for all.
+   A text of one's own waits for a day (`DAY`), at most `MOST_TEXTS` of them for one connection in one organization; everything else for `CONFIRM_TTL_MINUTES`. At the press the rights are asked again, under the lock:
+   what they changed is not agreed to, and the person can only erase it. For a session of the Companion `Op.stillPossible` is asked before that, so that nobody reads "confirmed" for something that would be refused.
+   `list_submissions` tells the connection that prepared something how it stands (`previews`). Nothing in `ops/` may import `core/trusted.ts`. `confirm` may return
    null when this input needs no approval; the handler then sees `ctx.confirmed === false` and decides again
    under its locks. Set `confirmSometimes: true` next to it (without it the call fails): clients show the person the text themselves
    unless a tool's `_meta['a2a/confirm']` is `always`. A stored preview is hidden once `orgs.rights_epoch`

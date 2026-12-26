@@ -181,7 +181,7 @@ test('an approval nobody used in time no longer sends the person back to continu
   w.advance(11)
   for (const path of [p.path, bind]) { const { text } = await b.open(path); assert.match(text, /已过期，没有执行任何操作/, path); assert.doesNotMatch(text, /继续/) }
   // Once it was cleared away, whoever comes late does not read that somebody cancelled it, and the agent hears that it was too late.
-  const zhou = await w.connect('zhou', 'other', { singleOrg: 'studio' }), late = await zhou.call('prepare_share', share('skill')); w.advance(11); await sweepExpired(w.env); assert.equal(await statusOf(late.intent_id), 'cancelled')
+  const zhou = await w.connect('zhou', 'other', { singleOrg: 'studio' }), late = await zhou.call('prepare_share', share('skill')); w.advance(24 * 60 + 1); await sweepExpired(w.env); assert.equal(await statusOf(late.intent_id), 'cancelled')
   const z = s.browser('zhou'), over = await z.signedIn(await z.open(`/confirm/${late.intent_id}`), 'zhou'); assert.match(over.text, /这次操作已过期或已取消，没有执行任何操作，内容已清除。需要的话，请让你的智能体重新准备。/)
   assert.match((await rejects(zhou.call('commit_share', { intent_id: late.intent_id }), 'CONFIRMATION_REQUIRED')).message, /^确认已过期，请重新预览。$/)
   const other = await zhou.call('prepare_share', share('skill')); await zhou.call('cancel_share', { intent_id: other.intent_id }); assert.match((await rejects(zhou.call('commit_share', { intent_id: other.intent_id }), 'CONFIRMATION_REQUIRED')).message, /内容或范围已变化/)

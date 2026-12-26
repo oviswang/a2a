@@ -115,6 +115,14 @@ async function allowed(c: Ctx, name: Step, input: Obj): Promise<void> {
   if (problems.length) fail('INVALID', '有一项没有填写，或格式不对。请检查后再试。', { problems })
 }
 
+/** Refuses what an agent could no longer carry out in this organization, before a page keeps the person's yes to a text of theirs. Nothing of it is changed. */
+export const stillPossible = (env: Env, userId: string, orgId: string, name: string, intentId: string): Promise<void> => person(env, userId, (ctx) => within(ctx, orgId, async (c) => {
+  const o = op(name), stored = (await c.tx.one(`SELECT payload FROM confirmations WHERE id=$1 AND user_id=$2 AND status='pending'`, [intentId, userId]))?.['payload']
+  if (!stored) return
+  await admit(c.env, c.tx, o, c.org, (await c.tx.one('SELECT access_paused, writes_paused FROM orgs WHERE id=$1', [orgId])) as { access_paused: boolean; writes_paused: boolean }, stored)
+  await o.stillPossible?.(c, stored)
+}))
+
 /**
  * One step, in one transaction, with the same checks in the same order as execute(). `seen` is the digest of what the page showed. `once` is new for
  * every form that was drawn: a second tap gets the answer of the first. A list is done together or not at all.

@@ -117,6 +117,11 @@ export interface Op<I = any, O = any> {
    * locks, that no approval is needed.
    */
   confirm?: (ctx: Ctx, input: I) => Promise<Confirm | null>
+  /**
+   * On a text of the person's own: refuses what would be refused if it were carried out now. The trusted page asks this before it keeps a yes that an
+   * agent carries out later, so that nobody reads "confirmed" for something that can no longer happen. It writes nothing.
+   */
+  stillPossible?: (ctx: Ctx, stored: any) => Promise<void>
   /** Set next to a `confirm` that may return null. Clients then show the person what is about to be sent. */
   confirmSometimes?: true
   /** Next to `confirm`: a new preview ends the earlier ones of this person for this operation here, so that only what they saw last can be approved. */
