@@ -197,6 +197,19 @@ test('16: once a membership or a connection has ended, every door says so at the
 
 const register = async (body: Obj) => { const r = await fetch(`${s.origin}/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json() as Obj } }
 
+test('17: one client that an administrator set up, two people: each has their own name, organization and stop, and signing in again ends only the own one', async () => {
+  await newcomer('pia', 'studio'); await newcomer('quinn', 'guild'); const uri = 'https://agent.test/callback', { body: made } = await register({ client_name: 'Team Agent', redirect_uris: [uri], token_endpoint_auth_method: 'client_secret_post' })
+  const join = async (user: string, org: string, lookup = false) => {
+    const verifier = randomBytes(32).toString('base64url'), url = `${s.origin}/oauth/authorize?${new URLSearchParams({ client_id: made['client_id'], redirect_uri: uri, response_type: 'code', scope: 'a2a offline_access', prompt: 'consent', resource: s.config.mcpResource, code_challenge_method: 'S256', code_challenge: createHash('sha256').update(verifier).digest('base64url') })}`
+    const code = (await s.consent(url, user, `org:${org}`, 'approve', lookup ? { auto_lookup: 'yes' } : {})).searchParams.get('code')!, t = await s.token({ grant_type: 'authorization_code', client_id: made['client_id'], client_secret: made['client_secret'], code, redirect_uri: uri, code_verifier: verifier, resource: s.config.mcpResource }); assert.equal(t.status, 200, JSON.stringify(t.body)); return t.body['access_token'] as string
+  }
+  const p = await join('pia', 'studio', true), q = await join('quinn', 'guild', true), who = async (t: string) => { const d = (await over.mcp(t, 'whoami')).body['data']; return [d.user_id, d.connection.fixed_org.org_id] }
+  assert.deepEqual([await who(p), await who(q)], [['user_pia', 'studio'], ['user_quinn', 'guild']]); assert.deepEqual([(await over.mcp(p, 'get_version', { ref: 'skill@1' })).error, await looks(q)], [null, 'yes'])
+  assert.equal((await over.mcp(p, 'stop_automatic_lookup', { everywhere: true })).body['data'].others_on, 0); assert.deepEqual([await looks(p), await looks(q)], ['PRECONDITION', 'yes'])
+  const again = await join('pia', 'studio'); assert.deepEqual([(await over.http(p, 'whoami')).error, (await over.http(again, 'whoami')).error, (await over.http(q, 'whoami')).error], ['UNAUTHENTICATED', null, null])
+  assert.doesNotMatch((await connections('pia')).text, /quinn|guild|协会/)
+})
+
 test('18: a sign-in comes back to this computer or to a secure address, never over the network in the open', async () => {
   for (const uri of ['http://192.168.1.20:3334/oauth/callback', 'http://10.0.0.5/callback', 'http://0.0.0.0:3334/callback', 'http://my-laptop.local:3334/callback', 'http://localhost.example.test:3334/callback', 'http://[fe80::1]:3334/callback']) assert.deepEqual([(await register({ redirect_uris: [uri] })).status, (await register({ redirect_uris: [REDIRECT, uri] })).status], [400, 400], uri)
   for (const uri of ['http://localhost:3334/oauth/callback', REDIRECT, 'http://[::1]:3334/callback']) assert.equal((await register({ redirect_uris: [uri] })).status, 201, uri)
