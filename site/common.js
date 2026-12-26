@@ -64,11 +64,11 @@ function show() {
   const joined = plain(find.value), words = find.value.split(/\s+/).map(plain).filter(Boolean)
   const wanted = li => way ? li.dataset.way === way : li.dataset.find.includes(joined) || words.every(word => li.dataset.find.includes(word))
   const some = !!(joined || way)
-  let any = false
+  let count = 0
   $('agents').classList.toggle('searching', some)
   for (const li of document.querySelectorAll('#agents li')) {
     li.hidden = some ? !wanted(li) : 'rest' in li.dataset && !unfolded.has(li.closest('.group')?.id)
-    any ||= !li.hidden
+    if (!li.hidden) count++
   }
   for (const group of document.querySelectorAll('#agents .group')) {
     group.hidden = some && !group.querySelector('li:not([hidden])')
@@ -76,7 +76,8 @@ function show() {
     if (more) more.hidden = some || unfolded.has(group.id)
   }
   if ($('cannot')) $('cannot').hidden = !joined && way !== 'none'
-  $('none').hidden = any || !whole
+  $('none').hidden = !!count || !whole
+  $('shown').textContent = some && whole ? $('shown').dataset.text.replace('{count}', count) : ''
 }
 function load() {
   return loading ??= fetch(find.dataset.all).then(async answer => {
@@ -102,6 +103,8 @@ if (find) {
     find.value = ''
     choose(next)
     show()
+    // On a phone the list begins below the screen: bring its first agent in, and move nothing when it can be seen.
+    if (way) document.querySelector('#agents li:not([hidden])').scrollIntoView({ block: 'nearest' })
   }
   for (const more of document.querySelectorAll('#agents .more')) more.onclick = async e => {
     if (e.ctrlKey || e.metaKey || e.shiftKey) return
@@ -113,6 +116,20 @@ if (find) {
     show()
     group.querySelector('li[data-rest] summary').focus({ preventScroll: true })
   }
+  // What works in place of an agent that cannot be connected: end the search and open that one.
+  $('agents').addEventListener('click', e => {
+    const other = e.target.closest('#cannot a')
+    if (!other) return
+    e.preventDefault()
+    const li = $(other.hash.slice(1))
+    find.value = ''
+    choose('')
+    unfolded.add(li.closest('.group').id)
+    show()
+    li.firstElementChild.open = true
+    li.scrollIntoView()
+    li.querySelector('summary').focus({ preventScroll: true })
+  })
   if (find.value) { quietly(); show() }
 }
 

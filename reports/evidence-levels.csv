@@ -32,6 +32,7 @@ client,lovable,native,instructions,,,site/agents.json
 client,le-chat,native,instructions,,,site/agents.json
 client,notion,native,instructions,,,site/agents.json
 client,antigravity,native,instructions,,,site/agents.json
+client,antigravity-ide,native,instructions,,,site/agents.json
 client,kiro,native,instructions,,,site/agents.json
 client,kiro-crew,native,instructions,,,site/agents.json
 client,qwen-code,native,instructions,,,site/agents.json
@@ -91,7 +92,6 @@ client,ibm-bob,native,instructions,,,site/agents.json
 client,deepseek-harness,native,instructions,,,site/agents.json
 client,codewhale,native,instructions,,,site/agents.json
 client,forgecode,native,instructions,,,site/agents.json
-client,reasonix,native,instructions,,,site/agents.json
 client,deveco-code,native,instructions,,,site/agents.json
 client,abacus-ai,native,instructions,,,site/agents.json
 client,kimchi,native,instructions,,,site/agents.json
@@ -107,7 +107,6 @@ client,every-code,native,instructions,,,site/agents.json
 client,freebuff,native,instructions,,,site/agents.json
 client,pochi,native,instructions,,,site/agents.json
 client,aiderdesk,native,instructions,,,site/agents.json
-client,firebender,native,instructions,,,site/agents.json
 client,tabnine,native,instructions,,,site/agents.json
 client,zencoder,native,instructions,,,site/agents.json
 client,github-copilot-visual-studio,native,instructions,,,site/agents.json
@@ -129,7 +128,7 @@ client,macroscope,native,instructions,,,site/agents.json
 client,linear-agent,native,instructions,,,site/agents.json
 client,docker-agent,native,instructions,,,site/agents.json
 client,grafana-assistant,native,instructions,,,site/agents.json
-client,rootly-ai,native,instructions,,,site/agents.json
+client,rootly-ai,native,none,,,
 client,azure-sre-agent,native,instructions,,,site/agents.json
 client,qwenpaw,native,instructions,,,site/agents.json
 client,nanobot,native,instructions,,,site/agents.json
@@ -173,7 +172,7 @@ client,5ire,native,instructions,,,site/agents.json
 client,voiceos,native,instructions,,,site/agents.json
 client,aionui,native,instructions,,,site/agents.json
 client,figma,native,instructions,,,site/agents.json
-client,zendesk-ai,native,instructions,,,site/agents.json
+client,zendesk-ai,native,none,,,
 client,servicenow-ai-agents,native,instructions,,,site/agents.json
 client,sana,native,instructions,,,site/agents.json
 client,harvey,native,instructions,,,site/agents.json

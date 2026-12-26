@@ -133,13 +133,33 @@ test('the ways to connect stand above the list, and each shows only its own agen
       const way = await chip.getAttribute('data-way'), count = Number(await chip.locator('span').textContent())
       await chip.click(); await until(page, `document.querySelector('#ways-in button[data-way=${way}]').ariaPressed === 'true'`)
       assert.deepEqual([...new Set(await shown())], [way], path); assert.equal((await shown()).length, count, `${path} ${way}`)
-      assert.equal(await page.locator('#ways-in [aria-pressed=true]').count(), 1); assert.equal(await page.locator('#none').isVisible(), false)
+      assert.equal(await page.locator('#ways-in [aria-pressed=true]').count(), 1); assert.match(await page.locator('#shown').textContent(), new RegExp(`(^|\\D)${count}(\\D|$)`)); assert.equal(await page.locator('#none').isVisible(), false)
       assert.deepEqual(await page.evaluate(OVERFLOW), [], `${path} ${way}`)
     }
     // Typing starts a search in all of them, a way empties the search, and pressing it again shows everything as before.
     assert.deepEqual(await search(page, 'kode'), ['kode']); assert.equal(await page.locator('#ways-in [aria-pressed=true]').count(), 0)
     await chips.nth(1).click(); assert.equal(await page.locator('#find').inputValue(), ''); await chips.nth(1).click()
-    assert.equal((await shown()).length, start); assert.equal(await page.locator('#cannot').isVisible(), false)
+    assert.equal((await shown()).length, start); assert.equal(await page.locator('#shown').textContent(), ''); assert.equal(await page.locator('#cannot').isVisible(), false)
+    await close()
+  }
+})
+
+test('on a phone the first agent of a way is on the screen after pressing it', options, async () => {
+  for (const path of ['/', '/en/agents/']) {
+    const { page, close } = await visit(production.url, { viewport: { width: 360, height: 800 }, locale: path === '/' ? 'zh-CN' : 'en' }, path)
+    const chip = page.locator('#ways-in button').nth(5); await chip.click(); await until(page, "document.querySelectorAll('#ways-in button')[5].ariaPressed === 'true'")
+    await until(page, "(box => box.top > 0 && box.bottom <= innerHeight)([...document.querySelectorAll('#agents li')].find(li => li.checkVisibility()).getBoundingClientRect())")
+    await close()
+  }
+})
+
+test('what works instead is a link: it ends the search and opens that agent, on both pages', options, async () => {
+  for (const [path, words, from, to] of [['/', '元宝', 'yuanbao', 'workbuddy'], ['/', 't3 chat', 't3-chat', 't3-code'], ['/ar/agents/', 'tencent yuanqi', 'tencent-yuanqi', 'tencent-adp']] as const) {
+    const { page, close } = await visit(production.url, { viewport: { width: 360, height: 800 }, locale: path === '/' ? 'zh-CN' : 'ar' }, path)
+    assert.ok((await search(page, words)).includes(from)); const link = row(page, from).locator('a'); await link.focus(); await page.keyboard.press('Enter')
+    assert.equal(await page.locator('#find').inputValue(), ''); assert.equal(await page.locator('#cannot').isVisible(), false)
+    assert.equal(await row(page, to).locator('details').getAttribute('open'), ''); assert.equal(await page.evaluate("document.activeElement.closest('li').id"), `agent-${to}`)
+    await until(page, `(y => y >= 0 && y < innerHeight / 4)(document.getElementById('agent-${to}').getBoundingClientRect().top)`); assert.deepEqual(await page.evaluate(OVERFLOW), [])
     await close()
   }
 })
@@ -244,8 +264,8 @@ test('the join page asks which agent somebody uses, and then shows only the one 
   const expected = [
     [/^Claude\s+打开添加页面，地址已经填好\s+然后登录，点击：\s*Connect\s+如果没有反应$/, /claude\.ai\/customize\/connectors[\s\S]*https:\/\/api\.a2a\.fun\/mcp/],
     [/^Claude Code\s+添加方法：在终端运行命令。\s+claude mcp add [\s\S]*然后登录，在终端运行：\s*claude mcp login a2a/, /也可以在它里面输入：\s*\/mcp/],
-    [/^Codex\s[\s\S]*codex mcp add a2a --url [\s\S]*登录页面会自动打开。/, /也可以在终端运行：\s*codex mcp login a2a/], [/^ChatGPT\s[\s\S]*登录页面会自动打开。[\s\S]*只能在电脑上添加/, /也可以点击：\s*Authenticate/],
-    [/^Muse Code\s[\s\S]*muse mcp add a2a --user --url [\s\S]*muse mcp login a2a/, /官方资料/], [/^OpenCode\s[\s\S]*OpenCode 2\s+opencode mcp add a2a --global/, /OpenCode 1\s+opencode mcp add a2a --url/],
+    [/^Codex\s[\s\S]*codex mcp add a2a --url [\s\S]*登录页面会自动打开。/, /也可以在终端运行：\s*codex mcp login a2a/], [/^ChatGPT\s+在电脑应用里：Settings > MCP servers[^\n]*Restart\s+在浏览器里[^\n]*Business、Enterprise 和 Edu[^\n]*Create as a plugin > Install\s[\s\S]*登录页面会自动打开。[\s\S]*手机应用里还不能用。[\s\S]*只能在电脑上添加/, /也可以点击：\s*Authenticate/],
+    [/^Muse Code\s+添加方法：写入配置文件 ~\/\.config\/muse\/settings\.json[\s\S]*"schema_version": 1,[\s\S]*然后登录，在终端运行：\s*muse mcp login a2a/, /官方资料/], [/^OpenCode\s[\s\S]*OpenCode 2\s+opencode mcp add a2a --global/, /OpenCode 1\s+opencode mcp add a2a --url/],
     [/^其他智能体\s+打开智能体的设置，找到“连接器”或“MCP”，添加这个地址：\s+https:\/\/api\.a2a\.fun\/mcp[\s\S]*查看其他智能体的添加方法/, /Streamable HTTP/],
   ] as const
   for (const [i, [shown, more]] of expected.entries()) {
@@ -314,7 +334,7 @@ test('[W02] preview labels all seven options as examples, and production refuses
   assert.deepEqual(await tabs.allTextContents(), ['Claude', 'Claude Code', 'Codex', 'ChatGPT', 'Muse Code', 'OpenCode', '其他'])
   const commands = [
     'https://api.a2a.example/mcp', 'claude mcp add --transport http a2a --scope user https://api.a2a.example/mcp', 'codex mcp add a2a --url https://api.a2a.example/mcp', 'https://api.a2a.example/mcp',
-    'muse mcp add a2a --user --url https://api.a2a.example/mcp', 'opencode mcp add a2a --global --url https://api.a2a.example/mcp', 'https://api.a2a.example/mcp',
+    '{"schema_version":1,"mcpServers":{"a2a":{"type":"streamable-http","url":"https://api.a2a.example/mcp"}}}', 'opencode mcp add a2a --global --url https://api.a2a.example/mcp', 'https://api.a2a.example/mcp',
   ]
   for (const [i, expected] of commands.entries()) {
     await tabs.nth(i).click()
