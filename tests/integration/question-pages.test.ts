@@ -206,8 +206,9 @@ test('in English every word of ours is English, and what people wrote stays', as
 test('an answer whose method was stopped since says the same thing everywhere, and never that there is one', async () => {
   const { w, lin, ana, mei, as } = await studio(), id = await ask(lin, ASKED), path = `/do/question/${id}`, l = await as('lin')
   await ana.confirmed('handle_question', { question_id: id, version: 1, action: 'answer', outcome: 'already_answered', ref: 'skill@1', text: '第三步就是重叠检查。' }); assert.match(main(await l.open(path)), /已经有方法/)
+  const offered = async () => (await (await as('ana')).open(path)).text.includes('（skill@1）</option>'); assert.equal(await offered(), true)
   await mei.call('suspend_version', { ref: 'skill@1', reason: 'critical_failure' })
-  const page = main(await l.open(path)); assert.doesNotMatch(page, /已经有方法|第三步|文字已清除/); assert.equal(page.split('已处理，目前没有你能查看的方法。').length, 3, 'where it stands, and what was answered')
+  assert.equal(await offered(), false, 'nobody can answer with it'); const page = main(await l.open(path)); assert.doesNotMatch(page, /已经有方法|第三步|文字已清除/); assert.equal(page.split('已处理，目前没有你能查看的方法。').length, 3, 'where it stands, and what was answered')
   const [q] = (await (await w.session('lin', 'claude_code', 'studio')).call('my_feedback_receipts')).questions; assert.deepEqual([q.ref, q.entries.at(-1).outcome, q.entries.at(-1).text], [null, undefined, null])
 })
 
@@ -217,6 +218,9 @@ test('whoever still has to check a version does not read on /do that somebody re
   const draft = await report('draft@1'), used = await report('cut@1'), list = async () => main(await (await as('ana')).open('/do')); let page = await list()
   assert.ok(page.includes('/do/version/draft@1')); assert.ok(page.includes(used)); assert.ok(!page.includes(draft))
   await w.sql(`INSERT INTO reviews(org_id,review_id,target_type,target_id,target_rev,sample_digest,rubric_ref,reviewer_id,reviewer_kind,independent,verdict,reasons) VALUES ('studio','rev-ana','asset','draft',1,'s','judgment@1','user_ana','human',true,'pass','看过了')`); page = await list(); assert.ok(page.includes(draft), 'their own check is given')
+  // The rights end while the method still names them: no reports then, and none of an organization that is closed for now.
+  const a = await as('ana'); await w.sql(`UPDATE orgs SET access_paused=true WHERE id='studio'`); const shut = await a.open(`/do/report/${used}`); assert.equal(shut.status, 503); assert.ok(!main(shut).includes('missed_overlap')); await w.sql(`UPDATE orgs SET access_paused=false WHERE id='studio'`)
+  await w.sql(`UPDATE memberships SET permissions='{member}' WHERE org_id='studio' AND user_id='user_ana'`); assert.ok(!main(await a.open('/do')).includes('/do/report/')); assert.equal((await a.open(`/do/report/${used}`)).status, 404)
 })
 
 test('switched off, both pages say that nothing can be added or answered now', async () => {
@@ -224,11 +228,11 @@ test('switched off, both pages say that nothing can be added or answered now', a
   const read = async () => [main(await (await as('lin')).open(path)), main(await (await as('ana')).open(path))].map((p) => /目前关闭/.test(p)); assert.deepEqual(await read(), [false, false]); w.env.orgLearning = 'off'; assert.deepEqual(await read(), [true, true])
 })
 
-test('answered, or its report moved, between two looks of one page: the page says that something changed, and nothing breaks', async () => {
-  const { w, lin, ana, as } = await studio(), id = await ask(lin, ASKED), a = await as('ana'), between = async (name: string, change: () => Promise<unknown>, path: string) => {
-    const o = getOp(name)!, was = o.handler; let once = true
+test('answered between two looks of one page: the page says that something changed, and nothing breaks', async () => {
+  const { w, lin, as } = await studio(), id = await ask(lin, ASKED), path = `/do/question/${id}`, a = await as('ana'), between = async (change: () => Promise<unknown>) => {
+    const o = getOp('list_questions')!, was = o.handler; let once = true
     o.handler = async (c, i) => { if (once) { once = false; await change() } return was(c, i) }
     try { return await a.open(path) } finally { o.handler = was }
   }
-  const p = await between('list_questions', () => w.sql(`UPDATE questions SET status='answered', settled=true WHERE question_id=$1`, [id]), `/do/question/${id}`); assert.deepEqual([p.status, /内容刚刚有变化/.test(p.text)], [409, true]); assert.equal((await a.open(`/do/question/${id}`)).status, 200); assert.ok(ana)
+  const p = await between(() => w.sql(`UPDATE questions SET status='answered', settled=true WHERE question_id=$1`, [id])); assert.deepEqual([p.status, /内容刚刚有变化/.test(p.text)], [409, true]); assert.equal((await a.open(path)).status, 200)
 })
