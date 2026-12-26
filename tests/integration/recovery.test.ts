@@ -43,7 +43,7 @@ before(async () => {
     await x.query('ANALYZE')
   })
   // Nothing may be installed or looked up from here.
-  for (const [name, does] of [['npm', 'exit 0'], ['curl', 'echo 192.0.2.7'], ['sudo', 'exit 1'], ['apt-get', 'exit 1'], ['git', 'exit 1']] as const) { writeFileSync(join(home, name), `#!/bin/sh\n${does}\n`); chmodSync(join(home, name), 0o755) }
+  for (const [name, does] of [['npm', 'exit 0'], ['curl', 'echo 192.0.2.7'], ['sudo', 'exit 1'], ['apt-get', 'exit 1'], ['git', '[ "$1" != ls-tree ] || ls -d db/migrations/*']] as const) { writeFileSync(join(home, name), `#!/bin/sh\n${does}\n`); chmodSync(join(home, name), 0o755) }
 })
 after(async () => { await p?.drop(); await c.end(); rmSync(home, { recursive: true }) })
 
@@ -161,6 +161,7 @@ test('a table that production leaves open to everybody is found, also while it i
 
 test('which tables only the person concerned can read comes from the rules in the database: a new one raises no false alarm, and one that lost its rows is found', async (t) => {
   t.after(() => sql('DROP TABLE IF EXISTS told_later'))
+  await sql(`INSERT INTO attention_told(org_id,user_id,told_at) VALUES ('large','user_large-p1',now()) ON CONFLICT DO NOTHING`)      // gone if the test that takes the structure back ran before
   await sql(`CREATE TABLE told_later(org_id text, reader text)`); await sql(`INSERT INTO told_later VALUES ('large','user_large-p2'), ('one','user_one-p1')`)
   await sql('ALTER TABLE told_later ENABLE ROW LEVEL SECURITY'); await sql('ALTER TABLE told_later FORCE ROW LEVEL SECURITY'); await sql('GRANT SELECT ON told_later TO a2a_app'); await sql(`ALTER TABLE told_later OWNER TO ${p.owner}`)
   await sql(`CREATE POLICY self ON told_later USING (org_id=app_org() AND reader=app_user())`); await withClient(p.source, (x) => x.query(`SELECT allow_backup('told_later')`))
@@ -185,7 +186,7 @@ test('a database that cannot be reached is said in words, without its address or
 test('an upgrade that could not finish says that nothing is lost, that it can be run again and what to close', async () => {
   const r = rehearse(`${p.source}_gone?sslmode=disable`, 'upgrade'); assert.equal(await r.ended, 1)
   assert.match(r.said(), /✗ 数据库结构没有更新完。[\s\S]*再运行同一条命令[\s\S]*把刚才加入的 IP/); assert.doesNotMatch(r.said(), /✓/)
-  const again = rehearse(undefined, 'upgrade'); assert.equal(await again.ended, 0, again.said()); assert.match(again.said(), /✓ 数据库.*服务不用改连接串/)
+  const again = rehearse(undefined, 'upgrade'); assert.equal(await again.ended, 0, again.said()); assert.match(again.said(), /✓ 数据库.*服务不用改连接串/); assert.doesNotMatch(again.said(), /没有查到/)
 })
 
 test('access taken away before a rollback or a restore stays away: the release in production, older tables and an older backup, over HTTP', { timeout: 110_000 }, async () => {
