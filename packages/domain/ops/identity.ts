@@ -117,7 +117,7 @@ const whoami = defineOp({
     return {
       user_id: ctx.user.id, alias: ctx.user.alias, email: ctx.user.email,
       connection: { connection_id: ctx.connection.id, client: ctx.connection.clientKind, org_binding: ctx.connection.mode === 'single_org' ? 'fixed' : 'per_session', fixed_org: fixed, automatic_lookup: lookup(ctx.env, ctx.connection.clientKind, ctx.connection.autoLookupAt, org ? org['auto_suggest'] : null) },
-      session_org: ctx.session ? { org_id: ctx.session.orgId, name: ctx.session.orgName } : null, manage_url: manageUrl(ctx.env), ...(org ? { note: '连接好了。照常工作就行。' } : {}),
+      session_org: ctx.session ? { org_id: ctx.session.orgId, name: ctx.session.orgName } : null, manage_url: manageUrl(ctx.env), ...(org ? { note: ctx.connection.autoLookupAt && org['auto_suggest'] && !ctx.env.lookupOffFor?.has(ctx.connection.clientKind) ? '连接好了。照常工作就行。' : `连接好了。这个连接只在本人要求时查找，比如说：“看看组织里有没有适合这项工作的方法”。自动查找在 ${manageUrl(ctx.env)} 设置。` } : {}),
       ...(fixed && !await byCompanion(ctx) ? await insideOwn(ctx, fixed.org_id, false, async (c) => (await shut(c) ? {} : newsInPassing(c))) : {}),
     }
   },
@@ -248,7 +248,7 @@ export async function toldApart(ctx: Ctx, id: string, name: string): Promise<str
 /** `bind` is set by the preview, never by the caller: the person was told on the trusted page that this connection will use the organization. */
 const acceptInvite = defineOp<{ invitation_id: string; bind?: true }, unknown>({
   name: 'accept_invite', title: '接受邀请', scope: 'user', write: true, allowWhenStopped: false, input: INVITE_ID,
-  description: 'Use after the person has seen the inviter, organization and permissions from list_invites and clearly said to join. They approve it on a trusted page, then repeat the call with intent_id. Works once, only for the person invited. Returns the organization joined. A connection that had no organization uses this one from then on: in_use is true. Otherwise it is not in use yet: with org_binding per_session use select_org; with fixed the person has to connect again, as next says.',
+  description: 'Use when the person wants to join an organization that invited them. Take the number from list_invites; where two organizations look alike, ask which one is meant. Do not ask again whether to join: on confirm_url they read inviter, organization and permissions and decide. Then repeat the call with intent_id. Works once, only for the person invited. Returns the organization joined. A connection that had no organization uses this one from then on: in_use is true. Otherwise it is not in use yet: with org_binding per_session use select_org; with fixed the person has to connect again, as next says.',
   confirm: async (ctx, i) => {
     const fixed = ctx.connection.mode === 'single_org', bind = fixed && !(await ctx.tx.one('SELECT bound_org FROM connections WHERE id=$1', [ctx.connection.id]))!['bound_org'], v = await answerInvite(ctx, i.invitation_id, async (c, invite) => { await mayJoin(c); return invite })
     if (bind) i.bind = true
@@ -261,7 +261,7 @@ const acceptInvite = defineOp<{ invitation_id: string; bind?: true }, unknown>({
     // Only what the person was shown, and only while it is still true: they may have accepted another invitation here meanwhile.
     const used = bind && await ctx.tx.run(`UPDATE connections SET bound_org=$2, bound_membership_epoch=(SELECT epoch FROM memberships WHERE org_id=$2 AND user_id=$3) WHERE id=$1 AND mode='single_org' AND bound_org IS NULL AND status='active' AND epoch=$4`,
       [ctx.connection.id, joined.org_id, ctx.user.id, ctx.connection.epoch])
-    return used ? { ...joined, in_use: true, next: `这个连接现在固定使用这个组织，照常工作就行。自动查找没有开启，本人可以在 ${manageUrl(ctx.env)} 开启。` } : { ...joined, ...howToUse(ctx) }
+    return used ? { ...joined, in_use: true, next: `这个连接现在固定使用这个组织。它只在本人要求时查找，比如说：“看看组织里有没有适合这项工作的方法”。自动查找没有开启，本人可以在 ${manageUrl(ctx.env)} 开启。` } : { ...joined, ...howToUse(ctx) }
   },
 })
 
@@ -732,6 +732,8 @@ export async function stopLookupEverywhere(ctx: Ctx): Promise<void> {
 }
 /** How many of this person's connections still look things up by themselves, as far as it is up to the person. */
 export const lookingUp = (all: Row[]): number => all.filter((c) => c['auto_lookup_at'] && c['ready'] && (c['mode'] === 'session' || c['org_name'])).length
+/** Whether one of them does so as things stand: the person agreed, the organization allows it, and it is not paused for this kind of client. `orgs`: what one that chooses for each session may choose. */
+export const looksItself = (env: Env, c: Row, orgs: { lookup: boolean }[] = []): boolean => !!lookingUp([c]) && (c['mode'] === 'session' ? orgs.some((o) => o.lookup) : c['auto_suggest'] === true) && !env.lookupOffFor?.has(c['client_kind'])
 const stopAutomaticLookup = defineOp<{ connection_id?: string; everywhere?: boolean }, unknown>({
   name: 'stop_automatic_lookup', title: '停止自动查找', scope: 'user', write: true, repeatable: true,
   input: object({ connection_id: text({ description: 'Leave out for the connection in use. list_connections names the others.' }), everywhere: { type: 'boolean', description: 'true only if the person wants it off in all their connections.' } }),

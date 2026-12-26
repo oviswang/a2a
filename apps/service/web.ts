@@ -10,7 +10,7 @@ import { COPIES_REMAIN, JOIN_PAGE, plainName, safeEqual, sameName, tail } from '
 import { decideBinding, decideConfirmation, viewBinding, viewConfirmation, type Decision } from '#core/trusted.ts'
 import { getOp } from '#domain/registry.ts'
 import { changeConnection, changeOrgLookup, stopEverywhere, viewChoices, viewConnections, type Choice } from '#domain/connect.ts'
-import { FOUNDER, LABEL, lookingUp } from '#ops/identity.ts'
+import { FOUNDER, LABEL, lookingUp, looksItself } from '#ops/identity.ts'
 import { issueTicket, redeemDownload } from '#domain/downloads.ts'
 import { revealConnectorSecret } from '#domain/receipts.ts'
 import { agentName, isHelper, knownAgent, through, UNNAMED } from './agents.ts'
@@ -292,7 +292,8 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
         [t('断开一个客户端', 'Disconnect a client'), t('下面的〔断开连接〕', '“Disconnect” below'), t('只有那个客户端。你仍是组织成员', 'Only that client. You stay a member')]] as [string, string, string][] : []),
       ...(orgs.length ? [[t('退出组织', 'Leave an organization'), t('下面的〔退出组织…〕', '“Leave…” below'), t('你所有客户端在这个组织的访问。已批准的内容留在组织，其他组织不变', 'Your access there in every client. Approved content stays; other organizations do not change')]] as [string, string, string][] : [])]
     const table = html`<table><thead><tr><th>${t('你想要', 'You want')}</th><th>${t('怎么做', 'How')}</th><th>${t('影响', 'What it affects')}</th></tr></thead><tbody>${stops.map(([want, how, what]) => html`<tr><th>${want}</th><td>${how}</td><td>${what}</td></tr>`)}</tbody></table>`
-    send(res, t('我的连接', 'My connections'), html`<p>${connections.some((c) => c['ready'] && (c['mode'] === 'session' || c['org_name'])) && html`${t('连接好了。照常工作就行。', 'Connected. Just work as usual.')}<br>`}${connections.length ? t('这些客户端可以代表你使用 A2A.FUN。', 'These clients can use A2A.FUN on your behalf.') : t('现在没有客户端连接到你的账号。', 'No client is connected to your account now.')}</p>${!!(connections.length || orgs.length) && table}${looks > 1 && html`<form method="post">${csrf(me)}<div class="actions">${button('off_everywhere', t('全部关闭自动查找', 'Switch automatic lookup off everywhere'))}</div></form>`}
+    send(res, t('我的连接', 'My connections'), html`<p>${connections.some((c) => c['ready'] && (c['mode'] === 'session' || c['org_name'])) && html`${connections.some((c) => looksItself(env, c, orgs)) ? t('连接好了。照常工作就行。', 'Connected. Just work as usual.')
+      : t('连接好了。你的智能体只在你要求时查找，比如说：“看看组织里有没有适合这项工作的方法”。想让它在工作时自己查找，请看下面的“自动查找”。', 'Connected. Your agent looks only when you ask, for example: “See whether my organization has a method for this work.” To let it look by itself while you work, see “Automatic lookup” below.')}<br>`}${connections.length ? t('这些客户端可以代表你使用 A2A.FUN。', 'These clients can use A2A.FUN on your behalf.') : t('现在没有客户端连接到你的账号。', 'No client is connected to your account now.')}</p>${!!(connections.length || orgs.length) && table}${looks > 1 && html`<form method="post">${csrf(me)}<div class="actions">${button('off_everywhere', t('全部关闭自动查找', 'Switch automatic lookup off everywhere'))}</div></form>`}
       ${connections.map(row)}${!!connections.length && html`<h2>${t('开启自动查找意味着什么', 'What it means to switch automatic lookup on')}</h2>${lookupFacts(res)}<p class="muted">${t('开启后，新的对话会自动使用。正在进行的对话，对智能体说“开始自动查找”就可以。', 'After you switch it on, new conversations use it by themselves. In one that is already open, tell your agent “Start looking things up”.')}</p>`}
       ${!!orgs.length && html`<h2>${t('我的组织', 'My organizations')}</h2><p>${t('自动查找要两边都同意：每位成员为自己的客户端开启，所有者允许整个组织使用。', 'Automatic lookup takes both: each member switches it on for their own client, and an owner allows it for the organization.')}</p>${orgs.map(allowed)}`}${ways(res)}${whoami(res, me)}`)
   }))

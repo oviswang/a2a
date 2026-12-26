@@ -396,7 +396,7 @@ test('joining or creating in the chat says what is needed to use it, and select_
   await w.person('una'); const none = (await s.authorize({ user: 'una', clientName: 'ChatGPT' })).accessToken, id = await invite('una@demo.invalid')
   const never = await ask(none, 'select_org', { org_id: 'studio' }); assert.equal(never.code, 'ORG_NOT_SELECTED'); assert.match(never.message, /No organization was chosen when this connection was authorized.*connect A2A\.FUN again/)
   const asked = await ask(none, 'accept_invite', { invitation_id: id }); assert.deepEqual([asked.status, await count('una')], ['confirmation_required', { connections: 1, memberships: 0, orgs: 0 }]); await s.approvePage('una', asked.confirm_url)
-  const joined = (await s.http(none, 'accept_invite', { input: {}, intent_id: asked.intent_id })).body['data']; assert.deepEqual([joined.status, joined.in_use], ['joined', true]); assert.match(joined.next, /Just work as usual.*\/connections/)
+  const joined = (await s.http(none, 'accept_invite', { input: {}, intent_id: asked.intent_id })).body['data']; assert.deepEqual([joined.status, joined.in_use], ['joined', true]); assert.match(joined.next, /looks only when the person asks.*\/connections/)
   const fixed = await s.authorize({ user: 'una', clientName: 'ChatGPT', singleOrg: 'studio' }); await w.sql(`UPDATE memberships SET status='removed' WHERE org_id='studio' AND user_id='user_una'`)
   assert.match((await ask(fixed.accessToken, 'select_org', { org_id: 'studio' })).message, /The person has left the organization of this connection.*connect A2A\.FUN again/)
   const session = await w.connect('una'), id2 = await invite('una@demo.invalid'); assert.equal((await session.confirmed('accept_invite', { invitation_id: id2 })).next, undefined, 'there select_org will do')
@@ -494,11 +494,15 @@ test('an earlier agreement is shown with its date and kept, only for this person
   const a = await at(), no = await a.choose('org:guild', { ...again('guild', false), org_name: 'Something' }); assert.equal(no.status, 422); assert.deepEqual(shown(no), [['guild', false]])
 })
 
-test('once an organization is in use, the page and whoami say that nothing is left to do', async () => {
-  const OK = '连接好了。照常工作就行。', say = async (user: string) => (await s.browser(user).open('/connections')).text.includes(OK)
+test('once an organization is in use, the page and whoami say that it works, and without automatic lookup how to ask and where to switch it on', async () => {
+  const OK = '连接好了。照常工作就行。', ASK = '连接好了。你的智能体只在你要求时查找，比如说：“看看组织里有没有适合这项工作的方法”。想让它在工作时自己查找，请看下面的“自动查找”。', say = async (user: string) => { const page = (await s.browser(user).open('/connections')).text; return page.includes(OK) ? 'on' : page.includes(ASK) ? 'ask' : null }
+  const ASKED = `Connected. This connection looks only when the person asks, for example: “See whether my organization has a method for this work.” Automatic lookup is set at ${s.origin}/connections .`
   await w.join('wim', 'studio'); await w.person('xia'); const fixed = await s.authorize({ user: 'wim', clientName: 'Some Agent', singleOrg: 'studio' }), none = await s.authorize({ user: 'xia', clientName: 'Some Agent' })
-  assert.deepEqual([(await ask(fixed.accessToken, 'whoami')).note, (await ask(none.accessToken, 'whoami')).note], ['Connected. Just work as usual.', undefined]); assert.deepEqual([await say('wim'), await say('xia')], [true, false])
-  const b = s.browser('wim'); await b.open('/language/en?next=/signed-in'); assert.match((await b.open('/connections')).text, /Connected\. Just work as usual\./)
+  assert.deepEqual([(await ask(fixed.accessToken, 'whoami')).note, (await ask(none.accessToken, 'whoami')).note], [ASKED, undefined]); assert.deepEqual([await say('wim'), await say('xia')], ['ask', null])
+  // On, it is said to work by itself only where the organization allows it too.
+  await w.join('wes', 'studio'); const on = await s.authorize({ user: 'wes', clientName: 'Some Agent', singleOrg: 'studio', autoLookup: true }), was = (await w.sql(`SELECT auto_suggest FROM orgs WHERE id='studio'`))[0]!['auto_suggest'], note = async () => [(await ask(on.accessToken, 'whoami')).note, await say('wes')]
+  await w.sql(`UPDATE orgs SET auto_suggest=true WHERE id='studio'`); assert.deepEqual(await note(), ['Connected. Just work as usual.', 'on']); await w.sql(`UPDATE orgs SET auto_suggest=false WHERE id='studio'`); assert.deepEqual(await note(), [ASKED, 'ask']); await w.sql(`UPDATE orgs SET auto_suggest=$1 WHERE id='studio'`, [was])
+  const b = s.browser('wim'); await b.open('/language/en?next=/signed-in'); assert.match((await b.open('/connections')).text, /Connected\. Your agent looks only when you ask/)
 })
 
 test('the line for standing instructions shows only beside a switch that is on, and only for clients that need it', async () => {
