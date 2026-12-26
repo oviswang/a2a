@@ -126,7 +126,7 @@ test('when the database or the export store breaks, and its error quotes everyth
 /** Starts the real process with one setting broken and returns all that it printed. */
 const refused = async (env: Record<string, string>) => { const p = startService(env), code = await p.exit; assert.equal(code, 1, p.output()); return p.output() }
 const PROD = { NODE_ENV: 'production', DATABASE_URL: 'postgresql://app@127.0.0.1:1/a2a', APP_ORIGIN: 'https://a2a.fun', OIDC_ISSUER: 'https://login.a2a.fun', OIDC_CLIENT_ID: 'a2a', OIDC_CLIENT_SECRET: mark('oidc').padEnd(40, 'x'),
-  OBJECT_STORE: 'file:///data', CONNECTOR_MASTER_KEY: mark('connector').padEnd(40, 'x'), COOKIE_KEYS: mark('cookie').padEnd(40, 'x'), OAUTH_JWKS: JSON.stringify(devJwks()), ORG_CREATION: 'open', TOOL_LIST: 'short', ORG_LEARNING: 'off', PORT: '0', ALERT_WEBHOOK_URL: `https://localhost.localdomain/${mark('hook')}` }
+  OBJECT_STORE: 'file:///data', CONNECTOR_MASTER_KEY: mark('connector').padEnd(40, 'x'), COOKIE_KEYS: mark('cookie').padEnd(40, 'x'), OAUTH_JWKS: JSON.stringify(devJwks()), ORG_CREATION: 'open', TOOL_LIST: 'short', ORG_LEARNING: 'off', TRUST_PROXY_HOPS: '1', PORT: '0', ALERT_WEBHOOK_URL: `https://localhost.localdomain/${mark('hook')}` }
 
 test('start-up failures of the real process name the setting or a code, nothing they hold', async () => {
   const u = new URL(w.url), at = `${u.hostname || '127.0.0.1'}:${u.port || 5432}`

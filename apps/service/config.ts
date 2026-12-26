@@ -109,7 +109,9 @@ export function loadConfig(e: Record<string, string | undefined> = process.env):
   if (exportHours < 1) problems.push('EXPORT_TTL must be at least 1 hour')
   const evalLimits = { maxCalls: int('EVAL_MAX_CALLS', 0), maxCostMinor: int('EVAL_MAX_COST_MINOR', 0) }
   const storageLimit = int('ORG_STORAGE_MB', production ? 100 : 0) * 1024 * 1024
-  const trustProxyHops = int('TRUST_PROXY_HOPS', 0)
+  // Forgotten, all people behind the proxy would share the limits of one address, and nobody would see why.
+  if (production) need('TRUST_PROXY_HOPS')
+  const trustProxyHops = int('TRUST_PROXY_HOPS', 0, 0, 5)
   const confirmTtlMinutes = int('CONFIRM_TTL_MINUTES', 10, 1, 60), downloadTtlMinutes = int('DOWNLOAD_TTL_MINUTES', 5, 1, 15), maxOrgsPerPerson = int('MAX_ORGS_PER_PERSON', 5, 1, 1000)
   // Whoever runs a public service has to decide this, not discover it.
   const creators = production ? need('ORG_CREATION') : get('ORG_CREATION') ?? 'open'
