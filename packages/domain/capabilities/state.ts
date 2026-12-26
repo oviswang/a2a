@@ -134,7 +134,7 @@ export async function counterexamples(tx: Reads, nodes: Node[]): Promise<Counter
     ORDER BY ref, n.t, n.i, n.r`, nodeParams(nodes))).map((x) => ({ of: { type: x['t'], id: x['i'], revision: x['r'] }, ref: x['ref'], critical: x['critical'], late: x['late'] }))
 }
 /** SQL on a failure `v` with its asset_details `d`: it is known to concern this asset at revision `to` or an earlier one. It names one, is linked to one or to a capability that contained one, or an accepted revision on the way was made to answer it. */
-export const CONCERNS = (id: string, to: string): string => `(EXISTS (SELECT 1 FROM regexp_matches(v.payload::text||coalesce(d.details::text,''), '(?:^|[^a-z0-9._-])'||replace(${id},'.','\\.')||'@([0-9]{1,9})(?![0-9])', 'g') AS m WHERE m[1]::int<=${to})
+export const CONCERNS = (id: string, to: string): string => `(position(${id}||'@' IN v.payload::text||coalesce(d.details::text,''))>0 AND EXISTS (SELECT 1 FROM regexp_matches(v.payload::text||coalesce(d.details::text,''), '(?:^|[^a-z0-9._-])'||replace(${id},'.','\\.')||'@([0-9]{1,9})(?![0-9])', 'g') AS m WHERE m[1]::int<=${to})
   OR EXISTS (SELECT 1 FROM links l WHERE l.org_id=v.org_id AND l.dst_type='asset' AND l.dst_id=v.asset_id AND l.dst_rev=v.revision AND l.relation='contradicted_by' AND ((l.src_type='asset' AND l.src_id=${id} AND l.src_rev<=${to})
     OR EXISTS (SELECT 1 FROM links m WHERE m.org_id=l.org_id AND m.src_type=l.src_type AND m.src_id=l.src_id AND m.src_rev=l.src_rev AND m.dst_type='asset' AND m.dst_id=${id} AND m.dst_rev<=${to})))
   OR EXISTS (SELECT 1 FROM submissions s WHERE s.org_id=v.org_id AND s.asset_id=${id} AND s.status='accepted' AND s.result_revision<=${to} AND v.asset_id||'@'||v.revision=ANY(s.regression_refs)))`

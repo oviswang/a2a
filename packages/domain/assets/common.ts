@@ -93,5 +93,21 @@ export async function openConflicts(ctx: Ctx, id: string, revision: number): Pro
      LEFT JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision
      WHERE mine.org_id=app_org() AND mine.issue_type='conflict' AND mine.status<>'closed' AND mine.target_type='asset' AND mine.target_id=$4 AND mine.target_rev=$5
      ORDER BY v.asset_id, v.revision`, [...accessParams(ctx), id, revision])
-  return rows.map((r) => ({ issue_id: r['issue_id'], other: { ref: refOf(r), statement: r['details']?.statement ?? null, source: r['payload'].source ?? null, valid_from: r['payload'].valid_from ?? null, valid_until: r['details']?.valid_until ?? null } }))
+  return rows.map((r) => ({ issue_id: r['issue_id'], other: { ref: refOf(r), statement: r['details']?.statement ?? r['payload'].rubric ?? null, source: r['payload'].source ?? null, valid_from: r['payload'].valid_from ?? null, valid_until: r['details']?.valid_until ?? null } }))
+}
+
+/** The versions that some access rows `a` are about, as `v`, with the license as `l`, the details as `d` and, for a resource, what it is itself used under as `u`. */
+export const versionsOf = (access: string): string => `${access} a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision
+  JOIN licenses l ON l.org_id=v.org_id AND l.license_id=v.license_id LEFT JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision
+  LEFT JOIN licenses u ON v.kind='resource' AND u.org_id=v.org_id AND u.license_id=d.details->>'rights_ref'`
+/** Takes accessParams() as its first three parameters. */
+export const READABLE = versionsOf('asset_access($1,$2,$3)')
+/** The earliest end of the license, given as `license_until`, the content or the resource. */
+export const validUntil = (v: Row): string | null => [v['license_until']?.toISOString(), v['details']?.valid_until, v['kind'] === 'resource' ? v['payload'].expires_at : null]
+  .filter((x): x is string => typeof x === 'string').sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null
+/** Deliberately high, because the reader's tokenizer is unknown. */
+export function estimateTokens(s: string): number {
+  let ascii = 0
+  for (const c of s) if (c.charCodeAt(0) < 128) ascii++
+  return Math.ceil(ascii / 3 + ([...s].length - ascii) * 1.5)
 }

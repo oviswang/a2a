@@ -45,12 +45,13 @@ const HEADINGS: Record<string, string> = {
   '问题（原文）': 'Question (your exact text)', 你原来的问题: 'Your question so far', 相关版本: 'About this version', 谁能看到: 'Who can see it', 一起处理的问题: 'Dealt with together', 也会找到: 'This wording also finds', 你写的内容: 'What you wrote', 一起收回的提问数: 'Your questions, taken back with you',
   // L3
   // L4
+  谁能看到反例: 'Who sees the counterexample', 谁能看到你的名字: 'Who sees your name', 批准后和新版本一起显示: 'Shown with the new version once approved',
   // L5
 }
 export const heading = (key: string, zh: string): string => own(HEADINGS, key) ?? own(HEADINGS, zh) ?? zh
 
 /** Preview fields whose text we write. Everywhere else a sentence belongs to a person, even if it reads like one of ours. */
-export const OURS = new Set(['谁能看到', '评分规则', '标准内容', '盲评', '你的权限', '默认许可', '自动查找', '权限', '现有权限', '调整为', '影响', '再次加入', '说明', '原来', '改为', '立即停止', '备份', '操作', '有效期至', '可见范围', '注意', '形式', '方式', '结论', '结果', '你的裁定', '当前推荐', '交付方式', '资料变化', '复验日期', '原复验日期', '理由给谁看', 'not_included', 'visible_during_review'])
+export const OURS = new Set(['谁能看到', 'counterexample_seen_by', 'name_seen_by', '评分规则', '标准内容', '盲评', '你的权限', '默认许可', '自动查找', '权限', '现有权限', '调整为', '影响', '再次加入', '说明', '原来', '改为', '立即停止', '备份', '操作', '有效期至', '可见范围', '注意', '形式', '方式', '结论', '结果', '你的裁定', '当前推荐', '交付方式', '资料变化', '复验日期', '原复验日期', '理由给谁看', 'not_included', 'visible_during_review'])
 /** Our words and sentences. {} is somebody's own text or a version and stays as it is; {t} is more of ours. */
 const SAYS: Record<string, string> = {
   // codes, after html.ts has turned them into its Chinese words
@@ -154,6 +155,8 @@ const SAYS: Record<string, string> = {
   '其留下的提问（如有）会一起收回，文字会清除。': 'Questions they left, if any, are taken back with them, and their text is erased.', '你留下的提问也会收回，文字会清除。': 'The questions you left are taken back too, and their text is erased.',
   // L3
   // L4
+  '其他成员看不到你的名字。维护人和所有者能看到，组织导出的资料里也有。': 'Other members do not see your name. Maintainers and owners do, and it is in what the organization exports.',
+  '批准后，这个反例会和新版本一起显示给能读到它的人。': 'After approval, this counterexample is shown with the new version to everybody who may read it.',
   // L5
 }
 /** Most words first, so that a mere form such as "a: b" is tried last. */

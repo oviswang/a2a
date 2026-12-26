@@ -171,7 +171,7 @@ test('a database in use at 022 goes up to the newest version: every kind recorde
   const db = new Db(url, 4), w = new World(url, db)
   try {
     const mei = await w.session('mei', 'claude_code', 'studio'), zhou = await w.session('zhou', 'codex', 'studio')
-    for (const [kind, { payload, details }] of kinds) { const v = await zhou.call('get_version', { ref: `old-${kind}@1` }); assert.deepEqual([v.payload, v.details, v.usable, v.author], [payload, details, true, 'lin'], kind) }
+    for (const [kind, { payload, details }] of kinds) { const v = await zhou.call('get_version', { ref: `old-${kind}@1` }); assert.deepEqual([v.payload, v.details, v.usable, v.author, (await mei.call('get_version', { ref: `old-${kind}@1` })).author], [payload, details, true, null, 'lin'], kind) }
     assert.equal((await zhou.call('report_use', { explicit: true, ref: 'asset:old-decision@1', purpose: 'internal_production', task_alias: 'e2' })).ref, 'asset:old-decision@1')
     const issue = (await mei.call('list_issues', { status: 'closed' })).issues.find((i: any) => i.issue_id === 'i-old'); assert.deepEqual([issue.occurrences, issue.attempts.length, issue.follow_up_result], [2, 2, null])
     assert.deepEqual((await mei.call('list_due_reviews')).follow_ups.map((f: any) => f.issue_id), ['i-old'])

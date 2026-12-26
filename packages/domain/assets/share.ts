@@ -44,7 +44,8 @@ const discover = defineOp<{ summary: string; consent: { allow_remote_dedupe: tru
   },
 })
 
-export interface Content { title: string; payload: Obj; details: Obj; applicability: Applicability; reader_ids: string[]; change?: { counterexample: Obj; expected_change: string; rollback_when?: string } }
+export interface Content { title: string; payload: Obj; details: Obj; applicability: Applicability; reader_ids: string[]; change?: { counterexample: Obj; expected_change: string; rollback_when?: string
+  /** The person was told that the counterexample will stand beside the version made of this, see beside.ts. Without it, it never does. */ beside?: true } }
 export interface Proposal {
   purpose: 'share' | 'change'; asset_id: string; kind: Kind; base_revision: number; content: Content; audience: Audience; license_id: string; export_allowed: boolean
   source_ref: string | null; reviewer_id: string | null; regression_refs: string[]; rollback_ref: string | null; origin_known: boolean
@@ -117,7 +118,7 @@ async function preview(ctx: Ctx, p: Proposal, origin: Origin | undefined, replac
   if (p.kind === 'workflow' && [content.details['ordered_steps']].flat().some((s) => [LATER, LATER_EN].includes(String(s?.['action']).trim()))) return fail('INVALID', '有步骤的内容还没有对你显示，不能照原样提交。请让维护人修改这条流程。')
   if (p.audience !== 'restricted' && content.reader_ids.length) return fail('INVALID', p.audience === 'callable' ? '仅可调用的方法全员都能找到，正文只给维护人和审核人，不需要指定读者。' : '全组织可见时不需要指定读者。')
   if (p.audience === 'restricted' && !content.reader_ids.length) return fail('INVALID', '限定成员时请指定读者。')
-  const { license, base, readers, reviewer, others } = await admissible(ctx, p), restricted = p.audience === 'restricted'
+  const { license, base, readers, reviewer, others } = await admissible(ctx, p), restricted = p.audience === 'restricted', { beside, ...change } = content.change ?? {}
   const { problems, unverified } = await readiness(ctx, p)
   if (p.source_ref && p.source_ref.includes('@') && !(await refReadable(ctx, p.source_ref))) problems.push({ field: 'source_ref', rule: 'ref_unavailable' })
   const flags = [...(problems.length ? ['incomplete'] : []), ...(p.origin_known ? [] : ['origin_unknown']), ...(unverified ? ['unverified'] : [])]
@@ -133,11 +134,12 @@ async function preview(ctx: Ctx, p: Proposal, origin: Origin | undefined, replac
     license: { license_id: license['license_id'], label: license['label'], purposes: license['purposes'], valid_until: license['valid_until']?.toISOString() ?? null },
     readers: p.audience !== 'restricted' ? p.audience : readers.map((r) => r['alias']), reviewer: reviewer?.['alias'] ?? null,
     visible_during_review: !reviewer ? (others ? '你和能看到原版本的维护人' : '你和维护人') : !restricted ? `你、${reviewer['alias']}和维护人` : base ? `你、${reviewer['alias']}和这项资产的维护人` : `你和${reviewer['alias']}`,
+    name_seen_by: '其他成员看不到你的名字。维护人和所有者能看到，组织导出的资料里也有。',
     source_ref: p.source_ref, not_ready: problems, flags, hints: hintsFor(p.kind, p.asset_id, content.payload, content.details, p.source_ref, content.applicability), duplicate_of: same ? refOf(same) : null, similar: await similar(ctx, content.title, 3),
     contradicts: p.kind === 'knowledge' ? await contradicting(ctx, { asset_id: p.asset_id, ...content }) : [],
     ...(filled.length ? { filled_in: filled } : {}),
     ...(content.change || p.regression_refs.length ? { regression_refs: p.regression_refs } : {}),
-    ...(content.change ? { change: content.change, rollback_ref: p.rollback_ref, open_issues: await openIssues(ctx, base!), earlier_rejections: await earlierRejections(ctx, p) } : {}),
+    ...(content.change ? { change, ...(beside ? { counterexample_seen_by: '批准后，这个反例会和新版本一起显示给能读到它的人。' } : {}), rollback_ref: p.rollback_ref, open_issues: await openIssues(ctx, base!), earlier_rejections: await earlierRejections(ctx, p) } : {}),
   }
   const c = await openConfirmation(ctx, ACTION, { ...p, member_since: since([...readers, reviewer]) }, sheet as Record<string, Json>)
   return { ...c, target_org_id: ctx.org.id, asset_id: p.asset_id, base_revision: p.base_revision, ready_for_review: problems.length === 0, superseded_confirmations: superseded, before: (base?.['applicability'].task_kinds ?? []) as string[] }
@@ -244,7 +246,7 @@ const propose = defineOp<Change, unknown>({
     if (back.id === base['asset_id'] && back.revision > base['revision']) return fail('INVALID', '回退目标不能比基线更新。')
     return toConfirm(ctx, await preview(ctx, {
       purpose: 'change', asset_id: base['asset_id'], kind: base['kind'], base_revision: base['revision'], audience: i.audience ?? base['scope'], license_id: i.license_id ?? base['license_id'], export_allowed: i.export_allowed ?? base['export_allowed'],
-      content: { title: i.title ?? base['title'], ...settle(base['kind'], i.payload, i.details ?? {}), applicability: i.applicability ?? base['applicability'], reader_ids: i.reader_ids ?? [], change: { counterexample: i.counterexample, expected_change: i.expected_change, rollback_when: i.rollback_when } },
+      content: { title: i.title ?? base['title'], ...settle(base['kind'], i.payload, i.details ?? {}), applicability: i.applicability ?? base['applicability'], reader_ids: i.reader_ids ?? [], change: { counterexample: i.counterexample, expected_change: i.expected_change, rollback_when: i.rollback_when, ...(ctx.env.orgLearning === 'off' ? {} : { beside: true as const }) } },
       source_ref: i.source_ref ?? i.baseline_ref, reviewer_id: i.reviewer_id ?? null, regression_refs: i.regression_refs, rollback_ref: i.rollback_ref, origin_known: i.origin?.org_id === ctx.org.id,
     }, i.origin, i.replaces_intent_id))
   },
@@ -283,6 +285,7 @@ const commit = defineOp<{ intent_id: string; digest?: string }, unknown>({
     const m = await ctx.tx.one('SELECT status, epoch FROM memberships WHERE org_id=$1 AND user_id=$2 FOR SHARE', [ctx.org.id, ctx.user.id])
     if (m?.['status'] !== 'active' || m['epoch'] !== ctx.org.membershipEpoch) return notFound()
     const p = (await consumeConfirmation(ctx, ACTION, i.intent_id)).payload as Proposal
+    if (ctx.env.orgLearning === 'off') delete p.content.change?.beside          // switched off since the preview: then it never stands beside the version
     const { readers, reviewer } = await admissible(ctx, p, true), named = since([...readers, reviewer])
     if (Object.entries(named).some(([id, joined]) => p.member_since?.[id] !== joined)) return fail('CONFIRMATION_REQUIRED', '指定的成员在你确认后离开并重新加入过，请重新预览并确认。')
     const { problems, unverified } = await readiness(ctx, p)

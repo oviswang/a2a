@@ -122,9 +122,11 @@ test('members without that task see no button, and strangers see nothing at all'
 })
 
 test('before one\'s own check, neither the author nor that others have checked can be read or inferred', async () => {
-  const { w, lin, mei, ana, web } = await studio(), ref = await candidate(lin, mei), at = `/do/version/${ref}/studio`
+  const { w, lin, mei, ana, web, as } = await studio(), ref = await candidate(lin, mei), at = `/do/version/${ref}/studio`
   const plain = (p: Page) => main(p).replace(/name="(csrf|once|seen)" value="[^"]*"/g, '')
   const quiet = [plain(await web.ana.open(at)), plain(await web.ana.open('/do'))]; assert.match(quiet[0]!, /你检查之后才显示/); assert.ok(!quiet[0]!.includes('>lin<'))
+  // A member who uses a method is not promised a name that they will never be shown.
+  const used = plain(await (await as('zhou')).open('/do/version/workflow@1/studio')); assert.match(used, /只有维护人和所有者能看到/); assert.ok(!used.includes('>lin<') && !used.includes('你检查之后才显示'))
   await w.join('zed', 'studio', ['member', 'maintainer']); const zhou = await w.session('zed', 'claude_code', 'studio')
   await zhou.confirmed('record_review', { target: `asset:${ref}`, sample_digest: 'sample-z', rubric_ref: 'judgment@1', verdict: 'fail', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'z1', result: 'fail', must_pass: true }], reasons: '周的理由不能提前看到。' })
   const after_ = [plain(await web.ana.open(at)), plain(await web.ana.open('/do'))]; for (const t of after_) for (const x of ['周的理由', '>zed<', 'sample-z', '>lin<']) assert.ok(!t.includes(x), x)

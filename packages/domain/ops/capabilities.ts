@@ -97,7 +97,7 @@ const getCapability = defineOp<CapabilityQuery, unknown>({
 interface LinkInput { src: string; dst: string; relation: Relation; requirement: Requirement; scope?: string; basis: string; valid_until?: string }
 const linkAssets = defineOp<LinkInput, unknown>({
   name: 'link_assets', title: '关联两个固定版本', scope: 'org', write: true, allow: KEEPERS, sensitive: true,
-  description: 'Use to record how two fixed versions relate: src depends on, is governed by, uses, is validated or contradicted by, is derived from, produced, or supersedes dst. Returns link_id. "required" means src may not be used without dst. validated_by points at a success, contradicted_by at a failure, a piece of knowledge or an outcome, uses_resource at a resource, produced_outcome at an outcome, governed_by at a judgment, knowledge or decision. Loops of required parts or of replacements are refused, and an older revision cannot supersede a newer one. contradicted_by between two current pieces of knowledge also opens a conflict on both, listed under conflicts: neither is recommended until a maintainer settles it with resolve_conflict. A link states a relationship and its basis; it does not prove cause or quality.',
+  description: 'Use to record how two fixed versions relate: src depends on, is governed by, uses, is validated or contradicted by, is derived from, produced, or supersedes dst. Returns link_id. "required" means src may not be used without dst. validated_by points at a success, contradicted_by at a failure, knowledge, a judgment or an outcome, uses_resource at a resource, produced_outcome at an outcome, governed_by at a judgment, knowledge or decision. Loops of required parts or of replacements are refused, and an older revision cannot supersede a newer one. contradicted_by between two current pieces of knowledge or judgment also opens a conflict on both, listed under conflicts: neither is recommended until a maintainer settles it with resolve_conflict. A link states a relationship and its basis; it does not prove cause or quality.',
   input: object({
     src: NODE_REF, dst: NODE_REF, relation: { enum: [...RELATIONS] }, requirement: { enum: ['required', 'optional', 'evidence'] },
     scope: { type: 'string', maxLength: 200, description: 'Where the relationship holds.' }, basis: str(1000, 'Why this relationship is believed.'),
@@ -113,8 +113,8 @@ const linkAssets = defineOp<LinkInput, unknown>({
     // Checked last so that a loop is reported as a loop. The transaction undoes the insert.
     if (i.requirement === 'required' && ['verified', 'retired'].includes(from['status'])) return fail('PRECONDITION', '已验证的版本不能再增加必要资料，请发布新版本。')
     await ctx.audit('link.created', nodeRef(src), { link_id, dst: nodeRef(dst), relation: i.relation })
-    // A maintainer who sees two facts contradict each other says so here: the same stop as for a contradiction found on acceptance.
-    const facts = i.relation === 'contradicted_by' && src.id !== dst.id && [from, to].every((v) => v['kind'] === 'knowledge' && ['verified', 'candidate'].includes(v['status']))
+    // A maintainer who sees two facts or standards contradict each other says so here: the same stop as for a contradiction found on acceptance.
+    const facts = i.relation === 'contradicted_by' && src.id !== dst.id && [from, to].every((v) => ['knowledge', 'judgment'].includes(v['kind']) && ['verified', 'candidate'].includes(v['status']))
     if (facts) await ctx.tx.lock(`knowledge:${ctx.org.id}`)
     const conflicts = facts ? await openConflictIssues(ctx, formatRef(src.id, src.revision), [formatRef(dst.id, dst.revision)]) : []
     return { link_id, src: nodeRef(src), dst: nodeRef(dst), relation: i.relation, requirement: i.requirement, ...(facts ? { conflicts } : {}) }
