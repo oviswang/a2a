@@ -185,7 +185,7 @@ test('limits: 5 open, 3 additions without an answer, 10 a day; each for one pers
 })
 
 test('nobody else to take it: said before it is left, and shown to no one more', async () => {
-  const v = await world(); await v.join('solo', 'guild', ['member', 'maintainer', 'owner']); await v.sql(`UPDATE memberships SET permissions='{member}' WHERE org_id='guild' AND user_id<>'user_solo'`); const solo = await v.session('solo', 'codex', 'guild')
+  const v = await world(); v.env.orgLearning = 'on'; await v.join('solo', 'guild', ['member', 'maintainer', 'owner']); await v.sql(`UPDATE memberships SET permissions='{member}' WHERE org_id='guild' AND user_id<>'user_solo'`); const solo = await v.session('solo', 'codex', 'guild')
   const p = await solo.call('leave_question', ask()); assert.ok(p.preview['说明'].includes('现在没有可以处理它的维护人。它会留在“待认领”，不会给更多人看。')); await solo.approve(p.intent_id); assert.equal((await solo.call('leave_question', {}, { intentId: p.intent_id })).status, 'waiting')
   assert.equal((await solo.call('list_questions')).questions.length, 0)
   await assert.rejects(migrate(v.url, 'down', (await migrate(v.url, 'status')).filter((l) => l.split(' ')[1]! >= '044').length), /members have left questions/); assert.equal((await v.sql('SELECT 1 FROM questions')).length, 1)

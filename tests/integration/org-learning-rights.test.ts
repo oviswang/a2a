@@ -20,6 +20,7 @@ import { applicability, complete, judgeAll, LICENSE, share, submit, world } from
 const FINAL = false
 
 const w = await world(), s = await startTestService(w); after(() => s.close())
+w.env.orgLearning = 'on'                                       // what the switch stops is in org-learning-switch.test.ts
 await judgeAll(w)
 type Obj = Record<string, any>
 
