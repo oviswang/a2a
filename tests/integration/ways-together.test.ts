@@ -222,7 +222,7 @@ test('W1: more rights or fewer, also of oneself: every fixed connection goes on 
   // Removed and invited back: nothing from before works again, also after the next change, and the sentence and the page say what helps.
   await mei.confirmed('remove_member', { user_id: 'user_rea' }); const { invitation_id } = await mei.confirmed('invite_member', { user_id: 'user_rea' }); await (await w.connect('rea')).confirmed('accept_invite', { invitation_id }); await set('user_rea', 'maintainer')
   const shut = await every('suggest_assets', LOOKUP); assert.deepEqual(codes(shut), ['ORG_NOT_SELECTED']); for (const g of shut) assert.match(g.body['message'], /disconnect A2A\.FUN in this agent and connect it again/)
-  for (const lang of ['zh', 'en']) { const old = entry(await connections('rea', lang), await idOf(doors[0]!)); assert.match(old, lang === 'zh' ? /你仍是那个组织的成员，但这个连接不能再用。请在智能体里重新连接，再断开这个/ : /You belong to that organization, but this connection no longer works\. Connect again in the client, then disconnect this one/); assert.doesNotMatch(old, /自动查找<\/dt>|Automatic lookup<\/dt>|value="off"/) }
+  for (const lang of ['zh', 'en']) { const old = entry(await connections('rea', lang), await idOf(doors[0]!)); assert.match(old, lang === 'zh' ? /你仍是那个组织的成员，但这个连接不能再用。请在智能体里重新连接，再断开这个/ : /You belong to that organization, but this connection no longer works\. Connect again in the agent, then disconnect this one/); assert.doesNotMatch(old, /自动查找<\/dt>|Automatic lookup<\/dt>|value="off"/) }
 })
 
 const register = async (body: Obj) => { const r = await fetch(`${s.origin}/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json() as Obj } }

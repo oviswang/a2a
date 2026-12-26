@@ -13,6 +13,8 @@ import { toolFor } from '#service/tools.ts'
 import { world, type World } from '../harness.ts'
 
 const w: World = await world(), s: TestService = await startTestService(w)
+/** What an operation for a trusted session answers elsewhere: with ORG_LEARNING=off what it adds is closed for everybody, before anything else is asked. */
+const refusal = (o: (typeof allOps)[number]): string => (w.env.orgLearning === 'off' && (o.orgLearning === true || o.orgLearning?.({})) ? 'UNAVAILABLE' : 'UNTRUSTED_SESSION')
 after(() => s.close())
 
 /** Hosted connections are not sent these, so the SDK cannot check answers against them: `call` below does. */
@@ -178,7 +180,7 @@ test('helpers: any other operation is found, runs through the same checks, and w
   // Neither the operations that need a trusted session, which name the person's own page where there is one, nor choosing one, nor the summary that the Companion shows first.
   for (const n of ['select_org', 'context_status', 'close_context']) { const r = await inside(mei, n === 'context_status' ? 'read' : 'change', n, {}); assert.equal(r['code'], 'NEW_SESSION_REQUIRED', n); assert.match(r['message'], /^This connection always uses one organization\..*\/connections/, 'no Companion changes that') }
   for (const o of LISTED.filter((x) => x.sensitive || x.name === 'discover_candidates')) {
-    const r = await inside(mei, o.write ? 'change' : 'read', o.name, { idempotency_key: newSecret() }); assert.equal(r['code'], 'UNTRUSTED_SESSION', o.name); const page = o.page?.({}); if (page === undefined) assert.match(r['message'], /A2A Companion/); else { assert.equal((r['details'] as any).page, `${s.origin}/do${page && `/${page}`}`, o.name); assert.doesNotMatch(r['message'], /Companion/) }
+    const r = await inside(mei, o.write ? 'change' : 'read', o.name, { idempotency_key: newSecret() }); assert.equal(r['code'], refusal(o), o.name); if (refusal(o) === 'UNAVAILABLE') continue; const page = o.page?.({}); if (page === undefined) assert.match(r['message'], /A2A Companion/); else { assert.equal((r['details'] as any).page, `${s.origin}/do${page && `/${page}`}`, o.name); assert.doesNotMatch(r['message'], /Companion/) }
   }
   assert.equal((await inside(lin, 'change', 'invite_member', { email: 'x@demo.invalid', idempotency_key: 'k' }))['code'], 'FORBIDDEN', 'a member hears that it is not theirs to do')
   // Not even with the handle of a real session, where the Companion would have asked the person.
@@ -316,8 +318,8 @@ test('[S04] a client without reliable session isolation gets one organization, n
 
   const sensitive = allOps.filter((o) => o.sensitive)
   assert.ok(sensitive.length > 5)
-  for (const op of sensitive.filter((o) => !o.httpOnly)) assert.equal((await single.call(op.name, {}))['code'], 'UNTRUSTED_SESSION', op.name)
-  for (const op of sensitive) assert.equal((await s.http(single.token(), op.name)).body['code'], 'UNTRUSTED_SESSION', op.name)
+  for (const op of sensitive.filter((o) => !o.httpOnly)) assert.equal((await single.call(op.name, {}))['code'], refusal(op), op.name)
+  for (const op of sensitive) assert.equal((await s.http(single.token(), op.name)).body['code'], refusal(op), op.name)
   // It stays in the organization picked on the consent page.
   assert.equal((await single.call('select_org', { org_id: 'guild' })).isError, true)
 
