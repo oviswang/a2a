@@ -117,8 +117,8 @@ h1 span { color: var(--lime) }
 /* Which ways there are; each button shows only its agents. */
 #ways-in { margin-top: 34px }
 #ways-in :is(h2, h3) { margin: 0 0 12px; font-size: 1.2rem }
-#ways-in p { color: #c9ccc5 }
-#ways-in div { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 18px }
+#ways-in p { color: #c9ccc5; max-width: 44em }
+#ways-in div { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 24px }
 #ways-in button { min-height: 40px; padding: 5px 14px; border: 1px solid #6a6d66; border-radius: 200px; font-size: .9rem }
 #ways-in button span { margin-inline-start: 4px; font: .86rem var(--mono); color: var(--lime) }
 #ways-in button:hover { color: inherit; border-color: var(--lime) }
@@ -157,6 +157,7 @@ code:not(.line, .terminal code) { display: block; font: .9rem/1.55 var(--mono); 
 .more { width: 100%; margin-top: 14px; padding-block: 12px; text-align: center; color: var(--lime) }
 #cannot { margin-top: 14px !important }
 #cannot li:not([hidden]) { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; align-items: baseline; padding: 12px 0; border-bottom: 1px solid var(--sep) }
+#cannot .mark { max-width: none }
 #cannot p { grid-column: 1 / -1; color: #c9ccc5; font-size: .93rem }
 #none { margin-top: 26px }
 #none + p { margin-top: 32px }

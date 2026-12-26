@@ -127,7 +127,7 @@
     "cannot-key": "Nó chỉ nhận một khóa cố định và không cho từng người đăng nhập bằng tài khoản của mình.",
     "cannot-shared": "Mọi người sẽ dùng chung một lượt đăng nhập, nên chúng tôi không cung cấp.",
     "cannot-engine": "Nó chạy mô hình cho các AI agent khác. Hãy kết nối AI agent mà bạn khởi động bằng nó.",
-    "cannot-unknown": "Chúng tôi chưa kiểm tra được có kết nối được hay không.",
+    "cannot-unknown": "Chúng tôi chưa xác nhận được cách nào để kết nối.",
     "cannot-instead": "Bạn có thể dùng thay thế: {agents}",
     "agents-more": "Xem thêm {count} mục",
     "then-opens": "Trang đăng nhập sẽ tự mở.",

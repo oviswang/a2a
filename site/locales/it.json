@@ -127,7 +127,7 @@
     "cannot-key": "Accetta solo una chiave fissa e non permette a ognuno di accedere con il proprio account.",
     "cannot-shared": "Tutti userebbero lo stesso accesso, perciò non lo offriamo.",
     "cannot-engine": "Esegue modelli per altri agenti. Collega l’agente che avvii con esso.",
-    "cannot-unknown": "Non abbiamo ancora potuto verificare se si può collegare.",
+    "cannot-unknown": "Non abbiamo ancora potuto confermare un modo per collegarlo.",
     "cannot-instead": "In alternativa puoi usare: {agents}",
     "agents-more": "Mostra altri {count}",
     "then-opens": "La pagina di accesso si apre da sola.",

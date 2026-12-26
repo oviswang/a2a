@@ -127,7 +127,7 @@
     "cannot-key": "Ia hanya menerima kunci tetap dan tidak membenarkan setiap orang log masuk dengan akaun sendiri.",
     "cannot-shared": "Semua orang akan berkongsi satu log masuk, jadi kami tidak menawarkannya.",
     "cannot-engine": "Ia menjalankan model untuk ejen AI lain. Sambungkan ejen AI yang anda mulakan dengannya.",
-    "cannot-unknown": "Kami belum dapat memastikan sama ada ia boleh disambungkan.",
+    "cannot-unknown": "Kami belum dapat mengesahkan cara untuk menyambungkannya.",
     "cannot-instead": "Sebagai ganti, anda boleh menggunakan: {agents}",
     "agents-more": "Tunjukkan {count} lagi",
     "then-opens": "Halaman log masuk akan terbuka sendiri.",

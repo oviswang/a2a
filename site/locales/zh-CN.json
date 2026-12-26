@@ -127,7 +127,7 @@
     "cannot-key": "它只接受固定的密钥，不能让每个人用自己的账号登录。",
     "cannot-shared": "大家会共用同一个登录，所以我们不提供。",
     "cannot-engine": "它为别的智能体运行模型。请连接你用它启动的那个智能体。",
-    "cannot-unknown": "我们还没能确认它能不能连接。",
+    "cannot-unknown": "我们还没能确认可行的接入办法。",
     "cannot-instead": "可以改用：{agents}",
     "agents-more": "再显示 {count} 个",
     "then-opens": "登录页面会自动打开。",

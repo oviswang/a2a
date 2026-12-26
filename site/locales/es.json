@@ -127,7 +127,7 @@
     "cannot-key": "Solo acepta una clave fija y no permite que cada persona inicie sesión con su propia cuenta.",
     "cannot-shared": "Todos compartirían un mismo inicio de sesión, por eso no lo ofrecemos.",
     "cannot-engine": "Ejecuta modelos para otros agentes. Conecta el agente que inicias con él.",
-    "cannot-unknown": "Aún no pudimos comprobar si se puede conectar.",
+    "cannot-unknown": "Aún no pudimos confirmar una forma de conectarlo.",
     "cannot-instead": "En su lugar puedes usar: {agents}",
     "agents-more": "Mostrar {count} más",
     "then-opens": "La página de inicio de sesión se abre sola.",

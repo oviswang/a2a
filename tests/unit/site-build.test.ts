@@ -157,7 +157,7 @@ test('every agent shows exactly one way in, and the part above the list counts t
     }
     for (const a of agents) {
       const item = itemIn(all, a.id); assert.ok(item.startsWith(` data-way="${wayOf(a)}"`), `${lang} ${a.id}`)
-      assert.equal(WAYS.filter(w => item.includes(`<em>${seen(text[`way-${w}`]!)}</em>`)).join(), wayOf(a), `${lang} ${a.id}`)
+      assert.equal(WAYS.filter(w => item.includes(`<em>${seen(text[`way-${w}`]!)}</em>`)).join(), connects(a) ? wayOf(a) : '', `${lang} ${a.id}`)     // those that cannot be connected say it in a sentence
     }
     // Short words for people: no protocol, no program for insiders, none of our own notes.
     for (const key of Object.keys(text).filter(k => /^ways?-/.test(k))) assert.doesNotMatch(text[key]!, /\b(MCP|OAuth|HTTP|SSE|JSON|npx|stdio|plugin|bridge|documented|tested)\b/i, `${lang} ${key}`)

@@ -127,7 +127,7 @@
     "cannot-key": "Ele só aceita uma chave fixa e não permite que cada pessoa faça login com a própria conta.",
     "cannot-shared": "Todos usariam o mesmo login, por isso não oferecemos.",
     "cannot-engine": "Ele executa modelos para outros agentes. Conecte o agente que você inicia com ele.",
-    "cannot-unknown": "Ainda não conseguimos verificar se ele pode ser conectado.",
+    "cannot-unknown": "Ainda não conseguimos confirmar uma forma de conectá-lo.",
     "cannot-instead": "Em vez dele, você pode usar: {agents}",
     "agents-more": "Mostrar mais {count}",
     "then-opens": "A página de login abre sozinha.",

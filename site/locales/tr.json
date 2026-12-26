@@ -127,7 +127,7 @@
     "cannot-key": "Yalnızca sabit bir anahtar kabul ediyor, herkesin kendi hesabıyla giriş yapmasına izin vermiyor.",
     "cannot-shared": "Herkes aynı girişi paylaşırdı, bu yüzden sunmuyoruz.",
     "cannot-engine": "Başka ajanlar için model çalıştırır. Onunla başlattığınız ajanı bağlayın.",
-    "cannot-unknown": "Bağlanıp bağlanamadığını henüz doğrulayamadık.",
+    "cannot-unknown": "Bağlamanın bir yolunu henüz doğrulayamadık.",
     "cannot-instead": "Bunun yerine kullanabilirsiniz: {agents}",
     "agents-more": "{count} ajan daha göster",
     "then-opens": "Giriş sayfası kendiliğinden açılır.",

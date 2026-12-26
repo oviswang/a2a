@@ -127,7 +127,7 @@
     "cannot-key": "Przyjmuje tylko stały klucz i nie pozwala każdemu zalogować się na własne konto.",
     "cannot-shared": "Wszyscy korzystaliby z jednego logowania, dlatego tego nie oferujemy.",
     "cannot-engine": "Uruchamia modele dla innych agentów. Podłącz agenta, którego za jego pomocą uruchamiasz.",
-    "cannot-unknown": "Nie udało nam się jeszcze sprawdzić, czy można go podłączyć.",
+    "cannot-unknown": "Nie udało nam się jeszcze potwierdzić sposobu podłączenia.",
     "cannot-instead": "Zamiast niego możesz użyć: {agents}",
     "agents-more": "Pokaż jeszcze {count}",
     "then-opens": "Strona logowania otworzy się sama.",

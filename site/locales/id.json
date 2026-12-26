@@ -127,7 +127,7 @@
     "cannot-key": "Hanya menerima kunci tetap dan tidak memungkinkan setiap orang login dengan akunnya sendiri.",
     "cannot-shared": "Semua orang akan memakai satu login yang sama, jadi kami tidak menawarkannya.",
     "cannot-engine": "Program ini menjalankan model untuk agen AI lain. Hubungkan agen AI yang Anda jalankan dengannya.",
-    "cannot-unknown": "Kami belum bisa memastikan apakah ini bisa dihubungkan.",
+    "cannot-unknown": "Kami belum bisa memastikan cara menghubungkannya.",
     "cannot-instead": "Sebagai gantinya, Anda bisa memakai: {agents}",
     "agents-more": "Tampilkan {count} lainnya",
     "then-opens": "Halaman login akan terbuka sendiri.",

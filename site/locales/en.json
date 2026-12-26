@@ -127,7 +127,7 @@
     "cannot-key": "It only accepts a fixed key and does not let each person sign in with their own account.",
     "cannot-shared": "Everyone would share one sign-in, so we do not offer it.",
     "cannot-engine": "It runs models for other agents. Connect the agent that you start with it.",
-    "cannot-unknown": "We have not been able to check whether it can be connected.",
+    "cannot-unknown": "We have not been able to confirm a way to connect it.",
     "cannot-instead": "This works instead: {agents}",
     "agents-more": "Show {count} more",
     "then-opens": "The sign-in page opens by itself.",

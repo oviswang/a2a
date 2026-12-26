@@ -212,7 +212,7 @@ function steps(t: Words, lang: string, endpoint: string | null) {
 function groups(d: Directory, t: Words, lang: string, endpoint: string | null, whole: boolean, place: string): string {
   const e = (key: string): string => esc(t(key)), { own, all } = steps(t, lang, endpoint)
   const found = (a: Agent): string => esc([...new Set([a.name, a.vendor, ...a.aliases ?? [], ...d.makers[a.vendor] ?? []].map(plain))].join('|'))
-  const head = (a: Agent): string => `<b lang="en">${own(a.name)}</b><span class="mark"><span lang="en">${own(a.vendor)}</span><em>${e(`way-${wayIn(a)}`)}</em></span>`
+  const head = (a: Agent): string => `<b lang="en">${own(a.name)}</b><span class="mark"><span lang="en">${own(a.vendor)}</span>${listed(a) ? `<em>${e(`way-${wayIn(a)}`)}</em>` : ''}</span>`
   /** Why not, and what works in its place. */
   const cannot = (a: Agent): string => [e('agent-cannot'), e(`cannot-${a.why}`), ...a.instead ? [e('cannot-instead').replace('{agents}', () => a.instead!.map(id => `<b lang="en">${own(d.agents.find(b => b.id === id)!.name)}</b>`).join(' / '))] : []].join(between(lang))
   const item = (a: Agent): string => `<li id="agent-${a.id}" data-way="${wayIn(a)}" data-find="${found(a)}"><details name="agent"><summary>${head(a)}</summary><div>\n${all(a, 'dir')}</div></details></li>`
@@ -225,10 +225,11 @@ function groups(d: Directory, t: Words, lang: string, endpoint: string | null, w
 }
 
 /** Which ways there are, each with its number of agents and a button that shows only those. A way that no agent has is not named. */
-function waysIn(d: Directory, t: Words): string {
+function waysIn(d: Directory, t: Words, lang: string): string {
   const e = (key: string): string => esc(t(key)), count = (w: string): number => d.agents.filter(a => wayIn(a) === w).length
-  return ([['direct', WAYS_IN.slice(0, 5)], ['helper', ['helper']], ['admin', ['admin']], ['none', ['none']]] as const).map(([kind, of]) => [kind, of.filter(count)] as const).filter(([, of]) => of.length)
-    .map(([kind, of]) => `<p>${e(`ways-${kind}`)}</p>\n<div>${of.map(w => `<button type="button" class="js" data-way="${w}" aria-pressed="false">${e(`way-${w}`)} <span>${count(w)}</span></button>`).join('')}</div>`).join('\n')
+  const kinds = ([['direct', WAYS_IN.slice(0, 5)], ['helper', ['helper']], ['admin', ['admin']], ['none', ['none']]] as const).filter(([, of]) => of.some(count))
+  return `<p>${kinds.map(([kind]) => e(`ways-${kind}`)).join(between(lang))}</p>
+<div>${WAYS_IN.filter(count).map(w => `<button type="button" class="js" data-way="${w}" aria-pressed="false">${e(`way-${w}`)} <span>${count(w)}</span></button>`).join('')}</div>`
 }
 
 type Site = { target: Target; endpoint: string | null; directory: Directory; locales: Locale[] }
@@ -284,7 +285,7 @@ ${ways.map(w => `<div id="way-${w.id}" class="way" hidden><h3>${esc(w.name)}</h3
     // The two pages hold both languages, English first.
     legal: chinese ? '#zh' : '',
     robots: preview ? '<meta name="robots" content="noindex">' : '',
-    'agents-intro': e('agents-lead').replace('{count}', count), ways: waysIn(directory, t), agents: groups(directory, t, lang, endpoint, at === 'agents/', folder(lang)),
+    'agents-intro': e('agents-lead').replace('{count}', count), ways: waysIn(directory, t, lang), agents: groups(directory, t, lang, endpoint, at === 'agents/', folder(lang)),
     'client-tabs': front.map(c => tab(`client-${c.id}`, c.id === FIRST, read(`site/icons/${c.id}.svg`).trim() + esc(c.name))).join('\n'),
     'client-panels': front.map(clientPanel).join('\n'),
     'asset-tabs': assets.map((a, i) => tab(`asset-${i}`, !i, named(a))).join('\n'),

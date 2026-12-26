@@ -127,7 +127,7 @@
     "cannot-key": "Il n’accepte qu’une clé fixe et ne permet pas à chacun de s’identifier avec son propre compte.",
     "cannot-shared": "Tout le monde partagerait le même accès, nous ne le proposons donc pas.",
     "cannot-engine": "Il fait tourner des modèles pour d’autres agents. Connectez l’agent que vous lancez avec lui.",
-    "cannot-unknown": "Nous n’avons pas encore pu vérifier s’il peut être connecté.",
+    "cannot-unknown": "Nous n’avons pas encore pu confirmer une façon de le connecter.",
     "cannot-instead": "À la place, vous pouvez utiliser : {agents}",
     "agents-more": "En afficher {count} de plus",
     "then-opens": "La page d’identification s’ouvre toute seule.",

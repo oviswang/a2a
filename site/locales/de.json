@@ -127,7 +127,7 @@
     "cannot-key": "Er nimmt nur einen festen Schlüssel an. Niemand kann sich mit dem eigenen Konto anmelden.",
     "cannot-shared": "Alle würden dieselbe Anmeldung benutzen, deshalb bieten wir es nicht an.",
     "cannot-engine": "Es führt Modelle für andere Agenten aus. Verbinde den Agenten, den du damit startest.",
-    "cannot-unknown": "Wir konnten noch nicht prüfen, ob er sich verbinden lässt.",
+    "cannot-unknown": "Wir konnten noch keinen Weg bestätigen, ihn zu verbinden.",
     "cannot-instead": "Das geht stattdessen: {agents}",
     "agents-more": "{count} weitere anzeigen",
     "then-opens": "Die Anmeldeseite öffnet sich von selbst.",
