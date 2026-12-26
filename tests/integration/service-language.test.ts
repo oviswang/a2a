@@ -1,5 +1,6 @@
 /** The trusted pages in English: complete, as strong as the Chinese ones, and never a word of a person's text changed. */
 import test, { after } from 'node:test'
+import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -91,12 +92,14 @@ test('all pages other than the previews are in English, and warn as clearly', as
   const b = await reader('lin'), stranger = new Browser(s.origin); await stranger.open('/language/en')
   assert.match(english(await stranger.open('/')), /is what you do here yourself/); english(await stranger.open('/login'))
   assert.match(english(await b.open('/')), /Signed in as: lin/); english(await b.open('/signed-in'))
-  const authorize = async (name: string, uri: string, scope = 'a2a a2a:session') => `/oauth/authorize?${new URLSearchParams({ client_id: await s.register(name, uri), redirect_uri: uri, response_type: 'code', scope, code_challenge: 'a'.repeat(43), code_challenge_method: 'S256' })}`
+  const authorize = async (name: string, uri: string, scope = 'a2a a2a:session') => `/oauth/authorize?${new URLSearchParams({ client_id: await s.register(name, uri), redirect_uri: uri, response_type: 'code', scope, code_challenge: createHash('sha256').update('v'.repeat(43)).digest('base64url'), code_challenge_method: 'S256' })}`
+  /** What the client does once the person has agreed: without it the connection is no use, and the page says so. */
+  const collect = async (from: string, back: Page) => { const q = new URL(from, s.origin).searchParams; assert.equal((await s.token({ grant_type: 'authorization_code', client_id: q.get('client_id')!, redirect_uri: q.get('redirect_uri')!, code: new URL(back.url).searchParams.get('code')!, code_verifier: 'v'.repeat(43) })).status, 200) }
   const LOCAL = 'http://127.0.0.1:33418/callback'
-  const consent = await b.open(await authorize('Claude Code', LOCAL))
+  const asking = await authorize('Claude Code', LOCAL), consent = await b.open(asking)
   for (const part of ['Allow this client to connect to A2A.FUN?', 'If you did not just start this connection, refuse it.', 'This computer (127.0.0.1:33418)', 'Choose separately for each session', 'read the restricted assets that you may see, and run sensitive operations', 'Always use: Demo studio', 'It cannot see restricted assets, and it cannot invite members or approve content for you. You do that yourself on this website.', 'runs only after you confirm it on a secure page', '>Allow connection<', '>Refuse<']) assert.ok(english(consent).includes(part), part)
   assert.match(english(await b.submit(consent, { decision: 'approve' })), /Choose which organization this connection uses/)
-  assert.equal(new URL((await b.submit(consent, { decision: 'approve', choice: 'session' })).url).origin, 'http://127.0.0.1:33418')
+  const back = await b.submit(consent, { decision: 'approve', choice: 'session' }); assert.equal(new URL(back.url).origin, 'http://127.0.0.1:33418'); await collect(asking, back)
   english(await b.submit(consent, { decision: 'approve', choice: 'none', csrf: 'x' }))
   english(await b.open('/consent/unknown'))
   assert.match((await b.open(await authorize('', 'https://client.test/cb'))).text, /未命名客户端 \(a client that gives no name is listed like this\)/)
@@ -104,7 +107,7 @@ test('all pages other than the previews are in English, and warn as clearly', as
 
   // Joining and creating on the same page, what automatic lookup sends, and one's own connections.
   const asks = await (await w.session('mei', 'codex', 'studio')).confirmed('invite_member', { email: 'pat@demo.invalid', permissions: ['maintainer'] }); await w.person('pat')
-  const pat = await reader('pat'), first = await pat.open(await authorize('Claude Code', LOCAL))
+  const pat = await reader('pat'), hers = await authorize('Claude Code', LOCAL), first = await pat.open(hers)
   for (const part of ['Accept the invitation: join this organization and always use it', '<dt>Organization</dt><dd><strong>Demo studio</strong></dd><dt>Invited by</dt><dd>mei</dd><dt>Address of the inviter</dt><dd>mei@demo.invalid</dd><dt>Your permissions</dt><dd>Member, Maintainer</dd><dt>Expires</dt><dd>27 Dec 2026, 16:00', 'It has no effect until an owner switches it on.', 'Create a new organization and always use it', 'Once it is created, you can invite people on this website', 'Name of the new organization', 'Members may let their agents look up the organization’s approved methods automatically', 'Look up this organization’s methods automatically while working', 'Tick this if you want your agent to look up your organization’s methods while you work. An owner of the organization must allow it too.', 'You are signed in as</dt><dd>pat@demo.invalid', 'conversations, files and code. When you decide to share something, the text you chose goes to the service for a preview. Other members see nothing of it until you confirm, and it is erased if you do not.', 'Stop looking things up by yourself'])
     assert.ok(english(first).replaceAll('&#39;', '’').includes(part), part)
   for (const fields of [{ choice: 'new' }, { choice: 'none', org_name: 'Two answers' }, { choice: 'invite:missing' }] as Record<string, string>[]) assert.match(english(await pat.submit(first, { decision: 'approve', ...fields })), /Nothing was authorized, and no organization was joined or created\. Choose again below\./)
@@ -115,7 +118,8 @@ test('all pages other than the previews are in English, and warn as clearly', as
   assert.match(english(await (async () => { const out = new Browser(s.origin); await out.open("/language/en"); return out.open("/do/join/inv_none") })()), /Somebody invited you to an organization on A2A\.FUN\. Sign in with the invited address to see who\..*Sign in/s)
   const no = await invited(), open = await pat.open(`/do/join/${no}`); assert.match(english(open), /Join &#34;Demo studio&#34;\?.*Invited by<\/dt><dd>mei.*Your permissions<\/dt><dd>Member<.*After joining you can use the methods this organization approved\. Your conversations, files and private content are not given to it\..*>Join<.*Yes, do not join/s); assert.match(english(await post(no, 'decline', csrfOf(open))), /You did not join &#34;Demo studio&#34;\. If you want to later, ask mei for a new invitation\./)
   await w.sql(`UPDATE orgs SET writes_paused=true WHERE id='studio'`); await w.sql(`UPDATE invitations SET status='pending' WHERE invitation_id=$1`, [no]); assert.match(english(await post(no, 'join', csrfOf(open))), /<p class="warn" role="alert">[^<]*organization/); await w.sql(`UPDATE orgs SET writes_paused=false WHERE id='studio'`); await w.sql(`UPDATE invitations SET status='declined' WHERE invitation_id=$1`, [no])
-  assert.match(english(await pat.open('/connections')), /No client is connected to your account now/); await pat.submit(first, { decision: 'approve', choice: 'new', org_name: 'Pat Org', auto_lookup: 'yes' })
+  assert.match(english(await pat.open('/connections')), /No client is connected to your account now/); const made = await pat.submit(first, { decision: 'approve', choice: 'new', org_name: 'Pat Org', auto_lookup: 'yes' })
+  assert.match(english(await pat.open('/connections')), /My connections.*Pat Org.*The sign-in was not completed/s); await collect(hers, made)
   assert.match(english(await pat.open('/connections')), /My connections.*Pat Org.*On, agreed 24 December 2026<.*Switch automatic lookup off.*Disconnect….*needs a new authorization.*Yes, disconnect.*What is not sent.*My organizations.*Automatic lookup by members<\/dt><dd>Allowed.*Switch off for the organization/s)
   assert.match(english(await b.open('/connections')), /Chosen separately for each session.*Off<.*Switch automatic lookup on/s); english(await b.submit(await b.open('/connections'), { change: 'x' }))
   await w.sql(`UPDATE connections SET auto_lookup_at=$1 WHERE user_id='user_lin'`, [w.clock]); const agreed = await w.connect('lin', 'other', { autoLookup: true }), ticket = (await agreed.call('select_org', { org_id: 'studio', challenge: 'A'.repeat(43) })).binding_id

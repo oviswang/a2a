@@ -17,7 +17,7 @@ export function openapi(ops: readonly Documented[], config: ServiceConfig, alias
   const answer = (data: unknown) => ({ value: { data: inEnglish(data), request_id: REQUEST_ID } })
   const operation = (op: Documented, body: unknown, id: string) => ({
     operationId: id, summary: titleOf(op), description: op.description,
-    ...(op.write && !op.repeatable ? { parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }] } : {}),
+    parameters: op.write && !op.repeatable ? [{ $ref: '#/components/parameters/IdempotencyKey' }] : [],
     requestBody: { required: true, ...json(body, { examples: { request: { value: { input: op.example!.input } }, ...(op.confirm ? { after_approval: { value: { intent_id: confirmationExample['intent_id'] } } } : {}) } }) },
     responses: { 200: { description: 'OK', ...json(resultSchema(op), { examples: { ...(op.confirm ? { confirmation_required: answer(confirmationExample) } : {}), done: answer(op.example!.data) } }) }, ...errorResponses() },
     'x-a2a': { scope: op.scope, allow: op.allow ?? ['member'], needs_person_approval: !op.confirm ? 'never' : op.confirmSometimes ? 'sometimes' : 'always', needs_trusted_session: !!op.sensitive },
