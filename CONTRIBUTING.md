@@ -21,6 +21,23 @@ Read [the architecture and its rules](docs/ARCHITECTURE.md) before changing code
 | `reference/` | The V9.1 acceptance baseline, read-only |
 | `reports/` | Evidence, gaps and decisions |
 
+## Questions for every flow
+
+Ask them before you build something that a person or their agent goes through, and again when it works. In 2026-12 somebody had prepared two texts, agreed to one, and believed that both were sent. No test had asked.
+
+1. **What if there are three of them?** Count the pages and clicks for two and for ten.
+2. **What if only a part is done?** Can the person see what is left, and can the agent?
+3. **What if the person leaves for an hour, or for a night?** What is lost then, and who tells them?
+4. **What if the tab or the link is lost?** Where do they find it again?
+5. **What if they think it is done and it is not?** What does the page say, and what does the agent answer when they say "I did it"?
+6. **What if they say no?** Does anybody ask them again?
+7. **What if they are alone in the organization?** When can they really use the result?
+8. **What does the agent know?** Which call that changes nothing tells it how things stand?
+9. **Does every sentence it is told to follow work when it is followed literally?** Take each refusal and each `next`, and do exactly that.
+10. **What have we not measured?** Write it into [reports/decision.md](reports/decision.md) with how it will be measured. "Not measured" alone is no answer.
+
+Tests answer 1 to 9 for our side: let the scripted person wait, stop halfway and refuse, not only agree at once. What an agent makes of it is tried with made-up conversations, see the group `several` in [the probe](scripts/trigger-probe/README.md).
+
 Settings are explained in [`.env.example`](.env.example).
 
 ## Commands

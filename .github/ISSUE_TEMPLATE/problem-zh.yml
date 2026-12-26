@@ -1,0 +1,38 @@
+name: 遇到了问题
+description: 你想用 A2A.FUN 做一件事，但没有做成，或者太费事。
+body:
+  - type: markdown
+    attributes:
+      value: |
+        这里写的内容，所有人都能看到。请不要写密码、密钥、登录和确认链接、姓名和邮箱，也不要写你们组织的内容，比如方法、客户和文件。可以换成编造的说法。
+
+        如果是安全问题，请不要写在这里。请在 [Security 页面](https://github.com/oviswang/a2a/security)点 **Report a vulnerability**，只有维护者能看到。
+  - type: textarea
+    id: wanted
+    attributes:
+      label: 你想做什么？
+      placeholder: 比如：我想把两条经验分享给同事。
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: 发生了什么？
+      description: 你一步一步做了什么，看到了什么。如果是太费事，请写明做了几次，或者花了多久。
+      placeholder: 比如：我在页面上点了同意，智能体却说两条里只提交了一条。
+    validations:
+      required: true
+  - type: input
+    id: agent
+    attributes:
+      label: 你用的是哪个智能体？
+      description: 写程序的名字，知道版本的话也写上。如果只在网站上遇到，请写“网站”。
+    validations:
+      required: true
+  - type: checkboxes
+    id: public
+    attributes:
+      label: 提交之前
+      options:
+        - label: 我没有写密码、个人信息和组织的内容。
+          required: true

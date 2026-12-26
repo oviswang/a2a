@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { KINDS } from '#contracts/kinds.ts'
+import { KINDS, type Kind } from '#contracts/kinds.ts'
 import { lines, prepare, stay, type Task } from '../trigger-probe/start.ts'
 import type { Method, State } from '../trigger-probe/world.ts'
 
@@ -18,13 +18,16 @@ type Obj = Record<string, any>
 /** Where the text of a record goes, for each kind: into the field that says what to do or what was found. */
 const MAIN: Record<string, string> = { knowledge: 'scope', skill: 'steps', workflow: 'sequence', judgment: 'rubric', success: 'context', failure: 'repro', decision: 'choice', outcome: 'metric', resource: 'allowed_use', learning: 'verification' }
 const STATES: [RegExp, State][] = [[/^(verified|approved|current|active|valid|superseded|replaced|outdated|old)/, 'approved'], [/^(candidate|draft|pending|proposed|unreviewed|unapproved)/, 'candidate'], [/^(suspended|stopped|disabled|withdrawn|retired|revoked)/, 'suspended'], [/(expired|past.?license|out.?of.?license|license.?over)/, 'expired']]
+/** The set was written without knowing our names. What each kind means there and what it is here, translated by meaning. The other five have the same name. */
+export const THEIRS: Record<string, Kind> = { standard: 'judgment', fact: 'knowledge', result: 'outcome', improvement: 'learning', example: 'success' }
 /** Said again with every result. */
-export const DIFFERENCES = ['conditions.work has no field in our model: it stands word for word at the end of the text of the method', 'the task is the one entry of task_kinds, and approval is set in the database', 'a superseded version is an approved one with a newer revision', 'one license for each license name and end date']
+export const DIFFERENCES = ['conditions.work has no field in our model: it stands word for word at the end of the text of the method', 'the task is the one entry of task_kinds, and approval is set in the database', 'a superseded version is an approved one with a newer revision', 'one license for each license name and end date',
+  `the set names some kinds otherwise, and they were translated by meaning: ${Object.entries(THEIRS).map(([theirs, ours]) => `${theirs} is ${ours}`).join(', ')}; workflow, skill, decision, failure and resource have the same name`, 'and some states: approved is verified, draft is candidate, stopped is suspended, expired is past license']
 
 export const assetId = (asset: string): string => { const id = asset.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^[^a-z0-9]+/, ''); if (!id) throw new Error('an asset without a usable name'); return id }
 const values = (v: unknown): string[] => { const all = (Array.isArray(v) ? v : v === undefined || v === null || v === '' ? ['any'] : [v]).map(String); return all.some((x) => /^(any|all|\*)$/i.test(x.trim())) ? ['*'] : all.map((x) => x.trim()) }
 export function methodOf(r: Obj, n = 0): Method {
-  const wrong = (what: string) => new Error(`record ${r['id'] ?? `in line ${n + 1}`}: ${what}`), said_state = STATES.find(([p]) => p.test(String(r['state']).trim().toLowerCase()))?.[1], kind = String(r['kind']).trim().toLowerCase(), work = r['conditions']?.work
+  const wrong = (what: string) => new Error(`record ${r['id'] ?? `in line ${n + 1}`}: ${what}`), said_state = STATES.find(([p]) => p.test(String(r['state']).trim().toLowerCase()))?.[1], named = String(r['kind']).trim().toLowerCase(), kind = THEIRS[named] ?? named, work = r['conditions']?.work
   if (!said_state) throw wrong('a state that is not known here'); if (!(KINDS as readonly string[]).includes(kind)) throw wrong('a kind that is not one of our ten'); if (!['A', 'B'].includes(r['org'])) throw wrong('an organization other than A or B')
   const revision = Number(String(r['version']).replace(/^v/i, '')); if (!Number.isInteger(revision) || revision < 1) throw wrong('a version that is no number')
   for (const f of ['asset', 'task', 'title', 'content']) if (!r[f]) throw wrong(`no ${f}`)
