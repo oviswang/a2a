@@ -246,7 +246,7 @@ a.button{display:inline-block;text-decoration:none;text-align:center}button,a.bu
 button.plain,a.plain{background:transparent;color:var(--paper);border-color:var(--line)}
 button.link{border:0;background:none;color:var(--lime);padding:0 8px;font-weight:400;text-decoration:underline}
 :focus-visible{outline:3px solid var(--lime);outline-offset:3px}
-label.field{display:block;margin:0 0 18px;font-weight:600}label.field small{display:block;font-weight:400;color:var(--soft)}label.field :is(input,select,textarea){display:block;margin:6px 0;font-weight:400}textarea{resize:vertical}
+input[type=date]{color-scheme:dark}label.field{display:block;margin:0 0 18px;font-weight:600}label.field small{display:block;font-weight:400;color:var(--soft)}label.field :is(input,select,textarea){display:block;margin:6px 0;font-weight:400}textarea{resize:vertical}
 .row{display:grid;grid-template-columns:repeat(3,minmax(min-content,1fr));gap:8px}.row label.option{padding:11px 8px 11px 32px;overflow-wrap:normal}h3{font-size:16px;margin:20px 0 8px}section{margin:0 0 28px}
 a.go{display:block;border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:0 0 10px;color:inherit;text-decoration:none;overflow-wrap:anywhere}a.go strong{display:block;color:var(--lime)}a.go small{color:var(--soft);font-size:14px}
 table{width:100%;border-collapse:collapse;margin:0 0 22px;font-size:15px}th,td{text-align:left;vertical-align:top;font-weight:400;padding:9px 14px 9px 0;border-top:1px solid var(--line)}thead th{color:var(--soft);border:0}tbody th{font-weight:600}

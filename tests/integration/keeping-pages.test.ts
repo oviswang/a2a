@@ -1,7 +1,7 @@
 /** Exports, licenses, access and recommendations on the person's own pages: the rights, previews and records of the operations, and nothing beside them. */
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
-import { world, type Session, type World } from '../harness.ts'
+import { world, type World } from '../harness.ts'
 import { startTestService, type Browser, type Page } from '#service/testing.ts'
 import { allOps } from '#domain/registry.ts'
 import { drainOutbox } from '#domain/worker.ts'
@@ -131,7 +131,6 @@ test('members, other organizations and forged forms get nothing from any of the 
   for (const [path, ops] of Object.entries(OPS)) {
     const at = `/do/${path}`; assert.ok([403, 404].includes((await lin.open(`${at}/studio`)).status), `${path} for a member`); assert.equal((await vera.open(`${at}/studio`)).status, 404, path); assert.equal((await vera.open(`${at}/nowhere`)).status, 404, path)
     if (['exports', 'licenses'].includes(path)) assert.equal((await ana.open(at)).status, 403, `${path} for a maintainer`)
-    void ops
   }
   const csrf = async (b: Browser) => /name="csrf" value="([^"]+)"/.exec((await b.open('/connections')).text)![1]!, forms: [string, Record<string, string>][] = [
     ['exports/studio', { step: 'confirm' }], ['exports/studio', { step: 'ask' }], ['licenses/studio', { step: 'confirm', do: 'create', label: 'x', can_read: 'yes', 'purpose:internal_production': 'yes' }], ['licenses/studio', { step: 'revoke', do: 'update', license: 'studio-internal-demo', epoch: '1' }],
@@ -172,10 +171,7 @@ test('an agent gets the address of these pages; for the rest one sentence that i
   const fresh = s.browser('later'); for (const p of ['exports', 'exports/studio', 'licenses', 'access/shut', 'access/shut/studio', `recommend/${CAP}/studio`]) assert.equal(new URL((await fresh.signedIn(await fresh.open(`/do/${p}`), 'mei')).url).pathname, `/do/${p}`)
 })
 
-test('two of one kind in two organizations: the person chooses; in English there is no Chinese of ours', async () => {
-  const { w, s, mei } = await studio(); await shut(w); await w.sql(`UPDATE memberships SET permissions='{member,maintainer,owner}' WHERE org_id='guild' AND user_id='user_lin'`)
-  await w.join('lin', 'studio', ['member', 'maintainer', 'owner']).catch(() => w.sql(`UPDATE memberships SET permissions='{member,maintainer,owner}' WHERE org_id='studio' AND user_id='user_lin'`))
+test('an owner of two organizations chooses which one to export', async () => {
+  const { w, s } = await studio(); await w.sql(`UPDATE memberships SET permissions='{member,maintainer,owner}' WHERE user_id='user_lin'`)
   const b = s.browser('lin2'); await b.signedIn(await b.open('/login'), 'lin'); const page = await b.open('/do/exports'); assert.match(main(page), /href="\/do\/exports\/studio"/); assert.match(main(page), /href="\/do\/exports\/guild"/)
-  assert.ok(mei)
 })
-export type { Session }
