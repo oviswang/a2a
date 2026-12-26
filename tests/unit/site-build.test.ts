@@ -4,19 +4,22 @@ import { appendFileSync, cpSync, existsSync, readFileSync, readdirSync, rmSync, 
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { test } from 'node:test'
+import { lookup, offered, type Tag } from '#service/texts.ts'
 import { ROOT, buildSite, loadPlaywright, tempDir, vercel } from '../clients/site.kit.ts'
 
 const REAL = 'https://mcp.a2a.fun/mcp'
 const LANGS = ['en', 'es', 'fr', 'pt', 'de', 'it', 'pl', 'tr', 'ru', 'ar', 'ur', 'hi', 'bn', 'ja', 'ko', 'id', 'ms', 'vi', 'th']
+/** A page of the service, in the language of the page that leads there. */
+const toService = (lang: string, next: string): string => `https://api.a2a.fun/language/${lang === 'zh-CN' ? 'zh' : lang}?next=${next}`
 const page = (dir: string): string => readFileSync(join(dir, 'index.html'), 'utf8')
 const digest = (path: string): string => createHash('sha256').update(readFileSync(path)).digest('hex')
 const tree = (dir: string): Record<string, string> => Object.fromEntries(readdirSync(dir, { recursive: true, encoding: 'utf8' }).sort()
   .filter(p => statSync(join(dir, p)).isFile()).map(p => [p, digest(join(dir, p))]))
 
-/* A copy of only what the build reads: no node_modules, no server code. */
+/* A copy of only what the build reads: no node_modules, and of the server only the names of its buttons. */
 function copyOfSources(): string {
   const root = tempDir()
-  for (const path of ['site', 'public', 'scripts/build-site.ts', 'package.json', 'vercel.json', 'reports/real-runs']) cpSync(join(ROOT, path), join(root, path), { recursive: true })
+  for (const path of ['site', 'public', 'scripts/build-site.ts', 'package.json', 'vercel.json', 'reports/real-runs', 'apps/service/texts', 'apps/service/texts.ts']) cpSync(join(ROOT, path), join(root, path), { recursive: true })
   return root
 }
 type Agent = { id: string; name: string; vendor: string; group: string; usual?: true; state: string; add?: string; snippet?: unknown; then?: Record<string, unknown>; older?: { snippet: string }; link?: string; needs?: string[]; aliases?: string[]; docs: string; path?: string | Record<string, string>; serves?: string; solo?: true; each?: string; alone?: string; notes?: string[]; why?: string; instead?: string[] }
@@ -142,7 +145,12 @@ test('one-click addresses carry the endpoint in the form the maker asks for', ()
 /** The ways that people are shown, in their order. Worked out here again from the entry, so that the build cannot say something else than the steps. */
 const WAYS = ['tap', 'settings', 'command', 'file', 'type', 'helper', 'admin', 'none']
 const wayOf = (a: Agent): string => !connects(a) ? 'none' : a.state === 'bridge' ? 'helper' : a.link ? 'tap' : a.needs?.includes('admin') ? 'admin' : ['inside', 'chat'].includes(a.add!) ? 'type' : a.add!
-const textOf = (lang: string) => (JSON.parse(readFileSync(join(ROOT, `site/locales/${lang}.json`), 'utf8')) as { text: Record<string, string> }).text
+function textOf(lang: string): Record<string, string> {
+  const { text } = JSON.parse(readFileSync(join(ROOT, `site/locales/${lang}.json`), 'utf8')) as { text: Record<string, string> }
+  // The two pages of the service go by the names they have there, once they speak the language.
+  if (lang !== 'zh-CN' && lang !== 'en' && offered.has(lang as Tag)) { text['connections'] = lookup('My connections', lang as Tag)!; text['do-link'] = lookup('Waiting for you', lang as Tag)! }
+  return Object.fromEntries(Object.entries(text).map(([key, said]) => [key, said.replace('{page_connections}', text['connections']!)]))
+}
 const seen = (s: string): string => s.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`)
 const itemIn = (html: string, id: string): string => html.split(`<li id="agent-${id}"`)[1]!.split('</li>')[0]!
 
@@ -302,7 +310,7 @@ test('changing or stopping is told in every language: take it out of the agent, 
   const out = join(tempDir(), 'out'); assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: REAL }).code, 0)
   for (const lang of ['zh-CN', ...LANGS]) {
     const text = textOf(lang), html = readFileSync(join(out, lang === 'zh-CN' ? '' : lang, 'index.html'), 'utf8'), [before, after] = seen(text['after-stop']!).split('{connections}')
-    assert.ok(text['after-stop']!.includes('a2a') && html.split('<dialog id="after-dialog"')[1]!.split('</dialog>')[0]!.includes(`${before}<a href="https://api.a2a.fun/connections" rel="noopener noreferrer" target="_blank">${seen(text['connections']!)}</a>${after}`), lang)
+    assert.ok(text['after-stop']!.includes('a2a') && html.split('<dialog id="after-dialog"')[1]!.split('</dialog>')[0]!.includes(`${before}<a href="${toService(lang, '/connections')}" rel="noopener noreferrer" target="_blank">${seen(text['connections']!)}</a>${after}`), lang)
   }
 })
 
@@ -415,20 +423,13 @@ test('every language is published whole, points to the others, and makes the sam
   }
 })
 
-test('the buttons named in the steps to join are those on the pages of the service', () => {
-  const pages = ['web.ts', 'pages/join.ts'].map(f => readFileSync(join(ROOT, 'apps/service', f), 'utf8')).join(''), said = (lang: string) => { const { text } = JSON.parse(readFileSync(join(ROOT, `site/locales/${lang}.json`), 'utf8')) as { text: Record<string, string> }; return ['join-2-more', 'join-3-more', 'invite-3'].flatMap(k => [...text[k]!.matchAll(/“([^”]+)”/g)].map(m => m[1]!)) }
-  const zh = said('zh-CN'), en = said('en'); assert.deepEqual([zh.length, en.length], [4, 4])
-  for (const [i, own] of zh.entries()) assert.ok([`t('${own}', '${en[i]}')`, `{ zh: '${own}', en: '${en[i]!.replace('’', "\\'")}' }`].some(s => pages.includes(s)), `${own} / ${en[i]}`)
-})
-
-test('no translation is left in English, and every one keeps the names of our own buttons, tools and settings', () => {
+test('no translation is left in English, and every one keeps the names of our own tools and settings', () => {
   const texts = (lang: string) => (JSON.parse(readFileSync(join(ROOT, `site/locales/${lang}.json`), 'utf8')) as { text: Record<string, string> }).text, english = texts('en')
   for (const lang of LANGS.filter(l => l !== 'en')) {
     const own = texts(lang), same = Object.keys(english).filter(k => own[k] === english[k] && !/-en$|^(headline-stop|menu|home)$/.test(k))
     assert.deepEqual(same, [], lang)
-    // The pages of the service are in Chinese and English only, so their buttons are quoted as they stand there.
-    for (const [key, words] of [['join-2-more', ['Join']], ['join-3-more', ['Allow connection', 'Look up this organization’s methods automatically while working']], ['invite-3', ['Use another account']], ['after-page', ['Look up this organization’s methods automatically while working']],
-      ['after-prompts', ['suggest_assets', 'get_version', 'report_use']], ['other-help', ['MCP', 'Streamable HTTP', 'OAuth']]] as const) {
+    // Buttons on the pages of the service: see site-service.test.ts.
+    for (const [key, words] of [['after-prompts', ['suggest_assets', 'get_version', 'report_use']], ['other-help', ['MCP', 'Streamable HTTP', 'OAuth']]] as const) {
       for (const w of words) assert.ok(own[key]!.includes(w), `${lang} ${key} lacks "${w}"`)
     }
   }
@@ -442,8 +443,8 @@ test('what a person brings along is called an agent, never a client', () => {
 test('every language leads to the page where a person invites, accepts, checks and approves: after connecting, in the invitation dialog and on the join page', () => {
   const out = join(tempDir(), 'out'); assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: REAL }).code, 0)
   for (const lang of ['zh-CN', ...LANGS]) {
-    const { text } = JSON.parse(readFileSync(join(ROOT, `site/locales/${lang}.json`), 'utf8')) as { text: Record<string, string> }, at = lang === 'zh-CN' ? '' : `${lang}/`
-    const link = `<a href="https://api.a2a.fun/do" rel="noopener noreferrer" target="_blank">${text['do-link']}</a>`, read = (file: string) => readFileSync(join(out, at, file), 'utf8'), home = read('index.html'), join_ = read('join/index.html')
+    const text = textOf(lang), at = lang === 'zh-CN' ? '' : `${lang}/`
+    const link = `<a href="${toService(lang, '/do')}" rel="noopener noreferrer" target="_blank">${text['do-link']}</a>`, read = (file: string) => readFileSync(join(out, at, file), 'utf8'), home = read('index.html'), join_ = read('join/index.html')
     const dialog = (id: string) => home.slice(home.indexOf(`<dialog id="${id}"`)).split('</dialog>')[0]!
     for (const [name, html] of [['after-dialog', dialog('after-dialog')], ['help-claude', dialog('help-claude')], ['invite-dialog', dialog('invite-dialog')], ['join', join_]] as const) assert.ok(html.includes(link), `${lang}: ${name}`)
     assert.doesNotMatch(home + join_, /\{do\}|\{connections\}/, lang)

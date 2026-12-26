@@ -80,7 +80,7 @@ test('on a phone every language keeps its tabs, directory and dialogs on the scr
     }
     // The points and links of the privacy dialog are the same in every language.
     assert.equal(await page.locator('#privacy-dialog li').count(), 4)
-    assert.deepEqual(await page.locator('#privacy-dialog a').evaluateAll((all: any[]) => all.map(a => a.getAttribute('href'))), ['/privacy/', 'https://api.a2a.fun/connections'])
+    assert.deepEqual(await page.locator('#privacy-dialog a').evaluateAll((all: any[]) => all.map(a => a.getAttribute('href'))), ['/privacy/', `https://api.a2a.fun/language/${lang}?next=/connections`])
     await close()
   })
 })
