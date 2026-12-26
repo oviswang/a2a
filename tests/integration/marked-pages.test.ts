@@ -13,7 +13,7 @@ const FILES = ['service-language', 'question-pages']
 /** People of the tests wrote these. */
 const THEIRS = new Set(['Export allowed', 'Look again'])
 /** Put together, or with a value in it, before the catalogue is asked. */
-const FINISHED = [/^https:\/\/a2a\.fun\/en\/join$/, /^(?:You|Whoever asked), maintainers and owners$/, /^Submitted\. It is not a version of the organization yet\. ./, /^(?:There is (?:a|no) method|It is found under|The conditions of a method|The evidence contradicts).*…$/, /^Change it as the reasons say and propose/]
+const FINISHED = [/^https:\/\/a2a\.fun\/en\/join$/, /^Submitted\. It is not a version of the organization yet\. ./, /^ · $/]
 
 test('every text of a page comes through the catalogues, and the reader knows each of them', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'marked-')), log = join(dir, 'pages')

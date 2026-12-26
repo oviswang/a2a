@@ -8,21 +8,25 @@ import { AppError, fail } from '#core/errors.ts'
 import { STOPPED } from '#core/stop.ts'
 import { COMPANION_SETUP, joinPage, newId, sha256 } from '#core/util.ts'
 import { AUDIENCES, type Audience } from '#contracts/kinds.ts'
-import { CHANGED, checkAndApprove, OWN_WORK, previewGood, previewStep, takeStep, viewInvite, viewNext, viewProposal, viewVersion, viewWaiting, type Approval, type Check, type Invitation, type Place, type Step, type Waiting } from '#domain/act.ts'
+import { CHANGED, checkAndApprove, OWN_WORK, previewGood, previewStep, takeStep, viewInvitations, viewInvite, viewNext, viewProposal, viewVersion, viewWaiting, type Approval, type Check, type Invitation, type Place, type ProposalView, type Waiting } from '#domain/act.ts'
 import { REMIND_AFTER_DAYS } from '#domain/capabilities/author.ts'
 import type { Told } from '#domain/capabilities/outcome.ts'
 import { EXAMPLE } from '#domain/assets/example.ts'
 import { NOBODY, UNFINISHED } from '#domain/assets/share.ts'
 import { isPoint, pointId, STANDARD, STANDARD_NAME } from '#domain/capabilities/standard.ts'
 import { LABEL } from '#ops/identity.ts'
-import { tell } from '../answers.ts'
+import { telling } from '../answers.ts'
 import { closingNote, describe, firstMethod, html, when, WORDS, type Html } from '../html.ts'
-import { inLang, tagOf } from '../language.ts'
+import { inLang, tagOf, type InLang } from '../language.ts'
 import type { WebSession } from '../login.ts'
-import { problem, say } from '../words.ts'
+import { e, inSource, many, NAMES, z } from '../texts.ts'
+import { problemOf, saying } from '../words.ts'
 import { waitsCard } from './confirm.ts'
+import { fieldOf } from './refused.ts'
+import { apart, inARow } from './row.ts'
 
 type Obj = Record<string, any>
+type Text = string | Html
 type Handler = (req: Request, res: Response, me: WebSession) => Promise<void>
 /** What every trusted page is made with, from web.ts. */
 export interface PageKit {
@@ -46,6 +50,8 @@ const LONG_FORM = '64kb'
 
 /** What the person had entered when they went back, or when it could not be done, and then why not. */
 export interface Tried { error?: AppError; was: (name: string) => string }
+/** What stands above a field that was wrong, and what goes into its tag: that of a field, or of the group around several. */
+export interface Wrong { why?: Html; field?: Html; group?: Html }
 const KINDS = WORDS['kind']!, STATUS: Record<string, [zh: string, en: string]> = {
   submitted: ['等待处理', 'Waiting for a decision'], accepted: ['已接受', 'Accepted'], returned: ['已退回', 'Sent back'], rejected: ['已拒绝', 'Rejected'], withdrawn: ['提交人已撤回', 'Withdrawn'],
   draft: ['草稿', 'Draft'], candidate: ['还没有批准', 'Not approved yet'], verified: ['已批准', 'Approved'], suspended: ['已停用', 'Stopped'], retired: ['已退役', 'Retired'],
@@ -54,12 +60,15 @@ const KINDS = WORDS['kind']!, STATUS: Record<string, [zh: string, en: string]> =
   check_more_needed: ['还要再检查一次', 'It needs another check'], check_so_far: ['检查还没有都做完，可以先看已有的结果', 'Not everybody has checked it, and you can read the results so far'],
 }
 /** The same in a line of the list. */
-const HOW: Record<Told['status'], (n: number) => readonly [zh: string, en: string]> = {
-  being_checked: (n) => (n >= REMIND_AFTER_DAYS ? [`正在检查，已经 ${n} 天`, `being checked, for ${n} days now`] : ['正在检查', 'being checked']), not_checked: (n) => [`已经 ${n} 天，还没有人检查`, `${n} days, and nobody has checked it yet`], nobody_can_check: () => ['现在没有人可以检查它', 'nobody can check it at the moment'],
-  passed: () => ['检查通过了，等维护人决定是否批准', 'passed the check, a maintainer decides on it'], failed: () => ['没有通过检查，请看理由并修改', 'did not pass the check, see why and change it'], disputed: () => ['检查的人意见不一致，由维护人安排', 'those who checked it disagree, the maintainers see to it'],
-  more_needed: () => ['还要再检查一次，由维护人安排', 'needs another check, the maintainers see to it'], replaced: () => ['已经有更新的版本', 'there is a newer version'],
+const HOW: Record<Told['status'], (t: InLang, n: number) => Text> = {
+  being_checked: (t, n) => (n >= REMIND_AFTER_DAYS ? t(z`正在检查，已经 ${n} 天`, many(n, e`being checked, for 1 day now`, e`being checked, for ${n} days now`)) : t('正在检查', 'being checked')),
+  not_checked: (t, n) => t(z`已经 ${n} 天，还没有人检查`, many(n, e`1 day, and nobody has checked it yet`, e`${n} days, and nobody has checked it yet`)), nobody_can_check: (t) => t('现在没有人可以检查它', 'nobody can check it at the moment'),
+  passed: (t) => t('检查通过了，等维护人决定是否批准', 'passed the check, a maintainer decides on it'), failed: (t) => t('没有通过检查，请看理由并修改', 'did not pass the check, see why and change it'), disputed: (t) => t('检查的人意见不一致，由维护人安排', 'those who checked it disagree, the maintainers see to it'),
+  more_needed: (t) => t('还要再检查一次，由维护人安排', 'needs another check, the maintainers see to it'), replaced: (t) => t('已经有更新的版本', 'there is a newer version'),
 }
-const how = (x: Told): readonly [zh: string, en: string] => (!x.left || x.status === 'not_checked' ? HOW[x.status](x.days) : x.status === 'failed' ? ['目前没有通过，还有人没有检查', 'did not pass so far, and somebody has not checked it yet'] : ['还有人没有检查，可以先看已有的结果', 'somebody has not checked it yet, you can read the results so far'])
+const how = (t: InLang, x: Told): Text => (!x.left || x.status === 'not_checked' ? HOW[x.status](t, x.days) : x.status === 'failed' ? t('目前没有通过，还有人没有检查', 'did not pass so far, and somebody has not checked it yet') : t('还有人没有检查，可以先看已有的结果', 'somebody has not checked it yet, you can read the results so far'))
+/** The beginning of what somebody wrote. A picture made of several signs is not cut in the middle. */
+const beginning = (s: string): string => { const all = [...new Intl.Segmenter('en').segment(s)]; return all.length > 120 ? `${all.slice(0, 120).map((x) => x.segment).join('')}…` : s }
 
 /** Why an approved version must not be used now, for whoever looks after it: others are told to ask them. */
 const LICENSE_OVER = ['它的许可现在无效。', 'Its license is not valid now.'] as const, WHY_NOT: Record<string, readonly [zh: string, en: string]> = {
@@ -75,38 +84,49 @@ const NOTATION = new Set(['input_schema', 'output_schema', 'template_rev', 'rubr
 
 /** What the pages for doing something are put together from. */
 export function pieces({ send, field, csrf, whoami }: PageKit) {
-  const ours = (res: Response, zh: string): string => inLang(res)(zh, say(zh))
-  const codeName = (res: Response, table: Record<string, string>, code: string): string => (table[code] ? ours(res, table[code]) : code)
-  const kindName = (res: Response, kind: string): string => codeName(res, KINDS, kind)
-  const statusName = (res: Response, s: string): string => { const x = STATUS[s]; return x ? inLang(res)(...x) : s }
-  const rights = (res: Response, p: Permission[]): string => p.map((x) => ours(res, LABEL[x])).join(inLang(res)('、', ', '))
+  const ours = (res: Response, zh: string): Html => inLang(res)(zh, saying(zh))
+  const codeName = (res: Response, table: Record<string, string>, code: string): Text => (table[code] ? ours(res, table[code]) : code)
+  const kindName = (res: Response, kind: string): Text => codeName(res, KINDS, kind)
+  const statusName = (res: Response, s: string): Text => { const x = STATUS[s]; return x ? inLang(res)(...x) : s }
+  /** A refusal or a note of ours in the language of the page, as it is where we have no other words for it. */
+  const told = (res: Response, zh: string): Html => inLang(res)(zh, telling(zh) ?? zh) as Html
+  const rights = (res: Response, p: Permission[]): Html => inARow(p.map((x) => ours(res, LABEL[x])), tagOf(res))
   const facts = (rows: [Html | string, unknown][]) => html`<div class="facts"><dl>${rows.map(([k, v]) => html`<dt>${k}</dt><dd>${v}</dd>`)}</dl></div>`
   const shown = (res: Response, v: Obj): Html => html`<div class="preview">${describe(v, '', tagOf(res))}</div>`
   /** What a person or client wrote, under the names of our fields. */
   const written = (res: Response, v: Obj, key: string): Html => html`<div class="preview">${describe(v, key, tagOf(res), 'record')}</div>`
   /** What somebody typed in several lines keeps them. */
   const said = (x: unknown): Html => html`<span class="said">${x}</span>`
-  const more = (title: string, body: Html): Html => html`<details><summary>${title}</summary>${body}</details>`
-  const go = (href: string, title: string, note: string): Html => html`<a class="go" href="${href}"><strong>${title}</strong><small>${note}</small></a>`
-  const option = (name: string, value: string, title: string, was: string, note: string | Html = '') => html`<label class="option"><input type="radio" name="${name}" value="${value}" required${was === value && html` checked`}> ${title}${note && html`<small>${note}</small>`}</label>`
-  const tick = (name: string, title: string, was: string) => html`<label class="option"><input type="checkbox" name="${name}" value="yes"${was === 'yes' && html` checked`}> ${title}</label>`
-  const words = (name: string, title: string, was: string, max = 1000) => html`<label class="field">${title}<textarea name="${name}" rows="4" maxlength="${max}" required>${was}</textarea></label>`
+  const more = (title: Text, body: Html): Html => html`<details><summary>${title}</summary>${body}</details>`
+  const go = (href: string, title: Text, note: Text): Html => html`<a class="go" href="${href}"><strong>${title}</strong><small>${note}</small></a>`
+  const option = (name: string, value: string, title: Text, was: string, note: Text = '') => html`<label class="option"><input type="radio" name="${name}" value="${value}" required${was === value && html` checked`}> ${title}${note && html`<small>${note}</small>`}</label>`
+  const tick = (name: string, title: Text, was: string) => html`<label class="option"><input type="checkbox" name="${name}" value="yes"${was === 'yes' && html` checked`}> ${title}</label>`
+  /** What ties a refusal to the field it is about: the reason stands above the field, is read out with it, and the page starts there. `here`: this is the form that was sent. */
+  const wrong = (res: Response, tried: Tried | undefined, name: string, here = true): Wrong => {
+    if (!here || !tried?.error || fieldOf(tried.error) !== name) return {}
+    return { why: html`<p class="note" id="why">${refusal(res, tried.error)}</p>`, field: html` aria-invalid="true" aria-describedby="why" autofocus`, group: html` tabindex="-1" aria-describedby="why" autofocus` }
+  }
+  const words = (name: string, title: Text, was: string, max = 1000, w: Wrong = {}) => html`${w.why}<label class="field">${title}<textarea name="${name}" rows="4" maxlength="${max}" required${w.field}>${was}</textarea></label>`
+  const line = (name: string, title: Text, was: string, o: { max: number; required?: boolean; note?: Text; hint?: string; wrong?: Wrong }) => html`${o.wrong?.why}<label class="field">${title}<input type="text" name="${name}" maxlength="${o.max}" autocomplete="off"${o.required && html` required`}${o.hint && html` placeholder="${o.hint}"`} value="${was}"${o.wrong?.field}>${o.note && html`<small>${o.note}</small>`}</label>`
+  const group = (title: Text, body: Html, w: Wrong = {}) => html`${w.why}<fieldset${w.group}><legend>${title}</legend>${body}</fieldset>`
   const once = (): Html => html`<input type="hidden" name="once" value="${newId('page')}">`
   const nav = (res: Response, me: WebSession, up = true): Html => {
     const t = inLang(res)
     return html`<p class="links">${up && html`<a href="/do">${t('等你处理的事', 'Waiting for you')}</a>`}<a href="/connections">${t('我的连接', 'My connections')}</a><a href="${joinPage(tagOf(res))}">${t('怎么加入和连接', 'How to join and connect')}</a></p>${whoami(res, me)}`
   }
-  /** Why it was not done, above everything else on the page. */
-  const notice = (res: Response, tried?: Tried): Html | false => {
-    if (!tried?.error) return false
+  const refusal = (res: Response, why: AppError): Html => inLang(res)(why.message, problemOf(why.code, why.message))
+  /** Why it was not done, above everything else on the page. The page starts here unless a field of it is what was wrong. */
+  const notice = (res: Response, tried: Tried | undefined, page: Html): Html => {
+    if (!tried?.error) return page
     const { error } = tried, t = inLang(res), d = (error.details ?? {}) as Obj, reasons = Array.isArray(d['reasons']) ? d['reasons'].map((x: Obj) => String(x['text'] ?? '')).filter(Boolean) as string[] : []
-    return html`<div class="warn" role="alert"><p>${t(error.message, problem(error.code, error.message))}</p>${!!reasons.length && html`<ul>${reasons.map((x) => html`<li>${ours(res, x)}</li>`)}</ul>`}${error.code === 'SENSITIVE_CONTENT' && html`<p>${t('常见原因：写了密码、密钥、本机文件路径或整段对话。', 'Usual reasons: a password, a key, a path on your computer or a whole conversation.')}</p>`}${error.message !== CHANGED && html`<p>${t('没有执行。', 'Nothing was done.')}</p>`}</div>`
+    return html`<div class="warn"${!page.text.includes(' id="why"') && html` tabindex="-1" autofocus`} role="alert"><p>${refusal(res, error)}</p>${!!reasons.length && html`<ul>${reasons.map((x) => html`<li>${ours(res, x)}</li>`)}</ul>`}${error.code === 'SENSITIVE_CONTENT' && html`<p>${t('常见原因：写了密码、密钥、本机文件路径或整段对话。', 'Usual reasons: a password, a key, a path on your computer or a whole conversation.')}</p>`}${error.message !== CHANGED && html`<p>${t('没有执行。', 'Nothing was done.')}</p>`}</div>${page}`
   }
-  const pausedNotice = (res: Response): Html => html`<p class="warn" role="alert">${inLang(res)(STOPPED, problem('UNAVAILABLE', STOPPED))}</p>`
+  const pausedNotice = (res: Response): Html => html`<p class="warn" role="alert">${inLang(res)(STOPPED, problemOf('UNAVAILABLE', STOPPED))}</p>`
   /** The name of an organization at the head of a page. */
   const named = (res: Response, place: Place): Html => html`${place.name}${closingNote(place.closing, tagOf(res))}`
+  const inOrg = (res: Response, place: Place): Html => { const name = html`<strong>${place.name}</strong>`; return html`<p>${inLang(res)(z`组织：${name}`, e`Organization: ${name}`)}</p>${closingNote(place.closing, tagOf(res))}` }
   /** In place of what only another person may do. */
-  const alone = (res: Response, owner: boolean, place: Place, invited = 0): Html => { const t = inLang(res); return html`<p>${t('现在组织里还没有第二位维护人。', 'This organization has no second maintainer yet.')} ${!!invited && html`<strong>${t(`已邀请 ${invited} 位维护人，等对方加入。`, invited === 1 ? '1 maintainer is invited and has not joined yet.' : `${invited} maintainers are invited and have not joined yet.`)}</strong>`} ${owner ? html`</p><p><a class="button" href="/do/invite/${place.id}">${t('邀请一位，或把一位成员设为维护人', 'Invite one, or make a member one')}</a>` : t('请所有者邀请一位，或把一位成员设为维护人。', 'Ask an owner to invite one, or to make a member one.')}</p>` }
+  const alone = (res: Response, owner: boolean, place: Place, invited = 0): Html => { const t = inLang(res); return html`<p>${t('现在组织里还没有第二位维护人。', 'This organization has no second maintainer yet.')} ${!!invited && html`<strong>${t(z`已邀请 ${invited} 位维护人，等对方加入。`, many(invited, e`1 maintainer is invited and has not joined yet.`, e`${invited} maintainers are invited and have not joined yet.`))}</strong>`} ${owner ? html`</p><p><a class="button" href="/do/invite/${place.id}">${t('邀请一位，或把一位成员设为维护人', 'Invite one, or make a member one')}</a>` : t('请所有者邀请一位，或把一位成员设为维护人。', 'Ask an owner to invite one, or to make a member one.')}</p>` }
   const choose = (res: Response, me: WebSession, title: string, places: Place[], href: (id: string) => string): void => {
     const t = inLang(res)
     send(res, title, html`<p>${t('你在多个组织里都可以打开这一页。要打开哪一个？', 'You can open this page in several organizations. Which one?')}</p>${places.map((p) => go(href(p.id), p.name, ''))}${nav(res, me)}`)
@@ -121,21 +141,21 @@ export function pieces({ send, field, csrf, whoami }: PageKit) {
   }
   const taking = (req: Request) => ({ seen: field(req, 'seen'), once: field(req, 'once') })
   /** The second page of a step: all of what will be done, with the entries kept in the form. */
-  function check(res: Response, me: WebSession, o: { title: string; action: string; yes: string; fields: [string, string][]; digest: string; body: Html }): void {
+  function check(res: Response, me: WebSession, o: { title: string; action: string; yes: Text; fields: [string, string][]; digest: string; body: Html }): void {
     const t = inLang(res)
     send(res, o.title, html`${o.body}<form method="post" action="${o.action}">${csrf(me)}${once()}<input type="hidden" name="seen" value="${o.digest}">${o.fields.map(([k, v]) => html`<input type="hidden" name="${k}" value="${v}">`)}
       <div class="actions"><button name="step" value="confirm">${o.yes}</button><button class="plain" name="step" value="edit">${t('返回修改', 'Go back and change')}</button></div></form>${nav(res, me)}`)
   }
   const kept = (req: Request, names: (name: string) => boolean): [string, string][] => Object.keys(req.body as Obj).filter(names).map((n) => [n, field(req, n)])
-  return { named, ours, codeName, kindName, statusName, rights, facts, shown, written, said, more, go, option, tick, words, once, nav, notice, pausedNotice, alone, choose, orAgain, taking, check, kept }
+  return { named, inOrg, ours, told, codeName, kindName, statusName, rights, facts, shown, written, said, more, go, option, tick, words, line, group, wrong, once, nav, refusal, notice, pausedNotice, alone, choose, orAgain, taking, check, kept }
 }
 
 export function actPages(env: Env, kit: PageKit): express.Router {
   const r = express.Router(), { send, field, signedIn, posted, csrf } = kit
-  const { named, ours, codeName, kindName, statusName, rights, facts, shown, written, said, more, go, option, tick, words, once, nav, notice, pausedNotice, alone, choose, orAgain, taking, check, kept } = pieces(kit)
+  const { named, inOrg, ours, told, codeName, kindName, statusName, rights, facts, shown, written, said, more, go, option, tick, words, line, group, wrong, once, nav, refusal, notice, pausedNotice, alone, choose, orAgain, taking, check, kept } = pieces(kit)
 
   /** One line of the made-up example. */
-  const made = (res: Response, of: keyof typeof EXAMPLE): string => inLang(res)(EXAMPLE[of], tell(EXAMPLE[of]) ?? EXAMPLE[of])
+  const made = (res: Response, of: keyof typeof EXAMPLE): Html => told(res, EXAMPLE[of])
 
   /** How a question stands, for keepers and for the person who asked. */
   const PENDING: Record<string, readonly [zh: string, en: string]> = { waiting: ['等待处理', 'waiting'], being_looked_at: ['有人正在处理', 'somebody is looking at it'], needs_more: ['等提问的人补充', 'waits for the person who asked'], answered: ['已经答复，还没有方法', 'answered, without a method so far'] }
@@ -150,35 +170,35 @@ export function actPages(env: Env, kit: PageKit): express.Router {
   /** After something was decided: the next one that waits here, and only that one. Never a button for all of them. */
   const following = async (res: Response, me: WebSession, org: string): Promise<Html | false> => {
     const n = await viewNext(env, me.userId, org), t = inLang(res)
-    return !!n && html`<h2>${t(`接下来还有 ${n.count} 项等你处理`, n.count === 1 ? '1 more thing waits for you' : `${n.count} more things wait for you`)}</h2>${go(`/do/${n.page}`, n.title, `${kindName(res, n.kind)}${t(' · ', ' · ')}${t(STEPS[n.step][0], STEPS[n.step][1])}`)}`
+    return !!n && html`<h2>${t(z`接下来还有 ${n.count} 项等你处理`, many(n.count, e`1 more thing waits for you`, e`${n.count} more things wait for you`))}</h2>${go(`/do/${n.page}`, n.title, apart([kindName(res, n.kind), t(STEPS[n.step][0], STEPS[n.step][1])], tagOf(res)))}`
   }
 
   // ── What waits ────────────────────────────────────────────────────────────────────────────
   const FIRST_FEW = 50
   r.get(['/do', '/do/all/:org'], signedIn(async (req, res, me) => {
     const whole = req.params['org'] as string | undefined, { stopped, orgs, invitations: asked } = await viewWaiting(env, me.userId, whole), invitations = whole ? [] : asked, waiting = whole ? null : await waitsCard(env, res, me), t = inLang(res), several = orgs.length > 1
-    const dot = t(' · ', ' · '), at = (id: string) => (several ? `/${id}` : ''), waits = orgs.some((o) => o.proposals.length || o.checks.length || o.approvals.length || o.undecided.length || o.failed.length || o.later || o.questions.length || o.follow.length || o.reports.length || o.unkept || o.asked.some((q) => q.status === 'needs_more') || o.became.some((x) => x.became === 'returned'))
+    const beside = (...all: (Text | false)[]) => apart(all, tagOf(res)), at = (id: string) => (several ? `/${id}` : ''), waits = orgs.some((o) => o.proposals.length || o.checks.length || o.approvals.length || o.undecided.length || o.failed.length || o.later || o.questions.length || o.follow.length || o.reports.length || o.unkept || o.asked.some((q) => q.status === 'needs_more') || o.became.some((x) => x.became === 'returned'))
     /** The first of a long list, and how many there are. */
-    const some = <T>(o: Place, list: T[], show: (x: T) => Html): Html => html`${(whole ? list : list.slice(0, FIRST_FEW)).map(show)}${!whole && list.length > FIRST_FEW && html`<p>${t(`共 ${list.length} 项，这里先列出 ${FIRST_FEW} 项。`, `${list.length} in all. These are the first ${FIRST_FEW}.`)} <a href="/do/all/${o.id}">${t('看全部', 'See all')}</a></p>`}`
-    const toCheck = (o: Place) => (v: Waiting['checks'][number]) => go(`/do/version/${v.ref}${at(o.id)}`, v.title, `${kindName(res, v.kind)}${dot}${v.waited ? t(`请你检查，作者已经等了 ${v.waited} 天`, `needs your check, and its author has waited ${v.waited} days`) : t(...STEPS.check)}`)
+    const some = <T>(o: Place, list: T[], show: (x: T) => Html): Html => html`${(whole ? list : list.slice(0, FIRST_FEW)).map(show)}${!whole && list.length > FIRST_FEW && html`<p>${t(z`共 ${list.length} 项，这里先列出 ${FIRST_FEW} 项。`, e`${list.length} in all. These are the first ${FIRST_FEW}.`)} <a href="/do/all/${o.id}">${t('看全部', 'See all')}</a></p>`}`
+    const toCheck = (o: Place) => (v: Waiting['checks'][number]) => go(`/do/version/${v.ref}${at(o.id)}`, v.title, beside(kindName(res, v.kind), v.waited ? t(z`请你检查，作者已经等了 ${v.waited} 天`, many(v.waited, e`needs your check, and its author has waited 1 day`, e`needs your check, and its author has waited ${v.waited} days`)) : t(...STEPS.check)))
     send(res, t('等你处理的事', 'Waiting for you'), html`${waiting}${stopped && pausedNotice(res)}${invitations.map((i) => html`<section><h2>${t('你收到一份邀请', 'You have an invitation')}</h2>${facts([[t('组织', 'Organization'), i.org_name], [t('邀请人', 'Invited by'), i.invited_by], [t('邀请人邮箱', 'Address of the inviter'), i.invited_by_email ?? t('没有记录', 'Not recorded')], [t('你的权限', 'Your permissions'), rights(res, i.permissions)], [t('邀请到期', 'Expires'), when(i.expires_at, tagOf(res))]])}<p><a class="button" href="/do/join/${i.invitation_id}">${t('查看并加入', 'See it and join')}</a></p></section>`)}
       ${!waits && !waiting && !invitations.length && !orgs.some((o) => o.alone && o.owner && o.own.length) && html`<p>${t('现在没有等你处理的事。', 'Nothing is waiting for you.')}</p>`}${!orgs.length && !invitations.length && html`<p>${t('你还没有加入任何组织。', 'You do not belong to any organization yet.')}</p>`}
       ${orgs.filter((o) => orgs.length === 1 || o.owner || o.closed || o.proposals.length || o.checks.length || o.approvals.length || o.later || o.own.length || [o.undecided, o.failed, o.questions, o.pending, o.asked, o.follow, o.reports, o.became].some((x) => x.length)).map((o) => html`<section><h2>${o.place.name}</h2>${closingNote(o.place.closing, tagOf(res))}
         ${o.closed && !o.place.closing?.over && html`<p>${t('组织正在核对成员和授权，暂时只有所有者可以进入。', 'The organization is checking its members and authorizations. For now only owners can enter.')}</p>`}
         ${some(o.place, o.checks.filter((v) => v.waited), toCheck(o.place))}
-        ${some(o.place, o.proposals, (p) => go(`/do/proposal/${p.id}`, p.title, `${p.change ? t('修改建议', 'Suggested change') : t('新提案', 'New proposal')}${dot}${kindName(res, p.kind)}${dot}${t(...STEPS.decide)}`))}
+        ${some(o.place, o.proposals, (p) => go(`/do/proposal/${p.id}`, p.title, beside(p.change ? t('修改建议', 'Suggested change') : t('新提案', 'New proposal'), kindName(res, p.kind), t(...STEPS.decide))))}
         ${some(o.place, o.checks.filter((v) => !v.waited), toCheck(o.place))}
-        ${some(o.place, o.approvals, (v) => go(`/do/version/${v.ref}${at(o.place.id)}`, v.title, `${kindName(res, v.kind)}${dot}${t(...STEPS.approve)}`))}${!!o.later && html`<p>${t(`还有 ${o.later} 个版本你检查过，这里没有逐个看能不能批准。`, `You checked ${o.later} more versions. Whether they can be approved was not looked at here.`)} <a href="/do/all/${o.place.id}">${t('看全部', 'See all')}</a></p>`}
-        ${some(o.place, o.undecided, (v) => go(`/do/version/${v.ref}${at(o.place.id)}`, v.title, `${kindName(res, v.kind)}${dot}${v.open ? t(...STEPS.settle) : t(...STEPS.unready)}`))}
-        ${some(o.place, o.questions, (q) => go(`/do/question/${q.id}`, q.text, `${t('成员的问题', 'Question of a member')}${dot}${q.day}${dot}${q.status === 'being_looked_at' ? t('你已经领取', 'you have taken it') : t('请你答复', 'needs an answer')}`))}
+        ${some(o.place, o.approvals, (v) => go(`/do/version/${v.ref}${at(o.place.id)}`, v.title, beside(kindName(res, v.kind), t(...STEPS.approve))))}${!!o.later && html`<p>${t(z`还有 ${o.later} 个版本你检查过，这里没有逐个看能不能批准。`, many(o.later, e`You checked 1 more version. Whether it can be approved was not looked at here.`, e`You checked ${o.later} more versions. Whether they can be approved was not looked at here.`))} <a href="/do/all/${o.place.id}">${t('看全部', 'See all')}</a></p>`}
+        ${some(o.place, o.undecided, (v) => go(`/do/version/${v.ref}${at(o.place.id)}`, v.title, beside(kindName(res, v.kind), v.open ? t(...STEPS.settle) : t(...STEPS.unready))))}
+        ${some(o.place, o.questions, (q) => go(`/do/question/${q.id}`, q.text, beside(t('成员的问题', 'Question of a member'), q.day, q.status === 'being_looked_at' ? t('你已经领取', 'you have taken it') : t('请你答复', 'needs an answer'))))}
         ${some(o.place, o.follow, (f) => go(`/do/report/${f.id}`, f.changed ?? f.id, t('请你说说后来怎样', 'please say how it went')))}
-        ${some(o.place, o.reports, (r) => go(`/do/report/${r.id}`, r.title ?? r.ref, `${r.severity === 'critical' ? t('严重问题', 'Critical problem') : t('使用反馈', 'Report from use')}${dot}${r.issue_type}${dot}${r.day}`))}
-        ${!!o.unkept && go(`/do/people/${o.place.id}`, t(`${o.unkept} 项内容没有人维护`, `Nobody looks after ${o.unkept} ${o.unkept === 1 ? 'item' : 'items'}`), t('选一位维护人', 'choose somebody'))}
-        ${!!o.pending.length && more(t(`其他还没有解决的问题（${o.pending.length}）`, `Other open questions (${o.pending.length})`), some(o.place, o.pending, (q) => go(`/do/question/${q.id}`, q.text, `${q.day}${dot}${PENDING[q.status] ? t(...PENDING[q.status]!) : ''}`)))}
-        ${!!o.asked.length && html`<h3>${t('你留下的问题', 'Questions you left')}</h3>${some(o.place, o.asked, (q) => go(`/do/question/${q.id}`, q.text, `${q.day}${dot}${t(...ASKED[q.status]!)}`))}`}
-        ${!!o.failed.length && html`<h3>${t('检查有结果了，请你看', 'Checked, for you to look at')}</h3>${some(o.place, o.failed, (x) => go(`/do/version/${x.ref}${at(o.place.id)}`, x.title, t(...how(x.told))))}`}
-        ${!!o.own.length && html`<h3>${t('你提交的，等别人处理', 'Yours, waiting for somebody else')}</h3>${some(o.place, o.own, (x) => go(x.id ? `/do/proposal/${x.id}` : `/do/version/${x.ref}${at(o.place.id)}`, x.title, x.id ? t('等另一位维护人接受', 'waits for another maintainer to accept it') : x.told ? t(...how(x.told)) : t('等别人检查并批准', 'waits for others to check and approve it')))}${o.alone && alone(res, o.owner, o.place, o.invited)}`}
-        ${!!o.became.length && html`<h3>${t('你的提案后来怎样', 'What became of your proposals')}</h3>${some(o.place, o.became, (x) => go(`/do/proposal/${x.id}`, x.title ?? t(`${x.sent} 提交的${kindName(res, x.kind)}`, `${kindName(res, x.kind)} submitted on ${x.sent}`), `${t(...BECAME[x.stopped ? 'stopped' : x.became]!)}${x.reason ? `${dot}${t('理由：', 'Reason: ')}${x.reason.length > 120 ? `${x.reason.slice(0, 120)}…` : x.reason}` : ''}`))}`}
+        ${some(o.place, o.reports, (r) => go(`/do/report/${r.id}`, r.title ?? r.ref, beside(r.severity === 'critical' ? t('严重问题', 'Critical problem') : t('使用反馈', 'Report from use'), r.issue_type, r.day)))}
+        ${!!o.unkept && go(`/do/people/${o.place.id}`, t(z`${o.unkept} 项内容没有人维护`, many(o.unkept, e`Nobody looks after 1 item`, e`Nobody looks after ${o.unkept} items`)), t('选一位维护人', 'choose somebody'))}
+        ${!!o.pending.length && more(t(z`其他还没有解决的问题（${o.pending.length}）`, e`Other open questions (${o.pending.length})`), some(o.place, o.pending, (q) => go(`/do/question/${q.id}`, q.text, beside(q.day, !!PENDING[q.status] && t(...PENDING[q.status]!)))))}
+        ${!!o.asked.length && html`<h3>${t('你留下的问题', 'Questions you left')}</h3>${some(o.place, o.asked, (q) => go(`/do/question/${q.id}`, q.text, beside(q.day, t(...ASKED[q.status]!))))}`}
+        ${!!o.failed.length && html`<h3>${t('检查有结果了，请你看', 'Checked, for you to look at')}</h3>${some(o.place, o.failed, (x) => go(`/do/version/${x.ref}${at(o.place.id)}`, x.title, how(t, x.told)))}`}
+        ${!!o.own.length && html`<h3>${t('你提交的，等别人处理', 'Yours, waiting for somebody else')}</h3>${some(o.place, o.own, (x) => go(x.id ? `/do/proposal/${x.id}` : `/do/version/${x.ref}${at(o.place.id)}`, x.title, x.id ? t('等另一位维护人接受', 'waits for another maintainer to accept it') : x.told ? how(t, x.told) : t('等别人检查并批准', 'waits for others to check and approve it')))}${o.alone && alone(res, o.owner, o.place, o.invited)}`}
+        ${!!o.became.length && html`<h3>${t('你的提案后来怎样', 'What became of your proposals')}</h3>${some(o.place, o.became, (x) => go(`/do/proposal/${x.id}`, x.title ?? t(z`${x.sent} 提交的${kindName(res, x.kind)}`, e`${kindName(res, x.kind)} submitted on ${x.sent}`), beside(t(...BECAME[x.stopped ? 'stopped' : x.became]!), !!x.reason && t(z`理由：${beginning(x.reason)}`, e`Reason: ${beginning(x.reason)}`))))}`}
         ${o.empty && html`<p>${t('这里还没有你可以使用的方法。', 'There is nothing here yet that you may use.')}</p>${firstMethod(tagOf(res))}${o.owner && html`<p>${t('可以先放三条：一个常用方法、一个容易犯的错、一个看起来不对但其实允许的例子。', 'Start with three things: a method you use often, a usual mistake, and a case that looks wrong but is allowed.')}</p>`}
           <p class="note"><strong>${made(res, 'label')}</strong></p>${facts([[t('方法', 'Method'), made(res, 'title')], [t('步骤', 'Steps'), made(res, 'steps')], [t('容易犯的错', 'Usual mistake'), made(res, 'usual_mistake')], [t('例外', 'Exception'), made(res, 'exception')]])}`}
         ${o.owner && !(o.alone && o.own.length) && html`<div class="actions"><a class="button plain" href="/do/invite/${o.place.id}">${t('邀请成员、调整权限', 'Invite and set permissions')}</a> <a class="button plain" href="/do/people/${o.place.id}">${t('组织成员', 'Organization members')}</a></div>`}</section>`)}${nav(res, me, !!whole)}`)
@@ -191,48 +211,53 @@ export function actPages(env: Env, kit: PageKit): express.Router {
     owner: { gives: ['member', 'maintainer', 'owner'], zh: '还可以邀请和移除成员、导出组织的资料。', en: 'Can also invite and remove members, and export the organization\'s content.' },
   }
   const levels = (res: Response, name: string, was: string) => Object.entries(LEVELS).map(([k, l]) => option(name, k, ours(res, LABEL[k as Permission]), was, inLang(res)(l.zh, l.en)))
-  const given = (level: string): Permission[] => (Object.hasOwn(LEVELS, level) ? LEVELS[level]!.gives : fail('INVALID', '请选择一种权限。'))
-  /** The text to pass on. A long press marks all of it, without a script. */
+  const given = (level: string, name: string): Permission[] => (Object.hasOwn(LEVELS, level) ? LEVELS[level]!.gives : fail('INVALID', '请选择一种权限。', { field: name }))
+  /** The text to pass on. A long press marks all of it, without a script. In a language of its own the English one is there as well, for somebody who reads another. */
   const toPassOn = (res: Response, i: Invitation): Html => {
-    const t = inLang(res), mine = t(i.text.zh, i.text.en), subject = t('邀请你加入 A2A.FUN', 'Invitation to A2A.FUN')
+    const t = inLang(res), tag = tagOf(res), { who, org, link } = i, until = when(i.expires, tag), subject = t('邀请你加入 A2A.FUN', 'Invitation to A2A.FUN')
+    const mine: Text = inSource(tag) ? t(i.text.zh, i.text.en) : i.email ? t(z`${who} 邀请你加入 A2A.FUN 上的「${org}」。请用 ${i.email} 登录，${until}前有效。打开链接查看并加入：${link}`, e`${who} invited you to join "${org}" on A2A.FUN. Sign in with ${i.email}. Valid until ${until}. Open the link to see it and join: ${link}`)
+      : t(z`${who} 邀请你加入 A2A.FUN 上的「${org}」。请用你在 A2A.FUN 的账号登录，${until}前有效。打开链接查看并加入：${link}`, e`${who} invited you to join "${org}" on A2A.FUN. Sign in with your A2A.FUN account. Valid until ${until}. Open the link to see it and join: ${link}`)
     return html`<p class="copy" tabindex="0">${mine}</p><p class="muted">${t('长按上面的文字，就会选中整段，然后复制。', 'Press and hold the text above to select all of it, then copy.')}</p>
-      ${i.email && html`<p><a class="button" href="mailto:${encodeURIComponent(i.email).replace('%40', '@')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(mine)}">${t('用我的邮件应用发送', 'Send with my mail app')}</a></p>`}
-      ${more(t('英文版（English）', 'Chinese version (中文)'), html`<p class="copy" tabindex="0">${t(i.text.en, i.text.zh)}</p>`)}`
+      ${i.email && html`<p><a class="button" href="mailto:${encodeURIComponent(i.email).replace('%40', '@')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(String(mine))}">${t('用我的邮件应用发送', 'Send with my mail app')}</a></p>`}
+      ${inSource(tag) ? more(t('英文版（English）', 'Chinese version (中文)'), html`<p class="copy" tabindex="0">${t(i.text.en, i.text.zh)}</p>`) : more(NAMES.en, html`<p class="copy" lang="en" dir="ltr" tabindex="0">${i.text.en}</p>`)}`
   }
+  /** Some apps for chatting open a link in a browser of their own, and some ways of signing in refuse that one. */
+  const refusedThere = (res: Response): Html => html`<p class="note">${inLang(res)('如果对方在聊天应用里打开链接时不能登录，请让对方改用手机的浏览器打开这个链接。', 'If they open the link inside a chat app and sign-in is refused, ask them to open it in their phone\'s browser instead.')}</p>`
   async function invitePage(res: Response, me: WebSession, org: string | undefined, tried?: Tried): Promise<void> {
     const v = await viewInvite(env, me.userId, org), t = inLang(res), title = t('邀请成员、调整权限', 'Invite and set permissions')
     if ('choose' in v) return choose(res, me, title, v.choose, (id) => `/do/invite/${id}`)
-    const was = (name: string, otherwise = '') => tried?.was(name) || otherwise, action = `/do/invite/${v.place.id}`, days = was('days', '3')
-    send(res, title, html`${notice(res, tried)}<p>${t('组织：', 'Organization: ')}<strong>${v.place.name}</strong></p>${closingNote(v.place.closing, tagOf(res))}
+    const was = (name: string, otherwise = '') => tried?.was(name) || otherwise, action = `/do/invite/${v.place.id}`, days = was('days', '3'), address = wrong(res, tried, 'email')
+    send(res, title, notice(res, tried, html`${inOrg(res, v.place)}
       ${v.alone && html`<p>${t('组织里现在只有你能批准内容，而你不能批准自己提交的内容。请再邀请一位维护人，或把一位成员设为维护人。', 'You are the only one here who can approve content, and nobody can approve their own. Invite one more maintainer, or make a member one.')}</p>`}
       <h2>${t('邀请别人', 'Invite people')}</h2><form method="post" action="${action}">${csrf(me)}
-        <label class="field">${t('对方的邮箱', 'Their email address')}<textarea name="email" rows="3" maxlength="4000" autocomplete="off" inputmode="email" required>${was('email')}</textarea><small>${t(`对方要用这个邮箱登录，所以请先问清楚用哪一个。可以一次写几个，每行一个，最多 ${INVITED} 个。`, `They have to sign in with this address, so ask which one they use. You can enter several, one on each line, up to ${INVITED}.`)}</small></label>
-        <fieldset><legend>${t('对方可以做什么', 'What they may do')}</legend>${levels(res, 'level', was('level', v.alone ? 'maintainer' : 'member'))}</fieldset>
-        <label class="field">${t('邀请多久有效', 'How long the invitation is valid')}<select name="days">${['3', '7', '30'].map((d) => html`<option value="${d}"${d === days && html` selected`}>${t(`${d} 天`, `${d} days`)}</option>`)}</select></label>
+        ${address.why}<label class="field">${t('对方的邮箱', 'Their email address')}<textarea name="email" rows="3" maxlength="4000" autocomplete="off" inputmode="email" required${address.field}>${was('email')}</textarea><small>${t(z`对方要用这个邮箱登录，所以请先问清楚用哪一个。可以一次写几个，每行一个，最多 ${INVITED} 个。`, e`They have to sign in with this address, so ask which one they use. You can enter several, one on each line, up to ${INVITED}.`)}</small></label>
+        ${group(t('对方可以做什么', 'What they may do'), html`${levels(res, 'level', was('level', v.alone ? 'maintainer' : 'member'))}`, wrong(res, tried, 'level'))}
+        <label class="field">${t('邀请多久有效', 'How long the invitation is valid')}<select name="days">${[3, 7, 30].map((d) => html`<option value="${d}"${String(d) === days && html` selected`}>${t(z`${d} 天`, many(d, e`1 day`, e`${d} days`))}</option>`)}</select></label>
         <div class="actions"><button name="step" value="invite">${t('下一步：核对', 'Next: look it over')}</button></div></form>
-      ${!!v.invitations.length && html`<h2>${t('还没有接受的邀请', 'Invitations not accepted yet')}</h2>${v.invitations.map((i) => html`${facts([[t('邀请对象', 'Person invited'), i.recipient], [t('权限', 'Permissions'), rights(res, i.permissions)], [t('有效期至', 'Valid until'), when(i.expires, tagOf(res))]])}${more(t('要发给对方的文字', 'The text to send them'), toPassOn(res, i))}
+      ${!!v.invitations.length && html`<h2>${t('还没有接受的邀请', 'Invitations not accepted yet')}</h2>${refusedThere(res)}${v.invitations.map((i) => html`${facts([[t('邀请对象', 'Person invited'), i.recipient], [t('权限', 'Permissions'), rights(res, i.permissions)], [t('有效期至', 'Valid until'), when(i.expires, tagOf(res))]])}${more(t('要发给对方的文字', 'The text to send them'), toPassOn(res, i))}
         ${more(t('撤销这份邀请…', 'Withdraw this invitation…'), html`<form method="post" action="${action}">${csrf(me)}${once()}<input type="hidden" name="invitation" value="${i.id}"><p>${t('撤销后，对方不能再用它加入。', 'They can no longer join with it.')}</p><div class="actions"><button class="plain" name="step" value="revoke">${t('确定撤销', 'Yes, withdraw')}</button></div></form>`)}`)}`}
       <h2 id="members">${t('调整成员权限', 'Change a member\'s permissions')}</h2>${v.members.length ? html`<form method="post" action="${action}">${csrf(me)}
-        <fieldset><legend>${t('选择一位成员', 'Choose a member')}</legend>${v.members.map((m) => option('member', m.id, m.alias, was('member'), `${t('现在：', 'Now: ')}${rights(res, m.permissions)}`))}</fieldset>${v.more && html`<p class="muted">${t('这里只列出前 100 位成员。', 'Only the first 100 members are listed here.')}</p>`}
-        <fieldset><legend>${t('以后可以做什么', 'What they may do from now on')}</legend>${levels(res, 'new_level', was('new_level', 'maintainer'))}</fieldset>
-        <div class="actions"><button name="step" value="member">${t('下一步：核对', 'Next: look it over')}</button></div></form>` : html`<p>${t('组织里还没有其他成员。请先在上面邀请一位，并选“维护人”。', 'There are no other members yet. Invite somebody above and choose “Maintainer”.')}</p>`}${nav(res, me)}`)
+        ${group(t('选择一位成员', 'Choose a member'), html`${v.members.map((m) => { const now = rights(res, m.permissions); return option('member', m.id, m.alias, was('member'), t(z`现在：${now}`, e`Now: ${now}`)) })}`, wrong(res, tried, 'member'))}${v.more && html`<p class="muted">${t('这里只列出前 100 位成员。', 'Only the first 100 members are listed here.')}</p>`}
+        ${group(t('以后可以做什么', 'What they may do from now on'), html`${levels(res, 'new_level', was('new_level', 'maintainer'))}`, wrong(res, tried, 'new_level'))}
+        <div class="actions"><button name="step" value="member">${t('下一步：核对', 'Next: look it over')}</button></div></form>` : html`<p>${t('组织里还没有其他成员。请先在上面邀请一位，并选“维护人”。', 'There are no other members yet. Invite somebody above and choose “Maintainer”.')}</p>`}${nav(res, me)}`))
   }
   /** One person or several, on one page to look over. An address that is wrong is named there and left out. What is confirmed is done together. */
   async function inviting(req: Request, res: Response, me: WebSession, org: string, confirmed: boolean, hours: number): Promise<void> {
-    const t = inLang(res), action = `/do/invite/${org}`, permissions = given(field(req, 'level')), listed = [...new Set(field(req, confirmed ? 'to' : 'email').split(/[\s,;，；、]+/).filter(Boolean).map((x) => x.toLowerCase()))]
-    if (listed.length > INVITED) return fail('INVALID', `一次最多邀请 ${INVITED} 位。请分几次邀请。`)
-    const inputs: Obj[] = (listed.length ? listed : ['']).map((email) => ({ email, permissions, expires_in_hours: hours }))
+    const t = inLang(res), action = `/do/invite/${org}`, permissions = given(field(req, 'level'), 'level'), to = [...new Set(field(req, confirmed ? 'to' : 'email').split(/[\s,;，；、]+/).filter(Boolean).map((x) => x.toLowerCase()))]
+    if (to.length > INVITED) return fail('INVALID', `一次最多邀请 ${INVITED} 位。请分几次邀请。`, { field: 'email' })
+    const inputs: Obj[] = (to.length ? to : ['']).map((email) => ({ email, permissions, expires_in_hours: hours }))
     if (!confirmed) {
       const { good, bad, previews, digest } = await previewGood(env, me.userId, org, 'invite_member', inputs)
       if (!good.length) throw bad.get(0)!
-      // All that is said about them is the same, so they stand on one sheet.
+      // All that is said about them is the same, so they stand on one sheet. It takes mere text, where a mark for the direction would be shown.
+      const n = hours / 24, long = String(t(z`${n} 天`, many(n, e`1 day`, e`${n} days`))).replace(/[\u200e\u200f]/g, '')
       const { '有效时间（小时）': _, ...sheet }: Obj = { ...previews[0]!, '邀请对象': previews.length === 1 ? previews[0]!['邀请对象'] : previews.map((x) => x['邀请对象']) }
-      return check(res, me, { title: t('请核对', 'Please check'), action, digest, yes: good.length === 1 ? t('确认邀请', 'Yes, invite') : t(`确认邀请这 ${good.length} 位`, `Yes, invite these ${good.length}`), fields: [...kept(req, (n) => ['email', 'level', 'days'].includes(n)), ['to', good.map((n) => listed[n]).join(' ')]],
-        body: html`${!!bad.size && html`<div class="warn" role="alert"><p>${t('这些没有准备，其他的不受影响：', 'These were left out. The others are not affected:')}</p><ul>${[...bad].map(([n, e]) => html`<li>${listed[n]}${t('：', ': ')}${t(e.message, problem(e.code, e.message))}</li>`)}</ul></div>`}${!!bad.size && html`<h2>${t('会邀请', 'Will be invited')}</h2>`}${shown(res, { ...sheet, [t('有效', 'Valid for')]: t(`${hours / 24} 天`, `${hours / 24} days`) })}` })
+      return check(res, me, { title: t('请核对', 'Please check'), action, digest, yes: good.length === 1 ? t('确认邀请', 'Yes, invite') : t(z`确认邀请这 ${good.length} 位`, e`Yes, invite these ${good.length}`), fields: [...kept(req, (n) => ['email', 'level', 'days'].includes(n)), ['to', good.map((n) => to[n]).join(' ')]],
+        body: html`${!!bad.size && html`<div class="warn" tabindex="-1" autofocus role="alert"><p>${t('这些没有准备，其他的不受影响：', 'These were left out. The others are not affected:')}</p><ul>${[...bad].map(([n, why]) => { const says = refusal(res, why); return html`<li>${t(z`${to[n]}：${says}`, e`${to[n]}: ${says}`)}</li>` })}</ul></div>`}${!!bad.size && html`<h2>${t('会邀请', 'Will be invited')}</h2>`}${shown(res, { ...sheet, [t('有效', 'Valid for')]: long })}` })
     }
-    const { done } = await takeStep(env, me.userId, org, 'invite_member', inputs, taking(req)) as { done: Obj[] }, one = done.length === 1
-    send(res, one ? t('还差一步：把邀请发给对方', 'One more step: send the invitation') : t('还差一步：把邀请发给每个人', 'One more step: send the invitations'), html`<p>${one ? t('邀请已经准备好。我们不会发送任何消息，请把下面的文字自己发给对方，用邮件或聊天都可以。', 'The invitation is ready. We send nothing ourselves: pass the text below on, by mail or chat.') : t(`${done.length} 份邀请已经准备好。我们不会发送任何消息，请把下面的文字分别发给对应的人。每份只能由写明的那个邮箱使用。`, `${done.length} invitations are ready. We send nothing ourselves: pass each text on to the person it is for. Each one works only for the address it names.`)}</p>
-      ${done.map((d, n) => html`${!one && html`<h2>${listed[n]}</h2>`}${toPassOn(res, { id: d['invitation_id'], recipient: listed[n]!, email: listed[n]!, permissions: d['permissions'], expires: new Date(d['expires_at']), text: d['invitation_text'] })}`)}
+    const { done } = await takeStep(env, me.userId, org, 'invite_member', inputs, taking(req)) as { done: Obj[] }, one = done.length === 1, ready = await viewInvitations(env, me.userId, org, done.map((d) => d['invitation_id']))
+    send(res, one ? t('还差一步：把邀请发给对方', 'One more step: send the invitation') : t('还差一步：把邀请发给每个人', 'One more step: send the invitations'), html`<p>${one ? t('邀请已经准备好。我们不会发送任何消息，请把下面的文字自己发给对方，用邮件或聊天都可以。', 'The invitation is ready. We send nothing ourselves: pass the text below on, by mail or chat.') : t(z`${done.length} 份邀请已经准备好。我们不会发送任何消息，请把下面的文字分别发给对应的人。每份只能由写明的那个邮箱使用。`, many(done.length, e`1 invitation is ready. We send nothing ourselves: pass the text on to the person it is for. It works only for the address it names.`, e`${done.length} invitations are ready. We send nothing ourselves: pass each text on to the person it is for. Each one works only for the address it names.`))}</p>
+      ${ready.map((i) => html`${!one && html`<h2>${i.recipient}</h2>`}${toPassOn(res, i)}`)}${refusedThere(res)}
       <p><a class="button plain" href="${action}">${t('再邀请一位', 'Invite another person')}</a></p>${nav(res, me)}`)
   }
   r.get(['/do/invite', '/do/invite/:org'], signedIn(async (req, res, me) => invitePage(res, me, req.params['org'] as string | undefined)))
@@ -243,10 +268,10 @@ export function actPages(env: Env, kit: PageKit): express.Router {
       if (step === 'revoke') { await takeStep(env, me.userId, org, 'revoke_invite', { invitation_id: field(req, 'invitation') }, taking(req)); return res.redirect(303, action) }
       const member = step === 'member' || !!field(req, 'member')
       if (!['invite', 'member', 'confirm'].includes(step)) return fail('INVALID', '请选择要做什么。')
-      if (member && !field(req, 'member')) return fail('INVALID', '请选择一位成员。')
+      if (member && !field(req, 'member')) return fail('INVALID', '请选择一位成员。', { field: 'member' })
       const days = Number(field(req, 'days'))
       if (!member) return inviting(req, res, me, org, step === 'confirm', ([3, 7, 30].includes(days) ? days : 3) * 24)
-      const input: Obj = { user_id: field(req, 'member'), permissions: given(field(req, 'new_level')) }
+      const input: Obj = { user_id: field(req, 'member'), permissions: given(field(req, 'new_level'), 'new_level') }
       if (step !== 'confirm') {
         const { preview, digest } = await previewStep(env, me.userId, org, 'set_member_permissions', input)
         return check(res, me, { title: t('请核对', 'Please check'), action, digest, yes: t('确认调整', 'Yes, change it'), fields: kept(req, (n) => ['member', 'new_level'].includes(n)), body: shown(res, preview) })
@@ -262,24 +287,29 @@ export function actPages(env: Env, kit: PageKit): express.Router {
   async function proposalPage(res: Response, me: WebSession, id: string, tried?: Tried, done = false): Promise<void> {
     const v = await viewProposal(env, me.userId, id), t = inLang(res), p = v.proposal, c = p['content'] as Obj | null, change = p['purpose'] === 'change', open = p['status'] === 'submitted'
     const missing = (p['not_ready'] ?? []) as Obj[], was = (n: string) => tried?.was(n) ?? '', next = !open && !v.own && await following(res, me, v.place.id), decided = done && !v.own ? DECIDED[p['status'] as string] : undefined
-    send(res, v.own ? t('你的提案', 'Your proposal') : change ? t('处理修改建议', 'Decide on a suggested change') : t('处理提案', 'Decide on a proposal'), html`${notice(res, tried)}${decided && html`<div class="note" role="status"><p><strong>${t(...decided)}</strong></p></div>${next}`}
-      ${facts([[t('组织', 'Organization'), named(res, v.place)], ...(p['title'] || p['status'] !== 'accepted' ? [[t('标题', 'Title'), html`<strong>${p['title'] ?? t('内容已删除', 'The content was deleted')}</strong>`] as [string, Html]] : []), [t('类型', 'Type'), kindName(res, p['kind'])], [t('提交人', 'Submitted by'), p['submitter'] ?? t('先不显示，让你只看内容来判断', 'Not shown yet, so that you judge the content alone')], [t('可见范围', 'Who can see it'), codeName(res, AUDIENCES, p['audience'] as Audience)], ...(v.chosen ? [[t('指定读者', 'Chosen readers'), v.chosen.readers.join(t('、', ', ')) || t('都已离开组织', 'All of them have left')], ...(v.chosen.reviewer ? [[t('指定审核人', 'Chosen reviewer'), v.chosen.reviewer]] : [])] as [string, string][] : []), ...(p['export_allowed'] ? [[t('允许导出', 'Export allowed'), t('是，可以带出组织', 'Yes, it may be taken out of the organization')] as [string, string]] : []), [t('状态', 'Status'), statusName(res, p['status'])]])}
-      ${((p['notices'] ?? []) as string[]).map((x) => html`<p class="note">${t(x, tell(x) ?? x)}</p>`)}${p['reason'] && html`<p>${t('处理理由：', 'Reason given: ')}${said(p['reason'])}</p>`}${v.own && p['status'] === 'returned' && html`<p class="note">${t('修改以后可以再提交。对你的智能体说：“按退回的理由修改这份提案，再共享给组织”。', 'You can improve it and submit again. Tell your agent: “Change this proposal as the reason says and share it with the organization again”.')}</p><p class="muted">${t('如果已经用别的标题重新提交，或者不想再改了，对你的智能体说：“撤回这份提案”。它就不再列在这里，内容也会删除。', 'If you submitted it again under another title, or do not want to change it any more, tell your agent: “Withdraw this proposal”. Then it is no longer listed, and its content is deleted.')}</p>`}${v.became && html`<p>${v.became.status === 'candidate' ? t('下一步：要有人试用并检查，然后由维护人批准。', 'Next, somebody tries and checks it, and then a maintainer approves it.') : !v.became.usable ? t('这个版本批准过，但现在不要使用。', 'This version was approved, but do not use it now.') : t(`这个版本现在：${statusName(res, v.became.status)}。`, `This version now: ${statusName(res, v.became.status)}.`)}</p>${v.became.opens && html`<p><a class="button" href="/do/version/${p['result_ref']}/${v.place.id}">${v.own || v.became.status !== 'candidate' ? t('打开这个版本', 'Open this version') : t('打开这个版本，检查和批准', 'Open this version to check and approve it')}</a></p>`}`}
+    send(res, v.own ? t('你的提案', 'Your proposal') : change ? t('处理修改建议', 'Decide on a suggested change') : t('处理提案', 'Decide on a proposal'), notice(res, tried, html`${decided && html`<div class="note" role="status"><p><strong>${t(...decided)}</strong></p></div>${next}`}
+      ${facts([[t('组织', 'Organization'), named(res, v.place)], ...(p['title'] || p['status'] !== 'accepted' ? [[t('标题', 'Title'), html`<strong>${p['title'] ?? t('内容已删除', 'The content was deleted')}</strong>`] as [string, Html]] : []), [t('类型', 'Type'), kindName(res, p['kind'])], [t('提交人', 'Submitted by'), p['submitter'] ?? t('先不显示，让你只看内容来判断', 'Not shown yet, so that you judge the content alone')], [t('可见范围', 'Who can see it'), codeName(res, AUDIENCES, p['audience'] as Audience)], ...(v.chosen ? [[t('谁能看到这一版', 'Who can read this version'), readers(res, v.chosen)], ...(v.chosen.reviewer ? [[t('指定审核人', 'Chosen reviewer'), v.chosen.reviewer]] : [])] as [string, Text][] : []), ...(p['export_allowed'] ? [[t('允许导出', 'Export allowed'), t('是，可以带出组织', 'Yes, it may be taken out of the organization')] as [string, string]] : []), [t('状态', 'Status'), statusName(res, p['status'])]])}
+      ${((p['notices'] ?? []) as string[]).map((x) => html`<p class="note">${told(res, x)}</p>`)}${p['reason'] && html`<p>${t(z`处理理由：${said(p['reason'])}`, e`Reason given: ${said(p['reason'])}`)}</p>`}${v.own && p['status'] === 'returned' && html`<p class="note">${t('修改以后可以再提交。对你的智能体说：“按退回的理由修改这份提案，再共享给组织”。', 'You can improve it and submit again. Tell your agent: “Change this proposal as the reason says and share it with the organization again”.')}</p><p class="muted">${t('如果已经用别的标题重新提交，或者不想再改了，对你的智能体说：“撤回这份提案”。它就不再列在这里，内容也会删除。', 'If you submitted it again under another title, or do not want to change it any more, tell your agent: “Withdraw this proposal”. Then it is no longer listed, and its content is deleted.')}</p>`}${v.became && html`<p>${v.became.status === 'candidate' ? t('下一步：要有人试用并检查，然后由维护人批准。', 'Next, somebody tries and checks it, and then a maintainer approves it.') : !v.became.usable ? t('这个版本批准过，但现在不要使用。', 'This version was approved, but do not use it now.') : t(z`这个版本现在：${statusName(res, v.became.status)}。`, e`This version now: ${statusName(res, v.became.status)}.`)}</p>${v.became.opens && html`<p><a class="button" href="/do/version/${p['result_ref']}/${v.place.id}">${v.own || v.became.status !== 'candidate' ? t('打开这个版本', 'Open this version') : t('打开这个版本，检查和批准', 'Open this version to check and approve it')}</a></p>`}`}
       ${c?.['payload'] && html`${altered(res, change ? p['diff'] ?? [] : [], c['change'])}<h2>${change ? t('修改后的完整内容', 'Everything after the change') : t('完整内容', 'All of the content')}</h2>${content(res, c)}`}
       ${!!(p['flags']?.length || p['contradicts']?.length || p['missing_regression_refs']?.length) && html`<h2>${t('请特别留意', 'Look closely at')}</h2>${shown(res, { ...(p['flags']?.length ? { flags: p['flags'] } : {}), ...(p['contradicts']?.length ? { contradicts: p['contradicts'] } : {}), ...(p['missing_regression_refs']?.length ? { regression_refs: p['missing_regression_refs'] } : {}) })}`}
       ${more(t('技术信息', 'Technical details'), shown(res, { asset_id: p['asset_id'], ...(p['base_revision'] === null ? {} : { base_revision: p['base_revision'] }), license_id: p['license_id'], export_allowed: p['export_allowed'], ...(p['source_ref'] ? { source_ref: p['source_ref'] } : {}), digest: p['digest'] }))}
-      ${open && v.own ? html`<p class="warn">${ours(res, OWN_WORK)}</p>${!!missing.length && html`<p>${t(UNFINISHED, tell(UNFINISHED)!)}</p>${shown(res, { not_ready: missing })}`}${v.alone ? alone(res, v.owner, v.place) : v.nobody && !missing.length && html`<p>${t(NOBODY, tell(NOBODY)!)}</p>`}` : open && !v.decides ? html`<p>${t('这条提案由维护人或指定的审核人处理，你不用做什么。', 'A maintainer or the chosen reviewer decides on this. There is nothing for you to do.')}</p>` : open && html`
+      ${open && v.own ? html`<p class="warn">${ours(res, OWN_WORK)}</p>${!!missing.length && html`<p>${told(res, UNFINISHED)}</p>${shown(res, { not_ready: missing })}`}${v.alone ? alone(res, v.owner, v.place) : v.nobody && !missing.length && html`<p>${told(res, NOBODY)}</p>`}` : open && !v.decides ? html`<p>${t('这条提案由维护人或指定的审核人处理，你不用做什么。', 'A maintainer or the chosen reviewer decides on this. There is nothing for you to do.')}</p>` : open && html`
         <h2>${t('你的决定', 'Your decision')}</h2>${missing.length ? html`<p>${t('内容还不完整，不能接受。请退回，并说明要补充什么：', 'It is incomplete and cannot be accepted. Send it back and say what to add:')}</p>${shown(res, { not_ready: missing })}` : html`<form method="post">${csrf(me)}${once()}<input type="hidden" name="seen" value="${v.digest}"><input type="hidden" name="version" value="${p['version']}">
-          <p>${t('接受以后，还要有人检查并批准，同事才能找到它。', 'After you accept it, somebody still has to check and approve it before colleagues can find it.')}</p>${words('reason', t('为什么接受（一句话就可以）', 'Why you accept it (one sentence is enough)'), was('decision') === 'accept' ? was('reason') : '')}<div class="actions"><button name="decision" value="accept">${t('接受', 'Accept')}</button></div></form>`}
+          <p>${t('接受以后，还要有人检查并批准，同事才能找到它。', 'After you accept it, somebody still has to check and approve it before colleagues can find it.')}</p>${words('reason', t('为什么接受（一句话就可以）', 'Why you accept it (one sentence is enough)'), was('decision') === 'accept' ? was('reason') : '', 1000, wrong(res, tried, 'reason', was('decision') === 'accept'))}<div class="actions"><button name="decision" value="accept">${t('接受', 'Accept')}</button></div></form>`}
         <details${(!!missing.length || ['return', 'reject'].includes(was('decision'))) && html` open`}><summary>${t('退回或拒绝…', 'Send back or reject…')}</summary><form method="post">${csrf(me)}${once()}<input type="hidden" name="seen" value="${v.digest}"><input type="hidden" name="version" value="${p['version']}">
-          ${change && html`<fieldset><legend>${t('主要原因', 'Main reason')}</legend>${Object.keys(WORDS['reason_code']!).map((k) => option('reason_code', k, codeName(res, WORDS['reason_code']!, k), was('reason_code')))}</fieldset>`}
-          ${words('reason', t('写给提交人：哪里需要改', 'For the person who sent it: what has to change'), was('decision') !== 'accept' ? was('reason') : '')}<p class="muted">${t('退回：对方可以修改后再提交。拒绝：内容会删除，不能恢复。', 'Send back: they can improve it and submit again. Reject: the content is deleted for good.')}</p>
-          <div class="actions"><button name="decision" value="return">${t('退回修改', 'Send back')}</button><button class="plain" name="decision" value="reject">${t('拒绝并删除内容', 'Reject and delete')}</button></div></form></details>`}${!decided && next}${nav(res, me)}`)
+          ${change && group(t('主要原因', 'Main reason'), html`${Object.keys(WORDS['reason_code']!).map((k) => option('reason_code', k, codeName(res, WORDS['reason_code']!, k), was('reason_code')))}`, wrong(res, tried, 'reason_code'))}
+          ${words('reason', t('写给提交人：哪里需要改', 'For the person who sent it: what has to change'), was('decision') !== 'accept' ? was('reason') : '', 1000, wrong(res, tried, 'reason', was('decision') !== 'accept'))}<p class="muted">${t('退回：对方可以修改后再提交。拒绝：内容会删除，不能恢复。', 'Send back: they can improve it and submit again. Reject: the content is deleted for good.')}</p>
+          <div class="actions"><button name="decision" value="return">${t('退回修改', 'Send back')}</button><button class="plain" name="decision" value="reject">${t('拒绝并删除内容', 'Reject and delete')}</button></div></form></details>`}${!decided && next}${nav(res, me)}`))
+  }
+  /** Everybody who gets to read it once it is accepted: whoever was chosen, and whoever has access to all versions anyway. */
+  const readers = (res: Response, c: NonNullable<ProposalView['chosen']>): Html => {
+    const t = inLang(res), names = [...c.readers, ...c.standing], also = c.unnamed && t('另外，已有成员可以看这项内容的全部版本，也会看到这一版。', 'Also, some members already have access to all versions of this and will see this one too.')
+    return html`${names.length ? inARow(names, tagOf(res)) : t('指定的读者都已离开组织。', 'Everybody who was chosen has left the organization.')}${also && html`<br>${also}`}`
   }
   /** What a change alters and why, before all of it. `base`: the version it is compared with. */
   const altered = (res: Response, diff: Obj[], why: Obj | null | undefined, base?: string | null): Html => {
     const t = inLang(res)
-    return html`${!!diff.length && html`<h2>${t('改了什么', 'What changes')}</h2>${base && html`<p class="muted">${t(`和 ${base} 相比`, `Compared with ${base}`)}</p>`}${shown(res, { diff })}`}${why && html`<h2>${t('为什么要改', 'Why')}</h2>${shown(res, { change: why })}`}`
+    return html`${!!diff.length && html`<h2>${t('改了什么', 'What changes')}</h2>${base && html`<p class="muted">${t(z`和 ${base} 相比`, e`Compared with ${base}`)}</p>`}${shown(res, { diff })}`}${why && html`<h2>${t('为什么要改', 'Why')}</h2>${shown(res, { change: why })}`}`
   }
   /** All of it, in the open: first what people read, last the notation that only agents need, since something odd could hide there too. */
   const content = (res: Response, c: Obj): Html => {
@@ -305,34 +335,37 @@ export function actPages(env: Env, kit: PageKit): express.Router {
   const RESULTS = { pass: ['通过', 'Passed'], fail: ['没通过', 'Failed'], not_run: ['还没有试', 'Not tried yet'] } as const
   /** `verdict` as people say it. The last one also stops the version for good. */
   const VERDICTS: Record<string, { verdict: 'pass' | 'fail'; hard: boolean }> = { pass: { verdict: 'pass', hard: false }, fail: { verdict: 'fail', hard: false }, never: { verdict: 'fail', hard: true } }
-  const VERDICT_WORDS: Record<string, (t: (zh: string, en: string) => string) => string> = { pass: (t) => t('通过', 'It passes'), fail: (t) => t('没通过，需要修改', 'It does not pass and needs changes'), never: (t) => t('没通过，而且有绝对不能接受的问题', 'It does not pass, and something in it is unacceptable') }
+  const VERDICT_WORDS: Record<string, (t: InLang) => string> = { pass: (t) => t('通过', 'It passes'), fail: (t) => t('没通过，需要修改', 'It does not pass and needs changes'), never: (t) => t('没通过，而且有绝对不能接受的问题', 'It does not pass, and something in it is unacceptable') }
   /** Two people who name one example alike mean the same one, and a reference that somebody hands out stays as it is. */
   const sampleOf = (name: string): string => { const s = name.normalize('NFKC').trim().replace(/\s+/g, ' '); return /^[A-Za-z0-9:_.-]{3,100}$/.test(s) ? s : `text:${sha256(s.toLowerCase()).slice(0, 40)}` }
 
   const MET = { pass: ['符合', 'Met'], fail: ['不符合', 'Not met'], not_run: ['没核对', 'Not checked'] } as const
   /** Step one: what somebody says about it who really tried it. */
-  function checkFields(res: Response, k: Check, was: (n: string) => string, late = false): Html {
-    const t = inLang(res), again = k.open[0], tried = (name: string, title: string, table: Record<string, readonly [string, string]> = RESULTS) => html`<fieldset><legend>${title}</legend><div class="row">${Object.entries(table).map(([x, [zh, en]]) => option(name, x, t(zh, en), was(name)))}</div></fieldset>`
+  function checkFields(res: Response, k: Check, was: (n: string) => string, before: Tried | undefined, late = false): Html {
+    const t = inLang(res), again = k.open[0], bad = (name: string) => wrong(res, before, name), tried = (name: string, title: Text, table: Record<string, readonly [string, string]> = RESULTS) => group(title, html`<div class="row">${Object.entries(table).map(([x, [zh, en]]) => option(name, x, t(zh, en), was(name)))}</div>`)
     return html`<p>${again ? t('还有必须通过的用例，需要你也独立试一次。', 'Some cases must pass and need your own independent try as well.') : late ? t('请真正试用一次，再写下你的结论。', 'Really try it once, then give your verdict.') : t('请真正试用一次，再写下你的结论。提交之前，这里不说明别人有没有检查过。', 'Really try it once, then give your verdict. Until you do, this page does not say whether anybody else has checked it.')}</p>
-        ${k.general ? html`<input type="hidden" name="rubric" value="${STANDARD.ref}"><h3>${t('按这几条检查', 'Check these points')}</h3><p class="note">${t(`组织还没有适用的判断标准，所以先用${STANDARD.title.zh}。它${STANDARD.note.zh}`, `The organization has no standard yet that fits, so this uses the ${STANDARD.title.en.toLowerCase()}. ${STANDARD.note.en}`)}</p>${STANDARD.points.map((p, n) => tried(`point:${n + 1}`, `${n + 1}. ${t(p.zh, p.en)}`, MET))}` : html`
-        <fieldset><legend>${t('按哪条标准检查', 'Which standard you judge by')}</legend>${k.rubrics.map((x) => html`${option('rubric', x.ref, x.title, was('rubric') || (k.rubrics.length === 1 ? x.ref : ''))}${more(t('看这条标准', 'Read this standard'), written(res, x.content, 'payload'))}`)}</fieldset>`}
-        ${again ? html`<input type="hidden" name="open_sample" value="${again.sample}">${again.ids.map((id) => tried(`open:${id}`, id))}` : html`<label class="field">${t('你用哪个真实例子试的', 'Which real example you tried it on')}<input type="text" name="sample" maxlength="100" autocomplete="off" required value="${was('sample')}"><small>${t('写一个简短的名称，例如“春节片头第 3 版”。不要写客户的私人信息。', 'A short name, such as “New Year opener, version 3”. No private details of customers.')}</small></label>`}
+        ${k.general ? html`<input type="hidden" name="rubric" value="${STANDARD.ref}"><h3>${t('按这几条检查', 'Check these points')}</h3><p class="note">${t(z`组织还没有适用的判断标准，所以先用${general(res)}。它${t(STANDARD.note.zh, STANDARD.note.en)}`, e`The organization has no standard yet that fits, so this uses the general review standard. ${t(STANDARD.note.zh, STANDARD.note.en)}`)}</p>${STANDARD.points.map((p, n) => tried(`point:${n + 1}`, html`${n + 1}. ${t(p.zh, p.en)}`, MET))}` : html`
+        ${group(t('按哪条标准检查', 'Which standard you judge by'), html`${k.rubrics.map((x) => html`${option('rubric', x.ref, x.title, was('rubric') || (k.rubrics.length === 1 ? x.ref : ''))}${more(t('看这条标准', 'Read this standard'), written(res, x.content, 'payload'))}`)}`, bad('rubric'))}`}
+        ${again ? html`<input type="hidden" name="open_sample" value="${again.sample}">${again.ids.map((id) => tried(`open:${id}`, id))}` : line('sample', t('你用哪个真实例子试的', 'Which real example you tried it on'), was('sample'), { max: 100, required: true, note: t('写一个简短的名称，例如“春节片头第 3 版”。不要写客户的私人信息。', 'A short name, such as “New Year opener, version 3”. No private details of customers.'), wrong: bad('sample') })}
         ${!again && !!k.known.length && html`<h3>${t('以前出过错的例子，请也试一次', 'Examples that went wrong before: try these too')}</h3>${k.known.map((x) => tried(`known:${x.ref}`, x.title))}`}
-        <fieldset><legend>${t('你的结论', 'Your verdict')}</legend>${Object.entries(VERDICT_WORDS).map(([x, words_]) => option('verdict', x, words_(t), was('verdict'), x === 'never' ? t('这个版本以后不能再使用，也不能撤销。', 'This version can never be used. This cannot be undone.') : ''))}</fieldset>
-        ${words('reasons', t('理由：你看到了什么', 'Reasons: what you saw'), was('reasons'), 4000)}
+        ${group(t('你的结论', 'Your verdict'), html`${Object.entries(VERDICT_WORDS).map(([x, words_]) => option('verdict', x, words_(t), was('verdict'), x === 'never' ? t('这个版本以后不能再使用，也不能撤销。', 'This version can never be used. This cannot be undone.') : ''))}`, bad('verdict'))}
+        ${words('reasons', t('理由：你看到了什么', 'Reasons: what you saw'), was('reasons'), 4000, bad('reasons'))}
         <fieldset><legend>${t('符合就勾选', 'Tick what is true')}</legend>${!late && tick('blind', t('我事先不知道作者是谁，也没有听过别人的评价', 'I did not know who wrote it or what others think of it'), was('blind'))}${tick('holdout', t('制作这份内容时，没有用过我试的这个例子', 'My example was not used when this was made'), was('holdout'))}</fieldset>`
   }
+  /** The title of STANDARD, written out so that the catalogues know it. */
+  const general = (res: Response): string => inLang(res)('通用检查标准', 'General review standard')
   const canCheck = (k: Check): boolean => k.general || !!k.rubrics.length
   /** The check, and for a maintainer who may do both the approval as well: one form, two parts, one button for the two together and one for the check alone. */
-  function checkPart(res: Response, me: WebSession, k: Check, both: Obj | null, steps: boolean, action: string, was: (n: string) => string, late = false): Html {
+  function checkPart(res: Response, me: WebSession, k: Check, both: Obj | null, steps: boolean, action: string, was: (n: string) => string, tried: Tried | undefined, late = false): Html {
     const t = inLang(res), missing = (both?.['missing'] ?? []) as Obj[], title = html`<h2 id="check">${steps ? t('第一步：你的检查', 'Step 1: your check') : t('你的检查', 'Your check')}</h2>`
     if (!canCheck(k)) return html`${title}<p>${t('要按一条判断标准来检查，但现在没有适用的标准，所以不能登记。', 'A check needs a standard to judge by, and there is none now that fits. So it cannot be recorded.')}</p>${k.why && html`<p>${ours(res, k.why)}</p>`}<p>${t('可以先对你的智能体说：“把我们判断好坏的标准共享给组织”。标准经过检查和批准后，再回到这里。', 'First tell your agent: “Share our standard for good work with the organization”. Come back here once it is checked and approved.')}</p>`
     const alone_ = (plain: boolean) => html`<button${plain && html` class="plain"`} name="step" value="review">${plain ? t('只登记我的检查', 'Only record my check') : t('下一步：核对', 'Next: look it over')}</button>`
-    if (!both || missing.length) return html`${title}<form method="post" action="${action}">${csrf(me)}${checkFields(res, k, was, late)}<div class="actions">${alone_(false)}</div></form>${!!missing.length && html`<h2 id="approve">${t('第二步：批准', 'Step 2: approve')}</h2><p>${t('还不能批准：', 'It cannot be approved yet:')}</p><ul>${missing.map((m) => html`<li>${ours(res, m['text'])}</li>`)}</ul>`}`
+    if (!both || missing.length) return html`${title}<form method="post" action="${action}">${csrf(me)}${checkFields(res, k, was, tried, late)}<div class="actions">${alone_(false)}</div></form>${!!missing.length && html`<h2 id="approve">${t('第二步：批准', 'Step 2: approve')}</h2><p>${t('还不能批准：', 'It cannot be approved yet:')}</p><ul>${missing.map((m) => html`<li>${ours(res, m['text'])}</li>`)}</ul>`}`
+    const why = wrong(res, tried, 'reason')
     // The key on a phone's keyboard that sends a form presses its first button. That one only leads to the page for looking it over.
-    return html`<form method="post" action="${action}">${csrf(me)}${once()}<input type="hidden" name="seen" value="${both['digest']}"><button hidden name="step" value="review"></button>${title}${checkFields(res, k, was)}
+    return html`<form method="post" action="${action}">${csrf(me)}${once()}<input type="hidden" name="seen" value="${both['digest']}"><button hidden name="step" value="review"></button>${title}${checkFields(res, k, was, tried)}
       <h2 id="approve">${t('第二步：批准', 'Step 2: approve')}</h2>${shown(res, { ...both['does'], ...(both['notices'].length ? { 注意: both['notices'] } : {}) })}
-      <label class="field">${t('为什么批准（可以不写）', 'Why you approve it (optional)')}<textarea name="reason" rows="2" maxlength="1000">${was('reason')}</textarea><small>${t(`不写就记为：${BY_CHECK}`, 'If you leave it empty, your own check is recorded as the reason.')}</small></label>
+      ${why.why}<label class="field">${t('为什么批准（可以不写）', 'Why you approve it (optional)')}<textarea name="reason" rows="2" maxlength="1000"${why.field}>${was('reason')}</textarea><small>${t(`不写就记为：${BY_CHECK}`, 'If you leave it empty, your own check is recorded as the reason.')}</small></label>
       <p class="note">${t('按第一个按钮，两步一起完成。如果别人的检查提出了问题，就只登记你的检查，先不批准。', 'The first button does both steps. If somebody else\'s check raised a problem, only your check is recorded and the approval waits.')}</p>
       <div class="actions"><button name="step" value="both">${t('登记我的检查并批准', 'Record my check and approve')}</button>${alone_(true)}</div></form>`
   }
@@ -344,12 +377,12 @@ export function actPages(env: Env, kit: PageKit): express.Router {
   }
   const BY_CHECK = '我自己检查通过，理由见我的检查。'
   /** Step two. `a` holds what will be approved, or what is still missing. */
-  function approvePart(res: Response, me: WebSession, a: NonNullable<Approval>, above: boolean, action: string, was: (n: string) => string): Html {
+  function approvePart(res: Response, me: WebSession, a: NonNullable<Approval>, above: boolean, action: string, tried: Tried | undefined): Html {
     const t = inLang(res)
     if ('missing' in a) return html`<p>${t('还不能批准：', 'It cannot be approved yet:')}</p><ul>${a.missing.map((m) => html`<li>${ours(res, m.text)}</li>`)}</ul>`
     // The content stands above in full, and mostly the checks as well. The digest covers all of it all the same.
     const { 版本: _, 标题: __, 作者: ___, 内容: ____, 补充信息: _____, 独立复验, 复验日期, ...rest } = a.preview
-    return html`${!above && html`<h3>${t('别人检查后这样说', 'What others said after checking')}</h3>${(独立复验 as Obj[]).map((o) => html`<div class="preview"><p>${said(o['理由'])}</p></div>`)}`}${shown(res, { ...rest, ...(复验日期 === '没有设置' ? {} : { 复验日期 }) })}<form method="post" action="${action}">${csrf(me)}${once()}<input type="hidden" name="seen" value="${a.digest}">${words('reason', t('为什么批准（一句话就可以）', 'Why you approve it (one sentence is enough)'), was('reason'))}
+    return html`${!above && html`<h3>${t('别人检查后这样说', 'What others said after checking')}</h3>${(独立复验 as Obj[]).map((o) => html`<div class="preview"><p>${said(o['理由'])}</p></div>`)}`}${shown(res, { ...rest, ...(复验日期 === '没有设置' ? {} : { 复验日期 }) })}<form method="post" action="${action}">${csrf(me)}${once()}<input type="hidden" name="seen" value="${a.digest}">${words('reason', t('为什么批准（一句话就可以）', 'Why you approve it (one sentence is enough)'), tried?.was('reason') ?? '', 1000, wrong(res, tried, 'reason'))}
       <div class="actions"><button name="step" value="approve">${t('批准', 'Approve')}</button></div></form>`
   }
   async function versionPage(res: Response, me: WebSession, ref: string, org: string | undefined, tried?: Tried, ahead = false, after = ''): Promise<void> {
@@ -358,24 +391,25 @@ export function actPages(env: Env, kit: PageKit): express.Router {
     const x = v.version, waits = x['status'] === 'candidate', action = `/do/version/${ref}/${v.place.id}`, was = (n: string) => tried?.was(n) ?? '', opinions = (x['opinions'] ?? []) as Obj[]
     /** Approved, not to be used now, and theirs to look after. */
     const mends = x['status'] === 'verified' && !x['usable'] && v.keeper
-    const checks = (heading: string, list: Obj[]): Html | false => !!list.length && html`<h2>${heading}</h2>${list.map((o) => facts([...(o['reviewer'] ? [[t('检查人', 'Checked by'), o['reviewer']] as [string, unknown]] : []), ...(o['rubric_ref'] === STANDARD.ref ? [[t('依据', 'Judged by'), t(STANDARD.title.zh, STANDARD.title.en)] as [string, unknown]] : []), [t('结论', 'Verdict'), `${ours(res, { pass: '通过', fail: '未通过', not_run: '未运行' }[o['verdict'] as string] ?? o['verdict'])}${o['independent'] !== false ? '' : t('（仅供参考）', ' (for reference only)')}`], ...(o['reasons'] ? [[t('理由', 'Reasons'), said(o['reasons'])] as [string, unknown]] : [])]))}`
+    const verdict = (o: Obj): Html => { const says = ours(res, { pass: '通过', fail: '未通过', not_run: '未运行' }[o['verdict'] as string] ?? o['verdict']); return o['independent'] !== false ? says : t(z`${says}（仅供参考）`, e`${says} (for reference only)`) }
+    const checks = (heading: string, list: Obj[]): Html | false => !!list.length && html`<h2>${heading}</h2>${list.map((o) => facts([...(o['reviewer'] ? [[t('检查人', 'Checked by'), o['reviewer']] as [string, unknown]] : []), ...(o['rubric_ref'] === STANDARD.ref ? [[t('依据', 'Judged by'), general(res)] as [string, unknown]] : []), [t('结论', 'Verdict'), verdict(o)], ...(o['reasons'] ? [[t('理由', 'Reasons'), said(o['reasons'])] as [string, unknown]] : [])]))}`
     // For whoever wrote it, before the content: how its check stands, and then all that was said. A maintainer reads the remarks as well that do not count.
-    const mine = v.own && html`${v.told && html`<h2>${t('检查情况', 'How the check stands')}</h2><p class="note">${t(v.told.text, tell(v.told.text)!)}</p>${v.told.next && html`<p>${t(v.told.next, tell(v.told.next)!)}</p>`}`}${checks(t('检查意见', 'Checks so far'), opinions.length ? opinions : v.said)}`
+    const mine = v.own && html`${v.told && html`<h2>${t('检查情况', 'How the check stands')}</h2><p class="note">${told(res, v.told.text)}</p>${v.told.next && html`<p>${told(res, v.told.next)}</p>`}`}${checks(t('检查意见', 'Checks so far'), opinions.length ? opinions : v.said)}`
     // Whoever could do both is not told whether others have checked, unless they ask to approve without a check of their own.
     const next = v.did && !v.check && (!v.approval || 'missing' in v.approval) && await following(res, me, v.place.id), recorded = after === 'recorded' && v.did
-    const steps = v.both && !ahead, late = v.check && v.shown && !ahead && checkPart(res, me, v.check, null, false, action, was, true)
-    send(res, waits || v.approval ? title : t('查看一个版本', 'One version'), html`${notice(res, tried)}${waits && after === 'accepted' && html`<p class="note" role="status">${t('已接受。现在可以检查和批准。', 'Accepted. You can now check and approve it.')}</p>`}${waits && after === 'checked' && v.did && html`<p class="note" role="status">${t('你的检查已经登记。这次没有同时批准，原因在下面。', 'Your check is recorded. It was not approved at the same time. See why below.')}</p>`}${recorded && html`<div class="note" role="status"><p><strong>${t('你的检查已经登记。', 'Your check is recorded.')}</strong></p></div>${next}`}
+    const steps = v.both && !ahead, late = v.check && v.shown && !ahead && checkPart(res, me, v.check, null, false, action, was, tried, true)
+    send(res, waits || v.approval ? title : t('查看一个版本', 'One version'), notice(res, tried, html`${waits && after === 'accepted' && html`<p class="note" role="status">${t('已接受。现在可以检查和批准。', 'Accepted. You can now check and approve it.')}</p>`}${waits && after === 'checked' && v.did && html`<p class="note" role="status">${t('你的检查已经登记。这次没有同时批准，原因在下面。', 'Your check is recorded. It was not approved at the same time. See why below.')}</p>`}${recorded && html`<div class="note" role="status"><p><strong>${t('你的检查已经登记。', 'Your check is recorded.')}</strong></p></div>${next}`}
       ${facts([[t('组织', 'Organization'), named(res, v.place)], [t('标题', 'Title'), html`<strong>${x['title']}</strong>`], [t('类型', 'Type'), kindName(res, x['kind'])], [t('作者', 'Author'), x['author'] ?? t('你检查之后才显示', 'Shown after your check')], [t('状态', 'Status'), statusName(res, x['status'])], ...(x['checked_by'] ? [[t('检查依据', 'Checked by'), ours(res, STANDARD_NAME)] as [string, unknown]] : [])])}
-      ${mine}${!waits && !x['usable'] && html`<p class="warn">${mends && WHY_NOT[x['reason']] ? t(...WHY_NOT[x['reason']]!) : x['notice'] ? t(x['notice'], tell(x['notice']) ?? say(x['notice'])) : t('这个版本目前不建议使用。', 'This version should not be used at the moment.')}</p>`}${altered(res, v.change?.diff ?? [], v.change?.why, v.change?.base)}<h2>${v.change ? t('修改后的完整内容', 'Everything after the change') : t('完整内容', 'All of the content')}</h2>${content(res, x)}
+      ${mine}${!waits && !x['usable'] && html`<p class="warn">${mends && WHY_NOT[x['reason']] ? t(...WHY_NOT[x['reason']]!) : x['notice'] ? t(x['notice'], telling(x['notice']) ?? saying(x['notice'])) : t('这个版本目前不建议使用。', 'This version should not be used at the moment.')}</p>`}${altered(res, v.change?.diff ?? [], v.change?.why, v.change?.base)}<h2>${v.change ? t('修改后的完整内容', 'Everything after the change') : t('完整内容', 'All of the content')}</h2>${content(res, x)}
       ${v.keeper && x['scope'] !== 'org' && html`<p><a href="/do/access/${String(x['ref']).split('@')[0]}/${v.place.id}">${t('谁可以打开它', 'Who may open it')}</a></p>`}${more(t('技术信息', 'Technical details'), shown(res, { ref: x['ref'], ...(x['maintainer'] ? { owner: x['maintainer'] } : {}), license: x['license']?.label, digest: x['digest'] }))}
       ${!v.own && checks(t('检查意见', 'Checks so far'), opinions)}
       ${waits && v.own && !['failed', 'replaced'].includes(v.told?.status ?? '') && html`<p class="warn">${ours(res, OWN_WORK)}</p>${v.alone && alone(res, v.owner, v.place)}`}
-      ${v.check && !v.shown && !ahead && checkPart(res, me, v.check, v.both, !!steps, action, was)}
-      ${(v.approval || steps) && html`${!steps && html`<h2 id="approve">${waits ? t('批准', 'Approve') : t('重新启用这个旧版本', 'Bring this earlier version back')}</h2>`}${steps ? html`${more(t('不自己检查，只批准…', 'Approve without checking it yourself…'), html`<p>${t('如果已经有别人独立检查通过，你可以直接批准。那样你会看到别人的意见，之后你再登记的检查只作参考，不算独立检查。', 'If somebody else has checked it independently and it passed, you can approve it right away. You will then see what others said, and a check you record afterwards counts for reference only, not as an independent one.')}</p><form method="post" action="${action}">${csrf(me)}<div class="actions"><button class="plain" name="step" value="ahead">${t('看看能不能批准', 'See whether it can be approved')}</button></div></form>`)}` : approvePart(res, me, v.approval!, !!opinions.length || !waits, action, was)}`}
+      ${v.check && !v.shown && !ahead && checkPart(res, me, v.check, v.both, !!steps, action, was, tried)}
+      ${(v.approval || steps) && html`${!steps && html`<h2 id="approve">${waits ? t('批准', 'Approve') : t('重新启用这个旧版本', 'Bring this earlier version back')}</h2>`}${steps ? html`${more(t('不自己检查，只批准…', 'Approve without checking it yourself…'), html`<p>${t('如果已经有别人独立检查通过，你可以直接批准。那样你会看到别人的意见，之后你再登记的检查只作参考，不算独立检查。', 'If somebody else has checked it independently and it passed, you can approve it right away. You will then see what others said, and a check you record afterwards counts for reference only, not as an independent one.')}</p><form method="post" action="${action}">${csrf(me)}<div class="actions"><button class="plain" name="step" value="ahead">${t('看看能不能批准', 'See whether it can be approved')}</button></div></form>`)}` : approvePart(res, me, v.approval!, !!opinions.length || !waits, action, tried)}`}
       ${late && html`<p class="note">${t('你已经看过别人的意见，所以你再登记的检查只作参考。', 'You have read what others said, so a check you record now counts for reference only.')}</p>${more(t('仍然登记我的检查…', 'Record my check all the same…'), late)}`}
-      ${mends ? html`<h2>${t('可以怎么做', 'What helps')}</h2><p>${t('改正它，请对你的智能体说：', 'To correct it, tell your agent:')}</p><p class="copy" tabindex="0">${t(`给 ${x['ref']} 提一个修改`, `Suggest a change to ${x['ref']}`)}</p><p>${t('不想再让人用它：', 'To stop anybody from using it:')}</p><p class="copy" tabindex="0">${t(`停用 ${x['ref']}`, `Stop ${x['ref']}`)}</p>
+      ${mends ? html`<h2>${t('可以怎么做', 'What helps')}</h2><p>${t('改正它，请对你的智能体说：', 'To correct it, tell your agent:')}</p><p class="copy" tabindex="0">${t(z`给 ${x['ref']} 提一个修改`, e`Suggest a change to ${x['ref']}`)}</p><p>${t('不想再让人用它：', 'To stop anybody from using it:')}</p><p class="copy" tabindex="0">${t(z`停用 ${x['ref']}`, e`Stop ${x['ref']}`)}</p>
         <p class="muted">${t('重新检查一个已批准的版本，目前需要 Claude Code 或 Codex 里的 A2A Companion。', 'Checking an approved version again needs the A2A Companion in Claude Code or Codex for now.')} <a href="${COMPANION_SETUP}">${t('怎么设置', 'How to set it up')}</a></p>`
-        : !v.check && !v.approval && !(waits && v.own) && html`<p>${waits ? t('你这一步已经完成，接下来由维护人处理。', 'Your part is done. A maintainer takes it from here.') : t('这里没有需要你做的事。', 'There is nothing for you to do here.')}</p>`}${!recorded && next}${nav(res, me)}`)
+        : !v.check && !v.approval && !(waits && v.own) && html`<p>${waits ? t('你这一步已经完成，接下来由维护人处理。', 'Your part is done. A maintainer takes it from here.') : t('这里没有需要你做的事。', 'There is nothing for you to do here.')}</p>`}${!recorded && next}${nav(res, me)}`))
   }
   // Some apps write the @ of an address as %40. Signing in only leads back to the plain form.
   r.use((req, res, next) => (req.method === 'GET' && /^\/do\/version\/[^/]*%40/i.test(req.path) ? res.redirect(303, req.path.replace(/%40/i, '@')) : next()))
@@ -392,9 +426,9 @@ export function actPages(env: Env, kit: PageKit): express.Router {
       if (step === 'ahead') return versionPage(res, me, ref, org, undefined, true)
       if (step === 'edit') return versionPage(res, me, ref, org, { was: (n) => field(req, n) })
       if (step !== 'review' && step !== 'confirm' && step !== 'both') return fail('INVALID', '请选择要做什么。')
-      const verdict = VERDICTS[field(req, 'verdict')] ?? fail('INVALID', '请选择你的结论。'), openSample = field(req, 'open_sample'), name = field(req, 'sample').trim()
+      const verdict = VERDICTS[field(req, 'verdict')] ?? fail('INVALID', '请选择你的结论。', { field: 'verdict' }), openSample = field(req, 'open_sample'), name = field(req, 'sample').trim()
       const results = (prefix: string) => kept(req, (n) => n.startsWith(prefix)).map(([n, result]) => ({ id: n.slice(prefix.length), result }))
-      if (!openSample && !name) return fail('INVALID', '请写明你用哪个真实例子试的。')
+      if (!openSample && !name) return fail('INVALID', '请写明你用哪个真实例子试的。', { field: 'sample' })
       const input = {
         target: `asset:${ref}`, sample_digest: openSample || sampleOf(name), rubric_ref: field(req, 'rubric'), verdict: verdict.verdict, hard_failure: verdict.hard, blind: field(req, 'blind') === 'yes', holdout: field(req, 'holdout') === 'yes',
         cases: openSample ? results('open:').map((c) => ({ ...c, must_pass: true })) : [{ id: name, result: verdict.verdict }, ...results('known:')], reasons: field(req, 'reasons').trim(),
