@@ -46,7 +46,7 @@ test('a corrected version that must not be used now is not called ready', async 
   const { w, ana, lin, zhou } = await studio(); await put(w, 'cut@1', { keeper: 'ana' }); const id = await wrong(lin, 'cut@1'); await put(w, 'cut@2', { keeper: 'ana' }); await shut(w, ana, id, { fixed_ref: 'cut@2' })
   assert.equal((await receipt(lin, id))['message'], '你反馈的问题已在新版本中修订，并已通过复核。')
   await w.sql(`INSERT INTO issues(org_id,issue_id,target_type,target_id,target_rev,issue_type,severity,confirmed_at) VALUES ('studio','i-1','asset','cut',2,'wrong_result','critical',now())`)
-  const r = await receipt(lin, id); assert.deepEqual([r['fixed'], r['message']], [{ ref: 'asset:cut@2', verified: false, recommended: false }, '你反馈的问题已有修订版本，但它正在重新核对，请先不要使用。'])
+  const r = await receipt(lin, id); assert.deepEqual([r['fixed'], r['message']], [{ ref: 'asset:cut@2', verified: false, recommended: false }, '你反馈的问题已有修订版本，但它现在不能使用。'])
   assert.deepEqual((await lin.call('my_affected_uses')).to_recheck[0].corrections[0].fixed, r['fixed']); assert.ok(zhou)
 })
 

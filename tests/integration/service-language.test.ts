@@ -310,6 +310,21 @@ test('an English time names its zone and is the same instant', () => {
   assert.equal(when(at, 'en'), '25 Dec 2026, 15:42 (UTC+8, Singapore time)'); assert.equal(when(at, 'en', 'seconds'), '25 Dec 2026, 15:42:05 (UTC+8, Singapore time)'); assert.equal(when(at), '2026年12月25日 15:42（北京时间）')
   assert.equal(when(new Date('2026-12-31T16:00:00Z'), 'en'), '1 Jan 2027, 00:00 (UTC+8, Singapore time)')
   assert.ok(describe({ valid_until: '2026-02-30T00:00:00Z' }, '', 'en').text.includes('<dd>2026-02-30T00:00:00Z</dd>'))
+  // What we wrote down ourselves has thousandths of a second, which say nothing to anybody. Anywhere else they stay.
+  for (const lang of ['zh', 'en'] as const) {
+    for (const shown of [{ 邀请到期: '2026-12-25T07:42:05.123Z' }, { 变化: [{ field: '生效时间', before: null, after: '2026-12-25T07:42:05.123Z' }] }]) { const { text } = describe(shown, '', lang); assert.ok(text.includes(when(at, lang, 'seconds')), text); assert.doesNotMatch(text, /T07:42/) }
+    assert.match(describe({ payload: { 生效时间: '2026-12-25T07:42:05.123Z' } }, '', lang).text, /2026-12-25T07:42:05\.123Z/)
+  }
+})
+
+test('the license that every organization starts with is named in the language of the page, one that somebody named is not', async () => {
+  const w = await world(), s = await startTestService(w), OURS = '仅限组织内部使用', EN = 'For use inside the organization only'
+  try {
+    await w.sql(`UPDATE licenses SET label=$1 WHERE org_id='studio'`, [OURS]); const mei = await w.session('mei', 'claude_code', 'studio'), asked = await mei.call('prepare_share', share('skill')), b = new Browser(s.origin); await b.signedIn(await b.open('/signed-in'), 'mei')
+    const at = async (lang: string, path: string) => visible((await b.open(`/language/${lang}?next=${path}`)).text), paths = [`/confirm/${asked.intent_id}`, '/do/licenses/studio']
+    for (const path of paths) { const en = await at('en', path); assert.ok(en.includes(`>${EN}<`), en); assert.ok(!en.includes(`>${OURS}<`), en); assert.ok((await at('zh', path)).includes(`>${OURS}<`)) }
+    await w.sql(`UPDATE licenses SET label='决定' WHERE org_id='studio'`); assert.ok((await at('en', paths[1]!)).includes('>决定<'))
+  } finally { await s.close() }
 })
 
 // ── What agents are told ────────────────────────────────────────────────────────────────────

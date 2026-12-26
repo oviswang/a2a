@@ -100,6 +100,10 @@ test('the kind alone brings everything one share needs, and keeps nothing; writt
   const g = await eve.agent.call('prepare_share', { kind: 'skill' }); assert.equal(g.licenses.length, 2)
   await w.sql(`INSERT INTO assets(org_id,asset_id,kind,maintainer_id) VALUES ($1,'m1','skill','user_eve')`, [org]); await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,applicability,status,verified_at) VALUES ($1,'m1',1,'skill','x','user_eve','eve','org','r','second',$2,'d',$3,'verified',now())`, [org, complete.skill.payload, REST.applicability])
   assert.deepEqual((await eve.agent.call('prepare_share', { kind: 'skill' })).task_kinds_in_use, ['subtitle_check'])
+  // None that allows an export, and then none at all: who can help, and where.
+  const PAGE = /\/do\/licenses( |$)/, none = async (more: object) => { const [asked, refused] = [await eve.agent.call('prepare_share', { kind: 'skill', ...more }), await rejects(eve.agent.call('prepare_share', { kind: 'skill', ...example, ...more, license_id: undefined }), 'INVALID') as any]; assert.deepEqual([asked.licenses, refused.details.licenses], [[], []]); assert.equal(asked.notice, refused.details.notice); assert.match(asked.notice, PAGE); assert.match(asked.notice, /请组织的所有者在/); return asked.notice }
+  assert.match(await none({ export_allowed: true }), /没有允许导出的许可/); await w.sql(`UPDATE licenses SET status='revoked' WHERE org_id=$1`, [org]); for (const more of [{}, { export_allowed: true }]) assert.match(await none(more), /现在没有可用的许可，所以还不能共享/)
+  await w.sql(`UPDATE licenses SET status='active' WHERE org_id=$1`, [org]); assert.equal((await eve.agent.call('prepare_share', { kind: 'skill' })).notice, undefined)
   // Any content at all, and it is a preview or a refusal as ever.
   for (const more of [{ title: 'x' }, { details: { goal: 'x' } }, { payload: {} }]) assert.ok((await rejects(eve.agent.call('prepare_share', { kind: 'skill', ...more }), 'INVALID')).details!['missing'])
 })

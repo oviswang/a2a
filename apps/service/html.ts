@@ -1,6 +1,7 @@
 /** Minimal server-side HTML. Every interpolated value is escaped unless it is already Html. */
 import { AUDIENCES } from '#contracts/kinds.ts'
 import { LATER } from '#domain/assets/common.ts'
+import { LABELS as SHORT } from './messages.ts'
 import { heading, OURS, say, sayAbout, sayEnvironment, type Lang } from './words.ts'
 
 export class Html { readonly text: string; constructor(text: string) { this.text = text } }
@@ -102,7 +103,11 @@ function writer(whose: Whose, parent: string, row: Record<string, unknown>, k: s
   if (whose === 'theirs' || THEIRS.has(k) || (['用例', '各方判断'].includes(parent) && k === '说明') || (k === 'readers' && Array.isArray(row[k])) || (k === 'purpose' && !('target_org' in row))) return 'theirs'
   return whose === 'record' || RECORDS.has(k) ? 'record' : 'ours'
 }
-const TIMES = new Set(['valid_from', 'valid_until', 'expires_at', 'occurred_at', 'at', 'from', 'to', '生效时间', '有效期至', '复验日期', '原复验日期', '邀请到期'])
+/** Times that the service itself wrote down. Their thousandths of a second say nothing to anybody. */
+const STAMPS = new Set(['生效时间', '有效期至', '复验日期', '原复验日期', '邀请到期'])
+const TIMES = new Set(['valid_from', 'valid_until', 'expires_at', 'occurred_at', 'at', 'from', 'to', ...STAMPS])
+/** Where the name of a license stands. The one that every organization starts with is ours. */
+const LICENSED = new Set(['label', 'license', 'rights', '名称', '许可名称']), FIRST_LICENSE = '仅限组织内部使用'
 /** What grant_access shows instead of a title. Somebody may also have chosen it as a title, so it stays and is explained. */
 const NO_TITLE = '你没有权限查看标题'
 const muted = (s: string): Html => html`<span class="muted">${s}</span>`
@@ -183,6 +188,7 @@ export function describe(v: unknown, key = '', lang: Lang = 'zh', whose: Whose =
     return html`<dl>${rows.map(([k, x]) => html`<dt>${name(k, own(COUNTED, key))}</dt><dd>${lang === 'en' && k === 'visible_during_review' && typeof row['reviewer'] === 'string' ? sayAbout(String(x), row['reviewer']) : describe(x, k, lang, writer(whose, key, row, k))}${
       lang === 'en' && k === 'title' && x === NO_TITLE && 'member' in row ? muted(' (Unless this is the title itself, it means: you do not have permission to see the title.)') : ''}</dd>`)}</dl>`
   }
+  if (whose === 'ours' && typeof v === 'string' && STAMPS.has(key)) v = v.replace(/\.\d+Z$/, 'Z')
   const s = lang === 'en' ? english(v as string | number, key, whose) : (whose === 'theirs' ? undefined : own(own(WORDS, key) ?? {}, String(v))) ?? (typeof v === 'string' ? instant(v, lang) : undefined) ?? String(v)
   return s.includes('\n') ? html`<pre>${s}</pre>` : html`${s}`
 }
@@ -192,6 +198,7 @@ function english(v: string | number, key: string, whose: Whose): string {
   if (whose === 'theirs' || typeof v !== 'string') return s
   if (code !== undefined) return say(code)
   if (whose === 'ours' && ['环境', '适用环境'].includes(key)) return sayEnvironment(s)
+  if (whose === 'ours' && LICENSED.has(key) && s === FIRST_LICENSE) return SHORT[s]!
   return (TIMES.has(key) ? instant(s, 'en') : undefined) ?? (whose === 'ours' && OURS.has(key) ? say(s) : s)
 }
 

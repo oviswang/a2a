@@ -4,9 +4,10 @@ import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { doUrl, formatRef, newId, parseRef } from '#core/util.ts'
 import { restsOn, type Kind } from '#contracts/kinds.ts'
-import { authorHidden, isKeeper, maintains, mayDecide, type Node } from '../access.ts'
+import { authorHidden, isKeeper, maintains, mayDecide, OPENED, OPENS, type Node } from '../access.ts'
 import { addLink, ifVisible, lockGraph, visibleNode } from '../capabilities/graph.ts'
-import { refuseUnsafe } from './checks.ts'
+import { mayName } from '../capabilities/state.ts'
+import { refReadable, refuseUnsafe } from './checks.ts'
 import { activeLicense, bodyFor, holdMembers, input, latestVisible, readCursor, refOf, text, writeCursor, type Obj } from './common.ts'
 import { contradicting, openConflictIssues } from './conflicts.ts'
 import { differences } from './find.ts'
@@ -38,6 +39,7 @@ const list = defineOp<{ status?: string; waiting_for_me?: boolean; cursor?: stri
   },
 })
 
+const UNSEEN = '这份提案提到了你看不到的版本，这里不写它们的编号。', UNSURE = '拿不准，就请能看到它们的同事决定，或者退回，请提交人说明。'
 const get = defineOp<{ submission_id: string }, unknown>({
   name: 'get_submission', title: '查看一条提案', scope: 'org', write: false,
   description: 'Use before reviewing or following up one proposal. Returns its content, the difference from its base, what is still missing, and flags a person must check by hand (origin_unknown: may come from another organization; unverified: cannot be reproduced yet). Content of rejected and withdrawn proposals has been erased.',
@@ -53,7 +55,12 @@ const get = defineOp<{ submission_id: string }, unknown>({
       if (s['base_revision']) more['missing_regression_refs'] = (await affectedFailures(ctx, formatRef(s['asset_id'], s['base_revision']))).filter((r) => !s['regression_refs'].includes(r))
       if (s['kind'] === 'knowledge') more['contradicts'] = await contradicting(ctx, { asset_id: s['asset_id'], ...c })
     }
-    return { ...head(s), content: c, license_id: s['license_id'], export_allowed: s['export_allowed'], digest: s['digest'], source_ref: s['source_ref'], regression_refs: s['regression_refs'], rollback_ref: s['rollback_ref'], reason: s['reason'], corrected_kind: s['corrected_kind'], ...more }
+    // Versions named beside the content by somebody who may see more than this reader. Neither they nor their numbers are told.
+    const named = [s['source_ref'], ...s['regression_refs'], s['rollback_ref']].filter((r) => r && parseRef(r)) as string[], known = await mayName(ctx, named), hidden = new Set<string | null>()
+    for (const r of new Set(named)) if (!known.has(r) && !await refReadable(ctx, r)) hidden.add(r)
+    const open = s['status'] === 'submitted' && s['submitter_id'] !== ctx.user.id && await decides(ctx, s), seen = (ref: string | null) => (hidden.has(ref) ? null : ref)
+    const notices = [...(hidden.size ? [UNSEEN, ...(!open ? [] : ctx.org.trusted ? [UNSURE] : [`本人在网站上也许能看到它们。请本人打开这份提案，在那里决定：${doUrl(ctx.env, `proposal/${s['submission_id']}`)}`])] : []), ...(open && ctx.org.trusted && await ctx.tx.one(`SELECT 1 WHERE ${OPENED}`, [s['asset_id'], s['base_revision'] + 1, s['audience']]) ? [OPENS] : [])]
+    return { ...head(s), content: c, license_id: s['license_id'], export_allowed: s['export_allowed'], digest: s['digest'], source_ref: seen(s['source_ref']), regression_refs: s['regression_refs'].filter(seen), rollback_ref: seen(s['rollback_ref']), reason: s['reason'], corrected_kind: s['corrected_kind'], ...more, ...(notices.length ? { notices } : {}) }
   },
 })
 

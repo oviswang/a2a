@@ -84,3 +84,43 @@ test('a maintainer who has left looks after nothing any more: their changes wait
   assert.deepEqual([(await listed(w, 'otto')).proposals, (await listed(w, 'mei')).proposals.map((p) => p.id)], [[], [id]]); await rejects(accept(otto, id), 'FORBIDDEN')
   await otto.confirmed('record_review', { target: `asset:${ref}`, ...PASS }); assert.deepEqual((await listed(w, 'otto')).approvals, []); await rejects(otto.call('approve_version', { ref, reason: '代批' }), 'FORBIDDEN'); assert.equal((await mei.confirmed('approve_version', { ref, reason: '独立复验通过' })).status, 'verified')
 })
+
+test('what a proposal names is shown only as far as its reader may see it, on the page and to an agent', async () => {
+  const { w, mei, ana, lin } = await studio('ana'), KEEPER = '拿不准，就请能看到它们的同事决定，或者退回，请提交人说明。', HIDDEN = '这份提案提到了你看不到的版本，这里不写它们的编号。'
+  await put(w, 'secret@1', { author: 'ana', keeper: 'ana', scope: 'restricted', title: '保密做法' }); await put(w, 'broken@1', { author: 'ana', keeper: 'ana', scope: 'restricted', kind: 'failure' }); await put(w, 'spec@1', { author: 'ana', keeper: 'ana', kind: 'knowledge' })
+  const id = (await submit(ana, change('method@1', { source_ref: 'secret@1', regression_refs: ['broken@1'], rollback_ref: 'secret@1' }), 'propose_change')).submission_id, seen = async (who: Session, of = id) => { const p = await who.call('get_submission', { submission_id: of }); return [p.source_ref, p.regression_refs, p.rollback_ref, p.notices] }
+  assert.deepEqual(await seen(ana), ['secret@1', ['broken@1'], 'secret@1', undefined]); assert.deepEqual(await seen(mei), [null, [], null, [HIDDEN, KEEPER]])
+  const s = await startTestService(w); close.push(s.close); const { page, press } = walk(s, 'studio'), at = main(await page('mei', `/do/proposal/${id}`)); assert.doesNotMatch(at, /secret|broken|保密做法/); assert.ok(at.includes(HIDDEN) && at.includes(KEEPER)); assert.ok(!main(await page('ana', `/do/proposal/${id}`)).includes(HIDDEN))
+  // An agent in one organization sees less than the person does on the website, so it sends them there.
+  const agent = await w.connect('mei', 'other', { singleOrg: 'studio' }), less = await seen(agent); assert.deepEqual(less.slice(0, 3), [null, [], null]); assert.equal(less[3][0], HIDDEN); assert.match(less[3][1], /请本人打开这份提案，在那里决定：http[^ ]*\/do\/proposal\/sub_/)
+  // Where it is not kept from them, nothing is left out, nor where it is no version at all. A decision is taken as before.
+  const plain = (await submit(ana, change('method@1', { source_ref: 'spec@1' }), 'propose_change')).submission_id; assert.deepEqual(await seen(mei, plain), ['spec@1', [], 'method@1', undefined])
+  const words = (await submit(ana, change('method@1', { source_ref: '客户的规格书' }), 'propose_change')).submission_id; assert.deepEqual((await seen(mei, words))[0], '客户的规格书')
+  assert.match((await press('mei', await page('mei', `/do/proposal/${id}`), 'decision', 'accept', { reason: '例子清楚' })).url, /method@2/); assert.ok(lin)
+})
+
+test('whoever decides on opening what only some people could see is told so where they decide, without a word of it', async () => {
+  const { w, mei, ana } = await studio('ana'), OPENS = '以前有一个版本，完整内容只给一部分人看。这个版本会给更多人看。请先确认，里面没有原来不让大家看到的内容。'
+  await put(w, 'secret@1', { author: 'ana', keeper: 'ana', scope: 'restricted', title: '保密做法', payload: { inputs: '保密输入', steps: '保密步骤', outputs: '保密输出' } }); await put(w, 'plain@1', { author: 'ana', keeper: 'ana' })
+  const s = await startTestService(w); close.push(s.close); const { page, press } = walk(s, 'studio'), told = (p: Obj) => { assert.doesNotMatch(main(p as never), /保密|secret@1/); return main(p as never).includes(OPENS) }
+  const open = async (ref: string, more: Obj = {}) => (await submit(ana, change(ref, more), 'propose_change')).submission_id as string, id = await open('secret@1', { audience: 'org', title: '公开做法' })
+  assert.equal(told(await page('mei', `/do/proposal/${id}`)), true); assert.ok(!main(await page('ana', `/do/proposal/${id}`)).includes(OPENS), 'its author knows'); assert.equal(told(await page('mei', `/do/proposal/${await open('plain@1')}`)), false)
+  const at = await press('mei', await page('mei', `/do/proposal/${id}`), 'decision', 'accept', { reason: '可以公开' }); assert.match(at.url, /secret@2/); assert.ok(main(at).includes(OPENS), 'and before approving, which is what opens it'); assert.doesNotMatch(main(at), /保密/)
+  const b = s.browser('mei'); await b.open('/language/en?next=/do'); assert.match(main(await b.open('/do/version/secret@2/studio')), /The full content of an earlier version was only for some people\./); await b.open('/language/zh?next=/do')
+  await mei.confirmed('record_review', { target: 'asset:secret@2', ...PASS }); assert.ok(((await mei.call('approve_version', { ref: 'secret@2', reason: '可以给大家看' })).preview['注意'] ?? []).includes(OPENS)); await mei.confirmed('approve_version', { ref: 'secret@2', reason: '可以给大家看' })
+  // Checked and approved in one step, it is the same: what was shown is what counts.
+  await put(w, 'other@1', { author: 'ana', keeper: 'ana', scope: 'restricted', title: '保密做法' }); const two = (await accept(mei, await open('other@1', { audience: 'org', title: '公开做法' }))).ref as string, ask = await page('mei', `/do/version/${two}`); assert.equal(told(ask), true)
+  assert.match(main(await press('mei', ask, 'step', 'both', { rubric: 'judgment@1', sample: '竖屏片头 第 2 版', verdict: 'pass', reasons: '重叠都找到了。', blind: 'yes', holdout: 'yes' })), /已登记检查并批准/)
+  // Open once, it is open: the next change opens nothing.
+  assert.equal(main(await page('mei', `/do/proposal/${await open('secret@2')}`)).includes(OPENS), false)
+})
+
+test('approved for some people only, or to be found and not read: the page and the agent say what those people can really do', async () => {
+  const { w, mei, ana } = await studio('ana'), s = await startTestService(w); close.push(s.close); const { page, press } = walk(s, 'studio'), ALL = /可以看到它的同事，现在就能找到并使用它/
+  await put(w, 'few@1', { author: 'ana', keeper: 'ana', scope: 'restricted' }); await put(w, 'title@1', { author: 'ana', keeper: 'ana', scope: 'callable', kind: 'skill' })
+  const made = async (ref: string, more: Obj) => (await accept(mei, (await submit(ana, change(ref, more), 'propose_change')).submission_id)).ref as string, few = { audience: 'restricted', reader_ids: ['user_lin', 'user_mei'] }
+  const one = await made('few@1', few), check = { rubric: 'judgment@1', sample: '竖屏片头 第 2 版', verdict: 'pass', reasons: '重叠都找到了。', blind: 'yes', holdout: 'yes' }, before = await page('mei', `/do/version/${one}`); assert.match(main(before), /批准后，可以打开它的人能在网站上看。智能体只能通过 A2A Companion 读取/)
+  const both = main(await press('mei', before, 'step', 'both', check)); assert.doesNotMatch(both, ALL); assert.match(both, /可以打开它的人，现在能在这个网站上看。智能体只能通过 A2A Companion 读取/); assert.match(both, /<code>http[^<]*\/do\/version\/few@2\/studio<\/code>/)
+  const two = await made(one, few); await mei.confirmed('record_review', { target: `asset:${two}`, ...PASS }); const told = await mei.confirmed('approve_version', { ref: two, reason: '独立复验通过' }); assert.match(told.message, /可以打开它的人现在能在网站上看，智能体只能通过 A2A Companion 读取/); assert.doesNotMatch(told.next, /智能体可以找到它/)
+  const three = await made('title@1', { audience: 'callable', export_allowed: false }); await mei.confirmed('record_review', { target: `asset:${three}`, ...PASS }); const after = main(await press('mei', await page('mei', `/do/version/${three}`), 'step', 'approve', { reason: '可以' })); assert.doesNotMatch(after, ALL); assert.match(after, /全员现在能找到它的标题、输入和输出要求，步骤仍只给维护人和审核人。目前还不能使用/)
+})

@@ -294,7 +294,7 @@ const NO_FIX = '维护人已关闭这个问题，没有给出你能查看的修�
 function messageFor(r: Row, fix: Fixed | null): string {
   if (r['status'] === 'reopened') return '你反馈的问题再次出现，已重新打开处理。'
   if (r['status'] === 'open') return r['severity'] === 'critical' && !r['confirmed_at'] ? '已收到，正在等维护人确认。' : '已收到，还没有人处理。'
-  if (fix?.held) return '你反馈的问题已有修订版本，但它正在重新核对，请先不要使用。'
+  if (fix?.held) return '你反馈的问题已有修订版本，但它现在不能使用。'
   if (fix?.recommended) return '你反馈的问题已在新版本中修订，新版本已开始推荐。'
   return fix?.verified ? '你反馈的问题已在新版本中修订，并已通过复核。' : fix ? '你反馈的问题已提出修订，新版本尚未通过复核。' : NO_FIX
 }

@@ -68,6 +68,8 @@ const helpers = (origin: string): Tool[] => {
   ]
 }
 
+/** Everyday words that lead to an operation although neither its name nor its title has them. */
+const ALSO: Record<string, string> = { set_org_controls: 'look up automatic lookup looking auto / 自动查找 自己查找', revoke_connection: 'disconnect unlink remove agent end connection / 断开连接 取消连接 解除连接 移除智能体' }
 /** Words as they are compared: the first five letters, so that invite finds invitation, and Chinese in pairs of characters. */
 const words = (s: string): Set<string> => new Set((s.toLowerCase().match(/\p{Script=Han}+|[^\P{L}\p{Script=Han}]+/gu) ?? []).flatMap((x) =>
   !/\p{Script=Han}/u.test(x) ? [x.slice(0, 5)] : x.length < 3 ? [x] : Array.from({ length: x.length - 1 }, (_, i) => x.slice(i, i + 2))))
@@ -83,12 +85,12 @@ export function toolbox(ops: readonly Op[], origin: string) {
   }), ...extra]
   const atOnce = (tools: Tool[]) => tools.map((t) => (AT_ONCE.has(t.name) ? { ...t, _meta: { ...t._meta, 'anthropic/alwaysLoad': true } } : t)), usual = { short, full }, looking = { short: atOnce(short), full: atOnce(full) }
   const elsewhere = (o: Op) => !!o.sensitive || COMPANION_ONLY.has(o.name), runWith = (o: Op) => (o.write ? 'run_change_tool' : 'run_read_tool')
-  const rest = [...listed.values()].filter((o) => !(EVERYDAY as readonly string[]).includes(o.name)).map((op) => ({ op, verb: words(op.name.split('_')[0]!.replace(/^my$/, '')), heading: words(`${op.name} ${titleOf(op)}`), use: words(op.description.split('. ')[0]!), text: words(op.description) }))
+  const rest = [...listed.values()].filter((o) => !(EVERYDAY as readonly string[]).includes(o.name)).map((op) => ({ op, verb: words(op.name.split('_')[0]!.replace(/^my$/, '')), heading: words(`${op.name} ${titleOf(op)} ${ALSO[op.name] ?? ''}`), use: words(op.description.split('. ')[0]!), text: words(op.description) }))
   /** The verb of its name counts more, so that inviting comes before the three other things done with an invitation. Rare words count more too, so that "which of my" says little. */
   const weight = (word: string) => { const n = rest.filter((o) => o.heading.has(word) || o.text.has(word)).length; return n ? Math.log(1 + rest.length / n) : 0 }
   const itself = forThePerson(doUrl({ appOrigin: origin })).en, byPerson = (o: Op) => !!o.sensitive && o.page?.({}) !== undefined
   /** Where the Companion is not what it takes, or only for a part of it: named among the rest, because running it says the same. */
-  const instead: Record<string, string> = { ...Object.fromEntries([...SESSIONS].map((n) => [n, tell(oneOrg({ appOrigin: origin }))!])), set_org_controls: `An owner allows or stops automatic lookup for the members at ${manageUrl({ appOrigin: origin })} . For the other switches: ${WHERE}` }
+  const instead: Record<string, string> = { ...Object.fromEntries([...SESSIONS].map((n) => [n, tell(oneOrg({ appOrigin: origin }))!])), set_org_controls: `The person switches automatic lookup on or off for their own agents at ${manageUrl({ appOrigin: origin })} . To stop it, stop_automatic_lookup does the same. An owner allows or stops automatic lookup for the members at ${manageUrl({ appOrigin: origin })} . For the other switches: ${WHERE}` }
   const show = (op: Op) => (Object.hasOwn(instead, op.name) ? { name: op.name, title: englishTitle(op), where: instead[op.name] } : byPerson(op) ? { name: op.name, title: englishTitle(op), where: forThePerson(doUrl({ appOrigin: origin }, op.page!({}))).en } : elsewhere(op) ? { name: op.name, title: englishTitle(op), where: WHERE } : { name: op.name, run_with: runWith(op), description: toolFor(op).description, input_schema: toolFor(op).inputSchema })
 
   const check = (name: string, args: Record<string, unknown>): void => {

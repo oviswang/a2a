@@ -511,6 +511,9 @@ test('once an organization is in use, the page and whoami say that it works, and
   await w.join('wes', 'studio'); const on = await s.authorize({ user: 'wes', clientName: 'Some Agent', singleOrg: 'studio', autoLookup: true }), was = (await w.sql(`SELECT auto_suggest FROM orgs WHERE id='studio'`))[0]!['auto_suggest'], note = async () => [(await ask(on.accessToken, 'whoami')).note, await say('wes')]
   await w.sql(`UPDATE orgs SET auto_suggest=true WHERE id='studio'`); assert.deepEqual(await note(), ['Connected. Just work as usual.', 'on']); await w.sql(`UPDATE orgs SET auto_suggest=false WHERE id='studio'`); assert.deepEqual(await note(), [ASKED, 'ask']); await w.sql(`UPDATE orgs SET auto_suggest=$1 WHERE id='studio'`, [was])
   const b = s.browser('wim'); await b.open('/language/en?next=/signed-in'); assert.match((await b.open('/connections')).text, /Connected\. Your agent looks only when you ask/)
+  // Connections that no longer work are not called agents that can act for them.
+  const CAN = 'These agents can use A2A.FUN on your behalf.'; assert.ok((await b.open('/connections')).text.includes(CAN)); await w.sql(`UPDATE memberships SET status='left', epoch=epoch+1 WHERE user_id='user_wim' AND org_id='studio'`)
+  const dead = (await b.open('/connections')).text; assert.ok(!dead.includes(CAN)); assert.match(dead, /None of the connections below works any more/); await b.open('/language/zh?next=/signed-in'); assert.match((await b.open('/connections')).text, /下面的连接现在都不能用/)
 })
 
 test('the line for standing instructions shows only beside a switch that is on, and only for clients that need it', async () => {
