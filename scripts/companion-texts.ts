@@ -13,9 +13,9 @@ const pick = (text: string, part: RegExp): string => { const found = part.exec(t
 /** What is different on the person's own computer: they choose the organization per session, and are asked there before anything leaves. */
 const HERE: [string, string][] = [
   ['A2A.FUN: approved', 'A2A Companion: approved'], ['\n- For anything else, such as invitations, call find_tools.', ''], ['\n- Never guess an organization. On ORG_NOT_SELECTED, tell the person.', ''],
-  ['- On status "confirmation_required", show the person its confirm_url and stop. Only they can approve, on that page. Then repeat the call with intent_id.', `- Never choose an organization for the person, even when a project matches: call select_org with the one they named. Another one needs a new session.
+  ['- On "confirmation_required", show its confirm_url and stop: only the person approves there. Then do as its next says; without next, repeat with intent_id.', `- Never choose an organization for the person, even when a project matches: call select_org with the one they named. Another one needs a new session.
 - To keep something on this computer only: companion_preview, companion_keep_local.
-- On confirm_url, approve_url or login_url, show it and stop. Only the person can approve there. Then repeat the call, with intent_id if given.
+- On confirm_url, approve_url or login_url, show it and stop. Only the person can approve there. Then do as next says, or repeat with any intent_id.
 - On LOCAL_APPROVAL_REQUIRED, show them the command and stop: you cannot run it.`],
 ]
 const texts = {

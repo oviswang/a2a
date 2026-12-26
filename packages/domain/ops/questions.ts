@@ -2,7 +2,7 @@
 import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
-import { DAY as LONG, roomForText } from '#core/execute.ts'
+import { DAY as LONG, ENDED_NOW, roomForText } from '#core/execute.ts'
 import { canonical, newId, type Json } from '#core/util.ts'
 import { substantive } from '#contracts/content-checks.mjs'
 import { refuseUnsafe } from '../assets/checks.ts'
@@ -39,6 +39,8 @@ const leaveQuestion = defineOp<Leave, unknown>({
     about_ref: { ...REF, description: 'Only if the question is about one version that the whole organization can see, such as skill@2.' }, question_id: text(100) }, ['text']),
   confirm: async (ctx, i) => {
     const { prior, about } = await admissible(ctx, i), audience = prior?.['audience'] ?? i.audience ?? 'maintainers'
+    // The same once more takes the place of the one that waits: nobody has to confirm one question twice.
+    await ctx.tx.run(`${ENDED_NOW(3)} WHERE id IN (SELECT id FROM confirmations WHERE user_id=$1 AND org_id=$2 AND connection_id=$4 AND action='leave_question' AND status='pending' AND expires_at>$3 AND payload=$5::jsonb FOR UPDATE)`, [ctx.user.id, ctx.org.id, ctx.now, ctx.connection.id, JSON.stringify(i)])
     await roomForText(ctx)
     const before = prior ? (await eventsOf(ctx, [prior['question_id']])).filter((e) => e['mine'] && e['text']).map((e) => e['text'] as string) : []
     return { ttlMinutes: LONG, preview: { 任务类型: prior?.['task_kind'] ?? i.task_kind!, '问题（原文）': i.text, ...(before.length ? { 你原来的问题: before.length === 1 ? before[0]! : before } : {}), 组织: ctx.org.name, ...(about ? { 相关版本: about } : {}), 谁能看到: audience === 'owners' ? '你和这个组织的所有者' : '你和这个组织的维护人、所有者',

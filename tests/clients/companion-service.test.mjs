@@ -350,3 +350,15 @@ test('automatic lookup against the real service: one agreement, whichever organi
   assert.equal((await other.call('stop_automatic_lookup')).automatic_lookup, false); assert.equal((await s.call('suggest_assets', { task_kind: 'subtitle_check' })).details.missing, 'person')
   await w.sql(`UPDATE orgs SET auto_suggest=false`)
 })
+
+test('closing the window, or losing it, takes no text away: what waits and what was agreed to is there in the next window', async (t) => {
+  await w.join('orla', 'studio'); const first = await open(t, { user: 'orla', answers: yes(9) }), { home, project } = first, text = (n) => ({ ...EXPERIENCE, title: `窗口 ${n}` }), state = async (x) => (await w.sql('SELECT status, payload IS NOT NULL AS kept FROM confirmations WHERE id=$1', [x.intent_id]))[0]
+  const next = async () => { const s = openSession(t, { home, project, service, answers: yes(9) }), r = await s.call('select_org', { org_id: 'studio' }); if (r.approve_url) await service.approvePage('orla', r.approve_url); assert.equal((await s.call('select_org', { org_id: 'studio' })).status, 'bound'); return s }
+  assert.equal((await first.s.choose('studio')).status, 'bound')
+  const waits = await first.s.call('prepare_share', text(1)), agreed = await first.s.call('prepare_share', text(2)); assert.equal(waits.status, 'confirmation_required', JSON.stringify(waits)); await service.approvePage('orla', agreed.confirm_url); await first.s.close()
+  assert.deepEqual([await state(waits), await state(agreed)], [{ status: 'pending', kept: true }, { status: 'confirmed', kept: true }])
+  const second = await next(); await service.approvePage('orla', waits.confirm_url); for (const x of [waits, agreed]) assert.equal((await second.call('commit_share', { intent_id: x.intent_id })).status, 'submitted')
+  // This one is killed, so it cannot say goodbye. The next window ends its session.
+  const lost = await second.call('prepare_share', text(3)); second.process.kill('SIGKILL'); await second.close(); const third = await next()
+  assert.deepEqual(await state(lost), { status: 'pending', kept: true }); await service.approvePage('orla', lost.confirm_url); assert.equal((await third.call('commit_share', { intent_id: lost.intent_id })).status, 'submitted')
+})

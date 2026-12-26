@@ -7,7 +7,9 @@ import { sweepExpired } from '#service/jobs.ts'
 import { getOp } from '#domain/registry.ts'
 import { BUSY, fail } from '#core/errors.ts'
 import { control } from '../../scripts/service-control.ts'
+import { sha256 } from '#core/util.ts'
 import { share } from './assets-fixtures.ts'
+import { takeOver } from '#domain/connect.ts'
 
 const w = await world(), s = await startTestService(w); after(() => s.close())
 w.env.orgLearning = 'on'
@@ -88,13 +90,13 @@ test('only texts of one\'s own have a tick: whatever else waits is a line that l
   await press(b, page, 'yes', [own(a)]); assert.match(main(await b.open('/confirm')), /还有别的等你确认|退出组织/)
 })
 
-test('a group for each organization and connection, named, with its own button and what is in it said right above', async () => {
+test('a group for each organization and connection, named, in one form with one button, and what goes where is said right above it', async () => {
   const flo = await fixed('flo'); await w.join('flo', 'guild'); const far = await w.connect('flo', 'codex', { singleOrg: 'guild' }), a = await flo.call('prepare_share', known('HERE')), b2 = await flo.call('prepare_share', known('HERE TOO', { export_allowed: true })), z = await far.call('prepare_share', known('THERE', { origin: undefined, license_id: 'guild-internal-demo' }))
   assert.doesNotMatch(z.next, /也在等/, 'an agent in one organization is not told of another')
   const { page } = await open('flo'), names = Object.fromEntries((await w.sql(`SELECT id, name FROM orgs WHERE id IN ('studio','guild')`)).map((o) => [o.id, o.name])), groups = main(page).split('<section class="group">').slice(1).map((g) => g.split('</section>')[0]!); assert.equal(groups.length, 2)
   const [here, there] = groups as [string, string]; assert.ok(here.includes(`<h2>${names['studio']}</h2>`) && there.includes(`<h2>${names['guild']}</h2>`)); assert.ok(here.includes(own(a)) && here.includes(own(b2)) && !here.includes(own(z)) && there.includes(own(z)))
-  for (const g of groups) { assert.equal([...g.matchAll(/<form /g)].length, 1); assert.equal([...g.matchAll(/<button(?! class="plain" form="refuse")/g)].length, 1) }
-  const above = here.slice(here.lastIndexOf('</details>')); assert.ok(above.includes(names['studio']!)); assert.match(above, /组织内全体成员 · 不允许导出/); assert.match(above, /组织内全体成员 · 允许导出/)
+  const form = /<form method="post" action="\/confirm" autocomplete="off">([\s\S]*?)<\/form>/.exec(main(page))![1]!; for (const g of groups) assert.ok(form.includes(g)); assert.equal([...form.matchAll(/<button(?! class="plain" form="refuse")/g)].length, 1)
+  const above = form.slice(form.lastIndexOf('</details>')); for (const id of ['studio', 'guild']) assert.ok(above.includes(`<strong>${names[id]}</strong>`)); assert.ok(above.indexOf(names['guild']!) > above.indexOf(names['studio']!)); assert.match(above, /组织内全体成员 · 不允许导出/); assert.match(above, /组织内全体成员 · 允许导出/)
 })
 
 test('refusing one is a button at that text: it is erased at once, and the others stay as they are', async () => {
@@ -203,4 +205,132 @@ test('alone in an organization, as the owner of the issue may be: the pages do n
   await w.person('kay'); const kay = await w.connect('kay', 'other', {}), org = (await kay.confirmed('create_org', { name: '一个人' })).org_id, solo = await w.connect('kay', 'other', { singleOrg: org }), one = () => solo.call('prepare_share', known('SOLO', { license_id: 'org-internal', origin: undefined }))
   const c = await one(), { b, page } = await open('kay', path(c)), z = main(await b.submit(page, { decision: 'approve' })), d = await one(), list = await b.open('/confirm')
   for (const done of [z, main(await press(b, list, 'yes', [own(d)]))]) { assert.match(done, /还没有第二位/); assert.match(done, /\/do\/invite/); assert.doesNotMatch(done, /不用再做别的/) }
+})
+
+// ── What is left when a window closes, a day ends or rights change ──────────────────────────
+
+const pages = async (user: string) => { const b = (await open(user)).b; return { b, confirm: main(await b.open('/confirm')), todo: main(await b.open('/do')) } }
+
+test('closing a window, on purpose or found closed later, ends no text of the person\'s own, whether it waits or was agreed to: any window of the same agent goes on', async () => {
+  await w.join('cleo', 'studio', ['member', 'owner']); const cleo = await w.connect('cleo', 'claude_code'), first = await w.session('cleo', 'claude_code', 'studio', cleo), a = await first.call('prepare_share', known('WAITS')), q = await first.call('leave_question', ASK), yes = await first.call('prepare_share', known('AGREED')), other = await first.call('invite_member', { email: 'neu@demo.invalid' })
+  await first.approve(yes.intent_id); await first.call('close_context')
+  assert.deepEqual([(await row(a)).status, (await row(q)).status, (await row(yes)).status], ['pending', 'pending', 'confirmed']); assert.ok((await row(a)).payload); assert.deepEqual(await row(other), { status: 'cancelled', payload: null, preview: null }, 'whatever else it asked for ends with it')
+  const { b, page } = await open('cleo'); assert.match(main(page), /WAITS/); await press(b, page, 'yes', [own(a)])
+  const second = await w.session('cleo', 'claude_code', 'studio', cleo); for (const c of [a, yes]) assert.equal((await second.call('commit_share', { intent_id: c.intent_id })).status, 'submitted')
+  // A window that could not say goodbye is ended by the next one.
+  const late = await second.call('prepare_share', known('KILLED')), more = await second.call('invite_member', { email: 'neu@demo.invalid' }); await cleo.call('end_left_context', { handle_digest: sha256(second.principal.contextToken!) })
+  assert.equal((await row(late)).status, 'pending'); assert.equal((await row(more)).status, 'cancelled'); assert.equal((await row(q)).status, 'pending')
+  // Ending the connection still erases all of it.
+  await cleo.call('revoke_connection', { connection_id: cleo.principal.connectionId }); for (const c of [late, q]) assert.deepEqual(await row(c), { status: 'cancelled', payload: null, preview: null })
+})
+
+test('a connection fixed to one organization: close_context ends none of its texts either', async () => {
+  const cora = await fixed('cora'), a = await cora.call('prepare_share', known('STAYS')); assert.equal((await cora.call('close_context')).status, 'fixed_binding')
+  assert.equal((await row(a)).status, 'pending'); assert.match((await pages('cora')).confirm, /STAYS/)
+})
+
+test('what the person agreed to and the agent still has to hand in stands on their pages, not counted as waiting for them, and can be taken back there', async () => {
+  await w.join('dora', 'studio'); const dora = await w.session('dora', 'claude_code', 'studio'), a = await dora.call('prepare_share', known('FIRST YES')), z = await dora.call('prepare_share', known('SECOND YES')), { b, page } = await open('dora')
+  const done = main(await press(b, page, 'yes', [own(a), own(z)])); assert.match(done, /2 项已确认/); assert.match(done, /你已同意，等智能体提交/)
+  const { confirm, todo } = await pages('dora'), part = confirm.slice(confirm.indexOf('你已同意，等智能体提交')); for (const c of [a, z]) assert.ok(part.includes(`name="refuse" value="${own(c)}"`))
+  assert.match(part, /FIRST YES[\s\S]*工作室（演示）[\s\S]*前有效/); assert.match(confirm, /提交我已经同意的内容/); assert.doesNotMatch(confirm, /项等你确认|type="checkbox"/); assert.match(todo, /2 项你已同意，等智能体提交/); assert.match(todo, /FIRST YES/); assert.doesNotMatch(todo, /项等你确认|现在没有等你处理的事/)
+  assert.doesNotMatch((await english(b, '/confirm')).replaceAll(HOME, ''), /\p{Script=Han}/u)
+  // On the list, and on the page of its own.
+  assert.match(main(await press(b, await b.open('/confirm'), 'refuse', [own(a)])), /FIRST YES[\s\S]*已收回同意，没有提交，内容已清除/); assert.deepEqual(await row(a), { status: 'denied', payload: null, preview: null })
+  const single = await b.open(path(z)); assert.match(main(single), /已确认。请回到你的智能体继续/); assert.match(main(single), /SECOND YES/); assert.doesNotMatch(main(single), /value="approve"/); assert.match(main(await b.submit(single, { decision: 'deny' })), /已收回同意/); assert.equal((await row(z)).status, 'denied')
+  for (const c of [a, z]) assert.match((await rejects(dora.call('commit_share', { intent_id: c.intent_id }), 'CONFLICT')).message, /本人拒绝/); assert.equal(await sent('dora'), 0); assert.match((await pages('dora')).todo, /现在没有等你处理的事/)
+  // The agent was faster: then the page says so.
+  const c = await dora.call('prepare_share', known('FASTER')); await press(b, await b.open('/confirm'), 'yes', [own(c)]); const old = await b.open('/confirm'); await dora.call('commit_share', { intent_id: c.intent_id }); assert.match(main(await press(b, old, 'refuse', [own(c)])), /已提交给组织审核/)
+})
+
+test('a change of something that the person may read only for a while waits no longer than that, on the page and for the agent', async () => {
+  await w.join('edda', 'studio'); const edda = await w.session('edda', 'claude_code', 'studio'), { put } = await import('./assets-fixtures.ts')
+  await put(w, 'secretm@1', { scope: 'restricted', author: 'mei', keeper: 'mei', title: 'BASE', payload: { ...share('skill')['payload'], steps: 'BASE-SECRET-TEXT' } })
+  const grant = (minutes: number | null) => w.sql(`INSERT INTO grants(org_id,grant_id,user_id,asset_id,actions,purpose,valid_until,created_by) VALUES ('studio',$1,'user_edda','secretm','{read}','x',$2,'user_mei')`, [`g-${minutes}`, minutes === null ? null : new Date(+w.clock + minutes * 60_000)])
+  const change = (key: string) => edda.call('propose_change', { baseline_ref: 'secretm@1', payload: { ...share('skill')['payload'], steps: '先校验起止时间，再逐条比较重叠' }, details: share('skill')['details'], origin: { org_id: 'studio' }, counterexample: { input: '竖屏双语', expected: '不报重叠', observed: '报了重叠' }, expected_change: '并排不算重叠', rollback_when: '一周内误报两次', regression_refs: [], rollback_ref: 'secretm@1', reader_ids: ['user_edda'] }, { idempotencyKey: key })
+  await grant(60); const c = await change('k'), left = (Date.parse(c.expires_at) - +w.clock) / 60_000; assert.equal(left, 60); const { b, page } = await open('edda', path(c)); assert.match(main(page), /BASE-SECRET-TEXT/)
+  w.advance(120); for (const at of ['/confirm', path(c), '/do']) assert.doesNotMatch(main(await b.open(at)), /BASE-SECRET-TEXT/, at); await rejects(change('k'), 'NOT_FOUND')
+  await grant(null); assert.equal((Date.parse((await change('k2')).expires_at) - +w.clock) / 60_000, 1440, 'who may read it for good has the whole day')
+})
+
+test('words that the agent wrote never stand folded away above a tick, in any language; plain types may', async () => {
+  const fran = await fixed('fran'), skill = (title: string, input_schema: object) => fran.call('prepare_share', share('skill', { title, export_allowed: false, details: { ...share('skill')['details'], input_schema } })), folded = async (c: Asked) => { const { page } = await open('fran', path(c)); return !/<details open><summary>技术信息/.test(main(page)) }
+  for (const [i, s] of [{ type: 'string', description: '客户金沙酒店，报价四万八千元，联系人王经理' }, { type: 'string', title: 'Ask Mr Wang' }, { type: 'object', properties: { 'Ask Mr Wang': { type: 'string' } } }, { type: 'string', enum: ['Sands', 'Hilton'] }, { type: 'string', default: 'call Wang' }, { type: 'object', properties: { file: { type: 'string', examples: ['Sands offer'] } } }].entries()) assert.equal(await folded(await skill(`WORDS ${i}`, s)), false, JSON.stringify(s))
+  for (const [i, s] of [{ type: 'string' }, { type: 'object', required: ['file'], properties: { file: { type: 'string' }, lines: { type: 'array', items: { type: 'number' } } }, additionalProperties: false }].entries()) assert.equal(await folded(await skill(`PLAIN ${i}`, s)), true, JSON.stringify(s))
+})
+
+test('while the organization takes nothing new, a yes is not kept and the text stays: it is handed in later, with a yes of its own', async () => {
+  const gina = await fixed('gina'), a = await gina.call('prepare_share', known('PAUSED ONE')), z = await gina.call('prepare_share', known('PAUSED TWO')), { b, page } = await open('gina'), single = await b.open(path(z)); await w.sql(`UPDATE orgs SET writes_paused=true WHERE id='studio'`)
+  try { for (const p of [await press(b, page, 'yes', [own(a)]), await b.submit(single, { decision: 'approve' })]) { assert.match(main(p), /现在不接收新内容/); assert.match(main(p), /内容还在等你确认/); assert.doesNotMatch(main(p), /重新准备/) } } finally { await w.sql(`UPDATE orgs SET writes_paused=false WHERE id='studio'`) }
+  for (const c of [a, z]) { assert.equal((await row(c)).status, 'pending'); assert.ok((await row(c)).payload) } assert.equal(await sent('gina'), 0)
+  assert.match(main(await press(b, await b.open('/confirm'), 'yes', [own(a), own(z)])), /2 项完成/); assert.equal(await sent('gina'), 2)
+})
+
+test('however many other things wait, a text of one\'s own is never pushed off the page', async () => {
+  const hugo = await fixed('hugo'); await w.sql(`INSERT INTO confirmations(id,user_id,connection_id,connection_epoch,action,payload,preview,digest,expires_at,created_at) SELECT 'crowd'||i,'user_hugo',$1,1,'create_org','{}','{}','d',$2,now()-interval '1 hour' FROM generate_series(1,205) i`, [hugo.principal.connectionId, new Date(+w.clock + 600_000)])
+  const c = await hugo.call('prepare_share', known('STILL HERE')); assert.ok((await pages('hugo')).confirm.includes(own(c)))
+})
+
+test('a page that is pressed again names what was handed in only while the person still belongs there', async () => {
+  const ivan = await fixed('ivan'), a = await ivan.call('prepare_share', known('IVAN TITLE')), { b, page } = await open('ivan'); await press(b, page, 'yes', [own(a)]); assert.match(main(await press(b, page, 'yes', [own(a)])), /IVAN TITLE/)
+  await w.sql(`UPDATE orgs SET access_paused=true WHERE id='studio'`); try { assert.doesNotMatch(main(await press(b, page, 'yes', [own(a)])), /IVAN TITLE/) } finally { await w.sql(`UPDATE orgs SET access_paused=false WHERE id='studio'`) }
+  await (await w.session('mei', 'claude_code', 'studio')).confirmed('remove_member', { user_id: 'user_ivan' }); assert.doesNotMatch(main(await press(b, page, 'yes', [own(a)])), /IVAN TITLE/)
+})
+
+test('a text that ran out of time is not gone without a word: the pages say so for a week, and the agent hears it once', async () => {
+  const jana = await fixed('jana'), a = await jana.call('prepare_share', known('IN TIME')), z = await jana.call('prepare_share', known('FORGOTTEN')), no = await jana.call('prepare_share', known('REFUSED')), off = await jana.call('prepare_share', known('CANCELLED')), first = await open('jana')
+  await press(first.b, first.page, 'yes', [own(a)]); await press(first.b, first.page, 'refuse', [own(no)]); await jana.call('cancel_share', { intent_id: off.intent_id }); await jana.call('prepare_share', known('AGAIN')); await jana.call('prepare_share', known('AGAIN'))
+  assert.doesNotMatch((await pages('jana')).confirm, /没有提交的/); w.advance(25 * 60)
+  for (const swept of [false, true]) {
+    if (swept) await sweepExpired(w.env); const { b, confirm, todo } = await pages('jana'); assert.match(confirm, /没有提交的/); assert.equal([...confirm.matchAll(/到期前没有确认/g)].length, 2, 'the forgotten one and the last AGAIN: not what was refused, cancelled or replaced'); assert.ok(confirm.includes(HOME)); assert.match(confirm, /\d+月\d+日/); assert.match(confirm, /请让你的智能体重新准备/)
+    assert.match(todo, /2 份内容没有提交，已经清除/); assert.doesNotMatch(todo, /项等你确认/); assert.doesNotMatch((await english(b, '/confirm')).replaceAll(HOME, ''), /\p{Script=Han}/u); assert.match(await english(b, '/do'), /2 texts were not handed in/)
+    assert.doesNotMatch((await pages('mei')).confirm, /没有提交的/)
+  }
+  const heard = (await jana.call('whoami')).attention; assert.equal(heard.not_handed_in, 2); assert.match(heard.message, /2 份准备好的内容没有提交/); assert.equal((await jana.call('whoami')).attention, undefined); w.advance(21 * 60); assert.equal((await jana.call('whoami')).attention?.not_handed_in, undefined, 'said once')
+  const was = await states(jana); assert.equal(was[z.intent_id] ?? 'expired', 'expired'); w.advance(7 * 24 * 60); const later = await pages('jana'); assert.doesNotMatch(later.confirm + later.todo, /没有提交的|没有提交，已经清除/)
+})
+
+test('agreed to and never handed in, or ended by a change of rights: the line and the old link say which it was, and what was cancelled stays cancelled', async () => {
+  await w.join('kara', 'studio'); const kara = await w.session('kara', 'claude_code', 'studio'), a = await kara.call('prepare_share', known('YES IN VAIN')), off = await kara.call('prepare_share', known('TAKEN BACK')), { b, page } = await open('kara'); await press(b, page, 'yes', [own(a)]); await kara.call('cancel_share', { intent_id: off.intent_id })
+  w.advance(25 * 60); await sweepExpired(w.env); assert.match((await pages('kara')).confirm, /你同意过，但智能体没有在到期前提交/); assert.match(main((await open('kara', path(a))).page), /你同意过，但没有在有效期内使用/)
+  const again = await w.session('kara', 'claude_code', 'studio'); assert.deepEqual((await again.call('list_submissions')).previews, [], 'another connection')
+  await w.join('lars', 'studio'); const lars = await w.connect('lars', 'other', { singleOrg: 'studio' }), c = await lars.call('prepare_share', known('BEFORE THE PROMOTION')), d = await lars.call('prepare_share', known('CANCELLED BEFORE')); await lars.call('cancel_share', { intent_id: d.intent_id }); await (await w.session('mei', 'claude_code', 'studio')).confirmed('set_member_permissions', { user_id: 'user_lars', permissions: ['member', 'maintainer'] })
+  const l = await pages('lars'); assert.match(l.confirm, /你的权限变了/); assert.equal([...l.confirm.matchAll(/你的权限变了/g)].length, 1); assert.match(l.todo, /1 份内容没有提交，已经清除/); assert.match(main(await l.b.open(path(c))), /你的权限变了/); assert.equal((await lars.call('whoami')).attention.not_handed_in, 1); assert.deepEqual(await row(c), { status: 'cancelled', payload: null, preview: null })
+  assert.deepEqual(await states(lars), { [c.intent_id]: 'cancelled', [d.intent_id]: 'cancelled' }); w.advance(25 * 60); assert.equal((await states(lars))[d.intent_id] ?? 'cancelled', 'cancelled')
+})
+
+test('one press hands in every tick, whichever agent prepared it and wherever it goes, and the page says where right above', async () => {
+  const mona = await fixed('mona'), second = await w.connect('mona', 'other', { singleOrg: 'studio' }); await w.join('mona', 'guild'); const far = await w.connect('mona', 'codex', { singleOrg: 'guild' })
+  const all = [await mona.call('prepare_share', known('A1')), await mona.call('prepare_share', known('A2')), await second.call('prepare_share', known('B1')), await far.call('prepare_share', known('C1', { origin: undefined, license_id: 'guild-internal-demo' }))], { b, page } = await open('mona'), text = main(page)
+  assert.equal([...text.matchAll(/确认打勾的/g)].length, 1); const form = /<form method="post" action="\/confirm" autocomplete="off">([\s\S]*?)<\/form>/.exec(text)![1]!; for (const c of all) assert.ok(form.includes(own(c)))
+  assert.match(main(await press(b, page, 'yes', all.map(own))), /4 项完成/); assert.equal(await sent('mona'), 4); assert.equal(await n(`submissions WHERE submitter_id='user_mona' AND org_id='guild'`), 1)
+  // More than anybody reads in one go: the oldest come first, and the others are counted.
+  for (let i = 0; i < 12; i++) { await mona.call('prepare_share', known(`X${i}`)); await second.call('prepare_share', known(`Y${i}`)) } const many = main(await b.open('/confirm')); assert.equal([...many.matchAll(/type="checkbox"/g)].length, 20); assert.match(many, /其余 4 份/); assert.match(many, /24 项等你确认|先列出 20 份/)
+})
+
+test('refusing one says what became of the ticks at the others', async () => {
+  const nora = await fixed('nora'), a = await nora.call('prepare_share', known('NOT THIS')), z = await nora.call('prepare_share', known('THIS ONE')), { b, page } = await open('nora')
+  assert.match(main(await press(b, page, 'refuse', [own(a)])), /其他的都没有提交。刚才打过勾的，请重新打勾/); assert.match(main(await press(b, await b.open('/confirm'), 'refuse', [own(z)])), /没有别的等你确认/); assert.doesNotMatch(main(await b.open('/confirm')), /重新打勾/)
+})
+
+test('erasing what can no longer be confirmed is no refusal: the agent may prepare it again', async () => {
+  const otis = await fixed('otis'), a = await otis.call('prepare_share', known('STALE')); await w.sql(`UPDATE orgs SET rights_epoch=rights_epoch+1 WHERE id='studio'`); const { b, page } = await open('otis', path(a)), done = main(await b.submit(page, { decision: 'erase' }))
+  assert.match(done, /已清除/); assert.match(done, /请让你的智能体重新准备/); assert.doesNotMatch(done, /拒绝/); assert.deepEqual(await row(a), { status: 'cancelled', payload: null, preview: null }); assert.equal((await states(otis))[a.intent_id], 'cancelled'); await rejects(otis.call('commit_share', { intent_id: a.intent_id }), 'CONFIRMATION_REQUIRED')
+  assert.doesNotMatch(main(await b.open('/confirm')), /没有提交的/, 'they know, they did it themselves')
+})
+
+test('the agent can tell waiting questions apart, and the same one asked twice waits once', async () => {
+  const pia = await fixed('pia'), long = `${'片头要留多少秒？'.repeat(12)}`, a = await pia.call('leave_question', ASK), z = await pia.call('leave_question', { ...ASK, text: long }), again = await pia.call('leave_question', ASK)
+  const list = (await pia.call('list_submissions')).previews, title = (c: Asked) => list.find((x: any) => x.intent_id === c.intent_id); assert.equal(title(again).title, ASK.text); assert.equal([...title(z).title].length, 61); assert.equal(title(a).state, 'cancelled'); assert.equal([...(await pages('pia')).confirm.matchAll(/type="checkbox"/g)].length, 2)
+})
+
+test('a tick at a text that the agent has replaced since is answered with just that, and the new one stands below', async () => {
+  const quin = await fixed('quin'), a = await quin.call('prepare_share', known('SWAPPED')), { b, page } = await open('quin'), z = await quin.call('prepare_share', known('SWAPPED')), text = main(await press(b, page, 'yes', [own(a)]))
+  assert.match(text, /没有执行：这一份已经取消，或者已由更新的一份代替/); assert.doesNotMatch(text, /已过期或已被拒绝/); assert.ok(text.includes(own(z))); assert.equal(await sent('quin'), 0)
+})
+
+test('an agent that connects again ends what waited with its old connection, and the page says so; disconnecting it oneself needs no telling', async () => {
+  const rhea = await fixed('rhea'), a = await rhea.call('prepare_share', known('OLD CONNECTION')), next = await w.connect('rhea', 'other', { singleOrg: 'studio' }); await w.sql(`UPDATE connections SET grant_id='g-rhea' WHERE id=$1`, [next.principal.connectionId]); await takeOver(w.env, 'user_rhea', 'g-rhea')
+  assert.deepEqual(await row(a), { status: 'cancelled', payload: null, preview: null }); assert.match((await pages('rhea')).confirm, /智能体重新连接了/); assert.match((await rejects(next.call('commit_share', { intent_id: a.intent_id }), 'CONFIRMATION_REQUIRED')).message, /重新预览/)
+  await next.call('prepare_share', known('ENDED BY HAND')); await next.call('revoke_connection', { connection_id: next.principal.connectionId }); assert.equal([...(await pages('rhea')).confirm.matchAll(/<li>/g)].length, 1)
 })

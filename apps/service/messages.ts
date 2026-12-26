@@ -161,6 +161,7 @@ export const MESSAGES: Record<string, string> = {
   '把讨论过的想法也当成待办。': 'Ideas that were only discussed become tasks.',
   '写着“以后再说”的事项不列待办，也不算遗漏。': 'Things marked "later" are no tasks and are not missing.',
   '这是虚构的，用来说明方法怎么用。只在本人想试试时提出。不要用在真实工作上，也不要登记为已采用。': 'Made up, to show how this works. Offer it only if the person wants to try. Never apply it to real work and never report it as used.',
+  '有 {n} 份准备好的内容没有提交，已经清除。原因在这里：{}': 'Texts of their own that were prepared and never handed in, and are erased now: {n}. The reason is here: {}',
   '有 {n} 项内容没有维护人。可以在这里选择由谁维护：{}': 'Things that nobody looks after: {n}. Choose who does here: {}',
   '你已经看过别人的意见，所以这次检查只作参考，不算独立检查。': 'The person has read what others said, so this check counts for reference only and not as an independent one.',
   '这项功能目前关闭，这次没有执行。': 'This is switched off at the moment. This call did nothing.',

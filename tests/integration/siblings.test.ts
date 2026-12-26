@@ -156,3 +156,28 @@ test('several addresses are invited at once: one page shows each, a bad one is n
   await press('quin', check, 'step', 'confirm'); assert.equal(await count(), 2)
   await assert.rejects(ask('rosa@, not-an-address')); const one = await ask('vera@demo.invalid'); assert.match(words(one), /确认邀请/); assert.doesNotMatch(words(one), /这些没有准备|这 1 位/); await press('quin', one, 'step', 'confirm'); assert.equal(await count(), 3)
 })
+
+// ── Said where it is read ───────────────────────────────────────────────────────────────────
+
+test('after a decision or a check the top of the page says that it is done and leads to the next one', async () => {
+  await w.person('rosa'); const org = (await (await w.connect('rosa')).confirmed('create_org', { name: '回执小组' })).org_id; await w.join('sven', org)
+  const sven = await at('sven', 'claude_code', org), into = (title: string) => submit(sven, { ...share('skill', { title }), license_id: 'org-internal', export_allowed: false, origin: undefined }).finally(() => w.advance(1)), [a, b, c, d] = [await into('一'), await into('二'), await into('三'), await into('四')], top = (p: Page, next: string) => { const x = main(p), at_ = x.indexOf('role="status"'); assert.ok(at_ > 0 && at_ < x.indexOf('<dl>'), 'above the content'); const box = x.slice(at_, x.indexOf('<dl>')); assert.ok(box.includes(`href="${next}"`), box); return box }
+  const open = (x: Obj) => page('rosa', `/do/proposal/${x['submission_id']}`)
+  assert.match(top(await press('rosa', await open(a!), 'decision', 'return', { reason: '请补上例子' }), `/do/proposal/${b!.submission_id}`), /已退回/); assert.match(top(await press('rosa', await open(b!), 'decision', 'reject', { reason: '已有同样的' }), `/do/proposal/${c!.submission_id}`), /已拒绝，内容已删除/)
+  const look = await press('rosa', await press('rosa', await open(c!), 'decision', 'accept', { reason: '清楚' }), 'step', 'review', { ...MET, verdict: 'fail', sample: '第三份的例子', reasons: '有一步写错了。' }), judged = await press('rosa', look, 'step', 'confirm')
+  assert.match(top(judged, `/do/proposal/${d!.submission_id}`), /你的检查已经登记/); assert.doesNotMatch(words(judged), /没有同时批准/); assert.equal([...main(judged).matchAll(/接下来还有/g)].length, 1)
+  assert.match(await english('rosa', new URL(judged.url).pathname), /Your check is recorded/); assert.doesNotMatch(main(await open(a!)), /role="status"/, 'opened again later it is an ordinary page'); assert.doesNotMatch(main(await page('sven', `/do/proposal/${a!.submission_id}/done`)), /role="status"/)
+})
+
+test('an owner who is alone is not told that nothing waits, and sees which maintainers were invited already', async () => {
+  await w.person('theo'); const org = (await (await w.connect('theo')).confirmed('create_org', { name: '还是一个人' })).org_id, theo = await at('theo', 'claude_code', org); assert.match(words(await page('theo', '/do')), /现在没有等你处理的事/)
+  await submit(theo, { ...share('skill', { title: '我的方法' }), license_id: 'org-internal', export_allowed: false, origin: undefined }); const before = words(await page('theo', '/do')); assert.doesNotMatch(before, /现在没有等你处理的事/); assert.match(before, /还没有第二位维护人/); assert.doesNotMatch(before, /已邀请/)
+  for (const [email, permissions] of [['kai@demo.invalid', ['member', 'maintainer']], ['lea@demo.invalid', ['member', 'maintainer', 'owner']], ['max@demo.invalid', ['member']]]) await theo.confirmed('invite_member', { email, permissions })
+  assert.match(words(await page('theo', '/do')), /已邀请 2 位维护人，等对方加入/); assert.match(await english('theo', '/do'), /2 maintainers are invited and have not joined yet/); w.advance(40 * 24 * 60); assert.doesNotMatch(words(await page('theo', '/do')), /已邀请/, 'an invitation that ran out is none'); w.advance(-40 * 24 * 60)
+})
+
+test('a proposal that was sent back says how to take it off the list, and that works', async () => {
+  await w.join('uma', 'studio'); const uma = await at('uma'), { id } = await decided(uma, share('skill', { title: '旧标题' }), send(await at('mei', 'claude_code'), 'return', '标题请改清楚')), own = await page('uma', `/do/proposal/${id}`)
+  assert.match(words(own), /已经用别的标题重新提交，或者不想再改了[\s\S]*撤回这份提案/); assert.doesNotMatch(words(await page('mei', `/do/proposal/${id}`)), /不想再改了/); assert.match(await english('uma', `/do/proposal/${id}`), /Withdraw this proposal/)
+  assert.match(main(await page('uma', '/do')), new RegExp(id)); await uma.call('withdraw_submission', { submission_id: id }); assert.doesNotMatch(main(await page('uma', '/do')), new RegExp(id)); assert.doesNotMatch(words(await page('uma', `/do/proposal/${id}`)), /不想再改了/)
+})

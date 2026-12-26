@@ -219,14 +219,15 @@ const bothDigest = (c: Ctx, v: Obj, check: Check, ahead: Ahead): string => diges
 
 // ── What waits ──────────────────────────────────────────────────────────────────────────────
 
-export interface Waiting extends Waits { place: Place; owner: boolean; closed: boolean; alone: boolean; empty: boolean; follow: { id: string; changed: string | null }[]; reports: Report[]; unkept: number; became: Outcome[] }      // empty: nothing to use here yet, and nothing on its way that this person knows of
+export interface Waiting extends Waits { place: Place; owner: boolean; closed: boolean; alone: boolean; /** Only where they are alone: maintainers they invited who have not joined yet. */ invited: number; empty: boolean; follow: { id: string; changed: string | null }[]; reports: Report[]; unkept: number; became: Outcome[] }      // empty: nothing to use here yet, and nothing on its way that this person knows of
 /** How many versions the page looks at closely that somebody could perhaps approve, before they ask for all. */
 const LOOKED = 50
+const invitedKeepers = async (c: Ctx): Promise<number> => (await c.tx.one(`SELECT count(*)::int AS n FROM invitations WHERE org_id=app_org() AND status='pending' AND expires_at>$1 AND permissions && ARRAY['maintainer','owner']`, [c.now]))!['n']
 /** Everything that waits for this person, in each of their organizations or in one, by the rule that the notices count by. */
 export const viewWaiting = (env: Env, userId: string, orgId?: string): Promise<{ stopped: boolean; orgs: Waiting[]; invitations: Awaited<ReturnType<typeof openInvites>> }> => person(env, userId, async (ctx) => {
   const orgs: Waiting[] = []
-  for (const { owner, ...place } of await placesOf(ctx)) if (orgId === undefined || place.id === orgId) orgs.push(await insideOwn(ctx, place.id, true, async (c) => (await shut(c) ? { place, owner, closed: true, alone: false, empty: false, proposals: [], checks: [], approvals: [], later: 0, own: [], failed: [], undecided: [], questions: [], pending: [], asked: [], follow: [], reports: [], unkept: 0, became: [] }
-    : await waitingFor(c, orgId ? Infinity : LOOKED).then(async (w) => ({ place, owner, closed: false, ...w, follow: (await followFor(c)).map((f) => ({ id: f.issue_id, changed: f.changed })), reports: await reportsHere(c), became: await becameHere(c), unkept: await orphans(c), alone: !await otherKeepers(c), empty: ![w.proposals, w.checks, w.approvals, w.own, w.failed, w.undecided].some((x) => x.length) && await nothingUsable(c) })))))
+  for (const { owner, ...place } of await placesOf(ctx)) if (orgId === undefined || place.id === orgId) orgs.push(await insideOwn(ctx, place.id, true, async (c) => (await shut(c) ? { place, owner, closed: true, alone: false, invited: 0, empty: false, proposals: [], checks: [], approvals: [], later: 0, own: [], failed: [], undecided: [], questions: [], pending: [], asked: [], follow: [], reports: [], unkept: 0, became: [] }
+    : await waitingFor(c, orgId ? Infinity : LOOKED).then(async (w) => ({ place, owner, closed: false, ...w, follow: (await followFor(c)).map((f) => ({ id: f.issue_id, changed: f.changed })), reports: await reportsHere(c), became: await becameHere(c), unkept: await orphans(c), ...await otherKeepers(c).then(async (others) => ({ alone: !others, invited: others || !owner ? 0 : await invitedKeepers(c) })), empty: ![w.proposals, w.checks, w.approvals, w.own, w.failed, w.undecided].some((x) => x.length) && await nothingUsable(c) })))))
   if (orgId !== undefined && !orgs.length) return notFound()
   return { stopped: await writesStopped(ctx.tx), orgs, invitations: await openInvites(ctx) }
 })

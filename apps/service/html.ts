@@ -142,24 +142,33 @@ export function ourPreview(v: unknown, label: (s: string) => string, key = '', w
 }
 
 const NOTATION = ['template_rev', 'input_schema', 'output_schema']
+/** Keywords of a schema that hold a number or yes and no, and those that hold more schemas. */
+const NUMBERS = ['minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf', 'minLength', 'maxLength', 'minItems', 'maxItems', 'uniqueItems', 'minProperties', 'maxProperties'], NESTED = ['items', 'additionalProperties', 'not', 'anyOf', 'oneOf', 'allOf']
+const TYPES = ['string', 'number', 'integer', 'boolean', 'object', 'array', 'null'], FIELD = /^[A-Za-z_][A-Za-z0-9_-]{0,39}$/
+/** Whether this is only notation: types and names of fields. Whatever could hold words of its own, a description, a title, an example, a value to choose, is not, in any language. */
+function onlyTypes(v: unknown): boolean {
+  if (typeof v === 'boolean') return true
+  if (Array.isArray(v)) return v.every(onlyTypes)
+  return !!v && typeof v === 'object' && Object.entries(v).every(([k, x]) => (k === 'type' ? [x].flat().every((t) => TYPES.includes(t)) : k === 'required' ? Array.isArray(x) && x.every((n) => typeof n === 'string' && FIELD.test(n)) : k === 'properties' ? !!x && typeof x === 'object' && Object.entries(x).every(([n, of]) => FIELD.test(n) && onlyTypes(of))
+    : NUMBERS.includes(k) ? ['number', 'boolean'].includes(typeof x) : NESTED.includes(k) && onlyTypes(x)))
+}
 /** What of a share says nothing while it is empty. */
 const ONLY_IF_ANY = ['reviewer', 'flags', 'hints', 'not_ready', 'contradicts', 'duplicate_of', 'similar', 'base_ref', 'source_ref', 'details']
 /**
  * The page for sharing, in two parts: what a person judges, and the notation that agents need. Nothing that says something is left out. The second part is folded,
- * unless something in it is long enough to say more than notation does: then it has to be in view.
+ * unless it holds anything but types and names of fields, or a lot of them: then it has to be in view, because nobody opens a fold with that name before they agree.
  */
 export function inParts(action: string, shown: unknown): { main: unknown; technical: Record<string, unknown> | null; open: boolean } {
   const all = action === 'commit_share' ? shown as Record<string, any> | null : null
   if (!all) return { main: shown, technical: null, open: false }
   const pick = (yes: boolean) => Object.fromEntries(Object.entries(all['details'] ?? {}).filter(([k]) => NOTATION.includes(k) === yes)), notation = pick(true), base = all['base_ref'] as string | null | undefined, UNSURE = 'origin_unknown'
   const technical = { ...notation, ...(all['flags']?.includes(UNSURE) ? { flags: [UNSURE] } : {}) }
-  const words = (v: unknown): string[] => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? [...(Array.isArray(v) ? [] : Object.keys(v)), ...Object.values(v).flatMap(words)] : [])
   // The number of the license stands beside its name and terms already.
   const { license_id, ...rest } = all, main = { ...(typeof all['license'] === 'object' ? rest : all), details: pick(false), ...(all['flags'] ? { flags: all['flags'].filter((f: string) => f !== UNSURE) } : {}),
     // A change is of something: that it is like what it changes, and rests on it, needs no telling.
     ...(base ? { hints: all['hints'].filter((h: string) => h !== 'basis_missing'), similar: all['similar'].filter((x: { ref: string }) => x.ref.split('@')[0] !== base.split('@')[0]) } : {}) }
   const empty = (v: unknown): boolean => v === null || v === undefined || typeof v === 'object' && !Object.keys(v).length
-  return { main: Object.fromEntries(Object.entries(main).filter(([k, v]) => !(ONLY_IF_ANY.includes(k) && empty(v)) && !(k === 'readers' && v === all['audience']))), technical: Object.keys(technical).length ? technical : null, open: JSON.stringify(notation).length > 300 || words(notation).some((s) => s.length > 40) }
+  return { main: Object.fromEntries(Object.entries(main).filter(([k, v]) => !(ONLY_IF_ANY.includes(k) && empty(v)) && !(k === 'readers' && v === all['audience']))), technical: Object.keys(technical).length ? technical : null, open: JSON.stringify(notation).length > 300 || !Object.entries(notation).every(([k, v]) => (k === 'template_rev' ? /^[\w.-]{0,20}$/.test(String(v)) : onlyTypes(v))) }
 }
 /** Beside the name of an organization that is being closed. For an owner: how to stop that, which no page can do yet. */
 export const closingNote = (c: { until: Date; owner: boolean } | undefined, lang: Lang): Html | false => !!c && html`<p class="warn">${lang === 'en' ? `This organization is being closed. Its content is kept until ${day(c.until, lang)} and then deleted. Members can read it until then.` : `这个组织正在注销。内容保留到 ${day(c.until, lang)}，之后会删除。在那之前，成员仍然可以查看。`}${c.owner && html`<br>${lang === 'en' ? 'To keep it, open it in Claude Code or Codex with the A2A Companion and say: “Cancel closing this organization”.' : '不想注销了，请在 Claude Code 或 Codex 里通过 A2A Companion 选择这个组织，然后说：“取消注销这个组织”。'} <a href="${COMPANION_SETUP}">${lang === 'en' ? 'How to set it up' : '怎么设置'}</a>`}</p>`

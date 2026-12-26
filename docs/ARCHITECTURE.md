@@ -33,10 +33,14 @@ the person's own pages (/do) ───────────── browser ses
    once, through `execute` with the key `pageKey(id)`; the agent's repeat with `intent_id` gets the same answer. If it fails, the page says why.
    Where trying again may help, the approval stays usable until it expires or the person refuses after all; otherwise it ends there, and has to be prepared again. In sessions of the Companion the agent's repeat runs it, as before.
    `/confirm` has everything that waits for a person, from all their connections and organizations (`apps/service/pages/confirm.ts`): the texts of their own (`OWN_TEXTS`: shares,
-   changes, questions) in full, folded, each with a tick of its own that carries its own digest, one form for each organization and connection; whatever else waits only as a link to its own
+   changes, questions) in full, folded, each with a tick of its own that carries its own digest, all in one form with one button, under a heading for each organization and connection; whatever else waits only as a link to its own
    page, so that nothing larger ever stands beside a tick. Every tick goes by itself through `agree`, which the single page uses too: one that fails holds back no other. There is no tick for all.
    A text of one's own waits for a day (`DAY`), at most `MOST_TEXTS` of them for one connection in one organization; everything else for `CONFIRM_TTL_MINUTES`. At the press the rights are asked again, under the lock:
    what they changed is not agreed to, and the person can only erase it. For a session of the Companion `Op.stillPossible` is asked before that, so that nobody reads "confirmed" for something that would be refused.
+   A pause of new content is asked before that everywhere: it leaves the text as it is. What an agent of a Companion session has yet to hand in stands under its own heading, not counted as waiting, with a button to take the yes back.
+   Such a text outlives the window that prepared it: `close_context` and `end_left_context` end every other confirmation, and any session of the same connection in the same organization can go on. Disconnecting, leaving and removal erase it.
+   A preview that quotes an existing version waits no longer than the person may read that version. `cancelled` rows say why without a column more: `consumed_at` set, ended on purpose; equal to `expires_at`, ended by a change of rights or a new
+   sign-in; null, out of time. `lapsed` reads the last two for a week: `/confirm`, `/do` and `attention` then say that something was not handed in, never what.
    `list_submissions` tells the connection that prepared something how it stands (`previews`). Nothing in `ops/` may import `core/trusted.ts`. `confirm` may return
    null when this input needs no approval; the handler then sees `ctx.confirmed === false` and decides again
    under its locks. Set `confirmSometimes: true` next to it (without it the call fails): clients show the person the text themselves

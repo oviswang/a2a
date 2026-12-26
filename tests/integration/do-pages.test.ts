@@ -289,7 +289,7 @@ test('foreign sites cannot post here, nothing is cached or framed, and what is w
   assert.equal((await press(web.ana, page, ['decision', 'accept'], { reason: '内容完整' }, { origin: 'https://evil.example' })).status, 403)
   assert.equal((await press(web.ana, page, ['decision', 'accept'], { reason: '内容完整', csrf: 'x' })).status, 403); assert.equal((await events(w, 'resolve_submission')).length, 0)
   for (const p of ['/do', at, '/do/invite']) { const r = await web.mei.open(p); assert.equal(r.headers.get('cache-control'), 'no-store', p); assert.match(r.headers.get('content-security-policy')!, /default-src 'none'/); assert.match(r.headers.get('content-security-policy')!, /frame-ancestors 'none'/); assert.doesNotMatch(r.text, /<script|onclick=/) }
-  const back = await press(web.ana, page, ['decision', 'return'], { reason: '退回理由乙不进日志' }); assert.equal(back.status, 200); assert.equal(new URL(back.url).pathname, at); assert.equal(new URL(back.url).search, '')
+  const back = await press(web.ana, page, ['decision', 'return'], { reason: '退回理由乙不进日志' }); assert.equal(back.status, 200); assert.equal(new URL(back.url).pathname, `${at}/done`); assert.equal(new URL(back.url).search, '')
   for (const x of ['绝密标题甲', '退回理由乙不进日志']) assert.ok(!(await traces(w, x)).includes('logs'), x)
   // Signing in first leads back to exactly the page an agent named, also when the @ came encoded.
   const fresh = s.browser('ana2'), ref = await candidate(lin, await w.session('ana', 'claude_code', 'studio')), asked = await fresh.open(`/do/version/${ref.replace('@', '%40')}`); assert.equal(new URL(asked.url).pathname, '/login')

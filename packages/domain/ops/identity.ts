@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import type { ClientKind, Ctx, Env, Op, OrgScope, Permission } from '#core/types.ts'
 import type { Row, Scope } from '#core/db.ts'
-import { OWNERS_ONLY, withOrg } from '#core/execute.ts'
+import { ENDED_NOW, OWN_TEXTS, OWNERS_ONLY, withOrg } from '#core/execute.ts'
 import { defineOp } from '#core/types.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
 import { refuseWhenPaused, refuseWhenStopped, writesStopped } from '#core/stop.ts'
@@ -62,7 +62,10 @@ function keepAnOwner(members: Map<string, Row>, losing: string): void {
 const activeMember = async (ctx: Ctx, userId: string): Promise<Row> =>
   await ctx.tx.one(`SELECT user_id, alias, permissions FROM memberships WHERE org_id=$1 AND user_id=$2 AND status='active'`, [ctx.org.id, userId]) ?? notFound()
 
-const CANCEL = `UPDATE confirmations SET status='cancelled', payload=NULL, preview=NULL WHERE status IN ('pending','confirmed') AND user_id=$1`
+/** `now`: the number of that parameter. `changed`: not ended by anybody on purpose. */
+const CANCEL = (now: number, changed = false): string => `${ENDED_NOW(now, changed)} WHERE status IN ('pending','confirmed') AND user_id=$1`
+/** What a session takes with it when it ends. A text of the person's own stays: it waits for them for a day, and any other session of this connection in the same organization can go on with it. */
+const WITH_IT = `action<>ALL('{${OWN_TEXTS.join(',')}}')`
 
 /** Ends one person's sessions, bindings and unused confirmations in this org only. Returns their verified email. `was`: the epoch of a membership that goes on under a new one, and their fixed connections with it. One from before they last joined stays shut. */
 async function endSessions(ctx: Ctx, userId: string, was?: number): Promise<string | null> {
@@ -71,7 +74,7 @@ async function endSessions(ctx: Ctx, userId: string, was?: number): Promise<stri
   await tx.run('UPDATE contexts SET closed_at=$3 WHERE user_id=$1 AND org_id=$2 AND closed_at IS NULL', [userId, org.id, ctx.now])
   await tx.run(`UPDATE context_intents SET status='denied' WHERE user_id=$1 AND org_id=$2 AND status IN ('pending','approved')`, [userId, org.id])
   // One being used right now belongs to a transaction that may be waiting for our membership lock. Skip it: the new epoch kills it anyway.
-  await tx.run(`${CANCEL} AND id IN (SELECT id FROM confirmations WHERE user_id=$1 AND (org_id=$2 OR (action='leave_org' AND payload->>'org_id'=$2)) AND status IN ('pending','confirmed') FOR UPDATE SKIP LOCKED)`, [userId, org.id])
+  await tx.run(`${CANCEL(3, true)} AND id IN (SELECT id FROM confirmations WHERE user_id=$1 AND (org_id=$2 OR (action='leave_org' AND payload->>'org_id'=$2)) AND status IN ('pending','confirmed') FOR UPDATE SKIP LOCKED)`, [userId, org.id, ctx.now])
   if (was !== undefined) await tx.run(`UPDATE connections SET bound_membership_epoch=$3 WHERE id IN (SELECT id FROM connections WHERE user_id=$1 AND bound_org=$2 AND status='active' AND bound_membership_epoch=$4 ORDER BY id FOR UPDATE)`, [userId, org.id, was + 1, was])
   const user = await tx.one('SELECT verified_email FROM users WHERE id=$1', [userId])
   await tx.setScope(scopeOf(ctx))
@@ -638,10 +641,10 @@ const redeemContext = defineOp<{ binding_id: string; verifier: string }, unknown
 
 const closeContext = defineOp({
   name: 'close_context', title: '结束本次组织会话', scope: 'org', write: true, allowWhenPaused: true, input: object({}),
-  description: 'Use when the person is done with this organization or wants another one. Ends this session\'s binding: its handle, page cursors and unused confirmations stop working, and temporary download links are dropped. Calling again answers ORG_NOT_SELECTED, which means it is already closed. It cannot erase what the model has already read, so continue in a new session.',
+  description: 'Use when the person is done with this organization or wants another one. Ends this session\'s binding: its handle, page cursors and unused confirmations stop working, and temporary download links are dropped. Only a text of the person\'s own, prepared to share or ask, stays for them to confirm until it expires; cancel_share takes one back. Calling again answers ORG_NOT_SELECTED, which means it is already closed. It cannot erase what the model has already read, so continue in a new session.',
   handler: async (ctx) => {
     const { tx, org, now } = ctx, mine = [ctx.user.id, ctx.connection.id, org.id]
-    await tx.run(`${CANCEL} AND connection_id=$2 AND org_id=$3 AND context_id IS NOT DISTINCT FROM $4`, [...mine, org.contextId])
+    await tx.run(`${CANCEL(5)} AND connection_id=$2 AND org_id=$3 AND context_id IS NOT DISTINCT FROM $4 AND ${WITH_IT}`, [...mine, org.contextId, now])
     await tx.run(`UPDATE download_tickets t SET expires_at=$4 FROM exports e WHERE e.org_id=t.org_id AND e.export_id=t.export_id AND t.user_id=$1 AND e.connection_id=$2 AND t.org_id=$3 AND t.redeemed_at IS NULL AND t.expires_at>$4`, [...mine, now])
     if (!org.contextId) return { status: 'fixed_binding', org_name: org.name, note: '这个连接固定绑定该组织。要停用，请撤销连接。' }
     await tx.run('UPDATE contexts SET closed_at=$2 WHERE id=$1 AND closed_at IS NULL', [org.contextId, now])
@@ -655,7 +658,7 @@ const endLeftContext = defineOp<{ handle_digest: string }, unknown>({
   handler: async (ctx, { handle_digest }) => {
     const mine = [ctx.user.id, ctx.connection.id]
     const c = await ctx.tx.one('UPDATE contexts SET closed_at=$4 WHERE token_hash=$1 AND user_id=$2 AND connection_id=$3 AND closed_at IS NULL RETURNING id', [handle_digest, ...mine, ctx.now])
-    if (c) await ctx.tx.run(`${CANCEL} AND connection_id=$2 AND context_id=$3`, [...mine, c['id']])
+    if (c) await ctx.tx.run(`${CANCEL(4)} AND connection_id=$2 AND context_id=$3 AND ${WITH_IT}`, [...mine, c['id'], ctx.now])
     return { status: 'closed' }
   },
 })
@@ -711,7 +714,7 @@ export async function endConnection(ctx: Ctx, id: string, withdrawn = true): Pro
     if (withdrawn && c['auto_lookup_at']) await noteLookup(ctx, id, false)      // so the page does not offer it as still agreed when the client comes back
     await ctx.tx.run('UPDATE contexts SET closed_at=$2 WHERE connection_id=$1 AND closed_at IS NULL', [id, ctx.now])
     await ctx.tx.run(`UPDATE context_intents SET status='denied' WHERE connection_id=$1 AND status IN ('pending','approved')`, [id])
-    await ctx.tx.run(`${CANCEL} AND connection_id=$2`, [ctx.user.id, id])
+    await ctx.tx.run(`${CANCEL(3, !withdrawn)} AND connection_id=$2`, [ctx.user.id, id, ctx.now])
     // Refresh tokens must not outlive the connection they belong to.
     if (c['grant_id']) await ctx.tx.run(`DELETE FROM oauth_store WHERE grant_id=$1 OR (model='Grant' AND id=$1)`, [c['grant_id']])
   }

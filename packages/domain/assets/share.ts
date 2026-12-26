@@ -1,6 +1,6 @@
 /** From an approved summary to a submitted proposal. Nothing here creates an organization version. */
 import { defineOp, type Ctx, type Op } from '#core/types.ts'
-import { alsoWaiting, consumeConfirmation, DAY, openConfirmation, OWN_TEXTS, preparedElsewhere, PREPARE_AGAIN, roomForText } from '#core/execute.ts'
+import { alsoWaiting, consumeConfirmation, DAY, ENDED_NOW, openConfirmation, OWN_TEXTS, preparedElsewhere, PREPARE_AGAIN, roomForText } from '#core/execute.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { digestOf, doUrl, formatRef, newId, parseRef, UNTRUSTED, type Json } from '#core/util.ts'
 import { CODE, KINDS, example, fieldGuide, hasContact, hintsFor, settle, validateCandidate, validateDraft, type Applicability, type Audience, type Kind, type Problem } from '#contracts/kinds.ts'
@@ -55,6 +55,8 @@ export interface Proposal {
   source_ref: string | null; reviewer_id: string | null; regression_refs: string[]; rollback_ref: string | null; origin_known: boolean
   /** Added by the preview: which membership each named person had, {user_id: joined_at}. */
   member_since?: Record<string, string>
+  /** For how long the preview waits, where that is less than a day. */
+  minutes?: number
 }
 
 /** Everything still missing before a reviewer could accept it, from this caller's point of view. */
@@ -139,7 +141,7 @@ async function preview(ctx: Ctx, p: Proposal, origin: Origin | undefined, replac
     `SELECT id, status, payload->'content'->>'title'=$5 AS titled FROM confirmations WHERE user_id=$1 AND org_id=$2 AND action=$3 AND status IN ('pending','confirmed') AND expires_at>$9
      AND (id=$4 OR payload->'content'->>'title'=$5 AND payload->>'kind'=$8 OR (payload->>'asset_id'=$6 AND $7)) ORDER BY expires_at, id FOR UPDATE`, [ctx.user.id, ctx.org.id, ACTION, replaces ?? null, content.title, p.asset_id, p.base_revision > 0, p.kind, ctx.now])
   const replaced = same_piece.filter((c) => c['status'] === 'pending'), agreed = same_piece.filter((c) => c['status'] === 'confirmed')
-  if (replaced.length) await ctx.tx.run(`UPDATE confirmations SET status='cancelled', payload=NULL, preview=NULL WHERE id=ANY($1)`, [replaced.map((c) => c['id'])])
+  if (replaced.length) await ctx.tx.run(`${ENDED_NOW(2)} WHERE id=ANY($1)`, [replaced.map((c) => c['id']), ctx.now])
   const shown = { title: content.title, payload: content.payload, details: content.details, applicability: content.applicability, license_id: p.license_id, audience: p.audience, export_allowed: p.export_allowed }
   const before = base ? { title: base['title'], ...bodyFor(ctx, base), applicability: base['applicability'], license_id: base['license_id'], audience: base['scope'], export_allowed: base['export_allowed'] } : null
   const same = await ctx.tx.one(`SELECT v.asset_id, v.revision FROM asset_access($1,$2,$3) a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision WHERE a.can_read AND v.digest=$4 LIMIT 1`, [...accessParams(ctx), versionDigest(p.kind, content)])
@@ -158,9 +160,19 @@ async function preview(ctx: Ctx, p: Proposal, origin: Origin | undefined, replac
     ...(content.change ? { change, ...(beside ? { counterexample_seen_by: '批准后，这个反例会和新版本一起显示给能读到它的人。' } : {}), rollback_ref: p.rollback_ref, open_issues: await openIssues(ctx, base!), earlier_rejections: await earlierRejections(ctx, p) } : {}),
   }
   await roomForText(ctx)
-  const c = await openConfirmation(ctx, ACTION, { ...p, member_since: since([...readers, reviewer]) }, sheet as Record<string, Json>, DAY)
+  const minutes = base ? await readableFor(ctx, base) : DAY
+  const c = await openConfirmation(ctx, ACTION, { ...p, member_since: since([...readers, reviewer]), ...(minutes < DAY ? { minutes } : {}) }, sheet as Record<string, Json>, minutes)
   return { ...c, target_org_id: ctx.org.id, asset_id: p.asset_id, base_revision: p.base_revision, ready_for_review: problems.length === 0, superseded_confirmations: replaced.length, alone,
     replaced: replaced.length ? replaced.some((c) => c['titled']) ? 'titled' as const : 'other' as const : null, agreed: agreed.map((c) => c['id'] as string), before: (base?.['applicability'].task_kinds ?? []) as string[] }
+}
+/** For how many minutes a preview that quotes this version may wait: a day, or until this person can no longer read it. Rights that somebody narrows are asked again anyway, but nobody does anything when a time runs out. */
+async function readableFor(ctx: Ctx, base: Version): Promise<number> {
+  const r = await ctx.tx.one(`SELECT min(t.at) AS at FROM asset_versions v LEFT JOIN asset_details d USING (org_id, asset_id, revision) CROSS JOIN LATERAL (
+      SELECT g.valid_until AS at FROM grants g WHERE g.org_id=v.org_id AND g.user_id=$1 AND g.asset_id=v.asset_id AND g.status='active' UNION SELECT l.valid_until FROM licenses l WHERE l.org_id=v.org_id AND l.license_id IN (v.license_id, d.details->>'rights_ref')
+      UNION SELECT as_deadline(CASE v.kind WHEN 'resource' THEN v.payload->>'expires_at' END) UNION SELECT as_deadline(d.details->>'valid_until')) t
+    WHERE v.org_id=app_org() AND v.asset_id=$4 AND v.revision=$5 AND t.at>$3 AND t.at<$6 AND NOT EXISTS (SELECT 1 FROM asset_access($1,$2,t.at) a WHERE a.asset_id=v.asset_id AND a.revision=v.revision AND a.can_read)`,
+  [...accessParams(ctx), base['asset_id'], base['revision'], new Date(ctx.now.getTime() + DAY * 60_000)])
+  return r?.['at'] ? (r['at'].getTime() - ctx.now.getTime()) / 60_000 : DAY
 }
 /** A method under a name that nobody here uses is not found under the one they do. So the names in use are shown, unless one of the given ones is among them, or the version being changed has it. */
 async function newName(ctx: Ctx, { task_kinds: given = [] }: Applicability, before: string[]): Promise<{ task_kinds_in_use?: string[] }> {
@@ -284,7 +296,7 @@ const cancel = defineOp<{ intent_id: string }, unknown>({
     const c = await ctx.tx.one('SELECT status, action FROM confirmations WHERE id=$1 AND user_id=$2 AND org_id=$3 AND action=ANY($4) FOR UPDATE', [intent_id, ctx.user.id, ctx.org.id, OWN_TEXTS])      // a preview of any text to be kept
     if (!c) { await preparedElsewhere(ctx, intent_id); return notFound() }
     if (c['status'] === 'consumed') return fail('CONFLICT', c['action'] === ACTION ? '内容已经提交。请改用撤回提案。' : '问题已经留给组织。要撤回，请用 withdraw_question。')
-    await ctx.tx.run(`UPDATE confirmations SET status='cancelled', payload=NULL, preview=NULL WHERE id=$1 AND status<>'denied'`, [intent_id])
+    await ctx.tx.run(`${ENDED_NOW(2)} WHERE id=$1 AND status<>'denied'`, [intent_id, ctx.now])
     return { intent_id, status: 'cancelled', material_erased: true }
   },
 })
@@ -296,10 +308,10 @@ const commit = defineOp<{ intent_id: string; digest?: string }, unknown>({
   stillPossible: async (ctx, p: Proposal) => { await stands(ctx, p) },
   handler: async (ctx, i) => {
     // The row lock makes concurrent commits of one confirmation wait here and then find the first one's result.
-    const c = await ctx.tx.one('SELECT status, digest, connection_id, connection_epoch, membership_epoch, confirmed_at, expires_at FROM confirmations WHERE id=$1 AND user_id=$2 AND org_id=$3 AND action=$4 FOR UPDATE', [i.intent_id, ctx.user.id, ctx.org.id, ACTION])
+    const c = await ctx.tx.one('SELECT status, digest, connection_id, connection_epoch, membership_epoch, confirmed_at, consumed_at, expires_at FROM confirmations WHERE id=$1 AND user_id=$2 AND org_id=$3 AND action=$4 FOR UPDATE', [i.intent_id, ctx.user.id, ctx.org.id, ACTION])
     if (!c || c['connection_id'] !== ctx.connection.id) return await preparedElsewhere(ctx, i.intent_id) ? fail('CONFIRMATION_REQUIRED', PREPARE_AGAIN) : notFound()
     if (i.digest !== undefined && i.digest !== c['digest']) return fail('CONFLICT', '内容与确认时不一致，请重新预览并确认。')
-    if (c['status'] === 'cancelled') return fail('CONFIRMATION_REQUIRED', c['expires_at'] <= ctx.now ? '确认已过期，请重新预览。' : '内容或范围已变化，请重新预览并确认。')
+    if (c['status'] === 'cancelled') return fail('CONFIRMATION_REQUIRED', c['expires_at'] <= ctx.now && !c['consumed_at'] ? '确认已过期，请重新预览。' : '内容或范围已变化，请重新预览并确认。')
     if (c['status'] === 'consumed') {
       const s = await ctx.tx.one('SELECT * FROM submissions WHERE org_id=$1 AND confirmation_id=$2 AND submitter_id=$3', [ctx.org.id, i.intent_id, ctx.user.id])
       if (!s) return notFound()
@@ -317,14 +329,14 @@ const commit = defineOp<{ intent_id: string; digest?: string }, unknown>({
     const s = await ctx.tx.one(
       `INSERT INTO submissions(org_id,submission_id,submitter_id,reviewer_id,purpose,asset_id,kind,base_revision,content,audience,license_id,export_allowed,digest,confirmation_id,source_ref,regression_refs,rollback_ref,flags,submitted_at,member_since,confirm_seconds,content_digest)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING *`,
-      [ctx.org.id, newId('sub'), ctx.user.id, p.reviewer_id, p.purpose, p.asset_id, p.kind, p.base_revision, JSON.stringify(p.content), p.audience, p.license_id, p.export_allowed, c['digest'], i.intent_id, p.source_ref, p.regression_refs, p.rollback_ref, flags, ctx.now, JSON.stringify(named), secondsToConfirm(ctx, c), versionDigest(p.kind, p.content)])
+      [ctx.org.id, newId('sub'), ctx.user.id, p.reviewer_id, p.purpose, p.asset_id, p.kind, p.base_revision, JSON.stringify(p.content), p.audience, p.license_id, p.export_allowed, c['digest'], i.intent_id, p.source_ref, p.regression_refs, p.rollback_ref, flags, ctx.now, JSON.stringify(named), secondsToConfirm(c, p.minutes), versionDigest(p.kind, p.content)])
     await ctx.audit('submission.created', `submission:${s!['submission_id']}`)
     return receipt(ctx, s!)
   },
 })
-/** From opening the preview to the person's approval. A preview lives for a fixed time, so its end tells when it began. */
-const secondsToConfirm = (ctx: Ctx, c: Obj): number | null => {
-  const s = Math.round((c['confirmed_at'] - (c['expires_at'] - DAY * 60_000)) / 1000)
+/** From opening the preview to the person's approval. Its end tells when it began: it lives for a day, or for the `minutes` noted in it. */
+const secondsToConfirm = (c: Obj, minutes = DAY): number | null => {
+  const s = Math.round((c['confirmed_at'] - (c['expires_at'] - minutes * 60_000)) / 1000)
   return s >= 0 ? s : null
 }
 /** For whoever submitted something that nobody can accept as it is, in the receipt and on their pages. */

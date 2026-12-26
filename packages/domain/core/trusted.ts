@@ -5,7 +5,7 @@
 import type { Env } from './types.ts'
 import { fail, notFound } from './errors.ts'
 import type { Tx, Row } from './db.ts'
-import { OWNERS_ONLY } from './execute.ts'
+import { ENDED_BY, ENDED_NOW, lapsed, OWN_TEXTS, OWNERS_ONLY, type Lapsed } from './execute.ts'
 import { sameName, tail } from './util.ts'
 
 export type Decision = 'approve' | 'deny'
@@ -26,7 +26,7 @@ const CALLED = `(SELECT r.payload->>'client_name' FROM oauth_store r WHERE r.mod
 const STALE = `(c.org_id IS NOT NULL AND c.rights_epoch IS DISTINCT FROM (SELECT o.rights_epoch FROM orgs o WHERE o.id=c.org_id))`
 /** What a page shows of confirmations of this person. */
 async function look(tx: Tx, userId: string, where: string, more: unknown[]) {
-  const rows = await tx.rows(`SELECT q.*, k.client_kind, k.agent, k.mode, k.called, o.name AS org_name FROM (SELECT c.*, ${STALE} AS stale, coalesce(c.org_id, CASE c.action WHEN 'leave_org' THEN c.payload->>'org_id' END) AS about FROM confirmations c WHERE c.user_id=$1 AND ${where}) q
+  const rows = await tx.rows(`SELECT q.*, k.client_kind, k.agent, k.mode, k.called, o.name AS org_name FROM (SELECT c.*, ${STALE} AS stale, ${ENDED_BY} AS ended, coalesce(c.org_id, CASE c.action WHEN 'leave_org' THEN c.payload->>'org_id' END) AS about FROM confirmations c WHERE c.user_id=$1 AND ${where}) q
     LEFT JOIN LATERAL (SELECT c.client_kind, c.agent, c.mode, ${CALLED} FROM connections c WHERE c.id=q.connection_id) k ON true LEFT JOIN orgs o ON o.id=q.org_id ORDER BY q.created_at, q.id`, [userId, ...more])
   const out = [], shut = new Map<string | null, boolean>(), names = new Map<string, string>()
   for (const c of rows) {
@@ -36,7 +36,7 @@ async function look(tx: Tx, userId: string, where: string, more: unknown[]) {
     const paused = shut.get(about)!
     out.push({ id: c['id'] as string, /** Which organization it is for, to tell what goes to one place from what goes to another. */ place: place as string | null, connection: c['connection_id'] as string, /** Belongs to a connection that always uses one organization: then the yes on the page does it. */ atOnce: c['mode'] === 'single_org', action: c['action'] as string,
       org: names.get(place) ?? null, client: c['client_kind'] as string, called: c['called'] as string | null, agent: c['agent'] as string | null, leaving: c['action'] === 'leave_org' ? c['about'] as string : null, stale: c['stale'] as boolean, paused,
-      preview: c['stale'] || paused ? null : c['preview'] as Record<string, unknown> | null, digest: c['digest'] as string, status: c['status'] as string, expiresAt: c['expires_at'] as Date })
+      preview: c['stale'] || paused ? null : c['preview'] as Record<string, unknown> | null, digest: c['digest'] as string, status: c['status'] as string, /** Of a cancelled one: why. */ ended: c['ended'] as Lapsed['why'] | 'taken' | null, expiresAt: c['expires_at'] as Date })
   }
   return out
 }
@@ -44,25 +44,29 @@ export type Confirmation = Awaited<ReturnType<typeof look>>[number]
 export const viewConfirmation = (env: Env, userId: string, id: string): Promise<Confirmation> => env.db.tx({ user: userId }, async (tx) => (await look(tx, userId, 'c.id=$2', [id]))[0] ?? notFound())
 /**
  * What still waits for this person, the oldest first, from all their connections and organizations: `open` for their yes, or agreed to on the page and not
- * carried out yet, and `over`, what rights changes made unusable, which they can only erase. A yes that an agent still has to use waits for nobody here.
+ * carried out yet, and `over`, what rights changes made unusable, which they can only erase. `kept`: agreed to, and an agent still has to use it. That waits for nobody
+ * here, but they can take it back. `gone`: texts of theirs that ended by themselves.
  */
-export const viewOpen = (env: Env, userId: string): Promise<{ open: Confirmation[]; over: Confirmation[] }> => env.db.tx({ user: userId }, async (tx) => {
-  // Each kind by itself, so that many of one never hide the other.
-  const some = (which: string) => look(tx, userId, `c.id IN (SELECT c.id FROM confirmations c WHERE c.user_id=$1 AND c.expires_at>$2 AND ${which} ORDER BY c.created_at, c.id LIMIT 200)`, [env.now()])
-  const waits = await some(`c.status='pending' AND NOT ${STALE}`), agreed = (await some(`c.status='confirmed'`)).filter((c) => c.atOnce)
-  return { open: [...waits.filter((c) => !c.paused), ...agreed], over: [...await some(`c.status='pending' AND ${STALE}`), ...waits.filter((c) => c.paused)] }
+export const viewOpen = (env: Env, userId: string): Promise<{ open: Confirmation[]; over: Confirmation[]; kept: Confirmation[]; gone: Lapsed[] }> => env.db.tx({ user: userId }, async (tx) => {
+  // Each kind by itself, and their own texts apart from everything else, so that many of one never hide the other.
+  const part = (which: string, texts: boolean) => look(tx, userId, `c.id IN (SELECT c.id FROM confirmations c WHERE c.user_id=$1 AND c.expires_at>$2 AND ${which} AND ${texts ? '' : 'NOT '}c.action=ANY($3) ORDER BY c.created_at, c.id LIMIT 200)`, [env.now(), OWN_TEXTS])
+  const some = async (which: string) => [...await part(which, true), ...await part(which, false)]
+  const waits = await some(`c.status='pending' AND NOT ${STALE}`), agreed = await some(`c.status='confirmed'`)
+  return { open: [...waits.filter((c) => !c.paused), ...agreed.filter((c) => c.atOnce)], over: [...await some(`c.status='pending' AND ${STALE}`), ...waits.filter((c) => c.paused)], kept: agreed.filter((c) => !c.atOnce), gone: await lapsed(tx, userId, env.now()) }
 })
-/** The title of what was handed in with this confirmation, which is erased by then: a page that is loaded again still says which one it means. */
-export const handedIn = (env: Env, userId: string, c: Confirmation): Promise<string | null> => env.db.tx({ user: userId, ...(c.place ? { org: c.place } : {}) }, async (tx) => (await tx.one(`SELECT content->>'title' AS title FROM submissions WHERE org_id=$1 AND confirmation_id=$2 AND submitter_id=$3`, [c.place, c.id, userId]))?.['title'] ?? null)
+/** The title of what was handed in with this confirmation, which is erased by then: a page that is loaded again still says which one it means, while the person has any access there. */
+export const handedIn = (env: Env, userId: string, c: Confirmation): Promise<string | null> => env.db.tx({ user: userId, ...(c.place ? { org: c.place } : {}) }, async (tx) => (await shutOut(tx, userId, c.place) ? null
+  : (await tx.one(`SELECT s.content->>'title' AS title FROM submissions s JOIN memberships m ON m.org_id=s.org_id AND m.user_id=s.submitter_id AND m.status='active' WHERE s.org_id=$1 AND s.confirmation_id=$2 AND s.submitter_id=$3`, [c.place, c.id, userId]))?.['title'] ?? null))
 
-/** `digest` is what the page displayed; approving anything else is refused. */
-export async function decideConfirmation(env: Env, userId: string, id: string, decision: Decision, digest: string) {
+/** `digest` is what the page displayed; approving anything else is refused. `erase` is no refusal: the agent may prepare it again. */
+export async function decideConfirmation(env: Env, userId: string, id: string, decision: Decision | 'erase', digest: string) {
   return env.db.tx({ user: userId }, async (tx) => {
     const c = await tx.one('SELECT * FROM confirmations WHERE id=$1 FOR UPDATE', [id])
     if (!c) return notFound()
     const takenBack = decision === 'deny' && c['status'] === 'confirmed'           // agreed to, and not carried out yet
     if (c['status'] !== 'pending' && !takenBack) return { status: c['status'] as string }
     if (!takenBack && c['digest'] !== digest) return fail('CONFLICT', '内容已变化，请刷新后重新核对。')
+    if (decision === 'erase') { await tx.run(`${ENDED_NOW(2)} WHERE id=$1`, [id, env.now()]); return { status: 'cancelled' } }
     if (decision === 'deny' || c['expires_at'] <= env.now()) {
       const status = decision === 'deny' ? 'denied' : 'cancelled'                   // whoever agreed too late did not refuse
       await tx.run('UPDATE confirmations SET status=$2, payload=NULL, preview=NULL WHERE id=$1', [id, status])
@@ -79,7 +83,7 @@ export async function decideConfirmation(env: Env, userId: string, id: string, d
 
 /** What was agreed to can only be prepared again: then nobody carries out the old yes later. Returns how it stands, because the agent may have been faster. */
 export const endConfirmation = (env: Env, userId: string, id: string): Promise<string> => env.db.tx({ user: userId }, async (tx) => {
-  await tx.run(`UPDATE confirmations SET status='cancelled', payload=NULL, preview=NULL WHERE id=$1 AND status='confirmed'`, [id])
+  await tx.run(`${ENDED_NOW(2)} WHERE id=$1 AND status='confirmed'`, [id, env.now()])
   return (await tx.one('SELECT status FROM confirmations WHERE id=$1', [id]))!['status']
 })
 

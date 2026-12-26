@@ -4,6 +4,7 @@ import type { Row } from '#core/db.ts'
 import { AppError, fail } from '#core/errors.ts'
 import { writesStopped } from '#core/stop.ts'
 import { doUrl } from '#core/util.ts'
+import { LAPSED, lapsedParams } from '#core/execute.ts'
 import { accessParams, isKeeper, maintains, otherKeepers, requiredLinks, type Node } from './access.ts'
 import { TELL_AFTER_DAYS } from './capabilities/author.ts'
 import { NODES, capabilitiesOf, capabilityOf, nodeParams, nodeRef, parseNode } from './capabilities/graph.ts'
@@ -93,10 +94,15 @@ const CHECKED: Record<Heard, (n: number) => string> = { failed: (n) => `${n} 条
 const HOUR = 3_600_000, QUIET_HOURS = 20
 /** For somebody who was never told anything here: what was decided longer ago is no news. */
 const FIRST_DAYS = DECIDED_DAYS
-const toldAt = async (ctx: Ctx): Promise<Date | undefined> => (await ctx.tx.one('SELECT told_at FROM attention_told WHERE org_id=app_org() AND user_id=$1', [ctx.user.id]))?.['told_at']
+/** When they were told last, and how many texts of their own ended since without being handed in. */
+const lastTold = async (ctx: Ctx): Promise<{ told?: Date; unsent: number }> => {
+  const r = (await ctx.tx.one(`WITH t AS (SELECT max(told_at) AS at FROM attention_told WHERE org_id=app_org() AND user_id=$1)
+    SELECT t.at, (SELECT count(*)::int ${LAPSED} AND c.org_id=app_org() AND (t.at IS NULL OR c.expires_at>t.at)) AS unsent FROM t`, lapsedParams(ctx.user.id, ctx.now)))!
+  return { ...(r['at'] ? { told: r['at'] } : {}), unsent: r['unsent'] }
+}
 
 /** Undefined when there is nothing to say. Counts and references only: no title, no author, no reviewer. `urgent`: nothing either unless a version they used was stopped. `heard`: what is said once, to be noted when it was. */
-async function attention(ctx: Ctx, told: Date | undefined, urgent = false) {
+async function attention(ctx: Ctx, { told, unsent }: Awaited<ReturnType<typeof lastTold>>, urgent = false) {
   const uses = [...new Set((await stoppedUses(ctx, true)).map((u) => u.ref))]
   if (urgent && !uses.length) return undefined
   const follow = await followFor(ctx)
@@ -107,18 +113,18 @@ async function attention(ctx: Ctx, told: Date | undefined, urgent = false) {
   const ownerless = await orphans(ctx)
   const stuck = waits.own.map((x) => x.id ?? x.ref!), alone = stuck.length ? await aloneHere(ctx) : null
   const n = { stopped_uses: uses.length, proposals: proposals.length, follow_ups: follow.length }, some = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).filter(([, x]) => x))
-  const more = some({ to_check: check.length, longest_wait_days: longest, to_approve: approve.length, to_settle: settle.length, results: ended, without_maintainer: ownerless, own_waiting: alone ? stuck.length : 0, questions: questions.length, replies: replies.length }) as { questions?: number; replies?: number; to_check?: number; longest_wait_days?: number; to_approve?: number; to_settle?: number; results?: number; without_maintainer?: number; own_waiting?: number }
+  const more = some({ to_check: check.length, longest_wait_days: longest, to_approve: approve.length, to_settle: settle.length, results: ended, without_maintainer: ownerless, own_waiting: alone ? stuck.length : 0, questions: questions.length, replies: replies.length, not_handed_in: unsent }) as { questions?: number; replies?: number; to_check?: number; longest_wait_days?: number; to_approve?: number; to_settle?: number; results?: number; without_maintainer?: number; own_waiting?: number; not_handed_in?: number }
   const say = [...(n.stopped_uses ? [`你用过的 ${n.stopped_uses} 个版本现在不能继续使用`] : []), ...(long.length ? [long.length > 1 ? `${long.length} 个候选版本等你检查，作者最久已经等了 ${longest} 天，请先看` : `1 个候选版本等你检查，作者已经等了 ${longest} 天，请先看`] : []), ...(n.proposals ? [`${n.proposals} 条提案等你处理`] : []), ...(check.length > long.length ? [`${check.length - long.length} 个候选版本等你检查`] : []), ...(approve.length ? [`${approve.length} 个候选版本等你批准`] : []), ...(settle.length ? [`${settle.length} 个版本检查完了还不能定，等你看看`] : []), ...(questions.length ? [`${questions.length} 个问题等你处理`] : []),
     ...(n.follow_ups ? [`${n.follow_ups} 个已关闭的问题等你回访`] : []), ...(ended ? [`你分享的内容有了结果：${[...Object.entries(BECAME).flatMap(([k, word]) => { const x = news.filter((r) => r.became === k).length; return x ? [`${x} 条${word}`] : [] }), ...Object.entries(CHECKED).flatMap(([k, words]) => { const x = heard.filter((h) => h.word === k).length; return x ? [words(x)] : [] })].join('，')}`] : []),
     ...(replies.some((r) => r.status === 'answered') ? ['你留下的问题有了答复'] : []), ...(replies.some((r) => r.status !== 'answered') ? ['你留下的问题需要你再看一下'] : [])]
-  if (!say.length && !alone && !ownerless) return undefined
+  if (!say.length && !alone && !ownerless && !unsent) return undefined
   // One thing to decide is opened directly, several from the list.
   const decide = [...proposals.map((p) => `proposal/${p.id}`), ...[...check, ...approve, ...settle].map((ref) => `version/${ref}`), ...questions.map((q) => `question/${q.id}`), ...follow.map((f) => `report/${f.issue_id}`)], listed = new Date(ctx.now.getTime() - DECIDED_DAYS * 24 * HOUR)
   // What was decided is no work, so it only leads somewhere when nothing else does, and to the list only while all of it stands there.
   const seen = decide.length || ended > 1 && news.some((r) => r.at <= listed) ? [] : news.map((r) => `proposal/${r.id}`), open = [...decide, ...heard.map((h) => `version/${h.ref}`), ...replies.map((r) => `question/${r.id}`), ...seen]
   const page = open.length ? `${decide.length ? '可以在这里处理：' : '可以在这里查看：'}${doUrl(ctx.env, open.length === 1 ? open[0] : '')}` : ''
   const said = { ...n, ...more, refs: [...new Set([...uses.slice(0, FEW), ...long.slice(0, FEW).map((x) => x.ref), ...proposals.slice(0, FEW).map((p) => p.id), ...check.slice(0, FEW), ...approve.slice(0, FEW), ...settle.slice(0, FEW), ...follow.slice(0, FEW).map((f) => f.issue_id), ...heard.slice(0, FEW).map((h) => h.ref), ...news.slice(0, FEW).map((r) => r.ref), ...questions.slice(0, FEW).map((q) => q.id), ...replies.slice(0, FEW).map((r) => r.id), ...(alone ? stuck.slice(0, FEW) : [])])],
-    message: [...(say.length ? [`${say.join('；')}。${page}`] : []), ...(alone ? [alone] : []), ...(ownerless ? [`有 ${ownerless} 项内容没有维护人。可以在这里选择由谁维护：${doUrl(ctx.env, 'people')}`] : [])].join('\n') }
+    message: [...(say.length ? [`${say.join('；')}。${page}`] : []), ...(alone ? [alone] : []), ...(unsent ? [`有 ${unsent} 份准备好的内容没有提交，已经清除。原因在这里：${ctx.env.appOrigin}/confirm`] : []), ...(ownerless ? [`有 ${ownerless} 项内容没有维护人。可以在这里选择由谁维护：${doUrl(ctx.env, 'people')}`] : [])].join('\n') }
   return { said, heard }
 }
 export type News = NonNullable<Awaited<ReturnType<typeof attention>>>['said']
@@ -138,7 +144,7 @@ async function aside<T>(ctx: Ctx, fn: () => Promise<T>): Promise<T | undefined> 
 
 /** Told in every answer that opens an organization. A lookup soon after does not say it again. */
 export async function newsOnOpening(ctx: Ctx): Promise<{ attention?: News }> {
-  const stopped = await writesStopped(ctx.tx), news = await attention(ctx, await toldAt(ctx))
+  const stopped = await writesStopped(ctx.tx), news = await attention(ctx, await lastTold(ctx))
   if (news && !stopped) await aside(ctx, async () => { await take(ctx, true); await noteHeard(ctx, news.heard) })
   return news ? { attention: news.said } : {}
 }
@@ -150,10 +156,10 @@ const HOW = "Mention this once, in one sentence, after the person's work is done
  */
 export async function newsInPassing(ctx: Ctx, fits: (news: object) => boolean = () => true, urgent = false): Promise<{ attention?: News & { how: string } }> {
   if (!ctx.connection.id) return {}                          // one of our own pages reads for the person, who sees there what waits: that must not use it up
-  const told = await toldAt(ctx)
+  const last = await lastTold(ctx), { told } = last
   if (told && ctx.now.getTime() - told.getTime() < QUIET_HOURS * HOUR || await writesStopped(ctx.tx)) return {}
   return await aside(ctx, async () => {
-    const news = await attention(ctx, told, urgent), out = news && { attention: { ...news.said, how: HOW } }
+    const news = await attention(ctx, last, urgent), out = news && { attention: { ...news.said, how: HOW } }
     if (!out || !fits(out) || !await take(ctx)) return {}
     await noteHeard(ctx, news.heard); return out
   }) ?? {}

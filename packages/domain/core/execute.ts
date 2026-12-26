@@ -153,6 +153,27 @@ const waiting = async (ctx: Ctx, except: string | null, texts = false): Promise<
   AND rights_epoch IS NOT DISTINCT FROM $6 AND (NOT $7 OR action=ANY($8))`, [ctx.user.id, ctx.connection.id, ctx.org?.id ?? null, except, ctx.now, ctx.org?.rightsEpoch ?? null, texts, OWN_TEXTS]))!['n']
 /** The confirmations by which a person hands in something they wrote. Only these stand on one page with a tick each. */
 export const OWN_TEXTS = ['commit_share', 'leave_question']
+/**
+ * Erases confirmations and leaves a mark why: `consumed_at` is when somebody ended it on purpose. Where rights or the connection changed instead, its time ends with it
+ * (`changed`), which `lapsed` tells the person. What only ran out has no mark. Goes before WHERE. `now`: the number of that parameter.
+ */
+export const ENDED_NOW = (now: number, changed = false): string => `UPDATE confirmations SET status='cancelled', payload=NULL, preview=NULL, ${changed ? `consumed_at=CASE WHEN expires_at>$${now} THEN $${now}::timestamptz END, expires_at=least(expires_at,$${now})` : `consumed_at=$${now}`}`
+/** Why one of status cancelled ended: by a change of rights, because its time ran out although the person had agreed, only because it ran out, or `taken`, on purpose. */
+export const ENDED_BY = `CASE WHEN c.status='cancelled' THEN CASE WHEN c.consumed_at=c.expires_at THEN 'changed' WHEN c.consumed_at IS NOT NULL THEN 'taken' WHEN c.confirmed_at IS NOT NULL THEN 'agreed' ELSE 'late' END END`
+/** For so many days the pages say that a text of the person's own ended without being handed in. */
+const TOLD_DAYS = 7
+export interface Lapsed { org: string; name: string; /** `late`: they did not confirm it in time. `agreed`: they did, and no agent handed it in. `changed`: their rights or the connection changed. */ why: 'late' | 'agreed' | 'changed'; at: Date }
+/** The rows behind `lapsed`, for a statement that counts them as well. */
+export const LAPSED = `FROM confirmations c JOIN orgs o ON o.id=c.org_id JOIN memberships m ON m.org_id=c.org_id AND m.user_id=c.user_id AND m.status='active'
+    WHERE c.user_id=$1 AND c.action=ANY($2) AND c.expires_at<=$3 AND c.expires_at>$4 AND (c.status IN ('pending','confirmed') OR c.status='cancelled' AND (c.consumed_at IS NULL OR c.consumed_at=c.expires_at))
+      -- Before texts waited for a day they had a few minutes, and nothing was noted about how those ended.
+      AND NOT c.expires_at-c.created_at BETWEEN interval '0' AND interval '15 minutes'`
+export const lapsedParams = (userId: string, now: Date): unknown[] => [userId, OWN_TEXTS, now, new Date(now.getTime() - TOLD_DAYS * DAY * 60_000)]
+/** Texts of this person's own that ended by themselves, the last one first, without anything of what they said. Nobody ended these on purpose, so somebody may still believe that they were sent. */
+export async function lapsed(tx: Tx, userId: string, now: Date): Promise<Lapsed[]> {
+  return (await tx.rows(`SELECT c.org_id AS org, o.name, c.expires_at AS at, CASE WHEN c.consumed_at IS NOT NULL THEN 'changed' WHEN c.confirmed_at IS NOT NULL THEN 'agreed' ELSE 'late' END AS why
+    ${LAPSED} ORDER BY c.expires_at DESC, c.id LIMIT 50`, lapsedParams(userId, now))) as Lapsed[]
+}
 /** So many texts stand in one group of the page. More than that nobody reads. Other approvals are not limited here: they end after some minutes. */
 export const MOST_TEXTS = 20
 export async function roomForText(ctx: Ctx): Promise<void> {
@@ -185,7 +206,7 @@ export async function consumeConfirmation(ctx: Ctx, action: string, intentId: st
   if (c['connection_epoch'] !== ctx.connection.epoch || c['membership_epoch'] !== (ctx.org?.membershipEpoch ?? null)) return fail('CONFIRMATION_REQUIRED', PREPARE_AGAIN)
   if (c['status'] === 'consumed') return fail('CONFLICT', '这次确认已经使用过。')
   if (c['status'] === 'denied') return fail('CONFLICT', REFUSED)
-  if (c['expires_at'] <= ctx.now) return fail('CONFIRMATION_REQUIRED', '确认已过期，请重新预览。')
+  if (c['expires_at'] <= ctx.now && !(c['status'] === 'cancelled' && c['consumed_at'])) return fail('CONFIRMATION_REQUIRED', '确认已过期，请重新预览。')
   // The page shows nothing and takes no yes any more, so nobody is sent there.
   if (c['status'] === 'pending' && c['rights_epoch'] !== (ctx.org?.rightsEpoch ?? null)) return fail('CONFIRMATION_REQUIRED', PREPARE_AGAIN)
   if (c['status'] === 'pending') return fail('CONFIRMATION_REQUIRED', '请先在安全页面核对并确认。', { confirm_url: `${ctx.env.appOrigin}/confirm/${intentId}` })
