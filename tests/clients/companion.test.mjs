@@ -680,8 +680,10 @@ test('forget everything ends both kinds of sign-in, and nothing seen before can 
 test('forget everything says when the service could not be told', async (t) => {
   const { s, service, home } = await signedIn(t, CLAUDE, { answers: yes(1) })
   service.down = true
-  assert.match((await s.call('companion_forget', { what: 'everything' })).note, /没能通知服务/)
+  assert.ok((await s.call('companion_forget', { what: 'everything' })).note.includes(`没能通知服务停用这个连接。请本人打开 ${service.origin}/connections`), 'where the person ends it, read before the sign-in was deleted')
   assert.equal(contents(home), '')
+  const b = await signedIn(t, CLAUDE, {}); await b.s.close(); b.service.down = true
+  const gone = await run(['uninstall', '--client', 'claude_code'], { home: b.home, cwd: b.home }); assert.ok(gone.out.includes(`${b.service.origin}/connections`), gone.out + gone.err)
 })
 test('approved content that the service refuses can still be kept, and is saved when the service is failing', async (t) => {
   const { s, service } = await signedIn(t, CLAUDE, { answers: yes(9) })
@@ -825,9 +827,10 @@ test('beside a direct connection the first line already says that only one of th
   // Whatever state this side is in, it never forbids what the other side was allowed to do.
   for (const text of [...Object.values(BESIDE), INSTRUCTIONS.updated]) for (const no of text.match(/do not look anything up[^.]*/gi) ?? []) assert.match(no, /with these tools/)
 })
-test('one method is named with its organization, "not this time" calls nothing, and the exact text is shown before the question', () => {
+test('one method is named with its organization, "not this time" calls nothing, and the exact text is shown once, before it leaves', () => {
   const { auto, ask } = INSTRUCTIONS
-  assert.match(auto, /subtitle_check[^]*known_task_kinds[^]*too_wide[^]*not_matched[^]*which method of which organization you use[^]*show the exact text and ask to send it[^]*"Not this time": call nothing for this work[^]*stop_automatic_lookup[^]*Refused or not answered: carry on/)
+  assert.match(auto, /subtitle_check[^]*known_task_kinds[^]*too_wide[^]*not_matched[^]*which method of which organization you use[^]*Only after a yes call prepare_share: they read the exact text here and decide\.[^]*"Not this time": call nothing for this work[^]*stop_automatic_lookup[^]*Refused or not answered: carry on/)
+  assert.doesNotMatch(auto, /show the exact text/, 'the preview here does that, so it is not approved in the chat as well')
   assert.match(ask, /which method of which organization you use[^]*call prepare_share with exactly that\. They read it in full on this computer and decide there/)
   const find = fs.readFileSync(new URL('../../adapters/claude/skills/find/SKILL.md', import.meta.url), 'utf8'); assert.match(find, /which method of which organization you use/); assert.match(find, /"Not this time"[^]*call nothing/)
 })

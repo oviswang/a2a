@@ -140,6 +140,8 @@ export class Login {
 }
 
 /** Signs out both kinds of login kept in one directory, then empties it. @returns {Promise<boolean>} whether the service knows */
+/** Where the person ends the connection of this folder themselves. Read before the folder is cleared. */
+export const managePage = (state) => { const t = Object.values(FILE).map((f) => state.read(f)).find((x) => x?.resource); return t && new URL('/connections', t.issuer ?? t.resource).href }
 export async function wipe(state, { egress, keepDrafts = false } = {}) {
   let told = true
   for (const mode of ['session', 'single_org']) {

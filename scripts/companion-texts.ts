@@ -19,8 +19,8 @@ const HERE: [string, string][] = [
 - On LOCAL_APPROVAL_REQUIRED, show them the command and stop: you cannot run it.`],
 ]
 const texts = {
-  auto: swap(INSTRUCTIONS.auto, [...HERE, [' (get_version for its text)', ''], ['say nothing and carry on.\n', 'say nothing and carry on. On ORG_NOT_SELECTED ask once which listed organization to use here, then call select_org.\n']]),
-  // Here the person reads the exact text and decides before it leaves, so the agent does not ask the same thing first.
+  // The person reads the exact text here and decides before it leaves, so it is not shown and asked about in the chat as well.
+  auto: swap(INSTRUCTIONS.auto, [...HERE, [': show the exact text and ask to send it. Only after a yes call prepare_share.', '. Only after a yes call prepare_share: they read the exact text here and decide.'], [' (get_version for its text)', ''], ['say nothing and carry on.\n', 'say nothing and carry on. On ORG_NOT_SELECTED ask once which listed organization to use here, then call select_org.\n']]),
   ask: swap(INSTRUCTIONS.ask, [...HERE, ['ask in one sentence whether to record that. Only after a yes call report_use with explicit:true.', 'call report_use. The person is asked here first.'],
     ['show the exact text here and ask to send it. Only after a yes call prepare_share.', 'call prepare_share with exactly that. They read it in full on this computer and decide there.']]),
 }
