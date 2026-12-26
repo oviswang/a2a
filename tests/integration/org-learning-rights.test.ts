@@ -3,8 +3,8 @@
  * learning uses, over every way in: the domain itself, HTTP, MCP with a session, and MCP as an ordinary client has it (one organization, no
  * session, the rest through run_read_tool and run_change_tool). Made-up people and content.
  *
- * Every call starts from the same state: it runs to its end and is then taken back. A row whose operation does not exist yet is reported as
- * open, and runs as soon as the operation is registered. FINAL is set at the end of V9.2.3; from then on an open row fails.
+ * Every call starts from the same state: it runs to its end and is then taken back. V9.2.3 is complete, so FINAL is set: a row whose operation
+ * does not exist fails.
  */
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -17,7 +17,7 @@ import type { Session } from '../harness.ts'
 import { told, ways, type Got } from '../ways.ts'
 import { applicability, complete, judgeAll, LICENSE, share, submit, world } from './assets-fixtures.ts'
 
-const FINAL = false
+const FINAL = true
 
 const w = await world(), s = await startTestService(w); after(() => s.close())
 w.env.orgLearning = 'on'                                       // what the switch stops is in org-learning-switch.test.ts
