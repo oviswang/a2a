@@ -1,6 +1,6 @@
 命令：node --test tests/integration/exports.test.ts tests/unit/verify-export.test.ts
-时间：2026-12-26T14:17:32Z
-环境：本机，虚构数据；Node 22.24.0；PostgreSQL 16.16；提交 1566f23
+时间：2026-12-26T14:49:47Z
+环境：本机，虚构数据；Node 22.24.0；PostgreSQL 16.16；提交 3b8dbfe
 退出码：0
 
 通过 [E01] an ordinary member asking for an export is refused and nothing is produced in the background
