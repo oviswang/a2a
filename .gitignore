@@ -1,6 +1,11 @@
 node_modules/
 dist/
 .env
+.env.*
+!.env.example
+*.dump
+*.dump.gpg
+*.dump.partial
 *.log
 .DS_Store
 .vercel
