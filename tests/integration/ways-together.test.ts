@@ -210,7 +210,8 @@ test('17: one client that an administrator set up, two people: each has their ow
   assert.doesNotMatch((await connections('pia')).text, /quinn|guild|协会/)
 })
 
-test('18: a sign-in comes back to this computer or to a secure address, never over the network in the open', async () => {
+// What the helper program itself opens on the network is looked at by scripts/helper-probe.ts, not here.
+test('18: the service accepts a return address on this computer or a secure one, never one over the network in the open', async () => {
   for (const uri of ['http://192.168.1.20:3334/oauth/callback', 'http://10.0.0.5/callback', 'http://0.0.0.0:3334/callback', 'http://my-laptop.local:3334/callback', 'http://localhost.example.test:3334/callback', 'http://[fe80::1]:3334/callback']) assert.deepEqual([(await register({ redirect_uris: [uri] })).status, (await register({ redirect_uris: [REDIRECT, uri] })).status], [400, 400], uri)
   for (const uri of ['http://localhost:3334/oauth/callback', REDIRECT, 'http://[::1]:3334/callback']) assert.equal((await register({ redirect_uris: [uri] })).status, 201, uri)
 })

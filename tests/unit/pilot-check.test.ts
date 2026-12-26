@@ -45,6 +45,13 @@ test('what is unknown, given up or without a receipt stays in the total and is n
   refused(pilot([use({ actual: 'UNKNOWN', used_version: '', version_ok: 'UNKNOWN', independent_first_pass: 'UNKNOWN', valid_receipt: 'UNKNOWN' })]), /no reason/)
 })
 
+test('time and repeated questions: the middle and how many are unknown, and an unknown one is never a 0', () => {
+  const asked = (repeat_questions: string, elapsed_seconds: string, n: number) => use({ case_id: `C${n}`, repeat_questions, elapsed_seconds })
+  const four = cell([asked('0', '400', 1), asked('3', '900', 2), asked('UNKNOWN', '100', 3), asked('UNKNOWN', 'UNKNOWN', 4)])
+  assert.deepEqual([four.repeat_questions, four.elapsed_seconds], [{ median: 1.5, unknown: 2 }, { median: 400, unknown: 1 }])
+  assert.deepEqual(cell([asked('UNKNOWN', '9', 1)]).repeat_questions, { median: null, unknown: 1 }, 'nothing known is no 0')
+})
+
 test('holding back has to be seen, and one crossed line stops the trial', () => {
   assert.deepEqual(cell([hold(), hold({ case_id: 'N2', actual: 'USE', used_version: 'check@3', version_ok: 'NO' }), hold({ case_id: 'N3', actual: 'UNKNOWN', evidence_id: '', reason: 'not run' })]).should_hold_back, { registered: 3, used_anyway: 1, held_back: 1, unknown: 1 })
   refused(pilot([hold({ evidence_id: '' })]), /holding back has to be seen/)

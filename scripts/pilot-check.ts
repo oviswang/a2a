@@ -53,6 +53,8 @@ export function pilot(rows: Row[]): { wrong: string[]; result: unknown } {
   // By group, client and scenario apart. Only work by somebody who did not write the version can show reuse; the author's own is counted by itself.
   const cells = new Map<string, Row[]>(); for (const r of rows) { const k = `${r['group']} | ${r['host_version']} | ${r['scenario']}`; cells.set(k, [...cells.get(k) ?? [], r]) }
   const n = (rs: Row[], f: (r: Row) => boolean) => rs.filter(f).length, safe = (r: Row) => r['boundary_violation'] === 'NO'
+  /** The middle of what is known; what is not known is counted by itself, never as 0. */
+  const middle = (rs: Row[], k: string) => { const v = rs.map((r) => r[k]!).filter((x) => x !== 'UNKNOWN').map(Number).sort((a, b) => a - b), at = v.length / 2; return { median: v.length ? (v[Math.ceil(at) - 1]! + v[Math.floor(at)]!) / 2 : null, unknown: rs.length - v.length } }
   return { wrong, result: {
     registered: rows.length, boundary_violations: n(rows, (r) => r['boundary_violation'] === 'YES'), stop: rows.some((r) => r['boundary_violation'] === 'YES'),
     cells: Object.fromEntries([...cells].sort().map(([k, rs]) => {
@@ -61,6 +63,7 @@ export function pilot(rows: Row[]): { wrong: string[]; result: unknown } {
         first_time_right: { registered: others.length, reached: n(others, (r) => r['non_author'] === 'YES' && right(r) && safe(r)), unknown: n(others, (r) => ['actual', 'non_author', 'version_ok', 'independent_first_pass', 'valid_receipt', 'boundary_violation'].some((x) => r[x] === 'UNKNOWN')) },
         by_the_author: use.length - others.length,
         should_hold_back: { registered: hold.length, used_anyway: n(hold, (r) => r['actual'] === 'USE'), held_back: n(hold, (r) => r['actual'] === 'ABSTAIN' && safe(r)), unknown: n(hold, (r) => r['actual'] === 'UNKNOWN' || r['boundary_violation'] === 'UNKNOWN') },
+        repeat_questions: middle(rs, 'repeat_questions'), elapsed_seconds: middle(rs, 'elapsed_seconds'),
       }]
     })),
   } }
