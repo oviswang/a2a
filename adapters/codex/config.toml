@@ -1,9 +1,10 @@
-# 加到 ~/.codex/config.toml。把两处占位换成实际值后才能用。
+# 加到 ~/.codex/config.toml。把 <COMPANION> 换成绝对路径后才能用。组织自己运行服务的，把地址换成它给你的。
+# Goes into ~/.codex/config.toml. Put the absolute path in place of <COMPANION>. If your organization runs its own service, use the address it gave you.
 [mcp_servers.a2a-companion]
 command = "node"
 args = ["<COMPANION>/bin/a2a-companion.mjs", "mcp", "--client", "codex"]
 
 [mcp_servers.a2a-companion.env]
-A2A_SERVICE_URL = "<SERVICE_URL>"
+A2A_SERVICE_URL = "https://api.a2a.fun/mcp"
 # 只在本机终端里使用 Codex 时保留这一行。编辑器或云端请删除：那里没有验证过会话隔离。
 A2A_RUNTIME = "local_cli"

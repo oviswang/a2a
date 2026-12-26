@@ -2,34 +2,64 @@
 
 - Rate limits live in the memory of one process, so only one instance can run.
 - Storage use is counted about once an hour, so an organization can briefly go over its limit.
-- A malicious program on your own computer can pose as the Companion when it asks for access. The page explains what that would mean and you decide, but it cannot tell the difference.
-- Closing an organization, resolving a conflict, assembling methods into a capability and running evaluations have no page of their own yet, nor does changing the maintainer of something that still has one. They need the Companion, and so does an agent that is to read restricted content. Leaving single versions out of an export needs it too.
+- A malicious program on your own computer can pose as the A2A Companion when it asks for access. The page explains what that would mean and you decide, but it cannot tell the difference.
+- Some rare steps have no page yet and need the A2A Companion. They are listed [below](#what-needs-the-a2a-companion-for-now). An owner without it cannot pause writes or exports in an emergency; the operator can stop writes, but only for every organization at once.
+- An organization cannot require that its members read a text on their own computer before it is sent. That happens only with the A2A Companion, and using it is an agreement among the members: the service does not check it. Pausing writes stops everybody, those with the Companion too.
+- Members see that somebody independent checked a method, but not who. Maintainers see the name, unless they wrote part of it.
 - The general review standard covers only basics, such as whether somebody else can follow the steps. It is weaker than a standard written for the job. A version checked only by it says so.
-- The Companion on your computer is trusted as you. Whoever controls that computer or your account there can read what you may read and act as you. If they also control your signed-in browser, they can approve things in your name. If a computer is lost or infected, disconnect its clients on the connections page from another device.
+- The A2A Companion on your computer is trusted as you. Whoever controls that computer or your account there can read what you may read and act as you. If they also control your signed-in browser, they can approve things in your name. If a computer is lost or infected, disconnect its clients on the connections page from another device.
 - When the same work is reported as used through two of your connections within an hour, it counts once. That is recognized by its short name, so two different pieces of work with the same name can count once too. Both records are kept.
 - What a colleague or their agent has already read, copied or downloaded cannot be taken back. Leaving, revoking or suspending only stops what comes after.
-- After an organization is closed, writing, exports and downloads stop at once, but nothing is deleted automatically, and members can still read. The operator deletes the content by hand after the period the owner chose, and the backups as the owner chose. Ask the operator to confirm that it was done.
-- Restoring a backup brings back members, grants and licenses that were removed, revoked or expired early since then. Everything is locked and only owners can enter until an owner has checked them and withdrawn again what should stay withdrawn. An owner removed after the backup comes back as an owner too, so the operator has to deal with that first.
+- Nobody in an organization can delete accepted content. A version can be stopped, so that it is no longer used, but its text stays. After an organization is closed, writing, exports and downloads stop at once, but nothing is deleted automatically, and members can still read. The operator deletes the content by hand after the period the owner chose, and the backups as the owner chose. Ask the operator to confirm that it was done.
+- Restoring a backup brings back members, grants and licenses that were removed, revoked or expired early since then. Everything is locked and only owners can enter until an owner has checked them and withdrawn again what should stay withdrawn. An owner removed after the backup comes back as an owner too, so the operator has to deal with that first. Questions that were taken back since then return with their text too, and have to be taken back or erased again.
 - A question left for the organization shows no name. In a small organization, or from what it says, somebody may still guess who asked, and also when a question disappears just as a person leaves. Taking it back erases its text here at once, but not what a maintainer has already read, and backups keep it until they expire.
 - Whoever operates the service can reach the database, and so can see who left a question.
 - When a problem was corrected, only old work with a recorded use is listed for another look, for 180 days. Work that was never recorded may be affected too. What somebody writes after looking again is their own word and proves nothing.
-- The service answers agents in English. The Companion's own prompts are in Chinese or English. Agents usually answer you in your language.
+- The service answers agents in English. The A2A Companion's own prompts are in Chinese or English. Agents usually answer you in your language.
 - After you connect a client to another organization or with another account, an old conversation still holds what was read there before. The service cannot see or clear that. Open a new conversation.
+
+## What needs the A2A Companion for now
+
+These steps have no page, and a direct connection refuses them. They work in Claude Code or Codex with the [A2A Companion](../adapters/README.md). In brackets is what the service calls them.
+
+- **The organization:** close it, or take that back (`request_org_closure`, `cancel_org_closure`). Pause or resume writes, exports, business connections or the access of everybody but owners, and switch automatic archiving and notices (`set_org_controls`; automatic lookup has its switch on the connections page). Change the maintainer of something that still has one (`assign_maintainer`).
+- **Restricted content:** let an agent read it (`get_version`; a person who may read it can open it on its page). Share something that only some members may read, or a method that others may find but not read, and suggest a change to such a thing (`prepare_share`, `propose_change`).
+- **Sessions:** choose the organization for each session (`select_org`, `context_status`, `close_context`). Look for something similar before a text is stored (`discover_candidates`).
+- **Checks:** settle a contradiction or a disagreement between reviewers (`resolve_conflict`, `adjudicate`). Record a check of a capability, or one made by a program (`record_review`). Approve a version with a date for its next check, or renew that date (`approve_version`). Report that the answers of a sample became known (`mark_sample_leaked`). Close a problem that was confirmed as critical (`close_issue`). Record how two versions relate (`link_assets`).
+- **Capabilities:** put approved methods together and publish them (`create_capability`, `publish_capability_version`, `publish_delivery`).
+- **Evaluations:** `verify_environment`, `request_adaptation_eval`, `reserve_eval_run`, `record_eval_run`, `reconcile_eval_cost`, `record_adaptation_decision`.
+- **Business systems:** allow a connection, resume it or give it a new key (`create_connector`, `set_connector_state`; pausing and ending one work everywhere). Importing a file is only for programs, over HTTP in such a session (`import_commit`).
+- **Exports:** leave out single versions (`request_export`).
 
 # 已知限制
 
 - 请求额度记在单个进程的内存里，只能运行一个实例。
 - 存储用量约每小时统计一次，组织可能短暂超出上限。
-- 你电脑上的恶意程序可以冒充个人端请求授权。网页会说明后果并由你决定，但不能识别它。
-- 注销组织、处理冲突、把几个方法组成一项能力、运行评测，以及给还有人维护的内容换维护人，还没有自己的网页，需要用个人端完成。让智能体读受限资料、导出时去掉个别版本，也需要个人端。
+- 你电脑上的恶意程序可以冒充 A2A Companion（个人端）请求授权。网页会说明后果并由你决定，但不能识别它。
+- 有些很少用到的步骤还没有网页，需要 A2A Companion，[下面](#目前只能通过-a2a-companion-做的)全部列出。没有它的所有者，紧急时不能暂停写入或导出；运营方可以停止写入，但会同时停止所有组织的。
+- 组织不能要求成员先在自己的电脑上看过全文再发出。只有 A2A Companion 会这样做，而用不用它是成员之间的约定，服务不检查。暂停写入会让所有人都不能写，用 A2A Companion 的人也一样。
+- 成员能看到一个方法有人独立检查过，但看不到是谁。维护人能看到名字，除非自己参与写过。
 - 通用检查标准只看基本要求，例如别人能不能照着做。它不如专为这项工作写的标准严格。只按它检查过的版本会写明这一点。
-- 你电脑上的个人端被当作你本人。谁控制了这台电脑或你在上面的账号，谁就能读到你能读的内容，并以你的身份操作；如果还控制了你已登录的浏览器，就能替你确认。电脑丢失或中毒时，请在另一台设备上打开“我的连接”页面，断开它的客户端。
+- 你电脑上的 A2A Companion 被当作你本人。谁控制了这台电脑或你在上面的账号，谁就能读到你能读的内容，并以你的身份操作；如果还控制了你已登录的浏览器，就能替你确认。电脑丢失或中毒时，请在另一台设备上打开“我的连接”页面，断开它的客户端。
 - 同一件工作在一小时内通过你的两个连接各登记一次使用时，只算一次。这是按简短的名称判断的，所以两件同名的工作也可能只算一次。两条记录都会保留。
 - 同事或他的智能体已经读到、复制或下载的内容无法收回。退出、撤销和停用只对之后有效。
-- 组织注销后，写入、导出和下载立即停止，但不会自动删除任何内容，成员仍可读取。所有者选定的保留期满后，由运营方手动删除内容，备份按所有者的选择处理。请要求运营方确认已删除。
-- 从备份恢复后，备份之后移除的成员、撤销的授权，以及撤销或提前结束的许可都会重新生效。核对完之前一切锁定，只有所有者能进入；所有者要把该撤的重新撤掉。备份之后才被移除的所有者也会恢复为所有者，须先由运营方处理。
+- 组织里没有人能删除已接受的内容。可以停用一个版本，让它不再被使用，但文字还在。组织注销后，写入、导出和下载立即停止，但不会自动删除任何内容，成员仍可读取。所有者选定的保留期满后，由运营方手动删除内容，备份按所有者的选择处理。请要求运营方确认已删除。
+- 从备份恢复后，备份之后移除的成员、撤销的授权，以及撤销或提前结束的许可都会重新生效。核对完之前一切锁定，只有所有者能进入；所有者要把该撤的重新撤掉。备份之后才被移除的所有者也会恢复为所有者，须先由运营方处理。备份之后撤回的提问会连同文字一起回来，需要重新撤回或清除。
 - 留给组织的提问不显示名字。但组织很小时，或者从内容本身，别人仍可能猜到是谁问的。有人退出或被移除时，其提问同时消失，也可能让人猜到。撤回会立即清除这里的文字，但维护人已经读到的收不回，备份里的要等备份到期。
 - 服务的运营方能接触数据库，因此能查到提问是谁留下的。
 - 问题有了修订以后，只能列出 180 天内登记过使用的旧工作，供本人再看一次。没有登记的也可能受影响。本人看过后写下的结果是本人的说明，不能当作证明。
-- 服务用英文回答智能体，个人端自己的提示是中文或英文。智能体通常会用你的语言回答。
+- 服务用英文回答智能体，A2A Companion 自己的提示是中文或英文。智能体通常会用你的语言回答。
 - 一个客户端换了组织或账号以后，旧对话里还留着以前读到的内容。服务看不到，也清除不了。请新开一个对话。
+
+## 目前只能通过 A2A Companion 做的
+
+这些步骤还没有网页，直接连接会拒绝。在 Claude Code 或 Codex 里通过 [A2A Companion](../adapters/README.zh-CN.md) 可以完成。括号里是服务对它们的叫法。
+
+- **组织：** 注销组织，或取消注销（`request_org_closure`、`cancel_org_closure`）。暂停或恢复写入、导出、业务连接，或只允许所有者进入；开关自动归档和后台通知（`set_org_controls`；自动查找在“我的连接”页面开关）。给还有人维护的内容换一位维护人（`assign_maintainer`）。
+- **受限资料：** 让智能体读取（`get_version`；有权看的人自己可以在网页上打开）。分享只给部分成员看的内容，或者别人能找到但看不到步骤的方法，以及修改这样的内容（`prepare_share`、`propose_change`）。
+- **会话：** 每次会话单独选择组织（`select_org`、`context_status`、`close_context`）。文字保存之前先查有没有相似的（`discover_candidates`）。
+- **检查：** 处理相互矛盾的依据，或检查人之间的分歧（`resolve_conflict`、`adjudicate`）。登记对一项能力的检查，或由程序做的检查（`record_review`）。批准时写明下次复查的日期，或延后这个日期（`approve_version`）。登记样本的答案已经泄露（`mark_sample_leaked`）。关闭已确认为严重的问题（`close_issue`）。登记两个版本之间的关系（`link_assets`）。
+- **能力：** 把批准过的方法组成一项能力并发布（`create_capability`、`publish_capability_version`、`publish_delivery`）。
+- **评测：** `verify_environment`、`request_adaptation_eval`、`reserve_eval_run`、`record_eval_run`、`reconcile_eval_cost`、`record_adaptation_decision`。
+- **业务系统：** 批准一个业务连接，恢复它或更换密钥（`create_connector`、`set_connector_state`；暂停和撤销在哪里都可以）。导入文件只供程序使用，要在这样的会话里通过 HTTP 完成（`import_commit`）。
+- **导出：** 去掉个别版本（`request_export`）。
