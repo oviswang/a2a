@@ -17,7 +17,7 @@ import { KIND, affectedFailures, passOn, readiness, versionDigest, type Content,
 /** Accepted as a version that the caller still has to judge, or not yet one: its author stays unnamed here too. */
 const BLIND = `(s.status IN ('submitted','returned') AND s.submitter_id<>$1 OR EXISTS (SELECT 1 FROM asset_access($1,$3,$4) a JOIN asset_versions v ON v.org_id=s.org_id AND v.asset_id=a.asset_id AND v.revision=a.revision WHERE a.asset_id=s.asset_id AND a.revision=s.result_revision AND ${authorHidden('$1')})) AS blind`
 async function load(ctx: Ctx, id: string, lock = false): Promise<Row> {
-  return (await ctx.tx.one(`SELECT s.*, m.alias AS submitter, ${BLIND}, s.reviewer_id=$1 AND ${REVIEWER} AS designated FROM submissions s JOIN memberships m ON m.org_id=s.org_id AND m.user_id=s.submitter_id WHERE ${VISIBLE} AND s.submission_id=$5 ${lock ? 'FOR UPDATE OF s' : ''}`, [...who(ctx), id])) ?? notFound()
+  return (await ctx.tx.one(`SELECT s.*, m.alias AS submitter, ${BLIND}, ${REVIEWER} AS named, s.reviewer_id=$1 AND ${REVIEWER} AS designated FROM submissions s JOIN memberships m ON m.org_id=s.org_id AND m.user_id=s.submitter_id WHERE ${VISIBLE} AND s.submission_id=$5 ${lock ? 'FOR UPDATE OF s' : ''}`, [...who(ctx), id])) ?? notFound()
 }
 const head = (s: Row) => ({
   submission_id: s['submission_id'], purpose: s['purpose'], kind: s['kind'], title: s['content']?.title ?? null, asset_id: s['asset_id'], base_revision: s['base_revision'], submitter: s['blind'] ? null : s['submitter'], audience: s['audience'],
@@ -73,8 +73,8 @@ const withdraw = defineOp<{ submission_id: string; expected_version?: number; re
   },
 })
 
-/** Whether this person may accept or return a proposal, as load() gives it. */
-const decides = async (ctx: Ctx, s: Row): Promise<boolean> => (s['base_revision'] > 0 ? await mayDecide(ctx, s['asset_id'], s['submitter_id'], s['audience']) : isKeeper(ctx)) || s['designated'] && s['submitter_id'] !== ctx.user.id
+/** Whether this person may accept or return a proposal, as load() gives it. A change that names somebody waits for them or for whoever maintains it. */
+const decides = async (ctx: Ctx, s: Row): Promise<boolean> => (!s['base_revision'] ? isKeeper(ctx) : s['named'] ? await maintains(ctx, 'asset', s['asset_id']) : await mayDecide(ctx, s['asset_id'], s['submitter_id'], s['audience'])) || s['designated'] && s['submitter_id'] !== ctx.user.id
 /** For the page about one proposal: whether it is the caller's own, and whether they may decide it. */
 export async function standingOf(ctx: Ctx, id: string): Promise<{ own: boolean; decides: boolean }> {
   const s = await load(ctx, id)
@@ -83,7 +83,7 @@ export async function standingOf(ctx: Ctx, id: string): Promise<{ own: boolean; 
 interface Resolve { submission_id: string; expected_version: number; decision: 'accept' | 'return' | 'reject'; reason: string; reason_code?: string; corrected_kind?: Kind }
 const resolve = defineOp<Resolve, unknown>({
   name: 'resolve_submission', title: '处理提案', scope: 'org', sensitive: true, page: (i) => (/^[\w-]{1,80}$/.test(String(i['submission_id'] ?? '')) ? `proposal/${i['submission_id']}` : ''), write: true,
-  description: 'Use when a maintainer or the designated reviewer has read a proposal with get_submission and decided. A change to an existing asset is for its maintainer, an owner or the designated reviewer, and for any other maintainer when its own maintainer wrote it; any maintainer may take a new one and becomes its maintainer. accept creates exactly one candidate version, which still needs an independent human review before it can be recommended; return sends it back with a reason; reject erases its content. Returning or rejecting a suggested change also needs reason_code, which feeds correction_summary: wrong only when the suggestion itself was mistaken. Content, audience and license cannot be changed here. If the kind is wrong, give corrected_kind: the proposal goes back and the submitter must preview and confirm again.',
+  description: 'Use when a maintainer or the designated reviewer has read a proposal with get_submission and decided. A change to an existing asset is for its maintainer, an owner or the designated reviewer, and for any other maintainer when its own maintainer wrote it, unless it names a reviewer or opens restricted content; any maintainer may take a new one and becomes its maintainer. accept creates exactly one candidate version, which still needs an independent human review before it can be recommended; return sends it back with a reason; reject erases its content. Returning or rejecting a suggested change also needs reason_code, which feeds correction_summary: wrong only when the suggestion itself was mistaken. Content, audience and license cannot be changed here. If the kind is wrong, give corrected_kind: the proposal goes back and the submitter must preview and confirm again.',
   input: input({ submission_id: text(80), expected_version: { type: 'integer', minimum: 1 }, decision: { enum: ['accept', 'return', 'reject'] }, reason: text(1000), reason_code: { enum: ['wrong', 'incomplete', 'duplicate', 'out_of_scope', 'other'] }, corrected_kind: KIND }, ['submission_id', 'expected_version', 'decision', 'reason']),
   handler: async (ctx, i) => {
     refuseUnsafe(ctx, { reason: i.reason })

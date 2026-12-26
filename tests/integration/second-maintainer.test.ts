@@ -54,4 +54,33 @@ test('it widens nothing else: what a member changes, what only some people may s
   await rejects(accept(otto, some), 'FORBIDDEN'); const kept = (await accept(mei, some)).ref; await assert.rejects(otto.call('approve_version', { ref: kept, reason: '代批' }))
   await put(w, 'named@1', { author: 'ana', keeper: 'ana' }); const named = (await submit(ana, change('named@1', { reviewer_id: 'user_lin' }), 'propose_change')).submission_id
   assert.deepEqual([(await listed(w, 'lin')).proposals.map((p) => p.id), (await listed(w, 'otto')).proposals], [[named], []])
+  // Not only off the list: the other maintainer cannot decide before the named person does, and above all not erase it.
+  for (const how of [{}, { decision: 'reject', reason: '不需要', reason_code: 'other' }]) assert.equal((await rejects(accept(otto, named, how), 'FORBIDDEN')).message, WRONG)
+  const s = await startTestService(w); close.push(s.close); assert.doesNotMatch(main(await walk(s, 'studio').page('otto', `/do/proposal/${named}`)), /name="decision"/)
+  const taken = (await accept(lin, named)).ref; await otto.confirmed('record_review', { target: `asset:${taken}`, ...PASS }); assert.equal((await otto.confirmed('approve_version', { ref: taken, reason: '独立复验通过' })).status, 'verified', 'the approval waits for no name')
+  // Whom it named has left: then it is like one that names nobody.
+  await put(w, 'left@1', { author: 'ana', keeper: 'ana' }); await w.join('pia', 'studio'); const open = (await submit(ana, change('left@1', { reviewer_id: 'user_pia' }), 'propose_change')).submission_id; await mei.confirmed('remove_member', { user_id: 'user_pia' })
+  assert.deepEqual((await listed(w, 'otto')).proposals.map((p) => p.id), [open]); await accept(otto, open)
+})
+
+test('opening what only some people may see waits for an owner, who finds it, and never for another maintainer', async () => {
+  const { w, mei, ana, otto } = await studio('ana')
+  await put(w, 'secret@1', { author: 'lin', keeper: 'ana', scope: 'restricted' }); await w.sql(`INSERT INTO grants(org_id,grant_id,asset_id,revision,user_id,actions,purpose,created_by,created_at) VALUES ('studio','g-ana','secret',1,'user_ana','{read,review}','submission','user_lin',now())`)
+  await rejects(otto.call('get_version', { ref: 'secret@1' }), 'NOT_FOUND')
+  const id = (await submit(ana, change('secret@1', { audience: 'org' }), 'propose_change')).submission_id
+  assert.deepEqual([(await listed(w, 'otto')).proposals, (await listed(w, 'mei')).proposals.map((p) => p.id)], [[], [id]]); assert.equal((await notice(w, mei))['proposals'], 1)
+  for (const how of [{}, { decision: 'reject', reason: '不需要', reason_code: 'other' }]) await rejects(accept(otto, id, how), 'FORBIDDEN')
+  const { ref } = await accept(mei, id); await otto.confirmed('record_review', { target: `asset:${ref}`, ...PASS }); assert.deepEqual((await listed(w, 'otto')).approvals, []); await rejects(otto.call('approve_version', { ref, reason: '代批' }), 'FORBIDDEN')
+  // Nor by a further change on top of the one that is not approved yet.
+  await rejects(accept(otto, (await submit(ana, change(ref), 'propose_change')).submission_id), 'FORBIDDEN')
+  await mei.confirmed('record_review', { target: `asset:${ref}`, ...PASS }); assert.deepEqual((await listed(w, 'mei')).approvals.map((x) => x.ref), [ref]); assert.equal((await mei.confirmed('approve_version', { ref, reason: '可以给大家看' })).status, 'verified')
+})
+
+test('a maintainer who has left looks after nothing any more: their changes wait for an owner', async () => {
+  const { w, mei, otto } = await studio('ana'); await w.join('pia', 'studio', ['member', 'maintainer']); const pia = await w.session('pia', 'claude_code', 'studio')
+  await put(w, 'one@1', { author: 'pia', keeper: 'pia' }); await put(w, 'two@1', { author: 'pia', keeper: 'pia' })
+  const id = (await submit(pia, change('one@1'), 'propose_change')).submission_id, { ref } = await accept(mei, (await submit(pia, change('two@1'), 'propose_change')).submission_id)
+  assert.deepEqual((await listed(w, 'otto')).proposals.map((p) => p.id), [id]); await mei.confirmed('remove_member', { user_id: 'user_pia' })
+  assert.deepEqual([(await listed(w, 'otto')).proposals, (await listed(w, 'mei')).proposals.map((p) => p.id)], [[], [id]]); await rejects(accept(otto, id), 'FORBIDDEN')
+  await otto.confirmed('record_review', { target: `asset:${ref}`, ...PASS }); assert.deepEqual((await listed(w, 'otto')).approvals, []); await rejects(otto.call('approve_version', { ref, reason: '代批' }), 'FORBIDDEN'); assert.equal((await mei.confirmed('approve_version', { ref, reason: '独立复验通过' })).status, 'verified')
 })

@@ -1,6 +1,6 @@
 /** Who sees a proposal, and whom it waits for, as SQL on a submission `s`. Apart from the operations, so that the notices can use it as well. */
 import type { Ctx } from '#core/types.ts'
-import { isKeeper } from '../access.ts'
+import { isKeeper, OTHERS_DECIDE } from '../access.ts'
 
 /** SQL on a submission `s`: nobody but its submitter wrote a revision it builds on that is not open to everyone. */
 export const OWN_WORK = `NOT EXISTS (SELECT 1 FROM asset_versions o WHERE o.org_id=s.org_id AND o.asset_id=s.asset_id AND o.revision<=s.base_revision AND o.scope<>'org' AND o.author_id<>s.submitter_id)`
@@ -24,5 +24,6 @@ export const VISIBLE = `s.org_id=app_org() AND ($3 OR s.audience='org') AND (s.s
   OR EXISTS (SELECT 1 FROM assets a WHERE a.org_id=s.org_id AND a.asset_id=s.asset_id AND a.maintainer_id=$1 AND s.base_revision>0)
   OR (NOT ${REVIEWER} AND (${OWN_WORK} OR ${BASE('can_see')})))))`
 export const who = (ctx: Ctx): unknown[] => [ctx.user.id, isKeeper(ctx), ctx.org.trusted, ctx.now]
-/** A submitted proposal of somebody else that this person is expected to decide: named as its reviewer, maintaining its asset, a new one that names nobody, or a change by the maintainer themselves that names nobody, as mayDecide() says. Takes who(ctx) as $1-$4. */
-export const WAITING = `${VISIBLE} AND s.status='submitted' AND s.submitter_id<>$1 AND ((s.reviewer_id=$1 AND ${REVIEWER}) OR EXISTS (SELECT 1 FROM assets a WHERE a.org_id=s.org_id AND a.asset_id=s.asset_id AND a.maintainer_id=$1 AND s.base_revision>0) OR ($2 AND NOT ${REVIEWER} AND (s.base_revision=0 OR s.audience<>'restricted' AND EXISTS (SELECT 1 FROM assets a WHERE a.org_id=s.org_id AND a.asset_id=s.asset_id AND a.maintainer_id=s.submitter_id))))`
+/** A submitted proposal of somebody else that this person is expected to decide: named as its reviewer, maintaining its asset, a new one that names nobody, or a change by the maintainer themselves that names nobody, as mayDecide() says; owners also find the ones that only they may decide. Takes who(ctx) as $1-$4. */
+export const WAITING = `${VISIBLE} AND s.status='submitted' AND s.submitter_id<>$1 AND ((s.reviewer_id=$1 AND ${REVIEWER}) OR EXISTS (SELECT 1 FROM assets a WHERE a.org_id=s.org_id AND a.asset_id=s.asset_id AND a.maintainer_id=$1 AND s.base_revision>0) OR ($2 AND NOT ${REVIEWER} AND (s.base_revision=0 OR s.audience<>'restricted' AND EXISTS (SELECT 1 FROM assets a WHERE a.org_id=s.org_id AND a.asset_id=s.asset_id AND a.maintainer_id=s.submitter_id)
+  AND (EXISTS (SELECT 1 FROM memberships o WHERE o.org_id=s.org_id AND o.user_id=$1 AND 'owner'=ANY(o.permissions)) OR ${OTHERS_DECIDE('s.asset_id', 's.submitter_id', 's.audience')}))))`

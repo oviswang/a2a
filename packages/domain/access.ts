@@ -28,11 +28,17 @@ export async function maintains(ctx: Ctx, type: 'asset' | 'capability', id: stri
   return !!await ctx.tx.one(`SELECT 1 FROM ${table} WHERE org_id=app_org() AND ${key}=$1 AND maintainer_id=$2`, [id, ctx.user.id])
 }
 /**
- * Who may take a proposal to an asset and approve the version it became: whoever maintains() it, and, when the change is by its maintainer and not for some
- * people only, every other keeper too. Else it would wait for nobody, or for an owner who is not told. Never for its author, and for nothing else that maintains() guards.
+ * SQL: `by` looks after this asset and still may, and no version of it was for fewer people than `scope`. What opens one is for an owner: another keeper
+ * may not see what they would open.
+ */
+export const OTHERS_DECIDE = (asset: string, by: string, scope: string): string => `(${scope}<>'restricted' AND EXISTS (SELECT 1 FROM assets k JOIN memberships h ON h.org_id=k.org_id AND h.user_id=k.maintainer_id WHERE k.org_id=app_org() AND k.asset_id=${asset} AND k.maintainer_id=${by}
+  AND h.status='active' AND h.permissions && '{maintainer,owner}') AND NOT EXISTS (SELECT 1 FROM asset_versions n WHERE n.org_id=app_org() AND n.asset_id=${asset} AND n.scope NOT IN ('org',${scope})))`
+/**
+ * Who may take a proposal to an asset and approve the version it became: whoever maintains() it, and, when the change is by its maintainer and opens nothing,
+ * every other keeper too. Else it would wait for nobody, or for an owner who is not told. Never for its author, and for nothing else that maintains() guards.
  */
 export const mayDecide = async (ctx: Ctx, assetId: string, by: string, scope: string): Promise<boolean> => await maintains(ctx, 'asset', assetId)
-  || isKeeper(ctx) && by !== ctx.user.id && scope !== 'restricted' && !!await ctx.tx.one('SELECT 1 FROM assets WHERE org_id=app_org() AND asset_id=$1 AND maintainer_id=$2', [assetId, by])
+  || isKeeper(ctx) && by !== ctx.user.id && !!await ctx.tx.one(`SELECT 1 WHERE ${OTHERS_DECIDE('$1', '$2', '$3::text')}`, [assetId, by, scope])
 
 /** FROM-clause fragment: `asset_access($1,$2,$3)`; append its three params with accessParams(ctx). */
 export const accessParams = (ctx: Ctx): [string, boolean, Date] => [ctx.user.id, ctx.org.trusted, ctx.now]

@@ -1,7 +1,7 @@
 /** What waits for a person in one organization. The page that lists it and the notice that counts it both ask here, so that nobody is told of something the page does not have. */
 import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
-import { accessParams, isKeeper, type Node } from './access.ts'
+import { accessParams, isKeeper, OTHERS_DECIDE, type Node } from './access.ts'
 import { questionsHere, type Listed } from './questions.ts'
 import { WAITING, who } from './assets/proposals.ts'
 import { mayApprove } from './capabilities/approve.ts'
@@ -27,7 +27,7 @@ export async function waitingFor(ctx: Ctx, most: number): Promise<Waits> {
     AND NOT EXISTS (SELECT 1 FROM asset_versions n WHERE n.org_id=v.org_id AND n.asset_id=v.asset_id AND n.revision>v.revision AND n.status='verified')`, [ctx.user.id, isKeeper(ctx)])
   if (!near.length) return out
   // `unjudged` is what yetToJudge() says of a version by itself. Of one that needs others, whose parts this person may have written, it is asked below.
-  const rows = await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.title, v.kind, v.author_id=$1 AS mine, ($6 OR s.maintainer_id=$1 OR $7 AND s.maintainer_id=v.author_id AND v.scope<>'restricted') AS theirs,
+  const rows = await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.title, v.kind, v.author_id=$1 AS mine, ($6 OR s.maintainer_id=$1 OR $7 AND ${OTHERS_DECIDE('v.asset_id', 'v.author_id', 'v.scope')}) AS theirs,
       NOT EXISTS (SELECT 1 FROM adjudications j WHERE j.org_id=v.org_id AND j.target_type='asset' AND j.target_id=v.asset_id AND j.target_rev=v.revision AND j.adjudicator_id=$1)
         AND (NOT EXISTS (SELECT 1 FROM reviews r WHERE r.org_id=v.org_id AND r.target_type='asset' AND r.target_id=v.asset_id AND r.target_rev=v.revision AND r.reviewer_id=$1 AND r.reviewer_kind='human' AND r.verdict<>'not_run') OR EXISTS (SELECT 1 FROM open_cases($1,'asset',v.asset_id,v.revision))) AS unjudged,
       EXISTS (SELECT 1 FROM links l WHERE l.org_id=v.org_id AND l.src_type='asset' AND l.src_id=v.asset_id AND l.src_rev=v.revision AND l.requirement='required') AS linked
