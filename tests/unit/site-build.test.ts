@@ -19,7 +19,7 @@ function copyOfSources(): string {
   for (const path of ['site', 'public', 'scripts/build-site.ts', 'package.json', 'vercel.json', 'reports/real-runs']) cpSync(join(ROOT, path), join(root, path), { recursive: true })
   return root
 }
-type Agent = { id: string; name: string; vendor: string; group: string; usual?: true; state: string; add?: string; snippet?: unknown; then?: Record<string, unknown>; older?: { snippet: string }; link?: string; needs?: string[]; aliases?: string[]; docs: string }
+type Agent = { id: string; name: string; vendor: string; group: string; usual?: true; state: string; add?: string; snippet?: unknown; then?: Record<string, unknown>; older?: { snippet: string }; link?: string; needs?: string[]; aliases?: string[]; docs: string; path?: string; solo?: true; each?: string; notes?: string[]; why?: string; instead?: string[] }
 const directory = (root = ROOT) => JSON.parse(readFileSync(join(root, 'site/agents.json'), 'utf8')) as { front: string[]; makers: Record<string, string[]>; agents: Agent[] }
 /** What a product mainly is for the person who uses it, in the order shown. */
 const KINDS = ['coding', 'personal', 'client', 'builder', 'business']
@@ -136,6 +136,111 @@ test('one-click addresses carry the endpoint in the form the maker asks for', ()
   assert.equal(link('claude.ai').get('connectorUrl'), REAL)
   assert.deepEqual(JSON.parse(link('kiro.dev').get('config')!), { url: REAL })
   assert.deepEqual(JSON.parse(Buffer.from(link('replit.com').get('mcp')!, 'base64').toString()), { displayName: 'A2A.FUN', baseUrl: REAL })
+})
+
+/** The ways that people are shown, in their order. Worked out here again from the entry, so that the build cannot say something else than the steps. */
+const WAYS = ['tap', 'settings', 'command', 'file', 'type', 'helper', 'admin', 'none']
+const wayOf = (a: Agent): string => !connects(a) ? 'none' : a.state === 'bridge' ? 'helper' : a.link ? 'tap' : a.needs?.includes('admin') ? 'admin' : ['inside', 'chat'].includes(a.add!) ? 'type' : a.add!
+const textOf = (lang: string) => (JSON.parse(readFileSync(join(ROOT, `site/locales/${lang}.json`), 'utf8')) as { text: Record<string, string> }).text
+const seen = (s: string): string => s.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`)
+const itemIn = (html: string, id: string): string => html.split(`<li id="agent-${id}"`)[1]!.split('</li>')[0]!
+
+test('every agent shows exactly one way in, and the part above the list counts the ways that exist', () => {
+  const root = copyOfSources(), out = join(root, 'out'), { agents } = directory()
+  assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: REAL }, root).code, 0)
+  for (const lang of ['zh-CN', ...LANGS]) {
+    const text = textOf(lang), at = lang === 'zh-CN' ? '' : lang, all = readFileSync(join(out, at, 'agents/index.html'), 'utf8')
+    for (const html of [readFileSync(join(out, at, 'index.html'), 'utf8'), all]) {
+      assert.deepEqual([...html.matchAll(/<button type="button" class="js" data-way="(\w+)" aria-pressed="false">([^<]*) <span>(\d+)<\/span><\/button>/g)].map(m => m.slice(1)),
+        WAYS.map(w => [w, seen(text[`way-${w}`]!), String(agents.filter(a => wayOf(a) === w).length)]), lang)
+      assert.ok(html.indexOf('data-way="tap" aria-pressed') < html.indexOf('id="find"') && html.indexOf('id="find"') < html.indexOf('class="group"'), 'above the list')
+    }
+    for (const a of agents) {
+      const item = itemIn(all, a.id); assert.ok(item.startsWith(` data-way="${wayOf(a)}"`), `${lang} ${a.id}`)
+      assert.equal(WAYS.filter(w => item.includes(`<em>${seen(text[`way-${w}`]!)}</em>`)).join(), connects(a) ? wayOf(a) : '', `${lang} ${a.id}`)     // those that cannot be connected say it in a sentence
+    }
+    // Short words for people: no protocol, no program for insiders, none of our own notes.
+    for (const key of Object.keys(text).filter(k => /^ways?-/.test(k))) assert.doesNotMatch(text[key]!, /\b(MCP|OAuth|HTTP|SSE|JSON|npx|stdio|plugin|bridge|documented|tested)\b/i, `${lang} ${key}`)
+    assert.equal(new Set(WAYS.map(w => text[`way-${w}`])).size, WAYS.length, lang)
+  }
+  // A way that no agent has is not named.
+  const data = directory(root); for (const a of data.agents) if (['inside', 'chat'].includes(a.add ?? '')) a.add = 'command'
+  writeFileSync(join(root, 'site/agents.json'), JSON.stringify(data)); assert.equal(buildSite('production', join(root, 'out2'), {}, root).code, 0)
+  assert.doesNotMatch(page(join(root, 'out2')), /data-way="type"/)
+})
+
+test('an agent that needs the helper gets two commands with one version, one address and its own name', () => {
+  const root = copyOfSources(), out = join(root, 'out'), helped = directory().agents.filter(a => a.state === 'bridge')
+  assert.ok(helped.length > 15); assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: REAL }, root).code, 0)
+  for (const lang of ['', 'en/']) {
+    const html = readFileSync(join(out, lang, 'agents/index.html'), 'utf8').replaceAll('&#34;', '"')
+    for (const a of helped) {
+      const item = itemIn(html, a.id), code = (id: string) => new RegExp(`<code id="${id}"[^>]*>([^<]*)</code>`).exec(item)![1]!, same = `${REAL} --authorize-param agent=${a.id}`
+      assert.equal(code(`dir-first-${a.id}`), `npx -y -p mcp-remote@0.19.1 mcp-remote-client ${same}`)
+      const second = code(`dir-add-${a.id}`), args = /"args": (\[[^\]]*\])/.exec(second), said = args ? `npx ${(JSON.parse(args[1]!) as string[]).join(' ')}` : second
+      assert.match(said, new RegExp(`npx -y mcp-remote@0\\.19\\.1 ${same.replace(/[.?]/g, '\\$&')}(?=$|")`), a.id)
+      assert.ok(item.indexOf('dir-first-') < item.indexOf('dir-add-'), 'signing in comes first')
+      assert.match(item, /Node\.js 22/); assert.match(item, /Exiting OK\.\.\./)
+    }
+  }
+  // Anything else would ask twice, start another version, or share one sign-in between two agents.
+  for (const [i, snippet] of ['kode mcp add a2a -- npx -y mcp-remote {endpoint} --authorize-param agent=kode', 'kode mcp add a2a -- npx -y mcp-remote@0.19.1 {endpoint}', 'kode mcp add a2a -- npx -y mcp-remote@0.19.1 {endpoint} --authorize-param agent=pochi',
+    'kode mcp add a2a -- npx -y mcp-remote@0.19.1 {endpoint} --authorize-param=agent=kode', { mcpServers: { a2a: { command: 'npx', args: ['-y', 'mcp-remote@0.19.1', '{endpoint}', '--authorize-param agent=kode'] } } }].entries()) {
+    editAgent(root, 'kode', { snippet }); refuses(buildSite('production', join(root, `no${i}`), {}, root), join(root, `no${i}`), /kode must start the helper/)
+  }
+})
+
+test('a link that opens an app has the form that its maker documents, for that product alone', () => {
+  const root = copyOfSources(), out = join(root, 'out'); assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: REAL }, root).code, 0)
+  const html = readFileSync(join(out, 'agents/index.html'), 'utf8'), href = (id: string) => /class="open" href="([^"]+)"/.exec(itemIn(html, id))![1]!.replaceAll('&#38;', '&'), query = (id: string) => new URL(href(id)).searchParams
+  assert.ok(href('cursor').startsWith('cursor://anysphere.cursor-deeplink/mcp/install?name=a2a&config=')); assert.deepEqual(JSON.parse(atob(query('cursor').get('config')!)), { url: REAL })
+  assert.ok(href('goose').startsWith('goose://extension?url=')); assert.deepEqual(['url', 'type', 'id', 'name'].map(k => query('goose').get(k)), [REAL, 'streamable_http', 'a2a', 'a2a'])
+  // Qoder wants it encoded for an address before and after base64.
+  assert.ok(href('qoder').startsWith('qoder://aicoding.aicoding-deeplink/mcp/add?name=a2a&config=')); assert.deepEqual(JSON.parse(decodeURIComponent(atob(query('qoder').get('config')!))), { url: REAL })
+  assert.ok(href('github-copilot-vscode').startsWith('vscode:mcp/install?')); assert.deepEqual(JSON.parse(decodeURIComponent(href('github-copilot-vscode').split('?')[1]!)), { name: 'a2a', type: 'http', url: REAL })
+  assert.deepEqual([...new Set([...html.matchAll(/ href="([a-z][\w+.-]*):/g)].map(m => m[1]))].sort(), ['cursor', 'goose', 'https', 'qoder', 'vscode'])
+  // Such a link opens a program, not a page, and there is always the way without it.
+  for (const a of directory().agents.filter(a => a.link)) { const item = itemIn(html, a.id); assert.equal(/class="open"[^>]* target=/.test(item), a.link!.startsWith('https:'), a.id); assert.ok(item.includes(textOf('zh-CN')['agent-other']!), a.id); assert.ok(item.includes(`id="dir-add-${a.id}"`), a.id) }
+  for (const [i, [id, link]] of ([['goose', 'cursor://anysphere.cursor-deeplink/mcp/install?name=a2a&config={endpoint%}'], ['cursor', 'cursor://anysphere.other/run?{endpoint}'], ['zed', 'zed://extension?url={endpoint%}'], ['zed', 'javascript:alert({endpoint})']] as const).entries()) {
+    const own = copyOfSources(); editAgent(own, id, { link }); refuses(buildSite('production', join(own, `no${i}`), {}, own), join(own, `no${i}`), /has a link that is not a web address or the known form/)
+  }
+})
+
+test('whoever cannot connect an agent reads one plain reason, and which product works instead', () => {
+  const root = copyOfSources(), out = join(root, 'out'), { agents } = directory(), of = (id: string) => agents.find(a => a.id === id)!
+  assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: REAL }, root).code, 0)
+  for (const lang of ['zh-CN', ...LANGS]) {
+    const text = textOf(lang), html = readFileSync(join(out, lang === 'zh-CN' ? '' : lang, 'agents/index.html'), 'utf8'), reasons = Object.keys(text).filter(k => /^cannot-(?!instead)/.test(k))
+    for (const a of agents.filter(a => !connects(a))) {
+      const item = itemIn(html, a.id); assert.deepEqual(reasons.filter(k => item.includes(seen(text[k]!))), [`cannot-${a.why}`], `${lang} ${a.id}`)
+      for (const id of a.instead ?? []) { assert.ok(connects(of(id)), id); assert.ok(item.includes(seen(of(id).name.replace(/\s*\([^)]*\p{Script=Han}[^)]*\)/gu, ''))), `${lang} ${a.id} ${id}`) }
+      assert.equal(item.includes('{agents}'), false)
+    }
+  }
+  // One sign-in would serve everybody who talks to them.
+  assert.deepEqual(['intercom-fin', 'voiceflow', 'home-assistant', 'xiaozhi'].map(id => of(id).why), ['shared', 'shared', 'shared', 'shared'])
+  assert.deepEqual(['tencent-yuanqi', 't3-chat', 'deepseek-app', 'meta-ai', 'yuanbao', 'microsoft-copilot'].map(id => of(id).instead?.join()), ['tencent-adp', 't3-code', 'deepseek-harness', 'meta-muse', 'workbuddy', 'copilot-studio'])
+  for (const [i, [id, change, message]] of ([['poe', { why: undefined }, /does not say why/], ['poe', { why: 'luck' }, /does not say why/], ['poe', { instead: ['aider'] }, /names something instead that cannot be connected/], ['zed', { why: 'maker' }, /does not say why/], ['zed', { notes: ['luck'] }, /unknown note/]] as const).entries()) {
+    const own = copyOfSources(); editAgent(own, id, change); refuses(buildSite('production', join(own, `no${i}`), {}, own), join(own, `no${i}`), message)
+  }
+})
+
+test('an agent that also answers others says that they act as the person who connected it', () => {
+  const out = join(tempDir(), 'out'), { agents } = directory(); assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: REAL }).code, 0)
+  assert.equal(textOf('en')['agent-solo'], 'Connect it only for yourself. Whoever else uses this agent acts as you.')
+  const solo = ['openclaw', 'hermes-agent', 'nanobot', 'moltis', 'zeroclaw', 'qwenpaw', 'cowagent', 'ironclaw', 'picoclaw', 'nullclaw', 'astrbot', 'langflow', 'dify', 'n8n', 'zapier', 'activepieces', 'tines', 'stackai', 'sim']
+  assert.deepEqual(agents.filter(a => a.solo).map(a => a.id).sort(), solo.sort())
+  for (const lang of ['zh-CN', ...LANGS]) { const html = readFileSync(join(out, lang === 'zh-CN' ? '' : lang, 'agents/index.html'), 'utf8'); for (const a of agents) assert.equal(itemIn(html, a.id).includes(seen(textOf(lang)['agent-solo']!)), !!a.solo, `${lang} ${a.id}`) }
+  // Where the maker lets an administrator choose, everybody gets a sign-in of their own.
+  const en = readFileSync(join(out, 'en/agents/index.html'), 'utf8'); assert.match(itemIn(en, 'devin'), /Personal<\/bdi>/); assert.match(itemIn(en, 'langsmith-fleet'), /User credentials<\/bdi>/)
+})
+
+test('changing or stopping is told in every language: take it out of the agent, and end its access on the page', () => {
+  const out = join(tempDir(), 'out'); assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: REAL }).code, 0)
+  for (const lang of ['zh-CN', ...LANGS]) {
+    const text = textOf(lang), html = readFileSync(join(out, lang === 'zh-CN' ? '' : lang, 'index.html'), 'utf8'), [before, after] = seen(text['after-stop']!).split('{connections}')
+    assert.ok(text['after-stop']!.includes('a2a') && html.split('<dialog id="after-dialog"')[1]!.split('</dialog>')[0]!.includes(`${before}<a href="https://api.a2a.fun/connections" rel="noopener noreferrer" target="_blank">${seen(text['connections']!)}</a>${after}`), lang)
+  }
 })
 
 test('an agent that cannot be connected waits hidden for the search, and never takes a tab', () => {

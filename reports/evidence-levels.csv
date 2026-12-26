@@ -160,7 +160,7 @@ client,zo-computer,native,instructions,,,site/agents.json
 client,craft-agents,native,instructions,,,site/agents.json
 client,glean,native,instructions,,,site/agents.json
 client,aws-quick,native,instructions,,,site/agents.json
-client,intercom-fin,native,instructions,,,site/agents.json
+client,intercom-fin,native,none,,,
 client,zoom-ai-companion,native,instructions,,,site/agents.json
 client,picoclaw,native,instructions,,,site/agents.json
 client,astrbot,native,instructions,,,site/agents.json
@@ -186,7 +186,7 @@ client,tines,native,instructions,,,site/agents.json
 client,retool-agents,native,instructions,,,site/agents.json
 client,stackai,native,instructions,,,site/agents.json
 client,vellum,native,instructions,,,site/agents.json
-client,voiceflow,native,instructions,,,site/agents.json
+client,voiceflow,native,none,,,
 client,mindpal,native,instructions,,,site/agents.json
 client,sim,native,instructions,,,site/agents.json
 client,langsmith-fleet,native,instructions,,,site/agents.json
@@ -221,7 +221,7 @@ client,atlassian-rovo,native,instructions,,,site/agents.json
 client,canva-ai,native,none,,,
 client,hubspot-breeze,native,none,,,
 client,ollama,native,none,,,
-client,langflow,native,none,,,
+client,langflow,native,instructions,,,site/agents.json
 client,fastgpt,native,none,,,
 client,tencent-yuanqi,native,none,,,
 client,alibaba-model-studio,native,none,,,
@@ -236,6 +236,9 @@ client,monica,native,none,,,
 client,sider,native,none,,,
 client,t3-chat,native,none,,,
 client,gigachat,native,none,,,
+client,genspark,native,instructions,,,site/agents.json
+client,dingtalk-assistant,native,none,,,
+client,feishu-aily,native,none,,,
 case,N01,,protocol,,protocol,reports/acceptance-latest.csv
 case,N02,,protocol,,protocol,reports/acceptance-latest.csv
 case,N03,,protocol,,protocol,reports/acceptance-latest.csv

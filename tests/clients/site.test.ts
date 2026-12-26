@@ -124,6 +124,26 @@ test('the directory finds an agent by any of its names and hands over what to pa
   await close()
 })
 
+test('the ways to connect stand above the list, and each shows only its own agents, on both pages and in both writing directions', options, async () => {
+  for (const [width, path] of [[360, '/'], [1440, '/ar/'], [360, '/ur/agents/'], [1440, '/agents/']] as const) {
+    const lang = /^\/(\w\w)\//.exec(path)?.[1], { page, close } = await visit(production.url, { viewport: { width, height: 800 }, locale: lang ?? 'zh-CN' }, path)
+    const shown = () => page.locator('#agents li[data-find]:visible').evaluateAll((all: any[]) => all.map(e => e.dataset.way)), start = (await shown()).length
+    const chips = page.locator('#ways-in button'); assert.equal(await chips.count(), 8)
+    for (const chip of await chips.all()) {
+      const way = await chip.getAttribute('data-way'), count = Number(await chip.locator('span').textContent())
+      await chip.click(); await until(page, `document.querySelector('#ways-in button[data-way=${way}]').ariaPressed === 'true'`)
+      assert.deepEqual([...new Set(await shown())], [way], path); assert.equal((await shown()).length, count, `${path} ${way}`)
+      assert.equal(await page.locator('#ways-in [aria-pressed=true]').count(), 1); assert.equal(await page.locator('#none').isVisible(), false)
+      assert.deepEqual(await page.evaluate(OVERFLOW), [], `${path} ${way}`)
+    }
+    // Typing starts a search in all of them, a way empties the search, and pressing it again shows everything as before.
+    assert.deepEqual(await search(page, 'kode'), ['kode']); assert.equal(await page.locator('#ways-in [aria-pressed=true]').count(), 0)
+    await chips.nth(1).click(); assert.equal(await page.locator('#find').inputValue(), ''); await chips.nth(1).click()
+    assert.equal((await shown()).length, start); assert.equal(await page.locator('#cannot').isVisible(), false)
+    await close()
+  }
+})
+
 test('one button unfolds the rest of a group, and leads to the page of all agents when the list cannot be loaded', options, async () => {
   const group = LISTED.filter(a => a.group === 'coding')
   for (const lang of ['', 'ar/']) {
