@@ -6,6 +6,7 @@ import { world, type World } from '../harness.ts'
 import { loadPlaywright, NO_BROWSER } from './site.kit.ts'
 import { drainOutbox } from '#domain/worker.ts'
 import { accept, approve, submit } from '../integration/assets-fixtures.ts'
+import { byColleague } from '../integration/second-author.ts'
 
 let browser: any
 before(async () => { if (!NO_BROWSER) browser = await loadPlaywright().chromium.launch() })
@@ -235,7 +236,7 @@ const KEEP = {
   en: { shut: 'Colour recipe for client openers', license: 'Partners may look at it', other: 'Reference for partners', until: '2027-06-30', why: 'We make the next opener together', reason: 'It passed an independent check with far fewer false alarms.', bad: 'It missed two overlaps. Stop it for now.', cap: 'Find overlapping subtitles', done: ['Ready to download', 'Changed', 'They can open it now', 'recommended now', 'Blocked'] },
 } as const
 for (const [lang, k] of Object.entries(KEEP)) test(`exports, licenses, access and what is recommended, on a phone, ${lang}`, { skip: NO_BROWSER }, async () => {
-  const t = TALK[lang as 'zh' | 'en'], w: World = await world(); await w.join('ana', 'studio', ['member', 'maintainer']); await w.join('kim', 'studio')
+  const t = TALK[lang as 'zh' | 'en'], w: World = await world(); await w.join('ana', 'studio', ['member', 'maintainer']); await w.join('kim', 'studio'); await byColleague(w)
   await w.sql(`INSERT INTO grants(org_id,grant_id,asset_id,revision,user_id,actions,purpose,created_by) VALUES ('studio','g-kim','skill',2,'user_kim','{review}','internal_review','user_mei')`)
   await w.sql(`INSERT INTO environments(org_id,env_id,provider,model,model_revision,client,client_version,tools_digest,config_digest,confidence,fingerprint,reported_by) VALUES ('studio','env-a','demo','demo-model','r1','claude_code','1.0','t','c','reported','env-a','user_mei')`)
   await (await w.session('kim', 'claude_code', 'studio')).confirmed('record_review', { target: 'capability:subtitle-check@2', baseline_rev: 1, env_id: 'env-a', sample_digest: 'sample-one', rubric_ref: 'judgment@1', verdict: 'pass', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'touching', result: 'pass' }], reasons: k.reason })
