@@ -19,7 +19,7 @@ function copyOfSources(): string {
   for (const path of ['site', 'public', 'scripts/build-site.ts', 'package.json', 'vercel.json', 'reports/real-runs']) cpSync(join(ROOT, path), join(root, path), { recursive: true })
   return root
 }
-type Agent = { id: string; name: string; vendor: string; group: string; usual?: true; state: string; add?: string; snippet?: unknown; then?: Record<string, unknown>; older?: { snippet: string }; link?: string; needs?: string[]; aliases?: string[]; docs: string; path?: string; solo?: true; each?: string; notes?: string[]; why?: string; instead?: string[] }
+type Agent = { id: string; name: string; vendor: string; group: string; usual?: true; state: string; add?: string; snippet?: unknown; then?: Record<string, unknown>; older?: { snippet: string }; link?: string; needs?: string[]; aliases?: string[]; docs: string; path?: string; solo?: true; each?: string; alone?: string; notes?: string[]; why?: string; instead?: string[] }
 const directory = (root = ROOT) => JSON.parse(readFileSync(join(root, 'site/agents.json'), 'utf8')) as { front: string[]; makers: Record<string, string[]>; agents: Agent[] }
 /** What a product mainly is for the person who uses it, in the order shown. */
 const KINDS = ['coding', 'personal', 'client', 'builder', 'business']
@@ -108,7 +108,7 @@ test('every agent has a known kind, and products of one brand are told apart by 
   }
   for (const [brand, ...ids] of [
     ['muse', 'meta-muse', 'muse'], ['claude', 'claude', 'claude-code'], ['openai', 'chatgpt', 'codex-cli'], ['grok', 'grok', 'grok-bot', 'cursor', 'grok-build-cli'], ['kimi', 'kimi', 'kimi-code'],
-    ['mistral vibe', 'le-chat', 'mistral-vibe'], ['workbuddy', 'workbuddy', 'codebuddy'], ['qoder', 'qoder', 'lingma', 'qoderwork'], ['kiro', 'kiro', 'kiro-crew'], ['devin', 'devin', 'windsurf', 'devin-cli'],
+    ['mistral vibe', 'le-chat', 'mistral-vibe'], ['workbuddy', 'workbuddy', 'codebuddy'], ['qoder', 'qoder', 'qoder-ide', 'lingma', 'qoderwork'], ['copilot', 'microsoft-copilot', 'microsoft-365-copilot', 'copilot-studio', 'github-copilot-vscode', 'github-copilot-cli'], ['kiro', 'kiro', 'kiro-crew'], ['devin', 'devin', 'windsurf', 'devin-cli'],
     ['t3', 't3-chat', 't3-code'], ['rovo', 'atlassian-rovo', 'rovo-dev'], ['gemini', 'gemini-app', 'gemini-cli', 'gemini-android-studio', 'gemini-enterprise'], ['databricks', 'databricks', 'databricks-genie-code', 'databricks-genie-one'],
   ] as const) {
     for (const id of ids) assert.ok([of(id).name, of(id).vendor, ...of(id).aliases ?? []].some(n => plain(n).includes(plain(brand))), `${brand} finds ${id}`)
@@ -196,10 +196,11 @@ test('a link that opens an app has the form that its maker documents, for that p
   const html = readFileSync(join(out, 'agents/index.html'), 'utf8'), href = (id: string) => /class="open" href="([^"]+)"/.exec(itemIn(html, id))![1]!.replaceAll('&#38;', '&'), query = (id: string) => new URL(href(id)).searchParams
   assert.ok(href('cursor').startsWith('cursor://anysphere.cursor-deeplink/mcp/install?name=a2a&config=')); assert.deepEqual(JSON.parse(atob(query('cursor').get('config')!)), { url: REAL })
   assert.ok(href('goose').startsWith('goose://extension?url=')); assert.deepEqual(['url', 'type', 'id', 'name'].map(k => query('goose').get(k)), [REAL, 'streamable_http', 'a2a', 'a2a'])
-  // Qoder wants it encoded for an address before and after base64.
-  assert.ok(href('qoder').startsWith('qoder://aicoding.aicoding-deeplink/mcp/add?name=a2a&config=')); assert.deepEqual(JSON.parse(decodeURIComponent(atob(query('qoder').get('config')!))), { url: REAL })
+  // Qoder wants it encoded for an address before and after base64, and documents the link for its IDE only. LM Studio wants the entry as it is in base64.
+  assert.equal(href('qoder-ide'), `qoder://aicoding.aicoding-deeplink/mcp/add?name=a2a&config=${encodeURIComponent(btoa(encodeURIComponent(JSON.stringify({ url: REAL }))))}`); assert.doesNotMatch(itemIn(html, 'qoder'), /class="open"|qoder:/)
+  assert.equal(href('lm-studio'), `lmstudio://add_mcp?name=a2a&config=${encodeURIComponent(btoa(JSON.stringify({ url: REAL })))}`)
   assert.ok(href('github-copilot-vscode').startsWith('vscode:mcp/install?')); assert.deepEqual(JSON.parse(decodeURIComponent(href('github-copilot-vscode').split('?')[1]!)), { name: 'a2a', type: 'http', url: REAL })
-  assert.deepEqual([...new Set([...html.matchAll(/ href="([a-z][\w+.-]*):/g)].map(m => m[1]))].sort(), ['cursor', 'goose', 'https', 'qoder', 'vscode'])
+  assert.deepEqual([...new Set([...html.matchAll(/ href="([a-z][\w+.-]*):/g)].map(m => m[1]))].sort(), ['cursor', 'goose', 'https', 'lmstudio', 'qoder', 'vscode'])
   // Such a link opens a program, not a page, and there is always the way without it.
   for (const a of directory().agents.filter(a => a.link)) { const item = itemIn(html, a.id); assert.equal(/class="open"[^>]* target=/.test(item), a.link!.startsWith('https:'), a.id); assert.ok(item.includes(textOf('zh-CN')['agent-other']!), a.id); assert.ok(item.includes(`id="dir-add-${a.id}"`), a.id) }
   for (const [i, [id, link]] of ([['goose', 'cursor://anysphere.cursor-deeplink/mcp/install?name=a2a&config={endpoint%}'], ['cursor', 'cursor://anysphere.other/run?{endpoint}'], ['zed', 'zed://extension?url={endpoint%}'], ['zed', 'javascript:alert({endpoint})']] as const).entries()) {
@@ -220,7 +221,10 @@ test('whoever cannot connect an agent reads one plain reason, and which product 
   }
   // One sign-in would serve everybody who talks to them.
   assert.deepEqual(['intercom-fin', 'voiceflow', 'home-assistant', 'xiaozhi'].map(id => of(id).why), ['shared', 'shared', 'shared', 'shared'])
-  assert.deepEqual(['tencent-yuanqi', 't3-chat', 'deepseek-app', 'meta-ai', 'yuanbao', 'microsoft-copilot'].map(id => of(id).instead?.join()), ['tencent-adp', 't3-code', 'deepseek-harness', 'meta-muse', 'workbuddy', 'copilot-studio'])
+  assert.deepEqual(['tencent-yuanqi', 't3-chat', 'deepseek-app', 'meta-ai', 'yuanbao', 'microsoft-365-copilot'].map(id => of(id).instead?.join()), ['tencent-adp', 't3-code', 'deepseek-harness', 'meta-muse', 'workbuddy', 'copilot-studio'])
+  // One fixed key for all; an ID and a secret that only an administrator can enter; and pages that nobody could open, of which we say no more than that.
+  assert.deepEqual(['dingtalk-assistant', 'feishu-aily', 'gemini-enterprise', 'microsoft-365-copilot', 'microsoft-copilot', 'coze', 'you-com', 'tencent-yuanqi'].map(id => of(id).why), ['key', 'key', 'id', 'id', 'unknown', 'unknown', 'unknown', 'unknown'])
+  assert.match(textOf('en')['cannot-id']!, /administrator.* an ID and a secret/)
   for (const [i, [id, change, message]] of ([['poe', { why: undefined }, /does not say why/], ['poe', { why: 'luck' }, /does not say why/], ['poe', { instead: ['aider'] }, /names something instead that cannot be connected/], ['zed', { why: 'maker' }, /does not say why/], ['zed', { notes: ['luck'] }, /unknown note/]] as const).entries()) {
     const own = copyOfSources(); editAgent(own, id, change); refuses(buildSite('production', join(own, `no${i}`), {}, own), join(own, `no${i}`), message)
   }
@@ -229,11 +233,35 @@ test('whoever cannot connect an agent reads one plain reason, and which product 
 test('an agent that also answers others says that they act as the person who connected it', () => {
   const out = join(tempDir(), 'out'), { agents } = directory(); assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: REAL }).code, 0)
   assert.equal(textOf('en')['agent-solo'], 'Connect it only for yourself. Whoever else uses this agent acts as you.')
-  const solo = ['openclaw', 'hermes-agent', 'nanobot', 'moltis', 'zeroclaw', 'qwenpaw', 'cowagent', 'ironclaw', 'picoclaw', 'nullclaw', 'astrbot', 'langflow', 'dify', 'n8n', 'zapier', 'activepieces', 'tines', 'stackai', 'sim']
+  const solo = ['openclaw', 'hermes-agent', 'nanobot', 'moltis', 'zeroclaw', 'qwenpaw', 'cowagent', 'ironclaw', 'picoclaw', 'nullclaw', 'astrbot', 'langflow', 'dify', 'n8n', 'zapier', 'activepieces', 'tines', 'stackai', 'mindpal', 'tencent-adp']
   assert.deepEqual(agents.filter(a => a.solo).map(a => a.id).sort(), solo.sort())
   for (const lang of ['zh-CN', ...LANGS]) { const html = readFileSync(join(out, lang === 'zh-CN' ? '' : lang, 'agents/index.html'), 'utf8'); for (const a of agents) assert.equal(itemIn(html, a.id).includes(seen(textOf(lang)['agent-solo']!)), !!a.solo, `${lang} ${a.id}`) }
   // Where the maker lets an administrator choose, everybody gets a sign-in of their own.
-  const en = readFileSync(join(out, 'en/agents/index.html'), 'utf8'); assert.match(itemIn(en, 'devin'), /Personal<\/bdi>/); assert.match(itemIn(en, 'langsmith-fleet'), /User credentials<\/bdi>/)
+  const en = readFileSync(join(out, 'en/agents/index.html'), 'utf8'); assert.match(itemIn(en, 'devin'), /Personal<\/bdi>/); assert.match(itemIn(en, 'langsmith-fleet'), /Set identity &#62; User credentials<\/bdi>/)
+  assert.match(itemIn(en, 'n8n'), /End-user credential \(Enterprise\)<\/bdi>/); assert.match(itemIn(en, 'retool-agents'), /Automatic \(OAuth 2\.0\)<\/bdi>/)
+  // CowAgent answers everybody until this is chosen.
+  assert.match(itemIn(en, 'cowagent'), /nobody else can use it, choose “<bdi class="path" lang="en">Access &#62; Admins only<\/bdi>”/)
+  // In Sim everybody runs with a sign-in of their own, but not where nobody runs it.
+  assert.match(itemIn(en, 'sim'), /Each member then signs in with their own account\.[\s\S]*schedules, webhooks and public chats/)
+})
+
+test('what the makers’ pages say about plans, administrators, phones and signing in is said, and nothing more', () => {
+  const out = join(tempDir(), 'out'), { agents } = directory(), of = (id: string) => agents.find(a => a.id === id)!; assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: REAL }).code, 0)
+  for (const lang of ['zh-CN', ...LANGS]) {
+    const text = textOf(lang), html = readFileSync(join(out, lang === 'zh-CN' ? '' : lang, 'agents/index.html'), 'utf8'), says = (id: string, ...keys: string[]) => { for (const k of keys) assert.ok(itemIn(html, id).includes(seen(text[k] ?? `no ${k}`)), `${lang} ${id} ${k}`) }
+    // Slackbot: one person adds it to the workspace, which may take its administrator; then everybody signs in alone.
+    says('slackbot', 'need-admin', 'note-members'); assert.match(itemIn(html, 'slackbot'), /Dynamic Client Registration &#62; Save &#62; OAuth &#38; Permissions &#62; Install to Workspace<[\s\S]*Slackbot &#62; Apps &#62; \+</)
+    says('genspark', 'need-paid', 'need-admin', 'note-members'); says('claude', 'note-owner', 'note-phone'); says('chatgpt', 'note-chatgpt', 'note-no-phone'); says('gemini-app', 'note-phone', 'need-us'); says('anythingllm', 'note-program')
+    // Its maker names only a key for an address of one's own, so no sign-in page is promised.
+    says('doubao', 'then-maybe'); for (const k of ['then-opens', 'then-asks']) assert.ok(!itemIn(html, 'doubao').includes(seen(text[k]!)), `${lang} doubao ${k}`)
+    // A server has no browser: one or two sentences, only where the helper can run on one.
+    for (const a of agents.filter(a => a.state === 'bridge')) assert.equal(itemIn(html, a.id).includes(seen(text['agent-bridge-server']!)), !a.needs?.includes('computer'), `${lang} ${a.id}`)
+    assert.match(text['agent-bridge-server']!, /curl/)
+  }
+  assert.equal(textOf('en')['agent-bridge-server']!.match(/[.?](?= |$)/g)?.length, 2)
+  // The names people search for, old and new.
+  const names = (id: string) => [of(id).name, ...of(id).aliases ?? []].join('|'); assert.match(names('coze'), /Coze.*TRAE 轻量版.*扣子/); assert.match(names('feishu-aily'), /豆包工作伙伴.*飞书.*企业工作伙伴/); assert.match(names('dingtalk-assistant'), /钉钉.*DEAP/)
+  assert.doesNotMatch(names('microsoft-copilot'), /365|Office/)
 })
 
 test('changing or stopping is told in every language: take it out of the agent, and end its access on the page', () => {
@@ -433,4 +461,11 @@ test('sizes stay in budget and the kit scripts are shipped unchanged', () => {
   for (const extra of ['agents.json', 'page.html', 'agents.html', 'join.html', 'locales', 'icons', 'media/render.mjs']) assert.ok(!existsSync(join(out, extra)), extra)
   assert.equal(digest(join(out, 'unfold/paper.js')), '7962313f1d325b657d231197d7c9d52afe7a10ebf32a8c1d8942e0b24f660343')
   assert.equal(digest(join(out, 'unfold/player.js')), '57e2ee1f2572d5e7f3fd7a050239418706689b5ed4fa8d26a75bd90e6c761d50')
+})
+
+test('what a test process builds is gone when it ends, also when a test failed', () => {
+  for (const [end, code] of [['', 0], ['; throw new Error("x")', 1]] as const) {
+    const run = spawnSync(process.execPath, ['--input-type=module', '-e', `import { tempDir } from './tests/clients/site.kit.ts'; import { writeFileSync } from 'node:fs'; for (let i = 0; i < 2; i++) { const dir = tempDir(); writeFileSync(dir + '/x', 'x'); console.log(dir) }${end}`], { cwd: ROOT, encoding: 'utf8' }), made = run.stdout.trim().split('\n')
+    assert.equal(run.status, code, run.stderr); assert.equal(made.length, 2); assert.deepEqual(made.filter(dir => existsSync(dir)), [])
+  }
 })

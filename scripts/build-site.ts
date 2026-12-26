@@ -16,19 +16,20 @@ const CONNECTIONS = 'https://api.a2a.fun/connections'
 const DO = 'https://api.a2a.fun/do'
 const COMPANION = 'https://github.com/oviswang/a2a/tree/main/adapters'
 
-/** How to sign in after adding. The first one given is the usual way, any other is offered as "or". `opens` and `asks` need nothing typed. */
-type Then = { opens?: true; asks?: true; run?: string; type?: string; press?: string }
+/** How to sign in after adding. The first one given is the usual way, any other is offered as "or". `opens` and `asks` need nothing typed; `maybe` promises nothing, because the maker names only a key. */
+type Then = { opens?: true; asks?: true; maybe?: true; run?: string; type?: string; press?: string }
 type Snippet = string | Record<string, unknown>
 /**
  * One product. `path`, `then` and `needs` hold only makers' own menu names, paths and commands, or keys of a translated text, so that no
  * language needs its own copy. `state` and `evidence` are our own record and never shown, `aliases` only feed the search.
  * `solo`: it also answers other people, with the sign-in of whoever connected it. `each`: what an administrator chooses so that everybody signs in alone.
+ * `alone`: what its owner chooses so that it answers nobody else.
  * An agent that cannot be connected says `why`, and which products work `instead`.
  */
 type Agent = {
   id: string; name: string; vendor: string; group: string; usual?: true; aliases?: string[]; state: string; docs: string; evidence?: string
   add?: string; path?: string; snippet?: Snippet; snippetFor?: string; older?: { for: string; snippet: string }; then?: Then; needs?: string[]; link?: string; phone?: true
-  solo?: true; each?: string; notes?: string[]; why?: string; instead?: string[]
+  solo?: true; each?: string; alone?: string; notes?: string[]; why?: string; instead?: string[]
 }
 /** `front`: the tabs of the first screen. `makers`: other names of the companies, for the search. */
 type Directory = { front: string[]; makers: Record<string, string[]>; agents: Agent[] }
@@ -74,11 +75,11 @@ const LISTED = ['tested', 'documented', 'bridge']
 const REFUSED = ['waiting', 'none']
 /** What a product mainly is for the person who uses it, by its maker's own description. Every one is a text `group-…`, and they are shown in this order. */
 const GROUPS = ['coding', 'personal', 'client', 'builder', 'business'], WAYS = ['command', 'inside', 'chat', 'file', 'settings']
-const THEN = ['opens', 'asks', 'run', 'type', 'press'] as const, NEEDS = ['paid', 'admin', 'us', 'adult', 'google', 'history', 'english', 'computer', 'node', 'mac', 'windows', 'android', 'self']
-const NOTES = ['owner', 'phone', 'no-phone', 'desktop', 'bot', 'claude-code', 'chat', 'model', 'server'], WHY = ['maker', 'key', 'shared', 'engine', 'unknown']
+const THEN = ['opens', 'asks', 'maybe', 'run', 'type', 'press'] as const, NEEDS = ['paid', 'admin', 'us', 'adult', 'google', 'history', 'english', 'computer', 'node', 'mac', 'windows', 'android', 'self']
+const NOTES = ['owner', 'phone', 'no-phone', 'desktop', 'bot', 'claude-code', 'chat', 'model', 'chatgpt', 'members', 'runs', 'program'], WHY = ['maker', 'key', 'id', 'shared', 'engine', 'unknown']
 /** Links that open an app in place of a web page: one form per product, as its maker documents it. */
 const APPS: Record<string, string> = {
-  cursor: 'cursor://anysphere.cursor-deeplink/mcp/install?name=a2a&config=', goose: 'goose://extension?url=', qoder: 'qoder://aicoding.aicoding-deeplink/mcp/add?name=a2a&config=', 'github-copilot-vscode': 'vscode:mcp/install?',
+  cursor: 'cursor://anysphere.cursor-deeplink/mcp/install?name=a2a&config=', goose: 'goose://extension?url=', 'qoder-ide': 'qoder://aicoding.aicoding-deeplink/mcp/add?name=a2a&config=', 'lm-studio': 'lmstudio://add_mcp?name=a2a&config=', 'github-copilot-vscode': 'vscode:mcp/install?',
 }
 /** The program that signs in for agents that cannot. It keeps one sign-in per address and options, so both commands carry the same, and the name keeps two agents on one computer apart. */
 const HELPER = 'mcp-remote@0.19.1', helped = (a: Agent): string[] => ['{endpoint}', '--authorize-param', `agent=${a.id}`]
@@ -188,14 +189,14 @@ function steps(t: Words, lang: string, endpoint: string | null) {
   })
   /** With the helper a person signs in first, before the agent is touched. */
   const signIn = (a: Agent, spot: string): string[] => a.state === 'bridge' ? [] : signs(a, spot)
-  const first = (a: Agent, spot: string): string => a.state !== 'bridge' ? '' : [`<p>${e('agent-bridge')}</p>`, block(`${spot}-first-${a.id}`, firstCommand(a)), ...signs(a, `${spot}-run`), `<p>${e('agent-bridge-done')}</p>`].join('\n')
+  const first = (a: Agent, spot: string): string => a.state !== 'bridge' ? '' : [`<p>${e('agent-bridge')}</p>`, block(`${spot}-first-${a.id}`, firstCommand(a)), ...signs(a, `${spot}-run`), `<p>${[e('agent-bridge-done'), ...a.needs?.includes('computer') ? [] : [e('agent-bridge-server')]].join(gap)}</p>`].join('\n')
   const link = (a: Agent): string => a.link && endpoint !== null ? `<p><a class="open" href="${esc(filled(a.link, endpoint))}"${APPS[a.id] ? '' : ' rel="noopener noreferrer" target="_blank"'}>${e(APPS[a.id] ? 'agent-app' : 'agent-link')}</a></p>` : ''
   const add = (a: Agent, spot: string): string => [first(a, spot), `<p>${how(a)}</p>`, keep(a), block(`${spot}-add-${a.id}`, written(a.snippet || '{endpoint}'), a.snippetFor)].filter(Boolean).join('\n')
   const older = (a: Agent, spot: string): string => a.older ? block(`${spot}-older-${a.id}`, a.older.snippet, a.older.for) : ''
   const needs = (a: Agent): string => a.needs || a.phone ? `<p class="needs">${[...(a.needs ?? []).map(n => `need-${n}`), ...(a.phone ? ['agent-phone'] : [])].map(k => `<span>${e(k)}</span>`).join('')}</p>` : ''
   const said = (lines: string[]): string => lines.map(s => `<p class="mind">${s}</p>`).join('')
   /** Who acts with this sign-in: a person must know it before connecting. */
-  const mind = (a: Agent): string => said([...a.solo ? [e('agent-solo')] : [], ...a.each ? [e('agent-each').replace('{path}', () => path(a.each!))] : []])
+  const mind = (a: Agent): string => said([...a.solo ? [e('agent-solo')] : [], ...a.alone ? [e('agent-alone').replace('{path}', () => path(a.alone!))] : [], ...a.each ? [e('agent-each').replace('{path}', () => path(a.each!))] : []])
   const notes = (a: Agent): string => said((a.notes ?? []).map(n => e(`note-${n}`)))
   const docs = (a: Agent): string => `<p><a href="${esc(a.docs)}" rel="noopener noreferrer" target="_blank">${e('agent-docs')}</a></p>`
   const all = (a: Agent, spot: string): string => [
