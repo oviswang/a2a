@@ -19,7 +19,7 @@ const c = new pg.Client({ connectionString: adminUrl }); let p: Shape, w: World
 const home = mkdtempSync(join(tmpdir(), 'a2a-erase-'))
 before(async () => {
   await c.connect(); p = await likeProduction(c, adminUrl)
-  const db = new Db(p.login, 8); await seedDemo(db); w = new World(p.at(p.from), db); w.clock = new Date()
+  const db = new Db(p.login, 8); await seedDemo(db); w = new World(p.at(p.from), db); w.clock = new Date(); w.env.orgLearning = 'on'          // leaving a question belongs to it
   await withClient(p.at(p.from), async (x) => { for (const org of ['large', 'other']) await fill(x, { org, people: 6, capabilities: 4, assets: 60, revisions: 2, receipts: 20 }) })
   await w.sql(`INSERT INTO attention_told(org_id,user_id,told_at) VALUES ('large','user_large-p1',now()), ('large','user_large-p2',now()), ('other','user_other-p1',now())`)
   await w.sql(`INSERT INTO connections(id,user_id,client_id,client_kind,mode,bound_org,bound_membership_epoch,grant_id) VALUES ('conn_tied','user_large-p3','cl','codex','single_org','large',1,'grant_tied'), ('conn_free','user_large-p1','cl','codex','session',NULL,NULL,NULL)`)
