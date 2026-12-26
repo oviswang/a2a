@@ -3,13 +3,13 @@
  * act.ts. Read here is only what the operations of the same person would answer, and nothing that is kept as reading what others said.
  */
 import type { Ctx, Env, Permission } from '#core/types.ts'
-import { OWNERS_ONLY } from '#core/execute.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
 import { formatRef } from '#core/util.ts'
 import { insideOwn, shut } from '#ops/identity.ts'
 import { accessParams, isKeeper, maintains } from './access.ts'
 import { owned, person, placesOf, read, unless, within, type Place } from './act.ts'
 import { latestVisible } from './assets/common.ts'
+import { governsAll } from './assets/rights.ts'
 import { deliveryName } from './capabilities/defaults.ts'
 import { onlyVisible } from './capabilities/graph.ts'
 import { environmentName } from './capabilities/reviews.ts'
@@ -44,13 +44,13 @@ export const viewLicenses = (env: Env, userId: string, orgId?: string): Promise<
 export interface Kept { id: string; title: string; note: string | null }
 /** By organization, where this person is a maintainer or an owner. `list` gives one more than fits, to tell that there are more. */
 const keptBy = (env: Env, userId: string, list: (c: Ctx) => Promise<Kept[]>): Promise<{ place: Place; items: Kept[]; more: boolean }[]> => person(env, userId, async (ctx) => {
-  const out: { place: Place; items: Kept[]; more: boolean }[] = []; let closed = false
+  const out: { place: Place; items: Kept[]; more: boolean }[] = []; let closed = ''
   for (const { owner: _, ...place } of await placesOf(ctx)) await insideOwn(ctx, place.id, true, async (c) => {
     if (!isKeeper(c)) return
-    if (await shut(c)) { closed = true; return }
+    const why = await shut(c); if (why) { closed = why; return }
     const items = await list(c); out.push({ place, items: items.slice(0, MANY), more: items.length > MANY })
   })
-  return out.length ? out : closed ? fail('UNAVAILABLE', OWNERS_ONLY) : fail('FORBIDDEN', '只有组织的维护人和所有者可以打开这一页。')
+  return out.length ? out : closed ? fail('UNAVAILABLE', closed) : fail('FORBIDDEN', '只有组织的维护人和所有者可以打开这一页。')
 })
 /** In which of one's own organizations `look` finds something. A refusal of one counts only where no other finds it. */
 async function findIn<T>(ctx: Ctx, orgId: string | undefined, look: (c: Ctx, place: Place) => Promise<T>): Promise<{ choose: Place[] } | T> {
@@ -66,11 +66,11 @@ async function findIn<T>(ctx: Ctx, orgId: string | undefined, look: (c: Ctx, pla
 export const viewRestricted = (env: Env, userId: string) => keptBy(env, userId, async (c) => (await c.tx.rows(`SELECT * FROM (SELECT DISTINCT ON (s.asset_id) s.asset_id AS id, v.title, NULL AS note FROM asset_access($1,$2,$3) a JOIN assets s ON s.org_id=app_org() AND s.asset_id=a.asset_id
     JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision WHERE a.can_see AND v.scope<>'org' AND ($4 OR s.maintainer_id=$1) ORDER BY s.asset_id, v.revision DESC) x ORDER BY title, id LIMIT ${MANY + 1}`, [...accessParams(c), c.org.permissions.has('owner')])) as unknown as Kept[])
 /** `title`: null where this person looks after something that they may not open themselves. */
-export type AccessView = { choose: Place[] } | { place: Place; id: string; title: string | null; versions: { revision: number; status: string; scope: string }[]; grants: Obj[]; members: { id: string; alias: string; permissions: Permission[] }[] }
+export type AccessView = { choose: Place[] } | { place: Place; id: string; title: string | null; versions: { revision: number; status: string; scope: string }[]; /** May open all versions, also later ones, to others. */ all: boolean; grants: Obj[]; members: { id: string; alias: string; permissions: Permission[] }[] }
 export const viewAccess = (env: Env, userId: string, id: string, orgId?: string): Promise<AccessView> => person(env, userId, (ctx) => findIn(ctx, orgId, async (c, place) => {
-  const first = await read(c, 'list_access', { asset_id: id, limit: 1 }); if (await shut(c)) return fail('UNAVAILABLE', OWNERS_ONLY)
+  const first = await read(c, 'list_access', { asset_id: id, limit: 1 }); const why = await shut(c); if (why) return fail('UNAVAILABLE', why)
   const grants = await whole(c, 'list_access', { asset_id: id }, 'grants'), members = await whole(c, 'list_members', { limit: 100 }, 'members')
-  return { place, id, title: (await latestVisible(c, id))?.['title'] ?? null, versions: first['versions'], grants: grants.sort((a, b) => a['member'].localeCompare(b['member'])), members: members.map((m) => ({ id: m['user_id'], alias: m['alias'], permissions: m['permissions'] })) }
+  return { place, id, title: (await latestVisible(c, id))?.['title'] ?? null, versions: first['versions'], all: await governsAll(c, id), grants: grants.sort((a, b) => a['member'].localeCompare(b['member'])), members: members.map((m) => ({ id: m['user_id'], alias: m['alias'], permissions: m['permissions'] })) }
 }))
 
 /** What the organization can recommend, with what it recommends now. */
@@ -82,7 +82,7 @@ export type RecommendView = { choose: Place[] } | { place: Place; id: string; ti
 export const viewRecommended = (env: Env, userId: string, id: string, orgId?: string): Promise<RecommendView> => person(env, userId, (ctx) => findIn(ctx, orgId, async (c, place) => {
   const versions = await onlyVisible(c, await c.tx.rows(`SELECT * FROM capability_versions WHERE org_id=app_org() AND capability_id=$1 ORDER BY revision DESC LIMIT ${FEW}`, [id])); if (!versions.length) return notFound()
   if (!isKeeper(c)) return fail('FORBIDDEN', '只有组织的维护人和所有者可以打开这一页。')
-  if (await shut(c)) return fail('UNAVAILABLE', OWNERS_ONLY)
+  const why = await shut(c); if (why) return fail('UNAVAILABLE', why)
   const now: Recommended[] = []
   for (const d of await c.tx.rows(`SELECT d.*, s.state FROM defaults d LEFT JOIN adaptation_state s ON s.org_id=d.org_id AND s.capability_id=d.capability_id AND s.capability_revision=d.capability_revision AND s.task_scope=d.task_scope AND s.env_id=d.env_id WHERE d.org_id=app_org() AND d.capability_id=$1 ORDER BY d.task_scope, d.env_id`, [id]))
     now.push({ task: d['task_scope'], env: d['env_id'], where: await environmentName(c, d['env_id']), revision: d['capability_revision'], state: d['status'] === 'active' ? 'active' : ['quarantined', 'retired'].includes(d['state']) ? d['state'] : 'suspended', generation: d['generation'], due: d['revalidate_at'],

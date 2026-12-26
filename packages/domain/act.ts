@@ -6,7 +6,7 @@
  */
 import type { Ctx, Env, Op, Permission } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
-import { admit, OWNERS_ONLY, REFUSALS, stillMember, validate } from '#core/execute.ts'
+import { admit, REFUSALS, stillMember, validate } from '#core/execute.ts'
 import { AppError, fail, fromDatabase, notFound } from '#core/errors.ts'
 import { refuseWhenStopped, goesOn, writesStopped } from '#core/stop.ts'
 import { digestOf, formatRef, parseRef, sameName, tail, type Json } from '#core/util.ts'
@@ -50,7 +50,7 @@ export const placesOf = async (ctx: Ctx): Promise<(Place & { owner: boolean })[]
 }
 export const person = <T>(env: Env, userId: string, fn: (ctx: Ctx) => Promise<T>): Promise<T> => asPerson(env, userId, NO_CONNECTION, fn)
 /** Inside one's own organization as its operations are. The browser session of the person counts as separate from others, as it does for confirmations. */
-export const within = <T>(ctx: Ctx, orgId: string, fn: (c: Ctx) => Promise<T>): Promise<T> => insideOwn(ctx, orgId, true, async (c) => (await shut(c) ? fail('UNAVAILABLE', OWNERS_ONLY) : fn(c)))
+export const within = <T>(ctx: Ctx, orgId: string, fn: (c: Ctx) => Promise<T>): Promise<T> => insideOwn(ctx, orgId, true, async (c) => { const why = await shut(c); return why ? fail('UNAVAILABLE', why) : fn(c) })
 const op = (name: string): Op => getOp(name)!
 /** Which of these organizations are being closed, for the pages that ask for a yes: they know an organization by its number only. One this person does not belong to is not among them. */
 export const viewClosing = (env: Env, userId: string, ids: (string | null)[]): Promise<Map<string, Closing>> => person(env, userId, async (ctx) => {
@@ -297,7 +297,7 @@ export const viewProposal = (env: Env, userId: string, id: string): Promise<Prop
     const found = await insideOwn(ctx, place.id, true, async (c) => {
       const at = await unless(['NOT_FOUND'], standingOf(c, id))
       if (!at) return undefined
-      if (await shut(c)) return fail('UNAVAILABLE', OWNERS_ONLY)
+      const why = await shut(c); if (why) return fail('UNAVAILABLE', why)
       const proposal = await read(c, 'get_submission', { submission_id: id })
       const became = proposal['result_ref'] ? await unless(['NOT_FOUND'], standsNow(c, proposal['result_ref'])) ?? null : null, checked = became?.status === 'candidate' && at.own && (await toldAuthor(c, [{ type: 'asset', ...parseRef(proposal['result_ref'])! }])).values().next().value
       return { place, owner, proposal, became: checked && CHECKED.has(checked.status) ? { ...became!, status: checked.left ? 'check_so_far' : `check_${checked.status}` } : became, digest: digestOf(['resolve_submission', c.org.id, proposal]), chosen: await chosenFor(c, proposal), ...at, alone: !await otherKeepers(c) }
@@ -322,7 +322,7 @@ export const viewQuestion = (env: Env, userId: string, id: string): Promise<Ques
     const found = await insideOwn(ctx, place.id, true, async (c): Promise<QuestionView | undefined> => {
       const q = await c.tx.one(`SELECT q.task_kind, q.settled, q.audience, ${OWN} AS mine FROM questions q WHERE ${SEES} AND (${OWN} OR ${NOT_OWN}) AND q.question_id=$4`, [...seesParams(c), id])
       if (!q) return undefined
-      if (await shut(c)) return fail('UNAVAILABLE', OWNERS_ONLY)
+      const why = await shut(c); if (why) return fail('UNAVAILABLE', why)
       const named: Record<string, string> = {}, base: Asked = { place, owner, alone: !await otherKeepers(c), off: env.orgLearning === 'off', named }
       const name = async (refs: unknown[]) => { for (const ref of new Set(refs)) { const m = typeof ref === 'string' && await sharedMethod(c, ref); if (m) named[m.ref] = m.title } }
       if (q['mine']) {
@@ -355,7 +355,7 @@ export const viewReport = (env: Env, userId: string, id: string): Promise<Report
       const row = await issueHere(c, id); if (!row) return undefined
       const at: Node = { type: row['target_type'], id: row['target_id'], revision: row['target_rev'] }, of = at.type === 'delivery' ? await capabilityOf(c, at) : at, keeper = await maintains(c, of.type === 'asset' ? 'asset' : 'capability', of.id)
       if (!keeper && row['follow_up_by'] !== c.org.alias) return undefined
-      if (await shut(c)) return fail('UNAVAILABLE', OWNERS_ONLY)
+      const why = await shut(c); if (why) return fail('UNAVAILABLE', why)
       let issue: Obj | undefined
       for (let cursor: string | undefined; !issue;) { const page = await read(c, 'list_issues', { target: nodeRef(at), ...(cursor ? { cursor } : {}) }); issue = page['issues'].find((x: Obj) => x['issue_id'] === id); if (!(cursor = page['next_cursor'])) break }
       if (!issue) return fail('CONFLICT', CHANGED)

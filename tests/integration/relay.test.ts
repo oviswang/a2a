@@ -47,7 +47,7 @@ test('SYNTHETIC from A to B: found from the goal alone, used under its exception
   lin = await client('lin', 'Claude Code'); eve = await client('eve', 'Claude Code'); kim = await client('kim', 'Codex')
   const submission = await send_in(lin, 'lin', 'prepare_share', METHOD)
   assert.doesNotMatch(main(await page('lin', `/do/proposal/${submission}`)), /value="accept"/, 'nobody accepts their own'); method = await takes('kim', submission, '样片乙（虚构）')
-  await owner.call('assign_maintainer', { type: 'asset', id: method.split('@')[0], user_id: 'user_lin' })                      // lin goes on looking after it, until he goes
+  await owner.confirmed('assign_maintainer', { type: 'asset', id: method.split('@')[0], user_id: 'user_lin' })                      // lin goes on looking after it, until he goes
 
   bo = await joins('bo', 'member', 'Codex', true)
   // Registered before anybody begins, also the one that will come to nothing. Whoever does the work is not told of a method.

@@ -1,3 +1,4 @@
+import { JOINER, markHidden } from '#contracts/content-checks.mjs'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 
 export type Json = null | boolean | number | string | Json[] | { [k: string]: Json }
@@ -50,23 +51,17 @@ export const UNTRUSTED = '这一步目前只能在 Claude Code 或 Codex 里通�
 export const oneOrg = (env: { appOrigin: string }): string => `这个连接始终使用同一个组织。要换一个，请本人在 ${manageUrl(env)} 断开这个连接，再在这个客户端重新连接 A2A.FUN，并选择另一个组织。`
 /** What people add to their agent. */
 export const serviceUrl = (env: { appOrigin: string; mcpResource?: string }): string => env.mcpResource ?? `${env.appOrigin}/mcp`
-/**
- * A joiner that a word is written with, for use inside a regular expression with the flag u: exactly one, between two letters or marks of the same script that has them.
- * Persian, Urdu, Hindi and Bengali cannot be spelled without. Anywhere else a joiner is only something that a reader does not see.
- */
-export const JOINED = `(?=[\\u200c\\u200d])(?:${['Arab', 'Beng', 'Deva', 'Gujr', 'Guru', 'Knda', 'Mlym', 'Orya', 'Sinh', 'Taml', 'Telu'].map((s) => String.raw`(?=[\p{L}\p{M}])\p{scx=${s}}`).map((x) => String.raw`(?<=${x})[\u200c\u200d](?=${x})`).join('|')})`
 /** Two names that people would take for one. A joiner may be all that tells them apart, and nobody sees that. */
 export const sameName = (a: string, b: string): boolean => { const n = (s: string) => s.normalize('NFKC').replace(/[\u200c\u200d]/g, '').trim().replace(/\s+/g, ' ').toLowerCase(); return n(a) === n(b) }
 /** How a long title or question begins, where it only has to be recognized. */
 export const brief = (s: string): string => ([...s].length > 60 ? `${[...s].slice(0, 60).join('')}…` : s)
 /** The end of an id, to tell two organizations with one name apart. */
 export const tail = (id: string): string => `…${id.slice(-6)}`
-const UNSEEN = String.raw`[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]`, NOT_IN_NAMES = new RegExp(`(?!${JOINED})${UNSEEN}`, 'gu')
+const NOT_IN_NAMES = new RegExp(String.raw`(?!${JOINER})[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]`, 'gu')
 /** A name on one line and in reading order: somebody else decides on it, so nothing in it may be invisible or change what stands next to it. Only the joiners of its own spelling stay. */
 export const plainName = (s: string): string => s.replace(NOT_IN_NAMES, '').replace(/\s+/g, ' ').trim()
-const NOT_IN_TITLES = new RegExp(`(?!${JOINED}|(?<=[\\p{ExtPict}\\p{EMod}\\uFE0F])\\u200D(?=\\p{ExtPict}))${UNSEEN}`, 'gu')
 /** What a member called something, on one line, without anything a reader does not see. The joiners that words in Arabic and Indian scripts and drawn signs are written with stay, one at a time. */
-export const plainTitle = (s: string): string => s.replace(/\s+/g, ' ').replace(NOT_IN_TITLES, '').replace(/ +/g, ' ').trim() || '…'
+export const plainTitle = (s: string): string => markHidden(s.replace(/\s+/g, ' '), () => '').replace(/ +/g, ' ').trim() || '…'
 /**
  * Installed Companions send nothing that says so but the name they registered under (packages/companion-core/src/oauth.mjs). Any client may
  * take it: that brings a longer list and another order of choices on the consent page, and no rights.

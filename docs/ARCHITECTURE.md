@@ -51,8 +51,10 @@ the person's own pages (/do) ───────────── browser ses
    under its locks. Set `confirmSometimes: true` next to it (without it the call fails): clients show the person the text themselves
    unless a tool's `_meta['a2a/confirm']` is `always`. A stored preview is hidden once `orgs.rights_epoch`
    has moved past the one it was made under, and from everyone but owners while `access_paused` is on.
-   `give_feedback` has no page and no way back: the agent shows the exact words and sends them after a yes in the chat.
-   The pages exist in Chinese and English (`apps/service/words.ts`). Translation happens only when a page is drawn:
+   Short texts such as feedback, a follow-up, a note on a check or a trial result have no page and no way back: the agent shows the exact words and sends them after a yes in the chat.
+   The source of a page holds Chinese and English (`apps/service/words.ts`). The other 18 languages of the website stand in `apps/service/texts/<tag>.json`, read by `texts.ts`:
+   the English is the key, a text that is missing is shown in English, and a language is offered once its file is complete and checked (`node scripts/texts.ts <tag> checked`).
+   Translation happens only when a page is drawn:
    the stored preview and its digest never change, and text that a person wrote is shown exactly as written. A new
    operation title, preview key or fixed sentence needs its English there, or `service-language.test.ts` fails.
    Agents and programs always get English. `apps/service/answers.ts` translates where an answer leaves the service (MCP and `/v1`):

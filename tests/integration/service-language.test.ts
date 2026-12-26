@@ -1,6 +1,7 @@
 /** The trusted pages in English: complete, as strong as the Chinese ones, and never a word of a person's text changed. */
 import test, { after } from 'node:test'
 import { createHash } from 'node:crypto'
+import { byColleague } from './second-author.ts'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -177,7 +178,7 @@ test('an error without a translation keeps its own words after the meaning of it
 test('the confirm page of every operation is in English, and neither preview nor digest knows the language', async () => {
   const w = await world(), s = await startTestService(w)
   try {
-    await w.sql(`UPDATE orgs SET name='Demo studio' WHERE id='studio'`)
+    await byColleague(w); await w.sql(`UPDATE orgs SET name='Demo studio' WHERE id='studio'`)
     for (const u of ['ana', 'bo']) await w.join(u, 'studio', ['member', 'maintainer']); await w.join('kim', 'studio')
     const at = (u: string) => w.session(u, 'claude_code', 'studio'), [mei, ana, bo, lin, zhou] = [await at('mei'), await at('ana'), await at('bo'), await at('lin'), await at('zhou')]
     const seen = new Set<string>(), browsers = new Map<string, Browser>()
@@ -203,12 +204,12 @@ test('the confirm page of every operation is in English, and neither preview nor
     await w.join('ned', 'guild'); const fixed = await w.connect('ned', 'other', { singleOrg: 'guild' }); await look(fixed, 'accept_invite', { invitation_id }, ...joining, 'To use this organization, connect again in the agent afterwards')
     await w.sql('UPDATE connections SET bound_org=NULL WHERE id=$1', [fixed.principal.connectionId]); await look(fixed, 'accept_invite', { invitation_id }, ...joining, 'the connection that asked always uses it from then on. Automatic lookup stays off.')
     await look(mei, 'set_member_permissions', { user_id: 'user_lin', permissions: ['owner'] }, 'Current permissions', 'New permissions', 'agents can go on')
-    await look(mei, 'remove_member', { user_id: 'user_zhou' }, '<dt>Member to remove</dt><dd>zhou</dd>', 'ends at once. Versions already accepted are kept. What they have already read, copied or downloaded cannot be recalled.')
-    await look(lin, 'leave_org', { org_id: 'studio' }, 'Leave an organization', 'Versions you can download first', '<dt>Version</dt><dd>skill@1</dd>', 'Your access to this organization ends at once. Versions already accepted are kept and go on showing your name, and feedback you wrote is kept too. Notes you wrote when you looked at old work again are erased. What you', 'After you leave you cannot')
+    await look(mei, 'assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_ana' }, '<dt>Maintainer from now on</dt><dd>ana</dd>', 'Versions and history stay as they are.'); await look(mei, 'remove_member', { user_id: 'user_zhou' }, '<dt>Member to remove</dt><dd>zhou</dd>', 'ends at once. Versions already accepted are kept. What they have already read, copied or downloaded cannot be recalled.')
+    await look(lin, 'leave_org', { org_id: 'studio' }, 'Leave an organization', 'Versions you can download first', '<dt>Version</dt><dd>skill@1</dd>', 'Your access to this organization ends at once. Versions already accepted are kept and go on showing your name. Feedback, issue records, follow-ups, notes on workflow checks and trial results that you sent are kept too. Questions you left and proposals that nobody has accepted yet are withdrawn, and their text is erased. Notes you wrote when you looked at old work again are erased. What you', 'After you leave you cannot')
     await mei.call('set_org_controls', { exports_paused: true })
     await look(mei, 'set_org_controls', { exports_paused: false, auto_suggest: true }, 'Pause exports: on', 'Pause exports: off', 'Automatic lookup by members: on', 'Takes effect as soon as you confirm.')
     await go(mei, 'set_org_controls', { exports_paused: false, auto_archive: true }, 'still waiting will be archived automatically too')
-    for (const backups of ['delete_with_content', 'expire_normally']) await look(mei, 'request_org_closure', { keep_days: 30, backups }, 'Nothing is deleted right after you confirm.', 'the service operator deletes the content and the backups', '<li>Unused invitations</li>')
+    await look(mei, 'request_org_closure', { keep_days: 30 }, 'Nothing is deleted right after you confirm.', 'members can no longer read the content, and the service operator deletes it', 'backups are kept for 30 days at most', '<li>Unused invitations</li>')
     await go(mei, 'manage_license', { action: 'create', license_id: 'new-license', label: 'Teaching', purposes: ['internal_review', 'teaching'], can_read: true, can_modify: true, valid_until: '2027-06-01T00:00:00Z' }, 'Create a license', '<dd>Added: Teaching</dd>', '<li>Internal review</li><li>teaching</li>', '<dt>Reading allowed</dt><dd>Added: Yes</dd>', 'Added: 1 Jun 2027, 08:00 (UTC+8, Singapore time)')
     await look(mei, 'manage_license', { action: 'update', license_id: 'new-license', valid_until: null }, 'Allow more under a license', '08:00 (UTC+8, Singapore time) changes to No end date', 'Takes effect for every version under this license')
     await look(mei, 'grant_access', { asset_id: 'skill', user_id: 'user_zhou', actions: ['read', 'download'], purpose: 'share' }, '<dt>Member</dt><dd>zhou</dd>', '<li>Read</li><li>Download</li>', '<dt>Purpose</dt><dd>share</dd>', 'All versions', 'No end date')
@@ -217,7 +218,7 @@ test('the confirm page of every operation is in English, and neither preview nor
     const inEnglish = (kind: 'skill' | 'knowledge') => ({ ...share(kind), title: `Example ${kind}`, ...(kind === 'skill' ? { payload: { inputs: 'two spans', steps: 'compare them', outputs: 'overlap or not' } } : { payload: { source: 'Delivery specs', valid_from: '2026-12-10T00:00:00+08:00', scope: 'org' }, details: { statement: 'The frame rate is 25', source_digest: 'a'.repeat(64) } }) })
     await look(lin, 'prepare_share', inEnglish('skill'), 'Submit a proposal', '<dt>Purpose</dt><dd>Share</dd>', '<dt>Type</dt><dd>Skill</dd>', 'Everyone in the organization', 'You and the maintainers', 'All of it is new. It is listed below.', '<code>{"type":"boolean"}</code>', '<li>Chinese</li>')
     await look(lin, 'prepare_share', { ...inEnglish('knowledge'), audience: 'restricted', reader_ids: ['user_zhou'], reviewer_id: 'user_ana' }, 'Only people who were given access', '<li>zhou</li>', '<dd>You and ana</dd>', '<dt>Scope</dt><dd>org</dd>', '10 Dec 2026, 00:00 (UTC+8, Singapore time)')
-    await look(lin, 'prepare_share', { ...inEnglish('skill'), title: 'Unfinished', details: { ...complete.skill.details, search_words: ['caption\u202e'] }, origin: undefined, reviewer_id: 'user_ana' }, '<dt>Still missing</dt>', 'You, ana and the maintainers', 'Incomplete. It must be completed before review', 'We cannot verify which organization the content comes from')
+    await look(lin, 'prepare_share', { ...inEnglish('skill'), title: 'Unfinished', details: { ...complete.skill.details, search_words: ['caption\u2060'] }, origin: undefined, reviewer_id: 'user_ana' }, '<dt>Still missing</dt>', 'You, ana and the maintainers', 'Incomplete. It must be completed before review', 'We cannot verify which organization the content comes from')
     await look(zhou, 'propose_change', { baseline_ref: 'skill@1', title: 'Better check', payload: inEnglish('skill').payload, details: complete.skill.details, counterexample: { input: '[0,1000) and [1000,1800)', expected: 'none', observed: 'overlap' }, expected_change: 'touching is fine', regression_refs: ['failure@1'], rollback_ref: 'skill@1', rollback_when: 'two false alarms in a week', origin: { org_id: 'studio' } },
       '<dt>Purpose</dt><dd>Change</dd>', '<dt>Observed</dt><dd>overlap</dd>', ' changes to Better check', '<dt>Regression samples</dt>', '<dt>Roll back to</dt><dd>skill@1</dd>', '<dt>When to roll back</dt><dd>two false alarms in a week</dd>')
 

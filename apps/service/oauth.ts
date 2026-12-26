@@ -9,7 +9,7 @@ import { openConnection, takeOver, type Choice } from '#domain/connect.ts'
 import { knownAgent, UNNAMED } from './agents.ts'
 import { isLoopback, type ServiceConfig } from './config.ts'
 import { html, page } from './html.ts'
-import { inLang, langOf, otherLanguage } from './language.ts'
+import { inLang, tagOf, otherLanguage } from './language.ts'
 import { DAY, GRANT_SECONDS, keepClient, keepGrant, oauthAdapter } from './oauth-store.ts'
 import { HttpError } from './respond.ts'
 
@@ -114,7 +114,7 @@ const RESPONSE_MODES = ['query', 'fragment']
 /** `agent`: what a helper program said of itself, see agents.ts. It keeps its registration in a folder of its own, where adding the entry again does not reach. */
 function failed(res: object, req: Pick<Request, 'method' | 'path'>, code: string, agent?: unknown): string {
   const t = inLang(res), gone = code === 'invalid_client', helper = gone && typeof agent === 'string' && !!knownAgent([agent])
-  return page(t('无法完成授权', 'The authorization could not be completed'), html`<p>${gone ? t('这个入口太旧了。请在你的智能体里删掉 A2A.FUN，再重新添加。如果是管理员配置的，请管理员这样做。', 'This entry is too old. Remove A2A.FUN from your agent and add it again. If an administrator set it up, ask them to do that.') : t('请回到你的智能体重新发起连接。', 'Go back to your agent and start the connection again.')}</p>${helper && html`<p>${t('还是不行，就删除你的主文件夹里的 .mcp-auth 文件夹，再重新开始。所有用这个辅助程序的服务都会因此退出登录。', 'Or delete the folder .mcp-auth in your home folder and start again. This signs out every service that uses this helper program.')}</p>`}<p class="muted">${t('错误代码：', 'Error code: ')}<code>${code}</code></p>`, langOf(res), otherLanguage(req, langOf(res)))
+  return page(t('无法完成授权', 'The authorization could not be completed'), html`<p>${gone ? t('这个入口太旧了。请在你的智能体里删掉 A2A.FUN，再重新添加。如果是管理员配置的，请管理员这样做。', 'This entry is too old. Remove A2A.FUN from your agent and add it again. If an administrator set it up, ask them to do that.') : t('请回到你的智能体重新发起连接。', 'Go back to your agent and start the connection again.')}</p>${helper && html`<p>${t('还是不行，就删除你的主文件夹里的 .mcp-auth 文件夹，再重新开始。所有用这个辅助程序的服务都会因此退出登录。', 'Or delete the folder .mcp-auth in your home folder and start again. This signs out every service that uses this helper program.')}</p>`}<p class="muted">${t('错误代码：', 'Error code: ')}<code>${code}</code></p>`, tagOf(res), otherLanguage(req, tagOf(res)))
 }
 
 // The provider's own router ignores letter case and a trailing slash. Only these exact paths reach it, so nothing passes the checks below by a variant.

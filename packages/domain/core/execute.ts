@@ -2,6 +2,7 @@ import { Ajv2020, type ValidateFunction } from 'ajv/dist/2020.js'
 import addFormats from 'ajv-formats'
 import type { Ctx, Env, Op, OrgScope, Permission, Principal, Result } from './types.ts'
 import type { Tx } from './db.ts'
+import { refuseWhenOver } from './closing.ts'
 import { AppError, fail, fromDatabase } from './errors.ts'
 import { tooLong } from './bounds.ts'
 import { goesOn, paused, refuseNewLearning, refuseWhenStopped } from './stop.ts'
@@ -44,6 +45,8 @@ function notByAgent(env: Env, op: Op, input: unknown): never {
  */
 export async function admit(env: Env, tx: Tx, op: Op, org: Pick<OrgScope, 'id' | 'permissions' | 'trusted'>, shut: { access_paused: boolean; writes_paused: boolean }, input?: unknown, approved = false): Promise<void> {
   if (shut.access_paused && !org.permissions.has('owner')) fail('UNAVAILABLE', OWNERS_ONLY)
+  // One that is being closed has its writes paused for as long as that lasts, so nobody else is asked for this.
+  if (shut.writes_paused && op.name !== 'cancel_org_closure') await refuseWhenOver(tx, org.id, env.now())
   if (!(op.allow ?? ['member']).some((x) => org.permissions.has(x))) fail('FORBIDDEN', '你在当前组织没有执行此操作的权限。')
   refuseNewLearning(env, op, approved ? undefined : input)
   if (op.sensitive && !org.trusted) notByAgent(env, op, input)

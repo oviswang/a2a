@@ -175,7 +175,7 @@ test('a pass by a judgment that was withdrawn can neither keep a dispute open no
   await mei.call('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_ana' })
   // Both the ruling already shown and a new one: the pass it would confirm rests on nothing any more.
   await rejects(kim.call('adjudicate', {}, { intentId: asked.intent_id }), 'PRECONDITION'); await rejects(eva.call('adjudicate', ruling), 'PRECONDITION')
-  assert.deepEqual(codes(await rejects(ana.call('set_default', change()), 'FORBIDDEN').then(async () => { await mei.call('assign_maintainer', { type: 'capability', id: CAP, user_id: 'user_ana' }); return rejects(ana.call('set_default', change()), 'NOT_READY') })), ['sample_failed', 'no_independent_pass'])
+  assert.deepEqual(codes(await rejects(ana.call('set_default', change()), 'FORBIDDEN').then(async () => { await mei.confirmed('assign_maintainer', { type: 'capability', id: CAP, user_id: 'user_ana' }); return rejects(ana.call('set_default', change()), 'NOT_READY') })), ['sample_failed', 'no_independent_pass'])
   // A new pass by a standing judgment makes it a dispute again, and then it can be settled.
   await review(eva); await kim.confirmed('adjudicate', ruling); await ana.confirmed('set_default', change())
   assert.equal((await zhou.call('get_capability', { capability_id: CAP, env_id: 'env-a' })).items[0].recommendation.status, 'recommended')
@@ -194,7 +194,7 @@ test('a case that must pass is passed by two people who both ran it on the same 
   const s = await crowd(), { w, mei, ana, bo, kim, lin, gil } = s
   await w.sql(`INSERT INTO delivery_versions(org_id,delivery_variant_id,revision,capability_id,capability_revision,form,template,est_tokens,digest,created_by) VALUES ('studio','form',1,$1,2,'full','先校验起止，再判断重叠','100',repeat('a',64),'user_zhou')`, [CAP])
   const ref = await add(lin, mei, share('skill', { title: '关键方法' })), approve = () => mei.call('approve_version', { ref, reason: '通过' }), promote = () => gil.call('set_default', change({ delivery: 'form@1' }))
-  for (const [type, id] of [['capability', CAP], ['asset', 'skill']]) await mei.call('assign_maintainer', { type, id, user_id: 'user_gil' })
+  for (const [type, id] of [['capability', CAP], ['asset', 'skill']]) await mei.confirmed('assign_maintainer', { type, id, user_id: 'user_gil' })
   for (const [on, ask, keeper] of [[part(ref), approve, mei], [{}, () => gil.call('set_default', change()), gil], [{ target: 'delivery:form@1' }, promote, gil]] as const) {
     // Who keeps it has given their own opinion on the case, so they are told what is missing. They are one of the two.
     await review(keeper, { ...on, cases: KEY }); const refused = async (why: string, code = 'needs_second_reviewer') => assert.deepEqual(codes(await rejects(ask(), 'NOT_READY')), [code], why)

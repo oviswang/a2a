@@ -260,7 +260,7 @@ test('leaving takes the open and answered questions along and says so before; re
   await w.sql(`UPDATE orgs SET access_paused=true WHERE id='studio'`); try { assert.deepEqual((await viewLeaving(w.env, 'user_ragna', 'studio'))!.questions, []) } finally { await w.sql(`UPDATE orgs SET access_paused=false WHERE id='studio'`) }
   await ragna.approve(chat.intent_id); await ragna.call('leave_org', {}, { intentId: chat.intent_id }); assert.deepEqual(await traces('黄色潜水艇'), []); assert.equal(await listed(kim, q['question_id']), undefined)
   const rolf = await at('rolf'), r = await left(rolf, { text: '红色蜗牛：谁批准片头' }), remove = async (who: string) => olga.call('remove_member', { user_id: `user_${who}` }), [with_, without] = [await remove('rolf'), await remove('silent')]
-  assert.deepEqual({ ...with_.preview, 移除成员: 'silent' }, without.preview, 'the owner is not told whether there are any'); assert.equal(with_.preview['说明'], '其留下的提问（如有）会一起撤回，文字会清除。')
+  assert.deepEqual({ ...with_.preview, 移除成员: 'silent' }, without.preview, 'the owner is not told whether there are any'); assert.equal(with_.preview['说明'], '其留下的提问和还没有接纳的提案（如有）会一起撤回，文字会清除。')
   await olga.approve(with_.intent_id); await olga.call('remove_member', {}, { intentId: with_.intent_id }); assert.deepEqual(await traces('红色蜗牛'), []); assert.equal((await w.sql('SELECT status FROM questions WHERE question_id=$1', [r['question_id']]))[0].status, 'withdrawn')
   assert.equal((await viewLeaving(w.env, 'user_silent', 'studio'))!.questions.length, 0)
 })

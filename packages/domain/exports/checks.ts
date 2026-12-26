@@ -17,7 +17,7 @@ export async function contentProblems(tx: Tx, rows: { ref: string; content: unkn
   for (const { ref, content } of rows) {
     // Thousands of versions take a while; others get their turn in between.
     if (performance.now() - since > 15) { await setImmediate(); since = performance.now() }
-    const rules = new Set(scan(content).map((f) => f.rule))
+    const rules = new Set(scan(content, { stored: true }).map((f) => f.rule))
     const text = strings(content).join('\n')
     // Candidate organization ids: generated ids, an upper-case "<ID>-ONLY" marker, and pasted records that name their org.
     const ids = [...text.matchAll(/\borg_[0-9a-f]{24}\b/g)].map((m) => m[0])

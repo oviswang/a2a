@@ -52,12 +52,12 @@ test('four ways to stop stand side by side, and each leaves the other three alon
 
 test('leaving in the chat is always asked on the trusted page, and says what stays, what may be downloaded and what they look after', async () => {
   const { w, as, mei, ana, bo } = await studio(), ref = await made(ana, mei, { title: '片头检查' }); await approve(mei, bo, ref)
-  await mei.call('assign_maintainer', { type: 'asset', id: ref.split('@')[0]!, user_id: 'user_ana' })
+  await mei.confirmed('assign_maintainer', { type: 'asset', id: ref.split('@')[0]!, user_id: 'user_ana' })
   const plain = await (await w.session('zhou', 'claude_code', 'studio')).call('leave_org', { org_id: 'studio' }); assert.deepEqual([plain.status, plain.preview.由你维护, plain.preview.再次加入, '可先下载的版本数' in plain.preview], ['confirmation_required', 0, '需要新的邀请。', false])
   assert.equal((await w.sql(`SELECT status FROM memberships WHERE org_id='studio' AND user_id='user_zhou'`))[0].status, 'active')
   const asked = await ana.call('leave_org', { org_id: 'studio' }); assert.deepEqual([asked.preview.由你维护, asked.preview.维护的内容, asked.preview.可先下载的版本数], [1, ['片头检查'], 1])
   // What of theirs stays, and what does not, on the page as in the chat.
-  for (const text of [plain.preview.影响, main(await (await as('zhou')).open('/do/leave/studio'))]) for (const x of [/继续显示你的名字/, /写过的反馈也会保留/, /复查旧工作时写的备注会清除/]) assert.match(text, x)
+  for (const text of [plain.preview.影响, main(await (await as('zhou')).open('/do/leave/studio'))]) for (const x of [/继续显示你的名字/, /你发出的反馈、问题记录、回访结果、工作流的检查说明和试用结果也会保留/, /复查旧工作时写的备注会清除/]) assert.match(text, x)
   // The last owner hears it at once, and gets no page to approve on.
   await rejects((await w.connect('mei')).call('leave_org', { org_id: 'studio' }), 'LAST_OWNER')
 })
@@ -66,7 +66,7 @@ test('the leaving page: a stale one is shown again, a second press and an old li
   const { w, s, mei, ana, bo, web } = await studio(), one = await made(ana, mei, { title: '片头检查' }); await approve(mei, bo, one)
   const before = await web.ana.open('/do/leave/studio')
   for (const x of ['已批准的内容留在组织', '其他组织', '需要新的邀请', '可以先下载', `下载 ${one}`]) assert.ok(main(before).includes(x), x); assert.doesNotMatch(main(before), /你的提问/)
-  await mei.call('assign_maintainer', { type: 'asset', id: one.split('@')[0]!, user_id: 'user_ana' })
+  await mei.confirmed('assign_maintainer', { type: 'asset', id: one.split('@')[0]!, user_id: 'user_ana' })
   const again = await press(web.ana, before, 'leave'); assert.equal(again.status, 409); assert.match(main(again), /刚刚有变化/); assert.match(main(again), /由你维护[\s\S]*片头检查/)
   // The operator's stop holds no one back.
   await control(w.url, 'stop-writes'); const done = await press(web.ana, again, 'leave'); await control(w.url, 'resume-writes'); assert.equal(done.status, 200); assert.match(main(done), /你已退出/)

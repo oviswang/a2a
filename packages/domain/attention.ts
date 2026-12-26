@@ -95,15 +95,16 @@ const CHECKED: Record<Heard, (n: number) => string> = { failed: (n) => `${n} 条
 const HOUR = 3_600_000, QUIET_HOURS = 20
 /** For somebody who was never told anything here: what was decided longer ago is no news. */
 const FIRST_DAYS = DECIDED_DAYS
-/** When they were told last, and how many texts of their own ended since without being handed in. */
-const lastTold = async (ctx: Ctx): Promise<{ told?: Date; unsent: number }> => {
+/** When they were told last, how many texts of their own ended since without being handed in, and how many things they looked after an owner has given to somebody else since. */
+const lastTold = async (ctx: Ctx): Promise<{ told?: Date; unsent: number; passed: number }> => {
   const r = (await ctx.tx.one(`WITH t AS (SELECT max(told_at) AS at FROM attention_told WHERE org_id=app_org() AND user_id=$1)
-    SELECT t.at, (SELECT count(*)::int ${LAPSED} AND c.org_id=app_org() AND (t.at IS NULL OR c.expires_at>t.at)) AS unsent FROM t`, lapsedParams(ctx.user.id, ctx.now)))!
-  return { ...(r['at'] ? { told: r['at'] } : {}), unsent: r['unsent'] }
+    SELECT t.at, (SELECT count(*)::int ${LAPSED} AND c.org_id=app_org() AND (t.at IS NULL OR c.expires_at>t.at)) AS unsent,
+      (SELECT count(DISTINCT l.object_ref)::int FROM audit_log l WHERE l.org_id=app_org() AND l.action='maintainer.assigned' AND l.detail->>'from'=$1 AND l.detail->>'to'<>$1 AND l.actor<>$1 AND l.at>coalesce(t.at, now()-interval '${FIRST_DAYS} days')) AS passed FROM t`, lapsedParams(ctx.user.id, ctx.now)))!
+  return { ...(r['at'] ? { told: r['at'] } : {}), unsent: r['unsent'], passed: r['passed'] }
 }
 
 /** Undefined when there is nothing to say. Counts and references only: no title, no author, no reviewer. `urgent`: nothing either unless a version they used was stopped. `heard`: what is said once, to be noted when it was. */
-async function attention(ctx: Ctx, { told, unsent }: Awaited<ReturnType<typeof lastTold>>, urgent = false) {
+async function attention(ctx: Ctx, { told, unsent, passed }: Awaited<ReturnType<typeof lastTold>>, urgent = false) {
   const uses = [...new Set((await stoppedUses(ctx, true)).map((u) => u.ref))]
   if (urgent && !uses.length) return undefined
   const follow = await followFor(ctx)
@@ -114,10 +115,10 @@ async function attention(ctx: Ctx, { told, unsent }: Awaited<ReturnType<typeof l
   const ownerless = await orphans(ctx)
   const stuck = waits.own.map((x) => x.id ?? x.ref!), alone = stuck.length ? await aloneHere(ctx) : null
   const n = { stopped_uses: uses.length, proposals: proposals.length, follow_ups: follow.length }, some = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).filter(([, x]) => x))
-  const more = some({ to_check: check.length, longest_wait_days: longest, to_approve: approve.length, to_settle: settle.length, results: ended, without_maintainer: ownerless, own_waiting: alone ? stuck.length : 0, questions: questions.length, replies: replies.length, not_handed_in: unsent }) as { questions?: number; replies?: number; to_check?: number; longest_wait_days?: number; to_approve?: number; to_settle?: number; results?: number; without_maintainer?: number; own_waiting?: number; not_handed_in?: number }
+  const more = some({ to_check: check.length, longest_wait_days: longest, to_approve: approve.length, to_settle: settle.length, results: ended, without_maintainer: ownerless, own_waiting: alone ? stuck.length : 0, questions: questions.length, replies: replies.length, taken_over: passed, not_handed_in: unsent }) as { questions?: number; replies?: number; taken_over?: number; to_check?: number; longest_wait_days?: number; to_approve?: number; to_settle?: number; results?: number; without_maintainer?: number; own_waiting?: number; not_handed_in?: number }
   const say = [...(n.stopped_uses ? [`你用过的 ${n.stopped_uses} 个版本现在不能继续使用`] : []), ...(long.length ? [long.length > 1 ? `${long.length} 个候选版本等你检查，作者最久已经等了 ${longest} 天，请先看` : `1 个候选版本等你检查，作者已经等了 ${longest} 天，请先看`] : []), ...(n.proposals ? [`${n.proposals} 条提案等你处理`] : []), ...(check.length > long.length ? [`${check.length - long.length} 个候选版本等你检查`] : []), ...(approve.length ? [`${approve.length} 个候选版本等你批准`] : []), ...(settle.length ? [`${settle.length} 个版本检查完了还不能定，等你看看`] : []), ...(questions.length ? [`${questions.length} 个问题等你处理`] : []),
     ...(n.follow_ups ? [`${n.follow_ups} 个已关闭的问题等你回访`] : []), ...(ended ? [`你分享的内容有了结果：${[...Object.entries(BECAME).flatMap(([k, word]) => { const x = news.filter((r) => r.became === k).length; return x ? [`${x} 条${word}`] : [] }), ...Object.entries(CHECKED).flatMap(([k, words]) => { const x = heard.filter((h) => h.word === k).length; return x ? [words(x)] : [] })].join('，')}`] : []),
-    ...(replies.some((r) => r.status === 'answered') ? ['你留下的问题有了答复'] : []), ...(replies.some((r) => r.status !== 'answered') ? ['你留下的问题需要你再看一下'] : [])]
+    ...(replies.some((r) => r.status === 'answered') ? ['你留下的问题有了答复'] : []), ...(replies.some((r) => r.status !== 'answered') ? ['你留下的问题需要你再看一下'] : []), ...(passed ? [`有 ${passed} 项你维护的内容已交给别人维护`] : [])]
   if (!say.length && !alone && !ownerless && !unsent) return undefined
   // One thing to decide is opened directly, several from the list.
   const decide = [...proposals.map((p) => `proposal/${p.id}`), ...[...check, ...approve, ...settle].map((ref) => `version/${ref}`), ...questions.map((q) => `question/${q.id}`), ...follow.map((f) => `report/${f.issue_id}`)], listed = new Date(ctx.now.getTime() - DECIDED_DAYS * 24 * HOUR)

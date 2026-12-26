@@ -27,6 +27,8 @@ const lines = (op: string, ...of: string[]) => of.map((x) => `${op} ${x}`)
 const LATER_STATE = lines('commit_share', ...['accepted', 'approved', 'returned', 'rejected', 'withdrawn'].map((s) => `.status may be "${s}"`))      // only when it is asked again after somebody decided
 const NOT_TOLD = ['list_submissions .items[].base_revision may be null', 'get_submission .base_revision may be null']                             // a version this person may not see; a number would be untrue
 const OLD_WORK = lines('record_follow_up', '.issue_id may be missing', '.status may be missing', ...['no_impact', 'corrected', 'cannot_tell'].map((s) => `.result may be "${s}"`))      // only with use_id, which no old list has
+/** Asks for a confirmation since an owner may take over what another looks after. Only sessions of the Companion have it, which hands on no descriptions to the client. */
+const ASKS_NOW = lines('assign_maintainer', '.type may be missing', '.id may be missing', '.maintainer may be missing')
 const REMAINS: Record<string, string[]> = {
   '9719cac.json': [
     // Everyday: words for people that were Chinese, and an approval that was not asked for before.
@@ -39,9 +41,9 @@ const REMAINS: Record<string, string[]> = {
     // Not in such a conversation: with the kind alone, which the old list does not allow, or with use_id. And only for sessions of the Companion, which hands on no descriptions to the client.
     ...lines('prepare_share', ...['status', 'intent_id', 'confirm_url', 'digest', 'expires_at', 'org', 'preview', 'target_org_id', 'asset_id', 'base_revision', 'ready_for_review', 'superseded_confirmations'].map((k) => `.${k} may be missing`)), ...OLD_WORK,
     ...lines('record_review', '.counts_as may be "Independent review"', '.counts_as may be "Supporting opinion"'), 'record_adaptation_decision .downgraded_because[] may be "rubric_unfit"',
-    'discover_candidates .suggestion.fields.payload may be object',
+    'discover_candidates .suggestion.fields.payload may be object', ...ASKS_NOW,
   ],
-  '12f5421.json': [...LATER_STATE, ...NOT_TOLD, ...OLD_WORK],
+  '12f5421.json': [...LATER_STATE, ...NOT_TOLD, ...OLD_WORK, ...ASKS_NOW],
 }
 
 for (const name of readdirSync(folder).filter((n) => n.endsWith('.json'))) test(`every answer fits what ${name.replace('.json', '')} told its clients, apart from what is named here`, () => {

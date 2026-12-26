@@ -77,7 +77,7 @@ test('[D05] a success case is shown with its environment and limits, and says wh
 test('[D06] a changed version is accepted only once the failures it was made for were run again and passed', async () => {
   const { mei, zhou, ana, bo } = await studio()
   const ref = await add(zhou, mei, fix(), 'propose_change'), go = { ref, reason: '复验通过' }
-  assert.equal(ref, 'skill@3'); await mei.call('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_ana' })
+  assert.equal(ref, 'skill@3'); await mei.confirmed('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_ana' })
   const page = (await ana.call('record_review', opinion(onAsset(ref)))).preview
   assert.deepEqual(page['应测样本'], [{ 编号: 'failure@1', 结果: '没有列入用例' }])
   await review(ana, onAsset(ref)); assert.deepEqual(await refused(ana, 'approve_version', go), ['regression_not_run'])
@@ -137,7 +137,7 @@ test('a case that must pass needs two independent reviewers; what was accepted b
   await review(ana, key); assert.deepEqual(await refused(mei, 'set_default', change({ expected_generation: 1 })), ['needs_second_reviewer'], 'the case on the other sample still has one reviewer')
   await review(ana, { ...key, sample_digest: 'other' }); assert.equal((await decide(mei, { expected_generation: 1 })).status, 'active')
   const ref = await add(lin, mei, share('skill'))
-  await mei.call('assign_maintainer', { type: 'asset', id: ref.split('@')[0]!, user_id: 'user_ana' })
+  await mei.confirmed('assign_maintainer', { type: 'asset', id: ref.split('@')[0]!, user_id: 'user_ana' })
   await review(ana, onAsset(ref, key)); assert.deepEqual(await refused(ana, 'approve_version', { ref, reason: '通过' }), ['needs_second_reviewer'])
   await review(bo, onAsset(ref)); await mei.confirmed('approve_version', { ref, reason: '通过' })
 })

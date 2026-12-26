@@ -540,7 +540,7 @@ test('a change to an existing asset is decided by its maintainer, an owner or th
   await take(mei, id)
   await rejects(ana.call('prepare_share', share('skill', { asset_id: 'skill', base_revision: base, reviewer_id: 'user_ana' })), 'FORBIDDEN')
   await take(ana, await change({ reviewer_id: 'user_ana' }))                 // the submitter asked for her review
-  await mei.call('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_ana' })
+  await mei.confirmed('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_ana' })
   await take(ana, await change())
   const fresh = await accept(ana, (await submit(lin, share('skill', { title: '新的方法' }))).submission_id)
   assert.equal((await w.sql('SELECT maintainer_id FROM assets WHERE asset_id=$1', [fresh.ref.split('@')[0]]))[0].maintainer_id, 'user_ana')
@@ -618,11 +618,11 @@ test('a proposal to open a restricted asset to everyone lapses when its submitte
   const { ref } = await accept(mei, (await submit(mei, share('skill', { title: '限定方法', audience: 'restricted', reader_ids: ['user_ana', 'user_kim'] }))).submission_id), asset_id = ref.split('@')[0]!
   await markVerified(w, ref)
   await mei.confirmed('grant_access', { asset_id, user_id: 'user_ana', actions: ['read', 'review'], purpose: '维护' }); await mei.confirmed('grant_access', { asset_id, user_id: 'user_kim', actions: ['read', 'review'], purpose: '审核' })
-  await mei.call('assign_maintainer', { type: 'asset', id: asset_id, user_id: 'user_ana' })
+  await mei.confirmed('assign_maintainer', { type: 'asset', id: asset_id, user_id: 'user_ana' })
   const open = share('skill', { title: '限定方法二', asset_id, base_revision: 1, reviewer_id: 'user_kim' }), made = [await submit(ana, open), await submit(ana, { ...open, title: '限定方法三' })].map((x) => x.submission_id)
   assert.equal((await bo.call('get_submission', { submission_id: made[0] })).content.title, '限定方法二', 'while she may, it is open to every maintainer')
 
-  await mei.call('assign_maintainer', { type: 'asset', id: asset_id, user_id: 'user_mei' })
+  await mei.confirmed('assign_maintainer', { type: 'asset', id: asset_id, user_id: 'user_mei' })
   await mei.confirmed('set_member_permissions', { user_id: 'user_ana', permissions: ['member'] })
   await mei.call('revoke_access', { asset_id, user_id: 'user_ana' })
   assert.match((await rejects(accept(kim, made[0]!), 'FORBIDDEN')).message, /维护人/)

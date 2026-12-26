@@ -4,12 +4,11 @@ import { formatRef, newId, UNTRUSTED } from '#core/util.ts'
 import { caution } from '#domain/assets/caution.ts'
 import { method } from '#domain/business/refs.ts'
 import type { Row } from '#core/db.ts'
-import type { JobHandler } from '#domain/worker.ts'
 import { accessParams, isKeeper, maintains } from '#domain/access.ts'
 import { outOfReach, stoppedUses } from '#domain/attention.ts'
 import { ownQuestions } from '#domain/questions.ts'
 import { unsaid } from '#domain/capabilities/author.ts'
-import { capabilityOf, nodeRef, rebuildImpact, requireMaintainer } from '#domain/capabilities/graph.ts'
+import { capabilityOf, nodeRef, requireMaintainer } from '#domain/capabilities/graph.ts'
 import { OPINION, passFaults } from '#domain/capabilities/state.ts'
 import { scan, substantive } from '#contracts/content-checks.mjs'
 import { canSee, evidenceJson, newerApproved, parseTarget, recordLearning, type Evidence } from '#domain/evaluation/learning.ts'
@@ -342,4 +341,3 @@ const correctionSummary = defineOp({
 })
 
 export const learningOps: Op[] = [recordEvent, listIssues, closeIssue, splitIssue, recordFollowUp, reportSourceChange, myReceipts, myAffectedUses, correctionSummary]
-export const learningJobs: Record<string, JobHandler> = { 'impact.rebuild': rebuildImpact }

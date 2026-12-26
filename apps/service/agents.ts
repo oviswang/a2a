@@ -3,7 +3,7 @@
  * itself, like its name: it is shown to the person so that they can tell their connections apart, and nothing else may depend on it.
  */
 import { readFileSync } from 'node:fs'
-import type { Lang } from './words.ts'
+import { e, plain, type Tag, z } from './texts.ts'
 
 /** Stored when a client gives no name. A client may also choose it, so the consent page explains it instead of translating it. */
 export const UNNAMED = '未命名客户端'
@@ -13,9 +13,9 @@ export const knownAgent = (said: string[]): string | undefined => (said.length =
 /** Null also for an agent that has left the directory since. */
 export const agentName = (id: string | null | undefined): string | null => NAMES.get(id ?? '') ?? null
 /** With the name that the program itself registered, because the person may have seen that one. */
-export const through = (id: string | null | undefined, called: string | null, lang: Lang): string | null => {
+export const through = (id: string | null | undefined, called: string | null, lang: Tag): string | null => {
   const name = agentName(id), own = called && called !== UNNAMED ? called : ''
-  return name && (lang === 'zh' ? `${name}，通过辅助程序${own && `（${own}）`}` : `${name}, through a helper program${own && ` (${own})`}`)
+  return name && plain(lang === 'zh' ? (own ? z`${name}，通过辅助程序（${own}）` : z`${name}，通过辅助程序`) : own ? e`${name}, through a helper program (${own})` : e`${name}, through a helper program`, lang)
 }
 /** The helper that our join page names, under both names it uses: one for the first sign-in and one for the entry in the agent. */
 export const isHelper = (called: string | null | undefined): boolean => /^MCP CLI (Client|Proxy)$/.test(called ?? '')

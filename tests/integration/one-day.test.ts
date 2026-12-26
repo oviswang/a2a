@@ -66,7 +66,7 @@ test('through the Companion the page keeps the yes and says who goes on, and the
 test('while an organization is being closed the pages that ask for a yes say so with the date, not only that permissions changed', async () => {
   await w.person('fay'); const org = (await (await w.connect('fay')).confirmed('create_org', { name: '要关的小组' })).org_id as string; await w.join('gus', org)
   const owner = await w.session('fay', 'claude_code', org), agent = await w.connect('gus', 'other', { singleOrg: org }), c = await agent.call('prepare_share', known('LATE', HERE)), bound = async () => `/bind/${(await (await w.connect('gus')).call('select_org', { org_id: org, challenge: 'A'.repeat(43) })).binding_id}`
-  const CLOSING = /这个组织正在注销。内容保留到 2027年1月/, paths = async () => [new URL(c.confirm_url).pathname, '/confirm', new URL((await agent.call('leave_org', { org_id: org })).confirm_url).pathname, await bound()]
+  const CLOSING = /这个组织正在注销。成员可以查看内容到 2027年1月/, paths = async () => [new URL(c.confirm_url).pathname, '/confirm', new URL((await agent.call('leave_org', { org_id: org })).confirm_url).pathname, await bound()]
   for (const p of await paths()) assert.doesNotMatch(words(await page('gus', p)), /正在注销/, p)
   await owner.confirmed('request_org_closure', { keep_days: 30, backups: 'expire_normally' })
   for (const p of await paths()) assert.match(words(await page('gus', p)), CLOSING, p)

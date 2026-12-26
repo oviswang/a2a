@@ -9,8 +9,9 @@ import { COMPANION_SETUP } from '#core/util.ts'
 import { previewStep, previewSteps, takeStep, viewPeople } from '#domain/act.ts'
 import { leaveHere, viewLeaving } from '#domain/connect.ts'
 import { closingNote, html, type Html } from '../html.ts'
-import { inLang, langOf } from '../language.ts'
+import { inLang, tagOf } from '../language.ts'
 import type { WebSession } from '../login.ts'
+import { e, z } from '../texts.ts'
 import { pieces, type PageKit, type Tried } from './act.ts'
 
 /** How many things are handed over in one go. The page comes back with the rest. */
@@ -26,7 +27,7 @@ export function peoplePages(env: Env, kit: PageKit): express.Router {
     if ('choose' in v) return choose(res, me, title, v.choose, (id) => `/do/people/${id}`)
     const was = (name: string) => tried?.was(name) ?? '', action = `/do/people/${v.place.id}`, now = v.needs.slice(0, AT_ONCE)
     const who = (name: string, label: Html | string, none: string) => html`<label class="field">${label}<select name="${name}"><option value="">${none}</option>${v.keepers.map((k) => html`<option value="${k.id}"${was(name) === k.id && html` selected`}>${k.id === me.userId ? t(`${k.name}（我自己）`, `${k.name} (me)`) : k.name}</option>`)}</select></label>`
-    send(res, title, html`${notice(res, tried)}${done && html`<div class="note" role="status">${done}</div>`}<p>${t('组织：', 'Organization: ')}<strong>${v.place.name}</strong></p>${closingNote(v.place.closing, langOf(res))}
+    send(res, title, html`${notice(res, tried)}${done && html`<div class="note" role="status">${done}</div>`}<p>${t('组织：', 'Organization: ')}<strong>${v.place.name}</strong></p>${closingNote(v.place.closing, tagOf(res))}
       ${!!now.length && html`<h2 id="needs">${t('这些内容现在没有维护人', 'These have no maintainer now')}</h2><p>${t('它们照常可以使用，但没有人批准新版本、处理修改建议。请指定一位。', 'They work as before, but nobody approves new versions or decides on suggested changes. Choose somebody.')}</p>
         ${v.needs.length > now.length && html`<p>${t(`共 ${v.needs.length} 项，这里先列出 ${now.length} 项。`, `${v.needs.length} in all. These are the first ${now.length}.`)}</p>`}<form method="post" action="${action}">${csrf(me)}
         ${now.length === 1 ? who(`to:${now[0]!.type}:${now[0]!.id}`, now[0]!.title!, t('请选择', 'Choose')) : html`${list(now.map((x) => x.title))}${who('all', t('全部交给', 'All of them go to'), t('请选择', 'Choose'))}
@@ -63,7 +64,7 @@ export function peoplePages(env: Env, kit: PageKit): express.Router {
       if (step === 'assign') {
         const { previews, digest } = await previewSteps(env, me.userId, org, 'assign_maintainer', inputs)
         return check(res, me, { title: t('请核对：内容由谁维护', 'Please check: who looks after what'), action, digest, yes: t('确认指定', 'Yes, hand over'), fields: [...to, ...(all ? [['all', all] as [string, string]] : [])], body: html`${facts(previews.map((p) => [p['title'], html`${t('现在：', 'Now: ')}${p['before'] ?? t('没有维护人', 'nobody')}<br>${t('以后：', 'From now on: ')}<strong>${p['after']}</strong>`]))}
-          <p>${t('新的维护人以后批准新版本、处理修改建议。已有的版本和历史不变，也不会因此看到受限的内容。', 'From now on they approve new versions and decide on suggested changes. Versions and history stay as they are, and it opens no restricted content.')}</p>` })
+          <p>${t('新的维护人以后批准新版本、处理修改建议。已有的版本和历史不变。新的维护人也能给自己和别人打开受限的版本，包括你看不到的。', 'From now on they approve new versions and decide on suggested changes. Versions and history stay as they are. They can also open restricted versions to themselves and to others, including those you cannot see.')}</p>` })
       }
       await takeStep(env, me.userId, org, 'assign_maintainer', inputs, taking(req))
       return peoplePage(res, me, org, undefined, html`<p>${t('这些内容现在由新的维护人维护。', 'The new maintainer looks after these now.')}</p>`)
@@ -80,14 +81,15 @@ export function peoplePages(env: Env, kit: PageKit): express.Router {
     const v = await viewLeaving(env, me.userId, org), t = inLang(res)
     if (!v) return gone(res, me)
     const p = v.preview as Record<string, any>, copies = (p['可先下载的版本'] ?? []) as { ref: string; title: string }[], titles = (p['维护的内容'] ?? []) as string[], unseen = (p['未列出名称的项数'] ?? 0) as number, further = p['由你维护'] - unseen - titles.length
-    send(res, t('退出组织', 'Leave an organization'), html`${notice(res, tried)}<p>${t('组织：', 'Organization: ')}<strong>${v.org.name}</strong></p>${closingNote(v.org.closing, langOf(res))}
+    send(res, t('退出组织', 'Leave an organization'), html`${notice(res, tried)}<p>${t('组织：', 'Organization: ')}<strong>${v.org.name}</strong></p>${closingNote(v.org.closing, tagOf(res))}
       ${v.last && html`<div class="warn"><p>${t('你是最后一位所有者，所以现在不能退出。请先指定另一位所有者。', 'You are the last owner, so you cannot leave now. Appoint another owner first.')}</p><p><a class="button" href="/do/invite/${v.org.id}#members">${t('指定另一位所有者', 'Appoint another owner')}</a></p></div>`}
-      <h2>${t('退出以后', 'After you leave')}</h2>${list([t('你在这个组织的访问立即结束，每个智能体都一样。', 'Your access to this organization ends at once, in every agent.'), t('已批准的内容留在组织，同事照常使用，并继续显示你的名字。', 'Approved content stays with the organization, colleagues go on using it, and it goes on showing your name.'), t('你写过的反馈也会保留。你复查旧工作时写的备注会清除。', 'Feedback you wrote stays too. Notes you wrote when you looked at old work again are erased.'), t('你的其他组织和其他连接不变。', 'Your other organizations and connections do not change.'), t('已经读到、复制或下载到本地的内容无法远程收回。', 'What was already read, copied or downloaded cannot be recalled.'), t('要再加入，需要新的邀请。', 'To come back you need a new invitation.')])}
+      <h2>${t('退出以后', 'After you leave')}</h2>${list([t('你在这个组织的访问立即结束，每个智能体都一样。', 'Your access to this organization ends at once, in every agent.'), t('已批准的内容留在组织，同事照常使用，并继续显示你的名字。', 'Approved content stays with the organization, colleagues go on using it, and it goes on showing your name.'), t('你发出的反馈、问题记录、回访结果、工作流的检查说明和试用结果也会保留。你复查旧工作时写的备注会清除。', 'Feedback, issue records, follow-ups, notes on workflow checks and trial results that you sent stay too. Notes you wrote when you looked at old work again are erased.'), t('你的其他组织和其他连接不变。', 'Your other organizations and connections do not change.'), t('已经读到、复制或下载到本地的内容无法远程收回。', 'What was already read, copied or downloaded cannot be recalled.'), t('要再加入，需要新的邀请。', 'To come back you need a new invitation.')])}
       ${!!p['注意'] && html`<p class="note">${(p['注意'] as string[]).map((x) => ours(res, x)).join(t('', ' '))}</p>`}
       ${!v.last && !!copies.length && html`<h2>${t('可以先下载', 'You may want to download first')}</h2><p>${t(`你提交过的 ${p['可先下载的版本数']} 个版本，许可允许下载。退出后不能再下载。需要哪个，就对你的智能体说：“下载 ${copies[0]!.ref}”。`, `Versions you submitted and may download: ${p['可先下载的版本数']}. After you leave you cannot. For one you want to keep, tell your agent: “Download ${copies[0]!.ref}”.`)}</p>${list(copies.map((c) => html`${c.title}<br><small class="muted">${c.ref}</small>`))}`}
       ${!v.last && !!p['由你维护'] && html`<h2>${t('由你维护', 'You look after')}</h2><p>${t(`${p['由你维护']} 项。退出后，由所有者选择以后由谁维护。`, `${p['由你维护']} in all. After you leave, an owner says who takes them over.`)}</p>${!!titles.length && list(titles)}${further > 0 && html`<p>${t(`还有 ${further} 项。`, `And ${further} more.`)}</p>`}`}
       ${!v.last && !!p['转给维护人和所有者的回访数'] && html`<p>${t(`你答应过的 ${p['转给维护人和所有者的回访数']} 次回访会转给维护人和所有者。`, `Follow-ups you promised that pass to the maintainers and owners: ${p['转给维护人和所有者的回访数']}.`)}</p>`}
       ${!v.last && !!v.questions.length && html`<h2>${t('你的提问', 'Your questions')}</h2><p>${t('退出后会一起撤回。', 'They are taken back when you leave.')}</p>${list(v.questions)}`}
+      ${!v.last && !!p['一起撤回的提案'] && html`<h2>${t('还没有接纳的提案', 'Proposals nobody has accepted yet')}</h2><p>${t(z`${p['一起撤回的提案数']} 份。退出后会一起撤回，文字会清除。`, e`${p['一起撤回的提案数']} in all. They are withdrawn when you leave, and their text is erased.`)}</p>${list(p['一起撤回的提案'] as string[])}`}
       ${!v.last && html`<form method="post" action="/do/leave/${v.org.id}">${csrf(me)}<input type="hidden" name="seen" value="${v.digest}"><div class="actions"><button name="step" value="leave">${t('确定退出', 'Yes, leave')}</button><a class="button plain" href="/connections">${t('不退出', 'Stay')}</a></div></form>`}${nav(res, me)}`)
   }
   r.get('/do/leave/:org', signedIn(async (req, res, me) => leavePage(res, me, String(req.params['org']))))

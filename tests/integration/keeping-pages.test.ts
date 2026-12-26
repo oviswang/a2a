@@ -1,5 +1,6 @@
 /** Exports, licenses, access and recommendations on the person's own pages: the rights, previews and records of the operations, and nothing beside them. */
 import test, { after } from 'node:test'
+import { byColleague } from './second-author.ts'
 import assert from 'node:assert/strict'
 import { world, type World } from '../harness.ts'
 import { startTestService, type Browser, type Page } from '#service/testing.ts'
@@ -13,7 +14,7 @@ after(async () => { for (const c of close) await c() })
 const ENV = 'env-a', TASK = 'subtitle_check', CAP = 'subtitle-check'
 /** mei owns and keeps, ana keeps, kim checks, lin only belongs; vera owns another organization. */
 async function studio() {
-  const w = await world(); await w.join('ana', 'studio', ['member', 'maintainer']); await w.join('kim', 'studio'); await w.join('vera', 'guild', ['member', 'maintainer', 'owner'])
+  const w = await world(); await byColleague(w); await w.join('ana', 'studio', ['member', 'maintainer']); await w.join('kim', 'studio'); await w.join('vera', 'guild', ['member', 'maintainer', 'owner'])
   const s = await startTestService(w); close.push(s.close)
   const as = async (u: string) => { const b = s.browser(u); await b.signedIn(await b.open('/login'), u); return b }
   return { w, s, as, mei: await as('mei'), ana: await as('ana'), lin: await as('lin'), vera: await as('vera') }

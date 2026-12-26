@@ -1,6 +1,7 @@
 /** Minimal server-side HTML. Every interpolated value is escaped unless it is already Html. */
+import { markHidden } from '#contracts/content-checks.mjs'
 import { AUDIENCES } from '#contracts/kinds.ts'
-import { COMPANION_SETUP, JOINED } from '#core/util.ts'
+import { COMPANION_SETUP } from '#core/util.ts'
 import { LATER } from '#domain/assets/common.ts'
 import { LABELS as SHORT } from './messages.ts'
 import { e, holdsOurMarks, htmlLang, inSource, isRightToLeft, lookup, pieces, plain, Said, z, type Tag } from './texts.ts'
@@ -15,15 +16,12 @@ export class Html {
 /** Every sign of a value that could open a tag is escaped, so whatever still looks like one is ours. */
 const bare = (text: string): string => text.replace(/<[^>]*>/g, '')
 // Direction overrides and invisible characters could make a preview read differently from what will be stored, so each is replaced by a visible mark.
-// Whole emoji and joiners that a word is written with are matched first and kept.
-const EMOJI = '\\p{ExtPict}(?:\\p{EMod}|\\ufe0f)?'
-const hidden = (but = ''): RegExp => new RegExp(`[0-9#*]\\ufe0f\\u20e3|${EMOJI}(?:\\u200d${EMOJI})*|${JOINED}|((?![\\t\\n${but}])[\\p{C}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}\\u2800])`, 'gu')
-const shown = (s: string, re: RegExp): string => s.replace(re, (c, unseen) => (unseen ? `‹U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}›` : c)).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
-const HIDDEN = hidden(), HIDDEN_IN_OURS = hidden('\\u200c-\\u200f')
+// What belongs to a picture or to the spelling of a word stays, see markHidden().
+const shown = (s: string, but: RegExp): string => markHidden(s, (c) => (but.test(c) ? c : `‹U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}›`)).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 /** For what comes from anybody else. */
-export const esc = (s: unknown): string => shown(String(s ?? ''), HIDDEN)
+export const esc = (s: unknown): string => shown(String(s ?? ''), /\t/)
 /** For our own words: no tags either, but the joiners and direction marks that some languages are written with stay as they are. */
-const escOurs = (s: string): string => shown(s, HIDDEN_IN_OURS)
+const escOurs = (s: string): string => shown(s, /[\t\u200c-\u200f]/)
 /** For what a form sends back. It is what is stored, so it holds every character as it is; what the person reads stands in the preview, with the marks. */
 const escValue = (v: unknown): string => String(v === false ? '' : v ?? '').replace(/[&<>"'\r\n]/g, (c) => `&#${c.charCodeAt(0)};`)
 const render = (v: unknown): string => v instanceof Html ? v.text : v instanceof Said ? sentence(v, 'en').text : Array.isArray(v) ? v.map(render).join('') : v === null || v === undefined || v === false ? '' : typeof v === 'string' && holdsOurMarks(v) ? escOurs(v) : esc(v)

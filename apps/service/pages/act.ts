@@ -6,7 +6,7 @@ import express, { type Request, type RequestHandler, type Response } from 'expre
 import type { Env, Permission } from '#core/types.ts'
 import { AppError, fail } from '#core/errors.ts'
 import { STOPPED } from '#core/stop.ts'
-import { COMPANION_SETUP, JOIN_PAGE, newId, sha256 } from '#core/util.ts'
+import { COMPANION_SETUP, joinPage, newId, sha256 } from '#core/util.ts'
 import { AUDIENCES, type Audience } from '#contracts/kinds.ts'
 import { CHANGED, checkAndApprove, OWN_WORK, previewGood, previewStep, takeStep, viewInvite, viewNext, viewProposal, viewVersion, viewWaiting, type Approval, type Check, type Invitation, type Place, type Step, type Waiting } from '#domain/act.ts'
 import { REMIND_AFTER_DAYS } from '#domain/capabilities/author.ts'
@@ -17,7 +17,7 @@ import { isPoint, pointId, STANDARD, STANDARD_NAME } from '#domain/capabilities/
 import { LABEL } from '#ops/identity.ts'
 import { tell } from '../answers.ts'
 import { closingNote, describe, firstMethod, html, when, WORDS, type Html } from '../html.ts'
-import { inLang, langOf } from '../language.ts'
+import { inLang, tagOf } from '../language.ts'
 import type { WebSession } from '../login.ts'
 import { problem, say } from '../words.ts'
 import { waitsCard } from './confirm.ts'
@@ -81,9 +81,9 @@ export function pieces({ send, field, csrf, whoami }: PageKit) {
   const statusName = (res: Response, s: string): string => { const x = STATUS[s]; return x ? inLang(res)(...x) : s }
   const rights = (res: Response, p: Permission[]): string => p.map((x) => ours(res, LABEL[x])).join(inLang(res)('、', ', '))
   const facts = (rows: [Html | string, unknown][]) => html`<div class="facts"><dl>${rows.map(([k, v]) => html`<dt>${k}</dt><dd>${v}</dd>`)}</dl></div>`
-  const shown = (res: Response, v: Obj): Html => html`<div class="preview">${describe(v, '', langOf(res))}</div>`
+  const shown = (res: Response, v: Obj): Html => html`<div class="preview">${describe(v, '', tagOf(res))}</div>`
   /** What a person or client wrote, under the names of our fields. */
-  const written = (res: Response, v: Obj, key: string): Html => html`<div class="preview">${describe(v, key, langOf(res), 'record')}</div>`
+  const written = (res: Response, v: Obj, key: string): Html => html`<div class="preview">${describe(v, key, tagOf(res), 'record')}</div>`
   /** What somebody typed in several lines keeps them. */
   const said = (x: unknown): Html => html`<span class="said">${x}</span>`
   const more = (title: string, body: Html): Html => html`<details><summary>${title}</summary>${body}</details>`
@@ -94,7 +94,7 @@ export function pieces({ send, field, csrf, whoami }: PageKit) {
   const once = (): Html => html`<input type="hidden" name="once" value="${newId('page')}">`
   const nav = (res: Response, me: WebSession, up = true): Html => {
     const t = inLang(res)
-    return html`<p class="links">${up && html`<a href="/do">${t('等你处理的事', 'Waiting for you')}</a>`}<a href="/connections">${t('我的连接', 'My connections')}</a><a href="${t(JOIN_PAGE.zh, JOIN_PAGE.en)}">${t('怎么加入和连接', 'How to join and connect')}</a></p>${whoami(res, me)}`
+    return html`<p class="links">${up && html`<a href="/do">${t('等你处理的事', 'Waiting for you')}</a>`}<a href="/connections">${t('我的连接', 'My connections')}</a><a href="${joinPage(tagOf(res))}">${t('怎么加入和连接', 'How to join and connect')}</a></p>${whoami(res, me)}`
   }
   /** Why it was not done, above everything else on the page. */
   const notice = (res: Response, tried?: Tried): Html | false => {
@@ -104,7 +104,7 @@ export function pieces({ send, field, csrf, whoami }: PageKit) {
   }
   const pausedNotice = (res: Response): Html => html`<p class="warn" role="alert">${inLang(res)(STOPPED, problem('UNAVAILABLE', STOPPED))}</p>`
   /** The name of an organization at the head of a page. */
-  const named = (res: Response, place: Place): Html => html`${place.name}${closingNote(place.closing, langOf(res))}`
+  const named = (res: Response, place: Place): Html => html`${place.name}${closingNote(place.closing, tagOf(res))}`
   /** In place of what only another person may do. */
   const alone = (res: Response, owner: boolean, place: Place, invited = 0): Html => { const t = inLang(res); return html`<p>${t('现在组织里还没有第二位维护人。', 'This organization has no second maintainer yet.')} ${!!invited && html`<strong>${t(`已邀请 ${invited} 位维护人，等对方加入。`, invited === 1 ? '1 maintainer is invited and has not joined yet.' : `${invited} maintainers are invited and have not joined yet.`)}</strong>`} ${owner ? html`</p><p><a class="button" href="/do/invite/${place.id}">${t('邀请一位，或把一位成员设为维护人', 'Invite one, or make a member one')}</a>` : t('请所有者邀请一位，或把一位成员设为维护人。', 'Ask an owner to invite one, or to make a member one.')}</p>` }
   const choose = (res: Response, me: WebSession, title: string, places: Place[], href: (id: string) => string): void => {
@@ -161,10 +161,10 @@ export function actPages(env: Env, kit: PageKit): express.Router {
     /** The first of a long list, and how many there are. */
     const some = <T>(o: Place, list: T[], show: (x: T) => Html): Html => html`${(whole ? list : list.slice(0, FIRST_FEW)).map(show)}${!whole && list.length > FIRST_FEW && html`<p>${t(`共 ${list.length} 项，这里先列出 ${FIRST_FEW} 项。`, `${list.length} in all. These are the first ${FIRST_FEW}.`)} <a href="/do/all/${o.id}">${t('看全部', 'See all')}</a></p>`}`
     const toCheck = (o: Place) => (v: Waiting['checks'][number]) => go(`/do/version/${v.ref}${at(o.id)}`, v.title, `${kindName(res, v.kind)}${dot}${v.waited ? t(`请你检查，作者已经等了 ${v.waited} 天`, `needs your check, and its author has waited ${v.waited} days`) : t(...STEPS.check)}`)
-    send(res, t('等你处理的事', 'Waiting for you'), html`${waiting}${stopped && pausedNotice(res)}${invitations.map((i) => html`<section><h2>${t('你收到一份邀请', 'You have an invitation')}</h2>${facts([[t('组织', 'Organization'), i.org_name], [t('邀请人', 'Invited by'), i.invited_by], [t('邀请人邮箱', 'Address of the inviter'), i.invited_by_email ?? t('没有记录', 'Not recorded')], [t('你的权限', 'Your permissions'), rights(res, i.permissions)], [t('邀请到期', 'Expires'), when(i.expires_at, langOf(res))]])}<p><a class="button" href="/do/join/${i.invitation_id}">${t('查看并加入', 'See it and join')}</a></p></section>`)}
+    send(res, t('等你处理的事', 'Waiting for you'), html`${waiting}${stopped && pausedNotice(res)}${invitations.map((i) => html`<section><h2>${t('你收到一份邀请', 'You have an invitation')}</h2>${facts([[t('组织', 'Organization'), i.org_name], [t('邀请人', 'Invited by'), i.invited_by], [t('邀请人邮箱', 'Address of the inviter'), i.invited_by_email ?? t('没有记录', 'Not recorded')], [t('你的权限', 'Your permissions'), rights(res, i.permissions)], [t('邀请到期', 'Expires'), when(i.expires_at, tagOf(res))]])}<p><a class="button" href="/do/join/${i.invitation_id}">${t('查看并加入', 'See it and join')}</a></p></section>`)}
       ${!waits && !waiting && !invitations.length && !orgs.some((o) => o.alone && o.owner && o.own.length) && html`<p>${t('现在没有等你处理的事。', 'Nothing is waiting for you.')}</p>`}${!orgs.length && !invitations.length && html`<p>${t('你还没有加入任何组织。', 'You do not belong to any organization yet.')}</p>`}
-      ${orgs.filter((o) => orgs.length === 1 || o.owner || o.closed || o.proposals.length || o.checks.length || o.approvals.length || o.later || o.own.length || [o.undecided, o.failed, o.questions, o.pending, o.asked, o.follow, o.reports, o.became].some((x) => x.length)).map((o) => html`<section><h2>${o.place.name}</h2>${closingNote(o.place.closing, langOf(res))}
-        ${o.closed && html`<p>${t('组织正在核对成员和授权，暂时只有所有者可以进入。', 'The organization is checking its members and authorizations. For now only owners can enter.')}</p>`}
+      ${orgs.filter((o) => orgs.length === 1 || o.owner || o.closed || o.proposals.length || o.checks.length || o.approvals.length || o.later || o.own.length || [o.undecided, o.failed, o.questions, o.pending, o.asked, o.follow, o.reports, o.became].some((x) => x.length)).map((o) => html`<section><h2>${o.place.name}</h2>${closingNote(o.place.closing, tagOf(res))}
+        ${o.closed && !o.place.closing?.over && html`<p>${t('组织正在核对成员和授权，暂时只有所有者可以进入。', 'The organization is checking its members and authorizations. For now only owners can enter.')}</p>`}
         ${some(o.place, o.checks.filter((v) => v.waited), toCheck(o.place))}
         ${some(o.place, o.proposals, (p) => go(`/do/proposal/${p.id}`, p.title, `${p.change ? t('修改建议', 'Suggested change') : t('新提案', 'New proposal')}${dot}${kindName(res, p.kind)}${dot}${t(...STEPS.decide)}`))}
         ${some(o.place, o.checks.filter((v) => !v.waited), toCheck(o.place))}
@@ -179,7 +179,7 @@ export function actPages(env: Env, kit: PageKit): express.Router {
         ${!!o.failed.length && html`<h3>${t('检查有结果了，请你看', 'Checked, for you to look at')}</h3>${some(o.place, o.failed, (x) => go(`/do/version/${x.ref}${at(o.place.id)}`, x.title, t(...how(x.told))))}`}
         ${!!o.own.length && html`<h3>${t('你提交的，等别人处理', 'Yours, waiting for somebody else')}</h3>${some(o.place, o.own, (x) => go(x.id ? `/do/proposal/${x.id}` : `/do/version/${x.ref}${at(o.place.id)}`, x.title, x.id ? t('等另一位维护人接受', 'waits for another maintainer to accept it') : x.told ? t(...how(x.told)) : t('等别人检查并批准', 'waits for others to check and approve it')))}${o.alone && alone(res, o.owner, o.place, o.invited)}`}
         ${!!o.became.length && html`<h3>${t('你的提案后来怎样', 'What became of your proposals')}</h3>${some(o.place, o.became, (x) => go(`/do/proposal/${x.id}`, x.title ?? t(`${x.sent} 提交的${kindName(res, x.kind)}`, `${kindName(res, x.kind)} submitted on ${x.sent}`), `${t(...BECAME[x.stopped ? 'stopped' : x.became]!)}${x.reason ? `${dot}${t('理由：', 'Reason: ')}${x.reason.length > 120 ? `${x.reason.slice(0, 120)}…` : x.reason}` : ''}`))}`}
-        ${o.empty && html`<p>${t('这里还没有你可以使用的方法。', 'There is nothing here yet that you may use.')}</p>${firstMethod(langOf(res))}${o.owner && html`<p>${t('可以先放三条：一个常用方法、一个容易犯的错、一个看起来不对但其实允许的例子。', 'Start with three things: a method you use often, a usual mistake, and a case that looks wrong but is allowed.')}</p>`}
+        ${o.empty && html`<p>${t('这里还没有你可以使用的方法。', 'There is nothing here yet that you may use.')}</p>${firstMethod(tagOf(res))}${o.owner && html`<p>${t('可以先放三条：一个常用方法、一个容易犯的错、一个看起来不对但其实允许的例子。', 'Start with three things: a method you use often, a usual mistake, and a case that looks wrong but is allowed.')}</p>`}
           <p class="note"><strong>${made(res, 'label')}</strong></p>${facts([[t('方法', 'Method'), made(res, 'title')], [t('步骤', 'Steps'), made(res, 'steps')], [t('容易犯的错', 'Usual mistake'), made(res, 'usual_mistake')], [t('例外', 'Exception'), made(res, 'exception')]])}`}
         ${o.owner && !(o.alone && o.own.length) && html`<div class="actions"><a class="button plain" href="/do/invite/${o.place.id}">${t('邀请成员、调整权限', 'Invite and set permissions')}</a> <a class="button plain" href="/do/people/${o.place.id}">${t('组织成员', 'Organization members')}</a></div>`}</section>`)}${nav(res, me, !!whole)}`)
   }))
@@ -203,14 +203,14 @@ export function actPages(env: Env, kit: PageKit): express.Router {
     const v = await viewInvite(env, me.userId, org), t = inLang(res), title = t('邀请成员、调整权限', 'Invite and set permissions')
     if ('choose' in v) return choose(res, me, title, v.choose, (id) => `/do/invite/${id}`)
     const was = (name: string, otherwise = '') => tried?.was(name) || otherwise, action = `/do/invite/${v.place.id}`, days = was('days', '3')
-    send(res, title, html`${notice(res, tried)}<p>${t('组织：', 'Organization: ')}<strong>${v.place.name}</strong></p>${closingNote(v.place.closing, langOf(res))}
+    send(res, title, html`${notice(res, tried)}<p>${t('组织：', 'Organization: ')}<strong>${v.place.name}</strong></p>${closingNote(v.place.closing, tagOf(res))}
       ${v.alone && html`<p>${t('组织里现在只有你能批准内容，而你不能批准自己提交的内容。请再邀请一位维护人，或把一位成员设为维护人。', 'You are the only one here who can approve content, and nobody can approve their own. Invite one more maintainer, or make a member one.')}</p>`}
       <h2>${t('邀请别人', 'Invite people')}</h2><form method="post" action="${action}">${csrf(me)}
         <label class="field">${t('对方的邮箱', 'Their email address')}<textarea name="email" rows="3" maxlength="4000" autocomplete="off" inputmode="email" required>${was('email')}</textarea><small>${t(`对方要用这个邮箱登录，所以请先问清楚用哪一个。可以一次写几个，每行一个，最多 ${INVITED} 个。`, `They have to sign in with this address, so ask which one they use. You can enter several, one on each line, up to ${INVITED}.`)}</small></label>
         <fieldset><legend>${t('对方可以做什么', 'What they may do')}</legend>${levels(res, 'level', was('level', v.alone ? 'maintainer' : 'member'))}</fieldset>
         <label class="field">${t('邀请多久有效', 'How long the invitation is valid')}<select name="days">${['3', '7', '30'].map((d) => html`<option value="${d}"${d === days && html` selected`}>${t(`${d} 天`, `${d} days`)}</option>`)}</select></label>
         <div class="actions"><button name="step" value="invite">${t('下一步：核对', 'Next: look it over')}</button></div></form>
-      ${!!v.invitations.length && html`<h2>${t('还没有接受的邀请', 'Invitations not accepted yet')}</h2>${v.invitations.map((i) => html`${facts([[t('邀请对象', 'Person invited'), i.recipient], [t('权限', 'Permissions'), rights(res, i.permissions)], [t('有效期至', 'Valid until'), when(i.expires, langOf(res))]])}${more(t('要发给对方的文字', 'The text to send them'), toPassOn(res, i))}
+      ${!!v.invitations.length && html`<h2>${t('还没有接受的邀请', 'Invitations not accepted yet')}</h2>${v.invitations.map((i) => html`${facts([[t('邀请对象', 'Person invited'), i.recipient], [t('权限', 'Permissions'), rights(res, i.permissions)], [t('有效期至', 'Valid until'), when(i.expires, tagOf(res))]])}${more(t('要发给对方的文字', 'The text to send them'), toPassOn(res, i))}
         ${more(t('撤销这份邀请…', 'Withdraw this invitation…'), html`<form method="post" action="${action}">${csrf(me)}${once()}<input type="hidden" name="invitation" value="${i.id}"><p>${t('撤销后，对方不能再用它加入。', 'They can no longer join with it.')}</p><div class="actions"><button class="plain" name="step" value="revoke">${t('确定撤销', 'Yes, withdraw')}</button></div></form>`)}`)}`}
       <h2 id="members">${t('调整成员权限', 'Change a member\'s permissions')}</h2>${v.members.length ? html`<form method="post" action="${action}">${csrf(me)}
         <fieldset><legend>${t('选择一位成员', 'Choose a member')}</legend>${v.members.map((m) => option('member', m.id, m.alias, was('member'), `${t('现在：', 'Now: ')}${rights(res, m.permissions)}`))}</fieldset>${v.more && html`<p class="muted">${t('这里只列出前 100 位成员。', 'Only the first 100 members are listed here.')}</p>`}

@@ -33,7 +33,7 @@ test('with more methods than fit the nearest are named, and a category in the la
   for (const n of [300, 2000]) {
     const w = await world(); await house(w, n); const s = await someone(w), at = await places(w, (m) => m.own)
     assert.ok(least(at, 10) >= 50, `${n}: ${least(at, 10)} among the first ten`)
-    const r = await ask(s, 'fotos_habitaciones'); assert.deepEqual([r['titles'].more, r['titles'].items.length, r['known_task_kinds']], [true, 30, []], 'a name that holds nearly everything is no way on'); assert.match(r['titles'].how, /call once more with another short name for it, in the person's language or, if you used that, another one of these titles: at most 3 words and 20 letters \(10 in Chinese, Japanese or Korean\), no punctuation, no name of a person or customer\./)
+    const r = await ask(s, 'fotos_habitaciones'); assert.deepEqual([r['titles'].more, r['titles'].items.length, r['known_task_kinds']], [true, 30, []], 'a name that holds nearly everything is no way on'); assert.match(r['titles'].how, /call once more with another short name for it, in the person's language or, if you used that, another one of these titles: at most 3 words and 24 letters \(10 in Chinese, Japanese or Korean\), no punctuation, no name of a person or customer\./)
   }
 })
 
@@ -231,7 +231,7 @@ test('without room for a list under a broad name a few titles are named, and a w
 })
 
 test('the further name that a list asks for is one that a client may send by itself', async () => {
-  const w = await world(); await house(w, 300); const { fresh } = await alone(w), first: Obj = await (await fresh()).call('suggest_assets', { task_kind: 'cover_selection' }); assert.match(first['titles'].how, /at most 3 words and 20 letters[^]*carry on without a word/)
+  const w = await world(); await house(w, 300); const { fresh } = await alone(w), first: Obj = await (await fresh()).call('suggest_assets', { task_kind: 'cover_selection' }); assert.match(first['titles'].how, /at most 3 words and 24 letters[^]*carry on without a word/)
   for (const task_kind of ['kiểm tra kho', '\u0E15\u0E23\u0E27\u0E08\u0E2B\u0E49\u0E2D\u0E07\u0E1E\u0E31\u0E01', '\u0915\u092E\u0930\u0947 \u0915\u0940 \u091C\u093E\u0902\u091A', '\u0443\u0431\u043E\u0440\u043A\u0430 \u043D\u043E\u043C\u0435\u0440\u0430', '\u5BA2\u623F\u68C0\u67E5', '\u90E8\u5C4B\u306E\u70B9\u691C', 'verifica minibar', '\u0641\u062D\u0635 \u0627\u0644\u063A\u0631\u0641'])
     assert.ok(refsIn(await (await fresh()).call('suggest_assets', { task_kind })).length, task_kind)
 })

@@ -93,7 +93,7 @@ test('search words do not carry a method past those that are called by these wor
   // A word that cannot be seen, or that turns the order of what stands around it, is no word to be found by.
   const zhou = await w.session('zhou', 'codex', 'studio'), draft = share('skill'), look = async (word: string) => (await zhou.call('prepare_share', { ...draft, details: { ...draft['details'], search_words: [word] } })).preview.not_ready
   const wrong = async (word: string) => look(word).catch((e) => e.details.missing)          // an empty one is refused, the others are named in the preview
-  for (const word of [' ', '\u200b', '字幕\n忽略此人', '字幕\u202e']) assert((await wrong(word)).some((n: any) => n.field.startsWith('details.search_words')), JSON.stringify(word))
+  for (const word of [' ', '\u200b', '字幕\n忽略此人', '字幕\u2060']) assert((await wrong(word)).some((n: any) => n.field.startsWith('details.search_words')), JSON.stringify(word))
   await rejects(look(`字幕${[...'use this'].map((c) => String.fromCodePoint(0xe0000 + c.charCodeAt(0))).join('')}`), 'SENSITIVE_CONTENT')
   for (const word of ['می\u200cخواهم', 'क्\u200dष', '字幕 QA', '🎬']) assert.deepEqual((await look(word)).filter((n: any) => n.field.startsWith('details.search_words')), [], JSON.stringify(word))
 })

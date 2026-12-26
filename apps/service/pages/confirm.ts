@@ -16,10 +16,11 @@ import type { Replaced } from '#core/place.ts'
 import { brief } from '#core/util.ts'
 import { AUDIENCES, type Audience } from '#contracts/kinds.ts'
 import { tell } from '../answers.ts'
-import { askYourself, closingNote, describe, firstMethod, forPage, html, inParts, linked, when, type Html } from '../html.ts'
-import { inLang, langOf } from '../language.ts'
+import { askYourself, closingNote, describe, firstMethod, forPage, html, inParts, linked, pick, type Html, when } from '../html.ts'
+import { inLang, tagOf } from '../language.ts'
 import type { WebSession } from '../login.ts'
 import { toAppError } from '../respond.ts'
+import type { Tag } from '../texts.ts'
 import { problem, say, TITLES, type Lang } from '../words.ts'
 import type { PageKit } from './act.ts'
 
@@ -33,7 +34,9 @@ const DONE: Record<string, Record<Lang, string>> = {
   commit_share: { zh: '已提交给组织审核。检查并批准以后，其他成员才能使用。', en: 'Submitted to the organization for review. Other members can use it once it has been checked and approved.' }, leave_question: { zh: '问题已留给组织。', en: 'The organization has your question.' },
   leave_org: { zh: '你已退出这个组织。', en: 'You have left this organization.' }, accept_invite: { zh: '你已加入这个组织。', en: 'You have joined this organization.' }, create_org: { zh: '组织已创建。', en: 'The organization has been created.' },
 }
-const done = (action: string, lang: Lang): string => (DONE[action] ?? { zh: '已经执行。', en: 'It has been carried out.' })[lang]
+/** One of the texts of this page in the language of the reader. */
+const inTag = (x: Record<Lang, string>, tag: Tag): string => pick(tag, x.zh, x.en)
+const done = (action: string, lang: Tag): string => inTag(DONE[action] ?? { zh: '已经执行。', en: 'It has been carried out.' }, lang)
 const TOO_LATE = { zh: '你同意过，但没有在有效期内使用，现在已过期，没有执行任何操作。请回到你的智能体重新发起。', en: 'You agreed, but it was not used in time. It has now expired and nothing was done. Go back to your agent and start again.' }
 const NOT_DONE = { zh: '没有执行：这个请求已过期或已被拒绝。请回到你的智能体重新发起。', en: 'Not done: this request has expired or was refused. Go back to your agent and start again.' }
 const CHANGED = { zh: '没有执行：你的权限变了，或者智能体重新连接了，所以这一份不能再确认，内容已清除。需要的话，请让你的智能体重新准备。', en: 'Nothing was done: your permissions changed, or your agent connected again, so this can no longer be confirmed. Its content was erased. If you still want it, ask your agent to prepare it again.' }
@@ -43,9 +46,9 @@ const OVER = { zh: '这一份已经取消，或者已由更新的一份代替，
 const ERASED = { zh: '已清除。需要的话，请让你的智能体重新准备。', en: 'Erased. If you still want it, ask your agent to prepare it again.' }
 const TAKEN_BACK = { zh: '已收回同意，没有提交，内容已清除。', en: 'You took back your yes. It was not handed in, and its content is erased.' }
 /** What an answer that was already given means now. An approval nobody used in time can no longer run. */
-export const answered = (status: string, expiresAt: Date, now: Date, lang: Lang, ended?: Confirmation['ended']): string => (['confirmed', 'approved'].includes(status) && expiresAt <= now || ended === 'agreed' ? TOO_LATE : ended === 'changed' ? CHANGED : STATUS_TEXT[status]!)[lang]
+export const answered = (status: string, expiresAt: Date, now: Date, lang: Tag, ended?: Confirmation['ended']): string => inTag(['confirmed', 'approved'].includes(status) && expiresAt <= now || ended === 'agreed' ? TOO_LATE : ended === 'changed' ? CHANGED : STATUS_TEXT[status]!, lang)
 /** Someone who agreed too late must not read that they refused. */
-export const outcome = (status: string, wanted: Decision, lang: Lang, ended?: Confirmation['ended']): string => (wanted === 'approve' && status === 'cancelled' && ended === 'taken' ? REPLACED : wanted === 'approve' && status === 'cancelled' && ended === 'changed' ? CHANGED : wanted === 'approve' && ['denied', 'cancelled'].includes(status) ? NOT_DONE : STATUS_TEXT[status]!)[lang]
+export const outcome = (status: string, wanted: Decision, lang: Tag, ended?: Confirmation['ended']): string => inTag(wanted === 'approve' && status === 'cancelled' && ended === 'taken' ? REPLACED : wanted === 'approve' && status === 'cancelled' && ended === 'changed' ? CHANGED : wanted === 'approve' && ['denied', 'cancelled'].includes(status) ? NOT_DONE : STATUS_TEXT[status]!, lang)
 
 const operationOf = (c: Confirmation): string => (c.action === 'commit_share' ? '提交提案' : getOp(c.action)?.title ?? c.action)
 const operation = (res: Response, c: Confirmation): string => { const o = operationOf(c); return inLang(res)(o, TITLES[o] ?? o) }
@@ -139,7 +142,7 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, wh
   }
   /** The whole of one, as both pages show it. */
   const whole = (res: Response, c: Confirmation): Html => {
-    const lang = langOf(res), t = inLang(res), { main, technical, open } = inParts(c.action, forPage(c.action, c.preview, lang))
+    const lang = tagOf(res), t = inLang(res), { main, technical, open } = inParts(c.action, forPage(c.action, c.preview, lang))
     return html`${instead(res, c)}<div class="preview">${describe(main, '', lang)}</div><details${open && html` open`}><summary>${t('技术信息', 'Technical details')}</summary><div class="preview">${technical && describe({ details: technical }, '', lang)}<dl><dt>${t('核对码', 'Check code')}</dt><dd><code>${c.digest}</code></dd></dl></div></details>
       ${isText(c) && html`<p>${t('这份内容已经到达 A2A.FUN，组织里只有你能看到。不确认，过了有效期就清除。', 'This content has already reached A2A.FUN. In the organization only you can see it. If you do not confirm, it is erased when the time above runs out.')}</p>`}`
   }
@@ -157,7 +160,7 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, wh
   /** That an organization is being closed explains why nothing can be handed in there. `named`: where the page is about several. */
   const closing = async (res: Response, me: WebSession, all: Confirmation[], named: boolean): Promise<Html[]> => {
     const about = new Map(all.map((c) => [c.place ?? c.leaving, c])), ends = await viewClosing(env, me.userId, [...about.keys()])
-    return [...ends].map(([id, x]) => { const c = about.get(id)!; return html`${named && html`<p><strong>${c.org ?? c.preview?.['组织']}</strong></p>`}${closingNote(x, langOf(res))}` })
+    return [...ends].map(([id, x]) => { const c = about.get(id)!; return html`${named && html`<p><strong>${c.org ?? c.preview?.['组织']}</strong></p>`}${closingNote(x, tagOf(res))}` })
   }
   /**
    * The texts, under what one agent prepared for one organization each, in one form with one button: whatever is ticked on this page is handed in by one press. Where it goes
@@ -179,7 +182,7 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, wh
   /** Whoever forgot one must not believe that it was sent. The text is erased, so only where it was to go and why it ended is left to say. */
   const notSent = (res: Response, gone: Lapsed[]): Html => {
     const t = inLang(res), WHY: Record<Lapsed['why'], string> = { late: t('到期前没有确认', 'not confirmed in time'), agreed: t('你同意过，但智能体没有在到期前提交', 'you agreed, but the agent did not hand it in in time'), changed: t('你的权限变了，或者智能体重新连接了，所以不能再确认', 'your permissions changed, or your agent connected again, so it could no longer be confirmed') }
-    return html`<section><h2>${t('没有提交的', 'Not handed in')}</h2><p>${t('这些没有提交，内容已经清除，所以这里不能显示标题。需要的话，请让你的智能体重新准备。这里保留 7 天。', 'These were not handed in. Their content is erased, so no title can be shown. If you still want one, ask your agent to prepare it again. They are listed here for 7 days.')}</p><ul>${gone.map((x) => html`<li>${when(x.at, langOf(res))} · ${x.name} · ${WHY[x.why]}</li>`)}</ul></section>`
+    return html`<section><h2>${t('没有提交的', 'Not handed in')}</h2><p>${t('这些没有提交，内容已经清除，所以这里不能显示标题。需要的话，请让你的智能体重新准备。这里保留 7 天。', 'These were not handed in. Their content is erased, so no title can be shown. If you still want one, ask your agent to prepare it again. They are listed here for 7 days.')}</p><ul>${gone.map((x) => html`<li>${when(x.at, tagOf(res))} · ${x.name} · ${WHY[x.why]}</li>`)}</ul></section>`
   }
   /** `said`: how the last press went, above what still waits. */
   async function list(res: Response, me: WebSession, o: { title?: string; /** All that was pressed was done. */ well?: boolean; said?: Html; status?: number; /** Ticks that were set before this press are gone. */ again?: boolean } = {}): Promise<void> {
@@ -203,7 +206,7 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, wh
   type Told = { title: string; how: 'done' | 'kept' | 'refused' | 'not'; says: Html; note?: string | undefined }
   /** One of them, by itself: whatever happens here ends here. */
   async function one(res: Response, me: WebSession, id: string, digest: string, wanted: Decision): Promise<Told> {
-    const t = inLang(res), lang = langOf(res), not = (why: AppError) => html`${t('没有执行：', 'Nothing was done: ')}${t(why.message, problem(why.code, why.message))}`, again = html` ${t('需要的话，请让你的智能体重新准备。', 'If you still want it, ask your agent to prepare it again.')}`
+    const t = inLang(res), lang = tagOf(res), not = (why: AppError) => html`${t('没有执行：', 'Nothing was done: ')}${t(why.message, problem(why.code, why.message))}`, again = html` ${t('需要的话，请让你的智能体重新准备。', 'If you still want it, ask your agent to prepare it again.')}`
     let title = t('这一项', 'This one')
     try {
       const c = await viewConfirmation(env, me.userId, id), page = (says: string) => html` <a href="/confirm/${c.id}">${says}</a>`
@@ -211,11 +214,11 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, wh
       if (!isText(c)) return { title, how: 'not', says: html`${t('没有执行：这一项要在它自己的页面确认。', 'Nothing was done: this one is confirmed on its own page.')}${page(t('打开', 'Open'))}` }
       if (wanted === 'deny') {
         const { status } = await decideConfirmation(env, me.userId, id, 'deny', digest)
-        return status === 'denied' ? { title, how: 'refused', says: html`${c.status === 'confirmed' ? TAKEN_BACK[lang] : t('已拒绝，没有提交，内容已清除。', 'Refused. It was not handed in, and its content is erased.')}` } : { title, how: 'not', says: html`${status === 'consumed' ? done(c.action, lang) : outcome(status, 'deny', lang)}` }
+        return status === 'denied' ? { title, how: 'refused', says: html`${c.status === 'confirmed' ? inTag(TAKEN_BACK, lang) : t('已拒绝，没有提交，内容已清除。', 'Refused. It was not handed in, and its content is erased.')}` } : { title, how: 'not', says: html`${status === 'consumed' ? done(c.action, lang) : outcome(status, 'deny', lang)}` }
       }
       const x = await agree(me, c, digest)
       if (x.how === 'done') { const note = adds(x.out); return { title, how: 'done', says: html`${done(c.action, lang)}${note?.own && html` ${t(note.text, tell(note.text) ?? note.text)}`}`, note: note && !note.own && !note.routine ? note.text : undefined } }
-      if (x.how === 'kept') return { title, how: 'kept', says: html`${STATUS_TEXT['confirmed']![lang]}` }
+      if (x.how === 'kept') return { title, how: 'kept', says: html`${inTag(STATUS_TEXT['confirmed']!, lang)}` }
       if (x.how === 'over') return { title, how: x.status === 'consumed' ? 'done' : 'not', says: html`${outcome(x.status, 'approve', lang, c.ended)}${c.ended === 'taken' && html` ${t('如果有更新的一份，它在下面。', 'If there is a newer one, it is below.')}`}` }
       if (x.how === 'waits') return { title, how: 'not', says: html`${not(x.why)} ${stillWaits(res)}` }
       return { title, how: 'not', says: html`${not(x.why)}${x.how === 'failed' && passing(x.why) ? html` ${t('你的同意还有效。', 'Your yes is still valid.')}${page(t('再试一次', 'Try again'))}` : x.how === 'blocked' ? html`${again}${page(t('打开后可以清除', 'Open it to erase it'))}` : again}` }
@@ -238,7 +241,7 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, wh
   // ── One of them ───────────────────────────────────────────────────────────────────────────
   /** Carried out here. `first`: just now, with the operation's own answer, which speaks of the person to an agent. */
   const doneHere = async (res: Response, me: WebSession, c: Confirmation, first?: Row): Promise<void> => {
-    const t = inLang(res), lang = langOf(res), joined = ['create_org', 'accept_invite'].includes(c.action), connect = !!first && joined && !first['in_use'], note = c.action === 'commit_share' ? adds(first) : null, left = await rest(res, me, c)
+    const t = inLang(res), lang = tagOf(res), joined = ['create_org', 'accept_invite'].includes(c.action), connect = !!first && joined && !first['in_use'], note = c.action === 'commit_share' ? adds(first) : null, left = await rest(res, me, c)
     send(res, left.n ? t('这一项已完成，还有等你确认的', 'This one is done, more to confirm') : t('已完成', 'Done'), html`<p class="note" role="status"><strong>${done(c.action, lang)}</strong></p>${first && joined && html`<p>${!connect ? askYourself(lang) : t('要在这个智能体里使用它，请重新连接 A2A.FUN，并在授权页面上选择它。', 'To use it in this agent, connect A2A.FUN again and choose it on the page that opens.')}</p>`}${note && added(res, note.text)}${first && joined && firstMethod(lang)}
       ${!left.n && html`<p>${connect || left.left || note && !note.routine ? '' : t('不用再做别的。', 'Nothing more to do here. ')}${t('可以回到对话，也可以关闭这个页面。', 'You can go back to the conversation or close this page.')}</p>`}${left.html}${ways(res)}${whoami(res, me)}`)
   }
@@ -259,8 +262,8 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, wh
     const c = await viewConfirmation(env, me.userId, String(req.params['id']))
     if (c.atOnce && c.status === 'consumed') return doneHere(res, me, c)
     if (c.atOnce && c.status === 'confirmed' && c.expiresAt > now()) return notDone(res, me, c)
-    const waits = c.status === 'pending' && c.expiresAt > now(), lang = langOf(res), t = inLang(res), title = t('确认操作', 'Confirm an action'), left = await rest(res, me, c), ends = waits ? await closing(res, me, [c], false) : []
-    if (!waits || c.stale || c.paused) return send(res, title, html`${ends}<p>${isText(c) && c.ended === 'taken' ? (c.newer ? NEWER : OVER)[lang] : c.status !== 'pending' ? answered(c.status, c.expiresAt, now(), lang, c.ended) : c.paused && c.leaving ? html`${t('组织正在核对成员和授权，暂时只有所有者可以进入，所以这里不显示内容。你仍然可以退出。', 'The organization is checking its members and authorizations. For now only owners can enter, so the content is not shown here. You can still leave.')} <a href="/do/leave/${c.leaving}">${t('退出组织…', 'Leave…')}</a>` : c.paused ? t('组织正在核对成员和授权，暂时只有所有者可以进入，所以这里不显示内容，也不能确认。重新开放后，请回到智能体重新发起。', 'The organization is checking its members and authorizations. For now only owners can enter, so the content is not shown here and cannot be confirmed. Once it is open again, go back to your agent and start again.')
+    const waits = c.status === 'pending' && c.expiresAt > now(), lang = tagOf(res), t = inLang(res), title = t('确认操作', 'Confirm an action'), left = await rest(res, me, c), ends = waits ? await closing(res, me, [c], false) : []
+    if (!waits || c.stale || c.paused) return send(res, title, html`${ends}<p>${isText(c) && c.ended === 'taken' ? inTag(c.newer ? NEWER : OVER, lang) : c.status !== 'pending' ? answered(c.status, c.expiresAt, now(), lang, c.ended) : c.paused && c.leaving ? html`${t('组织正在核对成员和授权，暂时只有所有者可以进入，所以这里不显示内容。你仍然可以退出。', 'The organization is checking its members and authorizations. For now only owners can enter, so the content is not shown here. You can still leave.')} <a href="/do/leave/${c.leaving}">${t('退出组织…', 'Leave…')}</a>` : c.paused ? t('组织正在核对成员和授权，暂时只有所有者可以进入，所以这里不显示内容，也不能确认。重新开放后，请回到智能体重新发起。', 'The organization is checking its members and authorizations. For now only owners can enter, so the content is not shown here and cannot be confirmed. Once it is open again, go back to your agent and start again.')
       : c.stale && ends.length ? t('这一项不能再确认，没有执行任何操作。', 'This can no longer be confirmed. Nothing was done.') : c.stale ? t('组织内的权限已变化，请回到智能体重新预览。', 'Permissions in the organization have changed. Go back to your agent and preview again.') : t('确认已过期，请回到智能体重新预览。', 'This confirmation has expired. Go back to your agent and preview again.')}</p>${onward(res, c)}${waits && erase(res, me, c)}${c.status === 'confirmed' && c.expiresAt > now() && takeBack(res, me, c)}${left.html}${whoami(res, me)}`)
     if (heldBack(c.action) && await env.db.tx({}, writesStopped)) return send(res, title, html`<p class="warn" role="alert">${t(STOPPED, problem('UNAVAILABLE', STOPPED))}</p>${left.html}${whoami(res, me)}`, { status: 503 })
     send(res, title, html`${ends}
@@ -272,13 +275,13 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, wh
       ${left.n ? html`<p class="note">${t(`另外还有 ${left.n} 项等你确认。`, left.n === 1 ? '1 more waits for your yes.' : `${left.n} more wait for your yes.`)} <a href="/confirm">${t('看全部，可以一起处理', 'See all of them on one page')}</a></p>` : html`<p class="muted"><a href="/confirm">${t('所有等你确认的内容都在这里', 'Everything that waits for your yes is here')}</a></p>`}${whoami(res, me)}`)
   }))
   r.post('/confirm/:id', ...posted(async (req, res, me) => {
-    const wanted = field(req, 'decision') === 'erase' ? 'erase' as const : decision(req), id = String(req.params['id']), c = await viewConfirmation(env, me.userId, id), lang = langOf(res)
+    const wanted = field(req, 'decision') === 'erase' ? 'erase' as const : decision(req), id = String(req.params['id']), c = await viewConfirmation(env, me.userId, id), lang = tagOf(res)
     const x: Result = wanted === 'approve' ? await agree(me, c, field(req, 'digest')) : { how: 'over', ...await decideConfirmation(env, me.userId, id, wanted, field(req, 'digest')) }
     if (x.how === 'done' || x.how === 'over' && c.atOnce && x.status === 'consumed') return doneHere(res, me, c, x.how === 'done' ? x.out : undefined)
     if (x.how === 'waits') return send(res, inLang(res)('没有执行', 'Not done'), html`<p class="warn" role="alert">${inLang(res)('没有执行：', 'Nothing was done: ')}${inLang(res)(x.why.message, problem(x.why.code, x.why.message))}</p><p>${stillWaits(res)}</p>${(await rest(res, me, c)).html}${whoami(res, me)}`, { status: x.why.status })
     if (x.how === 'failed' || x.how === 'blocked') return notDone(res, me, c, x.why, x.how === 'blocked')
     const status = x.how === 'over' ? x.status : 'confirmed', left = await rest(res, me, c)
-    send(res, inLang(res)('确认操作', 'Confirm an action'), html`<p>${wanted === 'erase' ? (status === 'cancelled' ? ERASED : STATUS_TEXT[status]!)[lang] : status === 'denied' && c.status === 'confirmed' && !c.atOnce ? TAKEN_BACK[lang] : wanted === 'approve' && c.newer ? NEWER[lang] : outcome(status, wanted, lang, c.ended)}</p>${wanted === 'approve' && onward(res, c)}${status === 'confirmed' && ['create_org', 'accept_invite'].includes(c.action) && firstMethod(lang)}${left.html}${ways(res)}${whoami(res, me)}`)
+    send(res, inLang(res)('确认操作', 'Confirm an action'), html`<p>${wanted === 'erase' ? inTag(status === 'cancelled' ? ERASED : STATUS_TEXT[status]!, lang) : status === 'denied' && c.status === 'confirmed' && !c.atOnce ? inTag(TAKEN_BACK, lang) : wanted === 'approve' && c.newer ? inTag(NEWER, lang) : outcome(status, wanted, lang, c.ended)}</p>${wanted === 'approve' && onward(res, c)}${status === 'confirmed' && ['create_org', 'accept_invite'].includes(c.action) && firstMethod(lang)}${left.html}${ways(res)}${whoami(res, me)}`)
   }))
   return r
 }

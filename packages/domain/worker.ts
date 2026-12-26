@@ -3,13 +3,12 @@ import type { Env } from '#core/types.ts'
 import type { Tx } from '#core/db.ts'
 import { writesStopped } from '#core/stop.ts'
 import { exportGaveUp, exportJobs } from '#ops/exports.ts'
-import { learningJobs } from '#ops/learning.ts'
 import { businessJobs } from '#ops/business.ts'
 import { capabilityJobs } from '#ops/capabilities.ts'
 
 export interface Job { env: Env; tx: Tx; org: string; now: Date; key: string; payload: any }
 export type JobHandler = (job: Job) => Promise<void>
-const handlers: Record<string, JobHandler> = { ...exportJobs, ...learningJobs, ...businessJobs, ...capabilityJobs }
+const handlers: Record<string, JobHandler> = { ...exportJobs, ...businessJobs, ...capabilityJobs }
 /** What to tell people when a job is parked for good. */
 const gaveUp: Record<string, JobHandler> = { ...exportGaveUp }
 export const MAX_ATTEMPTS = 5

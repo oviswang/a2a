@@ -5,7 +5,7 @@ import { alike, leftOver, LEFT_OVER, placed, takePlace, type Placed, type Relati
 import { fail, notFound } from '#core/errors.ts'
 import { canonical, digestOf, doUrl, formatRef, newId, parseRef, UNTRUSTED, type Json } from '#core/util.ts'
 import { CODE, KINDS, example, fieldGuide, hasContact, hintsFor, settle, validateCandidate, validateDraft, type Applicability, type Audience, type Kind, type Problem } from '#contracts/kinds.ts'
-import { substantive } from '#contracts/content-checks.mjs'
+import { runsUnasked, substantive, tidy } from '#contracts/content-checks.mjs'
 import { readSkillMd } from '#contracts/skill-md.mjs'
 import { accessParams, isKeeper, maintains } from '../access.ts'
 import { governsAll } from './rights.ts'
@@ -165,6 +165,7 @@ async function preview(ctx: Ctx, p: Proposal, origin: Origin | undefined, replac
       : !reviewer ? (others ? '你和能看到原版本的维护人' : '你和维护人') : !restricted ? `你、${reviewer['alias']}和维护人` : base ? `你、${reviewer['alias']}和这项资产的维护人` : `你和${reviewer['alias']}`,
     name_seen_by: '能查看这条内容的成员会看到这是你写的。需要检查它的人，交出自己的结论后才看到。组织导出的资料里也有你的名字。',
     ...(alone ? { second_maintainer: `现在组织里还没有第二位维护人。提交以后，要由另一位维护人接受和批准，同事才能用它。可以先邀请一位，或把一位成员设为维护人：${doUrl(ctx.env, 'invite')}` } : {}),
+    ...(runsUnasked(JSON.stringify([content.payload, content.details])) ? { runs_unasked: '正文里有一条命令，会直接下载并运行一个程序，中间不再询问（例如 npx -y）。照着做的人也会运行它。请确认这是你想分享的' } : {}),
     source_ref: p.source_ref, not_ready: problems, flags, hints: hintsFor(p.kind, p.asset_id, content.payload, content.details, p.source_ref, content.applicability), duplicate_of: same ? refOf(same) : null, similar: await similar(ctx, content.title, 3),
     contradicts: p.kind === 'knowledge' ? await contradicting(ctx, { asset_id: p.asset_id, ...content }) : [],
     ...(filled.length ? { filled_in: filled } : {}),
@@ -256,7 +257,7 @@ const prepare = defineOp<Prepare, unknown>({
     // Two values are ours to fill in, and both are shown: the first revision of the layout of a new method, and the license when there is nothing to choose.
     if (kind === 'skill' && !base && details['template_rev'] === undefined) { details['template_rev'] = '1'; filled.push('details.template_rev') }
     const written = { payload: { ...read?.skill.payload, ...i.payload }, details }
-    const content = { title: i.title ?? read?.skill.title ?? '', ...(kind ? settle(kind, written.payload, details) : written), applicability: i.applicability ?? {}, reader_ids: i.reader_ids ?? [] }
+    const content = tidy({ title: i.title ?? read?.skill.title ?? '', ...(kind ? settle(kind, written.payload, details) : written), applicability: i.applicability ?? {}, reader_ids: i.reader_ids ?? [] })
     const licenses = i.license_id === undefined ? await licensesNow(ctx, i.export_allowed) : [], license_id = i.license_id ?? (licenses.length === 1 ? licenses[0]!['license_id'] as string : undefined), audience = i.audience
     if (i.license_id === undefined && license_id) filled.push('license_id')
     refuseUnsafe(ctx, { ...content, source_ref: i.source_ref ?? null }, i.origin)
@@ -302,7 +303,7 @@ const propose = defineOp<Change, unknown>({
     if (back.id === base['asset_id'] && back.revision > base['revision']) return fail('INVALID', '回退目标不能比基线更新。')
     return toConfirm(ctx, await preview(ctx, {
       purpose: 'change', asset_id: base['asset_id'], kind: base['kind'], base_revision: base['revision'], audience: i.audience ?? base['scope'], license_id: i.license_id ?? base['license_id'], export_allowed: i.export_allowed ?? base['export_allowed'],
-      content: { title: i.title ?? base['title'], ...settle(base['kind'], i.payload, i.details ?? {}), applicability: i.applicability ?? base['applicability'], reader_ids: i.reader_ids ?? [], change: { counterexample: i.counterexample, expected_change: i.expected_change, rollback_when: i.rollback_when, ...(ctx.env.orgLearning === 'off' ? {} : { beside: true as const }) } },
+      content: { title: tidy(i.title ?? base['title']), ...settle(base['kind'], i.payload, i.details ?? {}), applicability: tidy(i.applicability ?? base['applicability']), reader_ids: i.reader_ids ?? [], change: { counterexample: i.counterexample, expected_change: i.expected_change, rollback_when: i.rollback_when, ...(ctx.env.orgLearning === 'off' ? {} : { beside: true as const }) } },
       source_ref: i.source_ref ?? i.baseline_ref, reviewer_id: i.reviewer_id ?? null, regression_refs: i.regression_refs, rollback_ref: i.rollback_ref, origin_known: i.origin?.org_id === ctx.org.id,
     }, i.origin, i.replaces_intent_id))
   },

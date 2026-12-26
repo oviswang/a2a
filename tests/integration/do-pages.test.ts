@@ -157,7 +157,7 @@ test('whoever read what others said first can no longer give an independent chec
   const old = await press(web.mei, first, ['step', 'both'], CHECK); assert.equal(old.status, 409); assert.deepEqual(await of('user_mei'), [])
   const look = await press(web.mei, first, ['step', 'review'], CHECK); assert.match(main(look), /你已经看过别人的意见，所以这次检查只作参考/); await press(web.mei, look, ['step', 'confirm']); assert.deepEqual(await of('user_mei'), [[false, false, 'pass']])
   // Through an agent, the preview of the approval is where the opinions are read. A second check does not wash it off.
-  await mei.call('assign_maintainer', { type: 'asset', id: ref.split('@')[0], user_id: 'user_zed' })
+  await mei.confirmed('assign_maintainer', { type: 'asset', id: ref.split('@')[0], user_id: 'user_zed' })
   assert.equal((await zed.call('approve_version', { ref, reason: '安娜检查过了' })).status, 'confirmation_required')
   for (const sample_digest of ['sample-y', 'sample-z']) { const r = await zed.confirmed('record_review', said(ref, { ...PASS, sample_digest })); assert.deepEqual([r.independent, r.counts_as], [false, '辅助意见']); assert.match(r.next, /批准/) }
   assert.deepEqual(await of('user_zed'), [[false, false, 'pass'], [false, false, 'pass']]); assert.equal((await zed.confirmed('approve_version', { ref, reason: '安娜检查过了' })).status, 'verified')

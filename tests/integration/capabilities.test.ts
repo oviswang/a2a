@@ -221,7 +221,7 @@ test('a veto alone blocks, and a third person cannot lift it', async () => {
 
 test('[T08] two maintainers confirm the same change at once: exactly one wins, the other gets a baseline conflict', async () => {
   const { w, mei, kim, ana } = await studio()
-  for (const [type, id] of [['capability', CAP], ['asset', 'skill']]) await mei.call('assign_maintainer', { type, id, user_id: 'user_ana' })               // one is assigned, the other owns the organization
+  for (const [type, id] of [['capability', CAP], ['asset', 'skill']]) await mei.confirmed('assign_maintainer', { type, id, user_id: 'user_ana' })               // one is assigned, the other owns the organization
   await review(kim)
   for (const generation of [0, 1, 2]) {
     const asked = await Promise.all([mei, ana].map(async (s) => { const c = await s.call('set_default', change({ expected_generation: generation })); await s.approve(c.intent_id); return () => s.call('set_default', {}, { intentId: c.intent_id }) }))
@@ -550,7 +550,7 @@ test('[K08] after a maintainer leaves, approved versions stay and the new mainta
   await ana.confirmed('leave_org', { org_id: 'studio' })
   await rejects(ana.call('get_capability', cut), 'ORG_NOT_SELECTED')
   assert.deepEqual(await look(zhou, cut), kept, 'the approved version, its method and its recommendation are unchanged')
-  for (const [type, id] of [['capability', 'cut-check'], ['asset', 'cut']]) await mei.call('assign_maintainer', { type, id, user_id: 'user_bo' })
+  for (const [type, id] of [['capability', 'cut-check'], ['asset', 'cut']]) await mei.confirmed('assign_maintainer', { type, id, user_id: 'user_bo' })
   assert.equal((await review(bo, cutReview(2))).independent, true)
   await decide(bo, { ...cut, expected_generation: 1 })
   assert.deepEqual([(await look(zhou, cut)).ref, (await look(zhou, cut)).recommendation.recommended], ['cut-check@2', true])
@@ -770,7 +770,7 @@ test('approve_version refuses an author, a veto, a changed mind and a license th
   const bad = await fresh(lin, '有否决项的决定'); await judge(bo, bad); await judge(ana, bad, { sample_digest: 'other', verdict: 'fail', hard_failure: true })
   // mei has not judged it, so she only hears that it is not ready; ana has, and hears why once she looks after it.
   assert.deepEqual(codes(await rejects(mei.call('approve_version', { ref: bad, reason: '批准' }), 'NOT_READY')), ['no_independent_pass'])
-  await mei.call('assign_maintainer', { type: 'asset', id: bad.split('@')[0], user_id: 'user_ana' })
+  await mei.confirmed('assign_maintainer', { type: 'asset', id: bad.split('@')[0], user_id: 'user_ana' })
   assert(codes(await rejects(ana.call('approve_version', { ref: bad, reason: '批准' }), 'NOT_READY')).includes('hard_failure'))
   const ref = await fresh(lin, '等待批准的决定'); await judge(bo, ref)
   const asked = await mei.call('approve_version', { ref, reason: '批准' }); await mei.approve(asked.intent_id)
@@ -791,7 +791,7 @@ test('ordinary changes to a capability belong to its maintainer or an owner; any
   await ana.call('quarantine_default', { capability_id: CAP, task_scope: TASK, reason: '出现严重误报。' })
   assert.equal((await pointer(w))[0].status, 'suspended')
   await rejects(ana.call('set_default', change({ expected_generation: 2 })), 'FORBIDDEN')
-  await mei.call('assign_maintainer', { type: 'capability', id: CAP, user_id: 'user_ana' })
+  await mei.confirmed('assign_maintainer', { type: 'capability', id: CAP, user_id: 'user_ana' })
   assert.equal((await ana.call('publish_capability_version', next)).ref, `${CAP}@3`)
 })
 

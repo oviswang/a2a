@@ -6,6 +6,8 @@ import { formatRef, parseRef } from '#core/util.ts'
 import { accessParams, authorHidden, isKeeper, outdated, type Node } from '#domain/access.ts'
 import { readCursor, writeCursor } from '#domain/assets/common.ts'
 import { termsOf } from '#domain/assets/find.ts'
+import { languageCovers } from '#domain/assets/language-tags.ts'
+import { plain } from '#domain/lookup.ts'
 import { capabilityVersion, nodeParams, NODES, onlyVisible, OPEN, yetToJudge } from './graph.ts'
 import { opinionsFor, requireEnv } from './reviews.ts'
 import { LABEL, statesOf, type Applicability, type DetailedState, type Status } from './state.ts'
@@ -45,7 +47,7 @@ async function currentVersions(ctx: Ctx, ids: string[] | null, q: CapabilityQuer
   const rows = await onlyVisible(ctx, await ctx.tx.rows(`WITH RECURSIVE asked(t,i,r) AS (SELECT 'asset', v.asset_id, v.revision FROM grants g JOIN asset_versions v ON v.org_id=g.org_id AND v.asset_id=g.asset_id AND (g.revision IS NULL OR g.revision=v.revision)
         WHERE NOT $4 AND g.org_id=app_org() AND g.user_id=$5 AND g.status='active' AND 'review'=ANY(g.actions)
       UNION SELECT l.src_type, l.src_id, l.src_rev FROM asked a JOIN links l ON l.org_id=app_org() AND l.dst_type=a.t AND l.dst_id=a.i AND l.dst_rev=a.r AND l.requirement='required'),
-    pointed AS (SELECT DISTINCT ON (d.capability_id) d.capability_id, d.capability_revision FROM defaults d WHERE d.org_id=app_org() AND ($1::text[] IS NULL OR d.capability_id=ANY($1)) AND ($2::text IS NULL OR d.env_id=$2) AND ($3::text IS NULL OR d.task_scope=lower($3))
+    pointed AS (SELECT DISTINCT ON (d.capability_id) d.capability_id, d.capability_revision FROM defaults d WHERE d.org_id=app_org() AND ($1::text[] IS NULL OR d.capability_id=ANY($1)) AND ($2::text IS NULL OR d.env_id=$2) AND ($3::text IS NULL OR folded(d.task_scope)=folded($3))
       ORDER BY d.capability_id, d.status, d.updated_at DESC, d.env_id, d.task_scope)
     SELECT v.* FROM capabilities c LEFT JOIN pointed p USING (capability_id)
       LEFT JOIN LATERAL (SELECT v.revision FROM capability_versions v WHERE p.capability_id IS NULL AND v.org_id=c.org_id AND v.capability_id=c.capability_id AND ${OPEN('$4', '$5')} ORDER BY v.revision DESC LIMIT 1) o ON true
@@ -59,7 +61,7 @@ async function currentVersions(ctx: Ctx, ids: string[] | null, q: CapabilityQuer
 interface Judged { v: Row; s: DetailedState; outside: string[]; recommended: boolean; usable: boolean }
 function judge(v: Row, s: DetailedState, q: CapabilityQuery): Judged {
   const { closure, covered } = s.evaluation, outside = ([['task_kinds', q.task_kind], ['languages', q.language], ['markets', q.market]] as [keyof Applicability, string | undefined][])
-    .filter(([d, want]) => want && !covered[d].includes(want.toLowerCase())).map(([d]) => d)
+    .filter(([d, want]) => want && !covered[d].some((x) => x === want.toLowerCase() || x !== '*' && (d === 'languages' ? languageCovers(x, want) : plain(x) === plain(want)))).map(([d]) => d)
   // Approval may still be pending for those allowed to look; anything else missing hides every detail.
   return { v, s, outside, recommended: s.recommendable && !outside.length, usable: closure.blocked.every((b) => b.reason === 'status_candidate') }
 }

@@ -104,7 +104,7 @@ test('a known failure has to be run again whichever way the next version is made
   const bad = await make(zhou, mei, share('failure', { details: { ...complete.failure.details, reproducer_ref: one, severity: 'critical' } })); await approve(mei, ana, bad)
   const input = share('skill', { title: '边界检查', asset_id: id, base_revision: 1, ...steps('换一种说法') }), p = await lin.call('prepare_share', input)
   assert.deepEqual(p.preview.regression_refs, [bad], 'the person who revises it is told')
-  const two = await make(lin, mei, input); await judge(ana, two); await mei.call('assign_maintainer', { type: 'asset', id, user_id: 'user_ana' })
+  const two = await make(lin, mei, input); await judge(ana, two); await mei.confirmed('assign_maintainer', { type: 'asset', id, user_id: 'user_ana' })
   assert.deepEqual(codes(await rejects(ana.call('approve_version', { ref: two, reason: '措辞更清楚' }), 'NOT_READY')), ['regression_not_run'])
   await judge(ana, two, { sample_digest: 'two', cases: [{ id: bad, result: 'pass' }] }); await mei.confirmed('approve_version', { ref: two, reason: '反例通过' })
   // The failure names only the first version, yet it is not forgotten.

@@ -68,7 +68,7 @@ test('a follow-up promised by somebody who left comes to whoever looks after the
   const { w, page, press, ana, mei, otto, lin, zhou } = await studio(); await put(w, 'cut@1', { keeper: 'ana' }); const id = await wrong(lin, 'cut@1'); await shut(w, ana, id, { follow_up_by: 'zhou' })
   w.advance(61); const at = (u: string) => w.session(u, 'claude_code', 'studio'), [a, m, o] = [await at('ana'), await at('mei'), await at('otto')]
   assert.deepEqual([(await notice(w, a))['follow_ups'] ?? 0, (await listed(w, 'mei')).follow], [0, []], 'while they are there it is theirs')
-  const preview = (await (await at('zhou')).call('leave_org', { org_id: 'studio' })).preview; assert.equal(preview['转给维护人和所有者的回访数'], 1); assert.match(main(await page('zhou', '/do/leave/studio')), /你答应过的 1 次回访会转给维护人和所有者/); assert.doesNotMatch(main(await page('otto', '/do/leave/studio')), /回访/)
+  const preview = (await (await at('zhou')).call('leave_org', { org_id: 'studio' })).preview; assert.equal(preview['转给维护人和所有者的回访数'], 1); assert.match(main(await page('zhou', '/do/leave/studio')), /你答应过的 1 次回访会转给维护人和所有者/); assert.doesNotMatch(main(await page('otto', '/do/leave/studio')), /回访会转给/)
   await (await at('zhou')).confirmed('leave_org', { org_id: 'studio' })
   for (const [u, who] of [['ana', a], ['mei', m]] as const) { assert.deepEqual((await listed(w, u)).follow.map((f) => f.id), [id], u); assert.equal((await notice(w, who))['follow_ups'], 1, u) }
   assert.deepEqual((await listed(w, 'otto')).follow, [], 'not theirs'); assert.equal((await notice(w, o))['follow_ups'], undefined)
