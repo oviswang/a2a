@@ -47,6 +47,7 @@ test('while something required is missing there is no address to confirm on: all
   for (const [over, field] of [[{ details: {} }, 'details.input_schema'], [{ payload }, 'payload.outputs'], [{ applicability: { ...applicability, languages: [] } }, 'applicability.languages'], [{ payload: { ...complete.skill.payload, steps: '待补' } }, 'payload.steps']] as [Obj, string][]) {
     const e = await rejects(cleo.call('prepare_share', share('skill', { title: '齐全的一份', ...over })), 'INVALID'); assert.match(e.message, /内容还不完整，没有保存。/); assert.ok((e.details!['missing'] as Obj[]).some((m) => m['field'] === field), field); assert.ok(e.details!['fields']); assert.doesNotMatch(JSON.stringify(e.details), /confirm/)
   }
+  const part = await rejects(cleo.call('prepare_share', share('knowledge', { payload: { ...complete.knowledge.payload, valid_from: '2026-12-10' } })), 'INVALID'); assert.deepEqual(part.details!['missing'], [{ field: 'payload.valid_from', rule: 'time_zone_required' }])
   assert.equal(await stored(), before); assert.equal(await status(whole), 'pending', 'the complete one still waits')
   await rejects(cleo.call('propose_change', { baseline_ref: 'skill@1', payload, details: complete.skill.details, counterexample: { input: '竖屏双语', expected: '不报重叠', observed: '报了重叠' }, expected_change: '并排不算重叠', rollback_when: '并排又被误报', regression_refs: ['failure@1'], rollback_ref: 'skill@1' }), 'INVALID'); assert.equal(await stored(), before)
 })

@@ -98,7 +98,7 @@ test('what cannot be tried again is over: the page says to prepare it again, and
   const l = await kim.call('leave_question', ASK), late = await at('kim', l); w.advance(11); await late.yes(); assert.doesNotMatch(main(await late.b.open(path(l))), /已拒绝/)
 })
 
-test('what is not complete in a way only a maintainer can clear up is sent, and the page and the receipt say that it cannot be accepted like that', async () => {
+test('what is not complete in another way than that something is missing is sent, and the page and the receipt say that it cannot be accepted like that', async () => {
   const una = await fixed('una'), c = await una.call('prepare_share', share('success', { title: '还差一处', details: { ...complete.success.details, environment_ref: 'env-unknown' } })), { b, yes } = await at('una', c), done = main(await yes()), SAYS = /内容还不完整，维护人还不能接受。请由智能体撤回这一份，补齐后再共享一次。/
   assert.match(done, SAYS); assert.doesNotMatch(done, /决定是否接受|不用再做别的/); const receipt = await una.call('commit_share', { intent_id: c.intent_id }); assert.match(receipt.next, SAYS); assert.equal(receipt.status, 'submitted')
   // The page of the proposal says the same, with what is missing, and so in English.

@@ -45,8 +45,8 @@ const discover = defineOp<{ summary: string; consent: { allow_remote_dedupe: tru
   },
 })
 
-/** Something required that is not there at all, or only a word that holds its place. */
-const MISSING = new Set(['required', 'placeholder', 'minLength', 'minItems', 'minProperties'])
+/** Something required that is not there at all, only in part, or only as a word that holds its place. */
+const EMPTY = new Set(['placeholder', 'minLength', 'minItems', 'minProperties']), isMissing = ({ rule }: Problem): boolean => EMPTY.has(rule) || /(^|_)required$/.test(rule)
 const INCOMPLETE = '内容还不完整，没有保存。请按 fields 一次补齐 missing 里的全部内容，再预览。能从刚完成的工作里知道的直接填写，语言和市场也是，不要为此询问。只有本人才知道的，一次问清，不要编造。'
 
 export interface Content { title: string; payload: Obj; details: Obj; applicability: Applicability; reader_ids: string[]; change?: { counterexample: Obj; expected_change: string; rollback_when?: string
@@ -126,8 +126,8 @@ async function preview(ctx: Ctx, p: Proposal, origin: Origin | undefined, replac
   const { license, base, readers, reviewer, others } = await admissible(ctx, p), restricted = p.audience === 'restricted', { beside, ...change } = content.change ?? {}
   const { problems, unverified } = await readiness(ctx, p)
   if (p.source_ref && p.source_ref.includes('@') && !(await refReadable(ctx, p.source_ref))) problems.push({ field: 'source_ref', rule: 'ref_unavailable' })
-  // Nobody could accept it like that, so nobody is asked to confirm it. What only a maintainer can clear up is sent and marked.
-  if (problems.some((x) => MISSING.has(x.rule))) return fail('INVALID', INCOMPLETE, { missing: problems, fields: fieldGuide(p.kind) })
+  // Nobody could accept it like that, so nobody is asked to confirm it. Any other flaw is sent and marked: some of them only a maintainer can clear up.
+  if (problems.some(isMissing)) return fail('INVALID', INCOMPLETE, { missing: problems, fields: fieldGuide(p.kind) })
   const flags = [...(problems.length ? ['incomplete'] : []), ...(p.origin_known ? [] : ['origin_unknown']), ...(unverified ? ['unverified'] : [])]
   // A new text of the same piece takes the place of the one that still waits. What the person agreed to stays as it is: only they take that back.
   const same_piece = await ctx.tx.rows(

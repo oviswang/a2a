@@ -11,6 +11,7 @@ import { allOps } from '#domain/registry.ts'
 import { startTestService, type TestService } from '#service/testing.ts'
 import { toolFor } from '#service/tools.ts'
 import { world, type World } from '../harness.ts'
+import { applicability, complete } from '../complete.ts'
 
 const w: World = await world(), s: TestService = await startTestService(w)
 /** What an operation for a trusted session answers elsewhere: with ORG_LEARNING=off what it adds is closed for everybody, before anything else is asked. */
@@ -335,7 +336,7 @@ test('[S04] a client without reliable session isolation gets one organization, n
 
 test('[N09] a model claiming that the person agreed never shares anything', async () => {
   const c = await connect(s, 'lin', 'Claude Code', 'org:studio')
-  const share = { kind: 'knowledge', title: '字幕相邻不算重叠', payload: (await w.sql(`SELECT payload FROM asset_versions WHERE org_id='studio' AND kind='knowledge' LIMIT 1`))[0].payload, audience: 'org', license_id: 'studio-internal-demo' }
+  const share = { kind: 'knowledge', title: '字幕相邻不算重叠', ...complete.knowledge, applicability, audience: 'org', license_id: 'studio-internal-demo' }
   const p = await c.call('prepare_share', share)
   assert.equal(p.data?.status, 'confirmation_required', JSON.stringify(p))
   const intent = p.data.intent_id as string, count = async () => (await w.sql('SELECT count(*)::int AS n FROM submissions'))[0].n

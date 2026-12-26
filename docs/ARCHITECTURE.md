@@ -208,7 +208,7 @@ the person's own pages (/do) ───────────── browser ses
   with the asked one, the preview of a share the names in use that are close to a new one. Only names of what the person may use.
 - A share is written in one go: `fieldGuide` in `contracts/kinds.ts` is the one description of a kind, given with the kind alone, with every
   refusal and with an incomplete preview. A refusal lists everything that is missing or wrong, never a name or value the caller sent.
-  While something required is missing there is no preview and no address to confirm on. What only a maintainer can clear up, such as
+  While something required is missing there is no preview and no address to confirm on. Another flaw, such as
   a reference that cannot be found, is sent and marked. A checksum of a source is shown as one that nobody checked.
 - What became of one's own proposals stands on `/do` (`becameHere` in `waiting.ts`: sent back for 30 days, everything else for 7), and
   `viewNext` offers the next thing that waits after a decision, only ever one. A `Place` carries `closing`, so that every page
