@@ -267,7 +267,7 @@ const cancel = defineOp<{ intent_id: string }, unknown>({
 
 const commit = defineOp<{ intent_id: string; digest?: string }, unknown>({
   name: 'commit_share', title: '提交已确认的提案', scope: 'org', write: true,
-  description: 'Use after the person confirmed the preview on the trusted page. Creates one proposal with status "submitted" that only the submitter and its reviewers can see. Repeating the call returns the same receipt. It does not publish anything: a maintainer must accept it, and it must pass an independent review before it is recommended.',
+  description: 'Use after the person confirmed the preview on the trusted page. On a connection fixed to one organization their yes there has already submitted it, and this returns the receipt. Creates one proposal with status "submitted" that only the submitter and its reviewers can see. Repeating the call returns the same receipt. It does not publish anything: a maintainer must accept it, and it must pass an independent review before it is recommended.',
   input: input({ intent_id: text(100), digest: text(64, { description: 'The digest shown in the preview; a different one is refused.' }) }, ['intent_id']),
   handler: async (ctx, i) => {
     // The row lock makes concurrent commits of one confirmation wait here and then find the first one's result.

@@ -12,7 +12,7 @@ import { MESSAGES } from './messages.ts'
 import { TOO_DEEP, tooDeep } from './respond.ts'
 import { englishTitle, titleOf } from './tool-titles.ts'
 
-const INTENT = { type: 'string', maxLength: 100, description: 'Only after the person approved on confirm_url: the intent_id returned by the first call. The stored content runs, whatever else is sent.' }
+const INTENT = { type: 'string', maxLength: 100, description: 'Only after the person approved on confirm_url: the intent_id returned by the first call. The stored content counts, whatever else is sent.' }
 const KEY = { type: 'string', minLength: 1, maxLength: 200, description: 'A new random value for each request. To retry one after a lost reply, send the same value again: it then runs only once.' }
 
 /** The result envelope, shared by MCP and OpenAPI. */
