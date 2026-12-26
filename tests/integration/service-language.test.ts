@@ -13,13 +13,16 @@ import { otherLanguage, preferred } from '#service/language.ts'
 import { Browser, startTestService, type Page } from '#service/testing.ts'
 import { heading, problem, say, TITLES } from '#service/words.ts'
 import { world, type Session } from '../harness.ts'
-import { tokens, type Token } from '../source.ts'
+import { source, texts } from '../source.ts'
+import { refusals } from '../../scripts/texts.ts'
 import { complete, share } from './assets-fixtures.ts'
 import { connect, FIELDS, GRANT } from './business.kit.ts'
 
 const w = await world(), s = await startTestService(w)
 after(() => s.close())
 await w.sql(`UPDATE orgs SET name=CASE id WHEN 'studio' THEN 'Demo studio' ELSE 'Demo guild' END`)
+/** tests/marked.ts takes its marks off a page, and these two read what a page is made of. */
+const MARKED = !!process.env['MARKED_LOG'] && 'only for pages'
 const HAN = /\p{Script=Han}|[，。：；（）、？]/u
 const visible = (text: string) => text.replace(/<a class="lang".*?<\/a>/, '').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
 /** Everything people wrote in Chinese in the demo organizations, longest first. */
@@ -51,7 +54,10 @@ test('the page follows the header, and an explicit choice wins over it until it 
   await b.open('/language/en'); assert.match(await at('zh-CN'), /lang="en"/)
   await b.open('/language/zh'); assert.match(await at('en'), /lang="zh-CN"/)
   const odd = await fetch(s.origin, { headers: { cookie: 'a2a_lang=<b>', 'accept-language': 'en' } }); assert.match(await odd.text(), /<html lang="en">/)
-  assert.equal((await b.open('/language/fr')).status, 404)
+  // One of the website's languages that is not finished is remembered, and until then the page is in English.
+  const later = await fetch(`${s.origin}/language/fr?next=/`, { redirect: 'manual' }); assert.deepEqual([later.status, /^a2a_lang=(\w+);/.exec(later.headers.getSetCookie()[0]!)![1]], [303, 'fr'])
+  await b.open('/language/fr'); assert.match(await at('zh-CN'), /<html lang="en">/); await b.open('/language/zh-CN'); assert.match(await at('en'), /<html lang="zh-CN">/)
+  for (const none of ['xx', 'de-DE', 'EN', '__proto__', 'constructor']) assert.equal((await b.open(`/language/${none}`)).status, 404, none)
 })
 
 test('the link keeps the person on the page, changes nothing but the language, and leads nowhere else', async () => {
@@ -263,7 +269,7 @@ test('the confirm page of every operation is in English, and neither preview nor
   } finally { await s.close() }
 })
 
-test('what a person wrote stays as written, even where it equals a word or sentence of ours', () => {
+test('what a person wrote stays as written, even where it equals a word or sentence of ours', { skip: MARKED }, () => {
   const show = (v: unknown, action = 'x') => describe(forPage(action, v as Record<string, unknown>, 'en'), '', 'en').text, has = (v: unknown, ...parts: string[]) => { const text = visible(show(v)); for (const p of parts) assert.ok(text.includes(p), `${p}\n${text}`) }
   has({ title: '标题', 标题: '通过', 理由: '无', 组织: '所有者', 成员: '成员', 任务: '确认后立即生效。', 许可名称: '长期' }, '<dt>Title</dt><dd>标题</dd>', '<dd>通过</dd>', '<dd>无</dd>', '<dd>所有者</dd>', '<dt>Member</dt><dd>成员</dd>', '<dd>确认后立即生效。</dd>', '<dd>长期</dd>')
   has({ payload: { scope: '通过', 说明: '不限', valid_from: '2026-12-10T00:00:00+08:00', inputs: '2026-12-10T00:00:00+08:00' }, details: { reasons: ['无'] } }, '<dt>Scope</dt><dd>通过</dd>', '<dt>说明</dt><dd>不限</dd>', '<dd>10 Dec 2026, 00:00 (UTC+8, Singapore time)</dd>', '<dt>Inputs</dt><dd>2026-12-10T00:00:00+08:00</dd>', '<li>无</li>')
@@ -301,11 +307,11 @@ test('the page of a proposal shows a chosen reviewer by name, whatever the name 
     const at = async (lang: string) => visible((await b.open(`/language/${lang}?next=/confirm/${asked.intent_id}`)).text)
     const en = await at('en'), zh = await at('zh')
     assert.ok(en.includes(`<dt>Visible during review to</dt><dd>You and ${alias}</dd>`), en); assert.ok(zh.includes(`<dt>审核期间可见</dt><dd>你和${alias}</dd>`), zh)
-    assert.match(en, /<dt>Chosen readers<\/dt><dd><ul><li>org<\/li>/); assert.match(zh, /<dt>指定读者<\/dt><dd><ul><li>org<\/li>/)
+    assert.match(en, /<dt>Who can read it<\/dt><dd><ul><li>org<\/li>/); assert.match(zh, /<dt>能阅读的人<\/dt><dd><ul><li>org<\/li>/)
   } finally { await s.close() }
 })
 
-test('an English time names its zone and is the same instant', () => {
+test('an English time names its zone and is the same instant', { skip: MARKED }, () => {
   const at = new Date('2026-12-25T07:42:05Z')
   assert.equal(when(at, 'en'), '25 Dec 2026, 15:42 (UTC+8, Singapore time)'); assert.equal(when(at, 'en', 'seconds'), '25 Dec 2026, 15:42:05 (UTC+8, Singapore time)'); assert.equal(when(at), '2026年12月25日 15:42（北京时间）')
   assert.equal(when(new Date('2026-12-31T16:00:00Z'), 'en'), '1 Jan 2027, 00:00 (UTC+8, Singapore time)')
@@ -350,38 +356,6 @@ test('agents are answered in English over both ways in; what is stored, the code
 // ── Nothing new without English ─────────────────────────────────────────────────────────────
 
 /** Index just after the value that starts at `i`: the next comma, or closing bracket, on the same level. */
-const end = (t: Token[], i: number, comma = true): number => { for (let d = 0; i < t.length; i++) { const m = t[i]!; if (m.kind !== 'mark') continue; if ('{(['.includes(m.text)) d++; else if ('})]'.includes(m.text)) { if (d-- === 0) break } else if (comma && m.text === ',' && !d) break } return i }
-const ROOT = new URL('../../', import.meta.url).pathname
-interface Source { defs: Map<string, Token[]>; imports: Map<string, [file: string, name: string]> }
-const sources = new Map<string, Source>()
-/** The top-level definitions of a file, and where the names it imports come from. */
-function source(file: string): Source {
-  let s = sources.get(file); if (s) return s
-  sources.set(file, s = { defs: new Map(), imports: new Map() })
-  if (!file.endsWith('.ts')) return s
-  const from = (path: string) => (path.startsWith('.') ? join(dirname(file), path) : path.replace(/^#(core|ops)\//, 'packages/domain/$1/').replace(/^#domain\//, 'packages/domain/').replace(/^#contracts\//, 'packages/contracts/'))
-  for (const part of readFileSync(ROOT + file, 'utf8').split(/\n(?=\S)/)) {
-    const imported = /^import (?:type )?\{([^}]*)\} from '([^']+)'/.exec(part), name = /^(?:export )?(?:async )?(?:const|let|function) (\w+)/.exec(part)?.[1]
-    if (imported && /^[.#]/.test(imported[2]!)) for (const n of imported[1]!.split(',')) { const [a, b = a] = n.replace(/\btype /, '').trim().split(' as '); if (a) s.imports.set(b!, [from(imported[2]!), a]) }
-    if (name) s.defs.set(name, [...(s.defs.get(name) ?? []), ...tokens(part)]); else if (!imported) s.defs.set(`line ${s.defs.size}`, tokens(part))
-  }
-  return s
-}
-/** Every Chinese text in a definition and in whatever it uses, apart from what it says when it refuses. */
-function texts(file: string, name: string, found: Map<string, string>, seen = new Set<string>(), via = `${file} ${name}`): void {
-  if (seen.has(`${file} ${name}`)) return; seen.add(`${file} ${name}`)
-  const { defs, imports } = source(file), t = defs.get(name) ?? []
-  for (let i = 0; i < t.length; i++) {
-    const { kind, text } = t[i]!, next = t[i + 1]?.text
-    if (['fail', 'AppError'].includes(text) && next === '(') { i = end(t, i + 2, false); continue }
-    // An operation's handler answers the client; its title is checked separately.
-    if (kind === 'word' && ['handler', 'title', 'description'].includes(text) && next === ':') { i = end(t, i + 2) - 1; continue }
-    if (/\p{Script=Han}/u.test(text)) found.set(text, found.get(text) ?? via)
-    if (kind !== 'word' || t[i - 1]?.text === '.' && t[i - 2]?.text !== '.' || next === ':' && t[i - 1]?.text !== '?') continue
-    if (defs.has(text)) texts(file, text, found, seen, via); else if (imports.has(text)) texts(...imports.get(text)!, found, seen, via)
-  }
-}
-
 test('every operation, and every Chinese text that a preview is built from, has an English one', () => {
   assert.deepEqual(allOps.filter((o) => (o.write || o.sensitive || o.confirm) && !TITLES[o.title]).map((o) => o.title), [])
   // Every definition that makes a preview, found by its name or by a `confirm` that it holds.
@@ -399,17 +373,6 @@ test('every operation, and every Chinese text that a preview is built from, has 
 })
 
 test('every refusal that these pages can show has an English one', () => {
-  const missing: string[] = []
-  const read = (file: string, only?: string[]) => { for (const [name, t] of source(file).defs) if (!only || only.includes(name)) for (let i = 0; i < t.length; i++) if (['fail', 'AppError', 'HttpError', 'refuse'].includes(t[i]!.text) && t[i + 1]?.text === '(') for (let j = i; j < end(t, i + 2, false); j++) if (/\p{Script=Han}/u.test(t[j]!.text) && HAN.test(problem('INVALID', t[j]!.text))) missing.push(t[j]!.text) }
-  for (const f of ['login', 'web', 'oauth', 'respond', 'app', 'pages/act', 'pages/confirm', 'pages/join', 'pages/people', 'pages/questions', 'pages/keeping']) read(`apps/service/${f}.ts`)
-  read('packages/domain/connect.ts'); read('packages/domain/joining.ts'); read('packages/domain/ops/identity.ts', ['alreadyCreated', 'mayCreate', 'checkNewOrg', 'makeOrg', 'answerInvite', 'join', 'ownConnection', 'endConnection', 'stopLookup'])
-  // The pages under /do run these operations themselves, so every refusal of theirs can be shown.
-  for (const f of ['act', 'keeping', 'assets/checks', 'assets/rights', 'capabilities/approve', 'capabilities/defaults', 'capabilities/standard', 'capabilities/text', 'core/stop']) read(`packages/domain/${f}.ts`)
-  read('packages/domain/ops/exports.ts'); read('packages/domain/ops/questions.ts'); read('packages/domain/ops/learning.ts', ['lockIssue', 'recordFollowUp'])
-  read('packages/domain/capabilities/reviews.ts', ['requireEnv', 'checkReasons', 'moved', 'requireRubric', 'assess', 'saveReview']); read('packages/domain/core/execute.ts', ['admit', 'stillMember', 'authorize', 'stillAllowed', 'consumeConfirmation', 'refuseNewLearning', 'execute'])
-  read('packages/domain/assets/submissions.ts', ['resolve', 'decides', 'accept', 'audience', 'load']); read('packages/domain/assets/share.ts', ['passOn', 'readiness', 'admissible', 'commit']) /* the confirm page runs them */; read('packages/domain/assets/common.ts'); read('packages/domain/capabilities/graph.ts', ['requireMaintainer', 'parseNode', 'addLink'])
-  read('packages/domain/ops/identity.ts', ['inviteMember', 'notAlreadyIn', 'revokeInvite', 'setMemberPermissions', 'onlyLess', 'lockMembersAsOwner', 'keepAnOwner'])
-  read('packages/domain/core/trusted.ts'); read('packages/domain/core/errors.ts'); read('packages/domain/downloads.ts'); read('packages/domain/receipts.ts', ['revealConnectorSecret', 'signingKey'])
-  assert.deepEqual(missing, [])
-  assert.doesNotMatch(problem('UNAVAILABLE', /OWNERS_ONLY = '([^']+)'/.exec(readFileSync(`${ROOT}packages/domain/core/execute.ts`, 'utf8'))![1]!), HAN)
+  const all = [...refusals().keys()]; assert.ok(all.length > 200, String(all.length))
+  assert.deepEqual(all.filter((zh) => HAN.test(problem('INVALID', zh))), [])
 })

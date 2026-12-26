@@ -39,6 +39,7 @@ export const pageOf = (page: string, field: string) => (input: Record<string, un
 export const forThePerson = (url: string): { zh: string; en: string } => ({ zh: `这一步要由本人完成。请把这个地址给他，然后停下：${url}`, en: `This needs the person themselves. Give them this address and stop: ${url}` })
 /** The public page about joining. It holds no names, so an inviter can pass it on. Its Chinese form stands at the root, as scripts/build-site.ts puts it. */
 export const JOIN_PAGE = { zh: 'https://a2a.fun/join', en: 'https://a2a.fun/en/join' } as const
+export const joinPage = (lang: string): string => `https://a2a.fun/${lang === 'zh' ? '' : `${lang}/`}join`
 /** Said wherever access ends or a version is stopped. */
 export const COPIES_REMAIN = '已经读到、复制或下载到本地的内容无法远程收回。'
 /** How to set up the A2A Companion. */
@@ -49,16 +50,23 @@ export const UNTRUSTED = '这一步目前只能在 Claude Code 或 Codex 里通�
 export const oneOrg = (env: { appOrigin: string }): string => `这个连接始终使用同一个组织。要换一个，请本人在 ${manageUrl(env)} 断开这个连接，再在这个客户端重新连接 A2A.FUN，并选择另一个组织。`
 /** What people add to their agent. */
 export const serviceUrl = (env: { appOrigin: string; mcpResource?: string }): string => env.mcpResource ?? `${env.appOrigin}/mcp`
-/** Two names that people would take for one. */
-export const sameName = (a: string, b: string): boolean => { const n = (s: string) => s.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase(); return n(a) === n(b) }
+/**
+ * A joiner that a word is written with, for use inside a regular expression with the flag u: exactly one, between two letters or marks of the same script that has them.
+ * Persian, Urdu, Hindi and Bengali cannot be spelled without. Anywhere else a joiner is only something that a reader does not see.
+ */
+export const JOINED = `(?=[\\u200c\\u200d])(?:${['Arab', 'Beng', 'Deva', 'Gujr', 'Guru', 'Knda', 'Mlym', 'Orya', 'Sinh', 'Taml', 'Telu'].map((s) => String.raw`(?=[\p{L}\p{M}])\p{scx=${s}}`).map((x) => String.raw`(?<=${x})[\u200c\u200d](?=${x})`).join('|')})`
+/** Two names that people would take for one. A joiner may be all that tells them apart, and nobody sees that. */
+export const sameName = (a: string, b: string): boolean => { const n = (s: string) => s.normalize('NFKC').replace(/[\u200c\u200d]/g, '').trim().replace(/\s+/g, ' ').toLowerCase(); return n(a) === n(b) }
 /** How a long title or question begins, where it only has to be recognized. */
 export const brief = (s: string): string => ([...s].length > 60 ? `${[...s].slice(0, 60).join('')}…` : s)
 /** The end of an id, to tell two organizations with one name apart. */
 export const tail = (id: string): string => `…${id.slice(-6)}`
-/** A name on one line and in reading order: somebody else decides on it, so nothing in it may be invisible or change what stands next to it. */
-export const plainName = (s: string): string => s.replace(/[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/gu, '').replace(/\s+/g, ' ').trim()
+const UNSEEN = String.raw`[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]`, NOT_IN_NAMES = new RegExp(`(?!${JOINED})${UNSEEN}`, 'gu')
+/** A name on one line and in reading order: somebody else decides on it, so nothing in it may be invisible or change what stands next to it. Only the joiners of its own spelling stay. */
+export const plainName = (s: string): string => s.replace(NOT_IN_NAMES, '').replace(/\s+/g, ' ').trim()
+const NOT_IN_TITLES = new RegExp(`(?!${JOINED}|(?<=[\\p{ExtPict}\\p{EMod}\\uFE0F])\\u200D(?=\\p{ExtPict}))${UNSEEN}`, 'gu')
 /** What a member called something, on one line, without anything a reader does not see. The joiners that words in Arabic and Indian scripts and drawn signs are written with stay, one at a time. */
-export const plainTitle = (s: string): string => s.replace(/\s+/g, ' ').replace(/(?!(?<=[\p{Script=Arabic}\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Gujarati}\p{Script=Gurmukhi}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Oriya}\p{Script=Sinhala}\p{Script=Tamil}\p{Script=Telugu}\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F])[\u200C\u200D](?=[\p{L}\p{Extended_Pictographic}]))[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/gu, '').replace(/ +/g, ' ').trim() || '…'
+export const plainTitle = (s: string): string => s.replace(/\s+/g, ' ').replace(NOT_IN_TITLES, '').replace(/ +/g, ' ').trim() || '…'
 /**
  * Installed Companions send nothing that says so but the name they registered under (packages/companion-core/src/oauth.mjs). Any client may
  * take it: that brings a longer list and another order of choices on the consent page, and no rights.

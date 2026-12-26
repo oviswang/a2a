@@ -6,7 +6,8 @@ import type { Code } from '#core/errors.ts'
 import { LATER } from '#domain/assets/common.ts'
 import { ourPreview } from './html.ts'
 import { LABELS, MESSAGES, PARTS } from './messages.ts'
-import { problem, sentence } from './words.ts'
+import { plain, Said } from './texts.ts'
+import { problem, sentenceOf } from './words.ts'
 
 const own = (o: Record<string, string>, k: string): string | undefined => (Object.hasOwn(o, k) ? o[k] : undefined)
 const HOLE = /\{[tnl]?\}/g, escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -14,35 +15,40 @@ const FORMS: Record<string, string> = { '{}': '([^]+?)', '{n}': '([\\d.]+)', '{l
 /** Most words first, so that the more exact of two is tried first. */
 const PATTERNS = Object.entries(MESSAGES).filter(([zh]) => zh.search(HOLE) >= 0).sort(([a], [b]) => b.replace(HOLE, '').length - a.replace(HOLE, '').length).map(([zh, en]) => {
   const marks = zh.match(HOLE)!, words = zh.split(HOLE).map(escaped)
-  return { marks, en, re: new RegExp(`^${words[0]}${marks.map((m, i) => FORMS[m]! + words[i + 1]).join('')}$`) }
+  return { zh, marks, parts: en.split(HOLE), re: new RegExp(`^${words[0]}${marks.map((m, i) => FORMS[m]! + words[i + 1]).join('')}$`) }
 })
-const inside = (mark: string, s: string): string => (mark === '{l}' ? s.split('、').map((x) => own(PARTS, x) ?? x).join(', ') : mark === '{t}' ? tell(s) ?? Object.entries(PARTS).reduce((x, [zh, en]) => (x.endsWith(zh) ? x.slice(0, -zh.length) + en : x), s) : s)
+const inside = (mark: string, s: string): unknown => (mark === '{l}' ? s.split('、').map((x) => own(PARTS, x) ?? x).join(', ') : mark === '{t}' ? telling(s) ?? Object.entries(PARTS).reduce((x, [zh, en]) => (x.endsWith(zh) ? x.slice(0, -zh.length) + en : x), s) : s)
+/** What somebody else says, up to its end. It may be of any length and hold anything, so it is taken as one before the text is cut into sentences. */
+const QUOTES = PATTERNS.filter(({ zh }) => zh.startsWith('作者说明：'))
 /** One text of ours, as it stands in messages.ts or words.ts. */
-function whole(s: string): string | undefined {
-  const known = own(MESSAGES, s); if (known !== undefined) return known
-  for (const { re, marks, en } of PATTERNS) {
-    const found = re.exec(s); if (!found) continue
-    let i = 0; return en.replace(HOLE, () => { const at = i++; return inside(marks[at]!, found[at + 1]!) })
-  }
-  return sentence(s)
+function whole(s: string, among = PATTERNS): Said | undefined {
+  const known = own(MESSAGES, s); if (known !== undefined) return new Said([known], [])
+  for (const { re, marks, parts } of among) { const found = re.exec(s); if (found) return new Said(parts, marks.map((m, i) => inside(m, found[i + 1]!))) }
+  return among === QUOTES ? undefined : sentenceOf(s)
 }
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
-/** A text of ours in English, or several of them put together. Undefined if a part of it is not known: then none of it is ours to change. */
-export function tell(s: string): string | undefined {
+/** Several texts in a row as one value, with what stands between them. */
+const row = (all: Said[], between: string): Said => new Said(['', ''], [all.flatMap((x, i) => (i ? [between, x] : [x]))])
+/** A text of ours, or several of them put together, with the parts apart for a page in any language. Undefined if a part of it is not known: then none of it is ours to change. */
+export function telling(s: string): Said | undefined {
+  const quoted = whole(s, QUOTES); if (quoted) return quoted
   const lines = s.split('\n'); if (lines.length > 1) return all(lines, '\n')
-  const sentences = s.split(/(?<=。)(?=[^])/), said: string[] = []
+  const sentences = s.split(/(?<=。)(?=[^])/), said: Said[] = []
   // Some of our texts are up to three sentences, a hole may hold one more. The longest one known comes first. Trying more would let a long text keep the service busy.
   for (let i = 0; i < sentences.length;) {
     let n = Math.min(sentences.length - i, 5), en = whole(sentences.slice(i, i + n).join(''))
     while (en === undefined && n > 1) en = whole(sentences.slice(i, i + --n).join(''))
-    if (en === undefined) { const last = sentences[i]!; en = last.endsWith('。') ? ((x) => x && `${upper(x)}.`)(clauses(last.slice(0, -1))) : clauses(last) }
+    // Clauses that become one sentence are put together in English only: no page has one.
+    if (en === undefined) { const last = sentences[i]!; en = last.endsWith('。') ? ((x) => x && new Said(['', ''], [`${upper(plain(x))}.`]))(clauses(last.slice(0, -1))) : clauses(last) }
     if (en === undefined) return undefined
     said.push(en); i += n
   }
-  return said.join(' ')
+  return said.length === 1 ? said[0] : row(said, ' ')
 }
-const all = (parts: string[], join: string): string | undefined => { const en = parts.map(tell); return en.every((x) => x !== undefined) ? en.join(join) : undefined }
-const clauses = (s: string): string | undefined => whole(s) ?? (s.includes('；') ? all(s.split('；'), '; ') : s.includes('，') ? all(s.split('，'), ', ') : undefined)
+/** The same in English, as agents get it. */
+export const tell = (s: string): string | undefined => { const x = telling(s); return x && plain(x) }
+const all = (parts: string[], join: string): Said | undefined => { const en = parts.map(telling); return en.every((x) => x !== undefined) ? row(en, join) : undefined }
+const clauses = (s: string): Said | undefined => whole(s) ?? (s.includes('；') ? all(s.split('；'), '; ') : s.includes('，') ? all(s.split('，'), ', ') : undefined)
 
 /** Where our own texts stand in the answers. A field of the same name elsewhere, such as the note of some feedback, is a person's. */
 export const TOLD = ['message', 'note', 'notice', 'next', 'next_step', 'kept', 'limits', 'readers_notice', 'opinions_note', 'comparison_note', 'attention.message', 'claim.reason', 'in_progress.notice', 'newer_basis.notice', 'notices[]', 'limits[]', 'cards[].why[]', 'cards[].limits[]',
