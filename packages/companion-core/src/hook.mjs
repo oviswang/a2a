@@ -25,7 +25,7 @@ export function handleHook(client, raw, state) {
     return ''
   }
   const project = typeof dir === 'string' ? ws.project(dir) : null
-  if (!project || project.paused || state.read('paused')) return ''
+  if (!project || state.read('paused')) return ''
   const window = ws.window(conversation)                       // absent in personal mode
   if (!window || window.client !== client) return ''
   const can = capabilitiesOf(client, window.version, window.runtime, records(state))

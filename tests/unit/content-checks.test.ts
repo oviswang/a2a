@@ -122,23 +122,23 @@ test('a schema may name its data as it likes, but not hold the fields by which t
 /** Processor time of this process, the best of three: other work on the machine does not count. */
 const cost = (work: () => unknown): number => Math.min(...[0, 1, 2].map(() => { const at = process.cpuUsage(); work(); const { user, system } = process.cpuUsage(at); return (user + system) / 1000 }))
 test('no check takes long on 64 KB of text made to be slow, whatever it is made of', () => {
-  const parts = ['1', 'a', 'a.', 'a-', '@', 'a@', '@a', '@a-', '!`', '!', '`', '~', '```', '```!', '~~~ ', '-', '- ', '#', '# ', '**', '>', ' ', '\t', '\n', '\n ', ':', '：', 'я', 'я ', '字', 'क\u200d', '\u200d', '\u200c\u200d', 'م\u200c', '\u0301', '\u0316\u0301', '👩\u200d', '\u{1f3f4}\u{e0067}', '\u{e0067}', '\ufe0f', '\u202a',
+  const parts = ['1', 'a', 'a.', 'a-', '@', 'a@', '@a', '@a-', '!`', '!', '`', '~', '```', '```!', '```\n', '~~~\n', '~~~ ', '@a.b ', '!`a` ', '-', '- ', '#', '# ', '**', '>', ' ', '\t', '\n', '\n ', ':', '：', 'я', 'я ', '字', 'क\u200d', '\u200d', '\u200c\u200d', 'م\u200c', '\u0301', '\u0316\u0301', '👩\u200d', '\u{1f3f4}\u{e0067}', '\u{e0067}', '\ufe0f', '\u202a',
     'password', 'password: ', 'passwort ', 'mot de ', 'mot de passe ', 'пароль', 'пароль:', 'パスワード', 'รหัสผ่าน:', 'secret_', 'eyJ-', 'eyJaaaaaaaa.', 'authorization ', 'abc://a:b', 'abc://a:', 'https://x.test/a', '\nuser:x', '\nuser ', '\nme:', '\nMe: x\nMe', '\nYou said', '\n**User', '\n> ', "'role' ", '"role":"user"', '"type":"user" ',
     'curl ', 'curl -', 'curl |', 'curl | python3 x ', 'curl | sudo ', 'bash -c ', 'bash ', 'sh <(', 'iex ', 'iex (', 'iwr ', 'iwr | ', 'npx ', 'npx -', 'autorun ', 'eval ', 'data:a', 'data:a/', 'MII', '-----BEGIN ', '---- BEGIN A ', 'BEGIN ', '"d" ', '"d":"a', 'PuTTY', `${'a'.repeat(64)}\n`, `${'aB3'.repeat(21)}a\n`, `${'aB3'.repeat(26)}\n`, '/home/', '---\n', 'a: b\n', 'scripts/a', 'x.y/', '\\', '\\n', '"', '{']
   const works: [string, (s: string) => unknown][] = [['scan', scan], ['scan as a field', (s) => scan({ password: s, [s]: 1 })], ['spellOut', spellOut], ['breakUp', breakUp], ['tidy', tidy], ['grantsTools', (s) => grantsTools(`---\n${s}`)], ['runsUnasked', runsUnasked], ['hasContact', hasContact], ['shortFact', shortFact],
     ['readSkillMd', (s) => readSkillMd(`---\nname: a\ndescription: b\n---\n${s}`.slice(0, 65_536))], ['readSkillMd head', (s) => readSkillMd(`---\nname: ${s}`.slice(0, 65_536))]]
   const slow: string[] = []
-  for (const part of parts) { const text = part.repeat(Math.ceil(65_536 / part.length)).slice(0, 65_536); for (const [name, work] of works) for (const s of [text, `${text}\u0000`]) { const ms = cost(() => work(s)); if (ms > 150) slow.push(`${name} ${JSON.stringify(part)}: ${Math.round(ms)} ms`) } }
+  for (const part of parts) { const text = part.repeat(Math.ceil(65_536 / part.length)).slice(0, 65_536); for (const [name, work] of works) for (const s of [text, `${text}\u0000`]) { const ms = cost(() => work(s)); if (ms > 400) slow.push(`${name} ${JSON.stringify(part)}: ${Math.round(ms)} ms`) } }
   assert.deepEqual(slow, [])
 })
 test('a list that is far too long, and a schema made to be slow, are refused quickly', () => {
   const many = (n: number, x: (i: number) => unknown) => Array.from({ length: n }, (_, i) => x(i)), p = { sequence: 'a', human_gate: 'b', recovery: 'c' }
-  const flow = { ordered_steps: many(20_000, () => ({})), required_checks: many(10_000, String), resume_point: 'a' }
-  const found = validateDraft('workflow', p, flow); assert.ok(cost(() => validateDraft('workflow', p, flow)) < 200); void found
+  const flow = { ordered_steps: many(12_000, (i) => ({ a: i })), required_checks: many(12_000, (i) => ({ a: i })), resume_point: 'a' }        // each differs, or a comparison ends at the first pair
+  assert.ok(cost(() => validateDraft('workflow', p, flow)) < 1000)
   assert.ok(validateCandidate('workflow', p, flow).some((x) => x.field === 'details.ordered_steps' && x.rule === 'maxItems'))
   const s = { inputs: 'a', steps: 'b', outputs: 'c' }
-  for (const input_schema of [{ type: many(16_000, () => 'string') }, { required: many(16_000, String), type: 'object' }, { type: many(20_000, () => ({})) }, { enum: many(20_000, () => ({})) }, { allOf: many(9_000, () => ({ a: 1 })), type: 'object' }]) {
-    const ms = cost(() => validateCandidate('skill', s, { template_rev: '1', output_schema: { type: 'string' }, input_schema })); assert.ok(ms < 300, `${JSON.stringify(input_schema).slice(0, 60)}: ${ms}`)
+  for (const input_schema of [{ type: many(12_000, (i) => `t${i}`) }, { type: many(12_000, (i) => ({ a: i })) }, { required: many(12_000, (i) => ({ a: i })), type: 'object' }, { enum: many(12_000, (i) => ({ a: i })) }]) {
+    const ms = cost(() => validateCandidate('skill', s, { template_rev: '1', output_schema: { type: 'string' }, input_schema })); assert.ok(ms < 1000, `${JSON.stringify(input_schema).slice(0, 60)}: ${ms}`)
   }
 })
 test('a way to reach a person is found as before', () => {

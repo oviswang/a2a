@@ -228,7 +228,8 @@ test('[K06] a whole chat or a private key is stopped in the local preview, and n
   const { s, service, home } = await signedIn(t, CLAUDE, { answers: yes(9) })
   await s.call('select_org', { org_id: 'studio' })
   const before = service.requests.length
-  for (const text of [key, key.slice(0, 50), chat, 'LOCAL-DRAFT-ONLY 未完成']) {
+  const inBold = chat.replace(/^(User|Assistant): /gm, '**$1:** '), headed = chat.replace(/^(User|Assistant): /gm, '## $1\n'), exported = JSON.stringify([{ sender: 'human', text: 'BAIT' }, { sender: 'assistant', text: 'BAIT' }]), foreign = 'BAIT Passwort: Sommer2026!'
+  for (const text of [key, key.slice(0, 50), chat, inBold, headed, exported, foreign, `BAIT ${'q83vEjRWeJCrze8S'.repeat(4)}`.replace(' ', '\n'), 'LOCAL-DRAFT-ONLY 未完成']) {
     const args = { title: '经验', payload: { purpose: text } }, p = await s.call('companion_preview', { arguments: args })
     assert.deepEqual([p.status, p.content, p.preview_id], ['blocked', undefined, undefined], text.slice(0, 20))
     assert.ok(p.findings.length && !JSON.stringify(p).includes('BAIT'))
@@ -440,9 +441,18 @@ test('a hook that receives nonsense stays silent and never fails the client', as
 test('hidden characters in content are spelled out before the person approves', async (t) => {
   const { s } = await signedIn(t, CLAUDE, { answers: [false] })
   await s.call('select_org', { org_id: 'studio' })
-  await s.call('prepare_share', { title: 'a\u202eb\u200bc\u009b1m', payload: {} })
-  assert.ok(s.asked[0].includes('a\\u202eb\\u200bc\\u009b1m'))
-  assert.ok(!/[\u202e\u200b\u009b]/.test(s.asked[0]))
+  await s.call('prepare_share', { title: 'a\u2060b\u200dc\u009b1m', payload: {} })
+  assert.ok(s.asked[0].includes('a\\u2060b\\u200dc\\u009b1m'))
+  assert.ok(!/[\u2060\u200d\u009b]/.test(s.asked[0]))
+  assert.equal((await s.call('prepare_share', { title: 'a\u202eb', payload: {} })).code, 'SENSITIVE_CONTENT', 'what turns the order of the letters is not even asked about')
+})
+
+test('spaces without width that a file brings along are gone before the person reads, and what they read is what is sent', async (t) => {
+  const { s, service } = await signedIn(t, CLAUDE, { answers: yes(9) }); await s.call('select_org', { org_id: 'studio' })
+  await s.call('prepare_share', { title: '\ufeffตรวจ\u200bคำบรรยาย می\u200cخواهم क्\u200dष', payload: { steps: 'a\u200bb' } })
+  assert.ok(s.asked[0].includes('ตรวจคำบรรยาย می\u200cخواهم क्\u200dष'), s.asked[0]); assert.ok(!/\\u|[\u200b\ufeff]/.test(s.asked[0]))
+  const sent = service.requests.map((r) => JSON.stringify(r)).filter((r) => r.includes('คำบรรยาย')); assert.ok(sent.length); for (const r of sent) assert.ok(!/[\u200b\ufeff]|200b|feff/i.test(r) && r.includes('ab'), r)
+  const p = await s.call('companion_preview', { arguments: { title: 'x\u200by', payload: { purpose: 'ab' } } }); assert.equal(p.status, 'local_preview'); assert.ok(!/200b|\u200b/.test(JSON.stringify(p)))
 })
 
 test('a window that is killed leaves a session behind, and the next window ends it; a window still open keeps its own', async (t) => {

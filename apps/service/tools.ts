@@ -68,6 +68,8 @@ const helpers = (origin: string): Tool[] => {
   ]
 }
 
+/** Nothing but a refusal while the service allows no real evaluation, and what closes a run that was open before. */
+const STARTS_A_RUN: ReadonlySet<string> = new Set(['request_adaptation_eval', 'reserve_eval_run']), CLOSES_A_RUN: ReadonlySet<string> = new Set(['record_eval_run', 'reconcile_eval_cost'])
 /** Everyday words that lead to an operation although neither its name nor its title has them. */
 const ALSO: Record<string, string> = { list_connections: 'which agents / 智能体 我的智能体', set_org_controls: 'look up automatic lookup looking auto / 自动查找 自己查找', revoke_connection: 'disconnect unlink remove agent end connection / 断开连接 取消连接 移除智能体' }
 /** Words as they are compared: the first five letters, so that invite finds invitation, and Chinese in pairs of characters. */
@@ -99,11 +101,11 @@ export function toolbox(ops: readonly Op[], origin: string) {
   }
 
   return {
-    full, short, list: (which: 'short' | 'full', auto: boolean, learning = true): Tool[] => { const tools = (auto ? looking : usual)[which]; return learning ? tools : tools.map((t) => (t.name === 'find_tools' ? { ...t, description: t.description!.replace(QUESTION, '') } : t)) }, get: (name: string) => listed.get(name), helps: (name: string) => extra.some((t) => t.name === name),
-    /** `learning` is false while ORG_LEARNING is off: then nothing leads to what is new work of it altogether. */
-    find(args: Record<string, unknown>, learning = true) {
+    full, short, list: (which: 'short' | 'full', auto: boolean, learning = true, evaluation = true): Tool[] => { const all = (auto ? looking : usual)[which], tools = evaluation ? all : all.filter((t) => !STARTS_A_RUN.has(t.name)); return learning ? tools : tools.map((t) => (t.name === 'find_tools' ? { ...t, description: t.description!.replace(QUESTION, '') } : t)) }, get: (name: string) => listed.get(name), helps: (name: string) => extra.some((t) => t.name === name),
+    /** `learning` is false while ORG_LEARNING is off: then nothing leads to what is new work of it altogether. `evaluation` is false while the limits for real evaluations are 0: then only the exact name leads to them. */
+    find(args: Record<string, unknown>, learning = true, evaluation = true) {
       check('find_tools', args)
-      const query = String(args['query'] ?? '').trim(), open = (o: Op) => learning || o.orgLearning !== true, exact = listed.get(query), here = rest.filter((o) => open(o.op))
+      const query = String(args['query'] ?? '').trim(), open = (o: Op) => learning || o.orgLearning !== true, exact = listed.get(query), here = rest.filter((o) => open(o.op) && (evaluation || !STARTS_A_RUN.has(o.op.name) && !CLOSES_A_RUN.has(o.op.name)))
       if (exact && open(exact)) return { matches: [show(exact)] }
       const asked = [...words(query)].map((w) => [w, weight(w)] as const), score = (o: typeof rest[number]) => asked.reduce((n, [w, x]) => n + x * ((o.verb.has(w) ? 2 : 0) + (o.heading.has(w) ? 3 : 0) + (o.use.has(w) ? 1 : 0) + (o.text.has(w) ? 1 : 0)), 0)
       const best = here.map((o) => [score(o), o.op] as const).filter(([n]) => n > 0).sort((a, b) => b[0] - a[0]).slice(0, BEST).map(([, op]) => op)

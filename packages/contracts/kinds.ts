@@ -8,7 +8,7 @@
 import { Ajv2020, type ErrorObject, type ValidateFunction } from 'ajv/dist/2020.js'
 import addFormats from 'ajv-formats'
 import assetSchema from '../../reference/contracts/asset.schema.json' with { type: 'json' }
-import { grantsTools, runsUnasked, scan, substantive, tidy } from './content-checks.mjs'
+import { grantsTools, scan, substantive, tidy } from './content-checks.mjs'
 import { parseRef } from '#core/util.ts'
 
 export const KINDS = ['knowledge', 'skill', 'workflow', 'judgment', 'success', 'failure', 'decision', 'outcome', 'resource', 'learning'] as const
@@ -142,13 +142,13 @@ export const restsOn = (kind: Kind, payload: Obj, details: Obj): string[] =>
     .filter((v): v is string => typeof v === 'string' && !!parseRef(v))
 
 /** Worth telling the person before they confirm. None of it stops a proposal. */
-export const HINTS = ['goal_missing', 'basis_missing', 'tool_grant', 'runs_unasked', 'not_a_code'] as const
+export const HINTS = ['goal_missing', 'basis_missing', 'tool_grant', 'not_a_code'] as const
 /** Names of tasks, languages and markets that agents are told. Anything else may be a sentence that somebody wrote for other people's agents. */
 export const CODE = /^[a-z0-9][a-z0-9_.-]{0,39}$/
 export function hintsFor(kind: Kind, assetId: string, payload: Obj, details: Obj, sourceRef: string | null, applicability: Applicability = {}): (typeof HINTS)[number][] {
   const basis = parseRef(sourceRef ?? ''), texts = (v: unknown): string[] => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(texts) : [])
   return [...(kind === 'skill' && !details['goal'] ? ['goal_missing' as const] : []), ...((kind === 'skill' || kind === 'workflow') && (!basis || basis.id === assetId) ? ['basis_missing' as const] : []),
-    ...(texts([payload, details]).some(grantsTools) ? ['tool_grant' as const] : []), ...(texts([payload, details]).some(runsUnasked) ? ['runs_unasked' as const] : []),
+    ...(texts([payload, details]).some(grantsTools) ? ['tool_grant' as const] : []),
     ...([applicability.task_kinds, applicability.languages, applicability.markets].some((names) => names?.some((n) => n !== '*' && !CODE.test(n.toLowerCase()))) ? ['not_a_code' as const] : [])]
 }
 

@@ -31,16 +31,18 @@ export const spellOut = (text) => markHidden(text, (c) => {
 /** The same content without U+200B and U+FEFF, which files and Thai pages bring along and nobody means. To be done before anybody reads or approves it. */
 export const tidy = (v) => (typeof v === 'string' ? v.replace(/[\u200b\ufeff]/g, '') : Array.isArray(v) ? v.map(tidy) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, tidy(x)])) : v)
 
+/** One expression out of several. */
+const joined = (flags, ...parts) => new RegExp(parts.map((p) => p.source).join(''), flags)
 /** What a name for a credential is followed by: a sign, perhaps a quotation mark, and the value. */
-const GAP = String.raw`\\{0,2}["'”’]?[ \t\u00a0\u202f\u200e\u200f]{0,5}`, VALUE = String.raw`\s{0,5}\\{0,2}(["'“‘\x60「『«]?)([!#-&(-+\--:<-_a-~]{6,200})([^\r\n]?)`
-const KEYWORD = new RegExp(String.raw`(password|passwd|pwd|passphrase|secret(?: access)? key|secret|(?:api|private|encryption)[ _-]?key|access[_-]?key|(?:access|refresh|auth|api|bot|session|github|gitlab|npm)[ _-]?token|密码|口令|密钥)([\w-]{0,40})${GAP}(:=|=>|是[:：]|[:=：是为])${VALUE}`, 'gi')
+const GAP = /\\{0,2}["'”’]?[ \t\u00a0\u202f\u200e\u200f]{0,5}/, VALUE = /\s{0,5}\\{0,2}(["'“‘\x60「『«]?)([!#-&(-+\--:<-_a-~]{6,200})([^\r\n]?)/
+const KEYWORD = joined('gi', /(password|passwd|pwd|passphrase|secret(?: access)? key|secret|(?:api|private|encryption)[ _-]?key|access[_-]?key|(?:access|refresh|auth|api|bot|session|github|gitlab|npm)[ _-]?token|密码|口令|密钥)([\w-]{0,40})/, GAP, /(:=|=>|是[:：]|[:=：是为])/, VALUE)
 /** The word for a password in the other languages of the service. The first ones are found inside longer words as well, the others only where a word begins. */
-const WITHIN = ['passw(?:o|ö)rt(?:er|es|s)?', 'kennw(?:o|ö)rt(?:er|es|s)?', 'パスワード', 'パスフレーズ', '暗証番号', '비밀번호', '패스워드', '암호', 'รหัสผ่าน', 'พาสเวิร์ด', '密碼', '密鑰']
-const BEGINS = ['[وبلف]?كلم(?:ة|ه) (?:ال)?(?:مرور|سر)', 'الرقم السري', 'رمز (?:ال)?مرور', 'باسو?رد', 'پاس[ \u200c]?ورڈ', 'رمز عبور', 'গোপন নম্বর', 'পাসও(?:\u09df|\u09af\u09bc)ার্ড(?:টি|টা|ের)?', 'पासवर्ड', 'कूटशब्द', 'पासकोड', 'contrase(?:ñ|n)as?', 'clave (?:secreta|de acceso)', '(?<!palabras? )clave',
-  'mots? de passe', 'mdp', 'code secret', 'kata sandi', 'sandi', 'kata laluan', 'parol[ae] d.ordine', 'codice segreto', 'has(?:ł|l)(?:o|a|em)', 'senhas?', 'palavras?[- ]passe', 'парол(?:ь|я|ю|ем|и|ей)', 'кодовое слово', '(?:ş|s)ifre(?:si|niz|miz|m|n|leri|ler)?', 'parola(?:sı|nız|m)?', 'mật khẩu', 'mat khau', '비번', '合言葉']
+const WITHIN = /passw(?:o|ö)rt(?:er|es|s)?|kennw(?:o|ö)rt(?:er|es|s)?|パスワード|パスフレーズ|暗証番号|비밀번호|패스워드|암호|รหัสผ่าน|พาสเวิร์ด|密碼|密鑰/u
+const BEGINS = joined('u', /[وبلف]?كلم(?:ة|ه) (?:ال)?(?:مرور|سر)|الرقم السري|رمز (?:ال)?مرور|باسو?رد|پاس[ \u200c]?ورڈ|رمز عبور|গোপন নম্বর|পাসও(?:\u09df|\u09af\u09bc)ার্ড(?:টি|টা|ের)?|पासवर्ड|कूटशब्द|पासकोड|contrase(?:ñ|n)as?|clave (?:secreta|de acceso)|(?<!palabras? )clave/u, /|mots? de passe|mdp|code secret|kata sandi|sandi|kata laluan|parol[ae] d.ordine|codice segreto|has(?:ł|l)(?:o|a|em)|senhas?|palavras?[- ]passe|парол(?:ь|я|ю|ем|и|ей)|кодовое слово|(?:ş|s)ifre(?:si|niz|miz|m|n|leri|ler)?|parola(?:sı|nız|m)?|mật khẩu|mat khau|비번|合言葉/u)
 // Written with one character for a letter and its mark, or with two.
-const either = (words) => [...new Set(words.flatMap((w) => [w, w.normalize('NFD')]))].join('|')
-const ELSEWHERE = new RegExp(String.raw`(${either(WITHIN)}|(?<![\p{L}\p{M}\p{N}])(?:${either(BEGINS)}))([\w-]{0,40})${GAP}(:=|=>|[:=：是为]|${either(['は', '은', '는'])})${VALUE}`, 'giu')
+const either = (words) => new RegExp(`(?:${words.source}|${words.source.normalize('NFD')})`, 'u')
+const NAMES = new RegExp(String.raw`(${either(WITHIN).source}|(?<![\p{L}\p{M}\p{N}])${either(BEGINS).source})([\w-]{0,40})`, 'u'), SIGN = new RegExp(`(:=|=>|${either(/[:=：是为]|は|은|는/u).source})`, 'u')
+const ELSEWHERE = joined('giu', NAMES, GAP, SIGN, VALUE)
 /** They mean other things as well: a key of any kind, an entry, a code. */
 const MANY_MEANINGS = /^(?:clave|has[łl]\p{L}*|sandi)$/iu
 // secret_ref, passwordPolicy, api_key_expires_at: about a credential, not one.
@@ -92,8 +94,7 @@ const EXECUTABLE = [
   ['shell_block', /```[ \t]{0,5}(?:go|golang|rust|rs|java|kotlin|kt|swift|scala|c|cc|cpp|c\+\+|c#|cs|csharp|lua|r|typescript|jsx|tsx|mjs|cjs|node|ps1|pwsh|fish|dart|groovy|awk|vbs?|applescript)(?=[\s{:]|$)/i],
   ['binary', /[\u0000-\u0008\u000e-\u001f]|data:[\w/+.-]{1,100};base64,/],
 ]
-const YOU = 'user|human|me|you|用户|我|你', IT = 'assistant|chatgpt|claude|gemini|copilot|deepseek|助手'
-const TURN = new RegExp(String.raw`^[ \t>]{0,20}(#{1,6}[ \t]{1,5})?(\*{2,3}|__)?(?:(${YOU})|(${IT}))(?:[ -]?\d[\w.]{0,5})?(?:[ \t]{0,3}(?:said|says|说|說))?[ \t]{0,3}(?:\*{2,3}|__)?[ \t]{0,3}([:：])?(?:\*{2,3}|__)?[ \t\r]{0,20}(?:($)|)`, 'i')
+const TURN = joined('i', /^[ \t>]{0,20}(#{1,6}[ \t]{1,5})?(\*{2,3}|__)?/, /(?:(user|human|me|you|用户|我|你)|(assistant|chatgpt|claude|gemini|copilot|deepseek|助手))/, /(?:[ -]?\d[\w.]{0,5})?(?:[ \t]{0,3}(?:said|says|说|說))?[ \t]{0,3}(?:\*{2,3}|__)?[ \t]{0,3}([:：])?(?:\*{2,3}|__)?[ \t\r]{0,20}(?:($)|)/)
 /** Three turns or more that name both sides, in the forms in which chats are copied: with a colon, or as a heading or in bold on a line of its own. */
 function conversation(text) {
   let turns = 0, you = false, it = false
