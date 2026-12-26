@@ -61,12 +61,20 @@ test('what must not be sent is refused before anything is stored, and again noth
   const none = async () => (await w.sql('SELECT (SELECT count(*) FROM questions)::int AS q, (SELECT count(*) FROM confirmations)::int AS c'))[0], was = await none()
   await rejects(askja.call('leave_question', ask({ text: 'key AKIAIOSFODNN7EXAMPLE 怎么用' })), 'SENSITIVE_CONTENT'); await rejects(askja.call('leave_question', ask({ text: 'User: hi\nAssistant: hello\nUser: how do I check' })), 'SENSITIVE_CONTENT')
   await rejects(askja.call('leave_question', ask({ text: '按 org:guild 的做法检查' })), 'SENSITIVE_CONTENT'); await rejects(askja.call('leave_question', ask({ text: 'x'.repeat(1001) })), 'INVALID'); await rejects(askja.call('leave_question', { text: '没有任务类型' }), 'INVALID')
+  // The kind of work is text too, and a place holder is no question.
+  await rejects(askja.call('leave_question', ask({ task_kind: 'AKIAIOSFODNN7EXAMPLE' })), 'SENSITIVE_CONTENT'); await rejects(askja.call('leave_question', ask({ text: 'TODO' })), 'INVALID')
   const words = async (ref: string) => (await rejects(askja.call('leave_question', ask({ about_ref: ref })), 'NOT_FOUND')).message; const never = await words('never@1')
   for (const ref of [HIDDEN, WAITING, 'burn-in@9']) assert.equal(await words(ref), never, ref)
   assert.deepEqual(await none(), was)
   const p = await askja.call('leave_question', ask({ about_ref: BURN })); assert.match(JSON.stringify(p.preview['相关版本']), /burn-in@1.*烧录字幕检查|烧录字幕检查.*burn-in@1/)
   await rejects(askja.call('leave_question', {}, { intentId: p.intent_id }), 'CONFIRMATION_REQUIRED'); assert.equal((await none()).q, was.q)
   const { material_erased } = await askja.call('cancel_share', { intent_id: p.intent_id }); assert.equal(material_erased, true); await rejects(askja.call('leave_question', {}, { intentId: p.intent_id }), 'CONFLICT')
+})
+
+test('nor may whoever deals with it send a secret or a place holder, in a text or in another wording', async () => {
+  const id = (await left(askja))['question_id'], was = await listed(kim, id)
+  for (const x of [{ action: 'ask', text: 'AKIAIOSFODNN7EXAMPLE 是什么' }, { action: 'answer', outcome: 'other_name', ref: BURN, name: 'AKIAIOSFODNN7EXAMPLE' }, { action: 'answer', outcome: 'no_conclusion', text: '按 org:guild 的做法' }]) await rejects(kim.call('handle_question', { question_id: id, version: was!['version'], ...x }), 'SENSITIVE_CONTENT')
+  await rejects(kim.call('handle_question', { question_id: id, version: was!['version'], action: 'ask', text: 'TODO' }), 'INVALID'); assert.deepEqual(await listed(kim, id), was); assert.deepEqual(await traces('AKIAIOSFODNN7EXAMPLE'), []); await askja.call('withdraw_question', { question_id: id })
 })
 
 test('a new preview ends the one before, so another audience or another organization needs its own approval', async () => {
@@ -184,6 +192,24 @@ test('an answer names an approved method of the whole organization or none, in t
   await w.sql(`UPDATE asset_versions SET status='suspended' WHERE asset_id='burn-in'`)
   try { const r = (await mine(askja, id))!; assert.deepEqual([r['message'], r['ref']], ['已处理，目前没有你能查看的方法。', null]); assert.ok(!/烧录字幕检查|burn-in|hardsub/.test(JSON.stringify([r['message'], r['ref'], r['entries']]))) } finally { await w.sql(`UPDATE asset_versions SET status='verified' WHERE asset_id='burn-in'`) }
   await birk.call('withdraw_question', { question_id: other['question_id'] })
+})
+
+test('what a maintainer may see opens nothing more to them: another person\'s question, a method only some have, one that is not offered, one that waits', async () => {
+  const q = await left(askja, { about_ref: BURN }), id = q['question_id'], say = (ref: string) => rejects(handle(kim, id, { action: 'answer', outcome: 'already_answered', ref }), 'PRECONDITION')
+  await rejects(kim.call('leave_question', { question_id: id, text: '替别人补充的一句话' }), 'NOT_FOUND'); assert.equal((await mine(askja, id))!['entries'].length, 1); assert.deepEqual((await viewLeaving(w.env, 'user_kim', 'studio'))!.questions, [], 'and it does not leave with them')
+  await rejects(kim.call('leave_question', ask({ about_ref: WAITING })), 'NOT_FOUND'); assert.deepEqual((await rejects(birk.call('leave_question', ask({ about_ref: HIDDEN })), 'NOT_FOUND')).message, (await rejects(birk.call('leave_question', ask({ about_ref: 'never@1' })), 'NOT_FOUND')).message)
+  await w.sql(`INSERT INTO grants(org_id,grant_id,asset_id,revision,user_id,actions,purpose,created_by) VALUES ('studio','g-kim','closed',1,'user_kim','{read}','演练','user_mei')`); assert.equal((await kim.call('get_version', { ref: HIDDEN })).usable, true)
+  const never = (await say('never@1')).message; assert.equal((await say(HIDDEN)).message, never); await rejects(kim.call('leave_question', ask({ about_ref: HIDDEN })), 'NOT_FOUND')
+  // Usable where it is in use, and no longer offered, because the newer version was stopped.
+  const old = await method('steady'); await method('steady', { revision: 2, status: 'candidate' }); await w.sql(`UPDATE asset_versions SET status='verified', verified_at=$1 WHERE asset_id='steady' AND revision=2`, [w.clock]); await w.sql(`UPDATE asset_versions SET status='suspended' WHERE asset_id='steady' AND revision=2`)
+  assert.equal((await say(old)).message, never)
+  // What the question was about is named only while the whole organization sees it.
+  assert.equal((await mine(askja, id))!['about_ref'], BURN); await w.sql(`DO $$ BEGIN SET LOCAL session_replication_role=replica; UPDATE asset_versions SET scope='restricted' WHERE asset_id='burn-in'; END $$`)
+  try { assert.equal((await mine(askja, id))!['about_ref'], null) } finally { await w.sql(`DO $$ BEGIN SET LOCAL session_replication_role=replica; UPDATE asset_versions SET scope='org' WHERE asset_id='burn-in'; END $$`) }
+  // Settled is settled, and two that are together already are not put together again.
+  const two = (await left(birk, { task_kind: q['task_kind'], about_ref: BURN }))['question_id']; await handle(kim, id, { action: 'merge', with_question_id: two, text: '同一件事' }); await rejects(handle(kim, id, { action: 'merge', with_question_id: two, text: '同一件事' }), 'CONFLICT')
+  await handle(kim, id, { action: 'answer', outcome: 'already_answered', ref: BURN }); for (const x of [{ action: 'claim' }, { action: 'ask', text: '还想问一句' }]) assert.equal((await rejects(handle(kim, id, x), 'CONFLICT')).message, '这个问题已经答复。')
+  await askja.call('withdraw_question', { question_id: id }); await birk.call('withdraw_question', { question_id: two })
 })
 
 test('withdrawn: the text is in no table, no listing, no open preview and no log, and that works while writing is paused', async () => {

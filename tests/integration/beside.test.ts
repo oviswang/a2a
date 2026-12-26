@@ -77,16 +77,24 @@ test('a required part that holds for less than the method says so by itself, and
 
 test('what the reader may not have beside a method is absent, and nothing hints at it', async () => {
   await w.sql(`INSERT INTO licenses(org_id,license_id,label,purposes,can_read,can_modify,can_download,can_export,valid_from,created_by) VALUES ('studio','inner','只供复核','{internal_review}',true,true,true,true,'2026-12-01T00:00:00Z','user_mei') ON CONFLICT DO NOTHING`)
-  const cases: Record<string, Obj> = { licence: { license: 'inner' }, restricted: { scope: 'restricted' }, disputed: {}, withdrawn: { status: 'suspended' }, waiting: { status: 'candidate' } }
+  const cases: Record<string, Obj> = { licence: { license: 'inner' }, restricted: { scope: 'restricted' }, disputed: {}, withdrawn: { status: 'suspended' }, waiting: { status: 'candidate' }, partless: {}, superseded: {}, contested: {}, legacy: {} }
+  await put(w, 'stopped-part@1', { status: 'suspended' }); await put(w, 'against-it@1', failure('反例的反例', {}, 'critical'))
   await put(w, 'quiet@1'); const same = (v: Obj) => JSON.stringify(v).replaceAll(/quiet-?\w*/g, 'quiet').replaceAll(/"digest":"\w+"/g, ''), nothing = same(await read('quiet@1'))
   for (const [n, more] of Object.entries(cases)) {
     await put(w, `quiet-${n}@1`, { title: 'quiet 的做法' })
     for (const [part, over, relation] of [['case', failure('看不到的样本'), 'contradicted_by'], ['rule', standard('看不到的标准'), 'governed_by']] as const) {
       await put(w, `${part}-${n}@1`, { ...over, ...more }); await join(w, `quiet-${n}@1`, `${part}-${n}@1`, relation)
       if (n === 'disputed') await w.sql(`INSERT INTO issues(org_id,issue_id,target_type,target_id,target_rev,issue_type,trait,severity) VALUES ('studio',$1,'asset',$1,1,'conflict',$1,'normal')`, [`${part}-${n}`])
+      // It may be used, and is not one to offer: a part of it is stopped, its newer version was, something was found against it, or nobody recorded where it is from.
+      if (n === 'partless') await join(w, `${part}-${n}@1`, 'stopped-part@1', 'depends_on', 'required')
+      if (n === 'superseded') { await put(w, `${part}-${n}@2`, over); await w.sql(`UPDATE asset_versions SET status='suspended' WHERE asset_id=$1 AND revision=2`, [`${part}-${n}`]) }
+      if (n === 'contested') await join(w, `${part}-${n}@1`, 'against-it@1', 'contradicted_by', 'evidence', new Date(+w.clock + 1000))
+      if (n === 'legacy') await w.sql(`DO $$ BEGIN SET LOCAL session_replication_role=replica; UPDATE asset_versions SET provenance='unverified' WHERE asset_id='${part}-${n}'; END $$`)
     }
     assert.equal(same(await read(`quiet-${n}@1`)), nothing, n)
   }
+  // What it is governed by is only measured by when it is a standard.
+  await put(w, 'quiet-fact@1', { title: 'quiet 的做法' }); await put(w, 'fact@1', { kind: 'knowledge' }); await join(w, 'quiet-fact@1', 'fact@1', 'governed_by'); assert.equal(same(await read('quiet-fact@1')), nothing)
   // Another organization's failure about a method of the same name.
   await put(w, 'quiet@1', { org: 'guild', license: 'guild-internal-demo', keeper: 'lin' }); await put(w, 'case-far@1', { ...failure('quiet@1 误报'), org: 'guild', license: 'guild-internal-demo', keeper: 'lin' })
   assert.equal(same(await read('quiet@1')), nothing)
