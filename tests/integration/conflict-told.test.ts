@@ -44,6 +44,8 @@ test('who may not read the rule hears nothing of it, and a method that something
   for (const n of ['one', 'two']) await put(w, `${n}@1`, { kind: 'knowledge', ...filed('double') }); await put(w, 'gone@1', { kind: 'knowledge', status: 'suspended', ...filed('double') }); await against('one@1', 'two@1')
   await put(w, 'double@1', filed('double')); for (const p of ['one@1', 'gone@1']) await join(w, 'double@1', p, 'depends_on', 'required')
   assert.equal((await read('double@1')).notice, GENERAL); assert.deepEqual((await suggest('double')).on_hold.map((x: Obj) => x['ref']), ['one@1', 'two@1'])
+  await put(w, 'due@1', { kind: 'knowledge', ...filed('other_kind') }); await w.sql(`UPDATE asset_versions SET revalidate_at='2026-01-01' WHERE asset_id='due'`); await put(w, 'both@1', filed('double')); for (const p of ['one@1', 'due@1']) await join(w, 'both@1', p, 'depends_on', 'required')
+  assert.equal((await read('both@1')).notice, GENERAL, 'the other part is approved and may be read, and still has to be looked at again')
   await put(w, 'after@1', filed('double')); await join(w, 'after@1', 'one@1', 'depends_on', 'required'); assert.equal((await read('after@1')).notice, DISPUTED)
   await w.sql(`UPDATE asset_versions SET status='suspended' WHERE asset_id='one'`)
   assert.equal((await read('after@1')).notice, GENERAL); assert.notEqual((await read('one@1', mei)).notice, DISPUTED); assert.deepEqual((await suggest('double')).on_hold.map((x: Obj) => x['ref']), ['two@1'])

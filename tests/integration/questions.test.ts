@@ -256,6 +256,8 @@ test('leaving takes the open and answered questions along and says so before; re
   // One that is left or withdrawn meanwhile changes what the page showed.
   const digest = async () => (await viewLeaving(w.env, 'user_ragna', 'studio'))!.digest, was = await digest(); await handle(kim, q['question_id'], { action: 'claim' }); assert.equal(await digest(), was, 'a maintainer who takes one changes nothing that was shown, and holds nobody up')
   const third = await left(ragna, { text: '黄色潜水艇：第三集' }), then = await digest(); assert.notEqual(then, was); await ragna.call('withdraw_question', { question_id: third['question_id'] }); assert.equal(await digest(), was)
+  // Closed to all but owners for now: the page shows them nothing of it, and that includes their own words.
+  await w.sql(`UPDATE orgs SET access_paused=true WHERE id='studio'`); try { assert.deepEqual((await viewLeaving(w.env, 'user_ragna', 'studio'))!.questions, []) } finally { await w.sql(`UPDATE orgs SET access_paused=false WHERE id='studio'`) }
   await ragna.approve(chat.intent_id); await ragna.call('leave_org', {}, { intentId: chat.intent_id }); assert.deepEqual(await traces('黄色潜水艇'), []); assert.equal(await listed(kim, q['question_id']), undefined)
   const rolf = await at('rolf'), r = await left(rolf, { text: '红色蜗牛：谁批准片头' }), remove = async (who: string) => olga.call('remove_member', { user_id: `user_${who}` }), [with_, without] = [await remove('rolf'), await remove('silent')]
   assert.deepEqual({ ...with_.preview, 移除成员: 'silent' }, without.preview, 'the owner is not told whether there are any'); assert.equal(with_.preview['说明'], '其留下的提问（如有）会一起撤回，文字会清除。')
