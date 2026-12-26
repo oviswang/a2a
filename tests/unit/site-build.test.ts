@@ -263,6 +263,8 @@ test('an agent that also answers others says that they act as the person who con
   assert.match(itemIn(en, 'viktor'), /Private \(Invite only\)<\/bdi>”/); assert.match(itemIn(en, 'tembo'), /nobody else can use it, choose “<bdi class="path" lang="en">Personal connection<\/bdi>”/); assert.match(itemIn(en, 'town'), /nobody else can use it, choose “<bdi class="path" lang="en">Personal scope<\/bdi>”/)
   // Until this is chosen Base44 only reads, so that reporting a use and sharing would be refused there.
   assert.match(itemIn(en, 'base44'), /Sign in and add &#62; Tools &#62; Read &#38; write/)
+  // LobeHub gives a connector to no agent until it is selected in that agent's own settings.
+  assert.match(itemIn(en, 'lobehub'), /Auth type: OAuth<\/bdi>[\s\S]*Authorize &#38; connect &#62; Agent Settings &#62; Connectors &#62; a2a<\/bdi>/)
   // CowAgent answers everybody until this is chosen.
   assert.match(itemIn(en, 'cowagent'), /nobody else can use it, choose “<bdi class="path" lang="en">Access &#62; Admins only<\/bdi>”/)
   // In Sim everybody runs with a sign-in of their own, but not where nobody runs it.
@@ -276,6 +278,11 @@ test('what the makers’ pages say about plans, administrators, phones and signi
     // Slackbot: one person adds it to the workspace, which may take its administrator; then everybody signs in alone.
     says('slackbot', 'need-admin', 'note-members'); assert.match(itemIn(html, 'slackbot'), /Dynamic Client Registration &#62; Save &#62; OAuth &#38; Permissions &#62; Install to Workspace<[\s\S]*Slackbot &#62; Apps &#62; \+</)
     says('genspark', 'need-paid', 'need-admin', 'note-members'); says('claude', 'note-owner', 'note-phone'); says('chatgpt', 'note-no-phone'); says('grok', 'note-grok-team'); says('oh-my-pi', 'note-codex-name'); says('harvey', 'note-members'); says('gemini-app', 'note-phone', 'need-us'); says('anythingllm', 'note-program')
+    // Both give themselves the name of another product on the authorization page. Kiro signs in from its programs only, and Muse Code reads its settings only when it starts.
+    for (const id of ['openclaude', 'craft-agents']) { says(id, 'note-claude-name'); assert.match(text['note-claude-name']!, /Claude Code/) }
+    says('kiro', 'need-computer', 'note-no-web'); says('muse', 'note-restart')
+    // On the join page that belongs to the way itself, not to what helps when nothing happens.
+    assert.ok(readFileSync(join(out, lang === 'zh-CN' ? '' : lang, 'join/index.html'), 'utf8').split('id="way-muse"')[1]!.split('<details>')[0]!.includes(seen(text['note-restart']!)), lang)
     // Its maker names only a key for an address of one's own, so no sign-in page is promised.
     for (const id of ['doubao', 'qoder-ide', 'qoderwork', 'qwenwork', 'stackai', 'meta-muse']) { says(id, 'then-maybe'); for (const k of ['then-opens', 'then-asks']) assert.ok(!itemIn(html, id).includes(seen(text[k]!)), `${lang} ${id} ${k}`) }
     // Two ways stand in two lines, each with the place it belongs to.
