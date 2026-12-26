@@ -17,7 +17,7 @@ const AROUND = new Set(['Another agent', 'Confirmed. Go back to your agent to co
   'Not done: this request has expired or was refused. Go back to your agent and start again.', 'You agreed, but it was not used in time. It has now expired and nothing was done. Go back to your agent and start again.',
   'Submitted to the organization for review. Other members can use it once it has been checked and approved.'])
 /** Put together, or with a value in it, before the catalogue is asked. */
-const FINISHED = [/^https:\/\/a2a\.fun\/en\/join$/, /^\d+ (?:not )?done$/, /^“Switch automatic lookup off” below$/, /^(?:You|Whoever asked), maintainers and owners$/, /^Submitted\. It is not a version of the organization yet\. ./, /^(?:There is (?:a|no) method|It is found under|The conditions of a method|The evidence contradicts).*…$/, /^Change it as the reasons say and propose/]
+const FINISHED = [/^https:\/\/a2a\.fun\/en\/join$/, /^\d+ (?:not )?done$/, /^“Switch automatic lookup off” below$/, /^Submitted\. It is not a version of the organization yet\. ./, /^ · $/]
 
 test('every text of a page comes through the catalogues, and the reader knows each of them', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'marked-')), log = join(dir, 'pages')

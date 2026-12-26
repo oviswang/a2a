@@ -9,7 +9,7 @@ import type { Row } from '#core/db.ts'
 import { admit, REFUSALS, stillMember, validate } from '#core/execute.ts'
 import { AppError, fail, fromDatabase, notFound } from '#core/errors.ts'
 import { refuseWhenStopped, goesOn, writesStopped } from '#core/stop.ts'
-import { digestOf, formatRef, parseRef, sameName, tail, type Json } from '#core/util.ts'
+import { digestOf, doUrl, formatRef, parseRef, plainName, sameName, tail, type Json } from '#core/util.ts'
 import { followFor } from './attention.ts'
 import { type Closing, closingOf, insideOwn, invitationText, openInvites, otherKeepers, ownOrgs, previewAssign, shut } from '#ops/identity.ts'
 import { accessParams, assetVersion, maintains, type Node } from './access.ts'
@@ -19,7 +19,7 @@ import { asPerson, CHANGED, NO_CONNECTION } from './connect.ts'
 import { getOp } from './registry.ts'
 import { bodyFor, nothingUsable, refOf, type Version } from './assets/common.ts'
 import { differences, standsNow } from './assets/find.ts'
-import { previewLicense } from './assets/rights.ts'
+import { governsAll, previewLicense } from './assets/rights.ts'
 import { standingOf } from './assets/submissions.ts'
 import { approvalAhead, type Ahead } from './capabilities/approve.ts'
 import { previewQuarantine } from './capabilities/defaults.ts'
@@ -241,7 +241,8 @@ export const viewNext = (env: Env, userId: string, orgId: string): Promise<{ pag
 
 // ── Inviting, and who may decide ────────────────────────────────────────────────────────────
 
-export interface Invitation { id: string; recipient: string; email: string | null; permissions: Permission[]; expires: Date; text: { zh: string; en: string } }
+/** `text`: as it is passed on in Chinese or English, `who`, `org` and `link`: what a page in another language puts it together from. */
+export interface Invitation { id: string; recipient: string; email: string | null; permissions: Permission[]; expires: Date; text: { zh: string; en: string }; who: string; org: string; link: string }
 export type InviteView = { choose: Place[] } | { place: Place; alone: boolean; more: boolean; members: { id: string; alias: string; permissions: Permission[] }[]; invitations: Invitation[] }
 /** The organization of an owner's page. Without `orgId` the only one they own, or they choose. `refusal`: for its other members; `none`: for somebody who belongs nowhere. */
 export async function owned(ctx: Ctx, orgId: string | undefined, refusal: string, none: string): Promise<Place | { choose: Place[] }> {
@@ -249,16 +250,19 @@ export async function owned(ctx: Ctx, orgId: string | undefined, refusal: string
   if (orgId === undefined) return own.length === 1 ? own[0]! : own.length ? { choose: own } : fail('FORBIDDEN', all.length ? refusal : none)
   return own.find((o) => o.id === orgId) ?? (all.some((o) => o.id === orgId) ? fail('FORBIDDEN', refusal) : notFound())
 }
+/** The open ones, or those of them with these numbers, in the order of the numbers. */
+const invitationsOf = async (c: Ctx, only: string[] | null): Promise<Invitation[]> => (await c.tx.rows(`SELECT invitation_id, org_name, inviter_alias, target_user, target_email, permissions, expires_at FROM invitations WHERE org_id=app_org() AND status='pending' AND expires_at>$1
+  AND ($2::text[] IS NULL OR invitation_id=ANY($2)) ORDER BY array_position($2, invitation_id), expires_at, invitation_id LIMIT 100`, [c.now, only])).map((i) => ({
+  id: i['invitation_id'], recipient: i['target_email'] ?? i['target_user'], email: i['target_email'], permissions: i['permissions'], expires: i['expires_at'], who: plainName(i['inviter_alias']), org: plainName(i['org_name']), link: doUrl(c.env, `join/${i['invitation_id']}`),
+  text: invitationText(c.env, { id: i['invitation_id'], inviter: i['inviter_alias'], org: i['org_name'], email: i['target_email'], expires: i['expires_at'] }) }))
+export const viewInvitations = (env: Env, userId: string, orgId: string, ids: string[]): Promise<Invitation[]> => person(env, userId, (ctx) => within(ctx, orgId, (c) => invitationsOf(c, ids)))
 export const viewInvite = (env: Env, userId: string, orgId?: string): Promise<InviteView> => person(env, userId, async (ctx) => {
   const place = await owned(ctx, orgId, '只有组织的所有者可以邀请成员和调整权限。', '你还没有加入任何组织，所以还不能邀请别人。请先在你的智能体里连接 A2A.FUN，并在授权页面创建组织。')
   if ('choose' in place) return place
   return within(ctx, place.id, async (c) => {
     const list = await read(c, 'list_members', { limit: 100 }) as { members: { user_id: string; alias: string; permissions: Permission[] }[] }
-    const invitations = await c.tx.rows(`SELECT invitation_id, org_name, inviter_alias, target_user, target_email, permissions, expires_at FROM invitations WHERE org_id=app_org() AND status='pending' AND expires_at>$1 ORDER BY expires_at, invitation_id LIMIT 100`, [c.now])
     return {
-      place, alone: !await otherKeepers(c), more: 'next_cursor' in list, members: list.members.filter((m) => m.user_id !== userId).map((m) => ({ id: m.user_id, alias: m.alias, permissions: m.permissions })),
-      invitations: invitations.map((i) => ({ id: i['invitation_id'], recipient: i['target_email'] ?? i['target_user'], email: i['target_email'], permissions: i['permissions'], expires: i['expires_at'],
-        text: invitationText(c.env, { id: i['invitation_id'], inviter: i['inviter_alias'], org: i['org_name'], email: i['target_email'], expires: i['expires_at'] }) })),
+      place, alone: !await otherKeepers(c), more: 'next_cursor' in list, members: list.members.filter((m) => m.user_id !== userId).map((m) => ({ id: m.user_id, alias: m.alias, permissions: m.permissions })), invitations: await invitationsOf(c, null),
     }
   })
 })
@@ -280,14 +284,17 @@ export const viewPeople = (env: Env, userId: string, orgId?: string): Promise<Pe
 
 // ── One proposal ────────────────────────────────────────────────────────────────────────────
 
-/** `chosen`: who gets to read it once it is accepted, and who was asked to decide, where only some people may see it. */
+/** `chosen`: who gets to read it once it is accepted, and who was asked to decide, where only some people may see it. `standing`: whoever has access to all versions and so gets this one too, by name for somebody who decides on access, else only that there is somebody. */
 /** `became`: how the version that came of it stands now, null while there is none or when this person may not see it. `usable` is false only for an approved one. `nobody`: it is their own, and nobody has it on their list. */
-export interface ProposalView { place: Place; proposal: Obj; became: Awaited<ReturnType<typeof standsNow>> | null; digest: string; chosen: { readers: string[]; reviewer: string | null } | null; own: boolean; decides: boolean; nobody: boolean; alone: boolean; owner: boolean }
+export interface ProposalView { place: Place; proposal: Obj; became: Awaited<ReturnType<typeof standsNow>> | null; digest: string; chosen: { readers: string[]; standing: string[]; unnamed: boolean; reviewer: string | null } | null; own: boolean; decides: boolean; nobody: boolean; alone: boolean; owner: boolean }
 async function chosenFor(c: Ctx, p: Obj): Promise<ProposalView['chosen']> {
   if (p['audience'] !== 'restricted' || !p['content']) return null
   const ids = p['content']['reader_ids'] as string[], names = new Map((await c.tx.rows(`SELECT user_id, alias FROM memberships WHERE org_id=app_org() AND status='active'
     AND (user_id=ANY($1) OR user_id=(SELECT reviewer_id FROM submissions WHERE org_id=app_org() AND submission_id=$2))`, [ids, p['submission_id']])).map((m) => [m['user_id'] as string, m['alias'] as string]))
-  return { readers: ids.map((id) => names.get(id)).filter((x) => x !== undefined), reviewer: [...names].find(([id]) => !ids.includes(id))?.[1] ?? null }
+  const standing = (await c.tx.rows(`SELECT m.alias FROM memberships m JOIN submissions s ON s.org_id=m.org_id AND s.submission_id=$2 WHERE m.org_id=app_org() AND m.status='active' AND m.user_id<>ALL($1) AND m.user_id<>s.submitter_id AND m.user_id IS DISTINCT FROM s.reviewer_id
+    AND EXISTS (SELECT 1 FROM grants g WHERE g.org_id=m.org_id AND g.asset_id=s.asset_id AND g.user_id=m.user_id AND g.revision IS NULL AND g.status='active' AND g.actions && '{read,review}' AND (g.valid_until IS NULL OR g.valid_until>$3)) ORDER BY m.alias, m.user_id`, [ids, p['submission_id'], c.now])).map((m) => m['alias'] as string)
+  const named = !!standing.length && await governsAll(c, p['asset_id'])
+  return { readers: ids.map((id) => names.get(id)).filter((x) => x !== undefined), standing: named ? standing : [], unnamed: !!standing.length && !named, reviewer: [...names].find(([id]) => !ids.includes(id))?.[1] ?? null }
 }
 /** For its author, what a check came to stands in place of `candidate`. */
 const CHECKED = new Set<Told['status']>(['passed', 'failed', 'disputed', 'more_needed'])

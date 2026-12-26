@@ -64,7 +64,7 @@ test('whoever has the wrong account, or whose sign-in ended, gets back to the sa
 test('a proposal for chosen people names them before it is accepted, since accepting lets them in', async () => {
   const { w, lin, web } = await studio()
   const sent = await submit(lin, share('skill', { title: '只给几个人', audience: 'restricted', reader_ids: ['user_zhou'], reviewer_id: 'user_ana' })), page = main(await web.ana.open(`/do/proposal/${sent.submission_id}`))
-  assert.match(page, /<dt>指定读者<\/dt><dd>zhou<\/dd>/); assert.match(page, /<dt>指定审核人<\/dt><dd>ana<\/dd>/)
+  assert.match(page, /<dt>谁能看到这一版<\/dt><dd>zhou<\/dd>/); assert.match(page, /<dt>指定审核人<\/dt><dd>ana<\/dd>/)
   assert.match(page, /先不显示/, 'who sent it stays unnamed')
   await w.sql('UPDATE licenses SET can_export=true')
   // That it may leave the organization stands with the facts, not only behind a fold.
