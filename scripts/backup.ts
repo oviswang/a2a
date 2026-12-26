@@ -1,15 +1,19 @@
 /**
- * node scripts/backup.ts dump <new file> | restore <file>
+ * node scripts/backup.ts dump <new file> | restore <file> | prune <folder>
  * A full copy of the database, and putting it into an empty one. Uses MIGRATE_DATABASE_URL, the table owner.
  * The file holds every organization's content in clear: keep it encrypted, and off this machine.
+ * No copy is kept for longer than BACKUP_DAYS, as the privacy policy says. A dump therefore deletes the copies beside it that would be older
+ * than that before the next weekly one; prune does the same for a folder. Both go by the date in names like a2a-2026-12-24.dump.gpg and touch nothing else.
  * Sign-in sessions and OAuth tokens are left out, and a restore cuts every connection, withdraws open invitations, pauses every
  * business connection and every organization and lets only owners in, because whatever was revoked after the backup was made comes back with it.
  * An older backup is brought up to this code's migrations first. At its end a restore reads back that all of this is so, and fails if it is not. See docs/deploy.md.
  */
 import { spawn } from 'node:child_process'
-import { closeSync, existsSync, openSync, renameSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readdirSync, renameSync, rmSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
+import { BACKUP_DAYS } from '#core/closing.ts'
 import { inTurn, migrate } from './migrate.ts'
 
 /** For a connection that only copies: it may read every row (migration 040), and the server refuses whatever it might write. */
@@ -64,6 +68,13 @@ export async function dump(url: string, file: string, snapshot?: string): Promis
   renameSync(`${file}.partial`, file)
 }
 
+const A_WEEK = 7
+/** Deletes the copies in this folder that would be too old before the next one is made, and says which. */
+export function prune(folder: string, now = new Date()): string[] {
+  const old = readdirSync(folder).filter((n) => { const day = /^a2a-(\d{4}-\d\d-\d\d)\.dump(\.gpg)?(\.partial)?$/.exec(n)?.[1]; return day !== undefined && now.getTime() - Date.parse(day) > (BACKUP_DAYS - A_WEEK) * 86_400_000 })
+  for (const n of old) rmSync(join(folder, n)); return old.sort()
+}
+
 /** What nobody may still use after a restore: how it is counted, and how it is said. */
 const OPEN: readonly [from: string, says: string][] = [
   ['connections WHERE status=\'active\'', 'connections still work'], ['contexts WHERE closed_at IS NULL', 'sessions are still open'], ['context_intents WHERE status IN (\'pending\',\'approved\')', 'sessions can still be opened'],
@@ -113,6 +124,7 @@ export async function restore(url: string, file: string): Promise<number> {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const url = process.env['MIGRATE_DATABASE_URL'], [, , what, file] = process.argv
-  if (!url || !file || (what !== 'dump' && what !== 'restore')) { console.error('MIGRATE_DATABASE_URL=<owner> node scripts/backup.ts dump|restore <file>'); process.exit(2) }
-  try { if (what === 'dump') { await dump(url, file); console.log('done') } else { const n = await restore(url, file); console.log(`done. Checked: all ${n} organizations are paused, and no earlier connection, session, confirmation or invitation can be used`) } } catch (e) { console.error((e as Error).message); process.exit(1) }
+  if (!file || (what !== 'prune' && (!url || (what !== 'dump' && what !== 'restore')))) { console.error('MIGRATE_DATABASE_URL=<owner> node scripts/backup.ts dump|restore <file>, or prune <folder>'); process.exit(2) }
+  const tidy = (folder: string) => { for (const n of prune(folder)) console.log(`deleted ${n}: copies are kept for ${BACKUP_DAYS} days at most`) }
+  try { if (what === 'prune') { tidy(file); console.log('done') } else if (what === 'dump') { await dump(url!, file); tidy(dirname(file)); console.log('done') } else { const n = await restore(url!, file); console.log(`done. Checked: all ${n} organizations are paused, and no earlier connection, session, confirmation or invitation can be used`) } } catch (e) { console.error((e as Error).message); process.exit(1) }
 }

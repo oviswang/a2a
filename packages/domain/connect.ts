@@ -7,7 +7,7 @@ import { validate, withOrg } from '#core/execute.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
 import { refuseWhenStopped } from '#core/stop.ts'
 import { digestOf, newId, sha256, type Json } from '#core/util.ts'
-import { beforeLeaving, checkNewOrg, type Closing, closingOf, endConnection, insideOwn, invitedLookup, join, leave, makeOrg, mayCreate, NEW_ORG, noteLookup, openInvites, ownConnections, ownOrgs, shut, stopLookup, stopLookupEverywhere, switchOrgLookup } from '#ops/identity.ts'
+import { BAD_ORG_NAME, beforeLeaving, checkNewOrg, type Closing, closingOf, endConnection, holdProposals, insideOwn, invitedLookup, join, leave, makeOrg, mayCreate, NEW_ORG, noteLookup, openInvites, ownConnections, ownOrgs, shut, stopLookup, stopLookupEverywhere, switchOrgLookup } from '#ops/identity.ts'
 import { goesWithYou } from './questions.ts'
 
 /** Which organization a new connection uses. `invite` and `new` first make the person a member of it. */
@@ -86,7 +86,7 @@ async function organization(ctx: Ctx, choice: Choice): Promise<string | null> {
   if (choice.kind === 'invite' || choice.kind === 'new') await refuseWhenStopped(ctx.tx)
   if (choice.kind === 'invite') return (await join(ctx, choice.id)).org_id
   if (choice.kind !== 'new') return null
-  if (validate(NEW_ORG, { name: choice.name }).length) return fail('INVALID', '请填写组织名称：1 到 120 个字，不能只有空格，也不能含有不可见的字符。')
+  if (validate(NEW_ORG, { name: choice.name }).length) return fail('INVALID', BAD_ORG_NAME)
   await checkNewOrg(ctx, choice.name)
   return (await makeOrg(ctx, choice.name, true)).org_id      // the page said that members may switch automatic lookup on
 }
@@ -114,6 +114,8 @@ const stillIn = async (ctx: Ctx, orgId: string): Promise<boolean> => ((await ctx
 export const viewLeaving = (env: Env, userId: string, orgId: string): Promise<Leaving | null> => asPerson(env, userId, NO_CONNECTION, async (ctx) => (await stillIn(ctx, orgId) ? leaving(ctx, orgId) : null))
 /** Leaves with everything the page showed, or not at all. A second press finds them gone already, which is what they wanted. */
 export const leaveHere = (env: Env, userId: string, orgId: string, seen: string): Promise<{ org_name: string } | null> => asPerson(env, userId, NO_CONNECTION, async (ctx) => {
+  if (!await stillIn(ctx, orgId)) return null
+  await insideOwn(ctx, orgId, true, (c) => holdProposals(c, userId))
   await ctx.tx.lock(`members:${orgId}`)
   if (!await stillIn(ctx, orgId)) return null
   const now = await leaving(ctx, orgId)

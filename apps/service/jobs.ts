@@ -40,12 +40,18 @@ export async function sweepExpired(env: Env, maxUnused = 20_000): Promise<{ rows
   if (failure) throw failure
   return { rows, exports }
 }
-/** Removes what has been over for a month, see migration 039. In parts, so that a long absence cannot make it one statement that never ends in time. */
+/** Removes what has been over for a month, and the record of actions after a year, see migrations 039 and 047. In parts, so that a long absence cannot make it one statement that never ends in time. */
 export async function cleanUp(env: Env, atOnce = 2_000): Promise<number> {
   for (let total = 0; ;) {
     const n = await env.db.tx({}, async (tx) => Number((await tx.one('SELECT clean_up($1,$2) AS n', [env.now(), atOnce]))!['n']))
     total += n; if (n < atOnce) return total
   }
+}
+
+/** Names each organization whose time is over and that the operator still has to delete, see migration 047 and scripts/erase.ts. Each once a week. */
+export async function tellClosures(env: Env): Promise<number> {
+  const due = await env.db.tx({}, (tx) => tx.rows('SELECT org_id FROM closures_due($1)', [env.now()]))
+  for (const { org_id } of due) env.log('closure.due', { org_id }); return due.length
 }
 
 /** Each failure in a row doubles the wait, so that an outage is neither hammered nor written down every two seconds. What runs rarely is tried again after a minute, not hours later. */
@@ -61,6 +67,6 @@ export function startJobs(env: Env, usage: UsageMeter, everyMs = 2_000, sweepEve
     timer = setTimeout(tick, 0)
     return async () => { stopped = true; clearTimeout(timer); await running }
   }
-  const stops = [loop('outbox', everyMs, () => drainOutbox(env)), loop('sweep', sweepEveryMs, () => sweepExpired(env)), loop('usage', sweepEveryMs, () => usage.flush()), loop('cleanup', 6 * 3600_000, () => cleanUp(env))]
+  const stops = [loop('outbox', everyMs, () => drainOutbox(env)), loop('sweep', sweepEveryMs, () => sweepExpired(env)), loop('usage', sweepEveryMs, () => usage.flush()), loop('cleanup', 6 * 3600_000, () => cleanUp(env)), loop('closures', 3600_000, () => tellClosures(env))]
   return { stop: async () => { await Promise.all(stops.map((s) => s())) } }
 }

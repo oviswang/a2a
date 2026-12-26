@@ -30,7 +30,7 @@ bash scripts/operator.sh claude   # 启动带 A2A Companion 的 Claude Code，�
 
 2026-12-25 在真实的 Cloud Shell 和安卓手机上走通过：两次登录、选择组织、新建许可、接纳提案、导出、从 R2 下载，离线校验与回执一致。内容是虚构的，只有一个人参与。邀请成员没有在这条路上试过；`allow` 是这次之后改的，只在本机测过。
 
-`render.yaml` 没有写数据库的规格，Render 新建时用最小档 `0.1c-256mb`，只够试运行；正式使用前在 Render 升级到 `0.5c-1g`，之后同步 Blueprint 不会改它。硬盘是 15 GB，按 GB 计费，只能加大不能缩小；快用满时要及时加大，并把 `render.yaml` 里的 `diskSizeGB` 改成同样的数。
+`render.yaml` 没有写数据库的规格，Render 新建时用最小档 `0.1c-256mb`，只够试运行；正式使用前在 Render 升级到 `0.5c-1g`，之后同步 Blueprint 不会改它。硬盘是 15 GB，按 GB 计费，只能加大不能缩小；**用到 70% 就加大**，不要等满：满了以后服务不能写入。Render 的数据库页面能看到已用多少，每周做备份时看一眼；加大以后，把 `render.yaml` 里的 `diskSizeGB` 改成同样的数。
 
 ## 一、准备密钥
 
@@ -155,7 +155,7 @@ bash scripts/check-limits.sh
 2. **合并到默认分支之前，先关掉两处自动更新，再合并。** 合并必须在更新数据库之前：第 3 步的命令从默认分支取代码。
    - Render：把 Blueprint 的 Auto Sync 改成 **No**，见下面“Blueprint 的自动同步”。
    - Vercel：合并可能自动发布新网站，那时新版服务还没有运行，网页上的命令和说明就对不上。在这个项目的 Settings > Environments > Production > Branch Tracking 里关闭 “Auto-assign Custom Production Domains”（那里现在怎样设置，由运营者核对）。关闭以后，合并仍会构建网站，但先不对外。
-3. **更新数据库。** 从线上的 `035` 升级时，新的迁移共 10 个：`036` 和 `038` 到 `046`（没有 `037`）。`036_rubrics`（检查所用的标准必须合格）、`038_write_stop`（停止写入的开关）、`039_upkeep`（清理过期记录）、`040_backup_read`（不解除隔离的备份）、`041_reading_speed`（读取更快）、`042_attention`（一天只提醒一次）、`043_general_standard`（通用检查标准）、`044_questions`（成员留下的问题）、`045_closings`（历次处理结论和复查）、`046_ways`（可能重复的登记和智能体编号）。它们只增加，不改动已有内容。旧版服务可以在新结构上运行，所以中间不用停机。线上现在是哪个编号，更新时屏幕会显示，以它为准。怎样看出真的更新了，见下面“每次发布都要做的”第 3 步。更新之前先记下恢复点，见“更新之前的备份”。
+3. **更新数据库。** 从线上的 `035` 升级时，新的迁移共 11 个：`036` 和 `038` 到 `047`（没有 `037`）。`036_rubrics`（检查所用的标准必须合格）、`038_write_stop`（停止写入的开关）、`039_upkeep`（清理过期记录）、`040_backup_read`（不解除隔离的备份）、`041_reading_speed`（读取更快）、`042_attention`（一天只提醒一次）、`043_general_standard`（通用检查标准）、`044_questions`（成员留下的问题）、`045_closings`（历次处理结论和复查）、`046_ways`（可能重复的登记和智能体编号）、`047_kept_promises`（邀请和操作记录按期删除、注销期满提醒）。它们不改动已接纳的内容。`047` 有一处会清除文字，不能恢复：已经离开的人留下的、还没有接纳的提案会撤回。旧版服务可以在新结构上运行，所以中间不用停机。线上现在是哪个编号，更新时屏幕会显示，以它为准。怎样看出真的更新了，见下面“每次发布都要做的”第 3 步。更新之前先记下恢复点，见“更新之前的备份”。
 4. **发布新版服务之前，运行 `bash scripts/operator.sh reviews`，把列出的内容告诉对应组织的所有者。** 它只读。`036` 之后，只靠不合格标准通过的批准不再推荐，直到重新检查，原因见下面“独立评审所用的判断标准必须合格”一条。没有列出任何内容，就直接做下一步。
 5. **然后同一时间发布服务和网站。** 服务在 Render 手动触发部署；`/readyz` 正常以后，马上在 Vercel 的 Deployments 里打开这次提交的部署，选 Promote，网站就对外了。服务自己也要读 `site/agents.json`，和网站用的是同一份；镜像里已经包含，不是用镜像运行时要一起带上，缺了服务就不启动。网站上的隐私说明写了成员留下的问题怎样保存，所以打开 `ORG_LEARNING` 之前，网站必须已经是新的。
 6. **请大家新开对话。** 见下面“打开着的对话要重新开始”。
@@ -175,8 +175,8 @@ bash scripts/check-limits.sh
    ```
 
    屏幕会显示三个编号：这份代码的最后一项迁移、GitHub 上 `main` 的最后一项迁移、数据库现在的编号。**真的更新了，会看到两样**：
-   - 一列刚加上的编号，每行一个。从 `035` 更新到本版本是 10 行，`036_rubrics`，然后 `038` 到 `046`；
-   - 结尾有一行以 ✓ 开头，写着从哪个编号更新到哪个编号，后一个是要发布的版本的最大编号，本版本是 `046_ways`。
+   - 一列刚加上的编号，每行一个。从 `035` 更新到本版本是 11 行，`036_rubrics`，然后 `038` 到 `047`；
+   - 结尾有一行以 ✓ 开头，写着从哪个编号更新到哪个编号，后一个是要发布的版本的最大编号，本版本是 `047_kept_promises`。
 
    写着“这次没有要更新的”，说明以前已经更新过。结尾是 ✗ 就是没有成功，照那一行说的做。只有写着“数据库结构没有更新完”时，才是等几分钟再运行。写着“什么都没有更新”时，等待没有用：没有读到数据库，要核对 IP 和连接串；数据库是空的，多半是粘贴了另一个库的连接串；这份代码比 `main` 旧，要先取得新的代码；已经执行过的迁移和代码里的不一样，要找帮你部署的人。查不到 `main`、又没有要更新的，它不下结论。想再核对一次，重新运行同一条命令，不会有坏处。`046` 之前的 `operator.sh` 没有这项核对：合并之前运行，它显示 `nothing to do`，最后也有一个 ✓，其实什么都没有更新。所以先合并，并且一定要看到编号。
 
@@ -215,7 +215,7 @@ Render 的文档写明（2026-12-26 查阅，[Blueprints](https://render.com/doc
 
 ### 这一版带来的变化
 
-从 022 升级到 046 不改动任何内容和许可，旧资料照常可读可用，只有下面几点不同。请先告诉各组织的所有者：
+从 022 升级到 047 不改动任何已接纳的内容和许可，旧资料照常可读可用，只有下面几点不同。请先告诉各组织的所有者：
 
 - 资源登记的授权依据如果是本组织一份已撤销或已过期的许可，运行迁移后，这项资源和依赖它的内容会立即停用。
 - 一个版本有更新的已批准版本，而新版后来被停用时，旧版不再自动推荐，除非维护人推荐的就是旧版，或者重新确认了旧版。
@@ -229,6 +229,10 @@ Render 的文档写明（2026-12-26 查阅，[Blueprints](https://render.com/doc
 - 升级前登记的评测计划照常使用，重新提交同一份计划仍会得到原来那份；计划写明的判断标准如果后来被停用或收回，适配结论会要求重新评测。新登记的计划，`hard_gate_refs` 必须是合格的判断标准的固定版本。
 - 还没有提交自己意见的评审人，看不到作者、交付形式和他人意见，也不会被告知是否已有他人评审过；导出里会写明“等你先独立评审”。
 - 智能体在工作时自动查找组织的方法，现在要两边都同意：本人对这个客户端同意过，并且组织开着 `auto_suggest`。已有的连接一律是关闭，所以以前开过这个开关的组织，自动查找会先停下，直到每个人在 `/connections` 页面开启，或重新授权时勾选。本人开口查找不受影响。
+- 已经离开组织的人，留下的还没有接纳的提案会撤回，文字清除。以后有人退出或被移除时自动这样做，确认之前会说明。
+- 注销组织时，不再能选择“备份与内容一起删除”，因为每份备份都包含所有组织。备份最多保留 30 天。保留期满后，成员不能再查看内容，由你运行 `delete-org` 删除，见第八节。
+- 更换维护人要先确认，原来的维护人会收到提醒。
+- 谁读过、用过哪个版本的记录，满 365 天删除。谁批准了哪个版本会一直保留。邀请在到期 30 天后删除。
 - 登记采用（`report_use`）也按这两个条件：没有同意时，智能体要先问本人，再用 `explicit:true` 登记。已经打开的旧对话和旧版 A2A Companion 不知道这一点，会收到说明原因的拒绝；请更新 A2A Companion。
 - 每次同意和关闭自动查找都会留下记录（`lookup_agreements`，只追加）。邀请会显示邀请人的登录邮箱；之前发出的邀请没有这一项。
 - 已有组织的 `auto_suggest` 保持原值。之后新建的组织默认开启，创建前的预览会写明，所有者随时可以在 `/connections` 页面或用 `set_org_controls` 关闭。没有 A2A Companion 的所有者也能在这个页面开启和关闭。
@@ -284,20 +288,32 @@ SELECT org_id, type, id || '@' || revision AS version, because, reason FROM hit 
 Render 付费数据库自带按时间点恢复，保留天数以控制台为准。它在同一家服务商，所以每周再做一份自己的：
 
 ```bash
-node scripts/backup.ts dump a2a-$(date +%F).dump      # 使用 MIGRATE_DATABASE_URL
+mkdir -p ~/a2a-backups                                             # 每次都放在同一个文件夹，在代码目录之外
+f=~/a2a-backups/a2a-$(date +%F).dump
+node scripts/backup.ts dump "$f"                                   # 使用 MIGRATE_DATABASE_URL
+gpg --symmetric --cipher-algo AES256 "$f" && rm "$f"               # 加密，密码存进密码管理器；只留下 .gpg
 ```
+
+**任何备份最多保留 30 天。** 隐私政策和注销组织的页面都写了这个数字，代码里是 `packages/domain/core/closing.ts` 的 `BACKUP_DAYS`。
+
+- `dump` 做完以后，会删除同一个文件夹里 23 天以前的备份，因为等到下一次每周备份时，它们就超过 30 天了。它只看 `a2a-年-月-日.dump` 这样的文件名，加密后的 `.gpg` 也算，其他文件不动。
+- 停下不再每周备份，或者把备份放在别的文件夹时，自己运行 `node scripts/backup.ts prune <文件夹>`，每周一次，直到里面没有旧的。
+- 另一处的副本（例如对象存储）要设置 30 天后自动删除的规则。脚本删不到那里。
+- Render 自己的恢复点只有 3 天或 7 天，手动导出保留 7 天，都比 30 天短（2026-12-26 查阅 [Render 的说明](https://render.com/docs/postgresql-backups)）。
+- 30 天内删除过组织或账号，又用更早的备份恢复，恢复后要再删除一次。所以每次删除都记下编号和日期，见第八节。
 
 - 需要本机装有 `pg_dump`，主版本不低于数据库。
 - 备份只读取生产库：主人用一条只读的连接，借表上的规则 `backup_read` 读到所有组织，不再解除行级隔离。中途断开不会留下任何改动。服务的登录名用不了这条规则。
 - 数据库结构还没有到 040 时没有这条规则，备份仍用旧办法：先解除“表主人也受行级隔离约束”，备份完再加上。中途断电或断线，约束会停在解除状态：服务的隔离不受影响，但要马上再运行一次备份，或把结构更新到 040，两者都会把约束加回去。
-- 文件包含**所有组织的明文内容**，权限为仅本人可读。立即加密后存到另一处，并按保留期删除。组织注销时，备份也要按约定处理。
+- 文件包含**所有组织的明文内容**，权限为仅本人可读。立即加密后存到另一处。
 - 登录会话和 OAuth 令牌不在备份里。导出包默认最多保留 24 小时（`EXPORT_TTL`），不备份。
 
 恢复到一个**新的空数据库**，主人登录名要与原来同名：
 
 ```bash
 read -rs MIGRATE_DATABASE_URL && export MIGRATE_DATABASE_URL   # 新库的主人连接串，写法同第三节
-node scripts/backup.ts restore a2a-2026-12-24.dump
+gpg --output a2a-2026-12-24.dump --decrypt a2a-2026-12-24.dump.gpg
+node scripts/backup.ts restore a2a-2026-12-24.dump && rm a2a-2026-12-24.dump
 node scripts/service-login.ts
 ```
 
@@ -322,7 +338,7 @@ node scripts/service-login.ts
 
 ### 用真实数据演练恢复
 
-每季度一次，每次升级数据库结构之后也做一次。不花钱，用手机就能做。它在 Google Cloud Shell 里备份生产库，恢复到一个临时的 PostgreSQL，逐项核对，然后把两者都删掉。生产库只被读取，结构须已更新到 040，否则命令会停下，不会改动生产库。整段粘贴：
+每季度一次，每次升级数据库结构之后也做一次。不花钱，用手机就能做。它在 Google Cloud Shell 里备份生产库，恢复到一个临时的 PostgreSQL，逐项核对，然后把两者都删掉。备份包含所有组织的真实内容，会在 Google 的这台电脑上停留几分钟，隐私政策写明了这一点：所以只在需要时做，做完看到“已删除”再离开，不要把备份复制到别处。生产库只被读取，结构须已更新到 040，否则命令会停下，不会改动生产库。整段粘贴：
 
 ```bash
 cd ~/a2a 2>/dev/null || { git clone https://github.com/oviswang/a2a.git ~/a2a && cd ~/a2a; }
@@ -343,7 +359,7 @@ bash scripts/operator.sh rehearse-restore
 
 - **新增的组织学习功能**：把 `ORG_LEARNING` 改成 `off` 并重新部署就够了，不用退代码，也不用退结构。这是首选。
 - **只退代码**：在 Render 选上一次成功的部署回退。新增的表和列会保留，不影响旧代码。有三个例外。一是旧代码不认识个人对自动查找的同意，只看组织的开关。退到 030 之前的代码时，请先为所有组织关闭这个开关（命令见下），否则没有同意过的人也会被自动查找。二是 2026-12-25 起，有些智能体用客户端密钥注册；退到更早的代码后它们连不上，换回新代码才恢复。三是 `044` 之前的代码不认识成员留下的问题：没有人能看到、撤回或清除它们，有人退出或被移除时也不会自动撤回。本机试过：旧代码运行时离开的人，问题和原文都还在，换回新代码也不会补撤。所以只要有人留下过问题，就先用上面的开关，不要退到旧代码；已经退了，就尽快换回来，期间请所有者先不要移除成员。
-- **连结构一起退**：先停止写入（见下一节）并备份，在**新版**代码目录运行 `node scripts/migrate.ts down <步数>`，再部署旧版。退掉的表里的数据会丢失，所以优先只退代码。有人留下过问题后，`044` 会拒绝退回；有问题重新打开过，或登记过复查后，`045` 会拒绝退回。这是有意的：不为了回退删除真实内容。`046` 可以退回。退回是一步一步做的：中途有一步被拒绝时，它前面较新的几步已经退掉了，服务可能因此出错或不再启动。这时马上运行 `node scripts/migrate.ts up` 升回来，再改用上面的开关或只退代码；被退掉的那几步里的数据找不回来。退到 030 之前也要先关闭上面说的开关。例如从 031 退到 022（7 步）会丢失：每个人对自动查找的同意及其记录（再升级后都是关闭）、恢复旧版本的记录、泄露样本的登记、复验日期及其记录、人工检查记录、渠道数据、拆分问题和回访结果；“仅可调用”的方法会变成受限资料，不会公开。
+- **连结构一起退**：先停止写入（见下一节）并备份，在**新版**代码目录运行 `node scripts/migrate.ts down <步数>`，再部署旧版。退掉的表里的数据会丢失，所以优先只退代码。有人留下过问题后，`044` 会拒绝退回；有问题重新打开过，或登记过复查后，`045` 会拒绝退回。这是有意的：不为了回退删除真实内容。`046` 和 `047` 可以退回；`047` 清除过的提案文字、删掉的邀请和记录不会回来，退回期间也不再按期删除，所以要尽快升回来。退回是一步一步做的：中途有一步被拒绝时，它前面较新的几步已经退掉了，服务可能因此出错或不再启动。这时马上运行 `node scripts/migrate.ts up` 升回来，再改用上面的开关或只退代码；被退掉的那几步里的数据找不回来。退到 030 之前也要先关闭上面说的开关。例如从 031 退到 022（7 步）会丢失：每个人对自动查找的同意及其记录（再升级后都是关闭）、恢复旧版本的记录、泄露样本的登记、复验日期及其记录、人工检查记录、渠道数据、拆分问题和回访结果；“仅可调用”的方法会变成受限资料，不会公开。
 - 先在本机运行 `make rollback-demo`。
 
 退到 030 之前，用 `psql "$MIGRATE_DATABASE_URL"` 执行下面整段。只写中间一行没有用：这张表对它的所有者也按行隔离，会显示 `UPDATE 0`，什么也没有改。
@@ -367,10 +383,73 @@ COMMIT;
 | 组织学习的新增功能出问题 | 在 Render 的 Environment 里把 `ORG_LEARNING` 改成 `off`，保存后重新部署，见第一节 | 只停新增的动作。加入、查找、共享、阅读、撤回和导出照常，不删除任何内容 |
 | 停止整个服务的写入 | `bash scripts/operator.sh stop-writes`，见下 | 新内容一律拒绝。登录、阅读和收回权限照常 |
 | 全部停止 | 在 Render 暂停服务；怀疑连接串泄漏时，再执行 `ALTER ROLE a2a_service NOLOGIN` | 全部中断 |
+| 一个账号违反条款，或被别人盗用 | 见下面“暂停一个账号或组织” | 只停这个人。内容不删除，可以恢复 |
+| 一个组织违反条款 | 见下面“暂停一个账号或组织” | 这个组织的所有人都进不去，所有者也不行。内容不删除，可以恢复 |
 | 怀疑登录令牌泄漏 | 主人执行 `UPDATE connections SET status='revoked', epoch=epoch+1, revoked_at=now() WHERE status='active'` | 每个人都要重新授权 |
 | 怀疑 `CONNECTOR_MASTER_KEY` 泄漏 | 更换后重新部署 | 所有业务连接的密钥立即作废，要逐个换发 |
 
 表中的 SQL 用 `psql "$MIGRATE_DATABASE_URL"` 执行。
+
+### 暂停一个账号或组织
+
+用 `psql "$MIGRATE_DATABASE_URL"` 执行整段，先把编号换成真的。每段最后一条语句会显示结果，**数字是 0 就是没有做到**：检查编号，不要当作已经暂停。`tests/integration/promises.test.ts` 会照这里的原文执行这四段。
+
+暂停一个账号。它的登录、智能体和令牌立即失效。他再登录时，会得到一个空的新账号，进不了原来的组织：
+
+```sql
+-- pause account
+BEGIN;
+UPDATE users SET issuer='paused:'||issuer WHERE id='user_EXAMPLE' AND issuer NOT LIKE 'paused:%';
+DELETE FROM web_sessions WHERE user_id='user_EXAMPLE';
+DELETE FROM oauth_store WHERE grant_id IN (SELECT grant_id FROM connections WHERE user_id='user_EXAMPLE') OR payload->>'accountId'='user_EXAMPLE';
+UPDATE connections SET status='revoked', epoch=epoch+1, revoked_at=now() WHERE user_id='user_EXAMPLE' AND status='active';
+SELECT count(*) AS paused FROM users WHERE id='user_EXAMPLE' AND issuer LIKE 'paused:%';
+COMMIT;
+```
+
+恢复一个账号。暂停期间他如果又登录过，那个空的新账号会让开。每个智能体都要重新连接：
+
+```sql
+-- resume account
+BEGIN;
+UPDATE users n SET issuer='replaced:'||n.id||':'||n.issuer FROM users u WHERE u.id='user_EXAMPLE' AND u.issuer='paused:'||n.issuer AND n.subject=u.subject;
+UPDATE users SET issuer=substr(issuer,8) WHERE id='user_EXAMPLE' AND issuer LIKE 'paused:%';
+SELECT count(*) AS resumed FROM users WHERE id='user_EXAMPLE' AND issuer NOT LIKE 'paused:%';
+COMMIT;
+```
+
+暂停一个组织。2000 年 1 月 1 日这个日期是记号，恢复时靠它认出是谁，所以不要改：
+
+```sql
+-- pause organization
+BEGIN;
+SELECT set_config('app.org','org_EXAMPLE',true);
+UPDATE orgs SET access_paused=true, writes_paused=true, exports_paused=true, connectors_paused=true WHERE id='org_EXAMPLE';
+UPDATE invitations SET status='revoked' WHERE org_id='org_EXAMPLE' AND status='pending';
+UPDATE memberships SET status='removed', ended_at='2000-01-01 00:00Z' WHERE org_id='org_EXAMPLE' AND status='active';
+SELECT count(*) AS paused FROM memberships WHERE org_id='org_EXAMPLE' AND ended_at='2000-01-01 00:00Z';
+COMMIT;
+```
+
+恢复一个组织。成员回来以后只有所有者能进入，由所有者用 `set_org_controls` 逐项解除暂停。未使用的邀请要重新发：
+
+```sql
+-- resume organization
+BEGIN;
+SELECT set_config('app.org','org_EXAMPLE',true);
+UPDATE memberships SET status='active', ended_at=NULL WHERE org_id='org_EXAMPLE' AND ended_at='2000-01-01 00:00Z';
+SELECT count(*) AS resumed FROM memberships WHERE org_id='org_EXAMPLE' AND status='active';
+COMMIT;
+```
+
+### 删除一个组织或账号
+
+两个命令都先列出会删除什么，输入 `delete` 才执行，之后不能恢复。在 Google Cloud Shell 里先取得最新的代码，做法同“停止和恢复写入”。
+
+- **组织**：`bash scripts/operator.sh delete-org`。所有者在页面上确认注销，并且他选定的保留期满以后才能删除。到期时手机会收到 `closure.due`，带组织编号，每周再提醒一次，直到删除或取消；`status` 也会列出。它一次删除这个组织的全部内容，删完重新核对一遍，有一行没有删掉就全部退回。成员的账号和他们的其他组织不受影响。
+- **账号**：`bash scripts/operator.sh delete-account`，输入本人的邮箱或账号编号。先确认提出要求的就是本人：请他用这个 Google 账号的邮箱回信。命令先按本人退出的同样规则替他退出每个组织，再删除名字、邮箱、Google 账号编号、登录、智能体和邀请。组织已接纳的内容和反馈保留，名字换成 `deleted-` 加几个字符。他是某个组织最后一位所有者时，命令会停下，先由他把权限交给别人或注销那个组织。
+- **记下编号和日期**，和备份放在同一处，但不要记名字和邮箱。用更早的备份恢复以后，要照着再删一次。
+- 不要自己写 `DELETE`。所有组织的表对主人也按行隔离，会显示 `DELETE 0`，什么也没有删除，也不报错。
 
 ### 停止一类客户端的自动查找
 
@@ -436,7 +515,7 @@ bash scripts/operator.sh stop-writes
 
 也可以填 Slack、Discord 或 Google Chat 的“传入网络钩子”地址，或 Telegram 机器人的 `sendMessage` 地址（带 `?chat_id=`）。必须以 `https://` 开头，使用公开的域名；指向内部网络的地址会被拒绝，也不会跟随跳转。不填则只写日志。
 
-消息只有事件名、次数、时间和组织编号。同一事件先发一次，之后每 15 分钟最多汇总一次。送不到时会留着再试，不影响服务。
+消息只有事件名、次数、时间和组织编号。隐私政策写明了这一点，换别的接收服务时也不要多发。同一事件先发一次，之后每 15 分钟最多汇总一次。送不到时会留着再试，不影响服务。
 
 | 事件 | 含义 | 何时发到手机 |
 |---|---|---|
@@ -453,8 +532,14 @@ bash scripts/operator.sh stop-writes
 | `login.discovery_failed` | 登录服务连不上 | 每次 |
 | `login.failed` | 登录服务故障，或有人在尝试 | 15 分钟内 10 次起 |
 | `receipt.refused` | 业务回执被拒，可能是密钥或字段不对 | 15 分钟内 20 次起 |
+| `closure.due` | 一个组织的保留期已满，等你删除，见第八节“删除一个组织或账号” | 到期时，之后每周一次 |
+| `attention.skipped` | 有事等人处理，但没能告诉他的智能体，多半是数据库慢或出错 | 15 分钟内 3 次起 |
 | `limit.reached` | 达到上限。`limit` 说明是哪一种，`turns` 是同时运行的上限，见下 | 不发，只写日志 |
 | `oauth.request_failed`、`alert.not_delivered` | 一次授权请求没有完成；告警没有送达 | 不发，只写日志 |
+| `oauth.not_extended`、`oauth.not_taken_over` | 令牌已经发出，但授权没有延长（下一次更新令牌时会再试），或同一个智能体的旧连接还在。旧连接可以由本人在“我的连接”断开 | 不发，只写日志 |
+| `mcp.connection_unread` | 没能读到连接的设置，这次给出的是通用的说明 | 不发，只写日志 |
+| `export.discard_failed` | 被拦下的导出文件这一次没有删掉，后台任务会再删。那也失败时会有 `job.failed` | 不发，只写日志 |
+| `usage.flush_failed`、`service.stopping` | 停止服务时没有写下最后的用量；服务正在停止 | 不发，只写日志 |
 
 ### 2. 从外面检查服务还在不在
 
@@ -470,7 +555,7 @@ GitHub 的定时可能晚几分钟到几十分钟。公开仓库连续 60 天没
 
 一项任务最多尝试 5 次，间隔越来越长，之后停下等人处理；进程中途退出也算一次。`bash scripts/operator.sh status` 列出组织编号、任务名和错误代码。查明原因后，用 `bash scripts/operator.sh retry-jobs` 重新排队。放弃的导出（`export.build`）除外：放弃时它已经结束，要请组织的所有者重新申请导出，它在列表里再留 30 天。
 
-过期的登录、确认、令牌、导出文件和下载凭据每分钟清理一次。结束满 30 天的会话、幂等记录、未批准的确认和已完成的导出、回执任务每 6 小时清理一次。已使用的批准和审计记录不删。清理失败时一分钟后重试，之后间隔越来越长；`status` 会显示最近一次完成的时间。
+过期的登录、确认、令牌、导出文件和下载凭据每分钟清理一次。结束满 30 天的会话、幂等记录、未批准的确认和已完成的导出、回执任务每 6 小时清理一次。同时删除到期满 30 天的邀请，以及满 365 天的操作记录（谁读过、用过哪个版本）；谁批准了哪个版本一直保留，已使用的确认也不删。操作记录只有运营方能在数据库里看到，用来查明故障、滥用和独立评审是否真的独立，不要用它评价员工。清理失败时一分钟后重试，之后间隔越来越长；`status` 会显示最近一次完成的时间。
 
 ### 上限
 
@@ -498,6 +583,6 @@ ChatGPT、Claude 等托管客户端让所有用户从少数几个地址连接，
 | Render 服务（Starter） | 7 美元 |
 | Render 数据库（Basic 1 GB） | 20 美元，另计存储 |
 | Cloudflare R2 | 导出包很小，通常在免费额度内 |
-| 模型评测 | 0。`EVAL_MAX_CALLS` 和 `EVAL_MAX_COST_MINOR` 为 0 时不会调用 |
+| 模型评测 | 0。`EVAL_MAX_CALLS` 和 `EVAL_MAX_COST_MINOR` 只要有一项为 0，就不能登记评测计划，也就不能登记真实的工作方式试验，智能体不会看到这些工具。要做试验，先把两项都设为大于 0 的上限，再重新部署；做完改回 0 |
 
 `ORG_STORAGE_MB` 限制每个组织的存储量，单位 MB。生产环境不填时为 100，填 0 为不限。谁能创建组织、每人能建几个，见第一节。

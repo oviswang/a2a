@@ -10,6 +10,8 @@
 #   bash scripts/operator.sh test-alert     sends a test alert to the address you paste, before you give it to the service
 #   bash scripts/operator.sh reviews  only reads: which approvals rest on reviews that no longer count, as counts and references
 #   bash scripts/operator.sh rehearse-restore  copies the live database, restores the copy into a temporary one here, checks it and deletes both
+#   bash scripts/operator.sh delete-org      deletes an organization whose owner closed it, once the time they chose is over
+#   bash scripts/operator.sh delete-account  deletes the account of a person who asked for it
 #   bash scripts/operator.sh claude starts Claude Code with the Companion, for the few steps that have no page yet; run it again to go on
 #   bash scripts/operator.sh down   (up, left, right, enter, esc) presses that key in it, from a second window
 #   bash scripts/operator.sh allow  shows in full what it wants to send, for you to decide, from a second window
@@ -72,13 +74,15 @@ prepare_rehearsal() {
     if [ -n "$out" ]; then clear_rehearsal "$out"; if [ -e "$out" ]; then echo "✗ 没有删干净，请运行：rm -rf $out"; else echo "✓ 备份和临时数据库已删除"; fi; fi
     echo "最后：回到 Render，把刚才加入的 IP 从数据库的网络访问设置里删掉。"' EXIT
   trap 'echo; echo "✗ 演练被中断"; exit 130' INT TERM HUP
-  # Left by a rehearsal that was killed outright.
-  for left in /tmp/a2a-rehearsal.*; do [ ! -O "$left" ] || kill -0 "$(cat "$left/pid" 2>/dev/null)" 2>/dev/null || clear_rehearsal "$left"; done
+  # Left by a rehearsal that was killed outright. The number of the process is part of the name: another one that has only just made its folder is running too.
+  # The file with the same number is what an older copy of this script looks for and leaves.
+  local left of
+  for left in /tmp/a2a-rehearsal.*; do of="${left#/tmp/a2a-rehearsal.}"; [ ! -O "$left" ] || kill -0 "${of%%.*}" 2>/dev/null || kill -0 "$(cat "$left/pid" 2>/dev/null)" 2>/dev/null || clear_rehearsal "$left"; done
   echo "这个命令只读取生产数据库，不改动它。备份只放在这里的临时目录，结束后删除。"
 }
 # The connection string is there. Ends the script.
 rehearse() {
-  out=$(mktemp -d /tmp/a2a-rehearsal.XXXXXX); echo $$ > "$out/pid"; [ "$(id -u)" != 0 ] || chmod 711 "$out"      # root starts the server as another user
+  out=$(mktemp -d "/tmp/a2a-rehearsal.$$.XXXXXX"); echo $$ > "$out/pid"; [ "$(id -u)" != 0 ] || chmod 711 "$out"      # root starts the server as another user
   major=$(node scripts/rehearse-restore.ts version) || exit 1
   postgres_at_least "$major" || { install_postgres "$major" && postgres_at_least "$major"; } || { echo "✗ PostgreSQL 没有装好，请把这个界面截图发给帮你部署的人。"; exit 1; }
   A2A_PG_DIR="$out/pg"; A2A_PG_PASSWORD=$(node -p 'require("node:crypto").randomBytes(24).toString("hex")')
@@ -99,7 +103,7 @@ case "${1:-}" in
     echo "粘贴接收告警的地址后按回车（屏幕上不会显示）："
     line=""; while [ -z "${line//[[:space:]]/}" ]; do read -rs line || { echo "没有收到地址，已停下。"; exit 1; }; done
     ALERT_WEBHOOK_URL="$line" NODE_NO_WARNINGS=1 node scripts/test-alert.ts ;;
-  db|upgrade|rehearse-restore|stop-writes|resume-writes|status|retry-jobs|reviews)
+  db|upgrade|rehearse-restore|stop-writes|resume-writes|status|retry-jobs|reviews|delete-org|delete-account)
     [ "$1" != rehearse-restore ] || prepare_rehearsal
     # Already installed for this version: an emergency should not wait for it.
     # A linked node_modules belongs to another checkout, and npm ci would empty that one.
@@ -124,6 +128,16 @@ case "${1:-}" in
     case "$1" in stop-writes|resume-writes|status|retry-jobs|reviews)
       if [ "$1" = reviews ]; then ask=(scripts/unsupported-approvals.ts); else ask=(scripts/service-control.ts "$1"); fi
       echo; done=0; node "${ask[@]}" || done=1
+      exit "$done" ;;
+    esac
+    # First shows what would go, then asks. What to delete is typed in and not an argument: an address does not belong in the history of a terminal.
+    case "$1" in delete-org|delete-account)
+      if [ "$1" = delete-org ]; then what=org; echo "3. 输入要删除的组织的编号（运行 status 可以看到）："; else what=account; echo "3. 输入要删除的账号的邮箱或编号："; fi
+      ERASE_WHO=""; while [ -z "${ERASE_WHO//[[:space:]]/}" ]; do read -r ERASE_WHO || { echo "没有收到，什么都没有删除。"; exit 1; }; done; export ERASE_WHO
+      echo; node scripts/erase.ts show "$what" || exit 1
+      said=""; read -rp "删除后不能恢复。确定要删除，就输入 delete 再按回车：" said || true
+      [ "$said" = delete ] || { echo; echo "什么都没有删除。"; exit 1; }
+      echo; done=0; node scripts/erase.ts delete "$what" || done=1
       exit "$done" ;;
     esac
     # An older copy of this repository would find nothing to do, so it is compared with what is published in main.
@@ -202,5 +216,5 @@ case "${1:-}" in
     # In tmux, so that a second window can press keys here and a closed browser does not end the session.
     command -v tmux >/dev/null || exec claude
     exec tmux -L a2a new-session -s claude claude \; set -g status off \; set -g escape-time 20 ;;
-  *) echo "用法：bash scripts/operator.sh keys、db、upgrade、stop-writes、resume-writes、status、retry-jobs、reviews、rehearse-restore、test-alert、claude、allow，或 up、down、left、right、enter、esc"; exit 2 ;;
+  *) echo "用法：bash scripts/operator.sh keys、db、upgrade、stop-writes、resume-writes、status、retry-jobs、reviews、delete-org、delete-account、rehearse-restore、test-alert、claude、allow，或 up、down、left、right、enter、esc"; exit 2 ;;
 esac
