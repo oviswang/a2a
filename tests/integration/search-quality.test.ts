@@ -105,5 +105,5 @@ test('too wide a kind of work without narrower ones: nothing is recommended, but
     await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,applicability,status,verified_at) VALUES ('studio',$1,1,'skill',$2,'user_lin','lin',$3,'r','studio-internal-demo','{"inputs":"","steps":"x","outputs":""}',$1,'{"task_kinds":["caption_work"]}','verified','2026-12-10')`, [`k${i}`, title, i < titles.length ? 'org' : 'restricted'])
   }
   const r = await s.call('suggest_assets', { task_kind: 'caption_work', explicit: true })
-  assert.deepEqual([r.cards, r.too_wide], [[], { task_kinds: [] }]); assert.deepEqual(r.titles.items.map((x: string) => x.slice(5)).sort(), [...titles].sort(), 'and none that this person may not see')
+  assert.deepEqual([r.cards, r.too_wide], [[], { task_kinds: [] }]); assert.deepEqual(r.titles.items.slice(0, 5).map((x: string) => x.slice(5)).sort(), [...titles].sort(), 'first what is filed there'); assert.ok(r.titles.items.length > 5); assert.ok(!r.titles.items.some((x: string) => /^k5@/.test(x)), 'and none that this person may not see')
 })

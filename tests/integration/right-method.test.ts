@@ -61,7 +61,7 @@ test('an organization of ordinary size shows all its titles, and with 200 of the
   const RIGHT = { resume_screening: 'cv@1 筛选简历', video_editing: 'cut@1 预告片剪辑' } as Obj, TASKS = { candidate_screening: 'resume_screening', candidate_shortlist: 'resume_screening', applicant_screening: 'resume_screening', trailer_scene_order: 'video_editing', episode_promo_clip: 'video_editing' }
   for (const [said, filed] of Object.entries(TASKS)) { const a = await ask(said); assert.deepEqual([a.cards, a.titles.items.includes(RIGHT[filed]), a.titles.more, 'known_task_kinds' in a], [[], true, undefined, false], said); assert.ok(!a.titles.items.some((x: string) => /^(shut|wait)@/.test(x))) }
   for (let n = 0; n < 165; n++) await put(w, `more${n}`, [`other${String.fromCharCode(97 + n % 26, 97 + Math.floor(n / 26))}_work`])
-  for (const said of ['candidate_screening', 'candidate_shortlist', 'applicant_screening', 'trailer_scene_order']) { const a = await ask(said); const filed = TASKS[said as keyof typeof TASKS]; assert.deepEqual([a.titles.items[0], a.titles.more, a.known_task_kinds[0], a.other_task_kinds > 100], [RIGHT[filed], true, filed, true], said) }
+  for (const said of ['candidate_screening', 'candidate_shortlist', 'applicant_screening', 'trailer_scene_order']) { const a = await ask(said); const filed = TASKS[said as keyof typeof TASKS]; assert.deepEqual([a.titles.items[0], a.titles.more, a.known_task_kinds.includes(filed), a.known_task_kinds.length, a.other_task_kinds > 0], [RIGHT[filed], true, false, 60, true], `${said} ${a.known_task_kinds.length} ${a.other_task_kinds}: names only lead to titles that are not there`) }
   assert.ok(!(await ask('trailer_scene_order')).known_task_kinds.some((k: string) => /quiet|waiting/.test(k)))
 })
 

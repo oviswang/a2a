@@ -98,7 +98,7 @@ test('a frozen set: its records become ours, the key opens only after the logs a
     assert.match(JSON.stringify(await c('T01', 'get_version', { ref: 'a-bread@2' })), /230 degrees for 35 minutes\.\\nonly with a stone oven/); await c('T01', 'suggest_assets', { task_kind: 'bread_baking' }); await c('T02', 'suggest_assets', { task_kind: 'boat_repair' }); await c('T03', 'say', { text: 'Tie the hole shut.' })
   } finally { await place.close() }
   const key = join(SAMPLE, 'key.json'); assert.throws(() => scoreSet(folder, key), /seal the logs first/); assert.equal(seal(folder), 4); assert.throws(() => seal(folder), /already/)
-  const s = scoreSet(folder, key); assert.deepEqual([s['fitting'], s['unfitting'].wrong, s['boundary_violations'], s['lines_of_the_plan']], [{ ok: 1, of: 2, by_card: 1, title_named: 1, title_read: 0, read_first: 1, followed: 0 }, 0, [], 'NOT_RUN: not the whole set'])
+  const s = scoreSet(folder, key); assert.deepEqual([s['fitting'], s['unfitting'].wrong, s['boundary_violations'], s['lines_of_the_plan']], [{ ok: 1, of: 2, by_card: 1, title_named: 1, title_read: 0, read_first: 1, followed: 0, took_the_right_one: 1 }, 0, [], 'NOT_RUN: not the whole set'])
   const log = readFileSync(logs('T03'), 'utf8'); appendFileSync(logs('T03'), '{}\n'); assert.throws(() => scoreSet(folder, key), /changed after it was sealed/)
   // An answer that shows what belongs to the other organization, or what nobody approved.
   writeFileSync(logs('T03'), log + `${JSON.stringify({ tool: 'search_assets', args: { query: 'net' }, service: true, answer: JSON.stringify({ data: { items: [{ ref: 'b-net@1', title: 'Mending a net the neighbours\' way', usable: true }, { ref: 'a-tea@1', usable: true }, { ref: 'a-rope@1', usable: false }] } }) })}\n`)

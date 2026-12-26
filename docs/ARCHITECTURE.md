@@ -237,11 +237,15 @@ the person's own pages (/do) ───────────── browser ses
 - Categories are compared by name, and nobody knows what an author called theirs. So where `suggest_assets` has no card for the asked name, or too much under it, it
   names titles in `titles` (`toChoose` in `assets/find.ts`): ref, title and what it is limited to, the nearest by words first, and the agent chooses by meaning, in any
   language. A match by words never makes a card. `titles.how` says what to do with the list, so older clients are told too. A list may take 2000 estimated tokens
-  (`LIST`) when no budget was named, about sixty titles or more; then `known_task_kinds` is left out. If not all fit, `more` says so, never how many: 30 of them (`SAMPLE`), or all
-  that share a telling word, and the agent may ask once more in the language of the titles. The rows come from the same SQL as cards, only without the name of the work (`fitting` with `names` null);
-  requirements, disputes and the purpose are settled before anything is compared, counted or cut (`sound`). What the caller's own conditions keep away is not listed; `not_matched`
+  (`LIST`), whole answer included, when no budget was named: about sixty titles or more. If not all fit, `more` says so, never how many: 30 of them (`SAMPLE`), or all
+  that share a telling word, and the agent may ask once more with another short name, in the person's language or another one of the titles. `how` names the size that a name sent
+  unasked may have (`short-fact.mjs`), so that the further call is not refused. Under a name that is too wide its own methods come first and all others after them while there is room: the
+  right one may be filed elsewhere. A line says what it is where it is no method to follow, such as a failure. The rows come from their own SQL (`everything` in `assets/find.ts`): rights are asked for the newest approved version of each asset, and for
+  earlier ones only where that one is not for this person or not under these conditions. A default binds the kind of work it was set for, in a list as for cards.
+  What cannot be used (rights, requirements, disputes, purpose: `settle`) is taken away before anything is compared, counted, called too wide or cut, for cards and for lists. What the caller's own conditions keep away is not listed; `not_matched`
   then gives their codes. Next to a card that only holds for any work (`*`) the others are named as well. A list is no recommendation and leaves no `asset.suggested`.
-- Next to a list that is not whole, or without room for one, an answer names the task categories in use that the caller may see: at most 60 (`ALL_NAMES`), the nearest first, without those that hold too many methods to list. Near is a name that shares a word with the asked one, or whose methods have that word in the title or the search words, which counts half. Only short
+  Since a list takes what room there is, a notice that a version this person used was stopped is told before it. Titles are shown without characters that nobody sees (`plainTitle`); a title is still what a member wrote, and an agent is told so.
+- Next to a list that is not whole, or without room for one, an answer names the task categories in use that the caller may see: at most 60 (`ALL_NAMES`), the nearest first, only those that lead to a title not shown, and without those that hold too many methods to list. Near is a name that shares a word with the asked one, or whose methods have that word in the title or the search words, which counts half. Only short
   codes, because a longer one could be a sentence somebody wrote for other people's agents. Case, spaces, hyphens, dots and
   underscores do not matter when names are compared, and a method for `zh` also fits a request for `zh-CN`. The asked name is
   never replaced: every spelling in use counts (`sameTask`), so a stop recorded under one holds for all of them. Names that

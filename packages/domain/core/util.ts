@@ -57,6 +57,8 @@ export const brief = (s: string): string => ([...s].length > 60 ? `${[...s].slic
 export const tail = (id: string): string => `…${id.slice(-6)}`
 /** A name on one line and in reading order: somebody else decides on it, so nothing in it may be invisible or change what stands next to it. */
 export const plainName = (s: string): string => s.replace(/[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/gu, '').replace(/\s+/g, ' ').trim()
+/** What a member called something, on one line, without anything a reader does not see. The joiners that words in Arabic and Indian scripts and drawn signs are written with stay, one at a time. */
+export const plainTitle = (s: string): string => s.replace(/\s+/g, ' ').replace(/(?!(?<=[\p{Script=Arabic}\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Gujarati}\p{Script=Gurmukhi}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Oriya}\p{Script=Sinhala}\p{Script=Tamil}\p{Script=Telugu}\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F])[\u200C\u200D](?=[\p{L}\p{Extended_Pictographic}]))[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/gu, '').replace(/ +/g, ' ').trim() || '…'
 /**
  * Installed Companions send nothing that says so but the name they registered under (packages/companion-core/src/oauth.mjs). Any client may
  * take it: that brings a longer list and another order of choices on the consent page, and no rights.
