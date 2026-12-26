@@ -15,7 +15,7 @@ import { rejects, world, type Session } from '../harness.ts'
 import { ways } from '../ways.ts'
 
 /** What belongs to the switch today: true for an operation that is new work altogether, 'some' for one that is with some inputs. A package that adds one puts it here too. */
-const NEW_WORK: Record<string, true | 'some'> = {}
+const NEW_WORK: Record<string, true | 'some'> = { leave_question: true, handle_question: 'some' }
 
 const text = { type: 'string', maxLength: 200 }, output = { type: 'object', required: ['id'], additionalProperties: false, properties: { id: { type: 'string' } } }, doc = { output, example: { input: {}, data: { id: 'q-1' } } }
 const input = (properties: Record<string, unknown>) => ({ type: 'object', additionalProperties: false, properties, required: Object.keys(properties) })

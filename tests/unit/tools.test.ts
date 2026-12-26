@@ -18,10 +18,10 @@ test('every tool has a title in both languages and a description that no client 
 })
 /** Read in each handler on 2026-12-25. What a client asks the person before a call rests on this, so a new operation is put here by somebody, never by default. */
 const LOSES = ['invite_member', 'set_member_permissions', 'assign_maintainer', 'set_org_controls', 'cancel_org_closure', 'manage_license', 'set_default', 'adjudicate', 'resolve_submission', 'resolve_conflict', 'close_issue', 'split_issue', 'record_adaptation_decision',
-  'record_review', 'link_assets', 'record_learning_event', 'record_outcome', 'record_eval_run', 'register_opportunity',
-  'decline_invite', 'revoke_invite', 'remove_member', 'leave_org', 'request_org_closure', 'close_context', 'end_left_context', 'revoke_connection', 'cancel_share', 'withdraw_submission', 'revoke_access', 'suspend_version', 'mark_sample_leaked', 'mark_contamination', 'quarantine_default', 'set_connector_state', 'cancel_export']
+  'record_review', 'link_assets', 'record_learning_event', 'record_outcome', 'record_eval_run', 'register_opportunity', 'handle_question',
+  'decline_invite', 'revoke_invite', 'remove_member', 'leave_org', 'request_org_closure', 'close_context', 'end_left_context', 'revoke_connection', 'cancel_share', 'withdraw_submission', 'revoke_access', 'suspend_version', 'mark_sample_leaked', 'mark_contamination', 'quarantine_default', 'set_connector_state', 'cancel_export', 'withdraw_question']
 const ADDS = ['create_org', 'accept_invite', 'select_org', 'redeem_context', 'prepare_share', 'propose_change', 'commit_share', 'grant_access', 'create_capability', 'publish_capability_version', 'approve_version', 'report_model_version', 'verify_environment', 'publish_delivery', 'request_adaptation_eval', 'reserve_eval_run',
-  'reconcile_eval_cost', 'record_follow_up', 'report_source_change', 'report_use', 'record_checkpoint', 'give_feedback', 'create_connector', 'import_preview', 'import_commit', 'register_experiment', 'record_result', 'record_pilot_cost', 'request_export']
+  'reconcile_eval_cost', 'record_follow_up', 'report_source_change', 'report_use', 'record_checkpoint', 'give_feedback', 'create_connector', 'import_preview', 'import_commit', 'register_experiment', 'record_result', 'record_pilot_cost', 'request_export', 'leave_question']
 test('what a tool does to what was there is said for every operation that writes, whether or not a person approves it', () => {
   const own = ['stop_automatic_lookup', 'set_contribution_preferences'], writes = allOps.filter((o) => o.write)
   assert.deepEqual(writes.map((o) => o.name).sort(), [...LOSES, ...ADDS, ...own].sort())
@@ -51,9 +51,11 @@ test('the everyday list shows the same inputs, shorter: only what tells a model 
 test('find_tools: plain words in English or Chinese lead to the operation, its input and how to run it', () => {
   for (const [query, want] of [['which clients can act for me', 'list_connections'], ['accept invitation', 'accept_invite'], ['退出组织', 'leave_org'], ['withdraw my proposal', 'withdraw_submission'], ['stop a version at once', 'suspend_version'], ['查看试点结果', 'pilot_summary'], ['reviews that are due', 'list_due_reviews'],
     ['who is in the organization', 'list_members'], ['download a method', 'request_download'], ['我用过的方法停用了吗', 'my_affected_uses'], ['cost of batches', 'outcome_summary'], ['create an organization', 'create_org'], ['disconnect my old laptop', 'revoke_connection'], ['license', 'list_licenses'],
-    ['invite my colleague', 'invite_member'], ['propose a correction to a method', 'propose_change'], ['delete my organization', 'request_org_closure']] as const) {
+    ['invite my colleague', 'invite_member'], ['propose a correction to a method', 'propose_change'], ['delete my organization', 'request_org_closure'],
+    ['leave a question for the maintainers', 'leave_question'], ['ask whoever looks after our methods', 'leave_question'], ['take back my question', 'withdraw_question'], ['questions members left', 'list_questions'], ['what became of my question', 'my_feedback_receipts']] as const) {
     const names = find(query).matches.map((m: any) => m.name); assert.ok(names.includes(want), `${query}: ${names}`); assert.equal(names.length, 3)
   }
+  for (const query of ['给维护人留一个问题', '替我问一下维护人', '问所有者一个问题']) assert.ok(find(query).matches.some((m: any) => m.name === 'leave_question'), query)
   assert.deepEqual(find('list_members').matches.map((m: any) => [m.name, m.run_with, m.input_schema.type]), [['list_members', 'run_read_tool', 'object']])
   assert.deepEqual([find('leave_org').matches[0].run_with, find('qwzx').matches], ['run_change_tool', []])
   // What the person does themselves is named with its page, what needs the Companion with the way there, both without a schema to try.

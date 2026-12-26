@@ -5,6 +5,7 @@ import type { Row } from '#core/db.ts'
 import type { JobHandler } from '#domain/worker.ts'
 import { accessParams, isKeeper, maintains } from '#domain/access.ts'
 import { outOfReach, stoppedUses } from '#domain/attention.ts'
+import { ownQuestions } from '#domain/questions.ts'
 import { capabilityOf, nodeRef, rebuildImpact, requireMaintainer, unjudged } from '#domain/capabilities/graph.ts'
 import { OPINION, passFaults } from '#domain/capabilities/state.ts'
 import { scan, substantive } from '#contracts/content-checks.mjs'
@@ -204,8 +205,8 @@ const myAffectedUses = defineOp({
 })
 
 const myReceipts = defineOp({
-  name: 'my_feedback_receipts', title: '我的反馈后来怎样了',
-  description: 'Show the current person what their own reports led to: received, being handled, changed, or reopened. Only the caller\'s own reports, with no counts of other reporters. "changed" is what the maintainer stated when closing it: pass it on. Without a fixed version, do not say that the problem was fixed. Check verified and recommended before telling someone a new version is ready.',
+  name: 'my_feedback_receipts', title: '我的反馈和提问后来怎样了',
+  description: 'Show the current person what their own reports led to: received, being handled, changed, or reopened. Only the caller\'s own reports, with no counts of other reporters. questions: what they left with leave_question, and what became of each question. "changed" is what the maintainer stated when closing it: pass it on. Without a fixed version, do not say that the problem was fixed. Check verified and recommended before telling someone a new version is ready.',
   scope: 'org', write: false,
   input: object({ cursor: { type: 'string', maxLength: 400 } }),
   handler: async (ctx: Ctx, i: { cursor?: string }) => {
@@ -218,7 +219,8 @@ const myReceipts = defineOp({
       receipts.push({ issue_id: r['issue_id'], target: withheld ? null : targetOf(r), issue_type: r['issue_type'], reported_at: r['first_at'], status: r['status'],
         changed: r['status'] === 'closed' && !withheld ? r['resolution'] : null, fixed: fix, watch_until: r['status'] === 'closed' ? r['watch_until'] : null, message: messageFor(r, fix) })
     }
-    return { receipts, ...next }
+    const questions = at ? [] : await ownQuestions(ctx)
+    return { receipts, ...(questions.length ? { questions } : {}), ...next }
   },
 })
 

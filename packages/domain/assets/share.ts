@@ -17,7 +17,7 @@ import { plain } from '../lookup.ts'
 import { FREE_CHOICE, OWN_WORK } from './proposals.ts'
 
 const ACTION = 'commit_share'
-/** Previews of a text to be kept: cancel_share takes back any of them. A question to the organization joins with an operation of its own. */
+/** Previews of a text to be kept: cancel_share takes back any of them. */
 const PREVIEWS = [ACTION, 'leave_question']
 export const KIND = { enum: [...KINDS] }
 const HINTS: [Kind, RegExp][] = [
@@ -255,9 +255,9 @@ const cancel = defineOp<{ intent_id: string }, unknown>({
   description: 'Use when the person decides not to share after a preview. Erases the uploaded material and preview and makes the confirmation unusable. A proposal that was already submitted needs withdraw_submission instead.',
   input: input({ intent_id: text(100) }, ['intent_id']),
   handler: async (ctx, { intent_id }) => {
-    const c = await ctx.tx.one('SELECT status FROM confirmations WHERE id=$1 AND user_id=$2 AND org_id=$3 AND action=ANY($4) FOR UPDATE', [intent_id, ctx.user.id, ctx.org.id, PREVIEWS])
+    const c = await ctx.tx.one('SELECT status, action FROM confirmations WHERE id=$1 AND user_id=$2 AND org_id=$3 AND action=ANY($4) FOR UPDATE', [intent_id, ctx.user.id, ctx.org.id, PREVIEWS])
     if (!c) return notFound()
-    if (c['status'] === 'consumed') return fail('CONFLICT', '内容已经提交。请改用撤回提案。')
+    if (c['status'] === 'consumed') return fail('CONFLICT', c['action'] === ACTION ? '内容已经提交。请改用撤回提案。' : '问题已经留给组织。要收回，请用 withdraw_question。')
     await ctx.tx.run(`UPDATE confirmations SET status='cancelled', payload=NULL, preview=NULL WHERE id=$1 AND status<>'denied'`, [intent_id])
     return { intent_id, status: 'cancelled', material_erased: true }
   },

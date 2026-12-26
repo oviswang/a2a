@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { AppError } from '#core/errors.ts'
+import { LOOKUP } from '#domain/lookup.ts'
 import { allOps } from '#domain/registry.ts'
 import { drainOutbox } from '#domain/worker.ts'
 import { describe, forPage, LABELS, LEFT_OUT, NOTHING, RULES, when, WORDS } from '#service/html.ts'
@@ -246,6 +247,13 @@ test('the confirm page of every operation is in English, and neither preview nor
     const c = await connect(w, mei, { purpose: 'Accepted deliveries' }), file = await mei.call('import_preview', { connector_id: c.id, format: 'csv', content: `${FIELDS.join()}\ni-1,story,d-1,1,1,accepted,r-1\ni-2,other,d-2,1,1,accepted,r-1\n` })
     await look(mei, 'import_commit', { import_id: file.import_id }, '<dt>Rows to import</dt><dd>1</dd>', '<dt>Rows of projects that are not approved</dt><dd>1</dd>')
     await look(mei, 'request_export', { scope: 'all' }, 'Everything that may be exported', '<dt>Skill</dt>', 'No data that can be calculated'); await look(mei, 'request_export', { scope: { kinds: ['knowledge', 'skill'], exclude: ['skill@1'] } }, '<dt>Knowledge</dt><dd>1</dd>', 'You chose to leave it out')
+    // A question without a method: left, asked back with an addition, and answered.
+    const asks = { task_kind: 'dubbing', text: 'Do we keep the text on screen?' }, everyone = '<dt>Who can see it</dt><dd>You and the maintainers and owners of this organization</dd>'
+    await look(zhou, 'leave_question', { ...asks, audience: 'owners', about_ref: 'skill@1' }, '<dd>You and the owners of this organization</dd>', '<dt>About this version</dt>'); const { question_id } = await go(zhou, 'leave_question', asks, 'Leave a question for the maintainers or owners', '<dt>Question (your exact text)</dt><dd>Do we keep the text on screen?</dd>', everyone, 'Your name is not shown', 'It is erased if you do not confirm.'), q = { question_id, version: 1 }
+    await go(ana, 'handle_question', { ...q, action: 'ask', text: 'Which language?' }, 'Deal with a question of a member', '<dd>Ask the person for more</dd>', '<dt>What you wrote</dt><dd>Which language?</dd>', 'Whoever asked, and the maintainers and owners'); await go(zhou, 'leave_question', { question_id, text: 'Thai' }, '<dt>Your question so far</dt>', everyone)
+    const like = await go(lin, 'leave_question', asks); await look(ana, 'handle_question', { ...q, version: 3, action: 'merge', with_question_id: like.question_id, text: 'The same' }, 'Dealt with together', 'does not learn that somebody else asked too'); await look(ana, 'handle_question', { ...q, version: 3, action: 'erase' }, '<dd>Erase the text</dd>', 'cannot be restored')
+    for (const [outcome, said] of [['already_answered', 'There is a method: '], ['condition_corrected', 'The conditions were corrected: ']]) await look(ana, 'handle_question', { ...q, version: 3, action: 'answer', outcome, ref: 'skill@1' }, `<dt>Result</dt><dd>${said}`); await look(ana, 'handle_question', { ...q, version: 3, action: 'answer', outcome: 'condition_corrected' }, 'A correction has been proposed and is not approved yet.')
+    for (const [outcome, said] of [['conflict', 'The evidence contradicts itself.'], ['no_conclusion', 'No conclusion yet.']]) await look(ana, 'handle_question', { ...q, version: 3, action: 'answer', outcome, text: 'Two rules' }, said!)
     assert.deepEqual(allOps.filter((o) => o.confirm && !seen.has(o.name)).map((o) => o.name), [], 'an operation whose confirm page nobody has read in English'); assert.ok(seen.has('commit_share'))
   } finally { await s.close() }
 })
@@ -357,13 +365,13 @@ function texts(file: string, name: string, found: Map<string, string>, seen = ne
 test('every operation, and every Chinese text that a preview is built from, has an English one', () => {
   assert.deepEqual(allOps.filter((o) => (o.write || o.sensitive || o.confirm) && !TITLES[o.title]).map((o) => o.title), [])
   // Every definition that makes a preview, found by its name or by a `confirm` that it holds.
-  const files = ['ops/identity', 'ops/assets', 'ops/capabilities', 'ops/evaluation', 'ops/exports', 'ops/business', 'ops/learning', 'ops/pilot', 'ops/usage', 'assets/rights', 'assets/share', 'assets/submissions', 'assets/conflicts', 'assets/find'].map((f) => `packages/domain/${f}.ts`)
+  const files = ['ops/identity', 'ops/assets', 'ops/capabilities', 'ops/evaluation', 'ops/exports', 'ops/business', 'ops/learning', 'ops/pilot', 'ops/usage', 'ops/questions', 'assets/rights', 'assets/share', 'assets/submissions', 'assets/conflicts', 'assets/find'].map((f) => `packages/domain/${f}.ts`)
   const found = new Map<string, string>(), roots: string[] = []
   for (const f of files) for (const [name, t] of source(f).defs) if (t.some((x, i) => (x.text === 'confirm' && t[i + 1]?.text === ':' && t[i + 2]?.kind === 'word') || (x.text === 'openConfirmation' && t[i + 1]?.text === '('))) { roots.push(name); texts(f, name, found) }
   assert.ok(roots.length >= allOps.filter((o) => o.confirm).length, roots.join())
   for (const sample of ['操作', '默认许可', '首次设置', '必要资料 {} 不可用。', '你、{}和维护人', '（已暂停）', '双方意见都会保留。', '客户端自报', '成员自动查找']) assert.ok(found.has(sample), `the reader no longer finds ${sample}`)
-  // Said when an approval is refused, never shown in a preview.
-  for (const refusal of ['它依赖的资料还没有批准，请先处理那些资料。', '还没有独立真人复验通过。']) assert.ok(found.delete(refusal), refusal)
+  // Said when an approval is refused or a lookup gets no answer, never shown in a preview.
+  for (const refusal of ['它依赖的资料还没有批准，请先处理那些资料。', '还没有独立真人复验通过。', ...Object.values(LOOKUP).map((x) => x.unanswered)]) assert.ok(found.delete(refusal), refusal)
   const done = (zh: string) => heading(zh, LABELS[zh] ?? zh) !== zh && !HAN.test(heading(zh, LABELS[zh] ?? zh)) || !HAN.test(say(zh)) || !HAN.test(say(`{}${zh}`).replace('{}', '')) || zh === '你没有权限查看标题'
   assert.deepEqual([...found].filter(([zh]) => !done(zh)).map(([zh, where]) => `${where}: ${zh}`), [])
   for (const zh of Object.values(LABELS)) assert.doesNotMatch(heading(zh, zh), HAN, zh)
