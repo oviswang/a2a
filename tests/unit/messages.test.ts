@@ -33,8 +33,8 @@ test('every Chinese text in the operations and in the answers has an English one
     const t = tokens(readFileSync(ROOT + f, 'utf8'))
     for (const [i, { kind, text }] of t.entries()) {
       if (kind !== 'text' || !CHINESE.test(text)) continue
-      // An operation's title is sent with its English one, see tool-titles.ts. The pages say t(Chinese, English). An address in a query of the database is no text.
-      if (t[i - 1]?.text === ':' && t[i - 2]?.text === 'title' || t[i - 1]?.text === '(' && t[i - 2]?.text === 't' || text.startsWith('INSERT ') || / \/ \p{Script=Han}/u.test(text)) continue
+      // An operation's title is sent with its English one, see tool-titles.ts. The pages say t(Chinese, English), or z`Chinese`, e`English` with values in them, see texts.test.ts. An address in a query of the database is no text.
+      if (t[i - 1]?.text === ':' && t[i - 2]?.text === 'title' || t[i - 1]?.text === '(' && t[i - 2]?.text === 't' || t[i - 1]?.kind === 'word' && t[i - 1]!.text === 'z' || text.startsWith('INSERT ') || / \/ \p{Script=Han}/u.test(text)) continue
       seen++
       const known = aside.has(text) || Object.hasOwn(LABELS, text) || Object.hasOwn(PARTS, text) || FILLINGS.some((x) => tell(text.replaceAll('{}', x)) !== undefined || tell(`${text.replaceAll('{}', x)}。`) !== undefined)
       // What only a preview says is in words.ts, and service-language.test.ts finds every text of a preview.

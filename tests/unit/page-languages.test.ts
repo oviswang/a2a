@@ -84,6 +84,8 @@ test('dates stand in the words of each language, on one clock that is named, wit
     if (s !== day(at, tag)) { assert.match(s, /\b0?0[:.]30/, tag); assert.match(s, /UTC\+8/, tag) }
   }
   having('de', { '{1} (UTC+8, Singapore time)': '{1} (UTC+8, Zeit in Singapur)' }, () => assert.equal(when(at, 'de'), '25. Dezember 2026 um 00:30 (UTC+8, Zeit in Singapur)'))
+  // The mark that a translation has to begin with is for a line of its own. A time stands in a line that has its direction already, and is mere text, in which a mark would be shown.
+  having('ar', { '{1} (UTC+8, Singapore time)': '\u200f{1} (UTC+8، بتوقيت سنغافورة)' }, () => { const s = when(at, 'ar'); assert.match(s, /سنغافورة\)$/); assert.equal(html`<p>${s}</p>`.text.includes('U+200F'), false); assert.doesNotMatch(s, /[\u200e\u200f]/) })
 })
 
 test('a preview holds the same fields and values in every language, and only our own words change', () => {

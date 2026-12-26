@@ -89,12 +89,7 @@ export async function waitsCard(env: Env, res: Response, me: WebSession): Promis
     ${!!last && card(t(z`${last} 份内容没有提交，已经清除`, many(last, e`1 text was not handed in and is erased`, e`${last} texts were not handed in and are erased`)), t('打开看看原因', 'open it to see why'))}` : null
 }
 
-/** Here a title and the name of an agent may be a sentence with a name in it. */
-export type Kit = Omit<PageKit, 'send' | 'client'> & {
-  send: (res: Response, title: string | Html, body: Html, o?: { status?: number }) => void
-  client: (...of: Parameters<PageKit['client']>) => string | Html
-}
-export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, whoami, ways, client, decision, decide }: Kit): express.Router {
+export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, whoami, ways, client, decision, decide }: PageKit): express.Router {
   const r = express.Router(), now = () => env.now()
 
   // Narrowing a license or pausing something runs without being asked about, so what waits here for an approval would open something.

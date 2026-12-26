@@ -5,7 +5,7 @@ import type { Provider } from 'oidc-provider'
 import type { Row } from '#core/db.ts'
 import type { Env } from '#core/types.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
-import { COPIES_REMAIN, joinPage, plainName, safeEqual, sameName, tail } from '#core/util.ts'
+import { COPIES_REMAIN, joinPage, plainName, safeEqual, sameName } from '#core/util.ts'
 import { decideBinding, viewBinding, type Decision } from '#core/trusted.ts'
 import { changeConnection, changeOrgLookup, stopEverywhere, viewChoices, viewConnections, type Choice } from '#domain/connect.ts'
 import { FOUNDER, LABEL, lookingUp, looksItself } from '#ops/identity.ts'
@@ -14,20 +14,20 @@ import { issueTicket, redeemDownload } from '#domain/downloads.ts'
 import { revealConnectorSecret } from '#domain/receipts.ts'
 import { agentName, called, isHelper, knownAgent, through, UNNAMED } from './agents.ts'
 import { isLoopback, type ServiceConfig } from './config.ts'
-import { beforeYes, closingNote, CSS, day, describe, html, page, pick, when, type Html } from './html.ts'
+import { beforeYes, closingNote, CSS, day, describe, html, page, when, type Html } from './html.ts'
 import { inLang, tagOf, languages, otherLanguage } from './language.ts'
 import { createLogin, DEV_PEOPLE, safeNext, type WebSession } from './login.ts'
 import { actPages, type PageKit } from './pages/act.ts'
-import { answered, confirmPages, outcome, type Kit } from './pages/confirm.ts'
+import { answered, confirmPages, outcome } from './pages/confirm.ts'
 import { joinPages } from './pages/join.ts'
 import { keepingPages } from './pages/keeping.ts'
 import { peoplePages } from './pages/people.ts'
 import { questionPages } from './pages/questions.ts'
-import { inARow } from './pages/row.ts'
+import { inARow, toldApart } from './pages/row.ts'
 import { grantConnection, mayUseSessions, SESSION_SCOPE } from './oauth.ts'
 import { HttpError, toAppError } from './respond.ts'
 import { COMPANION_NAME } from './tools.ts'
-import { e, z, type Tag } from './texts.ts'
+import { e, z } from './texts.ts'
 import { problemOf, saying } from './words.ts'
 
 /** For a helper program that did not say which agent it serves: somebody who set up their agent does not know this name. */
@@ -297,9 +297,8 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
       <p>${t('对每次发送的原始内容签名，不要压缩请求体。关闭此页面后不能再次查看。如已丢失，请更换密钥。', 'Sign the exact content of each message, and do not compress the request body. After you close this page you cannot see the key again. If it is lost, replace it with a new key.')}</p>`)
   }))
 
-  const kit: Kit = { send, field, signedIn, posted, csrf, whoami, ways, client: (res, c, inFull) => (inFull ? through(c.agent, null, tagOf(res)) : agentName(c.agent)) ?? called(c.kind, c.called, tagOf(res)), decision, decide }
-  const plain = kit as PageKit
-  r.use(confirmPages(env, kit)).use(actPages(env, plain)).use(joinPages(env, kit)).use(peoplePages(env, plain)).use(questionPages(env, plain)).use(keepingPages(env, plain))
+  const kit: PageKit = { send, field, signedIn, posted, csrf, whoami, ways, client: (res, c, inFull) => (inFull ? through(c.agent, null, tagOf(res)) : agentName(c.agent)) ?? called(c.kind, c.called, tagOf(res)), decision, decide }
+  r.use(confirmPages(env, kit)).use(actPages(env, kit)).use(joinPages(env, kit)).use(peoplePages(env, kit)).use(questionPages(env, kit)).use(keepingPages(env, kit))
 
   const onError: express.ErrorRequestHandler = (e, _req, res, _next) => {
     const err = toAppError(e)
@@ -311,8 +310,6 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
   return r
 }
 
-/** Names that read the same, each with the end of its number. */
-const toldApart = (lang: Tag, id: string, of: string): Html => pick(lang, z`${of}（${tail(id)}）`, e`${of} (${tail(id)})`)
 /** Where a person can go from a page that has nothing more to ask, and from one that says what went wrong. */
 const ways = (res: Response): Html => { const t = inLang(res); return html`<p class="links"><a href="/do">${t('等你处理的事', 'Waiting for you')}</a><a href="/connections">${t('我的连接', 'My connections')}</a>${howToConnect(res)}</p>` }
 const howToConnect = (res: Response): Html => html`<a href="${joinPage(tagOf(res))}">${inLang(res)('怎么加入和连接', 'How to join and connect')}</a>`

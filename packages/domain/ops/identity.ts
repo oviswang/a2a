@@ -255,10 +255,11 @@ export const join = (ctx: Ctx, invitation_id: string) => answerInvite(ctx, invit
   return { status: 'joined', org_id: c.org.id, org_name: org['name'], alias, permissions: i['permissions'] }
 })
 /** Anybody may found an organization with a name that is taken and invite people to it, so equal names are told apart. */
-export async function toldApart(ctx: Ctx, id: string, name: string): Promise<string> {
+export async function hasTwin(ctx: Ctx, id: string, name: string): Promise<boolean> {
   const others = [...(await ownOrgs(ctx)).map((o) => ({ id: o.id, name: o.name })), ...(await openInvites(ctx)).map((i) => ({ id: i.org_id, name: i.org_name }))]
-  return others.some((o) => o.id !== id && sameName(o.name, name)) ? `${name}（${tail(id)}）` : name
+  return others.some((o) => o.id !== id && sameName(o.name, name))
 }
+const toldApart = async (ctx: Ctx, id: string, name: string): Promise<string> => (await hasTwin(ctx, id, name) ? `${name}（${tail(id)}）` : name)
 /** `bind` is set by the preview, never by the caller: the person was told on the trusted page that this connection will use the organization. */
 const acceptInvite = defineOp<{ invitation_id: string; bind?: true }, unknown>({
   name: 'accept_invite', title: '接受邀请', scope: 'user', write: true, allowWhenStopped: false, input: INVITE_ID,

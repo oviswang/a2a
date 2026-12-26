@@ -25,8 +25,7 @@ const page = (p: Page) => /<main>([^]*)<\/main>/.exec(p.text)?.[1] ?? assert.fai
 
 test('no page of these holds a word of ours that no catalogue was asked for, or a direction mark made visible', async () => {
   // Arabic, because a text that begins with a Latin name has to begin with a mark that nobody may see.
-  // A time is put together as mere text, see `when` in html.ts, so its words do without.
-  await having('ar', (key) => (key === '{1} (UTC+8, Singapore time)' ? `⟦${key}⟧` : `\u200f⟦${key}⟧`), async () => {
+  await having('ar', (key) => `\u200f⟦${key}⟧`, async () => {
     const wrong: string[] = [], look = (p: Page, name: string): Page => {
       assert.match(p.text, /<html lang="ar" dir="rtl">/, name); if (/‹U\+/.test(p.text)) wrong.push(`${name}: a mark can be seen: ${/.{60}‹U\+.{60}/.exec(p.text)?.[0]}`)
       let depth = 0, out = ''

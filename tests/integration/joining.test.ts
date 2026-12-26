@@ -125,6 +125,7 @@ test('names cannot write on the page, and two organizations with one name are to
   const mal = await w.connect('lin'), { org_id: twin } = await (async () => { const c = await mal.call('create_org', { name: 'Demo  studio' }); await mal.approve(c.intent_id); return mal.call('create_org', {}, { intentId: c.intent_id }) })()
   const lin = await w.session('lin', 'claude_code', twin), { id } = await invite('liv'), other = await lin.confirmed('invite_member', { email: 'liv@demo.invalid' }), b = await signed('liv')
   assert.ok(main(await b.open(at(id))).includes('Demo studio（…studio）')); assert.ok(main(await b.open(at(other.invitation_id))).includes(`（…${twin.slice(-6)}）`))
+  await b.open('/language/en?next=/'); const read = main(await b.open(at(id))); assert.ok(read.includes('Demo studio (…studio)'), read); assert.doesNotMatch(read, /[（）]/); await b.open('/language/zh?next=/')
   await w.sql(`UPDATE invitations SET org_name='<b>x</b>'||chr(10)||'y', inviter_alias='<i>z</i>' WHERE invitation_id=$1`, [other.invitation_id])
   const text = main(await b.open(at(other.invitation_id))); assert.doesNotMatch(text, /<b>|<i>/); assert.match(text, /&#60;b&#62;x&#60;\/b&#62;y/)
 })

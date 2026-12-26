@@ -54,6 +54,7 @@ the person's own pages (/do) ───────────── browser ses
    Short texts such as feedback, a follow-up, a note on a check or a trial result have no page and no way back: the agent shows the exact words and sends them after a yes in the chat.
    The source of a page holds Chinese and English (`apps/service/words.ts`). The other 18 languages of the website stand in `apps/service/texts/<tag>.json`, read by `texts.ts`:
    the English is the key, a text that is missing is shown in English, and a language is offered once its file is complete and checked (`node scripts/texts.ts <tag> checked`).
+   `scripts/build-site.ts` reads the names of the service's buttons from the same files for every language that is offered, so a release of a language needs a new build of the website, after the service.
    Translation happens only when a page is drawn:
    the stored preview and its digest never change, and text that a person wrote is shown exactly as written. A new
    operation title, preview key or fixed sentence needs its English there, or `service-language.test.ts` fails.
@@ -348,9 +349,12 @@ refuses anything that owns a table or skips row level security, or could switch 
 ## Limits and usage
 
 Requests are limited per connection, person, org and address, in memory, so one instance only. Every message of a
-JSON-RPC batch counts, ten at most. `apps/service/bodies.ts` limits how much of what is sent is held at the same moment. Business events must be sent uncompressed: the signature covers the bytes as sent, and
+JSON-RPC batch counts, ten at most. `apps/service/bodies.ts` limits how much of what is sent is held at the same moment.
+Forms, token requests and business events come from people it does not know yet, so they have places of their own, few for each address.
+An event is read only for a connector that exists and with a current timestamp. Business events must be sent uncompressed: the signature covers the bytes as sent, and
 only a verified event counts against its connector. `org_usage` holds requests per day and stored bytes;
-`ORG_STORAGE_MB` makes ordinary writes of a full org fail with `QUOTA`, while reads, stops and other orgs go on.
+`ORG_STORAGE_MB` makes ordinary writes of a full org fail with `QUOTA` and answers its business events with 503, while reads, stops and other orgs go on.
+Each write adds what it wrote (`Tx.written`) before it commits; the hourly measuring corrects that, for an org that counts as full after five minutes.
 `ORG_CREATION` and `MAX_ORGS_PER_PERSON` decide who may create orgs, and how many. While an owner has paused writing, what is
 refused says `org_writes_paused` and that neither repeating nor more rights would help.
 

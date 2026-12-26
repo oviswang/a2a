@@ -71,7 +71,7 @@ test('proposals that somebody left behind before are withdrawn by the upgrade, i
   const c = new pg.Client({ connectionString: adminUrl }); await c.connect(); const p = await likeProduction(c, adminUrl), db = new Db(p.login, 4), w = new World(p.at(p.from), db)
   try {
     await seedDemo(db); w.clock = new Date(); await submit(await w.session('zhou', 'claude_code', 'studio'), share('failure', { title: 'LEFT BEHIND' })); await submit(await w.session('lin', 'claude_code', 'studio'), share('failure', { title: 'STILL HERE' }))
-    await w.sql(`UPDATE memberships SET status='left', ended_at=now() WHERE user_id='user_zhou'`); await migrate(p.source, 'down', 1)
+    await w.sql(`UPDATE memberships SET status='left', ended_at=now() WHERE user_id='user_zhou'`); await migrate(p.source, 'down', 2)
     assert.equal((await w.sql(`SELECT count(*)::int AS n FROM pg_policies WHERE policyname='owner_lookup' AND tablename IN ('invitations','audit_log','org_closures')`))[0].n, 0); await cleanUp(w.env)
     await migrate(p.source, 'up'); assert.deepEqual(await w.sql(`SELECT submitter_id AS s, status, content->>'title' AS t FROM submissions ORDER BY 1`), [{ s: 'user_lin', status: 'submitted', t: 'STILL HERE' }, { s: 'user_zhou', status: 'withdrawn', t: null }])
     await cleanUp(w.env); await tellClosures(w.env)

@@ -1,6 +1,7 @@
 /** Several things side by side on a page, each of which may be somebody's own words or a sentence of ours with something in it. */
-import { html, sentence, type Html } from '../html.ts'
-import { listed, Said, type Tag } from '../texts.ts'
+import { tail } from '#core/util.ts'
+import { html, pick, sentence, type Html } from '../html.ts'
+import { e, listed, Said, z, type Tag } from '../texts.ts'
 
 type Part = string | Html
 type Maybe = Part | false | null | undefined
@@ -14,3 +15,5 @@ export const inARow = (all: Part[], tag: Tag): Html => side(listed(all.map((_, i
 export const oneAfterAnother = (all: Maybe[], tag: Tag): Html => html`${all.filter(Boolean).flatMap((x, i) => (i && tag !== 'zh' && tag !== 'ja' ? [' ', x] : [x]))}`
 /** Each only once: two clients may have the same name. */
 export const different = (all: Part[]): Part[] => [...new Map(all.map((x) => [typeof x === 'string' ? html`${x}`.text : x.text, x])).values()]
+/** Names that read the same, each with the end of its number. */
+export const toldApart = (lang: Tag, id: string, of: string): Html => pick(lang, z`${of}（${tail(id)}）`, e`${of} (${tail(id)})`)

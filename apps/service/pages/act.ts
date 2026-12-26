@@ -30,7 +30,7 @@ type Text = string | Html
 type Handler = (req: Request, res: Response, me: WebSession) => Promise<void>
 /** What every trusted page is made with, from web.ts. */
 export interface PageKit {
-  send: (res: Response, title: string, body: Html, o?: { status?: number }) => void
+  send: (res: Response, title: string | Html, body: Html, o?: { status?: number }) => void
   field: (req: Request, name: string) => string
   /** `out`: what somebody sees who is not signed in, instead of being sent there at once. */
   signedIn: (fn: Handler, out?: (req: Request, res: Response) => void) => RequestHandler
@@ -39,8 +39,8 @@ export interface PageKit {
   whoami: (res: Response, me: WebSession) => Html
   /** Where a person can go from a page that has nothing more to ask. */
   ways: (res: Response) => Html
-  /** A client by the name it gave itself, else by its kind. */
-  client: (res: Response, c: { kind: string; called: string | null; agent: string | null }, /** Also says so when it came through a helper program. */ inFull?: boolean) => string
+  /** A client by the name it gave itself, else by its kind, which may be a sentence with a name in it. */
+  client: (res: Response, c: { kind: string; called: string | null; agent: string | null }, /** Also says so when it came through a helper program. */ inFull?: boolean) => string | Html
   /** The answer of a form that `decide` ended: yes or no. */
   decision: (req: Request) => 'approve' | 'deny'
   decide: (res: Response, yes: string) => Html

@@ -287,8 +287,8 @@ function clocks(tag: Tag) {
   CLOCKS.set(tag, c = inSource(tag) ? { minutes: clock(at, 'short'), seconds: clock(at, 'medium'), day: long } : { minutes: elsewhere(tag, 'short'), seconds: elsewhere(tag, 'medium'), day: elsewhere(tag) })
   return c
 }
-/** Beijing and Singapore keep the same time, so all pages show the same hour, and every page names the zone. */
-export const when = (d: Date, lang: Tag = 'zh', to: 'minutes' | 'seconds' = 'minutes'): string => { const at = clocks(lang)[to].format(d); return plain(lang === 'zh' ? z`${at}（北京时间）` : e`${at} (UTC+8, Singapore time)`, lang) }
+/** Beijing and Singapore keep the same time, so all pages show the same hour, and every page names the zone. Mere text: the direction mark that a translation begins with would be shown. */
+export const when = (d: Date, lang: Tag = 'zh', to: 'minutes' | 'seconds' = 'minutes'): string => { const at = clocks(lang)[to].format(d); return plain(lang === 'zh' ? z`${at}（北京时间）` : e`${at} (UTC+8, Singapore time)`, lang).replace(/[\u200e\u200f]/g, '') }
 /** Only the day, on the same clock. */
 export const day = (d: Date, lang: Tag = 'zh'): string => clocks(lang).day.format(d)
 // Fractions of a second would be lost, and old local times are ambiguous, so those stay as written.
