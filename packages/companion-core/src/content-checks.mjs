@@ -17,7 +17,7 @@ export function substantive(v) {
 const JOINING = ['Arabic', 'Devanagari', 'Bengali', 'Gurmukhi', 'Gujarati', 'Oriya', 'Tamil', 'Telugu', 'Kannada', 'Malayalam', 'Sinhala'].map((s) => String.raw`(?=[\p{L}\p{M}])\p{Script_Extensions=${s}}`)
 /** Pattern (flag u) of a joiner, U+200C or U+200D, that a word needs. Everywhere else a joiner is a character nobody sees. */
 export const JOINER = String.raw`(?=[\u200c\u200d])(?:${JOINING.map((x) => String.raw`(?<=${x})[\u200c\u200d](?=${x})`).join('|')})`
-const EMOJI = String.raw`(?<=\p{Extended_Pictographic}[\ufe0f\u{1f3fb}-\u{1f3ff}]?)\u200d(?=\p{Extended_Pictographic})|(?<=\p{Extended_Pictographic})\ufe0f|\ufe0f(?=\u20e3)`
+const EMOJI = String.raw`(?<=\p{Extended_Pictographic}[\ufe0f\u{1f3fb}-\u{1f3ff}]?)\u200d(?=\p{Extended_Pictographic})|(?<=\p{Extended_Pictographic})\ufe0f|(?<=[0-9#*])\ufe0f(?=\u20e3)`
 /** The three flags that are written with tags: England, Scotland and Wales. */
 const FLAG = ['gbeng', 'gbsct', 'gbwls'].map((x) => `\u{1f3f4}${[...x].map((c) => String.fromCodePoint(0xe0000 + c.charCodeAt(0))).join('')}\u{e007f}`).join('|'), FLAGS = new RegExp(FLAG, 'gu')
 const UNSEEN = new RegExp(String.raw`${FLAG}|${EMOJI}|${JOINER}|((?!\n)[\p{C}\p{Default_Ignorable_Code_Point}\u2028\u2029\u2800])`, 'gu')

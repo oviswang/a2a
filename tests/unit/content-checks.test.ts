@@ -25,6 +25,7 @@ test('one joiner between two letters of a script that is written with it stays; 
   for (const s of ['a\u200db', 'a\u200cb', '字\u200d幕', 'क\u200d', '\u200cमें', 'क \u200dष', 'क\u200d\u200dष', 'क\u200c\u200dष', 'می\u200ca', 'я\u200cв', '12\u200c3', 'م\u200cक', '।\u200cक', '👩\u200d字']) {
     assert.doesNotMatch(spellOut(s), /[\u200c\u200d]/, JSON.stringify(s)); assert.match(spellOut(s), /\\u200[cd]/)
   }
+  for (const s of ['1\ufe0f\u20e3', '#\ufe0f\u20e3', '❤\ufe0f']) assert.equal(spellOut(s), s); assert.equal(spellOut('a\ufe0f\u20e3'), 'a\\ufe0f\u20e3')
   // The same rule with another mark, for pages.
   assert.equal(markHidden('क्\u200dष a\u200db\u202e', (c) => `‹${c.codePointAt(0)!.toString(16)}›`), 'क्\u200dष a‹200d›b‹202e›')
 })
