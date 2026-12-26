@@ -33,21 +33,9 @@ const HEADINGS: Record<string, string> = {
   标准内容: 'What it asks', 必须通过: 'Must pass', 计为独立复验: 'Counts as an independent review', 已有意见: 'Opinions so far', 你的裁定: 'Your ruling',
   要达成的目标: 'Goal', 例外情况: 'Exceptions', 之后回到哪一步: 'Step to go back to', 确认哪一步后才能看: 'Shown only after this check', 尚未解决的问题: 'Open questions', 选择的理由: 'Why it was chosen', 没有选的方案: 'Options not chosen', 方案: 'Option', 没选的原因: 'Why not', 建议: 'Suggestions',
   复验日期: 'Review again on', 原复验日期: 'Date until now', 应测样本: 'Known failures that have to be tested', 理由给谁看: 'Who can read the reasons', 意见: 'Opinion', 结果不同的用例: 'Cases with different results', 各方判断: 'What each side found', 作废的独立复验: 'Independent reviews that stop counting', 受影响的版本: 'Versions affected',
-  // One place for each package that is being built, so that two of them never change the same lines: add yours right below your mark. The marks go when all are in.
-  // W1
-  // W2
-  // W3
-  // W4
-  // W5
   由其维护: 'Looks after', 由你维护: 'You look after', 维护的内容: 'What that is', 未列出名称的项数: 'More, not named here', 再次加入: 'Coming back',
-  // W6
-  // W7
-  // L2
   '问题（原文）': 'Question (exact text)', 你原来的问题: 'Your question so far', 相关版本: 'About this version', 谁能看到: 'Who can see it', 一起处理的问题: 'Dealt with together', 也会找到: 'This wording also finds', 你写的内容: 'What you wrote', 一起撤回的提问数: 'Your questions, taken back with you',
-  // L3
-  // L4
   谁能看到反例: 'Who sees the counterexample', 谁能看到你的名字: 'Who sees your name', 批准后和新版本一起显示: 'Shown with the new version once approved',
-  // L5
 }
 export const heading = (key: string, zh: string): string => own(HEADINGS, key) ?? own(HEADINGS, zh) ?? zh
 
@@ -128,27 +116,16 @@ const SAYS: Record<string, string> = {
   '有样本未通过独立复验。': 'A sample failed independent review.', '有否决项未通过，不能用其他分数抵消。请提交新版本。': 'A check that must pass has failed. Other scores cannot make up for it. Submit a new version.', '有关键问题尚未解决。': 'A critical issue is not resolved.', '这个版本已停用或尚未提交。': 'This version was retired or suspended, or has not been submitted yet.', '已到复验日期。': 'The date for a new review has come.',
   '环境信息不完整，不能沿用其他环境的结论。': 'The information about the environment is incomplete. Conclusions from other environments do not carry over.', '这个环境里还没有独立真人复验通过。': 'No independent person has passed it in this environment yet.', '独立复验还没有覆盖保留样本。': 'No independent review covers a holdout sample yet.',
   '该组合已隔离，重新独立复验通过后才能恢复。': 'This combination is quarantined. It can return only after it passes a new independent review.', '该组合需要先重新复验。': 'This combination needs a new review first.', '这个版本没有登记适用于该任务。': 'This version is not registered for this task.',
-  // One place for each package that is being built, so that two of them never change the same lines: add yours right below your mark. The marks go when all are in.
-  // B4
   撤销许可: 'Revoke a license', 收窄许可: 'Allow less under a license', 修改名称: 'Change the name',
   '确认后，这份许可下的所有版本立即不能再使用，也不能恢复这份许可。已经读到或下载的内容无法收回。': 'As soon as you confirm, no version under this license can be used any more, and the license cannot be brought back. What was already read or downloaded cannot be recalled.',
   '{}已经做好的导出会失效，已经读到或下载的内容无法收回。': '{t} Finished exports become invalid. What was already read or downloaded cannot be recalled.',
   隔离: 'Block until it passes a new check', '确认后立即停止推荐，也不会换成别的版本。重新独立复验并由维护人确认后才能恢复。': 'It is no longer recommended as soon as you confirm, and nothing takes its place. It comes back only after a new independent review and the approval of a maintainer.',
-  // W1
-  // W2
-  // W3
   '这个组织现在不接收新内容，这次没有提交。查找和使用方法照常。请不要重试，也不要申请更多权限。': 'This organization takes no new content now. Nothing was submitted. Finding and using methods works as usual. Do not try again and do not ask for more rights.',
-  // W4
-  // W5
   '需要新的邀请。': 'It takes a new invitation.',
   '组织正在核对成员和授权，暂时只有所有者可以进入。': 'The organization is checking its members and authorizations. For now only owners can enter.',
   '这里不列出你维护的内容，也不列出你可以下载的版本。': 'What you look after and what you may download is not listed here.',
   '你已经看过别人的意见，所以这次检查只作参考，不算独立检查。': 'You have read what others said, so this check counts for reference only and not as an independent one.',
-  // W6
-  // W7
-  // L1
   '这项功能目前关闭，这次没有执行。': 'This is switched off at the moment. This call did nothing.',
-  // L2
   '你和这个组织的维护人、所有者': 'You and the maintainers and owners of this organization', 你和这个组织的所有者: 'You and the owners of this organization',
   '不显示你的名字，但组织人少或内容有线索时，别人可能猜到是你。你可以随时撤回，文字会清除。': 'Your name is not shown, but in a small organization or from the content somebody may guess that it is you. You can take it back at any time; the text is then erased.',
   '这段文字已到达 A2A.FUN，只供你核对。组织里没有人能看到，不确认就清除。': 'This text has already reached A2A.FUN so that you can check it. Nobody in the organization can see it. It is erased if you do not confirm.',
@@ -159,16 +136,13 @@ const SAYS: Record<string, string> = {
   '这个问题的文字会全部清除，不能恢复。提问的人会看到文字已被清除，可以重新写。': 'All text of this question is erased and cannot be restored. Whoever asked sees that it was erased and may write it again.',
   '提问的人和能看到这个问题的维护人、所有者会看到你写的内容。请不要写客户资料，也不要提到别人看不到的方法。': 'Whoever asked, and the maintainers and owners who can see this question, will see what you wrote. Leave out customer data, and do not mention a method that others cannot see.',
   '其留下的提问（如有）会一起撤回，文字会清除。': 'Questions they left, if any, are taken back with them, and their text is erased.', '你留下的提问也会撤回，文字会清除。': 'The questions you left are taken back too, and their text is erased.',
-  // L3
   '你写的内容和维护人的答复都会清除，不能恢复。已经有人看过的内容无法收回。': 'What you wrote and the answers of maintainers are erased and cannot be restored. What somebody has already read cannot be taken back.',
   '有人正在处理。': 'Somebody is looking at it.', '已处理，目前没有你能查看的方法。': 'Dealt with. There is no method that you can see at the moment.',
   '维护人想多了解一些，请看最后一条。可以补充，也可以不管。': 'A maintainer would like to know more, see the last entry. You may add something or leave it.', '维护人清除了文字，里面可能有不该提交的内容。仍想问的话，请重新写。': 'A maintainer erased the text. It may have held something that should not be sent. If you still want to ask, write it again.',
   '已交给组织处理。这不代表已有答案，也不会自动变成方法。': 'The organization has it now. That is not an answer yet, and it does not become a method by itself.',
   '你已经有 {} 个还没有答复的问题。请等答复，或先撤回一个。': 'You already have {} questions without an answer. Wait for one, or take a question back first.', '一天最多留下或补充 {} 次。请明天再来。': 'You can leave or add to questions at most {} times a day. Come back tomorrow.', '答复之前最多补充 {} 次。请等维护人回应。': 'You can add at most {} times before an answer. Wait for a maintainer to reply.',
-  // L4
   '能查看这条内容的成员会看到这是你写的。需要检查它的人，交出自己的结论后才看到。组织导出的资料里也有你的名字。': 'Members who can read this will see that you wrote it. Whoever has to check it sees your name only after giving their own opinion. It is also in what the organization exports.',
   '批准后，这个反例会和新版本一起显示给能读到它的人。': 'After approval, this counterexample is shown with the new version to everybody who may read it.',
-  // L5
 }
 /** Most words first, so that a mere form such as "a: b" is tried last. */
 const holes = Object.entries(SAYS).filter(([zh]) => zh.includes('{}')).sort(([a], [b]) => b.replaceAll('{}', '').length - a.replaceAll('{}', '').length).map(([zh, en]) => ({ zh, en, re: new RegExp(`^${zh.split('{}').join('([^]+)')}$`) }))
@@ -219,7 +193,6 @@ const CODES: Record<Code, string> = {
   INVALID: 'The request is not valid.', UNSUPPORTED_CONTENT: 'This kind of content is not accepted.', SENSITIVE_CONTENT: 'The content holds something that must not be uploaded.', NOT_READY: 'This is not ready yet.', PRECONDITION: 'A condition for this is not met.', QUOTA: 'A limit was reached.', BUDGET: 'The budget does not allow this.', UNAVAILABLE: 'This is not available right now.', INTERNAL: 'Something went wrong in the service.',
 }
 const PROBLEMS: Record<string, string> = {
-  // B4
   '只有组织的所有者可以导出组织的资料。': 'Only an owner of the organization can export its content.', '只有组织的所有者可以管理许可。': 'Only an owner of the organization can manage licenses.', '只有组织的维护人和所有者可以打开这一页。': 'Only maintainers and owners of the organization can open this page.',
   '没有改动。': 'You changed nothing.', '对方在你确认后离开并重新加入过，请重新预览并确认。': 'This person left and joined again in between. Look it over again.', '你确认之后，业务数据有变化。请重新预览并确认。': 'The business data has changed in between. Look it over again.', '你确认之后，目标版本的组成或可用状态有变化。请重新查看并确认。': 'What the version consists of, or whether it can be used, has changed in between. Look it over again.', '日期写得不完整。': 'The date is not complete.', '请至少选择一种用途。': 'Choose at least one use.', '请选择对方可以做什么。': 'Choose what they may do.', '请选择退回到哪个版本。': 'Choose the version to go back to.',
   '这个版本已停用，请不要继续使用。': 'This version was stopped. Do not use it any further.',

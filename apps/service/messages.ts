@@ -13,7 +13,6 @@ export const MESSAGES: Record<string, string> = {
   '没有这个操作。请先用 find_tools 查找。': 'There is no such operation. Look for it with find_tools first.', '请改用 {}。': 'Use {} instead.', 'arguments_json 必须是一个 JSON 对象。': 'arguments_json must be one JSON object.', '服务地址是 {} 。': 'The address of the service is {} .',
   '翻页位置已失效，请重新查询。': 'This place in the list is no longer valid. Ask again without cursor.', '分页游标无效。': 'The cursor is not valid.', '翻页标记无效。': 'The cursor is not valid.', '不能查询未来时间。': 'A time in the future cannot be asked for.',
   '这一步要由本人完成。请把这个地址给他，然后停下：{}': 'This needs the person themselves. Give them this address and stop: {}',
-  // B4
   '这一步目前只能在 Claude Code 或 Codex 里通过 A2A Companion 完成，这个连接和网页都还不行。请告诉本人，然后停下。怎么设置：https://github.com/oviswang/a2a/tree/main/adapters 。已经在用 A2A Companion 的，不用再装：companion_status 会说明怎么办。': 'For now this can only be done in Claude Code or Codex, through the A2A Companion; neither this connection nor a web page can do it yet. Tell the person and stop. How to set it up: https://github.com/oviswang/a2a/tree/main/adapters . Already using the A2A Companion? Do not install it again: companion_status says what helps.',
   // confirmations
   '没有找到这次确认。': 'This confirmation was not found.', '授权已变化，请重新预览并确认。': 'The authorization has changed. Start again without intent_id, so that the person can look at it and confirm it again.', '这次确认已经使用过。': 'This confirmation was already used.', '确认已过期，请重新预览。': 'This confirmation has expired. Start again without intent_id.',
@@ -109,11 +108,8 @@ export const MESSAGES: Record<string, string> = {
   '这个编号已登记了不同内容，原记录未改动。': 'This ID already stands for different content. The earlier record was not changed.', '观察窗口须在今后结束，且结束晚于开始。': 'The period has to end in the future, and later than it starts.', '试验方案还没有填完整，不能开始真实运行。': 'The trial is not fully described yet, so it cannot start for real.', '请写明对照组和新做法所在的组。': 'Name the control arm and the arm with the new way of working.', '只有新环境复验试验需要列出能力清单。': 'Only a trial that reviews capabilities in a new environment lists targets.', '请写明新环境和应复验的能力版本。': 'Name the new environment and the capability versions to be reviewed there.', '只有工作方式试验需要引用评测计划。': 'Only a trial of ways of working refers to an evaluation plan.', '已经有结果，不能再增加任务。': 'There are results already. No more tasks can be added.', '新环境复验按能力清单直接核对，不登记任务。': 'A review in a new environment is checked against its list of capabilities. No tasks are registered.', '试验中没有这个组。': 'The trial has no such arm.', '截止时间须在今后，且不晚于观察窗口结束。': 'The deadline has to be in the future and not after the end of the period.', '请写明要交接的固定版本。': 'Name the fixed version that is handed over.', '同一人不能重复处理同一个样本。': 'The same person cannot work on the same sample twice.', '同一个样本也登记在另一组。各组应使用难度相同的不同样本，否则后做的人可能受前面结果影响。': 'The same sample is also registered in another arm. Each arm should use different samples of equal difficulty, or an earlier result may influence whoever comes later.',
   '已有污染标记，原因未改动。': 'It is already marked as contaminated. The reason was not changed.', '采用记录中的版本与填写的版本不一致。': 'The recorded use names another version than the one given.', '这次采用发生在任务登记之前，不能计入。': 'This use happened before the task was registered, so it does not count.', '这次采用已用于另一个任务。': 'This use already belongs to another task.', '完成时间须在任务登记之后，且不晚于现在。': 'The time of completion has to be after the task was registered and not in the future.', '通过结论须由作者和完成人之外的评审本人登记。': 'A pass has to be recorded by the reviewer in person, who is neither the author nor the one who did the task.', '请填写完成时间。': 'Give the time of completion.', '出现关键失败时不能登记为通过。': 'With a critical failure this cannot be recorded as a pass.', '只能填写任务登记时列出的问题类型。': 'Only the problem types listed when the task was registered can be given.', '你已评审过这个样本，请换一位评审人。': 'You have already reviewed this sample. Another reviewer is needed.', '填写费用时请写明币种。': 'Give the currency with a cost.', '新环境复验请查看学习指标。': 'For a review in a new environment, see learning_metrics.', '复用试验请查看试点结果。': 'For a reuse trial, see pilot_summary.',
   '只有内部评审，没有业务验收回执，不能推断商业收益。': 'There are only internal reviews and no receipts of business acceptance, so nothing can be said about commercial gain.', '有结论不是盲评，评审人可能受组别影响。': 'Some verdicts were not blind, so knowing the arm may have influenced the reviewer.', '样本少时只用于决定下一轮验证。是否扩大试点由人决定。': 'With few samples this only helps to decide on the next round. People decide whether to extend the trial.', '差异可能来自人员、样本或模型变化，不能据此断定原因。': 'Differences may come from people, samples or changes of the model. They do not show the cause.', '{n} 小时': '{n} hours', '未完成的经验保留到截止时间，不只看已成功的部分。': 'What is not finished stays in until the deadline, so that not only successes are counted.', '其余 {n} 项风险未消除，其中 {n} 项已观察到未通过，{n} 项未测。未测不等于依赖原作者。': 'Risks that remain: {n}. Of these, seen to fail: {n}; not tested: {n}. Not tested does not mean that it depends on the author.', '应复验 {n} 项，通过 {n} 项，未通过或已停用 {n} 项，未测 {n} 项。未测的留在分母里，不推断结果。': 'To be reviewed: {n}; passed: {n}; failed or stopped: {n}; not tested: {n}. What was not tested stays in the denominator, and no result is assumed for it.', '条件不齐，不显示净收益。缺少的账源不按零处理。': 'Not everything needed is there, so no net gain is shown. A missing source of cost is not taken as zero.', '观察到的降幅达到了预先登记的门槛，但成本只按组登记，不能按独立作品估计误差，结论仍不确定。也不能证明由新做法导致。': 'The observed reduction reached the threshold registered beforehand. But costs are only recorded per arm, so the error cannot be estimated from independent pieces of work, and the conclusion stays uncertain. Nor does it prove that the new way of working caused it.',
-  // One place for each package that is being built, so that two of them never change the same lines: add yours right below your mark. The marks go when all are in.
-  // W1
-  // W2
   '本人看完不想提交，就调用 cancel_share，内容会立即清除。': 'If they decide against it, call cancel_share: the text is erased at once.',
-  // W3
+  // lookups that were not answered or found nothing
   '服务暂时关闭了这类客户端的自动查找。你主动要求时仍可查找。': 'Automatic lookup is paused for this kind of client. You can still ask for a method.',
   '这次查找没有得到回答。请直接继续工作，这项工作不要再查，也不用告诉本人。': 'This lookup was not answered. Carry on with the work, do not look up again for it, and do not mention it.',
   '这次没能查询组织资料，不代表组织没有合适的方法。请照常完成能做的部分。': "The organization's material could not be searched this time. That does not mean there is no method. Carry on with what can be done safely.",
@@ -122,21 +118,17 @@ export const MESSAGES: Record<string, string> = {
   '没有登记。任务名请用几个字，不写客户、项目或描述。可以改短后再登记一次，不要问本人。': 'Not recorded. Use a task name of a few words, without a customer, project or description. You may record it once more with a shorter one; do not ask the person.',
   '先看 task_kinds_in_use：如果其中一个就是同一类工作，请改用它重新预览，再把地址交给本人。': 'Look at task_kinds_in_use first: if one of them means this same kind of work, preview again with it before you give the person the address.',
   '请先把任务类型改成短代码，否则同事的智能体找不到。': "Make the task kind a short code first, or colleagues' agents will not find this.",
-  // W4
+  // the made-up example
   '虚构示例，不是这个组织的方法': 'Made-up example, not a method of this organization',
   '把会议记录整理成待办': 'Turn meeting notes into tasks',
   '逐条找出有人答应要做的事；写明谁、做什么、什么时候；没有写明的列为“待确认”，不要猜。': 'Find every promise somebody made; write who, what and by when; list what is missing as "to confirm", do not guess.',
   '把讨论过的想法也当成待办。': 'Ideas that were only discussed become tasks.',
   '写着“以后再说”的事项不列待办，也不算遗漏。': 'Things marked "later" are no tasks and are not missing.',
   '这是虚构的，用来说明方法怎么用。只在本人想试试时提出。不要用在真实工作上，也不要登记为已采用。': 'Made up, to show how this works. Offer it only if the person wants to try. Never apply it to real work and never report it as used.',
-  // W5
   '有 {n} 项内容没有维护人。可以在这里选择由谁维护：{}': 'Things that nobody looks after: {n}. Choose who does here: {}',
   '你已经看过别人的意见，所以这次检查只作参考，不算独立检查。': 'The person has read what others said, so this check counts for reference only and not as an independent one.',
-  // W6
-  // W7
-  // L1
   '这项功能目前关闭，这次没有执行。': 'This is switched off at the moment. This call did nothing.',
-  // L2
+  // questions that members leave
   '问题已经留给组织。要撤回，请用 withdraw_question。': 'The question has been left for the organization. To take it back, use withdraw_question.',
   '请写出想问的内容。': 'Write what the person wants to ask.', '请写明任务类型，例如 subtitle_check。': 'Give task_kind, such as subtitle_check.', '请写出具体内容。': 'Write something definite.',
   '补充时不能改任务类型、谁能看到或相关版本。需要改的话，请撤回后重新留下。': 'An addition cannot change the task kind, who can see the question or the version it is about. For that, withdraw it and leave it again.',
@@ -148,16 +140,15 @@ export const MESSAGES: Record<string, string> = {
   '另一位维护人刚刚领取了这个问题。你可以处理下一个，或等他放回。': 'Another maintainer has just taken this question. Take the next one, or wait until it is released.', '这个问题刚刚有变化，请重新查看后再处理。': 'This question has just changed. Look at it again before you deal with it.', '这个问题已经答复。': 'This question has been answered.', '这两个问题已经在一起处理。': 'These two questions are already dealt with together.',
   '请写明答复的结果 outcome。': 'Say what came of it in outcome.', '这一步的内容不对，请按 needs 和 may_have 填写。': 'This step was given the wrong fields. Follow needs and may_have.', '只能合并同一类工作、同样的人能看到、相关版本也相同的问题。': 'Only questions about the same kind of work, for the same audience and about the same version can be merged.',
   '只能用整个组织都能看到、现在可以使用的已批准版本来答复。': 'An answer can only name an approved version that the whole organization can see and may use now.', '用这个说法还找不到这个方法。请先提出修订，把它加进 details.search_words 或任务类型，批准以后再这样答复。': 'This wording does not find that method yet. Propose a change first that adds it to details.search_words or to the task kinds, and answer like this once it is approved.',
-  // L3
   '{n} 个问题等你处理': 'questions waiting for you: {n}', '你留下的问题有了答复': 'there is an answer to your question', '你留下的问题需要你再看一下': 'your question needs another look from you', '可以在这里查看：{}': 'See it here: {}',
-  // L4
+  // rules in dispute
   '这条依据有争议，正在等维护人裁定。受影响的步骤先停下，其他检查可以继续，不要自行选一边。': 'This rule is disputed and waits for a maintainer. Pause the steps that depend on it, go on with the other checks, and do not pick a side yourself.',
   '需要的“{}”仅限{l}。这部分先停下，其余可以继续。': 'The required "{}" is limited to {l}. Pause that part; the rest can go on.',
   '已停用的标准不再作数：用它做过的检查不再计入，受影响的版本要按有效的标准重新检查。': 'A suspended standard no longer counts: checks measured by it stop counting, and the versions concerned need a new check by a standard in force.',
   // Ways in
   '已停止。本人另外还有 {n} 个连接开着自动查找。请告诉本人，并给出 manage_url，在那里也能全部关闭。本人要全部停止时，再用 everywhere:true 调用一次。': 'Stopped. Automatic lookup is still on in {n} more, in other connections of the person. Tell them so and give them manage_url, where they can switch all off too. If they want it to stop everywhere, call this once more with everywhere:true.',
   '这是在本人的另一个连接里准备的，这里不能完成。请把 confirm_url 给本人核对，再回到准备它的智能体继续。': 'This was prepared in another connection of the person and cannot be finished here. Give them confirm_url to check it, then go on in the agent that prepared it.',
-  // L5
+  // old work looked at again
   '这次使用的不是出问题的那份内容，或者比它更旧。请换成对应的 use_id。': 'This use is of something else than what the problem was reported about, or of an older version. Give the use_id that belongs to it.',
   '回访用 issue_id，结果是 held、not_observed 或 recurred；重看旧工作用 use_id，结果是 no_impact、corrected 或 cannot_tell。两种只能选一种。': 'A follow-up takes issue_id with held, not_observed or recurred. Old work looked at again takes use_id with no_impact, corrected or cannot_tell. Give one of the two.',
   '现在没有为这次使用列出要重看的修订，所以没有记录。这不说明它没有受影响。': 'No correction is listed for this use now, so nothing was recorded. That does not mean that it was not affected.',
