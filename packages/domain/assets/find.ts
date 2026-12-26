@@ -10,14 +10,16 @@ import { NO_LONGER, newsInPassing, sayStopped } from '../attention.ts'
 import { nodeRef } from '../capabilities/graph.ts'
 import { opinionsFor } from '../capabilities/reviews.ts'
 import { NEWER_STOPPED, caution, contestedWithin, doubtful, setAside } from './caution.ts'
+import { beside } from './beside.ts'
 import { refReadable } from './checks.ts'
 import { capabilityStates, contested, UNLEAKED, type Status } from '../capabilities/state.ts'
 import { onlyByStandard, STANDARD, STANDARD_NAME } from '../capabilities/standard.ts'
 import { gatesOf, workflowUse } from '../business/checkpoints.ts'
 import { skillMd } from './skill-md.ts'
 import { FOLD, FOUND, PIECES, asked, nearest, scores, type Hit } from './rank.ts'
-import { LATER, REF, array, bodyFor, bodyOf, catalogueOnly, holdsBack, contractOf, fixedRef, input, nothingUsable, openConflicts, readCursor, readable, refOf, text, writeCursor, type Obj, type Version } from './common.ts'
+import { LATER, READABLE, REF, array, bodyFor, bodyOf, catalogueOnly, holdsBack, contractOf, estimateTokens, fixedRef, input, nothingUsable, openConflicts, readCursor, readable, refOf, text, validUntil, versionsOf, writeCursor, type Obj, type Version } from './common.ts'
 import { EXAMPLE } from './example.ts'
+export { estimateTokens } from './common.ts'
 
 /** Whole words where a language writes spaces, overlapping pieces elsewhere. */
 export function termsOf(query: string): string[] {
@@ -29,12 +31,6 @@ export function termsOf(query: string): string[] {
     return ' '
   })
   return [...new Set([...(words.match(/[\p{L}\p{M}\p{N}_@.-]{2,}/gu) ?? []), ...pieces])].slice(0, 64)
-}
-/** Deliberately high, because the reader's tokenizer is unknown. */
-export function estimateTokens(s: string): number {
-  let ascii = 0
-  for (const c of s) if (c.charCodeAt(0) < 128) ascii++
-  return Math.ceil(ascii / 3 + ([...s].length - ascii) * 1.5)
 }
 
 /** What a word is looked for in. Of a body that stays closed, only what is shown of it: a match must not tell what the rest says. The same for steps of a workflow that this reader gets to see later. */
@@ -56,15 +52,9 @@ const REVIEWED_IN = (env: string): string => `(SELECT jsonb_agg(jsonb_build_arra
   WHERE k.org_id=v.org_id AND k.src_type='capability' AND k.dst_type='asset' AND k.dst_id=v.asset_id AND k.dst_rev=v.revision AND k.requirement='required' GROUP BY 1,2) x)`
 const COLUMNS = `v.org_id, v.asset_id, v.revision, v.kind, v.title, v.author_alias, v.payload, d.details, v.digest, v.applicability, v.provenance, v.status, v.verified_at, v.revalidate_at,
   a.can_see, a.can_read, a.usable, a.reason, ${NEWER_STOPPED} AS newer_stopped, least(l.valid_until,u.valid_until) AS license_until, l.purposes, EXISTS(SELECT 1 FROM ${HUMAN_REVIEW}) AS reviewed, coalesce(v.verified_at, v.created_at) AS at`
-const versionsOf = (access: string): string => `${access} a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision
-  JOIN licenses l ON l.org_id=v.org_id AND l.license_id=v.license_id LEFT JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision
-  LEFT JOIN licenses u ON v.kind='resource' AND u.org_id=v.org_id AND u.license_id=d.details->>'rights_ref'`
-const READABLE = versionsOf('asset_access($1,$2,$3)')
 const CATALOGUE = `(a.can_see AND a.reason='no_remote_capability')`          // catalogueOnly(), in SQL
 
 const evidenceLevel = (v: Row): string => (v['provenance'] === 'unverified' ? 'unverified' : v['status'] !== 'verified' ? 'not_yet_approved' : v['reviewed'] ? 'independent_human_review' : 'recorded')
-const validUntil = (v: Row): string | null => [v['license_until']?.toISOString(), v['details']?.valid_until, v['kind'] === 'resource' ? v['payload'].expires_at : null]
-  .filter((x): x is string => typeof x === 'string').sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null
 const summaryOf = (v: Row): string => { const s = String(!v['can_read'] ? v['payload'].inputs ?? '' : v['details']?.statement ?? Object.values(v['payload'])[0] ?? ''); return s.length > 120 ? s.slice(0, 119) + '…' : s }
 
 const HOLDS = `lower(v.applicability::text)::jsonb`          // names count the same in capitals
@@ -232,7 +222,7 @@ const getVersion = defineOp<{ ref: string }, unknown>({
   handler: async (ctx, { ref }) => {
     const v = await opened(ctx, ref, true), closed = catalogueOnly(v.access), later = holdsBack(ctx, v), shown = closed ? (x: Row) => contractOf({ payload: x['payload'], details: x['details'] }) : bodyOf
     const l = (await ctx.tx.one('SELECT * FROM licenses WHERE org_id=$1 AND license_id=$2', [ctx.org.id, v['license_id']]))!
-    const more = (await ctx.tx.one(`SELECT EXISTS(SELECT 1 FROM ${HUMAN_REVIEW}) AS reviewed, ${NEWER_STOPPED} AS newer_stopped, ${authorHidden('$1')} AS author_hidden, least(l.valid_until,u.valid_until) AS license_until, u.purposes AS under FROM ${READABLE} WHERE v.asset_id=$4 AND v.revision=$5`, [...accessParams(ctx), v['asset_id'], v['revision']]))!
+    const more = (await ctx.tx.one(`SELECT EXISTS(SELECT 1 FROM ${HUMAN_REVIEW}) AS reviewed, ${NEWER_STOPPED} AS newer_stopped, ${authorHidden('$1')} AS author_hidden, least(l.valid_until,u.valid_until) AS license_until, l.purposes, u.purposes AS under FROM ${READABLE} WHERE v.asset_id=$4 AND v.revision=$5`, [...accessParams(ctx), v['asset_id'], v['revision']]))!
     const conflicts = await openConflicts(ctx, v['asset_id'], v['revision']), full: Row = { ...v, ...more, reason: v.access.reason }, keeper = isKeeper(ctx)
     await weigh(ctx, [full])
     const short = v.access.usable && (await lacking(ctx, [idOf(v)])).size > 0, aside = setAside(full, v.access.usable && !short ? (await doubtful(ctx, [idOf(v)])).get(ref) : undefined), usable = v.access.usable && !short && !aside
@@ -243,13 +233,14 @@ const getVersion = defineOp<{ ref: string }, unknown>({
         UNION ALL SELECT actor, at FROM default_events WHERE org_id=app_org() AND evidence->'approved' ? $1) x LEFT JOIN memberships m ON m.org_id=app_org() AND m.user_id=x.actor ORDER BY x.at LIMIT 1`, [ref])) ?? null
     const change = closed ? undefined : await ctx.tx.one(`SELECT rollback_ref, content->'change'->>'rollback_when' AS rollback_when FROM submissions WHERE org_id=app_org() AND asset_id=$1 AND result_revision=$2 AND status='accepted' AND purpose='change'`, [v['asset_id'], v['revision']])
     await ctx.audit('asset.read', ref)
+    const about = usable && ['skill', 'workflow'].includes(v['kind']) && ctx.env.orgLearning !== 'off' ? await beside(ctx, full) : undefined
     return {
       org: ctx.org.name, ref, kind: v['kind'], title: v['title'], author: more['author_hidden'] ? null : v['author_alias'], maintainer: more['author_hidden'] ? null : await maintainerOf(ctx, v['asset_id']), ...(later ? bodyFor(ctx, v) : shown(v)), applicability: v['applicability'], digest: closed || later ? null : v['digest'], status: v['status'], scope: v['scope'],
       evidence_level: evidenceLevel(full), ...(v['status'] === 'verified' && await onlyByStandard(ctx, { type: 'asset', ...idOf(v) }) ? { checked_by: { ref: STANDARD.ref, title: STANDARD_NAME } } : {}), verified_at: v['verified_at'], ...(approval === undefined ? {} : { approval }), revalidate_at: v['revalidate_at'], valid_until: validUntil(full),
       license: { license_id: l['license_id'], label: l['label'], purposes: l['purposes'], can_modify: l['can_modify'], can_download: v.access.can_download, valid_until: l['valid_until'], ...(v['kind'] === 'resource' ? { usable_for: l['purposes'].filter((p: string) => (!Array.isArray(v['details']?.allowed_uses) || v['details'].allowed_uses.includes(p)) && (!more['under'] || more['under'].includes(p))) } : {}) },
       usable, ...(keeper && !usable ? { reason: v.access.reason ?? (short ? LACKING : aside!.reason) } : {}), ...(notices.length ? { notice: notices.join('') } : {}),
       newer_version: await newerThan(ctx, v, shown), ...(v['kind'] === 'learning' ? { issue: await issueOf(ctx, v) } : {}), ...(change ? { rollback_ref: change['rollback_ref'] && await refReadable(ctx, change['rollback_ref']) ? change['rollback_ref'] : null, rollback_when: change['rollback_when'] } : {}), ...(conflicts.length ? { conflicts } : {}), ...(v['kind'] === 'decision' ? { later_results: await laterResults(ctx, v) } : {}),
-      ...(said?.opinions_note || said?.opinions.length ? said : {}), ...await newsInPassing(ctx),
+      ...(said?.opinions_note || said?.opinions.length ? said : {}), ...(about ? { beside: about } : {}), ...await newsInPassing(ctx),
     }
   },
 })

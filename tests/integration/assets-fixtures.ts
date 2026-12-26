@@ -1,5 +1,6 @@
 /** Helpers to walk a proposal through, with the complete content of ../complete.ts. Synthetic. */
 import assert from 'node:assert/strict'
+import { newId, sha256 } from '#core/util.ts'
 import type { Session, World } from '../harness.ts'
 import type { Kind } from '#contracts/kinds.ts'
 import { applicability, complete, LICENSE } from '../complete.ts'
@@ -34,6 +35,17 @@ export async function approve(keeper: Session, reviewer: Session, ref: string) {
   await reviewer.confirmed('record_review', { target: `asset:${ref}`, sample_digest: `sample-${ref.replace('@', '-')}`, rubric_ref: 'judgment@1', verdict: 'pass', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'c1', result: 'pass' }], reasons: '逐条核对，内容可用。' })
   assert.equal((await keeper.confirmed('approve_version', { ref, reason: '独立复验通过' })).status, 'verified')
 }
+/** An approved version put there directly, `ref` such as method@1, for tests about what stands beside it and not about how it came to be. `keeper` looks after it. */
+export async function put(w: World, ref: string, over: Obj = {}): Promise<string> {
+  const [asset, revision] = ref.split('@') as [string, string], kind = (over['kind'] ?? 'skill') as Kind, v = { title: `${asset} 的做法`, ...complete[kind], status: 'verified', scope: 'org', author: 'lin', keeper: 'mei', license: LICENSE, about: applicability, at: w.clock, org: 'studio', ...over }
+  await w.sql('INSERT INTO assets(org_id,asset_id,kind,maintainer_id) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING', [v.org, asset, kind, `user_${v.keeper}`])
+  await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,export_allowed,payload,digest,applicability,status,verified_at,base_revision) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'r',$9,true,$10,$11,$12,$13,$14,$3::int-1)`,
+    [v.org, asset, revision, kind, v.title, `user_${v.author}`, v.author, v.scope, v.license, v.payload, sha256(v.org + ref), v.about, v.status, v.status === 'candidate' ? null : v.at])
+  await w.sql('INSERT INTO asset_details(org_id,asset_id,revision,details) VALUES ($1,$2,$3,$4)', [v.org, asset, revision, v.details])
+  return ref
+}
+/** A link between two versions of one organization, put there directly. Older than the versions unless `at` says otherwise, so that it was there to be seen when they were approved. */
+export const join = (w: World, src: string, dst: string, relation: string, requirement = 'evidence', at = new Date(+w.clock - 86_400_000)): Promise<unknown> => w.sql(`INSERT INTO links(org_id,link_id,src_type,src_id,src_rev,dst_type,dst_id,dst_rev,relation,requirement,basis,created_by,created_at) VALUES ('studio',$1,'asset',$2,$3,'asset',$4,$5,$6,$7,'演练','user_mei',$8)`, [newId('link'), ...src.split('@'), ...dst.split('@'), relation, requirement, at])
 /** Every place text could end up outside the proposal itself. */
 export async function traces(w: World, needle: string): Promise<string[]> {
   const tables = (await w.sql(`SELECT c.relname FROM pg_class c WHERE c.relkind='r' AND c.relnamespace='public'::regnamespace`)).map((r) => r.relname)
