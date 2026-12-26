@@ -38,7 +38,7 @@ const SHOWN = { title: '字幕时间检查', payload: SKILL, applicability: HOLD
 const previewData = {
   ...confirmationExample, target_org_id: 'org_demo', asset_id: 'skill', base_revision: 1, ready_for_review: true, superseded_confirmations: 0, next: 'hints 只是提醒，不必为此重新预览。请本人打开 confirm_url，核对全部内容并确认。确认后再调用 commit_share。本人看完不想提交，就调用 cancel_share，内容会立即清除。',
   preview: { purpose: 'share', kind: 'skill', ...SHOWN, details: DETAILS, export_allowed: false, target_org: '示例工作室', base_ref: 'skill@1', diff: [{ field: 'payload.steps', before: '抽查', after: SKILL.steps }],
-    license: { license_id: 'org-internal', label: '仅限组织内部使用', purposes: ['internal_production'], valid_until: null }, readers: 'org', reviewer: null, visible_during_review: '你和维护人', name_seen_by: '其他成员看不到你的名字。维护人和所有者能看到，组织导出的资料里也有。', source_ref: null, not_ready: [], flags: [], hints: ['basis_missing'], duplicate_of: null, similar: [], contradicts: [] },
+    license: { license_id: 'org-internal', label: '仅限组织内部使用', purposes: ['internal_production'], valid_until: null }, readers: 'org', reviewer: null, visible_during_review: '你和维护人', name_seen_by: '其他成员看不到这是你写的。维护人和所有者能看到你的名字，组织导出的资料里也有。', source_ref: null, not_ready: [], flags: [], hints: ['basis_missing'], duplicate_of: null, similar: [], contradicts: [] },
 }
 const CHANGE = { counterexample: { input: '上一条在 1000 毫秒结束，下一条在 999 毫秒开始', expected: '报告重叠', observed: '没有报告' }, expected_change: '重叠一毫秒也要报告', rollback_when: '两周内出现一次新的误报' }
 

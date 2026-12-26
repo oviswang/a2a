@@ -95,7 +95,7 @@ export const changeConnection = (env: Env, userId: string, id: string, change: '
 
 /** `questions`: how each question starts that this person left for the organization. They are taken back with them. Not while the organization is closed to them, like everything else there. */
 export interface Leaving { org: { id: string; name: string }; last: boolean; preview: Record<string, Json>; digest: string; questions: string[] }
-const leaving = (ctx: Ctx, orgId: string): Promise<Leaving> => insideOwn(ctx, orgId, true, async (c) => { const { last, preview } = await beforeLeaving(c), asked = await shut(c) ? [] : await goesWithYou(c); return { org: { id: orgId, name: c.org.name }, last, preview, digest: digestOf(['leave_org', orgId, preview, asked.map((q) => [q.id, q.version])]), questions: asked.map((q) => q.text) } })
+const leaving = (ctx: Ctx, orgId: string): Promise<Leaving> => insideOwn(ctx, orgId, true, async (c) => { const { last, preview } = await beforeLeaving(c), asked = await shut(c) ? [] : await goesWithYou(c); return { org: { id: orgId, name: c.org.name }, last, preview, digest: digestOf(['leave_org', orgId, preview, asked.map((q) => [q.id, q.text])]), questions: asked.map((q) => q.text) } })
 /** Null: they belonged to it and do not any more, so there is nothing left to leave. An organization they never were in is not found. */
 const stillIn = async (ctx: Ctx, orgId: string): Promise<boolean> => ((await ctx.tx.one('SELECT status FROM memberships WHERE org_id=$1 AND user_id=$2', [orgId, ctx.user.id])) ?? notFound())['status'] === 'active'
 export const viewLeaving = (env: Env, userId: string, orgId: string): Promise<Leaving | null> => asPerson(env, userId, NO_CONNECTION, async (ctx) => (await stillIn(ctx, orgId) ? leaving(ctx, orgId) : null))

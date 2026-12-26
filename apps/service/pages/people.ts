@@ -85,7 +85,7 @@ export function peoplePages(env: Env, kit: PageKit): express.Router {
       ${!!p['注意'] && html`<p class="note">${(p['注意'] as string[]).map((x) => ours(res, x)).join(t('', ' '))}</p>`}
       ${!v.last && !!copies.length && html`<h2>${t('可以先下载', 'You may want to download first')}</h2><p>${t(`你提交过的 ${p['可先下载的版本数']} 个版本，许可允许下载。退出后不能再下载。需要哪个，就对你的智能体说：“下载 ${copies[0]!.ref}”。`, `Versions you submitted and may download: ${p['可先下载的版本数']}. After you leave you cannot. For one you want to keep, tell your agent: “Download ${copies[0]!.ref}”.`)}</p>${list(copies.map((c) => html`${c.title}<br><small class="muted">${c.ref}</small>`))}`}
       ${!v.last && !!p['由你维护'] && html`<h2>${t('由你维护', 'You look after')}</h2><p>${t(`${p['由你维护']} 项。退出后，由所有者选择以后由谁维护。`, `${p['由你维护']} in all. After you leave, an owner says who takes them over.`)}</p>${!!titles.length && list(titles)}${further > 0 && html`<p>${t(`还有 ${further} 项。`, `And ${further} more.`)}</p>`}`}
-      ${!v.last && !!v.questions.length && html`<h2>${t('你的提问', 'Your questions')}</h2><p>${t('退出后会一起收回。', 'They are taken back when you leave.')}</p>${list(v.questions)}`}
+      ${!v.last && !!v.questions.length && html`<h2>${t('你的提问', 'Your questions')}</h2><p>${t('退出后会一起撤回。', 'They are taken back when you leave.')}</p>${list(v.questions)}`}
       ${!v.last && html`<form method="post" action="/do/leave/${v.org.id}">${csrf(me)}<input type="hidden" name="seen" value="${v.digest}"><div class="actions"><button name="step" value="leave">${t('确定退出', 'Yes, leave')}</button><a class="button plain" href="/connections">${t('不退出', 'Stay')}</a></div></form>`}${nav(res, me)}`)
   }
   r.get('/do/leave/:org', signedIn(async (req, res, me) => leavePage(res, me, String(req.params['org']))))

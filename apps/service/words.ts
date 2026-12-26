@@ -42,7 +42,7 @@ const HEADINGS: Record<string, string> = {
   // W6
   // W7
   // L2
-  '问题（原文）': 'Question (your exact text)', 你原来的问题: 'Your question so far', 相关版本: 'About this version', 谁能看到: 'Who can see it', 一起处理的问题: 'Dealt with together', 也会找到: 'This wording also finds', 你写的内容: 'What you wrote', 一起收回的提问数: 'Your questions, taken back with you',
+  '问题（原文）': 'Question (your exact text)', 你原来的问题: 'Your question so far', 相关版本: 'About this version', 谁能看到: 'Who can see it', 一起处理的问题: 'Dealt with together', 也会找到: 'This wording also finds', 你写的内容: 'What you wrote', 一起撤回的提问数: 'Your questions, taken back with you',
   // L3
   // L4
   谁能看到反例: 'Who sees the counterexample', 谁能看到你的名字: 'Who sees your name', 批准后和新版本一起显示: 'Shown with the new version once approved',
@@ -152,10 +152,10 @@ const SAYS: Record<string, string> = {
   '合并后一起答复。提问的人不会知道有别人问过。只有能处理问题的人看到你写的理由。': 'They get one answer together. Whoever asked does not learn that somebody else asked too. Only those who can deal with questions see your reason.',
   '这个问题的文字会全部清除，不能恢复。提问的人会看到文字已被清除，可以重新写。': 'All text of this question is erased and cannot be restored. Whoever asked sees that it was erased and may write it again.',
   '提问的人和能看到这个问题的维护人、所有者会看到你写的内容。请不要写客户资料，也不要提到别人看不到的方法。': 'Whoever asked, and the maintainers and owners who can see this question, will see what you wrote. Leave out customer data, and do not mention a method that others cannot see.',
-  '其留下的提问（如有）会一起收回，文字会清除。': 'Questions they left, if any, are taken back with them, and their text is erased.', '你留下的提问也会收回，文字会清除。': 'The questions you left are taken back too, and their text is erased.',
+  '其留下的提问（如有）会一起撤回，文字会清除。': 'Questions they left, if any, are taken back with them, and their text is erased.', '你留下的提问也会撤回，文字会清除。': 'The questions you left are taken back too, and their text is erased.',
   // L3
   // L4
-  '其他成员看不到你的名字。维护人和所有者能看到，组织导出的资料里也有。': 'Other members do not see your name. Maintainers and owners do, and it is in what the organization exports.',
+  '其他成员看不到这是你写的。维护人和所有者能看到你的名字，组织导出的资料里也有。': 'Other members are not told that you wrote this. Maintainers and owners see your name, and it is in what the organization exports.',
   '批准后，这个反例会和新版本一起显示给能读到它的人。': 'After approval, this counterexample is shown with the new version to everybody who may read it.',
   // L5
 }
@@ -198,7 +198,7 @@ export const TITLES: Record<string, string> = {
   更改推荐版本: 'Change the recommended version', 紧急暂停推荐: 'Pause a recommendation at once', 登记当前模型环境: 'Register the current model environment', 核实模型环境: 'Verify a model environment', 发布能力的交付形式: 'Publish a delivery form of a capability', 登记一次对照评测: 'Register a comparative evaluation', 为一次评测运行预留额度: 'Reserve budget for an evaluation run',
   上报一次评测结果: 'Report the result of an evaluation run', 核对未知的评测费用: 'Settle an unknown evaluation cost', 记录适配处置: 'Record an adaptation decision', 登记一次失败或纠错: 'Record a failure or a correction', 关闭问题并安排回访: 'Close an issue and plan a follow-up', 拆分问题: 'Split an issue', 登记回访结果: 'Record how a closed issue went', 登记来源已变化: 'Record that a source has changed', 登记采用: 'Record a use', 登记人工检查: 'Record a human check', 反馈使用结果: 'Give feedback on a use',
   批准业务连接: 'Approve a business connection', '暂停、恢复、换密钥或撤销业务连接': 'Pause, resume, rekey or revoke a business connection', 预检业务文件: 'Check a business file', 确认导入业务文件: 'Import a business file', 登记批次结果: 'Record the outcome of a batch', 设置贡献提醒: 'Set contribution reminders', 登记试验: 'Register a trial', 登记任务机会: 'Register a task opportunity',
-  标记样本污染: 'Mark a sample as contaminated', 登记任务结果: 'Record a task result', 登记试验成本: 'Record the cost of a trial', 给维护人或所有者留下问题: 'Leave a question for the maintainers or owners', 收回自己的问题: 'Withdraw my question', 处理成员留下的问题: 'Deal with a question of a member', 导出组织资料: 'Export the organization\'s assets', 查看导出状态: 'See the status of an export', 查看导出记录: 'See past exports', 取消导出: 'Cancel an export',
+  标记样本污染: 'Mark a sample as contaminated', 登记任务结果: 'Record a task result', 登记试验成本: 'Record the cost of a trial', 给维护人或所有者留下问题: 'Leave a question for the maintainers or owners', 撤回自己的问题: 'Withdraw my question', 处理成员留下的问题: 'Deal with a question of a member', 导出组织资料: 'Export the organization\'s assets', 查看导出状态: 'See the status of an export', 查看导出记录: 'See past exports', 取消导出: 'Cancel an export',
 }
 
 /** What each code means, for a message that has no English of its own. */

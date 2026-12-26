@@ -69,7 +69,7 @@ test('neither the maintainer nor the proposal gives away an author who is held b
 })
 
 test('other members are not told who wrote something, wherever they meet it, and whoever shares is told so before', async () => {
-  const { w, s, lin, mei, zhou, ned } = await studio(), line = '其他成员看不到你的名字。维护人和所有者能看到，组织导出的资料里也有。'
+  const { w, s, lin, mei, zhou, ned } = await studio(), line = '其他成员看不到这是你写的。维护人和所有者能看到你的名字，组织导出的资料里也有。'
   const p = await lin.call('prepare_share', share('skill', { reviewer_id: 'user_zhou' })); assert.equal(p.preview.name_seen_by, line)
   assert.equal((await lin.call('propose_change', fix('skill@1', { regression_refs: ['failure@1'] }))).preview.name_seen_by, line); await lin.approve(p.intent_id)
   const { submission_id } = await lin.call('commit_share', { intent_id: p.intent_id }), { ref } = await accept(mei, submission_id); await judge(zhou, ref); await judge(await s('kim'), ref)

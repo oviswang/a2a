@@ -196,7 +196,8 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
       // Clients rely on that mark to know when they must show the person the text themselves.
       if (op.confirm && intentId === undefined && !ask && !op.confirmSometimes) throw new Error(`${op.name}: confirm returned null without confirmSometimes`)
       if (ask) {
-        if (op.onlyLatest) await tx.run(`UPDATE confirmations SET status='cancelled', payload=NULL, preview=NULL WHERE user_id=$1 AND org_id IS NOT DISTINCT FROM $2 AND action=$3 AND status IN ('pending','confirmed')`, [ctx.user.id, ctx.org?.id ?? null, op.name])
+        // One that is being used right now holds its row and may wait for a lock of ours: it was approved, so it goes on.
+        if (op.onlyLatest) await tx.run(`UPDATE confirmations SET status='cancelled', payload=NULL, preview=NULL WHERE id IN (SELECT id FROM confirmations WHERE user_id=$1 AND org_id IS NOT DISTINCT FROM $2 AND action=$3 AND status IN ('pending','confirmed') FOR UPDATE SKIP LOCKED)`, [ctx.user.id, ctx.org?.id ?? null, op.name])
         out = await openConfirmation(ctx, op.name, input, ask.preview, ask.ttlMinutes)
       } else {
         const args = intentId === undefined ? input : (await consumeConfirmation(ctx, op.name, intentId)).payload

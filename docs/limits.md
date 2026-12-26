@@ -9,7 +9,7 @@
 - What a colleague or their agent has already read, copied or downloaded cannot be taken back. Leaving, revoking or suspending only stops what comes after.
 - After an organization is closed, writing, exports and downloads stop at once, but nothing is deleted automatically, and members can still read. The operator deletes the content by hand after the period the owner chose, and the backups as the owner chose. Ask the operator to confirm that it was done.
 - Restoring a backup brings back members, grants and licenses that were removed, revoked or expired early since then. Everything is locked and only owners can enter until an owner has checked them and withdrawn again what should stay withdrawn. An owner removed after the backup comes back as an owner too, so the operator has to deal with that first.
-- A question left for the organization shows no name. In a small organization, or from what it says, somebody may still guess who asked. Taking it back erases its text here at once, but not what a maintainer has already read, and backups keep it until they expire.
+- A question left for the organization shows no name. In a small organization, or from what it says, somebody may still guess who asked, and also when a question disappears just as a person leaves. Taking it back erases its text here at once, but not what a maintainer has already read, and backups keep it until they expire.
 - Whoever operates the service can reach the database, and so can see who left a question.
 - The service answers agents in English. The Companion's own prompts are in Chinese. Agents usually answer you in your language.
 - After you connect a client to another organization or with another account, an old conversation still holds what was read there before. The service cannot see or clear that. Open a new conversation.
@@ -25,7 +25,7 @@
 - 同事或他的智能体已经读到、复制或下载的内容无法收回。退出、撤销和停用只对之后有效。
 - 组织注销后，写入、导出和下载立即停止，但不会自动删除任何内容，成员仍可读取。所有者选定的保留期满后，由运营方手动删除内容，备份按所有者的选择处理。请要求运营方确认已删除。
 - 从备份恢复后，备份之后移除的成员、撤销的授权，以及撤销或提前结束的许可都会重新生效。核对完之前一切锁定，只有所有者能进入；所有者要把该撤的重新撤掉。备份之后才被移除的所有者也会恢复为所有者，须先由运营方处理。
-- 留给组织的提问不显示名字。但组织很小时，或者从内容本身，别人仍可能猜到是谁问的。收回会立即清除这里的文字，但维护人已经读到的收不回，备份里的要等备份到期。
+- 留给组织的提问不显示名字。但组织很小时，或者从内容本身，别人仍可能猜到是谁问的。有人退出或被移除时，其提问同时消失，也可能让人猜到。撤回会立即清除这里的文字，但维护人已经读到的收不回，备份里的要等备份到期。
 - 服务的运营方能接触数据库，因此能查到提问是谁留下的。
 - 服务用英文回答智能体，个人端自己的提示只有中文。智能体通常会用你的语言回答。
 - 一个客户端换了组织或账号以后，旧对话里还留着以前读到的内容。服务看不到，也清除不了。请新开一个对话。

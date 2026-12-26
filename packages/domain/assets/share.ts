@@ -134,7 +134,7 @@ async function preview(ctx: Ctx, p: Proposal, origin: Origin | undefined, replac
     license: { license_id: license['license_id'], label: license['label'], purposes: license['purposes'], valid_until: license['valid_until']?.toISOString() ?? null },
     readers: p.audience !== 'restricted' ? p.audience : readers.map((r) => r['alias']), reviewer: reviewer?.['alias'] ?? null,
     visible_during_review: !reviewer ? (others ? '你和能看到原版本的维护人' : '你和维护人') : !restricted ? `你、${reviewer['alias']}和维护人` : base ? `你、${reviewer['alias']}和这项资产的维护人` : `你和${reviewer['alias']}`,
-    name_seen_by: '其他成员看不到你的名字。维护人和所有者能看到，组织导出的资料里也有。',
+    name_seen_by: '其他成员看不到这是你写的。维护人和所有者能看到你的名字，组织导出的资料里也有。',
     source_ref: p.source_ref, not_ready: problems, flags, hints: hintsFor(p.kind, p.asset_id, content.payload, content.details, p.source_ref, content.applicability), duplicate_of: same ? refOf(same) : null, similar: await similar(ctx, content.title, 3),
     contradicts: p.kind === 'knowledge' ? await contradicting(ctx, { asset_id: p.asset_id, ...content }) : [],
     ...(filled.length ? { filled_in: filled } : {}),
@@ -259,7 +259,7 @@ const cancel = defineOp<{ intent_id: string }, unknown>({
   handler: async (ctx, { intent_id }) => {
     const c = await ctx.tx.one('SELECT status, action FROM confirmations WHERE id=$1 AND user_id=$2 AND org_id=$3 AND action=ANY($4) FOR UPDATE', [intent_id, ctx.user.id, ctx.org.id, PREVIEWS])
     if (!c) return notFound()
-    if (c['status'] === 'consumed') return fail('CONFLICT', c['action'] === ACTION ? '内容已经提交。请改用撤回提案。' : '问题已经留给组织。要收回，请用 withdraw_question。')
+    if (c['status'] === 'consumed') return fail('CONFLICT', c['action'] === ACTION ? '内容已经提交。请改用撤回提案。' : '问题已经留给组织。要撤回，请用 withdraw_question。')
     await ctx.tx.run(`UPDATE confirmations SET status='cancelled', payload=NULL, preview=NULL WHERE id=$1 AND status<>'denied'`, [intent_id])
     return { intent_id, status: 'cancelled', material_erased: true }
   },

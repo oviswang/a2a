@@ -10,8 +10,10 @@ import { offered } from './assets/caution.ts'
 
 export type Outcome = 'already_answered' | 'other_name' | 'condition_corrected' | 'conflict' | 'no_conclusion'
 
-/** SQL on questions `q`: who may see one. Every reading goes through it, with seesParams(). Keepers add NOT_OWN: their own is not theirs to deal with. */
-export const SEES = `(q.org_id=app_org() AND q.status<>'withdrawn' AND (q.asker_id=$1 OR $2 AND (q.audience='maintainers' OR $3)))`, OWN = 'q.asker_id=$1', NOT_OWN = 'q.asker_id<>$1'
+/** SQL on questions `q`: who may see one. Every reading goes through it, with seesParams(). */
+export const SEES = `(q.org_id=app_org() AND q.status<>'withdrawn' AND (q.asker_id=$1 OR $2 AND (q.audience='maintainers' OR $3)))`, OWN = 'q.asker_id=$1'
+/** What keepers add: their own is not theirs to deal with, nor is a group that holds one. If they could take the others of it, the one left out would tell whose it is. */
+export const NOT_OWN = `NOT EXISTS (SELECT 1 FROM questions o WHERE o.org_id=q.org_id AND o.case_id=q.case_id AND o.asker_id=$1 AND o.status<>'withdrawn')`
 export const seesParams = (ctx: Ctx): [string, boolean, boolean] => [ctx.user.id, isKeeper(ctx), ctx.org.permissions.has('owner')]
 /** Who among the members `m` may deal with a question for this audience. */
 const KEEPS = (audience: string): string => `m.status='active' AND m.permissions && CASE ${audience} WHEN 'owners' THEN '{owner}' ELSE '{maintainer,owner}' END::text[]`
@@ -38,8 +40,8 @@ export async function sharedMethod(ctx: Ctx, ref: string, forWork = false): Prom
 export async function forget(ctx: Ctx, ids: string[]): Promise<void> {
   const { tx, org, user } = ctx
   await tx.run('UPDATE question_events SET text=NULL WHERE org_id=app_org() AND question_id=ANY($1) AND text IS NOT NULL', [ids])
-  // A keeper who is about to answer has a preview that quotes it, and previews are visible to their own person only. One that is being used right now is skipped: its question has changed, so it is refused.
-  const keepers = await tx.rows(`SELECT m.user_id FROM memberships m WHERE m.org_id=app_org() AND (m.user_id=$1 OR ${KEEPS(`'maintainers'`)})`, [user.id])
+  // Whoever asked may have an addition open and a keeper an answer, and both quote it. Previews are visible to their own person only. One that is being used right now is skipped: its question has changed, so it is refused.
+  const keepers = await tx.rows(`SELECT m.user_id FROM memberships m WHERE m.org_id=app_org() AND (m.user_id=$1 OR ${KEEPS(`'maintainers'`)} OR m.user_id IN (SELECT asker_id FROM questions WHERE org_id=app_org() AND question_id=ANY($2)))`, [user.id, ids])
   for (const k of keepers) {
     await tx.setScope({ user: k['user_id'], org: org.id })
     await tx.run(`UPDATE confirmations SET status='cancelled', payload=NULL, preview=NULL WHERE id IN (SELECT id FROM confirmations WHERE user_id=$1 AND org_id=$2 AND action IN ('leave_question','handle_question') AND status IN ('pending','confirmed')
@@ -74,7 +76,7 @@ export async function ownQuestions(ctx: Ctx) {
   for (const ref of new Set(events.flatMap((e) => (e['ref'] ? [e['ref'] as string] : [])))) told.set(ref, await sharedMethod(ctx, ref, true))
   const out = []
   for (const q of rows) {
-    const lines = events.filter((e) => e['question_id'] === q['question_id'] && ['asked', 'added', 'asked_back', 'answered', 'erased'].includes(e['action'])), last = lines.findLast((e) => !e['mine']), status = stateOf(q), about = aboutOf(q)
+    const lines = events.filter((e) => e['question_id'] === q['question_id'] && ['asked', 'added', 'asked_back', 'answered', 'erased'].includes(e['action'])), status = stateOf(q), last = lines.findLast((e) => (status === 'answered' ? e['action'] === 'answered' : !e['mine'])), about = aboutOf(q)
     const said = (e: Row): string => (e['outcome'] === 'condition_corrected' && !e['ref'] ? NOT_YET : saysOutcome(e['outcome'], told.get(e['ref']) ?? null, e['text'] ?? ''))
     out.push({
       question_id: q['question_id'] as string, task_kind: q['task_kind'] as string, audience: q['audience'] as string, about_ref: about && (await sharedMethod(ctx, about)) ? about : null, asked_at: q['created_at'] as Date, status,
@@ -86,5 +88,5 @@ export async function ownQuestions(ctx: Ctx) {
   return out
 }
 /** What is taken back with somebody who leaves, as they themselves are shown it. */
-export const goesWithYou = async (ctx: Ctx): Promise<{ id: string; version: number; text: string }[]> => (await ctx.tx.rows(`SELECT q.question_id, q.version, coalesce((SELECT e.text FROM question_events e WHERE e.org_id=q.org_id AND e.question_id=q.question_id AND e.action IN ('asked','added') AND e.text IS NOT NULL ORDER BY e.id LIMIT 1),q.task_kind) AS text
-  FROM questions q WHERE ${SEES} AND ${OWN} ORDER BY q.created_at, q.question_id`, seesParams(ctx))).map((q) => ({ id: q['question_id'], version: q['version'], text: [...q['text']].length > 80 ? `${[...q['text']].slice(0, 79).join('')}…` : q['text'] }))
+export const goesWithYou = async (ctx: Ctx): Promise<{ id: string; text: string }[]> => (await ctx.tx.rows(`SELECT q.question_id, coalesce((SELECT e.text FROM question_events e WHERE e.org_id=q.org_id AND e.question_id=q.question_id AND e.action IN ('asked','added') AND e.text IS NOT NULL ORDER BY e.id LIMIT 1),q.task_kind) AS text
+  FROM questions q WHERE ${SEES} AND ${OWN} ORDER BY q.created_at, q.question_id`, seesParams(ctx))).map((q) => ({ id: q['question_id'], text: [...q['text']].length > 80 ? `${[...q['text']].slice(0, 79).join('')}…` : q['text'] }))

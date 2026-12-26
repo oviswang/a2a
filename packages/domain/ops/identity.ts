@@ -393,7 +393,7 @@ const removeMember = defineOp<{ user_id: string }, unknown>({
   confirm: async (ctx, i) => {
     if (i.user_id === ctx.user.id) fail('INVALID', '不能移除自己。要退出组织，请使用退出组织。')
     const m = await activeMember(ctx, i.user_id)
-    return { preview: { '组织': ctx.org.name, '移除成员': m['alias'], '现有权限': labels(m['permissions']), ...await keeps(ctx, i.user_id, '由其维护'), '影响': `其在本组织的访问立即结束，已接纳的版本保留。${COPIES_REMAIN}`, '说明': '其留下的提问（如有）会一起收回，文字会清除。' } }
+    return { preview: { '组织': ctx.org.name, '移除成员': m['alias'], '现有权限': labels(m['permissions']), ...await keeps(ctx, i.user_id, '由其维护'), '影响': `其在本组织的访问立即结束，已接纳的版本保留。${COPIES_REMAIN}`, '说明': '其留下的提问（如有）会一起撤回，文字会清除。' } }
   },
   handler: async (ctx, i) => {
     const members = await lockMembersAsOwner(ctx)
@@ -431,7 +431,7 @@ async function onlyFixed(ctx: Ctx, orgId: string): Promise<void> {
 /** What somebody should know before they leave. `last`: nobody else owns the organization, so they cannot. `preview` holds all of it, in the chat as on the page. */
 export async function beforeLeaving(c: Ctx): Promise<{ last: boolean; preview: Record<string, Json> }> {
   const last = lastOwner(await lockMembers(c), c.user.id), copies = await ownCopies(c), closed = await shut(c), asked = closed ? 0 : (await goesWithYou(c)).length
-  return { last, preview: { 组织: c.org.name, ...(copies.length ? { 可先下载的版本数: copies.length, 可先下载的版本: copies.slice(0, 50) } : {}), ...(closed ? { 注意: [OWNERS_ONLY, '这里不列出你维护的内容，也不列出你可以下载的版本。', '你留下的提问也会收回，文字会清除。'] } : await keeps(c, c.user.id, '由你维护')), ...(asked ? { 一起收回的提问数: asked } : {}), 影响: '你在本组织的访问立即结束，已接纳的版本保留。你已经读到、复制或下载到本地的内容无法远程收回。',
+  return { last, preview: { 组织: c.org.name, ...(copies.length ? { 可先下载的版本数: copies.length, 可先下载的版本: copies.slice(0, 50) } : {}), ...(closed ? { 注意: [OWNERS_ONLY, '这里不列出你维护的内容，也不列出你可以下载的版本。', '你留下的提问也会撤回，文字会清除。'] } : await keeps(c, c.user.id, '由你维护')), ...(asked ? { 一起撤回的提问数: asked } : {}), 影响: '你在本组织的访问立即结束，已接纳的版本保留。你已经读到、复制或下载到本地的内容无法远程收回。',
     再次加入: '需要新的邀请。', ...(copies.length ? { 说明: '这些是你提交过、许可允许下载的版本。退出后不能再下载，需要的请先下载。只列出当前会话能看到的，最多 50 个。' } : {}) } }
 }
 /** The one way out, for the chat and for the page of its own. Other organizations are not touched. */

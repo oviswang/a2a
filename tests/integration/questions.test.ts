@@ -80,9 +80,17 @@ test('a new preview ends the one before, so another audience or another organiza
   await askja.call('withdraw_question', { question_id })
 })
 
+test('leaving one and opening the next preview at the same moment: neither waits for the other in vain', async () => {
+  const b = await at('askja'); for (let k = 0; k < 8; k++) {
+    const p = await askja.call('leave_question', ask()); await askja.approve(p.intent_id); const [one] = await Promise.allSettled([askja.call('leave_question', {}, { intentId: p.intent_id }), b.call('leave_question', ask())])
+    if (one.status === 'rejected') assert.equal(one.reason.code, 'CONFLICT', one.reason.message); else await askja.call('withdraw_question', { question_id: one.value.question_id })
+    await w.sql(`UPDATE question_events SET at=at-interval '2 days'`)
+  }
+})
+
 test('cancelling after it was left says how to take the question back, not a proposal', async () => {
   const p = await askja.call('leave_question', ask()); await askja.approve(p.intent_id); const { question_id } = await askja.call('leave_question', {}, { intentId: p.intent_id })
-  const e = await rejects(askja.call('cancel_share', { intent_id: p.intent_id }), 'CONFLICT'); assert.equal(e.message, '问题已经留给组织。要收回，请用 withdraw_question。'); assert.equal((await askja.call('withdraw_question', { question_id })).status, 'withdrawn')
+  const e = await rejects(askja.call('cancel_share', { intent_id: p.intent_id }), 'CONFLICT'); assert.equal(e.message, '问题已经留给组织。要撤回，请用 withdraw_question。'); assert.equal((await askja.call('withdraw_question', { question_id })).status, 'withdrawn')
 })
 
 test('of two maintainers at once exactly one takes it, and a claim ends with the role', async () => {
@@ -140,6 +148,26 @@ test('merging and taking apart: same audience, kind and version only; each asker
   for (const [who, q] of [[askja, a], [birk, b], [otto, own], [birk, others[0]], [birk, others[1]], [askja, others[2]]] as [Session, Obj][]) await who.call('withdraw_question', { question_id: q['question_id'] })
 })
 
+test('a maintainer whose own question is in a group hears of none of it, so that whatever they take or answer does not leave out the one that is theirs', async () => {
+  const a = await left(askja), own = await left(kim, { task_kind: a['task_kind'] }), [x, k] = [a['question_id'], own['question_id']]
+  await handle(otto, x, { action: 'merge', with_question_id: k, text: '同一件事' }); await handle(otto, x, { action: 'release' })
+  assert.equal(await listed(kim, x), undefined); await rejects(kim.call('handle_question', { question_id: x, version: (await listed(otto, x))!['version'], action: 'claim' }), 'NOT_FOUND')
+  for (const id of [x, k]) assert.equal((await listed(olga, id))!['taken'], null)
+  await handle(otto, x, { action: 'answer', outcome: 'no_conclusion', text: '还没有人试过。' }); assert.deepEqual([(await mine(askja, x))!['status'], (await mine(kim, k))!['status']], ['answered', 'answered']); assert.equal(await listed(kim, x), undefined)
+  await kim.call('withdraw_question', { question_id: k }); assert.ok(await listed(kim, x), 'theirs is gone, so the rest is work like any other'); await askja.call('withdraw_question', { question_id: x })
+})
+
+test('those who deal with questions read the day and not the moment, which could be held against what somebody did just then', async () => {
+  const q = await left(askja), id = q['question_id']; await w.sql(`UPDATE questions SET created_at='2026-12-24T07:41:13.527Z' WHERE question_id=$1`, [id])
+  const seen = JSON.stringify((await listed(kim, id))!); assert.doesNotMatch(seen, /\d:\d/); assert.equal((await listed(kim, id))!['asked_at'], '2026-12-24')
+  assert.match(new Date((await mine(askja, id))!['asked_at']).toISOString(), /07:41:13/, 'the person themselves')
+  // Nor from the place where the next page starts.
+  const many: string[] = []; for (const [n, name] of ['a', 'b', 'c', 'd', 'e'].entries()) { await w.join(`page${name}`, 'studio'); const p = await at(`page${name}`); for (let k = 0; k < 5; k++) many.push((await left(p, { task_kind: `many_${n}_${k}` }))['question_id']) }
+  const first = await kim.raw('list_questions'), next = await kim.raw('list_questions', { cursor: first.next_cursor }); assert.doesNotMatch(Buffer.from(first.next_cursor!, 'base64url').toString(), /\d:\d/)
+  const all = [...first.data.questions, ...next.data.questions].map((x: Obj) => x['question_id']); assert.equal(new Set(all).size, all.length); assert.ok([id, ...many].every((x) => all.includes(x)), 'every one of them on some page')
+  await w.sql(`UPDATE questions SET status='withdrawn' WHERE question_id=ANY($1)`, [[id, ...many]])
+})
+
 test('an answer names an approved method of the whole organization or none, in the same words whatever is behind it', async () => {
   const q = await left(askja), id = q['question_id'], say = (x: Obj) => handle(kim, id, { action: 'answer', ...x }), no = async (x: Obj) => (await rejects(say(x), 'PRECONDITION')).message
   const never = await no({ outcome: 'already_answered', ref: 'never@1' }); for (const ref of [HIDDEN, WAITING, 'closed@7']) for (const outcome of ['already_answered', 'condition_corrected']) assert.equal(await no({ outcome, ref }), never, ref)
@@ -168,9 +196,12 @@ test('withdrawn: the text is in no table, no listing, no open preview and no log
 })
 
 test('a maintainer erases a text that should not be here; the asker is told to write it again', async () => {
-  const q = await left(askja, { text: '紫色河马的客户资料' }), id = q['question_id'], r = await handle(kim, id, { action: 'erase' }); assert.equal(r.status, 'needs_more'); assert.deepEqual(await traces('紫色河马'), [])
+  const q = await left(askja, { text: '紫色河马的客户资料' }), id = q['question_id'], adding = await askja.call('leave_question', { question_id: id, text: '补充一句' }); assert.ok(JSON.stringify(adding.preview).includes('紫色河马')); const r = await handle(kim, id, { action: 'erase' }); assert.equal(r.status, 'needs_more'); assert.deepEqual(await traces('紫色河马'), [])
   const got = (await mine(askja, id))!; assert.deepEqual([got['status'], got['message'], got['entries'][0].text], ['needs_more', '维护人清除了文字，里面可能有不该提交的内容。仍想问的话，请重新写。', null])
   assert.equal((await askja.confirmed('leave_question', { question_id: id, text: '不带客户资料，再问一次' })).status, 'waiting'); await askja.call('withdraw_question', { question_id: id })
+  // After an answer the method in it stays, and only the words go.
+  const late = (await left(askja, { text: '紫色河马又来了' }))['question_id']; await handle(kim, late, { action: 'answer', outcome: 'already_answered', ref: BURN, text: '紫色河马也适用' }); await handle(kim, late, { action: 'erase' })
+  assert.deepEqual(await traces('紫色河马'), []); const kept = (await mine(askja, late))!; assert.deepEqual([kept['status'], kept['message'], kept['ref']], ['answered', '已有方法：烧录字幕检查', BURN]); await askja.call('withdraw_question', { question_id: late })
 })
 
 test('limits: 5 open, 3 additions without an answer, 10 a day; each for one person only', async () => {
@@ -195,12 +226,13 @@ test('leaving takes the open and answered questions along and says so before; re
   await w.join('ragna', 'studio'); await w.join('rolf', 'studio'); await w.join('silent', 'studio')
   const ragna = await at('ragna'), q = await left(ragna, { text: '黄色潜水艇：配音稿谁来核对' }); await left(ragna, { audience: 'owners', text: '黄色潜水艇二' })
   const b = s.browser('ragna'); await b.signedIn(await b.open('/login'), 'ragna'); const page = await b.open('/do/leave/studio'); assert.match(page.text, /你的提问[\s\S]*黄色潜水艇：配音稿谁来核对/); assert.match((await b.open('/do/leave/studio', { headers: { 'accept-language': 'en' } })).text, /Your questions|你的提问/)
-  const chat = await ragna.call('leave_org', { org_id: 'studio' }); assert.equal(chat.preview['一起收回的提问数'], 2); assert.ok(!JSON.stringify(chat.preview).includes('黄色潜水艇'))
+  const chat = await ragna.call('leave_org', { org_id: 'studio' }); assert.equal(chat.preview['一起撤回的提问数'], 2); assert.ok(!JSON.stringify(chat.preview).includes('黄色潜水艇'))
   // One that is left or withdrawn meanwhile changes what the page showed.
-  const digest = (await viewLeaving(w.env, 'user_ragna', 'studio'))!.digest; await ragna.confirmed('leave_question', { question_id: q['question_id'], text: '黄色潜水艇：第三集' }); assert.notEqual((await viewLeaving(w.env, 'user_ragna', 'studio'))!.digest, digest)
+  const digest = async () => (await viewLeaving(w.env, 'user_ragna', 'studio'))!.digest, was = await digest(); await handle(kim, q['question_id'], { action: 'claim' }); assert.equal(await digest(), was, 'a maintainer who takes one changes nothing that was shown, and holds nobody up')
+  const third = await left(ragna, { text: '黄色潜水艇：第三集' }), then = await digest(); assert.notEqual(then, was); await ragna.call('withdraw_question', { question_id: third['question_id'] }); assert.equal(await digest(), was)
   await ragna.approve(chat.intent_id); await ragna.call('leave_org', {}, { intentId: chat.intent_id }); assert.deepEqual(await traces('黄色潜水艇'), []); assert.equal(await listed(kim, q['question_id']), undefined)
   const rolf = await at('rolf'), r = await left(rolf, { text: '红色蜗牛：谁批准片头' }), remove = async (who: string) => olga.call('remove_member', { user_id: `user_${who}` }), [with_, without] = [await remove('rolf'), await remove('silent')]
-  assert.deepEqual({ ...with_.preview, 移除成员: 'silent' }, without.preview, 'the owner is not told whether there are any'); assert.equal(with_.preview['说明'], '其留下的提问（如有）会一起收回，文字会清除。')
+  assert.deepEqual({ ...with_.preview, 移除成员: 'silent' }, without.preview, 'the owner is not told whether there are any'); assert.equal(with_.preview['说明'], '其留下的提问（如有）会一起撤回，文字会清除。')
   await olga.approve(with_.intent_id); await olga.call('remove_member', {}, { intentId: with_.intent_id }); assert.deepEqual(await traces('红色蜗牛'), []); assert.equal((await w.sql('SELECT status FROM questions WHERE question_id=$1', [r['question_id']]))[0].status, 'withdrawn')
   assert.equal((await viewLeaving(w.env, 'user_silent', 'studio'))!.questions.length, 0)
 })
