@@ -118,6 +118,13 @@ the person's own pages (/do) ───────────── browser ses
     are, because clients keep them. Reading, taking back, erasing, releasing and exporting never belong to it: the registry does not load with an
     operation under it that only reads, takes something back altogether, or has no organization. What an answer or a page adds of its own asks `env.orgLearning === 'off'`
     (undefined is on). What belongs to it is listed in `tests/integration/org-learning-switch.test.ts`. `ORG_LEARNING=off` in front of any other test runs it with the switch off.
+20. **A question without a method goes to people, and who asked is told to nobody.** `leave_question` stores the exact text only after the person confirmed it on the
+    trusted page. It is not in the short tool list: the wish is rare, and `find_tools` leads to it. `packages/domain/questions.ts` holds the one condition for who may
+    see a question (`SEES`; whoever deals with them adds `NOT_OWN`, so that their own is missing without a word). No answer, preview, refusal or audit detail for a
+    maintainer names or hints at the person who asked, nor tells that person of others who asked the same. A method that an answer names is checked again for the reader
+    each time. Taking back (`withdraw_question`, leaving, removal) erases every text of the question, also in what others have open about it; the empty row stays, so
+    that taking back does not give new tries on the same day. Only an answer that leads to a method settles a question; all others stay on the open list. Exports leave
+    them out and say so once, without a number. `Op.onlyLatest`: a new preview ends the earlier ones of the same person for the same operation.
 
 ## Connecting
 

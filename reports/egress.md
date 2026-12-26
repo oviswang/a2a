@@ -39,6 +39,8 @@
 | 批准版本 `approve_version`、更改推荐版本 `set_default` | 理由 |
 | 核实模型环境 `verify_environment` | 核实方式和依据编号 |
 | 批准业务连接 `create_connector`、导入业务文件 `import_commit` | 项目对应、用途；导入只有编号 |
+| 给组织留下问题 `leave_question` | 本人的提问或补充原文 |
+| 处理成员的提问 `handle_question` | 维护人写的回复、追问或说明 |
 | 导出 `request_export`、注销组织 `request_org_closure` | 只有范围和选项 |
 
 拒绝后，草稿和预览立即清除。分享的预览也可以由智能体按本人的意思用 `cancel_share` 取消，同样立即清除，之后不能再提交。没有处理的，过期后约一分钟内清除；有效期默认 10 分钟（`CONFIRM_TTL_MINUTES`）。批准后，内容按该操作正常保存。
