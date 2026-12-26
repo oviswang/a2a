@@ -82,3 +82,23 @@ test('through the Companion nothing changes: the page records the yes and the ag
   assert.equal((await ivy.call('leave_question', {}, { intentId: c.intent_id })).status, 'waiting'); assert.equal(await n('questions'), before + 1); await rejects(ivy.call('leave_question', {}, { intentId: c.intent_id }), 'CONFLICT')
   assert.match((await ivy.call('prepare_share', share('skill', { title: '另一份' }))).next, /确认后再调用 commit_share/)
 })
+
+test('what is shared stands first, nothing empty stands in its way, and all a person has to judge is in view before the button', async () => {
+  const kai = await fixed('kai'), view = async (c: any) => { const page = main((await at('kai', c)).page), cut = page.indexOf('<details'); return { page, seen: page.slice(0, cut), folded: page.slice(cut, page.indexOf('</details>')) } }
+  const c = await kai.call('prepare_share', share('skill', { title: '先看正文', origin: undefined })), { page, seen, folded } = await view(c), order = ['<dt>标题<', '<dt>正文<', '<dt>步骤<', '<dt>适用范围<', '<dt>提交到<', '<dt>可见范围<', '<dt>谁能看到你的名字<', '<dt>允许导出<', '<dt>许可<'].map((x) => seen.indexOf(x))
+  assert.ok(order.every((n) => n > 0), String(order)); assert.deepEqual(order, order.toSorted((a, b) => a - b)); assert.ok(page.indexOf('<details') < page.indexOf('name="decision"'))
+  for (const none of ['指定审核人', '指定读者', '还缺少', '与之矛盾的版本', '内容相同的版本', '相似内容', '基线版本', '所依据的版本']) assert.ok(!page.includes(`<dt>${none}</dt>`), none)
+  // The long number, the notation and where the text comes from are one tap away, and not dropped.
+  for (const x of [c.digest, '核对码', '无法核实内容来自哪个组织', '输入格式']) assert.deepEqual([seen.includes(x), folded.includes(x)], [false, true], x)
+  assert.deepEqual([c.preview.reviewer, c.preview.flags, c.preview.readers], [null, ['origin_unknown'], 'org'], 'the preview itself is as it was')
+  // For chosen people, and unfinished: who they are and what is missing stay in view.
+  await w.join('lea', 'studio'); const some = await view(await (await w.session('kai', 'claude_code', 'studio')).call('prepare_share', share('skill', { title: '只给一个人', audience: 'restricted', reader_ids: ['user_lea'], reviewer_id: 'user_lea', details: {} }))); for (const x of ['<dt>指定读者</dt><dd><ul><li>lea', '<dt>指定审核人</dt><dd>lea', '<dt>还缺少</dt>', '内容不完整，审核前需要补齐']) assert.ok(some.seen.includes(x), x)
+  // A change: why, then what differs, then the whole text. The version it changes is not called similar.
+  const changing = await kai.call('prepare_share', share('skill', { asset_id: 'skill', base_revision: 1, title: '字幕重叠检查，改过' })), { seen: change } = await view(changing); assert.ok(changing.preview.similar.some((x: any) => x.ref === 'skill@1')); assert.ok(changing.preview.hints.includes('basis_missing')); assert.match(change, /<dt>基线版本<\/dt><dd>skill@1/); assert.ok(change.indexOf('<dt>差异<') > 0 && change.indexOf('<dt>差异<') < change.indexOf('<dt>正文<')); assert.doesNotMatch(change.split('<dt>相似内容<')[1]?.split('<dt>基线版本<')[0] ?? '', /skill@/); assert.doesNotMatch(change, /没有写明依据哪一份固定版本/)
+})
+
+test('where a person confirms their own new text, the page says that it is here already and who can see it; nowhere else', async () => {
+  const lou = await fixed('lou'), HERE = /这份内容已经到达 A2A\.FUN，组织里只有你能看到。不确认，过了有效期就清除。/
+  const q = await lou.call('leave_question', ASK); assert.doesNotMatch(JSON.stringify(q.preview), /已到达/); assert.match(main((await at('lou', q)).page), HERE); assert.match(main((await at('lou', await lou.call('prepare_share', share('skill', { title: '已经到达' })))).page), HERE)
+  for (const c of [await lou.call('leave_org', { org_id: 'studio' }), await lou.call('create_org', { name: '新的' })]) assert.doesNotMatch(main((await at('lou', c)).page), HERE)
+})

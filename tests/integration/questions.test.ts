@@ -44,7 +44,7 @@ test('a member who never used a method leaves a question, a maintainer in anothe
   const i = ask({ text: '烧录进画面的字幕，按哪份标准检查重叠？' }), p = await askja.call('leave_question', i)
   assert.equal(p.status, 'confirmation_required')
   assert.deepEqual([p.preview['任务类型'], p.preview['问题（原文）'], p.preview['组织'], p.preview['谁能看到']], [i.task_kind, i.text, p.org, '你和这个组织的维护人、所有者'])
-  assert.deepEqual(p.preview['说明'], ['不显示你的名字，但组织人少或内容有线索时，别人可能猜到是你。你可以随时撤回，文字会清除。', '这段文字已到达 A2A.FUN，只供你核对。组织里没有人能看到，不确认就清除。'])
+  assert.deepEqual(p.preview['说明'], ['不显示你的名字，但组织人少或内容有线索时，别人可能猜到是你。你可以随时撤回，文字会清除。'])
   assert.deepEqual(await traces(i.text), ['confirmations'], 'nothing is kept or shown before the person agreed'); assert.equal((await kim.call('list_questions', { task_kind: i.task_kind })).questions.length, 0)
   await askja.approve(p.intent_id); const got = await askja.call('leave_question', {}, { intentId: p.intent_id })
   assert.deepEqual([Object.keys(got).sort(), got.status, got.message], [['message', 'question_id', 'status'], 'waiting', '已交给组织处理。这不代表已有答案，也不会自动变成方法。'])

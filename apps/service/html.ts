@@ -78,7 +78,7 @@ export const RULES: Record<string, string> = {
   chat_transcript: '像是整段对话记录', transcript_json: '像是整段对话记录', shebang: '含有脚本', script_tag: '含有脚本', pipe_to_shell: '含有会直接运行的命令', auto_run: '要求自动运行', code_eval: '含有会运行代码的语句', shell_block: '含有命令行脚本', binary: '含有二进制内容',
 }
 /** What the person has to judge comes first. JSON from the database does not keep the order it was written in. */
-const FIRST = ['title', 'target_org', 'kind', 'purpose', 'audience', 'readers', 'visible_during_review', 'reviewer', 'name_seen_by', 'export_allowed', 'license', 'filled_in', 'flags', 'hints', 'not_ready', 'contradicts', 'duplicate_of', 'similar', 'base_ref', 'diff', 'change', 'counterexample_seen_by', 'payload', 'details', 'applicability', 'inputs', 'steps', 'outputs', 'expected', 'observed', 'id', 'action',
+const FIRST = ['title', 'change', 'diff', 'payload', 'details', 'applicability', 'target_org', 'kind', 'purpose', 'audience', 'readers', 'visible_during_review', 'reviewer', 'name_seen_by', 'export_allowed', 'license', 'filled_in', 'flags', 'hints', 'not_ready', 'contradicts', 'duplicate_of', 'similar', 'base_ref', 'counterexample_seen_by', 'inputs', 'steps', 'outputs', 'expected', 'observed', 'id', 'action',
   '操作', '注销的组织', '组织名称', '组织', '邀请人', '邀请人邮箱', '移除成员', '成员', '邀请对象', '许可名称', '评审对象', '对象', '能力', '目标版本', '版本', '当前推荐', '标题', '作者', '编号', '结论', '你的裁定', '结果', '必须通过', '预期', '实际', '原来', '改为', '现有权限', '调整为', '你的权限', '权限', '变化', '理由', '内容', '补充信息', '用例']
 const LAST = ['影响', '注意', '说明']
 const rank = (k: string): number => { const i = FIRST.indexOf(k); return i >= 0 ? i : FIRST.length + 1 + LAST.indexOf(k) }
@@ -136,19 +136,24 @@ export function ourPreview(v: unknown, label: (s: string) => string, key = '', w
 }
 
 const NOTATION = ['template_rev', 'input_schema', 'output_schema']
+/** What of a share says nothing while it is empty. */
+const ONLY_IF_ANY = ['reviewer', 'flags', 'hints', 'not_ready', 'contradicts', 'duplicate_of', 'similar', 'base_ref', 'source_ref', 'details']
 /**
- * The page for sharing, in two parts: what a person judges, and the notation that agents need. Nothing is left out. The second part is folded, unless
- * something in it is long enough to say more than notation does: then it has to be in view.
+ * The page for sharing, in two parts: what a person judges, and the notation that agents need. Nothing that says something is left out. The second part is folded,
+ * unless something in it is long enough to say more than notation does: then it has to be in view.
  */
 export function inParts(action: string, shown: unknown): { main: unknown; technical: Record<string, unknown> | null; open: boolean } {
-  const all = shown as Record<string, any> | null, details = action === 'commit_share' ? all?.['details'] : undefined
-  if (!all || !details || typeof details !== 'object') return { main: shown, technical: null, open: false }
-  const pick = (yes: boolean) => Object.fromEntries(Object.entries(details).filter(([k]) => NOTATION.includes(k) === yes)), notation = pick(true)
-  if (!Object.keys(notation).length) return { main: shown, technical: null, open: false }
+  const all = action === 'commit_share' ? shown as Record<string, any> | null : null
+  if (!all) return { main: shown, technical: null, open: false }
+  const pick = (yes: boolean) => Object.fromEntries(Object.entries(all['details'] ?? {}).filter(([k]) => NOTATION.includes(k) === yes)), notation = pick(true), base = all['base_ref'] as string | null | undefined, UNSURE = 'origin_unknown'
+  const technical = { ...notation, ...(all['flags']?.includes(UNSURE) ? { flags: [UNSURE] } : {}) }
   const words = (v: unknown): string[] => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? [...(Array.isArray(v) ? [] : Object.keys(v)), ...Object.values(v).flatMap(words)] : [])
   // The number of the license stands beside its name and terms already.
-  const { license_id, ...main } = all
-  return { main: { ...(typeof all['license'] === 'object' ? main : all), details: pick(false) }, technical: notation, open: JSON.stringify(notation).length > 300 || words(notation).some((s) => s.length > 40) }
+  const { license_id, ...rest } = all, main = { ...(typeof all['license'] === 'object' ? rest : all), details: pick(false), ...(all['flags'] ? { flags: all['flags'].filter((f: string) => f !== UNSURE) } : {}),
+    // A change is of something: that it is like what it changes, and rests on it, needs no telling.
+    ...(base ? { hints: all['hints'].filter((h: string) => h !== 'basis_missing'), similar: all['similar'].filter((x: { ref: string }) => x.ref.split('@')[0] !== base.split('@')[0]) } : {}) }
+  const empty = (v: unknown): boolean => v === null || v === undefined || typeof v === 'object' && !Object.keys(v).length
+  return { main: Object.fromEntries(Object.entries(main).filter(([k, v]) => !(ONLY_IF_ANY.includes(k) && empty(v)) && !(k === 'readers' && v === all['audience']))), technical: Object.keys(technical).length ? technical : null, open: JSON.stringify(notation).length > 300 || words(notation).some((s) => s.length > 40) }
 }
 /** What somebody can do in an organization that has nothing yet. */
 export const firstMethod = (lang: Lang): Html => html`<p>${lang === 'en' ? 'Give your agent a SKILL.md or guide you already have, and say “share this with my organization”.' : '把你已经写好的一份 SKILL.md 或操作说明交给智能体，对它说“共享给组织”。'}</p>`

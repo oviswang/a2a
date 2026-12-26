@@ -39,6 +39,8 @@ const STATUS_TEXT: Record<string, Record<Lang, string>> = {
   consumed: { zh: '这次确认已经使用过。', en: 'This confirmation was already used.' }, redeemed: { zh: '这次绑定已经使用过。', en: 'This session binding was already used.' },
   denied: { zh: '已拒绝，没有执行任何操作。', en: 'Refused. Nothing was done.' }, cancelled: { zh: '这次操作已过期或已取消，没有执行任何操作，内容已清除。需要的话，请让你的智能体重新准备。', en: 'This action has expired or was cancelled. Nothing was done and its content was erased. If you still want it, ask your agent to prepare it again.' },
 }
+/** Where a person confirms new text of their own, which had to be sent here to be shown. */
+const OWN_TEXT = ['commit_share', 'leave_question']
 /** What a page says that has carried something out itself, for every operation that a connection fixed to one organization can ask to have confirmed. */
 const DONE: Record<string, Record<Lang, string>> = {
   commit_share: { zh: '已提交给组织审核。检查并批准以后，其他成员才能使用。', en: 'Submitted to the organization for review. Other members can use it once it has been checked and approved.' }, leave_question: { zh: '问题已留给组织。', en: 'The organization has your question.' },
@@ -256,8 +258,9 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
     const { main, technical, open: unfolded } = inParts(c.action, forPage(c.action, c.preview, lang))
     send(res, title, html`
       <div class="facts"><dl><dt>${t('操作', 'Action')}</dt><dd><strong>${t(operation, TITLES[operation] ?? operation)}</strong></dd>${!(c.org === null && c.preview && '组织' in c.preview) && html`<dt>${t('组织', 'Organization')}</dt><dd>${c.org ?? t('不属于任何组织', 'Does not belong to any organization')}</dd>`}<dt>${t('客户端自称', 'The client calls itself')}</dt><dd>${through(c.agent, null, lang) ?? itself(c.client, lang, c.called)}</dd>
-        <dt>${t('有效期至', 'Valid until')}</dt><dd>${when(c.expiresAt, lang)}</dd><dt>${t('内容摘要', 'Content digest')}</dt><dd><code>${c.digest}</code></dd></dl></div>
-      <h2>${t('将要执行的内容', 'What will be done')}</h2><div class="preview">${describe(main, '', lang)}</div>${technical && html`<details${unfolded && html` open`}><summary>${t('技术信息', 'Technical details')}</summary><div class="preview">${describe({ details: technical }, '', lang)}</div></details>`}
+        <dt>${t('有效期至', 'Valid until')}</dt><dd>${when(c.expiresAt, lang)}</dd></dl></div>
+      <h2>${t('将要执行的内容', 'What will be done')}</h2><div class="preview">${describe(main, '', lang)}</div><details${unfolded && html` open`}><summary>${t('技术信息', 'Technical details')}</summary><div class="preview">${technical && describe({ details: technical }, '', lang)}<dl><dt>${t('核对码', 'Check code')}</dt><dd><code>${c.digest}</code></dd></dl></div></details>
+      ${OWN_TEXT.includes(c.action) && html`<p>${t('这份内容已经到达 A2A.FUN，组织里只有你能看到。不确认，过了有效期就清除。', 'This content has already reached A2A.FUN. In the organization only you can see it. If you do not confirm, it is erased when the time above runs out.')}</p>`}
       <p>${t('请核对全部内容。确认只对这份内容有效一次。', 'Check all of it. Your confirmation is valid once, and only for this content.')}</p>
       <form method="post">${csrf(me)}<input type="hidden" name="digest" value="${c.digest}">${decide(res, t('确认执行', 'Confirm and run'))}</form>${whoami(res, me)}`)
   }))

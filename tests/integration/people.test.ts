@@ -51,11 +51,13 @@ test('four ways to stop stand side by side, and each leaves the other three alon
 })
 
 test('leaving in the chat is always asked on the trusted page, and says what stays, what may be downloaded and what they look after', async () => {
-  const { w, mei, ana, bo } = await studio(), ref = await made(ana, mei, { title: '片头检查' }); await approve(mei, bo, ref)
+  const { w, as, mei, ana, bo } = await studio(), ref = await made(ana, mei, { title: '片头检查' }); await approve(mei, bo, ref)
   await mei.call('assign_maintainer', { type: 'asset', id: ref.split('@')[0]!, user_id: 'user_ana' })
   const plain = await (await w.session('zhou', 'claude_code', 'studio')).call('leave_org', { org_id: 'studio' }); assert.deepEqual([plain.status, plain.preview.由你维护, plain.preview.再次加入, '可先下载的版本数' in plain.preview], ['confirmation_required', 0, '需要新的邀请。', false])
   assert.equal((await w.sql(`SELECT status FROM memberships WHERE org_id='studio' AND user_id='user_zhou'`))[0].status, 'active')
   const asked = await ana.call('leave_org', { org_id: 'studio' }); assert.deepEqual([asked.preview.由你维护, asked.preview.维护的内容, asked.preview.可先下载的版本数], [1, ['片头检查'], 1])
+  // What of theirs stays, and what does not, on the page as in the chat.
+  for (const text of [plain.preview.影响, main(await (await as('zhou')).open('/do/leave/studio'))]) for (const x of [/继续显示你的名字/, /写过的反馈也会保留/, /复查旧工作时写的备注会清除/]) assert.match(text, x)
   // The last owner hears it at once, and gets no page to approve on.
   await rejects((await w.connect('mei')).call('leave_org', { org_id: 'studio' }), 'LAST_OWNER')
 })
