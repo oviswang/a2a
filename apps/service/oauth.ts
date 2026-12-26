@@ -5,7 +5,8 @@ import express from 'express'
 import type { ClientKind, Env, Principal } from '#core/types.ts'
 import { fail } from '#core/errors.ts'
 import { safeEqual, sha256 } from '#core/util.ts'
-import { openConnection, type Choice } from '#domain/connect.ts'
+import { openConnection, takeOver, type Choice } from '#domain/connect.ts'
+import { knownAgent, UNNAMED } from './agents.ts'
 import { isLoopback, type ServiceConfig } from './config.ts'
 import { html, page } from './html.ts'
 import { inLang, langOf, otherLanguage } from './language.ts'
@@ -36,6 +37,8 @@ export function createProvider(env: Env, config: ServiceConfig): Provider {
     clientAuthMethods: [...CLIENT_AUTH],
     clientDefaults: { grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' },
     responseTypes: ['code'],
+    // Which agent a helper program serves, see agents.ts. oauthRoutes() lets only known ones through.
+    extraParams: ['agent'],
     // The second barrier behind clientMetadata(): holds however a registration got here, and nothing a client names is ever fetched.
     extraClientMetadata: { properties: ['redirect_uris'], validator: (_ctx, _key, uris) => { callbacks(uris) } },
     fetch: () => Promise.reject(new Error('outbound requests are off')),
@@ -82,6 +85,12 @@ export function createProvider(env: Env, config: ServiceConfig): Provider {
     await next()
     const { route, params, entities } = ctx.oidc ?? {}, grant = entities?.Grant
     if (route === 'token' && ctx.status === 200 && params?.['grant_type'] === 'refresh_token' && grant?.jti) await keepGrant(env.db, grant.jti, grant.clientId!).catch((e: Error) => env.log('oauth.not_extended', { name: e.name }))
+  })
+  // Only now somebody holds the new connection, so only now it takes the place of the earlier one: a sign-in finished in a forgotten tab reaches nobody.
+  provider.use(async (ctx, next) => {
+    await next()
+    const { route, params, entities } = ctx.oidc ?? {}, grant = entities?.Grant
+    if (route === 'token' && ctx.status === 200 && params?.['grant_type'] === 'authorization_code' && grant?.jti) await takeOver(env, grant.accountId!, grant.jti).catch((e: Error) => env.log('oauth.not_taken_over', { name: e.name }))
   })
   // The store keeps only a hash of the secret, see oauth-store.ts.
   provider.Client.prototype.compareClientSecret = function (given) { return safeEqual(this.clientSecret ?? '', sha256(given)) }
@@ -140,7 +149,9 @@ export function oauthRoutes(provider: Provider, config: ServiceConfig): RequestH
         const slash = u.searchParams.get('resource') === typed && u.searchParams.getAll('resource').length === 1
         if (!scopes.has(SCOPE)) u.searchParams.set('scope', [...scopes, SCOPE].join(' '))
         if (slash) u.searchParams.set('resource', config.mcpResource)
-        if (slash || !scopes.has(SCOPE)) req.url = req.originalUrl = u.pathname + u.search
+        const said = u.searchParams.getAll('agent'), strange = !!said.length && !knownAgent(said)
+        if (strange) u.searchParams.delete('agent')
+        if (slash || strange || !scopes.has(SCOPE)) req.url = req.originalUrl = u.pathname + u.search
       }
       void callback(req, res)
     },
@@ -160,8 +171,6 @@ function callbacks(uris: unknown): URL[] {
     return p
   })
 }
-/** Stored when a client gives no name. A client may also choose it, so the consent page explains it instead of translating it. */
-export const UNNAMED = '未命名客户端'
 /** Only the metadata we use. The answer to a registration states what was kept, as RFC 7591 asks. */
 function clientMetadata(body: unknown): Record<string, unknown> {
   const b = (body ?? {}) as Record<string, unknown>, uris = b['redirect_uris']
@@ -192,7 +201,7 @@ export function clientKind(name: string): ClientKind {
 }
 
 /** Records one approved authorization as one connection. Returns undefined when this request was already answered. */
-export async function grantConnection(env: Env, provider: Provider, config: ServiceConfig, a: { uid: string; userId: string; clientId: string; requested: Set<string>; choice: Choice; autoLookup: boolean }): Promise<string | undefined> {
+export async function grantConnection(env: Env, provider: Provider, config: ServiceConfig, a: { uid: string; userId: string; clientId: string; requested: Set<string>; choice: Choice; autoLookup: boolean; agent?: string | undefined }): Promise<string | undefined> {
   const { userId, clientId, choice } = a, client = await provider.Client.find(clientId), session = choice.kind === 'session'
   if (!client) return fail('NOT_FOUND', '客户端不存在，请重新发起连接。')
   if (session && !mayUseSessions(client)) return fail('INVALID', '请选择这个连接使用哪个组织。')

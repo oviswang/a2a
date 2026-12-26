@@ -617,7 +617,7 @@ const contextStatus = defineOp<{ binding_id: string }, unknown>({
 const redeemContext = defineOp<{ binding_id: string; verifier: string }, unknown>({
   name: 'redeem_context', title: '启用已批准的组织会话', scope: 'user', write: true, httpOnly: true,
   input: object({ binding_id: text(), verifier: { type: 'string', pattern: '^[A-Za-z0-9_-]{43,128}$' } }, ['binding_id', 'verifier']),
-  description: 'For the local adapter only. Turns an approved binding into one session handle, once. attention, if present, is said to the person once. The response deliberately has no handle: the adapter derives it as base64url(sha256("a2a-context:" + binding_id + ":" + verifier)) and keeps it away from the model.',
+  description: 'For the local adapter only. Turns an approved binding into one session handle, once. attention, if present, is said to the person once. The response deliberately has no handle: the adapter derives it from binding_id and verifier and keeps it away from the model.',
   handler: async (ctx, { binding_id, verifier }) => {
     const b = await ctx.tx.one('SELECT * FROM context_intents WHERE id=$1 AND user_id=$2 AND connection_id=$3 FOR UPDATE', [binding_id, ctx.user.id, ctx.connection.id])
     if (!b || !safeEqual(b['challenge'], challengeFor(verifier))) return notFound()
@@ -673,8 +673,12 @@ export async function ownOrgs(ctx: Ctx): Promise<{ id: string; name: string; loo
 /** Whether automatic lookup is allowed in an organization that invited this person: worth knowing before joining. */
 export const invitedLookup = (ctx: Ctx, orgId: string): Promise<boolean> => inside(ctx, { id: orgId }, async (c) => !!(await c.tx.one('SELECT auto_suggest FROM orgs WHERE id=$1', [orgId]))?.['auto_suggest'])
 
-/** This person's own active connections. `called`: what the client says its name is. */
-export const ownConnections = (ctx: Ctx): Promise<Row[]> => ctx.tx.rows(`SELECT c.id, c.client_id, c.client_kind, c.mode, c.bound_org, c.created_at, c.auto_lookup_at, o.name AS org_name, o.auto_suggest, r.payload->>'client_name' AS called FROM connections c
+/**
+ * This person's own active connections. `called`: what the client says its name is. `agent`: which agent stands behind a helper program, as that program said, see oauth.ts.
+ * `ready`: its client holds a token. Without one it can do nothing: nobody fetched what the sign-in brought, or it was not used for a month.
+ */
+export const ownConnections = (ctx: Ctx): Promise<Row[]> => ctx.tx.rows(`SELECT c.id, c.client_id, c.client_kind, c.agent, c.mode, c.bound_org, c.created_at, c.auto_lookup_at, o.name AS org_name, o.auto_suggest, r.payload->>'client_name' AS called,
+    c.grant_id IS NULL OR EXISTS (SELECT 1 FROM oauth_store t WHERE t.grant_id=c.grant_id AND t.model IN ('AccessToken','RefreshToken') AND t.expires_at>now()) AS ready FROM connections c
   LEFT JOIN oauth_store r ON r.model='Client' AND r.id=c.client_id
   LEFT JOIN memberships m ON m.org_id=c.bound_org AND m.user_id=c.user_id AND m.status='active' AND m.epoch=c.bound_membership_epoch LEFT JOIN orgs o ON o.id=m.org_id
   WHERE c.user_id=$1 AND c.status='active' ORDER BY c.created_at, c.id`, [ctx.user.id])
@@ -684,7 +688,7 @@ const listConnections = defineOp({
   description: 'Use when the person asks which clients can act for them, or before revoke_connection. Returns their own active connections, whether each may look things up by itself, and marks the one in use. Each client is authorized separately; an entry here does not prove that client is installed or running. The person can also manage them on manage_url.',
   handler: async (ctx) => ({
     connections: (await ownConnections(ctx)).map((c) => ({
-      connection_id: c['id'], client: c['client_kind'], org_binding: c['mode'] === 'single_org' ? 'fixed' : 'per_session', ...(c['mode'] === 'single_org' ? { fixed_org_name: c['org_name'] } : {}),
+      connection_id: c['id'], client: c['client_kind'], ...(c['agent'] ? { agent: c['agent'] } : {}), ...(c['ready'] ? {} : { ready: false }), org_binding: c['mode'] === 'single_org' ? 'fixed' : 'per_session', ...(c['mode'] === 'single_org' ? { fixed_org_name: c['org_name'] } : {}),
       automatic_lookup: lookup(ctx.env, c['client_kind'], c['auto_lookup_at'], c['auto_suggest']), created_at: c['created_at'], this_connection: c['id'] === ctx.connection.id })),
     manage_url: manageUrl(ctx.env),
   }),
@@ -722,11 +726,21 @@ export async function stopLookup(ctx: Ctx, id: string): Promise<{ connection_id:
   if (await ctx.tx.run('UPDATE connections SET auto_lookup_at=NULL WHERE id=$1 AND auto_lookup_at IS NOT NULL', [id])) await noteLookup(ctx, id, false)
   return { connection_id: id, client: c['client_kind'], automatic_lookup: false }
 }
-const stopAutomaticLookup = defineOp<{ connection_id?: string }, unknown>({
+/** Off in all of them, also in those that have ended: none is offered as still agreed when its client comes back. */
+export async function stopLookupEverywhere(ctx: Ctx): Promise<void> {
+  for (const c of await ctx.tx.rows('SELECT id FROM connections WHERE user_id=$1 AND auto_lookup_at IS NOT NULL ORDER BY id FOR UPDATE', [ctx.user.id])) await stopLookup(ctx, c['id'])
+}
+/** How many of this person's connections still look things up by themselves, as far as it is up to the person. */
+export const lookingUp = (all: Row[]): number => all.filter((c) => c['auto_lookup_at'] && c['ready'] && (c['mode'] === 'session' || c['org_name'])).length
+const stopAutomaticLookup = defineOp<{ connection_id?: string; everywhere?: boolean }, unknown>({
   name: 'stop_automatic_lookup', title: '停止自动查找', scope: 'user', write: true, repeatable: true,
-  input: object({ connection_id: text({ description: 'Leave out for the connection in use. list_connections names the others.' }) }),
-  description: 'Use when the person says to stop looking things up by yourself for good. "Not this time" is no such wish: then just make no lookup for this work and call nothing. Works at once, for this client or another one of their own. Do not call suggest_assets or report_use without being asked after that. Only the person can switch it on again, on manage_url.',
-  handler: async (ctx, i) => ({ ...await stopLookup(ctx, i.connection_id ?? ctx.connection.id), manage_url: manageUrl(ctx.env) }),
+  input: object({ connection_id: text({ description: 'Leave out for the connection in use. list_connections names the others.' }), everywhere: { type: 'boolean', description: 'true only if the person wants it off in all their connections.' } }),
+  description: 'Use when the person says to stop looking things up by yourself for good. "Not this time" is no such wish: then just make no lookup for this work and call nothing. Works at once, for this client, another one of their own, or all with everywhere:true. If the answer has a note, pass it on. Do not call suggest_assets or report_use without being asked after that. Only the person can switch it on again, on manage_url.',
+  handler: async (ctx, i) => {
+    const stopped = await stopLookup(ctx, i.connection_id ?? ctx.connection.id); if (i.everywhere) await stopLookupEverywhere(ctx)
+    // Only the number: the names of clients and organizations were chosen by others, and one organization is no business of an agent that works in another.
+    const n = lookingUp(await ownConnections(ctx)); return { ...stopped, others_on: n, manage_url: manageUrl(ctx.env), ...(n ? { note: `这里已停止。本人另外还有 ${n} 个连接开着自动查找。请告诉本人，并给出 manage_url。本人要全部停止时，再用 everywhere:true 调用。` } : {}) }
+  },
 })
 
 export const identityOps: Op[] = [

@@ -34,9 +34,11 @@ for (const lang of ['zh', 'en'] as const) for (const width of [360, 390]) test(`
   const says = async (text: string) => assert.ok((await page.locator('main').textContent()).includes(text), `${text}: ${await page.locator('main').textContent()}`)
   let taps = 0; const tap = async (what: any) => { taps++; await what.click() }, as = async (who: string) => { const b = page.locator('button[name=person]').first(); await b.evaluate((e: any, u: string) => { e.value = u }, who); await b.click() }      // signing in is the same on both ways
   const invite = async (to = user): Promise<string> => (await mei.confirmed('invite_member', { email: `${to}@demo.invalid` })).invitation_id, at = (id: string) => `${s.origin}/do/join/${id}`
-  /** What a client does: it opens the browser and waits for it to come back. */
-  const authorize = async (id: string) => { code = null; await page.goto(`${s.origin}/oauth/authorize?${new URLSearchParams({ client_id: id, redirect_uri: CALLBACK, response_type: 'code', scope: 'a2a', resource: s.config.mcpResource, code_challenge_method: 'S256', code_challenge: createHash('sha256').update(randomBytes(32).toString('base64url')).digest('base64url') })}`) }
-  const allow = async () => { await tap(page.getByRole('button', { name: t.allow })); await page.waitForURL(`${CALLBACK}**`); assert.ok(code) }
+  /** What a client does: it opens the browser, waits for it to come back and fetches its tokens. */
+  let from = '', verifier = ''
+  const authorize = async (id: string) => { code = null; from = id; verifier = randomBytes(32).toString('base64url'); await page.goto(`${s.origin}/oauth/authorize?${new URLSearchParams({ client_id: id, redirect_uri: CALLBACK, response_type: 'code', scope: 'a2a', resource: s.config.mcpResource, code_challenge_method: 'S256', code_challenge: createHash('sha256').update(verifier).digest('base64url') })}`) }
+  const allow = async () => { await tap(page.getByRole('button', { name: t.allow })); await page.waitForURL(`${CALLBACK}**`); assert.ok(code)
+    assert.equal((await s.token({ grant_type: 'authorization_code', client_id: from, code, redirect_uri: CALLBACK, code_verifier: verifier, resource: s.config.mcpResource })).status, 200) }
 
   // The way of today: the page on the website, an agent, then the invitation and the approval. It still works for whoever starts in the agent.
   const old = `o${width}${lang}`, before = await browser.newContext({ locale: t.locale }), p = await before.newPage(); await w.person(old); const waiting = await invite(old); code = null

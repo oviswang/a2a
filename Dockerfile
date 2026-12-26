@@ -8,6 +8,7 @@ COPY packages ./packages
 COPY tools ./tools
 COPY reference/contracts ./reference/contracts
 COPY scripts/migrate.ts scripts/service-login.ts scripts/check-deps.ts scripts/make-jwks.ts ./scripts/
+COPY site/agents.json ./site/agents.json
 COPY config/dependencies.json ./config/dependencies.json
 COPY db ./db
 # A dependency without an accepted license or a stated outbound path stops the release here.

@@ -7,7 +7,7 @@ import { validate, withOrg } from '#core/execute.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
 import { refuseWhenStopped } from '#core/stop.ts'
 import { digestOf, newId, sha256, type Json } from '#core/util.ts'
-import { beforeLeaving, checkNewOrg, endConnection, insideOwn, invitedLookup, join, leave, makeOrg, mayCreate, NEW_ORG, noteLookup, openInvites, ownConnections, ownOrgs, shut, stopLookup, switchOrgLookup } from '#ops/identity.ts'
+import { beforeLeaving, checkNewOrg, endConnection, insideOwn, invitedLookup, join, leave, makeOrg, mayCreate, NEW_ORG, noteLookup, openInvites, ownConnections, ownOrgs, shut, stopLookup, stopLookupEverywhere, switchOrgLookup } from '#ops/identity.ts'
 import { goesWithYou } from './questions.ts'
 
 /** Which organization a new connection uses. `invite` and `new` first make the person a member of it. */
@@ -36,22 +36,22 @@ const agreedBefore = async (ctx: Ctx, clientId: string): Promise<Map<string, Dat
 /**
  * What the consent page may offer. `lookup`: whether the organization lets members' agents look things up by themselves. `agreed`: see agreedBefore. `earlier`: the connections
  * this registration has, which the new one takes the place of. `last`: the organization it used last, also in one that has ended. `shared`: another account approved it too,
- * which says something only of a client on somebody's own computer (`local`): a hosted one may register once for everybody.
+ * which says something only of a client on somebody's own computer (`local`): a hosted one may register once for everybody. `unsaid`: the names of the other connections that did not say which agent they serve.
  */
 export const viewChoices = (env: Env, userId: string, clientId: string, local = false) => asPerson(env, userId, NO_CONNECTION, async (ctx) => {
-  const agreed = await agreedBefore(ctx, clientId), earlier = (await ownConnections(ctx)).filter((c) => c['client_id'] === clientId).map((c) => ({ mode: c['mode'] as Connection['mode'], org: c['org_name'] ? { id: c['bound_org'] as string, name: c['org_name'] as string } : null }))
+  const agreed = await agreedBefore(ctx, clientId), all = (await ownConnections(ctx)).filter((c) => c['ready']), earlier = all.filter((c) => c['client_id'] === clientId).map((c) => ({ mode: c['mode'] as Connection['mode'], org: c['org_name'] ? { id: c['bound_org'] as string, name: c['org_name'] as string } : null }))
   const last = (await ctx.tx.one('SELECT bound_org FROM connections WHERE user_id=$1 AND client_id=$2 AND bound_org IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT 1', [userId, clientId]))?.['bound_org'] as string | undefined
   const shared = local && !!await ctx.tx.one(`SELECT 1 FROM oauth_store WHERE model='Grant' AND payload->>'clientId'=$1 AND payload->>'accountId'<>$2 LIMIT 1`, [clientId, userId])
   const orgs = (await ownOrgs(ctx)).map((o) => ({ ...o, agreed: agreed.get(o.id) })), invitations = []
   for (const i of await openInvites(ctx)) invitations.push({ ...i, lookup: await invitedLookup(ctx, i.org_id) })
-  return { email: ctx.user.email, orgs, invitations, earlier, last, shared, mayCreate: await mayCreate(ctx).then(() => true, (e: unknown) => { if (e instanceof AppError) return false; throw e }) }
+  return { email: ctx.user.email, orgs, invitations, earlier, last, shared, unsaid: all.filter((c) => c['client_id'] !== clientId && !c['agent']).map((c) => c['called'] as string | null), mayCreate: await mayCreate(ctx).then(() => true, (e: unknown) => { if (e instanceof AppError) return false; throw e }) }
 })
 
 /**
  * Turns one approved authorization into one connection, and first joins or creates the organization it is for. All of it happens or
  * none, so after a refusal the person can choose again. Returns false when this authorization was already answered.
  */
-export function openConnection(env: Env, userId: string, a: { uid: string; clientId: string; clientKind: ClientKind; grantId: string; scopes: string[]; choice: Choice; autoLookup: boolean }): Promise<boolean> {
+export function openConnection(env: Env, userId: string, a: { uid: string; clientId: string; clientKind: ClientKind; grantId: string; scopes: string[]; choice: Choice; autoLookup: boolean; agent?: string | undefined }): Promise<boolean> {
   const { choice } = a, connection: Connection = { id: newId('conn'), epoch: 1, clientKind: a.clientKind, mode: choice.kind === 'session' ? 'session' : 'single_org', autoLookupAt: a.autoLookup && choice.kind !== 'none' ? env.now() : null }
   return asPerson(env, userId, connection, async (ctx) => {
     // A second submission waits here for the first, and goes on only if that one failed.
@@ -59,16 +59,26 @@ export function openConnection(env: Env, userId: string, a: { uid: string; clien
     const org = await organization(ctx, choice)
     const m = org === null ? undefined : await ctx.tx.one(`SELECT epoch FROM memberships WHERE org_id=$1 AND user_id=$2 AND status='active'`, [org, userId])
     if (org !== null && !m) fail('NOT_FOUND', '没有找到可访问的组织。')
-    // One registration keeps one token, so an earlier connection of it is no longer anybody's. Never by name: that would end the client of another computer.
-    await ctx.tx.lock(`connect:${userId}:${a.clientId}`)
-    for (const c of await ctx.tx.rows(`SELECT id FROM connections WHERE user_id=$1 AND client_id=$2 AND mode=$3 AND status='active' ORDER BY id`, [userId, a.clientId, connection.mode])) await endConnection(ctx, c['id'], false)
-    await ctx.tx.run(`INSERT INTO connections(id,user_id,client_id,grant_id,client_kind,mode,bound_org,bound_membership_epoch,scopes,auto_lookup_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-      [connection.id, userId, a.clientId, a.grantId, connection.clientKind, connection.mode, org, m?.['epoch'] ?? null, a.scopes, connection.autoLookupAt])
+    await ctx.tx.run(`INSERT INTO connections(id,user_id,client_id,grant_id,client_kind,mode,bound_org,bound_membership_epoch,scopes,auto_lookup_at,agent) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+      [connection.id, userId, a.clientId, a.grantId, connection.clientKind, connection.mode, org, m?.['epoch'] ?? null, a.scopes, connection.autoLookupAt, a.agent ?? null])
     if (connection.autoLookupAt) await noteLookup(ctx, connection.id, true)
-    else if (org !== null && (await agreedBefore(ctx, a.clientId)).has(org)) await noteLookup(ctx, connection.id, false)      // asked again, and this time the answer was no
+    else if (org !== null && (await agreedBefore(ctx, a.clientId)).has(org)) {      // asked again, and this time the answer was no: at once, whether or not anybody collects this sign-in
+      for (const c of await ctx.tx.rows(`SELECT id FROM connections WHERE user_id=$1 AND client_id=$2 AND bound_org=$3 AND auto_lookup_at IS NOT NULL AND status='active' ORDER BY id`, [userId, a.clientId, org])) await stopLookup(ctx, c['id'])
+      await noteLookup(ctx, connection.id, false)
+    }
     return true
   })
 }
+/**
+ * The client has fetched the tokens of this authorization. One registration keeps one token, so an earlier connection of it is no longer anybody's; one that was approved
+ * later and not fetched yet may still come. Never by name: that would end the client of another computer.
+ */
+export const takeOver = (env: Env, userId: string, grantId: string): Promise<void> => asPerson(env, userId, NO_CONNECTION, async (ctx) => {
+  const c = await ctx.tx.one(`SELECT id, client_id FROM connections WHERE grant_id=$1 AND user_id=$2`, [grantId, userId]); if (!c) return
+  await ctx.tx.lock(`connect:${userId}:${c['client_id']}`)
+  for (const o of await ctx.tx.rows(`SELECT o.id FROM connections c JOIN connections o ON o.user_id=c.user_id AND o.client_id=c.client_id AND o.mode=c.mode AND o.id<>c.id AND o.status='active' WHERE c.id=$1 AND c.status='active'
+    AND (o.created_at<=c.created_at OR EXISTS (SELECT 1 FROM oauth_store t WHERE t.grant_id=o.grant_id AND t.model IN ('AccessToken','RefreshToken'))) ORDER BY o.id`, [c['id']])) await endConnection(ctx, o['id'], false)
+})
 async function organization(ctx: Ctx, choice: Choice): Promise<string | null> {
   if (choice.kind === 'org') return choice.id
   if (choice.kind === 'invite' || choice.kind === 'new') await refuseWhenStopped(ctx.tx)
@@ -82,6 +92,7 @@ async function organization(ctx: Ctx, choice: Choice): Promise<string | null> {
 export const viewConnections = (env: Env, userId: string) => asPerson(env, userId, NO_CONNECTION, async (ctx) => ({ connections: await ownConnections(ctx), orgs: await ownOrgs(ctx) }))
 /** The same switch as set_org_controls. This page is the owner's approval, so it needs no second one, and any client will do. */
 export const changeOrgLookup = (env: Env, userId: string, orgId: string, on: boolean): Promise<void> => asPerson(env, userId, NO_CONNECTION, (ctx) => switchOrgLookup(ctx, orgId, on))
+export const stopEverywhere = (env: Env, userId: string): Promise<void> => asPerson(env, userId, NO_CONNECTION, stopLookupEverywhere)
 /** Switching on is only here: it takes the person, on a page that says what is sent. A connection without an organization has nothing to look up. */
 export const changeConnection = (env: Env, userId: string, id: string, change: 'on' | 'off' | 'disconnect') => asPerson(env, userId, NO_CONNECTION, async (ctx) => {
   if (change === 'disconnect') return void await endConnection(ctx, id)
