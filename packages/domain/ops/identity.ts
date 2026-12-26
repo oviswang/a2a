@@ -85,6 +85,7 @@ async function endMembership(ctx: Ctx, userId: string, status: 'left' | 'removed
   await tx.run('UPDATE contribution_preferences SET notices=false, updated_at=$3 WHERE org_id=$1 AND user_id=$2', [org.id, userId, now])
   await tx.run('UPDATE download_tickets SET expires_at=$3 WHERE org_id=$1 AND user_id=$2 AND redeemed_at IS NULL AND expires_at>$3', [org.id, userId, now])
   await takeBack(ctx, userId)                       // nobody would be there for an answer, and nobody could erase the text later
+  await tx.run('UPDATE use_rechecks SET note=NULL WHERE org_id=$1 AND note IS NOT NULL AND use_id IN (SELECT use_id FROM uses WHERE org_id=$1 AND user_id=$2)', [org.id, userId])     // nobody else could ever read it
   const email = await endSessions(ctx, userId)
   // An older invitation must not let them back in, and invitations they issued no longer have an owner behind them.
   await tx.run(`UPDATE invitations SET status='revoked' WHERE org_id=$1 AND status='pending' AND (target_user=$2 OR target_email=$3 OR created_by=$2)`, [org.id, userId, email])
