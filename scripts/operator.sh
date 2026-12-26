@@ -126,14 +126,42 @@ case "${1:-}" in
       echo; done=0; node "${ask[@]}" || done=1
       exit "$done" ;;
     esac
-    # An older copy of this repository would find nothing to do and look like a success.
-    newest=$(basename "$(ls db/migrations/*.up.sql | tail -n 1)" .up.sql); echo "这份代码：$(git log -1 --format='%h，%cs' 2>/dev/null || echo 版本未知)。最后一项迁移：$newest"
-    echo "正在更新数据库结构……有人正在用的表会等一等再试，可能要几分钟。"
-    node scripts/migrate.ts up || { echo; echo "✗ 数据库结构没有更新完。已经完成的部分会保留，正在运行的服务不受影响，内容没有变化。"
+    # An older copy of this repository would find nothing to do, so it is compared with what is published in main.
+    mine=$(cd db/migrations && ls *.up.sql | sed 's/\.up\.sql$//'); newest=$(tail -n 1 <<<"$mine")
+    main=$(GIT_TERMINAL_PROMPT=0 timeout 60 git fetch -q origin main 2>/dev/null && git ls-tree --name-only FETCH_HEAD db/migrations/ | sed -n 's|^db/migrations/\(.*\)\.up\.sql$|\1|p' | sort) || main=""
+    unfinished() { echo; echo "✗ 数据库结构没有更新完。已经完成的部分会保留，正在运行的服务不受影响，内容没有变化。"
       echo "过几分钟再运行同一条命令，它从停下的地方继续。还是不行，就把这个界面截图发给帮你部署的人。"; exit 1; }
-    if node scripts/migrate.ts status | grep -v '^applied '; then echo "还有未完成的迁移，请停下。"; exit 1; fi
+    outdated() { echo; echo "✗ 什么都没有更新：这份代码是旧的。请运行 git pull --ff-only，再运行同一条命令。还是这样，就把这个界面截图发给帮你部署的人。"; exit 1; }
+    echo; echo "这份代码：$(git log -1 --format='%h，%cs' 2>/dev/null || echo 版本未知)。最后一项迁移：$newest"
+    echo "GitHub 上的 main：$([ -n "$main" ] && tail -n 1 <<<"$main" || echo "没有查到")"
+    # Only looking changes nothing, so whatever fails here has nothing to do with somebody holding a table, and waiting is the wrong advice.
+    state=$(node scripts/migrate.ts status 2>&1) || { echo "$state"; case "$state" in
+      *'does not know'*) outdated ;;
+      *'changed after it was applied'*) echo; echo "✗ 什么都没有更新：数据库里已经执行过的一项迁移，和这份代码里的不一样。等一等不会有帮助。请把这个界面截图发给帮你部署的人。"; exit 1 ;;
+      *) echo; echo "✗ 没有读到数据库，所以什么都没有更新。等一等不会有帮助。请核对两样："
+        echo "一、上面第 1 步的 IP 已经加入数据库 a2a-db，并且已经保存。二、粘贴的是这个数据库现在的 External Database URL，完整，没有改动。"
+        echo "改好后再运行同一条命令。还是不行，就把这个界面截图发给帮你部署的人。"; exit 1 ;; esac; }
+    had=$(sed -n 's/^applied //p' <<<"$state" | tail -n 1); echo "数据库现在：${had:-还没有结构}"
+    if [ "$1" = upgrade ] && [ -z "$had" ]; then
+      echo; echo "✗ 什么都没有更新：这个数据库是空的，或者不是 A2A.FUN 的数据库。多半是粘贴了另一个数据库的连接串，请在 Render 打开 a2a-db 重新复制。"
+      echo "真的要建一个新的库，请运行 bash scripts/operator.sh db。"; exit 1
+    fi
+    [ -z "$main" ] || [ -z "$(grep -vxF "$mine" <<<"$main")" ] || outdated
+    if grep -q '^pending ' <<<"$state"; then
+      echo "正在更新数据库结构……有人正在用的表会等一等再试，可能要几分钟。"
+      node scripts/migrate.ts up || unfinished
+      if node scripts/migrate.ts status | grep -v '^applied '; then echo "还有未完成的迁移，请停下。"; exit 1; fi
+      done="已从 ${had:-空库} 更新到 $newest"
+    elif [ -z "$main" ] && [ "$1" = upgrade ]; then
+      echo; echo "✗ 没有要更新的，也没有查到 GitHub 上的 main，所以不能确定这份代码是不是最新的。请核对上面的编号是不是要发布的版本，或者稍后再运行。"; exit 1
+    else done="已经是 $newest，这次没有要更新的"; fi
     # An upgrade keeps the service's login: making a new one would lock out the running service.
-    if [ "$1" = upgrade ]; then echo; echo "✓ 数据库结构已到 $newest，服务不用改连接串。请核对这个编号不低于要发布的版本，见 docs/deploy.md 第八节。"; exit 0; fi
+    if [ "$1" = upgrade ]; then
+      echo; echo "✓ 数据库结构$done，服务不用改连接串。下一步见 docs/deploy.md 第五节。"
+      if [ -z "$main" ]; then echo "没有查到 GitHub 上的 main。请自己核对这个编号就是要发布的版本。"
+      elif ! grep -qxF "$newest" <<<"$main"; then echo "注意：GitHub 上的 main 还没有 $newest，要发布的版本还没有合并。先合并，再部署服务。"; fi
+      exit 0
+    fi
     out=$(mktemp -d -p "$HOME" a2a-key.XXXXXX)
     # The service reaches the database over Render's private network: the first label of the external host, without TLS parameters.
     node scripts/service-login.ts | node -e '

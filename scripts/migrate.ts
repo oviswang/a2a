@@ -34,8 +34,10 @@ export async function migrate(url: string, direction: 'up' | 'down' | 'status', 
   await c.connect()
   try {
     await c.query('SELECT pg_advisory_lock(7210)')
-    await c.query('CREATE TABLE IF NOT EXISTS schema_migrations(name text PRIMARY KEY, digest text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())')
-    const done = new Map<string, string>((await c.query('SELECT name, digest FROM schema_migrations ORDER BY name')).rows.map((r) => [r.name, r.digest]))
+    // Only looking leaves nothing behind, in a database that is empty or belongs to something else.
+    const there = direction !== 'status' || (await c.query(`SELECT to_regclass('schema_migrations') IS NOT NULL AS yes`)).rows[0].yes
+    if (direction !== 'status') await c.query('CREATE TABLE IF NOT EXISTS schema_migrations(name text PRIMARY KEY, digest text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())')
+    const done = new Map<string, string>((there ? await c.query('SELECT name, digest FROM schema_migrations ORDER BY name') : { rows: [] }).rows.map((r) => [r.name, r.digest]))
     const mine = new Set(list())
     for (const name of done.keys()) if (!mine.has(name)) throw new Error(`The database already has ${name}, which this copy of the code does not know. Fetch the version that is running, or a newer one`)
     for (const [name, digest] of done) if (sha256(readFileSync(`${dir}${name}.up.sql`)) !== digest) throw new Error(`migration ${name} changed after it was applied`)

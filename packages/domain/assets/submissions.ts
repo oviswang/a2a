@@ -2,7 +2,7 @@
 import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
-import { doUrl, formatRef, newId, parseRef } from '#core/util.ts'
+import { brief, doUrl, formatRef, newId, parseRef } from '#core/util.ts'
 import { restsOn, type Kind } from '#contracts/kinds.ts'
 import { authorHidden, isKeeper, maintains, mayDecide, OPENED, OPENS, type Node } from '../access.ts'
 import { addLink, ifVisible, lockGraph, visibleNode } from '../capabilities/graph.ts'
@@ -27,14 +27,14 @@ const head = (s: Row, known: Set<string>) => ({
   status: s['status'], version: s['version'], flags: s['flags'], submitted_at: s['submitted_at'], result_ref: s['result_revision'] && known.has(formatRef(s['asset_id'], s['result_revision'])) ? formatRef(s['asset_id'], s['result_revision']) : null,
 })
 
-const begins = (q: string | null): string | null => (q && [...q].length > 60 ? `${[...q].slice(0, 60).join('')}…` : q)
 /** What this connection prepared here lately and how each stands, so that nobody has to guess what a person did on the page. Never a text: a title, or how a question begins, only while it waits. */
 async function previews(ctx: Ctx) {
   const rows = await ctx.tx.rows(`SELECT c.id, c.action, c.status, c.expires_at, c.consumed_at, c.preview->>'title' AS title, c.preview->>$5 AS question, c.status='pending' AND c.rights_epoch IS DISTINCT FROM $4 AS stale, s.submission_id FROM confirmations c LEFT JOIN submissions s ON s.org_id=c.org_id AND s.confirmation_id=c.id
     WHERE c.user_id=$1 AND c.connection_id=$2 AND c.org_id=app_org() AND c.expires_at>$3 ORDER BY c.status='pending' DESC, c.created_at DESC, c.id LIMIT 40`, [ctx.user.id, ctx.connection.id, new Date(ctx.now.getTime() - 24 * 3_600_000), ctx.org.rightsEpoch, '问题（原文）'])
+  const newer = new Map((await ctx.tx.rows(`SELECT id, payload->'took' AS took FROM confirmations WHERE user_id=$1 AND org_id=app_org() AND status IN ('pending','confirmed') AND payload ? 'took'`, [ctx.user.id])).flatMap((c) => (c['took'] as string[]).map((was) => [was, c['id'] as string])))
   return rows.map((c) => {
     const late = c['expires_at'] <= ctx.now, state = c['status'] === 'consumed' ? (c['submission_id'] ? 'submitted' : 'done') : c['status'] === 'denied' ? 'refused' : c['status'] === 'cancelled' && c['consumed_at'] ? 'cancelled' : late ? 'expired' : c['status'] === 'cancelled' || c['stale'] ? 'cancelled' : c['status'] === 'confirmed' ? 'agreed' : 'waiting'
-    return { intent_id: c['id'], action: c['action'], state, title: ['waiting', 'agreed'].includes(state) ? c['title'] ?? begins(c['question']) : null, expires_at: c['expires_at'], ...(state === 'waiting' ? { confirm_url: `${ctx.env.appOrigin}/confirm/${c['id']}` } : {}), ...(c['submission_id'] ? { submission_id: c['submission_id'] } : {}) }
+    return { intent_id: c['id'], action: c['action'], state, title: ['waiting', 'agreed'].includes(state) ? c['title'] ?? (c['question'] && brief(c['question'])) : null, expires_at: c['expires_at'], ...(state === 'waiting' ? { confirm_url: `${ctx.env.appOrigin}/confirm/${c['id']}` } : {}), ...(c['submission_id'] ? { submission_id: c['submission_id'] } : {}), ...(state === 'cancelled' && newer.has(c['id']) ? { replaced_by: newer.get(c['id']) } : {}) }
   })
 }
 

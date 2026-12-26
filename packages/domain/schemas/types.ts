@@ -51,10 +51,12 @@ export const describe = (s: Schema, description: string): Schema => ({ ...s, des
 /** Where something has been shown to hold. A missing list means it was not stated; "*" means everywhere. */
 export const applicability: Schema = obj({}, { task_kinds: arr(str), languages: arr(str), markets: arr(str) })
 
+const agreedBefore: Schema = describe(arr(obj({ intent_id: str, title: describe(nullable(str), 'How it begins. null: in a repeated answer, or because the person may no longer be allowed to read it.') })),
+  'Other previews of this connection that the person said yes to and that were not handed in yet. If this one changes one of them, prepare it again and name that one in replaces_intent_id. Otherwise that one still goes out as it was.')
 /** First answer of an operation that a person has to approve. */
 export const confirmation: Schema = describe(obj({
   status: is('confirmation_required'), intent_id: str, confirm_url: str, digest: str, expires_at: time, org: nullable(str), preview: describe(nullable(anyObject), 'What the person will be asked to approve; null once it has been cleared.'),
-}, { next: str }), 'Nothing has happened yet. Show the person confirm_url. Then do as next says; without next, repeat the call with intent_id after they approve there.')
+}, { next: str, notice: describe(str, 'Tell the person: what became of an earlier preview of the same thing.'), agreed_not_submitted: agreedBefore }), 'Nothing has happened yet. Show the person confirm_url. Then do as next says; without next, repeat the call with intent_id after they approve there.')
 export const confirmationExample: { [k: string]: Json } = {
   status: 'confirmation_required', intent_id: 'intent_demo0001', confirm_url: 'https://a2a.example/confirm/intent_demo0001', digest: 'sha256:demo',
   expires_at: '2026-12-24T08:10:00.000Z', org: '示例工作室', preview: { 操作: '示例' },

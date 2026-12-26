@@ -7,7 +7,7 @@ import type { Op } from '#core/types.ts'
 import { validate } from '#core/execute.ts'
 import { fail } from '#core/errors.ts'
 import { doUrl, forThePerson, manageUrl, oneOrg, UNTRUSTED } from '#core/util.ts'
-import { schema, tell } from './answers.ts'
+import { promised, tell } from './answers.ts'
 import { MESSAGES } from './messages.ts'
 import { TOO_DEEP, tooDeep } from './respond.ts'
 import { englishTitle, titleOf } from './tool-titles.ts'
@@ -18,7 +18,7 @@ const KEY = { type: 'string', minLength: 1, maxLength: 200, description: 'A new 
 /** The result envelope, shared by MCP and OpenAPI. */
 export function resultSchema(op: Op): Record<string, unknown> {
   if (!op.output) throw new Error(`${op.name}: no output schema`)
-  return { type: 'object', required: ['data', 'request_id'], properties: { data: schema(op.output), request_id: { type: 'string' }, next_cursor: { type: 'string', description: 'Send it as cursor for the next page. Missing on the last one.' } } }
+  return { type: 'object', required: ['data', 'request_id'], properties: { data: promised(op.output), request_id: { type: 'string' }, next_cursor: { type: 'string', description: 'Send it as cursor for the next page. Missing on the last one.' } } }
 }
 
 // Clients check structured errors against the same schema, so it has to describe both outcomes.

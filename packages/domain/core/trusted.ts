@@ -6,6 +6,7 @@ import type { Env } from './types.ts'
 import { fail, notFound } from './errors.ts'
 import type { Tx, Row } from './db.ts'
 import { ENDED_BY, ENDED_NOW, lapsed, OWN_TEXTS, OWNERS_ONLY, type Lapsed } from './execute.ts'
+import { NEWER } from './place.ts'
 import { sameName, tail } from './util.ts'
 
 export type Decision = 'approve' | 'deny'
@@ -26,7 +27,7 @@ const CALLED = `(SELECT r.payload->>'client_name' FROM oauth_store r WHERE r.mod
 const STALE = `(c.org_id IS NOT NULL AND c.rights_epoch IS DISTINCT FROM (SELECT o.rights_epoch FROM orgs o WHERE o.id=c.org_id))`
 /** What a page shows of confirmations of this person. */
 async function look(tx: Tx, userId: string, where: string, more: unknown[]) {
-  const rows = await tx.rows(`SELECT q.*, k.client_kind, k.agent, k.mode, k.called, o.name AS org_name FROM (SELECT c.*, ${STALE} AS stale, ${ENDED_BY} AS ended, coalesce(c.org_id, CASE c.action WHEN 'leave_org' THEN c.payload->>'org_id' END) AS about FROM confirmations c WHERE c.user_id=$1 AND ${where}) q
+  const rows = await tx.rows(`SELECT q.*, k.client_kind, k.agent, k.mode, k.called, o.name AS org_name FROM (SELECT c.*, ${STALE} AS stale, ${ENDED_BY} AS ended, CASE WHEN c.status='cancelled' THEN ${NEWER} END AS newer, coalesce(c.org_id, CASE c.action WHEN 'leave_org' THEN c.payload->>'org_id' END) AS about FROM confirmations c WHERE c.user_id=$1 AND ${where}) q
     LEFT JOIN LATERAL (SELECT c.client_kind, c.agent, c.mode, ${CALLED} FROM connections c WHERE c.id=q.connection_id) k ON true LEFT JOIN orgs o ON o.id=q.org_id ORDER BY q.created_at, q.id`, [userId, ...more])
   const out = [], shut = new Map<string | null, boolean>(), names = new Map<string, string>()
   for (const c of rows) {
@@ -36,7 +37,7 @@ async function look(tx: Tx, userId: string, where: string, more: unknown[]) {
     const paused = shut.get(about)!
     out.push({ id: c['id'] as string, /** Which organization it is for, to tell what goes to one place from what goes to another. */ place: place as string | null, connection: c['connection_id'] as string, /** Belongs to a connection that always uses one organization: then the yes on the page does it. */ atOnce: c['mode'] === 'single_org', action: c['action'] as string,
       org: names.get(place) ?? null, client: c['client_kind'] as string, called: c['called'] as string | null, agent: c['agent'] as string | null, leaving: c['action'] === 'leave_org' ? c['about'] as string : null, stale: c['stale'] as boolean, paused,
-      preview: c['stale'] || paused ? null : c['preview'] as Record<string, unknown> | null, digest: c['digest'] as string, status: c['status'] as string, /** Of a cancelled one: why. */ ended: c['ended'] as Lapsed['why'] | 'taken' | null, expiresAt: c['expires_at'] as Date })
+      preview: c['stale'] || paused ? null : c['preview'] as Record<string, unknown> | null, digest: c['digest'] as string, status: c['status'] as string, /** Of a cancelled one: why. */ ended: c['ended'] as Lapsed['why'] | 'taken' | null, /** The one that has its place now. */ newer: c['newer'] as string | null, expiresAt: c['expires_at'] as Date })
   }
   return out
 }

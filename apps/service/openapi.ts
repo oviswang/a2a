@@ -29,7 +29,7 @@ export function openapi(ops: readonly Documented[], config: ServiceConfig, alias
   const byName = new Map(ops.map((o) => [o.name, o]))
   return {
     openapi: '3.1.0',
-    info: { title: 'A2A.FUN', version: VERSION, description: 'This interface is for programs; a person adds the address that ends in /mcp to their agent instead. Same operations, authorization and results as the MCP endpoint. Writes need an Idempotency-Key. Operations that need approval first return confirmation_required; repeat with intent_id after the person approves on confirm_url.' },
+    info: { title: 'A2A.FUN', version: VERSION, description: 'This interface is for programs; a person adds the address that ends in /mcp to their agent instead. Same operations, authorization and results as the MCP endpoint. Writes need an Idempotency-Key. Operations that need approval first return confirmation_required; repeat with intent_id after the person approves on confirm_url. Rely on types, identifiers and states only: words for people may change, and a field that is not required may be missing.' },
     servers: [{ url: new URL(config.mcpResource).origin }],
     security: [{ oauth: ['a2a'] }],
     paths: {

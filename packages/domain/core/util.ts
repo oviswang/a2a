@@ -51,6 +51,8 @@ export const oneOrg = (env: { appOrigin: string }): string => `这个连接始�
 export const serviceUrl = (env: { appOrigin: string; mcpResource?: string }): string => env.mcpResource ?? `${env.appOrigin}/mcp`
 /** Two names that people would take for one. */
 export const sameName = (a: string, b: string): boolean => { const n = (s: string) => s.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase(); return n(a) === n(b) }
+/** How a long title or question begins, where it only has to be recognized. */
+export const brief = (s: string): string => ([...s].length > 60 ? `${[...s].slice(0, 60).join('')}…` : s)
 /** The end of an id, to tell two organizations with one name apart. */
 export const tail = (id: string): string => `…${id.slice(-6)}`
 /** A name on one line and in reading order: somebody else decides on it, so nothing in it may be invisible or change what stands next to it. */

@@ -80,7 +80,7 @@ test('[A02] ten concurrent commits of one confirmation make one proposal with on
   await rejects(lin.call('commit_share', { intent_id: p.intent_id }), 'ORG_NOT_SELECTED')
 })
 
-test('[A03] a yes counts only for the material and the audience it was given for: what is changed needs its own, and the old one still stands for the old text alone', async () => {
+test('[A03] changing the material or the audience after confirming makes the old confirmation useless, and what is changed is shown and confirmed again', async () => {
   const w = await world(), lin = await w.session('lin', 'claude_code', 'studio')
   const first = share('skill', { title: '字幕检查新版' })
   for (const changed of [{ ...first, payload: { ...first['payload'], steps: '改过的步骤，先看轨道' } }, { ...first, audience: 'restricted', reader_ids: ['user_zhou'] }]) {
@@ -88,26 +88,28 @@ test('[A03] a yes counts only for the material and the audience it was given for
     await lin.approve(old.intent_id)
     const now = await lin.call('prepare_share', changed)
     assert.notEqual(now.digest, old.digest)
-    assert.equal(now.superseded_confirmations, 0); assert.match(now.notice, new RegExp(`已确认的保持不变。如果这一份要代替它，请先用 cancel_share 取消那一份（${old.intent_id}）`))
-    // The new preview and the trusted page both show what would now be shared; the old page has nothing left to decide, and still what was agreed to.
+    assert.equal(now.superseded_confirmations, 1); assert.match(now.notice, /本人确认过的前一份已由这一份代替，那次确认已作废，没有提交。/)
+    // The new preview and the trusted page both show what would now be shared; the old page has nothing left to approve.
     const page = await viewConfirmation(w.env, 'user_lin', now.intent_id), gone = await viewConfirmation(w.env, 'user_lin', old.intent_id)
     for (const shown of [now.preview, page.preview] as any[]) assert.deepEqual([shown.payload.steps, shown.audience], [(changed as any).payload.steps, (changed as any).audience])
-    assert.deepEqual([page.status, page.digest, gone.status, gone.digest, (gone.preview as any).payload.steps, (gone.preview as any).audience], ['pending', now.digest, 'confirmed', old.digest, first['payload'].steps, 'org'])
+    assert.deepEqual([page.status, page.digest, gone.status, gone.preview], ['pending', now.digest, 'cancelled', null])
+    await rejects(lin.call('commit_share', { intent_id: old.intent_id }), 'CONFIRMATION_REQUIRED')
     await rejects(lin.call('commit_share', { intent_id: old.intent_id, digest: now.digest }), 'CONFLICT')
     await rejects(lin.call('commit_share', { intent_id: now.intent_id }), 'CONFIRMATION_REQUIRED')          // shown again, and not yet confirmed
-    // Only the person's side takes the first one back, and then nothing of it is kept.
-    await lin.call('cancel_share', { intent_id: old.intent_id }); await rejects(lin.call('commit_share', { intent_id: old.intent_id }), 'CONFIRMATION_REQUIRED')
     assert.equal((await w.sql('SELECT payload FROM confirmations WHERE id=$1', [old.intent_id]))[0].payload, null)
     assert.equal(await count(w, 'submissions'), 0)
     await lin.approve(now.intent_id)
-    await lin.call('commit_share', { intent_id: now.intent_id })
+    assert.equal((await lin.call('commit_share', { intent_id: now.intent_id })).status, 'submitted')
     await w.sql('DELETE FROM submissions')
   }
-  // A replacement under another title is linked explicitly.
-  const old = await lin.call('prepare_share', first)
-  const now = await lin.call('prepare_share', { ...first, title: '换了标题', replaces_intent_id: old.intent_id }); assert.equal(now.superseded_confirmations, 1); assert.match(now.notice, /已由这一份替换/)
-  await rejects(lin.call('commit_share', { intent_id: old.intent_id }), 'CONFIRMATION_REQUIRED'); await assert.rejects(lin.approve(old.intent_id))
-  assert.equal((await w.sql('SELECT payload FROM confirmations WHERE id=$1', [old.intent_id]))[0].payload, null)
+  // A replacement under another title is linked explicitly, whether the first one was confirmed or not.
+  for (const confirmed of [true, false]) {
+    const old = await lin.call('prepare_share', first); if (confirmed) await lin.approve(old.intent_id)
+    const now = await lin.call('prepare_share', { ...first, title: `换了标题 ${confirmed}`, replaces_intent_id: old.intent_id }); assert.equal(now.superseded_confirmations, 1); assert.match(now.notice, confirmed ? /已由这一份代替，那次确认已作废/ : /已由这一份替换/)
+    await rejects(lin.call('commit_share', { intent_id: old.intent_id }), 'CONFIRMATION_REQUIRED'); await assert.rejects(lin.approve(old.intent_id))
+    assert.equal((await w.sql('SELECT payload FROM confirmations WHERE id=$1', [old.intent_id]))[0].payload, null)
+  }
+  assert.equal(await count(w, 'submissions'), 0)
 })
 
 test('[C11] widening the audience after the preview needs a new preview, and nothing is searchable before acceptance', async () => {
@@ -115,8 +117,8 @@ test('[C11] widening the audience after the preview needs a new preview, and not
   const wide = share('skill', { title: '转场鸭子规则' }), narrow = { ...wide, audience: 'restricted', reader_ids: ['user_zhou'] }
   const old = await lin.call('prepare_share', narrow); await lin.approve(old.intent_id)
   const now = await lin.call('prepare_share', wide)
+  await rejects(lin.call('commit_share', { intent_id: old.intent_id }), 'CONFIRMATION_REQUIRED')
   await rejects(lin.call('commit_share', { intent_id: now.intent_id }), 'CONFIRMATION_REQUIRED')          // the yes to the narrow one is none to this
-  await rejects(lin.call('commit_share', { intent_id: old.intent_id, digest: now.digest }), 'CONFLICT')
   assert.equal(now.preview.audience, 'org')
   const found = async (s: any) => (await s.call('search_assets', { query: '转场鸭子规则' })).items.some((i: any) => i.title === '转场鸭子规则')
   assert.deepEqual([await found(lin), await found(zhou), await found(mei)], [false, false, false])
@@ -235,12 +237,12 @@ test('[N06] ten bodies replaced by placeholders are not sent, and one that lies 
   assert.equal(await count(w, 'asset_versions'), versions)
 })
 
-test('[N07] after a corrected kind, repeating the old confirmation sends nothing, the old proposal is void and a new preview is needed', async () => {
+test('[N07] after a corrected kind, replaying the old confirmation fails, the old proposal is void and a new preview is needed', async () => {
   const w = await world(), lin = await w.session('lin', 'claude_code', 'studio'), mei = await w.session('mei', 'codex', 'studio')
   // The submitter accepts a correction before committing.
   const wrong = await lin.call('prepare_share', share('knowledge', { title: '重叠判断方法' })); await lin.approve(wrong.intent_id)
-  const right = await lin.call('prepare_share', share('skill', { title: '重叠判断方法' })); await rejects(lin.call('commit_share', { intent_id: right.intent_id }), 'CONFIRMATION_REQUIRED')
-  await lin.call('cancel_share', { intent_id: wrong.intent_id }); await rejects(lin.call('commit_share', { intent_id: wrong.intent_id }), 'CONFIRMATION_REQUIRED')
+  const right = await lin.call('prepare_share', share('skill', { title: '重叠判断方法' })); assert.equal(right.superseded_confirmations, 1)
+  await rejects(lin.call('commit_share', { intent_id: wrong.intent_id }), 'CONFIRMATION_REQUIRED'); await rejects(lin.call('commit_share', { intent_id: right.intent_id }), 'CONFIRMATION_REQUIRED'); assert.equal(await count(w, 'submissions'), 0)
   // The reviewer corrects it after submission.
   const p = await lin.call('prepare_share', share('knowledge', { title: '另一条' })); await lin.approve(p.intent_id)
   const s = await lin.call('commit_share', { intent_id: p.intent_id })

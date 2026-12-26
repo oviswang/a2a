@@ -39,6 +39,11 @@ the person's own pages (/do) ───────────── browser ses
    what they changed is not agreed to, and the person can only erase it. For a session of the Companion `Op.stillPossible` is asked before that, so that nobody reads "confirmed" for something that would be refused.
    A pause of new content is asked before that everywhere: it leaves the text as it is. What an agent of a Companion session has yet to hand in stands under its own heading, not counted as waiting, with a button to take the yes back.
    Such a text outlives the window that prepared it: `close_context` and `end_left_context` end every other confirmation, and any session of the same connection in the same organization can go on. Disconnecting, leaving and removal erase it.
+   A new text of the same thing takes the place of the earlier one that was not handed in, also where the person had said yes to that (`Op.place`, `packages/domain/core/place.ts`): the same title and kind, another change of the same asset, the
+   same words of a question, or the one named in `replaces_intent_id`, in all connections of the person in that organization. A yes to one of the same title and another kind ends too, one that only waits stays. Everything else is left alone, and so is what was handed in.
+   The agent hears it in `notice`, the page says it above the text (`preview.replaces`), and the ids in `payload.took` lead from the old address to the new one. The very same text, agreed to already, opens nothing new
+   and ends nothing but one that is named; what ended that way is noted beside it, also for the person. A changed text under a new title that names nothing cannot be told from a new one, and nothing is guessed: `agreed_not_submitted` lists for the agent,
+   and the page of each text for the person, what was agreed to and is still to be handed in, because that goes out as it was.
    A preview that quotes an existing version waits no longer than the person may read that version. `cancelled` rows say why without a column more: `consumed_at` set, ended on purpose; equal to `expires_at`, ended by a change of rights or a new
    sign-in; null, out of time. `lapsed` reads the last two for a week: `/confirm`, `/do` and `attention` then say that something was not handed in, never what.
    `list_submissions` tells the connection that prepared something how it stands (`previews`). Nothing in `ops/` may import `core/trusted.ts`. `confirm` may return
@@ -73,6 +78,9 @@ the person's own pages (/do) ───────────── browser ses
 12. **Every operation says what it returns.** `packages/domain/schemas/<area>.ts` holds its output schema and one
     synthetic example; the registry refuses to load without them, and `Session.raw` in the tests fails on an answer
     or a field that is not described. Only content that people write themselves may be left open, with a description.
+    Clients are told less (`promised` in `apps/service/answers.ts`): types, identifiers and states. A conversation keeps the descriptions
+    it began with, also while the service is replaced, and a strict client drops an answer that does not fit. So a word for people is any
+    text there, and other fields may be missing. `tests/releases` keeps what each live release told; the test compares every answer with it.
     One that writes also has its place in `packages/domain/effects.ts`: it adds, changes, removes, or is a switch of the person's own.
     Clients get that as `destructiveHint`, and it has nothing to do with approval. Take the place from the handler, not from the name.
 13. **Nothing is pushed to people.** What waits for a person is told once, as a few counts and references (`attention`,
