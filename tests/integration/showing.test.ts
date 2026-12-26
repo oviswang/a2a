@@ -243,7 +243,8 @@ test('search: the title counts most, what was found is on record without the wor
   await zhou.call('search_assets', { query: '!' })
   const log = await w.sql(`SELECT object_ref AS ref, detail FROM audit_log WHERE action='asset.searched' ORDER BY detail->>'count' DESC`)
   assert.deepEqual(log.map((l: any) => [l.ref, l.detail]), [[null, { count: 2 }]], 'an empty search leaves nothing')
-  const s = await submit(lin, share('skill', { title: '待补' })), e = await rejects(accept(mei, s.submission_id), 'NOT_READY')
+  assert.deepEqual((await rejects(lin.call('prepare_share', share('skill', { title: '待补' })), 'INVALID')).details!['missing'], [{ field: 'title', rule: 'placeholder' }])
+  const s = await submit(lin, share('skill', { title: '先有标题' })); await w.sql(`UPDATE submissions SET content=jsonb_set(content,'{title}','"待补"') WHERE submission_id=$1`, [s.submission_id]); const e = await rejects(accept(mei, s.submission_id), 'NOT_READY')
   assert.deepEqual(e.details!['problems'], [{ field: 'title', rule: 'placeholder' }])
 })
 

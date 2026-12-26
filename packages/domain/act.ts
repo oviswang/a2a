@@ -11,7 +11,7 @@ import { AppError, fail, fromDatabase, notFound } from '#core/errors.ts'
 import { refuseWhenStopped, goesOn, writesStopped } from '#core/stop.ts'
 import { digestOf, formatRef, parseRef, sameName, tail, type Json } from '#core/util.ts'
 import { followFor } from './attention.ts'
-import { insideOwn, invitationText, openInvites, otherKeepers, ownOrgs, previewAssign, shut } from '#ops/identity.ts'
+import { type Closing, insideOwn, invitationText, openInvites, otherKeepers, ownOrgs, previewAssign, shut } from '#ops/identity.ts'
 import { accessParams, assetVersion, maintains, type Node } from './access.ts'
 import { orphans, unkept, type Unkept } from './keepers.ts'
 import { newerApproved } from './evaluation/learning.ts'
@@ -27,10 +27,11 @@ import { authorsOf, capabilityOf, nodeRef, requiredNodes, unjudged } from './cap
 import { requireRubric, toTest, wasShown } from './capabilities/reviews.ts'
 import { requireStandard } from './capabilities/standard.ts'
 import { nobodyThere, NOT_OWN, OWN, ownQuestions, SEES, seesParams, sharedMethod } from './questions.ts'
-import { reportsHere, waitingFor, type Report, type Waits } from './waiting.ts'
+import { becameHere, reportsHere, waitingFor, type Outcome, type Report, type Waits } from './waiting.ts'
 
 type Obj = Record<string, any>
-export interface Place { id: string; name: string }
+/** `closing`: it is being closed, which stands beside its name wherever that heads a page. */
+export interface Place { id: string; name: string; closing?: Closing }
 export { CHANGED }
 export const OWN_WORK = '这是你自己提交的内容，要由另一位维护人批准。'
 /** The check and the approval of one candidate, pressed as one. */
@@ -44,7 +45,7 @@ const SOME = 20
 /** Names the way a person tells them apart: two organizations may have the same one. */
 export const placesOf = async (ctx: Ctx): Promise<(Place & { owner: boolean })[]> => {
   const all = await ownOrgs(ctx)
-  return all.map((o) => ({ id: o.id, name: all.some((x) => x.id !== o.id && sameName(x.name, o.name)) ? `${o.name}（${tail(o.id)}）` : o.name, owner: o.owner }))
+  return all.map((o) => ({ id: o.id, name: all.some((x) => x.id !== o.id && sameName(x.name, o.name)) ? `${o.name}（${tail(o.id)}）` : o.name, owner: o.owner, ...(o.closing ? { closing: o.closing } : {}) }))
 }
 export const person = <T>(env: Env, userId: string, fn: (ctx: Ctx) => Promise<T>): Promise<T> => asPerson(env, userId, NO_CONNECTION, fn)
 /** Inside one's own organization as its operations are. The browser session of the person counts as separate from others, as it does for confirmations. */
@@ -105,6 +106,12 @@ export const previewStep = (env: Env, userId: string, orgId: string, name: Step,
 export const previewSteps = (env: Env, userId: string, orgId: string, name: Step, inputs: Obj[]): Promise<{ previews: Obj[]; digest: string }> => person(env, userId, (ctx) => within(ctx, orgId, async (c) => {
   for (const i of inputs) await allowed(c, name, i)
   return shownForAll(c, name, structuredClone(inputs))
+}))
+/** The same for a list in which some may be wrong in themselves: those are named with the reason, by their place in it, and the rest goes on without them. */
+export const previewGood = (env: Env, userId: string, orgId: string, name: Step, inputs: Obj[]): Promise<{ good: number[]; bad: Map<number, AppError>; previews: Obj[]; digest: string }> => person(env, userId, (ctx) => within(ctx, orgId, async (c) => {
+  const good: number[] = [], bad = new Map<number, AppError>()
+  for (const [n, i] of inputs.entries()) try { await allowed(c, name, i); good.push(n) } catch (e) { if (!(e instanceof AppError) || e.code !== 'INVALID') throw e; bad.set(n, e) }
+  return { good, bad, ...await shownForAll(c, name, structuredClone(good.map((n) => inputs[n]!))) }
 }))
 async function allowed(c: Ctx, name: Step, input: Obj): Promise<void> {
   const o = op(name)
@@ -205,17 +212,24 @@ const bothDigest = (c: Ctx, v: Obj, check: Check, ahead: Ahead): string => diges
 
 // ── What waits ──────────────────────────────────────────────────────────────────────────────
 
-export interface Waiting extends Waits { place: Place; owner: boolean; closed: boolean; alone: boolean; empty: boolean; follow: { id: string; changed: string | null }[]; reports: Report[]; unkept: number }      // empty: nothing to use here yet, and nothing on its way that this person knows of
+export interface Waiting extends Waits { place: Place; owner: boolean; closed: boolean; alone: boolean; empty: boolean; follow: { id: string; changed: string | null }[]; reports: Report[]; unkept: number; became: Outcome[] }      // empty: nothing to use here yet, and nothing on its way that this person knows of
 /** How many versions the page looks at closely that somebody could perhaps approve, before they ask for all. */
 const LOOKED = 50
 /** Everything that waits for this person, in each of their organizations or in one, by the rule that the notices count by. */
 export const viewWaiting = (env: Env, userId: string, orgId?: string): Promise<{ stopped: boolean; orgs: Waiting[]; invitations: Awaited<ReturnType<typeof openInvites>> }> => person(env, userId, async (ctx) => {
   const orgs: Waiting[] = []
-  for (const { owner, ...place } of await placesOf(ctx)) if (orgId === undefined || place.id === orgId) orgs.push(await insideOwn(ctx, place.id, true, async (c) => (await shut(c) ? { place, owner, closed: true, alone: false, empty: false, proposals: [], checks: [], approvals: [], later: 0, own: [], questions: [], pending: [], asked: [], follow: [], reports: [], unkept: 0 }
-    : await waitingFor(c, orgId ? Infinity : LOOKED).then(async (w) => ({ place, owner, closed: false, ...w, follow: (await followFor(c)).map((f) => ({ id: f.issue_id, changed: f.changed })), reports: await reportsHere(c), unkept: await orphans(c), alone: !await otherKeepers(c), empty: ![w.proposals, w.checks, w.approvals, w.own].some((x) => x.length) && await nothingUsable(c) })))))
+  for (const { owner, ...place } of await placesOf(ctx)) if (orgId === undefined || place.id === orgId) orgs.push(await insideOwn(ctx, place.id, true, async (c) => (await shut(c) ? { place, owner, closed: true, alone: false, empty: false, proposals: [], checks: [], approvals: [], later: 0, own: [], questions: [], pending: [], asked: [], follow: [], reports: [], unkept: 0, became: [] }
+    : await waitingFor(c, orgId ? Infinity : LOOKED).then(async (w) => ({ place, owner, closed: false, ...w, follow: (await followFor(c)).map((f) => ({ id: f.issue_id, changed: f.changed })), reports: await reportsHere(c), became: await becameHere(c), unkept: await orphans(c), alone: !await otherKeepers(c), empty: ![w.proposals, w.checks, w.approvals, w.own].some((x) => x.length) && await nothingUsable(c) })))))
   if (orgId !== undefined && !orgs.length) return notFound()
   return { stopped: await writesStopped(ctx.tx), orgs, invitations: await openInvites(ctx) }
 })
+
+/** The next one that this person can decide on, check or approve in this organization, by the rule of that list, and how many there are. Null when there is none. */
+export const viewNext = (env: Env, userId: string, orgId: string): Promise<{ page: string; title: string; kind: string; step: 'decide' | 'check' | 'approve'; count: number } | null> => person(env, userId, (ctx) => within(ctx, orgId, async (c) => {
+  const w = await waitingFor(c, LOOKED), at = (step: 'check' | 'approve') => (v: { ref: string; title: string; kind: string }) => ({ page: `version/${v.ref}/${orgId}`, title: v.title, kind: v.kind, step })
+  const all = [...w.proposals.map((p) => ({ page: `proposal/${p.id}`, title: p.title, kind: p.kind, step: 'decide' as const })), ...w.checks.map(at('check')), ...w.approvals.map(at('approve'))]
+  return all[0] ? { ...all[0], count: all.length } : null
+}))
 
 // ── Inviting, and who may decide ────────────────────────────────────────────────────────────
 
@@ -223,7 +237,7 @@ export interface Invitation { id: string; recipient: string; email: string | nul
 export type InviteView = { choose: Place[] } | { place: Place; alone: boolean; more: boolean; members: { id: string; alias: string; permissions: Permission[] }[]; invitations: Invitation[] }
 /** The organization of an owner's page. Without `orgId` the only one they own, or they choose. `refusal`: for its other members; `none`: for somebody who belongs nowhere. */
 export async function owned(ctx: Ctx, orgId: string | undefined, refusal: string, none: string): Promise<Place | { choose: Place[] }> {
-  const all = await placesOf(ctx), own = all.filter((o) => o.owner).map(({ id, name }) => ({ id, name }))
+  const all = await placesOf(ctx), own = all.filter((o) => o.owner).map(({ owner: _, ...place }): Place => place)
   if (orgId === undefined) return own.length === 1 ? own[0]! : own.length ? { choose: own } : fail('FORBIDDEN', all.length ? refusal : none)
   return own.find((o) => o.id === orgId) ?? (all.some((o) => o.id === orgId) ? fail('FORBIDDEN', refusal) : notFound())
 }

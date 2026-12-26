@@ -108,7 +108,7 @@ test('what needs the person: the same preview, no way around the page, and one a
 test('a preview made through the helper program is the same one, needs the same page, and is handed in once', async () => {
   const sent = async () => (await w.sql(`SELECT 1 FROM submissions WHERE org_id='studio'`)).length, before = await sent(), draft = share('skill', { title: '字幕结尾检查', export_allowed: false })
   const [direct, helped] = [await through('lin', 'mcp', 'prepare_share', draft, {}), await through('lin', 'helper', 'prepare_share', draft, {})].map((g) => { assert.equal(g.error, null, JSON.stringify(g.body)); return g.body['data'] as Obj }) as [Obj, Obj]
-  const { intent_id, confirm_url, digest: _d, asset_id: _a, superseded_confirmations: _s, ...rest } = helped; for (const [k, v] of Object.entries(rest)) assert.deepEqual(v, direct[k], k)
+  const { intent_id, confirm_url, digest: _d, asset_id: _a, superseded_confirmations: replaced, notice, ...rest } = helped; assert.deepEqual([replaced, direct['superseded_confirmations'], direct['notice']], [1, 0, undefined]); assert.match(notice, /took the place of the earlier preview/); for (const [k, v] of Object.entries(rest)) assert.deepEqual(v, direct[k], k)
   assert.equal((await through('lin', 'helper', 'commit_share', { intent_id }, {})).error, 'CONFIRMATION_REQUIRED'); assert.equal(new URL(confirm_url).origin, s.origin); await s.approvePage('lin', confirm_url)
   const key = newSecret(); for (const _ of [1, 2]) assert.equal((await through('lin', 'helper', 'commit_share', { intent_id }, { key })).error, null); assert.equal(await sent(), before + 1)
 })

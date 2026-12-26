@@ -5,7 +5,7 @@ import { rejects, world } from '../harness.ts'
 import { startTestService, type Browser, type Page } from '#service/testing.ts'
 import { inParts } from '#service/html.ts'
 import { KINDS, validateCandidate } from '#contracts/kinds.ts'
-import { complete, traces } from './assets-fixtures.ts'
+import { applicability, complete, traces } from './assets-fixtures.ts'
 
 const close: (() => Promise<void>)[] = []
 after(async () => { for (const c of close) await c() })
@@ -72,11 +72,11 @@ test('a share that lacks something names all of it at once, with the licenses to
   assert.deepEqual(two.licenses.map((l: any) => l.license_id).sort(), [license, 'second'].sort()); for (const f of ['license_id', 'payload.inputs', 'payload.outputs', 'details.input_schema']) assert.ok(two.missing.some((m: any) => m.field === f), f)
   assert.ok(two.missing.some((m: any) => m.field.startsWith('applicability')), 'languages and markets are asked for'); assert.ok(!two.missing.some((m: any) => m.field === 'details.template_rev'))
   // A license that is over is no choice; one that forbids export is none for an export.
-  await eve.agent.call('manage_license', { action: 'revoke', license_id: 'second' }); const p = await eve.agent.call('prepare_share', { kind: 'skill', title: '一个方法', audience: 'org', payload: { steps: '先做这个，再做那个' } })
-  assert.equal(p.preview.license_id, license); assert.equal(p.ready_for_review, false); assert.match(p.next, /按 fields 补齐 not_ready/); assert.ok(p.preview.not_ready.length)
+  await eve.agent.call('manage_license', { action: 'revoke', license_id: 'second' }); const p = await rejects(eve.agent.call('prepare_share', { kind: 'skill', title: '一个方法', audience: 'org', payload: { steps: '先做这个，再做那个' } }), 'INVALID') as any
+  assert.equal(p.details.licenses, undefined, 'one is left, and it is taken'); assert.match(p.message, /按 fields 一次补齐 missing/); assert.ok(p.details.missing.length && !p.details.missing.some((m: any) => m.field === 'license_id')); assert.equal((await eve.agent.call('prepare_share', { kind: 'skill', title: '一个方法', audience: 'org', ...complete.skill, applicability })).preview.license_id, license)
   const out = (await rejects(eve.agent.call('prepare_share', { kind: 'skill', title: '一个方法', audience: 'org', export_allowed: true, payload: { steps: '先做这个，再做那个' } }), 'INVALID')).details as any; assert.deepEqual(out.licenses, [])
   // A given value is never replaced, and a revision gets no template revision made up.
-  const mine = await eve.agent.call('prepare_share', { kind: 'skill', title: '另一个', audience: 'org', license_id: license, payload: { steps: '先做这个，再做那个' }, details: { template_rev: '7' } }); assert.equal(mine.preview.filled_in, undefined); assert.equal(mine.preview.details.template_rev, '7')
+  const mine = await eve.agent.call('prepare_share', { kind: 'skill', title: '另一个', audience: 'org', license_id: license, ...complete.skill, applicability, details: { ...complete.skill.details, template_rev: '7' } }); assert.equal(mine.preview.filled_in, undefined); assert.equal(mine.preview.details.template_rev, '7')
   assert.equal((await w.sql('SELECT count(*)::int AS n FROM submissions WHERE org_id=$1', [org]))[0]!['n'], 0)
 })
 
@@ -126,10 +126,11 @@ test('a refused share names every field at once and is kept nowhere; an equal fo
   // The secret check sees the same text, however it was sent.
   for (const steps of [['Log in.', 'password=hunter2hunter2hunter2'], ['password:', 'hunter2hunter2hunter2'], ['User: my scanner jams', 'Assistant: warm it first', 'User: thanks']]) await rejects(eve.agent.call('prepare_share', { ...base, payload: { ...text, steps } }), 'SENSITIVE_CONTENT')
   // One text where the steps of a workflow are a list of their own form: named as such, and no breakdown.
-  for (const ordered_steps of ['Scan, then file', [null]]) assert.ok((await eve.agent.call('prepare_share', { ...base, kind: 'workflow', title: 'Scanning a contract', ...structuredClone(complete.workflow), details: { ...complete.workflow.details, ordered_steps } })).preview.not_ready.some((x: any) => x.field.startsWith('details.ordered_steps')))
-  // An incomplete preview still says how to complete it, languages and markets included, and the page says that they are missing.
-  const half = await eve.agent.call('prepare_share', { ...base, title: 'Half', payload: text }); assert.equal(half.ready_for_review, false); assert.ok(half.fields.details.input_schema); assert.match(half.next, /语言和市场也是/)
-  assert.match(main(await eve.hand.open(`/confirm/${half.intent_id}`)), /适用范围 · 语言：未填写<[^]*适用范围 · 市场：未填写</)
+  for (const ordered_steps of ['Scan, then file', [null]]) assert.ok(names(await rejects(eve.agent.call('prepare_share', { ...base, kind: 'workflow', title: 'Scanning a contract', ...structuredClone(complete.workflow), details: { ...complete.workflow.details, ordered_steps } }), 'INVALID'), 'missing').some((x) => x.startsWith('details.ordered_steps')))
+  // An incomplete share is told how to complete it, languages and markets included, and has no address yet. A preview from before that still waits: its page says what is missing.
+  const half = await rejects(eve.agent.call('prepare_share', { ...base, title: 'Half', payload: text }), 'INVALID') as any; assert.equal(half.details.confirm_url, undefined); assert.ok(half.details.fields.details.input_schema); assert.match(half.message, /语言和市场也是/); for (const f of ['applicability.languages', 'applicability.markets']) assert.ok(names(half, 'missing').includes(`${f} required`), f)
+  const older = await eve.agent.call('prepare_share', { ...base, title: 'Half', ...complete.skill, applicability }); await w.sql(`UPDATE confirmations SET preview=jsonb_set(preview, '{not_ready}', '[{"field":"applicability.languages","rule":"required"},{"field":"applicability.markets","rule":"required"}]') WHERE id=$1`, [older.intent_id])
+  assert.match(main(await eve.hand.open(`/confirm/${older.intent_id}`)), /适用范围 · 语言：未填写<[^]*适用范围 · 市场：未填写</)
   assert.match(main(await eve.hand.open(`/confirm/${p.intent_id}`)), /<dt>适用范围<\/dt><dd><dl>[^]*<dt>市场<\/dt><dd><ul><li>sg<[^]*<dt>语言<\/dt><dd><ul><li>不限</)
 })
 

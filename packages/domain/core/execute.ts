@@ -232,6 +232,10 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
           // Out of time, the old address leads nowhere, so it is prepared anew. One that was used or taken back in time is not: a late retry must not bring back what somebody erased.
           if (!c?.['late'] || c['status'] === 'consumed') return { ...prior['response'], preview: c?.['same'] ? c['preview'] : null }
           fresh = 1
+        } else if (op.answersAnew) {
+          const out = await op.handler(ctx, input)
+          await stillAllowed(ctx)
+          return JSON.parse(JSON.stringify(out))
         } else return prior['response']
       }
       let out: unknown
@@ -239,8 +243,6 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
       // Clients rely on that mark to know when they must show the person the text themselves.
       if (op.confirm && intentId === undefined && !ask && !op.confirmSometimes) throw new Error(`${op.name}: confirm returned null without confirmSometimes`)
       if (ask) {
-        // One that is being used right now holds its row and may wait for a lock of ours: it was approved, so it goes on.
-        if (op.onlyLatest) await tx.run(`UPDATE confirmations SET status='cancelled', payload=NULL, preview=NULL WHERE id IN (SELECT id FROM confirmations WHERE user_id=$1 AND org_id IS NOT DISTINCT FROM $2 AND action=$3 AND status IN ('pending','confirmed') FOR UPDATE SKIP LOCKED)`, [ctx.user.id, ctx.org?.id ?? null, op.name])
         const opened = await openConfirmation(ctx, op.name, input, ask.preview, ask.ttlMinutes), next = `${ctx.connection.mode === 'single_org' ? DOES_IT : ''}${await alsoWaiting(ctx, opened.intent_id)}`
         out = { ...opened, ...(next ? { next } : {}) }
       } else {

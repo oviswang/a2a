@@ -77,10 +77,10 @@ test('nor may whoever deals with it send a secret or a place holder, in a text o
   await rejects(kim.call('handle_question', { question_id: id, version: was!['version'], action: 'ask', text: 'TODO' }), 'INVALID'); assert.deepEqual(await listed(kim, id), was); assert.deepEqual(await traces('AKIAIOSFODNN7EXAMPLE'), []); await askja.call('withdraw_question', { question_id: id })
 })
 
-test('a new preview ends the one before, so another audience or another organization needs its own approval', async () => {
+test('a later preview ends none before it, and another audience or another organization needs its own approval', async () => {
   const i = ask(), first = await askja.call('leave_question', i); await askja.approve(first.intent_id)
   const second = await askja.call('leave_question', { ...i, audience: 'owners' }); assert.equal(second.preview['谁能看到'], '你和这个组织的所有者')
-  await rejects(askja.call('leave_question', {}, { intentId: first.intent_id }), 'CONFLICT'); assert.equal((await w.sql('SELECT payload, preview FROM confirmations WHERE id=$1', [first.intent_id]))[0].payload, null)
+  await rejects(askja.call('leave_question', {}, { intentId: second.intent_id }), 'CONFIRMATION_REQUIRED'); const kept = (await askja.call('leave_question', {}, { intentId: first.intent_id })).question_id; assert.ok(await listed(kim, kept), 'as the first one said'); await askja.call('withdraw_question', { question_id: kept })
   await w.join('askja', 'guild'); const there = await at('askja', 'guild'); await askja.approve(second.intent_id); await rejects(there.call('leave_question', {}, { intentId: second.intent_id }), 'PRECONDITION')
   const other = await there.call('leave_question', ask()); assert.equal(other.status, 'confirmation_required'); const { question_id } = await askja.call('leave_question', {}, { intentId: second.intent_id }); await there.call('cancel_share', { intent_id: other.intent_id })
   assert.equal(await listed(kim, question_id), undefined, 'maintainers do not see one for owners'); assert.ok(await listed(olga, question_id))
@@ -88,10 +88,10 @@ test('a new preview ends the one before, so another audience or another organiza
   await askja.call('withdraw_question', { question_id })
 })
 
-test('leaving one and opening the next preview at the same moment: neither waits for the other in vain', async () => {
+test('leaving one and opening the next preview at the same moment: neither waits for the other in vain, and what was agreed to is left', async () => {
   const b = await at('askja'); for (let k = 0; k < 8; k++) {
     const p = await askja.call('leave_question', ask()); await askja.approve(p.intent_id); const [one] = await Promise.allSettled([askja.call('leave_question', {}, { intentId: p.intent_id }), b.call('leave_question', ask())])
-    if (one.status === 'rejected') assert.equal(one.reason.code, 'CONFLICT', one.reason.message); else await askja.call('withdraw_question', { question_id: one.value.question_id })
+    assert.ok(one.status === 'fulfilled', one.status === 'rejected' ? one.reason.message : ''); await askja.call('withdraw_question', { question_id: one.value.question_id })
     await w.sql(`UPDATE question_events SET at=at-interval '2 days'`)
   }
 })

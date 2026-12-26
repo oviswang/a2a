@@ -88,7 +88,7 @@ for (const [lang, t] of Object.entries(TALK)) test(`with one thumb, ${lang}: acc
     await ana.goto(`${s.origin}/do`); await look(ana, 'nothing')
 
     const mei = await as('mei', 390); await mei.goto(`${s.origin}/do/invite`); await look(mei, 'invite', true)
-    await mei.locator('input[name=email]').fill('zhou.lan@demo.invalid'); await mei.locator('input[name=level][value=maintainer]').check(); await mei.getByRole('button', { name: t.invite }).first().click(); await look(mei, 'invite-check')
+    await mei.locator('textarea[name=email]').fill('zhou.lan@demo.invalid'); await mei.locator('input[name=level][value=maintainer]').check(); await mei.getByRole('button', { name: t.invite }).first().click(); await look(mei, 'invite-check')
     await mei.getByRole('button', { name: t.yes }).click(); await mei.getByText(t.text).first().waitFor(); await look(mei, 'invited')
     // One press marks the whole text, with no script of ours.
     assert.equal(await mei.locator('.copy').first().evaluate((e: any) => (globalThis as any).getComputedStyle(e).userSelect), 'all')

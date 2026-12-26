@@ -6,7 +6,7 @@ import { startTestService, type Browser, type Page } from '#service/testing.ts'
 import { BUSY, fail } from '#core/errors.ts'
 import { getOp } from '#domain/registry.ts'
 import { refused } from '#service/answers.ts'
-import { share } from './assets-fixtures.ts'
+import { complete, share } from './assets-fixtures.ts'
 
 const w = await world(), s = await startTestService(w); after(() => s.close())
 w.env.orgLearning = 'on'          // leaving a question belongs to it; one test below switches it off in between
@@ -100,8 +100,8 @@ test('what cannot be tried again is over: the page says to prepare it again, and
   const l = await kim.call('leave_question', ASK), late = await at('kim', l); await over(l); await late.yes(); assert.doesNotMatch(main(await late.b.open(path(l))), /已拒绝/)
 })
 
-test('what is not complete is sent, and the page and the receipt say that it cannot be accepted like that', async () => {
-  const una = await fixed('una'), c = await una.call('prepare_share', share('skill', { title: '还缺一半', details: {} })), { b, yes } = await at('una', c), done = main(await yes()), SAYS = /内容还不完整，维护人还不能接受。请由智能体撤回这一份，补齐后再共享一次。/
+test('what is not complete in another way than that something is missing is sent, and the page and the receipt say that it cannot be accepted like that', async () => {
+  const una = await fixed('una'), c = await una.call('prepare_share', share('success', { title: '还差一处', details: { ...complete.success.details, environment_ref: 'env-unknown' } })), { b, yes } = await at('una', c), done = main(await yes()), SAYS = /内容还不完整，维护人还不能接受。请由智能体撤回这一份，补齐后再共享一次。/
   assert.match(done, SAYS); assert.doesNotMatch(done, /决定是否接受|不用再做别的/); const receipt = await una.call('commit_share', { intent_id: c.intent_id }); assert.match(receipt.next, SAYS); assert.equal(receipt.status, 'submitted')
   // The page of the proposal says the same, with what is missing, and so in English.
   const own = async () => main(await b.open(`/do/proposal/${receipt.submission_id}`)); assert.match(await own(), SAYS); await b.open('/language/en?next=/signed-in'); assert.match(await own(), /is not complete, so a maintainer cannot accept it yet/)
@@ -144,7 +144,7 @@ test('what is shared stands first, nothing empty stands in its way, and all a pe
   for (const x of [c.digest, '核对码', '无法核实内容来自哪个组织', '输入格式']) assert.deepEqual([seen.includes(x), folded.includes(x)], [false, true], x)
   assert.deepEqual([c.preview.reviewer, c.preview.flags, c.preview.readers], [null, ['origin_unknown'], 'org'], 'the preview itself is as it was')
   // For chosen people, and unfinished: who they are and what is missing stay in view.
-  await w.join('lea', 'studio'); const some = await view(await (await w.session('kai', 'claude_code', 'studio')).call('prepare_share', share('skill', { title: '只给一个人', audience: 'restricted', reader_ids: ['user_lea'], reviewer_id: 'user_lea', details: {} }))); for (const x of ['<dt>指定读者</dt><dd><ul><li>lea', '<dt>指定审核人</dt><dd>lea', '<dt>还缺少</dt>', '内容不完整，审核前需要补齐']) assert.ok(some.seen.includes(x), x)
+  await w.join('lea', 'studio'); const some = await view(await (await w.session('kai', 'claude_code', 'studio')).call('prepare_share', share('skill', { title: '只给一个人', audience: 'restricted', reader_ids: ['user_lea'], reviewer_id: 'user_lea', details: { ...complete.skill.details, search_words: ['字幕\u202e'] } }))); for (const x of ['<dt>指定读者</dt><dd><ul><li>lea', '<dt>指定审核人</dt><dd>lea', '<dt>还缺少</dt>', '内容不完整，审核前需要补齐']) assert.ok(some.seen.includes(x), x)
   // A change: why, then what differs, then the whole text. The version it changes is not called similar.
   const changing = await kai.call('prepare_share', share('skill', { asset_id: 'skill', base_revision: 1, title: '字幕重叠检查，改过' })), { seen: change } = await view(changing); assert.ok(changing.preview.similar.some((x: any) => x.ref === 'skill@1')); assert.ok(changing.preview.hints.includes('basis_missing')); assert.match(change, /<dt>基线版本<\/dt><dd>skill@1/); assert.ok(change.indexOf('<dt>差异<') > 0 && change.indexOf('<dt>差异<') < change.indexOf('<dt>正文<')); assert.doesNotMatch(change.split('<dt>相似内容<')[1]?.split('<dt>基线版本<')[0] ?? '', /skill@/); assert.doesNotMatch(change, /没有写明依据哪一份固定版本/)
 })

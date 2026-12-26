@@ -107,7 +107,7 @@ test('[D06] a failure is confirmed only if its reproduction leads to a record', 
 test('[D07] a decision needs its grounds before acceptance, and says afterwards who approved it and when', async () => {
   const { w, lin, zhou, mei } = await studio()
   const { rationale: _r, evidence_refs: _e, rejected: _x, ...bare } = complete.decision.details
-  assert.deepEqual((await gaps(lin, share('decision', { details: bare }))).sort(), ['details.evidence_refs required', 'details.rationale required'])
+  assert.deepEqual(((await rejects(lin.call('prepare_share', share('decision', { details: bare })), 'INVALID')).details!['missing'] as Obj[]).map((p) => `${p['field']} ${p['rule']}`).sort(), ['details.evidence_refs required', 'details.rationale required'])
   assert.deepEqual(await gaps(lin, share('decision', details('decision', { evidence_refs: ['ghost@1'] }))), ['details.evidence_refs ref_unavailable'])
   const { ref } = await take(lin, mei, share('decision'))
   assert.equal((await mei.call('get_version', { ref })).approval, null, 'nobody yet')

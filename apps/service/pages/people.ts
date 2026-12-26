@@ -8,8 +8,8 @@ import { fail } from '#core/errors.ts'
 import { COMPANION_SETUP } from '#core/util.ts'
 import { previewStep, previewSteps, takeStep, viewPeople } from '#domain/act.ts'
 import { leaveHere, viewLeaving } from '#domain/connect.ts'
-import { html, type Html } from '../html.ts'
-import { inLang } from '../language.ts'
+import { closingNote, html, type Html } from '../html.ts'
+import { inLang, langOf } from '../language.ts'
 import type { WebSession } from '../login.ts'
 import { pieces, type PageKit, type Tried } from './act.ts'
 
@@ -26,7 +26,7 @@ export function peoplePages(env: Env, kit: PageKit): express.Router {
     if ('choose' in v) return choose(res, me, title, v.choose, (id) => `/do/people/${id}`)
     const was = (name: string) => tried?.was(name) ?? '', action = `/do/people/${v.place.id}`, now = v.needs.slice(0, AT_ONCE)
     const who = (name: string, label: Html | string, none: string) => html`<label class="field">${label}<select name="${name}"><option value="">${none}</option>${v.keepers.map((k) => html`<option value="${k.id}"${was(name) === k.id && html` selected`}>${k.id === me.userId ? t(`${k.name}（我自己）`, `${k.name} (me)`) : k.name}</option>`)}</select></label>`
-    send(res, title, html`${notice(res, tried)}${done && html`<div class="note" role="status">${done}</div>`}<p>${t('组织：', 'Organization: ')}<strong>${v.place.name}</strong></p>
+    send(res, title, html`${notice(res, tried)}${done && html`<div class="note" role="status">${done}</div>`}<p>${t('组织：', 'Organization: ')}<strong>${v.place.name}</strong></p>${closingNote(v.place.closing, langOf(res))}
       ${!!now.length && html`<h2 id="needs">${t('这些内容现在没有维护人', 'These have no maintainer now')}</h2><p>${t('它们照常可以使用，但没有人批准新版本、处理修改建议。请指定一位。', 'They work as before, but nobody approves new versions or decides on suggested changes. Choose somebody.')}</p>
         ${v.needs.length > now.length && html`<p>${t(`共 ${v.needs.length} 项，这里先列出 ${now.length} 项。`, `${v.needs.length} in all. These are the first ${now.length}.`)}</p>`}<form method="post" action="${action}">${csrf(me)}
         ${now.length === 1 ? who(`to:${now[0]!.type}:${now[0]!.id}`, now[0]!.title!, t('请选择', 'Choose')) : html`${list(now.map((x) => x.title))}${who('all', t('全部交给', 'All of them go to'), t('请选择', 'Choose'))}
@@ -80,7 +80,7 @@ export function peoplePages(env: Env, kit: PageKit): express.Router {
     const v = await viewLeaving(env, me.userId, org), t = inLang(res)
     if (!v) return gone(res, me)
     const p = v.preview as Record<string, any>, copies = (p['可先下载的版本'] ?? []) as { ref: string; title: string }[], titles = (p['维护的内容'] ?? []) as string[], unseen = (p['未列出名称的项数'] ?? 0) as number, further = p['由你维护'] - unseen - titles.length
-    send(res, t('退出组织', 'Leave an organization'), html`${notice(res, tried)}<p>${t('组织：', 'Organization: ')}<strong>${v.org.name}</strong></p>
+    send(res, t('退出组织', 'Leave an organization'), html`${notice(res, tried)}<p>${t('组织：', 'Organization: ')}<strong>${v.org.name}</strong></p>${closingNote(v.org.closing, langOf(res))}
       ${v.last && html`<div class="warn"><p>${t('你是最后一位所有者，所以现在不能退出。请先指定另一位所有者。', 'You are the last owner, so you cannot leave now. Appoint another owner first.')}</p><p><a class="button" href="/do/invite/${v.org.id}#members">${t('指定另一位所有者', 'Appoint another owner')}</a></p></div>`}
       <h2>${t('退出以后', 'After you leave')}</h2>${list([t('你在这个组织的访问立即结束，每个智能体都一样。', 'Your access to this organization ends at once, in every agent.'), t('已批准的内容留在组织，同事照常使用，并继续显示你的名字。', 'Approved content stays with the organization, colleagues go on using it, and it goes on showing your name.'), t('你写过的反馈也会保留。你复查旧工作时写的备注会清除。', 'Feedback you wrote stays too. Notes you wrote when you looked at old work again are erased.'), t('你的其他组织和其他连接不变。', 'Your other organizations and connections do not change.'), t('已经读到、复制或下载到本地的内容无法远程收回。', 'What was already read, copied or downloaded cannot be recalled.'), t('要再加入，需要新的邀请。', 'To come back you need a new invitation.')])}
       ${!!p['注意'] && html`<p class="note">${(p['注意'] as string[]).map((x) => ours(res, x)).join(t('', ' '))}</p>`}
