@@ -313,7 +313,7 @@ test('[D04] two reviewers disagree: both reasons are kept, and nothing passes un
   assert.deepEqual(own.opinions.map((o: any) => o.reasons), kept.opinions.map((o: any) => o.reasons))
   assert.deepEqual(kept.opinions.map((o: any) => [o.reviewer, o.verdict, o.reasons]), [['kim', 'pass', '观众此时已经知道答案，不算剧透。'], ['ana', 'fail', '关键名词早于转场出现，属于剧透。']])
   assert.equal(kept.rulings[0].reasons, ruling.reasons)
-  await rejects(mei.call('set_default', change()), 'NOT_READY'); await mei.call('assign_maintainer', { type: 'capability', id: CAP, user_id: 'user_bo' }); await mei.call('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_bo' })
+  await rejects(mei.call('set_default', change()), 'NOT_READY'); await mei.confirmed('assign_maintainer', { type: 'capability', id: CAP, user_id: 'user_bo' }); await mei.confirmed('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_bo' })
   await decide(bo); assert.equal((await look(zhou)).recommendation.recommended, true, 'recommended by somebody who wrote none of it')
   await rejects(bo.call('adjudicate', { ...ruling }), 'PRECONDITION')
   await assert.rejects(w.env.db.tx({ user: 'user_mei', org: 'studio' }, (tx) => tx.run('DELETE FROM reviews')), /permission denied/, 'opinions cannot be erased')
@@ -544,7 +544,7 @@ test('a compact delivery needs its own independent pass and is stopped by a hard
 
 test('[K08] after a maintainer leaves, approved versions stay and the new maintainer can review again', async () => {
   const { w, mei, ana, bo, zhou } = await studio()
-  await twoVersions(w, ana); await mei.call('assign_maintainer', { type: 'asset', id: 'cut', user_id: 'user_ana' })
+  await twoVersions(w, ana); await mei.confirmed('assign_maintainer', { type: 'asset', id: 'cut', user_id: 'user_ana' })
   await review(bo, cutReview(1)); await decide(ana, { ...cut, to_revision: 1 })
   const kept = await look(zhou, cut)
   await ana.confirmed('leave_org', { org_id: 'studio' })

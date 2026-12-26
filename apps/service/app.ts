@@ -4,7 +4,7 @@ import { within } from '#core/db.ts'
 import { AppError, BUSY } from '#core/errors.ts'
 import { newId } from '#core/util.ts'
 import { allOps } from '#domain/registry.ts'
-import { apiRoutes } from './api.ts'
+import { apiRoutes, lookupOf } from './api.ts'
 import { bodyReader } from './bodies.ts'
 import type { ServiceConfig } from './config.ts'
 import { languages } from './language.ts'
@@ -92,7 +92,7 @@ export function createApp(base: Env, config: ServiceConfig, ops: readonly Op[] =
     }
     if (c.org) usage.add(c.org, n)
   }
-  const inTurn = <T>(c: Caller, work: () => Promise<T>, latest?: number): Promise<T> => turns.run([`person:${c.principal.userId}`, ...(c.org ? [`org:${c.org}`] : [])], work, latest)
+  const inTurn = <T>(c: Caller, work: () => Promise<T>, latest?: number): Promise<T> => c.unserved ? Promise.reject(tooMany(5)) : turns.run([`person:${c.principal.userId}`, ...(c.org ? [`org:${c.org}`] : [])], work, latest)
   const ours = (req: Request): void => { const from = req.get('origin'); if (from !== undefined && from !== config.appOrigin) throw new AppError('FORBIDDEN', '不接受来自其他网站的请求。') }
   const caller = async (req: Request): Promise<Caller> => {
     const since = Date.now(); ours(req)
@@ -105,7 +105,8 @@ export function createApp(base: Env, config: ServiceConfig, ops: readonly Op[] =
     charge(c)
     return { ...c, since }
   }
-  const mcp = mcpHandler(env, ops, inTurn), bodies = bodyReader(), json = bodies(1024 * 1024, (res) => (res.locals['caller'] as Caller).principal.userId)
+  const mcp = mcpHandler(env, ops, inTurn), bodies = bodyReader(), byName = new Map(ops.map((o) => [o.name, o]))
+  const json = bodies(1024 * 1024, (res) => (res.locals['caller'] as Caller).principal.userId, (req, res) => (req.body?.method === 'tools/call' ? lookupOf(res, byName.get(req.body.params?.name), req.body.params?.arguments) : undefined))
   app.post('/mcp', async (req, res, next) => { res.locals['caller'] = await caller(req); next() }, json, (req, res) => {
     const c = res.locals['caller'] as Caller
     // Every message is worked on at the same time and all answers are sent as one.

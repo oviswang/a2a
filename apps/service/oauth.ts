@@ -234,7 +234,7 @@ async function activeConnection(env: Env, grantId: string, userId: string) {
   return c?.['id'] && c['status'] === 'active' && c['user_id'] === userId ? c : undefined
 }
 
-export interface Caller { principal: Principal; /** When the request came in, as Date.now() gives it. */ since?: number; /** Whose request budget this uses: only an org the caller can still work in. The pipeline decides authorization again. */ org: string | null }
+export interface Caller { principal: Principal; /** When the request came in, as Date.now() gives it. */ since?: number; /** There was no place for this one, so nothing of it is done. */ unserved?: boolean; /** Whose request budget this uses: only an org the caller can still work in. The pipeline decides authorization again. */ org: string | null }
 
 /** Says where a client finds out how to sign in. */
 export const refusal = (config: ServiceConfig, status: 401 | 403, message: string, error?: string): HttpError => new HttpError(status, status === 401 ? 'UNAUTHENTICATED' : 'FORBIDDEN', message,

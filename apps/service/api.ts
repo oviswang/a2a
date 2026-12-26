@@ -5,7 +5,7 @@ import { execute, unanswered, type CallOptions } from '#core/execute.ts'
 import { AppError, fail } from '#core/errors.ts'
 import { ingestReceipt, type OrgTurn } from '#domain/receipts.ts'
 import { answer, refused } from './answers.ts'
-import type { bodyReader } from './bodies.ts'
+import type { bodyReader, Lookup } from './bodies.ts'
 import type { ServiceConfig } from './config.ts'
 import type { Caller } from './oauth.ts'
 import { openapi } from './openapi.ts'
@@ -25,10 +25,15 @@ export async function runInTurn(inTurn: InTurn, env: Env, c: Caller, op: Op, inp
     env.log('op.failed', { op: op.name, code: none.code, request_id: opts.requestId ?? null }); throw none       // execute() logs what began
   }
 }
+/** For bodies.ts: how long this call may wait for a place, if it is a lookup. One that finds none ends in runInTurn(), like any other that nobody answered. */
+export function lookupOf(res: Response, op: Op | undefined, input: unknown): Lookup | undefined {
+  const c = res.locals['caller'] as Caller, l = op?.lookup?.((input ?? {}) as Record<string, unknown>)
+  return l && { latest: l.all === undefined ? Infinity : (c.since ?? Date.now()) + l.all, unserved: () => { res.locals['caller'] = { ...c, unserved: true } satisfies Caller } }
+}
 
 export function apiRoutes(env: Env, config: ServiceConfig, ops: readonly Op[], bodies: ReturnType<typeof bodyReader>, callerOf: (req: Request) => Promise<Caller>, inTurn: InTurn, events: { arrived(id: string, ip: string): void; inTurn: OrgTurn; verified(id: string): void }): express.Router {
   const r = express.Router(), byName = new Map(ops.map((o) => [o.name, o]))
-  const person = (res: Response) => (res.locals['caller'] as Caller).principal.userId, body = bodies(1024 * 1024, person)
+  const person = (res: Response) => (res.locals['caller'] as Caller).principal.userId, body = bodies(1024 * 1024, person, (req, res) => lookupOf(res, byName.get(String(req.params['name'])), (req.body as { input?: unknown } | undefined)?.input))
   // Raw imports are larger; the operation itself enforces rows, fields and formats.
   const importBody = bodies(6 * 1024 * 1024, person)
   const parse: express.RequestHandler = (req, res, next) => (/import/.test(req.path) ? importBody : body)(req, res, next)

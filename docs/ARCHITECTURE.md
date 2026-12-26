@@ -67,7 +67,7 @@ the person's own pages (/do) ───────────── browser ses
    adaptation state, and the default pointer.
 8. **Unknown stays unknown.** Never fill in zero, never infer adoption from a read, never link by
    closeness in time or by display name.
-9. **Logs, audit rows and errors carry names and codes, never content**, arguments, paths or tokens. `clean_up` deletes audit rows after 365 days, all but approvals (migration 047).
+9. **Logs, audit rows and errors carry names and codes, never content**, arguments, paths or tokens. `clean_up` deletes audit rows after 365 days, all but approvals and stops, whose reason is read from there (migration 047).
     A refusal names the connection and org; more than 30 a minute from one connection logs `access.alert`.
 10. **Every write ends by checking the caller again** (`stillAllowed` in `core/execute.ts`): connection and
     membership are locked `FOR SHARE NOWAIT` as the last statement, so a write that waited while its caller was

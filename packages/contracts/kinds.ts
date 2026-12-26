@@ -156,9 +156,11 @@ export function hintsFor(kind: Kind, assetId: string, payload: Obj, details: Obj
 /** Kept, but only as "to be confirmed": nobody can reproduce it from what was supplied. */
 export const lacksReproducer = (kind: Kind, details: Obj): boolean => kind === 'failure' && !details['reproducer_ref']
 
-/** Lists that are longer than allowed. Asked before anything compares their members, and told alone: the rest comes next, once they fit. */
-const longLists = (kind: Kind, payload: Obj, details: Obj): Problem[] =>
-  tooLong({ properties: { payload: payloadSchema(kind), details: DETAILS[kind] } }, { payload, details }).filter((l) => l.rule === 'maxItems').map((l) => ({ field: l.path.slice(1).replaceAll('/', '.'), rule: l.rule }))
+/** Whether a list in it has more than `most` entries, or a `type`, which names a few of seven, more than a hundred. Validators compare the entries of a list with each other. */
+const crowded = (v: unknown, most: number, name = ''): boolean => !!v && typeof v === 'object' && (Array.isArray(v) && v.length > (name === 'type' ? 100 : most) || Object.entries(v).some(([k, x]) => crowded(x, most, k)))
+/** Lists far longer than allowed are told alone, before anything compares their entries. One that is a little too long is named with everything else that is wrong. */
+const longLists = (kind: Kind, payload: Obj, details: Obj): Problem[] => (!crowded({ payload, details }, 200) ? [] :
+  tooLong({ properties: { payload: payloadSchema(kind), details: DETAILS[kind] } }, { payload, details }).filter((l) => l.rule === 'maxItems').map((l) => ({ field: l.path.slice(1).replaceAll('/', '.'), rule: l.rule })))
 
 function schemaProblems(part: 'payload' | 'details', v: ValidateFunction, value: unknown): Problem[] {
   if (v(value)) return []
@@ -290,9 +292,8 @@ const RULES: Record<Kind, (p: Obj, d: Obj, bad: Bad) => void> = {
 }
 /** One character before the @ and two after the dot are enough to know, so nothing here is read twice. */
 export const hasContact = (v: unknown): boolean => typeof v === 'string' && /[\w.+-]@[\w-]+\.[a-z]{2}|(?<!\d)1[3-9]\d{9}(?!\d)/i.test(v)
-/** Nothing in a schema of ours has more than a thousand entries, and `type` names a few of seven; the check of it compares them with each other. */
-const MOST = 1000, crowded = (v: unknown, name = ''): boolean => !!v && typeof v === 'object' && (Array.isArray(v) && v.length > (name === 'type' ? 100 : MOST) || Object.entries(v).some(([k, x]) => crowded(x, k)))
-function validSchema(s: Obj): boolean { if (crowded(s)) return false; try { return ajv.validateSchema(s) === true } catch { return false } }
+/** Nothing in a schema of ours has more than a thousand entries. */
+function validSchema(s: Obj): boolean { if (crowded(s, 1000)) return false; try { return ajv.validateSchema(s) === true } catch { return false } }
 
 /** callable: everybody finds it with its inputs and outputs; the steps stay with those who maintain or review it. */
 export type Audience = 'org' | 'restricted' | 'callable'

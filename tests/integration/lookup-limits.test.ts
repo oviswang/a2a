@@ -55,7 +55,11 @@ test('waiting in line counts, a full line is no answer, and neither says that th
   await new Promise((r) => setTimeout(r, 300))
   // All four places of the organization are taken: this one never starts, and still ends in time.
   const waited = await timed(s.http(lin!, 'suggest_assets', { input: LOOK })); gaveUp(waited.r, ALONE); assert.ok(waited.ms >= 3_500 && waited.ms < 5_500, `${waited.ms} ms`)
-  // Then the line of one person is full as well: 4 places and 40 behind them.
+  // The same for somebody whose own four places are taken, over MCP as well, and anything else of theirs goes on waiting.
+  const rpc = async (token: string) => { const r = await fetch(`${s.origin}/mcp`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'suggest_assets', arguments: LOOK } }) }); return await r.json() as Obj }
+  const [own, tool] = await Promise.all([timed(s.http(mei!, 'suggest_assets', { input: LOOK })), timed(rpc(mei!))]); gaveUp(own.r, ALONE); assert.equal(tool.r['result'].structuredContent.message, own.r.body.message)
+  for (const x of [own, tool]) assert.ok(x.ms >= 3_500 && x.ms < 5_500, `${x.ms} ms`)
+  // Then the line of one person is full as well: 4 places and 20 behind them.
   stuck.push(...hold(zhou!, 44)); await new Promise((r) => setTimeout(r, 800))
   const [alone, asked, search, other] = await Promise.all([timed(s.http(zhou!, 'suggest_assets', { input: LOOK })), s.http(zhou!, 'suggest_assets', { input: { ...LOOK, explicit: true } }), s.http(zhou!, 'search_assets', { input: { query: '字幕' } }), s.http(zhou!, 'get_version', { input: { ref: 'skill@1' } })])
   gaveUp(alone.r, ALONE); assert.ok(alone.ms < 3_000, 'at once'); gaveUp(asked, ASKED); gaveUp(search, ASKED); assert.equal(other.status, 429, 'anything else is told to come back')

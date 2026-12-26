@@ -24,10 +24,10 @@ const days = (what: keyof typeof SAYS): number => { const [a, b] = SAYS[what].ma
 test('invitations and the record of who read what go after as many days as the policy says, and not a day earlier', async () => {
   const w = await world(), old = days('invitation'), record = days('record')
   await w.sql(`INSERT INTO invitations(org_id,invitation_id,org_name,inviter_alias,inviter_email,target_email,permissions,status,expires_at,created_by) SELECT 'studio','i_'||s||'_'||d,'x','mei','mei@demo.invalid','somebody@demo.invalid','{member}',s,$1::timestamptz-make_interval(days => d),'user_mei' FROM unnest('{pending,declined,revoked}'::text[]) s, unnest($2::int[]) d`, [w.clock, [old - 1, old + 1]])
-  await w.sql(`INSERT INTO audit_log(org_id,actor,action,object_ref,at) SELECT 'studio', 'user_lin', a, a||d, now()-make_interval(days => d) FROM unnest('{asset.read,version.approved}'::text[]) a, unnest($1::int[]) d`, [[record - 1, record + 1]])
+  await w.sql(`INSERT INTO audit_log(org_id,actor,action,object_ref,at) SELECT 'studio', 'user_lin', a, a||d, now()-make_interval(days => d) FROM unnest('{asset.read,version.approved,version.suspended}'::text[]) a, unnest($1::int[]) d`, [[record - 1, record + 1]])
   await cleanUp(w.env)
   assert.deepEqual((await w.sql('SELECT invitation_id AS i FROM invitations ORDER BY 1')).map((r) => r.i), ['declined', 'pending', 'revoked'].map((s) => `i_${s}_${old - 1}`))
-  assert.deepEqual((await w.sql(`SELECT object_ref AS r FROM audit_log ORDER BY 1`)).map((r) => r.r), [`asset.read${record - 1}`, `version.approved${record - 1}`, `version.approved${record + 1}`], 'who approved something is shown with it and stays')
+  assert.deepEqual((await w.sql(`SELECT object_ref AS r FROM audit_log ORDER BY 1`)).map((r) => r.r), [`asset.read${record - 1}`, `version.approved${record - 1}`, `version.approved${record + 1}`, `version.suspended${record - 1}`, `version.suspended${record + 1}`], 'who approved something, and why something was stopped, is shown with it and stays')
   assert.equal(days('rest'), 30)
   // The service's own login reaches neither, and cannot shorten the record by naming another day.
   for (const t of ['audit_log', 'invitations']) await assert.rejects(w.env.db.tx({ org: 'studio', user: 'user_mei' }, (tx) => tx.run(`DELETE FROM ${t}`)), /permission denied/, t)

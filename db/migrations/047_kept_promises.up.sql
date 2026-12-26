@@ -2,7 +2,7 @@
 -- An invitation holds two addresses, and the record of actions says who read what. Neither may be deleted by a2a_app, so clean_up does it as the owner.
 SELECT allow_owner_lookup('invitations');
 SELECT allow_owner_lookup('audit_log');
-CREATE INDEX audit_log_age ON audit_log (at) WHERE action <> 'version.approved';
+CREATE INDEX audit_log_age ON audit_log (at) WHERE action NOT IN ('version.approved','version.suspended');
 
 CREATE OR REPLACE FUNCTION clean_up(p_now timestamptz, p_most integer) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE old timestamptz := p_now - interval '30 days'; n bigint; total bigint := 0;
@@ -21,8 +21,8 @@ BEGIN
   -- Whatever became of it: accepted, declined, withdrawn or never answered.
   DELETE FROM invitations WHERE ctid = ANY(ARRAY(SELECT ctid FROM invitations WHERE expires_at < old LIMIT p_most));
   GET DIAGNOSTICS n = ROW_COUNT; total := total + n;
-  -- By the clock of the database: whoever calls this must not be able to shorten the record. Who approved a decision, and when, is shown with it and stays.
-  DELETE FROM audit_log WHERE ctid = ANY(ARRAY(SELECT ctid FROM audit_log WHERE action <> 'version.approved' AND at < now() - interval '365 days' ORDER BY at LIMIT p_most));
+  -- By the clock of the database: whoever calls this must not be able to shorten the record. Who approved a version, and why one was stopped, is shown with it and stays.
+  DELETE FROM audit_log WHERE ctid = ANY(ARRAY(SELECT ctid FROM audit_log WHERE action NOT IN ('version.approved','version.suspended') AND at < now() - interval '365 days' ORDER BY at LIMIT p_most));
   GET DIAGNOSTICS n = ROW_COUNT; total := total + n;
   IF total < p_most THEN INSERT INTO upkeep VALUES ('clean_up', now()) ON CONFLICT (job) DO UPDATE SET finished_at = excluded.finished_at; END IF;
   RETURN total;

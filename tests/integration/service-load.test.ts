@@ -19,7 +19,7 @@ const PATHS = ['/v1/ops/whoami', '/v1/imports/preview', '/mcp']
 test('a compressed body is refused by name, and nothing is unpacked', async () => {
   for (const path of PATHS) for (const encoding of ['gzip', 'br', 'deflate']) {
     const r = await send(path, gzipSync('{"input":{}}'), { 'content-encoding': encoding })
-    assert.equal(r.status, 415, path); assert.match(r.body.message, /不接受压缩/)
+    assert.equal(r.status, 415, path); assert.match(r.body.message, /Compressed request bodies are not accepted/)
   }
   assert.equal((await send('/v1/ops/whoami', '{"input":{}}', { 'content-encoding': 'identity' })).status, 200)
 })
@@ -27,7 +27,7 @@ test('a compressed body is refused by name, and nothing is unpacked', async () =
 test('a body with far more values than any operation takes is refused before it is parsed', async () => {
   for (const [path, size] of [['/v1/ops/whoami', MB], ['/v1/imports/preview', 6 * MB], ['/mcp', MB]] as const) for (const unit of ['[],', '{},', '1,', '{"a":[1]},']) {
     const n = Math.floor((size - 100) / unit.length), r = await send(path, `{"input":[${unit.repeat(n)}0]}`)
-    assert.equal(r.status, 422, `${path} ${unit}`); assert.match(r.body.message, /值过多/)
+    assert.equal(r.status, 422, `${path} ${unit}`); assert.match(r.body.message, /too many values/)
   }
   // What stands inside a string is text, however it looks.
   const text = JSON.stringify({ input: { query: `${'[],{}\\",'.repeat(5000)}"[,` } })

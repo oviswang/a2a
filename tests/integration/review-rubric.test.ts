@@ -172,7 +172,7 @@ test('a pass by a judgment that was withdrawn can neither keep a dispute open no
   const ruling = { target: `capability:${CAP}@2`, sample_digest: 'sample-one', env_id: 'env-a', verdict: 'pass', reasons: '第一位的依据充分。' }, asked = await kim.call('adjudicate', ruling); await kim.approve(asked.intent_id)
   assert.equal(asked.status, 'confirmation_required')
   await mei.call('suspend_version', { ref: by, reason: 'wrong_content' })
-  await mei.call('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_ana' })
+  await mei.confirmed('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_ana' })
   // Both the ruling already shown and a new one: the pass it would confirm rests on nothing any more.
   await rejects(kim.call('adjudicate', {}, { intentId: asked.intent_id }), 'PRECONDITION'); await rejects(eva.call('adjudicate', ruling), 'PRECONDITION')
   assert.deepEqual(codes(await rejects(ana.call('set_default', change()), 'FORBIDDEN').then(async () => { await mei.confirmed('assign_maintainer', { type: 'capability', id: CAP, user_id: 'user_ana' }); return rejects(ana.call('set_default', change()), 'NOT_READY') })), ['sample_failed', 'no_independent_pass'])

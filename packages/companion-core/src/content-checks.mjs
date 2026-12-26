@@ -142,6 +142,7 @@ export function scan(value, { executable = true, stored = false } = {}, path = '
     if (key && credential(`${key}="${text}"`)) found.push('credential_assignment')       // {"password": "..."} says so only with its key
     return [...new Set(found)].map((rule) => ({ rule, path: path || '/' }))
   }
-  if (value && typeof value === 'object') return Object.entries(value).flatMap(([k, v]) => [...scan(k, { executable: false, stored }, `${path}/key`), ...scan(v, { executable, stored }, `${path}/${k}`, Array.isArray(value) ? key : k)])
+  if (Array.isArray(value)) return value.flatMap((v, i) => scan(v, { executable, stored }, `${path}/${i}`, key))
+  if (value && typeof value === 'object') return Object.entries(value).flatMap(([k, v]) => [...scan(k, { executable: false, stored }, `${path}/key`), ...scan(v, { executable, stored }, `${path}/${k}`, k)])
   return []
 }
