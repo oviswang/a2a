@@ -126,6 +126,12 @@ the person's own pages (/do) ───────────── browser ses
     each time. Taking back (`withdraw_question`, leaving, removal) erases every text of the question, also in what others have open about it; the empty row stays, so
     that taking back does not give new tries on the same day. Only an answer that leads to a method settles a question; all others stay on the open list. Exports leave
     them out and say so once, without a number. `Op.onlyLatest`: a new preview ends the earlier ones of the same person for the same operation.
+21. **A correction comes back to whoever reported the problem and to their own old work, when they ask, and touches neither.** Three facts stay apart, in fields and in
+    words: there is a corrected version (`my_feedback_receipts`), the person looked at their old work again (`to_recheck` of `my_affected_uses`, `use_rechecks`), somebody else
+    succeeded with it (reuse, by receipts of the business). A recheck is the person's own word: it makes no receipt, delivery, reuse or check, nobody else gets it or a number of
+    it, and its note is erased when they leave. Work without a recorded use is unknown, never "not affected". What was concluded when an issue was closed is kept by a trigger
+    (`keep_closing`, migration 045) whenever it is opened again, because several places open issues again. Feedback written after a closing opens the issue again, also about the
+    same use; a tool that sends the same attempt twice does not. Only `to_recheck`, recording a recheck and `issue_id` in `give_feedback` belong to `ORG_LEARNING`.
 
 ## Connecting
 

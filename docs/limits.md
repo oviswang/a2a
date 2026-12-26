@@ -11,6 +11,7 @@
 - Restoring a backup brings back members, grants and licenses that were removed, revoked or expired early since then. Everything is locked and only owners can enter until an owner has checked them and withdrawn again what should stay withdrawn. An owner removed after the backup comes back as an owner too, so the operator has to deal with that first.
 - A question left for the organization shows no name. In a small organization, or from what it says, somebody may still guess who asked, and also when a question disappears just as a person leaves. Taking it back erases its text here at once, but not what a maintainer has already read, and backups keep it until they expire.
 - Whoever operates the service can reach the database, and so can see who left a question.
+- When a problem was corrected, only old work with a recorded use is listed for another look, for 180 days. Work that was never recorded may be affected too. What somebody writes after looking again is their own word and proves nothing.
 - The service answers agents in English. The Companion's own prompts are in Chinese. Agents usually answer you in your language.
 - After you connect a client to another organization or with another account, an old conversation still holds what was read there before. The service cannot see or clear that. Open a new conversation.
 
@@ -27,5 +28,6 @@
 - 从备份恢复后，备份之后移除的成员、撤销的授权，以及撤销或提前结束的许可都会重新生效。核对完之前一切锁定，只有所有者能进入；所有者要把该撤的重新撤掉。备份之后才被移除的所有者也会恢复为所有者，须先由运营方处理。
 - 留给组织的提问不显示名字。但组织很小时，或者从内容本身，别人仍可能猜到是谁问的。有人退出或被移除时，其提问同时消失，也可能让人猜到。撤回会立即清除这里的文字，但维护人已经读到的收不回，备份里的要等备份到期。
 - 服务的运营方能接触数据库，因此能查到提问是谁留下的。
+- 问题有了修订以后，只能列出 180 天内登记过使用的旧工作，供本人再看一次。没有登记的也可能受影响。本人看过后写下的结果是本人的说明，不能当作证明。
 - 服务用英文回答智能体，个人端自己的提示只有中文。智能体通常会用你的语言回答。
 - 一个客户端换了组织或账号以后，旧对话里还留着以前读到的内容。服务看不到，也清除不了。请新开一个对话。
