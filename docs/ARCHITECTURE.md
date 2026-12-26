@@ -73,6 +73,9 @@ the person's own pages (/do) ───────────── browser ses
 12. **Every operation says what it returns.** `packages/domain/schemas/<area>.ts` holds its output schema and one
     synthetic example; the registry refuses to load without them, and `Session.raw` in the tests fails on an answer
     or a field that is not described. Only content that people write themselves may be left open, with a description.
+    Clients are told less (`promised` in `apps/service/answers.ts`): types, identifiers and states. A conversation keeps the descriptions
+    it began with, also while the service is replaced, and a strict client drops an answer that does not fit. So a word for people is any
+    text there, and other fields may be missing. `tests/releases` keeps what each live release told; the test compares every answer with it.
     One that writes also has its place in `packages/domain/effects.ts`: it adds, changes, removes, or is a switch of the person's own.
     Clients get that as `destructiveHint`, and it has nothing to do with approval. Take the place from the handler, not from the name.
 13. **Nothing is pushed to people.** What waits for a person is told once, as a few counts and references (`attention`,
