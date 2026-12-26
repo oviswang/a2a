@@ -3,6 +3,7 @@ import addFormats from 'ajv-formats'
 import type { Ctx, Env, Op, OrgScope, Permission, Principal, Result } from './types.ts'
 import type { Tx } from './db.ts'
 import { AppError, fail, fromDatabase } from './errors.ts'
+import { tooLong } from './bounds.ts'
 import { storedBytes } from './usage.ts'
 import { digestOf, newId, sha256, UNTRUSTED, type Json } from './util.ts'
 
@@ -10,11 +11,15 @@ const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false, 
 ;(addFormats as unknown as (a: Ajv2020) => void)(ajv)
 const validators = new WeakMap<object, ValidateFunction>()
 export function validate(schema: Record<string, unknown>, value: unknown): string[] {
+  const long = tooLong(schema, value)
+  if (long.length) return long.map((l) => `${l.path || '/'} ${l.rule}`)
   let v = validators.get(schema)
   if (!v) { v = ajv.compile(schema); validators.set(schema, v) }
   // Names and rules only: echoing rejected values could leak them into logs.
-  return v(value) ? [] : (v.errors ?? []).map((e) => `${e.instancePath || '/'} ${e.keyword}${e.keyword === 'required' ? ':' + e.params['missingProperty'] : e.keyword === 'additionalProperties' ? ':' + e.params['additionalProperty'] : ''}`)
+  return v(value) ? [] : (v.errors ?? []).map((e) => `${e.instancePath || '/'} ${e.keyword}${e.keyword === 'required' ? ':' + e.params['missingProperty'] : e.keyword === 'additionalProperties' ? ':' + e.params['additionalProperty'] : ''}`.slice(0, 200))
 }
+/** Enough to repair a call with. The rest is only counted: an answer must not grow with what was wrong. */
+const MOST_PROBLEMS = 20
 
 export interface CallOptions { idempotencyKey?: string | undefined; intentId?: string | undefined; requestId?: string | undefined }
 
@@ -134,7 +139,7 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
       const intentId = op.confirm ? opts.intentId : undefined
       if (intentId === undefined) {
         const problems = validate(op.input, input)
-        if (problems.length) fail('INVALID', '输入格式不正确。', { problems })
+        if (problems.length) fail('INVALID', '输入格式不正确。', { problems: problems.slice(0, MOST_PROBLEMS), ...(problems.length > MOST_PROBLEMS ? { more_problems: problems.length - MOST_PROBLEMS } : {}) })
       }
       if (!op.write) return op.handler(ctx, input)
       if (op.repeatable) {
