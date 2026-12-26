@@ -17,7 +17,7 @@ test('the reader finds the texts of every page, with their Chinese, and numbers 
 })
 
 /** Texts with a value already in them, which no catalogue can know. A file only ever gets fewer; one that is done is taken off the list. */
-const STILL: Record<string, number> = { 'pages/act.ts': 18, 'pages/confirm.ts': 11, 'pages/join.ts': 8, 'pages/keeping.ts': 4, 'pages/people.ts': 8, 'pages/questions.ts': 7, 'web.ts': 8 }
+const STILL: Record<string, number> = { 'pages/act.ts': 18, 'pages/keeping.ts': 4, 'pages/people.ts': 8, 'pages/questions.ts': 7 }
 test('a text with a value in it keeps the two apart: t(z`…`, e`…`)', () => {
   for (const [file, all] of untagged) assert.ok(all.length <= (STILL[file] ?? 0), `${file}: write these as z\`…\`, e\`…\`:\n${all.join('\n')}`)
 })
