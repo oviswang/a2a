@@ -83,3 +83,26 @@ export function schema<T>(s: T): T {
   if (!isRecord(s)) return s
   return Object.fromEntries(Object.entries(s).map(([k, v]) => [k, k === 'enum' && Array.isArray(v) ? v.map((x) => (typeof x === 'string' ? label(x) : x)) : k === 'const' && typeof v === 'string' ? label(v) : schema(v)])) as T
 }
+
+const wordsOf = (s: Record<string, unknown>): unknown[] | undefined => (Array.isArray(s['enum']) ? s['enum'] : 'const' in s ? [s['const']] : undefined)
+/** Words that people read are Chinese where they are made; codes never are. */
+const forPeople = (s: Record<string, unknown>): boolean => !!wordsOf(s)?.some((x) => typeof x === 'string' && /\p{Script=Han}/u.test(x))
+/** What a program goes by: an identifier, or a state in a word of its own. Never something that may be null. */
+const lasts = (name: string, s: unknown): boolean => isRecord(s) && !(wordsOf(s)?.includes(null) || [s['type']].flat().includes('null')) && !forPeople(s) && (/(^|_)(id|ref|url)$/.test(name) || 'pattern' in s || !!wordsOf(s))
+/**
+ * A schema of answers as clients are given it. A conversation keeps it for as long as it is open, also while the service is replaced, and a strict client
+ * drops an answer that does not fit, although the work is done. So this promises only what lasts: types, identifiers and states. A word for people may be
+ * any text, and any other field may be missing one day. What is answered today is narrower: the tests hold every answer against `schema`.
+ */
+export function promised(s: Record<string, unknown>): Record<string, unknown> {
+  const inner = (v: unknown): unknown => (Array.isArray(v) ? v.map(inner) : isRecord(v) ? promised(v) : v)
+  if (forPeople(s)) {
+    const { enum: _, const: __, ...rest } = s, said = wordsOf(s)!, now = said.filter((x) => typeof x === 'string').map(label).join(' / ')
+    return { ...rest, type: said.includes(null) ? ['string', 'null'] : 'string', description: [rest['description'], `Words for people, which may change. Now: ${now}`].filter(Boolean).join(' ') }
+  }
+  const properties = isRecord(s['properties']) ? s['properties'] : undefined, required = (s['required'] as string[] | undefined)?.filter((k) => lasts(k, properties?.[k]))
+  return {
+    ...s, ...(properties ? { properties: Object.fromEntries(Object.entries(properties).map(([k, v]) => [k, inner(v)])) } : {}), ...(required ? { required } : {}),
+    ...Object.fromEntries(['items', 'anyOf', 'additionalProperties'].filter((k) => k in s).map((k) => [k, inner(s[k])])),
+  }
+}

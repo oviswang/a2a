@@ -37,10 +37,13 @@ before(async () => {
     await x.query(`INSERT INTO oauth_store(model,id,payload) VALUES ('RefreshToken','SIGN-IN-SECRET','{}')`); await x.query(`INSERT INTO web_sessions(token_hash,user_id,csrf,expires_at) VALUES ('h','user_large-p1','c',now()+interval '1 day')`)
     await x.query(`INSERT INTO exports(org_id,export_id,requested_by,connection_id,scope,status,rights_epoch,membership_epoch,expires_at) VALUES ('large','exp','user_large-p1','conn_owner','{}','queued',1,1,now()+interval '1 day')`)
     await x.query(`INSERT INTO outbox(org_id,topic,event_key) VALUES ('large','export.build','exp'), ('one','impact.rebuild','x')`)
+    // What only the person concerned may read, also about somebody else's organization and from before any organization was chosen.
+    await x.query(`INSERT INTO attention_told(org_id,user_id,told_at) VALUES ('large','user_large-p1',now()), ('large','user_large-p2',now()), ('one','user_one-p1',now())`)
+    await x.query(`INSERT INTO idempotency(actor,org_id,client,operation,key,digest) VALUES ('user_large-p1','large','c','report_use','k','d'), ('user_large-p1','','c','create_org','k','d')`)
     await x.query('ANALYZE')
   })
   // Nothing may be installed or looked up from here.
-  for (const [name, does] of [['npm', 'exit 0'], ['curl', 'echo 192.0.2.7'], ['sudo', 'exit 1'], ['apt-get', 'exit 1']] as const) { writeFileSync(join(home, name), `#!/bin/sh\n${does}\n`); chmodSync(join(home, name), 0o755) }
+  for (const [name, does] of [['npm', 'exit 0'], ['curl', 'echo 192.0.2.7'], ['sudo', 'exit 1'], ['apt-get', 'exit 1'], ['git', '[ "$1" != ls-tree ] || ls -d db/migrations/*']] as const) { writeFileSync(join(home, name), `#!/bin/sh\n${does}\n`); chmodSync(join(home, name), 0o755) }
 })
 after(async () => { await p?.drop(); await c.end(); rmSync(home, { recursive: true }) })
 
@@ -67,7 +70,7 @@ test('the operator rehearses a restore with one command: every check passes, pro
   const before = await fingerprint(), r = rehearse(), code = await r.ended, said = r.said()
   if (full) console.log(said)
   assert.equal(code, 0, said); assert.doesNotMatch(said, /✗/); assert.match(said, /✓ 全部通过/)
-  for (const line of [/张表的行数与备份时的生产库相同/, /张表逐行内容相同/, /撤销、停用、有效版本和在途任务的数量相同/, /业务结果和成本的合计相同/, /没有指定组织时，\d+ 张受保护的表都读不到内容（其中 \d+ 张有内容/, /没用过的邀请全部作废，业务连接逐个暂停/, /权限与这份代码新建的库相同/, /逐个进入 3 个组织/, /恢复前的 2 个连接全部失效/, /所有者重新登录后可以进入/, /其他成员重新登录后，核对完之前进不去/,
+  for (const line of [/张表的行数与备份时的生产库相同/, /张表逐行内容相同/, /撤销、停用、有效版本和在途任务的数量相同/, /业务结果和成本的合计相同/, /没有指定组织时，\d+ 张受保护的表都读不到内容（其中 \d+ 张有内容/, /没用过的邀请全部作废，业务连接逐个暂停/, /权限与这份代码新建的库相同/, /逐个进入 3 个组织/, /✓ 其中 4 张表只有本人能读，逐个以本人身份读过：自己的都在，别人的读不到/, /恢复前的 2 个连接全部失效/, /所有者重新登录后可以进入/, /其他成员重新登录后，核对完之前进不去/,
     /已移除或离开的人重新登录后也进不去/, /旧的登录会话和令牌不在备份里/, /所有组织都已暂停/, /排队中的后台任务 2/, /未完成的导出 1/, /已撤销的许可 3/, /核对用时/, /最新一条记录比它早/, /备份和临时数据库已删除/, /把刚才加入的 IP 从数据库的网络访问设置里删掉/]) assert.match(said, line)
   // Counts and times only: no address, password, organization, person, title or amount.
   for (const secret of [new URL(p.source).password, p.owner, p.from, 'large', 'user_', '演练组织', '要点', '45600', '91201', 'SIGN-IN-SECRET', '127.0.0.1']) assert(!said.includes(secret), secret)
@@ -156,6 +159,22 @@ test('a table that production leaves open to everybody is found, also while it i
   const r = rehearse(); assert.equal(await r.ended, 1, r.said()); assert.match(r.said(), /✗ 行级隔离、函数和服务的权限与这份代码新建的库相同/); assert.match(r.said(), /有 1 项没有通过/); await nothingLeft()
 })
 
+test('which tables only the person concerned can read comes from the rules in the database: a new one raises no false alarm, and one that lost its rows is found', async (t) => {
+  t.after(() => sql('DROP TABLE IF EXISTS told_later'))
+  await sql(`INSERT INTO attention_told(org_id,user_id,told_at) VALUES ('large','user_large-p1',now()) ON CONFLICT DO NOTHING`)      // gone if the test that takes the structure back ran before
+  await sql(`CREATE TABLE told_later(org_id text, reader text)`); await sql(`INSERT INTO told_later VALUES ('large','user_large-p2'), ('one','user_one-p1')`)
+  await sql('ALTER TABLE told_later ENABLE ROW LEVEL SECURITY'); await sql('ALTER TABLE told_later FORCE ROW LEVEL SECURITY'); await sql('GRANT SELECT ON told_later TO a2a_app'); await sql(`ALTER TABLE told_later OWNER TO ${p.owner}`)
+  await sql(`CREATE POLICY self ON told_later USING (org_id=app_org() AND reader=app_user())`); await withClient(p.source, (x) => x.query(`SELECT allow_backup('told_later')`))
+  // This code does not know the table, which is all there is to say about it.
+  const r = rehearse(); assert.equal(await r.ended, 1, r.said()); assert.match(r.said(), /✗ 行级隔离、函数和服务的权限与这份代码新建的库相同/); assert.match(r.said(), /✓ 其中 5 张表只有本人能读/); assert.match(r.said(), /有 1 项没有通过/); await nothingLeft()
+  // Rows that nobody can reach any more, and rows that somebody else can.
+  for (const rule of [`org_id=app_org() AND reader=app_user() AND reader<>'user_one-p1'`, `org_id=app_org() AND (reader=app_user() OR app_user()='user_large-p2')`]) {
+    if (rule.includes('OR')) await sql(`INSERT INTO told_later VALUES ('large','user_large-p1')`)
+    await sql('DROP POLICY self ON told_later'); await sql(`CREATE POLICY self ON told_later USING (${rule})`)
+    const other = rehearse(); assert.equal(await other.ended, 1, other.said()); assert.match(other.said(), /✗ 其中 5 张表只有本人能读.*：told_later/); assert.match(other.said(), /有 2 项没有通过/); await nothingLeft()
+  }
+})
+
 test('a database that cannot be reached is said in words, without its address or login', async () => {
   for (const [paste, code] of [[`postgresql://a2a_admin:s3cretpw@dpg-secret-a.nowhere.invalid:5432/a2a_live`, /（E\w+）/], [`${p.source}_gone?sslmode=disable`, /（3D000）/]] as const) {
     const r = rehearse(paste); assert.equal(await r.ended, 1); assert.match(r.said(), /✗ 演练中断：连不上数据库/); assert.match(r.said(), code)
@@ -167,7 +186,7 @@ test('a database that cannot be reached is said in words, without its address or
 test('an upgrade that could not finish says that nothing is lost, that it can be run again and what to close', async () => {
   const r = rehearse(`${p.source}_gone?sslmode=disable`, 'upgrade'); assert.equal(await r.ended, 1)
   assert.match(r.said(), /✗ 数据库结构没有更新完。[\s\S]*再运行同一条命令[\s\S]*把刚才加入的 IP/); assert.doesNotMatch(r.said(), /✓/)
-  const again = rehearse(undefined, 'upgrade'); assert.equal(await again.ended, 0, again.said()); assert.match(again.said(), /✓ 数据库.*服务不用改连接串/)
+  const again = rehearse(undefined, 'upgrade'); assert.equal(await again.ended, 0, again.said()); assert.match(again.said(), /✓ 数据库.*服务不用改连接串/); assert.doesNotMatch(again.said(), /没有查到/)
 })
 
 test('access taken away before a rollback or a restore stays away: the release in production, older tables and an older backup, over HTTP', { timeout: 110_000 }, async () => {

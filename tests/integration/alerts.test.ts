@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer as createHttp } from 'node:http'
 import { createServer, globalAgent } from 'node:https'
 import type { AddressInfo, LookupFunction } from 'node:net'
@@ -13,6 +13,7 @@ import { MAX_ATTEMPTS } from '#domain/worker.ts'
 import { Alerts, isPublic, publicOnly, webhook, webhookUrl } from '#service/alerts.ts'
 import { loadConfig } from '#service/config.ts'
 import { world } from '../harness.ts'
+import { migrate } from '../../scripts/migrate.ts'
 
 const root = fileURLToPath(new URL('../../', import.meta.url)), MIN = 60_000
 const collect = (fail = () => false) => {
@@ -130,8 +131,43 @@ test('operator.sh on a phone: what is pasted stays unseen, and the answer is pla
   for (const [what, says] of [['stop-writes', /✓ 全服务写入已停止/], ['status', /写入：已停止/], ['resume-writes', /✓ 写入已恢复/], ['status', /写入：正常/], ['retry-jobs', /0 项/], ['reviews', /0 approvals need a new review/]] as const) {
     const r = await op(what); assert.equal(r.code, 0, r.out); assert.match(r.out, says); assert.match(r.out, /203\.0\.113\.9\/32/); assert.match(r.out, /IP 从数据库的网络访问设置里删掉/); assert.doesNotMatch(r.out, /postgres\w*:\/\/\w+:|typed-secret/)
   }
-  const up = await op('upgrade'); assert.equal(up.code, 0, up.out); assert.match(up.out, /最后一项迁移：0\d\d_\w+/); assert.match(up.out, /✓ 数据库结构已到 0\d\d_\w+/)
   const gone = new URL(url); gone.port = '1'; const no = await op('stop-writes', `${gone}\n`)
   assert.equal(no.code, 1); assert.match(no.out, /不要当作已经停止/); assert.doesNotMatch(no.out, /typed-secret/)
   const bad = await op('test-alert', 'https://127.0.0.1/typed-secret\n'); assert.notEqual(bad.code, 0); assert.match(bad.out, /不是可用的地址/); assert.doesNotMatch(bad.out, /typed-secret/)
+})
+
+test('operator.sh upgrade ends with a tick only when the database has what main has, and says both numbers', async (t) => {
+  const w = await world(), dir = mkdtempSync(join(tmpdir(), 'a2a-operator-')); t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const tool = (name: string, does: string) => { writeFileSync(join(dir, name), `#!/bin/sh\n${does}\n`); chmodSync(join(dir, name), 0o755) }
+  tool('curl', 'echo 203.0.113.9'); tool('npm', '')
+  const mine = readdirSync(join(root, 'db/migrations')).filter((f) => f.endsWith('.up.sql')).sort(), names = mine.map((f) => f.replace('.up.sql', '')), last = names.at(-1)!, before = names.at(-2)!
+  /** What GitHub would answer about main: these files, or nothing at all. */
+  const main = (files?: string[]) => tool('git', `case "$1" in fetch) exit ${files ? 0 : 1};; ls-tree) printf 'db/migrations/%s\\n' ${files?.join(' ') ?? ''};; log) echo abc1234;; esac`)
+  const url = new URL(w.url); url.searchParams.set('sslmode', 'disable'); url.password ||= 'typed-secret'
+  const upgrade = () => run('bash', ['scripts/operator.sh', 'upgrade'], { PATH: `${dir}:${process.env['PATH']}` }, `${url}\n`)
+  const has = async () => (await w.sql('SELECT max(name) AS n FROM schema_migrations'))[0].n
+  const says = (r: { out: string }, db: string, there: string) => { assert.match(r.out, new RegExp(`数据库现在：${db}`), r.out); assert.match(r.out, new RegExp(`main：${there}`), r.out) }
+  const later = [...mine, '099_later.up.sql', '099_later.down.sql']
+
+  main(mine); let r = await upgrade(); assert.equal(r.code, 0, r.out); says(r, last, last); assert.match(r.out, /✓ 数据库结构已经是 \w+，这次没有要更新的/)
+  main(later); r = await upgrade(); assert.equal(r.code, 1); says(r, last, '099_later'); assert.doesNotMatch(r.out, /✓/); assert.match(r.out, /✗ 什么都没有更新：这份代码是旧的[\s\S]*git pull --ff-only/)
+  main(); r = await upgrade(); assert.equal(r.code, 1); says(r, last, '没有查到'); assert.doesNotMatch(r.out, /✓/)
+  await migrate(w.url, 'down'); assert.equal(await has(), before)
+  main(later); r = await upgrade(); assert.equal(r.code, 1); says(r, before, '099_later'); assert.doesNotMatch(r.out, /✓/); assert.equal(await has(), before, 'an old copy changes nothing')
+  main(mine); r = await upgrade(); assert.equal(r.code, 0, r.out); says(r, before, last); assert.match(r.out, new RegExp(`^${last}$`, 'm')); assert.match(r.out, new RegExp(`✓ 数据库结构已从 ${before} 更新到 ${last}，服务不用改连接串.*第五节`)); assert.equal(await has(), last)
+  await migrate(w.url, 'down'); main(); r = await upgrade(); assert.equal(r.code, 0, r.out); assert.match(r.out, /✓ 数据库结构已从/); assert.match(r.out, /没有查到[\s\S]*请自己核对/)
+  await migrate(w.url, 'down'); main(mine.slice(0, -1)); r = await upgrade(); assert.equal(r.code, 0, r.out); says(r, before, before); assert.match(r.out, /✓ 数据库结构已从/); assert.match(r.out, /还没有合并/)
+  // Structure from a newer version than this copy.
+  await w.sql(`INSERT INTO schema_migrations(name,digest) VALUES ('099_later','x')`)
+  main(later); r = await upgrade(); assert.equal(r.code, 1); assert.match(r.out, /099_later[\s\S]*✗ 什么都没有更新/); assert.doesNotMatch(r.out, /✓|过几分钟/)
+  await w.sql(`DELETE FROM schema_migrations WHERE name='099_later'`)
+})
+
+test('the section numbers that scripts and render.yaml give are those of docs/deploy.md', () => {
+  const read = (f: string) => readFileSync(join(root, f), 'utf8'), sections = Object.fromEntries([...read('docs/deploy.md').matchAll(/^## ([一二三四五六七八九十])、(.*)$/gm)].map((m) => [m[1], m[2]]))
+  assert.match(read('scripts/operator.sh'), /见 docs\/deploy\.md 第五节/); assert.equal(sections['五'], '日常发布')
+  const named = [...read('render.yaml').matchAll(/docs\/deploy\.md\s+(?:#\s*)?section ([一二三四五六七八九十])/g)].map((m) => m[1]!)
+  assert.deepEqual(named, ['五', '一', '一', '八', '九']); assert.match(read('render.yaml'), /^ +autoDeployTrigger: "off"/m)
+  // A sync puts back what the file says, so the file is silent about what the operator raises in the dashboard. Render then keeps it.
+  assert.doesNotMatch(read('render.yaml').split(/^services:/m)[0]!, /^ +plan:/m)
 })

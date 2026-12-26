@@ -6,13 +6,15 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { networkInterfaces, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
+import pg from 'pg'
 import { Db } from '#core/db.ts'
 import { devJwks } from '#service/config.ts'
 import { newId } from '#core/util.ts'
 import { claimed, idsOf, outcomes, why } from '../../scripts/acceptance-cases.ts'
-import { dump, restore } from '../../scripts/backup.ts'
+import { dump, restore, withClient } from '../../scripts/backup.ts'
 import { serviceLogin } from '../../scripts/service-login.ts'
 import { migrate, pendingMigrations } from '../../scripts/migrate.ts'
+import { fill, likeProduction } from '../../scripts/synthetic.ts'
 import { adminUrl, startService, world } from '../harness.ts'
 
 const w = await world(), root = new URL('../..', import.meta.url).pathname
@@ -110,6 +112,41 @@ test('a backup from before the newest migrations is brought up to date and locke
   await old.sql(`UPDATE schema_migrations SET digest='other' WHERE name=(SELECT min(name) FROM schema_migrations)`); rmSync(file)
   await dump(old.url, file)
   await assert.rejects(restore(await empty(names[1]!), file), /changed after it was applied[\s\S]*NOT safe to use[\s\S]*Delete it/)
+})
+
+test('a backup of any older structure, restored by an owner that is no superuser, ends with every organization paused and nothing open; if not, it says so', async (t) => {
+  const admin = new pg.Client({ connectionString: adminUrl }); await admin.connect()
+  const p = await likeProduction(admin, adminUrl), folder = mkdtempSync(join(tmpdir(), 'a2a-dump-')), target = new URL(p.source); target.pathname = `/${p.to}`
+  t.after(async () => { rmSync(folder, { recursive: true }); await p.drop(); await admin.end() })
+  const at = (db: string, sql: string) => withClient(p.at(db), async (c) => (await c.query(sql)).rows)
+  const again = async () => { await admin.query(`DROP DATABASE ${p.to} WITH (FORCE)`); await admin.query(`CREATE DATABASE ${p.to} OWNER ${p.owner}`) }
+  await withClient(p.at(p.from), async (c) => {
+    for (const org of ['one', 'two']) {
+      await fill(c, { org, people: 3, capabilities: 2, assets: 30, revisions: 1, receipts: 5 })
+      await c.query(`INSERT INTO connections(id,user_id,client_id,client_kind,mode) VALUES ('conn_${org}','user_${org}-p1','cl','codex','session')`)
+      await c.query(`INSERT INTO invitations(org_id,invitation_id,org_name,inviter_alias,target_email,expires_at,created_by) VALUES ('${org}','inv_${org}','${org}','p1','someone@demo.invalid',now()+interval '3 days','user_${org}-p1')`)
+    }
+  })
+  // What the last lines of a restore promise, read with rights that no rule narrows.
+  const left = async () => (await at(p.to, `SELECT (SELECT count(*)::int FROM orgs WHERE access_paused AND writes_paused AND exports_paused AND connectors_paused) AS shut, (SELECT count(*)::int FROM orgs) AS orgs,
+    (SELECT array_agg(DISTINCT status) FROM invitations) AS invitations, (SELECT array_agg(DISTINCT status) FROM connections) AS connections, (SELECT count(*)::int FROM connector_grants WHERE status='active') AS business,
+    (SELECT bool_and(relforcerowsecurity) FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r' AND relrowsecurity) AS forced`))[0]
+  // The newest structure, the one just before the rule that lets a copy be read, the one of the release that was live when this was found, and one without access_paused.
+  for (const last of [undefined, '039_upkeep', '035_search_letters', '021_business']) {
+    if (last) await migrate(p.source, 'down', (await at(p.from, `SELECT count(*)::int AS n FROM schema_migrations WHERE name>'${last}'`))[0]!['n'])
+    const file = join(folder, `${last ?? 'newest'}.dump`); await dump(p.source, file); await again(); await restore(target.href, file)
+    assert.deepEqual(await left(), { shut: 2, orgs: 2, invitations: ['revoked'], connections: ['revoked'], business: 0, forced: true }, last ?? 'newest')
+  }
+  // Something in the copy that lets the changes pass by without a word, as the forgotten rule did.
+  await migrate(p.source, 'up'); await at(p.from, `CREATE FUNCTION pass_by() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NULL; END'`)
+  for (const [table, says] of [['orgs', /2 organizations are not paused/], ['invitations', /2 invitations can still be used/]] as const) {
+    await at(p.from, `CREATE TRIGGER pass_by BEFORE UPDATE ON ${table} FOR EACH ROW EXECUTE FUNCTION pass_by()`)
+    const file = join(folder, `${table}.dump`); await dump(p.source, file); await again()
+    await assert.rejects(restore(target.href, file), (e: Error) => says.test(e.message) && /NOT safe to use/.test(e.message))
+    const { status, stderr, stdout } = await again().then(() => promisify(execFile)(process.execPath, ['scripts/backup.ts', 'restore', file], { cwd: root, env: { ...process.env, MIGRATE_DATABASE_URL: target.href } }).then((r) => ({ ...r, status: 0 }), (r) => ({ ...r, status: r.code })))
+    assert.deepEqual([status, says.test(stderr), stdout], [1, true, ''])
+    await at(p.from, `DROP TRIGGER pass_by ON ${table}`)
+  }
 })
 
 test('acceptance: a crashed file, a missing result or any failure fails every case it claims', () => {
