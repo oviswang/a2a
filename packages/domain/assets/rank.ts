@@ -6,11 +6,22 @@
 
 /** Letters that have one form only, and the wide punctuation of Chinese and Japanese, which no search is about. Most texts here have nothing else. */
 const SIMPLE = '\\u0001-\\u007e\\u00b7\\u2013\\u2014\\u2018\\u2019\\u201c\\u201d\\u3001-\\u3003\\u3005\\u3008-\\u3011\\u3041-\\u3096\\u30a1-\\u30fc\\u4e00-\\u9fff\\uac00-\\ud7a3\\uff01\\uff08\\uff09\\uff0c\\uff1a\\uff1b\\uff1f', PLAIN = new RegExp(`^[${SIMPLE}]*$`)
-/** One way to write the same letters: accents, width, capitals and compatibility forms do not matter. The same as FOLD. */
-export const fold = (s: string): string => PLAIN.test(s) ? s.toLowerCase() : s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').normalize('NFKC').replace(/[ĐđØøŁłı]/g, (c) => ({ Đ: 'D', đ: 'd', Ø: 'O', ø: 'o', Ł: 'L', ł: 'l', ı: 'i' })[c]!).toLowerCase()
+/** Signs that many leave out: accents, the vowel signs, hamza above or below and the stretching stroke of Arabic, the dot below of Hindi, and joiners, which nobody sees. */
+const LEFT = '\\u0300-\\u036f\\u0610-\\u061a\\u0640\\u064b-\\u065f\\u0670\\u093c\\u200c\\u200d', LEAVE = new RegExp(`[${LEFT}]`, 'g')
+/** Letters that are written one for the other. The last ones: Persian and Arabic kaf and yeh, the endings of Arabic, and the two signs of Hindi for a nasal. */
+const FROM = 'ĐđØøŁłı\u06a9\u06cc\u0649\u0629\u06d5\u0671\u0901', TO = 'DdOoLli\u0643\u064a\u064a\u0647\u0647\u0627\u0902', SWAP = new Map([...FROM].map((c, i) => [c, [...TO][i]!])), SWAPS = new RegExp(`[${FROM}]`, 'g')
+/** The same for more than one letter, in the notation that both understand: German, the two ways to write a nasal before another letter in Hindi, and the final t and the r of Bengali. */
+const PAIRS: [string, string][] = [['[ßẞ]', 'ss'], ['[ङञणनम]\\u094d(?=[क-भ])', '\\u0902'], ['\\u09ce', '\\u09a4\\u09cd'], ['\\u09ac\\u09bc', '\\u09b0']].map(([a, b]) => [a!, JSON.parse(`"${b}"`)]), PAIRED = PAIRS.map(([a, b]): [RegExp, string] => [new RegExp(a, 'g'), b])
+/** One way to write the same letters: accents, width, capitals and compatibility forms do not matter, nor the above. The same as FOLD. */
+export const fold = (s: string): string => PLAIN.test(s) ? s.toLowerCase() : PAIRED.reduce((x, [a, b]) => x.replace(a, b), s.normalize('NFKD').replace(LEAVE, '').normalize('NFKC').replace(SWAPS, (c) => SWAP.get(c)!)).toLowerCase()
 /** SQL. */
-export const FOLD = (x: string): string => `(SELECT CASE WHEN t !~ '[^${SIMPLE}]' THEN lower(t COLLATE "C") ELSE folded(CASE WHEN t !~ '[\\u00C0-\\u045F\\u1E00-\\u1FFF]' AND t IS NFKC NORMALIZED THEN t
-  ELSE translate(normalize(regexp_replace(normalize(t,NFKD),'[\\u0300-\\u036f]','','g'),NFKC),'ĐđØøŁłı','DdOoLli') END) END FROM (SELECT ${x} AS t OFFSET 0) f)`
+export const FOLD = (x: string): string => `(SELECT CASE WHEN t !~ '[^${SIMPLE}]' THEN lower(t COLLATE "C") ELSE folded(CASE WHEN t !~ '[\\u00C0-\\u045F\\u0600-\\u06FF\\u0900-\\u09FF\\u1E00-\\u1FFF\\u200C\\u200D]' AND t IS NFKC NORMALIZED THEN t
+  ELSE ${PAIRS.reduce((x, [a, b]) => `regexp_replace(${x},'${a}','${b}','g')`, `translate(normalize(regexp_replace(normalize(t,NFKD),'[${LEFT}]','','g'),NFKC),'${FROM}','${TO}')`)} END) END FROM (SELECT ${x} AS t OFFSET 0) f)`
+
+/** ä, ö and ü written as ae, oe and ue. */
+const WRITTEN: Record<string, string> = { ä: 'ae', ö: 'oe', ü: 'ue', Ä: 'Ae', Ö: 'Oe', Ü: 'Ue' }, undotted = (s: string): string => s.replace(/[a-z]{5,}/gi, (w) => w.replace(/(?<![aeiouqy])([aou])e/gi, '$1'))
+/** Other wordings of what was asked, for whoever writes ae for ä or the other way round. Not in fold(), because ue is no ü in due or queue; short words stay as they are. */
+export const spellings = (said: string[]): string[] => [...new Set(said.flatMap((s) => { const c = s.normalize('NFC'); return [c.replace(/[äöü]/gi, (x) => WRITTEN[x]!), undotted(c)].filter((x) => x !== c) }))]
 
 /** Scripts that put no spaces between words are cut into overlapping pieces: pairs for Chinese, Japanese and Korean, threes for Thai and its neighbours. */
 export const PIECES: [RegExp, number][] = [[/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー々]+/gu, 2], [/[\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]+/gu, 3]]
@@ -86,8 +97,8 @@ export function nearest(said: string[], names: string[], called: ReadonlyMap<str
 export function closeness(said: string[], of: { name: string; called: string }[]): number[] {
   const wordsOf = (s: string) => new Set(asked([s.replace(/[_.-]+/g, ' ')]).terms.filter((t) => t.weight === 1).map((t) => t.text)), want = new Set(said.flatMap((s) => [...wordsOf(s)])), seen = new Map<string, number>()
   const met = of.map(({ name, called }) => {
-    const own = wordsOf(name), text = called ? ` ${fold(called).replace(/[^\p{L}\p{M}\p{N}.]+/gu, ' ')}` : ''
-    return [...want].flatMap((x): [string, number][] => (own.has(x) ? [[x, 1]] : text.includes(/^[a-z0-9]/.test(x) ? ` ${x}` : x) ? [[x, 0.5]] : []))
+    const own = wordsOf(name), bare = new Set([...own].map(undotted)), text = called ? ` ${fold(called).replace(/[^\p{L}\p{M}\p{N}.]+/gu, ' ')}` : ''
+    return [...want].flatMap((x): [string, number][] => (own.has(x) || bare.has(undotted(x)) ? [[x, 1]] : text.includes(/^[a-z0-9]/.test(x) ? ` ${x}` : x) ? [[x, 0.5]] : []))
   })
   for (const words of met) for (const [x] of words) seen.set(x, (seen.get(x) ?? 0) + 1)
   return met.map((words) => words.reduce((sum, [x, part]) => sum + part / seen.get(x)!, 0))

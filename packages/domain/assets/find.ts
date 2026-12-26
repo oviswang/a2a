@@ -17,7 +17,7 @@ import { onlyByStandard, STANDARD, STANDARD_NAME } from '../capabilities/standar
 import { LIMITS } from '../business/batches.ts'
 import { gatesOf, workflowUse } from '../business/checkpoints.ts'
 import { skillMd } from './skill-md.ts'
-import { FOLD, FOUND, PIECES, asked, closeness, nearest, scores, type Hit } from './rank.ts'
+import { FOLD, FOUND, PIECES, asked, closeness, nearest, scores, spellings, type Hit } from './rank.ts'
 import { LATER, READABLE, REF, array, bodyFor, bodyOf, catalogueOnly, holdsBack, contractOf, estimateHigh, estimateTokens, fixedRef, input, nothingUsable, openConflicts, readCursor, readable, refOf, shortened, text, validUntil, versionsOf, writeCursor, type Obj, type Version } from './common.ts'
 import { EXAMPLE } from './example.ts'
 import { languageCovers, languageNames, languagesFor, sameLanguage } from './language-tags.ts'
@@ -159,7 +159,7 @@ const search = defineOp<Search, unknown>({
   }),
   handler: async (ctx, i) => {
     const { cursor, limit = 20, ...query } = i, ref = i.ref === undefined ? null : fixedRef(i.ref), after = readCursor(ctx, query, cursor, 6) as Place | null
-    const wordings = [...(i.query === undefined ? [] : [i.query]), ...(i.also ?? [])], q = asked(wordings)
+    const wordings = [...(i.query === undefined ? [] : [i.query]), ...(i.also ?? [])], q = asked([...wordings, ...spellings(wordings)])
     const tasks = i.task_kind === undefined ? null : sameTask(await taskNames(ctx), i.task_kind), env = await inEnvironment(ctx, states(ctx), i.env_id, tasks), spoken = i.language === undefined ? null : languagesFor(await languageNames(ctx), i.language)
     const found = async <T extends { items: unknown[] }>(out: T): Promise<T & { org: string }> => { if (out.items.length) await ctx.audit('asset.searched', null, { count: out.items.length }); return { org: ctx.org.name, ...out, ...(out.items.length || cursor ? {} : { ...await taskKinds(ctx, [...(i.task_kind === undefined ? [] : [i.task_kind]), ...wordings]), notice: NOTHING }), ...await newsInPassing(ctx) } }      // how many, never what was asked, and nothing at all when nothing was found
     if (wordings.length && !q.terms.length) return found({ items: [] })
