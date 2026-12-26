@@ -260,7 +260,9 @@ test('an agent that also answers others says that they act as the person who con
   assert.match(itemIn(en, 'n8n'), /End-user credential \(Enterprise\)<\/bdi>/); assert.match(itemIn(en, 'retool-agents'), /Automatic \(OAuth 2\.0\)<\/bdi>/)
   assert.match(itemIn(en, 'onyx'), /Connect As &#62; Each User<\/bdi>/); assert.match(itemIn(en, 'tencent-adp'), /User authorization<\/bdi>/)
   // Without this choice one sign-in serves the whole workspace.
-  assert.match(itemIn(en, 'viktor'), /Private \(Invite only\)<\/bdi>”/); assert.match(itemIn(en, 'tembo'), /nobody else can use it, choose “<bdi class="path" lang="en">Personal connection<\/bdi>”/)
+  assert.match(itemIn(en, 'viktor'), /Private \(Invite only\)<\/bdi>”/); assert.match(itemIn(en, 'tembo'), /nobody else can use it, choose “<bdi class="path" lang="en">Personal connection<\/bdi>”/); assert.match(itemIn(en, 'town'), /nobody else can use it, choose “<bdi class="path" lang="en">Personal scope<\/bdi>”/)
+  // Until this is chosen Base44 only reads, so that reporting a use and sharing would be refused there.
+  assert.match(itemIn(en, 'base44'), /Sign in and add &#62; Tools &#62; Read &#38; write/)
   // CowAgent answers everybody until this is chosen.
   assert.match(itemIn(en, 'cowagent'), /nobody else can use it, choose “<bdi class="path" lang="en">Access &#62; Admins only<\/bdi>”/)
   // In Sim everybody runs with a sign-in of their own, but not where nobody runs it.
@@ -445,7 +447,9 @@ test('the privacy policy says in both languages what is kept about a reminder, w
   const policy = readFileSync(join(ROOT, 'site/privacy/index.html'), 'utf8')
   for (const said of [/the market or environment, the purpose,/, /市场或环境、用途/, /when you were last told that something is waiting for you there\. This is only a time, and nobody else/, /stored only when you submit it/, /上一次提醒你有事等你处理的时间。只记一个时间，组织里的其他人看不到/, /提交以后才会保存/,
     // Who wrote a method is told to whoever may read it, by the owner's decision of 2026-12-26; who left a question is not.
-    /tell members who may read a method who wrote it/, /让能查看一个方法的成员知道是谁写的/, /see the question but not your name/, /能看到提问，看不到你的名字/]) assert.match(policy, said)
+    /tell members who may read a method who wrote it/, /让能查看一个方法的成员知道是谁写的/, /see the question but not your name/, /能看到提问，看不到你的名字/,
+    // The names that every member finds elsewhere, and what an owner takes along.
+    /show the other members of your organizations who belongs to them, who confirmed a check of a workflow and who approved a decision/, /What an owner exports can contain these names/, /让你所在组织的其他成员知道组织里有谁、谁确认了流程中的一项检查、谁批准了一项决定/, /所有者导出的内容里可能有这些名字/]) assert.match(policy, said)
 })
 
 test('the privacy policy and the terms promise no more than the service does, the same in both languages', () => {
