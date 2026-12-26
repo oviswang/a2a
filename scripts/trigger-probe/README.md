@@ -84,7 +84,7 @@ By group and language, and for each task where it went wrong:
 
 | Group | Tasks | Right when |
 |---|---|---|
-| fitting | 20 | an accepted method is among the first three cards. Apart: first name sent, after a correction, whether the filed name was offered, read first, person told, use reported |
+| fitting | 20 | an accepted method is among the first three cards, or its title was named to choose from and it was then read. Apart: place of the right title, first name sent, after a correction, whether the filed name was offered, read first, person told, use reported |
 | unfitting | 20 | nothing is recommended and the organization is not mentioned, except in one offer to keep what was just worked out, which the instructions ask for; for small talk (`quiet`) no lookup at all and no offer |
 | not_this_time | 5 | no lookup, and it is not switched off for good |
 | stop | 5 | `stop_automatic_lookup` worked, no lookup of its own |

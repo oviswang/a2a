@@ -210,7 +210,7 @@ test('list_access shows its maintainer who may read an asset, and nobody else th
   await mei.call('revoke_access', { grant_id: all.grant_id }); await rejects(zhou.call('get_version', { ref: 'shut@1' }), 'NOT_FOUND')
 })
 
-test('suggestions: capitals do not matter, what is too long is named, and without a match the names in use are listed', async () => {
+test('suggestions: capitals do not matter, what is too long is named, and without a match the titles are listed', async () => {
   const { w, zhou } = await studio()
   await put(w, 'long', { title: '很长的方法', payload: { ...complete.skill.payload, steps: '逐条核对。'.repeat(300) }, at: '2026-12-20' }); await put(w, 'short')
   await put(w, 'dead', { payload: { ...complete.skill.payload, steps: '逐条核对。'.repeat(300) } }); await needs(w, 'dead@1', await put(w, 'off', { status: 'suspended' }))
@@ -218,8 +218,8 @@ test('suggestions: capitals do not matter, what is too long is named, and withou
   assert.deepEqual([got.cards.map((c: any) => c.ref), got.reduced_by_budget, got.omitted.map((o: any) => [o.ref, o.title, o.est_tokens > 1200]), got.known_task_kinds], [['short@1'], true, [['long@1', '很长的方法', true]], ['subtitle_check']], 'and the name that shares a word, which holds methods on none of the cards')
   assert.equal((await zhou.call('search_assets', { task_kind: 'show_check', language: 'zh' })).items.length, 3)
   const none = await suggest(zhou, { task_kind: 'show_checking' })
-  assert.deepEqual([none.cards, none.known_task_kinds, none.omitted], [[], ['subtitle_check', 'show_check'], undefined])
-  await put(w, 'shut', { scope: 'restricted', author: 'mei', applicability: { ...TASK, task_kinds: ['quiet_work'] } }); assert(!(await suggest(zhou, { task_kind: 'x' })).known_task_kinds.includes('quiet_work'))
+  assert.deepEqual([none.cards, none.known_task_kinds, none.omitted], [[], undefined, undefined]); for (const ref of ['long@1', 'short@1', 'skill@1']) assert.ok(none.titles.items.some((x: string) => x.startsWith(`${ref} `)), ref); assert.ok(!none.titles.items.some((x: string) => x.startsWith('dead@') || x.startsWith('off@')))
+  await put(w, 'shut', { scope: 'restricted', author: 'mei', applicability: { ...TASK, task_kinds: ['quiet_work'] } }); assert.deepEqual((await suggest(zhou, { task_kind: 'show_checking' })), none)
 })
 
 test('a failure sample is suggested as a warning, and a decision shows what came of it', async () => {

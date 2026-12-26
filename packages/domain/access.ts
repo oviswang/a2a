@@ -159,11 +159,13 @@ export async function lacking(ctx: Ctx, assets: { id: string; revision: number }
 }
 
 /** Whether anything among these versions may not be used for this purpose: by its license or, for a resource, by its allowed uses or what it is itself used under. */
-export async function refusesPurpose(ctx: Ctx, assets: { id: string; revision: number }[], purpose: string): Promise<boolean> {
-  return !!await ctx.tx.one(
-    `SELECT 1 FROM unnest($1::text[],$2::int[]) AS n(i,r) JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=n.i AND v.revision=n.r JOIN licenses l ON l.org_id=v.org_id AND l.license_id=v.license_id
+export const refusesPurpose = async (ctx: Ctx, assets: { id: string; revision: number }[], purpose: string): Promise<boolean> => (await refusing(ctx, assets, purpose)).size > 0
+/** Which of them, as `id@revision`. */
+export async function refusing(ctx: Ctx, assets: { id: string; revision: number }[], purpose: string): Promise<Set<string>> {
+  return new Set((await ctx.tx.rows(
+    `SELECT DISTINCT n.i||'@'||n.r AS ref FROM unnest($1::text[],$2::int[]) AS n(i,r) JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=n.i AND v.revision=n.r JOIN licenses l ON l.org_id=v.org_id AND l.license_id=v.license_id
      LEFT JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision AND v.kind='resource' LEFT JOIN licenses u ON u.org_id=v.org_id AND u.license_id=d.details->>'rights_ref'
-     WHERE NOT $3=ANY(l.purposes) OR NOT $3=ANY(u.purposes) OR (jsonb_typeof(d.details->'allowed_uses')='array' AND NOT d.details->'allowed_uses' ? $3) LIMIT 1`, [assets.map((a) => a.id), assets.map((a) => a.revision), purpose])
+     WHERE NOT $3=ANY(l.purposes) OR NOT $3=ANY(u.purposes) OR (jsonb_typeof(d.details->'allowed_uses')='array' AND NOT d.details->'allowed_uses' ? $3)`, [assets.map((a) => a.id), assets.map((a) => a.revision), purpose])).map((n) => n['ref']))
 }
 
 /** The facts, standards and resources among these versions that have a newer one this person may use. What rests on them needs another look, and keeps working meanwhile. */

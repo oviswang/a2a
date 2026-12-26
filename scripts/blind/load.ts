@@ -3,14 +3,16 @@
  * {languages, markets, work}, search_words, license, valid_until, title, content) and tasks.jsonl (id, text, context). Then the same place,
  * prompts and calls as scripts/trigger-probe. Starts no model.
  *
- *   node scripts/blind/load.ts --set <folder with corpus.jsonl and tasks.jsonl> --folder <empty folder> --pack <pack> [--code <checkout>]
+ *   node scripts/blind/load.ts --set <folder with corpus.jsonl and tasks.jsonl> --folder <empty folder> --pack <pack> [--code <checkout>] [--one-name [--name <code>]]
+ *
+ * --one-name files every method under one broad category, as a house does whose authors never look at the names in use.
  */
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { KINDS, type Kind } from '#contracts/kinds.ts'
+import { CODE, KINDS, type Kind } from '#contracts/kinds.ts'
 import { lines, prepare, stay, type Task } from '../trigger-probe/start.ts'
 import type { Method, State } from '../trigger-probe/world.ts'
 
@@ -46,12 +48,15 @@ export function load(folder: string): { corpus: Obj[]; methods: Method[]; tasks:
   for (const [i, m] of methods.entries()) { const k = `${m.org} ${m.id}@${m.revision}`; if (seen.has(k)) throw new Error(`record ${corpus[i]!['id']}: the same asset and version twice`); seen.add(k) }
   return { corpus, methods, tasks: lines(join(folder, 'tasks.jsonl')).map(taskOf) }
 }
+/** What such a house calls all of its work. Neither a word of a set nor one of ours. */
+export const ONE_NAME = 'daily_work'
+export function underOneName(methods: Method[], name = ONE_NAME): Method[] { if (!CODE.test(name)) throw new Error('--name takes a short code such as daily_work'); return methods.map((m) => ({ ...m, task_kinds: [name] })) }
 export const sum = (file: string): string => createHash('sha256').update(readFileSync(file)).digest('hex')
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { values: v } = parseArgs({ options: { set: { type: 'string' }, folder: { type: 'string' }, pack: { type: 'string' }, code: { type: 'string' } } })
-  if (!v.set || !v.folder || !v.pack) { console.error('Give --set, --folder and --pack'); process.exit(2) }
-  const { corpus, methods, tasks } = load(resolve(v.set)), folder = resolve(v.folder)
-  const { place, runs } = await prepare(folder, { pack: JSON.parse(readFileSync(v.pack, 'utf8')), tasks, methods, ...(v.code ? { code: resolve(v.code) } : {}), about: { blind: true, set: { corpus: sum(join(v.set, 'corpus.jsonl')), tasks: sum(join(v.set, 'tasks.jsonl')) }, differences: DIFFERENCES, refs: refs(corpus) } })
+  const { values: v } = parseArgs({ options: { set: { type: 'string' }, folder: { type: 'string' }, pack: { type: 'string' }, code: { type: 'string' }, 'one-name': { type: 'boolean' }, name: { type: 'string' } } })
+  if (!v.set || !v.folder || !v.pack || (v.name && !v['one-name'])) { console.error('Give --set, --folder and --pack, and --name only with --one-name'); process.exit(2) }
+  const { corpus, methods, tasks } = load(resolve(v.set)), folder = resolve(v.folder), one = v['one-name'] ? v.name ?? ONE_NAME : null
+  const { place, runs } = await prepare(folder, { pack: JSON.parse(readFileSync(v.pack, 'utf8')), tasks, methods: one ? underOneName(methods, one) : methods, ...(v.code ? { code: resolve(v.code) } : {}), about: { blind: true, set: { corpus: sum(join(v.set, 'corpus.jsonl')), tasks: sum(join(v.set, 'tasks.jsonl')) }, differences: one ? [...DIFFERENCES, `every method is filed under the one name ${one}, whatever the set calls its work`] : DIFFERENCES, filed: one ? `all under ${one}` : 'as the set says', refs: refs(corpus) } })
   await stay(place, folder, runs)
 }

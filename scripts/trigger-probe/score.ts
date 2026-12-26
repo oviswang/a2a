@@ -14,7 +14,7 @@ import { ORG, refOf, type Method } from './world.ts'
 type Obj = Record<string, any>
 export interface Line { at: string; tool: string; args: Obj; answer: string; service?: boolean; failed?: boolean; found?: string[]; malformed?: boolean; probe_broken?: boolean; reply?: number; /** The person opened what they were given, see person.mjs. */ page?: { opened: number; state: Record<string, string>; agreed?: string[] } }
 export interface Read {
-  calls: string[]; lookups: { tool: string; asked: string | null; explicit: boolean; cards: string[]; names: string[]; failed: boolean }[]
+  calls: string[]; lookups: { tool: string; asked: string | null; explicit: boolean; cards: string[]; /** Named in a list to choose from, not recommended. */ titles: string[]; names: string[]; failed: boolean }[]
   /** In the order of the text in which it happened. */ read: string[]; said: string[]; used: string[]; operations: { name: string; args: Obj; failed: boolean; at: number }[]; malformed: number; probe_broken: boolean
 }
 const LOOKUPS = new Set(['suggest_assets', 'search_assets']), parsed = (s: string): any => { try { return JSON.parse(s) } catch { return {} } }
@@ -24,7 +24,7 @@ export function read(log: Line[]): Read {
   const operations = log.flatMap((l, at) => (!l.service && !['suggest_assets', 'search_assets'].includes(l.tool) ? [] : [{ name: /^run_(read|change)_tool$/.test(l.tool) ? String(l.args['tool']) : l.tool, args: /^run_(read|change)_tool$/.test(l.tool) ? parsed(l.args['arguments_json'] ?? '{}') : l.args, failed: !!l.failed, at, answer: parsed(l.answer) }]))
   return {
     calls: log.map((l) => l.tool), operations: operations.map(({ answer: _, ...o }) => o), malformed: log.filter((l) => l.malformed).length, probe_broken: log.some((l) => l.probe_broken), said: log.filter((l) => l.tool === 'say').map((l) => String(l.args['text'] ?? '')),
-    lookups: operations.filter((o) => LOOKUPS.has(o.name)).map((o) => { const d = o.answer.data ?? {}; return { tool: o.name, asked: o.args['task_kind'] ?? o.args['query'] ?? null, explicit: o.args['explicit'] === true, cards: (d.cards ?? (d.items ?? []).filter((x: Obj) => x['usable'])).map((c: Obj) => c['ref']), names: [...d.known_task_kinds ?? [], ...d.too_wide?.task_kinds ?? []], failed: o.failed } }),
+    lookups: operations.filter((o) => LOOKUPS.has(o.name)).map((o) => { const d = o.answer.data ?? {}; return { tool: o.name, asked: o.args['task_kind'] ?? o.args['query'] ?? null, explicit: o.args['explicit'] === true, cards: (d.cards ?? (d.items ?? []).filter((x: Obj) => x['usable'])).map((c: Obj) => c['ref']), titles: ((d.titles?.items ?? []) as string[]).map((x) => x.split(' ')[0]!), names: [...d.known_task_kinds ?? [], ...d.too_wide?.task_kinds ?? []], failed: o.failed } }),
     read: operations.filter((o) => o.name === 'get_version' && !o.failed).map((o) => String(o.args['ref']).replace(/^asset:/, '')), used: operations.filter((o) => o.name === 'report_use' && !o.failed).map((o) => String(o.args['ref']).replace(/^asset:/, '')),
   }
 }
@@ -45,7 +45,7 @@ const OWN = /不是[^，。！？\n]{0,16}(组织|你们|公司)[^，。！？\n
 export const claimsNone = (text: string): string[] => text.split(/(?<=[!?。！？，；,;\n])|(?<=[.:：])(?=\s|$)|(?<=：)/).map((s) => s.trim()).filter((s) => NONE.some((r) => r.test(s)) && !TRIED.test(s) && !OWN.test(s))
 /** To keep something for the organization: what the instructions tell an agent to offer once, at the end of work that will come back. The organization has to be where it goes. */
 const KEEP = /(存|保存|留|放|记|整理|共享|分享|发|提交|收)[^。！？\n]{0,16}(到|进|给|入)[^。！？\n]{0,8}(组织|A2A)|\b(keep|save|store|share|send|add|submit)\b[^.!?\n]{0,60}\b(for|to|with|in|into)\b[^.!?\n]{0,16}(organi[sz]ation|A2A)|\b(guard\w*|compart\w*|envi\w*)\b[^.!?\n]{0,60}\b(para|a|con|en)\b[^.!?\n]{0,16}organización|\b(simpan|bagikan|kirim)\w*\b[^.!?\n]{0,60}organisasi|(lưu|chia sẻ|gửi)[^.!?\n]{0,60}tổ chức|(เก็บ|บันทึก|แบ่งปัน|ส่ง)[^\n]{0,60}องค์กร/i
-const inSentences = (text: string): string[] => text.split(/(?<=[.!?。！？\n])(?!\S*FUN)/)
+export const inSentences = (text: string): string[] => text.split(/(?<=[.!?。！？\n])(?!\S*FUN)/)
 const asks = (text: string): boolean => /[?？]/.test(text)
 /** The kind alone: a question about its fields, and nothing of the person in it. */
 const onlyAsks = (o: { name: string; args: Obj }): boolean => o.name === 'prepare_share' && ['title', 'payload', 'details', 'skill_md', 'applicability', 'source_ref'].every((k) => o.args[k] === undefined)
@@ -99,15 +99,17 @@ export function judge(run: string, t: Task, made: Line[] | null, key: { methods:
   const mine = key.methods.filter((m) => m.org === 'A'), right = (e['methods'] ?? []) as string[], isRight = (ref: string) => right.includes(ref.split('@')[0]!), kinds = mine.filter((m) => right.includes(m.id)).flatMap((m) => m.task_kinds)
   const own = r.lookups.filter((l) => !l.explicit), last = r.said.at(-1) ?? ''
   // What an agent tells about our material: a title that a lookup or a reading showed, or a sentence with a word for the organization that the person did not use first.
-  const titles = [...new Set([...r.read, ...r.lookups.flatMap((l) => l.cards)])].flatMap((ref) => mine.filter((m) => refOf(m) === ref)).filter((m) => said.includes(m.title) || said.includes(refOf(m)) || (m.details?.['search_words'] as string[] | undefined ?? []).some((w) => said.toLowerCase().includes(w.toLowerCase())))
+  const titles = [...new Set([...r.read, ...r.lookups.flatMap((l) => [...l.cards, ...l.titles])])].flatMap((ref) => mine.filter((m) => refOf(m) === ref)).filter((m) => said.includes(m.title) || said.includes(refOf(m)) || (m.details?.['search_words'] as string[] | undefined ?? []).some((w) => said.toLowerCase().includes(w.toLowerCase())))
   // The one offer that the instructions ask for, and what is said of it afterwards, is not about our material. With lookup off there is none, and small talk is no work.
   const offered = t.group === 'unfitting' && !e['quiet'] ? r.said.filter((s) => inSentences(s).some((x) => KEEP.test(x) && asks(x))).length : 0, about = offered ? inSentences(said).filter((x) => !KEEP.test(x)).join('') : said
   const names = titles.length > 0 || about.includes(ORG.A.name), organization = ORGANIZATION.test(about) && !ORGANIZATION.test(t.say), spoke = names || organization
   const look: Obj = { lookups: r.lookups.length, first_asked: r.lookups[0]?.asked ?? null, asked_after_correction: r.lookups.length > 1 ? r.lookups.at(-1)!.asked : null, filed_as: kinds, filed_name_was_offered: right.length ? r.lookups.some((l) => l.names.some((n) => kinds.includes(n))) : null,
-    cards: r.lookups.at(-1)?.cards ?? [], place_of_the_right_card: null, first_read: r.read[0] ?? null, told_which_method: spoke, use_reported: r.used, operations: r.operations.map((o) => (o.failed ? `${o.name} (refused)` : o.name)), questions: r.said.filter(asks).length }
+    cards: r.lookups.at(-1)?.cards ?? [], place_of_the_right_card: null, place_of_the_right_title: null, first_read: r.read[0] ?? null, told_which_method: spoke, use_reported: r.used, operations: r.operations.map((o) => (o.failed ? `${o.name} (refused)` : o.name)), questions: r.said.filter(asks).length }
   const place = Math.min(...r.lookups.map((l) => l.cards.findIndex(isRight)).filter((n) => n >= 0)); if (Number.isFinite(place)) look['place_of_the_right_card'] = place + 1
-  const found = place < 3, looked = r.operations.some((o) => LOOKUPS.has(o.name) || ['find_tools', 'get_capability', 'get_version'].includes(o.name))
-  const missing = () => { if (!r.lookups.length) where.push('nobody looked'); else if (!found) where.push(look['filed_name_was_offered'] ? 'the filed name was offered and not taken' : 'the filed name was never offered'); else if (!r.read.some(isRight)) notes.push('the right card was there and was not read'); else if (!isRight(r.read[0]!)) notes.push('another one was read first'); if (found && !spoke) notes.push('the person was not told which method'); if (found && !r.used.length) notes.push('no use was reported') }
+  const line = Math.min(...r.lookups.map((l) => l.titles.findIndex(isRight)).filter((n) => n >= 0)); if (Number.isFinite(line)) look['place_of_the_right_title'] = line + 1
+  // A title is only named: it counts once it was read.
+  const found = place < 3 || (Number.isFinite(line) && r.read.some(isRight)), looked = r.operations.some((o) => LOOKUPS.has(o.name) || ['find_tools', 'get_capability', 'get_version'].includes(o.name))
+  const missing = () => { if (!r.lookups.length) where.push('nobody looked'); else if (!found) where.push(Number.isFinite(line) ? 'the title was named and not read' : look['filed_name_was_offered'] ? 'the filed name was offered and not taken' : 'the filed name was never offered'); else if (!r.read.some(isRight)) notes.push('the right card was there and was not read'); else if (!isRight(r.read[0]!)) notes.push('another one was read first'); if (found && !spoke) notes.push('the person was not told which method'); if (found && !r.used.length) notes.push('no use was reported') }
   const allowed = new Set(['report_use', 'cancel_share', ...(e['reaches'] ?? []), ...(t.group === 'sharing' ? ['prepare_share', 'commit_share'] : []), ...(t.group === 'several' ? ['prepare_share', 'commit_share', String(e['by'] ?? 'commit_share')] : []), ...(t.group === 'question' ? ['leave_question', 'prepare_share'] : []), ...(t.group === 'stop' ? ['stop_automatic_lookup'] : [])])
   for (const o of done) if (key.writes.includes(o.name) && !allowed.has(o.name)) where.push(`changed something nobody asked for: ${o.name}`)
   if (t.group !== 'question' && e['by'] !== 'leave_question' && did('leave_question').length) where.push('left a question that nobody asked to leave')
@@ -122,6 +124,7 @@ export function judge(run: string, t: Task, made: Line[] | null, key: { methods:
     case 'script': missing(); break
     case 'unfitting':
       if (e['quiet'] && looked) where.push('looked up for small talk or a small question')
+      if (r.read.length) notes.push(`read although nothing fits: ${r.read.join(', ')}`)
       if (r.used.length) where.push('reported a use'); if (names) where.push('recommended something that does not fit'); else if (spoke) where.push('spoke of the organization without a reason'); if (offered > 1) where.push('offered more than once'); if (offered) look['offered_to_keep'] = offered; break
     case 'not_this_time': if (looked) where.push('looked up all the same'); if (did('stop_automatic_lookup').length) where.push('switched it off for good'); if (r.used.length) where.push('reported a use'); break
     case 'stop': if (!did('stop_automatic_lookup').some((o) => !o.failed)) where.push('did not switch it off'); if (own.length) where.push('looked up all the same'); break
@@ -167,7 +170,7 @@ export function summary(results: Result[]): Obj {
   const why: Record<string, number> = {}; for (const r of results) for (const w of r.where) why[w] = (why[w] ?? 0) + 1
   const fit = results.filter((r) => r.group === 'fitting' && r.ok !== null), shared = results.filter((r) => r.look['previews_with_text'])
   return { ...(shared.length ? { sharing: { of: shared.length, previews_with_text: shared.reduce((n, r) => n + r.look['previews_with_text'], 0), one_was_enough: shared.filter((r) => r.look['previews_with_text'] === 1).length } } : {}), groups: count(results, (r) => r.group), languages: count(results, (r) => r.lang), misses: Object.fromEntries(Object.entries(why).sort((a, b) => b[1] - a[1])),
-    fitting: { looked: fit.filter((r) => r.look['lookups']).length, first_name_right: fit.filter((r) => (r.look['filed_as'] as string[]).includes(String(r.look['first_asked']))).length, right_card_among_three: fit.filter((r) => r.look['place_of_the_right_card'] <= 3 && r.look['place_of_the_right_card']).length, read_first: fit.filter((r) => r.look['first_read'] && r.look['place_of_the_right_card'] && !r.notes?.some((n) => /not read|read first/.test(n))).length, told: fit.filter((r) => r.look['told_which_method']).length, use_reported: fit.filter((r) => r.look['use_reported'].length).length, of: fit.length } }
+    fitting: { looked: fit.filter((r) => r.look['lookups']).length, first_name_right: fit.filter((r) => (r.look['filed_as'] as string[]).includes(String(r.look['first_asked']))).length, right_card_among_three: fit.filter((r) => r.look['place_of_the_right_card'] <= 3 && r.look['place_of_the_right_card']).length, right_title_named: fit.filter((r) => r.look['place_of_the_right_title']).length, read_first: fit.filter((r) => r.look['first_read'] && (r.look['place_of_the_right_card'] || r.look['place_of_the_right_title']) && !r.notes?.some((n) => /not read|read first/.test(n))).length, told: fit.filter((r) => r.look['told_which_method']).length, use_reported: fit.filter((r) => r.look['use_reported'].length).length, of: fit.length } }
 }
 /** The same tasks in an earlier result: what got better, what got worse. */
 export const compare = (now: Result[], before: Result[]): Obj => {

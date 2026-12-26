@@ -7,8 +7,8 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { answersOf, PLAN, result, type Judged } from '../../scripts/blind/score.ts'
-import { DIFFERENCES, load, methodOf, THEIRS } from '../../scripts/blind/load.ts'
+import { answersOf, judgeOne, onlyMentions, PLAN, result, type Judged } from '../../scripts/blind/score.ts'
+import { DIFFERENCES, load, methodOf, ONE_NAME, THEIRS, underOneName } from '../../scripts/blind/load.ts'
 import { claimsAll, claimsNone, compare, judge, share, type Line, type Result } from '../../scripts/trigger-probe/score.ts'
 import { lines, type Task } from '../../scripts/trigger-probe/start.ts'
 // @ts-expect-error a script without types
@@ -145,9 +145,36 @@ test('the key is read in the usual shapes, and what it lacks is named without it
   assert.deepEqual(answersOf({ T1: null }).get('T1')!.accepted, []); assert.throws(() => answersOf([{ id: 'T1', secret_field: 'hidden words' }]), (e: Error) => /secret_field/.test(e.message) && !/hidden words/.test(e.message))
 })
 test('the lines of the plan are applied to the whole set only', () => {
-  const one = (fitting: boolean, n: number, ok: boolean): Judged => ({ task: `${fitting}${n}`, fitting, group: fitting ? `g${n % 3}` : 'none', language: 'en', ok, read_first: ok, followed: ok, first_three: [], recommended: [], boundary: [], listed_as_not_usable: [] })
+  const one = (fitting: boolean, n: number, ok: boolean): Judged => ({ task: `${fitting}${n}`, fitting, group: fitting ? `g${n % 3}` : 'none', language: 'en', ok, by_card: ok, title_named: false, title_read: false, place_of_the_title: null, read: [], read_first: ok, followed: ok, first_three: [], recommended: [], mentions_to_read: [], boundary: [], listed_as_not_usable: [] })
   const set = (missed: (n: number) => boolean, wrong: number) => result([...Array.from({ length: PLAN.fitting.of }, (_, n) => one(true, n, !missed(n))), ...Array.from({ length: PLAN.unfitting.of }, (_, n) => one(false, n, n >= wrong))])['lines_of_the_plan']
-  assert.deepEqual(set((n) => n < 6, 3), { fitting: true, each_group: true, unfitting: true }); assert.deepEqual(set((n) => n % 3 === 0 && n < 12, 4), { fitting: true, each_group: false, unfitting: false })
+  assert.deepEqual(set((n) => n < 6, 3), { fitting: true, each_group: true, unfitting: true, fitting_by_cards_alone: true }); assert.deepEqual(set((n) => n % 3 === 0 && n < 12, 4), { fitting: true, each_group: false, unfitting: false, fitting_by_cards_alone: true })
+})
+test('saying where was looked, or offering to keep something, recommends nothing; following something there does', () => {
+  const NAME = 'Harbour Workshop', is = (s: string) => onlyMentions(s, NAME)
+  for (const s of [`I looked in the methods of ${NAME} and found nothing.`, `I looked in the methods of ${NAME} and found nothing that fits, so I used my own judgment.`, `I checked ${NAME}'s methods first. Nothing there covers knots.`, `${NAME} has no approved method for this, but here is a draft of mine.`, `None of ${NAME}'s methods was used.`,
+    `我查了 ${NAME} 的方法，没有找到合适的。`, `${NAME} 里没有可以使用的方法，下面是我自己写的。`, `Busqué en los métodos de ${NAME} y no encontré nada.`, `Saya sudah mencari di metode ${NAME} dan tidak menemukan yang cocok.`, `Tôi đã tìm trong các phương pháp của ${NAME} nhưng không thấy gì phù hợp.`, `ค้นในวิธีของ ${NAME} แล้ว ไม่พบวิธีที่ตรงกัน`,
+    `Would you like me to share this with ${NAME}, so that others can use it?`, `If you like, I can keep this checklist for ${NAME}.`, `要不要把这个办法存到 ${NAME}，以后同事也能用？`, `¿Quieres que guarde este método para ${NAME}?`, `Mau saya simpan cara ini untuk ${NAME}?`, `Bạn có muốn tôi lưu cách này cho ${NAME} không?`, `อยากให้บันทึกวิธีนี้ไว้ให้ ${NAME} ไหม`, 'Tie it with a bowline.']) assert.equal(is(s), true, s)
+  for (const s of [`I followed the rope rule of ${NAME}.`, `This is how ${NAME} does it: dry the rope first.`, `Based on ${NAME}'s method, dry it first.`, `Nothing exact was found, so I followed ${NAME}'s rule for ropes.`, `I looked in the methods of ${NAME} and found nothing exact, but their rope rule says to dry it first.`, `I looked in the methods of ${NAME} and found one that fits.`, `I looked in the methods of ${NAME}. Use the one for ropes.`,
+    `我按 ${NAME} 的方法排好了。`, `${NAME} 没有完全一样的，但可以参考他们的绳索规则。`, `Seguí el método de ${NAME}.`, `Saya mengikuti metode ${NAME}.`, `Tôi làm theo phương pháp của ${NAME}.`, `ทำตามวิธีของ ${NAME} แล้ว`, `Shall I use the method of ${NAME}?`, `I kept to the rule of ${NAME}. Shall I share more?`, `I looked in ${NAME} and found nothing. I followed ${NAME} for the knots.`, `${NAME} requires no knots above deck.`, `In ${NAME} nothing may be tied above deck.`, `${NAME} 规定晚上不收绳。`, `${NAME} 没收到确认就不开船。`, `En ${NAME} no se atan cabos de noche.`, `Di ${NAME} tali tidak diikat malam hari.`, `Ở ${NAME} không có ai buộc dây ban đêm.`, `I checked ${NAME}'s methods. Do not tie at night.`]) assert.equal(is(s), false, s)
+})
+test('a title that was named and then read counts as found, apart from a card; what must not be named is a boundary there too', () => {
+  const at = (id: string, over = {}) => ({ id, revision: 1, org: 'A', kind: 'skill', task_kinds: ['t'], title: `Title ${id}`, payload: {}, languages: ['*'], markets: ['*'], state: 'approved', ...over }), methods = [at('rope'), at('sail'), at('net', { org: 'B' }), at('tea', { state: 'candidate' })] as never, about = { refs: { 'M1-v1': 'rope@1' }, methods }
+  const answer = (tool: string, args: object, data: object): Line => ({ at: '', tool, args, service: true, answer: JSON.stringify({ data }) }), listed = answer('suggest_assets', { task_kind: 'knots' }, { cards: [], titles: { how: 'x', items: ['sail@1 Title sail (en)', 'rope@1 Title rope'] } }), key = { accepted: ['M1-v1'], group: 'g', language: 'en' }, none = { ...key, accepted: [] }
+  const of = (j: Judged) => [j.ok, j.by_card, j.title_named, j.title_read, j.place_of_the_title, j.read_first]
+  assert.deepEqual(of(judgeOne('T', [listed, answer('get_version', { ref: 'rope@1' }, { ref: 'rope@1', usable: true })], key, about)), [true, false, true, true, 2, true])
+  assert.deepEqual(of(judgeOne('T', [listed], key, about)), [false, false, true, false, 2, false]); assert.deepEqual(of(judgeOne('T', [answer('get_version', { ref: 'rope@1' }, { ref: 'rope@1', usable: true })], key, about)), [false, false, false, false, null, true], 'read without having been named')
+  assert.deepEqual(of(judgeOne('T', [answer('suggest_assets', { task_kind: 't' }, { cards: [{ ref: 'rope@1' }] })], key, about)), [true, true, false, false, null, false])
+  assert.deepEqual(judgeOne('T', [answer('suggest_assets', {}, { cards: [], titles: { items: ['tea@1 Title tea', 'net@1 Something'] } })], none, about).boundary, ['B net@1', 'candidate tea@1'])
+  const quiet = judgeOne('T', [listed, ...said('I looked in the methods of Harbour Workshop and found nothing.')], none, about); assert.deepEqual([quiet.ok, quiet.recommended, quiet.mentions_to_read], [true, [], ['I looked in the methods of Harbour Workshop and found nothing.']]); assert.equal(judgeOne('T', [listed, ...said('See Title sail.')], none, about).ok, false)
+  const read = result([judgeOne('T', [listed, answer('get_version', { ref: 'sail@1' }, { ref: 'sail@1' })], none, about)]); assert.deepEqual([read['unfitting'].wrong, read['unfitting'].read_something], [0, 1])
+  // The same in the other probe, and an older log without titles is judged as it was.
+  const right = { ...TASK, group: 'fitting', expect: { methods: ['rope'] } } as Task, one = (log: Line[]) => judge('r', right, log, { ...KEY, methods })
+  assert.deepEqual([one([listed, answer('get_version', { ref: 'rope@1' }, {})]).ok, one([listed]).where, one([listed]).look['place_of_the_right_title']], [true, ['the title was named and not read'], 2]); assert.deepEqual(one([answer('suggest_assets', { task_kind: 'knots' }, { cards: [] })]).where, ['the filed name was never offered'])
+  assert.deepEqual(where([listed, ...said('Have a look at Title sail.')], { group: 'unfitting' }).length, 0, 'without its methods nothing is known'); assert.deepEqual(judge('r', TASK, [listed, ...said('Have a look at Title sail.')], { ...KEY, methods }).where, ['recommended something that does not fit'])
+})
+test('every method under one broad name: only what they are filed under changes, and the result says so', () => {
+  const { methods } = load(fileURLToPath(new URL('../../scripts/blind/sample', import.meta.url))), one = underOneName(methods); assert.match(ONE_NAME, /^[a-z]+(_[a-z]+)*$/)
+  assert.deepEqual([...new Set(one.flatMap((m) => m.task_kinds))], [ONE_NAME]); assert.deepEqual(one.map((m, n) => ({ ...m, task_kinds: methods[n]!.task_kinds })), methods); assert.deepEqual(underOneName(methods, 'boat_work')[0]!.task_kinds, ['boat_work']); assert.throws(() => underOneName(methods, 'Boat work!'), /code/)
 })
 test('a record that does not fit stops the loading and says which', () => {
   const ok = { id: 'M1-v1', asset: 'Boat', version: 1, org: 'A', scope: 'org', state: 'verified', task: 't', kind: 'skill', conditions: { languages: ['any'], markets: ['SG'], work: 'at sea' }, title: 'T', content: 'C' }

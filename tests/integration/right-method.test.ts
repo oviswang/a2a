@@ -43,12 +43,14 @@ test('a rare name that shares a word stands before 75 more common ones, for a su
   for (const [n, l] of letters.entries()) for (const k of [1, 2]) await put(w, `m${n}-${k}`, [`plain${l}_check`])
   await put(w, 'rare', ['caption_overlap'])
   const none = await zhou.call('suggest_assets', { task_kind: 'overlap_check', explicit: true }); assert.deepEqual(none.cards, [])
-  assert.deepEqual([none.known_task_kinds.length, none.known_task_kinds[0]], [60, 'caption_overlap'], 'overlap says more than check, which nearly all of them have')
+  assert.deepEqual([none.titles.items[0], none.titles.items.length > 150, none.titles.more], ['rare@1 条目 rare', true, undefined], 'overlap says more than check, which nearly all of them have')
   for (const q of [{ query: 'overlap 审校' }, { task_kind: 'overlap' }]) { const found = await zhou.call('search_assets', q); if (!found.items.length) assert.equal(found.known_task_kinds[0], 'caption_overlap', JSON.stringify(q)) }
-  const far = await zhou.call('suggest_assets', { task_kind: 'quite_different', explicit: true }); assert.ok(!far.known_task_kinds.includes('caption_overlap'), 'without a word in common the most common come first'); assert.equal(far.other_task_kinds, none.other_task_kinds)
+  // The same names, without room for titles: the closest one first, and without a word in common the most common.
+  const [close, far] = await Promise.all(['overlap_check', 'quite_different'].map((task_kind) => zhou.call('suggest_assets', { task_kind, explicit: true, budget_tokens: 100 }))) as [Obj, Obj]
+  assert.deepEqual([close.titles, close.known_task_kinds.length, close.known_task_kinds[0]], [undefined, 60, 'caption_overlap']); assert.ok(!far.known_task_kinds.includes('caption_overlap')); assert.equal(far.other_task_kinds, close.other_task_kinds)
 })
 
-test('an organization of ordinary size shows all its names, and with 200 of them a word of the title or the search words still leads to the right one', async () => {
+test('an organization of ordinary size shows all its titles, and with 200 of them a word of the title or the search words still leads to the right one', async () => {
   // Two conversations with a model: its own words, and the names the methods were filed under by somebody else.
   const w = await world(), zhou = await w.session('zhou', 'codex', 'studio'), ask = (task_kind: string): Promise<Obj> => zhou.call('suggest_assets', { task_kind, explicit: true })
   const names = 'subtitle_translation subtitle_formatting voice_casting dubbing_sync audio_mastering cover_design script_breakdown refund_handling chargeback_handling complaint_handling review_reply contract_review contract_renewal invoice_check expense_reimbursement meeting_minutes status_report interview_preparation employee_onboarding press_release product_copywriting survey_design data_cleaning sales_forecast code_review release_notes incident_review newsletter_writing event_planning supplier_comparison budget_planning travel_booking warehouse_count menu_planning'.split(' ')
@@ -56,10 +58,10 @@ test('an organization of ordinary size shows all its names, and with 200 of them
   const called = (id: string, search_words: string[]) => w.sql(`INSERT INTO asset_details(org_id,asset_id,revision,details) VALUES ('studio',$1,1,$2)`, [id, { ...complete.skill.details, search_words }])
   await put(w, 'cv', ['resume_screening'], { title: '筛选简历' }); await called('cv', ['Screening applications', 'candidate shortlist']); await put(w, 'cut', ['video_editing'], { title: '预告片剪辑' }); await called('cut', ['Cutting a trailer'])
   await put(w, 'shut', ['quiet_trailer'], { scope: 'restricted', title: 'Trailer scene order' }); await put(w, 'wait', ['trailer_waiting'], { status: 'candidate' })
-  const TASKS = { candidate_screening: 'resume_screening', candidate_shortlist: 'resume_screening', applicant_screening: 'resume_screening', trailer_scene_order: 'video_editing', episode_promo_clip: 'video_editing' }
-  for (const [said, filed] of Object.entries(TASKS)) { const a = await ask(said); assert.deepEqual([a.cards, a.known_task_kinds.includes(filed), 'other_task_kinds' in a], [[], true, false], said); for (const no of ['quiet_trailer', 'trailer_waiting']) assert.ok(!a.known_task_kinds.includes(no)) }
+  const RIGHT = { resume_screening: 'cv@1 筛选简历', video_editing: 'cut@1 预告片剪辑' } as Obj, TASKS = { candidate_screening: 'resume_screening', candidate_shortlist: 'resume_screening', applicant_screening: 'resume_screening', trailer_scene_order: 'video_editing', episode_promo_clip: 'video_editing' }
+  for (const [said, filed] of Object.entries(TASKS)) { const a = await ask(said); assert.deepEqual([a.cards, a.titles.items.includes(RIGHT[filed]), a.titles.more, 'known_task_kinds' in a], [[], true, undefined, false], said); assert.ok(!a.titles.items.some((x: string) => /^(shut|wait)@/.test(x))) }
   for (let n = 0; n < 165; n++) await put(w, `more${n}`, [`other${String.fromCharCode(97 + n % 26, 97 + Math.floor(n / 26))}_work`])
-  for (const said of ['candidate_screening', 'candidate_shortlist', 'applicant_screening', 'trailer_scene_order']) { const a = await ask(said); assert.deepEqual([a.known_task_kinds.length, a.known_task_kinds[0], a.other_task_kinds > 100], [60, TASKS[said as keyof typeof TASKS], true], said) }
+  for (const said of ['candidate_screening', 'candidate_shortlist', 'applicant_screening', 'trailer_scene_order']) { const a = await ask(said); const filed = TASKS[said as keyof typeof TASKS]; assert.deepEqual([a.titles.items[0], a.titles.more, a.known_task_kinds[0], a.other_task_kinds > 100], [RIGHT[filed], true, filed, true], said) }
   assert.ok(!(await ask('trailer_scene_order')).known_task_kinds.some((k: string) => /quiet|waiting/.test(k)))
 })
 
@@ -131,7 +133,8 @@ test('nothing found: whoever asked hears it in the same words whether something 
   const w = await world(), zhou = await w.session('zhou', 'codex', 'studio'), quiet = await unasked(w)
   const asks: [Session, string, Obj][] = [[zhou, 'suggest_assets', { task_kind: 'quiet_work', explicit: true }], [quiet, 'suggest_assets', { task_kind: 'quiet_work' }], [zhou, 'search_assets', { query: '独角兽' }], [zhou, 'search_assets', { task_kind: 'quiet_work' }], [zhou, 'search_assets', { query: '!' }]]
   const all = async () => { const out: Obj[] = []; for (const [s, op, input] of asks) out.push(await s.call(op, input)); return out }
-  const absent = await all(); assert.deepEqual(absent.map((r) => r.notice), [NONE, undefined, NONE, NONE, NONE]); assert.ok(absent.every((r) => !(r.items ?? r.cards).length && r.known_task_kinds.includes('subtitle_check')))
+  const absent = await all(); assert.deepEqual(absent.map((r) => r.notice), [undefined, undefined, NONE, NONE, NONE]); assert.ok(absent.every((r) => !(r.items ?? r.cards).length && (r.titles?.items.some((x: string) => x.startsWith('skill@1 ')) ?? r.known_task_kinds.includes('subtitle_check'))))
+  assert.match(absent[0]!.titles.how, /tell the person that nothing approved was found for this work/); assert.match(absent[1]!.titles.how, /carry on without a word/)
   const missing = await rejects(zhou.call('get_version', { ref: 'nowhere@1' }), 'NOT_FOUND')
   await put(w, 'shut', ['quiet_work'], { scope: 'restricted', title: '独角兽' }); await put(w, 'wait', ['quiet_work'], { status: 'candidate', title: '独角兽' }); await put(w, 'other', ['quiet_work'], { org: 'guild', author: 'lin', title: '独角兽' }); await put(w, 'gone', ['quiet_work'], { status: 'suspended', title: '独角兽' })
   assert.deepEqual(await all(), absent)

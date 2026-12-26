@@ -58,7 +58,7 @@ test('a client reaches the person whether automatic lookup is on or off, and con
   await forget(w); const refused = await s.http(off, 'suggest_assets', { input: { task_kind: 'subtitle_check' } }); assert.ok(refused.status >= 400); assert.doesNotMatch(JSON.stringify(refused.body), /attention/); assert.deepEqual(await told(w), [])
   // While only owners may enter, nobody else hears anything.
   await w.sql(`UPDATE orgs SET access_paused=true WHERE id='studio'`); const zhou = (await s.authorize({ user: 'ana', clientName: 'Claude Code', singleOrg: 'studio' })).accessToken; assert.equal('attention' in await ask(zhou, 'whoami'), false)
-  for (const text of [INSTRUCTIONS.auto, INSTRUCTIONS.ask]) assert.match(text, /If an answer has attention, do as its how says/)
+  for (const text of [INSTRUCTIONS.auto, INSTRUCTIONS.ask]) assert.match(text, /If an answer has titles or attention, do as its how says/)
 })
 
 test('a candidate waits for a check, then for the approval, and nobody is told what others think of it', async () => {

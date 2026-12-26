@@ -1,0 +1,85 @@
+{
+ "about": "A made-up hotel group in six languages. Each method: its title, the category an agent working in English would send, and one in the language of the title. others: words of further methods of the same house, which share words with the right ones.",
+ "methods": {
+  "zh": [
+   ["客房漏水后的重新开放","water_damage_repair","房间漏水处理"],
+   ["早餐过敏标识牌写法","allergen_labeling","过敏原标注"],
+   ["团队入住前一天核对","group_checkin_prep","团队入住准备"],
+   ["差评回复三步走","review_response","回复差评"],
+   ["夜班交接清单","shift_handover","夜班交接"],
+   ["押金退还争议","deposit_dispute","退押金"],
+   ["电梯停运告示","outage_notice","电梯停运通知"],
+   ["临时加床的收费说明","extra_bed_pricing","加床收费"],
+   ["泳池水质每日记录","pool_maintenance","泳池水质检查"],
+   ["会议室投影故障排查","av_troubleshooting","投影仪故障"]
+  ],
+  "en": [
+   ["Overbooking: who gets moved and how","overbooking","overbooking_handling"],
+   ["Late checkout requests on full days","late_checkout","late_checkout_policy"],
+   ["Lost property log and return","lost_and_found","lost_items"],
+   ["Writing the monthly occupancy summary","occupancy_report","monthly_report"],
+   ["Minibar stock count","inventory_check","minibar_inventory"],
+   ["Wedding quote template and margins","event_quote","wedding_pricing"],
+   ["Pest sighting: first hour","pest_control","bed_bugs"],
+   ["Interview questions for receptionists","hiring_interview","interview_questions"],
+   ["Airport shuttle timetable changes","transport_scheduling","shuttle_schedule"],
+   ["Linen damage and supplier claims","supplier_claim","laundry_claim"]
+  ],
+  "es": [
+   ["Reclamación por ruido nocturno","noise_complaint","queja_por_ruido"],
+   ["Menú de degustación: calcular el coste","menu_costing","coste_del_menu"],
+   ["Inspección de extintores cada trimestre","fire_safety_inspection","revision_extintores"],
+   ["Factura con datos fiscales equivocados","invoice_correction","corregir_factura"],
+   ["Limpieza a fondo de cocinas","kitchen_cleaning","limpieza_cocina"],
+   ["Bienvenida a huéspedes habituales","loyalty_program","clientes_habituales"],
+   ["Turnos de verano sin horas extra","staff_scheduling","turnos_de_verano"],
+   ["Fotos de habitaciones para la web","room_photography","fotos_habitaciones"],
+   ["Cancelación por mal tiempo","cancellation_policy","cancelacion_reserva"],
+   ["Encuesta corta al salir","guest_survey","encuesta_clientes"]
+  ],
+  "de": [
+   ["Zimmerabnahme nach der Reinigung","housekeeping_inspection","zimmerkontrolle"],
+   ["Heizungsausfall im Winter","heating_failure","heizung_defekt"],
+   ["Meldeschein richtig ausfüllen","guest_registration","gaeste_anmeldung"],
+   ["Preise für Messezeiten festlegen","seasonal_pricing","messepreise"],
+   ["Azubis in der ersten Woche","employee_onboarding","einarbeitung_azubi"],
+   ["Umgang mit Haustieren im Haus","pet_policy","haustiere_im_hotel"],
+   ["Schlüsselkarten sperren und ersetzen","access_control","schluesselkarte_verloren"],
+   ["Newsletter an Stammgäste","email_marketing","newsletter_schreiben"],
+   ["Energieverbrauch pro Etage auswerten","energy_analysis","stromverbrauch"],
+   ["Brandschutzübung mit Gästen","fire_drill","raeumungsuebung"]
+  ],
+  "ja": [
+   ["無断キャンセルの連絡手順","no_show_handling","無断キャンセル"],
+   ["車椅子のお客様の客室準備","accessibility_setup","車椅子対応"],
+   ["英語メールの敬語の直し方","email_translation","英語メール作成"],
+   ["大浴場の点検表","spa_maintenance","浴場点検"],
+   ["地震のときの声かけ","emergency_response","地震対応"],
+   ["両替と現金の締め","cash_reconciliation","現金締め"],
+   ["宴会の席次表づくり","seating_plan","席次表作成"],
+   ["お土産売り場の並べ替え","retail_display","売店の陳列"],
+   ["子ども連れへの備品貸出","family_amenities","子供用品貸出"],
+   ["口コミの月次まとめ","review_summary","口コミ集計"]
+  ],
+  "id": [
+   ["Menangani tamu yang sakit","medical_emergency","tamu_sakit"],
+   ["Pemesanan bahan dapur mingguan","purchase_order","belanja_dapur"],
+   ["Promosi kamar di musim sepi","promotion_campaign","promo_kamar"],
+   ["Perawatan AC sebelum musim panas","hvac_maintenance","servis_ac"],
+   ["Kontrak pemandu wisata lepas","contract_review","kontrak_pemandu"],
+   ["Barang pecah oleh tamu","damage_charge","ganti_rugi_tamu"],
+   ["Jawaban cepat di WhatsApp","customer_messaging","balas_whatsapp"],
+   ["Pelatihan senyum dan salam","service_training","pelatihan_staf"],
+   ["Pemilahan sampah dapur","waste_management","sampah_dapur"],
+   ["Rute tur sepeda di desa","itinerary_planning","rute_sepeda"]
+  ]
+ },
+ "others": {
+  "zh": [["客房","早餐","团队","夜班","押金","电梯","加床","泳池","会议室","前台","停车场","行李","餐厅","酒吧","洗衣房","屋顶","花园","接待","健身房","仓库","员工宿舍","布草"], ["检查","记录","故障处理","收费","交接","培训","通知","采购","投诉","月报","清洁","排班","安全","预订","翻新"]],
+  "en": [["Lobby","Room","Kitchen","Shuttle","Wedding","Linen","Minibar","Reception","Parking","Rooftop","Conference","Garden","Gym","Bar","Laundry","Storage","Luggage","Guest","Staff","Pool","Elevator","Breakfast"], ["inspection","stock count","quote","complaint","schedule","report","cleaning","training","repair","booking changes","supplier order","signs","budget","handover","photos"]],
+  "es": [["cocina","habitaciones","recepción","piscina","aparcamiento","jardín","bodas","lavandería","ascensor","bar","desayuno","salón","almacén","equipaje","gimnasio","terraza","personal","huéspedes","excursiones","menú","spa","tienda"], ["Limpieza de","Inspección de","Coste de","Turnos de","Reclamación sobre","Fotos de","Compra para","Informe de","Avería en","Formación para","Reservas de","Normas de","Encuesta sobre","Presupuesto de","Traslado de"]],
+  "de": [["Zimmer","Küche","Empfang","Schwimmbad","Parkplatz","Garten","Hochzeit","Wäscherei","Aufzug","Bar","Frühstück","Tagungsraum","Lager","Gepäck","Fitnessraum","Terrasse","Personal","Gäste","Ausflug","Speisekarte","Sauna","Laden"], ["reinigen","prüfen","abrechnen","planen","reklamieren","fotografieren","einkaufen","auswerten","reparieren","schulen","reservieren","übergeben","umbauen","beschildern","kalkulieren"]],
+  "ja": [["客室","厨房","受付","プール","駐車場","庭園","婚礼","洗濯室","エレベーター","バー","朝食","会議室","倉庫","荷物","ジム","屋上","スタッフ","お客様","観光","宴会","浴場","売店"], ["の清掃","の点検","の会計","の予定","の苦情対応","の写真","の発注","の月報","の修理","の研修","の予約変更","の引き継ぎ","の改装","の案内板","の見積もり"]],
+  "id": [["kamar","dapur","resepsionis","kolam renang","parkir","taman","pernikahan","binatu","lift","bar","sarapan","ruang rapat","gudang","bagasi","gym","teras","staf","tamu","wisata","menu","spa","toko"], ["Kebersihan","Pemeriksaan","Biaya","Jadwal","Keluhan","Foto","Pembelian","Laporan","Perbaikan","Pelatihan","Pemesanan","Serah terima","Renovasi","Papan petunjuk","Penawaran"]]
+ }
+}

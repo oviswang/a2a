@@ -25,7 +25,8 @@ export async function suspect(ctx: Ctx, assets: { id: string; revision: number }
       UNION SELECT n.ref,l.dst_type,l.dst_id,l.dst_rev FROM need n JOIN links l ON l.org_id=app_org() AND l.src_type=n.type AND l.src_id=n.id AND l.src_rev=n.revision AND l.requirement='required')
     SELECT n.*, EXISTS (SELECT 1 FROM issues i WHERE i.org_id=app_org() AND i.target_type=n.type AND i.target_id=n.id AND i.target_rev=n.revision AND i.severity='critical' AND i.status<>'closed' AND i.confirmed_at IS NOT NULL AND ($3::text IS NULL OR i.env_id IN ('*',$3))) AS critical FROM need n`, [assets.map((a) => a.id), assets.map((a) => a.revision), envId])
   const bad = await contested(ctx.tx, [...new Map(needs.map((n) => [nodeRef(n as Node), n as Node])).values()], envId)
-  return assets.filter(({ id, revision }) => needs.some((n) => n['ref'] === formatRef(id, revision) && (n['critical'] || bad.has(nodeRef(n as Node)))))
+  const found = new Set(needs.filter((n) => n['critical'] || bad.has(nodeRef(n as Node))).map((n) => n['ref']))
+  return assets.filter(({ id, revision }) => found.has(formatRef(id, revision)))
 }
 /** What to say of each of those. */
 export async function doubtful(ctx: Ctx, assets: { id: string; revision: number }[], envId: string | null = null): Promise<Map<string, Aside>> {

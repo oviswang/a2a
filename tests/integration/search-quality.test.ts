@@ -98,12 +98,12 @@ test('search words do not carry a method past those that are called by these wor
   for (const word of ['می\u200cخواهم', 'क्\u200dष', '字幕 QA', '🎬']) assert.deepEqual((await look(word)).filter((n: any) => n.field.startsWith('details.search_words')), [], JSON.stringify(word))
 })
 
-test('too wide a kind of work without narrower ones: nothing is recommended, but a few are named, so that the method is not lost', async () => {
+test('too wide a kind of work without narrower ones: nothing is recommended, but all are named, so that the method is not lost', async () => {
   const w = await world(), s = await w.session('zhou', 'codex', 'studio'), titles = ['字幕时轴校验', '错别字检查', 'Caption font rules', '双语排版规范', '台标遮挡处理']
   for (const [i, title] of [...titles, '店长薪酬表'].entries()) {
     await w.sql(`INSERT INTO assets(org_id,asset_id,kind,maintainer_id) VALUES ('studio',$1,'skill','user_lin')`, [`k${i}`])
     await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,applicability,status,verified_at) VALUES ('studio',$1,1,'skill',$2,'user_lin','lin',$3,'r','studio-internal-demo','{"inputs":"","steps":"x","outputs":""}',$1,'{"task_kinds":["caption_work"]}','verified','2026-12-10')`, [`k${i}`, title, i < titles.length ? 'org' : 'restricted'])
   }
   const r = await s.call('suggest_assets', { task_kind: 'caption_work', explicit: true })
-  assert.deepEqual([r.cards, r.too_wide], [[], { task_kinds: [] }]); assert.equal(r.omitted?.length, 3); assert(r.omitted.every((o: any) => titles.includes(o.title)), 'none that this person may not see')
+  assert.deepEqual([r.cards, r.too_wide], [[], { task_kinds: [] }]); assert.deepEqual(r.titles.items.map((x: string) => x.slice(5)).sort(), [...titles].sort(), 'and none that this person may not see')
 })

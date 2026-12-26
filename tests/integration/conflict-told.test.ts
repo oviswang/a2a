@@ -36,9 +36,9 @@ test('who may not read the rule hears nothing of it, and a method that something
   await put(w, 'inner-a@1', { kind: 'knowledge', title: '内部规格甲', scope: 'restricted', ...filed('inner') }); await put(w, 'inner-b@1', { kind: 'knowledge', scope: 'restricted', ...filed('inner') })
   await w.sql(`INSERT INTO grants(org_id,grant_id,asset_id,revision,user_id,actions,purpose,created_by) SELECT 'studio','g-'||n,'inner-'||n,1,'user_mei','{read}','演练','user_mei' FROM unnest('{a,b}'::text[]) n`)
   await put(w, 'inside@1', filed('inner')); await join(w, 'inside@1', 'inner-a@1', 'depends_on', 'required')
-  const shut = async () => { const v = await read('inside@1'), s = await suggest('inner'); return [v.usable, v.notice, s.on_hold, s.notice, Array.isArray(s.known_task_kinds)] }, was = await shut()
+  const shut = async () => { const v = await read('inside@1'), s = await suggest('inner'); return [v.usable, v.notice, s.on_hold, s.notice, s.titles, s.known_task_kinds] }, was = await shut()
   await against('inner-a@1', 'inner-b@1')
-  assert.deepEqual(await shut(), was); assert.deepEqual([was[0], was[1], was[2], was[4]], [false, GENERAL, undefined, true]); await rejects(read('inner-a@1'), 'NOT_FOUND')
+  assert.deepEqual(await shut(), was); assert.deepEqual([...was.slice(0, 4), was[5]], [false, GENERAL, undefined, undefined, undefined]); assert.ok(was[4].items.length && !JSON.stringify(was[4]).includes('inside@1') && !JSON.stringify(was[4]).includes('inner-a')); await rejects(read('inner-a@1'), 'NOT_FOUND')
   assert.equal((await suggest('inner', { in_progress_ref: 'inside@1' })).in_progress.notice, STOP); assert.equal((await read('inside@1', mei)).notice, DISPUTED)
   // Two things stop this one. And a rule that was stopped is stopped, whatever else is said of it.
   for (const n of ['one', 'two']) await put(w, `${n}@1`, { kind: 'knowledge', ...filed('double') }); await put(w, 'gone@1', { kind: 'knowledge', status: 'suspended', ...filed('double') }); await against('one@1', 'two@1')
@@ -54,7 +54,7 @@ test('who may not read the rule hears nothing of it, and a method that something
 test('switched off, the lookup is what it was; that a rule is in dispute is still said where it is read', async () => {
   w.env.orgLearning = 'off'
   try {
-    const s = await suggest('double'); assert.equal('on_hold' in s, false); assert.ok(Array.isArray(s.known_task_kinds)); assert.notEqual(s.notice, DISPUTED); assert.equal((await read('two@1')).notice, DISPUTED)
+    const s = await suggest('double'); assert.equal('on_hold' in s, false); assert.ok(s.titles.items.length); assert.notEqual(s.notice, DISPUTED); assert.equal((await read('two@1')).notice, DISPUTED)
   } finally { delete w.env.orgLearning }
 })
 

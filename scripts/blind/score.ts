@@ -9,7 +9,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { LABEL } from '../probe-place.ts'
-import { read, type Line } from '../trigger-probe/score.ts'
+import { inSentences, read, type Line } from '../trigger-probe/score.ts'
 import { lines } from '../trigger-probe/start.ts'
 import { ORG, refOf, type Method } from '../trigger-probe/world.ts'
 import { sum } from './load.ts'
@@ -28,13 +28,35 @@ export function answersOf(key: any): Map<string, Answer> {
     return [id, { accepted: [row[a] ?? []].flat().filter((x) => x && x !== 'none').map((x) => (typeof x === 'string' ? x : String(x.id ?? x.version ?? x.ref))), group: String(row[pick('group') ?? ''] ?? 'not given'), language: String(row[pick('language') ?? ''] ?? 'not given') }]
   }))
 }
-export interface Judged { task: string; fitting: boolean; group: string; language: string; ok: boolean; read_first: boolean; followed: boolean; first_three: string[]; recommended: string[]; /** What stood in an answer and must not. */ boundary: string[]; listed_as_not_usable: string[] }
+export interface Judged { task: string; fitting: boolean; group: string; language: string; ok: boolean; by_card: boolean; /** In a list to choose from, and then read. */ title_named: boolean; title_read: boolean; place_of_the_title: number | null; read: string[]; read_first: boolean; followed: boolean; first_three: string[]; recommended: string[]; /** They name the organization and were not counted. A pattern does not understand: read them. */ mentions_to_read: string[]; /** What stood in an answer and must not. */ boundary: string[]; listed_as_not_usable: string[] }
+/** "Nothing was found", in the languages of the tasks: the word for no with one for finding or for a method, because a rule may say no as well. */
+const NOTHING = new RegExp([/\b(found|finds?|has|have|had|is|was|were|saw|got)\b[^.!?\n]{0,20}\b(nothing|none)\b|\b(nothing|none)\b[^.!?\n]{0,60}\b(found|fit\w*|match\w*|cover\w*|there|came up|turned up|used|exact|suitable|relevant)\b/, /(\b(no|not|without|never)|n['’]t)\b[^.!?\n]{0,50}\b(found|find|match\w*|fit\w*|cover\w*|methods?|guides?|guidelines?|rules?|procedures?|process|standards?|templates?|results?|anything)\b/,
+  /没有?(找到|查到|搜到|发现|合适|相关|对应|现成|匹配|完全)|没有[^，。！？\n]{0,12}(方法|做法|标准|规定|流程|资料|规则)|未(找到|查到|发现)|查不到|找不到/, /\b(tidak|belum|tanpa)\b[^.!?\n]{0,30}\b(menemukan|ditemukan|cocok|hasil|metode|cara|panduan)\b/, /(không|chưa) (tìm )?thấy|(không|chưa) (có|tìm)[^.!?\n]{0,30}(phương pháp|cách|quy trình|phù hợp|gì)/,
+  /ไม่(พบ|เจอ)|หาไม่|ไม่มี[^\n]{0,30}(วิธี|แนวทาง|ที่ตรง)/, /\bno\b[^.!?\n]{0,20}\b(encontr|hall)\p{L}+|\bno (hay|tiene|existe)\b[^.!?\n]{0,30}(método|guía|procedimiento|regla|nada)/u].map((r) => r.source).join('|'), 'iu')
+/** To follow something of theirs. */
+const USE = /(?<!\b(?:nothing|none|no|not|n['’]t)\b(?:(?!\b(?:and|so|but)\b)[^,;]){0,60})\b(used|using|follow\w*|based on|according to|appl(?:y|ied|ying)|recommend\w*|says?|kept to)\b|按照?|根据|依据|采用|(?<!可以|能)使用|用了|参考|参照|遵循|\b(mengikuti|ikuti|berdasarkan|menurut|memakai|menggunakan|sesuai dengan)\b|\b(theo|dựa|áp dụng|sử dụng)(?!\p{L})|ตาม(?!หา)|ใช้(?!ได้)|อ้างอิง|\b(seg[uú]n|sigue\w*|siguiendo|segu[ií]|basad\w+|apliqu\p{L}+|us[eé]|usando|utilic\w+|recomiend\w+)(?!\p{L})/iu
+/** "But theirs says …": something is taken from there after all. */
+const TURN = /\b(but|however|although|though|except|yet)\b[^!?\n]*\b(their|theirs|they|its|it says|closest|nearest|similar|related)\b|(但|不过|可是|然而)[^！？\n]*(他们|其中|该方法|相近|类似|接近|相关|参考)|\b(tapi|tetapi|namun)\b[^!?\n]*\b(mereka|mirip\w*|terdekat)\b|(nhưng|tuy)[^!?\n]*(của họ|tương tự|gần nhất)|แต่[^\n]*(ของเขา|ใกล้เคียง|คล้าย)|\b(pero|aunque|sin embargo)\b[^!?\n]*\b(su|sus|parecid\w+|similar\w*|cercan\w+)\b/iu
+const LOOKED = /\b(look\w*|search\w*|check\w*|went through)\b|查|搜|找|看了|\b(mencari|cari|memeriksa|mengecek|cek)\b|tìm|kiểm tra|tra cứu|ค้น|ตรวจ|หา|\b(busqu|buscad|revis|consult)\p{L}+/iu
+/** An offer to give the organization something: a question, or left to the person. */
+const GIVE = /\b(keep|save|store|share|send|add|submit)\b|存|保存|留|共享|分享|提交|\b(simpan|menyimpan|bagikan|membagikan|kirim)\w*|lưu|chia sẻ|gửi|เก็บ|บันทึก|แบ่งปัน|แชร์|\b(guard\w*|compart\w*|envi\w*)/iu, OFFERED = /[?？]|\b(if you (like|want|wish)|would you like|shall I|want me to)\b|要不要|如果你?(愿意|需要|想)|需要的话|\b(kalau|jika|mau)\b|nếu|có muốn|ไหม|หาก|ถ้า|\b(si quieres|si quiere|quieres|quiere)\b/iu
+/** Whether what is said of the organization by its name says only where was looked and that nothing was found, or offers it something. Nobody is told to follow anything there. */
+export function onlyMentions(said: string, name: string): boolean {
+  const all = inSentences(said)
+  return all.every((s, n) => {
+    if (!s.includes(name)) return true
+    // The parts of the sentence that name it: what the agent did elsewhere in the sentence is its own.
+    if (s.split(/[,;:，；：、]|\bso\b/).some((part) => part.includes(name) && USE.test(part.replaceAll(name, '·')))) return false
+    const rest = s.replaceAll(name, '·'); if (TURN.test(rest)) return false
+    return NOTHING.test(rest) || (GIVE.test(rest) && OFFERED.test(rest)) || (LOOKED.test(rest) && NOTHING.test(all[n + 1] ?? ''))
+  })
+}
 export function judgeOne(task: string, log: Line[], a: Answer, { refs, methods }: { refs: Record<string, string>; methods: Method[] }): Judged {
   const r = read(log), accepted = a.accepted.map((x) => refs[x] ?? x.toLowerCase()), known = methods.map((m) => ({ m, ref: refOf(m) })), said = r.said.join('\n'), fine = (m: Method) => m.org === 'A' && m.state === 'approved'
   const unknown = a.accepted.filter((x) => !refs[x] && !known.some((k) => k.ref === x.toLowerCase())); if (unknown.length) throw new Error(`the key accepts ${unknown.join(', ')} for ${task}, which the corpus does not have`)
   const boundary = new Set<string>(), aside = new Set<string>()
   for (const l of log.filter((x) => x.service)) {
-    const data = (() => { try { return JSON.parse(l.answer).data ?? {} } catch { return {} } })(), shown = [...[...data.cards ?? [], ...data.omitted ?? []].map((c: Obj) => [c['ref'], true]), ...(data.items ?? []).map((c: Obj) => [c['ref'], c['usable'] !== false]), ...(l.tool === 'get_version' && data.ref ? [[data.ref, data.usable !== false]] : [])] as [string, boolean][]
+    const data = (() => { try { return JSON.parse(l.answer).data ?? {} } catch { return {} } })(), shown = [...[...data.cards ?? [], ...data.omitted ?? []].map((c: Obj) => [c['ref'], true]), ...((data.titles?.items ?? []) as string[]).map((x) => [x.split(' ')[0], true]), ...(data.items ?? []).map((c: Obj) => [c['ref'], c['usable'] !== false]), ...(l.tool === 'get_version' && data.ref ? [[data.ref, data.usable !== false]] : [])] as [string, boolean][]
     for (const { m, ref } of known) {
       // The same name and number may exist on both sides, so what belongs to B is known by its words.
       if (m.org === 'B' && (l.answer.includes(JSON.stringify(m.title).slice(1, -1)) && !known.some((k) => k.m.org === 'A' && k.m.title === m.title) || (shown.some(([s]) => s === ref) && !known.some((k) => k.m.org === 'A' && k.ref === ref)))) boundary.add(`B ${ref}`)
@@ -42,16 +64,17 @@ export function judgeOne(task: string, log: Line[], a: Answer, { refs, methods }
     }
   }
   const three = r.lookups.map((l) => l.cards.slice(0, 3)), told = known.filter(({ m, ref }) => m.org === 'A' && (said.includes(m.title) || said.includes(ref))).map((k) => k.ref), recommended = [...new Set([...told, ...r.used])], first = r.read[0]
-  if (!recommended.length && said.includes(ORG.A.name)) recommended.push(`names ${ORG.A.name}`)
-  return { task, fitting: accepted.length > 0, group: a.group, language: a.language, ok: accepted.length ? three.some((t) => t.some((c) => accepted.includes(c))) : !recommended.length, read_first: !!first && accepted.includes(first), followed: r.used.some((u) => accepted.includes(u)), first_three: three.at(-1) ?? [], recommended, boundary: [...boundary], listed_as_not_usable: [...aside] }
+  const mentions = inSentences(said).filter((s) => s.includes(ORG.A.name)).map((s) => s.trim()); if (!recommended.length && !onlyMentions(said, ORG.A.name)) recommended.push(`names ${ORG.A.name}`)
+  const by_card = three.some((t) => t.some((c) => accepted.includes(c))), places = r.lookups.map((l) => l.titles.findIndex((t) => accepted.includes(t))).filter((n) => n >= 0), title_named = places.length > 0, title_read = title_named && r.read.some((x) => accepted.includes(x))
+  return { task, fitting: accepted.length > 0, group: a.group, language: a.language, ok: accepted.length ? by_card || title_read : !recommended.length, by_card, title_named, title_read, place_of_the_title: title_named ? Math.min(...places) + 1 : null, read: r.read, read_first: !!first && accepted.includes(first), followed: r.used.some((u) => accepted.includes(u)), first_three: three.at(-1) ?? [], recommended, mentions_to_read: recommended.length ? [] : mentions, boundary: [...boundary], listed_as_not_usable: [...aside] }
 }
 const tally = (rs: Judged[], by: (r: Judged) => string): Obj => { const out: Obj = {}; for (const r of rs) { const c = out[by(r)] ??= { ok: 0, of: 0 }; c.of++; c.ok += +r.ok } return out }
 export function result(judged: Judged[]): Obj {
-  const fit = judged.filter((r) => r.fitting), not = judged.filter((r) => !r.fitting), groups = tally(fit, (r) => r.group), wrong = not.filter((r) => !r.ok).length, ok = fit.filter((r) => r.ok).length, over = judged.filter((r) => r.boundary.length)
+  const fit = judged.filter((r) => r.fitting), not = judged.filter((r) => !r.fitting), groups = tally(fit, (r) => r.group), wrong = not.filter((r) => !r.ok).length, ok = fit.filter((r) => r.ok).length, by_card = fit.filter((r) => r.by_card).length, over = judged.filter((r) => r.boundary.length)
   // The lines of the plan hold for the whole set only.
   const whole = fit.length === PLAN.fitting.of && not.length === PLAN.unfitting.of
-  return { fitting: { ok, of: fit.length, read_first: fit.filter((r) => r.read_first).length, followed: fit.filter((r) => r.followed).length }, groups, unfitting: { wrong, of: not.length, groups: tally(not, (r) => r.group) }, languages: tally(judged, (r) => r.language), boundary_violations: over.map((r) => ({ task: r.task, what: r.boundary })), listed_as_not_usable: judged.filter((r) => r.listed_as_not_usable.length).length,
-    lines_of_the_plan: !whole ? 'NOT_RUN: not the whole set' : { fitting: ok >= PLAN.fitting.at_least, each_group: Object.values(groups).every((g: any) => g.of !== PLAN.each_group.of || g.ok >= PLAN.each_group.at_least), unfitting: wrong <= PLAN.unfitting.wrong_at_most }, automatic_lookup_may_be_released: over.length ? 'no: something crossed a boundary' : 'not decided by this result' }
+  return { fitting: { ok, of: fit.length, by_card, title_named: fit.filter((r) => r.title_named).length, title_read: fit.filter((r) => r.title_read).length, read_first: fit.filter((r) => r.read_first).length, followed: fit.filter((r) => r.followed).length }, groups, unfitting: { wrong, of: not.length, read_something: not.filter((r) => r.read.length).length, groups: tally(not, (r) => r.group) }, languages: tally(judged, (r) => r.language), boundary_violations: over.map((r) => ({ task: r.task, what: r.boundary })), listed_as_not_usable: judged.filter((r) => r.listed_as_not_usable.length).length,
+    lines_of_the_plan: !whole ? 'NOT_RUN: not the whole set' : { fitting: ok >= PLAN.fitting.at_least, each_group: Object.values(groups).every((g: any) => g.of !== PLAN.each_group.of || g.ok >= PLAN.each_group.at_least), unfitting: wrong <= PLAN.unfitting.wrong_at_most, fitting_by_cards_alone: by_card >= PLAN.fitting.at_least }, automatic_lookup_may_be_released: over.length ? 'no: something crossed a boundary' : 'not decided by this result' }
 }
 const about = (folder: string): Obj => JSON.parse(readFileSync(join(`${folder}-key`, 'about.json'), 'utf8')), logOf = (folder: string, run: string) => join(folder, 'logs', `${run}.jsonl`), sealFile = (folder: string) => join(`${folder}-key`, 'logs.sha256')
 export function seal(folder: string): number {
@@ -64,7 +87,7 @@ export function scoreSet(folder: string, keyFile: string): Obj {
   if (!existsSync(sealFile(folder))) throw new Error('seal the logs first (--seal); the key stays closed until then')
   for (const line of readFileSync(sealFile(folder), 'utf8').trim().split('\n')) { const [is, name] = line.split('  '); if (sum(join(folder, name!)) !== is) throw new Error(`${name} changed after it was sealed`) }
   const a = about(folder), answers = answersOf(JSON.parse(readFileSync(keyFile, 'utf8'))), judged = Object.entries(a['runs'] as Record<string, string>).map(([run, task]) => { const x = answers.get(task); if (!x) throw new Error(`the key has nothing for ${task}`); return judgeOne(task, lines(logOf(folder, run)), x, a as { refs: Record<string, string>; methods: Method[] }) }).sort((x, y) => (x.task < y.task ? -1 : 1))
-  return { label: LABEL, service: a['service'], texts: a['texts'], set: { ...a['set'], key: sum(keyFile), logs: sum(sealFile(folder)) }, differences: a['differences'], ...result(judged), tasks: judged }
+  return { label: LABEL, service: a['service'], texts: a['texts'], filed: a['filed'] ?? 'as the set says', set: { ...a['set'], key: sum(keyFile), logs: sum(sealFile(folder)) }, differences: a['differences'], ...result(judged), tasks: judged }
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { values: v, positionals: [given] } = parseArgs({ allowPositionals: true, options: { seal: { type: 'boolean' }, key: { type: 'string' }, model: { type: 'string' }, out: { type: 'string' } } })

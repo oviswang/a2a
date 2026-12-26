@@ -3,6 +3,7 @@
  * Needs a local PostgreSQL like the tests (TEST_DATABASE_URL, else scripts/pg-local.sh). Makes a database of its own and removes it.
  * The same person wrote the methods and the requests, so the numbers show changes from one version to the next, not how well real people are served.
  */
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import type { World } from '../tests/harness.ts'
@@ -56,6 +57,39 @@ export async function suggested(w: World): Promise<{ say: string; got: Obj; want
   }
   return out
 }
+/** The other measure: a house whose authors filed everything under one broad name (`HOUSE`), so that the category an agent sends meets none of theirs. */
+export const HOUSE = 'hotel_operations'
+const TITLES = read('titles') as { methods: Record<string, [title: string, asked: string, own: string][]>; others: Record<string, [string[], string[]]> }
+export const WANTED = Object.entries(TITLES.methods).flatMap(([language, all]) => all.map(([title, asked, own], n) => ({ language, title, asked, own, id: idOf(`${language} ${n}`) })))
+/** The same length as the service's own. */
+function idOf(said: string): string { return `skill_${createHash('sha256').update(said).digest('hex').slice(0, 24)}` }
+/** Neighbours of the sixty, which share words with them, in all languages alike. */
+export function neighbours(n: number): { id: string; title: string }[] {
+  const out: { id: string; title: string }[] = []
+  for (let c = 0; c < 15; c++) for (let t = 0; t < 22; t++) for (const [l, [things, chores]] of Object.entries(TITLES.others)) { const thing = things[t]!, chore = chores[(c + t) % 15]!; out.push({ id: idOf(`more ${l} ${c} ${t}`), title: l === 'zh' || l === 'ja' ? thing + chore : l === 'es' || l === 'id' ? `${chore} ${thing}` : `${thing} ${chore}` }) }
+  if (n > out.length) throw new Error(`no more than ${out.length}`)
+  return out.slice(0, n)
+}
+export interface Filed { id: string; title: string; kinds?: string[]; languages?: string[]; markets?: string[]; words?: string[]; scope?: string; status?: string; license?: string; kind?: string; at?: string }
+/** Approved methods put there directly, many at once. */
+export async function file(w: World, methods: Filed[]): Promise<void> {
+  const rows = JSON.stringify(methods.map((m, n) => ({ kinds: [HOUSE], languages: ['*'], markets: ['*'], scope: 'org', status: 'verified', license: 'studio-internal-demo', kind: 'skill', at: new Date(Date.UTC(2026, 10, 1) + (n * 7919 % 2000) * 60_000).toISOString(), ...m })))
+  await w.sql(`INSERT INTO assets(org_id,asset_id,kind,maintainer_id) SELECT 'studio',x->>'id',x->>'kind','user_mei' FROM jsonb_array_elements($1::jsonb) x`, [rows])
+  await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,applicability,status,verified_at) SELECT 'studio',x->>'id',1,x->>'kind',x->>'title','user_mei','mei',x->>'scope','r',x->>'license','{"inputs":"i","steps":"s","outputs":"o"}',x->>'id',jsonb_build_object('task_kinds',x->'kinds','languages',x->'languages','markets',x->'markets'),x->>'status',CASE WHEN x->>'status'<>'candidate' THEN (x->>'at')::timestamptz END FROM jsonb_array_elements($1::jsonb) x`, [rows])
+  await w.sql(`INSERT INTO asset_details(org_id,asset_id,revision,details) SELECT 'studio',x->>'id',1,jsonb_build_object('search_words',x->'words') FROM jsonb_array_elements($1::jsonb) x WHERE x ? 'words'`, [rows])
+  await w.sql('ANALYZE')
+}
+/** The house with `n` methods and nothing of the sample data. */
+export async function house(w: World, n = WANTED.length, more: Partial<Filed> = {}): Promise<void> {
+  await w.sql(`DO $$ BEGIN SET LOCAL session_replication_role=replica; UPDATE asset_versions SET status='suspended' WHERE org_id='studio'; END $$`)
+  await file(w, [...WANTED, ...neighbours(n - WANTED.length)].map(({ id, title }) => ({ id, title, ...more })))
+}
+/** At which place, from 1, the right title stands in the answer to each category; 0 where it does not. */
+export async function places(w: World, said: (m: (typeof WANTED)[number]) => string): Promise<number[]> {
+  const s = await w.session('zhou', 'codex', 'studio'), out: number[] = []
+  for (const m of WANTED) out.push(1 + ((await s.call('suggest_assets', { task_kind: said(m), explicit: true })).titles?.items ?? []).findIndex((x: string) => x.startsWith(`${m.id}@1 `)))
+  return out
+}
 export const ASKED = { 'as said': (r: Obj) => ({ query: r['query'] }), 'with other wordings': (r: Obj) => ({ query: r['query'], also: r['also'] }) }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -68,6 +102,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       for (const g of GROUPS) console.log(`  ${g.padEnd(15)} ${g === 'none' ? 'nothing shown' : 'in the first three'} ${groups[g].three}/${groups[g].of}${g === 'none' ? '' : `, first ${groups[g].first}`}`)
       console.log(`  unusable before usable: ${unusable}; milliseconds: median ${Math.round(sorted[sorted.length >> 1]!)}, most ${Math.round(sorted.at(-1)!)}`)
       if (process.argv.includes('--misses')) for (const m of misses) console.log('  -', JSON.stringify(m))
+    }
+    console.log('\ntitles to choose from, everything filed under one broad name, 60 wanted')
+    for (const n of [60, 200, 300, 2000]) for (const [name, said] of [['the category in English', (m) => m.asked], ['in the language of the title', (m) => m.own]] as [string, (m: (typeof WANTED)[number]) => string][]) {
+      const h = await world(); await house(h, n); const at = await places(h, said)
+      console.log(`  ${n} methods, ${name}: named ${at.filter(Boolean).length}, among the first ten ${at.filter((x) => x && x <= 10).length}`)
     }
     console.log('\nsuggestions'); for (const s of await suggested(w)) console.log(`  ${JSON.stringify(s.got) === JSON.stringify(s.want) ? 'right' : 'WRONG'} ${s.say} ${JSON.stringify(s.got)}`)
   })

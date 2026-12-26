@@ -79,14 +79,18 @@ export function asked(wordings: string[]): Asked {
  * `called`: under each name the titles and search words of its methods, because an agent that does not know our name for the work knows the work. A word found only there counts half.
  */
 export function nearest(said: string[], names: string[], called: ReadonlyMap<string, string> = new Map()): { near: string[]; rest: string[] } {
+  const worth = closeness(said, names.map((name) => ({ name, called: called.get(name) ?? '' }))), all = names.map((name, n) => ({ name, worth: worth[n]! }))
+  return { near: all.filter((m) => m.worth).sort((a, b) => b.worth - a.worth).map((m) => m.name), rest: all.filter((m) => !m.worth).map((m) => m.name) }
+}
+/** How close each of these is to what was asked, by the words alone: each word counts the less the more of them have it, and half where it is only in `called`. 0: none in common. */
+export function closeness(said: string[], of: { name: string; called: string }[]): number[] {
   const wordsOf = (s: string) => new Set(asked([s.replace(/[_.-]+/g, ' ')]).terms.filter((t) => t.weight === 1).map((t) => t.text)), want = new Set(said.flatMap((s) => [...wordsOf(s)])), seen = new Map<string, number>()
-  const met = names.map((name) => {
-    const own = wordsOf(name), text = called.has(name) ? ` ${fold(called.get(name)!).replace(/[^\p{L}\p{M}\p{N}.]+/gu, ' ')}` : ''
-    return { name, words: [...want].flatMap((x): [string, number][] => (own.has(x) ? [[x, 1]] : text.includes(/^[a-z0-9]/.test(x) ? ` ${x}` : x) ? [[x, 0.5]] : [])) }
+  const met = of.map(({ name, called }) => {
+    const own = wordsOf(name), text = called ? ` ${fold(called).replace(/[^\p{L}\p{M}\p{N}.]+/gu, ' ')}` : ''
+    return [...want].flatMap((x): [string, number][] => (own.has(x) ? [[x, 1]] : text.includes(/^[a-z0-9]/.test(x) ? ` ${x}` : x) ? [[x, 0.5]] : []))
   })
-  for (const { words } of met) for (const [x] of words) seen.set(x, (seen.get(x) ?? 0) + 1)
-  const worth = (m: { words: [string, number][] }) => m.words.reduce((sum, [x, part]) => sum + part / seen.get(x)!, 0)
-  return { near: met.filter(worth).sort((a, b) => worth(b) - worth(a)).map((m) => m.name), rest: met.filter((m) => !worth(m)).map((m) => m.name) }
+  for (const words of met) for (const [x] of words) seen.set(x, (seen.get(x) ?? 0) + 1)
+  return met.map((words) => words.reduce((sum, [x, part]) => sum + part / seen.get(x)!, 0))
 }
 
 /** SQL: the numbers, from 0, of the terms that stand in `body`. Letters only count where a word begins; elsewhere nobody writes where that is. */

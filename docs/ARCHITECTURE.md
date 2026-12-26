@@ -226,8 +226,14 @@ the person's own pages (/do) ───────────── browser ses
   that is headed by the name of an organization that is being closed says so (`closingNote` in `html.ts`).
   `settle` takes an equal form (a list for one text, one text for a list, a field in the other part) before the checks, so the
   person sees what is stored. Language and market are filled in from the work and shown, not asked about.
-- An empty answer of `suggest_assets` names the task categories in use that the caller may see: at most 60 (`ALL_NAMES`), so that an organization of ordinary
-  size shows all of them, the nearest first. Near is a name that shares a word with the asked one, or whose methods have that word in the title or the search words, which counts half. Only short
+- Categories are compared by name, and nobody knows what an author called theirs. So where `suggest_assets` has no card for the asked name, or too much under it, it
+  names titles in `titles` (`toChoose` in `assets/find.ts`): ref, title and what it is limited to, the nearest by words first, and the agent chooses by meaning, in any
+  language. A match by words never makes a card. `titles.how` says what to do with the list, so older clients are told too. A list may take 2000 estimated tokens
+  (`LIST`) when no budget was named, about sixty titles or more; then `known_task_kinds` is left out. If not all fit, `more` says so, never how many: 30 of them (`SAMPLE`), or all
+  that share a telling word, and the agent may ask once more in the language of the titles. The rows come from the same SQL as cards, only without the name of the work (`fitting` with `names` null);
+  requirements, disputes and the purpose are settled before anything is compared, counted or cut (`sound`). What the caller's own conditions keep away is not listed; `not_matched`
+  then gives their codes. Next to a card that only holds for any work (`*`) the others are named as well. A list is no recommendation and leaves no `asset.suggested`.
+- Next to a list that is not whole, or without room for one, an answer names the task categories in use that the caller may see: at most 60 (`ALL_NAMES`), the nearest first, without those that hold too many methods to list. Near is a name that shares a word with the asked one, or whose methods have that word in the title or the search words, which counts half. Only short
   codes, because a longer one could be a sentence somebody wrote for other people's agents. Case, spaces, hyphens, dots and
   underscores do not matter when names are compared, and a method for `zh` also fits a request for `zh-CN`. The asked name is
   never replaced: every spelling in use counts (`sameTask`), so a stop recorded under one holds for all of them. Names that
@@ -245,7 +251,7 @@ the person's own pages (/do) ───────────── browser ses
 - At equal standing `suggest_assets` puts what can be followed (skill, workflow) first. `omitted` names up to three more.
 - When more than three things that fit are for different purposes, `suggest_assets` guesses nothing. `too_wide` names the narrower
   task categories those methods are also filed under, codes only and possibly none; only what the organization made the default or
-  verified in the environment is still a card. Without any narrower category `omitted` names up to three of them. Two methods belong together when they share a narrower category, a quarter of the
+  verified in the environment is still a card. The rest is named in `titles`, whether there are narrower categories or not. More than six are never one piece of work, because in a long chain each is like the next one. Up to six belong together: two methods do when they share a narrower category, a quarter of the
   words they are called by, or a link (`tooWide`).
 - `search_assets` compares words and nothing else: no model, no outside service, no list of synonyms. Other wordings and languages
   come from two sides: the agent that asks sends up to six in `also`, and a method carries `details.search_words`, up to twelve,
