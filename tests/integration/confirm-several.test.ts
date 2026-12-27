@@ -44,7 +44,7 @@ test('the case of issue 1: two pieces stand on one page, each in full with its o
   }
   assert.doesNotMatch(text, /<details[^>]*\bopen|checked|全选|<script/); assert.equal([...text.matchAll(/type="checkbox"/g)].length, 2); assert.match(text, /autocomplete="off"/, 'a browser that comes back does not tick what is folded')
   // One yes at a time is one submission; the other still waits.
-  const first = main(await press(b, page, 'yes', [own(one)])); assert.match(first, /ONE/); assert.match(first, /已提交给组织审核/); assert.match(first, /还有 1 项等你确认/); assert.equal(await sent('ana'), 1); assert.deepEqual(await states(ana), { [one.intent_id]: 'submitted', [two.intent_id]: 'waiting' })
+  const first = main(await press(b, page, 'yes', [own(one)])); assert.match(first, /ONE/); assert.match(first, /已提交给组织。/); assert.match(first, /还有 1 项等你确认/); assert.equal(await sent('ana'), 1); assert.deepEqual(await states(ana), { [one.intent_id]: 'submitted', [two.intent_id]: 'waiting' })
   assert.doesNotMatch(first, /不用再做别的|关闭这个页面/); assert.ok(first.includes(own(two)), 'it goes on from there')
   const last = main(await press(b, page, 'yes', [own(two)])); assert.match(last, /TWO/); assert.match(last, /没有别的/); assert.equal(await sent('ana'), 2)
 })
@@ -55,10 +55,10 @@ test('ticked together: each is decided and carried out by itself, one failure ho
   const { b, page } = await open('bea'); await w.sql(`UPDATE memberships SET status='removed' WHERE user_id='user_fay'`); await w.sql(`UPDATE confirmations SET expires_at=$2 WHERE id=$1`, [late.intent_id, new Date(+w.clock - 1000)])
   const all = [a, gone, q, late].map(own), done = await press(b, page, 'yes', all), text = main(done); assert.equal(done.status, 200)
   const said = (title: string, p = text) => new RegExp(`<strong>[^<]*${title}[^<]*</strong>([\\s\\S]*?)</div>`).exec(p)?.[1] ?? assert.fail(`${title} is not named`)
-  assert.match(said('FINE'), /已提交给组织审核/); assert.match(said('NO REVIEWER'), /没有执行/); assert.match(said('NO REVIEWER'), /重新准备/); assert.match(said('竖屏字幕'), /问题已留给组织/); assert.match(said('TOO LATE'), /没有执行.*过期/); assert.match(text, /2 项完成，2 项没有完成/)
+  assert.match(said('FINE'), /已提交给组织。/); assert.match(said('NO REVIEWER'), /没有执行/); assert.match(said('NO REVIEWER'), /重新准备/); assert.match(said('竖屏字幕'), /问题已留给组织/); assert.match(said('TOO LATE'), /没有执行.*过期/); assert.match(text, /2 项完成，2 项没有完成/)
   assert.equal(await sent('bea'), 1); assert.equal(await n(`questions WHERE asker_id='user_bea'`), 1); assert.match(text, /还有 1 项等你确认/); assert.ok(text.includes(own(rest))); for (const x of all) assert.ok(!text.includes(x), 'what is over cannot be ticked again')
   // The page loaded again, and pressed in two tabs at once: nothing happens twice, and the page still says how it went.
-  const again = await Promise.all([1, 2].map(() => press(b, page, 'yes', all))); for (const p of again) { assert.equal(p.status, 200); assert.match(said('FINE', main(p)), /已提交给组织审核/); assert.match(main(p), /2 项完成，2 项没有完成/) }
+  const again = await Promise.all([1, 2].map(() => press(b, page, 'yes', all))); for (const p of again) { assert.equal(p.status, 200); assert.match(said('FINE', main(p)), /已提交给组织。/); assert.match(main(p), /2 项完成，2 项没有完成/) }
   assert.equal(await sent('bea'), 1); assert.equal(await n(`questions WHERE asker_id='user_bea'`), 1)
   await b.open('/language/en?next=/signed-in'); const en = main(await press(b, page, 'yes', [own(gone), own(rest)])); assert.match(en, /1 done, 1 not done/); assert.doesNotMatch(en.replaceAll(HOME, ''), /\p{Script=Han}/u)
 })
@@ -67,7 +67,7 @@ test('what may work a little later is kept: the page says so and where, and the 
   const cal = await fixed('cal'), a = await cal.call('prepare_share', known('BUSY')), q = await cal.call('leave_question', ASK), { b, page } = await open('cal')
   const text = main(await failing('commit_share', () => fail('UNAVAILABLE', BUSY), () => press(b, page, 'yes', [own(a), own(q)])))
   assert.match(text, /1 项完成，1 项没有完成/); assert.match(text, /还有 1 项等你确认/); assert.match(text, /你已确认，还没有执行/); assert.ok(text.includes(`href="${path(a)}"`)); assert.deepEqual(await states(cal), { [a.intent_id]: 'agreed', [q.intent_id]: 'done' })
-  assert.match(main(await b.submit(await b.open(path(a)), { decision: 'approve' })), /已提交给组织审核/); assert.equal(await sent('cal'), 1)
+  assert.match(main(await b.submit(await b.open(path(a)), { decision: 'approve' })), /已提交给组织。/); assert.equal(await sent('cal'), 1)
 })
 
 test('nothing is agreed to by accident: not what arrived meanwhile, not another text, not without a tick, and not for somebody else', async () => {
@@ -134,7 +134,7 @@ test('a day for a text of one\'s own, a question too, ten minutes for everything
 
 test('through the Companion the yes is only kept: the page says that the agent goes on, and never says so for what can no longer be submitted', async () => {
   await w.join('kim', 'studio'); await w.join('gus', 'studio'); const kim = await w.session('kim', 'claude_code', 'studio'), mei = await w.session('mei', 'claude_code', 'studio'), a = await kim.call('prepare_share', known('KEPT')), q = await kim.call('leave_question', ASK); assert.match(q.next, /还有 1 份也在等本人确认/)
-  const { b, page } = await open('kim'), text = main(await press(b, page, 'yes', [own(a)])); assert.match(text, /KEPT/); assert.match(text, /已确认。请回到你的智能体继续/); assert.doesNotMatch(text, /已提交给组织审核/); assert.equal(await sent('kim'), 0); assert.deepEqual(await states(kim), { [a.intent_id]: 'agreed', [q.intent_id]: 'waiting' })
+  const { b, page } = await open('kim'), text = main(await press(b, page, 'yes', [own(a)])); assert.match(text, /KEPT/); assert.match(text, /已确认。请回到你的智能体继续/); assert.doesNotMatch(text, /已提交给组织。/); assert.equal(await sent('kim'), 0); assert.deepEqual(await states(kim), { [a.intent_id]: 'agreed', [q.intent_id]: 'waiting' })
   assert.equal((await kim.call('commit_share', { intent_id: a.intent_id })).status, 'submitted')
   // Rights change while the pages are open: the person is not told "confirmed", on neither page, and nothing is kept as agreed to.
   const c = await kim.call('prepare_share', known('NARROWED')), single = await b.open(path(c)), list = await b.open('/confirm'); await mei.confirmed('remove_member', { user_id: 'user_gus' })
@@ -240,7 +240,7 @@ test('what the person agreed to and the agent still has to hand in stands on the
   const single = await b.open(path(z)); assert.match(main(single), /已确认。请回到你的智能体继续/); assert.match(main(single), /SECOND YES/); assert.doesNotMatch(main(single), /value="approve"/); assert.match(main(await b.submit(single, { decision: 'deny' })), /已收回同意/); assert.equal((await row(z)).status, 'denied')
   for (const c of [a, z]) assert.match((await rejects(dora.call('commit_share', { intent_id: c.intent_id }), 'CONFLICT')).message, /本人拒绝/); assert.equal(await sent('dora'), 0); assert.match((await pages('dora')).todo, /现在没有等你处理的事/)
   // The agent was faster: then the page says so.
-  const c = await dora.call('prepare_share', known('FASTER')); await press(b, await b.open('/confirm'), 'yes', [own(c)]); const old = await b.open('/confirm'); await dora.call('commit_share', { intent_id: c.intent_id }); assert.match(main(await press(b, old, 'refuse', [own(c)])), /已提交给组织审核/)
+  const c = await dora.call('prepare_share', known('FASTER')); await press(b, await b.open('/confirm'), 'yes', [own(c)]); const old = await b.open('/confirm'); await dora.call('commit_share', { intent_id: c.intent_id }); assert.match(main(await press(b, old, 'refuse', [own(c)])), /已提交给组织。/)
 })
 
 test('a change of something that the person may read only for a while waits no longer than that, on the page and for the agent', async () => {

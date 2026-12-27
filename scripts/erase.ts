@@ -81,8 +81,8 @@ export async function showAccount(url: string, who: string): Promise<{ id: strin
   const found = await accounts(url, who); if (!found.length) throw new Refused('没有这个账号。什么都没有删除。')
   if (found.length > 1) return { id: null, lines: ['这个邮箱有几个账号。请核对是哪一个，再用账号编号运行：', ...found.map((a) => `- ${a.id}，创建于 ${time(a.created_at)}`)] }
   const [a] = found, places = await within(url, '', (c) => placesOf(c, a!.id)), inside = places.filter((p) => p.status === 'active')
-  return { id: a!.id, lines: [`账号 ${a!.id}，创建于 ${time(a!.created_at)}。`, `现在在 ${inside.length} 个组织里${inside.length ? `：${inside.map((p) => p.org_id).join('、')}。会先替他退出，留下的提问和还没有接纳的提案会撤回` : ''}。以前在 ${places.length - inside.length} 个组织里。`,
-    '将删除：名字、邮箱、Google 账号编号、登录、连接过的智能体、邀请和只有他自己能看到的记录。', '组织已接纳的内容和反馈保留，名字换成一个不说明身份的代号。'] }
+  return { id: a!.id, lines: [`账号 ${a!.id}，创建于 ${time(a!.created_at)}。`, `现在在 ${inside.length} 个组织里${inside.length ? `：${inside.map((p) => p.org_id).join('、')}。会先替他退出，留下的提问和还没有接受的提案会撤回` : ''}。以前在 ${places.length - inside.length} 个组织里。`,
+    '将删除：名字、邮箱、Google 账号编号、登录、连接过的智能体、邀请和只有他自己能看到的记录。', '组织已接受的内容和反馈保留，名字换成一个不说明身份的代号。'] }
 }
 /** Leaves every organization by the same way as the person themselves, then takes away what says who it was. */
 export async function eraseAccount(url: string, id: string): Promise<string[]> {

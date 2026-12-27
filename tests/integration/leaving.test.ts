@@ -16,7 +16,7 @@ test('whoever leaves is told which proposals go with them, and those are withdra
   const { submission_id } = await submit(lin, share('failure', { title: 'SENT BACK' })); await back(w, submission_id, 'mei')
   const out = await w.connect('lin'), asked = await out.call('leave_org', { org_id: 'studio' })
   assert.equal(asked.preview['一起撤回的提案数'], 2); assert.deepEqual(asked.preview['一起撤回的提案'], ['STILL OPEN', 'SENT BACK'])
-  assert.match(asked.preview['影响'], /你留下的提问，和你提交的、还没有人接纳的提案会撤回，文字会清除/); assert.match(asked.preview['影响'], /反馈、问题记录、回访结果、工作流的检查说明和试用方法的结果也会保留/)
+  assert.match(asked.preview['影响'], /你留下的提问，和你提交的、还没有人接受的提案会撤回，文字会清除/); assert.match(asked.preview['影响'], /反馈、问题记录、回访结果、工作流的检查说明和试用方法的结果也会保留/)
   await out.approve(asked.intent_id); await out.call('leave_org', {}, { intentId: asked.intent_id })
   assert.deepEqual((await proposals(w)).map((p) => [p.status, p.erased]).sort(), [['accepted', true], ['withdrawn', true], ['withdrawn', true]])
   assert.equal((await mei.call('get_version', { ref: kept.ref })).title, 'ACCEPTED'); assert.doesNotMatch(JSON.stringify(await w.sql('SELECT * FROM submissions')), /STILL OPEN|SENT BACK/)
@@ -26,7 +26,7 @@ test('whoever leaves is told which proposals go with them, and those are withdra
 test('removal withdraws open proposals too and says so before; the text of a hidden one is not told', async () => {
   const w = await world(), lin = await w.session('lin', 'claude_code', 'studio'), mei = await w.session('mei', 'claude_code', 'studio')
   await submit(lin, share('knowledge', { title: 'NOT DECIDED' })); const asked = await mei.call('remove_member', { user_id: 'user_lin' })
-  assert.match(asked.preview['说明'], /提问和还没有接纳的提案（如有）会一起撤回，文字会清除/); assert.doesNotMatch(JSON.stringify(asked.preview), /NOT DECIDED/)
+  assert.match(asked.preview['说明'], /提问和还没有接受的提案（如有）会一起撤回，文字会清除/); assert.doesNotMatch(JSON.stringify(asked.preview), /NOT DECIDED/)
   await mei.approve(asked.intent_id); await mei.call('remove_member', {}, { intentId: asked.intent_id })
   assert.deepEqual(await proposals(w), [{ by: 'user_lin', status: 'withdrawn', erased: true }])
 })
@@ -87,7 +87,7 @@ test('the page for leaving names the proposals that go, and offers the way out t
     await submit(await w.session('mei', 'claude_code', 'studio'), share('knowledge', { title: 'MINE AND OPEN' }))
     const b = s.browser('mei'); await b.signedIn(await b.open('/login'), 'mei'); assert.match((await b.open('/do/leave/studio')).text, /最后一位所有者，所以现在不能退出/)
     await (await w.session('mei', 'claude_code', 'studio')).confirmed('request_org_closure', { keep_days: 30 })
-    const page = (await b.open('/do/leave/studio')).text; assert.match(page, /还没有接纳的提案[\s\S]*MINE AND OPEN/); assert.match(page, /没有人能再取消注销/); assert.match(page, /value="leave"/)
+    const page = (await b.open('/do/leave/studio')).text; assert.match(page, /还没有接受的提案[\s\S]*MINE AND OPEN/); assert.match(page, /没有人能再取消注销/); assert.match(page, /value="leave"/)
     assert.match(page, /直到组织被删除/); assert.doesNotMatch(page, /同事照常使用/)
   } finally { await s.close() }
 })

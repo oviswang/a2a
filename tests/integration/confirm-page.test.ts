@@ -24,12 +24,12 @@ const fixed = async (user: string, org = 'studio') => { await w.join(user, org);
 test('sharing: the yes on the page submits it, the page says so, and the agent that repeats the call gets the same receipt', async () => {
   const ana = await fixed('ana'), c = await ana.call('prepare_share', share('skill')); assert.match(c.next, /在那里确认就提交了/); assert.doesNotMatch(c.next, /确认后再调用/)
   const { b, yes } = await at('ana', c), done = await yes(); assert.equal(done.status, 200)
-  assert.match(main(done), /已完成/); assert.match(main(done), /已提交给组织审核/); assert.match(main(done), BACK); assert.doesNotMatch(main(done), /请回到你的智能体继续/)
+  assert.match(main(done), /已完成/); assert.match(main(done), /已提交给组织。/); assert.match(main(done), BACK); assert.doesNotMatch(main(done), /请回到你的智能体继续/)
   // Nobody is sent a message, and the agent that would pass this on may never ask again.
   assert.match(main(done), /它会列在对方的“等你处理的事”里，不用另外通知。想提醒对方，也可以自己发这个地址，那样对方会知道这份内容是你提交的：<a href="(http[^"]*\/do\/proposal\/sub_\w+)">\1<\/a>/)
   const [sub] = await w.sql(`SELECT submission_id, status, confirm_seconds FROM submissions WHERE submitter_id='user_ana'`); assert.equal(sub.status, 'submitted'); assert.equal(await status(c), 'consumed')
   assert.deepEqual([(await ana.call('commit_share', { intent_id: c.intent_id })).submission_id, (await ana.call('commit_share', { intent_id: c.intent_id })).submission_id], [sub.submission_id, sub.submission_id])
-  const again = await b.open(path(c)); assert.match(main(again), /已提交给组织审核/); assert.doesNotMatch(main(again), /已经使用过|name="decision"/)
+  const again = await b.open(path(c)); assert.match(main(again), /已提交给组织。/); assert.doesNotMatch(main(again), /已经使用过|name="decision"/)
   assert.equal(await n(`submissions WHERE submitter_id='user_ana'`), 1); assert.equal(await n(`audit_log WHERE actor='user_ana' AND action='submission.created'`), 1)
 })
 
@@ -57,10 +57,10 @@ test('leaving a question, leaving, joining and founding are done on the page as 
 test('pressed twice, and in two tabs at the same moment: it is done once and every page says so', async () => {
   const dan = await fixed('dan'), c = await dan.call('prepare_share', share('skill', { title: '两次点按' })), one = await at('dan', c), two = await at('dan', c, one.b)
   const all = await Promise.all([one.yes(), two.yes(), one.yes(), dan.call('commit_share', { intent_id: c.intent_id }).then(() => null, (e) => (assert.equal(e.code, 'CONFIRMATION_REQUIRED'), null))])
-  for (const p of all) if (p) { assert.equal(p.status, 200, p.text); assert.match(main(p), /已提交给组织审核/) }
+  for (const p of all) if (p) { assert.equal(p.status, 200, p.text); assert.match(main(p), /已提交给组织。/) }
   assert.equal(await n(`submissions WHERE submitter_id='user_dan'`), 1)
   // The tab that was still open, afterwards: neither yes nor no changes anything any more.
-  for (const decision of ['approve', 'deny']) assert.match(main(await two.b.submit(two.page, { decision })), /已提交给组织审核/)
+  for (const decision of ['approve', 'deny']) assert.match(main(await two.b.submit(two.page, { decision })), /已提交给组织。/)
   const q = await dan.call('leave_question', ASK), a = await at('dan', q), before = await n('questions'); await Promise.all([a.yes(), a.yes(), dan.call('leave_question', {}, { intentId: q.intent_id }).catch(() => null)]); assert.equal(await n('questions'), before + 1)
 })
 
@@ -139,12 +139,12 @@ test('what is shared stands first, nothing empty stands in its way, and all a pe
   const kai = await fixed('kai'), view = async (c: any) => { const page = main((await at('kai', c)).page), cut = page.indexOf('<details'); return { page, seen: page.slice(0, cut), folded: page.slice(cut, page.indexOf('</details>')) } }
   const c = await kai.call('prepare_share', share('skill', { title: '先看正文', origin: undefined })), { page, seen, folded } = await view(c), order = ['<dt>标题<', '<dt>正文<', '<dt>步骤<', '<dt>适用范围<', '<dt>提交到<', '<dt>可见范围<', '<dt>谁能看到你的名字<', '<dt>允许导出<', '<dt>许可<'].map((x) => seen.indexOf(x))
   assert.ok(order.every((n) => n > 0), String(order)); assert.deepEqual(order, order.toSorted((a, b) => a - b)); assert.ok(page.indexOf('<details') < page.indexOf('name="decision"'))
-  for (const none of ['指定审核人', '能阅读的人', '还缺少', '与之矛盾的版本', '内容相同的版本', '相似内容', '基线版本', '所依据的版本']) assert.ok(!page.includes(`<dt>${none}</dt>`), none)
+  for (const none of ['指定检查人', '能阅读的人', '还缺少', '与之矛盾的版本', '内容相同的版本', '相似内容', '基线版本', '所依据的版本']) assert.ok(!page.includes(`<dt>${none}</dt>`), none)
   // The long number, the notation and where the text comes from are one tap away, and not dropped.
   for (const x of [c.digest, '核对码', '无法核实内容来自哪个组织', '输入格式']) assert.deepEqual([seen.includes(x), folded.includes(x)], [false, true], x)
   assert.deepEqual([c.preview.reviewer, c.preview.flags, c.preview.readers], [null, ['origin_unknown'], 'org'], 'the preview itself is as it was')
   // For chosen people, and unfinished: who they are and what is missing stay in view.
-  await w.join('lea', 'studio'); const some = await view(await (await w.session('kai', 'claude_code', 'studio')).call('prepare_share', share('skill', { title: '只给一个人', audience: 'restricted', reader_ids: ['user_lea'], reviewer_id: 'user_lea', details: { ...complete.skill.details, search_words: ['字幕\u2060'] } }))); for (const x of ['<dt>能阅读的人</dt><dd><ul><li>lea', '<dt>指定审核人</dt><dd>lea', '<dt>还缺少</dt>', '内容不完整，审核前需要补齐']) assert.ok(some.seen.includes(x), x)
+  await w.join('lea', 'studio'); const some = await view(await (await w.session('kai', 'claude_code', 'studio')).call('prepare_share', share('skill', { title: '只给一个人', audience: 'restricted', reader_ids: ['user_lea'], reviewer_id: 'user_lea', details: { ...complete.skill.details, search_words: ['字幕\u2060'] } }))); for (const x of ['<dt>能阅读的人</dt><dd><ul><li>lea', '<dt>指定检查人</dt><dd>lea', '<dt>还缺少</dt>', '内容不完整，审核前需要补齐']) assert.ok(some.seen.includes(x), x)
   // A change: why, then what differs, then the whole text. The version it changes is not called similar.
   const changing = await kai.call('prepare_share', share('skill', { asset_id: 'skill', base_revision: 1, title: '字幕重叠检查，改过' })), { seen: change } = await view(changing); assert.ok(changing.preview.similar.some((x: any) => x.ref === 'skill@1')); assert.ok(changing.preview.hints.includes('basis_missing')); assert.match(change, /<dt>基线版本<\/dt><dd>skill@1/); assert.ok(change.indexOf('<dt>差异<') > 0 && change.indexOf('<dt>差异<') < change.indexOf('<dt>正文<')); assert.doesNotMatch(change.split('<dt>相似内容<')[1]?.split('<dt>基线版本<')[0] ?? '', /skill@/); assert.doesNotMatch(change, /没有写明依据哪一份固定版本/)
 })

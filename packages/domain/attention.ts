@@ -88,7 +88,7 @@ export const isAlone = async (ctx: Ctx): Promise<boolean> => isKeeper(ctx) && !a
 export const aloneHere = async (ctx: Ctx): Promise<string | null> => (await isAlone(ctx) ? ALONE + doUrl(ctx.env, 'invite') : null)
 
 const MOST_APPROVALS = 10      // looking whether one could be approved asks the database a good deal, and this is asked at every lookup
-const BECAME: Record<string, string> = { accepted: '已接纳', returned: '已退回', rejected: '未采纳', approved: '已批准' }
+const BECAME: Record<string, string> = { accepted: '已接受', returned: '已退回', rejected: '未采纳', approved: '已批准' }
 /** What the check of their own version came to, before anybody approves it. */
 const CHECKED: Record<Heard, (n: number) => string> = { failed: (n) => `${n} 条没有通过检查`, again: (n) => `${n} 条还要再检查`, early: (n) => `${n} 条检查满 ${TELL_AFTER_DAYS} 天还没有做完` }
 

@@ -117,7 +117,7 @@ async function admissible(ctx: Ctx, p: Proposal, lock = false): Promise<{ licens
   if (p.reviewer_id === ctx.user.id && !(base ? await maintains(ctx, 'asset', p.asset_id) : isKeeper(ctx))) return fail('FORBIDDEN', '不能指定自己审核。')
   const held = base && p.audience === 'restricted' ? await passOn(ctx, ctx.user.id, p.asset_id, p.base_revision, [...p.content.reader_ids, ...(p.reviewer_id ? [p.reviewer_id] : [])]) : null
   if (held && p.content.reader_ids.some((r) => held.get(r)?.read === undefined)) return fail('FORBIDDEN', '原版本只限指定成员，不能由你增加读者。请让它的维护人授权。')
-  if (held && p.reviewer_id && held.get(p.reviewer_id)?.review === undefined) return fail('FORBIDDEN', '指定的审核人没有原版本的审核权限。可以不指定，由它的维护人处理。')
+  if (held && p.reviewer_id && held.get(p.reviewer_id)?.review === undefined) return fail('FORBIDDEN', '指定的检查人没有原版本的审核权限。可以不指定，由它的维护人处理。')
   // Access to all versions covers the next one as well, whoever is chosen for it.
   const standing = base && p.audience === 'restricted' ? await ctx.tx.rows(`SELECT m.user_id, m.alias FROM memberships m WHERE m.org_id=app_org() AND m.status='active' AND m.user_id<>ALL($3) AND EXISTS (SELECT 1 FROM grants g WHERE g.org_id=m.org_id AND g.asset_id=$1 AND g.user_id=m.user_id
     AND g.revision IS NULL AND g.status='active' AND g.actions && '{read,review}' AND (g.valid_until IS NULL OR g.valid_until>$2)) ORDER BY m.alias, m.user_id`, [p.asset_id, ctx.now, [ctx.user.id, ...p.content.reader_ids, ...(p.reviewer_id ? [p.reviewer_id] : [])]]) : []
@@ -371,7 +371,7 @@ const receipt = async (ctx: Ctx, s: Obj) => {
   const alone = await aloneHere(ctx), unfinished = s['flags'].includes('incomplete'), nobody = !alone && !unfinished && !await awaited(ctx, s)
   return { ...submitted(s), status: 'submitted',
     ...(alone ? { notice: `已提交，还没有成为组织版本。${alone}`, ...(unfinished ? { next: UNFINISHED } : {}) } : { notice: nobody ? '已提交，还没有成为组织版本。' : '已提交给审核人，还没有成为组织版本。',
-      next: unfinished ? UNFINISHED : nobody ? NOBODY : `现在等${s['reviewer_id'] ? '指定的审核人或' : ''}维护人决定是否接受。它会列在对方的“等你处理的事”里，不用另外通知。想提醒对方，也可以自己发这个地址，那样对方会知道这份内容是你提交的：${doUrl(ctx.env, `proposal/${s['submission_id']}`)}` }) }
+      next: unfinished ? UNFINISHED : nobody ? NOBODY : `现在等${s['reviewer_id'] ? '指定的检查人或' : ''}维护人决定是否接受。它会列在对方的“等你处理的事”里，不用另外通知。想提醒对方，也可以自己发这个地址，那样对方会知道这份内容是你提交的：${doUrl(ctx.env, `proposal/${s['submission_id']}`)}` }) }
 }
 
 const BECAME: Record<string, [notice: string, next?: string]> = {

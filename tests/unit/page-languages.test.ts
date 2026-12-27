@@ -6,6 +6,7 @@ import { answer, tell } from '#service/answers.ts'
 import { closingNote, CSS, day, describe, esc, Html, html, linked, page, pick, sentence, when } from '#service/html.ts'
 import { inLang, langOf, otherLanguage, preferred, tagOf } from '#service/language.ts'
 import { catalogues, e, isRightToLeft, listed, many, NAMES, TAGS, z, type Entry, type Tag } from '#service/texts.ts'
+import { ofOurs } from '#service/pages/row.ts'
 import { problemOf, say, sayAbout, sayEnvironment, saying, sayingAbout, sayingEnvironment } from '#service/words.ts'
 
 const all = new Set(TAGS), others = TAGS.filter((t) => t !== 'zh' && t !== 'en')
@@ -101,9 +102,17 @@ test('dates stand in the words of each language, on one clock that is named, wit
     assert.match(s, /2026/, tag); assert.match(s, /25/, tag); assert.doesNotMatch(s, /2569|1448|(?!\d)\p{Nd}/u, tag); assert.equal(esc(s).replace(/&#\d+;/g, ''), s, `${tag}: ${s}`)
     if (s !== day(at, tag)) { assert.match(s, /\b0?0[:.]30/, tag); assert.match(s, /UTC\+8/, tag) }
   }
-  having('de', { '{1} (UTC+8, Singapore time)': '{1} (UTC+8, Zeit in Singapur)' }, () => assert.equal(when(at, 'de'), '25. Dezember 2026 um 00:30 (UTC+8, Zeit in Singapur)'))
+  having('de', { '{1} (UTC+8, Singapore time)': '{1} (UTC+8, Zeit in Singapur)' }, () => assert.equal(when(at, 'de'), '25. Dezember 2026, 00:30 Uhr (UTC+8, Zeit in Singapur)'))
   // The mark that a translation has to begin with is for a line of its own. A time stands in a line that has its direction already, and is mere text, in which a mark would be shown.
   having('ar', { '{1} (UTC+8, Singapore time)': '\u200f{1} (UTC+8، بتوقيت سنغافورة)' }, () => { const s = when(at, 'ar'); assert.match(s, /سنغافورة\)$/); assert.equal(html`<p>${s}</p>`.text.includes('U+200F'), false); assert.doesNotMatch(s, /[\u200e\u200f]/) })
+})
+
+test('a time follows its day in a way that also reads well after "until", and a list of ours starts with one capital', () => {
+  const at = new Date('2026-12-24T16:30:09Z'), said = (tag: Tag) => when(at, tag).split(/ ?[(（]/)[0]
+  assert.deepEqual((['es', 'fr', 'pt', 'it', 'pl', 'ru', 'ar', 'ja', 'ko', 'id', 'vi'] as const).map(said), ['25 de diciembre de 2026, 00:30', '25 décembre 2026 à 00:30', '25 de dezembro de 2026 às 00:30', '25 dicembre 2026, 00:30', '25 grudnia 2026, 00:30', '25 декабря 2026 г., 00:30', '25 ديسمبر 2026، 00:30', '2026年12月25日 00:30', '2026년 12월 25일 00:30', '25 Desember 2026, 00.30', '00:30, 25 tháng 12 năm 2026'])
+  assert.equal(day(at, 'vi'), '25 tháng 12 năm 2026'); assert.equal(when(at, 'de', 'seconds').split(' (')[0], '25. Dezember 2026, 00:30:09 Uhr')
+  const row = (tag: Tag, all: string[]) => ofOurs(all, tag).text
+  assert.deepEqual([row('es', ['Leer', 'Cambiar', 'Descargar']), row('de', ['Lesen', 'Ändern', 'Herunterladen']), row('ko', ['읽기', '변경', '다운로드']), row('tr', ['Okuma', 'İndirme']), row('en', ['Read', 'Change']), row('zh', ['阅读', '修改'])], ['Leer, cambiar y descargar', 'Lesen, Ändern, Herunterladen', '읽기, 변경, 다운로드', 'Okuma ve indirme', 'Read, change', '阅读、修改'])
 })
 
 test('a preview holds the same fields and values in every language, and only our own words change', () => {
@@ -138,9 +147,9 @@ test('the menu lists every offered language by its own name, without a script, a
 })
 
 test('every page leads to the privacy policy and the terms, and says in which languages they are', () => {
-  assert.match(page('T', html``, 'zh'), /<footer><a href="https:\/\/a2a\.fun\/privacy\/#zh">隐私政策<\/a> · <a href="https:\/\/a2a\.fun\/terms\/#zh">使用条款<\/a><\/footer>/)
-  assert.match(page('T', html``, 'en'), /<footer><a href="https:\/\/a2a\.fun\/privacy\/">Privacy policy<\/a> · <a href="https:\/\/a2a\.fun\/terms\/">Terms of use<\/a><\/footer>/)
-  having('ko', {}, () => assert.match(page('T', html``, 'ko'), /Terms of use<\/a> \(in English and Chinese\)<\/footer>/)); assert.match(page('T', html``, 'ko'), /<\/a> \([^()<]+\)<\/footer>/)
+  assert.match(page('T', html``, 'zh'), /<footer><a href="https:\/\/a2a\.fun\/privacy\/#zh">隐私政策<\/a> <span class="on">· <a href="https:\/\/a2a\.fun\/terms\/#zh">使用条款<\/a><\/span><\/footer>/)
+  assert.match(page('T', html``, 'en'), /<footer><a href="https:\/\/a2a\.fun\/privacy\/">Privacy policy<\/a> <span class="on">· <a href="https:\/\/a2a\.fun\/terms\/">Terms of use<\/a><\/span><\/footer>/)
+  having('ko', {}, () => assert.match(page('T', html``, 'ko'), /Terms of use<\/a><\/span> \(in English and Chinese\)<\/footer>/)); assert.match(page('T', html``, 'ko'), /<\/a><\/span> \([^()<]+\)<\/footer>/)
 })
 
 test('a closed organization says until when it can be read, and after that that the operator still has to delete it', () => {

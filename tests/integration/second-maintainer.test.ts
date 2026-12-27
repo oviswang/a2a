@@ -46,7 +46,7 @@ test('through an agent the same: the list, the check, the approval, and never by
 })
 
 test('it widens nothing else: what a member changes, what only some people may see and what names a reviewer stay where they were', async () => {
-  const { w, mei, ana, otto, lin } = await studio('ana'), WRONG = '只有这项资产的维护人或指定审核人可以处理。'
+  const { w, mei, ana, otto, lin } = await studio('ana'), WRONG = '只有这项资产的维护人或指定检查人可以处理。'
   const members = (await submit(lin, change('method@1'), 'propose_change')).submission_id; assert.deepEqual((await listed(w, 'otto')).proposals, []); assert.deepEqual((await listed(w, 'ana')).proposals.map((p) => p.id), [members])
   assert.equal((await rejects(accept(otto, members), 'FORBIDDEN')).message, WRONG); const { ref } = await accept(ana, members); await otto.confirmed('record_review', { target: `asset:${ref}`, ...PASS }); await rejects(otto.call('approve_version', { ref, reason: '代批' }), 'FORBIDDEN'); assert.deepEqual((await listed(w, 'otto')).approvals, [])
   await put(w, 'secret@1', { author: 'ana', keeper: 'ana', scope: 'restricted' })

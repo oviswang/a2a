@@ -110,7 +110,7 @@ const NEEDS: Record<string, [must: string[], may: string[]]> = {
   claim: [[], []], release: [[], []], split: [[], []], erase: [[], []], ask: [['text'], []], merge: [['with_question_id', 'text'], []],
   already_answered: [['outcome', 'ref'], ['text']], other_name: [['outcome', 'ref', 'name'], []], condition_corrected: [['outcome'], ['ref', 'text']], conflict: [['outcome', 'text'], []], no_conclusion: [['outcome', 'text'], []],
 }
-const TAKEN = '另一位维护人刚刚领取了这个问题。你可以处理下一个，或等他放回。', MOVED = '这个问题刚刚有变化，请重新查看后再处理。'
+const TAKEN = '另一位维护人刚刚接手了这个问题。你可以处理下一个，或等他放回。', MOVED = '这个问题刚刚有变化，请重新查看后再处理。'
 /** The question, the others this step changes with it, and what the answer names. Checked before the preview and again when it runs. */
 async function subject(ctx: Ctx, i: Handle): Promise<{ q: Row; other: Row | null; all: Row[]; method: Method | null; also: Method[] }> {
   const [must, may] = NEEDS[i.action === 'answer' ? i.outcome ?? '' : i.action] ?? fail('INVALID', '请写明答复的结果 outcome。'), given = FIELDS.filter((f) => i[f] !== undefined)

@@ -19,7 +19,7 @@ const ELSEWHERE: Record<string, string[]> = {
   'stored as the reason of a person who gave none': ['核对后批准', '批准'],
   'the invitation, which comes in both languages': ['{} 邀请你加入 A2A.FUN 上的「{}」。请用{}登录，{}前有效。打开链接查看并加入：{}', '你在 A2A.FUN 的账号'],
   'the file of a method follows the language of the method': ['任务', '语言', '市场', '不限', '、', '；', '没有写明适用范围，使用前请先核对', '输入', '步骤', '输出', '输入格式', '输出格式', '{}。何时使用：{}。需要的输入：{}', '固定版本 {}，不会自动更新。{}使用前请确认它仍是组织认可的版本。'],
-  'part of a message that is tested as a whole below': ['仅限{}：{}', '{} 条{}', '{}（北京时间）', '指定的审核人或', '已接纳', '已退回', '未采纳', '已批准', '有效期至 {}，过期后请停止使用并重新获取。'],
+  'part of a message that is tested as a whole below': ['仅限{}：{}', '{} 条{}', '{}（北京时间）', '指定的检查人或', '已接受', '已退回', '未采纳', '已批准', '有效期至 {}，过期后请停止使用并重新获取。'],
   'a name that both languages stand in, or that a page shows': ['未命名客户端', '通用检查标准', '你没有权限查看标题'],
 }
 /** Something for the holes: a number, a version, a name, a sentence of ours, nothing. */
@@ -52,7 +52,7 @@ test('an English text keeps every hole, says nothing in Chinese, and stands for 
 
 test('messages that are put together read as sentences, with numbers, names and dates in place', () => {
   for (const [zh, en] of [
-    ['1 条提案等你处理；2 个候选版本等你检查；你分享的内容有了结果：1 条已接纳，1 条已批准。可以在这里处理：https://a2a.test/do', 'Proposals waiting for your decision: 1; versions waiting for your check: 2; what became of the content you shared: accepted 1, approved 1. You can deal with it here: https://a2a.test/do'],
+    ['1 条提案等你处理；2 个候选版本等你检查；你分享的内容有了结果：1 条已接受，1 条已批准。可以在这里处理：https://a2a.test/do', 'Proposals waiting for your decision: 1; versions waiting for your check: 2; what became of the content you shared: accepted 1, approved 1. You can deal with it here: https://a2a.test/do'],
     ['仅限语言：zh、en', 'Only for languages: zh, en'], ['仅限市场：demo', 'Only for markets: demo'],
     ['有效期至 2026-12-24 18:00（北京时间）', 'Valid until 2026-12-24 18:00 (UTC+8)'],
     ['第 11 行的 bash 代码块', 'line 11, code block bash'],

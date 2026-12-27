@@ -54,7 +54,7 @@ test('a language counts and orders in its own way, and an invitation goes out in
     const { w, reader, lin } = await studio(), a = await reader('ana', 'ru'), m = await reader('mei', 'ru'); await w.sql(`UPDATE users SET alias='Mei' WHERE id='user_mei'`); await w.sql(`UPDATE memberships SET alias='Mei' WHERE user_id='user_mei'`)
     for (const n of [1, 2, 3]) await submit(lin, share('knowledge', { title: `Piece ${n}` }))
     const id = (await w.sql(`SELECT submission_id AS id FROM submissions WHERE status='submitted' ORDER BY submitted_at`))[0]!['id'], done = await press(a, await a.open(`/do/proposal/${id}`), 'return', { reason: 'Please add an example.' }); assert.match(main(done), /ещё (?:2|3|4) дела/)
-    const page = await m.open('/do/invite/studio'); assert.match(main(page), /Группа — <strong>/); assert.match(main(page), />3 дня<.*>7 дней<.*>30 дней</s); assert.match(main(page), /Участник и Редактор/, 'a list ends as lists do there')
+    const page = await m.open('/do/invite/studio'); assert.match(main(page), /Группа — <strong>/); assert.match(main(page), />3 дня<.*>7 дней<.*>30 дней</s); assert.match(main(page), /Участник и редактор/, 'a list ends as lists do there, with one capital')
     const out = main(await press(m, await press(m, page, 'invite', { email: 'eve@demo.invalid' }), 'confirm')), text = read(/<p class="copy" tabindex="0">([^]*?)<\/p>/.exec(out)?.[1]!.replace(/<\/?bdi>/g, '') ?? assert.fail(out))
     assert.match(text, /^Группа «[^»]+» ждёт, Mei приглашает\. Вход: eve@demo\.invalid\. До .+\. Ссылка: http\S+\/do\/join\/inv_\w+$/); assert.ok(read(out).includes(`body=${encodeURIComponent(text)}`)); assert.match(read(out), /<p class="copy" lang="en"[^>]*>Mei invited you to join/)
   })

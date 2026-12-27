@@ -7,7 +7,7 @@ import { CODE, KINDS } from '#contracts/kinds.ts'
 import { accessParams, accessTo, assetVersion, authorHidden, closuresOf, isKeeper, lacking, maintainerOf, needing, outdated, refusing, requiredClosure, requiredLinks, type Closure, type Node } from '../access.ts'
 import { LOOKUP, WORD_BY_WORD, mayActAlone, onlyShortFacts, plain, sameTask, taskNames } from '../lookup.ts'
 import { NO_LONGER, newsInPassing, sayStopped, stoppedFor } from '../attention.ts'
-import { nodeRef } from '../capabilities/graph.ts'
+import { authorsOf, nodeRef } from '../capabilities/graph.ts'
 import { opinionsFor } from '../capabilities/reviews.ts'
 import { NEWER_STOPPED, RULE_DISPUTED, caution, contestedWithin, doubtful, newerStopped, onHold, setAside, type Aside } from './caution.ts'
 import { beside } from './beside.ts'
@@ -267,6 +267,10 @@ const getVersion = defineOp<{ ref: string }, unknown>({
     const approval = v['kind'] !== 'decision' ? undefined : (await ctx.tx.one(`SELECT m.alias AS by, x.at FROM (SELECT actor, at FROM audit_log WHERE org_id=app_org() AND action='version.approved' AND object_ref=$1
         UNION ALL SELECT actor, at FROM default_events WHERE org_id=app_org() AND evidence->'approved' ? $1) x LEFT JOIN memberships m ON m.org_id=app_org() AND m.user_id=x.actor ORDER BY x.at LIMIT 1`, [ref])) ?? null
     const change = closed ? undefined : await ctx.tx.one(`SELECT rollback_ref, content->'change'->>'rollback_when' AS rollback_when FROM submissions WHERE org_id=app_org() AND asset_id=$1 AND result_revision=$2 AND status='accepted' AND purpose='change'`, [v['asset_id'], v['revision']])
+    // Like the reasons beside other opinions: they may name who reviewed it, so whoever wrote part of it is not told.
+    const again = keeper && v['status'] !== 'candidate' && !(await authorsOf(ctx.tx, [{ type: 'asset', ...idOf(v) }])).has(ctx.user.id) ? await ctx.tx.rows(`SELECT x.what, x.reason, m.alias AS by, x.at, x.revalidate_at FROM (
+        SELECT 'renewed' AS what, reason, actor, at, revalidate_at, id FROM revalidations WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 UNION ALL SELECT 'restored', reason, actor, at, NULL, id FROM restorations WHERE org_id=app_org() AND asset_id=$1 AND revision=$2) x
+      LEFT JOIN memberships m ON m.org_id=app_org() AND m.user_id=x.actor ORDER BY x.at DESC, x.id DESC LIMIT 20`, [v['asset_id'], v['revision']]) : []
     await ctx.audit('asset.read', ref)
     const about = usable && ['skill', 'workflow'].includes(v['kind']) && ctx.env.orgLearning !== 'off' ? await beside(ctx, full) : undefined
     return {
@@ -275,7 +279,7 @@ const getVersion = defineOp<{ ref: string }, unknown>({
       license: { license_id: l['license_id'], label: l['label'], purposes: l['purposes'], can_modify: l['can_modify'], can_download: v.access.can_download, valid_until: l['valid_until'], ...(v['kind'] === 'resource' ? { usable_for: l['purposes'].filter((p: string) => (!Array.isArray(v['details']?.allowed_uses) || v['details'].allowed_uses.includes(p)) && (!more['under'] || more['under'].includes(p))) } : {}) },
       usable, ...(keeper && !usable ? { reason: v.access.reason ?? (short ? LACKING : aside!.reason) } : {}), ...(notices.length ? { notice: notices.join('') } : {}),
       newer_version: await newerThan(ctx, v, shown), ...(v['kind'] === 'learning' ? { issue: await issueOf(ctx, v) } : {}), ...(change ? { rollback_ref: change['rollback_ref'] && await refReadable(ctx, change['rollback_ref']) ? change['rollback_ref'] : null, rollback_when: change['rollback_when'] } : {}), ...(conflicts.length ? { conflicts } : {}), ...(v['kind'] === 'decision' ? { later_results: await laterResults(ctx, v) } : {}),
-      ...(said?.opinions_note || said?.opinions.length ? said : {}), ...(about ? { beside: about } : {}), ...await newsInPassing(ctx),
+      ...(said?.opinions_note || said?.opinions.length ? said : {}), ...(again.length ? { approved_again: again } : {}), ...(about ? { beside: about } : {}), ...await newsInPassing(ctx),
     }
   },
 })

@@ -14,7 +14,7 @@ import type { WebSession } from '../login.ts'
 import { e, z } from '../texts.ts'
 import { problemOf, saying } from '../words.ts'
 import type { PageKit } from './act.ts'
-import { different, inARow, oneAfterAnother, toldApart } from './row.ts'
+import { different, inARow, ofOurs, oneAfterAnother, toldApart } from './row.ts'
 
 /** What the public join page asks about first, in its order (site/agents.json). A link with one of these opens it with the steps for that agent. */
 export const AGENTS = [{ id: 'claude', name: 'Claude' }, { id: 'claude-code', name: 'Claude Code' }, { id: 'codex-cli', name: 'Codex' }, { id: 'chatgpt', name: 'ChatGPT' }, { id: 'muse', name: 'Muse Code' }, { id: 'opencode', name: 'OpenCode' }, { id: 'other', name: '' }]
@@ -45,7 +45,7 @@ export function joinPages(env: Env, { send, field, signedIn, posted, csrf, whoam
       : t(z`这份邀请已失效。请联系 ${v.inviter} 重新邀请。`, e`This invitation is no longer valid. Ask ${v.inviter} for a new one.`)}</p>${whoami(res, me)}`)
     if (v.state === 'open') return send(res, t(z`加入「${org}」？`, e`Join "${org}"?`), html`${refused && html`<p class="warn" role="alert">${t(refused.message, problemOf(refused.code, refused.message))}</p>`}
       <div class="facts"><dl><dt>${t('组织', 'Organization')}</dt><dd><strong>${org}</strong></dd><dt>${t('邀请人', 'Invited by')}</dt><dd>${v.inviter}</dd><dt>${t('邀请人邮箱', 'Address of the inviter')}</dt><dd>${v.address ?? t('没有记录', 'Not recorded')}</dd>
-        <dt>${t('你的权限', 'Your permissions')}</dt><dd>${inARow(v.permissions.map((p) => t(LABEL[p], saying(LABEL[p]))), lang)}</dd><dt>${t('邀请到期', 'Expires')}</dt><dd>${when(v.expires, lang)}</dd></dl></div>
+        <dt>${t('你的权限', 'Your permissions')}</dt><dd>${ofOurs(v.permissions.map((p) => t(LABEL[p], saying(LABEL[p]))), lang)}</dd><dt>${t('邀请到期', 'Expires')}</dt><dd>${when(v.expires, lang)}</dd></dl></div>
       <p>${t('加入后，你可以使用这个组织已批准的方法。你的对话、文件和私人内容不会交给组织。', 'After joining you can use the methods this organization approved. Your conversations, files and private content are not given to it.')}</p>
       ${beforeYes(lang)}${answer('join', t('加入', 'Join'))}<details><summary>${t('不加入…', 'I do not want to join…')}</summary><p>${t('以后想加入，需要对方重新邀请。', 'To join later, you need a new invitation.')}</p>${answer('decline', t('确定不加入', 'Yes, I am not joining'), true)}</details>${whoami(res, me)}`)
     const names = inARow(different(v.here.map((c) => client(res, c))), lang)

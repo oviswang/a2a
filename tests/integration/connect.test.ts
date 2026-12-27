@@ -46,7 +46,7 @@ const LOOKUP = { task_kind: 'subtitle_check', language: 'zh', market: 'demo' }
 test('an invitation is shown as list_invites shows it, nothing is preselected, and one approval joins and binds', async () => {
   const id = await invite('ana@demo.invalid', { permissions: ['maintainer'] }), a = await begin('ana'), listed = (await (await w.connect('ana')).call('list_invites')).invitations[0]
   assert.deepEqual(choices(a.page), [[`invite:${id}`, false], ['new', false], ['none', false]])
-  for (const text of [listed.org_name, `<dt>邀请人</dt><dd>${listed.invited_by}</dd>`, `<dt>邀请人邮箱</dt><dd>${listed.invited_by_email}</dd>`, '<dd>成员、维护人</dd>', '2026年12月27日 16:00（北京时间）', '这个组织还没有开启自动查找，要等所有者开启后才会生效']) assert.ok(a.page.text.includes(text), text)
+  for (const text of [listed.org_name, `<dt>邀请人</dt><dd>${listed.invited_by}</dd>`, `<dt>邀请人邮箱</dt><dd>${listed.invited_by_email}</dd>`, '<dd>成员、维护人</dd>', '2026年12月27日 16:00（北京时间）', '只有自动查找要等这个组织的所有者开启后才会生效']) assert.ok(a.page.text.includes(text), text)
   assert.doesNotMatch(a.page.text, /name="auto_lookup"[^>]*checked/)
   const token = await a.token(await a.choose(`invite:${id}`)), me = await ask(token, 'whoami')
   assert.deepEqual([me.connection.fixed_org.org_id, me.connection.automatic_lookup], ['studio', { agreed: false, agreed_at: null, allowed_by_org: false }])
@@ -221,7 +221,7 @@ test('a connection made before says off everywhere, and one without an organizat
   await w.sql(`UPDATE connections SET mode='single_org' WHERE id=$1`, [old.principal.connectionId])
   assert.deepEqual((await old.call('list_connections')).connections.map((c: any) => c.automatic_lookup), Array(2).fill({ agreed: false, agreed_at: null, allowed_by_org: null }))
   const b = s.browser('kay'), first = await b.signedIn(await b.open('/connections'), 'kay'); assert.equal(new URL(first.url).pathname, '/connections', 'signing in comes back here')
-  assert.match(first.text, /其他智能体/); assert.equal(first.text.match(/已关闭/g)!.length, 1); assert.match(first.text, /没有组织可查找。要使用组织，请在智能体里重新连接/); assert.equal(first.text.match(/value="on"/g)!.length, 1); assert.equal(first.text.match(/value="disconnect"/g)!.length, 2)
+  assert.match(first.text, /没有写名称/); assert.equal(first.text.match(/已关闭/g)!.length, 1); assert.match(first.text, /没有组织可查找。要使用组织，请在智能体里重新连接/); assert.equal(first.text.match(/value="on"/g)!.length, 1); assert.equal(first.text.match(/value="disconnect"/g)!.length, 2)
   const post = (id: string) => b.open('/connections', { method: 'POST', body: new URLSearchParams({ csrf: /name="csrf" value="([^"]+)"/.exec(first.text)![1]!, connection: id, change: 'on' }) })
   assert.equal((await post(old.principal.connectionId)).status, 404); assert.equal((await post(session.principal.connectionId)).status, 200)
   assert.equal((await session.call('whoami')).connection.automatic_lookup.agreed, true)

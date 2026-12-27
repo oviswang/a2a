@@ -61,7 +61,7 @@ export function pick(tag: Tag, zh: string | Said, en: string | Said): string | H
 }
 const LEGAL = (tag: Tag, page: string): string => `https://a2a.fun/${page}/${tag === 'zh' ? '#zh' : ''}`
 /** Both stand in English and Chinese only, which a reader of another language should know before opening them. */
-const legal = (tag: Tag): Html => html`<a href="${LEGAL(tag, 'privacy')}">${pick(tag, '隐私政策', 'Privacy policy')}</a> · <a href="${LEGAL(tag, 'terms')}">${pick(tag, '使用条款', 'Terms of use')}</a>${!inSource(tag) && html` ${pick(tag, '（中文和英文）', '(in English and Chinese)')}`}`
+const legal = (tag: Tag): Html => html`<a href="${LEGAL(tag, 'privacy')}">${pick(tag, '隐私政策', 'Privacy policy')}</a> <span class="on">· <a href="${LEGAL(tag, 'terms')}">${pick(tag, '使用条款', 'Terms of use')}</a></span>${!inSource(tag) && html` ${pick(tag, '（中文和英文）', '(in English and Chinese)')}`}`
 /** For the pages on which somebody first says yes: signing in, joining and allowing a connection. */
 export const beforeYes = (tag: Tag): Html => html`<p class="muted">${pick(tag, '我们怎么处理你的信息、使用时有哪些约定：', 'What we do with your data, and the rules for using A2A.FUN: ')}${legal(tag)}</p>`
 
@@ -79,7 +79,7 @@ export const LABELS: Record<string, string> = {
   expires_at: '到期时间', name: '名称', org_name: '组织名称', org: '组织', email: '邮箱', target_email: '收件人邮箱', target_user: '收件人', permissions: '权限', alias: '名称', reason: '理由',
   action: '操作', digest: '内容摘要', inputs: '输入', steps: '步骤', outputs: '输出', expected_revision: '原来推荐的版本', target: '目标', environment: '适用环境', source: '来源',
   project: '项目', fields: '字段', counts: '数量', total: '总数', included: '包含', excluded: '排除', errors: '错误', warnings: '注意', budget: '预算', currency: '币种', status: '状态', effect: '影响', note: '说明',
-  target_org: '提交到', base_ref: '基线版本', before: '原来', after: '改为', field: '字段', rule: '规则', label: '名称', readers: '能阅读的人', reviewer: '指定审核人', visible_during_review: '审核期间可见', counterexample_seen_by: '谁能看到反例', name_seen_by: '谁能看到你的名字', second_maintainer: '谁来批准', runs_unasked: '会直接运行程序', source_ref: '所依据的版本', not_ready: '还缺少', flags: '提醒',
+  target_org: '提交到', base_ref: '基线版本', before: '原来', after: '改为', field: '字段', rule: '规则', label: '名称', readers: '能阅读的人', reviewer: '指定检查人', visible_during_review: '检查期间谁能看到', counterexample_seen_by: '谁能看到反例', name_seen_by: '谁能看到你的名字', second_maintainer: '谁来批准', runs_unasked: '会直接运行程序', source_ref: '所依据的版本', not_ready: '还缺少', flags: '提醒',
   duplicate_of: '内容相同的版本', similar: '相似内容', contradicts: '与之矛盾的版本', change: '修改依据', counterexample: '反例', input: '输入', expected: '预期', observed: '实际', expected_change: '预期变化', beside: '批准后和新版本一起显示', regression_refs: '回归样本', rollback_ref: '回退到', rollback_when: '回退条件', open_issues: '基线版本还没有关闭的问题', issue_id: '问题编号', issue_type: '问题类型', occurrences: '出现次数', earlier_rejections: '同一基线版本以前被退回的修改', reason_code: '退回原因', date: '日期', same_content: '与这次内容完全相同', ref: '版本', overlap: '相似程度',
   versions: '版本数', by_kind: '按类型', capabilities: '能力', deliveries: '交付形式', feedback: '反馈', reviews: '评审', checkpoints: '人工检查记录', batches: '批次', withheld_batches: '未包含的批次', evidence_status: '业务数据', content_problems: '内容问题', available_hours: '保留小时数', exclude: '不包含', kinds: '类型',
   projects: '项目对应', retention_days: '保留天数', not_included: '不会接收', member: '成员', actions: '允许的操作', statement: '陈述', source_digest: '来源的校验值（没有人核对过）', sequence: '顺序', human_gate: '人工确认点', recovery: '恢复方法', rubric: '标准', pass_example: '合格示例', fail_example: '不合格示例', context: '背景', method_ref: '方法版本', repro: '复现方法', choice: '选择', alternative: '其他选项', revisit: '复审条件', batch: '批次', metric: '指标', resource_ref: '资源', allowed_use: '允许用途', problem_ref: '问题', verification: '验证方法', reasons: '理由', ordered_steps: '步骤', required_checks: '必需检查', limits: '局限', severity: '严重程度', owner: '负责人',
@@ -278,19 +278,29 @@ function inWords(v: string | number, key: string, whose: Whose, lang: Tag): stri
 }
 
 const clock = (locale: string, timeStyle: 'short' | 'medium') => new Intl.DateTimeFormat(locale, { timeZone: 'Asia/Shanghai', dateStyle: 'medium', timeStyle })
-/** Without the additions Thai would show the year 2569 and Bengali digits of its own. The name of the month stands in every date, because 5/6 is two days. */
-const elsewhere = (tag: Tag, timeStyle?: 'short' | 'medium') => new Intl.DateTimeFormat(`${tag}-u-ca-gregory-nu-latn-hc-h23`, { timeZone: 'Asia/Shanghai', dateStyle: 'long', ...(timeStyle ? { timeStyle } : {}) })
-const CLOCKS = new Map<Tag, { minutes: Intl.DateTimeFormat; seconds: Intl.DateTimeFormat; day: Intl.DateTimeFormat }>()
-function clocks(tag: Tag) {
+/** How the time follows its day. The words that a browser puts between them ("a las", "um") do not fit after "until", so most languages get a comma. */
+const TOGETHER: Partial<Record<Tag, (day: string, time: string) => string>> = {
+  fr: (d, t) => `${d} à ${t}`, pt: (d, t) => `${d} às ${t}`, de: (d, t) => `${d}, ${t} Uhr`, ar: (d, t) => `${d}، ${t}`, ur: (d, t) => `${d}، ${t}`, ja: (d, t) => `${d} ${t}`, ko: (d, t) => `${d} ${t}`, th: (d, t) => `${d} เวลา ${t.length > 5 ? t : `${t} น.`}`, vi: (d, t) => `${t}, ${d}`,
+}
+interface Clocks { minutes(d: Date): string; seconds(d: Date): string; day(d: Date): string }
+const CLOCKS = new Map<Tag, Clocks>()
+function clocks(tag: Tag): Clocks {
   let c = CLOCKS.get(tag); if (c) return c
-  const at = tag === 'zh' ? 'zh-CN' : 'en-GB', long = new Intl.DateTimeFormat(at, { dateStyle: 'long', timeZone: 'Asia/Shanghai' })
-  CLOCKS.set(tag, c = inSource(tag) ? { minutes: clock(at, 'short'), seconds: clock(at, 'medium'), day: long } : { minutes: elsewhere(tag, 'short'), seconds: elsewhere(tag, 'medium'), day: elsewhere(tag) })
-  return c
+  if (inSource(tag)) {
+    const at = tag === 'zh' ? 'zh-CN' : 'en-GB', [minutes, seconds, long] = [clock(at, 'short'), clock(at, 'medium'), new Intl.DateTimeFormat(at, { dateStyle: 'long', timeZone: 'Asia/Shanghai' })]
+    c = { minutes: (d) => minutes.format(d), seconds: (d) => seconds.format(d), day: (d) => long.format(d) }
+  } else {
+    // Without the additions Thai would show the year 2569 and Bengali digits of its own. The name of the month stands in every date, because 5/6 is two days.
+    const long = new Intl.DateTimeFormat(`${tag}-u-ca-gregory-nu-latn`, { timeZone: 'Asia/Shanghai', dateStyle: 'long' }), together = TOGETHER[tag] ?? ((d: string, t: string) => `${d}, ${t}`)
+    const day = (d: Date) => (tag === 'vi' ? long.format(d).replace(', ', ' năm ') : long.format(d)), at = (d: Date, digits: number) => new Date(+d + 8 * 3_600_000).toISOString().slice(11, digits).replaceAll(':', tag === 'id' ? '.' : ':')
+    c = { minutes: (d) => together(day(d), at(d, 16)), seconds: (d) => together(day(d), at(d, 19)), day }
+  }
+  CLOCKS.set(tag, c); return c
 }
 /** Beijing and Singapore keep the same time, so all pages show the same hour, and every page names the zone. Mere text: the direction mark that a translation begins with would be shown. */
-export const when = (d: Date, lang: Tag = 'zh', to: 'minutes' | 'seconds' = 'minutes'): string => { const at = clocks(lang)[to].format(d); return plain(lang === 'zh' ? z`${at}（北京时间）` : e`${at} (UTC+8, Singapore time)`, lang).replace(/[\u200e\u200f]/g, '') }
-/** Only the day, on the same clock. */
-export const day = (d: Date, lang: Tag = 'zh'): string => clocks(lang).day.format(d)
+export const when = (d: Date, lang: Tag = 'zh', to: 'minutes' | 'seconds' = 'minutes'): string => { const at = clocks(lang)[to](d); return plain(lang === 'zh' ? z`${at}（北京时间）` : e`${at} (UTC+8, Singapore time)`, lang).replace(/[\u200e\u200f]/g, '') }
+/** Only the day, on the same clock. A day on its own, as 2026-12-27, stays that day. */
+export const day = (d: Date | string, lang: Tag = 'zh'): string => clocks(lang).day(new Date(d))
 // Fractions of a second would be lost, and old local times are ambiguous, so those stay as written.
 const INSTANT = /^(2\d{3}-\d\d-\d\dT\d\d:\d\d)(?::(\d\d)(?:\.0+)?)?(?:Z|[+-]\d\d:\d\d)$/
 /** The same time in the reader's words, or undefined where that would change it: 30 February must not become 2 March. */
@@ -304,13 +314,13 @@ export const CSS = `:root{--ink:#101110;--lime:#cafa70;--paper:#fafaf7;--line:#3
 *{box-sizing:border-box}
 body{margin:0;background:var(--ink);color:var(--paper);font:16px/1.65 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
 /* Kana and kanji are not to come from a Chinese font. Korean breaks between words. Some scripts stack marks above and below a line and need more height. */
-:lang(ja)>body{font-family:system-ui,-apple-system,"Hiragino Sans","Yu Gothic UI",Meiryo,sans-serif;word-break:auto-phrase}:lang(ko)>body{font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all}
-:is(:lang(ar),:lang(hi),:lang(bn),:lang(th))>body h1{line-height:1.45}:lang(ur)>body{line-height:1.9}:lang(ur) select{line-height:2.3;padding-block:4px}:lang(ur)>body h1{line-height:1.8}
+:lang(ja)>body{font-family:system-ui,-apple-system,"Hiragino Sans","Yu Gothic UI",Meiryo,sans-serif}:lang(ja)>body :is(h1,h2,h3,legend,summary,button,a.button){word-break:auto-phrase}:lang(ko)>body{font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all}
+:is(:lang(ar),:lang(hi),:lang(bn),:lang(th))>body h1{line-height:1.45}:lang(ur)>body{line-height:2.15}:lang(ur) select{line-height:2.3;min-height:58px;padding-block:8px}:lang(ur)>body :is(h1,button,a.button){line-height:1.9}:lang(ur)>body :is(legend,label.field,tbody th,details.text>summary strong){font-weight:700}:lang(ur)>body :is(dd,small){margin-bottom:6px}
 header{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:20px 24px;border-bottom:1px solid var(--line)}
 .brand{font-weight:800;letter-spacing:.02em;color:var(--lime)}
 .tag{font-size:13px;color:var(--soft)}
 .lang{margin-inline-start:auto;font-size:13px}
-.languages{margin:0;margin-inline-start:auto;font-size:13px}.lang+.languages{margin-inline-start:0}:is(header .lang,.languages summary){padding:11px 0;min-height:44px}.languages ul{position:absolute;z-index:1;inset-inline-end:24px;width:22em;max-width:calc(100vw - 48px);max-height:70vh;overflow:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(8em,100%),1fr));gap:0 20px;overflow-wrap:anywhere;list-style:none;padding:4px 18px;border:1px solid var(--edge);border-radius:12px;background:#191b18}.languages li a{display:block;padding:10px 0;min-height:44px}
+.languages{margin:0;margin-inline-start:auto;font-size:13px}.lang+.languages{margin-inline-start:0}:is(header .lang,.languages summary){padding:11px 0;min-height:44px}.languages summary{list-style:none}.languages summary::-webkit-details-marker{display:none}.languages summary::after{content:" ▾"}.languages ul{position:absolute;z-index:1;inset-inline-end:24px;width:22em;max-width:calc(100vw - 48px);max-height:70vh;overflow:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(8em,100%),1fr));gap:0 20px;overflow-wrap:anywhere;list-style:none;padding:4px 18px;border:1px solid var(--edge);border-radius:12px;background:#191b18}.languages li a{display:block;padding:10px 0;min-height:44px}
 main{max-width:720px;margin:0 auto;padding:32px 24px 64px}
 footer{max-width:720px;margin:0 auto;padding:0 24px 32px;font-size:13px;color:var(--soft)}footer a{display:inline-block;padding:11px 0;color:inherit}
 h1,h2,h3,legend,button,a.button{overflow-wrap:anywhere}
@@ -335,12 +345,12 @@ pre{font:inherit}
 code{font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace}
 fieldset{border:0;margin:0 0 18px;padding:0}
 legend{padding:0;margin-bottom:8px;font-weight:600}
-details{margin:0 0 14px}summary{cursor:pointer;padding:9px 0;color:var(--lime)}label.option dl,:not(:lang(zh),:lang(ja),:lang(ko))>body label.option dl{margin:6px 0 0;font-size:14px;grid-template-columns:fit-content(38%) 1fr;gap:2px 14px}label.option dd{margin:0}label.option input{float:left;float:inline-start;width:14px;height:14px;margin:6px 0 0;margin-inline-start:-23px}
+details{margin:0 0 14px}summary{cursor:pointer;padding:9px 0;color:var(--lime)}main summary{padding-inline-start:18px;text-indent:-18px}main summary>*{text-indent:0}.on{display:inline-block}label.option dl,:not(:lang(zh),:lang(ja),:lang(ko))>body label.option dl{margin:6px 0 0;font-size:14px;grid-template-columns:fit-content(38%) 1fr;gap:2px 14px}label.option dd{margin:0}label.option input{float:left;float:inline-start;width:14px;height:14px;margin:6px 0 0;margin-inline-start:-23px}
 /* Details of a choice, shown once it is made. A browser that does not know :has drops the rule and always shows them. */
 fieldset:not(:has(input[value=new]:checked)) .founding:not(.shown){display:none}.founding{padding-inline-start:24px}
 /* An earlier agreement stands under its organization while that one is chosen, in place of the general question. An older browser shows both. */
 label.kept:not(:has(input:checked))+.again,form:has(label.kept input:checked) .lookup,form:has(label.same input:checked) .moved{display:none}label.again{margin-inline-start:24px}
-.warn{border:1px solid var(--lime);border-radius:12px;padding:12px 16px}
+.warn{border:1px solid var(--lime);border-radius:12px;padding:12px 16px;margin-bottom:18px}
 label.option{display:block;border:1px solid var(--line);border-radius:12px;padding:12px 16px;padding-inline-start:38px;margin-bottom:8px;cursor:pointer}
 label.option:has(input:checked){border-color:var(--lime)}
 label.option small{display:block;color:var(--soft);overflow-wrap:anywhere}label.option{overflow-wrap:anywhere}
@@ -361,5 +371,6 @@ details.text{border:1px solid var(--line);border-radius:12px;padding:4px 16px}de
 .warn>:last-child{margin-bottom:0}.warn+.note{margin-top:16px}.warn ul{margin-bottom:14px}
 /* On a page that runs from right to left, what somebody wrote runs its own way, line by line. All of it begins at the right, below its label. Codes and addresses always run from left to right. */
 [dir=rtl] :is(dd,dt,td,th,li,strong,small,h1,h2,h3,pre,.said,.copy,input,textarea){unicode-bidi:plaintext}[dir=rtl] :is(dd,dt,td,th,li,strong,small,h1,h2,h3,summary,.said){text-align:-webkit-match-parent;text-align:match-parent}[dir=rtl] :is(pre,.copy){text-align:start}[dir=rtl] code{direction:ltr;unicode-bidi:isolate}[dir=rtl] input[type=email]{direction:ltr}
-@media (max-width:520px){header{column-gap:8px}thead{display:none}tr{display:block;border-top:1px solid var(--line);padding:9px 0}th,td{display:block;border:0;padding:0}td+td{color:var(--soft)}dl,:not(:lang(zh),:lang(ja),:lang(ko))>body dl{grid-template-columns:1fr;gap:2px 0}dd{margin-bottom:8px}.actions button{flex:1 1 auto;padding-inline:12px}}
+@media (max-width:520px){header{column-gap:8px}thead{display:none}tr{display:block;border-top:1px solid var(--line);padding:9px 0}th,td{display:block;border:0;padding:0}td+td{color:var(--soft)}td[data-head]::before{content:attr(data-head)}dl,:not(:lang(zh),:lang(ja),:lang(ko))>body dl{grid-template-columns:1fr;gap:2px 0}dd{margin-bottom:8px}.actions button{flex:1 1 auto;padding-inline:12px}}
+@media (max-width:400px){:is(:lang(id),:lang(ms))>body .tag{display:none}}
 `

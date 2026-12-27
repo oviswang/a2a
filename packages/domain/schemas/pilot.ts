@@ -23,13 +23,13 @@ const propagation = obj({
 const waiting = { cut_off: time, median_hours: describe(nullable(amount), 'Null until more than half are done, or when a time is unknown'), median_text: str }
 const inheritance = obj({ ...common, kind: is('inheritance_rate'), env_id: str, ...ratioFields, uncertainty: describe(interval, 'Over capabilities'), failed: arr(versionRef), untested: describe(arr(versionRef), 'No valid independent pass in this environment within the window'), cut_off: time })
 const handoff = obj({ ...common, kind: is('handoff_rate'), ...ratioFields, uncertainty: describe(interval, 'Over capabilities'),
-  time_to_first_pass: describe(obj({ total: count, passed: count, not_passed: count, passed_at_unknown_time: count, timed_out_tasks: describe(count, 'Recorded as timeout, or past the deadline without a result'), ...waiting }), 'Per capability, from the first registration to the first independent pass'), failed: arr(named), untested: arr(named), contaminated: count })
+  time_to_first_pass: describe(obj({ total: count, passed: count, not_passed: count, passed_at_unknown_time: count, timed_out_tasks: describe(count, 'Recorded as timeout, or past the deadline without a result'), ...waiting }), 'Per capability, from the first registration to the first independent pass'), failed: arr(named), untested: arr(named), contaminated: count, contaminated_because: arr(str) })
 const netBenefit = obj({
   ...common, kind: is('net_benefit'), verified: is(false), finding: oneOf('not_shown', 'uncertain'), net_benefit_minor: is(null), currency: nullable(str),
   observed: nullable(obj({ cost_per_delivered_minor: obj({ baseline: cost, new: cost }), relative_reduction: nullable(num), total_difference_minor: nullable(int) })),
   minimum_benefit: nullable(num), units: obj({ planned: nullable(count), completed: count }),
   not_shown_because: arr(oneOf('costs_missing', 'currencies_differ', 'window_still_open', 'no_delivered_work', 'plan_incomplete', 'planned_units_not_reached', 'quality_worse', 'quality_below_margin', 'baseline_cost_zero', 'below_minimum_benefit')),
-  missing_costs: arr(obj({ arm: str, kind, window: obj({ from: time, until: time }), reason: oneOf('not_recorded', 'other_window') })), baseline: side, new: side, contaminated: count,
+  missing_costs: arr(obj({ arm: str, kind, window: obj({ from: time, until: time }), reason: oneOf('not_recorded', 'other_window') })), baseline: side, new: side, contaminated: count, contaminated_because: arr(str),
 })
 
 const TRIAL = 'handoff-01', TASK = 'task-01', METHOD = 'capability:subtitle-check@2', FROM = '2026-12-24T00:00:00.000Z', TO = '2027-01-24T00:00:00.000Z', AT = '2026-12-28T09:00:00.000Z', ONE = { passed: 1, total: 1, rate: 1 }, KNOWN = { known: 30, unknown_tasks: 0 }, WIDE = { units: 1, low: 0.2065433, high: 1 }
@@ -109,7 +109,7 @@ export const pilotSchemas: Record<string, OpDoc> = {
     example: {
       input: { experiment_id: TRIAL },
       data: {
-        experiment_id: TRIAL, synthetic: false, window: { from: FROM, until: TO, closed: false }, kind: 'handoff_rate', ...ONE, uncertainty: WIDE, time_to_first_pass: { total: 1, passed: 1, not_passed: 0, passed_at_unknown_time: 0, timed_out_tasks: 0, cut_off: AT, median_hours: 105, median_text: '105 小时' }, failed: [], untested: [], contaminated: 0,
+        experiment_id: TRIAL, synthetic: false, window: { from: FROM, until: TO, closed: false }, kind: 'handoff_rate', ...ONE, uncertainty: WIDE, time_to_first_pass: { total: 1, passed: 1, not_passed: 0, passed_at_unknown_time: 0, timed_out_tasks: 0, cut_off: AT, median_hours: 105, median_text: '105 小时' }, failed: [], untested: [], contaminated: 0, contaminated_because: [],
         note: '其余 0 项风险未消除，其中 0 项已观察到未通过，0 项未测。未测不等于依赖原作者。',
       },
     },

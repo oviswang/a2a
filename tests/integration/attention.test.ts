@@ -72,7 +72,7 @@ test('a candidate waits for a check, then for the approval, and nobody is told w
   await w.sql(`INSERT INTO issues(org_id,issue_id,target_type,target_id,target_rev,issue_type,severity,confirmed_at) VALUES ('studio','i-1','asset',$1,1,'wrong_result','critical',now())`, [ref.split('@')[0]])
   assert.equal(await news(mei), undefined, 'what cannot be approved yet does not wait for them')
   // The author hears what became of it, without a name or a title.
-  assert.deepEqual([(await news(lin)).results, (await news(lin)).message], [1, `你分享的内容有了结果：1 条已接纳。可以在这里查看：https://a2a.test/do/proposal/${(await w.sql('SELECT submission_id FROM submissions'))[0]!['submission_id']}`])
+  assert.deepEqual([(await news(lin)).results, (await news(lin)).message], [1, `你分享的内容有了结果：1 条已接受。可以在这里查看：https://a2a.test/do/proposal/${(await w.sql('SELECT submission_id FROM submissions'))[0]!['submission_id']}`])
 })
 
 test('the results of one\'s own shares are told once, by what happened last, and never one\'s own decisions', async () => {
@@ -80,7 +80,7 @@ test('the results of one\'s own shares are told once, by what happened last, and
   const [a, b, c] = [await send('一'), await send('二'), await send('三')]
   await mei.call('resolve_submission', { submission_id: a, expected_version: 1, decision: 'return', reason: '绝不外传的理由' }); await mei.call('resolve_submission', { submission_id: b, expected_version: 1, decision: 'reject', reason: '重复', reason_code: 'duplicate' })
   const { ref } = await accept(mei, c), first = (await look(lin)).attention
-  assert.deepEqual([first.results, first.message], [3, '你分享的内容有了结果：1 条已接纳，1 条已退回，1 条未采纳。可以在这里查看：https://a2a.test/do']); assert.doesNotMatch(JSON.stringify(first), /绝不外传|mei/)
+  assert.deepEqual([first.results, first.message], [3, '你分享的内容有了结果：1 条已接受，1 条已退回，1 条未采纳。可以在这里查看：https://a2a.test/do']); assert.doesNotMatch(JSON.stringify(first), /绝不外传|mei/)
   w.advance(21 * 60); assert.equal('attention' in await look(await at('lin')), false, 'told before')
   await markVerified(w, ref); await w.sql(`UPDATE asset_versions SET verified_at=verified_at + interval '1 minute' WHERE org_id='studio' AND asset_id||'@'||revision=$1`, [ref]); w.advance(2)
   const last = (await look(await at('lin'))).attention; assert.deepEqual([last.results, last.refs, last.message], [1, [ref], `你分享的内容有了结果：1 条已批准。可以在这里查看：https://a2a.test/do/proposal/${c}`])

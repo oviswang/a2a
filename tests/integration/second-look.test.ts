@@ -203,6 +203,10 @@ test('what would call for going back stays with the version, and the maintainer 
   await mei.approve(back.intent_id); assert.match((await mei.call('approve_version', {}, { intentId: back.intent_id })).message, /已恢复/)
   assert.deepEqual(await state(), [true, true]); assert.equal((await rejects(lin.call('get_version', { ref: two }), 'PRECONDITION')).message, '这个版本已停用，原因是出现了严重错误。请不要继续使用。', 'lin read it before'); await rejects(ned.call('get_version', { ref: two }), 'NOT_FOUND')
   await rejects(mei.call('approve_version', { ref: one, reason: '再来一次' }), 'PRECONDITION')
+  // Why it is in force again is read by the maintainers, not by a member and not by whoever wrote it.
+  const again = async (s: typeof mei) => (await s.call('get_version', { ref: one })).approved_again
+  assert.deepEqual((await again(mei)).map(({ at, ...x }: any) => x), [{ what: 'restored', reason: '出现了约定的回退条件', by: 'mei', revalidate_at: null }])
+  assert.deepEqual([await again(zhou), await again(lin)], [undefined, undefined])
   assert.deepEqual(await w.sql(`SELECT asset_id, revision, past, actor FROM restorations`), [{ asset_id: id, revision: 1, past: [2], actor: 'user_mei' }])
   assert.deepEqual(await w.sql(`SELECT p, has_table_privilege('a2a_app','restorations',p) AS may FROM unnest(ARRAY['INSERT','UPDATE','DELETE']) p`), [{ p: 'INSERT', may: true }, { p: 'UPDATE', may: false }, { p: 'DELETE', may: false }])
   // It was said about that one stopped version, so the next one that is stopped asks again.
@@ -246,7 +250,7 @@ test('a unit that names another currency, or money nobody can tell, is not accep
 test('what is due names who can act, and says what to do about exactly that', async () => {
   const { w, lin, mei, ana, zhou } = await studio(), ref = await make(lin, mei, share('skill', { title: '到期方法' })), empty = await zhou.call('list_due_reviews')
   assert.equal(empty.next_step, '目前没有到期的事项。')
-  await approve(mei, ana, ref); await mei.confirmed('approve_version', { ref, reason: '按季核对', revalidate_at: '2026-12-24T09:00:00Z' }); w.clock = new Date('2026-12-25T08:00:00Z')
+  await approve(mei, ana, ref); assert.equal('approved_again' in await mei.call('get_version', { ref }), false); await mei.confirmed('approve_version', { ref, reason: '按季核对', revalidate_at: '2026-12-24T09:00:00Z' }); assert.deepEqual((await mei.call('get_version', { ref })).approved_again.map(({ at, ...x }: any) => ({ ...x, revalidate_at: new Date(x.revalidate_at).toISOString() })), [{ what: 'renewed', reason: '按季核对', by: 'mei', revalidate_at: '2026-12-24T09:00:00.000Z' }]); w.clock = new Date('2026-12-25T08:00:00Z')
   const due = await (await w.session('zhou', 'codex', 'studio')).call('list_due_reviews'), item = due.items.find((x: Obj) => x['ref'] === ref)
   assert.deepEqual([item.owner, item.due[0].text], ['mei', '已到复验日期。']); assert.match(due.next_step, /approve_version/); assert.doesNotMatch(due.next_step, /决定|record_follow_up/)
   await w.sql(`INSERT INTO issues(org_id,issue_id,target_type,target_id,target_rev,issue_type,severity,status,follow_up_by,watch_until) VALUES ('studio','i-old','asset','skill',1,'boundary','normal','closed','zhou','2026-12-20')`)

@@ -259,24 +259,24 @@ test('[N07] after a corrected kind, replaying the old confirmation fails, the ol
 
 test('[N08] a proposal that was never accepted is visible to submitter and reviewers only and cannot become the default', async () => {
   const w = await world(), lin = await w.session('lin', 'claude_code', 'studio'), zhou = await w.session('zhou', 'codex', 'studio'), mei = await w.session('mei', 'codex', 'studio')
-  const s = await submit(lin, share('skill', { title: '未接纳的方法' })), ref = `${s.asset_id}@1`
-  for (const who of [lin, mei]) assert.equal((await who.call('get_submission', { submission_id: s.submission_id })).title, '未接纳的方法')
+  const s = await submit(lin, share('skill', { title: '未接受的方法' })), ref = `${s.asset_id}@1`
+  for (const who of [lin, mei]) assert.equal((await who.call('get_submission', { submission_id: s.submission_id })).title, '未接受的方法')
   await rejects(zhou.call('get_submission', { submission_id: s.submission_id }), 'NOT_FOUND')
   assert.deepEqual((await zhou.call('list_submissions')).items, [])
   // The owner goes straight for the default: neither the version nor a capability around it exists.
   await rejects(mei.call('create_capability', { capability_id: 'shortcut', title: '捷径', scope: '测试', applicability, required: [ref] }), 'NOT_FOUND')
-  await rejects(mei.call('set_default', { capability_id: 'shortcut', task_scope: 'subtitle_check', env_id: 'env-1', action: 'promote', to_revision: 1, expected_generation: 0, reason: '跳过接纳' }), 'NOT_FOUND')
+  await rejects(mei.call('set_default', { capability_id: 'shortcut', task_scope: 'subtitle_check', env_id: 'env-1', action: 'promote', to_revision: 1, expected_generation: 0, reason: '跳过接受' }), 'NOT_FOUND')
   for (const who of [lin, zhou, mei]) {
     const cards = (await who.call('suggest_assets', { task_kind: 'subtitle_check', explicit: true })).cards
-    assert(!cards.some((c: any) => c.ref === ref)); assert(!JSON.stringify(cards).includes('未接纳'))
+    assert(!cards.some((c: any) => c.ref === ref)); assert(!JSON.stringify(cards).includes('未接受'))
     await rejects(who.call('get_version', { ref }), 'NOT_FOUND')
   }
   // Nor through a capability that does exist, in an environment that is known.
   const { env_id } = await mei.call('report_model_version', { provider: 'demo', model: 'm', model_revision: 'r1', client: 'codex', client_version: '1', tools_digest: 'a'.repeat(64), config_digest: 'b'.repeat(64), confidence: 'reported' })
-  const version = { capability_id: 'subtitle-check', base_revision: 2, title: '字幕边界检查', scope: '单轨', applicability, required: [ref] }, jump = { capability_id: 'subtitle-check', task_scope: 'subtitle_check', env_id, action: 'promote', to_revision: 3, expected_generation: 0, reason: '跳过接纳' }
+  const version = { capability_id: 'subtitle-check', base_revision: 2, title: '字幕边界检查', scope: '单轨', applicability, required: [ref] }, jump = { capability_id: 'subtitle-check', task_scope: 'subtitle_check', env_id, action: 'promote', to_revision: 3, expected_generation: 0, reason: '跳过接受' }
   await rejects(mei.call('publish_capability_version', version), 'NOT_FOUND')
   await rejects(mei.call('set_default', jump), 'NOT_FOUND')
-  assert(!(await zhou.call('search_assets', { query: '未接纳的方法' })).items.some((i: any) => i.ref === ref))
+  assert(!(await zhou.call('search_assets', { query: '未接受的方法' })).items.some((i: any) => i.ref === ref))
   // Acceptance is what was missing: the same request then works, and the version still needs an independent pass.
   assert.equal((await accept(mei, s.submission_id)).ref, ref)
   assert.equal((await mei.call('publish_capability_version', version)).ref, 'subtitle-check@3')
@@ -395,7 +395,7 @@ test('returning keeps the content for a fix; rejecting and withdrawing erase it'
   const [back, no, mine] = [await make('蓝色退回'), await make('绿色拒绝'), await make('黄色撤回')]
   const decide = (submission_id: string, decision: string, reason = '请补充样本说明') => mei.call('resolve_submission', { submission_id, expected_version: 1, decision, reason })
   await rejects(zhou.call('resolve_submission', { submission_id: back, expected_version: 1, decision: 'accept', reason: '我不是审核人' }), 'NOT_FOUND')
-  await rejects(lin.call('resolve_submission', { submission_id: back, expected_version: 1, decision: 'accept', reason: '自己接纳自己' }), 'FORBIDDEN')
+  await rejects(lin.call('resolve_submission', { submission_id: back, expected_version: 1, decision: 'accept', reason: '自己接受自己' }), 'FORBIDDEN')
   await rejects(mei.call('resolve_submission', { submission_id: back, expected_version: 1, decision: 'accept', reason: '好', audience: 'restricted' }), 'INVALID')
   await rejects(mei.call('resolve_submission', { submission_id: back, expected_version: 9, decision: 'accept', reason: '旧版本号' }), 'CONFLICT')
   assert.equal((await decide(back, 'return')).status, 'returned')

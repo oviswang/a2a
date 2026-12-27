@@ -31,7 +31,7 @@ export function refuseUnsafe(ctx: Ctx, content: Obj, origin?: Origin): void {
   const body = JSON.stringify(content)
   if (Buffer.byteLength(body) > MAX_BYTES) fail('UNSUPPORTED_CONTENT', '内容过长，请只保留需要共享的部分。', { problems: [{ field: 'content', rule: 'too_large' }] })
   const sensitive = unsafe(content, { executable: false }), all = unsafe(content)
-  if (sensitive.length) fail('SENSITIVE_CONTENT', '内容里有密钥、私人路径或聊天原文，请删除后重试。', { problems: sensitive })
+  if (sensitive.length) fail('SENSITIVE_CONTENT', '内容里有密钥、本机文件路径或聊天原文，请删除后重试。', { problems: sensitive })
   if (all.length) fail('UNSUPPORTED_CONTENT', '目前只接收静态说明，不接收脚本或二进制内容。', { problems: all })
   if (origin?.org_id && origin.org_id !== ctx.org.id || foreignText(body, new Set([ctx.org.id, ctx.org.name].map((s) => s.toLowerCase())))) fail('SENSITIVE_CONTENT', '内容带有其他组织的标记或引用，不能提交到当前组织。', { problems: [{ field: 'content', rule: 'foreign_org' }] })
 }

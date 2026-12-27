@@ -278,7 +278,7 @@ const pilotSummary = defineOp<{ experiment_id: string; arm?: string }, unknown>(
       return {
         arm, basis: 'internal_review', ...rates(rows), proven_reuse: provenReuse, uncertainty: { ...uncertainty(rows), proven_reuse: spread(provenReuse, fixed), business_receipts: spread(receipts, withReceipt) }, not_counted: reasons, author_self_use_excluded: mine.length - rows.length, people: new Set(rows.map((r) => r['user_id'])).size, effort: effort(rows), review_and_rework: burden(rows), repeated_problems: repeats(rows),
         reviews: { blind, not_blind: judged.length - blind }, strata: strataOf(rows), environments: environmentsOf(rows, environments),
-        contamination: { flagged: dirty.length, reasons: [...new Set(dirty.map((r) => r['contaminated']))] },
+        contamination: { flagged: dirty.length, reasons: because(dirty) },
         ...(dirty.length ? { sensitivity_without_flagged: rates(clear), sensitivity_uncertainty: uncertainty(clear) } : {}),
         business_receipts: receipts,
       }
@@ -314,6 +314,9 @@ async function propagation(ctx: Ctx, e: Row, rows: Row[]) {
     note: '未完成的经验保留到截止时间，不只看已成功的部分。' }
 }
 
+/** Why tasks were marked as contaminated, each reason once: for whoever reads that some were. */
+const because = (rows: Row[]): string[] => [...new Set(rows.flatMap((r) => (r['contaminated'] === null ? [] : [r['contaminated'] as string])))]
+
 /** Every preregistered capability is in the denominator, including those never tried. It passes when every task registered for it did: mixed results do not, and a task nobody reports leaves it untested. */
 async function handoff(ctx: Ctx, e: Row, rows: Row[]) {
   const by: Record<'passed' | 'failed' | 'untested', string[]> = { passed: [], failed: [], untested: [] }
@@ -323,7 +326,7 @@ async function handoff(ctx: Ctx, e: Row, rows: Row[]) {
   }
   const names = await displayNames(ctx, Object.values(by).flat()), show = (refs: string[]) => refs.map((r) => names.get(r))
   const n = by.passed.length + by.failed.length + by.untested.length, share = ratio(by.passed.length, n)
-  return { kind: 'handoff_rate', ...share, uncertainty: shareInterval(share.rate, n), time_to_first_pass: firstPasses(ctx, e, rows.filter((r) => !selfUse(r))), failed: show(by.failed), untested: show(by.untested), contaminated: count(rows, (r) => r['contaminated'] !== null),
+  return { kind: 'handoff_rate', ...share, uncertainty: shareInterval(share.rate, n), time_to_first_pass: firstPasses(ctx, e, rows.filter((r) => !selfUse(r))), failed: show(by.failed), untested: show(by.untested), contaminated: count(rows, (r) => r['contaminated'] !== null), contaminated_because: because(rows),
     note: `其余 ${n - by.passed.length} 项风险未消除，其中 ${by.failed.length} 项已观察到未通过，${by.untested.length} 项未测。未测不等于依赖原作者。` }
 }
 
@@ -386,7 +389,7 @@ async function netBenefit(ctx: Ctx, e: Row, rows: Row[]) {
   return { kind: 'net_benefit', verified: false, finding: blocked.length ? 'not_shown' : 'uncertain', net_benefit_minor: null, currency: currencies.size === 1 ? [...currencies][0] : null,
     observed: known ? { cost_per_delivered_minor: { baseline: before, new: after }, relative_reduction: reduction, total_difference_minor: base.delivered === next.delivered ? base.total_cost_minor! - next.total_cost_minor! : null } : null,
     minimum_benefit: plan.minimum_benefit ?? null, units: { planned: plan.planned_units ?? null, completed: units },
-    not_shown_because: blocked, missing_costs: missing, baseline: base, new: next, contaminated: count(rows, (r) => r['contaminated'] !== null),
+    not_shown_because: blocked, missing_costs: missing, baseline: base, new: next, contaminated: count(rows, (r) => r['contaminated'] !== null), contaminated_because: because(rows),
     note: blocked.length ? '条件不齐，不显示净收益。缺少的账源不按零处理。' : '观察到的降幅达到了预先登记的门槛，但成本只按组登记，不能按独立作品估计误差，结论仍不确定。也不能证明由新做法导致。' }
 }
 

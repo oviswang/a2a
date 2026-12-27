@@ -109,7 +109,7 @@ const resolve = defineOp<Resolve, unknown>({
   handler: async (ctx, i) => {
     refuseUnsafe(ctx, { reason: i.reason })
     const s = await load(ctx, i.submission_id, true)
-    if (!await decides(ctx, s)) return fail('FORBIDDEN', '只有这项资产的维护人或指定审核人可以处理。')
+    if (!await decides(ctx, s)) return fail('FORBIDDEN', '只有这项资产的维护人或指定检查人可以处理。')
     if (i.corrected_kind === s['kind']) return fail('INVALID', '更正后的类型与原类型相同。')
     if (i.corrected_kind && i.decision === 'reject') return fail('INVALID', '更正类型时请退回，不要拒绝。')
     const decision = i.corrected_kind ? 'return' : i.decision, status = { accept: 'accepted', return: 'returned', reject: 'rejected' }[decision]
@@ -118,7 +118,7 @@ const resolve = defineOp<Resolve, unknown>({
       return fail('CONFLICT', '提案已经处理过，请重新查看。')
     }
     if (s['version'] !== i.expected_version) return fail('CONFLICT', '提案已有变化，请重新查看。')
-    if (decision === 'accept' && i.reason_code) return fail('INVALID', '接纳时不需要退回原因。')
+    if (decision === 'accept' && i.reason_code) return fail('INVALID', '接受时不需要退回原因。')
     if (decision !== 'accept' && s['purpose'] === 'change' && !i.reason_code) return fail('INVALID', '退回或拒绝修改建议时，请用 reason_code 选明原因。')
     const accepted = decision === 'accept' ? await accept(ctx, s) : null
     // After acceptance the version holds the body; only the counterexample behind a change is kept here.
@@ -140,7 +140,7 @@ const outcome = (ctx: Ctx, s: Row, conflicts: unknown[]) => ({
 async function accept(ctx: Ctx, s: Row): Promise<{ revision: number; conflicts: { with: string; issue_ids: string[] }[]; skipped: string[] }> {
   const c = s['content'] as Content, kind = s['kind'] as Kind, id = s['asset_id'] as string
   const { problems, unverified } = await readiness(ctx, { kind, content: c })
-  if (problems.length) return fail('NOT_READY', '内容还不完整，不能接纳。请退回并说明需要补充什么。', { problems })
+  if (problems.length) return fail('NOT_READY', '内容还不完整，不能接受。请退回并说明需要补充什么。', { problems })
   const license = await activeLicense(ctx, s['license_id'])
   if (s['export_allowed'] && !license['can_export']) return fail('PRECONDITION', '许可已不允许导出，请退回重新确认。')
   await lockGraph(ctx)                                       // before the other locks, as in link_assets

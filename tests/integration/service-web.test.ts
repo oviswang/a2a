@@ -38,7 +38,7 @@ test('confirm page: sign in, see everything, approve once', async () => {
 })
 
 test('the pages name a client as it registered itself: Muse and Muse Code, two products of one maker, and Claude are told apart', async () => {
-  for (const [clientName, shown] of [['Muse', 'Muse'], ['Meta Muse', 'Meta Muse'], ['Muse Code', 'Muse Code'], ['Claude', 'Claude'], ['', '其他智能体']] as const) {
+  for (const [clientName, shown] of [['Muse', 'Muse'], ['Meta Muse', 'Meta Muse'], ['Muse Code', 'Muse Code'], ['Claude', 'Claude'], ['', '没有写名称']] as const) {
     const { accessToken } = await s.authorize({ user: 'zhou', clientName }), r = await s.http(accessToken, 'create_org', { input: { name: `缪斯 ${newId('x')}` } }), b = s.browser('zhou')
     const page = await b.signedIn(await b.open(new URL(r.body['data'].confirm_url).pathname), 'zhou')
     assert.equal(/智能体自称<\/dt><dd>([^<]*)</.exec(page.text)?.[1], shown, clientName)

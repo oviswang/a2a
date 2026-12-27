@@ -336,7 +336,7 @@ const getMyContributions = defineOp<{ window?: string }, unknown>({
     // What a trial keeps about this person. Whoever judged it stays out, as with a review.
     const kept = await ctx.tx.rows(`WITH t AS MATERIALIZED (SELECT node_type||':'||node_id||'@'||revision AS ref FROM visible_targets($1,$2,$3)) SELECT o.*, x.synthetic, o.method_ref IN (SELECT ref FROM t) AS known, r.outcome, r.on_time, r.author_help, r.hard_failure, r.minutes, r.rework_minutes, r.completed_at, r.reason, r.recorded_by, (count(*) OVER ())::int AS all FROM opportunities o JOIN experiments x USING (org_id,experiment_id) LEFT JOIN opportunity_results r USING (org_id,experiment_id,opportunity_id)
       WHERE o.org_id=app_org() AND o.user_id=$1 ORDER BY o.created_at DESC, o.experiment_id, r.recorded_at NULLS LAST, o.opportunity_id LIMIT 50`, accessParams(ctx))
-    const STATE: Record<string, string> = { draft: '草稿', candidate: '已接纳，待独立验证', verified: '独立验证通过', suspended: '暂缓推广', retired: '已退役' }
+    const STATE: Record<string, string> = { draft: '草稿', candidate: '已接受，待独立验证', verified: '独立验证通过', suspended: '暂缓推广', retired: '已退役' }
     return {
       window: m, submissions,
       versions: mine.map((v) => {

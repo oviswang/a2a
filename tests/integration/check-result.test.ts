@@ -36,7 +36,7 @@ const seen = async (w: World, user: string, ref: string) => { const v = await vi
 const notice = async (w: World, s: Session): Promise<Obj | undefined> => { await w.sql('DELETE FROM attention_told'); const n = (await s.call('search_assets', { query: '没有这个' })).attention; inEnglish(n?.message); return n }
 const days = (w: World, n: number) => w.advance(n * DAY)
 
-const CHECKING = { state: '已接纳，待独立验证', reviews: [], status: 'being_checked' }
+const CHECKING = { state: '已接受，待独立验证', reviews: [], status: 'being_checked' }
 
 test('the numbers of days stand in one place', () => assert.deepEqual([REMIND_AFTER_DAYS, TELL_AFTER_DAYS], [3, 7]))
 
@@ -88,7 +88,7 @@ test('once everybody has checked, the author reads what it came to, why, and wha
 test('the author hears once that it did not pass, in words that name nothing but the reference', async () => {
   const { w, mei, ana, bo, lin } = await studio(), ref = await candidate(lin, mei), hear = async () => (await (await w.session('lin', 'claude_code', 'studio')).call('search_assets', { query: '没有这个' })).attention
   const { submission_id } = (await lin.call('get_my_contributions')).submissions[0]
-  assert.equal((await hear()).message, `你分享的内容有了结果：1 条已接纳。可以在这里查看：https://a2a.test/do/proposal/${submission_id}`); await judge(ana, ref, FAIL); await judge(bo, ref, FAIL); w.advance(21 * 60); assert.equal(await hear(), undefined)
+  assert.equal((await hear()).message, `你分享的内容有了结果：1 条已接受。可以在这里查看：https://a2a.test/do/proposal/${submission_id}`); await judge(ana, ref, FAIL); await judge(bo, ref, FAIL); w.advance(21 * 60); assert.equal(await hear(), undefined)
   await judge(mei, ref, FAIL); w.advance(21 * 60); const told = await hear(); assert.deepEqual([told.results, told.refs, told.message], [1, [ref], `你分享的内容有了结果：1 条没有通过检查。可以在这里查看：https://a2a.test/do/version/${ref}`]); assert.doesNotMatch(JSON.stringify(told), new RegExp(`${WHY}|字幕重叠检查`))
   w.advance(21 * 60); assert.equal(await hear(), undefined, 'told before')
 })

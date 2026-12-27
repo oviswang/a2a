@@ -22,5 +22,8 @@ export const through = (id: string | null | undefined, called: string | null, la
 const KINDS: Record<string, string> = { claude_code: 'Claude Code', codex: 'Codex', muse: 'Muse', cursor: 'Cursor', chatgpt: 'ChatGPT' }
 /** The name it registered under, on every page. Its kind only where it gave none: two products are called Muse, and Claude is one of the others. */
 export const called = (kind: string, name: string | null, lang: Tag): string => (name && name !== UNNAMED ? name : kind === 'other' ? pick(lang, '其他智能体', 'Another agent') : KINDS[kind] ?? kind)
+/** On the line where the agent says what it is called. That it said nothing is the plain truth there: "another agent" is a name of ours. */
+export const saidName = (kind: string, name: string | null, lang: Tag): string => (nameless(kind, name) ? pick(lang, '没有写名称', 'It gave no name') : called(kind, name, lang))
+export const nameless = (kind: string, name: string | null): boolean => kind === 'other' && (!name || name === UNNAMED)
 /** The helper that our join page names, under both names it uses: one for the first sign-in and one for the entry in the agent. */
 export const isHelper = (called: string | null | undefined): boolean => /^MCP CLI (Client|Proxy)$/.test(called ?? '')

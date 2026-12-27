@@ -408,7 +408,7 @@ const removeMember = defineOp<{ user_id: string }, unknown>({
   confirm: async (ctx, i) => {
     if (i.user_id === ctx.user.id) fail('INVALID', '不能移除自己。要退出，请用“退出组织”。')
     const m = await activeMember(ctx, i.user_id)
-    return { preview: { '组织': ctx.org.name, '移除成员': m['alias'], '现有权限': labels(m['permissions']), ...await keeps(ctx, i.user_id, '由其维护'), '影响': `其在本组织的访问立即结束，已接纳的版本保留。${COPIES_REMAIN}`, '说明': '其留下的提问和还没有接纳的提案（如有）会一起撤回，文字会清除。' } }
+    return { preview: { '组织': ctx.org.name, '移除成员': m['alias'], '现有权限': labels(m['permissions']), ...await keeps(ctx, i.user_id, '由其维护'), '影响': `其在本组织的访问立即结束，已接受的版本保留。${COPIES_REMAIN}`, '说明': '其留下的提问和还没有接受的提案（如有）会一起撤回，文字会清除。' } }
   },
   handler: async (ctx, i) => {
     await holdProposals(ctx, i.user_id)
@@ -452,9 +452,9 @@ export async function beforeLeaving(c: Ctx): Promise<{ last: boolean; preview: R
   const only = lastOwner(await lockMembers(c), c.user.id), ending = !!await openClosure(c), why = await shut(c), copies = await ownCopies(c), asked = why ? 0 : (await goesWithYou(c)).length
   const promised = why ? 0 : (await c.tx.one(`SELECT count(*)::int AS n FROM issues i JOIN visible_targets($1,$2,$3) v ON v.node_type=i.target_type AND v.node_id=i.target_id AND v.revision=i.target_rev WHERE i.org_id=app_org() AND i.status='closed' AND i.follow_up_result IS NULL AND i.follow_up_by=$4`, [...accessParams(c), c.org.alias]))!['n'] as number
   const open = why ? [] : (await c.tx.rows(`SELECT content->>'title' AS title FROM submissions WHERE org_id=$1 AND submitter_id=$2 AND ${OPEN} ORDER BY submitted_at, submission_id`, [c.org.id, c.user.id])).map((s) => s['title'] as string)
-  const heed = [...(why ? [why, '这里不列出你维护的内容，也不列出你可以下载的版本。', '你留下的提问，和你提交的、还没有人接纳的提案也会撤回，文字会清除。'] : []), ...(only && ending ? ['这个组织正在注销，你是最后一位所有者。你退出后，没有人能再取消注销，保留期满后内容由服务运营方删除。'] : [])]
+  const heed = [...(why ? [why, '这里不列出你维护的内容，也不列出你可以下载的版本。', '你留下的提问，和你提交的、还没有人接受的提案也会撤回，文字会清除。'] : []), ...(only && ending ? ['这个组织正在注销，你是最后一位所有者。你退出后，没有人能再取消注销，保留期满后内容由服务运营方删除。'] : [])]
   return { last: only && !ending, preview: { 组织: c.org.name, ...(copies.length ? { 可先下载的版本数: copies.length, 可先下载的版本: copies.slice(0, 50) } : {}), ...(heed.length ? { 注意: heed } : {}), ...(why ? {} : await keeps(c, c.user.id, '由你维护')), ...(asked ? { 一起撤回的提问数: asked } : {}), ...(open.length ? { 一起撤回的提案数: open.length, 一起撤回的提案: open.slice(0, 50) } : {}), ...(promised ? { 转给维护人和所有者的回访数: promised } : {}),
-    影响: '你在本组织的访问立即结束。已接纳的版本保留，并继续显示你的名字。你发出的反馈、问题记录、回访结果、工作流的检查说明和试用方法的结果也会保留。你留下的提问，和你提交的、还没有人接纳的提案会撤回，文字会清除。你复查旧工作时写的备注会清除。你已经读到、复制或下载到本地的内容无法远程收回。',
+    影响: '你在本组织的访问立即结束。已接受的版本保留，并继续显示你的名字。你发出的反馈、问题记录、回访结果、工作流的检查说明和试用方法的结果也会保留。你留下的提问，和你提交的、还没有人接受的提案会撤回，文字会清除。你复查旧工作时写的备注会清除。你已经读到、复制或下载到本地的内容无法远程收回。',
     再次加入: '需要新的邀请。', ...(copies.length ? { 说明: '这些是你提交过、许可允许下载的版本。退出后不能再下载，需要的请先下载。只列出当前会话能看到的，最多 50 个。' } : {}) } }
 }
 /** Somebody has to be able to look after the organization, unless it is being closed: then nobody has to stay for it. */

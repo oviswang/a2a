@@ -158,6 +158,8 @@ test('[C20] five key capabilities, three pass, one fails, one untested: 3/5, lis
   const m = await mei.call('learning_metrics', { experiment_id: 'exp' })
   assert.deepEqual([m.passed, m.total, m.rate, m.failed, m.untested], [3, 5, 0.6, ['asset:judgment@1'], ['asset:success@1']])
   assert.match(m.note, /其余 2 项风险未消除，其中 1 项已观察到未通过，1 项未测。未测不等于依赖原作者/)
+  await mei.call('mark_contamination', { experiment_id: 'exp', opportunity_id: 'success', reason: '事先看过答案' })
+  const after = await mei.call('learning_metrics', { experiment_id: 'exp' }); assert.deepEqual([m.contaminated, m.contaminated_because, after.contaminated, after.contaminated_because], [0, [], 1, ['事先看过答案']])
   assert.equal(m.window.until, '2026-12-30T00:00:00.000Z')
 })
 
@@ -199,6 +201,7 @@ test('[N30] no rechecks, or only internal ratings: null ratios, no commercial co
   assert.deepEqual(await w.sql('SELECT * FROM experiments'), before)
   await mei.call('register_experiment', { ...await workTrial(mei), experiment_id: 'modes' })
   const m = await mei.call('learning_metrics', { experiment_id: 'modes' })
+  assert.deepEqual(m.contaminated_because, [])
   assert.deepEqual([m.net_benefit_minor, m.verified, m.not_shown_because.includes('no_delivered_work')], [null, false, true])
 })
 

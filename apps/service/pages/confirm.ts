@@ -15,6 +15,7 @@ import { getOp } from '#domain/registry.ts'
 import type { Replaced } from '#core/place.ts'
 import { brief } from '#core/util.ts'
 import { AUDIENCES, type Audience } from '#contracts/kinds.ts'
+import { nameless } from '../agents.ts'
 import { telling } from '../answers.ts'
 import { askYourself, closingNote, describe, firstMethod, forPage, html, inParts, linked, pick, type Html, when } from '../html.ts'
 import { inLang, tagOf } from '../language.ts'
@@ -32,7 +33,7 @@ const STATUS_TEXT: Record<string, Record<Lang, string>> = {
 }
 /** What a page says that has carried something out itself, for every operation that a connection fixed to one organization can ask to have confirmed. */
 const DONE: Record<string, Record<Lang, string>> = {
-  commit_share: { zh: '已提交给组织审核。检查并批准以后，其他成员才能使用。', en: 'Submitted to the organization for review. Other members can use it once it has been checked and approved.' }, leave_question: { zh: '问题已留给组织。', en: 'The organization has your question.' },
+  commit_share: { zh: '已提交给组织。检查并批准以后，其他成员才能使用。', en: 'Submitted to the organization for review. Other members can use it once it has been checked and approved.' }, leave_question: { zh: '问题已留给组织。', en: 'The organization has your question.' },
   leave_org: { zh: '你已退出这个组织。', en: 'You have left this organization.' }, accept_invite: { zh: '你已加入这个组织。', en: 'You have joined this organization.' }, create_org: { zh: '组织已创建。', en: 'The organization has been created.' },
 }
 /** One of the texts of this page in the language of the reader. */
@@ -128,9 +129,9 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, wh
   }
   const added = (res: Response, text: string): Html => {
     // This one speaks of the person to an agent. Here they read it themselves.
-    const t = inLang(res), [, chosen, to] = /^现在等(指定的审核人或)?维护人决定是否接受。它会列在对方的“等你处理的事”里.*：(https?:\/\/\S+)$/.exec(text) ?? [], at = to && html`<a href="${to}">${to}</a>`
+    const t = inLang(res), [, chosen, to] = /^现在等(指定的检查人或)?维护人决定是否接受。它会列在对方的“等你处理的事”里.*：(https?:\/\/\S+)$/.exec(text) ?? [], at = to && html`<a href="${to}">${to}</a>`
     if (!at) return html`<p>${linked(told(res, text))}</p>`
-    return html`<p>${chosen ? t(z`现在等指定的审核人或维护人决定是否接受。它会列在对方的“等你处理的事”里，不用另外通知。想提醒对方，也可以自己发这个地址，那样对方会知道这份内容是你提交的：${at}`, e`Now the chosen reviewer or a maintainer has to decide whether to accept it. It is on their list “Waiting for you”, so nobody has to tell them. To remind them, you can send them this address yourself. They will then know that you submitted this content: ${at}`)
+    return html`<p>${chosen ? t(z`现在等指定的检查人或维护人决定是否接受。它会列在对方的“等你处理的事”里，不用另外通知。想提醒对方，也可以自己发这个地址，那样对方会知道这份内容是你提交的：${at}`, e`Now the chosen reviewer or a maintainer has to decide whether to accept it. It is on their list “Waiting for you”, so nobody has to tell them. To remind them, you can send them this address yourself. They will then know that you submitted this content: ${at}`)
       : t(z`现在等维护人决定是否接受。它会列在对方的“等你处理的事”里，不用另外通知。想提醒对方，也可以自己发这个地址，那样对方会知道这份内容是你提交的：${at}`, e`Now a maintainer has to decide whether to accept it. It is on their list “Waiting for you”, so nobody has to tell them. To remind them, you can send them this address yourself. They will then know that you submitted this content: ${at}`)}</p>`
   }
   const told = (res: Response, text: string): Html => html`${inLang(res)(text, telling(text) ?? text)}`
@@ -181,9 +182,9 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, wh
    */
   const toTick = (res: Response, me: WebSession, all: Confirmation[], stopped: boolean): Html => {
     const t = inLang(res), shown = all.slice(0, MOST_TEXTS), left = all.length - shown.length
-    const groups = grouped(shown, (c) => `${c.place} ${c.connection}`).map(([, of]) => { const c = of[0]!, by = client(res, { kind: c.client, called: c.called, agent: c.agent }); return html`<section class="group"><h2>${c.org}</h2><p class="muted">${t(z`由这个智能体准备：${by}。`, e`Prepared by the agent: ${by}.`)} ${c.atOnce ? t('你按下按钮，打勾的就提交了。', 'Your press hands in what you ticked.') : t('你按下按钮后，由它继续提交打勾的。', 'After your press it goes on and hands in what you ticked.')}</p>${of.map((x) => text(res, x, stopped))}</section>` })
+    const groups = grouped(shown, (c) => `${c.place} ${c.connection}`).map(([, of]) => { const c = of[0]!, silent = !c.agent && nameless(c.client, c.called), by = client(res, { kind: c.client, called: c.called, agent: c.agent }); return html`<section class="group"><h2>${c.org}</h2><p class="muted">${silent ? t('由一个没有写名称的智能体准备。', 'Prepared by an agent that gave no name.') : t(z`由这个智能体准备：${by}。`, e`Prepared by the agent: ${by}.`)} ${c.atOnce ? t('你按下按钮，打勾的就提交了。', 'Your press hands in what you ticked.') : t('你按下按钮后，由它继续提交打勾的。', 'After your press it goes on and hands in what you ticked.')}</p>${of.map((x) => text(res, x, stopped))}</section>` })
     const later = !!left && html`<p>${t(z`这里先列出 ${shown.length} 份，处理完再显示其余 ${left} 份。`, e`These are the first ${shown.length}. The other ${left} are shown once these are dealt with.`)}</p>`
-    const goes = grouped(shown, (c) => String(c.place)).map(([, of]) => { const org = html`<strong>${of[0]!.org}</strong>`; return html`<p class="note">${t(z`打勾的会送到：${org}`, e`What you ticked goes to: ${org}`)}${grouped(of, (x) => reach(res, x).text).map(([, same]) => { const whom = reach(res, same[0]!); return html`<br>${shown.length > 1 ? t(z`${whom}（${same.length} 份）`, e`${whom} (${same.length})`) : whom}` })}</p>` })
+    const goes = grouped(shown, (c) => String(c.place)).map(([, of]) => { const org = html`<strong>${of[0]!.org}</strong>`; return html`<p class="note">${t(z`打勾的会送到：${org}`, e`What you ticked goes to: ${org}`)}${grouped(of, (x) => reach(res, x).text).map(([, same]) => { const whom = reach(res, same[0]!); return html`<br>${shown.length > 1 ? t(z`${whom}（${same.length} 份）`, e`${whom} (texts: ${same.length})`) : whom}` })}</p>` })
     return stopped ? html`${groups}${later}` : html`<form method="post" action="/confirm" autocomplete="off">${csrf(me)}${groups}${later}${goes}<div class="actions"><button>${t('确认打勾的', 'Confirm what I ticked')}</button></div></form>`
   }
   /** Agreed to, and an agent has yet to hand it in. Nothing waits for them here, but they see it and can take it back. */

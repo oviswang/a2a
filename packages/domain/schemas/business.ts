@@ -140,7 +140,7 @@ export const businessSchemas: Record<string, OpDoc> = {
   get_my_contributions: {
     output: obj({
       window: month, submissions: arr(obj({ submission_id: str, asset_id: str, status: oneOf('submitted', 'accepted', 'returned', 'rejected', 'withdrawn'), reason: nullable(str) })),
-      versions: arr(obj({ ref: versionRef, title: str, state: oneOf('草稿', '已接纳，待独立验证', '需补证据', '独立验证通过', '暂缓推广', '已退役'),
+      versions: arr(obj({ ref: versionRef, title: str, state: oneOf('草稿', '已接受，待独立验证', '需补证据', '独立验证通过', '暂缓推广', '已退役'),
         check: describe(nullable(obj({ status: oneOf(...TOLD), days: describe(count, 'Full days since it went to be checked.'), text: str, next: describe(nullable(str), 'What the person can do.') }, { not_checked_yet: describe(count, 'Only with results so far: how many have not checked it yet. The person should not tell them.') })), 'null: approved or stopped.'),
         reviews: arr(obj({ verdict: oneOf('pass', 'fail', 'not_run'), reasons: describe(nullable(str), 'null: the reviewer was not told that the author would read it.') })),
         improvements: arr(obj({ kind: describe(oneOf('change', 'issue'), 'change: what an accepted change is for. issue: what was done about a problem.'), text: str, ref: describe(nullable(nodeRef), 'The newer version, if you may see it.') })), reuse: either(obj({ status: is('disclosed'), successful_reuses: count }), obj({ status: is('not_shown'), reason: str })) })),

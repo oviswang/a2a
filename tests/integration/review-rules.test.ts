@@ -267,11 +267,11 @@ test('an author reads what was said about their version and what became of it, n
   const { w, mei, ana, bo, lin, kim, zhou } = await studio(true)
   const mine = async (ref: string) => (await lin.call('get_my_contributions')).versions.find((v: any) => v.ref === ref)
   const ref = await add(lin, mei, share('skill', { title: '另一项检查' }))
-  assert.deepEqual([(await mine(ref)).state, (await mine(ref)).reviews], ['已接纳，待独立验证', []])
+  assert.deepEqual([(await mine(ref)).state, (await mine(ref)).reviews], ['已接受，待独立验证', []])
   const page = await ana.call('record_review', opinion(onAsset(ref))); assert.equal(page.preview['理由给谁看'], '维护人、其他评审人和这个版本的作者。作者看不到你的名字。')
   await review(ana, onAsset(ref, { verdict: 'fail', reasons: '首尾相接时仍会误报。', cases: [{ id: 'c1', result: 'fail' }] }))
   await review(bo, onAsset(ref, { reviewer_kind: 'model', reasons: '模型认为可以。' }))
-  assert.deepEqual([(await mine(ref)).state, (await mine(ref)).reviews], ['已接纳，待独立验证', []], 'nothing yet: others have still to judge it, and could hear of it from the author')
+  assert.deepEqual([(await mine(ref)).state, (await mine(ref)).reviews], ['已接受，待独立验证', []], 'nothing yet: others have still to judge it, and could hear of it from the author')
   for (const [s, reasons] of [[mei, '边界没有写清。'], [bo, '相邻的两条也报了。']] as const) await review(s, onAsset(ref, { verdict: 'fail', reasons, cases: [{ id: 'c1', result: 'fail' }] }))
   assert.deepEqual([(await mine(ref)).state, (await mine(ref)).reviews], ['需补证据', ['首尾相接时仍会误报。', '边界没有写清。', '相邻的两条也报了。'].map((reasons) => ({ verdict: 'fail', reasons }))])
   // Told before the author could read them: only the outcome is shown.
