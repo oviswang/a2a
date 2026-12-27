@@ -3,6 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
+import { createServer, type AddressInfo } from 'node:net'
 import { networkInterfaces, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
@@ -15,6 +16,7 @@ import { dump, restore, withClient } from '../../scripts/backup.ts'
 import { serviceLogin } from '../../scripts/service-login.ts'
 import { migrate, pendingMigrations } from '../../scripts/migrate.ts'
 import { fill, likeProduction } from '../../scripts/synthetic.ts'
+import { Browser } from '#service/testing.ts'
 import { adminUrl, startService, world } from '../harness.ts'
 
 const w = await world(), root = new URL('../..', import.meta.url).pathname
@@ -32,7 +34,7 @@ test('the service login owns nothing, sees nothing on its own, and works; the ta
   // A hosted owner may create roles without being allowed to create databases. It can still change the password.
   const maker = role('maker'), made = role('made')
   t.after(async () => { for (const r of [made, maker]) { await w.sql(`DROP OWNED BY ${r}`); await w.sql(`DROP ROLE ${r}`) } })
-  await w.sql(`CREATE ROLE ${maker} LOGIN CREATEROLE PASSWORD 'x'`); await w.sql(`GRANT a2a_app TO ${maker} WITH ADMIN OPTION`)
+  await w.sql(`CREATE ROLE ${maker} LOGIN CREATEROLE PASSWORD 'x'`); await w.sql(`GRANT a2a_app, a2a_desk TO ${maker} WITH ADMIN OPTION`)
   const by = new URL(w.url); by.username = maker; by.password = 'x'
   await serviceLogin(by.toString(), made); const again = new Db(await serviceLogin(by.toString(), made), 1); await again.assertSafeLogin(); await again.close()
   await w.sql(`ALTER ROLE ${made} CREATEDB`); await assert.rejects(serviceLogin(by.toString(), made), /more rights/)
@@ -72,6 +74,14 @@ test('the demo sign-in cannot be reached from another machine', async (t) => {
   await assert.rejects(fetch(`http://${outside}:${p}/healthz`, { headers: { host: `127.0.0.1:${p}` } }))
 })
 
+test('the service starts with the team named and no receiver for alerts, and with neither; no address is written down', async (t) => {
+  const free = createServer(); await new Promise<void>((done) => free.listen(0, '127.0.0.1', done)); const port = String((free.address() as AddressInfo).port), origin = `http://127.0.0.1:${port}`; await new Promise((done) => free.close(done))
+  const w = await world(), base = { DATABASE_URL: w.url, DEV_LOGIN: '1', PORT: port, APP_ORIGIN: origin }, page = async (env: Record<string, string>) => {
+    const p = startService(env); t.after(() => { p.p.kill('SIGTERM') }); await p.started(); const b = new Browser(origin); await b.signedIn(await b.open('/signed-in'), 'mei'); const { status, text } = await b.open('/do/team'); p.p.kill('SIGTERM'); await p.exit; return [status, text.includes('c'.repeat(40)), /demo\.invalid/.test(p.output() + text)]
+  }
+  assert.deepEqual(await page({ ...base, PLATFORM_FEEDBACK: 'on', TEAM_EMAILS: 'mei@demo.invalid', RENDER_GIT_COMMIT: 'c'.repeat(40) }), [200, true, false]); assert.deepEqual(await page(base), [404, false, false])
+})
+
 test('migration 018 can be taken back and applied again', async () => {
   const fresh = await world(), shape = async () => JSON.stringify(await fresh.sql(`SELECT column_name AS n FROM information_schema.columns WHERE table_name='confirmations' UNION ALL SELECT proname FROM pg_proc WHERE pronamespace='public'::regnamespace UNION ALL SELECT grantee||privilege_type FROM information_schema.role_table_grants WHERE table_name='schema_migrations' ORDER BY 1`)), before = await shape()
   const later = (await migrate(fresh.url, 'status')).filter((l) => l.split(' ')[1]! >= '018').length
@@ -88,7 +98,7 @@ test('a backup taken by a superuser is cut off just the same when an ordinary ow
   await w.connect('mei')
   const owner = role('restorer'), target = role('restored'), file = join(mkdtempSync(join(tmpdir(), 'a2a-dump-')), 'x.dump'), to = new URL(w.url); to.pathname = `/${target}`
   t.after(async () => { rmSync(dirname(file), { recursive: true }); await w.sql(`DROP DATABASE IF EXISTS ${target} WITH (FORCE)`); await w.sql(`DROP ROLE ${owner}`) })
-  await w.sql(`CREATE ROLE ${owner} LOGIN PASSWORD 'x'`); await w.sql(`GRANT a2a_app TO ${owner} WITH ADMIN OPTION`); await w.sql(`CREATE DATABASE ${target} OWNER ${owner}`)
+  await w.sql(`CREATE ROLE ${owner} LOGIN PASSWORD 'x'`); await w.sql(`GRANT a2a_app, a2a_desk TO ${owner} WITH ADMIN OPTION`); await w.sql(`CREATE DATABASE ${target} OWNER ${owner}`)
   await dump(w.url, file)
   const as = new URL(to); as.username = owner; as.password = 'x'; await restore(as.toString(), file)
   const db = new Db(to.toString(), 1), ask = async (sql: string) => (await db.pool.query(sql)).rows

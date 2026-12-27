@@ -24,6 +24,7 @@ import { keepingPages } from './pages/keeping.ts'
 import { peoplePages } from './pages/people.ts'
 import { questionPages } from './pages/questions.ts'
 import { inARow, ofOurs, toldApart } from './pages/row.ts'
+import { teamPages } from './pages/team.ts'
 import { grantConnection, mayUseSessions, SESSION_SCOPE } from './oauth.ts'
 import { HttpError, toAppError } from './respond.ts'
 import { COMPANION_NAME } from './tools.ts'
@@ -49,16 +50,16 @@ const FORGETFUL = /mistral|\bvibe\b|codebuddy|hermes|kimi/i
 const STANDING = 'If the person agreed to automatic lookup in A2A.FUN: at the start of real work, not small talk, call suggest_assets once with a short task category. If something fits, follow it, and call report_use after real use. If nothing fits, say nothing.'
 
 const icon = (name: string): Buffer => readFileSync(new URL(`./icons/${name}`, import.meta.url))
-const ICO = icon('favicon.ico'), PNG = icon('icon-512.png')
+const ICO = icon('favicon.ico'), PNG = icon('icon-512.png'), COPY = readFileSync(new URL('./copy.js', import.meta.url))
 
 /** `inTurn`: a page does what a call by the same person would do, so it waits for the same places, see Turns in limits.ts. */
 export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, inTurn: <T>(userId: string, work: () => Promise<T>) => Promise<T>): express.Router {
   const r = express.Router(), login = createLogin(env, config)
   const form = (limit = '16kb') => express.urlencoded({ extended: false, limit })
 
-  const send = (res: Response, title: string | Html, body: Html, o: { status?: number; formAction?: string; next?: string } = {}) => {
+  const send = (res: Response, title: string | Html, body: Html, o: { status?: number; formAction?: string; next?: string; script?: boolean } = {}) => {
     if (o.status) res.status(o.status)
-    res.set('Content-Security-Policy', csp(o.formAction)).type('html').send(page(title, body, tagOf(res), otherLanguage(res.req, tagOf(res), o.next)))
+    res.set('Content-Security-Policy', csp(o.formAction, o.script)).type('html').send(page(title, body, tagOf(res), otherLanguage(res.req, tagOf(res), o.next)))
   }
   /** Browsers send every line break as two characters, although the field counted one. */
   const field = (req: Request, name: string): string => { const v = (req.body as Record<string, unknown> | undefined)?.[name]; return typeof v === 'string' ? v.replace(/\r\n?/g, '\n') : '' }
@@ -95,6 +96,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
   // Clients show one of these next to the connection's name.
   r.get('/favicon.ico', (_req, res) => { res.set('Cache-Control', 'public, max-age=86400').type('image/x-icon').send(ICO) })
   r.get('/assets/icon-512.png', (_req, res) => { res.set('Cache-Control', 'public, max-age=86400').type('png').send(PNG) })
+  r.get('/assets/copy.js', (_req, res) => { res.set('Cache-Control', 'public, max-age=3600').type('js').send(COPY) })
   // Whoever types the address of the service, or follows a link from its logs, should not meet an error.
   r.get('/', async (req, res) => {
     const me = await login.session(req), t = inLang(res)
@@ -298,8 +300,9 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
       <p>${t('对每次发送的原始内容签名，不要压缩请求体。关闭此页面后不能再次查看。如已丢失，请更换密钥。', 'Sign the exact content of each message, and do not compress the request body. After you close this page you cannot see the key again. If it is lost, replace it with a new key.')}</p>`)
   }))
 
-  const kit: PageKit = { send, field, signedIn, posted, csrf, whoami, ways, client: (res, c, inFull) => inFull ? through(c.agent, null, tagOf(res)) ?? saidName(c.kind, c.called, tagOf(res)) : agentName(c.agent) ?? called(c.kind, c.called, tagOf(res)), decision, decide }
+  const kit: PageKit = { send, field, session: login.session, signedIn, posted, csrf, whoami, ways, client: (res, c, inFull) => inFull ? through(c.agent, null, tagOf(res)) ?? saidName(c.kind, c.called, tagOf(res)) : agentName(c.agent) ?? called(c.kind, c.called, tagOf(res)), decision, decide }
   r.use(confirmPages(env, kit)).use(actPages(env, kit)).use(joinPages(env, kit)).use(peoplePages(env, kit)).use(questionPages(env, kit)).use(keepingPages(env, kit))
+  r.use(teamPages(env, kit))
 
   const onError: express.ErrorRequestHandler = (e, _req, res, _next) => {
     const err = toAppError(e)
@@ -321,4 +324,4 @@ export function sendProblem(res: Response, err: AppError): void {
   res.status(err instanceof HttpError ? err.httpStatus : err.status).set('Content-Security-Policy', csp()).type('html').send(page(err.code === 'NOT_FOUND' ? t('没有找到', 'Not found') : t('操作没有完成', 'The action was not completed'), body, lang, otherLanguage(res.req, lang)))
 }
 const size = (bytes: number): string => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`)
-export const csp = (formAction = ''): string => `default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'${formAction ? ` ${formAction}` : ''}`
+export const csp = (formAction = '', script = false): string => `default-src 'none';${script ? ` script-src 'self';` : ''} style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'${formAction ? ` ${formAction}` : ''}`

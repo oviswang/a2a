@@ -9,6 +9,7 @@ import { STOPPED } from '#core/stop.ts'
 import { COMPANION_SETUP, joinPage, newId, sha256 } from '#core/util.ts'
 import { AUDIENCES, type Audience } from '#contracts/kinds.ts'
 import { CHANGED, checkAndApprove, OWN_WORK, previewGood, previewStep, takeStep, viewInvitations, viewInvite, viewNext, viewProposal, viewVersion, viewWaiting, type Approval, type Check, type Invitation, type Place, type ProposalView, type Waiting } from '#domain/act.ts'
+import { waitingForTeam } from '#domain/desk.ts'
 import { REMIND_AFTER_DAYS } from '#domain/capabilities/author.ts'
 import type { Told } from '#domain/capabilities/outcome.ts'
 import { EXAMPLE } from '#domain/assets/example.ts'
@@ -17,21 +18,24 @@ import { isPoint, pointId, STANDARD, STANDARD_NAME } from '#domain/capabilities/
 import { LABEL } from '#ops/identity.ts'
 import { telling } from '../answers.ts'
 import { closingNote, day, describe, firstMethod, html, when, WORDS, strong, type Html } from '../html.ts'
-import { inLang, tagOf, type InLang } from '../language.ts'
+import { inLang, langOf, tagOf, type InLang } from '../language.ts'
 import type { WebSession } from '../login.ts'
 import { e, inSource, many, NAMES, z } from '../texts.ts'
 import { problemOf, saying } from '../words.ts'
 import { waitsCard } from './confirm.ts'
 import { fieldOf } from './refused.ts'
 import { apart, inARow, ofOurs } from './row.ts'
+import { TEAM } from './team-words.ts'
 
 type Obj = Record<string, any>
 type Text = string | Html
 type Handler = (req: Request, res: Response, me: WebSession) => Promise<void>
 /** What every trusted page is made with, from web.ts. */
 export interface PageKit {
-  send: (res: Response, title: string | Html, body: Html, o?: { status?: number }) => void
+  send: (res: Response, title: string | Html, body: Html, o?: { status?: number; /** The page may run the scripts of this service. Never one that shows what somebody else wrote. */ script?: boolean }) => void
   field: (req: Request, name: string) => string
+  /** Who is signed in, without sending anybody anywhere. */
+  session: (req: Request) => Promise<WebSession | undefined>
   /** `out`: what somebody sees who is not signed in, instead of being sent there at once. */
   signedIn: (fn: Handler, out?: (req: Request, res: Response) => void) => RequestHandler
   posted: (fn: Handler, limit?: string) => RequestHandler[]
@@ -177,12 +181,14 @@ export function actPages(env: Env, kit: PageKit): express.Router {
   const FIRST_FEW = 50
   r.get(['/do', '/do/all/:org'], signedIn(async (req, res, me) => {
     const whole = req.params['org'] as string | undefined, { stopped, orgs, invitations: asked } = await viewWaiting(env, me.userId, whole), invitations = whole ? [] : asked, waiting = whole ? null : await waitsCard(env, res, me), t = inLang(res), several = orgs.length > 1
+    // Not caught: without it "nothing is waiting" could be false.
+    const team = whole ? undefined : await waitingForTeam(env, me.userId), ofTeam = TEAM[langOf(res)]
     const beside = (...all: (Text | false)[]) => apart(all, tagOf(res)), at = (id: string) => (several ? `/${id}` : ''), waits = orgs.some((o) => o.proposals.length || o.checks.length || o.approvals.length || o.undecided.length || o.failed.length || o.later || o.questions.length || o.follow.length || o.reports.length || o.unkept || o.asked.some((q) => q.status === 'needs_more') || o.became.some((x) => x.became === 'returned'))
     /** The first of a long list, and how many there are. */
     const some = <T>(o: Place, list: T[], show: (x: T) => Html): Html => html`${(whole ? list : list.slice(0, FIRST_FEW)).map(show)}${!whole && list.length > FIRST_FEW && html`<p>${t(z`共 ${list.length} 项，这里先列出 ${FIRST_FEW} 项。`, e`${list.length} in all. These are the first ${FIRST_FEW}.`)} <a href="/do/all/${o.id}">${t('看全部', 'See all')}</a></p>`}`
     const toCheck = (o: Place) => (v: Waiting['checks'][number]) => go(res, `/do/version/${v.ref}${at(o.id)}`, v.title, beside(kindName(res, v.kind), v.waited ? t(z`请你检查，作者已经等了 ${v.waited} 天`, many(v.waited, e`needs your check, and its author has waited 1 day`, e`needs your check, and its author has waited ${v.waited} days`)) : t(...STEPS.check)))
-    send(res, t('等你处理的事', 'Waiting for you'), html`${waiting}${stopped && pausedNotice(res)}${invitations.map((i) => html`<section><h2>${t('你收到一份邀请', 'You have an invitation')}</h2>${facts([[t('组织', 'Organization'), i.org_name], [t('邀请人', 'Invited by'), i.invited_by], [t('邀请人邮箱', 'Address of the inviter'), i.invited_by_email ?? t('没有记录', 'Not recorded')], [t('你的权限', 'Your permissions'), rights(res, i.permissions)], [t('邀请到期', 'Expires'), when(i.expires_at, tagOf(res))]])}<p><a class="button" href="/do/join/${i.invitation_id}">${t('查看并加入', 'See it and join')}</a></p></section>`)}
-      ${!waits && !waiting && !invitations.length && !orgs.some((o) => o.alone && o.owner && o.own.length) && html`<p>${t('现在没有等你处理的事。', 'Nothing is waiting for you.')}</p>`}${!orgs.length && !invitations.length && html`<p>${t('你还没有加入任何组织。', 'You do not belong to any organization yet.')}</p>`}
+    send(res, t('等你处理的事', 'Waiting for you'), html`${!!team && go(res, '/do/team', ofTeam.line(team), '')}${waiting}${stopped && pausedNotice(res)}${invitations.map((i) => html`<section><h2>${t('你收到一份邀请', 'You have an invitation')}</h2>${facts([[t('组织', 'Organization'), i.org_name], [t('邀请人', 'Invited by'), i.invited_by], [t('邀请人邮箱', 'Address of the inviter'), i.invited_by_email ?? t('没有记录', 'Not recorded')], [t('你的权限', 'Your permissions'), rights(res, i.permissions)], [t('邀请到期', 'Expires'), when(i.expires_at, tagOf(res))]])}<p><a class="button" href="/do/join/${i.invitation_id}">${t('查看并加入', 'See it and join')}</a></p></section>`)}
+      ${!team && !waits && !waiting && !invitations.length && !orgs.some((o) => o.alone && o.owner && o.own.length) && html`<p>${t('现在没有等你处理的事。', 'Nothing is waiting for you.')}</p>`}${!orgs.length && !invitations.length && html`<p>${t('你还没有加入任何组织。', 'You do not belong to any organization yet.')}</p>`}
       ${orgs.filter((o) => orgs.length === 1 || o.owner || o.closed || o.proposals.length || o.checks.length || o.approvals.length || o.later || o.own.length || [o.undecided, o.failed, o.questions, o.pending, o.asked, o.follow, o.reports, o.became].some((x) => x.length)).map((o) => html`<section><h2>${o.place.name}</h2>${closingNote(o.place.closing, tagOf(res))}
         ${o.closed && !o.place.closing?.over && html`<p>${t('组织正在核对成员和授权，暂时只有所有者可以进入。', 'The organization is checking its members and authorizations. For now only owners can enter.')}</p>`}
         ${some(o.place, o.checks.filter((v) => v.waited), toCheck(o.place))}
@@ -201,7 +207,7 @@ export function actPages(env: Env, kit: PageKit): express.Router {
         ${!!o.became.length && html`<h3>${t('你的提案后来怎样', 'What became of your proposals')}</h3>${some(o.place, o.became, (x) => go(res, `/do/proposal/${x.id}`, x.title ?? t(z`${day(x.sent, tagOf(res))} 提交的${kindName(res, x.kind)}`, e`${kindName(res, x.kind)} submitted on ${day(x.sent, tagOf(res))}`), beside(t(...BECAME[x.stopped ? 'stopped' : x.became]!), !!x.reason && t(z`理由：${beginning(x.reason)}`, e`Reason: ${beginning(x.reason)}`))))}`}
         ${o.empty && html`<p>${t('这里还没有你可以使用的方法。', 'There is nothing here yet that you may use.')}</p>${firstMethod(tagOf(res))}${o.owner && html`<p>${t('可以先放三条：一个常用方法、一个容易犯的错、一个看起来不对但其实允许的例子。', 'Start with three things: a method you use often, a usual mistake, and a case that looks wrong but is allowed.')}</p>`}
           <p class="note"><strong>${made(res, 'label')}</strong></p>${facts([[t('方法', 'Method'), made(res, 'title')], [t('步骤', 'Steps'), made(res, 'steps')], [t('容易犯的错', 'Usual mistake'), made(res, 'usual_mistake')], [t('例外', 'Exception'), made(res, 'exception')]])}`}
-        ${o.owner && !(o.alone && o.own.length) && html`<div class="actions"><a class="button plain" href="/do/invite/${o.place.id}">${t('邀请成员、调整权限', 'Invite and set permissions')}</a> <a class="button plain" href="/do/people/${o.place.id}">${t('组织成员', 'Organization members')}</a></div>`}</section>`)}${nav(res, me, !!whole)}`)
+        ${o.owner && !(o.alone && o.own.length) && html`<div class="actions"><a class="button plain" href="/do/invite/${o.place.id}">${t('邀请成员、调整权限', 'Invite and set permissions')}</a> <a class="button plain" href="/do/people/${o.place.id}">${t('组织成员', 'Organization members')}</a></div>`}</section>`)}${team === 0 && html`<p><a href="/do/team">${ofTeam.title}</a></p>`}${nav(res, me, !!whole)}`)
   }))
 
   // ── Inviting, and who may decide ──────────────────────────────────────────────────────────

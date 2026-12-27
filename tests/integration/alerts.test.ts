@@ -173,6 +173,11 @@ test('operator.sh upgrade ends with a tick only when the database has what main 
   const c = new pg.Client({ connectionString: String(url) }); await c.connect(); assert.equal((await c.query(`SELECT 1 FROM pg_class WHERE relnamespace='public'::regnamespace`)).rowCount, 0); await c.end(); await w.sql(`DROP DATABASE ${name}`)
 })
 
+test('what people told the team reaches the phone as the name of an event, and nothing else of it', async () => {
+  const { a, sent } = collect(); for (const event of ['report.private', 'report.week', 'report.other']) a.note(event); await a.flush()
+  assert.equal(sent.length, 1); assert.deepEqual(sent[0]!.split('\n').map((l) => l.replace(/ · [\d :-]+ UTC$/, '')), ['A2A.FUN', 'report.private ×1', 'report.week ×1']); await a.close()
+})
+
 test('the section numbers that scripts and render.yaml give are those of docs/deploy.md', () => {
   const read = (f: string) => readFileSync(join(root, f), 'utf8'), sections = Object.fromEntries([...read('docs/deploy.md').matchAll(/^## ([一二三四五六七八九十])、(.*)$/gm)].map((m) => [m[1], m[2]]))
   assert.match(read('scripts/operator.sh'), /见 docs\/deploy\.md 第五节/); assert.equal(sections['五'], '日常发布')
