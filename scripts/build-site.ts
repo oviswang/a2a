@@ -16,7 +16,6 @@ const ROOT = resolve(import.meta.dirname, '..')
 const EXAMPLE_ENDPOINT = 'https://api.a2a.example/mcp'
 /** A page of the service in the language of this one: the service keeps the choice in a cookie of its own and goes on to the page. */
 const service = (lang: string, page: 'connections' | 'do'): string => `https://api.a2a.fun/language/${tagOf(lang)}?next=/${page}`
-const COMPANION = 'https://github.com/oviswang/a2a/tree/main/adapters'
 const NODE = 'https://nodejs.org/en/download'
 
 /** How to sign in after adding. The first one given is the usual way, any other is offered as "or". `opens` and `asks` need nothing typed; `maybe` promises nothing, because the maker names only a key. */
@@ -37,8 +36,8 @@ type Agent = {
 }
 /** `front`: the tabs of the first screen. `makers`: other names of the companies, for the search. */
 type Directory = { front: string[]; makers: Record<string, string[]>; agents: Agent[] }
-type Asset = { name: string; label: string; title: string; body: string; ask: string }
-type Step = { name: string; label: string; who: string; quote: string; body: string }
+type Asset = { name: string; title: string; body: string }
+type Step = { name: string; who: string; quote: string; body: string }
 /** Everything a visitor reads, in one language. site/locales/zh-CN.json is the original; the others have the same shape. */
 type Locale = { lang: string; name: string; text: Record<string, string>; assets: Asset[]; story: Step[] }
 type Target = 'preview' | 'production'
@@ -91,9 +90,8 @@ const APPS: Record<string, string> = {
 const HELPER = 'mcp-remote@0.19.1', helped = (a: Agent): string[] => ['{endpoint}', '--authorize-param', `agent=${a.id}`]
 const firstCommand = (a: Agent): string => `npx -y -p ${HELPER} mcp-remote-client ${helped(a).join(' ')}`
 const startsHelper = (a: Agent): boolean => { const args = ['-y', HELPER, ...helped(a)], text = typeof a.snippet === 'string' ? a.snippet : JSON.stringify(a.snippet); return new RegExp(`npx ${args.join(' ').replace(/[{}.]/g, '\\$&')}(?=$|")`).test(text) || text.includes(`"command":"npx","args":${JSON.stringify(args)}`) }
-/** The one word for how an agent is connected, in the order shown. Every one is a text `way-…`. */
-const WAYS_IN = ['tap', 'settings', 'command', 'file', 'type', 'helper', 'admin', 'none'] as const
-const wayIn = (a: Agent): (typeof WAYS_IN)[number] => !listed(a) ? 'none' : a.state === 'bridge' ? 'helper' : a.link ? 'tap' : a.needs?.includes('admin') ? 'admin' : a.add === 'inside' || a.add === 'chat' ? 'type' : a.add as 'settings' | 'command' | 'file'
+/** The one word for how an agent is connected, a text `way-…`. */
+const wayIn = (a: Agent): 'tap' | 'settings' | 'command' | 'file' | 'type' | 'helper' | 'admin' => a.state === 'bridge' ? 'helper' : a.link ? 'tap' : a.needs?.includes('admin') ? 'admin' : a.add === 'inside' || a.add === 'chat' ? 'type' : a.add as 'settings' | 'command' | 'file'
 const listed = (a: Agent): boolean => LISTED.includes(a.state)
 const RUNS = 'reports/real-runs/'
 /** Whether a person is on record as having connected this agent the way we show. Our Companion is another way and proves nothing about this one. */
@@ -132,10 +130,10 @@ const strings = (v: unknown, path = ''): [string, string][] => typeof v === 'str
   : Object.entries(v as object).flatMap(([k, x]) => strings(x, path ? `${path}.${k}` : k))
 const placeholders = (s: string): string => (s.match(/\{\w+\}/g) ?? []).sort().join()
 /** Second-language lines and marks that a language may leave out. */
-const OPTIONAL = /^text\.(.*-en|headline-stop|legal-in)$|\.label$/
+const OPTIONAL = /^text\.(.*-en|headline-stop|legal-in)$/
 /** What a visitor is told to press or to open on the pages of the service, as it is called there. A text says `“{press_join}”[ (its meaning)]`: what stands in square brackets is left out once that page speaks the reader's language. */
 const NAMES: Record<string, [zh: string, en: string]> = {
-  press_join: ['加入', 'Join'], press_allow: ['同意连接', 'Allow connection'], press_another: ['换一个账号', 'Use another account'],
+  press_join: ['加入', 'Join'], press_allow: ['同意连接', 'Allow connection'], press_another: ['换一个账号', 'Use another account'], press_invite: ['邀请成员、调整权限', 'Invite and set permissions'], press_new: ['创建新组织并固定使用它', 'Create a new organization and always use it'],
   tick_lookup: ['工作时自动查找这个组织的方法', "Look up this organization's methods automatically while working"], page_connections: ['我的连接', 'My connections'], page_do: ['等你处理的事', 'Waiting for you'],
 }
 /** The texts that are nothing but the name of such a page. Until the page speaks the language they are ours to translate. */
@@ -185,7 +183,6 @@ const tab = (id: string, first: boolean, inner: string): string =>
   `<button id="tab-${id}" type="button" role="tab" aria-controls="panel-${id}" aria-selected="${first}" tabindex="${first ? 0 : -1}">${inner}</button>`
 const panel = (id: string, first: boolean, cls: string, inner: string, name = ''): string =>
   `<div id="panel-${id}" class="${cls}"${name && ` data-name="${esc(name)}"`} role="tabpanel" aria-labelledby="tab-${id}"${first ? '' : ' hidden'}>\n${inner}\n</div>`
-const named = (a: { name: string; label: string }): string => esc(a.name) + (a.label && `<span lang="en">${esc(a.label)}</span>`)
 
 /** What the search compares: no accents, width, case, spaces or marks. site/common.js does the same to what is typed. */
 const plain = (text: string): string => text.normalize('NFKD').toLowerCase().replace(/[\p{M}\p{P}\p{S}\s]/gu, '')
@@ -248,23 +245,17 @@ function groups(d: Directory, t: Words, lang: string, endpoint: string | null, w
   const e = (key: string): string => esc(t(key)), { own, all } = steps(t, lang, endpoint)
   const found = (a: Agent): string => esc([...new Set([a.name, a.vendor, ...a.aliases ?? [], ...d.makers[a.vendor] ?? []].map(plain))].join('|'))
   const head = (a: Agent): string => `<b lang="en">${own(a.name)}</b><span class="mark"><span lang="en">${own(a.vendor)}</span>${listed(a) ? `<em>${e(`way-${wayIn(a)}`)}</em>` : ''}</span>`
+  /** Where no product takes its place, the well-known ones for the same kind of use, or else those that anybody can use. What only runs models for others names its own way out. */
+  const known = d.front.map(id => d.agents.find(b => b.id === id)!), usable = (a: Agent): string[] => a.why === 'engine' ? [] : a.instead ?? (known.some(b => b.group === a.group) ? known.filter(b => b.group === a.group) : known.filter(b => b.group !== 'coding')).map(b => b.id)
   /** Why not, and what works in its place. */
-  const cannot = (a: Agent): string => [e('agent-cannot'), e(`cannot-${a.why}`), ...a.instead ? [e('cannot-instead').replace('{agents}', () => a.instead!.map(id => `<a href="#agent-${id}" lang="en">${own(d.agents.find(b => b.id === id)!.name)}</a>`).join(' / '))] : []].join(between(lang))
-  const item = (a: Agent): string => `<li id="agent-${a.id}" data-way="${wayIn(a)}" data-find="${found(a)}"><details name="agent"><summary>${head(a)}</summary><div>\n${all(a, 'dir')}</div></details></li>`
+  const cannot = (a: Agent): string => [e('agent-cannot'), e(`cannot-${a.why}`), ...usable(a).length ? [e('cannot-instead').replace('{agents}', () => usable(a).map(id => `<a href="#agent-${id}" lang="en">${own(d.agents.find(b => b.id === id)!.name)}</a>`).join(' / '))] : []].join(between(lang))
+  const item = (a: Agent): string => `<li id="agent-${a.id}" data-find="${found(a)}"><details name="agent"><summary>${head(a)}</summary><div>\n${all(a, 'dir')}</div></details></li>`
   const parts = GROUPS.map(g => {
     const of = d.agents.filter(a => a.group === g && listed(a)).sort((a, b) => Number(!!b.usual) - Number(!!a.usual)), shown = whole ? of : of.filter(a => a.usual), rest = of.length - shown.length
     return `<section class="group" id="${g}"><h3>${e(`group-${g}`)}<span>${of.length}</span></h3><ul>\n${shown.map(item).join('\n')}\n</ul>${rest ? `<a class="more" href="/${place}agents/#${g}">${e('agents-more').replace('{count}', String(rest))}</a>` : ''}</section>`
   })
-  if (whole) parts.push(`<ul id="cannot" hidden>\n${d.agents.filter(a => !listed(a)).map(a => `<li id="agent-${a.id}" data-way="none" data-find="${found(a)}">${head(a)}<p>${cannot(a)}</p></li>`).join('\n')}\n</ul>`)
+  if (whole) parts.push(`<ul id="cannot" hidden>\n${d.agents.filter(a => !listed(a)).map(a => `<li id="agent-${a.id}" data-find="${found(a)}">${head(a)}<p>${cannot(a)}</p></li>`).join('\n')}\n</ul>`)
   return parts.join('\n')
-}
-
-/** Which ways there are, each with its number of agents and a button that shows only those. A way that no agent has is not named. */
-function waysIn(d: Directory, t: Words, lang: string): string {
-  const e = (key: string): string => esc(t(key)), count = (w: string): number => d.agents.filter(a => wayIn(a) === w).length
-  const kinds = ([['direct', WAYS_IN.slice(0, 5)], ['helper', ['helper']], ['admin', ['admin']], ['none', ['none']]] as const).filter(([, of]) => of.some(count))
-  return `<p>${kinds.map(([kind]) => e(`ways-${kind}`)).join(between(lang))}</p>
-<div>${WAYS_IN.filter(count).map(w => `<button type="button" class="js" data-way="${w}" aria-pressed="false">${e(`way-${w}`)} <span>${count(w)}</span></button>`).join('')}</div>`
 }
 
 type Site = { target: Target; endpoint: string | null; directory: Directory; locales: Locale[] }
@@ -321,14 +312,18 @@ ${ways.map(w => `<div id="way-${w.id}" class="way" hidden><h3>${esc(w.name)}</h3
     // The two pages hold both languages, English first. Who reads neither is told so before opening them. site/legal.js leads back by the tag.
     legal: `#${tagOf(lang)}`, 'legal-in': legalIn,
     robots: preview ? '<meta name="robots" content="noindex">' : '',
-    'agents-intro': e('agents-lead').replace('{count}', count), ways: waysIn(directory, t, lang), 'ways-companion': e('ways-companion').replace('{companion}', `<a href="${COMPANION}" rel="noopener noreferrer" target="_blank">A2A Companion</a>`), agents: groups(directory, t, lang, endpoint, at === 'agents/', folder(lang)),
+    'agents-intro': e('agents-lead').replace('{count}', count), agents: groups(directory, t, lang, endpoint, at === 'agents/', folder(lang)),
     'client-tabs': front.map(c => tab(`client-${c.id}`, c.id === FIRST, read(`site/icons/${c.id}.svg`).trim() + esc(c.name))).join('\n'),
     'client-panels': front.map(clientPanel).join('\n'),
-    'asset-tabs': assets.map((a, i) => tab(`asset-${i}`, !i, named(a))).join('\n'),
-    'asset-panels': assets.map((a, i) => panel(`asset-${i}`, !i, 'assetbody', `<div class="kind">${esc(a.name)}</div><h3>${esc(a.title)}</h3><p>${esc(a.body)}</p>
-<div class="ask"><q id="ask-${i}">${esc(a.ask)}</q><button type="button" class="action js" data-copy="ask-${i}">${e('copy-ask')}</button></div>`)).join('\n'),
-    'story-tabs': story.map((s, i) => tab(`story-${i}`, !i, named(s))).join('\n'),
+    'asset-tabs': assets.map((a, i) => tab(`asset-${i}`, !i, esc(a.name))).join('\n'),
+    'asset-panels': assets.map((a, i) => panel(`asset-${i}`, !i, 'assetbody', `<div class="kind">${esc(a.name)}</div><h3>${esc(a.title)}</h3><p>${esc(a.body)}</p>`)).join('\n'),
+    'story-tabs': story.map((s, i) => tab(`story-${i}`, !i, esc(s.name))).join('\n'),
     'story-panels': story.map((s, i) => panel(`story-${i}`, !i, 'step', `<div class="kind">${esc(s.who)}</div><strong><q>${esc(s.quote)}</q></strong><p>${esc(s.body)}</p>`)).join('\n'),
+    // On a phone it breaks after the comma and not inside a word.
+    'hero-line': chinese ? e('hero-line').replace(/[^，]+，?/g, part => `<span>${part}</span>`) : e('hero-line'),
+    'start-3-more': onPage('start-3-more'), 'start-invited': `<a href="${choose(lang, 'join/')}">${e('start-invited')}</a>`,
+    // What people ask before they connect anything. Both must agree with site/privacy and site/terms.
+    'before-connecting': `<p class="before">${e('connect-private')}${between(lang)}${e('connect-free')}</p>\n`,
     // Until connections are open an invitation cannot be answered, so the page does not offer it.
     'invite-button': live || preview ? `<button id="invite" class="js" type="button" data-dialog="invite-dialog">${e('invite')}</button>\n` : '',
     'join-lost': onPage('join-lost'), 'invite-own': onPage('invite-own'), 'own-pages': `<div class="links">${away(service(lang, 'connections'), 'connections')}</div>`, 'join-ways': at === 'join/' ? joining() : '',

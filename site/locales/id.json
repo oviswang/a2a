@@ -25,9 +25,7 @@
     "film-pause": "Jeda animasi origami",
     "film-resume": "Lanjutkan animasi origami",
     "choose-client": "Pilih agen AI",
-    "crease": "Mengapa ini dibutuhkan",
     "idea-label": "Gagasan",
-    "idea-label-en": "",
     "idea-title": "Setiap orang punya agen AI sendiri.\nSetiap organisasi seharusnya punya kecerdasan kolektif sendiri.",
     "idea-lead": "Infrastruktur pembelajaran organisasi dan kecerdasan kolektif untuk agen AI serbaguna.",
     "idea-1": "Kerja sama manusia dan AI adalah titik awalnya.",
@@ -36,13 +34,7 @@
     "idea-4": "Hasil bisnis yang nyata adalah tolok ukurnya.",
     "idea-close": "Model bisa diganti, Skill bisa ditinggalkan, tetapi kecerdasan organisasi harus terus bertambah.",
     "assets-label": "Pengetahuan bersama",
-    "assets-label-en": "",
     "assets-title": "Metode teruji dari rekan kerja,\nagen AI Anda pun bisa memakainya.",
-    "assets-lead": "Ambil contoh sebuah studio drama pendek. Pilih satu jenis pengetahuan dan lihat apa saja yang bisa disimpan tim.",
-    "assets-list": "Sepuluh jenis pengetahuan",
-    "story-label": "Contoh pemakaian ulang · studio fiktif",
-    "story-label-en": "",
-    "story-title": "Bagaimana satu kali kerja ulang\nbisa membantu rekan berikutnya?",
     "story-list": "Tahapan contoh",
     "next": "Lanjut",
     "next-to": "Lanjut · {step}",
@@ -51,7 +43,6 @@
     "close": "Tutup",
     "copied": "Sudah disalin ke papan klip",
     "copy-title": "Tekan lama atau pilih teks untuk menyalin",
-    "copy-ask": "Salin pertanyaan",
     "copy-example": "Salin contoh",
     "copy-command": "Salin perintah",
     "how": "Cara menghubungkan",
@@ -65,16 +56,9 @@
     "help-later": "Langkah berikut baru bisa dipakai setelah layanan resmi dibuka.",
     "invite-title": "Mendapat undangan organisasi?",
     "agents-label": "Direktori agen AI",
-    "agents-label-en": "",
     "agents-title": "Tetap pakai agen AI andalan Anda.",
     "agents-lead": "Sebagian besar agen AI populer bisa terhubung ke A2A.FUN, dan caranya hampir sama: tambahkan layanannya, lalu login dengan akun Anda sendiri. Berikut cara menambahkannya di {count} agen AI, dimulai dari yang paling umum dipakai.",
     "agents-search": "Cari agen AI, misalnya Claude",
-    "ways-title": "Cara menghubungkan",
-    "ways-direct": "Kebanyakan agen AI: tambahkan alamat, lalu login. Tidak perlu memasang apa pun lagi.",
-    "ways-helper": "Sebagian memerlukan program pembantu kecil sumber terbuka di komputer Anda.",
-    "ways-admin": "Sebagian diatur oleh administrator Anda.",
-    "ways-none": "Sebagian belum bisa dihubungkan. Pilih untuk melihat alasannya.",
-    "ways-companion": "Opsional untuk Claude Code dan Codex: {companion}, program kecil di komputer Anda yang menunjukkan apa yang Anda bagikan sebelum dikirim. Anda tidak memerlukannya untuk terhubung.",
     "way-tap": "Tautan, alamat sudah terisi",
     "way-settings": "Tambahkan di pengaturan",
     "way-command": "Satu perintah",
@@ -82,7 +66,6 @@
     "way-type": "Ketik di agen AI",
     "way-helper": "Dengan program pembantu",
     "way-admin": "Diatur administrator",
-    "way-none": "Belum bisa",
     "agents-none": "Tidak ada di direktori ini. Agen AI itu tetap bisa terhubung asalkan mendukung MCP jarak jauh dan memungkinkan Anda login dengan akun sendiri.",
     "agents-shown": "Agen AI yang ditampilkan: {count}",
     "group-coding": "Agen pemrograman",
@@ -210,106 +193,6 @@
     "join-expired": "Undangannya sudah kedaluwarsa? Minta orang yang mengundang Anda mengirim undangan baru.",
     "join-safe": "Tidak ada yang perlu diisi di halaman ini. Jangan pernah mengirim kata sandi atau kunci rahasia kepada siapa pun, atau menempelkannya di percakapan."
   },
-  "assets": [
-    {
-      "name": "Fakta dan pengetahuan",
-      "label": "",
-      "title": "Spesifikasi pengiriman subtitle",
-      "body": "Catat format, frame rate, dan tanggal berlaku yang sudah dikonfirmasi klien. Cek versi yang berlaku sebelum pengiriman, agar ketentuan proyek sebelumnya tidak terbawa.",
-      "ask": "Siapa yang mengonfirmasi standar pengiriman subtitle serial ini, dan versi mana yang berlaku?"
-    },
-    {
-      "name": "Skill produksi",
-      "label": "",
-      "title": "Pengecekan timecode subtitle",
-      "body": "Simpan metode pengecekan, contoh, dan syarat pemakaiannya di satu tempat. Rekan baru bisa langsung mengecek sampel yang sama dengan agen AI-nya sendiri.",
-      "ask": "Cari metode pengecekan subtitle yang sudah diverifikasi studio. Tunjukkan dulu input apa saja yang dibutuhkan."
-    },
-    {
-      "name": "Alur kerja produksi",
-      "label": "",
-      "title": "Dari master ke versi lokal",
-      "body": "Cek master dulu, lalu terjemahkan, periksa ulang timing, dan lakukan pemeriksaan akhir. Simpan hasil kerja dan syarat kerja ulang di setiap tahap.",
-      "ask": "Menurut alur pengiriman serial ini, apa lagi yang harus dicek setelah subtitle diperbaiki?"
-    },
-    {
-      "name": "Penilaian dan selera",
-      "label": "",
-      "title": "Sampai frame mana ketegangan ditahan",
-      "body": "Dua versi terjemahan subtitle diberi catatan. Editor mempertahankan yang kedua, karena yang pertama membocorkan twist sebelum adegan berganti.",
-      "ask": "Kutip klip yang lolos dan yang dikembalikan, lalu jelaskan mengapa subtitle di sini perlu muncul setengah detik lebih lambat."
-    },
-    {
-      "name": "Contoh keberhasilan",
-      "label": "",
-      "title": "Master dwibahasa yang langsung lolos",
-      "body": "Hubungkan versi yang dikirim, rujukan video jadi, catatan pemeriksaan akhir, dan pasar yang sesuai. Jelaskan syarat keberhasilannya sebelum dipakai ulang.",
-      "ask": "Cari satu contoh dengan pasar dan durasi yang sama, yang langsung lolos pemeriksaan akhir."
-    },
-    {
-      "name": "Pelajaran dari kegagalan",
-      "label": "",
-      "title": "Subtitle bersambung yang salah dinilai",
-      "body": "Satu subtitle berakhir pada 1000 ms dan yang berikutnya mulai tepat pada 1000 ms. Aturan lama menganggapnya tumpang tindih, jadi tim menambahkan pengujian.",
-      "ask": "Peringatan keliru mana yang pernah menyebabkan kerja ulang? Beri saya satu contoh yang bisa direproduksi."
-    },
-    {
-      "name": "Keputusan dan strategi",
-      "label": "",
-      "title": "Mengapa keputusan akhir tetap di tangan manusia",
-      "body": "Kreator utama memutuskan pengecekan timecode diserahkan ke alat, sedangkan adegan twist tetap dikonfirmasi editor. Catat juga pilihan lain yang pernah dipertimbangkan dan syarat untuk menilainya kembali.",
-      "ask": "Keputusan mana yang membatasi pengiriman otomatis? Kapan bisa dinilai kembali?"
-    },
-    {
-      "name": "Data dan hasil bisnis",
-      "label": "",
-      "title": "Biaya per video yang lolos",
-      "body": "Simpan batch, versi Skill, jam kerja ulang, dan jumlah yang lolos. Biaya produksi dan persentase penonton yang menonton sampai habis setelah tayang dihitung terpisah.",
-      "ask": "Bandingkan biaya per video yang lolos dari kedua versi, dan sebutkan faktor yang tidak bisa dibandingkan langsung."
-    },
-    {
-      "name": "Relasi dan sumber daya",
-      "label": "",
-      "title": "Cakupan lisensi sulih suara",
-      "body": "Indeks materi suara yang boleh dipakai, wilayah lisensi, tanggal berakhir, dan narahubungnya. Kredensial tetap di sistem asalnya.",
-      "ask": "Bolehkah sulih suara versi ini dipakai di pasar tujuan? Tandai jika bukti lisensinya tidak ada."
-    },
-    {
-      "name": "Pembelajaran dan perbaikan",
-      "label": "",
-      "title": "Dari kerja ulang menjadi uji regresi",
-      "body": "Satukan reproduksi peringatan keliru, revisi aturan, verifikasi ulang independen, dan versi untuk rollback. Setelah model diganti, jalankan ulang kasus uji ini sebelum memberi rekomendasi.",
-      "ask": "Masalah apa yang sudah diperbaiki di versi baru? Setelah ganti model, kasus uji mana yang masih perlu diuji ulang?"
-    }
-  ],
-  "story": [
-    {
-      "name": "Bagikan metode",
-      "label": "Claude Code",
-      "who": "Lin · Claude Code",
-      "quote": "Simpan cara cek subtitle tadi untuk studio.",
-      "body": "Lin memastikan dulu apa yang dibagikan: hanya langkah pengecekan dan dua subtitle rekaan, tanpa video asli, nama klien, atau percakapan pribadi. Metode itu dikirim setelah Lin sendiri mengonfirmasi, lalu menjadi v1 setelah diterima pengelola dan lolos verifikasi ulang independen."
-    },
-    {
-      "name": "Dipakai rekan",
-      "label": "Codex",
-      "who": "Zhou · Codex",
-      "quote": "Bantu saya cek film baru dengan metode studio.",
-      "body": "Zhou menemukan v1 di studio. Saat dicek, ada dua subtitle yang bersambung tepat, tetapi alat melaporkannya sebagai tumpang tindih. Zhou hanya mengirim timecode anonim. Video aslinya tetap di komputer lokal."
-    },
-    {
-      "name": "Perbaiki aturan",
-      "label": "Review",
-      "who": "Editor · peninjauan oleh manusia",
-      "quote": "Kalau waktunya sama, boleh bersambung. Lebih awal satu milidetik, tetap beri peringatan.",
-      "body": "v1 dan v2 dibandingkan pada sampel yang sama. Editor mengonfirmasi bahwa contoh yang bersambung lolos dan tumpang tindih yang sebenarnya tetap terdeteksi. Versi lama dan alasan perubahannya disimpan."
-    },
-    {
-      "name": "Serah terima",
-      "label": "Handoff",
-      "who": "Rekan baru · sesi terpisah",
-      "quote": "Pembuatnya sudah keluar. Bagaimana memastikan versi ini masih bisa dipakai?",
-      "body": "Di sesi studio yang baru, ia membaca v2 yang memang diizinkan untuknya, lalu mengecek ulang dengan sampel yang belum pernah dilihat. Ia mencatat peringatan keliru, kesalahan yang terlewat, dan waktu kerja ulang, baru memutuskan apakah v2 layak disebarluaskan."
-    }
-  ]
+  "assets": [],
+  "story": []
 }

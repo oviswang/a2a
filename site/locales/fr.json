@@ -25,9 +25,7 @@
     "film-pause": "Mettre en pause l’animation en papier",
     "film-resume": "Reprendre l’animation en papier",
     "choose-client": "Choisir un agent",
-    "crease": "Pourquoi c’est utile",
     "idea-label": "Notre idée",
-    "idea-label-en": "",
     "idea-title": "Chacun a son propre agent.\nChaque organisation devrait avoir sa propre intelligence collective.",
     "idea-lead": "Une infrastructure d’apprentissage organisationnel et d’intelligence collective, conçue pour les agents généralistes.",
     "idea-1": "Tout commence quand humains et agents travaillent ensemble.",
@@ -36,13 +34,7 @@
     "idea-4": "Le vrai test : les résultats concrets de l’activité.",
     "idea-close": "Un modèle se remplace. Un skill s’abandonne. Mais ce que l’organisation a appris doit continuer à s’accumuler.",
     "assets-label": "Savoir-faire partagé",
-    "assets-label-en": "",
     "assets-title": "Les méthodes éprouvées de vos collègues,\nà portée de votre agent.",
-    "assets-lead": "Prenons un studio de séries courtes. Choisissez un type de savoir-faire pour voir ce qu’une équipe peut conserver.",
-    "assets-list": "Dix types de savoir-faire",
-    "story-label": "Un exemple · studio fictif",
-    "story-label-en": "",
-    "story-title": "Comment une correction\naide-t-elle le prochain collègue ?",
     "story-list": "Étapes de l’exemple",
     "next": "Suivant",
     "next-to": "Suivant · {step}",
@@ -51,7 +43,6 @@
     "close": "Fermer",
     "copied": "Copié dans le presse-papiers",
     "copy-title": "Pour copier, appuyez longuement ou sélectionnez le texte",
-    "copy-ask": "Copier la question",
     "copy-example": "Copier l’exemple",
     "copy-command": "Copier la commande",
     "how": "Mode d’emploi",
@@ -65,16 +56,9 @@
     "help-later": "Ces étapes ne fonctionneront qu’après l’ouverture des connexions.",
     "invite-title": "Vous avez reçu une invitation ?",
     "agents-label": "Annuaire des agents",
-    "agents-label-en": "",
     "agents-title": "Gardez votre agent habituel.",
     "agents-lead": "La plupart des agents les plus utilisés peuvent se connecter à A2A.FUN, et presque toujours de la même façon : vous ajoutez le service, puis vous vous identifiez avec votre propre compte. Voici comment ajouter {count} agents, en commençant par les plus courants.",
     "agents-search": "Rechercher un agent, ex. Claude",
-    "ways-title": "Façons de se connecter",
-    "ways-direct": "La plupart des agents : ajoutez l’adresse et identifiez-vous. Rien d’autre à installer.",
-    "ways-helper": "Certains ont besoin d’un petit programme auxiliaire open source sur votre ordinateur.",
-    "ways-admin": "Certains sont configurés par votre administrateur.",
-    "ways-none": "Certains ne peuvent pas encore être connectés. Sélectionnez-les pour savoir pourquoi.",
-    "ways-companion": "Facultatif pour Claude Code et Codex : {companion}, un petit programme sur votre ordinateur qui vous montre ce que vous partagez avant que cela n’en sorte. Vous n’en avez pas besoin pour vous connecter.",
     "way-tap": "Lien, adresse déjà remplie",
     "way-settings": "Ajouter dans les réglages",
     "way-command": "Avec une commande",
@@ -82,7 +66,6 @@
     "way-type": "L’écrire dans l’agent",
     "way-helper": "Avec un programme auxiliaire",
     "way-admin": "Configuré par un administrateur",
-    "way-none": "Pas encore possible",
     "agents-none": "Il n’est pas dans l’annuaire. Il peut quand même se connecter s’il prend en charge les serveurs MCP distants et vous permet de vous identifier avec votre propre compte.",
     "agents-shown": "Agents affichés : {count}",
     "group-coding": "Agents de programmation",
@@ -210,106 +193,6 @@
     "join-expired": "L’invitation a expiré ? Demandez-en une nouvelle à la personne qui vous invite.",
     "join-safe": "Il n’y a rien à remplir sur cette page. N’envoyez jamais de mot de passe ni de clé à qui que ce soit, et n’en collez jamais dans une conversation."
   },
-  "assets": [
-    {
-      "name": "Faits et connaissances",
-      "label": "",
-      "title": "Normes de livraison des sous-titres",
-      "body": "Notez le format, la fréquence d’images et la date d’entrée en vigueur confirmés par le client. Avant la livraison, consultez la version actuelle pour ne pas reprendre les exigences du projet précédent.",
-      "ask": "Qui a confirmé la norme de livraison des sous-titres de cette série, et quelle version est en vigueur ?"
-    },
-    {
-      "name": "Skills de production",
-      "label": "",
-      "title": "Contrôle du timecode des sous-titres",
-      "body": "La méthode, un exemple et les conditions d’utilisation sont réunis au même endroit. Un nouveau collègue peut contrôler le même extrait dans son propre agent.",
-      "ask": "Trouve la méthode de contrôle des sous-titres vérifiée par le studio. Montre-moi d’abord de quelles données elle a besoin."
-    },
-    {
-      "name": "Processus de production",
-      "label": "",
-      "title": "Du master à la version localisée",
-      "body": "Contrôlez d’abord le master, puis traduisez, vérifiez la synchronisation et validez le montage final. Pour chaque étape, on garde ce qu’elle livre et ce qui oblige à la refaire.",
-      "ask": "Dans le processus de livraison de cette série, que faut-il encore contrôler une fois les sous-titres corrigés ?"
-    },
-    {
-      "name": "Jugement et goût",
-      "label": "",
-      "title": "Jusqu’à quelle image tenir le suspense",
-      "body": "Deux traductions d’un même sous-titre sont annotées. La monteuse a gardé la seconde, car la première dévoilait le retournement avant le changement de scène.",
-      "ask": "Cite les extraits validés et refusés, et explique pourquoi le sous-titre doit apparaître ici une demi-seconde plus tard."
-    },
-    {
-      "name": "Réussites",
-      "label": "",
-      "title": "Un master bilingue validé du premier coup",
-      "body": "Reliez la version livrée, le montage final, le compte rendu de validation et le marché concerné. Avant de réutiliser ce cas, précisez dans quelles conditions il a fonctionné.",
-      "ask": "Trouve un cas pour le même marché, de même durée et validé du premier coup."
-    },
-    {
-      "name": "Échecs",
-      "label": "",
-      "title": "Des sous-titres qui se suivent, signalés à tort",
-      "body": "Un sous-titre finissait à 1000 ms et le suivant commençait exactement à 1000 ms. L’ancienne règle y voyait un chevauchement. L’équipe a donc ajouté un test.",
-      "ask": "Quelles fausses alertes ont déjà obligé à refaire du travail ? Donne-moi un exemple que je peux reproduire."
-    },
-    {
-      "name": "Décisions et stratégie",
-      "label": "",
-      "title": "Pourquoi la validation finale reste humaine",
-      "body": "La direction artistique a confié le contrôle des timecodes à un outil, mais la monteuse confirme toujours les scènes de retournement. On garde aussi les autres options envisagées et les conditions d’un réexamen.",
-      "ask": "Quelles décisions limitent la livraison automatique, et quand peut-on les réexaminer ?"
-    },
-    {
-      "name": "Données et résultats",
-      "label": "",
-      "title": "Le coût de chaque montage validé",
-      "body": "Conservez le lot, la version du skill, les heures passées à refaire et le nombre de montages validés. Le coût de production et le taux de visionnage complet après la sortie sont suivis séparément.",
-      "ask": "Compare le coût par montage validé des deux versions, et liste ce qui n’est pas directement comparable."
-    },
-    {
-      "name": "Relations et ressources",
-      "label": "",
-      "title": "Ce que couvre une licence de doublage",
-      "body": "Un index des enregistrements vocaux autorisés, des territoires sous licence, des dates de fin et des contacts. Les identifiants de connexion restent dans leur système d’origine.",
-      "ask": "Peut-on utiliser ce doublage sur le marché visé ? Signale toute preuve de licence manquante."
-    },
-    {
-      "name": "Apprentissage et progrès",
-      "label": "",
-      "title": "Transformer une correction en test de régression",
-      "body": "Reliez la fausse alerte reproduite, la règle révisée, la contre-vérification indépendante et la version de repli. Après un changement de modèle, relancez ces cas avant toute recommandation.",
-      "ask": "Qu’a corrigé la nouvelle version ? Quels cas faut-il retester après un changement de modèle ?"
-    }
-  ],
-  "story": [
-    {
-      "name": "Partager une méthode",
-      "label": "Claude Code",
-      "who": "Lin · Claude Code",
-      "quote": "Laisse au studio la méthode de contrôle des sous-titres que je viens d’utiliser.",
-      "body": "Lin confirme d’abord ce qui sera partagé : seulement les étapes du contrôle et deux sous-titres inventés, sans les images d’origine, le nom du client ni les conversations privées. Lin confirme et envoie la méthode, puis la personne qui en a la charge l’accepte. Après une contre-vérification indépendante, elle devient v1."
-    },
-    {
-      "name": "Réutiliser",
-      "label": "Codex",
-      "who": "Zhou · Codex",
-      "quote": "Aide-moi à contrôler le nouveau film avec la méthode du studio.",
-      "body": "Zhou trouve v1 dans le studio. Pendant le contrôle, deux sous-titres se suivent bout à bout, mais l’outil signale un chevauchement. Zhou n’envoie que des timecodes anonymes. Les images d’origine restent sur son ordinateur."
-    },
-    {
-      "name": "Corriger la règle",
-      "label": "Review",
-      "who": "La monteuse · contrôle humain",
-      "quote": "Bout à bout, c’est accepté. Une milliseconde trop tôt, il faut toujours alerter.",
-      "body": "v1 et v2 sont comparées sur les mêmes exemples. La monteuse confirme que le cas bout à bout passe et que les vrais chevauchements sont toujours détectés. L’ancienne version et la raison du changement sont conservées."
-    },
-    {
-      "name": "Passer le relais",
-      "label": "Handoff",
-      "who": "Un nouveau collègue · session séparée",
-      "quote": "L’auteur est parti. Comment savoir si cette version fonctionne encore ?",
-      "body": "Dans une nouvelle session du studio, le nouveau collègue consulte v2, à laquelle il a droit, et refait le contrôle sur un extrait jamais vu. Il note les fausses alertes, les erreurs manquées et le temps passé à refaire, puis décide s’il faut recommander cette version."
-    }
-  ]
+  "assets": [],
+  "story": []
 }

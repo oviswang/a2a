@@ -25,9 +25,7 @@
     "film-pause": "Pause the paper film",
     "film-resume": "Resume the paper film",
     "choose-client": "Choose an agent",
-    "crease": "Why it matters",
     "idea-label": "Our idea",
-    "idea-label-en": "",
     "idea-title": "Everyone has their own agent.\nEvery organization should have its own collective intelligence.",
     "idea-lead": "Infrastructure for organizational learning and collective intelligence, built for general-purpose agents.",
     "idea-1": "People and agents working together is where it starts.",
@@ -36,13 +34,11 @@
     "idea-4": "Real business results are the test.",
     "idea-close": "Models can be replaced. Skills can be retired. What the organization has learned must keep adding up.",
     "assets-label": "Shared know-how",
-    "assets-label-en": "",
     "assets-title": "Your colleagues’ proven methods,\nready for your agent.",
-    "assets-lead": "Take a short-drama studio. Pick a kind of know-how to see what a team can keep.",
-    "assets-list": "Ten kinds of know-how",
-    "story-label": "An example · fictional studio",
-    "story-label-en": "",
-    "story-title": "How does one redo\nhelp the next colleague?",
+    "assets-lead": "Pick a kind to see what an organization can keep. The examples are made up.",
+    "assets-list": "Four kinds of know-how",
+    "story-label": "An example · people and company are made up",
+    "story-title": "How does one person’s good method\nhelp the next colleague?",
     "story-list": "Steps of the example",
     "next": "Next",
     "next-to": "Next · {step}",
@@ -51,7 +47,6 @@
     "close": "Close",
     "copied": "Copied to the clipboard",
     "copy-title": "Press and hold, or select, to copy",
-    "copy-ask": "Copy question",
     "copy-example": "Copy example",
     "copy-command": "Copy command",
     "how": "How to connect",
@@ -65,16 +60,9 @@
     "help-later": "These steps work only after connections open.",
     "invite-title": "Got an invitation?",
     "agents-label": "Agent directory",
-    "agents-label-en": "",
     "agents-title": "Keep the agent you already know.",
     "agents-lead": "Most popular agents can connect to A2A.FUN, and in much the same way: add the service, then sign in with your own account. Here is how to add {count} of them, the usual ones first.",
     "agents-search": "Search agents, for example Claude",
-    "ways-title": "Ways to connect",
-    "ways-direct": "Most agents: add the address and sign in. Nothing else to install.",
-    "ways-helper": "Some need a small open-source helper program on your computer.",
-    "ways-admin": "Some are set up by your administrator.",
-    "ways-none": "Some cannot be connected yet. Select them to see why.",
-    "ways-companion": "Optional for Claude Code and Codex: {companion}, a small program on your computer that shows you what you share before it leaves. You do not need it to connect.",
     "way-tap": "Link, address filled in",
     "way-settings": "Add in settings",
     "way-command": "One command",
@@ -82,7 +70,6 @@
     "way-type": "Type it in the agent",
     "way-helper": "Small helper program",
     "way-admin": "Set up by an administrator",
-    "way-none": "Not possible yet",
     "agents-none": "Not in the list. It can still connect if it supports remote MCP and lets you sign in with your own account.",
     "agents-shown": "Agents shown: {count}",
     "group-coding": "Coding agents",
@@ -208,108 +195,66 @@
     "join-lost": "Lost the link? Sign in on the page {do}. Your invitation is there too.",
     "join-refused": "Is sign-in refused? Open the link you were sent in your phone’s browser, not inside a chat app.",
     "join-expired": "Has the invitation expired? Ask the person who invited you to send a new one.",
-    "join-safe": "There is nothing to fill in on this page. Never send anyone a password or key, or paste one into a chat."
+    "join-safe": "There is nothing to fill in on this page. Never send anyone a password or key, or paste one into a chat.",
+    "hero-line": "Methods your colleagues have checked, kept for everyone’s agent.",
+    "start-title": "How to start",
+    "start-lead": "No invitation needed. It takes three steps.",
+    "start-1": "Choose your agent",
+    "start-1-more": "Find the one you already use and follow its steps to add A2A.FUN.",
+    "start-2": "Sign in and create an organization",
+    "start-2-more": "A page opens when you connect. Sign in with Google, choose “{press_new}”, type a name, then press “{press_allow}”.",
+    "start-3": "Invite your colleagues",
+    "start-3-more": "Open the page {do}, press “{press_invite}” and enter the address your colleague uses to sign in with Google. You get a text there to pass on yourself.",
+    "start-invited": "Already invited? See how to join",
+    "connect-private": "Your conversations and files are not sent to us automatically.",
+    "connect-free": "The service is new and free for now."
   },
   "assets": [
     {
-      "name": "Facts and knowledge",
-      "label": "",
-      "title": "Subtitle delivery specs",
-      "body": "Record the format, frame rate and start date the client confirmed. Check the current version before delivery, so the last project’s requirements do not slip in.",
-      "ask": "Who confirmed the subtitle delivery standard for this series, and which version is in force?"
+      "name": "How to do it",
+      "title": "How to answer a complaint",
+      "body": "First apologize, then ask what happened, then say when the customer will hear back. A new colleague’s agent follows the same steps, so customers hear one voice."
     },
     {
-      "name": "Production skills",
-      "label": "",
-      "title": "Subtitle timecode check",
-      "body": "Keep the method, an example and the conditions for using it in one place. A new colleague can check the same sample in their own agent.",
-      "ask": "Find the studio’s verified subtitle check. First show me what inputs it needs."
+      "name": "What is good enough",
+      "title": "Which quotation can be approved",
+      "body": "Up to 10 percent off, the manager can approve it. For a bigger discount, ask the boss first. Two examples stand beside it: one approved, one sent back, each with the reason."
     },
     {
-      "name": "Workflows",
-      "label": "",
-      "title": "From master to localized cut",
-      "body": "Check the master first, then translate, review the timing and accept the finished cut. Each step keeps what it delivers and what sends it back.",
-      "ask": "In this series’ delivery workflow, what else must be checked after the subtitles are fixed?"
+      "name": "What went wrong",
+      "title": "Why a delivery went to the wrong address",
+      "body": "The customer had moved, but the delivery list was an old one. Now the address is checked with the customer before anything is sent."
     },
     {
-      "name": "Judgment and taste",
-      "label": "",
-      "title": "How long to hold the suspense",
-      "body": "Two different subtitle lines are marked. The editor kept the second, because the first gave away the twist before the scene changed.",
-      "ask": "Quote the clips that passed and were sent back, and explain why the subtitle should appear half a second later here."
-    },
-    {
-      "name": "Success stories",
-      "label": "",
-      "title": "A bilingual master that passed first time",
-      "body": "Link the delivered version, the finished cut, the acceptance record and the market it suits. State what made it work before anyone reuses it.",
-      "ask": "Find a case for the same market and running time that was accepted first time."
-    },
-    {
-      "name": "Failures",
-      "label": "",
-      "title": "Adjacent subtitles flagged by mistake",
-      "body": "One line ended at 1000 ms and the next began at exactly 1000 ms. The old rule counted that as an overlap, so the team added a test.",
-      "ask": "Which false alarms have caused rework before? Give me an example I can reproduce."
-    },
-    {
-      "name": "Decisions and strategy",
-      "label": "",
-      "title": "Why a person still signs off",
-      "body": "The lead creators decided that a tool checks the timecodes, while an editor still confirms every twist. The record keeps the alternatives and when to look again.",
-      "ask": "Which decisions limit automatic delivery, and when can they be reconsidered?"
-    },
-    {
-      "name": "Business data and results",
-      "label": "",
-      "title": "Cost of each accepted cut",
-      "body": "Keep the batch, the skill version, the rework hours and the number accepted. Production cost and viewing after release are counted separately.",
-      "ask": "Compare the cost per accepted cut of the two versions, and list what cannot be compared directly."
-    },
-    {
-      "name": "Relationships and resources",
-      "label": "",
-      "title": "Where a voice license applies",
-      "body": "An index of approved voice material, licensed regions, end dates and contacts. Credentials stay in their original system.",
-      "ask": "Can this voice-over be used in the target market? Point out any missing proof of license."
-    },
-    {
-      "name": "Learning and improvement",
-      "label": "",
-      "title": "Turning rework into regression tests",
-      "body": "Tie together the reproduced false alarm, the revised rule, the independent recheck and the version to fall back to. After a model change, rerun these cases before recommending anything.",
-      "ask": "What did the new version fix? Which cases need retesting after a model change?"
+      "name": "What to hand over",
+      "title": "Handing a regular customer to a new colleague",
+      "body": "Who to talk to, what was promised and what matters most to them, all in one place. The new colleague can carry on, even when the previous one is away."
     }
   ],
   "story": [
     {
-      "name": "Share a method",
-      "label": "Claude Code",
-      "who": "Lin · Claude Code",
-      "quote": "Leave the subtitle check I just used to the studio.",
-      "body": "Lin first confirms what will be shared: only the steps and two made-up subtitles, without the footage, the client’s name or private chat. After Lin confirms and submits it, a maintainer accepts it. It becomes v1 once somebody independent has rechecked it."
+      "name": "Keep the method",
+      "who": "Lin · Claude",
+      "quote": "Keep the way I just answered this complaint for everyone.",
+      "body": "Lin first reads the text that will be kept: only the method, without the customer’s name or the chat. It goes to the organization only after Lin confirms."
     },
     {
-      "name": "A colleague reuses it",
-      "label": "Codex",
-      "who": "Zhou · Codex",
-      "quote": "Help me check the new film with the studio’s method.",
-      "body": "Zhou finds v1 in the studio. During the check, two subtitles meet end to end, yet the tool reports an overlap. Zhou submits only anonymous timecodes. The footage stays on the local computer."
+      "name": "A colleague checks it",
+      "who": "Chen · checks the method",
+      "quote": "I tried it on another complaint, and it works there too.",
+      "body": "Nobody approves their own method. Chen had no part in it, so Chen tries it. Colleagues’ agents use it only after it has passed and been approved."
     },
     {
-      "name": "Correct the rule",
-      "label": "Review",
-      "who": "The editor · human review",
-      "quote": "Allow them to meet at the same moment, but still warn if one starts a millisecond early.",
-      "body": "v1 and v2 are compared on the same samples. The editor confirms that the meeting case passes and real overlaps are still found. The old version and the reason for the change are kept."
+      "name": "Use it right away",
+      "who": "Zhou · ChatGPT",
+      "quote": "See if we have a method for complaints, and help me answer this customer.",
+      "body": "Zhou’s agent finds Lin’s method and writes the answer with it. Zhou does not have to start from nothing, or ask Lin."
     },
     {
-      "name": "Hand it over",
-      "label": "Handoff",
-      "who": "A new colleague · separate session",
-      "quote": "The author has left. How do we know this version still works?",
-      "body": "In a new studio session, the colleague reads v2, which they are allowed to use, and runs the check on a sample nobody has seen. They record false alarms, misses and rework time, then decide whether to recommend it."
+      "name": "Make it better",
+      "who": "Zhou · ChatGPT",
+      "quote": "This customer wants a refund, and the method does not cover that. Add it.",
+      "body": "After Zhou confirms, the addition goes to the organization and a colleague checks it. Once it has passed, the next person knows how to answer about a refund."
     }
   ]
 }

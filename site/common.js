@@ -81,31 +81,25 @@ if (ways) ways.onclick = e => {
 /* The directory. The front page holds the usual agents; the rest is taken from the page that has them all, once somebody wants it. */
 const find = $('find'), plain = text => text.normalize('NFKD').toLowerCase().replace(/[\p{M}\p{P}\p{S}\s]/gu, '')
 const unfolded = new Set()
-const chips = document.querySelectorAll('#ways-in button')
-let whole = !find?.dataset.all, loading, way = ''
-/* Either the search or one way to connect decides what is shown, never both. */
-function choose(next) {
-  way = next
-  for (const chip of chips) chip.setAttribute('aria-pressed', String(chip.dataset.way === way))
-}
+let whole = !find?.dataset.all, loading
 function show() {
   const joined = plain(find.value), words = find.value.split(/\s+/).map(plain).filter(Boolean)
-  const wanted = li => way ? li.dataset.way === way : li.dataset.find.includes(joined) || words.every(word => li.dataset.find.includes(word))
-  const some = !!(joined || way)
+  const wanted = li => li.dataset.find.includes(joined) || words.every(word => li.dataset.find.includes(word))
   let count = 0
-  $('agents').classList.toggle('searching', some)
+  $('agents').classList.toggle('searching', !!joined)
   for (const li of document.querySelectorAll('#agents li')) {
-    li.hidden = some ? !wanted(li) : 'rest' in li.dataset && !unfolded.has(li.closest('.group')?.id)
+    li.hidden = joined ? !wanted(li) : 'rest' in li.dataset && !unfolded.has(li.closest('.group')?.id)
     if (!li.hidden) count++
   }
   for (const group of document.querySelectorAll('#agents .group')) {
-    group.hidden = some && !group.querySelector('li:not([hidden])')
+    group.hidden = !!joined && !group.querySelector('li:not([hidden])')
     const more = group.querySelector('.more')
-    if (more) more.hidden = some || unfolded.has(group.id)
+    if (more) more.hidden = !!joined || unfolded.has(group.id)
   }
-  if ($('cannot')) $('cannot').hidden = !joined && way !== 'none'
+  // Those that cannot be connected show themselves only to whoever looks for one of them.
+  if ($('cannot')) $('cannot').hidden = !joined
   $('none').hidden = !!count || !whole
-  $('shown').textContent = some && whole ? $('shown').dataset.text.replace('{count}', count) : ''
+  $('shown').textContent = joined && whole ? $('shown').dataset.text.replace('{count}', count) : ''
 }
 function load() {
   return loading ??= fetch(find.dataset.all).then(async answer => {
@@ -124,16 +118,7 @@ function load() {
 if (find) {
   const quietly = () => { if (!whole) load().catch(() => {}) }
   find.onfocus = quietly
-  find.oninput = () => { choose(''); quietly(); show() }
-  for (const chip of chips) chip.onclick = async () => {
-    const next = chip.dataset.way === way ? '' : chip.dataset.way
-    if (!whole) try { await load() } catch { location.href = find.dataset.all; return }
-    find.value = ''
-    choose(next)
-    show()
-    // On a phone the list begins below the screen: bring its first agent in, and move nothing when it can be seen.
-    if (way) document.querySelector('#agents li:not([hidden])').scrollIntoView({ block: 'nearest' })
-  }
+  find.oninput = () => { quietly(); show() }
   for (const more of document.querySelectorAll('#agents .more')) more.onclick = async e => {
     if (e.ctrlKey || e.metaKey || e.shiftKey) return
     e.preventDefault()
@@ -151,7 +136,6 @@ if (find) {
     e.preventDefault()
     const li = $(other.hash.slice(1))
     find.value = ''
-    choose('')
     unfolded.add(li.closest('.group').id)
     show()
     li.firstElementChild.open = true

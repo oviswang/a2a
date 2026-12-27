@@ -25,9 +25,7 @@
     "film-pause": "Kâğıt animasyonunu duraklat",
     "film-resume": "Kâğıt animasyonunu devam ettir",
     "choose-client": "Bir ajan seçin",
-    "crease": "Neden gerekli?",
     "idea-label": "Yaklaşımımız",
-    "idea-label-en": "",
     "idea-title": "Herkesin kendi ajanı var.\nHer kurumun da kendi ortak aklı olmalı.",
     "idea-lead": "Genel amaçlı ajanlar için kurumsal öğrenme ve ortak akıl altyapısı.",
     "idea-1": "Her şey insanlarla ajanların birlikte çalışmasıyla başlar.",
@@ -36,13 +34,7 @@
     "idea-4": "Ölçüt, gerçek iş sonuçlarıdır.",
     "idea-close": "Modeller değiştirilebilir. Beceriler kullanımdan kalkabilir. Kurumun öğrendikleri ise sürekli birikmelidir.",
     "assets-label": "Ortak birikim",
-    "assets-label-en": "",
     "assets-title": "Ekibinizin sınadığı yöntemleri\najanınız da kullanabilir.",
-    "assets-lead": "Bir kısa dizi stüdyosunu düşünün. Bir birikim türü seçin ve ekibin neleri saklayabileceğini görün.",
-    "assets-list": "On birikim türü",
-    "story-label": "Örnek · kurgusal stüdyo",
-    "story-label-en": "",
-    "story-title": "Bir revizyon, sıradaki\nekip arkadaşına nasıl yarar?",
     "story-list": "Örneğin adımları",
     "next": "İleri",
     "next-to": "İleri · {step}",
@@ -51,7 +43,6 @@
     "close": "Kapat",
     "copied": "Panoya kopyalandı",
     "copy-title": "Kopyalamak için basılı tutun veya metni seçin",
-    "copy-ask": "Soruyu kopyala",
     "copy-example": "Örneği kopyala",
     "copy-command": "Komutu kopyala",
     "how": "Nasıl bağlanır?",
@@ -65,16 +56,9 @@
     "help-later": "Bu adımlar ancak bağlantılar açıldıktan sonra işe yarar.",
     "invite-title": "Davet mi aldınız?",
     "agents-label": "Ajan dizini",
-    "agents-label-en": "",
     "agents-title": "Alıştığınız ajanla devam edin.",
     "agents-lead": "Yaygın ajanların çoğu A2A.FUN’a bağlanabilir ve yol hepsinde hemen hemen aynıdır: hizmeti ekleyin, sonra kendi hesabınızla giriş yapın. Aşağıda {count} ajanın nasıl ekleneceğini bulabilirsiniz. En çok kullanılanlar başta.",
     "agents-search": "Ajan ara, örneğin Claude",
-    "ways-title": "Bağlanma yolları",
-    "ways-direct": "Ajanların çoğu: adresi ekleyin ve giriş yapın. Başka bir şey yüklemeniz gerekmez.",
-    "ways-helper": "Bazıları için bilgisayarınızda küçük bir açık kaynaklı yardımcı program gerekir.",
-    "ways-admin": "Bazılarını yöneticiniz ayarlar.",
-    "ways-none": "Bazıları henüz bağlanamıyor. Nedenini görmek için seçin.",
-    "ways-companion": "Claude Code ve Codex için isteğe bağlı: {companion}, paylaştığınız içeriği bilgisayarınızdan çıkmadan önce size gösteren küçük bir program. Bağlanmak için gerekli değildir.",
     "way-tap": "Adresi yazılı link",
     "way-settings": "Ayarlardan ekleme",
     "way-command": "Tek komut",
@@ -82,7 +66,6 @@
     "way-type": "Ajana yazarak",
     "way-helper": "Yardımcı programla",
     "way-admin": "Yönetici ayarlar",
-    "way-none": "Henüz mümkün değil",
     "agents-none": "Dizinde yok. Uzak MCP destekliyorsa ve kendi hesabınızla giriş yapmanıza izin veriyorsa yine de bağlanabilir.",
     "agents-shown": "Gösterilen ajan sayısı: {count}",
     "group-coding": "Kodlama ajanları",
@@ -210,106 +193,6 @@
     "join-expired": "Davetin süresi doldu mu? Sizi davet eden kişiden yeni bir davet göndermesini isteyin.",
     "join-safe": "Bu sayfada doldurmanız gereken hiçbir şey yok. Parolaları veya anahtarları kimseye göndermeyin, sohbete de yapıştırmayın."
   },
-  "assets": [
-    {
-      "name": "Olgular ve bilgiler",
-      "label": "",
-      "title": "Altyazı teslim koşulları",
-      "body": "Müşterinin onayladığı biçimi, kare hızını ve geçerlilik tarihini kaydedin. Önceki projenin koşulları karışmasın diye teslimden önce güncel sürüme bakın.",
-      "ask": "Bu dizinin altyazı teslim standardını kim onayladı, hangi sürüm geçerli?"
-    },
-    {
-      "name": "Üretim becerileri",
-      "label": "",
-      "title": "Altyazı zaman kodu kontrolü",
-      "body": "Yöntemi, bir örneği ve kullanım koşullarını bir arada tutun. Yeni gelen biri aynı örnek videoyu kendi ajanında kontrol edebilir.",
-      "ask": "Stüdyonun doğrulanmış altyazı kontrolünü bul. Önce hangi girdilere ihtiyaç duyduğunu göster."
-    },
-    {
-      "name": "İş akışları",
-      "label": "",
-      "title": "Masterdan yerelleştirilmiş videoya",
-      "body": "Önce master kontrol edilir, ardından çeviri, zamanlama kontrolü ve bitmiş videonun kabulü gelir. Her adımda neyin teslim edildiği ve hangi durumda revizyona döndüğü kayıtlıdır.",
-      "ask": "Bu dizinin teslim akışına göre altyazılar düzeltildikten sonra başka neler kontrol edilmeli?"
-    },
-    {
-      "name": "Muhakeme ve estetik",
-      "label": "",
-      "title": "Gerilim nereye kadar sürdürülmeli?",
-      "body": "İki farklı altyazı çevirisi işaretlendi. Kurgucu ikincisini seçti, çünkü ilki sürprizi sahne değişmeden ele veriyordu.",
-      "ask": "Kabul edilen ve geri gönderilen klipleri göster, altyazının burada neden yarım saniye geç çıkması gerektiğini açıkla."
-    },
-    {
-      "name": "Başarı örnekleri",
-      "label": "",
-      "title": "İlk seferde kabul edilen iki dilli master",
-      "body": "Teslim edilen sürümü, bitmiş videoyu, kabul kaydını ve uygun olduğu pazarı birbirine bağlayın. Yeniden kullanmadan önce örneğin hangi koşullarda işe yaradığını belirtin.",
-      "ask": "Aynı pazar ve aynı süre için ilk seferde kabul edilmiş bir örnek bul."
-    },
-    {
-      "name": "Başarısızlıklar",
-      "label": "",
-      "title": "Yanlışlıkla işaretlenen ardışık altyazılar",
-      "body": "Bir altyazı 1000 ms’de bitti, sonraki tam 1000 ms’de başladı. Eski kural bunu çakışma saydı, ekip de bir test ekledi.",
-      "ask": "Daha önce hangi yanlış alarmlar revizyona yol açtı? Bana yeniden üretebileceğim bir örnek ver."
-    },
-    {
-      "name": "Kararlar ve strateji",
-      "label": "",
-      "title": "Son onay neden hâlâ insanda?",
-      "body": "Yaratıcı ekip, zaman kodlarını bir aracın kontrol etmesine, sürpriz sahneleri ise yine kurgucunun onaylamasına karar verdi. Değerlendirilen seçenekler ve kararın ne zaman yeniden ele alınacağı da kayıtlı.",
-      "ask": "Otomatik teslimi hangi kararlar sınırlıyor ve bunlar ne zaman yeniden değerlendirilebilir?"
-    },
-    {
-      "name": "İş verileri ve sonuçlar",
-      "label": "",
-      "title": "Kabul edilen video başına maliyet",
-      "body": "Partiyi, beceri sürümünü, revizyon saatlerini ve kabul edilen video sayısını saklayın. Yapım maliyeti ile yayın sonrası izlenme ayrı ayrı hesaplanır.",
-      "ask": "İki sürümü kabul edilen video başına maliyetle karşılaştır, doğrudan karşılaştırılamayanları listele."
-    },
-    {
-      "name": "İlişkiler ve kaynaklar",
-      "label": "",
-      "title": "Seslendirme lisansı nerede geçerli?",
-      "body": "Kullanımı onaylanmış ses materyallerinin, lisans bölgelerinin, bitiş tarihlerinin ve ilgili kişilerin dizini. Kimlik bilgileri kendi sisteminde kalır.",
-      "ask": "Bu seslendirme hedef pazarda kullanılabilir mi? Eksik lisans belgelerini belirt."
-    },
-    {
-      "name": "Öğrenme ve iyileştirme",
-      "label": "",
-      "title": "Revizyondan regresyon testine",
-      "body": "Yeniden üretilen yanlış alarmı, düzeltilen kuralı, bağımsız kontrolü ve geri dönülecek sürümü birbirine bağlayın. Model değişince önce bu örnekleri yeniden çalıştırın, sonra önerin.",
-      "ask": "Yeni sürüm neleri düzeltti? Model değişince hangi örnekler yeniden test edilmeli?"
-    }
-  ],
-  "story": [
-    {
-      "name": "Yöntemi paylaşma",
-      "label": "Claude Code",
-      "who": "Lin · Claude Code",
-      "quote": "Az önce kullandığım altyazı kontrol yöntemini stüdyoya bırak.",
-      "body": "Lin önce neyin paylaşılacağını onaylar: yalnızca kontrol adımları ve iki uydurma altyazı. Ham görüntüler, müşterinin adı ve özel yazışmalar dışarıda kalır. Lin onaylayıp gönderdikten sonra yöntemi bir sorumlu kabul eder. Bağımsız biri yeniden kontrol edince yöntem v1 olur."
-    },
-    {
-      "name": "Yeniden kullanma",
-      "label": "Codex",
-      "who": "Zhou · Codex",
-      "quote": "Yeni videoyu stüdyonun yöntemiyle kontrol etmeme yardım et.",
-      "body": "Zhou stüdyoda v1’i bulur. Kontrol sırasında iki altyazı uç uca gelir, ama araç çakışma bildirir. Zhou yalnızca anonim zaman kodlarını gönderir. Ham görüntüler yerel bilgisayarda kalır."
-    },
-    {
-      "name": "Kuralı düzeltme",
-      "label": "Review",
-      "who": "Kurgucu · insan kontrolü",
-      "quote": "Tam aynı anda buluşuyorlarsa sorun yok, ama biri bir milisaniye bile erken başlarsa yine uyar.",
-      "body": "v1 ve v2 aynı örneklerde karşılaştırılır. Kurgucu, uç uca gelen örneğin geçtiğini ve gerçek çakışmaların hâlâ bulunduğunu onaylar. Eski sürüm ve değişikliğin nedeni saklanır."
-    },
-    {
-      "name": "Devretme",
-      "label": "Handoff",
-      "who": "Yeni ekip arkadaşı · ayrı oturum",
-      "quote": "Yöntemi yazan ayrıldı. Bu sürümün hâlâ işe yaradığını nasıl anlarız?",
-      "body": "Yeni ekip arkadaşı, stüdyoda açtığı yeni bir oturumda, kullanma yetkisi olan v2’yi okur ve daha önce kimsenin görmediği bir örnekle kontrolü yapar. Yanlış alarmları, kaçırılanları ve revizyon süresini kaydeder, sonra yöntemi önerip önermeyeceğine karar verir."
-    }
-  ]
+  "assets": [],
+  "story": []
 }

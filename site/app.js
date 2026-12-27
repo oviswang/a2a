@@ -71,7 +71,7 @@ let stage
 const goTo = tabs($('stages'), i => {
   stage = i
   const { next, again } = $('next').dataset
-  $('next').textContent = i === stages.length - 1 ? again : next.replace('{step}', () => stages[i + 1].firstChild.textContent)
+  $('next').textContent = i === stages.length - 1 ? again : next.replace('{step}', () => stages[i + 1].textContent)
 })
 goTo(0)
 $('next').onclick = () => goTo((stage + 1) % stages.length)

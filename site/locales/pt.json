@@ -25,9 +25,7 @@
     "film-pause": "Pausar a animação de papel",
     "film-resume": "Continuar a animação de papel",
     "choose-client": "Escolha um agente",
-    "crease": "Por que isso importa",
     "idea-label": "Nossa ideia",
-    "idea-label-en": "",
     "idea-title": "Cada pessoa tem seu próprio agente.\nCada organização deveria ter sua própria inteligência coletiva.",
     "idea-lead": "Infraestrutura de aprendizado organizacional e inteligência coletiva para agentes de uso geral.",
     "idea-1": "Pessoas e agentes trabalhando juntos: é aí que tudo começa.",
@@ -36,13 +34,7 @@
     "idea-4": "Tudo se mede pelos resultados reais do negócio.",
     "idea-close": "Modelos podem ser trocados. Skills podem ser aposentadas. Mas a sabedoria da organização precisa continuar se acumulando.",
     "assets-label": "Conhecimento compartilhado",
-    "assets-label-en": "",
     "assets-title": "O que seus colegas já comprovaram,\nseu agente também pode usar.",
-    "assets-lead": "Veja o exemplo de um estúdio de microdramas. Escolha um tipo de conhecimento e descubra o que uma equipe pode guardar.",
-    "assets-list": "Dez tipos de conhecimento",
-    "story-label": "Um exemplo · estúdio fictício",
-    "story-label-en": "",
-    "story-title": "Como um retrabalho\npode ajudar o próximo colega?",
     "story-list": "Etapas do exemplo",
     "next": "Próximo",
     "next-to": "Próximo · {step}",
@@ -51,7 +43,6 @@
     "close": "Fechar",
     "copied": "Copiado para a área de transferência",
     "copy-title": "Toque e segure ou selecione o texto para copiar",
-    "copy-ask": "Copiar pergunta",
     "copy-example": "Copiar exemplo",
     "copy-command": "Copiar comando",
     "how": "Como conectar",
@@ -65,16 +56,9 @@
     "help-later": "Estes passos só vão funcionar depois que as conexões forem abertas.",
     "invite-title": "Recebeu um convite?",
     "agents-label": "Diretório de agentes",
-    "agents-label-en": "",
     "agents-title": "Siga com o agente que você já conhece.",
     "agents-lead": "A maioria dos agentes mais usados pode se conectar ao A2A.FUN, quase sempre do mesmo jeito: você adiciona o serviço e depois faz login com sua própria conta. Veja como adicionar {count} agentes, começando pelos mais comuns.",
     "agents-search": "Buscar agentes, ex.: Claude",
-    "ways-title": "Formas de conectar",
-    "ways-direct": "A maioria dos agentes: adicione o endereço e faça login. Nada mais para instalar.",
-    "ways-helper": "Alguns precisam de um pequeno programa auxiliar de código aberto no seu computador.",
-    "ways-admin": "Alguns são configurados pelo seu administrador.",
-    "ways-none": "Alguns ainda não podem ser conectados. Selecione-os para ver o motivo.",
-    "ways-companion": "Opcional para Claude Code e Codex: {companion}, um pequeno programa no seu computador que mostra o que você compartilha antes de sair dele. Você não precisa dele para se conectar.",
     "way-tap": "Link com o endereço preenchido",
     "way-settings": "Adicionar nas configurações",
     "way-command": "Com um comando",
@@ -82,7 +66,6 @@
     "way-type": "Digitar no agente",
     "way-helper": "Com um programa auxiliar",
     "way-admin": "Configurado por um administrador",
-    "way-none": "Ainda não é possível",
     "agents-none": "Não está no diretório. Mesmo assim, ele pode se conectar se aceitar MCP remoto e permitir que você faça login com sua própria conta.",
     "agents-shown": "Agentes exibidos: {count}",
     "group-coding": "Agentes de programação",
@@ -210,106 +193,6 @@
     "join-expired": "O convite expirou? Peça a quem convidou você que envie um novo.",
     "join-safe": "Não há nada para preencher nesta página. Nunca envie senhas ou chaves a ninguém nem as cole em uma conversa."
   },
-  "assets": [
-    {
-      "name": "Fatos e conhecimento",
-      "label": "",
-      "title": "Padrão de entrega das legendas",
-      "body": "Registre o formato, a taxa de quadros e a data de início confirmados pelo cliente. Antes de entregar, consulte a versão atual para não trazer exigências do projeto anterior.",
-      "ask": "Quem confirma o padrão de entrega das legendas desta série e qual versão está valendo?"
-    },
-    {
-      "name": "Skills de produção",
-      "label": "",
-      "title": "Checagem dos timecodes das legendas",
-      "body": "Reúna no mesmo lugar o método, um exemplo e as condições de uso. Quem acabou de chegar pode checar a mesma amostra no próprio agente.",
-      "ask": "Encontre o método de checagem de legendas já verificado pelo estúdio. Primeiro, mostre o que ele precisa receber."
-    },
-    {
-      "name": "Fluxos de produção",
-      "label": "",
-      "title": "Do master ao vídeo localizado",
-      "body": "Primeiro se confere o master. Depois vêm a tradução, a revisão dos tempos e a aprovação do vídeo final. Cada etapa registra o que entrega e em que casos precisa ser refeita.",
-      "ask": "No fluxo de entrega desta série, o que mais precisa ser checado depois de corrigir as legendas?"
-    },
-    {
-      "name": "Critério e gosto",
-      "label": "",
-      "title": "Até que ponto segurar o suspense",
-      "body": "Duas traduções diferentes da mesma legenda, com anotações. O editor ficou com a segunda, porque a primeira entregava a reviravolta antes da troca de cena.",
-      "ask": "Cite os trechos aprovados e os devolvidos e explique por que a legenda deve entrar meio segundo mais tarde aqui."
-    },
-    {
-      "name": "Casos de sucesso",
-      "label": "",
-      "title": "Um master bilíngue aprovado de primeira",
-      "body": "Vincule a versão entregue, a referência do vídeo final, o registro de aprovação e o mercado a que se destina. Antes de reutilizar, explique em que condições o caso deu certo.",
-      "ask": "Encontre um caso do mesmo mercado e com a mesma duração que tenha sido aprovado de primeira."
-    },
-    {
-      "name": "Falhas e lições",
-      "label": "",
-      "title": "Legendas vizinhas marcadas por engano",
-      "body": "Uma legenda terminava em 1000 ms e a seguinte começava exatamente em 1000 ms. A regra antiga tratava isso como sobreposição, e a equipe criou um teste para o caso.",
-      "ask": "Quais alarmes falsos já causaram retrabalho? Me dê um exemplo que eu possa reproduzir."
-    },
-    {
-      "name": "Decisões e estratégia",
-      "label": "",
-      "title": "Por que a aprovação final ainda é humana",
-      "body": "Os líderes de criação decidiram deixar a checagem dos timecodes com uma ferramenta, mas as cenas de reviravolta continuam sendo confirmadas pelo editor. Ficam registradas as alternativas consideradas e as condições para rever a decisão.",
-      "ask": "Quais decisões limitam a entrega automática? Quando elas podem ser reavaliadas?"
-    },
-    {
-      "name": "Números do negócio",
-      "label": "",
-      "title": "Custo de cada vídeo aprovado",
-      "body": "Guarde o lote, a versão da skill, as horas de retrabalho e o número de vídeos aprovados. O custo de produção e a taxa de visualização completa após o lançamento são apurados separadamente.",
-      "ask": "Compare o custo por vídeo aprovado das duas versões e liste os fatores que não dá para comparar diretamente."
-    },
-    {
-      "name": "Relações e recursos",
-      "label": "",
-      "title": "Onde vale a licença de uma voz",
-      "body": "Um índice das vozes liberadas para uso, com regiões licenciadas, prazos e contatos. As credenciais ficam no sistema de origem.",
-      "ask": "Esta dublagem pode ser usada no mercado de destino? Se faltar algum comprovante de licença, aponte."
-    },
-    {
-      "name": "Aprendizado e melhoria",
-      "label": "",
-      "title": "Transformar retrabalho em teste de regressão",
-      "body": "Mantenha juntos a reprodução do alarme falso, a regra revisada, a verificação independente e a versão para a qual voltar. Quando o modelo mudar, rode estes casos de novo antes de recomendar o método.",
-      "ask": "Que problemas a nova versão corrigiu? Que casos precisam ser testados de novo depois da troca de modelo?"
-    }
-  ],
-  "story": [
-    {
-      "name": "Compartilhar um método",
-      "label": "Claude Code",
-      "who": "Lin · Claude Code",
-      "quote": "Deixe para o estúdio o método de checagem de legendas que acabei de usar.",
-      "body": "Primeiro, Lin confirma o que será compartilhado: só os passos da checagem e duas legendas inventadas, sem o vídeo original, o nome do cliente nem conversas particulares. Depois da confirmação de Lin, o método é enviado. O responsável pela manutenção aceita o método e, após uma verificação independente, ele vira a v1."
-    },
-    {
-      "name": "Um colega reutiliza",
-      "label": "Codex",
-      "who": "Zhou · Codex",
-      "quote": "Me ajude a checar o novo vídeo com o método do estúdio.",
-      "body": "Zhou encontra a v1 no estúdio. Na checagem, uma legenda começa exatamente onde a outra termina, mas a ferramenta aponta sobreposição. Zhou envia apenas timecodes anônimos. O vídeo original fica no próprio computador."
-    },
-    {
-      "name": "Corrigir a regra",
-      "label": "Review",
-      "who": "O editor · revisão humana",
-      "quote": "Se os tempos forem iguais, pode passar. Se começar um milissegundo antes, ainda tem que avisar.",
-      "body": "A v1 e a v2 são comparadas nas mesmas amostras. O editor confirma que o caso do limite passa e que as sobreposições reais continuam sendo encontradas. A versão antiga e o motivo da mudança ficam guardados."
-    },
-    {
-      "name": "Passar o bastão",
-      "label": "Handoff",
-      "who": "Um novo colega · sessão separada",
-      "quote": "Quem criou já saiu. Como saber se esta versão ainda funciona?",
-      "body": "Em uma nova sessão do estúdio, o colega lê a v2, que tem permissão para usar, e refaz a checagem com uma amostra inédita. Registra alarmes falsos, erros que passaram e tempo de retrabalho e só então decide se vale recomendar o método."
-    }
-  ]
+  "assets": [],
+  "story": []
 }
