@@ -486,10 +486,10 @@ test('an organization keeps ten kinds of assets, each with one example, on the w
   }
   // One invented shop runs through all ten and the story. That it is invented, and that this is not only for shops, is said once, above them.
   assert.equal(shown('zh-CN').text['assets-lead'], '以一家卖露营灯的跨境电商团队为例，内容是虚构的。别的行业也一样用。')
-  assert.match(shown('en').text['assets-lead']!, /camping lamps.*made up.*any other business/)
+  assert.match(shown('en').text['assets-lead']!, /made-up.*camping lamps.*any other business/)
   assert.match(JSON.stringify(shown('zh-CN').story), /日本站商品页/); assert.match(JSON.stringify(shown('en').story), /product page for Japan/)
   // The service keeps texts, so the example of a photo speaks of its description.
-  assert.match(shown('zh-CN').assets[3]!.body, /两张图的说明/); assert.match(shown('en').assets[3]!.body, /photos are described/)
+  assert.match(shown('zh-CN').assets[3]!.body, /两张图的说明/); assert.match(shown('en').assets[3]!.body, /photos, each described in words/)
 })
 
 test('no example of an asset and no step of the story is left in English', () => {

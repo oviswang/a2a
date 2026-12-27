@@ -35,7 +35,7 @@
     "idea-close": "I modelli si possono sostituire. Le skill si possono abbandonare. Ma la saggezza dell’organizzazione deve continuare ad accumularsi.",
     "assets-label": "Know-how condiviso",
     "assets-title": "What an organization learns\ncan grow into ten kinds of assets.",
-    "assets-lead": "Take a small online shop that sells camping lamps abroad. It is made up, and this works just as well in any other business.",
+    "assets-lead": "Our example is a made-up online shop that sells camping lamps abroad. It works just as well in any other business.",
     "assets-list": "Dieci tipi di know-how",
     "story-label": "Un esempio · persone e azienda sono inventate",
     "story-title": "Come fa il buon metodo di una persona\nad aiutare il prossimo collega?",
@@ -214,53 +214,53 @@
   "assets": [
     {
       "name": "Fatti e conoscenze",
-      "title": "How long this lamp really stays on",
-      "body": "Battery life, water resistance and size follow the latest test report. So every text gets them right, and nothing is exaggerated."
+      "title": "How long this lamp really stays lit",
+      "body": "Battery life, water resistance and size come from the latest test report. The copy stays accurate, and nothing is exaggerated."
     },
     {
       "name": "Skill di produzione",
-      "title": "One selling point, written for five platforms",
-      "body": "How long the text should be on each platform, in what tone, and how it opens. A few posts that did well are kept with it."
+      "title": "One selling point, five platforms",
+      "body": "How long the post should be on each platform, what tone to use and how to open. A few posts that did well are included."
     },
     {
       "name": "Flussi di produzione",
       "title": "A big sale, from first plan to launch",
-      "body": "Pick a theme, make the visuals, check the prices, go live, look back. If the prices have not been checked, nothing goes live."
+      "body": "Pick a theme, make the visuals, check the prices, go live, see how it went. If the prices have not been checked, nothing goes live."
     },
     {
       "name": "Giudizio e gusto",
-      "title": "Which main photo can go on the product page",
-      "body": "Two photos are described, one approved and one sent back. Beside each it says why."
+      "title": "Which main photo is good enough",
+      "body": "Two photos, each described in words: one approved, one sent back. Next to each, the reason why."
     },
     {
       "name": "Casi di successo",
       "title": "The video that brought the most orders",
-      "body": "The first three seconds, the first selling point, who gets to see it: all of it is written down. The next new product starts from there."
+      "body": "What the first three seconds show, which selling point comes first, who the ad is shown to. For the next new product, we try this first."
     },
     {
       "name": "Errori e lezioni",
-      "title": "Why our product page in Germany was taken down",
-      "body": "The translation made a claim the platform does not allow. Now every language is checked against the list of banned words before it goes up."
+      "title": "Why our German page was taken down",
+      "body": "The translation used wording the platform does not allow. Now we check every language against the banned words before it goes live."
     },
     {
       "name": "Decisioni e strategia",
       "title": "Why we did not match a rival’s lower price",
-      "body": "We worked out the profit and looked at other ways. It says why we decided this, and when to think again."
+      "body": "We worked out the profit and looked at other options. The reasons are written down, and so is when to think again."
     },
     {
       "name": "Dati e risultati aziendali",
-      "title": "Which visuals really bring orders",
-      "body": "What each one cost, and the clicks and orders it brought. When we try something new, we can compare."
+      "title": "Which ads really bring orders",
+      "body": "What each picture or video cost, and the clicks and orders it brought. When we try something new, we can compare."
     },
     {
       "name": "Relazioni e risorse",
       "title": "Can we still use this creator’s video?",
-      "body": "On which platforms, until what day, and whom to ask for a renewal. You can look it all up."
+      "body": "Where we may use it, until what date, and who to ask about renewing. It is all easy to look up."
     },
     {
       "name": "Imparare e migliorare",
-      "title": "After we added a picture of the setup",
-      "body": "Many bad reviews said the lamp was hard to set up, so we put a picture on the product page. We watch for a month. Only if bad reviews really drop do other products get one."
+      "title": "After we added a setup picture",
+      "body": "Many bad reviews said the lamp was hard to set up, so we added a picture. If they really drop within a month, other products get one too."
     }
   ],
   "story": [
@@ -272,7 +272,7 @@
     },
     {
       "name": "Un collega verifica",
-      "who": "Chen, checks the method",
+      "who": "Chen, reviewer",
       "quote": "I tried it on another product, and it works there too.",
       "body": "Nobody approves their own method. Colleagues’ agents use it only after Chen has checked and approved it."
     },
@@ -280,7 +280,7 @@
       "name": "Usarlo subito",
       "who": "Zhou, new colleague · ChatGPT",
       "quote": "We are launching a new product in Japan. Do we have a method for writing the product page?",
-      "body": "Zhou’s agent finds Lin’s method and writes a first draft with it. Zhou does not have to start from nothing, or ask Lin."
+      "body": "Zhou’s agent finds Lin’s method and writes a first draft with it. Zhou does not have to start from scratch or ask Lin."
     },
     {
       "name": "Migliorarlo",

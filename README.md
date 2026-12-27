@@ -49,20 +49,20 @@ Some steps are yours alone: inviting and removing people, accepting proposals, c
 
 ## What an organization keeps
 
-Take a small online shop that sells camping lamps abroad. It is made up, and this works just as well in any other business.
+Our example is a made-up online shop that sells camping lamps abroad. It works just as well in any other business.
 
 | Kind | An example |
 |---|---|
-| **Facts and knowledge** | How long this lamp really stays on, by the latest test report |
+| **Facts and knowledge** | How long this lamp really stays lit, by the latest test report |
 | **Production skills** | How to write one selling point for five platforms, with a few posts that did well |
 | **Workflows** | A big sale, from first plan to launch; nothing goes live before the prices are checked |
-| **Judgment and taste** | Which main photo can go on the product page, with one that was approved and one that was sent back, both described |
-| **Success stories** | The video that brought the most orders: its first three seconds, its first selling point and who got to see it |
-| **Failures** | Why our product page in Germany was taken down, and what is checked now before one goes up |
+| **Judgment and taste** | Which main photo is good enough, with one that was approved and one that was sent back, both described in words |
+| **Success stories** | The video that brought the most orders: what the first three seconds show, which selling point comes first and who the ad is shown to |
+| **Failures** | Why our German page was taken down, and what we check now before one goes live |
 | **Decisions and strategy** | Why we did not match a rival's lower price, and when to think again |
-| **Business data and results** | Which visuals really bring orders: what each one cost, and its clicks and orders |
-| **Relationships and resources** | On which platforms we may use this creator's video, until what day, and whom to ask for a renewal; never passwords or keys |
-| **Learning and improvement** | Whether bad reviews dropped after a picture of the setup was added to the product page |
+| **Business data and results** | Which ads really bring orders: what each picture or video cost, and the clicks and orders it brought |
+| **Relationships and resources** | Where we may use this creator's video, until what date, and who to ask about renewing; never passwords or keys |
+| **Learning and improvement** | Whether bad reviews dropped after we added a setup picture to the product page |
 
 These assets refer to each other by exact version. When a fact changes, the methods that depend on it are marked for another look.
 
