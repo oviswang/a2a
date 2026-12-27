@@ -56,7 +56,7 @@ test('[W01] homepage keeps its lines and the brand sentence opens the four-step 
 
     const steps = page.locator('#stages [role=tab]')
     assert.equal(await steps.count(), 4)
-    for (const [i, quote] of ['留给大家', '换了一个投诉来试', '帮我回复这位客户', '想退款'].entries()) {
+    for (const [i, quote] of ['留给大家', '换了一款产品来试', '新品要上日本站', '带电池'].entries()) {
       if (i) await page.locator('#next').press('Enter')
       assert.equal(await steps.nth(i).getAttribute('aria-selected'), 'true')
       assert.match(await page.locator('.step:not([hidden]) strong').textContent(), new RegExp(quote))
@@ -521,6 +521,12 @@ test('on a phone the ten kinds of assets stand in two columns with whole names, 
       assert.equal(await page.locator('.assetbody:not([hidden]) .kind').textContent(), await kind.textContent()); papers.add(await page.locator('#paper').innerHTML())
     }
     assert.equal(papers.size, 10, 'a figure of its own for each kind')
+    // No Chinese title breaks inside a word: a second line begins after 的 or a comma.
+    if (path === '/') assert.deepEqual(await page.locator('.assetbody h3').evaluateAll((all: any[]) => all.flatMap(h => {
+      const range = h.ownerDocument.createRange(), said: { c: string; top: number }[] = []
+      for (const n of h.childNodes) for (let i = 0; i < (n.data?.length ?? 0); i++) { range.setStart(n, i); range.setEnd(n, i + 1); said.push({ c: n.data[i], top: range.getBoundingClientRect().top }) }
+      return said.some((x, i) => i && x.top > said[i - 1]!.top + 5 && !/[的，]/.test(said[i - 1]!.c)) ? [h.textContent] : []
+    })), [])
     // The longest step ends right above the button; the others leave the room that keeps the page still.
     const rooms: number[] = []
     for (const step of await page.locator('#stages [role=tab]').all()) {

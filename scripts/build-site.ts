@@ -196,6 +196,9 @@ const filled = (text: string, endpoint: string): string => text.replaceAll('{end
 /** Chinese and Japanese set no space between sentences or after a colon. */
 const between = (lang: string): string => /^(zh|ja)/.test(lang) ? '' : ' '
 
+/** A short Chinese title breaks after 的 or a comma and not inside a word, see .assetbody h3 in the styles. */
+const whole = (lang: string, title: string): string => /^zh/.test(lang) ? esc(title).replace(/的(?=.)/g, '的<wbr>') : esc(title)
+
 /** The pieces that say how one agent is added. Makers' own menu names and paths stay in English and left to right. */
 function steps(t: Words, lang: string, endpoint: string | null) {
   const e = (key: string): string => esc(t(key)), chinese = lang === LANGUAGES[0], gap = between(lang)
@@ -324,7 +327,7 @@ ${ways.map(w => `<div id="way-${w.id}" class="way" hidden><h3>${esc(w.name)}</h3
     'client-tabs': front.map(c => tab(`client-${c.id}`, c.id === FIRST, read(`site/icons/${c.id}.svg`).trim() + esc(c.name))).join('\n'),
     'client-panels': front.map(clientPanel).join('\n'),
     'asset-tabs': assets.map((a, i) => tab(`asset-${i}`, !i, esc(a.name))).join('\n'),
-    'asset-panels': assets.map((a, i) => panel(`asset-${i}`, !i, 'assetbody', `<div class="kind">${esc(a.name)}</div><h3>${esc(a.title)}</h3><p>${esc(a.body)}</p>`)).join('\n'),
+    'asset-panels': assets.map((a, i) => panel(`asset-${i}`, !i, 'assetbody', `<div class="kind">${esc(a.name)}</div><h3>${whole(lang, a.title)}</h3><p>${esc(a.body)}</p>`)).join('\n'),
     'story-tabs': story.map((s, i) => tab(`story-${i}`, !i, esc(s.name))).join('\n'),
     'story-panels': story.map((s, i) => panel(`story-${i}`, !i, 'step', `<div class="kind">${esc(s.who)}</div><strong><q>${esc(s.quote)}</q></strong><p>${esc(s.body)}</p>`)).join('\n'),
     // On a phone it breaks after the comma and not inside a word.

@@ -34,8 +34,8 @@
     "idea-4": "نتائج العمل الفعلية هي المعيار.",
     "idea-close": "النماذج يمكن استبدالها، ومهارات الوكلاء يمكن الاستغناء عنها، أما ما تعلّمته المؤسسة فلا بد أن يستمر في التراكم.",
     "assets-label": "المعرفة المشتركة",
-    "assets-title": "طرق تحقّق منها زملاؤك،\nجاهزة لوكيلك الذكي.",
-    "assets-lead": "مع كل نوع تختاره مثال على ما يمكن للمؤسسة حفظه. الأمثلة كلها خيالية.",
+    "assets-title": "What an organization learns\ncan grow into ten kinds of assets.",
+    "assets-lead": "Take a small online shop that sells camping lamps abroad. It is made up, and this works just as well in any other business.",
     "assets-list": "عشرة أنواع من المعرفة",
     "story-label": "مثال · الأشخاص والشركة من الخيال",
     "story-title": "طريقة ناجحة لدى شخص واحد،\nكيف تفيد الزميل التالي؟",
@@ -200,7 +200,7 @@
     "join-safe": "لا يوجد في هذه الصفحة ما يلزم ملؤه. ويُرجى عدم إرسال كلمات المرور أو المفاتيح إلى أي شخص، وعدم لصقها في أي محادثة.",
     "hero-line": "طرق ناجحة تحقّق منها الزملاء، تبقى في المؤسسة ويستفيد منها وكيل كل فرد.",
     "start-title": "كيف تبدأ؟",
-    "start-lead": "الوكيل هو مساعد الذكاء الاصطناعي الذي تستخدمه الآن، مثل Claude أو ChatGPT. ويمكنك البدء بنفسك من دون دعوة، في ثلاث خطوات فقط.",
+    "start-lead": "Your agent is the AI assistant you already use, such as Claude or ChatGPT. You need no invitation, it takes three steps, and it is free for now.",
     "start-1": "اختيار وكيلك",
     "start-1-more": "تجد وكيلك في القائمة، ومعه خطوات إضافة A2A.FUN إليه. وتتطلب الإضافة إلى بعض الوكلاء استخدام الحاسوب.",
     "start-2": "تسجيل الدخول وإنشاء مؤسسة",
@@ -214,79 +214,79 @@
   "assets": [
     {
       "name": "الحقائق والمعارف",
-      "title": "Which price list is in use now",
-      "body": "The new one, since March 1, as confirmed by the sales manager. Look here before you quote, and no customer gets an old price."
+      "title": "How long this lamp really stays on",
+      "body": "Battery life, water resistance and size follow the latest test report. So every text gets them right, and nothing is exaggerated."
     },
     {
       "name": "مهارات الإنتاج",
-      "title": "How to write a quotation that is easy to read",
-      "body": "First what the customer gets, then the price, then what is not included. A finished example is kept with it."
+      "title": "One selling point, written for five platforms",
+      "body": "How long the text should be on each platform, in what tone, and how it opens. A few posts that did well are kept with it."
     },
     {
       "name": "مسارات العمل",
-      "title": "Who confirms each step from order to delivery",
-      "body": "A second colleague compares the packed goods with the order before they leave. If something is wrong, they go back to packing."
+      "title": "A big sale, from first plan to launch",
+      "body": "Pick a theme, make the visuals, check the prices, go live, look back. If the prices have not been checked, nothing goes live."
     },
     {
       "name": "معايير الحكم والذوق",
-      "title": "Which poster can be published",
-      "body": "Only one where the price and the date are clear at a glance. Two examples stand beside it: one approved, one sent back, each with the reason."
+      "title": "Which main photo can go on the product page",
+      "body": "Two photos are described, one approved and one sent back. Beside each it says why."
     },
     {
       "name": "قصص النجاح",
-      "title": "What went right when a new shop opened",
-      "body": "Regular customers tried it for three days first, and opening day went smoothly. It says which method was used and what size of shop it suits."
+      "title": "The video that brought the most orders",
+      "body": "The first three seconds, the first selling point, who gets to see it: all of it is written down. The next new product starts from there."
     },
     {
       "name": "تجارب الفشل",
-      "title": "Why a delivery went to the wrong address",
-      "body": "The customer had moved, but the delivery list was an old one. Now the address is checked with the customer before anything is sent."
+      "title": "Why our product page in Germany was taken down",
+      "body": "The translation made a claim the platform does not allow. Now every language is checked against the list of banned words before it goes up."
     },
     {
       "name": "القرارات والاستراتيجية",
-      "title": "Why we stopped giving discounts",
-      "body": "People who came for a discount rarely came back, so we give a small gift instead. If fewer customers come for three months, we think again."
+      "title": "Why we did not match a rival’s lower price",
+      "body": "We worked out the profit and looked at other ways. It says why we decided this, and when to think again."
     },
     {
       "name": "بيانات العمل ونتائجه",
-      "title": "How much rework the new way saved",
-      "body": "It used to be 12 orders in 100, and now it is 5. Where the numbers come from and which weeks they cover is written there too."
+      "title": "Which visuals really bring orders",
+      "body": "What each one cost, and the clicks and orders it brought. When we try something new, we can compare."
     },
     {
       "name": "العلاقات والموارد",
-      "title": "Which supplier can take an urgent order",
-      "body": "One printing shop takes urgent orders, and we may use it until December 31. Passwords and keys are never kept here."
+      "title": "Can we still use this creator’s video?",
+      "body": "On which platforms, until what day, and whom to ask for a renewal. You can look it all up."
     },
     {
       "name": "التعلّم والتحسين",
-      "title": "Which rule changed after a missed order",
-      "body": "Two people now check the orders together every evening. After a month they see if it got better. If not, the old way comes back."
+      "title": "After we added a picture of the setup",
+      "body": "Many bad reviews said the lamp was hard to set up, so we put a picture on the product page. We watch for a month. Only if bad reviews really drop do other products get one."
     }
   ],
   "story": [
     {
       "name": "حفظ الطريقة",
-      "who": "لين · Claude",
-      "quote": "احفظ للجميع الطريقة التي رددتُ بها الآن على هذه الشكوى.",
-      "body": "تقرأ لين أولًا النص الذي سيُحفظ: فيه الطريقة فقط، من دون اسم العميل ولا المحادثة. ولا يصل إلى المؤسسة إلا بعد أن تؤكده."
+      "who": "Lin, shop operations · Claude",
+      "quote": "I just wrote the product page for Japan. Keep the method for everyone.",
+      "body": "Lin first reads the text that will be kept: only the method, no sales figures and nothing from the chat. It goes to the organization only after Lin confirms."
     },
     {
       "name": "مراجعة من زميل",
-      "who": "تشن · مراجعة الطريقة",
-      "quote": "جرّبتها على شكوى أخرى، ونجحت أيضًا.",
-      "body": "لا أحد يعتمد طريقته بنفسه. لم يشارك تشن في إعدادها، ولذلك يجرّبها هو. ولا يستخدمها وكلاء الزملاء إلا بعد مراجعتها واعتمادها."
+      "who": "Chen, checks the method",
+      "quote": "I tried it on another product, and it works there too.",
+      "body": "Nobody approves their own method. Colleagues’ agents use it only after Chen has checked and approved it."
     },
     {
       "name": "استخدامها مباشرة",
-      "who": "تشو · ChatGPT",
-      "quote": "ابحث إن كانت لدينا طريقة للرد على الشكاوى، وساعدني في الرد على هذا العميل.",
-      "body": "يجد وكيل تشو طريقة لين ويكتب الرد وفقًا لها. فلا يحتاج تشو إلى البدء من الصفر، ولا إلى سؤال لين."
+      "who": "Zhou, new colleague · ChatGPT",
+      "quote": "We are launching a new product in Japan. Do we have a method for writing the product page?",
+      "body": "Zhou’s agent finds Lin’s method and writes a first draft with it. Zhou does not have to start from nothing, or ask Lin."
     },
     {
       "name": "تحسين مستمر",
       "who": "تشو · ChatGPT",
-      "quote": "هذا العميل يريد استرداد المبلغ، والطريقة لا تذكر ذلك. أضِفه إليها.",
-      "body": "بعد أن يؤكد تشو الإضافة، تصل إلى المؤسسة ويراجعها أحد الزملاء. وبعد اعتمادها، يعرف الشخص التالي كيف يردّ على طلب الاسترداد."
+      "quote": "This one has a battery, so the page needs a line about shipping. Add that to the method.",
+      "body": "Zhou confirms, and a colleague checks it. After that, the next person with a battery product will not miss it."
     }
   ]
 }

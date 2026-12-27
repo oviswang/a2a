@@ -34,8 +34,8 @@
     "idea-4": "ものさしは、実際の事業成果。",
     "idea-close": "モデルは入れ替えられる。スキルは役目を終えてもいい。でも組織の知恵は、絶えず積み重ねなければならない。",
     "assets-label": "組織のナレッジ",
-    "assets-title": "同僚が検証済みの方法を、\n自分のエージェントでも。",
-    "assets-lead": "種類を選ぶと、組織に残せるものの例が見られます。例はすべて架空です。",
+    "assets-title": "What an organization learns\ncan grow into ten kinds of assets.",
+    "assets-lead": "Take a small online shop that sells camping lamps abroad. It is made up, and this works just as well in any other business.",
     "assets-list": "10種類のナレッジ",
     "story-label": "使い方の例 · 人物も会社も架空です",
     "story-title": "一人が見つけたよい方法は、\n次の同僚にどう役立つ？",
@@ -200,7 +200,7 @@
     "join-safe": "このページに入力する項目はありません。パスワードやキーを人に送ったり、チャットに貼り付けたりしないでください。",
     "hero-line": "同僚が検証したよい方法を組織に残し、みんなのエージェントで使えるように。",
     "start-title": "はじめ方",
-    "start-lead": "エージェントとは、ClaudeやChatGPTなど、ふだん使っているAIアシスタントのことです。招待がなくても、3ステップで始められます。",
+    "start-lead": "Your agent is the AI assistant you already use, such as Claude or ChatGPT. You need no invitation, it takes three steps, and it is free for now.",
     "start-1": "エージェントを選ぶ",
     "start-1-more": "ふだん使っているものを探し、手順に沿ってA2A.FUNを追加します。パソコンでしか追加できないエージェントもあります。",
     "start-2": "ログインして組織を作成",
@@ -214,79 +214,79 @@
   "assets": [
     {
       "name": "企業の事実と知識",
-      "title": "Which price list is in use now",
-      "body": "The new one, since March 1, as confirmed by the sales manager. Look here before you quote, and no customer gets an old price."
+      "title": "How long this lamp really stays on",
+      "body": "Battery life, water resistance and size follow the latest test report. So every text gets them right, and nothing is exaggerated."
     },
     {
       "name": "制作スキル",
-      "title": "How to write a quotation that is easy to read",
-      "body": "First what the customer gets, then the price, then what is not included. A finished example is kept with it."
+      "title": "One selling point, written for five platforms",
+      "body": "How long the text should be on each platform, in what tone, and how it opens. A few posts that did well are kept with it."
     },
     {
       "name": "制作ワークフロー",
-      "title": "Who confirms each step from order to delivery",
-      "body": "A second colleague compares the packed goods with the order before they leave. If something is wrong, they go back to packing."
+      "title": "A big sale, from first plan to launch",
+      "body": "Pick a theme, make the visuals, check the prices, go live, look back. If the prices have not been checked, nothing goes live."
     },
     {
       "name": "判断基準と美意識",
-      "title": "Which poster can be published",
-      "body": "Only one where the price and the date are clear at a glance. Two examples stand beside it: one approved, one sent back, each with the reason."
+      "title": "Which main photo can go on the product page",
+      "body": "Two photos are described, one approved and one sent back. Beside each it says why."
     },
     {
       "name": "成功事例",
-      "title": "What went right when a new shop opened",
-      "body": "Regular customers tried it for three days first, and opening day went smoothly. It says which method was used and what size of shop it suits."
+      "title": "The video that brought the most orders",
+      "body": "The first three seconds, the first selling point, who gets to see it: all of it is written down. The next new product starts from there."
     },
     {
       "name": "失敗からの学び",
-      "title": "Why a delivery went to the wrong address",
-      "body": "The customer had moved, but the delivery list was an old one. Now the address is checked with the customer before anything is sent."
+      "title": "Why our product page in Germany was taken down",
+      "body": "The translation made a claim the platform does not allow. Now every language is checked against the list of banned words before it goes up."
     },
     {
       "name": "意思決定と戦略",
-      "title": "Why we stopped giving discounts",
-      "body": "People who came for a discount rarely came back, so we give a small gift instead. If fewer customers come for three months, we think again."
+      "title": "Why we did not match a rival’s lower price",
+      "body": "We worked out the profit and looked at other ways. It says why we decided this, and when to think again."
     },
     {
       "name": "事業データと成果",
-      "title": "How much rework the new way saved",
-      "body": "It used to be 12 orders in 100, and now it is 5. Where the numbers come from and which weeks they cover is written there too."
+      "title": "Which visuals really bring orders",
+      "body": "What each one cost, and the clicks and orders it brought. When we try something new, we can compare."
     },
     {
       "name": "関係先とリソース",
-      "title": "Which supplier can take an urgent order",
-      "body": "One printing shop takes urgent orders, and we may use it until December 31. Passwords and keys are never kept here."
+      "title": "Can we still use this creator’s video?",
+      "body": "On which platforms, until what day, and whom to ask for a renewal. You can look it all up."
     },
     {
       "name": "組織の学びと改善",
-      "title": "Which rule changed after a missed order",
-      "body": "Two people now check the orders together every evening. After a month they see if it got better. If not, the old way comes back."
+      "title": "After we added a picture of the setup",
+      "body": "Many bad reviews said the lamp was hard to set up, so we put a picture on the product page. We watch for a month. Only if bad reviews really drop do other products get one."
     }
   ],
   "story": [
     {
       "name": "方法を残す",
-      "who": "リンさん · Claude",
-      "quote": "さっきのクレームへの返信のやり方を、みんなのために残して。",
-      "body": "残す文章には、まずリンさんが目を通します。書かれているのはやり方だけで、お客様の名前もチャットの内容も入っていません。リンさんが確認してから、組織に渡されます。"
+      "who": "Lin, shop operations · Claude",
+      "quote": "I just wrote the product page for Japan. Keep the method for everyone.",
+      "body": "Lin first reads the text that will be kept: only the method, no sales figures and nothing from the chat. It goes to the organization only after Lin confirms."
     },
     {
       "name": "同僚がレビュー",
-      "who": "チェンさん · レビューする人",
-      "quote": "別のクレームでも試したけど、うまくいったよ。",
-      "body": "自分の方法を、自分で承認することはできません。作成に関わっていないチェンさんが試します。レビューに合格し、承認されてはじめて、同僚のエージェントが使います。"
+      "who": "Chen, checks the method",
+      "quote": "I tried it on another product, and it works there too.",
+      "body": "Nobody approves their own method. Colleagues’ agents use it only after Chen has checked and approved it."
     },
     {
       "name": "すぐに使う",
-      "who": "ジョウさん · ChatGPT",
-      "quote": "クレームに返信する方法がうちにあるか調べて、このお客様への返信を手伝って。",
-      "body": "ジョウさんのエージェントがリンさんの方法を見つけ、それに沿って返信を書きます。ジョウさんは一から考えなくてもよく、リンさんに聞く必要もありません。"
+      "who": "Zhou, new colleague · ChatGPT",
+      "quote": "We are launching a new product in Japan. Do we have a method for writing the product page?",
+      "body": "Zhou’s agent finds Lin’s method and writes a first draft with it. Zhou does not have to start from nothing, or ask Lin."
     },
     {
       "name": "もっとよくする",
       "who": "ジョウさん · ChatGPT",
-      "quote": "このお客様は返金を希望しているけど、方法には書かれていない。書き足しておいて。",
-      "body": "ジョウさんが確認すると、書き足した内容が組織に渡り、同僚がレビューします。合格すれば、次に返金を求められた人も、どう返信すればよいかわかります。"
+      "quote": "This one has a battery, so the page needs a line about shipping. Add that to the method.",
+      "body": "Zhou confirms, and a colleague checks it. After that, the next person with a battery product will not miss it."
     }
   ]
 }

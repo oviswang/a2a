@@ -34,8 +34,8 @@
     "idea-4": "कसौटी हैं कारोबार के असली नतीजे।",
     "idea-close": "मॉडल बदले जा सकते हैं, स्किल हटाई जा सकती हैं, लेकिन संगठन की समझ लगातार बढ़ती रहनी चाहिए।",
     "assets-label": "साझा ज्ञान",
-    "assets-title": "सहकर्मियों के परखे हुए तरीके,\nआपके एजेंट के भी काम के।",
-    "assets-lead": "कोई एक प्रकार चुनें और देखें कि संगठन क्या-क्या सहेज सकता है। उदाहरण काल्पनिक हैं।",
+    "assets-title": "What an organization learns\ncan grow into ten kinds of assets.",
+    "assets-lead": "Take a small online shop that sells camping lamps abroad. It is made up, and this works just as well in any other business.",
     "assets-list": "दस तरह का ज्ञान",
     "story-label": "एक उदाहरण · लोग और कंपनी काल्पनिक हैं",
     "story-title": "एक व्यक्ति का अच्छा तरीका\nअगले सहकर्मी के काम कैसे आता है?",
@@ -200,7 +200,7 @@
     "join-safe": "इस पेज पर कुछ भी भरने की ज़रूरत नहीं है। पासवर्ड या कुंजियाँ (keys) कभी किसी को न भेजें और न ही चैट में पेस्ट करें।",
     "hero-line": "सहकर्मियों के परखे हुए अच्छे तरीके संगठन में सहेजें, ताकि सबके एजेंट उन्हें इस्तेमाल कर सकें।",
     "start-title": "शुरुआत कैसे करें",
-    "start-lead": "एजेंट यानी वही AI असिस्टेंट जिसे आप पहले से इस्तेमाल करते हैं, जैसे Claude या ChatGPT। न्योता न मिला हो, तब भी आप खुद शुरू कर सकते हैं, सिर्फ़ तीन कदमों में।",
+    "start-lead": "Your agent is the AI assistant you already use, such as Claude or ChatGPT. You need no invitation, it takes three steps, and it is free for now.",
     "start-1": "अपना एजेंट चुनें",
     "start-1-more": "जो एजेंट आप पहले से इस्तेमाल करते हैं, उसे ढूँढें और उसके लिए बताए गए कदमों के मुताबिक A2A.FUN जोड़ें। कुछ एजेंट में यह काम कंप्यूटर पर करना होता है।",
     "start-2": "साइन-इन करें और संगठन बनाएँ",
@@ -214,79 +214,79 @@
   "assets": [
     {
       "name": "तथ्य और जानकारी",
-      "title": "Which price list is in use now",
-      "body": "The new one, since March 1, as confirmed by the sales manager. Look here before you quote, and no customer gets an old price."
+      "title": "How long this lamp really stays on",
+      "body": "Battery life, water resistance and size follow the latest test report. So every text gets them right, and nothing is exaggerated."
     },
     {
       "name": "प्रोडक्शन स्किल",
-      "title": "How to write a quotation that is easy to read",
-      "body": "First what the customer gets, then the price, then what is not included. A finished example is kept with it."
+      "title": "One selling point, written for five platforms",
+      "body": "How long the text should be on each platform, in what tone, and how it opens. A few posts that did well are kept with it."
     },
     {
       "name": "वर्कफ़्लो",
-      "title": "Who confirms each step from order to delivery",
-      "body": "A second colleague compares the packed goods with the order before they leave. If something is wrong, they go back to packing."
+      "title": "A big sale, from first plan to launch",
+      "body": "Pick a theme, make the visuals, check the prices, go live, look back. If the prices have not been checked, nothing goes live."
     },
     {
       "name": "परख और सौंदर्यबोध",
-      "title": "Which poster can be published",
-      "body": "Only one where the price and the date are clear at a glance. Two examples stand beside it: one approved, one sent back, each with the reason."
+      "title": "Which main photo can go on the product page",
+      "body": "Two photos are described, one approved and one sent back. Beside each it says why."
     },
     {
       "name": "सफलता की मिसालें",
-      "title": "What went right when a new shop opened",
-      "body": "Regular customers tried it for three days first, and opening day went smoothly. It says which method was used and what size of shop it suits."
+      "title": "The video that brought the most orders",
+      "body": "The first three seconds, the first selling point, who gets to see it: all of it is written down. The next new product starts from there."
     },
     {
       "name": "नाकामियों से सीख",
-      "title": "Why a delivery went to the wrong address",
-      "body": "The customer had moved, but the delivery list was an old one. Now the address is checked with the customer before anything is sent."
+      "title": "Why our product page in Germany was taken down",
+      "body": "The translation made a claim the platform does not allow. Now every language is checked against the list of banned words before it goes up."
     },
     {
       "name": "फ़ैसले और रणनीति",
-      "title": "Why we stopped giving discounts",
-      "body": "People who came for a discount rarely came back, so we give a small gift instead. If fewer customers come for three months, we think again."
+      "title": "Why we did not match a rival’s lower price",
+      "body": "We worked out the profit and looked at other ways. It says why we decided this, and when to think again."
     },
     {
       "name": "कारोबारी डेटा और नतीजे",
-      "title": "How much rework the new way saved",
-      "body": "It used to be 12 orders in 100, and now it is 5. Where the numbers come from and which weeks they cover is written there too."
+      "title": "Which visuals really bring orders",
+      "body": "What each one cost, and the clicks and orders it brought. When we try something new, we can compare."
     },
     {
       "name": "संपर्क और संसाधन",
-      "title": "Which supplier can take an urgent order",
-      "body": "One printing shop takes urgent orders, and we may use it until December 31. Passwords and keys are never kept here."
+      "title": "Can we still use this creator’s video?",
+      "body": "On which platforms, until what day, and whom to ask for a renewal. You can look it all up."
     },
     {
       "name": "सीख और सुधार",
-      "title": "Which rule changed after a missed order",
-      "body": "Two people now check the orders together every evening. After a month they see if it got better. If not, the old way comes back."
+      "title": "After we added a picture of the setup",
+      "body": "Many bad reviews said the lamp was hard to set up, so we put a picture on the product page. We watch for a month. Only if bad reviews really drop do other products get one."
     }
   ],
   "story": [
     {
       "name": "तरीका सहेजें",
-      "who": "लिन · Claude",
-      "quote": "अभी इस शिकायत का जवाब जिस तरह दिया, वह तरीका सबके लिए सहेज दें।",
-      "body": "जो टेक्स्ट सहेजा जाना है, उसे पहले लिन खुद पढ़ते हैं: उसमें सिर्फ़ तरीका है, न ग्राहक का नाम, न चैट। लिन की पुष्टि के बाद ही वह संगठन तक पहुँचता है।"
+      "who": "Lin, shop operations · Claude",
+      "quote": "I just wrote the product page for Japan. Keep the method for everyone.",
+      "body": "Lin first reads the text that will be kept: only the method, no sales figures and nothing from the chat. It goes to the organization only after Lin confirms."
     },
     {
       "name": "सहकर्मी की जाँच",
-      "who": "चेन · तरीके की जाँच",
-      "quote": "मैंने इसे एक और शिकायत पर आज़माया, वहाँ भी काम आया।",
-      "body": "अपने तरीके को कोई खुद मंज़ूरी नहीं देता। चेन इसे बनाने में शामिल नहीं थे, इसलिए वे इसे आज़माते हैं। जाँच में पास होने और मंज़ूरी मिलने के बाद ही सहकर्मियों के एजेंट इसे इस्तेमाल करते हैं।"
+      "who": "Chen, checks the method",
+      "quote": "I tried it on another product, and it works there too.",
+      "body": "Nobody approves their own method. Colleagues’ agents use it only after Chen has checked and approved it."
     },
     {
       "name": "सीधे इस्तेमाल करें",
-      "who": "झोउ · ChatGPT",
-      "quote": "देखें कि शिकायतों के लिए हमारे पास कोई तरीका है या नहीं, और इस ग्राहक को जवाब देने में मदद करें।",
-      "body": "झोउ के एजेंट को लिन का तरीका मिल जाता है और वह उसी के मुताबिक जवाब लिख देता है। झोउ को न सब कुछ नए सिरे से सोचना पड़ता है, न लिन से पूछना पड़ता है।"
+      "who": "Zhou, new colleague · ChatGPT",
+      "quote": "We are launching a new product in Japan. Do we have a method for writing the product page?",
+      "body": "Zhou’s agent finds Lin’s method and writes a first draft with it. Zhou does not have to start from nothing, or ask Lin."
     },
     {
       "name": "और बेहतर बनाएँ",
       "who": "झोउ · ChatGPT",
-      "quote": "इस ग्राहक को पैसे वापस चाहिए, और तरीके में इसका ज़िक्र नहीं है। यह बात भी जोड़ दें।",
-      "body": "झोउ की पुष्टि के बाद यह नई बात संगठन तक पहुँचती है और कोई सहकर्मी इसे जाँचता है। मंज़ूरी के बाद अगले व्यक्ति को पता होता है कि पैसे वापस माँगे जाने पर क्या जवाब देना है।"
+      "quote": "This one has a battery, so the page needs a line about shipping. Add that to the method.",
+      "body": "Zhou confirms, and a colleague checks it. After that, the next person with a battery product will not miss it."
     }
   ]
 }

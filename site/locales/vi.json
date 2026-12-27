@@ -34,8 +34,8 @@
     "idea-4": "Kết quả kinh doanh thực tế là thước đo.",
     "idea-close": "Mô hình có thể thay, Skill có thể bỏ, nhưng trí tuệ của tổ chức phải được tích lũy không ngừng.",
     "assets-label": "Tri thức chung",
-    "assets-title": "Cách làm đồng nghiệp đã kiểm chứng,\nAI agent của bạn cũng dùng được.",
-    "assets-lead": "Chọn một loại để xem tổ chức có thể giữ lại những gì. Các ví dụ đều là hư cấu.",
+    "assets-title": "What an organization learns\ncan grow into ten kinds of assets.",
+    "assets-lead": "Take a small online shop that sells camping lamps abroad. It is made up, and this works just as well in any other business.",
     "assets-list": "Mười loại tri thức",
     "story-label": "Ví dụ · nhân vật và công ty đều là hư cấu",
     "story-title": "Cách làm hay của một người\ngiúp gì cho đồng nghiệp tiếp theo?",
@@ -200,7 +200,7 @@
     "join-safe": "Bạn không cần điền gì trên trang này. Đừng bao giờ gửi mật khẩu hay khóa bí mật cho bất kỳ ai, cũng đừng dán vào đoạn chat.",
     "hero-line": "Giữ lại cho tổ chức những cách làm hay đồng nghiệp đã kiểm chứng, để AI agent của ai cũng dùng được.",
     "start-title": "Cách bắt đầu",
-    "start-lead": "AI agent là trợ lý AI bạn vẫn dùng hằng ngày, như Claude hay ChatGPT. Không cần lời mời, bạn có thể tự bắt đầu chỉ với ba bước.",
+    "start-lead": "Your agent is the AI assistant you already use, such as Claude or ChatGPT. You need no invitation, it takes three steps, and it is free for now.",
     "start-1": "Chọn AI agent của bạn",
     "start-1-more": "Tìm AI agent bạn đang dùng và làm theo các bước để thêm A2A.FUN. Một số AI agent phải thêm trên máy tính.",
     "start-2": "Đăng nhập và tạo tổ chức",
@@ -214,79 +214,79 @@
   "assets": [
     {
       "name": "Dữ kiện và kiến thức",
-      "title": "Which price list is in use now",
-      "body": "The new one, since March 1, as confirmed by the sales manager. Look here before you quote, and no customer gets an old price."
+      "title": "How long this lamp really stays on",
+      "body": "Battery life, water resistance and size follow the latest test report. So every text gets them right, and nothing is exaggerated."
     },
     {
       "name": "Kỹ năng sản xuất",
-      "title": "How to write a quotation that is easy to read",
-      "body": "First what the customer gets, then the price, then what is not included. A finished example is kept with it."
+      "title": "One selling point, written for five platforms",
+      "body": "How long the text should be on each platform, in what tone, and how it opens. A few posts that did well are kept with it."
     },
     {
       "name": "Quy trình sản xuất",
-      "title": "Who confirms each step from order to delivery",
-      "body": "A second colleague compares the packed goods with the order before they leave. If something is wrong, they go back to packing."
+      "title": "A big sale, from first plan to launch",
+      "body": "Pick a theme, make the visuals, check the prices, go live, look back. If the prices have not been checked, nothing goes live."
     },
     {
       "name": "Tiêu chí và gu thẩm mỹ",
-      "title": "Which poster can be published",
-      "body": "Only one where the price and the date are clear at a glance. Two examples stand beside it: one approved, one sent back, each with the reason."
+      "title": "Which main photo can go on the product page",
+      "body": "Two photos are described, one approved and one sent back. Beside each it says why."
     },
     {
       "name": "Trường hợp thành công",
-      "title": "What went right when a new shop opened",
-      "body": "Regular customers tried it for three days first, and opening day went smoothly. It says which method was used and what size of shop it suits."
+      "title": "The video that brought the most orders",
+      "body": "The first three seconds, the first selling point, who gets to see it: all of it is written down. The next new product starts from there."
     },
     {
       "name": "Bài học thất bại",
-      "title": "Why a delivery went to the wrong address",
-      "body": "The customer had moved, but the delivery list was an old one. Now the address is checked with the customer before anything is sent."
+      "title": "Why our product page in Germany was taken down",
+      "body": "The translation made a claim the platform does not allow. Now every language is checked against the list of banned words before it goes up."
     },
     {
       "name": "Quyết định và chiến lược",
-      "title": "Why we stopped giving discounts",
-      "body": "People who came for a discount rarely came back, so we give a small gift instead. If fewer customers come for three months, we think again."
+      "title": "Why we did not match a rival’s lower price",
+      "body": "We worked out the profit and looked at other ways. It says why we decided this, and when to think again."
     },
     {
       "name": "Số liệu, kết quả kinh doanh",
-      "title": "How much rework the new way saved",
-      "body": "It used to be 12 orders in 100, and now it is 5. Where the numbers come from and which weeks they cover is written there too."
+      "title": "Which visuals really bring orders",
+      "body": "What each one cost, and the clicks and orders it brought. When we try something new, we can compare."
     },
     {
       "name": "Quan hệ và nguồn lực",
-      "title": "Which supplier can take an urgent order",
-      "body": "One printing shop takes urgent orders, and we may use it until December 31. Passwords and keys are never kept here."
+      "title": "Can we still use this creator’s video?",
+      "body": "On which platforms, until what day, and whom to ask for a renewal. You can look it all up."
     },
     {
       "name": "Học hỏi và cải tiến",
-      "title": "Which rule changed after a missed order",
-      "body": "Two people now check the orders together every evening. After a month they see if it got better. If not, the old way comes back."
+      "title": "After we added a picture of the setup",
+      "body": "Many bad reviews said the lamp was hard to set up, so we put a picture on the product page. We watch for a month. Only if bad reviews really drop do other products get one."
     }
   ],
   "story": [
     {
       "name": "Giữ lại cách làm",
-      "who": "Lin · Claude",
-      "quote": "Lưu lại cách tôi vừa trả lời khiếu nại này cho mọi người cùng dùng.",
-      "body": "Lin đọc trước đoạn sẽ được giữ lại: chỉ có cách làm, không có tên khách hàng hay nội dung chat. Chỉ sau khi Lin xác nhận, đoạn này mới được chuyển tới tổ chức."
+      "who": "Lin, shop operations · Claude",
+      "quote": "I just wrote the product page for Japan. Keep the method for everyone.",
+      "body": "Lin first reads the text that will be kept: only the method, no sales figures and nothing from the chat. It goes to the organization only after Lin confirms."
     },
     {
       "name": "Đồng nghiệp kiểm tra",
-      "who": "Chen · người kiểm tra",
-      "quote": "Tôi thử với một khiếu nại khác, cũng dùng tốt.",
-      "body": "Không ai tự duyệt cách làm của chính mình. Chen không tham gia viết, nên Chen sẽ dùng thử. Cách làm phải đạt kiểm tra và được phê duyệt thì AI agent của mọi người trong tổ chức mới dùng đến."
+      "who": "Chen, checks the method",
+      "quote": "I tried it on another product, and it works there too.",
+      "body": "Nobody approves their own method. Colleagues’ agents use it only after Chen has checked and approved it."
     },
     {
       "name": "Dùng được ngay",
-      "who": "Zhou · ChatGPT",
-      "quote": "Xem mình có cách trả lời khiếu nại nào không, rồi giúp tôi trả lời khách này.",
-      "body": "AI agent của Zhou tìm thấy cách làm của Lin và viết câu trả lời theo đó. Zhou không phải mò mẫm từ đầu, cũng không cần hỏi Lin."
+      "who": "Zhou, new colleague · ChatGPT",
+      "quote": "We are launching a new product in Japan. Do we have a method for writing the product page?",
+      "body": "Zhou’s agent finds Lin’s method and writes a first draft with it. Zhou does not have to start from nothing, or ask Lin."
     },
     {
       "name": "Càng dùng càng tốt",
       "who": "Zhou · ChatGPT",
-      "quote": "Khách này muốn hoàn tiền mà cách làm chưa nói đến. Bổ sung thêm giúp tôi.",
-      "body": "Sau khi Zhou xác nhận, phần bổ sung được chuyển tới tổ chức và một đồng nghiệp kiểm tra. Khi đã đạt, người sau gặp yêu cầu hoàn tiền sẽ biết trả lời thế nào."
+      "quote": "This one has a battery, so the page needs a line about shipping. Add that to the method.",
+      "body": "Zhou confirms, and a colleague checks it. After that, the next person with a battery product will not miss it."
     }
   ]
 }

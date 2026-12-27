@@ -468,7 +468,7 @@ test('every language is published whole, points to the others, and makes the sam
   }
 })
 
-type Shown = { assets: { name: string; title: string; body: string }[]; story: object[]; text: Record<string, string> }
+type Shown = { assets: { name: string; title: string; body: string }[]; story: { name: string; who: string; quote: string; body: string }[]; text: Record<string, string> }
 const shown = (lang: string) => JSON.parse(readFileSync(join(ROOT, `site/locales/${lang}.json`), 'utf8')) as Shown
 
 test('an organization keeps ten kinds of assets, each with one example, on the website and in the README alike', () => {
@@ -484,15 +484,18 @@ test('an organization keeps ten kinds of assets, each with one example, on the w
     const rows = [...readFileSync(join(ROOT, file), 'utf8').matchAll(/^\| \*\*([^*]+)\*\* \| [^|]+ \|$/gm)].map(m => m[1])
     assert.deepEqual(rows, shown(lang).assets.map(a => a.name), file)
   }
-  // Answering a complaint is the story below, and only there. That the examples are invented is said once, above them.
-  assert.match(JSON.stringify(shown('zh-CN').story), /投诉/); assert.doesNotMatch(JSON.stringify(shown('zh-CN').assets), /投诉|虚构/)
-  assert.match(JSON.stringify(shown('en').story), /complaint/); assert.doesNotMatch(JSON.stringify(shown('en').assets), /complain|made up/)
-  assert.match(shown('zh-CN').text['assets-lead']!, /虚构/); assert.match(shown('en').text['assets-lead']!, /made up/)
+  // One invented shop runs through all ten and the story. That it is invented, and that this is not only for shops, is said once, above them.
+  assert.equal(shown('zh-CN').text['assets-lead'], '以一家卖露营灯的跨境电商团队为例，内容是虚构的。别的行业也一样用。')
+  assert.match(shown('en').text['assets-lead']!, /camping lamps.*made up.*any other business/)
+  assert.match(JSON.stringify(shown('zh-CN').story), /日本站商品页/); assert.match(JSON.stringify(shown('en').story), /product page for Japan/)
+  // The service keeps texts, so the example of a photo speaks of its description.
+  assert.match(shown('zh-CN').assets[3]!.body, /两张图的说明/); assert.match(shown('en').assets[3]!.body, /photos are described/)
 })
 
-test('no example of an asset is left in English', () => {
-  const english = shown('en').assets
+test('no example of an asset and no step of the story is left in English', () => {
+  const { assets: english, story } = shown('en')
   for (const lang of LANGS.filter(l => l !== 'en')) assert.deepEqual(shown(lang).assets.flatMap((a, i) => (['name', 'title', 'body'] as const).filter(k => a[k] === english[i]![k]).map(k => `assets.${i}.${k}`)), [], lang)
+  for (const lang of LANGS.filter(l => l !== 'en')) assert.deepEqual(shown(lang).story.flatMap((a, i) => (['name', 'quote', 'body'] as const).filter(k => a[k] === story[i]![k]).map(k => `story.${i}.${k}`)), [], lang)
 })
 
 test('no translation is left in English, and every one keeps the names of our own tools and settings', () => {

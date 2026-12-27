@@ -34,8 +34,8 @@
     "idea-4": "Tudo se mede pelos resultados reais do negócio.",
     "idea-close": "Modelos podem ser trocados. Skills podem ser aposentadas. Mas a sabedoria da organização precisa continuar se acumulando.",
     "assets-label": "Conhecimento compartilhado",
-    "assets-title": "O que seus colegas já comprovaram,\nseu agente também pode usar.",
-    "assets-lead": "Escolha um tipo e veja o que uma organização pode guardar. Os exemplos são inventados.",
+    "assets-title": "What an organization learns\ncan grow into ten kinds of assets.",
+    "assets-lead": "Take a small online shop that sells camping lamps abroad. It is made up, and this works just as well in any other business.",
     "assets-list": "Dez tipos de conhecimento",
     "story-label": "Um exemplo · pessoas e empresa inventadas",
     "story-title": "Como o bom método de uma pessoa\najuda o próximo colega?",
@@ -200,7 +200,7 @@
     "join-safe": "Não há nada para preencher nesta página. Nunca envie senhas ou chaves a ninguém nem as cole em uma conversa.",
     "hero-line": "Os métodos verificados pelos colegas ficam na organização, para o agente de cada pessoa.",
     "start-title": "Como começar",
-    "start-lead": "Seu agente é o assistente de IA que você já usa, como o Claude ou o ChatGPT. Não precisa de convite, e são só três passos.",
+    "start-lead": "Your agent is the AI assistant you already use, such as Claude or ChatGPT. You need no invitation, it takes three steps, and it is free for now.",
     "start-1": "Escolha seu agente",
     "start-1-more": "Encontre o que você já usa e siga os passos dele para adicionar o A2A.FUN. Em alguns agentes, isso só dá para fazer no computador.",
     "start-2": "Faça login e crie uma organização",
@@ -214,79 +214,79 @@
   "assets": [
     {
       "name": "Fatos e conhecimento",
-      "title": "Which price list is in use now",
-      "body": "The new one, since March 1, as confirmed by the sales manager. Look here before you quote, and no customer gets an old price."
+      "title": "How long this lamp really stays on",
+      "body": "Battery life, water resistance and size follow the latest test report. So every text gets them right, and nothing is exaggerated."
     },
     {
       "name": "Skills de produção",
-      "title": "How to write a quotation that is easy to read",
-      "body": "First what the customer gets, then the price, then what is not included. A finished example is kept with it."
+      "title": "One selling point, written for five platforms",
+      "body": "How long the text should be on each platform, in what tone, and how it opens. A few posts that did well are kept with it."
     },
     {
       "name": "Fluxos de produção",
-      "title": "Who confirms each step from order to delivery",
-      "body": "A second colleague compares the packed goods with the order before they leave. If something is wrong, they go back to packing."
+      "title": "A big sale, from first plan to launch",
+      "body": "Pick a theme, make the visuals, check the prices, go live, look back. If the prices have not been checked, nothing goes live."
     },
     {
       "name": "Critério e gosto",
-      "title": "Which poster can be published",
-      "body": "Only one where the price and the date are clear at a glance. Two examples stand beside it: one approved, one sent back, each with the reason."
+      "title": "Which main photo can go on the product page",
+      "body": "Two photos are described, one approved and one sent back. Beside each it says why."
     },
     {
       "name": "Casos de sucesso",
-      "title": "What went right when a new shop opened",
-      "body": "Regular customers tried it for three days first, and opening day went smoothly. It says which method was used and what size of shop it suits."
+      "title": "The video that brought the most orders",
+      "body": "The first three seconds, the first selling point, who gets to see it: all of it is written down. The next new product starts from there."
     },
     {
       "name": "Falhas e lições",
-      "title": "Why a delivery went to the wrong address",
-      "body": "The customer had moved, but the delivery list was an old one. Now the address is checked with the customer before anything is sent."
+      "title": "Why our product page in Germany was taken down",
+      "body": "The translation made a claim the platform does not allow. Now every language is checked against the list of banned words before it goes up."
     },
     {
       "name": "Decisões e estratégia",
-      "title": "Why we stopped giving discounts",
-      "body": "People who came for a discount rarely came back, so we give a small gift instead. If fewer customers come for three months, we think again."
+      "title": "Why we did not match a rival’s lower price",
+      "body": "We worked out the profit and looked at other ways. It says why we decided this, and when to think again."
     },
     {
       "name": "Números do negócio",
-      "title": "How much rework the new way saved",
-      "body": "It used to be 12 orders in 100, and now it is 5. Where the numbers come from and which weeks they cover is written there too."
+      "title": "Which visuals really bring orders",
+      "body": "What each one cost, and the clicks and orders it brought. When we try something new, we can compare."
     },
     {
       "name": "Relações e recursos",
-      "title": "Which supplier can take an urgent order",
-      "body": "One printing shop takes urgent orders, and we may use it until December 31. Passwords and keys are never kept here."
+      "title": "Can we still use this creator’s video?",
+      "body": "On which platforms, until what day, and whom to ask for a renewal. You can look it all up."
     },
     {
       "name": "Aprendizado e melhoria",
-      "title": "Which rule changed after a missed order",
-      "body": "Two people now check the orders together every evening. After a month they see if it got better. If not, the old way comes back."
+      "title": "After we added a picture of the setup",
+      "body": "Many bad reviews said the lamp was hard to set up, so we put a picture on the product page. We watch for a month. Only if bad reviews really drop do other products get one."
     }
   ],
   "story": [
     {
       "name": "Guardar o método",
-      "who": "Lin · Claude",
-      "quote": "Guarde para todos como acabei de responder a esta reclamação.",
-      "body": "Lin lê primeiro o texto que vai ser guardado: só o método, sem o nome do cliente nem a conversa. Ele só vai para a organização depois que Lin confirma."
+      "who": "Lin, shop operations · Claude",
+      "quote": "I just wrote the product page for Japan. Keep the method for everyone.",
+      "body": "Lin first reads the text that will be kept: only the method, no sales figures and nothing from the chat. It goes to the organization only after Lin confirms."
     },
     {
       "name": "Um colega revisa",
-      "who": "Chen · revisa o método",
-      "quote": "Testei com outra reclamação e também funcionou.",
-      "body": "Ninguém aprova o próprio método. Chen não participou dele, por isso é quem faz o teste. Os agentes dos colegas só usam o método depois que ele passa na revisão e é aprovado."
+      "who": "Chen, checks the method",
+      "quote": "I tried it on another product, and it works there too.",
+      "body": "Nobody approves their own method. Colleagues’ agents use it only after Chen has checked and approved it."
     },
     {
       "name": "Usar na hora",
-      "who": "Zhou · ChatGPT",
-      "quote": "Veja se temos um método para reclamações e me ajude a responder a este cliente.",
-      "body": "O agente de Zhou encontra o método de Lin e escreve a resposta com ele. Zhou não precisa começar do zero nem perguntar a Lin."
+      "who": "Zhou, new colleague · ChatGPT",
+      "quote": "We are launching a new product in Japan. Do we have a method for writing the product page?",
+      "body": "Zhou’s agent finds Lin’s method and writes a first draft with it. Zhou does not have to start from nothing, or ask Lin."
     },
     {
       "name": "Melhorar o método",
       "who": "Zhou · ChatGPT",
-      "quote": "Este cliente quer um reembolso, e o método não fala disso. Inclua essa parte.",
-      "body": "Depois que Zhou confirma, o acréscimo vai para a organização e um colega faz a revisão. Quando for aprovado, a próxima pessoa já sabe o que responder sobre um reembolso."
+      "quote": "This one has a battery, so the page needs a line about shipping. Add that to the method.",
+      "body": "Zhou confirms, and a colleague checks it. After that, the next person with a battery product will not miss it."
     }
   ]
 }
