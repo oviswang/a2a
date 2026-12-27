@@ -55,7 +55,7 @@ the person's own pages (/do) ───────────── browser ses
    The source of a page holds Chinese and English (`apps/service/words.ts`). The other 18 languages, all of them offered, stand in `apps/service/texts/<tag>.json`, read by `texts.ts`:
    the English is the key, a text that is missing is shown in English, and a language is offered only while its file is complete and checked (`node scripts/texts.ts <tag> checked`: somebody who had not seen the source read back every text on a page where people decide something, `AGREE` in `scripts/texts.ts`; the reasons of a refusal are not among them).
    A new text on a page therefore needs all 18 translations, or `tests/unit/texts.test.ts` fails. `tests/clients/service-languages.kit.ts` opens every page in every language on a small phone; a new page needs its place in `tests/integration/every-page.kit.ts`.
-   The privacy policy, the terms, the A2A Companion and the operator's commands are in Chinese and English only.
+   The privacy policy, the terms, the A2A Companion, the operator's commands and `/do/team` are in Chinese and English only.
    `scripts/build-site.ts` reads the names of the service's buttons from the same files for every language that is offered, so a release of a language needs a new build of the website, after the service.
    The language is read when a page is drawn (`language.ts`), from the choice kept in a cookie, then the first 20 entries of `Accept-Language`. The style sheet has a hash of its content in its address (`STYLE` in `html.ts`).
    Translation happens only when a page is drawn:
@@ -173,6 +173,13 @@ the person's own pages (/do) ───────────── browser ses
     Feedback about one use counts as one time, also when two agents each recorded that use (`repeat_of`).
     Closing without naming the version that mends it tells whoever closes of a newer approved one (`newerApproved`), and the reporter that they should look at the newest version. `verified` of a
     corrected version means that it is approved and may be used now. An earlier issue opens again also when the reporter may not see its version, but it is not named to them.
+22. **What a person tells the A2A.FUN team belongs to the person, and no operation returns a word of it.** `send_platform_feedback` is for the service itself; what is wrong with a method goes to `give_feedback`, a question
+    to `leave_question`. It is confirmed on a page of its own that names the team as reader, and never beside a tick. The row names no organization as its owner (`from_org` only says where it was written), so it is in no export and on nobody's list there.
+    For scope `user` nothing tells one organization of the person from another, so `my_platform_feedback` gives states and an address, and the texts stand on `/do/platform` only. The state is the newest line of `platform_report_events`, never a column.
+    The service can add only what the person found (`works`, `still_wrong`); what the team says goes through `desk_answer`, as the role `a2a_desk` (see "Database logins").
+    `/do/team` (`packages/domain/desk.ts`, `apps/service/pages/team.ts`) is for the verified addresses in `TEAM_EMAILS`, read again at every request. To everybody else the address does not exist, `safeNext` does not know it, and only `/do` leads there. It shows no name, no organization and no moment,
+    starts nothing and hands no text to a program: the order for an agent is written in the team's own words, and a passage copied from a report is refused. Its words stand in `team-words.ts`, in Chinese and English only, and are never translated. `copy.js`, for its copy button, is the only script on any page; without it the text can be selected.
+    `PLATFORM_FEEDBACK` stops sending and nothing else, and only `on` is on. It has nothing to do with `ORG_LEARNING`. An owner can forbid it for one organization (`orgs.platform_feedback`, null until somebody decides).
 - A follow-up promised by somebody who has left waits for whoever looks after the method and for the owners, on `/do` and in the notice (`followFor`); leaving says so before.
 
 ## Connecting
@@ -348,6 +355,9 @@ Migration numbers may have gaps. An existing migration is never edited: its dige
 `MIGRATE_DATABASE_URL` is the table owner: migrations, `scripts/service-login.ts`, `scripts/backup.ts`, always
 run by an operator. `DATABASE_URL` is the service: a login that is only a member of `a2a_app`. `assertSafeLogin`
 refuses anything that owns a table or skips row level security, or could switch to a role that does. The service also refuses to start while migrations are pending.
+
+`a2a_desk` is a third role, without a login. `a2a_app` may step down to it but inherits nothing from it; `asTeam` in `packages/domain/desk.ts` does so with `SET LOCAL ROLE`, which ends with the transaction.
+It sees one view, `desk_reports`, and may call `desk_answer` and `desk_spread`. It keeps a mistake in the page small and is no wall against code that runs in the service, see [the limits](limits.md). `a2a_desk` stays when 049 is taken back, because a role belongs to the whole server.
 
 ## Limits and usage
 

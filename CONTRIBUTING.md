@@ -38,7 +38,7 @@ Ask them before you build something that a person or their agent goes through, a
 
 Tests answer 1 to 9 for our side: let the scripted person wait, stop halfway and refuse, not only agree at once. What an agent makes of it is tried with made-up conversations, see the group `several` in [the probe](scripts/trigger-probe/README.md).
 
-Settings are explained in [`.env.example`](.env.example).
+Settings are explained in [`.env.example`](.env.example). How the team deals with what people tell it about the service is in [docs/feedback-week.md](docs/feedback-week.md) (Chinese). Never put such a text into code, a test, a commit or an issue: invent an example of your own.
 
 ## Commands
 
