@@ -116,8 +116,8 @@ refuses anything that owns a table or skips row level security, or could switch 
 
 ## Limits and usage
 
-Requests are limited per connection, org and address, in memory, so one instance only. Every message of a
-JSON-RPC batch counts. Business events must be sent uncompressed: the signature covers the bytes as sent, and
+Requests are limited per connection, person, org and address, in memory, so one instance only. Every message of a
+JSON-RPC batch counts, ten at most. `apps/service/bodies.ts` limits how much of what is sent is held at the same moment. Business events must be sent uncompressed: the signature covers the bytes as sent, and
 only a verified event counts against its connector. `org_usage` holds requests per day and stored bytes;
 `ORG_STORAGE_MB` makes ordinary writes of a full org fail with `QUOTA`, while reads, stops and other orgs go on.
 `ORG_CREATION` and `MAX_ORGS_PER_PERSON` decide who may create orgs, and how many.

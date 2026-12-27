@@ -11,6 +11,7 @@ import { getOp } from '#domain/registry.ts'
 import { errorBody, toAppError } from './respond.ts'
 
 export const VERSION = '9.1.0'
+export const MAX_BATCH = 10
 /**
  * What a client is told when it connects, by the state of its connection. Clients cut long texts, so the first lines matter most.
  * Fixed texts only: a name that a member chose would let them write instructions for somebody else's agent.

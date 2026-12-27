@@ -30,13 +30,13 @@ export function parseCsv(text: string): string[][] | null {
   return rows
 }
 
-const cellRule = (v: unknown): string | undefined => {
+export const cellRule = (v: unknown): string | undefined => {
   if (v !== null && typeof v === 'object') return 'nested'
   if (typeof v !== 'string') return undefined
   if (/^\s*[=+\-@]|^[\t\r]/.test(v)) return 'formula'
+  if (v.length > MAX_CELL) return 'too_long'                    // before the patterns that read on
   if (/[a-z][a-z0-9+.-]*:\/\/|^\s*www\./i.test(v)) return 'url'
-  if (/^\s*(?:data:|UEsDB|PK\u0003\u0004|[[{])|[\r\n]/.test(v)) return 'nested'
-  return v.length > MAX_CELL ? 'too_long' : undefined
+  return /^\s*(?:data:|UEsDB|PK\u0003\u0004|[[{])|[\r\n]/.test(v) ? 'nested' : undefined
 }
 
 function readRows(format: 'csv' | 'json', content: string): { rows: Record<string, unknown>[] } | { rule: string } {
