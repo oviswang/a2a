@@ -58,10 +58,12 @@ const helper = (name: string, title: string, reads: boolean, description: string
 })
 /** Not said while ORG_LEARNING is off, because find_tools does not lead there then. */
 const QUESTION = 'a question to leave for the maintainers, '
+/** Not said unless PLATFORM_FEEDBACK is on, for the same reason. */
+const TEAM = 'something to tell the A2A.FUN team, '
 const helpers = (origin: string): Tool[] => {
   const which = (more = '') => ({ tool: { type: 'string', minLength: 1, maxLength: 60, description: 'The exact name, as find_tools gives it.' }, arguments_json: { type: 'string', description: `Its arguments as one JSON object in a string, following input_schema from find_tools${more}. Leave out if it takes none.` } })
   return [
-    helper('find_tools', 'Find other operations / 查找其他操作', true, `Call this when the person wants something from A2A.FUN that no listed tool does, such as members, invitations, creating or leaving an organization, ${QUESTION}connected clients, reviews, known issues, licenses, downloads, business results or exports, or when a text names an operation that is not listed. Returns the best matches with their input schemas, and the names of all others. Then call run_read_tool or run_change_tool, as run_with says. It says nothing about the organization.`,
+    helper('find_tools', 'Find other operations / 查找其他操作', true, `Call this when the person wants something from A2A.FUN that no listed tool does, such as members, invitations, creating or leaving an organization, ${QUESTION}${TEAM}connected clients, reviews, known issues, licenses, downloads, business results or exports, or when a text names an operation that is not listed. Returns the best matches with their input schemas, and the names of all others. Then call run_read_tool or run_change_tool, as run_with says. It says nothing about the organization.`,
       { query: { type: 'string', maxLength: 200, description: 'A few English or Chinese words, or the exact name of one operation.' } }),
     helper('run_read_tool', 'Run a query / 执行一项查询', true, `Runs one operation that only reads, named by find_tools. All operations are also described at ${origin}/v1/openapi.json.`, which(), ['tool']),
     helper('run_change_tool', 'Make a change / 执行一项更改', false, "Runs one operation that changes something, named by find_tools. Only for what the person asked for. Some need the person's approval: the first call then only returns a preview and confirm_url.", which(', idempotency_key and intent_id included'), ['tool']),
@@ -71,7 +73,7 @@ const helpers = (origin: string): Tool[] => {
 /** Nothing but a refusal while the service allows no real evaluation, and what closes a run that was open before. */
 const STARTS_A_RUN: ReadonlySet<string> = new Set(['request_adaptation_eval', 'reserve_eval_run']), CLOSES_A_RUN: ReadonlySet<string> = new Set(['record_eval_run', 'reconcile_eval_cost'])
 /** Everyday words that lead to an operation although neither its name nor its title has them. */
-const ALSO: Record<string, string> = { list_connections: 'which agents / 智能体 我的智能体', set_org_controls: 'look up automatic lookup looking auto / 自动查找 自己查找', revoke_connection: 'disconnect unlink remove agent end connection / 断开连接 取消连接 移除智能体' }
+const ALSO: Record<string, string> = { list_connections: 'which agents / 智能体 我的智能体', send_platform_feedback: 'a2a.fun itself bug complaint wish suggestion security / 平台 故障 建议 意见 安全问题', set_org_controls: 'look up automatic lookup looking auto / 自动查找 自己查找', revoke_connection: 'disconnect unlink remove agent end connection / 断开连接 取消连接 移除智能体' }
 /** Words as they are compared: the first five letters, so that invite finds invitation, and Chinese in pairs of characters. */
 const words = (s: string): Set<string> => new Set((s.toLowerCase().match(/\p{Script=Han}+|[^\P{L}\p{Script=Han}]+/gu) ?? []).flatMap((x) =>
   !/\p{Script=Han}/u.test(x) ? [x.slice(0, 5)] : x.length < 3 ? [x] : Array.from({ length: x.length - 1 }, (_, i) => x.slice(i, i + 2))))
@@ -101,11 +103,11 @@ export function toolbox(ops: readonly Op[], origin: string) {
   }
 
   return {
-    full, short, list: (which: 'short' | 'full', auto: boolean, learning = true, evaluation = true): Tool[] => { const all = (auto ? looking : usual)[which], tools = evaluation ? all : all.filter((t) => !STARTS_A_RUN.has(t.name)); return learning ? tools : tools.map((t) => (t.name === 'find_tools' ? { ...t, description: t.description!.replace(QUESTION, '') } : t)) }, get: (name: string) => listed.get(name), helps: (name: string) => extra.some((t) => t.name === name),
-    /** `learning` is false while ORG_LEARNING is off: then nothing leads to what is new work of it altogether. `evaluation` is false while the limits for real evaluations are 0: then only the exact name leads to them. */
-    find(args: Record<string, unknown>, learning = true, evaluation = true) {
+    full, short, list: (which: 'short' | 'full', auto: boolean, learning = true, evaluation = true, platform = true): Tool[] => { const all = (auto ? looking : usual)[which], tools = evaluation ? all : all.filter((t) => !STARTS_A_RUN.has(t.name)); return learning && platform ? tools : tools.map((t) => (t.name === 'find_tools' ? { ...t, description: t.description!.replace(learning ? '' : QUESTION, '').replace(platform ? '' : TEAM, '') } : t)) }, get: (name: string) => listed.get(name), helps: (name: string) => extra.some((t) => t.name === name),
+    /** `learning` is false while ORG_LEARNING is off: then nothing leads to what is new work of it altogether. `evaluation` is false while the limits for real evaluations are 0: then only the exact name leads to them. `platform` is false unless PLATFORM_FEEDBACK is on: then nothing leads to sending. */
+    find(args: Record<string, unknown>, learning = true, evaluation = true, platform = true) {
       check('find_tools', args)
-      const query = String(args['query'] ?? '').trim(), open = (o: Op) => learning || o.orgLearning !== true, exact = listed.get(query), here = rest.filter((o) => open(o.op) && (evaluation || !STARTS_A_RUN.has(o.op.name) && !CLOSES_A_RUN.has(o.op.name)))
+      const query = String(args['query'] ?? '').trim(), open = (o: Op) => (learning || o.orgLearning !== true) && (platform || o.name !== 'send_platform_feedback'), exact = listed.get(query), here = rest.filter((o) => open(o.op) && (evaluation || !STARTS_A_RUN.has(o.op.name) && !CLOSES_A_RUN.has(o.op.name)))
       if (exact && open(exact)) return { matches: [show(exact)] }
       const asked = [...words(query)].map((w) => [w, weight(w)] as const), score = (o: typeof rest[number]) => asked.reduce((n, [w, x]) => n + x * ((o.verb.has(w) ? 2 : 0) + (o.heading.has(w) ? 3 : 0) + (o.use.has(w) ? 1 : 0) + (o.text.has(w) ? 1 : 0)), 0)
       const best = here.map((o) => [score(o), o.op] as const).filter(([n]) => n > 0).sort((a, b) => b[0] - a[0]).slice(0, BEST).map(([, op]) => op)

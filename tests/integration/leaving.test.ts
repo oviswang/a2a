@@ -1,6 +1,7 @@
 /** What leaving, removal, a new maintainer and closing an organization do, held against what the pages, the agent and the privacy policy say about them. */
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { leaveHere, viewLeaving } from '#domain/connect.ts'
 import { startTestService } from '#service/testing.ts'
 import { rejects, world, type World } from '../harness.ts'
 import { accept, judgeAll, share, submit } from './assets-fixtures.ts'
@@ -90,4 +91,15 @@ test('the page for leaving names the proposals that go, and offers the way out t
     const page = (await b.open('/do/leave/studio')).text; assert.match(page, /还没有接受的提案[\s\S]*MINE AND OPEN/); assert.match(page, /没有人能再取消注销/); assert.match(page, /value="leave"/)
     assert.match(page, /直到组织被删除/); assert.doesNotMatch(page, /同事照常使用/)
   } finally { await s.close() }
+})
+
+test('what they told the A2A.FUN team from here is not touched, and that is said only to somebody who told it something', async () => {
+  const w = await world(); w.env.platformFeedback = 'on'; const SAID = '你给 A2A.FUN 团队的反馈不受影响，可以另外撤回。', lin = await w.session('lin', 'claude_code', 'studio'), heed = async (org: string) => [(await viewLeaving(w.env, 'user_lin', org))!.preview['注意'] ?? []].flat() as string[]
+  assert.ok(!(await heed('studio')).includes(SAID)); const { report_id } = await lin.confirmed('send_platform_feedback', { kind: 'idea', text: '虚构的愿望：希望列表可以折叠。' })
+  assert.ok((await heed('studio')).includes(SAID)); assert.ok(!(await heed('guild')).includes(SAID), 'nothing was told from there'); assert.doesNotMatch(JSON.stringify((await viewLeaving(w.env, 'user_lin', 'studio'))!.preview), /折叠|report_/)
+  // Also while the organization lets only owners in, when nothing else of it is listed.
+  await w.sql(`UPDATE orgs SET access_paused=true WHERE id='studio'`); assert.ok((await heed('studio')).includes(SAID)); await w.sql(`UPDATE orgs SET access_paused=false WHERE id='studio'`)
+  const out = await w.connect('lin'); await out.call('withdraw_platform_feedback', { report_id }); assert.ok(!(await heed('studio')).includes(SAID), 'nothing is left of it')
+  const other = await lin.confirmed('send_platform_feedback', { kind: 'idea', text: '虚构的愿望：希望可以按日期排序。' }); await leaveHere(w.env, 'user_lin', 'studio', (await viewLeaving(w.env, 'user_lin', 'studio'))!.digest)
+  assert.equal((await out.call('my_platform_feedback')).reports.find((r: any) => r.report_id === other.report_id).state, 'received')
 })
