@@ -49,7 +49,7 @@ export async function serveSite(dir: string, overrides = new Map<string, Overrid
     const url = new URL(req.url!, 'http://x'), path = url.pathname
     const old = overrides.get(path)
     if (old) return void res.writeHead(200, { 'content-type': old.type }).end(old.body)
-    const redirect = vercel.redirects.find(r => r.source === path && !r.missing?.some(m => url.searchParams.has(m.key))
+    const redirect = vercel.redirects.find(r => new RegExp(`^${r.source}$`).test(path) && !r.missing?.some(m => url.searchParams.has(m.key))
       && (r.has ?? []).every(h => new RegExp(`^${h.value}$`).test(String(req.headers[h.key] ?? ''))))
     if (redirect) return void res.writeHead(redirect.permanent ? 308 : 307, { location: redirect.destination + url.search }).end()
     for (const rule of vercel.headers) {

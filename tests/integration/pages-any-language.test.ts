@@ -45,6 +45,6 @@ test('a language orders a sentence and counts in its own way', async () => {
       while (((await b.open('/confirm')).text.match(/name="yes"/g)?.length ?? 0) < n) await own.call('prepare_share', share('knowledge', { title: `Piece ${Math.random()}` }))
       assert.match((await b.open('/do')).text, new RegExp(`<strong>${form}:${n}</strong>`))
     }
-    const list = await b.open('/confirm'); assert.match(list.text, /→ <strong>Demo studio<\/strong>/); assert.match((await ticked(b, list, 'yes', ticks(list).slice(0, 1))).text, /<strong>готово 1\.<\/strong>/)
+    const list = await b.open('/confirm'); assert.match(list.text, /→ <strong><bdi>Demo studio<\/bdi><\/strong>/); assert.match((await ticked(b, list, 'yes', ticks(list).slice(0, 1))).text, /<strong>готово 1\.<\/strong>/)
   })
 })

@@ -14,7 +14,10 @@ test('the reader finds the texts of every page, with their Chinese, and numbers 
   for (const [en, zh] of [['Secure page', '安全页面'], ['{1} (UTC+8, Singapore time)', ''], ['{1} changes to {2}', '{} 改为 {}'], ['Confirmed. Go back to your agent to continue.', '已确认。请回到你的智能体继续。']] as const) assert.equal(needs.get(en)?.zh, zh, en)
   for (const file of ['web.ts', 'oauth.ts', 'html.ts', 'words.ts', 'messages.ts', 'pages/act.ts', 'pages/confirm.ts', 'pages/join.ts', 'pages/keeping.ts', 'pages/people.ts', 'pages/questions.ts']) assert.ok([...needs.values()].some((n) => n.where.includes(file)), file)
   assert.deepEqual([...needs.keys()].filter((k) => /\p{Script=Han}|\{\w?\}/u.test(k.replace(/\{\d+\}/g, ''))), [])
-  assert.ok(needs.get('Secure page')!.agree); assert.ok(!needs.get(Object.keys(Object.fromEntries([...needs].filter(([, n]) => n.where.join() === 'pages/keeping.ts')))[0]!)!.agree)
+  assert.ok(needs.get('Secure page')!.agree)
+  // Whatever stands on a page where somebody decides is read back by a second translator. Reasons for a refusal, which only the tables of answers hold, are not.
+  for (const s of ['This version can never be used. This cannot be undone.', 'Approve', 'Record my check and approve', 'Yes, export', 'Once the file has left this place, nobody can take back what is in it. Give it only to people who should see it.', 'Yes, take it back']) assert.ok(needs.get(s)?.agree, s)
+  assert.deepEqual([...needs].filter(([, n]) => !n.agree && n.where.some((f) => f.startsWith('pages/') && !['pages/refused.ts', 'pages/row.ts'].includes(f))).map(([k]) => k), []); assert.ok([...needs.values()].some((n) => !n.agree))
 })
 
 test('refusals of the steps that a page carries out are among them, and no page tells people the name of a tool', () => {

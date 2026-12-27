@@ -3,7 +3,7 @@ import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import { alsoWaiting, consumeConfirmation, DAY, ENDED_NOW, newerOne, openConfirmation, OWN_TEXTS, preparedElsewhere, PREPARE_AGAIN, roomForText, stillAgreed } from '#core/execute.ts'
 import { alike, leftOver, LEFT_OVER, placed, takePlace, type Placed, type Relation, type Replaced } from '#core/place.ts'
 import { fail, notFound } from '#core/errors.ts'
-import { canonical, digestOf, doUrl, formatRef, newId, parseRef, UNTRUSTED, type Json } from '#core/util.ts'
+import { canonical, daySql, digestOf, doUrl, formatRef, newId, parseRef, UNTRUSTED, type Json } from '#core/util.ts'
 import { CODE, KINDS, example, fieldGuide, hasContact, hintsFor, settle, validateCandidate, validateDraft, type Applicability, type Audience, type Kind, type Problem } from '#contracts/kinds.ts'
 import { runsUnasked, substantive, tidy } from '#contracts/content-checks.mjs'
 import { readSkillMd } from '#contracts/skill-md.mjs'
@@ -215,7 +215,7 @@ const openIssues = async (ctx: Ctx, base: Version): Promise<Obj[]> => ctx.tx.row
  * Changes of the same version that were sent back before: why by code, on which day, and whether this is the same text.
  * Never whose they were, nor the reviewer's words. One that was limited to certain people counts only for its own submitter.
  */
-const earlierRejections = async (ctx: Ctx, p: Proposal): Promise<Obj[]> => ctx.tx.rows(`SELECT s.reason_code, to_char(s.resolved_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS date, s.content_digest=$4 AS same_content FROM submissions s
+const earlierRejections = async (ctx: Ctx, p: Proposal): Promise<Obj[]> => ctx.tx.rows(`SELECT s.reason_code, ${daySql('s.resolved_at')} AS date, s.content_digest=$4 AS same_content FROM submissions s
   WHERE s.org_id=app_org() AND s.purpose='change' AND s.asset_id=$1 AND s.base_revision=$2 AND (s.submitter_id=$3 OR (s.audience='org' AND ${FREE_CHOICE}))
     AND (s.status IN ('returned','rejected') OR (s.status='withdrawn' AND s.reason_code IS NOT NULL)) ORDER BY s.content_digest=$4 DESC NULLS LAST, s.resolved_at DESC, s.submission_id LIMIT 10`,
 [p.asset_id, p.base_revision, ctx.user.id, versionDigest(p.kind, p.content)])

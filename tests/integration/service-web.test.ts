@@ -5,7 +5,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { Provider } from 'oidc-provider'
 import { newId } from '#core/util.ts'
-import { describe, esc, forPage, html } from '#service/html.ts'
+import { CSS, describe, esc, forPage, html, STYLE } from '#service/html.ts'
 import { Browser, startTestService } from '#service/testing.ts'
 import { devJwks } from '#service/config.ts'
 import { sweepExpired } from '#service/jobs.ts'
@@ -94,6 +94,15 @@ test('an expired confirmation shows no button, and an expired or closed browser 
   await b.signedIn(await b.open(q.path), 'lin')
   w.advance(13 * 60)
   assert.match((await b.open(q.path)).url, /\/login/)
+})
+
+test('every page names the style by its content, so a new version is never shown in the style of the last', async () => {
+  const get = async (path: string) => { const r = await fetch(s.origin + path); return [r.status, r.headers.get('content-type'), r.headers.get('cache-control'), (await r.text()) === CSS] }, css = 'text/css; charset=utf-8'
+  assert.match(STYLE, /^\/assets\/trusted\.[0-9a-f]{12}\.css$/)
+  for (const path of ['/', '/confirm/none']) assert.deepEqual((await s.browser('lin').open(path)).text.match(/href="[^"]*\.css"/g), [`href="${STYLE}"`], path)
+  assert.deepEqual(await get(STYLE), [200, css, 'public, max-age=31536000, immutable', true])
+  assert.deepEqual(await get('/assets/trusted.css'), [200, css, 'public, max-age=3600', true], 'what earlier pages name')
+  assert.deepEqual(await get('/assets/trusted.0123456789ab.css'), [200, css, 'no-store', true], 'a page of another version still has a style, which is not kept under that name')
 })
 
 test('pages carry a strict policy, load no script, and escape what a client or model wrote', async () => {

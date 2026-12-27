@@ -1,4 +1,5 @@
 /** Minimal server-side HTML. Every interpolated value is escaped unless it is already Html. */
+import { createHash } from 'node:crypto'
 import { markHidden } from '#contracts/content-checks.mjs'
 import { AUDIENCES } from '#contracts/kinds.ts'
 import { COMPANION_SETUP } from '#core/util.ts'
@@ -42,7 +43,9 @@ export const html = (parts: TemplateStringsArray, ...values: unknown[]): Html =>
 }
 
 /** What somebody else wrote, inside a page of another language: it keeps its own direction and changes nothing around it. The two languages in the source run the same way. */
-const theirs = (v: unknown, tag: Tag): Html => (inSource(tag) || v === null || v === undefined || v === false ? html`${v}` : html`<bdi>${v}</bdi>`)
+export const theirs = (v: unknown, tag: Tag): Html => (inSource(tag) || v === null || v === undefined || v === false ? html`${v}` : html`<bdi>${v}</bdi>`)
+/** A name or title that stands out. Words of ours that already know their language are given as Html. */
+export const strong = (v: string | Html, tag: Tag): Html => html`<strong>${typeof v === 'string' ? theirs(v, tag) : v}</strong>`
 const put = (v: unknown, tag: Tag): Html => (v instanceof Said ? sentence(v, tag) : v instanceof Html ? v : Array.isArray(v) ? new Html(v.map((x) => put(x, tag).text).join('')) : typeof v === 'string' ? theirs(v, tag) : html`${v}`)
 /** One sentence of ours in the language of the page, with its values in place. */
 export const sentence = (s: Said, tag: Tag): Html => new Html(pieces(s, tag).map((x, i) => (i % 2 ? put(x, tag).text : escOurs(x as string))).join(''))
@@ -59,7 +62,8 @@ export function pick(tag: Tag, zh: string | Said, en: string | Said): string | H
   const text = tag === 'zh' ? own : lookup(own, tag) ?? own
   return zh instanceof Said || en instanceof Said ? html`${text}` : text
 }
-const LEGAL = (tag: Tag, page: string): string => `https://a2a.fun/${page}/${tag === 'zh' ? '#zh' : ''}`
+/** The language of the page goes along, so that the website leads back to it, see site/legal.js. */
+const LEGAL = (tag: Tag, page: string): string => `https://a2a.fun/${page}/#${tag}`
 /** Both stand in English and Chinese only, which a reader of another language should know before opening them. */
 const legal = (tag: Tag): Html => html`<a href="${LEGAL(tag, 'privacy')}">${pick(tag, '隐私政策', 'Privacy policy')}</a> <span class="on">· <a href="${LEGAL(tag, 'terms')}">${pick(tag, '使用条款', 'Terms of use')}</a></span>${!inSource(tag) && html` ${pick(tag, '（中文和英文）', '(in English and Chinese)')}`}`
 /** For the pages on which somebody first says yes: signing in, joining and allowing a connection. */
@@ -68,7 +72,7 @@ export const beforeYes = (tag: Tag): Html => html`<p class="muted">${pick(tag, '
 export function page(title: string | Html, body: Html, lang: Tag = 'zh', other?: Html): string {
   return html`<!doctype html>
 <html lang="${htmlLang(lang)}"${isRightToLeft(lang) && html` dir="rtl"`}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
-<title>${new Html(bare(render(title)))} · A2A.FUN</title><link rel="stylesheet" href="/assets/trusted.css"></head>
+<title>${new Html(bare(render(title)))} · A2A.FUN</title><link rel="stylesheet" href="${STYLE}"></head>
 <body><header><span class="brand">A2A.FUN</span><span class="tag">${pick(lang, '安全页面', 'Secure page')}</span>${other}</header><main><h1>${title}</h1>${body}</main><footer>${legal(lang)}</footer></body></html>`.text
 }
 
@@ -264,6 +268,7 @@ export function describe(v: unknown, key = '', lang: Tag = 'zh', whose: Whose = 
   // Where to invite somebody.
   if (whose === 'ours' && key === 'second_maintainer') return linked(ours(String(v)))
   if (whose === 'ours' && typeof v === 'string' && STAMPS.has(key)) v = v.replace(/\.\d+Z$/, 'Z')
+  if (whose === 'ours' && key === 'date' && /^\d{4}-\d\d-\d\d$/.test(String(v))) return html`${day(String(v), lang)}`
   const s = lang !== 'zh' ? inWords(v as string | number, key, whose, lang) : (whose === 'theirs' ? undefined : own(own(WORDS, key) ?? {}, String(v))) ?? (typeof v === 'string' ? instant(v, lang) : undefined) ?? String(v)
   return typeof s === 'string' && s.includes('\n') ? html`<pre${!inSource(lang) && html` dir="auto"`}>${s}</pre>` : s instanceof Html ? s : theirs(s, lang)
 }
@@ -370,7 +375,10 @@ details.text{border:1px solid var(--line);border-radius:12px;padding:4px 16px}de
 .copy{border:1px solid var(--lime);border-radius:12px;padding:14px 16px;overflow-wrap:anywhere;-webkit-user-select:all;user-select:all}
 .warn>:last-child{margin-bottom:0}.warn+.note{margin-top:16px}.warn ul{margin-bottom:14px}
 /* On a page that runs from right to left, what somebody wrote runs its own way, line by line. All of it begins at the right, below its label. Codes and addresses always run from left to right. */
-[dir=rtl] :is(dd,dt,td,th,li,strong,small,h1,h2,h3,pre,.said,.copy,input,textarea){unicode-bidi:plaintext}[dir=rtl] :is(dd,dt,td,th,li,strong,small,h1,h2,h3,summary,.said){text-align:-webkit-match-parent;text-align:match-parent}[dir=rtl] :is(pre,.copy){text-align:start}[dir=rtl] code{direction:ltr;unicode-bidi:isolate}[dir=rtl] input[type=email]{direction:ltr}
+[dir=rtl] :is(dd,dt,td,th,li,strong,small,h1,h2,h3,pre,.said,.copy,input,textarea){unicode-bidi:plaintext}[dir=rtl] :is(dd,dt,td,th,li,strong,small,h1,h2,h3,summary,pre,.said,.copy){text-align:-webkit-match-parent;text-align:match-parent}[dir=rtl] code{direction:ltr;unicode-bidi:isolate}[dir=rtl] input[type=email]{direction:ltr}
 @media (max-width:520px){header{column-gap:8px}thead{display:none}tr{display:block;border-top:1px solid var(--line);padding:9px 0}th,td{display:block;border:0;padding:0}td+td{color:var(--soft)}td[data-head]::before{content:attr(data-head)}dl,:not(:lang(zh),:lang(ja),:lang(ko))>body dl{grid-template-columns:1fr;gap:2px 0}dd{margin-bottom:8px}.actions button{flex:1 1 auto;padding-inline:12px}}
 @media (max-width:400px){:is(:lang(id),:lang(ms))>body .tag{display:none}}
 `
+/** The address changes with the content: whoever kept the last one for an hour does not see the pages of the next version in it. */
+const CSS_HASH = createHash('sha256').update(CSS).digest('hex').slice(0, 12)
+export const STYLE = `/assets/trusted.${CSS_HASH}.css`

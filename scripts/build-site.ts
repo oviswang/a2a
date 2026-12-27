@@ -55,8 +55,8 @@ const RIGHT_TO_LEFT = ['ar', 'ur']
 /** The service knows Simplified Chinese as zh. */
 const tagOf = (lang: string): Tag => (lang === LANGUAGES[0] ? 'zh' : lang) as Tag
 const folder = (lang: string): string => (lang === LANGUAGES[0] ? '' : `${lang}/`)
-/** The choice in the menu wins over the browser's language, which vercel.json reads only when the address has no `lang`. */
-const choose = (lang: string): string => (folder(lang) ? `/${folder(lang)}` : `/?lang=${lang}`)
+/** The choice in the menu wins over the browser's language, which vercel.json reads for / and /join only when the address has no `lang`. */
+const choose = (lang: string, at = ''): string => `/${folder(lang)}${at}${folder(lang) || at === 'agents/' ? '' : `?lang=${lang}`}`
 
 const PLACEHOLDER_HOST = /(^|\.)(example|invalid|test|localhost|local|internal|example\.(com|net|org))$/i
 const PLACEHOLDER_TEXT = /[\w-]\.(example|invalid)(?![\w-])|\bexample\.(com|net|org)\b|\blocalhost\b|\b127\.0\.0\.1\b|\b0\.0\.0\.0\b|\[::1?\]|\{\{|\{(endpoint|register|when)\b|\{base64:/i
@@ -316,10 +316,10 @@ ${ways.map(w => `<div id="way-${w.id}" class="way" hidden><h3>${esc(w.name)}</h3
     ...Object.fromEntries([1, 2, 3, 4].map(i => [`idea-${i}`, esc(t(`idea-${i}`).replace(/[\p{P}\s]+$/u, ''))])),
     lang, dir: RIGHT_TO_LEFT.includes(lang) ? 'rtl' : 'ltr', name: esc(locale.name), url: link(lang), 'og-locale': new Intl.Locale(lang).maximize().toString().replace(/^(\w+)-\w+-(\w+)$/, '$1_$2'),
     alternates: [...all.map(l => `<link rel="alternate" hreflang="${l.lang}" href="${link(l.lang)}">`), `<link rel="alternate" hreflang="x-default" href="${link('en')}">`].join('\n'),
-    languages: all.map(l => `<li><a href="${at ? `/${folder(l.lang)}${at}` : choose(l.lang)}" lang="${l.lang}" hreflang="${l.lang}"${l === locale ? ' aria-current="page"' : ''}>${esc(l.name)}</a></li>`).join('\n'),
+    languages: all.map(l => `<li><a href="${choose(l.lang, at)}" lang="${l.lang}" hreflang="${l.lang}"${l === locale ? ' aria-current="page"' : ''}>${esc(l.name)}</a></li>`).join('\n'),
     start: choose(lang), directory: `${home}agents/`,
-    // The two pages hold both languages, English first. Who reads neither is told so before opening them.
-    legal: chinese ? '#zh' : '', 'legal-in': legalIn,
+    // The two pages hold both languages, English first. Who reads neither is told so before opening them. site/legal.js leads back by the tag.
+    legal: `#${tagOf(lang)}`, 'legal-in': legalIn,
     robots: preview ? '<meta name="robots" content="noindex">' : '',
     'agents-intro': e('agents-lead').replace('{count}', count), ways: waysIn(directory, t, lang), 'ways-companion': e('ways-companion').replace('{companion}', `<a href="${COMPANION}" rel="noopener noreferrer" target="_blank">A2A Companion</a>`), agents: groups(directory, t, lang, endpoint, at === 'agents/', folder(lang)),
     'client-tabs': front.map(c => tab(`client-${c.id}`, c.id === FIRST, read(`site/icons/${c.id}.svg`).trim() + esc(c.name))).join('\n'),
@@ -335,8 +335,8 @@ ${ways.map(w => `<div id="way-${w.id}" class="way" hidden><h3>${esc(w.name)}</h3
     dialogs: at === 'join/' ? '' : [
       ...at ? [] : front.map(c => dialog(`help-${c.id}`, e('how-title', c.id === 'other' ? t('other-called') : c.name), [...(live ? [] : [e(preview ? 'preview-intro' : 'closed-intro'), ...(preview ? [] : [e('help-later')])]), c.help, ...afterwards(`try-${c.id}`)])),
       dialog('after-dialog', e('after-title'), afterwards('try')),
-      ...at || !(live || preview) ? [] : [dialog('invite-dialog', e('invite-title'), [`<ol>${[1, 2, 3].map(n => `<li><b>${e(`join-${n}`)}</b><br>${e(`join-${n}-more`)}</li>`).join('')}</ol>`, e('join-again'), `<a class="open" href="${home}join/">${e('invite-link')}</a>`, onPage('invite-own')])],
-      dialog('privacy-dialog', e('privacy'), [`<ul>${[1, 2, 3, 4].map(n => `<li>${e(`privacy-${n}`)}</li>`).join('')}</ul>`, `<div class="links"><a href="/privacy/${chinese ? '#zh' : ''}">${e('policy')}</a>${legalIn}${away(service(lang, 'connections'), 'connections')}</div>`]),
+      ...at || !(live || preview) ? [] : [dialog('invite-dialog', e('invite-title'), [`<ol>${[1, 2, 3].map(n => `<li><b>${e(`join-${n}`)}</b><br>${e(`join-${n}-more`)}</li>`).join('')}</ol>`, e('join-again'), `<a class="open" href="${choose(lang, 'join/')}">${e('invite-link')}</a>`, onPage('invite-own')])],
+      dialog('privacy-dialog', e('privacy'), [`<ul>${[1, 2, 3, 4].map(n => `<li>${e(`privacy-${n}`)}</li>`).join('')}</ul>`, `<div class="links"><a href="/privacy/#${tagOf(lang)}">${e('policy')}</a>${legalIn}${away(service(lang, 'connections'), 'connections')}</div>`]),
     ].join('\n'),
   }
   const fill = (template: string): string => template.replace(/\{\{([\w-]+)\}\}\n?/g, (match, name: string) => {

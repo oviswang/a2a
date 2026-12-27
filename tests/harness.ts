@@ -166,6 +166,9 @@ export async function world(): Promise<World> {
   await migrate(url, 'up')
   const db = new Db(url, 12); await seedDemo(db)
   const w = new World(url, db)
+  // The database goes by the real time, a world by its own. What is set for a later day therefore waits until the test brings it forward, whatever today is.
+  await w.sql(`CREATE FUNCTION waits_for_the_test() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.next_at := now()+interval '100 years'; RETURN NEW; END $$;
+    CREATE TRIGGER waits_for_the_test BEFORE INSERT ON outbox FOR EACH ROW WHEN (NEW.next_at<>now()) EXECUTE FUNCTION waits_for_the_test()`)
   after(async () => { await w.close(); await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`); await admin.end() })
   return w
 }

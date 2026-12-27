@@ -501,7 +501,9 @@ test('no published page needs inline code or styles, and the policy forbids them
   assert.equal(header('/(.*)', 'X-Frame-Options'), 'SAMEORIGIN')
   assert.ok(header('/(.*)', 'Referrer-Policy'))
   assert.equal(header('/sw.js', 'Cache-Control'), 'no-cache')
-  assert.deepEqual(vercel.redirects.filter(r => r.source !== '/'), [{ source: '/guide.html', destination: '/', permanent: false }])
+  // The join page is led by the browser's language in the same way as the front page.
+  const front = vercel.redirects.filter(r => r.source === '/'); assert.equal(front.length, LANGS.length)
+  assert.deepEqual(vercel.redirects.filter(r => r.source !== '/'), [...front.map(r => ({ ...r, source: '/(join/?)', destination: `${r.destination}join/` })), { source: '/guide.html', destination: '/', permanent: false }])
 })
 
 test('without a browser the page tests fail and say what to do, instead of passing with nothing checked', () => {

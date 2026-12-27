@@ -60,7 +60,8 @@ test('[N02] migrating and rolling back a test copy leaves totals, digests, licen
   await migrate(url, 'down', later.length)                 // the source is one release behind, with data in it
   const snapshot = await readState(url), path = join(dir, 'old.zip'); writeFileSync(path, await zip(legacyFiles()))
   assert.deepEqual([snapshot['studio']!.counts['asset_versions'], snapshot['guild']!.counts['asset_versions']], [11, 1])
-  assert.equal(snapshot['studio']!.access['user_zhou']!['usable']!.length, 10)
+  // resource@1 is made to end on 30 April 2027, and this database goes by the real time.
+  assert.equal(snapshot['studio']!.access['user_zhou']!['usable']!.filter((ref) => ref !== 'resource@1').length, 9)
 
   const r = await rehearse({ sourceUrl: url, path, org: 'studio', operator: 'user_mei' })
   assert.deepEqual(r.mismatches, []); assert.equal(r.ready_to_switch, true)
@@ -295,7 +296,7 @@ test('going back before 022 or 023 opens nothing that was closed: a pause for ch
   for (const own of ['ended', 'goes-on']) await query(url, `INSERT INTO assets(org_id,asset_id,kind,maintainer_id) VALUES ('studio','voice-${own}','resource','user_mei');
     INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,export_allowed,payload,digest,applicability,status,verified_at) SELECT org_id,'voice-${own}',1,'resource','声音','user_lin','lin','org',license_id,license_id,true,'${JSON.stringify(complete.resource.payload)}','d',applicability,'verified',now() FROM asset_versions WHERE org_id='studio' AND asset_id='skill' AND revision=1;
     INSERT INTO asset_details(org_id,asset_id,revision,details) VALUES ('studio','voice-${own}',1,'${JSON.stringify({ ...complete.resource.details, rights_ref: own })}')`)
-  const readable = async () => { const db = new Db(url, 1); try { return (await db.tx({ user: 'user_zhou', org: 'studio' }, (tx) => tx.rows(`SELECT asset_id FROM asset_access('user_zhou',true,now()) WHERE can_read AND asset_id LIKE 'voice-%'`))).map((r) => r['asset_id']) } finally { await db.close() } }
+  const readable = async () => { const db = new Db(url, 1); try { return (await db.tx({ user: 'user_zhou', org: 'studio' }, (tx) => tx.rows(`SELECT asset_id FROM asset_access('user_zhou',true,'2026-12-24T08:00:00Z') WHERE can_read AND asset_id LIKE 'voice-%'`))).map((r) => r['asset_id']) } finally { await db.close() } }
   assert.deepEqual(await readable(), ['voice-goes-on'])
   await migrate(url, 'down', from('023')); assert.deepEqual(await readable(), ['voice-goes-on'])
   await query(url, `UPDATE orgs SET access_paused=true WHERE id='studio'`)

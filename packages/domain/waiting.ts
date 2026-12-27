@@ -1,6 +1,7 @@
 /** What waits for a person in one organization. The page that lists it and the notice that counts it both ask here, so that nobody is told of something the page does not have. */
 import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
+import { daySql } from '#core/util.ts'
 import { accessParams, isKeeper, OTHERS_DECIDE, type Node } from './access.ts'
 import { questionsHere, type Listed } from './questions.ts'
 import { WAITING, who } from './assets/proposals.ts'
@@ -63,7 +64,7 @@ export async function waitingFor(ctx: Ctx, most: number, brief = false): Promise
  * notice and the repeated commit_share all ask here. The content of a rejected one is gone, title included.
  */
 export const becameSql = (where: string): string => `SELECT s.submission_id AS id, CASE WHEN v.verified_at IS NOT NULL THEN 'approved' ELSE s.status END AS became, v.asset_id||'@'||v.revision AS ref, coalesce(v.status,'')<>'verified' AS stopped, coalesce(s.content->>'title',v.title) AS title, s.kind, s.reason,
-    to_char(s.submitted_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS sent, greatest(s.resolved_at,v.verified_at) AS at
+    ${daySql('s.submitted_at')} AS sent, greatest(s.resolved_at,v.verified_at) AS at
   FROM submissions s LEFT JOIN asset_versions v ON v.org_id=s.org_id AND v.asset_id=s.asset_id AND v.revision=s.result_revision WHERE s.org_id=app_org() AND s.submitter_id=$1 AND ${where}`
 /** Decided by somebody else since $3, and nothing that this session may not see, by $2. */
 const DECIDED = `($2 OR s.audience='org') AND (v.verified_at>$3 OR s.status IN ('accepted','returned','rejected') AND s.resolved_at>$3 AND s.resolved_by<>$1)`
@@ -86,7 +87,7 @@ const THEIRS = `($4 OR CASE i.target_type WHEN 'asset' THEN EXISTS (SELECT 1 FRO
 /** Open reports about what this person maintains, critical ones first. Of a version they still have to check nothing is said: that somebody found a fault would come before their own opinion. A form of delivery may be in use without ever being judged, so its reports are always there. Only the page asks, not every lookup. */
 export async function reportsHere(ctx: Ctx): Promise<Report[]> {
   if (!isKeeper(ctx)) return []
-  const rows = await ctx.tx.rows(`SELECT i.*, to_char(i.created_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS day, coalesce(a.title,c.title) AS title FROM issues i JOIN visible_targets($1,$2,$3) v ON v.node_type=i.target_type AND v.node_id=i.target_id AND v.revision=i.target_rev
+  const rows = await ctx.tx.rows(`SELECT i.*, ${daySql('i.created_at')} AS day, coalesce(a.title,c.title) AS title FROM issues i JOIN visible_targets($1,$2,$3) v ON v.node_type=i.target_type AND v.node_id=i.target_id AND v.revision=i.target_rev
     LEFT JOIN asset_versions a ON a.org_id=i.org_id AND i.target_type='asset' AND a.asset_id=i.target_id AND a.revision=i.target_rev LEFT JOIN capability_versions c ON c.org_id=i.org_id AND i.target_type='capability' AND c.capability_id=i.target_id AND c.revision=i.target_rev
     WHERE i.org_id=app_org() AND i.status<>'closed' AND ${THEIRS} ORDER BY i.severity='critical' DESC, i.created_at, i.issue_id`, [...accessParams(ctx), ctx.org.permissions.has('owner')])
   const nodeOf = (i: Row): Node => ({ type: i['target_type'], id: i['target_id'], revision: i['target_rev'] }), open = await unjudged(ctx, [...new Map(rows.filter((i) => i['target_type'] !== 'delivery').map((i) => [nodeRef(nodeOf(i)), nodeOf(i)])).values()])

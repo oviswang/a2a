@@ -30,7 +30,7 @@ test('[D01] a rule that starts later replaces nothing before its date, and does 
   const { w, lin, mei, zhou } = await studio(), body = (statement: string, from: string) => ({ payload: { ...complete.knowledge.payload, valid_from: from }, details: { ...complete.knowledge.details, statement }, applicability: TASK }); await judgeAll(w)
   const old = (await accept(mei, (await submit(lin, share('knowledge', body('每秒二十五帧', '2026-12-01T00:00:00+08:00')))).submission_id)).ref, id = old.split('@')[0]; await approve(mei, mei, old)
   const user = await put(w, 'user'); await needs(w, user, old)
-  const next = (await accept(mei, (await submit(lin, share('knowledge', { ...body('每秒三十帧', '2027-02-01T00:00:00+08:00'), asset_id: id, base_revision: 1 }))).submission_id)).ref; await approve(mei, mei, next)      // the approval itself is possible ahead of time
+  const next = (await accept(mei, (await submit(lin, share('knowledge', { ...body('每秒三十帧', '2027-02-01T00:00:00+08:00'), asset_id: id, base_revision: 1 }))).submission_id)).ref; await approve(mei, mei, next); await w.sql('UPDATE asset_versions SET verified_at=$1 WHERE verified_at>$1', [w.clock])      // the approval itself is possible ahead of time
   const superseded = async (s = mei) => (await s.call('list_affected')).recorded.filter((r: any) => r.cause === 'superseded').map((r: any) => `${r.ref} ${r.cause_ref}`)
   const settle = async () => { await sweepExpired(w.env); await drainOutbox(w.env) }
   await settle()

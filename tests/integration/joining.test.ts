@@ -58,7 +58,7 @@ test('one tap joins, connects nothing and switches nothing on; further taps chan
   assert.deepEqual(await about('ben'), { memberships: 1, connections: 0, agreements: 0 })
   assert.deepEqual(await w.sql(`SELECT connection_id, detail FROM audit_log WHERE actor='user_ben' AND action='accept_invite'`), [{ connection_id: '', detail: { permissions: ['member', 'maintainer'] } }])
   const again = await b.open(at(id)); assert.match(main(again), /你已加入「Demo studio」/); assert.doesNotMatch(main(again), /name="answer"/)
-  for (const a of AGENTS) assert.ok(main(again).includes(`href="https://a2a.fun/join#way-${a.id}"`), a.id)
+  for (const a of AGENTS) assert.ok(main(again).includes(`href="https://a2a.fun/join?lang=zh-CN#way-${a.id}"`), a.id)
   // A tap on a page that was still open says the same and is no error.
   const late = await press(b, page, 'join'); assert.equal(late.status, 200); assert.match(main(late), /你已加入/)
 })

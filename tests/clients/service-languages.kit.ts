@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { STYLE } from '#service/html.ts'
 import { startTestService, type Page } from '#service/testing.ts'
 import { catalogues, htmlLang, isRightToLeft, offered, type Tag } from '#service/texts.ts'
 import { texts } from '../../scripts/texts.ts'
@@ -21,7 +22,7 @@ export const SHOWN: Tag[] = [...offered].filter((t) => !process.env['ONLY'] || p
 let browser: any, origin = '', css = '', last = 0
 /** What the service has sent is sent once more to the browser, with its own headers: each page is then there for a look, whatever has happened since. */
 const kept = new Map<string, Page>(), again = createServer((req, res) => {
-  if (req.url === '/assets/trusted.css') return void res.writeHead(200, { 'content-type': 'text/css', 'cache-control': 'max-age=3600' }).end(css)
+  if (req.url === STYLE) return void res.writeHead(200, { 'content-type': 'text/css', 'cache-control': 'max-age=3600' }).end(css)
   const p = kept.get(req.url!); kept.delete(req.url!); if (!p) return void res.writeHead(204).end()
   res.writeHead(200, Object.fromEntries([...p.headers].filter(([k]) => /^(?:content-(?:type|security-policy)|x-|referrer-policy|cross-origin)/.test(k)))).end(p.text)
 })
@@ -81,7 +82,7 @@ export async function screen(tag: Tag, wrong: Set<string>) {
   let n = 0
   return {
     async show(p: Page, called: string): Promise<void> {
-      n++; name = called; const add = (what: string) => wrong.add(`${tag} ${called}: ${what}`), at = `/${++last}`; css ||= await (await fetch(new URL('/assets/trusted.css', p.url))).text()
+      n++; name = called; const add = (what: string) => wrong.add(`${tag} ${called}: ${what}`), at = `/${++last}`; css ||= await (await fetch(new URL(STYLE, p.url))).text()
       if (!p.text.startsWith(`<!doctype html>\n<html lang="${htmlLang(tag)}"${isRightToLeft(tag) ? ' dir="rtl"' : ''}>`)) return add(`not in its language: ${p.status} ${p.text.slice(0, 120)}`) as never
       if (!p.headers.get('content-security-policy')) add('no policy'); for (const s of new Set(foreign(p.text, tag))) add(`“${s}”`)
       kept.set(at, p); await tab.goto(origin + at)

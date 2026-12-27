@@ -96,7 +96,7 @@ for (const [lang, t] of Object.entries(TALK)) test(`with one thumb, ${lang}: acc
     await mei.goto(`${s.origin}/do/invite/studio`); await look(mei, 'invite-later', true)
 
     await lin.goto(`${s.origin}/connections`); await look(lin, 'connections'); await lin.locator('a[href="/do"]').click(); assert.match(lin.url(), /\/do$/)
-    assert.equal(await lin.locator('main a[href^="https://a2a.fun/"]').getAttribute('href'), lang === 'zh' ? 'https://a2a.fun/join' : 'https://a2a.fun/en/join'); assert.equal(await lin.locator('script').count(), 0)
+    assert.equal(await lin.locator('main a[href^="https://a2a.fun/"]').getAttribute('href'), lang === 'zh' ? 'https://a2a.fun/join?lang=zh-CN' : 'https://a2a.fun/en/join'); assert.equal(await lin.locator('script').count(), 0)
     // Somebody who follows the invitation first signs in here: they see it and how to accept it.
     await w.person('eve'); await w.sql(`UPDATE invitations SET target_email='eve@demo.invalid' WHERE target_email='zhou.lan@demo.invalid'`); const eve = await as('eve', 390)
     await eve.goto(`${s.origin}/do`); assert.ok((await eve.locator('main').innerText()).includes(t.org)); await look(eve, 'have-invitation')

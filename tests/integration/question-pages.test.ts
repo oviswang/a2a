@@ -42,6 +42,7 @@ test('from the notice to an answer on a phone, and the person who asked reads it
   const phone = s.browser('a phone'); let page = await phone.signedIn(await phone.open(at), 'ana'); assert.equal(new URL(page.url).pathname, at)
   assert.ok(main(page).includes(ASKED)); assert.match(main(page), /burn_in_check/); assert.match(main(page), /<small class="muted">\d{4}年\d{1,2}月\d{1,2}日<\/small>/); assert.doesNotMatch(main(page), /\d{4}-\d\d-\d\d/, 'a day as on every page'); assert.ok(main(page).indexOf('就不会重复处理') < main(page).indexOf('value="claim"'), 'what the button does stands above it'); assert.doesNotMatch(page.text, /\blin\b/); assert.match(main(page), /每位提问人都会看到同一段答复。不要写明还有谁问过。/)
   page = await press(phone, page, 'answer', { outcome: 'already_answered', ref: 'skill@1', text: '第三步就是重叠检查。' }); assert.equal(page.status, 200, main(page)); assert.match(main(page), /第三步就是重叠检查/)
+  const [above, below] = main(page).split('<summary>技术信息</summary>'); assert.match(above!, /已有方法/); assert.doesNotMatch(above!, /skill@1/); assert.match(below!, /skill@1/, 'its number tells a person nothing')
   assert.equal((await lines(w, id)).length, 1, 'nothing is written before it is confirmed')
   page = await press(phone, page, 'confirm'); assert.equal(new URL(page.url).pathname, at); assert.deepEqual((await lines(w, id)).at(-1), { action: 'answered', actor_id: 'user_ana' })
   assert.ok(!main(await phone.open('/do')).includes(id), 'dealt with')
@@ -117,7 +118,7 @@ test('nobody else learns that a question exists, nor a keeper that their own is 
 test('days instead of moments, and no hint of who or how many asked', async () => {
   const { w, lin, zhou, ana, as } = await studio(), [first, second] = [await ask(lin, ASKED), await ask(zhou, '硬字幕怎么查重叠？')], a = await as('ana')
   const q = (id: string) => ana.call('list_questions').then((r) => r.questions.find((x: Obj) => x['question_id'] === id)); await ana.confirmed('handle_question', { question_id: first, version: (await q(first)).version, action: 'merge', with_question_id: second, text: '同一件事' })
-  const page = main(await a.open(`/do/question/${first}`)); assert.match(page, new RegExp(day(w.env.now().toISOString().slice(0, 10)))); assert.doesNotMatch(page, /\d\d:\d\d/); assert.doesNotMatch(page, /\blin\b|\bzhou\b|user_/)
+  const page = main(await a.open(`/do/question/${first}`)); assert.match(page, new RegExp(day(w.env.now()))); assert.doesNotMatch(page, /\d\d:\d\d/); assert.doesNotMatch(page, /\blin\b|\bzhou\b|user_/)
   const list = main(await a.open('/do')); assert.equal([...list.matchAll(/class="go" href="\/do\/question\//g)].length, 1, 'dealt with together, listed once'); assert.equal((await notice(w, ana))!.questions, 1)
   await press(a, await press(a, await a.open(`/do/question/${first}`), 'answer', { outcome: 'already_answered', ref: 'skill@1' }), 'confirm')
   for (const [u, id] of [['lin', first], ['zhou', second]] as const) { const p = main(await (await as(u)).open(`/do/question/${id}`)); assert.match(p, /已有方法/); assert.doesNotMatch(p, /一起|合并|同一件事|别人/) }

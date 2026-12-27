@@ -168,6 +168,9 @@ test('a maintainer whose own question is in a group hears of none of it, so that
 test('those who deal with questions read the day and not the moment, which could be held against what somebody did just then', async () => {
   const q = await left(askja), id = q['question_id']; await w.sql(`UPDATE questions SET created_at='2026-12-24T07:41:13.527Z' WHERE question_id=$1`, [id])
   const seen = JSON.stringify((await listed(kim, id))!); assert.doesNotMatch(seen, /\d:\d/); assert.equal((await listed(kim, id))!['asked_at'], '2026-12-24')
+  // The day is that of every page, UTC+8: this evening in London is the next day.
+  await w.sql(`UPDATE questions SET created_at='2026-12-24T16:30:00Z' WHERE question_id=$1`, [id]); await w.sql(`UPDATE question_events SET at='2026-12-24T16:30:00Z' WHERE question_id=$1`, [id])
+  const late = (await listed(kim, id))!; assert.deepEqual([late['asked_at'], late['entries'][0].at], ['2026-12-25', '2026-12-25']); await w.sql(`UPDATE questions SET created_at='2026-12-24T07:41:13.527Z' WHERE question_id=$1`, [id])
   assert.match(new Date((await mine(askja, id))!['asked_at']).toISOString(), /07:41:13/, 'the person themselves')
   // Nor from the place where the next page starts.
   const many: string[] = []; for (const [n, name] of ['a', 'b', 'c', 'd', 'e'].entries()) { await w.join(`page${name}`, 'studio'); const p = await at(`page${name}`); for (let k = 0; k < 5; k++) many.push((await left(p, { task_kind: `many_${n}_${k}` }))['question_id']) }

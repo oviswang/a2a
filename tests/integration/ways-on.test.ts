@@ -10,7 +10,7 @@ const main = (p: Page): string => /<main>([^]*)<\/main>/.exec(p.text)?.[1] ?? as
 const reader = async (lang: 'zh' | 'en', user?: string) => { const b = new Browser(s.origin); await b.open(`/language/${lang}?next=/`); if (user) await b.signedIn(await b.open('/signed-in'), user); return b }
 const HTML = { headers: { accept: 'text/html' } }
 /** The links every page offers that has nothing more to ask. */
-const LINKS = { zh: ['<a href="/do">等你处理的事</a>', '<a href="/connections">我的连接</a>', '<a href="https://a2a.fun/join">怎么加入和连接</a>'], en: ['<a href="/do">Waiting for you</a>', '<a href="/connections">My connections</a>', '<a href="https://a2a.fun/en/join">How to join and connect</a>'] }
+const LINKS = { zh: ['<a href="/do">等你处理的事</a>', '<a href="/connections">我的连接</a>', '<a href="https://a2a.fun/join?lang=zh-CN">怎么加入和连接</a>'], en: ['<a href="/do">Waiting for you</a>', '<a href="/connections">My connections</a>', '<a href="https://a2a.fun/en/join">How to join and connect</a>'] }
 
 test('every page that says what went wrong has the usual links, and what it says stays', async () => {
   for (const lang of ['zh', 'en'] as const) {

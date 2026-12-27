@@ -29,6 +29,9 @@ export function parseRef(ref: string): { id: string; revision: number } | null {
 const CLOCK = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', dateStyle: 'short', timeStyle: 'short' })
 /** A moment inside a sentence for people. A day without a time, and anything that is no date, stays as written. */
 export const beijing = (at: string | Date): string => { const d = new Date(at); return Number.isNaN(+d) || /^\d{4}-\d\d-\d\d$/.test(String(at)) ? String(at) : `${CLOCK.format(d)}（北京时间）` }
+/** The day of a moment on that same clock, as 2026-12-27, and the same in SQL. A page may write it out: a day alone stays that day. */
+export const dayAt = (at: Date): string => new Date(+at + 8 * 3_600_000).toISOString().slice(0, 10)
+export const daySql = (at: string): string => `to_char(${at} AT TIME ZONE INTERVAL '8 hours','YYYY-MM-DD')`
 export const formatRef = (id: string, revision: number): string => `${id}@${revision}`
 /** The trusted page where a person sees, switches and ends their own client connections. */
 export const manageUrl = (env: { appOrigin: string }): string => `${env.appOrigin}/connections`
@@ -38,9 +41,9 @@ export const doUrl = (env: { appOrigin: string }, page = ''): string => (page.st
 export const pageOf = (page: string, field: string) => (input: Record<string, unknown>): string => (/^[a-z0-9][a-z0-9._-]{0,79}$/.test(String(input[field] ?? '')) ? `${page}/${input[field]}` : page)
 /** Said to an agent instead of doing what only the person may do. It gets an address and no way to fill anything in there. */
 export const forThePerson = (url: string): { zh: string; en: string } => ({ zh: `这一步要由本人完成。请把这个地址给他，然后停下：${url}`, en: `This needs the person themselves. Give them this address and stop: ${url}` })
-/** The public page about joining. It holds no names, so an inviter can pass it on. Its Chinese form stands at the root, as scripts/build-site.ts puts it. */
-export const JOIN_PAGE = { zh: 'https://a2a.fun/join', en: 'https://a2a.fun/en/join' } as const
-export const joinPage = (lang: string): string => `https://a2a.fun/${lang === 'zh' ? '' : `${lang}/`}join`
+/** The public page about joining. It holds no names, so an inviter can pass it on. Its Chinese form stands at the root, as scripts/build-site.ts puts it, and names its language: without that the website goes by the browser's. */
+export const JOIN_PAGE = { zh: 'https://a2a.fun/join?lang=zh-CN', en: 'https://a2a.fun/en/join' } as const
+export const joinPage = (lang: string): string => (lang === 'zh' ? JOIN_PAGE.zh : `https://a2a.fun/${lang}/join`)
 /** Said wherever access ends or a version is stopped. */
 export const COPIES_REMAIN = '已经读到、复制或下载到本地的内容无法远程收回。'
 /** How to set up the A2A Companion. */

@@ -8,7 +8,7 @@ import { fail } from '#core/errors.ts'
 import { COMPANION_SETUP } from '#core/util.ts'
 import { previewStep, previewSteps, takeStep, viewPeople } from '#domain/act.ts'
 import { leaveHere, viewLeaving } from '#domain/connect.ts'
-import { html, type Html } from '../html.ts'
+import { html, strong, type Html } from '../html.ts'
 import { inLang, tagOf } from '../language.ts'
 import type { WebSession } from '../login.ts'
 import { e, many, z } from '../texts.ts'
@@ -64,7 +64,7 @@ export function peoplePages(env: Env, kit: PageKit): express.Router {
       if (!inputs.length) return fail('INVALID', '请选择由谁维护。', { field: 'keeper' })
       if (step === 'assign') {
         const { previews, digest } = await previewSteps(env, me.userId, org, 'assign_maintainer', inputs)
-        return check(res, me, { title: t('请核对：内容由谁维护', 'Please check: who looks after what'), action, digest, yes: t('确认指定', 'Yes, hand over'), fields: [...to, ...(all ? [['all', all] as [string, string]] : [])], body: html`${facts(previews.map((p) => { const next = html`<strong>${p['after']}</strong>`; return [p['title'], html`${p['before'] ? t(z`现在：${p['before']}`, e`Now: ${p['before']}`) : t('现在：没有维护人', 'Now: nobody')}<br>${t(z`以后：${next}`, e`From now on: ${next}`)}`] }))}
+        return check(res, me, { title: t('请核对：内容由谁维护', 'Please check: who looks after what'), action, digest, yes: t('确认指定', 'Yes, hand over'), fields: [...to, ...(all ? [['all', all] as [string, string]] : [])], body: html`${facts(previews.map((p) => { const next = strong(p['after'], tagOf(res)); return [p['title'], html`${p['before'] ? t(z`现在：${p['before']}`, e`Now: ${p['before']}`) : t('现在：没有维护人', 'Now: nobody')}<br>${t(z`以后：${next}`, e`From now on: ${next}`)}`] }))}
           <p>${t('新的维护人以后批准新版本、处理修改建议。已有的版本和历史不变。新的维护人也能给自己和别人开通所接手内容的受限版本，包括你看不到的版本。', 'From then on the new maintainer approves new versions and decides on suggested changes. Versions and history stay as they are. The new maintainer can also give themselves and others access to the restricted versions of what they take over, including those you cannot see.')}</p>` })
       }
       await takeStep(env, me.userId, org, 'assign_maintainer', inputs, taking(req))

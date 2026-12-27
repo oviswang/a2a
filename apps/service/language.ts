@@ -8,9 +8,11 @@ import type { Lang } from './words.ts'
 
 /** Older or wider names for languages we have. The first part of a tag decides: pt-BR and pt-PT are one language here, as on the website. */
 const ALSO: Record<string, Tag> = { cmn: 'zh', yue: 'zh', wuu: 'zh', in: 'id', zsm: 'ms' }
+/** Nobody reads more languages than this. Whoever sends thousands is not to cost us the work of sorting them. */
+const MOST_STATED = 20
 /** What the browser prefers. Stating nothing gives Chinese, unless that is refused; stating only languages we do not have gives English. */
 export function preferred(header: string | undefined, among: ReadonlySet<Tag> = offered): Tag {
-  const all = (header ?? '').split(',').map((part) => {
+  const all = (header ?? '').split(',', MOST_STATED).map((part) => {
     const [tag = '', ...more] = part.split(';').map((s) => s.trim().toLowerCase()), q = more.find((s) => s.startsWith('q=')), first = tag.split('-')[0]!
     return { tag, ours: Object.hasOwn(ALSO, first) ? ALSO[first] : first, q: q === undefined ? 1 : parseFloat(q.slice(2)) }
   }), stated = all.filter((l) => l.tag && l.tag !== '*' && l.q > 0).sort((a, b) => b.q - a.q)
@@ -22,16 +24,17 @@ export function languages(config: ServiceConfig): { choose: RequestHandler; reme
   const secure = config.appOrigin.startsWith('https:'), name = `${secure ? '__Host-' : ''}a2a_lang`
   return {
     choose: (req, res, next) => {
-      const chosen = readCookie(req, name)
-      // Somebody may have chosen one that is not finished yet: it is kept, and until then they read English.
-      res.locals['lang'] = !isTag(chosen) ? preferred(req.get('accept-language')) : offered.has(chosen) ? chosen : 'en'
+      let lang: Tag | undefined
+      const read = (): Tag => { const chosen = readCookie(req, name); return !isTag(chosen) ? preferred(req.get('accept-language')) : offered.has(chosen) ? chosen : 'en' }
+      // Read when a page is drawn, so an agent's call does without. Somebody may have chosen one that is not finished yet: it is kept, and until then they read English.
+      Object.defineProperty(res.locals, 'lang', { get: () => (lang ??= read()), enumerable: true })
       next()
     },
-    /** Changes nothing but the cookie, so following a link is enough. */
+    /** Changes nothing but the cookie, so following a link is enough. Not one on a site of somebody else, which could leave a person with pages they cannot read: that opens the page and nothing is kept. */
     remember: (req, res, next) => {
       const asked = req.params['lang'], lang = asked === 'zh-CN' ? 'zh' : asked
       if (!isTag(lang)) return next()
-      res.cookie(name, lang, { httpOnly: true, secure, sameSite: 'lax', path: '/', maxAge: 365 * 86_400_000 })
+      if (req.get('sec-fetch-site') !== 'cross-site') res.cookie(name, lang, { httpOnly: true, secure, sameSite: 'lax', path: '/', maxAge: 365 * 86_400_000 })
       res.redirect(303, back(req.query['next']))
     },
   }

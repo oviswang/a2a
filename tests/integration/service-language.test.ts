@@ -53,6 +53,9 @@ test('the page follows the header, and an explicit choice wins over it until it 
   const set = await fetch(`${s.origin}/language/en?next=/`, { redirect: 'manual' }), cookie = set.headers.getSetCookie()
   assert.equal(set.status, 303); assert.equal(set.headers.get('location'), '/'); assert.equal(cookie.length, 1)
   assert.match(cookie[0]!, /^a2a_lang=en; Max-Age=\d+; Path=\/; Expires=[^;]+; HttpOnly; SameSite=Lax$/)
+  // A link on somebody else's site opens the page and leaves no choice behind. The website is the same site, and an older browser does not say.
+  const from = async (site?: string) => { const r = await fetch(`${s.origin}/language/ur?next=/confirm/abc`, { redirect: 'manual', headers: site ? { 'sec-fetch-site': site } : {} }); return [r.status, r.headers.get('location'), r.headers.getSetCookie().length] }
+  assert.deepEqual(await from('cross-site'), [303, '/confirm/abc', 0]); for (const site of ['same-site', 'same-origin', 'none', undefined]) assert.deepEqual(await from(site), [303, '/confirm/abc', 1], site)
   await b.open('/language/en'); assert.match(await at('zh-CN'), /lang="en"/)
   await b.open('/language/zh'); assert.match(await at('en'), /lang="zh-CN"/)
   const odd = await fetch(s.origin, { headers: { cookie: 'a2a_lang=<b>', 'accept-language': 'en' } }); assert.match(await odd.text(), /<html lang="en">/)

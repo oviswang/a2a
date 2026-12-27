@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { NO_BROWSER, OVERFLOW, ROOT, buildSite, loadPlaywright, serveSite, tempDir, visitor, type Override } from './site.kit.ts'
+import { LANGS, NO_BROWSER, OVERFLOW, ROOT, buildSite, loadPlaywright, serveSite, tempDir, visitor, type Override } from './site.kit.ts'
 
 const options = { skip: NO_BROWSER, timeout: 90_000 }
 
@@ -211,7 +211,7 @@ test('phones start with the agent that needs no command, computers with Claude C
 })
 
 test('the privacy dialog makes four points and leads to the policy and to the person’s connections', options, async () => {
-  for (const [path, policy] of [['/', '/privacy/#zh'], ['/en/', '/privacy/']] as const) {
+  for (const [path, policy] of [['/', '/privacy/#zh'], ['/en/', '/privacy/#en']] as const) {
     const { page, close } = await visit(production.url, { viewport: { width: 320, height: 800 }, locale: path === '/' ? 'zh-CN' : 'en' }, path)
     await page.locator('footer [data-dialog=privacy-dialog]').click()
     const dialog = page.locator('#privacy-dialog')
@@ -231,9 +231,9 @@ test('the dialog and the join page tell of an invitation alike: open the link, j
   assert.deepEqual(await dialog.locator('ol b').allTextContents(), steps)
   assert.match(await dialog.innerText(), /点“加入”[\s\S]*点“同意连接”[\s\S]*已经连接过 A2A\.FUN？不用再添加/)
   // One way on, and one for whoever wants to invite.
-  assert.deepEqual(await dialog.locator('a').evaluateAll((all: any[]) => all.map(a => a.getAttribute('href'))), ['/join/', 'https://api.a2a.fun/language/zh?next=/do'])
+  assert.deepEqual(await dialog.locator('a').evaluateAll((all: any[]) => all.map(a => a.getAttribute('href'))), ['/join/?lang=zh-CN', 'https://api.a2a.fun/language/zh?next=/do'])
   await dialog.locator('a.open').click()
-  await page.waitForURL('**/join/')
+  await page.waitForURL('**/join/?lang=zh-CN')
   assert.deepEqual(await page.locator('#join ol > li > h2').allTextContents(), steps)
   assert.match(await page.locator('#join').innerText(), /已经连接过 A2A\.FUN？不用再添加[\s\S]*点“换一个账号”[\s\S]*链接找不到了？登录“等你处理的事”页面/)
   // The invitation has a link of its own, so this page no longer offers its address to pass on.
@@ -303,6 +303,20 @@ test('the privacy policy and the terms open from the footer, fit a phone, and as
   }
 })
 
+test('from the privacy policy and the terms the mark leads back to the language somebody came in', options, async () => {
+  for (const name of ['privacy', 'terms']) {
+    for (const [from, back] of [['/ar/', '/ar/'], ['/en/join/', '/en/'], ['/?lang=zh-CN', '/?lang=zh-CN']] as const) {
+      const { page, close } = await visit(production.url, { locale: 'th-TH' }, from)
+      await page.locator(`footer a[href^="/${name}/"]`).click(); await page.waitForURL(`**/${name}/#*`)
+      await page.locator('a.word').click(); await page.waitForURL(production.url + back)
+      await close()
+    }
+    // Without a language, or with one that is none of ours, the browser decides as before.
+    for (const hash of ['', '#xx', '#constructor']) { const { page, close } = await visit(production.url, { locale: 'th-TH' }, `/${name}/${hash}`); assert.equal(await page.locator('a.word').getAttribute('href'), '/'); await close() }
+  }
+  const known = /LANGUAGES = \[([^\]]+)\]/.exec(readFileSync(join(ROOT, 'site/legal.js'), 'utf8'))![1]!.match(/\w+/g)!; assert.deepEqual(known.sort(), [...LANGS].sort())
+})
+
 test('the first visit follows the browser language and the menu overrules it', options, async () => {
   const ask = async (language: string | null, path = '/') => {
     const r = await fetch(production.url + path, { redirect: 'manual', headers: language === null ? { 'accept-language': '' } : { 'accept-language': language } })
@@ -312,6 +326,9 @@ test('the first visit follows the browser language and the menu overrules it', o
     ['vi-VN', '307 /vi/'], ['th-TH,th;q=0.9', '307 /th/'], ['pt-BR,pt;q=0.9', '307 /pt/'], ['ar', '307 /ar/'], ['JA', '307 /ja/'], ['ko-KR', '307 /ko/'], ['fil-PH', '307 /en/'], ['itx', '307 /en/'], ['nl', '307 /en/'], ['*', '307 /en/'], ['', '/']] as const) assert.equal(await ask(language), place, language)
   assert.equal(await ask('en', '/?lang=zh-CN'), '/?lang=zh-CN')
   assert.equal(await ask('zh-CN', '/th/'), '/th/')
+  // The join page without a language goes the same way, with the same exception. Links from Chinese pages carry it.
+  for (const path of ['/join', '/join/']) for (const [language, place] of [['th-TH,th;q=0.9', '307 /th/join/'], ['sv-SE', '307 /en/join/'], ['zh-CN,zh;q=0.9', path], ['', path]] as const) assert.equal(await ask(language, path), place, `${path} ${language}`)
+  assert.equal(await ask('en', '/join/?lang=zh-CN'), '/join/?lang=zh-CN'); assert.equal(await ask('en', '/th/join/'), '/th/join/')
 
   const { page, close } = await visit(production.url, { locale: 'th-TH', viewport: { width: 390, height: 800 } })
   assert.equal(new URL(page.url()).pathname, '/th/')

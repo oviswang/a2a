@@ -172,7 +172,7 @@ test('a month after it is over, what only served a moment is gone; the record of
   const mei = await w.session('mei', 'codex', 'studio'), later = new Date(w.clock.getTime() + 60 * 86_400_000)
   const asked = await mei.call('invite_member', { email: 'a@demo.invalid' }); await mei.approve(asked.intent_id); await mei.call('invite_member', {}, { intentId: asked.intent_id })
   const count = async () => (await w.sql(`SELECT (SELECT count(*) FROM contexts)::int AS contexts, (SELECT count(*) FROM idempotency)::int AS keys, (SELECT count(*) FROM confirmations WHERE status='consumed')::int AS used, (SELECT count(*) FROM audit_log)::int AS audit`))[0]
-  await w.sql(`UPDATE idempotency SET created_at=$1`, [w.clock]); const was = await count(); assert.ok(was.contexts > 0 && was.keys > 0 && was.used > 0)
+  await w.sql(`UPDATE idempotency SET created_at=$1`, [w.clock]); await w.sql(`UPDATE audit_log SET at=now()`); const was = await count(); assert.ok(was.contexts > 0 && was.keys > 0 && was.used > 0)
   assert.match((await control(w.url, 'status')).join('\n'), /清理结束满 30 天的记录.*还没有完成过/)
   await cleanUp(w.env); assert.deepEqual(await count(), was, 'nothing recent')
   await cleanUp(Object.assign(Object.create(w.env), { now: () => later })); const is = await count()

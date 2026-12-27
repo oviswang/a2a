@@ -98,8 +98,8 @@ test('on /do a person finds what became of their own proposals: sent back first 
   const shown = section(main(await page('hugo', '/do'))), order = [back.id, no.id].map((id) => shown.indexOf(`/do/proposal/${id}`)); assert.ok(order.every((n) => n > 0), shown); assert.ok(order[0]! < order[1]!); assert.ok(!shown.includes(old.id))
   // Accepted, it still waits for others, so it stands in that list and not in both.
   assert.ok(!shown.includes(yes.id)); assert.match(main(await page('hugo', '/do')), /你提交的，等别人处理[\s\S]*片尾检查[\s\S]*你的提案后来怎样/)
-  for (const x of ['竖屏字幕', '已退回', '请补上竖屏的例子', '2026-12-24 提交的技能', '没有被采纳', '组织里已有同样的方法']) assert.ok(shown.includes(x), x)
-  const en = await english('hugo', '/do'); assert.match(en, /What became of your proposals/); assert.match(en, /Sent back\. You can improve it/); assert.match(en, /Skill submitted on 2026-12-24/); assert.match(en, /Not taken\./)
+  for (const x of ['竖屏字幕', '已退回', '请补上竖屏的例子', '2026年12月24日 提交的技能', '没有被采纳', '组织里已有同样的方法']) assert.ok(shown.includes(x), x)
+  const en = await english('hugo', '/do'); assert.match(en, /What became of your proposals/); assert.match(en, /Sent back\. You can improve it/); assert.match(en, /Skill submitted on 24 December 2026/); assert.match(en, /Not taken\./)
   assert.doesNotMatch(main(await page('hugo', '/do')), /现在没有等你处理的事/, 'one that was sent back waits for them')
   for (const other of ['gina', 'mei']) assert.ok(!main(await page(other, '/do')).includes(back.id), other)
   // The notice leads there. Sent again, the old one is done with.

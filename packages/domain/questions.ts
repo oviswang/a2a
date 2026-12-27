@@ -5,7 +5,7 @@
 import { ENDED_NOW } from '#core/execute.ts'
 import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
-import { formatRef, parseRef } from '#core/util.ts'
+import { daySql, formatRef, parseRef } from '#core/util.ts'
 import { accessParams, isKeeper } from './access.ts'
 import { offered } from './assets/caution.ts'
 
@@ -29,7 +29,7 @@ export const record = (ctx: Ctx, ids: string[], action: string, more: { outcome?
 /** Its lines, oldest first. `mine`: the asker wrote it. */
 export const eventsOf = (ctx: Ctx, ids: string[]): Promise<Row[]> => ctx.tx.rows(`SELECT e.*, e.actor_id=q.asker_id AS mine FROM question_events e JOIN questions q USING (org_id,question_id) WHERE e.org_id=app_org() AND e.question_id=ANY($1) ORDER BY e.id`, [ids])
 /** Keepers read the day, and within it any order: the moment could be held against what somebody was seen doing just then. */
-export const DAY = `to_char(q.created_at AT TIME ZONE 'UTC','YYYY-MM-DD')`
+export const DAY = daySql('q.created_at')
 export const aboutOf = (q: Row): string | null => (q['about_id'] ? formatRef(q['about_id'], q['about_rev']) : null)
 
 /** A version of the whole organization that was approved once, as this person may know it now. `forWork`: and that may be used for new work. */

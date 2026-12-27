@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { plainName, plainTitle, sameName, joinPage, JOIN_PAGE } from '#core/util.ts'
 import { answer, tell } from '#service/answers.ts'
-import { closingNote, CSS, day, describe, esc, Html, html, linked, page, pick, sentence, when } from '#service/html.ts'
+import { closingNote, CSS, day, describe, esc, Html, html, linked, page, pick, sentence, strong, when } from '#service/html.ts'
 import { inLang, langOf, otherLanguage, preferred, tagOf } from '#service/language.ts'
 import { catalogues, e, isRightToLeft, listed, many, NAMES, TAGS, z, type Entry, type Tag } from '#service/texts.ts'
 import { ofOurs } from '#service/pages/row.ts'
@@ -17,6 +17,8 @@ const text = (h: Html) => h.toString()
 test('of twenty languages the first one that the browser names and we have decides', () => {
   for (const [header, lang] of [[undefined, 'zh'], ['', 'zh'], ['*', 'zh'], ['id', 'id'], ['in-ID', 'id'], ['th-TH, ms;q=0.5', 'th'], ['nl, de;q=0.5', 'de'], ['nl', 'en'], ['nl, *;q=0.1', 'en'], ['pt-BR', 'pt'], ['pt-PT,pt;q=0.9', 'pt'], ['es-419,es;q=0.9,en;q=0.8', 'es'],
     ['fr;q=0.3, de;q=0.9', 'de'], ['zh-Hant-HK', 'zh'], ['yue', 'zh'], ['cmn-Hans', 'zh'], ['zh;q=0', 'en'], ['zh;q=0, ja', 'ja'], ['fil, vi;q=0.4', 'vi'], ['AR-eg', 'ar'], ['constructor, ko;q=0.2', 'ko'], ['zsm', 'ms'], ['__proto__', 'en']] as const) assert.equal(preferred(header, all), lang, String(header))
+  // Only the first twenty are read, so a header of thousands costs no more than a usual one.
+  const many = (n: number) => `${Array.from({ length: n }, (_, i) => `x${i}`).join()},de`; assert.equal(preferred(many(19), all), 'de'); assert.equal(preferred(many(20), all), 'en'); assert.equal(preferred(','.repeat(15_000), all), 'zh')
   // Until a language is offered nobody is shown a half of it.
   assert.equal(preferred('de', new Set(['zh', 'en'])), 'en'); assert.equal(preferred('de, zh;q=0.5', new Set(['zh', 'en'])), 'zh')
 })
@@ -35,6 +37,18 @@ test('a place that knows two languages gives English to everybody but Chinese re
     const t = inLang(res('de')); assert.equal(t('安全页面', 'Secure page'), 'Sichere Seite'); assert.equal(t('没有', 'Not there'), 'Not there')
     assert.equal(t(z`${'林'} 离开了 ${'甲'}`, e`${'林'} left ${'甲'}`).text, '<bdi>甲</bdi> ohne <bdi>林</bdi>'); assert.equal(inLang(res('en'))(z`${'林'} 离开了 ${'甲'}`, e`${'林'} left ${'甲'}`).text, '林 left 甲')
   })
+})
+
+test('a name that stands out keeps its own direction, and a day alone is written out as any other', () => {
+  assert.equal(strong('<i>שלום (12)', 'de').text, '<strong><bdi>&#60;i&#62;שלום (12)</bdi></strong>'); assert.equal(strong('甲', 'zh').text, '<strong>甲</strong>'); assert.equal(strong(html`${'a'}`, 'ar').text, '<strong>a</strong>')
+  const said = (tag: Tag) => text(describe({ earlier_rejections: [{ reason_code: 'wrong', date: '2026-12-24', same_content: true }] }, '', tag)); assert.match(said('en'), /24 December 2026/); assert.match(said('zh'), /2026年12月24日/); assert.match(said('de'), /24\. Dezember 2026/)
+  assert.match(text(describe({ payload: { date: '2026-12-24' } }, '', 'en')), /2026-12-24/, 'what an author wrote stays')
+})
+
+test('on a page from right to left all that others wrote begins at one side', () => {
+  const [, all] = /\[dir=rtl\] :is\(([^)]*)\)\{text-align:-webkit-match-parent;text-align:match-parent\}/.exec(CSS)!
+  for (const part of ['dd', 'li', 'strong', 'pre', '.said', '.copy']) assert.ok(all!.split(',').includes(part), part)
+  assert.doesNotMatch(CSS, /\[dir=rtl\][^{}]*\{text-align:start\}/)
 })
 
 test('a value is put in once and stays what it is, and a text of ours cannot bring markup', () => having('de', { '{1} left {2}': '{2}: {1} <b>weg</b>' }, () => {
@@ -143,12 +157,13 @@ test('the menu lists every offered language by its own name, without a script, a
   for (const t of TAGS) assert.equal(menu.includes(`<li><a lang="${t === 'zh' ? 'zh-CN' : t}" href="/language/${t}?next=%2Fdo">${NAMES[t]}</a></li>`), t !== 'de', t)
   assert.doesNotMatch(menu, /script|onclick/); assert.doesNotMatch(otherLanguage(req, 'en', '/do', all)!.text, /class="lang"/); assert.equal(otherLanguage({ method: 'POST', path: '/do' }, 'de', '/do', all), undefined)
   assert.equal(otherLanguage(req, 'zh', '/do', new Set(['zh', 'en']))!.text, '<a class="lang" lang="en" href="/language/en?next=%2Fdo">English</a>')
-  assert.deepEqual([joinPage('zh'), joinPage('en'), joinPage('de')], [JOIN_PAGE.zh, JOIN_PAGE.en, 'https://a2a.fun/de/join'])
+  assert.deepEqual([joinPage('zh'), joinPage('en'), joinPage('de')], ['https://a2a.fun/join?lang=zh-CN', 'https://a2a.fun/en/join', 'https://a2a.fun/de/join']); assert.equal(joinPage('zh'), JOIN_PAGE.zh)
 })
 
-test('every page leads to the privacy policy and the terms, and says in which languages they are', () => {
+test('every page leads to the privacy policy and the terms, names its language on the way, and says in which languages they are', () => {
+  for (const tag of TAGS) assert.equal(page('T', html``, tag).match(new RegExp(`href="https://a2a\\.fun/(?:privacy|terms)/#${tag}"`, 'g'))?.length, 2, tag)
   assert.match(page('T', html``, 'zh'), /<footer><a href="https:\/\/a2a\.fun\/privacy\/#zh">隐私政策<\/a> <span class="on">· <a href="https:\/\/a2a\.fun\/terms\/#zh">使用条款<\/a><\/span><\/footer>/)
-  assert.match(page('T', html``, 'en'), /<footer><a href="https:\/\/a2a\.fun\/privacy\/">Privacy policy<\/a> <span class="on">· <a href="https:\/\/a2a\.fun\/terms\/">Terms of use<\/a><\/span><\/footer>/)
+  assert.match(page('T', html``, 'en'), /<footer><a href="https:\/\/a2a\.fun\/privacy\/#en">Privacy policy<\/a> <span class="on">· <a href="https:\/\/a2a\.fun\/terms\/#en">Terms of use<\/a><\/span><\/footer>/)
   having('ko', {}, () => assert.match(page('T', html``, 'ko'), /Terms of use<\/a><\/span> \(in English and Chinese\)<\/footer>/)); assert.match(page('T', html``, 'ko'), /<\/a><\/span> \([^()<]+\)<\/footer>/)
 })
 

@@ -17,7 +17,7 @@ import { brief } from '#core/util.ts'
 import { AUDIENCES, type Audience } from '#contracts/kinds.ts'
 import { nameless } from '../agents.ts'
 import { telling } from '../answers.ts'
-import { askYourself, closingNote, describe, firstMethod, forPage, html, inParts, linked, pick, type Html, when } from '../html.ts'
+import { askYourself, closingNote, describe, firstMethod, forPage, html, inParts, linked, pick, strong, theirs, type Html, when } from '../html.ts'
 import { inLang, tagOf } from '../language.ts'
 import type { WebSession } from '../login.ts'
 import { toAppError } from '../respond.ts'
@@ -77,7 +77,7 @@ const reach = (res: Response, c: Confirmation): Html => {
   const names = share && Array.isArray(readers) && inARow(readers as string[], tag)
   return apart([names ? t(z`谁能看到：${who}：${names}`, e`Who can see it: ${who}: ${names}`) : t(z`谁能看到：${who}`, e`Who can see it: ${who}`), !share ? t('不随组织导出', 'never part of an export') : p['export_allowed'] ? t('允许导出', 'export allowed') : t('不允许导出', 'no export')], tag)
 }
-const line = (res: Response, c: Confirmation): Html => { const org = html`<strong>${c.org}</strong>`; return html`<p class="note">${apart([inLang(res)(z`送到：${org}`, e`Goes to: ${org}`), reach(res, c)], tagOf(res))}</p>` }
+const line = (res: Response, c: Confirmation): Html => { const org = strong(c.org ?? '', tagOf(res)); return html`<p class="note">${apart([inLang(res)(z`送到：${org}`, e`Goes to: ${org}`), reach(res, c)], tagOf(res))}</p>` }
 
 /** How many wait for this person's yes, as a link to all of them: the first thing on /do. Then what they agreed to and an agent has yet to hand in, and what was never handed in. Nothing if there is none of it. */
 export async function waitsCard(env: Env, res: Response, me: WebSession): Promise<Html | null> {
@@ -161,20 +161,23 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, wh
       ${isText(c) && html`<p>${t('这份内容已经到达 A2A.FUN，组织里只有你能看到。不确认，过了有效期就清除。', 'This content has already reached A2A.FUN. In the organization only you can see it. If you do not confirm, it is erased when the time above runs out.')}</p>`}`
   }
   const until = (res: Response, c: Confirmation): Html => { const at = when(c.expiresAt, tagOf(res)); return inLang(res)(z`${at}前有效`, e`valid until ${at}`) }
+  /** What it is called, or what is done where it has no name. */
+  const titleOf = (res: Response, c: Confirmation): Html => { const name = nameOf(c); return html`${name === null ? operation(res, c) : theirs(name, tagOf(res))}` }
+  const headed = (res: Response, c: Confirmation): Html => strong(titleOf(res, c), tagOf(res))
   const mark = (c: Confirmation): string => `${c.id}.${c.digest}`
-  const go = (c: Confirmation, title: string, note: Html): Html => html`<a class="go" href="/confirm/${c.id}"><strong>${title}</strong><small>${note}</small></a>`
+  const go = (c: Confirmation, title: Html, note: Html): Html => html`<a class="go" href="/confirm/${c.id}">${title}<small>${note}</small></a>`
 
   /** Folded, with what tells it from the others. Its tick stands below the whole text, so nobody can tick what they have not opened, and without scripts too. */
   const text = (res: Response, c: Confirmation, stopped: boolean): Html => {
     const t = inLang(res), share = c.action === 'commit_share'
-    return html`<details class="text"><summary><strong>${nameOf(c) ?? operation(res, c)}</strong><small>${apart([reach(res, c), until(res, c)], tagOf(res))}</small>${!!replaces(c).length && html`<small><strong>${replaces(c).some((x) => x.agreed) ? t('代替你确认过的前一份', 'takes the place of one that you had said yes to') : t('代替前一份', 'takes the place of an earlier one')}</strong></small>`}</summary>${whole(res, c)}
+    return html`<details class="text"><summary>${headed(res, c)}<small>${apart([reach(res, c), until(res, c)], tagOf(res))}</small>${!!replaces(c).length && html`<small><strong>${replaces(c).some((x) => x.agreed) ? t('代替你确认过的前一份', 'takes the place of one that you had said yes to') : t('代替前一份', 'takes the place of an earlier one')}</strong></small>`}</summary>${whole(res, c)}
       ${line(res, c)}${!stopped && html`<label class="option"><input type="checkbox" name="yes" value="${mark(c)}" autocomplete="off"> ${share ? t('看过全文，同意提交这一份', 'I have read it all and agree to hand it in') : t('看过全文，同意把这个问题留给组织', 'I have read it all and agree to leave this question')}</label>`}
       <div class="actions"><button class="plain" form="refuse" name="refuse" value="${mark(c)}">${t('拒绝这一份，立即清除', 'Refuse this one and erase it now')}</button></div></details>`
   }
   /** That an organization is being closed explains why nothing can be handed in there. `named`: where the page is about several. */
   const closing = async (res: Response, me: WebSession, all: Confirmation[], named: boolean): Promise<Html[]> => {
     const about = new Map(all.map((c) => [c.place ?? c.leaving, c])), ends = await viewClosing(env, me.userId, [...about.keys()])
-    return [...ends].map(([id, x]) => { const c = about.get(id)!; return html`${named && html`<p><strong>${c.org ?? c.preview?.['组织']}</strong></p>`}${closingNote(x, tagOf(res))}` })
+    return [...ends].map(([id, x]) => { const c = about.get(id)!; return html`${named && html`<p>${strong(String(c.org ?? c.preview?.['组织'] ?? ''), tagOf(res))}</p>`}${closingNote(x, tagOf(res))}` })
   }
   /**
    * The texts, under what one agent prepared for one organization each, in one form with one button: whatever is ticked on this page is handed in by one press. Where it goes
@@ -184,14 +187,14 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, wh
     const t = inLang(res), shown = all.slice(0, MOST_TEXTS), left = all.length - shown.length
     const groups = grouped(shown, (c) => `${c.place} ${c.connection}`).map(([, of]) => { const c = of[0]!, silent = !c.agent && nameless(c.client, c.called), by = client(res, { kind: c.client, called: c.called, agent: c.agent }); return html`<section class="group"><h2>${c.org}</h2><p class="muted">${silent ? t('由一个没有写名称的智能体准备。', 'Prepared by an agent that gave no name.') : t(z`由这个智能体准备：${by}。`, e`Prepared by the agent: ${by}.`)} ${c.atOnce ? t('你按下按钮，打勾的就提交了。', 'Your press hands in what you ticked.') : t('你按下按钮后，由它继续提交打勾的。', 'After your press it goes on and hands in what you ticked.')}</p>${of.map((x) => text(res, x, stopped))}</section>` })
     const later = !!left && html`<p>${t(z`这里先列出 ${shown.length} 份，处理完再显示其余 ${left} 份。`, e`These are the first ${shown.length}. The other ${left} are shown once these are dealt with.`)}</p>`
-    const goes = grouped(shown, (c) => String(c.place)).map(([, of]) => { const org = html`<strong>${of[0]!.org}</strong>`; return html`<p class="note">${t(z`打勾的会送到：${org}`, e`What you ticked goes to: ${org}`)}${grouped(of, (x) => reach(res, x).text).map(([, same]) => { const whom = reach(res, same[0]!); return html`<br>${shown.length > 1 ? t(z`${whom}（${same.length} 份）`, e`${whom} (texts: ${same.length})`) : whom}` })}</p>` })
+    const goes = grouped(shown, (c) => String(c.place)).map(([, of]) => { const org = strong(of[0]!.org ?? '', tagOf(res)); return html`<p class="note">${t(z`打勾的会送到：${org}`, e`What you ticked goes to: ${org}`)}${grouped(of, (x) => reach(res, x).text).map(([, same]) => { const whom = reach(res, same[0]!); return html`<br>${shown.length > 1 ? t(z`${whom}（${same.length} 份）`, e`${whom} (texts: ${same.length})`) : whom}` })}</p>` })
     return stopped ? html`${groups}${later}` : html`<form method="post" action="/confirm" autocomplete="off">${csrf(me)}${groups}${later}${goes}<div class="actions"><button>${t('确认打勾的', 'Confirm what I ticked')}</button></div></form>`
   }
   /** Agreed to, and an agent has yet to hand it in. Nothing waits for them here, but they see it and can take it back. */
   const agreedTo = (res: Response, kept: Confirmation[]): Html => {
     const t = inLang(res)
-    return html`<section><h2>${t('你已同意，等智能体提交', 'You agreed, for your agent to hand in')}</h2><p>${t('还没有提交。可以对准备它的智能体说：“提交我已经同意的内容”。', 'Not handed in yet. You can tell the agent that prepared it: “Hand in what I agreed to”.')}</p>${kept.map((c) => (isText(c) ? html`<div class="facts"><strong><a href="/confirm/${c.id}">${nameOf(c) ?? operation(res, c)}</a></strong><br><span class="muted">${apart([c.org, client(res, { kind: c.client, called: c.called, agent: c.agent }), until(res, c)], tagOf(res))}</span>${instead(res, c)}
-      <div class="actions"><button class="plain" form="refuse" name="refuse" value="${mark(c)}">${t('收回同意，立即清除', 'Take back my yes and erase it now')}</button></div></div>` : go(c, operation(res, c), apart([c.org ?? c.preview?.['组织'] as string | undefined, until(res, c)], tagOf(res)))))}</section>`
+    return html`<section><h2>${t('你已同意，等智能体提交', 'You agreed, for your agent to hand in')}</h2><p>${t('还没有提交。可以对准备它的智能体说：“提交我已经同意的内容”。', 'Not handed in yet. You can tell the agent that prepared it: “Hand in what I agreed to”.')}</p>${kept.map((c) => (isText(c) ? html`<div class="facts"><strong><a href="/confirm/${c.id}">${titleOf(res, c)}</a></strong><br><span class="muted">${apart([c.org, client(res, { kind: c.client, called: c.called, agent: c.agent }), until(res, c)], tagOf(res))}</span>${instead(res, c)}
+      <div class="actions"><button class="plain" form="refuse" name="refuse" value="${mark(c)}">${t('收回同意，立即清除', 'Take back my yes and erase it now')}</button></div></div>` : go(c, html`<strong>${operation(res, c)}</strong>`, apart([c.org ?? c.preview?.['组织'] as string | undefined, until(res, c)], tagOf(res)))))}</section>`
   }
   /** Whoever forgot one must not believe that it was sent. The text is erased, so only where it was to go and why it ended is left to say. */
   const notSent = (res: Response, gone: Lapsed[]): Html => {
@@ -206,9 +209,9 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, wh
     send(res, title, html`${o.said}${await closing(res, me, [...open, ...over, ...kept], true)}${stopped && !!open.length && html`<p class="warn" role="alert">${t(STOPPED, problemOf('UNAVAILABLE', STOPPED))}</p>`}
       ${open.length ? html`<p>${o.said ? html`<strong>${more(res, open.length)}</strong> ` : ''}${!!texts.length && !stopped && t('逐份打开，看完全文，在最下面打勾，再按最下面的按钮。没有打勾的不会提交。', 'Open each one, read all of it, tick it at its end, then press the button below them. What you do not tick is not handed in.')}</p>` : html`<p>${o.said ? t('没有别的等你确认了。', 'Nothing else waits for your yes.') : t('现在没有等你确认的内容。', 'Nothing waits for your yes now.')}</p>`}
       ${o.again && !!texts.length && html`<p class="note">${t('其他的都没有提交。刚才打过勾的，请重新打勾。', 'None of the others was handed in. If you had ticked some, please tick them again.')}</p>`}${!!texts.length && toTick(res, me, texts, stopped)}
-      ${!!others.length && html`<section><h2>${t('要单独打开确认的', 'To be confirmed on a page of its own')}</h2>${others.map((c) => go(c, nameOf(c) ?? operation(res, c), apart([nameOf(c) && operation(res, c), c.org ?? c.preview?.['组织'] as string | undefined, c.status === 'confirmed' ? t('你已确认，还没有执行', 'you confirmed it, not carried out yet') : until(res, c)], tagOf(res))))}</section>`}
+      ${!!others.length && html`<section><h2>${t('要单独打开确认的', 'To be confirmed on a page of its own')}</h2>${others.map((c) => go(c, headed(res, c), apart([nameOf(c) && operation(res, c), c.org ?? c.preview?.['组织'] as string | undefined, c.status === 'confirmed' ? t('你已确认，还没有执行', 'you confirmed it, not carried out yet') : until(res, c)], tagOf(res))))}</section>`}
       ${!!kept.length && agreedTo(res, kept)}
-      ${!!over.length && html`<section><h2>${t('不能再确认的', 'Can no longer be confirmed')}</h2><p>${t('组织内的权限变了、组织正在注销，或者组织暂时只有所有者可以进入。这些内容到期会清除，你也可以打开后现在清除。', 'Permissions in the organization have changed, it is being closed, or only owners can enter for now. This content is erased when its time is over. You can also open it and erase it now.')}</p>${over.map((c) => go(c, operation(res, c), apart([c.org, until(res, c)], tagOf(res))))}</section>`}
+      ${!!over.length && html`<section><h2>${t('不能再确认的', 'Can no longer be confirmed')}</h2><p>${t('组织内的权限变了、组织正在注销，或者组织暂时只有所有者可以进入。这些内容到期会清除，你也可以打开后现在清除。', 'Permissions in the organization have changed, it is being closed, or only owners can enter for now. This content is erased when its time is over. You can also open it and erase it now.')}</p>${over.map((c) => go(c, html`<strong>${operation(res, c)}</strong>`, apart([c.org, until(res, c)], tagOf(res))))}</section>`}
       ${!!gone.length && notSent(res, gone)}
       ${[...texts, ...kept].some(isText) && html`<form id="refuse" method="post" action="/confirm">${csrf(me)}</form>`}${ways(res)}${whoami(res, me)}`, o.status ? { status: o.status } : {})
   }
@@ -250,7 +253,7 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, wh
     const sums = [!!done && t(z`${done} 项完成`, many(done, e`1 done`, e`${done} done`)), !!kept && t(z`${kept} 项已确认`, many(kept, e`1 confirmed`, e`${kept} confirmed`)), !!no && t(z`${no} 项已拒绝`, many(no, e`1 refused`, e`${no} refused`)), !!not && t(z`${not} 项没有完成`, many(not, e`1 not done`, e`${not} not done`))].filter((x) => x !== false).reduce((some, one) => t(z`${some}，${one}`, e`${some}, ${one}`))
     const title = not === all.length ? t('没有执行', 'Not done') : not ? t('有的没有完成', 'Some were not done') : kept ? t('已确认', 'Confirmed') : no ? t('已拒绝', 'Refused') : t('已完成', 'Done')
     return list(res, me, { title, well: !not, again: !!refused.length, said: html`<p class="${not ? 'warn' : 'note'}" role="${not ? 'alert' : 'status'}"><strong>${t(z`${sums}。`, e`${sums}.`)}</strong></p>
-      ${all.map((x) => html`<div class="facts"><strong>${x.title}</strong><br>${x.says}</div>`)}${[...new Set(all.flatMap((x) => x.note ?? []))].map((x) => added(res, x))}` })
+      ${all.map((x) => html`<div class="facts">${strong(x.title, tagOf(res))}<br>${x.says}</div>`)}${[...new Set(all.flatMap((x) => x.note ?? []))].map((x) => added(res, x))}` })
   }))
 
   // ── One of them ───────────────────────────────────────────────────────────────────────────
@@ -266,7 +269,7 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, wh
   /** For what still waits and can no longer be agreed to. */
   const erase = (res: Response, me: WebSession, c: Confirmation): Html => html`<form method="post">${csrf(me)}<input type="hidden" name="digest" value="${c.digest}"><div class="actions"><button class="plain" name="decision" value="erase">${inLang(res)('清除这份内容', 'Erase this content')}</button></div></form>`
   /** While an agent still has to use the yes. */
-  const takeBack = (res: Response, me: WebSession, c: Confirmation): Html => { const t = inLang(res), name = nameOf(c); return html`${instead(res, c)}<p>${name && html`<strong>${name}</strong><br>`}${t('还没有执行。不想继续了，可以现在收回。', 'It has not been carried out yet. If you no longer want it, you can take it back now.')}</p><form method="post">${csrf(me)}<input type="hidden" name="digest" value="${c.digest}"><div class="actions"><button class="plain" name="decision" value="deny">${t('收回同意，立即清除', 'Take back my yes and erase it now')}</button></div></form>` }
+  const takeBack = (res: Response, me: WebSession, c: Confirmation): Html => { const t = inLang(res), name = nameOf(c); return html`${instead(res, c)}<p>${name && html`${strong(name, tagOf(res))}<br>`}${t('还没有执行。不想继续了，可以现在收回。', 'It has not been carried out yet. If you no longer want it, you can take it back now.')}</p><form method="post">${csrf(me)}<input type="hidden" name="digest" value="${c.digest}"><div class="actions"><button class="plain" name="decision" value="deny">${t('收回同意，立即清除', 'Take back my yes and erase it now')}</button></div></form>` }
   /** Agreed to but not done. Where trying again may help, the yes stays valid until it expires, here and for the agent, or until it is taken back here. `kept`: it was not agreed to at all. */
   const notDone = async (res: Response, me: WebSession, c: Confirmation, why?: AppError, kept = false): Promise<void> => {
     const t = inLang(res), again = !why || passing(why)

@@ -106,8 +106,8 @@ export function questionPages(env: Env, kit: PageKit): express.Router {
       if (SECOND[what] && step !== 'confirm') {
         // What a keeper said since this page was drawn is read first: adding to a question that is answered opens it again.
         if (what === 'add') { const now = await viewQuestion(env, me.userId, id); if (now.own && now.state !== field(req, 'state')) return fail('CONFLICT', CHANGED) }
-        const { preview, digest } = await previewStep(env, me.userId, org, name, input), { title, yes } = SECOND[what]!
-        return check(res, me, { title: t(...title), action, digest, yes: t(...yes), fields: [['do', what], ...kept(req, (n) => ['org', 'version', 'state', ...FIELDS].includes(n))], body: shown(res, preview) })
+        const { preview, digest } = await previewStep(env, me.userId, org, name, input), { title, yes } = SECOND[what]!, { 目标版本: ref, ...seen } = preview     // its name stands in the result
+        return check(res, me, { title: t(...title), action, digest, yes: t(...yes), fields: [['do', what], ...kept(req, (n) => ['org', 'version', 'state', ...FIELDS].includes(n))], body: html`${shown(res, seen)}${!!ref && more(t('技术信息', 'Technical details'), shown(res, { 目标版本: ref }))}` })
       }
       await takeStep(env, me.userId, org, name, input, taking(req))
       if (what === 'withdraw') return send(res, t('已经撤回', 'Taken back'), html`<p>${t('这个问题已经撤回，文字已清除。', 'The question was taken back and its text is erased.')}</p>${ways(res)}`)
