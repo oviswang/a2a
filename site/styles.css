@@ -32,6 +32,8 @@ nav { display: flex; gap: 38px; color: #cecfcb; white-space: nowrap }
 #lang li a { display: block; padding: 9px 12px; border-radius: 7px }
 #lang li a[aria-current] { color: var(--lime) }
 footer { border-top: 1px solid var(--sep); height: auto; padding-block: 25px; color: #b8bab4; flex-wrap: wrap }
+/* The two documents and the note on their languages stay together. */
+.papers { display: flex; flex-wrap: wrap; gap: 4px 14px }
 
 /* Privacy policy and terms */
 .legal { max-width: 760px; margin: 0 auto; padding: 40px 5% 90px; color: #cecfcb; line-height: 1.75 }
@@ -61,7 +63,7 @@ h1:lang(zh) { padding-left: .74em }
 :lang(ja) { word-break: auto-phrase }
 :lang(ko) { word-break: keep-all; overflow-wrap: anywhere }
 h1 span { color: var(--lime) }
-.hero :empty:is(p, div, span), .eyeline :empty { display: none }
+.hero :empty:is(p, div, span) { display: none }
 .field { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 14px; color: var(--sub); font-size: .92rem; letter-spacing: .04em; margin-bottom: 8px }
 .echo { color: var(--sub); font-size: .92rem; margin-top: 2px }
 .hero p { color: #c8cac5; font-size: clamp(1.05rem, 1.5vw, 1.38rem); letter-spacing: .01em; margin-top: 9px }
@@ -70,6 +72,8 @@ h1 span { color: var(--lime) }
 .promise:hover svg, .promise:focus-visible svg { translate: 3px 3px }
 [dir=rtl] .promise:hover svg, [dir=rtl] .promise:focus-visible svg { translate: -3px 3px }
 .promise:hover { color: #e5ffb9 }
+.hero .gist { color: #fafaf7; font-size: 1rem; margin-top: 10px; text-wrap: balance }
+.gist span { display: inline-block }
 
 /* Paper mark. The film is drawn on a 16:9 sheet that overhangs this box, so the flying strips are never cut. */
 .piece { margin: 0 auto; position: relative; width: clamp(417px, min(63vw, 76svh), 940px); aspect-ratio: 2.48; max-width: 100%; transform: perspective(1300px) rotateY(var(--ry, 0deg)) rotateX(var(--rx, 0deg)); transition: transform .55s ease-out }
@@ -79,17 +83,24 @@ h1 span { color: var(--lime) }
 
 /* Client selector */
 #connect { width: min(780px, 100%); margin: clamp(22px, 3.6svh, 46px) auto 0; scroll-margin-top: 33vh }
+#choose { text-align: center; color: var(--sub); font-size: .92rem; margin-bottom: 6px }
 #choices { display: flex; justify-content: center; gap: 2px; flex-wrap: wrap; margin: 0 -24px 14px }
 #choices button { display: flex; align-items: center; gap: 8px; border-radius: 9px; line-height: 1; padding: 12px 11px; color: #c2c3bf; font-size: .94rem; white-space: nowrap; transition: .2s }
 #choices button:hover, #choices button[aria-selected=true] { color: white; background: #2a2b29; box-shadow: inset 0 0 0 1px #444643 }
 #choices svg { height: 19px; width: 19px; flex: none }
 .client, .stack > .client[hidden] { display: flex; flex-direction: column }
-.terminal { flex: 1; background: linear-gradient(105deg, #242623, #1c1e1c); border: 1px solid #454742; border-radius: 14px; padding: 9px 10px 9px 21px; display: flex; align-items: center; gap: 13px; min-height: 68px; box-shadow: 0 18px 42px #0004, inset 0 1px #ffffff08 }
+.terminal { flex: 1; background: linear-gradient(105deg, #242623, #1c1e1c); border: 1px solid #454742; border-radius: 14px; padding-block: 9px; padding-inline: 21px 10px; display: flex; align-items: center; gap: 13px; min-height: 68px; box-shadow: 0 18px 42px #0004, inset 0 1px #ffffff08 }
 .terminal code, .symbol { font: .95rem/1.55 var(--mono); overflow-wrap: anywhere; white-space: pre-wrap }
 .terminal code { flex: 1 }
+/* A command reads from left to right in every language, and its sign stands before it. */
+.typed { flex: 1; min-width: 0; display: flex; align-items: center; gap: 13px }
 .symbol { color: var(--lime) }
+/* The main button of an agent that is added on a page of its maker. The address beside it is the other way. */
+.terminal.linked { flex-wrap: wrap; padding-inline-start: 10px }
+.linked .open + code { flex: 1 1 auto }
+.linked .copy { min-height: 44px; padding-inline: 0; margin-inline-end: 6px }
 .state { flex: none; padding: 3px 11px; border: 1px solid #6a6d66; border-radius: 200px; color: var(--lime); font-size: .82rem }
-.action { display: flex; align-items: center; justify-content: center; gap: 9px; padding: 12px 19px; border-radius: 8px; font-weight: 650; color: #161814; background: var(--lime); font-size: .93rem; white-space: nowrap }
+.action { display: flex; align-items: center; justify-content: center; gap: 9px; padding: 12px 19px; border-radius: 8px; font-weight: 650; color: #161814; background: var(--lime); font-size: .93rem; white-space: nowrap; text-align: center; text-wrap: balance }
 .action:hover { background: #deffa4; color: #161814 }
 .assist { display: flex; align-items: baseline; justify-content: space-between; color: #c2c4be; font-size: .9rem; gap: 0 16px; flex-wrap: wrap; margin: 13px 3px 0; text-align: start }
 .assist p + p { margin-top: 6px }
@@ -99,6 +110,20 @@ h1 span { color: var(--lime) }
 .assist > button { max-width: 100%; padding-block: 11px; margin-block: -11px; color: #e7e9e6; text-decoration: underline; text-underline-offset: 4px }
 .crease { position: absolute; bottom: 20px; display: flex; align-items: center; gap: 14px; color: #adafa9; font-size: .82rem; letter-spacing: .08em }
 .crease i { width: 38px; height: 1px; background: #484a45 }
+
+/* How to begin without an invitation */
+#start { background: #171916; border-top: 1px solid var(--sep) }
+#start h2 { margin-top: 0 }
+#start p { color: #c9ccc5; text-wrap: pretty }
+#start p a:not(.open) { color: var(--lime); text-decoration: underline; text-underline-offset: 4px }
+#start ol { list-style: none; margin: 40px 0 34px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 34px 40px }
+#start li { counter-increment: start }
+#start li::before { content: counter(start); width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--lime); color: #161814; font-weight: 700 }
+#start h3 { font-size: 1.3rem; margin: 16px 0 8px }
+#start li p + p { margin-top: 14px }
+/* Below the steps of the join page: what is sent, and what it costs. */
+#join .before { font-size: .9rem; margin: -20px 0 44px }
+.before span { display: inline-block }
 
 /* The idea: four lines on one strip, each fold lighter than the last */
 #idea { border-top: 1px solid var(--sep) }
@@ -110,7 +135,9 @@ h1 span { color: var(--lime) }
 .folds li:nth-child(2) { background: #272a25 }
 .folds li:nth-child(3) { background: #353932 }
 .folds li:nth-child(4) { background: var(--lime); color: #161814 }
-.folds b { font-weight: 650 }
+.folds b { display: block; font-weight: 650 }
+:is(.folds b, dialog h3) { text-wrap: balance }
+.keep { white-space: nowrap }
 .folds p { margin: 12px 0 0; font-size: .92rem; color: #c9ccc5 }
 .folds li:nth-child(4) p { color: #2c3120 }
 #idea .editorial > .close { color: #fafaf7; font-size: clamp(1.2rem, 2vw, 1.65rem); font-weight: 650; line-height: 1.5 }
@@ -119,21 +146,12 @@ h1 span { color: var(--lime) }
 #agents { background: #171916; border-top: 1px solid var(--sep) }
 #agents .eyeline { border-color: var(--sep) }
 #agents .editorial > p { color: #c9ccc5; max-width: 44em }
-/* Which ways there are; each button shows only its agents. */
-#ways-in { margin-top: 34px }
-#ways-in :is(h2, h3) { margin: 0 0 12px; font-size: 1.2rem }
-#ways-in p { color: #c9ccc5; max-width: 44em }
-#agents .editorial > p > a, #cannot a { text-decoration: underline; text-underline-offset: 3px }
-#ways-in div { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 24px }
-#ways-in button { min-height: 40px; padding: 5px 14px; border: 1px solid #6a6d66; border-radius: 200px; font-size: .9rem }
-#ways-in button span { margin-inline-start: 4px; font: .86rem var(--mono); color: var(--lime) }
-#ways-in button:hover { color: inherit; border-color: var(--lime) }
-#ways-in button[aria-pressed=true] { border-color: var(--lime); background: #2a2b29; box-shadow: inset 0 0 0 1px var(--lime) }
+#cannot a { text-decoration: underline; text-underline-offset: 3px }
 #find { width: min(420px, 100%); margin-top: 14px; padding: 13px 18px; border: 1px solid #757970; border-radius: 10px; background: #101110; color: inherit; font: inherit }
 #find::placeholder { color: var(--sub) }
 #find::-webkit-search-cancel-button { filter: grayscale(1) brightness(1.6) }
 .group { margin-top: 44px }
-.group h3 { display: flex; align-items: center; justify-content: space-between; gap: 12px; overflow-wrap: anywhere; min-height: 52px; margin: 0; font-size: 1.2rem; border-bottom: 1px solid #6a6d66 }
+.group h3 { display: flex; align-items: center; justify-content: space-between; gap: 12px; overflow-wrap: anywhere; min-height: 52px; padding-block: 8px; margin: 0; font-size: 1.2rem; border-bottom: 1px solid #6a6d66 }
 .group h3 span { flex: none; font: .94rem var(--mono); color: var(--lime) }
 #agents ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 28px; align-items: start }
 #agents ul[hidden], .more[hidden], #agents.searching h3 span { display: none }
@@ -161,6 +179,7 @@ code:not(.line, .terminal code) { display: block; font: .9rem/1.55 var(--mono); 
 .needs span { padding: 2px 11px; border: 1px solid #6a6d66; border-radius: 200px; font-size: .82rem; color: #e3e5de }
 .open, .more { display: inline-block; padding: 9px 16px; border: 1px solid #6a6d66; border-radius: 8px; color: #fafaf7; font-size: .93rem; line-height: 1.4 }
 .open:hover, .more:hover { border-color: var(--lime) }
+.open.action { display: flex; padding: 12px 19px; border-color: var(--lime); color: #161814 }
 .more { width: 100%; margin-top: 14px; padding-block: 12px; text-align: center; color: var(--lime) }
 #cannot { margin-top: 14px !important }
 #cannot li:not([hidden]) { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; align-items: baseline; padding: 12px 0; border-bottom: 1px solid var(--sep) }
@@ -169,7 +188,6 @@ code:not(.line, .terminal code) { display: block; font: .9rem/1.55 var(--mono); 
 #none { margin-top: 26px }
 #shown:not(:empty) { margin-top: 12px }
 #none + p { margin-top: 32px }
-#none + p + p { margin-top: 20px }
 #cannot a { color: var(--lime) }
 #agents .small { margin-top: 36px; font-size: .86rem; color: var(--sub) }
 
@@ -206,27 +224,33 @@ main > .whole { border: 0; min-height: 70svh }
 #assets { background: #f0f0eb; color: #151714; --focus: #1f6f60 }
 #card { --focus: #7fd3c0 }
 .editorial { width: min(1130px, 89%); margin: auto; padding: clamp(60px, 7vw, 120px) 0 }
-.eyeline { display: flex; justify-content: space-between; border-bottom: 1px solid #80847d70; padding: 0 0 14px; font-weight: 600; font-size: .94rem }
-.eyeline span + span { font-family: var(--mono); font-weight: 400 }
+.eyeline { border-bottom: 1px solid #80847d70; padding: 0 0 14px; font-weight: 600; font-size: .94rem }
 h2 { font-size: clamp(2rem, 4.4vw, 4.2rem); margin: 38px 0 18px }
 .editorial > p { color: #535650; font-size: 1.08rem }
 .pair { display: grid; grid-template-columns: 38% 1fr; gap: 7%; margin-top: 40px }
 #list button, #stages button { display: flex; width: 100%; align-items: center; justify-content: space-between; border-bottom: 1px solid #85857f50; min-height: 54px; gap: 8px; text-align: start; font-size: 1.12rem }
-#list button span, #stages button span { font-size: .9rem; font-family: var(--mono); opacity: .75 }
+/* As much room for the name as when it is chosen, so that it never takes another line then. */
+#list button { padding-inline-end: 24px }
 #list button:hover, #list button[aria-selected=true] { color: #151714; background: #d4fa8b; padding: 0 12px }
 #card { display: flex; flex-direction: column; justify-content: space-between; position: relative; background: linear-gradient(133deg, #292b29, #0d0f0d 65%); color: white; overflow: hidden }
-#paper { height: 222px; width: 100%; display: grid; place-items: center; background: radial-gradient(ellipse at 57% 130%, #9095863a, transparent 74%) }
-#paper svg { height: 198px; width: 92%; filter: drop-shadow(0 22px 16px #0008) }
+/* Beside ten choices the card is higher than its text, and the paper takes what is left. */
+#paper { flex: 1; min-height: 170px; width: 100%; display: grid; place-items: center; background: radial-gradient(ellipse at 57% 130%, #9095863a, transparent 74%) }
+#paper svg { height: 100%; max-height: 260px; width: 92%; filter: drop-shadow(0 22px 16px #0008) }
 .assetbody { padding: 26px 7% 36px; align-self: end }
 .kind { color: var(--lime); font: .94rem var(--mono) }
-:is(:lang(ar), :lang(ur)) .kind { font-family: inherit }
+/* No typewriter font has these letters, and its wide spaces tear their words apart. */
+:is(:lang(ar), :lang(ur), :lang(hi), :lang(bn), :lang(th), :lang(ja), :lang(ko)) .kind { font-family: inherit }
 :lang(fr) { quotes: "«\00a0" "\00a0»" }
+:lang(ar) { quotes: "«" "»" }
+:lang(ur) { quotes: "“" "”" }
 h3 { font-size: 1.75rem; line-height: 1.3; margin: 13px 0 }
+.assetbody h3 { text-wrap: balance }
+/* The build marks where else such a title may break, see whole() there. */
+.assetbody h3:lang(zh) { word-break: keep-all }
+:is(#assets .editorial > p, .assetbody p, .chat strong, .chat p) { text-wrap: pretty }
+/* Japanese breaks between phrases only in balanced lines. */
+.chat strong:lang(ja) { text-wrap: balance }
 .assetbody p, .chat p { color: #c9ccc5; margin: 14px 0; line-height: 1.8 }
-.ask { display: flex; align-items: center; justify-content: space-between; gap: 12px }
-.ask .action { background: #363934; color: #eee; padding: 8px 13px }
-.ask .action:hover { color: var(--lime) }
-.ask q { color: #f3f3eb; font-size: 1rem }
 #stages { align-self: start }
 #stages button { min-height: 68px }
 #stages button[aria-selected=true] { color: var(--lime) }
@@ -271,7 +295,7 @@ dialog h3 { margin-top: 0 }
   #lang summary { min-width: 40px; justify-content: center }
   #lang summary span { display: none }
   #agents ul { grid-template-columns: 1fr }
-  .folds { grid-template-columns: minmax(0, 1fr) }
+  .folds, #start ol { grid-template-columns: minmax(0, 1fr) }
   .folds li { min-height: 0; padding: 18px 20px }
   .word { font-size: 1.12rem }
   .word img { width: 26px }
@@ -285,23 +309,31 @@ dialog h3 { margin-top: 0 }
   #choices { gap: 2px 4px; margin-inline: -8px }
   #choices button { font-size: .875rem; padding: 12px 10px; justify-content: center; gap: 6px }
   #choices button svg { width: 16px; height: 16px }
+  /* Nothing stands beside the panel here, so the first screen ends below it at once instead of after room for the longest one. */
+  .stack > .client[hidden] { display: none }
   .terminal { flex: none; padding: 15px; flex-wrap: wrap; gap: 9px; align-items: baseline }
-  .terminal code { flex-basis: 80%; font-size: .88rem }
+  .typed { flex-basis: 100%; gap: 9px; align-items: baseline }
+  .terminal code { font-size: .88rem }
   .terminal .action { width: 100%; padding: 10px }
+  .terminal.linked { padding-inline-start: 15px }
+  /* As high as the button beside it, also where that button falls onto the next line. */
+  .linked .open + code { font-size: .82rem; padding-block: 11px }
+  .linked .copy { margin: 0 }
   .assist { font-size: .86rem }
   .crease { bottom: 17px }
   .pair { grid-template-columns: 100%; gap: 20px }
   #list, #stages { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(7.5em, 34%), 1fr)); gap: 6px }
-  #list button, #list button[aria-selected=true], #list button:hover, #stages button { font-size: .96rem; min-height: 44px; justify-content: center; text-align: center; padding: 4px 0 }
-  #list button span, #stages button span { display: none }
-  @media (max-width: 340px) { #list button, #list button[aria-selected=true], #list button:hover, #stages button { font-size: .9rem } }
+  #list button, #list button[aria-selected=true], #list button:hover, #stages button { font-size: .96rem; min-height: 44px; justify-content: center; text-align: center; padding: 4px }
+  #list button { text-wrap: balance }
+  @media (max-width: 368px) { #list button, #list button[aria-selected=true], #list button:hover, #stages button { font-size: .9rem } }
   .assetbody { padding: 23px }
-  #paper { height: 158px }
+  .assetbody h3 { font-size: 1.5rem }
+  #paper { flex: none; min-height: 0; height: 158px }
   #paper svg { height: 145px }
-  .ask { flex-direction: column-reverse; align-items: start }
   footer span { order: 3; width: 100% }
   #ways button:last-child { grid-column: 1 / -1 }
-  .chat { min-height: 362px }
+  /* As high as the longest step, and no higher. */
+  .chat { min-height: 0 }
   .eyeline { font-size: .87rem }
   dialog { padding: 22px 20px }
 }
@@ -311,6 +343,8 @@ dialog h3 { margin-top: 0 }
   #choices button { font-size: .81rem }
   :is(#choices, #ways) svg { display: none }
 }
+/* Room for the longest invitation, the Russian one, on the narrowest phones. */
+@media (max-width: 330px) { #invite { padding-inline: 8px } }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; scroll-behavior: auto !important }
 }

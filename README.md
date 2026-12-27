@@ -22,7 +22,7 @@ People get better with their agents every day, but what they learn stays in thei
 
 <img src="docs/media/loop-en.jpg" width="100%" alt="Four steps in a loop. Share: you choose what is worth keeping, read exactly what will be sent, and confirm it. Verify: a colleague who did not write it tries it on new work. Reuse: the next person asks their own agent and finds the version that fits. Improve: results and mistakes come back as evidence for a better version.">
 
-Lin finds a better way to check subtitles in Claude Code and shares the method. A colleague tests it on a film Lin has never seen. A week later Zhou, working in Codex, asks for help with the same job and gets that method, with the conditions it holds under and the case it once got wrong. Lin does not need to be there.
+An example, with made-up people. Lin has a good way to write a product page for Japan and keeps it for the organization: only the method, no sales figures and nothing from the chat. Chen, who had no part in it, tries it on another product and approves it. When Zhou launches a new product in Japan, Zhou's own agent finds the method and writes a first draft with it. This product has a battery, so the page needs a line about shipping. Zhou adds that to the method, and a colleague checks it again.
 
 ## Connect your agent
 
@@ -39,30 +39,32 @@ codex mcp add a2a --url https://api.a2a.fun/mcp
 
 Using something else? The [agent directory](https://a2a.fun/en/#agents) has the steps for 201 agents, among them ChatGPT, GitHub Copilot, OpenCode, OpenClaw and WorkBuddy. Then talk to your agent as usual:
 
-> *Create an organization called Studio, and invite my colleague.*
+> *I just wrote the product page for Japan. Keep the method for everyone. Show me what you will send first.*
 >
-> *Share the subtitle check we just worked out with the studio. Show me what you will send first.*
+> *We are launching a new product in Japan. Do we have a method for writing the product page?*
 >
-> *Find the studio's verified way to check subtitles, and tell me when it does not apply.*
+> *This one has a battery, so the page needs a line about shipping. Add that to the method.*
 
-Some steps are yours alone: inviting and removing people, accepting proposals, checking and approving, exports, licenses, who may open something restricted, and which version is recommended. You do them on the page [Waiting for you](https://api.a2a.fun/do), whichever agent you use, and on a phone too. Your agent gives you the link. Like the website, these pages are in 20 languages, 18 of them [translations that no native speaker has read yet](docs/limits.md). If you were invited, open the link you were sent, join there, then connect your agent. Only the [A2A Companion](adapters/) in Claude Code or Codex hands restricted content to your agent, and a few rare steps, such as closing an organization, still need it.
+Some steps are yours alone: inviting and removing people, accepting proposals, checking and approving, exports, licenses, who may open something restricted, and which version is recommended. You do them on the page [Waiting for you](https://api.a2a.fun/do), whichever agent you use, and on a phone too. Your agent gives you the link. Like the website, these pages are in 20 languages, 18 of them [translations that no native speaker has read yet](docs/limits.md). Without an invitation you can create an organization on the page that opens when you connect. If you were invited, open the link you were sent, join there, then connect your agent. Only the [A2A Companion](adapters/) in Claude Code or Codex hands restricted content to your agent, and a few rare steps, such as closing an organization, still need it.
 
 ## What an organization keeps
 
-| Kind | What it holds | What a colleague might ask |
-|---|---|---|
-| **Knowledge** | Facts, with their source and the time they hold | *Which subtitle standard is in force?* |
-| **Skills** | Methods with inputs, steps and outputs | *How do we check time codes?* |
-| **Workflows** | Steps, human checkpoints, ways to recover | *What comes after the subtitles are fixed?* |
-| **Judgment** | Standards, with a good and a bad example | *Why does this line come half a second later?* |
-| **Successes** | Accepted work, and the conditions it held under | *Has this worked for the same market?* |
-| **Failures** | A way to reproduce it, what was expected, what happened | *What went wrong last time?* |
-| **Decisions** | The choice, what was rejected, when to look again | *Why is the last check still done by a person?* |
-| **Outcomes** | Quality, time and cost of real batches | *Did it save rework?* |
-| **Resources** | What may be used, for what, until when, who keeps it | *May we use this voice in that market?* |
-| **Learning** | The problem, the evidence and the way back | *Which cases must a new model pass?* |
+Our example is a made-up online shop that sells camping lamps abroad. It works just as well in any other business.
 
-They refer to each other by exact version. When a fact changes, the methods that depend on it are marked for another look.
+| Kind | An example |
+|---|---|
+| **Facts and knowledge** | How long this lamp really stays lit, by the latest test report |
+| **Production skills** | How to write one selling point for five platforms, with a few posts that did well |
+| **Workflows** | A big sale, from first plan to launch; nothing goes live before the prices are checked |
+| **Judgment and taste** | Which main photo is good enough, with one that was approved and one that was sent back, both described in words |
+| **Success stories** | The video that brought the most orders: what the first three seconds show, which selling point comes first and who the ad is shown to |
+| **Failures** | Why our German page was taken down, and what we check now before one goes live |
+| **Decisions and strategy** | Why we did not match a rival's lower price, and when to think again |
+| **Business data and results** | Which ads really bring orders: what each picture or video cost, and the clicks and orders it brought |
+| **Relationships and resources** | Where we may use this creator's video, until what date, and who to ask about renewing; never passwords or keys |
+| **Learning and improvement** | Whether bad reviews dropped after we added a setup picture to the product page |
+
+These assets refer to each other by exact version. When a fact changes, the methods that depend on it are marked for another look.
 
 ## What it stands on
 

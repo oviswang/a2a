@@ -8,7 +8,7 @@
     "nav": "Navegação principal",
     "nav-idea": "Nossa ideia",
     "nav-connect": "Conectar um agente",
-    "nav-assets": "Conhecimento compartilhado",
+    "nav-assets": "Ativos compartilhados",
     "nav-story": "Um exemplo",
     "invite": "Convite?",
     "menu": "Menu",
@@ -24,10 +24,8 @@
     "film-play": "Reproduzir a animação de papel",
     "film-pause": "Pausar a animação de papel",
     "film-resume": "Continuar a animação de papel",
-    "choose-client": "Escolha um agente",
-    "crease": "Por que isso importa",
+    "choose-client": "Primeiro, escolha o agente que você já usa",
     "idea-label": "Nossa ideia",
-    "idea-label-en": "",
     "idea-title": "Cada pessoa tem seu próprio agente.\nCada organização deveria ter sua própria inteligência coletiva.",
     "idea-lead": "Infraestrutura de aprendizado organizacional e inteligência coletiva para agentes de uso geral.",
     "idea-1": "Pessoas e agentes trabalhando juntos: é aí que tudo começa.",
@@ -35,14 +33,12 @@
     "idea-3": "A organização que evolui por conta própria continua crescendo.",
     "idea-4": "Tudo se mede pelos resultados reais do negócio.",
     "idea-close": "Modelos podem ser trocados. Skills podem ser aposentadas. Mas a sabedoria da organização precisa continuar se acumulando.",
-    "assets-label": "Conhecimento compartilhado",
-    "assets-label-en": "",
-    "assets-title": "O que seus colegas já comprovaram,\nseu agente também pode usar.",
-    "assets-lead": "Veja o exemplo de um estúdio de microdramas. Escolha um tipo de conhecimento e descubra o que uma equipe pode guardar.",
-    "assets-list": "Dez tipos de conhecimento",
-    "story-label": "Um exemplo · estúdio fictício",
-    "story-label-en": "",
-    "story-title": "Como um retrabalho\npode ajudar o próximo colega?",
+    "assets-label": "Ativos compartilhados",
+    "assets-title": "O que uma organização aprende\npode virar dez tipos de ativos.",
+    "assets-lead": "O exemplo é uma loja online inventada que vende lanternas de camping para outros países. Funciona igual em qualquer outro negócio.",
+    "assets-list": "Dez tipos de ativos compartilhados",
+    "story-label": "Um exemplo · pessoas e empresa inventadas",
+    "story-title": "Como o bom método de uma pessoa\najuda o próximo colega?",
     "story-list": "Etapas do exemplo",
     "next": "Próximo",
     "next-to": "Próximo · {step}",
@@ -51,9 +47,9 @@
     "close": "Fechar",
     "copied": "Copiado para a área de transferência",
     "copy-title": "Toque e segure ou selecione o texto para copiar",
-    "copy-ask": "Copiar pergunta",
     "copy-example": "Copiar exemplo",
     "copy-command": "Copiar comando",
+    "copy-address": "Copiar endereço",
     "how": "Como conectar",
     "how-title": "Como conectar {client}",
     "badge-closed": "Ainda não aberto",
@@ -65,16 +61,9 @@
     "help-later": "Estes passos só vão funcionar depois que as conexões forem abertas.",
     "invite-title": "Recebeu um convite?",
     "agents-label": "Diretório de agentes",
-    "agents-label-en": "",
     "agents-title": "Siga com o agente que você já conhece.",
-    "agents-lead": "A maioria dos agentes mais usados pode se conectar ao A2A.FUN, quase sempre do mesmo jeito: você adiciona o serviço e depois faz login com sua própria conta. Veja como adicionar {count} agentes, começando pelos mais comuns.",
+    "agents-lead": "Abra o agente que você já usa, siga os passos dele para adicionar o A2A.FUN e depois faça login. Há {count} aqui, e você também pode buscar pelo nome.",
     "agents-search": "Buscar agentes, ex.: Claude",
-    "ways-title": "Formas de conectar",
-    "ways-direct": "A maioria dos agentes: adicione o endereço e faça login. Nada mais para instalar.",
-    "ways-helper": "Alguns precisam de um pequeno programa auxiliar de código aberto no seu computador.",
-    "ways-admin": "Alguns são configurados pelo seu administrador.",
-    "ways-none": "Alguns ainda não podem ser conectados. Selecione-os para ver o motivo.",
-    "ways-companion": "Opcional para Claude Code e Codex: {companion}, um pequeno programa no seu computador que mostra o que você compartilha antes de sair dele. Você não precisa dele para se conectar.",
     "way-tap": "Link com o endereço preenchido",
     "way-settings": "Adicionar nas configurações",
     "way-command": "Com um comando",
@@ -82,8 +71,7 @@
     "way-type": "Digitar no agente",
     "way-helper": "Com um programa auxiliar",
     "way-admin": "Configurado por um administrador",
-    "way-none": "Ainda não é possível",
-    "agents-none": "Não está no diretório. Mesmo assim, ele pode se conectar se aceitar MCP remoto e permitir que você faça login com sua própria conta.",
+    "agents-none": "Não encontramos. Você pode começar com o Claude ou o ChatGPT. Um agente que não está na lista também pode se conectar se aceitar MCP remoto e permitir que você faça login com sua própria conta.",
     "agents-shown": "Agentes exibidos: {count}",
     "group-coding": "Agentes de programação",
     "group-personal": "IA pessoal",
@@ -115,7 +103,7 @@
     "legal-in": "(em inglês e chinês)",
     "agent-inside": "Para adicionar o serviço, digite este comando no agente.",
     "agent-chat": "Para adicionar o serviço, envie esta frase ao agente no chat.",
-    "agent-link": "Abrir a página, com o endereço já preenchido",
+    "agent-link": "Adicionar A2A.FUN, endereço já incluído",
     "agent-app": "Adicionar no aplicativo instalado, com o endereço já preenchido",
     "agent-app-none": "Se nada acontecer, o aplicativo não está instalado neste aparelho.",
     "agent-other": "Ou adicione você mesmo. Use só uma das duas formas:",
@@ -141,12 +129,12 @@
     "note-program": "Trata-se do programa no seu computador, não da versão para servidor: nela, todos usariam o mesmo login.",
     "agent-cannot": "No momento, não é possível conectá-lo ao A2A.FUN.",
     "cannot-maker": "Não encontramos um lugar onde uma pessoa possa adicionar outro serviço a ele.",
-    "cannot-key": "Ele só aceita uma chave fixa e não permite que cada pessoa faça login com a própria conta.",
+    "cannot-key": "Ele não permite que cada pessoa faça login com a própria conta.",
     "cannot-id": "Só um administrador pode conectá-lo, e ele pede um ID e um segredo. Ainda não fornecemos esses dados.",
     "cannot-shared": "Todos usariam o mesmo login, por isso não oferecemos.",
     "cannot-engine": "Ele executa modelos para outros agentes. Conecte o agente que você inicia com ele.",
     "cannot-unknown": "Ainda não conseguimos confirmar uma forma de conectá-lo.",
-    "cannot-instead": "Em vez dele, você pode usar: {agents}",
+    "cannot-instead": "Para usar o A2A.FUN, você pode escolher: {agents}",
     "agents-more": "Mostrar mais {count}",
     "then-opens": "A página de login abre sozinha.",
     "then-asks": "Quando ele pedir login, faça isso no navegador.",
@@ -174,25 +162,26 @@
     "other": "Outro",
     "other-called": "outros agentes",
     "other-help": "Um agente pode se conectar se aceitar MCP remoto e permitir que você faça login com sua própria conta. Nas configurações dele, procure “MCP” ou “Conectores” (“Connectors”). Digite este endereço, escolha Streamable HTTP como tipo e OAuth como forma de login.",
-    "after-title": "Depois de conectar",
-    "after-page": "A primeira conexão abre uma página de autorização. Confira o nome do aplicativo que quer se conectar e escolha uma organização. Se você ainda não tiver nenhuma, pode criar uma ali mesmo. Se quiser que seu agente busque métodos por conta própria enquanto você trabalha, marque “{tick_lookup}”. Um proprietário da organização também precisa permitir. Depois, trabalhe como sempre.",
-    "after-change": "Na página {connections}, você pode ativar ou desativar a busca automática, ou desconectar um agente, a qualquer momento.",
-    "after-stop": "Para trocar ou parar: primeiro remova a2a do agente e depois desconecte na página {connections}. Remover só do agente não encerra o acesso.",
+    "after-title": "Como usar depois de conectar",
+    "after-page": "Na primeira vez que você conecta, uma página se abre e pede sua permissão. Confira o nome do agente e escolha uma organização. Se você ainda não tiver nenhuma, pode criar uma ali mesmo. Se quiser que seu agente busque métodos por conta própria enquanto você trabalha, marque “{tick_lookup}”. Um proprietário da organização também precisa permitir. Depois, trabalhe como sempre.",
+    "after-change": "Na página “{connections}”, você pode ativar ou desativar a busca automática, ou desconectar um agente, a qualquer momento.",
+    "after-stop": "Para trocar ou parar: primeiro remova a2a do agente e depois desconecte na página “{connections}”. Remover só do agente não encerra o acesso.",
     "connections": "Minhas conexões",
     "after-try-lead": "Depois de conectar, experimente primeiro esta frase:",
     "after-try": "Veja se a minha organização tem um método para este trabalho.",
-    "after-prompts": "Quando seu agente pedir para usar uma ferramenta, você pode escolher “não perguntar de novo” para suggest_assets, get_version e report_use. Para qualquer outra ferramenta, leia cada pedido antes de aceitar.",
-    "after-do": "Você mesmo convida membros, aceita propostas, revisa e aprova na página {do}. Ela funciona com qualquer agente e também no celular.",
+    "after-keep": "Sua organização é nova e ainda não tem métodos? Quando um trabalho der certo, diga ao seu agente: “Guarde para todos como acabei de fazer isto.” O texto só vai para a organização depois que você ler tudo e confirmar.",
+    "after-prompts": "Quando seu agente pedir sua permissão, você pode escolher “não perguntar de novo” para buscar um método (suggest_assets), ler o método (get_version) e registrar que você o usou (report_use). Para todo o resto, leia cada pedido antes de aceitar.",
+    "after-do": "É você quem convida colegas, e revisa e aprova os métodos que eles guardam, na página “{do}”. Ela também funciona no celular.",
     "do-link": "Aguardando você",
     "invite-3": "O convite não aparece? Provavelmente você fez login com outra conta. Clique em “{press_another}”[ (usar outra conta)] e faça login com a que recebeu o convite.",
-    "invite-own": "Quer convidar alguém? Os proprietários de uma organização fazem isso na página {do} e recebem lá um texto para repassar.",
+    "invite-own": "Quer convidar alguém? Os proprietários de uma organização fazem isso na página “{do}” e recebem lá um texto para repassar.",
     "invite-link": "Ver os passos para o seu agente",
     "privacy-1": "Suas conversas, seus arquivos e seu código do dia a dia ficam no seu próprio agente. Eles não são enviados automaticamente ao A2A.FUN.",
     "privacy-2": "Quando você compartilha algo, o texto escolhido chega primeiro ao A2A.FUN para que você confira tudo. Ele só passa para a organização que você escolheu depois que você confirma; caso contrário, é apagado. Dentro da organização, só os membros com permissão podem ver. Textos curtos, como um comentário, um problema, um acompanhamento, uma nota de checagem ou o resultado de um teste, não têm página de confirmação: seu agente mostra as palavras exatas no chat e só envia depois do seu sim.",
     "privacy-3": "A busca automática vem desativada por padrão. Quando está ativada, ela envia apenas informações curtas, como o tipo de trabalho e o idioma, e também qual método foi usado, com um nome curto da tarefa. Você pode desativá-la a qualquer momento.",
     "privacy-4": "Depois de sair de uma organização, você não pode mais ver o conteúdo dela. O que você já compartilhou continua na organização, e as cópias que outras pessoas baixaram não podem ser recolhidas.",
     "join-title": "Entre em uma organização em três passos",
-    "join-lead": "Alguém convidou você para uma organização no A2A.FUN. Você continua com o agente que já usa.",
+    "join-lead": "Alguém convidou você para uma organização no A2A.FUN. Depois de entrar, seu agente pode usar os métodos que seus colegas já verificaram. Você continua com o agente que já usa, como o Claude ou o ChatGPT.",
     "join-1": "Abra o link que você recebeu",
     "join-other": "Outro agente",
     "join-other-more": "Abra as configurações do seu agente, procure “Conectores” (“Connectors”) ou “MCP” e adicione este endereço:",
@@ -205,111 +194,99 @@
     "join-3-more": "Ao conectar, uma página se abre. Confira se a sua organização está escolhida e clique em “{press_allow}”[ (permitir a conexão)]. Se quiser que seu agente busque métodos por conta própria enquanto você trabalha, marque antes ali “{tick_lookup}”. Um proprietário da organização também precisa permitir. Sem marcar, peça ao seu agente quando precisar de um método.",
     "join-help": "Se algo não der certo",
     "join-again": "Seu agente já está conectado ao A2A.FUN? Então não há mais nada para adicionar. Só se ele ainda não usa esta organização, desconecte, conecte de novo e escolha esta.",
-    "join-lost": "Perdeu o link? Faça login na página {do}: seu convite também está lá.",
+    "join-lost": "Perdeu o link? Faça login na página “{do}”: seu convite também está lá.",
     "join-refused": "O login foi recusado? Abra o link que você recebeu no navegador do celular, não dentro de um aplicativo de mensagens.",
     "join-expired": "O convite expirou? Peça a quem convidou você que envie um novo.",
-    "join-safe": "Não há nada para preencher nesta página. Nunca envie senhas ou chaves a ninguém nem as cole em uma conversa."
+    "join-safe": "Não há nada para preencher nesta página. Nunca envie senhas ou chaves a ninguém nem as cole em uma conversa.",
+    "hero-line": "Os métodos verificados pelos colegas ficam na organização, para o agente de cada pessoa.",
+    "start-title": "Como começar",
+    "start-lead": "Seu agente é o assistente de IA que você já usa, como o Claude ou o ChatGPT. Não precisa de convite, são só três passos e, por enquanto, é grátis.",
+    "start-1": "Escolha seu agente",
+    "start-1-more": "Encontre o que você já usa e siga os passos dele para adicionar o A2A.FUN. Em alguns agentes, isso só dá para fazer no computador.",
+    "start-2": "Faça login e crie uma organização",
+    "start-2-more": "Ao conectar, uma página se abre. Faça login com o Google, escolha “{press_new}”[ (criar uma nova organização)] e digite um nome. Se quiser que seu agente busque métodos por conta própria enquanto você trabalha, marque “{tick_lookup}”; você pode desativar isso a qualquer momento. Por fim, clique em “{press_allow}”[ (permitir a conexão)].",
+    "start-3": "Convide seus colegas",
+    "start-3-more": "Abra a página “{do}” com a mesma conta do Google, clique em “{press_invite}”[ (convidar)] e digite o e-mail que seu colega usa para fazer login no Google. Escolha “{role_maintainer}”[ (responsável)] para pelo menos uma pessoa: os métodos que você guarda precisam ser revisados e aprovados por outra pessoa antes que todos possam usá-los. A página mostra um texto para você enviar ao seu colega.",
+    "start-invited": "Já recebeu um convite? Veja como entrar",
+    "connect-private": "Suas conversas e seus arquivos não são enviados automaticamente para nós.",
+    "connect-free": "O serviço é novo e, por enquanto, gratuito."
   },
   "assets": [
     {
       "name": "Fatos e conhecimento",
-      "label": "",
-      "title": "Padrão de entrega das legendas",
-      "body": "Registre o formato, a taxa de quadros e a data de início confirmados pelo cliente. Antes de entregar, consulte a versão atual para não trazer exigências do projeto anterior.",
-      "ask": "Quem confirma o padrão de entrega das legendas desta série e qual versão está valendo?"
+      "title": "Quanto tempo esta lanterna fica acesa",
+      "body": "Bateria, resistência à água e medidas vêm do laudo de teste mais recente. Assim, os textos saem corretos e sem exagero."
     },
     {
       "name": "Skills de produção",
-      "label": "",
-      "title": "Checagem dos timecodes das legendas",
-      "body": "Reúna no mesmo lugar o método, um exemplo e as condições de uso. Quem acabou de chegar pode checar a mesma amostra no próprio agente.",
-      "ask": "Encontre o método de checagem de legendas já verificado pelo estúdio. Primeiro, mostre o que ele precisa receber."
+      "title": "Um ponto forte, cinco plataformas",
+      "body": "O tamanho do texto, o tom e o jeito de começar em cada plataforma. Com alguns posts que deram certo."
     },
     {
       "name": "Fluxos de produção",
-      "label": "",
-      "title": "Do master ao vídeo localizado",
-      "body": "Primeiro se confere o master. Depois vêm a tradução, a revisão dos tempos e a aprovação do vídeo final. Cada etapa registra o que entrega e em que casos precisa ser refeita.",
-      "ask": "No fluxo de entrega desta série, o que mais precisa ser checado depois de corrigir as legendas?"
+      "title": "Grande promoção: do plano ao lançamento",
+      "body": "Definir o tema, criar as peças, conferir os preços, publicar e ver como foi. Sem preço conferido, nada vai ao ar."
     },
     {
       "name": "Critério e gosto",
-      "label": "",
-      "title": "Até que ponto segurar o suspense",
-      "body": "Duas traduções diferentes da mesma legenda, com anotações. O editor ficou com a segunda, porque a primeira entregava a reviravolta antes da troca de cena.",
-      "ask": "Cite os trechos aprovados e os devolvidos e explique por que a legenda deve entrar meio segundo mais tarde aqui."
+      "title": "Qual foto principal pode ser publicada",
+      "body": "Duas fotos descritas em palavras: uma aprovada, outra devolvida. Ao lado de cada uma, o motivo."
     },
     {
       "name": "Casos de sucesso",
-      "label": "",
-      "title": "Um master bilíngue aprovado de primeira",
-      "body": "Vincule a versão entregue, a referência do vídeo final, o registro de aprovação e o mercado a que se destina. Antes de reutilizar, explique em que condições o caso deu certo.",
-      "ask": "Encontre um caso do mesmo mercado e com a mesma duração que tenha sido aprovado de primeira."
+      "title": "O vídeo que trouxe mais pedidos",
+      "body": "Os três primeiros segundos, a vantagem que vem primeiro e o público do anúncio. No próximo produto, começamos por aí."
     },
     {
       "name": "Falhas e lições",
-      "label": "",
-      "title": "Legendas vizinhas marcadas por engano",
-      "body": "Uma legenda terminava em 1000 ms e a seguinte começava exatamente em 1000 ms. A regra antiga tratava isso como sobreposição, e a equipe criou um teste para o caso.",
-      "ask": "Quais alarmes falsos já causaram retrabalho? Me dê um exemplo que eu possa reproduzir."
+      "title": "Por que tiraram do ar nossa página alemã",
+      "body": "A tradução usava termos que a plataforma proíbe. Agora, em cada idioma, conferimos as palavras proibidas antes de publicar."
     },
     {
       "name": "Decisões e estratégia",
-      "label": "",
-      "title": "Por que a aprovação final ainda é humana",
-      "body": "Os líderes de criação decidiram deixar a checagem dos timecodes com uma ferramenta, mas as cenas de reviravolta continuam sendo confirmadas pelo editor. Ficam registradas as alternativas consideradas e as condições para rever a decisão.",
-      "ask": "Quais decisões limitam a entrega automática? Quando elas podem ser reavaliadas?"
+      "title": "Por que não igualamos o preço de um rival",
+      "body": "Calculamos a margem e vimos outras saídas. Os motivos ficam anotados, e também quando repensar."
     },
     {
       "name": "Números do negócio",
-      "label": "",
-      "title": "Custo de cada vídeo aprovado",
-      "body": "Guarde o lote, a versão da skill, as horas de retrabalho e o número de vídeos aprovados. O custo de produção e a taxa de visualização completa após o lançamento são apurados separadamente.",
-      "ask": "Compare o custo por vídeo aprovado das duas versões e liste os fatores que não dá para comparar diretamente."
+      "title": "Quais anúncios trazem pedidos de verdade",
+      "body": "Quanto custou cada imagem ou vídeo e quantos cliques e pedidos trouxe. Quando testamos algo novo, dá para comparar."
     },
     {
       "name": "Relações e recursos",
-      "label": "",
-      "title": "Onde vale a licença de uma voz",
-      "body": "Um índice das vozes liberadas para uso, com regiões licenciadas, prazos e contatos. As credenciais ficam no sistema de origem.",
-      "ask": "Esta dublagem pode ser usada no mercado de destino? Se faltar algum comprovante de licença, aponte."
+      "title": "Ainda podemos usar o vídeo deste criador?",
+      "body": "Em quais plataformas, até que data e com quem falar para renovar. É fácil encontrar tudo."
     },
     {
       "name": "Aprendizado e melhoria",
-      "label": "",
-      "title": "Transformar retrabalho em teste de regressão",
-      "body": "Mantenha juntos a reprodução do alarme falso, a regra revisada, a verificação independente e a versão para a qual voltar. Quando o modelo mudar, rode estes casos de novo antes de recomendar o método.",
-      "ask": "Que problemas a nova versão corrigiu? Que casos precisam ser testados de novo depois da troca de modelo?"
+      "title": "Depois da imagem que ensina a montar",
+      "body": "Muitas avaliações ruins eram sobre a montagem, e incluímos uma imagem. Se elas caírem mesmo em um mês, outros produtos terão uma."
     }
   ],
   "story": [
     {
-      "name": "Compartilhar um método",
-      "label": "Claude Code",
-      "who": "Lin · Claude Code",
-      "quote": "Deixe para o estúdio o método de checagem de legendas que acabei de usar.",
-      "body": "Primeiro, Lin confirma o que será compartilhado: só os passos da checagem e duas legendas inventadas, sem o vídeo original, o nome do cliente nem conversas particulares. Depois da confirmação de Lin, o método é enviado. O responsável pela manutenção aceita o método e, após uma verificação independente, ele vira a v1."
+      "name": "Guardar o método",
+      "who": "Lin, gestão da loja · Claude",
+      "quote": "Acabei de escrever a página do produto para o Japão. Guarde o método para todos.",
+      "body": "Lin lê primeiro o que vai ser guardado: só o método, sem números de vendas nem conversa. Só vai para a organização depois que Lin confirma."
     },
     {
-      "name": "Um colega reutiliza",
-      "label": "Codex",
-      "who": "Zhou · Codex",
-      "quote": "Me ajude a checar o novo vídeo com o método do estúdio.",
-      "body": "Zhou encontra a v1 no estúdio. Na checagem, uma legenda começa exatamente onde a outra termina, mas a ferramenta aponta sobreposição. Zhou envia apenas timecodes anônimos. O vídeo original fica no próprio computador."
+      "name": "Um colega revisa",
+      "who": "Chen, responsável pela revisão",
+      "quote": "Testei com outro produto e também funcionou.",
+      "body": "Ninguém aprova o próprio método. Os agentes dos colegas só usam o método depois que Chen revisa e aprova."
     },
     {
-      "name": "Corrigir a regra",
-      "label": "Review",
-      "who": "O editor · revisão humana",
-      "quote": "Se os tempos forem iguais, pode passar. Se começar um milissegundo antes, ainda tem que avisar.",
-      "body": "A v1 e a v2 são comparadas nas mesmas amostras. O editor confirma que o caso do limite passa e que as sobreposições reais continuam sendo encontradas. A versão antiga e o motivo da mudança ficam guardados."
+      "name": "Usar na hora",
+      "who": "Zhou, novo colega · ChatGPT",
+      "quote": "Vamos lançar um produto novo no Japão. Temos um método para escrever a página do produto?",
+      "body": "O agente de Zhou encontra o método de Lin e escreve com ele um primeiro rascunho. Zhou não precisa começar do zero nem perguntar a Lin."
     },
     {
-      "name": "Passar o bastão",
-      "label": "Handoff",
-      "who": "Um novo colega · sessão separada",
-      "quote": "Quem criou já saiu. Como saber se esta versão ainda funciona?",
-      "body": "Em uma nova sessão do estúdio, o colega lê a v2, que tem permissão para usar, e refaz a checagem com uma amostra inédita. Registra alarmes falsos, erros que passaram e tempo de retrabalho e só então decide se vale recomendar o método."
+      "name": "Melhorar o método",
+      "who": "Zhou · ChatGPT",
+      "quote": "Este tem bateria, então a página precisa de uma frase sobre o envio. Inclua isso no método.",
+      "body": "Zhou confirma, e um colega revisa e aprova. Assim, a próxima pessoa com um produto com bateria não vai esquecer."
     }
   ]
 }

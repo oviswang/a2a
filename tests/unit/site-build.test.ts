@@ -25,7 +25,7 @@ function copyOfSources(): string {
 type Agent = { id: string; name: string; vendor: string; group: string; usual?: true; state: string; add?: string; snippet?: unknown; then?: Record<string, unknown>; older?: { snippet: string }; link?: string; needs?: string[]; aliases?: string[]; docs: string; path?: string | Record<string, string>; serves?: string; solo?: true; each?: string; alone?: string; notes?: string[]; why?: string; instead?: string[] }
 const directory = (root = ROOT) => JSON.parse(readFileSync(join(root, 'site/agents.json'), 'utf8')) as { front: string[]; makers: Record<string, string[]>; agents: Agent[] }
 /** What a product mainly is for the person who uses it, in the order shown. */
-const KINDS = ['coding', 'personal', 'client', 'builder', 'business']
+const KINDS = ['personal', 'coding', 'client', 'builder', 'business']
 const connects = (a: Agent): boolean => ['tested', 'documented', 'bridge'].includes(a.state)
 function editAgent(root: string, id: string, change: Record<string, unknown>): void {
   const data = directory(root)
@@ -68,7 +68,7 @@ test('with an endpoint every tab and every listed agent can be added, and nothin
     }
     for (const page of [html, all]) assert.ok(page.includes(String(listed.length)), `${lang} says how many`)
     for (const code of [html, all, join_].join('').match(/<code id="(?![\w-]+-(run|serves)-)[^>]*>[^<]*/g)!) assert.ok(code.includes(REAL), code)
-    assert.doesNotMatch((html + all + join_).replace(/ data-(text|next)="[^"]*"/g, ''), /class="state"|\{endpoint|\{register|\{base64|\{(count|path|node|companion)\}|\{\{/)
+    assert.doesNotMatch((html + all + join_).replace(/ data-(text|next)="[^"]*"/g, ''), /class="state"|\{endpoint|\{register|\{base64|\{(count|path|node)\}|\{\{/)
   }
   for (const file of ['index.html', 'agents/index.html', 'join/index.html']) assert.doesNotMatch(readFileSync(join(out, file), 'utf8'), /未实测|待验证|未开放|尚未|待确认|试运行/, file)
   for (const file of ['en/index.html', 'en/agents/index.html', 'en/join/index.html']) assert.doesNotMatch(readFileSync(join(out, file), 'utf8'), /not tested|not verified|untested|unverified/i, file)
@@ -142,9 +142,9 @@ test('one-click addresses carry the endpoint in the form the maker asks for', ()
   assert.deepEqual(JSON.parse(Buffer.from(link('replit.com').get('mcp')!, 'base64').toString()), { displayName: 'A2A.FUN', baseUrl: REAL })
 })
 
-/** The ways that people are shown, in their order. Worked out here again from the entry, so that the build cannot say something else than the steps. */
-const WAYS = ['tap', 'settings', 'command', 'file', 'type', 'helper', 'admin', 'none']
-const wayOf = (a: Agent): string => !connects(a) ? 'none' : a.state === 'bridge' ? 'helper' : a.link ? 'tap' : a.needs?.includes('admin') ? 'admin' : ['inside', 'chat'].includes(a.add!) ? 'type' : a.add!
+/** How an agent is added, in one word. Worked out here again from the entry, so that the build cannot say something else than the steps. */
+const WAYS = ['tap', 'settings', 'command', 'file', 'type', 'helper', 'admin']
+const wayOf = (a: Agent): string => a.state === 'bridge' ? 'helper' : a.link ? 'tap' : a.needs?.includes('admin') ? 'admin' : ['inside', 'chat'].includes(a.add!) ? 'type' : a.add!
 function textOf(lang: string): Record<string, string> {
   const { text } = JSON.parse(readFileSync(join(ROOT, `site/locales/${lang}.json`), 'utf8')) as { text: Record<string, string> }
   // The two pages of the service go by the names they have there, once they speak the language.
@@ -154,31 +154,74 @@ function textOf(lang: string): Record<string, string> {
 const seen = (s: string): string => s.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`)
 const itemIn = (html: string, id: string): string => html.split(`<li id="agent-${id}"`)[1]!.split('</li>')[0]!
 
-test('every agent shows exactly one way in, and the part above the list counts the ways that exist', () => {
-  const root = copyOfSources(), out = join(root, 'out'), { agents } = directory()
-  assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: REAL }, root).code, 0)
+test('every agent shows exactly one way in, and the list comes without a part about ways, programs or agents that cannot be connected', () => {
+  const out = join(tempDir(), 'out'), { agents } = directory()
+  assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: REAL }).code, 0)
   for (const lang of ['zh-CN', ...LANGS]) {
     const text = textOf(lang), at = lang === 'zh-CN' ? '' : lang, all = readFileSync(join(out, at, 'agents/index.html'), 'utf8')
     for (const html of [readFileSync(join(out, at, 'index.html'), 'utf8'), all]) {
-      assert.deepEqual([...html.matchAll(/<button type="button" class="js" data-way="(\w+)" aria-pressed="false">([^<]*) <span>(\d+)<\/span><\/button>/g)].map(m => m.slice(1)),
-        WAYS.map(w => [w, seen(text[`way-${w}`]!), String(agents.filter(a => wayOf(a) === w).length)]), lang)
-      const companion = seen(text['ways-companion']!).split('{companion}'); assert.equal(companion.length, 2); const optional = `${companion[0]}<a href="https://github.com/oviswang/a2a/tree/main/adapters" rel="noopener noreferrer" target="_blank">A2A Companion</a>${companion[1]}`
-      assert.equal(html.split(optional).length, 2); assert.ok(html.indexOf(optional) > html.lastIndexOf('class="group"'), `${lang}: the optional program is named once, below the list, so that whoever presses a way sees its agents next`)
-      assert.ok(html.includes(`<p id="shown" class="js" role="status" data-text="${seen(text['agents-shown']!)}"></p>`), `${lang}: how many are shown is said aloud`)
-      assert.ok(html.indexOf('data-way="tap" aria-pressed') < html.indexOf('id="find"') && html.indexOf('id="find"') < html.indexOf('class="group"'), 'above the list')
+      assert.doesNotMatch(html, /data-way|ways-in|A2A Companion/, lang)
+      assert.ok(html.includes(`<p id="shown" class="js" role="status" data-text="${seen(text['agents-shown']!)}"></p>`), `${lang}: how many are found is said aloud`)
+      assert.ok(html.indexOf('id="find"') < html.indexOf('class="group"'), 'above the list')
     }
+    // What is counted can be connected.
+    assert.deepEqual([...all.matchAll(/<h3>[^<]*<span>(\d+)<\/span><\/h3>/g)].map(m => Number(m[1])), KINDS.map(k => agents.filter(a => a.group === k && connects(a)).length), lang)
     for (const a of agents) {
-      const item = itemIn(all, a.id); assert.ok(item.startsWith(` data-way="${wayOf(a)}"`), `${lang} ${a.id}`)
+      const item = itemIn(all, a.id)
       assert.equal(WAYS.filter(w => item.includes(`<em>${seen(text[`way-${w}`]!)}</em>`)).join(), connects(a) ? wayOf(a) : '', `${lang} ${a.id}`)     // those that cannot be connected say it in a sentence
     }
     // Short words for people: no protocol, no program for insiders, none of our own notes.
-    for (const key of Object.keys(text).filter(k => /^ways?-/.test(k))) assert.doesNotMatch(text[key]!, /\b(MCP|OAuth|HTTP|SSE|JSON|npx|stdio|plugin|bridge|documented|tested)\b/i, `${lang} ${key}`)
+    for (const w of WAYS) assert.doesNotMatch(text[`way-${w}`]!, /\b(MCP|OAuth|HTTP|SSE|JSON|npx|stdio|plugin|bridge|documented|tested)\b/i, `${lang} ${w}`)
     assert.equal(new Set(WAYS.map(w => text[`way-${w}`])).size, WAYS.length, lang)
   }
-  // A way that no agent has is not named.
-  const data = directory(root); for (const a of data.agents) if (['inside', 'chat'].includes(a.add ?? '')) a.add = 'command'
-  writeFileSync(join(root, 'site/agents.json'), JSON.stringify(data)); assert.equal(buildSite('production', join(root, 'out2'), {}, root).code, 0)
-  assert.doesNotMatch(page(join(root, 'out2')), /data-way="type"/)
+})
+
+test('whoever has no invitation is told in three steps how to begin, with the names and pages of the service', () => {
+  const out = join(tempDir(), 'out'); assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: REAL }).code, 0)
+  for (const lang of ['zh-CN', ...LANGS]) {
+    const at = lang === 'zh-CN' ? '' : `${lang}/`, html = readFileSync(join(out, at, 'index.html'), 'utf8'), start = html.split('<section id="start"')[1]!.split('</section>')[0]!
+    assert.equal(start.match(/<li>/g)?.length, 3, lang)
+    assert.deepEqual([...start.matchAll(/ href="([^"]+)"/g)].map(m => m[1]), [`/${at}agents/`, toService(lang, '/do'), at ? `/${at}join/` : '/join/?lang=zh-CN'], lang)
+    // The menu and the end of the first screen lead there.
+    assert.equal(html.match(/ href="#start"/g)?.length, 2, lang)
+    assert.doesNotMatch(start, /\{|\}/, lang)
+  }
+  const step = (lang: string, n: number): string => readFileSync(join(out, lang, 'index.html'), 'utf8').split('<section id="start"')[1]!.split('<li>')[n]!
+  assert.match(step('', 2), /“创建新组织并固定使用它”[\s\S]*想让智能体在工作时自己查找方法，就勾选“工作时自动查找这个组织的方法”[\s\S]*“同意连接”/); assert.match(step('en', 2), /“Create a new organization and always use it”[\s\S]*If you want your agent to find methods while you work, tick “Look up this organization’s methods automatically while working”[\s\S]*“Allow connection”/)
+  assert.match(step('', 3), /“邀请成员、调整权限”[\s\S]*“维护人”[\s\S]*要由另一个人检查和批准[\s\S]*由你发给对方/); assert.match(step('en', 3), /“Invite and set permissions”[\s\S]*“Maintainer”[\s\S]*somebody else has to check and approve[\s\S]*pass on yourself/)
+})
+
+test('the first screen says to pick an agent, makes the page that is filled in already the main button, and names what cannot be done on a phone', () => {
+  const out = join(tempDir(), 'out'); assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: REAL }).code, 0)
+  for (const lang of ['zh-CN', ...LANGS]) {
+    const html = readFileSync(join(out, lang === 'zh-CN' ? '' : lang, 'index.html'), 'utf8'), text = textOf(lang), panel = (id: string) => html.split(`<div id="panel-client-${id}"`)[1]!.split('role="tabpanel"')[1]!
+    assert.ok(html.includes(`<p id="choose" class="js">${seen(text['choose-client']!)}</p>\n<div id="choices" class="js" role="tablist" aria-labelledby="choose">`), lang)
+    assert.match(panel('claude'), /<a class="open action" href="https:\/\/claude\.ai\/[^>]*>[^<]+<\/a><code id="command-claude"/)
+    assert.equal(panel('claude').match(/class="[^"]*\baction\b/g)?.length, 1, `${lang}: one main button`)
+    for (const id of ['claude', 'chatgpt', 'other']) assert.ok(panel(id).includes(seen(text['copy-address']!)), `${lang} ${id}`)
+    for (const key of ['need-computer', 'note-no-phone']) for (const id of directory().front) assert.equal(panel(id).includes(seen(text[key]!)), id === 'chatgpt', `${lang} ${id} ${key}`)
+  }
+})
+
+test('after connecting one reads what to try, what to do in an organization that is still empty, and last how to stop', () => {
+  const out = join(tempDir(), 'out'); assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: REAL }).code, 0)
+  for (const lang of ['zh-CN', ...LANGS]) {
+    const text = textOf(lang), dialog = readFileSync(join(out, lang === 'zh-CN' ? '' : lang, 'index.html'), 'utf8').split('<dialog id="after-dialog"')[1]!.split('</dialog>')[0]!
+    const at = ['after-try', 'after-keep', 'after-prompts', 'after-stop'].map(key => dialog.indexOf(seen(text[key]!).split('{')[0]!)); assert.ok(at.every((n, i) => n > (at[i - 1] ?? 0)), `${lang} ${at}`)
+  }
+  assert.match(textOf('zh-CN')['after-keep']!, /看过全文并确认以后，才会交给组织/); assert.match(textOf('en')['after-keep']!, /only after you have read all of it and confirmed/)
+})
+
+test('the join page says what is sent and what it costs, the front page only that it is free, as the privacy policy and the terms have it', () => {
+  const out = join(tempDir(), 'out'); assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: REAL }).code, 0)
+  for (const lang of ['zh-CN', ...LANGS]) for (const file of ['index.html', 'agents/index.html', 'join/index.html']) {
+    const html = readFileSync(join(out, lang === 'zh-CN' ? '' : lang, file), 'utf8'), text = textOf(lang), said = html.split('<p class="before">'), here = file.startsWith('join'); assert.equal(said.length, here ? 2 : 1, `${lang} ${file}`)
+    for (const key of ['connect-private', 'connect-free']) assert.equal((here ? said[1]!.split('</p>')[0]! : html).includes(seen(text[key]!)), here, `${lang} ${file} ${key}`)
+  }
+  for (const [lang, free] of [['', /<p>[^<]*只要三步，目前免费。<\/p>\n<ol>/], ['en', /<p>[^<]*it is free for now\.<\/p>\n<ol>/]] as const) assert.match(readFileSync(join(out, lang, 'index.html'), 'utf8').split('<section id="start"')[1]!, free)
+  assert.deepEqual([textOf('zh-CN')['connect-private'], textOf('zh-CN')['connect-free']], ['你的对话和文件不会自动发给我们。', '服务刚推出，目前免费。'])
+  const terms = readFileSync(join(ROOT, 'site/terms/index.html'), 'utf8'), policy = readFileSync(join(ROOT, 'site/privacy/index.html'), 'utf8')
+  assert.match(terms, /服务刚推出，目前免费/); assert.match(terms, /new, free of charge for now/); assert.match(policy, /不会发送对话、文件和代码/); assert.match(policy, /does not send conversations, files or code/)
 })
 
 test('an agent that needs the helper gets two commands with one version, one address and its own name', () => {
@@ -242,13 +285,15 @@ test('whoever cannot connect an agent reads one plain reason, and which product 
     const text = textOf(lang), html = readFileSync(join(out, lang === 'zh-CN' ? '' : lang, 'agents/index.html'), 'utf8'), reasons = Object.keys(text).filter(k => /^cannot-(?!instead)/.test(k))
     for (const a of agents.filter(a => !connects(a))) {
       const item = itemIn(html, a.id); assert.deepEqual(reasons.filter(k => item.includes(seen(text[k]!))), [`cannot-${a.why}`], `${lang} ${a.id}`)
+      // Somebody who finds no way in is never left there: another product is named, or the reason says which one to connect.
+      const named = [...item.matchAll(/<a href="#agent-([\w-]+)"/g)].map(m => m[1]!); assert.equal(named.length > 0, a.why !== 'engine' || !!a.instead, `${lang} ${a.id}`); if (a.instead) assert.deepEqual(named, a.instead); for (const id of named) assert.ok(connects(of(id)), id)
       for (const id of a.instead ?? []) { assert.ok(connects(of(id)), id); assert.ok(item.includes(`<a href="#agent-${id}" lang="en">${seen(lang === 'zh-CN' ? of(id).name : of(id).name.replace(/\s*\([^)]*\p{Script=Han}[^)]*\)/gu, ''))}</a>`), `${lang} ${a.id} ${id}`) }
       assert.equal(item.includes('{agents}'), false)
     }
   }
   // One sign-in would serve everybody who talks to them.
   assert.deepEqual(['intercom-fin', 'voiceflow', 'home-assistant', 'xiaozhi', 'rootly-ai', 'zendesk-ai'].map(id => of(id).why), Array(6).fill('shared'))
-  assert.deepEqual(['tencent-yuanqi', 't3-chat', 'deepseek-app', 'meta-ai', 'yuanbao', 'microsoft-365-copilot'].map(id => of(id).instead?.join()), ['tencent-adp', 't3-code', 'deepseek-harness', 'meta-muse', 'workbuddy', 'copilot-studio'])
+  assert.deepEqual(['tencent-yuanqi', 't3-chat', 'deepseek-app', 'meta-ai', 'yuanbao', 'microsoft-365-copilot'].map(id => of(id).instead?.join()), ['tencent-adp', 't3-code', 'claude,chatgpt,deepseek-harness', 'meta-muse', 'workbuddy', 'copilot-studio'])
   // One fixed key for all; an ID and a secret that only an administrator can enter; and pages that nobody could open, of which we say no more than that.
   assert.deepEqual(['dingtalk-assistant', 'feishu-aily', 'gemini-enterprise', 'microsoft-365-copilot', 'microsoft-copilot', 'coze', 'you-com', 'tencent-yuanqi', 'fastgpt', 'monica', 'salesforce-agentforce', 'hubspot-breeze'].map(id => of(id).why), ['key', 'key', 'id', 'id', 'unknown', 'unknown', 'unknown', 'unknown', 'key', 'key', 'id', 'id'])
   assert.match(textOf('en')['cannot-id']!, /administrator.* an ID and a secret/)
@@ -421,6 +466,36 @@ test('every language is published whole, points to the others, and makes the sam
     // Nothing shown may be left in Chinese except the name of that language in the menu; the search knows names in every script. Japanese shares the characters.
     if (!['zh-CN', 'ja'].includes(lang)) assert.deepEqual(html.replace(/ data-find="[^"]*"/g, '').replace('>简体中文<', '><').replace('>日本語<', '><').match(/[\p{Script=Han}，。？！：；“”]+/gu)?.filter(s => !/^[“”]+$/.test(s)) ?? [], [], lang)
   }
+})
+
+type Shown = { assets: { name: string; title: string; body: string }[]; story: { name: string; who: string; quote: string; body: string }[]; text: Record<string, string> }
+const shown = (lang: string) => JSON.parse(readFileSync(join(ROOT, `site/locales/${lang}.json`), 'utf8')) as Shown
+
+test('an organization keeps ten kinds of assets, each with one example, on the website and in the README alike', () => {
+  const NAMES = ['企业事实与知识', '生产技能', '生产流程', '判断标准与审美', '成功案例', '失败经验', '决策与战略', '业务数据与结果', '组织关系与资源', '组织学习与改进']
+  assert.deepEqual(shown('zh-CN').assets.map(a => a.name), NAMES)
+  for (const lang of ['zh-CN', ...LANGS]) {
+    const { assets } = shown(lang)
+    assert.equal(assets.length, 10, lang)
+    for (const what of ['name', 'title', 'body'] as const) assert.equal(new Set(assets.map(a => a[what])).size, 10, `${lang} ${what}`)
+  }
+  for (const key of ['nav-assets', 'assets-label']) assert.equal(shown('zh-CN').text[key], '组织资产'); assert.equal(shown('zh-CN').text['assets-title'], '组织的智慧，\n可以积累成十类资产。')
+  for (const [file, lang] of [['README.md', 'en'], ['README.zh-CN.md', 'zh-CN']] as const) {
+    const rows = [...readFileSync(join(ROOT, file), 'utf8').matchAll(/^\| \*\*([^*]+)\*\* \| [^|]+ \|$/gm)].map(m => m[1])
+    assert.deepEqual(rows, shown(lang).assets.map(a => a.name), file)
+  }
+  // One invented shop runs through all ten and the story. That it is invented, and that this is not only for shops, is said once, above them.
+  assert.equal(shown('zh-CN').text['assets-lead'], '以一家卖露营灯的跨境电商团队为例，内容是虚构的。别的行业也一样用。')
+  assert.match(shown('en').text['assets-lead']!, /made-up.*camping lamps.*any other business/)
+  assert.match(JSON.stringify(shown('zh-CN').story), /日本站商品页/); assert.match(JSON.stringify(shown('en').story), /product page for Japan/)
+  // The service keeps texts, so the example of a photo speaks of its description.
+  assert.match(shown('zh-CN').assets[3]!.body, /两张图的说明/); assert.match(shown('en').assets[3]!.body, /photos, each described in words/)
+})
+
+test('no example of an asset and no step of the story is left in English', () => {
+  const { assets: english, story } = shown('en')
+  for (const lang of LANGS.filter(l => l !== 'en')) assert.deepEqual(shown(lang).assets.flatMap((a, i) => (['name', 'title', 'body'] as const).filter(k => a[k] === english[i]![k]).map(k => `assets.${i}.${k}`)), [], lang)
+  for (const lang of LANGS.filter(l => l !== 'en')) assert.deepEqual(shown(lang).story.flatMap((a, i) => (['name', 'quote', 'body'] as const).filter(k => a[k] === story[i]![k]).map(k => `story.${i}.${k}`)), [], lang)
 })
 
 test('no translation is left in English, and every one keeps the names of our own tools and settings', () => {

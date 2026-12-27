@@ -6,7 +6,7 @@ import { LANGS, NO_BROWSER, OVERFLOW, ROOT, buildSite, loadPlaywright, serveSite
 
 const options = { skip: NO_BROWSER, timeout: 90_000 }
 
-const HEADLINE = '带上你的智能体来上班。', ENGLISH = 'Bring your AI agent to work.', PROMISE = '一个人进步，整个组织都有机会进步。'
+const HEADLINE = '带上你的智能体来上班。', ENGLISH = 'Bring your AI agent to work.', PROMISE = '一个人进步，整个组织都有机会进步。', GIST = '把同事验证过的好方法留在组织里，大家的智能体都能用。'
 const ENDPOINT = 'https://api.a2a.fun/mcp'
 const WIDTHS = [320, 360, 390, 768, 1440]
 let browser: any, preview: Awaited<ReturnType<typeof serveSite>>, production: typeof preview
@@ -42,8 +42,9 @@ test('[W01] homepage keeps its lines and the brand sentence opens the four-step 
     assert.equal(await page.locator('h1').textContent(), HEADLINE)
     assert.equal(await page.locator('.hero p[lang=en]').textContent(), ENGLISH)
     assert.equal(await page.locator('.promise').textContent(), PROMISE)
+    assert.equal(await page.locator('.gist').textContent(), GIST)
     assert.equal(await page.locator('header .word').textContent(), 'A2A.FUN')
-    for (const s of ['h1', '.hero p', '.promise', 'header .word', '#film']) assert.ok(await page.locator(s).isVisible(), s)
+    for (const s of ['h1', '.hero p[lang=en]', '.gist', '.promise', 'header .word', '#film']) assert.ok(await page.locator(s).isVisible(), s)
     assert.deepEqual(await page.evaluate(OVERFLOW), [], `overflow at ${width}`)
 
     await tabTo(page, 'promise')
@@ -55,7 +56,7 @@ test('[W01] homepage keeps its lines and the brand sentence opens the four-step 
 
     const steps = page.locator('#stages [role=tab]')
     assert.equal(await steps.count(), 4)
-    for (const [i, quote] of ['留给工作室', '核对新片', '提前一毫秒', '原作者已经离开'].entries()) {
+    for (const [i, quote] of ['留给大家', '换了一款产品来试', '新品要上日本站', '带电池'].entries()) {
       if (i) await page.locator('#next').press('Enter')
       assert.equal(await steps.nth(i).getAttribute('aria-selected'), 'true')
       assert.match(await page.locator('.step:not([hidden]) strong').textContent(), new RegExp(quote))
@@ -99,8 +100,8 @@ test('the directory finds an agent by any of its names and hands over what to pa
     assert.ok((await search(page, words)).includes(id), words)
   }
   // One name, two products: each stands under its own heading.
-  assert.deepEqual(await search(page, 'muse'), ['muse', 'meta-muse'])
-  assert.deepEqual(await page.locator('#agents .group:visible').evaluateAll((all: any[]) => all.map(g => [g.id, g.querySelector('li:not([hidden]) b').textContent])), [['coding', 'Muse Code'], ['personal', 'Muse']])
+  assert.deepEqual(await search(page, 'muse'), ['meta-muse', 'muse'])
+  assert.deepEqual(await page.locator('#agents .group:visible').evaluateAll((all: any[]) => all.map(g => [g.id, g.querySelector('li:not([hidden]) b').textContent])), [['personal', 'Muse'], ['coding', 'Muse Code']])
   // Agents that need a program of their own on the person's computer say so before it is run.
   await search(page, 'comate')
   await row(page, 'comate').locator('summary').click()
@@ -124,33 +125,21 @@ test('the directory finds an agent by any of its names and hands over what to pa
   await close()
 })
 
-test('the ways to connect stand above the list, and each shows only its own agents, on both pages and in both writing directions', options, async () => {
-  for (const [width, path] of [[360, '/'], [1440, '/ar/'], [360, '/ur/agents/'], [1440, '/agents/']] as const) {
-    const lang = /^\/(\w\w)\//.exec(path)?.[1], { page, close } = await visit(production.url, { viewport: { width, height: 800 }, locale: lang ?? 'zh-CN' }, path)
-    const shown = () => page.locator('#agents li[data-find]:visible').evaluateAll((all: any[]) => all.map(e => e.dataset.way)), start = (await shown()).length
-    const chips = page.locator('#ways-in button'); assert.equal(await chips.count(), 8)
-    for (const chip of await chips.all()) {
-      const way = await chip.getAttribute('data-way'), count = Number(await chip.locator('span').textContent())
-      await chip.click(); await until(page, `document.querySelector('#ways-in button[data-way=${way}]').ariaPressed === 'true'`)
-      assert.deepEqual([...new Set(await shown())], [way], path); assert.equal((await shown()).length, count, `${path} ${way}`)
-      assert.equal(await page.locator('#ways-in [aria-pressed=true]').count(), 1); assert.match(await page.locator('#shown').textContent(), new RegExp(`(^|\\D)${count}(\\D|$)`)); assert.equal(await page.locator('#none').isVisible(), false)
-      assert.deepEqual(await page.evaluate(OVERFLOW), [], `${path} ${way}`)
-    }
-    // Typing starts a search in all of them, a way empties the search, and pressing it again shows everything as before.
-    assert.deepEqual(await search(page, 'kode'), ['kode']); assert.equal(await page.locator('#ways-in [aria-pressed=true]').count(), 0)
-    await chips.nth(1).click(); assert.equal(await page.locator('#find').inputValue(), ''); await chips.nth(1).click()
-    assert.equal((await shown()).length, start); assert.equal(await page.locator('#shown').textContent(), ''); assert.equal(await page.locator('#cannot').isVisible(), false)
+test('agents that cannot be connected are shown only to whoever searches for one, with the reason and what to use instead, on both pages', options, async () => {
+  const usual = LISTED.filter(a => a.usual).length
+  for (const [width, path] of [[360, '/'], [1280, '/en/'], [360, '/ar/agents/'], [1280, '/agents/']] as const) {
+    const { page, close } = await visit(production.url, { viewport: { width, height: 800 }, locale: /^\/(\w\w)\//.exec(path)?.[1] ?? 'zh-CN' }, path), whole = path.endsWith('agents/')
+    assert.equal(await page.locator('#agents li:visible').count(), whole ? LISTED.length : usual); assert.equal(await page.locator('#cannot').isVisible(), false)
+    assert.deepEqual(await search(page, 'codex'), ['codex-cli']); assert.equal(await page.locator('#cannot li:visible').count(), 0)
+    assert.deepEqual(await search(page, 'siri'), ['siri']); assert.ok(await row(page, 'siri').locator('a').count() > 0); assert.match(await page.locator('#shown').textContent(), /1/)
+    assert.deepEqual(await page.evaluate(OVERFLOW), [], path)
+    await page.locator('#find').fill(''); assert.equal(await page.locator('#cannot').isVisible(), false); assert.equal(await page.locator('#shown').textContent(), '')
+    assert.equal(await page.locator('#agents li:visible').count(), whole ? LISTED.length : usual)
     await close()
   }
-})
-
-test('on a phone the first agent of a way is on the screen after pressing it', options, async () => {
-  for (const path of ['/', '/en/agents/']) {
-    const { page, close } = await visit(production.url, { viewport: { width: 360, height: 800 }, locale: path === '/' ? 'zh-CN' : 'en' }, path)
-    const chip = page.locator('#ways-in button').nth(5); await chip.click(); await until(page, "document.querySelectorAll('#ways-in button')[5].ariaPressed === 'true'")
-    await until(page, "(box => box.top > 0 && box.bottom <= innerHeight)([...document.querySelectorAll('#agents li')].find(li => li.checkVisibility()).getBoundingClientRect())")
-    await close()
-  }
+  const { page, close } = await visit(production.url, { javaScriptEnabled: false }, '/agents/')
+  assert.equal(await page.locator('#agents li:visible').count(), LISTED.length); assert.equal(await page.locator('#cannot').isVisible(), false)
+  await close()
 })
 
 test('what works instead is a link: it ends the search and opens that agent, on both pages', options, async () => {
@@ -262,7 +251,7 @@ test('the join page asks which agent somebody uses, and then shows only the one 
   // Nothing is guessed: until the person answers there is a question and no steps for it.
   assert.deepEqual([await way.count(), await chosen.count(), await page.locator('#join ol code:visible').count()], [0, 0, 0])
   const expected = [
-    [/^Claude\s+打开添加页面，地址已经填好\s+然后登录，点击：\s*Connect\s+如果没有反应$/, /claude\.ai\/customize\/connectors[\s\S]*https:\/\/api\.a2a\.fun\/mcp/],
+    [/^Claude\s+去添加 A2A\.FUN，地址已填好\s+然后登录，点击：\s*Connect\s+如果没有反应$/, /claude\.ai\/customize\/connectors[\s\S]*https:\/\/api\.a2a\.fun\/mcp/],
     [/^Claude Code\s+添加方法：在终端运行命令。\s+claude mcp add [\s\S]*然后登录，在终端运行：\s*claude mcp login a2a/, /也可以在它里面输入：\s*\/mcp/],
     [/^Codex\s[\s\S]*codex mcp add a2a --url [\s\S]*登录页面会自动打开。/, /也可以在终端运行：\s*codex mcp login a2a/], [/^ChatGPT\s+在电脑应用里：Settings > MCP servers[^\n]*Restart\s+在浏览器里[^\n]*Business、Enterprise 和 Edu[^\n]*Create as a plugin > Install\s[\s\S]*登录页面会自动打开。[\s\S]*手机应用里还不能用。[\s\S]*只能在电脑上添加/, /也可以点击：\s*Authenticate/],
     [/^Muse Code\s+添加方法：写入配置文件 ~\/\.config\/muse\/settings\.json[\s\S]*"schema_version": 1,[\s\S]*然后登录，在终端运行：\s*muse mcp login a2a[\s\S]*重新打开/, /官方资料/], [/^OpenCode\s[\s\S]*OpenCode 2\s+opencode mcp add a2a --global/, /OpenCode 1\s+opencode mcp add a2a --url/],
@@ -488,6 +477,16 @@ test('without scripts the poster and all content are readable', options, async (
   }
 })
 
+test('on a phone the first screen ends right below the steps, whichever agent is chosen', options, async () => {
+  const { page, close } = await visit(production.url, { viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' })
+  for (const tab of await page.locator('#choices [role=tab]').all()) {
+    await tab.click()
+    const gap = await page.evaluate("document.querySelector('#connect').getBoundingClientRect().bottom - document.querySelector('.client:not([hidden])').getBoundingClientRect().bottom")
+    assert.ok(gap >= 0 && gap <= 2, `${await tab.textContent()}: ${gap}`)
+  }
+  await close()
+})
+
 test('selectors work as tabs from the keyboard', options, async () => {
   const { page, close } = await visit(preview.url)
   for (const [list, count] of [['choices', 7], ['list', 10], ['stages', 4]] as const) {
@@ -511,14 +510,50 @@ test('selectors work as tabs from the keyboard', options, async () => {
   await close()
 })
 
+test('on a phone the ten kinds of assets stand in two columns with whole names, and the story leaves no empty room', options, async () => {
+  for (const path of ['/', '/en/']) for (const width of [360, 390]) {
+    const { page, close } = await visit(production.url, { viewport: { width, height: 800 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce', locale: path === '/' ? 'zh-CN' : 'en' }, path)
+    const kinds = page.locator('#list [role=tab]'), height = () => page.evaluate('document.documentElement.scrollHeight'), before = await height(), papers = new Set<string>()
+    assert.equal(await kinds.count(), 10)
+    assert.equal(new Set(await kinds.evaluateAll((all: any[]) => all.map(e => Math.round(e.getBoundingClientRect().left)))).size, 2, path)
+    for (const kind of await kinds.all()) {
+      assert.ok((await kind.boundingBox()).height >= 44); await kind.tap(); assert.equal(await height(), before); assert.deepEqual(await page.evaluate(OVERFLOW), [])
+      assert.equal(await page.locator('.assetbody:not([hidden]) .kind').textContent(), await kind.textContent()); papers.add(await page.locator('#paper').innerHTML())
+    }
+    assert.equal(papers.size, 10, 'a figure of its own for each kind')
+    // No Chinese title breaks inside a word: a second line begins after 的 or a comma.
+    if (path === '/') assert.deepEqual(await page.locator('.assetbody h3').evaluateAll((all: any[]) => all.flatMap(h => {
+      const range = h.ownerDocument.createRange(), said: { c: string; top: number }[] = []
+      for (const n of h.childNodes) for (let i = 0; i < (n.data?.length ?? 0); i++) { range.setStart(n, i); range.setEnd(n, i + 1); said.push({ c: n.data[i], top: range.getBoundingClientRect().top }) }
+      return said.some((x, i) => i && x.top > said[i - 1]!.top + 5 && !/[的，]/.test(said[i - 1]!.c)) ? [h.textContent] : []
+    })), [])
+    // The longest step ends right above the button; the others leave the room that keeps the page still.
+    const rooms: number[] = []
+    for (const step of await page.locator('#stages [role=tab]').all()) {
+      await step.tap(); assert.equal(await height(), before)
+      rooms.push(await page.evaluate("document.getElementById('next').getBoundingClientRect().top - document.querySelector('.step:not([hidden]) p').getBoundingClientRect().bottom"))
+    }
+    assert.ok(Math.min(...rooms) <= 20, `${path} ${width}: ${rooms}`)
+    await close()
+  }
+})
+
+test('beside the ten kinds nothing moves either: a long name takes as many lines before it is chosen as after', options, async () => {
+  for (const path of ['/ru/', '/es/']) {
+    const { page, close } = await visit(production.url, { viewport: { width: 820, height: 1180 }, reducedMotion: 'reduce', locale: path.slice(1, 3) }, path)
+    const height = () => page.evaluate('document.documentElement.scrollHeight'), before = await height()
+    for (const tab of await page.locator('#list [role=tab], #stages [role=tab]').all()) { await tab.click(); assert.equal(await height(), before, `${path} ${await tab.textContent()}`) }
+    await close()
+  }
+})
+
 test('copy buttons fill the clipboard, and a blocked clipboard leaves the text selected', options, async () => {
   const { page, close } = await visit(preview.url, { permissions: ['clipboard-read', 'clipboard-write'] })
   await page.locator('.client:not([hidden]) [data-copy]').press('Enter')
   await until(page, "document.getElementById('toast').textContent === '已复制到剪贴板'")
   assert.equal(await page.evaluate('navigator.clipboard.readText()'), 'claude mcp add --transport http a2a --scope user https://api.a2a.example/mcp')
-  await page.locator('#list [role=tab]').nth(5).click()
-  await page.locator('.assetbody:not([hidden]) [data-copy]').click()
-  assert.equal(await page.evaluate('navigator.clipboard.readText()'), '之前哪些误报导致了返工？给我一个可以复现的样例。')
+  // The examples are made up: asked in somebody's own organization they would find nothing, so there is nothing to copy.
+  assert.equal(await page.locator('#assets [data-copy], #assets q, #story [data-copy]').count(), 0)
   await page.locator('.client:not([hidden]) [data-dialog]').click()
   await page.locator('#help-claude-code .try [data-copy]').click()
   await until(page, "navigator.clipboard.readText().then(t => t === '看看我的组织有没有适合这项工作的方法。')")
@@ -541,7 +576,7 @@ test('copy buttons fill the clipboard, and a blocked clipboard leaves the text s
 test('dialogs and the small-screen menu open and close from the keyboard and return focus', options, async () => {
   const { page, close } = await visit(preview.url, { viewport: { width: 390, height: 800 } })
   for (const [opener, id, text] of [
-    ['#invite', 'invite-dialog', /已经连接过 A2A\.FUN？不用再添加/], ['.client:not([hidden]) [data-dialog]', 'help-claude', /不会连接生产服务[\s\S]*第一次连接会打开授权页面/],
+    ['#invite', 'invite-dialog', /已经连接过 A2A\.FUN？不用再添加/], ['.client:not([hidden]) [data-dialog]', 'help-claude', /不会连接生产服务[\s\S]*第一次连接时，会打开一个页面，请你同意/],
     ['footer [data-dialog]', 'privacy-dialog', /不会自动发给 A2A\.FUN[\s\S]*确认后才会交给你选的组织[\s\S]*自动查找默认关闭[\s\S]*离开组织后/],
   ] as const) {
     await page.locator(opener).focus()

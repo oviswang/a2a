@@ -8,7 +8,7 @@
     "nav": "Main",
     "nav-idea": "Our idea",
     "nav-connect": "Connect an agent",
-    "nav-assets": "Shared know-how",
+    "nav-assets": "Shared assets",
     "nav-story": "An example",
     "invite": "Invited?",
     "menu": "Menu",
@@ -24,10 +24,8 @@
     "film-play": "Play the paper film",
     "film-pause": "Pause the paper film",
     "film-resume": "Resume the paper film",
-    "choose-client": "Choose an agent",
-    "crease": "Why it matters",
+    "choose-client": "First, pick the agent you already use",
     "idea-label": "Our idea",
-    "idea-label-en": "",
     "idea-title": "Everyone has their own agent.\nEvery organization should have its own collective intelligence.",
     "idea-lead": "Infrastructure for organizational learning and collective intelligence, built for general-purpose agents.",
     "idea-1": "People and agents working together is where it starts.",
@@ -35,14 +33,12 @@
     "idea-3": "An organization that improves itself is what keeps it growing.",
     "idea-4": "Real business results are the test.",
     "idea-close": "Models can be replaced. Skills can be retired. What the organization has learned must keep adding up.",
-    "assets-label": "Shared know-how",
-    "assets-label-en": "",
-    "assets-title": "Your colleagues’ proven methods,\nready for your agent.",
-    "assets-lead": "Take a short-drama studio. Pick a kind of know-how to see what a team can keep.",
-    "assets-list": "Ten kinds of know-how",
-    "story-label": "An example · fictional studio",
-    "story-label-en": "",
-    "story-title": "How does one redo\nhelp the next colleague?",
+    "assets-label": "Shared assets",
+    "assets-title": "What an organization learns\ncan grow into ten kinds of assets.",
+    "assets-lead": "Our example is a made-up online shop that sells camping lamps abroad. It works just as well in any other business.",
+    "assets-list": "Ten kinds of shared assets",
+    "story-label": "An example · people and company are made up",
+    "story-title": "How does one person’s good method\nhelp the next colleague?",
     "story-list": "Steps of the example",
     "next": "Next",
     "next-to": "Next · {step}",
@@ -51,9 +47,9 @@
     "close": "Close",
     "copied": "Copied to the clipboard",
     "copy-title": "Press and hold, or select, to copy",
-    "copy-ask": "Copy question",
     "copy-example": "Copy example",
     "copy-command": "Copy command",
+    "copy-address": "Copy address",
     "how": "How to connect",
     "how-title": "How to connect {client}",
     "badge-closed": "Not open yet",
@@ -65,16 +61,9 @@
     "help-later": "These steps work only after connections open.",
     "invite-title": "Got an invitation?",
     "agents-label": "Agent directory",
-    "agents-label-en": "",
     "agents-title": "Keep the agent you already know.",
-    "agents-lead": "Most popular agents can connect to A2A.FUN, and in much the same way: add the service, then sign in with your own account. Here is how to add {count} of them, the usual ones first.",
+    "agents-lead": "Open the agent you already use, follow its steps to add A2A.FUN, then sign in. There are {count} here, and you can search by name.",
     "agents-search": "Search agents, for example Claude",
-    "ways-title": "Ways to connect",
-    "ways-direct": "Most agents: add the address and sign in. Nothing else to install.",
-    "ways-helper": "Some need a small open-source helper program on your computer.",
-    "ways-admin": "Some are set up by your administrator.",
-    "ways-none": "Some cannot be connected yet. Select them to see why.",
-    "ways-companion": "Optional for Claude Code and Codex: {companion}, a small program on your computer that shows you what you share before it leaves. You do not need it to connect.",
     "way-tap": "Link, address filled in",
     "way-settings": "Add in settings",
     "way-command": "One command",
@@ -82,8 +71,7 @@
     "way-type": "Type it in the agent",
     "way-helper": "Small helper program",
     "way-admin": "Set up by an administrator",
-    "way-none": "Not possible yet",
-    "agents-none": "Not in the list. It can still connect if it supports remote MCP and lets you sign in with your own account.",
+    "agents-none": "Not found. You can start with Claude or ChatGPT. An agent that is not listed can still connect if it supports remote MCP and lets you sign in with your own account.",
     "agents-shown": "Agents shown: {count}",
     "group-coding": "Coding agents",
     "group-personal": "Personal AI",
@@ -115,7 +103,7 @@
     "legal-in": "",
     "agent-inside": "To add it, type this command in the agent.",
     "agent-chat": "To add it, send it this sentence in the chat.",
-    "agent-link": "Open the add page, address filled in",
+    "agent-link": "Add A2A.FUN, address filled in",
     "agent-app": "Add it in the installed app, address filled in",
     "agent-app-none": "If nothing happens, the app is not installed on this device.",
     "agent-other": "Or add it yourself. Use one of the two ways, not both:",
@@ -141,12 +129,12 @@
     "note-program": "This is the program on your computer, not the version for servers: there everyone would share one sign-in.",
     "agent-cannot": "It cannot be connected to A2A.FUN at the moment.",
     "cannot-maker": "We found no place where a person can add another service to it.",
-    "cannot-key": "It only accepts a fixed key and does not let each person sign in with their own account.",
+    "cannot-key": "It does not let each person sign in with their own account.",
     "cannot-id": "Only an administrator can connect it, and it asks for an ID and a secret. We do not give those out yet.",
     "cannot-shared": "Everyone would share one sign-in, so we do not offer it.",
     "cannot-engine": "It runs models for other agents. Connect the agent that you start with it.",
     "cannot-unknown": "We have not been able to confirm a way to connect it.",
-    "cannot-instead": "This works instead: {agents}",
+    "cannot-instead": "To use A2A.FUN, you can choose: {agents}",
     "agents-more": "Show {count} more",
     "then-opens": "The sign-in page opens by itself.",
     "then-asks": "When it asks you to sign in, do so in the browser.",
@@ -174,25 +162,26 @@
     "other": "Other",
     "other-called": "other agents",
     "other-help": "An agent can connect if it supports remote MCP and lets you sign in with your own account. In its settings, look for “MCP” or “Connectors”. Enter this address, choose Streamable HTTP as the type and OAuth as the way to sign in.",
-    "after-title": "After you connect",
-    "after-page": "The first connection opens an authorization page. Check the agent’s name, then choose one organization. If you have none yet, you can create one there. If you want your agent to find methods while you work, tick “{tick_lookup}”. An owner of the organization must allow it too. Then work as usual.",
-    "after-change": "On the page {connections} you can switch automatic lookup on or off, or disconnect, at any time.",
-    "after-stop": "To change or stop: first remove a2a from the agent, then disconnect it on the page {connections}. Removing it from the agent alone does not end its access.",
+    "after-title": "How to use it once connected",
+    "after-page": "The first time you connect, a page opens and asks for your permission. Check the agent’s name, then choose one organization. If you have none yet, you can create one there. If you want your agent to find methods while you work, tick “{tick_lookup}”. An owner of the organization must allow it too. Then work as usual.",
+    "after-change": "On the page “{connections}” you can switch automatic lookup on or off, or disconnect, at any time.",
+    "after-stop": "To change or stop: first remove a2a from the agent, then disconnect it on the page “{connections}”. Removing it from the agent alone does not end its access.",
     "connections": "My connections",
     "after-try-lead": "Once connected, try this sentence first:",
     "after-try": "See whether my organization has a method for this work.",
-    "after-prompts": "When your agent asks to use a tool, you can choose “don’t ask again” for suggest_assets, get_version and report_use. For any other tool, look at each request before you agree.",
-    "after-do": "You invite members, accept proposals, check and approve yourself, on the page {do}. It works with any agent, and on a phone too.",
+    "after-keep": "Is your organization new and still empty? When a piece of work went well, tell your agent: “Keep the way I just did this for everyone.” It goes to your organization only after you have read all of it and confirmed.",
+    "after-prompts": "When your agent asks for your permission, you can choose “don’t ask again” for finding a method (suggest_assets), reading it (get_version) and noting that you used it (report_use). For anything else, look at each request before you agree.",
+    "after-do": "Inviting colleagues, and checking and approving the methods they keep, is done by you, on the page “{do}”. It works on a phone too.",
     "do-link": "Waiting for you",
     "invite-3": "No invitation found? You are probably signed in with another account. Press “{press_another}” and sign in with the invited one.",
-    "invite-own": "Do you want to invite someone yourself? Owners of an organization do that on the page {do} and get a text there to pass on.",
+    "invite-own": "Do you want to invite someone yourself? Owners of an organization do that on the page “{do}” and get a text there to pass on.",
     "invite-link": "See the steps for your agent",
     "privacy-1": "Your everyday conversations, files and code stay in your own agent. They are not sent to A2A.FUN automatically.",
     "privacy-2": "When you share something, the text you chose comes to A2A.FUN first, so that you can check all of it. Your organization gets it only after you confirm; otherwise it is erased. There, only members with permission can see it. Short texts such as feedback, a problem, a follow-up, a note on a check or a trial result have no page: your agent shows you the exact words in the chat and sends them after your yes.",
     "privacy-3": "Automatic lookup is off by default. When it is on, it sends only short facts such as the kind of work and the language, and which method was used with a short task name. You can switch it off at any time.",
     "privacy-4": "After you leave an organization, you can no longer see its content. What you already shared stays with the organization, and copies that others downloaded cannot be taken back.",
     "join-title": "Join an organization in three steps",
-    "join-lead": "Someone invited you to an organization on A2A.FUN. You keep the agent you already use.",
+    "join-lead": "Someone invited you to an organization on A2A.FUN. Once you join, your agent can use the methods your colleagues have checked. You keep the agent you already use, such as Claude or ChatGPT.",
     "join-1": "Open the link you were sent",
     "join-other": "Another agent",
     "join-other-more": "Open your agent’s settings, find “Connectors” or “MCP”, and add this address:",
@@ -205,111 +194,99 @@
     "join-3-more": "A page opens when you connect it. Check that your organization is chosen and press “{press_allow}”. If you want your agent to find methods while you work, first tick “{tick_lookup}” there. An owner of the organization must allow it too. Without the tick, ask your agent when you need a method.",
     "join-help": "If something is not right",
     "join-again": "Is your agent already connected to A2A.FUN? Then there is nothing more to add. Only if it does not use this organization yet, disconnect it, connect again and choose this one.",
-    "join-lost": "Lost the link? Sign in on the page {do}. Your invitation is there too.",
+    "join-lost": "Lost the link? Sign in on the page “{do}”. Your invitation is there too.",
     "join-refused": "Is sign-in refused? Open the link you were sent in your phone’s browser, not inside a chat app.",
     "join-expired": "Has the invitation expired? Ask the person who invited you to send a new one.",
-    "join-safe": "There is nothing to fill in on this page. Never send anyone a password or key, or paste one into a chat."
+    "join-safe": "There is nothing to fill in on this page. Never send anyone a password or key, or paste one into a chat.",
+    "hero-line": "Keep your colleagues’ proven methods in your organization, ready for everyone’s agent.",
+    "start-title": "How to start",
+    "start-lead": "Your agent is the AI assistant you already use, such as Claude or ChatGPT. You need no invitation, it takes three steps, and it is free for now.",
+    "start-1": "Choose your agent",
+    "start-1-more": "Find the one you already use and follow its steps to add A2A.FUN. With some agents, this has to be done on a computer.",
+    "start-2": "Sign in and create an organization",
+    "start-2-more": "A page opens when you connect. Sign in with Google, choose “{press_new}” and type a name. If you want your agent to find methods while you work, tick “{tick_lookup}”; you can switch it off at any time. Then press “{press_allow}”.",
+    "start-3": "Invite your colleagues",
+    "start-3-more": "Open the page “{do}” with the same Google account, press “{press_invite}” and enter the address your colleague uses to sign in with Google. Make at least one of them a “{role_maintainer}”: somebody else has to check and approve a method you keep before everyone can use it. You get a text there to pass on yourself.",
+    "start-invited": "Already invited? See how to join",
+    "connect-private": "Your conversations and files are not sent to us automatically.",
+    "connect-free": "The service is new and free for now."
   },
   "assets": [
     {
       "name": "Facts and knowledge",
-      "label": "",
-      "title": "Subtitle delivery specs",
-      "body": "Record the format, frame rate and start date the client confirmed. Check the current version before delivery, so the last project’s requirements do not slip in.",
-      "ask": "Who confirmed the subtitle delivery standard for this series, and which version is in force?"
+      "title": "How long this lamp really stays lit",
+      "body": "Battery life, water resistance and size come from the latest test report. The copy stays accurate, and nothing is exaggerated."
     },
     {
       "name": "Production skills",
-      "label": "",
-      "title": "Subtitle timecode check",
-      "body": "Keep the method, an example and the conditions for using it in one place. A new colleague can check the same sample in their own agent.",
-      "ask": "Find the studio’s verified subtitle check. First show me what inputs it needs."
+      "title": "One selling point, five platforms",
+      "body": "How long the post should be on each platform, what tone to use and how to open. A few posts that did well are included."
     },
     {
       "name": "Workflows",
-      "label": "",
-      "title": "From master to localized cut",
-      "body": "Check the master first, then translate, review the timing and accept the finished cut. Each step keeps what it delivers and what sends it back.",
-      "ask": "In this series’ delivery workflow, what else must be checked after the subtitles are fixed?"
+      "title": "A big sale, from first plan to launch",
+      "body": "Pick a theme, make the visuals, check the prices, go live, see how it went. If the prices have not been checked, nothing goes live."
     },
     {
       "name": "Judgment and taste",
-      "label": "",
-      "title": "How long to hold the suspense",
-      "body": "Two different subtitle lines are marked. The editor kept the second, because the first gave away the twist before the scene changed.",
-      "ask": "Quote the clips that passed and were sent back, and explain why the subtitle should appear half a second later here."
+      "title": "Which main photo is good enough",
+      "body": "Two photos, each described in words: one approved, one sent back. Next to each, the reason why."
     },
     {
       "name": "Success stories",
-      "label": "",
-      "title": "A bilingual master that passed first time",
-      "body": "Link the delivered version, the finished cut, the acceptance record and the market it suits. State what made it work before anyone reuses it.",
-      "ask": "Find a case for the same market and running time that was accepted first time."
+      "title": "The video that brought the most orders",
+      "body": "What the first three seconds show, which selling point comes first, who the ad is shown to. For the next new product, we try this first."
     },
     {
       "name": "Failures",
-      "label": "",
-      "title": "Adjacent subtitles flagged by mistake",
-      "body": "One line ended at 1000 ms and the next began at exactly 1000 ms. The old rule counted that as an overlap, so the team added a test.",
-      "ask": "Which false alarms have caused rework before? Give me an example I can reproduce."
+      "title": "Why our German page was taken down",
+      "body": "The translation used wording the platform does not allow. Now we check every language against the banned words before it goes live."
     },
     {
       "name": "Decisions and strategy",
-      "label": "",
-      "title": "Why a person still signs off",
-      "body": "The lead creators decided that a tool checks the timecodes, while an editor still confirms every twist. The record keeps the alternatives and when to look again.",
-      "ask": "Which decisions limit automatic delivery, and when can they be reconsidered?"
+      "title": "Why we did not match a rival’s lower price",
+      "body": "We worked out the profit and looked at other options. The reasons are written down, and so is when to think again."
     },
     {
       "name": "Business data and results",
-      "label": "",
-      "title": "Cost of each accepted cut",
-      "body": "Keep the batch, the skill version, the rework hours and the number accepted. Production cost and viewing after release are counted separately.",
-      "ask": "Compare the cost per accepted cut of the two versions, and list what cannot be compared directly."
+      "title": "Which ads really bring orders",
+      "body": "What each picture or video cost, and the clicks and orders it brought. When we try something new, we can compare."
     },
     {
       "name": "Relationships and resources",
-      "label": "",
-      "title": "Where a voice license applies",
-      "body": "An index of approved voice material, licensed regions, end dates and contacts. Credentials stay in their original system.",
-      "ask": "Can this voice-over be used in the target market? Point out any missing proof of license."
+      "title": "Can we still use this creator’s video?",
+      "body": "Where we may use it, until what date, and who to ask about renewing. It is all easy to look up."
     },
     {
       "name": "Learning and improvement",
-      "label": "",
-      "title": "Turning rework into regression tests",
-      "body": "Tie together the reproduced false alarm, the revised rule, the independent recheck and the version to fall back to. After a model change, rerun these cases before recommending anything.",
-      "ask": "What did the new version fix? Which cases need retesting after a model change?"
+      "title": "After we added a setup picture",
+      "body": "Many bad reviews said the lamp was hard to set up, so we added a picture. If they really drop within a month, other products get one too."
     }
   ],
   "story": [
     {
-      "name": "Share a method",
-      "label": "Claude Code",
-      "who": "Lin · Claude Code",
-      "quote": "Leave the subtitle check I just used to the studio.",
-      "body": "Lin first confirms what will be shared: only the steps and two made-up subtitles, without the footage, the client’s name or private chat. After Lin confirms and submits it, a maintainer accepts it. It becomes v1 once somebody independent has rechecked it."
+      "name": "Keep the method",
+      "who": "Lin, shop operations · Claude",
+      "quote": "I just wrote the product page for Japan. Keep the method for everyone.",
+      "body": "Lin first reads the text that will be kept: only the method, no sales figures and nothing from the chat. It goes to the organization only after Lin confirms."
     },
     {
-      "name": "A colleague reuses it",
-      "label": "Codex",
-      "who": "Zhou · Codex",
-      "quote": "Help me check the new film with the studio’s method.",
-      "body": "Zhou finds v1 in the studio. During the check, two subtitles meet end to end, yet the tool reports an overlap. Zhou submits only anonymous timecodes. The footage stays on the local computer."
+      "name": "A colleague checks it",
+      "who": "Chen, reviewer",
+      "quote": "I tried it on another product, and it works there too.",
+      "body": "Nobody approves their own method. Colleagues’ agents use it only after Chen has checked and approved it."
     },
     {
-      "name": "Correct the rule",
-      "label": "Review",
-      "who": "The editor · human review",
-      "quote": "Allow them to meet at the same moment, but still warn if one starts a millisecond early.",
-      "body": "v1 and v2 are compared on the same samples. The editor confirms that the meeting case passes and real overlaps are still found. The old version and the reason for the change are kept."
+      "name": "Use it right away",
+      "who": "Zhou, new colleague · ChatGPT",
+      "quote": "We are launching a new product in Japan. Do we have a method for writing the product page?",
+      "body": "Zhou’s agent finds Lin’s method and writes a first draft with it. Zhou does not have to start from scratch or ask Lin."
     },
     {
-      "name": "Hand it over",
-      "label": "Handoff",
-      "who": "A new colleague · separate session",
-      "quote": "The author has left. How do we know this version still works?",
-      "body": "In a new studio session, the colleague reads v2, which they are allowed to use, and runs the check on a sample nobody has seen. They record false alarms, misses and rework time, then decide whether to recommend it."
+      "name": "Make it better",
+      "who": "Zhou · ChatGPT",
+      "quote": "This one has a battery, so the page needs a line about shipping. Add that to the method.",
+      "body": "Zhou confirms, and a colleague checks it. After that, the next person with a battery product will not miss it."
     }
   ]
 }

@@ -29,14 +29,15 @@ test('every link to a page of the service carries the language of the page it st
 })
 
 /** Where a visitor is told what to press, as it is called in the source of the service. */
-const SAID = [['join/', '加入', 'Join'], ['join/', '同意连接', 'Allow connection'], ['join/', '换一个账号', 'Use another account'], ['join/', '工作时自动查找这个组织的方法', "Look up this organization's methods automatically while working"], ['', '工作时自动查找这个组织的方法', "Look up this organization's methods automatically while working"]] as const
+const SAID = [['join/', '加入', 'Join'], ['join/', '同意连接', 'Allow connection'], ['join/', '换一个账号', 'Use another account'], ['join/', '工作时自动查找这个组织的方法', "Look up this organization's methods automatically while working"], ['', '工作时自动查找这个组织的方法', "Look up this organization's methods automatically while working"],
+  ['', '创建新组织并固定使用它', 'Create a new organization and always use it'], ['', '同意连接', 'Allow connection'], ['', '邀请成员、调整权限', 'Invite and set permissions'], ['', '维护人', 'Maintainer']] as const
 const curly = (s: string): string => s.replace("'", '’')
 
 test('buttons are quoted by the names they have on the pages of the service, in the language that these are shown in', () => {
   const { needs } = texts()
   for (const [name, zh, en] of SAID) {
     assert.equal(needs.get(en)?.zh, zh, en)
-    for (const lang of ALL) { const tag = tagOf(lang), own = tag === 'zh' ? zh : tag !== 'en' && offered.has(tag) ? lookup(en, tag)! : curly(en); assert.match(page(lang, name).replaceAll('\u202f', ' '), new RegExp(`[“„«‘「] ?${own} ?[”“»’」]`), `${lang} ${name}`) }
+    for (const lang of ALL) { const tag = tagOf(lang), own = tag === 'zh' ? zh : tag !== 'en' && offered.has(tag) ? lookup(en, tag)! : curly(en); assert.match(page(lang, name).replace(/[\u00a0\u202f]/g, ' '), new RegExp(`[“„«‘「] ?${own} ?[”“»’」]`), `${lang} ${name}`) }
   }
   for (const [zh, en] of [['我的连接', 'My connections'], ['等你处理的事', 'Waiting for you']] as const) { assert.equal(needs.get(en)?.zh, zh, en); assert.ok(page('zh-CN', '').includes(`>${zh}</a>`)); assert.ok(page('en', '').includes(`>${en}</a>`)) }
   // The names stand in one place, so that nobody has to change them in 20 files.
@@ -52,7 +53,7 @@ function german(names?: Record<string, string>): string {
   const file = join(root, 'apps/service/texts.ts'), source = readFileSync(file, 'utf8'), less = source.replace(/(export const offered = new Set<Tag>\(\[[^\]]*)'de', /, '$1')
   assert.notEqual(less, source); writeFileSync(file, less); return root
 }
-const GERMAN = { 'Join': 'Mitmachen', 'Allow connection': 'Verbinden erlauben', 'Use another account': 'Mit anderem Konto', "Look up this organization's methods automatically while working": 'Beim Arbeiten nachsehen', 'My connections': 'Verbundene Agenten', 'Waiting for you': 'Zu erledigen' }
+const GERMAN = { 'Join': 'Mitmachen', 'Allow connection': 'Verbinden erlauben', 'Use another account': 'Mit anderem Konto', "Look up this organization's methods automatically while working": 'Beim Arbeiten nachsehen', 'Create a new organization and always use it': 'Neu anlegen', 'Invite and set permissions': 'Leute einladen', 'Maintainer': 'Betreuung', 'My connections': 'Verbundene Agenten', 'Waiting for you': 'Zu erledigen' }
 
 test('once a language is offered on the pages of the service, the site takes the names from its catalogue, without the English and what explained it', () => {
   const root = german(GERMAN), dir = join(root, 'out'), run = buildSite('production', dir, env, root); assert.equal(run.code, 0, run.stderr)
@@ -89,7 +90,7 @@ test('the build refuses a name nobody knows, and square brackets that do not exp
 test('whoever reads neither English nor Chinese is told in which languages the policy and the terms are, before opening them', () => {
   for (const lang of ALL) {
     const note = locale(lang).text['legal-in']!; assert.equal(note === '', inSource(tagOf(lang)), lang)
-    for (const name of PAGES) { const footer = page(lang, name).split('<footer>')[1]!.split('</footer>')[0]!; assert.equal(footer.includes('<small>'), note !== '', lang); if (note) assert.ok(footer.endsWith(`</a> <small>${shown(note)}</small>`), `${lang} ${name}`) }
+    for (const name of PAGES) { const footer = page(lang, name).split('<footer>')[1]!.split('</footer>')[0]!; assert.equal(footer.includes('<small>'), note !== '', lang); if (note) assert.ok(footer.endsWith(`</a> <small>${shown(note)}</small></div>`), `${lang} ${name}`) }
     if (note) assert.ok(page(lang, '').split('id="privacy-dialog"')[1]!.split('</dialog>')[0]!.includes(` <small>${shown(note)}</small>`), lang)
   }
 })

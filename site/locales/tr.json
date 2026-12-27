@@ -24,10 +24,8 @@
     "film-play": "Kâğıt animasyonunu oynat",
     "film-pause": "Kâğıt animasyonunu duraklat",
     "film-resume": "Kâğıt animasyonunu devam ettir",
-    "choose-client": "Bir ajan seçin",
-    "crease": "Neden gerekli?",
+    "choose-client": "Önce zaten kullandığınız ajanı seçin",
     "idea-label": "Yaklaşımımız",
-    "idea-label-en": "",
     "idea-title": "Herkesin kendi ajanı var.\nHer kurumun da kendi ortak aklı olmalı.",
     "idea-lead": "Genel amaçlı ajanlar için kurumsal öğrenme ve ortak akıl altyapısı.",
     "idea-1": "Her şey insanlarla ajanların birlikte çalışmasıyla başlar.",
@@ -36,13 +34,11 @@
     "idea-4": "Ölçüt, gerçek iş sonuçlarıdır.",
     "idea-close": "Modeller değiştirilebilir. Beceriler kullanımdan kalkabilir. Kurumun öğrendikleri ise sürekli birikmelidir.",
     "assets-label": "Ortak birikim",
-    "assets-label-en": "",
-    "assets-title": "Ekibinizin sınadığı yöntemleri\najanınız da kullanabilir.",
-    "assets-lead": "Bir kısa dizi stüdyosunu düşünün. Bir birikim türü seçin ve ekibin neleri saklayabileceğini görün.",
+    "assets-title": "Bir kurumun öğrendikleri\non tür birikime dönüşebilir.",
+    "assets-lead": "Örneğimiz, yurt dışına kamp lambası satan bir internet mağazası; tamamı kurgudur. Başka sektörlerde de aynı şekilde işe yarar.",
     "assets-list": "On birikim türü",
-    "story-label": "Örnek · kurgusal stüdyo",
-    "story-label-en": "",
-    "story-title": "Bir revizyon, sıradaki\nekip arkadaşına nasıl yarar?",
+    "story-label": "Bir örnek · kişiler ve şirket kurgudur",
+    "story-title": "Bir kişinin iyi yöntemi\nsıradaki iş arkadaşına nasıl yarar?",
     "story-list": "Örneğin adımları",
     "next": "İleri",
     "next-to": "İleri · {step}",
@@ -51,9 +47,9 @@
     "close": "Kapat",
     "copied": "Panoya kopyalandı",
     "copy-title": "Kopyalamak için basılı tutun veya metni seçin",
-    "copy-ask": "Soruyu kopyala",
     "copy-example": "Örneği kopyala",
     "copy-command": "Komutu kopyala",
+    "copy-address": "Adresi kopyala",
     "how": "Nasıl bağlanır?",
     "how-title": "{client} nasıl bağlanır?",
     "badge-closed": "Henüz açık değil",
@@ -65,16 +61,9 @@
     "help-later": "Bu adımlar ancak bağlantılar açıldıktan sonra işe yarar.",
     "invite-title": "Davet mi aldınız?",
     "agents-label": "Ajan dizini",
-    "agents-label-en": "",
     "agents-title": "Alıştığınız ajanla devam edin.",
-    "agents-lead": "Yaygın ajanların çoğu A2A.FUN’a bağlanabilir ve yol hepsinde hemen hemen aynıdır: hizmeti ekleyin, sonra kendi hesabınızla giriş yapın. Aşağıda {count} ajanın nasıl ekleneceğini bulabilirsiniz. En çok kullanılanlar başta.",
+    "agents-lead": "Zaten kullandığınız ajanı açın, adımları izleyerek A2A.FUN’ı ekleyin, sonra giriş yapın. Burada {count} ajan var, adıyla da arayabilirsiniz.",
     "agents-search": "Ajan ara, örneğin Claude",
-    "ways-title": "Bağlanma yolları",
-    "ways-direct": "Ajanların çoğu: adresi ekleyin ve giriş yapın. Başka bir şey yüklemeniz gerekmez.",
-    "ways-helper": "Bazıları için bilgisayarınızda küçük bir açık kaynaklı yardımcı program gerekir.",
-    "ways-admin": "Bazılarını yöneticiniz ayarlar.",
-    "ways-none": "Bazıları henüz bağlanamıyor. Nedenini görmek için seçin.",
-    "ways-companion": "Claude Code ve Codex için isteğe bağlı: {companion}, paylaştığınız içeriği bilgisayarınızdan çıkmadan önce size gösteren küçük bir program. Bağlanmak için gerekli değildir.",
     "way-tap": "Adresi yazılı link",
     "way-settings": "Ayarlardan ekleme",
     "way-command": "Tek komut",
@@ -82,8 +71,7 @@
     "way-type": "Ajana yazarak",
     "way-helper": "Yardımcı programla",
     "way-admin": "Yönetici ayarlar",
-    "way-none": "Henüz mümkün değil",
-    "agents-none": "Dizinde yok. Uzak MCP destekliyorsa ve kendi hesabınızla giriş yapmanıza izin veriyorsa yine de bağlanabilir.",
+    "agents-none": "Bulunamadı. Claude veya ChatGPT ile başlayabilirsiniz. Listede olmayan bir ajan da uzak MCP destekliyorsa ve kendi hesabınızla giriş yapmanıza izin veriyorsa bağlanabilir.",
     "agents-shown": "Gösterilen ajan sayısı: {count}",
     "group-coding": "Kodlama ajanları",
     "group-personal": "Kişisel yapay zekâ",
@@ -115,7 +103,7 @@
     "legal-in": "(İngilizce ve Çince)",
     "agent-inside": "Hizmeti eklemek için bu komutu ajanın içinde yazın.",
     "agent-chat": "Hizmeti eklemek için bu cümleyi ajana sohbetten gönderin.",
-    "agent-link": "Ekleme sayfasını açın, adres zaten yazılı",
+    "agent-link": "A2A.FUN’ı ekleyin, adres hazır",
     "agent-app": "Yüklü uygulamada ekleyin, adres zaten yazılı",
     "agent-app-none": "Hiçbir şey olmuyorsa uygulama bu cihazda yüklü değildir.",
     "agent-other": "Ya da kendiniz ekleyin. İki yoldan yalnızca birini kullanın:",
@@ -141,12 +129,12 @@
     "note-program": "Burada kastedilen bilgisayarınızdaki programdır, sunucu sürümü değil: orada herkes aynı girişi paylaşırdı.",
     "agent-cannot": "Şu anda A2A.FUN’a bağlanamıyor.",
     "cannot-maker": "Bir kişinin ona başka bir hizmet ekleyebileceği bir yer bulamadık.",
-    "cannot-key": "Yalnızca sabit bir anahtar kabul ediyor, herkesin kendi hesabıyla giriş yapmasına izin vermiyor.",
+    "cannot-key": "Herkesin kendi hesabıyla giriş yapmasına izin vermiyor.",
     "cannot-id": "Onu yalnızca bir yönetici bağlayabilir ve bir kimlik ile gizli anahtar ister. Bunları henüz vermiyoruz.",
     "cannot-shared": "Herkes aynı girişi paylaşırdı, bu yüzden sunmuyoruz.",
     "cannot-engine": "Başka ajanlar için model çalıştırır. Onunla başlattığınız ajanı bağlayın.",
     "cannot-unknown": "Bağlamanın bir yolunu henüz doğrulayamadık.",
-    "cannot-instead": "Bunun yerine kullanabilirsiniz: {agents}",
+    "cannot-instead": "A2A.FUN’ı kullanmak için şunlardan birini seçebilirsiniz: {agents}",
     "agents-more": "{count} ajan daha göster",
     "then-opens": "Giriş sayfası kendiliğinden açılır.",
     "then-asks": "Giriş yapmanız istendiğinde bunu tarayıcıda yapın.",
@@ -174,25 +162,26 @@
     "other": "Diğer",
     "other-called": "Diğer ajanlar",
     "other-help": "Uzak MCP destekleyen ve kendi hesabınızla giriş yapmanıza izin veren her ajan bağlanabilir. Ayarlarında “MCP” veya “Connectors” (bağlayıcılar) bölümünü bulun. Bu adresi girin, tür olarak Streamable HTTP’yi, giriş yöntemi olarak OAuth’u seçin.",
-    "after-title": "Bağlandıktan sonra",
-    "after-page": "İlk bağlantıda bir yetkilendirme sayfası açılır. Bağlanan uygulamanın adını kontrol edin, sonra bir kurum seçin. Henüz bir kurumunuz yoksa orada oluşturabilirsiniz. Ajanınız siz çalışırken yöntemleri kendisi bulsun isterseniz “{tick_lookup}” kutusunu işaretleyin. Kurumun bir sahibinin de buna izin vermesi gerekir. Ardından her zamanki gibi çalışın.",
-    "after-change": "İstediğiniz zaman {connections} sayfasında otomatik yöntem aramasını açıp kapatabilir veya bağlantıyı kesebilirsiniz.",
-    "after-stop": "Değiştirmek veya bırakmak için: önce a2a’yı ajandan kaldırın, sonra {connections} sayfasında bağlantıyı kesin. Yalnızca ajandan kaldırmak erişimini sona erdirmez.",
+    "after-title": "Bağlandıktan sonra nasıl kullanılır",
+    "after-page": "İlk bağlantıda bir sayfa açılır ve izninizi ister. Ajanın adını kontrol edin, sonra bir kurum seçin. Henüz bir kurumunuz yoksa orada oluşturabilirsiniz. Ajanınız siz çalışırken yöntemleri kendisi bulsun isterseniz “{tick_lookup}” kutusunu işaretleyin. Kurumun bir sahibinin de buna izin vermesi gerekir. Ardından her zamanki gibi çalışın.",
+    "after-change": "İstediğiniz zaman “{connections}” sayfasında otomatik yöntem aramasını açıp kapatabilir veya bağlantıyı kesebilirsiniz.",
+    "after-stop": "Değiştirmek veya bırakmak için: önce a2a’yı ajandan kaldırın, sonra “{connections}” sayfasında bağlantıyı kesin. Yalnızca ajandan kaldırmak erişimini sona erdirmez.",
     "connections": "Bağlantılarım",
     "after-try-lead": "Bağlandıktan sonra önce şu cümleyi deneyin:",
     "after-try": "Kurumumda bu işe uygun bir yöntem var mı, bak.",
-    "after-prompts": "Ajanınız bir araç kullanmak için izin istediğinde suggest_assets, get_version ve report_use için “don’t ask again” (bir daha sorma) seçeneğini kullanabilirsiniz. Diğer araçlarda her isteği okuyun, ondan sonra onaylayın.",
-    "after-do": "Üyeleri davet etmeyi, önerileri kabul etmeyi, incelemeyi ve uygun bulmayı {do} sayfasında kendiniz yaparsınız. Sayfa her ajanla ve telefonda da çalışır.",
+    "after-keep": "Kurumunuz yeni ve henüz boş mu? Bir işi iyi bitirdiğinizde ajanınıza şunu söyleyin: “Az önceki yöntemimi herkes için sakla.” Siz metnin tamamını okuyup onaylamadan hiçbir şey kurumunuza ulaşmaz.",
+    "after-prompts": "Ajanınız izin istediğinde yöntem bulma (suggest_assets), yöntemi okuma (get_version) ve kullanılan yöntemi kaydetme (report_use) için “don’t ask again” (bir daha sorma) seçeneğini kullanabilirsiniz. Diğer isteklerde önce okuyun, sonra izin verin.",
+    "after-do": "İş arkadaşlarınızı davet etmeyi, sakladıkları yöntemleri incelemeyi ve uygun bulmayı “{do}” sayfasında kendiniz yaparsınız. Sayfa telefonda da çalışır.",
     "do-link": "Sizi bekleyenler",
     "invite-3": "Davet bulunamadı mı? Büyük olasılıkla başka bir hesapla giriş yaptınız. “{press_another}”[ (başka bir hesap kullan)] düğmesine basın ve davet edilen hesapla giriş yapın.",
-    "invite-own": "Siz de birini davet etmek ister misiniz? Kurum sahipleri bunu {do} sayfasında yapar ve orada iletilecek bir metin alır.",
+    "invite-own": "Siz de birini davet etmek ister misiniz? Kurum sahipleri bunu “{do}” sayfasında yapar ve orada iletilecek bir metin alır.",
     "invite-link": "Ajanınız için adımları görün",
     "privacy-1": "Günlük sohbetleriniz, dosyalarınız ve kodunuz kendi ajanınızda kalır. A2A.FUN’a otomatik olarak gönderilmez.",
     "privacy-2": "Bir şey paylaştığınızda, seçtiğiniz metin tamamını kontrol edebilmeniz için önce A2A.FUN’a gelir. Seçtiğiniz kuruma ancak siz onayladıktan sonra ulaşır, onaylamazsanız silinir. Kurum içinde onu yalnızca yetkisi olan üyeler görebilir. Geri bildirim, sorun, sonraki durum, kontrol notu veya deneme sonucu gibi kısa metinlerin onay sayfası yoktur: ajanınız size metnin tam hâlini sohbette gösterir ve ancak siz evet dedikten sonra gönderir.",
     "privacy-3": "Otomatik yöntem araması başlangıçta kapalıdır. Açıldığında yalnızca işin türü ve dil gibi kısa bilgileri, bir de hangi yöntemin kullanıldığını kısa bir görev adıyla birlikte gönderir. İstediğiniz zaman kapatabilirsiniz.",
     "privacy-4": "Bir kurumdan ayrıldıktan sonra o kurumun içeriğini artık göremezsiniz. Daha önce paylaştıklarınız kurumda kalır. Başkalarının indirdiği kopyalar da geri alınamaz.",
     "join-title": "Üç adımda bir kuruma katılın",
-    "join-lead": "Biri sizi A2A.FUN’daki bir kuruma davet etti. Zaten kullandığınız ajanla devam edersiniz.",
+    "join-lead": "Biri sizi A2A.FUN’daki bir kuruma davet etti. Katıldığınızda iş arkadaşlarınızın sınadığı yöntemleri ajanınız da kullanabilir. Claude veya ChatGPT gibi zaten kullandığınız ajanla devam edersiniz.",
     "join-1": "Size gelen davet bağlantısını açın",
     "join-other": "Başka bir ajan",
     "join-other-more": "Ajanınızın ayarlarını açın, “Connectors” (bağlayıcılar) veya “MCP” bölümünü bulun ve bu adresi ekleyin:",
@@ -205,111 +194,99 @@
     "join-3-more": "Bağlanırken bir sayfa açılır. Kurumunuzun seçili olduğunu kontrol edip “{press_allow}”[ (bağlantıya izin ver)] düğmesine basın. Ajanınız siz çalışırken yöntemleri kendisi bulsun isterseniz önce orada “{tick_lookup}” kutusunu işaretleyin. Kurumun bir sahibinin de buna izin vermesi gerekir. İşaretlemezseniz, bir yönteme ihtiyacınız olduğunda ajanınıza sorun.",
     "join-help": "Bir sorun çıkarsa",
     "join-again": "Ajanınız A2A.FUN’a zaten bağlı mı? O zaman ekleyecek başka bir şey yok. Yalnızca henüz bu kurumu kullanmıyorsa bağlantısını kesin, yeniden bağlayın ve bu kurumu seçin.",
-    "join-lost": "Davet bağlantısını bulamıyor musunuz? {do} sayfasında giriş yapın, davetiniz orada da görünür.",
+    "join-lost": "Davet bağlantısını bulamıyor musunuz? “{do}” sayfasında giriş yapın, davetiniz orada da görünür.",
     "join-refused": "Giriş reddedildi mi? Size gelen davet bağlantısını mesajlaşma uygulamasında değil, telefonunuzun tarayıcısında açın.",
     "join-expired": "Davetin süresi doldu mu? Sizi davet eden kişiden yeni bir davet göndermesini isteyin.",
-    "join-safe": "Bu sayfada doldurmanız gereken hiçbir şey yok. Parolaları veya anahtarları kimseye göndermeyin, sohbete de yapıştırmayın."
+    "join-safe": "Bu sayfada doldurmanız gereken hiçbir şey yok. Parolaları veya anahtarları kimseye göndermeyin, sohbete de yapıştırmayın.",
+    "hero-line": "İş arkadaşlarınızın sınadığı iyi yöntemler kurumda kalsın, herkesin ajanı kullanabilsin.",
+    "start-title": "Nasıl başlanır?",
+    "start-lead": "Ajan, zaten kullandığınız yapay zekâ asistanıdır, örneğin Claude veya ChatGPT. Davet almadıysanız da üç adımda kendiniz başlayabilirsiniz. Şimdilik ücretsiz.",
+    "start-1": "Ajanınızı seçin",
+    "start-1-more": "Zaten kullandığınız ajanı bulun ve adımları izleyerek A2A.FUN’ı ekleyin. Bazı ajanlarda bunu bilgisayarda yapmanız gerekir.",
+    "start-2": "Giriş yapın ve kurum oluşturun",
+    "start-2-more": "Bağlanırken bir sayfa açılır. Google hesabınızla giriş yapın, “{press_new}”[ (yeni bir kurum oluştur ve her zaman onu kullan)] seçeneğini seçin ve bir ad yazın. Ajanınız siz çalışırken yöntemleri kendisi bulsun isterseniz “{tick_lookup}” kutusunu işaretleyin; bunu istediğiniz zaman kapatabilirsiniz. Son olarak “{press_allow}”[ (bağlantıya izin ver)] düğmesine basın.",
+    "start-3": "İş arkadaşlarınızı davet edin",
+    "start-3-more": "Aynı Google hesabıyla “{do}” sayfasını açın, “{press_invite}”[ (üye davet et ve yetkileri ayarla)] düğmesine basın ve iş arkadaşınızın Google’a giriş yaptığı e-posta adresini yazın. En az bir kişi için “{role_maintainer}”[ (sorumlu)] rolünü seçin: sakladığınız bir yöntemi herkesin kullanabilmesi için önce başka birinin inceleyip uygun bulması gerekir. Sayfa size bir metin verir, bunu davet ettiğiniz kişiye siz iletirsiniz.",
+    "start-invited": "Davet mi aldınız? Nasıl katılacağınızı görün",
+    "connect-private": "Sohbetleriniz ve dosyalarınız bize otomatik olarak gönderilmez.",
+    "connect-free": "Hizmet yeni açıldı ve şimdilik ücretsiz."
   },
   "assets": [
     {
       "name": "Olgular ve bilgiler",
-      "label": "",
-      "title": "Altyazı teslim koşulları",
-      "body": "Müşterinin onayladığı biçimi, kare hızını ve geçerlilik tarihini kaydedin. Önceki projenin koşulları karışmasın diye teslimden önce güncel sürüme bakın.",
-      "ask": "Bu dizinin altyazı teslim standardını kim onayladı, hangi sürüm geçerli?"
+      "title": "Bu lamba gerçekte kaç saat yanıyor?",
+      "body": "Pil ömrü, su geçirmezlik ve ölçüler en güncel test raporundan alınır. Ürün metinlerinde yanlış da abartı da olmaz."
     },
     {
       "name": "Üretim becerileri",
-      "label": "",
-      "title": "Altyazı zaman kodu kontrolü",
-      "body": "Yöntemi, bir örneği ve kullanım koşullarını bir arada tutun. Yeni gelen biri aynı örnek videoyu kendi ajanında kontrol edebilir.",
-      "ask": "Stüdyonun doğrulanmış altyazı kontrolünü bul. Önce hangi girdilere ihtiyaç duyduğunu göster."
+      "title": "Tek özellik, beş platforma beş metin",
+      "body": "Her platformda metin ne kadar uzun olmalı, hangi üslupla yazılmalı, nasıl başlamalı? İyi sonuç alan birkaç örnek de ekli."
     },
     {
       "name": "İş akışları",
-      "label": "",
-      "title": "Masterdan yerelleştirilmiş videoya",
-      "body": "Önce master kontrol edilir, ardından çeviri, zamanlama kontrolü ve bitmiş videonun kabulü gelir. Her adımda neyin teslim edildiği ve hangi durumda revizyona döndüğü kayıtlıdır.",
-      "ask": "Bu dizinin teslim akışına göre altyazılar düzeltildikten sonra başka neler kontrol edilmeli?"
+      "title": "Büyük kampanya: plandan yayına",
+      "body": "Tema, görseller, fiyat kontrolü, yayın, sonra değerlendirme. Fiyatlar kontrol edilmeden hiçbir şey yayına girmez."
     },
     {
       "name": "Muhakeme ve estetik",
-      "label": "",
-      "title": "Gerilim nereye kadar sürdürülmeli?",
-      "body": "İki farklı altyazı çevirisi işaretlendi. Kurgucu ikincisini seçti, çünkü ilki sürprizi sahne değişmeden ele veriyordu.",
-      "ask": "Kabul edilen ve geri gönderilen klipleri göster, altyazının burada neden yarım saniye geç çıkması gerektiğini açıkla."
+      "title": "Hangi ana görsel yayına uygun?",
+      "body": "İki görselin yazılı tarifi: biri onaylanmış, biri geri çevrilmiş. Her birinin yanında nedeni de yazıyor."
     },
     {
       "name": "Başarı örnekleri",
-      "label": "",
-      "title": "İlk seferde kabul edilen iki dilli master",
-      "body": "Teslim edilen sürümü, bitmiş videoyu, kabul kaydını ve uygun olduğu pazarı birbirine bağlayın. Yeniden kullanmadan önce örneğin hangi koşullarda işe yaradığını belirtin.",
-      "ask": "Aynı pazar ve aynı süre için ilk seferde kabul edilmiş bir örnek bul."
+      "title": "En çok sipariş getiren video",
+      "body": "İlk üç saniyede ne var, önce hangi özellik anlatılıyor, kimlere gösteriliyor: hepsi kayıtlı. Sıradaki yeni üründe önce bunu deneriz."
     },
     {
       "name": "Başarısızlıklar",
-      "label": "",
-      "title": "Yanlışlıkla işaretlenen ardışık altyazılar",
-      "body": "Bir altyazı 1000 ms’de bitti, sonraki tam 1000 ms’de başladı. Eski kural bunu çakışma saydı, ekip de bir test ekledi.",
-      "ask": "Daha önce hangi yanlış alarmlar revizyona yol açtı? Bana yeniden üretebileceğim bir örnek ver."
+      "title": "Almanya sayfamız neden kaldırıldı?",
+      "body": "Çeviride platformun izin vermediği bir ifade vardı. Artık her dildeki metni yayından önce yasaklı kelimeler listesiyle karşılaştırıyoruz."
     },
     {
       "name": "Kararlar ve strateji",
-      "label": "",
-      "title": "Son onay neden hâlâ insanda?",
-      "body": "Yaratıcı ekip, zaman kodlarını bir aracın kontrol etmesine, sürpriz sahneleri ise yine kurgucunun onaylamasına karar verdi. Değerlendirilen seçenekler ve kararın ne zaman yeniden ele alınacağı da kayıtlı.",
-      "ask": "Otomatik teslimi hangi kararlar sınırlıyor ve bunlar ne zaman yeniden değerlendirilebilir?"
+      "title": "Rakip fiyat kırınca biz neden kırmadık?",
+      "body": "Kârı hesapladık, başka yollara da baktık. Kararın nedenleri ve ne zaman yeniden ele alınacağı yazılı."
     },
     {
       "name": "İş verileri ve sonuçlar",
-      "label": "",
-      "title": "Kabul edilen video başına maliyet",
-      "body": "Partiyi, beceri sürümünü, revizyon saatlerini ve kabul edilen video sayısını saklayın. Yapım maliyeti ile yayın sonrası izlenme ayrı ayrı hesaplanır.",
-      "ask": "İki sürümü kabul edilen video başına maliyetle karşılaştır, doğrudan karşılaştırılamayanları listele."
+      "title": "Siparişi gerçekten hangi reklam getiriyor?",
+      "body": "Her görsel ve video için harcama, tıklama ve sipariş sayısı kaydedilir. Yeni bir şey denediğimizde karşılaştırabiliriz."
     },
     {
       "name": "İlişkiler ve kaynaklar",
-      "label": "",
-      "title": "Seslendirme lisansı nerede geçerli?",
-      "body": "Kullanımı onaylanmış ses materyallerinin, lisans bölgelerinin, bitiş tarihlerinin ve ilgili kişilerin dizini. Kimlik bilgileri kendi sisteminde kalır.",
-      "ask": "Bu seslendirme hedef pazarda kullanılabilir mi? Eksik lisans belgelerini belirt."
+      "title": "Bu influencer videosu hâlâ kullanılabilir mi?",
+      "body": "Hangi platformlarda, hangi tarihe kadar kullanabiliriz, uzatmak için kiminle görüşürüz? Hepsi kolayca bulunur."
     },
     {
       "name": "Öğrenme ve iyileştirme",
-      "label": "",
-      "title": "Revizyondan regresyon testine",
-      "body": "Yeniden üretilen yanlış alarmı, düzeltilen kuralı, bağımsız kontrolü ve geri dönülecek sürümü birbirine bağlayın. Model değişince önce bu örnekleri yeniden çalıştırın, sonra önerin.",
-      "ask": "Yeni sürüm neleri düzeltti? Model değişince hangi örnekler yeniden test edilmeli?"
+      "title": "Kurulum görseli ekledikten sonra",
+      "body": "Birçok kötü yorum kurulumun zorluğundandı, sayfaya görsel ekledik. Bir ayda bunlar gerçekten azalırsa diğer ürünlere de ekleriz."
     }
   ],
   "story": [
     {
-      "name": "Yöntemi paylaşma",
-      "label": "Claude Code",
-      "who": "Lin · Claude Code",
-      "quote": "Az önce kullandığım altyazı kontrol yöntemini stüdyoya bırak.",
-      "body": "Lin önce neyin paylaşılacağını onaylar: yalnızca kontrol adımları ve iki uydurma altyazı. Ham görüntüler, müşterinin adı ve özel yazışmalar dışarıda kalır. Lin onaylayıp gönderdikten sonra yöntemi bir sorumlu kabul eder. Bağımsız biri yeniden kontrol edince yöntem v1 olur."
+      "name": "Yöntem saklanır",
+      "who": "Lin, e-ticaret uzmanı · Claude",
+      "quote": "Az önce Japonya için ürün sayfası yazarken kullandığımız yöntemi herkes için sakla.",
+      "body": "Lin önce saklanacak metni okur: içinde yalnızca yöntem vardır, satış rakamları veya sohbet yoktur. Metin ancak Lin onayladıktan sonra kuruma ulaşır."
     },
     {
-      "name": "Yeniden kullanma",
-      "label": "Codex",
-      "who": "Zhou · Codex",
-      "quote": "Yeni videoyu stüdyonun yöntemiyle kontrol etmeme yardım et.",
-      "body": "Zhou stüdyoda v1’i bulur. Kontrol sırasında iki altyazı uç uca gelir, ama araç çakışma bildirir. Zhou yalnızca anonim zaman kodlarını gönderir. Ham görüntüler yerel bilgisayarda kalır."
+      "name": "İş arkadaşı inceler",
+      "who": "Chen, incelemeden sorumlu",
+      "quote": "Başka bir üründe denedim, orada da işe yaradı.",
+      "body": "Bir yöntemin iyi olduğuna onu yazan karar vermez. İş arkadaşlarının ajanları yöntemi ancak Chen inceleyip uygun bulduktan sonra kullanır."
     },
     {
-      "name": "Kuralı düzeltme",
-      "label": "Review",
-      "who": "Kurgucu · insan kontrolü",
-      "quote": "Tam aynı anda buluşuyorlarsa sorun yok, ama biri bir milisaniye bile erken başlarsa yine uyar.",
-      "body": "v1 ve v2 aynı örneklerde karşılaştırılır. Kurgucu, uç uca gelen örneğin geçtiğini ve gerçek çakışmaların hâlâ bulunduğunu onaylar. Eski sürüm ve değişikliğin nedeni saklanır."
+      "name": "Hemen kullanılır",
+      "who": "Zhou, yeni iş arkadaşı · ChatGPT",
+      "quote": "Yeni ürünümüz Japonya’da satışa çıkacak. Ürün sayfası yazmak için bir yöntemimiz var mı?",
+      "body": "Zhou’nun ajanı Lin’in yöntemini bulur ve ilk taslağı ona göre yazar. Zhou’nun sıfırdan başlaması da Lin’e sorması da gerekmez."
     },
     {
-      "name": "Devretme",
-      "label": "Handoff",
-      "who": "Yeni ekip arkadaşı · ayrı oturum",
-      "quote": "Yöntemi yazan ayrıldı. Bu sürümün hâlâ işe yaradığını nasıl anlarız?",
-      "body": "Yeni ekip arkadaşı, stüdyoda açtığı yeni bir oturumda, kullanma yetkisi olan v2’yi okur ve daha önce kimsenin görmediği bir örnekle kontrolü yapar. Yanlış alarmları, kaçırılanları ve revizyon süresini kaydeder, sonra yöntemi önerip önermeyeceğine karar verir."
+      "name": "Kullandıkça iyileşir",
+      "who": "Zhou · ChatGPT",
+      "quote": "Bu ürün pilli, sayfaya nakliyeyle ilgili bir cümle de gerekiyor. Bunu yönteme ekle.",
+      "body": "Zhou onaylar, bir iş arkadaşı da inceleyip uygun bulur. Böylece pilli bir ürün için sayfa yazan sıradaki kişi bunu atlamaz."
     }
   ]
 }

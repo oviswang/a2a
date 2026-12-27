@@ -1477,7 +1477,7 @@
 { "id": "deepseek-app", "name": "DeepSeek", "vendor": "DeepSeek", "group": "personal", "aliases": ["深度求索", "ديب سيك", "ディープシーク", "딥시크", "Дипсик", "डीपसीक"],
   "state": "none",
   "why": "maker",
-  "instead": ["deepseek-harness"],
+  "instead": ["claude", "chatgpt", "deepseek-harness"],
   "docs": "https://www.deepseek.com" },
 { "id": "yuanbao", "name": "Tencent Yuanbao (腾讯元宝)", "vendor": "Tencent", "group": "personal",
   "state": "none",

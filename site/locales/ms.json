@@ -8,7 +8,7 @@
     "nav": "Navigasi utama",
     "nav-idea": "Idea kami",
     "nav-connect": "Sambungkan ejen",
-    "nav-assets": "Pengetahuan bersama",
+    "nav-assets": "Aset organisasi",
     "nav-story": "Contoh",
     "invite": "Ada jemputan?",
     "menu": "Menu",
@@ -24,10 +24,8 @@
     "film-play": "Mainkan animasi kertas",
     "film-pause": "Jeda animasi kertas",
     "film-resume": "Sambung animasi kertas",
-    "choose-client": "Pilih ejen AI",
-    "crease": "Mengapa ia diperlukan",
+    "choose-client": "Mula-mula, pilih ejen AI yang biasa anda gunakan",
     "idea-label": "Idea kami",
-    "idea-label-en": "",
     "idea-title": "Setiap orang memiliki ejen AI sendiri.\nSetiap organisasi patut memiliki kecerdasan kolektif sendiri.",
     "idea-lead": "Infrastruktur pembelajaran organisasi dan kecerdasan kolektif, dibina untuk ejen AI serba guna.",
     "idea-1": "Kerjasama manusia dengan ejen AI ialah titik mulanya.",
@@ -35,14 +33,12 @@
     "idea-3": "Organisasi yang menambah baik dirinya sendiri ialah pemacu pertumbuhan yang berterusan.",
     "idea-4": "Hasil perniagaan yang sebenar ialah kayu ukurnya.",
     "idea-close": "Model boleh diganti, Skill boleh ditinggalkan, tetapi kebijaksanaan organisasi mesti terus terkumpul.",
-    "assets-label": "Pengetahuan bersama",
-    "assets-label-en": "",
-    "assets-title": "Kaedah terbukti rakan sekerja,\nboleh juga digunakan ejen AI anda.",
-    "assets-lead": "Ambil contoh sebuah studio drama pendek. Pilih satu jenis pengetahuan untuk melihat apa yang boleh disimpan oleh sesebuah pasukan.",
-    "assets-list": "Sepuluh jenis pengetahuan",
-    "story-label": "Contoh · studio rekaan",
-    "story-label-en": "",
-    "story-title": "Bagaimana sekali kerja semula\nmembantu rakan sekerja seterusnya?",
+    "assets-label": "Aset organisasi",
+    "assets-title": "Apa yang dipelajari organisasi\nboleh menjadi sepuluh jenis aset.",
+    "assets-lead": "Contohnya kedai dalam talian rekaan yang menjual lampu perkhemahan ke luar negara. Untuk bidang lain pun sama bergunanya.",
+    "assets-list": "Sepuluh jenis aset organisasi",
+    "story-label": "Contoh · orang dan syarikat ini rekaan",
+    "story-title": "Bagaimana kaedah baik seseorang\nmembantu rakan sekerja seterusnya?",
     "story-list": "Langkah dalam contoh",
     "next": "Teruskan",
     "next-to": "Teruskan · {step}",
@@ -51,9 +47,9 @@
     "close": "Tutup",
     "copied": "Disalin ke papan klip",
     "copy-title": "Tekan lama atau pilih teks untuk menyalin",
-    "copy-ask": "Salin soalan",
     "copy-example": "Salin contoh",
     "copy-command": "Salin arahan",
+    "copy-address": "Salin alamat",
     "how": "Cara menyambung",
     "how-title": "Cara menyambungkan {client}",
     "badge-closed": "Belum dibuka",
@@ -65,16 +61,9 @@
     "help-later": "Langkah berikut hanya boleh digunakan setelah sambungan dibuka.",
     "invite-title": "Menerima jemputan organisasi?",
     "agents-label": "Direktori ejen AI",
-    "agents-label-en": "",
     "agents-title": "Kekal dengan ejen AI yang anda kenal.",
-    "agents-lead": "Kebanyakan ejen AI yang popular boleh disambungkan ke A2A.FUN, dan caranya hampir sama: tambahkan perkhidmatan ini, kemudian log masuk dengan akaun anda sendiri. Di bawah ialah cara menambahkannya pada {count} ejen AI, bermula dengan yang paling biasa digunakan.",
+    "agents-lead": "Buka ejen AI yang biasa anda gunakan, ikut langkahnya untuk menambah A2A.FUN, kemudian log masuk. Ada {count} ejen AI di sini, dan anda juga boleh mencari namanya.",
     "agents-search": "Cari ejen AI, contohnya Claude",
-    "ways-title": "Cara menyambung",
-    "ways-direct": "Kebanyakan ejen AI: tambah alamat, kemudian log masuk. Tiada apa-apa lagi yang perlu dipasang.",
-    "ways-helper": "Sesetengahnya memerlukan program pembantu kecil sumber terbuka pada komputer anda.",
-    "ways-admin": "Sesetengahnya disediakan oleh pentadbir anda.",
-    "ways-none": "Sesetengahnya belum boleh disambungkan. Pilih untuk melihat sebabnya.",
-    "ways-companion": "Pilihan untuk Claude Code dan Codex: {companion}, program kecil pada komputer anda yang menunjukkan apa yang anda kongsi sebelum dihantar. Anda tidak memerlukannya untuk menyambung.",
     "way-tap": "Pautan, alamat sudah diisi",
     "way-settings": "Tambah dalam tetapan",
     "way-command": "Satu arahan",
@@ -82,8 +71,7 @@
     "way-type": "Taip dalam ejen AI",
     "way-helper": "Dengan program pembantu",
     "way-admin": "Disediakan pentadbir",
-    "way-none": "Belum boleh",
-    "agents-none": "Tiada dalam direktori ini. Ejen AI itu masih boleh disambungkan jika ia menyokong MCP jauh dan membolehkan anda log masuk dengan akaun sendiri.",
+    "agents-none": "Tidak ditemui. Anda boleh bermula dengan Claude atau ChatGPT. Ejen AI yang tidak disenaraikan masih boleh disambungkan jika ia menyokong MCP jauh dan membolehkan anda log masuk dengan akaun sendiri.",
     "agents-shown": "Ejen AI yang dipaparkan: {count}",
     "group-coding": "Ejen pengaturcaraan",
     "group-personal": "AI peribadi",
@@ -115,7 +103,7 @@
     "legal-in": "(dalam bahasa Inggeris dan Cina)",
     "agent-inside": "Cara menambah: taip arahan ini dalam ejen AI tersebut.",
     "agent-chat": "Cara menambah: hantar ayat ini dalam sembang.",
-    "agent-link": "Buka halaman tambah, alamat sudah diisi",
+    "agent-link": "Tambah A2A.FUN, alamat sudah diisi",
     "agent-app": "Tambah dalam aplikasi yang dipasang, alamat sudah diisi",
     "agent-app-none": "Jika tiada apa-apa berlaku, aplikasi itu tidak dipasang pada peranti ini.",
     "agent-other": "Atau tambah sendiri. Gunakan satu cara sahaja:",
@@ -141,12 +129,12 @@
     "note-program": "Yang dimaksudkan ialah program pada komputer anda, bukan versi pelayan: di situ semua orang akan berkongsi satu log masuk.",
     "agent-cannot": "Buat masa ini, ia belum boleh disambungkan ke A2A.FUN.",
     "cannot-maker": "Kami tidak menemui tempat untuk seseorang menambah perkhidmatan lain padanya.",
-    "cannot-key": "Ia hanya menerima kunci tetap dan tidak membenarkan setiap orang log masuk dengan akaun sendiri.",
+    "cannot-key": "Ia tidak membolehkan setiap orang log masuk dengan akaun sendiri.",
     "cannot-id": "Hanya pentadbir boleh menyambungkannya, dan ia memerlukan ID serta kod rahsia. Buat masa ini kami belum memberikannya.",
     "cannot-shared": "Semua orang akan berkongsi satu log masuk, jadi kami tidak menawarkannya.",
     "cannot-engine": "Ia menjalankan model untuk ejen AI lain. Sambungkan ejen AI yang anda mulakan dengannya.",
     "cannot-unknown": "Kami belum dapat mengesahkan cara untuk menyambungkannya.",
-    "cannot-instead": "Sebagai ganti, anda boleh menggunakan: {agents}",
+    "cannot-instead": "Untuk menggunakan A2A.FUN, anda boleh memilih: {agents}",
     "agents-more": "Tunjukkan {count} lagi",
     "then-opens": "Halaman log masuk akan terbuka sendiri.",
     "then-asks": "Apabila diminta log masuk, lakukannya dalam pelayar.",
@@ -174,25 +162,26 @@
     "other": "Lain",
     "other-called": "ejen AI lain",
     "other-help": "Ejen AI boleh disambungkan jika ia menyokong MCP jauh dan membolehkan anda log masuk dengan akaun sendiri. Dalam tetapannya, cari “MCP” atau “Penyambung” (Connectors). Masukkan alamat ini, pilih Streamable HTTP sebagai jenis dan OAuth sebagai cara log masuk.",
-    "after-title": "Selepas bersambung",
-    "after-page": "Sambungan kali pertama akan membuka halaman kebenaran akses. Semak nama ejen AI, kemudian pilih satu organisasi. Jika belum ada, anda boleh mewujudkannya di situ. Jika anda mahu ejen AI mencari kaedah dengan sendirinya semasa anda bekerja, tandakan “{tick_lookup}”[ (cari kaedah organisasi ini secara automatik semasa bekerja)]. Pemilik organisasi juga perlu membenarkannya. Selepas itu, teruskan kerja seperti biasa.",
-    "after-change": "Di halaman {connections}, anda boleh menghidupkan atau mematikan carian automatik, atau memutuskan sambungan, pada bila-bila masa.",
-    "after-stop": "Untuk menukar atau berhenti: mula-mula buang a2a daripada ejen AI, kemudian putuskan sambungannya di halaman {connections}. Membuangnya daripada ejen AI sahaja tidak menamatkan aksesnya.",
+    "after-title": "Cara menggunakannya selepas bersambung",
+    "after-page": "Pada sambungan kali pertama, satu halaman terbuka dan meminta kebenaran anda. Semak nama ejen AI, kemudian pilih satu organisasi. Jika belum ada, anda boleh mewujudkannya di situ. Jika anda mahu ejen AI mencari kaedah dengan sendirinya semasa anda bekerja, tandakan “{tick_lookup}”[ (cari kaedah organisasi ini secara automatik semasa bekerja)]. Pemilik organisasi juga perlu membenarkannya. Selepas itu, teruskan kerja seperti biasa.",
+    "after-change": "Di halaman “{connections}”, anda boleh menghidupkan atau mematikan carian automatik, atau memutuskan sambungan, pada bila-bila masa.",
+    "after-stop": "Untuk menukar atau berhenti: mula-mula buang a2a daripada ejen AI, kemudian putuskan sambungannya di halaman “{connections}”. Membuangnya daripada ejen AI sahaja tidak menamatkan aksesnya.",
     "connections": "Sambungan saya",
     "after-try-lead": "Setelah bersambung, cuba ayat ini dahulu:",
     "after-try": "Tolong semak sama ada organisasi saya mempunyai kaedah untuk kerja ini.",
-    "after-prompts": "Apabila ejen AI meminta kebenaran untuk menggunakan alat, anda boleh memilih “jangan tanya lagi” bagi suggest_assets, get_version dan report_use. Bagi alat lain, semak setiap permintaan sebelum bersetuju.",
-    "after-do": "Anda sendiri menjemput ahli, menerima cadangan, membuat semakan dan memberikan kelulusan pada halaman {do}. Halaman ini boleh digunakan dengan mana-mana ejen AI, juga di telefon.",
+    "after-keep": "Organisasi anda baru diwujudkan dan belum ada kaedah? Selepas sesuatu kerja berjalan lancar, beritahu ejen AI anda: “Simpan cara yang baru saya buat ini untuk semua orang.” Kaedah itu hanya diserahkan kepada organisasi selepas anda membaca semuanya dan mengesahkannya.",
+    "after-prompts": "Apabila ejen AI meminta kebenaran anda, anda boleh memilih “jangan tanya lagi” untuk mencari kaedah (suggest_assets), membacanya (get_version) dan mencatat kaedah yang digunakan (report_use). Bagi yang lain, semak setiap permintaan sebelum bersetuju.",
+    "after-do": "Anda sendiri menjemput rakan sekerja, serta menyemak dan meluluskan kaedah yang mereka simpan, di halaman “{do}”. Boleh juga dibuat melalui telefon.",
     "do-link": "Menunggu anda",
     "invite-3": "Jemputan tidak ditemui? Mungkin anda log masuk dengan akaun lain. Tekan “{press_another}”[ (guna akaun lain)] dan log masuk dengan akaun yang dijemput.",
-    "invite-own": "Mahu menjemput seseorang? Pemilik organisasi melakukannya pada halaman {do} dan mendapat teks untuk dikongsi.",
+    "invite-own": "Mahu menjemput seseorang? Pemilik organisasi melakukannya di halaman “{do}” dan mendapat teks untuk dikongsi.",
     "invite-link": "Lihat langkah untuk ejen AI anda",
     "privacy-1": "Perbualan, fail dan kod harian anda kekal dalam ejen AI anda sendiri. Semuanya tidak dihantar ke A2A.FUN secara automatik.",
     "privacy-2": "Apabila anda berkongsi sesuatu, teks yang anda pilih sampai ke A2A.FUN dahulu supaya anda boleh menyemak semuanya. Teks itu hanya diserahkan kepada organisasi pilihan anda selepas anda mengesahkannya; jika tidak, teks itu dipadamkan. Dalam organisasi, hanya ahli yang berhak boleh melihatnya. Teks ringkas seperti maklum balas, masalah, susulan, catatan semakan atau hasil percubaan tidak mempunyai halaman pengesahan: ejen AI anda menunjukkan kata-kata yang tepat dalam sembang dan hanya menghantarnya selepas anda berkata ya.",
     "privacy-3": "Secara lalai, carian kaedah automatik dimatikan. Apabila dihidupkan, yang dihantar hanyalah maklumat ringkas seperti jenis kerja dan bahasa, serta kaedah yang digunakan bersama nama tugas yang ringkas. Anda boleh mematikannya pada bila-bila masa.",
     "privacy-4": "Selepas keluar daripada organisasi, anda tidak boleh lagi melihat kandungannya. Apa yang sudah anda kongsi kekal dalam organisasi, dan salinan yang sudah dimuat turun oleh orang lain tidak boleh ditarik balik.",
     "join-title": "Sertai organisasi dalam tiga langkah",
-    "join-lead": "Anda dijemput menyertai sebuah organisasi di A2A.FUN. Anda terus menggunakan ejen AI yang biasa anda gunakan.",
+    "join-lead": "Anda dijemput menyertai sebuah organisasi di A2A.FUN. Selepas menyertainya, ejen AI anda boleh menggunakan kaedah yang sudah disemak oleh rakan sekerja. Anda terus menggunakan ejen AI yang biasa anda gunakan, contohnya Claude atau ChatGPT.",
     "join-1": "Buka pautan yang anda terima",
     "join-other": "Ejen AI lain",
     "join-other-more": "Buka tetapan ejen AI anda, cari “Penyambung” (Connectors) atau “MCP”, kemudian tambahkan alamat ini:",
@@ -205,111 +194,99 @@
     "join-3-more": "Satu halaman terbuka semasa anda menyambungkannya. Pastikan organisasi anda dipilih, kemudian tekan “{press_allow}”[ (benarkan sambungan)]. Jika anda mahu ejen AI mencari kaedah dengan sendirinya semasa anda bekerja, tandakan dahulu “{tick_lookup}”[ (cari kaedah organisasi ini secara automatik semasa bekerja)] di situ. Pemilik organisasi juga perlu membenarkannya. Jika tidak ditandakan, minta ejen AI anda apabila anda memerlukan kaedah.",
     "join-help": "Jika ada masalah",
     "join-again": "Ejen AI anda sudah bersambung ke A2A.FUN? Tiada apa-apa lagi yang perlu ditambah. Hanya jika ejen itu belum menggunakan organisasi ini, putuskan sambungan, sambung semula dan pilih organisasi ini.",
-    "join-lost": "Pautan hilang? Log masuk pada halaman {do}. Jemputan anda ada di situ juga.",
+    "join-lost": "Pautan hilang? Log masuk di halaman “{do}”. Jemputan anda ada di situ juga.",
     "join-refused": "Log masuk ditolak? Buka pautan yang anda terima dalam pelayar telefon, bukan di dalam aplikasi sembang.",
     "join-expired": "Jemputan sudah tamat tempoh? Minta orang yang menjemput anda menghantar jemputan baharu.",
-    "join-safe": "Tiada apa-apa yang perlu diisi pada halaman ini. Jangan sekali-kali hantar kata laluan atau kunci rahsia kepada sesiapa, atau tampalkannya dalam sembang."
+    "join-safe": "Tiada apa-apa yang perlu diisi pada halaman ini. Jangan sekali-kali hantar kata laluan atau kunci rahsia kepada sesiapa, atau tampalkannya dalam sembang.",
+    "hero-line": "Kaedah yang disemak rakan sekerja kekal dalam organisasi, sedia digunakan ejen AI semua orang.",
+    "start-title": "Cara bermula",
+    "start-lead": "Ejen AI ialah pembantu AI yang biasa anda gunakan, contohnya Claude atau ChatGPT. Tanpa jemputan pun anda boleh bermula sendiri, dengan tiga langkah sahaja, dan percuma buat masa ini.",
+    "start-1": "Pilih ejen AI anda",
+    "start-1-more": "Cari yang biasa anda gunakan, kemudian ikut langkahnya untuk menambah A2A.FUN. Sesetengah ejen AI perlu ditambah melalui komputer.",
+    "start-2": "Log masuk dan wujudkan organisasi",
+    "start-2-more": "Satu halaman terbuka semasa anda menyambungkannya. Log masuk dengan Google, pilih “{press_new}”[ (wujudkan organisasi baharu dan sentiasa gunakannya)], kemudian isi namanya. Jika anda mahu ejen AI mencari kaedah dengan sendirinya semasa anda bekerja, tandakan “{tick_lookup}”[ (cari kaedah organisasi ini secara automatik semasa bekerja)]; anda boleh mematikannya pada bila-bila masa. Selepas itu, tekan “{press_allow}”[ (benarkan sambungan)].",
+    "start-3": "Jemput rakan sekerja",
+    "start-3-more": "Buka halaman “{do}” dengan akaun Google yang sama, tekan “{press_invite}”[ (jemput ahli dan tetapkan hak)], kemudian isi alamat e-mel yang digunakan rakan sekerja anda untuk log masuk dengan Google. Pilih “{role_maintainer}”[ (penyelenggara)] untuk sekurang-kurangnya seorang: kaedah yang anda simpan perlu disemak dan diluluskan oleh orang lain dahulu sebelum semua orang boleh menggunakannya. Di situ anda mendapat teks jemputan untuk anda hantar sendiri.",
+    "start-invited": "Sudah dijemput? Lihat cara menyertai",
+    "connect-private": "Perbualan dan fail anda tidak dihantar kepada kami secara automatik.",
+    "connect-free": "Perkhidmatan ini masih baharu dan percuma buat masa ini."
   },
   "assets": [
     {
       "name": "Fakta dan pengetahuan",
-      "label": "",
-      "title": "Spesifikasi penghantaran sari kata",
-      "body": "Catat format, kadar bingkai dan tarikh kuat kuasa yang disahkan pelanggan. Semak versi semasa sebelum penghantaran supaya keperluan projek lepas tidak terbawa masuk.",
-      "ask": "Siapa yang mengesahkan standard penghantaran sari kata siri ini, dan versi mana yang berkuat kuasa?"
+      "title": "Berapa lama lampu ini tahan menyala",
+      "body": "Hayat bateri, ketahanan air dan saiz mesti ikut laporan ujian terkini. Jadi, teks jualan tidak silap dan tidak melebih-lebih."
     },
     {
       "name": "Kemahiran produksi",
-      "label": "",
-      "title": "Semakan kod masa sari kata",
-      "body": "Simpan kaedah, contoh dan syarat penggunaannya di satu tempat. Rakan sekerja baharu boleh menyemak sampel yang sama dalam ejen AI mereka sendiri.",
-      "ask": "Cari kaedah semakan sari kata studio yang sudah disemak. Tunjukkan dahulu input yang diperlukan."
+      "title": "Satu kelebihan, teks untuk lima platform",
+      "body": "Panjang teks, gaya bahasa dan ayat pembuka di setiap platform. Ada beberapa contoh yang hasilnya baik."
     },
     {
       "name": "Aliran kerja",
-      "label": "",
-      "title": "Daripada salinan induk kepada versi setempat",
-      "body": "Semak salinan induk dahulu, kemudian terjemah, semak semula garis masa dan luluskan video siap. Setiap langkah menyimpan hasilnya dan syarat untuk kerja semula.",
-      "ask": "Mengikut aliran penghantaran siri ini, apa lagi yang perlu disemak selepas sari kata dibetulkan?"
+      "title": "Jualan besar, dari idea ke pelancaran",
+      "body": "Pilih tema, sediakan gambar dan video, semak harga, lancarkan, nilai hasilnya. Selagi harga belum disemak, jualan tidak dilancarkan."
     },
     {
       "name": "Pertimbangan dan cita rasa",
-      "label": "",
-      "title": "Berapa lama suspens dikekalkan",
-      "body": "Dua terjemahan sari kata yang berbeza ditandakan. Penyunting mengekalkan yang kedua kerana yang pertama membocorkan kejutan sebelum babak bertukar.",
-      "ask": "Petik klip yang lulus dan yang dikembalikan, dan terangkan mengapa sari kata di sini patut muncul setengah saat lebih lewat."
+      "title": "Gambar utama yang layak disiarkan",
+      "body": "Ada keterangan tentang dua gambar: satu lulus, satu dipulangkan. Di sebelahnya tertulis sebabnya."
     },
     {
       "name": "Contoh kejayaan",
-      "label": "",
-      "title": "Salinan induk dwibahasa yang lulus pada semakan pertama",
-      "body": "Kaitkan versi yang dihantar, video siap, rekod penerimaan dan pasaran yang sesuai. Nyatakan syarat yang menjadikannya berhasil sebelum ia digunakan semula.",
-      "ask": "Cari satu kes untuk pasaran dan durasi yang sama yang diterima pada semakan pertama."
+      "title": "Video yang membawa pesanan paling banyak",
+      "body": "Isi tiga saat pertama, kelebihan yang disebut dahulu dan sasaran penontonnya. Untuk produk baharu seterusnya, cuba cara ini dahulu."
     },
     {
       "name": "Kegagalan dan pengajaran",
-      "label": "",
-      "title": "Sari kata bersebelahan disangka bertindih",
-      "body": "Satu baris tamat pada 1000 ms dan baris berikutnya bermula tepat pada 1000 ms. Peraturan lama mengiranya sebagai pertindihan, jadi pasukan menambah satu ujian.",
-      "ask": "Amaran palsu yang mana pernah menyebabkan kerja semula? Beri saya contoh yang boleh dihasilkan semula."
+      "title": "Mengapa halaman di Jerman diturunkan",
+      "body": "Terjemahannya ada perkataan yang dilarang platform. Kini setiap bahasa disemak dengan senarai kata larangan sebelum disiarkan."
     },
     {
       "name": "Keputusan dan strategi",
-      "label": "",
-      "title": "Mengapa manusia masih memberi kelulusan akhir",
-      "body": "Peneraju kreatif memutuskan bahawa alat menyemak kod masa, manakala babak kejutan tetap disahkan oleh penyunting. Rekod menyimpan pilihan lain yang pernah dipertimbangkan dan syarat untuk menilai semula.",
-      "ask": "Keputusan mana yang mengehadkan penghantaran automatik, dan bilakah ia boleh dinilai semula?"
+      "title": "Mengapa kami tidak ikut turunkan harga",
+      "body": "Untungnya sudah dikira, cara lain pun sudah difikirkan. Sebabnya dicatat, begitu juga bila perlu dipertimbangkan semula."
     },
     {
       "name": "Data dan hasil perniagaan",
-      "label": "",
-      "title": "Kos setiap video yang diterima",
-      "body": "Simpan rekod kelompok, versi kemahiran, jam kerja semula dan jumlah yang diterima. Kos produksi dan kadar tontonan hingga tamat selepas tayangan dikira berasingan.",
-      "ask": "Bandingkan kos setiap video yang diterima antara dua versi itu, dan senaraikan apa yang tidak boleh dibandingkan secara langsung."
+      "title": "Iklan yang betul-betul membawa pesanan",
+      "body": "Kos, klik dan pesanan bagi setiap gambar atau video iklan dicatat. Apabila mencuba cara baharu, hasilnya boleh dibandingkan."
     },
     {
       "name": "Hubungan dan sumber",
-      "label": "",
-      "title": "Skop lesen alih suara",
-      "body": "Indeks bahan suara yang diluluskan, wilayah berlesen, tarikh tamat dan orang untuk dihubungi. Kelayakan log masuk kekal dalam sistem asalnya.",
-      "ask": "Bolehkah alih suara ini digunakan di pasaran sasaran? Tandakan jika bukti lesen tiada."
+      "title": "Masih boleh guna video pencipta ini?",
+      "body": "Boleh digunakan di platform mana, sampai bila dan siapa perlu dihubungi untuk pembaharuan. Semuanya mudah dicari."
     },
     {
-      "name": "Pembelajaran dan penambahbaikan",
-      "label": "",
-      "title": "Daripada kerja semula kepada ujian regresi",
-      "body": "Satukan contoh amaran palsu yang boleh dihasilkan semula, peraturan yang dipinda, semakan semula oleh pihak bebas dan versi lama untuk dipulihkan jika perlu. Selepas model ditukar, jalankan semula kes ujian ini sebelum membuat saranan.",
-      "ask": "Apa yang dibetulkan dalam versi baharu? Kes mana perlu diuji semula selepas model ditukar?"
+      "name": "Pembelajaran dan peningkatan",
+      "title": "Selepas gambar cara pasang ditambah",
+      "body": "Banyak ulasan buruk tentang cara pasang, jadi kami tambah gambar. Jika dalam sebulan betul-betul berkurang, produk lain menyusul."
     }
   ],
   "story": [
     {
-      "name": "Kongsi kaedah",
-      "label": "Claude Code",
-      "who": "Lin · Claude Code",
-      "quote": "Simpan kaedah semakan sari kata tadi untuk studio.",
-      "body": "Lin mengesahkan dahulu apa yang akan dikongsi: hanya langkah semakan dan dua sari kata rekaan, tanpa rakaman asal, nama pelanggan atau sembang peribadi. Selepas Lin mengesahkan dan menghantarnya, penyelenggara menerimanya. Ia menjadi v1 setelah disemak semula oleh pihak bebas."
+      "name": "Simpan kaedah",
+      "who": "Lin, operasi kedai · Claude",
+      "quote": "Simpan cara menulis halaman produk untuk Jepun tadi supaya semua orang boleh guna.",
+      "body": "Lin membaca dahulu teks yang akan disimpan: hanya caranya, tanpa data jualan dan tanpa isi perbualan. Teks itu hanya diserahkan kepada organisasi selepas Lin mengesahkannya."
     },
     {
-      "name": "Guna semula",
-      "label": "Codex",
-      "who": "Zhou · Codex",
-      "quote": "Tolong semak filem baharu ini dengan kaedah studio.",
-      "body": "Zhou menemui v1 di studio. Semasa semakan, dua sari kata bersambung hujung ke hujung, tetapi alat melaporkan pertindihan. Zhou hanya menghantar kod masa tanpa identiti. Rakaman asal kekal di komputer sendiri."
+      "name": "Disemak rakan",
+      "who": "Chen, penyemak",
+      "quote": "Saya cuba untuk produk lain, hasilnya pun baik.",
+      "body": "Tiada siapa boleh meluluskan kaedahnya sendiri. Ejen AI rakan sekerja hanya menggunakannya selepas Chen menyemak dan meluluskannya."
     },
     {
-      "name": "Pinda peraturan",
-      "label": "Review",
-      "who": "Penyunting · semakan manusia",
-      "quote": "Benarkan jika masanya sama, tetapi tetap beri amaran jika lebih awal walaupun satu milisaat.",
-      "body": "v1 dan v2 dibandingkan pada sampel yang sama. Penyunting mengesahkan bahawa kes yang bersambung itu lulus dan pertindihan sebenar masih dikesan. Versi lama dan sebab perubahan disimpan."
+      "name": "Terus digunakan",
+      "who": "Zhou, rakan sekerja baharu · ChatGPT",
+      "quote": "Kita akan jual produk baharu di Jepun. Ada kaedah untuk menulis halaman produknya?",
+      "body": "Ejen AI Zhou menemui kaedah Lin dan menulis draf pertama mengikutnya. Zhou tidak perlu bermula dari awal atau bertanya kepada Lin."
     },
     {
-      "name": "Serah dan uji",
-      "label": "Handoff",
-      "who": "Rakan sekerja baharu · sesi berasingan",
-      "quote": "Penulis asalnya sudah keluar. Bagaimana kita tahu versi ini masih boleh dipakai?",
-      "body": "Dalam sesi studio yang baharu, rakan sekerja ini membaca v2 yang dibenarkan untuknya dan menjalankan semakan pada sampel yang belum pernah dilihat. Amaran palsu, ralat yang terlepas dan masa kerja semula dicatat, barulah dia memutuskan sama ada hendak menyarankannya."
+      "name": "Makin baik",
+      "who": "Zhou · ChatGPT",
+      "quote": "Produk ini ada bateri, jadi perlu satu ayat tentang penghantaran. Tambahkan dalam kaedah ini.",
+      "body": "Zhou mengesahkannya, dan rakan sekerja menyemaknya. Selepas itu, orang seterusnya dengan produk berbateri tidak akan terlepas perkara ini."
     }
   ]
 }

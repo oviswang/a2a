@@ -47,6 +47,8 @@ function drawPaper(at, lime) {
   }
   $('paper').innerHTML = `<svg viewBox="0 0 435 235"><defs>${gradients}</defs>${facets}</svg>`
 }
+/* One facet of each figure is green: for every kind one that no other facet hides. */
+const GREEN = [3, 1, 5, 3, 1, 5, 3, 7, 5, 1]
 let shape = 0, frame
 function refold(to) {
   cancelAnimationFrame(frame)
@@ -54,7 +56,7 @@ function refold(to) {
   const step = now => {
     const f = time ? Math.min(1, Math.max(0, (now - start) / time)) : 1
     shape = from + (to - from) * f * f * (3 - 2 * f)
-    drawPaper(shape, to % 8)
+    drawPaper(shape, GREEN[to])
     if (f < 1) frame = requestAnimationFrame(step)
   }
   step(start)
@@ -63,7 +65,7 @@ function refold(to) {
 // A phone cannot run a command, so it starts with the agent that needs none.
 const choose = tabs($('choices'))
 if (matchMedia('(pointer: coarse), (max-width: 480px)').matches) choose([...$('choices').children].findIndex(tab => tab.id === 'tab-client-claude'))
-drawPaper(0, 0)
+drawPaper(0, GREEN[0])
 tabs($('list'), refold)
 
 const stages = [...$('stages').children]
@@ -71,7 +73,7 @@ let stage
 const goTo = tabs($('stages'), i => {
   stage = i
   const { next, again } = $('next').dataset
-  $('next').textContent = i === stages.length - 1 ? again : next.replace('{step}', () => stages[i + 1].firstChild.textContent)
+  $('next').textContent = i === stages.length - 1 ? again : next.replace('{step}', () => stages[i + 1].textContent)
 })
 goTo(0)
 $('next').onclick = () => goTo((stage + 1) % stages.length)
