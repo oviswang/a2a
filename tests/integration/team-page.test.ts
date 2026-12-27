@@ -11,7 +11,7 @@ import { main, read } from './every-page.kit.ts'
 const [A, B] = ['a', 'b'].map((x) => x.repeat(40)) as [string, string], zh = TEAM.zh
 const w = await world(); w.clock = new Date(); w.env.team = ['mei@demo.invalid']; w.env.commit = A
 const s = await startTestService(w), plain = await startTestService({ env: Object.assign(Object.create(w.env), { team: undefined }) })
-beforeEach(async () => { await w.sql('DELETE FROM platform_reports'); w.clock = new Date(); w.env.commit = A; s.env.team = ['mei@demo.invalid'] })
+beforeEach(async () => { await w.sql('DELETE FROM platform_reports; DELETE FROM platform_tasks'); w.clock = new Date(); w.env.commit = A; s.env.team = ['mei@demo.invalid'] })
 after(async () => { await s.close(); await plain.close() })
 
 const report = (id: string, x: { user?: string; org?: string; kind?: string; text?: string; expected?: string; again?: string } = {}) => w.sql(`INSERT INTO platform_reports(report_id,user_id,from_org,kind,text,expected,client_kind,again_of,created_at) VALUES ($1,$2,$3,$4,$5,$6,'codex',$7,now()) RETURNING 1`, [id, `user_${x.user ?? 'lin'}`, x.org ?? 'studio', x.kind ?? 'problem', x.text ?? `Words of ${id}`, x.expected ?? null, x.again ?? null])
@@ -69,6 +69,8 @@ test('the way there is on /do, for the team alone: the line when something waits
   assert.match(page, new RegExp(`<a href="/do/team">${zh.title}</a>`)); assert.doesNotMatch(page, /class="go" href="\/do\/team"/); await report('r1'); await report('r2'); page = await at(mei)
   assert.match(page, /<a class="go" href="\/do\/team"><strong>反馈：2 份等你处理/); assert.doesNotMatch(page, /现在没有等你处理的事/); assert.doesNotMatch(await at(lin), /do\/team|反馈：/); assert.doesNotMatch((await mei.open('/do/all/studio')).text, /do\/team/)
   assert.match(await at(await reader('mei', 'en')), /Feedback: 2 waiting for you/); const outside = await at(await reader('mei', 'zh', plain)); assert.doesNotMatch(outside, /do\/team/)
+  // Whether anything new can come in at all: a setting with a wrong name is off and says nothing else.
+  says(await list(mei), zh.notAccepting); s.env.platformFeedback = 'on'; try { page = await at(mei); says(await list(mei), zh.accepting); silent(await list(mei), zh.notAccepting) } finally { s.env.platformFeedback = 'off' }
   // Signed out nothing names it: the way is always /do.
   const none = await reader(undefined); assert.doesNotMatch((await none.open('/do/team')).url, /login/)
 })
@@ -194,4 +196,16 @@ test('from the request for an example until it works: the earlier report stands 
   // Answered alone, the example leaves the earlier one as it is, and nobody is asked for another any more. A security problem takes the earlier one along in its own form.
   await report('f1'); await press(b, await press(b, await list(b), 'more', ['f1']), 'say', ['f1']); await w.sql(`INSERT INTO platform_reports(report_id,user_id,from_org,kind,text,client_kind,again_of,created_at) VALUES ('f2','user_lin','studio','security','A hole','codex','f1',now()+interval '1 second')`)
   p = await list(b); const c = await press(b, p, 'plan', ['f1', 'f2']); assert.equal(c.status, 200); says(c, 'Words of f1'); await press(b, await press(b, p, 'declined', ['f1', 'f2']), 'say', ['f1', 'f2']); assert.deepEqual((await events()).slice(-2), ['f1:declined', 'f2:declined'])
+})
+
+test('an ordinary short report stands in nobody else\'s way: its two words may be used in an order about something else, and about itself', async () => {
+  const b = await reader('mei'); await report('r1', { text: 'Dark mode', expected: 'in English' }); await report('r2')
+  for (const id of ['r1', 'r2']) for (const goal of ['Offer a dark mode on all pages.', 'A question in English should also find a method written in Chinese.']) { const p = await order(b, [id], { goal }); assert.equal(p.status, 200, `${id} ${goal}`); says(p, goal) }
+})
+
+test('another example is asked for a second time without a note: the person reads it, and nothing is lost without a word', async () => {
+  const b = await reader('mei'), lin = await reader('lin'), again = async () => press(b, await press(b, await list(b), 'more', ['e1']), 'say', ['e1']), own = async () => (await lin.open('/do/platform')).text; await report('e1'); await again()
+  await w.sql(`INSERT INTO platform_reports(report_id,user_id,from_org,kind,text,client_kind,again_of,created_at) VALUES ('e2','user_lin','studio','problem','Words of e2','codex','e1',now())`)
+  await press(b, await press(b, await list(b), 'declined', ['e2']), 'say', ['e2']); assert.match(await own(), /你已经补充了一个例子/)
+  await again(); assert.deepEqual(await events(), ['e1:more_needed', 'e2:declined', 'e1:more_needed']); assert.doesNotMatch(await own(), /你已经补充了一个例子/)
 })

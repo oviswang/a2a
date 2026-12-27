@@ -73,7 +73,7 @@ export function teamPages(env: Env, kit: PageKit): express.Router {
       ${!!rest.length && choose(html`${!!again.length && html`<h2>${w.again}</h2>${some(again)}`}${!!fresh.length && html`<h2>${w.fresh}</h2>${some(fresh)}`}`)}
       ${!!answered.length && more(w.answered(answered.length), choose(some(answered)), answered.some((x) => o.chosen?.includes(x.report_id)))}
       ${figures && more(w.results, html`<p>${figures.tasks ? w.figures({ ...figures, share: Math.round(100 * figures.confirmed / figures.tasks) }) : w.noFigures}</p>`)}
-      <p class="muted">${w.signedIn}</p><p class="muted">${env.commit ? w.running(env.commit) : w.unknown}</p>`, o)
+      <p class="muted">${w.signedIn}</p><p class="muted">${env.commit ? w.running(env.commit) : w.unknown}</p><p class="muted">${env.platformFeedback === 'on' ? w.accepting : w.notAccepting}</p>`, o)
   }
 
   const chosenAbove = (res: Response, c: Chosen) => { const w = words(res); return html`<p>${w.chosen(c.reports.length, c.people === 'several')}${c.orgs === 'several' && html` ${w.severalOrgs}`}</p>${c.reports.map((x) => report(res, x, c.reports))}` }
@@ -134,7 +134,7 @@ export function teamPages(env: Env, kit: PageKit): express.Router {
           const goal = was('goal').trim(), limit = was('limit').trim()
           if (!goal || goal.length > 1000 || !/^\d{1,2}$/.test(limit) || !Number(limit)) return planPage(res, me, await chosen(), was, { status: 400, notice: w.entry })
           try {
-            if (step === 'order') { const now = await chosen(), c = taskOf(now) ? now : await chosen({ plan: true }); await checkOwn(env, me.userId, [goal]); return orderPage(res, me, req, c) }
+            if (step === 'order') { const now = await chosen(), c = taskOf(now) ? now : await chosen({ plan: true }); await checkOwn(env, me.userId, ids, [goal]); return orderPage(res, me, req, c) }
             return orderPage(res, me, req, await answerReports(env, me.userId, { ids, what: 'planned', state, secret: was('secret') === 'yes', own: [goal] }))
           } catch (e) { if (e instanceof NotDone && ['copied', 'week_full'].includes(e.why)) return planPage(res, me, await chosen(), was, { status: statusOf(e), notice: why(res, e) }); throw e }
         }

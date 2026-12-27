@@ -19,7 +19,7 @@ before(async () => {
   await root.query(`INSERT INTO users(id,issuer,subject,alias,verified_email) VALUES ('ann','x','a','Ann','ann@demo.invalid'),('bob','x','b','Bob','bob@demo.invalid'),('tia','x','t','Tia','tia@demo.invalid')`)
   await root.query(`INSERT INTO orgs(id,name,created_by) VALUES ('o1','One','ann'),('o2','Two','bob')`)
 })
-beforeEach(async () => { await root.query('DELETE FROM platform_reports'); clock = new Date(); logs.length = 0; env = { db, now: () => clock, team: ['tia@demo.invalid'], commit: A, log: (e: string, f = {}) => { logs.push(JSON.stringify({ e, ...f })) } } as unknown as Env })
+beforeEach(async () => { await root.query('DELETE FROM platform_reports; DELETE FROM platform_tasks'); clock = new Date(); logs.length = 0; env = { db, now: () => clock, team: ['tia@demo.invalid'], commit: A, log: (e: string, f = {}) => { logs.push(JSON.stringify({ e, ...f })) } } as unknown as Env })
 after(async () => { await db?.close(); await root?.end(); await p?.drop(); await c.end() })
 
 const app = (user: string, org: string, sql: string) => db.tx({ user, org }, async (tx) => (/^SELECT/.test(sql) ? tx.rows(sql) : tx.run(sql)))
@@ -50,9 +50,10 @@ test('the service keeps to the person, and can neither read for the team nor ans
 test('stepped down there is one view and two functions; afterwards, and after an error, the service is itself again', async () => {
   await put('ann', 'o1', 'r1'); await put('bob', 'o2', 'r2')
   assert.deepEqual((await read('SELECT report_id, needs FROM desk_reports ORDER BY 1')).map((r) => `${r['report_id']}:${r['needs']}`), ['r1:new', 'r2:new'])
-  assert.equal(Object.keys((await read('SELECT * FROM desk_reports'))[0]!).join(), 'report_id,kind,client_kind,text,expected,again_of,taken_back,day,needs,last,task,commit,note,said_on,released_task,hours,released_on,came_back,tasks')
+  assert.equal(Object.keys((await read('SELECT * FROM desk_reports'))[0]!).join(), 'report_id,kind,client_kind,text,expected,again_of,taken_back,day,needs,last,task,commit,note,said_on,released_task,hours,released_on,came_back,followed')
   for (const t of ['platform_reports', 'platform_report_events', 'users', 'orgs', 'memberships', 'asset_versions', 'audit_log', 'confirmations']) await assert.rejects(read(`SELECT * FROM ${t}`), /permission denied/, t)
   for (const sql of [`INSERT INTO platform_report_events(report_id,what,at) VALUES ('r1','planned',now())`, 'DELETE FROM desk_reports', `SET LOCAL ROLE ${p.owner}`, 'SELECT reports_due(now())']) await assert.rejects(desk((tx) => tx.run(sql)), /permission denied|cannot delete/, sql)
+  await say('r1', 'planned', { task: '2027-W02-1' }); assert.deepEqual(await read('SELECT * FROM platform_tasks'), [{ task: '2027-W02-1' }]); await assert.rejects(desk((tx) => tx.run('DELETE FROM platform_tasks')), /permission denied/); assert.deepEqual(await app('ann', 'o1', 'SELECT * FROM platform_tasks'), [], 'not without stepping down')
   await db.assertSafeLogin(); const who = async (tx: Tx) => (await tx.one('SELECT current_user::text AS u'))!['u']
   assert.deepEqual([await db.tx({}, who), await desk(who), await db.tx({}, who)], ['a2a_app', 'a2a_desk', 'a2a_app'])
   await assert.rejects(answerReports(env, 'tia', { ids: ['r1'], what: 'declined', state: 'other' })); assert.equal(await db.tx({}, who), 'a2a_app')
@@ -66,7 +67,7 @@ test('who is on the team: the whole verified address of the sign-in, asked each 
   await put('ann', 'o1', 'r1'); const as = async (user: string, team: string[] | undefined) => { const e = Object.assign(Object.create(env), { team }) as Env; return [await onTeam(e, user), await waitingForTeam(e, user)] }
   assert.deepEqual([await as('tia', ['x@demo.invalid', 'tia@demo.invalid']), await as('ann', ['tia@demo.invalid']), await as('tia', []), await as('tia', undefined), await as('tia', ['demo.invalid', 't.ia@demo.invalid']), await as('nobody', ['tia@demo.invalid'])],
     [[true, 1], [false, undefined], [false, undefined], [false, undefined], [false, undefined], [false, undefined]])
-  for (const work of [() => viewTeam(env, 'ann'), () => viewChosen(env, 'ann', ['r1']), () => checkOwn(env, 'ann', ['x']), () => answerReports(env, 'ann', { ids: ['r1'], what: 'declined', state: '' })]) await rejects(work(), 'NOT_FOUND')
+  for (const work of [() => viewTeam(env, 'ann'), () => viewChosen(env, 'ann', ['r1']), () => checkOwn(env, 'ann', ['r1'], ['x']), () => answerReports(env, 'ann', { ids: ['r1'], what: 'declined', state: '' })]) await rejects(work(), 'NOT_FOUND')
   assert.equal(await stands('r1'), 'new:null')
 })
 
@@ -146,8 +147,15 @@ test('numbers: three ordinary ones a week in Singapore, whatever became of them,
 test('numbers: one report released three times in a week takes all three, and the fourth waits for Monday; what was released before is not given out again', async () => {
   await put('ann', 'o1', 'r1'); await put('bob', 'o2', 'r2'); clock = new Date('2027-01-05T03:00:00Z'); const had: (string | undefined)[] = []
   for (let n = 0; n < 3; n++) { had.push((await answer('r1', 'planned')).task); await answer('r1', 'released', { sure: true }); await find('ann', 'r1', 'still_wrong') }
-  assert.deepEqual(had, ['2027-W01-1', '2027-W01-2', '2027-W01-3']); for (const id of ['r1', 'r2']) assert.equal(await why(answer(id, 'planned')), 'week_full', id); assert.deepEqual((await row('r1')).tasks, had)
+  assert.deepEqual(had, ['2027-W01-1', '2027-W01-2', '2027-W01-3']); for (const id of ['r1', 'r2']) assert.equal(await why(answer(id, 'planned')), 'week_full', id)
   await back('ann', 'r1'); assert.equal(await why(answer('r2', 'planned')), 'week_full', 'taken back, it was still work'); clock = new Date('2027-01-11T03:00:00Z'); assert.equal((await answer('r2', 'planned')).task, '2027-W02-1')
+})
+
+test('numbers: when the only report of a task is gone, with its account or by the cleaning, its number is still not given to other work', async () => {
+  for (const [id, who] of [['r1', 'ann'], ['r2', 'bob'], ['r3', 'bob'], ['r4', 'bob'], ['r5', 'bob']] as const) await put(who, who === 'ann' ? 'o1' : 'o2', id); clock = new Date('2027-01-05T03:00:00Z')
+  assert.equal((await answer('r1', 'planned')).task, '2027-W01-1'); await root.query(`DELETE FROM platform_reports WHERE report_id='r1'`)
+  assert.deepEqual([(await answer('r2', 'planned')).task, (await answer('r3', 'planned')).task], ['2027-W01-2', '2027-W01-3']); assert.equal(await why(answer('r4', 'planned')), 'week_full')
+  await answer('r2', 'released', { sure: true }); await answer('r2', 'slip'); assert.equal((await row('r2')).task, '2027-W01-2', 'back under its own number'); assert.equal((await root.query('SELECT 1 FROM platform_tasks')).rowCount, 3)
 })
 
 test('merged, taken apart and merged again: each report keeps its own state', async () => {
@@ -178,7 +186,7 @@ test('copied words are found in an order and in a note, in any report and not on
   let seed = 1; const any = (n: number) => Array.from({ length: n }, () => 'abcdefghijklmnopqrstuvwxyz'[(seed = seed * 48271 % 2147483647) % 26]).join(''), many = Array.from({ length: 500 }, () => any(2000)), since = performance.now()
   assert.equal(copied(any(1000), many), null); assert.ok(performance.now() - since < 5_000)
   await put('ann', 'o1', 'r1', { text: zh }); await put('bob', 'o2', 'r2'); const own = '用英文问会议室钥匙用完放哪里，查不到中文写的'
-  assert.deepEqual([await why(checkOwn(env, 'tia', [own])), await why(answer('r2', 'planned', { own: [own] })), await why(answer('r2', 'declined', { note: own })), await why(answer('r2', 'more_needed', { note: '请换一个虚构的例子' }))], ['copied', 'copied', 'copied', 'done'])
+  assert.deepEqual([await why(checkOwn(env, 'tia', ['r2'], [own])), await why(answer('r2', 'planned', { own: [own] })), await why(answer('r2', 'declined', { note: own })), await why(answer('r2', 'more_needed', { note: '请换一个虚构的例子' }))], ['copied', 'copied', 'copied', 'done'])
   await answerReports(env, 'tia', { ids: ['r2'], what: 'declined', state: stateOf(await rows('r2')), note: own }).then(() => assert.fail(), (e: NotDone) => assert.ok(own.replace(/，/g, '').includes(e.about) && e.about.length === 12))
 })
 
@@ -186,8 +194,16 @@ test('copied words: all of a short report, in any script, and a passage with num
   const whole = ['The list is empty after a press', '我在v2版App里点A2A按钮后页面5秒没反应', 'Кнопка не работает после входа', '用MCP查API返回404，换成V2又变成500，用CLI再试还是一样报错E42']
   for (const t of whole) for (const mine of [t, `目标：${t}。`, t.toUpperCase()]) assert.ok(copied(mine, ['something else', t]), mine)
   assert.ok(copied('点按钮以后A2A页面5秒没有任何反应，应该马上打开', ['昨天我点按钮以后A2A页面5秒没有任何反应，后来又好了']), 'a passage')
+  // Eight letters are a word or two, eight Chinese signs are half a sentence.
+  for (const [mine, theirs] of [['Offer a dark mode on all pages.', 'Dark mode'], ['A question in English should also find a method written in Chinese.', 'in English'], ['Say on a phone what happened', 'on a phone'], ['Show the time zone beside each hour', 'Time zone']] as const) assert.equal(copied(mine, [theirs]), null, mine)
+  assert.equal(copied('所有者要能批量导出成员名单', ['批量导出成员名单']), '批量导出成员名单')
   // An expression that is all somebody wrote may be needed, and so may a part of a sentence in letters, or a list of names.
   for (const [mine, theirs] of [['The page should open at once', 'open at'], ['页面打不开时要说明原因', '打不开'], ['Show the list after a press, or say why it is empty', whole[0]!], ['MCP API CLI E42 支持', 'MCP、API、CLI 与 E42 出错']] as const) assert.equal(copied(mine, [theirs]), null, mine)
+})
+
+test('copied words: all of a short report counts only for an order about it, and a passage counts for every order', async () => {
+  await put('ann', 'o1', 'r1', { text: '批量导出成员名单' }); await put('bob', 'o2', 'r2'); const own = ['批量导出成员名单时要写明日期']
+  assert.deepEqual([await why(checkOwn(env, 'tia', ['r1'], own)), await why(checkOwn(env, 'tia', ['r2'], own)), await why(answer('r1', 'declined', { note: own[0]! })), await why(answer('r2', 'declined', { note: own[0]! }))], ['copied', 'done', 'copied', 'done'])
 })
 
 test('an order that is begun a second time is looked at once more for copied words', async () => {
@@ -199,6 +215,17 @@ test('the earlier report beside its example: one answer for both, also where the
   await put('ann', 'o1', 'r1'); await answer('r1', 'more_needed'); await put('ann', 'o1', 'r2', { again: 'r1' }); await put('bob', 'o2', 'r3')
   assert.deepEqual(await answer('r1,r2', 'more_needed'), { already: false }); assert.deepEqual([await stands('r1'), await stands('r2')], ['null:more_needed', 'null:more_needed']); assert.equal((await root.query('SELECT 1 FROM platform_report_events')).rowCount, 2)
   await answer('r1', 'declined', { note: 'later' }); assert.equal(await why(answer('r1,r3', 'declined', { note: 'later' })), 'done'); const { task } = await answer('r1,r2', 'planned'); assert.deepEqual((await rows('r1', 'r2')).map((r) => r.task), [task, task])
+})
+
+test('another example is asked for once more, without a word, after one was sent and answered by itself: it is written once', async () => {
+  const later = (id: string) => root.query(`UPDATE platform_reports SET created_at=now()+interval '1 millisecond' WHERE report_id=$1`, [id]), count = async (id: string) => (await root.query(`SELECT 1 FROM platform_report_events WHERE report_id=$1 AND what='more_needed'`, [id])).rowCount
+  for (const [n, how] of (['declined', 'planned'] as const).entries()) {
+    const [first, next, last] = ['a', 'b', 'c'].map((x) => x + n) as [string, string, string]; await put('ann', 'o1', first); await answer(first, 'more_needed'); assert.equal((await answer(first, 'more_needed')).already, true)
+    await put('ann', 'o1', next, { again: first }); await later(next); await answer(next, how); assert.equal((await row(first)).followed, true)
+    assert.equal((await answer(first, 'more_needed')).already, false, how); assert.deepEqual([(await answer(first, 'more_needed')).already, await count(first), (await row(first)).followed], [true, 2, false])
+    // Over two steps, and no longer once the example is taken back.
+    await answer(next, 'more_needed'); await put('ann', 'o1', last, { again: next }); await later(last); assert.deepEqual((await rows(first, next)).map((r) => r.followed), [true, true]); await back('ann', last); assert.deepEqual((await rows(first, next)).map((r) => r.followed), [false, false]); assert.equal((await answer(next, 'more_needed')).already, true)
+  }
 })
 
 test('the cleaning takes what an account deleted with older code left behind, and nothing else', async () => {

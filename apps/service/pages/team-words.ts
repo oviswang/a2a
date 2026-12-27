@@ -6,7 +6,7 @@ interface Results { tasks: number; tried: number; confirmed: number; cameBack: n
 const zh = {
   line: (n: number) => `反馈：${n} 份等你处理`, title: '给 A2A.FUN 团队的反馈', back: '回到列表',
   above: '这里不显示是谁写的。请不要复制、截图或翻译原文：我们答应过不把它交给 AI 服务。', nothing: '现在没有等你处理的反馈。',
-  running: (commit: string) => `现在运行的版本：${commit}`, unknown: '服务不知道自己运行的是哪个版本。',
+  running: (commit: string) => `现在运行的版本：${commit}`, unknown: '服务不知道自己运行的是哪个版本。', accepting: '反馈功能开着。', notAccepting: '反馈功能关着，现在没有人能写来：PLATFORM_FEEDBACK 不是 on。',
   security: '安全问题', securityBelow: '每一份单独处理。修好之前，不要在公开的地方提到它。',
   stop: '停下工作', stopAll: (task: string) => `任务 ${task} 的反馈都撤回了。请停下，关掉草稿 PR。`, stopSome: (task: string, n: number, left: number) => `任务 ${task} 有 ${n} 份反馈撤回了，还剩 ${left} 份。请重读任务，看它是否还站得住，去掉只来自撤回那份的内容。`, stopped: '已停下／已核对',
   live: '上线了吗？', liveBelow: '合并了还没发布，或者还关在开关后面，都不算上线。只改网站的，请先打开网页看一眼。', task: (task: string, n: number) => `任务 ${task}，${n} 份反馈`, hours: '一共花了几小时（可以不填）', isLive: '已上线', notYet: '还没有', later: '留着，下周一再问。', drop: '没有重现，或者决定不做…',
@@ -39,7 +39,7 @@ const zh = {
 const en: typeof zh = {
   line: (n) => `Feedback: ${n} waiting for you`, title: 'Feedback for the A2A.FUN team', back: 'Back to the list',
   above: 'Who wrote it is not shown. Please do not copy, photograph or translate the texts: we promised that no AI service gets them.', nothing: 'No feedback is waiting for you.',
-  running: (commit) => `Running now: ${commit}`, unknown: 'The service does not know which version it is running.',
+  running: (commit) => `Running now: ${commit}`, unknown: 'The service does not know which version it is running.', accepting: 'New feedback is accepted now.', notAccepting: 'New feedback is not accepted now: PLATFORM_FEEDBACK is not on.',
   security: 'Security problems', securityBelow: 'Deal with each one by itself. Do not mention it in public until it is fixed.',
   stop: 'Stop the work', stopAll: (task) => `All feedback behind task ${task} was taken back. Stop the work and close the draft pull request.`, stopSome: (task, n, left) => `Feedback behind task ${task} was taken back: ${n}. Left: ${left}. Read the task again, see whether it still stands, and drop what came only from what was taken back.`, stopped: 'Stopped / Checked',
   live: 'Is it live?', liveBelow: 'Merged but not released, or still behind a switch that is off, is not live. For a change on the website, look at the page first.', task: (task, n) => `Task ${task}, feedback: ${n}`, hours: 'Hours in all (optional)', isLive: 'It is live', notYet: 'Not yet', later: 'It stays here and is asked again next Monday.', drop: 'Could not be reproduced, or will not be done…',

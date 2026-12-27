@@ -157,6 +157,26 @@ test('withdrawal: the same words agreed to with another agent end with it, so th
   const was = await count(); await takeBackReport(w.env, 'user_askja', id); assert.deepEqual(await traces('铂色刺猬'), []); await rejects(again(), 'CONFLICT'); assert.deepEqual([await count(), await traces('铂色刺猬')], [was, []])
   assert.deepEqual(await traces('锡色蜗牛'), ['confirmations'], 'other words go on waiting'); await decideConfirmation(w.env, 'user_askja', apart.intent_id, 'deny', apart.digest)
 })
+test('withdrawal: a later text that took the place of the same words forgets them, and what was agreed to of it still counts', async () => {
+  const other = { text: '改写以后的虚构反馈，讲的是山上的风车。' }
+  for (const [n, twoAgents] of [true, false].entries()) {
+    if (n) w.advance(DAY + 1)
+    const word = `第${n}只铬色犀牛`, a = await fresh('birk'), b = twoAgents ? await w.session('birk', 'claude_code', 'studio') : a, x = report({ text: `要撤回的虚构反馈，讲的是${word}。` }), first = await b.call('send_platform_feedback', x); await b.approve(first.intent_id)
+    let id: string, y: Obj
+    if (twoAgents) { const p = await a.call('send_platform_feedback', x); await a.approve(p.intent_id); id = (await a.call('send_platform_feedback', {}, { intentId: p.intent_id })).report_id; y = await b.call('send_platform_feedback', report({ ...other, replaces_intent_id: first.intent_id })) }
+    else { y = await b.call('send_platform_feedback', report({ ...other, replaces_intent_id: first.intent_id })); id = (await a.confirmed('send_platform_feedback', x)).report_id }
+    assert.equal(((await viewConfirmation(w.env, 'user_birk', y['intent_id']))!.preview as Obj)['replaces']?.[0]?.['title'], x['text']); await b.approve(y['intent_id'])
+    await takeBackReport(w.env, 'user_birk', id); assert.deepEqual(await traces(word), []); assert.deepEqual(((await viewConfirmation(w.env, 'user_birk', y['intent_id']))!.preview as Obj)['replaces'], [{ title: null, agreed: true }])
+    const sentOn = await b.call('send_platform_feedback', {}, { intentId: y['intent_id'] }); assert.equal(sentOn.status, 'received'); await takeBackReport(w.env, 'user_birk', sentOn.report_id)
+  }
+})
+test('withdrawal while a later text takes the place of the same words: it does not keep them', async () => {
+  for (let k = 0; k < 8; k++) {
+    if (k % 2 === 0) w.advance(DAY + 1)
+    const a = await fresh('birk'), b = await w.session('birk', 'claude_code', 'studio'), x = report({ text: `同时撤回的虚构反馈第 ${k} 次，讲的是钴色犀牛。` }), first = await b.call('send_platform_feedback', x); await b.approve(first.intent_id); const { report_id: id } = await a.confirmed('send_platform_feedback', x)
+    const [y, back] = await Promise.allSettled([b.call('send_platform_feedback', report({ replaces_intent_id: first.intent_id })), new Promise((r) => setTimeout(r, k)).then(() => takeBackReport(w.env, 'user_birk', id))]); assert.deepEqual([y.status, back.status], ['fulfilled', 'fulfilled']); assert.deepEqual(await traces('钴色犀牛'), [], String(k))
+  }
+})
 test('withdrawal while the same words are handed in with another agent: whichever is first, no word is left and nothing is sent', async () => {
   for (let k = 0; k < 5; k++) {
     if (k === 4) w.advance(DAY + 1)

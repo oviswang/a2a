@@ -74,9 +74,16 @@ const helpers = (origin: string): Tool[] => {
 const STARTS_A_RUN: ReadonlySet<string> = new Set(['request_adaptation_eval', 'reserve_eval_run']), CLOSES_A_RUN: ReadonlySet<string> = new Set(['record_eval_run', 'reconcile_eval_cost'])
 /** Everyday words that lead to an operation although neither its name nor its title has them. */
 const ALSO: Record<string, string> = { list_connections: 'which agents / 智能体 我的智能体', send_platform_feedback: 'a2a.fun itself bug complaint wish suggestion security / 平台 故障 建议 意见 安全问题', set_org_controls: 'look up automatic lookup looking auto / 自动查找 自己查找', revoke_connection: 'disconnect unlink remove agent end connection / 断开连接 取消连接 移除智能体' }
-/** What goes to the A2A.FUN team leads out of the organization. It is found where the words name A2A.FUN and something to tell it, or its team, and takes no place from the organization's own team and feedback elsewhere. */
-const forA2A = (o: Op): boolean => o.name.endsWith('_platform_feedback'), toA2A = (query: string): boolean => /a2a(?:\.fun)?[’'s]*\s*(?:team(?!\s+member)|团队(?!成员))/i.test(query)
-  || /a2a|platform|平台/i.test(query) && /feedback|report|bug|fault|problem|issue|broken|error|complain|suggest|idea|wish|secur|vulnerab|\btell\b|not work|反馈|故障|问题|建议|意见|投诉|想法|漏洞|安全|出错|报错|告诉/i.test(query)
+/**
+ * What goes to the A2A.FUN team leads out of the organization, which has a team, reports and issues of its own. `itself`: the words speak to the A2A.FUN team or of a fault of A2A.FUN, so its operations are compared with
+ * all others. `named`: they name A2A.FUN and something that may be meant for it, so the best of its operations stands after the three answers and takes no place from them. Anything else does not lead there.
+ */
+const forA2A = (o: Op): boolean => o.name.endsWith('_platform_feedback'), joined = (...parts: RegExp[]): RegExp => new RegExp(parts.map((p) => p.source).join(''), 'i')
+const NAMED = /(?:a2a(?:[.\s-]*fun|(?![.\s-]*fun))|platform|平台)/i, TO = joined(/(?:the\s+)?/, NAMED, /(?!\s+team\s+members?\b|\s*(?:团队)?(?:成员|上|里|内|中))/)
+const ITSELF = [joined(/\b(?:tell|told|contact|inform|write\s+to|report\s+to)\s+/, TO), joined(/\b(?:feedback|bug|fault|problem|hole|complain\w*|suggestion|idea|wish)\s+(?:to|in|with|about|for)\s+/, TO, /\s*(?:team\b|$|[,.;:!?])/), joined(/\b(?:people|makers|developers)\s+(?:behind|of)\s+/, TO),
+  joined(/(?:告诉|联系|投诉)\s*/, TO), joined(/(?:给|向|跟|对)\s*/, TO, /\s*(?:团队)?\s*(?:$|[，。！？,.!?]|提(?!交|供)|说|讲|写信|投诉|(?:的)?反馈|报(?:障|错|告.*(?:故障|问题|漏洞)))/), joined(NAMED, /\s*(?:有|出)(?:了|个|一个)*\s*(?:故障|问题|漏洞|错)/)]
+const OUR_TEAM = /member|invit|permission|\bleave\b|\badd\b|remov|\b(?:my|our)\b|成员|邀请|权限|退出|移出|加入|哪些人/i
+const toA2A = (query: string): 'itself' | 'named' | null => (ITSELF.some((x) => x.test(query)) ? 'itself' : NAMED.test(query) && (/feedback|report|bug|fault|problem|issue|broken|error|complain|suggest|idea|wish|secur|vulnerab|not work|反馈|故障|问题|建议|意见|投诉|想法|漏洞|安全|出错|报错/i.test(query) || /team|团队/i.test(query) && !OUR_TEAM.test(query)) ? 'named' : null)
 /** Words as they are compared: the first five letters, so that invite finds invitation, and Chinese in pairs of characters. */
 const words = (s: string): Set<string> => new Set((s.toLowerCase().match(/\p{Script=Han}+|[^\P{L}\p{Script=Han}]+/gu) ?? []).flatMap((x) =>
   !/\p{Script=Han}/u.test(x) ? [x.slice(0, 5)] : x.length < 3 ? [x] : Array.from({ length: x.length - 1 }, (_, i) => x.slice(i, i + 2))))
@@ -112,8 +119,12 @@ export function toolbox(ops: readonly Op[], origin: string) {
       check('find_tools', args)
       const query = String(args['query'] ?? '').trim(), open = (o: Op) => (learning || o.orgLearning !== true) && (platform || o.name !== 'send_platform_feedback'), exact = listed.get(query), here = rest.filter((o) => open(o.op) && (evaluation || !STARTS_A_RUN.has(o.op.name) && !CLOSES_A_RUN.has(o.op.name)))
       if (exact && open(exact)) return { matches: [show(exact)] }
-      const among = platform && toA2A(query) ? rest : rest.filter((o) => !forA2A(o.op)), asked = [...words(query)].map((w) => [w, weight(w, among)] as const), score = (o: typeof rest[number]) => asked.reduce((n, [w, x]) => n + x * ((o.verb.has(w) ? 2 : 0) + (o.heading.has(w) ? 3 : 0) + (o.use.has(w) ? 1 : 0) + (o.text.has(w) ? 1 : 0)), 0)
-      const best = here.filter((o) => among.includes(o)).map((o) => [score(o), o.op] as const).filter(([n]) => n > 0).sort((a, b) => b[0] - a[0]).slice(0, BEST).map(([, op]) => op)
+      const meant = platform ? toA2A(query) : null, own = rest.filter((o) => !forA2A(o.op)), asked = [...words(query)]
+      const bestOf = (from: typeof rest, among: typeof rest, most: number): Op[] => {
+        const weights = asked.map((w) => [w, weight(w, among)] as const), score = (o: typeof rest[number]) => weights.reduce((n, [w, x]) => n + x * ((o.verb.has(w) ? 2 : 0) + (o.heading.has(w) ? 3 : 0) + (o.use.has(w) ? 1 : 0) + (o.text.has(w) ? 1 : 0)), 0)
+        return from.map((o) => [score(o), o.op] as const).filter(([n]) => n > 0).sort((a, b) => b[0] - a[0]).slice(0, most).map(([, op]) => op)
+      }
+      const best = meant === 'itself' ? bestOf(here, rest, BEST) : [...bestOf(here.filter((o) => own.includes(o)), own, BEST), ...(meant ? bestOf(here.filter((o) => forA2A(o.op)), rest, 1) : [])]
       const others = here.map((o) => o.op).filter((o) => !best.includes(o))
       return { matches: best.map(show), others: others.filter((o) => !elsewhere(o) || Object.hasOwn(instead, o.name)).map((o) => ({ name: o.name, title: englishTitle(o) })), done_by_the_person: { where: itself, tools: others.filter(byPerson).map((o) => o.name) }, not_on_this_connection: { where: WHERE, tools: others.filter((o) => elsewhere(o) && !byPerson(o) && !Object.hasOwn(instead, o.name)).map((o) => o.name) } }
     },

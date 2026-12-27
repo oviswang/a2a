@@ -1,6 +1,6 @@
 /**
  * The A2A.FUN team's side of what people tell it about the service, for the page /do/team. Everything here is read and written through the role
- * a2a_desk (migration 049): it sees one view without names and organizations, and may call two functions. Nothing in packages/domain/ops may import this file.
+ * a2a_desk (migration 049): it sees one view without names and organizations and the numbers that were given out, and may call two functions. Nothing in packages/domain/ops may import this file.
  */
 import type { Tx } from '#core/db.ts'
 import { notFound } from '#core/errors.ts'
@@ -12,7 +12,7 @@ export type Answer = 'more_needed' | 'declined' | 'planned' | 'released' | 'stop
 export interface Report {
   report_id: string; kind: string; client_kind: string; text: string | null; expected: string | null; again_of: string | null; taken_back: boolean; day: string
   needs: 'new' | 'again' | 'live' | 'stop' | null; last: string | null; task: string | null; commit: string | null; note: string | null; said_on: string | null
-  released_task: string | null; hours: number | null; released_on: string | null; came_back: boolean; tasks: string[]
+  released_task: string | null; hours: number | null; released_on: string | null; came_back: boolean; followed: boolean
 }
 export interface Figures { tasks: number; tried: number; confirmed: number; cameBack: number; hours: number }
 export interface TeamView { reports: Report[]; /** In the last seven days. */ since: string; /** Undefined until four weeks after the first report. */ figures: Figures | undefined }
@@ -65,16 +65,16 @@ export const viewTeam = (env: Env, userId: string): Promise<TeamView> => team(en
 
 const inOrder = (rs: Report[]): Report[] => [...rs].sort((a, b) => (a.report_id < b.report_id ? -1 : 1))
 /** What a form shows of the reports that it is about. An answer only counts while this is so. */
-export const stateOf = (rs: Report[]): string => digestOf(inOrder(rs).map((r) => [r.report_id, r.last, r.task, r.note, r.taken_back]))
+export const stateOf = (rs: Report[]): string => digestOf(inOrder(rs).map((r) => [r.report_id, r.last, r.task, r.note, r.taken_back, r.followed]))
 const pick = (reports: Report[], ids: string[]): Report[] => {
   if (!ids.length) throw new NotDone('none')
   const chosen = inOrder(reports.filter((r) => ids.includes(r.report_id)))
   if (chosen.length !== new Set(ids).size) throw new NotDone('changed')
   return chosen
 }
-/** The next free number of this week. What was begun counts, whatever became of it: three a week, and no number twice. */
-function nextTask(env: Env, reports: Report[], chosen: Report[], secret: boolean): string {
-  const apart = secret || chosen.some((r) => r.kind === 'security'), used = new Set(reports.flatMap((r) => r.tasks)), week = weekOf(env.now())
+/** The next free number of this week. What was begun counts, whatever became of it, also when nobody's report is left of it: three a week, and no number twice. */
+async function nextTask(env: Env, tx: Tx, chosen: Report[], secret: boolean): Promise<string> {
+  const apart = secret || chosen.some((r) => r.kind === 'security'), week = weekOf(env.now()), used = new Set((await tx.rows('SELECT task FROM platform_tasks WHERE starts_with(task, $1)', [week])).map((r) => r['task']))
   for (let n = 1; n <= (apart ? 9 : 3); n++) { const task = `${week}-${apart ? 'S' : ''}${n}`; if (!used.has(task)) return task }
   throw new NotDone('week_full', apart ? 'S' : '')
 }
@@ -86,47 +86,51 @@ function nextTask(env: Env, reports: Report[], chosen: Report[], secret: boolean
 export const viewChosen = (env: Env, userId: string, ids: string[], o: { state?: string; plan?: boolean; secret?: boolean } = {}): Promise<Chosen> => team(env, userId, async (tx) => {
   const every = await all(tx), reports = pick(every, ids), state = stateOf(reports)
   if (o.state ? o.state !== state : !reports.every((r) => !r.taken_back && (r.needs === 'new' || r.needs === 'again' || r.last === 'more_needed' || r.last === 'declined'))) throw new NotDone('changed')
-  if (o.plan) nextTask(env, every, reports, !!o.secret)
+  if (o.plan) await nextTask(env, tx, reports, !!o.secret)
   return { ...await tx.one('SELECT people, orgs FROM desk_spread($1)', [ids]) as Pick<Chosen, 'people' | 'orgs'>, reports, state }
 })
 
 const bare = (s: string): string => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, ''), DENSE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/gu
-/** Shorter than this, a whole report is no more than an ordinary expression. */
-const WHOLE = 8
+/** Whether most of it is of a script that writes much in few signs. */
+const dense = (s: string): boolean => (s.match(DENSE)?.length ?? 0) > s.length / 2
+/** Shorter than this, a whole report is no more than an ordinary expression, such as "Dark mode". */
+const whole = (t: string): boolean => t.length >= (dense(t) ? 8 : 24)
 /**
- * What of the letters and digits in `mine` also stands in one of `theirs`: all of a report, or the first run of 12 where most of them are of a script that writes much in few signs, and of 40 elsewhere.
- * A shorter part of a report, and other words for the same thing, can only be noticed by reading.
+ * What of the letters and digits in `mine` also stands in one of `theirs`: the first run of 12 where most of them are of such a script, and of 40 elsewhere; or all of one of `about`, the texts that it is
+ * written about. A shorter part of a report, and other words for the same thing, can only be noticed by reading.
  */
-export function copied(mine: string, theirs: string[]): string | null {
-  const m = bare(mine), all = theirs.map(bare), whole = all.find((t) => t.length >= WHOLE && m.includes(t)); if (whole) return whole
-  const enough = Array.from({ length: Math.max(0, m.length - 11) }, (_, i) => ((m.slice(i, i + 12).match(DENSE)?.length ?? 0) > 6 ? 12 : 40))
+export function copied(mine: string, theirs: string[], about: string[] = theirs): string | null {
+  const m = bare(mine), all = theirs.map(bare), one = about.map(bare).find((t) => whole(t) && m.includes(t)); if (one) return one
+  const enough = Array.from({ length: Math.max(0, m.length - 11) }, (_, i) => (dense(m.slice(i, i + 12)) ? 12 : 40))
   const at = new Map<string, number[]>(); for (let i = m.length - 12; i >= 0; i--) at.set(m.slice(i, i + 12), [i, ...at.get(m.slice(i, i + 12)) ?? []])
   for (const t of at.size ? all : []) for (let k = 0; k + 12 <= t.length; k++) for (const i of at.get(t.slice(k, k + 12)) ?? []) {
     const n = enough[i]!; if (i + n <= m.length && t.startsWith(m.slice(i, i + n), k)) return m.slice(i, i + n)
   }
   return null
 }
-const ownWords = (reports: Report[], own: string[]): void => {
-  const theirs = reports.flatMap((r) => [r.text, r.expected]).filter((x) => x !== null)
-  for (const x of own) { const run = copied(x, theirs); if (run) throw new NotDone('copied', run) }
+const ownWords = (reports: Report[], ids: string[], own: string[]): void => {
+  const texts = (rs: Report[]) => rs.flatMap((r) => [r.text, r.expected]).filter((x) => x !== null), theirs = texts(reports), about = texts(reports.filter((r) => ids.includes(r.report_id)))
+  for (const x of own) { const run = copied(x, theirs, about); if (run) throw new NotDone('copied', run) }
 }
-/** Refuses what repeats the words of a report, of any and not only of the chosen ones. */
-export const checkOwn = (env: Env, userId: string, own: string[]): Promise<void> => team(env, userId, async (tx) => ownWords(await all(tx), own))
+/** Refuses what repeats a passage of any report, or all of a short one among the chosen `ids`. */
+export const checkOwn = (env: Env, userId: string, ids: string[], own: string[]): Promise<void> => team(env, userId, async (tx) => ownWords(await all(tx), ids, own))
 
-/** One answer for all that were chosen, or for none. The same answer again writes nothing and is no mistake. */
+/** One answer for all that were chosen, or for none. The same answer again writes nothing and is no mistake. To ask for an example once more after one was sent is not the same: see `told`. */
 export const answerReports = (env: Env, userId: string, a: { ids: string[]; what: Answer; state: string; note?: string; secret?: boolean; own?: string[]; hours?: number; /** It is live although the version says nothing about it. */ sure?: boolean }): Promise<{ task?: string; already: boolean }> => team(env, userId, async (tx) => {
   await tx.lock('desk')
   const every = await all(tx), chosen = pick(every, a.ids), note = a.note?.trim() || null, last = a.what === 'slip' ? 'planned' : a.what, one = new Set(chosen.map((r) => r.task)).size === 1, [first] = chosen
-  ownWords(every, a.own ?? [])          // also for a repeat: the page shows them again
-  const told = (r: Report): boolean => r.last === last && (!['more_needed', 'declined'].includes(last) || r.note === note)
+  ownWords(every, a.ids, a.own ?? [])          // also for a repeat: the page shows them again
+  /** With its example it is one matter: where both are asked again, the newer one asks for both. */
+  const together = (r: Report): boolean => chosen.some((x) => x.again_of === r.report_id), told = (r: Report): boolean => r.last === last && (!['more_needed', 'declined'].includes(last) || r.note === note && (!r.followed || together(r)))
   if (chosen.every(told) && (last !== 'planned' || one)) return { ...(first!.task ? { task: first!.task } : {}), already: true }
   if (a.state !== stateOf(chosen)) throw new NotDone('changed')
-  if (note) ownWords(every, [note])
+  if (note) ownWords(every, a.ids, [note])
   if (last === 'released' && !a.sure) { if (!env.commit || chosen.some((r) => !r.commit)) throw new NotDone('no_version'); if (chosen.some((r) => r.commit === env.commit)) throw new NotDone('same_version') }
   if (a.what === 'slip' && !(one && chosen.every((r) => r.last === 'released'))) throw new NotDone('changed')
-  const task = a.what === 'planned' ? nextTask(env, every, chosen, !!a.secret) : last === 'planned' ? first!.task : null
-  const n = (await tx.one('SELECT desk_answer($1,$2,$3,$4,$5,$6) AS n', [a.ids, last, note, task, last === 'planned' || last === 'released' ? env.commit ?? null : null, a.hours ?? null]))!['n']
-  // An earlier one beside the example that was asked for may have this answer already. Any other that is left out was taken back at this moment: undone for all.
-  if (n !== (last === 'more_needed' || last === 'declined' ? chosen.filter((r) => !told(r)) : chosen).length) throw new NotDone('changed')
+  const task = a.what === 'planned' ? await nextTask(env, tx, chosen, !!a.secret) : last === 'planned' ? first!.task : null
+  // An earlier one beside the example that was asked for may have this answer already.
+  const to = last === 'more_needed' || last === 'declined' ? chosen.filter((r) => !told(r)) : chosen
+  const n = (await tx.one('SELECT desk_answer($1,$2,$3,$4,$5,$6) AS n', [to.map((r) => r.report_id), last, note, task, last === 'planned' || last === 'released' ? env.commit ?? null : null, a.hours ?? null]))!['n']
+  if (n !== to.length) throw new NotDone('changed')          // one was taken back at this moment: undone for all
   return { ...(task ? { task } : {}), already: false }
 })

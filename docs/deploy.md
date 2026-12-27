@@ -169,15 +169,18 @@ bash scripts/check-limits.sh
 
 比 `319c800` 只多一个迁移 `049_platform_feedback`，它只增加表、一个不能登录的角色 `a2a_desk` 和 `orgs` 的一列，不改动已有内容。旧版服务可以在它上面运行，在本机试过。下面第 2 步以后都**没有在真实的 Render 上试过**。
 
-1. 合并之前，在 Render 核对两样：Environment 里的 `ORG_LEARNING` 和 `render.yaml` 一致；Blueprint 的 Auto Sync 是 **No**。原因见下面“Blueprint 的自动同步”。
+1. 合并之前，核对三样：
+   - Render 的 Environment 里，`ORG_LEARNING` 和 `render.yaml` 一致。
+   - Render 的 Blueprint，Auto Sync 是 **No**。原因见下面“Blueprint 的自动同步”。
+   - 隐私政策（`site/privacy/index.html`，中文和英文各一处）写的日期，是网站对外的那一天。不是的话，先改好再合并。
 2. 合并，再照“每次发布都要做的”备份并运行 `operator.sh upgrade`。应看到一行 `049_platform_feedback`，结尾的 ✓ 写着从 `048_waiting_bytes` 更新到它。
-3. 在 Render 的 Environment 里加上 `PLATFORM_FEEDBACK=off` 和 `TEAM_EMAILS`，选 **Save only**。填哪个邮箱见第一节。
-4. 发布服务，再让网站对外。隐私政策写明了怎样保存反馈，所以打开开关之前，网站必须已经是新的。
+3. 在 Render 的 Environment 里加上 `PLATFORM_FEEDBACK=off` 和 `TEAM_EMAILS`，选 **Save only**。填哪个邮箱见第一节。在 Render 里填的值不加引号，只有 `render.yaml` 里要加。
+4. 发布服务：在 Render 手动触发部署。`/readyz` 正常以后，像每次发布一样运行一次 `bash scripts/operator.sh status`，见第八节。再让网站对外：打开 `https://a2a.fun/privacy/`，日期还是旧的，就在 Vercel 的 Deployments 里打开这次提交的部署，选 Promote。隐私政策写明了怎样保存反馈，所以打开开关之前，网站必须已经是新的。
 5. 做一次 `operator.sh rehearse-restore`，见第六节。
-6. 用团队的账号打开 `/do`，点最后的“给 A2A.FUN 团队的反馈”。页面应是空的，并写着正在运行的提交编号。再换一个账号，确认没有这条链接。
+6. 用团队的账号打开 `/do`，点最后的“给 A2A.FUN 团队的反馈”。页面应是空的，最后写着正在运行的提交编号和“反馈功能关着”。再换一个账号，确认没有这条链接。
 7. 要手机响，先设好 `ALERT_WEBHOOK_URL`，见第九节。没有它，**什么都不会响**，只能自己每周看 `/do`。
-8. 把 Render 和 `render.yaml` 两处的 `PLATFORM_FEEDBACK` 都改成 `on` 并重新部署。只改一处，下一次同步会改回去。
-9. 在自己的组织里寄两份虚构的反馈，一份是安全问题。手机应收到 `report.private`。两份都在团队的页面上答复。
+8. 把 Render 和 `render.yaml` 两处的 `PLATFORM_FEEDBACK` 都改成 `on` 并重新部署。只改一处，下一次同步会改回去。部署好以后，团队的页面最后应写着“反馈功能开着”；还是“关着”，就是名称或值写错了，服务不会报错。
+9. 在智能体里**新开一个对话**，旧的对话还不认识这项功能。在自己的组织里寄两份虚构的反馈，一份是安全问题。手机应收到 `report.private`。两份都在团队的页面上用“这次不改”答复。不要为试用按“开始处理”：它会用掉这周三个任务里的一个，编号不会还回来，撤回以后还会要你停下一项并不存在的工作。
 10. 趁这两份还有文字，再做一次 `rehearse-restore`，然后由本人在 `/do/platform` 撤回。
 11. 最后在 `SECURITY.md` 里写上这条新的途径，不要提前写。
 

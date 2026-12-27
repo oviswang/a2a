@@ -7,7 +7,7 @@ import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
 import { DAY, ENDED_NOW, roomForText } from '#core/execute.ts'
-import { alike } from '#core/place.ts'
+import { alike, type Replaced } from '#core/place.ts'
 import { canonical, dayAt, doUrl, newId } from '#core/util.ts'
 import { substantive } from '#contracts/content-checks.mjs'
 import { refuseUnsafe } from '../assets/checks.ts'
@@ -45,13 +45,19 @@ export async function answerOwn(ctx: Ctx, id: string, result: 'works' | 'still_w
 }
 /**
  * Every word of it goes at once, also what the team wrote about it, and the same words where they wait or were agreed to in any connection and organization: an agent could send those later.
+ * A later text that took the place of the same words goes on, but no longer says which words those were.
  * The row stays a while without any, so that nobody can send more by taking back.
  */
 export async function takeBackOwn(ctx: Ctx, id: string): Promise<void> {
   // Held before the report, as somebody who hands one in holds them: it is either sent by now, or finds its yes gone.
-  const open = await ctx.tx.rows(`SELECT id, payload FROM confirmations WHERE user_id=$1 AND action='send_platform_feedback' AND status IN ('pending','confirmed') ORDER BY created_at, id FOR UPDATE`, [ctx.user.id])
+  const hold = () => ctx.tx.rows(`SELECT id, payload, preview FROM confirmations WHERE user_id=$1 AND action='send_platform_feedback' AND status IN ('pending','confirmed') ORDER BY created_at, id FOR UPDATE`, [ctx.user.id])
+  await hold(); const open = await hold()          // twice: one that was taking the place of another at this moment is only seen now, and no more can come
   const { text } = await holdOwn(ctx, id)
   await ctx.tx.run(`${ENDED_NOW(2)} WHERE id=ANY($1)`, [open.filter((c) => alike(c['payload']?.text, text)).map((c) => c['id']), ctx.now])
+  for (const c of open) {
+    const took = (c['preview']?.replaces ?? []) as Replaced[]
+    if (took.some((x) => alike(x.title, text))) await ctx.tx.run('UPDATE confirmations SET preview=$2 WHERE id=$1 AND preview IS NOT NULL', [c['id'], JSON.stringify({ ...c['preview'], replaces: took.map((x) => (alike(x.title, text) ? { ...x, title: null } : x)) })])
+  }
   await ctx.tx.run('UPDATE platform_reports SET text=NULL, expected=NULL, withdrawn_at=$2 WHERE report_id=$1 AND withdrawn_at IS NULL', [id, ctx.now])
   await ctx.tx.run('UPDATE platform_report_events SET note=NULL WHERE report_id=$1 AND note IS NOT NULL', [id])
 }

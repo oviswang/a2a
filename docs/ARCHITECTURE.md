@@ -179,7 +179,7 @@ the person's own pages (/do) ───────────── browser ses
     Taking it back also ends the same words where they wait or were agreed to in any other connection or organization of the person, and `forget-reports` ends all that waits: an agent would send them again.
     The service can add only what the person found (`works`, `still_wrong`); what the team says goes through `desk_answer`, as the role `a2a_desk` (see "Database logins").
     `/do/team` (`packages/domain/desk.ts`, `apps/service/pages/team.ts`) is for the verified addresses in `TEAM_EMAILS`, read again at every request. To everybody else the address does not exist, `safeNext` does not know it, and only `/do` leads there. It shows no name, no organization and no moment,
-    starts nothing and hands no text to a program: the order for an agent is written in the team's own words, and a passage copied from a report is refused, as far as `copied` can see (docs/feedback-week.md says how far). `find_tools` leads to these operations only for words that name A2A.FUN: an organization has a team and feedback of its own. Its words stand in `team-words.ts`, in Chinese and English only, and are never translated. `copy.js`, for its copy button, is the only script on any page; without it the text can be selected.
+    starts nothing and hands no text to a program: the order for an agent is written in the team's own words, and a passage copied from a report is refused, as far as `copied` can see (docs/feedback-week.md says how far). `find_tools` compares these operations with the others only for words that speak to the A2A.FUN team or of a fault of A2A.FUN. Where A2A.FUN is only named, the best of them stands after the usual three answers: an organization has a team and feedback of its own. Its words stand in `team-words.ts`, in Chinese and English only, and are never translated. `copy.js`, for its copy button, is the only script on any page; without it the text can be selected.
     `PLATFORM_FEEDBACK` stops sending and nothing else, and only `on` is on. It has nothing to do with `ORG_LEARNING`. An owner can forbid it for one organization (`orgs.platform_feedback`, null until somebody decides).
 - A follow-up promised by somebody who has left waits for whoever looks after the method and for the owners, on `/do` and in the notice (`followFor`); leaving says so before.
 
@@ -358,7 +358,7 @@ run by an operator. `DATABASE_URL` is the service: a login that is only a member
 refuses anything that owns a table or skips row level security, or could switch to a role that does. The service also refuses to start while migrations are pending.
 
 `a2a_desk` is a third role, without a login. `a2a_app` may step down to it but inherits nothing from it; `asTeam` in `packages/domain/desk.ts` does so with `SET LOCAL ROLE`, which ends with the transaction.
-It sees one view, `desk_reports`, and may call `desk_answer` and `desk_spread`. It keeps a mistake in the page small and is no wall against code that runs in the service, see [the limits](limits.md). `a2a_desk` stays when 049 is taken back, because a role belongs to the whole server.
+It sees one view, `desk_reports`, and the numbers of tasks that were given out (`platform_tasks`, which outlives the reports), and may call `desk_answer` and `desk_spread`. It keeps a mistake in the page small and is no wall against code that runs in the service, see [the limits](limits.md). `a2a_desk` stays when 049 is taken back, because a role belongs to the whole server.
 
 ## Limits and usage
 

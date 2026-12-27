@@ -49,18 +49,26 @@ CREATE POLICY own_erase ON platform_report_events FOR UPDATE USING (EXISTS (SELE
 SELECT allow_backup('platform_report_events'), allow_owner_lookup('platform_report_events');
 GRANT SELECT (report_id, id, what, note, at), INSERT (report_id, what, at), UPDATE (note) ON platform_report_events TO a2a_app;
 
+-- Every number that was ever given out, and nothing else: it stays when the reports behind it are gone, so that no other work gets it.
+-- The service may ask, as of every closed table (the rehearsal of a restore does), and finds no row: the rule is for the desk alone.
+CREATE TABLE platform_tasks (task text PRIMARY KEY);
+ALTER TABLE platform_tasks ENABLE ROW LEVEL SECURITY; ALTER TABLE platform_tasks FORCE ROW LEVEL SECURITY;
+CREATE POLICY desk_read ON platform_tasks FOR SELECT TO a2a_desk USING (true);
+SELECT allow_backup('platform_tasks'), allow_owner_lookup('platform_tasks');
+
 -- An owner can forbid it for what their members send from this organization. NULL: no owner has decided, and it is not forbidden.
 ALTER TABLE orgs ADD COLUMN platform_feedback boolean;
 
 -- What the team reads. No name, no organization, a day and no moment. `needs`: what waits for the team, NULL if nothing does.
 -- `commit`: what ran when the newest task began or was released. `note` and `said_on`: the team's last word and its day. `released_task` with its hours and day: the last release,
--- also after the report was taken up again, but not one that was a slip and taken back. `tasks`: every one it was ever part of, so that no number is given out a second time.
+-- also after the report was taken up again, but not one that was a slip and taken back. `followed`: another example was asked for, and one was sent since and is still there, also over several steps.
 CREATE VIEW desk_reports WITH (security_barrier) AS
   SELECT r.report_id, r.kind, r.client_kind, r.text, r.expected, r.again_of, r.withdrawn_at IS NOT NULL AS taken_back, to_char(r.created_at AT TIME ZONE 'Asia/Singapore', 'YYYY-MM-DD') AS day,
     CASE WHEN r.withdrawn_at IS NOT NULL THEN CASE WHEN t.what = 'planned' THEN 'stop' END WHEN l.what IS NULL THEN 'new' WHEN l.what = 'still_wrong' THEN 'again' WHEN l.what = 'planned' THEN 'live' END AS needs,
     l.what AS last, t.task, t.commit, t.note, to_char(t.at AT TIME ZONE 'Asia/Singapore', 'YYYY-MM-DD') AS said_on, x.task AS released_task, x.hours, to_char(x.at AT TIME ZONE 'Asia/Singapore', 'YYYY-MM-DD') AS released_on,
     EXISTS (SELECT 1 FROM platform_report_events e WHERE e.report_id = r.report_id AND e.what = 'still_wrong') AS came_back,
-    ARRAY(SELECT DISTINCT e.task FROM platform_report_events e WHERE e.report_id = r.report_id AND e.task IS NOT NULL ORDER BY 1) AS tasks
+    l.what IS NOT DISTINCT FROM 'more_needed' AND EXISTS (WITH RECURSIVE f AS (SELECT x.report_id, x.created_at, x.withdrawn_at FROM platform_reports x WHERE x.again_of = r.report_id
+      UNION SELECT x.report_id, x.created_at, x.withdrawn_at FROM platform_reports x JOIN f ON x.again_of = f.report_id) SELECT 1 FROM f WHERE f.withdrawn_at IS NULL AND f.created_at > t.at) AS followed
   FROM platform_reports r
     LEFT JOIN LATERAL (SELECT e.what FROM platform_report_events e WHERE e.report_id = r.report_id ORDER BY e.id DESC LIMIT 1) l ON true
     LEFT JOIN LATERAL (SELECT e.what, e.task, e.commit, e.note, e.at FROM platform_report_events e WHERE e.report_id = r.report_id AND e.what NOT IN ('works', 'still_wrong') ORDER BY e.id DESC LIMIT 1) t ON true
@@ -71,7 +79,7 @@ CREATE VIEW desk_reports WITH (security_barrier) AS
 CREATE FUNCTION desk_spread(p_reports text[]) RETURNS TABLE (people text, orgs text) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
   SELECT CASE WHEN count(DISTINCT user_id) > 1 THEN 'several' ELSE 'one' END, CASE WHEN count(DISTINCT from_org) > 1 THEN 'several' ELSE 'one_or_unknown' END FROM platform_reports WHERE report_id = ANY(p_reports) AND withdrawn_at IS NULL $$;
 
--- The team's answer to one or several reports. Answers how many it was written for: the same answer twice is written once. Another note is another answer.
+-- The team's answer to one or several reports. Answers how many it was written for: the same answer twice is written once. Another note is another answer, and so is asking again once an example was sent.
 -- "released" pressed by mistake goes back to "planned" under the same task, as long as the person has not answered it.
 CREATE FUNCTION desk_answer(p_reports text[], p_what text, p_note text DEFAULT NULL, p_task text DEFAULT NULL, p_commit text DEFAULT NULL, p_hours numeric DEFAULT NULL) RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE n integer; BEGIN
@@ -83,8 +91,10 @@ DECLARE n integer; BEGIN
     SELECT d.report_id, p_what, p_note, CASE p_what WHEN 'planned' THEN p_task WHEN 'released' THEN d.task END, p_commit, p_hours, now() FROM desk_reports d
     WHERE d.report_id = ANY(p_reports) AND CASE WHEN d.taken_back THEN p_what = 'stopped' AND d.needs = 'stop' WHEN p_what = 'stopped' THEN false WHEN p_what = 'released' THEN d.needs = 'live'
       WHEN d.last = 'released' THEN p_what = 'planned' AND d.task = p_task
-      ELSE (d.last IS NULL OR d.last IN ('still_wrong', 'more_needed', 'declined', 'planned')) AND (d.last IS DISTINCT FROM p_what OR CASE p_what WHEN 'planned' THEN d.task IS DISTINCT FROM p_task ELSE d.note IS DISTINCT FROM p_note END) END;
-  GET DIAGNOSTICS n = ROW_COUNT; RETURN n;
+      ELSE (d.last IS NULL OR d.last IN ('still_wrong', 'more_needed', 'declined', 'planned')) AND (d.last IS DISTINCT FROM p_what OR CASE p_what WHEN 'planned' THEN d.task IS DISTINCT FROM p_task ELSE d.note IS DISTINCT FROM p_note OR p_what = 'more_needed' AND d.followed END) END;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  IF p_what = 'planned' AND n > 0 THEN INSERT INTO platform_tasks VALUES (p_task) ON CONFLICT DO NOTHING; END IF;
+  RETURN n;
 END $$;
 
 -- What the operator's phone is told, as names of events only, in the way of closures_due (047). A security report at once and then daily until it is answered;
@@ -111,4 +121,4 @@ END $$;
 REVOKE ALL ON FUNCTION desk_spread(text[]), desk_answer(text[], text, text, text, text, numeric), reports_due(timestamptz), clean_platform_reports(timestamptz) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION reports_due(timestamptz), clean_platform_reports(timestamptz) TO a2a_app;
 GRANT EXECUTE ON FUNCTION desk_spread(text[]), desk_answer(text[], text, text, text, text, numeric) TO a2a_desk;
-GRANT SELECT ON desk_reports TO a2a_desk;
+GRANT SELECT ON desk_reports, platform_tasks TO a2a_desk; GRANT SELECT ON platform_tasks TO a2a_app;

@@ -89,6 +89,12 @@ test('find_tools: what is for the A2A.FUN team takes no place from the organizat
   const best = (query: string, platform: boolean): string[] => (box.find({ query }, true, true, platform) as any).matches.map((m: any) => m.name)
   for (const [query, want] of Object.entries(OWN)) for (const platform of [true, false]) assert.equal(best(query, platform).join(' '), want, `${query}, ${platform}`)
   for (const query of ['tell A2A.FUN that search is broken', '给 A2A.FUN 提建议', '平台有个故障', 'report a security hole in A2A.FUN', 'I have a wish for the platform']) { assert.equal(best(query, true)[0], 'send_platform_feedback', query); assert.ok(best(query, false).every((n) => !n.endsWith('_platform_feedback')), query) }
+  // It speaks of the organization's own work, or does not say clearly whom it is for: the three answers are the ones from before, and at most one more stands after them.
+  for (const query of ['invite someone to my A2A team', 'A2A.FUN team list members', 'A2A team permissions', 'leave the a2a team', 'add a colleague to our A2A.FUN team', '邀请同事加入 A2A 团队', '给平台成员加权限', 'tell me who can see this on A2A.FUN', '告诉平台上的同事有新方法']) assert.deepEqual(best(query, true), best(query, false), query)
+  for (const [query, first] of [['download not working on a2a.fun', 'request_download'], ['A2A.FUN 导出出错', 'request_export'], ['suggest a change to a method on a2a.fun', 'correction_summary'], ['platform cost report', 'outcome_summary'], ['list known issues in A2A.FUN', 'list_issues'], ['A2A.FUN 里已知问题', 'list_issues']] as const) {
+    const on = best(query, true), was = best(query, false); assert.deepEqual([on.length, on.slice(0, 3), on[0], on[3]!.endsWith('_platform_feedback')], [4, was, first, true], query)
+  }
+  assert.ok(best('suggest a change to a method on a2a.fun', true).includes('propose_change')); for (const query of ['tell the A2A.FUN team that I cannot invite a member', '向 A2A.FUN 报告一个漏洞', 'write to the people behind A2A.FUN']) assert.equal(best(query, true)[0], 'send_platform_feedback', query)
   // Switched off, one's own reports are still named, and found by the exact name.
   for (const n of ['my_platform_feedback', 'withdraw_platform_feedback', 'retest_platform_feedback']) { assert.deepEqual(best(n, false), [n]); assert.ok((box.find({}, true, true, false) as any).others.some((o: any) => o.name === n)) }
 })
