@@ -2,6 +2,7 @@ import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -324,4 +325,13 @@ test('040 is applied while people work: it never holds two tables, a long reader
     const left = (await query(url, open))[0]!['n']; assert(left > 0 && left < (await query(url, protectedTables))[0]!['n'], String(left))
     assert.equal((await migrate(url, 'up')).length, later); assert.equal((await query(url, open))[0]!['n'], 0)
   } finally { await reader.end(); await other.end() }
+})
+
+test('a database that takes the connection and never answers is named, instead of waiting without a word', async () => {
+  const silent = createServer(() => {}); await new Promise<void>((r) => silent.listen(0, '127.0.0.1', r))
+  try {
+    const url = `postgresql://someone:hidden-word@127.0.0.1:${(silent.address() as AddressInfo).port}/a2a`
+    const r = spawnSync(process.execPath, ['scripts/migrate.ts', 'status'], { cwd: at(''), encoding: 'utf8', timeout: 20_000, env: { ...process.env, MIGRATE_DATABASE_URL: url, MIGRATE_CONNECT_MS: '500' } })
+    assert.equal(r.status, 1, r.stderr); assert.match(r.stderr, /did not answer within 0\.5 seconds.*address allowed.*Nothing was changed/); assert.doesNotMatch(r.stdout + r.stderr, /hidden-word/)
+  } finally { silent.close() }
 })

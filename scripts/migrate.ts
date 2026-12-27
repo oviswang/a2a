@@ -28,10 +28,13 @@ export async function inTurn(c: pg.Client, work: () => Promise<unknown>): Promis
   }
 }
 
+const CONNECT_MS = Number(process.env['MIGRATE_CONNECT_MS'] ?? 30_000)
+
 export async function migrate(url: string, direction: 'up' | 'down' | 'status', count = 1): Promise<string[]> {
-  const c = new pg.Client({ connectionString: url })
+  // A database behind a closed door may take the connection and never answer: say so instead of waiting for ever.
+  const c = new pg.Client({ connectionString: url, connectionTimeoutMillis: CONNECT_MS })
   c.on('error', () => {})      // a lost connection fails the query that was running, which says so
-  await c.connect()
+  await c.connect().catch((e) => { throw /timeout/i.test(e.message) ? new Error(`The database did not answer within ${CONNECT_MS / 1000} seconds. Is this computer's address allowed in the settings of the database? Nothing was changed`) : e })
   try {
     await c.query('SELECT pg_advisory_lock(7210)')
     // Only looking leaves nothing behind, in a database that is empty or belongs to something else.
