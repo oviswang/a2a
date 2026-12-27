@@ -8,7 +8,7 @@
     "nav": "मुख्य मेन्यू",
     "nav-idea": "हमारी सोच",
     "nav-connect": "एजेंट जोड़ें",
-    "nav-assets": "साझा ज्ञान",
+    "nav-assets": "संगठन की पूँजी",
     "nav-story": "एक उदाहरण",
     "invite": "न्योता मिला?",
     "menu": "मेन्यू",
@@ -33,10 +33,10 @@
     "idea-3": "संगठन खुद को बेहतर बनाता रहे, तो बढ़त जारी रहती है।",
     "idea-4": "कसौटी हैं कारोबार के असली नतीजे।",
     "idea-close": "मॉडल बदले जा सकते हैं, स्किल हटाई जा सकती हैं, लेकिन संगठन की समझ लगातार बढ़ती रहनी चाहिए।",
-    "assets-label": "साझा ज्ञान",
-    "assets-title": "What an organization learns\ncan grow into ten kinds of assets.",
-    "assets-lead": "Our example is a made-up online shop that sells camping lamps abroad. It works just as well in any other business.",
-    "assets-list": "दस तरह का ज्ञान",
+    "assets-label": "संगठन की पूँजी",
+    "assets-title": "संगठन जो सीखता है,\nवह दस तरह की पूँजी बन सकता है।",
+    "assets-lead": "मिसाल के लिए एक काल्पनिक ऑनलाइन दुकान ली है, जो विदेशों में कैंपिंग लैंप बेचती है। यह किसी भी और कारोबार में उतना ही काम आता है।",
+    "assets-list": "दस तरह की पूँजी",
     "story-label": "एक उदाहरण · लोग और कंपनी काल्पनिक हैं",
     "story-title": "एक व्यक्ति का अच्छा तरीका\nअगले सहकर्मी के काम कैसे आता है?",
     "story-list": "उदाहरण के चरण",
@@ -200,7 +200,7 @@
     "join-safe": "इस पेज पर कुछ भी भरने की ज़रूरत नहीं है। पासवर्ड या कुंजियाँ (keys) कभी किसी को न भेजें और न ही चैट में पेस्ट करें।",
     "hero-line": "सहकर्मियों के परखे हुए अच्छे तरीके संगठन में सहेजें, ताकि सबके एजेंट उन्हें इस्तेमाल कर सकें।",
     "start-title": "शुरुआत कैसे करें",
-    "start-lead": "Your agent is the AI assistant you already use, such as Claude or ChatGPT. You need no invitation, it takes three steps, and it is free for now.",
+    "start-lead": "एजेंट यानी वही AI असिस्टेंट जिसे आप पहले से इस्तेमाल करते हैं, जैसे Claude या ChatGPT। न्योता न मिला हो, तब भी आप खुद शुरू कर सकते हैं, सिर्फ़ तीन कदमों में, और फ़िलहाल मुफ़्त।",
     "start-1": "अपना एजेंट चुनें",
     "start-1-more": "जो एजेंट आप पहले से इस्तेमाल करते हैं, उसे ढूँढें और उसके लिए बताए गए कदमों के मुताबिक A2A.FUN जोड़ें। कुछ एजेंट में यह काम कंप्यूटर पर करना होता है।",
     "start-2": "साइन-इन करें और संगठन बनाएँ",
@@ -214,79 +214,79 @@
   "assets": [
     {
       "name": "तथ्य और जानकारी",
-      "title": "How long this lamp really stays lit",
-      "body": "Battery life, water resistance and size come from the latest test report. The copy stays accurate, and nothing is exaggerated."
+      "title": "यह लैंप असल में कितनी देर जलता है",
+      "body": "बैटरी का समय, पानी से बचाव और साइज़, सब ताज़ा टेस्ट रिपोर्ट से। न कुछ गलत लिखा जाता है, न बढ़ा-चढ़ाकर।"
     },
     {
       "name": "प्रोडक्शन स्किल",
-      "title": "One selling point, five platforms",
-      "body": "How long the post should be on each platform, what tone to use and how to open. A few posts that did well are included."
+      "title": "एक खूबी, पाँच प्लैटफ़ॉर्म की पोस्ट",
+      "body": "हर प्लैटफ़ॉर्म पर पोस्ट कितनी लंबी हो, लहजा कैसा हो और शुरुआत कैसे हो। साथ में कुछ पोस्ट जो अच्छी चलीं।"
     },
     {
       "name": "वर्कफ़्लो",
-      "title": "A big sale, from first plan to launch",
-      "body": "Pick a theme, make the visuals, check the prices, go live, see how it went. If the prices have not been checked, nothing goes live."
+      "title": "एक बड़ी सेल, प्लान से लॉन्च तक",
+      "body": "थीम चुनें, फ़ोटो-वीडियो बनाएँ, कीमतें जाँचें, सेल शुरू करें, फिर नतीजा देखें। कीमतें जाँचे बिना सेल शुरू नहीं होती।"
     },
     {
       "name": "परख और सौंदर्यबोध",
-      "title": "Which main photo is good enough",
-      "body": "Two photos, each described in words: one approved, one sent back. Next to each, the reason why."
+      "title": "कौन-सी मुख्य फ़ोटो लगाने लायक है",
+      "body": "दो फ़ोटो का ब्योरा शब्दों में: एक पास हुई, एक लौटाई गई। साथ में वजह भी लिखी है।"
     },
     {
       "name": "सफलता की मिसालें",
-      "title": "The video that brought the most orders",
-      "body": "What the first three seconds show, which selling point comes first, who the ad is shown to. For the next new product, we try this first."
+      "title": "सबसे ज़्यादा ऑर्डर लाने वाला वीडियो",
+      "body": "पहले तीन सेकंड में क्या दिखाया, कौन-सी खूबी पहले बताई, विज्ञापन किन्हें दिखाया। अगले नए प्रोडक्ट पर पहले यही आज़माएँगे।"
     },
     {
       "name": "नाकामियों से सीख",
-      "title": "Why our German page was taken down",
-      "body": "The translation used wording the platform does not allow. Now we check every language against the banned words before it goes live."
+      "title": "जर्मनी वाला प्रोडक्ट पेज क्यों हटाया गया",
+      "body": "अनुवाद में ऐसे शब्द थे जिनकी प्लैटफ़ॉर्म इजाज़त नहीं देता। अब हर भाषा का पेज डालने से पहले उसे मना किए गए शब्दों की सूची से मिलाते हैं।"
     },
     {
       "name": "फ़ैसले और रणनीति",
-      "title": "Why we did not match a rival’s lower price",
-      "body": "We worked out the profit and looked at other options. The reasons are written down, and so is when to think again."
+      "title": "दूसरी दुकानों की तरह हमने दाम क्यों नहीं घटाए",
+      "body": "मुनाफ़े का हिसाब लगाया और दूसरे रास्ते भी देखे। वजह लिखी है, और यह भी कि दोबारा कब सोचना है।"
     },
     {
       "name": "कारोबारी डेटा और नतीजे",
-      "title": "Which ads really bring orders",
-      "body": "What each picture or video cost, and the clicks and orders it brought. When we try something new, we can compare."
+      "title": "कौन-से विज्ञापन सच में ऑर्डर लाते हैं",
+      "body": "हर फ़ोटो और वीडियो पर कितना खर्च हुआ, कितने क्लिक और कितने ऑर्डर आए। कुछ नया आज़माएँ, तो तुलना हो सकती है।"
     },
     {
       "name": "संपर्क और संसाधन",
-      "title": "Can we still use this creator’s video?",
-      "body": "Where we may use it, until what date, and who to ask about renewing. It is all easy to look up."
+      "title": "इस इन्फ़्लुएंसर का वीडियो अब भी चला सकते हैं?",
+      "body": "किन प्लैटफ़ॉर्म पर, किस तारीख तक, और इजाज़त बढ़ाने के लिए किससे बात करनी है। सब आसानी से मिल जाता है।"
     },
     {
       "name": "सीख और सुधार",
-      "title": "After we added a setup picture",
-      "body": "Many bad reviews said the lamp was hard to set up, so we added a picture. If they really drop within a month, other products get one too."
+      "title": "लैंप लगाने की तस्वीर जोड़ने के बाद",
+      "body": "कई खराब रिव्यू में लिखा था कि लैंप लगाना मुश्किल है, इसलिए पेज पर एक तस्वीर जोड़ी। एक महीने में ऐसे रिव्यू सच में घटे, तो बाकी प्रोडक्ट पर भी जोड़ेंगे।"
     }
   ],
   "story": [
     {
       "name": "तरीका सहेजें",
-      "who": "Lin, shop operations · Claude",
-      "quote": "I just wrote the product page for Japan. Keep the method for everyone.",
-      "body": "Lin first reads the text that will be kept: only the method, no sales figures and nothing from the chat. It goes to the organization only after Lin confirms."
+      "who": "लिन, ऑनलाइन दुकान की ज़िम्मेदारी · Claude",
+      "quote": "अभी मैंने जापान के लिए प्रोडक्ट पेज जिस तरह लिखा, वह तरीका सबके लिए सहेज दें।",
+      "body": "जो टेक्स्ट सहेजा जाना है, उसे पहले लिन पढ़ते हैं: उसमें सिर्फ़ तरीका है, न बिक्री के आँकड़े, न चैट की कोई बात। लिन की पुष्टि के बाद ही वह संगठन तक पहुँचता है।"
     },
     {
       "name": "सहकर्मी की जाँच",
-      "who": "Chen, reviewer",
-      "quote": "I tried it on another product, and it works there too.",
-      "body": "Nobody approves their own method. Colleagues’ agents use it only after Chen has checked and approved it."
+      "who": "चेन, जाँच की ज़िम्मेदारी",
+      "quote": "मैंने इसे एक और प्रोडक्ट पर आज़माया, वहाँ भी काम आया।",
+      "body": "अपने तरीके को कोई खुद मंज़ूरी नहीं देता। चेन की जाँच और मंज़ूरी के बाद ही सहकर्मियों के एजेंट इसे इस्तेमाल करते हैं।"
     },
     {
       "name": "सीधे इस्तेमाल करें",
-      "who": "Zhou, new colleague · ChatGPT",
-      "quote": "We are launching a new product in Japan. Do we have a method for writing the product page?",
-      "body": "Zhou’s agent finds Lin’s method and writes a first draft with it. Zhou does not have to start from scratch or ask Lin."
+      "who": "झोउ, नए सहकर्मी · ChatGPT",
+      "quote": "हम जापान में नया प्रोडक्ट ला रहे हैं। क्या हमारे पास प्रोडक्ट पेज लिखने का कोई तरीका है?",
+      "body": "झोउ के एजेंट को लिन का तरीका मिल जाता है और वह उसी के मुताबिक पहला ड्राफ़्ट लिख देता है। झोउ को न सब कुछ नए सिरे से सोचना पड़ता है, न लिन से पूछना पड़ता है।"
     },
     {
       "name": "और बेहतर बनाएँ",
       "who": "झोउ · ChatGPT",
-      "quote": "This one has a battery, so the page needs a line about shipping. Add that to the method.",
-      "body": "Zhou confirms, and a colleague checks it. After that, the next person with a battery product will not miss it."
+      "quote": "इस प्रोडक्ट में बैटरी है, इसलिए पेज पर शिपिंग के बारे में भी एक लाइन चाहिए। यह बात तरीके में जोड़ दें।",
+      "body": "झोउ पुष्टि करते हैं और कोई सहकर्मी इसे जाँचकर मंज़ूरी देता है। इसके बाद बैटरी वाले प्रोडक्ट पर लिखने वाला अगला व्यक्ति यह बात नहीं भूलेगा।"
     }
   ]
 }

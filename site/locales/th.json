@@ -8,7 +8,7 @@
     "nav": "เมนูหลัก",
     "nav-idea": "แนวคิด",
     "nav-connect": "เชื่อมต่อ AI Agent",
-    "nav-assets": "ความรู้ขององค์กร",
+    "nav-assets": "สินทรัพย์ขององค์กร",
     "nav-story": "ตัวอย่างการใช้",
     "invite": "มีคำเชิญ?",
     "menu": "เมนู",
@@ -33,10 +33,10 @@
     "idea-3": "องค์กรที่พัฒนาตัวเองได้คือกลไกของการเติบโตอย่างต่อเนื่อง",
     "idea-4": "ผลลัพธ์จริงทางธุรกิจคือเกณฑ์ตัดสิน",
     "idea-close": "โมเดลเปลี่ยนได้ Skill เลิกใช้ได้ แต่ปัญญาขององค์กรต้องสั่งสมอย่างต่อเนื่อง",
-    "assets-label": "ความรู้ขององค์กร",
-    "assets-title": "What an organization learns\ncan grow into ten kinds of assets.",
-    "assets-lead": "Our example is a made-up online shop that sells camping lamps abroad. It works just as well in any other business.",
-    "assets-list": "ความรู้สิบประเภท",
+    "assets-label": "สินทรัพย์ขององค์กร",
+    "assets-title": "สิ่งที่องค์กรได้เรียนรู้\nเป็นสินทรัพย์ได้สิบประเภท",
+    "assets-lead": "ตัวอย่างนี้เป็นร้านออนไลน์สมมติที่ขายโคมไฟแคมปิ้งไปต่างประเทศ ธุรกิจอื่นก็ใช้ได้เหมือนกัน",
+    "assets-list": "สินทรัพย์ขององค์กรสิบประเภท",
     "story-label": "ตัวอย่าง · คนและบริษัทเป็นเรื่องสมมติ",
     "story-title": "วิธีดีๆ ของคนหนึ่ง\nช่วยเพื่อนร่วมงานคนต่อไปได้อย่างไร",
     "story-list": "ขั้นตอนของตัวอย่าง",
@@ -200,7 +200,7 @@
     "join-safe": "หน้านี้ไม่มีอะไรให้กรอก อย่าส่งรหัสผ่านหรือคีย์ให้ใคร และอย่าวางลงในแชต",
     "hero-line": "เก็บวิธีทำงานที่เพื่อนร่วมงานตรวจแล้วไว้ในองค์กร ให้ AI Agent ของทุกคนใช้ได้",
     "start-title": "วิธีเริ่มต้น",
-    "start-lead": "Your agent is the AI assistant you already use, such as Claude or ChatGPT. You need no invitation, it takes three steps, and it is free for now.",
+    "start-lead": "AI Agent คือผู้ช่วย AI ที่คุณใช้อยู่แล้ว เช่น Claude หรือ ChatGPT ไม่มีคำเชิญก็เริ่มเองได้ แค่สามขั้นตอน และตอนนี้ใช้ได้ฟรี",
     "start-1": "เลือก AI Agent ของคุณ",
     "start-1-more": "หาตัวที่คุณใช้อยู่แล้ว แล้วทำตามขั้นตอนเพื่อเพิ่ม A2A.FUN บางตัวต้องเพิ่มบนคอมพิวเตอร์",
     "start-2": "เข้าสู่ระบบและสร้างองค์กร",
@@ -214,79 +214,79 @@
   "assets": [
     {
       "name": "ข้อเท็จจริงและความรู้",
-      "title": "How long this lamp really stays lit",
-      "body": "Battery life, water resistance and size come from the latest test report. The copy stays accurate, and nothing is exaggerated."
+      "title": "โคมไฟรุ่นนี้เปิดได้นานแค่ไหนกันแน่",
+      "body": "แบตเตอรี่ใช้ได้นานแค่ไหน กันน้ำระดับไหน ขนาดเท่าไร ยึดตามผลทดสอบล่าสุดเสมอ ข้อความขายจึงไม่ผิดและไม่เกินจริง"
     },
     {
       "name": "ทักษะการผลิต",
-      "title": "One selling point, five platforms",
-      "body": "How long the post should be on each platform, what tone to use and how to open. A few posts that did well are included."
+      "title": "จุดขายเดียว เขียนลงห้าแพลตฟอร์ม",
+      "body": "แต่ละแพลตฟอร์มควรเขียนยาวแค่ไหน ใช้น้ำเสียงแบบไหน เปิดเรื่องอย่างไร พร้อมตัวอย่างโพสต์ที่ได้ผลดี"
     },
     {
       "name": "กระบวนการผลิต",
-      "title": "A big sale, from first plan to launch",
-      "body": "Pick a theme, make the visuals, check the prices, go live, see how it went. If the prices have not been checked, nothing goes live."
+      "title": "แคมเปญลดราคาใหญ่ ตั้งแต่วางแผนจนเปิดขาย",
+      "body": "เลือกธีม ทำภาพและวิดีโอ ตรวจราคา เปิดแคมเปญ แล้วสรุปผล ถ้ายังไม่ได้ตรวจราคา ก็ยังไม่เปิด"
     },
     {
       "name": "เกณฑ์ตัดสินและรสนิยม",
-      "title": "Which main photo is good enough",
-      "body": "Two photos, each described in words: one approved, one sent back. Next to each, the reason why."
+      "title": "ภาพหลักแบบไหนถึงลงขายได้",
+      "body": "มีคำอธิบายของภาพสองภาพ ภาพหนึ่งผ่าน อีกภาพถูกส่งกลับไปแก้ พร้อมเหตุผลกำกับไว้"
     },
     {
       "name": "ตัวอย่างความสำเร็จ",
-      "title": "The video that brought the most orders",
-      "body": "What the first three seconds show, which selling point comes first, who the ad is shown to. For the next new product, we try this first."
+      "title": "วิดีโอที่ทำยอดสั่งซื้อได้มากที่สุด",
+      "body": "สามวินาทีแรกถ่ายอะไร พูดจุดขายไหนก่อน ยิงโฆษณาให้ใครดู จดไว้ทั้งหมด สินค้าใหม่ตัวต่อไปลองทำตามนี้ก่อน"
     },
     {
       "name": "บทเรียนจากความผิดพลาด",
-      "title": "Why our German page was taken down",
-      "body": "The translation used wording the platform does not allow. Now we check every language against the banned words before it goes live."
+      "title": "ทำไมหน้าสินค้าที่เยอรมนีถึงถูกถอด",
+      "body": "คำแปลมีคำที่แพลตฟอร์มไม่อนุญาต ตอนนี้ทุกภาษาต้องเทียบกับรายการคำต้องห้ามก่อนลงขาย"
     },
     {
       "name": "การตัดสินใจและกลยุทธ์",
-      "title": "Why we did not match a rival’s lower price",
-      "body": "We worked out the profit and looked at other options. The reasons are written down, and so is when to think again."
+      "title": "ทำไมเราไม่ลดราคาตามคู่แข่ง",
+      "body": "คำนวณกำไรแล้ว และดูทางเลือกอื่นแล้วด้วย จดเหตุผลไว้ พร้อมบอกว่าควรกลับมาทบทวนเมื่อไร"
     },
     {
       "name": "ข้อมูลและผลลัพธ์ธุรกิจ",
-      "title": "Which ads really bring orders",
-      "body": "What each picture or video cost, and the clicks and orders it brought. When we try something new, we can compare."
+      "title": "โฆษณาชิ้นไหนทำให้มียอดสั่งซื้อจริง",
+      "body": "จดค่าใช้จ่าย ยอดคลิก และยอดสั่งซื้อของภาพและวิดีโอแต่ละชิ้น พอลองวิธีใหม่ก็เทียบกันได้"
     },
     {
       "name": "ความสัมพันธ์และทรัพยากร",
-      "title": "Can we still use this creator’s video?",
-      "body": "Where we may use it, until what date, and who to ask about renewing. It is all easy to look up."
+      "title": "วิดีโอของครีเอเตอร์คนนี้ยังใช้ได้ไหม",
+      "body": "ใช้ได้บนแพลตฟอร์มไหน ถึงวันไหน ต่อสัญญาต้องติดต่อใคร ค้นดูได้ทั้งหมด"
     },
     {
       "name": "การเรียนรู้และปรับปรุง",
-      "title": "After we added a setup picture",
-      "body": "Many bad reviews said the lamp was hard to set up, so we added a picture. If they really drop within a month, other products get one too."
+      "title": "หลังจากเพิ่มภาพวิธีติดตั้ง",
+      "body": "รีวิวแย่ๆ จำนวนมากบอกว่าติดตั้งไม่เป็น เราจึงเพิ่มภาพในหน้าสินค้า รอดูอีกหนึ่งเดือน ถ้ารีวิวแย่ลดลงจริง ค่อยใช้กับสินค้าอื่น"
     }
   ],
   "story": [
     {
       "name": "เก็บวิธีไว้",
-      "who": "Lin, shop operations · Claude",
-      "quote": "I just wrote the product page for Japan. Keep the method for everyone.",
-      "body": "Lin first reads the text that will be kept: only the method, no sales figures and nothing from the chat. It goes to the organization only after Lin confirms."
+      "who": "หลิน ดูแลร้านค้า · Claude",
+      "quote": "เก็บวิธีเขียนหน้าสินค้าสำหรับญี่ปุ่นเมื่อกี้ไว้ให้ทุกคนใช้",
+      "body": "หลินอ่านข้อความที่จะเก็บก่อน มีแค่วิธีทำ ไม่มีข้อมูลยอดขายและไม่มีเนื้อหาแชต ข้อความจะไปถึงองค์กรก็ต่อเมื่อหลินยืนยันแล้วเท่านั้น"
     },
     {
       "name": "เพื่อนร่วมงานตรวจ",
-      "who": "Chen, reviewer",
-      "quote": "I tried it on another product, and it works there too.",
-      "body": "Nobody approves their own method. Colleagues’ agents use it only after Chen has checked and approved it."
+      "who": "เฉิน คนตรวจวิธี",
+      "quote": "ลองใช้กับสินค้าอื่นดูแล้ว ก็ใช้ได้ผลดี",
+      "body": "ไม่มีใครอนุมัติวิธีของตัวเองได้ เฉินต้องตรวจและอนุมัติก่อน AI Agent ของเพื่อนร่วมงานจึงจะใช้วิธีนี้"
     },
     {
       "name": "ใช้ได้ทันที",
-      "who": "Zhou, new colleague · ChatGPT",
-      "quote": "We are launching a new product in Japan. Do we have a method for writing the product page?",
-      "body": "Zhou’s agent finds Lin’s method and writes a first draft with it. Zhou does not have to start from scratch or ask Lin."
+      "who": "โจว เพื่อนร่วมงานใหม่ · ChatGPT",
+      "quote": "เราจะวางขายสินค้าใหม่ที่ญี่ปุ่น มีวิธีเขียนหน้าสินค้าไหม",
+      "body": "AI Agent ของโจวเจอวิธีของหลิน แล้วเขียนร่างแรกตามนั้น โจวไม่ต้องเริ่มจากศูนย์ และไม่ต้องไปถามหลิน"
     },
     {
       "name": "ยิ่งใช้ยิ่งดี",
       "who": "โจว · ChatGPT",
-      "quote": "This one has a battery, so the page needs a line about shipping. Add that to the method.",
-      "body": "Zhou confirms, and a colleague checks it. After that, the next person with a battery product will not miss it."
+      "quote": "สินค้านี้มีแบตเตอรี่ ต้องมีข้อความเรื่องการขนส่งด้วย ช่วยเพิ่มลงในวิธีให้หน่อย",
+      "body": "โจวยืนยัน แล้วเพื่อนร่วมงานตรวจ พอผ่านแล้ว คนต่อไปที่เขียนหน้าสินค้าที่มีแบตเตอรี่ก็จะไม่ลืมเรื่องนี้"
     }
   ]
 }

@@ -34,8 +34,8 @@
     "idea-4": "Ölçüt, gerçek iş sonuçlarıdır.",
     "idea-close": "Modeller değiştirilebilir. Beceriler kullanımdan kalkabilir. Kurumun öğrendikleri ise sürekli birikmelidir.",
     "assets-label": "Ortak birikim",
-    "assets-title": "What an organization learns\ncan grow into ten kinds of assets.",
-    "assets-lead": "Our example is a made-up online shop that sells camping lamps abroad. It works just as well in any other business.",
+    "assets-title": "Bir kurumun öğrendikleri\non tür birikime dönüşebilir.",
+    "assets-lead": "Örneğimiz, yurt dışına kamp lambası satan bir internet mağazası; tamamı kurgudur. Başka sektörlerde de aynı şekilde işe yarar.",
     "assets-list": "On birikim türü",
     "story-label": "Bir örnek · kişiler ve şirket kurgudur",
     "story-title": "Bir kişinin iyi yöntemi\nsıradaki iş arkadaşına nasıl yarar?",
@@ -200,7 +200,7 @@
     "join-safe": "Bu sayfada doldurmanız gereken hiçbir şey yok. Parolaları veya anahtarları kimseye göndermeyin, sohbete de yapıştırmayın.",
     "hero-line": "İş arkadaşlarınızın sınadığı iyi yöntemler kurumda kalsın, herkesin ajanı kullanabilsin.",
     "start-title": "Nasıl başlanır?",
-    "start-lead": "Your agent is the AI assistant you already use, such as Claude or ChatGPT. You need no invitation, it takes three steps, and it is free for now.",
+    "start-lead": "Ajan, zaten kullandığınız yapay zekâ asistanıdır, örneğin Claude veya ChatGPT. Davet almadıysanız da üç adımda kendiniz başlayabilirsiniz. Şimdilik ücretsiz.",
     "start-1": "Ajanınızı seçin",
     "start-1-more": "Zaten kullandığınız ajanı bulun ve adımları izleyerek A2A.FUN’ı ekleyin. Bazı ajanlarda bunu bilgisayarda yapmanız gerekir.",
     "start-2": "Giriş yapın ve kurum oluşturun",
@@ -214,79 +214,79 @@
   "assets": [
     {
       "name": "Olgular ve bilgiler",
-      "title": "How long this lamp really stays lit",
-      "body": "Battery life, water resistance and size come from the latest test report. The copy stays accurate, and nothing is exaggerated."
+      "title": "Bu lamba gerçekte kaç saat yanıyor?",
+      "body": "Pil ömrü, su geçirmezlik ve ölçüler en güncel test raporundan alınır. Ürün metinlerinde yanlış da abartı da olmaz."
     },
     {
       "name": "Üretim becerileri",
-      "title": "One selling point, five platforms",
-      "body": "How long the post should be on each platform, what tone to use and how to open. A few posts that did well are included."
+      "title": "Tek özellik, beş platforma beş metin",
+      "body": "Her platformda metin ne kadar uzun olmalı, hangi üslupla yazılmalı, nasıl başlamalı? İyi sonuç alan birkaç örnek de ekli."
     },
     {
       "name": "İş akışları",
-      "title": "A big sale, from first plan to launch",
-      "body": "Pick a theme, make the visuals, check the prices, go live, see how it went. If the prices have not been checked, nothing goes live."
+      "title": "Büyük kampanya: plandan yayına",
+      "body": "Tema, görseller, fiyat kontrolü, yayın, sonra değerlendirme. Fiyatlar kontrol edilmeden hiçbir şey yayına girmez."
     },
     {
       "name": "Muhakeme ve estetik",
-      "title": "Which main photo is good enough",
-      "body": "Two photos, each described in words: one approved, one sent back. Next to each, the reason why."
+      "title": "Hangi ana görsel yayına uygun?",
+      "body": "İki görselin yazılı tarifi: biri onaylanmış, biri geri çevrilmiş. Her birinin yanında nedeni de yazıyor."
     },
     {
       "name": "Başarı örnekleri",
-      "title": "The video that brought the most orders",
-      "body": "What the first three seconds show, which selling point comes first, who the ad is shown to. For the next new product, we try this first."
+      "title": "En çok sipariş getiren video",
+      "body": "İlk üç saniyede ne var, önce hangi özellik anlatılıyor, kimlere gösteriliyor: hepsi kayıtlı. Sıradaki yeni üründe önce bunu deneriz."
     },
     {
       "name": "Başarısızlıklar",
-      "title": "Why our German page was taken down",
-      "body": "The translation used wording the platform does not allow. Now we check every language against the banned words before it goes live."
+      "title": "Almanya sayfamız neden kaldırıldı?",
+      "body": "Çeviride platformun izin vermediği bir ifade vardı. Artık her dildeki metni yayından önce yasaklı kelimeler listesiyle karşılaştırıyoruz."
     },
     {
       "name": "Kararlar ve strateji",
-      "title": "Why we did not match a rival’s lower price",
-      "body": "We worked out the profit and looked at other options. The reasons are written down, and so is when to think again."
+      "title": "Rakip fiyat kırınca biz neden kırmadık?",
+      "body": "Kârı hesapladık, başka yollara da baktık. Kararın nedenleri ve ne zaman yeniden ele alınacağı yazılı."
     },
     {
       "name": "İş verileri ve sonuçlar",
-      "title": "Which ads really bring orders",
-      "body": "What each picture or video cost, and the clicks and orders it brought. When we try something new, we can compare."
+      "title": "Siparişi gerçekten hangi reklam getiriyor?",
+      "body": "Her görsel ve video için harcama, tıklama ve sipariş sayısı kaydedilir. Yeni bir şey denediğimizde karşılaştırabiliriz."
     },
     {
       "name": "İlişkiler ve kaynaklar",
-      "title": "Can we still use this creator’s video?",
-      "body": "Where we may use it, until what date, and who to ask about renewing. It is all easy to look up."
+      "title": "Bu influencer videosu hâlâ kullanılabilir mi?",
+      "body": "Hangi platformlarda, hangi tarihe kadar kullanabiliriz, uzatmak için kiminle görüşürüz? Hepsi kolayca bulunur."
     },
     {
       "name": "Öğrenme ve iyileştirme",
-      "title": "After we added a setup picture",
-      "body": "Many bad reviews said the lamp was hard to set up, so we added a picture. If they really drop within a month, other products get one too."
+      "title": "Kurulum görseli ekledikten sonra",
+      "body": "Birçok kötü yorum kurulumun zorluğundandı, sayfaya görsel ekledik. Bir ayda bunlar gerçekten azalırsa diğer ürünlere de ekleriz."
     }
   ],
   "story": [
     {
       "name": "Yöntem saklanır",
-      "who": "Lin, shop operations · Claude",
-      "quote": "I just wrote the product page for Japan. Keep the method for everyone.",
-      "body": "Lin first reads the text that will be kept: only the method, no sales figures and nothing from the chat. It goes to the organization only after Lin confirms."
+      "who": "Lin, e-ticaret uzmanı · Claude",
+      "quote": "Az önce Japonya için ürün sayfası yazarken kullandığımız yöntemi herkes için sakla.",
+      "body": "Lin önce saklanacak metni okur: içinde yalnızca yöntem vardır, satış rakamları veya sohbet yoktur. Metin ancak Lin onayladıktan sonra kuruma ulaşır."
     },
     {
       "name": "İş arkadaşı inceler",
-      "who": "Chen, reviewer",
-      "quote": "I tried it on another product, and it works there too.",
-      "body": "Nobody approves their own method. Colleagues’ agents use it only after Chen has checked and approved it."
+      "who": "Chen, incelemeden sorumlu",
+      "quote": "Başka bir üründe denedim, orada da işe yaradı.",
+      "body": "Bir yöntemin iyi olduğuna onu yazan karar vermez. İş arkadaşlarının ajanları yöntemi ancak Chen inceleyip uygun bulduktan sonra kullanır."
     },
     {
       "name": "Hemen kullanılır",
-      "who": "Zhou, new colleague · ChatGPT",
-      "quote": "We are launching a new product in Japan. Do we have a method for writing the product page?",
-      "body": "Zhou’s agent finds Lin’s method and writes a first draft with it. Zhou does not have to start from scratch or ask Lin."
+      "who": "Zhou, yeni iş arkadaşı · ChatGPT",
+      "quote": "Yeni ürünümüz Japonya’da satışa çıkacak. Ürün sayfası yazmak için bir yöntemimiz var mı?",
+      "body": "Zhou’nun ajanı Lin’in yöntemini bulur ve ilk taslağı ona göre yazar. Zhou’nun sıfırdan başlaması da Lin’e sorması da gerekmez."
     },
     {
       "name": "Kullandıkça iyileşir",
       "who": "Zhou · ChatGPT",
-      "quote": "This one has a battery, so the page needs a line about shipping. Add that to the method.",
-      "body": "Zhou confirms, and a colleague checks it. After that, the next person with a battery product will not miss it."
+      "quote": "Bu ürün pilli, sayfaya nakliyeyle ilgili bir cümle de gerekiyor. Bunu yönteme ekle.",
+      "body": "Zhou onaylar, bir iş arkadaşı da inceleyip uygun bulur. Böylece pilli bir ürün için sayfa yazan sıradaki kişi bunu atlamaz."
     }
   ]
 }

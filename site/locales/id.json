@@ -8,7 +8,7 @@
     "nav": "Navigasi utama",
     "nav-idea": "Gagasan",
     "nav-connect": "Hubungkan agen",
-    "nav-assets": "Pengetahuan bersama",
+    "nav-assets": "Aset organisasi",
     "nav-story": "Contoh",
     "invite": "Ada undangan?",
     "menu": "Menu",
@@ -33,10 +33,10 @@
     "idea-3": "Organisasi yang mampu mengembangkan diri adalah mesin pertumbuhan berkelanjutan.",
     "idea-4": "Hasil bisnis yang nyata adalah tolok ukurnya.",
     "idea-close": "Model bisa diganti, Skill bisa ditinggalkan, tetapi kecerdasan organisasi harus terus bertambah.",
-    "assets-label": "Pengetahuan bersama",
-    "assets-title": "What an organization learns\ncan grow into ten kinds of assets.",
-    "assets-lead": "Our example is a made-up online shop that sells camping lamps abroad. It works just as well in any other business.",
-    "assets-list": "Sepuluh jenis pengetahuan",
+    "assets-label": "Aset organisasi",
+    "assets-title": "Apa yang dipelajari organisasi\nbisa menjadi sepuluh jenis aset.",
+    "assets-lead": "Contohnya toko online rekaan yang menjual lampu kemah ke luar negeri. Untuk bidang usaha lain pun sama bergunanya.",
+    "assets-list": "Sepuluh jenis aset organisasi",
     "story-label": "Contoh · orang dan perusahaannya rekaan",
     "story-title": "Bagaimana metode bagus satu orang\nmembantu rekan berikutnya?",
     "story-list": "Tahapan contoh",
@@ -200,7 +200,7 @@
     "join-safe": "Tidak ada yang perlu diisi di halaman ini. Jangan pernah mengirim kata sandi atau kunci rahasia kepada siapa pun, atau menempelkannya di percakapan.",
     "hero-line": "Metode yang diuji rekan kerja tersimpan di organisasi, siap dipakai agen AI semua orang.",
     "start-title": "Cara memulai",
-    "start-lead": "Your agent is the AI assistant you already use, such as Claude or ChatGPT. You need no invitation, it takes three steps, and it is free for now.",
+    "start-lead": "Agen AI adalah asisten AI yang biasa Anda pakai, misalnya Claude atau ChatGPT. Tanpa undangan pun Anda bisa mulai sendiri, cukup tiga langkah, dan saat ini gratis.",
     "start-1": "Pilih agen AI Anda",
     "start-1-more": "Cari yang biasa Anda pakai, lalu ikuti langkahnya untuk menambahkan A2A.FUN. Beberapa agen AI harus ditambahkan lewat komputer.",
     "start-2": "Login dan buat organisasi",
@@ -214,79 +214,79 @@
   "assets": [
     {
       "name": "Fakta dan pengetahuan",
-      "title": "How long this lamp really stays lit",
-      "body": "Battery life, water resistance and size come from the latest test report. The copy stays accurate, and nothing is exaggerated."
+      "title": "Berapa lama lampu ini benar-benar menyala",
+      "body": "Daya tahan baterai, ketahanan air, dan ukuran mengikuti laporan uji terbaru. Jadi, teks promosi tidak salah atau berlebihan."
     },
     {
       "name": "Skill produksi",
-      "title": "One selling point, five platforms",
-      "body": "How long the post should be on each platform, what tone to use and how to open. A few posts that did well are included."
+      "title": "Satu keunggulan, teks untuk lima platform",
+      "body": "Panjang teks, gaya bahasa, dan kalimat pembuka di tiap platform. Ada beberapa contoh yang hasilnya bagus."
     },
     {
       "name": "Alur kerja produksi",
-      "title": "A big sale, from first plan to launch",
-      "body": "Pick a theme, make the visuals, check the prices, go live, see how it went. If the prices have not been checked, nothing goes live."
+      "title": "Promo besar, dari rencana sampai tayang",
+      "body": "Tentukan tema, siapkan foto dan video, cek harga, tayangkan, lalu evaluasi. Kalau harga belum dicek, promo tidak ditayangkan."
     },
     {
       "name": "Penilaian dan selera",
-      "title": "Which main photo is good enough",
-      "body": "Two photos, each described in words: one approved, one sent back. Next to each, the reason why."
+      "title": "Foto utama seperti apa yang layak tayang",
+      "body": "Ada keterangan tentang dua foto: satu lolos, satu dikembalikan. Di sampingnya tertulis alasannya."
     },
     {
       "name": "Contoh keberhasilan",
-      "title": "The video that brought the most orders",
-      "body": "What the first three seconds show, which selling point comes first, who the ad is shown to. For the next new product, we try this first."
+      "title": "Video dengan pesanan terbanyak",
+      "body": "Isi tiga detik pertama, keunggulan yang disebut dulu, dan target penontonnya. Untuk produk baru berikutnya, kami coba cara ini dulu."
     },
     {
       "name": "Pelajaran dari kegagalan",
-      "title": "Why our German page was taken down",
-      "body": "The translation used wording the platform does not allow. Now we check every language against the banned words before it goes live."
+      "title": "Mengapa halaman di Jerman dihapus",
+      "body": "Terjemahannya memakai kata yang dilarang platform. Kini tiap bahasa dicek dengan daftar kata terlarang sebelum tayang."
     },
     {
       "name": "Keputusan dan strategi",
-      "title": "Why we did not match a rival’s lower price",
-      "body": "We worked out the profit and looked at other options. The reasons are written down, and so is when to think again."
+      "title": "Mengapa kami tidak ikut menurunkan harga",
+      "body": "Labanya sudah dihitung, pilihan lain juga sudah dipertimbangkan. Alasannya dicatat, begitu pula kapan perlu ditinjau lagi."
     },
     {
       "name": "Data dan hasil bisnis",
-      "title": "Which ads really bring orders",
-      "body": "What each picture or video cost, and the clicks and orders it brought. When we try something new, we can compare."
+      "title": "Iklan yang benar-benar menghasilkan pesanan",
+      "body": "Biaya, klik, dan pesanan dari setiap foto atau video iklan dicatat. Saat mencoba cara baru, hasilnya bisa dibandingkan."
     },
     {
       "name": "Relasi dan sumber daya",
-      "title": "Can we still use this creator’s video?",
-      "body": "Where we may use it, until what date, and who to ask about renewing. It is all easy to look up."
+      "title": "Video kreator ini masih boleh dipakai?",
+      "body": "Boleh di platform mana, sampai kapan, dan siapa yang dihubungi untuk perpanjangan. Semuanya mudah dicari."
     },
     {
       "name": "Pembelajaran dan perbaikan",
-      "title": "After we added a setup picture",
-      "body": "Many bad reviews said the lamp was hard to set up, so we added a picture. If they really drop within a month, other products get one too."
+      "title": "Setelah gambar cara pasang ditambahkan",
+      "body": "Banyak ulasan buruk soal cara pasang, jadi kami tambah gambar. Kalau sebulan lagi memang berkurang, produk lain menyusul."
     }
   ],
   "story": [
     {
       "name": "Simpan metode",
-      "who": "Lin, shop operations · Claude",
-      "quote": "I just wrote the product page for Japan. Keep the method for everyone.",
-      "body": "Lin first reads the text that will be kept: only the method, no sales figures and nothing from the chat. It goes to the organization only after Lin confirms."
+      "who": "Lin, operasional toko · Claude",
+      "quote": "Simpan cara menulis halaman produk untuk Jepang tadi, supaya semua orang bisa pakai.",
+      "body": "Lin membaca dulu teks yang akan disimpan: hanya caranya, tanpa data penjualan dan tanpa isi percakapan. Teks itu baru masuk ke organisasi setelah Lin mengonfirmasi."
     },
     {
       "name": "Diperiksa rekan",
-      "who": "Chen, reviewer",
-      "quote": "I tried it on another product, and it works there too.",
-      "body": "Nobody approves their own method. Colleagues’ agents use it only after Chen has checked and approved it."
+      "who": "Chen, pemeriksa",
+      "quote": "Saya coba untuk produk lain, ternyata cocok juga.",
+      "body": "Tidak ada yang boleh menyetujui metodenya sendiri. Setelah Chen memeriksa dan menyetujuinya, barulah agen AI rekan-rekan memakai metode itu."
     },
     {
       "name": "Langsung dipakai",
-      "who": "Zhou, new colleague · ChatGPT",
-      "quote": "We are launching a new product in Japan. Do we have a method for writing the product page?",
-      "body": "Zhou’s agent finds Lin’s method and writes a first draft with it. Zhou does not have to start from scratch or ask Lin."
+      "who": "Zhou, rekan baru · ChatGPT",
+      "quote": "Kita mau menjual produk baru di Jepang. Ada metode untuk menulis halaman produknya?",
+      "body": "Agen AI Zhou menemukan metode Lin dan menulis draf pertama dengan cara itu. Zhou tidak perlu mulai dari nol atau bertanya kepada Lin."
     },
     {
       "name": "Makin baik",
       "who": "Zhou · ChatGPT",
-      "quote": "This one has a battery, so the page needs a line about shipping. Add that to the method.",
-      "body": "Zhou confirms, and a colleague checks it. After that, the next person with a battery product will not miss it."
+      "quote": "Produk ini pakai baterai, jadi perlu satu kalimat tentang pengiriman. Tolong tambahkan ke metodenya.",
+      "body": "Zhou mengonfirmasi, lalu seorang rekan memeriksanya. Begitu lolos, orang berikutnya yang menulis tentang produk berbaterai tidak akan melewatkannya."
     }
   ]
 }

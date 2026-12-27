@@ -8,7 +8,7 @@
     "nav": "メインメニュー",
     "nav-idea": "考え方",
     "nav-connect": "エージェントを接続",
-    "nav-assets": "組織のナレッジ",
+    "nav-assets": "組織の資産",
     "nav-story": "使い方の例",
     "invite": "招待の方へ",
     "menu": "メニュー",
@@ -33,10 +33,10 @@
     "idea-3": "成長し続ける仕組みは、組織の自己進化。",
     "idea-4": "ものさしは、実際の事業成果。",
     "idea-close": "モデルは入れ替えられる。スキルは役目を終えてもいい。でも組織の知恵は、絶えず積み重ねなければならない。",
-    "assets-label": "組織のナレッジ",
-    "assets-title": "What an organization learns\ncan grow into ten kinds of assets.",
-    "assets-lead": "Our example is a made-up online shop that sells camping lamps abroad. It works just as well in any other business.",
-    "assets-list": "10種類のナレッジ",
+    "assets-label": "組織の資産",
+    "assets-title": "組織の知恵を積み重ねて、\n10種類の資産に。",
+    "assets-lead": "キャンプ用ランタンを海外に販売する、架空のネットショップを例にご紹介します。ほかの業種でも、同じように使えます。",
+    "assets-list": "10種類の資産",
     "story-label": "使い方の例 · 人物も会社も架空です",
     "story-title": "一人が見つけたよい方法は、\n次の同僚にどう役立つ？",
     "story-list": "デモの段階",
@@ -200,7 +200,7 @@
     "join-safe": "このページに入力する項目はありません。パスワードやキーを人に送ったり、チャットに貼り付けたりしないでください。",
     "hero-line": "同僚が検証したよい方法を組織に残し、みんなのエージェントで使えるように。",
     "start-title": "はじめ方",
-    "start-lead": "Your agent is the AI assistant you already use, such as Claude or ChatGPT. You need no invitation, it takes three steps, and it is free for now.",
+    "start-lead": "エージェントとは、ClaudeやChatGPTなど、ふだん使っているAIアシスタントのことです。招待がなくても、3ステップで始められます。現在は無料です。",
     "start-1": "エージェントを選ぶ",
     "start-1-more": "ふだん使っているものを探し、手順に沿ってA2A.FUNを追加します。パソコンでしか追加できないエージェントもあります。",
     "start-2": "ログインして組織を作成",
@@ -214,79 +214,79 @@
   "assets": [
     {
       "name": "企業の事実と知識",
-      "title": "How long this lamp really stays lit",
-      "body": "Battery life, water resistance and size come from the latest test report. The copy stays accurate, and nothing is exaggerated."
+      "title": "このランタン、実際は何時間もつ？",
+      "body": "点灯時間、防水性能、サイズは、最新の検査報告書に合わせます。商品の紹介文を、間違いも誇張もなく書けます。"
     },
     {
       "name": "制作スキル",
-      "title": "One selling point, five platforms",
-      "body": "How long the post should be on each platform, what tone to use and how to open. A few posts that did well are included."
+      "title": "1つの魅力を、5つの媒体向けに",
+      "body": "媒体ごとの長さ、口調、書き出し方をまとめています。反応のよかった投稿も、いくつか添えてあります。"
     },
     {
       "name": "制作ワークフロー",
-      "title": "A big sale, from first plan to launch",
-      "body": "Pick a theme, make the visuals, check the prices, go live, see how it went. If the prices have not been checked, nothing goes live."
+      "title": "大型セール、企画から公開まで",
+      "body": "テーマを決め、素材を作り、価格を確認して公開し、最後に振り返ります。価格の確認が済むまでは、公開しません。"
     },
     {
       "name": "判断基準と美意識",
-      "title": "Which main photo is good enough",
-      "body": "Two photos, each described in words: one approved, one sent back. Next to each, the reason why."
+      "title": "どんなメイン画像なら出品できるか",
+      "body": "画像2枚の説明を残しています。1枚は合格、もう1枚は差し戻し。それぞれに理由も書いてあります。"
     },
     {
       "name": "成功事例",
-      "title": "The video that brought the most orders",
-      "body": "What the first three seconds show, which selling point comes first, who the ad is shown to. For the next new product, we try this first."
+      "title": "いちばん注文につながった動画",
+      "body": "最初の3秒で何を見せ、どの魅力から伝え、誰に配信したかを記録しています。次の新商品は、まずこの形で試します。"
     },
     {
       "name": "失敗からの学び",
-      "title": "Why our German page was taken down",
-      "body": "The translation used wording the platform does not allow. Now we check every language against the banned words before it goes live."
+      "title": "ドイツ向けページが削除された理由",
+      "body": "翻訳に、モールが禁止している表現がありました。今はどの言語でも、公開前に禁止ワードと照らし合わせます。"
     },
     {
       "name": "意思決定と戦略",
-      "title": "Why we did not match a rival’s lower price",
-      "body": "We worked out the profit and looked at other options. The reasons are written down, and so is when to think again."
+      "title": "競合の値下げに合わせなかった理由",
+      "body": "利益を計算し、ほかの手も検討しました。判断の理由と、いつ見直すかを書いてあります。"
     },
     {
       "name": "事業データと成果",
-      "title": "Which ads really bring orders",
-      "body": "What each picture or video cost, and the clicks and orders it brought. When we try something new, we can compare."
+      "title": "本当に注文につながる広告素材は？",
+      "body": "素材ごとの費用、クリック数、注文数を記録しています。新しいやり方を試したら、前と比べられます。"
     },
     {
       "name": "関係先とリソース",
-      "title": "Can we still use this creator’s video?",
-      "body": "Where we may use it, until what date, and who to ask about renewing. It is all easy to look up."
+      "title": "このクリエイターの動画、まだ使える？",
+      "body": "どの媒体で、いつまで使えるか、更新は誰に相談するか。調べればすぐにわかります。"
     },
     {
       "name": "組織の学びと改善",
-      "title": "After we added a setup picture",
-      "body": "Many bad reviews said the lamp was hard to set up, so we added a picture. If they really drop within a month, other products get one too."
+      "title": "設置方法の画像を1枚加えたあと",
+      "body": "「設置が難しい」という低評価が多く、商品ページに画像を追加。1か月で本当に減ったら、ほかの商品にも広げます。"
     }
   ],
   "story": [
     {
       "name": "方法を残す",
-      "who": "Lin, shop operations · Claude",
-      "quote": "I just wrote the product page for Japan. Keep the method for everyone.",
-      "body": "Lin first reads the text that will be kept: only the method, no sales figures and nothing from the chat. It goes to the organization only after Lin confirms."
+      "who": "リンさん（ショップ運営） · Claude",
+      "quote": "さっきの日本向け商品ページの書き方を、みんなのために残して。",
+      "body": "残す文章には、まずリンさんが目を通します。やり方だけで、売上データもチャットの内容も入っていません。リンさんが確認してから、組織に渡されます。"
     },
     {
       "name": "同僚がレビュー",
-      "who": "Chen, reviewer",
-      "quote": "I tried it on another product, and it works there too.",
-      "body": "Nobody approves their own method. Colleagues’ agents use it only after Chen has checked and approved it."
+      "who": "チェンさん（レビュー担当）",
+      "quote": "別の商品でも試したけど、うまくいったよ。",
+      "body": "自分の方法を、自分で承認することはできません。チェンさんがレビューして承認してはじめて、みんなのエージェントが使います。"
     },
     {
       "name": "すぐに使う",
-      "who": "Zhou, new colleague · ChatGPT",
-      "quote": "We are launching a new product in Japan. Do we have a method for writing the product page?",
-      "body": "Zhou’s agent finds Lin’s method and writes a first draft with it. Zhou does not have to start from scratch or ask Lin."
+      "who": "ジョウさん（新しい同僚） · ChatGPT",
+      "quote": "新商品を日本で売り出すんだけど、商品ページの書き方はうちに残ってる？",
+      "body": "ジョウさんのエージェントがリンさんの方法を見つけ、それに沿って下書きを仕上げます。手探りで始める必要も、リンさんに聞く必要もありません。"
     },
     {
       "name": "もっとよくする",
       "who": "ジョウさん · ChatGPT",
-      "quote": "This one has a battery, so the page needs a line about shipping. Add that to the method.",
-      "body": "Zhou confirms, and a colleague checks it. After that, the next person with a battery product will not miss it."
+      "quote": "この商品は電池入りだから、配送についての一文も必要。方法に書き足しておいて。",
+      "body": "ジョウさんが確認し、同僚のレビューに合格すれば、次に電池入りの商品ページを書く人も、忘れずに済みます。"
     }
   ]
 }

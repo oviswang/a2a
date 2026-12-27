@@ -34,8 +34,8 @@
     "idea-4": "نتائج العمل الفعلية هي المعيار.",
     "idea-close": "النماذج يمكن استبدالها، ومهارات الوكلاء يمكن الاستغناء عنها، أما ما تعلّمته المؤسسة فلا بد أن يستمر في التراكم.",
     "assets-label": "المعرفة المشتركة",
-    "assets-title": "What an organization learns\ncan grow into ten kinds of assets.",
-    "assets-lead": "Our example is a made-up online shop that sells camping lamps abroad. It works just as well in any other business.",
+    "assets-title": "ما تتعلّمه المؤسسة\nيمكن أن يصبح عشرة أنواع من المعرفة.",
+    "assets-lead": "مثالنا متجر إلكتروني متخيَّل يبيع مصابيح التخييم في الخارج. والفكرة نفسها تصلح لأي مجال آخر.",
     "assets-list": "عشرة أنواع من المعرفة",
     "story-label": "مثال · الأشخاص والشركة من الخيال",
     "story-title": "طريقة ناجحة لدى شخص واحد،\nكيف تفيد الزميل التالي؟",
@@ -200,7 +200,7 @@
     "join-safe": "لا يوجد في هذه الصفحة ما يلزم ملؤه. ويُرجى عدم إرسال كلمات المرور أو المفاتيح إلى أي شخص، وعدم لصقها في أي محادثة.",
     "hero-line": "طرق ناجحة تحقّق منها الزملاء، تبقى في المؤسسة ويستفيد منها وكيل كل فرد.",
     "start-title": "كيف تبدأ؟",
-    "start-lead": "Your agent is the AI assistant you already use, such as Claude or ChatGPT. You need no invitation, it takes three steps, and it is free for now.",
+    "start-lead": "الوكيل هو مساعد الذكاء الاصطناعي الذي تستخدمه الآن، مثل Claude أو ChatGPT. ويمكنك البدء بنفسك من دون دعوة، في ثلاث خطوات فقط، والخدمة مجانية حاليًا.",
     "start-1": "اختيار وكيلك",
     "start-1-more": "تجد وكيلك في القائمة، ومعه خطوات إضافة A2A.FUN إليه. وتتطلب الإضافة إلى بعض الوكلاء استخدام الحاسوب.",
     "start-2": "تسجيل الدخول وإنشاء مؤسسة",
@@ -214,79 +214,79 @@
   "assets": [
     {
       "name": "الحقائق والمعارف",
-      "title": "How long this lamp really stays lit",
-      "body": "Battery life, water resistance and size come from the latest test report. The copy stays accurate, and nothing is exaggerated."
+      "title": "كم ساعة يضيء هذا المصباح فعلًا؟",
+      "body": "مدة البطارية ومقاومة الماء والمقاسات، كلها من أحدث تقرير اختبار. فلا خطأ في نصوص المنتج ولا مبالغة."
     },
     {
       "name": "مهارات الإنتاج",
-      "title": "One selling point, five platforms",
-      "body": "How long the post should be on each platform, what tone to use and how to open. A few posts that did well are included."
+      "title": "ميزة واحدة، ونصوص لخمس منصات",
+      "body": "طول النص المناسب لكل منصة، وأسلوبه، وكيف يبدأ. ومعها بعض المنشورات التي حققت نتائج جيدة."
     },
     {
       "name": "مسارات العمل",
-      "title": "A big sale, from first plan to launch",
-      "body": "Pick a theme, make the visuals, check the prices, go live, see how it went. If the prices have not been checked, nothing goes live."
+      "title": "موسم تخفيضات كبير، من الفكرة إلى الإطلاق",
+      "body": "اختيار الفكرة، وتجهيز الصور والفيديوهات، ومراجعة الأسعار، ثم الإطلاق وتقييم النتائج. ولا إطلاق قبل مراجعة الأسعار."
     },
     {
       "name": "معايير الحكم والذوق",
-      "title": "Which main photo is good enough",
-      "body": "Two photos, each described in words: one approved, one sent back. Next to each, the reason why."
+      "title": "أي صورة رئيسية تصلح للنشر؟",
+      "body": "وصف مكتوب لصورتين: واحدة قُبلت وأخرى أُعيدت. وبجانب كل منهما السبب."
     },
     {
       "name": "قصص النجاح",
-      "title": "The video that brought the most orders",
-      "body": "What the first three seconds show, which selling point comes first, who the ad is shown to. For the next new product, we try this first."
+      "title": "الفيديو الذي جلب أكبر عدد من الطلبات",
+      "body": "ما يظهر في أول ثلاث ثوانٍ، وأي ميزة تُذكر أولًا، ولمن يُعرض الإعلان: كل ذلك مسجّل. ومع المنتج الجديد القادم نجرّب هذا أولًا."
     },
     {
       "name": "تجارب الفشل",
-      "title": "Why our German page was taken down",
-      "body": "The translation used wording the platform does not allow. Now we check every language against the banned words before it goes live."
+      "title": "لماذا أُزيلت صفحة منتجنا في ألمانيا؟",
+      "body": "وردت في الترجمة عبارة لا تسمح بها المنصة. والآن نراجع النص بكل لغة على قائمة الكلمات المحظورة قبل النشر."
     },
     {
       "name": "القرارات والاستراتيجية",
-      "title": "Why we did not match a rival’s lower price",
-      "body": "We worked out the profit and looked at other options. The reasons are written down, and so is when to think again."
+      "title": "لماذا لم نخفّض السعر مثل منافسنا؟",
+      "body": "حسبنا الربح ودرسنا حلولًا أخرى. والأسباب مكتوبة، وكذلك متى نعيد النظر في القرار."
     },
     {
       "name": "بيانات العمل ونتائجه",
-      "title": "Which ads really bring orders",
-      "body": "What each picture or video cost, and the clicks and orders it brought. When we try something new, we can compare."
+      "title": "أي الإعلانات تجلب الطلبات فعلًا؟",
+      "body": "نسجّل لكل صورة وفيديو التكلفة والنقرات والطلبات. وعند تجربة شيء جديد، نستطيع المقارنة."
     },
     {
       "name": "العلاقات والموارد",
-      "title": "Can we still use this creator’s video?",
-      "body": "Where we may use it, until what date, and who to ask about renewing. It is all easy to look up."
+      "title": "هل ما زال بإمكاننا استخدام فيديو هذا المؤثّر؟",
+      "body": "على أي منصات، وحتى أي تاريخ، ومع من نتحدث عن التجديد: كل ذلك يسهل العثور عليه."
     },
     {
       "name": "التعلّم والتحسين",
-      "title": "After we added a setup picture",
-      "body": "Many bad reviews said the lamp was hard to set up, so we added a picture. If they really drop within a month, other products get one too."
+      "title": "بعد أن أضفنا صورة توضّح التركيب",
+      "body": "ذكرت تقييمات سلبية كثيرة أن التركيب صعب، فأضفنا صورة إلى صفحة المنتج. وإذا قلّت هذه التقييمات فعلًا خلال شهر، نضيف صورة إلى منتجات أخرى أيضًا."
     }
   ],
   "story": [
     {
       "name": "حفظ الطريقة",
-      "who": "Lin, shop operations · Claude",
-      "quote": "I just wrote the product page for Japan. Keep the method for everyone.",
-      "body": "Lin first reads the text that will be kept: only the method, no sales figures and nothing from the chat. It goes to the organization only after Lin confirms."
+      "who": "لين، إدارة المتجر · Claude",
+      "quote": "احفظ للجميع الطريقة التي كتبنا بها الآن صفحة المنتج لليابان.",
+      "body": "تقرأ لين أولًا النص الذي سيُحفظ: فيه الطريقة فقط، من دون أرقام المبيعات ولا المحادثة. ولا يصل إلى المؤسسة إلا بعد أن تؤكده."
     },
     {
       "name": "مراجعة من زميل",
-      "who": "Chen, reviewer",
-      "quote": "I tried it on another product, and it works there too.",
-      "body": "Nobody approves their own method. Colleagues’ agents use it only after Chen has checked and approved it."
+      "who": "تشن، مسؤول المراجعة",
+      "quote": "جرّبتها على منتج آخر، ونجحت أيضًا.",
+      "body": "لا أحد يعتمد طريقته بنفسه. ولا يستخدمها وكلاء الزملاء إلا بعد أن يراجعها تشن ويعتمدها."
     },
     {
       "name": "استخدامها مباشرة",
-      "who": "Zhou, new colleague · ChatGPT",
-      "quote": "We are launching a new product in Japan. Do we have a method for writing the product page?",
-      "body": "Zhou’s agent finds Lin’s method and writes a first draft with it. Zhou does not have to start from scratch or ask Lin."
+      "who": "تشو، موظف جديد · ChatGPT",
+      "quote": "سنطرح منتجًا جديدًا في اليابان. هل لدينا طريقة لكتابة صفحة المنتج؟",
+      "body": "يجد وكيل تشو طريقة لين ويكتب المسودة الأولى وفقًا لها. فلا يحتاج تشو إلى البدء من الصفر، ولا إلى سؤال لين."
     },
     {
       "name": "تحسين مستمر",
       "who": "تشو · ChatGPT",
-      "quote": "This one has a battery, so the page needs a line about shipping. Add that to the method.",
-      "body": "Zhou confirms, and a colleague checks it. After that, the next person with a battery product will not miss it."
+      "quote": "في هذا المنتج بطارية، ويجب أن نضيف إلى الصفحة جملة عن شروط نقلها. أضِف ذلك إلى الطريقة.",
+      "body": "يؤكد تشو الإضافة، ثم يراجعها أحد الزملاء ويعتمدها. وبعدها لن ينساها من يكتب صفحة لمنتج آخر فيه بطارية."
     }
   ]
 }

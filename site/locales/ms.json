@@ -8,7 +8,7 @@
     "nav": "Navigasi utama",
     "nav-idea": "Idea kami",
     "nav-connect": "Sambungkan ejen",
-    "nav-assets": "Pengetahuan bersama",
+    "nav-assets": "Aset organisasi",
     "nav-story": "Contoh",
     "invite": "Ada jemputan?",
     "menu": "Menu",
@@ -33,10 +33,10 @@
     "idea-3": "Organisasi yang menambah baik dirinya sendiri ialah pemacu pertumbuhan yang berterusan.",
     "idea-4": "Hasil perniagaan yang sebenar ialah kayu ukurnya.",
     "idea-close": "Model boleh diganti, Skill boleh ditinggalkan, tetapi kebijaksanaan organisasi mesti terus terkumpul.",
-    "assets-label": "Pengetahuan bersama",
-    "assets-title": "What an organization learns\ncan grow into ten kinds of assets.",
-    "assets-lead": "Our example is a made-up online shop that sells camping lamps abroad. It works just as well in any other business.",
-    "assets-list": "Sepuluh jenis pengetahuan",
+    "assets-label": "Aset organisasi",
+    "assets-title": "Apa yang dipelajari organisasi\nboleh menjadi sepuluh jenis aset.",
+    "assets-lead": "Contohnya kedai dalam talian rekaan yang menjual lampu perkhemahan ke luar negara. Untuk bidang lain pun sama bergunanya.",
+    "assets-list": "Sepuluh jenis aset organisasi",
     "story-label": "Contoh · orang dan syarikat ini rekaan",
     "story-title": "Bagaimana kaedah baik seseorang\nmembantu rakan sekerja seterusnya?",
     "story-list": "Langkah dalam contoh",
@@ -200,7 +200,7 @@
     "join-safe": "Tiada apa-apa yang perlu diisi pada halaman ini. Jangan sekali-kali hantar kata laluan atau kunci rahsia kepada sesiapa, atau tampalkannya dalam sembang.",
     "hero-line": "Kaedah yang disemak rakan sekerja kekal dalam organisasi, sedia digunakan ejen AI semua orang.",
     "start-title": "Cara bermula",
-    "start-lead": "Your agent is the AI assistant you already use, such as Claude or ChatGPT. You need no invitation, it takes three steps, and it is free for now.",
+    "start-lead": "Ejen AI ialah pembantu AI yang biasa anda gunakan, contohnya Claude atau ChatGPT. Tanpa jemputan pun anda boleh bermula sendiri, dengan tiga langkah sahaja, dan percuma buat masa ini.",
     "start-1": "Pilih ejen AI anda",
     "start-1-more": "Cari yang biasa anda gunakan, kemudian ikut langkahnya untuk menambah A2A.FUN. Sesetengah ejen AI perlu ditambah melalui komputer.",
     "start-2": "Log masuk dan wujudkan organisasi",
@@ -214,79 +214,79 @@
   "assets": [
     {
       "name": "Fakta dan pengetahuan",
-      "title": "How long this lamp really stays lit",
-      "body": "Battery life, water resistance and size come from the latest test report. The copy stays accurate, and nothing is exaggerated."
+      "title": "Berapa lama lampu ini tahan menyala",
+      "body": "Hayat bateri, ketahanan air dan saiz mesti ikut laporan ujian terkini. Jadi, teks jualan tidak silap dan tidak melebih-lebih."
     },
     {
       "name": "Kemahiran produksi",
-      "title": "One selling point, five platforms",
-      "body": "How long the post should be on each platform, what tone to use and how to open. A few posts that did well are included."
+      "title": "Satu kelebihan, teks untuk lima platform",
+      "body": "Panjang teks, gaya bahasa dan ayat pembuka di setiap platform. Ada beberapa contoh yang hasilnya baik."
     },
     {
       "name": "Aliran kerja",
-      "title": "A big sale, from first plan to launch",
-      "body": "Pick a theme, make the visuals, check the prices, go live, see how it went. If the prices have not been checked, nothing goes live."
+      "title": "Jualan besar, dari idea ke pelancaran",
+      "body": "Pilih tema, sediakan gambar dan video, semak harga, lancarkan, nilai hasilnya. Selagi harga belum disemak, jualan tidak dilancarkan."
     },
     {
       "name": "Pertimbangan dan cita rasa",
-      "title": "Which main photo is good enough",
-      "body": "Two photos, each described in words: one approved, one sent back. Next to each, the reason why."
+      "title": "Gambar utama yang layak disiarkan",
+      "body": "Ada keterangan tentang dua gambar: satu lulus, satu dipulangkan. Di sebelahnya tertulis sebabnya."
     },
     {
       "name": "Contoh kejayaan",
-      "title": "The video that brought the most orders",
-      "body": "What the first three seconds show, which selling point comes first, who the ad is shown to. For the next new product, we try this first."
+      "title": "Video yang membawa pesanan paling banyak",
+      "body": "Isi tiga saat pertama, kelebihan yang disebut dahulu dan sasaran penontonnya. Untuk produk baharu seterusnya, cuba cara ini dahulu."
     },
     {
       "name": "Kegagalan dan pengajaran",
-      "title": "Why our German page was taken down",
-      "body": "The translation used wording the platform does not allow. Now we check every language against the banned words before it goes live."
+      "title": "Mengapa halaman di Jerman diturunkan",
+      "body": "Terjemahannya ada perkataan yang dilarang platform. Kini setiap bahasa disemak dengan senarai kata larangan sebelum disiarkan."
     },
     {
       "name": "Keputusan dan strategi",
-      "title": "Why we did not match a rival’s lower price",
-      "body": "We worked out the profit and looked at other options. The reasons are written down, and so is when to think again."
+      "title": "Mengapa kami tidak ikut turunkan harga",
+      "body": "Untungnya sudah dikira, cara lain pun sudah difikirkan. Sebabnya dicatat, begitu juga bila perlu dipertimbangkan semula."
     },
     {
       "name": "Data dan hasil perniagaan",
-      "title": "Which ads really bring orders",
-      "body": "What each picture or video cost, and the clicks and orders it brought. When we try something new, we can compare."
+      "title": "Iklan yang betul-betul membawa pesanan",
+      "body": "Kos, klik dan pesanan bagi setiap gambar atau video iklan dicatat. Apabila mencuba cara baharu, hasilnya boleh dibandingkan."
     },
     {
       "name": "Hubungan dan sumber",
-      "title": "Can we still use this creator’s video?",
-      "body": "Where we may use it, until what date, and who to ask about renewing. It is all easy to look up."
+      "title": "Masih boleh guna video pencipta ini?",
+      "body": "Boleh digunakan di platform mana, sampai bila dan siapa perlu dihubungi untuk pembaharuan. Semuanya mudah dicari."
     },
     {
       "name": "Pembelajaran dan penambahbaikan",
-      "title": "After we added a setup picture",
-      "body": "Many bad reviews said the lamp was hard to set up, so we added a picture. If they really drop within a month, other products get one too."
+      "title": "Selepas gambar cara pasang ditambah",
+      "body": "Banyak ulasan buruk tentang cara pasang, jadi kami tambah gambar. Jika dalam sebulan betul-betul berkurang, produk lain menyusul."
     }
   ],
   "story": [
     {
       "name": "Simpan kaedah",
-      "who": "Lin, shop operations · Claude",
-      "quote": "I just wrote the product page for Japan. Keep the method for everyone.",
-      "body": "Lin first reads the text that will be kept: only the method, no sales figures and nothing from the chat. It goes to the organization only after Lin confirms."
+      "who": "Lin, operasi kedai · Claude",
+      "quote": "Simpan cara menulis halaman produk untuk Jepun tadi supaya semua orang boleh guna.",
+      "body": "Lin membaca dahulu teks yang akan disimpan: hanya caranya, tanpa data jualan dan tanpa isi perbualan. Teks itu hanya diserahkan kepada organisasi selepas Lin mengesahkannya."
     },
     {
       "name": "Disemak rakan",
-      "who": "Chen, reviewer",
-      "quote": "I tried it on another product, and it works there too.",
-      "body": "Nobody approves their own method. Colleagues’ agents use it only after Chen has checked and approved it."
+      "who": "Chen, penyemak",
+      "quote": "Saya cuba untuk produk lain, hasilnya pun baik.",
+      "body": "Tiada siapa boleh meluluskan kaedahnya sendiri. Ejen AI rakan sekerja hanya menggunakannya selepas Chen menyemak dan meluluskannya."
     },
     {
       "name": "Terus digunakan",
-      "who": "Zhou, new colleague · ChatGPT",
-      "quote": "We are launching a new product in Japan. Do we have a method for writing the product page?",
-      "body": "Zhou’s agent finds Lin’s method and writes a first draft with it. Zhou does not have to start from scratch or ask Lin."
+      "who": "Zhou, rakan sekerja baharu · ChatGPT",
+      "quote": "Kita akan jual produk baharu di Jepun. Ada kaedah untuk menulis halaman produknya?",
+      "body": "Ejen AI Zhou menemui kaedah Lin dan menulis draf pertama mengikutnya. Zhou tidak perlu bermula dari awal atau bertanya kepada Lin."
     },
     {
       "name": "Makin baik",
       "who": "Zhou · ChatGPT",
-      "quote": "This one has a battery, so the page needs a line about shipping. Add that to the method.",
-      "body": "Zhou confirms, and a colleague checks it. After that, the next person with a battery product will not miss it."
+      "quote": "Produk ini ada bateri, jadi perlu satu ayat tentang penghantaran. Tolong tambahkan dalam kaedah ini.",
+      "body": "Zhou mengesahkannya, kemudian rakan sekerja menyemaknya. Setelah lulus, orang seterusnya yang menulis tentang produk berbateri tidak akan terlepas perkara ini."
     }
   ]
 }

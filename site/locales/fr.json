@@ -8,7 +8,7 @@
     "nav": "Navigation principale",
     "nav-idea": "Notre idée",
     "nav-connect": "Connecter un agent",
-    "nav-assets": "Savoir-faire partagé",
+    "nav-assets": "Acquis partagés",
     "nav-story": "Un exemple",
     "invite": "Invitation ?",
     "menu": "Menu",
@@ -33,10 +33,10 @@
     "idea-3": "Une organisation qui s’améliore d’elle-même continue de grandir.",
     "idea-4": "Le vrai test : les résultats concrets de l’activité.",
     "idea-close": "Un modèle se remplace. Un skill s’abandonne. Mais ce que l’organisation a appris doit continuer à s’accumuler.",
-    "assets-label": "Savoir-faire partagé",
-    "assets-title": "What an organization learns\ncan grow into ten kinds of assets.",
-    "assets-lead": "Our example is a made-up online shop that sells camping lamps abroad. It works just as well in any other business.",
-    "assets-list": "Dix types de savoir-faire",
+    "assets-label": "Acquis partagés",
+    "assets-title": "Ce qu’une organisation apprend\npeut devenir dix types d’acquis.",
+    "assets-lead": "L’exemple est une boutique en ligne inventée qui vend des lampes de camping à l’étranger. Ça marche aussi bien dans tout autre métier.",
+    "assets-list": "Dix types d’acquis partagés",
     "story-label": "Un exemple · personnes et entreprise inventées",
     "story-title": "Comment la bonne méthode de l’un\naide-t-elle le collègue suivant ?",
     "story-list": "Étapes de l’exemple",
@@ -200,7 +200,7 @@
     "join-safe": "Il n’y a rien à remplir sur cette page. N’envoyez jamais de mot de passe ni de clé à qui que ce soit, et n’en collez jamais dans une conversation.",
     "hero-line": "Les méthodes vérifiées par vos collègues restent dans l’organisation, pour l’agent de chacun.",
     "start-title": "Comment commencer",
-    "start-lead": "Your agent is the AI assistant you already use, such as Claude or ChatGPT. You need no invitation, it takes three steps, and it is free for now.",
+    "start-lead": "Votre agent, c’est l’assistant IA que vous utilisez déjà, comme Claude ou ChatGPT. Pas besoin d’invitation : trois étapes suffisent, et c’est gratuit pour le moment.",
     "start-1": "Choisissez votre agent",
     "start-1-more": "Trouvez celui que vous utilisez déjà et suivez ses étapes pour ajouter A2A.FUN. Pour certains agents, il faut le faire sur un ordinateur.",
     "start-2": "Identifiez-vous et créez une organisation",
@@ -214,79 +214,79 @@
   "assets": [
     {
       "name": "Faits et connaissances",
-      "title": "How long this lamp really stays lit",
-      "body": "Battery life, water resistance and size come from the latest test report. The copy stays accurate, and nothing is exaggerated."
+      "title": "La vraie autonomie de cette lampe",
+      "body": "Durée d’éclairage, étanchéité, dimensions : tout vient du dernier rapport de test. Les textes restent exacts, sans exagérer."
     },
     {
       "name": "Skills de production",
-      "title": "One selling point, five platforms",
-      "body": "How long the post should be on each platform, what tone to use and how to open. A few posts that did well are included."
+      "title": "Un argument, cinq plateformes",
+      "body": "Pour chaque plateforme : la longueur, le ton et la façon de commencer. Avec quelques publications qui ont bien marché."
     },
     {
       "name": "Processus de production",
-      "title": "A big sale, from first plan to launch",
-      "body": "Pick a theme, make the visuals, check the prices, go live, see how it went. If the prices have not been checked, nothing goes live."
+      "title": "Une grande promo, de l’idée à la mise en ligne",
+      "body": "Choisir le thème, créer les visuels, vérifier les prix, mettre en ligne, faire le bilan. Sans prix vérifiés, rien n’est mis en ligne."
     },
     {
       "name": "Jugement et goût",
-      "title": "Which main photo is good enough",
-      "body": "Two photos, each described in words: one approved, one sent back. Next to each, the reason why."
+      "title": "Quelle photo principale peut être publiée",
+      "body": "Deux photos décrites avec des mots : une acceptée, une refusée. À côté de chacune, la raison."
     },
     {
       "name": "Réussites",
-      "title": "The video that brought the most orders",
-      "body": "What the first three seconds show, which selling point comes first, who the ad is shown to. For the next new product, we try this first."
+      "title": "La vidéo qui a rapporté le plus de commandes",
+      "body": "Les trois premières secondes, l’argument cité en premier, le public visé. Pour le prochain produit, on commence par là."
     },
     {
       "name": "Échecs",
-      "title": "Why our German page was taken down",
-      "body": "The translation used wording the platform does not allow. Now we check every language against the banned words before it goes live."
+      "title": "Pourquoi notre page allemande a été retirée",
+      "body": "La traduction employait des mots que la plateforme interdit. Désormais, on les vérifie dans chaque langue avant publication."
     },
     {
       "name": "Décisions et stratégie",
-      "title": "Why we did not match a rival’s lower price",
-      "body": "We worked out the profit and looked at other options. The reasons are written down, and so is when to think again."
+      "title": "Pourquoi ne pas suivre un rival moins cher",
+      "body": "On a calculé la marge et étudié d’autres solutions. Les raisons sont notées, et le moment d’y revenir aussi."
     },
     {
       "name": "Données et résultats",
-      "title": "Which ads really bring orders",
-      "body": "What each picture or video cost, and the clicks and orders it brought. When we try something new, we can compare."
+      "title": "Quelles pubs font vraiment vendre",
+      "body": "Ce que chaque image ou vidéo a coûté, les clics et les commandes obtenus. Quand on essaie autre chose, on peut comparer."
     },
     {
       "name": "Relations et ressources",
-      "title": "Can we still use this creator’s video?",
-      "body": "Where we may use it, until what date, and who to ask about renewing. It is all easy to look up."
+      "title": "A-t-on encore droit à la vidéo de ce créateur ?",
+      "body": "Sur quelles plateformes, jusqu’à quelle date, et à qui demander pour prolonger : tout se retrouve facilement."
     },
     {
       "name": "Apprentissage et progrès",
-      "title": "After we added a setup picture",
-      "body": "Many bad reviews said the lamp was hard to set up, so we added a picture. If they really drop within a month, other products get one too."
+      "title": "Après l’ajout d’un schéma de montage",
+      "body": "Trop d’avis négatifs sur le montage : on a ajouté un schéma. S’ils baissent vraiment en un mois, d’autres produits en auront un."
     }
   ],
   "story": [
     {
       "name": "Garder la méthode",
-      "who": "Lin, shop operations · Claude",
-      "quote": "I just wrote the product page for Japan. Keep the method for everyone.",
-      "body": "Lin first reads the text that will be kept: only the method, no sales figures and nothing from the chat. It goes to the organization only after Lin confirms."
+      "who": "Lin, gestion de la boutique · Claude",
+      "quote": "Je viens d’écrire la fiche produit pour le Japon. Garde la méthode pour tout le monde.",
+      "body": "Lin lit d’abord le texte à garder : seulement la méthode, sans chiffres de vente ni rien de la conversation. Il n’est remis à l’organisation qu’après la confirmation de Lin."
     },
     {
       "name": "Un collègue l’évalue",
-      "who": "Chen, reviewer",
-      "quote": "I tried it on another product, and it works there too.",
-      "body": "Nobody approves their own method. Colleagues’ agents use it only after Chen has checked and approved it."
+      "who": "Chen, responsable de l’évaluation",
+      "quote": "Je l’ai essayée sur un autre produit, et ça marche aussi.",
+      "body": "Personne n’approuve sa propre méthode. Les agents des collègues ne l’utilisent qu’une fois que Chen l’a évaluée et approuvée."
     },
     {
       "name": "S’en servir aussitôt",
-      "who": "Zhou, new colleague · ChatGPT",
-      "quote": "We are launching a new product in Japan. Do we have a method for writing the product page?",
-      "body": "Zhou’s agent finds Lin’s method and writes a first draft with it. Zhou does not have to start from scratch or ask Lin."
+      "who": "Zhou, nouveau collègue · ChatGPT",
+      "quote": "On lance un nouveau produit au Japon. Avons-nous une méthode pour écrire la fiche produit ?",
+      "body": "L’agent de Zhou trouve la méthode de Lin et s’en sert pour écrire un premier jet. Zhou n’a pas besoin de partir de zéro, ni de demander à Lin."
     },
     {
       "name": "L’améliorer",
       "who": "Zhou · ChatGPT",
-      "quote": "This one has a battery, so the page needs a line about shipping. Add that to the method.",
-      "body": "Zhou confirms, and a colleague checks it. After that, the next person with a battery product will not miss it."
+      "quote": "Ce produit a une batterie, il faut donc une phrase sur le transport. Ajoute ce point à la méthode.",
+      "body": "Zhou confirme, puis un collègue évalue l’ajout et l’approuve. La prochaine personne qui a un produit à batterie ne l’oubliera pas."
     }
   ]
 }

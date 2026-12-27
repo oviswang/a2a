@@ -8,7 +8,7 @@
     "nav": "Điều hướng chính",
     "nav-idea": "Triết lý",
     "nav-connect": "Kết nối AI agent",
-    "nav-assets": "Tri thức chung",
+    "nav-assets": "Tài sản tổ chức",
     "nav-story": "Ví dụ",
     "invite": "Có lời mời?",
     "menu": "Menu",
@@ -33,10 +33,10 @@
     "idea-3": "Tổ chức tự hoàn thiện là cơ chế để phát triển liên tục.",
     "idea-4": "Kết quả kinh doanh thực tế là thước đo.",
     "idea-close": "Mô hình có thể thay, Skill có thể bỏ, nhưng trí tuệ của tổ chức phải được tích lũy không ngừng.",
-    "assets-label": "Tri thức chung",
-    "assets-title": "What an organization learns\ncan grow into ten kinds of assets.",
-    "assets-lead": "Our example is a made-up online shop that sells camping lamps abroad. It works just as well in any other business.",
-    "assets-list": "Mười loại tri thức",
+    "assets-label": "Tài sản tổ chức",
+    "assets-title": "Trí tuệ của tổ chức\ncó thể tích lũy thành mười loại tài sản.",
+    "assets-lead": "Ví dụ ở đây là một shop online hư cấu, bán đèn cắm trại ra nước ngoài. Ngành khác cũng dùng được như vậy.",
+    "assets-list": "Mười loại tài sản",
     "story-label": "Ví dụ · nhân vật và công ty đều là hư cấu",
     "story-title": "Cách làm hay của một người\ngiúp gì cho đồng nghiệp tiếp theo?",
     "story-list": "Các bước của ví dụ",
@@ -200,7 +200,7 @@
     "join-safe": "Bạn không cần điền gì trên trang này. Đừng bao giờ gửi mật khẩu hay khóa bí mật cho bất kỳ ai, cũng đừng dán vào đoạn chat.",
     "hero-line": "Giữ lại cho tổ chức những cách làm hay đồng nghiệp đã kiểm chứng, để AI agent của ai cũng dùng được.",
     "start-title": "Cách bắt đầu",
-    "start-lead": "Your agent is the AI assistant you already use, such as Claude or ChatGPT. You need no invitation, it takes three steps, and it is free for now.",
+    "start-lead": "AI agent là trợ lý AI bạn vẫn dùng hằng ngày, như Claude hay ChatGPT. Không cần lời mời, bạn có thể tự bắt đầu chỉ với ba bước, hiện đang miễn phí.",
     "start-1": "Chọn AI agent của bạn",
     "start-1-more": "Tìm AI agent bạn đang dùng và làm theo các bước để thêm A2A.FUN. Một số AI agent phải thêm trên máy tính.",
     "start-2": "Đăng nhập và tạo tổ chức",
@@ -214,79 +214,79 @@
   "assets": [
     {
       "name": "Dữ kiện và kiến thức",
-      "title": "How long this lamp really stays lit",
-      "body": "Battery life, water resistance and size come from the latest test report. The copy stays accurate, and nothing is exaggerated."
+      "title": "Đèn này thực sự sáng được bao lâu",
+      "body": "Thời lượng pin, khả năng chống nước và kích thước đều theo báo cáo kiểm định mới nhất. Bài viết không sai, cũng không nói quá."
     },
     {
       "name": "Kỹ năng sản xuất",
-      "title": "One selling point, five platforms",
-      "body": "How long the post should be on each platform, what tone to use and how to open. A few posts that did well are included."
+      "title": "Một điểm mạnh, viết cho năm nền tảng",
+      "body": "Mỗi nền tảng nên viết dài bao nhiêu, giọng văn thế nào, mở đầu ra sao. Kèm vài bài từng đạt hiệu quả tốt."
     },
     {
       "name": "Quy trình sản xuất",
-      "title": "A big sale, from first plan to launch",
-      "body": "Pick a theme, make the visuals, check the prices, go live, see how it went. If the prices have not been checked, nothing goes live."
+      "title": "Một đợt sale lớn, từ kế hoạch đến mở bán",
+      "body": "Chọn chủ đề, làm hình ảnh và video, kiểm tra giá, mở bán, rồi rút kinh nghiệm. Chưa kiểm tra giá thì chưa mở bán."
     },
     {
       "name": "Tiêu chí và gu thẩm mỹ",
-      "title": "Which main photo is good enough",
-      "body": "Two photos, each described in words: one approved, one sent back. Next to each, the reason why."
+      "title": "Ảnh chính thế nào thì được đăng",
+      "body": "Lưu phần mô tả hai tấm ảnh: một tấm được duyệt, một tấm bị trả lại. Bên cạnh ghi rõ lý do."
     },
     {
       "name": "Trường hợp thành công",
-      "title": "The video that brought the most orders",
-      "body": "What the first three seconds show, which selling point comes first, who the ad is shown to. For the next new product, we try this first."
+      "title": "Video mang về nhiều đơn nhất",
+      "body": "Ba giây đầu quay gì, nói điểm mạnh nào trước, chạy quảng cáo cho ai, đều được ghi lại. Sản phẩm mới tiếp theo sẽ thử theo cách này trước."
     },
     {
       "name": "Bài học thất bại",
-      "title": "Why our German page was taken down",
-      "body": "The translation used wording the platform does not allow. Now we check every language against the banned words before it goes live."
+      "title": "Vì sao trang sản phẩm ở Đức bị gỡ",
+      "body": "Bản dịch dùng cách nói mà sàn không cho phép. Giờ đây, ngôn ngữ nào cũng được đối chiếu với danh sách từ cấm trước khi đăng."
     },
     {
       "name": "Quyết định và chiến lược",
-      "title": "Why we did not match a rival’s lower price",
-      "body": "We worked out the profit and looked at other options. The reasons are written down, and so is when to think again."
+      "title": "Vì sao không giảm giá theo đối thủ",
+      "body": "Đã tính lợi nhuận và cân nhắc những cách khác. Lý do được ghi rõ, kèm thời điểm sẽ xem xét lại."
     },
     {
       "name": "Số liệu, kết quả kinh doanh",
-      "title": "Which ads really bring orders",
-      "body": "What each picture or video cost, and the clicks and orders it brought. When we try something new, we can compare."
+      "title": "Quảng cáo nào thực sự ra đơn",
+      "body": "Ghi lại chi phí, lượt nhấp và số đơn của từng ảnh, từng video. Khi thử cách làm mới, có ngay số liệu để so sánh."
     },
     {
       "name": "Quan hệ và nguồn lực",
-      "title": "Can we still use this creator’s video?",
-      "body": "Where we may use it, until what date, and who to ask about renewing. It is all easy to look up."
+      "title": "Video của KOC này còn dùng được không",
+      "body": "Được dùng trên nền tảng nào, đến ngày nào, muốn gia hạn thì hỏi ai: tra là thấy."
     },
     {
       "name": "Học hỏi và cải tiến",
-      "title": "After we added a setup picture",
-      "body": "Many bad reviews said the lamp was hard to set up, so we added a picture. If they really drop within a month, other products get one too."
+      "title": "Sau khi thêm một ảnh hướng dẫn lắp",
+      "body": "Nhiều đánh giá xấu chê khó lắp, nên trang sản phẩm có thêm một ảnh. Sau một tháng, bớt chê thật thì mới áp dụng cho sản phẩm khác."
     }
   ],
   "story": [
     {
       "name": "Giữ lại cách làm",
-      "who": "Lin, shop operations · Claude",
-      "quote": "I just wrote the product page for Japan. Keep the method for everyone.",
-      "body": "Lin first reads the text that will be kept: only the method, no sales figures and nothing from the chat. It goes to the organization only after Lin confirms."
+      "who": "Lin, vận hành shop · Claude",
+      "quote": "Lưu lại cách tôi vừa viết trang sản phẩm cho thị trường Nhật để mọi người cùng dùng.",
+      "body": "Lin đọc trước đoạn sẽ được giữ lại: chỉ có cách làm, không có số liệu bán hàng hay nội dung chat. Chỉ sau khi Lin xác nhận, đoạn này mới được chuyển tới tổ chức."
     },
     {
       "name": "Đồng nghiệp kiểm tra",
-      "who": "Chen, reviewer",
-      "quote": "I tried it on another product, and it works there too.",
-      "body": "Nobody approves their own method. Colleagues’ agents use it only after Chen has checked and approved it."
+      "who": "Chen, người kiểm tra",
+      "quote": "Tôi thử với một sản phẩm khác, cũng dùng tốt.",
+      "body": "Không ai tự duyệt cách làm của chính mình. Chen kiểm tra và phê duyệt xong, AI agent của mọi người mới dùng đến."
     },
     {
       "name": "Dùng được ngay",
-      "who": "Zhou, new colleague · ChatGPT",
-      "quote": "We are launching a new product in Japan. Do we have a method for writing the product page?",
-      "body": "Zhou’s agent finds Lin’s method and writes a first draft with it. Zhou does not have to start from scratch or ask Lin."
+      "who": "Zhou, người mới · ChatGPT",
+      "quote": "Sắp bán sản phẩm mới ở Nhật, bên mình có cách viết trang sản phẩm nào chưa?",
+      "body": "AI agent của Zhou tìm thấy cách làm của Lin và viết bản nháp theo đó. Zhou không phải mò mẫm từ đầu, cũng không cần hỏi Lin."
     },
     {
       "name": "Càng dùng càng tốt",
       "who": "Zhou · ChatGPT",
-      "quote": "This one has a battery, so the page needs a line about shipping. Add that to the method.",
-      "body": "Zhou confirms, and a colleague checks it. After that, the next person with a battery product will not miss it."
+      "quote": "Sản phẩm này có pin, phải thêm một câu về vận chuyển. Bổ sung vào cách làm giúp tôi.",
+      "body": "Sau khi Zhou xác nhận và đồng nghiệp kiểm tra đạt, người sau viết về sản phẩm có pin sẽ không bỏ sót câu này."
     }
   ]
 }
