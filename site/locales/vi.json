@@ -8,7 +8,7 @@
     "nav": "Điều hướng chính",
     "nav-idea": "Triết lý",
     "nav-connect": "Kết nối AI agent",
-    "nav-assets": "Giữ lại những gì",
+    "nav-assets": "Tri thức chung",
     "nav-story": "Ví dụ",
     "invite": "Có lời mời?",
     "menu": "Menu",
@@ -33,10 +33,10 @@
     "idea-3": "Tổ chức tự hoàn thiện là cơ chế để phát triển liên tục.",
     "idea-4": "Kết quả kinh doanh thực tế là thước đo.",
     "idea-close": "Mô hình có thể thay, Skill có thể bỏ, nhưng trí tuệ của tổ chức phải được tích lũy không ngừng.",
-    "assets-label": "Giữ lại những gì",
+    "assets-label": "Tri thức chung",
     "assets-title": "Cách làm đồng nghiệp đã kiểm chứng,\nAI agent của bạn cũng dùng được.",
     "assets-lead": "Chọn một loại để xem tổ chức có thể giữ lại những gì. Các ví dụ đều là hư cấu.",
-    "assets-list": "Bốn loại nội dung có thể giữ lại",
+    "assets-list": "Mười loại tri thức",
     "story-label": "Ví dụ · nhân vật và công ty đều là hư cấu",
     "story-title": "Cách làm hay của một người\ngiúp gì cho đồng nghiệp tiếp theo?",
     "story-list": "Các bước của ví dụ",
@@ -213,24 +213,54 @@
   },
   "assets": [
     {
-      "name": "Cách làm",
-      "title": "Trả lời khiếu nại của khách thế nào",
-      "body": "Xin lỗi trước, hỏi rõ sự việc, rồi báo khi nào sẽ có câu trả lời. AI agent của đồng nghiệp mới cũng viết theo các bước đó, nên dù ai trả lời, khách cũng nhận được cùng một cách ứng xử."
+      "name": "Dữ kiện và kiến thức",
+      "title": "Which price list is in use now",
+      "body": "The new one, since March 1, as confirmed by the sales manager. Look here before you quote, and no customer gets an old price."
     },
     {
-      "name": "Tiêu chí",
-      "title": "Báo giá thế nào thì được duyệt",
-      "body": "Giảm giá không quá 10% thì trưởng phòng có quyền duyệt. Giảm nhiều hơn thì phải hỏi giám đốc trước. Kèm theo là hai ví dụ, một được duyệt và một bị trả lại, đều ghi rõ lý do."
+      "name": "Kỹ năng sản xuất",
+      "title": "How to write a quotation that is easy to read",
+      "body": "First what the customer gets, then the price, then what is not included. A finished example is kept with it."
     },
     {
-      "name": "Lỗi đã gặp",
-      "title": "Vì sao lần trước giao nhầm địa chỉ",
-      "body": "Khách đã đổi địa chỉ, nhưng người gửi hàng vẫn xem bảng cũ. Giờ đây, trước khi gửi hàng, luôn xác nhận lại địa chỉ với khách."
+      "name": "Quy trình sản xuất",
+      "title": "Who confirms each step from order to delivery",
+      "body": "A second colleague compares the packed goods with the order before they leave. If something is wrong, they go back to packing."
     },
     {
-      "name": "Điều cần bàn giao",
-      "title": "Giao việc đối chiếu sổ sách hằng tháng",
-      "body": "Làm gì trước, phải chờ phòng ban nào, chỗ nào dễ bỏ sót, tất cả được ghi ở một nơi. Người cũ vắng mặt, đồng nghiệp mới vẫn làm tiếp được."
+      "name": "Tiêu chí và gu thẩm mỹ",
+      "title": "Which poster can be published",
+      "body": "Only one where the price and the date are clear at a glance. Two examples stand beside it: one approved, one sent back, each with the reason."
+    },
+    {
+      "name": "Trường hợp thành công",
+      "title": "What went right when a new shop opened",
+      "body": "Regular customers tried it for three days first, and opening day went smoothly. It says which method was used and what size of shop it suits."
+    },
+    {
+      "name": "Bài học thất bại",
+      "title": "Why a delivery went to the wrong address",
+      "body": "The customer had moved, but the delivery list was an old one. Now the address is checked with the customer before anything is sent."
+    },
+    {
+      "name": "Quyết định và chiến lược",
+      "title": "Why we stopped giving discounts",
+      "body": "People who came for a discount rarely came back, so we give a small gift instead. If fewer customers come for three months, we think again."
+    },
+    {
+      "name": "Số liệu, kết quả kinh doanh",
+      "title": "How much rework the new way saved",
+      "body": "It used to be 12 orders in 100, and now it is 5. Where the numbers come from and which weeks they cover is written there too."
+    },
+    {
+      "name": "Quan hệ và nguồn lực",
+      "title": "Which supplier can take an urgent order",
+      "body": "One printing shop takes urgent orders, and we may use it until December 31. Passwords and keys are never kept here."
+    },
+    {
+      "name": "Học hỏi và cải tiến",
+      "title": "Which rule changed after a missed order",
+      "body": "Two people now check the orders together every evening. After a month they see if it got better. If not, the old way comes back."
     }
   ],
   "story": [

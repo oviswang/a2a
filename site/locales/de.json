@@ -8,7 +8,7 @@
     "nav": "Hauptnavigation",
     "nav-idea": "Unsere Idee",
     "nav-connect": "Agenten verbinden",
-    "nav-assets": "Was bleiben kann",
+    "nav-assets": "Geteiltes Know-how",
     "nav-story": "Ein Beispiel",
     "invite": "Eingeladen?",
     "menu": "Menü",
@@ -33,10 +33,10 @@
     "idea-3": "Eine Organisation, die sich selbst weiterentwickelt, wächst stetig weiter.",
     "idea-4": "Der Maßstab sind echte Geschäftsergebnisse.",
     "idea-close": "Modelle lassen sich ersetzen. Skills kann man ausmustern. Doch was die Organisation gelernt hat, muss immer weiter wachsen.",
-    "assets-label": "Was bleiben kann",
+    "assets-label": "Geteiltes Know-how",
     "assets-title": "Bewährte Methoden aus dem Team,\nbereit für deinen Agenten.",
     "assets-lead": "Wähle eine Art und sieh dir an, was eine Organisation festhalten kann. Die Beispiele sind erfunden.",
-    "assets-list": "Vier Arten von Wissen, die bleiben können",
+    "assets-list": "Zehn Arten von Know-how",
     "story-label": "Ein Beispiel · Personen und Firma sind erfunden",
     "story-title": "Wie hilft die gute Methode einer Person\nauch der nächsten im Team?",
     "story-list": "Schritte des Beispiels",
@@ -213,24 +213,54 @@
   },
   "assets": [
     {
-      "name": "So wird’s gemacht",
-      "title": "Auf eine Beschwerde antworten",
-      "body": "Erst entschuldigen, dann fragen, was passiert ist, dann sagen, bis wann eine Antwort kommt. Auch bei neuen Leuten im Team geht der Agent so vor, und die Kundschaft hört immer denselben Ton."
+      "name": "Fakten und Wissen",
+      "title": "Which price list is in use now",
+      "body": "The new one, since March 1, as confirmed by the sales manager. Look here before you quote, and no customer gets an old price."
     },
     {
-      "name": "Was gut genug ist",
-      "title": "Welches Angebot genehmigt werden kann",
-      "body": "Bis 10 Prozent Rabatt entscheidet die Teamleitung. Bei mehr wird zuerst die Geschäftsführung gefragt. Daneben stehen zwei Beispiele, eins genehmigt, eins zurückgeschickt, jeweils mit Begründung."
+      "name": "Produktions-Skills",
+      "title": "How to write a quotation that is easy to read",
+      "body": "First what the customer gets, then the price, then what is not included. A finished example is kept with it."
     },
     {
-      "name": "Was schiefging",
-      "title": "Warum eine Lieferung an die falsche Adresse ging",
-      "body": "Die Kundin war umgezogen, aber in der Versandliste stand noch die alte Adresse. Jetzt fragen wir vor jedem Versand noch einmal nach der Adresse."
+      "name": "Arbeitsabläufe",
+      "title": "Who confirms each step from order to delivery",
+      "body": "A second colleague compares the packed goods with the order before they leave. If something is wrong, they go back to packing."
     },
     {
-      "name": "Was zur Übergabe gehört",
-      "title": "Die Monatsabrechnung übergeben",
-      "body": "Was zuerst kommt, auf welche Abteilung man warten muss und was leicht vergessen wird, steht alles an einem Ort. So geht es weiter, auch wenn die Person, die es bisher gemacht hat, nicht da ist."
+      "name": "Urteil und Geschmack",
+      "title": "Which poster can be published",
+      "body": "Only one where the price and the date are clear at a glance. Two examples stand beside it: one approved, one sent back, each with the reason."
+    },
+    {
+      "name": "Erfolgsbeispiele",
+      "title": "What went right when a new shop opened",
+      "body": "Regular customers tried it for three days first, and opening day went smoothly. It says which method was used and what size of shop it suits."
+    },
+    {
+      "name": "Fehlschläge",
+      "title": "Why a delivery went to the wrong address",
+      "body": "The customer had moved, but the delivery list was an old one. Now the address is checked with the customer before anything is sent."
+    },
+    {
+      "name": "Beschlüsse und Strategie",
+      "title": "Why we stopped giving discounts",
+      "body": "People who came for a discount rarely came back, so we give a small gift instead. If fewer customers come for three months, we think again."
+    },
+    {
+      "name": "Zahlen und Ergebnisse",
+      "title": "How much rework the new way saved",
+      "body": "It used to be 12 orders in 100, and now it is 5. Where the numbers come from and which weeks they cover is written there too."
+    },
+    {
+      "name": "Kontakte und Ressourcen",
+      "title": "Which supplier can take an urgent order",
+      "body": "One printing shop takes urgent orders, and we may use it until December 31. Passwords and keys are never kept here."
+    },
+    {
+      "name": "Lernen und Verbessern",
+      "title": "Which rule changed after a missed order",
+      "body": "Two people now check the orders together every evening. After a month they see if it got better. If not, the old way comes back."
     }
   ],
   "story": [

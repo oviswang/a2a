@@ -8,7 +8,7 @@
     "nav": "メインメニュー",
     "nav-idea": "考え方",
     "nav-connect": "エージェントを接続",
-    "nav-assets": "残せるもの",
+    "nav-assets": "組織のナレッジ",
     "nav-story": "使い方の例",
     "invite": "招待の方へ",
     "menu": "メニュー",
@@ -33,10 +33,10 @@
     "idea-3": "成長し続ける仕組みは、組織の自己進化。",
     "idea-4": "ものさしは、実際の事業成果。",
     "idea-close": "モデルは入れ替えられる。スキルは役目を終えてもいい。でも組織の知恵は、絶えず積み重ねなければならない。",
-    "assets-label": "残せるもの",
+    "assets-label": "組織のナレッジ",
     "assets-title": "同僚が検証済みの方法を、\n自分のエージェントでも。",
     "assets-lead": "種類を選ぶと、組織に残せるものの例が見られます。例はすべて架空です。",
-    "assets-list": "組織に残せる4種類のもの",
+    "assets-list": "10種類のナレッジ",
     "story-label": "使い方の例 · 人物も会社も架空です",
     "story-title": "一人が見つけたよい方法は、\n次の同僚にどう役立つ？",
     "story-list": "デモの段階",
@@ -213,24 +213,54 @@
   },
   "assets": [
     {
-      "name": "やり方",
-      "title": "クレームへの返信のしかた",
-      "body": "まずおわびし、次に事情を伺い、いつまでに回答するかを伝えます。新しい同僚のエージェントも同じ手順で書くので、誰が返信しても対応がそろいます。"
+      "name": "企業の事実と知識",
+      "title": "Which price list is in use now",
+      "body": "The new one, since March 1, as confirmed by the sales manager. Look here before you quote, and no customer gets an old price."
     },
     {
-      "name": "判断の基準",
-      "title": "承認してよい見積もりとは",
-      "body": "値引きが10%までなら、マネージャーが承認できます。それを超えるときは、先に社長に相談します。承認した例と差し戻した例を1つずつ、理由と一緒に残しています。"
+      "name": "制作スキル",
+      "title": "How to write a quotation that is easy to read",
+      "body": "First what the customer gets, then the price, then what is not included. A finished example is kept with it."
     },
     {
-      "name": "失敗から学んだこと",
-      "title": "なぜ違う住所に届けてしまったのか",
-      "body": "お客様の住所が変わっていたのに、発送の担当は古い表を見ていました。今は発送の前に、お客様に住所を一度確かめています。"
+      "name": "制作ワークフロー",
+      "title": "Who confirms each step from order to delivery",
+      "body": "A second colleague compares the packed goods with the order before they leave. If something is wrong, they go back to packing."
     },
     {
-      "name": "引き継ぐこと",
-      "title": "毎月の帳簿の照合を新しい同僚へ",
-      "body": "何から始めるか、どの部署を待つのか、どこを見落としやすいかを、一か所にまとめています。前の担当がいなくても、新しい同僚が続けられます。"
+      "name": "判断基準と美意識",
+      "title": "Which poster can be published",
+      "body": "Only one where the price and the date are clear at a glance. Two examples stand beside it: one approved, one sent back, each with the reason."
+    },
+    {
+      "name": "成功事例",
+      "title": "What went right when a new shop opened",
+      "body": "Regular customers tried it for three days first, and opening day went smoothly. It says which method was used and what size of shop it suits."
+    },
+    {
+      "name": "失敗からの学び",
+      "title": "Why a delivery went to the wrong address",
+      "body": "The customer had moved, but the delivery list was an old one. Now the address is checked with the customer before anything is sent."
+    },
+    {
+      "name": "意思決定と戦略",
+      "title": "Why we stopped giving discounts",
+      "body": "People who came for a discount rarely came back, so we give a small gift instead. If fewer customers come for three months, we think again."
+    },
+    {
+      "name": "事業データと成果",
+      "title": "How much rework the new way saved",
+      "body": "It used to be 12 orders in 100, and now it is 5. Where the numbers come from and which weeks they cover is written there too."
+    },
+    {
+      "name": "関係先とリソース",
+      "title": "Which supplier can take an urgent order",
+      "body": "One printing shop takes urgent orders, and we may use it until December 31. Passwords and keys are never kept here."
+    },
+    {
+      "name": "組織の学びと改善",
+      "title": "Which rule changed after a missed order",
+      "body": "Two people now check the orders together every evening. After a month they see if it got better. If not, the old way comes back."
     }
   ],
   "story": [

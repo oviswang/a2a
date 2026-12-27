@@ -8,7 +8,7 @@
     "nav": "Menu główne",
     "nav-idea": "Nasza idea",
     "nav-connect": "Podłącz agenta",
-    "nav-assets": "Co warto zachować",
+    "nav-assets": "Wspólne know-how",
     "nav-story": "Przykład",
     "invite": "Zaproszenie",
     "menu": "Menu",
@@ -33,10 +33,10 @@
     "idea-3": "Organizacja, która sama się doskonali, stale się rozwija.",
     "idea-4": "Sprawdzianem są prawdziwe wyniki biznesowe.",
     "idea-close": "Modele można wymienić. Skille można wycofać. Ale mądrość organizacji musi stale narastać.",
-    "assets-label": "Co warto zachować",
+    "assets-label": "Wspólne know-how",
     "assets-title": "Metody sprawdzone w zespole,\ngotowe dla twojego agenta.",
     "assets-lead": "Wybierz rodzaj i zobacz, co organizacja może zachować. Przykłady są zmyślone.",
-    "assets-list": "Cztery rodzaje treści, które można zachować",
+    "assets-list": "Dziesięć rodzajów know-how",
     "story-label": "Przykład · osoby i firma są zmyślone",
     "story-title": "Jak dobra metoda jednej osoby\npomaga następnej osobie?",
     "story-list": "Etapy przykładu",
@@ -213,24 +213,54 @@
   },
   "assets": [
     {
-      "name": "Jak to zrobić",
-      "title": "Jak odpowiedzieć na reklamację",
-      "body": "Najpierw przeproś, potem zapytaj, co się stało, a na koniec powiedz, kiedy będzie odpowiedź. Agent nowej osoby w zespole robi to tak samo, więc klienci zawsze słyszą ten sam ton."
+      "name": "Fakty i wiedza",
+      "title": "Which price list is in use now",
+      "body": "The new one, since March 1, as confirmed by the sales manager. Look here before you quote, and no customer gets an old price."
     },
     {
-      "name": "Według czego oceniać",
-      "title": "Którą ofertę można zatwierdzić",
-      "body": "Rabat do 10 procent może zatwierdzić kierownik. Przy większym trzeba najpierw zapytać szefa. Obok są dwa przykłady: jedna oferta zatwierdzona, druga odesłana, obie z uzasadnieniem."
+      "name": "Skille produkcyjne",
+      "title": "How to write a quotation that is easy to read",
+      "body": "First what the customer gets, then the price, then what is not included. A finished example is kept with it."
     },
     {
-      "name": "Co poszło nie tak",
-      "title": "Dlaczego paczka trafiła pod zły adres",
-      "body": "Klient się przeprowadził, a na liście wysyłkowej był jeszcze stary adres. Teraz przed każdą wysyłką potwierdzamy adres z klientem."
+      "name": "Procesy produkcyjne",
+      "title": "Who confirms each step from order to delivery",
+      "body": "A second colleague compares the packed goods with the order before they leave. If something is wrong, they go back to packing."
     },
     {
-      "name": "Co przekazać",
-      "title": "Przekazanie miesięcznych rozliczeń",
-      "body": "Od czego zacząć, na który dział poczekać i co łatwo przeoczyć: wszystko w jednym miejscu. Nowa osoba poprowadzi to dalej, nawet gdy poprzedniej nie ma w pracy."
+      "name": "Ocena i gust",
+      "title": "Which poster can be published",
+      "body": "Only one where the price and the date are clear at a glance. Two examples stand beside it: one approved, one sent back, each with the reason."
+    },
+    {
+      "name": "Udane przykłady",
+      "title": "What went right when a new shop opened",
+      "body": "Regular customers tried it for three days first, and opening day went smoothly. It says which method was used and what size of shop it suits."
+    },
+    {
+      "name": "Porażki",
+      "title": "Why a delivery went to the wrong address",
+      "body": "The customer had moved, but the delivery list was an old one. Now the address is checked with the customer before anything is sent."
+    },
+    {
+      "name": "Decyzje i strategia",
+      "title": "Why we stopped giving discounts",
+      "body": "People who came for a discount rarely came back, so we give a small gift instead. If fewer customers come for three months, we think again."
+    },
+    {
+      "name": "Dane i wyniki biznesowe",
+      "title": "How much rework the new way saved",
+      "body": "It used to be 12 orders in 100, and now it is 5. Where the numbers come from and which weeks they cover is written there too."
+    },
+    {
+      "name": "Relacje i zasoby",
+      "title": "Which supplier can take an urgent order",
+      "body": "One printing shop takes urgent orders, and we may use it until December 31. Passwords and keys are never kept here."
+    },
+    {
+      "name": "Nauka i doskonalenie",
+      "title": "Which rule changed after a missed order",
+      "body": "Two people now check the orders together every evening. After a month they see if it got better. If not, the old way comes back."
     }
   ],
   "story": [

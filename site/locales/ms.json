@@ -8,7 +8,7 @@
     "nav": "Navigasi utama",
     "nav-idea": "Idea kami",
     "nav-connect": "Sambungkan ejen",
-    "nav-assets": "Yang boleh disimpan",
+    "nav-assets": "Pengetahuan bersama",
     "nav-story": "Contoh",
     "invite": "Ada jemputan?",
     "menu": "Menu",
@@ -33,10 +33,10 @@
     "idea-3": "Organisasi yang menambah baik dirinya sendiri ialah pemacu pertumbuhan yang berterusan.",
     "idea-4": "Hasil perniagaan yang sebenar ialah kayu ukurnya.",
     "idea-close": "Model boleh diganti, Skill boleh ditinggalkan, tetapi kebijaksanaan organisasi mesti terus terkumpul.",
-    "assets-label": "Yang boleh disimpan",
+    "assets-label": "Pengetahuan bersama",
     "assets-title": "Kaedah terbukti rakan sekerja,\nboleh juga digunakan ejen AI anda.",
     "assets-lead": "Pilih satu jenis untuk melihat apa yang boleh disimpan oleh organisasi. Semua contoh ini rekaan.",
-    "assets-list": "Empat jenis perkara yang boleh disimpan",
+    "assets-list": "Sepuluh jenis pengetahuan",
     "story-label": "Contoh · orang dan syarikat ini rekaan",
     "story-title": "Bagaimana kaedah baik seseorang\nmembantu rakan sekerja seterusnya?",
     "story-list": "Langkah dalam contoh",
@@ -213,24 +213,54 @@
   },
   "assets": [
     {
-      "name": "Kaedah kerja",
-      "title": "Cara menjawab aduan pelanggan",
-      "body": "Minta maaf dahulu, tanya apa yang berlaku, kemudian beritahu bila pelanggan akan mendapat jawapan. Ejen AI rakan sekerja baharu mengikut langkah yang sama, jadi nada kepada pelanggan tetap sama."
+      "name": "Fakta dan pengetahuan",
+      "title": "Which price list is in use now",
+      "body": "The new one, since March 1, as confirmed by the sales manager. Look here before you quote, and no customer gets an old price."
     },
     {
-      "name": "Standard penilaian",
-      "title": "Sebut harga yang boleh diluluskan",
-      "body": "Diskaun hingga 10 peratus boleh diluluskan oleh pengurus. Jika lebih, tanya bos dahulu. Dua contoh disertakan: satu diluluskan, satu dikembalikan, kedua-duanya dengan sebabnya."
+      "name": "Kemahiran produksi",
+      "title": "How to write a quotation that is easy to read",
+      "body": "First what the customer gets, then the price, then what is not included. A finished example is kept with it."
     },
     {
-      "name": "Kesilapan lalu",
-      "title": "Mengapa barang dihantar ke alamat yang salah",
-      "body": "Pelanggan sudah bertukar alamat, tetapi senarai penghantaran masih yang lama. Sekarang alamat dipastikan dengan pelanggan dahulu sebelum barang dihantar."
+      "name": "Aliran kerja",
+      "title": "Who confirms each step from order to delivery",
+      "body": "A second colleague compares the packed goods with the order before they leave. If something is wrong, they go back to packing."
     },
     {
-      "name": "Nota serah tugas",
-      "title": "Serah kerja akaun bulanan kepada staf baharu",
-      "body": "Apa yang perlu dibuat dahulu, jabatan mana yang perlu ditunggu dan apa yang mudah tertinggal, semuanya di satu tempat. Rakan sekerja baharu boleh menyambung kerja walaupun orang sebelumnya tiada di tempat kerja."
+      "name": "Pertimbangan dan cita rasa",
+      "title": "Which poster can be published",
+      "body": "Only one where the price and the date are clear at a glance. Two examples stand beside it: one approved, one sent back, each with the reason."
+    },
+    {
+      "name": "Contoh kejayaan",
+      "title": "What went right when a new shop opened",
+      "body": "Regular customers tried it for three days first, and opening day went smoothly. It says which method was used and what size of shop it suits."
+    },
+    {
+      "name": "Kegagalan dan pengajaran",
+      "title": "Why a delivery went to the wrong address",
+      "body": "The customer had moved, but the delivery list was an old one. Now the address is checked with the customer before anything is sent."
+    },
+    {
+      "name": "Keputusan dan strategi",
+      "title": "Why we stopped giving discounts",
+      "body": "People who came for a discount rarely came back, so we give a small gift instead. If fewer customers come for three months, we think again."
+    },
+    {
+      "name": "Data dan hasil perniagaan",
+      "title": "How much rework the new way saved",
+      "body": "It used to be 12 orders in 100, and now it is 5. Where the numbers come from and which weeks they cover is written there too."
+    },
+    {
+      "name": "Hubungan dan sumber",
+      "title": "Which supplier can take an urgent order",
+      "body": "One printing shop takes urgent orders, and we may use it until December 31. Passwords and keys are never kept here."
+    },
+    {
+      "name": "Pembelajaran dan penambahbaikan",
+      "title": "Which rule changed after a missed order",
+      "body": "Two people now check the orders together every evening. After a month they see if it got better. If not, the old way comes back."
     }
   ],
   "story": [

@@ -51,12 +51,18 @@ Some steps are yours alone: inviting and removing people, accepting proposals, c
 
 | Kind | An example |
 |---|---|
-| **How to do it** | How to answer a complaint: apologize, ask what happened, say when the customer will hear back |
-| **What is good enough** | Which quotation can be approved, with one that was approved and one that was sent back |
-| **What went wrong** | Why a delivery went to the wrong address, and what is checked now before anything is sent |
-| **What to hand over** | The monthly accounts: what to do first, which department to wait for, what is easily missed |
+| **Facts and knowledge** | Which price list is in use now, who confirmed it and since when |
+| **Production skills** | How to write a quotation customers understand: what comes first, what comes last, and a finished example |
+| **Workflows** | From order to delivery: who confirms each step, and where to go back to when something is wrong |
+| **Judgment and taste** | Which poster can be published, with one that was approved and one that was sent back |
+| **Success stories** | A new shop that opened smoothly: what went right, and what size of shop it suits |
+| **Failures** | Why a delivery went to the wrong address, and how to avoid it now |
+| **Decisions and strategy** | Why we stopped giving discounts, and when to think again |
+| **Business data and results** | How much rework the new way saved, and where the numbers come from |
+| **Relationships and resources** | Which supplier can take an urgent order, and until when we may use it; never passwords or keys |
+| **Learning and improvement** | Which rule changed after an order was missed, and whether it got better |
 
-For those who build on it: inside, the service sorts them more finely, into knowledge, skills, workflows, judgment, successes, failures, decisions, outcomes, resources and learning. They refer to each other by exact version. When a fact changes, the methods that depend on it are marked for another look.
+The examples are made up. These assets refer to each other by exact version. When a fact changes, the methods that depend on it are marked for another look.
 
 ## What it stands on
 

@@ -8,7 +8,7 @@
     "nav": "مرکزی مینو",
     "nav-idea": "ہماری سوچ",
     "nav-connect": "ایجنٹ جوڑیں",
-    "nav-assets": "کیا محفوظ رکھیں",
+    "nav-assets": "مشترکہ علم",
     "nav-story": "ایک مثال",
     "invite": "دعوت ملی؟",
     "menu": "مینو",
@@ -33,10 +33,10 @@
     "idea-3": "ادارے کا خود کو بہتر بناتے رہنا مسلسل ترقی کا راستہ ہے۔",
     "idea-4": "کام کے حقیقی نتائج ہی اصل کسوٹی ہیں۔",
     "idea-close": "ماڈل بدلے جا سکتے ہیں، اسکلز ترک کی جا سکتی ہیں، مگر ادارے کی دانش مسلسل جمع ہوتی رہنی چاہیے۔",
-    "assets-label": "کیا محفوظ رکھیں",
+    "assets-label": "مشترکہ علم",
     "assets-title": "ساتھیوں کے پرکھے ہوئے طریقے،\nآپ کے ایجنٹ کے لیے بھی۔",
     "assets-lead": "کوئی ایک قسم چنیں اور دیکھیں کہ ادارہ کیا کچھ محفوظ رکھ سکتا ہے۔ مثالیں فرضی ہیں۔",
-    "assets-list": "محفوظ رکھنے کی چار قسم کی چیزیں",
+    "assets-list": "علم کی دس قسمیں",
     "story-label": "ایک مثال · لوگ اور کمپنی فرضی ہیں",
     "story-title": "ایک شخص کا اچھا طریقہ\nاگلے ساتھی کے کام کیسے آتا ہے؟",
     "story-list": "مثال کے مراحل",
@@ -213,24 +213,54 @@
   },
   "assets": [
     {
-      "name": "کام کا طریقہ",
-      "title": "گاہک کی شکایت کا جواب کیسے دیں",
-      "body": "پہلے معذرت کریں، پھر پوچھیں کہ ہوا کیا تھا، پھر بتائیں کہ جواب کب تک ملے گا۔ نئے ساتھی کا ایجنٹ بھی اسی طرح لکھتا ہے، اس لیے گاہک کو ہر بار ایک ہی لہجہ ملتا ہے۔"
+      "name": "حقائق اور معلومات",
+      "title": "Which price list is in use now",
+      "body": "The new one, since March 1, as confirmed by the sales manager. Look here before you quote, and no customer gets an old price."
     },
     {
-      "name": "فیصلے کا معیار",
-      "title": "کون سا کوٹیشن منظور ہو سکتا ہے",
-      "body": "10 فیصد تک رعایت ہو تو مینیجر منظوری دے سکتا ہے۔ اس سے زیادہ ہو تو پہلے باس سے پوچھیں۔ ساتھ دو مثالیں ہیں: ایک منظور ہوئی، ایک واپس کی گئی، دونوں کی وجہ درج ہے۔"
+      "name": "پروڈکشن کی مہارتیں",
+      "title": "How to write a quotation that is easy to read",
+      "body": "First what the customer gets, then the price, then what is not included. A finished example is kept with it."
     },
     {
-      "name": "پچھلی غلطیاں",
-      "title": "سامان غلط پتے پر کیوں پہنچا",
-      "body": "گاہک کا پتا بدل چکا تھا، مگر سامان بھیجنے والے کے پاس پرانی فہرست تھی۔ اب بھیجنے سے پہلے گاہک سے ایک بار پتا پوچھ لیا جاتا ہے۔"
+      "name": "پروڈکشن کا طریقۂ کار",
+      "title": "Who confirms each step from order to delivery",
+      "body": "A second colleague compares the packed goods with the order before they leave. If something is wrong, they go back to packing."
     },
     {
-      "name": "کام سونپتے وقت",
-      "title": "ہر مہینے کا حساب نئے ساتھی کو سونپنا",
-      "body": "پہلے کیا کرنا ہے، کس شعبے کا انتظار کرنا ہے اور کیا چیز اکثر رہ جاتی ہے، سب ایک جگہ لکھا ہے۔ پہلے والا ساتھی موجود نہ ہو تب بھی نیا ساتھی کام جاری رکھ سکتا ہے۔"
+      "name": "پرکھ اور ذوق",
+      "title": "Which poster can be published",
+      "body": "Only one where the price and the date are clear at a glance. Two examples stand beside it: one approved, one sent back, each with the reason."
+    },
+    {
+      "name": "کامیابی کی مثالیں",
+      "title": "What went right when a new shop opened",
+      "body": "Regular customers tried it for three days first, and opening day went smoothly. It says which method was used and what size of shop it suits."
+    },
+    {
+      "name": "ناکامی کے سبق",
+      "title": "Why a delivery went to the wrong address",
+      "body": "The customer had moved, but the delivery list was an old one. Now the address is checked with the customer before anything is sent."
+    },
+    {
+      "name": "فیصلے اور حکمتِ عملی",
+      "title": "Why we stopped giving discounts",
+      "body": "People who came for a discount rarely came back, so we give a small gift instead. If fewer customers come for three months, we think again."
+    },
+    {
+      "name": "کاروباری ڈیٹا اور نتائج",
+      "title": "How much rework the new way saved",
+      "body": "It used to be 12 orders in 100, and now it is 5. Where the numbers come from and which weeks they cover is written there too."
+    },
+    {
+      "name": "تعلقات اور وسائل",
+      "title": "Which supplier can take an urgent order",
+      "body": "One printing shop takes urgent orders, and we may use it until December 31. Passwords and keys are never kept here."
+    },
+    {
+      "name": "سیکھنا اور بہتری",
+      "title": "Which rule changed after a missed order",
+      "body": "Two people now check the orders together every evening. After a month they see if it got better. If not, the old way comes back."
     }
   ],
   "story": [

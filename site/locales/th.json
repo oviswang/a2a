@@ -8,7 +8,7 @@
     "nav": "เมนูหลัก",
     "nav-idea": "แนวคิด",
     "nav-connect": "เชื่อมต่อ AI Agent",
-    "nav-assets": "เก็บอะไรได้บ้าง",
+    "nav-assets": "ความรู้ขององค์กร",
     "nav-story": "ตัวอย่างการใช้",
     "invite": "มีคำเชิญ?",
     "menu": "เมนู",
@@ -33,10 +33,10 @@
     "idea-3": "องค์กรที่พัฒนาตัวเองได้คือกลไกของการเติบโตอย่างต่อเนื่อง",
     "idea-4": "ผลลัพธ์จริงทางธุรกิจคือเกณฑ์ตัดสิน",
     "idea-close": "โมเดลเปลี่ยนได้ Skill เลิกใช้ได้ แต่ปัญญาขององค์กรต้องสั่งสมอย่างต่อเนื่อง",
-    "assets-label": "เก็บอะไรได้บ้าง",
+    "assets-label": "ความรู้ขององค์กร",
     "assets-title": "วิธีที่คนในทีมพิสูจน์แล้ว\nAI Agent ของคุณก็ใช้ได้",
     "assets-lead": "เลือกสักประเภท แล้วดูว่าองค์กรเก็บอะไรไว้ได้บ้าง ตัวอย่างทั้งหมดเป็นเรื่องสมมติ",
-    "assets-list": "สิ่งที่เก็บไว้ได้สี่ประเภท",
+    "assets-list": "ความรู้สิบประเภท",
     "story-label": "ตัวอย่าง · คนและบริษัทเป็นเรื่องสมมติ",
     "story-title": "วิธีดีๆ ของคนหนึ่ง\nช่วยเพื่อนร่วมงานคนต่อไปได้อย่างไร",
     "story-list": "ขั้นตอนของตัวอย่าง",
@@ -213,24 +213,54 @@
   },
   "assets": [
     {
-      "name": "วิธีทำงาน",
-      "title": "วิธีตอบลูกค้าที่ร้องเรียน",
-      "body": "ขอโทษก่อน ถามว่าเกิดอะไรขึ้น แล้วบอกว่าลูกค้าจะได้คำตอบเมื่อไร AI Agent ของเพื่อนร่วมงานใหม่ก็ทำตามขั้นตอนเดียวกัน ลูกค้าจึงได้รับคำตอบในน้ำเสียงเดียวกันเสมอ"
+      "name": "ข้อเท็จจริงและความรู้",
+      "title": "Which price list is in use now",
+      "body": "The new one, since March 1, as confirmed by the sales manager. Look here before you quote, and no customer gets an old price."
     },
     {
-      "name": "เกณฑ์ตัดสิน",
-      "title": "ใบเสนอราคาแบบไหนอนุมัติได้",
-      "body": "ส่วนลดไม่เกิน 10% ผู้จัดการอนุมัติได้เลย ถ้ามากกว่านั้นต้องถามเจ้านายก่อน มีสองตัวอย่างให้ดูประกอบ ใบหนึ่งอนุมัติ อีกใบส่งกลับ พร้อมเหตุผลทั้งคู่"
+      "name": "ทักษะการผลิต",
+      "title": "How to write a quotation that is easy to read",
+      "body": "First what the customer gets, then the price, then what is not included. A finished example is kept with it."
     },
     {
-      "name": "ข้อผิดพลาดที่เคยเจอ",
-      "title": "ทำไมครั้งก่อนส่งของผิดที่อยู่",
-      "body": "ลูกค้าเปลี่ยนที่อยู่แล้ว แต่คนส่งของยังดูรายการเก่าอยู่ ตอนนี้ก่อนส่งของทุกครั้งจะเช็กที่อยู่กับลูกค้าก่อน"
+      "name": "กระบวนการผลิต",
+      "title": "Who confirms each step from order to delivery",
+      "body": "A second colleague compares the packed goods with the order before they leave. If something is wrong, they go back to packing."
     },
     {
-      "name": "เรื่องที่ต้องส่งต่อ",
-      "title": "ส่งต่องานบัญชีประจำเดือนให้คนใหม่",
-      "body": "ต้องทำอะไรก่อน ต้องรอแผนกไหน ตรงไหนมักตกหล่น เขียนไว้ครบในที่เดียว คนเดิมไม่อยู่ คนใหม่ก็ทำต่อได้"
+      "name": "เกณฑ์ตัดสินและรสนิยม",
+      "title": "Which poster can be published",
+      "body": "Only one where the price and the date are clear at a glance. Two examples stand beside it: one approved, one sent back, each with the reason."
+    },
+    {
+      "name": "ตัวอย่างความสำเร็จ",
+      "title": "What went right when a new shop opened",
+      "body": "Regular customers tried it for three days first, and opening day went smoothly. It says which method was used and what size of shop it suits."
+    },
+    {
+      "name": "บทเรียนจากความผิดพลาด",
+      "title": "Why a delivery went to the wrong address",
+      "body": "The customer had moved, but the delivery list was an old one. Now the address is checked with the customer before anything is sent."
+    },
+    {
+      "name": "การตัดสินใจและกลยุทธ์",
+      "title": "Why we stopped giving discounts",
+      "body": "People who came for a discount rarely came back, so we give a small gift instead. If fewer customers come for three months, we think again."
+    },
+    {
+      "name": "ข้อมูลและผลลัพธ์ธุรกิจ",
+      "title": "How much rework the new way saved",
+      "body": "It used to be 12 orders in 100, and now it is 5. Where the numbers come from and which weeks they cover is written there too."
+    },
+    {
+      "name": "ความสัมพันธ์และทรัพยากร",
+      "title": "Which supplier can take an urgent order",
+      "body": "One printing shop takes urgent orders, and we may use it until December 31. Passwords and keys are never kept here."
+    },
+    {
+      "name": "การเรียนรู้และปรับปรุง",
+      "title": "Which rule changed after a missed order",
+      "body": "Two people now check the orders together every evening. After a month they see if it got better. If not, the old way comes back."
     }
   ],
   "story": [

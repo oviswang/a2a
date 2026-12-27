@@ -8,7 +8,7 @@
     "nav": "Ana menü",
     "nav-idea": "Yaklaşımımız",
     "nav-connect": "Ajan bağlayın",
-    "nav-assets": "Neler saklanabilir",
+    "nav-assets": "Ortak birikim",
     "nav-story": "Örnek",
     "invite": "Davetim var",
     "menu": "Menü",
@@ -33,10 +33,10 @@
     "idea-3": "Sürekli büyümenin yolu, kurumun kendini geliştirmesidir.",
     "idea-4": "Ölçüt, gerçek iş sonuçlarıdır.",
     "idea-close": "Modeller değiştirilebilir. Beceriler kullanımdan kalkabilir. Kurumun öğrendikleri ise sürekli birikmelidir.",
-    "assets-label": "Neler saklanabilir",
+    "assets-label": "Ortak birikim",
     "assets-title": "Ekibinizin sınadığı yöntemleri\najanınız da kullanabilir.",
     "assets-lead": "Bir tür seçin, kurumunuzda neler saklanabileceğini görün. Örnekler kurgudur.",
-    "assets-list": "Saklanabilecek dört tür içerik",
+    "assets-list": "On birikim türü",
     "story-label": "Bir örnek · kişiler ve şirket kurgudur",
     "story-title": "Bir kişinin iyi yöntemi\nsıradaki iş arkadaşına nasıl yarar?",
     "story-list": "Örneğin adımları",
@@ -213,24 +213,54 @@
   },
   "assets": [
     {
-      "name": "Nasıl yapılır",
-      "title": "Müşteri şikâyetine nasıl yanıt verilir",
-      "body": "Önce özür dileyin, sonra ne olduğunu sorun, ardından ne zaman dönüş yapacağınızı söyleyin. Yeni bir iş arkadaşının ajanı da aynı adımları izler, müşteriler hep aynı üslupla karşılaşır."
+      "name": "Olgular ve bilgiler",
+      "title": "Which price list is in use now",
+      "body": "The new one, since March 1, as confirmed by the sales manager. Look here before you quote, and no customer gets an old price."
     },
     {
-      "name": "Neye göre karar verilir",
-      "title": "Hangi fiyat teklifi onaylanabilir",
-      "body": "Yüzde 10’a kadar indirimi müdür onaylayabilir, fazlası için önce patrona sorulur. Yanında iki örnek de var: biri onaylanmış, biri geri çevrilmiş, ikisinin de nedeni yazılı."
+      "name": "Üretim becerileri",
+      "title": "How to write a quotation that is easy to read",
+      "body": "First what the customer gets, then the price, then what is not included. A finished example is kept with it."
     },
     {
-      "name": "Yapılan hatalar",
-      "title": "Teslimat neden yanlış adrese gitti",
-      "body": "Müşterinin adresi değişmişti, ama gönderimi yapan kişi eski listeye bakıyordu. Artık gönderimden önce adres müşteriyle bir kez daha kontrol ediliyor."
+      "name": "İş akışları",
+      "title": "Who confirms each step from order to delivery",
+      "body": "A second colleague compares the packed goods with the order before they leave. If something is wrong, they go back to packing."
     },
     {
-      "name": "İş devri bilgileri",
-      "title": "Aylık hesap mutabakatını yeni birine devretmek",
-      "body": "Önce ne yapılacağı, hangi bölümün bekleneceği ve en kolay neyin atlandığı tek yerde yazılı. Eski sorumlu orada olmasa da yeni gelen işi sürdürebilir."
+      "name": "Muhakeme ve estetik",
+      "title": "Which poster can be published",
+      "body": "Only one where the price and the date are clear at a glance. Two examples stand beside it: one approved, one sent back, each with the reason."
+    },
+    {
+      "name": "Başarı örnekleri",
+      "title": "What went right when a new shop opened",
+      "body": "Regular customers tried it for three days first, and opening day went smoothly. It says which method was used and what size of shop it suits."
+    },
+    {
+      "name": "Başarısızlıklar",
+      "title": "Why a delivery went to the wrong address",
+      "body": "The customer had moved, but the delivery list was an old one. Now the address is checked with the customer before anything is sent."
+    },
+    {
+      "name": "Kararlar ve strateji",
+      "title": "Why we stopped giving discounts",
+      "body": "People who came for a discount rarely came back, so we give a small gift instead. If fewer customers come for three months, we think again."
+    },
+    {
+      "name": "İş verileri ve sonuçlar",
+      "title": "How much rework the new way saved",
+      "body": "It used to be 12 orders in 100, and now it is 5. Where the numbers come from and which weeks they cover is written there too."
+    },
+    {
+      "name": "İlişkiler ve kaynaklar",
+      "title": "Which supplier can take an urgent order",
+      "body": "One printing shop takes urgent orders, and we may use it until December 31. Passwords and keys are never kept here."
+    },
+    {
+      "name": "Öğrenme ve iyileştirme",
+      "title": "Which rule changed after a missed order",
+      "body": "Two people now check the orders together every evening. After a month they see if it got better. If not, the old way comes back."
     }
   ],
   "story": [

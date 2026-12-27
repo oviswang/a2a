@@ -330,7 +330,7 @@ ${ways.map(w => `<div id="way-${w.id}" class="way" hidden><h3>${esc(w.name)}</h3
     // On a phone it breaks after the comma and not inside a word.
     'hero-line': chinese ? e('hero-line').replace(/[^，]+，?/g, part => `<span>${part}</span>`) : e('hero-line'),
     'start-3-more': onPage('start-3-more'), 'start-invited': `<a href="${choose(lang, 'join/')}">${e('start-invited')}</a>`,
-    // What people ask before they connect anything. Both must agree with site/privacy and site/terms.
+    // What people ask before they connect anything, on the join page. Both must agree with site/privacy and site/terms.
     'before-connecting': `<p class="before"><span>${e('connect-private')}</span>${between(lang)}<span>${e('connect-free')}</span></p>\n`,
     // Until connections are open an invitation cannot be answered, so the page does not offer it.
     'invite-button': live || preview ? `<button id="invite" class="js" type="button" data-dialog="invite-dialog">${e('invite')}</button>\n` : '',

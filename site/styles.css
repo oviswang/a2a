@@ -121,12 +121,9 @@ h1 span { color: var(--lime) }
 #start li::before { content: counter(start); width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--lime); color: #161814; font-weight: 700 }
 #start h3 { font-size: 1.3rem; margin: 16px 0 8px }
 #start li p + p { margin-top: 14px }
-/* Beside the steps for connecting: what is sent, and what it costs. */
-.before, #agents .editorial > .before { color: var(--sub); font-size: .9rem }
+/* Below the steps of the join page: what is sent, and what it costs. */
+#join .before { font-size: .9rem; margin: -20px 0 44px }
 .before span { display: inline-block }
-#agents .before { margin-block: 12px }
-#join .before { margin: -20px 0 44px }
-#connect .before { margin: 14px 3px 0; text-align: center; text-wrap: balance }
 
 /* The idea: four lines on one strip, each fold lighter than the last */
 #idea { border-top: 1px solid var(--sep) }
@@ -234,8 +231,9 @@ h2 { font-size: clamp(2rem, 4.4vw, 4.2rem); margin: 38px 0 18px }
 #list button, #stages button { display: flex; width: 100%; align-items: center; justify-content: space-between; border-bottom: 1px solid #85857f50; min-height: 54px; gap: 8px; text-align: start; font-size: 1.12rem }
 #list button:hover, #list button[aria-selected=true] { color: #151714; background: #d4fa8b; padding: 0 12px }
 #card { display: flex; flex-direction: column; justify-content: space-between; position: relative; background: linear-gradient(133deg, #292b29, #0d0f0d 65%); color: white; overflow: hidden }
-#paper { height: 222px; width: 100%; display: grid; place-items: center; background: radial-gradient(ellipse at 57% 130%, #9095863a, transparent 74%) }
-#paper svg { height: 198px; width: 92%; filter: drop-shadow(0 22px 16px #0008) }
+/* Beside ten choices the card is higher than its text, and the paper takes what is left. */
+#paper { flex: 1; min-height: 222px; width: 100%; display: grid; place-items: center; background: radial-gradient(ellipse at 57% 130%, #9095863a, transparent 74%) }
+#paper svg { height: 100%; max-height: 260px; width: 92%; filter: drop-shadow(0 22px 16px #0008) }
 .assetbody { padding: 26px 7% 36px; align-self: end }
 .kind { color: var(--lime); font: .94rem var(--mono) }
 /* No typewriter font has these letters, and its wide spaces tear their words apart. */
@@ -244,6 +242,7 @@ h2 { font-size: clamp(2rem, 4.4vw, 4.2rem); margin: 38px 0 18px }
 :lang(ar) { quotes: "«" "»" }
 :lang(ur) { quotes: "“" "”" }
 h3 { font-size: 1.75rem; line-height: 1.3; margin: 13px 0 }
+.assetbody h3 { text-wrap: balance }
 .assetbody p, .chat p { color: #c9ccc5; margin: 14px 0; line-height: 1.8 }
 #stages { align-self: start }
 #stages button { min-height: 68px }
@@ -303,7 +302,7 @@ dialog h3 { margin-top: 0 }
   #choices { gap: 2px 4px; margin-inline: -8px }
   #choices button { font-size: .875rem; padding: 12px 10px; justify-content: center; gap: 6px }
   #choices button svg { width: 16px; height: 16px }
-  /* Nothing stands beside the panel here, so the sentence below it follows at once instead of after room for the longest one. */
+  /* Nothing stands beside the panel here, so the first screen ends below it at once instead of after room for the longest one. */
   .stack > .client[hidden] { display: none }
   .terminal { flex: none; padding: 15px; flex-wrap: wrap; gap: 9px; align-items: baseline }
   .typed { flex-basis: 100%; gap: 9px; align-items: baseline }
@@ -317,14 +316,15 @@ dialog h3 { margin-top: 0 }
   .crease { bottom: 17px }
   .pair { grid-template-columns: 100%; gap: 20px }
   #list, #stages { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(7.5em, 34%), 1fr)); gap: 6px }
-  #list button, #list button[aria-selected=true], #list button:hover, #stages button { font-size: .96rem; min-height: 44px; justify-content: center; text-align: center; padding: 4px 0 }
-  @media (max-width: 340px) { #list button, #list button[aria-selected=true], #list button:hover, #stages button { font-size: .9rem } }
+  #list button, #list button[aria-selected=true], #list button:hover, #stages button { font-size: .96rem; min-height: 44px; justify-content: center; text-align: center; padding: 4px }
+  @media (max-width: 368px) { #list button, #list button[aria-selected=true], #list button:hover, #stages button { font-size: .9rem } }
   .assetbody { padding: 23px }
-  #paper { height: 158px }
+  #paper { flex: none; min-height: 0; height: 158px }
   #paper svg { height: 145px }
   footer span { order: 3; width: 100% }
   #ways button:last-child { grid-column: 1 / -1 }
-  .chat { min-height: 362px }
+  /* As high as the longest step, and no higher. */
+  .chat { min-height: 0 }
   .eyeline { font-size: .87rem }
   dialog { padding: 22px 20px }
 }

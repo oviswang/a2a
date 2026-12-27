@@ -8,7 +8,7 @@
     "nav": "Main",
     "nav-idea": "Our idea",
     "nav-connect": "Connect an agent",
-    "nav-assets": "What you can keep",
+    "nav-assets": "Shared assets",
     "nav-story": "An example",
     "invite": "Invited?",
     "menu": "Menu",
@@ -33,10 +33,10 @@
     "idea-3": "An organization that improves itself is what keeps it growing.",
     "idea-4": "Real business results are the test.",
     "idea-close": "Models can be replaced. Skills can be retired. What the organization has learned must keep adding up.",
-    "assets-label": "What you can keep",
-    "assets-title": "Your colleagues’ proven methods,\nready for your agent.",
-    "assets-lead": "Pick a kind to see what an organization can keep. The examples are made up.",
-    "assets-list": "Four kinds of things to keep",
+    "assets-label": "Shared assets",
+    "assets-title": "Collective wisdom\ncan grow into ten kinds of assets.",
+    "assets-lead": "Pick a kind to see an everyday example. The examples are made up.",
+    "assets-list": "Ten kinds of shared assets",
     "story-label": "An example · people and company are made up",
     "story-title": "How does one person’s good method\nhelp the next colleague?",
     "story-list": "Steps of the example",
@@ -200,7 +200,7 @@
     "join-safe": "There is nothing to fill in on this page. Never send anyone a password or key, or paste one into a chat.",
     "hero-line": "Keep your colleagues’ proven methods in your organization, ready for everyone’s agent.",
     "start-title": "How to start",
-    "start-lead": "Your agent is the AI assistant you already use, such as Claude or ChatGPT. You need no invitation, and it takes three steps.",
+    "start-lead": "Your agent is the AI assistant you already use, such as Claude or ChatGPT. You need no invitation, it takes three steps, and it is free for now.",
     "start-1": "Choose your agent",
     "start-1-more": "Find the one you already use and follow its steps to add A2A.FUN. With some agents, this has to be done on a computer.",
     "start-2": "Sign in and create an organization",
@@ -213,24 +213,54 @@
   },
   "assets": [
     {
-      "name": "How to do it",
-      "title": "How to answer a complaint",
-      "body": "First apologize, then ask what happened, then say when the customer will hear back. A new colleague’s agent follows the same steps, so customers hear one voice."
+      "name": "Facts and knowledge",
+      "title": "Which price list is in use now",
+      "body": "The new one, since March 1, as confirmed by the sales manager. Look here before you quote, and no customer gets an old price."
     },
     {
-      "name": "What is good enough",
-      "title": "Which quotation can be approved",
-      "body": "Up to 10 percent off, the manager can approve it. For a bigger discount, ask the boss first. Two examples stand beside it: one approved, one sent back, each with the reason."
+      "name": "Production skills",
+      "title": "How to write a quotation that is easy to read",
+      "body": "First what the customer gets, then the price, then what is not included. A finished example is kept with it."
     },
     {
-      "name": "What went wrong",
+      "name": "Workflows",
+      "title": "Who confirms each step from order to delivery",
+      "body": "A second colleague compares the packed goods with the order before they leave. If something is wrong, they go back to packing."
+    },
+    {
+      "name": "Judgment and taste",
+      "title": "Which poster can be published",
+      "body": "Only one where the price and the date are clear at a glance. Two examples stand beside it: one approved, one sent back, each with the reason."
+    },
+    {
+      "name": "Success stories",
+      "title": "What went right when a new shop opened",
+      "body": "Regular customers tried it for three days first, and opening day went smoothly. It says which method was used and what size of shop it suits."
+    },
+    {
+      "name": "Failures",
       "title": "Why a delivery went to the wrong address",
       "body": "The customer had moved, but the delivery list was an old one. Now the address is checked with the customer before anything is sent."
     },
     {
-      "name": "What to hand over",
-      "title": "Handing the monthly accounts to a new colleague",
-      "body": "What to do first, which department to wait for and what is easily missed, all in one place. The new colleague can carry on, even when the previous one is away."
+      "name": "Decisions and strategy",
+      "title": "Why we stopped giving discounts",
+      "body": "People who came for a discount rarely came back, so we give a small gift instead. If fewer customers come for three months, we think again."
+    },
+    {
+      "name": "Business data and results",
+      "title": "How much rework the new way saved",
+      "body": "It used to be 12 orders in 100, and now it is 5. Where the numbers come from and which weeks they cover is written there too."
+    },
+    {
+      "name": "Relationships and resources",
+      "title": "Which supplier can take an urgent order",
+      "body": "One printing shop takes urgent orders, and we may use it until December 31. Passwords and keys are never kept here."
+    },
+    {
+      "name": "Learning and improvement",
+      "title": "Which rule changed after a missed order",
+      "body": "Two people now check the orders together every evening. After a month they see if it got better. If not, the old way comes back."
     }
   ],
   "story": [

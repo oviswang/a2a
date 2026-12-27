@@ -8,7 +8,7 @@
     "nav": "Основное меню",
     "nav-idea": "Идея",
     "nav-connect": "Подключить агента",
-    "nav-assets": "Что можно сохранить",
+    "nav-assets": "Наработки",
     "nav-story": "Пример",
     "invite": "Пригласили?",
     "menu": "Меню",
@@ -33,10 +33,10 @@
     "idea-3": "Механизм постоянного роста — саморазвитие организации.",
     "idea-4": "Всё проверяется реальными результатами бизнеса.",
     "idea-close": "Модели можно заменить. От навыков можно отказаться. Но опыт организации должен накапливаться постоянно.",
-    "assets-label": "Что можно сохранить",
+    "assets-label": "Общие наработки",
     "assets-title": "Методы, проверенные коллегами,\nпригодятся и вашему агенту.",
     "assets-lead": "Выберите раздел и посмотрите, что может сохранить организация. Все примеры вымышлены.",
-    "assets-list": "Четыре вида того, что можно сохранить",
+    "assets-list": "Десять видов наработок",
     "story-label": "Пример · люди и компания вымышлены",
     "story-title": "Как удачный метод одного человека\nпомогает следующему коллеге?",
     "story-list": "Шаги примера",
@@ -213,24 +213,54 @@
   },
   "assets": [
     {
-      "name": "Как это делать",
-      "title": "Как ответить на жалобу клиента",
-      "body": "Сначала извиниться, потом спросить, что случилось, затем сказать, когда будет ответ. Агент нового сотрудника пишет по тем же шагам, и со всеми клиентами говорят в одном тоне."
+      "name": "Факты и знания",
+      "title": "Which price list is in use now",
+      "body": "The new one, since March 1, as confirmed by the sales manager. Look here before you quote, and no customer gets an old price."
     },
     {
-      "name": "Критерии решения",
-      "title": "Какую скидку можно согласовать",
-      "body": "До 10 процентов согласует руководитель отдела, о большей скидке сначала спрашивают директора. Рядом два примера с причинами: одно предложение согласовано, другое возвращено."
+      "name": "Производственные навыки",
+      "title": "How to write a quotation that is easy to read",
+      "body": "First what the customer gets, then the price, then what is not included. A finished example is kept with it."
     },
     {
-      "name": "Прошлые ошибки",
-      "title": "Почему заказ уехал не по тому адресу",
-      "body": "Клиент сменил адрес, а отправляли по старой таблице. Теперь перед отправкой адрес ещё раз уточняют у клиента."
+      "name": "Рабочие процессы",
+      "title": "Who confirms each step from order to delivery",
+      "body": "A second colleague compares the packed goods with the order before they leave. If something is wrong, they go back to packing."
     },
     {
-      "name": "Передача дел",
-      "title": "Как передать новому коллеге ежемесячную сверку",
-      "body": "С чего начать, какой отдел подождать и что легче всего упустить — всё записано в одном месте. Новый коллега справится, даже если прежнего нет рядом."
+      "name": "Критерии и вкус",
+      "title": "Which poster can be published",
+      "body": "Only one where the price and the date are clear at a glance. Two examples stand beside it: one approved, one sent back, each with the reason."
+    },
+    {
+      "name": "Удачные примеры",
+      "title": "What went right when a new shop opened",
+      "body": "Regular customers tried it for three days first, and opening day went smoothly. It says which method was used and what size of shop it suits."
+    },
+    {
+      "name": "Неудачный опыт",
+      "title": "Why a delivery went to the wrong address",
+      "body": "The customer had moved, but the delivery list was an old one. Now the address is checked with the customer before anything is sent."
+    },
+    {
+      "name": "Решения и стратегия",
+      "title": "Why we stopped giving discounts",
+      "body": "People who came for a discount rarely came back, so we give a small gift instead. If fewer customers come for three months, we think again."
+    },
+    {
+      "name": "Бизнес-данные и результаты",
+      "title": "How much rework the new way saved",
+      "body": "It used to be 12 orders in 100, and now it is 5. Where the numbers come from and which weeks they cover is written there too."
+    },
+    {
+      "name": "Связи и ресурсы",
+      "title": "Which supplier can take an urgent order",
+      "body": "One printing shop takes urgent orders, and we may use it until December 31. Passwords and keys are never kept here."
+    },
+    {
+      "name": "Обучение и улучшения",
+      "title": "Which rule changed after a missed order",
+      "body": "Two people now check the orders together every evening. After a month they see if it got better. If not, the old way comes back."
     }
   ],
   "story": [

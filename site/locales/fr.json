@@ -8,7 +8,7 @@
     "nav": "Navigation principale",
     "nav-idea": "Notre idée",
     "nav-connect": "Connecter un agent",
-    "nav-assets": "Que garder ?",
+    "nav-assets": "Savoir-faire partagé",
     "nav-story": "Un exemple",
     "invite": "Invitation ?",
     "menu": "Menu",
@@ -33,10 +33,10 @@
     "idea-3": "Une organisation qui s’améliore d’elle-même continue de grandir.",
     "idea-4": "Le vrai test : les résultats concrets de l’activité.",
     "idea-close": "Un modèle se remplace. Un skill s’abandonne. Mais ce que l’organisation a appris doit continuer à s’accumuler.",
-    "assets-label": "Que garder ?",
+    "assets-label": "Savoir-faire partagé",
     "assets-title": "Les méthodes éprouvées de vos collègues,\nà portée de votre agent.",
     "assets-lead": "Choisissez un type pour voir ce qu’une organisation peut garder. Les exemples sont inventés.",
-    "assets-list": "Quatre types de contenus à garder",
+    "assets-list": "Dix types de savoir-faire",
     "story-label": "Un exemple · personnes et entreprise inventées",
     "story-title": "Comment la bonne méthode de l’un\naide-t-elle le collègue suivant ?",
     "story-list": "Étapes de l’exemple",
@@ -213,24 +213,54 @@
   },
   "assets": [
     {
-      "name": "La façon de faire",
-      "title": "Comment répondre à une réclamation",
-      "body": "D’abord s’excuser, puis demander ce qui s’est passé, puis dire quand le client aura une réponse. L’agent d’un nouveau collègue suit les mêmes étapes : le client entend toujours le même ton."
+      "name": "Faits et connaissances",
+      "title": "Which price list is in use now",
+      "body": "The new one, since March 1, as confirmed by the sales manager. Look here before you quote, and no customer gets an old price."
     },
     {
-      "name": "Les critères",
-      "title": "Quel devis peut être approuvé",
-      "body": "Jusqu’à 10 % de remise, le manager peut l’approuver. Au-delà, il faut d’abord demander à la direction. Deux exemples l’accompagnent, l’un approuvé, l’autre renvoyé, avec la raison à chaque fois."
+      "name": "Skills de production",
+      "title": "How to write a quotation that is easy to read",
+      "body": "First what the customer gets, then the price, then what is not included. A finished example is kept with it."
     },
     {
-      "name": "Les erreurs passées",
-      "title": "Pourquoi un colis est parti à la mauvaise adresse",
-      "body": "Le client avait déménagé, mais la liste d’expédition était ancienne. Maintenant, on vérifie l’adresse avec le client avant chaque envoi."
+      "name": "Processus de production",
+      "title": "Who confirms each step from order to delivery",
+      "body": "A second colleague compares the packed goods with the order before they leave. If something is wrong, they go back to packing."
     },
     {
-      "name": "Ce qu’il faut transmettre",
-      "title": "Confier les comptes mensuels à un nouveau collègue",
-      "body": "Par quoi commencer, quel service attendre, ce qu’on oublie facilement : tout est au même endroit. Le nouveau collègue peut continuer, même quand l’ancien n’est plus là."
+      "name": "Jugement et goût",
+      "title": "Which poster can be published",
+      "body": "Only one where the price and the date are clear at a glance. Two examples stand beside it: one approved, one sent back, each with the reason."
+    },
+    {
+      "name": "Réussites",
+      "title": "What went right when a new shop opened",
+      "body": "Regular customers tried it for three days first, and opening day went smoothly. It says which method was used and what size of shop it suits."
+    },
+    {
+      "name": "Échecs",
+      "title": "Why a delivery went to the wrong address",
+      "body": "The customer had moved, but the delivery list was an old one. Now the address is checked with the customer before anything is sent."
+    },
+    {
+      "name": "Décisions et stratégie",
+      "title": "Why we stopped giving discounts",
+      "body": "People who came for a discount rarely came back, so we give a small gift instead. If fewer customers come for three months, we think again."
+    },
+    {
+      "name": "Données et résultats",
+      "title": "How much rework the new way saved",
+      "body": "It used to be 12 orders in 100, and now it is 5. Where the numbers come from and which weeks they cover is written there too."
+    },
+    {
+      "name": "Relations et ressources",
+      "title": "Which supplier can take an urgent order",
+      "body": "One printing shop takes urgent orders, and we may use it until December 31. Passwords and keys are never kept here."
+    },
+    {
+      "name": "Apprentissage et progrès",
+      "title": "Which rule changed after a missed order",
+      "body": "Two people now check the orders together every evening. After a month they see if it got better. If not, the old way comes back."
     }
   ],
   "story": [

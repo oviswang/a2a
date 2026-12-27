@@ -8,7 +8,7 @@
     "nav": "주 메뉴",
     "nav-idea": "우리의 생각",
     "nav-connect": "에이전트 연결",
-    "nav-assets": "남길 수 있는 것",
+    "nav-assets": "조직의 지식 자산",
     "nav-story": "예시 보기",
     "invite": "초대받은 분",
     "menu": "메뉴",
@@ -33,10 +33,10 @@
     "idea-3": "조직은 스스로 진화하며 계속 성장합니다.",
     "idea-4": "실제 사업 성과가 검증 기준입니다.",
     "idea-close": "모델은 바꿀 수 있고 스킬은 버릴 수 있지만, 조직의 지혜는 계속 쌓여야 합니다.",
-    "assets-label": "남길 수 있는 것",
+    "assets-label": "조직의 지식 자산",
     "assets-title": "동료가 검증한 방법,\n내 에이전트도 쓸 수 있습니다.",
     "assets-lead": "종류를 골라 조직에 무엇을 남길 수 있는지 살펴보세요. 예시는 모두 가상입니다.",
-    "assets-list": "조직에 남길 수 있는 네 가지",
+    "assets-list": "열 가지 지식 자산",
     "story-label": "예시 · 인물과 회사는 모두 가상입니다",
     "story-title": "한 사람의 좋은 방법이\n다음 동료를 어떻게 도울까요?",
     "story-list": "예시 단계",
@@ -213,24 +213,54 @@
   },
   "assets": [
     {
-      "name": "일하는 방법",
-      "title": "고객 불만에 답하는 방법",
-      "body": "먼저 사과하고, 어떤 일이 있었는지 묻고, 언제까지 답을 드릴지 알립니다. 새 동료의 에이전트도 같은 순서로 쓰므로 누가 답하든 한결같습니다."
+      "name": "기업 정보와 지식",
+      "title": "Which price list is in use now",
+      "body": "The new one, since March 1, as confirmed by the sales manager. Look here before you quote, and no customer gets an old price."
     },
     {
-      "name": "판단 기준",
-      "title": "어떤 견적을 승인해도 될까",
-      "body": "할인이 10%를 넘지 않으면 팀장이 승인할 수 있습니다. 그보다 크면 먼저 대표에게 물어봅니다. 승인한 예와 돌려보낸 예를 하나씩, 이유와 함께 남겨 둡니다."
+      "name": "제작 스킬",
+      "title": "How to write a quotation that is easy to read",
+      "body": "First what the customer gets, then the price, then what is not included. A finished example is kept with it."
     },
     {
-      "name": "실수에서 배운 것",
-      "title": "왜 엉뚱한 주소로 배송됐을까",
-      "body": "고객의 주소가 바뀌었는데 배송 담당은 예전 표를 보고 있었습니다. 이제는 보내기 전에 고객에게 주소를 한 번 확인합니다."
+      "name": "제작 워크플로",
+      "title": "Who confirms each step from order to delivery",
+      "body": "A second colleague compares the packed goods with the order before they leave. If something is wrong, they go back to packing."
     },
     {
-      "name": "인수인계할 것",
-      "title": "월말 정산을 새 동료에게 넘기기",
-      "body": "무엇부터 하는지, 어느 부서를 기다려야 하는지, 무엇을 놓치기 쉬운지 한곳에 적어 둡니다. 전임자가 없어도 새 동료가 이어서 할 수 있습니다."
+      "name": "판단 기준과 안목",
+      "title": "Which poster can be published",
+      "body": "Only one where the price and the date are clear at a glance. Two examples stand beside it: one approved, one sent back, each with the reason."
+    },
+    {
+      "name": "성공 사례",
+      "title": "What went right when a new shop opened",
+      "body": "Regular customers tried it for three days first, and opening day went smoothly. It says which method was used and what size of shop it suits."
+    },
+    {
+      "name": "실패 경험",
+      "title": "Why a delivery went to the wrong address",
+      "body": "The customer had moved, but the delivery list was an old one. Now the address is checked with the customer before anything is sent."
+    },
+    {
+      "name": "의사결정과 전략",
+      "title": "Why we stopped giving discounts",
+      "body": "People who came for a discount rarely came back, so we give a small gift instead. If fewer customers come for three months, we think again."
+    },
+    {
+      "name": "사업 데이터와 성과",
+      "title": "How much rework the new way saved",
+      "body": "It used to be 12 orders in 100, and now it is 5. Where the numbers come from and which weeks they cover is written there too."
+    },
+    {
+      "name": "조직 관계와 자원",
+      "title": "Which supplier can take an urgent order",
+      "body": "One printing shop takes urgent orders, and we may use it until December 31. Passwords and keys are never kept here."
+    },
+    {
+      "name": "조직 학습과 개선",
+      "title": "Which rule changed after a missed order",
+      "body": "Two people now check the orders together every evening. After a month they see if it got better. If not, the old way comes back."
     }
   ],
   "story": [

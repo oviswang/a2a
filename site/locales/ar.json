@@ -8,7 +8,7 @@
     "nav": "القائمة الرئيسية",
     "nav-idea": "فكرتنا",
     "nav-connect": "ربط وكيل",
-    "nav-assets": "ما يمكن حفظه",
+    "nav-assets": "المعرفة المشتركة",
     "nav-story": "مثال عملي",
     "invite": "وصلتك دعوة؟",
     "menu": "القائمة",
@@ -33,10 +33,10 @@
     "idea-3": "تطوير المؤسسة لنفسها هو ما يُبقي نموها مستمرًا.",
     "idea-4": "نتائج العمل الفعلية هي المعيار.",
     "idea-close": "النماذج يمكن استبدالها، ومهارات الوكلاء يمكن الاستغناء عنها، أما ما تعلّمته المؤسسة فلا بد أن يستمر في التراكم.",
-    "assets-label": "ما يمكن حفظه",
+    "assets-label": "المعرفة المشتركة",
     "assets-title": "طرق تحقّق منها زملاؤك،\nجاهزة لوكيلك الذكي.",
     "assets-lead": "مع كل نوع تختاره مثال على ما يمكن للمؤسسة حفظه. الأمثلة كلها خيالية.",
-    "assets-list": "أربعة أنواع مما يمكن حفظه",
+    "assets-list": "عشرة أنواع من المعرفة",
     "story-label": "مثال · الأشخاص والشركة من الخيال",
     "story-title": "طريقة ناجحة لدى شخص واحد،\nكيف تفيد الزميل التالي؟",
     "story-list": "خطوات المثال",
@@ -213,24 +213,54 @@
   },
   "assets": [
     {
-      "name": "طريقة العمل",
-      "title": "كيف نردّ على شكوى عميل",
-      "body": "نعتذر أولًا، ثم نسأل عمّا حدث، ثم نخبر العميل متى سيصله الرد. ويتبع وكيل الزميل الجديد الخطوات نفسها، فيجد العملاء الأسلوب نفسه دائمًا."
+      "name": "الحقائق والمعارف",
+      "title": "Which price list is in use now",
+      "body": "The new one, since March 1, as confirmed by the sales manager. Look here before you quote, and no customer gets an old price."
     },
     {
-      "name": "معايير القرار",
-      "title": "أي عرض سعر يمكن الموافقة عليه",
-      "body": "يستطيع المدير الموافقة على خصم حتى 10 في المئة، وما زاد على ذلك يُسأل عنه صاحب الشركة أولًا. ومع القاعدة مثالان: عرض قُبل وآخر أُعيد، مع سبب كل قرار."
+      "name": "مهارات الإنتاج",
+      "title": "How to write a quotation that is easy to read",
+      "body": "First what the customer gets, then the price, then what is not included. A finished example is kept with it."
     },
     {
-      "name": "أخطاء حدثت",
-      "title": "لماذا وصلت الشحنة إلى عنوان خاطئ",
-      "body": "غيّر العميل عنوانه، لكن الإرسال جرى وفق قائمة قديمة. والآن نتأكد من العنوان مع العميل قبل كل إرسال."
+      "name": "مسارات العمل",
+      "title": "Who confirms each step from order to delivery",
+      "body": "A second colleague compares the packed goods with the order before they leave. If something is wrong, they go back to packing."
     },
     {
-      "name": "تسليم المهام",
-      "title": "تسليم مطابقة الحسابات الشهرية لزميل جديد",
-      "body": "بأي خطوة نبدأ، وأي قسم ننتظر، وما الذي يسهل نسيانه: كل ذلك في مكان واحد. فيتابع الزميل الجديد العمل حتى في غياب من سبقه."
+      "name": "معايير الحكم والذوق",
+      "title": "Which poster can be published",
+      "body": "Only one where the price and the date are clear at a glance. Two examples stand beside it: one approved, one sent back, each with the reason."
+    },
+    {
+      "name": "قصص النجاح",
+      "title": "What went right when a new shop opened",
+      "body": "Regular customers tried it for three days first, and opening day went smoothly. It says which method was used and what size of shop it suits."
+    },
+    {
+      "name": "تجارب الفشل",
+      "title": "Why a delivery went to the wrong address",
+      "body": "The customer had moved, but the delivery list was an old one. Now the address is checked with the customer before anything is sent."
+    },
+    {
+      "name": "القرارات والاستراتيجية",
+      "title": "Why we stopped giving discounts",
+      "body": "People who came for a discount rarely came back, so we give a small gift instead. If fewer customers come for three months, we think again."
+    },
+    {
+      "name": "بيانات العمل ونتائجه",
+      "title": "How much rework the new way saved",
+      "body": "It used to be 12 orders in 100, and now it is 5. Where the numbers come from and which weeks they cover is written there too."
+    },
+    {
+      "name": "العلاقات والموارد",
+      "title": "Which supplier can take an urgent order",
+      "body": "One printing shop takes urgent orders, and we may use it until December 31. Passwords and keys are never kept here."
+    },
+    {
+      "name": "التعلّم والتحسين",
+      "title": "Which rule changed after a missed order",
+      "body": "Two people now check the orders together every evening. After a month they see if it got better. If not, the old way comes back."
     }
   ],
   "story": [

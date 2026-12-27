@@ -8,7 +8,7 @@
     "nav": "প্রধান মেনু",
     "nav-idea": "আমাদের ভাবনা",
     "nav-connect": "এজেন্ট যুক্ত করুন",
-    "nav-assets": "কী রাখা যায়",
+    "nav-assets": "প্রতিষ্ঠানের জ্ঞান",
     "nav-story": "একটি উদাহরণ",
     "invite": "আমন্ত্রিত?",
     "menu": "মেনু",
@@ -33,10 +33,10 @@
     "idea-3": "প্রতিষ্ঠান নিজেকে উন্নত করতে থাকলে অগ্রগতিও চলতে থাকে।",
     "idea-4": "আসল মাপকাঠি হলো ব্যবসার বাস্তব ফলাফল।",
     "idea-close": "মডেল বদলানো যায়, স্কিল বাতিল করা যায়, কিন্তু প্রতিষ্ঠানের প্রজ্ঞা ক্রমাগত জমতে থাকা চাই।",
-    "assets-label": "কী রাখা যায়",
+    "assets-label": "প্রতিষ্ঠানের জ্ঞান",
     "assets-title": "সহকর্মীদের যাচাই করা পদ্ধতি\nআপনার এজেন্টও কাজে লাগাতে পারে।",
     "assets-lead": "একটি ধরন বেছে নিয়ে দেখুন, প্রতিষ্ঠান কী কী রেখে দিতে পারে। উদাহরণগুলো কাল্পনিক।",
-    "assets-list": "রেখে দেওয়ার মতো চার ধরনের বিষয়",
+    "assets-list": "দশ ধরনের জ্ঞান",
     "story-label": "একটি উদাহরণ · মানুষ ও কোম্পানি কাল্পনিক",
     "story-title": "একজনের ভালো পদ্ধতি\nপরের সহকর্মীর কাজে লাগে কীভাবে?",
     "story-list": "উদাহরণের ধাপ",
@@ -213,24 +213,54 @@
   },
   "assets": [
     {
-      "name": "কাজের পদ্ধতি",
-      "title": "গ্রাহকের অভিযোগের উত্তর কীভাবে দেবেন",
-      "body": "আগে দুঃখ প্রকাশ করুন, তারপর কী হয়েছিল জেনে নিন, এরপর জানান কবে উত্তর দেওয়া হবে। নতুন সহকর্মীর এজেন্টও এভাবেই লেখে, তাই গ্রাহক সব সময় একই সুরে উত্তর পান।"
+      "name": "তথ্য ও জ্ঞান",
+      "title": "Which price list is in use now",
+      "body": "The new one, since March 1, as confirmed by the sales manager. Look here before you quote, and no customer gets an old price."
     },
     {
-      "name": "সিদ্ধান্তের মাপকাঠি",
-      "title": "কোন কোটেশন অনুমোদন করা যায়",
-      "body": "10 শতাংশ পর্যন্ত ছাড় ম্যানেজার অনুমোদন করতে পারেন। এর বেশি হলে আগে বসকে জিজ্ঞেস করুন। সঙ্গে দুটি উদাহরণ আছে: একটি অনুমোদিত, একটি ফেরত দেওয়া, দুটিরই কারণ লেখা।"
+      "name": "প্রোডাকশন স্কিল",
+      "title": "How to write a quotation that is easy to read",
+      "body": "First what the customer gets, then the price, then what is not included. A finished example is kept with it."
     },
     {
-      "name": "আগের ভুল",
-      "title": "পণ্য কেন ভুল ঠিকানায় গিয়েছিল",
-      "body": "গ্রাহকের ঠিকানা বদলে গিয়েছিল, কিন্তু পণ্য পাঠানো হয়েছিল পুরোনো তালিকা দেখে। এখন পাঠানোর আগে গ্রাহকের সঙ্গে একবার ঠিকানা মিলিয়ে নেওয়া হয়।"
+      "name": "কাজের ধারা",
+      "title": "Who confirms each step from order to delivery",
+      "body": "A second colleague compares the packed goods with the order before they leave. If something is wrong, they go back to packing."
     },
     {
-      "name": "কাজ বুঝিয়ে দেওয়া",
-      "title": "প্রতি মাসের হিসাব নতুন সহকর্মীকে বুঝিয়ে দেওয়া",
-      "body": "আগে কী করতে হবে, কোন বিভাগের জন্য অপেক্ষা করতে হবে, কোনটা সহজেই বাদ পড়ে যায়, সব এক জায়গায় লেখা। আগের সহকর্মী না থাকলেও নতুন জন কাজ চালিয়ে যেতে পারেন।"
+      "name": "বিচারবোধ ও রুচি",
+      "title": "Which poster can be published",
+      "body": "Only one where the price and the date are clear at a glance. Two examples stand beside it: one approved, one sent back, each with the reason."
+    },
+    {
+      "name": "সফল উদাহরণ",
+      "title": "What went right when a new shop opened",
+      "body": "Regular customers tried it for three days first, and opening day went smoothly. It says which method was used and what size of shop it suits."
+    },
+    {
+      "name": "ব্যর্থতার শিক্ষা",
+      "title": "Why a delivery went to the wrong address",
+      "body": "The customer had moved, but the delivery list was an old one. Now the address is checked with the customer before anything is sent."
+    },
+    {
+      "name": "সিদ্ধান্ত ও কৌশল",
+      "title": "Why we stopped giving discounts",
+      "body": "People who came for a discount rarely came back, so we give a small gift instead. If fewer customers come for three months, we think again."
+    },
+    {
+      "name": "ব্যবসার ডেটা ও ফল",
+      "title": "How much rework the new way saved",
+      "body": "It used to be 12 orders in 100, and now it is 5. Where the numbers come from and which weeks they cover is written there too."
+    },
+    {
+      "name": "যোগাযোগ ও সম্পদ",
+      "title": "Which supplier can take an urgent order",
+      "body": "One printing shop takes urgent orders, and we may use it until December 31. Passwords and keys are never kept here."
+    },
+    {
+      "name": "শেখা ও উন্নতি",
+      "title": "Which rule changed after a missed order",
+      "body": "Two people now check the orders together every evening. After a month they see if it got better. If not, the old way comes back."
     }
   ],
   "story": [
