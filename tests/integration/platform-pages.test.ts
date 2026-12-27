@@ -109,6 +109,13 @@ test('trying again: only once it is live, one press one line, from this page alo
   assert.equal((await w.sql('SELECT count(note)::int AS n FROM platform_report_events'))[0].n, 0)
 })
 
+test('/do names the report that waits for its author, also where another one changed later', async () => {
+  const { w, as, fixed } = await studio(), lin = await fixed('lin'), b = await as('lin'), first = await sent(lin, 'Der Knopf fehlt.'), second = await sent(lin, 'Die Liste ist leer.'), line = async () => /href="\/do\/platform">([^]*?)<\/a>/.exec(main(await b.open('/do')))![1]!
+  await team(w, first, 'planned', null, '2026-W52-1'); await team(w, first, 'released'); await team(w, second, 'planned', null, '2026-W52-2'); assert.match(await line(), /已上线。/)
+  await pressAt(b, await b.open('/do/platform'), 'Der Knopf', 'still_wrong'); await team(w, first, 'more_needed'); await team(w, second, 'released'); await pressAt(b, await b.open('/do/platform'), 'Die Liste', 'works'); assert.match(await line(), /还需要一个例子/)
+  await pressAt(b, await b.open('/do/platform'), 'Der Knopf', 'withdraw'); assert.match(await line(), /你说已经好了/)
+})
+
 test('an owner decides once, on /do or beside automatic lookup; nobody else is asked, and nobody while the service has it switched off', async () => {
   const { w, as } = await studio(), CARD = /成员可以从 <strong>工作室（演示）<\/strong> 向 A2A\.FUN 团队反馈。每一份都要本人先看过全文并确认。你的组织收不到这些文字。/, stored = async () => (await w.sql(`SELECT platform_feedback AS f FROM orgs WHERE id='studio'`))[0].f
   const m = await as('mei'), l = await as('zhou'), choose = (b: Browser, page: Page, change: string) => { const form = [...main(page).matchAll(/<form[^>]*>[^]*?<\/form>/g)].map((x) => x[0]).find((f) => f.includes(`value="${change}"`)) ?? assert.fail(change); return b.open('/connections', { method: 'POST', body: new URLSearchParams([...[...form.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)">/g)].map((x): [string, string] => [x[1]!, x[2]!]), ['change', change]]) }) }

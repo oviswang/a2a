@@ -24,9 +24,10 @@ const STATE: Record<State, readonly [zh: string, en: string]> = {
 /** How a report stands, in one line. */
 const stands = (res: Response, r: Report): string => { const t = inLang(res); return r.withdrawn ? t('已撤回，这里的文字已清除。备份里最多还保留 30 天。', 'Taken back, and the text here is erased. Backups can hold it for up to 30 days more.') : t(...STATE[r.state]) }
 
-/** For /do: the way to the own reports, with the one that changed last. Nothing for whoever never wrote one. */
+/** For /do: the way to the own reports, with the one that changed last, and before it one that waits for them: to be tried again, or for another example. Nothing for whoever never wrote one. */
 export async function reportsLink(env: Env, res: Response, me: WebSession): Promise<Html | false> {
-  const all = await viewReports(env, me.userId), at = (r: Report): number => (r.lines.at(-1)?.at ?? r.at).getTime(), last = all.filter((r) => !r.withdrawn).sort((a, b) => at(b) - at(a))[0]
+  const all = await viewReports(env, me.userId), at = (r: Report): number => (r.lines.at(-1)?.at ?? r.at).getTime(), theirTurn = (r: Report): number => Number(r.state === 'released' || r.state === 'more_needed')
+  const last = all.filter((r) => !r.withdrawn).sort((a, b) => theirTurn(b) - theirTurn(a) || at(b) - at(a))[0]
   return !!all.length && html`<a class="go" href="/do/platform"><strong>${inLang(res)('我给 A2A.FUN 团队的反馈', 'What I told the A2A.FUN team')}</strong>${last && html`<small>${stands(res, last)}</small>`}</a>`
 }
 /** An owner says whether members may write from their organization. `feedback` null: no owner has said it yet, and until then they may. `back`: where the press was, for web.ts, which takes it. */
