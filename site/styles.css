@@ -119,6 +119,7 @@ h1 span { color: var(--lime) }
 #start li p + p { margin-top: 14px }
 /* Beside the steps for connecting: what is sent, and what it costs. */
 .before, #agents .editorial > .before { color: var(--sub); font-size: .9rem }
+.before span { display: inline-block }
 #agents .before { margin-block: 12px }
 #join .before { margin: -20px 0 44px }
 #connect .before { margin: 14px 3px 0; text-align: center; text-wrap: balance }
@@ -293,6 +294,8 @@ dialog h3 { margin-top: 0 }
   #choices { gap: 2px 4px; margin-inline: -8px }
   #choices button { font-size: .875rem; padding: 12px 10px; justify-content: center; gap: 6px }
   #choices button svg { width: 16px; height: 16px }
+  /* Nothing stands beside the panel here, so the sentence below it follows at once instead of after room for the longest one. */
+  .stack > .client[hidden] { display: none }
   .terminal { flex: none; padding: 15px; flex-wrap: wrap; gap: 9px; align-items: baseline }
   .terminal code { flex-basis: 80%; font-size: .88rem }
   .terminal .action { width: 100%; padding: 10px }

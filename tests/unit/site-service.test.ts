@@ -37,7 +37,7 @@ test('buttons are quoted by the names they have on the pages of the service, in 
   const { needs } = texts()
   for (const [name, zh, en] of SAID) {
     assert.equal(needs.get(en)?.zh, zh, en)
-    for (const lang of ALL) { const tag = tagOf(lang), own = tag === 'zh' ? zh : tag !== 'en' && offered.has(tag) ? lookup(en, tag)! : curly(en); assert.match(page(lang, name).replaceAll('\u202f', ' '), new RegExp(`[“„«‘「] ?${own} ?[”“»’」]`), `${lang} ${name}`) }
+    for (const lang of ALL) { const tag = tagOf(lang), own = tag === 'zh' ? zh : tag !== 'en' && offered.has(tag) ? lookup(en, tag)! : curly(en); assert.match(page(lang, name).replace(/[\u00a0\u202f]/g, ' '), new RegExp(`[“„«‘「] ?${own} ?[”“»’」]`), `${lang} ${name}`) }
   }
   for (const [zh, en] of [['我的连接', 'My connections'], ['等你处理的事', 'Waiting for you']] as const) { assert.equal(needs.get(en)?.zh, zh, en); assert.ok(page('zh-CN', '').includes(`>${zh}</a>`)); assert.ok(page('en', '').includes(`>${en}</a>`)) }
   // The names stand in one place, so that nobody has to change them in 20 files.

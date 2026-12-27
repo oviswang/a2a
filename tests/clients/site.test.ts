@@ -477,6 +477,16 @@ test('without scripts the poster and all content are readable', options, async (
   }
 })
 
+test('on a phone the sentence on privacy and price follows the steps at once, whichever agent is chosen', options, async () => {
+  const { page, close } = await visit(production.url, { viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' })
+  for (const tab of await page.locator('#choices [role=tab]').all()) {
+    await tab.click()
+    const gap = await page.evaluate("document.querySelector('#connect .before').getBoundingClientRect().top - document.querySelector('.client:not([hidden])').getBoundingClientRect().bottom")
+    assert.ok(gap >= 0 && gap <= 30, `${await tab.textContent()}: ${gap}`)
+  }
+  await close()
+})
+
 test('selectors work as tabs from the keyboard', options, async () => {
   const { page, close } = await visit(preview.url)
   for (const [list, count] of [['choices', 7], ['list', 4], ['stages', 4]] as const) {
