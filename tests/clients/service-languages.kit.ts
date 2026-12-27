@@ -32,7 +32,7 @@ after(async () => { await browser?.close(); again.closeAllConnections(); again.c
 /** The pages to look at, by the name that every-page.kit.ts gives them. */
 const PICTURES: Record<string, string> = {
   'failed sign-in': 'sign-in-failed', 'consent, one organization': 'connect-one-organization', 'consent, a new organization': 'connect-new-organization', 'one of them': 'confirm-one', list: 'confirm-several', join: 'join', 'what waits': 'waiting-for-you',
-  connections: 'my-connections', invite: 'invite', people: 'people', proposal: 'review-proposal', 'approved version': 'version', access: 'version-access', exports: 'export', licenses: 'licences', question: 'question', leave: 'leaving', 'proposal, refused': 'refusal', 'done here': 'last-page',
+  connections: 'my-connections', invite: 'invite', people: 'people', proposal: 'review-proposal', 'approved version': 'version', access: 'version-access', exports: 'export', licenses: 'licences', question: 'question', leave: 'leaving', 'proposal, refused': 'refusal', 'done here': 'last-page', 'to be told': 'tell-the-team', 'what was told': 'told-the-team',
 }
 /** What does not fit, what has no words, and what somebody who cannot see the page would miss. */
 const PROBLEMS = `(() => { const wide = document.documentElement.clientWidth, out = document.documentElement.scrollWidth > wide ? ['page ' + document.documentElement.scrollWidth] : [], say = (what, e) => out.push(what + ' ' + e.outerHTML.slice(0, 160)), seen = (e) => e.checkVisibility() && e.getBoundingClientRect().width > 0
