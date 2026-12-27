@@ -2091,7 +2091,7 @@
  "Feedback (exact text)": "Zgłoszenie (dokładny tekst)",
  "Goes with your feedback of": "Nawiązuje do twojego zgłoszenia z",
  "Kind of agent": "Rodzaj agenta",
- "What you told the A2A.FUN team is not affected. You can take it back separately.": "Nie wpływa to na twoje zgłoszenia do zespołu A2A.FUN. Możesz je wycofać osobno.",
+ "What you told the A2A.FUN team is not affected. You can take it back separately. Look for the answers under “Waiting for you”: your agent may no longer tell you about them.": "Nie wpływa to na twoje zgłoszenia do zespołu A2A.FUN. Możesz je wycofać osobno. Odpowiedzi szukaj na liście „Czeka na ciebie”, bo agent może już o nich nie informować.",
  "You can send at most {1} texts a day to the A2A.FUN team. Come back tomorrow.": "Twój dzienny limit tekstów wysyłanych do zespołu A2A.FUN to {1}. Wróć jutro.",
  "Tell the A2A.FUN team": "Wysłanie zgłoszenia do zespołu A2A.FUN",
  "Writing to the A2A.FUN team is switched off at the moment. Nothing was sent.": "Pisanie do zespołu A2A.FUN jest teraz wyłączone. Niczego nie wysłano.",
@@ -2099,5 +2099,9 @@
  "Say what happened, or what you wish for.": "Napisz, co się stało albo czego sobie życzysz.",
  "This was sent already. To add to it, write what is new.": "To zostało już wysłane. Aby coś dodać, napisz, co jest nowego.",
  "There is no live change to try yet, so nothing was recorded.": "Nie ma jeszcze wdrożonej zmiany do wypróbowania, więc niczego nie zapisano.",
- "answers to your feedback to the A2A.FUN team: {1}": "odpowiedzi na twoje zgłoszenia do zespołu A2A.FUN: {1}"
+ "answers to your feedback to the A2A.FUN team: {1}": "odpowiedzi na twoje zgłoszenia do zespołu A2A.FUN: {1}",
+ "You have sent another example": "Wysłano już kolejny przykład",
+ "Another example is needed. You are not in any organization now, and can only send one after you join one": "Potrzebny jest jeszcze jeden przykład. Nie należysz teraz do żadnej organizacji i możesz go wysłać dopiero po dołączeniu do jakiejś",
+ "Take this feedback back…": "Wycofaj to zgłoszenie…",
+ "The whole text is erased and cannot be restored.": "Cały tekst zostanie usunięty i nie da się go przywrócić."
 }

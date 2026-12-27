@@ -2053,7 +2053,7 @@
  "Feedback (exact text)": "फ़ीडबैक (ज्यों का त्यों)",
  "Goes with your feedback of": "आपके इस तारीख के फ़ीडबैक से जुड़ा",
  "Kind of agent": "एजेंट का प्रकार",
- "What you told the A2A.FUN team is not affected. You can take it back separately.": "A2A.FUN टीम को दिए आपके फ़ीडबैक पर कोई असर नहीं पड़ता। आप उसे अलग से वापस ले सकते हैं।",
+ "What you told the A2A.FUN team is not affected. You can take it back separately. Look for the answers under “Waiting for you”: your agent may no longer tell you about them.": "A2A.FUN टीम को दिए आपके फ़ीडबैक पर कोई असर नहीं पड़ता। आप उसे अलग से वापस ले सकते हैं। जवाब “आपके लिए बाकी काम” में देखें, क्योंकि हो सकता है कि आपका एजेंट अब आपको उनके बारे में न बताए।",
  "You can send at most {1} texts a day to the A2A.FUN team. Come back tomorrow.": "आप दिन में ज़्यादा से ज़्यादा {1} टेक्स्ट A2A.FUN टीम को भेज सकते हैं। कल फिर आएँ।",
  "Tell the A2A.FUN team": "A2A.FUN टीम को फ़ीडबैक भेजें",
  "Writing to the A2A.FUN team is switched off at the moment. Nothing was sent.": "A2A.FUN टीम को फ़ीडबैक भेजने की सुविधा फ़िलहाल बंद है। कुछ भी नहीं भेजा गया।",
@@ -2061,5 +2061,9 @@
  "Say what happened, or what you wish for.": "लिखें कि क्या हुआ, या आप क्या चाहते हैं।",
  "This was sent already. To add to it, write what is new.": "यह पहले ही भेजा जा चुका है। इसमें कुछ जोड़ने के लिए सिर्फ़ नई बात लिखें।",
  "There is no live change to try yet, so nothing was recorded.": "अभी ऐसा कोई बदलाव लागू नहीं हुआ है जिसे आज़माया जा सके, इसलिए कुछ भी दर्ज नहीं किया गया।",
- "answers to your feedback to the A2A.FUN team: {1}": "A2A.FUN टीम को दिए आपके वे फ़ीडबैक जिन पर जवाब आ गया है: {1}"
+ "answers to your feedback to the A2A.FUN team: {1}": "A2A.FUN टीम को दिए आपके वे फ़ीडबैक जिन पर जवाब आ गया है: {1}",
+ "You have sent another example": "आपने एक और उदाहरण भेज दिया है",
+ "Another example is needed. You are not in any organization now, and can only send one after you join one": "एक और उदाहरण चाहिए। आप अभी किसी संगठन के सदस्य नहीं हैं और किसी संगठन में शामिल होने के बाद ही उसे भेज सकते हैं",
+ "Take this feedback back…": "यह फ़ीडबैक वापस लें…",
+ "The whole text is erased and cannot be restored.": "सारा टेक्स्ट मिटा दिया जाता है और वापस नहीं लाया जा सकता।"
 }

@@ -2034,7 +2034,7 @@
  "Feedback (exact text)": "フィードバック（原文）",
  "Goes with your feedback of": "つながりのある、以前のフィードバックの日付",
  "Kind of agent": "エージェントの種類",
- "What you told the A2A.FUN team is not affected. You can take it back separately.": "A2A.FUNチームに送ったフィードバックに影響はありません。別に取り下げることができます。",
+ "What you told the A2A.FUN team is not affected. You can take it back separately. Look for the answers under “Waiting for you”: your agent may no longer tell you about them.": "A2A.FUNチームに送ったフィードバックに影響はありません。別に取り下げることができます。回答は「対応が必要なこと」で確認してください。エージェントからは知らされなくなる場合があります。",
  "You can send at most {1} texts a day to the A2A.FUN team. Come back tomorrow.": "A2A.FUNチームに送れるフィードバックは、1日に最大{1}件です。明日またお越しください。",
  "Tell the A2A.FUN team": "A2A.FUNチームにフィードバックを送る",
  "Writing to the A2A.FUN team is switched off at the moment. Nothing was sent.": "A2A.FUNチームにフィードバックを送る機能は、現在オフになっています。何も送信されていません。",
@@ -2042,5 +2042,9 @@
  "Say what happened, or what you wish for.": "何が起きたか、またはどうなってほしいかを書いてください。",
  "This was sent already. To add to it, write what is new.": "これはすでに送信済みです。補足するには、新しい内容を書いてください。",
  "There is no live change to try yet, so nothing was recorded.": "反映済みで試せる変更がまだないため、何も記録されませんでした。",
- "answers to your feedback to the A2A.FUN team: {1}": "ご自身がA2A.FUNチームに送ったフィードバックへの回答：{1}件"
+ "answers to your feedback to the A2A.FUN team: {1}": "ご自身がA2A.FUNチームに送ったフィードバックへの回答：{1}件",
+ "You have sent another example": "別の例を送信済み",
+ "Another example is needed. You are not in any organization now, and can only send one after you join one": "別の例が必要です。今はどの組織にも参加していないため、組織に参加してからでないと送れません",
+ "Take this feedback back…": "このフィードバックを取り下げる…",
+ "The whole text is erased and cannot be restored.": "文章はすべて消去され、元に戻せません。"
 }

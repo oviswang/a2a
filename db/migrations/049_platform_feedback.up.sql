@@ -99,6 +99,7 @@ CREATE FUNCTION reports_due(p_now timestamptz) RETURNS TABLE (event text) LANGUA
 CREATE FUNCTION clean_platform_reports(p_now timestamptz) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE n bigint; BEGIN
   DELETE FROM platform_reports r WHERE r.withdrawn_at < p_now - interval '30 days' OR r.created_at < p_now - interval '365 days'
+    OR EXISTS (SELECT 1 FROM users u WHERE u.id = r.user_id AND u.issuer = 'deleted')      -- an account deleted with code from before this table left them behind
     OR EXISTS (SELECT 1 FROM platform_report_events e WHERE e.report_id = r.report_id AND e.what IN ('declined', 'works') AND e.at < p_now - interval '180 days' AND e.id = (SELECT max(x.id) FROM platform_report_events x WHERE x.report_id = r.report_id));
   GET DIAGNOSTICS n = ROW_COUNT; RETURN n;
 END $$;

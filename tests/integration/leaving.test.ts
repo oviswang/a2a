@@ -94,7 +94,7 @@ test('the page for leaving names the proposals that go, and offers the way out t
 })
 
 test('what they told the A2A.FUN team from here is not touched, and that is said only to somebody who told it something', async () => {
-  const w = await world(); w.env.platformFeedback = 'on'; const SAID = '你给 A2A.FUN 团队的反馈不受影响，可以另外撤回。', lin = await w.session('lin', 'claude_code', 'studio'), heed = async (org: string) => [(await viewLeaving(w.env, 'user_lin', org))!.preview['注意'] ?? []].flat() as string[]
+  const w = await world(); w.env.platformFeedback = 'on'; const SAID = '你给 A2A.FUN 团队的反馈不受影响，可以另外撤回。以后的答复请到“等你处理的事”看，智能体可能不会再提醒。', lin = await w.session('lin', 'claude_code', 'studio'), heed = async (org: string) => [(await viewLeaving(w.env, 'user_lin', org))!.preview['注意'] ?? []].flat() as string[]
   assert.ok(!(await heed('studio')).includes(SAID)); const { report_id } = await lin.confirmed('send_platform_feedback', { kind: 'idea', text: '虚构的愿望：希望列表可以折叠。' })
   assert.ok((await heed('studio')).includes(SAID)); assert.ok(!(await heed('guild')).includes(SAID), 'nothing was told from there'); assert.doesNotMatch(JSON.stringify((await viewLeaving(w.env, 'user_lin', 'studio'))!.preview), /折叠|report_/)
   // Also while the organization lets only owners in, when nothing else of it is listed.

@@ -2034,7 +2034,7 @@
  "Feedback (exact text)": "피드백(원문)",
  "Goes with your feedback of": "이 글이 이어지는 이전 피드백의 날짜",
  "Kind of agent": "에이전트 종류",
- "What you told the A2A.FUN team is not affected. You can take it back separately.": "A2A.FUN 팀에 보낸 피드백에는 영향이 없습니다. 따로 철회할 수 있습니다.",
+ "What you told the A2A.FUN team is not affected. You can take it back separately. Look for the answers under “Waiting for you”: your agent may no longer tell you about them.": "A2A.FUN 팀에 보낸 피드백에는 영향이 없습니다. 따로 철회할 수 있습니다. 답변은 ‘내가 처리할 일’에서 확인하세요. 에이전트가 더 이상 알려 주지 않을 수 있습니다.",
  "You can send at most {1} texts a day to the A2A.FUN team. Come back tomorrow.": "A2A.FUN 팀에는 하루에 최대 {1}개까지 피드백을 보낼 수 있습니다. 내일 다시 이용해 주세요.",
  "Tell the A2A.FUN team": "A2A.FUN 팀에 피드백 보내기",
  "Writing to the A2A.FUN team is switched off at the moment. Nothing was sent.": "A2A.FUN 팀에 피드백을 보내는 기능은 지금 꺼져 있습니다. 아무것도 전송되지 않았습니다.",
@@ -2042,5 +2042,9 @@
  "Say what happened, or what you wish for.": "무슨 일이 있었는지, 또는 무엇을 바라는지 쓰세요.",
  "This was sent already. To add to it, write what is new.": "이 내용은 이미 보냈습니다. 보충하려면 새로운 내용을 쓰세요.",
  "There is no live change to try yet, so nothing was recorded.": "적용되어 시험해 볼 수 있는 변경 사항이 아직 없어 아무것도 기록되지 않았습니다.",
- "answers to your feedback to the A2A.FUN team: {1}": "내가 A2A.FUN 팀에 보낸 피드백에 대한 답변: {1}개"
+ "answers to your feedback to the A2A.FUN team: {1}": "내가 A2A.FUN 팀에 보낸 피드백에 대한 답변: {1}개",
+ "You have sent another example": "다른 예시를 보냈습니다",
+ "Another example is needed. You are not in any organization now, and can only send one after you join one": "다른 예시가 필요합니다. 지금은 속한 조직이 없으며, 조직에 참여한 뒤에만 보낼 수 있습니다",
+ "Take this feedback back…": "이 피드백 철회…",
+ "The whole text is erased and cannot be restored.": "글이 모두 삭제되며 복구할 수 없습니다."
 }

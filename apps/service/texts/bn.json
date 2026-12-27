@@ -2053,7 +2053,7 @@
  "Feedback (exact text)": "মতামত (হুবহু)",
  "Goes with your feedback of": "আপনার যে তারিখের মতামতের সঙ্গে সম্পর্কিত",
  "Kind of agent": "এজেন্টের ধরন",
- "What you told the A2A.FUN team is not affected. You can take it back separately.": "A2A.FUN টিমকে দেওয়া আপনার মতামতে কোনো প্রভাব পড়ে না। সেটি আলাদাভাবে প্রত্যাহার করতে পারেন।",
+ "What you told the A2A.FUN team is not affected. You can take it back separately. Look for the answers under “Waiting for you”: your agent may no longer tell you about them.": "A2A.FUN টিমকে দেওয়া আপনার মতামতে কোনো প্রভাব পড়ে না। সেটি আলাদাভাবে প্রত্যাহার করতে পারেন। উত্তর দেখতে “আপনার অপেক্ষায়” দেখুন, কারণ আপনার এজেন্ট হয়তো আর সেগুলোর কথা জানাবে না।",
  "You can send at most {1} texts a day to the A2A.FUN team. Come back tomorrow.": "আপনি দিনে A2A.FUN টিমকে সর্বোচ্চ {1}টি লেখা পাঠাতে পারেন। আগামীকাল আবার আসুন।",
  "Tell the A2A.FUN team": "A2A.FUN টিমকে মতামত পাঠানো",
  "Writing to the A2A.FUN team is switched off at the moment. Nothing was sent.": "A2A.FUN টিমকে মতামত পাঠানো আপাতত বন্ধ আছে। কিছুই পাঠানো হয়নি।",
@@ -2061,5 +2061,9 @@
  "Say what happened, or what you wish for.": "কী হয়েছে, অথবা আপনি কী চান, তা লিখুন।",
  "This was sent already. To add to it, write what is new.": "এটি আগেই পাঠানো হয়েছে। এতে কিছু যোগ করতে চাইলে শুধু নতুন কথাটুকু লিখুন।",
  "There is no live change to try yet, so nothing was recorded.": "পরীক্ষা করে দেখার মতো কোনো পরিবর্তন এখনো চালু হয়নি, তাই কিছুই রেকর্ড করা হয়নি।",
- "answers to your feedback to the A2A.FUN team: {1}": "A2A.FUN টিমকে দেওয়া আপনার যেসব মতামতের উত্তর এসেছে: {1}টি"
+ "answers to your feedback to the A2A.FUN team: {1}": "A2A.FUN টিমকে দেওয়া আপনার যেসব মতামতের উত্তর এসেছে: {1}টি",
+ "You have sent another example": "আপনি আরেকটি উদাহরণ পাঠিয়েছেন",
+ "Another example is needed. You are not in any organization now, and can only send one after you join one": "আরেকটি উদাহরণ দরকার। আপনি এখন কোনো প্রতিষ্ঠানে নেই। কোনো প্রতিষ্ঠানে যোগ দেওয়ার পরেই তা পাঠাতে পারবেন",
+ "Take this feedback back…": "এই মতামত প্রত্যাহার করুন…",
+ "The whole text is erased and cannot be restored.": "সব লেখা মুছে ফেলা হবে এবং তা আর ফিরিয়ে আনা যাবে না।"
 }

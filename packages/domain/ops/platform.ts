@@ -6,7 +6,7 @@
 import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
-import { DAY, roomForText } from '#core/execute.ts'
+import { DAY, ENDED_NOW, roomForText } from '#core/execute.ts'
 import { alike } from '#core/place.ts'
 import { canonical, dayAt, doUrl, newId } from '#core/util.ts'
 import { substantive } from '#contracts/content-checks.mjs'
@@ -16,18 +16,21 @@ import { input, text } from '../assets/common.ts'
 const LISTED = 50
 const KINDS = { problem: '故障', idea: '想法', security: '安全问题' } as const
 type Kind = keyof typeof KINDS
-/** The newest line. The team's `stopped` says nothing to the person, whose text is taken back by then. */
-export type State = 'received' | 'more_needed' | 'planned' | 'declined' | 'released' | 'works' | 'still_wrong'
-export interface OwnReport { id: string; kind: Kind; text: string | null; expected: string | null; at: Date; state: State; withdrawn: boolean; /** The last word of the team is that it is live. */ canTry: boolean; lines: { what: State; note: string | null; at: Date }[] }
+/** The newest line. The team's `stopped` says nothing to the person, whose text is taken back by then. `example_sent` is no line: another example was needed, and they have sent one. */
+export type State = 'received' | 'more_needed' | 'example_sent' | 'planned' | 'declined' | 'released' | 'works' | 'still_wrong'
+export interface OwnReport { id: string; kind: Kind; text: string | null; expected: string | null; at: Date; state: State; withdrawn: boolean; /** The last word of the team is that it is live. */ canTry: boolean; /** They belong to no organization now, so their agent can send nothing. */ alone: boolean; lines: { what: State; note: string | null; at: Date }[] }
 const byPerson = (what: string): boolean => what === 'works' || what === 'still_wrong'
 
 /** All of this person's own, from every organization, newest first. */
 export async function ownReports(ctx: Ctx): Promise<OwnReport[]> {
-  const rows = await ctx.tx.rows('SELECT report_id, kind, text, expected, created_at, withdrawn_at FROM platform_reports WHERE user_id=$1 ORDER BY created_at DESC, report_id', [ctx.user.id])
+  const rows = await ctx.tx.rows('SELECT report_id, kind, text, expected, again_of, created_at, withdrawn_at FROM platform_reports WHERE user_id=$1 ORDER BY created_at DESC, report_id', [ctx.user.id])
   const events = await ctx.tx.rows(`SELECT report_id, what, note, at FROM platform_report_events WHERE report_id=ANY($1) AND what<>'stopped' ORDER BY id`, [rows.map((r) => r['report_id'])])
+  const alone = !await ctx.tx.one(`SELECT 1 FROM memberships WHERE user_id=$1 AND status='active' LIMIT 1`, [ctx.user.id])
+  /** Another one that goes on from it, also over several steps, was sent since and is still there. */
+  const goesOn = (id: string, since: Date): boolean => rows.some((x) => x['again_of'] === id && (!x['withdrawn_at'] && x['created_at'] > since || goesOn(x['report_id'], since)))
   return rows.map((r) => {
-    const lines = events.filter((e) => e['report_id'] === r['report_id']).map((e) => ({ what: e['what'] as State, note: e['note'] as string | null, at: e['at'] as Date })), withdrawn = !!r['withdrawn_at']
-    return { id: r['report_id'], kind: r['kind'], text: r['text'], expected: r['expected'], at: r['created_at'], state: lines.at(-1)?.what ?? 'received', withdrawn, canTry: !withdrawn && lines.findLast((l) => !byPerson(l.what))?.what === 'released', lines }
+    const lines = events.filter((e) => e['report_id'] === r['report_id']).map((e) => ({ what: e['what'] as State, note: e['note'] as string | null, at: e['at'] as Date })), withdrawn = !!r['withdrawn_at'], last = lines.at(-1)
+    return { id: r['report_id'], kind: r['kind'], text: r['text'], expected: r['expected'], at: r['created_at'], state: !last ? 'received' : last.what === 'more_needed' && goesOn(r['report_id'], last.at) ? 'example_sent' : last.what, withdrawn, alone, canTry: !withdrawn && lines.findLast((l) => !byPerson(l.what))?.what === 'released', lines }
   })
 }
 /** Held until the end, as the team's answer holds it: neither may miss what the other says. */
@@ -40,9 +43,15 @@ export async function answerOwn(ctx: Ctx, id: string, result: 'works' | 'still_w
   if (!r.canTry) fail('PRECONDITION', '还没有上线的改动可以试，所以没有登记。')
   if (r.state !== result) await ctx.tx.run('INSERT INTO platform_report_events(report_id,what,at) VALUES ($1,$2,$3)', [id, result, ctx.now])
 }
-/** Every word of it goes at once, also what the team wrote about it. The row stays a while without any, so that nobody can send more by taking back. */
+/**
+ * Every word of it goes at once, also what the team wrote about it, and the same words where they wait or were agreed to in any connection and organization: an agent could send those later.
+ * The row stays a while without any, so that nobody can send more by taking back.
+ */
 export async function takeBackOwn(ctx: Ctx, id: string): Promise<void> {
-  await holdOwn(ctx, id)
+  // Held before the report, as somebody who hands one in holds them: it is either sent by now, or finds its yes gone.
+  const open = await ctx.tx.rows(`SELECT id, payload FROM confirmations WHERE user_id=$1 AND action='send_platform_feedback' AND status IN ('pending','confirmed') ORDER BY created_at, id FOR UPDATE`, [ctx.user.id])
+  const { text } = await holdOwn(ctx, id)
+  await ctx.tx.run(`${ENDED_NOW(2)} WHERE id=ANY($1)`, [open.filter((c) => alike(c['payload']?.text, text)).map((c) => c['id']), ctx.now])
   await ctx.tx.run('UPDATE platform_reports SET text=NULL, expected=NULL, withdrawn_at=$2 WHERE report_id=$1 AND withdrawn_at IS NULL', [id, ctx.now])
   await ctx.tx.run('UPDATE platform_report_events SET note=NULL WHERE report_id=$1 AND note IS NOT NULL', [id])
 }
@@ -94,7 +103,7 @@ const send = defineOp<Send, unknown>({
 
 const mine = defineOp<Record<string, never>, unknown>({
   name: 'my_platform_feedback', title: '我给 A2A.FUN 团队的反馈', scope: 'user', write: false,
-  description: 'Use when the person asks what became of what they told the A2A.FUN team. Lists their own reports from all their organizations, newest first, at most 50: day, kind and state. released means that the change is live and can be tried in a new conversation; more_needed that the team asks for another example. The texts and what the team wrote stand only on page, which the person opens. Do not guess what a report was about.',
+  description: 'Use when the person asks what became of what they told the A2A.FUN team. Lists their own reports from all their organizations, newest first, at most 50: day, kind and state. released means that the change is live and can be tried in a new conversation; more_needed that the team asks for another example, which example_sent says they have sent. The texts and what the team wrote stand only on page, which the person opens. Do not guess what a report was about.',
   input: input({}),
   handler: async (ctx) => {
     const all = await ownReports(ctx)

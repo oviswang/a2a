@@ -82,3 +82,13 @@ test('find_tools: plain words in English or Chinese lead to the operation, its i
   assert.throws(() => box.inside('run_change_tool', { tool: 'select_org', arguments_json: '{"org_id":"guild"}' }), (e: any) => e.code === 'NEW_SESSION_REQUIRED' && /^这个连接始终使用同一个组织。/.test(e.message)); assert.throws(() => box.inside('run_read_tool', { tool: 'context_status' }), { code: 'NEW_SESSION_REQUIRED' }); assert.throws(() => box.inside('run_read_tool', { tool: 'discover_candidates' }), { code: 'UNTRUSTED_SESSION' })
   for (const bad of [{ query: 7 }, { query: 'x'.repeat(201) }, { q: 'x' }]) assert.throws(() => box.find(bad), { code: 'INVALID' })
 })
+/** What each query led to before there was anything to tell the A2A.FUN team. */
+const OWN = { 'team members': 'list_members set_member_permissions remove_member', 团队成员: 'invite_member list_members set_member_permissions', 'A2A.FUN 组织': 'create_org select_org list_orgs', feedback: 'my_feedback_receipts list_feedback get_my_contributions', 反馈结果: 'my_feedback_receipts list_feedback get_my_contributions',
+  'ask the team': 'report_model_version leave_question list_orgs', 'add team member': 'invite_member list_members set_member_permissions', 'tell our maintainer': 'assign_maintainer get_my_contributions record_follow_up', 'A2A team members': 'set_member_permissions remove_member invite_member', 安全问题: 'list_issues close_issue split_issue' }
+test('find_tools: what is for the A2A.FUN team takes no place from the organization\'s own team, and is found by naming A2A.FUN or its team', () => {
+  const best = (query: string, platform: boolean): string[] => (box.find({ query }, true, true, platform) as any).matches.map((m: any) => m.name)
+  for (const [query, want] of Object.entries(OWN)) for (const platform of [true, false]) assert.equal(best(query, platform).join(' '), want, `${query}, ${platform}`)
+  for (const query of ['tell A2A.FUN that search is broken', '给 A2A.FUN 提建议', '平台有个故障', 'report a security hole in A2A.FUN', 'I have a wish for the platform']) { assert.equal(best(query, true)[0], 'send_platform_feedback', query); assert.ok(best(query, false).every((n) => !n.endsWith('_platform_feedback')), query) }
+  // Switched off, one's own reports are still named, and found by the exact name.
+  for (const n of ['my_platform_feedback', 'withdraw_platform_feedback', 'retest_platform_feedback']) { assert.deepEqual(best(n, false), [n]); assert.ok((box.find({}, true, true, false) as any).others.some((o: any) => o.name === n)) }
+})

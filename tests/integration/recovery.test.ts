@@ -47,6 +47,7 @@ before(async () => {
     // What two people told the A2A.FUN team. Its words do not come back.
     await x.query(`INSERT INTO platform_reports(report_id,user_id,from_org,kind,text,expected,client_kind,created_at) VALUES ('rep_1','user_large-p2','large','problem','WORDS TO THE TEAM','EXPECTED WORDS','codex',now()), ('rep_2','user_one-p1','one','security','WORDS TO THE TEAM',NULL,'codex',now())`)
     await x.query(`INSERT INTO platform_report_events(report_id,what,note,at) VALUES ('rep_1','more_needed','NOTE OF THE TEAM',now())`)
+    for (const [id, status] of [['waits', 'pending'], ['agreed', 'confirmed']]) await x.query(`INSERT INTO confirmations(id,org_id,user_id,connection_id,connection_epoch,membership_epoch,action,payload,preview,digest,status,expires_at) VALUES ($1,'large','user_large-p1','conn_owner',1,1,'send_platform_feedback','{"text":"WORDS NOT SENT YET"}','{"text":"WORDS NOT SENT YET"}','d',$2,now()+interval '1 day')`, [id, status])
     await x.query('ANALYZE')
   })
   // Nothing may be installed or looked up from here.
@@ -109,6 +110,7 @@ test('restored on a new server, which knows none of the roles: the words to the 
   await withClient(admin.href, async (x) => { await x.query(`CREATE ROLE ${p.owner} LOGIN CREATEROLE`); await x.query(`CREATE DATABASE again OWNER ${p.owner}`) }); await dump(p.source, file); assert.equal(await restore(at(p.owner), file), 3)
   const rows = await withClient(at('postgres'), async (x) => [(await x.query('SELECT report_id, text, expected FROM platform_reports ORDER BY 1')).rows, (await x.query('SELECT what, note FROM platform_report_events')).rows])
   assert.deepEqual(rows, [[{ report_id: 'rep_1', text: null, expected: null }, { report_id: 'rep_2', text: null, expected: null }], [{ what: 'more_needed', note: null }]])
+  assert.deepEqual(await withClient(at('postgres'), async (x) => (await x.query(`SELECT id, status, payload, preview, expires_at<=now() AS over FROM confirmations WHERE action='send_platform_feedback' ORDER BY 1`)).rows), ['agreed', 'waits'].map((id) => ({ id, status: 'cancelled', payload: null, preview: null, over: true })), 'an agent could send them again')
   const w = new World(at('postgres'), new Db(await serviceLogin(at(p.owner), 'a2a_service'), 4)); w.clock = new Date(); w.env.team = ['two-p1@demo.invalid']; const s = await startTestService(w)
   try {
     const b = s.browser('two-p1'); await b.signedIn(await b.open('/signed-in'), 'two-p1'); const page = await b.open('/do/team'); assert.equal(page.status, 200, page.text); assert.match(page.text, /name="r:rep_2"/)

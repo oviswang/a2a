@@ -167,6 +167,30 @@ test('copied words are found in an order and in a note, in any report and not on
   await answerReports(env, 'tia', { ids: ['r2'], what: 'declined', state: stateOf(await rows('r2')), note: own }).then(() => assert.fail(), (e: NotDone) => assert.ok(own.replace(/，/g, '').includes(e.about) && e.about.length === 12))
 })
 
+test('copied words: all of a short report, in any script, and a passage with numbers and names in it', () => {
+  const whole = ['The list is empty after a press', '我在v2版App里点A2A按钮后页面5秒没反应', 'Кнопка не работает после входа', '用MCP查API返回404，换成V2又变成500，用CLI再试还是一样报错E42']
+  for (const t of whole) for (const mine of [t, `目标：${t}。`, t.toUpperCase()]) assert.ok(copied(mine, ['something else', t]), mine)
+  assert.ok(copied('点按钮以后A2A页面5秒没有任何反应，应该马上打开', ['昨天我点按钮以后A2A页面5秒没有任何反应，后来又好了']), 'a passage')
+  // An expression that is all somebody wrote may be needed, and so may a part of a sentence in letters, or a list of names.
+  for (const [mine, theirs] of [['The page should open at once', 'open at'], ['页面打不开时要说明原因', '打不开'], ['Show the list after a press, or say why it is empty', whole[0]!], ['MCP API CLI E42 支持', 'MCP、API、CLI 与 E42 出错']] as const) assert.equal(copied(mine, [theirs]), null, mine)
+})
+
+test('an order that is begun a second time is looked at once more for copied words', async () => {
+  const text = 'The list is empty after a press'; await put('ann', 'o1', 'r1', { text }); const own = ['Say why nothing is shown'], state = stateOf(await rows('r1')); await answer('r1', 'planned', { own })
+  assert.equal((await answer('r1', 'planned', { own, state })).already, true); assert.equal(await why(answer('r1', 'planned', { own: [text], state })), 'copied')
+})
+
+test('the earlier report beside its example: one answer for both, also where the earlier one has that answer already', async () => {
+  await put('ann', 'o1', 'r1'); await answer('r1', 'more_needed'); await put('ann', 'o1', 'r2', { again: 'r1' }); await put('bob', 'o2', 'r3')
+  assert.deepEqual(await answer('r1,r2', 'more_needed'), { already: false }); assert.deepEqual([await stands('r1'), await stands('r2')], ['null:more_needed', 'null:more_needed']); assert.equal((await root.query('SELECT 1 FROM platform_report_events')).rowCount, 2)
+  await answer('r1', 'declined', { note: 'later' }); assert.equal(await why(answer('r1,r3', 'declined', { note: 'later' })), 'done'); const { task } = await answer('r1,r2', 'planned'); assert.deepEqual((await rows('r1', 'r2')).map((r) => r.task), [task, task])
+})
+
+test('the cleaning takes what an account deleted with older code left behind, and nothing else', async () => {
+  await root.query(`INSERT INTO users(id,issuer,subject,alias) VALUES ('gone','deleted','gone','x') ON CONFLICT DO NOTHING`); await put('gone', 'o1', 'r1', {}).catch(() => root.query(`INSERT INTO platform_reports(report_id,user_id,kind,text,client_kind,created_at) VALUES ('r1','gone','problem','left behind','codex',now())`)); await put('ann', 'o1', 'r2')
+  assert.equal(Number((await app('', '', `SELECT clean_platform_reports(now()) AS n`) as { n: number }[])[0]!.n), 1); assert.deepEqual((await root.query('SELECT report_id FROM platform_reports')).rows, [{ report_id: 'r2' }])
+})
+
 // ── The five release cases ──────────────────────────────────────────────────────────────────
 test('merged and not deployed: the version is the one from the beginning, so it is asked once more; an unknown one too; another is written at once', async () => {
   for (const id of ['r1', 'r2', 'r3']) await put('ann', 'o1', id); await answer('r1', 'planned'); await answer('r2', 'planned'); assert.equal((await row('r1')).commit, A)

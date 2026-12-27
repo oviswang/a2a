@@ -90,12 +90,19 @@ export const viewChosen = (env: Env, userId: string, ids: string[], o: { state?:
   return { ...await tx.one('SELECT people, orgs FROM desk_spread($1)', [ids]) as Pick<Chosen, 'people' | 'orgs'>, reports, state }
 })
 
-const bare = (s: string): string => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, ''), DENSE = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]+$/u
-/** The first run of letters and digits in `mine` that also stands in one of `theirs`: 12 in scripts that write much in few signs, 40 in others. Other words for the same thing can only be noticed by reading. */
+const bare = (s: string): string => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, ''), DENSE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/gu
+/** Shorter than this, a whole report is no more than an ordinary expression. */
+const WHOLE = 8
+/**
+ * What of the letters and digits in `mine` also stands in one of `theirs`: all of a report, or the first run of 12 where most of them are of a script that writes much in few signs, and of 40 elsewhere.
+ * A shorter part of a report, and other words for the same thing, can only be noticed by reading.
+ */
 export function copied(mine: string, theirs: string[]): string | null {
-  const m = bare(mine), at = new Map<string, number[]>(); for (let i = m.length - 12; i >= 0; i--) at.set(m.slice(i, i + 12), [i, ...at.get(m.slice(i, i + 12)) ?? []])
-  for (const t of at.size ? theirs.map(bare) : []) for (let k = 0; k + 12 <= t.length; k++) for (const i of at.get(t.slice(k, k + 12)) ?? []) {
-    const n = DENSE.test(m.slice(i, i + 12)) ? 12 : 40; if (i + n <= m.length && t.startsWith(m.slice(i, i + n), k)) return m.slice(i, i + n)
+  const m = bare(mine), all = theirs.map(bare), whole = all.find((t) => t.length >= WHOLE && m.includes(t)); if (whole) return whole
+  const enough = Array.from({ length: Math.max(0, m.length - 11) }, (_, i) => ((m.slice(i, i + 12).match(DENSE)?.length ?? 0) > 6 ? 12 : 40))
+  const at = new Map<string, number[]>(); for (let i = m.length - 12; i >= 0; i--) at.set(m.slice(i, i + 12), [i, ...at.get(m.slice(i, i + 12)) ?? []])
+  for (const t of at.size ? all : []) for (let k = 0; k + 12 <= t.length; k++) for (const i of at.get(t.slice(k, k + 12)) ?? []) {
+    const n = enough[i]!; if (i + n <= m.length && t.startsWith(m.slice(i, i + n), k)) return m.slice(i, i + n)
   }
   return null
 }
@@ -110,13 +117,16 @@ export const checkOwn = (env: Env, userId: string, own: string[]): Promise<void>
 export const answerReports = (env: Env, userId: string, a: { ids: string[]; what: Answer; state: string; note?: string; secret?: boolean; own?: string[]; hours?: number; /** It is live although the version says nothing about it. */ sure?: boolean }): Promise<{ task?: string; already: boolean }> => team(env, userId, async (tx) => {
   await tx.lock('desk')
   const every = await all(tx), chosen = pick(every, a.ids), note = a.note?.trim() || null, last = a.what === 'slip' ? 'planned' : a.what, one = new Set(chosen.map((r) => r.task)).size === 1, [first] = chosen
-  if (chosen.every((r) => r.last === last && (!['more_needed', 'declined'].includes(last) || r.note === note)) && (last !== 'planned' || one)) return { ...(first!.task ? { task: first!.task } : {}), already: true }
+  ownWords(every, a.own ?? [])          // also for a repeat: the page shows them again
+  const told = (r: Report): boolean => r.last === last && (!['more_needed', 'declined'].includes(last) || r.note === note)
+  if (chosen.every(told) && (last !== 'planned' || one)) return { ...(first!.task ? { task: first!.task } : {}), already: true }
   if (a.state !== stateOf(chosen)) throw new NotDone('changed')
-  ownWords(every, [...a.own ?? [], ...(note ? [note] : [])])
+  if (note) ownWords(every, [note])
   if (last === 'released' && !a.sure) { if (!env.commit || chosen.some((r) => !r.commit)) throw new NotDone('no_version'); if (chosen.some((r) => r.commit === env.commit)) throw new NotDone('same_version') }
   if (a.what === 'slip' && !(one && chosen.every((r) => r.last === 'released'))) throw new NotDone('changed')
   const task = a.what === 'planned' ? nextTask(env, every, chosen, !!a.secret) : last === 'planned' ? first!.task : null
   const n = (await tx.one('SELECT desk_answer($1,$2,$3,$4,$5,$6) AS n', [a.ids, last, note, task, last === 'planned' || last === 'released' ? env.commit ?? null : null, a.hours ?? null]))!['n']
-  if (n !== chosen.length) throw new NotDone('changed')          // somebody took one back at this moment: undone for all
+  // An earlier one beside the example that was asked for may have this answer already. Any other that is left out was taken back at this moment: undone for all.
+  if (n !== (last === 'more_needed' || last === 'declined' ? chosen.filter((r) => !told(r)) : chosen).length) throw new NotDone('changed')
   return { ...(task ? { task } : {}), already: false }
 })

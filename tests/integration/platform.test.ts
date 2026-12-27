@@ -148,6 +148,31 @@ test('withdrawal: every word goes at once from tables, answers and what the team
   await rejects(s.call('retest_platform_feedback', { report_id: id, result: 'works' }), 'PRECONDITION'); await rejects(s.call('send_platform_feedback', report({ again_of: id })), 'NOT_FOUND')
 })
 
+test('withdrawal: the same words agreed to with another agent end with it, so that no later call sends them again', async () => {
+  const s = await fresh('askja'), other = await w.session('askja', 'claude_code', 'guild'), i = report({ text: '两个智能体都写了的虚构反馈，讲的是铂色刺猬。' }), twins: [Session, string][] = []
+  for (const x of [s, other]) { const p = await x.call('send_platform_feedback', i); await x.approve(p.intent_id); twins.push([x, p.intent_id]) }
+  const apart = await s.call('send_platform_feedback', report({ text: '另一件事，讲的是锡色蜗牛。' }))
+  const { report_id: id } = await s.call('send_platform_feedback', {}, { intentId: twins[0]![1] }), again = () => other.call('send_platform_feedback', {}, { intentId: twins[1]![1] })
+  assert.equal((await rejects(again(), 'CONFLICT')).message, '这份反馈已经发过了。要补充，请写出新的内容。'); assert.deepEqual((await traces('铂色刺猬')).sort(), ['confirmations', 'platform_reports'])
+  const was = await count(); await takeBackReport(w.env, 'user_askja', id); assert.deepEqual(await traces('铂色刺猬'), []); await rejects(again(), 'CONFLICT'); assert.deepEqual([await count(), await traces('铂色刺猬')], [was, []])
+  assert.deepEqual(await traces('锡色蜗牛'), ['confirmations'], 'other words go on waiting'); await decideConfirmation(w.env, 'user_askja', apart.intent_id, 'deny', apart.digest)
+})
+test('withdrawal while the same words are handed in with another agent: whichever is first, no word is left and nothing is sent', async () => {
+  for (let k = 0; k < 5; k++) {
+    if (k === 4) w.advance(DAY + 1)
+    const s = await fresh('birk'), other = await w.session('birk', 'claude_code', 'studio'), i = report({ text: `同时进行的虚构反馈第 ${k} 次，讲的是镍色蜥蜴。` }), p = await other.call('send_platform_feedback', i); await other.approve(p.intent_id); const { report_id: id } = await s.confirmed('send_platform_feedback', i), was = await count()
+    const [back, late] = await Promise.allSettled([takeBackReport(w.env, 'user_birk', id), other.call('send_platform_feedback', {}, { intentId: p.intent_id })]); assert.deepEqual([back.status, late.status, (late as PromiseRejectedResult).reason.code], ['fulfilled', 'rejected', 'CONFLICT'])
+    assert.deepEqual([await traces('镍色蜥蜴'), await count()], [[], was])
+  }
+})
+
+test('another example was asked for and sent: that is said until it is answered, also over two steps, and no longer once it is taken back', async () => {
+  const s = await fresh('askja'), { report_id: id } = await sent(s), state = async () => (await mine(s, id))!['state']; await says(id, 'more_needed', '在哪一页？'); assert.equal(await state(), 'more_needed'); w.advance(1)
+  const { report_id: next } = await sent(s, { again_of: id }); assert.equal(await state(), 'example_sent'); await says(next, 'more_needed'); assert.deepEqual([await state(), (await mine(s, next))!['state']], ['example_sent', 'more_needed'], 'the newest one waits for them'); w.advance(1)
+  const { report_id: last } = await sent(s, { again_of: next }); await s.call('withdraw_platform_feedback', { report_id: next }); assert.equal(await state(), 'example_sent'); await says(last, 'released'); await s.call('retest_platform_feedback', { report_id: last, result: 'works' }); assert.equal(await state(), 'example_sent')
+  await s.call('withdraw_platform_feedback', { report_id: last }); assert.equal(await state(), 'more_needed'); w.advance(1); await sent(s, { again_of: id }); w.advance(1); await says(id, 'declined'); await says(id, 'more_needed'); assert.equal(await state(), 'more_needed', 'asked once more')
+})
+
 test('an answer of the team and a withdrawal at the same moment: whichever is first, no word is left', async () => {
   const s = await fresh('birk')
   for (let k = 0; k < 5; k++) {

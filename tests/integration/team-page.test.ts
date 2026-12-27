@@ -159,3 +159,39 @@ test('a long list shows its first fifty and says how many there are; the results
   let p = await list(b); says(p, zh.first(52)); assert.equal([...main(p).matchAll(/type="checkbox"/g)].length, 50); silent(p, zh.results); w.clock = new Date(Date.now() + 29 * 86_400_000); const later = await reader('mei'); says(await list(later), zh.noFigures)
   await w.sql(`INSERT INTO platform_report_events(report_id,what,task,hours,at) VALUES ('n1','planned','2026-W01-1',NULL,now()),('n1','released','2026-W01-1',2.5,now())`); await found('n1', 'works'); says(await list(later), zh.figures({ tasks: 1, tried: 1, confirmed: 1, cameBack: 0, hours: 2.5, share: 100 }))
 })
+
+test('the order is lost after the press: it is written again under its number, nothing is noted and nobody reads anything else', async () => {
+  const b = await reader('mei'); await report('r1', { text: 'The list is empty after a press' }); await report('r2'); await report('s1', { kind: 'security' }); await start(b, ['r1', 'r2']); await start(b, ['s1']); const was = await events(), task = await taskOf('r1')
+  let p = await press(b, await list(b), 'rewrite', ['r1', 'r2']); says(p, zh.rewriting); says(p, 'The list is empty'); silent(p, zh.secret); assert.equal((await press(b, p, 'order', ['r1', 'r2'], { goal: 'The list is empty after a press' })).status, 400)
+  p = await press(b, p, 'order', ['r1', 'r2'], { goal: 'Say why nothing is shown' }); assert.equal(p.status, 200); says(p, zh.rewritten(task)); says(p, '目标：Say why nothing is shown'); assert.doesNotMatch(main(p), /value="start"/); assert.match(main(p), /data-copy="order"/); assert.match(p.headers.get('content-security-policy')!, /script-src 'self'/); silent(p, 'The list is empty')
+  p = await press(b, p, 'edit', ['r1', 'r2']); says(p, 'Say why nothing is shown'); says(p, zh.rewriting)
+  // With the week full as well, and a task that must stay out of sight stays one.
+  for (const id of ['r3', 'r4']) { await report(id); await start(b, [id]) } p = await press(b, await press(b, await list(b), 'rewrite', ['r1', 'r2']), 'order', ['r1', 'r2'], { goal: 'Once more' }); assert.equal(p.status, 200)
+  p = await press(b, await press(b, await list(b), 'rewrite', ['s1']), 'order', ['s1'], { goal: 'Once more' }); says(p, zh.orderSecurity); says(p, '第三步：不推送')
+  assert.deepEqual((await events()).slice(0, was.length), was); assert.equal((await events()).length, was.length + 2); assert.equal(await taskOf('r1'), task)
+})
+
+test('with the week full, what would show others a hole can still be begun: the page with the tick opens and says so', async () => {
+  const b = await reader('mei'); for (const id of ['r1', 'r2', 'r3', 'r4']) await report(id); for (const id of ['r1', 'r2', 'r3']) await start(b, [id])
+  let p = await press(b, await list(b), 'plan', ['r4']); assert.equal(p.status, 409); says(p, zh.weekFull); says(p, zh.secret); assert.equal((await press(b, p, 'order', ['r4'], { goal: 'Own words' })).status, 409); assert.equal((await events()).length, 3)
+  p = await press(b, p, 'order', ['r4'], { goal: 'Own words', secret: 'yes' }); assert.equal(p.status, 200); await press(b, p, 'start', ['r4']); assert.match(await taskOf('r4'), /-S1$/)
+})
+
+test('the way back keeps the ticks, and every page with something to lose says how it is lost', async () => {
+  const b = await reader('mei'), ticks = (p: Page) => [...main(p).matchAll(/<input type="checkbox" name="r:([^"]+)" value="yes" checked>/g)].map((m) => m[1]).sort(); for (const id of ['r1', 'r2', 'r3']) await report(id); await press(b, await press(b, await list(b), 'declined', ['r3']), 'say', ['r3'])
+  let p = await list(b); assert.deepEqual(ticks(p), []); says(p, zh.signedIn)
+  for (const step of ['plan', 'more']) { p = await press(b, await list(b), step, ['r1', 'r2']); says(p, zh.noBack); says(p, zh.signedIn); assert.match(main(p), /value="back" formnovalidate>/); p = await press(b, p, 'back', ['r1', 'r2']); assert.equal(p.status, 200); assert.deepEqual(ticks(p), ['r1', 'r2']); assert.doesNotMatch(main(p), /<details open>/) }
+  p = await order(b, ['r1']); says(p, zh.noBack); says(p, zh.signedIn); p = await press(b, await press(b, await list(b), 'plan', ['r3']), 'back', ['r3']); assert.deepEqual(ticks(p), ['r3']); assert.match(main(p), /<details open><summary>已经答复的/, 'not out of sight'); assert.equal((await events()).length, 1)
+})
+
+test('from the request for an example until it works: the earlier report stands beside the example, and one order and one answer are for both', async () => {
+  const b = await reader('mei'), lin = await reader('lin'), line = async () => /href="\/do\/platform">([^]*?)<\/a>/.exec((await lin.open('/do')).text)![1]!; await report('e1', { text: 'Something did not work' }); await report('zz', { user: 'zhou' }); await press(b, await press(b, await list(b), 'more', ['e1']), 'say', ['e1'], { note: '在哪一页？' }); assert.match(await line(), /还需要一个例子/)
+  await w.sql(`INSERT INTO platform_reports(report_id,user_id,from_org,kind,text,client_kind,again_of,created_at) VALUES ('e2','user_lin','studio','problem','The list stays empty','codex','e1',now()+interval '1 second')`)
+  assert.match(await line(), /已收到，还没有答复/); const own = (await lin.open('/do/platform')).text; assert.match(own, /你已经补充了一个例子/)
+  let p = await list(b); silent(p, zh.answered(1)); assert.ok(main(p).indexOf('Something did not') < main(p).indexOf('The list stays empty')); p = await press(b, await press(b, p, 'plan', ['e1', 'e2']), 'order', ['e1', 'e2'], { goal: 'Say why nothing is shown' }); await press(b, p, 'start', ['e1', 'e2']); assert.equal(await taskOf('e1'), await taskOf('e2'))
+  w.env.commit = B; await press(b, await list(b), 'live', ['e1', 'e2']); assert.deepEqual((await events()).slice(-2), ['e1:released', 'e2:released']); assert.match(await line(), /已上线。/)
+  const page = await lin.open('/do/platform'), csrf = /name="csrf" value="([^"]+)"/.exec(page.text)![1]!; for (const id of ['e1', 'e2']) await lin.open('/do/platform', { method: 'POST', body: new URLSearchParams({ csrf, report: id, step: 'works' }) }); assert.match(await line(), /你说已经好了/)
+  // Answered alone, the example leaves the earlier one as it is, and nobody is asked for another any more. A security problem takes the earlier one along in its own form.
+  await report('f1'); await press(b, await press(b, await list(b), 'more', ['f1']), 'say', ['f1']); await w.sql(`INSERT INTO platform_reports(report_id,user_id,from_org,kind,text,client_kind,again_of,created_at) VALUES ('f2','user_lin','studio','security','A hole','codex','f1',now()+interval '1 second')`)
+  p = await list(b); const c = await press(b, p, 'plan', ['f1', 'f2']); assert.equal(c.status, 200); says(c, 'Words of f1'); await press(b, await press(b, p, 'declined', ['f1', 'f2']), 'say', ['f1', 'f2']); assert.deepEqual((await events()).slice(-2), ['f1:declined', 'f2:declined'])
+})

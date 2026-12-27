@@ -2034,7 +2034,7 @@
  "Feedback (exact text)": "Góp ý (nguyên văn)",
  "Goes with your feedback of": "Tiếp nối góp ý ngày",
  "Kind of agent": "Loại AI agent",
- "What you told the A2A.FUN team is not affected. You can take it back separately.": "Góp ý bạn đã gửi cho đội ngũ A2A.FUN không bị ảnh hưởng. Bạn có thể rút lại riêng.",
+ "What you told the A2A.FUN team is not affected. You can take it back separately. Look for the answers under “Waiting for you”: your agent may no longer tell you about them.": "Góp ý bạn đã gửi cho đội ngũ A2A.FUN không bị ảnh hưởng. Bạn có thể rút lại riêng. Hãy xem câu trả lời trong “Đang chờ bạn”, vì AI agent của bạn có thể không còn báo cho bạn nữa.",
  "You can send at most {1} texts a day to the A2A.FUN team. Come back tomorrow.": "Mỗi ngày bạn có thể gửi nhiều nhất {1} góp ý cho đội ngũ A2A.FUN. Hãy quay lại vào ngày mai.",
  "Tell the A2A.FUN team": "Gửi góp ý cho đội ngũ A2A.FUN",
  "Writing to the A2A.FUN team is switched off at the moment. Nothing was sent.": "Tính năng gửi góp ý cho đội ngũ A2A.FUN hiện đang tắt. Không có gì được gửi đi.",
@@ -2042,5 +2042,9 @@
  "Say what happened, or what you wish for.": "Hãy cho biết điều gì đã xảy ra, hoặc bạn mong muốn điều gì.",
  "This was sent already. To add to it, write what is new.": "Góp ý này đã được gửi rồi. Để bổ sung, hãy viết nội dung mới.",
  "There is no live change to try yet, so nothing was recorded.": "Chưa có thay đổi nào được áp dụng để thử, nên không có gì được ghi nhận.",
- "answers to your feedback to the A2A.FUN team: {1}": "số câu trả lời cho góp ý bạn đã gửi đội ngũ A2A.FUN: {1}"
+ "answers to your feedback to the A2A.FUN team: {1}": "số câu trả lời cho góp ý bạn đã gửi đội ngũ A2A.FUN: {1}",
+ "You have sent another example": "Bạn đã gửi thêm một ví dụ",
+ "Another example is needed. You are not in any organization now, and can only send one after you join one": "Cần thêm một ví dụ khác. Hiện bạn không thuộc tổ chức nào và chỉ gửi được sau khi tham gia một tổ chức",
+ "Take this feedback back…": "Rút lại góp ý này…",
+ "The whole text is erased and cannot be restored.": "Toàn bộ văn bản sẽ bị xóa và không thể khôi phục."
 }

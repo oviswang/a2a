@@ -22,7 +22,7 @@ import { serviceLogin } from './service-login.ts'
 /** Left out of every backup. */
 const LEFT_OUT = ['oauth_store', 'web_sessions']
 /** What a restore changes on purpose, see backup.ts. Everything else has to be the same. */
-const CHANGED: Record<string, string[]> = { connections: ['status', 'epoch', 'revoked_at'], contexts: ['closed_at'], context_intents: ['status'], confirmations: ['expires_at'], download_tickets: ['expires_at'], invitations: ['status'], connector_grants: ['status', 'inactive_since'], orgs: ['rights_epoch', 'access_paused', 'writes_paused', 'exports_paused', 'connectors_paused'], platform_reports: ['text', 'expected'], platform_report_events: ['note'] }
+const CHANGED: Record<string, string[]> = { connections: ['status', 'epoch', 'revoked_at'], contexts: ['closed_at'], context_intents: ['status'], confirmations: ['expires_at', 'status', 'payload', 'preview'], download_tickets: ['expires_at'], invitations: ['status'], connector_grants: ['status', 'inactive_since'], orgs: ['rights_epoch', 'access_paused', 'writes_paused', 'exports_paused', 'connectors_paused'], platform_reports: ['text', 'expected'], platform_report_events: ['note'] }
 /** When something was recorded, as opposed to when it ends or begins to hold. */
 const RECORDED = ['created_at', 'at', 'received_at', 'submitted_at', 'recorded_at', 'confirmed_at', 'updated_at', 'requested_at', 'moved_at', 'joined_at']
 

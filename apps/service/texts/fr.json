@@ -2072,7 +2072,7 @@
  "Feedback (exact text)": "Retour (texte exact)",
  "Goes with your feedback of": "Fait suite à votre retour du",
  "Kind of agent": "Type d’agent",
- "What you told the A2A.FUN team is not affected. You can take it back separately.": "Ce que vous avez envoyé à l’équipe A2A.FUN n’est pas concerné. Vous pouvez le retirer séparément.",
+ "What you told the A2A.FUN team is not affected. You can take it back separately. Look for the answers under “Waiting for you”: your agent may no longer tell you about them.": "Ce que vous avez envoyé à l’équipe A2A.FUN n’est pas concerné. Vous pouvez le retirer séparément. Consultez les réponses dans « En attente de votre action » : votre agent ne vous les signalera peut-être plus.",
  "You can send at most {1} texts a day to the A2A.FUN team. Come back tomorrow.": "Vous pouvez envoyer au maximum {1} textes par jour à l’équipe A2A.FUN. Revenez demain.",
  "Tell the A2A.FUN team": "Faire un retour à l’équipe A2A.FUN",
  "Writing to the A2A.FUN team is switched off at the moment. Nothing was sent.": "L’envoi de textes à l’équipe A2A.FUN est désactivé pour le moment. Rien n’a été envoyé.",
@@ -2080,5 +2080,9 @@
  "Say what happened, or what you wish for.": "Indiquez ce qui s’est passé, ou ce que vous souhaitez.",
  "This was sent already. To add to it, write what is new.": "Ce texte a déjà été envoyé. Pour le compléter, écrivez ce qui est nouveau.",
  "There is no live change to try yet, so nothing was recorded.": "Aucune modification à essayer n’est encore en ligne, donc rien n’a été enregistré.",
- "answers to your feedback to the A2A.FUN team: {1}": "réponses à vos retours à l’équipe A2A.FUN : {1}"
+ "answers to your feedback to the A2A.FUN team: {1}": "réponses à vos retours à l’équipe A2A.FUN : {1}",
+ "You have sent another example": "Vous avez envoyé un autre exemple",
+ "Another example is needed. You are not in any organization now, and can only send one after you join one": "Il faut un autre exemple. Vous ne faites actuellement partie d’aucune organisation et ne pourrez en envoyer un qu’après en avoir rejoint une",
+ "Take this feedback back…": "Retirer ce retour…",
+ "The whole text is erased and cannot be restored.": "Tout le texte est effacé et ne peut pas être rétabli."
 }

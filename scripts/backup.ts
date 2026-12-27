@@ -81,6 +81,7 @@ const OPEN: readonly [from: string, says: string][] = [
   ['connections WHERE status=\'active\'', 'connections still work'], ['contexts WHERE closed_at IS NULL', 'sessions are still open'], ['context_intents WHERE status IN (\'pending\',\'approved\')', 'sessions can still be opened'],
   ['confirmations WHERE expires_at>now()', 'confirmations can still be used'], ['download_tickets WHERE expires_at>now()', 'downloads can still be fetched'], ['invitations WHERE status=\'pending\'', 'invitations can still be used'],
   ['connector_grants WHERE status=\'active\'', 'business connections still work'], ['orgs WHERE (access_paused AND writes_paused AND exports_paused AND connectors_paused) IS NOT TRUE', 'organizations are not paused'],
+  [`confirmations WHERE action='send_platform_feedback' AND (payload IS NOT NULL OR preview IS NOT NULL)`, 'reports to the A2A.FUN team that wait or were agreed to still hold their words'],
   ['platform_reports WHERE text IS NOT NULL OR expected IS NOT NULL', 'reports to the A2A.FUN team still hold their words'], ['platform_report_events WHERE note IS NOT NULL', 'notes of the A2A.FUN team are still there'],
 ]
 /** Reads back what a restore has done: how many organizations there are, or an error that names what is still open. Changes nothing. */
@@ -95,12 +96,17 @@ const paused = (url: string): Promise<number> => withClient(url, async (c) => {
   return orgs
 })
 
-/** Empties the texts and notes of everything that people told the A2A.FUN team. How each one stands is kept, so the team can ask for another example. Answers how many held a text. */
-export const forgetReports = (url: string): Promise<number> => withClient(url, async (c) => {
+/**
+ * Empties the texts and notes of everything that people told the A2A.FUN team. How each one stands is kept, so the team can ask for another example. What waited for a yes or had one ends as well:
+ * it may have been sent and taken back since, and an agent would send it again. For the person its time is over, as after a restore. Answers how many of each held a text.
+ */
+export const forgetReports = (url: string): Promise<{ sent: number; waiting: number }> => withClient(url, async (c) => {
   await c.query('BEGIN')
-  const n = (await c.query('UPDATE platform_reports SET text=NULL, expected=NULL WHERE text IS NOT NULL OR expected IS NOT NULL')).rowCount ?? 0
-  await c.query('UPDATE platform_report_events SET note=NULL WHERE note IS NOT NULL'); await c.query('COMMIT')
-  return n
+  const sent = (await c.query('UPDATE platform_reports SET text=NULL, expected=NULL WHERE text IS NOT NULL OR expected IS NOT NULL')).rowCount ?? 0
+  await c.query('UPDATE platform_report_events SET note=NULL WHERE note IS NOT NULL')
+  const waiting = (await c.query(`UPDATE confirmations SET status='cancelled', payload=NULL, preview=NULL, expires_at=least(expires_at,now()) WHERE action='send_platform_feedback' AND (payload IS NOT NULL OR preview IS NOT NULL)`)).rowCount ?? 0
+  await c.query('COMMIT')
+  return { sent, waiting }
 })
 
 /** Answers how many organizations came back, each of them paused. */
@@ -139,6 +145,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const url = process.env['MIGRATE_DATABASE_URL'], [, , what, file] = process.argv
   if (what === 'forget-reports' ? !url : !file || (what !== 'prune' && (!url || (what !== 'dump' && what !== 'restore')))) { console.error('MIGRATE_DATABASE_URL=<owner> node scripts/backup.ts dump|restore <file>, prune <folder> or forget-reports'); process.exit(2) }
   const tidy = (folder: string) => { for (const n of prune(folder)) console.log(`deleted ${n}: copies are kept for ${BACKUP_DAYS} days at most`) }
-  try { if (what === 'forget-reports') console.log(`✓ 给团队的反馈已清空原文和答复里的话：${await forgetReports(url!)} 份有原文。每份的状态保留。0 份表示本来就没有原文。`)
+  try { if (what === 'forget-reports') { const { sent, waiting } = await forgetReports(url!); console.log(`✓ 给团队的反馈已清空原文和答复里的话：${sent} 份有原文。每份的状态保留。0 份表示本来就没有原文。\n✓ 还没有发出的反馈已作废并清空：${waiting} 份。`) }
     else if (what === 'prune') { tidy(file!); console.log('done') } else if (what === 'dump') { await dump(url!, file!); tidy(dirname(file!)); console.log('done') } else { const n = await restore(url!, file!); console.log(`done. Checked: all ${n} organizations are paused, and no earlier connection, session, confirmation or invitation can be used`) } } catch (e) { console.error((e as Error).message); process.exit(1) }
 }

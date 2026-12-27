@@ -103,7 +103,7 @@ export function pieces({ send, field, csrf, whoami }: PageKit) {
   const written = (res: Response, v: Obj, key: string): Html => html`<div class="preview">${describe(v, key, tagOf(res), 'record')}</div>`
   /** What somebody typed in several lines keeps them. */
   const said = (x: unknown): Html => html`<span class="said">${x}</span>`
-  const more = (title: Text, body: Html): Html => html`<details><summary>${title}</summary>${body}</details>`
+  const more = (title: Text, body: Html, open = false): Html => html`<details${open && ' open'}><summary>${title}</summary>${body}</details>`
   const go = (res: Response, href: string, title: Text, note: Text): Html => html`<a class="go" href="${href}">${strong(title, tagOf(res))}<small>${note}</small></a>`
   const option = (name: string, value: string, title: Text, was: string, note: Text = '') => html`<label class="option"><input type="radio" name="${name}" value="${value}" required${was === value && html` checked`}> ${title}${note && html`<small>${note}</small>`}</label>`
   const tick = (name: string, title: Text, was: string) => html`<label class="option"><input type="checkbox" name="${name}" value="yes"${was === 'yes' && html` checked`}> ${title}</label>`

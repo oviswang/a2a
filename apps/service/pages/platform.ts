@@ -18,11 +18,13 @@ type Report = Awaited<ReturnType<typeof viewReports>>[number]
 const KIND: Record<string, readonly [zh: string, en: string]> = { problem: ['故障', 'Problem'], idea: ['想法', 'Idea'], security: ['安全问题', 'Security problem'] }
 const STATE: Record<State, readonly [zh: string, en: string]> = {
   received: ['已收到，还没有答复', 'Received, no answer yet'], more_needed: ['还需要一个例子。请让你的智能体再说一次', 'Another example is needed. Please ask your agent to describe it once more'],
-  planned: ['正在处理', 'Being worked on'], declined: ['这次不改', 'Will not be changed for now'], released: ['已上线。请新开一个对话，把当时没做成的事再试一次', 'It is live. Please start a new conversation and try again what did not work then'],
+  example_sent: ['你已经补充了一个例子', 'You have sent another example'], planned: ['正在处理', 'Being worked on'], declined: ['这次不改', 'Will not be changed for now'], released: ['已上线。请新开一个对话，把当时没做成的事再试一次', 'It is live. Please start a new conversation and try again what did not work then'],
   works: ['你说已经好了', 'You said that it works now'], still_wrong: ['你说还是不对，已重新打开', 'You said that it is still not right, so it is open again'],
 }
+/** Whoever belongs to no organization has no agent that could send one. */
+const ALONE = ['还需要一个例子。你现在不在任何组织里，加入一个组织以后才能发送', 'Another example is needed. You are not in any organization now, and can only send one after you join one'] as const
 /** How a report stands, in one line. */
-const stands = (res: Response, r: Report): string => { const t = inLang(res); return r.withdrawn ? t('已撤回，这里的文字已清除。备份里最多还保留 30 天。', 'Taken back, and the text here is erased. Backups can hold it for up to 30 days more.') : t(...STATE[r.state]) }
+const stands = (res: Response, r: Report): string => { const t = inLang(res); return r.withdrawn ? t('已撤回，这里的文字已清除。备份里最多还保留 30 天。', 'Taken back, and the text here is erased. Backups can hold it for up to 30 days more.') : t(...(r.state === 'more_needed' && r.alone ? ALONE : STATE[r.state])) }
 
 /** For /do: the way to the own reports, with the one that changed last, and before it one that waits for them: to be tried again, or for another example. Nothing for whoever never wrote one. */
 export async function reportsLink(env: Env, res: Response, me: WebSession): Promise<Html | false> {
@@ -39,14 +41,16 @@ export function feedbackSwitch(res: Response, csrf: Html, org: { id: string; nam
 }
 
 export function platformPages(env: Env, kit: PageKit): express.Router {
-  const r = express.Router(), { send, field, signedIn, posted, csrf } = kit, { facts, said, nav, notice, orAgain } = pieces(kit)
+  const r = express.Router(), { send, field, signedIn, posted, csrf } = kit, { facts, said, more, nav, notice, orAgain } = pieces(kit)
   const one = (res: Response, me: WebSession, x: Report, open: boolean): Html => {
     const t = inLang(res), tag = tagOf(res), gone = t('文字已清除', 'The text is erased'), button = (step: string, text: string, plain = false) => html`<button${plain && html` class="plain"`} name="step" value="${step}">${text}</button>`
+    const form = (body: Html) => html`<form method="post" action="/do/platform">${csrf(me)}<input type="hidden" name="report" value="${x.id}">${body}</form>`
     const tries = x.canTry && html`${x.state !== 'works' && button('works', t('现在好了', 'It works now'))}${x.state !== 'still_wrong' && button('still_wrong', t('还是不对', 'Still not right'))}`
     return html`<details class="text"${open && html` open`}><summary><strong>${x.text === null ? gone : theirs(brief(x.text), tag)}</strong><small>${apart([day(x.at, tag), t(...KIND[x.kind]!), stands(res, x)], tag)}</small></summary>
       ${!x.withdrawn && html`<div class="preview"><p>${x.text === null ? gone : said(theirs(x.text, tag))}</p>${x.expected !== null && html`<p><strong>${t('应该怎样', 'What should have happened')}</strong><br>${said(theirs(x.expected, tag))}</p>`}</div>`}
       ${!!x.lines.length && facts(x.lines.map((l) => [day(l.at, tag), html`${t(...STATE[l.what])}${l.note !== null && html`<br><span class="muted">${t('团队的说明', 'What the team says')}</span><br>${said(theirs(l.note, tag))}`}`]))}
-      ${!x.withdrawn && html`<form method="post" action="/do/platform">${csrf(me)}<input type="hidden" name="report" value="${x.id}">${tries && html`<div class="actions">${tries}</div>`}<div class="actions">${button('withdraw', t('撤回，清除文字', 'Take it back and erase the text'), true)}</div></form>`}</details>`
+      ${tries && form(html`<div class="actions">${tries}</div>`)}
+      ${!x.withdrawn && more(t('撤回这份反馈…', 'Take this feedback back…'), form(html`<p>${t('文字会全部清除，不能恢复。', 'The whole text is erased and cannot be restored.')}</p><div class="actions">${button('withdraw', t('撤回，清除文字', 'Take it back and erase the text'), true)}</div>`))}</details>`
   }
   async function page(res: Response, me: WebSession, tried?: Tried): Promise<void> {
     const all = await viewReports(env, me.userId), t = inLang(res), which = tried?.was('report')

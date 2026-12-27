@@ -2034,7 +2034,7 @@
  "Feedback (exact text)": "Maklum balas (teks asal)",
  "Goes with your feedback of": "Susulan kepada maklum balas anda pada",
  "Kind of agent": "Jenis ejen AI",
- "What you told the A2A.FUN team is not affected. You can take it back separately.": "Maklum balas anda untuk pasukan A2A.FUN tidak terjejas. Anda boleh menariknya balik secara berasingan.",
+ "What you told the A2A.FUN team is not affected. You can take it back separately. Look for the answers under “Waiting for you”: your agent may no longer tell you about them.": "Maklum balas anda untuk pasukan A2A.FUN tidak terjejas. Anda boleh menariknya balik secara berasingan. Lihat jawapannya dalam “Menunggu anda”, kerana ejen AI anda mungkin tidak lagi memberitahu anda tentangnya.",
  "You can send at most {1} texts a day to the A2A.FUN team. Come back tomorrow.": "Anda boleh menghantar paling banyak {1} teks sehari kepada pasukan A2A.FUN. Kembali esok.",
  "Tell the A2A.FUN team": "Hantar maklum balas kepada pasukan A2A.FUN",
  "Writing to the A2A.FUN team is switched off at the moment. Nothing was sent.": "Penghantaran maklum balas kepada pasukan A2A.FUN dimatikan buat masa ini. Tiada apa-apa dihantar.",
@@ -2042,5 +2042,9 @@
  "Say what happened, or what you wish for.": "Nyatakan apa yang berlaku, atau apa yang anda inginkan.",
  "This was sent already. To add to it, write what is new.": "Ini sudah pernah dihantar. Untuk menambah maklumat, tulis bahagian yang baharu.",
  "There is no live change to try yet, so nothing was recorded.": "Belum ada perubahan yang dilancarkan untuk dicuba, jadi tiada apa-apa direkodkan.",
- "answers to your feedback to the A2A.FUN team: {1}": "jawapan kepada maklum balas anda untuk pasukan A2A.FUN: {1}"
+ "answers to your feedback to the A2A.FUN team: {1}": "jawapan kepada maklum balas anda untuk pasukan A2A.FUN: {1}",
+ "You have sent another example": "Anda sudah menghantar satu contoh lagi",
+ "Another example is needed. You are not in any organization now, and can only send one after you join one": "Satu contoh lagi diperlukan. Anda kini bukan ahli mana-mana organisasi dan hanya boleh menghantarnya selepas menyertai sebuah organisasi",
+ "Take this feedback back…": "Tarik balik maklum balas ini…",
+ "The whole text is erased and cannot be restored.": "Semua teks dipadamkan dan tidak boleh dipulihkan."
 }

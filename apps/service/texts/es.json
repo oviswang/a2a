@@ -2072,7 +2072,7 @@
  "Feedback (exact text)": "Comentario (texto exacto)",
  "Goes with your feedback of": "Continuación de tu comentario del",
  "Kind of agent": "Tipo de agente",
- "What you told the A2A.FUN team is not affected. You can take it back separately.": "Lo que enviaste al equipo de A2A.FUN no se ve afectado. Puedes retirarlo por separado.",
+ "What you told the A2A.FUN team is not affected. You can take it back separately. Look for the answers under “Waiting for you”: your agent may no longer tell you about them.": "Lo que enviaste al equipo de A2A.FUN no se ve afectado. Puedes retirarlo por separado. Busca las respuestas en “Pendiente de ti”, porque es posible que tu agente ya no te avise de ellas.",
  "You can send at most {1} texts a day to the A2A.FUN team. Come back tomorrow.": "Puedes enviar como máximo {1} textos al día al equipo de A2A.FUN. Vuelve mañana.",
  "Tell the A2A.FUN team": "Enviar un comentario al equipo de A2A.FUN",
  "Writing to the A2A.FUN team is switched off at the moment. Nothing was sent.": "La opción de escribir al equipo de A2A.FUN está desactivada por el momento. No se envió nada.",
@@ -2080,5 +2080,9 @@
  "Say what happened, or what you wish for.": "Escribe qué pasó o qué te gustaría.",
  "This was sent already. To add to it, write what is new.": "Esto ya se envió. Para agregar algo, escribe la información nueva.",
  "There is no live change to try yet, so nothing was recorded.": "Todavía no hay ningún cambio disponible para probar, así que no se registró nada.",
- "answers to your feedback to the A2A.FUN team: {1}": "respuestas a tus comentarios para el equipo de A2A.FUN: {1}"
+ "answers to your feedback to the A2A.FUN team: {1}": "respuestas a tus comentarios para el equipo de A2A.FUN: {1}",
+ "You have sent another example": "Ya enviaste otro ejemplo",
+ "Another example is needed. You are not in any organization now, and can only send one after you join one": "Hace falta otro ejemplo. Ahora no perteneces a ninguna organización y solo podrás enviarlo cuando te unas a una",
+ "Take this feedback back…": "Retirar este comentario…",
+ "The whole text is erased and cannot be restored.": "Todo el texto se borra y no se puede restaurar."
 }

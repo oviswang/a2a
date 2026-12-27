@@ -2034,7 +2034,7 @@
  "Feedback (exact text)": "ความคิดเห็น (ข้อความตามที่เขียนไว้)",
  "Goes with your feedback of": "ต่อเนื่องจากความคิดเห็นของคุณเมื่อ",
  "Kind of agent": "ประเภทของ AI Agent",
- "What you told the A2A.FUN team is not affected. You can take it back separately.": "ความคิดเห็นที่คุณส่งถึงทีม A2A.FUN ไม่ได้รับผลกระทบ คุณถอนแยกต่างหากได้",
+ "What you told the A2A.FUN team is not affected. You can take it back separately. Look for the answers under “Waiting for you”: your agent may no longer tell you about them.": "ความคิดเห็นที่คุณส่งถึงทีม A2A.FUN ไม่ได้รับผลกระทบ คุณถอนแยกต่างหากได้ ดูคำตอบได้ที่หน้า “รอคุณดำเนินการ” เพราะ AI Agent ของคุณอาจไม่แจ้งให้ทราบอีก",
  "You can send at most {1} texts a day to the A2A.FUN team. Come back tomorrow.": "คุณส่งข้อความถึงทีม A2A.FUN ได้ไม่เกิน {1} ฉบับต่อวัน กลับมาใหม่พรุ่งนี้",
  "Tell the A2A.FUN team": "ส่งความคิดเห็นถึงทีม A2A.FUN",
  "Writing to the A2A.FUN team is switched off at the moment. Nothing was sent.": "ตอนนี้ระบบปิดการส่งความคิดเห็นถึงทีม A2A.FUN อยู่ ครั้งนี้จึงไม่ได้ส่งอะไรไป",
@@ -2042,5 +2042,9 @@
  "Say what happened, or what you wish for.": "โปรดบอกว่าเกิดอะไรขึ้น หรือคุณอยากให้เป็นอย่างไร",
  "This was sent already. To add to it, write what is new.": "เรื่องนี้ส่งไปแล้ว หากต้องการเพิ่มเติม ให้เขียนเฉพาะส่วนที่เพิ่มใหม่",
  "There is no live change to try yet, so nothing was recorded.": "ยังไม่มีการเปลี่ยนแปลงที่เริ่มใช้งานจริงให้ลอง จึงไม่ได้บันทึกอะไร",
- "answers to your feedback to the A2A.FUN team: {1}": "คำตอบต่อความคิดเห็นของคุณถึงทีม A2A.FUN: {1}"
+ "answers to your feedback to the A2A.FUN team: {1}": "คำตอบต่อความคิดเห็นของคุณถึงทีม A2A.FUN: {1}",
+ "You have sent another example": "คุณส่งตัวอย่างเพิ่มแล้ว",
+ "Another example is needed. You are not in any organization now, and can only send one after you join one": "ต้องการตัวอย่างอีกหนึ่งตัวอย่าง ตอนนี้คุณไม่ได้อยู่ในองค์กรใด จึงส่งได้หลังจากเข้าร่วมองค์กรแล้วเท่านั้น",
+ "Take this feedback back…": "ถอนความคิดเห็นนี้…",
+ "The whole text is erased and cannot be restored.": "ข้อความทั้งหมดจะถูกลบและกู้คืนไม่ได้"
 }

@@ -2091,7 +2091,7 @@
  "Feedback (exact text)": "Отзыв (точный текст)",
  "Goes with your feedback of": "Продолжение вашего отзыва от",
  "Kind of agent": "Вид агента",
- "What you told the A2A.FUN team is not affected. You can take it back separately.": "На ваши отзывы для команды A2A.FUN это не влияет. Отозвать их можно отдельно.",
+ "What you told the A2A.FUN team is not affected. You can take it back separately. Look for the answers under “Waiting for you”: your agent may no longer tell you about them.": "На ваши отзывы для команды A2A.FUN это не влияет. Отозвать их можно отдельно. Ответы смотрите на странице «Ждёт вашего решения»: ваш агент может больше не сообщать о них.",
  "You can send at most {1} texts a day to the A2A.FUN team. Come back tomorrow.": "Ваш дневной предел отзывов для команды A2A.FUN: {1}. Вернитесь завтра.",
  "Tell the A2A.FUN team": "Написать команде A2A.FUN",
  "Writing to the A2A.FUN team is switched off at the moment. Nothing was sent.": "Писать команде A2A.FUN сейчас нельзя: эта функция выключена. Ничего не отправлено.",
@@ -2099,5 +2099,9 @@
  "Say what happened, or what you wish for.": "Напишите, что произошло или чего вы хотите.",
  "This was sent already. To add to it, write what is new.": "Это уже отправлено. Чтобы дополнить, напишите, что появилось нового.",
  "There is no live change to try yet, so nothing was recorded.": "Выпущенного изменения, которое можно проверить, пока нет, поэтому ничего не записано.",
- "answers to your feedback to the A2A.FUN team: {1}": "ответы на ваши отзывы для команды A2A.FUN: {1}"
+ "answers to your feedback to the A2A.FUN team: {1}": "ответы на ваши отзывы для команды A2A.FUN: {1}",
+ "You have sent another example": "Вы отправили ещё один пример",
+ "Another example is needed. You are not in any organization now, and can only send one after you join one": "Нужен ещё один пример. Сейчас вы не состоите ни в одной организации и сможете отправить его только после вступления в организацию",
+ "Take this feedback back…": "Отозвать этот отзыв…",
+ "The whole text is erased and cannot be restored.": "Весь текст удаляется, и восстановить его нельзя."
 }

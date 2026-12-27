@@ -116,6 +116,17 @@ test('/do names the report that waits for its author, also where another one cha
   await pressAt(b, await b.open('/do/platform'), 'Der Knopf', 'withdraw'); assert.match(await line(), /你说已经好了/)
 })
 
+test('taking back is folded away from the two answers, and says first that nothing brings the text back', async () => {
+  const { w, as, fixed } = await studio(), id = await sent(await fixed('lin')), b = await as('lin'); await team(w, id, 'planned', null, '2026-W52-1'); await team(w, id, 'released')
+  const forms = [...about(await b.open('/do/platform'), '一直空着').matchAll(/<form[^]*?<\/form>/g)].map((m) => m[0]); assert.deepEqual(forms.map((f) => [...f.matchAll(/value="(works|still_wrong|withdraw)"/g)].map((m) => m[1]).join()), ['works,still_wrong', 'withdraw'])
+  assert.match(about(await b.open('/do/platform'), '一直空着'), /<details><summary>撤回这份反馈…<\/summary><form[^]*文字会全部清除，不能恢复。[^]*value="withdraw"/)
+})
+
+test('whoever belongs to no organization reads that another example can only be sent from one', async () => {
+  const { w, as, fixed } = await studio(), id = await sent(await fixed('lin')), b = await as('lin'); await team(w, id, 'more_needed'); assert.match(main(await b.open('/do')), /请让你的智能体再说一次/)
+  await w.sql(`UPDATE memberships SET status='removed', epoch=epoch+1 WHERE user_id='user_lin'`); for (const at of ['/do', '/do/platform']) assert.match(main(await b.open(at)), /还需要一个例子。你现在不在任何组织里，加入一个组织以后才能发送/); assert.match(main(await (await as('lin', 'en')).open('/do')), /only send one after you join one/)
+})
+
 test('an owner decides once, on /do or beside automatic lookup; nobody else is asked, and nobody while the service has it switched off', async () => {
   const { w, as } = await studio(), CARD = /成员可以从 <strong>工作室（演示）<\/strong> 向 A2A\.FUN 团队反馈。每一份都要本人先看过全文并确认。你的组织收不到这些文字。/, stored = async () => (await w.sql(`SELECT platform_feedback AS f FROM orgs WHERE id='studio'`))[0].f
   const m = await as('mei'), l = await as('zhou'), choose = (b: Browser, page: Page, change: string) => { const form = [...main(page).matchAll(/<form[^>]*>[^]*?<\/form>/g)].map((x) => x[0]).find((f) => f.includes(`value="${change}"`)) ?? assert.fail(change); return b.open('/connections', { method: 'POST', body: new URLSearchParams([...[...form.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)">/g)].map((x): [string, string] => [x[1]!, x[2]!]), ['change', change]]) }) }

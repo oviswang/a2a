@@ -125,7 +125,7 @@ test('after a recovery by the host one command empties what was told to the team
   await told('a', 'user_other-p1', 'other', { what: 'more_needed', note: 'NOTE OF THE TEAM' }); await told('b', 'user_other-p2', 'other')
   const { code, said } = await operator('forget-reports'); assert.equal(code, 0, said); assert.match(said, /已清空原文和答复里的话：2 份有原文/); assert.match(said, /把刚才加入的 IP 从数据库的网络访问设置里删掉/); assert.doesNotMatch(said, /WORDS|NOTE OF/)
   for (const x of ['WORDS TO THE TEAM', 'EXPECTED WORDS', 'NOTE OF THE TEAM']) assert.deepEqual(await holding(x), []); assert.deepEqual(await w.sql('SELECT report_id, needs, last FROM desk_reports ORDER BY 1'), [{ report_id: 'a', needs: null, last: 'more_needed' }, { report_id: 'b', needs: 'new', last: null }])
-  assert.match((await operator('forget-reports')).said, /：0 份有原文/); await w.sql('DELETE FROM platform_reports')
+  assert.match((await operator('forget-reports')).said, /：0 份有原文[^]*已作废并清空：0 份/); await w.sql('DELETE FROM platform_reports')
 })
 
 test('two accounts with one address: the command asks which one', async () => {
