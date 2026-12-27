@@ -16,6 +16,7 @@ import { drainOutbox } from '#domain/worker.ts'
 import { verifyExport } from '../../tools/verify-export.mjs'
 import { migrate } from '../../scripts/migrate.ts'
 import { seedDemo } from '../../scripts/seed.ts'
+import { likeProduction } from '../../scripts/synthetic.ts'
 import { clean, copyOf, readState, rehearse, rollback } from '../../scripts/legacy-import.ts'
 
 const at = (p: string) => fileURLToPath(new URL(`../../${p}`, import.meta.url))
@@ -193,7 +194,7 @@ test('030 leaves automatic lookup off for every connection and organization that
   await migrate(url, 'down', later)
   await query(url, `INSERT INTO connections(id,user_id,client_id,grant_id,client_kind,mode,bound_org,bound_membership_epoch,epoch,status) VALUES ('c-hosted','user_zhou','t','g1','other','single_org','studio',1,1,'active'), ('c-local','user_zhou','t','g2','claude_code','session',NULL,NULL,3,'active'), ('c-gone','user_lin','t','g3','codex','session',NULL,NULL,2,'revoked');
     UPDATE orgs SET auto_suggest=true WHERE id='guild'`)
-  const state = () => query(url, `SELECT (SELECT json_agg(to_jsonb(c)-'auto_lookup_at'-'agent' ORDER BY id) FROM connections c) AS connections, (SELECT json_agg(o ORDER BY id) FROM orgs o) AS orgs`)
+  const state = () => query(url, `SELECT (SELECT json_agg(to_jsonb(c)-'auto_lookup_at'-'agent' ORDER BY id) FROM connections c) AS connections, (SELECT json_agg(to_jsonb(o)-'platform_feedback' ORDER BY id) FROM orgs o) AS orgs`)
   const before = await state(); await migrate(url, 'up'); assert.deepEqual(await state(), before)
   assert.deepEqual(await query(url, 'SELECT DISTINCT auto_lookup_at FROM connections'), [{ auto_lookup_at: null }])
   // The lookup by grant returns the whole row, whatever columns it has by now.
@@ -216,7 +217,7 @@ test('031 records agreements from then on, keeps the ones that are there, and co
 })
 test('the handbook\'s command before going back to code that ignores the agreement works for the owner that migrations run as', async () => {
   const tag = newId('x').slice(2, 14).toLowerCase(), owner = `t_owner_${tag}`, name = `t_${tag}`, u = new URL(adminUrl); u.pathname = '/' + name; const all = u.toString()
-  await query(adminUrl, `CREATE ROLE ${owner} LOGIN CREATEROLE PASSWORD '${tag}'`); await query(adminUrl, `GRANT a2a_app TO ${owner} WITH ADMIN OPTION`); await query(adminUrl, `CREATE DATABASE ${name} OWNER ${owner}`)
+  await query(adminUrl, `CREATE ROLE ${owner} LOGIN CREATEROLE PASSWORD '${tag}'`); await query(adminUrl, `GRANT a2a_app, a2a_desk TO ${owner} WITH ADMIN OPTION`); await query(adminUrl, `CREATE DATABASE ${name} OWNER ${owner}`)
   after(async () => { await query(adminUrl, `DROP DATABASE IF EXISTS ${name} WITH (FORCE)`); await query(adminUrl, `DROP ROLE IF EXISTS ${owner}`) })
   u.username = owner; u.password = tag; await migrate(u.toString(), 'up'); const db = new Db(all, 1); await seedDemo(db); await db.close()
   await query(all, 'UPDATE orgs SET auto_suggest=true'); const on = async () => (await query(all, 'SELECT count(*) FILTER (WHERE auto_suggest)::int AS n, count(*)::int AS orgs FROM orgs'))[0], { orgs } = await on(); assert.ok(orgs >= 2)
@@ -256,7 +257,7 @@ test('028 applies to a database in use, closes its table to other organizations,
 
 test('036 changes no record, comes off again, and lets the owner that migrations run as list by reference only what needs a new review', async () => {
   const tag = newId('x').slice(2, 14).toLowerCase(), owner = `t_owner_${tag}`, name = `t_${tag}`, u = new URL(adminUrl); u.pathname = '/' + name; const all = u.toString()
-  await query(adminUrl, `CREATE ROLE ${owner} LOGIN CREATEROLE PASSWORD '${tag}'`); await query(adminUrl, `GRANT a2a_app TO ${owner} WITH ADMIN OPTION`); await query(adminUrl, `CREATE DATABASE ${name} OWNER ${owner}`)
+  await query(adminUrl, `CREATE ROLE ${owner} LOGIN CREATEROLE PASSWORD '${tag}'`); await query(adminUrl, `GRANT a2a_app, a2a_desk TO ${owner} WITH ADMIN OPTION`); await query(adminUrl, `CREATE DATABASE ${name} OWNER ${owner}`)
   after(async () => { await query(adminUrl, `DROP DATABASE IF EXISTS ${name} WITH (FORCE)`); await query(adminUrl, `DROP ROLE IF EXISTS ${owner}`) })
   u.username = owner; u.password = tag; await migrate(u.toString(), 'up'); const db = new Db(all, 1); await seedDemo(db); await db.close()
   await query(all, `INSERT INTO reviews(org_id,review_id,target_type,target_id,target_rev,sample_digest,rubric_ref,reviewer_id,reviewer_kind,independent,holdout,verdict,reasons)
@@ -325,6 +326,27 @@ test('040 is applied while people work: it never holds two tables, a long reader
     const left = (await query(url, open))[0]!['n']; assert(left > 0 && left < (await query(url, protectedTables))[0]!['n'], String(left))
     assert.equal((await migrate(url, 'up')).length, later); assert.equal((await query(url, open))[0]!['n'], 0)
   } finally { await reader.end(); await other.end() }
+})
+
+test('049 comes off again only while nobody has written to the team; the service can step down to a role that reads the one view, and without that it cannot speak for the team', async () => {
+  const c = new pg.Client({ connectionString: adminUrl }); await c.connect(); const p = await likeProduction(c, adminUrl)
+  const as = async (role: string, sql: string) => {
+    const x = new pg.Client({ connectionString: p.login }); await x.connect()
+    try { await x.query(`BEGIN; SET LOCAL ROLE ${role}; SELECT set_config('app.user','user_mei',true), set_config('app.org','studio',true)`); return (await x.query(sql)).rows } finally { await x.end() }
+  }
+  try {
+    const db = new Db(p.login, 1); await seedDemo(db); await db.close(); const before = await readState(p.at(p.from))
+    const steps = (await query(p.source, 'SELECT name FROM schema_migrations')).filter((r) => r.name >= '049').length
+    await migrate(p.source, 'down', steps); await migrate(p.source, 'up'); assert.deepEqual(await readState(p.at(p.from)), before)
+    await query(p.at(p.from), `INSERT INTO platform_reports(report_id,user_id,from_org,kind,text,client_kind,created_at) VALUES ('r1','user_mei','studio','problem','made up','codex',now())`)
+    assert.deepEqual(await as('a2a_app', 'SELECT text FROM platform_reports'), [{ text: 'made up' }]); assert.deepEqual(await as('a2a_desk', 'SELECT text, needs FROM desk_reports'), [{ text: 'made up', needs: 'new' }])
+    assert.deepEqual(await as('a2a_app', `SELECT pg_has_role('a2a_app','a2a_desk','SET') AS may, pg_has_role('a2a_app','a2a_desk','USAGE') AS has`), [{ may: true, has: false }])
+    for (const t of ['platform_reports', 'platform_report_events', 'users', 'orgs']) await assert.rejects(as('a2a_desk', `SELECT 1 FROM ${t}`), /permission denied/, t)
+    for (const q of ['SELECT 1 FROM desk_reports', `SELECT desk_answer('{r1}','declined')`]) await assert.rejects(as('a2a_app', q), /permission denied/, q)
+    await assert.rejects(as('a2a_app', `INSERT INTO platform_report_events(report_id,what,at) VALUES ('r1','declined',now())`), /row-level security/)
+    await assert.rejects(migrate(p.source, 'down', steps), /down 049_platform_feedback: people have written to the team here/)
+    await query(p.at(p.from), 'DELETE FROM platform_reports'); assert.equal((await migrate(p.source, 'down', steps)).length, steps)
+  } finally { await p.drop(); await c.end() }
 })
 
 test('a database that takes the connection and never answers is named, instead of waiting without a word', async () => {

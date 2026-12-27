@@ -160,8 +160,10 @@ export const DAY = 24 * 60
 /** What this connection prepared here and a page could still take, except for one. `texts`: only those of the person's own, which wait for a day. */
 const waiting = async (ctx: Ctx, except: string | null, texts = false): Promise<number> => (await ctx.tx.one(`SELECT count(*)::int AS n FROM confirmations WHERE user_id=$1 AND connection_id=$2 AND org_id IS NOT DISTINCT FROM $3 AND id IS DISTINCT FROM $4 AND status='pending' AND expires_at>$5
   AND rights_epoch IS NOT DISTINCT FROM $6 AND (NOT $7 OR action=ANY($8))`, [ctx.user.id, ctx.connection.id, ctx.org?.id ?? null, except, ctx.now, ctx.org?.rightsEpoch ?? null, texts, OWN_TEXTS]))!['n']
-/** The confirmations by which a person hands in something they wrote. Only these stand on one page with a tick each. */
+/** The confirmations by which a person hands in something they wrote. */
 export const OWN_TEXTS = ['commit_share', 'leave_question']
+/** Those of them that go to the person's own organization. Only these stand on one page with a tick each. */
+export const TICKED = ['commit_share', 'leave_question']
 /**
  * Erases confirmations and leaves a mark why: `consumed_at` is when somebody ended it on purpose. Where rights or the connection changed instead, its time ends with it
  * (`changed`), which `lapsed` tells the person. What only ran out has no mark. Goes before WHERE. `now`: the number of that parameter.

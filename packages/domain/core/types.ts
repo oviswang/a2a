@@ -41,6 +41,12 @@ export interface Env {
   toolList?: 'short' | 'full' | undefined
   /** The operator's switch for what organization learning adds, see `orgLearning` of an operation. Undefined: on. */
   orgLearning?: 'on' | 'off' | undefined
+  /** The operator's switch for what people may tell the A2A.FUN team. Only `on` is on: a forgotten line must not open a way out of the organization. */
+  platformFeedback?: 'on' | 'off' | undefined
+  /** Who may open the page of the A2A.FUN team: verified addresses in small letters. Undefined: there is no such page. */
+  team?: readonly string[] | undefined
+  /** The commit that is running, where the host says so. */
+  commit?: string | undefined
   /** Active organizations one person may have created. Undefined: 5. */
   maxOrgsPerPerson?: number
   ttl: { contextHours: number; confirmMinutes: number; ticketMinutes: number; exportHours: number }
