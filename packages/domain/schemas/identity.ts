@@ -12,7 +12,8 @@ const noted = obj({ stopped_uses: describe(count, 'Versions this person recorded
   without_maintainer: describe(count, 'For owners: things whose maintainer has left or may not look after them any more. They choose a new one on the page the message names.'),
   own_waiting: describe(count, 'Their own work that waits for a second maintainer whom the organization does not have yet.'),
   questions: describe(count, 'Questions that members left and this person can deal with now. list_questions lists them.'), not_handed_in: describe(count, 'Texts of their own that they prepared to share or ask and that were never handed in, since they were last told: not confirmed in time, agreed to but not submitted by an agent, or ended by a change of rights. The content is erased. The page the message names says which organization and why.'), replies: describe(count, 'Their own questions that a maintainer answered or asked back about since they were last told. my_feedback_receipts has them.'),
-  taken_over: describe(count, 'Things they looked after that an owner gave to another maintainer since they were last told.') })
+  taken_over: describe(count, 'Things they looked after that an owner gave to another maintainer since they were last told.'),
+  platform_replies: describe(count, 'What they told the A2A.FUN team from here and the team has answered since they were last told. The page has the answers; my_platform_feedback says how each stands.') })
 const attention = describe(noted, 'Only when there is something to say. Tell the person once.')
 /** What an ordinary lookup may bring along. */
 export const inPassing = describe({ ...noted, properties: { ...noted['properties'] as object, how: str }, required: [...noted['required'] as string[], 'how'] }, 'At most once in 20 hours for this person and organization, and only when there is something to say. how says when to mention it.')

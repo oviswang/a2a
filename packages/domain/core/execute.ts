@@ -161,7 +161,9 @@ export const DAY = 24 * 60
 const waiting = async (ctx: Ctx, except: string | null, texts = false): Promise<number> => (await ctx.tx.one(`SELECT count(*)::int AS n FROM confirmations WHERE user_id=$1 AND connection_id=$2 AND org_id IS NOT DISTINCT FROM $3 AND id IS DISTINCT FROM $4 AND status='pending' AND expires_at>$5
   AND rights_epoch IS NOT DISTINCT FROM $6 AND (NOT $7 OR action=ANY($8))`, [ctx.user.id, ctx.connection.id, ctx.org?.id ?? null, except, ctx.now, ctx.org?.rightsEpoch ?? null, texts, OWN_TEXTS]))!['n']
 /** The confirmations by which a person hands in something they wrote. */
-export const OWN_TEXTS = ['commit_share', 'leave_question']
+export const OWN_TEXTS = ['commit_share', 'leave_question', 'send_platform_feedback']
+/** What the agent hears where the one it means was handed in already: how to take that back. */
+export const SENT: Record<string, string> = { leave_question: '前一个问题已经留给组织，保持不变。要收回它，请用 withdraw_question。', send_platform_feedback: '反馈已经发给 A2A.FUN 团队。要收回它，请用 withdraw_platform_feedback。' }
 /** Those of them that go to the person's own organization. Only these stand on one page with a tick each. */
 export const TICKED = ['commit_share', 'leave_question']
 /**
@@ -173,7 +175,7 @@ export const ENDED_NOW = (now: number, changed = false): string => `UPDATE confi
 export const ENDED_BY = `CASE WHEN c.status='cancelled' THEN CASE WHEN c.consumed_at=c.expires_at THEN 'changed' WHEN c.consumed_at IS NOT NULL THEN 'taken' WHEN c.confirmed_at IS NOT NULL THEN 'agreed' ELSE 'late' END END`
 /** For so many days the pages say that a text of the person's own ended without being handed in. */
 const TOLD_DAYS = 7
-export interface Lapsed { org: string; name: string; /** `late`: they did not confirm it in time. `agreed`: they did, and no agent handed it in. `changed`: their rights or the connection changed. */ why: 'late' | 'agreed' | 'changed'; at: Date }
+export interface Lapsed { org: string; name: string; /** Which operation would have handed it in, and so to whom. */ action: string; /** `late`: they did not confirm it in time. `agreed`: they did, and no agent handed it in. `changed`: their rights or the connection changed. */ why: 'late' | 'agreed' | 'changed'; at: Date }
 /** The rows behind `lapsed`, for a statement that counts them as well. */
 export const LAPSED = `FROM confirmations c JOIN orgs o ON o.id=c.org_id JOIN memberships m ON m.org_id=c.org_id AND m.user_id=c.user_id AND m.status='active'
     WHERE c.user_id=$1 AND c.action=ANY($2) AND c.expires_at<=$3 AND c.expires_at>$4 AND (c.status IN ('pending','confirmed') OR c.status='cancelled' AND (c.consumed_at IS NULL OR c.consumed_at=c.expires_at))
@@ -182,7 +184,7 @@ export const LAPSED = `FROM confirmations c JOIN orgs o ON o.id=c.org_id JOIN me
 export const lapsedParams = (userId: string, now: Date): unknown[] => [userId, OWN_TEXTS, now, new Date(now.getTime() - TOLD_DAYS * DAY * 60_000)]
 /** Texts of this person's own that ended by themselves, the last one first, without anything of what they said. Nobody ended these on purpose, so somebody may still believe that they were sent. */
 export async function lapsed(tx: Tx, userId: string, now: Date): Promise<Lapsed[]> {
-  return (await tx.rows(`SELECT c.org_id AS org, o.name, c.expires_at AS at, CASE WHEN c.consumed_at IS NOT NULL THEN 'changed' WHEN c.confirmed_at IS NOT NULL THEN 'agreed' ELSE 'late' END AS why
+  return (await tx.rows(`SELECT c.org_id AS org, o.name, c.action, c.expires_at AS at, CASE WHEN c.consumed_at IS NOT NULL THEN 'changed' WHEN c.confirmed_at IS NOT NULL THEN 'agreed' ELSE 'late' END AS why
     ${LAPSED} ORDER BY c.expires_at DESC, c.id LIMIT 50`, lapsedParams(userId, now))) as Lapsed[]
 }
 /** So many texts stand in one group of the page. More than that nobody reads. Other approvals are not limited here: they end after some minutes. */
@@ -286,7 +288,7 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
       const ask = op.confirm && intentId === undefined && !place?.still ? await op.confirm(ctx, input) : null
       // Clients rely on that mark to know when they must show the person the text themselves.
       if (op.confirm && intentId === undefined && !ask && !place?.still && !op.confirmSometimes) throw new Error(`${op.name}: confirm returned null without confirmSometimes`)
-      const more = leftOver(place), notice = place ? `${placed(place, false)}${place.named === 'sent' ? '前一个问题已经留给组织，保持不变。要收回它，请用 withdraw_question。' : ''}` : ''
+      const more = leftOver(place), notice = place ? `${placed(place, false)}${place.named === 'sent' ? SENT[op.name] : ''}` : ''
       if (place?.still) out = { ...stillAgreed(ctx, place.still, place.still.preview), ...(notice ? { notice } : {}), ...more, next: `本人已经确认过内容完全相同的这一份，不用再确认。请带 intent_id 再调用一次。${place.left.length ? LEFT_OVER : ''}` }
       else if (ask) {
         const took = place?.took.length ? { took: place.took } : {}, shown = place?.replaces.length ? { ...ask.preview, replaces: place.replaces as unknown as Json } : ask.preview

@@ -150,3 +150,21 @@ test('the time goes with the membership, and get_version says when to look again
   const keys = await w.sql(`SELECT confdeltype FROM pg_constraint WHERE conrelid='attention_told'::regclass AND contype='f'`); assert.deepEqual(keys, [{ confdeltype: 'c' }])
   assert.match(getOp('get_version')!.description, /Before you hand over long work, call suggest_assets with in_progress_ref/)
 })
+
+test('an answer of the A2A.FUN team is told once, where it was told from, to whoever told it, and with its page when it is the only thing', async () => {
+  const { w, at, lin, zhou } = await studio(); w.env.platformFeedback = 'on'; const texts = ['虚构的反馈，讲的是第一件事。', '虚构的反馈，讲的是第二件事。']
+  const [a, b] = [(await zhou.confirmed('send_platform_feedback', { kind: 'problem', text: texts[0] })).report_id, (await zhou.confirmed('send_platform_feedback', { kind: 'idea', text: texts[1] })).report_id] as [string, string]
+  const says = async (ids: string[], what: string, more = '') => { w.advance(1); await w.sql(`SELECT desk_answer($1, $2${more})`, [ids, what]); await w.sql('UPDATE platform_report_events SET at=$1 WHERE id IN (SELECT max(id) FROM platform_report_events WHERE report_id=ANY($2) GROUP BY report_id)', [w.clock, ids]) }
+  const plain = await look(zhou); assert.equal('attention' in plain, false, 'that it was sent is no news')
+  await says([a, b], 'planned', `, NULL, '2026-W52-1'`); assert.equal('attention' in await look(zhou), false, 'that somebody works on it is no answer')
+  await says([a, b], 'released', `, '团队写的说明。'`); assert.equal('attention' in await look(lin), false, 'nobody else hears of it')
+  await w.join('zhou', 'guild'); assert.equal((await (await w.connect('zhou', 'claude_code', { singleOrg: 'guild' })).call('whoami')).attention?.platform_replies, undefined, 'and not in another organization')
+  const news = (await look(zhou)).attention; assert.deepEqual(news, { stopped_uses: 0, proposals: 0, follow_ups: 0, platform_replies: 2, refs: [], message: '你给 A2A.FUN 团队的 2 份反馈有了答复。可以在这里查看：https://a2a.test/do/platform', how: HOW })
+  assert.equal('attention' in await look(zhou), false); w.advance(20 * 60 + 1); assert.equal('attention' in await look(await at('zhou')), false, 'once is enough')
+  // What they said themselves is not told back, and a later answer is news again. Taken back, it is over.
+  await zhou.call('retest_platform_feedback', { report_id: a, result: 'still_wrong' }).catch(async () => (await at('zhou')).call('retest_platform_feedback', { report_id: a, result: 'still_wrong' })); assert.equal('attention' in await look(await at('zhou')), false)
+  await says([a], 'declined'); await w.sql('UPDATE platform_report_events SET at=$1 WHERE report_id=$2', [w.clock, b]); await (await at('zhou')).call('withdraw_platform_feedback', { report_id: b })
+  await submit(await at('lin'), share('skill', { title: '另一件事' })); await w.sql(`UPDATE memberships SET permissions='{member,maintainer}' WHERE user_id='user_zhou' AND org_id='studio'`)
+  const both = (await look(await at('zhou'))).attention; assert.deepEqual([both.proposals, both.platform_replies], [1, 1]); assert.match(both.message, /你给 A2A\.FUN 团队的 1 份反馈有了答复。可以在这里处理：https:\/\/a2a\.test\/do$/, 'with something else, the page that has both')
+  assert.doesNotMatch(JSON.stringify([news, both]), /第一件|第二件|团队写的说明|report_/)
+})

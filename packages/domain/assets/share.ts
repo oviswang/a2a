@@ -1,6 +1,6 @@
 /** From an approved summary to a submitted proposal. Nothing here creates an organization version. */
 import { defineOp, type Ctx, type Op } from '#core/types.ts'
-import { alsoWaiting, consumeConfirmation, DAY, ENDED_NOW, newerOne, openConfirmation, OWN_TEXTS, preparedElsewhere, PREPARE_AGAIN, roomForText, stillAgreed } from '#core/execute.ts'
+import { alsoWaiting, consumeConfirmation, DAY, ENDED_NOW, newerOne, openConfirmation, OWN_TEXTS, preparedElsewhere, PREPARE_AGAIN, roomForText, SENT, stillAgreed } from '#core/execute.ts'
 import { alike, leftOver, LEFT_OVER, placed, takePlace, type Placed, type Relation, type Replaced } from '#core/place.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { canonical, daySql, digestOf, doUrl, formatRef, newId, parseRef, UNTRUSTED, type Json } from '#core/util.ts'
@@ -316,7 +316,7 @@ const cancel = defineOp<{ intent_id: string }, unknown>({
   handler: async (ctx, { intent_id }) => {
     const c = await ctx.tx.one('SELECT status, action, preview FROM confirmations WHERE id=$1 AND user_id=$2 AND org_id=$3 AND action=ANY($4) FOR UPDATE', [intent_id, ctx.user.id, ctx.org.id, OWN_TEXTS])      // a preview of any text to be kept
     if (!c) { await preparedElsewhere(ctx, intent_id); return notFound() }
-    if (c['status'] === 'consumed') return fail('CONFLICT', c['action'] === ACTION ? '内容已经提交。请改用撤回提案。' : '问题已经留给组织。要撤回，请用 withdraw_question。')
+    if (c['status'] === 'consumed') return fail('CONFLICT', c['action'] === ACTION ? '内容已经提交。请改用撤回提案。' : c['action'] === 'leave_question' ? '问题已经留给组织。要撤回，请用 withdraw_question。' : SENT[c['action']]!)
     await ctx.tx.run(`${ENDED_NOW(2)} WHERE id=$1 AND status<>'denied'`, [intent_id, ctx.now])
     // Whoever said yes to the one before may still think that it is on its way.
     return { intent_id, status: 'cancelled', material_erased: true, ...((c['preview']?.replaces as Replaced[] | undefined)?.some((x) => x.agreed) ? { notice: '它代替的、本人确认过的那一份也没有提交。请告诉本人，两份都没有提交。' } : {}) }
