@@ -137,7 +137,7 @@ test('all pages other than the previews are in English, and warn as clearly', as
 
   const lin = await w.connect('lin', 'other'), bind = async () => `/bind/${(await lin.call('select_org', { org_id: 'studio', challenge: 'A'.repeat(43) })).binding_id}`, one = await bind()
   const page = await b.open(one)
-  for (const part of ['Let this session use this organization?', 'Another agent', 'read the restricted assets that you may see, and run sensitive operations', 'If you did not just start this, refuse it.']) assert.ok(english(page).includes(part), part)
+  for (const part of ['Let this session use this organization?', 'It gave no name', 'read the restricted assets that you may see, and run sensitive operations', 'If you did not just start this, refuse it.']) assert.ok(english(page).includes(part), part)
   assert.match(english(await b.submit(page, { decision: 'approve' })), /Agreed\. Go back to your agent/); assert.match(english(await b.open(one)), /Agreed\./)
   assert.match(english(await b.submit(await b.open(await bind()), { decision: 'deny' })), /Refused\. Nothing was done\./)
 
