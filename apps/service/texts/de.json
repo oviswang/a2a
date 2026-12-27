@@ -2033,7 +2033,7 @@
  "Idea": "Idee",
  "Security problem": "Sicherheitsproblem",
  "Received, no answer yet": "Erhalten, noch keine Antwort",
- "Another example is needed. Please ask your agent to describe it once more": "Es wird noch ein Beispiel gebraucht. Bitte deinen Agenten, es noch einmal zu beschreiben",
+ "Another example is needed. Please ask your agent to describe it once more": "Es wird noch ein Beispiel gebraucht. Bitte deinen Agenten, den Fall noch einmal zu beschreiben",
  "Being worked on": "In Arbeit",
  "Will not be changed for now": "Wird vorerst nicht geändert",
  "It is live. Please start a new conversation and try again what did not work then": "Die Änderung ist live. Öffne bitte einen neuen Chat und versuche noch einmal, was damals nicht geklappt hat",
@@ -2063,7 +2063,7 @@
  "There is no live change to try yet, so nothing was recorded.": "Es gibt noch keine Änderung, die live ist und die du ausprobieren kannst. Deshalb wurde nichts festgehalten.",
  "answers to your feedback to the A2A.FUN team: {1}": "Antworten auf dein Feedback an das A2A.FUN-Team: {1}",
  "You have sent another example": "Du hast noch ein Beispiel geschickt",
- "Another example is needed. You are not in any organization now, and can only send one after you join one": "Es wird noch ein Beispiel gebraucht. Du gehörst jetzt zu keiner Organisation und kannst erst eines schicken, wenn du einer beitrittst",
+ "Another example is needed. You are not in any organization now, and can only send one after you join one": "Es wird noch ein Beispiel gebraucht. Du gehörst derzeit zu keiner Organisation und kannst erst eines schicken, wenn du einer beigetreten bist",
  "Take this feedback back…": "Dieses Feedback zurückziehen…",
  "The whole text is erased and cannot be restored.": "Der gesamte Text wird gelöscht und lässt sich nicht wiederherstellen."
 }

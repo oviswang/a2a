@@ -2129,7 +2129,7 @@
  "Feedback (exact text)": "الملاحظات (بنصها الحرفي)",
  "Goes with your feedback of": "تكملة لملاحظاتك بتاريخ",
  "Kind of agent": "نوع الوكيل",
- "What you told the A2A.FUN team is not affected. You can take it back separately. Look for the answers under “Waiting for you”: your agent may no longer tell you about them.": "لا يتأثر ما كتبته إلى فريق A2A.FUN. ويمكنك سحبه على حدة. ابحث عن الردود في «بانتظارك»، فقد لا يخبرك وكيلك بها بعد ذلك.",
+ "What you told the A2A.FUN team is not affected. You can take it back separately. Look for the answers under “Waiting for you”: your agent may no longer tell you about them.": "لا يتأثر ما كتبته إلى فريق A2A.FUN. ويمكنك سحبه على حدة. ابحث عن الردود في «بانتظارك»، فقد لا يخبرك وكيلك بها بعد الآن.",
  "You can send at most {1} texts a day to the A2A.FUN team.": "الحد الأقصى لعدد النصوص التي يمكنك إرسالها إلى فريق A2A.FUN في اليوم الواحد هو {1}.",
  "Tell the A2A.FUN team": "الكتابة إلى فريق A2A.FUN",
  "Writing to the A2A.FUN team is switched off at the moment. Nothing was sent.": "ميزة الكتابة إلى فريق A2A.FUN متوقفة في الوقت الحالي. لم يُرسَل أي شيء.",
@@ -2140,6 +2140,6 @@
  "answers to your feedback to the A2A.FUN team: {1}": "الردود على ملاحظاتك إلى فريق A2A.FUN: {1}",
  "You have sent another example": "لقد أرسلت مثالًا آخر",
  "Another example is needed. You are not in any organization now, and can only send one after you join one": "يلزم مثال آخر. لست الآن عضوًا في أي مؤسسة، ولا يمكنك إرساله إلا بعد الانضمام إلى مؤسسة",
- "Take this feedback back…": "سحب هذه الملاحظة…",
+ "Take this feedback back…": "سحب هذه الملاحظات…",
  "The whole text is erased and cannot be restored.": "يُحذف النص كله ولا يمكن استعادته."
 }
