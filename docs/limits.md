@@ -1,6 +1,8 @@
 # Known limits
 
 - Rate limits live in the memory of one process, so only one instance can run.
+- On the smallest database size (0.1 core, 256 MB) reading and searching often take more than a second, even in small organizations, and get much slower with more than about 20 people at once. Measured on our own machine only, see [the load test](../reports/load.md).
+- Used confirmations keep a row without its text, and these rows are never deleted. Lookups and `list_submissions` get noticeably slower from about 100,000 of them.
 - Storage use is counted about once an hour, so an organization can briefly go over its limit.
 - A malicious program on your own computer can pose as the A2A Companion when it asks for access. The page explains what that would mean and you decide, but it cannot tell the difference.
 - Some rare steps have no page yet and need the A2A Companion. They are listed [below](#what-needs-the-a2a-companion-for-now). An owner without it cannot pause writes or exports in an emergency; the operator can stop writes, but only for every organization at once.

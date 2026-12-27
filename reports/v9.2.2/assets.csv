@@ -1,51 +1,51 @@
 ﻿资产,示例,操作,预期,状态,证据
-D01,事实/有效期,写入,按类型、许可和审批创建可追踪版本,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-kinds.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D01,事实/有效期,查找,授权范围内发现，关联状态正确,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-find.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D01,事实/有效期,非作者使用,固定可用版本，区分阅读与采用,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/receipts.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D01,事实/有效期,撤权,新请求失去相关访问权，不承诺追回已下载副本,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/access.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D01,事实/有效期,导出,符合许可范围，受限内容拒绝或按批准范围导出,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/exports.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D02,技能/字幕纠错,写入,按类型、许可和审批创建可追踪版本,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-kinds.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D02,技能/字幕纠错,查找,授权范围内发现，关联状态正确,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-find.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D02,技能/字幕纠错,非作者使用,固定可用版本，区分阅读与采用,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/receipts.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D02,技能/字幕纠错,撤权,新请求失去相关访问权，不承诺追回已下载副本,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/access.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D02,技能/字幕纠错,导出,符合许可范围，受限内容拒绝或按批准范围导出,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/exports.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D03,流程/终审,写入,按类型、许可和审批创建可追踪版本,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-kinds.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D03,流程/终审,查找,授权范围内发现，关联状态正确,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-find.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D03,流程/终审,非作者使用,固定可用版本，区分阅读与采用,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/receipts.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D03,流程/终审,撤权,新请求失去相关访问权，不承诺追回已下载副本,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/access.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D03,流程/终审,导出,符合许可范围，受限内容拒绝或按批准范围导出,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/exports.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D04,标准/双语并排,写入,按类型、许可和审批创建可追踪版本,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-kinds.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D04,标准/双语并排,查找,授权范围内发现，关联状态正确,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-find.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D04,标准/双语并排,非作者使用,固定可用版本，区分阅读与采用,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/receipts.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D04,标准/双语并排,撤权,新请求失去相关访问权，不承诺追回已下载副本,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/access.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D04,标准/双语并排,导出,符合许可范围，受限内容拒绝或按批准范围导出,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/exports.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D05,成功案例/合格镜头,写入,按类型、许可和审批创建可追踪版本,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-kinds.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D05,成功案例/合格镜头,查找,授权范围内发现，关联状态正确,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-find.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D05,成功案例/合格镜头,非作者使用,固定可用版本，区分阅读与采用,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/receipts.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D05,成功案例/合格镜头,撤权,新请求失去相关访问权，不承诺追回已下载副本,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/access.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D05,成功案例/合格镜头,导出,符合许可范围，受限内容拒绝或按批准范围导出,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/exports.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D06,失败经验/漏检,写入,按类型、许可和审批创建可追踪版本,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-kinds.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D06,失败经验/漏检,查找,授权范围内发现，关联状态正确,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-find.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D06,失败经验/漏检,非作者使用,固定可用版本，区分阅读与采用,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/receipts.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D06,失败经验/漏检,撤权,新请求失去相关访问权，不承诺追回已下载副本,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/access.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D06,失败经验/漏检,导出,符合许可范围，受限内容拒绝或按批准范围导出,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/exports.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D07,决策/人工复核,写入,按类型、许可和审批创建可追踪版本,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-kinds.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D07,决策/人工复核,查找,授权范围内发现，关联状态正确,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-find.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D07,决策/人工复核,非作者使用,固定可用版本，区分阅读与采用,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/receipts.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D07,决策/人工复核,撤权,新请求失去相关访问权，不承诺追回已下载副本,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/access.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D07,决策/人工复核,导出,符合许可范围，受限内容拒绝或按批准范围导出,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/exports.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D08,结果/验收成本,写入,按类型、许可和审批创建可追踪版本,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-kinds.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D08,结果/验收成本,查找,授权范围内发现，关联状态正确,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-find.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D08,结果/验收成本,非作者使用,固定可用版本，区分阅读与采用,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/receipts.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D08,结果/验收成本,撤权,新请求失去相关访问权，不承诺追回已下载副本,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/access.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D08,结果/验收成本,导出,符合许可范围，受限内容拒绝或按批准范围导出,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/exports.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D09,资源/配音许可,写入,按类型、许可和审批创建可追踪版本,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-kinds.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D09,资源/配音许可,查找,授权范围内发现，关联状态正确,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-find.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D09,资源/配音许可,非作者使用,固定可用版本，区分阅读与采用,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/receipts.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D09,资源/配音许可,撤权,新请求失去相关访问权，不承诺追回已下载副本,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/access.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D09,资源/配音许可,导出,符合许可范围，受限内容拒绝或按批准范围导出,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/exports.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D10,改进/修订复测,写入,按类型、许可和审批创建可追踪版本,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-kinds.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D10,改进/修订复测,查找,授权范围内发现，关联状态正确,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-find.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D10,改进/修订复测,非作者使用,固定可用版本，区分阅读与采用,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/receipts.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D10,改进/修订复测,撤权,新请求失去相关访问权，不承诺追回已下载副本,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/access.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
-D10,改进/修订复测,导出,符合许可范围，受限内容拒绝或按批准范围导出,NOT_RUN,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/exports.test.ts。等最终轮运行；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D01,事实/有效期,写入,按类型、许可和审批创建可追踪版本,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-kinds.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D01,事实/有效期,查找,授权范围内发现，关联状态正确,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-find.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D01,事实/有效期,非作者使用,固定可用版本，区分阅读与采用,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/receipts.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D01,事实/有效期,撤权,新请求失去相关访问权，不承诺追回已下载副本,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/access.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D01,事实/有效期,导出,符合许可范围，受限内容拒绝或按批准范围导出,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/exports.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D02,技能/字幕纠错,写入,按类型、许可和审批创建可追踪版本,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-kinds.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D02,技能/字幕纠错,查找,授权范围内发现，关联状态正确,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-find.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D02,技能/字幕纠错,非作者使用,固定可用版本，区分阅读与采用,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/receipts.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D02,技能/字幕纠错,撤权,新请求失去相关访问权，不承诺追回已下载副本,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/access.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D02,技能/字幕纠错,导出,符合许可范围，受限内容拒绝或按批准范围导出,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/exports.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D03,流程/终审,写入,按类型、许可和审批创建可追踪版本,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-kinds.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D03,流程/终审,查找,授权范围内发现，关联状态正确,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-find.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D03,流程/终审,非作者使用,固定可用版本，区分阅读与采用,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/receipts.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D03,流程/终审,撤权,新请求失去相关访问权，不承诺追回已下载副本,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/access.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D03,流程/终审,导出,符合许可范围，受限内容拒绝或按批准范围导出,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/exports.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D04,标准/双语并排,写入,按类型、许可和审批创建可追踪版本,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-kinds.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D04,标准/双语并排,查找,授权范围内发现，关联状态正确,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-find.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D04,标准/双语并排,非作者使用,固定可用版本，区分阅读与采用,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/receipts.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D04,标准/双语并排,撤权,新请求失去相关访问权，不承诺追回已下载副本,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/access.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D04,标准/双语并排,导出,符合许可范围，受限内容拒绝或按批准范围导出,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/exports.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D05,成功案例/合格镜头,写入,按类型、许可和审批创建可追踪版本,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-kinds.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D05,成功案例/合格镜头,查找,授权范围内发现，关联状态正确,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-find.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D05,成功案例/合格镜头,非作者使用,固定可用版本，区分阅读与采用,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/receipts.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D05,成功案例/合格镜头,撤权,新请求失去相关访问权，不承诺追回已下载副本,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/access.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D05,成功案例/合格镜头,导出,符合许可范围，受限内容拒绝或按批准范围导出,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/exports.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D06,失败经验/漏检,写入,按类型、许可和审批创建可追踪版本,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-kinds.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D06,失败经验/漏检,查找,授权范围内发现，关联状态正确,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-find.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D06,失败经验/漏检,非作者使用,固定可用版本，区分阅读与采用,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/receipts.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D06,失败经验/漏检,撤权,新请求失去相关访问权，不承诺追回已下载副本,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/access.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D06,失败经验/漏检,导出,符合许可范围，受限内容拒绝或按批准范围导出,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/exports.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D07,决策/人工复核,写入,按类型、许可和审批创建可追踪版本,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-kinds.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D07,决策/人工复核,查找,授权范围内发现，关联状态正确,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-find.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D07,决策/人工复核,非作者使用,固定可用版本，区分阅读与采用,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/receipts.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D07,决策/人工复核,撤权,新请求失去相关访问权，不承诺追回已下载副本,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/access.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D07,决策/人工复核,导出,符合许可范围，受限内容拒绝或按批准范围导出,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/exports.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D08,结果/验收成本,写入,按类型、许可和审批创建可追踪版本,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-kinds.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D08,结果/验收成本,查找,授权范围内发现，关联状态正确,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-find.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D08,结果/验收成本,非作者使用,固定可用版本，区分阅读与采用,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/receipts.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D08,结果/验收成本,撤权,新请求失去相关访问权，不承诺追回已下载副本,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/access.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D08,结果/验收成本,导出,符合许可范围，受限内容拒绝或按批准范围导出,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/exports.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D09,资源/配音许可,写入,按类型、许可和审批创建可追踪版本,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-kinds.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D09,资源/配音许可,查找,授权范围内发现，关联状态正确,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-find.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D09,资源/配音许可,非作者使用,固定可用版本，区分阅读与采用,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/receipts.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D09,资源/配音许可,撤权,新请求失去相关访问权，不承诺追回已下载副本,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/access.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D09,资源/配音许可,导出,符合许可范围，受限内容拒绝或按批准范围导出,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/exports.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D10,改进/修订复测,写入,按类型、许可和审批创建可追踪版本,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-kinds.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D10,改进/修订复测,查找,授权范围内发现，关联状态正确,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/assets-find.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D10,改进/修订复测,非作者使用,固定可用版本，区分阅读与采用,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/receipts.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D10,改进/修订复测,撤权,新请求失去相关访问权，不承诺追回已下载副本,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/access.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED
+D10,改进/修订复测,导出,符合许可范围，受限内容拒绝或按批准范围导出,PASS_LOCAL,tests/integration/reports-evidence.test.ts 逐类走一遍，另见 tests/integration/exports.test.ts。2026-12-27 在提交 781f8ed 上重跑通过；虚构内容，批准由测试直接写进数据库，不是评审；真实使用 BLOCKED

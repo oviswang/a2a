@@ -1,6 +1,6 @@
 命令：make check-deps
-时间：2026-12-26T14:48:56Z
-环境：本机，虚构数据；Node 22.24.0；PostgreSQL 16.16；提交 3b8dbfe
+时间：2026-12-27T09:19:45Z
+环境：本机，虚构数据；Node 22.24.0；PostgreSQL 16.16；提交 781f8ed
 退出码：0
 
-190 packages, 0 待核查
+187 packages, 0 待核查

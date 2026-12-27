@@ -1,10 +1,10 @@
 ﻿目标,已有,证据,差距,最小修补,处理
 B0 隔离,会话要本人选定组织；两个组织的同名内容互不相见，不可见与不存在回答相同,tests/integration/cross-module.test.ts；tests/integration/identity.test.ts；tests/integration/org-learning-rights.test.ts,没有发现越权。九种身份、四种进入方式的对照表以前没有,只加测试,已在 L1a 完成
-B0 基线,上一版的测量和真人记录,reports/v92.md；reports/real-runs/2026-12-25.md,与 5e4c4c7 的逐项比较还没有；历史通过不能当作本轮通过,在本轮提交上按原办法复跑,历史基线由 W1 记录；本轮提交上的复跑由最后一轮做，结果写进 reports/v9.2.2/report.md
+B0 基线,上一版的测量和真人记录,reports/v92.md；reports/real-runs/2026-12-25.md,与 5e4c4c7 的逐项比较还没有；历史通过不能当作本轮通过,在本轮提交上按原办法复跑,已完成：在 781f8ed 上与 5e4c4c7 和线上版本 23dbee5 轮流比较，结果写在 reports/v9.2.2/report.md
 B0 开关,没有单独关闭新增部分的办法,packages/domain/core/execute.ts,出问题时只能整体退回,一个开关，只停新增动作，不停阅读、撤回和撤权,已完成：ORG_LEARNING。旧流程在开关关闭时整套复跑，两个开关的四种组合见 tests/integration/org-learning-switch.test.ts
 B1 没查成,自动查询失败时不打扰使用者,tests/integration/attention.test.ts；packages/domain/assets/find.ts,明确要求查询而没查成时，没有说清“这不代表组织没有方法”；查不到也会留下 0 条的搜索记录,一句固定说明；没有结果就不记录,已在 W3 完成，见 tests/integration/lookup-limits.test.ts、tests/integration/right-method.test.ts
 B1 问法不同,同类叫法、多种说法一起查,tests/integration/search-quality.test.ts,叫法不同时要由智能体给出别的说法,叫法来自一处，供维护人确认别名,已完成：相近叫法 W3；维护人用“换个说法就能找到”答复，L2
-B1 留下问题,对用过的固定版本可以反馈，对固定版本可以报告失败,tests/integration/learning.test.ts；tests/integration/business.test.ts,没有可引用的版本时无处可留；硬填就要编造使用记录,问题单独成一种记录；只有本人要求才预览并提交，随时可撤回,已完成：L2，见 tests/integration/questions.test.ts；手机页面 L3，见 tests/integration/question-pages.test.ts。智能体会不会自己找到它，没有测过
+B1 留下问题,对用过的固定版本可以反馈，对固定版本可以报告失败,tests/integration/learning.test.ts；tests/integration/business.test.ts,没有可引用的版本时无处可留；硬填就要编造使用记录,问题单独成一种记录；只有本人要求才预览并提交，随时可撤回,已完成：L2，见 tests/integration/questions.test.ts；手机页面 L3，见 tests/integration/question-pages.test.ts。真实模型的虚构对话里，两个客户端各 5 题，本人想留下问题时都找得到它，见 reports/v9.2.2/model-probe.json；没有真人用过
 B2 反例与标准,推荐时会列出同类失败，能力页列出相关内容,tests/integration/showing.test.ts；tests/integration/second-look.test.ts,按卡片直接读方法再去做事的人看不到反例和验收标准,读取时附上最多一个反例、一个标准，全按读者自己的权限；不建新表,已完成：L4，见 tests/integration/beside.test.ts
 B2 规则冲突,有争议的依据不再推荐，等第三人裁定,tests/integration/showing.test.ts；tests/integration/assets-find.test.ts,依据悄悄消失，使用者不知道该停哪一步；与判断标准的矛盾无法登记,说明正在等裁定，只停受影响的步骤；允许登记与判断标准的矛盾,已完成：L4，见 tests/integration/conflict-told.test.ts
 B3 姓名,本人贡献只有本人能看，人数少时不显示；盲评时不显示作者，交出结论后才显示,tests/integration/business-contributions.test.ts；tests/integration/review-blind.test.ts；tests/integration/org-learning-rights.test.ts,计划原定默认匿名，与所有者的决定不同,能查看的成员都看到作者；共享前写明这一点,所有者 2026-12-26 决定，已照此完成：能查看方法的成员看得到是谁写的，默认匿名不再适用。共享前的预览会写明。留下问题的人始终不显示

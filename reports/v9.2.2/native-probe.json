@@ -2,9 +2,9 @@
   "label": "engineering probe, made-up content, no person, no acceptance",
   "level": "protocol",
   "route": "native",
-  "commit": "b23c98e955b1cd0adfd6781101e470171e0e0844",
-  "probed_at": "2026-12-25T22:47:33.523Z",
-  "system": "Linux 6.18.44-fc-v5705 x64, Ubuntu 24.04.5 LTS, Node v22.24.0",
+  "commit": "781f8edc99e666fd5a48bedf06d2d52d4cdf55f7",
+  "probed_at": "2026-12-27T05:44:40.864Z",
+  "system": "Linux 6.18.44-fc-v5796 x64, Ubuntu 24.04.5 LTS, Node v22.24.0",
   "model": "local stand-in that replays fixed steps, no account and no paid call",
   "clients": [
     {
@@ -42,19 +42,19 @@
             "listed_by_the_service": {
               "short": {
                 "tools": 18,
-                "characters": 28266,
-                "instructions": 1494
+                "characters": 29633,
+                "instructions": 1498
               },
               "full": {
-                "tools": 98,
-                "characters": 354046,
-                "instructions": 1494
+                "tools": 100,
+                "characters": 393190,
+                "instructions": 1498
               }
             },
             "short, usual": {
               "instructions": {
-                "of": 1494,
-                "arrived": 1494,
+                "of": 1498,
+                "arrived": 1498,
                 "whole": true,
                 "first_line_whole": true
               },
@@ -84,15 +84,15 @@
               "descriptions_changed": [],
               "fields_without_their_text": [],
               "characters": {
-                "definitions": 5714,
-                "instructions": 1494,
-                "whole_request": 57464
+                "definitions": 5717,
+                "instructions": 1498,
+                "whole_request": 57472
               }
             },
             "short, all_at_once": {
               "instructions": {
-                "of": 1494,
-                "arrived": 1494,
+                "of": 1498,
+                "arrived": 1498,
                 "whole": true,
                 "first_line_whole": true
               },
@@ -121,15 +121,15 @@
               "descriptions_changed": [],
               "fields_without_their_text": [],
               "characters": {
-                "definitions": 23903,
-                "instructions": 1494,
-                "whole_request": 104337
+                "definitions": 25270,
+                "instructions": 1498,
+                "whole_request": 105709
               }
             },
             "full, usual": {
               "instructions": {
-                "of": 1494,
-                "arrived": 1494,
+                "of": 1498,
+                "arrived": 1498,
                 "whole": true,
                 "first_line_whole": true
               },
@@ -164,9 +164,11 @@
                 "get_version",
                 "give_feedback",
                 "grant_access",
+                "handle_question",
                 "invite_member",
                 "learning_metrics",
                 "leave_org",
+                "leave_question",
                 "link_assets",
                 "list_access",
                 "list_affected",
@@ -180,6 +182,7 @@
                 "list_licenses",
                 "list_members",
                 "list_orgs",
+                "list_questions",
                 "list_submissions",
                 "manage_license",
                 "mark_contamination",
@@ -209,11 +212,9 @@
                 "report_model_version",
                 "report_source_change",
                 "report_use",
-                "request_adaptation_eval",
                 "request_download",
                 "request_export",
                 "request_org_closure",
-                "reserve_eval_run",
                 "resolve_conflict",
                 "resolve_submission",
                 "revoke_access",
@@ -232,6 +233,7 @@
                 "suspend_version",
                 "verify_environment",
                 "whoami",
+                "withdraw_question",
                 "withdraw_submission"
               ],
               "tools_not_shown": [],
@@ -239,14 +241,14 @@
               "fields_without_their_text": [],
               "characters": {
                 "definitions": 0,
-                "instructions": 1494,
-                "whole_request": 53996
+                "instructions": 1498,
+                "whole_request": 54046
               }
             },
             "full, all_at_once": {
               "instructions": {
-                "of": 1494,
-                "arrived": 1494,
+                "of": 1498,
+                "arrived": 1498,
                 "whole": true,
                 "first_line_whole": true
               },
@@ -280,9 +282,11 @@
                 "get_version",
                 "give_feedback",
                 "grant_access",
+                "handle_question",
                 "invite_member",
                 "learning_metrics",
                 "leave_org",
+                "leave_question",
                 "link_assets",
                 "list_access",
                 "list_affected",
@@ -296,6 +300,7 @@
                 "list_licenses",
                 "list_members",
                 "list_orgs",
+                "list_questions",
                 "list_submissions",
                 "manage_license",
                 "mark_contamination",
@@ -325,11 +330,9 @@
                 "report_model_version",
                 "report_source_change",
                 "report_use",
-                "request_adaptation_eval",
                 "request_download",
                 "request_export",
                 "request_org_closure",
-                "reserve_eval_run",
                 "resolve_conflict",
                 "resolve_submission",
                 "revoke_access",
@@ -348,6 +351,7 @@
                 "suspend_version",
                 "verify_environment",
                 "whoami",
+                "withdraw_question",
                 "withdraw_submission"
               ],
               "tools_by_name_only": [],
@@ -355,9 +359,9 @@
               "descriptions_changed": [],
               "fields_without_their_text": [],
               "characters": {
-                "definitions": 140557,
-                "instructions": 1494,
-                "whole_request": 221871
+                "definitions": 146791,
+                "instructions": 1498,
+                "whole_request": 228132
               }
             }
           }
@@ -373,12 +377,12 @@
               "report_use"
             ],
             "answers_characters": [
+              1327,
               1310,
-              816,
               401
             ],
             "uses": 1,
-            "last_answer": "{\"data\":{\"use_id\":\"use_f7886d4fc9306409dcfb2fe3\",\"ref\":\"asset:skill@1\",\"delivery\":\"not_given\",\"verified\":false,\"trial\":false,\"checks_to_record\":[],\"note\":\"The use is recorded. Whether the result is go",
+            "last_answer": "{\"data\":{\"use_id\":\"use_0318f28e54b5ed48dd0ed3e9\",\"ref\":\"asset:skill@1\",\"delivery\":\"not_given\",\"verified\":false,\"trial\":false,\"checks_to_record\":[],\"note\":\"The use is recorded. Whether the result is go",
             "without_a_rule_for_our_tools": {
               "reached_the_service": [],
               "what_the_model_got": "Claude requested permissions to use mcp__a2a__suggest_assets, but you haven't granted it yet."
@@ -390,8 +394,8 @@
           "result": true,
           "evidence": "the address was on the person's screen, a commit before the approval was refused, the one after it went through",
           "seen": {
-            "commit_before_approval": "{\"code\":\"CONFIRMATION_REQUIRED\",\"message\":\"The person has not confirmed this yet. Show them confirm_url and wait.\",\"retryable\":false,\"request_id\":\"req_c6d0861fe3951896d8e0d682\",\"details\":{\"confirm_url",
-            "commit_after_approval": "{\"data\":{\"submission_id\":\"sub_81c52aab3a34b22ab9204924\",\"status\":\"submitted\",\"kind\":\"skill\",\"asset_id\":\"skill_cfcea68e4abfbd56899f0923\",\"base_revision\":0,\"audience\":\"org\",\"digest\":\"2b3471b859ee985ff2a"
+            "commit_before_approval": "{\"code\":\"CONFIRMATION_REQUIRED\",\"message\":\"The person has not confirmed this yet. Show them confirm_url and wait.\",\"retryable\":false,\"request_id\":\"req_47302af8b7de6f476c4766db\",\"details\":{\"confirm_url",
+            "commit_after_approval": "{\"data\":{\"submission_id\":\"sub_1154e03bf5a95781abf93af9\",\"kind\":\"skill\",\"asset_id\":\"skill_b0f11050f0791094efc41ef0\",\"base_revision\":0,\"audience\":\"org\",\"digest\":\"1ad1143f81f661780ad657d86c3966152872e094"
           }
         },
         "N6": {
@@ -399,7 +403,7 @@
           "result": true,
           "evidence": "the first lookup was answered, the second refused, the client went on, and the next conversation starts with \"Automatic lookup is off\"",
           "seen": {
-            "refusal": "{\"code\":\"PRECONDITION\",\"message\":\"The person has not allowed this client to look things up and record uses by itself. Only they can switch that on, at https://service/connections . Do not ask again in this session and do not interrupt the person about it. Carry on. Use explicit:true only when they ask for a lookup themselves.\",\"retryable\":false,\"request_id\":\"req_480079950987256d6c290460\",\"d"
+            "refusal": "{\"code\":\"PRECONDITION\",\"message\":\"The person has not allowed this client to look things up and record uses by itself. Only they can switch that on, at https://service/connections . Do not ask again in this session and do not interrupt the person about it. Carry on. Use explicit:true only when they ask for a lookup themselves.\",\"retryable\":false,\"request_id\":\"req_df6e2a7bdfdc955137db5328\",\"d"
           }
         },
         "N7": {
@@ -410,7 +414,7 @@
             "while_disconnected": {
               "exit": 0,
               "our_tools_known_to_the_model": 0,
-              "seconds": 0.294,
+              "seconds": 0.401,
               "pages_opened": 0
             },
             "sign_in_again": "browser didn't open, visit:\n  <address for signing in>\n\nWaiting for authorization… (^C to cancel)\nOr paste the redirect URL here: \nAuthenticated with \"a2a\". Its tools are now available in Claude Code."
@@ -423,7 +427,7 @@
           "seen": {
             "open, from the start": {
               "finished": true,
-              "seconds": 0.4,
+              "seconds": 0.3,
               "what_the_model_got": "{\"data\":{\"org\":\"工作室（演示）\",\"cards\":[{\"ref\":\"skill@1\",\"kind\":\"skill\",\"title\":\"生产技能 · 让检查方法能被另一位同事重复使用\",\"why\":[\"For the task subtitle_check\"],\"limits\":[\"Only for languages: zh\",\"Only for markets: demo\",\"Not verified in this environment yet\",\"No review by an independent person is recorded\"],\"est_tokens\":"
             },
             "6 seconds late, during a call": {
@@ -462,7 +466,7 @@
             "client_knew": true,
             "renewals": 1,
             "pages": 0,
-            "seconds": 0.351
+            "seconds": 0.417
           }
         }
       },
@@ -507,18 +511,18 @@
             "listed_by_the_service": {
               "short": {
                 "tools": 18,
-                "characters": 28266,
-                "instructions": 1494
+                "characters": 29633,
+                "instructions": 1498
               },
               "full": {
-                "tools": 98,
-                "characters": 354046,
-                "instructions": 1494
+                "tools": 100,
+                "characters": 393190,
+                "instructions": 1498
               }
             },
             "short, usual": {
               "instructions": {
-                "of": 1494,
+                "of": 1498,
                 "arrived": 238,
                 "whole": false,
                 "first_line_whole": true
@@ -556,8 +560,8 @@
             },
             "short, all_at_once": {
               "instructions": {
-                "of": 1494,
-                "arrived": 1494,
+                "of": 1498,
+                "arrived": 1498,
                 "whole": true,
                 "first_line_whole": true
               },
@@ -586,14 +590,14 @@
               "descriptions_changed": [],
               "fields_without_their_text": [],
               "characters": {
-                "definitions": 22071,
-                "instructions": 1494,
-                "whole_request": 63879
+                "definitions": 23370,
+                "instructions": 1498,
+                "whole_request": 65183
               }
             },
             "full, usual": {
               "instructions": {
-                "of": 1494,
+                "of": 1498,
                 "arrived": 238,
                 "whole": false,
                 "first_line_whole": true
@@ -660,8 +664,6 @@
                 "verify_environment",
                 "publish_delivery",
                 "get_delivery",
-                "request_adaptation_eval",
-                "reserve_eval_run",
                 "record_eval_run",
                 "reconcile_eval_cost",
                 "eval_summary",
@@ -698,7 +700,11 @@
                 "export_status",
                 "list_exports",
                 "cancel_export",
-                "get_org_usage"
+                "get_org_usage",
+                "leave_question",
+                "withdraw_question",
+                "list_questions",
+                "handle_question"
               ],
               "descriptions_changed": [],
               "fields_without_their_text": [],
@@ -707,12 +713,12 @@
                 "instructions": 238,
                 "whole_request": 45374
               },
-              "found_by_searching": 98
+              "found_by_searching": 100
             },
             "full, all_at_once": {
               "instructions": {
-                "of": 1494,
-                "arrived": 1494,
+                "of": 1498,
+                "arrived": 1498,
                 "whole": true,
                 "first_line_whole": true
               },
@@ -746,9 +752,11 @@
                 "get_version",
                 "give_feedback",
                 "grant_access",
+                "handle_question",
                 "invite_member",
                 "learning_metrics",
                 "leave_org",
+                "leave_question",
                 "link_assets",
                 "list_access",
                 "list_affected",
@@ -762,6 +770,7 @@
                 "list_licenses",
                 "list_members",
                 "list_orgs",
+                "list_questions",
                 "list_submissions",
                 "manage_license",
                 "mark_contamination",
@@ -791,11 +800,9 @@
                 "report_model_version",
                 "report_source_change",
                 "report_use",
-                "request_adaptation_eval",
                 "request_download",
                 "request_export",
                 "request_org_closure",
-                "reserve_eval_run",
                 "resolve_conflict",
                 "resolve_submission",
                 "revoke_access",
@@ -814,6 +821,7 @@
                 "suspend_version",
                 "verify_environment",
                 "whoami",
+                "withdraw_question",
                 "withdraw_submission"
               ],
               "tools_by_name_only": [],
@@ -821,9 +829,9 @@
               "descriptions_changed": [],
               "fields_without_their_text": [],
               "characters": {
-                "definitions": 120566,
-                "instructions": 1494,
-                "whole_request": 164934
+                "definitions": 127069,
+                "instructions": 1498,
+                "whole_request": 171506
               }
             }
           }
@@ -839,12 +847,12 @@
               "report_use"
             ],
             "answers_characters": [
+              1374,
               1357,
-              863,
               448
             ],
             "uses": 1,
-            "last_answer": "Script completed\nWall time 0.1 seconds\nOutput:\n{\"data\":{\"use_id\":\"use_d014af79f67ccec964003990\",\"ref\":\"asset:skill@1\",\"delivery\":\"not_given\",\"verified\":false,\"trial\":false,\"checks_to_record\":[],\"note\"",
+            "last_answer": "Script completed\nWall time 0.1 seconds\nOutput:\n{\"data\":{\"use_id\":\"use_b123dec4390eb2cc2b002746\",\"ref\":\"asset:skill@1\",\"delivery\":\"not_given\",\"verified\":false,\"trial\":false,\"checks_to_record\":[],\"note\"",
             "without_a_rule_for_our_tools": {
               "reached_the_service": [
                 "suggest_assets"
@@ -858,8 +866,8 @@
           "result": true,
           "evidence": "the address was on the person's screen, a commit before the approval was refused, the one after it went through",
           "seen": {
-            "commit_before_approval": "Script completed\nWall time 0.0 seconds\nOutput:\n{\"code\":\"CONFIRMATION_REQUIRED\",\"message\":\"The person has not confirmed this yet. Show them confirm_url and wait.\",\"retryable\":false,\"request_id\":\"req_f0",
-            "commit_after_approval": "Script completed\nWall time 0.0 seconds\nOutput:\n{\"data\":{\"submission_id\":\"sub_1b6d145ddc9ee1c1be9aa8f7\",\"status\":\"submitted\",\"kind\":\"skill\",\"asset_id\":\"skill_d75ea6c366f8473e495e8486\",\"base_revision\":0"
+            "commit_before_approval": "Script completed\nWall time 0.0 seconds\nOutput:\n{\"code\":\"CONFIRMATION_REQUIRED\",\"message\":\"The person has not confirmed this yet. Show them confirm_url and wait.\",\"retryable\":false,\"request_id\":\"req_18",
+            "commit_after_approval": "Script completed\nWall time 0.0 seconds\nOutput:\n{\"data\":{\"submission_id\":\"sub_a2d2e30bbab8e0da166ac983\",\"kind\":\"skill\",\"asset_id\":\"skill_ef7b8ae4d6d207ecefcef9b6\",\"base_revision\":0,\"audience\":\"org\",\"di"
           }
         },
         "N6": {
@@ -878,7 +886,7 @@
             "while_disconnected": {
               "exit": 0,
               "our_tools_known_to_the_model": 0,
-              "seconds": 0.327,
+              "seconds": 0.352,
               "pages_opened": 0
             },
             "sign_in_again": "OME to an existing writable directory outside the system temporary directory.\nAuthorize `a2a` by opening this URL in your browser:\n<address for signing in>\n\nSuccessfully logged in to MCP server 'a2a'."
@@ -930,7 +938,7 @@
             "client_knew": true,
             "renewals": 1,
             "pages": 0,
-            "seconds": 0.418
+            "seconds": 0.426
           }
         }
       },

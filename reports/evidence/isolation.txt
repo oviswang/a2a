@@ -1,6 +1,6 @@
 命令：make test-isolation
-时间：2026-12-26T14:50:11Z
-环境：本机，虚构数据；Node 22.24.0；PostgreSQL 16.16；提交 3b8dbfe
+时间：2026-12-27T09:21:48Z
+环境：本机，虚构数据；Node 22.24.0；PostgreSQL 16.16；提交 781f8ed
 退出码：0
 说明：只列出带验收编号的测试和未通过的测试，合计包含全部测试。
 
@@ -22,6 +22,7 @@ oidc-provider WARNING: already parsed request body detected, having upstream mid
 oidc-provider WARNING: already parsed request body detected, having upstream middleware parser is not recommended, resolving to use req.body or request.body instead
 oidc-provider WARNING: already parsed request body detected, having upstream middleware parser is not recommended, resolving to use req.body or request.body instead
 oidc-provider WARNING: already parsed request body detected, having upstream middleware parser is not recommended, resolving to use req.body or request.body instead
+oidc-provider WARNING: already parsed request body detected, having upstream middleware parser is not recommended, resolving to use req.body or request.body instead
 oidc-provider WARNING: a quick start development-only in-memory adapter is used, you MUST change it in order to not lose all stateful provider data upon restart and to be able to share these between processes
 oidc-provider NOTICE: default ttl.Interaction function called, you SHOULD change it in order to define the expiration for Interaction artifacts.
 oidc-provider NOTICE: default ttl.Grant function called, you SHOULD change it in order to define the expiration for Grant artifacts.
@@ -30,8 +31,8 @@ oidc-provider NOTICE: default ttl.AccessToken function called, you SHOULD change
 oidc-provider NOTICE: default ttl.IdToken function called, you SHOULD change it in order to define the expiration for IdToken artifacts.
 oidc-provider WARNING: already parsed request body detected, having upstream middleware parser is not recommended, resolving to use req.body or request.body instead
 oidc-provider NOTICE: default features.revocation.allowedPolicy function called, you SHOULD change it in order to to check whether the caller is authorized to revoke the token.
-tests 141
-pass 141
+tests 154
+pass 154
 fail 0
 cancelled 0
 skipped 0
