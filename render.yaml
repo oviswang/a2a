@@ -42,9 +42,9 @@ services:
       # What organization learning adds: "on" or "off", in quotes, or YAML reads true and false. off stops new things of it only, see docs/deploy.md
       # section 一. On since the operator decided so. To stop it, write "off" here and in the dashboard, or the next sync switches it on again.
       - { key: ORG_LEARNING, value: "on" }
-      # Whether people may tell the A2A.FUN team something about the service: "on" or "off", in quotes. "on" needs TEAM_EMAILS. Once it is on, write "on"
-      # here too, or the next sync switches it off.
-      - { key: PLATFORM_FEEDBACK, value: "off" }
+      # Whether people may tell the A2A.FUN team something about the service: "on" or "off", in quotes. "on" needs TEAM_EMAILS. On since the
+      # operator decided so. To stop it, write "off" here and in the dashboard, or the next sync switches it on again.
+      - { key: PLATFORM_FEEDBACK, value: "on" }
       # Who reads and answers it on the website: whole addresses, separated by commas. Personal data, so entered by hand in the dashboard.
       - { key: TEAM_EMAILS, sync: false }
       # Optional: kinds of client that may not look things up unasked for now, see docs/deploy.md section 八.

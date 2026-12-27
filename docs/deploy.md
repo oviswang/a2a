@@ -81,7 +81,7 @@ bash scripts/operator.sh claude   # 启动带 A2A Companion 的 Claude Code，�
 
 **决定是否接受大家给 A2A.FUN 团队的反馈。** 成员可以让自己的智能体写一份给 A2A.FUN 团队的反馈，本人在网页上看过全文并确认才送出。每周怎样处理，见 [feedback-week.md](feedback-week.md)。两项设置：
 
-- `PLATFORM_FEEDBACK`：`on` 或 `off`。不填就是 `off`，填别的值服务不启动。`render.yaml` 里现在是 `off`。填 `on` 而 `TEAM_EMAILS` 是空的，服务也不启动，因为那样没有人能看到寄来的反馈。写在文件里要带引号。
+- `PLATFORM_FEEDBACK`：`on` 或 `off`。不填就是 `off`，填别的值服务不启动。`render.yaml` 里现在是 `on`。填 `on` 而 `TEAM_EMAILS` 是空的，服务也不启动，因为那样没有人能看到寄来的反馈。写在文件里要带引号。
 - `TEAM_EMAILS`：谁能看到并答复。填完整的邮箱，用逗号分开，不能只填域名。不填就没有团队的页面，`/do` 上也没有那条链接。写法不对时服务不启动，日志只说是哪一项，不显示填了什么。
 
 填哪个邮箱：
@@ -174,12 +174,12 @@ bash scripts/check-limits.sh
    - Render 的 Blueprint，Auto Sync 是 **No**。原因见下面“Blueprint 的自动同步”。
    - 隐私政策（`site/privacy/index.html`，中文和英文各一处）写的日期，是网站对外的那一天。不是的话，先改好再合并。
 2. 合并，再照“每次发布都要做的”备份并运行 `operator.sh upgrade`。应看到一行 `049_platform_feedback`，结尾的 ✓ 写着从 `048_waiting_bytes` 更新到它。
-3. 在 Render 的 Environment 里加上 `PLATFORM_FEEDBACK=off` 和 `TEAM_EMAILS`，选 **Save only**。填哪个邮箱见第一节。在 Render 里填的值不加引号，只有 `render.yaml` 里要加。
-4. 发布服务：在 Render 手动触发部署。`/readyz` 正常以后，像每次发布一样运行一次 `bash scripts/operator.sh status`，见第八节。再让网站对外：打开 `https://a2a.fun/privacy/`，日期还是旧的，就在 Vercel 的 Deployments 里打开这次提交的部署，选 Promote。隐私政策写明了怎样保存反馈，所以打开开关之前，网站必须已经是新的。
+3. 在 Render 的 Environment 里加上 `PLATFORM_FEEDBACK=on` 和 `TEAM_EMAILS`，选 **Save only**。填哪个邮箱见第一节。在 Render 里填的值不加引号，只有 `render.yaml` 里要加。
+4. 先让网站对外：打开 `https://a2a.fun/privacy/`，日期还是旧的，就在 Vercel 的 Deployments 里打开这次提交的部署，选 Promote。隐私政策写明了怎样保存反馈，所以开关是 `on` 的服务发布之前，网站必须已经是新的。再发布服务：在 Render 手动触发部署。`/readyz` 正常以后，像每次发布一样运行一次 `bash scripts/operator.sh status`，见第八节。
 5. 做一次 `operator.sh rehearse-restore`，见第六节。
-6. 用团队的账号打开 `/do`，点最后的“给 A2A.FUN 团队的反馈”。页面应是空的，最后写着正在运行的提交编号和“反馈功能关着”。再换一个账号，确认没有这条链接。
+6. 用团队的账号打开 `/do`，点最后的“给 A2A.FUN 团队的反馈”。页面应是空的，最后写着正在运行的提交编号和“反馈功能开着”。还是“关着”，就是名称或值写错了，服务不会报错。再换一个账号，确认没有这条链接。
 7. 要手机响，先设好 `ALERT_WEBHOOK_URL`，见第九节。没有它，**什么都不会响**，只能自己每周看 `/do`。
-8. 把 Render 和 `render.yaml` 两处的 `PLATFORM_FEEDBACK` 都改成 `on` 并重新部署。只改一处，下一次同步会改回去。部署好以后，团队的页面最后应写着“反馈功能开着”；还是“关着”，就是名称或值写错了，服务不会报错。
+8. 以后要关掉它，把 Render 和 `render.yaml` 两处的 `PLATFORM_FEEDBACK` 都改成 `off` 并重新部署。只改一处，下一次同步会改回去。
 9. 在智能体里**新开一个对话**，旧的对话还不认识这项功能。在自己的组织里寄两份虚构的反馈，一份是安全问题。手机应收到 `report.private`。两份都在团队的页面上用“这次不改”答复。不要为试用按“开始处理”：它会用掉这周三个任务里的一个，编号不会还回来，撤回以后还会要你停下一项并不存在的工作。
 10. 趁这两份还有文字，再做一次 `rehearse-restore`，然后由本人在 `/do/platform` 撤回。
 11. 最后在 `SECURITY.md` 里写上这条新的途径，不要提前写。
