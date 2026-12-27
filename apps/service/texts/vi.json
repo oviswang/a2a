@@ -76,7 +76,7 @@
  "{1} maintainers are invited and have not joined yet.": {
   "other": "Đã mời {1} người phụ trách nhưng họ chưa tham gia."
  },
- "Invite one, or make a member one": "Mời người phụ trách hoặc chọn một thành viên",
+ "Invite one, or make a member one": "Mời người phụ trách hoặc giao vai trò này cho một thành viên",
  "Ask an owner to invite one, or to make a member one.": "Hãy nhờ một chủ sở hữu mời một người, hoặc giao vai trò người phụ trách cho một thành viên.",
  "You can open this page in several organizations. Which one?": "Bạn có thể mở trang này ở nhiều tổ chức. Bạn muốn mở ở tổ chức nào?",
  "Go back and change": "Quay lại để sửa",
@@ -1996,7 +1996,7 @@
  "Number accepted": "Số lượng đạt",
  "Not specified": "Không chỉ định",
  "Standard used": "Tiêu chuẩn đã dùng để kiểm tra",
- "Prepared by an agent that gave no name.": "Do một agent không cho biết tên chuẩn bị.",
+ "Prepared by an agent that gave no name.": "Do một AI agent không cho biết tên chuẩn bị.",
  "{1} (texts: {2})": "{1} (số văn bản: {2})",
  "Download the file": "Tải tệp về"
 }

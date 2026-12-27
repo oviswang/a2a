@@ -536,7 +536,7 @@
  "Go to the download": "다운로드하러 가기",
  "Only the owner who asked for it can download it. If you need one, make your own.": "내보내기를 요청한 소유자만 다운로드할 수 있습니다. 필요하면 직접 내보내세요.",
  "Cancel this export…": "이 내보내기 취소…",
- "The file is deleted and can no longer be downloaded. Copies already downloaded cannot be taken back.": "파일이 삭제되어 더 이상 다운로드할 수 없습니다. 이미 다운로드한 사본은 회수할 수 없습니다.",
+ "The file is deleted and can no longer be downloaded. Copies already downloaded cannot be taken back.": "취소하면 파일이 삭제되어 더 이상 다운로드할 수 없습니다. 이미 다운로드한 사본은 회수할 수 없습니다.",
  "Yes, cancel it": "네, 내보내기를 취소합니다",
  "The organization has paused exports. Nothing can be exported or downloaded now.": "조직에서 내보내기를 일시중지했습니다. 지금은 아무것도 내보내거나 다운로드할 수 없습니다.",
  "Makes one file of everything the organization allows to be taken out. You first see what is in it, and it starts only when you confirm.": "조직이 가지고 나가도록 허용한 모든 자료를 파일 하나로 만듭니다. 무엇이 들어 있는지 먼저 볼 수 있으며, 본인이 확인해야 시작됩니다.",

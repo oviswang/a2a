@@ -818,7 +818,7 @@
  "You can close this page.": "Anda boleh menutup halaman ini.",
  "Continue with another account": "Teruskan dengan akaun lain",
  "Automatic lookup is not on in this organization yet. You are an owner and can switch it on later, on “My connections”.": "Carian automatik belum dihidupkan dalam organisasi ini. Anda pemilik dan boleh menghidupkannya kemudian, pada halaman “Sambungan saya”.",
- "This connection works right away. Only automatic lookup waits until an owner of this organization switches it on.": "Sambungan ini terus berfungsi. Hanya carian automatik yang menunggu sehingga seorang pemilik organisasi ini menghidupkannya.",
+ "This connection works right away. Only automatic lookup waits until an owner of this organization switches it on.": "Sambungan ini boleh digunakan serta-merta. Hanya carian automatik yang menunggu sehingga seorang pemilik organisasi ini menghidupkannya.",
  "You agreed on {1}, and this stays on. Untick it if you no longer want it. You can also switch it off any time later on My connections.": "Anda bersetuju pada {1}, dan ini kekal dihidupkan. Buang tandanya jika anda tidak mahu lagi. Anda juga boleh mematikannya pada bila-bila masa kemudian di halaman Sambungan saya.",
  "Choose separately for each session": "Pilih secara berasingan untuk setiap sesi",
  "Choose this only if you yourself just started the connection from A2A Companion. It can read the restricted assets that you may see, and run sensitive operations. Each session is bound to one organization, and you are asked to confirm again before that.": "Pilih ini hanya jika anda sendiri baru sahaja memulakan sambungan dari A2A Companion. Ia boleh membaca aset terhad yang boleh anda lihat, dan melaksanakan operasi sensitif. Setiap sesi terikat pada satu organisasi, dan anda diminta mengesahkan sekali lagi sebelum itu.",
@@ -1995,7 +1995,7 @@
  "No organization chosen": "Tiada organisasi dipilih",
  "Number accepted": "Bilangan yang diterima",
  "Not specified": "Tidak dinyatakan",
- "Standard used": "Piawaian semakan yang digunakan",
+ "Standard used": "Standard semakan yang digunakan",
  "Prepared by an agent that gave no name.": "Disediakan oleh ejen yang tidak memberikan namanya.",
  "{1} (texts: {2})": "{1} (bilangan teks: {2})",
  "Download the file": "Muat turun fail"
