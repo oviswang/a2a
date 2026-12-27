@@ -38,7 +38,7 @@
     "assets-lead": "El ejemplo es una tienda online inventada que vende lámparas de camping en otros países. En cualquier otro negocio funciona igual.",
     "assets-list": "Diez tipos de activos compartidos",
     "story-label": "Un ejemplo · personas y empresa inventadas",
-    "story-title": "¿Cómo ayuda el buen método de una persona\nal siguiente colega?",
+    "story-title": "¿Cómo ayuda el buen método de alguien\nal siguiente colega?",
     "story-list": "Pasos del ejemplo",
     "next": "Siguiente",
     "next-to": "Siguiente · {step}",
@@ -268,7 +268,7 @@
       "name": "Guardar el método",
       "who": "Lin, gestión de la tienda · Claude",
       "quote": "Acabo de escribir la ficha de producto para Japón. Guarda el método para todos.",
-      "body": "Lin lee primero el texto que se va a guardar: solo el método, sin cifras de ventas ni nada de la conversación. Llega a la organización solo cuando Lin lo confirma."
+      "body": "Lin lee primero lo que se va a guardar: solo el método, sin cifras de ventas ni conversación. Llega a la organización solo cuando Lin lo confirma."
     },
     {
       "name": "Un colega lo revisa",

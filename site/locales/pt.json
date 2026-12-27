@@ -268,7 +268,7 @@
       "name": "Guardar o método",
       "who": "Lin, gestão da loja · Claude",
       "quote": "Acabei de escrever a página do produto para o Japão. Guarde o método para todos.",
-      "body": "Lin lê primeiro o texto que vai ser guardado: só o método, sem números de vendas nem nada da conversa. Ele só vai para a organização depois que Lin confirma."
+      "body": "Lin lê primeiro o que vai ser guardado: só o método, sem números de vendas nem conversa. Só vai para a organização depois que Lin confirma."
     },
     {
       "name": "Um colega revisa",

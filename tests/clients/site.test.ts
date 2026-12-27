@@ -538,6 +538,15 @@ test('on a phone the ten kinds of assets stand in two columns with whole names, 
   }
 })
 
+test('beside the ten kinds nothing moves either: a long name takes as many lines before it is chosen as after', options, async () => {
+  for (const path of ['/ru/', '/es/']) {
+    const { page, close } = await visit(production.url, { viewport: { width: 820, height: 1180 }, reducedMotion: 'reduce', locale: path.slice(1, 3) }, path)
+    const height = () => page.evaluate('document.documentElement.scrollHeight'), before = await height()
+    for (const tab of await page.locator('#list [role=tab], #stages [role=tab]').all()) { await tab.click(); assert.equal(await height(), before, `${path} ${await tab.textContent()}`) }
+    await close()
+  }
+})
+
 test('copy buttons fill the clipboard, and a blocked clipboard leaves the text selected', options, async () => {
   const { page, close } = await visit(preview.url, { permissions: ['clipboard-read', 'clipboard-write'] })
   await page.locator('.client:not([hidden]) [data-copy]').press('Enter')
