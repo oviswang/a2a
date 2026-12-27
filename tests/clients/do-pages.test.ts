@@ -233,7 +233,7 @@ test('what somebody wrote stays text: no element, no address and no request come
 
 const KEEP = {
   zh: { shut: '客户片头的调色做法', license: '合作方可以参考', other: '合作方内部参考', until: '2027-06-30', why: '一起做下个月的片头', reason: '独立检查通过，误报明显减少。', bad: '漏掉了两处重叠，先停下来。', cap: '字幕重叠检查', done: ['可以下载', '已修改', '对方现在可以打开了', '现在推荐这个版本', '已隔离'] },
-  en: { shut: 'Colour recipe for client openers', license: 'Partners may look at it', other: 'Reference for partners', until: '2027-06-30', why: 'We make the next opener together', reason: 'It passed an independent check with far fewer false alarms.', bad: 'It missed two overlaps. Stop it for now.', cap: 'Find overlapping subtitles', done: ['Ready to download', 'Changed', 'They can open it now', 'recommended now', 'Blocked'] },
+  en: { shut: 'Colour recipe for client openers', license: 'Partners may look at it', other: 'Reference for partners', until: '2027-06-30', why: 'We make the next opener together', reason: 'It passed an independent check with far fewer false alarms.', bad: 'It missed two overlaps. Stop it for now.', cap: 'Find overlapping subtitles', done: ['Ready to download', 'Changed', 'They can open it now', 'recommended now', 'Quarantined until it passes a new check'] },
 } as const
 for (const [lang, k] of Object.entries(KEEP)) test(`exports, licenses, access and what is recommended, on a phone, ${lang}`, { skip: NO_BROWSER }, async () => {
   const t = TALK[lang as 'zh' | 'en'], w: World = await world(); await w.join('ana', 'studio', ['member', 'maintainer']); await w.join('kim', 'studio'); await byColleague(w)

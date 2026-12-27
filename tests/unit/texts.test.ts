@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { globSync, readFileSync } from 'node:fs'
 import { catalogues, htmlLang, inSource, NAMES, offered, TAGS, type Entry } from '#service/texts.ts'
-import { catalogueFile, check, digest, texts, wasChecked } from '../../scripts/texts.ts'
+import { ALIKE, catalogueFile, check, digest, texts, wasChecked } from '../../scripts/texts.ts'
 import { ROOT } from '../source.ts'
 import { allOps } from '#domain/registry.ts'
 
@@ -53,6 +53,12 @@ test('the check names what is wrong with an entry', () => {
   assert.match(wrong('ar', { 'Secure page': 'A2A صفحة' }), /U\+200F/); assert.equal(wrong('ar', { 'Secure page': '\u200fA2A صفحة', 'What for': 'لماذا' }), '')
   const quoting = [...needs.keys()].flatMap((k) => [...k.matchAll(/“([^”{}]+)”/g)].filter(([, n]) => needs.has(n!)).map(([, n]) => [k, n!] as const))[0]!
   assert.match(wrong('de', { [quoting[1]]: 'Knopf', [quoting[0]]: 'Etwas anderes' }), /the button is called "Knopf"/)
+})
+
+test('a word that a language writes as English does may stay, in that language alone', () => {
+  assert.deepEqual(check('es', { No: 'No' }).wrong, []); assert.deepEqual(check('ms', { Model: 'Model', Status: 'Status' }).wrong, [])
+  assert.match(check('de', { No: 'No' }).wrong.join(), /not translated/); assert.match(check('es', { Status: 'Status' }).wrong.join(), /not translated/)
+  for (const [tag, words] of Object.entries(ALIKE)) for (const word of words) { assert.ok(needs.has(word), `${tag}: no page shows ${word} any more`); assert.doesNotMatch(word, /\s/, `${tag}: single words only`) }
 })
 
 test('what somebody agrees to is checked again once it changes', () => {

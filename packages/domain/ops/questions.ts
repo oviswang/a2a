@@ -49,7 +49,7 @@ const leaveQuestion = defineOp<Leave, unknown>({
     await roomForText(ctx)
     const before = prior ? (await eventsOf(ctx, [prior['question_id']])).filter((e) => e['mine'] && e['text']).map((e) => e['text'] as string) : []
     return { ttlMinutes: LONG, preview: { 任务类型: prior?.['task_kind'] ?? i.task_kind!, '问题（原文）': i.text, ...(before.length ? { 你原来的问题: before.length === 1 ? before[0]! : before } : {}), 组织: ctx.org.name, ...(about ? { 相关版本: about } : {}), 谁能看到: audience === 'owners' ? '你和这个组织的所有者' : '你和这个组织的维护人、所有者',
-      说明: ['不显示你的名字，但组织人少或内容有线索时，别人可能猜到是你。你可以随时撤回，文字会清除。', ...(await nobodyThere(ctx, audience) ? ['现在没有可以处理它的维护人。它会留在“待认领”，不会给更多人看。'] : [])] } }
+      说明: ['不显示你的名字，但组织人少或内容有线索时，别人可能猜到是你。你可以随时撤回，文字会清除。', ...(await nobodyThere(ctx, audience) ? ['现在没有可以处理它的人。它会一直等着，不会给更多人看。'] : [])] } }
   },
   stillPossible: async (ctx, i: Leave) => { await admissible(ctx, i) },
   handler: async (ctx, i) => {

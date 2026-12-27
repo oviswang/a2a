@@ -66,7 +66,7 @@ const HOW: Record<Told['status'], (t: InLang, n: number) => Text> = {
   passed: (t) => t('检查通过了，等维护人决定是否批准', 'passed the check, a maintainer decides on it'), failed: (t) => t('没有通过检查，请看理由并修改', 'did not pass the check, see why and change it'), disputed: (t) => t('检查的人意见不一致，由维护人安排', 'those who checked it disagree, the maintainers see to it'),
   more_needed: (t) => t('还要再检查一次，由维护人安排', 'needs another check, the maintainers see to it'), replaced: (t) => t('已经有更新的版本', 'there is a newer version'),
 }
-const how = (t: InLang, x: Told): Text => (!x.left || x.status === 'not_checked' ? HOW[x.status](t, x.days) : x.status === 'failed' ? t('目前没有通过，还有人没有检查', 'did not pass so far, and somebody has not checked it yet') : t('还有人没有检查，可以先看已有的结果', 'somebody has not checked it yet, you can read the results so far'))
+const how = (t: InLang, x: Told): Text => (!x.left || x.status === 'not_checked' ? HOW[x.status](t, x.days) : x.status === 'failed' ? t('目前没有通过，还有人没有检查', 'did not pass so far, and not everybody has checked it yet') : t('还有人没有检查，可以先看已有的结果', 'not everybody has checked it yet, you can read the results so far'))
 /** The beginning of what somebody wrote. A picture made of several signs is not cut in the middle. */
 const beginning = (s: string): string => { const all = [...new Intl.Segmenter('en').segment(s)]; return all.length > 120 ? `${all.slice(0, 120).map((x) => x.segment).join('')}…` : s }
 

@@ -38,7 +38,7 @@ export async function requireStandard(ctx: Ctx, n: Node | null): Promise<void> {
       AND (j.scope<>'restricted' OR EXISTS (SELECT 1 FROM asset_access($1,$2,$3) a WHERE a.asset_id=j.asset_id AND a.revision=j.revision AND a.can_see))
       AND EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof($4::jsonb->'task_kinds')='array' AND $4::jsonb->'task_kinds'<>'[]' AND NOT $4::jsonb->'task_kinds' ? '*' THEN $4::jsonb->'task_kinds' ELSE '[null]' END) AS k(name)
         WHERE k.name='null' OR outside_scope(jsonb_build_object('task_kinds',j.applicability->'task_kinds'),jsonb_build_object('task_kinds',jsonb_build_array(k.name)))='{}') LIMIT 1`, [...accessParams(ctx), JSON.stringify(v['applicability'] ?? {})])
-  if (own) return fail('PRECONDITION', '组织已经为这类工作批准过自己的判断标准，不能再用通用标准。请按组织的标准检查。如果它没有覆盖这项内容，或已经停用，请先批准一个新版本。')
+  if (own) return fail('PRECONDITION', '组织已经为这类工作批准过自己的判断标准，不能再用通用标准。请按组织的标准检查。如果它没有覆盖这项内容，或现在不能使用，请先批准一个新版本。')
 }
 
 /** The cases of a review by this standard, with a line for every point: one that nobody looked at is recorded as not run, never as passed. */

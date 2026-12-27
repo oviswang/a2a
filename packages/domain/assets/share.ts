@@ -371,7 +371,7 @@ const receipt = async (ctx: Ctx, s: Obj) => {
   const alone = await aloneHere(ctx), unfinished = s['flags'].includes('incomplete'), nobody = !alone && !unfinished && !await awaited(ctx, s)
   return { ...submitted(s), status: 'submitted',
     ...(alone ? { notice: `已提交，还没有成为组织版本。${alone}`, ...(unfinished ? { next: UNFINISHED } : {}) } : { notice: nobody ? '已提交，还没有成为组织版本。' : '已提交给审核人，还没有成为组织版本。',
-      next: unfinished ? UNFINISHED : nobody ? NOBODY : `现在等${s['reviewer_id'] ? '指定的审核人或' : ''}维护人决定是否接受。它会列在对方的“等你处理的事”里，不用另外通知。想提醒对方，也可以自己发这个地址，那样对方会知道是你提交的：${doUrl(ctx.env, `proposal/${s['submission_id']}`)}` }) }
+      next: unfinished ? UNFINISHED : nobody ? NOBODY : `现在等${s['reviewer_id'] ? '指定的审核人或' : ''}维护人决定是否接受。它会列在对方的“等你处理的事”里，不用另外通知。想提醒对方，也可以自己发这个地址，那样对方会知道这份内容是你提交的：${doUrl(ctx.env, `proposal/${s['submission_id']}`)}` }) }
 }
 
 const BECAME: Record<string, [notice: string, next?: string]> = {

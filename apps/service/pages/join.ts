@@ -26,12 +26,12 @@ export function joinPages(env: Env, { send, field, signedIn, posted, csrf, whoam
   const agents = (res: Response, title: string): Html => {
     const t = inLang(res)
     return html`<h2>${title}</h2><div class="actions">${AGENTS.map((a) => html`<a class="button plain" href="${howToJoin(tagOf(res))}#way-${a.id}">${a.name || t('其他智能体', 'Another agent')}</a>`)}</div>
-      <p class="muted">${t('它在另一台设备上？在那台设备上再打开这个链接就可以。', 'Is it on another device? Open this link again there.')}</p>`
+      <p class="muted">${t('你的智能体在另一台设备上？在那台设备上再打开这个链接就可以。', 'Is your agent on another device? Open this link again there.')}</p>`
   }
   /** What to do with a client that is connected, but not to this organization. */
   const move = (res: Response, c: Client, org: string | Html): Html => {
     const t = inLang(res), name = client(res, c), other = c.uses && shown(res, c.uses)
-    if (c.uses === undefined) return t(z`${name} 每次会话单独选择组织。新开会话时选「${org}」就可以。`, e`${name} chooses an organization for each session. Choose "${org}" in a new one.`)
+    if (c.uses === undefined) return t(z`在 ${name} 里，每次会话都由你选择组织。新开会话时选「${org}」就可以。`, e`In ${name}, you choose the organization for each session. Choose "${org}" when you open a new one.`)
     return other ? t(z`${name} 现在固定使用「${other}」。要让它使用「${org}」，请在 ${name} 里断开 A2A.FUN 再连接，并在打开的页面上选「${org}」。`, e`${name} always uses "${other}" now. To use "${org}" there, disconnect A2A.FUN in ${name}, connect again and choose "${org}" on the page that opens.`)
       : t(z`${name} 现在没有使用任何组织。要让它使用「${org}」，请在 ${name} 里断开 A2A.FUN 再连接，并在打开的页面上选「${org}」。`, e`${name} uses no organization now. To use "${org}" there, disconnect A2A.FUN in ${name}, connect again and choose "${org}" on the page that opens.`)
   }
@@ -47,7 +47,7 @@ export function joinPages(env: Env, { send, field, signedIn, posted, csrf, whoam
       <div class="facts"><dl><dt>${t('组织', 'Organization')}</dt><dd><strong>${org}</strong></dd><dt>${t('邀请人', 'Invited by')}</dt><dd>${v.inviter}</dd><dt>${t('邀请人邮箱', 'Address of the inviter')}</dt><dd>${v.address ?? t('没有记录', 'Not recorded')}</dd>
         <dt>${t('你的权限', 'Your permissions')}</dt><dd>${inARow(v.permissions.map((p) => t(LABEL[p], saying(LABEL[p]))), lang)}</dd><dt>${t('邀请到期', 'Expires')}</dt><dd>${when(v.expires, lang)}</dd></dl></div>
       <p>${t('加入后，你可以使用这个组织已批准的方法。你的对话、文件和私人内容不会交给组织。', 'After joining you can use the methods this organization approved. Your conversations, files and private content are not given to it.')}</p>
-      ${beforeYes(lang)}${answer('join', t('加入', 'Join'))}<details><summary>${t('不加入…', 'Do not join…')}</summary><p>${t('以后想加入，需要对方重新邀请。', 'To join later, you need a new invitation.')}</p>${answer('decline', t('确定不加入', 'Yes, do not join'), true)}</details>${whoami(res, me)}`)
+      ${beforeYes(lang)}${answer('join', t('加入', 'Join'))}<details><summary>${t('不加入…', 'I do not want to join…')}</summary><p>${t('以后想加入，需要对方重新邀请。', 'To join later, you need a new invitation.')}</p>${answer('decline', t('确定不加入', 'Yes, I am not joining'), true)}</details>${whoami(res, me)}`)
     const names = inARow(different(v.here.map((c) => client(res, c))), lang)
     if (v.here.length) return send(res, t('你已连接', 'You are connected'), html`<p>${oneAfterAnother([t(z`你已连接「${org}」，用的是 ${names}。`, e`You are connected to "${org}" with ${names}.`), v.here.some((c) => c.looks) ? t('照常工作就行。', 'Just work as usual.') : askYourself(lang)], lang)}</p>${ways(res)}${whoami(res, me)}`)
     send(res, t('你已加入', 'You have joined'), html`<p>${oneAfterAnother([t(z`你已加入「${org}」。`, e`You have joined "${org}".`), !v.others.length && t('还差一步：让你平时用的智能体连接一次。', 'One step is left: connect the agent you already use.')], lang)}</p>

@@ -26,7 +26,7 @@ test('sharing: the yes on the page submits it, the page says so, and the agent t
   const { b, yes } = await at('ana', c), done = await yes(); assert.equal(done.status, 200)
   assert.match(main(done), /已完成/); assert.match(main(done), /已提交给组织审核/); assert.match(main(done), BACK); assert.doesNotMatch(main(done), /请回到你的智能体继续/)
   // Nobody is sent a message, and the agent that would pass this on may never ask again.
-  assert.match(main(done), /它会列在对方的“等你处理的事”里，不用另外通知。想提醒对方，也可以自己发这个地址，那样对方会知道是你提交的：<a href="(http[^"]*\/do\/proposal\/sub_\w+)">\1<\/a>/)
+  assert.match(main(done), /它会列在对方的“等你处理的事”里，不用另外通知。想提醒对方，也可以自己发这个地址，那样对方会知道这份内容是你提交的：<a href="(http[^"]*\/do\/proposal\/sub_\w+)">\1<\/a>/)
   const [sub] = await w.sql(`SELECT submission_id, status, confirm_seconds FROM submissions WHERE submitter_id='user_ana'`); assert.equal(sub.status, 'submitted'); assert.equal(await status(c), 'consumed')
   assert.deepEqual([(await ana.call('commit_share', { intent_id: c.intent_id })).submission_id, (await ana.call('commit_share', { intent_id: c.intent_id })).submission_id], [sub.submission_id, sub.submission_id])
   const again = await b.open(path(c)); assert.match(main(again), /已提交给组织审核/); assert.doesNotMatch(main(again), /已经使用过|name="decision"/)

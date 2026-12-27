@@ -57,7 +57,7 @@ test('leaving in the chat is always asked on the trusted page, and says what sta
   assert.equal((await w.sql(`SELECT status FROM memberships WHERE org_id='studio' AND user_id='user_zhou'`))[0].status, 'active')
   const asked = await ana.call('leave_org', { org_id: 'studio' }); assert.deepEqual([asked.preview.由你维护, asked.preview.维护的内容, asked.preview.可先下载的版本数], [1, ['片头检查'], 1])
   // What of theirs stays, and what does not, on the page as in the chat.
-  for (const text of [plain.preview.影响, main(await (await as('zhou')).open('/do/leave/studio'))]) for (const x of [/继续显示你的名字/, /你发出的反馈、问题记录、回访结果、工作流的检查说明和试用结果也会保留/, /复查旧工作时写的备注会清除/]) assert.match(text, x)
+  for (const text of [plain.preview.影响, main(await (await as('zhou')).open('/do/leave/studio'))]) for (const x of [/继续显示你的名字/, /你发出的反馈、问题记录、回访结果、工作流的检查说明和试用方法的结果也会保留/, /复查旧工作时写的备注会清除/]) assert.match(text, x)
   // The last owner hears it at once, and gets no page to approve on.
   await rejects((await w.connect('mei')).call('leave_org', { org_id: 'studio' }), 'LAST_OWNER')
 })

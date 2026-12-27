@@ -233,7 +233,7 @@ async function leakOf(ctx: Ctx, i: LeakInput): Promise<{ reviews: number; versio
 }
 export async function previewLeak(ctx: Ctx, i: LeakInput): Promise<Confirm> {
   const { reviews, versions } = await leakOf(ctx, i)
-  return { preview: { 样本: i.sample_digest, 作废的独立复验: reviews, 受影响的版本: await named(ctx, versions), 理由: i.reason, 说明: '确认后，用这个样本得出的独立复验都不再算数，这个样本也不能再用于评审。这些版本要换新样本重新复验。否决项未过的记录继续有效。不能撤销。' } }
+  return { preview: { 样本: i.sample_digest, 作废的独立复验: reviews, 受影响的版本: await named(ctx, versions), 理由: i.reason, 说明: '确认后，用这个样本得出的独立复验都不再算数，这个样本也不能再用于评审。这些版本要换新样本重新复验。有必须通过的用例没过的，那条记录继续有效。不能撤销。' } }
 }
 export async function saveLeak(ctx: Ctx, i: LeakInput) {
   await lockGraph(ctx)

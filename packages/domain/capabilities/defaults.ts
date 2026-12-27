@@ -176,7 +176,7 @@ async function stopping(ctx: Ctx, i: Stop): Promise<Row[]> {
 /** In a chat it takes effect at once. The page for recommendations shows this before. */
 export async function previewQuarantine(ctx: Ctx, i: Stop): Promise<Confirm> {
   const rows = await stopping(ctx, i), 环境: string[] = []; for (const d of rows) 环境.push(await environmentName(ctx, d['env_id']))
-  return { preview: { 操作: '隔离', 能力: i.capability_id, 任务: i.task_scope, 环境, 当前推荐: [...new Set(rows.map((d) => formatRef(i.capability_id, d['capability_revision'])))], 理由: i.reason, 说明: '确认后立即停止推荐，也不会换成别的版本。重新独立复验并由维护人确认后才能恢复。' } }
+  return { preview: { 操作: '隔离', 能力: i.capability_id, 任务: i.task_scope, 环境, 当前推荐: [...new Set(rows.map((d) => formatRef(i.capability_id, d['capability_revision'])))], 理由: i.reason, 说明: '确认后立即停止推荐，也不会换成别的版本。重新独立复验通过，并由维护人再次推荐后才能恢复。' } }
 }
 
 /** Emergency stop. Never moves the pointer to another version. */

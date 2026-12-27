@@ -181,7 +181,7 @@ function coverage(claimed: any, required: any[], successes: { a: any; counts: bo
 /** Every part of the combination must be known; otherwise results from it cannot be carried over. */
 export const envKnown = (e: Row | undefined): boolean => !!e && e['confidence'] !== 'unknown' && ['model_revision', 'client_version', 'tools_digest', 'config_digest'].every((k) => e[k])
 
-const HARD_FAILURE = '有否决项未通过，不能用其他分数抵消。请提交新版本。'
+const HARD_FAILURE = '有必须通过的用例没过，不能用其他分数抵消。请提交新版本。'
 export interface Evaluation {
   blockers: Blocker[]; nodes: Node[]; closure: Closure
   /** Required asset versions still awaiting approval; promotion approves them together with the capability. */
@@ -265,7 +265,7 @@ function inspected(all: Known, self: Node, { delivery = null, promoting = false,
   const vetoes = marks(told).map((m) => m['veto'] as boolean | null), veto = vetoes.includes(true)
   if (veto) block('failed', 'hard_failure', HARD_FAILURE)
   // Whoever accepts it anew is told below that a review is missing; for anything else this is why it no longer holds.
-  if ([...lost].some((ref) => !accepting || ref !== nodeRef(delivery ?? self))) block('unverified', 'review_void', '原有的独立复验不再算数：所用的样本已泄露，或判断标准不合格、已停用。需要重新独立复验。')
+  if ([...lost].some((ref) => !accepting || ref !== nodeRef(delivery ?? self))) block('unverified', 'review_void', '原有的独立复验不再算数：所用的样本已泄露，或所用的判断标准不合格、已不能使用。需要重新独立复验。')
   // An unconfirmed report stops a promotion, but one member's word does not stop everyone's current method.
   if (marks(nodes).some((m) => m['critical'] || promoting && m['critical'] === false)) block('quarantined', 'critical_issue', '有关键问题尚未解决。')
 
@@ -278,7 +278,7 @@ function inspected(all: Known, self: Node, { delivery = null, promoting = false,
   // Worded so that whoever still has to judge it cannot tell whether somebody ran it.
   stop(unanswered, promoting || accepting ? 'unverified' : 'quarantined', 'critical_counterexample', (r) => `严重反例 ${r} 需要重新测试通过。`, '有严重反例需要重新测试通过。')
   stop(missed, 'unverified', 'regression_not_run', (r) => `回归样本 ${r} 需要测试通过。`, '有回归样本需要测试通过。')
-  const notices = [...(!veto && vetoes.includes(false) ? ['作者本人报告过否决项未通过。这不会自动阻止使用，请先核对。'] : []), ...names(against).map((r) => `关联了反例 ${r}。`)]
+  const notices = [...(!veto && vetoes.includes(false) ? ['作者本人报告过，有必须通过的用例没过。这不会自动阻止使用，请先核对。'] : []), ...names(against).map((r) => `关联了反例 ${r}。`)]
 
   /** Opinions on exactly this target that count now: a pass, from nobody who wrote a part, given after the parts last changed. */
   const own = nodeRef(delivery ?? self), mine = groups.filter((g) => g.outcome === 'pass' && !g.open && nodeRef(g.target) === own).flatMap((g) => g.opinions.filter((o) => o.verdict === 'pass')), since = (o: Opinion): boolean => o.created_at.getTime() > changed
@@ -345,7 +345,7 @@ function weighed(ctx: Ctx, cap: Row, all: Known, here: Awaited<ReturnType<typeof
   const { block, passes: passing, gone, ...found } = inspected(all, self, { delivery, promoting, accepting, ...(unseen ? { unseen } : {}) }), { nodes } = found
   // Approved now, these still could not be used: the current recommendation must not give way to them yet.
   for (const n of found.candidates) if (all.parts.get(nodeRef(n))?.['not_yet']) block('unavailable', 'not_usable_yet', `必要资料 ${formatRef(n.id, n.revision)} 不可用。`)
-  if (['suspended', 'retired', 'draft'].includes(cap['status'])) block('unavailable', `status_${cap['status']}`, '这个版本已停用或尚未提交。')
+  if (['suspended', 'retired', 'draft'].includes(cap['status'])) block('unavailable', `status_${cap['status']}`, '这个版本已停用、已退役，或尚未提交。')
   if ([cap['revalidate_at'], revalidateAt].some((d) => d && d <= now)) block('unverified', 'revalidation_due', '已到复验日期。')
 
   // 2. Known environment, and nothing in it quarantined.

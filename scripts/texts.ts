@@ -118,6 +118,13 @@ export function texts(): { needs: Map<string, Need>; untagged: Map<string, strin
 const holes = (s: string) => (s.match(/\{\d+\}/g) ?? []).sort().join()
 /** Names that are the same in every language. */
 const SAME = new Set(['A2A.FUN', 'ID', 'A2A Companion', 'Claude Code', 'Codex', 'OK', 'SKILL.md', 'JSON', 'Email', 'E-mail', 'URL'])
+/** Words that a language truly writes as English does. Without this a translator has to write around the plain word. */
+export const ALIKE: Partial<Record<Tag, readonly string[]>> = {
+  es: ['No', 'Normal', 'Total'], pt: ['Normal', 'Status', 'Total'], it: ['Budget', 'Client', 'Feedback', 'Input', 'No', 'Output'],
+  fr: ['Action', 'Budget', 'Client', 'Conclusion', 'Condition', 'Date', 'Exception', 'Exceptions', 'Option', 'Options', 'Question', 'Source', 'Suggestions', 'Total', 'Type', 'Version', 'Versions'],
+  de: ['Budget', 'Client', 'Feedback', 'Name', 'Normal', 'Option', 'Problem', 'Skill', 'Status', 'Version'], pl: ['Model', 'Status'], tr: ['Normal'],
+  id: ['Input', 'Model', 'Normal', 'Output', 'Skill', 'Status', 'Total'], ms: ['Input', 'Model', 'Normal', 'Output', 'Status', 'Unit'],
+}
 /** Tells what is wrong with the entries that a file has. What it lacks is `missing`. */
 export function check(tag: Tag, file: Record<string, Entry>): { wrong: string[]; missing: string[] } {
   const { needs } = texts(), wrong: string[] = [], categories = new Intl.PluralRules(tag).resolvedOptions().pluralCategories
@@ -137,7 +144,7 @@ export function check(tag: Tag, file: Record<string, Entry>): { wrong: string[];
       if ((tag === 'ar' || tag === 'ur') && /^[^\p{L}\u200e\u200f]*(?![\p{scx=Arab}])\p{L}/u.test(text.replace(/\{\d+\}/g, ''))) say(key, `begins with another script, so put U+200F in front of "${text}"`)
       for (const [, name] of key.matchAll(/“([^”{}]+)”/g)) { const own = file[name!]; if (own !== undefined && needs.has(name!) && !text.includes(forms(own)[0]!)) say(key, `the button is called "${forms(own)[0]}", not so in "${text}"`) }
     }
-    if (entry === key && /\p{L}{2}/u.test(key.replace(/\{\d+\}/g, '')) && !SAME.has(key)) say(key, 'not translated')
+    if (entry === key && /\p{L}{2}/u.test(key.replace(/\{\d+\}/g, '')) && !SAME.has(key) && !ALIKE[tag]?.includes(key)) say(key, 'not translated')
   }
   return { wrong, missing: [...needs.keys()].filter((k) => file[k] === undefined) }
 }

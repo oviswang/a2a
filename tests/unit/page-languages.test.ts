@@ -122,13 +122,13 @@ test('the menu lists every offered language by its own name, without a script, a
 test('every page leads to the privacy policy and the terms, and says in which languages they are', () => {
   assert.match(page('T', html``, 'zh'), /<footer><a href="https:\/\/a2a\.fun\/privacy\/#zh">隐私政策<\/a> · <a href="https:\/\/a2a\.fun\/terms\/#zh">使用条款<\/a><\/footer>/)
   assert.match(page('T', html``, 'en'), /<footer><a href="https:\/\/a2a\.fun\/privacy\/">Privacy policy<\/a> · <a href="https:\/\/a2a\.fun\/terms\/">Terms of use<\/a><\/footer>/)
-  assert.match(page('T', html``, 'ko'), /Terms of use<\/a> \(in English and Chinese\)<\/footer>/)
+  having('ko', {}, () => assert.match(page('T', html``, 'ko'), /Terms of use<\/a> \(in English and Chinese\)<\/footer>/)); assert.match(page('T', html``, 'ko'), /<\/a> \([^()<]+\)<\/footer>/)
 })
 
 test('a closed organization says until when it can be read, and after that that the operator still has to delete it', () => {
   const until = new Date('2026-12-31T00:00:00Z'), before = closingNote({ until, owner: false }, 'en') as Html, after = closingNote({ until, owner: true, over: true }, 'en') as Html
   assert.match(before.text, /Members can read its content until 31 December 2026\. After that nobody can, and the operator of the service deletes it\./)
-  assert.match(after.text, /Nobody can read it any more\. The operator of the service still has to delete it\.<br>To keep it, .*Cancel closing/); assert.match((closingNote({ until, owner: false, over: true }, 'zh') as Html).text, /还等服务运营方删除/); assert.equal(closingNote(undefined, 'en'), false)
+  assert.match(after.text, /Nobody can read it any more\. The operator of the service still has to delete it\.<br>To keep the organization, choose it in .*Cancel closing/); assert.match((closingNote({ until, owner: false, over: true }, 'zh') as Html).text, /还等服务运营方删除/); assert.equal(closingNote(undefined, 'en'), false)
 })
 
 test('an address at the end of a sentence is a link in every language', () => {
@@ -146,7 +146,13 @@ test('the edge of a field and the hint in it can be seen', () => {
 })
 
 test('a preview names several versions with the comma of the page, and says that a program would run', () => {
-  const v = { runs_unasked: '正文里有一条命令，会直接下载并运行一个程序，中间不再询问（例如 npx -y）。照着做的人也会运行它。请确认这是你想分享的', 注意: ['其中 2 个版本目前不建议使用，因为已经停用，或者需要的内容现在不能使用，例如：caption@1、flow@2。它们仍会包含在内。'] }
+  const v = { runs_unasked: '正文里有一条命令，会直接下载并运行一个程序，中间不再询问（例如 npx -y）。照着做的人也会运行它。请确认这是你想分享的', 注意: ['其中 2 个版本目前不建议使用，因为已经停用或退役，或者需要的内容现在不能使用，例如：caption@1、flow@2。它们仍会包含在内。'] }
   const en = describe(v, '', 'en').toString(), zh = describe(v, '', 'zh').toString()
   assert.match(en, /Runs a program without asking[^]*The text holds a command[^]*2 of these versions are not recommended[^]*caption@1, flow@2\. They are still included\./); assert.doesNotMatch(en, /\p{Script=Han}|、/u); assert.match(zh, /会直接运行程序[^]*caption@1、flow@2/)
+})
+
+test('a standard that does not fit says what it leaves out, each word in the language of the page', () => {
+  const s = (what: string) => saying(`这条判断标准没有覆盖评审对象的${what}。请换用适用范围覆盖它的标准，或先发布适用范围更宽的新版标准。`)
+  assert.match(text(sentence(s('任务、市场'), 'en')), /^This standard does not cover all of what you checked\. Not covered: Task, Markets\. Choose one/); assert.match(text(sentence(s('语言'), 'en')), /Not covered: Languages\./)
+  having('fr', { Task: 'Tâche', Markets: 'Marchés' }, () => assert.match(text(sentence(s('任务、市场'), 'fr')), /Not covered: Tâche, Marchés\./))
 })

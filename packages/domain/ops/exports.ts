@@ -35,7 +35,7 @@ async function plan(ctx: Ctx, input: Request) {
 /** Versions that leave all the same and that nobody is advised to use now: stopped ones, and those that need something which may not be used. An owner may leave them out by name. */
 async function notAdvised(ctx: Ctx, versions: Frozen['versions']): Promise<string[]> {
   const short = await lacking(ctx, versions.filter((v) => v.status === 'verified').map((v) => parseRef(v.ref)!)), refs = versions.filter((v) => ['suspended', 'retired'].includes(v.status) || short.has(v.ref)).map((v) => v.ref)
-  return refs.length ? [`其中 ${refs.length} 个版本目前不建议使用，因为已经停用，或者需要的内容现在不能使用，例如：${refs.slice(0, 5).join('、')}。它们仍会包含在内。`] : []
+  return refs.length ? [`其中 ${refs.length} 个版本目前不建议使用，因为已经停用或退役，或者需要的内容现在不能使用，例如：${refs.slice(0, 5).join('、')}。它们仍会包含在内。`] : []
 }
 
 /** What a person sees right now. A finished package whose rights have since narrowed is already blocked, even before anything rewrites its row. */

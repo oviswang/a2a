@@ -382,7 +382,7 @@ export const setMemberPermissions = defineOp<{ user_id: string; permissions: Per
   confirm: async (ctx, i) => {
     const m = await activeMember(ctx, i.user_id)
     if (withMember(i.permissions).some((p) => !m['permissions'].includes(p))) await onlyLess(ctx)      // before anybody is asked to approve it
-    return { preview: { '组织': ctx.org.name, '成员': m['alias'], '现有权限': labels(m['permissions']), '调整为': labels(withMember(i.permissions)), '影响': '该成员的智能体可以继续使用。通过 A2A Companion 打开的会话会结束，需要重新选择组织。' } }
+    return { preview: { '组织': ctx.org.name, '成员': m['alias'], '现有权限': labels(m['permissions']), '调整为': labels(withMember(i.permissions)), '影响': '该成员的智能体可以继续使用。通过 A2A Companion 打开的会话会结束，该成员需要在那里重新选择组织。' } }
   },
   handler: async (ctx, i) => {
     const members = await lockMembersAsOwner(ctx), target = members.get(i.user_id) ?? notFound()
@@ -452,9 +452,9 @@ export async function beforeLeaving(c: Ctx): Promise<{ last: boolean; preview: R
   const only = lastOwner(await lockMembers(c), c.user.id), ending = !!await openClosure(c), why = await shut(c), copies = await ownCopies(c), asked = why ? 0 : (await goesWithYou(c)).length
   const promised = why ? 0 : (await c.tx.one(`SELECT count(*)::int AS n FROM issues i JOIN visible_targets($1,$2,$3) v ON v.node_type=i.target_type AND v.node_id=i.target_id AND v.revision=i.target_rev WHERE i.org_id=app_org() AND i.status='closed' AND i.follow_up_result IS NULL AND i.follow_up_by=$4`, [...accessParams(c), c.org.alias]))!['n'] as number
   const open = why ? [] : (await c.tx.rows(`SELECT content->>'title' AS title FROM submissions WHERE org_id=$1 AND submitter_id=$2 AND ${OPEN} ORDER BY submitted_at, submission_id`, [c.org.id, c.user.id])).map((s) => s['title'] as string)
-  const heed = [...(why ? [why, '这里不列出你维护的内容，也不列出你可以下载的版本。', '你留下的提问和还没有接纳的提案也会撤回，文字会清除。'] : []), ...(only && ending ? ['这个组织正在注销，你是最后一位所有者。你退出后，没有人能再取消注销，保留期满后内容由服务运营方删除。'] : [])]
+  const heed = [...(why ? [why, '这里不列出你维护的内容，也不列出你可以下载的版本。', '你留下的提问，和你提交的、还没有人接纳的提案也会撤回，文字会清除。'] : []), ...(only && ending ? ['这个组织正在注销，你是最后一位所有者。你退出后，没有人能再取消注销，保留期满后内容由服务运营方删除。'] : [])]
   return { last: only && !ending, preview: { 组织: c.org.name, ...(copies.length ? { 可先下载的版本数: copies.length, 可先下载的版本: copies.slice(0, 50) } : {}), ...(heed.length ? { 注意: heed } : {}), ...(why ? {} : await keeps(c, c.user.id, '由你维护')), ...(asked ? { 一起撤回的提问数: asked } : {}), ...(open.length ? { 一起撤回的提案数: open.length, 一起撤回的提案: open.slice(0, 50) } : {}), ...(promised ? { 转给维护人和所有者的回访数: promised } : {}),
-    影响: '你在本组织的访问立即结束。已接纳的版本保留，并继续显示你的名字。你发出的反馈、问题记录、回访结果、工作流的检查说明和试用结果也会保留。你留下的提问和还没有接纳的提案会撤回，文字会清除。你复查旧工作时写的备注会清除。你已经读到、复制或下载到本地的内容无法远程收回。',
+    影响: '你在本组织的访问立即结束。已接纳的版本保留，并继续显示你的名字。你发出的反馈、问题记录、回访结果、工作流的检查说明和试用方法的结果也会保留。你留下的提问，和你提交的、还没有人接纳的提案会撤回，文字会清除。你复查旧工作时写的备注会清除。你已经读到、复制或下载到本地的内容无法远程收回。',
     再次加入: '需要新的邀请。', ...(copies.length ? { 说明: '这些是你提交过、许可允许下载的版本。退出后不能再下载，需要的请先下载。只列出当前会话能看到的，最多 50 个。' } : {}) } }
 }
 /** Somebody has to be able to look after the organization, unless it is being closed: then nobody has to stay for it. */
@@ -505,7 +505,7 @@ const assignMaintainer = defineOp<Assign, unknown>({
   confirm: async (ctx, i) => {
     const { title, before, after } = (await previewAssign(ctx, i)).preview, { prior } = await handover(ctx, i)
     const told = ![ctx.user.id, i.user_id].includes(prior['maintainer_id']) && !!await ctx.tx.one(`SELECT 1 FROM memberships WHERE org_id=$1 AND user_id=$2 AND status='active'`, [ctx.org.id, prior['maintainer_id']])
-    return { preview: { 组织: ctx.org.name, 内容: title!, 现在的维护人: before ?? null, 以后的维护人: after!, 影响: ['新的维护人批准新版本、处理修改建议。', ...(i.type === 'asset' ? ['新的维护人也能给自己和别人打开受限的版本，包括你看不到的。'] : []), '已有的版本和历史不变。', ...(told ? ['原来的维护人会收到提醒。'] : [])] } }
+    return { preview: { 组织: ctx.org.name, 内容: title!, 现在的维护人: before ?? null, 以后的维护人: after!, 影响: ['新的维护人批准新版本、处理修改建议。', ...(i.type === 'asset' ? ['新的维护人也能给自己和别人开通它的受限版本的访问权限，包括你看不到的版本。'] : []), '已有的版本和历史不变。', ...(told ? ['原来的维护人会收到提醒。'] : [])] } }
   },
   handler: async (ctx, { type, id, user_id }) => {
     const { target, prior } = await handover(ctx, { type, id, user_id })

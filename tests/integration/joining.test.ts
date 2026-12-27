@@ -83,7 +83,7 @@ test('a client that uses another organization, none, or one for each session is 
   assert.ok(main(page).includes(`Cursor 现在固定使用「${guild}」。要让它使用「Demo studio」，请在 Cursor 里断开 A2A.FUN 再连接，并在打开的页面上选「Demo studio」。`), main(page)); assert.doesNotMatch(main(page), /还差一步/)
   await (await asks(b, 'dov', await s.register('Kimi', REDIRECT))).token('none'); assert.match(main(await b.open(at(id))), /Kimi 现在没有使用任何组织。要让它使用「Demo studio」/)
   const c = await signed('eli'); await w.join('eli', 'guild'); await (await asks(c, 'eli', await s.register('A2A Companion (Codex)', REDIRECT), 'a2a a2a:session')).token('session')
-  const other = await invite('eli'); assert.match(main(await press(c, await c.open(at(other.id)), 'join')), /A2A Companion \(Codex\) 每次会话单独选择组织。新开会话时选「Demo studio」就可以。/)
+  const other = await invite('eli'); assert.match(main(await press(c, await c.open(at(other.id)), 'join')), /在 A2A Companion \(Codex\) 里，每次会话都由你选择组织。新开会话时选「Demo studio」就可以。/)
 })
 
 test('signed out, somebody else, nobody\'s and nonsense: nothing is told, not even that the invitation exists', async () => {

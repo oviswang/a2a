@@ -600,7 +600,7 @@ test('an author\'s own hard failure is kept as advice: it stops nobody, whatever
   assert((await zhou.call('report_use', { explicit: true, ref: `capability:${CAP}@2`, purpose: 'internal_production', task_alias: 'after-veto' })).use_id)
   assert.deepEqual((await w.sql('SELECT qualified FROM reviews ORDER BY created_at')).map((r) => r.qualified), [true, false, false])
   const again = await mei.call('set_default', change({ expected_generation: 1 }))
-  assert.match(JSON.stringify(again.preview['注意']), /作者本人报告过否决项/)
+  assert.match(JSON.stringify(again.preview['注意']), /作者本人报告过，有必须通过的用例没过/)
   // Somebody entitled to judge it still can stop it, by hand or with a check.
   await review(kim, { sample_digest: 'later', verdict: 'fail', hard_failure: true, reviewer_kind: 'program', reasons: '程序检查发现剧透。' })
   assert.equal((await look(zhou)).recommendation.recommended, false)

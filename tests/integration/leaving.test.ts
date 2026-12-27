@@ -16,7 +16,7 @@ test('whoever leaves is told which proposals go with them, and those are withdra
   const { submission_id } = await submit(lin, share('failure', { title: 'SENT BACK' })); await back(w, submission_id, 'mei')
   const out = await w.connect('lin'), asked = await out.call('leave_org', { org_id: 'studio' })
   assert.equal(asked.preview['一起撤回的提案数'], 2); assert.deepEqual(asked.preview['一起撤回的提案'], ['STILL OPEN', 'SENT BACK'])
-  assert.match(asked.preview['影响'], /还没有接纳的提案会撤回，文字会清除/); assert.match(asked.preview['影响'], /反馈、问题记录、回访结果、工作流的检查说明和试用结果也会保留/)
+  assert.match(asked.preview['影响'], /你留下的提问，和你提交的、还没有人接纳的提案会撤回，文字会清除/); assert.match(asked.preview['影响'], /反馈、问题记录、回访结果、工作流的检查说明和试用方法的结果也会保留/)
   await out.approve(asked.intent_id); await out.call('leave_org', {}, { intentId: asked.intent_id })
   assert.deepEqual((await proposals(w)).map((p) => [p.status, p.erased]).sort(), [['accepted', true], ['withdrawn', true], ['withdrawn', true]])
   assert.equal((await mei.call('get_version', { ref: kept.ref })).title, 'ACCEPTED'); assert.doesNotMatch(JSON.stringify(await w.sql('SELECT * FROM submissions')), /STILL OPEN|SENT BACK/)
@@ -47,7 +47,7 @@ test('a new maintainer is chosen after a confirmation in plain words, and the on
   const mei = await w.session('mei', 'claude_code', 'studio'); await w.sql(`UPDATE assets SET maintainer_id='user_ana' WHERE org_id='studio' AND asset_id='skill'`)
   const asked = await mei.call('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_mei' })
   assert.equal(asked.status, 'confirmation_required'); assert.equal(asked.preview['现在的维护人'], 'ana'); assert.equal(asked.preview['以后的维护人'], 'mei')
-  assert.match(asked.preview['影响'].join(), /打开受限的版本，包括你看不到的.*原来的维护人会收到提醒/)
+  assert.match(asked.preview['影响'].join(), /开通它的受限版本的访问权限，包括你看不到的.*原来的维护人会收到提醒/)
   const keeper = async () => (await w.sql(`SELECT maintainer_id FROM assets WHERE org_id='studio' AND asset_id='skill'`))[0].maintainer_id
   const heard = async () => (await (await w.connect('ana', 'claude_code', { singleOrg: 'studio' })).call('whoami')).attention
   assert.equal(await keeper(), 'user_ana', 'nothing before the yes'); await heard(); w.advance(DAY)
