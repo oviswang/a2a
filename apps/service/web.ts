@@ -8,6 +8,7 @@ import { AppError, fail, notFound } from '#core/errors.ts'
 import { COPIES_REMAIN, joinPage, plainName, safeEqual, sameName } from '#core/util.ts'
 import { decideBinding, viewBinding, type Decision } from '#core/trusted.ts'
 import { changeConnection, changeOrgLookup, stopEverywhere, viewChoices, viewConnections, type Choice } from '#domain/connect.ts'
+import { changeOrgFeedback } from '#domain/platform.ts'
 import { FOUNDER, LABEL, lookingUp, looksItself } from '#ops/identity.ts'
 import { viewClosing } from '#domain/act.ts'
 import { issueTicket, redeemDownload } from '#domain/downloads.ts'
@@ -22,6 +23,7 @@ import { answered, confirmPages, outcome } from './pages/confirm.ts'
 import { joinPages } from './pages/join.ts'
 import { keepingPages } from './pages/keeping.ts'
 import { peoplePages } from './pages/people.ts'
+import { feedbackSwitch, platformPages } from './pages/platform.ts'
 import { questionPages } from './pages/questions.ts'
 import { inARow, ofOurs, toldApart } from './pages/row.ts'
 import { grantConnection, mayUseSessions, SESSION_SCOPE } from './oauth.ts'
@@ -246,7 +248,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
     const whoCan = (off: boolean, who: Html, known: boolean) => off ? (known ? t(z`所有者可以关闭：${who}`, e`An owner can switch it off: ${who}`) : t('所有者可以关闭', 'An owner can switch it off'))
       : known ? t(z`只有所有者可以在这个页面开启：${who}`, e`Only an owner can switch it on, on this page: ${who}`) : t('只有所有者可以在这个页面开启', 'Only an owner can switch it on, on this page')
     const allowed = (o: (typeof orgs)[number]) => html`<div class="facts"><dl><dt>${t('组织', 'Organization')}</dt><dd>${strong(titled(o.id, o.name), lang)}</dd><dt>${t('成员自动查找', 'Automatic lookup by members')}</dt><dd>${o.lookup ? t('允许', 'Allowed') : t('没有开启', 'Not switched on')}${!o.owner && html`<br>${whoCan(o.lookup, inARow(o.owners, lang), !!o.owners.length)}`}</dd></dl>${closingNote(o.closing, lang)}
-      ${o.owner && html`<form method="post">${csrf(me)}<input type="hidden" name="org" value="${o.id}"><div class="actions">${o.lookup ? button('org_off', t('为整个组织关闭', 'Switch off for the organization')) : button('org_on', t('允许成员自动查找', 'Allow it for members'))}</div></form>`}<p class="links">${o.owner && html`<a href="/do/people/${o.id}">${t('组织成员', 'Organization members')}</a>`}<a href="/do/leave/${o.id}">${t('退出组织…', 'Leave…')}</a></p></div>`
+      ${o.owner && html`<form method="post">${csrf(me)}<input type="hidden" name="org" value="${o.id}"><div class="actions">${o.lookup ? button('org_off', t('为整个组织关闭', 'Switch off for the organization')) : button('org_on', t('允许成员自动查找', 'Allow it for members'))}</div></form>${env.platformFeedback === 'on' && !o.closing?.over && feedbackSwitch(res, csrf(me), { ...o, name: titled(o.id, o.name) }, 'connections')}`}<p class="links">${o.owner && html`<a href="/do/people/${o.id}">${t('组织成员', 'Organization members')}</a>`}<a href="/do/leave/${o.id}">${t('退出组织…', 'Leave…')}</a></p></div>`
     // The four ways to stop, side by side, because each is easily taken for another.
     const looks = lookingUp(connections), stops: [string, string, string][] = [
       [t('这次不用', 'Not this time'), t('直接告诉智能体“这次不用”', 'Just tell your agent “Not this time”'), t('只有这项工作', 'Only this piece of work')],
@@ -263,9 +265,10 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
     const change = field(req, 'change')
     if (change === 'org_on' || change === 'org_off') await changeOrgLookup(env, me.userId, field(req, 'org'), change === 'org_on')
     else if (change === 'on' || change === 'off' || change === 'disconnect') await changeConnection(env, me.userId, field(req, 'connection'), change)
+    else if (change === 'feedback_on' || change === 'feedback_off') await changeOrgFeedback(env, me.userId, field(req, 'org'), change === 'feedback_on')
     else if (change === 'off_everywhere') await stopEverywhere(env, me.userId)
     else return fail('INVALID', '请选择要做什么。')
-    res.redirect(303, '/connections')
+    res.redirect(303, field(req, 'back') === 'do' ? '/do' : '/connections')
   }))
 
   r.get('/exports/:id', signedIn(async (req, res, me) => {
@@ -299,7 +302,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
   }))
 
   const kit: PageKit = { send, field, signedIn, posted, csrf, whoami, ways, client: (res, c, inFull) => inFull ? through(c.agent, null, tagOf(res)) ?? saidName(c.kind, c.called, tagOf(res)) : agentName(c.agent) ?? called(c.kind, c.called, tagOf(res)), decision, decide }
-  r.use(confirmPages(env, kit)).use(actPages(env, kit)).use(joinPages(env, kit)).use(peoplePages(env, kit)).use(questionPages(env, kit)).use(keepingPages(env, kit))
+  r.use(confirmPages(env, kit)).use(actPages(env, kit)).use(joinPages(env, kit)).use(peoplePages(env, kit)).use(questionPages(env, kit)).use(keepingPages(env, kit)).use(platformPages(env, kit))
 
   const onError: express.ErrorRequestHandler = (e, _req, res, _next) => {
     const err = toAppError(e)
