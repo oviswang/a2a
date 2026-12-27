@@ -1,6 +1,7 @@
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -255,6 +256,20 @@ test('028 applies to a database in use, closes its table to other organizations,
   await migrate(url, 'down', later); assert.deepEqual(await readState(url), before); await migrate(url, 'up')
 })
 
+test('operator.sh from an address that is not let in: what to do stands above the reminder, which stays the last line, and only after a connection string', async () => {
+  // What the host does then: it takes the connection and ends it without a word.
+  const host = createServer((s) => { s.on('error', () => {}); s.destroy() }).listen(0, '127.0.0.1'); await once(host, 'listening'); after(() => host.close())
+  const bin = mkdtempSync(join(tmpdir(), 'a2a-bin-')); after(() => rmSync(bin, { recursive: true, force: true })); const curl = (says: string) => writeFileSync(join(bin, 'curl'), `#!/bin/sh\n${says}\n`, { mode: 0o755 }); writeFileSync(join(bin, 'npm'), '#!/bin/sh\n', { mode: 0o755 }); curl('echo 203.0.113.5')
+  const url = `postgresql://a2a_admin:made-up@127.0.0.1:${(host.address() as AddressInfo).port}/a2a?sslmode=disable`
+  const run = async (command: string, input: string) => { const s = spawn('bash', [at('scripts/operator.sh'), command], { env: { ...process.env, PATH: `${bin}:${process.env['PATH']}` } }); let said = ''; for (const o of [s.stdout, s.stderr]) o.on('data', (d) => { said += d }); s.stdin.end(input); const [code] = await once(s, 'close'); return { code, said } }
+  const reminder = '最后：回到 Render，把刚才加入的 IP 从数据库的网络访问设置里删掉。\n', hint = /如果上面写着 Connection terminated unexpectedly 或者“连不上数据库”，通常是这个地址还没有被允许：回到第 1 步，核对整个地址，保存后再运行同一条命令。\n最后：/, check = /加入这个地址：203\.0\.113\.5\/32\n {3}请从头到尾核对整个地址，四段数字都要和这里一样。只对开头或结尾不够。\n2\. /
+  for (const [command, why] of [['status', /Connection terminated unexpectedly/], ['upgrade', /Connection terminated unexpectedly/], ['rehearse-restore', /连不上数据库/]] as const) {
+    const { code, said } = await run(command, `${url}\n`); assert.equal(code, 1, said); assert.match(said, why); assert.match(said, check); assert.match(said, hint); assert.ok(said.endsWith(reminder), said); assert.equal(said.match(/回到第 1 步/g)!.length, 1)
+    const none = await run(command, ''); assert.equal(none.code, 1); assert.doesNotMatch(none.said, /回到第 1 步/, 'nothing was pasted'); assert.ok(none.said.endsWith(reminder), none.said)
+  }
+  curl('exit 1'); const unknown = await run('status', ''); assert.match(unknown.said, /没有查到，请先停下\n2\. /, 'no address, nothing to compare')
+})
+
 test('036 changes no record, comes off again, and lets the owner that migrations run as list by reference only what needs a new review', async () => {
   const tag = newId('x').slice(2, 14).toLowerCase(), owner = `t_owner_${tag}`, name = `t_${tag}`, u = new URL(adminUrl); u.pathname = '/' + name; const all = u.toString()
   await query(adminUrl, `CREATE ROLE ${owner} LOGIN CREATEROLE PASSWORD '${tag}'`); await query(adminUrl, `GRANT a2a_app, a2a_desk TO ${owner} WITH ADMIN OPTION`); await query(adminUrl, `CREATE DATABASE ${name} OWNER ${owner}`)
@@ -269,8 +284,8 @@ test('036 changes no record, comes off again, and lets the owner that migrations
   const bin = mkdtempSync(join(tmpdir(), 'a2a-bin-')); after(() => rmSync(bin, { recursive: true, force: true })); for (const [name, says] of [['npm', ''], ['curl', '203.0.113.5']]) writeFileSync(join(bin, name!), `#!/bin/sh\necho ${says}\n`, { mode: 0o755 })
   const outside = new URL(u); outside.searchParams.set('sslmode', 'disable')
   const reviews = () => spawnSync('bash', [at('scripts/operator.sh'), 'reviews'], { encoding: 'utf8', input: `${outside}\n`, env: { ...process.env, PATH: `${bin}:${process.env['PATH']}` } })
-  const early = reviews(); assert.deepEqual([early.status, early.stderr.trim().split('\n').length], [1, 1], early.stderr); assert.match(early.stderr, /先运行 bash scripts\/operator\.sh upgrade.*run bash scripts\/operator\.sh upgrade first/); assert.match(early.stdout, /203\.0\.113\.5[^]*把刚才加入的 IP 从数据库的网络访问设置里删掉。\n$/)
-  await migrate(u.toString(), 'up'); const now = reviews(); assert.equal(now.status, 0, now.stderr); assert.match(now.stdout, /asset:skill@1 {2}not_a_judgment[^]*删掉。\n$/); assert.equal(now.stdout.match(/删掉/g)!.length, 1)
+  const early = reviews(); assert.deepEqual([early.status, early.stderr.trim().split('\n').length], [1, 1], early.stderr); assert.match(early.stderr, /先运行 bash scripts\/operator\.sh upgrade.*run bash scripts\/operator\.sh upgrade first/); assert.match(early.stdout, /203\.0\.113\.5\/32\n[^\n]*核对整个地址，四段数字都要和这里一样。只对开头或结尾不够。\n[^]*回到第 1 步，核对整个地址，保存后再运行同一条命令。\n最后：回到 Render，把刚才加入的 IP 从数据库的网络访问设置里删掉。\n$/)
+  await migrate(u.toString(), 'up'); const now = reviews(); assert.equal(now.status, 0, now.stderr); assert.match(now.stdout, /asset:skill@1 {2}not_a_judgment[^]*删掉。\n$/); assert.equal(now.stdout.match(/删掉/g)!.length, 1); assert.doesNotMatch(now.stdout, /回到第 1 步/)
   const { status, stdout, stderr } = spawnSync(process.execPath, [at('scripts/unsupported-approvals.ts')], { encoding: 'utf8', env: { ...process.env, MIGRATE_DATABASE_URL: u.toString() } })
   assert.equal(status, 0, stderr); assert.equal(stdout, 'guild: 0 approvals need a new review\nstudio: 1 approvals need a new review\n  asset:skill@1  not_a_judgment\n'); assert.deepEqual(await rows(), before)
 })

@@ -7,22 +7,30 @@ import { validate } from '#core/execute.ts'
 import { allOps } from '#domain/registry.ts'
 import { grantsTools, isPlaceholder, scan, spellOut } from '#contracts/content-checks.mjs'
 import { hasContact, scoreOnly, validateCandidate, validateDraft, KINDS } from '#contracts/kinds.ts'
+import { cost, parts, tooSlow } from '../growth.ts'
 
 const SIZE = 64 * 1024
-/** Milliseconds of work by this process, the best of three. Other programs on a busy machine do not count. */
-const spent = (work: () => unknown): number => { const at = process.cpuUsage(); work(); const { user, system } = process.cpuUsage(at); return (user + system) / 1000 }
-const time = (work: () => unknown): number => Math.min(...[1, 2, 3].map(() => spent(work)))
 const PUMPS = ['a', 'A', '0', ' ', '\n', '\t', '-', '_', '.', '@', '/', ':', '"', '`', '\\', '=', '元', '百', '👩', '👩\u200d', '\ufe0f', 'LY-', 'A-', 'AB_-', 'a-', 'a.', 'a@', 'a@a.', 'a/', 'a/a@', 'a a', 'user:', 'user:\n', '\nuser', '"role":', 'curl ', 'eyJaaaaaaaa.', 'password', 'password:', 'password="', 'token ', 'sk-', 'bearer ',
   '-----BEGIN ', '-----BEGIN A', '://', 'a://', 'ab://a:', 'org:', 'org:a', 'org_', 'org_0', '```', '```sh', 'import(', 'C:\\Users\\', '"/home/', 'MII', 'MIIaaa', '---\n', '--', 'x\n', 'data:', 'data:a/a', 'eval ', '19', 'postinstall ', '-ONLY', 'A-ONLY', '。', '?!', ')', '.x']
 const HEADS = ['', 'a', '"', 'x/', 'a@', 'org:', '---\n', 'password=', 'user:\nuser:\n']
+
+test('work that grows faster than its input is told from work on a slow machine', () => {
+  const codes = parts((part) => Array.from({ length: 8192 * part }, (_, i) => i % 97)), sum = (list: number[], from: number) => { let n = 0; for (let i = from; i < list.length; i++) n = (n + list[i]!) | 0; return n }
+  const pairs = (part: number) => { const list = codes(part); let n = 0; for (let i = 0; i < list.length; i++) n ^= sum(list, i); return n }
+  const rounds = (part: number) => { const list = codes(part); let n = 0; for (let r = 0; r < 4096; r++) n ^= sum(list, 0); return n }
+  // The limits are taken from this machine: it needs 3 times as long as allowed, whatever its speed.
+  const slow = cost(() => pairs(1)), fair = cost(() => rounds(1))
+  assert.match(tooSlow(pairs, slow / 3) ?? 'let through', /times as long as a sixteenth/); assert.equal(tooSlow(rounds, fair / 3), null)
+  assert.equal(tooSlow(pairs, slow * 10), null, 'within the limit nobody asks how it grows'); assert.match(tooSlow(rounds, fair / 30) ?? 'let through', /times as long as a sixteenth/, 'ten times the limit is never the machine')
+})
 
 test('every text check answers 64 KB of hostile text quickly', () => {
   const own = new Set(['org_1', 'studio'])
   const checks: [string, (s: string) => unknown][] = [['scan', (s) => scan(s)], ['scan of a name', (s) => scan({ [s]: 'x' })], ['spellOut', spellOut], ['isPlaceholder', isPlaceholder], ['grantsTools', grantsTools], ['hasContact', hasContact], ['scoreOnly', scoreOnly], ['foreignText', (s) => foreignText(s, own)], ['cellRule', cellRule]]
   const slow: string[] = []
   for (const [name, check] of checks) for (const pump of PUMPS) for (const head of HEADS) {
-    const s = `${head}${pump.repeat(Math.ceil(SIZE / pump.length))}z`, ms = time(() => check(s))
-    if (ms > 100) slow.push(`${name} ${JSON.stringify(head + pump)}: ${ms.toFixed(0)} ms`)
+    const s = parts((part) => `${head}${pump.repeat(Math.ceil(SIZE * part / pump.length))}z`), said = tooSlow((part) => check(s(part)), 100)
+    if (said) slow.push(`${name} ${JSON.stringify(head + pump)}: ${said}`)
     if (slow.length > 3) assert.fail(slow.join('\n'))
   }
   assert.deepEqual(slow, [])
@@ -48,9 +56,8 @@ test('a list that is longer than allowed is refused by its length, in every oper
   let seen = 0
   for (const op of allOps) for (const l of lists(op.input)) {
     seen++
-    const input = l.put(Array.from({ length: 9490 }, (_, i) => ({ i }))); let problems: string[] = []
-    const ms = time(() => { problems = validate(op.input, input) })
-    assert.ok(ms < 100, `${op.name}${l.at}: ${ms.toFixed(0)} ms`); assert.ok(problems.length > 0 && problems.length <= 20, `${op.name}${l.at}: ${problems.length} problems`)
+    const input = parts((part) => l.put(Array.from({ length: Math.ceil(9490 * part) }, (_, i) => ({ i }))))
+    assert.equal(tooSlow((part) => validate(op.input, input(part)), 100), null, `${op.name}${l.at}`); const problems = validate(op.input, input(1)); assert.ok(problems.length > 0 && problems.length <= 20, `${op.name}${l.at}: ${problems.length} problems`)
     assert.ok(problems.some((p) => p.includes('maxItems')), `${op.name}${l.at}: ${problems[0]}`)
   }
   assert.ok(seen >= 40, String(seen))
@@ -62,16 +69,15 @@ test('what one call may contain, and what is said about it, stays small', () => 
   assert.ok(JSON.stringify(said).length < 2_000_000)
   assert.deepEqual(validate(op.input, { query: 'a'.repeat(1_000_000) }), ['/query maxLength'])
   assert.deepEqual(validate(op.input, { query: '字幕', nope: 1 }), ['/ additionalProperties:nope'])
-  const list = Array.from({ length: 5000 }, (_, i) => ({ i }))
+  const lists = parts((part) => Array.from({ length: 5000 * part }, (_, i) => ({ i })))
   for (const kind of KINDS) for (const key of ['ordered_steps', 'exceptions', 'reasons', 'limits', 'options', 'rejected', 'allowed_uses', 'evidence_refs', 'required_checks']) {
-    const ms = time(() => { validateDraft(kind, {}, { [key]: list }); assert.ok(validateCandidate(kind, {}, { [key]: list, required_checks: list }).length <= 60) })
-    assert.ok(ms < 250, `${kind} ${key}: ${ms.toFixed(0)} ms`)
+    assert.equal(tooSlow((part) => { const list = lists(part); validateDraft(kind, {}, { [key]: list }); assert.ok(validateCandidate(kind, {}, { [key]: list, required_checks: list }).length <= 60) }, 250), null, `${kind} ${key}`)
   }
-  assert.deepEqual(validateDraft('decision', { choice: 'a', alternative: 'b', revisit: 'c' }, { options: list }), [{ field: 'details.options', rule: 'maxItems' }])
+  assert.deepEqual(validateDraft('decision', { choice: 'a', alternative: 'b', revisit: 'c' }, { options: lists(1) }), [{ field: 'details.options', rule: 'maxItems' }])
 })
 
 test('a schema that somebody describes a method with is checked quickly, whatever stands in it', () => {
-  const type = Array.from({ length: 4000 }, (_, i) => ({ i })), body = (input_schema: unknown) => validateCandidate('skill', { inputs: 'a', steps: 'b', outputs: 'c' }, { template_rev: '1', input_schema, output_schema: { type: 'object' } })
-  for (const schema of [{ type }, { type: 'object', properties: { a: { type } } }]) { let found: unknown[] = []; const ms = time(() => { found = body(schema) }); assert.ok(ms < 100, `${ms.toFixed(0)} ms`); assert.deepEqual(found, [{ field: 'details.input_schema', rule: 'not_reproducible' }]) }
+  const types = parts((part) => Array.from({ length: 4000 * part }, (_, i) => ({ i }))), body = (input_schema: unknown) => validateCandidate('skill', { inputs: 'a', steps: 'b', outputs: 'c' }, { template_rev: '1', input_schema, output_schema: { type: 'object' } })
+  for (const schema of [(part: number) => ({ type: types(part) }), (part: number) => ({ type: 'object', properties: { a: { type: types(part) } } })]) { assert.equal(tooSlow((part) => body(schema(part)), 100), null); assert.deepEqual(body(schema(1)), [{ field: 'details.input_schema', rule: 'not_reproducible' }]) }
   assert.deepEqual(body({ type: ['object', 'null'], properties: { type: { type: 'string' } } }), [])
 })
