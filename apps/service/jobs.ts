@@ -54,6 +54,13 @@ export async function tellClosures(env: Env): Promise<number> {
   for (const { org_id } of due) env.log('closure.due', { org_id }); return due.length
 }
 
+/** Names what people told the A2A.FUN team and waits for it: a security problem at once, the rest once a week, see migration 049. Never which or by whom. */
+export async function tellReports(env: Env): Promise<void> {
+  for (const { event } of await env.db.tx({}, (tx) => tx.rows('SELECT event FROM reports_due($1)', [env.now()]))) env.log(event)
+}
+/** Reports whose time is over, as the privacy policy says. */
+export const cleanReports = (env: Env): Promise<unknown> => env.db.tx({}, (tx) => tx.run('SELECT clean_platform_reports($1)', [env.now()]))
+
 /** Each failure in a row doubles the wait, so that an outage is neither hammered nor written down every two seconds. What runs rarely is tried again after a minute, not hours later. */
 export const retryIn = (everyMs: number, failures: number): number => Math.min(Math.min(everyMs * 2, 60_000) * 2 ** (failures - 1), Math.max(everyMs, 60_000))
 export interface Jobs { stop(): Promise<void> }
@@ -67,6 +74,6 @@ export function startJobs(env: Env, usage: UsageMeter, everyMs = 2_000, sweepEve
     timer = setTimeout(tick, 0)
     return async () => { stopped = true; clearTimeout(timer); await running }
   }
-  const stops = [loop('outbox', everyMs, () => drainOutbox(env)), loop('sweep', sweepEveryMs, () => sweepExpired(env)), loop('usage', sweepEveryMs, () => usage.flush()), loop('cleanup', 6 * 3600_000, () => cleanUp(env)), loop('closures', 3600_000, () => tellClosures(env))]
+  const stops = [loop('outbox', everyMs, () => drainOutbox(env)), loop('sweep', sweepEveryMs, () => sweepExpired(env)), loop('usage', sweepEveryMs, () => usage.flush()), loop('cleanup', 6 * 3600_000, async () => { await cleanReports(env); await cleanUp(env) }), loop('closures', 3600_000, () => tellClosures(env)), loop('reports', sweepEveryMs, () => tellReports(env))]
   return { stop: async () => { await Promise.all(stops.map((s) => s())) } }
 }

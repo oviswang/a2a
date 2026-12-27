@@ -64,6 +64,15 @@ test('configuration: time limits and who may create organizations are set by the
   assert.equal(loadConfig({ DATABASE_URL: 'x', DEV_LOGIN: '1' }).orgCreation, 'open')                  // only on a developer's own machine
 })
 
+test('configuration: who reads what people tell the A2A.FUN team, whether they may, and what is running', async () => {
+  const env = (more: Record<string, string>) => envFrom(loadConfig({ ...PROD, ...more }), w.env.db), of = (more: Record<string, string>) => { const e = env(more); return [e.platformFeedback, e.team, e.commit] }, commit = '0123456789abcdef'.repeat(3).slice(0, 40)
+  assert.deepEqual(of({}), ['off', [], undefined]); assert.deepEqual(of({ PLATFORM_FEEDBACK: '', TEAM_EMAILS: ' ', RENDER_GIT_COMMIT: 'main' }), ['off', [], undefined], 'left empty is off, and needs nothing else')
+  assert.deepEqual(of({ PLATFORM_FEEDBACK: 'on', TEAM_EMAILS: ' Mei@Demo.Invalid, li.na+x@demo.invalid', RENDER_GIT_COMMIT: commit }), ['on', ['mei@demo.invalid', 'li.na+x@demo.invalid'], commit]); assert.deepEqual(of({ TEAM_EMAILS: 'mei@demo.invalid' })[0], 'off')
+  for (const [more, says] of [[{ PLATFORM_FEEDBACK: 'ON', TEAM_EMAILS: 'mei@demo.invalid' }, /- PLATFORM_FEEDBACK must be on or off/], [{ PLATFORM_FEEDBACK: 'true' }, /- PLATFORM_FEEDBACK must be/], [{ PLATFORM_FEEDBACK: 'on' }, /- PLATFORM_FEEDBACK=on needs TEAM_EMAILS/],
+    ...['hunter2', 'demo.invalid', '@demo.invalid', 'hunter2@demo', 'mei@demo.invalid,', 'mei@demo.invalid hunter2@demo.invalid', 'mei@demo.invalid;hunter2@demo.invalid'].map((TEAM_EMAILS) => [{ TEAM_EMAILS }, /- TEAM_EMAILS must be/] as const)] as [Record<string, string>, RegExp][]) assert.throws(() => env(more), (e: Error) => { assert.match(e.message, says, JSON.stringify(more)); assert.doesNotMatch(e.message, /hunter2|mei|demo/); return true })
+  const file = await readFile('render.yaml', 'utf8'); assert.match(file, /\{ key: PLATFORM_FEEDBACK, value: "(on|off)" \}/, 'in quotes, or it is true or false'); assert.match(file, /\{ key: TEAM_EMAILS, sync: false \}/, 'an address is personal data'); assert.doesNotMatch(file, /@/)
+})
+
 test('HTTP: same results and one error shape', async () => {
   const c = await s.authorize({ user: 'lin', clientName: 'Codex', singleOrg: 'studio' })
   const ok = await s.http(c.accessToken, 'whoami')

@@ -14,6 +14,6 @@ const objectsFrom = ({ objectStore, objectKeys: k }: ServiceConfig): ObjectStore
 export const envFrom = (config: ServiceConfig, db: Db): Env => ({
   db, objects: objectsFrom(config), now: () => new Date(), appOrigin: config.appOrigin, mcpResource: config.mcpResource, connectorMasterKey: config.connectorMasterKey,
   evalLimits: config.evalLimits, storageLimit: config.storageLimit, disclosureFloor: 5,
-  orgCreation: config.orgCreation, lookupOffFor: config.lookupOffFor, toolList: config.toolList, orgLearning: config.orgLearning, maxOrgsPerPerson: config.maxOrgsPerPerson, ttl: { contextHours: 8, confirmMinutes: config.confirmTtlMinutes, ticketMinutes: config.downloadTtlMinutes, exportHours: config.exportHours },
+  orgCreation: config.orgCreation, lookupOffFor: config.lookupOffFor, toolList: config.toolList, orgLearning: config.orgLearning, platformFeedback: config.platformFeedback, team: config.team, commit: config.commit, maxOrgsPerPerson: config.maxOrgsPerPerson, ttl: { contextHours: 8, confirmMinutes: config.confirmTtlMinutes, ticketMinutes: config.downloadTtlMinutes, exportHours: config.exportHours },
   log: (event, fields = {}) => { console.log(JSON.stringify({ at: new Date().toISOString(), event, ...fields })) },
 })
