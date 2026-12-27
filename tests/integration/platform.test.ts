@@ -282,3 +282,10 @@ test('find_tools leads to the sending only while it is on, and to one\'s own alw
   }
   assert.deepEqual(box.list('full', false, true, true, false).map((t) => t.name), box.full.map((t) => t.name), 'clients keep their list')
 })
+
+test('over MCP an agent hears of the sending only while the service has it switched on', async () => {
+  const s = await startTestService(w), c = await s.authorize({ user: 'askja', clientName: 'Codex', singleOrg: 'studio' })
+  const rpc = async (method: string, params: object) => ((await (await fetch(`${s.origin}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${c.accessToken}` }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json()) as Obj)['result']
+  const told = async () => [(await rpc('tools/list', {})).tools.find((t: Obj) => t['name'] === 'find_tools').description.includes('something to tell the A2A.FUN team'), JSON.stringify((await rpc('tools/call', { name: 'find_tools', arguments: { query: 'tell the A2A team that search does not work' } })).structuredContent).includes('"send_platform_feedback"')]
+  try { assert.deepEqual(await told(), [true, true]); w.env.platformFeedback = 'off'; assert.deepEqual(await told(), [false, false]) } finally { w.env.platformFeedback = 'on'; await s.close() }
+})
