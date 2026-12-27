@@ -1,8 +1,11 @@
 import type { Tx, Db } from './db.ts'
 import type { Json } from './util.ts'
+import type { Place } from './place.ts'
+import type { Effect } from '../effects.ts'
 
 export type Permission = 'member' | 'maintainer' | 'owner'
-export type ClientKind = 'claude_code' | 'codex' | 'muse' | 'cursor' | 'chatgpt' | 'other'
+export const CLIENT_KINDS = ['claude_code', 'codex', 'muse', 'cursor', 'chatgpt', 'other'] as const
+export type ClientKind = (typeof CLIENT_KINDS)[number]
 
 /** What the transport proved about the caller. Nothing here comes from model-supplied arguments. */
 export interface Principal {
@@ -32,6 +35,12 @@ export interface Env {
   storageLimit?: number
   /** Who may create organizations: anyone signed in ('open' or undefined), or only these verified emails or whole domains. An empty list closes it. */
   orgCreation?: 'open' | string[]
+  /** Kinds of client that may not look things up or record a use without being asked, for now. The client names itself, so this is a brake and protects nothing. */
+  lookupOffFor?: ReadonlySet<ClientKind> | undefined
+  /** What clients other than a Companion are shown. It never decides what they may call. Undefined: short. */
+  toolList?: 'short' | 'full' | undefined
+  /** The operator's switch for what organization learning adds, see `orgLearning` of an operation. Undefined: on. */
+  orgLearning?: 'on' | 'off' | undefined
   /** Active organizations one person may have created. Undefined: 5. */
   maxOrgsPerPerson?: number
   ttl: { contextHours: number; confirmMinutes: number; ticketMinutes: number; exportHours: number }
@@ -84,10 +93,21 @@ export interface Op<I = any, O = any> {
   /** Any one of these is enough. Default: member. */
   allow?: Permission[]
   write: boolean
+  /** What a writing operation does to what was there: from effects.ts, put here by the registry. */
+  effect?: Effect
   /** Needs a trusted session: restricted reads, approvals, membership, exports. */
   sensitive?: boolean
+  /** Next to `sensitive`: the page under /do where the person does this themselves, such as 'invite', or another one, such as '/connections', from input that nobody has checked. Undefined: none does. */
+  page?: (input: Record<string, unknown>) => string | undefined
   /** Still allowed while the org has paused writes, e.g. leaving, revoking, quarantining. */
   allowWhenPaused?: boolean
+  /**
+   * New work of organization learning, which ORG_LEARNING=off refuses: `true` for the whole operation, or with which input, from input that nobody has checked.
+   * Only here an operation is put under the switch. What reads, takes back, erases or releases stays outside, or the registry does not load.
+   */
+  orgLearning?: true | ((input: Record<string, unknown>) => boolean)
+  /** Whether it goes on while the operator has stopped all writes, see core/stop.ts. Left out: personal operations do, others as `allowWhenPaused` says. */
+  allowWhenStopped?: boolean
   /**
    * Present on operations only a person may approve. First call returns
    * {status:'confirmation_required', intent_id, confirm_url, ...}; the same call repeated with
@@ -98,9 +118,23 @@ export interface Op<I = any, O = any> {
    * locks, that no approval is needed.
    */
   confirm?: (ctx: Ctx, input: I) => Promise<Confirm | null>
+  /** Next to `confirm`, on a text of the person's own: which earlier ones that were not handed in yet this one takes the place of, see core/place.ts. Never asked for a page where the person does it themselves. */
+  place?: (input: I) => Place
+  /**
+   * On a text of the person's own: refuses what would be refused if it were carried out now. The trusted page asks this before it keeps a yes that an
+   * agent carries out later, so that nobody reads "confirmed" for something that can no longer happen. It writes nothing.
+   */
+  stillPossible?: (ctx: Ctx, stored: any) => Promise<void>
   /** Set next to a `confirm` that may return null. Clients then show the person what is about to be sent. */
   confirmSometimes?: true
   handler: (ctx: Ctx, input: I) => Promise<O>
+  /**
+   * On a lookup, from input that nobody has checked: what is said when it got no answer, and how many milliseconds it may take, `all` with the time in line or `work` without, and `each` statement of it. Somebody goes on working
+   * meanwhile, so the client is never told to try again.
+   */
+  lookup?: (input: Record<string, unknown>) => { unanswered: string; all?: number; work?: number; each?: number }
+  /** On a write, from input that fits its schema: this call only asks what a real one has to hold. It writes nothing, so it leaves no line and needs no key. */
+  explains?: (input: I) => boolean
   /** Not listed over MCP (e.g. raw file import). Still reachable over HTTP. */
   httpOnly?: boolean
   /**
@@ -108,6 +142,8 @@ export interface Op<I = any, O = any> {
    * would say that it is done although it was undone since.
    */
   repeatable?: true
+  /** On a write whose handler does nothing twice: a repeat with the same key is not given the stored answer but asks the handler again, because things have moved on since. */
+  answersAnew?: true
 }
 export const defineOp = <I, O>(op: Op<I, O>): Op<I, O> => op
 export interface Result<T = any> { data: T; request_id: string; next_cursor?: string }

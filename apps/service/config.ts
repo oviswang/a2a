@@ -1,5 +1,7 @@
 /** Typed settings from the environment. Problems are reported by key name only, never by value. */
 import { generateKeyPairSync } from 'node:crypto'
+import { CLIENT_KINDS, type ClientKind } from '#core/types.ts'
+import { webhookUrl } from './alerts.ts'
 
 export interface ServiceConfig {
   production: boolean
@@ -20,6 +22,12 @@ export interface ServiceConfig {
   downloadTtlMinutes: number
   /** Who may create organizations: everyone who can sign in, or only these verified emails and whole domains. Empty: nobody. */
   orgCreation: 'open' | string[]
+  /** Kinds of client whose automatic lookup is stopped. */
+  lookupOffFor?: ReadonlySet<ClientKind>
+  /** The everyday tools and three helpers, or every tool, for all clients but a Companion. */
+  toolList?: 'short' | 'full'
+  /** Whether organizations can use what organization learning adds. off stops new things only. */
+  orgLearning?: 'on' | 'off'
   maxOrgsPerPerson: number
   evalLimits: { maxCalls: number; maxCostMinor: number }
   /** Bytes one organization may store. 0: measured, not limited. */
@@ -28,6 +36,8 @@ export interface ServiceConfig {
   cookieKeys: string[]
   jwks: { keys: Record<string, unknown>[] }
   devLogin: boolean
+  /** Where alerts.ts sends what the operator should know at once. A secret: whoever has it can write there. Undefined: only the log. */
+  alertWebhook?: URL | undefined
   /** How many reverse proxies in front of us append to X-Forwarded-For. */
   trustProxyHops: number
   accessTokenSeconds: number
@@ -37,7 +47,7 @@ export interface ServiceConfig {
 
 const RESERVED = /(^|\.)(example|invalid|test|localhost|local|internal)$|(^|\.)example\.(com|net|org)$/
 export const isLoopback = (host: string): boolean => ['localhost', '127.0.0.1', '[::1]'].includes(host)
-export const DEFAULT_LIMITS = { connection: 300, org: 3000, ip: 120 }
+export const DEFAULT_LIMITS = { connection: 300, org: 1500, ip: 120 }
 
 export function loadConfig(e: Record<string, string | undefined> = process.env): ServiceConfig {
   const problems: string[] = [], get = (k: string) => e[k]?.trim() || undefined
@@ -93,19 +103,31 @@ export function loadConfig(e: Record<string, string | undefined> = process.env):
     if (u && !/^\/[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(u.pathname)) problems.push('OBJECT_STORE must be file:///directory or https://endpoint/bucket')
     objectKeys = { id: need('OBJECT_STORE_KEY_ID'), secret: need('OBJECT_STORE_SECRET'), region: get('OBJECT_STORE_REGION') ?? 'auto' }
   }
+  const hook = get('ALERT_WEBHOOK_URL'), alertWebhook = hook === undefined ? undefined : webhookUrl(hook)
+  if (hook && !alertWebhook) problems.push('ALERT_WEBHOOK_URL must be an https URL with a public host name, without a user name in it')
   const databaseUrl = need('DATABASE_URL'), exportHours = int('EXPORT_TTL', 24)
   if (exportHours < 1) problems.push('EXPORT_TTL must be at least 1 hour')
   const evalLimits = { maxCalls: int('EVAL_MAX_CALLS', 0), maxCostMinor: int('EVAL_MAX_COST_MINOR', 0) }
   const storageLimit = int('ORG_STORAGE_MB', production ? 100 : 0) * 1024 * 1024
-  const trustProxyHops = int('TRUST_PROXY_HOPS', 0)
+  // Forgotten, all people behind the proxy would share the limits of one address, and nobody would see why.
+  if (production) need('TRUST_PROXY_HOPS')
+  const trustProxyHops = int('TRUST_PROXY_HOPS', 0, 0, 5)
   const confirmTtlMinutes = int('CONFIRM_TTL_MINUTES', 10, 1, 60), downloadTtlMinutes = int('DOWNLOAD_TTL_MINUTES', 5, 1, 15), maxOrgsPerPerson = int('MAX_ORGS_PER_PERSON', 5, 1, 1000)
   // Whoever runs a public service has to decide this, not discover it.
   const creators = production ? need('ORG_CREATION') : get('ORG_CREATION') ?? 'open'
   const orgCreation = creators === 'open' ? creators : creators === 'closed' || !creators ? [] : creators.split(',').map((x) => x.trim().toLowerCase())
   if (orgCreation !== 'open' && !orgCreation.every((x) => /^([^\s@]*@)?([a-z0-9-]+\.)+[a-z0-9-]+$/.test(x))) problems.push('ORG_CREATION must be open, closed, or a comma separated list of emails and domains')
 
+  const toolList = (production ? need('TOOL_LIST') : get('TOOL_LIST')) === 'full' ? 'full' : 'short'
+  if (get('TOOL_LIST') && get('TOOL_LIST') !== toolList) problems.push('TOOL_LIST must be short or full')
+  const orgLearning = (production ? need('ORG_LEARNING') : get('ORG_LEARNING')) === 'off' ? 'off' : 'on'
+  if (get('ORG_LEARNING') && get('ORG_LEARNING') !== orgLearning) problems.push('ORG_LEARNING must be on or off')
+
+  const off = (get('LOOKUP_OFF_FOR')?.split(',') ?? []).map((x) => x.trim().toLowerCase()), known = (x: string): x is ClientKind => (CLIENT_KINDS as readonly string[]).includes(x)
+  if (!off.every(known)) problems.push(`LOOKUP_OFF_FOR must be empty or a comma separated list of ${CLIENT_KINDS.join(', ')}`)
+  const lookupOffFor = new Set(off.filter(known))
   if (problems.length) throw new Error(`Refusing to start:\n- ${problems.join('\n- ')}`)
-  return { production, databaseUrl, port, appOrigin, mcpResource, upstream, objectStore, objectKeys, exportHours, confirmTtlMinutes, downloadTtlMinutes, orgCreation, maxOrgsPerPerson, evalLimits, storageLimit, connectorMasterKey, cookieKeys, jwks, devLogin, trustProxyHops, accessTokenSeconds: 900, limits: DEFAULT_LIMITS }
+  return { production, databaseUrl, port, appOrigin, mcpResource, upstream, objectStore, objectKeys, exportHours, confirmTtlMinutes, downloadTtlMinutes, orgCreation, toolList, orgLearning, maxOrgsPerPerson, evalLimits, storageLimit, connectorMasterKey, cookieKeys, jwks, devLogin, alertWebhook, lookupOffFor, trustProxyHops, accessTokenSeconds: 900, limits: DEFAULT_LIMITS }
 }
 
 export function devJwks(): ServiceConfig['jwks'] {

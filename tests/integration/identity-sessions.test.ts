@@ -167,10 +167,10 @@ test('[R03] someone who rejoins gets a new epoch, and their old sessions, confir
   const spare = await mei.confirmed('invite_member', { email: 'ana@demo.invalid' })
   const epoch = async () => (await w.sql(`SELECT epoch FROM memberships WHERE org_id='studio' AND user_id='user_ana'`))[0].epoch, before = await epoch()
 
-  await ana.call('leave_org', { org_id: 'studio' })
+  await ana.confirmed('leave_org', { org_id: 'studio' })
   await rejects(ana.call('accept_invite', { invitation_id: spare.invitation_id }), 'CONFLICT')
   const again = await mei.confirmed('invite_member', { user_id: 'user_ana', permissions: ['owner'] })
-  await ana.call('accept_invite', { invitation_id: again.invitation_id })
+  await ana.confirmed('accept_invite', { invitation_id: again.invitation_id })
   assert(await epoch() > before)
   assert.equal((await w.sql(`SELECT 1 FROM memberships WHERE org_id='studio' AND user_id='user_ana'`)).length, 1)
 

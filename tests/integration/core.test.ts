@@ -18,7 +18,7 @@ test('an approval works only on the connection that asked, and only until it exp
   const one = await w.session('mei', 'claude_code', 'studio'), two = await w.session('mei', 'codex', 'studio')
   const asked = await one.call('invite_member', { email: 'someone@demo.invalid' }); await one.approve(asked.intent_id)
   const invitations = async () => (await w.sql('SELECT count(*)::int AS n FROM invitations'))[0].n
-  await rejects(two.call('invite_member', {}, { intentId: asked.intent_id }), 'NOT_FOUND')
+  await rejects(two.call('invite_member', {}, { intentId: asked.intent_id }), 'PRECONDITION')      // told where it can go on, and nothing is created
   const now = w.clock; w.advance(50)
   await rejects(one.call('invite_member', {}, { intentId: asked.intent_id }), 'CONFIRMATION_REQUIRED')
   assert.deepEqual([await invitations(), (await confirmation(asked.intent_id)).status], [0, 'confirmed'], 'nothing was created and the approval was not used up')

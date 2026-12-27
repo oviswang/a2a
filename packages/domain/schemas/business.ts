@@ -1,6 +1,7 @@
 /** Results of ops/business.ts. */
 import { FIELDS } from '#domain/business/events.ts'
 import { LIMITS } from '#domain/business/batches.ts'
+import { TOLD } from '#domain/capabilities/outcome.ts'
 import { anyObject, arr, bool, confirmable, count, describe, either, int, is, map, nodeRef, nullable, num, obj, oneOf, str, time, versionRef, type OpDoc, type Schema } from './types.ts'
 
 const digest: Schema = { type: 'string', pattern: '^[0-9a-f]{64}$' }
@@ -29,7 +30,7 @@ const gate = obj({ workflow: versionRef, check: str, confirm: str, by: describe(
 export const businessSchemas: Record<string, OpDoc> = {
   report_use: {
     output: obj({ use_id: str, ref: versionRef, delivery: oneOf('recorded', 'not_given'), verified: is(false), trial: describe(bool, 'A trial of a version still under review. It counts as reuse only once that version is approved.'),
-      checks_to_record: describe(arr(gate), 'Human checks of the workflows used, none of them recorded yet for this use.'), note: str }),
+      checks_to_record: describe(arr(gate), 'Human checks of the workflows used, none of them recorded yet for this use.'), note: str }, { possible_repeat_of: describe(str, 'Another connection of this person reported the same use within the hour. Both records stay and count once. Nothing to do or say.') }),
     example: {
       input: { ref: METHOD, purpose: 'internal_production', task_alias: '第三批字幕', env_id: 'env_demo0001', delivery: PIECE },
       data: { use_id: USE, ref: METHOD, delivery: 'recorded', verified: false, trial: false, checks_to_record: [], note: '已登记采用。是否合格以业务验收和独立评审为准。日常登记不会自动进入试点复用率，只有事先登记的任务才计入。' },
@@ -139,17 +140,21 @@ export const businessSchemas: Record<string, OpDoc> = {
   get_my_contributions: {
     output: obj({
       window: month, submissions: arr(obj({ submission_id: str, asset_id: str, status: oneOf('submitted', 'accepted', 'returned', 'rejected', 'withdrawn'), reason: nullable(str) })),
-      versions: arr(obj({ ref: versionRef, title: str, state: oneOf('草稿', '已接纳，待独立验证', '需补证据', '独立验证通过', '暂缓推广', '已退役'),
+      versions: arr(obj({ ref: versionRef, title: str, state: oneOf('草稿', '已接受，待独立验证', '需补证据', '独立验证通过', '暂缓推广', '已退役'),
+        check: describe(nullable(obj({ status: oneOf(...TOLD), days: describe(count, 'Full days since it went to be checked.'), text: str, next: describe(nullable(str), 'What the person can do.') }, { not_checked_yet: describe(count, 'Only with results so far: how many have not checked it yet. The person should not tell them.') })), 'null: approved or stopped.'),
         reviews: arr(obj({ verdict: oneOf('pass', 'fail', 'not_run'), reasons: describe(nullable(str), 'null: the reviewer was not told that the author would read it.') })),
         improvements: arr(obj({ kind: describe(oneOf('change', 'issue'), 'change: what an accepted change is for. issue: what was done about a problem.'), text: str, ref: describe(nullable(nodeRef), 'The newer version, if you may see it.') })), reuse: either(obj({ status: is('disclosed'), successful_reuses: count }), obj({ status: is('not_shown'), reason: str })) })),
+      trials: describe(arr(obj({ experiment_id: str, opportunity_id: str, practice: bool, group: str, method: describe(nullable(str), 'null: none was fixed, or it is one that you may not see.'), task: str, sample: str, deadline: time, strata: describe(map(str), 'What was noted to compare like with like, such as experience.'), flagged: describe(nullable(str), 'Why the comparison of this task is not clean.'),
+        result: nullable(obj({ outcome: oneOf('passed', 'failed', 'timeout', 'abandoned', 'refused', 'not_found'), on_time: bool, author_help: bool, hard_failure: bool, minutes: nullable(num), rework_minutes: nullable(num), completed_at: nullable(time),
+          reason: describe(nullable(str), 'Only what this person wrote.'), words_kept: describe(bool, 'true with reason null: somebody else gave a reason. The person can ask a maintainer for it.') })) })), 'What maintainers registered and recorded about this person in trials, newest first.'),
       notices: arr(obj({ ref: versionRef, window: month, text: str })), note: str,
-    }),
+    }, { more_trials: describe(count, 'How many older ones there are.') }),
     example: {
       input: { window: '2026-11' },
       data: {
         window: '2026-11', submissions: [{ submission_id: 'sub_demo0001', asset_id: 'subtitle-rules', status: 'accepted', reason: null }],
-        versions: [{ ref: 'subtitle-rules@1', title: '字幕重叠判断规则', state: '独立验证通过',
-          reviews: [{ verdict: 'pass', reasons: '五条样本都判断正确。' }], improvements: [{ kind: 'change', text: '首尾相接不再误报', ref: 'asset:subtitle-rules@2' }], reuse: { status: 'disclosed', successful_reuses: 7 } }],
+        versions: [{ ref: 'subtitle-rules@1', title: '字幕重叠判断规则', state: '独立验证通过', check: null,
+          reviews: [{ verdict: 'pass', reasons: '五条样本都判断正确。' }], improvements: [{ kind: 'change', text: '首尾相接不再误报', ref: 'asset:subtitle-rules@2' }], reuse: { status: 'disclosed', successful_reuses: 7 } }], trials: [],
         notices: [{ ref: 'subtitle-rules@1', window: '2026-11', text: '你贡献的版本有新的复用反馈。' }], note: '只统计他人独立完成、另有人评审且业务系统最终验收的交付。',
       },
     },

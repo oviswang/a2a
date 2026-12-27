@@ -4,4 +4,6 @@ dist
 .env
 reports
 tests
-site
+site/*
+# The service shows the names of the agents in it.
+!site/agents.json

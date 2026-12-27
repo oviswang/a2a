@@ -8,6 +8,7 @@ import * as codex from './clients/codex.mjs'
 import { Workspace } from './workspace.mjs'
 import { capabilitiesOf, records } from './capabilities.mjs'
 import { emptySignals, observe, changed, takeCard, cardText } from './signals.mjs'
+import { speak } from './lang.mjs'
 import { randomId, sha256url } from './state.mjs'
 
 const ADAPTERS = { claude_code: claude, codex }
@@ -24,7 +25,7 @@ export function handleHook(client, raw, state) {
     return ''
   }
   const project = typeof dir === 'string' ? ws.project(dir) : null
-  if (!project || project.paused || state.read('paused')) return ''
+  if (!project || state.read('paused')) return ''
   const window = ws.window(conversation)                       // absent in personal mode
   if (!window || window.client !== client) return ''
   const can = capabilitiesOf(client, window.version, window.runtime, records(state))
@@ -37,7 +38,7 @@ export function handleHook(client, raw, state) {
     const e = adapter.signal(raw, { tests: project.tests, alias: (...p) => state.alias('event', ...p), receipt })
     if (e?.kind === 'change') return changed(s)
     if (e?.kind === 'result') return observe(s, e, { environment: environmentOf(project), set: sha256url(project.tests.find((t) => t.ref === e.test_ref).command) })
-    if (e?.kind === 'turn_end') { const card = takeCard(s, e.turn_alias); if (card) text = adapter.show(cardText(card)) }
+    if (e?.kind === 'turn_end') { const card = takeCard(s, e.turn_alias); if (card) { speak(state); text = adapter.show(cardText(card)) } }
     return s
   })
   return text

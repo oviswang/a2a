@@ -2,11 +2,11 @@ import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { digestOf } from '#core/util.ts'
-import { checkTrial } from '#domain/evaluation/plan.ts'
+import { checkTrial, evaluationsOn } from '#domain/evaluation/plan.ts'
 import { estimate, mean, shareInterval } from '#domain/evaluation/policy.ts'
 import { isKeeper } from '#domain/access.ts'
-import { authorsOf, capabilityVersion, requiredNodes } from '../capabilities/graph.ts'
-import { stateOf, type Status } from '../capabilities/state.ts'
+import { authorsOf, capabilityVersions, nodeRef, requiredNodes } from '../capabilities/graph.ts'
+import { statesOf, type Status } from '../capabilities/state.ts'
 import { delivered, opportunityRows, proven, provenAt, reused, schedulePublication, selfUse, waiting } from '../business/reuse.ts'
 import { clean, displayNames, memberByAlias, method, methodString, parseMethod } from '../business/refs.ts'
 import { code, int, label, methodRef, obj, orNull, REVISION, str, when } from '../business/schema.ts'
@@ -19,6 +19,12 @@ const opportunity = async (ctx: Ctx, e: string, id: string): Promise<Row> => awa
 const replay = (prior: Row | undefined, digest: string): boolean => prior ? prior['digest'] === digest || fail('CONFLICT', '这个编号已登记了不同内容，原记录未改动。') : false
 
 const AFTER_NEW_ARM = 'worked_in_new_arm_first'
+/** Taken before any task of such a trial is locked, because one person's tasks in several trials bear on each other. */
+const lockWorkModes = (ctx: Ctx): Promise<unknown> => ctx.tx.lock(`work_mode:${ctx.org.id}`)
+/** Deadlines only say what was planned. Marks every old-way task that this person really finished after a new-way one of the same class, in whichever trial. */
+const markOrder = (ctx: Ctx, o: Row): Promise<unknown> => ctx.tx.run(`WITH t AS (SELECT o.experiment_id, o.opportunity_id, o.arm=x.doc->>'new_arm' AS trained, r.completed_at FROM opportunities o JOIN experiments x USING (org_id,experiment_id) JOIN opportunity_results r USING (org_id,experiment_id,opportunity_id)
+    WHERE o.org_id=app_org() AND x.purpose='work_mode' AND o.user_id=$1 AND o.task_class=$2 AND r.completed_at IS NOT NULL)
+  UPDATE opportunities o SET contaminated=$3 FROM t WHERE o.org_id=app_org() AND o.experiment_id=t.experiment_id AND o.opportunity_id=t.opportunity_id AND NOT t.trained AND o.contaminated IS NULL AND t.completed_at>(SELECT min(n.completed_at) FROM t n WHERE n.trained)`, [o['user_id'], o['task_class'], AFTER_NEW_ARM])
 /** What makes tasks comparable. A stratum nobody filled in is reported as unknown. */
 const STRATA = ['experience', 'language', 'market', 'difficulty', 'channel'] as const
 const PURPOSES = ['reuse', 'work_mode', 'handoff', 'propagation', 'inheritance'] as const
@@ -36,7 +42,7 @@ function gaps(i: NewExperiment): string[] {
 }
 const registerExperiment = defineOp<NewExperiment, unknown>({
   name: 'register_experiment', title: '登记试验', scope: 'org', allow: [...KEEPERS], write: true,
-  description: "Fix a trial's purpose, groups, rule version and observation window before anything happens. Unless synthetic is true, the plan must state permission, stop rule, planned units, minimum benefit, quality margin and non-zero budgets. purpose: reuse, work_mode (W0/W1/W2), handoff, propagation, or inheritance: which of the named capabilities have been reviewed again and hold in one new environment; it needs targets and takes no tasks. A real work_mode trial also needs plan_id: register the complete W plan with request_adaptation_eval first; groups, comparison, limits, thresholds and window here must match it. It cannot be edited afterwards.",
+  description: "Fix a trial's purpose, groups, rule version and observation window before anything happens. Unless synthetic is true, the plan must state permission, stop rule, planned units, minimum benefit, quality margin and non-zero budgets. purpose: reuse, work_mode (W0/W1/W2), handoff, propagation, or inheritance: which of the named capabilities have been reviewed again and hold in one new environment; it needs targets and takes no tasks. A real work_mode trial also needs plan_id: register the complete W plan with request_adaptation_eval first; groups, comparison, limits, thresholds and window here must match it. Where the service has real evaluations switched off, there is no such plan and no real work_mode trial. It cannot be edited afterwards.",
   input: obj({
     experiment_id: code, purpose: { type: 'string', enum: [...PURPOSES] }, arms: { type: 'array', items: code, uniqueItems: true, minItems: 1, maxItems: 8 },
     plan_id: { ...code, description: 'work_mode only: the plan returned by request_adaptation_eval for experiment W.' },
@@ -53,6 +59,7 @@ const registerExperiment = defineOp<NewExperiment, unknown>({
     await ctx.tx.lock(`experiment:${ctx.org.id}:${i.experiment_id}`)
     if (replay(await ctx.tx.one('SELECT digest FROM experiments WHERE org_id=app_org() AND experiment_id=$1', [i.experiment_id]), digest)) return { experiment_id: i.experiment_id, status: 'already_registered' }
     if (new Date(i.observe_until) <= ctx.now || new Date(i.observe_from) >= new Date(i.observe_until)) fail('INVALID', '观察窗口须在今后结束，且结束晚于开始。')
+    if (i.purpose === 'work_mode' && !i.synthetic && !i.plan_id) evaluationsOn(ctx.env)      // the plan it is about to be asked for cannot be had here
     const missing = i.synthetic ? [] : gaps(i)
     if (missing.length) fail('NOT_READY', '试验方案还没有填完整，不能开始真实运行。', { missing })
     if (i.purpose === 'work_mode' && !(plan.baseline_arm && plan.new_arm && plan.baseline_arm !== plan.new_arm && i.arms.includes(plan.baseline_arm) && i.arms.includes(plan.new_arm))) fail('INVALID', '请写明对照组和新做法所在的组。')
@@ -85,6 +92,7 @@ const registerOpportunity = defineOp<NewOpportunity, unknown>({
     clean({ sample: i.sample_alias, strata: i.strata })
     await ctx.tx.lock(`experiment:${ctx.org.id}:${i.experiment_id}`)
     const e = await experiment(ctx, i.experiment_id), digest = digestOf(i), deadline = new Date(i.deadline)
+    if (e['purpose'] === 'work_mode') await lockWorkModes(ctx)
     if (replay(await ctx.tx.one('SELECT digest FROM opportunities WHERE org_id=app_org() AND experiment_id=$1 AND opportunity_id=$2', [i.experiment_id, i.opportunity_id]), digest)) return { opportunity_id: i.opportunity_id, status: 'already_registered' }
     if (await ctx.tx.one('SELECT 1 FROM opportunity_results WHERE org_id=app_org() AND experiment_id=$1 LIMIT 1', [i.experiment_id])) fail('PRECONDITION', '已经有结果，不能再增加任务。')
     if (e['purpose'] === 'inheritance') fail('INVALID', '新环境复验按能力清单直接核对，不登记任务。')
@@ -98,8 +106,8 @@ const registerOpportunity = defineOp<NewOpportunity, unknown>({
     const trained = e['purpose'] === 'work_mode' && !newArm && await ctx.tx.one(`SELECT 1 FROM opportunities o JOIN experiments x USING (org_id,experiment_id)
       WHERE o.org_id=app_org() AND x.purpose='work_mode' AND o.arm=x.doc->>'new_arm' AND o.user_id=$1 AND o.task_class=$2 AND o.deadline<=$3`, [user, i.task_class, deadline])
     const contaminated = trained ? AFTER_NEW_ARM : null
-    if (newArm) await ctx.tx.run(`UPDATE opportunities SET contaminated=$5 WHERE org_id=app_org() AND experiment_id=$1 AND user_id=$2 AND task_class=$3 AND deadline>=$4 AND arm<>$6 AND contaminated IS NULL`,
-      [i.experiment_id, user, i.task_class, deadline, AFTER_NEW_ARM, i.arm])
+    if (newArm) await ctx.tx.run(`UPDATE opportunities o SET contaminated=$4 FROM experiments x WHERE o.org_id=app_org() AND x.org_id=o.org_id AND x.experiment_id=o.experiment_id AND x.purpose='work_mode' AND o.arm<>x.doc->>'new_arm' AND o.user_id=$1 AND o.task_class=$2 AND o.deadline>=$3 AND o.contaminated IS NULL
+      AND NOT EXISTS (SELECT 1 FROM opportunity_results r WHERE r.org_id=o.org_id AND r.experiment_id=o.experiment_id AND r.opportunity_id=o.opportunity_id)`, [user, i.task_class, deadline, AFTER_NEW_ARM])      // what is finished came before
     await ctx.tx.run(`INSERT INTO opportunities(org_id,experiment_id,opportunity_id,arm,author_id,user_id,method_ref,sample_alias,task_class,deadline,digest,contaminated,created_by,created_at,strata,risk_types) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
       [ctx.org.id, i.experiment_id, i.opportunity_id, i.arm, m?.authorId ?? null, user, m?.ref ?? null, i.sample_alias, i.task_class, deadline, digest, contaminated, ctx.user.id, ctx.now, i.strata ?? {}, i.risk_types ?? null])
     const elsewhere = await ctx.tx.one('SELECT 1 FROM opportunities WHERE org_id=app_org() AND experiment_id=$1 AND sample_alias=$2 AND arm<>$3 LIMIT 1', [i.experiment_id, i.sample_alias, i.arm])
@@ -128,7 +136,7 @@ interface NewResult { experiment_id: string; opportunity_id: string; outcome: st
 const minutes = orNull({ type: 'number', minimum: 0, maximum: 1_000_000 })
 const recordResult = defineOp<NewResult, unknown>({
   name: 'record_result', title: '登记任务结果', scope: 'org', write: true,
-  description: "Record the single final result of a registered task. 'passed' can only be recorded by the reviewer personally, signed in as themselves, and the reviewer may be neither the method's author nor the person who did the task. The person who did it may record timeout, abandoned, refused, not_found or failed; refused means that the person or the client declined the task. Nobody judges the same sample twice in one trial: ask another reviewer. Leave out minutes that are unknown, never send 0 for them. Say honestly if the author helped. A task without a result still counts as not completed.",
+  description: "Record the single final result of a registered task. 'passed' can only be recorded by the reviewer personally, signed in as themselves, and the reviewer may be neither the method's author nor the person who did the task. The person who did it may record timeout, abandoned, refused, not_found or failed; refused means that the person or the client declined the task. Nobody judges the same sample twice in one trial: ask another reviewer. Leave out minutes that are unknown, never send 0 for them. Say honestly if the author helped. Show the person the exact reason and send it only once they said yes. If it did not succeed, begin reason with not_triggered (nothing was looked up), wrong_kind, not_found, version_unusable, misused (only for the independent reviewer to say), receipt_missing or unknown. What was looked up is seen on the person's own screen, with their consent, never asked from the service. A task without a result still counts as not completed.",
   input: obj({
     experiment_id: code, opportunity_id: code, outcome: { type: 'string', enum: ['passed', 'failed', 'timeout', 'abandoned', 'refused', 'not_found'] }, author_help: { type: 'boolean' },
     completed_at: { ...when, description: 'When the work was finished. Required for passed. Lateness is decided by the server.' }, blind: { type: 'boolean', description: 'True if the reviewer judged without knowing the group.' },
@@ -139,7 +147,9 @@ const recordResult = defineOp<NewResult, unknown>({
   handler: async (ctx, i) => {
     const { tx } = ctx, me = ctx.user.id
     await tx.lock(`experiment:${ctx.org.id}:${i.experiment_id}`)
-    const e = await experiment(ctx, i.experiment_id), o = await opportunity(ctx, i.experiment_id, i.opportunity_id), digest = digestOf({ ...i, by: me })
+    const e = await experiment(ctx, i.experiment_id)
+    if (e['purpose'] === 'work_mode') await lockWorkModes(ctx)
+    const o = await opportunity(ctx, i.experiment_id, i.opportunity_id), digest = digestOf({ ...i, by: me })
     const doer = o['user_id'] === me
     if (!doer && !isKeeper(ctx) && !(e['doc'].reviewers ?? []).includes(me)) return notFound()
     clean(i.reason)
@@ -152,7 +162,8 @@ const recordResult = defineOp<NewResult, unknown>({
       const actual = methodString(u['ref_type'], u['ref_id'], u['ref_rev'])
       if (used && used !== actual) fail('CONFLICT', '采用记录中的版本与填写的版本不一致。')
       if (u['created_at'] < o['created_at']) fail('PRECONDITION', '这次采用发生在任务登记之前，不能计入。')
-      if (await tx.one('SELECT 1 FROM opportunity_results WHERE org_id=app_org() AND use_id=$1', [i.use_id])) fail('CONFLICT', '这次采用已用于另一个任务。')
+      // A use that was reported through two connections is one use, whichever of its records is named.
+      if (await tx.one('SELECT 1 FROM opportunity_results r JOIN uses x USING (org_id,use_id) WHERE r.org_id=app_org() AND coalesce(x.repeat_of,x.use_id)=$1', [u['repeat_of'] ?? i.use_id])) fail('CONFLICT', '这次采用已用于另一个任务。')
       used = actual
     }
     const done = i.completed_at ? new Date(i.completed_at) : null
@@ -176,6 +187,7 @@ const recordResult = defineOp<NewResult, unknown>({
       [ctx.org.id, i.experiment_id, i.opportunity_id, i.outcome, i.author_help, done !== null && done <= o['deadline'], i.blind ?? false, independent ? me : null, used, i.use_id ?? null,
         i.minutes ?? null, i.review_minutes ?? null, i.maintenance_minutes ?? null, i.cost_minor ?? null, i.currency ?? null, i.hard_failure ?? false, i.reason ?? null, digest, me, ctx.now,
         done, i.rework_minutes ?? null, i.confirmation_minutes ?? null, i.evaluation_minutes ?? null, i.issue_types_seen ?? null])
+    if (done && e['purpose'] === 'work_mode') await markOrder(ctx, o)
     if (i.outcome === 'passed' && i.use_id) await schedulePublication(tx, ctx.org.id, ctx.now)
     return { opportunity_id: i.opportunity_id, status: 'recorded', on_time: done !== null && done <= o['deadline'], reviewed_by_caller: independent }
   },
@@ -266,7 +278,7 @@ const pilotSummary = defineOp<{ experiment_id: string; arm?: string }, unknown>(
       return {
         arm, basis: 'internal_review', ...rates(rows), proven_reuse: provenReuse, uncertainty: { ...uncertainty(rows), proven_reuse: spread(provenReuse, fixed), business_receipts: spread(receipts, withReceipt) }, not_counted: reasons, author_self_use_excluded: mine.length - rows.length, people: new Set(rows.map((r) => r['user_id'])).size, effort: effort(rows), review_and_rework: burden(rows), repeated_problems: repeats(rows),
         reviews: { blind, not_blind: judged.length - blind }, strata: strataOf(rows), environments: environmentsOf(rows, environments),
-        contamination: { flagged: dirty.length, reasons: [...new Set(dirty.map((r) => r['contaminated']))] },
+        contamination: { flagged: dirty.length, reasons: because(dirty) },
         ...(dirty.length ? { sensitivity_without_flagged: rates(clear), sensitivity_uncertainty: uncertainty(clear) } : {}),
         business_receipts: receipts,
       }
@@ -302,16 +314,19 @@ async function propagation(ctx: Ctx, e: Row, rows: Row[]) {
     note: '未完成的经验保留到截止时间，不只看已成功的部分。' }
 }
 
-/** Every preregistered capability is in the denominator, including those never tried. Mixed results do not pass. */
+/** Why tasks were marked as contaminated, each reason once: for whoever reads that some were. */
+const because = (rows: Row[]): string[] => [...new Set(rows.flatMap((r) => (r['contaminated'] === null ? [] : [r['contaminated'] as string])))]
+
+/** Every preregistered capability is in the denominator, including those never tried. It passes when every task registered for it did: mixed results do not, and a task nobody reports leaves it untested. */
 async function handoff(ctx: Ctx, e: Row, rows: Row[]) {
   const by: Record<'passed' | 'failed' | 'untested', string[]> = { passed: [], failed: [], untested: [] }
   for (const ref of new Set(rows.map((r) => r['method_ref'] as string))) {
-    const tried = rows.filter((r) => r['method_ref'] === ref && !selfUse(r) && r['outcome'] !== null && r['outcome'] !== 'refused')
-    by[!tried.length ? 'untested' : tried.every(reused) ? 'passed' : 'failed'].push(ref)
+    const asked = rows.filter((r) => r['method_ref'] === ref && !selfUse(r)), tried = asked.filter((r) => r['outcome'] !== null && r['outcome'] !== 'refused')
+    by[!tried.every(reused) ? 'failed' : tried.length && tried.length === asked.length ? 'passed' : 'untested'].push(ref)
   }
   const names = await displayNames(ctx, Object.values(by).flat()), show = (refs: string[]) => refs.map((r) => names.get(r))
   const n = by.passed.length + by.failed.length + by.untested.length, share = ratio(by.passed.length, n)
-  return { kind: 'handoff_rate', ...share, uncertainty: shareInterval(share.rate, n), time_to_first_pass: firstPasses(ctx, e, rows.filter((r) => !selfUse(r))), failed: show(by.failed), untested: show(by.untested), contaminated: count(rows, (r) => r['contaminated'] !== null),
+  return { kind: 'handoff_rate', ...share, uncertainty: shareInterval(share.rate, n), time_to_first_pass: firstPasses(ctx, e, rows.filter((r) => !selfUse(r))), failed: show(by.failed), untested: show(by.untested), contaminated: count(rows, (r) => r['contaminated'] !== null), contaminated_because: because(rows),
     note: `其余 ${n - by.passed.length} 项风险未消除，其中 ${by.failed.length} 项已观察到未通过，${by.untested.length} 项未测。未测不等于依赖原作者。` }
 }
 
@@ -333,8 +348,9 @@ const HOLDS: Status[] = ['recommended', 'verified', 'ready'], BROKEN: Status[] =
 /** Every capability on the list is in the denominator. Reviews of the whole version in exactly this environment and within the window count, whatever holds elsewhere. */
 async function inheritance(ctx: Ctx, e: Row) {
   const { env_id, capabilities } = e['doc'].targets as { env_id: string; capabilities: string[] }, by: Record<'passed' | 'failed' | 'untested', string[]> = { passed: [], failed: [], untested: [] }
-  for (const ref of capabilities) {
-    const { id, revision } = parseMethod(ref), { status, evaluation } = await stateOf(ctx, await capabilityVersion(ctx, id, revision), { envId: env_id })
+  const methods = capabilities.map((ref) => ({ ...parseMethod(ref), type: 'capability' as const })), found = await capabilityVersions(ctx, methods), states = await statesOf(ctx, methods.map((m) => ({ cap: found.get(nodeRef(m)) ?? notFound() })), env_id)
+  for (const [n, ref] of capabilities.entries()) {
+    const { status, evaluation } = states[n]!
     const fresh = evaluation.passes.some((p) => p.env_id === env_id && p.created_at >= e['observe_from'] && p.created_at <= e['observe_until'])
     by[[status, ...evaluation.blockers.map((b) => b.status)].some((x) => BROKEN.includes(x)) ? 'failed' : HOLDS.includes(status) && fresh ? 'passed' : 'untested'].push(ref)
   }
@@ -373,7 +389,7 @@ async function netBenefit(ctx: Ctx, e: Row, rows: Row[]) {
   return { kind: 'net_benefit', verified: false, finding: blocked.length ? 'not_shown' : 'uncertain', net_benefit_minor: null, currency: currencies.size === 1 ? [...currencies][0] : null,
     observed: known ? { cost_per_delivered_minor: { baseline: before, new: after }, relative_reduction: reduction, total_difference_minor: base.delivered === next.delivered ? base.total_cost_minor! - next.total_cost_minor! : null } : null,
     minimum_benefit: plan.minimum_benefit ?? null, units: { planned: plan.planned_units ?? null, completed: units },
-    not_shown_because: blocked, missing_costs: missing, baseline: base, new: next, contaminated: count(rows, (r) => r['contaminated'] !== null),
+    not_shown_because: blocked, missing_costs: missing, baseline: base, new: next, contaminated: count(rows, (r) => r['contaminated'] !== null), contaminated_because: because(rows),
     note: blocked.length ? '条件不齐，不显示净收益。缺少的账源不按零处理。' : '观察到的降幅达到了预先登记的门槛，但成本只按组登记，不能按独立作品估计误差，结论仍不确定。也不能证明由新做法导致。' }
 }
 

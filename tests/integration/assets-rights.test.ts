@@ -35,12 +35,13 @@ test('[K08] after the maintainer leaves, approved versions stay and the new main
   await rejects(lin.call('get_version', { ref: 'skill@2' }), 'NOT_FOUND')
   assert.equal((await mei.confirmed('leave_org', { org_id: 'studio' })).status, 'left')
   await rejects(mei.call('get_version', { ref: 'skill@1' }), 'ORG_NOT_SELECTED')
-  // The organization keeps what was approved, unchanged, including the version the leaver wrote.
+  // The organization keeps what was approved, unchanged, including the version the leaver wrote. That a candidate waits is said the first time only.
+  assert.deepEqual([kept.attention.to_check, 'attention' in await zhou.call('get_version', { ref: 'skill@1' })], [1, false]); delete kept.attention
   const { newer_version: _a, maintainer: nobody, ...now } = await zhou.call('get_version', { ref: 'skill@1' }), { newer_version: _b, maintainer: before, ...then } = kept
   assert.deepEqual([before, nobody], ['mei', null], 'whoever reads it is told that nobody looks after it now')
   assert.deepEqual(now, then)
   assert.equal((await lin.call('get_version', { ref: 'skill@1' })).usable, true)
-  await zhou.call('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_zhou' })
+  await zhou.confirmed('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_zhou' })
   assert.equal((await w.sql(`SELECT maintainer_id FROM assets WHERE org_id='studio' AND asset_id='skill'`))[0].maintainer_id, 'user_zhou')
   const seen = await zhou.call('get_version', { ref: 'skill@2' })
   assert.deepEqual([seen.author, seen.status], [null, 'candidate'], 'who wrote it shows after the review')
@@ -102,7 +103,7 @@ test('[D09] a method whose required resource has expired is not usable by its fi
   const later = await zhou.call('get_version', { ref })
   assert.equal(later.usable, false, 'the text says it can no longer be used'); assert.ok(later.notice)
   assert(!JSON.stringify(later).includes(need), 'without naming what is missing')
-  await rejects(adopt(), 'NOT_FOUND')
+  await rejects(adopt(), 'PRECONDITION'); await assert.rejects(adopt(), (e: Error) => e.message === later.notice && !e.message.includes(need), 'and recording says what reading said')
 })
 
 test('[D09] search, a workflow and the hint about a newer version say the same once a required resource has expired', async () => {
@@ -246,11 +247,11 @@ test('suspending works at once, even while writes are paused, and promotes nothi
   const w = await world(), mei = await w.session('mei', 'codex', 'studio'), zhou = await w.session('zhou', 'codex', 'studio')
   await w.sql(`UPDATE orgs SET writes_paused=true WHERE id='studio'`)
   await rejects(zhou.call('suspend_version', { ref: 'skill@1', reason: 'other' }), 'FORBIDDEN')
-  assert.equal((await mei.call('suspend_version', { ref: 'skill@1', reason: 'critical_failure' })).status, 'suspended')
+  const COPIES = '已经读到、复制或下载到本地的内容无法远程收回。', stopped = await mei.call('suspend_version', { ref: 'skill@1', reason: 'critical_failure' }); assert.deepEqual([stopped.status, stopped.note], ['suspended', COPIES])
   await rejects(zhou.call('get_version', { ref: 'skill@1' }), 'NOT_FOUND')
   assert(!(await zhou.call('suggest_assets', { task_kind: 'subtitle_check', explicit: true })).cards.some((c: any) => c.ref.startsWith('skill@')))
   assert.equal((await w.sql(`SELECT status FROM asset_versions WHERE org_id='studio' AND asset_id='skill' AND revision=2`))[0].status, 'candidate')
-  assert.equal((await mei.call('suspend_version', { ref: 'skill@1', reason: 'other' })).status, 'suspended')
+  assert.deepEqual(await mei.call('suspend_version', { ref: 'skill@1', reason: 'other' }), { ref: 'skill@1', status: 'suspended', note: COPIES })
   await rejects(mei.call('suspend_version', { ref: 'nothing@1', reason: 'other' }), 'NOT_FOUND')
 })
 
@@ -271,11 +272,11 @@ test('only the assigned maintainer or an owner decides who has access; a hidden 
   await rejects(ana.call('grant_access', give), 'FORBIDDEN')
   await rejects(ana.call('revoke_access', take), 'FORBIDDEN')
   // An approval given while she maintained it is worth nothing once somebody else does.
-  await mei.call('assign_maintainer', { type: 'asset', id: asset_id, user_id: 'user_ana' })
+  await mei.confirmed('assign_maintainer', { type: 'asset', id: asset_id, user_id: 'user_ana' })
   const ask = await ana.call('grant_access', { ...give }); await ana.approve(ask.intent_id)
-  await mei.call('assign_maintainer', { type: 'asset', id: asset_id, user_id: 'user_mei' })
+  await mei.confirmed('assign_maintainer', { type: 'asset', id: asset_id, user_id: 'user_mei' })
   await rejects(ana.call('grant_access', {}, { intentId: ask.intent_id }), 'FORBIDDEN')
-  await mei.call('assign_maintainer', { type: 'asset', id: asset_id, user_id: 'user_ana' })
+  await mei.confirmed('assign_maintainer', { type: 'asset', id: asset_id, user_id: 'user_ana' })
   await ana.confirmed('grant_access', give)
   assert.equal((await zhou.call('request_download', { ref })).ref, ref)
   await ana.call('revoke_access', take)
@@ -292,7 +293,6 @@ test('a grant and a removal at the same moment never leave the removed person wi
     const name = `${op.slice(0, 2)}${i}`; await w.join(name, 'studio')
     const g = await mei.call('grant_access', { asset_id, user_id: `user_${name}`, actions: ['read'], purpose: '复核' }); await mei.approve(g.intent_id)
     const by = actor ? mei : await w.session(name, 'codex', 'studio'), end = await by.call(op, input(`user_${name}`))
-    if (end.status !== 'confirmation_required') { await rejects(mei.call('grant_access', {}, { intentId: g.intent_id }), 'NOT_FOUND'); continue }
     await by.approve(end.intent_id)
     const [given, ended] = await Promise.allSettled([mei.call('grant_access', {}, { intentId: g.intent_id }), new Promise((r) => setTimeout(r, i % 4)).then(() => by.call(op, {}, { intentId: end.intent_id }))])
     assert.equal(ended.status, 'fulfilled'); if (given.status === 'rejected') assert.equal(given.reason.code, 'NOT_FOUND')

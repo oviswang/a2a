@@ -13,7 +13,7 @@ const written = describe(any, 'As the reviewer wrote it.')
 const reviewCase = obj({ id: str, result: verdict }, { must_pass: bool, expected: written, observed: written, note: str })
 /** What reviewers said about one version, and how disagreements were settled. */
 export const opinionFields = {
-  opinions: describe(arr(obj({ review_id: str, reviewer_id: describe(nullable(str), 'null, like the names: you wrote part of this version.'), reviewer: nullable(str), reviewer_kind: reviewerKind, independent: bool, can_veto: bool, verdict, hard_failure: bool, blind: bool, holdout: bool, env_id: nullable(str), sample_digest: str, sample_leaked: describe(bool, 'true: the sample became known, so this opinion no longer counts. A veto still does.'), rubric_ref: str, cases: arr(reviewCase), reasons: describe(nullable(str), 'null: written when reviewers were told that only maintainers read it.'), at: time })), 'Maintainers and owners only; of a single asset version also people asked to review it. Before your own review of a candidate, opinions_note says that there are some.'),
+  opinions: describe(arr(obj({ review_id: str, reviewer_id: describe(nullable(str), 'null, like the names: you wrote part of this version.'), reviewer: nullable(str), reviewer_kind: reviewerKind, independent: bool, can_veto: bool, verdict, hard_failure: bool, blind: bool, holdout: bool, env_id: nullable(str), sample_digest: str, sample_leaked: describe(bool, 'true: the sample became known, so this opinion no longer counts. A veto still does.'), rubric_ref: describe(str, 'not_shown: a standard you may not see.'), cases: arr(reviewCase), reasons: describe(nullable(str), 'null: written when reviewers were told that only maintainers read it.'), at: time }, { leak_reason: describe(str, 'How the sample became known. Only for maintainers and owners who wrote no part of this version.') })), 'Maintainers and owners only; of a single asset version also people asked to review it. Before your own review of a candidate, opinions_note says that there are some.'),
   rulings: arr(obj({ adjudication_id: str, adjudicator_id: nullable(str), adjudicator: nullable(str), verdict: oneOf('pass', 'fail'), reasons: str, settles: arr(str), sample_digest: str, at: time })), opinions_note: str,
 }
 const pointer = { capability_id: str, task_scope: str, env_id: str, revision: int, status: oneOf('active', 'suspended'), generation: describe(int, 'Pass it to set_default as expected_generation.') }
@@ -23,6 +23,7 @@ const VERSION = { capability_id: 'subtitle-check', title: '字幕时间检查', 
 const SAVED = '已保存为候选。通过独立复验并由维护人确认后，才会成为推荐。', ACCOUNT = '系统按账号判断独立性，不能识别同一个人的第二个账号；评审账号已留存，供维护人核对。'
 const CARD = { ref: 'skill@2', kind: 'skill', title: '字幕时间检查', author: '林', rights: '仅限组织内部使用', valid_until: null, verified_at: '2026-12-20T08:00:00.000Z', revalidate_at: null, evidence_level: '已复验' }
 
+const next = describe(str, 'Who does what now. Tell the person.')
 export const capabilitySchemas: Record<string, OpDoc> = {
   create_capability: { output: saved, example: { input: VERSION, data: { ref: 'subtitle-check@1', capability_id: 'subtitle-check', revision: 1, status: 'candidate', message: SAVED } } },
   publish_capability_version: { output: saved, example: { input: { ...VERSION, base_revision: 1 }, data: { ref: 'subtitle-check@2', capability_id: 'subtitle-check', revision: 2, status: 'candidate', message: SAVED } } },
@@ -58,7 +59,7 @@ export const capabilitySchemas: Record<string, OpDoc> = {
       recorded: [{ ref: 'capability:subtitle-check@2', cause_ref: 'asset:judgment@1', cause: 'license_expired', noted_at: '2026-12-24T08:00:00.000Z' }], index_pending: false } },
   },
   record_review: {
-    output: confirmable(obj({ review_id: str, target: nodeRef, reviewer_id: str, reviewer_kind: reviewerKind, verdict, hard_failure: bool, independent: bool, counts_as: oneOf('独立复验意见', '辅助意见'), needs_adjudication: describe(bool, 'true: independent reviewers now disagree; a third person has to settle it.'), note: str })),
+    output: confirmable(obj({ review_id: str, target: nodeRef, reviewer_id: str, reviewer_kind: reviewerKind, verdict, hard_failure: bool, independent: bool, counts_as: oneOf('独立复验意见', '辅助意见'), needs_adjudication: describe(bool, 'true: independent reviewers now disagree; a third person has to settle it.'), note: str }, { next })),
     example: { input: { target: 'capability:subtitle-check@2', env_id: 'env_demo', sample_digest: 'sha256:demo', rubric_ref: 'judgment@1', verdict: 'pass', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'case-1', result: 'pass', must_pass: true }], reasons: '五条样本全部判断正确。' },
       data: { review_id: 'review_demo', target: 'capability:subtitle-check@2', reviewer_id: 'user_demo', reviewer_kind: 'human', verdict: 'pass', hard_failure: false, independent: true, counts_as: '独立复验意见', needs_adjudication: false, note: ACCOUNT } },
   },
@@ -71,7 +72,7 @@ export const capabilitySchemas: Record<string, OpDoc> = {
     example: { input: { sample_digest: 'sha256:demo', reason: '样本答案出现在了群聊里。' }, data: { sample_digest: 'sha256:demo', voided_reviews: 2, versions: ['capability:subtitle-check@2'], message: '已登记。请换新样本，重新独立复验这些版本。' } },
   },
   approve_version: {
-    output: confirmable(obj({ ref, status: is('verified'), revalidate_at: revisit, message: str })),
+    output: confirmable(obj({ ref, status: is('verified'), revalidate_at: revisit, message: str }, { next })),
     example: { input: { ref: 'decision@2', reason: '复验通过，来源清楚。', revalidate_at: '2027-06-01T00:00:00.000Z' }, data: { ref: 'decision@2', status: 'verified', revalidate_at: '2027-06-01T00:00:00.000Z', message: '已批准。可见范围内的同事现在能搜索和查看，推荐没有变化。' } },
   },
   set_default: {
@@ -85,8 +86,11 @@ export const capabilitySchemas: Record<string, OpDoc> = {
     example: { input: { ...POINTER, reason: '漏报重叠字幕。' }, data: { quarantined: [{ ...POINTER, revision: 2, status: 'suspended', generation: 3 }], message: '已隔离。重新独立复验并由维护人确认后才能恢复。' } },
   },
   list_due_reviews: {
-    output: obj({ items: arr(obj({ ref, kind: oneOf(...KINDS, 'capability'), title: str, owner: describe(nullable(str), 'Whom to ask: the person a decision names, else whoever maintains it now. null: nobody active, or the author of a version that you may still review.'), due: arr({ anyOf: [
-      obj({ code: is('date_reached'), text: str, since: time }), obj({ code: is('new_evidence'), text: str, evidence: arr(obj({ ref, title: str, basis: str, linked_at: time })) })] }) }, {
+    output: obj({ items: arr(obj({ ref, kind: oneOf(...KINDS, 'capability', 'delivery'), title: str, owner: describe(nullable(str), 'Whom to ask: the person a decision names, else whoever maintains it now. null: nobody active, or the author of a version that you may still review.'), due: arr({ anyOf: [
+      obj({ code: is('date_reached'), text: str, since: time }), obj({ code: is('new_evidence'), text: str, evidence: arr(obj({ ref, title: str, basis: str, linked_at: time })) }),
+      obj({ code: is('review_void'), text: str, reviews: describe(arr(obj({ review_id: str, rubric_ref: describe(nullable({ anyOf: [ref, is('a2a:general-review@1')] }), 'null: a standard you may not see. a2a:general-review@1: the general one that the service provides.'), env_id: nullable(str), why: oneOf('sample_leaked', 'not_a_judgment', 'never_approved', 'withdrawn', 'out_of_scope'), text: str })), 'The reviews it was approved on, kept as they are.') }),
+      obj({ code: is('part_void'), text: str, needs: describe(arr(nodeRef), 'What it requires and has to be reviewed again. Its own reviews stand. Without any that you may not see.') }),
+      obj({ code: is('rubric_changed'), text: str, rubrics: arr(ref) })] }) }, {
     task_scope: describe(str, 'Like env_id, only for a capability: the recommendation that is due.'), env_id: str, decision: obj({ choice: str, alternative: str, revisit: str, options: nullable(arr(str)), rationale: describe(nullable(str), 'Why it was chosen. null here and below: not written down.'), rejected: nullable(arr(obj({ option: str, why: str }))), evidence_refs: nullable(arr(str)), assumptions: nullable(arr(str)), when: nullable(str) }), earlier: arr(obj({ ref, choice: str, alternative: str })) })),
       follow_ups: describe(arr(obj({ issue_id: str, target: nodeRef, issue_type: str, changed: nullable(str), watch_until: time, follow_up_by: str, still_member: describe(bool, 'false: that person has left, so somebody else has to look.'), mine: bool })), 'Closed issues whose watch has ended and whose result nobody has recorded.'), next_step: describe(str, 'For what is listed here.') }),
     example: { input: {}, data: { items: [{ ref: 'decision@2', kind: 'decision', title: '字幕检查方式', owner: '林', due: [{ code: 'date_reached', text: '已到复验日期。', since: '2026-12-20T00:00:00.000Z' }],

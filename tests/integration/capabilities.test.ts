@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { byColleague } from './second-author.ts'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { rejects, world, type Session, type World } from '../harness.ts'
@@ -7,14 +8,14 @@ import { capabilityState } from '#domain/capabilities/state.ts'
 import { drainOutbox } from '#domain/worker.ts'
 import type { Ctx } from '#core/types.ts'
 import type { AppError } from '#core/errors.ts'
-import { accept, applicability, approve, complete, share, submit } from './assets-fixtures.ts'
+import { accept, applicability, approve, complete, share, submit, judgeAll } from './assets-fixtures.ts'
 import { sweepExpired } from '../../apps/service/jobs.ts'
 
 const CAP = 'subtitle-check', TASK = 'subtitle_check'
 
 /** studio plus two more maintainers who wrote nothing, and one member asked to review the candidate skill. */
-async function studio() {
-  const w = await world()
+async function studio(meiWrote = false) {
+  const w = await world(); if (!meiWrote) await byColleague(w)
   await w.join('ana', 'studio', ['member', 'maintainer']); await w.join('bo', 'studio', ['member', 'maintainer']); await w.join('kim', 'studio')
   await w.sql(`INSERT INTO grants(org_id,grant_id,asset_id,revision,user_id,actions,purpose,created_by) VALUES ('studio','g-kim','skill',2,'user_kim','{review}','internal_review','user_mei')`)
   await env(w, 'env-a')
@@ -113,7 +114,7 @@ test('[A05] a new version changes the default only after an independent pass and
   const asked = await mei.call('set_default', change({ to_revision: 3 }))
   assert.equal(asked.status, 'confirmation_required')
   const title = (await mei.call('get_version', { ref })).title
-  assert.deepEqual(asked.preview['同时批准的资料'], [{ title, ref: 'skill@3' }], 'the page names what is approved, next to the exact version')
+  assert.deepEqual(asked.preview['同时批准的资料'], [{ title, ref: 'skill@3', 作者: 'zhou', 维护人: 'mei' }], 'the page names what is approved, next to the exact version, and whose it is')
   assert.deepEqual(asked.preview['目标版本'], { title: '字幕边界检查', ref: `${CAP}@3` })
   await rejects(mei.call('set_default', {}, { intentId: asked.intent_id }), 'CONFIRMATION_REQUIRED')
   assert.deepEqual(await pointer(w), [], 'neither the review nor the request moves the pointer')
@@ -184,7 +185,7 @@ test('hidden parts: a required one only makes the capability unavailable, an opt
 })
 
 test('[T06] without an independent pass nothing is recommended to the organization', async () => {
-  const { w, mei, lin, kim, zhou } = await studio()
+  const { w, mei, lin, kim, zhou } = await studio(true)
   const blocked = async (why: string) => { assert(codes(await rejects(mei.call('set_default', change()), 'NOT_READY')).includes(why)); assert.equal((await look(zhou)).recommendation.recommended, false) }
   await blocked('no_independent_pass')
   await review(lin); await review(mei); await blocked('no_independent_pass')            // both wrote part of it
@@ -213,14 +214,14 @@ test('[T07] a veto item or a disagreement blocks promotion, whatever else passed
 })
 
 test('a veto alone blocks, and a third person cannot lift it', async () => {
-  const { mei, kim, ana } = await studio()
+  const { mei, kim, ana } = await studio(true)
   await review(kim); await review(ana, { hard_failure: true })
-  assert.deepEqual(codes(await rejects(mei.call('set_default', change()), 'NOT_READY')), ['hard_failure'])
+  assert.deepEqual(codes(await rejects(mei.call('set_default', change()), 'NOT_READY')), ['hard_failure', 'own_part'])
 })
 
 test('[T08] two maintainers confirm the same change at once: exactly one wins, the other gets a baseline conflict', async () => {
   const { w, mei, kim, ana } = await studio()
-  await mei.call('assign_maintainer', { type: 'capability', id: CAP, user_id: 'user_ana' })               // one is assigned, the other owns the organization
+  for (const [type, id] of [['capability', CAP], ['asset', 'skill']]) await mei.confirmed('assign_maintainer', { type, id, user_id: 'user_ana' })               // one is assigned, the other owns the organization
   await review(kim)
   for (const generation of [0, 1, 2]) {
     const asked = await Promise.all([mei, ana].map(async (s) => { const c = await s.call('set_default', change({ expected_generation: generation })); await s.approve(c.intent_id); return () => s.call('set_default', {}, { intentId: c.intent_id }) }))
@@ -295,7 +296,7 @@ test('rollback to a version that still passes every check moves the pointer', as
 })
 
 test('[D04] two reviewers disagree: both reasons are kept, and nothing passes until a third person settles it', async () => {
-  const { w, mei, kim, ana, bo, zhou } = await studio()
+  const { w, mei, kim, ana, bo, zhou } = await studio(true)
   const sample = { sample_digest: 'spoiler-line' }
   await review(kim, { ...sample, reasons: '观众此时已经知道答案，不算剧透。' })
   const second = await review(ana, { ...sample, verdict: 'fail', reasons: '关键名词早于转场出现，属于剧透。', cases: [{ id: 'spoiler', result: 'fail' }] })
@@ -312,13 +313,14 @@ test('[D04] two reviewers disagree: both reasons are kept, and nothing passes un
   assert.deepEqual(own.opinions.map((o: any) => o.reasons), kept.opinions.map((o: any) => o.reasons))
   assert.deepEqual(kept.opinions.map((o: any) => [o.reviewer, o.verdict, o.reasons]), [['kim', 'pass', '观众此时已经知道答案，不算剧透。'], ['ana', 'fail', '关键名词早于转场出现，属于剧透。']])
   assert.equal(kept.rulings[0].reasons, ruling.reasons)
-  await decide(mei); assert.equal((await look(zhou)).recommendation.recommended, true)
+  await rejects(mei.call('set_default', change()), 'NOT_READY'); await mei.confirmed('assign_maintainer', { type: 'capability', id: CAP, user_id: 'user_bo' }); await mei.confirmed('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_bo' })
+  await decide(bo); assert.equal((await look(zhou)).recommendation.recommended, true, 'recommended by somebody who wrote none of it')
   await rejects(bo.call('adjudicate', { ...ruling }), 'PRECONDITION')
   await assert.rejects(w.env.db.tx({ user: 'user_mei', org: 'studio' }, (tx) => tx.run('DELETE FROM reviews')), /permission denied/, 'opinions cannot be erased')
 })
 
 test('[D05] a method proven in one language is shown with its limits and never recommended for other markets', async () => {
-  const { mei, kim, zhou } = await studio()
+  const { w, mei, kim, zhou } = await studio(); await judgeAll(w)
   // Version 3 claims every market the organization works in; its parts and its success case are zh/demo only.
   const claim = { capability_id: CAP, base_revision: 2, title: '字幕边界检查', scope: '单轨字幕，毫秒', required: ['knowledge@1', 'skill@2', 'workflow@1', 'judgment@1'], evidence: ['success@1'] }
   const names = { task_kinds: [TASK], languages: ['zh', 'en', 'ja'], markets: ['demo', 'us', 'jp'] }
@@ -387,7 +389,7 @@ test('an unaccepted proposal cannot be published in a capability or made the def
 })
 
 test('[N10] cross-organization links, dependency loops and replacement loops are refused and the graph is unchanged', async () => {
-  const { w, mei, zhou } = await studio()
+  const { w, mei, zhou } = await studio(true)
   await w.sql(`INSERT INTO assets(org_id,asset_id,kind,maintainer_id) VALUES ('guild','only-guild','skill','user_lin')`)
   await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest) VALUES ('guild','only-guild',1,'skill','t','user_lin','lin','org','r','guild-internal-demo','{}','d')`)
   const link = (src: string, dst: string, relation: string, requirement: string, s = mei) => s.call('link_assets', { src, dst, relation, requirement, basis: '测试关系' })
@@ -455,10 +457,10 @@ test('[N11] a required part expires while the queue is down: reads refuse at onc
 })
 
 test('[N12] model scores and the author\'s own opinion are kept as advice and never become an independent pass', async () => {
-  const { w, mei, lin, kim, zhou } = await studio()
+  const { w, mei, lin, kim, zhou } = await studio(true)
   const saved = [await review(kim, { reviewer_kind: 'model' }), await review(kim, { reviewer_kind: 'program' }), await review(lin), await review(mei)]
   assert.deepEqual(saved.map((r) => [r.independent, r.counts_as]), Array(4).fill([false, '辅助意见']))
-  assert.deepEqual(codes(await rejects(mei.call('set_default', change()), 'NOT_READY')), ['no_independent_pass'])
+  assert.deepEqual(codes(await rejects(mei.call('set_default', change()), 'NOT_READY')), ['no_independent_pass', 'own_part'])
   assert.deepEqual((await look(mei, { revision: 2 })).opinions.map((o: any) => [o.reviewer_kind, o.independent]), [['model', false], ['program', false], ['human', false], ['human', false]])
   await rejects(kim.call('record_review', { ...opinion(), independent: true }), 'INVALID')
   await rejects(zhou.call('record_review', opinion()), 'NOT_FOUND')
@@ -542,13 +544,13 @@ test('a compact delivery needs its own independent pass and is stopped by a hard
 
 test('[K08] after a maintainer leaves, approved versions stay and the new maintainer can review again', async () => {
   const { w, mei, ana, bo, zhou } = await studio()
-  await twoVersions(w, ana)
+  await twoVersions(w, ana); await mei.confirmed('assign_maintainer', { type: 'asset', id: 'cut', user_id: 'user_ana' })
   await review(bo, cutReview(1)); await decide(ana, { ...cut, to_revision: 1 })
   const kept = await look(zhou, cut)
-  await ana.call('leave_org', { org_id: 'studio' })
+  await ana.confirmed('leave_org', { org_id: 'studio' })
   await rejects(ana.call('get_capability', cut), 'ORG_NOT_SELECTED')
   assert.deepEqual(await look(zhou, cut), kept, 'the approved version, its method and its recommendation are unchanged')
-  await mei.call('assign_maintainer', { type: 'capability', id: 'cut-check', user_id: 'user_bo' })
+  for (const [type, id] of [['capability', 'cut-check'], ['asset', 'cut']]) await mei.confirmed('assign_maintainer', { type, id, user_id: 'user_bo' })
   assert.equal((await review(bo, cutReview(2))).independent, true)
   await decide(bo, { ...cut, expected_generation: 1 })
   assert.deepEqual([(await look(zhou, cut)).ref, (await look(zhou, cut)).recommendation.recommended], ['cut-check@2', true])
@@ -598,7 +600,7 @@ test('an author\'s own hard failure is kept as advice: it stops nobody, whatever
   assert((await zhou.call('report_use', { explicit: true, ref: `capability:${CAP}@2`, purpose: 'internal_production', task_alias: 'after-veto' })).use_id)
   assert.deepEqual((await w.sql('SELECT qualified FROM reviews ORDER BY created_at')).map((r) => r.qualified), [true, false, false])
   const again = await mei.call('set_default', change({ expected_generation: 1 }))
-  assert.match(JSON.stringify(again.preview['注意']), /作者本人报告过否决项/)
+  assert.match(JSON.stringify(again.preview['注意']), /作者本人报告过，有必须通过的用例没过/)
   // Somebody entitled to judge it still can stop it, by hand or with a check.
   await review(kim, { sample_digest: 'later', verdict: 'fail', hard_failure: true, reviewer_kind: 'program', reasons: '程序检查发现剧透。' })
   assert.equal((await look(zhou)).recommendation.recommended, false)
@@ -700,12 +702,13 @@ test('the review page shows every case, the environment, sample, rules and basel
 })
 
 test('the approver sees which delivery form members will get, and when the current one would be dropped', async () => {
-  const { w, mei, kim, zhou } = await studio()
+  const { w, mei, ana, kim, zhou } = await studio()
   for (const [id, form] of [['short', 'compact'], ['long', 'full']]) await w.sql(`INSERT INTO delivery_versions(org_id,delivery_variant_id,revision,capability_id,capability_revision,form,est_tokens,digest,created_by) VALUES ('studio',$1,1,$2,2,$3,100,'d','user_mei')`, [id, CAP, form])
   await review(kim)
   for (const d of ['short@1', 'long@1']) await review(kim, { target: `delivery:${d}`, baseline_rev: undefined })
   await w.sql(`UPDATE delivery_versions SET template='只检查交叉，保留人工确认', required_checks='{人工终审}' WHERE delivery_variant_id='short'`)
-  const judged = await kim.call('record_review', opinion({ target: 'delivery:short@1', baseline_rev: undefined, sample_digest: 'again' }))
+  const again = opinion({ target: 'delivery:short@1', baseline_rev: undefined, sample_digest: 'again' }), judged = await kim.call('record_review', again)
+  assert.deepEqual(Object.keys((await ana.call('record_review', again)).preview['交付内容']), ['模板', '必需检查', '一并加载的资料', '适用环境'], 'nobody is told which form it is before they have judged it')
   assert.deepEqual([judged.preview['交付内容']['形式'], judged.preview['交付内容']['模板'], judged.preview['交付内容']['必需检查']], ['精简', '只检查交叉，保留人工确认', ['人工终审']])
   assert.equal((await mei.call('set_default', change({ delivery: 'short@1' }))).preview['交付内容']['模板'], '只检查交叉，保留人工确认')
   const shown = async (over: Record<string, unknown>) => (await mei.call('set_default', change(over))).preview['交付方式']
@@ -765,7 +768,10 @@ test('approve_version refuses an author, a veto, a changed mind and a license th
   const own = await fresh(mei, '自己写的决定'); await judge(bo, own)
   await rejects(mei.call('approve_version', { ref: own, reason: '自己批准' }), 'FORBIDDEN')
   const bad = await fresh(lin, '有否决项的决定'); await judge(bo, bad); await judge(ana, bad, { sample_digest: 'other', verdict: 'fail', hard_failure: true })
-  assert(codes(await rejects(mei.call('approve_version', { ref: bad, reason: '批准' }), 'NOT_READY')).includes('hard_failure'))
+  // mei has not judged it, so she only hears that it is not ready; ana has, and hears why once she looks after it.
+  assert.deepEqual(codes(await rejects(mei.call('approve_version', { ref: bad, reason: '批准' }), 'NOT_READY')), ['no_independent_pass'])
+  await mei.confirmed('assign_maintainer', { type: 'asset', id: bad.split('@')[0], user_id: 'user_ana' })
+  assert(codes(await rejects(ana.call('approve_version', { ref: bad, reason: '批准' }), 'NOT_READY')).includes('hard_failure'))
   const ref = await fresh(lin, '等待批准的决定'); await judge(bo, ref)
   const asked = await mei.call('approve_version', { ref, reason: '批准' }); await mei.approve(asked.intent_id)
   await judge(ana, ref, { verdict: 'fail' })
@@ -785,7 +791,7 @@ test('ordinary changes to a capability belong to its maintainer or an owner; any
   await ana.call('quarantine_default', { capability_id: CAP, task_scope: TASK, reason: '出现严重误报。' })
   assert.equal((await pointer(w))[0].status, 'suspended')
   await rejects(ana.call('set_default', change({ expected_generation: 2 })), 'FORBIDDEN')
-  await mei.call('assign_maintainer', { type: 'capability', id: CAP, user_id: 'user_ana' })
+  await mei.confirmed('assign_maintainer', { type: 'capability', id: CAP, user_id: 'user_ana' })
   assert.equal((await ana.call('publish_capability_version', next)).ref, `${CAP}@3`)
 })
 
@@ -894,7 +900,7 @@ test('a card cites the review of a capability only while that capability holds: 
 })
 
 test('a version that failed its own review or is disputed is not suggested where that was found, counts as unreviewed everywhere, and returns once settled', async () => {
-  const { w, mei, ana, bo, zhou } = await studio(), a = { task_kinds: ['solo_check'], languages: ['zh'], markets: ['demo'] }; await env(w, 'env-b')
+  const { w, mei, ana, bo, zhou } = await studio(), a = { task_kinds: ['solo_check'], languages: ['zh'], markets: ['demo'] }; await env(w, 'env-b'); await judgeAll(w)
   for (const id of ['solo', 'plain']) {
     await w.sql(`INSERT INTO assets(org_id,asset_id,kind,maintainer_id) VALUES ('studio',$1,'skill','user_mei')`, [id])
     await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,applicability,status,verified_at) VALUES ('studio',$1,1,'skill','单独条目','user_lin','lin','org','r','studio-internal-demo',$2,'d',$3,'verified',$4)`, [id, complete.skill.payload, a, id === 'solo' ? '2026-12-20' : '2026-12-10'])
@@ -915,7 +921,7 @@ test('a version that failed its own review or is disputed is not suggested where
 })
 
 test('with two capabilities around the same part, the card names the one that can be used', async () => {
-  const { w, mei, ana, zhou } = await studio(), a = { task_kinds: ['pair_check'], languages: ['zh'], markets: ['demo'] }
+  const { w, mei, ana, zhou } = await studio(), a = { task_kinds: ['pair_check'], languages: ['zh'], markets: ['demo'] }; await judgeAll(w)
   for (const id of ['shared', 'other']) {
     await w.sql(`INSERT INTO assets(org_id,asset_id,kind,maintainer_id) VALUES ('studio',$1,'skill','user_mei')`, [id])
     await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,applicability,status,verified_at) VALUES ('studio',$1,1,'skill',$1,'user_lin','lin','org','r','studio-internal-demo',$2,'d',$3,'verified','2026-12-10')`, [id, complete.skill.payload, a])

@@ -12,7 +12,8 @@ import { exportJobs } from '#ops/exports.ts'
 import { zip } from '#domain/exports/build.ts'
 import { sha256 } from '#core/util.ts'
 import { connect, deliver } from './business.kit.ts'
-import { accept, markVerified, share, submit } from './assets-fixtures.ts'
+import { KINDS } from '#contracts/kinds.ts'
+import { accept, arrangeRecords, complete, markVerified, share, submit } from './assets-fixtures.ts'
 import { verifyExport } from '../../tools/verify-export.mjs'
 import { startTestService } from '../../apps/service/testing.ts'
 
@@ -88,7 +89,8 @@ test('[E02] an owner completes a snapshot export: permitted versions and feedbac
   const c = await mei.call('request_export', { scope: 'all' })
   assert.equal(c.status, 'confirmation_required')
   assert.deepEqual(c.preview.included, { versions: 11, by_kind: { decision: 1, failure: 1, judgment: 1, knowledge: 1, learning: 1, outcome: 1, resource: 1, skill: 2, success: 1, workflow: 1 }, capabilities: 2, deliveries: 0, feedback: 1, reviews: 1, checkpoints: 0, batches: 2 })
-  assert.deepEqual(c.preview.excluded, { export_not_allowed: 1, feedback_private: 1, restricted: 1 })
+  // The owner wrote skill@2 and nora has yet to check it: that opinions on it stay behind is said, whether or not there are any.
+  assert.deepEqual(c.preview.excluded, { being_checked: 1, export_not_allowed: 1, feedback_private: 1, restricted: 1 })
   assert.equal(c.preview.evidence_status, 'complete')
   const absent = (text: string) => { for (const x of ['绝密', '限定资料', closed, hidden, '私人备注']) assert(!text.includes(x), x) }
   absent(JSON.stringify(c))
@@ -103,7 +105,7 @@ test('[E02] an owner completes a snapshot export: permitted versions and feedbac
   const status = await mei.call('export_status', { export_id }), { ticket } = await issueTicket(w.env, 'user_mei', export_id), got = await redeemDownload(w.env, 'user_mei', ticket)
   assert.equal(status.status, 'ready'); assert.equal(got.package_digest, status.package_digest); assert.equal(sha256(got.body), status.package_digest)
   const { files, manifest, summary } = verifyExport(got.body, 'studio', { receipt: status.package_digest })
-  assert.deepEqual([summary.versions, summary.capabilities, summary.feedback, summary.excluded, summary.evidence_status], [11, 2, 2, 3, 'complete'])
+  assert.deepEqual([summary.versions, summary.capabilities, summary.feedback, summary.excluded, summary.evidence_status], [11, 2, 2, 4, 'complete'])
   assert.deepEqual(summary.costs.map((x) => x.minor_per_accepted), ['5000', '4500'])
   assert.deepEqual(python(got.body), { code: 0, out: 'PASS export consistency, versions: 11' }, 'the reference verifier agrees')
   const ref = verifyExport(readFileSync(at('reference/fixtures/studio-export.zip')), 'studio')
@@ -111,7 +113,7 @@ test('[E02] an owner completes a snapshot export: permitted versions and feedbac
   assert.deepEqual(Object.keys(ref.manifest).filter((k) => !(k in manifest)), [], 'every manifest field of the reference package is present')
   const { title: _, ...cap } = manifest.capabilities.find((x: any) => x.revision === 2)
   assert.deepEqual(cap, ref.manifest.capabilities[0])
-  assert.deepEqual(lines(files, 'excluded.jsonl').map((e) => e.reason), ['export_not_allowed', 'feedback_private', 'restricted'])
+  assert.deepEqual(lines(files, 'excluded.jsonl').map((e) => e.reason).sort(), ['being_checked', 'export_not_allowed', 'feedback_private', 'restricted'])
   assert.equal(lines(files, 'feedback.jsonl')[0].note, '相邻时误报\u2028第二行')
   absent(Buffer.from(got.body).toString()); assert(!Buffer.from(got.body).toString().includes(late))
   assert.doesNotMatch(Buffer.from(got.body).toString(), /之后才写|快照之后|内部理由|user_|GUILD/)
@@ -384,6 +386,22 @@ test('figures recorded through the ordinary operation, and corrected there, are 
   assert.equal((await mei.call('export_status', { export_id: e.id })).status, 'blocked')
 })
 
+test('of every kind only what may leave does: what its license keeps here and what is for some people only stays, counted and not named', async () => {
+  const w = await world(), mei = await owner(w); await arrangeRecords(w); await w.sql('UPDATE batches SET detail_export_allowed=true')
+  await w.sql(`INSERT INTO licenses(org_id,license_id,label,purposes,can_read,can_modify,can_download,can_export,valid_from,created_by) VALUES ('studio','stays-here','stays-here','{internal_production,internal_review}',true,true,true,false,'2026-12-01T00:00:00Z','user_mei')`)
+  for (const kind of KINDS) for (const [id, over] of [['free', {}], ['kept', { license: 'stays-here' }], ['few', { scope: 'restricted' }]] as const) await asset(w, `${id}-${kind}`, { kind, title: `${id.toUpperCase()}-SEAL ${kind}`, payload: complete[kind].payload, ...over })
+  for (const kind of KINDS) {
+    const { preview } = await mei.call('request_export', { scope: { kinds: [kind] } }), n = (await w.sql(`SELECT count(*)::int AS n FROM asset_versions WHERE org_id='studio' AND kind=$1 AND status<>'draft' AND asset_id NOT LIKE 'kept-%' AND asset_id NOT LIKE 'few-%'`, [kind]))[0]!['n']
+    assert.equal(preview.included.versions, n, kind); assert.deepEqual([preview.excluded.license_denies_export, preview.excluded.restricted], [1, 1], `${kind}: ${JSON.stringify(preview.excluded)}`)
+    // Asking for the one version does not get around it either.
+    await rejects(mei.call('request_download', { ref: `few-${kind}@1` }), 'NOT_FOUND')
+  }
+  const { files, manifest, status } = await exported(w, mei), inside = manifest.versions.map((v: any) => `${v.asset_id}@${v.revision}`), all = [...files.values()].map((b) => Buffer.from(b as Uint8Array).toString()).join('\n')
+  for (const kind of KINDS) assert.ok(inside.includes(`free-${kind}@1`) && !inside.includes(`kept-${kind}@1`) && !inside.includes(`few-${kind}@1`), kind)
+  assert.deepEqual([status.contents.excluded.license_denies_export, status.contents.excluded.restricted], [KINDS.length, KINDS.length])
+  assert.match(all, /FREE-SEAL/); assert.doesNotMatch(all, /KEPT-SEAL|FEW-SEAL|kept-|few-/)
+})
+
 test('a capability missing any reference is left out while its permitted parts stay', async () => {
   const w = await world(), mei = await owner(w); await batches(w)
   await w.sql(`UPDATE asset_versions SET export_allowed=false WHERE asset_id='resource'`)
@@ -563,7 +581,7 @@ test('delivery forms leave with everything they need and load: templates, checks
   const status = await mei.call('export_status', { export_id }), { body } = await redeemDownload(w.env, 'user_mei', (await issueTicket(w.env, 'user_mei', export_id)).ticket), { manifest, summary } = verifyExport(body, 'studio', { receipt: status.package_digest })
   assert.deepEqual([status.contents.deliveries, status.contents.excluded.added_after_preview, summary.deliveries], [2, 1, 2])
   assert.deepEqual(manifest.deliveries.map((d: any) => [`${d.id}@${d.revision}`, d.capability, d.form, d.template, d.required_checks, d.context_refs, d.author_alias, d.digest]),
-    [[bound.delivery, 'subtitle-check@1', 'full', text, ['反转镜头人工复审'], ['knowledge@1'], 'mei', bound.digest], [full.delivery, 'subtitle-check@1', 'full', text, ['反转镜头人工复审'], [], 'mei', full.digest]])
+    [[bound.delivery, 'subtitle-check@1', 'full', text, ['反转镜头人工复审'], ['knowledge@1'], 'mei', bound.digest], [full.delivery, 'subtitle-check@1', 'full', text, ['反转镜头人工复审'], [], 'mei', full.digest]].sort((a, b) => (a[0]! < b[0]! ? -1 : 1)))
   assert.doesNotMatch(Buffer.from(body).toString(), new RegExp(`预览之后才写|user_mei|${env_id}`))
   // Without an asset that the capability needs, neither it nor any of its forms leaves.
   const extra = (await accept(mei, (await submit(await w.session('lin', 'claude_code', 'studio'), share('knowledge', { title: '另一份规格' }))).submission_id)).ref; await markVerified(w, extra)
@@ -582,7 +600,7 @@ test('delivery forms leave with everything they need and load: templates, checks
   await refused((m) => { m.deliveries.pop() }, 'BAD_COUNT'); await refused((m) => { m.deliveries[0].template = '' }, 'BAD_DELIVERY'); await refused((m) => { m.deliveries[1] = m.deliveries[0] }, 'BAD_DELIVERY')
   assert.equal(python(body).code, 0, 'the reference verifier still accepts the package')
   const out = join(dir, 'with-deliveries'), r = spawnSync(process.execPath, [at('tools/restore-export.mjs'), save(body), 'studio', out], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, /交付形式 2/)
-  assert.deepEqual(JSON.parse(readFileSync(join(out, 'INDEX.json'), 'utf8')).delivery_index.map((d: any) => d.ref), [bound.delivery, full.delivery]); assert.ok(readFileSync(join(out, 'INDEX.md'), 'utf8').includes(full.delivery))
+  assert.deepEqual(JSON.parse(readFileSync(join(out, 'INDEX.json'), 'utf8')).delivery_index.map((d: any) => d.ref), [bound.delivery, full.delivery].sort()); assert.ok(readFileSync(join(out, 'INDEX.md'), 'utf8').includes(full.delivery))
 })
 
 test('a template with a secret stops the package like any other text', async () => {

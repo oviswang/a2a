@@ -1,28 +1,38 @@
-/** What a person should hear once when they open an organization: a few counts and references, never content. Nothing here is sent to anyone. */
+/** What a person should hear once when they open an organization or while they work: a few counts and references, never content. Nothing here is sent to anyone. */
 import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
-import { accessParams, isKeeper, type Node } from './access.ts'
-import { NODES, capabilityOf, nodeParams, nodeRef, requiredNodes } from './capabilities/graph.ts'
-import { SAID, stopped } from './capabilities/state.ts'
-import { WAITING, who } from './assets/submissions.ts'
+import { AppError, fail } from '#core/errors.ts'
+import { writesStopped } from '#core/stop.ts'
+import { doUrl, formatRef } from '#core/util.ts'
+import { LAPSED, lapsedParams } from '#core/execute.ts'
+import { accessParams, isKeeper, maintains, otherKeepers, requiredLinks, type Node } from './access.ts'
+import { TELL_AFTER_DAYS } from './capabilities/author.ts'
+import { NODES, capabilitiesOf, capabilityOf, nodeParams, nodeRef, parseNode } from './capabilities/graph.ts'
+import { noteHeard, unheard, type Heard } from './capabilities/outcome.ts'
+import { SAID, stoppedAll } from './capabilities/state.ts'
+import { orphans } from './keepers.ts'
+import { becameSince, DECIDED_DAYS, waitingFor } from './waiting.ts'
 
 const RECENT_DAYS = 180, MOST_USES = 50, FEW = 3
 
 /**
- * Restricted material this person has no hold on now, or cannot be shown in this session. Whether
+ * Of these versions, by nodeRef, those with restricted material that this person has no hold on now, or cannot be shown in this session. Whether
  * the version is still in use does not matter: a reporter or user is told about a suspended one as well.
  */
-export async function outOfReach(ctx: Ctx, t: Node): Promise<boolean> {
-  const nodes = await requiredNodes(ctx.tx, t.type === 'delivery' ? [t, await capabilityOf(ctx, t)] : [t])
-  return !!await ctx.tx.one(`SELECT 1 FROM ${NODES} JOIN asset_versions v ON v.org_id=app_org() AND n.t='asset' AND v.asset_id=n.i AND v.revision=n.r
+async function allOutOfReach(ctx: Ctx, asked: Node[]): Promise<Set<string>> {
+  if (!asked.length) return new Set()
+  const whole = await capabilitiesOf(ctx, asked.filter((t) => t.type === 'delivery')), start = (t: Node): Node[] => (t.type === 'delivery' ? [t, whole.get(nodeRef(t))!] : [t]), links = await requiredLinks(ctx, asked.flatMap(start))
+  const closed = new Set((await ctx.tx.rows(`SELECT n.t AS type, n.i AS id, n.r AS revision FROM ${NODES} JOIN asset_versions v ON v.org_id=app_org() AND n.t='asset' AND v.asset_id=n.i AND v.revision=n.r
     WHERE v.scope='restricted' AND NOT ($4 AND (v.author_id=$5 OR EXISTS (SELECT 1 FROM grants g WHERE g.org_id=v.org_id AND g.user_id=$5 AND g.asset_id=v.asset_id AND (g.revision IS NULL OR g.revision=v.revision)
-      AND g.status='active' AND (g.valid_until IS NULL OR g.valid_until>$6) AND g.actions && ARRAY['read','review']))) LIMIT 1`, [...nodeParams(nodes), ctx.org.trusted, ctx.user.id, ctx.now])
+      AND g.status='active' AND (g.valid_until IS NULL OR g.valid_until>$6) AND g.actions && ARRAY['read','review'])))`, [...nodeParams(links.reach(asked.flatMap(start))), ctx.org.trusted, ctx.user.id, ctx.now])).map((n) => nodeRef(n as Node)))
+  return new Set(asked.filter((t) => links.reach(start(t)).some((n) => closed.has(nodeRef(n)))).map(nodeRef))
 }
+export const outOfReach = async (ctx: Ctx, t: Node): Promise<boolean> => (await allOutOfReach(ctx, [t])).size > 0
 
 /**
- * Of these versions, the ones that stopped() could find a reason against: they or something they require are not usable, or carry
+ * Of these versions, the ones that stoppedAll() could find a reason against: they or something they require are not usable, or carry
  * a critical issue, a failed review or run, a critical failure or a quarantine. One question for all of them, because opening
- * an organization waits for it. Whatever stopped() learns to look at belongs here too.
+ * an organization waits for it. Whatever stoppedAll() learns to look at belongs here too.
  */
 async function maybeStopped(ctx: Ctx, nodes: Node[]): Promise<Set<string>> {
   if (!nodes.length) return new Set()
@@ -45,15 +55,11 @@ async function maybeStopped(ctx: Ctx, nodes: Node[]): Promise<Set<string>> {
 export async function stoppedUses(ctx: Ctx, quick = false) {
   const uses = await ctx.tx.rows(`SELECT ref_type, ref_id, ref_rev, env_id, max(created_at) AS last_used_at FROM uses WHERE org_id=app_org() AND user_id=$1 AND NOT trial AND created_at>$2
     GROUP BY 1,2,3,4 ORDER BY 5 DESC, 1, 2, 3, 4 LIMIT ${MOST_USES}`, [ctx.user.id, new Date(ctx.now.getTime() - RECENT_DAYS * 86_400_000)])
-  const out = [], nodeOf = (u: Row): Node => ({ type: u['ref_type'], id: u['ref_id'], revision: u['ref_rev'] }), maybe = quick ? await maybeStopped(ctx, uses.map(nodeOf)) : null
-  for (const u of uses) {
-    const n = nodeOf(u)
-    if (maybe && !maybe.has(nodeRef(n))) continue
-    if (await outOfReach(ctx, n)) continue
-    const state = await stopped(ctx, n, u['env_id'])
-    if (state) out.push({ ref: nodeRef(n), env_id: u['env_id'] as string | null, last_used_at: u['last_used_at'] as Date, state, message: SAID[state] })
-  }
-  return out
+  const nodeOf = (u: Row): Node => ({ type: u['ref_type'], id: u['ref_id'], revision: u['ref_rev'] }), maybe = quick ? await maybeStopped(ctx, uses.map(nodeOf)) : null
+  const doubtful = maybe ? uses.filter((u) => maybe.has(nodeRef(nodeOf(u)))) : uses, lost = await allOutOfReach(ctx, doubtful.map(nodeOf)), known = doubtful.filter((u) => !lost.has(nodeRef(nodeOf(u)))), found = new Map<string | null, Awaited<ReturnType<typeof stoppedAll>>>()
+  for (const env of new Set(known.map((u) => u['env_id'] as string | null))) found.set(env, await stoppedAll(ctx, known.filter((u) => u['env_id'] === env).map(nodeOf), env))
+  const why = quick ? new Map<string, string>() : await stoppedFor(ctx, [...found.values()].flatMap((by) => [...by].flatMap(([ref, state]) => (state === 'suspended' ? [parseNode(ref)] : []))))
+  return known.flatMap((u) => { const ref = nodeRef(nodeOf(u)), state = found.get(u['env_id'])!.get(ref); return state ? [{ ref, env_id: u['env_id'] as string | null, last_used_at: u['last_used_at'] as Date, state, message: state === 'suspended' && why.get(ref) || SAID[state] }] : [] })
 }
 
 /** Closed issues whose watch has ended without anybody saying how it went. For keepers, and for the person who agreed to look. */
@@ -65,12 +71,124 @@ export async function dueFollowUps(ctx: Ctx) {
     follow_up_by: i['follow_up_by'] as string, still_member: i['here'] === true, mine: i['follow_up_by'] === ctx.org.alias }))
 }
 
-/** Undefined when there is nothing to say. */
-export async function attention(ctx: Ctx) {
-  const uses = [...new Set((await stoppedUses(ctx, true)).map((u) => u.ref))], follow = (await dueFollowUps(ctx)).filter((f) => f.mine)
-  const proposals = await ctx.tx.rows(`SELECT s.submission_id, count(*) OVER () AS n FROM submissions s WHERE ${WAITING} ORDER BY s.submitted_at, s.submission_id LIMIT ${FEW}`, who(ctx))
-  const n = { stopped_uses: uses.length, proposals: (proposals[0]?.['n'] ?? 0) as number, follow_ups: follow.length }
-  if (!n.stopped_uses && !n.proposals && !n.follow_ups) return undefined
-  const say = [...(n.stopped_uses ? [`你用过的 ${n.stopped_uses} 个版本现在不能继续使用`] : []), ...(n.proposals ? [`${n.proposals} 条提案等你处理`] : []), ...(n.follow_ups ? [`${n.follow_ups} 个已关闭的问题等你回访`] : [])]
-  return { ...n, refs: [...uses.slice(0, FEW), ...proposals.map((p) => p['submission_id'] as string), ...follow.slice(0, FEW).map((f) => f.issue_id)], message: `${say.join('；')}。` }
+/** Those that wait for this person: what they promised themselves, and what somebody promised who has left, for whoever looks after the method now and for the owners. */
+export async function followFor(ctx: Ctx) {
+  const out = []
+  for (const f of await dueFollowUps(ctx)) {
+    let theirs = f.mine
+    if (!theirs && !f.still_member && isKeeper(ctx)) { const n = parseNode(f.target), of = n.type === 'delivery' ? await capabilityOf(ctx, n) : n; theirs = await maintains(ctx, of.type === 'asset' ? 'asset' : 'capability', of.id) }
+    if (theirs) out.push(f)
+  }
+  return out
+}
+
+/** Somebody whose own work waits for a person who is not there yet: they look after this organization alone. */
+const ALONE = '你的提案要由另一位维护人处理，现在组织里还没有第二位。可以在这里邀请一位，或把一位成员设为维护人：'
+export const isAlone = async (ctx: Ctx): Promise<boolean> => isKeeper(ctx) && !await otherKeepers(ctx)
+export const aloneHere = async (ctx: Ctx): Promise<string | null> => (await isAlone(ctx) ? ALONE + doUrl(ctx.env, 'invite') : null)
+
+const MOST_APPROVALS = 10      // looking whether one could be approved asks the database a good deal, and this is asked at every lookup
+const BECAME: Record<string, string> = { accepted: '已接受', returned: '已退回', rejected: '未采纳', approved: '已批准' }
+/** What the check of their own version came to, before anybody approves it. */
+const CHECKED: Record<Heard, (n: number) => string> = { failed: (n) => `${n} 条没有通过检查`, again: (n) => `${n} 条还要再检查`, early: (n) => `${n} 条检查满 ${TELL_AFTER_DAYS} 天还没有做完` }
+
+const HOUR = 3_600_000, QUIET_HOURS = 20
+/** For somebody who was never told anything here: what was decided longer ago is no news. */
+const FIRST_DAYS = DECIDED_DAYS
+/** When they were told last, how many texts of their own ended since without being handed in, and how many things they looked after an owner has given to somebody else since. */
+const lastTold = async (ctx: Ctx): Promise<{ told?: Date; unsent: number; passed: number }> => {
+  const r = (await ctx.tx.one(`WITH t AS (SELECT max(told_at) AS at FROM attention_told WHERE org_id=app_org() AND user_id=$1)
+    SELECT t.at, (SELECT count(*)::int ${LAPSED} AND c.org_id=app_org() AND (t.at IS NULL OR c.expires_at>t.at)) AS unsent,
+      (SELECT count(DISTINCT l.object_ref)::int FROM audit_log l WHERE l.org_id=app_org() AND l.action='maintainer.assigned' AND l.detail->>'from'=$1 AND l.detail->>'to'<>$1 AND l.actor<>$1 AND l.at>coalesce(t.at, now()-interval '${FIRST_DAYS} days')) AS passed FROM t`, lapsedParams(ctx.user.id, ctx.now)))!
+  return { ...(r['at'] ? { told: r['at'] } : {}), unsent: r['unsent'], passed: r['passed'] }
+}
+
+/** Undefined when there is nothing to say. Counts and references only: no title, no author, no reviewer. `urgent`: nothing either unless a version they used was stopped. `heard`: what is said once, to be noted when it was. */
+async function attention(ctx: Ctx, { told, unsent, passed }: Awaited<ReturnType<typeof lastTold>>, urgent = false) {
+  const uses = [...new Set((await stoppedUses(ctx, true)).map((u) => u.ref))]
+  if (urgent && !uses.length) return undefined
+  const follow = await followFor(ctx)
+  const since = told ?? new Date(ctx.now.getTime() - FIRST_DAYS * 24 * HOUR), waits = await waitingFor(ctx, MOST_APPROVALS, true), { proposals, questions } = waits, replies = waits.asked.filter((q) => q.replied_at && q.replied_at > since), check = waits.checks.map((x) => x.ref), approve = waits.approvals.map((x) => x.ref)
+  const long = waits.checks.filter((x) => x.waited), settle = waits.undecided.filter((x) => x.open).map((x) => x.ref), heard = await unheard(ctx, [...waits.failed, ...waits.own].flatMap((x) => (x.ref && x.told ? [{ ref: x.ref, told: x.told }] : [])))
+  // The last thing that happened to each: what its check came to is later than that it was accepted.
+  const news = (await becameSince(ctx, since)).map((r) => ({ id: r['id'] as string, at: r['at'] as Date, became: (r['became'] === 'approved' && r['stopped'] ? 'accepted' : r['became']) as string, ref: (r['ref'] ?? r['id']) as string })).filter((r) => !heard.some((h) => h.ref === r.ref)), ended = news.length + heard.length, longest = Math.max(0, ...long.map((x) => x.waited!))
+  const ownerless = await orphans(ctx)
+  const stuck = waits.own.map((x) => x.id ?? x.ref!), alone = stuck.length ? await aloneHere(ctx) : null
+  const n = { stopped_uses: uses.length, proposals: proposals.length, follow_ups: follow.length }, some = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).filter(([, x]) => x))
+  const more = some({ to_check: check.length, longest_wait_days: longest, to_approve: approve.length, to_settle: settle.length, results: ended, without_maintainer: ownerless, own_waiting: alone ? stuck.length : 0, questions: questions.length, replies: replies.length, taken_over: passed, not_handed_in: unsent }) as { questions?: number; replies?: number; taken_over?: number; to_check?: number; longest_wait_days?: number; to_approve?: number; to_settle?: number; results?: number; without_maintainer?: number; own_waiting?: number; not_handed_in?: number }
+  const say = [...(n.stopped_uses ? [`你用过的 ${n.stopped_uses} 个版本现在不能继续使用`] : []), ...(long.length ? [long.length > 1 ? `${long.length} 个候选版本等你检查，作者最久已经等了 ${longest} 天，请先看` : `1 个候选版本等你检查，作者已经等了 ${longest} 天，请先看`] : []), ...(n.proposals ? [`${n.proposals} 条提案等你处理`] : []), ...(check.length > long.length ? [`${check.length - long.length} 个候选版本等你检查`] : []), ...(approve.length ? [`${approve.length} 个候选版本等你批准`] : []), ...(settle.length ? [`${settle.length} 个版本检查完了还不能定，等你看看`] : []), ...(questions.length ? [`${questions.length} 个问题等你处理`] : []),
+    ...(n.follow_ups ? [`${n.follow_ups} 个已关闭的问题等你回访`] : []), ...(ended ? [`你分享的内容有了结果：${[...Object.entries(BECAME).flatMap(([k, word]) => { const x = news.filter((r) => r.became === k).length; return x ? [`${x} 条${word}`] : [] }), ...Object.entries(CHECKED).flatMap(([k, words]) => { const x = heard.filter((h) => h.word === k).length; return x ? [words(x)] : [] })].join('，')}`] : []),
+    ...(replies.some((r) => r.status === 'answered') ? ['你留下的问题有了答复'] : []), ...(replies.some((r) => r.status !== 'answered') ? ['你留下的问题需要你再看一下'] : []), ...(passed ? [`有 ${passed} 项你维护的内容已交给别人维护`] : [])]
+  if (!say.length && !alone && !ownerless && !unsent) return undefined
+  // One thing to decide is opened directly, several from the list.
+  const decide = [...proposals.map((p) => `proposal/${p.id}`), ...[...check, ...approve, ...settle].map((ref) => `version/${ref}`), ...questions.map((q) => `question/${q.id}`), ...follow.map((f) => `report/${f.issue_id}`)], listed = new Date(ctx.now.getTime() - DECIDED_DAYS * 24 * HOUR)
+  // What was decided is no work, so it only leads somewhere when nothing else does, and to the list only while all of it stands there.
+  const seen = decide.length || ended > 1 && news.some((r) => r.at <= listed) ? [] : news.map((r) => `proposal/${r.id}`), open = [...decide, ...heard.map((h) => `version/${h.ref}`), ...replies.map((r) => `question/${r.id}`), ...seen]
+  const page = open.length ? `${decide.length ? '可以在这里处理：' : '可以在这里查看：'}${doUrl(ctx.env, open.length === 1 ? open[0] : '')}` : ''
+  const said = { ...n, ...more, refs: [...new Set([...uses.slice(0, FEW), ...long.slice(0, FEW).map((x) => x.ref), ...proposals.slice(0, FEW).map((p) => p.id), ...check.slice(0, FEW), ...approve.slice(0, FEW), ...settle.slice(0, FEW), ...follow.slice(0, FEW).map((f) => f.issue_id), ...heard.slice(0, FEW).map((h) => h.ref), ...news.slice(0, FEW).map((r) => r.ref), ...questions.slice(0, FEW).map((q) => q.id), ...replies.slice(0, FEW).map((r) => r.id), ...(alone ? stuck.slice(0, FEW) : [])])],
+    message: [...(say.length ? [`${say.join('；')}。${page}`] : []), ...(alone ? [alone] : []), ...(unsent ? [`有 ${unsent} 份准备好的内容没有提交，已经清除。原因在这里：${ctx.env.appOrigin}/confirm`] : []), ...(ownerless ? [`有 ${ownerless} 项内容没有维护人。可以在这里选择由谁维护：${doUrl(ctx.env, 'people')}`] : [])].join('\n') }
+  return { said, heard }
+}
+export type News = NonNullable<Awaited<ReturnType<typeof attention>>>['said']
+
+/** Takes the day's one mention, or finds that somebody else has it: many sessions of one person may ask at the same moment. `always`: said anyway, so only write down when. */
+const take = async (ctx: Ctx, always = false): Promise<boolean> => !!await ctx.tx.run(`INSERT INTO attention_told AS t (org_id,user_id,told_at) VALUES (app_org(),$1,$2) ON CONFLICT (org_id,user_id) DO UPDATE SET told_at=excluded.told_at WHERE $4 OR t.told_at<=$3`,
+  [ctx.user.id, ctx.now, new Date(ctx.now.getTime() - QUIET_HOURS * HOUR), always])
+/** Whatever goes wrong with a notice, what the person asked for goes on. */
+async function aside<T>(ctx: Ctx, fn: () => Promise<T>): Promise<T | undefined> {
+  await ctx.tx.run('SAVEPOINT aside')
+  try { const out = await fn(); await ctx.tx.run('RELEASE SAVEPOINT aside'); return out } catch (e) {
+    await ctx.tx.run('ROLLBACK TO SAVEPOINT aside')
+    ctx.env.log('attention.skipped', { code: String((e as { code?: string }).code ?? 'ERROR').slice(0, 40) })
+    return undefined
+  }
+}
+
+/** Told in every answer that opens an organization. A lookup soon after does not say it again. */
+export async function newsOnOpening(ctx: Ctx): Promise<{ attention?: News }> {
+  const stopped = await writesStopped(ctx.tx), news = await attention(ctx, await lastTold(ctx))
+  if (news && !stopped) await aside(ctx, async () => { await take(ctx, true); await noteHeard(ctx, news.heard) })
+  return news ? { attention: news.said } : {}
+}
+const HOW = "Mention this once, in one sentence, after the person's work is done. Do not interrupt."
+/**
+ * The same, next to the answer of an ordinary lookup, once in 20 hours for each person and organization. Call it last: until the transaction ends, other sessions of this person
+ * wait for it. `fits`: whether there is room for it. If not, nothing is used up and the next answer may say it.
+ * `urgent`: the client asked by itself and found nothing, so it only speaks up when a version this person used was stopped. The rest waits in the same way.
+ */
+export async function newsInPassing(ctx: Ctx, fits: (news: object) => boolean = () => true, urgent = false): Promise<{ attention?: News & { how: string } }> {
+  if (!ctx.connection.id) return {}                          // one of our own pages reads for the person, who sees there what waits: that must not use it up
+  const last = await lastTold(ctx), { told } = last
+  if (told && ctx.now.getTime() - told.getTime() < QUIET_HOURS * HOUR || await writesStopped(ctx.tx)) return {}
+  return await aside(ctx, async () => {
+    const news = await attention(ctx, last, urgent), out = news && { attention: { ...news.said, how: HOW } }
+    if (!out || !fits(out) || !await take(ctx)) return {}
+    await noteHeard(ctx, news.heard); return out
+  }) ?? {}
+}
+
+export const NO_LONGER = '这个版本已停用，请不要继续使用。'
+const STOPPED_FOR: Record<string, string> = {
+  critical_failure: '这个版本已停用，原因是出现了严重错误。请不要继续使用。', rights_problem: '这个版本已停用，原因是使用权有问题。请不要继续使用。',
+  wrong_content: '这个版本已停用，原因是内容有误。请不要继续使用。', leaked_content: '这个版本已停用，原因是含有不该共享的内容。请不要继续使用。',
+}
+/** Why each of these asset versions was stopped, in words, by nodeRef, where a maintainer gave a reason that says something. For people who may know that it was. */
+export async function stoppedFor(ctx: Ctx, nodes: Node[]): Promise<Map<string, string>> {
+  const refs = nodes.filter((n) => n.type === 'asset').map((n) => formatRef(n.id, n.revision))
+  return new Map((refs.length ? await ctx.tx.rows(`SELECT DISTINCT ON (object_ref) object_ref, detail->>'reason' AS reason FROM audit_log WHERE org_id=app_org() AND action='version.suspended' AND object_ref=ANY($1) ORDER BY object_ref, id DESC`, [refs]) : [])
+    .flatMap((r) => (Object.hasOwn(STOPPED_FOR, r['reason']) ? [[`asset:${r['object_ref']}`, STOPPED_FOR[r['reason']]!] as const] : [])))
+}
+/** Whether this version was stopped, and this person read or used it before and would still see it otherwise. Anybody else learns no more than that there is nothing to be found. */
+export async function stoppedSince(ctx: Ctx, n: Node): Promise<boolean> {
+  if (!await ctx.tx.one(`SELECT 1 FROM ${n.type}_versions v WHERE v.org_id=app_org() AND v.${n.type}_id=$1 AND v.revision=$2 AND v.status IN ('suspended','retired') AND v.verified_at IS NOT NULL
+    AND (EXISTS (SELECT 1 FROM uses u WHERE u.org_id=v.org_id AND u.user_id=$3 AND u.ref_type=$4 AND u.ref_id=$1 AND u.ref_rev=$2) OR $4='asset' AND EXISTS (SELECT 1 FROM audit_log l WHERE l.org_id=v.org_id AND l.actor=$3 AND l.object_ref=$1||'@'||$2::int AND l.action='asset.read'))`,
+  [n.id, n.revision, ctx.user.id, n.type])) return false
+  return !await outOfReach(ctx, n)
+}
+/** Instead of NOT_FOUND for a version that this person worked with. */
+export async function sayStopped<T>(ctx: Ctx, n: Node, find: Promise<T>): Promise<T> {
+  try { return await find } catch (e) {
+    if (e instanceof AppError && e.code === 'NOT_FOUND' && await stoppedSince(ctx, n)) return fail('PRECONDITION', (await stoppedFor(ctx, [n])).get(nodeRef(n)) ?? NO_LONGER, { reason: 'version_stopped' })
+    throw e
+  }
 }

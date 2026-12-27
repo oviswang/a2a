@@ -3,7 +3,7 @@ import { arr, bool, count, describe, is, nodeRef, nullable, num, obj, oneOf, str
 
 const status = oneOf('open', 'closed', 'reopened'), severity = oneOf('normal', 'critical')
 const rate: Schema = nullable({ type: 'number', minimum: 0, maximum: 1 })
-const evidence = obj({}, { expected: str, observed: str, reproducer_ref: str, regression_ref: str, baseline_ref: str, rollback_ref: str, review_id: str, run_id: str, failing_inputs: arr(str) })
+const evidence = obj({}, { expected: str, observed: str, reproducer_ref: str, regression_ref: str, baseline_ref: str, rollback_ref: str, review_id: str, run_id: str, failing_inputs: arr(str), not_shown: describe(arr(str), 'Fields that name a version you may not see.') })
 
 const followUp = oneOf('held', 'not_observed', 'recurred')
 const group = { reviewed: count, pending: count, withdrawn: count, accepted: obj({ count, rate: describe(rate, 'Null while nothing was reviewed') }),
@@ -27,8 +27,9 @@ export const learningSchemas: Record<string, OpDoc> = {
       issue_id: str, target: versionRef, env_id: describe(str, "'*' when no environment was given"), issue_type: str, trait: str, severity, status, occurrences: count, awaiting_confirmation: bool, created_at: time, updated_at: time,
       changed: describe(nullable(str), 'What the maintainer said when closing it'), watch_until: nullable(time),
     }, {
-      fixed_ref: describe(nullable(versionRef), 'This and the following fields are for maintainers only'), regression_refs: arr(str), follow_up_by: nullable(str), follow_up_result: describe(nullable(followUp), 'null: nobody has recorded how it went.'), follow_up_note: nullable(str),
-      attempts: arr(obj({ source: str, event_id: str, attempt_alias: str, severity, evidence, at: time })),
+      fixed_ref: describe(nullable(versionRef), 'This and the following fields are for maintainers only. null: none was named, or one you may not see.'), regression_refs: arr(str), follow_up_by: nullable(str), follow_up_result: describe(nullable(followUp), 'null: nobody has recorded how it went.'), follow_up_note: nullable(str),
+      earlier: describe(arr(obj({ changed: nullable(str), fixed_ref: nullable(versionRef), regression_refs: arr(str), follow_up_result: nullable(followUp), follow_up_note: nullable(str), closed_at: describe(nullable(time), 'Null when it was not recorded'), reopened_at: time })), 'Only if it was closed before and opened again, oldest first'),
+      attempts: arr(obj({ source: str, event_id: str, attempt_alias: str, severity, evidence, at: time }, { moved: describe(obj({ from: str, reason: str, at: time }), 'Only if split_issue put it here: from which issue, and why.') })),
     })) }),
     example: {
       input: { status: 'unresolved', target: TARGET },
@@ -40,7 +41,7 @@ export const learningSchemas: Record<string, OpDoc> = {
     },
   },
   close_issue: {
-    output: obj({ issue_id: str, status: is('closed'), follow_up_by: str, watch_until: time, regression_evidence: describe(bool, 'Whether passing reviews of the fixed version were cited') }),
+    output: obj({ issue_id: str, status: is('closed'), follow_up_by: str, watch_until: time, regression_evidence: describe(bool, 'Whether passing reviews of the fixed version were cited') }, { note: describe(str, 'Only when no fixed version was named and there is a newer approved one') }),
     example: {
       input: { issue_id: ISSUE, changed: CHANGED, follow_up_by: 'zhou', watch_until: WATCH, fixed_ref: FIXED, regression_refs: ['review_demo0001'] },
       data: { issue_id: ISSUE, status: 'closed', follow_up_by: 'zhou', watch_until: WATCH, regression_evidence: true },
@@ -51,7 +52,7 @@ export const learningSchemas: Record<string, OpDoc> = {
     example: { input: { issue_id: ISSUE, events: [{ source: 'companion', event_id: 'run-20261224-02' }], issue_type: 'missed_overlap', reason: '这条是漏报，和误报不是同一个原因。' }, data: { issue_id: ISSUE, occurrences: 1, new_issue_id: 'issue_demo0002', new_occurrences: 1, moved: 1 } },
   },
   record_follow_up: {
-    output: obj({ issue_id: str, result: followUp, status: oneOf('closed', 'reopened') }),
+    output: obj({ result: oneOf('held', 'not_observed', 'recurred', 'no_impact', 'corrected', 'cannot_tell') }, { issue_id: describe(str, 'For a follow-up'), status: oneOf('closed', 'reopened'), use_id: describe(str, 'For old work looked at again'), answered: describe(arr(str), 'The issues of to_recheck that this answer is about'), message: str }),
     example: { input: { issue_id: ISSUE, result: 'held', note: '一个月内用了 12 次，没有再误报。' }, data: { issue_id: ISSUE, result: 'held', status: 'closed' } },
   },
   report_source_change: {
@@ -59,17 +60,28 @@ export const learningSchemas: Record<string, OpDoc> = {
     example: { input: { old_digest: 'a'.repeat(64), new_digest: 'b'.repeat(64) }, data: { facts: ['knowledge@1'], status: 'queued', message: '已加入待复核清单，稍后用 list_affected 查看受影响的版本。现有版本没有改动。' } },
   },
   my_affected_uses: {
-    output: obj({ uses: arr(obj({ ref: nodeRef, env_id: describe(nullable(str), 'null: no environment was recorded'), last_used_at: time, state: oneOf('suspended', 'retired', 'quarantined', 'failed', 'unavailable'), message: str })) }),
-    example: { input: {}, data: { uses: [{ ref: TARGET, env_id: 'env_demo0001', last_used_at: AT, state: 'quarantined', message: '这个版本已隔离，请先不要继续使用。' }] } },
+    output: obj({ uses: arr(obj({ ref: nodeRef, env_id: describe(nullable(str), 'null: no environment was recorded'), last_used_at: time, state: oneOf('suspended', 'retired', 'quarantined', 'failed', 'unavailable'), message: str })) }, {
+      to_recheck: describe(arr(obj({ use_id: str, ref: nodeRef, task_alias: str, delivery: describe(nullable(obj({ project: nullable(str), delivery_id: str, revision: count })), 'Which delivery it went into, if that was recorded'), used_at: time,
+        corrections: arr(obj({ issue_id: str, target: describe(nodeRef, 'The version with the problem: the one used, or a part it needs'), changed: nullable(str), fixed: describe(nullable(obj({ ref: versionRef, verified: describe(bool, 'Approved, and may be used now'), recommended: bool })), 'Null when there is no corrected version the caller may see'), closed_at: time,
+          looked_at: describe(nullable(obj({ result: oneOf('no_impact', 'corrected', 'cannot_tell'), note: nullable(str), at: time })), "The person's own word, no evidence. Null: not looked at again since this correction") })) }, { possible_repeat_of: describe(str, 'Probably the same piece of work as this other use, reported through two connections') })), 'At most 50, those not looked at first'),
+      note: str,
+    }),
+    example: { input: {}, data: { uses: [{ ref: TARGET, env_id: 'env_demo0001', last_used_at: AT, state: 'quarantined', message: '这个版本已隔离，请先不要继续使用。' }],
+      to_recheck: [{ use_id: 'use_demo0001', ref: TARGET, task_alias: 'subtitle_overlap', delivery: null, used_at: AT, corrections: [{ issue_id: ISSUE, target: TARGET, changed: CHANGED, fixed: { ref: FIXED, verified: true, recommended: true }, closed_at: AT, looked_at: null }] }], note: '这里只有登记过的使用。没有登记的，不能说明没有受影响。列出来的，也可能不用做什么。' } },
   },
   my_feedback_receipts: {
     output: obj({ receipts: arr(obj({
       issue_id: str, target: describe(nullable(versionRef), 'Null when the caller may no longer see that version'), issue_type: str, reported_at: time, status, changed: nullable(str),
-      fixed: describe(nullable(obj({ ref: versionRef, verified: bool, recommended: bool })), 'Null when there is no fixed version the caller may see'), watch_until: nullable(time), message: str,
-    })) }),
+      fixed: describe(nullable(obj({ ref: versionRef, verified: describe(bool, 'Approved, and may be used now'), recommended: bool })), 'Null when there is no fixed version the caller may see'), watch_until: nullable(time), message: str,
+      use_id: describe(nullable(str), 'The own use that the latest report was about'),
+    }, { earlier: describe(arr(obj({ changed: nullable(str), closed_at: nullable(time), reopened_at: time })), 'What was said before it was opened again, oldest first') })) }, {
+      note: str,
+      questions: describe(arr(obj({ question_id: str, task_kind: str, audience: oneOf('maintainers', 'owners'), about_ref: nullable(versionRef), asked_at: time, status: oneOf('waiting', 'being_looked_at', 'needs_more', 'answered'), message: str,
+        ref: describe(nullable(versionRef), 'The method the answer names, while the caller may use it'), entries: arr(obj({ by: oneOf('you', 'maintainer'), what: str, text: describe(nullable(str), 'Null once it was erased, or while it is about a method the caller cannot see'), at: time }, { outcome: describe(str, 'Left out while it is about a method the caller cannot see') })) })), 'On the first page, only if there are any: the 50 newest questions the caller left with leave_question.'),
+    }),
     example: {
       input: {},
-      data: { receipts: [{ issue_id: ISSUE, target: TARGET, issue_type: 'boundary_false_positive', reported_at: AT, status: 'closed', changed: CHANGED, fixed: { ref: FIXED, verified: true, recommended: true }, watch_until: WATCH, message: '你反馈的问题已在新版本中修订，新版本已开始推荐。' }] },
+      data: { receipts: [{ issue_id: ISSUE, target: TARGET, issue_type: 'boundary_false_positive', reported_at: AT, status: 'closed', changed: CHANGED, fixed: { ref: FIXED, verified: true, recommended: true }, watch_until: WATCH, message: '你反馈的问题已在新版本中修订，新版本已开始推荐。', use_id: 'use_demo0001' }], note: '这只说明已有修订。旧交付是否复查过、别人是否已用它做成，要分别看。' },
     },
   },
   correction_summary: {

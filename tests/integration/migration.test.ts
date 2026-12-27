@@ -2,6 +2,7 @@ import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -60,7 +61,8 @@ test('[N02] migrating and rolling back a test copy leaves totals, digests, licen
   await migrate(url, 'down', later.length)                 // the source is one release behind, with data in it
   const snapshot = await readState(url), path = join(dir, 'old.zip'); writeFileSync(path, await zip(legacyFiles()))
   assert.deepEqual([snapshot['studio']!.counts['asset_versions'], snapshot['guild']!.counts['asset_versions']], [11, 1])
-  assert.equal(snapshot['studio']!.access['user_zhou']!['usable']!.length, 10)
+  // resource@1 is made to end on 30 April 2027, and this database goes by the real time.
+  assert.equal(snapshot['studio']!.access['user_zhou']!['usable']!.filter((ref) => ref !== 'resource@1').length, 9)
 
   const r = await rehearse({ sourceUrl: url, path, org: 'studio', operator: 'user_mei' })
   assert.deepEqual(r.mismatches, []); assert.equal(r.ready_to_switch, true)
@@ -191,7 +193,7 @@ test('030 leaves automatic lookup off for every connection and organization that
   await migrate(url, 'down', later)
   await query(url, `INSERT INTO connections(id,user_id,client_id,grant_id,client_kind,mode,bound_org,bound_membership_epoch,epoch,status) VALUES ('c-hosted','user_zhou','t','g1','other','single_org','studio',1,1,'active'), ('c-local','user_zhou','t','g2','claude_code','session',NULL,NULL,3,'active'), ('c-gone','user_lin','t','g3','codex','session',NULL,NULL,2,'revoked');
     UPDATE orgs SET auto_suggest=true WHERE id='guild'`)
-  const state = () => query(url, `SELECT (SELECT json_agg(to_jsonb(c)-'auto_lookup_at' ORDER BY id) FROM connections c) AS connections, (SELECT json_agg(o ORDER BY id) FROM orgs o) AS orgs`)
+  const state = () => query(url, `SELECT (SELECT json_agg(to_jsonb(c)-'auto_lookup_at'-'agent' ORDER BY id) FROM connections c) AS connections, (SELECT json_agg(o ORDER BY id) FROM orgs o) AS orgs`)
   const before = await state(); await migrate(url, 'up'); assert.deepEqual(await state(), before)
   assert.deepEqual(await query(url, 'SELECT DISTINCT auto_lookup_at FROM connections'), [{ auto_lookup_at: null }])
   // The lookup by grant returns the whole row, whatever columns it has by now.
@@ -206,7 +208,7 @@ test('031 records agreements from then on, keeps the ones that are there, and co
   await migrate(url, 'down', later)
   await query(url, `INSERT INTO connections(id,user_id,client_id,grant_id,client_kind,mode,epoch,status,auto_lookup_at) VALUES ('c-on','user_zhou','t','g1','codex','session',1,'active','2026-12-20T00:00:00Z'), ('c-off','user_zhou','t','g2','codex','session',1,'active',NULL);
     INSERT INTO invitations(org_id,invitation_id,org_name,inviter_alias,target_email,permissions,expires_at,created_by) VALUES ('studio','i-old','工作室','mei','new@demo.invalid','{member}','2027-01-01T00:00:00Z','user_mei')`)
-  const state = () => query(url, `SELECT (SELECT json_agg(c ORDER BY id) FROM connections c) AS connections, (SELECT json_agg(to_jsonb(i)-'inviter_email' ORDER BY invitation_id) FROM invitations i) AS invitations`)
+  const state = () => query(url, `SELECT (SELECT json_agg(to_jsonb(c)-'agent' ORDER BY id) FROM connections c) AS connections, (SELECT json_agg(to_jsonb(i)-'inviter_email' ORDER BY invitation_id) FROM invitations i) AS invitations`)
   const before = await state(); await migrate(url, 'up'); assert.deepEqual(await state(), before)
   assert.deepEqual(await query(url, 'SELECT user_id, connection_id, agreed, at FROM lookup_agreements'), [{ user_id: 'user_zhou', connection_id: 'c-on', agreed: true, at: new Date('2026-12-20T00:00:00Z') }])
   assert.deepEqual(await query(url, 'SELECT inviter_email FROM invitations'), [{ inviter_email: null }])
@@ -250,4 +252,86 @@ test('028 applies to a database in use, closes its table to other organizations,
   await query(url, `INSERT INTO restorations(org_id,asset_id,revision,past,reason,actor) VALUES ('studio','skill',1,'{2}','x','user_mei')`)
   const db = new Db(url, 2); try { for (const [org, n] of [['studio', 1], ['guild', 0]] as const) assert.equal((await db.tx({ user: 'user_mei', org }, (tx) => tx.one('SELECT count(*)::int AS n FROM restorations')))!['n'], n) } finally { await db.close() }
   await migrate(url, 'down', later); assert.deepEqual(await readState(url), before); await migrate(url, 'up')
+})
+
+test('036 changes no record, comes off again, and lets the owner that migrations run as list by reference only what needs a new review', async () => {
+  const tag = newId('x').slice(2, 14).toLowerCase(), owner = `t_owner_${tag}`, name = `t_${tag}`, u = new URL(adminUrl); u.pathname = '/' + name; const all = u.toString()
+  await query(adminUrl, `CREATE ROLE ${owner} LOGIN CREATEROLE PASSWORD '${tag}'`); await query(adminUrl, `GRANT a2a_app TO ${owner} WITH ADMIN OPTION`); await query(adminUrl, `CREATE DATABASE ${name} OWNER ${owner}`)
+  after(async () => { await query(adminUrl, `DROP DATABASE IF EXISTS ${name} WITH (FORCE)`); await query(adminUrl, `DROP ROLE IF EXISTS ${owner}`) })
+  u.username = owner; u.password = tag; await migrate(u.toString(), 'up'); const db = new Db(all, 1); await seedDemo(db); await db.close()
+  await query(all, `INSERT INTO reviews(org_id,review_id,target_type,target_id,target_rev,sample_digest,rubric_ref,reviewer_id,reviewer_kind,independent,holdout,verdict,reasons)
+    VALUES ('studio','r-own','asset','judgment',1,'s1','judgment@1','user_zhou','human',true,true,'pass','PRIVATE'), ('studio','r-bad','asset','skill',1,'s2','knowledge@1','user_zhou','human',true,true,'pass','PRIVATE')`)
+  const rows = () => query(all, `SELECT (SELECT json_agg(r ORDER BY review_id) FROM reviews r) AS reviews, (SELECT json_agg(v ORDER BY asset_id, revision) FROM asset_versions v) AS versions`)
+  const before = await rows(), later = (await query(all, 'SELECT name FROM schema_migrations')).filter((r) => r.name >= '036').length
+  await migrate(u.toString(), 'down', later); assert.deepEqual([await rows(), await query(all, `SELECT 1 FROM pg_proc WHERE proname IN ('rubric_faults','outside_scope','open_cases','has_judged')`)], [before, []])
+  // Asked too early, it says what to do first, and the operator's command still reminds of the address that was let in.
+  const bin = mkdtempSync(join(tmpdir(), 'a2a-bin-')); after(() => rmSync(bin, { recursive: true, force: true })); for (const [name, says] of [['npm', ''], ['curl', '203.0.113.5']]) writeFileSync(join(bin, name!), `#!/bin/sh\necho ${says}\n`, { mode: 0o755 })
+  const outside = new URL(u); outside.searchParams.set('sslmode', 'disable')
+  const reviews = () => spawnSync('bash', [at('scripts/operator.sh'), 'reviews'], { encoding: 'utf8', input: `${outside}\n`, env: { ...process.env, PATH: `${bin}:${process.env['PATH']}` } })
+  const early = reviews(); assert.deepEqual([early.status, early.stderr.trim().split('\n').length], [1, 1], early.stderr); assert.match(early.stderr, /先运行 bash scripts\/operator\.sh upgrade.*run bash scripts\/operator\.sh upgrade first/); assert.match(early.stdout, /203\.0\.113\.5[^]*把刚才加入的 IP 从数据库的网络访问设置里删掉。\n$/)
+  await migrate(u.toString(), 'up'); const now = reviews(); assert.equal(now.status, 0, now.stderr); assert.match(now.stdout, /asset:skill@1 {2}not_a_judgment[^]*删掉。\n$/); assert.equal(now.stdout.match(/删掉/g)!.length, 1)
+  const { status, stdout, stderr } = spawnSync(process.execPath, [at('scripts/unsupported-approvals.ts')], { encoding: 'utf8', env: { ...process.env, MIGRATE_DATABASE_URL: u.toString() } })
+  assert.equal(status, 0, stderr); assert.equal(stdout, 'guild: 0 approvals need a new review\nstudio: 1 approvals need a new review\n  asset:skill@1  not_a_judgment\n'); assert.deepEqual(await rows(), before)
+})
+
+test('042 and 043 change no record of a database in use; what was checked by the general standard counts only while 043 is there', async () => {
+  const url = await backup(), from = async (n: string) => (await query(url, 'SELECT name FROM schema_migrations')).filter((r) => r.name >= n).length
+  await query(url, `INSERT INTO reviews(org_id,review_id,target_type,target_id,target_rev,sample_digest,rubric_ref,reviewer_id,reviewer_kind,independent,holdout,verdict,reasons,cases)
+    VALUES ('studio','r-own','asset','judgment',1,'s1','judgment@1','user_zhou','human',true,true,'pass','x','[]'), ('studio','r-bad','asset','skill',1,'s2','knowledge@1','user_zhou','human',true,true,'pass','x','[]')`)
+  const state = async () => [await readState(url), await query(url, 'SELECT * FROM reviews ORDER BY org_id, review_id'), await query(url, 'SELECT * FROM memberships ORDER BY org_id, user_id')]
+  // Every pair that the rules look at: a real standard, something that is none, one that does not exist, the general one for a single asset, and for what it may never measure.
+  const faults = async () => { const db = new Db(url, 1); try { return Object.fromEntries((await db.tx({ user: 'user_mei', org: 'studio' }, (tx) => tx.rows(`SELECT target_type||':'||target_id||' '||rubric_ref AS pair, fault FROM rubric_faults(
+    ARRAY['asset','asset','asset','asset','asset','capability'],ARRAY['skill','skill','skill','skill','judgment','subtitle-check'],ARRAY[1,1,1,1,1,2],ARRAY['judgment@1','knowledge@1','nothing@1','a2a:general-review@1','a2a:general-review@1','a2a:general-review@1'])`))).map((r) => [r['pair'], r['fault']])) } finally { await db.close() } }
+  const now = await faults(), before = await state(), general = 'asset:skill a2a:general-review@1'; assert.equal(now[general], undefined); for (const x of ['asset:judgment', 'capability:subtitle-check']) assert.ok(now[`${x} a2a:general-review@1`], x)
+  await migrate(url, 'down', await from('042')); assert.deepEqual(await state(), before); assert.deepEqual(await query(url, `SELECT to_regclass('attention_told') AS t`), [{ t: null }])
+  const old = await faults(); assert.ok(old[general], 'the old rule knows no such standard'); assert.deepEqual({ ...old, [general]: undefined }, { ...now, [general]: undefined }, 'and says the same as the new one of everything else')
+  await migrate(url, 'up'); assert.deepEqual(await state(), before); assert.deepEqual(await faults(), now)
+  // Work goes on, then somebody has to go back: the review stays on record and stops counting, and counts again afterwards.
+  await query(url, `INSERT INTO reviews(org_id,review_id,target_type,target_id,target_rev,sample_digest,rubric_ref,reviewer_id,reviewer_kind,independent,holdout,verdict,reasons,cases) VALUES ('studio','r-general','asset','skill',1,'s3','a2a:general-review@1','user_zhou','human',true,true,'pass','x','[]')`)
+  const used = await state(); await migrate(url, 'down', await from('043')); assert.deepEqual(await state(), used); assert.ok((await faults())[general]); await migrate(url, 'up'); assert.deepEqual([await state(), await faults()], [used, now])
+})
+
+test('going back before 022 or 023 opens nothing that was closed: a pause for checking stops it, and a resource whose own license ended is suspended', async () => {
+  const url = await backup(), names = (await query(url, 'SELECT name FROM schema_migrations')).map((r) => r['name'] as string), from = (n: string) => names.filter((x) => x >= n).length
+  await query(url, `INSERT INTO licenses(org_id,license_id,label,purposes,can_read,can_modify,can_download,can_export,valid_from,status,created_by) SELECT org_id,l,l,purposes,true,true,true,true,'2026-01-01',CASE l WHEN 'ended' THEN 'revoked' ELSE 'active' END,created_by FROM licenses, unnest('{ended,goes-on}'::text[]) l WHERE org_id='studio'`)
+  for (const own of ['ended', 'goes-on']) await query(url, `INSERT INTO assets(org_id,asset_id,kind,maintainer_id) VALUES ('studio','voice-${own}','resource','user_mei');
+    INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,export_allowed,payload,digest,applicability,status,verified_at) SELECT org_id,'voice-${own}',1,'resource','声音','user_lin','lin','org',license_id,license_id,true,'${JSON.stringify(complete.resource.payload)}','d',applicability,'verified',now() FROM asset_versions WHERE org_id='studio' AND asset_id='skill' AND revision=1;
+    INSERT INTO asset_details(org_id,asset_id,revision,details) VALUES ('studio','voice-${own}',1,'${JSON.stringify({ ...complete.resource.details, rights_ref: own })}')`)
+  const readable = async () => { const db = new Db(url, 1); try { return (await db.tx({ user: 'user_zhou', org: 'studio' }, (tx) => tx.rows(`SELECT asset_id FROM asset_access('user_zhou',true,'2026-12-24T08:00:00Z') WHERE can_read AND asset_id LIKE 'voice-%'`))).map((r) => r['asset_id']) } finally { await db.close() } }
+  assert.deepEqual(await readable(), ['voice-goes-on'])
+  await migrate(url, 'down', from('023')); assert.deepEqual(await readable(), ['voice-goes-on'])
+  await query(url, `UPDATE orgs SET access_paused=true WHERE id='studio'`)
+  await assert.rejects(migrate(url, 'down', 1), /down 022_access_pause: members and rights of studio are still being checked/)
+  await query(url, `UPDATE orgs SET access_paused=false`); assert.deepEqual(await migrate(url, 'down', 1), ['022_access_pause'])
+  await migrate(url, 'up'); assert.deepEqual(await readable(), ['voice-goes-on'])
+})
+
+test('040 is applied while people work: it never holds two tables, a long reader holds up nobody else for good, and what was broken off goes on', async () => {
+  const url = await backup(), later = (await query(url, 'SELECT name FROM schema_migrations')).filter((r) => r.name >= '040').length
+  const protectedTables = 'SELECT count(*)::int AS n FROM pg_class WHERE relnamespace=\'public\'::regnamespace AND relkind=\'r\' AND relrowsecurity', open = `${protectedTables} AND NOT EXISTS (SELECT 1 FROM pg_policy WHERE polrelid=pg_class.oid AND polname='backup_read')`
+  await migrate(url, 'down', later); assert.deepEqual(await query(url, open), await query(url, protectedTables))
+  const [reader, other] = [new pg.Client({ connectionString: url }), new pg.Client({ connectionString: url })]; await reader.connect(); await other.connect()
+  const waiting = async () => { while (!(await other.query(`SELECT 1 FROM pg_locks WHERE NOT granted AND relation='uses'::regclass AND mode='AccessExclusiveLock' AND database=(SELECT oid FROM pg_database WHERE datname=current_database())`)).rowCount) await new Promise((r) => setTimeout(r, 10)) }
+  try {
+    // As a large export does: one transaction that reads for a while, and then something it has not read yet.
+    await reader.query('BEGIN'); await reader.query('SELECT 1 FROM uses'); const up = migrate(url, 'up').then((done) => ({ done }), (e: Error) => ({ e })); await waiting()
+    const t = performance.now(); await reader.query('SELECT 1 FROM asset_versions'); assert(performance.now() - t < 500, 'a table it is done with, or has not come to, is free')
+    await other.query('SELECT 1 FROM uses'); assert(performance.now() - t < 5000, 'whoever wants the same table waits only for a moment')
+    await waiting(); await reader.query('COMMIT'); const r = await up; assert('done' in r, String('e' in r && r.e.message)); assert.equal(r.done.length, later)
+    assert.equal((await query(url, open))[0]!['n'], 0)
+    // Broken off half way: the tables that have it keep it, and the next run does the others.
+    await migrate(url, 'down', later); await reader.query('BEGIN'); await reader.query('SELECT 1 FROM uses'); const cut = migrate(url, 'up').catch((e: Error) => e.message); await waiting()
+    await query(url, `SELECT pg_terminate_backend(pid) FROM pg_locks WHERE NOT granted AND relation='uses'::regclass`); assert.match(String(await cut), /040_backup_read/); await reader.query('COMMIT')
+    const left = (await query(url, open))[0]!['n']; assert(left > 0 && left < (await query(url, protectedTables))[0]!['n'], String(left))
+    assert.equal((await migrate(url, 'up')).length, later); assert.equal((await query(url, open))[0]!['n'], 0)
+  } finally { await reader.end(); await other.end() }
+})
+
+test('a database that takes the connection and never answers is named, instead of waiting without a word', async () => {
+  const silent = createServer(() => {}); await new Promise<void>((r) => silent.listen(0, '127.0.0.1', r))
+  try {
+    const url = `postgresql://someone:hidden-word@127.0.0.1:${(silent.address() as AddressInfo).port}/a2a`
+    const r = spawnSync(process.execPath, ['scripts/migrate.ts', 'status'], { cwd: at(''), encoding: 'utf8', timeout: 20_000, env: { ...process.env, MIGRATE_DATABASE_URL: url, MIGRATE_CONNECT_MS: '500' } })
+    assert.equal(r.status, 1, r.stderr); assert.match(r.stderr, /did not answer within 0\.5 seconds.*address allowed.*Nothing was changed/); assert.doesNotMatch(r.stdout + r.stderr, /hidden-word/)
+  } finally { silent.close() }
 })

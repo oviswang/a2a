@@ -1,0 +1,137 @@
+命令：ORG_LEARNING=off node --test tests/integration/assets-find.test.ts tests/integration/assets-share.test.ts tests/integration/assets-rights.test.ts tests/integration/identity.test.ts tests/integration/receipts.test.ts tests/integration/exports.test.ts tests/integration/org-learning-switch.test.ts
+时间：2026-12-27T09:23:20Z
+环境：本机，虚构数据；Node 22.24.0；PostgreSQL 16.16；提交 781f8ed
+退出码：0
+
+通过 same names in two orgs: search, reading, downloads and page positions stay inside org, session and rights (S05, service part)
+通过 [K04] an optional resource nobody granted shows no title or summary, and the ordinary steps still work
+通过 [C13] hidden, expired and foreign matches are removed before ranking and cutting, and leave no number or name behind
+通过 [C14] four usable versions over budget: at most three whole cards, fewer when the budget is smaller, and reading and using are recorded apart
+通过 suggestions need the person's agreement and the org switch, or an explicit request, and follow defaults, environment and conditions
+通过 [C15] an ordinary new version only shows a difference while the task keeps its version; revoking the license blocks it at once
+通过 [D01] contradicting specifications: both sources and dates are shown side by side, and neither is recommended until a maintainer decides
+通过 approving a newer fact marks what rests on the old one for another look, and leaves it usable
+通过 two contradicting facts accepted at the same moment still find each other
+通过 [D03] asking for the next delivery step before the frame rate is confirmed lists what is open and how to resume, and delivers nothing
+通过 reading and searching change nothing but the log, and a query never reaches the log
+通过 search puts what is verified in the given environment first, then fit, then the latest verification, over every page
+通过 search finds words in every script the website speaks, in capitals and accents too, and does not mix up other words
+通过 [A06] a reader without the download right is refused, and nobody ever gets a link that could be passed on
+通过 [K08] after the maintainer leaves, approved versions stay and the new maintainer can review again
+通过 [D09] once a required resource expires, old references and old packages are refused, and the other org learns nothing
+通过 [D09] a method whose required resource has expired is not usable by its fixed reference either
+通过 [D09] search, a workflow and the hint about a newer version say the same once a required resource has expired
+通过 licenses: nothing by default, narrowing bumps the rights epoch at once, revoked stays revoked
+通过 allowing more under a license needs the owner on the trusted page; allowing less works at once, even while writes are paused
+通过 list_licenses shows members what they may share under, and owners everything they manage
+通过 a license that forbids changes, or lapses while a proposal waits, stops the proposal
+通过 grants: a person confirms them, each action is separate, they expire, and revoking works at once
+通过 suspending works at once, even while writes are paused, and promotes nothing else
+通过 only the assigned maintainer or an owner decides who has access; a hidden asset looks missing
+通过 a grant and a removal at the same moment never leave the removed person with access
+通过 settling a contradiction stops finished packages that hold the losing version, and only its own maintainer may restore a version that way
+通过 an owner who does not see every version cannot open more than they see
+通过 [S06] content that carries another org's marker, reference or origin is refused and leaves no copy
+通过 content of unknown origin is accepted for review but flagged for a person; own marks and everyday words pass
+通过 [A02] ten concurrent commits of one confirmation make one proposal with one receipt; a changed payload conflicts; accepting twice makes one version
+通过 [A03] changing the material or the audience after confirming makes the old confirmation useless, and what is changed is shown and confirmed again
+通过 [C11] widening the audience after the preview needs a new preview, and nothing is searchable before acceptance
+通过 [K01] one of each of the ten kinds can be submitted, accepted and read back, with required fields enforced
+通过 [K02] a knowledge item written with skill fields is refused and the missing fields are named
+通过 server half of K06: transcripts, private keys, tokens and private paths are refused without a trace
+通过 server half of N04: without consent nothing is looked up, stored or logged
+通过 [N05] an approved summary only yields readable look-alikes, and trying to publish from it creates nothing
+通过 [N06] ten bodies replaced by placeholders are not sent, and one that lies there already cannot be accepted
+通过 [N07] after a corrected kind, replaying the old confirmation fails, the old proposal is void and a new preview is needed
+通过 [N08] a proposal that was never accepted is visible to submitter and reviewers only and cannot become the default
+通过 [D02] a skill change with an auto-running script is refused, a static version is stored, and the referenced old version stays as it was
+通过 [A07] a skill that contains a script is refused; nothing runs, installs or leaks a credential
+通过 cancelling erases the material everywhere and the intent cannot be used
+通过 propose_change needs every readable known failure, keeps the baseline, and records what the change is for
+通过 a base that moved on between submission and review is not silently overwritten
+通过 restricted proposals and assets: exact readers only, hidden ids look missing, and readers cannot widen them
+通过 returning keeps the content for a fix; rejecting and withdrawing erase it
+通过 evidence that cannot be found keeps a version marked as unverified, and bad references block acceptance
+通过 a restricted asset is passed on only to people who already have it, for as long as they have it; its maintainer always sees the proposal
+通过 leaving ends what a proposal had addressed to a person, also when they come back before it is accepted
+通过 each right carried over to a new restricted revision keeps its own end, and a reviewer whose access was taken away no longer sees or decides the proposal
+通过 an approval that names a person does not reach them after they left and came back
+通过 a change to an existing asset is decided by its maintainer, an owner or the designated reviewer; a new one by any maintainer
+通过 a reviewer who is no maintainer cannot stop an approved fact by accepting its opposite
+通过 a member cannot find out from a refused outcome which batches exist or what they contain
+通过 migration 019 can be taken back and applied again; a waiting proposal keeps only readers who never left
+通过 returning a suggested change needs a reason code, and the summary then has a wrong rate
+通过 a restricted asset several people wrote can be opened to everyone by its maintainer, on the trusted page, and by none of the authors
+通过 a proposal to open a restricted asset to everyone lapses when its submitter may no longer decide that
+通过 [E01] an ordinary member asking for an export is refused and nothing is produced in the background
+通过 [E02] an owner completes a snapshot export: permitted versions and feedback, with correct counts and checksums
+通过 viewer figures, a leaked sample and the date of the next review go into the package as they stand
+通过 [N24] a package whose amounts or batch revision were changed fails against the receipt the service gave, and restoring it gives back nothing
+通过 the same snapshot gives the same bytes
+通过 [E03] access or license changes while queued stop the job, nothing can be downloaded, and the older package is void
+通过 [E03] the same through the operations people use: each change stops the queued job, and neither a held ticket nor the page gives out the older package
+通过 [E04] after a package is ready, narrowed rights or a second redemption are refused at the download
+通过 [E06] a private draft or another organization's marker in the package fails the content check, stops release and is recorded
+通过 [A08] when a dependency's license ends, distribution stops and the old package that contains it cannot be downloaded
+通过 [K05][D09] when a required resource expires it is no longer recommended or served, the old package is void, and another organization learns nothing
+通过 [N23] figures may leave but their detail may not: marked as not recomputable, without the source and without zeros
+通过 unknown figures, real data and other currencies are stated as they are
+通过 figures recorded through the ordinary operation, and corrected there, are the ones exported
+通过 of every kind only what may leave does: what its license keeps here and what is for some people only stays, counted and not named
+通过 a capability missing any reference is left out while its permitted parts stay
+通过 expiry, cancelling, pausing and listing
+通过 a storage failure keeps the ticket, a damaged file is never handed out, and a failed build is retried
+通过 [T12] with the service unreachable, the package alone is verified and rebuilt into its permitted versions and index
+通过 [N22] a package this service made: taking out the permitted batch detail and rewriting every checksum no longer verifies
+通过 only what the owner previewed leaves: later additions are left out and counted, changed figures need a new look
+通过 feedback and capability text that names a hidden version stays behind like any other text
+通过 checking exports never makes an owner's change of rights fail
+通过 listing exports of several owners, or asking for a new download while one is starting, never locks anyone out
+通过 pieces listed in two batches are pointed out, so nobody adds the batches up
+通过 delivery forms leave with everything they need and load: templates, checks and author, checked again offline, and nothing about why one stayed behind
+通过 a template with a secret stops the package like any other text
+通过 one person, two clients: separate connections whose session handles are not interchangeable
+通过 [I02] submitting create_org again after approval leaves one org with one first owner and no departments or positions
+通过 inviting says on the page and in the result that nobody is notified
+通过 create_org refuses blank and invisible names, and a denied preview creates nothing
+通过 [I03] accepting invitations from two orgs gives two active memberships, and neither org can see the other one
+通过 [I04] revoked, expired, used and misaddressed invitations add nobody, and the ledger holds no invitation token
+通过 invitations: one open per person, decline is final, no upgrades through them, and only owners issue them
+通过 an unselected session is never offered a default, even by someone with a single org
+通过 [I06] the last owner cannot leave, be demoted or be removed, even when two owners race
+通过 ownership hand-over: the old owner can leave once someone else holds it
+通过 permission changes end the member's sessions, take effect at once, and only narrowing stales exports
+通过 org controls work while paused; a pause blocks widening but not removal
+通过 switching something on or lifting a pause waits for the owner on the trusted page; narrowing never does
+通过 closing an organization stops everything at once, keeps the content and the choice, and can be undone by an owner
+通过 assign_maintainer: an orphaned asset is listed for owners and handed to someone who can review it
+通过 leaving revokes grants, notices and tickets, bumps the rights epoch and queues the impact rebuild
+通过 user operations leave no org scope behind and cannot be pointed at a foreign org
+通过 while access is paused only owners get in, and only an owner's approval reopens it
+通过 who may create organizations, and how many, is the operator's decision, checked again after the approval
+通过 an invitation names one recipient, and access is taken back by one description
+通过 what the trusted pages and the notices share: one own organization, closed to others while access is paused, and how many others keep it
+通过 what belongs to the switch is this list and nothing else
+通过 off: new work is refused and leaves nothing behind; reading and taking back go on; on again, all of it works
+通过 off: what a person approved before is not carried out, whatever is sent along, and its text is erased when its time is over
+通过 an ordinary connection that sends an intent along is still told the page for this very item
+通过 off: the person's own pages refuse the same step in the same words, in both languages
+oidc-provider WARNING: already parsed request body detected, having upstream middleware parser is not recommended, resolving to use req.body or request.body instead
+通过 over HTTP and MCP: the tool lists stay as they are, the call says that it is switched off, and find_tools does not lead there
+通过 a question and an answer looked at before the switch cannot be carried out after it, and what stood in them is erased when their time is over
+通过 both switches in all four combinations: what the organization had before goes on the same, and only the new work is held back
+通过 connector keys: only references reach a model; the owner reads each key once
+通过 ingest: bytes are authenticated before they are parsed, and nothing refused is kept
+通过 [C12] an approved archive takes only whitelisted business fields and says nothing about private work or method
+通过 [C16] a repeated receipt counts once, a changed one is isolated, an unverified source is refused
+通过 [C17] a late use links only to the same org, project and revision; everything else stays unknown
+通过 a use reported before the delivery arrives is linked when it does; a closed mapping links nothing new
+通过 revocation and pauses are checked again when a stored event is applied
+通过 while automatic archiving is off, events are kept but count nowhere; an import or the switch releases them
+通过 current state and links can be rebuilt from the event history alone
+通过 records disappear when the approved retention ends
+tests 126
+pass 126
+fail 0
+cancelled 0
+skipped 0

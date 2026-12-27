@@ -37,7 +37,7 @@ claude mcp login a2a
 codex mcp add a2a --url https://api.a2a.fun/mcp
 ```
 
-Using something else? The [agent directory](https://a2a.fun/en/#agents) has the steps for 199 agents, among them ChatGPT, GitHub Copilot, OpenCode, OpenClaw and WorkBuddy. Then talk to your agent as usual:
+Using something else? The [agent directory](https://a2a.fun/en/#agents) has the steps for 201 agents, among them ChatGPT, GitHub Copilot, OpenCode, OpenClaw and WorkBuddy. Then talk to your agent as usual:
 
 > *Create an organization called Studio, and invite my colleague.*
 >
@@ -45,7 +45,7 @@ Using something else? The [agent directory](https://a2a.fun/en/#agents) has the 
 >
 > *Find the studio's verified way to check subtitles, and tell me when it does not apply.*
 
-Inviting, reviewing and approving need the [A2A Companion](adapters/) in Claude Code or Codex.
+Some steps are yours alone: inviting and removing people, accepting proposals, checking and approving, exports, licenses, who may open something restricted, and which version is recommended. You do them on the page [Waiting for you](https://api.a2a.fun/do), whichever agent you use, and on a phone too. Your agent gives you the link. Like the website, these pages are in 20 languages, 18 of them [translations that no native speaker has read yet](docs/limits.md). If you were invited, open the link you were sent, join there, then connect your agent. Only the [A2A Companion](adapters/) in Claude Code or Codex hands restricted content to your agent, and a few rare steps, such as closing an organization, still need it.
 
 ## What an organization keeps
 
@@ -67,7 +67,7 @@ They refer to each other by exact version. When a fact changes, the methods that
 ## What it stands on
 
 - **Your agent stays yours.** No new workspace, no proxy in front of your model, no reading of your conversations.
-- **Your content leaves only with you.** Sharing, granting access and exporting run only after you have read them on a page and confirmed. If you allow automatic lookup, your agent also sends the kind of work and similar short facts, never conversations, files or code. You can switch it off at any time.
+- **Your content leaves only with you.** Sharing, granting access and exporting run only after you have read them on a page and confirmed. Short texts about work you did, such as feedback, a problem, a follow-up, a note on a check or a trial result, are shown to you word for word in the chat and sent after your yes there. If you allow automatic lookup, your agent also sends the kind of work and similar short facts, never conversations, files or code. You can switch it off at any time.
 - **People decide.** Nobody can verify their own work, and no model can stand in for a person's review.
 - **Organizations are kept apart.** A session belongs to one organization. PostgreSQL row-level security backs up every check.
 - **Evidence, not claims.** Reading, use, review and business results are separate records. What has no evidence is shown as unknown.
@@ -77,8 +77,8 @@ They refer to each other by exact version. When a fact changes, the methods that
 
 ```mermaid
 flowchart LR
-  A["Claude Code · Codex<br/>with the local Companion"] --> S
-  B["Other agents<br/>remote MCP + OAuth"] --> S
+  A["Your agent<br/>remote MCP + OAuth"] --> S
+  B["Optional: A2A Companion<br/>in Claude Code or Codex"] --> S
   C["Your browser<br/>sign in and confirm"] --> S
   S["A2A.FUN service<br/>one pipeline: who, which organization, which rights"] --> D[("PostgreSQL<br/>row-level security")]
   S --> O[("Private storage<br/>export packages")]
@@ -108,13 +108,13 @@ Sign in as one of the demo people: `mei` owns the studio, `lin` and `zhou` are m
 | [Contributing](CONTRIBUTING.md) | Where things are, commands, tests |
 | [Known limits](docs/limits.md) | What it does not do yet, or cannot promise |
 | [Security](SECURITY.md) | How to report a problem in private |
-| [Companion](docs/companion.md) | The part that runs on your computer (Chinese) |
+| [A2A Companion](adapters/README.md) | An optional program for your own computer. [In detail](docs/companion.md) (Chinese) |
 | [Deployment](docs/deploy.md) | Hosting, backups, incidents (Chinese) |
 | [Evidence](reports/) | Acceptance results, open questions and decisions (Chinese) |
 
 ## Project status
 
-A2A.FUN is young. The whole path from sharing to export has been walked with a real account, and [120 acceptance cases](reports/acceptance-latest.csv) are tracked in the open. Whether it saves a real team time is what the first pilots are for. We will publish what they show, either way.
+A2A.FUN is young. One person has gone from sharing to export with a real account and made-up content. A check by a second person and reuse by a colleague have only been run in automated tests. [120 acceptance cases](reports/acceptance-latest.csv) are tracked in the open: they run on made-up data, and 6 still wait for real people or accounts. Whether it saves a real team time is what the first pilots are for. We will publish what they show, either way.
 
 ## Contributing
 

@@ -1,0 +1,952 @@
+{
+  "label": "engineering probe, made-up content, no person, no acceptance",
+  "level": "protocol",
+  "route": "native",
+  "commit": "781f8edc99e666fd5a48bedf06d2d52d4cdf55f7",
+  "probed_at": "2026-12-27T05:44:40.864Z",
+  "system": "Linux 6.18.44-fc-v5796 x64, Ubuntu 24.04.5 LTS, Node v22.24.0",
+  "model": "local stand-in that replays fixed steps, no account and no paid call",
+  "clients": [
+    {
+      "client": "claude_code",
+      "steps": {
+        "N1": {
+          "shows": "adding leaves everything else in the settings as it was",
+          "result": true,
+          "evidence": "the entry is there once, the other server, own values and comments are the same characters",
+          "seen": {
+            "exit": 0,
+            "said": "Added HTTP MCP server a2a with URL: https://service/mcp to user config\nFile modified: <temporary>/home/.claude.json\n",
+            "pages_opened_by_adding": 0
+          }
+        },
+        "N2": {
+          "shows": "refusing connects nothing; approving gives one connection and looks nothing up",
+          "result": true,
+          "evidence": "no connection after a refusal, one after approving, with automatic lookup as ticked, and no tool was called until then",
+          "seen": {
+            "exit_after_refusal": 1,
+            "said_after_refusal": "Starting authentication for \"a2a\"…\nIf the browser didn't open, visit:\n  <address for signing in>\n\nWaiting for authorization… (^C to cancel)\nOr paste the redirect URL here: Couldn't complete authentication for \"a2a\": OAuth error: access_denied - the person declined",
+            "consent_pages_for_one_refused_sign_in": 1,
+            "connections": 1,
+            "kind": "claude_code",
+            "requests_while_signing_in": 9
+          }
+        },
+        "N3": {
+          "shows": "what reaches the model",
+          "result": true,
+          "evidence": "the first line of the instructions arrived whole, and every listed tool is shown to the model, in full or by name, or found when it searches",
+          "seen": {
+            "registered_as": "Claude Code (a2a)",
+            "listed_by_the_service": {
+              "short": {
+                "tools": 18,
+                "characters": 29633,
+                "instructions": 1498
+              },
+              "full": {
+                "tools": 100,
+                "characters": 393190,
+                "instructions": 1498
+              }
+            },
+            "short, usual": {
+              "instructions": {
+                "of": 1498,
+                "arrived": 1498,
+                "whole": true,
+                "first_line_whole": true
+              },
+              "tools_in_full": [
+                "get_version",
+                "report_use",
+                "suggest_assets"
+              ],
+              "tools_by_name_only": [
+                "cancel_share",
+                "check_workflow",
+                "commit_share",
+                "find_tools",
+                "get_capability",
+                "give_feedback",
+                "list_invites",
+                "list_submissions",
+                "prepare_share",
+                "record_checkpoint",
+                "run_change_tool",
+                "run_read_tool",
+                "search_assets",
+                "stop_automatic_lookup",
+                "whoami"
+              ],
+              "tools_not_shown": [],
+              "descriptions_changed": [],
+              "fields_without_their_text": [],
+              "characters": {
+                "definitions": 5717,
+                "instructions": 1498,
+                "whole_request": 57472
+              }
+            },
+            "short, all_at_once": {
+              "instructions": {
+                "of": 1498,
+                "arrived": 1498,
+                "whole": true,
+                "first_line_whole": true
+              },
+              "tools_in_full": [
+                "cancel_share",
+                "check_workflow",
+                "commit_share",
+                "find_tools",
+                "get_capability",
+                "get_version",
+                "give_feedback",
+                "list_invites",
+                "list_submissions",
+                "prepare_share",
+                "record_checkpoint",
+                "report_use",
+                "run_change_tool",
+                "run_read_tool",
+                "search_assets",
+                "stop_automatic_lookup",
+                "suggest_assets",
+                "whoami"
+              ],
+              "tools_by_name_only": [],
+              "tools_not_shown": [],
+              "descriptions_changed": [],
+              "fields_without_their_text": [],
+              "characters": {
+                "definitions": 25270,
+                "instructions": 1498,
+                "whole_request": 105709
+              }
+            },
+            "full, usual": {
+              "instructions": {
+                "of": 1498,
+                "arrived": 1498,
+                "whole": true,
+                "first_line_whole": true
+              },
+              "tools_in_full": [],
+              "tools_by_name_only": [
+                "accept_invite",
+                "adjudicate",
+                "approve_version",
+                "assign_maintainer",
+                "cancel_export",
+                "cancel_org_closure",
+                "cancel_share",
+                "check_workflow",
+                "close_context",
+                "close_issue",
+                "commit_share",
+                "context_status",
+                "correction_summary",
+                "create_capability",
+                "create_connector",
+                "create_org",
+                "decline_invite",
+                "discover_candidates",
+                "eval_summary",
+                "export_status",
+                "get_capability",
+                "get_deliveries",
+                "get_delivery",
+                "get_my_contributions",
+                "get_org_usage",
+                "get_submission",
+                "get_version",
+                "give_feedback",
+                "grant_access",
+                "handle_question",
+                "invite_member",
+                "learning_metrics",
+                "leave_org",
+                "leave_question",
+                "link_assets",
+                "list_access",
+                "list_affected",
+                "list_connections",
+                "list_connectors",
+                "list_due_reviews",
+                "list_exports",
+                "list_feedback",
+                "list_invites",
+                "list_issues",
+                "list_licenses",
+                "list_members",
+                "list_orgs",
+                "list_questions",
+                "list_submissions",
+                "manage_license",
+                "mark_contamination",
+                "mark_sample_leaked",
+                "my_affected_uses",
+                "my_feedback_receipts",
+                "outcome_summary",
+                "pilot_summary",
+                "prepare_share",
+                "propose_change",
+                "publish_capability_version",
+                "publish_delivery",
+                "quarantine_default",
+                "reconcile_eval_cost",
+                "record_adaptation_decision",
+                "record_checkpoint",
+                "record_eval_run",
+                "record_follow_up",
+                "record_learning_event",
+                "record_outcome",
+                "record_pilot_cost",
+                "record_result",
+                "record_review",
+                "register_experiment",
+                "register_opportunity",
+                "remove_member",
+                "report_model_version",
+                "report_source_change",
+                "report_use",
+                "request_download",
+                "request_export",
+                "request_org_closure",
+                "resolve_conflict",
+                "resolve_submission",
+                "revoke_access",
+                "revoke_connection",
+                "revoke_invite",
+                "search_assets",
+                "select_org",
+                "set_connector_state",
+                "set_contribution_preferences",
+                "set_default",
+                "set_member_permissions",
+                "set_org_controls",
+                "split_issue",
+                "stop_automatic_lookup",
+                "suggest_assets",
+                "suspend_version",
+                "verify_environment",
+                "whoami",
+                "withdraw_question",
+                "withdraw_submission"
+              ],
+              "tools_not_shown": [],
+              "descriptions_changed": [],
+              "fields_without_their_text": [],
+              "characters": {
+                "definitions": 0,
+                "instructions": 1498,
+                "whole_request": 54046
+              }
+            },
+            "full, all_at_once": {
+              "instructions": {
+                "of": 1498,
+                "arrived": 1498,
+                "whole": true,
+                "first_line_whole": true
+              },
+              "tools_in_full": [
+                "accept_invite",
+                "adjudicate",
+                "approve_version",
+                "assign_maintainer",
+                "cancel_export",
+                "cancel_org_closure",
+                "cancel_share",
+                "check_workflow",
+                "close_context",
+                "close_issue",
+                "commit_share",
+                "context_status",
+                "correction_summary",
+                "create_capability",
+                "create_connector",
+                "create_org",
+                "decline_invite",
+                "discover_candidates",
+                "eval_summary",
+                "export_status",
+                "get_capability",
+                "get_deliveries",
+                "get_delivery",
+                "get_my_contributions",
+                "get_org_usage",
+                "get_submission",
+                "get_version",
+                "give_feedback",
+                "grant_access",
+                "handle_question",
+                "invite_member",
+                "learning_metrics",
+                "leave_org",
+                "leave_question",
+                "link_assets",
+                "list_access",
+                "list_affected",
+                "list_connections",
+                "list_connectors",
+                "list_due_reviews",
+                "list_exports",
+                "list_feedback",
+                "list_invites",
+                "list_issues",
+                "list_licenses",
+                "list_members",
+                "list_orgs",
+                "list_questions",
+                "list_submissions",
+                "manage_license",
+                "mark_contamination",
+                "mark_sample_leaked",
+                "my_affected_uses",
+                "my_feedback_receipts",
+                "outcome_summary",
+                "pilot_summary",
+                "prepare_share",
+                "propose_change",
+                "publish_capability_version",
+                "publish_delivery",
+                "quarantine_default",
+                "reconcile_eval_cost",
+                "record_adaptation_decision",
+                "record_checkpoint",
+                "record_eval_run",
+                "record_follow_up",
+                "record_learning_event",
+                "record_outcome",
+                "record_pilot_cost",
+                "record_result",
+                "record_review",
+                "register_experiment",
+                "register_opportunity",
+                "remove_member",
+                "report_model_version",
+                "report_source_change",
+                "report_use",
+                "request_download",
+                "request_export",
+                "request_org_closure",
+                "resolve_conflict",
+                "resolve_submission",
+                "revoke_access",
+                "revoke_connection",
+                "revoke_invite",
+                "search_assets",
+                "select_org",
+                "set_connector_state",
+                "set_contribution_preferences",
+                "set_default",
+                "set_member_permissions",
+                "set_org_controls",
+                "split_issue",
+                "stop_automatic_lookup",
+                "suggest_assets",
+                "suspend_version",
+                "verify_environment",
+                "whoami",
+                "withdraw_question",
+                "withdraw_submission"
+              ],
+              "tools_by_name_only": [],
+              "tools_not_shown": [],
+              "descriptions_changed": [],
+              "fields_without_their_text": [],
+              "characters": {
+                "definitions": 146791,
+                "instructions": 1498,
+                "whole_request": 228132
+              }
+            }
+          }
+        },
+        "N4": {
+          "shows": "suggest, read and report: the answers come back to the model",
+          "result": true,
+          "evidence": "three calls, three answers in the next requests to the model, one use on record",
+          "seen": {
+            "calls": [
+              "suggest_assets",
+              "get_version",
+              "report_use"
+            ],
+            "answers_characters": [
+              1327,
+              1310,
+              401
+            ],
+            "uses": 1,
+            "last_answer": "{\"data\":{\"use_id\":\"use_0318f28e54b5ed48dd0ed3e9\",\"ref\":\"asset:skill@1\",\"delivery\":\"not_given\",\"verified\":false,\"trial\":false,\"checks_to_record\":[],\"note\":\"The use is recorded. Whether the result is go",
+            "without_a_rule_for_our_tools": {
+              "reached_the_service": [],
+              "what_the_model_got": "Claude requested permissions to use mcp__a2a__suggest_assets, but you haven't granted it yet."
+            }
+          }
+        },
+        "N5": {
+          "shows": "sharing: the model gets the address for the person, and without the person nothing is sent",
+          "result": true,
+          "evidence": "the address was on the person's screen, a commit before the approval was refused, the one after it went through",
+          "seen": {
+            "commit_before_approval": "{\"code\":\"CONFIRMATION_REQUIRED\",\"message\":\"The person has not confirmed this yet. Show them confirm_url and wait.\",\"retryable\":false,\"request_id\":\"req_47302af8b7de6f476c4766db\",\"details\":{\"confirm_url",
+            "commit_after_approval": "{\"data\":{\"submission_id\":\"sub_1154e03bf5a95781abf93af9\",\"kind\":\"skill\",\"asset_id\":\"skill_b0f11050f0791094efc41ef0\",\"base_revision\":0,\"audience\":\"org\",\"digest\":\"1ad1143f81f661780ad657d86c3966152872e094"
+          }
+        },
+        "N6": {
+          "shows": "switched off while a conversation is open: that one is refused, the next one is told",
+          "result": true,
+          "evidence": "the first lookup was answered, the second refused, the client went on, and the next conversation starts with \"Automatic lookup is off\"",
+          "seen": {
+            "refusal": "{\"code\":\"PRECONDITION\",\"message\":\"The person has not allowed this client to look things up and record uses by itself. Only they can switch that on, at https://service/connections . Do not ask again in this session and do not interrupt the person about it. Carry on. Use explicit:true only when they ask for a lookup themselves.\",\"retryable\":false,\"request_id\":\"req_df6e2a7bdfdc955137db5328\",\"d"
+          }
+        },
+        "N7": {
+          "shows": "disconnect and connect again",
+          "result": true,
+          "evidence": "one connection and one entry as before, and it works again",
+          "seen": {
+            "while_disconnected": {
+              "exit": 0,
+              "our_tools_known_to_the_model": 0,
+              "seconds": 0.401,
+              "pages_opened": 0
+            },
+            "sign_in_again": "browser didn't open, visit:\n  <address for signing in>\n\nWaiting for authorization… (^C to cancel)\nOr paste the redirect URL here: \nAuthenticated with \"a2a\". Its tools are now available in Claude Code."
+          }
+        },
+        "N8": {
+          "shows": "service slow, silent or gone: the client goes on working",
+          "result": true,
+          "evidence": "late or gone, the client finished its work; what it told the model never says that there is no method",
+          "seen": {
+            "open, from the start": {
+              "finished": true,
+              "seconds": 0.3,
+              "what_the_model_got": "{\"data\":{\"org\":\"工作室（演示）\",\"cards\":[{\"ref\":\"skill@1\",\"kind\":\"skill\",\"title\":\"生产技能 · 让检查方法能被另一位同事重复使用\",\"why\":[\"For the task subtitle_check\"],\"limits\":[\"Only for languages: zh\",\"Only for markets: demo\",\"Not verified in this environment yet\",\"No review by an independent person is recorded\"],\"est_tokens\":"
+            },
+            "6 seconds late, during a call": {
+              "finished": true,
+              "seconds": 6.3,
+              "what_the_model_got": "{\"data\":{\"org\":\"工作室（演示）\",\"cards\":[{\"ref\":\"skill@1\",\"kind\":\"skill\",\"title\":\"生产技能 · 让检查方法能被另一位同事重复使用\",\"why\":[\"For the task subtitle_check\"],\"limits\":[\"Only for languages: zh\",\"Only for markets: demo\",\"Not verified in this environment yet\",\"No review by an independent person is recorded\"],\"est_tokens\":"
+            },
+            "gone, from the start": {
+              "finished": true,
+              "seconds": 0.3,
+              "what_the_model_got": "<tool_use_error>Error: No such tool available: mcp__a2a__suggest_assets</tool_use_error>"
+            },
+            "gone, during a call": {
+              "finished": true,
+              "seconds": 0.3,
+              "what_the_model_got": "ECONNREFUSED: Unable to connect. Is the computer able to access the url?"
+            },
+            "silent, from the start": {
+              "finished": true,
+              "seconds": 12.2,
+              "what_the_model_got": "<tool_use_error>Error: No such tool available: mcp__a2a__suggest_assets</tool_use_error>"
+            },
+            "silent, during a call": {
+              "finished": true,
+              "seconds": 60.3,
+              "what_the_model_got": "The operation timed out."
+            }
+          }
+        },
+        "N9": {
+          "shows": "the next day the token is renewed without a page",
+          "result": true,
+          "evidence": "a renewal at /oauth/token, no page, the same connection, and the lookup was answered",
+          "seen": {
+            "tokens_expired": 2,
+            "client_knew": true,
+            "renewals": 1,
+            "pages": 0,
+            "seconds": 0.417
+          }
+        }
+      },
+      "version": "2.1.358",
+      "commands": [
+        "claude mcp add --transport http a2a --scope user {endpoint}",
+        "claude mcp login a2a"
+      ]
+    },
+    {
+      "client": "codex",
+      "steps": {
+        "N1": {
+          "shows": "adding leaves everything else in the settings as it was",
+          "result": true,
+          "evidence": "the entry is there once, the other server, own values and comments are the same characters",
+          "seen": {
+            "exit": 1,
+            "said": "e system temporary directory.\nAdded global MCP server 'a2a'.\nDetected OAuth support. Starting OAuth flow…\nAuthorize `a2a` by opening this URL in your browser:\n<address for signing in>\n\nOAuth provider rejected discovered scopes. Retrying without scopes…\nAuthorize `a2a` by opening this URL in your browser:\n<address for signing in>\n\nError: OAuth provider returned `access_denied`: the+person+declined\n",
+            "pages_opened_by_adding": 2
+          }
+        },
+        "N2": {
+          "shows": "refusing connects nothing; approving gives one connection and looks nothing up",
+          "result": true,
+          "evidence": "no connection after a refusal, one after approving, with automatic lookup as ticked, and no tool was called until then",
+          "seen": {
+            "exit_after_refusal": 1,
+            "said_after_refusal": "ctory.\nAuthorize `a2a` by opening this URL in your browser:\n<address for signing in>\n\nOAuth provider rejected discovered scopes. Retrying without scopes…\nAuthorize `a2a` by opening this URL in your browser:\n<address for signing in>\n\nError: OAuth provider returned `access_denied`: the+person+declined",
+            "consent_pages_for_one_refused_sign_in": 2,
+            "connections": 1,
+            "kind": "codex",
+            "requests_while_signing_in": 12
+          }
+        },
+        "N3": {
+          "shows": "what reaches the model",
+          "result": true,
+          "evidence": "the first line of the instructions arrived whole, and every listed tool is shown to the model, in full or by name, or found when it searches",
+          "seen": {
+            "registered_as": "Codex",
+            "listed_by_the_service": {
+              "short": {
+                "tools": 18,
+                "characters": 29633,
+                "instructions": 1498
+              },
+              "full": {
+                "tools": 100,
+                "characters": 393190,
+                "instructions": 1498
+              }
+            },
+            "short, usual": {
+              "instructions": {
+                "of": 1498,
+                "arrived": 238,
+                "whole": false,
+                "first_line_whole": true
+              },
+              "tools_in_full": [],
+              "tools_by_name_only": [],
+              "tools_not_shown": [
+                "suggest_assets",
+                "search_assets",
+                "get_version",
+                "get_capability",
+                "report_use",
+                "check_workflow",
+                "record_checkpoint",
+                "give_feedback",
+                "prepare_share",
+                "commit_share",
+                "cancel_share",
+                "list_submissions",
+                "whoami",
+                "list_invites",
+                "stop_automatic_lookup",
+                "find_tools",
+                "run_read_tool",
+                "run_change_tool"
+              ],
+              "descriptions_changed": [],
+              "fields_without_their_text": [],
+              "characters": {
+                "definitions": 0,
+                "instructions": 238,
+                "whole_request": 45374
+              },
+              "found_by_searching": 18
+            },
+            "short, all_at_once": {
+              "instructions": {
+                "of": 1498,
+                "arrived": 1498,
+                "whole": true,
+                "first_line_whole": true
+              },
+              "tools_in_full": [
+                "cancel_share",
+                "check_workflow",
+                "commit_share",
+                "find_tools",
+                "get_capability",
+                "get_version",
+                "give_feedback",
+                "list_invites",
+                "list_submissions",
+                "prepare_share",
+                "record_checkpoint",
+                "report_use",
+                "run_change_tool",
+                "run_read_tool",
+                "search_assets",
+                "stop_automatic_lookup",
+                "suggest_assets",
+                "whoami"
+              ],
+              "tools_by_name_only": [],
+              "tools_not_shown": [],
+              "descriptions_changed": [],
+              "fields_without_their_text": [],
+              "characters": {
+                "definitions": 23370,
+                "instructions": 1498,
+                "whole_request": 65183
+              }
+            },
+            "full, usual": {
+              "instructions": {
+                "of": 1498,
+                "arrived": 238,
+                "whole": false,
+                "first_line_whole": true
+              },
+              "tools_in_full": [],
+              "tools_by_name_only": [],
+              "tools_not_shown": [
+                "whoami",
+                "list_orgs",
+                "create_org",
+                "list_invites",
+                "accept_invite",
+                "decline_invite",
+                "invite_member",
+                "revoke_invite",
+                "list_members",
+                "set_member_permissions",
+                "remove_member",
+                "leave_org",
+                "assign_maintainer",
+                "set_org_controls",
+                "request_org_closure",
+                "cancel_org_closure",
+                "select_org",
+                "context_status",
+                "close_context",
+                "list_connections",
+                "revoke_connection",
+                "stop_automatic_lookup",
+                "search_assets",
+                "get_version",
+                "request_download",
+                "suggest_assets",
+                "check_workflow",
+                "discover_candidates",
+                "prepare_share",
+                "propose_change",
+                "cancel_share",
+                "commit_share",
+                "list_submissions",
+                "get_submission",
+                "withdraw_submission",
+                "resolve_submission",
+                "resolve_conflict",
+                "manage_license",
+                "list_licenses",
+                "grant_access",
+                "list_access",
+                "revoke_access",
+                "suspend_version",
+                "create_capability",
+                "publish_capability_version",
+                "get_capability",
+                "link_assets",
+                "list_affected",
+                "record_review",
+                "adjudicate",
+                "mark_sample_leaked",
+                "approve_version",
+                "set_default",
+                "quarantine_default",
+                "list_due_reviews",
+                "report_model_version",
+                "verify_environment",
+                "publish_delivery",
+                "get_delivery",
+                "record_eval_run",
+                "reconcile_eval_cost",
+                "eval_summary",
+                "record_adaptation_decision",
+                "record_learning_event",
+                "list_issues",
+                "close_issue",
+                "split_issue",
+                "record_follow_up",
+                "report_source_change",
+                "my_feedback_receipts",
+                "my_affected_uses",
+                "correction_summary",
+                "report_use",
+                "record_checkpoint",
+                "give_feedback",
+                "list_feedback",
+                "create_connector",
+                "set_connector_state",
+                "list_connectors",
+                "get_deliveries",
+                "record_outcome",
+                "outcome_summary",
+                "get_my_contributions",
+                "set_contribution_preferences",
+                "register_experiment",
+                "register_opportunity",
+                "mark_contamination",
+                "record_result",
+                "record_pilot_cost",
+                "pilot_summary",
+                "learning_metrics",
+                "request_export",
+                "export_status",
+                "list_exports",
+                "cancel_export",
+                "get_org_usage",
+                "leave_question",
+                "withdraw_question",
+                "list_questions",
+                "handle_question"
+              ],
+              "descriptions_changed": [],
+              "fields_without_their_text": [],
+              "characters": {
+                "definitions": 0,
+                "instructions": 238,
+                "whole_request": 45374
+              },
+              "found_by_searching": 100
+            },
+            "full, all_at_once": {
+              "instructions": {
+                "of": 1498,
+                "arrived": 1498,
+                "whole": true,
+                "first_line_whole": true
+              },
+              "tools_in_full": [
+                "accept_invite",
+                "adjudicate",
+                "approve_version",
+                "assign_maintainer",
+                "cancel_export",
+                "cancel_org_closure",
+                "cancel_share",
+                "check_workflow",
+                "close_context",
+                "close_issue",
+                "commit_share",
+                "context_status",
+                "correction_summary",
+                "create_capability",
+                "create_connector",
+                "create_org",
+                "decline_invite",
+                "discover_candidates",
+                "eval_summary",
+                "export_status",
+                "get_capability",
+                "get_deliveries",
+                "get_delivery",
+                "get_my_contributions",
+                "get_org_usage",
+                "get_submission",
+                "get_version",
+                "give_feedback",
+                "grant_access",
+                "handle_question",
+                "invite_member",
+                "learning_metrics",
+                "leave_org",
+                "leave_question",
+                "link_assets",
+                "list_access",
+                "list_affected",
+                "list_connections",
+                "list_connectors",
+                "list_due_reviews",
+                "list_exports",
+                "list_feedback",
+                "list_invites",
+                "list_issues",
+                "list_licenses",
+                "list_members",
+                "list_orgs",
+                "list_questions",
+                "list_submissions",
+                "manage_license",
+                "mark_contamination",
+                "mark_sample_leaked",
+                "my_affected_uses",
+                "my_feedback_receipts",
+                "outcome_summary",
+                "pilot_summary",
+                "prepare_share",
+                "propose_change",
+                "publish_capability_version",
+                "publish_delivery",
+                "quarantine_default",
+                "reconcile_eval_cost",
+                "record_adaptation_decision",
+                "record_checkpoint",
+                "record_eval_run",
+                "record_follow_up",
+                "record_learning_event",
+                "record_outcome",
+                "record_pilot_cost",
+                "record_result",
+                "record_review",
+                "register_experiment",
+                "register_opportunity",
+                "remove_member",
+                "report_model_version",
+                "report_source_change",
+                "report_use",
+                "request_download",
+                "request_export",
+                "request_org_closure",
+                "resolve_conflict",
+                "resolve_submission",
+                "revoke_access",
+                "revoke_connection",
+                "revoke_invite",
+                "search_assets",
+                "select_org",
+                "set_connector_state",
+                "set_contribution_preferences",
+                "set_default",
+                "set_member_permissions",
+                "set_org_controls",
+                "split_issue",
+                "stop_automatic_lookup",
+                "suggest_assets",
+                "suspend_version",
+                "verify_environment",
+                "whoami",
+                "withdraw_question",
+                "withdraw_submission"
+              ],
+              "tools_by_name_only": [],
+              "tools_not_shown": [],
+              "descriptions_changed": [],
+              "fields_without_their_text": [],
+              "characters": {
+                "definitions": 127069,
+                "instructions": 1498,
+                "whole_request": 171506
+              }
+            }
+          }
+        },
+        "N4": {
+          "shows": "suggest, read and report: the answers come back to the model",
+          "result": true,
+          "evidence": "three calls, three answers in the next requests to the model, one use on record",
+          "seen": {
+            "calls": [
+              "suggest_assets",
+              "get_version",
+              "report_use"
+            ],
+            "answers_characters": [
+              1374,
+              1357,
+              448
+            ],
+            "uses": 1,
+            "last_answer": "Script completed\nWall time 0.1 seconds\nOutput:\n{\"data\":{\"use_id\":\"use_b123dec4390eb2cc2b002746\",\"ref\":\"asset:skill@1\",\"delivery\":\"not_given\",\"verified\":false,\"trial\":false,\"checks_to_record\":[],\"note\"",
+            "without_a_rule_for_our_tools": {
+              "reached_the_service": [
+                "suggest_assets"
+              ],
+              "what_the_model_got": "Script completed\nWall time 0.1 seconds\nOutput:\n{\"data\":{\"org\":\"工作室（演示）\",\"cards\":[{\"ref\":\"skill@1\",\"kind\":\"skill\",\"title\":\"生产技能 · 让检查方法能被另一位同事重复使用\",\"why\":[\"For the task subtitle_check\"],\"limits\":[\"Only"
+            }
+          }
+        },
+        "N5": {
+          "shows": "sharing: the model gets the address for the person, and without the person nothing is sent",
+          "result": true,
+          "evidence": "the address was on the person's screen, a commit before the approval was refused, the one after it went through",
+          "seen": {
+            "commit_before_approval": "Script completed\nWall time 0.0 seconds\nOutput:\n{\"code\":\"CONFIRMATION_REQUIRED\",\"message\":\"The person has not confirmed this yet. Show them confirm_url and wait.\",\"retryable\":false,\"request_id\":\"req_18",
+            "commit_after_approval": "Script completed\nWall time 0.0 seconds\nOutput:\n{\"data\":{\"submission_id\":\"sub_a2d2e30bbab8e0da166ac983\",\"kind\":\"skill\",\"asset_id\":\"skill_ef7b8ae4d6d207ecefcef9b6\",\"base_revision\":0,\"audience\":\"org\",\"di"
+          }
+        },
+        "N6": {
+          "shows": "switched off while a conversation is open: that one is refused, the next one is told",
+          "result": true,
+          "evidence": "the first lookup was answered, the second refused, the client went on, and the next conversation starts with \"Automatic lookup is off\"",
+          "seen": {
+            "refusal": "Script completed\nWall time 0.0 seconds\nOutput:\n{\"code\":\"PRECONDITION\",\"message\":\"The person has not allowed this client to look things up and record uses by itself. Only they can switch that on, at https://service/connections . Do not ask again in this session and do not interrupt the person about it. Carry on. Use explicit:true only when they ask for a lookup themselves.\",\"retryable\":false"
+          }
+        },
+        "N7": {
+          "shows": "disconnect and connect again",
+          "result": true,
+          "evidence": "one connection and one entry as before, and it works again",
+          "seen": {
+            "while_disconnected": {
+              "exit": 0,
+              "our_tools_known_to_the_model": 0,
+              "seconds": 0.352,
+              "pages_opened": 0
+            },
+            "sign_in_again": "OME to an existing writable directory outside the system temporary directory.\nAuthorize `a2a` by opening this URL in your browser:\n<address for signing in>\n\nSuccessfully logged in to MCP server 'a2a'."
+          }
+        },
+        "N8": {
+          "shows": "service slow, silent or gone: the client goes on working",
+          "result": true,
+          "evidence": "late or gone, the client finished its work; what it told the model never says that there is no method",
+          "seen": {
+            "open, from the start": {
+              "finished": true,
+              "seconds": 0.4,
+              "what_the_model_got": "Script completed\nWall time 0.1 seconds\nOutput:\n{\"data\":{\"org\":\"工作室（演示）\",\"cards\":[{\"ref\":\"skill@1\",\"kind\":\"skill\",\"title\":\"生产技能 · 让检查方法能被另一位同事重复使用\",\"why\":[\"For the task subtitle_check\"],\"limits\":[\"Only for languages: zh\",\"Only for markets: demo\",\"Not verified in this environment yet\",\"No review by an"
+            },
+            "6 seconds late, during a call": {
+              "finished": true,
+              "seconds": 6.4,
+              "what_the_model_got": "Script completed\nWall time 6.1 seconds\nOutput:\n{\"data\":{\"org\":\"工作室（演示）\",\"cards\":[{\"ref\":\"skill@1\",\"kind\":\"skill\",\"title\":\"生产技能 · 让检查方法能被另一位同事重复使用\",\"why\":[\"For the task subtitle_check\"],\"limits\":[\"Only for languages: zh\",\"Only for markets: demo\",\"Not verified in this environment yet\",\"No review by an"
+            },
+            "gone, from the start": {
+              "finished": true,
+              "seconds": 0.3,
+              "what_the_model_got": "Script completed\nWall time 0.0 seconds\nOutput:\nTypeError: tools.mcp__a2a__suggest_assets is not a function"
+            },
+            "gone, during a call": {
+              "finished": true,
+              "seconds": 0.3,
+              "what_the_model_got": "Script completed\nWall time 0.0 seconds\nOutput:\ntool call error: tool call failed for `a2a/suggest_assets`\n\nCaused by:\n    0: Transport send error: Transport [codex_rmcp_client::tool_list_changes::ToolListChanges<codex_rmcp_client::rmcp_client::session_expiry_transport::SessionExpiryTransport<rmcp::t"
+            },
+            "silent, from the start": {
+              "finished": true,
+              "seconds": 1.3,
+              "what_the_model_got": "Script completed\nWall time 0.0 seconds\nOutput:\nTypeError: tools.mcp__a2a__suggest_assets is not a function"
+            },
+            "silent, during a call": {
+              "finished": true,
+              "seconds": 31.3,
+              "what_the_model_got": "Script running with cell ID 1\nWall time 31.0 seconds\nOutput:\n"
+            }
+          }
+        },
+        "N9": {
+          "shows": "the next day the token is renewed without a page",
+          "result": true,
+          "evidence": "a renewal at /oauth/token, no page, the same connection, and the lookup was answered",
+          "seen": {
+            "tokens_expired": 2,
+            "client_knew": true,
+            "renewals": 1,
+            "pages": 0,
+            "seconds": 0.426
+          }
+        }
+      },
+      "version": "0.180.0",
+      "commands": [
+        "codex mcp add a2a --url {endpoint}",
+        "codex mcp login a2a"
+      ]
+    }
+  ]
+}

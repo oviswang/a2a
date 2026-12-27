@@ -2,10 +2,13 @@ import { Ajv2020, type ValidateFunction } from 'ajv/dist/2020.js'
 import addFormats from 'ajv-formats'
 import type { Ctx, Env, Op, OrgScope, Permission, Principal, Result } from './types.ts'
 import type { Tx } from './db.ts'
+import { refuseWhenOver } from './closing.ts'
 import { AppError, fail, fromDatabase } from './errors.ts'
 import { tooLong } from './bounds.ts'
-import { storedBytes } from './usage.ts'
-import { digestOf, newId, sha256, UNTRUSTED, type Json } from './util.ts'
+import { goesOn, paused, refuseNewLearning, refuseWhenStopped } from './stop.ts'
+import { leftOver, LEFT_OVER, NEWER, placed, takePlace, type Placed } from './place.ts'
+import { countStored, isFull } from './usage.ts'
+import { digestOf, doUrl, forThePerson, newId, sha256, UNTRUSTED, type Json } from './util.ts'
 
 const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false, allowUnionTypes: true })
 ;(addFormats as unknown as (a: Ajv2020) => void)(ajv)
@@ -21,10 +24,39 @@ export function validate(schema: Record<string, unknown>, value: unknown): strin
 /** Enough to repair a call with. The rest is only counted: an answer must not grow with what was wrong. */
 const MOST_PROBLEMS = 20
 
-export interface CallOptions { idempotencyKey?: string | undefined; intentId?: string | undefined; requestId?: string | undefined }
+export interface CallOptions { idempotencyKey?: string | undefined; intentId?: string | undefined; requestId?: string | undefined; /** When it has to be over, as Date.now() gives it. Left out: see `lookup` of the operation. */ until?: number | undefined }
+/** What a lookup ends with that nobody answered: too late, too much, or the database is gone. It never says that there is no method. Undefined for any other operation. */
+export function unanswered(op: Op, input: unknown, why?: AppError): AppError | undefined {
+  const l = op.lookup?.((input ?? {}) as Record<string, unknown>)
+  return l && new AppError('UNAVAILABLE', l.unanswered, { retryable: false, details: { ...why?.details, reason: 'lookup_not_answered' } })
+}
+
+/** Said to an agent about something only the person may do: the page for it, or the Companion where there is none yet. */
+function notByAgent(env: Env, op: Op, input: unknown): never {
+  const page = op.page?.((input ?? {}) as Record<string, unknown>)
+  if (page === undefined) return fail('UNTRUSTED_SESSION', UNTRUSTED)
+  const url = doUrl(env, page)
+  return fail('UNTRUSTED_SESSION', forThePerson(url).zh, { page: url })
+}
+/**
+ * What has to hold in an organization before an operation runs there, for a call by an agent and for the person's own page alike. The caller
+ * has proved the membership and read the two pauses. `input` is not checked yet. `approved`: what a person
+ * approved before is to run, so whether it is new work is asked of that and not of what comes along with the call.
+ */
+export async function admit(env: Env, tx: Tx, op: Op, org: Pick<OrgScope, 'id' | 'permissions' | 'trusted'>, shut: { access_paused: boolean; writes_paused: boolean }, input?: unknown, approved = false): Promise<void> {
+  if (shut.access_paused && !org.permissions.has('owner')) fail('UNAVAILABLE', OWNERS_ONLY)
+  // One that is being closed has its writes paused for as long as that lasts, so nobody else is asked for this.
+  if (shut.writes_paused && op.name !== 'cancel_org_closure') await refuseWhenOver(tx, org.id, env.now())
+  if (!(op.allow ?? ['member']).some((x) => org.permissions.has(x))) fail('FORBIDDEN', '你在当前组织没有执行此操作的权限。')
+  refuseNewLearning(env, op, approved ? undefined : input)
+  if (op.sensitive && !org.trusted) notByAgent(env, op, input)
+  if (op.write && shut.writes_paused && !op.allowWhenPaused) throw paused()
+  if (op.write && !op.allowWhenPaused && await isFull(env, tx, org.id))
+    throw new AppError('QUOTA', '组织的存储额度已用完，暂时不能新增内容。读取不受影响。', { retryable: false })
+}
 
 /** Resolves who is calling and which org this one session is bound to. Never guesses an org. `seen.org` is set as soon as that org is known, for the log. */
-async function authorize(env: Env, tx: Tx, p: Principal, op: Op, requestId: string, seen: { org: string | null }): Promise<Ctx> {
+async function authorize(env: Env, tx: Tx, p: Principal, op: Op, input: unknown, requestId: string, seen: { org: string | null }, approved: boolean): Promise<Ctx> {
   const now = env.now()
   const conn = await tx.one('SELECT * FROM connections WHERE id=$1 AND user_id=$2', [p.connectionId, p.userId])
   if (!conn || conn['status'] !== 'active') return fail('UNAUTHENTICATED', '此连接已撤销，请重新授权。')
@@ -48,7 +80,9 @@ async function authorize(env: Env, tx: Tx, p: Principal, op: Op, requestId: stri
   } else {
     if (!p.contextToken) return fail('ORG_NOT_SELECTED', '请先选择这次会话使用哪个组织。')
     const c = await tx.one('SELECT * FROM contexts WHERE token_hash=$1 AND user_id=$2 AND connection_id=$3', [sha256(p.contextToken), p.userId, p.connectionId])
-    if (!c || c['closed_at'] || c['expires_at'] <= now || c['connection_epoch'] !== conn['epoch']) return fail('ORG_NOT_SELECTED', '这次会话的组织绑定已失效，请新开会话重新选择。')
+    if (!c || c['closed_at'] || c['expires_at'] <= now || c['connection_epoch'] !== conn['epoch']) return fail('ORG_NOT_SELECTED',
+      // Ending a membership closes its sessions. Whoever lost it reads the same here as in any other connection.
+      c && !await tx.one(`SELECT 1 FROM memberships WHERE org_id=$1 AND user_id=$2 AND status='active' AND epoch=$3`, [c['org_id'], p.userId, c['membership_epoch']]) ? ENDED : '这次会话的组织绑定已失效，请新开会话重新选择。')
     orgId = c['org_id']; membershipEpoch = c['membership_epoch']; contextId = c['id']; trusted = true
   }
   seen.org = orgId
@@ -58,12 +92,7 @@ async function authorize(env: Env, tx: Tx, p: Principal, op: Op, requestId: stri
      WHERE m.org_id=$1 AND m.user_id=$2`, [orgId, p.userId])
   if (!m || m['status'] !== 'active' || m['epoch'] !== membershipEpoch) return fail('ORG_NOT_SELECTED', ENDED)
   const permissions = new Set<Permission>(m['permissions'])
-  if (m['access_paused'] && !permissions.has('owner')) return fail('UNAVAILABLE', OWNERS_ONLY)
-  if (!(op.allow ?? ['member']).some((x) => permissions.has(x))) return fail('FORBIDDEN', '你在当前组织没有执行此操作的权限。')
-  if (op.sensitive && !trusted) return fail('UNTRUSTED_SESSION', UNTRUSTED)
-  if (op.write && m['writes_paused'] && !op.allowWhenPaused) return fail('UNAVAILABLE', '组织已暂停写入。')
-  if (op.write && !op.allowWhenPaused && env.storageLimit && await storedBytes(tx, orgId) >= env.storageLimit)
-    throw new AppError('QUOTA', '组织的存储额度已用完，暂时不能新增内容。读取不受影响。', { retryable: false })
+  await admit(env, tx, op, { id: orgId, permissions, trusted }, { access_paused: m['access_paused'], writes_paused: m['writes_paused'] }, input, approved)
   return withOrg(base, { id: orgId, name: m['org_name'], alias: m['alias'], permissions, membershipEpoch, rightsEpoch: m['rights_epoch'], trusted, contextId })
 }
 
@@ -72,12 +101,17 @@ async function authorize(env: Env, tx: Tx, p: Principal, op: Op, requestId: stri
  * operation waited for a lock. NOWAIT, so this never joins a deadlock: a change that is still under way
  * makes the caller try again. A row this very transaction changed is its own doing (demoting oneself).
  */
-async function stillAllowed({ tx, connection, user, org }: Ctx): Promise<void> {
-  const live = (table: string, key: string) => `SELECT 1 FROM ${table} WHERE ${key} AND (status='active' AND epoch=$3 OR xmin=pg_current_xact_id()::xid) FOR SHARE NOWAIT`
+async function stillAllowed(ctx: Ctx): Promise<void> {
+  const { tx, connection, user, org } = ctx
   if (!await tx.one(live('connections', 'id=$1 AND user_id=$2'), [connection.id, user.id, connection.epoch])) fail('UNAUTHENTICATED', '此连接已撤销，请重新授权。')
-  if (org && !await tx.one(live('memberships', 'org_id=$1 AND user_id=$2'), [org.id, user.id, org.membershipEpoch])) fail('ORG_NOT_SELECTED', ENDED)
+  if (org) await stillMember(ctx)
 }
-const ENDED = '你在该组织的访问已结束，请新开会话重新选择。'
+const live = (table: string, key: string) => `SELECT 1 FROM ${table} WHERE ${key} AND (status='active' AND epoch=$3 OR xmin=pg_current_xact_id()::xid) FOR SHARE NOWAIT`
+/** The part of it that also holds for a page, which belongs to no connection. */
+export async function stillMember({ tx, user, org }: Ctx): Promise<void> {
+  if (!await tx.one(live('memberships', 'org_id=$1 AND user_id=$2'), [org.id, user.id, org.membershipEpoch])) fail('ORG_NOT_SELECTED', ENDED)
+}
+const ENDED = '你在该组织的访问已结束，请新开会话重新选择。如果这个连接固定使用一个组织，请在这个智能体里断开 A2A.FUN 后重新连接。'
 export const OWNERS_ONLY = '组织正在核对成员和授权，暂时只有所有者可以进入。'
 
 /** A dead or foreign handle is simply no session here; org-scoped operations refuse it above. */
@@ -114,16 +148,86 @@ export async function openConfirmation(ctx: Ctx, action: string, payload: unknow
     [id, ctx.org?.id ?? null, ctx.user.id, ctx.connection.id, ctx.connection.epoch, ctx.org?.membershipEpoch ?? null, action, JSON.stringify(payload), JSON.stringify(preview), digest, expires, ctx.org?.contextId ?? null, ctx.org?.rightsEpoch ?? null])
   return { status: 'confirmation_required' as const, intent_id: id, digest, confirm_url: `${ctx.env.appOrigin}/confirm/${id}`, expires_at: expires.toISOString(), org: ctx.org?.name ?? null, preview }
 }
+/** Where the yes on the page does it, the agent is told so. A share has its own words for it. */
+/** `more`: others wait too, so this is not all. */
+const doesIt = (more: boolean): string => (more ? '请本人打开 confirm_url，核对全部内容。在那里确认就会直接执行。之后带 intent_id 再调用一次，只会得到同一份结果。'
+  : '请本人打开 confirm_url，核对全部内容。在那里确认就会直接执行，不用再做别的。之后带 intent_id 再调用一次，只会得到同一份结果。')
+/** The key under which the trusted page itself carries out what was confirmed there, on a connection fixed to one organization. */
+export const pageKey = (intentId: string): string => `page:${intentId}`
 
+/** How long a text of the person's own waits for them, in minutes: prepared before they go home, it is still there the next day. What changes the rights of others or takes data away keeps the short time. */
+export const DAY = 24 * 60
+/** What this connection prepared here and a page could still take, except for one. `texts`: only those of the person's own, which wait for a day. */
+const waiting = async (ctx: Ctx, except: string | null, texts = false): Promise<number> => (await ctx.tx.one(`SELECT count(*)::int AS n FROM confirmations WHERE user_id=$1 AND connection_id=$2 AND org_id IS NOT DISTINCT FROM $3 AND id IS DISTINCT FROM $4 AND status='pending' AND expires_at>$5
+  AND rights_epoch IS NOT DISTINCT FROM $6 AND (NOT $7 OR action=ANY($8))`, [ctx.user.id, ctx.connection.id, ctx.org?.id ?? null, except, ctx.now, ctx.org?.rightsEpoch ?? null, texts, OWN_TEXTS]))!['n']
+/** The confirmations by which a person hands in something they wrote. Only these stand on one page with a tick each. */
+export const OWN_TEXTS = ['commit_share', 'leave_question']
+/**
+ * Erases confirmations and leaves a mark why: `consumed_at` is when somebody ended it on purpose. Where rights or the connection changed instead, its time ends with it
+ * (`changed`), which `lapsed` tells the person. What only ran out has no mark. Goes before WHERE. `now`: the number of that parameter.
+ */
+export const ENDED_NOW = (now: number, changed = false): string => `UPDATE confirmations SET status='cancelled', payload=NULL, preview=NULL, ${changed ? `consumed_at=CASE WHEN expires_at>$${now} THEN $${now}::timestamptz END, expires_at=least(expires_at,$${now})` : `consumed_at=$${now}`}`
+/** Why one of status cancelled ended: by a change of rights, because its time ran out although the person had agreed, only because it ran out, or `taken`, on purpose. */
+export const ENDED_BY = `CASE WHEN c.status='cancelled' THEN CASE WHEN c.consumed_at=c.expires_at THEN 'changed' WHEN c.consumed_at IS NOT NULL THEN 'taken' WHEN c.confirmed_at IS NOT NULL THEN 'agreed' ELSE 'late' END END`
+/** For so many days the pages say that a text of the person's own ended without being handed in. */
+const TOLD_DAYS = 7
+export interface Lapsed { org: string; name: string; /** `late`: they did not confirm it in time. `agreed`: they did, and no agent handed it in. `changed`: their rights or the connection changed. */ why: 'late' | 'agreed' | 'changed'; at: Date }
+/** The rows behind `lapsed`, for a statement that counts them as well. */
+export const LAPSED = `FROM confirmations c JOIN orgs o ON o.id=c.org_id JOIN memberships m ON m.org_id=c.org_id AND m.user_id=c.user_id AND m.status='active'
+    WHERE c.user_id=$1 AND c.action=ANY($2) AND c.expires_at<=$3 AND c.expires_at>$4 AND (c.status IN ('pending','confirmed') OR c.status='cancelled' AND (c.consumed_at IS NULL OR c.consumed_at=c.expires_at))
+      -- Before texts waited for a day they had a few minutes, and nothing was noted about how those ended.
+      AND NOT c.expires_at-c.created_at BETWEEN interval '0' AND interval '15 minutes'`
+export const lapsedParams = (userId: string, now: Date): unknown[] => [userId, OWN_TEXTS, now, new Date(now.getTime() - TOLD_DAYS * DAY * 60_000)]
+/** Texts of this person's own that ended by themselves, the last one first, without anything of what they said. Nobody ended these on purpose, so somebody may still believe that they were sent. */
+export async function lapsed(tx: Tx, userId: string, now: Date): Promise<Lapsed[]> {
+  return (await tx.rows(`SELECT c.org_id AS org, o.name, c.expires_at AS at, CASE WHEN c.consumed_at IS NOT NULL THEN 'changed' WHEN c.confirmed_at IS NOT NULL THEN 'agreed' ELSE 'late' END AS why
+    ${LAPSED} ORDER BY c.expires_at DESC, c.id LIMIT 50`, lapsedParams(userId, now))) as Lapsed[]
+}
+/** So many texts stand in one group of the page. More than that nobody reads. Other approvals are not limited here: they end after some minutes. */
+export const MOST_TEXTS = 20
+export async function roomForText(ctx: Ctx): Promise<void> {
+  if (await waiting(ctx, null, true) >= MOST_TEXTS) fail('PRECONDITION', `已经有 ${MOST_TEXTS} 份在等本人确认，这一份没有保存。请先把这个地址给他，处理完那些再准备新的：${ctx.env.appOrigin}/confirm`)
+}
+/** Said to the agent when more of what it prepared waits here: one address shows all of it. */
+export async function alsoWaiting(ctx: Ctx, intentId: string): Promise<string> {
+  const n = await waiting(ctx, intentId)
+  return n ? `还有 ${n} 份也在等本人确认。不用给他几个 confirm_url，只给这一个地址，全部都在那里：${ctx.env.appOrigin}/confirm` : ''
+}
+/** Said first, however late it is: a no is not an approval that ran out. */
+export const REFUSED = '本人拒绝了这一份，没有执行，内容已清除。除非本人自己再提出，不要重新准备。'
+/** Said of one that somebody ended on purpose, where a newer one has its place: where to go on. Nothing if there is none, or none any more. */
+export async function newerOne(ctx: Ctx, intentId: string): Promise<{ message: string; confirm_url: string } | null> {
+  const id = (await ctx.tx.one(`SELECT ${NEWER} AS id FROM confirmations c WHERE c.id=$1 AND c.user_id=$2 AND c.status='cancelled'`, [intentId, ctx.user.id]))?.['id']
+  return id ? { message: '这一份已由更新的一份代替，没有提交。请改用更新的那一份，它需要本人自己的确认。', confirm_url: `${ctx.env.appOrigin}/confirm/${id}` } : null
+}
+/** What an approval that the person gave already is answered with, when the very same text is prepared again: that one, and no second. */
+export const stillAgreed = <T>(ctx: Ctx, c: { id: string; digest: string; expires_at: Date }, preview: T) => (
+  { status: 'confirmation_required' as const, intent_id: c.id, digest: c.digest, confirm_url: `${ctx.env.appOrigin}/confirm/${c.id}`, expires_at: c.expires_at.toISOString(), org: ctx.org?.name ?? null, preview })
+
+export const PREPARE_AGAIN = '授权已变化，请重新预览并确认。'
+/**
+ * What this person prepared in another connection of theirs can only go on there. They get the address of its page and not "not found", but nothing of where it belongs:
+ * an agent that works in one organization is not told of another. Between the windows of one connection nothing is said, as before.
+ * Returns true if it can no longer be finished there either, as when the client signed in again meanwhile: then it is to be prepared again.
+ */
+export async function preparedElsewhere(ctx: Ctx, intentId: string): Promise<boolean> {
+  const c = await ctx.tx.one('SELECT status, expires_at FROM confirmations WHERE id=$1 AND user_id=$2 AND connection_id<>$3', [intentId, ctx.user.id, ctx.connection.id])
+  if (!c) return false
+  if (c['status'] !== 'consumed' && (!['pending', 'confirmed'].includes(c['status']) || c['expires_at'] <= ctx.now)) return true
+  return fail('PRECONDITION', '这是在本人的另一个连接里准备的，这里不能完成。请把 confirm_url 给本人核对，再回到准备它的智能体继续。', { confirm_url: `${ctx.env.appOrigin}/confirm/${intentId}` })
+}
 /** Atomically uses up a confirmation the person gave on the trusted page. */
 export async function consumeConfirmation(ctx: Ctx, action: string, intentId: string): Promise<{ id: string; payload: any; digest: string }> {
   const c = await ctx.tx.one('SELECT * FROM confirmations WHERE id=$1 AND user_id=$2 FOR UPDATE', [intentId, ctx.user.id])
-  if (!c || c['action'] !== action || c['connection_id'] !== ctx.connection.id || c['org_id'] !== (ctx.org?.id ?? null)) return fail('NOT_FOUND', '没有找到这次确认。')
-  if (c['connection_epoch'] !== ctx.connection.epoch || c['membership_epoch'] !== (ctx.org?.membershipEpoch ?? null)) return fail('CONFIRMATION_REQUIRED', '授权已变化，请重新预览并确认。')
+  if (!c || c['action'] !== action || c['connection_id'] !== ctx.connection.id || c['org_id'] !== (ctx.org?.id ?? null)) return await preparedElsewhere(ctx, intentId) ? fail('CONFIRMATION_REQUIRED', PREPARE_AGAIN) : fail('NOT_FOUND', '没有找到这次确认。')
+  if (c['connection_epoch'] !== ctx.connection.epoch || c['membership_epoch'] !== (ctx.org?.membershipEpoch ?? null)) return fail('CONFIRMATION_REQUIRED', PREPARE_AGAIN)
   if (c['status'] === 'consumed') return fail('CONFLICT', '这次确认已经使用过。')
-  if (c['expires_at'] <= ctx.now) return fail('CONFIRMATION_REQUIRED', '确认已过期，请重新预览。')
+  if (c['status'] === 'denied') return fail('CONFLICT', REFUSED)
+  if (c['expires_at'] <= ctx.now && !(c['status'] === 'cancelled' && c['consumed_at'])) return fail('CONFIRMATION_REQUIRED', '确认已过期，请重新预览。')
+  // The page shows nothing and takes no yes any more, so nobody is sent there.
+  if (c['status'] === 'pending' && c['rights_epoch'] !== (ctx.org?.rightsEpoch ?? null)) return fail('CONFIRMATION_REQUIRED', PREPARE_AGAIN)
   if (c['status'] === 'pending') return fail('CONFIRMATION_REQUIRED', '请先在安全页面核对并确认。', { confirm_url: `${ctx.env.appOrigin}/confirm/${intentId}` })
-  if (c['status'] !== 'confirmed') return fail('CONFLICT', '这次操作已取消。')
+  if (c['status'] !== 'confirmed') { const newer = await newerOne(ctx, intentId); return newer ? fail('CONFLICT', newer.message, { confirm_url: newer.confirm_url }) : fail('CONFLICT', '这次操作已取消。') }
   if (c['digest'] !== digestOf({ action, org: ctx.org?.id ?? null, payload: c['payload'] })) return fail('CONFLICT', '确认内容不一致。')
   await ctx.tx.run(`UPDATE confirmations SET status='consumed', consumed_at=$2, payload=NULL, preview=NULL WHERE id=$1`, [intentId, ctx.now])
   return { id: intentId, payload: c['payload'], digest: c['digest'] }
@@ -131,21 +235,23 @@ export async function consumeConfirmation(ctx: Ctx, action: string, intentId: st
 
 /** The only way any transport runs an operation: authorize → validate → once-only → act → audit, in one transaction. */
 export async function execute<T = any>(env: Env, principal: Principal, op: Op, input: unknown, opts: CallOptions = {}): Promise<Result<T>> {
-  const requestId = opts.requestId ?? newId('req'), seen: { org: string | null } = { org: null }
+  const requestId = opts.requestId ?? newId('req'), seen: { org: string | null } = { org: null }, most = op.lookup?.((input ?? {}) as Record<string, unknown>), ms = most?.all ?? most?.work, until = opts.until ?? (ms && Date.now() + ms)
   input = structuredClone(input)                             // previews add what they showed; the caller's object stays as it was
   try {
     const data = await env.db.tx({ user: principal.userId }, async (tx) => {
-      const ctx = await authorize(env, tx, principal, op, requestId, seen)
       const intentId = op.confirm ? opts.intentId : undefined
+      const ctx = await authorize(env, tx, principal, op, input, requestId, seen, intentId !== undefined)
+      if (!goesOn(op)) await refuseWhenStopped(tx)
       if (intentId === undefined) {
         const problems = validate(op.input, input)
         if (problems.length) fail('INVALID', '输入格式不正确。', { problems: problems.slice(0, MOST_PROBLEMS), ...(problems.length > MOST_PROBLEMS ? { more_problems: problems.length - MOST_PROBLEMS } : {}) })
       }
-      if (!op.write) return op.handler(ctx, input)
+      if (!op.write || op.explains?.(input)) return op.handler(ctx, input)
       if (op.repeatable) {
         const out = await op.handler(ctx, input)
         await ctx.audit(op.name, null)
         await stillAllowed(ctx)
+        if (ctx.org) await countStored(env, tx, ctx.org.id)
         return JSON.parse(JSON.stringify(out ?? null))
       }
       if (!opts.idempotencyKey) return fail('INVALID', '写操作需要 Idempotency-Key。')
@@ -155,34 +261,54 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
       const scopeKey = [ctx.org?.id ?? '', ctx.user.id, ctx.connection.id, intentId === undefined ? op.name : `${op.name}:approved`, opts.idempotencyKey]
       const digest = digestOf({ input: intentId === undefined ? input : null, intent: intentId ?? null })
       // A concurrent duplicate blocks here until the first commits, then reads its response.
-      const fresh = await tx.run('INSERT INTO idempotency(org_id,actor,client,operation,key,digest) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING', [...scopeKey, digest])
+      let fresh = await tx.run('INSERT INTO idempotency(org_id,actor,client,operation,key,digest) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING', [...scopeKey, digest])
       if (!fresh) {
-        const prior = await tx.one('SELECT digest, response FROM idempotency WHERE org_id=$1 AND actor=$2 AND client=$3 AND operation=$4 AND key=$5', scopeKey)
+        const prior = await tx.one('SELECT digest, response FROM idempotency WHERE org_id=$1 AND actor=$2 AND client=$3 AND operation=$4 AND key=$5 FOR UPDATE', scopeKey)
         if (prior?.['digest'] !== digest) return fail('IDEMPOTENCY_CONFLICT', '同一个幂等键对应了不同内容。')
-        // The stored copy of a pending confirmation never holds the preview, so cancelling erases it everywhere.
+        // The stored copy of a pending confirmation never holds the preview nor a title, so cancelling erases it everywhere.
         if (prior['response']?.status === 'confirmation_required') {
           // It also stays hidden once any right in the org has narrowed: it may show what the person can no longer read.
-          const c = await tx.one('SELECT preview FROM confirmations WHERE id=$1 AND rights_epoch IS NOT DISTINCT FROM $2 AND expires_at>$3', [prior['response'].intent_id, ctx.org?.rightsEpoch ?? null, ctx.now])
-          return { ...prior['response'], preview: c?.['preview'] ?? null }
-        }
-        return prior['response']
+          const c = await tx.one('SELECT status, preview, expires_at<=$3 AS late, rights_epoch IS NOT DISTINCT FROM $2 AS same FROM confirmations WHERE id=$1', [prior['response'].intent_id, ctx.org?.rightsEpoch ?? null, ctx.now])
+          if (c?.['status'] === 'denied') return fail('CONFLICT', REFUSED)
+          // Out of time, the old address leads nowhere, so it is prepared anew. One that was used or taken back in time is not: a late retry must not bring back what somebody erased.
+          if (!c?.['late'] || c['status'] === 'consumed') return { ...prior['response'], preview: c?.['same'] ? c['preview'] : null, ...(c?.['status'] === 'cancelled' ? { next: '这一份已经取消，或者已由更新的一份代替，不能再确认。不要再把它的 confirm_url 给本人。' } : {}) }
+          fresh = 1
+        } else if (op.answersAnew) {
+          const out = await op.handler(ctx, input)
+          await stillAllowed(ctx)
+          return JSON.parse(JSON.stringify(out))
+        } else return prior['response']
       }
       let out: unknown
-      const ask = op.confirm && intentId === undefined ? await op.confirm(ctx, input) : null
+      const place = op.place && intentId === undefined ? await takePlace(ctx, op.name, op.place(input)) : null
+      const ask = op.confirm && intentId === undefined && !place?.still ? await op.confirm(ctx, input) : null
       // Clients rely on that mark to know when they must show the person the text themselves.
-      if (op.confirm && intentId === undefined && !ask && !op.confirmSometimes) throw new Error(`${op.name}: confirm returned null without confirmSometimes`)
-      if (ask) {
-        out = await openConfirmation(ctx, op.name, input, ask.preview, ask.ttlMinutes)
+      if (op.confirm && intentId === undefined && !ask && !place?.still && !op.confirmSometimes) throw new Error(`${op.name}: confirm returned null without confirmSometimes`)
+      const more = leftOver(place), notice = place ? `${placed(place, false)}${place.named === 'sent' ? '前一个问题已经留给组织，保持不变。要收回它，请用 withdraw_question。' : ''}` : ''
+      if (place?.still) out = { ...stillAgreed(ctx, place.still, place.still.preview), ...(notice ? { notice } : {}), ...more, next: `本人已经确认过内容完全相同的这一份，不用再确认。请带 intent_id 再调用一次。${place.left.length ? LEFT_OVER : ''}` }
+      else if (ask) {
+        const took = place?.took.length ? { took: place.took } : {}, shown = place?.replaces.length ? { ...ask.preview, replaces: place.replaces as unknown as Json } : ask.preview
+        const opened = await openConfirmation(ctx, op.name, { ...input as object, ...took }, shown, ask.ttlMinutes), others = await alsoWaiting(ctx, opened.intent_id), left = place?.left.length ? LEFT_OVER : ''
+        const next = `${ctx.connection.mode === 'single_org' ? doesIt(!!others) : left && '请本人打开 confirm_url，核对全部内容并确认。确认后带 intent_id 再调用一次。'}${others}${left}`
+        out = { ...opened, ...(notice ? { notice } : {}), ...more, ...(next ? { next } : {}) }
       } else {
-        const args = intentId === undefined ? input : (await consumeConfirmation(ctx, op.name, intentId)).payload
-        ctx.confirmed = intentId !== undefined
-        out = await op.handler(ctx, args)
-        await ctx.audit(op.name, null)
+        // The trusted page did it already, or is at it: once its row is free, this call gets the same answer. So does the page when the agent was faster.
+        const used = intentId !== undefined && (await tx.one('SELECT status FROM confirmations WHERE id=$1 AND user_id=$2 FOR UPDATE', [intentId, ctx.user.id]))?.['status'] === 'consumed'
+        const done = used && await tx.one('SELECT response FROM idempotency WHERE org_id=$1 AND actor=$2 AND client=$3 AND operation=$4 AND digest=$5 AND response IS NOT NULL AND $6 IN (key,$7) LIMIT 1', [...scopeKey.slice(0, 4), digest, pageKey(intentId), opts.idempotencyKey])
+        if (done) out = done['response']
+        else {
+          const args = intentId === undefined ? input : (await consumeConfirmation(ctx, op.name, intentId)).payload
+          refuseNewLearning(env, op, args)
+          ctx.confirmed = intentId !== undefined
+          out = await op.handler(ctx, args)
+          await ctx.audit(op.name, null)
+        }
       }
       await tx.run('UPDATE idempotency SET response=$6 WHERE org_id=$1 AND actor=$2 AND client=$3 AND operation=$4 AND key=$5', [...scopeKey, JSON.stringify(forReplay(out))])
       await stillAllowed(ctx)
+      if (ctx.org) await countStored(env, tx, ctx.org.id)
       return JSON.parse(JSON.stringify(out ?? null))
-    })
+    }, until ? { until, each: most?.each } : undefined)
     if (data && typeof data === 'object' && 'next_cursor' in data) {
       const { next_cursor, ...rest } = data as Record<string, unknown>
       return { data: rest as T, request_id: requestId, ...(next_cursor ? { next_cursor: String(next_cursor) } : {}) }
@@ -192,13 +318,15 @@ export async function execute<T = any>(env: Env, principal: Principal, op: Op, i
     const err = e instanceof AppError ? e : fromDatabase(e) ?? unexpected(e)
     // Refused access is attributable, by identifiers only, so that repeated attempts can be noticed.
     env.log('op.failed', { op: op.name, code: err.code, request_id: requestId, ...(REFUSALS.has(err.code) ? { connection_id: principal.connectionId, org_id: seen.org } : {}) })
-    throw err
+    throw e !== err && (err.code === 'UNAVAILABLE' || err.code === 'INTERNAL') ? unanswered(op, input, err) ?? err : err
   }
 }
 
 function forReplay(out: unknown): unknown {
   const o = out as Record<string, unknown> | null | undefined
-  return o?.['status'] === 'confirmation_required' ? { ...o, preview: null } : o ?? null
+  if (o?.['status'] !== 'confirmation_required') return o ?? null
+  const left = o['agreed_not_submitted'] as Placed['left'] | undefined
+  return { ...o, preview: null, ...(left ? { agreed_not_submitted: left.map((x) => ({ ...x, title: null })) } : {}) }
 }
 
 export const REFUSALS: ReadonlySet<string> = new Set(['FORBIDDEN', 'NOT_FOUND', 'UNTRUSTED_SESSION'])

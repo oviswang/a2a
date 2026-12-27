@@ -1,3 +1,8 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { leadsTo } from './entry.mjs'
+
 /**
  * Codex hook input (codex-rs/hooks/schema, 0.180.0). Its PostToolUse event looks the same for a
  * passing and a failing command and only the raw output would tell them apart. We do not read
@@ -6,8 +11,17 @@
 export const events = ['PostToolUse', 'Stop']
 export const locate = (raw) => ({ conversation: raw.session_id, dir: raw.cwd })
 
-const OWN = /^mcp__a2a__/
+// Codex writes the name a2a-companion with an underscore. Entries made before are called a2a.
+const OWN = /^mcp__a2a(_companion)?__/
 const CHECK = /(?:^|[\s/\\"'])a2a-companion(?:\.mjs)?["']?\s+check\s+([\w.-]{1,80})\s*$/
+/** Under which name this client also has the service itself, without us: in the person's settings, or in this project. One that is switched off there does not count. */
+export function direct(href, dir, env = process.env) {
+  const read = (file) => { try { return fs.readFileSync(file, 'utf8') } catch { return '' } }
+  for (const text of [path.join(env.CODEX_HOME ?? path.join(os.homedir(), '.codex'), 'config.toml'), path.join(dir, '.codex/config.toml')].map(read)) for (const part of text.replace(/^\s*#.*$/gm, '').split(/^\s*\[(?=\w)/m)) {
+    const name = /^mcp_servers\.(?:"([^"\n]+)"|'([^'\n]+)'|([\w-]+))\s*\]/.exec(part)?.slice(1).find(Boolean)
+    if (name && !/^\s*enabled\s*=\s*false\b/m.test(part) && leadsTo(href, { url: /^\s*url\s*=\s*(.*)$/m.exec(part)?.[1], args: /^\s*args\s*=\s*\[([^]*?)\]\s*(?:#.*)?$/m.exec(part)?.[1] })) return name
+  }
+}
 /** @param receipt takes the oldest unused exit-code record for one test, unless this signal was already counted */
 export function signal(raw, { tests, alias, receipt }) {
   const turn_alias = alias(raw.turn_id)

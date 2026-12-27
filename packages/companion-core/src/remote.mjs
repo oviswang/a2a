@@ -1,10 +1,13 @@
 /** Calls to the service: the tool list, and operations with one idempotency key per call. */
 import { createHash, randomUUID } from 'node:crypto'
+import { tell } from './lang.mjs'
 import { alive, sha256url } from './state.mjs'
 import { Offline } from './egress.mjs'
 import { LoginChanged, LoginRequired } from './oauth.mjs'
 
 const RETRIES = 2
+/** The service did not get to answer, or failed on its own side: the content may or may not have arrived. */
+export const failing = (body) => body.retryable || body.code === 'INTERNAL'
 const SESSION_HOURS = 24                                              // longer than the service keeps any session
 export class Remote {
   /** The session handle lives here, in memory only. Nothing returns it. */
@@ -29,7 +32,7 @@ export class Remote {
   }
   /** Tool names and schemas only; the list is the same for everyone. Returns true when it changed. */
   async refreshCatalog() {
-    const r = await this.#post(this.egress.resource.href, { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }, { 'mcp-protocol-version': '2025-06-18' }, { what: '读取工具列表' }, RETRIES)
+    const r = await this.#post(this.egress.resource.href, { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }, { 'mcp-protocol-version': '2025-06-18' }, { what: tell('读取工具列表', 'reading the list of tools') }, RETRIES)
     const tools = r.body?.result?.tools
     if (!Array.isArray(tools) || JSON.stringify(tools) === JSON.stringify(this.catalog)) return false
     this.state.write('catalog', tools)
@@ -68,26 +71,27 @@ export class Remote {
     const login = this.login.tokens?.client_id
     return this.state.update(this.#lookupFile, null, (l) => (l?.login === login && l.stop ? l : { login, agreed: connection?.automatic_lookup?.agreed === true }))
   }
-  /** Asked anew before each use, because the person or an owner may have switched it off elsewhere. Says nothing about the work. */
+  /** Asked anew before each use, because the person, an owner or the operator (`paused`, for one kind of client) may have switched it off elsewhere. Says nothing about the work. */
   async mayLookUp(org) {
     if (this.lookup?.stop && !(await this.stopLookup()).ok) return { agreed: false, allowed: false }
-    const r = await this.op('whoami', {}, { org })
-    return { agreed: r.ok && this.#noteLookup(r.body.data.connection).agreed, allowed: r.ok && r.body.data.connection.automatic_lookup?.allowed_by_org === true }
+    const r = await this.op('whoami', {}, { org }), says = r.body.data?.connection
+    if (!r.ok && failing(r.body)) throw new Offline()              // that is not a no
+    return { agreed: r.ok && this.#noteLookup(says).agreed, allowed: r.ok && says.automatic_lookup?.allowed_by_org === true, paused: r.ok && says.automatic_lookup?.paused === true }
   }
-  /** Off here at once, whether or not the service can be told now. */
-  async stopLookup(quiet = false) {
-    const login = this.login.tokens?.client_id
-    this.state.write(this.#lookupFile, { login, agreed: false, stop: true })
+  /** Off here at once, whether or not the service can be told now. `everywhere`: in all connections of the person, kept until the service has heard it. */
+  async stopLookup(quiet = false, everywhere = false) {
+    const login = this.login.tokens?.client_id, all = everywhere || this.lookup?.everywhere ? { everywhere: true } : {}
+    this.state.write(this.#lookupFile, { login, agreed: false, stop: true, ...all })
     this.state.remove('places')                                    // kept only for the question that automatic lookup asks
     if (quiet) return { ok: false }
-    const r = await this.op('stop_automatic_lookup', {}, { useContext: false })
+    const r = await this.op('stop_automatic_lookup', all, { useContext: false })
     if (r.ok) this.state.write(this.#lookupFile, { login, agreed: false })
     return r
   }
   /** Names are not unique. When two of this person's orgs share one, the end of the id tells them apart. */
   async nameOf(id, name) {
     const r = await this.op('list_orgs', {}, { useContext: false }).catch(() => null)
-    return r?.body.data?.organizations?.some((o) => o.name === name && o.org_id !== id) ? `${name}（${id.slice(-6)}）` : name
+    return r?.body.data?.organizations?.some((o) => o.name === name && o.org_id !== id) ? tell(`${name}（${id.slice(-6)}）`, `${name} (${id.slice(-6)})`) : name
   }
 
   // ── The session with one org ───────────────────────────────────────────────────────────

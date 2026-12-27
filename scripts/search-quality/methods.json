@@ -1,0 +1,49 @@
+{
+  "about": "Invented: the shared methods of a made-up plant nursery with shops in three countries. Written for scripts/search-quality.ts; no organization's data. `words` are what the person who shared it added for others to find it by; some have none on purpose.",
+  "things": ["喷雾器", "手推车", "温湿度计", "修枝剪", "花架", "遮阳网", "滴灌管", "育苗盘"],
+  "chores": [["领用登记", "领用{}时登记姓名和归还日期，还回时当面检查。"], ["损坏报修", "{}坏了先停用并贴上标签，再填报修单。"], ["月底清点", "每月最后一天清点{}，数量对不上当天说明。"]],
+  "methods": [
+    { "id": "root-rot", "kinds": ["plant_care", "disease_check"], "title": "烂根判断与抢救", "steps": "脱盆看根，发黑发软的剪掉，晾一天再换干土，三天内不浇水。叶子发黄但根是白的，不算烂根。", "words": ["浇水过多", "叶子发黄发蔫", "root rot", "overwatering", "รากเน่า"] },
+    { "id": "aphid", "kinds": ["plant_care", "pest_check"], "title": "蚜虫早期处理", "steps": "嫩叶背面发现小虫先隔离整盆，用肥皂水喷两遍，隔五天复查。", "words": ["嫩芽上有虫", "aphids", "sticky leaves", "アブラムシ"] },
+    { "id": "winter", "kinds": ["plant_care"], "title": "寒潮前的入棚顺序", "steps": "气温低于八度之前，先搬热带观叶，再搬多肉，最后盖草帘。", "words": ["降温防冻", "frost protection", "moving plants indoors"] },
+    { "id": "repot", "kinds": ["plant_care"], "title": "Repotting without shock", "steps": "Water the day before, keep two thirds of the old soil, choose a pot one size larger and leave it in shade for a week.", "words": ["换盆", "移栽后蔫了", "植え替え"] },
+    { "id": "label-price", "kinds": ["shop_display"], "title": "价签与系统价不一致时的处理", "steps": "以较低的一个收款，当场改价签，并把差额记入当日差异表。", "words": ["标价错误", "price tag mismatch", "ป้ายราคาไม่ตรง"] },
+    { "id": "refund", "kinds": ["customer_service"], "title": "植物枯死的赔付标准", "steps": "售出十四天内凭照片换同款一次，超过十四天只给养护建议，不退现金。", "words": ["买回去就死了", "退换货", "refund for dead plants", "hoàn tiền cây chết"] },
+    { "id": "allergy", "kinds": ["customer_service", "safety_check"], "title": "Warning customers about toxic plants", "steps": "Say it before payment when the household has cats, dogs or toddlers. Put the red card into the pot. Never call a plant harmless.", "words": ["有毒植物提醒", "宠物误食", "ペットに危険な植物"] },
+    { "id": "cold-chain", "kinds": ["delivery"], "title": "鲜切花运输温度", "steps": "装车前预冷到四度，途中每两小时记录一次，超过十度的整箱另放。", "words": ["冷链", "cut flower transport temperature", "ขนส่งดอกไม้"] },
+    { "id": "late", "kinds": ["delivery", "customer_service"], "title": "送货迟到的告知", "steps": "预计晚到三十分钟以上就先打电话，说明新的时间，由客人决定改期还是继续等。", "words": ["配送延误", "late delivery notice", "giao hàng trễ"] },
+    { "id": "import", "kinds": ["paperwork"], "title": "Phytosanitary papers for imports", "steps": "Match the botanical names on the certificate with the packing list. One name that differs stops the whole lot.", "words": ["进口检疫证明", "植物检疫", "ใบรับรองสุขอนามัยพืช"] },
+    { "id": "seed-test", "kinds": ["plant_care", "quality_check"], "title": "种子发芽率抽测", "steps": "每批取一百粒放在湿纸上，第七天数发芽的；低于八十五粒不上架。", "words": ["出芽率", "germination test", "発芽率"] },
+    { "id": "photo", "kinds": ["shop_display"], "title": "商品照片的拍摄要求", "steps": "自然光，白底，一张全株一张叶片特写，画面里放一把尺子。", "words": ["产品图", "product photo rules", "ถ่ายรูปสินค้า"] },
+    { "id": "newcomer", "kinds": ["people"], "title": "新员工第一周安排", "steps": "前两天只跟人看，第三天开始独立浇水，第五天由带教人确认三项操作。", "words": ["入职培训", "onboarding", "nhân viên mới"] },
+    { "id": "night", "kinds": ["people", "safety_check"], "title": "闭店前的安全检查", "steps": "关加热垫、锁农药柜、看后门，最后拍照发到值班表。", "words": ["关门流程", "closing checklist", "ปิดร้าน"] },
+    { "id": "pesticide", "kinds": ["safety_check"], "title": "农药稀释与防护", "steps": "戴手套和口罩，先放水再加药，按标签倍数配，剩下的不倒进下水道。", "words": ["打药比例", "diluting pesticide safely", "農薬の希釈"] },
+    { "id": "contract", "kinds": ["paperwork", "customer_service"], "title": "Renting plants to offices: what the contract must say", "steps": "Who waters, how often we visit, who pays for a plant that dies, and one month of notice for both sides.", "words": ["绿植租摆合同", "办公室租花", "観葉植物レンタル"] },
+    { "id": "soil", "kinds": ["plant_care"], "title": "多肉配土比例", "steps": "颗粒七成，泥炭三成，拌少量缓释肥。拌好捏一把，松手就散才合适。", "words": ["肉肉用什么土", "succulent soil mix", "多肉植物の土"] },
+    { "id": "discount", "kinds": ["shop_display"], "title": "临期花束的折扣", "steps": "第三天起七折，第五天起半价，花瓣掉落的不再出售，送去做堆肥。", "words": ["打折清仓", "markdown for old bouquets", "giảm giá hoa cũ"] },
+    { "id": "complaint", "kinds": ["customer_service"], "title": "差评的回复顺序", "steps": "先道歉，再问清哪一天哪一盆，最后给一个可以做到的办法。不在公开评论里争对错。", "words": ["网上投诉", "answering a bad review", "ตอบรีวิวไม่ดี"] },
+    { "id": "water-th", "kinds": ["plant_care"], "title": "ตารางรดน้ำต้นไม้ในร้านช่วงหน้าร้อน", "steps": "รดน้ำก่อนเก้าโมงเช้าและหลังห้าโมงเย็น ถ้าดินยังชื้นให้ข้ามไปหนึ่งรอบ พนักงานต้องเขียนเวลาที่รดลงในตาราง", "words": ["หน้าร้อนรดน้ำกี่ครั้ง", "summer watering schedule", "夏天浇水时间"] },
+    { "id": "wrap-th", "kinds": ["shop_display"], "title": "การห่อช่อดอกไม้ให้ลูกค้า", "steps": "ตัดก้านเฉียง ห่อสำลีชุบน้ำที่ปลายก้าน แล้วใช้กระดาษสองชั้น ผูกโบว์ให้แน่นก่อนส่งให้ลูกค้า", "words": ["ห่อช่อดอกไม้", "bouquet wrapping", "包花束"] },
+    { "id": "cash-th", "kinds": ["paperwork"], "title": "การนับเงินสดตอนปิดกะ", "steps": "นับเงินสองคน เขียนยอดลงในสมุด ถ้าไม่ตรงให้แจ้งผู้จัดการก่อนออกจากร้าน", "words": ["ปิดกะ", "cash count at end of shift", "交班点钞"] },
+    { "id": "fert-vi", "kinds": ["plant_care"], "title": "Bón phân cho cây trong nhà", "steps": "Pha loãng một nửa so với nhãn, bón hai tuần một lần vào mùa xuân, không bón khi đất còn khô.", "words": ["phân bón", "feeding indoor plants", "室内植物施肥"] },
+    { "id": "gift-vi", "kinds": ["shop_display"], "title": "Gói quà cây để bàn cho khách", "steps": "Lau sạch chậu, thêm thẻ hướng dẫn chăm sóc, buộc ruy băng và để khách chọn màu giấy.", "words": ["gói quà", "gift wrapping", "礼品包装"] },
+    { "id": "mist-id", "kinds": ["plant_care"], "title": "Menyemprot daun pakis setiap pagi", "steps": "Semprot daun sebelum jam sembilan dengan air suhu ruangan. Jangan menyemprot bunga, karena akan cepat busuk.", "words": ["kelembapan pakis", "misting ferns", "蕨类喷雾"] },
+    { "id": "return-ja", "kinds": ["customer_service"], "title": "鉢の交換を頼まれたときの対応", "steps": "購入から七日以内で割れや欠けがあれば同じ鉢と交換する。色の好みだけの場合は差額をいただく。", "words": ["鉢 交換", "exchanging a pot", "花盆换货"] },
+    { "id": "orchid", "kinds": ["plant_care"], "title": "การดูแลกล้วยไม้หลังดอกโรย", "steps": "ตัดก้านดอกเหนือข้อที่สอง ลดน้ำครึ่งหนึ่ง และวางในที่ร่มจนกว่าจะมีรากใหม่", "words": ["兰花花谢之后", "orchid after flowering", "蘭の花後"] },
+    { "id": "bonsai", "kinds": ["plant_care"], "title": "盆栽の針金かけ", "steps": "枝の太さの三分の一の針金を四十五度で巻く。食い込む前に外し、傷には癒合剤を塗る。", "words": ["盆景蟠扎", "wiring a bonsai", "ดัดบอนไซ"] },
+    { "id": "stock", "kinds": ["paperwork"], "title": "Theo dõi hàng sắp hết", "steps": "Mỗi sáng thứ hai xem các mặt hàng còn dưới mười chậu và đặt thêm trước mười giờ.", "words": ["补货提醒", "reorder point", "low stock"] },
+    { "id": "workshop", "kinds": ["people", "customer_service"], "title": "插花课的材料准备", "steps": "按报名人数多备两份，剪刀一人一把，提前一小时把花醒好。", "words": ["体验课备料", "flower arranging class", "ワークショップの準備"] },
+    { "id": "water-bill", "kinds": ["paperwork"], "title": "水费突然变高时先查哪里", "steps": "先看定时阀有没有卡住，再比对水表夜间读数，夜里还在走就是漏水。", "words": ["漏水排查", "water leak", "น้ำรั่ว"] }
+  ],
+  "unusable": [
+    { "id": "old-licence", "state": "expired", "title": "玫瑰品种权使用说明", "steps": "玫瑰品种权的使用说明。", "words": ["rose variety rights"] },
+    { "id": "draft", "state": "candidate", "title": "母亲节促销草案", "steps": "母亲节促销草案。", "words": ["mother's day campaign"] },
+    { "id": "private", "state": "restricted", "title": "店长薪酬表", "steps": "店长薪酬。", "words": ["manager salary"] },
+    { "id": "foreign", "state": "foreign", "title": "另一家的批发底价", "steps": "批发底价。", "words": ["wholesale floor price"] }
+  ],
+  "waiting": [
+    { "id": "aphid-next", "like": "aphid", "title": "蚜虫早期处理 蚜虫 嫩芽上有虫 aphids" },
+    { "id": "refund-next", "like": "refund", "title": "植物枯死的赔付标准 赔付 退换货" },
+    { "id": "soil-next", "like": "soil", "title": "多肉配土比例 多肉 配土 肉肉用什么土" }
+  ]
+}

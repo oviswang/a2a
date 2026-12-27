@@ -8,8 +8,8 @@ export type Obj = Record<string, any>
 export const text = (maxLength = 200, more: Obj = {}) => ({ type: 'string', minLength: 1, maxLength, ...more })
 export const array = (items: Obj, maxItems = 20) => ({ type: 'array', items, maxItems, uniqueItems: true })
 export const input = (properties: Obj, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false })
-export const REF = text(100, { description: 'One fixed version such as skill@2. Floating names like "latest" are refused.' })
-export const APPLICABILITY = { ...input({ task_kinds: array(text(80)), languages: array(text(40)), markets: array(text(40)) }), description: 'Where this has been shown to hold. task_kinds are short codes such as subtitle_check: they are how agents find it. Use "*" only when it truly holds everywhere; a success case may not.' }
+export const REF = text(100, { description: 'One fixed version such as skill@2, never "latest".' })
+export const APPLICABILITY = { ...input({ task_kinds: array(text(80)), languages: array(text(40)), markets: array(text(40)) }), description: 'Where this has been shown to hold. task_kinds are short codes such as subtitle_check: they are how agents find it. languages and markets are codes such as zh and sg from the work this comes from, or "*" where they make no difference, never for a success case. Do not ask: the person sees them in the preview.' }
 
 export const fixedRef = (ref: string): { id: string; revision: number } => parseRef(ref) ?? fail('INVALID', '请使用固定版本，例如 skill@2。')
 export type Version = Row & { access: AssetAccess }
@@ -26,14 +26,16 @@ export async function readable(ctx: Ctx, ref: string, listed = false): Promise<V
 export const bodyOf = (v: Row): Obj => ({ payload: v['payload'], details: v['details'] ?? null })
 /** What stands in place of a step that is only shown once an earlier check is confirmed. */
 export const LATER = '稍后可见'
+/** The same word as agents get it, see apps/service/messages.ts. */
+export const LATER_EN = 'Shown later'
 /** Whether this reader is among those such steps are kept from. Whoever wrote or judges the workflow has to see all of it. */
 export const holdsBack = (ctx: Ctx, v: Version): boolean => v['kind'] === 'workflow' && !v.access.can_review && v['author_id'] !== ctx.user.id && !!v['details']?.ordered_steps?.some((s: Obj) => s['reveal_after'])
 /** bodyOf() for this reader. */
 export const bodyFor = (ctx: Ctx, v: Version): Obj => (!holdsBack(ctx, v) ? bodyOf(v) : { payload: v['payload'], details: { ...v['details'], ordered_steps: v['details'].ordered_steps.map((s: Obj) => (s['reveal_after'] ? { ...s, action: LATER } : s)) } })
-/** All that a method which may only be called shows to people who may not read it: what goes in and what comes out. */
+/** All that a method which may only be called shows to people who may not read it: what goes in, what comes out, and the words it is found by. */
 export const contractOf = (v: { payload: Obj; details?: Obj | null }): Obj => {
   const only = (o: Obj | null | undefined, ...keys: string[]) => Object.fromEntries(keys.flatMap((k) => (o?.[k] === undefined ? [] : [[k, o[k]]])))
-  return { payload: only(v.payload, 'inputs', 'outputs'), details: only(v.details, 'input_schema', 'output_schema') }
+  return { payload: only(v.payload, 'inputs', 'outputs'), details: only(v.details, 'input_schema', 'output_schema', 'search_words') }
 }
 export const refOf = (v: Row): string => formatRef(v['asset_id'], v['revision'])
 
@@ -52,6 +54,11 @@ export async function holdMembers(ctx: Ctx, ids: string[], since: Obj = {}): Pro
   await ctx.tx.lock(`members:${ctx.org.id}`)
   return ctx.tx.rows(`SELECT user_id, permissions, joined_at IS NOT DISTINCT FROM ($3::jsonb->>user_id)::timestamptz AS stayed FROM memberships WHERE org_id=$1 AND user_id=ANY($2) AND status='active'`, [ctx.org.id, ids, JSON.stringify(since)])
 }
+/** The licenses somebody may choose for sharing now, as list_licenses gives them to members. `exporting`: only those that allow export. */
+export const licensesNow = async (ctx: Ctx, exporting = false): Promise<Obj[]> => (await ctx.tx.rows(`SELECT license_id, label, purposes, can_modify, can_download, can_export, valid_until FROM licenses
+  WHERE org_id=app_org() AND status='active' AND can_read AND valid_from<=$1 AND (valid_until IS NULL OR valid_until>$1) AND (can_export OR NOT $2) ORDER BY license_id LIMIT 50`, [ctx.now, exporting])).map((l) => ({ ...l, valid_until: l['valid_until']?.toISOString() ?? null }))
+/** Whether this person finds nothing at all here that may be used now. */
+export const nothingUsable = async (ctx: Ctx): Promise<boolean> => !(await ctx.tx.one('SELECT 1 FROM asset_access($1,$2,$3) WHERE usable LIMIT 1', accessParams(ctx)))
 export async function activeLicense(ctx: Ctx, licenseId: string): Promise<Row> {
   const l = await ctx.tx.one('SELECT * FROM licenses WHERE org_id=$1 AND license_id=$2', [ctx.org.id, licenseId])
   if (!l) return fail('NOT_FOUND', '没有找到这份许可。请先用 list_licenses 查看可用的许可。')
@@ -86,5 +93,29 @@ export async function openConflicts(ctx: Ctx, id: string, revision: number): Pro
      LEFT JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision
      WHERE mine.org_id=app_org() AND mine.issue_type='conflict' AND mine.status<>'closed' AND mine.target_type='asset' AND mine.target_id=$4 AND mine.target_rev=$5
      ORDER BY v.asset_id, v.revision`, [...accessParams(ctx), id, revision])
-  return rows.map((r) => ({ issue_id: r['issue_id'], other: { ref: refOf(r), statement: r['details']?.statement ?? null, source: r['payload'].source ?? null, valid_from: r['payload'].valid_from ?? null, valid_until: r['details']?.valid_until ?? null } }))
+  return rows.map((r) => ({ issue_id: r['issue_id'], other: { ref: refOf(r), statement: r['details']?.statement ?? r['payload'].rubric ?? null, source: r['payload'].source ?? null, valid_from: r['payload'].valid_from ?? null, valid_until: r['details']?.valid_until ?? null } }))
 }
+
+/** The versions that some access rows `a` are about, as `v`, with the license as `l`, the details as `d` and, for a resource, what it is itself used under as `u`. */
+export const versionsOf = (access: string): string => `${access} a JOIN asset_versions v ON v.org_id=app_org() AND v.asset_id=a.asset_id AND v.revision=a.revision
+  JOIN licenses l ON l.org_id=v.org_id AND l.license_id=v.license_id LEFT JOIN asset_details d ON d.org_id=v.org_id AND d.asset_id=v.asset_id AND d.revision=v.revision
+  LEFT JOIN licenses u ON v.kind='resource' AND u.org_id=v.org_id AND u.license_id=d.details->>'rights_ref'`
+/** Takes accessParams() as its first three parameters. */
+export const READABLE = versionsOf('asset_access($1,$2,$3)')
+/** The earliest end of the license, given as `license_until`, the content or the resource. */
+export const validUntil = (v: Row): string | null => [v['license_until']?.toISOString(), v['details']?.valid_until, v['kind'] === 'resource' ? v['payload'].expires_at : null]
+  .filter((x): x is string => typeof x === 'string').sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null
+/** Deliberately high, because the reader's tokenizer is unknown. For lists of names and titles, whose ids take more than their letters say. */
+export function estimateHigh(s: string): number {
+  let ascii = 0
+  for (const c of s) if (c.charCodeAt(0) < 128) ascii++
+  return Math.ceil(ascii / 3 + ([...s].length - ascii) * 1.5)
+}
+/** For running text, as in a card or a method: one for each sign of Chinese, Japanese, Korean, Hindi or Thai, less for a letter of another alphabet, more for an emoji. */
+export function estimateTokens(s: string): number {
+  let n = 0
+  for (const c of s) { const at = c.codePointAt(0)!; n += at < 0x80 ? 1 / 3 : at < 0x800 ? 0.7 : at < 0x10000 ? 1 : 1.5 }
+  return Math.ceil(Math.round(n * 1e6) / 1e6)
+}
+/** At most `most` signs. Never cut inside of one: half an emoji is no text, and a database refuses it. */
+export function shortened(s: string, most = 120): string { const signs = [...s]; return signs.length > most ? signs.slice(0, most - 1).join('') + '…' : s }

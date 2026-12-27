@@ -26,7 +26,7 @@ export class Workspace {
   }
   enable(dir, { tests = [], environment = 'local' } = {}) {
     const id = this.state.alias('project', real(dir))
-    this.state.update('projects', {}, (p) => { p[id] = { orgs: [], ...p[id], paused: false, environment, tests: tests.map(({ ref, command }) => ({ ref, command: command.trim() })) } })
+    this.state.update('projects', {}, (p) => { p[id] = { orgs: [], ...p[id], environment, tests: tests.map(({ ref, command }) => ({ ref, command: command.trim() })) } })
     return id
   }
   /** Turning a project off also drops what was noticed in it. */
@@ -37,11 +37,6 @@ export class Workspace {
     for (const s of this.state.list('signals')) if (s.startsWith(p.id)) this.state.remove(`signals/${s}`)
     this.state.receipts.remove(p.id)
     return true
-  }
-  setPaused(dir, paused) {
-    const p = this.project(dir)
-    if (p) this.state.update('projects', {}, (all) => { all[p.id].paused = paused })
-    return !!p
   }
   /** Remembered only after the person approved the binding on the trusted page. A project without reminders is remembered only for `lookup`, someone who agreed to automatic lookup, and by its hashed path. */
   remember(dir, person, org, lookup = false) {

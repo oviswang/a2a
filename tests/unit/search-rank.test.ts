@@ -1,0 +1,57 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { MOST_TERMS, asked, fold, nearest, scores, spellings } from '#domain/assets/rank.ts'
+
+const texts = (...said: string[]) => asked(said).terms.map((t) => t.text)
+/** What `query` is worth for each document, as [title, body, search words]; found the way the database does it. */
+function rank(said: string[], docs: [string, string, string?][]): (number | null)[] {
+  const q = asked(said), at = (body: string) => q.terms.flatMap((t, i) => (t.word ? new RegExp(`(?<![a-z0-9])${t.text.replace('.', '\\.')}`).test(fold(body)) : fold(body).includes(t.text)) ? [i] : [])
+  return scores(q, docs.map(([title, body, words]) => ({ head: at(title), words: at(words ?? ''), body: at(body) })), docs.length)
+}
+
+test('accents, width, capitals and compatibility letters are one spelling', () => {
+  assert.equal(fold('ＱＡ Étalonné PHỤ ĐỀ ﾁｪｯｸ Ł'), 'qa etalonne phu de チェック l')
+  assert.deepEqual(texts('CAPTIONS'), texts('ｃａｐｔｉｏｎ'))
+})
+test('letters that are left out or written in another way are one spelling too, and different words stay different', () => {
+  for (const same of [['إدارة', 'ادارة', 'اداره', 'إِدَارَة'], ['کیفی', 'كيفي', 'كيفى'], ['می‌روم', 'میروم'], ['काग़ज़', 'कागज'], ['हिन्दी', 'हिंदी'], ['জাতীয়', 'জাতীয়'], ['হঠাৎ', 'হঠাত্'], ['Straße', 'STRASSE', 'STRAẞE', 'strasse']]) assert.equal(new Set(same.map(fold)).size, 1, same.join())
+  assert.equal(new Set(['ساب', 'صاب', 'কাল', 'খাল', 'काल', 'खाल', 'জাতীয', 'জাতীয়'].map(fold)).size, 8)
+  assert.deepEqual([spellings(['Häufigkeit']), spellings(['Haeufigkeit', 'Steuer']), spellings(['caption overlap', 'Tuer', 'queue'])], [['Haeufigkeit'], ['Haufigkeit'], []])
+  assert.deepEqual(nearest(['Prüfung'], ['beleg_pruefung', 'andere']).near, ['beleg_pruefung']); assert.deepEqual(nearest(['pruefung'], ['beleg_prüfung', 'andere']).near, ['beleg_prüfung'])
+})
+test('endings do not matter, words of grammar do not count, and scripts without spaces are cut into pieces', () => {
+  assert.deepEqual([texts('expiry')[0], texts('overlapping')[0], texts('deliveries')[0]], ['expir', 'overlap', 'deliver'])
+  assert.deepEqual(texts('What is the rule for this?'), ['rule']); assert.deepEqual(texts('the who').slice(0, 2), ['the', 'who'], 'unless there is nothing else')
+  assert.deepEqual(texts('字幕检查'), ['字幕', '幕检', '检查']); assert(texts('คำบรรยาย').every((t) => [...t].length === 3))
+  const long = asked(['春夏秋冬梅兰竹菊'.repeat(30) + [...Array(200)].map((_, i) => ` w${i}x`).join(''), 'caption overlap'])
+  assert(long.terms.length <= MOST_TERMS); assert(long.terms.some((t) => t.text === 'overlap'), 'a long question leaves room for the other wordings')
+})
+test('rare words count more than common ones, a title more than a body, and neighbours more than scattered words', () => {
+  const many = (n: number): [string, string][] => Array.from({ length: n }, (_, i) => [`设备检查 ${i}`, '逐项检查'])
+  const [rare, common] = rank(['押韵 检查'], [['押韵', ''], ['检查', ''], ...many(12)]); assert(rare! > (common ?? 0))
+  const [title, body] = rank(['押韵'], [['押韵', ''], ['其他', '押韵'], ...many(12)]); assert(title! > body!)
+  const [near, far] = rank(['caption overlap'], [['caption overlap', ''], ['overlap in a caption', ''], ...many(12)]); assert(near! > far!)
+})
+test('one weak word in common shows nothing, unless it is all that was asked for', () => {
+  const docs: [string, string][] = [['咖啡豆烘焙记录', ''], ...Array.from({ length: 14 }, (_, i): [string, string] => [`设备检查 ${i}`, ''])]
+  assert(rank(['检查太阳能板的清洗周期', '太阳能 检查'], docs).every((s) => s === null))
+  assert.equal(rank(['检查'], docs).filter((s) => s !== null).length, 14)
+  assert.deepEqual(rank(['停车场在哪里'], docs).filter((s) => s !== null), [])
+})
+test('with only a few methods, no word is called common: a new organization finds its first method by a good part of its name', () => {
+  const first: [string, string] = ['字幕时轴校验', '上一句没有消失，下一句已经出现，标出时间码重叠的两条字幕'], english: [string, string] = ['Caption timing check', 'Mark two captions that overlap in time']
+  for (const said of ['检查字幕时轴', '字幕时间码重叠', '时轴校验怎么做']) { const [s] = rank([said], [first]); assert(s !== null, said) }
+  for (const said of ['how to check caption overlap', 'captions overlapping']) { const [s] = rank([said], [english]); assert(s !== null, said) }
+  const [timing, font] = rank(['字幕时轴 检查'], [first, ['字幕导出格式', '导出字幕时用 srt'], ['字幕字体规范', '统一用思源黑体']]); assert(timing! > (font ?? 0))
+  assert.deepEqual(rank(['停车场在哪里', 'parking'], [first, english]), [null, null], 'still nothing for something else')
+})
+test('what every method says is found when nothing else was asked for', () => {
+  const all = Array.from({ length: 30 }, (_, i): [string, string] => [`方法 ${i}`, '字幕时间码重叠要标出']); assert(rank(['字幕重叠'], all).every((s) => s !== null))
+})
+test('words that a method carries to be found by never pass one that is called so', () => {
+  const others = Array.from({ length: 20 }, (_, i): [string, string] => [`设备领用登记 ${i}`, '登记姓名'])
+  for (const said of [['字幕时轴校验'], ['caption timing'], ['字幕时轴校验', '片尾名单核对']]) {
+    const [carries, called] = rank(said, [['我的方法', '', '字幕时轴校验 | 片尾名单核对 | caption timing check'], ['字幕时轴校验 caption timing check 片尾名单核对', ''], ...others]); assert(called! > carries!, said.join()); assert(carries! > 0)
+  }
+  const [carries, body] = rank(['字幕时轴校验'], [['我的方法', '', '字幕时轴校验'], ['另一个方法', '字幕时轴校验'], ...others]); assert(carries! > body!, 'but it does pass one that only mentions them')
+})

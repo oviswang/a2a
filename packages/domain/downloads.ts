@@ -5,6 +5,7 @@
 import type { Env } from '#core/types.ts'
 import type { Tx, Row } from '#core/db.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
+import { refuseWhenStopped } from '#core/stop.ts'
 import { newSecret, sha256 } from '#core/util.ts'
 import { listOwnOrgs } from '#core/trusted.ts'
 import { stopReason } from '#domain/exports/checks.ts'
@@ -31,7 +32,7 @@ async function whileDownloadable<T>(env: Env, userId: string, org: string, find:
     if (x['status'] !== 'ready') return fail('CONFLICT', ['queued', 'building'].includes(x['status']) ? '导出还没有准备好。' : '这个导出已失效，请重新导出。')
     const why = await stopReason(tx, x, env.now())
     if (why === 'exports_paused') return fail('UNAVAILABLE', '组织已暂停导出。')      // a pause can be lifted; keep the package
-    if (!why) return { ok: await use(tx, x) }
+    if (!why) { await refuseWhenStopped(tx); return { ok: await use(tx, x) } }
     await endExport(tx, x['export_id'], 'blocked', why)
     await auditExport(tx, org, userId, 'export.blocked', x['export_id'], { reason: why })
     await tx.run(`INSERT INTO outbox(org_id,topic,event_key) VALUES ($1,'export.discard',$2) ON CONFLICT DO NOTHING`, [org, x['export_id']])

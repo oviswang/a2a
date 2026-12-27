@@ -3,24 +3,25 @@
  * A model can ask for these; only a dialog the client shows, or the person's own terminal, can answer.
  */
 import { randomBytes } from 'node:crypto'
+import { tell } from './lang.mjs'
 
 export const PERMISSIONS = {
-  manual_mcp: '连接 A2A.FUN，并在你开口时查找',
-  read_recommendations: '在你开口时，按任务类别接收组织推荐',
-  project_discovery: '在选定的项目里留意检查结果',
-  personal_submission: '向这个组织提交你选定的内容',
-  feedback_return: '把使用记录和反馈发回这个组织',
-  business_archive: '业务正式归档（由组织在服务端另行授权，本机不经手）',
+  manual_mcp: () => tell('连接 A2A.FUN，并在你开口时查找', 'connect to A2A.FUN, and look things up when you ask'),
+  read_recommendations: () => tell('在你开口时，按任务类别接收组织推荐', 'suggestions by kind of task, when you ask'),
+  project_discovery: () => tell('在选定的项目里留意检查结果', 'notice results of checks in the projects you chose'),
+  feedback_return: () => tell('把使用记录和反馈发回这个组织', 'send back that you used something'),
+  business_archive: () => tell('业务正式归档（由组织在服务端另行授权，本机不经手）', 'formal business archive (authorized by the organization on the service, not handled here)'),
 }
 const TTL = 10 * 60_000
 
+const DECISION = { zh: ['不同意', '同意'], en: ['No', 'Yes'] }
 /**
  * A yes/no dialog in which pressing Enter without reading never means yes. Claude Code starts on
  * Decline when there is nothing to fill in; Codex starts on Allow, so it gets a list starting with no.
  */
 export const dialog = (client, message) => ({ message, requestedSchema: client === 'codex'
-  ? { type: 'object', properties: { decision: { type: 'string', title: '你的决定', enum: ['不同意', '同意'] } }, required: ['decision'] } : { type: 'object', properties: {} } })
-export const saidYes = (client, r) => r?.action === 'accept' && (client !== 'codex' || r.content?.decision === '同意')
+  ? { type: 'object', properties: { decision: { type: 'string', title: tell('你的决定', 'Your decision'), enum: tell(DECISION.zh, DECISION.en) } }, required: ['decision'] } : { type: 'object', properties: {} } })
+export const saidYes = (client, r) => r?.action === 'accept' && (client !== 'codex' || [DECISION.zh[1], DECISION.en[1]].includes(r.content?.decision))
 
 /**
  * Whether a dialog shows all of a text. Claude Code 2.1.358 shows three lines however tall the terminal is and

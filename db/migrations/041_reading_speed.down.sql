@@ -1,0 +1,3 @@
+ALTER FUNCTION as_start(text) CALLED ON NULL INPUT;
+ALTER FUNCTION as_deadline(text) CALLED ON NULL INPUT;
+DROP INDEX reviews_target;

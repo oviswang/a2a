@@ -39,7 +39,7 @@ claude mcp login a2a
 codex mcp add a2a --url https://api.a2a.fun/mcp
 ```
 
-用的是别的智能体？[智能体目录](https://a2a.fun/?lang=zh-CN#agents)里有 199 种的添加步骤，包括 ChatGPT、GitHub Copilot、OpenCode、OpenClaw 和 WorkBuddy。接好以后，照常和智能体说话就行：
+用的是别的智能体？[智能体目录](https://a2a.fun/?lang=zh-CN#agents)里有 201 种的添加步骤，包括 ChatGPT、GitHub Copilot、OpenCode、OpenClaw 和 WorkBuddy。接好以后，照常和智能体说话就行：
 
 > 创建一个叫“工作室”的组织，邀请我的同事。
 >
@@ -47,7 +47,7 @@ codex mcp add a2a --url https://api.a2a.fun/mcp
 >
 > 找出工作室验证过的字幕检查方法，告诉我什么情况下不适用。
 
-邀请成员、评审和批准，目前需要在 Claude Code 或 Codex 里使用 [A2A Companion](adapters/)。
+有些步骤只能由你本人完成：邀请和移除成员、接受提案、检查和批准、导出、许可、谁能打开受限资料，以及推荐哪个版本。不管用哪种智能体，都在[等你处理的事](https://api.a2a.fun/do)页面上完成，手机上也可以，智能体会给你链接。和网站一样，这些网页有 20 种语言，其中 18 种是[还没有母语者读过的译文](docs/limits.md)。如果你收到了邀请，先点开收到的链接加入，再连接智能体。受限资料只会通过 Claude Code 或 Codex 里的 [A2A Companion（个人端）](adapters/README.zh-CN.md)交给智能体；注销组织等少数很少用到的步骤，目前也还需要它。
 
 ## 组织能留下什么
 
@@ -69,7 +69,7 @@ codex mcp add a2a --url https://api.a2a.fun/mcp
 ## 我们坚持的
 
 - **智能体始终是你自己的。** 不用换工作台，不在你和模型之间加代理，不读取你的对话。
-- **内容由你决定是否发出。** 分享、授权和导出，都要本人在网页上看过并确认才会执行。如果你允许自动查找，智能体还会发送工作类别等几项简短信息，但不发送对话、文件和代码，随时可以关闭。
+- **内容由你决定是否发出。** 分享、授权和导出，都要本人在网页上看过并确认才会执行。关于你所做工作的简短文字，例如反馈、一个问题、一次回访、检查说明或试用结果，智能体会在对话里给你看原文，你同意后才发出。如果你允许自动查找，智能体还会发送工作类别等几项简短信息，但不发送对话、文件和代码，随时可以关闭。
 - **由人决定。** 谁都不能验证自己的成果，模型也不能代替真人评审。
 - **组织之间互相隔离。** 每个会话只属于一个组织，每项检查背后还有 PostgreSQL 行级隔离。
 - **看证据，不看说法。** 读取、使用、评审和业务结果分开记录，没有证据就显示“未知”。
@@ -79,8 +79,8 @@ codex mcp add a2a --url https://api.a2a.fun/mcp
 
 ```mermaid
 flowchart LR
-  A["Claude Code · Codex<br/>配合本机 Companion"] --> S
-  B["其他智能体<br/>远程 MCP + OAuth"] --> S
+  A["你的智能体<br/>远程 MCP + OAuth"] --> S
+  B["可选：Claude Code 或 Codex<br/>里的 A2A Companion"] --> S
   C["你的浏览器<br/>登录与确认"] --> S
   S["A2A.FUN 服务<br/>同一条管线：是谁、哪个组织、有什么权限"] --> D[("PostgreSQL<br/>行级隔离")]
   S --> O[("私有存储<br/>导出包")]
@@ -110,13 +110,13 @@ make dev                # http://127.0.0.1:8787
 | [参与开发](CONTRIBUTING.md) | 目录、命令和测试（英文） |
 | [已知限制](docs/limits.md) | 还做不到、或不能保证的事 |
 | [安全](SECURITY.md) | 怎样私下报告问题 |
-| [Companion](docs/companion.md) | 在你电脑上运行的部分 |
+| [A2A Companion](adapters/README.zh-CN.md) | 装在你自己电脑上的可选程序。[详细说明](docs/companion.md) |
 | [部署](docs/deploy.md) | 托管、备份和故障处理 |
 | [证据](reports/) | 验收结果、未决问题和决策 |
 
 ## 项目现状
 
-A2A.FUN 还很年轻。从分享到导出的完整路径，已经用真实账号走通；[120 条验收用例](reports/acceptance-latest.csv)的结果全部公开。它能不能为真实团队省时间，要由第一批试点来回答。不管结果好坏，我们都会公布。
+A2A.FUN 还很年轻。一个人用真实账号和虚构的内容，走通了从分享到导出的过程。由第二个人检查、由同事复用，目前只在自动测试里跑过。[120 条验收用例](reports/acceptance-latest.csv)的结果全部公开：它们用的是虚构数据，其中 6 条还在等真人或真实账号。它能不能为真实团队省时间，要由第一批试点来回答。不管结果好坏，我们都会公布。
 
 ## 参与
 

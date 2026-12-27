@@ -3,19 +3,28 @@ import { arr, bool, confirmable, count, describe, is, nullable, obj, oneOf, str,
 const permissions = arr(oneOf('member', 'maintainer', 'owner')), client = oneOf('claude_code', 'codex', 'muse', 'cursor', 'chatgpt', 'other')
 const org = obj({ org_id: str, name: str }), controls = ['writes_paused', 'access_paused', 'exports_paused', 'connectors_paused', 'auto_archive', 'auto_suggest', 'background_notices']
 const binding = describe(oneOf('fixed', 'per_session'), 'fixed: authorized for one organization. per_session: every window chooses its own.')
-const lookup = describe(obj({ agreed: describe(bool, 'The person agreed that this client may look up approved methods by itself.'), agreed_at: nullable(time), allowed_by_org: describe(nullable(bool), 'null: no organization in use.') }), 'Look things up without being asked only when agreed and allowed_by_org are both true.')
+const lookup = describe(obj({ agreed: describe(bool, 'The person agreed that this client may look up approved methods by itself.'), agreed_at: nullable(time), allowed_by_org: describe(nullable(bool), 'null: no organization in use.') }, { paused: describe(is(true), 'The service paused it for this kind of client for now. Asking still works.') }), 'Look things up without being asked only when agreed and allowed_by_org are both true and nothing is paused.')
 const LOOKUP = { agreed: true, agreed_at: '2026-12-01T08:00:00.000Z', allowed_by_org: true }, manage = describe(str, 'Where the person sees, switches and ends their own connections.'), MANAGE = 'https://a2a.example/connections'
 const switches: Schema = obj(Object.fromEntries(controls.map((c) => [c, bool])))
-const attention = describe(obj({ stopped_uses: describe(count, 'Versions this person recorded a use of lately and that cannot be used now; my_affected_uses lists them.'), proposals: describe(count, 'list_submissions with waiting_for_me lists them.'), follow_ups: describe(count, 'list_due_reviews lists them.'),
-  refs: describe(arr(str), 'A few of them, by reference only.'), message: str }), 'Only when there is something to say. Tell the person once.')
-const ATTENTION = { stopped_uses: 1, proposals: 2, follow_ups: 0, refs: ['capability:subtitle-check@2', 'sub_demo0001', 'sub_demo0002'], message: '你用过的 1 个版本现在不能继续使用；2 条提案等你处理。' }
-const NOTE = '已经读到、复制或下载到本地的内容无法远程收回。', TELL = '系统不会发通知，请自己告诉对方：在智能体里添加 https://a2a.example/mcp ，用被邀请的账号登录，在授权页面上接受邀请。已经添加过的，重新连接一次。对方会看到你的名称和登录邮箱。'
+const noted = obj({ stopped_uses: describe(count, 'Versions this person recorded a use of lately and that cannot be used now; my_affected_uses lists them.'), proposals: describe(count, 'list_submissions with waiting_for_me lists them.'), follow_ups: describe(count, 'list_due_reviews lists them.'),
+  refs: describe(arr(str), 'A few of them, by reference only.'), message: str },
+{ to_check: describe(count, 'Unapproved versions that this person may review and has not judged yet. Nothing is said of what others have done.'), longest_wait_days: describe(count, 'Only when an author has waited three days or more for this person\'s check: how many, at the most. Those come first.'), to_approve: describe(count, 'Versions they judged that have what an approval needs and are theirs to approve.'), to_settle: describe(count, 'Versions that everybody has checked and that are theirs to decide on, where the checks do not settle it.'), results: describe(count, 'What became of their own proposals and versions since they were last told: accepted, returned, rejected, checked or approved. get_my_contributions has the reasons of a check.'),
+  without_maintainer: describe(count, 'For owners: things whose maintainer has left or may not look after them any more. They choose a new one on the page the message names.'),
+  own_waiting: describe(count, 'Their own work that waits for a second maintainer whom the organization does not have yet.'),
+  questions: describe(count, 'Questions that members left and this person can deal with now. list_questions lists them.'), not_handed_in: describe(count, 'Texts of their own that they prepared to share or ask and that were never handed in, since they were last told: not confirmed in time, agreed to but not submitted by an agent, or ended by a change of rights. The content is erased. The page the message names says which organization and why.'), replies: describe(count, 'Their own questions that a maintainer answered or asked back about since they were last told. my_feedback_receipts has them.'),
+  taken_over: describe(count, 'Things they looked after that an owner gave to another maintainer since they were last told.') })
+const attention = describe(noted, 'Only when there is something to say. Tell the person once.')
+/** What an ordinary lookup may bring along. */
+export const inPassing = describe({ ...noted, properties: { ...noted['properties'] as object, how: str }, required: [...noted['required'] as string[], 'how'] }, 'At most once in 20 hours for this person and organization, and only when there is something to say. how says when to mention it.')
+const ATTENTION = { stopped_uses: 1, proposals: 2, follow_ups: 0, refs: ['capability:subtitle-check@2', 'sub_demo0001', 'sub_demo0002'], message: '你用过的 1 个版本现在不能继续使用；2 条提案等你处理。可以在这里处理：https://a2a.example/do' }
+const NOTE = '已经读到、复制或下载到本地的内容无法远程收回。', TELL = '系统不会发通知。请把 invitation_text 里的文字给这位所有者看，由他自己发给对方。'
+const INVITATION = { zh: '林 邀请你加入 A2A.FUN 上的「示例工作室」。请用 zhou@demo.invalid 登录，2026-12-27 16:00（北京时间）前有效。打开链接查看并加入：https://a2a.example/do/join/inv_demo', en: '林 invited you to join "示例工作室" on A2A.FUN. Sign in with zhou@demo.invalid. Valid until 2026-12-27 16:00 (UTC+8). Open the link to see it and join: https://a2a.example/do/join/inv_demo' }
 const next = describe(str, 'Only when this connection cannot use the organization: what the person has to do for that.'), NEXT = '这个连接的组织是授权时固定的。要使用这个组织，请本人在这个客户端重新连接 A2A.FUN，并在授权页面上选择它。'
 
 export const identitySchemas: Record<string, OpDoc> = {
   whoami: {
-    output: obj({ user_id: str, alias: str, email: nullable(str), connection: obj({ connection_id: str, client, org_binding: binding, fixed_org: nullable(org), automatic_lookup: lookup }), session_org: nullable(org), manage_url: manage }),
-    example: { input: {}, data: { user_id: 'user_demo', alias: '林', email: 'lin@demo.invalid', connection: { connection_id: 'conn_demo', client: 'claude_code', org_binding: 'per_session', fixed_org: null, automatic_lookup: LOOKUP }, session_org: { org_id: 'org_demo', name: '示例工作室' }, manage_url: MANAGE } },
+    output: obj({ user_id: str, alias: str, email: nullable(str), connection: obj({ connection_id: str, client, org_binding: binding, fixed_org: nullable(org), automatic_lookup: lookup }), session_org: nullable(org), manage_url: manage }, { note: describe(str, 'Only when an organization is in use: the person has nothing left to set up.'), attention: inPassing }),
+    example: { input: {}, data: { user_id: 'user_demo', alias: '林', email: 'lin@demo.invalid', connection: { connection_id: 'conn_demo', client: 'claude_code', org_binding: 'per_session', fixed_org: null, automatic_lookup: LOOKUP }, session_org: { org_id: 'org_demo', name: '示例工作室' }, manage_url: MANAGE, note: '连接好了。照常工作就行。' } },
   },
   list_orgs: {
     output: obj({ organizations: arr(obj({ org_id: str, name: str, permissions, automatic_lookup_allowed: describe(bool, 'Its owners let members\' agents look things up by themselves.') }, { fixed_for_this_connection: bool, selected_in_this_session: bool })) }),
@@ -30,7 +39,7 @@ export const identitySchemas: Record<string, OpDoc> = {
     example: { input: {}, data: { invitations: [{ invitation_id: 'inv_demo', org_id: 'org_demo', org_name: '示例工作室', invited_by: '林', invited_by_email: 'lin@demo.invalid', permissions: ['member'], expires_at: '2026-12-27T08:00:00.000Z' }] } },
   },
   accept_invite: {
-    output: obj({ status: is('joined'), org_id: str, org_name: str, alias: str, permissions }, { next }),
+    output: confirmable(obj({ status: is('joined'), org_id: str, org_name: str, alias: str, permissions }, { in_use: describe(is(true), 'This connection had no organization and uses this one from now on.'), next: describe(str, 'What the person can do now, or has to do before this connection can use the organization.') })),
     example: { input: { invitation_id: 'inv_demo' }, data: { status: 'joined', org_id: 'org_demo', org_name: '示例工作室', alias: '周', permissions: ['member'], next: NEXT } },
   },
   decline_invite: {
@@ -38,8 +47,8 @@ export const identitySchemas: Record<string, OpDoc> = {
     example: { input: { invitation_id: 'inv_demo' }, data: { status: 'declined', org_name: '示例工作室' } },
   },
   invite_member: {
-    output: confirmable(obj({ invitation_id: str, status: is('pending'), permissions, expires_at: time, note: str })),
-    example: { input: { email: 'zhou@demo.invalid', permissions: ['member'], expires_in_hours: 72 }, data: { invitation_id: 'inv_demo', status: 'pending', permissions: ['member'], expires_at: '2026-12-27T08:00:00.000Z', note: TELL } },
+    output: confirmable(obj({ invitation_id: str, status: is('pending'), permissions, expires_at: time, invitation_text: describe(obj({ zh: str, en: str }), 'For the owner to pass on themselves. Not sent by the service.'), note: str })),
+    example: { input: { email: 'zhou@demo.invalid', permissions: ['member'], expires_in_hours: 72 }, data: { invitation_id: 'inv_demo', status: 'pending', permissions: ['member'], expires_at: '2026-12-27T08:00:00.000Z', invitation_text: INVITATION, note: TELL } },
   },
   revoke_invite: {
     output: obj({ status: oneOf('revoked', 'declined') }),
@@ -66,7 +75,7 @@ export const identitySchemas: Record<string, OpDoc> = {
     example: { input: { org_id: 'org_demo' }, data: { status: 'left', org_id: 'org_demo', org_name: '示例工作室', note: NOTE } },
   },
   assign_maintainer: {
-    output: obj({ type: oneOf('asset', 'capability'), id: str, maintainer: describe(str, 'Alias of the new maintainer.') }),
+    output: confirmable(obj({ type: oneOf('asset', 'capability'), id: str, maintainer: describe(str, 'Alias of the new maintainer.') })),
     example: { input: { type: 'asset', id: 'skill', user_id: 'user_demo' }, data: { type: 'asset', id: 'skill', maintainer: '林' } },
   },
   set_org_controls: {
@@ -74,8 +83,8 @@ export const identitySchemas: Record<string, OpDoc> = {
     example: { input: { writes_paused: true }, data: { writes_paused: true, access_paused: false, exports_paused: false, connectors_paused: false, auto_archive: false, auto_suggest: false, background_notices: false } },
   },
   request_org_closure: {
-    output: confirmable(obj({ status: is('closing'), org_name: str, closure_id: str, keep_until: time, backups: oneOf('delete_with_content', 'expire_normally'), note: str })),
-    example: { input: { keep_days: 30, backups: 'expire_normally' }, data: { status: 'closing', org_name: '示例工作室', closure_id: 'closure_demo', keep_until: '2027-01-23T08:00:00.000Z', backups: 'expire_normally', note: '写入、业务连接和导出已停止。内容还没有删除，保留期满后由服务运营方删除。' } },
+    output: confirmable(obj({ status: is('closing'), org_name: str, closure_id: str, keep_until: time, backups: is('expire_normally'), note: str })),
+    example: { input: { keep_days: 30 }, data: { status: 'closing', org_name: '示例工作室', closure_id: 'closure_demo', keep_until: '2027-01-23T08:00:00.000Z', backups: 'expire_normally', note: '写入、业务连接和导出已停止。内容还没有删除，成员在保留期内仍可以查看，期满后由服务运营方删除。' } },
   },
   cancel_org_closure: {
     output: obj({ status: is('open'), org_name: str, note: str }),
@@ -105,7 +114,7 @@ export const identitySchemas: Record<string, OpDoc> = {
     example: { input: { handle_digest: '0'.repeat(64) }, data: { status: 'closed' } },
   },
   list_connections: {
-    output: obj({ connections: arr(obj({ connection_id: str, client, org_binding: binding, automatic_lookup: lookup, created_at: time, this_connection: bool }, { fixed_org_name: nullable(str) })), manage_url: manage }),
+    output: obj({ connections: arr(obj({ connection_id: str, client, org_binding: binding, automatic_lookup: lookup, created_at: time, this_connection: bool }, { fixed_org_name: nullable(str), agent: describe(str, 'The agent behind a helper program, as that program said.'), ready: describe(is(false), 'Only where the sign-in was not completed, or it was not used for a month. It cannot be used until the person connects again.') })), manage_url: manage }),
     example: { input: {}, data: { connections: [{ connection_id: 'conn_demo', client: 'codex', org_binding: 'fixed', fixed_org_name: '示例工作室', automatic_lookup: LOOKUP, created_at: '2026-12-01T08:00:00.000Z', this_connection: true }], manage_url: MANAGE } },
   },
   revoke_connection: {
@@ -113,7 +122,7 @@ export const identitySchemas: Record<string, OpDoc> = {
     example: { input: { connection_id: 'conn_demo' }, data: { connection_id: 'conn_demo', client: 'codex', status: 'revoked' } },
   },
   stop_automatic_lookup: {
-    output: obj({ connection_id: str, client, automatic_lookup: is(false), manage_url: manage }),
-    example: { input: {}, data: { connection_id: 'conn_demo', client: 'codex', automatic_lookup: false, manage_url: MANAGE } },
+    output: obj({ connection_id: str, client, automatic_lookup: is(false), others_on: describe(count, 'How many other connections of the person still look things up.'), manage_url: manage }, { note: str }),
+    example: { input: {}, data: { connection_id: 'conn_demo', client: 'codex', automatic_lookup: false, others_on: 0, manage_url: MANAGE } },
   },
 }

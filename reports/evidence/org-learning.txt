@@ -1,0 +1,288 @@
+命令：node --test tests/integration/org-learning-rights.test.ts tests/integration/cross-module.test.ts tests/integration/identity.test.ts tests/integration/identity-isolation.test.ts tests/integration/lookup-limits.test.ts tests/integration/right-method.test.ts tests/integration/questions.test.ts tests/integration/question-pages.test.ts tests/integration/search-quality.test.ts tests/integration/conflict-told.test.ts tests/integration/beside.test.ts tests/integration/open-conversation.test.ts tests/clients/same-answers.test.ts tests/integration/correction-returns.test.ts tests/integration/receipts.test.ts tests/integration/org-learning-switch.test.ts tests/integration/review-blind.test.ts tests/integration/learning-loop.test.ts tests/integration/synthetic-pilot-scenarios.test.ts tests/integration/relay.test.ts tests/unit/pilot-check.test.ts
+时间：2026-12-27T09:24:14Z
+环境：本机，虚构数据；Node 22.24.0；PostgreSQL 16.16；提交 781f8ed
+退出码：0
+
+oidc-provider WARNING: already parsed request body detected, having upstream middleware parser is not recommended, resolving to use req.body or request.body instead
+通过 what is read: the same person, version and range, whichever way the question comes
+通过 what is refused: the same code, the same sentence and the same advice, and nothing is left behind
+通过 what is written: a repeated request counts once whichever way it comes back, and other content under its key is refused
+通过 what needs the person: the same preview, no way around the page, and one approval counts once
+通过 a preview made through the helper program is the same one, needs the same page, and is handed in once
+通过 once the membership has ended every way is shut, in the same words
+通过 two languages side by side: the method, its exception and its standard come with one reading, and each is on record as read
+通过 what is not a method has nothing beside it: a failure that was checked by a standard is not measured by it again
+通过 the standard of a human check comes along from where it stands; the general one, and a check that no longer counts, bring none
+通过 a standard whose exception is its last sentence arrives whole, or only by its title
+通过 a required part that holds for less than the method says so by itself, and one that holds for as much does not
+通过 what the reader may not have beside a method is absent, and nothing hints at it
+通过 instructions inside a counterexample stay the text of a counterexample
+通过 a version that may not be used now has nothing beside it
+通过 fifty failures of one method give one, within the size, for as many statements as one failure takes
+通过 the counterexample of a proposal stands beside the version made of it when the person was told so before confirming, and never otherwise
+通过 switched off: nothing stands beside a method, no proposal says that it will, and one confirmed meanwhile never does
+通过 the made-up place of the probe has beside its methods what the tasks of the group "beside" are about
+通过 a rule in dispute is told to whoever looks for this kind of work, reads it or works by it, and the rest of the method stays readable
+通过 who may not read the rule hears nothing of it, and a method that something else stops is not said to wait for a ruling
+通过 switched off, the lookup is what it was; that a rule is in dispute is still said where it is read
+通过 while the newest version of a rule is in dispute, the one before it is not offered in its place
+通过 two standards, or a standard and a fact, that contradict each other stop until a maintainer settles it; what a stopped standard measured no longer counts
+通过 a card says which required part does not hold for the market or language that was named
+通过 a corrected version comes back to whoever reported the problem and to their old work, which nobody touches; still not right about the same use opens it again
+通过 closed twice, both conclusions are kept, and the later one asks for another look
+通过 a contradiction settled, found again and settled again keeps both reasons and says when
+通过 issue_id says which of one's own problems is still there: it fills in the rest, and names nobody else's
+通过 written before the problem was closed and arriving after it: that is no word against the conclusion
+通过 also when something the method needs was corrected; not for another environment, a trial or the corrected version itself
+通过 those not looked at come first, half a year is enough, and a settled contradiction is no correction of a method
+通过 a corrected version one may not read is not named, and reads the same as none
+通过 old work is told to nobody else: not to other members, maintainers, owners or another organization, in no list, number, export or log
+通过 what may not be said, and what is not there, is refused and stores nothing
+oidc-provider WARNING: already parsed request body detected, having upstream middleware parser is not recommended, resolving to use req.body or request.body instead
+通过 without a recorded use the answer is that it is unknown, never that nothing is affected
+通过 a newer version leaves running work on its own; a stopped one is refused at the next step; what somebody lost is neither named nor answered
+通过 ORG_LEARNING=off: nothing new to look at and nothing recorded; receipts, opening again and the history go on
+通过 two people with the same problem each read of their own use, and a version that is lost is not named through a part they may still read
+通过 leaving erases what a person wrote about their old work; 045 cannot be taken back over what it holds, and can while it is empty
+通过 [S05] the same asset name and the same object name in two orgs: bodies, digests, pages and downloads never cross, and a member without a grant learns nothing of a restricted one
+通过 one member cannot take a verified version away from everyone by calling it a conflict
+通过 an export whose storage keeps failing is reported as failed, not left building
+通过 [I05] searching before an org is selected asks for a selection and returns no title, excerpt or count
+通过 [S01] two windows of one connection alternate a hundred requests and each only ever shows its own org
+通过 [S02] versions and links of one org are refused in the other org's window exactly as if they did not exist
+通过 [R02] Lin leaves the studio: every old studio session dies, the guild still works, and Zhou keeps using the approved version
+通过 one person, two clients: separate connections whose session handles are not interchangeable
+通过 [I02] submitting create_org again after approval leaves one org with one first owner and no departments or positions
+通过 inviting says on the page and in the result that nobody is notified
+通过 create_org refuses blank and invisible names, and a denied preview creates nothing
+通过 [I03] accepting invitations from two orgs gives two active memberships, and neither org can see the other one
+通过 [I04] revoked, expired, used and misaddressed invitations add nobody, and the ledger holds no invitation token
+通过 invitations: one open per person, decline is final, no upgrades through them, and only owners issue them
+通过 an unselected session is never offered a default, even by someone with a single org
+通过 [I06] the last owner cannot leave, be demoted or be removed, even when two owners race
+通过 ownership hand-over: the old owner can leave once someone else holds it
+通过 permission changes end the member's sessions, take effect at once, and only narrowing stales exports
+通过 org controls work while paused; a pause blocks widening but not removal
+通过 switching something on or lifting a pause waits for the owner on the trusted page; narrowing never does
+通过 closing an organization stops everything at once, keeps the content and the choice, and can be undone by an owner
+通过 assign_maintainer: an orphaned asset is listed for owners and handed to someone who can review it
+通过 leaving revokes grants, notices and tickets, bumps the rights epoch and queues the impact rebuild
+通过 user operations leave no org scope behind and cannot be pointed at a foreign org
+通过 while access is paused only owners get in, and only an owner's approval reopens it
+通过 who may create organizations, and how many, is the operator's decision, checked again after the approval
+通过 an invitation names one recipient, and access is taken back by one description
+通过 what the trusted pages and the notices share: one own organization, closed to others while access is paused, and how many others keep it
+通过 a closed issue whose watch has ended is due, for its maintainers and the person who agreed to look, until somebody says how it went
+通过 a mixed issue is split: both sides are counted again, the reports stay untouched, and a resent one follows its report
+通过 splitting never lifts a stop: the side with the critical report keeps the confirmation
+通过 [D01] a changed source puts the facts that name it, and what needs or cites them, on the list to check again
+通过 a person hears on opening the organization that versions they used are stopped and what waits for them, and only that
+通过 a stopped version the person has lost all access to is neither named nor counted
+通过 the preview of a change shows when it will be undone, which issues are open and what was sent back before, without names or reasons
+通过 ordinary shares are measured apart from changes, with the time people took to confirm and the shares taken back as a mistake
+通过 leaving first shows what the person submitted and may still download
+通过 owners see resources whose keeper has left, and a reader sees who looks after a version
+通过 a skill can be taken along as a SKILL.md that names its fixed version, license and end date, and grants no tools
+通过 migration 027 keeps what was there, and can be taken back and applied again
+oidc-provider WARNING: already parsed request body detected, having upstream middleware parser is not recommended, resolving to use req.body or request.body instead
+通过 a database that hangs: a lookup unasked ends within its time and leaves nothing behind; one that was asked for waits as before
+通过 a database that says nothing any more, not even that it stopped: the lookup is over in its time, also when only the token was asked about
+通过 waiting in line counts, a full line is no answer, and neither says that there is no method
+通过 an answer that comes too late is not kept, no statement goes on past the end, and a connection that comes late goes back
+通过 one search does not keep the database busy for as long as it likes, whatever is looked for in however many long methods
+3458 ms, cut after 864: 892 ms
+通过 no connection and a stopped statement read as no answer; what the person has to do first keeps its own words
+通过 one kind of client can be stopped: only that one gets quiet, asking goes on, and starting again widens nothing
+通过 an organization that takes nothing new: finding and reading go on, and an agent hears once why the rest does not
+通过 a version that was stopped in the middle of the work: recording its use says so, and the work is not lost
+通过 every answer fits what 12f5421 told its clients, apart from what is named here
+通过 every answer fits what 9719cac told its clients, apart from what is named here
+通过 from now on a conversation outlives new words for people and fields that are left out, but not another type, identifier or state
+oidc-provider WARNING: already parsed request body detected, having upstream middleware parser is not recommended, resolving to use req.body or request.body instead
+通过 a strict client that goes on with the list of the live release: everyday work is answered, and what is refused was done all the same and is there after connecting again
+oidc-provider WARNING: already parsed request body detected, having upstream middleware parser is not recommended, resolving to use req.body or request.body instead
+▶ nobody gets more than their part of a method, of the reports about it and of a question, by any way in
+通过 suggest_assets
+通过 search_assets
+通过 search_assets, by reference
+通过 get_version
+通过 get_version, not checked yet
+通过 get_version, for everybody
+通过 request_download
+通过 get_capability
+通过 list_licenses
+通过 report_use
+通过 give_feedback
+通过 record_learning_event
+通过 my_feedback_receipts
+通过 my_affected_uses
+通过 get_my_contributions
+通过 set_contribution_preferences
+通过 list_issues
+通过 list_feedback
+通过 list_feedback, by its id
+通过 close_issue
+通过 close_issue, about what otto looks after
+通过 split_issue
+通过 record_follow_up
+通过 resolve_conflict
+通过 correction_summary
+通过 list_affected
+通过 list_due_reviews
+通过 get_deliveries
+通过 propose_change
+通过 prepare_share
+通过 cancel_share
+通过 commit_share
+通过 list_submissions
+通过 list_submissions, open to everybody
+通过 get_submission
+通过 withdraw_submission
+通过 resolve_submission
+通过 record_review
+通过 approve_version
+通过 suspend_version
+通过 list_access
+通过 grant_access
+通过 assign_maintainer
+通过 assign_maintainer, of a method for everybody
+通过 list_members
+通过 remove_member
+通过 request_export
+通过 leave_question
+通过 leave_question, about a method for some people only
+通过 list_questions
+通过 list_questions, for owners only
+通过 handle_question
+通过 handle_question, for owners only
+通过 withdraw_question
+通过 my_feedback_receipts, about a question
+通过 record_follow_up, about a use of one's own
+通过 nobody gets more than their part of a method, of the reports about it and of a question, by any way in
+▶ somebody from whom everything is hidden gets, to the letter, what somebody gets for whom there is nothing
+通过 for a member
+通过 for a maintainer
+通过 for an owner
+通过 somebody from whom everything is hidden gets, to the letter, what somebody gets for whom there is nothing
+通过 who wrote a method is told to every member who may read it
+通过 what belongs to the switch is this list and nothing else
+通过 off: new work is refused and leaves nothing behind; reading and taking back go on; on again, all of it works
+通过 off: what a person approved before is not carried out, whatever is sent along, and its text is erased when its time is over
+通过 an ordinary connection that sends an intent along is still told the page for this very item
+通过 off: the person's own pages refuse the same step in the same words, in both languages
+oidc-provider WARNING: already parsed request body detected, having upstream middleware parser is not recommended, resolving to use req.body or request.body instead
+通过 over HTTP and MCP: the tool lists stay as they are, the call says that it is switched off, and find_tools does not lead there
+通过 a question and an answer looked at before the switch cannot be carried out after it, and what stood in them is erased when their time is over
+通过 both switches in all four combinations: what the organization had before goes on the same, and only the new work is held back
+通过 from the notice to an answer on a phone, and the person who asked reads it there
+通过 taking, giving back, asking back and answering what was asked back
+通过 a page that is no longer true changes nothing, and neither does a second tap
+通过 nobody else learns that a question exists, nor a keeper that their own is with others
+通过 days instead of moments, and no hint of who or how many asked
+通过 a secret is erased by any keeper, and the question is taken back by its person at any time, both on a second page
+通过 what somebody wrote stays text, and an organization that is closed for now shows no question
+通过 switched off: no count and no form, while reading, taking back, erasing and giving back go on
+通过 a keeper who is alone reads that their own question has nobody to answer it, and it goes to nobody else
+oidc-provider WARNING: already parsed request body detected, having upstream middleware parser is not recommended, resolving to use req.body or request.body instead
+通过 an agent on an ordinary connection gets the address of the question, not the step
+通过 reports about what somebody maintains stand on /do and open one page, and a follow-up that is due is recorded there
+通过 the page lists what the notice counts, in one sentence, and several things lead to the list
+通过 in English every word of ours is English, and what people wrote stays
+通过 an answer whose method was stopped since says the same thing everywhere, and never that there is one
+通过 whoever still has to check a version does not read on /do that somebody reported it
+通过 switched off, both pages say that nothing can be added or answered now
+通过 answered between two looks of one page: the page says that something changed, and nothing breaks
+通过 a member who never used a method leaves a question, a maintainer in another client answers it, and the member reads the answer
+通过 what must not be sent is refused before anything is stored, and again nothing goes without the person
+通过 nor may whoever deals with it send a secret or a place holder, in a text or in another wording
+通过 the same question for another audience ends the one before, and another audience or another organization needs its own approval
+通过 leaving one and opening the next preview at the same moment: neither waits for the other in vain, and what was agreed to is left
+通过 cancelling after it was left says how to take the question back, not a proposal
+通过 of two maintainers at once exactly one takes it, and a claim ends with the role
+通过 members, the asker and other organizations cannot deal with it, and an answer is only given with the approval of a person
+通过 asked back, added to, answered and opened again: only this one question, with its history
+通过 merging and taking apart: same audience, kind and version only; each asker sees their own text and the answer
+通过 a maintainer whose own question is in a group hears of none of it, so that whatever they take or answer does not leave out the one that is theirs
+通过 those who deal with questions read the day and not the moment, which could be held against what somebody did just then
+通过 an answer names an approved method of the whole organization or none, in the same words whatever is behind it
+通过 what a maintainer may see opens nothing more to them: another person's question, a method only some have, one that is not offered, one that waits
+通过 withdrawn: the text is in no table, no listing, no open preview and no log, and that works while writing is paused
+通过 a maintainer erases a text that should not be here; the asker is told to write it again
+通过 limits: 5 open, 3 additions without an answer, 10 a day; each for one person only
+通过 nobody else to take it: said before it is left, and shown to no one more
+通过 leaving takes the open and answered questions along and says so before; removal does the same without telling the owner of any
+通过 questions count as no use, are in no search, and an export leaves them out and says so once
+通过 a preview nobody confirms is erased when its time is over
+oidc-provider WARNING: already parsed request body detected, having upstream middleware parser is not recommended, resolving to use req.body or request.body instead
+通过 over HTTP the words of ours are English and those of a person stay as they are
+通过 an ordinary client with the short list: finds the way, the person confirms on the page, and the question is there once
+通过 connector keys: only references reach a model; the owner reads each key once
+通过 ingest: bytes are authenticated before they are parsed, and nothing refused is kept
+通过 [C12] an approved archive takes only whitelisted business fields and says nothing about private work or method
+通过 [C16] a repeated receipt counts once, a changed one is isolated, an unverified source is refused
+通过 [C17] a late use links only to the same org, project and revision; everything else stays unknown
+通过 a use reported before the delivery arrives is linked when it does; a closed mapping links nothing new
+通过 revocation and pauses are checked again when a stored event is applied
+通过 while automatic archiving is off, events are kept but count nowhere; an import or the switch releases them
+通过 current state and links can be rebuilt from the event history alone
+通过 records disappear when the approved retention ends
+oidc-provider WARNING: already parsed request body detected, having upstream middleware parser is not recommended, resolving to use req.body or request.body instead
+通过 SYNTHETIC from A to B: found from the goal alone, used under its exception, judged by a third person
+通过 SYNTHETIC receipts of the business: twice, out of order, corrected and withdrawn, each piece counts once and by its last word
+通过 SYNTHETIC A is gone, his other organization is not, and C, who never met him, carries on
+通过 SYNTHETIC the next day, in a new conversation: the newest approved version, and quiet for whoever wants it quiet
+通过 SYNTHETIC stopped in the middle of the work: said once, nothing put in its place, and what was done stays on record
+通过 SYNTHETIC five invented scenes: read blind first, then held against what really happened
+通过 SYNTHETIC having used something yesterday gives no right to it today
+通过 why a task came to nothing has the same few words for whoever records it and in the instructions for the observer
+通过 until their own judgment is locked, nobody can tell from any interface that somebody else passed it
+通过 until their own judgment is locked, nobody can tell from any interface that somebody else passed it for good, all but the second opinion
+通过 until their own judgment is locked, nobody can tell from any interface that somebody else failed it
+通过 until their own judgment is locked, nobody can tell from any interface that somebody else vetoed it
+通过 a review that ran nothing locks no judgment and opens nothing
+通过 the pages a reviewer opens in the browser say no more than the tools do, in either language
+通过 what a reviewer may not be told still stands in the way: a veto on a part they have yet to judge lets nothing through
+通过 a disagreement between two locked judgments is shown to whoever may settle it, and only then
+通过 a card does not hide that a method stands under a name close to the one asked for
+通过 a rare name that shares a word stands before 75 more common ones, for a suggestion and a search
+通过 an organization of ordinary size shows all its titles, and with 200 of them a word of the title or the search words still leads to the right one
+通过 however many names are close, only as many methods are looked at as it takes, and one that cannot be used never hides one that can
+通过 whoever shares a method under a new name first sees the names in use here
+通过 unasked, a lookup and a use take short names only; a sentence is refused and leaves nothing behind
+通过 nothing found: whoever asked hears it in the same words whether something is hidden or not there, and a lookup unasked says nothing
+通过 a condition in the way, a card, a page after the last one: only what is empty says that nothing was found
+通过 the answers of a lookup name the organization they come from
+通过 what waits for the person does not come with a lookup unasked that found nothing, and is not used up by it
+通过 the right method is among the first three in its own words, in other words and in other languages, and nothing is shown when nothing fits
+通过 without search words on the methods, the wordings of the agent alone still find most
+通过 the database writes letters the same way as the service
+通过 a page after the first goes on where it ended, with what may not be used at the very end
+通过 other wordings are few and short, change nothing for whoever leaves them out, and reach no log
+通过 search words are shown before confirming, stay with the version, are corrected by the next one, and are found only by who may find the method
+通过 too wide a kind of work: what the organization chose for it is still recommended, and names that are no codes are not passed on
+通过 search words do not carry a method past those that are called by these words, and hide nothing from whoever confirms
+通过 too wide a kind of work without narrower ones: nothing is recommended, but all are named, so that the method is not lost
+oidc-provider WARNING: already parsed request body detected, having upstream middleware parser is not recommended, resolving to use req.body or request.body instead
+通过 SYNTHETIC subtitles 1/5: found from the goal alone on another client, used, wrong about one sample, and said so
+通过 SYNTHETIC subtitles 2/5: a question without any method is answered on a phone, and nobody is named to the keeper
+通过 SYNTHETIC subtitles 3/5: the corrected version, checked by one and approved by another, and what is refused on the way
+通过 SYNTHETIC subtitles 4/5: the next day the correction is there with its counterexample, and the old delivery waits for a look of its own
+通过 SYNTHETIC subtitles 5/5: without a word from the business nothing is claimed to have been accepted
+通过 SYNTHETIC material 1/4: the version for another market goes on, with the one track paused, and nothing that has expired
+通过 SYNTHETIC material 2/4: the same answer on another client and for another person, with rights of their own; nothing for another organization
+通过 SYNTHETIC material 3/4: a licence taken back during the work stops it at the next question, and not before
+通过 SYNTHETIC material 4/4, the handover drill: whoever takes over goes on from the note with rights of their own, and is refused what they may not open
+通过 a sheet is read by its columns, and a file with other columns is not guessed at
+通过 a case counts once, and only with a version, an independent look and a receipt that somebody can look up
+通过 the author using their own version is never reuse
+通过 what is unknown, given up or without a receipt stays in the total and is no success
+通过 time and repeated questions: the middle and how many are unknown, and an unknown one is never a 0
+通过 holding back has to be seen, and one crossed line stops the trial
+通过 one line for each correction and delivery, and looked at again only with evidence
+通过 a filled PASS without evidence is refused
+通过 an empty trial is blocked, never 0 or 100 percent; the sheets here are in order
+tests 265
+pass 265
+fail 0
+cancelled 0
+skipped 0

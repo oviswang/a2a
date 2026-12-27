@@ -1,0 +1,21 @@
+# Checks once a day whether new versions of Claude Code and Codex still do what the Companion relies on, with a stand-in model on the
+# runner: no account, no paid call. The result is in the summary of the run; a person adds the record. If something was not seen, the run
+# fails and GitHub sends a mail. It installs programs from npm, so it gets no secret and no permission. See docs/companion.md.
+name: client-versions
+on:
+  schedule: [{ cron: '41 5 * * *' }]
+  workflow_dispatch:
+permissions: {}
+concurrency: { group: client-versions, cancel-in-progress: false }
+jobs:
+  probe:
+    if: github.repository == 'oviswang/a2a'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Fetch this commit, without any credential
+        run: git init -q . && git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA" && git checkout -q FETCH_HEAD
+      - name: The interactive part needs a terminal
+        run: command -v tmux || (sudo apt-get update -q && sudo apt-get install -y -q tmux)
+      - name: Check versions without evidence
+        run: node packages/companion-core/probe/new-versions.mjs

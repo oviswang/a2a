@@ -1,5 +1,6 @@
 /** node scripts/migrate.ts up | down [count] | status. Uses MIGRATE_DATABASE_URL, else DATABASE_URL. */
 import { readdirSync, readFileSync } from 'node:fs'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
 import type { Tx } from '#core/db.ts'
@@ -14,25 +15,46 @@ export async function pendingMigrations(tx: Tx): Promise<string[]> {
   return list().filter((n) => !done.has(n))
 }
 
+/**
+ * For work that takes tables away from everybody else while the service runs. Whoever waits for a table holds up all who want it next,
+ * so it waits only briefly, lets them go first and tries again, for about three minutes. `work` starts from the beginning each time.
+ */
+export async function inTurn(c: pg.Client, work: () => Promise<unknown>): Promise<void> {
+  await c.query(`SET lock_timeout='2s'`)
+  for (let tries = 1; ; tries++) try { return void await work() } catch (e) {
+    await c.query('ROLLBACK').catch(() => {})
+    if (tries === 60 || !['55P03', '40P01'].includes((e as { code?: string }).code ?? '')) throw e
+    await sleep(1000)
+  }
+}
+
+const CONNECT_MS = Number(process.env['MIGRATE_CONNECT_MS'] ?? 30_000)
+
 export async function migrate(url: string, direction: 'up' | 'down' | 'status', count = 1): Promise<string[]> {
-  const c = new pg.Client({ connectionString: url })
-  await c.connect()
+  // A database behind a closed door may take the connection and never answer: say so instead of waiting for ever.
+  const c = new pg.Client({ connectionString: url, connectionTimeoutMillis: CONNECT_MS })
+  c.on('error', () => {})      // a lost connection fails the query that was running, which says so
+  await c.connect().catch((e) => { throw /timeout/i.test(e.message) ? new Error(`The database did not answer within ${CONNECT_MS / 1000} seconds. Is this computer's address allowed in the settings of the database? Nothing was changed`) : e })
   try {
     await c.query('SELECT pg_advisory_lock(7210)')
-    await c.query('CREATE TABLE IF NOT EXISTS schema_migrations(name text PRIMARY KEY, digest text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())')
-    const done = new Map<string, string>((await c.query('SELECT name, digest FROM schema_migrations ORDER BY name')).rows.map((r) => [r.name, r.digest]))
+    // Only looking leaves nothing behind, in a database that is empty or belongs to something else.
+    const there = direction !== 'status' || (await c.query(`SELECT to_regclass('schema_migrations') IS NOT NULL AS yes`)).rows[0].yes
+    if (direction !== 'status') await c.query('CREATE TABLE IF NOT EXISTS schema_migrations(name text PRIMARY KEY, digest text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())')
+    const done = new Map<string, string>((there ? await c.query('SELECT name, digest FROM schema_migrations ORDER BY name') : { rows: [] }).rows.map((r) => [r.name, r.digest]))
+    const mine = new Set(list())
+    for (const name of done.keys()) if (!mine.has(name)) throw new Error(`The database already has ${name}, which this copy of the code does not know. Fetch the version that is running, or a newer one`)
     for (const [name, digest] of done) if (sha256(readFileSync(`${dir}${name}.up.sql`)) !== digest) throw new Error(`migration ${name} changed after it was applied`)
     if (direction === 'status') return list().map((n) => `${done.has(n) ? 'applied' : 'pending'} ${n}`)
     const todo = direction === 'up' ? list().filter((n) => !done.has(n)) : [...done.keys()].sort().reverse().slice(0, count)
     for (const name of todo) {
       const sql = readFileSync(`${dir}${name}.${direction}.sql`, 'utf8')
-      await c.query('BEGIN')
+      const note = () => direction === 'up' ? c.query('INSERT INTO schema_migrations(name,digest) VALUES ($1,$2)', [name, sha256(sql)]) : c.query('DELETE FROM schema_migrations WHERE name=$1', [name])
+      // A file with lines "-- then: ..." is run part by part, so that it never holds many tables at once. Such a part may run again after it was broken off.
+      const [whole, ...more] = sql.split(/^-- then: .*$/m)
       try {
-        await c.query(sql)
-        if (direction === 'up') await c.query('INSERT INTO schema_migrations(name,digest) VALUES ($1,$2)', [name, sha256(sql)])
-        else await c.query('DELETE FROM schema_migrations WHERE name=$1', [name])
-        await c.query('COMMIT')
-      } catch (e) { await c.query('ROLLBACK'); throw new Error(`${direction} ${name}: ${(e as Error).message}`) }
+        if (more.length) { for (const part of [whole!, ...more]) await inTurn(c, () => c.query(part)); await note() }
+        else await inTurn(c, async () => { await c.query('BEGIN'); await c.query(sql); await note(); await c.query('COMMIT') })
+      } catch (e) { throw new Error(`${direction} ${name}: ${(e as Error).message}`) }
     }
     return todo
   } finally { await c.end() }

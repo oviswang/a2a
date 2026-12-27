@@ -30,7 +30,7 @@ async function bound(user: string, org: string) {
 }
 
 const PROD = { NODE_ENV: 'production', DATABASE_URL: 'postgresql://app@db/a2a', APP_ORIGIN: 'https://a2a.fun', OIDC_ISSUER: 'https://login.a2a.fun', OIDC_CLIENT_ID: 'a2a', OIDC_CLIENT_SECRET: 's'.repeat(40),
-  OBJECT_STORE: 'file:///data', CONNECTOR_MASTER_KEY: 'k'.repeat(40), COOKIE_KEYS: 'c'.repeat(40), OAUTH_JWKS: JSON.stringify(devJwks()), ORG_CREATION: 'open' }
+  OBJECT_STORE: 'file:///data', CONNECTOR_MASTER_KEY: 'k'.repeat(40), COOKIE_KEYS: 'c'.repeat(40), OAUTH_JWKS: JSON.stringify(devJwks()), ORG_CREATION: 'open', TOOL_LIST: 'full', ORG_LEARNING: 'on', TRUST_PROXY_HOPS: '2' }
 
 test('configuration: production refuses anything unsafe, and names keys without values', () => {
   const ok = loadConfig(PROD)
@@ -40,21 +40,27 @@ test('configuration: production refuses anything unsafe, and names keys without 
     [{ DEV_LOGIN: '1' }, /DEV_LOGIN/], [{ APP_ORIGIN: 'http://a2a.fun' }, /APP_ORIGIN must use https/], [{ APP_ORIGIN: 'https://api.a2a.example' }, /placeholder/], [{ APP_ORIGIN: 'https://127.0.0.1' }, /local host/],
     [{ MCP_RESOURCE: 'https://api.a2a.example/mcp' }, /MCP_RESOURCE/], [{ OIDC_ISSUER: 'https://login.demo.invalid' }, /OIDC_ISSUER/], [{ OIDC_ISSUER: 'http://login.a2a.fun' }, /OIDC_ISSUER must use https/],
     [{ COOKIE_KEYS: 'short' }, /COOKIE_KEYS/], [{ CONNECTOR_MASTER_KEY: 'hunter2' }, /CONNECTOR_MASTER_KEY/], [{ OAUTH_JWKS: '{"keys":[{"kty":"RSA"}]}' }, /OAUTH_JWKS/], [{ OBJECT_STORE: 's3://x' }, /OBJECT_STORE/], [{ PORT: '-1' }, /PORT/],
-    ...['DATABASE_URL', 'APP_ORIGIN', 'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'OBJECT_STORE', 'CONNECTOR_MASTER_KEY', 'COOKIE_KEYS', 'OAUTH_JWKS', 'ORG_CREATION'].map((k) => [{ [k]: undefined }, new RegExp(`${k} is required`)] as [Record<string, undefined>, RegExp]),
+    ...['DATABASE_URL', 'APP_ORIGIN', 'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'OBJECT_STORE', 'CONNECTOR_MASTER_KEY', 'COOKIE_KEYS', 'OAUTH_JWKS', 'ORG_CREATION', 'TOOL_LIST', 'ORG_LEARNING', 'TRUST_PROXY_HOPS'].map((k) => [{ [k]: undefined }, new RegExp(`${k} is required`)] as [Record<string, undefined>, RegExp]),
   ]
   for (const [change, expected] of bad) assert.throws(() => loadConfig({ ...PROD, ...change }), (e: Error) => { assert.match(e.message, expected); assert.doesNotMatch(e.message, /hunter2|ssss|a2a\.example/); return true })
   assert.throws(() => loadConfig({ DATABASE_URL: 'x', DEV_LOGIN: '1', APP_ORIGIN: 'https://a2a.fun' }), /loopback/)       // even when NODE_ENV was forgotten
   assert.equal(loadConfig({ DATABASE_URL: 'x', DEV_LOGIN: '1' }).appOrigin, 'http://127.0.0.1:8787')
+  // None is an answer as well, but only one that somebody gave.
+  assert.deepEqual([ok.trustProxyHops, loadConfig({ ...PROD, TRUST_PROXY_HOPS: '0' }).trustProxyHops, loadConfig({ DATABASE_URL: 'x', DEV_LOGIN: '1' }).trustProxyHops], [2, 0, 0])
 })
 
-test('configuration: time limits and who may create organizations are set by the operator, within bounds, and reach the service', () => {
+test('configuration: time limits and who may create organizations are set by the operator, within bounds, and reach the service', async () => {
   const env = (more: Record<string, string>) => envFrom(loadConfig({ ...PROD, ...more }), w.env.db)
   const usual = env({}); assert.deepEqual([usual.ttl, usual.orgCreation, usual.maxOrgsPerPerson], [{ contextHours: 8, confirmMinutes: 10, ticketMinutes: 5, exportHours: 24 }, 'open', 5])
   const set = env({ CONFIRM_TTL_MINUTES: '60', DOWNLOAD_TTL_MINUTES: '1', ORG_CREATION: 'Boss@Corp.test, a2a.fun', MAX_ORGS_PER_PERSON: '1' })
   assert.deepEqual([set.ttl.confirmMinutes, set.ttl.ticketMinutes, set.orgCreation, set.maxOrgsPerPerson], [60, 1, ['boss@corp.test', 'a2a.fun'], 1])
-  assert.deepEqual(env({ ORG_CREATION: 'closed' }).orgCreation, [])
+  assert.deepEqual(env({ ORG_CREATION: 'closed' }).orgCreation, []); assert.deepEqual([[...env({}).lookupOffFor!], [...env({ LOOKUP_OFF_FOR: 'Codex, cursor' }).lookupOffFor!]], [[], ['codex', 'cursor']])
   assert.deepEqual([env({}).storageLimit, env({ ORG_STORAGE_MB: '0' }).storageLimit, env({ ORG_STORAGE_MB: '7' }).storageLimit], [100 << 20, 0, 7 << 20], 'a public service limits what one organization stores unless told otherwise')
-  for (const [k, ...values] of [['CONFIRM_TTL_MINUTES', '0', '61', 'x'], ['DOWNLOAD_TTL_MINUTES', '0', '16'], ['MAX_ORGS_PER_PERSON', '0', '-1'], ['ORG_CREATION', 'opne', 'a@b.test,', 'open,a2a.fun', 'closed, a@b.test']] as const) for (const v of values) assert.throws(() => env({ [k]: v }), new RegExp(`- ${k} must be`), `${k}=${v}`)
+  for (const [k, ...values] of [['CONFIRM_TTL_MINUTES', '0', '61', 'x'], ['DOWNLOAD_TTL_MINUTES', '0', '16'], ['MAX_ORGS_PER_PERSON', '0', '-1'], ['TRUST_PROXY_HOPS', '6', '-1', 'two'], ['ORG_CREATION', 'opne', 'a@b.test,', 'open,a2a.fun', 'closed, a@b.test'], ['LOOKUP_OFF_FOR', 'codx', 'codex,', 'all'], ['TOOL_LIST', 'ful', 'short,full', 'SHORT'], ['ORG_LEARNING', 'maybe', 'OFF', 'true', 'on,off']] as const) for (const v of values) assert.throws(() => env({ [k]: v }), new RegExp(`- ${k} must be`), `${k}=${v}`)
+  assert.deepEqual([env({}).toolList, env({ TOOL_LIST: 'short' }).toolList, loadConfig({ DATABASE_URL: 'x', DEV_LOGIN: '1' }).toolList], ['full', 'short', 'short'])
+  for (const TOOL_LIST of ['short', 'full']) for (const ORG_LEARNING of ['on', 'off']) { const both = env({ TOOL_LIST, ORG_LEARNING }); assert.deepEqual([both.toolList, both.orgLearning], [TOOL_LIST, ORG_LEARNING]) }
+  assert.equal(loadConfig({ DATABASE_URL: 'x', DEV_LOGIN: '1' }).orgLearning, 'on')
+  for (const required of [/\{ key: TOOL_LIST, value: (short|full) \}/, /\{ key: ORG_LEARNING, value: "(on|off)" \}/]) assert.match(await readFile('render.yaml', 'utf8'), required, 'or the next deployment does not start')
   assert.equal(loadConfig({ DATABASE_URL: 'x', DEV_LOGIN: '1' }).orgCreation, 'open')                  // only on a developer's own machine
 })
 
@@ -134,6 +140,31 @@ test('registration accepts clients with safe callback addresses only', async () 
   }
 })
 
+test('desktop clients register an https address next to their own: it works, on any port of this machine, and never opens session mode', async () => {
+  // What Cursor and VS Code send. Grok and Grok Bot send Cursor's and one more, as others who run such a service report.
+  const CURSOR = ['cursor://anysphere.cursor-mcp/oauth/callback', 'https://www.cursor.com/agents/mcp/oauth/callback', 'http://localhost:8787/callback'], GROK = [...CURSOR, 'https://grok.com/connectors-oauth-exchange-code/']
+  const CODE = ['https://insiders.vscode.dev/redirect', 'https://vscode.dev/redirect', 'http://127.0.0.1/', 'http://127.0.0.1:33418/']
+  const register = async (redirect_uris: string[]) => { const r = await fetch(`${s.origin}/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: 'Desktop', redirect_uris, token_endpoint_auth_method: 'none' }) }), b = await r.json() as any; assert.equal(r.status, 201, JSON.stringify(b)); assert.deepEqual(b.redirect_uris, redirect_uris); return b.client_id as string }
+  const verifier = newSecret(), code_challenge = Buffer.from(sha256(verifier), 'hex').toString('base64url')
+  const url = (client_id: string, redirect_uri: string, scope = 'a2a') => `${s.origin}/oauth/authorize?${new URLSearchParams({ client_id, redirect_uri, response_type: 'code', scope, code_challenge, code_challenge_method: 'S256' })}`
+  const cursor = await register(CURSOR), code = await register(CODE), grok = await register(GROK), b = s.browser('lin')
+  for (const [client_id, redirect_uri] of [...CURSOR.map((u) => [cursor, u]), ...CODE.map((u) => [code, u]), [grok, GROK[3]!], [code, 'http://127.0.0.1:59656/']] as [string, string][]) {
+    const back = await s.consent(url(client_id, redirect_uri), 'lin', 'org:studio'); assert.ok(back.href.startsWith(redirect_uri), back.href)
+    const t = await s.token({ grant_type: 'authorization_code', client_id, code: back.searchParams.get('code')!, redirect_uri, code_verifier: verifier }); assert.equal(t.status, 200, redirect_uri)
+    assert.equal((await s.http(t.body['access_token'], 'whoami')).status, 200, redirect_uri)
+  }
+  // Only the port is free, and only on this machine.
+  for (const [client_id, redirect_uri] of [[code, 'http://localhost:59656/'], [code, 'http://127.0.0.1:59656/other'], [code, 'https://vscode.dev:444/redirect'], [cursor, 'https://www.cursor.com/other'], [cursor, 'cursor://other/oauth/callback'], [cursor, 'http://evil.test:8787/callback']] as const) {
+    const p = await b.open(url(client_id, redirect_uri)); assert.equal(p.status, 400, redirect_uri); assert.match(p.text, /invalid_redirect_uri/, redirect_uri)
+  }
+  for (const [client_id, redirect_uri] of [[cursor, CURSOR[2]!], [cursor, CURSOR[0]!], [code, 'http://127.0.0.1:59656/']] as const) {
+    const p = await b.open(url(client_id, redirect_uri, 'a2a a2a:session')); assert.equal(p.status, 200); assert.doesNotMatch(p.text, /value="session"/, redirect_uri)
+    assert.equal((await b.submit(p, { choice: 'session', decision: 'approve' })).status, 422, redirect_uri)
+  }
+  const own = ['https://localhost:8443/cb', 'http://localhost:8080/cb']                 // the same program with and without TLS
+  assert.equal((await b.open(url(await register(own), own[0]!))).status, 200)
+})
+
 test('a client with a secret must present it everywhere and still needs PKCE; a public client cannot use one', async () => {
   const redirect_uri = 'https://client.test/cb', verifier = newSecret(), code_challenge = Buffer.from(sha256(verifier), 'hex').toString('base64url')
   const register = async (method: string) => await (await fetch(`${s.origin}/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: 'Hosted', redirect_uris: [redirect_uri], token_endpoint_auth_method: method }) })).json() as { client_id: string; client_secret: string }
@@ -151,6 +182,8 @@ test('a client with a secret must present it everywhere and still needs PKCE; a 
   const exchange = { grant_type: 'authorization_code', code: await code(client_id), redirect_uri }
   await wrong({ ...exchange, code_verifier: verifier })
   for (const more of [{}, { code_verifier: newSecret() }] as Record<string, string>[]) assert.equal((await s.token({ ...exchange, ...more }, basic(client_id, client_secret))).body['error'], 'invalid_grant')
+  // Helper programs print this to somebody who copied an address from one window to another and was not told how long they had.
+  const late = await s.token({ ...exchange, code: newSecret(), code_verifier: verifier }, basic(client_id, client_secret)); assert.deepEqual([late.status, late.body['error']], [400, 'invalid_grant']); assert.match(late.body['error_description'] as string, /within 60 seconds.*Start the connection again/)
   const first = await s.token({ ...exchange, code_verifier: verifier }, basic(client_id, client_secret)); assert.equal(first.status, 200)
 
   const refresh = { grant_type: 'refresh_token', refresh_token: first.body['refresh_token'] }

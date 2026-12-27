@@ -2,12 +2,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { spawn, spawnSync } from 'node:child_process'
 import { Consent } from '../../packages/companion-core/src/consent.mjs'
 import { State } from '../../packages/companion-core/src/state.mjs'
-import { INSTRUCTIONS } from '../../packages/companion-core/src/bridge.mjs'
+import { BESIDE, INSTRUCTIONS } from '../../packages/companion-core/src/bridge.mjs'
 import { BIN, startStub, openSession, hook, run, tempDir, contents, until, CLAUDE, CODEX, UNKNOWN } from '../../packages/companion-core/testing/kit.mjs'
 
 const CLIENTS = [['claude_code', CLAUDE], ['codex', CODEX]]
@@ -196,7 +197,9 @@ test('[C07] a selected correction: only that fragment is used and no log, transc
   const lines = fs.readFileSync(trace, 'utf8').trim().split('\n').map((l) => JSON.parse(l)), core = path.resolve(import.meta.dirname, '../../packages/companion-core')
   const opened = lines.filter(([w]) => w === 'read').map(([, p]) => p.replace(/^file:\/\//, ''))
   assert.ok(opened.some((p) => p.startsWith(home)), 'the trace works')
-  assert.deepEqual(opened.filter((p) => !p.startsWith(home) && !p.startsWith(core) && !/\/a2a-[\w-]{24}\//.test(p)), [])
+  // Two places outside are looked at: whether an organization's rules for the client lie on this computer, and whether the project's own list of connections leads to the same service. Exactly these names, nothing below or beside them.
+  const rules = os.platform() === 'linux' ? ['/etc/claude-code/managed-mcp.json', '/etc/claude-code/managed-settings.d', '/etc/claude-code/managed-settings.json'] : [], elsewhere = opened.filter((p) => !p.startsWith(home) && !p.startsWith(core) && !/\/a2a-[\w-]{24}\//.test(p))
+  if (rules.length) assert.deepEqual([...new Set(elsewhere)].sort(), [...rules, path.join(project, '.mcp.json')])
   assert.deepEqual(lines.filter(([w]) => w === 'spawn'), [])
   assert.ok(!contents(home).includes(bait) && !service.all().includes(bait) && !s.out.includes(bait))
   assert.ok(!service.all().includes('称呼'), 'a local preview is not sent')
@@ -204,7 +207,7 @@ test('[C07] a selected correction: only that fragment is used and no log, transc
 
 test('[N04] the person refuses remote duplicate checking: no original or summary in network, reports, logs or queues', async (t) => {
   const original = 'BAIT 原文：第三集里他已经知道真相', summary = '先区分动作是否完成，再判断角色是否知情'
-  for (const answers of [[true, false], [false]]) {                 // refuses this summary, or the permission itself
+  for (const answers of [[false], []]) {                            // says no, or gives no answer
     const { s, service, home } = await signedIn(t, CLAUDE, { answers })
     await s.call('select_org', { org_id: 'studio' })
     const before = service.requests.length
@@ -225,7 +228,8 @@ test('[K06] a whole chat or a private key is stopped in the local preview, and n
   const { s, service, home } = await signedIn(t, CLAUDE, { answers: yes(9) })
   await s.call('select_org', { org_id: 'studio' })
   const before = service.requests.length
-  for (const text of [key, key.slice(0, 50), chat, 'LOCAL-DRAFT-ONLY 未完成']) {
+  const inBold = chat.replace(/^(User|Assistant): /gm, '**$1:** '), headed = chat.replace(/^(User|Assistant): /gm, '## $1\n'), exported = JSON.stringify([{ sender: 'human', text: 'BAIT' }, { sender: 'assistant', text: 'BAIT' }]), foreign = 'BAIT Passwort: Sommer2026!'
+  for (const text of [key, key.slice(0, 50), chat, inBold, headed, exported, foreign, `BAIT ${'q83vEjRWeJCrze8S'.repeat(4)}`.replace(' ', '\n'), 'LOCAL-DRAFT-ONLY 未完成']) {
     const args = { title: '经验', payload: { purpose: text } }, p = await s.call('companion_preview', { arguments: args })
     assert.deepEqual([p.status, p.content, p.preview_id], ['blocked', undefined, undefined], text.slice(0, 20))
     assert.ok(p.findings.length && !JSON.stringify(p).includes('BAIT'))
@@ -306,8 +310,7 @@ test('content a dialog would fold is read and decided in the terminal, once, for
   const consent = new Consent(new State(home)), sent = () => service.named('prepare_share').length
   const first = await s.call('prepare_share', SHARE)
   assert.equal(first.code, 'LOCAL_APPROVAL_REQUIRED')
-  assert.equal(s.asked.length, 1, 'only the short question about the permission was a dialog')
-  assert.ok(!s.asked[0].includes(SHARE.title))
+  assert.equal(s.asked.length, 0, 'no other question comes before the one that shows everything')
   const [a, ...others] = consent.waiting()
   assert.equal(others.length, 0)
   assert.ok(a.text.includes(SHARE.title) && a.text.includes(SHARE.payload.purpose), 'the person sees all of it')
@@ -436,11 +439,20 @@ test('a hook that receives nonsense stays silent and never fails the client', as
   assert.deepEqual(fs.readdirSync(home), [])
 })
 test('hidden characters in content are spelled out before the person approves', async (t) => {
-  const { s } = await signedIn(t, CLAUDE, { answers: [true, false] })
+  const { s } = await signedIn(t, CLAUDE, { answers: [false] })
   await s.call('select_org', { org_id: 'studio' })
-  await s.call('prepare_share', { title: 'a\u202eb\u200bc\u009b1m', payload: {} })
-  assert.ok(s.asked[1].includes('a\\u202eb\\u200bc\\u009b1m'))
-  assert.ok(!/[\u202e\u200b\u009b]/.test(s.asked[1]))
+  await s.call('prepare_share', { title: 'a\u2060b\u200dc\u009b1m', payload: {} })
+  assert.ok(s.asked[0].includes('a\\u2060b\\u200dc\\u009b1m'))
+  assert.ok(!/[\u2060\u200d\u009b]/.test(s.asked[0]))
+  assert.equal((await s.call('prepare_share', { title: 'a\u202eb', payload: {} })).code, 'SENSITIVE_CONTENT', 'what turns the order of the letters is not even asked about')
+})
+
+test('spaces without width that a file brings along are gone before the person reads, and what they read is what is sent', async (t) => {
+  const { s, service } = await signedIn(t, CLAUDE, { answers: yes(9) }); await s.call('select_org', { org_id: 'studio' })
+  await s.call('prepare_share', { title: '\ufeffตรวจ\u200bคำบรรยาย می\u200cخواهم क्\u200dष', payload: { steps: 'a\u200bb' } })
+  assert.ok(s.asked[0].includes('ตรวจคำบรรยาย می\u200cخواهم क्\u200dष'), s.asked[0]); assert.ok(!/\\u|[\u200b\ufeff]/.test(s.asked[0]))
+  const sent = service.requests.map((r) => JSON.stringify(r)).filter((r) => r.includes('คำบรรยาย')); assert.ok(sent.length); for (const r of sent) assert.ok(!/[\u200b\ufeff]|200b|feff/i.test(r) && r.includes('ab'), r)
+  const p = await s.call('companion_preview', { arguments: { title: 'x\u200by', payload: { purpose: 'ab' } } }); assert.equal(p.status, 'local_preview'); assert.ok(!/200b|\u200b/.test(JSON.stringify(p)))
 })
 
 test('a window that is killed leaves a session behind, and the next window ends it; a window still open keeps its own', async (t) => {
@@ -478,7 +490,6 @@ const allow = (home, command) => { const code = /allow (\w+)/.exec(command)[1], 
 test('when another window signs in for another org, this window sends nothing more: no read, no write, no feedback', async (t) => {
   const { a, b, service, home, again } = await replaced(t)
   assert.equal((await a.call('search_assets', { query: 'x' })).items[0].org, 'studio')
-  allow(home, (await a.call('prepare_share', SHARE)).command)      // the permission; the content itself is still to be asked
   const ask = await a.call('prepare_share', SHARE)
   allow(home, ask.command)                                         // the person said yes to studio, then signed in to guild elsewhere
   await again()
@@ -525,7 +536,7 @@ test('the login is replaced while the person is reading, or after the check: the
   // The dialog is open when the other window signs in.
   const service = await startStub(t, { fixedOrg: 'studio' }), { s, home } = await signedIn(t, CLAUDE, { service })
   const swap = () => { const f = path.join(home, 'tokens.json'), was = JSON.parse(fs.readFileSync(f, 'utf8')); fs.writeFileSync(f, JSON.stringify({ ...was, client_id: 'another', fixed_org: { org_id: 'guild', name: 'Guild' } })); return true }
-  s.answers.push(true, swap)
+  s.answers.push(swap)
   const before = service.requests.length
   assert.equal((await s.call('prepare_share', SHARE)).code, 'NEW_SESSION_REQUIRED')
   assert.equal(service.requests.length, before)
@@ -572,23 +583,24 @@ test('one process may serve several new conversations for one fixed org', async 
 })
 
 test('text the model wrote is shown and approved before any write that the service does not confirm itself', async (t) => {
-  const { s, service } = await signedIn(t, CLAUDE, { answers: [true, false, false, false, true, true] })
+  const { s, service } = await signedIn(t, CLAUDE, { answers: [false, false, false, true, false, true] })
   await s.call('select_org', { org_id: 'studio' })
   const text = '未经本人看过的正文：客户预算一百万'
   for (const [tool, args] of [['create_capability', { capability_id: 'c', title: text }], ['brand_new_write', { text }]]) {
     assert.equal((await s.call(tool, args)).status, 'kept_local')
     assert.ok(s.asked.at(-1).includes(text))
   }
-  assert.equal((await s.call('record_learning_event', { trait: text })).code, 'NOT_ALLOWED')
+  assert.equal((await s.call('record_learning_event', { trait: text })).status, 'kept_local')
   assert.ok(!service.all().includes(text) && !service.stored.length)
-  // The standing permission for feedback does not replace reading each text.
+  // Each text is read by itself, in one question. A yes to one is none to the next, and no standing permission.
   assert.equal((await s.call('give_feedback', { use_id: 'use_1', note: text })).status, 'stored')
-  assert.deepEqual([/把使用记录和反馈/.test(s.asked.at(-2)), s.asked.at(-1).includes(text)], [true, true])
+  assert.deepEqual([s.asked.length, s.asked.at(-1).includes(text)], [4, true])
   assert.equal((await s.call('give_feedback', { use_id: 'use_1', note: '第二条 NEVERSHOWN' })).status, 'kept_local')
   assert.ok(s.asked.at(-1).includes('NEVERSHOWN'))
   const asked = s.asked.length
-  await s.call('set_default', { capability_id: 'c' }); await s.call('commit_share', { intent_id: 'intent_1' }); await s.call('report_use', { ref: 'asset:a@1' })
-  assert.equal(s.asked.length, asked, 'confirmed on the trusted page, or nothing but references')
+  await s.call('set_default', { capability_id: 'c' }); await s.call('commit_share', { intent_id: 'intent_1' }); assert.equal(s.asked.length, asked, 'confirmed on the trusted page')
+  for (const _ of [1, 2]) await s.call('report_use', { ref: 'asset:a@1' })
+  assert.deepEqual([s.asked.length, /把使用记录和反馈/.test(s.asked.at(-1))], [asked + 1, true], 'nothing but references: allowed once for this organization')
   assert.ok(!/只有你确认过的内容会离开本机/.test((await s.call('companion_status')).summary))
 })
 test('text cannot leave unseen as the name of a field, as an approval or as an org id', async (t) => {
@@ -596,7 +608,7 @@ test('text cannot leave unseen as the name of a field, as an approval or as an o
   assert.equal((await s.call('select_org', { org_id: text })).code, 'INVALID')
   assert.equal(service.requests.length, before)
   await s.call('select_org', { org_id: 'studio' })
-  assert.equal((await s.call('create_capability', { capability_id: 'c', [text]: true })).code, 'NOT_ALLOWED')
+  assert.equal((await s.call('create_capability', { capability_id: 'c', [text]: true })).status, 'kept_local')
   for (const tool of ['create_capability', 'set_default', 'list_orgs']) assert.equal((await s.call(tool, { capability_id: 'c', intent_id: text })).code, 'INVALID', tool)
   assert.ok(!service.all().includes(text))
 })
@@ -620,12 +632,12 @@ test('the next person on this machine is asked for their own permissions', async
   const { s: z } = await signedIn(t, CLAUDE, { service, home, project })
   await z.call('select_org', { org_id: 'studio' })
   assert.equal((await z.call('suggest_assets', { task_kind: 'x', explicit: true })).code, 'NOT_ALLOWED')
-  assert.equal((await z.call('prepare_share', SHARE)).code, 'NOT_ALLOWED')
+  assert.equal((await z.call('prepare_share', SHARE)).status, 'kept_local')
 })
 test('signing in from a terminal when the browser is on another device: only the address of this sign-in is taken, and the client finds the sign-in', { skip: spawnSync('script', ['--version']).status === 0 ? false : 'needs script(1) for a terminal' }, async (t) => {
   const service = await startStub(t), home = tempDir(t), project = tempDir(t), fake = path.join(tempDir(t), 'claude')
   fs.writeFileSync(fake, '#!/bin/sh\necho "2.1.358 (Claude Code)"\n', { mode: 0o755 })
-  const env = { PATH: process.env.PATH, HOME: home, TERM: 'dumb', A2A_COMPANION_HOME: home, A2A_SERVICE_URL: `${service.origin}/mcp` }, args = ['login', fake, '--client', 'claude_code']
+  const env = { PATH: process.env.PATH, HOME: home, TERM: 'dumb', LANG: 'zh_CN.UTF-8', A2A_COMPANION_HOME: home, A2A_SERVICE_URL: `${service.origin}/mcp` }, args = ['login', fake, '--client', 'claude_code']
   assert.equal((await run(args, { home, cwd: project, env })).code, 3, 'not a terminal')
   assert.equal(service.requests.length, 0)
   const p = spawn('script', ['-qec', [process.execPath, BIN, ...args].map((a) => `'${a}'`).join(' '), '/dev/null'], { cwd: project, env, stdio: 'pipe' })
@@ -654,7 +666,6 @@ test('a terminal approval fits one org even when two share a name, and the names
   const service = await startStub(t, { fixedOrg: 'studio' })
   service.names = { studio: '同名组织', guild: '同名组织' }
   const { s: a, home, project } = await signedIn(t, UNKNOWN, { service })
-  allow(home, (await a.call('prepare_share', SHARE)).command)
   const { command } = await a.call('prepare_share', SHARE)
   assert.match(contents(path.join(home, 'approvals')), /同名组织（studio）/)
   allow(home, command)
@@ -663,7 +674,6 @@ test('a terminal approval fits one org even when two share a name, and the names
   fs.writeFileSync(f, JSON.stringify({ ...was, fixed_org: { org_id: 'guild', name: was.fixed_org.name } }))
   for (const as of service.tokens.values()) as.fixed = 'guild'
   const b = openSession(t, { home, project, service, client: UNKNOWN })
-  allow(home, (await b.call('prepare_share', SHARE)).command)
   assert.equal((await b.call('prepare_share', SHARE)).code, 'LOCAL_APPROVAL_REQUIRED')
   assert.deepEqual(service.proposals, [])
 })
@@ -680,8 +690,10 @@ test('forget everything ends both kinds of sign-in, and nothing seen before can 
 test('forget everything says when the service could not be told', async (t) => {
   const { s, service, home } = await signedIn(t, CLAUDE, { answers: yes(1) })
   service.down = true
-  assert.match((await s.call('companion_forget', { what: 'everything' })).note, /没能通知服务/)
+  assert.ok((await s.call('companion_forget', { what: 'everything' })).note.includes(`没能通知服务停用这个连接。请本人打开 ${service.origin}/connections`), 'where the person ends it, read before the sign-in was deleted')
   assert.equal(contents(home), '')
+  const b = await signedIn(t, CLAUDE, {}); await b.s.close(); b.service.down = true
+  const gone = await run(['uninstall', '--client', 'claude_code'], { home: b.home, cwd: b.home }); assert.ok(gone.out.includes(`${b.service.origin}/connections`), gone.out + gone.err)
 })
 test('approved content that the service refuses can still be kept, and is saved when the service is failing', async (t) => {
   const { s, service } = await signedIn(t, CLAUDE, { answers: yes(9) })
@@ -769,13 +781,13 @@ test('what the service says waits for the person is passed on once, when the org
 
 test('agreed on the trusted page, looking up and registering a use ask nothing here; whatever goes further is asked as always', async (t) => {
   const service = await startStub(t); service.lookup = true
-  const { s, home, project } = await signedIn(t, CLAUDE, { service, answers: [true, false, true, false] })
+  const { s, home, project } = await signedIn(t, CLAUDE, { service, answers: [false, false] })
   assert.match((await s.call('select_org', { org_id: 'studio' })).automatic_lookup, /call suggest_assets once/)
   assert.deepEqual((await s.call('suggest_assets', { task_kind: 'x', language: 'zh' })).items, []); assert.equal((await s.call('report_use', { ref: 'asset:a@1', purpose: 'internal_production', task_alias: 'e1' })).use_id, 'use_1')
   assert.equal(s.asked.length, 0)
-  // A delivery says more than the page named, so the permission and the full text are asked for, and feedback likewise.
+  // A delivery says more than the page named, so the full text is asked for, in one question.
   const more = { ref: 'asset:a@1', delivery: { project: '客户项目' } }; await s.call('report_use', more)
-  assert.deepEqual([s.asked.length, s.asked[0].includes('把使用记录和反馈'), s.asked[1].includes('客户项目')], [2, true, true]); assert.equal(service.named('report_use').length, 1)
+  assert.deepEqual([s.asked.length, s.asked[0].includes('客户项目')], [1, true]); assert.equal(service.named('report_use').length, 1)
   assert.equal((await s.call('suggest_assets', { task_kind: '见 /home/lin/a.txt' })).code, 'SENSITIVE_CONTENT')
   await s.call('prepare_share', SHARE); assert.equal(service.proposals.length, 0, 'content still needs its own yes')
   const now = await s.call('companion_status'); assert.equal(now.automatic_lookup.agreed, true); assert.match(now.automatic_lookup.note, /不再在本机询问/); assert.match(now.summary, /自动查找和采用登记/); assert.match(now.automatic_lookup.manage_url, /\/connections$/)
@@ -814,7 +826,23 @@ test('the agreement belongs to one sign-in, and the next person does not inherit
 })
 test('the instructions stay short, hold nothing a member wrote, and name only tools there are', () => {
   for (const [kind, text] of Object.entries(INSTRUCTIONS)) { assert.ok(text.length < 1750, `${kind}: ${text.length}`); assert.doesNotMatch(text, /\$\{|\p{Script=Han}/u); assert.match(text, /Never choose an organization[^]*companion_preview[^]*Only the person can approve/) }
-  assert.match(INSTRUCTIONS.auto, /suggest_assets once[^]*say nothing and carry on[^]*get_version[^]*report_use[^]*offer once[^]*Only after a yes/); assert.match(INSTRUCTIONS.ask, /Do not look anything up by yourself/)
+  // Some clients hand on no more than the first line, about 250 characters.
+  const first = Object.fromEntries(Object.entries(INSTRUCTIONS).map(([kind, text]) => [kind, text.split('\n')[0]])); for (const [kind, line] of Object.entries(first)) assert.ok(line.length <= 245 && line.startsWith('A2A Companion: '), `${kind}: ${line.length}`)
+  assert.match(first.auto, /At the start of real work.*call suggest_assets once.*follow it.*after real use call report_use/); assert.match(first.ask, /do not look anything up by yourself.*explicit:true/); assert.match(first.updated, /companion_status once.*client_update.*Do not look anything up/)
+  assert.match(INSTRUCTIONS.auto, /suggest_assets once[^]*report_use[^]*say nothing and carry on[^]*get_version[^]*offer once[^]*Only after a yes/); assert.match(INSTRUCTIONS.ask, /do not look anything up by yourself/)
+})
+test('beside a direct connection the first line already says that only one of the two looks things up', () => {
+  for (const [kind, text] of Object.entries(BESIDE)) { const first = text.split('\n')[0]; assert.ok(first.length <= 245 && text.length < 2000, `${kind}: ${first.length}, ${text.length}`); assert.doesNotMatch(text, /\$\{|\p{Script=Han}/u) }
+  assert.match(BESIDE.auto, /^A2A Companion: this client also has a direct connection.*If that one tells you to look things up by yourself, do it there, never here too\. Otherwise.*call suggest_assets here once.*\n.*report_use where you found it/); assert.match(BESIDE.ask, /^A2A Companion: this client also has a direct connection.*Go by what that one says.*never do it with these tools/)
+  // Whatever state this side is in, it never forbids what the other side was allowed to do.
+  for (const text of [...Object.values(BESIDE), INSTRUCTIONS.updated]) for (const no of text.match(/do not look anything up[^.]*/gi) ?? []) assert.match(no, /with these tools/)
+})
+test('one method is named with its organization, "not this time" calls nothing, and the exact text is shown once, before it leaves', () => {
+  const { auto, ask } = INSTRUCTIONS
+  assert.match(auto, /subtitle_check[^]*known_task_kinds[^]*too_wide[^]*not_matched[^]*which method of which organization you use[^]*Only after a yes call prepare_share: they read the exact text here and decide\.[^]*"Not this time": call nothing for this work[^]*stop_automatic_lookup[^]*Refused or not answered: carry on/)
+  assert.doesNotMatch(auto, /show the exact text/, 'the preview here does that, so it is not approved in the chat as well')
+  assert.match(ask, /which method of which organization you use[^]*call prepare_share with exactly that\. They read it in full on this computer and decide there/)
+  const find = fs.readFileSync(new URL('../../adapters/claude/skills/find/SKILL.md', import.meta.url), 'utf8'); assert.match(find, /which method of which organization you use/); assert.match(find, /"Not this time"[^]*call nothing/)
 })
 test('agreed but no organization yet: the agent asks once which one, among those where it works, also in a new session of the same project', async (t) => {
   const service = await startStub(t); service.lookup = true; const { s, home, project } = await signedIn(t, CLAUDE, { service }), names = (r) => r.organizations.map((o) => o.name)
@@ -835,9 +863,9 @@ test('registering a use follows both switches: with either one off the person is
   const USE = { ref: 'asset:a@1', purpose: 'internal_production', task_alias: 'e1' }, sent = () => service.named('report_use').map((r) => JSON.parse(r.body).input.explicit)
   assert.equal((await s.call('report_use', { ...USE, explicit: true })).use_id, 'use_1'); assert.deepEqual([s.asked.length, sent()], [0, [undefined]], 'the model cannot say it for the person')
   // No answer means no.
-  service.quiet.add('studio'); assert.equal((await s.call('report_use', USE)).code, 'NOT_ALLOWED'); assert.deepEqual([s.asked.length, sent().length], [1, 1])
-  s.answers.push(true, true); assert.equal((await s.call('report_use', USE)).use_id, 'use_1'); assert.deepEqual([s.asked.length, sent()], [3, [undefined, true]], 'the permission and the text, then it is on their word')
-  service.quiet.clear(); service.lookup = false; assert.equal((await s.call('report_use', USE)).status, 'kept_local'); assert.deepEqual([s.asked.length, sent().length], [4, 2])
+  service.quiet.add('studio'); assert.equal((await s.call('report_use', USE)).status, 'kept_local'); assert.deepEqual([s.asked.length, sent().length], [1, 1])
+  s.answers.push(true); assert.equal((await s.call('report_use', USE)).use_id, 'use_1'); assert.deepEqual([s.asked.length, sent()], [2, [undefined, true]], 'one question with the text, then it is on their word')
+  service.quiet.clear(); service.lookup = false; assert.equal((await s.call('report_use', USE)).status, 'kept_local'); assert.deepEqual([s.asked.length, sent().length], [3, 2])
 })
 test('switching off works while paused, here at once and at the service before anything else', async (t) => {
   const service = await startStub(t); service.lookup = true; const { s, home } = await signedIn(t, CLAUDE, { service, answers: [true] }); await s.call('select_org', { org_id: 'studio' }); await s.call('companion_pause'); const place = path.join(home, 'places.json'); assert.ok(fs.existsSync(place))

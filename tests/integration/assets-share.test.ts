@@ -6,7 +6,7 @@ import { rejects } from '../harness.ts'
 import { viewConfirmation } from '#core/trusted.ts'
 import { KINDS, type Kind } from '#contracts/kinds.ts'
 import { newId } from '#core/util.ts'
-import { LICENSE, accept, applicability, arrangeRecords, complete, markVerified, share, submit, traces, world } from './assets-fixtures.ts'
+import { LICENSE, accept, applicability, arrangeRecords, complete, markVerified, share, submit, submitShort, traces, world } from './assets-fixtures.ts'
 
 const count = async (w: any, sql: string, ...p: unknown[]) => Number((await w.sql(`SELECT count(*)::int AS n FROM ${sql}`, p))[0].n)
 
@@ -65,18 +65,22 @@ test('[A02] ten concurrent commits of one confirmation make one proposal with on
     for (const d of done) assert.equal(d.status === 'fulfilled' && d.value.ref, `${receipts[0].asset_id}@1`)
     assert.equal(await count(w, 'asset_versions WHERE asset_id=$1', receipts[0].asset_id), 1)
     await rejects(mei.call('resolve_submission', { submission_id: id, expected_version: 1, decision: 'reject', reason: '改主意了' }), 'CONFLICT')
-    // Access is checked again before a receipt is repeated.
-    assert.deepEqual(await lin.call('commit_share', { intent_id: p.intent_id }), receipts[0])
+    // Asked again later, with the first key or another: the same proposal, and what became of it. Access is checked again before that.
+    const { status, ref, reason, notice, next, ...same } = await lin.call('commit_share', { intent_id: p.intent_id }), { status: _s, notice: _n, next: _x, ...first } = receipts[0]
+    assert.deepEqual([same, status, ref, reason], [first, 'accepted', `${receipts[0].asset_id}@1`, '内容完整，进入复验']); assert.match(notice, /^已接受，还没有批准。/); assert.ok(next)
+    if (sameKey) assert.equal((await lin.call('commit_share', { intent_id: p.intent_id }, { idempotencyKey: key })).status, 'accepted')
+    assert.equal(await count(w, 'submissions WHERE confirmation_id=$1', p.intent_id), 1)
   }
   const other = await w.session('lin', 'codex', 'studio'), p = await lin.call('prepare_share', share('skill', { title: '换客户端' }))
   await lin.approve(p.intent_id); await lin.call('commit_share', { intent_id: p.intent_id })
-  await rejects(other.call('commit_share', { intent_id: p.intent_id }), 'NOT_FOUND')
+  // Their own, only prepared elsewhere: they are told so, with its page. To anybody else it does not exist.
+  await rejects(other.call('commit_share', { intent_id: p.intent_id }), 'PRECONDITION')
   await rejects((await w.session('zhou', 'codex', 'studio')).call('commit_share', { intent_id: p.intent_id }), 'NOT_FOUND')
   await w.sql(`UPDATE memberships SET status='removed', epoch=epoch+1 WHERE org_id='studio' AND user_id='user_lin'`)
   await rejects(lin.call('commit_share', { intent_id: p.intent_id }), 'ORG_NOT_SELECTED')
 })
 
-test('[A03] changing the material or the audience after confirming makes the old confirmation useless', async () => {
+test('[A03] changing the material or the audience after confirming makes the old confirmation useless, and what is changed is shown and confirmed again', async () => {
   const w = await world(), lin = await w.session('lin', 'claude_code', 'studio')
   const first = share('skill', { title: '字幕检查新版' })
   for (const changed of [{ ...first, payload: { ...first['payload'], steps: '改过的步骤，先看轨道' } }, { ...first, audience: 'restricted', reader_ids: ['user_zhou'] }]) {
@@ -84,24 +88,28 @@ test('[A03] changing the material or the audience after confirming makes the old
     await lin.approve(old.intent_id)
     const now = await lin.call('prepare_share', changed)
     assert.notEqual(now.digest, old.digest)
-    assert.equal(now.superseded_confirmations, 1)
+    assert.equal(now.superseded_confirmations, 1); assert.match(now.notice, /本人确认过的前一份已由这一份代替，那次确认已作废，没有提交。/)
     // The new preview and the trusted page both show what would now be shared; the old page has nothing left to approve.
     const page = await viewConfirmation(w.env, 'user_lin', now.intent_id), gone = await viewConfirmation(w.env, 'user_lin', old.intent_id)
     for (const shown of [now.preview, page.preview] as any[]) assert.deepEqual([shown.payload.steps, shown.audience], [(changed as any).payload.steps, (changed as any).audience])
-    assert.deepEqual([page.status, page.digest, gone.status === 'pending', gone.preview], ['pending', now.digest, false, null])
+    assert.deepEqual([page.status, page.digest, gone.status, gone.preview], ['pending', now.digest, 'cancelled', null])
     await rejects(lin.call('commit_share', { intent_id: old.intent_id }), 'CONFIRMATION_REQUIRED')
     await rejects(lin.call('commit_share', { intent_id: old.intent_id, digest: now.digest }), 'CONFLICT')
     await rejects(lin.call('commit_share', { intent_id: now.intent_id }), 'CONFIRMATION_REQUIRED')          // shown again, and not yet confirmed
     assert.equal((await w.sql('SELECT payload FROM confirmations WHERE id=$1', [old.intent_id]))[0].payload, null)
     assert.equal(await count(w, 'submissions'), 0)
     await lin.approve(now.intent_id)
-    await lin.call('commit_share', { intent_id: now.intent_id })
+    assert.equal((await lin.call('commit_share', { intent_id: now.intent_id })).status, 'submitted')
     await w.sql('DELETE FROM submissions')
   }
-  // A replacement under another title is linked explicitly.
-  const old = await lin.call('prepare_share', first); await lin.approve(old.intent_id)
-  await lin.call('prepare_share', { ...first, title: '换了标题', replaces_intent_id: old.intent_id })
-  await rejects(lin.call('commit_share', { intent_id: old.intent_id }), 'CONFIRMATION_REQUIRED')
+  // A replacement under another title is linked explicitly, whether the first one was confirmed or not.
+  for (const confirmed of [true, false]) {
+    const old = await lin.call('prepare_share', first); if (confirmed) await lin.approve(old.intent_id)
+    const now = await lin.call('prepare_share', { ...first, title: `换了标题 ${confirmed}`, replaces_intent_id: old.intent_id }); assert.equal(now.superseded_confirmations, 1); assert.match(now.notice, confirmed ? /已由这一份代替，那次确认已作废/ : /已由这一份替换/)
+    await rejects(lin.call('commit_share', { intent_id: old.intent_id }), 'CONFIRMATION_REQUIRED'); await assert.rejects(lin.approve(old.intent_id))
+    assert.equal((await w.sql('SELECT payload FROM confirmations WHERE id=$1', [old.intent_id]))[0].payload, null)
+  }
+  assert.equal(await count(w, 'submissions'), 0)
 })
 
 test('[C11] widening the audience after the preview needs a new preview, and nothing is searchable before acceptance', async () => {
@@ -110,6 +118,7 @@ test('[C11] widening the audience after the preview needs a new preview, and not
   const old = await lin.call('prepare_share', narrow); await lin.approve(old.intent_id)
   const now = await lin.call('prepare_share', wide)
   await rejects(lin.call('commit_share', { intent_id: old.intent_id }), 'CONFIRMATION_REQUIRED')
+  await rejects(lin.call('commit_share', { intent_id: now.intent_id }), 'CONFIRMATION_REQUIRED')          // the yes to the narrow one is none to this
   assert.equal(now.preview.audience, 'org')
   const found = async (s: any) => (await s.call('search_assets', { query: '转场鸭子规则' })).items.some((i: any) => i.title === '转场鸭子规则')
   assert.deepEqual([await found(lin), await found(zhou), await found(mei)], [false, false, false])
@@ -126,7 +135,7 @@ test('[C11] widening the audience after the preview needs a new preview, and not
 })
 
 const REQUIRED_DETAILS: Record<Kind, string[]> = {
-  knowledge: ['source_digest', 'statement'], skill: ['input_schema', 'output_schema', 'template_rev'], workflow: ['ordered_steps', 'required_checks', 'resume_point'], judgment: ['fail_ref', 'pass_ref', 'reasons', 'rubric_rev'],
+  knowledge: ['source_digest', 'statement'], skill: ['input_schema', 'output_schema'] /* the first template revision is filled in */, workflow: ['ordered_steps', 'required_checks', 'resume_point'], judgment: ['fail_ref', 'pass_ref', 'reasons', 'rubric_rev'],
   success: ['environment_ref', 'limits', 'result_ref'], failure: ['expected', 'observed', 'severity'], decision: ['assumptions', 'evidence_refs', 'options', 'owner', 'rationale', 'review_trigger'], outcome: ['batch_ref', 'definition_rev', 'method_ref', 'unit', 'window'],
   resource: ['allowed_uses', 'custodian', 'rights_ref', 'valid_until'], learning: ['baseline_ref', 'evidence_refs', 'issue_ref', 'proposal_ref', 'rollback_ref'],
 }
@@ -148,12 +157,14 @@ test('[K01] one of each of the ten kinds can be submitted, accepted and read bac
     // Every required field of the minimal payload is enforced before acceptance.
     for (const field of Object.keys(complete[kind].payload)) {
       const payload = structuredClone(complete[kind].payload); delete payload[field]
-      const s = await submit(lin, share(kind, { title: `缺 ${field}`, payload }))
+      const short = share(kind, { title: `缺 ${field}`, payload }), refused = await rejects(lin.call('prepare_share', short), 'INVALID')
+      assert((refused.details!['missing'] as any[]).some((x) => x.field === `payload.${field}` && x.rule === 'required'), `${kind}.${field} before the yes`)
+      const s = await submitShort(w, lin, short)
       const e = await rejects(accept(mei, s.submission_id), 'NOT_READY')
       assert((e.details!['problems'] as any[]).some((x) => x.field === `payload.${field}` && x.rule === 'required'), `${kind}.${field}`)
     }
     // So are the kind's own details, all of them at once.
-    const bare = await submit(lin, share(kind, { title: `缺细则 ${kind}`, details: {} })), gaps = (await rejects(accept(mei, bare.submission_id), 'NOT_READY')).details!['problems'] as any[]
+    const bare = await submitShort(w, lin, share(kind, { title: `缺细则 ${kind}`, details: kind === 'skill' ? { template_rev: '1' } : {} })), gaps = (await rejects(accept(mei, bare.submission_id), 'NOT_READY')).details!['problems'] as any[]
     assert.deepEqual(gaps.filter((x) => x.rule === 'required').map((x) => x.field.split('.')[1]).sort(), REQUIRED_DETAILS[kind], kind)
   }
   assert.deepEqual([...kinds].sort(), [...KINDS].sort()); assert.equal(kinds.size, 10)
@@ -164,7 +175,7 @@ test('[K02] a knowledge item written with skill fields is refused and the missin
   const w = await world(), lin = await w.session('lin', 'claude_code', 'studio')
   const e = await rejects(lin.call('prepare_share', share('knowledge', { payload: complete.skill.payload, details: {} })), 'INVALID')
   const missing = (e.details!['problems'] as any[]).filter((p) => p.rule === 'required').map((p) => p.field)
-  assert.deepEqual(missing, ['payload.source', 'payload.valid_from', 'payload.scope'])
+  assert.deepEqual(missing, ['payload.source', 'payload.valid_from', 'payload.scope', 'details.statement', 'details.source_digest'])
   const f = await rejects(lin.call('prepare_share', share('skill', { payload: { ...complete.knowledge.payload } })), 'INVALID')
   assert.deepEqual((f.details!['problems'] as any[]).filter((p) => p.rule === 'required').map((p) => p.field), ['payload.inputs', 'payload.steps', 'payload.outputs'])
   assert.equal(await count(w, `confirmations`), 0)
@@ -198,7 +209,7 @@ test('[N05] an approved summary only yields readable look-alikes, and trying to 
   assert.equal(r.similar[0].ref, 'skill@1')
   assert(!JSON.stringify(r).includes('秘方') && !JSON.stringify(r).includes('GUILD'))
   assert(!r.similar.some((s: any) => s.ref === 'skill@2'), 'candidates are not readable for members')
-  assert(KINDS.includes(r.suggestion.kind) && r.suggestion.fields.payload.length > 0)
+  assert(KINDS.includes(r.suggestion.kind) && Object.keys(r.suggestion.fields.payload).length > 0)
   assert.deepEqual(await traces(w, summary), [])
   assert.deepEqual(await w.sql(`SELECT object_ref, detail FROM audit_log WHERE action='discovery.checked'`), [{ object_ref: null, detail: {} }])
   // Publishing needs a preview and a person; consent to look for duplicates is neither.
@@ -208,12 +219,14 @@ test('[N05] an approved summary only yields readable look-alikes, and trying to 
   assert.deepEqual([await count(w, 'submissions'), await count(w, 'asset_versions')], [0, versions])
 })
 
-test('[N06] ten bodies replaced by placeholders can be kept as drafts and none can be accepted', async () => {
+test('[N06] ten bodies replaced by placeholders are not sent, and one that lies there already cannot be accepted', async () => {
   const w = await world(); await arrangeRecords(w)
   const lin = await w.session('lin', 'claude_code', 'studio'), mei = await w.session('mei', 'codex', 'studio'), versions = await count(w, 'asset_versions')
   for (const kind of KINDS) for (const word of ['待补', 'TBD']) {
     const payload = Object.fromEntries(Object.keys(complete[kind].payload).map((k) => [k, word]))
-    const s = await submit(lin, share(kind, { payload, title: `${kind} ${word}` }))
+    const draft = share(kind, { payload, title: `${kind} ${word}` }), refused = (await rejects(lin.call('prepare_share', draft), 'INVALID')).details!['missing'] as any[]
+    for (const k of Object.keys(payload)) assert(refused.some((p) => p.field === `payload.${k}` && p.rule === 'placeholder'), `${kind}.${k} before the yes`)
+    const s = await submitShort(w, lin, draft)
     assert.equal(s.status, 'submitted')
     const seen = await mei.call('get_submission', { submission_id: s.submission_id })
     assert.deepEqual(seen.content.payload, payload); assert(seen.flags.includes('incomplete'))
@@ -228,14 +241,14 @@ test('[N07] after a corrected kind, replaying the old confirmation fails, the ol
   const w = await world(), lin = await w.session('lin', 'claude_code', 'studio'), mei = await w.session('mei', 'codex', 'studio')
   // The submitter accepts a correction before committing.
   const wrong = await lin.call('prepare_share', share('knowledge', { title: '重叠判断方法' })); await lin.approve(wrong.intent_id)
-  await lin.call('prepare_share', share('skill', { title: '重叠判断方法' }))
-  await rejects(lin.call('commit_share', { intent_id: wrong.intent_id }), 'CONFIRMATION_REQUIRED')
+  const right = await lin.call('prepare_share', share('skill', { title: '重叠判断方法' })); assert.equal(right.superseded_confirmations, 1)
+  await rejects(lin.call('commit_share', { intent_id: wrong.intent_id }), 'CONFIRMATION_REQUIRED'); await rejects(lin.call('commit_share', { intent_id: right.intent_id }), 'CONFIRMATION_REQUIRED'); assert.equal(await count(w, 'submissions'), 0)
   // The reviewer corrects it after submission.
   const p = await lin.call('prepare_share', share('knowledge', { title: '另一条' })); await lin.approve(p.intent_id)
   const s = await lin.call('commit_share', { intent_id: p.intent_id })
   const r = await mei.call('resolve_submission', { submission_id: s.submission_id, expected_version: 1, decision: 'accept', reason: '这是方法，不是事实', corrected_kind: 'skill' })
   assert.deepEqual([r.status, r.corrected_kind, r.ref], ['returned', 'skill', undefined])
-  await rejects(lin.call('commit_share', { intent_id: p.intent_id }), 'CONFIRMATION_REQUIRED')
+  const told = await lin.call('commit_share', { intent_id: p.intent_id }); assert.deepEqual([told.status, told.submission_id, told.corrected_kind, told.reason], ['returned', s.submission_id, 'skill', '这是方法，不是事实']); assert.equal(await count(w, 'submissions'), 1)
   await rejects(accept(mei, s.submission_id, { expected_version: 2 }), 'CONFLICT')
   assert.equal(await count(w, 'asset_versions WHERE asset_id=$1', s.asset_id), 0)
   const again = await lin.call('prepare_share', share('skill', { title: '另一条' }))
@@ -246,24 +259,24 @@ test('[N07] after a corrected kind, replaying the old confirmation fails, the ol
 
 test('[N08] a proposal that was never accepted is visible to submitter and reviewers only and cannot become the default', async () => {
   const w = await world(), lin = await w.session('lin', 'claude_code', 'studio'), zhou = await w.session('zhou', 'codex', 'studio'), mei = await w.session('mei', 'codex', 'studio')
-  const s = await submit(lin, share('skill', { title: '未接纳的方法' })), ref = `${s.asset_id}@1`
-  for (const who of [lin, mei]) assert.equal((await who.call('get_submission', { submission_id: s.submission_id })).title, '未接纳的方法')
+  const s = await submit(lin, share('skill', { title: '未接受的方法' })), ref = `${s.asset_id}@1`
+  for (const who of [lin, mei]) assert.equal((await who.call('get_submission', { submission_id: s.submission_id })).title, '未接受的方法')
   await rejects(zhou.call('get_submission', { submission_id: s.submission_id }), 'NOT_FOUND')
   assert.deepEqual((await zhou.call('list_submissions')).items, [])
   // The owner goes straight for the default: neither the version nor a capability around it exists.
   await rejects(mei.call('create_capability', { capability_id: 'shortcut', title: '捷径', scope: '测试', applicability, required: [ref] }), 'NOT_FOUND')
-  await rejects(mei.call('set_default', { capability_id: 'shortcut', task_scope: 'subtitle_check', env_id: 'env-1', action: 'promote', to_revision: 1, expected_generation: 0, reason: '跳过接纳' }), 'NOT_FOUND')
+  await rejects(mei.call('set_default', { capability_id: 'shortcut', task_scope: 'subtitle_check', env_id: 'env-1', action: 'promote', to_revision: 1, expected_generation: 0, reason: '跳过接受' }), 'NOT_FOUND')
   for (const who of [lin, zhou, mei]) {
     const cards = (await who.call('suggest_assets', { task_kind: 'subtitle_check', explicit: true })).cards
-    assert(!cards.some((c: any) => c.ref === ref)); assert(!JSON.stringify(cards).includes('未接纳'))
+    assert(!cards.some((c: any) => c.ref === ref)); assert(!JSON.stringify(cards).includes('未接受'))
     await rejects(who.call('get_version', { ref }), 'NOT_FOUND')
   }
   // Nor through a capability that does exist, in an environment that is known.
   const { env_id } = await mei.call('report_model_version', { provider: 'demo', model: 'm', model_revision: 'r1', client: 'codex', client_version: '1', tools_digest: 'a'.repeat(64), config_digest: 'b'.repeat(64), confidence: 'reported' })
-  const version = { capability_id: 'subtitle-check', base_revision: 2, title: '字幕边界检查', scope: '单轨', applicability, required: [ref] }, jump = { capability_id: 'subtitle-check', task_scope: 'subtitle_check', env_id, action: 'promote', to_revision: 3, expected_generation: 0, reason: '跳过接纳' }
+  const version = { capability_id: 'subtitle-check', base_revision: 2, title: '字幕边界检查', scope: '单轨', applicability, required: [ref] }, jump = { capability_id: 'subtitle-check', task_scope: 'subtitle_check', env_id, action: 'promote', to_revision: 3, expected_generation: 0, reason: '跳过接受' }
   await rejects(mei.call('publish_capability_version', version), 'NOT_FOUND')
   await rejects(mei.call('set_default', jump), 'NOT_FOUND')
-  assert(!(await zhou.call('search_assets', { query: '未接纳的方法' })).items.some((i: any) => i.ref === ref))
+  assert(!(await zhou.call('search_assets', { query: '未接受的方法' })).items.some((i: any) => i.ref === ref))
   // Acceptance is what was missing: the same request then works, and the version still needs an independent pass.
   assert.equal((await accept(mei, s.submission_id)).ref, ref)
   assert.equal((await mei.call('publish_capability_version', version)).ref, 'subtitle-check@3')
@@ -315,12 +328,18 @@ test('cancelling erases the material everywhere and the intent cannot be used', 
   const input = share('skill', { payload: { ...complete.skill.payload, steps: '橘色灯塔步骤' } })
   const p = await lin.call('prepare_share', input, { idempotencyKey: key })
   assert.deepEqual(await traces(w, '橘色灯塔'), ['confirmations'])
+  assert.match(p.next, /再调用 commit_share。本人看完不想提交，就调用 cancel_share，内容会立即清除。$/, 'the way back stands beside the way on')
   await lin.approve(p.intent_id)
   assert.equal((await lin.call('cancel_share', { intent_id: p.intent_id })).material_erased, true)
   assert.deepEqual(await traces(w, '橘色灯塔'), [])
   assert.equal((await lin.call('prepare_share', input, { idempotencyKey: key })).preview, null)
   await rejects(lin.call('commit_share', { intent_id: p.intent_id }), 'CONFIRMATION_REQUIRED')
   await rejects((await w.session('zhou', 'codex', 'studio')).call('cancel_share', { intent_id: p.intent_id }), 'NOT_FOUND')
+  // Any preview of a text to be kept is taken back the same way, a question's as well; the confirmation of something else is not.
+  for (const [action, erased] of [['leave_question', true], ['create_org', false]] as const) {
+    const q = await lin.call('prepare_share', input); await w.sql('UPDATE confirmations SET action=$2 WHERE id=$1', [q.intent_id, action])
+    if (erased) { assert.equal((await lin.call('cancel_share', { intent_id: q.intent_id })).material_erased, true); assert.deepEqual(await traces(w, '橘色灯塔'), []) } else await rejects(lin.call('cancel_share', { intent_id: q.intent_id }), 'NOT_FOUND')
+  }
 })
 
 test('propose_change needs every readable known failure, keeps the baseline, and records what the change is for', async () => {
@@ -376,7 +395,7 @@ test('returning keeps the content for a fix; rejecting and withdrawing erase it'
   const [back, no, mine] = [await make('蓝色退回'), await make('绿色拒绝'), await make('黄色撤回')]
   const decide = (submission_id: string, decision: string, reason = '请补充样本说明') => mei.call('resolve_submission', { submission_id, expected_version: 1, decision, reason })
   await rejects(zhou.call('resolve_submission', { submission_id: back, expected_version: 1, decision: 'accept', reason: '我不是审核人' }), 'NOT_FOUND')
-  await rejects(lin.call('resolve_submission', { submission_id: back, expected_version: 1, decision: 'accept', reason: '自己接纳自己' }), 'FORBIDDEN')
+  await rejects(lin.call('resolve_submission', { submission_id: back, expected_version: 1, decision: 'accept', reason: '自己接受自己' }), 'FORBIDDEN')
   await rejects(mei.call('resolve_submission', { submission_id: back, expected_version: 1, decision: 'accept', reason: '好', audience: 'restricted' }), 'INVALID')
   await rejects(mei.call('resolve_submission', { submission_id: back, expected_version: 9, decision: 'accept', reason: '旧版本号' }), 'CONFLICT')
   assert.equal((await decide(back, 'return')).status, 'returned')
@@ -398,7 +417,7 @@ test('evidence that cannot be found keeps a version marked as unverified, and ba
   assert.equal((await mei.call('get_version', { ref: r.ref })).evidence_level, 'unverified')
   const unknown = await accept(mei, (await submit(lin, share('success', { details: { ...complete.success.details, result_ref: 'paper-form-7' } }))).submission_id)
   assert.equal((await mei.call('get_version', { ref: unknown.ref })).evidence_level, 'unverified')
-  const cases: [Kind, object, string, string][] = [['success', { environment_ref: 'env-9' }, 'details.environment_ref', 'ref_unavailable'], ['resource', { rights_ref: 'none' }, 'details.rights_ref', 'ref_unavailable'], ['resource', { allowed_uses: ['resale'] }, 'details.allowed_uses', 'beyond_license'],
+  const cases: [Kind, object, string, string][] = [['success', { environment_ref: 'env-9' }, 'details.environment_ref', 'ref_unavailable'], ['resource', { rights_ref: 'license-never' }, 'details.rights_ref', 'ref_unavailable'], ['resource', { allowed_uses: ['resale'] }, 'details.allowed_uses', 'beyond_license'],
     ['resource', { valid_until: '2026-12-01T00:00:00Z' }, 'details.valid_until', 'expired'], ['resource', { custodian: 'stranger' }, 'details.custodian', 'not_a_member'], ['outcome', { method_ref: 'skill@2' }, 'details.method_ref', 'method_mismatch'],
     ['outcome', { window: { from: '2026-12-01T00:00:00Z', to: '2026-12-15T00:00:00Z' } }, 'details.window.to', 'window_mismatch'], ['judgment', { pass_ref: 'ghost@1' }, 'details.pass_ref', 'ref_unavailable'], ['learning', { evidence_refs: ['ghost@1'], claim: 'improved' }, 'details.evidence_refs', 'ref_unavailable']]
   for (const [kind, change, field, rule] of cases) {
@@ -452,7 +471,7 @@ test('leaving ends what a proposal had addressed to a person, also when they com
   for (const user_id of ['user_ana', 'user_kim']) {
     await mei.confirmed('remove_member', { user_id })
     w.advance(1); const inv = await mei.confirmed('invite_member', { email: `${user_id.slice(5)}@demo.invalid`, permissions: ['member'] })
-    assert.equal((await (await w.connect(user_id.slice(5))).call('accept_invite', { invitation_id: inv.invitation_id })).status, 'joined')
+    assert.equal((await (await w.connect(user_id.slice(5))).confirmed('accept_invite', { invitation_id: inv.invitation_id })).status, 'joined')
   }
   const back = await w.session('kim', 'codex', 'studio')
   await rejects(back.call('get_submission', { submission_id: one }), 'NOT_FOUND')
@@ -500,7 +519,7 @@ test('an approval that names a person does not reach them after they left and ca
   const previews = [await lin.call('prepare_share', share('skill', { title: '给读者', ...secret })), await lin.call('prepare_share', share('skill', { title: '给审核人', reviewer_id: 'user_zhou' }))]
   await mei.approve(asked.intent_id); for (const p of previews) await lin.approve(p.intent_id)
   await mei.confirmed('remove_member', { user_id: 'user_zhou' }); w.advance(1)
-  await (await w.connect('zhou')).call('accept_invite', { invitation_id: (await mei.confirmed('invite_member', { user_id: 'user_zhou' })).invitation_id })
+  await (await w.connect('zhou')).confirmed('accept_invite', { invitation_id: (await mei.confirmed('invite_member', { user_id: 'user_zhou' })).invitation_id })
   await rejects(mei.call('grant_access', {}, { intentId: asked.intent_id }), 'CONFIRMATION_REQUIRED')
   for (const p of previews) await rejects(lin.call('commit_share', { intent_id: p.intent_id }), 'CONFIRMATION_REQUIRED')
   const zhou = await w.session('zhou', 'codex', 'studio')
@@ -521,7 +540,7 @@ test('a change to an existing asset is decided by its maintainer, an owner or th
   await take(mei, id)
   await rejects(ana.call('prepare_share', share('skill', { asset_id: 'skill', base_revision: base, reviewer_id: 'user_ana' })), 'FORBIDDEN')
   await take(ana, await change({ reviewer_id: 'user_ana' }))                 // the submitter asked for her review
-  await mei.call('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_ana' })
+  await mei.confirmed('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_ana' })
   await take(ana, await change())
   const fresh = await accept(ana, (await submit(lin, share('skill', { title: '新的方法' }))).submission_id)
   assert.equal((await w.sql('SELECT maintainer_id FROM assets WHERE asset_id=$1', [fresh.ref.split('@')[0]]))[0].maintainer_id, 'user_ana')
@@ -599,11 +618,11 @@ test('a proposal to open a restricted asset to everyone lapses when its submitte
   const { ref } = await accept(mei, (await submit(mei, share('skill', { title: '限定方法', audience: 'restricted', reader_ids: ['user_ana', 'user_kim'] }))).submission_id), asset_id = ref.split('@')[0]!
   await markVerified(w, ref)
   await mei.confirmed('grant_access', { asset_id, user_id: 'user_ana', actions: ['read', 'review'], purpose: '维护' }); await mei.confirmed('grant_access', { asset_id, user_id: 'user_kim', actions: ['read', 'review'], purpose: '审核' })
-  await mei.call('assign_maintainer', { type: 'asset', id: asset_id, user_id: 'user_ana' })
+  await mei.confirmed('assign_maintainer', { type: 'asset', id: asset_id, user_id: 'user_ana' })
   const open = share('skill', { title: '限定方法二', asset_id, base_revision: 1, reviewer_id: 'user_kim' }), made = [await submit(ana, open), await submit(ana, { ...open, title: '限定方法三' })].map((x) => x.submission_id)
   assert.equal((await bo.call('get_submission', { submission_id: made[0] })).content.title, '限定方法二', 'while she may, it is open to every maintainer')
 
-  await mei.call('assign_maintainer', { type: 'asset', id: asset_id, user_id: 'user_mei' })
+  await mei.confirmed('assign_maintainer', { type: 'asset', id: asset_id, user_id: 'user_mei' })
   await mei.confirmed('set_member_permissions', { user_id: 'user_ana', permissions: ['member'] })
   await mei.call('revoke_access', { asset_id, user_id: 'user_ana' })
   assert.match((await rejects(accept(kim, made[0]!), 'FORBIDDEN')).message, /维护人/)

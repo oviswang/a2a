@@ -80,9 +80,15 @@
 <div class="eyeline"><span>{{agents-label}}</span><span lang="en" dir="ltr">{{agents-label-en}}</span></div>
 <h2 id="agents-title">{{agents-title}}</h2>
 <p>{{agents-intro}}</p>
+<div id="ways-in" role="group" aria-labelledby="ways-title">
+<h3 id="ways-title">{{ways-title}}</h3>
+{{ways}}
+</div>
 <input id="find" class="js" type="search" data-all="{{directory}}" aria-label="{{agents-search}}" placeholder="{{agents-search}}" autocomplete="off" spellcheck="false">
+<p id="shown" class="js" role="status" data-text="{{agents-shown}}"></p>
 {{agents}}
 <p id="none" hidden>{{agents-none}}</p>
+<p>{{ways-companion}}</p>
 <p><button class="open js" type="button" data-dialog="after-dialog">{{after-title}}</button></p>
 <p class="small">{{agents-date}}</p>
 </div>
@@ -123,7 +129,7 @@
 </div>
 </section>
 </main>
-<footer><a class="word" lang="en" dir="ltr" href="#home"><img src="/favicon.svg" alt="" width="42" height="38">A2A.FUN</a><span>{{idea-lead}}</span><a href="https://github.com/oviswang/a2a" rel="noopener noreferrer" target="_blank">GitHub</a><button class="js" type="button" data-dialog="privacy-dialog">{{privacy}}</button><a href="/privacy/{{legal}}">{{policy}}</a><a href="/terms/{{legal}}">{{terms}}</a></footer>
+<footer><a class="word" lang="en" dir="ltr" href="#home"><img src="/favicon.svg" alt="" width="42" height="38">A2A.FUN</a><span>{{idea-lead}}</span><a href="https://github.com/oviswang/a2a" rel="noopener noreferrer" target="_blank">GitHub</a><button class="js" type="button" data-dialog="privacy-dialog">{{privacy}}</button><a href="/privacy/{{legal}}">{{policy}}</a><a href="/terms/{{legal}}">{{terms}}</a>{{legal-in}}</footer>
 {{dialogs}}
 <dialog id="copy-dialog" aria-labelledby="copy-title"><form method="dialog"><button aria-label="{{close}}">×</button></form><h3 id="copy-title">{{copy-title}}</h3><p id="copy-text"></p></dialog>
 <div id="toast" role="status" data-copied="{{copied}}"></div>

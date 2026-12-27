@@ -234,7 +234,7 @@ test('closing an issue without a fixed version is reported as closed, never as f
   const { issue_id } = await send(zhou, { issue_type: 'closed_without_fix' }), said = '这是预期行为，规则说明里已写清楚'
   await mei.call('close_issue', { issue_id, changed: said, follow_up_by: 'mei', watch_until: later() })
   const mine = (await zhou.call('my_feedback_receipts')).receipts.find((x: any) => x.issue_id === issue_id)
-  assert.deepEqual([mine.status, mine.fixed, mine.changed, mine.message], ['closed', null, said, '维护人已关闭这个问题，目前没有你能查看的修订版本。'])
+  assert.deepEqual([mine.status, mine.fixed, mine.changed, mine.message], ['closed', null, said, '维护人已关闭这个问题，没有给出你能查看的修订版本。这个方法后来可能有更新，请看最新版本。'])
 })
 
 test('a receipt stops naming restricted material once the reporter has lost it, and still answers about a suspended version', async () => {
@@ -252,7 +252,7 @@ test('a receipt stops naming restricted material once the reporter has lost it, 
   assert.deepEqual(part(await mine(report.issue_id, await w.connect('zhou', 'cursor', { singleOrg: 'studio' }))), [null, null, 'closed'], 'not in a session that cannot hold restricted material')
   await w.sql(`UPDATE grants SET status='revoked' WHERE grant_id='g-receipt'`)
   const hidden = await mine(report.issue_id)
-  assert.deepEqual([...part(hidden), hidden.fixed, hidden.message], [null, null, 'closed', null, '维护人已关闭这个问题，目前没有你能查看的修订版本。'])
+  assert.deepEqual([...part(hidden), hidden.fixed, hidden.message], [null, null, 'closed', null, '维护人已关闭这个问题，没有给出你能查看的修订版本。这个方法后来可能有更新，请看最新版本。'])
   await scope('decision', 'org')
   // The same for a capability with a restricted part.
   await scope('knowledge', 'restricted')

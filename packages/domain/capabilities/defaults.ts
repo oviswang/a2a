@@ -3,9 +3,9 @@ import type { Confirm, Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { fail } from '#core/errors.ts'
 import { formatRef, parseRef, type Json } from '#core/util.ts'
-import type { Node } from '#domain/access.ts'
-import { capabilityVersion, deliveryVersion, lockDefault, lockGraph, named, nodeRef, requireMaintainer } from './graph.ts'
-import { reviewDate } from './approve.ts'
+import { assetVersion, mayDecide, type Node } from '#domain/access.ts'
+import { authorsBy, capabilityVersion, deliveryVersion, lockDefault, lockGraph, named, nodeRef, requireMaintainer, unjudged } from './graph.ts'
+import { opening, reviewDate } from './approve.ts'
 import { deliveryContent, environmentName, FORM, requireEnv } from './reviews.ts'
 import { evaluate, type Evaluation } from './state.ts'
 import { checkText } from './text.ts'
@@ -17,7 +17,24 @@ export interface DefaultInput {
   approves?: string[]
 }
 const ACTION = { promote: '设为推荐', suspend: '暂停推荐', rollback: '回退到旧版', retire: '停用' } as const
-type Step = { current: Row | undefined; target: Row | null; delivery: Node | null; evaluation: Evaluation | null; until: Date | null }
+interface Part { title: string; ref: string; 作者: string; 维护人?: string }
+/**
+ * What would be approved along with it, with who wrote and who maintains each. Approving a part this way asks for no less than approving it by itself:
+ * the person may decide on it and wrote none of it.
+ */
+async function approvedWith(ctx: Ctx, { candidates, blockers, notices }: Evaluation): Promise<Part[]> {
+  const written = await authorsBy(ctx.tx, candidates), out: Part[] = []
+  for (const n of candidates) {
+    const v = await assetVersion(ctx, n.id, n.revision, 'can_see'), ref = bare(n)
+    if (written.get(nodeRef(n))?.has(ctx.user.id)) blockers.push({ status: 'unverified', code: 'own_part', text: `你参与了必要资料 ${ref}，不能自己批准。请先由其他维护人或组织所有者单独批准它。` })
+    else if (!await mayDecide(ctx, n.id, v['author_id'], v['scope'])) blockers.push({ status: 'unverified', code: 'part_not_yours', text: `必要资料 ${ref} 不由你维护，不能在这里一起批准。请先由它的维护人或组织所有者单独批准它。` })
+    for (const text of await opening(ctx, v)) if (!notices.includes(text)) notices.unshift(text)
+    const keeper = (await ctx.tx.one(`SELECT m.alias FROM assets s JOIN memberships m ON m.org_id=s.org_id AND m.user_id=s.maintainer_id AND m.status='active' WHERE s.org_id=app_org() AND s.asset_id=$1`, [n.id]))?.['alias'] as string | undefined
+    out.push({ title: v['title'], ref, 作者: v['author_alias'], ...(keeper ? { 维护人: keeper } : {}) })
+  }
+  return out.sort((a, b) => (a.ref < b.ref ? -1 : 1))
+}
+type Step = { parts: Part[]; current: Row | undefined; target: Row | null; delivery: Node | null; evaluation: Evaluation | null; until: Date | null }
 
 /** Everything that must hold right now. Runs for the preview and again, under the lock, when it takes effect. */
 async function plan(ctx: Ctx, i: DefaultInput): Promise<Step> {
@@ -35,7 +52,7 @@ async function plan(ctx: Ctx, i: DefaultInput): Promise<Step> {
   if (i.action === 'suspend' || i.action === 'retire') {
     if (!current) return fail('PRECONDITION', '这个任务和环境还没有推荐版本。')
     if (i.to_revision !== undefined && i.to_revision !== current['capability_revision']) return fail('BASELINE_CONFLICT', '当前推荐的不是这个版本。')
-    return { current, target: null, delivery: null, evaluation: null, until: null }
+    return { parts: [], current, target: null, delivery: null, evaluation: null, until: null }
   }
   if (i.to_revision === undefined) return fail('INVALID', '请写明目标版本。')
   const target = await capabilityVersion(ctx, i.capability_id, i.to_revision)
@@ -56,12 +73,13 @@ async function plan(ctx: Ctx, i: DefaultInput): Promise<Step> {
   const had = (last?.['due'] ?? null) as Date | null, until = asked ?? had, over = !!had && had <= ctx.now
   if (over && !asked) evaluation.blockers.push({ status: 'unverified', code: 'revalidation_due', text: '已到复验日期。请重新独立复验，并写明新的复验日期。' })
   else if (had && (over || asked! > had) && !evaluation.passes.some((p) => p.holdout && p.created_at > last!['at'])) evaluation.blockers.push({ status: 'unverified', code: 'new_review_needed', text: '延后复验日期前，需要在这个环境里重新独立复验。' })
+  const parts = await approvedWith(ctx, evaluation)
   if (i.action === 'promote' && evaluation.blockers.length) return fail('NOT_READY', '还不能设为推荐。', { reasons: evaluation.blockers.map(({ code, text }) => ({ code, text })) })
-  return { current, target, delivery, evaluation, until }
+  return { parts, current, target, delivery, evaluation, until }
 }
 
 export async function previewDefault(ctx: Ctx, i: DefaultInput): Promise<Confirm> {
-  const { current, evaluation, delivery, until } = await plan(ctx, i)
+  const { parts, current, evaluation, delivery, until } = await plan(ctx, i)
   const preview: Record<string, Json> = {
     操作: ACTION[i.action], 能力: i.capability_id, 任务: i.task_scope, 环境: await environmentName(ctx, i.env_id),
     当前推荐: current ? `${formatRef(i.capability_id, current['capability_revision'])}${current['status'] === 'suspended' ? '（已暂停）' : ''}` : '无', 理由: i.reason,
@@ -76,7 +94,8 @@ export async function previewDefault(ctx: Ctx, i: DefaultInput): Promise<Confirm
     preview['复验日期'] = until?.toISOString() ?? '没有设置'
     preview['适用条件'] = evaluation.covered as unknown as Json
     preview['仍需复验'] = evaluation.needsReview as unknown as Json
-    preview['同时批准的资料'] = await named(ctx, evaluation.candidates, bare)
+    // Who wrote a part is for somebody who approves it now. While it cannot be approved, they may still have to judge it.
+    preview['同时批准的资料'] = parts.map(({ title, ref, ...who }) => ({ title, ref, ...(evaluation.blockers.length ? {} : who) }))
     if (!evaluation.blockers.length) i.approves = evaluation.nodes.map(nodeRef)
     const notes = [...(evaluation.blockers.length ? ['旧版本现在也不可用。确认后只会暂停推荐，不会回退。', ...evaluation.blockers.map((b) => b.text)] : []), ...evaluation.notices]
     if (notes.length) preview['注意'] = notes
@@ -84,10 +103,10 @@ export async function previewDefault(ctx: Ctx, i: DefaultInput): Promise<Confirm
   return { preview }
 }
 const bare = (n: Node): string => formatRef(n.id, n.revision)
-async function deliveryName(ctx: Ctx, id: string | null | undefined, revision: number | null | undefined): Promise<string> {
+export async function deliveryName(ctx: Ctx, id: string | null | undefined, revision: number | null | undefined): Promise<string> {
   if (!id || !revision) return '无'
-  const d = await ctx.tx.one('SELECT form FROM delivery_versions WHERE org_id=app_org() AND delivery_variant_id=$1 AND revision=$2', [id, revision])
-  return `${formatRef(id, revision)}（${FORM[d?.['form']] ?? '未知形式'}）`
+  const hidden = (await unjudged(ctx, [{ type: 'delivery', id, revision }])).size > 0, d = await ctx.tx.one('SELECT form FROM delivery_versions WHERE org_id=app_org() AND delivery_variant_id=$1 AND revision=$2', [id, revision])
+  return hidden ? formatRef(id, revision) : `${formatRef(id, revision)}（${FORM[d?.['form']] ?? '未知形式'}）`
 }
 async function partsDiff(ctx: Ctx, id: string, from: number, to: number) {
   const parts = async (r: number) => new Map((await ctx.tx.rows(`SELECT l.dst_type AS type, l.dst_id AS id, l.dst_rev AS revision FROM links l LEFT JOIN asset_access($3,$4,$5) a ON l.dst_type='asset' AND a.asset_id=l.dst_id AND a.revision=l.dst_rev
@@ -145,13 +164,24 @@ async function record(ctx: Ctx, k: Key, action: DefaultInput['action'], from: nu
   await ctx.audit(`default.${action}`, nodeRef({ type: 'capability', id: k.capability_id, revision: to }), { env_id: k.env_id, generation })
 }
 
-/** Emergency stop. Never moves the pointer to another version. */
-export async function quarantine(ctx: Ctx, i: { capability_id: string; task_scope: string; env_id?: string; reason: string }) {
+interface Stop { capability_id: string; task_scope: string; env_id?: string; reason: string }
+/** The recommendations that a stop is about, held until it is done. */
+async function stopping(ctx: Ctx, i: Stop): Promise<Row[]> {
   checkText(i.reason, 'reason')
   await requireEnv(ctx, i.env_id)
   await lockDefault(ctx, i.capability_id)
   const rows = await ctx.tx.rows('SELECT * FROM defaults WHERE org_id=app_org() AND capability_id=$1 AND task_scope=$2 AND ($3::text IS NULL OR env_id=$3) ORDER BY env_id', [i.capability_id, i.task_scope, i.env_id ?? null])
-  if (!rows.length) return fail('NOT_FOUND', '没有找到这项推荐。')
+  return rows.length ? rows : fail('NOT_FOUND', '没有找到这项推荐。')
+}
+/** In a chat it takes effect at once. The page for recommendations shows this before. */
+export async function previewQuarantine(ctx: Ctx, i: Stop): Promise<Confirm> {
+  const rows = await stopping(ctx, i), 环境: string[] = []; for (const d of rows) 环境.push(await environmentName(ctx, d['env_id']))
+  return { preview: { 操作: '隔离', 能力: i.capability_id, 任务: i.task_scope, 环境, 当前推荐: [...new Set(rows.map((d) => formatRef(i.capability_id, d['capability_revision'])))], 理由: i.reason, 说明: '确认后立即停止推荐，也不会换成别的版本。重新独立复验通过，并由维护人再次推荐后才能恢复。' } }
+}
+
+/** Emergency stop. Never moves the pointer to another version. */
+export async function quarantine(ctx: Ctx, i: Stop) {
+  const rows = await stopping(ctx, i)
   const quarantined = []
   for (const d of rows) {
     const k: Key = { capability_id: d['capability_id'], task_scope: d['task_scope'], env_id: d['env_id'] }, rev = d['capability_revision'] as number

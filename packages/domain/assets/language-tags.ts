@@ -1,0 +1,35 @@
+/**
+ * Codes of languages, in the ways people write them. The one place that says which of them mean the same language: for both lookups, for parts that hold for less than a
+ * method, for contradicting facts and for capabilities. No database: whoever asks in SQL first gets the names in use from languageNames().
+ */
+import type { Ctx } from '#core/types.ts'
+
+/** zh_CN is zh-CN, whatever the capitals. */
+export const languageTag = (s: string): string => s.normalize('NFC').toLowerCase().trim().replace(/[\s_-]+/g, '-')
+interface Parts { language: string; script: string | null; region: string | null }
+/** What a code says. The script counts where the code names it or a region that implies it, as TW does for zh. A name such as "Chinese" is no code and only means itself. */
+function partsOf(tag: string): Parts | null {
+  if (!/^[a-z]{2,3}(-[a-z0-9]{2,8})*$/.test(tag)) return null
+  try {
+    const l = new Intl.Locale(tag)
+    return { language: l.language, script: l.script || l.region ? l.maximize().script ?? null : null, region: l.region ?? null }
+  } catch { return null }
+}
+/** Whether what holds for `wide` holds for `narrow` too: the same code, or the language, or its script, without the region. */
+export function languageCovers(wide: string, narrow: string): boolean {
+  const a = languageTag(wide), b = languageTag(narrow)
+  if (a === b || a === '*') return true
+  const w = partsOf(a), n = partsOf(b)
+  return !!w && !!n && w.language === n.language && (w.script === null || w.script === n.script) && (w.region === null || w.region === n.region)
+}
+/** Whether something can be for both: one of them covers the other. Two regions, or two scripts, are not the same: zh-CN and zh-TW. */
+export const sameLanguage = (a: string, b: string): boolean => languageCovers(a, b) || languageCovers(b, a)
+
+/** The names among `used` that can be for the language that was asked for. `exact`: only another spelling of it. Both in small letters and with the asked one, for comparing in SQL. */
+export function languagesFor(used: string[], asked: string): { exact: string[]; all: string[] } {
+  const names = [...new Set([asked, ...used].map((n) => n.toLowerCase()))].filter((n) => n !== '*' && sameLanguage(n, asked)), exact = names.filter((n) => languageTag(n) === languageTag(asked))
+  return { exact, all: [...exact, ...names.filter((n) => !exact.includes(n))] }
+}
+/** Every language that something in the organization is filed under, also what this person may not see: to compare with, never to be told. */
+export const languageNames = async (ctx: Ctx): Promise<string[]> => (await ctx.tx.rows(`SELECT DISTINCT t.name FROM asset_versions v CROSS JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(v.applicability->'languages')='array' THEN v.applicability->'languages' ELSE '[]' END) AS t(name)
+  WHERE v.org_id=app_org()`)).map((r) => r['name'])

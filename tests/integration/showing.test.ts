@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { rejects, world, type Session, type World } from '../harness.ts'
-import { accept, approve, complete, share, submit } from './assets-fixtures.ts'
+import { accept, approve, complete, share, submit, judgeAll } from './assets-fixtures.ts'
 import { drainOutbox } from '#domain/worker.ts'
 import { sweepExpired } from '../../apps/service/jobs.ts'
 
@@ -27,10 +27,10 @@ const verdict = (s: Session, ref: string, over = {}) => s.confirmed('record_revi
 const FAILS = { verdict: 'fail', cases: [{ id: 'c1', result: 'fail' }] }
 
 test('[D01] a rule that starts later replaces nothing before its date, and does so by itself on that date', async () => {
-  const { w, lin, mei, zhou } = await studio(), body = (statement: string, from: string) => ({ payload: { ...complete.knowledge.payload, valid_from: from }, details: { ...complete.knowledge.details, statement }, applicability: TASK })
+  const { w, lin, mei, zhou } = await studio(), body = (statement: string, from: string) => ({ payload: { ...complete.knowledge.payload, valid_from: from }, details: { ...complete.knowledge.details, statement }, applicability: TASK }); await judgeAll(w)
   const old = (await accept(mei, (await submit(lin, share('knowledge', body('每秒二十五帧', '2026-12-01T00:00:00+08:00')))).submission_id)).ref, id = old.split('@')[0]; await approve(mei, mei, old)
   const user = await put(w, 'user'); await needs(w, user, old)
-  const next = (await accept(mei, (await submit(lin, share('knowledge', { ...body('每秒三十帧', '2027-02-01T00:00:00+08:00'), asset_id: id, base_revision: 1 }))).submission_id)).ref; await approve(mei, mei, next)      // the approval itself is possible ahead of time
+  const next = (await accept(mei, (await submit(lin, share('knowledge', { ...body('每秒三十帧', '2027-02-01T00:00:00+08:00'), asset_id: id, base_revision: 1 }))).submission_id)).ref; await approve(mei, mei, next); await w.sql('UPDATE asset_versions SET verified_at=$1 WHERE verified_at>$1', [w.clock])      // the approval itself is possible ahead of time
   const superseded = async (s = mei) => (await s.call('list_affected')).recorded.filter((r: any) => r.cause === 'superseded').map((r: any) => `${r.ref} ${r.cause_ref}`)
   const settle = async () => { await sweepExpired(w.env); await drainOutbox(w.env) }
   await settle()
@@ -40,7 +40,7 @@ test('[D01] a rule that starts later replaces nothing before its date, and does 
   const early = await zhou.call('get_version', { ref: next })
   assert.deepEqual([early.usable, early.reason, early.notice.includes('2027-02-01'), early.details.statement], [false, undefined, true, '每秒三十帧'], 'it can be read ahead')
   assert.equal((await mei.call('get_version', { ref: next })).reason, 'not_effective_yet')
-  await rejects(zhou.call('report_use', { explicit: true, ref: `asset:${next}`, purpose: 'internal_production', task_alias: 'x' }), 'NOT_FOUND')
+  assert.equal((await rejects(zhou.call('report_use', { explicit: true, ref: `asset:${next}`, purpose: 'internal_production', task_alias: 'x' }), 'PRECONDITION')).message, early.notice, 'the reason that reading it gives')
   assert(!JSON.stringify((await suggest(zhou)).cards).includes('已有新版本'))
 
   w.clock = new Date('2027-02-01T08:00:00Z')
@@ -52,7 +52,7 @@ test('[D01] a rule that starts later replaces nothing before its date, and does 
 })
 
 test('[D01] a recommendation does not move to a version whose basis does not hold yet', async () => {
-  const { w, mei } = await studio()
+  const { w, mei } = await studio(); await judgeAll(w)
   await w.sql(`INSERT INTO environments(org_id,env_id,provider,model,model_revision,client,client_version,tools_digest,config_digest,confidence,fingerprint,reported_by) VALUES ('studio','env-a','p','m','r','c','1','t','c','reported','f','user_mei')`)
   await w.join('ana', 'studio', ['member', 'maintainer']); const ana = await w.session('ana', 'codex', 'studio')
   const make = async (id: string, from: string) => {
@@ -86,7 +86,7 @@ test('once a newer version was stopped the older one is not offered in its place
 })
 
 test('[D04] a version that rests on something disputed is not offered, also not as the newer version, until a third person settles it', async () => {
-  const { w, mei, zhou } = await studio(); await w.join('ana', 'studio', ['member', 'maintainer']); await w.join('bo', 'studio', ['member', 'maintainer'])
+  const { w, mei, zhou } = await studio(); await w.join('ana', 'studio', ['member', 'maintainer']); await w.join('bo', 'studio', ['member', 'maintainer']); await judgeAll(w)
   const ana = await w.session('ana', 'codex', 'studio'), bo = await w.session('bo', 'codex', 'studio')
   await put(w, 'part', { applicability: { task_kinds: ['other'], languages: ['*'], markets: ['*'] } }); await put(w, 'whole'); await put(w, 'whole', { revision: 2 }); await needs(w, 'whole@2', 'part@1')
   const state = async () => [await refs(zhou), (await found(zhou, 'whole@2')).usable, (await zhou.call('get_version', { ref: 'whole@2' })).usable, (await zhou.call('get_version', { ref: 'whole@1' })).newer_version?.ref ?? null]
@@ -99,7 +99,7 @@ test('[D04] a version that rests on something disputed is not offered, also not 
 })
 
 test('[D04] a reviewer sees neither author nor other opinions of a candidate before giving their own, and both afterwards', async () => {
-  const { w, lin, mei, zhou } = await studio(); await put(w, 'draft', { status: 'candidate', at: null })
+  const { w, lin, mei, zhou } = await studio(); await put(w, 'draft', { status: 'candidate', at: null }); await judgeAll(w)
   await w.sql(`INSERT INTO grants(org_id,grant_id,asset_id,revision,user_id,actions,purpose,created_by) VALUES ('studio','g-z','draft',1,'user_zhou','{review}','r','user_mei')`)
   const listed = async (s: Session) => (await s.call('search_assets', { ref: 'draft@1', include_candidates: true })).items[0].author
   await mei.call('create_capability', { capability_id: 'cap', title: 'cap', scope: 's', applicability: TASK, required: ['draft@1'] })
@@ -128,7 +128,9 @@ test('[D09] a resource stops with the license it is used under, and comes back w
   await use(method)
   await mei.call('manage_license', { action: 'revoke', license_id: 'voice' })
   assert.deepEqual(await refs(zhou), [plain], 'one whose license was never recorded stays as it was')
-  await rejects(use(method), 'NOT_FOUND'); await rejects(zhou.call('get_version', { ref: voice }), 'NOT_FOUND')
+  // The method can still be read, so the refusal says what reading it says, and not which part it is about. The part itself cannot, and says nothing.
+  assert.equal((await rejects(use(method), 'PRECONDITION')).message, '这个版本目前不建议使用，请先联系维护人。'); assert.equal((await zhou.call('get_version', { ref: method })).notice, '这个版本目前不建议使用，请先联系维护人。')
+  await rejects(use(voice), 'NOT_FOUND'); await rejects(zhou.call('get_version', { ref: voice }), 'NOT_FOUND')
   assert.equal((await found(mei, method)).reason, 'requirement_unavailable')
   const right = async () => (await w.env.db.tx({ user: 'user_mei', org: 'studio' }, (tx) => tx.one(`SELECT can_read, can_export, reason FROM asset_access('user_mei',true,$1) WHERE asset_id='voice'`, [w.clock])))
   assert.deepEqual(await right(), { can_read: false, can_export: false, reason: 'license_revoked' })
@@ -156,7 +158,7 @@ test('[D09] a newer resource asks for another look at what uses the old one', as
 })
 
 test('a callable method is found with its inputs and outputs by everyone, and read only by those who maintain, wrote or review it', async () => {
-  const { w, lin, mei, zhou } = await studio(), secret = '先核对秘制口诀'
+  const { w, lin, mei, zhou } = await studio(), secret = '先核对秘制口诀'; await judgeAll(w)
   const input = share('skill', { title: '口型检查', audience: 'callable', export_allowed: false, applicability: TASK, payload: { inputs: '两段口型时间', steps: secret, outputs: '是否错位' } })
   for (const [over, why] of [[{ export_allowed: true }, /不能允许导出/], [{ reader_ids: ['user_zhou'] }, /不需要指定读者/]] as const) assert.match((await rejects(lin.call('prepare_share', { ...input, ...over }), 'INVALID')).message, why)
   await rejects(lin.call('prepare_share', share('decision', { audience: 'callable', export_allowed: false })), 'INVALID')
@@ -208,16 +210,16 @@ test('list_access shows its maintainer who may read an asset, and nobody else th
   await mei.call('revoke_access', { grant_id: all.grant_id }); await rejects(zhou.call('get_version', { ref: 'shut@1' }), 'NOT_FOUND')
 })
 
-test('suggestions: capitals do not matter, what is too long is named, and without a match the names in use are listed', async () => {
+test('suggestions: capitals do not matter, what is too long is named, and without a match the titles are listed', async () => {
   const { w, zhou } = await studio()
   await put(w, 'long', { title: '很长的方法', payload: { ...complete.skill.payload, steps: '逐条核对。'.repeat(300) }, at: '2026-12-20' }); await put(w, 'short')
   await put(w, 'dead', { payload: { ...complete.skill.payload, steps: '逐条核对。'.repeat(300) } }); await needs(w, 'dead@1', await put(w, 'off', { status: 'suspended' }))
   const got = await suggest(zhou, { task_kind: 'SHOW_check', language: 'zh', market: 'DEMO' })
-  assert.deepEqual([got.cards.map((c: any) => c.ref), got.reduced_by_budget, got.omitted.map((o: any) => [o.ref, o.title, o.est_tokens > 1200]), got.known_task_kinds], [['short@1'], true, [['long@1', '很长的方法', true]], undefined])
+  assert.deepEqual([got.cards.map((c: any) => c.ref), got.reduced_by_budget, got.omitted.map((o: any) => [o.ref, o.title, o.est_tokens > 1200]), got.known_task_kinds], [['short@1'], true, [['long@1', '很长的方法', true]], ['subtitle_check']], 'and the name that shares a word, which holds methods on none of the cards')
   assert.equal((await zhou.call('search_assets', { task_kind: 'show_check', language: 'zh' })).items.length, 3)
   const none = await suggest(zhou, { task_kind: 'show_checking' })
-  assert.deepEqual([none.cards, none.known_task_kinds, none.omitted], [[], ['subtitle_check', 'show_check'], undefined])
-  await put(w, 'shut', { scope: 'restricted', author: 'mei', applicability: { ...TASK, task_kinds: ['quiet_work'] } }); assert(!(await suggest(zhou, { task_kind: 'x' })).known_task_kinds.includes('quiet_work'))
+  assert.deepEqual([none.cards, none.known_task_kinds, none.omitted], [[], undefined, undefined]); for (const ref of ['long@1', 'short@1', 'skill@1']) assert.ok(none.titles.items.some((x: string) => x.startsWith(`${ref} `)), ref); assert.ok(!none.titles.items.some((x: string) => x.startsWith('dead@') || x.startsWith('off@')))
+  await put(w, 'shut', { scope: 'restricted', author: 'mei', applicability: { ...TASK, task_kinds: ['quiet_work'] } }); assert.deepEqual((await suggest(zhou, { task_kind: 'show_checking' })), none)
 })
 
 test('a failure sample is suggested as a warning, and a decision shows what came of it', async () => {
@@ -230,18 +232,19 @@ test('a failure sample is suggested as a warning, and a decision shows what came
   await needs(w, decision, 'result@1', 'produced_outcome', 'evidence'); await needs(w, decision, 'hidden@1', 'contradicted_by', 'evidence')
   const seen = async (s: Session) => (await s.call('get_version', { ref: decision })).later_results.map((r: any) => [r.relation, r.ref, r.title, new Date(r.linked_at).getTime() === w.clock.getTime()])
   assert.deepEqual([await seen(zhou), (await seen(mei)).length], [[['produced_outcome', 'result@1', '返工减少', true]], 2])
-  assert.match((await zhou.call('get_version', { ref: 'result@1' })).notice, /金额明细只对维护人开放/); assert.equal((await mei.call('get_version', { ref: 'result@1' })).notice, undefined)
+  assert.match((await zhou.call('get_version', { ref: 'result@1' })).notice, /金额明细只对维护人开放/); assert.equal((await mei.call('get_version', { ref: 'result@1' })).notice, '这是观察结果。两批前后的差异不能证明由某个版本导致，也不能外推到其他市场或时间。')
   assert.equal((await lin.call('get_version', { ref: 'choice@1' })).notice, undefined)
 })
 
-test('search: the title counts most, a call is on record without its words, and a title that says nothing is not accepted', async () => {
+test('search: the title counts most, what was found is on record without the words asked for, and a title that says nothing is not accepted', async () => {
   const { w, lin, mei, zhou } = await studio()
   await put(w, 'body', { title: '别的', payload: { ...complete.skill.payload, steps: '比较响度峰值' }, at: '2026-12-20' }); await put(w, 'named', { title: '响度检查', at: '2026-12-01' })
   assert.deepEqual((await zhou.call('search_assets', { query: '响度' })).items.map((i: any) => i.ref), ['named@1', 'body@1'])
   await zhou.call('search_assets', { query: '!' })
   const log = await w.sql(`SELECT object_ref AS ref, detail FROM audit_log WHERE action='asset.searched' ORDER BY detail->>'count' DESC`)
-  assert.deepEqual(log.map((l: any) => [l.ref, l.detail]), [[null, { count: 2 }], [null, { count: 0 }]])
-  const s = await submit(lin, share('skill', { title: '待补' })), e = await rejects(accept(mei, s.submission_id), 'NOT_READY')
+  assert.deepEqual(log.map((l: any) => [l.ref, l.detail]), [[null, { count: 2 }]], 'an empty search leaves nothing')
+  assert.deepEqual((await rejects(lin.call('prepare_share', share('skill', { title: '待补' })), 'INVALID')).details!['missing'], [{ field: 'title', rule: 'placeholder' }])
+  const s = await submit(lin, share('skill', { title: '先有标题' })); await w.sql(`UPDATE submissions SET content=jsonb_set(content,'{title}','"待补"') WHERE submission_id=$1`, [s.submission_id]); const e = await rejects(accept(mei, s.submission_id), 'NOT_READY')
   assert.deepEqual(e.details!['problems'], [{ field: 'title', rule: 'placeholder' }])
 })
 

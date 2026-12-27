@@ -8,7 +8,7 @@ import type { AppError } from '#core/errors.ts'
 import { describe, forPage, RULES } from '#service/html.ts'
 import { say } from '#service/words.ts'
 import { rejects, world, type Session, type World } from '../harness.ts'
-import { accept, applicability, approve, arrangeRecords, complete, share, submit } from './assets-fixtures.ts'
+import { accept, applicability, approve, arrangeRecords, complete, put, share, submit } from './assets-fixtures.ts'
 import { connect, deliver, delivery } from './business.kit.ts'
 
 type Obj = Record<string, any>
@@ -68,15 +68,34 @@ test('neither the maintainer nor the proposal gives away an author who is held b
   assert.equal((await kim.call('list_due_reviews')).items.find((x: Obj) => x['ref'] === due).owner, 'mei', 'whom the decision itself names')
 })
 
+test('every member who may read something is told who wrote it, whoever still has to judge it only afterwards, and whoever shares is told so before', async () => {
+  const { w, s, lin, mei, zhou, ned } = await studio(), line = '能查看这条内容的成员会看到这是你写的。需要检查它的人，交出自己的结论后才看到。组织导出的资料里也有你的名字。'
+  const p = await lin.call('prepare_share', share('skill', { reviewer_id: 'user_zhou' })); assert.equal(p.preview.name_seen_by, line)
+  assert.equal((await lin.call('propose_change', fix('skill@1', { regression_refs: ['failure@1'] }))).preview.name_seen_by, line); await lin.approve(p.intent_id)
+  const { submission_id } = await lin.call('commit_share', { intent_id: p.intent_id }), { ref } = await accept(mei, submission_id); await judge(zhou, ref); await judge(await s('kim'), ref)
+  // The member who was asked to review it, a member who only reads, a maintainer, an owner and the author.
+  const told = async (who: Session) => [(await who.call('get_version', { ref })).author, (await who.call('search_assets', { ref, include_candidates: true })).items[0].author]
+  assert.deepEqual([await told(zhou), await told(await s('kim')), await told(mei), (await lin.call('get_version', { ref })).author], [['lin', 'lin'], ['lin', 'lin'], [null, null], 'lin'], 'mei has yet to judge it')
+  const sent = async (who: Session) => [(await who.call('get_submission', { submission_id })).submitter, (await who.call('list_submissions')).items.find((x: Obj) => x['submission_id'] === submission_id).submitter]
+  assert.deepEqual([await sent(zhou), await sent(await s('kim')), await sent(lin)], [['lin', 'lin'], ['lin', 'lin'], ['lin', 'lin']])
+  await w.sql(`UPDATE asset_versions SET status='verified', verified_at=$2 WHERE asset_id=$1`, [idOf(ref), w.clock])
+  assert.deepEqual([await told(ned), await told(mei), await told(lin)], [['lin', 'lin'], ['lin', 'lin'], ['lin', 'lin']])
+  // An old decision that names nobody to ask: everybody who may read it is told who made it.
+  const { owner: _, ...unnamed } = complete.decision.details, old = await put(w, 'old-choice@1', { kind: 'decision', details: { ...unnamed, review_trigger: { at: '2026-12-01T00:00:00+08:00' } } })
+  const ask = async (who: Session) => (await who.call('list_due_reviews')).items.find((x: Obj) => x['ref'] === old).owner
+  assert.deepEqual([await ask(ned), await ask(mei), await ask(lin)], ['lin', 'lin', 'lin'])
+})
+
 test('words of a reviewer who was told that only keepers read them stay with the keepers', async () => {
-  const { w, lin, mei, kim } = await studio(), ref = await make(lin, kim, share('skill'))
+  const { w, lin, mei, kim, ana, bo } = await studio(), ref = await make(lin, kim, share('skill'))
   await judge(kim, ref, { reasons: '只给维护人的旧理由', cases: [{ id: 'c1', result: 'pass', note: '旧备注' }] })
   await w.sql(`ALTER TABLE reviews DISABLE TRIGGER USER`); await w.sql(`UPDATE reviews SET shown_to_author=false WHERE target_id=$1`, [idOf(ref)]); await w.sql(`ALTER TABLE reviews ENABLE TRIGGER USER`)
   await mei.confirmed('grant_access', { asset_id: idOf(ref), revision: 1, user_id: 'user_lin', actions: ['read', 'review'], purpose: '作者复查' })
-  const got = async (s: Session) => (await s.call('get_version', { ref })).opinions[0]
-  assert.deepEqual([(await got(lin)).reasons, (await got(kim)).reasons], [null, '只给维护人的旧理由']); assert.doesNotMatch(JSON.stringify(await got(lin)), /旧备注/)
-  await judge(mei, ref, { reasons: '作者可以看的理由' })
-  assert.deepEqual((await lin.call('get_version', { ref })).opinions.map((o: Obj) => o['reasons']).sort(), [null, '作者可以看的理由'].sort())
+  const got = async (s: Session): Promise<Obj[]> => (await s.call('get_version', { ref })).opinions, reasons = async (s: Session) => (await got(s)).map((o) => o['reasons'])
+  assert.deepEqual([await reasons(lin), await reasons(kim)], [[], ['只给维护人的旧理由']], 'the author waits until everybody has judged it')
+  for (const s of [mei, ana, bo]) await judge(s, ref, { reasons: '作者可以看的理由' })
+  const all = (old: string | null) => [old, ...Array(3).fill('作者可以看的理由')].sort()
+  assert.deepEqual([(await reasons(lin)).sort(), (await reasons(kim)).sort()], [all(null), all('只给维护人的旧理由')]); assert.doesNotMatch(JSON.stringify(await got(lin)), /旧备注|旧理由/)
 })
 
 test('a known failure has to be run again whichever way the next version is made, and also in the one after it', async () => {
@@ -85,8 +104,8 @@ test('a known failure has to be run again whichever way the next version is made
   const bad = await make(zhou, mei, share('failure', { details: { ...complete.failure.details, reproducer_ref: one, severity: 'critical' } })); await approve(mei, ana, bad)
   const input = share('skill', { title: '边界检查', asset_id: id, base_revision: 1, ...steps('换一种说法') }), p = await lin.call('prepare_share', input)
   assert.deepEqual(p.preview.regression_refs, [bad], 'the person who revises it is told')
-  const two = await make(lin, mei, input); await judge(ana, two)
-  assert.deepEqual(codes(await rejects(mei.call('approve_version', { ref: two, reason: '措辞更清楚' }), 'NOT_READY')), ['regression_not_run'])
+  const two = await make(lin, mei, input); await judge(ana, two); await mei.confirmed('assign_maintainer', { type: 'asset', id, user_id: 'user_ana' })
+  assert.deepEqual(codes(await rejects(ana.call('approve_version', { ref: two, reason: '措辞更清楚' }), 'NOT_READY')), ['regression_not_run'])
   await judge(ana, two, { sample_digest: 'two', cases: [{ id: bad, result: 'pass' }] }); await mei.confirmed('approve_version', { ref: two, reason: '反例通过' })
   // The failure names only the first version, yet it is not forgotten.
   assert.deepEqual((await rejects(lin.call('propose_change', fix(two)), 'PRECONDITION')).details, { missing_regression_refs: [bad] })
@@ -95,7 +114,7 @@ test('a known failure has to be run again whichever way the next version is made
   const three = await make(lin, mei, { ...input, base_revision: 2, ...steps('第三种说法') })
   const late = await make(zhou, mei, share('failure', { title: '另一处误报', details: { ...complete.failure.details, reproducer_ref: two } })); await approve(mei, ana, late)
   await judge(ana, three, { cases: [{ id: bad, result: 'pass' }] })
-  const e = await rejects(mei.call('approve_version', { ref: three, reason: '通过' }), 'NOT_READY')
+  const e = await rejects(ana.call('approve_version', { ref: three, reason: '通过' }), 'NOT_READY')
   assert.deepEqual([codes(e), JSON.stringify(e.details).includes(late)], [['regression_not_run'], true])
   assert.equal((await lin.call('prepare_share', share('skill'))).preview.regression_refs, undefined, 'something new has no past')
 })
@@ -147,13 +166,13 @@ test('a confirmed critical issue stops a single asset in every tool, and only in
 })
 
 test('opening the organization looks closely only at uses that something could be wrong with, and finds the same ones', async () => {
-  const { w, lin, mei, zhou, ana, bo } = await studio(), made: Record<string, string> = {}
+  const { w, lin, mei, zhou, ana, bo, ned } = await studio(), made: Record<string, string> = {}
   for (const k of ['fine', 'failed', 'issue', 'part', 'counter']) { made[k] = await make(lin, mei, share('skill', { title: k })); await approve(mei, ana, made[k]!); await use(zhou, made[k]!, k === 'part' ? {} : { env_id: 'env-1' }) }
   const full = async () => new Set(((await zhou.call('my_affected_uses')).uses as Obj[]).map((x) => x['ref'])).size
   assert.deepEqual([await opened(w, 'zhou'), await full()], [0, 0])
   // Every session waits for this, so what it asks the database does not grow with the uses.
   const asked = async (user: string) => { const own = Tx.prototype.rows; let n = 0; Tx.prototype.rows = function (this: Tx, ...a: any[]) { n++; return (own as any).apply(this, a) } as any; try { await opened(w, user) } finally { Tx.prototype.rows = own } return n }
-  await use(ana, made['fine']!); assert.equal(await asked('zhou'), await asked('ana'), 'five used versions cost as many questions as one')
+  await use(ned, made['fine']!); assert.equal(await asked('zhou'), await asked('ned'), 'five used versions cost as many questions as one')
   await judge(bo, made['failed']!, { ...FAILS, sample_digest: 'other' }); assert.deepEqual([await opened(w, 'zhou'), await full()], [1, 1])
   await w.sql(`INSERT INTO issues(org_id,issue_id,target_type,target_id,target_rev,issue_type,severity,confirmed_at) VALUES ('studio','i-1','asset',$1,1,'wrong_result','critical',now())`, [idOf(made['issue']!)]); assert.deepEqual([await opened(w, 'zhou'), await full()], [2, 2])
   const base = await make(lin, mei, share('knowledge')); await approve(mei, ana, base)
@@ -164,7 +183,7 @@ test('opening the organization looks closely only at uses that something could b
 })
 
 test('what would call for going back stays with the version, and the maintainer can go back to the one named', async () => {
-  const { w, lin, mei, zhou, ana, kim } = await studio()
+  const { w, lin, mei, zhou, ana, kim, ned } = await studio()
   const one = await make(lin, mei, share('skill', { title: '边界检查' })), id = idOf(one); await approve(mei, ana, one)
   const two = await make(zhou, mei, fix(one), 'propose_change'); await judge(ana, two)
   const page = (await mei.call('approve_version', { ref: two, reason: '反例通过' })).preview
@@ -182,8 +201,12 @@ test('what would call for going back stays with the version, and the maintainer 
   assert.equal(back.status, 'confirmation_required'); assert.deepEqual([back.preview['已停用的新版本'], await state()], [[two], [false, false]], 'only a person does it')
   assert.match(back.preview['说明'], /旧版本重新可以推荐/)
   await mei.approve(back.intent_id); assert.match((await mei.call('approve_version', {}, { intentId: back.intent_id })).message, /已恢复/)
-  assert.deepEqual(await state(), [true, true]); await rejects(lin.call('get_version', { ref: two }), 'NOT_FOUND')
+  assert.deepEqual(await state(), [true, true]); assert.equal((await rejects(lin.call('get_version', { ref: two }), 'PRECONDITION')).message, '这个版本已停用，原因是出现了严重错误。请不要继续使用。', 'lin read it before'); await rejects(ned.call('get_version', { ref: two }), 'NOT_FOUND')
   await rejects(mei.call('approve_version', { ref: one, reason: '再来一次' }), 'PRECONDITION')
+  // Why it is in force again is read by the maintainers, not by a member and not by whoever wrote it.
+  const again = async (s: typeof mei) => (await s.call('get_version', { ref: one })).approved_again
+  assert.deepEqual((await again(mei)).map(({ at, ...x }: any) => x), [{ what: 'restored', reason: '出现了约定的回退条件', by: 'mei', revalidate_at: null }])
+  assert.deepEqual([await again(zhou), await again(lin)], [undefined, undefined])
   assert.deepEqual(await w.sql(`SELECT asset_id, revision, past, actor FROM restorations`), [{ asset_id: id, revision: 1, past: [2], actor: 'user_mei' }])
   assert.deepEqual(await w.sql(`SELECT p, has_table_privilege('a2a_app','restorations',p) AS may FROM unnest(ARRAY['INSERT','UPDATE','DELETE']) p`), [{ p: 'INSERT', may: true }, { p: 'UPDATE', may: false }, { p: 'DELETE', may: false }])
   // It was said about that one stopped version, so the next one that is stopped asks again.
@@ -227,7 +250,7 @@ test('a unit that names another currency, or money nobody can tell, is not accep
 test('what is due names who can act, and says what to do about exactly that', async () => {
   const { w, lin, mei, ana, zhou } = await studio(), ref = await make(lin, mei, share('skill', { title: '到期方法' })), empty = await zhou.call('list_due_reviews')
   assert.equal(empty.next_step, '目前没有到期的事项。')
-  await approve(mei, ana, ref); await mei.confirmed('approve_version', { ref, reason: '按季核对', revalidate_at: '2026-12-24T09:00:00Z' }); w.clock = new Date('2026-12-25T08:00:00Z')
+  await approve(mei, ana, ref); assert.equal('approved_again' in await mei.call('get_version', { ref }), false); await mei.confirmed('approve_version', { ref, reason: '按季核对', revalidate_at: '2026-12-24T09:00:00Z' }); assert.deepEqual((await mei.call('get_version', { ref })).approved_again.map(({ at, ...x }: any) => ({ ...x, revalidate_at: new Date(x.revalidate_at).toISOString() })), [{ what: 'renewed', reason: '按季核对', by: 'mei', revalidate_at: '2026-12-24T09:00:00.000Z' }]); w.clock = new Date('2026-12-25T08:00:00Z')
   const due = await (await w.session('zhou', 'codex', 'studio')).call('list_due_reviews'), item = due.items.find((x: Obj) => x['ref'] === ref)
   assert.deepEqual([item.owner, item.due[0].text], ['mei', '已到复验日期。']); assert.match(due.next_step, /approve_version/); assert.doesNotMatch(due.next_step, /决定|record_follow_up/)
   await w.sql(`INSERT INTO issues(org_id,issue_id,target_type,target_id,target_rev,issue_type,severity,status,follow_up_by,watch_until) VALUES ('studio','i-old','asset','skill',1,'boundary','normal','closed','zhou','2026-12-20')`)

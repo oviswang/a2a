@@ -1,4 +1,5 @@
 /** What may leave in a package, and whether a package may still be handed out. */
+import { setImmediate } from 'node:timers/promises'
 import type { Tx, Row } from '#core/db.ts'
 import { scan } from '#contracts/content-checks.mjs'
 
@@ -12,9 +13,11 @@ export function strings(v: unknown): string[] {
 
 /** Private drafts, secrets, scripts and other organizations' markers. Returns rule names, never the text that matched. */
 export async function contentProblems(tx: Tx, rows: { ref: string; content: unknown }[]): Promise<Problem[]> {
-  const out: Problem[] = []
+  const out: Problem[] = []; let since = performance.now()
   for (const { ref, content } of rows) {
-    const rules = new Set(scan(content).map((f) => f.rule))
+    // Thousands of versions take a while; others get their turn in between.
+    if (performance.now() - since > 15) { await setImmediate(); since = performance.now() }
+    const rules = new Set(scan(content, { stored: true }).map((f) => f.rule))
     const text = strings(content).join('\n')
     // Candidate organization ids: generated ids, an upper-case "<ID>-ONLY" marker, and pasted records that name their org.
     const ids = [...text.matchAll(/\borg_[0-9a-f]{24}\b/g)].map((m) => m[0])
@@ -35,7 +38,8 @@ export async function stopReason(tx: Tx, x: Row, now: Date): Promise<string | nu
   const m = await tx.one('SELECT status, epoch, permissions FROM memberships WHERE org_id=$1 AND user_id=$2 FOR SHARE', [x['org_id'], x['requested_by']])
   const org = await tx.one('SELECT rights_epoch, exports_paused FROM orgs WHERE id=$1 FOR SHARE', [x['org_id']])
   if (m?.['status'] !== 'active' || m['epoch'] !== x['membership_epoch'] || !m['permissions'].includes('owner')) return 'requester_access_changed'
-  if ((await tx.one('SELECT status FROM find_connection($1)', [x['connection_id']]))?.['status'] !== 'active') return 'connection_revoked'
+  // Asked for on the person's own page, there is no client whose connection could end.
+  if (x['connection_id'] && (await tx.one('SELECT status FROM find_connection($1)', [x['connection_id']]))?.['status'] !== 'active') return 'connection_revoked'
   if (org!['rights_epoch'] !== x['rights_epoch']) return 'rights_changed'
   const lost = await tx.one(
     `SELECT 1 FROM unnest($4::text[]) ref LEFT JOIN asset_access($1,true,$2) a ON a.asset_id||'@'||a.revision=ref

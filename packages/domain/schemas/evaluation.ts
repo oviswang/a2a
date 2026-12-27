@@ -29,6 +29,7 @@ const environment = obj({
   env_id: str, arms: arr(arm), complete: bool, deltas: arr(delta),
   contaminated: arr(obj({ run_id: str, task: str, arm: str, repeat: count, attempt: count, reason: why, cost_minor: nullable(count), minutes: nullable(amount) }, { observed_fingerprint: nullable(str) })),
   provider: str, model: str, model_revision: nullable(str), client: str, client_version: nullable(str), confidence,
+  verified: describe(nullable(obj({ by: nullable(str), at: str, evidence: obj({ method: str, evidence_ref: str }) })), 'Which maintainer verified this environment, when and by what evidence, as they stated it. Null if nobody did'),
 })
 
 const CAP = 'subtitle-check@2', FULL = 'subtitle-check.full@1', COMPACT = 'subtitle-check.compact@1', ENV = 'env_demo0001', PLAN = 'plan_demo0001', RUN = 'run_demo0001', CHECK = '人工复审反转镜头'
@@ -61,7 +62,7 @@ export const evaluationSchemas: Record<string, OpDoc> = {
   },
   get_delivery: {
     output: obj({
-      delivery: versionRef, capability: versionRef, form, template: str, required_checks: arr(str), est_tokens: count, context_refs: arr(versionRef), env_ids: describe(arr(str), 'Empty means any environment'), digest,
+      delivery: versionRef, capability: versionRef, form: describe(nullable(form), 'null: you may still review it, so judge it before learning which form it is.'), template: str, required_checks: arr(str), est_tokens: count, context_refs: arr(versionRef), env_ids: describe(arr(str), 'Empty means any environment'), digest: describe(nullable(digest), 'null with form: it covers the form.'),
       fits_environment: describe(nullable(bool), 'Null when no env_id was given and the version is bound to environments'),
     }),
     example: {
@@ -96,7 +97,8 @@ export const evaluationSchemas: Record<string, OpDoc> = {
     output: obj({
       run_id: str, receipt: digest, state: oneOf('recorded', 'failed', 'cost_unknown'), duplicate: bool, cost_held: describe(bool, 'True while the reserved cost stays frozen because the charge is unknown'),
       contaminated: describe(nullable(why), 'Why this run does not count. Null when it does.'), remaining, plan_status: planStatus,
-    }, { set_aside: describe(arr(str), 'Only for a run that does not count: every run id that must be repeated'), rerun: oneOf('new_plan_for_current_environment', 'new_plan_with_new_samples', 'whole_matched_set_with_next_attempt') }),
+    }, { set_aside: describe(arr(str), 'Only for a run that does not count: every run id of its set that is set aside'), rerun: oneOf('new_plan_for_current_environment', 'new_plan_with_new_samples', 'whole_matched_set_with_next_attempt'),
+      repeat: describe(arr(obj({ arm: str, attempt: count })), 'With whole_matched_set_with_next_attempt: exactly the runs to make again. What is reserved from now on belongs to the new set and counts') }),
     example: {
       input: { run_id: RUN, env_fingerprint: sha('a'), input_digest: sha('f'), passed: true, hard_failure: false, quality: 85, minutes: 10, cost_minor: 100, observed: { false_positives: 0 }, injected_skills: [] },
       data: { run_id: RUN, receipt: sha('1'), state: 'recorded', duplicate: false, cost_held: false, contaminated: null, remaining: LEFT, plan_status: 'registered' },
@@ -125,7 +127,7 @@ export const evaluationSchemas: Record<string, OpDoc> = {
             cost_minor: { n: 5, mean: -40, low: -40, high: -40, direction: 'lower_is_better', relative: -0.4, finding: 'better' }, minutes: { n: 5, mean: -2, low: -2, high: -2, direction: 'lower_is_better', relative: -0.2, finding: 'better' },
             regressions: [], reasons: [],
           }],
-          contaminated: [], provider: 'demo-provider', model: 'demo-model', model_revision: '2026-12-01', client: 'demo-client', client_version: '2.1.0', confidence: 'reported',
+          contaminated: [], provider: 'demo-provider', model: 'demo-model', model_revision: '2026-12-01', client: 'demo-client', client_version: '2.1.0', confidence: 'reported', verified: null,
         }],
         between_environments: [],
       },

@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 安全问题 / Security problem
+    url: https://github.com/oviswang/a2a/security
+    about: 请不要公开报告。在这个页面点 Report a vulnerability，只有维护者能看到。Please do not report it in public. Use “Report a vulnerability” on that page, only the maintainers can read it.

@@ -2,7 +2,7 @@
 import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
-import { digestOf, newId, parseRef, type Json } from '#core/util.ts'
+import { digestOf, newId, type Json } from '#core/util.ts'
 import { accessParams, isKeeper, type Node } from '#domain/access.ts'
 import { dependents, mayReview, nodeRef, parseNode, requiredNodes } from '#domain/capabilities/graph.ts'
 import { scan } from '#contracts/content-checks.mjs'
@@ -21,6 +21,8 @@ export interface LearningEvent {
   evidence?: Evidence | undefined
   /** Set only by service code that has itself checked the failure. Never pass a caller's claim. */
   confirmed?: boolean
+  /** One of the reporter's own issues that they say is still there. Opened again even if this report is about another environment. */
+  again?: string | undefined
 }
 export interface LearningReceipt { issue_id: string; status: string; duplicate: boolean; occurrences: number; reopened: string[]; quarantined: boolean; awaiting_confirmation: boolean }
 
@@ -29,6 +31,13 @@ export const parseTarget = (s: string): Node => parseNode(s, 'capability')
 
 export async function canSee(ctx: Ctx, n: Node): Promise<boolean> {
   return !!await ctx.tx.one('SELECT 1 FROM visible_targets($1,$2,$3) WHERE node_type=$4 AND node_id=$5 AND revision=$6', [...accessParams(ctx), n.type, n.id, n.revision])
+}
+
+/** The newest approved version after this one that the caller may see, or null. That it came later does not say that it mends anything. */
+export async function newerApproved(ctx: Ctx, n: Node): Promise<string | null> {
+  if (n.type === 'delivery') return null
+  const v = await ctx.tx.one(`SELECT v.revision FROM visible_targets($1,$2,$3) t JOIN ${n.type}_versions v ON v.org_id=app_org() AND v.${n.type}_id=t.node_id AND v.revision=t.revision WHERE t.node_type=$4 AND t.node_id=$5 AND t.revision>$6 AND v.status='verified' ORDER BY 1 DESC LIMIT 1`, [...accessParams(ctx), n.type, n.id, n.revision])
+  return v ? nodeRef({ ...n, revision: v['revision'] }) : null
 }
 
 /** Also people asked to review a version, and people who used it before it was taken away. */
@@ -64,19 +73,21 @@ export async function recordLearning(ctx: Ctx, e: LearningEvent): Promise<Learni
     [org.id, e.source, e.eventId, digest, before['issue_id'], e.attemptAlias, { severity: e.severity, ...evidence }, ctx.user.id, ctx.now])
   // Two events about the same attempt of the same person are one failure, reported twice.
   const count = (await tx.one('SELECT count(DISTINCT (reported_by, attempt_alias)) AS n FROM learning_events_now WHERE org_id=$1 AND issue_id=$2', [org.id, before['issue_id']]))!['n'] as number
-  const recurred = before['status'] === 'closed' && count > before['occurrences']
+  // Somebody who writes after the closing that it is still not right means the conclusion, also about the same attempt. A tool that sends the same attempt twice does not.
+  const recurred = before['status'] === 'closed' && (count > before['occurrences'] || e.source === 'feedback' && ctx.now >= before['closed_at'])
   const confirmed = e.severity === 'critical' && (e.confirmed === true || isKeeper(ctx) && ctx.org.trusted || await provenHardFailure(ctx, e.target, envId, evidence))
   // Closing answered the earlier confirmation. A new report brings the issue back, but stops everyone only once it is confirmed itself.
   const issue = (await tx.one(`UPDATE issues SET occurrences=$3, status=CASE WHEN $4 THEN 'reopened' ELSE status END, severity=CASE WHEN $5='critical' THEN 'critical' ELSE severity END,
       confirmed_at=CASE WHEN $6 THEN coalesce(confirmed_at,$7) WHEN NOT $4 THEN confirmed_at END, updated_at=$7 WHERE org_id=$1 AND issue_id=$2 RETURNING *`,
     [org.id, before['issue_id'], count, recurred, e.severity, confirmed, ctx.now]))!
   // The same problem on a later revision means an earlier closing did not hold.
-  const reopened = (await tx.rows(`UPDATE issues SET status='reopened', confirmed_at=CASE WHEN $9 THEN confirmed_at END, updated_at=$8 WHERE org_id=$1 AND target_type=$2 AND target_id=$3 AND target_rev<$4 AND env_id=$5 AND issue_type=$6 AND trait=$7 AND status='closed' RETURNING issue_id`,
-    [...same, ctx.now, confirmed])).map((r) => r['issue_id'] as string)
-  if (recurred) reopened.unshift(issue['issue_id'])
+  const reopened = (await tx.rows(`UPDATE issues SET status='reopened', confirmed_at=CASE WHEN $9 THEN confirmed_at END, updated_at=$8 WHERE org_id=$1 AND (target_type=$2 AND target_id=$3 AND target_rev<$4 AND env_id=$5 AND issue_type=$6 AND trait=$7 OR issue_id=$10) AND status='closed' RETURNING issue_id`,
+    [...same, ctx.now, confirmed, e.again ?? null])).map((r) => r['issue_id'] as string)
   if (confirmed) await stopRecommending(ctx, e.target, envId, issue['issue_id'])
-  await ctx.audit('learning.recorded', `issue:${issue['issue_id']}`, { target: nodeRef(e.target), severity: e.severity, confirmed, reopened: reopened.length })
-  return receipt(issue, { duplicate: false, reopened, quarantined: confirmed })
+  await ctx.audit('learning.recorded', `issue:${issue['issue_id']}`, { target: nodeRef(e.target), severity: e.severity, confirmed, reopened: reopened.length + +recurred })
+  // Of the earlier ones, only those whose version the reporter may see, and the one they named themselves.
+  const told = reopened.length ? (await tx.rows('SELECT i.issue_id FROM issues i WHERE i.org_id=$4 AND i.issue_id=ANY($5) AND (i.issue_id=$6 OR EXISTS (SELECT 1 FROM visible_targets($1,$2,$3) v WHERE v.node_type=i.target_type AND v.node_id=i.target_id AND v.revision=i.target_rev)) ORDER BY i.target_rev, i.issue_id', [...accessParams(ctx), org.id, reopened, e.again ?? null])).map((r) => r['issue_id'] as string) : []
+  return receipt(issue, { duplicate: false, reopened: [...(recurred ? [issue['issue_id'] as string] : []), ...told], quarantined: confirmed })
 }
 
 const receipt = (i: Row, x: { duplicate: boolean; reopened: string[]; quarantined: boolean }): LearningReceipt =>

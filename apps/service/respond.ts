@@ -1,5 +1,6 @@
 import type { RequestHandler, Response } from 'express'
 import { AppError, fromDatabase } from '#core/errors.ts'
+import { refused } from './answers.ts'
 
 export interface ErrorBody { code: string; message: string; retryable: boolean; request_id: string; details?: Record<string, unknown> }
 export function toAppError(e: unknown): AppError {
@@ -10,18 +11,23 @@ export function toAppError(e: unknown): AppError {
   return fromDatabase(e) ?? new AppError('INTERNAL', '服务暂时出错。')
 }
 const MAX_DEPTH = 64
-/** Goes right after a JSON parser: validation and digests recurse, and must not run out of stack on input. */
-export const refuseDeep: RequestHandler = (req, _res, next) => {
-  let level: unknown[] = [req.body]
+/** Validation and digests recurse, and must not run out of stack on input. */
+export function tooDeep(value: unknown): boolean {
+  let level: unknown[] = [value]
   for (let depth = 0; level.length; depth++) {
-    if (depth > MAX_DEPTH) return next(new AppError('INVALID', '内容嵌套过深。'))
+    if (depth > MAX_DEPTH) return true
     level = level.flatMap((v) => (v && typeof v === 'object' ? Object.values(v) : []))
   }
-  next()
+  return false
 }
+export const TOO_DEEP = '内容嵌套过深。'
+/** Goes right after a JSON parser. */
+export const refuseDeep: RequestHandler = (req, _res, next) => next(tooDeep(req.body) ? new AppError('INVALID', TOO_DEEP) : undefined)
+/** For programs, so in English. The pages say it in the reader's language, see problem() in words.ts. */
 export function errorBody(e: AppError, requestId: string): ErrorBody {
   // Operations write `details` for the caller. An internal error's details are a stack trace and stay here.
-  return { code: e.code, message: e.message, retryable: e.retryable, request_id: requestId, ...(e.details && e.code !== 'INTERNAL' ? { details: e.details } : {}) }
+  const { message, details } = refused(e.code, e.message, e.code === 'INTERNAL' ? undefined : e.details)
+  return { code: e.code, message, retryable: e.retryable, request_id: requestId, ...(details ? { details } : {}) }
 }
 /** Carries an HTTP-only status or headers that the shared code table does not know about. */
 export class HttpError extends AppError {

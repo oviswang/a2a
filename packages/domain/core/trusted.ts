@@ -5,10 +5,12 @@
 import type { Env } from './types.ts'
 import { fail, notFound } from './errors.ts'
 import type { Tx, Row } from './db.ts'
-import { OWNERS_ONLY } from './execute.ts'
+import { ENDED_BY, ENDED_NOW, lapsed, OWN_TEXTS, OWNERS_ONLY, type Lapsed } from './execute.ts'
+import { NEWER } from './place.ts'
 import { sameName, tail } from './util.ts'
 
 export type Decision = 'approve' | 'deny'
+export const RIGHTS_CHANGED = '组织内的权限已变化，请回到智能体重新预览。'
 
 /** While an organization lets only owners in, its previews and approvals are closed to everyone else here too. */
 const shutOut = async (tx: Tx, userId: string, orgId: string | null): Promise<boolean> => !!orgId && !!await tx.one(
@@ -18,45 +20,82 @@ const shutOut = async (tx: Tx, userId: string, orgId: string | null): Promise<bo
 const nameOf = async (tx: Tx, userId: string, id: string, name: string): Promise<string> => (
   (await tx.rows(`SELECT o.id, o.name FROM memberships m JOIN orgs o ON o.id=m.org_id WHERE m.user_id=$1 AND m.status='active'`, [userId])).some((o) => o['id'] !== id && sameName(o['name'], name)) ? `${name}（${tail(id)}）` : name)
 
-export async function viewConfirmation(env: Env, userId: string, id: string) {
-  return env.db.tx({ user: userId }, async (tx) => {
-    const c = await tx.one(`SELECT id, org_id, action, preview, digest, status, expires_at, connection_id, rights_epoch, coalesce(org_id, CASE action WHEN 'leave_org' THEN payload->>'org_id' END) AS about FROM confirmations WHERE id=$1`, [id])
-    if (!c) return notFound()
-    const conn = await tx.one('SELECT client_kind FROM connections WHERE id=$1', [c['connection_id']])
-    const org = c['org_id'] ? await tx.one('SELECT name, rights_epoch FROM orgs WHERE id=$1', [c['org_id']]) : undefined
-    // Rights narrowed since the preview was made: it may show what this person can no longer read.
-    const stale = !!c['org_id'] && c['rights_epoch'] !== org?.['rights_epoch'], paused = await shutOut(tx, userId, c['about'])
-    return { id, action: c['action'] as string, org: org ? await nameOf(tx, userId, c['org_id'], org['name']) : null, client: conn?.['client_kind'] as string,
-      stale, paused, preview: stale || paused ? null : c['preview'] as Record<string, unknown> | null, digest: c['digest'] as string, status: c['status'] as string, expiresAt: c['expires_at'] as Date }
-  })
-}
+/** The name the client registered under. It chose that itself. */
+const CALLED = `(SELECT r.payload->>'client_name' FROM oauth_store r WHERE r.model='Client' AND r.id=c.client_id) AS called`
 
-/** `digest` is what the page displayed; approving anything else is refused. */
-export async function decideConfirmation(env: Env, userId: string, id: string, decision: Decision, digest: string) {
+/** Rights narrowed since the preview was made: it may show what this person can no longer read, and nothing takes a yes to it any more. */
+const STALE = `(c.org_id IS NOT NULL AND c.rights_epoch IS DISTINCT FROM (SELECT o.rights_epoch FROM orgs o WHERE o.id=c.org_id))`
+/** What a page shows of confirmations of this person. */
+async function look(tx: Tx, userId: string, where: string, more: unknown[]) {
+  const rows = await tx.rows(`SELECT q.*, k.client_kind, k.agent, k.mode, k.called, o.name AS org_name FROM (SELECT c.*, ${STALE} AS stale, ${ENDED_BY} AS ended, CASE WHEN c.status='cancelled' THEN ${NEWER} END AS newer, coalesce(c.org_id, CASE c.action WHEN 'leave_org' THEN c.payload->>'org_id' END) AS about FROM confirmations c WHERE c.user_id=$1 AND ${where}) q
+    LEFT JOIN LATERAL (SELECT c.client_kind, c.agent, c.mode, ${CALLED} FROM connections c WHERE c.id=q.connection_id) k ON true LEFT JOIN orgs o ON o.id=q.org_id ORDER BY q.created_at, q.id`, [userId, ...more])
+  const out = [], shut = new Map<string | null, boolean>(), names = new Map<string, string>()
+  for (const c of rows) {
+    const { org_id: place, org_name: name, about } = c
+    if (!shut.has(about)) shut.set(about, await shutOut(tx, userId, about))
+    if (name && !names.has(place)) names.set(place, await nameOf(tx, userId, place, name))
+    const paused = shut.get(about)!
+    out.push({ id: c['id'] as string, /** Which organization it is for, to tell what goes to one place from what goes to another. */ place: place as string | null, connection: c['connection_id'] as string, /** Belongs to a connection that always uses one organization: then the yes on the page does it. */ atOnce: c['mode'] === 'single_org', action: c['action'] as string,
+      org: names.get(place) ?? null, client: c['client_kind'] as string, called: c['called'] as string | null, agent: c['agent'] as string | null, leaving: c['action'] === 'leave_org' ? c['about'] as string : null, stale: c['stale'] as boolean, paused,
+      preview: c['stale'] || paused ? null : c['preview'] as Record<string, unknown> | null, digest: c['digest'] as string, status: c['status'] as string, /** Of a cancelled one: why. */ ended: c['ended'] as Lapsed['why'] | 'taken' | null, /** The one that has its place now. */ newer: c['newer'] as string | null, expiresAt: c['expires_at'] as Date })
+  }
+  return out
+}
+export type Confirmation = Awaited<ReturnType<typeof look>>[number]
+export const viewConfirmation = (env: Env, userId: string, id: string): Promise<Confirmation> => env.db.tx({ user: userId }, async (tx) => (await look(tx, userId, 'c.id=$2', [id]))[0] ?? notFound())
+/**
+ * What still waits for this person, the oldest first, from all their connections and organizations: `open` for their yes, or agreed to on the page and not
+ * carried out yet, and `over`, what rights changes made unusable, which they can only erase. `kept`: agreed to, and an agent still has to use it. That waits for nobody
+ * here, but they can take it back. `gone`: texts of theirs that ended by themselves.
+ */
+export const viewOpen = (env: Env, userId: string): Promise<{ open: Confirmation[]; over: Confirmation[]; kept: Confirmation[]; gone: Lapsed[] }> => env.db.tx({ user: userId }, async (tx) => {
+  // Each kind by itself, and their own texts apart from everything else, so that many of one never hide the other.
+  const part = (which: string, texts: boolean) => look(tx, userId, `c.id IN (SELECT c.id FROM confirmations c WHERE c.user_id=$1 AND c.expires_at>$2 AND ${which} AND ${texts ? '' : 'NOT '}c.action=ANY($3) ORDER BY c.created_at, c.id LIMIT 200)`, [env.now(), OWN_TEXTS])
+  const some = async (which: string) => [...await part(which, true), ...await part(which, false)]
+  const waits = await some(`c.status='pending' AND NOT ${STALE}`), agreed = await some(`c.status='confirmed'`)
+  return { open: [...waits.filter((c) => !c.paused), ...agreed.filter((c) => c.atOnce)], over: [...await some(`c.status='pending' AND ${STALE}`), ...waits.filter((c) => c.paused)], kept: agreed.filter((c) => !c.atOnce), gone: await lapsed(tx, userId, env.now()) }
+})
+/** The title of what was handed in with this confirmation, which is erased by then: a page that is loaded again still says which one it means, while the person has any access there. */
+export const handedIn = (env: Env, userId: string, c: Confirmation): Promise<string | null> => env.db.tx({ user: userId, ...(c.place ? { org: c.place } : {}) }, async (tx) => (await shutOut(tx, userId, c.place) ? null
+  : (await tx.one(`SELECT s.content->>'title' AS title FROM submissions s JOIN memberships m ON m.org_id=s.org_id AND m.user_id=s.submitter_id AND m.status='active' WHERE s.org_id=$1 AND s.confirmation_id=$2 AND s.submitter_id=$3`, [c.place, c.id, userId]))?.['title'] ?? null))
+
+/** `digest` is what the page displayed; approving anything else is refused. `erase` is no refusal: the agent may prepare it again. */
+export async function decideConfirmation(env: Env, userId: string, id: string, decision: Decision | 'erase', digest: string) {
   return env.db.tx({ user: userId }, async (tx) => {
     const c = await tx.one('SELECT * FROM confirmations WHERE id=$1 FOR UPDATE', [id])
     if (!c) return notFound()
-    if (c['status'] !== 'pending') return { status: c['status'] as string }
-    if (c['digest'] !== digest) return fail('CONFLICT', '内容已变化，请刷新后重新核对。')
+    const takenBack = decision === 'deny' && c['status'] === 'confirmed'           // agreed to, and not carried out yet
+    if (c['status'] !== 'pending' && !takenBack) return { status: c['status'] as string }
+    if (!takenBack && c['digest'] !== digest) return fail('CONFLICT', '内容已变化，请刷新后重新核对。')
+    if (decision === 'erase') { await tx.run(`${ENDED_NOW(2)} WHERE id=$1`, [id, env.now()]); return { status: 'cancelled' } }
     if (decision === 'deny' || c['expires_at'] <= env.now()) {
-      await tx.run(`UPDATE confirmations SET status='denied', payload=NULL, preview=NULL WHERE id=$1`, [id])
-      return { status: 'denied' }
+      const status = decision === 'deny' ? 'denied' : 'cancelled'                   // whoever agreed too late did not refuse
+      await tx.run('UPDATE confirmations SET status=$2, payload=NULL, preview=NULL WHERE id=$1', [id, status])
+      return { status }
     }
     await liveAccess(tx, userId, c['connection_id'], c['connection_epoch'], c['org_id'], c['membership_epoch'])
     if (await shutOut(tx, userId, c['org_id'])) return fail('UNAVAILABLE', OWNERS_ONLY)
+    // Asked again at this moment, under the lock: the page may have been open for hours. It stays as it is, and its page offers to erase it.
+    if (await tx.one(`SELECT 1 FROM confirmations c WHERE c.id=$1 AND ${STALE}`, [id])) return fail('CONFLICT', RIGHTS_CHANGED)
     await tx.run(`UPDATE confirmations SET status='confirmed', confirmed_at=$2 WHERE id=$1`, [id, env.now()])
     return { status: 'confirmed' }
   })
 }
+
+/** What was agreed to can only be prepared again: then nobody carries out the old yes later. Returns how it stands, because the agent may have been faster. */
+export const endConfirmation = (env: Env, userId: string, id: string): Promise<string> => env.db.tx({ user: userId }, async (tx) => {
+  await tx.run(`${ENDED_NOW(2)} WHERE id=$1 AND status='confirmed'`, [id, env.now()])
+  return (await tx.one('SELECT status FROM confirmations WHERE id=$1', [id]))!['status']
+})
 
 export async function viewBinding(env: Env, userId: string, id: string) {
   return env.db.tx({ user: userId }, async (tx) => {
     const b = await tx.one('SELECT * FROM context_intents WHERE id=$1', [id])
     if (!b) return notFound()
     const org = await tx.one('SELECT name FROM orgs WHERE id=$1', [b['org_id']])
-    const conn = await tx.one('SELECT client_kind, auto_lookup_at FROM connections WHERE id=$1', [b['connection_id']])
+    const conn = await tx.one(`SELECT client_kind, agent, ${CALLED}, auto_lookup_at FROM connections c WHERE id=$1`, [b['connection_id']])
     if (!org) return notFound()
-    return { id, org: await nameOf(tx, userId, b['org_id'], org['name']), client: conn?.['client_kind'] as string, autoLookup: !!conn?.['auto_lookup_at'], status: b['status'] as string, expiresAt: b['expires_at'] as Date }
+    return { id, place: b['org_id'] as string, org: await nameOf(tx, userId, b['org_id'], org['name']), client: conn?.['client_kind'] as string, called: conn?.['called'] as string | null, agent: conn?.['agent'] as string | null, autoLookup: !!conn?.['auto_lookup_at'], status: b['status'] as string, expiresAt: b['expires_at'] as Date }
   })
 }
 
@@ -78,7 +117,7 @@ export const listOwnOrgs = (env: Env, userId: string): Promise<Row[]> => env.db.
 
 async function liveAccess(tx: Tx, userId: string, connectionId: string, connEpoch: number | null, orgId: string | null, memberEpoch: number | null) {
   const c = await tx.one(`SELECT epoch FROM connections WHERE id=$1 AND status='active'`, [connectionId])
-  if (!c || (connEpoch !== null && c['epoch'] !== connEpoch)) fail('CONFLICT', '这个客户端连接已撤销。')
+  if (!c || (connEpoch !== null && c['epoch'] !== connEpoch)) fail('CONFLICT', '这个连接已断开。')
   if (!orgId) return
   const m = await tx.one(`SELECT epoch FROM memberships WHERE org_id=$1 AND user_id=$2 AND status='active'`, [orgId, userId])
   if (!m || (memberEpoch !== null && m['epoch'] !== memberEpoch)) fail('CONFLICT', '你在该组织的访问已变化。')

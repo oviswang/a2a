@@ -1,15 +1,17 @@
 import type { Ctx, Op } from '#core/types.ts'
 import { defineOp } from '#core/types.ts'
 import type { Tx, Row } from '#core/db.ts'
+import { KINDS } from '#contracts/kinds.ts'
 import { fail, notFound } from '#core/errors.ts'
-import { canonical, newId, sha256, type Json } from '#core/util.ts'
+import { canonical, newId, parseRef, type Json } from '#core/util.ts'
 import type { Job, JobHandler } from '#domain/worker.ts'
-import { contentProblems, stopReason } from '#domain/exports/checks.ts'
-import { contentRows, loadNotes, loadVersions, planExport, type ExportScope, type Frozen } from '#domain/exports/plan.ts'
-import { packageFiles, tooLarge, zip } from '#domain/exports/build.ts'
-import { VerifyError, verifyExport } from '../../../tools/verify-export.mjs'
+import { heldBack } from '#domain/capabilities/author.ts'
+import { unjudged } from '#domain/capabilities/graph.ts'
+import { lacking, type Node } from '#domain/access.ts'
+import { contentProblems, stopReason, type Problem } from '#domain/exports/checks.ts'
+import { contentRows, loadNotes, loadVersions, planExport, versionRows, type ExportScope, type Frozen } from '#domain/exports/plan.ts'
+import { pack } from '#domain/exports/pack.ts'
 
-const KINDS = ['knowledge', 'skill', 'workflow', 'judgment', 'success', 'failure', 'decision', 'outcome', 'resource', 'learning']
 const MAX_LIVE = 10
 export const objectKey = (exportId: string): string => `exports/${exportId}.zip`
 const idInput = { type: 'object', additionalProperties: false, required: ['export_id'], properties: { export_id: { type: 'string', maxLength: 80 } } }
@@ -23,9 +25,17 @@ async function plan(ctx: Ctx, input: Request) {
   if (org!['exports_paused']) fail('UNAVAILABLE', '组织已暂停导出。')
   const live = await ctx.tx.one(`SELECT count(*) AS n FROM exports WHERE org_id=app_org() AND status IN ('queued','building','ready') AND expires_at>$1`, [ctx.now])
   if (live!['n'] >= MAX_LIVE) fail('QUOTA', '未过期的导出太多，请先取消不需要的导出。')
-  const p = await planExport(ctx.tx, ctx.org.id, ctx.user.id, ctx.now, readScope(input.scope), input.shown)
+  const open = await ctx.tx.rows(`SELECT 'capability' AS type, capability_id AS id, revision FROM capability_versions WHERE org_id=app_org() AND status='candidate' UNION ALL SELECT 'delivery', delivery_variant_id, revision FROM delivery_versions WHERE org_id=app_org()`)
+  const own = await ctx.tx.rows(`SELECT 'asset' AS type, asset_id AS id, revision FROM asset_versions WHERE org_id=app_org() AND status='candidate'`)
+  const p = await planExport(ctx.tx, ctx.org.id, ctx.user.id, ctx.now, readScope(input.scope), new Map([...await unjudged(ctx, open as Node[]), ...await heldBack(ctx, own as Node[])]), input.shown)
   if (p.counts.versions === 0) fail('PRECONDITION', '没有获准导出的内容。')
   return p
+}
+
+/** Versions that leave all the same and that nobody is advised to use now: stopped ones, and those that need something which may not be used. An owner may leave them out by name. */
+async function notAdvised(ctx: Ctx, versions: Frozen['versions']): Promise<string[]> {
+  const short = await lacking(ctx, versions.filter((v) => v.status === 'verified').map((v) => parseRef(v.ref)!)), refs = versions.filter((v) => ['suspended', 'retired'].includes(v.status) || short.has(v.ref)).map((v) => v.ref)
+  return refs.length ? [`其中 ${refs.length} 个版本目前不建议使用，因为已经停用或退役，或者需要的内容现在不能使用，例如：${refs.slice(0, 5).join('、')}。它们仍会包含在内。`] : []
 }
 
 /** What a person sees right now. A finished package whose rights have since narrowed is already blocked, even before anything rewrites its row. */
@@ -44,16 +54,17 @@ async function present(ctx: Ctx, x: Row) {
 export const exportOps: Op[] = [
   defineOp<Request, unknown>({
     name: 'request_export', title: '导出组织资料',
-    description: 'Owners only. Use when the owner asks to take the organization\'s permitted material out as one offline package. The first call returns a preview: how many versions by type, capabilities, delivery forms, feedback, reviews, recorded human checks and batches are included, how many items are left out by reason, and whether business figures can be recomputed. After the owner approves on the trusted page, repeat with intent_id to queue the build, then poll export_status. The preview lists counts only and never names what is left out. Anything added after the preview is not in the package; if business figures changed meanwhile, preview again. Queued does not mean the package exists or may still be downloaded.',
+    description: 'Owners only. Use when the owner asks to take the organization\'s permitted material out as one offline package. The first call returns a preview: how many versions by type, capabilities, delivery forms, feedback, reviews, recorded human checks and batches are included, how many items are left out by reason, whether business figures can be recomputed, and which included versions may not be used now. After the owner approves on the trusted page, repeat with intent_id to queue the build, then poll export_status. It never names what is left out. Anything added after the preview is not in the package; if business figures changed meanwhile, preview again. Queued does not mean the package exists or may still be downloaded.',
     input: { type: 'object', additionalProperties: false, properties: { scope: { anyOf: [{ const: 'all' }, { type: 'object', additionalProperties: false, properties: {
-      kinds: { type: 'array', minItems: 1, maxItems: KINDS.length, uniqueItems: true, items: { enum: KINDS }, description: 'Only these asset types.' },
+      kinds: { type: 'array', minItems: 1, maxItems: KINDS.length, uniqueItems: true, items: { enum: [...KINDS] }, description: 'Only these asset types.' },
       exclude: { type: 'array', maxItems: 500, uniqueItems: true, items: { type: 'string', pattern: '^[a-z0-9][a-z0-9._-]{0,79}@[1-9][0-9]{0,8}$' }, description: 'Exact versions to leave out, such as skill@1.' } } }], description: 'Default "all": everything the organization may export.' } } },
-    scope: 'org', allow: ['owner'], write: true, sensitive: true, allowWhenPaused: true,
+    scope: 'org', allow: ['owner'], write: true, sensitive: true, page: () => 'exports', allowWhenPaused: true, allowWhenStopped: false,
     confirm: async (ctx, input) => {
       const { counts, frozen, problems } = await plan(ctx, input)
       input.shown = frozen
+      const warnings = await notAdvised(ctx, frozen.versions)
       return { preview: { scope: frozen.scope, included: { versions: counts.versions, by_kind: counts.by_kind, capabilities: counts.capabilities, deliveries: counts.deliveries, feedback: counts.feedback, reviews: counts.reviews, checkpoints: counts.checkpoints, batches: counts.batches }, excluded: counts.excluded, withheld_batches: counts.withheld_batches,
-        evidence_status: counts.evidence_status, content_problems: problems.length, available_hours: ctx.env.ttl.exportHours } }
+        evidence_status: counts.evidence_status, content_problems: problems.length, available_hours: ctx.env.ttl.exportHours, ...(warnings.length ? { 注意: warnings } : {}) } }
     },
     handler: async (ctx, input) => {
       const { frozen, counts } = await plan(ctx, input)
@@ -72,14 +83,14 @@ export const exportOps: Op[] = [
   defineOp<{ export_id: string }, unknown>({
     name: 'export_status', title: '查看导出状态',
     description: 'Owners only. Returns queued, building, ready, blocked, failed or expired, with a safe reason, what is included and left out, and when it expires. When ready it returns package_digest, the trusted receipt to compare a downloaded file against, and a page where the person who asked signs in to download. Rights are checked again now and at download; ready does not promise a later download.',
-    input: idInput, scope: 'org', allow: ['owner'], write: false, sensitive: true,
+    input: idInput, scope: 'org', allow: ['owner'], write: false, sensitive: true, page: () => 'exports',
     handler: async (ctx, { export_id }) => present(ctx, await ctx.tx.one('SELECT * FROM exports WHERE org_id=app_org() AND export_id=$1', [export_id]) ?? notFound()),
   }),
   defineOp<{ limit?: number; cursor?: string }, unknown>({
     name: 'list_exports', title: '查看导出记录',
     description: 'Owners only. Lists this organization\'s exports, newest first, with current status and expiry. Use it to find an export_id or see what is still downloadable.',
     input: { type: 'object', additionalProperties: false, properties: { limit: { type: 'integer', minimum: 1, maximum: 50 }, cursor: { type: 'string', maxLength: 80 } } },
-    scope: 'org', allow: ['owner'], write: false, sensitive: true,
+    scope: 'org', allow: ['owner'], write: false, sensitive: true, page: () => 'exports',
     handler: async (ctx, { limit = 20, cursor }) => {
       const rows = await ctx.tx.rows(`SELECT * FROM exports WHERE org_id=app_org() AND ($1::text IS NULL OR (created_at,export_id)<(SELECT created_at,export_id FROM exports WHERE org_id=app_org() AND export_id=$1)) ORDER BY created_at DESC, export_id DESC LIMIT $2`, [cursor ?? null, limit + 1])
       // Every requester's membership before the first look at the organization row, in the order stopReason needs.
@@ -133,27 +144,30 @@ async function build({ env, tx, org, now, key: id }: Job): Promise<void> {
   if (why) return stop('blocked', why)
 
   const f: Frozen = x['frozen']
-  const versions = await loadVersions(tx, x['requested_by'], now, x['versions'])
   const notes = await loadNotes(tx, org, new Set([...x['versions'], ...f.capabilities.map((c) => `${c.id}@${c.revision}`)]), f)
-  const rows = [...notes.feedback, ...notes.reviews, ...notes.checkpoints].map((n) => n['row'] as Row)
-  if (versions.length !== f.versions.length || rows.length !== f.feedback.length + f.reviews.length + (f.checkpoints ?? []).length) return stop('failed', 'snapshot_incomplete')
-  const problems = await contentProblems(tx, contentRows(versions, f, rows))
-  if (problems.length) {
-    await endExport(tx, id, 'blocked', 'content_check_failed', problems as unknown as Json)
-    for (const p of problems) await auditExport(tx, org, WORKER, 'export.content_blocked', p.ref, { export_id: id, rules: p.rules })
-    env.log('export.content_blocked', { problems: problems.length })
-    return
-  }
-  const files = packageFiles(org, x['snapshot_at'], f, versions, rows)
-  if (tooLarge(files)) return stop('failed', 'too_large')
-  const body = await zip(files), digest = sha256(body)
-  // Last gate: the check the recipient will run must pass before the package exists anywhere.
-  try { verifyExport(body, org, { receipt: digest }) } catch (e) { if (!(e instanceof VerifyError)) throw e; return stop('failed', 'self_check_failed') }
+  const rows = [...notes.feedback, ...notes.reviews, ...notes.checkpoints].map((n) => n['row'] as Row), problems: Problem[] = [], packing = pack(org, x['snapshot_at'], f); let versions = 0, packed
+  try {
+    for await (const page of loadVersions(tx, x['requested_by'], now, x['versions'])) {
+      versions += page.length; problems.push(...await contentProblems(tx, versionRows(page)))
+      if (!problems.length) await packing.add(page)
+    }
+    if (versions !== f.versions.length || rows.length !== f.feedback.length + f.reviews.length + (f.checkpoints ?? []).length) return stop('failed', 'snapshot_incomplete')
+    problems.push(...await contentProblems(tx, contentRows(f, rows)))
+    if (problems.length) {
+      await endExport(tx, id, 'blocked', 'content_check_failed', problems as unknown as Json)
+      for (const p of problems) await auditExport(tx, org, WORKER, 'export.content_blocked', p.ref, { export_id: id, rules: p.rules })
+      env.log('export.content_blocked', { problems: problems.length })
+      return
+    }
+    packed = await packing.finish(rows)
+  } finally { await packing.end() }
+  if ('failed' in packed) return stop('failed', packed.failed)
+  const { body, digest } = packed
 
   await env.objects.put(org, objectKey(id), body)
   const done = await tx.run(`UPDATE exports SET status='ready', object_key=$3, package_digest=$4, size_bytes=$5, finished_at=now() WHERE org_id=$1 AND export_id=$2 AND status='building'`, [org, id, objectKey(id), digest, body.length])
   if (!done) return env.objects.delete(org, objectKey(id))      // cancelled while we were working
-  await auditExport(tx, org, WORKER, 'export.ready', id, { package_digest: digest, versions: versions.length })
+  await auditExport(tx, org, WORKER, 'export.ready', id, { package_digest: digest, versions })
 }
 
 export const exportJobs: Record<string, JobHandler> = {

@@ -3,7 +3,7 @@ import type { Ctx } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { fail } from '#core/errors.ts'
 import { formatRef } from '#core/util.ts'
-import { deliveryVersion, mayReview, nodeRef, NODES, nodeParams, parseNode, requiredNodes } from '#domain/capabilities/graph.ts'
+import { deliveryVersion, mayReview, nodeRef, NODES, nodeParams, parseNode, requiredNodes, unjudged } from '#domain/capabilities/graph.ts'
 import { method } from '#domain/business/refs.ts'
 import { accessParams, assetVersion, lacking, type Node } from '#domain/access.ts'
 import { refOf, type VersionRef } from './state.ts'
@@ -37,7 +37,9 @@ export async function readDelivery(ctx: Ctx, ref: VersionRef, envId?: string) {
   // A form that failed or was stopped is not handed out, although another form of the same version may be fine.
   if (!await mayReview(ctx, await requiredNodes(ctx.tx, nodes))) await method(ctx, `capability:${cap}`, 'usable', envId, nodes[1])
   await requireContext(ctx, d['context_refs'])
-  return { delivery: formatRef(ref.id, ref.revision), capability: cap, form: d['form'], template: d['template'], required_checks: d['required_checks'], est_tokens: d['est_tokens'], context_refs: d['context_refs'], env_ids: d['env_ids'], digest: d['digest'] }
+  // Which of the compared forms it is would tell a reviewer what the comparison hopes for. The digest covers the form, so it could be worked out from that.
+  const hidden = (await unjudged(ctx, [nodes[1]!])).size > 0, form = hidden ? null : d['form'] as string
+  return { delivery: formatRef(ref.id, ref.revision), capability: cap, form, template: d['template'], required_checks: d['required_checks'], est_tokens: d['est_tokens'], context_refs: d['context_refs'], env_ids: d['env_ids'], digest: hidden ? null : d['digest'] as string }
 }
 
 /**
@@ -64,5 +66,5 @@ export async function missingChecks(ctx: Ctx, cap: VersionRef, kept: readonly st
   return { names: lost.filter(([, visible]) => visible).map(([name]) => name), hidden: lost.some(([, visible]) => !visible) }
 }
 
-/** Deliberately high: the reader's real tokenizer is unknown. */
+/** Deliberately high: the reader's real tokenizer is unknown. Kept with each form and compared between them, so it stays as it is, whatever a lookup counts by. */
 export const estimateTokens = (s: string): number => { let n = 0; for (const c of s) n += c.charCodeAt(0) < 128 ? 1 / 3 : 1.5; return Math.ceil(n) }

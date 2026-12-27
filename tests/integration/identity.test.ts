@@ -3,8 +3,11 @@ import assert from 'node:assert/strict'
 import { rejects, world, type Session, type World } from '../harness.ts'
 import { AppError } from '#core/errors.ts'
 import { decideConfirmation, viewConfirmation } from '#core/trusted.ts'
-import { newId } from '#core/util.ts'
+import type { Ctx } from '#core/types.ts'
+import { doUrl, newId } from '#core/util.ts'
+import { asPerson, NO_CONNECTION } from '#domain/connect.ts'
 import { drainOutbox } from '#domain/worker.ts'
+import { insideOwn, inviteMember, otherKeepers, shut } from '#ops/identity.ts'
 import { share } from './assets-fixtures.ts'
 
 const invite = (owner: Session, target: object) => owner.confirmed('invite_member', target)
@@ -59,8 +62,11 @@ test('[I02] submitting create_org again after approval leaves one org with one f
 test('inviting says on the page and in the result that nobody is notified', async () => {
   const w = await world(); await w.person('ana'); const mei = await w.session('mei', 'claude_code', 'studio')
   const ask = await mei.call('invite_member', { user_id: 'user_ana' }); await mei.approve(ask.intent_id)
-  const note = '系统不会发通知，请自己告诉对方：在智能体里添加 https://a2a.test/mcp ，用被邀请的账号登录，在授权页面上接受邀请。已经添加过的，重新连接一次。对方会看到你的名称和登录邮箱。'
-  assert.deepEqual([ask.preview['说明'], (await mei.call('invite_member', {}, { intentId: ask.intent_id })).note], [note, note])
+  const done = await mei.call('invite_member', {}, { intentId: ask.intent_id })
+  assert.deepEqual([ask.preview['说明'], done.note], ['系统不会发通知。确认后会得到一段写好的邀请文字，由你自己发给对方。对方会看到你的名称和登录邮箱。', '系统不会发通知。请把 invitation_text 里的文字给这位所有者看，由他自己发给对方。'])
+  // Invited by account, so no address is named that the inviter may not know.
+  assert.match(done.invitation_text.zh, /^mei 邀请你加入 A2A\.FUN 上的「[^」]+」。请用你在 A2A\.FUN 的账号登录，.+前有效。打开链接查看并加入：https:\/\/a2a\.test\/do\/join\/inv_\w+$/); assert.match(done.invitation_text.en, /^mei invited you to join "[^"]+" on A2A\.FUN\. Sign in with your A2A\.FUN account\. Valid until .+\. Open the link to see it and join: https:\/\/a2a\.test\/do\/join\/inv_\w+$/)
+  assert.ok(!JSON.stringify(done).includes('demo.invalid'))
 })
 
 test('create_org refuses blank and invisible names, and a denied preview creates nothing', async () => {
@@ -78,7 +84,7 @@ test('[I03] accepting invitations from two orgs gives two active memberships, an
   await invite(mei, { user_id: 'user_ana' }); await invite(lin, { email: 'ANA@demo.invalid', permissions: ['maintainer'] })
   const { invitations } = await ana.call('list_invites')
   assert.deepEqual(invitations.map((i: any) => [i.org_name, i.invited_by, i.permissions]).sort(), [['工作室（演示）', 'mei', ['member']], ['行业协会（演示）', 'lin', ['member', 'maintainer']]].sort())
-  for (const i of invitations) await ana.call('accept_invite', { invitation_id: i.invitation_id })
+  for (const i of invitations) await ana.confirmed('accept_invite', { invitation_id: i.invitation_id })
   assert.deepEqual(await w.sql(`SELECT org_id, status FROM memberships WHERE user_id='user_ana' ORDER BY 1`), [{ org_id: 'guild', status: 'active' }, { org_id: 'studio', status: 'active' }])
   assert.deepEqual(await orgIds(ana), ['guild', 'studio'])
   assert.deepEqual((await ana.call('list_invites')).invitations, [])
@@ -121,7 +127,7 @@ test('[I04] revoked, expired, used and misaddressed invitations add nobody, and 
   await rejects(bo.call('decline_invite', { invitation_id: good.invitation_id }), 'NOT_FOUND')
   assert.deepEqual(await members(), start)
 
-  await ana.call('accept_invite', { invitation_id: good.invitation_id })
+  await ana.confirmed('accept_invite', { invitation_id: good.invitation_id })
   await rejects(ana.call('accept_invite', { invitation_id: good.invitation_id }), 'CONFLICT')
   await rejects(bo.call('accept_invite', { invitation_id: good.invitation_id }), 'NOT_FOUND')
   assert.deepEqual(await members(), [...start, 'user_ana'].sort())
@@ -153,7 +159,7 @@ test('invitations: one open per person, decline is final, no upgrades through th
   await rejects(ana.call('accept_invite', { invitation_id: paused.invitation_id }), 'UNAVAILABLE')
   await mei.confirmed('set_org_controls', { writes_paused: false })
   await w.sql(`UPDATE memberships SET alias='ana' WHERE org_id='studio' AND user_id='user_lin'`)
-  assert.equal((await ana.call('accept_invite', { invitation_id: paused.invitation_id })).alias, 'ana-2', 'aliases stay unique per org')
+  assert.equal((await ana.confirmed('accept_invite', { invitation_id: paused.invitation_id })).alias, 'ana-2', 'aliases stay unique per org')
 })
 
 test('an unselected session is never offered a default, even by someone with a single org', async () => {
@@ -264,17 +270,17 @@ test('switching something on or lifting a pause waits for the owner on the trust
 
 test('closing an organization stops everything at once, keeps the content and the choice, and can be undone by an owner', async () => {
   const w = await world(), mei = await w.session('mei', 'claude_code', 'studio'), zhou = await w.session('zhou', 'codex', 'studio'), lin = await w.session('lin', 'codex', 'guild')
-  await w.person('ana'); const inv = await invite(mei, { user_id: 'user_ana' }), choice = { keep_days: 30, backups: 'delete_with_content' }
+  await w.person('ana'); const inv = await invite(mei, { user_id: 'user_ana' }), choice = { keep_days: 30 }
   const kept = async () => (await w.sql(`SELECT (SELECT count(*) FROM asset_versions WHERE org_id='studio')::int AS versions, (SELECT count(*) FROM memberships WHERE org_id='studio' AND status='active')::int AS members`))[0], before = await kept()
   const { export_id } = await mei.confirmed('request_export', {}); await drainOutbox(w.env)
-  await rejects(zhou.call('request_org_closure', choice), 'FORBIDDEN'); await rejects(mei.call('request_org_closure', { keep_days: 30 }), 'INVALID')
+  await rejects(zhou.call('request_org_closure', choice), 'FORBIDDEN'); await rejects(mei.call('request_org_closure', { keep_days: 30, backups: 'delete_with_content' }), 'INVALID')
   await rejects((await w.connect('mei', 'other', { singleOrg: 'studio' })).call('request_org_closure', choice), 'UNTRUSTED_SESSION')
   const asked = await mei.call('request_org_closure', choice)
-  assert.deepEqual([asked.status, asked.preview['内容保留天数'], asked.preview['备份'], asked.preview['会失效的导出'], asked.preview['受影响的成员']], ['confirmation_required', 30, '与内容一起删除', 1, before.members])
+  assert.deepEqual([asked.status, asked.preview['内容保留天数'], asked.preview['备份'], asked.preview['会失效的导出'], asked.preview['受影响的成员']], ['confirmation_required', 30, '内容删除后，备份最多再保留 30 天', 1, before.members])
   assert.equal((await w.sql('SELECT * FROM org_closures')).length, 0)
   await mei.approve(asked.intent_id); const done = await mei.call('request_org_closure', {}, { intentId: asked.intent_id })
-  assert.deepEqual([done.status, done.keep_until, done.backups], ['closing', new Date(w.clock.getTime() + 30 * 86_400_000).toISOString(), 'delete_with_content'])
-  assert.deepEqual(await w.sql(`SELECT backups, status, requested_by FROM org_closures`), [{ backups: 'delete_with_content', status: 'requested', requested_by: 'user_mei' }])
+  assert.deepEqual([done.status, done.keep_until, done.backups], ['closing', new Date(w.clock.getTime() + 30 * 86_400_000).toISOString(), 'expire_normally'])
+  assert.deepEqual(await w.sql(`SELECT backups, status, requested_by FROM org_closures`), [{ backups: 'expire_normally', status: 'requested', requested_by: 'user_mei' }])
   assert.deepEqual(await w.sql(`SELECT id FROM orgs WHERE writes_paused AND exports_paused AND connectors_paused`), [{ id: 'studio' }])
   await rejects(zhou.call('report_use', { explicit: true, ref: 'asset:skill@1', purpose: 'internal_production', task_alias: 't' }), 'UNAVAILABLE')
   await rejects(mei.call('request_export', {}), 'UNAVAILABLE'); assert.equal((await mei.call('export_status', { export_id })).status, 'blocked')
@@ -282,7 +288,6 @@ test('closing an organization stops everything at once, keeps the content and th
   await rejects(mei.call('set_org_controls', { writes_paused: false }), 'PRECONDITION'); await rejects(mei.call('request_org_closure', { ...choice }), 'CONFLICT')
   await drainOutbox(w.env); w.advance(6 * 60)
   assert.deepEqual(await kept(), before, 'nothing is deleted without anyone saying so'); assert((await zhou.call('get_version', { ref: 'skill@1' })).payload)
-  await rejects(mei.call('leave_org', { org_id: 'studio' }), 'LAST_OWNER')
   assert((await lin.call('list_members')).members.length, 'other organizations carry on')
   // Undoing it lifts no pause by itself.
   await rejects(zhou.call('cancel_org_closure'), 'FORBIDDEN'); assert.equal((await mei.call('cancel_org_closure')).status, 'open')
@@ -301,14 +306,14 @@ test('assign_maintainer: an orphaned asset is listed for owners and handed to so
   const mei = await w.session('mei', 'claude_code', 'studio'), [cap] = await w.sql(`SELECT capability_id FROM capabilities WHERE org_id='studio'`)
   assert.deepEqual((await mei.call('list_members')).needs_maintainer, [])
   const versions = () => w.sql(`SELECT asset_id, revision, status, digest, author_id FROM asset_versions WHERE org_id='studio' ORDER BY 1,2`), before = await versions()
-  await (await w.connect('ana')).call('leave_org', { org_id: 'studio' })
+  await (await w.connect('ana')).confirmed('leave_org', { org_id: 'studio' })
   assert.deepEqual((await mei.call('list_members')).needs_maintainer, [{ type: 'asset', id: 'skill', why: 'maintainer' }, { type: 'capability', id: cap.capability_id, why: 'maintainer' }])
   await rejects(mei.call('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_zhou' }), 'PRECONDITION')
   await rejects(mei.call('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_ana' }), 'NOT_FOUND')
   const hidden = await rejects(mei.call('assign_maintainer', { type: 'asset', id: 'hidden', user_id: 'user_bo' }), 'NOT_FOUND')
   assert.equal(hidden.message, (await rejects(mei.call('assign_maintainer', { type: 'asset', id: 'nope', user_id: 'user_bo' }), 'NOT_FOUND')).message)
-  await mei.call('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_bo' })
-  await mei.call('assign_maintainer', { type: 'capability', id: cap.capability_id, user_id: 'user_bo' })
+  await mei.confirmed('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_bo' })
+  await mei.confirmed('assign_maintainer', { type: 'capability', id: cap.capability_id, user_id: 'user_bo' })
   assert.deepEqual((await mei.call('list_members')).needs_maintainer, [])
   assert.deepEqual(await versions(), before, 'approved versions stay exactly as they were')
   const [a] = await w.env.db.tx({ user: 'user_bo', org: 'studio' }, (tx) => tx.rows(`SELECT can_review, usable FROM asset_access('user_bo',true,$1) WHERE asset_id='skill' AND revision=1`, [w.clock]))
@@ -346,8 +351,8 @@ test('user operations leave no org scope behind and cannot be pointed at a forei
     const fake = await rejects(zhou.call(op, { ...input, [op === 'revoke_connection' ? 'connection_id' : 'org_id']: newId('nope') }), 'NOT_FOUND')
     assert.equal(real.message, fake.message)
   }
-  assert.equal((await zhou.call('leave_org', { org_id: 'studio' }, { idempotencyKey: 'k' })).status, 'left')
-  assert.equal((await zhou.call('leave_org', { org_id: 'studio' }, { idempotencyKey: 'k' })).status, 'left', 'replay returns the first answer')
+  const { intent_id: intentId } = await zhou.call('leave_org', { org_id: 'studio' }); await zhou.approve(intentId)
+  for (const time of ['first', 'replay']) assert.equal((await zhou.call('leave_org', {}, { intentId, idempotencyKey: 'k' })).status, 'left', time)
 })
 
 test('while access is paused only owners get in, and only an owner\'s approval reopens it', async () => {
@@ -370,7 +375,7 @@ test('while access is paused only owners get in, and only an owner\'s approval r
   await rejects(zhou.call('get_version', { ref: 'skill@1' }), 'UNAVAILABLE')
   await mei.confirmed('set_org_controls', { access_paused: false })
   assert.equal((await zhou.call('get_version', { ref: 'skill@1' })).ref, 'skill@1')
-  assert.deepEqual([(await page()).paused, (await ana.call('accept_invite', { invitation_id })).status], [false, 'joined'])
+  assert.deepEqual([(await page()).paused, (await ana.confirmed('accept_invite', { invitation_id })).status], [false, 'joined'])
 })
 
 test('who may create organizations, and how many, is the operator\'s decision, checked again after the approval', async () => {
@@ -395,4 +400,36 @@ test('who may create organizations, and how many, is the operator\'s decision, c
   for (const name of ['庚', '辛', '壬']) await create(ana, name)
   await rejects(ana.call('create_org', { name: '癸' }), 'QUOTA')
   assert.equal((await orgIds(ana)).length, 5)
+})
+
+test('an invitation names one recipient, and access is taken back by one description', async () => {
+  const w = await world(), mei = await w.session('mei', 'codex', 'studio'), email = 'ana@demo.invalid', user_id = 'user_ana'
+  for (const who of [{}, { user_id, email }, { permissions: ['member'] }]) await rejects(mei.call('invite_member', who), 'INVALID')
+  assert.deepEqual(await w.sql(`SELECT id FROM confirmations WHERE action='invite_member'`), [])
+  for (const which of [{}, { asset_id: 'skill' }, { user_id }, { grant_id: 'g', asset_id: 'skill', user_id }]) await rejects(mei.call('revoke_access', which), 'INVALID')
+  for (const which of [{ grant_id: 'g' }, { grant_id: 'g', asset_id: 'skill' }]) await rejects(mei.call('revoke_access', which), 'NOT_FOUND')
+})
+
+test('what the trusted pages and the notices share: one own organization, closed to others while access is paused, and how many others keep it', async () => {
+  const w = await world(), as = <T>(user: string, fn: (ctx: Ctx) => Promise<T>) => asPerson(w.env, `user_${user}`, NO_CONNECTION, fn)
+  const others = (user: string) => as(user, (ctx) => insideOwn(ctx, 'studio', true, otherKeepers)), closed = (user: string) => as(user, (ctx) => insideOwn(ctx, 'studio', true, async (c) => !!await shut(c)))
+  assert.deepEqual([await others('mei'), await others('zhou')], [0, 1])                 // mei owns it alone
+  const mei = await w.session('mei', 'claude_code', 'studio')
+  await mei.confirmed('set_member_permissions', { user_id: 'user_zhou', permissions: ['maintainer'] }); assert.deepEqual([await others('mei'), await others('zhou'), await others('lin')], [1, 1, 2])
+  // Another organization's keepers never count, nor does a former one here.
+  assert.equal(await as('lin', (ctx) => insideOwn(ctx, 'guild', true, otherKeepers)), 0)
+  await mei.confirmed('remove_member', { user_id: 'user_zhou' }); assert.equal(await others('mei'), 0)
+  await rejects(as('mei', (ctx) => insideOwn(ctx, 'guild', true, otherKeepers)), 'NOT_FOUND'); await rejects(others('zhou'), 'NOT_FOUND')
+  await as('mei', async (ctx) => {
+    await insideOwn(ctx, 'studio', true, async (c) => { assert.equal(c.org.trusted, true); assert.ok((await c.tx.rows('SELECT 1 FROM audit_log')).length) })
+    assert.deepEqual(await ctx.tx.rows('SELECT 1 FROM audit_log'), [])                 // outside again nothing of it shows
+  })
+  // The page asks the same preview and leaves the same line in the ledger as the operation. Nothing is written by asking.
+  const input = { email: 'ana@demo.invalid' }, shown = await as('mei', (ctx) => insideOwn(ctx, 'studio', true, (c) => inviteMember.confirm!(c, input)))
+  assert.deepEqual(shown!.preview, (await mei.call('invite_member', input)).preview); assert.deepEqual(await w.sql('SELECT 1 FROM invitations'), [])
+  await as('mei', (ctx) => insideOwn(ctx, 'studio', true, (c) => inviteMember.handler(c, input)))
+  assert.equal((await audit(w, 'studio')).filter((a) => a.action === 'invitation.created').length, 1)
+  await rejects(as('lin', (ctx) => insideOwn(ctx, 'studio', true, (c) => inviteMember.handler(c, input))), 'FORBIDDEN')      // not an owner, also without the door in front
+  assert.equal(await closed('lin'), false); await mei.call('set_org_controls', { access_paused: true }); assert.deepEqual([await closed('lin'), await closed('mei')], [true, false])
+  assert.deepEqual([doUrl(w.env), doUrl(w.env, 'invite')], [`${w.env.appOrigin}/do`, `${w.env.appOrigin}/do/invite`])
 })

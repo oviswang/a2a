@@ -43,7 +43,7 @@
     "export_allowed": true,
     "payload": {
       "inputs": "两个有效半开区间",
-      "steps": "先校验起止，再比较 max(start) < min(end)",
+      "steps": "先校验起止，再比较 max(start) < min(end)。每一条都和前面所有还没有结束的比较，不只和相邻的一条比较。",
       "outputs": "重叠或不重叠，非法输入拒绝"
     }
   },

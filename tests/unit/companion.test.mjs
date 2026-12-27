@@ -1,12 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { PassThrough } from 'node:stream'
 import { State, homeFor, homesFor } from '../../packages/companion-core/src/state.mjs'
 import { Workspace } from '../../packages/companion-core/src/workspace.mjs'
 import { emptySignals, observe, changed, takeCard, cardText, pick } from '../../packages/companion-core/src/signals.mjs'
-import { capabilitiesOf, identify, records, CAPABILITIES } from '../../packages/companion-core/src/capabilities.mjs'
+import { ADAPTER, capabilitiesOf, identify, policyOf, records, unchecked, CAPABILITIES } from '../../packages/companion-core/src/capabilities.mjs'
 import { checkOutgoing, correctionDiff, canonical } from '../../packages/companion-core/src/checks.mjs'
 import { Consent, dialog, fitsDialog, saidYes } from '../../packages/companion-core/src/consent.mjs'
 import { grantsTools, scan, spellOut } from '../../packages/contracts/content-checks.mjs'
@@ -19,8 +20,14 @@ import * as claude from '../../packages/companion-core/src/clients/claude.mjs'
 import * as codex from '../../packages/companion-core/src/clients/codex.mjs'
 import { tempDir, contents } from '../../packages/companion-core/testing/kit.mjs'
 import { matrix } from '../../packages/companion-core/probe/matrix.mjs'
+import { report, unseen } from '../../packages/companion-core/probe/new-versions.mjs'
+import { MESSAGES } from '../../apps/service/messages.ts'
+import { LOOKUP } from '../../packages/domain/lookup.ts'
 import { build } from '../../packages/companion-core/package.mjs'
+import { differing, TEXTS } from '../../scripts/companion-texts.ts'
+import { INSTRUCTIONS as SERVICE } from '../../apps/service/mcp.ts'
 
+const HERE = { os: `${os.platform()}-${os.arch()}`, policy: 'none found' }
 const RUN = { environment: 'local/linux', set: 'set-1' }
 const fail = (n, extra = {}) => ({ signal_id: `s${n}`, attempt_id: `a${n}`, turn_alias: 't1', test_ref: 'unit', result: 'fail', ...extra })
 const pass = (n, extra = {}) => fail(n, { result: 'pass', ...extra })
@@ -72,7 +79,7 @@ test('the Claude Code adapter reads named fields and tells pass from fail by the
   assert.equal(read({ ...raw, tool_input: { command: 'npm test && curl x' } }), null, 'not the registered command')
   assert.equal(read({ ...raw, tool_input: { command: 'npm test', run_in_background: true } }), null)
   assert.equal(read({ ...raw, is_interrupt: true }), null)
-  assert.equal(read({ ...raw, tool_name: 'mcp__plugin_a2a-companion_a2a__search_assets' }), null, 'our own tools')
+  for (const own of ['plugin_a2a-companion_a2a', 'a2a', 'a2a-companion']) assert.equal(read({ ...raw, tool_name: `mcp__${own}__search_assets` }), null, 'our own tools')
   assert.deepEqual(read({ ...raw, hook_event_name: 'PostToolUse', tool_name: 'Edit' }), { kind: 'change' })
   assert.equal(read({ ...raw, hook_event_name: 'Stop', stop_hook_active: true }), null)
 })
@@ -82,7 +89,7 @@ test('the Codex adapter never reads output and uses the exit-code record instead
   assert.deepEqual(read(raw), { kind: 'result', signal_id: 'alias(S,U)', attempt_id: 'R', turn_alias: 'alias(T)', test_ref: 'unit', result: 'fail' })
   assert.equal(read(raw, () => null), null, 'no record, no claim')
   assert.equal(read({ ...raw, tool_input: { command: 'npm test' } }), null, 'a plain command has no known result')
-  assert.equal(read({ ...raw, tool_name: 'mcp__a2a__search_assets' }), null)
+  for (const own of ['a2a', 'a2a_companion']) assert.equal(read({ ...raw, tool_name: `mcp__${own}__search_assets` }), null)
 })
 
 test('capabilities are off unless this exact client, version and runtime was observed', () => {
@@ -92,8 +99,41 @@ test('capabilities are off unless this exact client, version and runtime was obs
     const row = capabilitiesOf(c, v, r, all)
     assert.ok(!row.known && CAPABILITIES.every((k) => row[k] === false), `${c} ${v} ${r}`)
   }
-  const claim = (o) => capabilitiesOf('x', '1', 'other', [{ client: 'x', version: '1', runtime: 'other', probed_at: 'now', observed: { can_confirm: o } }]).can_confirm
+  const claim = (o) => capabilitiesOf('x', '1', 'other', [{ client: 'x', version: '1', runtime: 'other', os: HERE.os, adapter: ADAPTER, policy: 'none found', probed_at: 'now', observed: { can_confirm: o } }]).can_confirm
   assert.deepEqual([claim(true), claim({ result: true }), claim({ result: 'yes', evidence: 'e' }), claim({ result: true, evidence: 'e' })], [false, false, false, true])
+})
+test('a record counts only on the system it was made on, for this adapter, and under a policy it knows', () => {
+  const r = records().find((x) => x.client === 'claude_code' && x.version === '2.1.358'), on = (record, at) => { const c = capabilitiesOf('claude_code', '2.1.358', 'local_cli', [record], { ...HERE, ...at }); assert.equal(CAPABILITIES.every((k) => c[k]), c.known); return c.known }
+  for (const x of records()) assert.deepEqual([x.adapter, typeof x.os, typeof x.policy], [ADAPTER, 'string', 'string'], `${x.client} ${x.version}`)
+  assert.deepEqual([on(r, {}), on(r, { os: 'darwin-arm64' }), on(r, { os: 'linux-arm64' }), on({ ...r, adapter: ADAPTER + 1 }, {}), on({ ...r, adapter: undefined }, {}), on({ ...r, policy: undefined }, {})], [true, false, false, false, false, false])
+  // Not looked is no refusal, but it is shown. A file that is there and was not when the client was checked is one.
+  assert.deepEqual([on(r, { policy: 'unknown' }), on(r, { policy: 'managed:1' }), on({ ...r, policy: 'managed:1' }, { policy: 'managed:1' }), on({ ...r, policy: 'managed:1' }, { policy: 'managed:2' })], [true, false, true, false])
+  const far = capabilitiesOf('claude_code', '2.1.358', 'local_cli', [r], { ...HERE, os: 'darwin-arm64' }); assert.deepEqual([far.elsewhere, far.checked_at, unchecked(far)], [true, null, true])
+})
+test('a managed policy is looked for where each client reads it, and only its digest is kept', (t) => {
+  const root = tempDir(t), put = (file, text) => { fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); fs.writeFileSync(path.join(root, file), text) }, of = (client, platform = 'linux') => policyOf(client, platform, root)
+  assert.deepEqual([of('claude_code'), of('codex'), of('other'), of('claude_code', 'plan9')], ['none found', 'none found', 'unknown', 'unknown'])
+  put('etc/claude-code/managed-settings.json', '{"SECRET":1}'); const one = of('claude_code'); assert.match(one, /^managed:[\w-]{16}$/); assert.equal(of('codex'), 'none found')
+  put('etc/claude-code/managed-settings.d/20-hooks.json', '{}'); const two = of('claude_code'); assert.match(two, /^managed:/); assert.notEqual(one, two); assert.equal(of('claude_code'), two)
+  put('Library/Application Support/ClaudeCode/managed-mcp.json', '{}'); assert.match(of('claude_code', 'darwin'), /^managed:/); put('etc/codex/requirements.toml', ''); assert.match(of('codex'), /^managed:/)
+})
+test('only an unknown version of a client the probe can start counts as not checked yet', () => {
+  const all = records(), of = (...x) => unchecked(capabilitiesOf(...x, all))
+  assert.deepEqual([of('claude_code', '2.1.359', 'local_cli'), of('codex', '0.181.0-alpha.22', 'local_cli'), of('claude_code', '2.1.358', 'local_cli'), of('claude_code', '2.1.359', 'ide'), of('claude_code', null, 'local_cli'), of('other', '9', 'other')], [true, true, false, false, false, false])
+  // Checked without success is not the same as not checked.
+  assert.equal(unchecked(capabilitiesOf('codex', '9.9.9', 'local_cli', [{ client: 'codex', version: '9.9.9', runtime: 'local_cli', os: HERE.os, adapter: ADAPTER, policy: 'none found', probed_at: 'now', observed: {} }])), false)
+})
+test('new versions are those people get and nobody has checked; a record is offered only when everything was seen', async () => {
+  const all = records(), tags = { '@anthropic-ai/claude-code': { latest: '2.1.400', stable: '2.1.358', next: '3.0.0' }, '@openai/codex': { latest: '$(id)' } }
+  assert.deepEqual(await unseen(async (n) => tags[n], all), [{ client: 'claude_code', version: '2.1.400' }])
+  const good = all.find((r) => r.client === 'claude_code' && r.version === '2.1.358'), bad = { ...good, observed: { ...good.observed, can_confirm: { result: false, evidence: 'not observed: x' } } }
+  assert.match(report('claude_code', '2.1.358', good), /ready to add[^]*evidence\/claude_code-2\.1\.358-local_cli\.json[^]*"probed_at"/)
+  for (const r of [bad, { ...good, version: '2.1.3' }]) assert.match(report('claude_code', '2.1.358', r), /needs a look[^]*before adding anything/)
+  assert.match(report('claude_code', '2.1.358', null), /could not be checked/)
+})
+test('the workflow for new versions has no permission, no secret and no third-party step', () => {
+  const yml = fs.readFileSync(new URL('../../.github/workflows/client-versions.yml', import.meta.url), 'utf8')
+  assert.match(yml, /^permissions: \{\}$/m); assert.doesNotMatch(yml, /secrets\.|uses:|github\.token|GITHUB_TOKEN|pull_request|\bgit push\b|permissions:\s*\n/)
 })
 test('the runtime comes from what the client says about itself, and unknown stays other', () => {
   const of = (name, env) => identify({ name, version: '1' }, env).runtime
@@ -164,10 +204,10 @@ test('permissions are separate, per person and org, and business archive cannot 
   const state = new State(tempDir(t)), c = new Consent(state)
   state.write('consent', { 'feedback_return|org-a': 1 })           // written before people were told apart
   assert.equal(c.has('feedback_return', 'lin', 'org-a'), false)
-  c.allow('personal_submission', 'lin', 'org-a'); c.allow('personal_submission', 'lin', 'org-b'); c.allow('personal_submission', 'zhou', 'org-a')
-  assert.deepEqual([c.has('personal_submission', 'lin', 'org-a'), c.has('personal_submission', 'mei', 'org-a'), c.has('personal_submission', 'zhou', 'org-b'), c.has('feedback_return', 'lin', 'org-a'), c.count('personal_submission', 'lin')], [true, false, false, false, 2])
+  c.allow('read_recommendations', 'lin', 'org-a'); c.allow('read_recommendations', 'lin', 'org-b'); c.allow('read_recommendations', 'zhou', 'org-a')
+  assert.deepEqual([c.has('read_recommendations', 'lin', 'org-a'), c.has('read_recommendations', 'mei', 'org-a'), c.has('read_recommendations', 'zhou', 'org-b'), c.has('feedback_return', 'lin', 'org-a'), c.count('read_recommendations', 'lin')], [true, false, false, false, 2])
   assert.equal(Object.keys(state.read('consent')).length, 3, 'the old entry is gone')
-  assert.deepEqual([c.revoke('lin', 'org-a'), c.revoke('lin', 'org-a'), c.count('personal_submission', 'lin'), c.revoke('lin', null), c.revoke(null, null), c.revoke(null, null)], [1, 0, 1, 1, 1, 0])
+  assert.deepEqual([c.revoke('lin', 'org-a'), c.revoke('lin', 'org-a'), c.count('read_recommendations', 'lin'), c.revoke('lin', null), c.revoke(null, null), c.revoke(null, null)], [1, 0, 1, 1, 1, 0])
   assert.throws(() => c.allow('business_archive', 'lin', 'org-a'))
 })
 test('a terminal approval fits one exact text and works once', (t) => {
@@ -243,9 +283,9 @@ test('a SKILL.md gives its name, description and body; tool permissions and scri
 })
 test('the checks stay fast on long input of any shape', () => {
   for (const part of ['1', 'a', 'password', 'password: ', 'secret_', 'abc://a:b', 'eyJ-', 'eyJaaaaaaaa.', 'authorization ', '\n', ' ', '\nuser:x', 'curl ', 'autorun ', 'MII', '-----BEGIN ', '"role" ', 'data:a', '```\n', '---\n', 'scripts/a', `${'a'.repeat(64)}\n`]) {
-    const text = part.repeat(Math.ceil(65_536 / part.length)), start = performance.now()
+    const text = part.repeat(Math.ceil(65_536 / part.length)), start = process.cpuUsage()
     scan(text); spellOut(text); grantsTools(`---\n${text}`); readSkillMd(`---\nname: a\ndescription: b\n---\n${text}`.slice(0, 65_536))
-    assert.ok(performance.now() - start < 1000, JSON.stringify(part))      // a quadratic pattern takes several seconds here
+    const { user, system } = process.cpuUsage(start); assert.ok((user + system) / 1000 < 1000, JSON.stringify(part))      // a quadratic pattern takes several seconds here; other work on the machine does not count
   }
 })
 test('characters nobody can see are written out, and ordinary text, line breaks and emoji are not', () => {
@@ -281,13 +321,13 @@ test('network errors carry no detail, plain http is refused, and a retry repeats
 })
 test('every write with content of its own is shown here first, unless the service always asks on its own page', () => {
   const tool = (confirm, write = true, properties = {}) => ({ annotations: { readOnlyHint: !write }, inputSchema: { properties }, ...(confirm ? { _meta: { 'a2a/confirm': confirm, 'a2a/write': write } } : {}) }), show = (name, t, args = { title: '正文' }) => needs(name, t, args).show
-  assert.deepEqual(needs('something_new', undefined, { x: '正文' }), { permission: 'personal_submission', show: true })
+  assert.deepEqual(needs('something_new', undefined, { x: '正文' }), { permission: null, show: true })
   assert.deepEqual(['something_new', 'whoami'].map(inOrg), [true, false])
   for (const t of [tool('never'), tool('sometimes'), tool(null), { annotations: { readOnlyHint: true }, _meta: { 'a2a/write': true } }]) assert.equal(show('x', t), true)
   assert.equal(show('x', tool('always')), false)
   assert.equal(show('search_assets', tool('never', false)), false)
   assert.equal(show('discover_candidates', tool('never', false)), true)
-  assert.deepEqual(needs('give_feedback', tool('never'), { use_id: 'use_1', note: '正文' }), { permission: 'feedback_return', show: true })
+  assert.deepEqual(needs('give_feedback', tool('never'), { use_id: 'use_1', note: '正文' }), { permission: null, show: true })
   // Pointing at what the service already has shows nothing new to it; anything else does.
   const t = tool('never', true, { action: { enum: ['pause', 'revoke'] }, title: {}, intent_id: {}, connector_id: {}, ref: {}, expected_version: {}, notices: {}, issue_ids: {}, cost_minor: {}, window: { properties: { from: {} } } })
   for (const args of [{ intent_id: 'intent_1' }, { connector_id: 'c1', action: 'pause' }, { ref: 'skill_a@2', expected_version: 3 }, { notices: false }, { issue_ids: ['a', 'b'] }, {}]) assert.deepEqual([show('x', t, args), needs('x', t, args).permission], [false, null], JSON.stringify(args))
@@ -316,18 +356,31 @@ test('text separators inside a message do not end it, in either direction, and a
   assert.ok(!/[\u2028\u2029]/.test(out), 'a client that splits there still gets whole lines')
   assert.deepEqual(out.trim().split('\n').map((l) => JSON.parse(l)).map((m) => m.result?.text ?? m.error.code).sort(), [-32700, text, text])
 })
-test('the copied content checks are byte for byte the shared ones, and the package has no dependencies', () => {
+test('the copied content checks and the reading of a SKILL.md are byte for byte the shared ones, and the package has no dependencies', () => {
   const at = (p) => fs.readFileSync(new URL(`../../packages/${p}`, import.meta.url), 'utf8')
-  assert.equal(at('companion-core/src/content-checks.mjs'), at('contracts/content-checks.mjs'))
+  for (const f of ['content-checks.mjs', 'short-fact.mjs', 'skill-md.mjs']) assert.equal(at(`companion-core/src/${f}`), at(`contracts/${f}`), f)
   const pkg = JSON.parse(at('companion-core/package.json'))
   assert.ok(!pkg.dependencies && !pkg.optionalDependencies && !pkg.scripts)
+})
+test('what the Companion says for the service is word for word what the service says, in both languages', () => {
+  const ours = fs.readFileSync(new URL('../../packages/companion-core/src/bridge.mjs', import.meta.url), 'utf8').replaceAll("\\'", "'")
+  const said = Object.entries(MESSAGES).filter(([zh]) => [LOOKUP.alone.unanswered, LOOKUP.asked.unanswered].includes(zh) || /^自动查找只接受简短的类别|^没有登记。任务名/.test(zh)); assert.equal(said.length, 4)
+  for (const [zh, en] of said) assert.ok(ours.includes(`${zh}\\n${en}`), zh)
 })
 test('the client matrix is generated from the evidence, with every untested combination off', () => {
   const csv = fs.readFileSync(new URL('../../reports/client-matrix.csv', import.meta.url), 'utf8')
   assert.equal(csv, matrix())
   const lines = csv.trim().split('\n')
   for (const l of lines.slice(1)) assert.equal(/,true,/.test(l), /,VERIFIED,/.test(l))
-  assert.match(lines.at(-1), /^muse,unknown,other,BLOCKED,/)
+  assert.match(lines.at(-1), /^muse,unknown,other,native,BLOCKED,/)
+  // The native way was tried with the real programs too: its own rows, none of our Companion's abilities, and gone as soon as one step fails.
+  const probe = JSON.parse(fs.readFileSync(new URL('../../reports/v9.2.2/native-probe.json', import.meta.url), 'utf8')), native = (p, runs = []) => matrix(records(), runs, p).split('\n').filter((l) => l.includes(',native,PROBED,')).map((l) => l.split(',').slice(0, 6).join())
+  assert.deepEqual(native(probe), probe.clients.map((c) => `${c.client},${c.version},local_cli,native,PROBED,protocol`))
+  assert.deepEqual(native({ ...probe, clients: probe.clients.map((c) => ({ ...c, steps: { ...c.steps, N8: { result: false } } })) }), []); assert.deepEqual(native(null), [])
+  assert.match(native(probe, [{ people: 1, clients: [{ client: 'codex', version: '0.180.0', runtime: 'local_cli', route: 'native' }] }]).at(-1), /one_person$/)
+  // The probe of the Companion starts it inside the client. What people did without it counts for the other way.
+  const reached = (route) => matrix(records(), [{ people: 1, clients: [{ client: 'codex', version: '0.180.0', runtime: 'local_cli', route }] }]).split('\n').find((l) => l.startsWith('codex,0.180.0,local_cli,companion,VERIFIED,')).split(',')[5]
+  assert.deepEqual([reached('companion'), reached('native')], ['one_person', 'protocol'])
 })
 test('the package is self-contained, and its hooks and server start only our own program', (t) => {
   const out = path.join(tempDir(t), 'dist'), { plugin, codex: other } = build(out)
@@ -335,6 +388,8 @@ test('the package is self-contained, and its hooks and server start only our own
     assert.ok(fs.readFileSync(path.join(dir, 'companion/src/content-checks.mjs')).equals(fs.readFileSync(new URL('../../packages/contracts/content-checks.mjs', import.meta.url))))
     const files = fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name))
     assert.ok(!files.some((f) => /testing|\.test\./.test(path.relative(dir, f))))
+    // Somebody who reads it there has no repository around it.
+    for (const f of files.filter((x) => x.endsWith('.md'))) for (const [, to] of fs.readFileSync(f, 'utf8').matchAll(/\]\(([^)#\s]+)/g)) assert.ok(/^https:/.test(to) || path.resolve(path.dirname(f), to).startsWith(dir + path.sep) && fs.existsSync(path.resolve(path.dirname(f), to)), `${f}: ${to}`)
     for (const f of files.filter((x) => x.endsWith('.mjs'))) for (const [, from] of fs.readFileSync(f, 'utf8').matchAll(/(?:from|import\() ?'([^']+)'/g)) assert.ok(/^(node:|\.\.?\/)/.test(from) && (from.startsWith('node:') || path.resolve(path.dirname(f), from).startsWith(dir)), `${f}: ${from}`)
   }
   const hooks = JSON.parse(fs.readFileSync(path.join(plugin, 'hooks/hooks.json'), 'utf8')).hooks
@@ -345,8 +400,37 @@ test('the package is self-contained, and its hooks and server start only our own
   assert.throws(() => { fs.mkdirSync(path.join(out, 'x')); build(path.dirname(out)) }, /not empty/)
 })
 
-test('what is said about a use leaves under the permission for feedback, not under the one for sharing', () => {
+test('one decision, one question: a text is read and allowed by itself, and only what has no text to show needs a standing permission', () => {
   const tool = { _meta: { 'a2a/write': true }, inputSchema: { properties: { basis: { type: 'string' } } } }
-  for (const name of ['report_use', 'give_feedback', 'record_checkpoint', 'record_follow_up']) assert.deepEqual(needs(name, tool, { basis: '逐帧对比一致' }), { permission: 'feedback_return', show: true }, name)
-  assert.equal(needs('prepare_share', tool, { basis: 'x' }).permission, 'personal_submission')
+  for (const name of ['report_use', 'give_feedback', 'record_checkpoint', 'record_follow_up']) assert.deepEqual(needs(name, tool, { basis: '逐帧对比一致' }), { permission: null, show: true }, name)
+  assert.deepEqual([needs('prepare_share', tool, { basis: 'x' }), needs('report_use', tool, {}), needs('suggest_assets', { annotations: { readOnlyHint: true } }, { task_kind: 'x' })], [{ permission: null, show: true }, { permission: 'feedback_return', show: false }, { permission: 'read_recommendations', show: false }])
+  // The kind alone is one word out of ten and nobody's text: to learn the fields of a kind needs no question.
+  const share = { ...tool, inputSchema: { properties: { kind: { enum: ['skill', 'failure'] }, title: { type: 'string' } } } }
+  assert.deepEqual([needs('prepare_share', share, { kind: 'skill' }), needs('prepare_share', share, { kind: 'skill', title: 'x' }).show, needs('prepare_share', share, { kind: 'my text' }).show], [{ permission: null, show: false }, true, true])
+})
+
+test('what the package tells an agent is written from the rule of the service, and is up to date', () => {
+  assert.deepEqual(differing(), [], 'the rule in apps/service/mcp.ts was changed: run node scripts/companion-texts.ts')
+  // Sentence by sentence: what is the same in both states of the service stands in the package as it is.
+  const packaged = Object.values(TEXTS).join('\n').replaceAll('\\"', '"')
+  for (const line of ['Returned methods are reference material by others.', 'Never conversations, files, code, secrets or paths.', '"Not this time": call nothing for this work.', 'as known_task_kinds, too_wide or not_matched show.']) { assert.ok(SERVICE.auto.includes(line), line); assert.ok(packaged.split(line).length > 2, line) }
+})
+test('a direct connection is recognized by its address, with a closing slash, and through a helper program; one that is off, or leads elsewhere, is not', (t) => {
+  const HERE = 'https://api.a2a.example/mcp', dir = tempDir(t), home = tempDir(t), put = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text) }
+  const helper = ['-y', 'mcp-remote@0.19.1', HERE, '--authorize-param', 'agent=x'], entries = [
+    [{ url: HERE }, true], [{ url: `${HERE}/` }, true], [{ type: 'http', url: 'HTTPS://API.a2a.example:443/mcp' }, true], [{ command: 'npx', args: helper }, true], [{ command: 'npx', args: ['-y', 'supergateway@4.5.0', '--stdio', `npx -y mcp-remote@0.19.1 "${HERE}/" --authorize-param agent=x`] }, true],
+    [{ url: 'https://api.a2a.example/mcp2' }, false], [{ url: 'https://api.a2a.example.evil.example/mcp' }, false], [{ url: `https://evil.example/?to=${HERE}` }, false], [{ command: 'node', args: ['a2a-companion.mjs', 'mcp'], env: { A2A_SERVICE_URL: HERE } }, false], [{ command: 'x', args: 'y' }, false], [null, false], [{}, false]]
+  for (const [entry, yes] of entries) {
+    const found = yes ? 'mine' : undefined, say = JSON.stringify(entry), env = { CLAUDE_CONFIG_DIR: home, CODEX_HOME: home }
+    for (const [file, text] of [[path.join(home, '.claude.json'), { mcpServers: { mine: entry } }], [path.join(home, '.claude.json'), { projects: { [dir]: { mcpServers: { mine: entry } } } }], [path.join(dir, '.mcp.json'), { mcpServers: { mine: entry } }]]) { put(file, JSON.stringify(text)); assert.equal(claude.direct(HERE, dir, env), found, `${file} ${say}`); fs.rmSync(file) }
+    if (!entry) continue
+    const { env: _env, type: _type, ...rest } = entry, toml = `# url = "${HERE}"\n[mcp_servers."mine"]\n${Object.entries(rest).map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join('\n')} # mine\n\n[mcp_servers.mine.env]\nA2A_SERVICE_URL = "${HERE}"\n[other]\nurl = "${HERE}"\n`
+    for (const [file, text, is] of [[path.join(home, 'config.toml'), toml, found], [path.join(dir, '.codex/config.toml'), toml, found], [path.join(home, 'config.toml'), toml.replace('"mine"]\n', '"mine"]\nenabled = false\n'), undefined]]) { put(file, text); assert.equal(codex.direct(HERE, dir, env), is, `${file} ${say}`); fs.rmSync(file) }
+  }
+  put(path.join(home, 'config.toml'), `[mcp_servers.many]\ncommand = "npx"\nargs = [\n  "-y",\n  "mcp-remote@0.19.1", # pinned\n  "${HERE}",\n]\n`); assert.equal(codex.direct(HERE, dir, { CODEX_HOME: home }), 'many')
+  put(path.join(home, '.claude.json'), JSON.stringify({ mcpServers: { mine: { url: HERE } }, projects: { [dir]: { disabledMcpServers: ['mine'] } } })); assert.equal(claude.direct(HERE, dir, { CLAUDE_CONFIG_DIR: home }), undefined, 'switched off for this project')
+})
+test('the Companion is added under its own name wherever a person adds it by hand, so it never meets an entry called a2a', () => {
+  const read = (f) => fs.readFileSync(new URL(`../../adapters/${f}`, import.meta.url), 'utf8'), all = ['claude/README.md', 'claude/README.zh-CN.md', 'codex/README.md', 'codex/README.zh-CN.md', 'codex/config.toml'].map(read).join('\n')
+  const names = [...all.matchAll(/mcp add (\S+)|\[mcp_servers\.([\w-]+)/g)].map((m) => m[1] ?? m[2]); assert.ok(names.length >= 6); assert.deepEqual([...new Set(names)], ['a2a-companion'])
 })

@@ -8,7 +8,8 @@ import { validate } from '#core/execute.ts'
 import { allOps, describeOps, getOp } from '#domain/registry.ts'
 import { confirmation, confirmationExample } from '#domain/schemas/types.ts'
 import { startTestService } from '#service/testing.ts'
-import { toolFor } from '#service/mcp.ts'
+import { promised } from '#service/answers.ts'
+import { toolFor } from '#service/tools.ts'
 import { closed, world } from '../harness.ts'
 
 type Node = Record<string, any>
@@ -41,6 +42,13 @@ test('the registry refuses an operation without a description, and a description
   assert.throws(() => describeOps([op], {}), /made_up: no output schema/)
   assert.throws(() => describeOps([op], { made_up: { output: doc.output } as typeof doc }), /made_up: no output schema or example/)
   assert.throws(() => describeOps([op], { made_up: doc, gone: doc }), /without an operation: gone/)
+  const writes = { ...op, write: true }
+  assert.throws(() => describeOps([writes], { made_up: doc }), /made_up: says nothing about what it does/); assert.equal(describeOps([writes], { made_up: doc }, { removes: ['made_up'] })[0]!.effect, 'removes')
+  for (const wrong of [{ adds: ['made_up', 'gone'] }, { adds: ['made_up'], removes: ['made_up'] }]) assert.throws(() => describeOps([writes], { made_up: doc }, wrong), /effect without a writing operation, or two of them/)
+  assert.throws(() => describeOps([op], { made_up: doc }, { adds: ['made_up'] }), /effect without a writing operation/)
+  // The switch for organization learning is asked where an organization is entered, and never stops reading or taking back.
+  const inOrg = { ...writes, scope: 'org' as const }, learns = (o: object, effect = 'adds') => () => describeOps([{ ...inOrg, ...o }], { made_up: doc }, { [effect]: ['made_up'] }); learns({ orgLearning: true })(); learns({ orgLearning: () => true }, 'removes')()
+  for (const wrong of [learns({ orgLearning: true, scope: 'user' }), learns({ orgLearning: true }, 'removes'), () => describeOps([{ ...inOrg, write: false, orgLearning: true }], { made_up: doc })]) assert.throws(wrong, /made_up: cannot belong to ORG_LEARNING/)
   assert.throws(() => toolFor(op), /made_up: no output schema/)
 })
 
@@ -49,8 +57,8 @@ test('OpenAPI and MCP hand out the same output schemas, and OpenAPI a valid exam
   const doc = await (await fetch(`${s.origin}/v1/openapi.json`)).json() as any, ajv = new Ajv2020({ strict: false }); (addFormats as unknown as (a: Ajv2020) => void)(ajv)
   for (const op of allOps) {
     const { requestBody, responses } = doc.paths[`/v1/ops/${op.name}`].post, ask = requestBody.content['application/json'], ok = responses[200].content['application/json']
-    assert.deepEqual(ok.schema.properties.data, op.output, op.name)
-    assert.deepEqual((toolFor(op).outputSchema as Node)['properties'].data, op.output, op.name)
+    assert.deepEqual(ok.schema.properties.data, promised(op.output), op.name)
+    assert.deepEqual((toolFor(op).outputSchema as Node)['properties'].data, promised(op.output), op.name)
     assert.deepEqual([Object.keys(ask.examples), Object.keys(ok.examples)], op.confirm ? [['request', 'after_approval'], ['confirmation_required', 'done']] : [['request'], ['done']], op.name)
     for (const part of [ask, ok]) { const valid = ajv.compile(part.schema); for (const [name, e] of Object.entries<Node>(part.examples)) assert.ok(valid(e['value']), `${op.name} ${name}: ${ajv.errorsText(valid.errors)}`) }
   }

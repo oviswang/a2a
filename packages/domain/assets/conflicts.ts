@@ -3,11 +3,15 @@ import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import { fail, notFound } from '#core/errors.ts'
 import { digestOf, newId } from '#core/util.ts'
 import { accessParams, assetVersion, maintains, rightsNarrowed } from '../access.ts'
+import { plain } from '../lookup.ts'
 import { refuseUnsafe } from './checks.ts'
 import { REF, array, fixedRef, input, latestVisible, refOf, text, type Obj } from './common.ts'
+import { sameLanguage } from './language-tags.ts'
 
 interface Fact { asset_id: string; payload: Obj; details: Obj | null; applicability: Obj }
-const overlap = (a: string[] = [], b: string[] = []): boolean => !a.length || !b.length || a.includes('*') || b.includes('*') || a.some((x) => b.includes(x))
+/** When two names are for the same thing, as both lookups see it: what one lookup finds together may not contradict itself unnoticed. */
+const SAME: Record<string, (a: string, b: string) => boolean> = { task_kinds: (a, b) => plain(a) === plain(b), languages: sameLanguage, markets: (a, b) => plain(a) === plain(b) }
+const overlap = (a: string[] = [], b: string[] = [], same: (a: string, b: string) => boolean): boolean => !a.length || !b.length || a.includes('*') || b.includes('*') || a.some((x) => b.some((y) => same(x, y)))
 const at = (v: unknown, otherwise: number): number => { const t = typeof v === 'string' ? Date.parse(v) : NaN; return Number.isNaN(t) ? otherwise : t }
 const span = (f: Pick<Fact, 'payload' | 'details'>): [number, number] => [at(f.payload['valid_from'], -Infinity), at(f.details?.['valid_until'], Infinity)]
 
@@ -24,7 +28,7 @@ export async function contradicting(ctx: Ctx, f: Fact, all = false): Promise<str
   const [from, until] = span(f)
   return rows.filter((r) => {
     const [a, b] = span(r as unknown as Fact)
-    return from < b && a < until && ['task_kinds', 'languages', 'markets'].every((k) => overlap(f.applicability[k], r['applicability'][k]))
+    return from < b && a < until && Object.entries(SAME).every(([k, same]) => overlap(f.applicability[k], r['applicability'][k], same))
   }).map(refOf)
 }
 
@@ -47,7 +51,7 @@ export async function openConflictIssues(ctx: Ctx, ref: string, others: string[]
 
 const resolve = defineOp<{ issue_ids: string[]; keep_ref: string; reason: string }, unknown>({
   name: 'resolve_conflict', title: '处理相互矛盾的依据', scope: 'org', allow: ['maintainer', 'owner'], sensitive: true, write: true,
-  description: 'Use after a maintainer has read both sides of a contradiction (get_version shows them under conflicts) and decided which one holds. Keeps keep_ref, which must be an asset this person maintains unless they are an owner, suspends the contradicting versions, and closes these issues. The kept version still needs its normal review before it is recommended.',
+  description: 'Use after a maintainer has read both sides of a contradiction (get_version shows them under conflicts) and decided which one holds. Keeps keep_ref, which must be an asset this person maintains unless they are an owner, suspends the contradicting versions, and closes these issues. Whatever requires a suspended one stops, and checks measured by a suspended standard stop counting. The kept version still needs its normal review before it is recommended.',
   input: input({ issue_ids: { ...array(text(80)), minItems: 1 }, keep_ref: REF, reason: text(1000) }, ['issue_ids', 'keep_ref', 'reason']),
   handler: async (ctx, i) => {
     refuseUnsafe(ctx, { reason: i.reason })
@@ -74,7 +78,8 @@ const resolve = defineOp<{ issue_ids: string[]; keep_ref: string; reason: string
       `UPDATE issues SET status='closed', resolution=$3, updated_at=$4 WHERE org_id=$1 AND issue_type='conflict' AND status<>'closed'
        AND trait IN (SELECT i.trait FROM issues i JOIN unnest($2::text[]) r ON i.target_id||'@'||i.target_rev=r WHERE i.org_id=$1 AND i.issue_type='conflict')`, [ctx.org.id, suspended, i.reason, ctx.now])
     await ctx.audit('conflict.resolved', i.keep_ref, { issues: i.issue_ids })
-    return { kept: i.keep_ref, suspended, usable: (await latestVisible(ctx, keep.id))?.access.usable ?? false }
+    const standard = await ctx.tx.one(`SELECT 1 FROM asset_versions WHERE org_id=$1 AND kind='judgment' AND asset_id||'@'||revision=ANY($2) LIMIT 1`, [ctx.org.id, suspended])
+    return { kept: i.keep_ref, suspended, usable: (await latestVisible(ctx, keep.id))?.access.usable ?? false, ...(standard ? { notice: '已停用的标准不再作数：用它做过的检查不再计入，受影响的版本要按有效的标准重新检查。' } : {}) }
   },
 })
 export const conflictOps: Op[] = [resolve]

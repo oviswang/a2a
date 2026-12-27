@@ -5,10 +5,12 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { Provider } from 'oidc-provider'
 import { newId } from '#core/util.ts'
-import { describe, esc, forPage, html } from '#service/html.ts'
+import { CSS, describe, esc, forPage, html, STYLE } from '#service/html.ts'
 import { Browser, startTestService } from '#service/testing.ts'
 import { devJwks } from '#service/config.ts'
-import { world } from '../harness.ts'
+import { sweepExpired } from '#service/jobs.ts'
+import { rejects, world } from '../harness.ts'
+import { share } from './assets-fixtures.ts'
 
 const w = await world(), s = await startTestService(w)
 after(() => s.close())
@@ -35,12 +37,29 @@ test('confirm page: sign in, see everything, approve once', async () => {
   assert.match(again.text, /已经使用过/); assert.doesNotMatch(again.text, /name="decision"/)
 })
 
+test('the pages name a client as it registered itself: Muse and Muse Code, two products of one maker, and Claude are told apart', async () => {
+  for (const [clientName, shown] of [['Muse', 'Muse'], ['Meta Muse', 'Meta Muse'], ['Muse Code', 'Muse Code'], ['Claude', 'Claude'], ['', '没有写名称']] as const) {
+    const { accessToken } = await s.authorize({ user: 'zhou', clientName }), r = await s.http(accessToken, 'create_org', { input: { name: `缪斯 ${newId('x')}` } }), b = s.browser('zhou')
+    const page = await b.signedIn(await b.open(new URL(r.body['data'].confirm_url).pathname), 'zhou')
+    assert.equal(/智能体自称<\/dt><dd>([^<]*)</.exec(page.text)?.[1], shown, clientName)
+  }
+})
+
+test('a registration that is gone: the page says how to add the entry again, and for a helper program where it keeps the old one', async () => {
+  const at = (more = '') => `/oauth/authorize?client_id=gone&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&response_type=code&scope=a2a${more}`, b = new Browser(s.origin)
+  const plain = await b.open(at()); assert.equal(plain.status, 400); assert.match(plain.text, /invalid_client/); assert.match(plain.text, /在你的智能体里删掉 A2A\.FUN，再重新添加/); assert.match(plain.text, /管理员/); assert.doesNotMatch(plain.text, /\.mcp-auth/)
+  assert.match((await b.open(at('&agent=kode'))).text, /\.mcp-auth/); assert.doesNotMatch((await b.open(at('&agent=nobody'))).text, /\.mcp-auth/)
+  await b.open('/language/en?next=/signed-in'); assert.match((await b.open(at('&agent=kode'))).text, /Remove A2A\.FUN from your agent and add it again[\s\S]*\.mcp-auth in your home folder/)
+  // Any other failure still says to start again.
+  const other = await new Browser(s.origin).open('/oauth/authorize?response_type=code&response_mode=form_post&agent=kode'); assert.match(other.text, /重新发起连接/); assert.doesNotMatch(other.text, /\.mcp-auth/)
+})
+
 test("someone else's confirm link looks like one that does not exist, and cannot be approved", async () => {
   const p = await pending('lin'), mei = new Browser(s.origin), own = await pending('mei')
   const page = await mei.signedIn(await mei.open(own.path), 'mei')
   const theirs = await mei.open(p.path), missing = await mei.open('/confirm/intent_000000000000000000000000')
   assert.equal(theirs.status, 404)
-  const strip = (t: string) => t.replace(/req_[0-9a-f]+/g, '').replace(/\?next=[^"]+/, '')          // the language link leads back to the address that was opened
+  const strip = (t: string) => t.replace(/req_[0-9a-f]+/g, '').replace(/\?next=[^"]+/g, '').replace(/name="next" value="[^"]*"/, '')          // the menu of languages and signing out lead back to the address that was opened
   assert.equal(strip(theirs.text), strip(missing.text))
   const csrf = /name="csrf" value="([^"]+)"/.exec(page.text)![1]!
   assert.equal((await mei.open(p.path, { method: 'POST', body: new URLSearchParams({ csrf, digest: p.digest, decision: 'approve' }) })).status, 404)
@@ -67,7 +86,7 @@ test('an expired confirmation shows no button, and an expired or closed browser 
   w.advance(11)
   assert.match((await b.open(p.path)).text, /已过期/)
   await b.submit(page, { decision: 'approve' })
-  assert.equal(await statusOf(p.id), 'denied')
+  assert.equal(await statusOf(p.id), 'cancelled')
   const q = await pending('lin'), fresh = await b.open(q.path)
   const out = await b.submit({ ...fresh, text: fresh.text.slice(fresh.text.lastIndexOf('<form')) }, {})
   assert.match(out.text, /已退出/)
@@ -75,6 +94,15 @@ test('an expired confirmation shows no button, and an expired or closed browser 
   await b.signedIn(await b.open(q.path), 'lin')
   w.advance(13 * 60)
   assert.match((await b.open(q.path)).url, /\/login/)
+})
+
+test('every page names the style by its content, so a new version is never shown in the style of the last', async () => {
+  const get = async (path: string) => { const r = await fetch(s.origin + path); return [r.status, r.headers.get('content-type'), r.headers.get('cache-control'), (await r.text()) === CSS] }, css = 'text/css; charset=utf-8'
+  assert.match(STYLE, /^\/assets\/trusted\.[0-9a-f]{12}\.css$/)
+  for (const path of ['/', '/confirm/none']) assert.deepEqual((await s.browser('lin').open(path)).text.match(/href="[^"]*\.css"/g), [`href="${STYLE}"`], path)
+  assert.deepEqual(await get(STYLE), [200, css, 'public, max-age=31536000, immutable', true])
+  assert.deepEqual(await get('/assets/trusted.css'), [200, css, 'public, max-age=3600', true], 'what earlier pages name')
+  assert.deepEqual(await get('/assets/trusted.0123456789ab.css'), [200, css, 'no-store', true], 'a page of another version still has a style, which is not kept under that name')
 })
 
 test('pages carry a strict policy, load no script, and escape what a client or model wrote', async () => {
@@ -93,6 +121,18 @@ test('pages carry a strict policy, load no script, and escape what a client or m
   assert.equal((await zhou.submit(z, { choice: 'session', decision: 'approve' })).status, 422)
   assert.equal(new URL((await zhou.submit(z, { choice: 'none', decision: 'deny' })).url).searchParams.get('error'), 'access_denied')
   assert.equal((await w.sql('SELECT count(*)::int AS n FROM connections WHERE client_id=$1', [id]))[0].n, 0)
+})
+
+test('after the answer the page lets the browser go on to where the client may be called back, and nowhere else', async () => {
+  const b = s.browser('lin'), policy = async (uri: string) => {
+    const page = await b.signedIn(await b.open(`${s.origin}/oauth/authorize?${new URLSearchParams({ client_id: await s.register('X', uri), redirect_uri: uri, response_type: 'code', scope: 'a2a', code_challenge: 'a'.repeat(43), code_challenge_method: 'S256' })}`), 'lin')
+    return /form-action ([^;]*)/.exec(page.headers.get('content-security-policy')!)![1]
+  }
+  assert.equal(await policy('https://agent.test/cb'), "'self' https:")                 // its site may pass the person on to another one
+  assert.equal(await policy('http://localhost:8787/cb'), "'self' http://localhost:8787")
+  assert.equal(await policy('http://[::1]:8787/cb'), "'self' http:")
+  assert.equal(await policy('cursor://anysphere.cursor-mcp/oauth/callback'), "'self' cursor:")
+  for (const path of ['/', '/connections']) assert.match((await b.open(path)).headers.get('content-security-policy')!, /form-action 'self'$/, path)
 })
 
 test('previews are shown whole: nested values, unknown fields and hidden characters', () => {
@@ -149,6 +189,11 @@ test('an approval nobody used in time no longer sends the person back to continu
   for (const path of [p.path, bind]) { await s.approvePage('lin', s.origin + path); assert.match((await b.open(path)).text, /已(确认|同意)。请回到你的智能体继续/) }
   w.advance(11)
   for (const path of [p.path, bind]) { const { text } = await b.open(path); assert.match(text, /已过期，没有执行任何操作/, path); assert.doesNotMatch(text, /继续/) }
+  // Once it was cleared away, whoever comes late does not read that somebody cancelled it, and the agent hears that it was too late.
+  const zhou = await w.connect('zhou', 'other', { singleOrg: 'studio' }), late = await zhou.call('prepare_share', share('skill')); w.advance(24 * 60 + 1); await sweepExpired(w.env); assert.equal(await statusOf(late.intent_id), 'cancelled')
+  const z = s.browser('zhou'), over = await z.signedIn(await z.open(`/confirm/${late.intent_id}`), 'zhou'); assert.match(over.text, /这次操作已过期或已取消，没有执行任何操作，内容已清除。需要的话，请让你的智能体重新准备。/)
+  assert.match((await rejects(zhou.call('commit_share', { intent_id: late.intent_id }), 'CONFIRMATION_REQUIRED')).message, /^确认已过期，请重新预览。$/)
+  const other = await zhou.call('prepare_share', share('skill')); await zhou.call('cancel_share', { intent_id: other.intent_id }); assert.match((await rejects(zhou.call('commit_share', { intent_id: other.intent_id }), 'CONFIRMATION_REQUIRED')).message, /内容或范围已变化/)
 })
 
 test('while an organization is paused for a check, the page of a member says why it shows nothing', async () => {
@@ -185,9 +230,12 @@ test('sign-in goes through a real OpenID provider with state, nonce and PKCE; an
   const app = idp.callback()
   handler = async (req, res) => {
     if (!req.url!.startsWith('/act/')) return app(req, res)
-    const i = await idp.interactionDetails(req, res), grant = new idp.Grant({ accountId: subject, clientId: 'a2a' }); grant.addOIDCScope('openid profile email')
+    const grant = new idp.Grant({ accountId: subject, clientId: 'a2a' }); grant.addOIDCScope('openid profile email')
     await idp.interactionFinished(req, res, { login: { accountId: subject, remember: false }, consent: { grantId: await grant.save() } })
   }
+  // Whoever signed out to use another account gets to pick one. Otherwise the sign-in service would send them straight back with the old one.
+  const prompt = async (path: string) => new URL((await fetch(svc.origin + path, { redirect: 'manual' })).headers.get('location')!).searchParams.get('prompt')
+  assert.deepEqual([await prompt('/login?next=/consent/x'), await prompt('/login?another=1&next=/consent/x')], [null, 'select_account'])
   const signIn = async (b: Browser) => {
     const away = await b.open('/login'); assert.equal(new URL(away.url).origin, issuer)
     const q = new URL(away.url).searchParams
@@ -199,12 +247,12 @@ test('sign-in goes through a real OpenID provider with state, nonce and PKCE; an
   // The callback belongs to the browser that started it.
   assert.equal((await new Browser(svc.origin).open(callback)).status, 422)
   assert.match((await b.open(callback)).text, /林工/)
-  assert.equal((await b.open(callback)).status, 422)              // used up
+  const again = await b.open(callback); assert.deepEqual([again.status, new URL(again.url).pathname], [200, '/signed-in'])      // used up: it signs nobody in, and leads on
   const [user] = await w.sql(`SELECT * FROM users WHERE issuer=$1`, [issuer])
   assert.deepEqual([user.subject, user.verified_email, user.alias], ['emp-1', 'boss@corp.test', '林工'])
 
   const other = new Browser(svc.origin), wrong = new URL(await signIn(other)); wrong.searchParams.set('state', 'forged')
-  assert.equal((await other.open(wrong.href)).status, 401)
+  assert.equal((await other.open(wrong.href)).status, 422)
   assert.match((await other.open('/signed-in')).url, new RegExp(issuer))      // still signed out
 
   // A name is shown to other people, so nothing invisible in it is kept, and it stays whole when it is cut.

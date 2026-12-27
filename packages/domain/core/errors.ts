@@ -19,11 +19,17 @@ export class AppError extends Error {
   }
   get status(): number { return STATUS[this.code] }
 }
+/** Our own code for a request that waited too long for a connection; the pool gives none. */
+export const POOL_FULL = 'POOL_FULL'
 export const fail = (code: Code, message: string, details?: Record<string, unknown>): never => { throw new AppError(code, message, details ? { details } : {}) }
+/** Everything that could do it is taken. Nothing was done, and the same request may simply be sent again. */
+export const BUSY = '服务现在很忙，这次没有执行。请稍后重试。'
 /** PostgreSQL errors that say something about the request. Undefined: a fault of ours. */
 export function fromDatabase(e: unknown): AppError | undefined {
   switch ((e as { code?: string } | undefined)?.code) {
     case '40001': case '40P01': case '55P03': return new AppError('UNAVAILABLE', '并发冲突，请重试。')
+    case POOL_FULL: return new AppError('UNAVAILABLE', BUSY)
+    case '57014': return new AppError('UNAVAILABLE', '处理时间过长，已停止。请缩小范围后再试。')
     case '25006': return new AppError('UNAVAILABLE', '服务已暂停写入，请稍后再试。')            // the operator made the login read-only
     case '23505': return new AppError('CONFLICT', '记录已存在。')
     case '23503': return new AppError('NOT_FOUND', '引用的内容不存在或不可访问。')

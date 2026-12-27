@@ -67,6 +67,14 @@ test('a pass needs the reviewer in person: not the author, not the doer, not a n
   assert.deepEqual(a.not_counted, { other_version: 1, late: 1, no_result: 1 })
 })
 
+test('a use that was reported through two connections counts for one task, whichever of its records is named', async () => {
+  const { w, mei, zhou } = await studio(), phone = await w.session('zhou', 'claude_code', 'studio'); await mei.call('register_experiment', EXPERIMENT)
+  for (const id of ['1', '2', '3', '4']) await register(mei, id)
+  const [a, b] = [await use(zhou), await use(phone)] as [Record<string, any>, Record<string, any>]; assert.deepEqual([a['possible_repeat_of'], b['possible_repeat_of']], [undefined, a['use_id']])
+  await result(mei, '1', 'passed', { use_id: b['use_id'] }, w); await rejects(result(mei, '2', 'passed', { use_id: a['use_id'] }, w), 'CONFLICT')
+  const [c, d] = [await use(zhou, { task_alias: 'episode 8' }), await use(phone, { task_alias: 'episode 8' })]; await result(mei, '2', 'passed', { use_id: c.use_id }, w); await rejects(result(mei, '3', 'passed', { use_id: d.use_id }, w), 'CONFLICT')
+  assert.equal((await arm(mei)).reuse.passed, 2)
+})
 test('[G02] no registered task gives null, and another organization is refused without a count', async () => {
   const { w, mei, zhou } = await studio(), guild = await w.session('lin', 'claude_code', 'guild')
   await mei.call('register_experiment', EXPERIMENT)
@@ -150,6 +158,8 @@ test('[C20] five key capabilities, three pass, one fails, one untested: 3/5, lis
   const m = await mei.call('learning_metrics', { experiment_id: 'exp' })
   assert.deepEqual([m.passed, m.total, m.rate, m.failed, m.untested], [3, 5, 0.6, ['asset:judgment@1'], ['asset:success@1']])
   assert.match(m.note, /其余 2 项风险未消除，其中 1 项已观察到未通过，1 项未测。未测不等于依赖原作者/)
+  await mei.call('mark_contamination', { experiment_id: 'exp', opportunity_id: 'success', reason: '事先看过答案' })
+  const after = await mei.call('learning_metrics', { experiment_id: 'exp' }); assert.deepEqual([m.contaminated, m.contaminated_because, after.contaminated, after.contaminated_because], [0, [], 1, ['事先看过答案']])
   assert.equal(m.window.until, '2026-12-30T00:00:00.000Z')
 })
 
@@ -191,6 +201,7 @@ test('[N30] no rechecks, or only internal ratings: null ratios, no commercial co
   assert.deepEqual(await w.sql('SELECT * FROM experiments'), before)
   await mei.call('register_experiment', { ...await workTrial(mei), experiment_id: 'modes' })
   const m = await mei.call('learning_metrics', { experiment_id: 'modes' })
+  assert.deepEqual(m.contaminated_because, [])
   assert.deepEqual([m.net_benefit_minor, m.verified, m.not_shown_because.includes('no_delivered_work')], [null, false, true])
 })
 

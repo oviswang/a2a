@@ -1,12 +1,18 @@
 /** Connecting a client and managing it later, in a real browser at phone width, in both languages. */
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { once } from 'node:events'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { createServer as createHttps } from 'node:https'
 import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { startTestService } from '#service/testing.ts'
 import { world } from '../harness.ts'
+import { share } from '../integration/assets-fixtures.ts'
 import { loadPlaywright, NO_BROWSER } from './site.kit.ts'
 
 const w = await world(), s = await startTestService(w)
@@ -18,14 +24,14 @@ let browser: any
 before(async () => { if (!NO_BROWSER) browser = await loadPlaywright().chromium.launch() })
 after(async () => { await browser?.close(); client.close(); await s.close() })
 
-/* Sideways overflow of the page, or text cut off inside a control. */
+/* Sideways overflow of the page, text cut off inside a control, or a button too low for a thumb or broken into lines. */
 const OVERFLOW = `(() => { const wide = document.documentElement.clientWidth, out = document.documentElement.scrollWidth > wide ? ['page'] : []
-  for (const e of document.querySelectorAll('h1,h2,p,a,button,label,input,dt,dd,small,strong')) { const b = e.getBoundingClientRect(); if (b.width && (b.left < -.5 || b.right > wide + .5)) out.push(e.outerHTML.slice(0, 80)); if (e.matches('button') && e.scrollWidth > e.clientWidth + 1) out.push('clipped ' + e.outerHTML.slice(0, 80)); if (e.matches('main .actions button') && b.height > 60) out.push('broken into lines ' + e.outerHTML.slice(0, 80)) }
+  for (const e of document.querySelectorAll('h1,h2,p,a,button,label,input,dt,dd,small,strong')) { const b = e.getBoundingClientRect(); if (b.width && (b.left < -.5 || b.right > wide + .5)) out.push(e.outerHTML.slice(0, 80)); if (e.matches('button') && e.scrollWidth > e.clientWidth + 1) out.push('clipped ' + e.outerHTML.slice(0, 80)); if (e.matches('main .actions button') && b.height && b.height < 44) out.push('too low ' + e.outerHTML.slice(0, 80)); if (e.matches('main .actions button') && b.height > 60) out.push('broken into lines ' + e.outerHTML.slice(0, 80)) }
   return out })()`
 
 const WORDS = {
-  zh: { locale: 'zh-CN', lookup: '工作时自动查找这个组织的方法', join: '接受邀请', make: '创建新组织', allow: '同意', on: '已开启', details: '具体会做什么', really: '确定断开', off: '关闭自动查找', back: '开启自动查找', end: '断开连接', none: '没有客户端' },
-  en: { locale: 'en-SG', lookup: "Look up this organization's methods automatically while working", join: 'Accept the invitation', make: 'Create a new organization', allow: 'Allow', on: 'On, agreed', details: 'Exactly what it does', really: 'Yes, disconnect', off: 'Switch automatic lookup off', back: 'Switch automatic lookup on', end: 'Disconnect', none: 'No client is connected' },
+  zh: { locale: 'zh-CN', lookup: '工作时自动查找这个组织的方法', join: '接受邀请', make: '创建新组织', allow: '同意', on: '已开启', details: '具体会做什么', really: '确定断开', off: '关闭自动查找', back: '开启自动查找', end: '断开连接', none: '没有智能体' },
+  en: { locale: 'en-SG', lookup: "Look up this organization's methods automatically while working", join: 'Accept the invitation', make: 'Create a new organization', allow: 'Allow', on: 'On, agreed', details: 'Exactly what it does', really: 'Yes, disconnect', off: 'Switch automatic lookup off', back: 'Switch automatic lookup on', end: 'Disconnect', none: 'No agent is connected' },
 } as const
 
 for (const [lang, t] of Object.entries(WORDS)) test(`phone, ${lang}: join and agree in one approval, then switch off and disconnect`, { skip: NO_BROWSER }, async () => {
@@ -66,4 +72,69 @@ for (const [lang, t] of Object.entries(WORDS)) test(`phone, ${lang}: join and ag
   assert.equal(await page.getByRole('button', { name: t.really }).isVisible(), false); await page.locator('summary', { hasText: t.end }).click(); await pass(); assert.equal((await me()).status, 200)
   await page.getByRole('button', { name: t.really }).click(); await page.getByText(t.none).waitFor(); await pass(); assert.equal((await me()).status, 401)
   assert.deepEqual(problems, []); await ctx.close()
+})
+
+test('a hosted client that passes the person on to a second site gets its answer, also a refusal', { skip: NO_BROWSER }, async (t) => {
+  // The Gemini app is called back on one Google address, which sends the browser on to another. A browser finds *.localhost on this machine.
+  const dir = mkdtempSync(join(tmpdir(), 'a2a-hosted-')); t.after(() => rmSync(dir, { recursive: true, force: true }))
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-keyout', join(dir, 'k'), '-out', join(dir, 'c'), '-days', '2', '-subj', '/CN=x'], { stdio: 'ignore' })
+  const hosted = createHttps({ key: readFileSync(join(dir, 'k')), cert: readFileSync(join(dir, 'c')) }, (req, res) => {
+    if (req.headers.host!.startsWith('callback.')) res.writeHead(302, { location: `https://app.localhost:${port}/connectors${new URL(req.url!, 'http://x').search}` }).end(); else res.end('back in the app')
+  }).listen(0, '127.0.0.1'); await once(hosted, 'listening'); t.after(() => { hosted.closeAllConnections(); hosted.close() })
+  const port = (hosted.address() as AddressInfo).port, callback = `https://callback.localhost:${port}/r/a2a`, id = await s.register('Gemini', callback)
+  for (const [answer, gets] of [['approve', /[?&]code=/], ['deny', /[?&]error=access_denied/]] as const) {
+    const page = await (await browser.newContext({ ignoreHTTPSErrors: true })).newPage(), problems: string[] = []; page.on('console', (m: any) => { if (m.type() === 'error') problems.push(m.text()) })
+    await page.goto(`${s.origin}/oauth/authorize?${new URLSearchParams({ client_id: id, redirect_uri: callback, response_type: 'code', scope: 'a2a', resource: s.config.mcpResource, code_challenge_method: 'S256', code_challenge: 'a'.repeat(43) })}`)
+    await page.locator('button[name=person][value=lin]').click(); if (answer === 'approve') await page.locator('input[value="org:studio"]').check()
+    await page.locator(`button[value=${answer}]`).click(); await page.waitForURL(/app\.localhost/, { timeout: 10_000 }).catch((e: Error) => assert.fail(`${answer}: still on ${new URL(page.url()).pathname}. ${problems.join(' ')} ${e.message}`))
+    assert.match(page.url(), gets); assert.deepEqual(problems.filter((x) => !/favicon/.test(x)), [])
+  }
+})
+
+// ── Every page of joining, on the two usual widths ──────────────────────────────────────────
+
+for (const lang of ['zh', 'en'] as const) for (const width of [360, 390]) test(`${width} px, ${lang}: consent, joining in the chat and the connections page fit and say what is next`, { skip: NO_BROWSER }, async () => {
+  const user = `p${width}${lang}`, t = WORDS[lang], mei = await w.session('mei', 'claude_code', 'studio'), ctx = await browser.newContext({ viewport: { width, height: 800 }, locale: t.locale, isMobile: true, hasTouch: true }), page = await ctx.newPage(), problems: string[] = []
+  page.on('console', (m: any) => { if (['error', 'warning'].includes(m.type())) problems.push(m.text()) }); await w.person(user); await w.sql(`UPDATE orgs SET auto_suggest=true, name='工作室 Demo studio' WHERE id='studio'`)
+  const look = async (name: string) => { assert.deepEqual(await page.evaluate(OVERFLOW), [], name); if (process.env['SHOTS']) await page.screenshot({ path: `${process.env['SHOTS']}/${name}-${lang}-${width}.png`, fullPage: true }) }
+  const authorize = async (id: string, scope = 'a2a') => {
+    code = null; const verifier = randomBytes(32).toString('base64url'); await page.goto(`${s.origin}/oauth/authorize?${new URLSearchParams({ client_id: id, redirect_uri: CALLBACK, response_type: 'code', scope, resource: s.config.mcpResource, code_challenge_method: 'S256', code_challenge: createHash('sha256').update(verifier).digest('base64url') })}`)
+    const person = page.locator('button[name=person]').first(); if (await person.count()) { await person.evaluate((b: any, u: string) => { b.value = u }, user); await person.click() }
+    return async () => { await page.getByRole('button', { name: t.allow, exact: false }).first().click(); await page.waitForURL(`${CALLBACK}**`); return (await s.token({ grant_type: 'authorization_code', client_id: id, code: code!, redirect_uri: CALLBACK, code_verifier: verifier, resource: s.config.mcpResource })).body['access_token'] as string }
+  }
+  const call = async (token: string, op: string, body: Record<string, unknown>) => (await s.http(token, op, body)).body['data'], id = await s.register('Kimi Code CLI', CALLBACK)
+
+  // Nobody invited this address yet: said in plain sight, with the way to another account.
+  const first = await authorize(id); await look('1-consent-no-invitation'); await page.locator('input[value=none]').check(); const token = await first()
+  await mei.confirmed('invite_member', { email: `${user}@demo.invalid`, permissions: ['maintainer'] }); await authorize(id); await look('2-consent-invitation')
+  await page.locator('form[action="/logout"] button').click(); await page.locator('a[href^="/login?another=1"]').waitFor(); await look('3-signed-out')
+
+  // Joining in the chat, with the connection that had chosen nothing.
+  const { invitations: [mine] } = await call(token, 'list_invites', { input: {} }), asked = await call(token, 'accept_invite', { input: { invitation_id: mine.invitation_id } })
+  await page.goto(asked.confirm_url); await page.locator('button[name=person]').first().evaluate((b: any, u: string) => { b.value = u }, user); await page.locator('button[name=person]').first().click()
+  await page.locator('button[value=approve]').waitFor(); await look('4-accept-invite'); await page.locator('button[value=approve]').click(); await page.locator('main').waitFor()
+  assert.equal((await call(token, 'accept_invite', { input: {}, intent_id: asked.intent_id })).in_use, true)
+  // Sharing: the page afterwards gives an address to pass on, which is longer than a phone is wide.
+  await page.goto((await call(token, 'prepare_share', { input: share('skill') })).confirm_url); await look('4-share'); await page.locator('button[value=approve]').click(); await page.getByText('/do/proposal/').waitFor(); if (lang === 'en') await page.getByText('You can send them this address').waitFor({ timeout: 1000 }); await look('4-share-done')
+
+  // Agreeing once. The next time the same client asks, the agreement stands under its organization, and only while that one is chosen.
+  await w.sql(`UPDATE memberships SET joined_at=$1 WHERE user_id=$2`, [w.clock, `user_${user}`]); const second = await authorize(id); await page.locator('input[value="org:studio"]').check(); await page.getByLabel(t.lookup).check(); await second()
+  const third = await authorize(id, 'a2a a2a:session'), kept = page.locator('input[name="keep_lookup:studio"]'), general = page.locator('input[name=auto_lookup]')
+  assert.deepEqual([await kept.isVisible(), await general.isVisible(), await general.isChecked()], [false, true, false]); await page.locator('input[value="org:studio"]').check()
+  assert.deepEqual([await kept.isVisible(), await kept.isChecked(), await general.isVisible()], [true, true, false]); await look('5-consent-earlier-agreement')
+  await page.locator('input[value=none]').check(); assert.deepEqual([await kept.isVisible(), await general.isVisible()], [false, true]); await page.locator('input[value="org:studio"]').check(); await third()
+  await page.goto(`${s.origin}/connections`); assert.equal(await page.getByText('If the person agreed to automatic lookup').count(), 1, 'one client keeps one connection'); await look('6-connections')
+
+  await authorize(await s.register('A2A Companion (Codex)', CALLBACK), 'a2a a2a:session'); assert.equal(await page.locator('input[name=choice]').first().getAttribute('value'), 'session'); await look('7-consent-companion'); assert.doesNotMatch(await page.locator('main').innerText(), /^\s*0\s*$/m, 'nothing earlier ends, and no figure stands there')
+  assert.deepEqual(problems.filter((x) => !/favicon/.test(x)), []); await ctx.close()
+})
+
+for (const lang of ['zh', 'en'] as const) test(`360 px, ${lang}: every button of an owner on the connections page is on one line and high enough`, { skip: NO_BROWSER }, async () => {
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 740 }, locale: WORDS[lang].locale, isMobile: true, hasTouch: true }), page = await ctx.newPage()
+  await w.sql(`UPDATE orgs SET auto_suggest=true WHERE id='studio'`); await w.connect('mei', 'claude_code', { singleOrg: 'studio', autoLookup: true })
+  await page.goto(`${s.origin}/login?next=/connections`); await page.locator('button[name=person][value=mei]').click(); await page.goto(`${s.origin}/connections`)
+  const change = async (from: string, to: string) => { await page.locator(`button[value=${from}]`).first().click(); await page.locator(`button[value=${to}]`).first().waitFor() }
+  const ends = async () => { for (const d of await page.locator('details').all()) await d.evaluate((e: any) => { e.open = true }) }
+  await ends(); assert.ok(await page.locator('button[value=off]').count() && await page.locator('button[value=org_off]').count() && await page.locator('button[value=disconnect]').first().isVisible()); assert.deepEqual(await page.evaluate(OVERFLOW), [])
+  await change('off', 'on'); await change('org_off', 'org_on'); await ends(); assert.deepEqual(await page.evaluate(OVERFLOW), []); await ctx.close()
 })

@@ -1,7 +1,7 @@
 /* Builds the site and serves it the way Vercel does: same headers, same redirects, no extra files. */
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import type { AddressInfo } from 'node:net'
@@ -26,7 +26,10 @@ export function loadPlaywright(load: () => any = () => createRequire(import.meta
 /** All translations; Chinese is the original. */
 export const LANGS = readdirSync(join(ROOT, 'site/locales')).map(f => f.replace('.json', '')).filter(l => l !== 'zh-CN')
 
-export const tempDir = (): string => mkdtempSync(join(tmpdir(), 'site-'))
+/* Whole sites are built here, so a process takes its own folders away when it ends, whatever the outcome. */
+const made: string[] = []
+process.once('exit', () => { for (const dir of made) rmSync(dir, { recursive: true, force: true }) })
+export const tempDir = (): string => { const dir = mkdtempSync(join(tmpdir(), 'site-')); made.push(dir); return dir }
 
 export function buildSite(target: string, out: string, env: Record<string, string> = {}, root = ROOT) {
   const { A2A_PUBLIC_MCP_URL: _, ...clean } = process.env
@@ -46,7 +49,7 @@ export async function serveSite(dir: string, overrides = new Map<string, Overrid
     const url = new URL(req.url!, 'http://x'), path = url.pathname
     const old = overrides.get(path)
     if (old) return void res.writeHead(200, { 'content-type': old.type }).end(old.body)
-    const redirect = vercel.redirects.find(r => r.source === path && !r.missing?.some(m => url.searchParams.has(m.key))
+    const redirect = vercel.redirects.find(r => new RegExp(`^${r.source}$`).test(path) && !r.missing?.some(m => url.searchParams.has(m.key))
       && (r.has ?? []).every(h => new RegExp(`^${h.value}$`).test(String(req.headers[h.key] ?? ''))))
     if (redirect) return void res.writeHead(redirect.permanent ? 308 : 307, { location: redirect.destination + url.search }).end()
     for (const rule of vercel.headers) {

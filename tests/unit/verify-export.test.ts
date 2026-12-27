@@ -1,7 +1,7 @@
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -12,7 +12,18 @@ import { KIND_FIELDS, VerifyError, costPerAccepted, verifyExport } from '../../t
 
 const root = fileURLToPath(new URL('../../', import.meta.url)), at = (p: string) => join(root, p)
 const reference = readFileSync(at('reference/fixtures/studio-export.zip'))
-const dir = mkdtempSync(join(tmpdir(), 'a2a-verify-')); after(() => rmSync(dir, { recursive: true, force: true }))
+const dir = mkdtempSync(join(tmpdir(), 'a2a-verify-'))
+after(() => {
+  // Restore owner write permission only on test directories, after the read-only assertions.
+  const allowCleanup = (d: string) => {
+    chmodSync(d, 0o700)
+    for (const entry of readdirSync(d, { withFileTypes: true })) {
+      if (entry.isDirectory() && !entry.isSymbolicLink()) allowCleanup(join(d, entry.name))
+    }
+  }
+  allowCleanup(dir)
+  rmSync(dir, { recursive: true, force: true })
+})
 let n = 0
 const save = (b: Uint8Array) => { const p = join(dir, `${n++}.zip`); writeFileSync(p, b); return p }
 const cli = (tool: string, ...args: string[]) => { const r = spawnSync(process.execPath, [at(`tools/${tool}.mjs`), ...args], { encoding: 'utf8' }); return { code: r.status, out: r.stdout + r.stderr } }

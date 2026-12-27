@@ -163,6 +163,10 @@ export function verifyFiles({ names, read }, org) {
   const feedback = rowsOf('feedback.jsonl'), excluded = rowsOf('excluded.jsonl')
   check(feedback.length === m.feedback_count && excluded.length === m.excluded_count, 'BAD_COUNT', '反馈数或排除数与清单不一致。')
   check([...feedback, ...excluded].every((r) => isObject(r) && r.org === org), 'WRONG_ORG', '包里混入了其他组织的内容。')
+  // Standards that the service provided. Those of the organization itself are versions like any other.
+  const standards = m.standards ?? [], both = (x) => sameKeys(x, ['zh', 'en']) && isText(x.zh) && isText(x.en), named = new Set(feedback.filter((r) => r.rubric !== undefined).map((r) => r.rubric))
+  check(Array.isArray(standards) && standards.every((s) => sameKeys(s, ['ref', 'title', 'note', 'points']) && typeof s.ref === 'string' && /^a2a:[a-z-]{1,60}@[1-9]\d{0,5}$/.test(s.ref) && both(s.title) && both(s.note) && Array.isArray(s.points) && s.points.length > 0 && s.points.every(both)), 'BAD_STANDARD', '通用标准的内容不正确。')
+  check(new Set(standards.map((s) => s.ref)).size === standards.length && standards.length === named.size && standards.every((s) => named.has(s.ref)), 'BAD_REFERENCE', '通用标准与复验记录不一致。')
   let evidence = { status: 'not_included', costs: [], withheld: 0, repeated: 0 }
   if (m.format === 3) {
     check(feedback.every((r) => refs.has(r.ref) || capRefs.has(r.ref)), 'BAD_REFERENCE', '反馈指向包里没有的版本。')
@@ -172,7 +176,7 @@ export function verifyFiles({ names, read }, org) {
   return {
     files, manifest: m,
     summary: { org, format: m.format, snapshot_at: m.snapshot_at ?? null, versions: refs.size, capabilities: capRefs.size, deliveries: forms.size, feedback: feedback.length, excluded: excluded.length,
-      evidence_status: evidence.status, withheld: evidence.withheld, costs: evidence.costs, repeated_pieces: evidence.repeated, unrecognized },
+      evidence_status: evidence.status, withheld: evidence.withheld, costs: evidence.costs, repeated_pieces: evidence.repeated, unrecognized, ...(standards.length ? { standards } : {}) },
   }
 }
 
@@ -248,6 +252,7 @@ export const describe = (s) => [
   ...(s.repeated_pieces ? [`  有 ${s.repeated_pieces} 件作品列在多个批次里，各批数字不能直接相加。`] : []),
   ...s.costs.map((c) => `  ${printable(c.source)} / ${printable(c.batch)}：每件合格 ${c.minor_per_accepted ?? '无（没有合格件）'}${c.minor_per_accepted === null ? '' : ` ${c.currency} 最小单位`}`),
   ...(s.unrecognized.length ? [`有 ${s.unrecognized.length} 个版本类型未识别或内容不合要求，需要人工确认。`] : []),
+  ...(s.standards ?? []).flatMap((x) => [`有复验按通用标准进行：${printable(x.ref)}`, ...['zh', 'en'].flatMap((l) => [`  ${printable(x.title[l])} ${l === 'en' ? '- ' : ''}${printable(x.note[l])}`, ...x.points.map((p, n) => `    ${n + 1}. ${printable(p[l])}`)])]),
   `整包摘要：${s.package_digest}`,
   s.receipt === 'matched' ? '已与可信回执核对一致。' : '未核对可信回执：只能说明包内一致，不能说明没有被整体改写。',
 ].join('\n')

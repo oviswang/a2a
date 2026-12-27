@@ -4,10 +4,11 @@ One hosted service, one PostgreSQL database, one private object store. People ke
 their own agent; the service only sees what they or an authorized business system sends.
 
 ```
-Claude Code / Codex ── Companion (local stdio bridge, holds session handle) ──┐
-any remote-MCP client (single-org connection) ────────────────────────────────┤→ /mcp ─┐
+any remote-MCP client (single-org connection) ────────────────────────────────┐
+optional: A2A Companion in Claude Code / Codex (stdio bridge, session handle) ┤→ /mcp ─┐
 HTTP adapters, business connectors ───────────────────────────────────────────┘  /v1  ─┤
 trusted pages (login, consent, confirm) ── browser session ── core/trusted.ts          │
+the person's own pages (/do) ───────────── browser session ── packages/domain/act.ts ──┤
                                                                                         ▼
                               core/execute.ts → packages/domain/ops/* → PostgreSQL (RLS)
 ```
@@ -28,32 +29,74 @@ trusted pages (login, consent, confirm) ── browser session ── core/trust
 4. **`packages/domain/access.ts` answers "may they use this version now".** Do not re-implement it, do
    not cache it. Missing and hidden both throw `NOT_FOUND`.
 5. **People approve, models request.** Operations with `confirm` run only after a person approves the
-   exact digest on a trusted page. Nothing in `ops/` may import `core/trusted.ts`. `confirm` may return
+   exact digest on a trusted page. On a connection fixed to one organization (`single_org`) that page then runs the operation itself,
+   once, through `execute` with the key `pageKey(id)`; the agent's repeat with `intent_id` gets the same answer. If it fails, the page says why.
+   Where trying again may help, the approval stays usable until it expires or the person refuses after all; otherwise it ends there, and has to be prepared again. In sessions of the Companion the agent's repeat runs it, as before.
+   `/confirm` has everything that waits for a person, from all their connections and organizations (`apps/service/pages/confirm.ts`): the texts of their own (`OWN_TEXTS`: shares,
+   changes, questions) in full, folded, each with a tick of its own that carries its own digest, all in one form with one button, under a heading for each organization and connection; whatever else waits only as a link to its own
+   page, so that nothing larger ever stands beside a tick. Every tick goes by itself through `agree`, which the single page uses too: one that fails holds back no other. There is no tick for all.
+   A text of one's own waits for a day (`DAY`), at most `MOST_TEXTS` of them for one connection in one organization; everything else for `CONFIRM_TTL_MINUTES`. At the press the rights are asked again, under the lock:
+   what they changed is not agreed to, and the person can only erase it. For a session of the Companion `Op.stillPossible` is asked before that, so that nobody reads "confirmed" for something that would be refused.
+   A pause of new content is asked before that everywhere: it leaves the text as it is. What an agent of a Companion session has yet to hand in stands under its own heading, not counted as waiting, with a button to take the yes back.
+   Such a text outlives the window that prepared it: `close_context` and `end_left_context` end every other confirmation, and any session of the same connection in the same organization can go on. Disconnecting, leaving and removal erase it.
+   A new text of the same thing takes the place of the earlier one that was not handed in, also where the person had said yes to that (`Op.place`, `packages/domain/core/place.ts`): the same title and kind, another change of the same asset, the
+   same words of a question, or the one named in `replaces_intent_id`, in all connections of the person in that organization. A yes to one of the same title and another kind ends too, one that only waits stays. Everything else is left alone, and so is what was handed in.
+   The agent hears it in `notice`, the page says it above the text (`preview.replaces`), and the ids in `payload.took` lead from the old address to the new one. The very same text, agreed to already, opens nothing new
+   and ends nothing but one that is named; what ended that way is noted beside it, also for the person. A changed text under a new title that names nothing cannot be told from a new one, and nothing is guessed: `agreed_not_submitted` lists for the agent,
+   and the page of each text for the person, what was agreed to and is still to be handed in, because that goes out as it was.
+   A preview that quotes an existing version waits no longer than the person may read that version. `cancelled` rows say why without a column more: `consumed_at` set, ended on purpose; equal to `expires_at`, ended by a change of rights or a new
+   sign-in; null, out of time. `lapsed` reads the last two for a week: `/confirm`, `/do` and `attention` then say that something was not handed in, never what.
+   `list_submissions` tells the connection that prepared something how it stands (`previews`). Nothing in `ops/` may import `core/trusted.ts`. `confirm` may return
    null when this input needs no approval; the handler then sees `ctx.confirmed === false` and decides again
    under its locks. Set `confirmSometimes: true` next to it (without it the call fails): clients show the person the text themselves
    unless a tool's `_meta['a2a/confirm']` is `always`. A stored preview is hidden once `orgs.rights_epoch`
    has moved past the one it was made under, and from everyone but owners while `access_paused` is on.
-   The pages exist in Chinese and English (`apps/service/words.ts`). Translation happens only when a page is drawn:
+   Short texts such as feedback, a follow-up, a note on a check or a trial result have no page and no way back: the agent shows the exact words and sends them after a yes in the chat.
+   The source of a page holds Chinese and English (`apps/service/words.ts`). The other 18 languages, all of them offered, stand in `apps/service/texts/<tag>.json`, read by `texts.ts`:
+   the English is the key, a text that is missing is shown in English, and a language is offered only while its file is complete and checked (`node scripts/texts.ts <tag> checked`: somebody who had not seen the source read back every text on a page where people decide something, `AGREE` in `scripts/texts.ts`; the reasons of a refusal are not among them).
+   A new text on a page therefore needs all 18 translations, or `tests/unit/texts.test.ts` fails. `tests/clients/service-languages.kit.ts` opens every page in every language on a small phone; a new page needs its place in `tests/integration/every-page.kit.ts`.
+   The privacy policy, the terms, the A2A Companion and the operator's commands are in Chinese and English only.
+   `scripts/build-site.ts` reads the names of the service's buttons from the same files for every language that is offered, so a release of a language needs a new build of the website, after the service.
+   The language is read when a page is drawn (`language.ts`), from the choice kept in a cookie, then the first 20 entries of `Accept-Language`. The style sheet has a hash of its content in its address (`STYLE` in `html.ts`).
+   Translation happens only when a page is drawn:
    the stored preview and its digest never change, and text that a person wrote is shown exactly as written. A new
    operation title, preview key or fixed sentence needs its English there, or `service-language.test.ts` fails.
+   Agents and programs always get English. `apps/service/answers.ts` translates where an answer leaves the service (MCP and `/v1`):
+   the Chinese text in the code is the key, its English stands in `messages.ts`, and the fields that hold our own words are listed by path.
+   Codes, stored previews and digests stay as they are. A new message needs its English there, and a new field of ours its path, or
+   `tests/unit/messages.test.ts` or the check in `tests/english.ts`, which reads every answer in the integration tests, fails.
 6. **Rights narrowing takes effect synchronously** (`rightsNarrowed(ctx, ...)`); lists of affected
    versions are rebuilt later by the worker.
 7. **Versions are immutable.** Changes append. Three separate things: version status, per-environment
    adaptation state, and the default pointer.
 8. **Unknown stays unknown.** Never fill in zero, never infer adoption from a read, never link by
    closeness in time or by display name.
-9. **Logs, audit rows and errors carry names and codes, never content**, arguments, paths or tokens.
+9. **Logs, audit rows and errors carry names and codes, never content**, arguments, paths or tokens. `clean_up` deletes audit rows after 365 days, all but approvals and stops, whose reason is read from there (migration 047).
     A refusal names the connection and org; more than 30 a minute from one connection logs `access.alert`.
 10. **Every write ends by checking the caller again** (`stillAllowed` in `core/execute.ts`): connection and
     membership are locked `FOR SHARE NOWAIT` as the last statement, so a write that waited while its caller was
     removed does not apply. Writes need an idempotency key over every transport; a missing one is `INVALID`.
-    Only a `repeatable` write needs none: it sets one state and runs every time.
+    Only a `repeatable` write needs none: it sets one state and runs every time. `answersAnew` (`commit_share`) keeps its key, but a repeat
+    asks the handler again: it does nothing twice and says what became of the proposal meanwhile. A call that only asks what a write takes
+    (`explains`) writes nothing, not even the audit line: `prepare_share` with the kind alone answers with the fields of that kind,
+    their limits, an example and the names in use, so that nothing of a person has to be sent to learn them.
 11. Amounts are integer minor units. Times are timestamptz. References are `id@revision`.
 12. **Every operation says what it returns.** `packages/domain/schemas/<area>.ts` holds its output schema and one
     synthetic example; the registry refuses to load without them, and `Session.raw` in the tests fails on an answer
     or a field that is not described. Only content that people write themselves may be left open, with a description.
+    Clients are told less (`promised` in `apps/service/answers.ts`): types, identifiers and states. A conversation keeps the descriptions
+    it began with, also while the service is replaced, and a strict client drops an answer that does not fit. So a word for people is any
+    text there, and other fields may be missing. `tests/releases` keeps what each live release told; the test compares every answer with it.
+    One that writes also has its place in `packages/domain/effects.ts`: it adds, changes, removes, or is a switch of the person's own.
+    Clients get that as `destructiveHint`, and it has nothing to do with approval. Take the place from the handler, not from the name.
 13. **Nothing is pushed to people.** What waits for a person is told once, as a few counts and references (`attention`,
-    `packages/domain/attention.ts`), in the answer that opens an organization, and only when there is something to say.
+    `packages/domain/attention.ts`), and only when there is something to say: in the answer that opens an organization, and
+    next to an ordinary lookup or `whoami` at most once in 20 hours for each person and organization (`attention_told`, a time
+    and nothing else). Never a title, an author or a reviewer, nor anything this session may not see; a version somebody has
+    not judged yet is only "to check" for them, whatever others said. The notice comes last and gives way: without room in the
+    answer, during a stop of all writes or after an error the lookup answers as if there were nothing. A Companion connecting
+    does not use it up. Questions that members left count while this person can do something about them (`questionsHere`); a reply to one's own question is told once, by its id; reports
+    about what somebody maintains stand on `/do` only (`reportsHere`). A lookup unasked that found nothing brings only the news that a version they used was stopped. Only somebody who read or used a version before is told that it was stopped (`stoppedSince`).
 14. **An agent looks things up by itself only when two people said so.** The person agrees for one connection, on the consent
     page or on `/connections` (`connections.auto_lookup_at`, null unless agreed), and an owner allows it for the organization
     (`orgs.auto_suggest`). `suggest_assets` and `report_use` without `explicit:true` need both, read again at every call
@@ -61,47 +104,239 @@ trusted pages (login, consent, confirm) ── browser session ── core/trust
     organization created under a preview that says so starts with it on; any other is switched on by an owner only, on
     `/connections` or with `set_org_controls`. Any client may switch its person's connections off (`stop_automatic_lookup`, which
     runs again whenever it is repeated: `repeatable`); on needs the trusted page. `lookup_agreements` keeps each yes and each
-    withdrawal, and the audit log marks what was done under the agreement (`automatic`).
+    withdrawal, and the audit log marks what was done under the agreement (`automatic`). Nobody saw what a client sends by itself, so
+    category, language, market, purpose and the name of the task are short codes (`packages/contracts/short-fact.mjs`) or names this
+    person finds here anyway; anything else is refused without being repeated. The operator can stop it for one kind of client
+    (`LOOKUP_OFF_FOR`): a brake and no protection, because the client names itself.
 15. **What agents are told fits the connection and holds nothing a member wrote** (`INSTRUCTIONS` in `apps/service/mcp.ts` and
-    in the Companion). Clients cut long instructions or ignore them, so the tool descriptions say the same on their own.
+    in the Companion). Some clients pass on only the first line, cut after about 250 characters: it holds the whole rule in at
+    most 245. Others pass on nothing, so the tool descriptions say the same on their own, in at most 1,000 characters each.
+    The Companion's rule and its skill for finding are written from the service's by `scripts/companion-texts.ts`; a test compares them.
+16. **Which tools a client is shown depends on the kind of client, never on a role or an organization** (`apps/service/tools.ts`),
+    because clients keep the list. A Companion, known by its registered name or by `session` mode, gets every operation. All
+    others get 15 everyday ones without output schemas, and `find_tools`, `run_read_tool` and `run_change_tool` for the rest:
+    many clients send the whole list to the model with every message. With `TOOL_LIST=full` the operator shows them every operation
+    instead: the way back should agents choose worse from the short list. It changes what is listed, never what may be called. The helpers use the same pipeline, but without the session
+    handle, so nothing sensitive runs through them; `discover_candidates` and the choice of an organization do not either. Every
+    operation still answers to its own name. A new one needs an English title, in `words.ts` or, if it only reads, in `tool-titles.ts`.
+17. **What only a person may do has a page of theirs, and an agent gets nothing but its address** (`/do`, `apps/service/pages/act.ts`,
+    `packages/domain/act.ts`). `Op.page` names the page; `notByAgent` in `core/execute.ts` puts its address into the refusal, and an
+    operation without one says in one sentence (`UNTRUSTED` in `core/util.ts`) that for now only the Companion can do it. A page is no second set of rules: each step runs `admit` (shared with `execute()`),
+    the write stop, the input schema, the operation's own preview and handler, one audit line under the operation's name, and the
+    membership check at the end. The form carries a digest of all that was shown and a key for one use: if anything changed, nothing
+    happens and the new content is shown. Organizations and references are in the path, what a person writes never is. Nothing under
+    `ops/` may import `act.ts`. Who still has to check a version does not see its author, nor whether others have checked it,
+    until they ask to approve without a check of their own; then the page says what `approve_version` says. That they were shown
+    it is kept with their reading in the ledger (`noteShown` in `capabilities/reviews.ts`), whether a page or an agent showed it, and
+    whatever they record on that version from then on counts for reference only: `record_review` decides that, not the page. A maintainer who
+    still has to check may do both with one button (`checkAndApprove`): `record_review`, then `approve_version`, in one
+    transaction and with their two lines in the ledger. What the page can say beforehand stops both. If what others said
+    stands in the way, the check is kept as given and the approval waits: refusing the whole step would tell that somebody
+    objected while the person could still change their mind. The page says so, in the same words for every version.
+    `/do/exports`, `/do/licenses`, `/do/access` and `/do/recommend` (`apps/service/pages/keeping.ts`, read by `packages/domain/keeping.ts`) are
+    built the same way. Everything there that gives or changes something is looked over first, also what an agent need not ask about; withdrawing an
+    export or an access takes one step. An export asked for on a page belongs to no connection, so ending a connection does not stop it; leaving, losing
+    ownership and the switches do. The page of a recommendation does not read through `get_capability`: that is kept as having seen what others found.
+
+18. **Stopping has four sizes, and each ends only what it says.** Not now is said to the agent and stored nowhere. Automatic lookup and one
+    connection are switched off on `/connections`, and the membership stays. Leaving is `leave()` in `ops/identity.ts`, the only way out: the chat
+    (`leave_org`, which always asks on the trusted page) and `/do/leave/<organization>` (`viewLeaving`, `leaveHere` in `domain/connect.ts`) show
+    `beforeLeaving()` and run it. Leaving and removal take back the questions and the proposals that nobody accepted, lock the proposals before the
+    members as a decision does (`holdProposals`), and say so before. An owner removes somebody and hands on what they looked after on `/do/people` (`apps/service/pages/people.ts`).
+    `/do/question/<id>` is for the person who asked and for the keepers who may deal with it, `/do/report/<id>` for whoever maintains what was reported and for the member who agreed to look
+    again (`apps/service/pages/questions.ts`); for everybody else neither exists. `/do` names no report on a version that the reader still has to judge.
+    `packages/domain/keepers.ts` is the one place that knows who looks after what: what the reader may not see is counted there and never named, nor
+    is something named as a member's while the reader still has to judge it. An operation that asks nothing back in a chat needs an entry in
+    `OWN_PREVIEW` of `act.ts` before a page may offer it. The write stop holds back neither leaving nor removing.
+19. **What organization learning adds has one switch, the operator's `ORG_LEARNING=on|off`, and it stops new work only.** An operation says itself what
+    of it is new work (`Op.orgLearning`: `true`, or a function of its input), and nothing else decides it. `admit()` refuses that, for an agent and for a page alike, and
+    `execute()` asks again about what was approved, so a preview from before the switch is not carried out. The refusal rolls back and erases nothing: the
+    sweep does, when the preview has run out. `find_tools` does not lead to an operation that is new work altogether, nor does its text offer one; the lists of tools stay as they
+    are, because clients keep them. Reading, taking back, erasing, releasing and exporting never belong to it: the registry does not load with an
+    operation under it that only reads, takes something back altogether, or has no organization. What an answer or a page adds of its own asks `env.orgLearning === 'off'`
+    (undefined is on). What belongs to it is listed in `tests/integration/org-learning-switch.test.ts`. `ORG_LEARNING=off` in front of any other test runs it with the switch off.
+20. **A question without a method goes to people, and who asked is told to nobody.** The text of `leave_question` reaches the service first, for the person to check
+    on the trusted page; the organization gets it only after they confirm, otherwise it is erased. It is not in the short tool list: the wish is rare, and `find_tools` leads to it. `packages/domain/questions.ts` holds the one condition for who may
+    see a question (`SEES`; whoever deals with them adds `NOT_OWN`, so that their own is missing without a word). No answer, preview, refusal or audit detail for a
+    maintainer names or hints at the person who asked: maintainers read the day and not the moment, and a group that holds a question of their own is hidden
+    from them whole, or the part they leave out would tell whose it is. Nor is that person told of others who asked the same. A method that an answer names is checked again for the reader
+    each time. Taking back (`withdraw_question`, leaving, removal) erases every text of the question, also in what others have open about it; the empty row stays, so
+    that taking back does not give new tries on the same day. Only an answer that leads to a method settles a question; all others stay on the open list. Exports leave
+    them out and say so once, without a number. Previews wait side by side and
+    none ends another; only a share replaces an earlier one that still waits, with the same title and kind, and says so.
+21. **A correction comes back to whoever reported the problem and to their own old work, when they ask, and touches neither.** Three facts stay apart, in fields and in
+    words: there is a corrected version (`my_feedback_receipts`), the person looked at their old work again (`to_recheck` of `my_affected_uses`, `use_rechecks`), somebody else
+    succeeded with it (reuse, by receipts of the business). A recheck is the person's own word: it makes no receipt, delivery, reuse or check, nobody else gets it or a number of
+    it, and its note is erased when they leave. Work without a recorded use is unknown, never "not affected". What was concluded when an issue was closed is kept by a trigger
+    (`keep_closing`, migration 045) whenever it is opened again, because several places open issues again. Feedback written after a closing opens the issue again, also about the
+    same use; a tool that sends the same attempt twice does not. Only `to_recheck` and recording a recheck belong to `ORG_LEARNING`.
+    Feedback about one use counts as one time, also when two agents each recorded that use (`repeat_of`).
+    Closing without naming the version that mends it tells whoever closes of a newer approved one (`newerApproved`), and the reporter that they should look at the newest version. `verified` of a
+    corrected version means that it is approved and may be used now. An earlier issue opens again also when the reporter may not see its version, but it is not named to them.
+- A follow-up promised by somebody who has left waits for whoever looks after the method and for the owners, on `/do` and in the notice (`followFor`); leaving says so before.
 
 ## Connecting
 
+- An invitation has a page of its own, `/do/join/<id>` (`apps/service/pages/join.ts`, `packages/domain/joining.ts`), and the text to
+  pass on leads there. The id is no secret: signed out it only asks to sign in, and anybody but the person invited reads the same
+  whether it exists or not. Joining there makes somebody a member and nothing else: no client is connected and automatic lookup
+  stays off. Opened again it says what holds now: with which client the person is connected, or what is left to do. The choice of
+  agent links to the join page of the website, `#way-<id>`; `AGENTS` follows `front` in `site/agents.json`, held by a test.
 - The consent page offers a person's organizations, their open invitations, a new organization if they may create one, and
-  none for now. Nothing is chosen in advance unless it is the only possibility. `openConnection` in `packages/domain/connect.ts`
+  none for now. Chosen in advance is only what leaves no real choice: the one organization somebody belongs to, while no invitation
+  is open to them and the client asks for no choice per session, or none where there is nothing else. `openConnection` in `packages/domain/connect.ts`
   joins or creates, writes the connection and marks the request as answered in one transaction, with the functions that
   `accept_invite` and `create_org` use. If any check fails, none of it happened: the page comes back with the reason and with
   what the person had entered, as far as it is still open.
+- The consent page always shows the address the person is signed in with, and says so when no invitation is open for it. Somebody
+  who agreed to automatic lookup before sees that agreement with its date and a ticked box under the organization, and can untick
+  it (`agreedBefore`). It counts only for the same person, the same client registration and the same organization, since the
+  person last joined it, and only while the last thing they said was yes: switching lookup off, disconnecting, or connecting
+  again without the tick ends it. A connection that merely expired does not, nor one that the same client replaced.
+- A client that connects again gets one connection in place of the one it had: `takeOver` ends the person's active connection
+  of the same registration and the same mode, whatever its organization, and the page says so before. It runs when the client
+  fetches its tokens, not when the person agrees: a sign-in finished in a forgotten tab reaches nobody and must end nothing.
+  A connection without a token (`ready` in `ownConnections`) is shown as one that cannot be used. Never by name, which proves
+  nothing: two clients with one name stay, and `/connections` points at the older. The Companion registers anew at each sign-in,
+  so its windows are not cut off. Where the organization or, on somebody's own computer, the account changes, the page asks for a
+  new conversation, because the service cannot see what the old one still holds.
+- Several agents may connect through one helper program, which registers under its own name. `agent=<id>` at the sign-in says which
+  one it serves (`apps/service/agents.ts`): only an id of `site/agents.json`, anything else is dropped without a word. It is what
+  the program says of itself, shown next to its name and never used for a right, a limit or the kind of client.
+- One person may have many connections, and they are to behave as one product (`tests/integration/ways-together.test.ts`). Stopping
+  lookup says how many others go on, as a number only, and `everywhere` stops all. A confirmation prepared in another connection
+  answers with its page and without the name of its organization (`preparedElsewhere`), and is still finished only where it was
+  prepared. The same use reported through two connections within an hour keeps both rows; the later one has `uses.repeat_of`, and
+  whatever counts uses counts `coalesce(repeat_of, use_id)`.
 - Names of people and organizations can be chosen freely. An invitation is shown field by field with the verified address of
   whoever sent it, names lose invisible characters at sign-in, and organizations with one name are told apart by the end of
   their id, there and on the pages for approving.
+- `accept_invite` runs only after the person approved it on `/confirm`, which names the organization, who invites, and what it does
+  to the connection that asked. That page is the second place where a connection gets its organization: the approved step also
+  binds the connection, but only if it had none, if the page said so, and never one that has an organization.
 - `/connections` lists a person's active clients and their organizations, with the owners' switch for automatic lookup.
   Disconnecting there is `revoke_connection`.
-- An empty answer of `suggest_assets` names the task categories in use that the caller may see: at most 20, and only short
+- A connection lasts while it is used: every renewal gives it another 180 days (`keepGrant`), 30 days of silence end it. A used
+  refresh token works again for 60 seconds from its first use, because two windows of one client may renew at the same moment and
+  an answer may get lost. After that, using it again ends the connection. The price: a refresh token that was stolen and used
+  within that minute goes unnoticed. Codes get no such time. Over the limit `/oauth/token` answers in the words of OAuth, or
+  clients would take the refusal for the end of their connection.
+- **A lookup never holds up the work** (`Op.lookup`). Without being asked, all of it ends within 4 seconds from the request on, the
+  time in line included, and no statement runs longer than 3 (`Limit` in `core/db.ts`); what comes too late is rolled back, so the
+  daily notice is not used up. A database that is gone without a word is given up half a second later (`within`), and after 10
+  seconds while the token is still being checked. `search_assets` compares every long method word by word and may work 8 seconds. Late, a full line,
+  no connection or an error of our own all read the same: `UNAVAILABLE`, `lookup_not_answered`, not to be repeated, and never that
+  there is no method. `suggest_assets` with `explicit:true` waits as anything else does.
+- **Nothing found is said in the same words whether nothing is there or something hidden is**, and only to whoever asked. A search
+  that found nothing leaves no line in the ledger. The answers of a lookup name the organization in `org`.
+- The names of kinds of work are to meet (`nearest` in `assets/rank.ts`): next to a card up to five names in use that share a word
+  with the asked one, the preview of a share the names in use that are close to a new one. Only names of what the person may use.
+- A share is written in one go: `fieldGuide` in `contracts/kinds.ts` is the one description of a kind, given with the kind alone, with every
+  refusal and with an incomplete preview. A refusal lists everything that is missing or wrong, never a name or value the caller sent.
+  While something required is missing there is no preview and no address to confirm on. Another flaw, such as
+  a reference that cannot be found, is sent and marked. A checksum of a source is shown as one that nobody checked.
+- What became of one's own proposals stands on `/do` (`becameHere` in `waiting.ts`: sent back for 30 days, everything else for 7; one that was
+  only accepted stands there with what waits, or with what did not pass its check, and `commit_share` repeated says how that check stands in the same words), and
+  `viewNext` offers the next thing that waits after a decision, in the order of the list, only ever one. A `Place` carries `closing`, so that every page
+  that is headed by the name of an organization that is being closed says so (`closingNote` in `html.ts`). After its date (`core/closing.ts`) only
+  `cancel_org_closure` and leaving still work there, for owners as well. `closures_due` (migration 047) names it to the operator every week, who deletes it
+  with `scripts/erase.ts`. That script finds the tables by their column `org_id` and their foreign keys, and looks again afterwards with the right to see every row.
+  `settle` takes an equal form (a list for one text, one text for a list, a field in the other part) before the checks, so the
+  person sees what is stored. Language and market are filled in from the work and shown, not asked about.
+- Categories are compared by name, and nobody knows what an author called theirs. So where `suggest_assets` has no card for the asked name, or too much under it, it
+  names titles in `titles` (`toChoose` in `assets/find.ts`): ref, title and what it is limited to, the nearest by words first, and the agent chooses by meaning, in any
+  language. A match by words never makes a card. `titles.how` says what to do with the list, so older clients are told too. A list may take 2000 estimated tokens
+  (`LIST`), whole answer included, when no budget was named: about sixty titles or more. If not all fit, `more` says so, never how many: 30 of them (`SAMPLE`), or all
+  that share a telling word, and the agent may ask once more with another short name, in the person's language or another one of the titles. `how` names the size that a name sent
+  unasked may have (`short-fact.mjs`), so that the further call is not refused. Under a name that is too wide its own methods come first and all others after them while there is room: the
+  right one may be filed elsewhere. A line says what it is where it is no method to follow, such as a failure. The rows come from their own SQL (`everything` in `assets/find.ts`): rights are asked for the newest approved version of each asset, and for
+  earlier ones only where that one is not for this person or not under these conditions. A default binds the kind of work it was set for, in a list as for cards.
+  What cannot be used (rights, requirements, disputes, purpose: `settle`) is taken away before anything is compared, counted, called too wide or cut, for cards and for lists. What the caller's own conditions keep away is not listed; `not_matched`
+  then gives their codes. Next to a card that only holds for any work (`*`) the others are named as well. A list is no recommendation and leaves no `asset.suggested`.
+  Since a list takes what room there is, a notice that a version this person used was stopped is told before it. Titles are shown without characters that nobody sees (`plainTitle`); a title is still what a member wrote, and an agent is told so.
+- Next to a list that is not whole, or without room for one, an answer names the task categories in use that the caller may see: at most 60 (`ALL_NAMES`), the nearest first, only those that lead to a title not shown, and without those that hold too many methods to list. Near is a name that shares a word with the asked one, or whose methods have that word in the title or the search words, which counts half. Only short
   codes, because a longer one could be a sentence somebody wrote for other people's agents. Case, spaces, hyphens, dots and
   underscores do not matter when names are compared, and a method for `zh` also fits a request for `zh-CN`. The asked name is
   never replaced: every spelling in use counts (`sameTask`), so a stop recorded under one holds for all of them. Names that
   are not codes are counted (`other_task_kinds`), and whoever writes one gets the hint `not_a_code`. When only the language,
   market or purpose is in the way, `not_matched` names it with the codes in use instead.
+- While a person can use nothing at all in an organization, an explicit `suggest_assets` that finds nothing and `/do` show one made-up
+  example (`assets/example.ts`), labelled so. It has no reference and is stored and counted nowhere. An automatic lookup never gets it.
+- A method (skill, workflow) is read together with what the organization knows beside it (`assets/beside.ts`, `beside` of `get_version`):
+  its approved counterexample, the standard for it and where a part of it holds for less than itself. Each part has passed the same
+  rights and doubts as if it were asked for alone, and what is read is audited. At most 600 tokens, never cut: what does not fit is
+  named by title, and `get_version` has it. Nothing beside a method costs one more query and no character.
+- A rule in dispute is said to be in dispute (`RULE_DISPUTED` in `assets/caution.ts`): `suggest_assets` names up to two that would have
+  fitted (`on_hold`), without their content, and `get_version`, `resolve_conflict` and `report_use` say the same sentence.
+  `ORG_LEARNING=off` takes `beside`, `on_hold` and the line about a counterexample away; the sentence stays.
 - At equal standing `suggest_assets` puts what can be followed (skill, workflow) first. `omitted` names up to three more.
+- When more than three things that fit are for different purposes, `suggest_assets` guesses nothing. `too_wide` names the narrower
+  task categories those methods are also filed under, codes only and possibly none; only what the organization made the default or
+  verified in the environment is still a card. The rest is named in `titles`, whether there are narrower categories or not. More than six are never one piece of work, because in a long chain each is like the next one. Up to six belong together: two methods do when they share a narrower category, a quarter of the
+  words they are called by, or a link (`tooWide`).
+- `search_assets` compares words and nothing else: no model, no outside service, no list of synonyms. Other wordings and languages
+  come from two sides: the agent that asks sends up to six in `also`, and a method carries `details.search_words`, up to twelve,
+  which the person sees before confirming and the next version corrects. They are part of the digest and of exports.
+- The database decides what the caller may find and says which words stand where; `assets/rank.ts` weighs them. A word counts less
+  the more of the caller's own methods have it (with fewer than twenty methods as if there were twenty), in the search words 0.8
+  and in the body half of what it counts in the title and the category, so that nobody passes a method by carrying its name, and more when the next word follows it. Shown is what has half of one wording, or several telling words. What may not
+  be used now comes last. Accents, width and capitals do not matter; Chinese, Japanese and Korean are compared in pairs of
+  letters, Thai and its neighbours in threes. Traditional and simplified Chinese are different letters: that takes `also`.
+- `node scripts/search-quality.ts --misses` measures this on invented methods; `tests/integration/search-quality.test.ts` holds
+  what was reached.
 
 ## What counts, and what only stays on record
 
 - A review counts through `capabilities/state.ts` alone. A sample marked as leaked (`leaked_samples`) voids every pass
   on it but no veto. An asset or a recommendation past its `revalidate_at` needs a new review.
+- A pass also needs a judgment that qualifies: approved once, not withdrawn and meant for the task, language and market.
+  Withdrawn is: it or something it requires was suspended, vetoed, has an open critical issue or a license that was
+  revoked or closed for reading, or its own license no longer allows internal review. `rubric_faults` (migrations
+  036 and 043) is the only place that says so, for approvals, recommendations, search, suggestions, exports and `list_due_reviews`
+  alike. It is asked once for all reviews at hand, never per row. Objections and vetoes never fall away this way, and a
+  ruling for a pass falls with that pass. A first judgment may be measured by its own text.
+- One standard is no asset: `a2a:general-review@1` (`capabilities/standard.ts`), which the service provides so that a first
+  method needs one item and two people, its author and an independent maintainer. It measures single assets only, never a
+  judgment, capability or delivery, and only while no judgment was ever approved for that kind of work; one that was stopped
+  counts too, or stopping it would be a way around it. Every point is recorded, unchecked ones as `not_run`; a pass needs
+  points 3 and 4 and a real example, and a broken point 4 is a veto. All else holds as for any review, `must_pass` included.
+  Whatever rests on it says so (`checked_by`), and exports carry its text. Change the text only under a new number.
+- What voids nothing: a newer version of the judgment, a date it reached, or that its own reviews have to be done
+  again (or correcting a rule would stop all that was ever measured by it). Maintainers see `rubric_changed`. Recording a
+  new review is stricter (`requireRubric`): the judgment must be usable today, and nothing search warns about.
+- A case marked `must_pass` needs two people who each ran and passed it on that same sample (`needsSecond`). That holds
+  for approvals, and again whenever a pass was voided: one new pass does not restore what took two.
+- `capabilities/support.ts` lists what rests on reviews that no longer count, and what needs such a thing. Maintainers
+  see it in `list_due_reviews`, the operator by reference only with `scripts/unsupported-approvals.ts`.
 - Reports of problems are never changed. `split_issue` appends to `learning_event_moves`; whatever counts or groups
   reports reads the view `learning_events_now`, not `learning_events`.
 - Whether a human check of a workflow was done comes from `workflow_checkpoints`, never from what a caller claims.
 - A version with scope `callable` is found by everyone, with inputs and outputs only. `asset_access` keeps its steps
   with those who maintain, wrote or review it.
-- Whoever still has to judge a version is not told its author or the other opinions (`authorHidden` in `access.ts`).
-  That includes the submitter of the proposal and, where it would name the same person, the maintainer (`maintainerOf`).
+- Whoever may read a version is told who wrote it, by the owner's decision of 2026-12-26, and the person reads that before they share (`name_seen_by`). An export has the name. It stays after the author left or was removed. That somebody independent checked a version is said without a name; keepers who wrote no part of it see who. Who left a question is told to nobody (rule 20).
+- The author of a version is told what its check came to once everybody has judged it who is to (owner's decision of 2026-12-26; `capabilities/author.ts` says when, `capabilities/outcome.ts` what).
+  "Everybody" is `askedAbout`: whoever has it on their own list now, asked with the very same question (`leftToJudge`), without those who read what others said (`wasShown`). It is worked out each time, so
+  leaving or losing the right ends the waiting. Until then the author, and whoever wrote a part, get the same answers as if nobody had judged (`heldBack`, `HELD`; exports say `being_checked`), and no number.
+  `REMIND_AFTER_DAYS` and `TELL_AFTER_DAYS` count from `asset_versions.created_at`, the moment the proposal was accepted: from the first, whoever has not checked finds it on top of their list; from the second, the author alone reads what
+  there is so far. No approval, refusal or closing ever comes from time. A new way for an author to read something about an unapproved version has to ask `heldBack` first; `check-result.test.ts` compares all of them.
+- Whoever still has to judge a version is not told its author yet, nor the other opinions (`authorHidden` in `access.ts`).
+  That includes the submitter of the proposal and, where it would name the same person, the maintainer (`maintainerOf`),
+  the form of a delivery, and that opinions exist at all: `unspoiled` answers as if nobody had judged, exports always say
+  `judge_first`. Only a version that is ready, or one with an open dispute, shows that others are done.
+  An opinion on something else does not open a `must_pass` case that the person has not run (`open_cases`): they are told
+  which case it is, because they have to run it, but not that somebody passed or failed it.
+- Changes to an asset are decided by its maintainer or an owner (`maintains`). What its maintainer changes in it any other
+  keeper may take and approve as well (`mayDecide`, and `WAITING` for the lists and the notice), never the author: else it would wait for nobody. A change that
+  names a reviewer who is still there waits for that person. One to an asset that had a version for fewer people than the new one, which another keeper may not see and would
+  open, and one by a maintainer who has left or to an asset that nobody looks after any more wait for an owner, who finds them (`OTHERS_DECIDE`, `WAITING`).
+  Where nobody has it on their list, the receipt says so and how to go on (`NOBODY`). So a second
+  maintainer who may decide can tell that the maintainer wrote it; that was accepted. Access, dates, going back and everything else stay with `maintains`.
 - Whether work with a version has to stop is `stopped()` in `capabilities/state.ts`, and whether one asset may be offered
   for new work is `assets/caution.ts`. Every tool that offers, registers or hands out a version asks there. A failed review, a
   veto or an open critical issue stops everything. Disputed reviews, and a stopped newer version, only keep new work away.
 - A new version of an asset is approved only after every approved failure known of its earlier versions was run again and
   passed, whichever way it was made (`CONCERNS` and `regressionRefs` in `capabilities/state.ts`).
-- Going back to an earlier approved version is a person's decision, appended to `restorations`. It names the stopped newer
+- Going back to an earlier approved version is a person's decision, appended to `restorations`. Maintainers who did not write the version read why, there and for a renewed approval, under `approved_again` in `get_version`. It names the stopped newer
   versions it was made about and says nothing about later ones.
 - Steps of a workflow with `reveal_after` are masked for ordinary members (`bodyFor` in `assets/common.ts`) until the
   check is recorded for their use. Show no other member a workflow's `ordered_steps` without it.
@@ -117,12 +352,17 @@ refuses anything that owns a table or skips row level security, or could switch 
 ## Limits and usage
 
 Requests are limited per connection, person, org and address, in memory, so one instance only. Every message of a
-JSON-RPC batch counts, ten at most. `apps/service/bodies.ts` limits how much of what is sent is held at the same moment. Business events must be sent uncompressed: the signature covers the bytes as sent, and
+JSON-RPC batch counts, ten at most. `apps/service/bodies.ts` limits how much of what is sent is held at the same moment.
+Forms, token requests and business events come from people it does not know yet, so they have places of their own, few for each address.
+An event is read only for a connector that exists and with a current timestamp. Business events must be sent uncompressed: the signature covers the bytes as sent, and
 only a verified event counts against its connector. `org_usage` holds requests per day and stored bytes;
-`ORG_STORAGE_MB` makes ordinary writes of a full org fail with `QUOTA`, while reads, stops and other orgs go on.
-`ORG_CREATION` and `MAX_ORGS_PER_PERSON` decide who may create orgs, and how many.
+`ORG_STORAGE_MB` makes ordinary writes of a full org fail with `QUOTA` and answers its business events with 503, while reads, stops and other orgs go on.
+Each write adds what it wrote (`Tx.written`) before it commits; the hourly measuring corrects that, for an org that counts as full after five minutes.
+`ORG_CREATION` and `MAX_ORGS_PER_PERSON` decide who may create orgs, and how many. While an owner has paused writing, what is
+refused says `org_writes_paused` and that neither repeating nor more rights would help.
 
 `A2A-Expected-Org` is sent by a window that was opened for one org. A token bound to another is refused with
 `NEW_SESSION_REQUIRED`.
 
-`reference/` is the read-only V9.1 acceptance baseline. Do not edit it.
+`reference/` is the read-only V9.1 acceptance baseline. Do not edit it. `tools/verify_export.py` runs its export check and
+also shows the general standard that a package may contain.
