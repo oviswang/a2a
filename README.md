@@ -45,7 +45,7 @@ Using something else? The [agent directory](https://a2a.fun/en/#agents) has the 
 >
 > *Find the studio's verified way to check subtitles, and tell me when it does not apply.*
 
-Some steps are yours alone: inviting and removing people, accepting proposals, checking and approving, exports, licenses, who may open something restricted, and which version is recommended. You do them on the page [Waiting for you](https://api.a2a.fun/do), whichever agent you use, and on a phone too. Your agent gives you the link. If you were invited, open the link you were sent, join there, then connect your agent. Only the [A2A Companion](adapters/) in Claude Code or Codex hands restricted content to your agent, and a few rare steps, such as closing an organization, still need it.
+Some steps are yours alone: inviting and removing people, accepting proposals, checking and approving, exports, licenses, who may open something restricted, and which version is recommended. You do them on the page [Waiting for you](https://api.a2a.fun/do), whichever agent you use, and on a phone too. Your agent gives you the link. Like the website, these pages are in 20 languages, 18 of them [translations that no native speaker has read yet](docs/limits.md). If you were invited, open the link you were sent, join there, then connect your agent. Only the [A2A Companion](adapters/) in Claude Code or Codex hands restricted content to your agent, and a few rare steps, such as closing an organization, still need it.
 
 ## What an organization keeps
 

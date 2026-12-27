@@ -348,7 +348,7 @@ input[type=text],input[type=email],input[type=date],select,textarea{width:100%;m
 .actions{display:flex;flex-wrap:wrap;gap:12px;margin:22px 0 28px}.facts .actions{margin:8px 0 14px}
 a.button{display:inline-block;text-decoration:none;text-align:center}button,a.button{min-height:44px;font:inherit;font-weight:700;padding:11px 24px;border-radius:999px;border:1px solid var(--lime);background:var(--lime);color:var(--ink);cursor:pointer}
 button.plain,a.plain{background:transparent;color:var(--paper);border-color:var(--line)}
-button.link{border:0;background:none;color:var(--lime);padding:0 8px;font-weight:400;text-decoration:underline}
+button.link{border:0;background:none;color:var(--lime);padding:0;font-weight:400;text-decoration:underline}
 :focus-visible{outline:3px solid var(--lime);outline-offset:3px}
 input[type=date]{color-scheme:dark}label.field{display:block;margin:0 0 18px;font-weight:600}label.field small{display:block;font-weight:400;color:var(--soft)}label.field :is(input,select,textarea){display:block;margin:6px 0;font-weight:400}textarea{resize:vertical}select{text-overflow:ellipsis}
 .row{display:flex;flex-wrap:wrap;gap:0 8px}.row label.option{flex:1 0 min-content;max-width:100%;padding:11px 8px;padding-inline-start:32px;overflow-wrap:normal}h3{font-size:16px;margin:20px 0 8px}section{margin:0 0 28px}
@@ -360,6 +360,6 @@ details.text{border:1px solid var(--line);border-radius:12px;padding:4px 16px}de
 .copy{border:1px solid var(--lime);border-radius:12px;padding:14px 16px;overflow-wrap:anywhere;-webkit-user-select:all;user-select:all}
 .warn>:last-child{margin-bottom:0}.warn+.note{margin-top:16px}.warn ul{margin-bottom:14px}
 /* On a page that runs from right to left, what somebody wrote runs its own way, line by line. All of it begins at the right, below its label. Codes and addresses always run from left to right. */
-[dir=rtl] :is(dd,dt,td,th,li,strong,small,h1,h2,h3,pre,.said,.copy,input,textarea){unicode-bidi:plaintext}[dir=rtl] :is(dd,dt,td,th,li,strong,small,h1,h2,h3,summary,.said){text-align:right}[dir=rtl] :is(pre,.copy){text-align:start}[dir=rtl] code{direction:ltr;unicode-bidi:isolate}[dir=rtl] input[type=email]{direction:ltr}
+[dir=rtl] :is(dd,dt,td,th,li,strong,small,h1,h2,h3,pre,.said,.copy,input,textarea){unicode-bidi:plaintext}[dir=rtl] :is(dd,dt,td,th,li,strong,small,h1,h2,h3,summary,.said){text-align:-webkit-match-parent;text-align:match-parent}[dir=rtl] :is(pre,.copy){text-align:start}[dir=rtl] code{direction:ltr;unicode-bidi:isolate}[dir=rtl] input[type=email]{direction:ltr}
 @media (max-width:520px){header{column-gap:8px}thead{display:none}tr{display:block;border-top:1px solid var(--line);padding:9px 0}th,td{display:block;border:0;padding:0}td+td{color:var(--soft)}dl,:not(:lang(zh),:lang(ja),:lang(ko))>body dl{grid-template-columns:1fr;gap:2px 0}dd{margin-bottom:8px}.actions button{flex:1 1 auto;padding-inline:12px}}
 `

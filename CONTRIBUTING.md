@@ -2,7 +2,7 @@
 
 Bug reports and ideas are welcome in [issues](https://github.com/oviswang/a2a/issues), in English or Chinese. Never put real customer material, tokens or personal data in one. Report security problems [privately](SECURITY.md).
 
-A correction to a translation is a good first contribution: edit one file in `site/locales/` and run `make site`.
+A correction to a translation is a good first contribution, above all from a native speaker: none has read them yet. For the website edit one file in `site/locales/` and run `make site`. For the pages of the service edit one file in `apps/service/texts/` and run `node scripts/texts.ts <tag>`. Texts that somebody agrees to are read back before the language is marked as checked again, see `scripts/texts.ts`.
 
 Read [the architecture and its rules](docs/ARCHITECTURE.md) before changing code. A change to behavior comes with a test that fails without it. Contributions are accepted under the [Apache License 2.0](LICENSE).
 
@@ -55,6 +55,7 @@ Settings are explained in [`.env.example`](.env.example).
 | `make load-test` | Measure one local instance held to the size of the hosted one, about 20 minutes, needs Linux and root |
 | `node scripts/companion-texts.ts` | Write the rule for agents into the Companion's texts again, after a change to it in `apps/service/mcp.ts` |
 | `node scripts/helper-probe.ts` | Try the helper program for agents that cannot sign in by themselves, before the website names a new version of it. Downloads it, needs `lsof` |
+| `ONLY=de,ar SHOTS=<folder> node --test 'tests/clients/service-languages-*.test.ts'` | Open every page of the service on a small phone in these languages, or in all without `ONLY`, and keep pictures of the main ones. Part of all tests |
 | `make site` | Build the website into `dist/site` |
 
 Tests also need `python3`, and Playwright with Chromium for the website: `npm install --no-save playwright@1.63.0 && npx playwright install chromium`. To leave out the website pages on purpose, set `SKIP_BROWSER=1`; skipped tests never count as passed.

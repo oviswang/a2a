@@ -178,7 +178,7 @@ for (const [lang, t] of Object.entries(TALK)) test(`with one thumb, ${lang}: a q
   const left = async (who: typeof lin, text: string, kind: string): Promise<string> => (await who.confirmed('leave_question', { text, task_kind: kind })).question_id, step = (page: any, name: string) => page.locator(`button[name=step][value=${name}]:visible`).first().click(), text = (page: any) => page.locator('main').innerText() as Promise<string>
   /** Unfolds the part that holds this button, and fills in what stands next to it. */
   const fill = async (page: any, form: string, fields: Record<string, string>) => {
-    const part = page.locator(`details:has(${form})`); if (await part.count() && !await part.first().evaluate((d: any) => d.open)) await part.first().locator('main summary').click()
+    const part = page.locator(`details:has(${form})`); if (await part.count() && !await part.first().evaluate((d: any) => d.open)) await part.first().locator('summary').click()
     for (const [name, value] of Object.entries(fields)) { const f = page.locator(`form:has(${form}) [name=${name}]`).first(); await (name === 'ref' ? f.selectOption(value) : f.fill(value)) }
     await page.locator(`form:has(${form}) button[name=step]`).first().click()
   }

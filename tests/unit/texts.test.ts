@@ -37,7 +37,8 @@ test('every language of the website has a file, and what a file has is right', (
 })
 
 test('a language is offered only when nothing is missing and the texts people agree to were checked', () => {
-  assert.ok(offered.has('zh') && offered.has('en'))
+  // The website sends its visitors to these pages in the language that they read there, so no language is left out quietly.
+  assert.deepEqual([...offered].sort(), [...TAGS].sort())
   for (const tag of offered) if (!inSource(tag)) { const file = catalogueFile(tag); assert.deepEqual(check(tag, file).missing, [], tag); assert.ok(wasChecked(tag, file), `${tag}: node scripts/texts.ts ${tag} checked`) }
 })
 

@@ -44,13 +44,13 @@ test('buttons are quoted by the names they have on the pages of the service, in 
   for (const lang of ALL) for (const name of PAGES) assert.doesNotMatch(page(lang, name), /\{(press|tick|page)_|\)\]|）\]|\[[(（]/, lang)
 })
 
-/** The site as it is once the pages of the service are offered in German. */
-function german(names: Record<string, string>): string {
+/** The site as it is while the pages of the service are offered in German with these names, or not in German. */
+function german(names?: Record<string, string>): string {
   const root = tempDir()
   for (const path of ['site', 'public', 'scripts/build-site.ts', 'package.json', 'reports/real-runs', 'apps/service/texts', 'apps/service/texts.ts']) cpSync(join(ROOT, path), join(root, path), { recursive: true })
-  const file = join(root, 'apps/service/texts.ts'), source = readFileSync(file, 'utf8'), more = source.replace(/(export const offered = new Set<Tag>\(\[)([^\]]*)\]/, (_, a: string, b: string) => `${a}${b}, 'de']`)
-  assert.notEqual(more, source); writeFileSync(file, more); writeFileSync(join(root, 'apps/service/texts/de.json'), JSON.stringify(names))
-  return root
+  if (names) { writeFileSync(join(root, 'apps/service/texts/de.json'), JSON.stringify(names)); return root }
+  const file = join(root, 'apps/service/texts.ts'), source = readFileSync(file, 'utf8'), less = source.replace(/(export const offered = new Set<Tag>\(\[[^\]]*)'de', /, '$1')
+  assert.notEqual(less, source); writeFileSync(file, less); return root
 }
 const GERMAN = { 'Join': 'Mitmachen', 'Allow connection': 'Verbinden erlauben', 'Use another account': 'Mit anderem Konto', "Look up this organization's methods automatically while working": 'Beim Arbeiten nachsehen', 'My connections': 'Verbundene Agenten', 'Waiting for you': 'Zu erledigen' }
 
@@ -62,6 +62,12 @@ test('once a language is offered on the pages of the service, the site takes the
   for (const [html, name] of [[front, 'Verbundene Agenten'], [front, 'Zu erledigen'], [joining, 'Zu erledigen']] as const) assert.ok(html.includes(`target="_blank">${name}</a>`), name)
   assert.doesNotMatch(joining + front + all, /„(Join|Allow connection|Use another account|Look up this)|\(Beitreten\)|Meine Verbindungen|Wartet auf dich/)
   // Nothing changes for the others.
+  for (const lang of ALL) if (lang !== 'de') for (const name of PAGES) assert.equal(page(lang, name, dir), page(lang, name), `${lang} ${name}`)
+})
+
+test('while a language is not offered on the pages of the service, the site quotes the English names and says what they mean', () => {
+  const root = german(), dir = join(root, 'out'), run = buildSite('production', dir, env, root); assert.equal(run.code, 0, run.stderr)
+  const joining = page('de', 'join/', dir); assert.ok(joining.includes('„Join“ (Beitreten)')); assert.ok(joining.includes('„Allow connection“ (Verbindung erlauben)')); assert.ok(page('de', '', dir).includes('target="_blank">Meine Verbindungen</a>'))
   for (const lang of ALL) if (lang !== 'de') for (const name of PAGES) assert.equal(page(lang, name, dir), page(lang, name), `${lang} ${name}`)
 })
 

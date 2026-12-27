@@ -20,6 +20,13 @@ test('of twenty languages the first one that the browser names and we have decid
   assert.equal(preferred('de', new Set(['zh', 'en'])), 'en'); assert.equal(preferred('de, zh;q=0.5', new Set(['zh', 'en'])), 'zh')
 })
 
+test('each language is found by its own tag, with a region, a script and in capitals, and an old name leads to the one we have', () => {
+  const regions: Record<Tag, string[]> = { zh: ['CN', 'TW', 'Hant-HK', 'Hans-SG'], en: ['US', 'GB', 'IN'], es: ['MX', '419'], fr: ['CA', 'BE'], pt: ['PT', 'BR', 'AO'], de: ['AT', 'CH'], it: ['CH'], pl: ['PL'], tr: ['TR'], ru: ['KZ'], ar: ['SA', 'EG', '001'], ur: ['PK', 'IN'], hi: ['IN', 'Latn-IN'], bn: ['BD', 'IN'], ja: ['JP'], ko: ['KR'], id: ['ID'], ms: ['MY', 'SG', 'Arab-MY'], vi: ['VN'], th: ['TH', 'TH-u-nu-thai'] }
+  for (const tag of TAGS) for (const said of [tag, tag.toUpperCase(), ...regions[tag].map((r) => `${tag}-${r}`), `nl, ${tag};q=0.2`, `${tag}-${regions[tag][0]},${tag};q=0.9,en-US;q=0.8,en;q=0.7`]) assert.equal(preferred(said), tag, said)
+  // Hebrew is not ours, under its new name or its old one.
+  for (const [said, tag] of [['in-ID,in;q=0.9', 'id'], ['zsm-MY', 'ms'], ['yue-HK', 'zh'], ['iw-IL', 'en'], ['he, iw;q=0.9, ar;q=0.3', 'ar']] as const) assert.equal(preferred(said), tag, said)
+})
+
 test('a place that knows two languages gives English to everybody but Chinese readers', () => {
   const res = (lang?: string) => ({ locals: { lang } })
   assert.deepEqual([res('zh'), res('en'), res('de'), res('ar'), res(), res('xx'), {}].map((r) => [tagOf(r), langOf(r)]), [['zh', 'zh'], ['en', 'en'], ['de', 'en'], ['ar', 'en'], ['zh', 'zh'], ['zh', 'zh'], ['zh', 'zh']])
@@ -40,6 +47,17 @@ test('a form counts as each language does, and English for one is only English',
   having('pl', { '{1} more wait.': { one: 'Czeka jeszcze jedna.', few: 'Czekają {1}.', many: 'Czeka {1}.', other: 'Czeka {1}.' } }, () => assert.deepEqual([1, 2, 5, 22].map((n) => pick('pl', z`还有 ${n} 项。`, many(n, e`1 more waits.`, e`${n} more wait.`)).text), ['Czeka jeszcze jedna.', 'Czekają 2.', 'Czeka 5.', 'Czekają 22.']))
   assert.equal(pick('ru', z`还有 ${1} 项。`, many(1, e`1 more waits.`, e`${1} more wait.`)).text, '1 more waits.', 'English until there is a text')
   assert.deepEqual([listed(['A', 'B', 'C'], 'zh'), listed(['A', 'B', 'C'], 'en'), listed(['A', 'B', 'C'], 'es'), listed(['A', 'B', 'C'], 'ja')], ['A、B、C', 'A, B, C', 'A, B y C', 'A、B、C'])
+})
+
+test('every sentence with a count is right for each number in each language, as its file has it', () => {
+  const said = (tag: Tag, n: number) => pick(tag, z`另有 ${n} 件事等你处理`, many(n, e`1 more thing waits for you`, e`${n} more things wait for you`)).text
+  for (const tag of others) {
+    const forms = new Set(new Intl.PluralRules(tag).resolvedOptions().pluralCategories), all = [0, 1, 2, 3, 5, 11, 21, 100, 1_000_000].map((n) => [n, said(tag, n)] as const)
+    // A form for one number alone may say it in a word: "one", or the dual.
+    for (const [n, s] of all) { assert.doesNotMatch(s, /\{|\}|more thing/, `${tag} ${n}`); if (n > 2) assert.ok(s.includes(String(n)), `${tag} ${n}: ${s}`) }
+    assert.ok(new Set(all.map(([n, s]) => s.replace(String(n), '#'))).size <= forms.size, tag)
+  }
+  assert.equal(new Set([1, 2, 5].map((n) => said('ru', n).replace(String(n), '#'))).size, 3); assert.notEqual(said('ar', 2), said('ar', 3).replace('3', '2')); assert.equal(said('ja', 1).replace('1', '7'), said('ja', 7))
 })
 
 const JOINS = ['র\u200d্যাব', 'र\u094d\u200dय', 'क्\u200dष', 'می\u200cخواهم', 'کتاب\u200cها', 'بِ\u200cه', 'ക്\u200dമ', 'ක්\u200dෂ', '👩\u200d🍳']

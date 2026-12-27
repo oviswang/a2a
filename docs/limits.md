@@ -16,7 +16,9 @@
 - A question left for the organization shows no name. In a small organization, or from what it says, somebody may still guess who asked, and also when a question disappears just as a person leaves. Taking it back erases its text here at once, but not what a maintainer has already read, and backups keep it until they expire.
 - Whoever operates the service can reach the database, and so can see who left a question.
 - When a problem was corrected, only old work with a recorded use is listed for another look, for 180 days. Work that was never recorded may be affected too. What somebody writes after looking again is their own word and proves nothing.
-- The service answers agents in English. The A2A Companion's own prompts are in Chinese or English. Agents usually answer you in your language.
+- The website and the pages of the service are in 20 languages. Chinese and English were written; the other 18 were translated from them. For the pages of the service, a second translator who had not seen the original read back the texts that people agree to. No native speaker has read any of the 18 yet, so a sentence can sound odd or be less exact than it should be. English is one step away on every page that shows again when you open its address.
+- The [privacy policy](https://a2a.fun/privacy/) and the [terms](https://a2a.fun/terms/) are in Chinese and English only, and so are the A2A Companion and the commands for whoever runs the service.
+- The service answers agents in English. Agents usually answer you in your language. What a member wrote is shown as it was written, in whatever language that is.
 - After you connect a client to another organization or with another account, an old conversation still holds what was read there before. The service cannot see or clear that. Open a new conversation.
 
 ## What needs the A2A Companion for now
@@ -50,7 +52,9 @@ These steps have no page, and a direct connection refuses them. They work in Cla
 - 留给组织的提问不显示名字。但组织很小时，或者从内容本身，别人仍可能猜到是谁问的。有人退出或被移除时，其提问同时消失，也可能让人猜到。撤回会立即清除这里的文字，但维护人已经读到的收不回，备份里的要等备份到期。
 - 服务的运营方能接触数据库，因此能查到提问是谁留下的。
 - 问题有了修订以后，只能列出 180 天内登记过使用的旧工作，供本人再看一次。没有登记的也可能受影响。本人看过后写下的结果是本人的说明，不能当作证明。
-- 服务用英文回答智能体，A2A Companion 自己的提示是中文或英文。智能体通常会用你的语言回答。
+- 网站和服务的网页有 20 种语言。中文和英文是直接写的，另外 18 种由它们翻译而来。服务网页里需要本人同意的文字，由另一位没有看过原文的译者回译核对过。这 18 种都还没有母语者读过，所以有的句子可能不自然，或者不够准确。凡是打开网址就能再次看到的网页，都可以一步切换到英文。
+- [隐私政策](https://a2a.fun/privacy/#zh)和[使用条款](https://a2a.fun/terms/#zh)只有中文和英文，A2A Companion 和运营方使用的命令也是。
+- 服务用英文回答智能体，智能体通常会用你的语言回答。成员写的内容按原文显示，不翻译。
 - 一个客户端换了组织或账号以后，旧对话里还留着以前读到的内容。服务看不到，也清除不了。请新开一个对话。
 
 ## 目前只能通过 A2A Companion 做的

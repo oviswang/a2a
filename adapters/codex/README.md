@@ -30,7 +30,7 @@ This is all you need for lookup, previews and sharing. Nothing that happens on y
 
 When this version of the client has not been checked on your kind of computer (records so far are from linux-x64; on macOS and Windows run the check once), you stay signed in. Your agent tells you once why, and which command runs the check. See "客户端更新以后，或换到没有检查过的电脑" (after a client update, or on a computer not checked yet) in [docs/companion.md](../../docs/companion.md), in Chinese.
 
-The Companion's own questions, its command line and the sign-in page are in your language, Chinese or English: that of your browser when you signed in, and before that of your computer. What the service answers is in English, and your agent speaks your language.
+The Companion's own questions, its command line and the page it shows after the sign-in are in Chinese or English: that follows your browser when you signed in, and before that your computer. Any other language gives English. The pages of the service are in 20 languages. What the service answers is in English, and your agent speaks your language.
 
 At the start of a session it looks in the client's own list of connections, yours and the project's, only for an entry that leads to A2A.FUN. If there is one, your agent tells you once. Both can stay: the same work is looked up only once.
 

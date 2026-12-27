@@ -52,8 +52,10 @@ the person's own pages (/do) ───────────── browser ses
    unless a tool's `_meta['a2a/confirm']` is `always`. A stored preview is hidden once `orgs.rights_epoch`
    has moved past the one it was made under, and from everyone but owners while `access_paused` is on.
    Short texts such as feedback, a follow-up, a note on a check or a trial result have no page and no way back: the agent shows the exact words and sends them after a yes in the chat.
-   The source of a page holds Chinese and English (`apps/service/words.ts`). The other 18 languages of the website stand in `apps/service/texts/<tag>.json`, read by `texts.ts`:
-   the English is the key, a text that is missing is shown in English, and a language is offered once its file is complete and checked (`node scripts/texts.ts <tag> checked`).
+   The source of a page holds Chinese and English (`apps/service/words.ts`). The other 18 languages, all of them offered, stand in `apps/service/texts/<tag>.json`, read by `texts.ts`:
+   the English is the key, a text that is missing is shown in English, and a language is offered only while its file is complete and checked (`node scripts/texts.ts <tag> checked`: somebody who had not seen the source read back what people agree to).
+   A new text on a page therefore needs all 18 translations, or `tests/unit/texts.test.ts` fails. `tests/clients/service-languages.kit.ts` opens every page in every language on a small phone; a new page needs its place in `tests/integration/every-page.kit.ts`.
+   The privacy policy, the terms, the A2A Companion and the operator's commands are in Chinese and English only.
    `scripts/build-site.ts` reads the names of the service's buttons from the same files for every language that is offered, so a release of a language needs a new build of the website, after the service.
    Translation happens only when a page is drawn:
    the stored preview and its digest never change, and text that a person wrote is shown exactly as written. A new

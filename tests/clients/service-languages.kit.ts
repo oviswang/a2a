@@ -1,16 +1,21 @@
-/** Shows pages that the service has sent on a phone of 360 px, in any language, and tells what is wrong with each. Contains no tests. */
-import { after, before } from 'node:test'
+/**
+ * Every page of the service in each of its languages, on a phone of 360 px. The languages are dealt out to four files, so that each of them is done in time beside others:
+ *   node --test 'tests/clients/service-languages-*.test.ts' tests/clients/service-confirm-languages.test.ts
+ * SHOTS=<folder> keeps pictures of the pages that people should look at, one folder for each page. ONLY=de,ar takes these languages alone.
+ */
+import test, { after, before } from 'node:test'
+import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import type { Page } from '#service/testing.ts'
+import { startTestService, type Page } from '#service/testing.ts'
 import { catalogues, htmlLang, isRightToLeft, offered, type Tag } from '#service/texts.ts'
 import { texts } from '../../scripts/texts.ts'
+import { world } from '../harness.ts'
+import { aside, peopled, read, signingIn, underDo } from '../integration/every-page.kit.ts'
 import { MADE_UP } from '../made-up.ts'
-import { read } from '../integration/every-page.kit.ts'
 import { loadPlaywright, NO_BROWSER } from './site.kit.ts'
 
-/** SHOTS=<folder> keeps pictures of the pages that people should look at, one folder for each page. ONLY=de,ar takes these languages alone. */
 const SHOTS = process.env['SHOTS'], { needs } = texts()
 export const SHOWN: Tag[] = [...offered].filter((t) => !process.env['ONLY'] || process.env['ONLY'].split(',').includes(t))
 let browser: any, origin = '', css = '', last = 0
@@ -93,4 +98,21 @@ export async function screen(tag: Tag, wrong: Set<string>) {
     async close() { await ctx.close(); return n },
   }
   async function shot(picture: string) { mkdirSync(`${SHOTS}/${picture}`, { recursive: true }); await tab.evaluate('document.activeElement?.blur(); scrollTo(0, 0)'); await tab.screenshot({ path: `${SHOTS}/${picture}/${tag}.png`, fullPage: true }) }
+}
+
+/** Every page in a quarter of the languages, with what people of that language would write. */
+export function everyPage(part: 0 | 1 | 2 | 3): void {
+  const tags = SHOWN.filter((_, i) => i % 4 === part); if (!tags.length) return
+  test(`every page of the service in ${tags.join(', ')}: it fits a small phone, and all of our words are in the language of the page`, { skip: NO_BROWSER, timeout: 600_000, concurrency: 3 }, async (t) => {
+    await Promise.all(tags.map((tag) => t.test(tag, { timeout: 600_000 }, async () => {
+      const wrong = new Set<string>(), made = MADE_UP[tag], seen: [Page, string][] = [], look = (p: Page, name: string): Page => { seen.push([p, name]); return p }
+      // Two databases: somebody new comes to the one, and in the other the work goes on.
+      const first = await world(); first.env.orgLearning = 'on'; const s = await startTestService(first)
+      try { await peopled(first, made, ['ana']); await signingIn(first, s, tag, made, look); await aside(first, s, tag, look); await show() } finally { await s.close() }
+      const second = await world(); second.env.orgLearning = 'on'; const s2 = await startTestService(second)
+      try { await peopled(second, made); await underDo(second, s2, tag, made, look); await show() } finally { await s2.close() }
+      async function show() { const on = await screen(tag, wrong); for (const [p, name] of seen.splice(0)) await on.show(p, name); assert.ok(await on.close() > 40) }
+      assert.deepEqual([...wrong], [])
+    })))
+  })
 }

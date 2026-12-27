@@ -10,8 +10,8 @@ import { ROOT } from '../source.ts'
 
 /** These open nearly every page in English. The others mostly read Chinese, which has no catalogue. */
 const FILES = ['service-language', 'question-pages']
-/** People of the tests wrote these. */
-const THEIRS = new Set(['Export allowed', 'Look again'])
+/** People of the tests wrote the first two. The third is the name that a language gives itself, above an invitation in English. */
+const THEIRS = new Set(['Export allowed', 'Look again', 'English'])
 /** Put together, or with a value in it, before the catalogue is asked. */
 const FINISHED = [/^https:\/\/a2a\.fun\/en\/join$/, /^Submitted\. It is not a version of the organization yet\. ./, /^ · $/]
 

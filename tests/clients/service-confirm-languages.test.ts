@@ -1,4 +1,4 @@
-/** The confirm page of every operation in each language of the service, on a phone of 360 px. How to run it: see service-languages.test.ts. */
+/** The confirm page of every operation in each language of the service, on a phone of 360 px. How to run it: see service-languages.kit.ts. */
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Browser, startTestService, type Page } from '#service/testing.ts'
