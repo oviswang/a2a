@@ -103,10 +103,12 @@ export function teamPages(env: Env, kit: PageKit): express.Router {
   /** The order, before and after it was begun. It is written down nowhere, so afterwards it stays here to be copied. Nothing of a report is on this page: only so may it have a script. */
   function orderPage(res: Response, me: WebSession, req: Request, of: Chosen | { task?: string; already: boolean }): void {
     const w = words(res), begun = 'already' in of ? of : undefined, again = 'already' in of ? undefined : taskOf(of), security = 'already' in of ? of.task!.includes('-S') : isSecurity(of) || field(req, 'secret') === 'yes', text = w.order({ goal: field(req, 'goal').trim(), limit: String(Number(field(req, 'limit'))), commit: env.commit, security })
-    const copy = html`<button type="button"${begun || again ? '' : html` class="plain"`} data-copy="order" data-done="${w.isCopied}">${w.copy}</button>`
+    const copy = html`<button type="button"${begun || again ? '' : html` class="plain"`} data-copy="order" data-done="${w.isCopied}">${w.copy}</button>`, pre = html`<pre id="order" class="copy" tabindex="0">${text}</pre>`
+    /** In sight from the first line of the order on: it is longer than a phone. */
+    const bar = (buttons: Html) => html`<div class="within"><div class="actions">${buttons}</div></div>`
     show(res, me, w.orderTitle, html`${begun ? html`<p class="warn" role="alert">${begun.already ? w.already(begun.task!) : w.written(begun.task!)}</p>${!begun.already && html`<p>${w.writtenAbove}</p>`}` : html`<p>${again ? w.rewritten(again) : w.orderAbove}</p>`}${security && html`<p class="note">${w.orderSecurity}</p>`}
-      <pre id="order" class="copy" tabindex="0">${text}</pre>${'already' in of ? html`<div class="actions">${copy}${back(res, w.back)}</div>`
-        : form(html`${about(me, idsOf(of), of.state)}${['goal', 'limit', 'secret'].map((n) => html`<input type="hidden" name="${n}" value="${field(req, n)}">`)}<div class="actions">${copy}${!again && html`<button name="step" value="start">${w.start}</button>`}<button class="plain" name="step" value="edit">${w.edit}</button>${again && back(res, w.back)}</div>${beware(res)}`)}<script src="/assets/copy.js" defer></script>`, { script: true })
+      ${'already' in of ? html`${pre}${bar(copy)}<div class="actions">${back(res, w.back)}</div>`
+        : form(html`${about(me, idsOf(of), of.state)}${['goal', 'limit', 'secret'].map((n) => html`<input type="hidden" name="${n}" value="${field(req, n)}">`)}${pre}${bar(html`${copy}${!again && html`<button name="step" value="start">${w.start}</button>`}`)}<div class="actions"><button class="plain" name="step" value="edit">${w.edit}</button>${again && back(res, w.back)}</div>${beware(res)}`)}<script src="/assets/copy.js" defer></script>`, { script: true })
   }
 
   r.get('/do/team', signedIn(async (_req, res, me) => list(res, me)))

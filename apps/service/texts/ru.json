@@ -2092,7 +2092,7 @@
  "Goes with your feedback of": "Продолжение вашего отзыва от",
  "Kind of agent": "Вид агента",
  "What you told the A2A.FUN team is not affected. You can take it back separately. Look for the answers under “Waiting for you”: your agent may no longer tell you about them.": "На ваши отзывы для команды A2A.FUN это не влияет. Отозвать их можно отдельно. Ответы смотрите на странице «Ждёт вашего решения»: ваш агент может больше не сообщать о них.",
- "You can send at most {1} texts a day to the A2A.FUN team. Come back tomorrow.": "Ваш дневной предел отзывов для команды A2A.FUN: {1}. Вернитесь завтра.",
+ "You can send at most {1} texts a day to the A2A.FUN team.": "Ваш дневной предел отзывов для команды A2A.FUN: {1}.",
  "Tell the A2A.FUN team": "Написать команде A2A.FUN",
  "Writing to the A2A.FUN team is switched off at the moment. Nothing was sent.": "Писать команде A2A.FUN сейчас нельзя: эта функция выключена. Ничего не отправлено.",
  "The owners of this organization do not allow writing to the A2A.FUN team from here. Nothing was sent.": "Владельцы этой организации не разрешают писать отсюда команде A2A.FUN. Ничего не отправлено.",

@@ -68,7 +68,7 @@ async function admissible(ctx: Ctx, i: Send): Promise<{ kind: Kind; prior: Row |
   const own = await ctx.tx.rows('SELECT report_id, kind, text, created_at, withdrawn_at FROM platform_reports WHERE user_id=$1', [ctx.user.id])
   const prior = i.again_of === undefined ? null : own.find((r) => r['report_id'] === i.again_of && !r['withdrawn_at']) ?? notFound()
   if (own.some((r) => alike(r['text'], i.text))) fail('CONFLICT', '这份反馈已经发过了。要补充，请写出新的内容。')
-  if (own.filter((r) => +r['created_at'] > +ctx.now - DAY * 60_000).length >= 5) fail('QUOTA', '每人一天最多发送 5 份反馈。请明天再来。')
+  if (own.filter((r) => +r['created_at'] > +ctx.now - DAY * 60_000).length >= 5) fail('QUOTA', '每人一天最多发送 5 份反馈。')
   return { kind: prior?.['kind'] === 'security' ? 'security' : i.kind, prior }
 }
 const LETTER = String.raw`[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{N}]`, flat = (s: string): string => s.normalize('NFKC').toLowerCase()

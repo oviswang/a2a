@@ -2035,7 +2035,7 @@
  "Goes with your feedback of": "つながりのある、以前のフィードバックの日付",
  "Kind of agent": "エージェントの種類",
  "What you told the A2A.FUN team is not affected. You can take it back separately. Look for the answers under “Waiting for you”: your agent may no longer tell you about them.": "A2A.FUNチームに送ったフィードバックに影響はありません。別に取り下げることができます。回答は「対応が必要なこと」で確認してください。エージェントからは知らされなくなる場合があります。",
- "You can send at most {1} texts a day to the A2A.FUN team. Come back tomorrow.": "A2A.FUNチームに送れるフィードバックは、1日に最大{1}件です。明日またお越しください。",
+ "You can send at most {1} texts a day to the A2A.FUN team.": "A2A.FUNチームに送れるフィードバックは、1日に最大{1}件です。",
  "Tell the A2A.FUN team": "A2A.FUNチームにフィードバックを送る",
  "Writing to the A2A.FUN team is switched off at the moment. Nothing was sent.": "A2A.FUNチームにフィードバックを送る機能は、現在オフになっています。何も送信されていません。",
  "The owners of this organization do not allow writing to the A2A.FUN team from here. Nothing was sent.": "この組織のオーナーは、ここからA2A.FUNチームにフィードバックを送ることを許可していません。何も送信されていません。",

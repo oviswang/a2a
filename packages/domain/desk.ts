@@ -12,7 +12,7 @@ export type Answer = 'more_needed' | 'declined' | 'planned' | 'released' | 'stop
 export interface Report {
   report_id: string; kind: string; client_kind: string; text: string | null; expected: string | null; again_of: string | null; taken_back: boolean; day: string
   needs: 'new' | 'again' | 'live' | 'stop' | null; last: string | null; task: string | null; commit: string | null; note: string | null; said_on: string | null
-  released_task: string | null; hours: number | null; released_on: string | null; came_back: boolean
+  released_task: string | null; hours: number | null; released_on: string | null; came_back: boolean; tasks: string[]
 }
 export interface Figures { tasks: number; tried: number; confirmed: number; cameBack: number; hours: number }
 export interface TeamView { reports: Report[]; /** In the last seven days. */ since: string; /** Undefined until four weeks after the first report. */ figures: Figures | undefined }
@@ -72,9 +72,9 @@ const pick = (reports: Report[], ids: string[]): Report[] => {
   if (chosen.length !== new Set(ids).size) throw new NotDone('changed')
   return chosen
 }
-/** The next free number of this week. A task that was stopped or declined gives its own back. */
+/** The next free number of this week. What was begun counts, whatever became of it: three a week, and no number twice. */
 function nextTask(env: Env, reports: Report[], chosen: Report[], secret: boolean): string {
-  const apart = secret || chosen.some((r) => r.kind === 'security'), used = new Set(reports.flatMap((r) => [r.task, r.released_task])), week = weekOf(env.now())
+  const apart = secret || chosen.some((r) => r.kind === 'security'), used = new Set(reports.flatMap((r) => r.tasks)), week = weekOf(env.now())
   for (let n = 1; n <= (apart ? 9 : 3); n++) { const task = `${week}-${apart ? 'S' : ''}${n}`; if (!used.has(task)) return task }
   throw new NotDone('week_full', apart ? 'S' : '')
 }

@@ -134,7 +134,7 @@ test('five in 24 hours, from all organizations together, also when they are take
   const [s, there] = [await fresh('askja'), await fresh('askja', 'guild')], ids = []; for (let k = 0; k < 4; k++) ids.push((await sent(k % 2 ? there : s))['report_id'])
   const last = []; for (let k = 0; k < 3; k++) { const c = await fresh('askja'), p = await c.call('send_platform_feedback', report()); await c.approve(p.intent_id); last.push([c, p.intent_id] as const) }
   const ends = await Promise.allSettled(last.map(([c, intentId]) => c.call('send_platform_feedback', {}, { intentId }))); assert.equal(ends.filter((e) => e.status === 'fulfilled').length, 1)
-  const full = await rejects(s.call('send_platform_feedback', report()), 'QUOTA'); assert.equal(full.message, '每人一天最多发送 5 份反馈。请明天再来。')
+  const full = await rejects(s.call('send_platform_feedback', report()), 'QUOTA'); assert.equal(full.message, '每人一天最多发送 5 份反馈。')
   await s.call('withdraw_platform_feedback', { report_id: ids[0] }); await rejects(s.call('send_platform_feedback', report()), 'QUOTA'); assert.ok(await (await fresh('birk')).call('send_platform_feedback', report()), 'somebody else has room')
   w.advance(DAY); assert.ok((await sent(await fresh('askja')))['report_id'])
 })

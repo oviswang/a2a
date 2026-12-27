@@ -235,12 +235,15 @@ for (const [lang, t] of Object.entries(TALK)) test(`the team answers with one ha
     // Reading a text ticks nothing: only the line above it does.
     await mei.locator('.report').last().click(); assert.equal(await mei.locator('input[type=checkbox]:checked').count(), 1)
     await step('plan', three); await mei.getByRole('heading', { name: words.planTitle }).waitFor(); await look(mei, 'team-plan'); assert.equal(await mei.locator('input[name=limit]').inputValue(), '4')
-    await mei.locator('textarea[name=goal]').fill(x.goal); await look(mei, 'team-plan-filled'); await step('order'); await mei.locator('#order').waitFor(); await look(mei, 'team-order'); assert.equal(await mei.locator('.report').count(), 0)
+    await mei.locator('textarea[name=goal]').fill(x.goal); await look(mei, 'team-plan-filled'); await step('order'); await mei.locator('#order').waitFor(); await look(mei, 'team-order');
+    // Copying and starting stand in sight although the order is longer than the phone, before any scrolling and after the press as well.
+    const inSight = async (n: number) => { await mei.setViewportSize({ width: 360, height: 740 }); await mei.evaluate('scrollTo(0,0)'); assert.ok((await mei.locator('#order').boundingBox()).height > 740); const seen = await boxes(); assert.equal(seen.length, n); for (const b of seen) assert.ok(b.top >= 0 && b.bottom <= 740 && b.height >= 44 && !b.cut, JSON.stringify(b)); if (process.env['SHOTS']) await mei.screenshot({ path: `${process.env['SHOTS']}/66-order-bar-${n}-${lang}.png` }) }
+    await inSight(2); assert.equal(await mei.locator('.report').count(), 0)
     // The one script: it copies all of the order and sends nothing. Where the browser refuses, all of it is marked instead.
     const order = words.order({ goal: x.goal, limit: '4', commit: w.env.commit, security: false }), copy = mei.locator('button[data-copy]'); await mei.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: s.origin })
     await copy.click(); await mei.getByRole('button', { name: words.isCopied, exact: true }).waitFor(); assert.equal(await mei.evaluate('navigator.clipboard.readText()'), order); assert.equal((await w.sql('SELECT 1 FROM platform_report_events')).length, 0)
     await mei.evaluate(`navigator.clipboard.writeText = () => Promise.reject(new Error('no'))`); await copy.click(); assert.equal(await mei.evaluate('getSelection().toString()'), order)
-    await step('start'); await mei.getByText(words.writtenAbove).waitFor(); await look(mei, 'team-started'); assert.equal(await mei.locator('#order').textContent(), order)
+    await step('start'); await mei.getByText(words.writtenAbove).waitFor(); await look(mei, 'team-started'); await inSight(1); assert.equal(await mei.locator('#order').textContent(), order)
     // Planned this week: it does not wait. The next one is answered with a sentence.
     await mei.goto(`${s.origin}/do`); assert.equal((await name(mei.locator('a.go').first())).trim(), words.line(6)); await mei.goto(`${s.origin}/do/team`); await mei.locator('input[name="r:a2"]').check(); await mei.locator('input[name="r:a3"]').check(); await step('more', mei.locator('.within').last()); await look(mei, 'team-say'); await step('say')
     await step('live'); await mei.getByText(words.sameVersion).waitFor(); await look(mei, 'team-sure'); await step('live_sure'); await mei.getByText(words.released).waitFor(); await look(mei, 'team-answered', true)

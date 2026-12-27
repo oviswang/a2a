@@ -50,7 +50,7 @@ test('the service keeps to the person, and can neither read for the team nor ans
 test('stepped down there is one view and two functions; afterwards, and after an error, the service is itself again', async () => {
   await put('ann', 'o1', 'r1'); await put('bob', 'o2', 'r2')
   assert.deepEqual((await read('SELECT report_id, needs FROM desk_reports ORDER BY 1')).map((r) => `${r['report_id']}:${r['needs']}`), ['r1:new', 'r2:new'])
-  assert.equal(Object.keys((await read('SELECT * FROM desk_reports'))[0]!).join(), 'report_id,kind,client_kind,text,expected,again_of,taken_back,day,needs,last,task,commit,note,said_on,released_task,hours,released_on,came_back')
+  assert.equal(Object.keys((await read('SELECT * FROM desk_reports'))[0]!).join(), 'report_id,kind,client_kind,text,expected,again_of,taken_back,day,needs,last,task,commit,note,said_on,released_task,hours,released_on,came_back,tasks')
   for (const t of ['platform_reports', 'platform_report_events', 'users', 'orgs', 'memberships', 'asset_versions', 'audit_log', 'confirmations']) await assert.rejects(read(`SELECT * FROM ${t}`), /permission denied/, t)
   for (const sql of [`INSERT INTO platform_report_events(report_id,what,at) VALUES ('r1','planned',now())`, 'DELETE FROM desk_reports', `SET LOCAL ROLE ${p.owner}`, 'SELECT reports_due(now())']) await assert.rejects(desk((tx) => tx.run(sql)), /permission denied|cannot delete/, sql)
   await db.assertSafeLogin(); const who = async (tx: Tx) => (await tx.one('SELECT current_user::text AS u'))!['u']
@@ -68,6 +68,14 @@ test('who is on the team: the whole verified address of the sign-in, asked each 
     [[true, 1], [false, undefined], [false, undefined], [false, undefined], [false, undefined], [false, undefined]])
   for (const work of [() => viewTeam(env, 'ann'), () => viewChosen(env, 'ann', ['r1']), () => checkOwn(env, 'ann', ['x']), () => answerReports(env, 'ann', { ids: ['r1'], what: 'declined', state: '' })]) await rejects(work(), 'NOT_FOUND')
   assert.equal(await stands('r1'), 'new:null')
+})
+
+test('the phone: the two answers pressed in turn ring once, then daily while it is open, and at once again after the team said something new', async () => {
+  const at = (what: string, time: string) => root.query(`INSERT INTO platform_report_events(report_id,what,task,at) VALUES ('s1',$1,$2,$3)`, [what, what === 'released' || what === 'planned' ? '2027-W01-S1' : null, time])
+  await put('ann', 'o1', 's1', { kind: 'security', at: '2027-01-04T02:00:00Z' }); assert.equal(await due('2027-01-04T02:01:00Z'), 'report.private'); await at('planned', '2027-01-04T03:00:00Z'); await at('released', '2027-01-04T04:00:00Z')
+  const rang: string[] = []; for (const h of ['05', '06', '07', '08']) { await at('works', `2027-01-04T${h}:00:00Z`); rang.push(await due(`2027-01-04T${h}:01:00Z`)); await at('still_wrong', `2027-01-04T${h}:30:00Z`); rang.push(await due(`2027-01-04T${h}:31:00Z`)) }
+  assert.deepEqual(rang, ['', 'report.private', '', '', '', '', '', '']); assert.deepEqual([await due('2027-01-05T05:30:00Z'), await due('2027-01-05T05:31:00Z')], ['', 'report.private'])
+  await at('planned', '2027-01-05T06:00:00Z'); await at('released', '2027-01-05T07:00:00Z'); await at('still_wrong', '2027-01-05T08:00:00Z'); assert.equal(await due('2027-01-05T08:01:00Z'), 'report.private')
 })
 
 test('the phone: a security problem at once and daily until it is answered, the rest once from Monday nine, declined ones never', async () => {
@@ -126,13 +134,20 @@ test('one answer for all that were chosen or for none: repeated it writes nothin
   assert.equal(await why(answer('r2', 'slip')), 'done', 'it is being worked on already'); await put('ann', 'o1', 'r3'); assert.equal(await why(answer('r3', 'slip')), 'changed')
 })
 
-test('numbers: three ordinary ones a week in Singapore, given back when the work ends, and others for what must not be public', async () => {
+test('numbers: three ordinary ones a week in Singapore, whatever became of them, none twice, and others for what must not be public', async () => {
   for (let i = 1; i <= 6; i++) await put('ann', 'o1', `r${i}`); await put('ann', 'o1', 's1', { kind: 'security' }); clock = new Date('2027-01-03T15:59:00Z')          // Sunday, 23:59 in Singapore, and the week belongs to the year before
   const begin = async (id: string, x = {}) => (await answer(id, 'planned', x)).task
   assert.deepEqual([await begin('r1'), await begin('r2')], ['2026-W53-1', '2026-W53-2']); clock = new Date('2027-01-03T16:00:00Z'); assert.deepEqual([await begin('r3'), await begin('r4'), await begin('r5')], ['2027-W01-1', '2027-W01-2', '2027-W01-3'])
   assert.deepEqual([await why(answer('r6', 'planned')), await why(viewChosen(env, 'tia', ['r6'], { plan: true })), await why(viewChosen(env, 'tia', ['r6'])), await why(viewChosen(env, 'tia', ['r6'], { plan: true, secret: true }))], ['week_full', 'week_full', 'done', 'done'])
-  assert.deepEqual([await begin('s1'), await begin('r6', { secret: true })], ['2027-W01-S1', '2027-W01-S2']); await answer('r4', 'declined'); await put('ann', 'o1', 'r7'); assert.equal(await begin('r7'), '2027-W01-2')
-  await answer('r7', 'released', { sure: true }); await find('ann', 'r7', 'still_wrong'); await answer('r7', 'declined'); await put('ann', 'o1', 'r8'); assert.equal(await why(answer('r8', 'planned')), 'week_full', 'a number that was released is used')
+  assert.deepEqual([await begin('s1'), await begin('r6', { secret: true })], ['2027-W01-S1', '2027-W01-S2']); await answer('r4', 'declined'); await put('ann', 'o1', 'r7'); assert.equal(await why(answer('r7', 'planned')), 'week_full', 'what was begun and dropped was begun')
+  await answer('r3', 'released', { sure: true }); await find('ann', 'r3', 'still_wrong'); await answer('r3', 'declined'); await put('ann', 'o1', 'r8'); assert.equal(await why(answer('r8', 'planned')), 'week_full', 'a number that was released is used')
+})
+
+test('numbers: one report released three times in a week takes all three, and the fourth waits for Monday; what was released before is not given out again', async () => {
+  await put('ann', 'o1', 'r1'); await put('bob', 'o2', 'r2'); clock = new Date('2027-01-05T03:00:00Z'); const had: (string | undefined)[] = []
+  for (let n = 0; n < 3; n++) { had.push((await answer('r1', 'planned')).task); await answer('r1', 'released', { sure: true }); await find('ann', 'r1', 'still_wrong') }
+  assert.deepEqual(had, ['2027-W01-1', '2027-W01-2', '2027-W01-3']); for (const id of ['r1', 'r2']) assert.equal(await why(answer(id, 'planned')), 'week_full', id); assert.deepEqual((await row('r1')).tasks, had)
+  await back('ann', 'r1'); assert.equal(await why(answer('r2', 'planned')), 'week_full', 'taken back, it was still work'); clock = new Date('2027-01-11T03:00:00Z'); assert.equal((await answer('r2', 'planned')).task, '2027-W02-1')
 })
 
 test('merged, taken apart and merged again: each report keeps its own state', async () => {

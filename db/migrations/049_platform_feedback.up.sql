@@ -35,7 +35,7 @@ CREATE TABLE platform_report_events (
   what text NOT NULL CHECK (what IN ('more_needed', 'planned', 'declined', 'released', 'stopped', 'works', 'still_wrong')),
   -- `commit`: the version of the service that was running when the team said so, NULL where the host names none. It does not prove that the change is in it.
   note text CHECK (length(note) <= 300), commit text CHECK (commit ~ '^[0-9a-f]{40}$'),
-  -- Reports answered with "planned" together share a task. At most three a week; security problems are not counted.
+  -- Reports answered with "planned" together share a task. At most three are begun a week; security problems are not counted, and no number is used twice.
   task text CHECK (task ~ '^\d{4}-W\d\d-([1-3]|S[1-9])$'), hours numeric(5,1) CHECK (hours >= 0),
   at timestamptz NOT NULL,
   PRIMARY KEY (report_id, id), CHECK (what NOT IN ('works', 'still_wrong', 'stopped') OR (note IS NULL AND commit IS NULL AND task IS NULL)),
@@ -54,12 +54,13 @@ ALTER TABLE orgs ADD COLUMN platform_feedback boolean;
 
 -- What the team reads. No name, no organization, a day and no moment. `needs`: what waits for the team, NULL if nothing does.
 -- `commit`: what ran when the newest task began or was released. `note` and `said_on`: the team's last word and its day. `released_task` with its hours and day: the last release,
--- also after the report was taken up again, but not one that was a slip and taken back.
+-- also after the report was taken up again, but not one that was a slip and taken back. `tasks`: every one it was ever part of, so that no number is given out a second time.
 CREATE VIEW desk_reports WITH (security_barrier) AS
   SELECT r.report_id, r.kind, r.client_kind, r.text, r.expected, r.again_of, r.withdrawn_at IS NOT NULL AS taken_back, to_char(r.created_at AT TIME ZONE 'Asia/Singapore', 'YYYY-MM-DD') AS day,
     CASE WHEN r.withdrawn_at IS NOT NULL THEN CASE WHEN t.what = 'planned' THEN 'stop' END WHEN l.what IS NULL THEN 'new' WHEN l.what = 'still_wrong' THEN 'again' WHEN l.what = 'planned' THEN 'live' END AS needs,
     l.what AS last, t.task, t.commit, t.note, to_char(t.at AT TIME ZONE 'Asia/Singapore', 'YYYY-MM-DD') AS said_on, x.task AS released_task, x.hours, to_char(x.at AT TIME ZONE 'Asia/Singapore', 'YYYY-MM-DD') AS released_on,
-    EXISTS (SELECT 1 FROM platform_report_events e WHERE e.report_id = r.report_id AND e.what = 'still_wrong') AS came_back
+    EXISTS (SELECT 1 FROM platform_report_events e WHERE e.report_id = r.report_id AND e.what = 'still_wrong') AS came_back,
+    ARRAY(SELECT DISTINCT e.task FROM platform_report_events e WHERE e.report_id = r.report_id AND e.task IS NOT NULL ORDER BY 1) AS tasks
   FROM platform_reports r
     LEFT JOIN LATERAL (SELECT e.what FROM platform_report_events e WHERE e.report_id = r.report_id ORDER BY e.id DESC LIMIT 1) l ON true
     LEFT JOIN LATERAL (SELECT e.what, e.task, e.commit, e.note, e.at FROM platform_report_events e WHERE e.report_id = r.report_id AND e.what NOT IN ('works', 'still_wrong') ORDER BY e.id DESC LIMIT 1) t ON true
@@ -86,12 +87,15 @@ DECLARE n integer; BEGIN
   GET DIAGNOSTICS n = ROW_COUNT; RETURN n;
 END $$;
 
--- What the operator's phone is told, as names of events only, in the way of closures_due (047). A security report at once and then daily until it is answered.
+-- What the operator's phone is told, as names of events only, in the way of closures_due (047). A security report at once and then daily until it is answered;
+-- "still wrong" rings at once only the first time after the team's last word, so that pressing the two answers in turn does not ring each time.
 -- Everything else once a week, from Monday nine in Singapore, or later that week if the service was down, and only for what was there before Monday.
 CREATE FUNCTION reports_due(p_now timestamptz) RETURNS TABLE (event text) LANGUAGE sql SECURITY DEFINER SET search_path = public, pg_temp AS $$
   WITH w AS (SELECT date_trunc('week', p_now AT TIME ZONE 'Asia/Singapore') AT TIME ZONE 'Asia/Singapore' AS monday),
-  open AS (SELECT r.report_id, d.kind = 'security' AND d.needs IN ('new', 'again') AS urgent, greatest(r.created_at, r.withdrawn_at, (SELECT max(e.at) FROM platform_report_events e WHERE e.report_id = r.report_id)) AS since FROM platform_reports r JOIN desk_reports d USING (report_id) WHERE d.needs IS NOT NULL),
-  told AS (UPDATE platform_reports r SET operator_told_at = p_now FROM open o, w WHERE o.report_id = r.report_id AND CASE WHEN o.urgent THEN r.operator_told_at IS NULL OR r.operator_told_at < o.since OR r.operator_told_at <= p_now - interval '1 day'
+  open AS (SELECT r.report_id, d.kind = 'security' AND d.needs IN ('new', 'again') AS urgent,
+      greatest(r.created_at, (SELECT min(e.at) FROM platform_report_events e WHERE e.report_id = r.report_id AND e.what = 'still_wrong' AND NOT EXISTS (SELECT 1 FROM platform_report_events t WHERE t.report_id = e.report_id AND t.id > e.id AND t.what NOT IN ('works', 'still_wrong')))) AS first,
+      greatest(r.created_at, r.withdrawn_at, (SELECT max(e.at) FROM platform_report_events e WHERE e.report_id = r.report_id)) AS since FROM platform_reports r JOIN desk_reports d USING (report_id) WHERE d.needs IS NOT NULL),
+  told AS (UPDATE platform_reports r SET operator_told_at = p_now FROM open o, w WHERE o.report_id = r.report_id AND CASE WHEN o.urgent THEN r.operator_told_at IS NULL OR r.operator_told_at < o.first OR r.operator_told_at <= p_now - interval '1 day'
       ELSE p_now >= w.monday + interval '9 hours' AND o.since < w.monday AND (r.operator_told_at IS NULL OR r.operator_told_at < w.monday) END RETURNING o.urgent)
   SELECT DISTINCT CASE WHEN urgent THEN 'report.private' ELSE 'report.week' END FROM told ORDER BY 1 $$;
 
