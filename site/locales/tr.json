@@ -162,7 +162,7 @@
     "other": "Diğer",
     "other-called": "Diğer ajanlar",
     "other-help": "Uzak MCP destekleyen ve kendi hesabınızla giriş yapmanıza izin veren her ajan bağlanabilir. Ayarlarında “MCP” veya “Connectors” (bağlayıcılar) bölümünü bulun. Bu adresi girin, tür olarak Streamable HTTP’yi, giriş yöntemi olarak OAuth’u seçin.",
-    "after-title": "Bağlandıktan sonra",
+    "after-title": "Bağlandıktan sonra nasıl kullanılır",
     "after-page": "İlk bağlantıda bir sayfa açılır ve izninizi ister. Ajanın adını kontrol edin, sonra bir kurum seçin. Henüz bir kurumunuz yoksa orada oluşturabilirsiniz. Ajanınız siz çalışırken yöntemleri kendisi bulsun isterseniz “{tick_lookup}” kutusunu işaretleyin. Kurumun bir sahibinin de buna izin vermesi gerekir. Ardından her zamanki gibi çalışın.",
     "after-change": "İstediğiniz zaman “{connections}” sayfasında otomatik yöntem aramasını açıp kapatabilir veya bağlantıyı kesebilirsiniz.",
     "after-stop": "Değiştirmek veya bırakmak için: önce a2a’yı ajandan kaldırın, sonra “{connections}” sayfasında bağlantıyı kesin. Yalnızca ajandan kaldırmak erişimini sona erdirmez.",

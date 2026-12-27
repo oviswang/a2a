@@ -162,7 +162,7 @@
     "other": "Inny",
     "other-called": "innych agentów",
     "other-help": "Agenta można podłączyć, jeśli obsługuje zdalne serwery MCP i pozwala ci zalogować się na własne konto. W jego ustawieniach poszukaj „MCP” lub „Konektory” („Connectors”). Wpisz ten adres, jako typ wybierz Streamable HTTP, a jako sposób logowania OAuth.",
-    "after-title": "Po podłączeniu",
+    "after-title": "Jak korzystać po podłączeniu",
     "after-page": "Przy pierwszym połączeniu otworzy się strona z prośbą o twoją zgodę. Sprawdź nazwę agenta i wybierz jedną organizację. Jeśli żadnej jeszcze nie masz, możesz ją tam utworzyć. Jeśli chcesz, aby agent sam szukał metod podczas pracy, zaznacz „{tick_lookup}”. Musi na to pozwolić także właściciel organizacji. Dalej pracuj jak zwykle.",
     "after-change": "Na stronie „{connections}” możesz w każdej chwili włączyć lub wyłączyć automatyczne wyszukiwanie albo odłączyć agenta.",
     "after-stop": "Aby zmienić lub zakończyć: najpierw usuń a2a z agenta, a potem odłącz go na stronie „{connections}”. Samo usunięcie z agenta nie kończy jego dostępu.",
@@ -229,7 +229,7 @@
     },
     {
       "name": "Co przekazać",
-      "title": "Przekazanie miesięcznych rozliczeń nowej osobie",
+      "title": "Przekazanie miesięcznych rozliczeń",
       "body": "Od czego zacząć, na który dział poczekać i co łatwo przeoczyć: wszystko w jednym miejscu. Nowa osoba poprowadzi to dalej, nawet gdy poprzedniej nie ma w pracy."
     }
   ],

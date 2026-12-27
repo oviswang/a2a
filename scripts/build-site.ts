@@ -293,7 +293,7 @@ function page(site: Site, locale: Locale, at: string): string {
     const words = e(preview ? 'copy-example' : c.shell ? 'copy-command' : c.text === '{endpoint}' ? 'copy-address' : 'copy')
     // Where one press opens the page with everything filled in, that is the main button, and copying the address is the other way.
     const body = live && c.link ? `${c.link}<code id="${id}" dir="auto">${esc(filled(c.text, endpoint!))}</code><button type="button" class="copy js" data-copy="${id}">${words}</button>`
-      : endpoint !== null ? `<span class="symbol" aria-hidden="true">${c.shell ? '$' : '·'}</span><code id="${id}" dir="auto">${esc(filled(c.text, endpoint))}</code><button type="button" class="action js" data-copy="${id}">${copyIcon}<span>${words}</span></button>`
+      : endpoint !== null ? `<div class="typed" dir="ltr"><span class="symbol" aria-hidden="true">${c.shell ? '$' : '·'}</span><code id="${id}" dir="auto">${esc(filled(c.text, endpoint))}</code></div><button type="button" class="action js" data-copy="${id}">${copyIcon}<span>${words}</span></button>`
       : `<span class="state">${e('badge-closed')}</span><span>${e('closed-text', c.id === 'other' ? t('other-called') : c.name)}</span>`
     return panel(`client-${c.id}`, c.id === FIRST, 'client', `<div class="terminal${live && c.link ? ' linked' : ''}">${body}</div>
 <div class="assist"><div>${live ? c.say : e(preview ? 'preview-notice' : 'closed-notice')}</div><button type="button" class="js" data-dialog="help-${c.id}">${e('how')}</button></div>`, c.name)
@@ -311,6 +311,8 @@ ${ways.map(w => `<div id="way-${w.id}" class="way" hidden><h3>${esc(w.name)}</h3
     ...Object.fromEntries(Object.entries(locale.text).map(([k, text]) => [k, esc(text).replaceAll('\n', '<br>')])),
     // The four beliefs are one sentence. As headings of their own they need no mark at the end.
     ...Object.fromEntries([1, 2, 3, 4].map(i => [`idea-${i}`, esc(t(`idea-${i}`).replace(/[\p{P}\s]+$/u, ''))])),
+    // On a phone the line would break inside this word.
+    'idea-title': esc(t('idea-title')).replaceAll('\n', '<br>').replaceAll('自己的', '<span class="keep">自己的</span>'),
     lang, dir: RIGHT_TO_LEFT.includes(lang) ? 'rtl' : 'ltr', name: esc(locale.name), url: link(lang), 'og-locale': new Intl.Locale(lang).maximize().toString().replace(/^(\w+)-\w+-(\w+)$/, '$1_$2'),
     alternates: [...all.map(l => `<link rel="alternate" hreflang="${l.lang}" href="${link(l.lang)}">`), `<link rel="alternate" hreflang="x-default" href="${link('en')}">`].join('\n'),
     languages: all.map(l => `<li><a href="${choose(l.lang, at)}" lang="${l.lang}" hreflang="${l.lang}"${l === locale ? ' aria-current="page"' : ''}>${esc(l.name)}</a></li>`).join('\n'),

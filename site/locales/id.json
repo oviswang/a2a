@@ -162,7 +162,7 @@
     "other": "Lainnya",
     "other-called": "agen AI lain",
     "other-help": "Agen AI bisa terhubung asalkan mendukung MCP jarak jauh dan memungkinkan Anda login dengan akun sendiri. Di pengaturannya, cari “MCP” atau “Konektor” (Connectors). Masukkan alamat ini, pilih Streamable HTTP sebagai jenisnya dan OAuth sebagai cara login.",
-    "after-title": "Setelah terhubung",
+    "after-title": "Cara memakainya setelah terhubung",
     "after-page": "Saat pertama kali terhubung, sebuah halaman terbuka dan meminta izin Anda. Periksa nama agen AI-nya, lalu pilih satu organisasi. Jika belum punya, Anda bisa membuatnya di sana. Kalau ingin agen AI mencari metode dengan sendirinya saat Anda bekerja, centang “{tick_lookup}”[ (cari metode organisasi ini secara otomatis saat bekerja)]. Pemilik organisasi juga harus mengizinkannya. Setelah itu, bekerjalah seperti biasa.",
     "after-change": "Di halaman “{connections}”, Anda bisa menyalakan atau mematikan pencarian otomatis, atau memutuskan koneksi, kapan saja.",
     "after-stop": "Untuk mengganti atau berhenti: hapus dulu a2a dari agen AI, lalu putuskan koneksinya di halaman “{connections}”. Menghapusnya dari agen AI saja tidak mengakhiri aksesnya.",

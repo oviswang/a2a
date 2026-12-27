@@ -162,7 +162,7 @@
     "other": "Autre",
     "other-called": "d’autres agents",
     "other-help": "Un agent peut se connecter s’il prend en charge les serveurs MCP distants et vous permet de vous identifier avec votre propre compte. Dans ses réglages, cherchez « MCP » ou « Connecteurs » (« Connectors »). Saisissez cette adresse, puis choisissez Streamable HTTP comme type et OAuth comme mode d’identification.",
-    "after-title": "Après la connexion",
+    "after-title": "Comment l’utiliser après la connexion",
     "after-page": "À la première connexion, une page s’ouvre et vous demande votre accord. Vérifiez le nom de l’agent, puis choisissez une organisation. Si vous n’en avez pas encore, vous pouvez en créer une sur cette page. Pour que votre agent cherche lui-même des méthodes pendant que vous travaillez, cochez « {tick_lookup} ». Un propriétaire de l’organisation doit aussi l’autoriser. Ensuite, travaillez comme d’habitude.",
     "after-change": "Sur la page « {connections} », vous pouvez à tout moment activer ou désactiver la recherche automatique, ou déconnecter un agent.",
     "after-stop": "Pour changer ou arrêter : retirez d’abord a2a de l’agent, puis déconnectez-le sur la page « {connections} ». Le retirer de l’agent ne suffit pas à mettre fin à son accès.",
@@ -207,7 +207,7 @@
     "start-2-more": "Une page s’ouvre au moment de la connexion. Identifiez-vous avec Google, choisissez « {press_new} »[ (créer une nouvelle organisation)] et saisissez un nom. Pour que votre agent cherche lui-même des méthodes pendant que vous travaillez, cochez « {tick_lookup} » ; vous pouvez désactiver cette option à tout moment. Appuyez enfin sur « {press_allow} »[ (autoriser la connexion)].",
     "start-3": "Invitez vos collègues",
     "start-3-more": "Ouvrez la page « {do} » avec le même compte Google, appuyez sur « {press_invite} »[ (inviter)] et saisissez l’adresse e-mail que votre collègue utilise pour s’identifier avec Google. Choisissez « {role_maintainer} »[ (responsable)] pour au moins une personne : quelqu’un d’autre que vous doit évaluer et approuver les méthodes que vous gardez avant que tout le monde puisse s’en servir. La page vous donne un texte, que vous envoyez vous-même à votre collègue.",
-    "start-invited": "Déjà une invitation ? Voir comment rejoindre",
+    "start-invited": "Déjà une invitation ? Voir comment rejoindre l’organisation",
     "connect-private": "Vos conversations et vos fichiers ne nous sont pas envoyés automatiquement.",
     "connect-free": "Le service vient d’ouvrir et il est gratuit pour le moment."
   },

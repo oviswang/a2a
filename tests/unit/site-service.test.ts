@@ -90,7 +90,7 @@ test('the build refuses a name nobody knows, and square brackets that do not exp
 test('whoever reads neither English nor Chinese is told in which languages the policy and the terms are, before opening them', () => {
   for (const lang of ALL) {
     const note = locale(lang).text['legal-in']!; assert.equal(note === '', inSource(tagOf(lang)), lang)
-    for (const name of PAGES) { const footer = page(lang, name).split('<footer>')[1]!.split('</footer>')[0]!; assert.equal(footer.includes('<small>'), note !== '', lang); if (note) assert.ok(footer.endsWith(`</a> <small>${shown(note)}</small>`), `${lang} ${name}`) }
+    for (const name of PAGES) { const footer = page(lang, name).split('<footer>')[1]!.split('</footer>')[0]!; assert.equal(footer.includes('<small>'), note !== '', lang); if (note) assert.ok(footer.endsWith(`</a> <small>${shown(note)}</small></div>`), `${lang} ${name}`) }
     if (note) assert.ok(page(lang, '').split('id="privacy-dialog"')[1]!.split('</dialog>')[0]!.includes(` <small>${shown(note)}</small>`), lang)
   }
 })

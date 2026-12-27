@@ -162,7 +162,7 @@
     "other": "Lain",
     "other-called": "ejen AI lain",
     "other-help": "Ejen AI boleh disambungkan jika ia menyokong MCP jauh dan membolehkan anda log masuk dengan akaun sendiri. Dalam tetapannya, cari “MCP” atau “Penyambung” (Connectors). Masukkan alamat ini, pilih Streamable HTTP sebagai jenis dan OAuth sebagai cara log masuk.",
-    "after-title": "Selepas bersambung",
+    "after-title": "Cara menggunakannya selepas bersambung",
     "after-page": "Pada sambungan kali pertama, satu halaman terbuka dan meminta kebenaran anda. Semak nama ejen AI, kemudian pilih satu organisasi. Jika belum ada, anda boleh mewujudkannya di situ. Jika anda mahu ejen AI mencari kaedah dengan sendirinya semasa anda bekerja, tandakan “{tick_lookup}”[ (cari kaedah organisasi ini secara automatik semasa bekerja)]. Pemilik organisasi juga perlu membenarkannya. Selepas itu, teruskan kerja seperti biasa.",
     "after-change": "Di halaman “{connections}”, anda boleh menghidupkan atau mematikan carian automatik, atau memutuskan sambungan, pada bila-bila masa.",
     "after-stop": "Untuk menukar atau berhenti: mula-mula buang a2a daripada ejen AI, kemudian putuskan sambungannya di halaman “{connections}”. Membuangnya daripada ejen AI sahaja tidak menamatkan aksesnya.",

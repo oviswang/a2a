@@ -162,7 +162,7 @@
     "other": "Outro",
     "other-called": "outros agentes",
     "other-help": "Um agente pode se conectar se aceitar MCP remoto e permitir que você faça login com sua própria conta. Nas configurações dele, procure “MCP” ou “Conectores” (“Connectors”). Digite este endereço, escolha Streamable HTTP como tipo e OAuth como forma de login.",
-    "after-title": "Depois de conectar",
+    "after-title": "Como usar depois de conectar",
     "after-page": "Na primeira vez que você conecta, uma página se abre e pede sua permissão. Confira o nome do agente e escolha uma organização. Se você ainda não tiver nenhuma, pode criar uma ali mesmo. Se quiser que seu agente busque métodos por conta própria enquanto você trabalha, marque “{tick_lookup}”. Um proprietário da organização também precisa permitir. Depois, trabalhe como sempre.",
     "after-change": "Na página “{connections}”, você pode ativar ou desativar a busca automática, ou desconectar um agente, a qualquer momento.",
     "after-stop": "Para trocar ou parar: primeiro remova a2a do agente e depois desconecte na página “{connections}”. Remover só do agente não encerra o acesso.",
