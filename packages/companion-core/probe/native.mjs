@@ -78,7 +78,7 @@ export async function native(client, program, { code = REPO, packs, patience = 1
   const version = /\d+\.\d+\.\d+(-[\w.]+)?/.exec(spawnSync(program, ['--version'], { env: base, encoding: 'utf8' }).stdout ?? '')?.[0]
   if (!version) { fs.rmSync(root, { recursive: true, force: true }); return { client, skipped: `the program ${program} is not here` } }
   out.version = version
-  const p = await place(root, { code, env: { TOOL_LIST: toolList } })
+  const p = await place(root, { code, env: { TOOL_LIST: toolList, PLATFORM_FEEDBACK: 'on', TEAM_EMAILS: 'team@demo.invalid' } })
   const active = () => p.sql(`SELECT id, client_kind, client_id, auto_lookup_at IS NOT NULL AS auto FROM connections WHERE status='active' AND user_id=$1`, [`user_${PERSON}`]), calls = (since) => p.door.seen.slice(since).filter((s) => s.method === 'tools/call').map((s) => s.tool), mark = () => p.door.seen.length
   /** Without what is new in every run: addresses, folders and one-time values. */
   const plain = (s) => s.replace(/https?:\/\/[^\s"]*\/oauth\/authorize\?\S*/g, '<address for signing in>').replaceAll(p.origin, 'https://service').replaceAll(root, '<temporary>').replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '')

@@ -1,5 +1,6 @@
 /** What each service operation needs from the person before it may leave this machine. */
-const PERSONAL = new Set(['whoami', 'list_orgs', 'create_org', 'list_invites', 'accept_invite', 'decline_invite', 'leave_org', 'list_connections', 'revoke_connection', 'stop_automatic_lookup'])
+const PERSONAL = new Set(['whoami', 'list_orgs', 'create_org', 'list_invites', 'accept_invite', 'decline_invite', 'leave_org', 'list_connections', 'revoke_connection', 'stop_automatic_lookup',
+  'my_platform_feedback', 'retest_platform_feedback', 'withdraw_platform_feedback'])
 const PERMISSION = { suggest_assets: 'read_recommendations', report_use: 'feedback_return', record_checkpoint: 'feedback_return', record_follow_up: 'feedback_return', give_feedback: 'feedback_return', record_learning_event: 'feedback_return' }
 /** What the person agreed to on the trusted page as automatic lookup, field by field as that page names it. A delivery or anything else is asked here as always. */
 const AGREED = { suggest_assets: ['task_kind', 'language', 'market', 'env_id', 'purpose', 'budget_tokens', 'in_progress_ref', 'explicit'], report_use: ['ref', 'purpose', 'task_alias', 'env_id'] }

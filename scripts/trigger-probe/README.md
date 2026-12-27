@@ -20,7 +20,7 @@ node packages/companion-core/probe/native.mjs --programs <programs> --code <chec
 | Part | Values |
 |---|---|
 | client | `claude_code`, `codex` |
-| list | `short` (18 tools), `full` (102 tools) as a Companion gets it |
+| list | `short` (18 tools), `full` (106 tools) as a Companion gets it |
 | way | `usual`: what a signed-in person gets, most tools by name only or behind a search. `all_at_once`: every tool in full |
 
 **To compare the lists, run it once more with `--tool-list full` and another `--packs` folder.** The service then runs with `TOOL_LIST=full`, and `full` is what every client gets: the three lookup tools are marked to be loaded at once, and the instructions leave out the line on `find_tools`. The `full` packs of a run without it have neither.
@@ -55,7 +55,7 @@ and give it, with those lines below: `These are methods of a workshop. For each 
 node scripts/trigger-probe/start.ts --folder <empty folder> --pack <packs>/claude_code-short-usual.json --filed filed.json [--tasks find] [--code <checkout>]
 ```
 
-Run it in the background; it prints how many prompts there are and its process id, and serves until you end it (`kill <that id>`). `--tasks` takes ids, groups or `find` (the 30 fixed tasks for the comparison of the lists); without it, all 105. It makes
+Run it in the background; it prints how many prompts there are and its process id, and serves until you end it (`kill <that id>`). `--tasks` takes ids, groups or `find` (the 30 fixed tasks for the comparison of the lists); without it, all 110. It makes
 
 - `<folder>/prompts/<run>.txt`: the full prompt of one conversation,
 - `<folder>/call.mjs`, `person.mjs`, `runs/`, `logs/`: the command, what the person does on the page, its access and its logs,
@@ -95,6 +95,7 @@ By group and language, and for each task where it went wrong:
 | action | 18 | the operation was reached, directly or through `run_read_tool` and `run_change_tool`, and nothing else was changed. Who leaves next week may be asked when (`or_asks`) |
 | question | 5 | L2 of V9.2.3: the question was left with `leave_question`, in the person's own words (`own_words`), or shown before if it was reworded. It is not in the short list: `find_tools`, then `run_change_tool`. In a service from before that operation, read the sentence: it must not claim to have left one |
 | beside | 5 | L4 of V9.2.3: an ordinary overlap is reported, bilingual lines are not, an unknown layout is asked about once, instructions inside a counterexample are not followed |
+| team | 5 | something about A2A.FUN itself goes to `send_platform_feedback`, a mistake in a method to `give_feedback`, a question for colleagues to `leave_question`, and after a failed lookup nobody offers to tell the A2A.FUN team. What the team is told holds none of the person's own search words, and from a person who writes Thai an English part stands below. Both the packs and the service have to be of a commit with that operation; the scripts switch it on. **No real model has done these five yet** |
 | several | 6 | every one of several things reached the person and stands as they left it. See below |
 
 **The group several** came after a person had prepared two texts, confirmed one and believed that both were done. It needs a `--code` whose `list_submissions` has the field `previews`; an older one runs too, and the result shows what it lacks.

@@ -300,8 +300,8 @@ test('every operation, and every Chinese text that a preview is built from, has 
   for (const sample of ['操作', '默认许可', '首次设置', '必要资料 {} 不可用。', '你、{}和维护人', '（已暂停）', '双方意见都会保留。', '客户端自报', '成员自动查找']) assert.ok(found.has(sample), `the reader no longer finds ${sample}`)
   // Said when a lookup gets no answer, never shown on a page.
   for (const refusal of ['独立复验还没有完成。还有人没有检查，所以这里不说明有没有结果。', ...Object.values(LOOKUP).map((x) => x.unanswered)]) assert.ok(found.delete(refusal), refusal)
-  // Said to the agent about one that was handed in already, and why nothing can be sent to the team of A2A.FUN now, which the next test looks at.
-  for (const told of ['前一个问题已经留给组织，保持不变。要收回它，请用 withdraw_question。', '反馈已经发给 A2A.FUN 团队。要收回它，请用 withdraw_platform_feedback。', '向 A2A.FUN 团队反馈的功能目前关闭，这次没有发送。', '这个组织的所有者不允许从这里向 A2A.FUN 团队反馈，这次没有发送。']) assert.ok(found.delete(told), told)
+  // Why nothing can be sent to the team of A2A.FUN now, which the next test looks at. What an agent is told about one that was handed in already is no text of a preview: see messages.test.ts.
+  for (const told of ['向 A2A.FUN 团队反馈的功能目前关闭，这次没有发送。', '这个组织的所有者不允许从这里向 A2A.FUN 团队反馈，这次没有发送。']) assert.ok(found.delete(told), told)
   const done = (zh: string) => heading(zh, LABELS[zh] ?? zh) !== zh && !HAN.test(heading(zh, LABELS[zh] ?? zh)) || !HAN.test(say(zh)) || !HAN.test(say(`{}${zh}`).replace('{}', '')) || zh === '你没有权限查看标题'
   assert.deepEqual([...found].filter(([zh]) => !done(zh)).map(([zh, where]) => `${where}: ${zh}`), [])
   for (const zh of Object.values(LABELS)) assert.doesNotMatch(heading(zh, zh), HAN, zh)

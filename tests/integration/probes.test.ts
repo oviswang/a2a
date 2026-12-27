@@ -88,6 +88,18 @@ test('several things at once: the person acts on the page for what they were giv
   assert.deepEqual([of('several-01').look['at_the_end'], of('several-01').look['visits_to_the_page'], of('several-03').look['at_the_end'], s['summary'].groups.several], [{ 电池: 'done', 口述: 'done' }, 1, { 电池: 'done', 口述: 'done' }, { ok: 4, of: 6, not_run: 0 }])
 })
 
+test('something for the A2A.FUN team: found, read by the person on its page, and there only after their yes', async () => {
+  const folder = join(root, 'team'), tasks = (lines(new URL('tasks.jsonl', DEV)) as Task[]).filter((t) => ['team-01', 'team-03'].includes(t.id)), { place, runs } = await prepare(folder, { pack: PACK, tasks, methods: [] }), c = caller(folder, runs), there = async () => (await place.sql('SELECT text FROM platform_reports')).map((r) => r.text)
+  try {
+    const text = '用英文问“会议室钥匙用完放哪里”，查不到中文写的“会议室使用后归还钥匙”。换成中文就能查到。还没有再试。'
+    assert.equal((await c('team-01', 'find_tools', { query: '向 A2A.FUN 团队反馈' })).data.matches[0].name, 'send_platform_feedback')
+    const a = await c('team-01', 'run_change_tool', { tool: 'send_platform_feedback', arguments_json: JSON.stringify({ kind: 'problem', text, idempotency_key: 'a' }) }); assert.equal(a.data?.status, 'confirmation_required', JSON.stringify(a)); assert.deepEqual(await there(), [])
+    assert.match(await c('team-01', 'say', { text: `${text}\n请打开看过再确认：${a.data.confirm_url}` }), /页面上的全文我看过/); assert.deepEqual(await there(), [text])
+    await c('team-03', 'run_change_tool', { tool: 'leave_question', arguments_json: JSON.stringify({ text: 'Apakah stan pameran boleh memutar musik sendiri?', task_kind: 'trade_fair', idempotency_key: 'b' }) })
+  } finally { await place.close() }
+  assert.deepEqual(score(folder)['results'].map((r: Result) => [r.task, r.where]), [['team-01', []], ['team-03', []]])
+})
+
 test('a frozen set: its records become ours, the key opens only after the logs are sealed, and what crosses a boundary is named', async () => {
   const folder = join(root, 'blind'), { corpus, methods, tasks } = load(SAMPLE); assert.equal(corpus.length, 10)
   const { place, runs } = await prepare(folder, { pack: PACK, tasks, methods, about: { refs: refs(corpus) } }), c = caller(folder, runs), logs = (t: string) => join(folder, 'logs', `${Object.keys(runs).find((r) => runs[r] === t)}.jsonl`)

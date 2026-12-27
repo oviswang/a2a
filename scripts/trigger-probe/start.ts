@@ -35,7 +35,7 @@ export async function prepare(folder: string, { pack, off, tasks, methods, code 
   if (!off && tasks.some((t) => t.lookup === false)) throw new Error('Some tasks are for people with automatic lookup off, and the service tells their clients something else: give the pack <name>-off.json that native.mjs --packs makes next to <name>.json')
   const key = `${folder}-key`; for (const d of ['prompts', 'runs', 'logs']) mkdirSync(join(folder, d), { recursive: true }); mkdirSync(join(key, 'service'), { recursive: true })
   for (const f of ['call.mjs', 'person.mjs']) copyFileSync(new URL(f, import.meta.url), join(folder, f))
-  const p = await place(join(key, 'service'), { code, seed: (sql) => fill(sql, methods), env: { TRUST_PROXY_HOPS: '1' } }), { visitors } = await import(pathToFileURL(join(code, 'apps/service/testing.ts')).href), broken = await unanswered(code)
+  const p = await place(join(key, 'service'), { code, seed: (sql) => fill(sql, methods), env: { TRUST_PROXY_HOPS: '1', PLATFORM_FEEDBACK: 'on', TEAM_EMAILS: 'team@demo.invalid' } }), { visitors } = await import(pathToFileURL(join(code, 'apps/service/testing.ts')).href), broken = await unanswered(code)
   const packOf = (t: Task): Pack => (t.lookup === false ? off! : pack)
   const runs: Record<string, string> = {}, shares: Record<string, { intent_id: string; title: string; state: string }[]> = {}, writes = (await import(pathToFileURL(join(code, 'packages/domain/registry.ts')).href)).allOps.filter((o: any) => o.write).map((o: any) => o.name)
   try {
