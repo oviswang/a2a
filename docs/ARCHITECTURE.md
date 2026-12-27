@@ -335,7 +335,7 @@ the person's own pages (/do) ───────────── browser ses
   veto or an open critical issue stops everything. Disputed reviews, and a stopped newer version, only keep new work away.
 - A new version of an asset is approved only after every approved failure known of its earlier versions was run again and
   passed, whichever way it was made (`CONCERNS` and `regressionRefs` in `capabilities/state.ts`).
-- Going back to an earlier approved version is a person's decision, appended to `restorations`. It names the stopped newer
+- Going back to an earlier approved version is a person's decision, appended to `restorations`. Maintainers who did not write the version read why, there and for a renewed approval, under `approved_again` in `get_version`. It names the stopped newer
   versions it was made about and says nothing about later ones.
 - Steps of a workflow with `reveal_after` are masked for ordinary members (`bodyFor` in `assets/common.ts`) until the
   check is recorded for their use. Show no other member a workflow's `ordered_steps` without it.
