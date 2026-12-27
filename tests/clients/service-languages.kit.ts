@@ -85,8 +85,8 @@ export async function screen(tag: Tag, wrong: Set<string>) {
       if (!p.text.startsWith(`<!doctype html>\n<html lang="${htmlLang(tag)}"${isRightToLeft(tag) ? ' dir="rtl"' : ''}>`)) return add(`not in its language: ${p.status} ${p.text.slice(0, 120)}`) as never
       if (!p.headers.get('content-security-policy')) add('no policy'); for (const s of new Set(foreign(p.text, tag))) add(`“${s}”`)
       kept.set(at, p); await tab.goto(origin + at)
-      // On a busy machine the browser moves to a field only after the page has loaded.
-      if (/ autofocus/.test(p.text)) await tab.waitForFunction('document.activeElement !== document.body', undefined, { timeout: 5_000 }).catch(() => undefined)
+      // On a busy machine the browser moves to a field only after the page has loaded. Asked each time from outside: waitForFunction asks from within, which the policy of the page refuses.
+      if (/ autofocus/.test(p.text)) for (let i = 0; i < 100 && await tab.evaluate('document.activeElement === document.body'); i++) await tab.waitForTimeout(50)
       for (const x of await tab.evaluate(PROBLEMS)) add(x)
       const picture = SHOTS && PICTURES[called]
       if (await tab.locator('main details, input[type=radio]').count()) {
