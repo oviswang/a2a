@@ -8,7 +8,7 @@
     "nav": "Navigasi utama",
     "nav-idea": "Idea kami",
     "nav-connect": "Sambungkan ejen",
-    "nav-assets": "Yang boleh disimpan",
+    "nav-assets": "Aset organisasi",
     "nav-story": "Contoh",
     "invite": "Ada jemputan?",
     "menu": "Menu",
@@ -33,10 +33,10 @@
     "idea-3": "Organisasi yang menambah baik dirinya sendiri ialah pemacu pertumbuhan yang berterusan.",
     "idea-4": "Hasil perniagaan yang sebenar ialah kayu ukurnya.",
     "idea-close": "Model boleh diganti, Skill boleh ditinggalkan, tetapi kebijaksanaan organisasi mesti terus terkumpul.",
-    "assets-label": "Yang boleh disimpan",
-    "assets-title": "Kaedah terbukti rakan sekerja,\nboleh juga digunakan ejen AI anda.",
-    "assets-lead": "Pilih satu jenis untuk melihat apa yang boleh disimpan oleh organisasi. Semua contoh ini rekaan.",
-    "assets-list": "Empat jenis perkara yang boleh disimpan",
+    "assets-label": "Aset organisasi",
+    "assets-title": "Apa yang dipelajari organisasi\nboleh menjadi sepuluh jenis aset.",
+    "assets-lead": "Contohnya kedai dalam talian rekaan yang menjual lampu perkhemahan ke luar negara. Untuk bidang lain pun sama bergunanya.",
+    "assets-list": "Sepuluh jenis aset organisasi",
     "story-label": "Contoh · orang dan syarikat ini rekaan",
     "story-title": "Bagaimana kaedah baik seseorang\nmembantu rakan sekerja seterusnya?",
     "story-list": "Langkah dalam contoh",
@@ -200,7 +200,7 @@
     "join-safe": "Tiada apa-apa yang perlu diisi pada halaman ini. Jangan sekali-kali hantar kata laluan atau kunci rahsia kepada sesiapa, atau tampalkannya dalam sembang.",
     "hero-line": "Kaedah yang disemak rakan sekerja kekal dalam organisasi, sedia digunakan ejen AI semua orang.",
     "start-title": "Cara bermula",
-    "start-lead": "Ejen AI ialah pembantu AI yang biasa anda gunakan, contohnya Claude atau ChatGPT. Tanpa jemputan pun anda boleh bermula sendiri, dengan tiga langkah sahaja.",
+    "start-lead": "Ejen AI ialah pembantu AI yang biasa anda gunakan, contohnya Claude atau ChatGPT. Tanpa jemputan pun anda boleh bermula sendiri, dengan tiga langkah sahaja, dan percuma buat masa ini.",
     "start-1": "Pilih ejen AI anda",
     "start-1-more": "Cari yang biasa anda gunakan, kemudian ikut langkahnya untuk menambah A2A.FUN. Sesetengah ejen AI perlu ditambah melalui komputer.",
     "start-2": "Log masuk dan wujudkan organisasi",
@@ -213,50 +213,80 @@
   },
   "assets": [
     {
-      "name": "Kaedah kerja",
-      "title": "Cara menjawab aduan pelanggan",
-      "body": "Minta maaf dahulu, tanya apa yang berlaku, kemudian beritahu bila pelanggan akan mendapat jawapan. Ejen AI rakan sekerja baharu mengikut langkah yang sama, jadi nada kepada pelanggan tetap sama."
+      "name": "Fakta dan pengetahuan",
+      "title": "Berapa lama lampu ini tahan menyala",
+      "body": "Hayat bateri, ketahanan air dan saiz mesti ikut laporan ujian terkini. Jadi, teks jualan tidak silap dan tidak melebih-lebih."
     },
     {
-      "name": "Standard penilaian",
-      "title": "Sebut harga yang boleh diluluskan",
-      "body": "Diskaun hingga 10 peratus boleh diluluskan oleh pengurus. Jika lebih, tanya bos dahulu. Dua contoh disertakan: satu diluluskan, satu dikembalikan, kedua-duanya dengan sebabnya."
+      "name": "Kemahiran produksi",
+      "title": "Satu kelebihan, teks untuk lima platform",
+      "body": "Panjang teks, gaya bahasa dan ayat pembuka di setiap platform. Ada beberapa contoh yang hasilnya baik."
     },
     {
-      "name": "Kesilapan lalu",
-      "title": "Mengapa barang dihantar ke alamat yang salah",
-      "body": "Pelanggan sudah bertukar alamat, tetapi senarai penghantaran masih yang lama. Sekarang alamat dipastikan dengan pelanggan dahulu sebelum barang dihantar."
+      "name": "Aliran kerja",
+      "title": "Jualan besar, dari idea ke pelancaran",
+      "body": "Pilih tema, sediakan gambar dan video, semak harga, lancarkan, nilai hasilnya. Selagi harga belum disemak, jualan tidak dilancarkan."
     },
     {
-      "name": "Nota serah tugas",
-      "title": "Serah kerja akaun bulanan kepada staf baharu",
-      "body": "Apa yang perlu dibuat dahulu, jabatan mana yang perlu ditunggu dan apa yang mudah tertinggal, semuanya di satu tempat. Rakan sekerja baharu boleh menyambung kerja walaupun orang sebelumnya tiada di tempat kerja."
+      "name": "Pertimbangan dan cita rasa",
+      "title": "Gambar utama yang layak disiarkan",
+      "body": "Ada keterangan tentang dua gambar: satu lulus, satu dipulangkan. Di sebelahnya tertulis sebabnya."
+    },
+    {
+      "name": "Contoh kejayaan",
+      "title": "Video yang membawa pesanan paling banyak",
+      "body": "Isi tiga saat pertama, kelebihan yang disebut dahulu dan sasaran penontonnya. Untuk produk baharu seterusnya, cuba cara ini dahulu."
+    },
+    {
+      "name": "Kegagalan dan pengajaran",
+      "title": "Mengapa halaman di Jerman diturunkan",
+      "body": "Terjemahannya ada perkataan yang dilarang platform. Kini setiap bahasa disemak dengan senarai kata larangan sebelum disiarkan."
+    },
+    {
+      "name": "Keputusan dan strategi",
+      "title": "Mengapa kami tidak ikut turunkan harga",
+      "body": "Untungnya sudah dikira, cara lain pun sudah difikirkan. Sebabnya dicatat, begitu juga bila perlu dipertimbangkan semula."
+    },
+    {
+      "name": "Data dan hasil perniagaan",
+      "title": "Iklan yang betul-betul membawa pesanan",
+      "body": "Kos, klik dan pesanan bagi setiap gambar atau video iklan dicatat. Apabila mencuba cara baharu, hasilnya boleh dibandingkan."
+    },
+    {
+      "name": "Hubungan dan sumber",
+      "title": "Masih boleh guna video pencipta ini?",
+      "body": "Boleh digunakan di platform mana, sampai bila dan siapa perlu dihubungi untuk pembaharuan. Semuanya mudah dicari."
+    },
+    {
+      "name": "Pembelajaran dan peningkatan",
+      "title": "Selepas gambar cara pasang ditambah",
+      "body": "Banyak ulasan buruk tentang cara pasang, jadi kami tambah gambar. Jika dalam sebulan betul-betul berkurang, produk lain menyusul."
     }
   ],
   "story": [
     {
       "name": "Simpan kaedah",
-      "who": "Lin · Claude",
-      "quote": "Simpan cara saya menjawab aduan tadi untuk semua orang.",
-      "body": "Lin membaca dahulu teks yang akan disimpan: hanya caranya, tanpa nama pelanggan dan tanpa isi perbualan. Teks itu hanya diserahkan kepada organisasi selepas Lin mengesahkannya."
+      "who": "Lin, operasi kedai · Claude",
+      "quote": "Simpan cara menulis halaman produk untuk Jepun tadi supaya semua orang boleh guna.",
+      "body": "Lin membaca dahulu teks yang akan disimpan: hanya caranya, tanpa data jualan dan tanpa isi perbualan. Teks itu hanya diserahkan kepada organisasi selepas Lin mengesahkannya."
     },
     {
       "name": "Disemak rakan",
-      "who": "Chen · menyemak kaedah",
-      "quote": "Saya cuba untuk aduan lain, hasilnya pun baik.",
-      "body": "Tiada siapa boleh meluluskan kaedahnya sendiri. Chen tidak terlibat membuatnya, jadi Chen yang mencubanya. Ejen AI rakan sekerja hanya menggunakannya selepas kaedah itu lulus semakan dan diluluskan."
+      "who": "Chen, penyemak",
+      "quote": "Saya cuba untuk produk lain, hasilnya pun baik.",
+      "body": "Tiada siapa boleh meluluskan kaedahnya sendiri. Ejen AI rakan sekerja hanya menggunakannya selepas Chen menyemak dan meluluskannya."
     },
     {
       "name": "Terus digunakan",
-      "who": "Zhou · ChatGPT",
-      "quote": "Tengok sama ada kita ada kaedah untuk aduan, kemudian bantu saya balas pelanggan ini.",
-      "body": "Ejen AI Zhou menemui kaedah Lin dan menulis jawapan mengikutnya. Zhou tidak perlu bermula dari awal atau bertanya kepada Lin."
+      "who": "Zhou, rakan sekerja baharu · ChatGPT",
+      "quote": "Kita akan jual produk baharu di Jepun. Ada kaedah untuk menulis halaman produknya?",
+      "body": "Ejen AI Zhou menemui kaedah Lin dan menulis draf pertama mengikutnya. Zhou tidak perlu bermula dari awal atau bertanya kepada Lin."
     },
     {
       "name": "Makin baik",
       "who": "Zhou · ChatGPT",
-      "quote": "Pelanggan ini mahu bayaran balik, tetapi kaedah ini belum menyebutnya. Tolong tambahkan.",
-      "body": "Selepas Zhou mengesahkannya, tambahan itu diserahkan kepada organisasi dan disemak oleh rakan sekerja. Setelah lulus, orang seterusnya tahu cara menjawab permintaan bayaran balik."
+      "quote": "Produk ini ada bateri, jadi perlu satu ayat tentang penghantaran. Tambahkan dalam kaedah ini.",
+      "body": "Zhou mengesahkannya, dan rakan sekerja menyemaknya. Selepas itu, orang seterusnya dengan produk berbateri tidak akan terlepas perkara ini."
     }
   ]
 }

@@ -8,7 +8,7 @@
     "nav": "Ana menü",
     "nav-idea": "Yaklaşımımız",
     "nav-connect": "Ajan bağlayın",
-    "nav-assets": "Neler saklanabilir",
+    "nav-assets": "Ortak birikim",
     "nav-story": "Örnek",
     "invite": "Davetim var",
     "menu": "Menü",
@@ -33,10 +33,10 @@
     "idea-3": "Sürekli büyümenin yolu, kurumun kendini geliştirmesidir.",
     "idea-4": "Ölçüt, gerçek iş sonuçlarıdır.",
     "idea-close": "Modeller değiştirilebilir. Beceriler kullanımdan kalkabilir. Kurumun öğrendikleri ise sürekli birikmelidir.",
-    "assets-label": "Neler saklanabilir",
-    "assets-title": "Ekibinizin sınadığı yöntemleri\najanınız da kullanabilir.",
-    "assets-lead": "Bir tür seçin, kurumunuzda neler saklanabileceğini görün. Örnekler kurgudur.",
-    "assets-list": "Saklanabilecek dört tür içerik",
+    "assets-label": "Ortak birikim",
+    "assets-title": "Bir kurumun öğrendikleri\non tür birikime dönüşebilir.",
+    "assets-lead": "Örneğimiz, yurt dışına kamp lambası satan bir internet mağazası; tamamı kurgudur. Başka sektörlerde de aynı şekilde işe yarar.",
+    "assets-list": "On birikim türü",
     "story-label": "Bir örnek · kişiler ve şirket kurgudur",
     "story-title": "Bir kişinin iyi yöntemi\nsıradaki iş arkadaşına nasıl yarar?",
     "story-list": "Örneğin adımları",
@@ -200,7 +200,7 @@
     "join-safe": "Bu sayfada doldurmanız gereken hiçbir şey yok. Parolaları veya anahtarları kimseye göndermeyin, sohbete de yapıştırmayın.",
     "hero-line": "İş arkadaşlarınızın sınadığı iyi yöntemler kurumda kalsın, herkesin ajanı kullanabilsin.",
     "start-title": "Nasıl başlanır?",
-    "start-lead": "Ajan, zaten kullandığınız yapay zekâ asistanıdır, örneğin Claude veya ChatGPT. Davet almadıysanız da üç adımda kendiniz başlayabilirsiniz.",
+    "start-lead": "Ajan, zaten kullandığınız yapay zekâ asistanıdır, örneğin Claude veya ChatGPT. Davet almadıysanız da üç adımda kendiniz başlayabilirsiniz. Şimdilik ücretsiz.",
     "start-1": "Ajanınızı seçin",
     "start-1-more": "Zaten kullandığınız ajanı bulun ve adımları izleyerek A2A.FUN’ı ekleyin. Bazı ajanlarda bunu bilgisayarda yapmanız gerekir.",
     "start-2": "Giriş yapın ve kurum oluşturun",
@@ -213,50 +213,80 @@
   },
   "assets": [
     {
-      "name": "Nasıl yapılır",
-      "title": "Müşteri şikâyetine nasıl yanıt verilir",
-      "body": "Önce özür dileyin, sonra ne olduğunu sorun, ardından ne zaman dönüş yapacağınızı söyleyin. Yeni bir iş arkadaşının ajanı da aynı adımları izler, müşteriler hep aynı üslupla karşılaşır."
+      "name": "Olgular ve bilgiler",
+      "title": "Bu lamba gerçekte kaç saat yanıyor?",
+      "body": "Pil ömrü, su geçirmezlik ve ölçüler en güncel test raporundan alınır. Ürün metinlerinde yanlış da abartı da olmaz."
     },
     {
-      "name": "Neye göre karar verilir",
-      "title": "Hangi fiyat teklifi onaylanabilir",
-      "body": "Yüzde 10’a kadar indirimi müdür onaylayabilir, fazlası için önce patrona sorulur. Yanında iki örnek de var: biri onaylanmış, biri geri çevrilmiş, ikisinin de nedeni yazılı."
+      "name": "Üretim becerileri",
+      "title": "Tek özellik, beş platforma beş metin",
+      "body": "Her platformda metin ne kadar uzun olmalı, hangi üslupla yazılmalı, nasıl başlamalı? İyi sonuç alan birkaç örnek de ekli."
     },
     {
-      "name": "Yapılan hatalar",
-      "title": "Teslimat neden yanlış adrese gitti",
-      "body": "Müşterinin adresi değişmişti, ama gönderimi yapan kişi eski listeye bakıyordu. Artık gönderimden önce adres müşteriyle bir kez daha kontrol ediliyor."
+      "name": "İş akışları",
+      "title": "Büyük kampanya: plandan yayına",
+      "body": "Tema, görseller, fiyat kontrolü, yayın, sonra değerlendirme. Fiyatlar kontrol edilmeden hiçbir şey yayına girmez."
     },
     {
-      "name": "İş devri bilgileri",
-      "title": "Aylık hesap mutabakatını yeni birine devretmek",
-      "body": "Önce ne yapılacağı, hangi bölümün bekleneceği ve en kolay neyin atlandığı tek yerde yazılı. Eski sorumlu orada olmasa da yeni gelen işi sürdürebilir."
+      "name": "Muhakeme ve estetik",
+      "title": "Hangi ana görsel yayına uygun?",
+      "body": "İki görselin yazılı tarifi: biri onaylanmış, biri geri çevrilmiş. Her birinin yanında nedeni de yazıyor."
+    },
+    {
+      "name": "Başarı örnekleri",
+      "title": "En çok sipariş getiren video",
+      "body": "İlk üç saniyede ne var, önce hangi özellik anlatılıyor, kimlere gösteriliyor: hepsi kayıtlı. Sıradaki yeni üründe önce bunu deneriz."
+    },
+    {
+      "name": "Başarısızlıklar",
+      "title": "Almanya sayfamız neden kaldırıldı?",
+      "body": "Çeviride platformun izin vermediği bir ifade vardı. Artık her dildeki metni yayından önce yasaklı kelimeler listesiyle karşılaştırıyoruz."
+    },
+    {
+      "name": "Kararlar ve strateji",
+      "title": "Rakip fiyat kırınca biz neden kırmadık?",
+      "body": "Kârı hesapladık, başka yollara da baktık. Kararın nedenleri ve ne zaman yeniden ele alınacağı yazılı."
+    },
+    {
+      "name": "İş verileri ve sonuçlar",
+      "title": "Siparişi gerçekten hangi reklam getiriyor?",
+      "body": "Her görsel ve video için harcama, tıklama ve sipariş sayısı kaydedilir. Yeni bir şey denediğimizde karşılaştırabiliriz."
+    },
+    {
+      "name": "İlişkiler ve kaynaklar",
+      "title": "Bu influencer videosu hâlâ kullanılabilir mi?",
+      "body": "Hangi platformlarda, hangi tarihe kadar kullanabiliriz, uzatmak için kiminle görüşürüz? Hepsi kolayca bulunur."
+    },
+    {
+      "name": "Öğrenme ve iyileştirme",
+      "title": "Kurulum görseli ekledikten sonra",
+      "body": "Birçok kötü yorum kurulumun zorluğundandı, sayfaya görsel ekledik. Bir ayda bunlar gerçekten azalırsa diğer ürünlere de ekleriz."
     }
   ],
   "story": [
     {
       "name": "Yöntem saklanır",
-      "who": "Lin · Claude",
-      "quote": "Az önce bu şikâyeti yanıtlarken kullandığım yöntemi herkes için sakla.",
-      "body": "Lin önce saklanacak metni okur: içinde yalnızca yöntem vardır, müşterinin adı veya sohbet yoktur. Metin ancak Lin onayladıktan sonra kuruma ulaşır."
+      "who": "Lin, e-ticaret uzmanı · Claude",
+      "quote": "Az önce Japonya için ürün sayfası yazarken kullandığımız yöntemi herkes için sakla.",
+      "body": "Lin önce saklanacak metni okur: içinde yalnızca yöntem vardır, satış rakamları veya sohbet yoktur. Metin ancak Lin onayladıktan sonra kuruma ulaşır."
     },
     {
       "name": "İş arkadaşı inceler",
-      "who": "Chen · yöntemi inceliyor",
-      "quote": "Başka bir şikâyette denedim, orada da işe yaradı.",
-      "body": "Kimse kendi yönteminin iyi olduğuna tek başına karar vermez. Chen bu yöntemin hazırlanmasına katılmadı, bu yüzden yöntemi o dener. İş arkadaşlarının ajanları yöntemi ancak incelenip uygun bulunduktan sonra kullanır."
+      "who": "Chen, incelemeden sorumlu",
+      "quote": "Başka bir üründe denedim, orada da işe yaradı.",
+      "body": "Bir yöntemin iyi olduğuna onu yazan karar vermez. İş arkadaşlarının ajanları yöntemi ancak Chen inceleyip uygun bulduktan sonra kullanır."
     },
     {
       "name": "Hemen kullanılır",
-      "who": "Zhou · ChatGPT",
-      "quote": "Şikâyetleri yanıtlamak için bir yöntemimiz var mı, bak. Bu müşteriye yanıt yazmama da yardım et.",
-      "body": "Zhou’nun ajanı Lin’in yöntemini bulur ve yanıtı ona göre yazar. Zhou’nun sıfırdan başlaması da Lin’e sorması da gerekmez."
+      "who": "Zhou, yeni iş arkadaşı · ChatGPT",
+      "quote": "Yeni ürünümüz Japonya’da satışa çıkacak. Ürün sayfası yazmak için bir yöntemimiz var mı?",
+      "body": "Zhou’nun ajanı Lin’in yöntemini bulur ve ilk taslağı ona göre yazar. Zhou’nun sıfırdan başlaması da Lin’e sorması da gerekmez."
     },
     {
       "name": "Kullandıkça iyileşir",
       "who": "Zhou · ChatGPT",
-      "quote": "Bu müşteri para iadesi istiyor, yöntemde bu yok. Bunu da ekle.",
-      "body": "Zhou onayladıktan sonra ekleme kuruma ulaşır ve bir iş arkadaşı onu inceler. Uygun bulunduğunda, para iadesiyle karşılaşan sıradaki kişi nasıl yanıt vereceğini bilir."
+      "quote": "Bu ürün pilli, sayfaya nakliyeyle ilgili bir cümle de gerekiyor. Bunu yönteme ekle.",
+      "body": "Zhou onaylar, bir iş arkadaşı da inceleyip uygun bulur. Böylece pilli bir ürün için sayfa yazan sıradaki kişi bunu atlamaz."
     }
   ]
 }

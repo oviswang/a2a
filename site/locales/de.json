@@ -8,7 +8,7 @@
     "nav": "Hauptnavigation",
     "nav-idea": "Unsere Idee",
     "nav-connect": "Agenten verbinden",
-    "nav-assets": "Was bleiben kann",
+    "nav-assets": "Geteiltes Know-how",
     "nav-story": "Ein Beispiel",
     "invite": "Eingeladen?",
     "menu": "Menü",
@@ -33,10 +33,10 @@
     "idea-3": "Eine Organisation, die sich selbst weiterentwickelt, wächst stetig weiter.",
     "idea-4": "Der Maßstab sind echte Geschäftsergebnisse.",
     "idea-close": "Modelle lassen sich ersetzen. Skills kann man ausmustern. Doch was die Organisation gelernt hat, muss immer weiter wachsen.",
-    "assets-label": "Was bleiben kann",
-    "assets-title": "Bewährte Methoden aus dem Team,\nbereit für deinen Agenten.",
-    "assets-lead": "Wähle eine Art und sieh dir an, was eine Organisation festhalten kann. Die Beispiele sind erfunden.",
-    "assets-list": "Vier Arten von Wissen, die bleiben können",
+    "assets-label": "Geteiltes Know-how",
+    "assets-title": "Was eine Organisation lernt,\nkann zu zehn Arten von Know-how werden.",
+    "assets-lead": "Unser Beispiel ist ein erfundener Onlineshop, der Campinglampen ins Ausland verkauft. In jeder anderen Branche geht es genauso.",
+    "assets-list": "Zehn Arten von Know-how",
     "story-label": "Ein Beispiel · Personen und Firma sind erfunden",
     "story-title": "Wie hilft die gute Methode einer Person\nauch der nächsten im Team?",
     "story-list": "Schritte des Beispiels",
@@ -200,7 +200,7 @@
     "join-safe": "Auf dieser Seite musst du nichts ausfüllen. Schicke niemandem ein Passwort oder einen Schlüssel und füge so etwas nie in einen Chat ein.",
     "hero-line": "Im Team geprüfte Methoden bleiben in der Organisation, und alle können sie mit ihrem Agenten nutzen.",
     "start-title": "So geht’s los",
-    "start-lead": "Dein Agent ist der KI-Assistent, den du schon nutzt, zum Beispiel Claude oder ChatGPT. Du kannst auch ohne Einladung anfangen, in drei Schritten.",
+    "start-lead": "Dein Agent ist der KI-Assistent, den du schon nutzt, zum Beispiel Claude oder ChatGPT. Du kannst auch ohne Einladung anfangen, in drei Schritten und derzeit kostenlos.",
     "start-1": "Wähle deinen Agenten",
     "start-1-more": "Such den Agenten, den du schon nutzt, und füge A2A.FUN nach der Anleitung hinzu. Bei manchen Agenten geht das nur am Computer.",
     "start-2": "Melde dich an und erstelle eine Organisation",
@@ -213,50 +213,80 @@
   },
   "assets": [
     {
-      "name": "So wird’s gemacht",
-      "title": "Auf eine Beschwerde antworten",
-      "body": "Erst entschuldigen, dann fragen, was passiert ist, dann sagen, bis wann eine Antwort kommt. Auch bei neuen Leuten im Team geht der Agent so vor, und die Kundschaft hört immer denselben Ton."
+      "name": "Fakten und Wissen",
+      "title": "Wie lange diese Lampe wirklich leuchtet",
+      "body": "Akkulaufzeit, Wasserschutz und Maße kommen aus dem neuesten Prüfbericht. So stimmen die Texte, und nichts ist übertrieben."
     },
     {
-      "name": "Was gut genug ist",
-      "title": "Welches Angebot genehmigt werden kann",
-      "body": "Bis 10 Prozent Rabatt entscheidet die Teamleitung. Bei mehr wird zuerst die Geschäftsführung gefragt. Daneben stehen zwei Beispiele, eins genehmigt, eins zurückgeschickt, jeweils mit Begründung."
+      "name": "Produktions-Skills",
+      "title": "Ein Verkaufsargument, fünf Plattformen",
+      "body": "Wie lang der Text auf jeder Plattform sein soll, welcher Ton passt und wie er anfängt. Dazu ein paar Beiträge, die gut liefen."
     },
     {
-      "name": "Was schiefging",
-      "title": "Warum eine Lieferung an die falsche Adresse ging",
-      "body": "Die Kundin war umgezogen, aber in der Versandliste stand noch die alte Adresse. Jetzt fragen wir vor jedem Versand noch einmal nach der Adresse."
+      "name": "Arbeitsabläufe",
+      "title": "Große Rabattaktion, vom Plan bis zum Start",
+      "body": "Thema festlegen, Bilder und Videos erstellen, Preise prüfen, starten, auswerten. Ohne geprüfte Preise geht nichts online."
     },
     {
-      "name": "Was zur Übergabe gehört",
-      "title": "Die Monatsabrechnung übergeben",
-      "body": "Was zuerst kommt, auf welche Abteilung man warten muss und was leicht vergessen wird, steht alles an einem Ort. So geht es weiter, auch wenn die Person, die es bisher gemacht hat, nicht da ist."
+      "name": "Urteil und Geschmack",
+      "title": "Welches Hauptbild gut genug ist",
+      "body": "Zwei Bilder, in Worten beschrieben: eins freigegeben, eins abgelehnt. Daneben steht jeweils, warum."
+    },
+    {
+      "name": "Erfolgsbeispiele",
+      "title": "Das Video mit den meisten Bestellungen",
+      "body": "Was die ersten drei Sekunden zeigen, welcher Vorteil zuerst kommt, wer die Anzeige sieht. Beim nächsten Produkt starten wir so."
+    },
+    {
+      "name": "Fehlschläge",
+      "title": "Warum die deutsche Seite gesperrt wurde",
+      "body": "Die Übersetzung enthielt Wörter, die die Plattform verbietet. Jetzt prüfen wir vor dem Start jede Sprache darauf."
+    },
+    {
+      "name": "Beschlüsse und Strategie",
+      "title": "Warum wir beim Preis nicht nachziehen",
+      "body": "Wir haben den Gewinn durchgerechnet und Alternativen geprüft. Notiert sind die Gründe und wann wir neu überlegen."
+    },
+    {
+      "name": "Zahlen und Ergebnisse",
+      "title": "Welche Anzeigen wirklich verkaufen",
+      "body": "Kosten, Klicks und Bestellungen zu jedem Bild und Video. Probieren wir etwas Neues, können wir vergleichen."
+    },
+    {
+      "name": "Kontakte und Ressourcen",
+      "title": "Darf das Creator-Video noch laufen?",
+      "body": "Auf welchen Plattformen, bis wann und wen wir wegen einer Verlängerung fragen: Alles lässt sich schnell nachsehen."
+    },
+    {
+      "name": "Lernen und Verbessern",
+      "title": "Seit wir den Aufbau im Bild zeigen",
+      "body": "Viele schlechte Bewertungen zum Aufbau, also kam ein Bild dazu. Sinkt ihre Zahl in einem Monat wirklich, folgen andere Produkte."
     }
   ],
   "story": [
     {
       "name": "Methode festhalten",
-      "who": "Lin · Claude",
-      "quote": "Halte für alle fest, wie ich gerade auf diese Beschwerde geantwortet habe.",
-      "body": "Lin liest zuerst den Text, der festgehalten wird: nur die Methode, ohne Kundennamen und ohne den Chat. Erst wenn Lin zustimmt, geht der Text an die Organisation."
+      "who": "Lin, Shop-Betreuung · Claude",
+      "quote": "Ich habe gerade die Produktseite für Japan geschrieben. Halte die Methode für alle fest.",
+      "body": "Lin liest zuerst, was festgehalten wird: nur die Methode, keine Verkaufszahlen, nichts aus dem Chat. Erst wenn Lin bestätigt, geht es an die Organisation."
     },
     {
       "name": "Im Team prüfen",
-      "who": "Chen · prüft die Methode",
-      "quote": "Ich habe sie bei einer anderen Beschwerde ausprobiert, da passt sie auch.",
-      "body": "Niemand gibt die eigene Methode frei. Chen war nicht beteiligt und probiert sie deshalb aus. Erst wenn die Methode geprüft und freigegeben ist, nutzen sie auch die Agenten der anderen."
+      "who": "Chen, prüft die Methode",
+      "quote": "Ich habe sie bei einem anderen Produkt ausprobiert, da funktioniert sie auch.",
+      "body": "Niemand gibt die eigene Methode frei. Erst wenn Chen sie geprüft und freigegeben hat, nutzen sie auch die Agenten der anderen."
     },
     {
       "name": "Gleich nutzen",
-      "who": "Zhou · ChatGPT",
-      "quote": "Schau nach, ob wir eine Methode für Beschwerden haben, und hilf mir bei dieser Antwort.",
-      "body": "Zhous Agent findet die Methode von Lin und schreibt damit die Antwort. Zhou muss nicht bei null anfangen und auch nicht erst Lin fragen."
+      "who": "Zhou, neu im Team · ChatGPT",
+      "quote": "Wir bringen ein neues Produkt nach Japan. Haben wir eine Methode für die Produktseite?",
+      "body": "Zhous Agent findet die Methode von Lin und schreibt damit einen ersten Entwurf. Zhou muss nicht bei null anfangen und auch nicht Lin fragen."
     },
     {
       "name": "Besser machen",
       "who": "Zhou · ChatGPT",
-      "quote": "Hier geht es um eine Rückerstattung, dazu steht in der Methode nichts. Ergänze das.",
-      "body": "Wenn Zhou bestätigt, geht die Ergänzung an die Organisation und wird im Team geprüft. Nach der Freigabe wissen alle, was sie bei einer Rückerstattung antworten."
+      "quote": "Das hier hat einen Akku, da muss ein Satz zum Versand auf die Seite. Ergänze das in der Methode.",
+      "body": "Zhou bestätigt, und jemand aus dem Team prüft es. Danach vergisst das beim nächsten Produkt mit Akku niemand mehr."
     }
   ]
 }

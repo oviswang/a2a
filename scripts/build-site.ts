@@ -196,6 +196,18 @@ const filled = (text: string, endpoint: string): string => text.replaceAll('{end
 /** Chinese and Japanese set no space between sentences or after a colon. */
 const between = (lang: string): string => /^(zh|ja)/.test(lang) ? '' : ' '
 
+/** A short Chinese title breaks after 的 or a comma and not inside a word, see .assetbody h3 in the styles. */
+const whole = (lang: string, title: string): string => /^zh/.test(lang) ? esc(title).replace(/的(?=.)/g, '的<wbr>') : esc(title)
+
+/** Words and short phrases that a browser would break, because the language sets no spaces, or sets them inside a word too. */
+const UNBROKEN: Record<string, string[]> = {
+  'zh-CN': ['来试，', '也好用。', '留给大家', '商品页的方法', '运输说明', '把这一点补上'], ja: ['方法', 'いくつか'], th: ['ความผิดพลาด', 'ทบทวน', 'แบบไหน', 'สั่งซื้อ', 'น้ำเสียง', 'ร่วมงาน'],
+  ko: ['몇 시간', '몇 편', '한 달 뒤'], vi: ['sản phẩm', 'thế nào', 'giảm giá'], ur: ['پلیٹ فارمز', 'پلیٹ فارم', 'فی الحال'], fr: ['Avons-nous'],
+}
+const kept = (lang: string, html: string): string => UNBROKEN[lang] ? html.replace(new RegExp(UNBROKEN[lang].join('|'), 'g'), '<span class="keep">$&</span>') : html
+/** The dot before the agent of a person in the story goes to the next line together with the agent. */
+const person = (who: string): string => esc(who).replace(/· \S+$/, '<span class="keep">$&</span>')
+
 /** The pieces that say how one agent is added. Makers' own menu names and paths stay in English and left to right. */
 function steps(t: Words, lang: string, endpoint: string | null) {
   const e = (key: string): string => esc(t(key)), chinese = lang === LANGUAGES[0], gap = between(lang)
@@ -323,14 +335,14 @@ ${ways.map(w => `<div id="way-${w.id}" class="way" hidden><h3>${esc(w.name)}</h3
     'agents-intro': e('agents-lead').replace('{count}', count), agents: groups(directory, t, lang, endpoint, at === 'agents/', folder(lang)),
     'client-tabs': front.map(c => tab(`client-${c.id}`, c.id === FIRST, read(`site/icons/${c.id}.svg`).trim() + esc(c.name))).join('\n'),
     'client-panels': front.map(clientPanel).join('\n'),
-    'asset-tabs': assets.map((a, i) => tab(`asset-${i}`, !i, esc(a.name))).join('\n'),
-    'asset-panels': assets.map((a, i) => panel(`asset-${i}`, !i, 'assetbody', `<div class="kind">${esc(a.name)}</div><h3>${esc(a.title)}</h3><p>${esc(a.body)}</p>`)).join('\n'),
+    'asset-tabs': assets.map((a, i) => tab(`asset-${i}`, !i, `<span>${kept(lang, esc(a.name))}</span>`)).join('\n'),
+    'asset-panels': assets.map((a, i) => panel(`asset-${i}`, !i, 'assetbody', `<div class="kind">${kept(lang, esc(a.name))}</div><h3>${kept(lang, whole(lang, a.title))}</h3><p>${kept(lang, esc(a.body))}</p>`)).join('\n'),
     'story-tabs': story.map((s, i) => tab(`story-${i}`, !i, esc(s.name))).join('\n'),
-    'story-panels': story.map((s, i) => panel(`story-${i}`, !i, 'step', `<div class="kind">${esc(s.who)}</div><strong><q>${esc(s.quote)}</q></strong><p>${esc(s.body)}</p>`)).join('\n'),
+    'story-panels': story.map((s, i) => panel(`story-${i}`, !i, 'step', `<div class="kind">${person(s.who)}</div><strong><q>${kept(lang, esc(s.quote))}</q></strong><p>${kept(lang, esc(s.body))}</p>`)).join('\n'),
     // On a phone it breaks after the comma and not inside a word.
     'hero-line': chinese ? e('hero-line').replace(/[^，]+，?/g, part => `<span>${part}</span>`) : e('hero-line'),
-    'start-3-more': onPage('start-3-more'), 'start-invited': `<a href="${choose(lang, 'join/')}">${e('start-invited')}</a>`,
-    // What people ask before they connect anything. Both must agree with site/privacy and site/terms.
+    'start-lead': kept(lang, e('start-lead')), 'start-3-more': onPage('start-3-more'), 'start-invited': `<a href="${choose(lang, 'join/')}">${e('start-invited')}</a>`,
+    // What people ask before they connect anything, on the join page. Both must agree with site/privacy and site/terms.
     'before-connecting': `<p class="before"><span>${e('connect-private')}</span>${between(lang)}<span>${e('connect-free')}</span></p>\n`,
     // Until connections are open an invitation cannot be answered, so the page does not offer it.
     'invite-button': live || preview ? `<button id="invite" class="js" type="button" data-dialog="invite-dialog">${e('invite')}</button>\n` : '',

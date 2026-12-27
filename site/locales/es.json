@@ -8,7 +8,7 @@
     "nav": "Navegación principal",
     "nav-idea": "Nuestra idea",
     "nav-connect": "Conectar un agente",
-    "nav-assets": "Qué conservar",
+    "nav-assets": "Activos compartidos",
     "nav-story": "Un ejemplo",
     "invite": "¿Invitación?",
     "menu": "Menú",
@@ -33,12 +33,12 @@
     "idea-3": "Una organización que se mejora a sí misma sigue creciendo.",
     "idea-4": "Todo se mide con resultados reales del negocio.",
     "idea-close": "Los modelos se pueden reemplazar. Las skills se pueden retirar. Pero la sabiduría de la organización tiene que seguir acumulándose.",
-    "assets-label": "Qué conservar",
-    "assets-title": "Métodos comprobados por tus colegas,\nlistos para tu agente.",
-    "assets-lead": "Elige un tipo y mira qué puede conservar una organización. Los ejemplos son inventados.",
-    "assets-list": "Cuatro tipos de contenido que se pueden conservar",
+    "assets-label": "Activos compartidos",
+    "assets-title": "Lo que una organización aprende\npuede convertirse en diez tipos de activos.",
+    "assets-lead": "El ejemplo es una tienda online inventada que vende lámparas de camping en otros países. En cualquier otro negocio funciona igual.",
+    "assets-list": "Diez tipos de activos compartidos",
     "story-label": "Un ejemplo · personas y empresa inventadas",
-    "story-title": "¿Cómo ayuda el buen método de una persona\nal siguiente colega?",
+    "story-title": "¿Cómo ayuda el buen método de alguien\nal siguiente colega?",
     "story-list": "Pasos del ejemplo",
     "next": "Siguiente",
     "next-to": "Siguiente · {step}",
@@ -200,7 +200,7 @@
     "join-safe": "En esta página no hay que rellenar nada. Nunca envíes a nadie una contraseña o una clave, ni las pegues en una conversación.",
     "hero-line": "Los métodos comprobados por tus colegas se quedan en la organización, para los agentes de todos.",
     "start-title": "Cómo empezar",
-    "start-lead": "Tu agente es el asistente de IA que ya usas, como Claude o ChatGPT. No necesitas invitación y son solo tres pasos.",
+    "start-lead": "Tu agente es el asistente de IA que ya usas, como Claude o ChatGPT. No necesitas invitación, son solo tres pasos y, por ahora, es gratis.",
     "start-1": "Elige tu agente",
     "start-1-more": "Busca el que ya usas y sigue sus pasos para agregar A2A.FUN. En algunos agentes, esto solo se puede hacer desde una computadora.",
     "start-2": "Inicia sesión y crea una organización",
@@ -213,50 +213,80 @@
   },
   "assets": [
     {
-      "name": "La forma de hacerlo",
-      "title": "Cómo responder a una queja",
-      "body": "Primero pide disculpas, después pregunta qué pasó y luego di cuándo habrá respuesta. El agente de un colega nuevo sigue los mismos pasos, y los clientes reciben siempre el mismo trato."
+      "name": "Hechos y conocimientos",
+      "title": "Cuánto dura encendida esta lámpara",
+      "body": "La batería, la resistencia al agua y las medidas salen del último informe de pruebas. Así los textos no tienen errores ni exageran."
     },
     {
-      "name": "Los criterios",
-      "title": "Qué cotización se puede aprobar",
-      "body": "Con un descuento de hasta el 10 %, la aprueba el gerente. Si es mayor, primero hay que preguntarle al jefe. Incluye dos ejemplos, uno aprobado y otro devuelto, cada uno con el motivo."
+      "name": "Skills de producción",
+      "title": "Un punto fuerte, cinco plataformas",
+      "body": "Qué largo, qué tono y qué comienzo funcionan en cada plataforma. Con algunas publicaciones que dieron buen resultado."
     },
     {
-      "name": "Lo que salió mal",
-      "title": "Por qué un pedido fue a la dirección equivocada",
-      "body": "El cliente se había mudado, pero la lista de envíos era antigua. Ahora, antes de enviar algo, se confirma la dirección con el cliente."
+      "name": "Flujos de producción",
+      "title": "Una gran promoción, del plan al lanzamiento",
+      "body": "Elegir el tema, crear las piezas, revisar los precios, publicar y ver cómo salió. Sin precios revisados, no se publica nada."
     },
     {
-      "name": "Qué dejar explicado",
-      "title": "Pasar las cuentas mensuales a un nuevo colega",
-      "body": "Qué se hace primero, a qué departamento hay que esperar y qué se olvida fácilmente, todo en un solo lugar. El nuevo colega puede seguir con el trabajo aunque el anterior ya no esté."
+      "name": "Criterio y gusto",
+      "title": "Qué foto principal se puede publicar",
+      "body": "Dos fotos descritas con palabras: una aprobada y otra devuelta. Al lado de cada una, el porqué."
+    },
+    {
+      "name": "Casos de éxito",
+      "title": "El video que trajo más pedidos",
+      "body": "Los tres primeros segundos, la ventaja que va primero y a quién se muestra el anuncio. Con el próximo producto, empezamos por ahí."
+    },
+    {
+      "name": "Errores y lecciones",
+      "title": "Por qué retiraron la página alemana",
+      "body": "La traducción decía algo que la plataforma prohíbe. Ahora, en cada idioma, revisamos las palabras prohibidas antes de publicar."
+    },
+    {
+      "name": "Decisiones y estrategia",
+      "title": "Por qué no igualamos el precio de un rival",
+      "body": "Calculamos el margen y vimos otras opciones. Quedan escritos los motivos y cuándo volver a pensarlo."
+    },
+    {
+      "name": "Datos y resultados del negocio",
+      "title": "Qué anuncios traen pedidos de verdad",
+      "body": "Cuánto costó cada imagen o video, y cuántos clics y pedidos trajo. Cuando probamos algo nuevo, podemos comparar."
+    },
+    {
+      "name": "Relaciones y recursos",
+      "title": "¿Aún podemos usar el video de este creador?",
+      "body": "En qué plataformas se puede usar, hasta qué fecha y con quién hablar para renovar. Todo se encuentra fácil."
+    },
+    {
+      "name": "Aprendizaje y mejora",
+      "title": "Después de mostrar cómo se monta",
+      "body": "Muchas reseñas malas eran por el montaje y agregamos una imagen. Si de verdad bajan en un mes, otros productos tendrán la suya."
     }
   ],
   "story": [
     {
       "name": "Guardar el método",
-      "who": "Lin · Claude",
-      "quote": "Guarda para todos la forma en que acabo de responder a esta queja.",
-      "body": "Lin lee primero el texto que se va a guardar: solo el método, sin el nombre del cliente ni la conversación. Llega a la organización solo cuando Lin lo confirma."
+      "who": "Lin, gestión de la tienda · Claude",
+      "quote": "Acabo de escribir la ficha de producto para Japón. Guarda el método para todos.",
+      "body": "Lin lee primero lo que se va a guardar: solo el método, sin cifras de ventas ni conversación. Llega a la organización solo cuando Lin lo confirma."
     },
     {
       "name": "Un colega lo revisa",
-      "who": "Chen · revisa el método",
-      "quote": "Lo probé con otra queja y también funciona.",
-      "body": "Nadie aprueba su propio método. Chen no participó en él, por eso le toca probarlo. Los agentes de los colegas solo lo usan cuando pasó la revisión y quedó aprobado."
+      "who": "Chen, a cargo de la revisión",
+      "quote": "Lo probé con otro producto y también funciona.",
+      "body": "Nadie aprueba su propio método. Los agentes de los colegas solo lo usan cuando Chen lo ha revisado y aprobado."
     },
     {
       "name": "Usarlo enseguida",
-      "who": "Zhou · ChatGPT",
-      "quote": "Mira si tenemos un método para las quejas y ayúdame a responder a este cliente.",
-      "body": "El agente de Zhou encuentra el método de Lin y escribe la respuesta con él. Zhou no tiene que empezar de cero ni preguntarle a Lin."
+      "who": "Zhou, nuevo colega · ChatGPT",
+      "quote": "Vamos a lanzar un producto nuevo en Japón. ¿Tenemos un método para escribir la ficha?",
+      "body": "El agente de Zhou encuentra el método de Lin y escribe con él un primer borrador. Zhou no tiene que empezar de cero ni preguntarle a Lin."
     },
     {
       "name": "Mejorarlo",
       "who": "Zhou · ChatGPT",
-      "quote": "Este cliente pide un reembolso y el método no dice nada de eso. Agrégalo.",
-      "body": "Cuando Zhou lo confirma, lo que se agregó llega a la organización y un colega lo revisa. Una vez aprobado, la siguiente persona ya sabe qué responder sobre un reembolso."
+      "quote": "Este lleva batería, así que hace falta una frase sobre el envío. Agrégalo al método.",
+      "body": "Zhou lo confirma y un colega lo revisa y lo aprueba. Así, a la próxima persona con un producto con batería no se le pasará."
     }
   ]
 }

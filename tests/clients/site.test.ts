@@ -56,7 +56,7 @@ test('[W01] homepage keeps its lines and the brand sentence opens the four-step 
 
     const steps = page.locator('#stages [role=tab]')
     assert.equal(await steps.count(), 4)
-    for (const [i, quote] of ['留给大家', '换了一个投诉来试', '帮我回复这位客户', '想退款'].entries()) {
+    for (const [i, quote] of ['留给大家', '换了一款产品来试', '新品要上日本站', '带电池'].entries()) {
       if (i) await page.locator('#next').press('Enter')
       assert.equal(await steps.nth(i).getAttribute('aria-selected'), 'true')
       assert.match(await page.locator('.step:not([hidden]) strong').textContent(), new RegExp(quote))
@@ -469,7 +469,7 @@ test('without scripts the poster and all content are readable', options, async (
   for (const width of [320, 1440]) {
     const { page, close } = await visit(preview.url, { javaScriptEnabled: false, viewport: { width, height: 800 } })
     assert.ok(await page.locator('#still').isVisible())
-    assert.equal(await page.locator('[role=tabpanel]:visible').count(), 7 + 4 + 4)
+    assert.equal(await page.locator('[role=tabpanel]:visible').count(), 7 + 10 + 4)
     assert.equal(await page.locator('button:visible').count(), 0)
     assert.ok(await page.locator('nav a').first().isVisible())
     assert.ok(await page.locator('html').evaluate((e: any) => e.scrollWidth <= e.clientWidth))
@@ -477,19 +477,19 @@ test('without scripts the poster and all content are readable', options, async (
   }
 })
 
-test('on a phone the sentence on privacy and price follows the steps at once, whichever agent is chosen', options, async () => {
+test('on a phone the first screen ends right below the steps, whichever agent is chosen', options, async () => {
   const { page, close } = await visit(production.url, { viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' })
   for (const tab of await page.locator('#choices [role=tab]').all()) {
     await tab.click()
-    const gap = await page.evaluate("document.querySelector('#connect .before').getBoundingClientRect().top - document.querySelector('.client:not([hidden])').getBoundingClientRect().bottom")
-    assert.ok(gap >= 0 && gap <= 30, `${await tab.textContent()}: ${gap}`)
+    const gap = await page.evaluate("document.querySelector('#connect').getBoundingClientRect().bottom - document.querySelector('.client:not([hidden])').getBoundingClientRect().bottom")
+    assert.ok(gap >= 0 && gap <= 2, `${await tab.textContent()}: ${gap}`)
   }
   await close()
 })
 
 test('selectors work as tabs from the keyboard', options, async () => {
   const { page, close } = await visit(preview.url)
-  for (const [list, count] of [['choices', 7], ['list', 4], ['stages', 4]] as const) {
+  for (const [list, count] of [['choices', 7], ['list', 10], ['stages', 4]] as const) {
     const tabs = page.locator(`#${list} [role=tab]`)
     assert.equal(await tabs.count(), count)
     const check = async (at: number) => {
@@ -508,6 +508,43 @@ test('selectors work as tabs from the keyboard', options, async () => {
   const height = () => page.evaluate('document.documentElement.scrollHeight'), before = await height()
   for (const list of ['choices', 'list', 'stages']) for (const tab of await page.locator(`#${list} [role=tab]`).all()) { await tab.click(); assert.equal(await height(), before) }
   await close()
+})
+
+test('on a phone the ten kinds of assets stand in two columns with whole names, and the story leaves no empty room', options, async () => {
+  for (const path of ['/', '/en/']) for (const width of [360, 390]) {
+    const { page, close } = await visit(production.url, { viewport: { width, height: 800 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce', locale: path === '/' ? 'zh-CN' : 'en' }, path)
+    const kinds = page.locator('#list [role=tab]'), height = () => page.evaluate('document.documentElement.scrollHeight'), before = await height(), papers = new Set<string>()
+    assert.equal(await kinds.count(), 10)
+    assert.equal(new Set(await kinds.evaluateAll((all: any[]) => all.map(e => Math.round(e.getBoundingClientRect().left)))).size, 2, path)
+    for (const kind of await kinds.all()) {
+      assert.ok((await kind.boundingBox()).height >= 44); await kind.tap(); assert.equal(await height(), before); assert.deepEqual(await page.evaluate(OVERFLOW), [])
+      assert.equal(await page.locator('.assetbody:not([hidden]) .kind').textContent(), await kind.textContent()); papers.add(await page.locator('#paper').innerHTML())
+    }
+    assert.equal(papers.size, 10, 'a figure of its own for each kind')
+    // No Chinese title breaks inside a word: a second line begins after 的 or a comma.
+    if (path === '/') assert.deepEqual(await page.locator('.assetbody h3').evaluateAll((all: any[]) => all.flatMap(h => {
+      const range = h.ownerDocument.createRange(), said: { c: string; top: number }[] = []
+      for (const n of h.childNodes) for (let i = 0; i < (n.data?.length ?? 0); i++) { range.setStart(n, i); range.setEnd(n, i + 1); said.push({ c: n.data[i], top: range.getBoundingClientRect().top }) }
+      return said.some((x, i) => i && x.top > said[i - 1]!.top + 5 && !/[的，]/.test(said[i - 1]!.c)) ? [h.textContent] : []
+    })), [])
+    // The longest step ends right above the button; the others leave the room that keeps the page still.
+    const rooms: number[] = []
+    for (const step of await page.locator('#stages [role=tab]').all()) {
+      await step.tap(); assert.equal(await height(), before)
+      rooms.push(await page.evaluate("document.getElementById('next').getBoundingClientRect().top - document.querySelector('.step:not([hidden]) p').getBoundingClientRect().bottom"))
+    }
+    assert.ok(Math.min(...rooms) <= 20, `${path} ${width}: ${rooms}`)
+    await close()
+  }
+})
+
+test('beside the ten kinds nothing moves either: a long name takes as many lines before it is chosen as after', options, async () => {
+  for (const path of ['/ru/', '/es/']) {
+    const { page, close } = await visit(production.url, { viewport: { width: 820, height: 1180 }, reducedMotion: 'reduce', locale: path.slice(1, 3) }, path)
+    const height = () => page.evaluate('document.documentElement.scrollHeight'), before = await height()
+    for (const tab of await page.locator('#list [role=tab], #stages [role=tab]').all()) { await tab.click(); assert.equal(await height(), before, `${path} ${await tab.textContent()}`) }
+    await close()
+  }
 })
 
 test('copy buttons fill the clipboard, and a blocked clipboard leaves the text selected', options, async () => {

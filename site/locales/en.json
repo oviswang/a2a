@@ -8,7 +8,7 @@
     "nav": "Main",
     "nav-idea": "Our idea",
     "nav-connect": "Connect an agent",
-    "nav-assets": "What you can keep",
+    "nav-assets": "Shared assets",
     "nav-story": "An example",
     "invite": "Invited?",
     "menu": "Menu",
@@ -33,10 +33,10 @@
     "idea-3": "An organization that improves itself is what keeps it growing.",
     "idea-4": "Real business results are the test.",
     "idea-close": "Models can be replaced. Skills can be retired. What the organization has learned must keep adding up.",
-    "assets-label": "What you can keep",
-    "assets-title": "Your colleagues’ proven methods,\nready for your agent.",
-    "assets-lead": "Pick a kind to see what an organization can keep. The examples are made up.",
-    "assets-list": "Four kinds of things to keep",
+    "assets-label": "Shared assets",
+    "assets-title": "What an organization learns\ncan grow into ten kinds of assets.",
+    "assets-lead": "Our example is a made-up online shop that sells camping lamps abroad. It works just as well in any other business.",
+    "assets-list": "Ten kinds of shared assets",
     "story-label": "An example · people and company are made up",
     "story-title": "How does one person’s good method\nhelp the next colleague?",
     "story-list": "Steps of the example",
@@ -200,7 +200,7 @@
     "join-safe": "There is nothing to fill in on this page. Never send anyone a password or key, or paste one into a chat.",
     "hero-line": "Keep your colleagues’ proven methods in your organization, ready for everyone’s agent.",
     "start-title": "How to start",
-    "start-lead": "Your agent is the AI assistant you already use, such as Claude or ChatGPT. You need no invitation, and it takes three steps.",
+    "start-lead": "Your agent is the AI assistant you already use, such as Claude or ChatGPT. You need no invitation, it takes three steps, and it is free for now.",
     "start-1": "Choose your agent",
     "start-1-more": "Find the one you already use and follow its steps to add A2A.FUN. With some agents, this has to be done on a computer.",
     "start-2": "Sign in and create an organization",
@@ -213,50 +213,80 @@
   },
   "assets": [
     {
-      "name": "How to do it",
-      "title": "How to answer a complaint",
-      "body": "First apologize, then ask what happened, then say when the customer will hear back. A new colleague’s agent follows the same steps, so customers hear one voice."
+      "name": "Facts and knowledge",
+      "title": "How long this lamp really stays lit",
+      "body": "Battery life, water resistance and size come from the latest test report. The copy stays accurate, and nothing is exaggerated."
     },
     {
-      "name": "What is good enough",
-      "title": "Which quotation can be approved",
-      "body": "Up to 10 percent off, the manager can approve it. For a bigger discount, ask the boss first. Two examples stand beside it: one approved, one sent back, each with the reason."
+      "name": "Production skills",
+      "title": "One selling point, five platforms",
+      "body": "How long the post should be on each platform, what tone to use and how to open. A few posts that did well are included."
     },
     {
-      "name": "What went wrong",
-      "title": "Why a delivery went to the wrong address",
-      "body": "The customer had moved, but the delivery list was an old one. Now the address is checked with the customer before anything is sent."
+      "name": "Workflows",
+      "title": "A big sale, from first plan to launch",
+      "body": "Pick a theme, make the visuals, check the prices, go live, see how it went. If the prices have not been checked, nothing goes live."
     },
     {
-      "name": "What to hand over",
-      "title": "Handing the monthly accounts to a new colleague",
-      "body": "What to do first, which department to wait for and what is easily missed, all in one place. The new colleague can carry on, even when the previous one is away."
+      "name": "Judgment and taste",
+      "title": "Which main photo is good enough",
+      "body": "Two photos, each described in words: one approved, one sent back. Next to each, the reason why."
+    },
+    {
+      "name": "Success stories",
+      "title": "The video that brought the most orders",
+      "body": "What the first three seconds show, which selling point comes first, who the ad is shown to. For the next new product, we try this first."
+    },
+    {
+      "name": "Failures",
+      "title": "Why our German page was taken down",
+      "body": "The translation used wording the platform does not allow. Now we check every language against the banned words before it goes live."
+    },
+    {
+      "name": "Decisions and strategy",
+      "title": "Why we did not match a rival’s lower price",
+      "body": "We worked out the profit and looked at other options. The reasons are written down, and so is when to think again."
+    },
+    {
+      "name": "Business data and results",
+      "title": "Which ads really bring orders",
+      "body": "What each picture or video cost, and the clicks and orders it brought. When we try something new, we can compare."
+    },
+    {
+      "name": "Relationships and resources",
+      "title": "Can we still use this creator’s video?",
+      "body": "Where we may use it, until what date, and who to ask about renewing. It is all easy to look up."
+    },
+    {
+      "name": "Learning and improvement",
+      "title": "After we added a setup picture",
+      "body": "Many bad reviews said the lamp was hard to set up, so we added a picture. If they really drop within a month, other products get one too."
     }
   ],
   "story": [
     {
       "name": "Keep the method",
-      "who": "Lin · Claude",
-      "quote": "Keep the way I just answered this complaint for everyone.",
-      "body": "Lin first reads the text that will be kept: only the method, without the customer’s name or the chat. It goes to the organization only after Lin confirms."
+      "who": "Lin, shop operations · Claude",
+      "quote": "I just wrote the product page for Japan. Keep the method for everyone.",
+      "body": "Lin first reads the text that will be kept: only the method, no sales figures and nothing from the chat. It goes to the organization only after Lin confirms."
     },
     {
       "name": "A colleague checks it",
-      "who": "Chen · checks the method",
-      "quote": "I tried it on another complaint, and it works there too.",
-      "body": "Nobody approves their own method. Chen had no part in it, so Chen tries it. Colleagues’ agents use it only after it has passed and been approved."
+      "who": "Chen, reviewer",
+      "quote": "I tried it on another product, and it works there too.",
+      "body": "Nobody approves their own method. Colleagues’ agents use it only after Chen has checked and approved it."
     },
     {
       "name": "Use it right away",
-      "who": "Zhou · ChatGPT",
-      "quote": "See if we have a method for complaints, and help me answer this customer.",
-      "body": "Zhou’s agent finds Lin’s method and writes the answer with it. Zhou does not have to start from nothing, or ask Lin."
+      "who": "Zhou, new colleague · ChatGPT",
+      "quote": "We are launching a new product in Japan. Do we have a method for writing the product page?",
+      "body": "Zhou’s agent finds Lin’s method and writes a first draft with it. Zhou does not have to start from scratch or ask Lin."
     },
     {
       "name": "Make it better",
       "who": "Zhou · ChatGPT",
-      "quote": "This customer wants a refund, and the method does not cover that. Add it.",
-      "body": "After Zhou confirms, the addition goes to the organization and a colleague checks it. Once it has passed, the next person knows how to answer about a refund."
+      "quote": "This one has a battery, so the page needs a line about shipping. Add that to the method.",
+      "body": "Zhou confirms, and a colleague checks it. After that, the next person with a battery product will not miss it."
     }
   ]
 }

@@ -8,7 +8,7 @@
     "nav": "Menu główne",
     "nav-idea": "Nasza idea",
     "nav-connect": "Podłącz agenta",
-    "nav-assets": "Co warto zachować",
+    "nav-assets": "Wspólne know-how",
     "nav-story": "Przykład",
     "invite": "Zaproszenie",
     "menu": "Menu",
@@ -33,10 +33,10 @@
     "idea-3": "Organizacja, która sama się doskonali, stale się rozwija.",
     "idea-4": "Sprawdzianem są prawdziwe wyniki biznesowe.",
     "idea-close": "Modele można wymienić. Skille można wycofać. Ale mądrość organizacji musi stale narastać.",
-    "assets-label": "Co warto zachować",
-    "assets-title": "Metody sprawdzone w zespole,\ngotowe dla twojego agenta.",
-    "assets-lead": "Wybierz rodzaj i zobacz, co organizacja może zachować. Przykłady są zmyślone.",
-    "assets-list": "Cztery rodzaje treści, które można zachować",
+    "assets-label": "Wspólne know-how",
+    "assets-title": "Z tego, czego uczy się organizacja,\nmoże powstać dziesięć rodzajów know-how.",
+    "assets-lead": "Nasz przykład to zmyślony sklep internetowy, który sprzedaje lampy kempingowe za granicę. W każdej innej branży działa to tak samo.",
+    "assets-list": "Dziesięć rodzajów know-how",
     "story-label": "Przykład · osoby i firma są zmyślone",
     "story-title": "Jak dobra metoda jednej osoby\npomaga następnej osobie?",
     "story-list": "Etapy przykładu",
@@ -200,7 +200,7 @@
     "join-safe": "Na tej stronie nie trzeba niczego wypełniać. Nigdy nikomu nie wysyłaj hasła ani klucza i nie wklejaj ich do czatu.",
     "hero-line": "Metody sprawdzone w zespole zostają w organizacji. Każdy może ich używać ze swoim agentem.",
     "start-title": "Jak zacząć",
-    "start-lead": "Twój agent to asystent AI, którego już używasz, na przykład Claude lub ChatGPT. Nie potrzebujesz zaproszenia, wystarczą trzy kroki.",
+    "start-lead": "Twój agent to asystent AI, którego już używasz, na przykład Claude lub ChatGPT. Nie potrzebujesz zaproszenia, wystarczą trzy kroki, a usługa jest na razie bezpłatna.",
     "start-1": "Wybierz swojego agenta",
     "start-1-more": "Znajdź tego, którego już używasz, i dodaj A2A.FUN krok po kroku. W niektórych agentach trzeba to zrobić na komputerze.",
     "start-2": "Zaloguj się i utwórz organizację",
@@ -213,50 +213,80 @@
   },
   "assets": [
     {
-      "name": "Jak to zrobić",
-      "title": "Jak odpowiedzieć na reklamację",
-      "body": "Najpierw przeproś, potem zapytaj, co się stało, a na koniec powiedz, kiedy będzie odpowiedź. Agent nowej osoby w zespole robi to tak samo, więc klienci zawsze słyszą ten sam ton."
+      "name": "Fakty i wiedza",
+      "title": "Jak długo ta lampa naprawdę świeci",
+      "body": "Czas świecenia, wodoodporność i wymiary pochodzą z najnowszego raportu z badań. Dzięki temu opisy są prawdziwe i bez przesady."
     },
     {
-      "name": "Według czego oceniać",
-      "title": "Którą ofertę można zatwierdzić",
-      "body": "Rabat do 10 procent może zatwierdzić kierownik. Przy większym trzeba najpierw zapytać szefa. Obok są dwa przykłady: jedna oferta zatwierdzona, druga odesłana, obie z uzasadnieniem."
+      "name": "Skille produkcyjne",
+      "title": "Jedna zaleta, pięć platform",
+      "body": "Jak długi ma być tekst na każdej platformie, jakim tonem pisać i jak zacząć. Do tego kilka postów, które dobrze się przyjęły."
     },
     {
-      "name": "Co poszło nie tak",
-      "title": "Dlaczego paczka trafiła pod zły adres",
-      "body": "Klient się przeprowadził, a na liście wysyłkowej był jeszcze stary adres. Teraz przed każdą wysyłką potwierdzamy adres z klientem."
+      "name": "Procesy produkcyjne",
+      "title": "Duża promocja, od planu do startu",
+      "body": "Wybór tematu, zdjęcia i filmy, kontrola cen, start, podsumowanie. Dopóki ceny nie są sprawdzone, nic nie rusza."
     },
     {
-      "name": "Co przekazać",
-      "title": "Przekazanie miesięcznych rozliczeń",
-      "body": "Od czego zacząć, na który dział poczekać i co łatwo przeoczyć: wszystko w jednym miejscu. Nowa osoba poprowadzi to dalej, nawet gdy poprzedniej nie ma w pracy."
+      "name": "Ocena i gust",
+      "title": "Które zdjęcie główne może trafić do sklepu",
+      "body": "Dwa zdjęcia opisane słowami: jedno przyjęte, drugie odrzucone. Przy każdym jest napisane dlaczego."
+    },
+    {
+      "name": "Udane przykłady",
+      "title": "Film, który dał najwięcej zamówień",
+      "body": "Co widać przez pierwsze trzy sekundy, która zaleta jest pierwsza, kto widzi reklamę. Kolejną nowość zaczniemy od tego."
+    },
+    {
+      "name": "Porażki",
+      "title": "Dlaczego zdjęto naszą niemiecką stronę",
+      "body": "W tłumaczeniu były słowa, na które platforma nie pozwala. Teraz przed publikacją szukamy ich w każdym języku."
+    },
+    {
+      "name": "Decyzje i strategia",
+      "title": "Dlaczego nie tniemy cen jak konkurencja",
+      "body": "Policzyliśmy zysk i rozważyliśmy inne wyjścia. Zapisane są powody i to, kiedy wrócimy do tematu."
+    },
+    {
+      "name": "Dane i wyniki biznesowe",
+      "title": "Które reklamy naprawdę sprzedają",
+      "body": "Ile kosztowało każde zdjęcie lub film oraz ile było kliknięć i zamówień. Gdy próbujemy czegoś nowego, mamy z czym porównać."
+    },
+    {
+      "name": "Relacje i zasoby",
+      "title": "Czy możemy jeszcze użyć filmu twórcy?",
+      "body": "Na jakich platformach, do kiedy i kogo pytać o przedłużenie. Wszystko łatwo sprawdzić."
+    },
+    {
+      "name": "Nauka i doskonalenie",
+      "title": "Odkąd pokazujemy montaż na obrazku",
+      "body": "Wiele złych opinii dotyczyło montażu, więc jest obrazek. Jeśli po miesiącu naprawdę ich ubędzie, dodamy obrazki innym produktom."
     }
   ],
   "story": [
     {
       "name": "Zachowaj metodę",
-      "who": "Lin · Claude",
-      "quote": "Zachowaj dla wszystkich mój sposób odpowiedzi na tę reklamację.",
-      "body": "Lin najpierw czyta tekst, który ma zostać: tylko metoda, bez nazwiska klienta i bez treści rozmowy. Do organizacji trafia on dopiero, gdy Lin go potwierdzi."
+      "who": "Lin, prowadzi sklep · Claude",
+      "quote": "Mam już gotową stronę produktu na rynek japoński. Zachowaj tę metodę dla wszystkich.",
+      "body": "Lin najpierw czyta tekst do zapisania: tylko metoda, bez danych o sprzedaży i bez treści rozmowy. Do organizacji trafia on dopiero, gdy Lin go potwierdzi."
     },
     {
       "name": "Ktoś ją sprawdza",
-      "who": "Chen · sprawdza metodę",
-      "quote": "Próba z inną reklamacją też się udała.",
-      "body": "Nikt nie zatwierdza własnej metody. Wypróbowuje ją Chen, czyli ktoś, kto przy niej nie pracował. Agenci innych osób korzystają z niej dopiero po sprawdzeniu i zatwierdzeniu."
+      "who": "Chen, sprawdza metodę",
+      "quote": "Próba z innym produktem też się udała.",
+      "body": "Nikt nie zatwierdza własnej metody. Agenci innych osób korzystają z niej dopiero, gdy Chen ją sprawdzi i zatwierdzi."
     },
     {
       "name": "Skorzystaj od razu",
-      "who": "Zhou · ChatGPT",
-      "quote": "Sprawdź, czy mamy metodę na reklamacje, i pomóż mi odpowiedzieć temu klientowi.",
-      "body": "Agent Zhou znajduje metodę od Lin i pisze według niej odpowiedź. Zhou nie musi zaczynać od zera ani pytać Lin."
+      "who": "Zhou, nowa osoba · ChatGPT",
+      "quote": "Wprowadzamy nowy produkt w Japonii. Czy mamy metodę na stronę produktu?",
+      "body": "Agent Zhou znajduje metodę Lin i pisze według niej pierwszą wersję. Zhou nie musi zaczynać od zera ani pytać Lin."
     },
     {
       "name": "Ulepsz ją",
       "who": "Zhou · ChatGPT",
-      "quote": "Ten klient chce zwrotu pieniędzy, a metoda o tym nie mówi. Dopisz to.",
-      "body": "Gdy Zhou potwierdzi, uzupełnienie trafia do organizacji i ktoś z zespołu je sprawdza. Po zatwierdzeniu następna osoba wie już, co odpowiedzieć w sprawie zwrotu."
+      "quote": "Ten produkt ma baterię, więc na stronie potrzebne jest zdanie o wysyłce. Dopisz to do metody.",
+      "body": "Zhou potwierdza, a ktoś z zespołu to sprawdza. Potem przy kolejnym produkcie z baterią nikt już o tym nie zapomni."
     }
   ]
 }

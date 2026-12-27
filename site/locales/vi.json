@@ -8,7 +8,7 @@
     "nav": "Điều hướng chính",
     "nav-idea": "Triết lý",
     "nav-connect": "Kết nối AI agent",
-    "nav-assets": "Giữ lại những gì",
+    "nav-assets": "Tài sản tổ chức",
     "nav-story": "Ví dụ",
     "invite": "Có lời mời?",
     "menu": "Menu",
@@ -33,10 +33,10 @@
     "idea-3": "Tổ chức tự hoàn thiện là cơ chế để phát triển liên tục.",
     "idea-4": "Kết quả kinh doanh thực tế là thước đo.",
     "idea-close": "Mô hình có thể thay, Skill có thể bỏ, nhưng trí tuệ của tổ chức phải được tích lũy không ngừng.",
-    "assets-label": "Giữ lại những gì",
-    "assets-title": "Cách làm đồng nghiệp đã kiểm chứng,\nAI agent của bạn cũng dùng được.",
-    "assets-lead": "Chọn một loại để xem tổ chức có thể giữ lại những gì. Các ví dụ đều là hư cấu.",
-    "assets-list": "Bốn loại nội dung có thể giữ lại",
+    "assets-label": "Tài sản tổ chức",
+    "assets-title": "Trí tuệ của tổ chức\ncó thể tích lũy thành mười loại tài sản.",
+    "assets-lead": "Ví dụ ở đây là một shop online hư cấu, bán đèn cắm trại ra nước ngoài. Ngành khác cũng dùng được như vậy.",
+    "assets-list": "Mười loại tài sản",
     "story-label": "Ví dụ · nhân vật và công ty đều là hư cấu",
     "story-title": "Cách làm hay của một người\ngiúp gì cho đồng nghiệp tiếp theo?",
     "story-list": "Các bước của ví dụ",
@@ -200,7 +200,7 @@
     "join-safe": "Bạn không cần điền gì trên trang này. Đừng bao giờ gửi mật khẩu hay khóa bí mật cho bất kỳ ai, cũng đừng dán vào đoạn chat.",
     "hero-line": "Giữ lại cho tổ chức những cách làm hay đồng nghiệp đã kiểm chứng, để AI agent của ai cũng dùng được.",
     "start-title": "Cách bắt đầu",
-    "start-lead": "AI agent là trợ lý AI bạn vẫn dùng hằng ngày, như Claude hay ChatGPT. Không cần lời mời, bạn có thể tự bắt đầu chỉ với ba bước.",
+    "start-lead": "AI agent là trợ lý AI bạn vẫn dùng hằng ngày, như Claude hay ChatGPT. Không cần lời mời, bạn có thể tự bắt đầu chỉ với ba bước, hiện đang miễn phí.",
     "start-1": "Chọn AI agent của bạn",
     "start-1-more": "Tìm AI agent bạn đang dùng và làm theo các bước để thêm A2A.FUN. Một số AI agent phải thêm trên máy tính.",
     "start-2": "Đăng nhập và tạo tổ chức",
@@ -213,50 +213,80 @@
   },
   "assets": [
     {
-      "name": "Cách làm",
-      "title": "Trả lời khiếu nại của khách thế nào",
-      "body": "Xin lỗi trước, hỏi rõ sự việc, rồi báo khi nào sẽ có câu trả lời. AI agent của đồng nghiệp mới cũng viết theo các bước đó, nên dù ai trả lời, khách cũng nhận được cùng một cách ứng xử."
+      "name": "Dữ kiện và kiến thức",
+      "title": "Đèn này thực sự sáng được bao lâu",
+      "body": "Thời lượng pin, khả năng chống nước và kích thước đều theo báo cáo kiểm định mới nhất. Bài viết không sai, cũng không nói quá."
     },
     {
-      "name": "Tiêu chí",
-      "title": "Báo giá thế nào thì được duyệt",
-      "body": "Giảm giá không quá 10% thì trưởng phòng có quyền duyệt. Giảm nhiều hơn thì phải hỏi giám đốc trước. Kèm theo là hai ví dụ, một được duyệt và một bị trả lại, đều ghi rõ lý do."
+      "name": "Kỹ năng sản xuất",
+      "title": "Một điểm mạnh, viết cho năm nền tảng",
+      "body": "Mỗi nền tảng nên viết dài bao nhiêu, giọng văn thế nào, mở đầu ra sao. Kèm vài bài từng đạt hiệu quả tốt."
     },
     {
-      "name": "Lỗi đã gặp",
-      "title": "Vì sao lần trước giao nhầm địa chỉ",
-      "body": "Khách đã đổi địa chỉ, nhưng người gửi hàng vẫn xem bảng cũ. Giờ đây, trước khi gửi hàng, luôn xác nhận lại địa chỉ với khách."
+      "name": "Quy trình sản xuất",
+      "title": "Một đợt sale lớn, từ kế hoạch đến mở bán",
+      "body": "Chọn chủ đề, làm hình ảnh và video, kiểm tra giá, mở bán, rồi rút kinh nghiệm. Chưa kiểm tra giá thì chưa mở bán."
     },
     {
-      "name": "Điều cần bàn giao",
-      "title": "Giao việc đối chiếu sổ sách hằng tháng",
-      "body": "Làm gì trước, phải chờ phòng ban nào, chỗ nào dễ bỏ sót, tất cả được ghi ở một nơi. Người cũ vắng mặt, đồng nghiệp mới vẫn làm tiếp được."
+      "name": "Tiêu chí và gu thẩm mỹ",
+      "title": "Ảnh chính thế nào thì được đăng",
+      "body": "Lưu phần mô tả hai tấm ảnh: một tấm được duyệt, một tấm bị trả lại. Bên cạnh ghi rõ lý do."
+    },
+    {
+      "name": "Trường hợp thành công",
+      "title": "Video mang về nhiều đơn nhất",
+      "body": "Ba giây đầu quay gì, nói điểm mạnh nào trước, chạy quảng cáo cho ai, đều được ghi lại. Sản phẩm mới tiếp theo sẽ thử theo cách này trước."
+    },
+    {
+      "name": "Bài học thất bại",
+      "title": "Vì sao trang sản phẩm ở Đức bị gỡ",
+      "body": "Bản dịch dùng cách nói mà sàn không cho phép. Giờ đây, ngôn ngữ nào cũng được đối chiếu với danh sách từ cấm trước khi đăng."
+    },
+    {
+      "name": "Quyết định và chiến lược",
+      "title": "Vì sao không giảm giá theo đối thủ",
+      "body": "Đã tính lợi nhuận và cân nhắc những cách khác. Lý do được ghi rõ, kèm thời điểm sẽ xem xét lại."
+    },
+    {
+      "name": "Số liệu, kết quả kinh doanh",
+      "title": "Quảng cáo nào thực sự ra đơn",
+      "body": "Ghi lại chi phí, lượt nhấp và số đơn của từng ảnh, từng video. Khi thử cách làm mới, có ngay số liệu để so sánh."
+    },
+    {
+      "name": "Quan hệ và nguồn lực",
+      "title": "Video của KOC này còn dùng được không",
+      "body": "Được dùng trên nền tảng nào, đến ngày nào, muốn gia hạn thì hỏi ai: tra là thấy."
+    },
+    {
+      "name": "Học hỏi và cải tiến",
+      "title": "Sau khi thêm một ảnh hướng dẫn lắp",
+      "body": "Nhiều đánh giá xấu chê khó lắp, nên trang sản phẩm có thêm một ảnh. Sau một tháng, bớt chê thật thì mới áp dụng cho sản phẩm khác."
     }
   ],
   "story": [
     {
       "name": "Giữ lại cách làm",
-      "who": "Lin · Claude",
-      "quote": "Lưu lại cách tôi vừa trả lời khiếu nại này cho mọi người cùng dùng.",
-      "body": "Lin đọc trước đoạn sẽ được giữ lại: chỉ có cách làm, không có tên khách hàng hay nội dung chat. Chỉ sau khi Lin xác nhận, đoạn này mới được chuyển tới tổ chức."
+      "who": "Lin, vận hành shop · Claude",
+      "quote": "Lưu lại cách tôi vừa viết trang sản phẩm cho thị trường Nhật để mọi người cùng dùng.",
+      "body": "Lin đọc trước đoạn sẽ được giữ lại: chỉ có cách làm, không có số liệu bán hàng hay nội dung chat. Chỉ sau khi Lin xác nhận, đoạn này mới được chuyển tới tổ chức."
     },
     {
       "name": "Đồng nghiệp kiểm tra",
-      "who": "Chen · người kiểm tra",
-      "quote": "Tôi thử với một khiếu nại khác, cũng dùng tốt.",
-      "body": "Không ai tự duyệt cách làm của chính mình. Chen không tham gia viết, nên Chen sẽ dùng thử. Cách làm phải đạt kiểm tra và được phê duyệt thì AI agent của mọi người trong tổ chức mới dùng đến."
+      "who": "Chen, người kiểm tra",
+      "quote": "Tôi thử với một sản phẩm khác, cũng dùng tốt.",
+      "body": "Không ai tự duyệt cách làm của chính mình. Chen kiểm tra và phê duyệt xong, AI agent của mọi người mới dùng đến."
     },
     {
       "name": "Dùng được ngay",
-      "who": "Zhou · ChatGPT",
-      "quote": "Xem mình có cách trả lời khiếu nại nào không, rồi giúp tôi trả lời khách này.",
-      "body": "AI agent của Zhou tìm thấy cách làm của Lin và viết câu trả lời theo đó. Zhou không phải mò mẫm từ đầu, cũng không cần hỏi Lin."
+      "who": "Zhou, người mới · ChatGPT",
+      "quote": "Sắp bán sản phẩm mới ở Nhật, bên mình có cách viết trang sản phẩm nào chưa?",
+      "body": "AI agent của Zhou tìm thấy cách làm của Lin và viết bản nháp theo đó. Zhou không phải mò mẫm từ đầu, cũng không cần hỏi Lin."
     },
     {
       "name": "Càng dùng càng tốt",
       "who": "Zhou · ChatGPT",
-      "quote": "Khách này muốn hoàn tiền mà cách làm chưa nói đến. Bổ sung thêm giúp tôi.",
-      "body": "Sau khi Zhou xác nhận, phần bổ sung được chuyển tới tổ chức và một đồng nghiệp kiểm tra. Khi đã đạt, người sau gặp yêu cầu hoàn tiền sẽ biết trả lời thế nào."
+      "quote": "Sản phẩm này có pin, phải thêm một câu về vận chuyển. Bổ sung vào cách làm giúp tôi.",
+      "body": "Sau khi Zhou xác nhận và đồng nghiệp kiểm tra đạt, người sau viết về sản phẩm có pin sẽ không bỏ sót câu này."
     }
   ]
 }

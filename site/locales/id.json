@@ -8,7 +8,7 @@
     "nav": "Navigasi utama",
     "nav-idea": "Gagasan",
     "nav-connect": "Hubungkan agen",
-    "nav-assets": "Yang bisa disimpan",
+    "nav-assets": "Aset organisasi",
     "nav-story": "Contoh",
     "invite": "Ada undangan?",
     "menu": "Menu",
@@ -33,10 +33,10 @@
     "idea-3": "Organisasi yang mampu mengembangkan diri adalah mesin pertumbuhan berkelanjutan.",
     "idea-4": "Hasil bisnis yang nyata adalah tolok ukurnya.",
     "idea-close": "Model bisa diganti, Skill bisa ditinggalkan, tetapi kecerdasan organisasi harus terus bertambah.",
-    "assets-label": "Yang bisa disimpan",
-    "assets-title": "Metode teruji dari rekan kerja,\nagen AI Anda pun bisa memakainya.",
-    "assets-lead": "Pilih satu jenis dan lihat apa yang bisa disimpan organisasi. Semua contohnya rekaan.",
-    "assets-list": "Empat jenis hal yang bisa disimpan",
+    "assets-label": "Aset organisasi",
+    "assets-title": "Apa yang dipelajari organisasi\nbisa menjadi sepuluh jenis aset.",
+    "assets-lead": "Contohnya toko online rekaan yang menjual lampu kemah ke luar negeri. Untuk bidang usaha lain pun sama bergunanya.",
+    "assets-list": "Sepuluh jenis aset organisasi",
     "story-label": "Contoh · orang dan perusahaannya rekaan",
     "story-title": "Bagaimana metode bagus satu orang\nmembantu rekan berikutnya?",
     "story-list": "Tahapan contoh",
@@ -200,7 +200,7 @@
     "join-safe": "Tidak ada yang perlu diisi di halaman ini. Jangan pernah mengirim kata sandi atau kunci rahasia kepada siapa pun, atau menempelkannya di percakapan.",
     "hero-line": "Metode yang diuji rekan kerja tersimpan di organisasi, siap dipakai agen AI semua orang.",
     "start-title": "Cara memulai",
-    "start-lead": "Agen AI adalah asisten AI yang biasa Anda pakai, misalnya Claude atau ChatGPT. Tanpa undangan pun Anda bisa mulai sendiri, cukup tiga langkah.",
+    "start-lead": "Agen AI adalah asisten AI yang biasa Anda pakai, misalnya Claude atau ChatGPT. Tanpa undangan pun Anda bisa mulai sendiri, cukup tiga langkah, dan saat ini gratis.",
     "start-1": "Pilih agen AI Anda",
     "start-1-more": "Cari yang biasa Anda pakai, lalu ikuti langkahnya untuk menambahkan A2A.FUN. Beberapa agen AI harus ditambahkan lewat komputer.",
     "start-2": "Login dan buat organisasi",
@@ -213,50 +213,80 @@
   },
   "assets": [
     {
-      "name": "Metode kerja",
-      "title": "Cara menjawab keluhan pelanggan",
-      "body": "Minta maaf dulu, tanyakan apa yang terjadi, lalu sampaikan kapan pelanggan akan mendapat jawaban. Agen AI rekan baru mengikuti langkah yang sama, jadi gaya bicaranya ke pelanggan tetap sama."
+      "name": "Fakta dan pengetahuan",
+      "title": "Berapa lama lampu ini benar-benar menyala",
+      "body": "Daya tahan baterai, ketahanan air, dan ukuran mengikuti laporan uji terbaru. Jadi, teks promosi tidak salah atau berlebihan."
     },
     {
-      "name": "Standar penilaian",
-      "title": "Penawaran harga yang boleh disetujui",
-      "body": "Diskon sampai 10 persen boleh disetujui manajer. Lebih dari itu, tanya atasan dulu. Ada dua contoh di sampingnya: satu disetujui, satu dikembalikan, lengkap dengan alasannya."
+      "name": "Skill produksi",
+      "title": "Satu keunggulan, teks untuk lima platform",
+      "body": "Panjang teks, gaya bahasa, dan kalimat pembuka di tiap platform. Ada beberapa contoh yang hasilnya bagus."
     },
     {
-      "name": "Kesalahan yang lalu",
-      "title": "Mengapa kiriman sampai ke alamat yang salah",
-      "body": "Pelanggan sudah pindah alamat, tetapi bagian pengiriman masih memakai daftar lama. Sekarang alamat dipastikan dulu ke pelanggan sebelum barang dikirim."
+      "name": "Alur kerja produksi",
+      "title": "Promo besar, dari rencana sampai tayang",
+      "body": "Tentukan tema, siapkan foto dan video, cek harga, tayangkan, lalu evaluasi. Kalau harga belum dicek, promo tidak ditayangkan."
     },
     {
-      "name": "Catatan serah terima",
-      "title": "Menyerahkan pembukuan bulanan ke rekan baru",
-      "body": "Apa yang dikerjakan dulu, bagian mana yang harus ditunggu, dan apa yang mudah terlewat, semuanya di satu tempat. Rekan baru bisa melanjutkan, meskipun rekan yang lama sedang tidak ada."
+      "name": "Penilaian dan selera",
+      "title": "Foto utama seperti apa yang layak tayang",
+      "body": "Ada keterangan tentang dua foto: satu lolos, satu dikembalikan. Di sampingnya tertulis alasannya."
+    },
+    {
+      "name": "Contoh keberhasilan",
+      "title": "Video dengan pesanan terbanyak",
+      "body": "Isi tiga detik pertama, keunggulan yang disebut dulu, dan target penontonnya. Untuk produk baru berikutnya, kami coba cara ini dulu."
+    },
+    {
+      "name": "Pelajaran dari kegagalan",
+      "title": "Mengapa halaman di Jerman dihapus",
+      "body": "Terjemahannya memakai kata yang dilarang platform. Kini tiap bahasa dicek dengan daftar kata terlarang sebelum tayang."
+    },
+    {
+      "name": "Keputusan dan strategi",
+      "title": "Mengapa kami tidak ikut menurunkan harga",
+      "body": "Labanya sudah dihitung, pilihan lain juga sudah dipertimbangkan. Alasannya dicatat, begitu pula kapan perlu ditinjau lagi."
+    },
+    {
+      "name": "Data dan hasil bisnis",
+      "title": "Iklan yang benar-benar menghasilkan pesanan",
+      "body": "Biaya, klik, dan pesanan dari setiap foto atau video iklan dicatat. Saat mencoba cara baru, hasilnya bisa dibandingkan."
+    },
+    {
+      "name": "Relasi dan sumber daya",
+      "title": "Video kreator ini masih boleh dipakai?",
+      "body": "Boleh di platform mana, sampai kapan, dan siapa yang dihubungi untuk perpanjangan. Semuanya mudah dicari."
+    },
+    {
+      "name": "Pembelajaran dan perbaikan",
+      "title": "Setelah gambar cara pasang ditambahkan",
+      "body": "Banyak ulasan buruk soal cara pasang, jadi kami tambah gambar. Kalau sebulan lagi memang berkurang, produk lain menyusul."
     }
   ],
   "story": [
     {
       "name": "Simpan metode",
-      "who": "Lin · Claude",
-      "quote": "Simpan cara menjawab keluhan tadi untuk semua orang.",
-      "body": "Lin membaca dulu teks yang akan disimpan: hanya caranya, tanpa nama pelanggan dan tanpa isi percakapan. Teks itu baru masuk ke organisasi setelah Lin mengonfirmasi."
+      "who": "Lin, operasional toko · Claude",
+      "quote": "Simpan cara menulis halaman produk untuk Jepang tadi, supaya semua orang bisa pakai.",
+      "body": "Lin membaca dulu teks yang akan disimpan: hanya caranya, tanpa data penjualan dan tanpa isi percakapan. Teks itu baru masuk ke organisasi setelah Lin mengonfirmasi."
     },
     {
       "name": "Diperiksa rekan",
-      "who": "Chen · memeriksa metode",
-      "quote": "Saya coba untuk keluhan lain, ternyata cocok juga.",
-      "body": "Tidak ada yang boleh menyetujui metodenya sendiri. Chen tidak ikut membuatnya, jadi Chen yang mencobanya. Agen AI rekan-rekan hanya memakai metode itu setelah lolos pemeriksaan dan disetujui."
+      "who": "Chen, pemeriksa",
+      "quote": "Saya coba untuk produk lain, ternyata cocok juga.",
+      "body": "Tidak ada yang boleh menyetujui metodenya sendiri. Setelah Chen memeriksa dan menyetujuinya, barulah agen AI rekan-rekan memakai metode itu."
     },
     {
       "name": "Langsung dipakai",
-      "who": "Zhou · ChatGPT",
-      "quote": "Coba lihat apakah kita punya metode untuk keluhan, lalu bantu saya membalas pelanggan ini.",
-      "body": "Agen AI Zhou menemukan metode Lin dan menulis jawabannya dengan cara itu. Zhou tidak perlu mulai dari nol atau bertanya kepada Lin."
+      "who": "Zhou, rekan baru · ChatGPT",
+      "quote": "Kita mau menjual produk baru di Jepang. Ada metode untuk menulis halaman produknya?",
+      "body": "Agen AI Zhou menemukan metode Lin dan menulis draf pertama dengan cara itu. Zhou tidak perlu mulai dari nol atau bertanya kepada Lin."
     },
     {
       "name": "Makin baik",
       "who": "Zhou · ChatGPT",
-      "quote": "Pelanggan ini minta uangnya kembali, tetapi metodenya belum membahas itu. Tolong tambahkan.",
-      "body": "Setelah Zhou mengonfirmasi, tambahannya masuk ke organisasi dan diperiksa seorang rekan. Begitu lolos, orang berikutnya tahu cara menjawab permintaan pengembalian uang."
+      "quote": "Produk ini pakai baterai, jadi perlu satu kalimat tentang pengiriman. Tolong tambahkan ke metodenya.",
+      "body": "Zhou mengonfirmasi, lalu seorang rekan memeriksanya. Begitu lolos, orang berikutnya yang menulis tentang produk berbaterai tidak akan melewatkannya."
     }
   ]
 }

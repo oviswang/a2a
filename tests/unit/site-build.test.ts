@@ -212,12 +212,13 @@ test('after connecting one reads what to try, what to do in an organization that
   assert.match(textOf('zh-CN')['after-keep']!, /看过全文并确认以后，才会交给组织/); assert.match(textOf('en')['after-keep']!, /only after you have read all of it and confirmed/)
 })
 
-test('beside the steps for connecting stands what is sent and what it costs, as the privacy policy and the terms have it', () => {
+test('the join page says what is sent and what it costs, the front page only that it is free, as the privacy policy and the terms have it', () => {
   const out = join(tempDir(), 'out'); assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: REAL }).code, 0)
   for (const lang of ['zh-CN', ...LANGS]) for (const file of ['index.html', 'agents/index.html', 'join/index.html']) {
-    const html = readFileSync(join(out, lang === 'zh-CN' ? '' : lang, file), 'utf8'), text = textOf(lang), said = html.split('<p class="before">'); assert.equal(said.length, 2, `${lang} ${file}`)
-    for (const key of ['connect-private', 'connect-free']) assert.ok(said[1]!.split('</p>')[0]!.includes(seen(text[key]!)), `${lang} ${file} ${key}`)
+    const html = readFileSync(join(out, lang === 'zh-CN' ? '' : lang, file), 'utf8'), text = textOf(lang), said = html.split('<p class="before">'), here = file.startsWith('join'); assert.equal(said.length, here ? 2 : 1, `${lang} ${file}`)
+    for (const key of ['connect-private', 'connect-free']) assert.equal((here ? said[1]!.split('</p>')[0]! : html).includes(seen(text[key]!)), here, `${lang} ${file} ${key}`)
   }
+  for (const [lang, free] of [['', /<p>[^<]*只要三步，目前免费。<\/p>\n<ol>/], ['en', /<p>[^<]*it is free for now\.<\/p>\n<ol>/]] as const) assert.match(readFileSync(join(out, lang, 'index.html'), 'utf8').split('<section id="start"')[1]!, free)
   assert.deepEqual([textOf('zh-CN')['connect-private'], textOf('zh-CN')['connect-free']], ['你的对话和文件不会自动发给我们。', '服务刚推出，目前免费。'])
   const terms = readFileSync(join(ROOT, 'site/terms/index.html'), 'utf8'), policy = readFileSync(join(ROOT, 'site/privacy/index.html'), 'utf8')
   assert.match(terms, /服务刚推出，目前免费/); assert.match(terms, /new, free of charge for now/); assert.match(policy, /不会发送对话、文件和代码/); assert.match(policy, /does not send conversations, files or code/)
@@ -467,6 +468,36 @@ test('every language is published whole, points to the others, and makes the sam
   }
 })
 
+type Shown = { assets: { name: string; title: string; body: string }[]; story: { name: string; who: string; quote: string; body: string }[]; text: Record<string, string> }
+const shown = (lang: string) => JSON.parse(readFileSync(join(ROOT, `site/locales/${lang}.json`), 'utf8')) as Shown
+
+test('an organization keeps ten kinds of assets, each with one example, on the website and in the README alike', () => {
+  const NAMES = ['企业事实与知识', '生产技能', '生产流程', '判断标准与审美', '成功案例', '失败经验', '决策与战略', '业务数据与结果', '组织关系与资源', '组织学习与改进']
+  assert.deepEqual(shown('zh-CN').assets.map(a => a.name), NAMES)
+  for (const lang of ['zh-CN', ...LANGS]) {
+    const { assets } = shown(lang)
+    assert.equal(assets.length, 10, lang)
+    for (const what of ['name', 'title', 'body'] as const) assert.equal(new Set(assets.map(a => a[what])).size, 10, `${lang} ${what}`)
+  }
+  for (const key of ['nav-assets', 'assets-label']) assert.equal(shown('zh-CN').text[key], '组织资产'); assert.equal(shown('zh-CN').text['assets-title'], '组织的智慧，\n可以积累成十类资产。')
+  for (const [file, lang] of [['README.md', 'en'], ['README.zh-CN.md', 'zh-CN']] as const) {
+    const rows = [...readFileSync(join(ROOT, file), 'utf8').matchAll(/^\| \*\*([^*]+)\*\* \| [^|]+ \|$/gm)].map(m => m[1])
+    assert.deepEqual(rows, shown(lang).assets.map(a => a.name), file)
+  }
+  // One invented shop runs through all ten and the story. That it is invented, and that this is not only for shops, is said once, above them.
+  assert.equal(shown('zh-CN').text['assets-lead'], '以一家卖露营灯的跨境电商团队为例，内容是虚构的。别的行业也一样用。')
+  assert.match(shown('en').text['assets-lead']!, /made-up.*camping lamps.*any other business/)
+  assert.match(JSON.stringify(shown('zh-CN').story), /日本站商品页/); assert.match(JSON.stringify(shown('en').story), /product page for Japan/)
+  // The service keeps texts, so the example of a photo speaks of its description.
+  assert.match(shown('zh-CN').assets[3]!.body, /两张图的说明/); assert.match(shown('en').assets[3]!.body, /photos, each described in words/)
+})
+
+test('no example of an asset and no step of the story is left in English', () => {
+  const { assets: english, story } = shown('en')
+  for (const lang of LANGS.filter(l => l !== 'en')) assert.deepEqual(shown(lang).assets.flatMap((a, i) => (['name', 'title', 'body'] as const).filter(k => a[k] === english[i]![k]).map(k => `assets.${i}.${k}`)), [], lang)
+  for (const lang of LANGS.filter(l => l !== 'en')) assert.deepEqual(shown(lang).story.flatMap((a, i) => (['name', 'quote', 'body'] as const).filter(k => a[k] === story[i]![k]).map(k => `story.${i}.${k}`)), [], lang)
+})
+
 test('no translation is left in English, and every one keeps the names of our own tools and settings', () => {
   const texts = (lang: string) => (JSON.parse(readFileSync(join(ROOT, `site/locales/${lang}.json`), 'utf8')) as { text: Record<string, string> }).text, english = texts('en')
   for (const lang of LANGS.filter(l => l !== 'en')) {
@@ -522,7 +553,7 @@ test('the privacy policy and the terms promise no more than the service does, th
 test('a language that lacks a text, adds one or loses a placeholder stops the build', () => {
   for (const [change, message] of [
     [(d: any) => { delete d.text['privacy-1'] }, /lacks text\.privacy-1/], [(d: any) => { d.text.extra = 'x' }, /has text\.extra/], [(d: any) => { d.text.promise = '' }, /text\.promise is empty/],
-    [(d: any) => { d.text['closed-text'] = 'x' }, /must keep \{client\}/], [(d: any) => { d.assets.pop() }, /lacks assets\.3/], [(d: any) => { d.lang = 'zh-CN' }, /says it is "zh-CN"/],
+    [(d: any) => { d.text['closed-text'] = 'x' }, /must keep \{client\}/], [(d: any) => { d.assets.pop() }, /lacks assets\.9/], [(d: any) => { d.lang = 'zh-CN' }, /says it is "zh-CN"/],
   ] as const) {
     const root = copyOfSources(), out = join(root, 'out'), file = join(root, 'site/locales/en.json'), data = JSON.parse(readFileSync(file, 'utf8'))
     change(data); writeFileSync(file, JSON.stringify(data))

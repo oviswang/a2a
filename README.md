@@ -22,7 +22,7 @@ People get better with their agents every day, but what they learn stays in thei
 
 <img src="docs/media/loop-en.jpg" width="100%" alt="Four steps in a loop. Share: you choose what is worth keeping, read exactly what will be sent, and confirm it. Verify: a colleague who did not write it tries it on new work. Reuse: the next person asks their own agent and finds the version that fits. Improve: results and mistakes come back as evidence for a better version.">
 
-An example, with made-up people. Lin has a good way to answer a customer complaint and keeps it for the organization: only the method, without the customer's name or the chat. Chen, who had no part in it, tries it on another complaint and approves it. When Zhou has to answer a complaint, Zhou's own agent finds the method and writes the answer with it. The customer wants a refund, which the method does not cover, so Zhou adds that, and a colleague checks it again.
+An example, with made-up people. Lin has a good way to write a product page for Japan and keeps it for the organization: only the method, no sales figures and nothing from the chat. Chen, who had no part in it, tries it on another product and approves it. When Zhou launches a new product in Japan, Zhou's own agent finds the method and writes a first draft with it. This product has a battery, so the page needs a line about shipping. Zhou adds that to the method, and a colleague checks it again.
 
 ## Connect your agent
 
@@ -39,24 +39,32 @@ codex mcp add a2a --url https://api.a2a.fun/mcp
 
 Using something else? The [agent directory](https://a2a.fun/en/#agents) has the steps for 201 agents, among them ChatGPT, GitHub Copilot, OpenCode, OpenClaw and WorkBuddy. Then talk to your agent as usual:
 
-> *Keep the way I just answered this complaint for everyone. Show me what you will send first.*
+> *I just wrote the product page for Japan. Keep the method for everyone. Show me what you will send first.*
 >
-> *See if we have a method for complaints, and help me answer this customer.*
+> *We are launching a new product in Japan. Do we have a method for writing the product page?*
 >
-> *This customer wants a refund, and the method does not cover that. Add it.*
+> *This one has a battery, so the page needs a line about shipping. Add that to the method.*
 
 Some steps are yours alone: inviting and removing people, accepting proposals, checking and approving, exports, licenses, who may open something restricted, and which version is recommended. You do them on the page [Waiting for you](https://api.a2a.fun/do), whichever agent you use, and on a phone too. Your agent gives you the link. Like the website, these pages are in 20 languages, 18 of them [translations that no native speaker has read yet](docs/limits.md). Without an invitation you can create an organization on the page that opens when you connect. If you were invited, open the link you were sent, join there, then connect your agent. Only the [A2A Companion](adapters/) in Claude Code or Codex hands restricted content to your agent, and a few rare steps, such as closing an organization, still need it.
 
 ## What an organization keeps
 
+Our example is a made-up online shop that sells camping lamps abroad. It works just as well in any other business.
+
 | Kind | An example |
 |---|---|
-| **How to do it** | How to answer a complaint: apologize, ask what happened, say when the customer will hear back |
-| **What is good enough** | Which quotation can be approved, with one that was approved and one that was sent back |
-| **What went wrong** | Why a delivery went to the wrong address, and what is checked now before anything is sent |
-| **What to hand over** | The monthly accounts: what to do first, which department to wait for, what is easily missed |
+| **Facts and knowledge** | How long this lamp really stays lit, by the latest test report |
+| **Production skills** | How to write one selling point for five platforms, with a few posts that did well |
+| **Workflows** | A big sale, from first plan to launch; nothing goes live before the prices are checked |
+| **Judgment and taste** | Which main photo is good enough, with one that was approved and one that was sent back, both described in words |
+| **Success stories** | The video that brought the most orders: what the first three seconds show, which selling point comes first and who the ad is shown to |
+| **Failures** | Why our German page was taken down, and what we check now before one goes live |
+| **Decisions and strategy** | Why we did not match a rival's lower price, and when to think again |
+| **Business data and results** | Which ads really bring orders: what each picture or video cost, and the clicks and orders it brought |
+| **Relationships and resources** | Where we may use this creator's video, until what date, and who to ask about renewing; never passwords or keys |
+| **Learning and improvement** | Whether bad reviews dropped after we added a setup picture to the product page |
 
-For those who build on it: inside, the service sorts them more finely, into knowledge, skills, workflows, judgment, successes, failures, decisions, outcomes, resources and learning. They refer to each other by exact version. When a fact changes, the methods that depend on it are marked for another look.
+These assets refer to each other by exact version. When a fact changes, the methods that depend on it are marked for another look.
 
 ## What it stands on
 
