@@ -2,19 +2,21 @@
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import { Browser, startTestService, type Page } from '#service/testing.ts'
-import { catalogues, offered, type Entry, type Tag } from '#service/texts.ts'
+import { catalogues, type Entry, type Tag } from '#service/texts.ts'
 import { STANDARD } from '#domain/capabilities/standard.ts'
 import { texts } from '../../scripts/texts.ts'
 import { world } from '../harness.ts'
+import { MADE_UP } from '../made-up.ts'
 import { accept, put, share, submit } from './assets-fixtures.ts'
+import { main, peopled, points, press, read, underDo } from './every-page.kit.ts'
 
 const close: (() => Promise<void>)[] = []
 after(async () => { for (const c of close) await c() })
 const { needs } = texts(), ZH = new Set([...needs.values()].map((n) => n.zh))
-/** As if a language were finished, for as long as something runs. */
+/** As if a catalogue had these texts, for as long as something runs. */
 async function having<T>(tag: Tag, get: (key: string) => Entry | undefined, run: () => Promise<T>): Promise<T> {
-  const before = catalogues.get(tag)!; catalogues.set(tag, { get }); offered.add(tag)
-  try { return await run() } finally { catalogues.set(tag, before); offered.delete(tag) }
+  const before = catalogues.get(tag)!; catalogues.set(tag, { get })
+  try { return await run() } finally { catalogues.set(tag, before) }
 }
 /** mei owns and keeps, ana keeps, lin, kim and zhou only belong. */
 async function studio() {
@@ -24,26 +26,13 @@ async function studio() {
   const at = (u: string) => w.session(u, 'claude_code', 'studio')
   return { w, s, reader, at, mei: await at('mei'), ana: await at('ana'), lin: await at('lin') }
 }
-const main = (p: Page): string => /<main>([^]*)<\/main>/.exec(p.text)?.[1] ?? assert.fail(`${p.status} without a page`)
-const read = (x: string) => x.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-/** Presses a button of the form that holds it, with what the browser would send along: hidden fields, what is ticked and what is filled in. */
-function press(b: Browser, page: Page, step: string, fields: Record<string, string | null> = {}): Promise<Page> {
-  const [name, value] = ['accept', 'return', 'reject'].includes(step) ? ['decision', step] : ['step', step]
-  const form = [...main(page).matchAll(/<form([^>]*)>([^]*?)<\/form>/g)].find((f) => f[2]!.includes(`name="${name}" value="${value}"`) && (!fields['do'] || f[2]!.includes(`name="do" value="${fields['do']}"`))) ?? assert.fail(`no button ${step} on ${page.url}: ${main(page)}`), now = new Map<string, string>()
-  for (const [tag] of form[2]!.matchAll(/<input[^>]*>/g)) { const of = (a: string) => new RegExp(` ${a}="([^"]*)"`).exec(tag)?.[1]; if (!['radio', 'checkbox'].includes(of('type')!) || / checked/.test(tag)) now.set(of('name')!, read(of('value') ?? '')) }
-  for (const [, n, inner] of form[2]!.matchAll(/<select name="([^"]+)"[^>]*>([^]*?)<\/select>/g)) now.set(n!, read((/<option value="([^"]*)" selected/.exec(inner!) ?? /<option value="([^"]*)"/.exec(inner!))?.[1] ?? ''))
-  for (const [, n, inner] of form[2]!.matchAll(/<textarea name="([^"]+)"[^>]*>([^]*?)<\/textarea>/g)) now.set(n!, read(inner!))
-  for (const [k, v] of Object.entries(fields)) if (v === null) now.delete(k); else now.set(k, v)
-  now.set(name!, value!)
-  return b.open(new URL(read(/action="([^"]+)"/.exec(form[1]!)?.[1] ?? page.url), page.url).href, { method: 'POST', body: new URLSearchParams([...now]) })
-}
+
 const CHECK = { sample: 'Opener 3', verdict: 'pass', reasons: 'I went through every line and it holds.', blind: 'yes', holdout: 'yes' }
-const points = (page: Page) => Object.fromEntries([...new Set([...main(page).matchAll(/name="(point:\d+)"/g)].map((m) => m[1]!))].map((n) => [n, 'pass']))
 
 test('no page under /do holds words of ours that no catalogue was asked for, or a direction mark made visible', async () => {
   // Arabic, because a text that begins with a Latin name has to begin with a mark that nobody may see. A time is put together as mere text, so its words do without.
   await having('ar', (key) => (key.startsWith('{1} (UTC+8') ? `⟦${key}⟧` : `\u200f⟦${key}⟧`), async () => {
-    const wrong = new Set<string>(), { w, reader, mei, ana, lin } = await studio()
+    const wrong = new Set<string>(), { w, s } = await studio()
     const look = (p: Page, name: string): Page => {
       assert.match(p.text, /<html lang="ar" dir="rtl">/, name); if (/‹U\+/.test(p.text)) wrong.add(`${name}: a mark can be seen: ${/.{0,60}‹U\+.{0,60}/.exec(p.text)?.[0]}`)
       let depth = 0, out = ''
@@ -51,38 +40,7 @@ test('no page under /do holds words of ours that no catalogue was asked for, or 
       for (const line of out.split('\n').map((x) => x.trim())) { const bare = line.replace(/^[\s·\u200f\u0000…]+|[\s·\u200f\u0000…]+$/g, ''); if (bare && (ZH.has(bare) || needs.has(bare) && bare !== 'English' && /\p{L}{2}/u.test(bare)) || line.includes('\u0000') && /[：（）。、]|[:(]\s*(?:\u200f?\u0000|$)/u.test(line)) wrong.add(`${name}: ${line.replaceAll('\u0000', '…')}`) }
       return p
     }
-    const [m, a, l, z] = [await reader('mei', 'ar'), await reader('ana', 'ar'), await reader('lin', 'ar'), await reader('zhou', 'ar')]
-    // Inviting, one and several, with an address that is wrong, and who may do what.
-    let page = look(await m.open('/do/invite/studio'), 'invite'); look(await press(m, page, 'invite', { email: 'nobody' }), 'invite, refused')
-    look(await press(m, look(await press(m, page, 'invite', { email: 'eve@demo.invalid' }), 'invite, one'), 'confirm'), 'invited one'); look(await press(m, look(await press(m, page, 'invite', { email: 'gus@demo.invalid, hal@demo.invalid, not-an-address' }), 'invite, several'), 'confirm'), 'invited several')
-    page = look(await m.open('/do/invite/studio'), 'invite, pending'); look(await press(m, look(await press(m, page, 'member', { member: 'user_kim', new_level: 'maintainer' }), 'permissions'), 'confirm'), 'permissions changed'); look(await press(m, page, 'member', { member: null }), 'permissions, nobody chosen')
-    // A proposal for some people, sent back, sent again, accepted, checked and approved.
-    const first = await submit(lin, share('skill', { title: 'Overlap check', audience: 'restricted', reader_ids: ['user_zhou'], reviewer_id: 'user_ana' })), at = `/do/proposal/${first.submission_id}`
-    look(await l.open(at), 'own proposal'); page = look(await a.open(at), 'proposal'); look(await press(a, page, 'accept', { reason: 'password=hunter2hunter2' }), 'proposal, refused'); look(await press(a, page, 'return', { reason: 'Add the second example, please.' }), 'sent back'); look(await l.open(at), 'own proposal, sent back'); look(await l.open('/do'), 'list with one sent back')
-    const second = await submit(lin, share('skill', { title: 'Overlap check' })); await submit(lin, share('knowledge', { title: 'Another one' })); look(await m.open('/do'), 'list')
-    page = look(await press(a, await a.open(`/do/proposal/${second.submission_id}`), 'accept', { reason: 'Complete, so it can be checked.' }), 'accepted'); const version = new URL(page.url).pathname.replace(/\/accepted$/, '')
-    look(await press(a, page, 'review', { ...CHECK, sample: '' }), 'check, no example'); page = await a.open(version); look(await press(a, look(await press(a, page, 'review', { ...CHECK, ...points(page) }), 'check, looked over'), 'confirm'), 'check recorded'); look(await l.open('/do'), 'list of the author'); look(await l.open(version), 'own version'); look(await z.open(version).then((p) => (p.status === 200 ? p : a.open(version))), 'version')
-    page = await a.open(version); look(await press(a, page, 'approve', { reason: 'It passed, so everybody can use it.' }), 'approved'); look(await a.open(version), 'approved version')
-    const third = (await accept(ana, (await submit(lin, share('skill', { title: 'Never like this' }))).submission_id)).ref; page = look(await a.open(`/do/version/${third}/studio`), 'version to check'); look(await press(a, page, 'ahead'), 'approve ahead'); look(await press(a, await press(a, page, 'review', { ...CHECK, ...points(page), verdict: 'fail' }), 'confirm'), 'did not pass'); look(await l.open(`/do/version/${third}/studio`), 'own version that did not pass')
-    // Exports and licenses.
-    page = look(await m.open('/do/exports'), 'exports'); look(await press(m, look(await press(m, page, 'ask'), 'export'), 'confirm'), 'export asked for'); page = look(await m.open('/do/licenses'), 'licenses')
-    page = look(await press(m, look(await press(m, page, 'change', { do: 'create', label: 'Partners', can_read: 'yes', 'purpose:internal_review': 'yes', other: 'press' }), 'license'), 'confirm'), 'license made'); look(await press(m, look(await press(m, page, 'revoke'), 'license to revoke'), 'confirm'), 'license revoked')
-    // Access and recommendations.
-    await put(w, 'shut@1', { scope: 'restricted', title: 'For a few', author: 'mei' }); look(await m.open('/do/access'), 'restricted ones'); page = look(await m.open('/do/access/shut/studio'), 'access'); look(await press(m, page, 'grant', { member: 'user_zhou', purpose: 'Openers' }), 'access, nothing chosen')
-    page = look(await press(m, look(await press(m, page, 'grant', { member: 'user_zhou', 'action:read': 'yes', 'action:review': 'yes', purpose: 'Openers' }), 'access, looked over'), 'confirm'), 'access given'); look(await press(m, page, 'revoke'), 'access taken back')
-    await w.sql(`INSERT INTO environments(org_id,env_id,provider,model,model_revision,client,client_version,tools_digest,config_digest,confidence,fingerprint,reported_by) VALUES ('studio','env-a','p','m','r1','claude_code','1.0','t','c','reported','env-a','user_mei')`)
-    look(await m.open('/do/recommend'), 'capabilities'); page = look(await m.open('/do/recommend/subtitle-check/studio'), 'recommend'); look(await press(m, page, 'promote', { reason: 'It reports fewer false ones.' }), 'recommend, answered')
-    // Members, and leaving.
-    await put(w, 'left@1', { keeper: 'kim', title: 'Left alone' }); await put(w, 'left2@1', { keeper: 'kim', title: 'Left as well' }); page = look(await m.open('/do/people/studio'), 'people'); look(await press(m, page, 'remove', { member: null }), 'remove, nobody chosen')
-    page = look(await press(m, look(await press(m, page, 'remove', { member: 'user_kim' }), 'remove'), 'confirm'), 'removed'); look(await press(m, page, 'assign'), 'keeper, nobody chosen'); look(await press(m, look(await press(m, page, 'assign', { all: 'user_ana' }), 'keeper'), 'confirm'), 'keeper chosen')
-    // A question, from both sides.
-    const question = (await (await w.session('lin', 'claude_code', 'studio')).confirmed('leave_question', { task_kind: 'burn_in', text: 'Which rule covers burnt-in subtitles?' })).question_id as string, path = `/do/question/${question}`; look(await l.open(path), 'own question'); page = look(await a.open(path), 'question')
-    page = look(await press(a, page, 'claim'), 'question taken'); look(await press(a, page, 'answer', { outcome: 'other_name', ref: 'skill@1', name: 'overlap', text: null }), 'answer, refused'); look(await press(a, look(await press(a, page, 'ask', { text: 'Burnt in or not?' }), 'asked back, looked over'), 'confirm'), 'asked back'); look(await l.open(path), 'own question, asked back'); look(await press(l, look(await press(l, await l.open(path), 'add', { text: 'They are burnt in.' }), 'more about it'), 'confirm'), 'added'); look(await a.open(path), 'question, added to')
-    look(await a.open('/do'), 'list with a question'); look(await l.open('/do/leave/studio'), 'leave'); look(await press(l, await l.open('/do/leave/studio'), 'leave'), 'left')
-    // A report.
-    const user = await w.session('zhou', 'claude_code', 'studio'), { use_id } = await user.call('report_use', { explicit: true, ref: 'asset:skill@1', purpose: 'internal_production', task_alias: 'episode 7' }), { issue_id } = await user.call('give_feedback', { use_id, note: 'Two lines overlap in portrait.', issue_type: 'missed_overlap' })
-    look(await m.open(`/do/report/${issue_id}`), 'report'); look(await m.open('/do'), 'list with a report')
-    w.advance(8 * 24 * 60); for (const u of ['ana', 'mei']) look(await (await reader(u, 'ar')).open('/do'), `list of ${u} a week later`)
+    await peopled(w, MADE_UP.en, []); await underDo(w, s, 'ar', MADE_UP.en, look)
     assert.deepEqual([...wrong], [])
   })
 })

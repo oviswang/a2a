@@ -2,7 +2,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { startTestService } from '#service/testing.ts'
-import { catalogues, offered, type Tag } from '#service/texts.ts'
+import { catalogues, type Tag } from '#service/texts.ts'
 import { world } from '../harness.ts'
 import { put, share, submit } from '../integration/assets-fixtures.ts'
 import { loadPlaywright, NO_BROWSER } from './site.kit.ts'
@@ -20,7 +20,7 @@ const START = `(() => { const e = document.activeElement, by = e.getAttribute('a
 const long = (key: string) => key.replace(/\p{L}{4,}/gu, (x) => `${x}${x.slice(-3)}`), arabic = (key: string) => `\u200f${key.replace(/\p{L}+/gu, (x) => 'كتابتنا'.slice(0, Math.max(2, Math.min(7, x.length))))}`
 
 for (const [tag, get] of [['zh'], ['en'], ['de', long], ['ar', arabic]] as [Tag, ((key: string) => string)?][]) test(`a refusal is read at its field, and nothing leaves the page: ${tag}`, { skip: NO_BROWSER }, async () => {
-  const old = catalogues.get(tag); if (get) { catalogues.set(tag, { get }); offered.add(tag) }
+  const old = catalogues.get(tag); if (get) catalogues.set(tag, { get })
   const w = await world(); w.env.orgLearning = 'on'; await w.join('ana', 'studio', ['member', 'maintainer']); await w.join('kim', 'studio'); await put(w, 'shut@1', { scope: 'restricted', author: 'mei' })
   const s = await startTestService(w), ctx = await browser.newContext({ viewport: { width: 360, height: 780 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })
   try {
@@ -40,5 +40,5 @@ for (const [tag, get] of [['zh'], ['en'], ['de', long], ['ar', arabic]] as [Tag,
     await open(`/do/proposal/${submission_id}`); await look('proposal'); await page.locator('textarea[name=reason]').first().fill('password=hunter2hunter2'); await press('accept', 'decision'); await starts('proposal-refused', 'TEXTAREA', 'reason')
     await page.locator('textarea[name=reason]').first().fill('Complete, so it can be checked.'); await press('accept', 'decision'); await page.evaluate(`document.querySelectorAll('form').forEach((f) => { f.noValidate = true })`); await page.evaluate(`document.querySelector('button[name=step][value=review]').hidden = false`); await press('review'); await look('check'); assert.ok(['INPUT', 'TEXTAREA', 'FIELDSET'].includes((await page.evaluate(START)).tag))
     const q = (await (await w.session('lin', 'claude_code', 'studio')).confirmed('leave_question', { task_kind: 'burn_in', text: 'Which rule covers burnt-in subtitles?' })).question_id; await open(`/do/question/${q}`); await look('question'); await press('ask'); await starts('question-refused', 'TEXTAREA', 'text')
-  } finally { await ctx.close(); await s.close(); if (get) { catalogues.set(tag, old!); offered.delete(tag) } }
+  } finally { await ctx.close(); await s.close(); if (get) catalogues.set(tag, old!) }
 })

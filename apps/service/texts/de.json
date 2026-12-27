@@ -624,7 +624,7 @@
  "It opens on this page. An agent can read it only through the A2A Companion.": "Es öffnet sich auf dieser Seite. Ein Agent kann es nur über den A2A Companion lesen.",
  "Choose a capability. Agents use the recommended version first.": "Wähle eine Fähigkeit aus. Agenten nutzen zuerst die empfohlene Version.",
  "The organization has no capabilities yet.": "Die Organisation hat noch keine Fähigkeiten.",
- "Version {1}": "Version Nr. {1}",
+ "Version {1}": "Nr. {1}",
  "Why (kept in the record)": "Warum (wird festgehalten)",
  "Task": "Aufgabe",
  "Environment": "Umgebung",

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { askYourself, beforeYes, CSS, describe, html, page as draw, pick, sentence } from '#service/html.ts'
 import { otherLanguage } from '#service/language.ts'
 import { startTestService } from '#service/testing.ts'
-import { catalogues, e, offered, TAGS, z, type Entry } from '#service/texts.ts'
+import { catalogues, e, z, type Entry } from '#service/texts.ts'
 import { world } from '../harness.ts'
 import { loadPlaywright, NO_BROWSER } from './site.kit.ts'
 
@@ -19,10 +19,9 @@ const WIDE = `(() => { const wide = document.documentElement.clientWidth, out = 
   return out })()`
 
 test('text at twice its size stays inside a phone, with every language in the menu', { skip: NO_BROWSER }, async () => {
-  const w = await world(), s = await startTestService(w), was = [...offered]
+  const w = await world(), s = await startTestService(w)
   try {
     const lin = await w.session('mei', 'codex', 'studio'), asked = await lin.call('invite_member', { email: 'pat@demo.invalid', permissions: ['maintainer'] }), wrong: string[] = []
-    for (const t of TAGS) offered.add(t)
     for (const lang of ['zh', 'en']) {
       const ctx = await browser.newContext({ viewport: { width: 320, height: 700 }, isMobile: true, hasTouch: true }), page = await ctx.newPage()
       await page.goto(`${s.origin}/language/${lang}?next=/login`)
@@ -34,7 +33,7 @@ test('text at twice its size stays inside a phone, with every language in the me
       await ctx.close()
     }
     assert.deepEqual(wrong, [])
-  } finally { for (const t of TAGS) if (!was.includes(t)) offered.delete(t); await s.close() }
+  } finally { await s.close() }
 })
 
 test('an Arabic page runs from right to left, and an address, a code or a text of somebody else in it does not', { skip: NO_BROWSER }, async () => {
@@ -45,7 +44,7 @@ test('an Arabic page runs from right to left, and an address, a code or a text o
     const t = (zh: string, en: string) => pick('ar', zh, en), body = html`<p id="said">${sentence(e`${'May (Studio)'} invited you to join ${'小满影视 1!'}.`, 'ar')}</p><div class="facts">${describe({ 标题: 'Look at it twice!', email: 'a.very.long.address.of.somebody@demo.invalid', steps: 'First line.\nمرحبا بالعالم.' }, '', 'ar')}</div>
       <form><label class="option"><input type="radio" name="a" value="1">${t('成员', 'Member')}<small>${t('可以查找和使用方法，也可以提交自己的方法。', 'Finds and uses methods, and hands in their own')}</small></label><div class="row">${[1, 2, 3].map((n) => html`<label class="option"><input type="radio" name="b">${t('维护人', 'Maintainer')} ${n}</label>`)}</div>
       <label class="field">${t('邮箱', 'Email')}<input type="email" value="a@demo.invalid"></label><div class="actions"><button>${t('确认', 'Confirm')}</button><a class="button plain" href="#">${t('取消', 'Cancel')}</a></div></form><p><code id="code">sha256:0123/4567!</code></p><p>${askYourself('ar')}</p>${beforeYes('ar')}`
-    await page.setContent(draw(pick('ar', z`${'x'}`, e`Join ${'Demo "studio"'}?`), body, 'ar', otherLanguage({ method: 'GET', path: '/do' }, 'ar', '/do', new Set(TAGS))).replace('<link rel="stylesheet" href="/assets/trusted.css">', `<style>${CSS}</style>`))
+    await page.setContent(draw(pick('ar', z`${'x'}`, e`Join ${'Demo "studio"'}?`), body, 'ar', otherLanguage({ method: 'GET', path: '/do' }, 'ar', '/do')).replace('<link rel="stylesheet" href="/assets/trusted.css">', `<style>${CSS}</style>`))
     const wrong: string[] = []
     for (const larger of [false, true]) { if (larger) await page.evaluate(LARGER); for (const open of [false, true]) { if (open !== await page.evaluate(`document.querySelector('.languages').open`)) await page.locator('.languages summary').click(); wrong.push(...(await page.evaluate(WIDE) as string[]).map((x) => `${larger} ${open}: ${x}`)) } }
     assert.deepEqual(wrong, [])

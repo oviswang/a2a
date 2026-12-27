@@ -303,11 +303,14 @@ function instant(v: string, lang: Tag): string | undefined {
 export const CSS = `:root{--ink:#101110;--lime:#cafa70;--paper:#fafaf7;--line:#34372f;--soft:#a9ada1;--edge:#6f736a}
 *{box-sizing:border-box}
 body{margin:0;background:var(--ink);color:var(--paper);font:16px/1.65 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+/* Kana and kanji are not to come from a Chinese font. Korean breaks between words. Some scripts stack marks above and below a line and need more height. */
+:lang(ja)>body{font-family:system-ui,-apple-system,"Hiragino Sans","Yu Gothic UI",Meiryo,sans-serif;word-break:auto-phrase}:lang(ko)>body{font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all}
+:is(:lang(ar),:lang(hi),:lang(bn),:lang(th))>body h1{line-height:1.45}:lang(ur)>body{line-height:1.9}:lang(ur) select{line-height:2.3;padding-block:4px}:lang(ur)>body h1{line-height:1.8}
 header{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:20px 24px;border-bottom:1px solid var(--line)}
 .brand{font-weight:800;letter-spacing:.02em;color:var(--lime)}
 .tag{font-size:13px;color:var(--soft)}
 .lang{margin-inline-start:auto;font-size:13px}
-.languages{margin:0;margin-inline-start:auto;font-size:13px}.lang+.languages{margin-inline-start:0}.languages ul{position:absolute;z-index:1;inset-inline-end:24px;width:22em;max-width:calc(100vw - 48px);max-height:70vh;overflow:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(8em,100%),1fr));gap:0 20px;overflow-wrap:anywhere;list-style:none;padding:4px 18px;border:1px solid var(--edge);border-radius:12px;background:#191b18}.languages li a{display:block;padding:10px 0;min-height:44px}
+.languages{margin:0;margin-inline-start:auto;font-size:13px}.lang+.languages{margin-inline-start:0}:is(header .lang,.languages summary){padding:11px 0;min-height:44px}.languages ul{position:absolute;z-index:1;inset-inline-end:24px;width:22em;max-width:calc(100vw - 48px);max-height:70vh;overflow:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(8em,100%),1fr));gap:0 20px;overflow-wrap:anywhere;list-style:none;padding:4px 18px;border:1px solid var(--edge);border-radius:12px;background:#191b18}.languages li a{display:block;padding:10px 0;min-height:44px}
 main{max-width:720px;margin:0 auto;padding:32px 24px 64px}
 footer{max-width:720px;margin:0 auto;padding:0 24px 32px;font-size:13px;color:var(--soft)}footer a{display:inline-block;padding:11px 0;color:inherit}
 h1,h2,h3,legend,button,a.button{overflow-wrap:anywhere}
@@ -347,7 +350,7 @@ a.button{display:inline-block;text-decoration:none;text-align:center}button,a.bu
 button.plain,a.plain{background:transparent;color:var(--paper);border-color:var(--line)}
 button.link{border:0;background:none;color:var(--lime);padding:0 8px;font-weight:400;text-decoration:underline}
 :focus-visible{outline:3px solid var(--lime);outline-offset:3px}
-input[type=date]{color-scheme:dark}label.field{display:block;margin:0 0 18px;font-weight:600}label.field small{display:block;font-weight:400;color:var(--soft)}label.field :is(input,select,textarea){display:block;margin:6px 0;font-weight:400}textarea{resize:vertical}
+input[type=date]{color-scheme:dark}label.field{display:block;margin:0 0 18px;font-weight:600}label.field small{display:block;font-weight:400;color:var(--soft)}label.field :is(input,select,textarea){display:block;margin:6px 0;font-weight:400}textarea{resize:vertical}select{text-overflow:ellipsis}
 .row{display:flex;flex-wrap:wrap;gap:0 8px}.row label.option{flex:1 0 min-content;max-width:100%;padding:11px 8px;padding-inline-start:32px;overflow-wrap:normal}h3{font-size:16px;margin:20px 0 8px}section{margin:0 0 28px}
 a.go{display:block;border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:0 0 10px;color:inherit;text-decoration:none;overflow-wrap:anywhere}a.go strong{display:block;color:var(--lime)}a.go small{color:var(--soft);font-size:14px}
 table{width:100%;border-collapse:collapse;margin:0 0 22px;font-size:15px}th,td{text-align:start;vertical-align:top;font-weight:400;padding:9px 0;padding-inline-end:14px;border-top:1px solid var(--line)}thead th{color:var(--soft);border:0}tbody th{font-weight:600}
@@ -356,7 +359,7 @@ details.text{border:1px solid var(--line);border-radius:12px;padding:4px 16px}de
 /* One press marks all of it, so that nobody has to find where it begins and ends. */
 .copy{border:1px solid var(--lime);border-radius:12px;padding:14px 16px;overflow-wrap:anywhere;-webkit-user-select:all;user-select:all}
 .warn>:last-child{margin-bottom:0}.warn+.note{margin-top:16px}.warn ul{margin-bottom:14px}
-/* On a page that runs from right to left, what somebody wrote runs its own way, line by line. Codes and addresses always run from left to right. */
-[dir=rtl] :is(dd,dt,td,th,li,strong,small,h1,h2,h3,summary,pre,.said,.copy,input,textarea){unicode-bidi:plaintext}[dir=rtl] :is(dd,dt,td,th,li,strong,small,h1,h2,h3,summary,pre,.said,.copy){text-align:start}[dir=rtl] code{direction:ltr;unicode-bidi:isolate}[dir=rtl] input[type=email]{direction:ltr}
-@media (max-width:520px){thead{display:none}tr{display:block;border-top:1px solid var(--line);padding:9px 0}th,td{display:block;border:0;padding:0}td+td{color:var(--soft)}dl,:not(:lang(zh),:lang(ja),:lang(ko))>body dl{grid-template-columns:1fr;gap:2px 0}dd{margin-bottom:8px}.actions button{flex:1 1 auto;padding-inline:12px}}
+/* On a page that runs from right to left, what somebody wrote runs its own way, line by line. All of it begins at the right, below its label. Codes and addresses always run from left to right. */
+[dir=rtl] :is(dd,dt,td,th,li,strong,small,h1,h2,h3,pre,.said,.copy,input,textarea){unicode-bidi:plaintext}[dir=rtl] :is(dd,dt,td,th,li,strong,small,h1,h2,h3,summary,.said){text-align:right}[dir=rtl] :is(pre,.copy){text-align:start}[dir=rtl] code{direction:ltr;unicode-bidi:isolate}[dir=rtl] input[type=email]{direction:ltr}
+@media (max-width:520px){header{column-gap:8px}thead{display:none}tr{display:block;border-top:1px solid var(--line);padding:9px 0}th,td{display:block;border:0;padding:0}td+td{color:var(--soft)}dl,:not(:lang(zh),:lang(ja),:lang(ko))>body dl{grid-template-columns:1fr;gap:2px 0}dd{margin-bottom:8px}.actions button{flex:1 1 auto;padding-inline:12px}}
 `

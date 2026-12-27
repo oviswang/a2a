@@ -102,7 +102,7 @@ for (const [lang, t] of Object.entries(TALK)) test(`with one thumb, ${lang}: acc
     await eve.goto(`${s.origin}/do`); assert.ok((await eve.locator('main').innerText()).includes(t.org)); await look(eve, 'have-invitation')
     // The author reads why it came back, with the line breaks it was written with.
     const again = await submit(await w.session('lin', 'claude_code', 'studio'), { kind: 'skill', title: `${t.title} 2`, payload: t.payload, details: { template_rev: '1', input_schema: { type: 'object' }, output_schema: { type: 'object' } }, applicability: t.scope, audience: 'org', license_id: 'studio-internal-demo', export_allowed: false, origin: { org_id: 'studio' } })
-    await ana.goto(`${s.origin}/do/proposal/${again.submission_id}`); await ana.locator('details:has(button[value=return]) summary').click(); await ana.locator('details[open] textarea').fill(`${t.why}\n${t.saw}`); await ana.locator('button[value=return]').click()
+    await ana.goto(`${s.origin}/do/proposal/${again.submission_id}`); await ana.locator('main details:has(button[value=return]) summary').click(); await ana.locator('main details[open] textarea').fill(`${t.why}\n${t.saw}`); await ana.locator('button[value=return]').click()
     await lin.goto(`${s.origin}/do/proposal/${again.submission_id}`); assert.ok((await lin.locator('main').innerText()).includes(`${t.why}\n${t.saw}`)); await look(lin, 'came-back')
     assert.deepEqual(problems, [])
   } finally { await s.close() }
@@ -146,7 +146,7 @@ for (const [lang, t] of Object.entries(TALK)) test(`with one thumb, ${lang}: wha
     const mei = await as('mei', 390); await mei.goto(`${s.origin}/do/version/${next}/studio`); await look(mei, 'version-change', true)
     const other = (await accept(boss, (await submit(lin, { ...base, kind: 'skill', title: `${t.title} 2`, audience: 'org', license_id: 'studio-internal-demo', export_allowed: false })).submission_id)).ref; await w.join('bo', 'studio', ['member', 'maintainer'])
     await (await w.session('bo', 'claude_code', 'studio')).confirmed('record_review', { target: `asset:${other}`, sample_digest: 'sample-2', rubric_ref: 'judgment@1', verdict: 'pass', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'c1', result: 'pass' }], reasons: t.saw })
-    await mei.goto(`${s.origin}/do/version/${other}/studio`); await mei.locator('summary', { hasText: p.ahead }).click(); await mei.locator('button[value=ahead]').click(); await look(mei, 'version-seen', true)
+    await mei.goto(`${s.origin}/do/version/${other}/studio`); await mei.locator('main summary', { hasText: p.ahead }).click(); await mei.locator('button[value=ahead]').click(); await look(mei, 'version-seen', true)
 
     // What the colleague looks after goes to the owner with one choice.
     await w.sql(`UPDATE assets SET maintainer_id='user_ana' WHERE org_id='studio' AND asset_id=ANY($1)`, [[ref, other].map((r) => r.split('@')[0])])
@@ -178,7 +178,7 @@ for (const [lang, t] of Object.entries(TALK)) test(`with one thumb, ${lang}: a q
   const left = async (who: typeof lin, text: string, kind: string): Promise<string> => (await who.confirmed('leave_question', { text, task_kind: kind })).question_id, step = (page: any, name: string) => page.locator(`button[name=step][value=${name}]:visible`).first().click(), text = (page: any) => page.locator('main').innerText() as Promise<string>
   /** Unfolds the part that holds this button, and fills in what stands next to it. */
   const fill = async (page: any, form: string, fields: Record<string, string>) => {
-    const part = page.locator(`details:has(${form})`); if (await part.count() && !await part.first().evaluate((d: any) => d.open)) await part.first().locator('summary').click()
+    const part = page.locator(`details:has(${form})`); if (await part.count() && !await part.first().evaluate((d: any) => d.open)) await part.first().locator('main summary').click()
     for (const [name, value] of Object.entries(fields)) { const f = page.locator(`form:has(${form}) [name=${name}]`).first(); await (name === 'ref' ? f.selectOption(value) : f.fill(value)) }
     await page.locator(`form:has(${form}) button[name=step]`).first().click()
   }
@@ -198,7 +198,7 @@ for (const [lang, t] of Object.entries(TALK)) test(`with one thumb, ${lang}: a q
     await ana.goto(`${s.origin}/do/question/${first}`); assert.ok((await text(ana)).includes(a.more)); await fill(ana, 'input[value=already_answered]', { ref, text: a.note }); await look(ana, 'question-answer-check'); await step(ana, 'confirm'); await look(ana, 'question-answered', true)
     await own.goto(`${s.origin}/do/question/${first}`); assert.ok((await text(own)).includes(a.note)); await look(own, 'own-question-answered', true); await own.goto(`${s.origin}/do/question/${same}`); assert.equal(await own.locator('h1').count(), 1); assert.ok(!(await text(own)).includes(a.same), 'the question of somebody else')
     // Refused, with what was typed still there.
-    await own.goto(`${s.origin}/do/question/${first}`); await fill(own, 'button[value=add]', { text: `${a.still} password: hunter2-secret` }); await look(own, 'own-question-refused'); assert.ok((await own.locator('details[open] textarea').inputValue()).startsWith(a.still))
+    await own.goto(`${s.origin}/do/question/${first}`); await fill(own, 'button[value=add]', { text: `${a.still} password: hunter2-secret` }); await look(own, 'own-question-refused'); assert.ok((await own.locator('main details[open] textarea').inputValue()).startsWith(a.still))
     await own.goto(`${s.origin}/do/question/${later}`); await fill(own, 'button[value=withdraw]', {}); await look(own, 'own-question-withdraw-check'); await step(own, 'confirm'); await look(own, 'own-question-withdrawn')
     const alone = await left(mei, a.later, a.other); await w.sql(`UPDATE memberships SET permissions='{member}' WHERE org_id='studio' AND user_id='user_ana'`)
     const owner = await as('mei', 360); await owner.goto(`${s.origin}/do/question/${alone}`); await look(owner, 'own-question-alone')
@@ -250,15 +250,15 @@ for (const [lang, k] of Object.entries(KEEP)) test(`exports, licenses, access an
     const mei = await as('mei', 360); await mei.goto(`${s.origin}/do/people`); await look(mei, 'people-links')
     await mei.locator('a[href="/do/exports/studio"]').click(); await look(mei, 'export', true); await step(mei, 'ask'); await look(mei, 'export-check', true); await step(mei, 'confirm'); await look(mei, 'export-asked'); await drainOutbox(w.env); await mei.goto(`${s.origin}/do/exports`); assert.ok((await text(mei)).includes(k.done[0])); await look(mei, 'export-ready', true); await mei.locator('a.button[href^="/exports/"]').click(); assert.match(mei.url(), /\/exports\/export_/)
 
-    await mei.goto(`${s.origin}/do/licenses`); await look(mei, 'licenses', true); await mei.locator('summary').first().click(); await mei.locator('details[open] input[name=can_download]').setChecked(true); await mei.locator('details[open] input[name=label]').fill(k.license); await mei.locator('details[open] input[name=other]').fill(k.other); await mei.locator('details[open] input[name=until]').fill(k.until)
-    await step(mei, 'change'); await look(mei, 'license-check'); await step(mei, 'confirm'); assert.ok((await text(mei)).includes(k.done[1])); await look(mei, 'license-changed'); await mei.locator('summary').first().click(); await step(mei, 'revoke'); await look(mei, 'license-revoke-check'); await step(mei, 'edit'); await look(mei, 'license-back')
+    await mei.goto(`${s.origin}/do/licenses`); await look(mei, 'licenses', true); await mei.locator('main summary').first().click(); await mei.locator('main details[open] input[name=can_download]').setChecked(true); await mei.locator('main details[open] input[name=label]').fill(k.license); await mei.locator('main details[open] input[name=other]').fill(k.other); await mei.locator('main details[open] input[name=until]').fill(k.until)
+    await step(mei, 'change'); await look(mei, 'license-check'); await step(mei, 'confirm'); assert.ok((await text(mei)).includes(k.done[1])); await look(mei, 'license-changed'); await mei.locator('main summary').first().click(); await step(mei, 'revoke'); await look(mei, 'license-revoke-check'); await step(mei, 'edit'); await look(mei, 'license-back')
 
     await mei.goto(`${s.origin}/do/access`); await look(mei, 'access-list'); await mei.locator('a.go').first().click(); await look(mei, 'access'); await mei.locator('select[name=member]').selectOption('user_lin'); await mei.locator('input[name="action:read"]').check(); await mei.locator('input[name=purpose]').fill(k.why)
     await step(mei, 'grant'); await look(mei, 'access-check'); await step(mei, 'confirm'); assert.ok((await text(mei)).includes(k.done[2])); await look(mei, 'access-given', true)
 
     await mei.goto(`${s.origin}/do/recommend`); await look(mei, 'recommend-list'); await mei.locator('a.go').first().click(); await look(mei, 'recommend'); await mei.locator('select[name=to]').selectOption('2'); await mei.locator('textarea[name=reason]').fill(k.reason)
     await step(mei, 'promote'); await look(mei, 'recommend-check'); await step(mei, 'confirm'); assert.ok((await text(mei)).includes(k.done[3])); await look(mei, 'recommended', true)
-    const ana = await as('ana', 360); await ana.goto(`${s.origin}/do/recommend/subtitle-check`); await look(ana, 'recommend-other', true); await ana.locator('summary').first().click(); await ana.locator('input[value=quarantine]').check(); await ana.locator('textarea[name=reason]').fill(k.bad); await step(ana, 'change'); await look(ana, 'block-check'); await step(ana, 'confirm'); assert.ok((await text(ana)).includes(k.done[4])); await look(ana, 'blocked')
+    const ana = await as('ana', 360); await ana.goto(`${s.origin}/do/recommend/subtitle-check`); await look(ana, 'recommend-other', true); await ana.locator('main summary').first().click(); await ana.locator('input[value=quarantine]').check(); await ana.locator('textarea[name=reason]').fill(k.bad); await step(ana, 'change'); await look(ana, 'block-check'); await step(ana, 'confirm'); assert.ok((await text(ana)).includes(k.done[4])); await look(ana, 'blocked')
     assert.equal(await mei.locator('script').count(), 0); assert.deepEqual(problems, [])
     if (lang === 'en') for (const p of ['exports', 'licenses', 'access', 'access/opener', 'recommend', 'recommend/subtitle-check']) { await mei.goto(`${s.origin}/do/${p}`); assert.doesNotMatch(await text(mei), /\p{Script=Han}/u, p) }
   } finally { await s.close() }

@@ -226,9 +226,11 @@ test('current state and links can be rebuilt from the event history alone', asyn
 })
 
 test('records disappear when the approved retention ends', async () => {
-  const w = await world(), mei = await w.session('mei', 'claude_code', 'studio'), c = await connect(w, mei, { retention_days: 2 })
+  // The queue goes by the clock of the database. The story lies ahead of it, or the work for its later days would be taken up on the first one.
+  const w = await world(); w.clock = new Date('2099-12-24T08:00:00Z')
+  const mei = await w.session('mei', 'claude_code', 'studio'), c = await connect(w, mei, { retention_days: 2, valid_until: '2100-06-01T00:00:00Z' })
   await deliver(w, c); w.advance(2 * 1440); await deliver(w, c, { event_id: 'new', delivery_id: 'd-08' }); w.advance(1440)
-  await w.sql(`UPDATE outbox SET next_at=now() WHERE topic='receipts.purge' AND event_key LIKE '%2026-12-27'`)
+  assert.equal((await w.sql(`UPDATE outbox SET next_at=now() WHERE topic='receipts.purge' AND event_key LIKE '%2099-12-27' RETURNING 1`)).length, 1)
   await drainOutbox(w.env)
   assert.deepEqual((await w.sql('SELECT event_id FROM receipt_events')).map((r) => r.event_id), ['new'])
   assert.deepEqual((await w.sql('SELECT delivery_id FROM delivery_current')).map((r) => r.delivery_id), ['d-08'])

@@ -25,7 +25,7 @@ function press(b: Browser, page: Page, [name, value]: [string, string], fields: 
 }
 const CHECK = { rubric: 'judgment@1', sample: '春节片头 第 3 版', verdict: 'pass', reasons: '逐条核对过，重叠都能找出来。', blind: 'yes', holdout: 'yes' }
 const candidate = async (from: Session, keeper: Session, more = {}): Promise<string> => (await accept(keeper, (await submit(from, share('skill', { title: '字幕重叠检查', ...more }))).submission_id)).ref
-const languageLink = (p: Page) => decodeURIComponent(/class="lang"[^>]*href="\/language\/en\?next=([^"]+)"/.exec(p.text)?.[1] ?? '')
+const languageLink = (p: Page) => decodeURIComponent(/<li><a lang="en" href="\/language\/en\?next=([^"]+)"/.exec(p.text)?.[1] ?? '')
 /** The form around a button, as an open page would still send it later. */
 const fieldsOf = (page: Page, button: string) => Object.fromEntries(hidden([...main(page).matchAll(/<form[^>]*>([\s\S]*?)<\/form>/g)].find((f) => f[1]!.includes(`value="${button}"`))![1]!))
 

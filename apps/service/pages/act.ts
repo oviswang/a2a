@@ -219,7 +219,7 @@ export function actPages(env: Env, kit: PageKit): express.Router {
       : t(z`${who} 邀请你加入 A2A.FUN 上的「${org}」。请用你在 A2A.FUN 的账号登录，${until}前有效。打开链接查看并加入：${link}`, e`${who} invited you to join "${org}" on A2A.FUN. Sign in with your A2A.FUN account. Valid until ${until}. Open the link to see it and join: ${link}`)
     return html`<p class="copy" tabindex="0">${mine}</p><p class="muted">${t('长按上面的文字，就会选中整段，然后复制。', 'Press and hold the text above to select all of it, then copy.')}</p>
       ${i.email && html`<p><a class="button" href="mailto:${encodeURIComponent(i.email).replace('%40', '@')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(String(mine))}">${t('用我的邮件应用发送', 'Send with my mail app')}</a></p>`}
-      ${inSource(tag) ? more(t('英文版（English）', 'Chinese version (中文)'), html`<p class="copy" tabindex="0">${t(i.text.en, i.text.zh)}</p>`) : more(NAMES.en, html`<p class="copy" lang="en" dir="ltr" tabindex="0">${i.text.en}</p>`)}`
+      ${inSource(tag) ? more(t('英文版（English）', 'Chinese version (中文)'), html`<p class="copy" lang="${tag === 'zh' ? 'en' : 'zh-CN'}" tabindex="0">${t(i.text.en, i.text.zh)}</p>`) : more(NAMES.en, html`<p class="copy" lang="en" dir="ltr" tabindex="0">${i.text.en}</p>`)}`
   }
   /** Some apps for chatting open a link in a browser of their own, and some ways of signing in refuse that one. */
   const refusedThere = (res: Response): Html => html`<p class="note">${inLang(res)('如果对方在聊天应用里打开链接时不能登录，请让对方改用手机的浏览器打开这个链接。', 'If they open the link inside a chat app and sign-in is refused, ask them to open it in their phone\'s browser instead.')}</p>`

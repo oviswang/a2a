@@ -25,7 +25,7 @@ export interface Catalogue { get(key: string): Entry | undefined }
 const file = (tag: Tag): Catalogue => new Map(Object.entries(JSON.parse(readFileSync(new URL(`./texts/${tag}.json`, import.meta.url), 'utf8')) as Record<string, Entry>))
 export const catalogues = new Map<Tag, Catalogue>(TAGS.filter((t) => !inSource(t)).map((t) => [t, file(t)]))
 /** The languages that pages are shown in and that the menu lists. tests/unit/texts.test.ts fails for one here that lacks a text or whose agreement texts were not checked. */
-export const offered = new Set<Tag>(['zh', 'en'])
+export const offered = new Set<Tag>(['zh', 'en', 'es', 'fr', 'pt', 'de', 'it', 'pl', 'tr', 'ru', 'ar', 'ur', 'hi', 'bn', 'ja', 'ko', 'id', 'ms', 'vi', 'th'])
 
 const rules = new Map<Tag, Intl.PluralRules>()
 const category = (tag: Tag, n: number): Intl.LDMLPluralRule => { let r = rules.get(tag); if (!r) rules.set(tag, r = new Intl.PluralRules(tag)); return r.select(n) }

@@ -1,23 +1,23 @@
 /** The trusted pages in English: complete, as strong as the Chinese ones, and never a word of a person's text changed. */
 import test, { after } from 'node:test'
 import { createHash } from 'node:crypto'
-import { byColleague } from './second-author.ts'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { AppError } from '#core/errors.ts'
 import { LOOKUP } from '#domain/lookup.ts'
 import { allOps } from '#domain/registry.ts'
 import { drainOutbox } from '#domain/worker.ts'
 import { describe, forPage, LABELS, LEFT_OUT, NOTHING, RULES, when, WORDS } from '#service/html.ts'
 import { otherLanguage, preferred } from '#service/language.ts'
+import { offered } from '#service/texts.ts'
 import { Browser, startTestService, type Page } from '#service/testing.ts'
 import { heading, problem, say, TITLES } from '#service/words.ts'
 import { world, type Session } from '../harness.ts'
 import { source, texts } from '../source.ts'
 import { refusals } from '../../scripts/texts.ts'
 import { complete, share } from './assets-fixtures.ts'
-import { connect, FIELDS, GRANT } from './business.kit.ts'
+import { connect, GRANT } from './business.kit.ts'
+import { CONFIRMED, previews } from './every-page.kit.ts'
 
 const w = await world(), s = await startTestService(w)
 after(() => s.close())
@@ -25,7 +25,7 @@ await w.sql(`UPDATE orgs SET name=CASE id WHEN 'studio' THEN 'Demo studio' ELSE 
 /** tests/marked.ts takes its marks off a page, and these two read what a page is made of. */
 const MARKED = !!process.env['MARKED_LOG'] && 'only for pages'
 const HAN = /\p{Script=Han}|[，。：；（）、？]/u
-const visible = (text: string) => text.replace(/<a class="lang".*?<\/a>/, '').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+const visible = (text: string) => text.replace(/<a class="lang".*?<\/a>/, '').replace(/<details class="languages">.*?<\/details>/, '').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
 /** Everything people wrote in Chinese in the demo organizations, longest first. */
 const written = (await w.sql(`SELECT t FROM (SELECT title t FROM asset_versions UNION SELECT title FROM capability_versions UNION SELECT v #>> '{}' FROM asset_versions, jsonb_path_query(payload, 'strict $.**') v WHERE jsonb_typeof(v)='string') x ORDER BY length(t) DESC`)).map((r) => r.t as string).filter((t) => HAN.test(t))
 /** English throughout: with the people's own text taken out, no Chinese is left. */
@@ -37,50 +37,53 @@ function english(page: Page | string, own: string[] = written): string {
   return text
 }
 const reader = async (user: string, lang: 'en' | 'zh' = 'en') => { const b = new Browser(s.origin); await b.open(`/language/${lang}`); await b.signedIn(await b.open('/signed-in'), user); return b }
-const link = (text: string) => /<a class="lang"[^>]* href="([^"]+)">([^<]+)<\/a>/.exec(text)
+/** What the menu says about one language: where it leads, and the name. */
+const link = (text: string, to: 'en' | 'zh-CN') => new RegExp(`<li><a lang="${to}" href="([^"]+)">([^<]+)</a></li>`).exec(text)
 
 // ── Choosing a language ─────────────────────────────────────────────────────────────────────
 
-test('the first language we have decides; other languages mean English, and silence means Chinese', () => {
-  for (const [header, lang] of [[undefined, 'zh'], ['', 'zh'], ['*', 'zh'], ['zh-CN,zh;q=0.9,en;q=0.8', 'zh'], ['zh-TW', 'zh'], ['ZH', 'zh'], ['en-SG,en;q=0.9,zh;q=0.8', 'en'], ['id', 'en'], ['th-TH, ms;q=0.5', 'en'], ['id, *;q=0.1', 'en'],
-    ['id, zh;q=0.8, en;q=0.7', 'zh'], ['zh;q=0.3, en;q=0.9', 'en'], ['en;q=0.3, zh;q=0.9', 'zh'], ['zh;q=0, th', 'en'], ['zh;q=0', 'en'], ['zh;q=0, *', 'en'], ['en;q=0', 'zh'], ['en;q=, *;q=x', 'zh'], ['zh;q=', 'zh'], ['en ; q=0.2 , zh ; q=0.4', 'zh'], ['zhx, en', 'en']] as const) assert.equal(preferred(header), lang, String(header))
+test('the first language we have decides; one we do not have means English, and silence means Chinese', () => {
+  for (const [header, lang] of [[undefined, 'zh'], ['', 'zh'], ['*', 'zh'], ['zh-CN,zh;q=0.9,en;q=0.8', 'zh'], ['zh-TW', 'zh'], ['ZH', 'zh'], ['en-SG,en;q=0.9,zh;q=0.8', 'en'], ['id', 'id'], ['th-TH, ms;q=0.5', 'th'], ['nl, *;q=0.1', 'en'],
+    ['nl, zh;q=0.8, en;q=0.7', 'zh'], ['zh-TW,zh-Hant;q=0.9,en;q=0.8', 'zh'], ['pt-PT', 'pt'], ['ms-MY,ms;q=0.9,en;q=0.8', 'ms'], ['in-ID', 'id'], ['iw-IL,iw;q=0.9', 'en'], ['ur-PK', 'ur'], ['zh;q=0.3, en;q=0.9', 'en'], ['en;q=0.3, zh;q=0.9', 'zh'], ['zh;q=0, nl', 'en'], ['zh;q=0, th', 'th'], ['zh;q=0', 'en'], ['zh;q=0, *', 'en'], ['en;q=0', 'zh'], ['en;q=, *;q=x', 'zh'], ['zh;q=', 'zh'], ['en ; q=0.2 , zh ; q=0.4', 'zh'], ['zhx, en', 'en']] as const) assert.equal(preferred(header), lang, String(header))
 })
 
 test('the page follows the header, and an explicit choice wins over it until it is changed', async () => {
   const b = new Browser(s.origin), at = async (accept?: string) => (await b.open('/', accept ? { headers: { 'accept-language': accept } } : {})).text
-  assert.match(await at(), /<html lang="zh-CN">.*安全页面/s); assert.match(await at('th'), /<html lang="en">.*Secure page/s); assert.match(await at('zh-HK'), /lang="zh-CN"/)
+  assert.match(await at(), /<html lang="zh-CN">.*安全页面/s); assert.match(await at('nl'), /<html lang="en">.*Secure page/s); assert.match(await at('th-TH'), /<html lang="th">.*หน้าที่ปลอดภัย/s); assert.match(await at('ar-EG'), /<html lang="ar" dir="rtl">/); assert.match(await at('zh-HK'), /lang="zh-CN"/)
   const set = await fetch(`${s.origin}/language/en?next=/`, { redirect: 'manual' }), cookie = set.headers.getSetCookie()
   assert.equal(set.status, 303); assert.equal(set.headers.get('location'), '/'); assert.equal(cookie.length, 1)
   assert.match(cookie[0]!, /^a2a_lang=en; Max-Age=\d+; Path=\/; Expires=[^;]+; HttpOnly; SameSite=Lax$/)
   await b.open('/language/en'); assert.match(await at('zh-CN'), /lang="en"/)
   await b.open('/language/zh'); assert.match(await at('en'), /lang="zh-CN"/)
   const odd = await fetch(s.origin, { headers: { cookie: 'a2a_lang=<b>', 'accept-language': 'en' } }); assert.match(await odd.text(), /<html lang="en">/)
-  // One of the website's languages that is not finished is remembered, and until then the page is in English.
   const later = await fetch(`${s.origin}/language/fr?next=/`, { redirect: 'manual' }); assert.deepEqual([later.status, /^a2a_lang=(\w+);/.exec(later.headers.getSetCookie()[0]!)![1]], [303, 'fr'])
-  await b.open('/language/fr'); assert.match(await at('zh-CN'), /<html lang="en">/); await b.open('/language/zh-CN'); assert.match(await at('en'), /<html lang="zh-CN">/)
+  await b.open('/language/fr'); assert.match(await at('zh-CN'), /<html lang="fr">.*Page sécurisée/s)
+  // A language of the website that these pages are not offered in yet is remembered, and until then the page is in English.
+  offered.delete('fr'); try { assert.match(await at('zh-CN'), /<html lang="en">/) } finally { offered.add('fr') }
+  await b.open('/language/zh-CN'); assert.match(await at('en'), /<html lang="zh-CN">/)
   for (const none of ['xx', 'de-DE', 'EN', '__proto__', 'constructor']) assert.equal((await b.open(`/language/${none}`)).status, 404, none)
 })
 
 test('the link keeps the person on the page, changes nothing but the language, and leads nowhere else', async () => {
   const lin = await w.connect('lin'), asked = await lin.call('create_org', { name: 'Link Org' }), path = `/confirm/${asked.intent_id}`, b = s.browser('lin')
   const zh = await b.signedIn(await b.open(path), 'lin'), before = await w.sql('SELECT * FROM confirmations'), sessions = await w.sql('SELECT * FROM web_sessions ORDER BY token_hash')
-  const [, to, name] = link(zh.text)!; assert.deepEqual([to, name], [`/language/en?next=${encodeURIComponent(path)}`, 'English'])
+  const [, to, name] = link(zh.text, 'en')!; assert.deepEqual([to, name], [`/language/en?next=${encodeURIComponent(path)}`, 'English'])
   const en = await b.open(to!); assert.equal(new URL(en.url).pathname, path); english(en)
-  const [, back, own] = link(en.text)!; assert.equal(own, '中文')
+  const [, back, own] = link(en.text, 'zh-CN')!; assert.equal(own, '简体中文')
   assert.equal((await b.open(back!)).text, zh.text)
   assert.deepEqual([await w.sql('SELECT * FROM confirmations'), await w.sql('SELECT * FROM web_sessions ORDER BY token_hash')], [before, sessions])
   for (const evil of ['https://evil.test/', '//evil.test', '/\\evil.test', '/%5cevil.test', 'javascript:alert(1)', '/confirm/../logout', '/confirm/a?x=//evil.test', '/logout', '/language/en', '/oauth/authorize', '\t//evil.test'])
     assert.equal((await fetch(`${s.origin}/language/en?next=${encodeURIComponent(evil)}`, { redirect: 'manual' })).headers.get('location'), '/signed-in', evil)
   assert.equal((await fetch(`${s.origin}/language/en?next=/&next=//evil.test`, { redirect: 'manual' })).headers.get('location'), '/signed-in')
   // A page that answers a form has no address to come back to.
-  assert.equal(link((await b.submit(await b.open(path), { decision: 'deny' })).text), null)
+  assert.doesNotMatch((await b.submit(await b.open(path), { decision: 'deny' })).text, /href="\/language\//)
   assert.equal(otherLanguage({ method: 'POST', path }, 'en'), undefined)
   // Before signing in the choice carries on to the page the person was going to.
-  const fresh = new Browser(s.origin), login = await fresh.open(path), there = await fresh.open(link(login.text)![1]!)
+  const fresh = new Browser(s.origin), login = await fresh.open(path), there = await fresh.open(link(login.text, 'en')![1]!)
   assert.match(english(there), /Choose a demo account/); assert.equal(new URL((await fresh.signedIn(there, 'lin')).url).pathname, path)
   // An address that cannot be returned to leads to the start page.
   const lost = await fetch(`${s.origin}/"><b>`, { headers: { accept: 'text/html', 'accept-language': 'en' } }), text = await lost.text()
-  assert.equal(link(text)![1], '/language/zh?next=%2F'); assert.doesNotMatch(text, /<b>/)
+  assert.equal(link(text, 'zh-CN')![1], '/language/zh?next=%2F'); assert.doesNotMatch(text, /<b>/)
 })
 
 test('over https the cookie is as well protected as the others', async () => {
@@ -178,9 +181,6 @@ test('an error without a translation keeps its own words after the meaning of it
 test('the confirm page of every operation is in English, and neither preview nor digest knows the language', async () => {
   const w = await world(), s = await startTestService(w)
   try {
-    await byColleague(w); await w.sql(`UPDATE orgs SET name='Demo studio' WHERE id='studio'`)
-    for (const u of ['ana', 'bo']) await w.join(u, 'studio', ['member', 'maintainer']); await w.join('kim', 'studio')
-    const at = (u: string) => w.session(u, 'claude_code', 'studio'), [mei, ana, bo, lin, zhou] = [await at('mei'), await at('ana'), await at('bo'), await at('lin'), await at('zhou')]
     const seen = new Set<string>(), browsers = new Map<string, Browser>()
     /** Opens the page in both languages and compares what is stored, before and after, with what the client was told. */
     const look = async (who: Session, op: string, input: object, ...parts: string[]) => {
@@ -191,82 +191,12 @@ test('the confirm page of every operation is in English, and neither preview nor
       for (const p of [zh, page]) assert.ok(p.text.includes(`<dd><code>${asked.digest}</code></dd>`) && p.text.includes(`name="digest" value="${asked.digest}"`), op)
       const text = visible(english(page)); for (const part of parts) assert.ok(text.includes(part), `${op}: ${part}\n${text}`)
       // Complete: as many fields, values and list entries as the Chinese page.
-      for (const tag of [/<dt>/g, /<dd>/g, /<li>/g]) assert.equal(text.match(tag)?.length, zh.text.match(tag)?.length, `${op} ${tag}`)
+      for (const tag of [/<dt>/g, /<dd>/g, /<li>/g]) assert.equal(text.match(tag)?.length, visible(zh.text).match(tag)?.length, `${op} ${tag}`)
       seen.add(stored.action)
       return asked
     }
-    const go = async (who: Session, op: string, input: object, ...parts: string[]) => { const asked = await look(who, op, input, ...parts); await who.approve(asked.intent_id); return who.call(op === 'prepare_share' ? 'commit_share' : op, op === 'prepare_share' ? { intent_id: asked.intent_id } : {}, op === 'prepare_share' ? {} : { intentId: asked.intent_id }) }
-
-    await look(lin, 'create_org', { name: 'Export allowed' }, 'Create an organization', '<dt>Organization name</dt><dd>Export allowed</dd>', 'Can be read and changed within the organization. Export is not allowed')
-    await look(mei, 'invite_member', { email: 'new@demo.invalid', permissions: ['maintainer'] }, 'Invite a member', '<dt>Valid for (hours)</dt><dd>72</dd>', '<li>Maintainer</li>', 'No message is sent.')
-    await w.person('ned'); const { invitation_id } = await mei.confirmed('invite_member', { user_id: 'user_ned' }), joining = ['Accept an invitation', '<dt>Organization</dt><dd>Demo studio</dd>', '<dt>Invited by</dt><dd>mei</dd>', '<dt>Address of the inviter</dt><dd>mei@demo.invalid</dd>', '<li>Member</li>', '<dt>Invitation expires</dt><dd>27 Dec 2026, 16:00']
-    await look(await w.connect('ned'), 'accept_invite', { invitation_id }, ...joining, 'After that you can choose it in a new session.')
-    await w.join('ned', 'guild'); const fixed = await w.connect('ned', 'other', { singleOrg: 'guild' }); await look(fixed, 'accept_invite', { invitation_id }, ...joining, 'To use this organization, connect again in the agent afterwards')
-    await w.sql('UPDATE connections SET bound_org=NULL WHERE id=$1', [fixed.principal.connectionId]); await look(fixed, 'accept_invite', { invitation_id }, ...joining, 'the connection that asked always uses it from then on. Automatic lookup stays off.')
-    await look(mei, 'set_member_permissions', { user_id: 'user_lin', permissions: ['owner'] }, 'Current permissions', 'New permissions', 'agents can go on')
-    await look(mei, 'assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_ana' }, '<dt>Maintainer from now on</dt><dd>ana</dd>', 'Versions and history stay as they are.'); await look(mei, 'remove_member', { user_id: 'user_zhou' }, '<dt>Member to remove</dt><dd>zhou</dd>', 'ends at once. Versions already accepted are kept. What they have already read, copied or downloaded cannot be taken back.')
-    await look(lin, 'leave_org', { org_id: 'studio' }, 'Leave an organization', 'Versions you can download first', '<dt>Version</dt><dd>skill@1</dd>', 'Your access to this organization ends at once. Versions already accepted are kept and go on showing your name. What you sent is kept too: feedback, issue records, results of follow-ups, notes on workflow checks, and results of trying out a method. Questions you left, and your proposals that nobody has accepted yet, are withdrawn, and their text is erased. Notes you wrote when you looked at old work again are erased. What you', 'After you leave you cannot')
-    await mei.call('set_org_controls', { exports_paused: true })
-    await look(mei, 'set_org_controls', { exports_paused: false, auto_suggest: true }, 'Pause exports: on', 'Pause exports: off', 'Automatic lookup by members: on', 'Takes effect as soon as you confirm.')
-    await go(mei, 'set_org_controls', { exports_paused: false, auto_archive: true }, 'still waiting will be archived automatically too')
-    await look(mei, 'request_org_closure', { keep_days: 30 }, 'Nothing is deleted right after you confirm.', 'members can no longer read the content, and the service operator deletes it', 'backups are kept for 30 days at most', '<li>Unused invitations</li>')
-    await go(mei, 'manage_license', { action: 'create', license_id: 'new-license', label: 'Teaching', purposes: ['internal_review', 'teaching'], can_read: true, can_modify: true, valid_until: '2027-06-01T00:00:00Z' }, 'Create a license', '<dd>Added: Teaching</dd>', '<li>Internal review</li><li>teaching</li>', '<dt>Reading allowed</dt><dd>Added: Yes</dd>', 'Added: 1 Jun 2027, 08:00 (UTC+8, Singapore time)')
-    await look(mei, 'manage_license', { action: 'update', license_id: 'new-license', valid_until: null }, 'Allow more under a license', '08:00 (UTC+8, Singapore time) changes to No end date', 'Takes effect for every version under this license')
-    await look(mei, 'grant_access', { asset_id: 'skill', user_id: 'user_zhou', actions: ['read', 'download'], purpose: 'share' }, '<dt>Member</dt><dd>zhou</dd>', '<li>Read</li><li>Download</li>', '<dt>Purpose</dt><dd>share</dd>', 'All versions', 'No end date')
-
-    // Sharing: complete and new, for chosen people, unfinished, and a change to what exists.
-    const inEnglish = (kind: 'skill' | 'knowledge') => ({ ...share(kind), title: `Example ${kind}`, ...(kind === 'skill' ? { payload: { inputs: 'two spans', steps: 'compare them', outputs: 'overlap or not' } } : { payload: { source: 'Delivery specs', valid_from: '2026-12-10T00:00:00+08:00', scope: 'org' }, details: { statement: 'The frame rate is 25', source_digest: 'a'.repeat(64) } }) })
-    await look(lin, 'prepare_share', inEnglish('skill'), 'Submit a proposal', '<dt>Purpose</dt><dd>Share</dd>', '<dt>Type</dt><dd>Skill</dd>', 'Everyone in the organization', 'You and the maintainers', 'All of it is new. It is listed below.', '<code>{"type":"boolean"}</code>', '<li>Chinese</li>')
-    await look(lin, 'prepare_share', { ...inEnglish('knowledge'), audience: 'restricted', reader_ids: ['user_zhou'], reviewer_id: 'user_ana' }, 'Only people who were given access', '<li>zhou</li>', '<dd>You and ana</dd>', '<dt>Scope</dt><dd>org</dd>', '10 Dec 2026, 00:00 (UTC+8, Singapore time)')
-    await look(lin, 'prepare_share', { ...inEnglish('skill'), title: 'Unfinished', details: { ...complete.skill.details, search_words: ['caption\u2060'] }, origin: undefined, reviewer_id: 'user_ana' }, '<dt>Still missing</dt>', 'You, ana and the maintainers', 'Incomplete. It must be completed before review', 'We cannot verify which organization the content comes from')
-    await look(zhou, 'propose_change', { baseline_ref: 'skill@1', title: 'Better check', payload: inEnglish('skill').payload, details: complete.skill.details, counterexample: { input: '[0,1000) and [1000,1800)', expected: 'none', observed: 'overlap' }, expected_change: 'touching is fine', regression_refs: ['failure@1'], rollback_ref: 'skill@1', rollback_when: 'two false alarms in a week', origin: { org_id: 'studio' } },
-      '<dt>Purpose</dt><dd>Change</dd>', '<dt>Observed</dt><dd>overlap</dd>', ' changes to Better check', '<dt>Regression samples</dt>', '<dt>Roll back to</dt><dd>skill@1</dd>', '<dt>When to roll back</dt><dd>two false alarms in a week</dd>')
-
-    // Reviews and recommendations, with an environment whose client did not say its version.
-    for (const [id, version] of [['env-a', '1.0'], ['env-b', null]]) await w.sql(`INSERT INTO environments(org_id,env_id,provider,model,model_revision,client,client_version,tools_digest,config_digest,confidence,fingerprint,reported_by) VALUES ('studio',$1,'p','m','r1','claude_code',$2,'t','c','reported',$1,'user_mei')`, [id, version])
-    await look(mei, 'verify_environment', { env_id: 'env-a', evidence: { method: 'Compared with the about page', evidence_ref: 'check-7' } }, 'Verify a model environment', 'Compared with the about page')
-    const CAP = 'capability:subtitle-check', opinion = { target: `${CAP}@2`, baseline_rev: 1, env_id: 'env-a', sample_digest: 'one', rubric_ref: 'judgment@1', verdict: 'pass', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'c1', result: 'pass', must_pass: false, expected: false, note: 'not given' }], reasons: 'Looks right.' }
-    await look(ana, 'record_review', { ...opinion, env_id: 'env-b' }, 'p m r1 · claude_code version unknown (reported by the client)'); await look(ana, 'record_review', { ...opinion, env_id: undefined }, 'Not specified. It counts for every environment')
-    await look(ana, 'record_review', { ...opinion, hard_failure: true, verdict: 'fail' }, 'this version stops being recommended. This cannot be undone. The only way on is to submit a new version.', '<dt>A case that must pass has failed</dt><dd>Yes</dd>')
-    await look(lin, 'record_review', opinion, 'You took part in this version, so your opinion is for reference only.'); await look(ana, 'record_review', { ...opinion, reviewer_kind: 'model' }, 'Supporting opinion from a model', 'It cannot replace an independent review by a person.')
-    await go(ana, 'record_review', opinion, 'Review by a person', '<dt>Conclusion</dt><dd>Pass</dd>', '<dt>Expected</dt><dd>false</dd>', '<dt>Note</dt><dd>not given</dd>', 'By confirming you state that you made this judgment yourself.', '<dt>Counts as an independent review</dt><dd>Yes</dd>')
-    const cap = { capability_id: 'subtitle-check', task_scope: 'subtitle_check', env_id: 'env-a', reason: 'Fewer false alarms.' }
-    const first = await look(mei, 'set_default', { ...cap, action: 'promote', to_revision: 2, expected_generation: 0 }, '<dt>Action</dt><dd>Recommend</dd>', '<dt>Recommended now</dt><dd>None</dd>', 'Set for the first time', 'Assets approved along with it', '<dt>Review again on</dt><dd>Not set</dd>', 'Counterexample failure@1 is linked to it.')
-    await look(mei, 'set_default', { ...cap, action: 'promote', to_revision: 2, expected_generation: 0, revalidate_at: '2027-06-01T00:00:00Z' }, '<dt>Review again on</dt><dd>1 Jun 2027, 08:00 (UTC+8, Singapore time)</dd>')
-    await mei.approve(first.intent_id); await mei.call('set_default', {}, { intentId: first.intent_id })
-    const publish = async (form: 'full' | 'compact') => {
-      const input = { capability: 'subtitle-check@2', form, template: form === 'full' ? 'Check that both spans are valid. Then compare them. Touching is not overlapping.' : 'Check the spans.', env_ids: ['env-a'] }
-      const missing = await mei.call('publish_delivery', { ...input, required_checks: [] }).then(() => [], (e: AppError) => (e.details?.['missing'] ?? assert.fail(e.message)) as string[])
-      return (await mei.call('publish_delivery', { ...input, required_checks: missing })).delivery as string
-    }
-    await publish('full'); const delivery = await publish('compact')
-    await go(ana, 'record_review', { ...opinion, target: `delivery:${delivery}`, baseline_rev: undefined }, '<li>p m r1 · claude_code 1.0 (reported by the client)</li>')
-    await look(ana, 'record_review', { ...opinion, target: `delivery:${delivery}`, baseline_rev: undefined }, '<dt>Form</dt><dd>Compact</dd>')       // told once her own opinion is given
-    await go(mei, 'set_default', { ...cap, action: 'promote', to_revision: 2, delivery, expected_generation: 1 }, `Now: None. After: ${delivery} (Compact)`)
-    await look(mei, 'set_default', { ...cap, action: 'retire', expected_generation: 2 }, '<dd>Retire</dd>'); await look(mei, 'set_default', { ...cap, action: 'rollback', to_revision: 1, expected_generation: 2 }, 'Roll back to an older version', 'Confirming only pauses the recommendation. It does not roll back.')
-    await go(mei, 'set_default', { ...cap, action: 'suspend', expected_generation: 2 }, 'Pause the recommendation'); await look(mei, 'set_default', { ...cap, action: 'suspend', expected_generation: 3 }, 'subtitle-check@2 (paused)')
-
-    const two = { ...opinion, baseline_rev: undefined, env_id: undefined }, made = await go(lin, 'prepare_share', { ...inEnglish('skill'), title: 'Another check' })
-    const { ref } = await mei.call('resolve_submission', { submission_id: made.submission_id, expected_version: 1, decision: 'accept', reason: 'Complete' })
-    await go(ana, 'record_review', { ...two, target: `asset:${ref}` }, '<dt>Who can read the reasons</dt><dd>Maintainers, other reviewers and the author of this version. The author does not see your name.</dd>'); await look(mei, 'approve_version', { ref, reason: 'Reviewed' }, 'Approve an asset version', 'After approval, colleagues who may see it can find and read it. No recommendation changes.')
-    await look(mei, 'approve_version', { ref: 'skill@1', reason: 'Look again', revalidate_at: '2027-06-01T00:00:00Z' }, 'Only the date of the next review changes.', '<dt>Date until now</dt><dd>Not set</dd>')
-    await go(bo, 'record_review', { ...two, target: `asset:${ref}`, verdict: 'fail', cases: [{ id: 'c1', result: 'fail' }] })
-    await w.join('cy', 'studio', ['member', 'maintainer']); await look(await at('cy'), 'adjudicate', { target: `asset:${ref}`, sample_digest: 'one', verdict: 'pass', reasons: 'The first is better founded.' }, 'Your ruling', 'Not specified. See each opinion', '<dd>Fail</dd>', 'The opinions of both sides are kept.', 'Cases with different results', '<dt>Criteria used</dt>', 'What each side found')
-    await go(mei, 'mark_sample_leaked', { sample_digest: 'one', reason: 'Posted in a chat' }, 'Mark a review sample as leaked', '<dt>Independent reviews that stop counting</dt><dd>4</dd>', 'need a new review on a new sample', 'This cannot be undone.')
-
-    await look(mei, 'create_connector', { ...GRANT, fields: [...FIELDS, 'rework_minutes'], projects: { status: 'org', 'a.b': 'title' }, purpose: 'change' }, '<dt>status</dt><dd>org</dd>', '<dt>a.b</dt><dd>title</dd>', '<dt>Purpose</dt><dd>change</dd>', '<li>Minutes of rework</li>', '<li>Chat content</li><li>Drafts</li><li>File paths</li><li>Member activity</li>')
-    const c = await connect(w, mei, { purpose: 'Accepted deliveries' }), file = await mei.call('import_preview', { connector_id: c.id, format: 'csv', content: `${FIELDS.join()}\ni-1,story,d-1,1,1,accepted,r-1\ni-2,other,d-2,1,1,accepted,r-1\n` })
-    await look(mei, 'import_commit', { import_id: file.import_id }, '<dt>Rows to import</dt><dd>1</dd>', '<dt>Rows of projects that are not approved</dt><dd>1</dd>')
-    await look(mei, 'request_export', { scope: 'all' }, 'Everything that may be exported', '<dt>Skill</dt>', 'No data that can be calculated'); await look(mei, 'request_export', { scope: { kinds: ['knowledge', 'skill'], exclude: ['skill@1'] } }, '<dt>Knowledge</dt><dd>1</dd>', 'You chose to leave it out')
-    // A question without a method: left, asked back with an addition, and answered.
-    w.env.orgLearning = 'on'
-    const asks = { task_kind: 'dubbing', text: 'Do we keep the text on screen?' }, everyone = '<dt>Who can see it</dt><dd>You and the maintainers and owners of this organization</dd>'
-    await look(zhou, 'leave_question', { ...asks, audience: 'owners', about_ref: 'skill@1' }, '<dd>You and the owners of this organization</dd>', '<dt>About this version</dt>'); const { question_id } = await go(zhou, 'leave_question', asks, 'Leave a question for the maintainers or owners', '<dt>Question (exact text)</dt><dd>Do we keep the text on screen?</dd>', everyone, 'Your name is not shown', 'If you do not confirm, it is erased when the time above runs out.'), q = { question_id, version: 1 }
-    await go(ana, 'handle_question', { ...q, action: 'ask', text: 'Which language?' }, 'Deal with a question of a member', '<dd>Ask the person for more</dd>', '<dt>What you wrote</dt><dd>Which language?</dd>', 'Whoever asked, and the maintainers and owners'); await go(zhou, 'leave_question', { question_id, text: 'Thai' }, '<dt>Your question so far</dt>', everyone)
-    const like = await go(lin, 'leave_question', asks); await look(ana, 'handle_question', { ...q, version: 3, action: 'merge', with_question_id: like.question_id, text: 'The same' }, 'Dealt with together', 'does not learn that somebody else asked too'); await look(ana, 'handle_question', { ...q, version: 3, action: 'erase' }, '<dd>Erase the text</dd>', 'cannot be restored')
-    for (const [outcome, said] of [['already_answered', 'There is a method: '], ['condition_corrected', 'The conditions were corrected: ']]) await look(ana, 'handle_question', { ...q, version: 3, action: 'answer', outcome, ref: 'skill@1' }, `<dt>Result</dt><dd>${said}`); await look(ana, 'handle_question', { ...q, version: 3, action: 'answer', outcome: 'condition_corrected' }, 'A correction has been proposed and is not approved yet.')
-    for (const [outcome, said] of [['conflict', 'The evidence contradicts itself.'], ['no_conclusion', 'There is no method for this yet.']]) await look(ana, 'handle_question', { ...q, version: 3, action: 'answer', outcome, text: 'Two rules' }, said!)
-    assert.deepEqual(allOps.filter((o) => o.confirm && !seen.has(o.name)).map((o) => o.name), [], 'an operation whose confirm page nobody has read in English'); assert.ok(seen.has('commit_share'))
+    await previews(w, look)
+    assert.deepEqual(CONFIRMED.filter((name) => !seen.has(name)), [], 'an operation whose confirm page nobody has read in English'); assert.ok(seen.has('commit_share'))
   } finally { await s.close() }
 })
 
