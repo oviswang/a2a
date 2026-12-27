@@ -78,8 +78,8 @@ function checkEndpoint(value: string): string {
 const LISTED = ['tested', 'documented', 'bridge']
 /** Found only by the search, which says that they cannot be connected: `waiting` until our service accepts them, `none` until the maker does. */
 const REFUSED = ['waiting', 'none']
-/** What a product mainly is for the person who uses it, by its maker's own description. Every one is a text `group-…`, and they are shown in this order. */
-const GROUPS = ['coding', 'personal', 'client', 'builder', 'business'], WAYS = ['command', 'inside', 'chat', 'file', 'settings']
+/** What a product mainly is for the person who uses it, by its maker's own description. Every one is a text `group-…`, and they are shown in this order: what everybody uses comes before what programmers use. */
+const GROUPS = ['personal', 'coding', 'client', 'builder', 'business'], WAYS = ['command', 'inside', 'chat', 'file', 'settings']
 const THEN = ['opens', 'asks', 'maybe', 'run', 'type', 'press'] as const, NEEDS = ['paid', 'admin', 'us', 'adult', 'google', 'history', 'english', 'computer', 'node', 'mac', 'windows', 'android', 'self']
 const NOTES = ['owner', 'phone', 'no-phone', 'no-web', 'desktop', 'bot', 'claude-code', 'chat', 'model', 'grok-team', 'codex-name', 'claude-name', 'restart', 'members', 'runs', 'program'], PLACES = ['desktop', 'plans', 'iphone'], WHY = ['maker', 'key', 'id', 'shared', 'engine', 'unknown']
 /** Links that open an app in place of a web page: one form per product, as its maker documents it. */
@@ -131,10 +131,10 @@ const strings = (v: unknown, path = ''): [string, string][] => typeof v === 'str
 const placeholders = (s: string): string => (s.match(/\{\w+\}/g) ?? []).sort().join()
 /** Second-language lines and marks that a language may leave out. */
 const OPTIONAL = /^text\.(.*-en|headline-stop|legal-in)$/
-/** What a visitor is told to press or to open on the pages of the service, as it is called there. A text says `“{press_join}”[ (its meaning)]`: what stands in square brackets is left out once that page speaks the reader's language. */
+/** What a visitor is told to press, to choose or to open on the pages of the service, as it is called there. A text says `“{press_join}”[ (its meaning)]`: what stands in square brackets is left out once that page speaks the reader's language. */
 const NAMES: Record<string, [zh: string, en: string]> = {
   press_join: ['加入', 'Join'], press_allow: ['同意连接', 'Allow connection'], press_another: ['换一个账号', 'Use another account'], press_invite: ['邀请成员、调整权限', 'Invite and set permissions'], press_new: ['创建新组织并固定使用它', 'Create a new organization and always use it'],
-  tick_lookup: ['工作时自动查找这个组织的方法', "Look up this organization's methods automatically while working"], page_connections: ['我的连接', 'My connections'], page_do: ['等你处理的事', 'Waiting for you'],
+  tick_lookup: ['工作时自动查找这个组织的方法', "Look up this organization's methods automatically while working"], page_connections: ['我的连接', 'My connections'], page_do: ['等你处理的事', 'Waiting for you'], role_maintainer: ['维护人', 'Maintainer'],
 }
 /** The texts that are nothing but the name of such a page. Until the page speaks the language they are ours to translate. */
 const TITLES: Record<string, string> = { connections: 'page_connections', 'do-link': 'page_do' }
@@ -206,7 +206,7 @@ function steps(t: Words, lang: string, endpoint: string | null) {
   /** Such a file or box may already hold other servers. */
   const keep = (a: Agent): string => a.add === 'file' || (a.add === 'settings' && typeof a.snippet === 'object') ? `<p>${e('agent-keep')}</p>` : ''
   const block = (id: string, text: string, label = ''): string => endpoint === null ? ''
-    : `${label && `<p class="for" lang="en">${esc(label)}</p>`}<code id="${id}" dir="ltr">${esc(filled(text, endpoint))}</code><button type="button" class="action js" data-copy="${id}">${e('copy')}</button>`
+    : `${label && `<p class="for" lang="en">${esc(label)}</p>`}<code id="${id}" dir="ltr">${esc(filled(text, endpoint))}</code><button type="button" class="action js" data-copy="${id}">${e(text === '{endpoint}' ? 'copy-address' : 'copy')}</button>`
   /** `spot` makes the ids unique when an agent is on the page twice. */
   const signs = (a: Agent, spot: string): string[] => endpoint === null ? [] : THEN.filter(k => a.then?.[k]).map((k, n) => {
     const what = a.then![k]!, id = `${spot}-${a.id}`
@@ -215,7 +215,8 @@ function steps(t: Words, lang: string, endpoint: string | null) {
   /** With the helper a person signs in first, before the agent is touched. */
   const signIn = (a: Agent, spot: string): string[] => a.state === 'bridge' ? [] : signs(a, spot)
   const first = (a: Agent, spot: string): string => a.state !== 'bridge' ? '' : [`<p>${a.serves ? '1. ' : ''}${e('agent-bridge').replace('{node}', `<a href="${NODE}" rel="noopener noreferrer" target="_blank">Node.js 22</a>`)}</p>`, block(`${spot}-first-${a.id}`, firstCommand(a)), ...signs(a, `${spot}-run`), `<p>${[e('agent-bridge-done'), ...a.needs?.includes('computer') ? [] : [e('agent-bridge-server')]].join(gap)}</p>`].join('\n')
-  const link = (a: Agent): string => a.link && endpoint !== null ? `<p><a class="open" href="${esc(filled(a.link, endpoint))}"${APPS[a.id] ? '' : ' rel="noopener noreferrer" target="_blank"'}>${e(APPS[a.id] ? 'agent-app' : 'agent-link')}</a></p>` : ''
+  const button = (a: Agent, cls = 'open'): string => a.link && endpoint !== null ? `<a class="${cls}" href="${esc(filled(a.link, endpoint))}"${APPS[a.id] ? '' : ' rel="noopener noreferrer" target="_blank"'}>${e(APPS[a.id] ? 'agent-app' : 'agent-link')}</a>` : ''
+  const link = (a: Agent): string => button(a) && `<p>${button(a)}</p>`
   /** Without the app such a link does nothing at all, and no page can see that. */
   const none = (a: Agent): string => APPS[a.id] && link(a) ? `<p>${e('agent-app-none')}</p>` : ''
   const add = (a: Agent, spot: string): string => {
@@ -228,6 +229,8 @@ function steps(t: Words, lang: string, endpoint: string | null) {
   /** Who acts with this sign-in: a person must know it before connecting. */
   const mind = (a: Agent): string => said([...a.solo ? [e('agent-solo')] : [], ...a.alone ? [e('agent-alone').replace('{path}', () => path(a.alone!))] : [], ...a.each ? [e('agent-each').replace('{path}', () => path(a.each!))] : []])
   const notes = (a: Agent, some = (_: string): boolean => true): string => said((a.notes ?? []).filter(some).map(n => e(`note-${n}`)))
+  /** Where it cannot be added or used, for the first screen: somebody on a phone must know it before starting. */
+  const limits = (a: Agent): string => { const said = [...(a.needs ?? []).filter(n => n === 'computer').map(n => `need-${n}`), ...(a.notes ?? []).filter(n => ['no-phone', 'no-web'].includes(n)).map(n => `note-${n}`)]; return said.length ? `<p class="needs">${said.map(k => `<span>${e(k)}</span>`).join('')}</p>` : '' }
   const docs = (a: Agent): string => `<p><a href="${esc(a.docs)}" rel="noopener noreferrer" target="_blank">${e('agent-docs')}</a></p>`
   const all = (a: Agent, spot: string): string => [
     link(a), none(a), a.link && endpoint !== null ? `<p>${e('agent-other')}</p>` : '', add(a, spot), older(a, spot), signIn(a, `${spot}-run`).join(''), mind(a), notes(a), needs(a), docs(a),
@@ -237,7 +240,7 @@ function steps(t: Words, lang: string, endpoint: string | null) {
     const [first = '', ...others] = signIn(a, `${spot}-run`), quick = link(a), before = (n: string): boolean => ['no-phone', 'restart'].includes(n)
     return { way: [quick ? quick + none(a) : add(a, spot), first, mind(a), notes(a, before), needs(a)].filter(Boolean).join('\n'), spare: [quick && add(a, spot), older(a, spot), ...others, notes(a, n => !before(n)), docs(a)].filter(Boolean).join('\n') }
   }
-  return { how, link, signIn, all, one, own }
+  return { how, button, limits, signIn, all, one, own }
 }
 
 /** The groups with their agents. The front page shows the usual ones; its button leads to the page with all of them, from which site/common.js takes the rest. */
@@ -272,24 +275,27 @@ function page(site: Site, locale: Locale, at: string): string {
   const dialog = (id: string, title: string, lines: string[]): string =>
     `<dialog id="${id}" aria-labelledby="${id}-title"><form method="dialog"><button aria-label="${e('close')}">×</button></form><h3 id="${id}-title">${title}</h3>${lines.map(l => (/^<(p|div|ul|ol|a class)\b/.test(l) ? l : `<p>${l}</p>`)).join('')}</dialog>`
   const legalIn = t('legal-in') && ` <small>${e('legal-in')}</small>`
-  /** What happens after connecting, and a first sentence to try. */
+  /** What happens after connecting, a first sentence to try, and what to do while the organization is still empty. */
   const afterwards = (spot: string): string[] => [
-    e('after-page'), e('after-change').replace('{connections}', () => away(service(lang, 'connections'), 'connections')),
-    e('after-stop').replace('{connections}', () => away(service(lang, 'connections'), 'connections')),
+    e('after-page'),
     `<div class="try"><p>${e('after-try-lead')}</p><q id="${spot}">${e('after-try')}</q><button type="button" class="action js" data-copy="${spot}">${e('copy')}</button></div>`,
-    e('after-prompts'), onPage('after-do'),
+    e('after-keep'), e('after-prompts'), onPage('after-do'),
+    ...['after-change', 'after-stop'].map(key => e(key).replace('{connections}', () => away(service(lang, 'connections'), 'connections'))),
   ]
   const front = [
-    ...agents.map(a => ({ id: a.id, name: a.name.replace(/ CLI$/, ''), shell: a.add === 'command', text: written(a.snippet || '{endpoint}', true), help: show.all(a, 'help'),
-      say: `${show.link(a) || (a.add === 'settings' ? `<p>${e('front-settings')}</p>` : a.add === 'file' ? `<p>${show.how(a)}</p>` : '')}${show.signIn(a, 'front-run')[0] ?? ''}` })),
-    { id: 'other', name: t('other'), shell: false, text: '{endpoint}', help: `<p>${e('other-help')}</p>`, say: `<p><a href="#agents">${e('agents-all')}</a></p>` },
+    ...agents.map(a => ({ id: a.id, name: a.name.replace(/ CLI$/, ''), shell: a.add === 'command', text: written(a.snippet || '{endpoint}', true), link: show.button(a, 'open action'), help: show.all(a, 'help'),
+      say: `${a.link ? '' : a.add === 'settings' ? `<p>${e('front-settings')}</p>` : a.add === 'file' ? `<p>${show.how(a)}</p>` : ''}${show.signIn(a, 'front-run')[0] ?? ''}${show.limits(a)}` })),
+    { id: 'other', name: t('other'), shell: false, text: '{endpoint}', link: '', help: `<p>${e('other-help')}</p>`, say: `<p><a href="#agents">${e('agents-all')}</a></p>` },
   ]
   const FIRST = 'claude-code'                                // what computers start with; site/app.js starts phones with Claude
   const clientPanel = (c: (typeof front)[number]): string => {
     const id = `command-${c.id}`
-    const body = endpoint !== null ? `<span class="symbol" aria-hidden="true">${c.shell ? '$' : '·'}</span><code id="${id}" dir="auto">${esc(filled(c.text, endpoint))}</code><button type="button" class="action js" data-copy="${id}">${copyIcon}<span>${e(preview ? 'copy-example' : c.shell ? 'copy-command' : 'copy')}</span></button>`
+    const words = e(preview ? 'copy-example' : c.shell ? 'copy-command' : c.text === '{endpoint}' ? 'copy-address' : 'copy')
+    // Where one press opens the page with everything filled in, that is the main button, and copying the address is the other way.
+    const body = live && c.link ? `${c.link}<code id="${id}" dir="auto">${esc(filled(c.text, endpoint!))}</code><button type="button" class="copy js" data-copy="${id}">${words}</button>`
+      : endpoint !== null ? `<span class="symbol" aria-hidden="true">${c.shell ? '$' : '·'}</span><code id="${id}" dir="auto">${esc(filled(c.text, endpoint))}</code><button type="button" class="action js" data-copy="${id}">${copyIcon}<span>${words}</span></button>`
       : `<span class="state">${e('badge-closed')}</span><span>${e('closed-text', c.id === 'other' ? t('other-called') : c.name)}</span>`
-    return panel(`client-${c.id}`, c.id === FIRST, 'client', `<div class="terminal">${body}</div>
+    return panel(`client-${c.id}`, c.id === FIRST, 'client', `<div class="terminal${live && c.link ? ' linked' : ''}">${body}</div>
 <div class="assist"><div>${live ? c.say : e(preview ? 'preview-notice' : 'closed-notice')}</div><button type="button" class="js" data-dialog="help-${c.id}">${e('how')}</button></div>`, c.name)
   }
   const home = `/${folder(lang)}`, link = (l: string): string => `${SITE}/${folder(l)}${at}`
@@ -297,7 +303,7 @@ function page(site: Site, locale: Locale, at: string): string {
   const joining = (): string => {
     if (endpoint === null) return `<p>${e('closed-notice')}</p>`
     const ways = [...agents.map(a => ({ id: a.id, name: a.name.replace(/ CLI$/, ''), ...show.one(a, 'join') })), { id: 'other', name: t('join-other'), spare: `<p>${e('other-help')}</p>`,
-      way: `<p>${e('join-other-more')}</p>\n<code id="join-add-other" dir="ltr">${esc(endpoint)}</code><button type="button" class="action js" data-copy="join-add-other">${e('copy')}</button>\n<p><a class="open" href="/${folder(lang)}agents/">${e('join-agents')}</a></p>` }]
+      way: `<p>${e('join-other-more')}</p>\n<code id="join-add-other" dir="ltr">${esc(endpoint)}</code><button type="button" class="action js" data-copy="join-add-other">${e('copy-address')}</button>\n<p><a class="open" href="/${folder(lang)}agents/">${e('join-agents')}</a></p>` }]
     return `<div id="ways" class="js" role="group" aria-labelledby="which">${ways.map(w => `<button type="button" aria-expanded="false" aria-controls="way-${w.id}">${read(`site/icons/${w.id}.svg`).trim()}${esc(w.name)}</button>`).join('\n')}</div>
 ${ways.map(w => `<div id="way-${w.id}" class="way" hidden><h3>${esc(w.name)}</h3>\n${w.way}\n<details><summary>${e('join-if-not')}</summary><div>\n${w.spare}\n</div></details></div>`).join('\n')}`
   }

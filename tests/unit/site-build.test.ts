@@ -25,7 +25,7 @@ function copyOfSources(): string {
 type Agent = { id: string; name: string; vendor: string; group: string; usual?: true; state: string; add?: string; snippet?: unknown; then?: Record<string, unknown>; older?: { snippet: string }; link?: string; needs?: string[]; aliases?: string[]; docs: string; path?: string | Record<string, string>; serves?: string; solo?: true; each?: string; alone?: string; notes?: string[]; why?: string; instead?: string[] }
 const directory = (root = ROOT) => JSON.parse(readFileSync(join(root, 'site/agents.json'), 'utf8')) as { front: string[]; makers: Record<string, string[]>; agents: Agent[] }
 /** What a product mainly is for the person who uses it, in the order shown. */
-const KINDS = ['coding', 'personal', 'client', 'builder', 'business']
+const KINDS = ['personal', 'coding', 'client', 'builder', 'business']
 const connects = (a: Agent): boolean => ['tested', 'documented', 'bridge'].includes(a.state)
 function editAgent(root: string, id: string, change: Record<string, unknown>): void {
   const data = directory(root)
@@ -187,8 +187,29 @@ test('whoever has no invitation is told in three steps how to begin, with the na
     assert.doesNotMatch(start, /\{|\}/, lang)
   }
   const step = (lang: string, n: number): string => readFileSync(join(out, lang, 'index.html'), 'utf8').split('<section id="start"')[1]!.split('<li>')[n]!
-  assert.match(step('', 2), /“创建新组织并固定使用它”[\s\S]*“同意连接”/); assert.match(step('en', 2), /“Create a new organization and always use it”[\s\S]*“Allow connection”/)
-  assert.match(step('', 3), /“邀请成员、调整权限”[\s\S]*由你发给对方/); assert.match(step('en', 3), /“Invite and set permissions”[\s\S]*pass on yourself/)
+  assert.match(step('', 2), /“创建新组织并固定使用它”[\s\S]*想让智能体在工作时自己查找方法，就勾选“工作时自动查找这个组织的方法”[\s\S]*“同意连接”/); assert.match(step('en', 2), /“Create a new organization and always use it”[\s\S]*If you want your agent to find methods while you work, tick “Look up this organization’s methods automatically while working”[\s\S]*“Allow connection”/)
+  assert.match(step('', 3), /“邀请成员、调整权限”[\s\S]*“维护人”[\s\S]*要由另一个人检查和批准[\s\S]*由你发给对方/); assert.match(step('en', 3), /“Invite and set permissions”[\s\S]*“Maintainer”[\s\S]*somebody else has to check and approve[\s\S]*pass on yourself/)
+})
+
+test('the first screen says to pick an agent, makes the page that is filled in already the main button, and names what cannot be done on a phone', () => {
+  const out = join(tempDir(), 'out'); assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: REAL }).code, 0)
+  for (const lang of ['zh-CN', ...LANGS]) {
+    const html = readFileSync(join(out, lang === 'zh-CN' ? '' : lang, 'index.html'), 'utf8'), text = textOf(lang), panel = (id: string) => html.split(`<div id="panel-client-${id}"`)[1]!.split('role="tabpanel"')[1]!
+    assert.ok(html.includes(`<p id="choose" class="js">${seen(text['choose-client']!)}</p>\n<div id="choices" class="js" role="tablist" aria-labelledby="choose">`), lang)
+    assert.match(panel('claude'), /<a class="open action" href="https:\/\/claude\.ai\/[^>]*>[^<]+<\/a><code id="command-claude"/)
+    assert.equal(panel('claude').match(/class="[^"]*\baction\b/g)?.length, 1, `${lang}: one main button`)
+    for (const id of ['claude', 'chatgpt', 'other']) assert.ok(panel(id).includes(seen(text['copy-address']!)), `${lang} ${id}`)
+    for (const key of ['need-computer', 'note-no-phone']) for (const id of directory().front) assert.equal(panel(id).includes(seen(text[key]!)), id === 'chatgpt', `${lang} ${id} ${key}`)
+  }
+})
+
+test('after connecting one reads what to try, what to do in an organization that is still empty, and last how to stop', () => {
+  const out = join(tempDir(), 'out'); assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: REAL }).code, 0)
+  for (const lang of ['zh-CN', ...LANGS]) {
+    const text = textOf(lang), dialog = readFileSync(join(out, lang === 'zh-CN' ? '' : lang, 'index.html'), 'utf8').split('<dialog id="after-dialog"')[1]!.split('</dialog>')[0]!
+    const at = ['after-try', 'after-keep', 'after-prompts', 'after-stop'].map(key => dialog.indexOf(seen(text[key]!).split('{')[0]!)); assert.ok(at.every((n, i) => n > (at[i - 1] ?? 0)), `${lang} ${at}`)
+  }
+  assert.match(textOf('zh-CN')['after-keep']!, /看过全文并确认以后，才会交给组织/); assert.match(textOf('en')['after-keep']!, /only after you have read all of it and confirmed/)
 })
 
 test('beside the steps for connecting stands what is sent and what it costs, as the privacy policy and the terms have it', () => {
@@ -271,7 +292,7 @@ test('whoever cannot connect an agent reads one plain reason, and which product 
   }
   // One sign-in would serve everybody who talks to them.
   assert.deepEqual(['intercom-fin', 'voiceflow', 'home-assistant', 'xiaozhi', 'rootly-ai', 'zendesk-ai'].map(id => of(id).why), Array(6).fill('shared'))
-  assert.deepEqual(['tencent-yuanqi', 't3-chat', 'deepseek-app', 'meta-ai', 'yuanbao', 'microsoft-365-copilot'].map(id => of(id).instead?.join()), ['tencent-adp', 't3-code', 'deepseek-harness', 'meta-muse', 'workbuddy', 'copilot-studio'])
+  assert.deepEqual(['tencent-yuanqi', 't3-chat', 'deepseek-app', 'meta-ai', 'yuanbao', 'microsoft-365-copilot'].map(id => of(id).instead?.join()), ['tencent-adp', 't3-code', 'claude,chatgpt,deepseek-harness', 'meta-muse', 'workbuddy', 'copilot-studio'])
   // One fixed key for all; an ID and a secret that only an administrator can enter; and pages that nobody could open, of which we say no more than that.
   assert.deepEqual(['dingtalk-assistant', 'feishu-aily', 'gemini-enterprise', 'microsoft-365-copilot', 'microsoft-copilot', 'coze', 'you-com', 'tencent-yuanqi', 'fastgpt', 'monica', 'salesforce-agentforce', 'hubspot-breeze'].map(id => of(id).why), ['key', 'key', 'id', 'id', 'unknown', 'unknown', 'unknown', 'unknown', 'key', 'key', 'id', 'id'])
   assert.match(textOf('en')['cannot-id']!, /administrator.* an ID and a secret/)

@@ -100,8 +100,8 @@ test('the directory finds an agent by any of its names and hands over what to pa
     assert.ok((await search(page, words)).includes(id), words)
   }
   // One name, two products: each stands under its own heading.
-  assert.deepEqual(await search(page, 'muse'), ['muse', 'meta-muse'])
-  assert.deepEqual(await page.locator('#agents .group:visible').evaluateAll((all: any[]) => all.map(g => [g.id, g.querySelector('li:not([hidden]) b').textContent])), [['coding', 'Muse Code'], ['personal', 'Muse']])
+  assert.deepEqual(await search(page, 'muse'), ['meta-muse', 'muse'])
+  assert.deepEqual(await page.locator('#agents .group:visible').evaluateAll((all: any[]) => all.map(g => [g.id, g.querySelector('li:not([hidden]) b').textContent])), [['personal', 'Muse'], ['coding', 'Muse Code']])
   // Agents that need a program of their own on the person's computer say so before it is run.
   await search(page, 'comate')
   await row(page, 'comate').locator('summary').click()
@@ -251,7 +251,7 @@ test('the join page asks which agent somebody uses, and then shows only the one 
   // Nothing is guessed: until the person answers there is a question and no steps for it.
   assert.deepEqual([await way.count(), await chosen.count(), await page.locator('#join ol code:visible').count()], [0, 0, 0])
   const expected = [
-    [/^Claude\s+打开添加页面，地址已经填好\s+然后登录，点击：\s*Connect\s+如果没有反应$/, /claude\.ai\/customize\/connectors[\s\S]*https:\/\/api\.a2a\.fun\/mcp/],
+    [/^Claude\s+去添加 A2A\.FUN，地址已填好\s+然后登录，点击：\s*Connect\s+如果没有反应$/, /claude\.ai\/customize\/connectors[\s\S]*https:\/\/api\.a2a\.fun\/mcp/],
     [/^Claude Code\s+添加方法：在终端运行命令。\s+claude mcp add [\s\S]*然后登录，在终端运行：\s*claude mcp login a2a/, /也可以在它里面输入：\s*\/mcp/],
     [/^Codex\s[\s\S]*codex mcp add a2a --url [\s\S]*登录页面会自动打开。/, /也可以在终端运行：\s*codex mcp login a2a/], [/^ChatGPT\s+在电脑应用里：Settings > MCP servers[^\n]*Restart\s+在浏览器里[^\n]*Business、Enterprise 和 Edu[^\n]*Create as a plugin > Install\s[\s\S]*登录页面会自动打开。[\s\S]*手机应用里还不能用。[\s\S]*只能在电脑上添加/, /也可以点击：\s*Authenticate/],
     [/^Muse Code\s+添加方法：写入配置文件 ~\/\.config\/muse\/settings\.json[\s\S]*"schema_version": 1,[\s\S]*然后登录，在终端运行：\s*muse mcp login a2a[\s\S]*重新打开/, /官方资料/], [/^OpenCode\s[\s\S]*OpenCode 2\s+opencode mcp add a2a --global/, /OpenCode 1\s+opencode mcp add a2a --url/],
@@ -529,7 +529,7 @@ test('copy buttons fill the clipboard, and a blocked clipboard leaves the text s
 test('dialogs and the small-screen menu open and close from the keyboard and return focus', options, async () => {
   const { page, close } = await visit(preview.url, { viewport: { width: 390, height: 800 } })
   for (const [opener, id, text] of [
-    ['#invite', 'invite-dialog', /已经连接过 A2A\.FUN？不用再添加/], ['.client:not([hidden]) [data-dialog]', 'help-claude', /不会连接生产服务[\s\S]*第一次连接会打开授权页面/],
+    ['#invite', 'invite-dialog', /已经连接过 A2A\.FUN？不用再添加/], ['.client:not([hidden]) [data-dialog]', 'help-claude', /不会连接生产服务[\s\S]*第一次连接时，会打开一个页面，请你同意/],
     ['footer [data-dialog]', 'privacy-dialog', /不会自动发给 A2A\.FUN[\s\S]*确认后才会交给你选的组织[\s\S]*自动查找默认关闭[\s\S]*离开组织后/],
   ] as const) {
     await page.locator(opener).focus()
