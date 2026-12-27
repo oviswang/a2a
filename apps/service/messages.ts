@@ -218,7 +218,7 @@ export const MESSAGES: Record<string, string> = {
   '写入、业务连接和导出已停止。内容还没有删除，成员在保留期内仍可以查看，期满后由服务运营方删除。': 'Writing, business connections and exports have stopped. Nothing is deleted yet. Members can still read until the period is over, and then the service operator deletes the content.',
   // told to the team of A2A.FUN
   '向 A2A.FUN 团队反馈的功能目前关闭，这次没有发送。': 'Writing to the A2A.FUN team is switched off at the moment. Nothing was sent.', '这个组织的所有者不允许从这里向 A2A.FUN 团队反馈，这次没有发送。': 'The owners of this organization do not allow writing to the A2A.FUN team from here. Nothing was sent.',
-  '每人一天最多发送 {n} 份反馈。请明天再来。': 'At most {n} texts a day can be sent to the A2A.FUN team. Come back tomorrow.', '请写出发生了什么，或者你希望怎样。': 'Say what happened, or what you wish for.', '这份反馈已经发过了。要补充，请写出新的内容。': 'This was sent already. To add to it, write what is new.',
+  '每人一天最多发送 {n} 份反馈。请明天再来。': 'You can send at most {n} texts a day to the A2A.FUN team. Come back tomorrow.', '请写出发生了什么，或者你希望怎样。': 'Say what happened, or what you wish for.', '这份反馈已经发过了。要补充，请写出新的内容。': 'This was sent already. To add to it, write what is new.',
   '还没有上线的改动可以试，所以没有登记。': 'There is no live change to try yet, so nothing was recorded.', '反馈已经发给 A2A.FUN 团队。要收回它，请用 withdraw_platform_feedback。': 'The feedback was sent to the A2A.FUN team. To take it back, use withdraw_platform_feedback.',
   '你给 A2A.FUN 团队的反馈不受影响，可以另外撤回。': 'What you told the A2A.FUN team is not affected. You can take it back separately.', '你给 A2A.FUN 团队的 {n} 份反馈有了答复': 'answers to your feedback to the A2A.FUN team: {n}',
   '有 {n} 项你维护的内容已交给别人维护': 'things you looked after that now have another maintainer: {n}',

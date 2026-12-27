@@ -122,8 +122,8 @@ const SAME = new Set(['A2A.FUN', 'ID', 'A2A Companion', 'Claude Code', 'Codex', 
 export const ALIKE: Partial<Record<Tag, readonly string[]>> = {
   es: ['No', 'Normal', 'Total'], pt: ['Normal', 'Status', 'Total'], it: ['Budget', 'Client', 'Feedback', 'Input', 'No', 'Output'],
   fr: ['Action', 'Budget', 'Client', 'Conclusion', 'Condition', 'Date', 'Exception', 'Exceptions', 'Option', 'Options', 'Question', 'Source', 'Suggestions', 'Total', 'Type', 'Version', 'Versions'],
-  de: ['Budget', 'Client', 'Feedback', 'Name', 'Normal', 'Option', 'Problem', 'Skill', 'Status', 'Version'], pl: ['Model', 'Status'], tr: ['Normal'],
-  id: ['Input', 'Model', 'Normal', 'Output', 'Skill', 'Status', 'Total'], ms: ['Input', 'Model', 'Normal', 'Output', 'Status', 'Unit'],
+  de: ['Budget', 'Client', 'Feedback', 'Name', 'Normal', 'Option', 'Problem', 'Skill', 'Status', 'Version'], pl: ['Model', 'Problem', 'Status'], tr: ['Normal'],
+  id: ['Input', 'Model', 'Normal', 'Output', 'Skill', 'Status', 'Total'], ms: ['Idea', 'Input', 'Model', 'Normal', 'Output', 'Status', 'Unit'],
 }
 /** Tells what is wrong with the entries that a file has. What it lacks is `missing`. */
 export function check(tag: Tag, file: Record<string, Entry>): { wrong: string[]; missing: string[] } {

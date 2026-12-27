@@ -153,7 +153,7 @@ export const SAYS: Record<string, string> = {
   '有人正在处理。': 'Somebody is looking at it.', '已处理，目前没有你能查看的方法。': 'Dealt with. There is no method that you can see at the moment.',
   '维护人想多了解一些，请看最后一条。可以补充，也可以不管。': 'A maintainer would like to know more, see the last entry. You may add something or leave it.', '维护人清除了文字，里面可能有不该提交的内容。仍想问的话，请重新写。': 'A maintainer erased the text. It may have held something that should not be sent. If you still want to ask, write it again.',
   '已交给组织处理。这不代表已有答案，也不会自动变成方法。': 'The organization has it now. That is not an answer yet, and it does not become a method by itself.',
-  '每人一天最多发送 {} 份反馈。请明天再来。': 'At most {} texts a day can be sent to the A2A.FUN team. Come back tomorrow.',
+  '每人一天最多发送 {} 份反馈。请明天再来。': 'You can send at most {} texts a day to the A2A.FUN team. Come back tomorrow.',
   '你已经有 {} 个还没有答复的问题。请等答复，或先撤回一个。': 'You already have {} questions without an answer. Wait for one, or take a question back first.', '一天最多留下或补充 {} 次。请明天再来。': 'You can leave or add to questions at most {} times a day. Come back tomorrow.', '答复之前最多补充 {} 次。请等维护人回应。': 'You can add at most {} times before an answer. Wait for a maintainer to reply.',
   '能查看这条内容的成员会看到这是你写的。需要检查它的人，交出自己的结论后才看到。组织导出的资料里也有你的名字。': 'Members who can read this will see that you wrote it. Whoever has to check it sees your name only after giving their own opinion. Your name is also in what the organization exports.',
   '现在组织里还没有第二位维护人。提交以后，要由另一位维护人接受和批准，同事才能用它。可以先邀请一位，或把一位成员设为维护人：{}': 'This organization has no second maintainer yet. Once this is submitted, another maintainer has to accept and approve it before colleagues can use it. You can invite one first, or make a member one: {}',
