@@ -68,7 +68,7 @@ test('[2] through the helper program an agent is offered exactly the same: the s
   for (const auto of [true, false]) {
     const d = await direct('lin', { auto }), h = await helped(t, 'lin', { auto }); assert.equal(d.hello.instructions, SERVICE[auto ? 'auto' : 'ask'])
     const { serverInfo, instructions, capabilities } = d.hello; assert.deepEqual({ serverInfo: h.hello.serverInfo, instructions: h.hello.instructions, tools: h.hello.capabilities.tools }, { serverInfo, instructions, tools: capabilities.tools })
-    const [a, b] = [await d.tools(), await h.tools()]; assert.equal(a.length, 18); assert.deepEqual(b, a)
+    const [a, b] = [await d.tools(), await h.tools()]; assert.equal(a.length, 19); assert.deepEqual(b, a)
   }
 })
 test('[2] wherever the site or a page of ours names a version of the helper program, it is the one tested here', () => {
