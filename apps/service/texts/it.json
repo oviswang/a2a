@@ -874,7 +874,6 @@
  "On, agreed {1}": "Attiva (data del consenso: {1})",
  "Off": "Disattivata",
  "There is no organization to look in. To use one, connect again in the agent": "Non c’è un’organizzazione in cui cercare. Per usarne una, collegati di nuovo nell’agente",
- "The organization has not switched automatic lookup on, so nothing is looked up now. See “My organizations” below.": "L’organizzazione non ha attivato la ricerca automatica, quindi ora non viene cercato nulla. Vedi «Le mie organizzazioni» qui sotto.",
  "The service has paused it for this kind of agent. You can still ask for a method.": "Il servizio l’ha messa in pausa per questo tipo di agente. Puoi comunque chiedere un metodo.",
  "The sign-in was not completed, or it was not used for a long time. To use it, connect again in the agent. If you do not need it, disconnect it.": "L’accesso non è stato completato, oppure il collegamento non viene usato da molto tempo. Per usarlo, collegati di nuovo nell’agente. Se non ti serve, scollegalo.",
  "You have a newer connection that says which agent it is for. If you no longer use this one, disconnect it.": "Hai un collegamento più recente che indica a quale agente si riferisce. Se non usi più questo, scollegalo.",
@@ -2198,5 +2197,13 @@
  "Connect only, ask when needed": "Collega soltanto, chiedo io se serve",
  "Choose how long the content shall be kept.": "Scegli per quanto tempo va conservato il contenuto.",
  "Others belong to this organization, so it cannot be closed here. Open this page again.": "In questa organizzazione ci sono altre persone, quindi non si può chiudere qui. Apri di nuovo questa pagina.",
- "Cancel closing…": "Annulla la chiusura…"
+ "Cancel closing…": "Annulla la chiusura…",
+ "You are an owner": "Il tuo ruolo: proprietario",
+ "You are a member": "Il tuo ruolo: membro",
+ "Agents that always use it": "Agenti che usano sempre questa organizzazione",
+ "Manage…": "Gestisci…",
+ "My agents": "I miei agenti",
+ "Connections you may no longer need": "Collegamenti che forse non ti servono più",
+ "Disconnect all of the above": "Scollega tutti i collegamenti qui sopra",
+ "The organization has not switched automatic lookup on, so nothing is looked up now. See “My organizations” above.": "L’organizzazione non ha attivato la ricerca automatica, quindi ora non viene cercato nulla. Vedi «Le mie organizzazioni» qui sopra."
 }

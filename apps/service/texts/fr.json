@@ -874,7 +874,6 @@
  "On, agreed {1}": "Activée, accord donné le {1}",
  "Off": "Désactivée",
  "There is no organization to look in. To use one, connect again in the agent": "Il n’y a aucune organisation où chercher. Pour en utiliser une, reconnectez A2A.FUN dans l’agent",
- "The organization has not switched automatic lookup on, so nothing is looked up now. See “My organizations” below.": "L’organisation n’a pas activé la recherche automatique : rien n’est donc cherché pour le moment. Voir « Mes organisations » ci-dessous.",
  "The service has paused it for this kind of agent. You can still ask for a method.": "Le service l’a mise en pause pour ce type d’agent. Vous pouvez toujours demander une méthode.",
  "The sign-in was not completed, or it was not used for a long time. To use it, connect again in the agent. If you do not need it, disconnect it.": "L’identification n’a pas été terminée, ou la connexion n’a pas servi depuis longtemps. Pour l’utiliser, reconnectez A2A.FUN dans l’agent. Si vous n’en avez pas besoin, déconnectez-la.",
  "You have a newer connection that says which agent it is for. If you no longer use this one, disconnect it.": "Vous avez une connexion plus récente qui indique à quel agent elle sert. Si vous n’utilisez plus celle-ci, déconnectez-la.",
@@ -2198,5 +2197,13 @@
  "Connect only, ask when needed": "Connecter seulement, je demanderai au besoin",
  "Choose how long the content shall be kept.": "Choisissez combien de temps conserver le contenu.",
  "Others belong to this organization, so it cannot be closed here. Open this page again.": "D’autres personnes font partie de cette organisation, elle ne peut donc pas être fermée ici. Ouvrez à nouveau cette page.",
- "Cancel closing…": "Annuler la fermeture…"
+ "Cancel closing…": "Annuler la fermeture…",
+ "You are an owner": "Vous êtes propriétaire",
+ "You are a member": "Vous êtes membre",
+ "Agents that always use it": "Agents qui utilisent toujours cette organisation",
+ "Manage…": "Gérer…",
+ "My agents": "Mes agents",
+ "Connections you may no longer need": "Connexions dont vous n’avez peut-être plus besoin",
+ "Disconnect all of the above": "Déconnecter toutes les connexions ci-dessus",
+ "The organization has not switched automatic lookup on, so nothing is looked up now. See “My organizations” above.": "L’organisation n’a pas activé la recherche automatique : rien n’est donc cherché pour le moment. Voir « Mes organisations » ci-dessus."
 }

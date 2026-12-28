@@ -856,7 +856,6 @@
  "On, agreed {1}": "চালু, সম্মতির তারিখ: {1}",
  "Off": "বন্ধ",
  "There is no organization to look in. To use one, connect again in the agent": "খোঁজার মতো কোনো প্রতিষ্ঠান নেই। প্রতিষ্ঠান ব্যবহার করতে চাইলে এজেন্টে আবার যুক্ত করুন",
- "The organization has not switched automatic lookup on, so nothing is looked up now. See “My organizations” below.": "প্রতিষ্ঠান স্বয়ংক্রিয় খোঁজ চালু করেনি, তাই এখন কিছু খোঁজা হচ্ছে না। নিচে “আমার প্রতিষ্ঠান” দেখুন।",
  "The service has paused it for this kind of agent. You can still ask for a method.": "সেবাটি এই ধরনের এজেন্টের জন্য এটি সাময়িকভাবে বন্ধ রেখেছে। আপনি নিজে বললে তবু পদ্ধতি খোঁজা যাবে।",
  "The sign-in was not completed, or it was not used for a long time. To use it, connect again in the agent. If you do not need it, disconnect it.": "সাইন-ইন শেষ করা হয়নি, অথবা অনেক দিন এটি ব্যবহার করা হয়নি। ব্যবহার করতে চাইলে এজেন্টে আবার যুক্ত করুন। দরকার না থাকলে সংযোগ বিচ্ছিন্ন করুন।",
  "You have a newer connection that says which agent it is for. If you no longer use this one, disconnect it.": "আপনার আরও নতুন একটি সংযোগ আছে, যাতে লেখা আছে সেটি কোন এজেন্টের। এটি আর ব্যবহার না করলে সংযোগ বিচ্ছিন্ন করুন।",
@@ -2176,5 +2175,13 @@
  "Connect only, ask when needed": "শুধু যুক্ত করুন, দরকারে নিজে বলব",
  "Choose how long the content shall be kept.": "কনটেন্ট কত দিন রাখা হবে, তা বেছে নিন।",
  "Others belong to this organization, so it cannot be closed here. Open this page again.": "এই প্রতিষ্ঠানে আরও মানুষ আছেন, তাই এখানে এটি বন্ধ করা যাবে না। এই পেজ আবার খুলুন।",
- "Cancel closing…": "বন্ধ করা বাতিল করুন…"
+ "Cancel closing…": "বন্ধ করা বাতিল করুন…",
+ "You are an owner": "আপনি একজন মালিক",
+ "You are a member": "আপনি একজন সদস্য",
+ "Agents that always use it": "যেসব এজেন্ট সব সময় এই প্রতিষ্ঠান ব্যবহার করে",
+ "Manage…": "পরিচালনা করুন…",
+ "My agents": "আমার এজেন্ট",
+ "Connections you may no longer need": "যেসব সংযোগ হয়তো আর লাগবে না",
+ "Disconnect all of the above": "উপরের সব সংযোগ বিচ্ছিন্ন করুন",
+ "The organization has not switched automatic lookup on, so nothing is looked up now. See “My organizations” above.": "প্রতিষ্ঠান স্বয়ংক্রিয় খোঁজ চালু করেনি, তাই এখন কিছু খোঁজা হচ্ছে না। উপরে “আমার প্রতিষ্ঠান” দেখুন।"
 }

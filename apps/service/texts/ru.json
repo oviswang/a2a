@@ -892,7 +892,6 @@
  "On, agreed {1}": "Включён, согласие дано {1}",
  "Off": "Выключен",
  "There is no organization to look in. To use one, connect again in the agent": "Нет организации, в которой можно искать. Чтобы использовать организацию, подключитесь в агенте заново",
- "The organization has not switched automatic lookup on, so nothing is looked up now. See “My organizations” below.": "Организация не включила автопоиск, поэтому сейчас ничего не ищется. Смотрите ниже «Мои организации».",
  "The service has paused it for this kind of agent. You can still ask for a method.": "Сервис приостановил автопоиск для агентов этого вида. Попросить найти метод вы по-прежнему можете.",
  "The sign-in was not completed, or it was not used for a long time. To use it, connect again in the agent. If you do not need it, disconnect it.": "Вход не был завершён, или этим подключением давно не пользовались. Чтобы пользоваться им, подключитесь в агенте заново. Если оно не нужно, отключите его.",
  "You have a newer connection that says which agent it is for. If you no longer use this one, disconnect it.": "У вас есть более новое подключение, в котором указано, для какого оно агента. Если этим вы больше не пользуетесь, отключите его.",
@@ -2220,5 +2219,13 @@
  "Connect only, ask when needed": "Только подключить, искать по просьбе",
  "Choose how long the content shall be kept.": "Выберите, сколько хранить содержимое.",
  "Others belong to this organization, so it cannot be closed here. Open this page again.": "В этой организации есть другие люди, поэтому закрыть её здесь нельзя. Откройте эту страницу снова.",
- "Cancel closing…": "Отменить закрытие…"
+ "Cancel closing…": "Отменить закрытие…",
+ "You are an owner": "Вы владелец",
+ "You are a member": "Вы участник",
+ "Agents that always use it": "Агенты, которые всегда используют эту организацию",
+ "Manage…": "Управление…",
+ "My agents": "Мои агенты",
+ "Connections you may no longer need": "Подключения, которые, возможно, больше не нужны",
+ "Disconnect all of the above": "Отключить все перечисленные выше",
+ "The organization has not switched automatic lookup on, so nothing is looked up now. See “My organizations” above.": "Организация не включила автопоиск, поэтому сейчас ничего не ищется. Смотрите выше «Мои организации»."
 }

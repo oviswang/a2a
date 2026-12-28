@@ -838,7 +838,6 @@
  "On, agreed {1}": "Aktif, Anda setuju pada {1}",
  "Off": "Tidak aktif",
  "There is no organization to look in. To use one, connect again in the agent": "Tidak ada organisasi untuk dicari. Untuk memakai organisasi, hubungkan lagi di agen AI",
- "The organization has not switched automatic lookup on, so nothing is looked up now. See “My organizations” below.": "Organisasi belum mengaktifkan pencarian otomatis, jadi sekarang tidak ada yang dicari. Lihat “Organisasi saya” di bawah.",
  "The service has paused it for this kind of agent. You can still ask for a method.": "Layanan sedang menjeda pencarian otomatis untuk jenis agen AI ini. Anda tetap bisa meminta metode.",
  "The sign-in was not completed, or it was not used for a long time. To use it, connect again in the agent. If you do not need it, disconnect it.": "Login belum selesai, atau koneksi ini sudah lama tidak dipakai. Untuk memakainya, hubungkan lagi di agen AI. Kalau tidak diperlukan, putuskan koneksinya.",
  "You have a newer connection that says which agent it is for. If you no longer use this one, disconnect it.": "Anda punya koneksi yang lebih baru, yang menyebutkan untuk agen AI mana. Kalau yang ini tidak dipakai lagi, putuskan koneksinya.",
@@ -2154,5 +2153,13 @@
  "Connect only, ask when needed": "Hubungkan saja, saya minta bila perlu",
  "Choose how long the content shall be kept.": "Pilih berapa lama isinya disimpan.",
  "Others belong to this organization, so it cannot be closed here. Open this page again.": "Masih ada orang lain di organisasi ini, jadi tidak bisa ditutup di sini. Buka halaman ini lagi.",
- "Cancel closing…": "Batalkan penutupan…"
+ "Cancel closing…": "Batalkan penutupan…",
+ "You are an owner": "Anda pemilik",
+ "You are a member": "Anda anggota",
+ "Agents that always use it": "Agen AI yang selalu memakai organisasi ini",
+ "Manage…": "Kelola…",
+ "My agents": "Agen AI saya",
+ "Connections you may no longer need": "Koneksi yang mungkin tidak diperlukan lagi",
+ "Disconnect all of the above": "Putuskan semua koneksi di atas",
+ "The organization has not switched automatic lookup on, so nothing is looked up now. See “My organizations” above.": "Organisasi belum mengaktifkan pencarian otomatis, jadi sekarang tidak ada yang dicari. Lihat “Organisasi saya” di atas."
 }

@@ -173,7 +173,7 @@ test('two approvals at once, for one client: once it has fetched its tokens one 
 test('a client with the same name is another one: both stay, and the older one says there is a newer', async () => {
   await w.join('quy', 'studio'); const b = await signed('quy'), a = await (await asks(b, 'quy', await s.register('Codex', REDIRECT))).token('org:studio'); w.advance(1); const c = await (await asks(b, 'quy', await s.register('Codex', REDIRECT))).token('org:studio')
   assert.deepEqual([await works(a), await works(c)], [true, true]); const page = main(await b.open('/connections')), hint = /有一个同名的较新连接。如果这个已经不用，可以断开。/g
-  assert.equal(page.match(hint)?.length, 1); assert.ok(page.search(hint) < page.lastIndexOf('智能体自称')); await (await asks(b, 'quy', await s.register('Cursor', REDIRECT))).token('org:studio'); assert.equal(main(await b.open('/connections')).match(hint)?.length, 1)
+  assert.equal(page.match(hint)?.length, 1); assert.ok(page.search(hint) > page.indexOf('可能已经不用的连接 (1)</summary>'), 'folded'); await (await asks(b, 'quy', await s.register('Cursor', REDIRECT))).token('org:studio'); assert.equal(main(await b.open('/connections')).match(hint)?.length, 1)
 })
 
 test('windows of a Companion go on when a fixed connection of the same registration is renewed', async () => {

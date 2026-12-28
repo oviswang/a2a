@@ -228,7 +228,8 @@ the person's own pages (/do) ───────────── browser ses
 - `accept_invite` runs only after the person approved it on `/confirm`, which names the organization, who invites, and what it does
   to the connection that asked. That page is the second place where a connection gets its organization: the approved step also
   binds the connection, but only if it had none, if the page said so, and never one that has an organization.
-- `/connections` lists a person's active clients and their organizations, with the owners' switch for automatic lookup.
+- `/connections` lists a person's organizations and then their active clients, with the owners' switch for automatic lookup.
+  What no longer works, or has a newer one of the same name, is folded below and can go with one press (`disconnectAll`).
   Disconnecting there is `revoke_connection`.
 - A connection lasts while it is used: every renewal gives it another 180 days (`keepGrant`), 30 days of silence end it. A used
   refresh token works again for 60 seconds from its first use, because two windows of one client may renew at the same moment and

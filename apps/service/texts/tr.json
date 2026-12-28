@@ -856,7 +856,6 @@
  "On, agreed {1}": "Açık, izin verdiğiniz tarih: {1}",
  "Off": "Kapalı",
  "There is no organization to look in. To use one, connect again in the agent": "Arama yapılacak bir kurum yok. Bir kurum kullanmak için ajanda yeniden bağlanın",
- "The organization has not switched automatic lookup on, so nothing is looked up now. See “My organizations” below.": "Kurum otomatik yöntem aramasını açmadı, bu yüzden şu anda hiçbir arama yapılmıyor. Aşağıdaki “Kurumlarım” bölümüne bakın.",
  "The service has paused it for this kind of agent. You can still ask for a method.": "Hizmet, otomatik yöntem aramasını bu tür ajanlar için duraklattı. Yine de bir yöntem isteyebilirsiniz.",
  "The sign-in was not completed, or it was not used for a long time. To use it, connect again in the agent. If you do not need it, disconnect it.": "Giriş tamamlanmadı veya bağlantı uzun süredir kullanılmadı. Kullanmak için ajanda yeniden bağlanın. Gerekmiyorsa bağlantıyı kesin.",
  "You have a newer connection that says which agent it is for. If you no longer use this one, disconnect it.": "Hangi ajan için olduğunu belirten daha yeni bir bağlantınız var. Bu bağlantıyı artık kullanmıyorsanız kesin.",
@@ -2176,5 +2175,13 @@
  "Connect only, ask when needed": "Yalnızca bağlan, gerekince sorarım",
  "Choose how long the content shall be kept.": "İçeriğin ne kadar süre saklanacağını seçin.",
  "Others belong to this organization, so it cannot be closed here. Open this page again.": "Bu kurumda başka kişiler de var, bu yüzden burada kapatılamaz. Bu sayfayı yeniden açın.",
- "Cancel closing…": "Kapatmayı iptal et…"
+ "Cancel closing…": "Kapatmayı iptal et…",
+ "You are an owner": "Bu kurumun sahibisiniz",
+ "You are a member": "Bu kurumun üyesisiniz",
+ "Agents that always use it": "Her zaman bu kurumu kullanan ajanlar",
+ "Manage…": "Yönet…",
+ "My agents": "Ajanlarım",
+ "Connections you may no longer need": "Artık gerekmeyebilecek bağlantılar",
+ "Disconnect all of the above": "Yukarıdaki tüm bağlantıları kes",
+ "The organization has not switched automatic lookup on, so nothing is looked up now. See “My organizations” above.": "Kurum otomatik yöntem aramasını açmadı, bu yüzden şu anda hiçbir arama yapılmıyor. Yukarıdaki “Kurumlarım” bölümüne bakın."
 }

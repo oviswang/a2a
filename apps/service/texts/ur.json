@@ -856,7 +856,6 @@
  "On, agreed {1}": "آن، رضامندی کی تاریخ: {1}",
  "Off": "بند",
  "There is no organization to look in. To use one, connect again in the agent": "تلاش کرنے کے لیے کوئی ادارہ نہیں ہے۔ ادارہ استعمال کرنے کے لیے ایجنٹ میں دوبارہ جوڑیں",
- "The organization has not switched automatic lookup on, so nothing is looked up now. See “My organizations” below.": "ادارے نے خودکار تلاش آن نہیں کی، اس لیے ابھی کچھ تلاش نہیں ہوتا۔ نیچے “میرے ادارے” دیکھیں۔",
  "The service has paused it for this kind of agent. You can still ask for a method.": "سروس نے اس قسم کے ایجنٹ کے لیے اسے عارضی طور پر روک دیا ہے۔ آپ پھر بھی خود کہہ کر طریقہ تلاش کروا سکتے ہیں۔",
  "The sign-in was not completed, or it was not used for a long time. To use it, connect again in the agent. If you do not need it, disconnect it.": "سائن اِن مکمل نہیں ہوا تھا، یا اسے کافی عرصے سے استعمال نہیں کیا گیا۔ استعمال کرنا ہو تو ایجنٹ میں دوبارہ جوڑیں۔ ضرورت نہ ہو تو کنکشن ختم کریں۔",
  "You have a newer connection that says which agent it is for. If you no longer use this one, disconnect it.": "آپ کا ایک نیا کنکشن موجود ہے جو بتاتا ہے کہ وہ کس ایجنٹ کا ہے۔ اگر یہ والا اب استعمال نہیں کرتے تو اسے ختم کریں۔",
@@ -2176,5 +2175,13 @@
  "Connect only, ask when needed": "صرف جوڑیں، ضرورت پر خود کہیں",
  "Choose how long the content shall be kept.": "منتخب کریں کہ مواد کتنے عرصے تک محفوظ رکھا جائے۔",
  "Others belong to this organization, so it cannot be closed here. Open this page again.": "اس ادارے میں اور لوگ بھی ہیں، اس لیے اسے یہاں بند نہیں کیا جا سکتا۔ یہ صفحہ دوبارہ کھولیں۔",
- "Cancel closing…": "بندش منسوخ کریں…"
+ "Cancel closing…": "بندش منسوخ کریں…",
+ "You are an owner": "آپ مالک ہیں",
+ "You are a member": "آپ رکن ہیں",
+ "Agents that always use it": "ہمیشہ یہی ادارہ استعمال کرنے والے ایجنٹ",
+ "Manage…": "انتظام کریں…",
+ "My agents": "میرے ایجنٹ",
+ "Connections you may no longer need": "وہ کنکشن جن کی شاید اب ضرورت نہیں",
+ "Disconnect all of the above": "اوپر کے تمام کنکشن ختم کریں",
+ "The organization has not switched automatic lookup on, so nothing is looked up now. See “My organizations” above.": "ادارے نے خودکار تلاش آن نہیں کی، اس لیے ابھی کچھ تلاش نہیں ہوتا۔ اوپر “میرے ادارے” دیکھیں۔"
 }

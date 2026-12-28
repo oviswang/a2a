@@ -838,7 +838,6 @@
  "On, agreed {1}": "켜짐, {1}에 동의",
  "Off": "꺼짐",
  "There is no organization to look in. To use one, connect again in the agent": "찾아볼 조직이 없습니다. 조직을 사용하려면 에이전트에서 다시 연결하세요",
- "The organization has not switched automatic lookup on, so nothing is looked up now. See “My organizations” below.": "조직에서 자동 검색을 켜지 않아 지금은 아무것도 찾지 않습니다. 아래의 ‘내 조직’을 보세요.",
  "The service has paused it for this kind of agent. You can still ask for a method.": "서비스가 이런 종류의 에이전트에 대해 자동 검색을 일시중지했습니다. 직접 요청해서 방법을 찾는 것은 여전히 가능합니다.",
  "The sign-in was not completed, or it was not used for a long time. To use it, connect again in the agent. If you do not need it, disconnect it.": "로그인이 완료되지 않았거나 오랫동안 사용하지 않았습니다. 사용하려면 에이전트에서 다시 연결하세요. 필요하지 않으면 연결을 해제하세요.",
  "You have a newer connection that says which agent it is for. If you no longer use this one, disconnect it.": "어떤 에이전트의 연결인지 표시된 더 새로운 연결이 있습니다. 이 연결을 더 이상 쓰지 않으면 해제하세요.",
@@ -2154,5 +2153,13 @@
  "Connect only, ask when needed": "연결만 하고 필요할 때 요청",
  "Choose how long the content shall be kept.": "내용을 얼마 동안 보관할지 선택하세요.",
  "Others belong to this organization, so it cannot be closed here. Open this page again.": "이 조직에 다른 구성원이 있어 여기서 폐쇄할 수 없습니다. 이 페이지를 다시 여세요.",
- "Cancel closing…": "폐쇄 취소…"
+ "Cancel closing…": "폐쇄 취소…",
+ "You are an owner": "내 역할: 소유자",
+ "You are a member": "내 역할: 구성원",
+ "Agents that always use it": "항상 이 조직을 쓰는 에이전트",
+ "Manage…": "관리…",
+ "My agents": "내 에이전트",
+ "Connections you may no longer need": "더 이상 필요 없을 수 있는 연결",
+ "Disconnect all of the above": "위의 연결 모두 해제",
+ "The organization has not switched automatic lookup on, so nothing is looked up now. See “My organizations” above.": "조직에서 자동 검색을 켜지 않아 지금은 아무것도 찾지 않습니다. 위의 ‘내 조직’을 보세요."
 }

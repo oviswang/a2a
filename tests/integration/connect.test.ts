@@ -375,7 +375,7 @@ test('an owner switches the organization on the page from any client; members se
   await w.sql(`UPDATE orgs SET auto_suggest=false WHERE id='studio'`); const [entry] = await w.sql(`SELECT coalesce(max(id),0) AS id FROM audit_log WHERE org_id='studio'`)
   const c = await s.authorize({ user: 'zhou', clientName: 'Codex', singleOrg: 'studio', autoLookup: true }), looks = async () => !(await ask(c.accessToken, 'suggest_assets', LOOKUP)).code; assert.equal(await looks(), false)
   const b = s.browser('mei'), page = await b.signedIn(await b.open('/connections'), 'mei'), member = await s.browser('zhou').open('/connections')
-  assert.match(page.text, /我的组织[^]*没有开启[^]*value="org_on"/); assert.doesNotMatch(member.text, /value="org_on"/); assert.match(member.text, /组织还没有开启自动查找，所以现在不会查找，见下面的“我的组织”[^]*只有所有者可以在这个页面开启：mei/)
+  assert.match(page.text, /我的组织[^]*没有开启[^]*value="org_on"/); assert.doesNotMatch(member.text, /value="org_on"/); assert.match(member.text, /组织还没有开启自动查找，所以现在不会查找，见上面的“我的组织”/); assert.match(member.text, /<details open><summary>管理…<[^]*只有所有者可以在这个页面开启：mei/)
   const post = (who: string, p: Page, org: string, change: string, headers = {}) => s.browser(who).open('/connections', { method: 'POST', body: new URLSearchParams({ csrf: /name="csrf" value="([^"]+)"/.exec(p.text)![1]!, org, change }), headers })
   assert.equal((await post('zhou', member, 'studio', 'org_on')).status, 403); assert.equal((await post('mei', page, 'guild', 'org_on')).status, 404); assert.equal((await post('mei', page, 'studio', 'org_on', { origin: 'https://evil.example' })).status, 403); assert.equal(await looks(), false)
   assert.match((await post('mei', page, 'studio', 'org_on')).text, /value="org_off"/); assert.equal(await looks(), true); await post('mei', page, 'studio', 'org_off'); assert.equal(await looks(), false)
@@ -513,4 +513,17 @@ test('the line for standing instructions shows only beside a switch that is on, 
     assert.match(await line(name, true), /可选：把这一行放进这个智能体的长期说明里。以后关闭自动查找时，请删掉它。<\/p><p><code>If the person agreed to automatic lookup in A2A\.FUN: at the start of real work/, name); assert.doesNotMatch(await line(name, false), /长期说明/, name)
   }
   for (const name of ['Claude Code', 'Codex', 'Vibereader']) assert.doesNotMatch(await line(name, true), /长期说明/, name)
+})
+
+test('organizations and agents stand apart, and what a newer connection replaced is folded and goes with one press', async () => {
+  const text = async () => (await s.browser('ola').open('/connections')).text, part = (t: string, from: string, to: string) => t.split(from)[1]!.split(to)[0]!, ids = async () => (await w.sql(`SELECT id FROM connections WHERE user_id='user_ola' AND status='active' ORDER BY created_at, id`)).map((r) => r['id'] as string)
+  await w.person('ola'); await w.join('ola', 'studio'); await w.join('ola', 'guild'); await w.sql(`UPDATE orgs SET auto_suggest=true WHERE id='studio'`)
+  for (const singleOrg of [undefined, 'guild', 'studio']) { await s.authorize({ user: 'ola', clientName: 'Claude', ...(singleOrg ? { singleOrg } : {}) }); w.advance(1) }
+  await s.authorize({ user: 'ola', clientName: 'Codex', singleOrg: 'studio' }); const all = await ids(), page = await text(), old = part(page, '可能已经不用的连接 (2)</summary>', '断开以上全部连接'); assert.equal(all.length, 4)
+  const orgs = part(page, '我的组织 <small>(2)', '<h2>'), agents = part(page, '我的智能体 <small>(2)', '可能已经不用的连接'); assert.match(orgs, /固定使用它的智能体<\/dt><dd>(Claude<br>Codex|Codex<br>Claude)<[^]*固定使用它的智能体<\/dt><dd>没有</)
+  for (const [i, id] of all.entries()) { assert.equal(old.includes(id), i < 2, id); assert.equal(agents.includes(id), i > 1, id) }
+  // Only what was listed goes, somebody else's never, and the membership stays.
+  const his = (await w.connect('lin')).principal.connectionId, csrf = /name="csrf" value="([^"]+)"/.exec(page)![1]!, press = (list: string[]) => s.browser('ola').open('/connections', { method: 'POST', body: new URLSearchParams([['csrf', csrf], ['change', 'disconnect_all'], ...list.map((id) => ['connection', id] as [string, string])]) })
+  assert.equal((await press([his, ...all.slice(0, 2), all[0]!])).status, 200); assert.deepEqual(await ids(), all.slice(2)); assert.equal((await w.sql('SELECT status FROM connections WHERE id=$1', [his]))[0]!['status'], 'active'); assert.equal((await press([])).status, 200)
+  const after = await text(); assert.doesNotMatch(after, /可能已经不用的连接/); assert.match(after, /我的组织 <small>\(2\)/)
 })

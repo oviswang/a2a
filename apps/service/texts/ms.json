@@ -838,7 +838,6 @@
  "On, agreed {1}": "Dihidupkan, dipersetujui pada {1}",
  "Off": "Dimatikan",
  "There is no organization to look in. To use one, connect again in the agent": "Tiada organisasi untuk dicari. Untuk menggunakan organisasi, sambung semula dalam ejen AI",
- "The organization has not switched automatic lookup on, so nothing is looked up now. See “My organizations” below.": "Organisasi belum menghidupkan carian automatik, jadi tiada carian dibuat sekarang. Lihat “Organisasi saya” di bawah.",
  "The service has paused it for this kind of agent. You can still ask for a method.": "Perkhidmatan ini telah menjeda carian automatik bagi ejen AI jenis ini. Anda masih boleh meminta kaedah.",
  "The sign-in was not completed, or it was not used for a long time. To use it, connect again in the agent. If you do not need it, disconnect it.": "Log masuk tidak diselesaikan, atau sambungan ini sudah lama tidak digunakan. Untuk menggunakannya, sambung semula dalam ejen AI. Jika tidak diperlukan, putuskannya.",
  "You have a newer connection that says which agent it is for. If you no longer use this one, disconnect it.": "Anda mempunyai sambungan lebih baharu yang menyatakan ia untuk ejen AI yang mana. Jika yang ini tidak digunakan lagi, putuskannya.",
@@ -2154,5 +2153,13 @@
  "Connect only, ask when needed": "Sambungkan sahaja, saya minta bila perlu",
  "Choose how long the content shall be kept.": "Pilih berapa lama kandungan perlu disimpan.",
  "Others belong to this organization, so it cannot be closed here. Open this page again.": "Ada orang lain dalam organisasi ini, jadi ia tidak boleh ditutup di sini. Buka halaman ini sekali lagi.",
- "Cancel closing…": "Batalkan penutupan…"
+ "Cancel closing…": "Batalkan penutupan…",
+ "You are an owner": "Anda pemilik",
+ "You are a member": "Anda ahli",
+ "Agents that always use it": "Ejen AI yang sentiasa menggunakan organisasi ini",
+ "Manage…": "Urus…",
+ "My agents": "Ejen AI saya",
+ "Connections you may no longer need": "Sambungan yang mungkin tidak diperlukan lagi",
+ "Disconnect all of the above": "Putuskan semua sambungan di atas",
+ "The organization has not switched automatic lookup on, so nothing is looked up now. See “My organizations” above.": "Organisasi belum menghidupkan carian automatik, jadi tiada carian dibuat sekarang. Lihat “Organisasi saya” di atas."
 }

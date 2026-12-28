@@ -928,7 +928,6 @@
  "On, agreed {1}": "مُشغَّل، وافقت عليه في {1}",
  "Off": "متوقف",
  "There is no organization to look in. To use one, connect again in the agent": "لا توجد مؤسسة للبحث فيها. لاستخدام مؤسسة، يُرجى الربط من جديد في الوكيل",
- "The organization has not switched automatic lookup on, so nothing is looked up now. See “My organizations” below.": "لم تشغّل المؤسسة البحث التلقائي، ولذلك لا يجري أي بحث الآن. التفاصيل أدناه في «مؤسساتي».",
  "The service has paused it for this kind of agent. You can still ask for a method.": "أوقفت الخدمة البحث التلقائي مؤقتًا لهذا النوع من الوكلاء. وما زال بإمكانك أن تطلب البحث عن طريقة.",
  "The sign-in was not completed, or it was not used for a long time. To use it, connect again in the agent. If you do not need it, disconnect it.": "لم يكتمل تسجيل الدخول، أو لم يُستخدم هذا الاتصال منذ مدة طويلة. لاستخدامه، يُرجى الربط من جديد في الوكيل. وإذا لم تكن بحاجة إليه، فيمكنك قطعه.",
  "You have a newer connection that says which agent it is for. If you no longer use this one, disconnect it.": "لديك اتصال أحدث يذكر الوكيل الذي يخصه. إذا لم تعد تستخدم هذا الاتصال، فيمكنك قطعه.",
@@ -2264,5 +2263,13 @@
  "Connect only, ask when needed": "الربط فقط، والطلب عند الحاجة",
  "Choose how long the content shall be kept.": "يُرجى اختيار مدة حفظ المحتوى.",
  "Others belong to this organization, so it cannot be closed here. Open this page again.": "في هذه المؤسسة أشخاص آخرون، لذلك لا يمكن إغلاقها هنا. يُرجى فتح هذه الصفحة من جديد.",
- "Cancel closing…": "إلغاء الإغلاق…"
+ "Cancel closing…": "إلغاء الإغلاق…",
+ "You are an owner": "دورك: مالك",
+ "You are a member": "دورك: عضو",
+ "Agents that always use it": "الوكلاء الذين يستخدمون هذه المؤسسة دائمًا",
+ "Manage…": "إدارة…",
+ "My agents": "وكلائي",
+ "Connections you may no longer need": "اتصالات ربما لم تعد بحاجة إليها",
+ "Disconnect all of the above": "قطع كل الاتصالات المذكورة أعلاه",
+ "The organization has not switched automatic lookup on, so nothing is looked up now. See “My organizations” above.": "لم تشغّل المؤسسة البحث التلقائي، ولذلك لا يجري أي بحث الآن. التفاصيل أعلاه في «مؤسساتي»."
 }

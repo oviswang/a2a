@@ -838,7 +838,6 @@
  "On, agreed {1}": "เปิดอยู่ ตกลงเมื่อ {1}",
  "Off": "ปิดอยู่",
  "There is no organization to look in. To use one, connect again in the agent": "ไม่มีองค์กรให้ค้นหา หากจะใช้องค์กร ให้เชื่อมต่อใหม่ใน AI Agent",
- "The organization has not switched automatic lookup on, so nothing is looked up now. See “My organizations” below.": "องค์กรยังไม่ได้เปิดการค้นหาอัตโนมัติ ตอนนี้จึงไม่มีการค้นหา ดู “องค์กรของฉัน” ด้านล่าง",
  "The service has paused it for this kind of agent. You can still ask for a method.": "บริการหยุดการค้นหาอัตโนมัติสำหรับ AI Agent ประเภทนี้ชั่วคราว แต่คุณยังขอให้ AI Agent ค้นหาวิธีทำงานได้",
  "The sign-in was not completed, or it was not used for a long time. To use it, connect again in the agent. If you do not need it, disconnect it.": "ยังเข้าสู่ระบบไม่เสร็จ หรือไม่ได้ใช้มานานแล้ว หากจะใช้ ให้เชื่อมต่อใหม่ใน AI Agent หากไม่ต้องการแล้ว ให้ยกเลิกการเชื่อมต่อนี้",
  "You have a newer connection that says which agent it is for. If you no longer use this one, disconnect it.": "คุณมีการเชื่อมต่อที่ใหม่กว่าซึ่งแจ้งว่าเป็นของ AI Agent ตัวไหน หากไม่ใช้การเชื่อมต่อนี้แล้ว ให้ยกเลิกการเชื่อมต่อนี้",
@@ -2154,5 +2153,13 @@
  "Connect only, ask when needed": "เชื่อมต่ออย่างเดียว จะถามเองเมื่อต้องใช้",
  "Choose how long the content shall be kept.": "ให้เลือกว่าจะเก็บเนื้อหาไว้นานเท่าไร",
  "Others belong to this organization, so it cannot be closed here. Open this page again.": "องค์กรนี้ยังมีคนอื่นอยู่ จึงปิดที่นี่ไม่ได้ ให้เปิดหน้านี้อีกครั้ง",
- "Cancel closing…": "ยกเลิกการปิด…"
+ "Cancel closing…": "ยกเลิกการปิด…",
+ "You are an owner": "คุณเป็นเจ้าของ",
+ "You are a member": "คุณเป็นสมาชิก",
+ "Agents that always use it": "AI Agent ที่ใช้องค์กรนี้เสมอ",
+ "Manage…": "จัดการ…",
+ "My agents": "AI Agent ของฉัน",
+ "Connections you may no longer need": "การเชื่อมต่อที่อาจไม่ต้องใช้แล้ว",
+ "Disconnect all of the above": "ยกเลิกการเชื่อมต่อทั้งหมดด้านบน",
+ "The organization has not switched automatic lookup on, so nothing is looked up now. See “My organizations” above.": "องค์กรยังไม่ได้เปิดการค้นหาอัตโนมัติ ตอนนี้จึงไม่มีการค้นหา ดู “องค์กรของฉัน” ด้านบน"
 }

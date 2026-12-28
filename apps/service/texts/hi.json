@@ -856,7 +856,6 @@
  "On, agreed {1}": "चालू, सहमति की तारीख: {1}",
  "Off": "बंद",
  "There is no organization to look in. To use one, connect again in the agent": "खोजने के लिए कोई संगठन नहीं है। किसी संगठन का इस्तेमाल करने के लिए एजेंट में दोबारा जोड़ें",
- "The organization has not switched automatic lookup on, so nothing is looked up now. See “My organizations” below.": "संगठन ने ऑटोमैटिक खोज चालू नहीं की है, इसलिए अभी कुछ नहीं खोजा जाता। नीचे “मेरे संगठन” देखें।",
  "The service has paused it for this kind of agent. You can still ask for a method.": "सेवा ने इस तरह के एजेंट के लिए इसे फ़िलहाल रोक दिया है। आप अब भी एजेंट से तरीका माँग सकते हैं।",
  "The sign-in was not completed, or it was not used for a long time. To use it, connect again in the agent. If you do not need it, disconnect it.": "साइन-इन पूरा नहीं हुआ या इसका लंबे समय से इस्तेमाल नहीं हुआ। इस्तेमाल करना है, तो एजेंट में दोबारा जोड़ें। ज़रूरत नहीं है, तो कनेक्शन हटाएँ।",
  "You have a newer connection that says which agent it is for. If you no longer use this one, disconnect it.": "आपका एक नया कनेक्शन है जो बताता है कि वह किस एजेंट का है। अगर आप इस वाले का इस्तेमाल अब नहीं करते, तो इसे हटाएँ।",
@@ -2176,5 +2175,13 @@
  "Connect only, ask when needed": "सिर्फ़ जोड़ें, खोज मेरे कहने पर ही हो",
  "Choose how long the content shall be kept.": "चुनें कि सामग्री कितने समय तक रखनी है।",
  "Others belong to this organization, so it cannot be closed here. Open this page again.": "इस संगठन में और लोग भी हैं, इसलिए इसे यहाँ बंद नहीं किया जा सकता। यह पेज फिर से खोलें।",
- "Cancel closing…": "बंद करना रद्द करें…"
+ "Cancel closing…": "बंद करना रद्द करें…",
+ "You are an owner": "आप मालिक हैं",
+ "You are a member": "आप सदस्य हैं",
+ "Agents that always use it": "हमेशा इसी संगठन का इस्तेमाल करने वाले एजेंट",
+ "Manage…": "मैनेज करें…",
+ "My agents": "मेरे एजेंट",
+ "Connections you may no longer need": "कनेक्शन जिनकी शायद अब ज़रूरत नहीं",
+ "Disconnect all of the above": "ऊपर के सभी कनेक्शन हटाएँ",
+ "The organization has not switched automatic lookup on, so nothing is looked up now. See “My organizations” above.": "संगठन ने ऑटोमैटिक खोज चालू नहीं की है, इसलिए अभी कुछ नहीं खोजा जाता। ऊपर “मेरे संगठन” देखें।"
 }

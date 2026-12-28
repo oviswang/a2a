@@ -856,7 +856,6 @@
  "On, agreed {1}": "Eingeschaltet, zugestimmt am {1}",
  "Off": "Ausgeschaltet",
  "There is no organization to look in. To use one, connect again in the agent": "Es gibt keine Organisation, in der gesucht werden kann. Um eine zu nutzen, verbinde den Agenten neu",
- "The organization has not switched automatic lookup on, so nothing is looked up now. See “My organizations” below.": "Die Organisation hat die automatische Suche nicht eingeschaltet, deshalb wird jetzt nichts gesucht. Siehe „Meine Organisationen“ weiter unten.",
  "The service has paused it for this kind of agent. You can still ask for a method.": "Der Dienst hat die automatische Suche für diese Art von Agenten pausiert. Du kannst weiterhin selbst nach einer Methode fragen.",
  "The sign-in was not completed, or it was not used for a long time. To use it, connect again in the agent. If you do not need it, disconnect it.": "Die Anmeldung wurde nicht abgeschlossen, oder die Verbindung wurde lange nicht genutzt. Um sie zu nutzen, verbinde den Agenten neu. Wenn du sie nicht brauchst, trenne sie.",
  "You have a newer connection that says which agent it is for. If you no longer use this one, disconnect it.": "Du hast eine neuere Verbindung, bei der angegeben ist, zu welchem Agenten sie gehört. Wenn du diese hier nicht mehr nutzt, trenne sie.",
@@ -2176,5 +2175,13 @@
  "Connect only, ask when needed": "Nur verbinden, ich frage bei Bedarf",
  "Choose how long the content shall be kept.": "Wähle aus, wie lange die Inhalte erhalten bleiben sollen.",
  "Others belong to this organization, so it cannot be closed here. Open this page again.": "Zu dieser Organisation gehören noch andere, deshalb kann sie hier nicht aufgelöst werden. Öffne diese Seite noch einmal.",
- "Cancel closing…": "Auflösung abbrechen…"
+ "Cancel closing…": "Auflösung abbrechen…",
+ "You are an owner": "Du bist Inhaberin oder Inhaber",
+ "You are a member": "Du bist Mitglied",
+ "Agents that always use it": "Agenten, die immer diese Organisation nutzen",
+ "Manage…": "Verwalten…",
+ "My agents": "Meine Agenten",
+ "Connections you may no longer need": "Verbindungen, die du vielleicht nicht mehr brauchst",
+ "Disconnect all of the above": "Alle oben genannten trennen",
+ "The organization has not switched automatic lookup on, so nothing is looked up now. See “My organizations” above.": "Die Organisation hat die automatische Suche nicht eingeschaltet, deshalb wird jetzt nichts gesucht. Siehe „Meine Organisationen“ weiter oben."
 }

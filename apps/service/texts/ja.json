@@ -838,7 +838,6 @@
  "On, agreed {1}": "オン（同意した日：{1}）",
  "Off": "オフ",
  "There is no organization to look in. To use one, connect again in the agent": "検索する組織がありません。組織を使うには、エージェントで接続し直してください",
- "The organization has not switched automatic lookup on, so nothing is looked up now. See “My organizations” below.": "組織が自動検索をオンにしていないため、現在は何も検索されません。下の「自分の組織」をご覧ください。",
  "The service has paused it for this kind of agent. You can still ask for a method.": "サービスが、この種類のエージェントの自動検索を一時停止しています。頼んで方法を探してもらうことは、今でもできます。",
  "The sign-in was not completed, or it was not used for a long time. To use it, connect again in the agent. If you do not need it, disconnect it.": "ログインが完了していないか、長い間使われていません。使うには、エージェントで接続し直してください。不要なら、接続を解除してください。",
  "You have a newer connection that says which agent it is for. If you no longer use this one, disconnect it.": "どのエージェント用かが示された、より新しい接続があります。この接続をもう使っていなければ、解除してください。",
@@ -2154,5 +2153,13 @@
  "Connect only, ask when needed": "接続だけして、必要なときに頼む",
  "Choose how long the content shall be kept.": "内容を保存する期間を選んでください。",
  "Others belong to this organization, so it cannot be closed here. Open this page again.": "この組織にはほかのメンバーがいるため、ここでは閉鎖できません。このページを開き直してください。",
- "Cancel closing…": "閉鎖を取り消す…"
+ "Cancel closing…": "閉鎖を取り消す…",
+ "You are an owner": "あなたはオーナーです",
+ "You are a member": "あなたはメンバーです",
+ "Agents that always use it": "常にこの組織を使うエージェント",
+ "Manage…": "管理…",
+ "My agents": "自分のエージェント",
+ "Connections you may no longer need": "もう必要ないかもしれない接続",
+ "Disconnect all of the above": "上の接続をすべて解除",
+ "The organization has not switched automatic lookup on, so nothing is looked up now. See “My organizations” above.": "組織が自動検索をオンにしていないため、現在は何も検索されません。上の「自分の組織」をご覧ください。"
 }

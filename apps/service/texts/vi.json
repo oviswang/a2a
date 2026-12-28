@@ -838,7 +838,6 @@
  "On, agreed {1}": "Đang bật, bạn đồng ý ngày {1}",
  "Off": "Đang tắt",
  "There is no organization to look in. To use one, connect again in the agent": "Không có tổ chức nào để tìm. Để dùng một tổ chức, hãy kết nối lại trong AI agent",
- "The organization has not switched automatic lookup on, so nothing is looked up now. See “My organizations” below.": "Tổ chức chưa bật tính năng tự động tìm, nên hiện không có gì được tìm. Xem “Tổ chức của tôi” bên dưới.",
  "The service has paused it for this kind of agent. You can still ask for a method.": "Dịch vụ đã tạm dừng tính năng tự động tìm đối với loại AI agent này. Bạn vẫn có thể yêu cầu tìm một cách làm.",
  "The sign-in was not completed, or it was not used for a long time. To use it, connect again in the agent. If you do not need it, disconnect it.": "Việc đăng nhập chưa hoàn tất, hoặc kết nối đã lâu không được dùng. Để dùng, hãy kết nối lại trong AI agent. Nếu không cần, hãy ngắt kết nối.",
  "You have a newer connection that says which agent it is for. If you no longer use this one, disconnect it.": "Bạn có một kết nối mới hơn, có ghi rõ là của AI agent nào. Nếu không còn dùng kết nối này, hãy ngắt kết nối.",
@@ -2154,5 +2153,13 @@
  "Connect only, ask when needed": "Chỉ kết nối, khi cần tôi sẽ hỏi",
  "Choose how long the content shall be kept.": "Hãy chọn thời gian giữ nội dung.",
  "Others belong to this organization, so it cannot be closed here. Open this page again.": "Tổ chức này còn người khác, nên không thể đóng tại đây. Hãy mở lại trang này.",
- "Cancel closing…": "Hủy việc đóng…"
+ "Cancel closing…": "Hủy việc đóng…",
+ "You are an owner": "Bạn là chủ sở hữu",
+ "You are a member": "Bạn là thành viên",
+ "Agents that always use it": "Các AI agent luôn dùng tổ chức này",
+ "Manage…": "Quản lý…",
+ "My agents": "AI agent của tôi",
+ "Connections you may no longer need": "Các kết nối có thể không còn cần dùng",
+ "Disconnect all of the above": "Ngắt tất cả kết nối ở trên",
+ "The organization has not switched automatic lookup on, so nothing is looked up now. See “My organizations” above.": "Tổ chức chưa bật tính năng tự động tìm, nên hiện không có gì được tìm. Xem “Tổ chức của tôi” ở trên."
 }

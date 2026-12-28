@@ -874,7 +874,6 @@
  "On, agreed {1}": "Ativada; você concordou em {1}",
  "Off": "Desativada",
  "There is no organization to look in. To use one, connect again in the agent": "Não há organização onde buscar. Para usar uma, conecte de novo no agente",
- "The organization has not switched automatic lookup on, so nothing is looked up now. See “My organizations” below.": "A organização não ativou a busca automática, por isso nada é buscado agora. Veja “Minhas organizações” abaixo.",
  "The service has paused it for this kind of agent. You can still ask for a method.": "O serviço pausou a busca automática para este tipo de agente. Você ainda pode pedir um método.",
  "The sign-in was not completed, or it was not used for a long time. To use it, connect again in the agent. If you do not need it, disconnect it.": "O login não foi concluído ou a conexão ficou muito tempo sem uso. Para usá-la, conecte de novo no agente. Se não precisar dela, desconecte.",
  "You have a newer connection that says which agent it is for. If you no longer use this one, disconnect it.": "Você tem uma conexão mais recente que informa para qual agente ela é. Se não usa mais esta, desconecte-a.",
@@ -2198,5 +2197,13 @@
  "Connect only, ask when needed": "Só conectar e pedir quando precisar",
  "Choose how long the content shall be kept.": "Escolha por quanto tempo guardar o conteúdo.",
  "Others belong to this organization, so it cannot be closed here. Open this page again.": "Há outras pessoas nesta organização, por isso ela não pode ser encerrada aqui. Abra esta página de novo.",
- "Cancel closing…": "Cancelar o encerramento…"
+ "Cancel closing…": "Cancelar o encerramento…",
+ "You are an owner": "Sua função: proprietário",
+ "You are a member": "Sua função: membro",
+ "Agents that always use it": "Agentes que sempre usam esta organização",
+ "Manage…": "Gerenciar…",
+ "My agents": "Meus agentes",
+ "Connections you may no longer need": "Conexões de que talvez você não precise mais",
+ "Disconnect all of the above": "Desconectar todas as conexões acima",
+ "The organization has not switched automatic lookup on, so nothing is looked up now. See “My organizations” above.": "A organização não ativou a busca automática, por isso nada é buscado agora. Veja “Minhas organizações” acima."
 }

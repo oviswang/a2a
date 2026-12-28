@@ -104,6 +104,11 @@ export const changeConnection = (env: Env, userId: string, id: string, change: '
   await noteLookup(ctx, id, true)
 })
 
+/** The ones that the page listed. What is gone since then stays gone, and somebody else's is left alone without a word. */
+export async function disconnectAll(env: Env, userId: string, ids: string[]): Promise<void> {
+  for (const id of new Set(ids)) try { await changeConnection(env, userId, id, 'disconnect') } catch (e) { if (!(e instanceof AppError) || e.code !== 'NOT_FOUND') throw e }
+}
+
 /** `questions`: how each question starts that this person left for the organization. They are taken back with them. Not while the organization is closed to them, like everything else there. */
 export interface Leaving { org: { id: string; name: string; closing?: Closing }; last: boolean; alone: boolean; preview: Record<string, Json>; digest: string; questions: string[] }
 const leaving = (ctx: Ctx, orgId: string): Promise<Leaving> => insideOwn(ctx, orgId, true, async (c) => { const { last, alone, preview } = await beforeLeaving(c), asked = await shut(c) ? [] : await goesWithYou(c), closing = await closingOf(c); return { org: { id: orgId, name: c.org.name, ...(closing ? { closing } : {}) }, last, alone, preview, digest: digestOf(['leave_org', orgId, preview, asked.map((q) => [q.id, q.text])]), questions: asked.map((q) => q.text) } })
