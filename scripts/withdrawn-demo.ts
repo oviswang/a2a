@@ -72,9 +72,9 @@ try {
   const must = async (t: Client, name: string, input: object) => { const r = await op(t, name, input); assert.equal(r.status, 200, `${name}: ${JSON.stringify(r.body)}`); return r.body['data'] }
   const withdraw = async (by: Client) => {
     await confirmed(by, 'remove_member', { user_id: `user_${REMOVED}` })
-    await must(by, 'revoke_access', { asset_id: 'a24', user_id: `user_${GRANTED}` }); await must(by, 'manage_license', { action: 'revoke', license_id: 'own' }); await must(by, 'suspend_version', { ref: 'a6@1', reason: 'wrong_content' })
+    await must(by, 'revoke_access', { asset_id: 'a24', user_id: `user_${GRANTED}` }); await must(by, 'manage_license', { action: 'revoke', license_id: 'own' }); await confirmed(by, 'suspend_version', { ref: 'a6@1', reason: 'wrong_content' })
   }
-  await withdraw(owner); await must(owner, 'revoke_invite', { invitation_id }); await must(owner, 'set_connector_state', { connector_id: CONNECTOR('org'), action: 'revoke' })
+  await withdraw(owner); await must(owner, 'revoke_invite', { invitation_id }); await confirmed(owner, 'set_connector_state', { connector_id: CONNECTOR('org'), action: 'revoke' })
   const other = await signIn(LOST), mine = (await must(other, 'list_connections', {})).connections as { connection_id: string; this_connection: boolean; created_at: string }[]
   for (const m of mine) if (!m.this_connection) await must(other, 'revoke_connection', { connection_id: m.connection_id })
   const gone = { ...Object.fromEntries(Object.keys(all).map((k) => [k, false])), 'everyone else': true, 'everyone else, renewed': true }

@@ -251,7 +251,7 @@ test('suspending works at once, even while writes are paused, and promotes nothi
   await rejects(zhou.call('get_version', { ref: 'skill@1' }), 'NOT_FOUND')
   assert(!(await zhou.call('suggest_assets', { task_kind: 'subtitle_check', explicit: true })).cards.some((c: any) => c.ref.startsWith('skill@')))
   assert.equal((await w.sql(`SELECT status FROM asset_versions WHERE org_id='studio' AND asset_id='skill' AND revision=2`))[0].status, 'candidate')
-  assert.deepEqual(await mei.confirmed('suspend_version', { ref: 'skill@1', reason: 'other' }), { ref: 'skill@1', status: 'suspended', note: COPIES })
+  assert.deepEqual(await mei.call('suspend_version', { ref: 'skill@1', reason: 'other' }), { ref: 'skill@1', status: 'suspended', note: COPIES })
   await rejects(mei.confirmed('suspend_version', { ref: 'nothing@1', reason: 'other' }), 'NOT_FOUND')
 })
 

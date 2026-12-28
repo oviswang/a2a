@@ -13,6 +13,8 @@ const own = <T,>(o: Record<string, T>, k: string): T | undefined => (Object.hasO
 
 /** Names of fields: by our code where one Chinese word stands for two English ones, else by the Chinese label. */
 export const HEADINGS: Record<string, string> = {
+  业务连接: 'Business connection',
+  停用原因: 'Reason for stopping', 什么时候能用: 'When it can be used', 未处理的记录: 'Records not handled yet', 试点任务: 'Pilot task',
   自动补上的: 'Filled in for you', 标题: 'Title', 类型: 'Type', 正文: 'Body', 补充信息: 'More details', 可见范围: 'Who can see it', 范围: 'Scope', 许可编号: 'License ID', 许可: 'License', 允许导出: 'Export allowed', 基线版本: 'Base version', 版本: 'Version', 标识: 'ID', 能力: 'Capability', 差异: 'Differences',
   新增: 'Added', 删除: 'Removed', 修改: 'Changed', 适用范围: 'Applies to', 任务类型: 'Kind of work', 语言: 'Languages', 市场: 'Markets', 搜索词: 'Search words', 用途: 'Purpose', 有效期至: 'Valid until', 生效时间: 'Valid from', 到期时间: 'Expires', 名称: 'Name', 组织名称: 'Organization name', 组织: 'Organization',
   邮箱: 'Email', 收件人邮箱: 'Recipient email', 收件人: 'Recipient', 权限: 'Permissions', 理由: 'Reason', 操作: 'Action', 内容摘要: 'Content digest', 输入: 'Input', 步骤: 'Steps', 输出: 'Output', 原来推荐的版本: 'Version recommended before', 目标: 'Target', 适用环境: 'For environments', 来源: 'Source', 所依据的版本: 'Version it rests on', 已停用的新版本: 'Newer version that was suspended', 项目: 'Project', 字段: 'Fields',
@@ -48,9 +50,15 @@ export const HEADINGS: Record<string, string> = {
 export const heading = (key: string, zh: string): string => own(HEADINGS, key) ?? own(HEADINGS, zh) ?? zh
 
 /** Preview fields whose text we write. Everywhere else a sentence belongs to a person, even if it reads like one of ours. */
-export const OURS = new Set(['类型', '提醒', '谁能看到', 'counterexample_seen_by', 'name_seen_by', 'second_maintainer', 'runs_unasked', 'works_at_once', '评分规则', '标准内容', '盲评', '你的权限', '默认许可', '自动查找', '权限', '现有权限', '调整为', '影响', '再次加入', '说明', '原来', '改为', '立即停止', '备份', '操作', '有效期至', '可见范围', '注意', '形式', '方式', '结论', '结果', '你的裁定', '当前推荐', '交付方式', '资料变化', '复验日期', '原复验日期', '回退到', '理由给谁看', 'not_included', 'visible_during_review'])
+export const OURS = new Set(['类型', '停用原因', '提醒', '谁能看到', 'counterexample_seen_by', 'name_seen_by', 'second_maintainer', 'runs_unasked', 'works_at_once', '评分规则', '标准内容', '盲评', '你的权限', '默认许可', '自动查找', '权限', '现有权限', '调整为', '影响', '再次加入', '说明', '原来', '改为', '立即停止', '备份', '操作', '有效期至', '可见范围', '注意', '形式', '方式', '结论', '结果', '你的裁定', '当前推荐', '交付方式', '资料变化', '复验日期', '原复验日期', '回退到', '理由给谁看', 'not_included', 'visible_during_review'])
 /** Our words and sentences. {} is somebody's own text or a version and stays as it is; {t} is more of ours. */
 export const SAYS: Record<string, string> = {
+  '确认后永久撤销，不能恢复。还没有处理的业务记录会被丢弃，已经登记的保留。只想先停一下，请改用暂停。': 'After your yes it is revoked for good and cannot be brought back. Business records not handled yet are dropped; those already recorded stay. To stop it only for a while, pause it instead.',
+  '确认后标为受到影响，不能取消。原来的分组和结果都保留。': 'After your yes it is marked as contaminated, which cannot be undone. The original grouping and results stay.',
+  '严重问题': 'Critical problem',
+  '权利有问题': 'A problem with the rights',
+  '内容有错': 'The content is wrong',
+  '内容泄露': 'Content was leaked',
   '确认后，同事马上可以使用。它会标为“新方法，还没有经过验证”。两位同事用过并且说有效，才变成“已验证”。有人说不对，就自动暂停。价格、合同和公司规定这类正式内容不要这样留，请先交给维护人批准。': 'After your yes, colleagues can use it at once. It is marked as “new, not yet verified”. It becomes “proven” only when two colleagues used it and said that it worked. If somebody says that it is wrong, it is held automatically. Do not keep official things such as prices, contracts and company rules in this way. Have a maintainer approve them first.',
   '组织里的所有成员': 'Everybody in the organization',
   '确认后立即永久停用，所有人都不能再使用它，也不能恢复。已经拿到的副本收不回来。': 'After your yes it ends at once and for good. Nobody can use it any more, and it cannot be brought back. Copies that people already have cannot be called back.',
@@ -81,7 +89,7 @@ export const SAYS: Record<string, string> = {
   未填写: 'not filled in', 是占位内容: 'is only a placeholder', 需要写明固定版本: 'must name a fixed version', 引用的版本不可用: 'refers to a version that is not available', 已过期: 'has expired', 时间需要带时区: 'the time needs a time zone', 时间先后不对: 'the times are in the wrong order', 超出许可用途: 'goes beyond what the license allows',
   跳过了人工检查: 'skips a human check', 需要写明由谁确认什么: 'must say who confirms what', 不是组织成员: 'is not a member of the organization', 有分数但没有理由: 'has a score but no reason', 没有写其他选项: 'names no alternative', 结论缺少依据: 'makes a claim without evidence', 无法复现: 'cannot be reproduced',
   // organizations and members
-  '成员可以让自己的智能体自动查找组织已批准的方法。每位成员自己决定是否开启。所有者可以随时在“我的连接”页面为整个组织关闭。': 'Members may let their agents look up the organization\'s approved methods automatically. Each member decides that for themselves. An owner can switch it off for the whole organization at any time on the page “My connections”.',
+  '成员可以让自己的智能体自动查找组织的方法。每位成员自己决定是否开启。所有者可以随时在“我的连接”页面为整个组织关闭。': 'Members may let their agents look up the organization\'s methods automatically. Each member decides that for themselves. An owner can switch it off for the whole organization at any time on the page “My connections”.',
   '每人最多创建 {} 个组织，你已达到上限。': 'Each person can create at most {} organizations, and you have reached that limit.',
   '组织内可读可改，不允许导出': 'Can be read and changed within the organization. Export is not allowed', '系统不会发通知。确认后会得到一段写好的邀请文字，由你自己发给对方。对方会看到你的名称和登录邮箱。': 'No message is sent. After you confirm you get a ready invitation text, which you pass on yourself. The person will see your name and your sign-in address.',
   '该成员的智能体可以继续使用。通过 A2A Companion 打开的会话会结束，该成员需要在那里重新选择组织。': 'This member\'s agents can go on. Sessions opened through the A2A Companion end, and this member has to choose the organization again there.', '其在本组织的访问立即结束，已接受的版本保留。{}': 'Their access to this organization ends at once. Versions already accepted are kept. {t}',
@@ -219,7 +227,7 @@ export const sayEnvironment = (s: string): string => plain(sayingEnvironment(s))
 
 /** Operations that change something or are sensitive, by title. `commit_share` has its own on the page. */
 export const TITLES: Record<string, string> = {
-  让暂停的方法继续使用: 'Let a held method go on',
+  让暂停的方法继续使用: 'Resume a held version',
   创建组织: 'Create an organization', 接受邀请: 'Accept an invitation', 拒绝邀请: 'Decline an invitation', 邀请成员: 'Invite a member', 撤销邀请: 'Withdraw an invitation', 调整成员权限: 'Change a member\'s permissions', 移除成员: 'Remove a member', 退出组织: 'Leave an organization', 选择内容由谁维护: 'Choose who looks after an item', 调整组织开关: 'Change organization switches',
   申请注销组织: 'Request closure of the organization', 取消注销组织: 'Cancel closure of the organization', 为本次会话选择或换一个组织: 'Choose or switch the organization for this session', 启用已批准的组织会话: 'Start the approved organization session', 结束本次组织会话: 'End this organization session', 结束留下的组织会话: 'End an organization session that was left open', 停用一个客户端连接: 'Disconnect a client', 停止自动查找: 'Stop looking things up automatically',
   预览要共享的内容: 'Preview what will be shared', 用反例提出修改: 'Propose a change with a counterexample', 取消共享: 'Cancel sharing', 提交已确认的提案: 'Submit a confirmed proposal', 提交提案: 'Submit a proposal', 撤回提案: 'Withdraw a proposal', 处理提案: 'Decide on a proposal', 处理相互矛盾的依据: 'Settle contradicting evidence', 管理许可: 'Manage a license',

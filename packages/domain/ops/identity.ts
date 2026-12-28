@@ -186,7 +186,7 @@ export async function makeOrg(ctx: Ctx, name: string, autoSuggest: boolean): Pro
   return { org_id: org.id, name: org.name, created: true }
 }
 /** What the founder is told and agrees to. The consent page says the same. */
-export const FOUNDER = { 你的权限: labels(['member', 'maintainer', 'owner']), 默认许可: '组织内可读可改，不允许导出', 自动查找: '成员可以让自己的智能体自动查找组织已批准的方法。每位成员自己决定是否开启。所有者可以随时在“我的连接”页面为整个组织关闭。' }
+export const FOUNDER = { 你的权限: labels(['member', 'maintainer', 'owner']), 默认许可: '组织内可读可改，不允许导出', 自动查找: '成员可以让自己的智能体自动查找组织的方法。每位成员自己决定是否开启。所有者可以随时在“我的连接”页面为整个组织关闭。' }
 
 /** `auto_suggest` is set by the preview, never by the caller: an approval from before it said so leaves it off. */
 const createOrg = defineOp<{ name: string; auto_suggest?: true }, unknown>({

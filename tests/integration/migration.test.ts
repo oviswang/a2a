@@ -143,7 +143,7 @@ test('025 applies to a database in use and comes off again: old reviews stay as 
   await query(url, `INSERT INTO reviews(org_id,review_id,target_type,target_id,target_rev,sample_digest,rubric_ref,reviewer_id,reviewer_kind,independent,verdict,reasons) VALUES ('studio','r-old','asset','skill',1,'s','judgment@1','user_zhou','human',true,'pass','旧理由')`)
   await query(url, `INSERT INTO environments(org_id,env_id,provider,model,model_revision,client,client_version,tools_digest,config_digest,confidence,fingerprint,reported_by) VALUES ('studio','e1','p','m','r1','claude_code','1.0','t','c','reported','f1','user_mei')`)
   await query(url, `INSERT INTO defaults(org_id,capability_id,task_scope,env_id,capability_revision,updated_by) VALUES ('studio','subtitle-check','subtitle_check','e1',1,'user_mei')`)
-  const state = () => query(url, `SELECT (SELECT json_agg(to_jsonb(r)-'shown_to_author') FROM reviews r) AS reviews, (SELECT json_agg(to_jsonb(d)-'revalidate_at') FROM defaults d) AS defaults, (SELECT json_agg(v ORDER BY asset_id, revision) FROM asset_versions v) AS versions`)
+  const state = () => query(url, `SELECT (SELECT json_agg(to_jsonb(r)-'shown_to_author') FROM reviews r) AS reviews, (SELECT json_agg(to_jsonb(d)-'revalidate_at') FROM defaults d) AS defaults, (SELECT json_agg(to_jsonb(v)-'first_use_at'-'proven_at'-'held_at' ORDER BY asset_id, revision) FROM asset_versions v) AS versions`)
   const before = await state(); assert(before[0].reviews.length === 1 && before[0].defaults?.length > 0); await migrate(url, 'up'); assert.deepEqual(await state(), before)
   assert.deepEqual(await query(url, 'SELECT shown_to_author FROM reviews'), [{ shown_to_author: false }])
   assert.deepEqual(await query(url, `SELECT relname, relrowsecurity AND relforcerowsecurity AS closed FROM pg_class WHERE relname IN ('leaked_samples','revalidations') ORDER BY 1`), [{ relname: 'leaked_samples', closed: true }, { relname: 'revalidations', closed: true }])
@@ -195,7 +195,7 @@ test('030 leaves automatic lookup off for every connection and organization that
   await migrate(url, 'down', later)
   await query(url, `INSERT INTO connections(id,user_id,client_id,grant_id,client_kind,mode,bound_org,bound_membership_epoch,epoch,status) VALUES ('c-hosted','user_zhou','t','g1','other','single_org','studio',1,1,'active'), ('c-local','user_zhou','t','g2','claude_code','session',NULL,NULL,3,'active'), ('c-gone','user_lin','t','g3','codex','session',NULL,NULL,2,'revoked');
     UPDATE orgs SET auto_suggest=true WHERE id='guild'`)
-  const state = () => query(url, `SELECT (SELECT json_agg(to_jsonb(c)-'auto_lookup_at'-'agent' ORDER BY id) FROM connections c) AS connections, (SELECT json_agg(to_jsonb(o)-'platform_feedback' ORDER BY id) FROM orgs o) AS orgs`)
+  const state = () => query(url, `SELECT (SELECT json_agg(to_jsonb(c)-'auto_lookup_at'-'agent'-'chat_yes_at' ORDER BY id) FROM connections c) AS connections, (SELECT json_agg(to_jsonb(o)-'platform_feedback'-'use_first' ORDER BY id) FROM orgs o) AS orgs`)
   const before = await state(); await migrate(url, 'up'); assert.deepEqual(await state(), before)
   assert.deepEqual(await query(url, 'SELECT DISTINCT auto_lookup_at FROM connections'), [{ auto_lookup_at: null }])
   // The lookup by grant returns the whole row, whatever columns it has by now.
@@ -210,7 +210,7 @@ test('031 records agreements from then on, keeps the ones that are there, and co
   await migrate(url, 'down', later)
   await query(url, `INSERT INTO connections(id,user_id,client_id,grant_id,client_kind,mode,epoch,status,auto_lookup_at) VALUES ('c-on','user_zhou','t','g1','codex','session',1,'active','2026-12-20T00:00:00Z'), ('c-off','user_zhou','t','g2','codex','session',1,'active',NULL);
     INSERT INTO invitations(org_id,invitation_id,org_name,inviter_alias,target_email,permissions,expires_at,created_by) VALUES ('studio','i-old','工作室','mei','new@demo.invalid','{member}','2027-01-01T00:00:00Z','user_mei')`)
-  const state = () => query(url, `SELECT (SELECT json_agg(to_jsonb(c)-'agent' ORDER BY id) FROM connections c) AS connections, (SELECT json_agg(to_jsonb(i)-'inviter_email' ORDER BY invitation_id) FROM invitations i) AS invitations`)
+  const state = () => query(url, `SELECT (SELECT json_agg(to_jsonb(c)-'agent'-'chat_yes_at' ORDER BY id) FROM connections c) AS connections, (SELECT json_agg(to_jsonb(i)-'inviter_email' ORDER BY invitation_id) FROM invitations i) AS invitations`)
   const before = await state(); await migrate(url, 'up'); assert.deepEqual(await state(), before)
   assert.deepEqual(await query(url, 'SELECT user_id, connection_id, agreed, at FROM lookup_agreements'), [{ user_id: 'user_zhou', connection_id: 'c-on', agreed: true, at: new Date('2026-12-20T00:00:00Z') }])
   assert.deepEqual(await query(url, 'SELECT inviter_email FROM invitations'), [{ inviter_email: null }])
@@ -277,7 +277,7 @@ test('036 changes no record, comes off again, and lets the owner that migrations
   u.username = owner; u.password = tag; await migrate(u.toString(), 'up'); const db = new Db(all, 1); await seedDemo(db); await db.close()
   await query(all, `INSERT INTO reviews(org_id,review_id,target_type,target_id,target_rev,sample_digest,rubric_ref,reviewer_id,reviewer_kind,independent,holdout,verdict,reasons)
     VALUES ('studio','r-own','asset','judgment',1,'s1','judgment@1','user_zhou','human',true,true,'pass','PRIVATE'), ('studio','r-bad','asset','skill',1,'s2','knowledge@1','user_zhou','human',true,true,'pass','PRIVATE')`)
-  const rows = () => query(all, `SELECT (SELECT json_agg(r ORDER BY review_id) FROM reviews r) AS reviews, (SELECT json_agg(v ORDER BY asset_id, revision) FROM asset_versions v) AS versions`)
+  const rows = () => query(all, `SELECT (SELECT json_agg(r ORDER BY review_id) FROM reviews r) AS reviews, (SELECT json_agg(to_jsonb(v)-'first_use_at'-'proven_at'-'held_at' ORDER BY asset_id, revision) FROM asset_versions v) AS versions`)
   const before = await rows(), later = (await query(all, 'SELECT name FROM schema_migrations')).filter((r) => r.name >= '036').length
   await migrate(u.toString(), 'down', later); assert.deepEqual([await rows(), await query(all, `SELECT 1 FROM pg_proc WHERE proname IN ('rubric_faults','outside_scope','open_cases','has_judged')`)], [before, []])
   // Asked too early, it says what to do first, and the operator's command still reminds of the address that was let in.

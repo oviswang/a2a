@@ -11,7 +11,7 @@ export const EFFECTS = {
    * Something that held may hold no longer, or differently. By some of what they are given also: a review that finds a hard failure stops the version for good, a link that says two facts contradict each other
    * takes both out of use, a maintainer's critical report stops a recommendation, a corrected batch may close its details for exports, and a run or a task may spoil the ones it is compared with.
    */
-  changes: ['invite_member', 'set_member_permissions', 'assign_maintainer', 'set_org_controls', 'cancel_org_closure', 'manage_license', 'set_default', 'let_method_go_on', 'adjudicate', 'resolve_submission', 'resolve_conflict', 'close_issue', 'split_issue', 'record_adaptation_decision',
+  changes: ['invite_member', 'set_member_permissions', 'assign_maintainer', 'set_org_controls', 'cancel_org_closure', 'manage_license', 'set_default', 'resume_held_version', 'adjudicate', 'resolve_submission', 'resolve_conflict', 'close_issue', 'split_issue', 'record_adaptation_decision',
     'record_review', 'link_assets', 'record_learning_event', 'record_outcome', 'record_eval_run', 'register_opportunity', 'handle_question', 'retest_platform_feedback'],
   /** Ends, stops or erases something. */
   removes: ['decline_invite', 'revoke_invite', 'remove_member', 'leave_org', 'request_org_closure', 'close_context', 'end_left_context', 'revoke_connection', 'cancel_share', 'withdraw_submission', 'revoke_access', 'suspend_version', 'mark_sample_leaked', 'mark_contamination',

@@ -172,13 +172,13 @@
     "after-try": "See whether my organization has a method for this work.",
     "after-keep": "Is your organization new and still empty? When a piece of work went well, tell your agent: “Keep the way I just did this for everyone.” It goes to your organization only after you have read all of it and confirmed.",
     "after-prompts": "When your agent asks for your permission, you can choose “don’t ask again” for finding a method (suggest_assets), reading it (get_version) and noting that you used it (report_use). For anything else, look at each request before you agree.",
-    "after-do": "Inviting colleagues, and checking and approving the methods they keep, is done by you, on the page “{do}”. It works on a phone too.",
+    "after-do": "Inviting colleagues, and approving things such as prices and company rules, is done by you, on the page “{do}”. It works on a phone too.",
     "do-link": "Waiting for you",
     "invite-3": "No invitation found? You are probably signed in with another account. Press “{press_another}” and sign in with the invited one.",
     "invite-own": "Do you want to invite someone yourself? Owners of an organization do that on the page “{do}” and get a text there to pass on.",
     "invite-link": "See the steps for your agent",
     "privacy-1": "Your everyday conversations, files and code stay in your own agent. They are not sent to A2A.FUN automatically.",
-    "privacy-2": "When you share something, the text you chose comes to A2A.FUN first, so that you can check all of it. Your organization gets it only after you confirm; otherwise it is erased. There, only members with permission can see it. Short texts such as feedback, a problem, a follow-up, a note on a check or a trial result have no page: your agent shows you the exact words in the chat and sends them after your yes.",
+    "privacy-2": "When you share something, the text you chose comes to A2A.FUN first, so that you can check all of it. Your organization gets it only after you confirm; otherwise it is erased. For ordinary methods you can agree once, on a page, that from then on it is enough to read the exact text and say yes in the chat. In your organization, only members with permission can see it. Short texts such as feedback, a problem, a follow-up, a note on a check or a trial result have no page: your agent shows you the exact words in the chat and sends them after your yes.",
     "privacy-3": "Automatic lookup is off by default. When it is on, it sends only short facts such as the kind of work and the language, and which method was used with a short task name. You can switch it off at any time.",
     "privacy-4": "After you leave an organization, you can no longer see its content. What you already shared stays with the organization, and copies that others downloaded cannot be taken back.",
     "join-title": "Join an organization in three steps",
@@ -207,7 +207,7 @@
     "start-2": "Sign in and create an organization",
     "start-2-more": "A page opens when you connect. Sign in with Google, choose “{press_new}”, type a name and press “{press_allow}”. Your agent then finds methods by itself while you work. You can switch that off at any time.",
     "start-3": "Invite your colleagues",
-    "start-3-more": "Open the page “{do}” with the same Google account, press “{press_invite}” and enter the address your colleague uses to sign in with Google. Make at least one of them a “{role_maintainer}”: somebody else has to check and approve a method you keep before everyone can use it. You get a text there to pass on yourself.",
+    "start-3-more": "Open the page “{do}” with the same Google account, press “{press_invite}” and enter the address your colleague uses to sign in with Google. Colleagues can use an ordinary method as soon as you keep it, without waiting for an approval. You get a text there to pass on yourself.",
     "start-invited": "Already invited? See how to join",
     "connect-private": "Your conversations and files are not sent to us automatically.",
     "connect-free": "The service is new and free for now."
@@ -272,22 +272,22 @@
       "body": "Lin first reads the text that will be kept: only the method, no sales figures and nothing from the chat. It goes to the organization only after Lin confirms."
     },
     {
-      "name": "A colleague checks it",
-      "who": "Chen, reviewer",
-      "quote": "I tried it on another product, and it works there too.",
-      "body": "Nobody approves their own method. Colleagues’ agents use it only after Chen has checked and approved it."
-    },
-    {
       "name": "Use it right away",
       "who": "Zhou, new colleague · ChatGPT",
       "quote": "We are launching a new product in Japan. Do we have a method for writing the product page?",
-      "body": "Zhou’s agent finds Lin’s method and writes a first draft with it. Zhou does not have to start from scratch or ask Lin."
+      "body": "Zhou’s agent finds Lin’s method, marked as new, and writes a first draft with it. Zhou does not have to start from scratch or wait for an approval."
+    },
+    {
+      "name": "Proven by use",
+      "who": "Chen · Claude",
+      "quote": "I tried it on another product, and it works there too.",
+      "body": "Once two colleagues have used it and said that it worked, the method is proven. If somebody says that it is wrong, it is held until Lin has looked."
     },
     {
       "name": "Make it better",
       "who": "Zhou · ChatGPT",
       "quote": "This one has a battery, so the page needs a line about shipping. Add that to the method.",
-      "body": "Zhou confirms, and a colleague checks it. After that, the next person with a battery product will not miss it."
+      "body": "Nobody changes a colleague’s method alone. Once a maintainer has read and approved the change, the next person with a battery product will not miss it."
     }
   ]
 }

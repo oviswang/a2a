@@ -7,7 +7,7 @@ import { share, world, submit } from './assets-fixtures.ts'
 import { rejects, type Session, type World } from '../harness.ts'
 
 const ways = async (): Promise<{ w: World; mei: Session; lin: Session; zhou: Session; kim: Session }> => {
-  const w = await world(); await w.join('kim', 'studio')
+  const w = await world({ useFirst: true }); await w.join('kim', 'studio')
   const on = (n: string) => w.connect(n, 'other', { singleOrg: 'studio' })
   return { w, mei: await on('mei'), lin: await on('lin'), zhou: await on('zhou'), kim: await on('kim') }
 }
@@ -44,10 +44,11 @@ test('one word against it holds it back, its author is told, and only they or a 
   const mine = await lin.call('list_waiting', { view: 'decisions' }); assert.deepEqual(mine.items.map((x: { ref: string }) => x.ref), [ref])
   assert.equal((await mei.call('list_waiting')).items.find((x: { ref: string }) => x.ref === ref).duty, 'can_help')
   assert.equal((await kim.call('list_waiting')).total, 1)      // the version they used
-  await rejects(kim.call('let_method_go_on', { ref, reason: '没问题' }), 'FORBIDDEN')
-  await lin.call('let_method_go_on', { ref, reason: '重新试过，没有错' })
+  await rejects(kim.call('resume_held_version', { ref, reason: '没问题' }), 'FORBIDDEN')
+  w.advance(1)
+  await lin.call('resume_held_version', { ref, reason: '重新试过，没有错' })
   assert.equal(await finds(zhou, ref), 'new_unproven')
-  w.advance(1); assert.equal((await says(zhou, ref, 'worked')).method_now, undefined)      // what was said before the doubt no longer counts
+  assert.equal((await says(zhou, ref, 'worked')).method_now, undefined)      // what was said before the doubt no longer counts
   assert.equal((await says(kim, ref, 'worked')).method_now, 'proven')
 })
 

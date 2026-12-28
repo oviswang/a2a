@@ -51,7 +51,7 @@ test('the text to pass on leads to this one invitation', async () => {
 test('one tap joins, connects nothing and switches nothing on; further taps change nothing', async () => {
   const { id } = await invite('ben', { permissions: ['maintainer'] }), b = await signed('ben'), page = await b.open(at(id)), text = main(page)
   assert.equal(page.status, 200)
-  for (const x of ['Demo studio', '<dd>mei</dd>', '<dd>mei@demo.invalid</dd>', '<dd>成员、维护人</dd>', '2026年12月27日 16:00（北京时间）', '加入后，你可以使用这个组织已批准的方法。你的对话、文件和私人内容不会交给组织。']) assert.ok(text.includes(x), `${x}: ${text}`)
+  for (const x of ['Demo studio', '<dd>mei</dd>', '<dd>mei@demo.invalid</dd>', '<dd>成员、维护人</dd>', '2026年12月27日 16:00（北京时间）', '加入后，你可以使用这个组织的方法。你的对话、文件和私人内容不会交给组织。']) assert.ok(text.includes(x), `${x}: ${text}`)
   assert.deepEqual(await about('ben'), { memberships: 0, connections: 0, agreements: 0 }, 'looking joins nobody')
   const answers = await Promise.all([press(b, page, 'join'), press(b, page, 'join'), press(b, page, 'join')])
   for (const p of answers) { assert.equal(p.status, 200, main(p)); assert.match(main(p), /你已加入「Demo studio」。还差一步：让你平时用的智能体连接一次。/) }

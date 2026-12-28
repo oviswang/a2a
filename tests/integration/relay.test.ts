@@ -20,7 +20,7 @@ for (const u of ['eve', 'bo', 'chen']) await w.person(u)
 const org = (await (await w.connect('eve')).confirmed('create_org', { name: '字幕小组（虚构）' })).org_id as string
 const owner = await w.session('eve', 'claude_code', org); await w.join('lin', org, ['member', 'maintainer']); await w.join('kim', org, ['member', 'maintainer'])
 
-const { page, press, client, send_in, takes } = walk(s, org)
+const { agreed, page, press, client, send_in, takes } = walk(s, org)
 const n = async (table: string, where = 'true') => (await w.sql(`SELECT count(*)::int AS n FROM ${table} WHERE org_id=$1 AND ${where}`, [org]))[0]!['n'] as number
 /** What a client does by itself, when all it has is the goal: one short name, the first card that fits, and that version. */
 async function finds(by: Client, asked: Obj = {}): Promise<Obj> {
@@ -113,7 +113,7 @@ test('SYNTHETIC the next day, in a new conversation: the newest approved version
 
 test('SYNTHETIC stopped in the middle of the work: said once, nothing put in its place, and what was done stays on record', async () => {
   const at = await client('bo', 'Codex', true), before = await n('uses'); await finds(at)
-  ok(await chen('suspend_version', { ref: two, reason: 'critical_failure' }))
+  await agreed(chen, 'chen', 'suspend_version', { ref: two, reason: 'critical_failure' })
   assert.deepEqual(no(await at('report_use', { explicit: true, ref: two, purpose: 'internal_production', task_alias: 'subtitle_overlap' }), 'PRECONDITION')['details'], { reason: 'version_stopped' }); assert.equal(await n('uses'), before)
   assert.deepEqual(ok(await at('suggest_assets', { task_kind: 'subtitle_overlap', language: 'zh' }))['cards'], [], 'the earlier version is not slipped in')
   const going = ok(await at('suggest_assets', { task_kind: 'subtitle_overlap', language: 'zh', in_progress_ref: two })); assert.match(JSON.stringify(going), /"blocked":true/)

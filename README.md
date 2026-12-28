@@ -22,7 +22,7 @@ People get better with their agents every day, but what they learn stays in thei
 
 <img src="docs/media/loop-en.jpg" width="100%" alt="Four steps in a loop. Share: you choose what is worth keeping, read exactly what will be sent, and confirm it. Verify: a colleague who did not write it tries it on new work. Reuse: the next person asks their own agent and finds the version that fits. Improve: results and mistakes come back as evidence for a better version.">
 
-An example, with made-up people. Lin has a good way to write a product page for Japan and keeps it for the organization: only the method, no sales figures and nothing from the chat. Chen, who had no part in it, tries it on another product and approves it. When Zhou launches a new product in Japan, Zhou's own agent finds the method and writes a first draft with it. This product has a battery, so the page needs a line about shipping. Zhou adds that to the method, and a colleague checks it again.
+An example, with made-up people. Lin has a good way to write a product page for Japan and keeps it for the organization: only the method, no sales figures and nothing from the chat. When Zhou launches a new product in Japan, Zhou's own agent finds the method at once, marked as new, and writes a first draft with it. Chen tries it on another product, and it works there too: now that two colleagues have said so, the method is proven. This product has a battery, so the page needs a line about shipping. Zhou proposes that change, and a maintainer reads and approves it.
 
 ## Connect your agent
 
@@ -69,8 +69,8 @@ These assets refer to each other by exact version. When a fact changes, the meth
 ## What it stands on
 
 - **Your agent stays yours.** No new workspace, no proxy in front of your model, no reading of your conversations.
-- **Your content leaves only with you.** Sharing, granting access and exporting run only after you have read them on a page and confirmed. Short texts about work you did, such as feedback, a problem, a follow-up, a note on a check or a trial result, are shown to you word for word in the chat and sent after your yes there. If you allow automatic lookup, your agent also sends the kind of work and similar short facts, never conversations, files or code. You can switch it off at any time.
-- **People decide.** Nobody can verify their own work, and no model can stand in for a person's review.
+- **Your content leaves only with you.** Sharing, granting access and exporting run only after you have read them on a page and confirmed. For ordinary methods you can agree there that from then on your yes to the exact text in the chat is enough. Short texts about work you did, such as feedback, a problem, a follow-up, a note on a check or a trial result, are shown to you word for word in the chat and sent after your yes there. If you allow automatic lookup, your agent also sends the kind of work and similar short facts, never conversations, files or code. You can switch it off at any time.
+- **Use proves, people decide.** An ordinary method works for colleagues at once, marked as new. It is proven when two others used it and said that it worked, and held when somebody says that it is wrong. Prices, contracts, standards and other things the organization holds to are approved by a person first, never by their author. Owners can ask for that approval for everything.
 - **Organizations are kept apart.** A session belongs to one organization. PostgreSQL row-level security backs up every check.
 - **Evidence, not claims.** Reading, use, review and business results are separate records. What has no evidence is shown as unknown.
 - **Take it with you.** An owner can export what the licenses allow and verify the package offline, without us.

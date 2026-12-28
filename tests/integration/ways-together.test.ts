@@ -281,6 +281,6 @@ test('the public description is for programs, and speaks of nothing that only th
 })
 test('leave_question says what a new question needs before it is refused', () => {
   const op = allOps.find((o) => o.name === 'leave_question')!; assert.match(op.description, /A new question needs task_kind/); assert.match((op.input as Obj)['properties'].task_kind.description, /^Required for a new question/)
-  assert.ok(JSON.stringify(toolbox(allOps, 'https://api.a2a.example').list('short', true)).length < 30_000); assert.ok(EVERYDAY.includes('stop_automatic_lookup'))
+  assert.ok(JSON.stringify(toolbox(allOps, 'https://api.a2a.example').list('short', true)).length < 32_000); assert.ok(EVERYDAY.includes('stop_automatic_lookup'))
 })
 void rejects

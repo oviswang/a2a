@@ -498,7 +498,7 @@ export function actPages(env: Env, kit: PageKit): express.Router {
         return send(res, t('已批准', 'Approved'), await nowOpen(res, me, ref, org))
       }
       if (step === 'go_on') {
-        await takeStep(env, me.userId, org, 'let_method_go_on', { ref, reason: SEEN_ON_PAGE }, taking(req))
+        await takeStep(env, me.userId, org, 'resume_held_version', { ref, reason: SEEN_ON_PAGE }, taking(req))
         return send(res, t('它又可以用了', 'It can be used again'), html`<p>${t('同事又能找到它。它仍然标为新方法。', 'Colleagues can find it again. It is still marked as new.')}</p>${await following(res, me, org) || nothingMore(tagOf(res))}`)
       }
       if (step === 'take_back' || step === 'stop') {

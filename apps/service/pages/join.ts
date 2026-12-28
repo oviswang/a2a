@@ -57,7 +57,7 @@ export function joinPages(env: Env, { send, field, signedIn, posted, csrf, clien
     if (v.state === 'open') return send(res, t(z`加入「${org}」？`, e`Join "${org}"?`), html`${refused && html`<p class="warn" role="alert">${t(refused.message, problemOf(refused.code, refused.message))}</p>`}
       <div class="facts"><dl><dt>${t('组织', 'Organization')}</dt><dd>${strong(org, tagOf(res))}</dd><dt>${t('邀请人', 'Invited by')}</dt><dd>${v.inviter}</dd><dt>${t('邀请人邮箱', 'Address of the inviter')}</dt><dd>${v.address ?? t('没有记录', 'Not recorded')}</dd>
         <dt>${t('你的权限', 'Your permissions')}</dt><dd>${ofOurs(v.permissions.map((p) => t(LABEL[p], saying(LABEL[p]))), lang)}</dd><dt>${t('邀请到期', 'Expires')}</dt><dd>${when(v.expires, lang)}</dd></dl></div>
-      <p>${t('加入后，你可以使用这个组织已批准的方法。你的对话、文件和私人内容不会交给组织。', 'After joining you can use the methods this organization approved. Your conversations, files and private content are not given to it.')}</p>
+      <p>${t('加入后，你可以使用这个组织的方法。你的对话、文件和私人内容不会交给组织。', 'After joining you can use the methods of this organization. Your conversations, files and private content are not given to it.')}</p>
       ${beforeYes(lang)}${answer('join', t('加入', 'Join'))}<details><summary>${t('不加入…', 'I do not want to join…')}</summary><p>${t('以后想加入，需要对方重新邀请。', 'To join later, you need a new invitation.')}</p>${answer('decline', t('确定不加入', 'Yes, I am not joining'), true)}</details>`)
     const names = inARow(different(v.here.map((c) => client(res, c))), lang)
     if (v.here.length) return send(res, t('你已连接', 'You are connected'), html`<p>${oneAfterAnother([t(z`你已连接「${org}」，用的是 ${names}。`, e`You are connected to "${org}" with ${names}.`), v.here.some((c) => c.looks) ? t('照常工作就行。', 'Just work as usual.') : askYourself(lang)], lang)}</p>`)

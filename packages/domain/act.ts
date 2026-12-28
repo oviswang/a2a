@@ -42,7 +42,7 @@ const BOTH = 'check_and_approve'
 /** The operations that have a page here. */
 export type Step = 'invite_member' | 'revoke_invite' | 'set_member_permissions' | 'resolve_submission' | 'record_review' | 'approve_version' | 'remove_member' | 'assign_maintainer'
   | 'leave_question' | 'withdraw_question' | 'handle_question' | 'record_follow_up'
-  | 'let_method_go_on' | 'withdraw_submission' | 'suspend_version'
+  | 'resume_held_version' | 'withdraw_submission' | 'suspend_version'
   | 'request_org_closure' | 'cancel_org_closure' | 'set_org_controls'
   | 'request_export' | 'cancel_export' | 'manage_license' | 'grant_access' | 'revoke_access' | 'set_default' | 'quarantine_default'
 const SOME = 20
@@ -102,7 +102,7 @@ const OWN_PREVIEW: Partial<Record<Step, NonNullable<Op['confirm']>>> = {
  * that the form was drawn with, as taking a question and giving it back do.
  */
 async function shownFor(c: Ctx, name: Step, input: Obj): Promise<{ preview: Obj; digest: string } | null> {
-  if (['let_method_go_on', 'withdraw_submission', 'revoke_invite', 'cancel_export', 'revoke_access', 'cancel_org_closure'].includes(name)) return null
+  if (['resume_held_version', 'withdraw_submission', 'revoke_invite', 'cancel_export', 'revoke_access', 'cancel_org_closure'].includes(name)) return null
   if (name === 'resolve_submission') {
     if ((await standingOf(c, input['submission_id'])).own) fail('FORBIDDEN', OWN_WORK)
     const preview = await read(c, 'get_submission', { submission_id: input['submission_id'] })

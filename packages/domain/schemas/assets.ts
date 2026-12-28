@@ -133,7 +133,7 @@ export const assetSchemas: Record<string, OpDoc> = {
       ref, version_status: is('candidate'), conflicts: describe(arr(obj({ with: ref, issue_ids: arr(str) })), 'Approved knowledge this one contradicts; settle with resolve_conflict.'), notice: str, skipped_readers: arr(str), readers_notice: str, next }),
     example: { input: { submission_id: 'sub_demo', expected_version: 1, decision: 'accept', reason: '方法清楚，已核对样本。' }, data: { submission_id: 'sub_demo', status: 'accepted', version: 2, corrected_kind: null, ref: 'skill@2', version_status: 'candidate', conflicts: [], notice: '已成为候选版本，通过独立真人复验后才能推荐。', next: '请一位没有参与制作的同事真正试用后检查，再由维护人批准：https://api.a2a.fun/do/version/skill@2' } },
   },
-  let_method_go_on: {
+  resume_held_version: {
     output: obj({ ref, status: is('in_use'), notice: str }),
     example: { input: { ref: 'skill@1', reason: '重新核对过三个样本，方法没有错。' }, data: { ref: 'skill@1', status: 'in_use', notice: '同事现在又能找到它。它仍然标为新方法，要重新验证。' } },
   },

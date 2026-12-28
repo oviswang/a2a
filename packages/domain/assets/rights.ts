@@ -216,7 +216,7 @@ const suspend = defineOp<{ ref: string; reason: string }, unknown>({
   // It ends a version for everybody and for good, so a person sees that before it happens. One that has ended already needs no yes.
   confirm: async (ctx, i) => {
     const { id, revision } = fixedRef(i.ref), v = await assetVersion(ctx, id, revision, 'can_see')
-    return !['candidate', 'verified'].includes(v['status']) ? null : { preview: { 版本: i.ref, 标题: v['title'], 理由: STOP_REASONS[i.reason]!, 说明: '确认后立即永久停用，所有人都不能再使用它，也不能恢复。已经拿到的副本收不回来。' } }
+    return !['candidate', 'verified'].includes(v['status']) ? null : { preview: { 版本: i.ref, 标题: v['title'], 停用原因: STOP_REASONS[i.reason]!, 说明: '确认后立即永久停用，所有人都不能再使用它，也不能恢复。已经拿到的副本收不回来。' } }
   },
   handler: async (ctx, i) => {
     const { id, revision } = fixedRef(i.ref), v = await assetVersion(ctx, id, revision, 'can_see')

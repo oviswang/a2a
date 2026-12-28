@@ -17,7 +17,7 @@ test('every tool has a title in both languages and a description that no client 
   const title = (name: string) => box.full.find((t) => t.name === name)!.title!; assert.match(title('assign_maintainer'), /^Choose who looks after an item \/ .*内容由谁维护/); assert.match(title('set_member_permissions'), /^Change a member's permissions \/ .*调整成员权限/)
 })
 /** Read in each handler on 2026-12-25. What a client asks the person before a call rests on this, so a new operation is put here by somebody, never by default. */
-const LOSES = ['invite_member', 'set_member_permissions', 'assign_maintainer', 'set_org_controls', 'cancel_org_closure', 'manage_license', 'set_default', 'adjudicate', 'resolve_submission', 'resolve_conflict', 'close_issue', 'split_issue', 'record_adaptation_decision',
+const LOSES = ['resume_held_version', 'invite_member', 'set_member_permissions', 'assign_maintainer', 'set_org_controls', 'cancel_org_closure', 'manage_license', 'set_default', 'adjudicate', 'resolve_submission', 'resolve_conflict', 'close_issue', 'split_issue', 'record_adaptation_decision',
   'record_review', 'link_assets', 'record_learning_event', 'record_outcome', 'record_eval_run', 'register_opportunity', 'handle_question',
   'decline_invite', 'revoke_invite', 'remove_member', 'leave_org', 'request_org_closure', 'close_context', 'end_left_context', 'revoke_connection', 'cancel_share', 'withdraw_submission', 'revoke_access', 'suspend_version', 'mark_sample_leaked', 'mark_contamination', 'quarantine_default', 'set_connector_state', 'cancel_export', 'withdraw_question', 'withdraw_platform_feedback', 'retest_platform_feedback']
 const ADDS = ['create_org', 'accept_invite', 'select_org', 'redeem_context', 'prepare_share', 'propose_change', 'commit_share', 'grant_access', 'create_capability', 'publish_capability_version', 'approve_version', 'report_model_version', 'verify_environment', 'publish_delivery', 'request_adaptation_eval', 'reserve_eval_run',
@@ -32,7 +32,7 @@ test('what a tool does to what was there is said for every operation that writes
   assert.equal(box.short.find((t) => t.name === 'run_change_tool')!.annotations!.destructiveHint, true, 'it may run any of them')
 })
 test('the everyday list carries no output schemas, and what it leaves out is found or named', () => {
-  assert.deepEqual([box.short.length, box.short.some((t) => t.outputSchema)], [18, false])
+  assert.deepEqual([box.short.length, box.short.some((t) => t.outputSchema)], [19, false]); assert.ok(box.short.some((t) => t.name === 'list_waiting'), 'what waits is asked for in plain words, so no search stands before it')
   const all = find(), named = [...box.short.map((t) => t.name), ...all.others.map((o: any) => o.name), ...all.done_by_the_person.tools, ...all.not_on_this_connection.tools]
   assert.deepEqual(all.matches, [])
   assert.deepEqual(box.full.map((t) => t.name).filter((n) => !named.includes(n)), [])

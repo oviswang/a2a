@@ -69,8 +69,8 @@ export async function heard(ctx: Ctx, use: Row, outcome: 'worked' | 'wrong'): Pr
 }
 
 const goOn = defineOp<{ ref: string; reason: string }, unknown>({
-  name: 'let_method_go_on', title: '让暂停的方法继续使用', scope: 'org', write: true,
-  description: 'Use when a method that works here without an approval was held because somebody said that it is wrong, and its author or a maintainer looked at that and says it is right after all. Colleagues find it again, as new and not yet proven. If something has to change, prepare_share a corrected version instead. Never on your own judgment: say in reason, in the person\'s words, what they looked at.',
+  name: 'resume_held_version', title: '让暂停的方法继续使用', scope: 'org', write: true,
+  description: 'Resume a held version. Only when somebody had said that it is wrong, and its author or a maintainer read that and says it is right after all. Then colleagues find it again, as new and not yet proven. A wrong one is corrected with prepare_share instead. Never on your own judgment: reason says, in the person\'s words, what they saw.',
   input: input({ ref: REF, reason: { type: 'string', minLength: 1, maxLength: 500 } }, ['ref', 'reason']),
   handler: async (ctx, i) => {
     const { id, revision } = fixedRef(i.ref), v = await assetVersion(ctx, id, revision, 'can_see')

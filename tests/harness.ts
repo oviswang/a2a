@@ -158,7 +158,8 @@ export function startService(env: Record<string, string>) {
   return { p, exit, output: () => out, started }
 }
 
-export async function world(): Promise<World> {
+/** Most tests walk through the review, so their organizations keep that switched on. `useFirst`: as a new organization has it, where ordinary methods work at once. */
+export async function world({ useFirst = false }: { useFirst?: boolean } = {}): Promise<World> {
   const name = `t_${newId('db').slice(3, 19)}`
   const admin = new pg.Client({ connectionString: adminUrl }); await admin.connect()
   await admin.query(`CREATE DATABASE ${name}`)
@@ -166,6 +167,7 @@ export async function world(): Promise<World> {
   await migrate(url, 'up')
   const db = new Db(url, 12); await seedDemo(db)
   const w = new World(url, db)
+  if (!useFirst) await w.sql(`UPDATE orgs SET use_first=false; CREATE FUNCTION review_first() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.use_first := false; RETURN NEW; END $$; CREATE TRIGGER review_first BEFORE INSERT ON orgs FOR EACH ROW EXECUTE FUNCTION review_first()`)
   // The database goes by the real time, a world by its own. What is set for a later day therefore waits until the test brings it forward, whatever today is.
   await w.sql(`CREATE FUNCTION waits_for_the_test() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.next_at := now()+interval '100 years'; RETURN NEW; END $$;
     CREATE TRIGGER waits_for_the_test BEFORE INSERT ON outbox FOR EACH ROW WHEN (NEW.next_at<>now()) EXECUTE FUNCTION waits_for_the_test()`)
