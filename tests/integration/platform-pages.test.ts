@@ -86,7 +86,7 @@ test('/do/platform: the own reports of every organization with what became of th
   await team(w, old, 'more_needed', '请再说一次 <script>x</script>')
   // The way in leads through signing in and back.
   const phone = s.browser('a phone'); let page = await phone.signedIn(await phone.open('/do/platform'), 'ana'); assert.equal(new URL(page.url).pathname, '/do/platform'); assert.match(page.text, /<title>我给 A2A\.FUN 团队的反馈 · A2A\.FUN<\/title>/)
-  assert.ok(!page.text.includes('同事写的') && !main(page).includes(HOME)); assert.ok(main(page).indexOf('新的一句') < main(page).indexOf('旧的一句'), 'newest first'); assert.doesNotMatch(main(page), /<details class="text" open|<b>带|<i>应该|<script|<textarea/)
+  assert.ok(!page.text.includes('同事写的') && !main(page).includes(HOME)); assert.ok(main(page).indexOf('旧的一句') < main(page).indexOf('新的一句'), 'what waits for them first, then the newest'); assert.match(main(page), /<h1>[^<]*<\/h1><p>有 1 份反馈等你看一下。<\/p>/); assert.deepEqual([...main(page).matchAll(/<details class="text"( open)?>/g)].map((m) => !!m[1]), [true, false]); assert.doesNotMatch(main(page), /<b>带|<i>应该|<script|<textarea/)
   assert.match(about(page, '新的一句'), /已收到，还没有答复/); const x = about(page, '旧的一句'); for (const m of [/&#60;b&#62;带标记/, /应该怎样/, /故障/, /还需要一个例子。请让你的智能体再说一次/, /团队的说明/, /请再说一次 &#60;script&#62;/, /撤回，清除文字/, /2026年12月24日/]) assert.match(x, m); assert.doesNotMatch(x, /现在好了|还是不对/, 'there is nothing to try yet')
   assert.ok(!main(await (await as('zhou')).open('/do/platform')).includes('一句')); assert.match(main(await (await as('zhou')).open('/do/platform')), /你还没有给 A2A\.FUN 团队写过反馈/); void zhou
   // Gone from the organization, everything of it is still there, on /do as well, and can be taken back.
@@ -100,7 +100,7 @@ test('trying again: only once it is live, one press one line, from this page alo
   const { w, as, fixed } = await studio(), lin = await fixed('lin'), id = await sent(lin), b = await as('lin'), events = async () => (await w.sql('SELECT what FROM platform_report_events WHERE report_id=$1 ORDER BY id', [id])).map((e) => e.what)
   let page = await b.open('/do/platform'); assert.match(main(await pressAt(b, page, '一直空着', 'works')), /还没有上线的改动可以试，所以没有登记。/); assert.deepEqual(await events(), [])
   await team(w, id, 'planned', null, '2026-W52-1'); assert.match(main(await b.open('/do/platform')), /正在处理/); await team(w, id, 'released', '按钮已经在页面上方。')
-  page = await b.open('/do/platform'); assert.match(about(page, '一直空着'), /已上线。请新开一个对话[^]*按钮已经在页面上方[^]*现在好了[^]*还是不对/); assert.match(main(await b.open('/do')), /href="\/do\/platform">[^]*已上线。/)
+  page = await b.open('/do/platform'); assert.match(about(page, '一直空着'), /已上线。请新开一个对话[^]*按钮已经在页面上方[^]*现在好了[^]*还是不对/); assert.match(main(await b.open('/do')), /已上线。[^]*href="\/do\/platform"/); assert.doesNotMatch(main(page), /<button name/, 'neither answer is the green one')
   const token = /name="csrf" value="([^"]+)"/.exec(page.text)![1]!
   for (const refused of [await pressAt(b, page, '一直空着', 'works', { origin: 'https://evil.invalid' }), await pressAt(b, page, '一直空着', 'works', {}, 'x'), await pressAt(b, page, '一直空着', 'released')]) assert.ok(refused.status >= 400, String(refused.status))
   const zhou = await as('zhou'), foreign = await zhou.open('/do/platform', { method: 'POST', body: new URLSearchParams({ csrf: /name="csrf" value="([^"]+)"/.exec((await zhou.open('/do/platform')).text)![1]!, report: id, step: 'withdraw' }) }); assert.equal(foreign.status, 404); assert.deepEqual(await events(), ['planned', 'released'])
@@ -110,7 +110,7 @@ test('trying again: only once it is live, one press one line, from this page alo
 })
 
 test('/do names the report that waits for its author, also where another one changed later', async () => {
-  const { w, as, fixed } = await studio(), lin = await fixed('lin'), b = await as('lin'), first = await sent(lin, 'Der Knopf fehlt.'), second = await sent(lin, 'Die Liste ist leer.'), line = async () => /href="\/do\/platform">([^]*?)<\/a>/.exec(main(await b.open('/do')))![1]!
+  const { w, as, fixed } = await studio(), lin = await fixed('lin'), b = await as('lin'), first = await sent(lin, 'Der Knopf fehlt.'), second = await sent(lin, 'Die Liste ist leer.'), line = async () => main(await b.open('/do'))
   await team(w, first, 'planned', null, '2026-W52-1'); await team(w, first, 'released'); await team(w, second, 'planned', null, '2026-W52-2'); assert.match(await line(), /已上线。/)
   await pressAt(b, await b.open('/do/platform'), 'Der Knopf', 'still_wrong'); await team(w, first, 'more_needed'); await team(w, second, 'released'); await pressAt(b, await b.open('/do/platform'), 'Die Liste', 'works'); assert.match(await line(), /还需要一个例子/)
   await pressAt(b, await b.open('/do/platform'), 'Der Knopf', 'withdraw'); assert.match(await line(), /你说已经好了/)
@@ -127,12 +127,12 @@ test('whoever belongs to no organization reads that another example can only be 
   await w.sql(`UPDATE memberships SET status='removed', epoch=epoch+1 WHERE user_id='user_lin'`); for (const at of ['/do', '/do/platform']) assert.match(main(await b.open(at)), /还需要一个例子。你现在不在任何组织里，加入一个组织以后才能发送/); assert.match(main(await (await as('lin', 'en')).open('/do')), /only send one after you join one/)
 })
 
-test('an owner decides once, on /do or beside automatic lookup; nobody else is asked, and nobody while the service has it switched off', async () => {
+test('an owner decides on /do or beside automatic lookup; nobody else is asked, and nobody while the service has it switched off', async () => {
   const { w, as } = await studio(), CARD = /成员可以从 <strong>工作室（演示）<\/strong> 向 A2A\.FUN 团队反馈。每一份都要本人先看过全文并确认。你的组织收不到这些文字。/, stored = async () => (await w.sql(`SELECT platform_feedback AS f FROM orgs WHERE id='studio'`))[0].f
   const m = await as('mei'), l = await as('zhou'), choose = (b: Browser, page: Page, change: string) => { const form = [...main(page).matchAll(/<form[^>]*>[^]*?<\/form>/g)].map((x) => x[0]).find((f) => f.includes(`value="${change}"`)) ?? assert.fail(change); return b.open('/connections', { method: 'POST', body: new URLSearchParams([...[...form.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)">/g)].map((x): [string, string] => [x[1]!, x[2]!]), ['change', change]]) }) }
   assert.doesNotMatch(main(await l.open('/do')), CARD); assert.doesNotMatch(main(await l.open('/connections')), /feedback_o/)
   w.env.platformFeedback = 'off'; assert.doesNotMatch(main(await m.open('/do')), CARD); assert.doesNotMatch(main(await m.open('/connections')), /feedback_o/); w.env.platformFeedback = 'on'
-  let page = await m.open('/do'); assert.match(main(page), CARD); page = await choose(m, page, 'feedback_off'); assert.equal(new URL(page.url).pathname, '/do'); assert.equal(await stored(), false); assert.doesNotMatch(main(page), /feedback_o/, 'it is gone once somebody has decided')
+  const offered = (p: Page) => [...main(p).matchAll(/name="org" value="studio">[^]*?<\/form>/g)].flatMap((f) => [...f[0].matchAll(/value="(feedback_o\w+)"/g)].map((x) => x[1])); let page = await m.open('/do'); assert.match(main(page), CARD); assert.deepEqual(offered(page), ['feedback_off']); page = await choose(m, page, 'feedback_off'); assert.equal(new URL(page.url).pathname, '/do'); assert.equal(await stored(), false); assert.match(main(page), /成员现在不能从 <strong>工作室（演示）<\/strong> 向/); assert.deepEqual(offered(page), ['feedback_on'], 'how it stands, and the one button that changes it')
   page = await m.open('/connections'); assert.match(main(page), /成员现在不能从/); assert.doesNotMatch(main(page), /value="feedback_off"/); page = await choose(m, page, 'feedback_on'); assert.equal(new URL(page.url).pathname, '/connections'); assert.equal(await stored(), true); assert.match(main(page), CARD); assert.doesNotMatch(main(page), /value="feedback_on"/)
   const forged = await l.open('/connections', { method: 'POST', body: new URLSearchParams({ csrf: /name="csrf" value="([^"]+)"/.exec((await l.open('/connections')).text)![1]!, org: 'studio', change: 'feedback_off' }) }); assert.equal(forged.status, 403); assert.equal(await stored(), true)
 })

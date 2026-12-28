@@ -237,8 +237,8 @@ export const closingNote = (c: { until: Date; owner: boolean; over?: boolean } |
 /** What somebody can do in an organization that has nothing yet. */
 export const firstMethod = (lang: Tag): Html => html`<p>${pick(lang, '把你已经写好的一份 SKILL.md 或操作说明交给智能体，对它说“共享给组织”。', 'Give your agent a SKILL.md or guide you already have, and say “share this with my organization”.')}</p>`
 
-/** How to join and connect. Only for somebody who is not connected yet, or where something went wrong: everybody else has no use for it. */
-export const howTo = (lang: Tag): Html => html`<p class="links"><a href="${joinPage(lang)}">${pick(lang, '怎么加入和连接', 'How to join and connect')}</a></p>`
+/** How to join and connect. Only for somebody who is not connected yet, or where something went wrong: everybody else has no use for it. `now`: there is nothing else to do on this page. */
+export const howTo = (lang: Tag, now = false): Html => html`<p${!now && html` class="links"`}><a${now && html` class="button"`} href="${joinPage(lang)}">${pick(lang, '怎么加入和连接', 'How to join and connect')}</a></p>`
 
 /** For somebody whose agent does not look things up by itself: how to ask, and where to change that. */
 export const askYourself = (lang: Tag): Html => html`${pick(lang, '智能体只在你要求时查找，比如说：“看看组织里有没有适合这项工作的方法”。', 'Your agent looks only when you ask, for example: “See whether my organization has a method for this work.”')} <a href="/connections">${pick(lang, '让它在工作时自己查找', 'Let it look by itself while you work')}</a>`
@@ -357,6 +357,8 @@ legend{padding:0;margin-bottom:8px;font-weight:600}
 details{margin:0 0 14px}summary{cursor:pointer;padding:9px 0}main summary{padding-inline-start:18px;text-indent:-18px}main summary>*{text-indent:0}.on{display:inline-block}label.option dl,:not(:lang(zh),:lang(ja),:lang(ko))>body label.option dl{margin:6px 0 0;font-size:14px;grid-template-columns:fit-content(38%) 1fr;gap:2px 14px}label.option dd{margin:0}label.option input{float:left;float:inline-start;width:14px;height:14px;margin:6px 0 0;margin-inline-start:-23px}
 /* Details of a choice, shown once it is made. A browser that does not know :has drops the rule and always shows them. */
 fieldset:not(:has(input[value=new]:checked)) .founding:not(.shown){display:none}.founding{padding-inline-start:24px}
+/* Of three answers to one question only the form of the chosen one is in sight, see questions.ts. An older browser shows all, each under its name. */
+.ways:has(fieldset) h3,.ways:not(:has([value=yes]:checked)) .way-yes,.ways:not(:has([value=no]:checked)) .way-no,.ways:not(:has([value=ask]:checked)) .way-ask,form:not(:has([value=other_name]:checked)) .renamed{display:none}
 /* An earlier agreement stands under its organization while that one is chosen, in place of the general question. An older browser shows both. */
 label.kept:not(:has(input:checked))+.again,form:has(label.kept input:checked) .lookup,form:has(label.same input:checked) .moved{display:none}label.again{margin-inline-start:24px}
 .warn{border:1px solid var(--soft);border-radius:12px;padding:12px 16px;margin-bottom:18px}
@@ -383,6 +385,9 @@ details.text{border:1px solid var(--line);border-radius:12px;padding:4px 16px}de
 @media (max-width:520px){header{column-gap:8px}thead{display:none}tr{display:block;border-top:1px solid var(--line);padding:9px 0}th,td{display:block;border:0;padding:0}td+td{color:var(--soft)}td[data-head]::before{content:attr(data-head)}dl,:not(:lang(zh),:lang(ja),:lang(ko))>body dl{grid-template-columns:1fr;gap:2px 0}dd{margin-bottom:8px}.actions button{flex:1 1 auto;padding-inline:12px}}
 /* What people told the team, and the buttons under a list of them: at the lower edge as soon as one is ticked. After the rules for small screens, which would make them wrap. */
 .report{border-inline-start:3px solid var(--edge);padding-inline-start:12px;margin:0 0 18px;-webkit-user-select:none;user-select:none}
+/* Answers of equal weight, each with what it leads to: none of them is green, see team.ts and platform.ts. */
+.choices button{display:block;width:100%;margin:0 0 10px;padding:12px 16px;border-radius:12px;border-color:var(--edge);text-align:start}.choices small{display:block;font-weight:400;font-size:14px;color:var(--soft)}
+pre.copy{max-height:16em;overflow:auto;margin:0 0 14px}
 .within{position:sticky;bottom:0;background:var(--ink);border-top:1px solid var(--line);margin:22px -24px 28px;padding:10px 24px}.within .actions{margin:0;gap:8px;flex-wrap:nowrap}.within button{flex:1 1 0;padding-inline:6px;font-size:15px}
 form:has([type=checkbox]):not(:has(input:checked))>.within{position:static}
 `

@@ -82,7 +82,7 @@ for (const [lang, t] of Object.entries(TALK)) test(`with one thumb, ${lang}: acc
   try {
     const lin = await as('lin', 390); await lin.goto(`${s.origin}/do`); await look(lin, 'mine'); await lin.goto(`${s.origin}/do/proposal/${sent}`); await look(lin, 'own'); assert.equal(await lin.locator('main textarea').count(), 0)
     const ana = await as('ana', 390)
-    await ana.goto(`${s.origin}/do`); await look(ana, 'waiting'); await ana.locator('a.go').first().click(); assert.match(ana.url(), new RegExp(`/do/proposal/${sent}$`)); await look(ana, 'proposal', true)
+    await ana.goto(`${s.origin}/do`); await look(ana, 'waiting'); assert.equal(await ana.locator('main a.button:visible, main button:not(.plain):visible').count(), 1); await ana.locator('main a.button').first().click(); assert.match(ana.url(), new RegExp(`/do/proposal/${sent}$`)); await look(ana, 'proposal', true)
     await ana.locator('textarea[name=reason]').first().fill(t.why); await ana.getByRole('button', { name: t.accept, exact: true }).click(); assert.match(ana.url(), /\/accepted$/); await look(ana, 'check', true)
     await ana.locator('input[name=sample]').fill(t.sample); await ana.locator('input[name=verdict][value=pass]').check(); await ana.locator('textarea[name=reasons]').fill(t.saw); await ana.locator('input[name=blind]').check(); await ana.locator('input[name=holdout]').check()
     await ana.getByRole('button', { name: t.only }).click(); await look(ana, 'check-again'); await ana.getByRole('button', { name: t.submit }).click(); await look(ana, 'approve')
@@ -123,7 +123,7 @@ for (const [lang, t] of Object.entries(TALK)) test(`with one thumb, ${lang}: the
     const check = async () => { for (const n of [1, 2, 3, 4, 5]) await ana.locator(`input[name="point:${n}"][value=pass]`).check(); await ana.locator('input[name=sample]').fill(t.sample); await ana.locator('input[name=verdict][value=pass]').check(); await ana.locator('textarea[name=reasons]').fill(t.saw); await ana.locator('input[name=blind]').check(); await ana.locator('input[name=holdout]').check() }
     await accept(submission_id); await look(ana, 'general-check', true); assert.equal(await ana.locator('input[type=radio]:checked').count(), 0, 'nothing is judged beforehand')
     await check(); await look(ana, 'general-filled'); await ana.getByRole('button', { name: t.both }).click(); await ana.getByRole('heading', { name: t.bothDone }).waitFor(); await look(ana, 'both-done')
-    await ana.locator('main a.button').click(); await look(ana, 'checked-by')
+    await ana.locator('main .quiet a').click(); await look(ana, 'checked-by')
     // Somebody else objected in the meantime. The page says so only after the person's own check is recorded.
     const second = await send(`${t.title} 2`); await from.approve(second.intent_id); const again = await from.call('commit_share', { intent_id: second.intent_id }); await accept(again.submission_id); const ref = /version\/([^/]+)\//.exec(ana.url())![1]!
     await (await w.session('sol', 'claude_code', org_id)).confirmed('record_review', { target: `asset:${ref}`, sample_digest: 'other-sample', rubric_ref: 'a2a:general-review@1', verdict: 'fail', hard_failure: false, blind: true, holdout: true, cases: [{ id: 'z', result: 'fail' }], reasons: t.objection })
@@ -161,7 +161,7 @@ for (const [lang, t] of Object.entries(TALK)) test(`with one thumb, ${lang}: wha
     await w.sql(`DO $$ BEGIN SET LOCAL session_replication_role=replica; INSERT INTO submissions SELECT (jsonb_populate_record(s, jsonb_build_object('submission_id','more'||n,'asset_id','more'||n,'confirmation_id','more'||n))).* FROM submissions s, generate_series(1,54) n WHERE s.submission_id='${one}'; END $$`)
     await mei.goto(`${s.origin}/do`); await look(mei, 'do-long'); await mei.locator('a[href="/do/all/studio"]').first().click(); await look(mei, 'do-all')
 
-    await w.connect('lin', 'claude_code', { singleOrg: 'studio', autoLookup: true }); const me = await as('lin', 390); await me.goto(`${s.origin}/connections`); assert.ok(await me.locator('table').isVisible()); await look(me, 'connections')
+    await w.connect('lin', 'claude_code', { singleOrg: 'studio', autoLookup: true }); const me = await as('lin', 390); await me.goto(`${s.origin}/connections`); assert.equal(await me.locator('table').isVisible(), false); await look(me, 'connections', true); await me.locator('summary:has(+ table)').click(); assert.ok(await me.locator('table').isVisible())
     // Closed to all but its owners: the way out stays open, on its own page and from the page of the chat.
     await w.sql(`UPDATE orgs SET access_paused=true WHERE id='studio'`); await me.goto((await (await w.connect('lin', 'codex', { singleOrg: 'studio' })).call('leave_org', { org_id: 'studio' })).confirm_url.replace(/^https?:\/\/[^/]+/, s.origin)); await look(me, 'confirm-closed'); await me.locator('a[href="/do/leave/studio"]').click(); await look(me, 'leave-closed'); await w.sql(`UPDATE orgs SET access_paused=false WHERE id='studio'`); await me.goto(`${s.origin}/connections`)
     await me.locator('a[href="/do/leave/studio"]').click(); await look(me, 'leave'); await me.getByRole('button', { name: p.yes }).click(); await me.getByRole('heading', { name: p.left }).waitFor(); await look(me, 'left')
@@ -180,6 +180,8 @@ for (const [lang, t] of Object.entries(TALK)) test(`with one thumb, ${lang}: a q
   /** Unfolds the part that holds this button, and fills in what stands next to it. */
   const fill = async (page: any, form: string, fields: Record<string, string>) => {
     const part = page.locator(`details:has(${form})`); if (await part.count() && !await part.first().evaluate((d: any) => d.open)) await part.first().locator('summary').click()
+    // One of several ways to answer: it is chosen first, and only its form is in sight.
+    const way = page.locator(`.ways > div:has(${form})`); if (await way.count()) await page.locator(`input[name=way][value="${(await way.first().getAttribute('class')).slice(4)}"]`).check()
     for (const [name, value] of Object.entries(fields)) { const f = page.locator(`form:has(${form}) [name=${name}]`).first(); await (name === 'ref' ? f.selectOption(value) : f.fill(value)) }
     await page.locator(`form:has(${form}) button[name=step]`).first().click()
   }
@@ -190,7 +192,10 @@ for (const [lang, t] of Object.entries(TALK)) test(`with one thumb, ${lang}: a q
 
     const ana = await as('ana', 390); await ana.goto(`${s.origin}/do`); await look(ana, 'waiting-questions', true)
     await ana.locator(`a[href="/do/question/${first}"]`).click(); await look(ana, 'question', true); assert.equal(await ana.locator('script').count(), 0)
-    await step(ana, 'claim'); await look(ana, 'question-taken')
+    assert.equal(await ana.locator('main button:not(.plain):visible').count(), 0, 'green comes with the way they choose'); // First the one question, then only what fits the answer to it: one form, one green button, and the wording only where it is asked for.
+    const inSight = async () => ana.evaluate(`[...document.querySelectorAll('.ways form')].filter((f) => f.checkVisibility()).map((f) => f.parentElement.className + ':' + [...f.querySelectorAll('button')].length)`); assert.deepEqual(await inSight(), []); for (const x of ['yes', 'no', 'ask']) { await ana.locator(`input[name=way][value=${x}]`).check(); assert.deepEqual(await inSight(), [`way-${x}:1`]); await look(ana, `question-${x}`) }
+    await ana.locator('input[name=way][value=yes]').check(); assert.equal(await ana.locator('input[name=name]').isVisible(), false); await ana.locator('input[value=other_name]').check(); assert.equal(await ana.locator('input[name=name]').isVisible(), true)
+    await ana.goto(`${s.origin}/do/question/${first}`); await fill(ana, 'button[value=claim]', {}); await look(ana, 'question-taken')
     await fill(ana, 'button[value=merge]', { text: a.why }); await look(ana, 'question-together-check'); await step(ana, 'confirm'); await look(ana, 'question-together')
     await fill(ana, 'button[value=ask]', { text: a.back }); await look(ana, 'question-ask-check'); await step(ana, 'confirm'); await look(ana, 'question-asked-back')
 
@@ -222,33 +227,35 @@ for (const [lang, t] of Object.entries(TALK)) test(`the team answers with one ha
   const s = await startTestService(w), { as, look, problems } = phone(s, t, lang, 60), name = (e: any) => e.innerText()
   const put = (id: string, user: string, kind: string, text: string, expected: string | null = null) => w.sql(`INSERT INTO platform_reports(report_id,user_id,from_org,kind,text,expected,client_kind,created_at) VALUES ($1,$2,'studio',$3,$4,$5,'codex',now())`, [id, `user_${user}`, kind, text, expected])
   try {
-    const mei = await as('mei', 360); await mei.goto(`${s.origin}/do`); await mei.locator('main a[href="/do/team"]').waitFor(); assert.equal(await name(mei.locator('main a[href="/do/team"]')), words.title); await mei.locator('main a[href="/do/team"]').click(); await mei.getByText(words.nothing).waitFor(); await look(mei, 'team-empty')
+    const mei = await as('mei', 360); await mei.goto(`${s.origin}/do`); await mei.locator('main details:has(a[href="/do/team"]) > summary').click(); assert.equal(await name(mei.locator('main a[href="/do/team"]')), words.title); await mei.locator('main a[href="/do/team"]').click(); await mei.getByText(words.nothing).waitFor(); await look(mei, 'team-empty')
     await put('a1', 'lin', 'problem', x.problem, x.expected); for (const n of [2, 3, 4, 5, 6]) await put(`a${n}`, 'zhou', 'idea', x.idea); await put('s1', 'lin', 'security', x.security)
-    await mei.goto(`${s.origin}/do`); const line = mei.locator('a.go').first(); assert.equal((await name(line)).trim(), words.line(7)); await look(mei, 'team-waits'); await line.click(); await look(mei, 'team-list', true)
-    // After the first tick all three answers are under the thumb, without scrolling.
-    await mei.setViewportSize({ width: 360, height: 740 }); const three = mei.locator('.within').last(), boxes = async () => three.locator('button').evaluateAll((all: any[]) => all.map((b) => { const r = b.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, height: r.height, cut: b.scrollWidth > b.clientWidth } }))
-    await mei.evaluate('scrollTo(0,0)'); assert.ok((await boxes())[0].top > 740, 'before that they stand at the end of the list'); const first = mei.locator('input[name="r:a1"]'); await first.check(); await first.evaluate((e: any) => e.scrollIntoView({ block: 'start' }))
-    const now = await boxes(); assert.equal(now.length, 3); assert.equal(new Set(now.map((b: any) => Math.round(b.top))).size, 1, 'one row'); for (const b of now) assert.ok(b.top >= 0 && b.bottom <= 740 && b.height >= 44 && !b.cut, JSON.stringify(b)); const bar = await three.boundingBox(); assert.ok(bar.height < 740 / 7, `${bar.height}`)
-    if (process.env['SHOTS']) await mei.screenshot({ path: `${process.env['SHOTS']}/60-team-ticked-${lang}-360.png` })
+    await mei.goto(`${s.origin}/do`); await mei.getByText(words.line(7)).waitFor(); await look(mei, 'team-waits'); await mei.getByRole('link', { name: words.act(7) }).click(); await look(mei, 'team-list', true)
+    // The security problem alone, and three answers of equal weight in sight without scrolling.
+    await mei.setViewportSize({ width: 360, height: 740 }); const seen = async (at: string) => mei.locator(at).evaluateAll((all: any[]) => all.map((b) => { const r = b.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, height: r.height, cut: b.scrollWidth > b.clientWidth } })), step = async (what: string, at: any = mei) => at.locator(`button[value=${what}]:visible`).first().click()
+    await mei.evaluate('scrollTo(0,0)'); assert.equal(await mei.locator('.report:visible').count(), 1); const three = await seen('.choices button'); assert.equal(three.length, 3); for (const b of three) assert.ok(b.top >= 0 && b.bottom <= 740 && b.height >= 44 && !b.cut, JSON.stringify(b))
+    const green = async () => mei.evaluate(`[...document.querySelectorAll('main button, main a.button')].filter((b) => b.checkVisibility() && getComputedStyle(b).backgroundColor === 'rgb(202, 250, 112)').map((b) => b.innerText)`); assert.deepEqual(await green(), [], 'no answer is green beforehand')
     assert.equal(await mei.locator('.report').first().evaluate((e: any) => [(globalThis as any).getComputedStyle(e).userSelect, e.getAttribute('translate')].join()), 'none,no')
-    const step = async (what: string, at: any = mei) => at.locator(`button[value=${what}]`).last().click()
-    // Reading a text ticks nothing: only the line above it does.
-    await mei.locator('.report').last().click(); assert.equal(await mei.locator('input[type=checkbox]:checked').count(), 1)
-    await step('plan', three); await mei.getByRole('heading', { name: words.planTitle }).waitFor(); await look(mei, 'team-plan'); assert.equal(await mei.locator('input[name=limit]').inputValue(), '4')
-    await mei.locator('textarea[name=goal]').fill(x.goal); await look(mei, 'team-plan-filled'); await step('order'); await mei.locator('#order').waitFor(); await look(mei, 'team-order');
-    // Copying and starting stand in sight although the order is longer than the phone, before any scrolling and after the press as well.
-    const inSight = async (n: number) => { await mei.setViewportSize({ width: 360, height: 740 }); await mei.evaluate('scrollTo(0,0)'); assert.ok((await mei.locator('#order').boundingBox()).height > 740); const seen = await boxes(); assert.equal(seen.length, n); for (const b of seen) assert.ok(b.top >= 0 && b.bottom <= 740 && b.height >= 44 && !b.cut, JSON.stringify(b)); if (process.env['SHOTS']) await mei.screenshot({ path: `${process.env['SHOTS']}/66-order-bar-${n}-${lang}.png` }) }
-    await inSight(2); assert.equal(await mei.locator('.report').count(), 0)
+    // The wrong one was pressed: back at the same report, and the next one without an answer.
+    await step('plan'); await mei.getByRole('heading', { name: words.planTitle }).waitFor(); await step('back'); await mei.getByText(x.security).waitFor(); await mei.getByRole('link', { name: words.nextOne }).click(); await mei.getByText(x.problem).first().waitFor(); await look(mei, 'team-next')
+    await step('plan'); await mei.getByRole('heading', { name: words.planTitle }).waitFor(); await look(mei, 'team-plan'); assert.deepEqual(await green(), [words.next]); assert.equal(await mei.locator('input[name=limit]').inputValue(), '4')
+    await mei.locator('textarea[name=goal]').fill(x.goal); await look(mei, 'team-plan-filled'); await step('order'); await mei.locator('#order').waitFor(); await look(mei, 'team-order'); assert.equal(await mei.locator('.report').count(), 0); assert.deepEqual(await green(), [words.start])
+    const order = words.order({ goal: x.goal, limit: '4', commit: w.env.commit, security: false }), copy = mei.locator('button[data-copy]'); await step('start'); await copy.waitFor(); await look(mei, 'team-started')
+    // The button and the sentence about what comes next stand above the order, which scrolls in its own box.
+    await mei.setViewportSize({ width: 360, height: 740 }); await mei.evaluate('scrollTo(0,0)'); assert.deepEqual(await green(), [words.copy]); for (const at of ['button[data-copy]', '#order-next', '#order']) for (const b of await seen(at)) assert.ok(b.top >= 0 && b.bottom <= 740 && !b.cut, `${at} ${JSON.stringify(b)}`)
     // The one script: it copies all of the order and sends nothing. Where the browser refuses, all of it is marked instead.
-    const order = words.order({ goal: x.goal, limit: '4', commit: w.env.commit, security: false }), copy = mei.locator('button[data-copy]'); await mei.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: s.origin })
-    await copy.click(); await mei.getByRole('button', { name: words.isCopied, exact: true }).waitFor(); assert.equal(await mei.evaluate('navigator.clipboard.readText()'), order); assert.equal((await w.sql('SELECT 1 FROM platform_report_events')).length, 0)
-    await mei.evaluate(`navigator.clipboard.writeText = () => Promise.reject(new Error('no'))`); await copy.click(); assert.equal(await mei.evaluate('getSelection().toString()'), order)
-    await step('start'); await mei.getByText(words.writtenAbove).waitFor(); await look(mei, 'team-started'); await inSight(1); assert.equal(await mei.locator('#order').textContent(), order)
-    // Planned this week: it does not wait. The next one is answered with a sentence.
-    await mei.goto(`${s.origin}/do`); assert.equal((await name(mei.locator('a.go').first())).trim(), words.line(6)); await mei.goto(`${s.origin}/do/team`); await mei.locator('input[name="r:a2"]').check(); await mei.locator('input[name="r:a3"]').check(); await step('more', mei.locator('.within').last()); await look(mei, 'team-say'); await step('say')
-    await step('live'); await mei.getByText(words.sameVersion).waitFor(); await look(mei, 'team-sure'); await step('live_sure'); await mei.getByText(words.released).waitFor(); await look(mei, 'team-answered', true)
+    const noted = (await w.sql('SELECT 1 FROM platform_report_events')).length; await mei.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: s.origin }); await mei.getByText(words.paste).waitFor()
+    await copy.click(); await mei.getByRole('button', { name: words.isCopied, exact: true }).waitFor(); await mei.getByText(words.copiedNext).waitFor(); assert.equal(await mei.evaluate('navigator.clipboard.readText()'), order); assert.equal((await w.sql('SELECT 1 FROM platform_report_events')).length, noted); await look(mei, 'team-copied')
+    await mei.evaluate(`navigator.clipboard.writeText = () => Promise.reject(new Error('no'))`); await copy.click(); assert.equal(await mei.evaluate('getSelection().toString()'), order); assert.equal(await mei.locator('#order').textContent(), order)
+    // Planned this week: it does not wait. Two about the same thing are put together: after the first tick all three answers are under the thumb.
+    await mei.goto(`${s.origin}/do`); await mei.getByText(words.line(6)).waitFor(); await mei.goto(`${s.origin}/do/team`); await mei.getByText(words.several).click(); await mei.setViewportSize({ width: 360, height: 740 }); const tick = mei.locator('input[name="r:a2"]:visible'); await tick.check(); await mei.locator('input[name="r:a3"]:visible').check(); await tick.evaluate((e: any) => e.scrollIntoView({ block: 'start' }))
+    const bar = await seen('.within:visible button'); assert.equal(bar.length, 3); for (const b of bar) assert.ok(b.top >= 0 && b.bottom <= 740 && b.height >= 44 && !b.cut, JSON.stringify(b)); assert.equal(new Set(bar.map((b: any) => Math.round(b.top))).size, 1, 'one row'); if (process.env['SHOTS']) await mei.screenshot({ path: `${process.env['SHOTS']}/60-team-ticked-${lang}-360.png` })
+    // Reading a text ticks nothing: only the line above it does.
+    await mei.locator('.report:visible').last().click(); assert.equal(await mei.locator('input[type=checkbox]:checked').count(), 2)
+    await step('more', mei.locator('.within:visible')); await look(mei, 'team-say'); assert.deepEqual(await green(), [words.send]); await step('say')
+    // Said to be live too early: the green button leads back.
+    await mei.getByText(words.others(1)).click(); await look(mei, 'team-running'); await step('live'); await mei.getByText(words.sameVersion).waitFor(); await look(mei, 'team-sure'); assert.deepEqual(await green(), [words.notLive]); await step('live_sure'); await mei.getByText(words.released).waitFor(); await look(mei, 'team-answered', true)
     // The longest thing somebody can write without a space.
-    await put('long', 'lin', 'problem', 'W'.repeat(2000), `https://a.example/${'x'.repeat(480)}`); await mei.reload(); await look(mei, 'team-long'); await mei.locator('input[name="r:long"]').check(); await step('declined', mei.locator('form:has(input[name="r:long"]) .within')); await look(mei, 'team-long-say')
+    await put('long', 'lin', 'problem', 'W'.repeat(2000), `https://a.example/${'x'.repeat(480)}`); await mei.goto(`${s.origin}/do/team?n=99`); if (!await mei.getByText('W'.repeat(2000)).first().isVisible()) assert.fail('the last one'); await look(mei, 'team-long'); await step('declined'); await look(mei, 'team-long-say')
     assert.deepEqual(problems, [])
   } finally { await s.close() }
 })
