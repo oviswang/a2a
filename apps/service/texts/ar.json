@@ -705,7 +705,6 @@
  "Remove a member": "إزالة عضو",
  "Next: see what it means": "التالي: معرفة ما يترتب على ذلك",
  "There are no other members.": "لا يوجد أعضاء آخرون.",
- "To hand on something that still has a maintainer, you need the A2A Companion in Claude Code or Codex for now.": "لنقل مادة ما زال لها مشرف إلى شخص آخر، تحتاج حاليًا إلى A2A Companion في Claude Code أو Codex.",
  "Leave this organization…": "مغادرة هذه المؤسسة…",
  "Please check: remove a member": "يُرجى التحقق: إزالة عضو",
  "Yes, remove": "نعم، إزالة العضو",
@@ -2384,5 +2383,48 @@
  "The person has settled it on the page. There is nothing more to do.": "أنهى الشخص الأمر في الصفحة. لا يوجد ما يلزم فعله بعد ذلك.",
  "This one cannot be used right away. It still has to be checked and approved.": "لا يمكن استخدام هذا مباشرة. ما زال يحتاج إلى مراجعة واعتماد.",
  "Give only one of them: a version or a proposal.": "حدّد واحدًا فقط: إصدارًا أو مقترحًا.",
- "Colleagues can use it now. It is marked as new and not yet proven.": "يمكن لزملائك استخدامها الآن. وهي معلَّمة بأنها جديدة ولم تُجرَّب بعد."
+ "Colleagues can use it now. It is marked as new and not yet proven.": "يمكن لزملائك استخدامها الآن. وهي معلَّمة بأنها جديدة ولم تُجرَّب بعد.",
+ "{1} hours": {
+  "zero": "{1} ساعة",
+  "one": "ساعة واحدة",
+  "two": "ساعتان",
+  "few": "{1} ساعات",
+  "many": "{1} ساعة",
+  "other": "{1} ساعة"
+ },
+ "Invite {1}?": "هل تريد دعوة {1}؟",
+ "Invite these {1} people?": {
+  "zero": "هل تريد دعوة هؤلاء الأشخاص ({1})؟",
+  "one": "هل تريد دعوة هذا الشخص؟",
+  "two": "هل تريد دعوة هذين الشخصين؟",
+  "few": "هل تريد دعوة هؤلاء الأشخاص ({1})؟",
+  "many": "هل تريد دعوة هؤلاء الأشخاص ({1})؟",
+  "other": "هل تريد دعوة هؤلاء الأشخاص ({1})؟"
+ },
+ "Change what {1} may do?": "هل تريد تغيير صلاحيات {1}؟",
+ "Remove {1}?": "هل تريد إزالة {1} من المؤسسة؟",
+ "Shall {1} look after “{2}” from now on?": "هل تريد أن يتولى {1} الإشراف على “{2}” من الآن فصاعدًا؟",
+ "Export the content of the organization?": "هل تريد تصدير محتوى المؤسسة؟",
+ "{1} versions will be exported.": {
+  "zero": "لن يتم تصدير أي إصدار.",
+  "one": "سيتم تصدير إصدار واحد.",
+  "two": "سيتم تصدير إصدارين.",
+  "few": "سيتم تصدير {1} إصدارات.",
+  "many": "سيتم تصدير {1} إصدارًا.",
+  "other": "سيتم تصدير {1} إصدار."
+ },
+ "{1} more may not be exported and are not in the file.": {
+  "zero": "لا توجد إصدارات أخرى مستثناة.",
+  "one": "يوجد إصدار آخر لا يُسمح بتصديره، وهو غير موجود في الملف.",
+  "two": "يوجد إصداران آخران لا يُسمح بتصديرهما، وهما غير موجودين في الملف.",
+  "few": "يوجد {1} إصدارات أخرى لا يُسمح بتصديرها، وهي غير موجودة في الملف.",
+  "many": "يوجد {1} إصدارًا آخر لا يُسمح بتصديرها، وهي غير موجودة في الملف.",
+  "other": "يوجد {1} إصدار آخر لا يُسمح بتصديرها، وهي غير موجودة في الملف."
+ },
+ "See the details": "عرض التفاصيل",
+ "Your agent filled this in from what you said. Look it over. There is nothing to fill in.": "ملأ وكيلك هذه البيانات بناءً على ما قلته. راجعها. لا يوجد ما تملؤه.",
+ "Handed over": "تم نقل الإشراف",
+ "Choose who looks after them": "اختر من يتولى الإشراف عليها",
+ "Something that still has a maintainer can go to another one, too. Tell your agent: “From now on … looks after …”.": "يمكن أيضًا نقل الإشراف على مادة ما زال لها مشرف. قل لوكيلك: “من الآن فصاعدًا يتولى … الإشراف على …”.",
+ "Fill in something for an owner to press": "تعبئة إجراء ليؤكده المالك"
 }

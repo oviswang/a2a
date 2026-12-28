@@ -633,7 +633,6 @@
  "Remove a member": "सदस्य को हटाएँ",
  "Next: see what it means": "आगे: देखें कि इससे क्या होगा",
  "There are no other members.": "संगठन में कोई और सदस्य नहीं है।",
- "To hand on something that still has a maintainer, you need the A2A Companion in Claude Code or Codex for now.": "जिस सामग्री का प्रभारी अब भी है, उसे किसी और को सौंपने के लिए फ़िलहाल Claude Code या Codex में A2A Companion चाहिए।",
  "Leave this organization…": "यह संगठन छोड़ें…",
  "Please check: remove a member": "कृपया देख लें: सदस्य को हटाना",
  "Yes, remove": "हाँ, हटाएँ",
@@ -2296,5 +2295,32 @@
  "The person has settled it on the page. There is nothing more to do.": "व्यक्ति ने पेज पर इसे पूरा कर दिया है। अब और कुछ नहीं करना है।",
  "This one cannot be used right away. It still has to be checked and approved.": "इसे तुरंत इस्तेमाल नहीं किया जा सकता। पहले इसकी जाँच और मंज़ूरी ज़रूरी है।",
  "Give only one of them: a version or a proposal.": "इनमें से केवल एक दें: संस्करण या प्रस्ताव।",
- "Colleagues can use it now. It is marked as new and not yet proven.": "सहकर्मी अब इसे इस्तेमाल कर सकते हैं। इस पर लिखा है कि यह नया है और अभी आज़माया हुआ नहीं है।"
+ "Colleagues can use it now. It is marked as new and not yet proven.": "सहकर्मी अब इसे इस्तेमाल कर सकते हैं। इस पर लिखा है कि यह नया है और अभी आज़माया हुआ नहीं है।",
+ "{1} hours": {
+  "one": "{1} घंटा",
+  "other": "{1} घंटे"
+ },
+ "Invite {1}?": "{1} को न्योता दें?",
+ "Invite these {1} people?": {
+  "one": "{1} व्यक्ति को न्योता दें?",
+  "other": "इन {1} लोगों को न्योता दें?"
+ },
+ "Change what {1} may do?": "{1} क्या-क्या कर सकते हैं, यह बदलें?",
+ "Remove {1}?": "{1} को संगठन से हटाएँ?",
+ "Shall {1} look after “{2}” from now on?": "अब से “{2}” की देखभाल {1} को सौंपें?",
+ "Export the content of the organization?": "संगठन की सामग्री एक्सपोर्ट करें?",
+ "{1} versions will be exported.": {
+  "one": "{1} संस्करण एक्सपोर्ट होगा।",
+  "other": "{1} संस्करण एक्सपोर्ट होंगे।"
+ },
+ "{1} more may not be exported and are not in the file.": {
+  "one": "{1} और संस्करण को एक्सपोर्ट करने की अनुमति नहीं है, इसलिए वह फ़ाइल में नहीं है।",
+  "other": "{1} और संस्करणों को एक्सपोर्ट करने की अनुमति नहीं है, इसलिए वे फ़ाइल में नहीं हैं।"
+ },
+ "See the details": "विवरण देखें",
+ "Your agent filled this in from what you said. Look it over. There is nothing to fill in.": "आपके एजेंट ने इसे आपकी बात के अनुसार भरा है। एक बार देख लें। कुछ भरना नहीं है।",
+ "Handed over": "सौंप दिया गया",
+ "Choose who looks after them": "चुनें कि इनकी देखभाल कौन करेगा",
+ "Something that still has a maintainer can go to another one, too. Tell your agent: “From now on … looks after …”.": "जिस सामग्री का प्रभारी अब भी है, उसे भी किसी और को सौंपा जा सकता है। अपने एजेंट से कहें: “अब से … की देखभाल … करेंगे”।",
+ "Fill in something for an owner to press": "मालिक की पुष्टि के लिए किसी काम का विवरण भरना"
 }

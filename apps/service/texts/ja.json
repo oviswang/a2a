@@ -615,7 +615,6 @@
  "Remove a member": "メンバーを組織から外す",
  "Next: see what it means": "次へ：どうなるかを見る",
  "There are no other members.": "ほかのメンバーはいません。",
- "To hand on something that still has a maintainer, you need the A2A Companion in Claude Code or Codex for now.": "今も担当者がいるものを別の人に引き継ぐには、現在のところ、Claude CodeまたはCodexのA2A Companionが必要です。",
  "Leave this organization…": "この組織を抜ける…",
  "Please check: remove a member": "内容を確かめてください：メンバーを組織から外す",
  "Yes, remove": "はい、外します",
@@ -2274,5 +2273,28 @@
  "The person has settled it on the page. There is nothing more to do.": "本人がページで対応を済ませました。ほかにすることはありません。",
  "This one cannot be used right away. It still has to be checked and approved.": "これはすぐには使えません。先にレビューと承認が必要です。",
  "Give only one of them: a version or a proposal.": "バージョンか提案のどちらか一方だけを指定してください。",
- "Colleagues can use it now. It is marked as new and not yet proven.": "同僚がもう使えます。「新しい方法」と表示され、まだ実績はありません。"
+ "Colleagues can use it now. It is marked as new and not yet proven.": "同僚がもう使えます。「新しい方法」と表示され、まだ実績はありません。",
+ "{1} hours": {
+  "other": "{1}時間"
+ },
+ "Invite {1}?": "{1} を招待しますか？",
+ "Invite these {1} people?": {
+  "other": "この{1}人を招待しますか？"
+ },
+ "Change what {1} may do?": "{1} の権限を変更しますか？",
+ "Remove {1}?": "{1} を組織から外しますか？",
+ "Shall {1} look after “{2}” from now on?": "今後は「{2}」の担当を {1} にしますか？",
+ "Export the content of the organization?": "組織の内容をエクスポートしますか？",
+ "{1} versions will be exported.": {
+  "other": "{1}件のバージョンをエクスポートします。"
+ },
+ "{1} more may not be exported and are not in the file.": {
+  "other": "ほかに{1}件はエクスポートが許可されていないため、ファイルに入りません。"
+ },
+ "See the details": "詳細を見る",
+ "Your agent filled this in from what you said. Look it over. There is nothing to fill in.": "あなたの話をもとに、エージェントが入力しました。内容を確かめてください。入力するものはありません。",
+ "Handed over": "担当者を変更しました",
+ "Choose who looks after them": "担当者を選んでください",
+ "Something that still has a maintainer can go to another one, too. Tell your agent: “From now on … looks after …”.": "今も担当者がいるものを、別の人に引き継ぐこともできます。エージェントに「今後は…が…を担当します」と伝えてください。",
+ "Fill in something for an owner to press": "オーナーが確認する操作を入力する"
 }

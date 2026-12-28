@@ -669,7 +669,6 @@
  "Remove a member": "Usuń osobę z organizacji",
  "Next: see what it means": "Dalej: zobacz, co to oznacza",
  "There are no other members.": "Nie ma innych członków.",
- "To hand on something that still has a maintainer, you need the A2A Companion in Claude Code or Codex for now.": "Aby przekazać coś, co ma jeszcze opiekuna, na razie potrzebujesz A2A Companion w Claude Code lub Codex.",
  "Leave this organization…": "Chcę odejść z tej organizacji…",
  "Please check: remove a member": "Sprawdź: usunięcie osoby z organizacji",
  "Yes, remove": "Tak, usuń",
@@ -2340,5 +2339,40 @@
  "The person has settled it on the page. There is nothing more to do.": "Ta osoba załatwiła to już na stronie. Nic więcej nie trzeba robić.",
  "This one cannot be used right away. It still has to be checked and approved.": "Tego nie można używać od razu. Najpierw trzeba to ocenić i zatwierdzić.",
  "Give only one of them: a version or a proposal.": "Podaj tylko jedno z dwóch: wersję albo propozycję.",
- "Colleagues can use it now. It is marked as new and not yet proven.": "Zespół może już tego używać. Jest oznaczone jako nowe i jeszcze niesprawdzone w praktyce."
+ "Colleagues can use it now. It is marked as new and not yet proven.": "Zespół może już tego używać. Jest oznaczone jako nowe i jeszcze niesprawdzone w praktyce.",
+ "{1} hours": {
+  "one": "{1} godzina",
+  "few": "{1} godziny",
+  "many": "{1} godzin",
+  "other": "{1} godziny"
+ },
+ "Invite {1}?": "Zaprosić: {1}?",
+ "Invite these {1} people?": {
+  "one": "Zaprosić tę osobę?",
+  "few": "Zaprosić te osoby ({1})?",
+  "many": "Zaprosić te osoby ({1})?",
+  "other": "Zaprosić te osoby ({1})?"
+ },
+ "Change what {1} may do?": "Zmienić uprawnienia: {1}?",
+ "Remove {1}?": "Usunąć z organizacji: {1}?",
+ "Shall {1} look after “{2}” from now on?": "Czy od teraz treścią „{2}” ma się opiekować {1}?",
+ "Export the content of the organization?": "Wyeksportować treści organizacji?",
+ "{1} versions will be exported.": {
+  "one": "Zostanie wyeksportowana {1} wersja.",
+  "few": "Zostaną wyeksportowane {1} wersje.",
+  "many": "Zostanie wyeksportowanych {1} wersji.",
+  "other": "Zostanie wyeksportowane {1} wersji."
+ },
+ "{1} more may not be exported and are not in the file.": {
+  "one": "Poza tym {1} wersji nie wolno eksportować i nie ma jej w pliku.",
+  "few": "Poza tym {1} wersji nie wolno eksportować i nie ma ich w pliku.",
+  "many": "Poza tym {1} wersji nie wolno eksportować i nie ma ich w pliku.",
+  "other": "Poza tym {1} wersji nie wolno eksportować i nie ma ich w pliku."
+ },
+ "See the details": "Zobacz szczegóły",
+ "Your agent filled this in from what you said. Look it over. There is nothing to fill in.": "Twój agent wypełnił to na podstawie Twoich słów. Sprawdź to. Nie trzeba nic wypełniać.",
+ "Handed over": "Przekazano",
+ "Choose who looks after them": "Wybierz, kto ma się tym opiekować",
+ "Something that still has a maintainer can go to another one, too. Tell your agent: “From now on … looks after …”.": "Treść, która ma jeszcze opiekuna, też można przekazać komuś innemu. Powiedz swojemu agentowi: „Od teraz … opiekuje się …”.",
+ "Fill in something for an owner to press": "Wypełnienie danych czynności, którą potwierdzi właściciel"
 }

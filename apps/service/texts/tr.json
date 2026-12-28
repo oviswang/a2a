@@ -633,7 +633,6 @@
  "Remove a member": "Bir üyeyi çıkar",
  "Next: see what it means": "İleri: ne olacağını gör",
  "There are no other members.": "Başka üye yok.",
- "To hand on something that still has a maintainer, you need the A2A Companion in Claude Code or Codex for now.": "Hâlâ bir sorumlusu olan içeriği başkasına devretmek için şimdilik Claude Code veya Codex’te A2A Companion gerekir.",
  "Leave this organization…": "Bu kurumdan ayrılmak istiyorum…",
  "Please check: remove a member": "Lütfen kontrol edin: bir üyenin çıkarılması",
  "Yes, remove": "Evet, çıkar",
@@ -2296,5 +2295,32 @@
  "The person has settled it on the page. There is nothing more to do.": "Kişi bunu sayfada tamamladı. Yapılacak başka bir şey yok.",
  "This one cannot be used right away. It still has to be checked and approved.": "Bu hemen kullanılamaz. Önce incelenip uygun bulunması gerekiyor.",
  "Give only one of them: a version or a proposal.": "Yalnızca birini verin: bir sürüm ya da bir öneri.",
- "Colleagues can use it now. It is marked as new and not yet proven.": "İş arkadaşlarınız artık kullanabilir. Yeni ve henüz denenmemiş olarak işaretli."
+ "Colleagues can use it now. It is marked as new and not yet proven.": "İş arkadaşlarınız artık kullanabilir. Yeni ve henüz denenmemiş olarak işaretli.",
+ "{1} hours": {
+  "one": "{1} saat",
+  "other": "{1} saat"
+ },
+ "Invite {1}?": "Davet edilsin mi: {1}?",
+ "Invite these {1} people?": {
+  "one": "Bu kişi davet edilsin mi?",
+  "other": "Bu {1} kişi davet edilsin mi?"
+ },
+ "Change what {1} may do?": "Yetkileri değiştirilsin mi: {1}?",
+ "Remove {1}?": "Kurumdan çıkarılsın mı: {1}?",
+ "Shall {1} look after “{2}” from now on?": "Bundan sonra “{2}” içeriğinin sorumlusu {1} olsun mu?",
+ "Export the content of the organization?": "Kurumun içeriği dışa aktarılsın mı?",
+ "{1} versions will be exported.": {
+  "one": "{1} sürüm dışa aktarılacak.",
+  "other": "{1} sürüm dışa aktarılacak."
+ },
+ "{1} more may not be exported and are not in the file.": {
+  "one": "Ayrıca {1} sürümün dışa aktarılmasına izin yok; dosyada bulunmuyor.",
+  "other": "Ayrıca {1} sürümün dışa aktarılmasına izin yok; dosyada bulunmuyor."
+ },
+ "See the details": "Ayrıntıları gör",
+ "Your agent filled this in from what you said. Look it over. There is nothing to fill in.": "Ajanınız bunu söylediklerinize göre doldurdu. Kontrol edin. Doldurulacak bir şey yok.",
+ "Handed over": "Devredildi",
+ "Choose who looks after them": "Bunların sorumlusunu seçin",
+ "Something that still has a maintainer can go to another one, too. Tell your agent: “From now on … looks after …”.": "Hâlâ bir sorumlusu olan içerik de başkasına devredilebilir. Ajanınıza şunu söyleyin: “Bundan sonra … içeriğinin sorumlusu … olsun”.",
+ "Fill in something for an owner to press": "Sahibin onaylayacağı bir işlemin bilgilerini doldurma"
 }

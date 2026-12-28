@@ -615,7 +615,6 @@
  "Remove a member": "구성원 제외",
  "Next: see what it means": "다음: 어떻게 되는지 보기",
  "There are no other members.": "다른 구성원이 없습니다.",
- "To hand on something that still has a maintainer, you need the A2A Companion in Claude Code or Codex for now.": "아직 담당자가 있는 내용을 다른 사람에게 넘기려면, 지금은 Claude Code나 Codex의 A2A Companion이 필요합니다.",
  "Leave this organization…": "이 조직에서 나가기…",
  "Please check: remove a member": "살펴보세요: 구성원 제외",
  "Yes, remove": "네, 제외합니다",
@@ -2274,5 +2273,28 @@
  "The person has settled it on the page. There is nothing more to do.": "본인이 페이지에서 처리했습니다. 더 할 일이 없습니다.",
  "This one cannot be used right away. It still has to be checked and approved.": "이것은 바로 쓸 수 없습니다. 먼저 검토와 승인을 받아야 합니다.",
  "Give only one of them: a version or a proposal.": "버전과 제안 중 하나만 지정하세요.",
- "Colleagues can use it now. It is marked as new and not yet proven.": "이제 동료들이 쓸 수 있습니다. 새 방법이며 아직 검증되지 않은 것으로 표시됩니다."
+ "Colleagues can use it now. It is marked as new and not yet proven.": "이제 동료들이 쓸 수 있습니다. 새 방법이며 아직 검증되지 않은 것으로 표시됩니다.",
+ "{1} hours": {
+  "other": "{1}시간"
+ },
+ "Invite {1}?": "{1} 님을 초대할까요?",
+ "Invite these {1} people?": {
+  "other": "이 {1}명을 초대할까요?"
+ },
+ "Change what {1} may do?": "{1} 님의 권한을 바꿀까요?",
+ "Remove {1}?": "{1} 님을 조직에서 제외할까요?",
+ "Shall {1} look after “{2}” from now on?": "앞으로 “{2}” 담당을 {1} 님에게 맡길까요?",
+ "Export the content of the organization?": "조직 자료를 내보낼까요?",
+ "{1} versions will be exported.": {
+  "other": "버전 {1}개를 내보냅니다."
+ },
+ "{1} more may not be exported and are not in the file.": {
+  "other": "다른 {1}개는 내보낼 수 없어서 파일에 들어가지 않습니다."
+ },
+ "See the details": "자세히 보기",
+ "Your agent filled this in from what you said. Look it over. There is nothing to fill in.": "말씀하신 내용에 따라 에이전트가 채웠습니다. 확인해 보세요. 입력할 것은 없습니다.",
+ "Handed over": "넘겼습니다",
+ "Choose who looks after them": "담당할 사람을 선택하세요",
+ "Something that still has a maintainer can go to another one, too. Tell your agent: “From now on … looks after …”.": "아직 담당자가 있는 내용도 다른 사람에게 넘길 수 있습니다. 에이전트에게 “앞으로 … 님이 … 담당을 맡습니다”라고 말하세요.",
+ "Fill in something for an owner to press": "소유자가 확인할 작업 채우기"
 }

@@ -615,7 +615,6 @@
  "Remove a member": "Keluarkan ahli",
  "Next: see what it means": "Seterusnya: lihat kesannya",
  "There are no other members.": "Tiada ahli lain.",
- "To hand on something that still has a maintainer, you need the A2A Companion in Claude Code or Codex for now.": "Untuk menyerahkan kandungan yang masih ada penyelenggara kepada orang lain, buat masa ini anda memerlukan A2A Companion dalam Claude Code atau Codex.",
  "Leave this organization…": "Saya mahu keluar daripada organisasi ini…",
  "Please check: remove a member": "Sila semak: keluarkan ahli",
  "Yes, remove": "Ya, keluarkan",
@@ -2274,5 +2273,28 @@
  "The person has settled it on the page. There is nothing more to do.": "Orang itu telah menyelesaikannya di halaman tersebut. Tiada apa-apa lagi yang perlu dibuat.",
  "This one cannot be used right away. It still has to be checked and approved.": "Yang ini tidak boleh terus digunakan. Ia masih perlu disemak dan diluluskan.",
  "Give only one of them: a version or a proposal.": "Berikan satu sahaja: versi atau cadangan.",
- "Colleagues can use it now. It is marked as new and not yet proven.": "Rakan sekerja sudah boleh menggunakannya. Ia ditandakan sebagai baharu dan belum terbukti."
+ "Colleagues can use it now. It is marked as new and not yet proven.": "Rakan sekerja sudah boleh menggunakannya. Ia ditandakan sebagai baharu dan belum terbukti.",
+ "{1} hours": {
+  "other": "{1} jam"
+ },
+ "Invite {1}?": "Jemput {1}?",
+ "Invite these {1} people?": {
+  "other": "Jemput {1} orang ini?"
+ },
+ "Change what {1} may do?": "Ubah apa yang boleh dilakukan oleh {1}?",
+ "Remove {1}?": "Keluarkan {1} daripada organisasi?",
+ "Shall {1} look after “{2}” from now on?": "Serahkan penyelenggaraan “{2}” kepada {1} mulai sekarang?",
+ "Export the content of the organization?": "Eksport kandungan organisasi?",
+ "{1} versions will be exported.": {
+  "other": "{1} versi akan dieksport."
+ },
+ "{1} more may not be exported and are not in the file.": {
+  "other": "{1} versi lagi tidak boleh dieksport dan tiada dalam fail."
+ },
+ "See the details": "Lihat butirannya",
+ "Your agent filled this in from what you said. Look it over. There is nothing to fill in.": "Ejen AI anda mengisi ini mengikut kata-kata anda. Semak dahulu. Tiada apa-apa yang perlu diisi.",
+ "Handed over": "Sudah diserahkan",
+ "Choose who looks after them": "Pilih siapa yang menyelenggaranya",
+ "Something that still has a maintainer can go to another one, too. Tell your agent: “From now on … looks after …”.": "Kandungan yang masih ada penyelenggara juga boleh diserahkan kepada orang lain. Beritahu ejen AI anda: “Mulai sekarang … menyelenggara …”.",
+ "Fill in something for an owner to press": "Mengisi sesuatu untuk disahkan oleh pemilik"
 }

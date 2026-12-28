@@ -615,7 +615,6 @@
  "Remove a member": "นำสมาชิกออก",
  "Next: see what it means": "ถัดไป: ดูว่าจะเกิดอะไรขึ้น",
  "There are no other members.": "ไม่มีสมาชิกคนอื่น",
- "To hand on something that still has a maintainer, you need the A2A Companion in Claude Code or Codex for now.": "หากจะมอบรายการที่ยังมีผู้รับผิดชอบอยู่ให้คนอื่น ตอนนี้ต้องใช้ A2A Companion ใน Claude Code หรือ Codex",
  "Leave this organization…": "ฉันต้องการออกจากองค์กรนี้…",
  "Please check: remove a member": "โปรดตรวจดู: นำสมาชิกออก",
  "Yes, remove": "ใช่ นำออก",
@@ -2274,5 +2273,28 @@
  "The person has settled it on the page. There is nothing more to do.": "เจ้าตัวจัดการในหน้าเว็บแล้ว ไม่ต้องทำอะไรเพิ่ม",
  "This one cannot be used right away. It still has to be checked and approved.": "รายการนี้ยังใช้ทันทีไม่ได้ ต้องตรวจและอนุมัติก่อน",
  "Give only one of them: a version or a proposal.": "ระบุเพียงอย่างเดียว: เวอร์ชันหรือข้อเสนอ",
- "Colleagues can use it now. It is marked as new and not yet proven.": "เพื่อนร่วมงานใช้ได้แล้ว ระบุว่าเป็นวิธีใหม่และยังไม่ได้พิสูจน์"
+ "Colleagues can use it now. It is marked as new and not yet proven.": "เพื่อนร่วมงานใช้ได้แล้ว ระบุว่าเป็นวิธีใหม่และยังไม่ได้พิสูจน์",
+ "{1} hours": {
+  "other": "{1} ชั่วโมง"
+ },
+ "Invite {1}?": "เชิญ {1} ไหม",
+ "Invite these {1} people?": {
+  "other": "เชิญทั้ง {1} คนนี้ไหม"
+ },
+ "Change what {1} may do?": "เปลี่ยนสิทธิ์ของ {1} ไหม",
+ "Remove {1}?": "นำ {1} ออกจากองค์กรไหม",
+ "Shall {1} look after “{2}” from now on?": "ต่อจากนี้ให้ {1} รับผิดชอบ “{2}” ไหม",
+ "Export the content of the organization?": "ส่งออกเนื้อหาขององค์กรไหม",
+ "{1} versions will be exported.": {
+  "other": "จะส่งออก {1} เวอร์ชัน"
+ },
+ "{1} more may not be exported and are not in the file.": {
+  "other": "อีก {1} เวอร์ชันไม่อนุญาตให้ส่งออก จึงไม่อยู่ในไฟล์"
+ },
+ "See the details": "ดูรายละเอียด",
+ "Your agent filled this in from what you said. Look it over. There is nothing to fill in.": "AI Agent ของคุณกรอกให้ตามที่คุณบอก โปรดตรวจดู ไม่มีอะไรต้องกรอก",
+ "Handed over": "มอบหมายแล้ว",
+ "Choose who looks after them": "เลือกผู้ที่จะรับผิดชอบรายการเหล่านี้",
+ "Something that still has a maintainer can go to another one, too. Tell your agent: “From now on … looks after …”.": "รายการที่ยังมีผู้รับผิดชอบอยู่ก็มอบให้คนอื่นได้เช่นกัน บอก AI Agent ของคุณว่า “ต่อจากนี้ให้ … รับผิดชอบ …”",
+ "Fill in something for an owner to press": "กรอกเรื่องหนึ่งไว้ให้เจ้าขององค์กรยืนยัน"
 }

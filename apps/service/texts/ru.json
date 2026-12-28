@@ -669,7 +669,6 @@
  "Remove a member": "Исключить участника",
  "Next: see what it means": "Далее: что произойдёт",
  "There are no other members.": "Других участников нет.",
- "To hand on something that still has a maintainer, you need the A2A Companion in Claude Code or Codex for now.": "Чтобы передать другому человеку то, у чего ещё есть ответственный, пока нужен A2A Companion в Claude Code или Codex.",
  "Leave this organization…": "Я хочу выйти из организации…",
  "Please check: remove a member": "Проверьте: исключение участника",
  "Yes, remove": "Да, исключить",
@@ -2340,5 +2339,40 @@
  "The person has settled it on the page. There is nothing more to do.": "Человек уже решил это на странице. Больше ничего делать не нужно.",
  "This one cannot be used right away. It still has to be checked and approved.": "Этим нельзя пользоваться сразу. Сначала нужны проверка и утверждение.",
  "Give only one of them: a version or a proposal.": "Укажите только одно из двух: версию или предложение.",
- "Colleagues can use it now. It is marked as new and not yet proven.": "Коллеги уже могут пользоваться. Отмечено как новое и ещё не проверенное на деле."
+ "Colleagues can use it now. It is marked as new and not yet proven.": "Коллеги уже могут пользоваться. Отмечено как новое и ещё не проверенное на деле.",
+ "{1} hours": {
+  "one": "{1} час",
+  "few": "{1} часа",
+  "many": "{1} часов",
+  "other": "{1} часа"
+ },
+ "Invite {1}?": "Пригласить: {1}?",
+ "Invite these {1} people?": {
+  "one": "Пригласить {1} человека?",
+  "few": "Пригласить {1} человека?",
+  "many": "Пригласить {1} человек?",
+  "other": "Пригласить {1} человека?"
+ },
+ "Change what {1} may do?": "Изменить права: {1}?",
+ "Remove {1}?": "Исключить из организации: {1}?",
+ "Shall {1} look after “{2}” from now on?": "Назначить ответственным за «{2}»: {1}?",
+ "Export the content of the organization?": "Экспортировать материалы организации?",
+ "{1} versions will be exported.": {
+  "one": "Будет экспортирована {1} версия.",
+  "few": "Будут экспортированы {1} версии.",
+  "many": "Будет экспортировано {1} версий.",
+  "other": "Будет экспортировано {1} версии."
+ },
+ "{1} more may not be exported and are not in the file.": {
+  "one": "Ещё {1} версию экспортировать нельзя, её нет в файле.",
+  "few": "Ещё {1} версии экспортировать нельзя, их нет в файле.",
+  "many": "Ещё {1} версий экспортировать нельзя, их нет в файле.",
+  "other": "Ещё {1} версии экспортировать нельзя, их нет в файле."
+ },
+ "See the details": "Подробности",
+ "Your agent filled this in from what you said. Look it over. There is nothing to fill in.": "Ваш агент заполнил это с ваших слов. Проверьте. Заполнять ничего не нужно.",
+ "Handed over": "Передано",
+ "Choose who looks after them": "Выберите, кто будет за это отвечать",
+ "Something that still has a maintainer can go to another one, too. Tell your agent: “From now on … looks after …”.": "То, у чего ещё есть ответственный, тоже можно передать другому человеку. Скажите своему агенту: «Теперь за … отвечает …».",
+ "Fill in something for an owner to press": "Заполнить данные действия, которое подтвердит владелец"
 }
