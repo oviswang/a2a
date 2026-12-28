@@ -65,11 +65,11 @@ test('a form counts as each language does, and English for one is only English',
 })
 
 test('every sentence with a count is right for each number in each language, as its file has it', () => {
-  const said = (tag: Tag, n: number) => pick(tag, z`另有 ${n} 件事等你处理`, many(n, e`1 more thing waits for you`, e`${n} more things wait for you`)).text
+  const said = (tag: Tag, n: number) => pick(tag, z`有 ${n} 件事等你处理，先做这一件。`, many(n, e`1 thing waits for you.`, e`${n} things wait for you. Start with this one.`)).text
   for (const tag of others) {
     const forms = new Set(new Intl.PluralRules(tag).resolvedOptions().pluralCategories), all = [0, 1, 2, 3, 5, 11, 21, 100, 1_000_000].map((n) => [n, said(tag, n)] as const)
     // A form for one number alone may say it in a word: "one", or the dual.
-    for (const [n, s] of all) { assert.doesNotMatch(s, /\{|\}|more thing/, `${tag} ${n}`); if (n > 2) assert.ok(s.includes(String(n)), `${tag} ${n}: ${s}`) }
+    for (const [n, s] of all) { assert.doesNotMatch(s, /\{|\}|thing/, `${tag} ${n}`); if (n > 2) assert.ok(s.includes(String(n)), `${tag} ${n}: ${s}`) }
     assert.ok(new Set(all.map(([n, s]) => s.replace(String(n), '#'))).size <= forms.size, tag)
   }
   assert.equal(new Set([1, 2, 5].map((n) => said('ru', n).replace(String(n), '#'))).size, 3); assert.notEqual(said('ar', 2), said('ar', 3).replace('3', '2')); assert.equal(said('ja', 1).replace('1', '7'), said('ja', 7))
