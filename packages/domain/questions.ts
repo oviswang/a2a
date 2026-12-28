@@ -25,7 +25,7 @@ export const inOrder = (ctx: Ctx): Promise<void> => ctx.tx.lock(`questions:${ctx
 
 export const nobodyThere = async (ctx: Ctx, audience: string): Promise<boolean> => !await ctx.tx.one(`SELECT 1 FROM memberships m WHERE m.org_id=app_org() AND m.user_id<>$1 AND ${KEEPS('$2::text')} LIMIT 1`, [ctx.user.id, audience])
 export const record = (ctx: Ctx, ids: string[], action: string, more: { outcome?: string | undefined; ref?: string | undefined; text?: string | undefined } = {}): Promise<number> => ctx.tx.run(
-  `INSERT INTO question_events(org_id,question_id,actor_id,action,outcome,ref,text,at) SELECT app_org(),id,$2,$3,$4,$5,$6,$7 FROM unnest($1::text[]) AS n(id)`, [ids, ctx.user.id, action, more.outcome ?? null, more.ref ?? null, more.text ?? null, ctx.now])
+  `INSERT INTO question_events(org_id,question_id,actor_id,action,outcome,ref,text,at,by_chat) SELECT app_org(),id,$2,$3,$4,$5,$6,$7,$8 FROM unnest($1::text[]) AS n(id)`, [ids, ctx.user.id, action, more.outcome ?? null, more.ref ?? null, more.text ?? null, ctx.now, !!ctx.inChat])
 /** Its lines, oldest first. `mine`: the asker wrote it. */
 export const eventsOf = (ctx: Ctx, ids: string[]): Promise<Row[]> => ctx.tx.rows(`SELECT e.*, e.actor_id=q.asker_id AS mine FROM question_events e JOIN questions q USING (org_id,question_id) WHERE e.org_id=app_org() AND e.question_id=ANY($1) ORDER BY e.id`, [ids])
 /** Keepers read the day, and within it any order: the moment could be held against what somebody was seen doing just then. */
@@ -85,13 +85,13 @@ export async function ownQuestions(ctx: Ctx, id: string | null = null) {
       question_id: q['question_id'] as string, task_kind: q['task_kind'] as string, audience: q['audience'] as string, about_ref: about && (await sharedMethod(ctx, about)) ? about : null, asked_at: q['created_at'] as Date, status,
       message: status === 'answered' && last ? said(last) : status === 'needs_more' ? (last?.['action'] === 'erased' ? '维护人清除了文字，里面可能有不该提交的内容。仍想问的话，请重新写。' : '维护人想多了解一些，请看最后一条。可以补充，也可以不管。') : status === 'being_looked_at' ? '有人正在处理。' : LEFT,
       ref: status === 'answered' ? told.get(last?.['ref'])?.ref ?? null : null,
-      entries: lines.map((e) => { const closed = e['ref'] && !told.get(e['ref']); return { by: e['mine'] ? 'you' : 'maintainer', what: e['action'] as string, ...(e['outcome'] && !closed ? { outcome: e['outcome'] as string } : {}), text: closed ? null : e['text'] as string | null, at: e['at'] as Date } }),
+      entries: lines.map((e) => { const closed = e['ref'] && !told.get(e['ref']); return { by: e['mine'] ? 'you' : 'maintainer', what: e['action'] as string, ...(e['outcome'] && !closed ? { outcome: e['outcome'] as string } : {}), text: closed ? null : e['text'] as string | null, at: e['at'] as Date, ...(e['by_chat'] ? { by_agent: true as const } : {}) } }),
     })
   }
   return out
 }
 /** How a list names it: by how it begins, or by the kind of work once its text is erased. */
-const BEGINS = `coalesce((SELECT e.text FROM question_events e WHERE e.org_id=q.org_id AND e.question_id=q.question_id AND e.action IN ('asked','added') AND e.text IS NOT NULL ORDER BY e.id LIMIT 1),q.task_kind)`
+export const BEGINS = `coalesce((SELECT e.text FROM question_events e WHERE e.org_id=q.org_id AND e.question_id=q.question_id AND e.action IN ('asked','added') AND e.text IS NOT NULL ORDER BY e.id LIMIT 1),q.task_kind)`
 const begins = (text: string): string => ([...text].length > 80 ? `${[...text].slice(0, 79).join('')}…` : text)
 /** What is taken back with somebody who leaves, as they themselves are shown it. */
 export const goesWithYou = async (ctx: Ctx): Promise<{ id: string; text: string }[]> => (await ctx.tx.rows(`SELECT q.question_id, ${BEGINS} AS text FROM questions q WHERE ${SEES} AND ${OWN} ORDER BY q.created_at, q.question_id`, seesParams(ctx))).map((q) => ({ id: q['question_id'], text: begins(q['text']) }))

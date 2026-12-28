@@ -189,7 +189,7 @@ export function actPages(env: Env, kit: PageKit): express.Router {
   }
 
   // ── What waits ────────────────────────────────────────────────────────────────────────────
-  const FIRST_FEW = 50
+  const FIRST_FEW = 50, LATELY = { answered: ['答复了问题', 'answered a question'], asked_back: ['追问了问题', 'asked back'], returned: ['退回了提案', 'sent a proposal back'], kept: ['留下了方法', 'kept a method'] } as const
   /** One thing that waits. `act`: what its button says while it is the first of all. */
   interface Thing { href: string; title: Text; note: Text; act: string; facts?: Html }
   r.get(['/do', '/do/all/:org'], signedIn(async (req, res, me) => {
@@ -241,6 +241,7 @@ export function actPages(env: Env, kit: PageKit): express.Router {
       ${under(t('你留下的问题', 'Questions you left'), (o) => o.asked.filter((q) => q.status !== 'needs_more').map((q) => ({ href: `/do/question/${q.id}`, title: q.text, note: of(o, day(q.day, tagOf(res)), t(...ASKED[q.status]!)), act: '' })))}
       ${under(t('你提交的，等别人处理', 'Yours, waiting for somebody else'), (o) => o.own.map((x) => ({ href: x.id ? `/do/proposal/${x.id}` : `/do/version/${x.ref}${at(o.place.id)}`, title: x.title, note: of(o, x.id ? t('等另一位维护人接受', 'waits for another maintainer to accept it') : x.told ? how(t, x.told) : t('等别人检查并批准', 'waits for others to check and approve it')), act: '' })), (o) => o.alone && o !== stuck && alone(res, o.owner, o.place, o.invited, true))}
       ${under(t('你的提案后来怎样', 'What became of your proposals'), (o) => o.became.filter((x) => x.became !== 'returned').map((x) => became(x, o)))}
+      ${!whole && orgs.some((o) => o.lately.length) && more(t('你的智能体最近替你做的', 'What your agents did for you lately'), html`<p>${t('这些是你在对话里说“好”以后，由智能体记录的。有不对的，点进去可以改或收回。', 'Your agents recorded these after you said yes in a conversation. If something is wrong, open it to change it or take it back.')}</p>${orgs.map((o) => o.lately.map((x) => quiet(res, x.kind === 'answered' || x.kind === 'asked_back' ? `/do/question/${x.id}` : `/do/proposal/${x.id}`, x.title, of(o, t(LATELY[x.kind][0], LATELY[x.kind][1]), day(x.at, tagOf(res))))))}`)}
       ${!whole && !!settings.text.trim() && more(t('设置和记录', 'Settings and records'), settings)}`)
   }))
 
@@ -338,7 +339,7 @@ export function actPages(env: Env, kit: PageKit): express.Router {
     const v = await viewProposal(env, me.userId, id), t = inLang(res), p = v.proposal, c = p['content'] as Obj | null, change = p['purpose'] === 'change', open = p['status'] === 'submitted'
     const missing = (p['not_ready'] ?? []) as Obj[], was = (n: string) => tried?.was(n) ?? '', decided = done && !v.own && (p['status'] !== 'accepted' || v.became?.status === 'candidate') ? DECIDED[p['status'] as string] : undefined, status = String(p['status']), goesOn = !v.own && v.became?.status === 'candidate' && v.became.opens, next = !open && !v.own && await following(res, me, v.place.id, goesOn)
     const opens = !!v.became?.opens && html`<p><a class="button${!goesOn && ' plain'}" href="/do/version/${p['result_ref']}/${v.place.id}">${goesOn ? t('打开这个版本，检查和批准', 'Open this version to check and approve it') : t('打开这个版本', 'Open this version')}</a></p>`
-    const because = html`<p>${t(z`处理理由：${said(p['reason'])}`, e`Reason given: ${said(p['reason'])}`)}</p>`, sentBack = v.own && p['status'] === 'returned'
+    const because = html`<p>${t(z`处理理由：${said(p['reason'])}`, e`Reason given: ${said(p['reason'])}`)}${p['by_agent'] && html`<br><small class="muted">${t('由智能体代为记录', 'recorded by an agent')}</small>`}</p>`, sentBack = v.own && p['status'] === 'returned'
     /** What only the person who sent it can do about it. It stands before the content. */
     const theirs_ = html`${sentBack && html`${p['reason'] && because}<p class="note">${t('修改以后可以再提交。对你的智能体说：“按退回的理由修改这份提案，再共享给组织”。', 'You can improve it and submit again. Tell your agent: “Change this proposal as the reason says and share it with the organization again”.')}</p><p class="muted">${t('如果已经用别的标题重新提交，或者不想再改了，对你的智能体说：“撤回这份提案”。它就不再列在这里，内容也会删除。', 'If you submitted it again under another title, or do not want to change it any more, tell your agent: “Withdraw this proposal”. Then it is no longer listed, and its content is deleted.')}</p>`}${open && v.own && html`${!!missing.length && html`<p>${told(res, UNFINISHED)}</p>${shown(res, { not_ready: missing })}`}${v.alone ? alone(res, v.owner, v.place) : v.nobody && !missing.length && html`<p>${told(res, NOBODY)}</p>`}`}`
     /** First which of the three, then only what that one takes. None is green beforehand, and the one that deletes never is. */
@@ -356,7 +357,7 @@ export function actPages(env: Env, kit: PageKit): express.Router {
       ${!!(p['flags']?.length || p['contradicts']?.length || p['missing_regression_refs']?.length) && html`<h2>${t('请特别留意', 'Look closely at')}</h2>${shown(res, { ...(p['flags']?.length ? { flags: p['flags'] } : {}), ...(p['contradicts']?.length ? { contradicts: p['contradicts'] } : {}), ...(p['missing_regression_refs']?.length ? { regression_refs: p['missing_regression_refs'] } : {}) })}`}
       ${more(t('技术信息', 'Technical details'), shown(res, { asset_id: p['asset_id'], ...(p['base_revision'] === null ? {} : { base_revision: p['base_revision'] }), license_id: p['license_id'], export_allowed: p['export_allowed'], ...(p['source_ref'] ? { source_ref: p['source_ref'] } : {}), digest: p['digest'] }))}
       ${v.start ? html`${startForm(res, me, `/do/proposal/${id}`)}${!v.own && v.decides && more(t('退回、拒绝，或者先检查再批准…', 'Send back, reject, or have it checked first…'), decide())}` : open && v.own ? html`<p class="warn">${ours(res, OWN_WORK)}</p>` : open && v.decides && html`
-        <h2>${t('你的决定', 'Your decision')}</h2>${!!missing.length && html`<p>${t('内容还不完整，不能接受。请退回，并说明要补充什么：', 'It is incomplete and cannot be accepted. Send it back and say what to add:')}</p>${shown(res, { not_ready: missing })}`}${decide()}`}${!decided && next}`
+        <h2>${t('你的决定', 'Your decision')}</h2>${!!missing.length && html`<p>${t('内容还不完整，不能接受。请退回，并说明要补充什么：', 'It is incomplete and cannot be accepted. Send it back and say what to add:')}</p>${shown(res, { not_ready: missing })}`}${decide()}`}${v.undo && more(t('退回错了？收回…', 'Sent back by mistake? Undo it…'), html`<p>${t('收回以后，它重新等人处理。对方已经看过的理由收不回来。', 'It then waits for a decision again. What they have already read of the reason cannot be called back.')}</p><form method="post">${csrf(me)}${once()}<div class="actions"><button class="plain" name="step" value="undo">${t('收回这次退回', 'Undo it')}</button></div></form>`)}${!decided && next}`
     send(res, decided ? statusName(res, status) : v.start ? t('让同事先用起来吗？', 'Let colleagues use it now?') : v.own ? t('你的提案', 'Your proposal') : !open ? t('查看提案', 'A proposal') : change ? t('处理修改建议', 'Decide on a suggested change') : t('处理提案', 'Decide on a proposal'), notice(res, tried, decided ? html`<div class="note" role="status"><p>${p['title'] && html`${strong(p['title'], tagOf(res))}<br>`}${t(...decided)}</p></div>${goesOn && opens}${next || !goesOn && nothingMore(tagOf(res))}${more(t('看这份提案', 'See this proposal'), all)}`
       : html`${v.start ? START(res) : task && html`<p>${task}</p>`}${!v.start && theirs_}${all}`))
   }
@@ -382,6 +383,7 @@ export function actPages(env: Env, kit: PageKit): express.Router {
     const id = String(req.params['id'])
     await orAgain(req, res, (tried) => proposalPage(res, me, id, tried), async () => {
       if (field(req, 'step') === 'start') { const { place } = await viewProposal(env, me.userId, id); await takeStep(env, me.userId, place.id, 'start_use', { submission_id: id }, taking(req)); return inUseNow(res, me, place.id) }
+      if (field(req, 'step') === 'undo') { const { place } = await viewProposal(env, me.userId, id); await takeStep(env, me.userId, place.id, 'undo_return', { submission_id: id }, taking(req)); return res.redirect(303, `/do/proposal/${id}`) }
       const decision = field(req, 'decision'), code = field(req, 'reason_code'), { place } = await viewProposal(env, me.userId, id)
       if (!['accept', 'return', 'reject'].includes(decision)) return fail('INVALID', '请选择要做什么。')
       const done = await takeStep(env, me.userId, place.id, 'resolve_submission', { submission_id: id, expected_version: Number(field(req, 'version')), decision, reason: field(req, 'reason').trim(), ...(code && decision !== 'accept' ? { reason_code: code } : {}) }, taking(req))

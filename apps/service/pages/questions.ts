@@ -41,7 +41,7 @@ export function questionPages(env: Env, kit: PageKit): express.Router {
     const t = inLang(res)
     return facts(entries.map((x) => {
       const outcome = x['outcome'] as keyof typeof OUTCOMES | undefined, silent = ['split', 'erased'].includes(x['what'])
-      return [html`${t(...WHAT[x['what']]!)} <small class="muted">${day(x['at'], tagOf(res))}</small>`, silent ? '' : html`${x['what'] === 'answered' && !outcome && ours(res, OUT_OF_SIGHT)}${outcome && html`<strong>${t(OUTCOMES[outcome].zh, OUTCOMES[outcome].en)}</strong>${(x['ref'] || x['text']) && html`<br>`}`}${x['ref'] && html`${method(v, x['ref'])}${x['text'] && html`<br>`}`}${x['text'] ? said(x['text']) : x['what'] !== 'answered' && html`<span class="muted">${t('文字已清除', 'The text is gone')}</span>`}`]
+      return [html`${t(...WHAT[x['what']]!)} <small class="muted">${day(x['at'], tagOf(res))}${x['by_agent'] && html` · ${t('由智能体代为记录', 'recorded by an agent')}`}</small>`, silent ? '' : html`${x['what'] === 'answered' && !outcome && ours(res, OUT_OF_SIGHT)}${outcome && html`<strong>${t(OUTCOMES[outcome].zh, OUTCOMES[outcome].en)}</strong>${(x['ref'] || x['text']) && html`<br>`}`}${x['ref'] && html`${method(v, x['ref'])}${x['text'] && html`<br>`}`}${x['text'] ? said(x['text']) : x['what'] !== 'answered' && html`<span class="muted">${t('文字已清除', 'The text is gone')}</span>`}`]
     }))
   }
   const iso = (entries: Obj[]): Obj[] => entries.map((x) => ({ ...x, at: x['at'] instanceof Date ? x['at'].toISOString() : x['at'] }))

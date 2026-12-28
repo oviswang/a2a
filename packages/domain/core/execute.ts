@@ -8,7 +8,7 @@ import { tooLong } from './bounds.ts'
 import { goesOn, paused, refuseNewLearning, refuseWhenStopped } from './stop.ts'
 import { leftOver, LEFT_OVER, NEWER, placed, takePlace, type Placed } from './place.ts'
 import { countStored, isFull } from './usage.ts'
-import { digestOf, doUrl, canFillIn, fillIn, forThePerson, isPrepared, newId, sha256, UNTRUSTED, type Json } from './util.ts'
+import { digestOf, doUrl, insteadOf, isPrepared, newId, sha256, UNTRUSTED, type Json } from './util.ts'
 
 const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false, allowUnionTypes: true })
 ;(addFormats as unknown as (a: Ajv2020) => void)(ajv)
@@ -36,7 +36,7 @@ function notByAgent(env: Env, op: Op, input: unknown): never {
   const page = op.page?.((input ?? {}) as Record<string, unknown>)
   if (page === undefined) return fail('UNTRUSTED_SESSION', UNTRUSTED)
   const url = doUrl(env, page)
-  return fail('UNTRUSTED_SESSION', (canFillIn(op.name) ? fillIn(op.name, url) : forThePerson(url)).zh, { page: url })
+  return fail('UNTRUSTED_SESSION', insteadOf(op.name, url).zh, { page: url })
 }
 /**
  * What has to hold in an organization before an operation runs there, for a call by an agent and for the person's own page alike. The caller
@@ -66,7 +66,7 @@ async function authorize(env: Env, tx: Tx, p: Principal, op: Op, input: unknown,
   const base = {
     env, tx, now, requestId,
     user: { id: user['id'], alias: user['alias'], email: user['verified_email'] },
-    connection: { id: conn['id'], epoch: conn['epoch'], clientKind: conn['client_kind'], mode: conn['mode'], autoLookupAt: conn['auto_lookup_at'], chatYesAt: conn['chat_yes_at'] },
+    connection: { id: conn['id'], epoch: conn['epoch'], clientKind: conn['client_kind'], mode: conn['mode'], autoLookupAt: conn['auto_lookup_at'], chatYesAt: conn['chat_yes_at'], chatStepsAt: conn['chat_steps_at'] },
   }
   if (op.scope === 'user') {
     await tx.setScope({ user: p.userId, email: user['verified_email'] })

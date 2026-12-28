@@ -9,7 +9,7 @@ import { texts } from '../../scripts/texts.ts'
 import { ROOT } from '../source.ts'
 
 /** These open nearly every page in English. The others mostly read Chinese, which has no catalogue. */
-const FILES = ['service-language', 'question-pages', 'one-press', 'filled-in']
+const FILES = ['service-language', 'question-pages', 'one-press', 'filled-in', 'reply']
 /** People of the tests wrote the first two. The third is the name that a language gives itself, above an invitation in English. */
 const THEIRS = new Set(['Export allowed', 'Look again', 'English'])
 /** Put together, or with a value in it, before the catalogue is asked. */

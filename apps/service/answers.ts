@@ -77,7 +77,7 @@ export function answer<T>(data: T): T {
   for (const path of TOLD) out = at(out, path, (s) => tell(s) ?? s)
   for (const path of NAMED) out = at(out, path, labelAt(path))
   const shown = out as Record<string, unknown>
-  return (data['status'] === 'confirmation_required' && isRecord(shown['preview']) ? { ...shown, preview: ourPreview(shown['preview'], label) } : shown) as T
+  return ((data['status'] === 'confirmation_required' || data['status'] === 'yes_in_chat') && isRecord(shown['preview']) ? { ...shown, preview: ourPreview(shown['preview'], label) } : shown) as T
 }
 /** What a refusal says. Its details keep their codes, names and numbers. */
 export function refused(code: Code, message: string, details?: Record<string, unknown>): { message: string; details?: Record<string, unknown> } {

@@ -726,7 +726,7 @@ export const invitedLookup = (ctx: Ctx, orgId: string): Promise<boolean> => insi
  * This person's own active connections. `called`: what the client says its name is. `agent`: which agent stands behind a helper program, as that program said, see oauth.ts.
  * `back`: they belong to its organization, but joined it again since. `ready`: its client holds a token. Without one it can do nothing: nobody fetched what the sign-in brought, or it was not used for a month.
  */
-export const ownConnections = (ctx: Ctx): Promise<Row[]> => ctx.tx.rows(`SELECT c.id, c.client_id, c.client_kind, c.agent, c.mode, c.bound_org, c.created_at, c.auto_lookup_at, c.chat_yes_at, o.name AS org_name, o.auto_suggest, m.org_id IS NULL AND c.bound_org IS NOT NULL AND EXISTS (SELECT 1 FROM memberships x WHERE x.org_id=c.bound_org AND x.user_id=c.user_id AND x.status='active') AS back, r.payload->>'client_name' AS called,
+export const ownConnections = (ctx: Ctx): Promise<Row[]> => ctx.tx.rows(`SELECT c.id, c.client_id, c.client_kind, c.agent, c.mode, c.bound_org, c.created_at, c.auto_lookup_at, c.chat_yes_at, c.chat_steps_at, o.name AS org_name, o.auto_suggest, m.org_id IS NULL AND c.bound_org IS NOT NULL AND EXISTS (SELECT 1 FROM memberships x WHERE x.org_id=c.bound_org AND x.user_id=c.user_id AND x.status='active') AS back, r.payload->>'client_name' AS called,
     c.grant_id IS NULL OR EXISTS (SELECT 1 FROM oauth_store t WHERE t.grant_id=c.grant_id AND t.model IN ('AccessToken','RefreshToken') AND t.expires_at>now()) AS ready FROM connections c
   LEFT JOIN oauth_store r ON r.model='Client' AND r.id=c.client_id
   LEFT JOIN memberships m ON m.org_id=c.bound_org AND m.user_id=c.user_id AND m.status='active' AND m.epoch=c.bound_membership_epoch LEFT JOIN orgs o ON o.id=m.org_id

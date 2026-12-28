@@ -15,7 +15,7 @@ export type Choice = { kind: 'session' } | { kind: 'none' } | { kind: 'org' | 'i
 type Connection = Ctx['connection']
 export const CHANGED = '内容刚刚有变化，还没有执行。请重新核对。'
 /** A page belongs to no client. What is done there stands in the ledger without a connection. */
-export const NO_CONNECTION: Connection = { id: '', epoch: 1, clientKind: 'other', mode: 'single_org', autoLookupAt: null, chatYesAt: null }
+export const NO_CONNECTION: Connection = { id: '', epoch: 1, clientKind: 'other', mode: 'single_org', autoLookupAt: null, chatYesAt: null, chatStepsAt: null }
 
 /** One transaction in which the shared functions see this person as their caller, in no organization yet: insideOwn enters one. */
 export const asPerson = <T>(env: Env, userId: string, connection: Connection, fn: (ctx: Ctx) => Promise<T>): Promise<T> => env.db.tx({ user: userId }, async (tx) => {
@@ -52,7 +52,7 @@ export const viewChoices = (env: Env, userId: string, clientId: string, local = 
  * none, so after a refusal the person can choose again. Returns false when this authorization was already answered.
  */
 export function openConnection(env: Env, userId: string, a: { uid: string; clientId: string; clientKind: ClientKind; grantId: string; scopes: string[]; choice: Choice; autoLookup: boolean; agent?: string | undefined }): Promise<boolean> {
-  const { choice } = a, connection: Connection = { id: newId('conn'), epoch: 1, clientKind: a.clientKind, mode: choice.kind === 'session' ? 'session' : 'single_org', autoLookupAt: a.autoLookup && choice.kind !== 'none' ? env.now() : null, chatYesAt: null }
+  const { choice } = a, connection: Connection = { id: newId('conn'), epoch: 1, clientKind: a.clientKind, mode: choice.kind === 'session' ? 'session' : 'single_org', autoLookupAt: a.autoLookup && choice.kind !== 'none' ? env.now() : null, chatYesAt: null, chatStepsAt: null }
   return asPerson(env, userId, connection, async (ctx) => {
     // A second submission waits here for the first, and goes on only if that one failed.
     if (!await ctx.tx.run(`INSERT INTO oauth_store(model,id,payload,expires_at) VALUES ('ConsentGiven',$1,'{}',now()+interval '1 hour') ON CONFLICT DO NOTHING`, [sha256(a.uid)])) return false
@@ -96,13 +96,17 @@ export const changeOrgLookup = (env: Env, userId: string, orgId: string, on: boo
 export const changeUseFirst = (env: Env, userId: string, orgId: string, on: boolean): Promise<void> => asPerson(env, userId, NO_CONNECTION, (ctx) => switchUseFirst(ctx, orgId, on))
 export const stopEverywhere = (env: Env, userId: string): Promise<void> => asPerson(env, userId, NO_CONNECTION, stopLookupEverywhere)
 /** Switching on is only here: it takes the person, on a page that says what is sent. A connection without an organization has nothing to look up. */
-export const changeConnection = (env: Env, userId: string, id: string, change: 'on' | 'off' | 'disconnect' | 'chat_on' | 'chat_off') => asPerson(env, userId, NO_CONNECTION, async (ctx) => {
+export const changeConnection = (env: Env, userId: string, id: string, change: 'on' | 'off' | 'disconnect' | 'chat_on' | 'chat_off' | 'replies_on' | 'replies_off') => asPerson(env, userId, NO_CONNECTION, async (ctx) => {
   if (change === 'disconnect') return void await endConnection(ctx, id)
   if (change === 'off') return void await stopLookup(ctx, id)
   if (change === 'chat_on' || change === 'chat_off') {
     // Only here, too: a client cannot give itself the right to say yes for somebody.
     if (!await ctx.tx.run(`UPDATE connections SET chat_yes_at=CASE WHEN $3 THEN coalesce(chat_yes_at,$4) END WHERE id=$1 AND user_id=$2 AND status='active'`, [id, userId, change === 'chat_on', ctx.now])) return notFound()
     return void await ctx.audit(change === 'chat_on' ? 'connection.chat_yes_on' : 'connection.chat_yes_off', `connection:${id}`)
+  }
+  if (change === 'replies_on' || change === 'replies_off') {
+    if (!await ctx.tx.run(`UPDATE connections SET chat_steps_at=CASE WHEN $3 THEN coalesce(chat_steps_at,$4) END WHERE id=$1 AND user_id=$2 AND status='active'`, [id, userId, change === 'replies_on', ctx.now])) return notFound()
+    return void await ctx.audit(change === 'replies_on' ? 'connection.chat_replies_on' : 'connection.chat_replies_off', `connection:${id}`)
   }
   const c = await ctx.tx.one(`SELECT auto_lookup_at FROM connections WHERE id=$1 AND user_id=$2 AND status='active' AND (mode='session' OR bound_org IS NOT NULL) FOR UPDATE`, [id, userId])
   if (!c) return notFound()

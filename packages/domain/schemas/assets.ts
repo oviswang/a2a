@@ -120,7 +120,7 @@ export const assetSchemas: Record<string, OpDoc> = {
   get_submission: {
     output: obj({ ...heading, content: describe(nullable(obj({ title: str }, { payload, details, applicability, reader_ids: arr(str), change })), 'null once erased. After acceptance the version holds the body, and only the counterexample behind a change is kept here.'),
       license_id: str, export_allowed: bool, digest: str, source_ref: nullable(str), regression_refs: arr(ref), rollback_ref: nullable(ref), reason: nullable(str), corrected_kind: nullable(kind) },
-    { diff, compared_with: nullable(ref), not_ready: problems, missing_regression_refs: arr(ref), contradicts: arr(ref), notices: describe(arr(str), 'What to know before deciding: versions named here that this person may not see, whose numbers are left out, or that it opens something to more people.') }),
+    { note: str, by_agent: describe(bool, 'The decision was said in a conversation and recorded by an agent.'), diff, compared_with: nullable(ref), not_ready: problems, missing_regression_refs: arr(ref), contradicts: arr(ref), notices: describe(arr(str), 'What to know before deciding: versions named here that this person may not see, whose numbers are left out, or that it opens something to more people.') }),
     example: { input: { submission_id: 'sub_demo' }, data: { ...HEADING, content: { title: SHOWN.title, payload: SKILL, details: DETAILS, applicability: HOLDS, reader_ids: [] }, license_id: 'org-internal', export_allowed: false, digest: 'a'.repeat(64), source_ref: null, regression_refs: [], rollback_ref: null, reason: null, corrected_kind: null,
       diff: [{ field: 'payload.steps', before: '抽查', after: SKILL.steps }], compared_with: 'skill@1', not_ready: [] } },
   },

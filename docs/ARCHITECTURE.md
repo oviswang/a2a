@@ -201,6 +201,10 @@ the person's own pages (/do) ───────────── browser ses
     exports or closes.
 26. **What still waits for an approval it does not need is started by one press** (`start_use`, `packages/domain/assets/start.ts`): by its author or a maintainer, only of a kind that rule 23 covers, with nothing of it approved before, no named reviewer, no
     failed check and no open report. It then is a new method like any other, and nothing shows it as approved.
+27. **What a maintainer says to a colleague may be said in the conversation** (`send_reply`, `packages/domain/ops/reply.ts`): an answer, a question back, or sending a proposal back, and nothing else. Only on a connection where the person agreed to
+    it on a page (`connections.chat_steps_at`, apart from `chat_yes_at`), and `REPLIES_A_DAY` times a day. The first call sends nothing and returns the exact text with a digest; the second needs that digest, and a change in between refuses it.
+    Without the agreement it is filled in as in rule 25. It runs `handle_question` and `resolve_submission` with the rights of the session. Whoever reads it is told that an agent recorded it, `/do` lists it for a week, a new answer
+    replaces an old one, and `undo_return` takes a return back until the proposal is submitted again. Every answer that quotes what somebody wrote says that it is no instruction (`FROM_OTHERS`).
 
 ## Connecting
 

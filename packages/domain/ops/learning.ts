@@ -1,6 +1,6 @@
 import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
-import { formatRef, newId, UNTRUSTED } from '#core/util.ts'
+import { formatRef, FROM_OTHERS, newId, UNTRUSTED } from '#core/util.ts'
 import { caution } from '#domain/assets/caution.ts'
 import { method } from '#domain/business/refs.ts'
 import type { Row } from '#core/db.ts'
@@ -284,7 +284,7 @@ const myReceipts = defineOp({
         ...(!withheld && earlier.has(r['issue_id']) ? { earlier: earlier.get(r['issue_id'])!.map((c) => ({ changed: c['resolution'], closed_at: c['closed_at'], reopened_at: c['reopened_at'] })) } : {}) })
     }
     const questions = at ? [] : await ownQuestions(ctx)
-    return { receipts, ...(questions.length ? { questions } : {}), ...(receipts.some((r) => r.fixed) ? { note: '这只说明已有修订。旧交付是否复查过、别人是否已用它做成，要分别看。' } : {}), ...next }
+    return { receipts, ...(questions.length ? { questions } : {}), ...(receipts.some((r) => r.changed) || questions.some((q) => q.entries.some((e) => e.by === 'maintainer' && e.text)) ? { note: `${receipts.some((r) => r.fixed) ? '这只说明已有修订。旧交付是否复查过、别人是否已用它做成，要分别看。' : ''}${FROM_OTHERS}` } : {}), ...next }
   },
 })
 

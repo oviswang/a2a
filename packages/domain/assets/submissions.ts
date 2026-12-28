@@ -2,7 +2,7 @@
 import { defineOp, type Ctx, type Op } from '#core/types.ts'
 import type { Row } from '#core/db.ts'
 import { fail, notFound } from '#core/errors.ts'
-import { brief, COPIES_REMAIN, doUrl, formatRef, newId, parseRef } from '#core/util.ts'
+import { brief, COPIES_REMAIN, doUrl, formatRef, FROM_OTHERS, newId, parseRef } from '#core/util.ts'
 import { restsOn, type Kind } from '#contracts/kinds.ts'
 import { authorHidden, isKeeper, maintains, mayDecide, OPENED, OPENS, rightsNarrowed, type Node } from '../access.ts'
 import { addLink, ifVisible, lockGraph, visibleNode } from '../capabilities/graph.ts'
@@ -75,7 +75,7 @@ const get = defineOp<{ submission_id: string }, unknown>({
     for (const r of new Set(named)) if (!known.has(r) && !await refReadable(ctx, r)) hidden.add(r)
     const open = s['status'] === 'submitted' && s['submitter_id'] !== ctx.user.id && await decides(ctx, s), seen = (ref: string | null) => (hidden.has(ref) ? null : ref), page = doUrl(ctx.env, `proposal/${s['submission_id']}`)
     const notices = [...(hidden.size ? [UNSEEN, ...(ctx.org.trusted ? open ? [UNSURE] : [] : [open ? `本人在网站上也许能看到它们。请本人打开这份提案，在那里决定：${page}` : `本人在网站上也许能看到它们。请本人打开这份提案，在那里查看：${page}`])] : []), ...(open && ctx.org.trusted && await ctx.tx.one(`SELECT 1 WHERE ${OPENED}`, [s['asset_id'], s['base_revision'] + 1, s['audience']]) ? [OPENS] : [])]
-    return { ...head(s, known), content: c, license_id: s['license_id'], export_allowed: s['export_allowed'], digest: s['digest'], source_ref: seen(s['source_ref']), regression_refs: s['regression_refs'].filter(seen), rollback_ref: seen(s['rollback_ref']), reason: s['reason'], corrected_kind: s['corrected_kind'], ...more, ...(notices.length ? { notices } : {}) }
+    return { ...head(s, known), content: c, license_id: s['license_id'], export_allowed: s['export_allowed'], digest: s['digest'], source_ref: seen(s['source_ref']), regression_refs: s['regression_refs'].filter(seen), rollback_ref: seen(s['rollback_ref']), reason: s['reason'], ...(s['resolved_by_chat'] ? { by_agent: true } : {}), corrected_kind: s['corrected_kind'], ...more, note: FROM_OTHERS, ...(notices.length ? { notices } : {}) }
   },
 })
 
@@ -137,12 +137,36 @@ const resolve = defineOp<Resolve, unknown>({
     const accepted = decision === 'accept' ? await accept(ctx, s) : null
     // After acceptance the version holds the body; only the counterexample behind a change is kept here.
     const kept = decision === 'return' ? s['content'] : accepted && s['content'].change ? { title: s['content'].title, change: s['content'].change } : null
-    const done = await ctx.tx.one(`UPDATE submissions SET status=$3, reason=$4, corrected_kind=$5, content=$6, result_revision=$7, version=version+1, resolved_at=$8, resolved_by=$9, reason_code=$10 WHERE org_id=$1 AND submission_id=$2 RETURNING *`,
-      [ctx.org.id, i.submission_id, status, i.reason, i.corrected_kind ?? null, kept && JSON.stringify(kept), accepted?.revision ?? null, ctx.now, ctx.user.id, i.reason_code ?? null])
+    const done = await ctx.tx.one(`UPDATE submissions SET status=$3, reason=$4, corrected_kind=$5, content=$6, result_revision=$7, version=version+1, resolved_at=$8, resolved_by=$9, reason_code=$10, resolved_by_chat=$11 WHERE org_id=$1 AND submission_id=$2 RETURNING *`,
+      [ctx.org.id, i.submission_id, status, i.reason, i.corrected_kind ?? null, kept && JSON.stringify(kept), accepted?.revision ?? null, ctx.now, ctx.user.id, i.reason_code ?? null, !!ctx.inChat])
     await ctx.audit(`submission.${status}`, accepted ? formatRef(s['asset_id'], accepted.revision) : `submission:${i.submission_id}`, { submission: i.submission_id })
     return { ...outcome(ctx, done!, accepted?.conflicts ?? []), ...(accepted?.skipped.length ? { skipped_readers: accepted.skipped, readers_notice: '这些读者已离开组织或无权查看原版本，没有授予访问。' } : {}) }
   },
 })
+/** For an agent that wants to send one back for this person: what would refuse it, as resolve_submission and its page do. */
+export async function mayReturn(ctx: Ctx, id: string, version: number, code: string | undefined): Promise<{ title: string }> {
+  const s = await load(ctx, id)
+  if (s['submitter_id'] === ctx.user.id) return fail('FORBIDDEN', '这是你自己提交的，不能由你退回。不要了可以用 withdraw_submission 撤回。')
+  if (!await decides(ctx, s)) return fail('FORBIDDEN', '只有这项资产的维护人或指定检查人可以处理。')
+  if (s['status'] !== 'submitted') return fail('CONFLICT', '提案已经处理过，请重新查看。')
+  if (s['version'] !== version) return fail('CONFLICT', '提案已有变化，请重新查看。')
+  if (s['purpose'] === 'change' && !code) return fail('INVALID', '退回或拒绝修改建议时，请用 reason_code 选明原因。')
+  return { title: s['content']?.title ?? s['kind'] }
+}
+/** Sent anew by its person since it was sent back, by the rule of becameHere(). */
+const AGAIN = `EXISTS (SELECT 1 FROM submissions n WHERE n.org_id=s.org_id AND n.submitter_id=s.submitter_id AND n.submitted_at>s.resolved_at AND (s.base_revision>0 AND n.asset_id=s.asset_id OR n.content->>'title'=s.content->>'title'))`
+/** By the rule of undoReturn(), for the page. */
+export const mayUndo = async (ctx: Ctx, id: string): Promise<boolean> => { const s = await load(ctx, id); return s['status'] === 'returned' && s['resolved_by'] === ctx.user.id && !s['corrected_kind'] && !!s['content'] && await decides(ctx, s) && !await ctx.tx.one(`SELECT 1 FROM submissions s WHERE s.org_id=app_org() AND s.submission_id=$1 AND ${AGAIN}`, [id]) }
+/** Whoever sent it back puts it back to waiting. Its content was kept. */
+export async function undoReturn(ctx: Ctx, id: string): Promise<{ submission_id: string; status: string; version: number }> {
+  const s = await load(ctx, id, true)
+  if (s['resolved_by'] !== ctx.user.id || s['status'] !== 'returned' || !await decides(ctx, s)) return fail('PRECONDITION', '只能收回自己做的退回，而且提案还没有被撤回。')
+  if (s['corrected_kind'] || !s['content']) return fail('PRECONDITION', '这份提案因为类型不对已经无效，不能恢复。请提交人重新提交。')
+  if (await ctx.tx.one(`SELECT 1 FROM submissions s WHERE s.org_id=app_org() AND s.submission_id=$1 AND ${AGAIN}`, [id])) return fail('PRECONDITION', '对方已经重新提交，不用再收回。请看新的那一份。')
+  const now = (await ctx.tx.one(`UPDATE submissions SET status='submitted', reason=NULL, reason_code=NULL, resolved_at=NULL, resolved_by=NULL, resolved_by_chat=false, version=version+1 WHERE org_id=app_org() AND submission_id=$1 RETURNING status, version`, [id]))!
+  await ctx.audit('submission.return_undone', `submission:${id}`)
+  return { submission_id: id, status: now['status'], version: now['version'] }
+}
 const outcome = (ctx: Ctx, s: Row, conflicts: unknown[]) => ({
   submission_id: s['submission_id'], status: s['status'], version: s['version'], corrected_kind: s['corrected_kind'],
   ...(s['result_revision'] ? { ref: formatRef(s['asset_id'], s['result_revision']), version_status: 'candidate', conflicts, notice: '已成为候选版本，通过独立真人复验后才能推荐。' } : {}),

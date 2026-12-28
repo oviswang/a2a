@@ -227,6 +227,7 @@ export const sayEnvironment = (s: string): string => plain(sayingEnvironment(s))
 
 /** Operations that change something or are sensitive, by title. `commit_share` has its own on the page. */
 export const TITLES: Record<string, string> = {
+  '答复同事，或退回提案': 'Answer a colleague, or send a proposal back', 收回一次退回: 'Undo sending a proposal back',
   让暂停的方法继续使用: 'Resume a held version',
   把还在等的用起来: 'Put in use what still waits', 检查和批准: 'Check and approve', 替所有者填好一件事: 'Fill in something for an owner to press',
   创建组织: 'Create an organization', 接受邀请: 'Accept an invitation', 拒绝邀请: 'Decline an invitation', 邀请成员: 'Invite a member', 撤销邀请: 'Withdraw an invitation', 调整成员权限: 'Change a member\'s permissions', 移除成员: 'Remove a member', 退出组织: 'Leave an organization', 选择内容由谁维护: 'Choose who looks after an item', 调整组织开关: 'Change organization switches',

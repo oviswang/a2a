@@ -77,7 +77,7 @@ export const learningSchemas: Record<string, OpDoc> = {
     }, { earlier: describe(arr(obj({ changed: nullable(str), closed_at: nullable(time), reopened_at: time })), 'What was said before it was opened again, oldest first') })) }, {
       note: str,
       questions: describe(arr(obj({ question_id: str, task_kind: str, audience: oneOf('maintainers', 'owners'), about_ref: nullable(versionRef), asked_at: time, status: oneOf('waiting', 'being_looked_at', 'needs_more', 'answered'), message: str,
-        ref: describe(nullable(versionRef), 'The method the answer names, while the caller may use it'), entries: arr(obj({ by: oneOf('you', 'maintainer'), what: str, text: describe(nullable(str), 'Null once it was erased, or while it is about a method the caller cannot see'), at: time }, { outcome: describe(str, 'Left out while it is about a method the caller cannot see') })) })), 'On the first page, only if there are any: the 50 newest questions the caller left with leave_question.'),
+        ref: describe(nullable(versionRef), 'The method the answer names, while the caller may use it'), entries: arr(obj({ by: oneOf('you', 'maintainer'), what: str, text: describe(nullable(str), 'Null once it was erased, or while it is about a method the caller cannot see'), at: time }, { outcome: describe(str, 'Left out while it is about a method the caller cannot see'), by_agent: describe(bool, 'Said in a conversation and recorded by an agent') })) })), 'On the first page, only if there are any: the 50 newest questions the caller left with leave_question.'),
     }),
     example: {
       input: {},

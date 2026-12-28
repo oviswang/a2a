@@ -15,7 +15,7 @@ import { EFFECTS } from '#domain/effects.ts'
 import { NOBODY, UNFINISHED } from '#domain/assets/share.ts'
 import { getOp } from '#domain/registry.ts'
 import type { Replaced } from '#core/place.ts'
-import { brief, isPrepared, PREPARED_STEP } from '#core/util.ts'
+import { brief, isPrepared, PREPARED_STEP, SEND_REPLY } from '#core/util.ts'
 import { AUDIENCES, type Audience } from '#contracts/kinds.ts'
 import { nameless } from '../agents.ts'
 import { telling } from '../answers.ts'
@@ -72,7 +72,7 @@ export const answered = (status: string, expiresAt: Date, now: Date, how?: Confi
 /** Someone who agreed too late must not read that they refused. */
 export const outcome = (status: string, wanted: Decision, how?: Confirmation['ended']): Outcome => (wanted === 'approve' && status === 'cancelled' && how === 'taken' ? REPLACED : wanted === 'approve' && status === 'cancelled' && how === 'changed' ? CHANGED : wanted === 'approve' && ['denied', 'cancelled'].includes(status) ? NOT_DONE : STATUS_TEXT[status]!)
 
-const operationOf = (c: Confirmation): string => (c.action === 'commit_share' ? '提交提案' : getOp(c.action === PREPARED_STEP ? String(c.preview?.['step'] ?? c.action) : c.action)?.title ?? c.action)
+const operationOf = (c: Confirmation): string => (c.action === 'commit_share' ? '提交提案' : getOp(c.action === PREPARED_STEP || c.action === SEND_REPLY ? String(c.preview?.['step'] ?? c.action) : c.action)?.title ?? c.action)
 const operation = (res: Response, c: Confirmation): string => { const o = operationOf(c); return inLang(res)(o, TITLES[o] ?? o) }
 const isText = (c: Confirmation): boolean => OWN_TEXTS.includes(c.action)
 /** The one text that goes to the team of A2A.FUN. The organization it was written in never reads it, so no page may name that as where it goes. */

@@ -2,7 +2,8 @@
 import type { Request, Response } from 'express'
 import { AppError } from '#core/errors.ts'
 import type { Env } from '#core/types.ts'
-import { previewSteps, takeStep, viewFilledIn, viewPeople } from '#domain/act.ts'
+import { viewConnections } from '#domain/connect.ts'
+import { previewStep, previewSteps, takeStep, viewFilledIn, viewPeople, viewQuestion, viewReply } from '#domain/act.ts'
 import type { Prepared } from '#ops/prepare.ts'
 import { forPage, html, strong, type Html } from '../html.ts'
 import { inLang, tagOf } from '../language.ts'
@@ -15,7 +16,7 @@ type Obj = Record<string, any>
 type Pieces = ReturnType<typeof pieces>
 interface Own { /** The preview of one or several invitations on one sheet. */ sheet: (res: Response, previews: Obj[], hours: number) => Obj; /** After inviting: the texts to pass on. */ invited: (res: Response, me: WebSession, org: string, done: Obj[]) => Promise<void>; /** What the highest of these rights allows, in words. */ means: (res: Response, permissions: string[]) => Html }
 
-export function filledIn(env: Env, { send, field, csrf }: PageKit, { notice, inOrg, shown, orAgain, go, more }: Pieces, own: Own) {
+export function filledIn(env: Env, { send, field, csrf }: PageKit, { notice, inOrg, ours, shown, said, orAgain, go, more }: Pieces, own: Own) {
   const REMOVES: Prepared[] = ['remove_member', 'request_org_closure']
   const yes = (res: Response, step: Prepared, n: number): string | Html => {
     const t = inLang(res)
@@ -74,5 +75,37 @@ export function filledIn(env: Env, { send, field, csrf }: PageKit, { notice, inO
     })
     return true
   }
-  return { page, press }
+  // ── What a maintainer dictated to a colleague, see ops/reply.ts ──
+  async function replyPage(res: Response, me: WebSession, id: string, tried?: Tried): Promise<boolean> {
+    const x = await viewReply(env, me.userId, id); if (!x) return false
+    const t = inLang(res), { step, input, place } = x, back = step === 'resolve_submission', ask = input['action'] === 'ask'
+    const no = html`<form method="post" action="/confirm/${id}">${csrf(me)}<input type="hidden" name="digest" value="${x.digest}"><div class="actions"><button class="plain" name="decision" value="deny">${t('先不发', 'Not now')}</button></div></form>`
+    let v: { preview: Obj; digest: string }
+    try { v = await previewStep(env, me.userId, place.id, step, input) } catch (why) {
+      if (!(why instanceof AppError) || why.code === 'INTERNAL') throw why
+      send(res, t('这一项现在不能确认', 'This cannot be confirmed now'), notice(res, { ...tried, error: why, was: () => '' }, html`${inOrg(res, place)}${no}`))
+      return true
+    }
+    // First what the colleague wrote, then what goes to them.
+    const about = back ? null : await viewQuestion(env, me.userId, input['question_id']), asked = about && !about.own ? (about.question['entries'] as Obj[]).filter((y) => y['by'] === 'asker' && y['text']) : []
+    const { 操作: _, 你写的内容: _w, 目标版本: _r, 一起处理的问题: others, ...p } = v.preview, answer = p['结果'] as string | undefined
+    send(res, back ? t('退回这份提案吗？', 'Send this proposal back?') : ask ? t('这样追问吗？', 'Ask this back?') : t('这样答复吗？', 'Send this answer?'), notice(res, tried, html`${inOrg(res, place)}<p>${t('你的智能体按你说的写好了。请核对，没有要填的。', 'Your agent wrote this down from what you said. Look it over. There is nothing to fill in.')}</p>
+      ${back ? html`<p>${strong(String(v.preview['title'] ?? ''), tagOf(res))} <a href="/do/proposal/${input['submission_id']}">${t('看全文', 'Read all of it')}</a></p>` : html`<h2>${t('同事的问题', 'What the colleague asked')}</h2>${asked.map((y) => html`<p>${said(y['text'])}</p>`)}`}
+      <h2>${t('对方会看到', 'What they will read')}</h2><div class="preview">${!back && answer && html`<p><strong>${ours(res, answer)}</strong></p>`}${back && input['reason_code'] && shown(res, { reason_code: input['reason_code'] })}${(input['text'] ?? input['reason']) && html`<p>${said(input['text'] ?? input['reason'])}</p>`}</div>
+      ${!!others?.length && html`<p>${t(z`这段答复会同时发给 ${others.length + 1} 个一起处理的问题。`, e`The same answer goes to all ${others.length + 1} questions that are dealt with together.`)}</p>`}
+      <form method="post">${csrf(me)}<input type="hidden" name="seen" value="${v.digest}"><div class="actions"><button name="step" value="yes">${back ? t('确认退回', 'Yes, send it back') : ask ? t('确认追问', 'Yes, ask') : t('确认答复', 'Yes, answer')}</button></div></form>${no}`))
+    return true
+  }
+  async function replyPress(req: Request, res: Response, me: WebSession, id: string): Promise<boolean> {
+    const x = await viewReply(env, me.userId, id); if (!x) return false
+    const t = inLang(res)
+    await orAgain(req, res, async (tried) => { if (!await replyPage(res, me, id, tried)) res.redirect(303, `/confirm/${id}`) }, async () => {
+      await takeStep(env, me.userId, x.place.id, x.step, x.input, { seen: field(req, 'seen'), once: id, prepared: id })
+      const offer = (await viewConnections(env, me.userId)).connections.some((c) => c['id'] === x.connection && c['ready'] && !c['chat_steps_at'])
+      send(res, x.step === 'resolve_submission' ? t('已退回', 'Sent back') : t('已发出', 'Sent'), offer ? html`<h2>${t('以后不用再打开网页？', 'No page next time?')}</h2><p>${t('同意以后，答复问题、追问和退回提案时，在对话里看过原文、说一声“好”就行。对方会看到是由智能体代为记录的。随时可以在“我的连接”关闭。', 'If you agree, it is enough to read the text in the conversation and say yes there when you answer a question, ask back or send a proposal back. They see that an agent recorded it. You can switch this off at any time under “My connections”.')}</p>
+        <form method="post" action="/connections">${csrf(me)}<input type="hidden" name="back" value="confirm"><input type="hidden" name="connection" value="${x.connection}"><div class="actions"><button name="change" value="replies_on">${t('以后在对话里确认', 'Confirm in the chat')}</button></div></form><p class="muted">${t('不需要的话，关闭这个页面就可以。', 'If you do not want that, just close this page.')}</p>` : nothingMore(tagOf(res)))
+    })
+    return true
+  }
+  return { page: async (res: Response, me: WebSession, id: string) => await page(res, me, id) || replyPage(res, me, id), press: async (req: Request, res: Response, me: WebSession, id: string) => await press(req, res, me, id) || replyPress(req, res, me, id) }
 }
