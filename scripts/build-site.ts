@@ -134,7 +134,7 @@ const OPTIONAL = /^text\.(.*-en|headline-stop|legal-in)$/
 /** What a visitor is told to press, to choose or to open on the pages of the service, as it is called there. A text says `“{press_join}”[ (its meaning)]`: what stands in square brackets is left out once that page speaks the reader's language. */
 const NAMES: Record<string, [zh: string, en: string]> = {
   press_join: ['加入', 'Join'], press_allow: ['连接，并自动查找方法（推荐）', 'Connect with automatic lookup'], press_only: ['只连接，需要时我再让它找', 'Connect only, ask when needed'], press_another: ['换一个账号', 'Use another account'], press_invite: ['邀请成员、调整权限', 'Invite and set permissions'], press_new: ['创建新组织并固定使用它', 'Create a new organization and always use it'],
-  page_connections: ['我的连接', 'My connections'], page_do: ['等你处理的事', 'Waiting for you'], role_maintainer: ['维护人', 'Maintainer'],
+  page_connections: ['我的连接', 'My connections'], page_do: ['等你处理的事', 'Waiting for you'],
 }
 /** The texts that are nothing but the name of such a page. Until the page speaks the language they are ours to translate. */
 const TITLES: Record<string, string> = { connections: 'page_connections', 'do-link': 'page_do' }

@@ -522,7 +522,7 @@ const CONTROLS = {
   access_paused: ['只允许所有者进入', 'Shuts everyone but owners out of this organization, reading included, for example while members and rights are checked after a restore. Leaving still works.'],
   exports_paused: ['暂停导出', 'Stops new exports and downloads.'], connectors_paused: ['暂停业务连接', 'Stops business connectors.'],
   auto_archive: ['自动归档业务记录', 'Allows authorized business records to be archived automatically. Off by default. While off, records that arrive are kept waiting and are not applied; switching it on applies them.'],
-  auto_suggest: ['成员自动查找', 'Allows members\' agents to look up approved methods and to register their use by themselves, once each member agreed for their own client. An owner can also switch it on manage_url.'], background_notices: ['后台通知', 'Allows background notices. Off by default.'],
+  auto_suggest: ['成员自动查找', 'Allows members\' agents to look up methods and to register their use by themselves, once each member agreed for their own client. An owner can also switch it on manage_url.'], background_notices: ['后台通知', 'Allows background notices. Off by default.'],
 } as const
 type Control = keyof typeof CONTROLS
 /** `opens` is set by the preview, never by the caller: what the owner was told would be allowed. */

@@ -7,6 +7,10 @@
 - A malicious program on your own computer can pose as the A2A Companion when it asks for access. The page explains what that would mean and you decide, but it cannot tell the difference.
 - Some rare steps have no page yet and need the A2A Companion. They are listed [below](#what-needs-the-a2a-companion-for-now). An owner without it cannot pause writes or exports in an emergency; the operator can stop writes, but only for every organization at once.
 - An organization cannot require that its members read a text on their own computer before it is sent. That happens only with the A2A Companion, and using it is an agreement among the members: the service does not check it. Pausing writes stops everybody, those with the Companion too.
+- An ordinary method works for the whole organization before anybody checked it. The checks at that moment find secrets, copies and programs that would run, never whether the method is right. It is marked as new until two colleagues say that it worked, and a wrong one may be used a few times before somebody says so. An owner can switch back to approval first.
+- Whether a method is ordinary depends on its kind and on what the author's agent says about it. A price or a company rule that was kept as an ordinary method works at once too; the page asks the author not to do that.
+- Somebody who agreed to say yes in the conversation relies on their agent to report that yes truthfully. It counts only for ordinary methods, ten a day, and can be switched off on “My connections”. A method that was kept by mistake can be taken back, but not what colleagues already read.
+- One colleague who says that a method is wrong holds it for everybody until its author or a maintainer looks.
 - Members see that somebody independent checked a method, but not who. Maintainers see the name, unless they wrote part of it.
 - The record of who has seen what others said about a version is deleted after 365 days, like the record of who read what. If the version is still not approved by then, a check by such a person counts as independent again.
 - The general review standard covers only basics, such as whether somebody else can follow the steps. It is weaker than a standard written for the job. A version checked only by it says so.
@@ -52,6 +56,10 @@ These steps have no page, and a direct connection refuses them. They work in Cla
 - 你电脑上的恶意程序可以冒充 A2A Companion（个人端）请求授权。网页会说明后果并由你决定，但不能识别它。
 - 有些很少用到的步骤还没有网页，需要 A2A Companion，[下面](#目前只能通过-a2a-companion-做的)全部列出。没有它的所有者，紧急时不能暂停写入或导出；运营方可以停止写入，但会同时停止所有组织的。
 - 组织不能要求成员先在自己的电脑上看过全文再发出。只有 A2A Companion 会这样做，而用不用它是成员之间的约定，服务不检查。暂停写入会让所有人都不能写，用 A2A Companion 的人也一样。
+- 普通方法在有人检查之前，全组织就能用。留下时的自动检查只找密钥、重复内容和会自动运行的程序，判断不了方法对不对。两位同事说有效之前，它一直标着“新方法”；不对的方法，可能要被用过几次才有人指出。所有者可以改回先批准、后使用。
+- 一个方法算不算普通，看它的类型，以及作者的智能体怎么说明它。把价格或公司规定当普通方法留下，也会马上生效；网页会提醒作者不要这样做。
+- 同意“以后在对话里确认”的人，要靠自己的智能体如实转达那句“好”。它只对普通方法有效，每天最多十个，随时可以在“我的连接”里关闭。留错的方法可以撤回，同事已经读到的内容收不回来。
+- 只要有一位同事说方法不对，它就会对所有人暂停，直到作者或维护人看过。
 - 成员能看到一个方法有人独立检查过，但看不到是谁。维护人能看到名字，除非自己参与写过。
 - 谁看过别人对某个版本的意见，这份记录和阅读记录一样，在 365 天后删除。到那时版本还没有批准的，这个人之后的检查会重新算作独立检查。
 - 通用检查标准只看基本要求，例如别人能不能照着做。它不如专为这项工作写的标准严格。只按它检查过的版本会写明这一点。

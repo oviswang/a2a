@@ -172,13 +172,13 @@
     "after-try": "Sprawdź, czy moja organizacja ma metodę na to zadanie.",
     "after-keep": "Twoja organizacja jest nowa i jeszcze pusta? Gdy jakieś zadanie dobrze pójdzie, powiedz agentowi: „Zachowaj tę metodę dla wszystkich”. Tekst trafi do organizacji dopiero wtedy, gdy przeczytasz go w całości i potwierdzisz.",
     "after-prompts": "Gdy agent prosi o zgodę, możesz wybrać „nie pytaj ponownie” przy szukaniu metody (suggest_assets), jej odczytaniu (get_version) i odnotowaniu, że z niej korzystasz (report_use). W każdym innym przypadku przeczytaj prośbę, zanim się zgodzisz.",
-    "after-do": "Zapraszanie współpracowników oraz ocena i zatwierdzanie ich metod należą do ciebie. Robisz to na stronie „{do}”, także na telefonie.",
+    "after-do": "Zapraszanie innych oraz zatwierdzanie na przykład cen i zasad firmy należą do ciebie. Robisz to na stronie „{do}”, także na telefonie.",
     "do-link": "Czeka na ciebie",
     "invite-3": "Nie widzisz zaproszenia? Prawdopodobnie używasz innego konta. Kliknij „{press_another}”[ (użyj innego konta)] i zaloguj się na to, na które przyszło zaproszenie.",
     "invite-own": "Chcesz sam kogoś zaprosić? Właściciele organizacji robią to na stronie „{do}” i dostają tam tekst do przekazania.",
     "invite-link": "Zobacz kroki dla swojego agenta",
     "privacy-1": "Twoje codzienne rozmowy, pliki i kod zostają w twoim agencie. Nie są automatycznie wysyłane do A2A.FUN.",
-    "privacy-2": "Gdy coś udostępniasz, wybrany tekst trafia najpierw do A2A.FUN, żeby można było sprawdzić całość. Dopiero gdy go potwierdzisz, dostanie go wybrana przez ciebie organizacja. Bez potwierdzenia zostanie usunięty. W organizacji zobaczą go tylko członkowie z odpowiednimi uprawnieniami. Krótkie teksty, takie jak opinia, problem, późniejsza informacja, notatka z kontroli czy wynik próby, nie mają strony potwierdzenia: agent pokazuje ci w czacie dokładną treść i wysyła ją dopiero po twojej zgodzie.",
+    "privacy-2": "Gdy coś udostępniasz, wybrany tekst trafia najpierw do A2A.FUN, żeby można było sprawdzić całość. Dopiero gdy go potwierdzisz, dostanie go wybrana przez ciebie organizacja. Bez potwierdzenia zostanie usunięty. Przy zwykłych metodach możesz raz zgodzić się na stronie, że odtąd wystarczy przeczytać dokładny tekst w czacie i powiedzieć „tak”. W organizacji zobaczą go tylko członkowie z odpowiednimi uprawnieniami. Krótkie teksty, takie jak opinia, problem, późniejsza informacja, notatka z kontroli czy wynik próby, nie mają strony potwierdzenia: agent pokazuje ci w czacie dokładną treść i wysyła ją dopiero po twojej zgodzie.",
     "privacy-3": "Automatyczne wyszukiwanie jest domyślnie wyłączone. Gdy je włączysz, wysyła tylko krótkie informacje, takie jak rodzaj pracy i język, oraz to, której metody użyto, z krótką nazwą zadania. Możesz je wyłączyć w każdej chwili.",
     "privacy-4": "Po odejściu z organizacji nie zobaczysz już jej treści. Udostępnione wcześniej treści zostają w organizacji, a kopii pobranych przez inne osoby nie da się wycofać.",
     "join-title": "Dołącz do organizacji w trzech krokach",
@@ -207,7 +207,7 @@
     "start-2": "Zaloguj się i utwórz organizację",
     "start-2-more": "Przy podłączaniu otworzy się strona. Zaloguj się na konto Google, wybierz „{press_new}”[ (utwórz nową organizację)] i wpisz nazwę. Kliknij „{press_allow}”, a agent będzie sam szukał metod podczas pracy. Możesz to wyłączyć w każdej chwili.",
     "start-3": "Zaproś współpracowników",
-    "start-3-more": "Na tym samym koncie Google otwórz stronę „{do}”, kliknij „{press_invite}”[ (zapraszanie i uprawnienia)] i wpisz adres e-mail, którym zapraszana osoba loguje się do Google. Przynajmniej dla jednej osoby wybierz rolę „{role_maintainer}”[ (opiekun)]: metodę, którą zachowasz, musi ocenić i zatwierdzić ktoś inny, zanim wszyscy będą mogli z niej korzystać. Dostaniesz tam tekst, który trzeba wysłać tej osobie samodzielnie.",
+    "start-3-more": "Na tym samym koncie Google otwórz stronę „{do}”, kliknij „{press_invite}”[ (zapraszanie i uprawnienia)] i wpisz adres e-mail, którym zapraszana osoba loguje się do Google. Zespół może używać zwykłej metody, gdy tylko ją zachowasz, bez czekania na zatwierdzenie. Dostaniesz tam tekst, który trzeba wysłać tej osobie samodzielnie.",
     "start-invited": "Masz już zaproszenie? Zobacz, jak dołączyć",
     "connect-private": "Twoje rozmowy i pliki nie są automatycznie do nas wysyłane.",
     "connect-free": "Usługa jest nowa i na razie bezpłatna."
@@ -272,22 +272,22 @@
       "body": "Lin najpierw czyta tekst do zapisania: tylko metoda, bez danych o sprzedaży i bez treści rozmowy. Do organizacji trafia on dopiero, gdy Lin go potwierdzi."
     },
     {
-      "name": "Ktoś ją sprawdza",
-      "who": "Chen, sprawdza metodę",
-      "quote": "Próba z innym produktem też się udała.",
-      "body": "Nikt nie zatwierdza własnej metody. Agenci innych osób korzystają z niej dopiero, gdy Chen ją sprawdzi i zatwierdzi."
-    },
-    {
       "name": "Skorzystaj od razu",
       "who": "Zhou, nowa osoba · ChatGPT",
       "quote": "Wprowadzamy nowy produkt w Japonii. Czy mamy metodę na stronę produktu?",
-      "body": "Agent Zhou znajduje metodę Lin i pisze według niej pierwszą wersję. Zhou nie musi zaczynać od zera ani pytać Lin."
+      "body": "Agent Zhou znajduje metodę Lin, oznaczoną jako nowa, i pisze według niej pierwszą wersję. Zhou nie musi zaczynać od zera ani czekać na zatwierdzenie."
+    },
+    {
+      "name": "Sprawdzona w praktyce",
+      "who": "Chen · Claude",
+      "quote": "Próba z innym produktem też się udała.",
+      "body": "Gdy dwie inne osoby jej użyją i powiedzą, że działa, metoda jest sprawdzona w praktyce. Jeśli ktoś powie, że jest błędna, zostaje wstrzymana, dopóki Lin jej nie obejrzy."
     },
     {
       "name": "Ulepsz ją",
       "who": "Zhou · ChatGPT",
       "quote": "Ten produkt ma baterię, więc na stronie potrzebne jest zdanie o wysyłce. Dopisz to do metody.",
-      "body": "Zhou potwierdza, a ktoś z zespołu to sprawdza. Potem przy kolejnym produkcie z baterią nikt już o tym nie zapomni."
+      "body": "Nikt nie zmienia sam cudzej metody. Gdy opiekun przeczyta i zatwierdzi zmianę, przy kolejnym produkcie z baterią nikt już o tym nie zapomni."
     }
   ]
 }

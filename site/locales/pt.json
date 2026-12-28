@@ -172,13 +172,13 @@
     "after-try": "Veja se a minha organização tem um método para este trabalho.",
     "after-keep": "Sua organização é nova e ainda não tem métodos? Quando um trabalho der certo, diga ao seu agente: “Guarde para todos como acabei de fazer isto.” O texto só vai para a organização depois que você ler tudo e confirmar.",
     "after-prompts": "Quando seu agente pedir sua permissão, você pode escolher “não perguntar de novo” para buscar um método (suggest_assets), ler o método (get_version) e registrar que você o usou (report_use). Para todo o resto, leia cada pedido antes de aceitar.",
-    "after-do": "É você quem convida colegas, e revisa e aprova os métodos que eles guardam, na página “{do}”. Ela também funciona no celular.",
+    "after-do": "É você quem convida colegas e aprova coisas como preços e regras da empresa, na página “{do}”. Ela também funciona no celular.",
     "do-link": "Aguardando você",
     "invite-3": "O convite não aparece? Provavelmente você fez login com outra conta. Clique em “{press_another}”[ (usar outra conta)] e faça login com a que recebeu o convite.",
     "invite-own": "Quer convidar alguém? Os proprietários de uma organização fazem isso na página “{do}” e recebem lá um texto para repassar.",
     "invite-link": "Ver os passos para o seu agente",
     "privacy-1": "Suas conversas, seus arquivos e seu código do dia a dia ficam no seu próprio agente. Eles não são enviados automaticamente ao A2A.FUN.",
-    "privacy-2": "Quando você compartilha algo, o texto escolhido chega primeiro ao A2A.FUN para que você confira tudo. Ele só passa para a organização que você escolheu depois que você confirma; caso contrário, é apagado. Dentro da organização, só os membros com permissão podem ver. Textos curtos, como um comentário, um problema, um acompanhamento, uma nota de checagem ou o resultado de um teste, não têm página de confirmação: seu agente mostra as palavras exatas no chat e só envia depois do seu sim.",
+    "privacy-2": "Quando você compartilha algo, o texto escolhido chega primeiro ao A2A.FUN para que você confira tudo. Ele só passa para a organização que você escolheu depois que você confirma; caso contrário, é apagado. Para métodos comuns, você pode concordar uma vez, em uma página, que dali em diante basta ler o texto exato no chat e dizer sim. Dentro da organização, só os membros com permissão podem ver. Textos curtos, como um comentário, um problema, um acompanhamento, uma nota de checagem ou o resultado de um teste, não têm página de confirmação: seu agente mostra as palavras exatas no chat e só envia depois do seu sim.",
     "privacy-3": "A busca automática vem desativada por padrão. Quando está ativada, ela envia apenas informações curtas, como o tipo de trabalho e o idioma, e também qual método foi usado, com um nome curto da tarefa. Você pode desativá-la a qualquer momento.",
     "privacy-4": "Depois de sair de uma organização, você não pode mais ver o conteúdo dela. O que você já compartilhou continua na organização, e as cópias que outras pessoas baixaram não podem ser recolhidas.",
     "join-title": "Entre em uma organização em três passos",
@@ -207,7 +207,7 @@
     "start-2": "Faça login e crie uma organização",
     "start-2-more": "Ao conectar, uma página se abre. Faça login com o Google, escolha “{press_new}”[ (criar uma nova organização)] e digite um nome. Clique em “{press_allow}” e seu agente buscará métodos por conta própria enquanto você trabalha. Você pode desativar isso a qualquer momento.",
     "start-3": "Convide seus colegas",
-    "start-3-more": "Abra a página “{do}” com a mesma conta do Google, clique em “{press_invite}”[ (convidar)] e digite o e-mail que seu colega usa para fazer login no Google. Escolha “{role_maintainer}”[ (responsável)] para pelo menos uma pessoa: os métodos que você guarda precisam ser revisados e aprovados por outra pessoa antes que todos possam usá-los. A página mostra um texto para você enviar ao seu colega.",
+    "start-3-more": "Abra a página “{do}” com a mesma conta do Google, clique em “{press_invite}”[ (convidar)] e digite o e-mail que seu colega usa para fazer login no Google. Os colegas podem usar um método comum assim que você o guarda, sem esperar uma aprovação. A página mostra um texto para você enviar ao seu colega.",
     "start-invited": "Já recebeu um convite? Veja como entrar",
     "connect-private": "Suas conversas e seus arquivos não são enviados automaticamente para nós.",
     "connect-free": "O serviço é novo e, por enquanto, gratuito."
@@ -272,22 +272,22 @@
       "body": "Lin lê primeiro o que vai ser guardado: só o método, sem números de vendas nem conversa. Só vai para a organização depois que Lin confirma."
     },
     {
-      "name": "Um colega revisa",
-      "who": "Chen, responsável pela revisão",
-      "quote": "Testei com outro produto e também funcionou.",
-      "body": "Ninguém aprova o próprio método. Os agentes dos colegas só usam o método depois que Chen revisa e aprova."
-    },
-    {
       "name": "Usar na hora",
       "who": "Zhou, novo colega · ChatGPT",
       "quote": "Vamos lançar um produto novo no Japão. Temos um método para escrever a página do produto?",
-      "body": "O agente de Zhou encontra o método de Lin e escreve com ele um primeiro rascunho. Zhou não precisa começar do zero nem perguntar a Lin."
+      "body": "O agente de Zhou encontra o método de Lin, marcado como novo, e escreve com ele um primeiro rascunho. Zhou não precisa começar do zero nem esperar uma aprovação."
+    },
+    {
+      "name": "Comprovado pelo uso",
+      "who": "Chen · Claude",
+      "quote": "Testei com outro produto e também funcionou.",
+      "body": "Quando dois colegas usaram e disseram que funcionou, o método fica comprovado. Se alguém disser que está errado, ele fica suspenso até Lin olhar."
     },
     {
       "name": "Melhorar o método",
       "who": "Zhou · ChatGPT",
       "quote": "Este tem bateria, então a página precisa de uma frase sobre o envio. Inclua isso no método.",
-      "body": "Zhou confirma, e um colega revisa e aprova. Assim, a próxima pessoa com um produto com bateria não vai esquecer."
+      "body": "Ninguém muda sozinho o método de um colega. Depois que um responsável lê e aprova a mudança, a próxima pessoa com um produto com bateria não vai esquecer."
     }
   ]
 }

@@ -30,7 +30,7 @@ test('every link to a page of the service carries the language of the page it st
 
 /** Where a visitor is told what to press, as it is called in the source of the service. */
 const SAID = [['join/', '加入', 'Join'], ['join/', '连接，并自动查找方法（推荐）', 'Connect with automatic lookup'], ['join/', '换一个账号', 'Use another account'], ['join/', '只连接，需要时我再让它找', 'Connect only, ask when needed'],
-  ['', '创建新组织并固定使用它', 'Create a new organization and always use it'], ['', '连接，并自动查找方法（推荐）', 'Connect with automatic lookup'], ['', '邀请成员、调整权限', 'Invite and set permissions'], ['', '维护人', 'Maintainer']] as const
+  ['', '创建新组织并固定使用它', 'Create a new organization and always use it'], ['', '连接，并自动查找方法（推荐）', 'Connect with automatic lookup'], ['', '邀请成员、调整权限', 'Invite and set permissions']] as const
 const curly = (s: string): string => s.replace("'", '’')
 
 test('buttons are quoted by the names they have on the pages of the service, in the language that these are shown in', () => {
@@ -53,7 +53,7 @@ function german(names?: Record<string, string>): string {
   const file = join(root, 'apps/service/texts.ts'), source = readFileSync(file, 'utf8'), less = source.replace(/(export const offered = new Set<Tag>\(\[[^\]]*)'de', /, '$1')
   assert.notEqual(less, source); writeFileSync(file, less); return root
 }
-const GERMAN = { 'Join': 'Mitmachen', 'Connect with automatic lookup': 'Verbinden erlauben', 'Use another account': 'Mit anderem Konto', 'Connect only, ask when needed': 'Beim Arbeiten nachsehen', 'Create a new organization and always use it': 'Neu anlegen', 'Invite and set permissions': 'Leute einladen', 'Maintainer': 'Betreuung', 'My connections': 'Verbundene Agenten', 'Waiting for you': 'Zu erledigen' }
+const GERMAN = { 'Join': 'Mitmachen', 'Connect with automatic lookup': 'Verbinden erlauben', 'Use another account': 'Mit anderem Konto', 'Connect only, ask when needed': 'Beim Arbeiten nachsehen', 'Create a new organization and always use it': 'Neu anlegen', 'Invite and set permissions': 'Leute einladen', 'My connections': 'Verbundene Agenten', 'Waiting for you': 'Zu erledigen' }
 
 test('once a language is offered on the pages of the service, the site takes the names from its catalogue, without the English and what explained it', () => {
   const root = german(GERMAN), dir = join(root, 'out'), run = buildSite('production', dir, env, root); assert.equal(run.code, 0, run.stderr)

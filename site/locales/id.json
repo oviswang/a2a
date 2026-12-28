@@ -172,13 +172,13 @@
     "after-try": "Coba lihat apakah organisasi saya punya metode untuk pekerjaan ini.",
     "after-keep": "Organisasi Anda baru dibuat dan belum punya metode? Setelah satu pekerjaan berjalan baik, katakan kepada agen AI: “Simpan cara yang barusan ini untuk semua orang.” Metode itu baru masuk ke organisasi setelah Anda membaca seluruh isinya dan mengonfirmasi.",
     "after-prompts": "Saat agen AI meminta izin Anda, Anda boleh memilih “jangan tanya lagi” untuk mencari metode (suggest_assets), membacanya (get_version), dan mencatat metode yang dipakai (report_use). Untuk yang lain, periksa setiap permintaan sebelum menyetujuinya.",
-    "after-do": "Mengundang rekan kerja, serta memeriksa dan menyetujui metode yang mereka simpan, Anda lakukan sendiri di halaman “{do}”. Bisa juga lewat ponsel.",
+    "after-do": "Mengundang rekan kerja, serta menyetujui hal seperti harga dan aturan perusahaan, Anda lakukan sendiri di halaman “{do}”. Bisa juga lewat ponsel.",
     "do-link": "Menunggu Anda",
     "invite-3": "Undangan tidak ditemukan? Kemungkinan Anda login dengan akun lain. Tekan “{press_another}”[ (pakai akun lain)], lalu login dengan akun yang diundang.",
     "invite-own": "Ingin mengundang seseorang? Pemilik organisasi melakukannya di halaman “{do}” dan mendapat teks untuk diteruskan.",
     "invite-link": "Lihat langkah agen AI Anda",
     "privacy-1": "Percakapan, file, dan kode Anda sehari-hari tetap berada di agen AI Anda sendiri. Semua itu tidak dikirim ke A2A.FUN secara otomatis.",
-    "privacy-2": "Saat Anda membagikan sesuatu, teks yang Anda pilih lebih dulu masuk ke A2A.FUN agar Anda bisa memeriksa semuanya. Teks itu baru diteruskan ke organisasi pilihan Anda setelah Anda mengonfirmasi; jika tidak, teks itu dihapus. Di dalam organisasi, hanya anggota yang punya izin yang bisa melihatnya. Teks singkat seperti masukan, masalah, tindak lanjut, catatan pemeriksaan, atau hasil uji coba tidak punya halaman konfirmasi: agen AI Anda menampilkan kata-kata persisnya di percakapan dan baru mengirimnya setelah Anda berkata ya.",
+    "privacy-2": "Saat Anda membagikan sesuatu, teks yang Anda pilih lebih dulu masuk ke A2A.FUN agar Anda bisa memeriksa semuanya. Teks itu baru diteruskan ke organisasi pilihan Anda setelah Anda mengonfirmasi; jika tidak, teks itu dihapus. Untuk metode biasa, Anda bisa menyetujui satu kali di sebuah halaman bahwa selanjutnya cukup membaca teks persisnya di percakapan lalu berkata ya. Di dalam organisasi, hanya anggota yang punya izin yang bisa melihatnya. Teks singkat seperti masukan, masalah, tindak lanjut, catatan pemeriksaan, atau hasil uji coba tidak punya halaman konfirmasi: agen AI Anda menampilkan kata-kata persisnya di percakapan dan baru mengirimnya setelah Anda berkata ya.",
     "privacy-3": "Secara bawaan, pencarian metode otomatis tidak aktif. Jika diaktifkan, yang dikirim hanya informasi singkat seperti jenis pekerjaan dan bahasa, serta metode mana yang dipakai beserta nama tugas yang singkat. Anda bisa mematikannya kapan saja.",
     "privacy-4": "Setelah keluar dari organisasi, Anda tidak bisa lagi melihat isinya. Yang sudah Anda bagikan tetap ada di organisasi, dan salinan yang sudah diunduh orang lain tidak bisa ditarik kembali.",
     "join-title": "Gabung ke organisasi dalam tiga langkah",
@@ -207,7 +207,7 @@
     "start-2": "Login dan buat organisasi",
     "start-2-more": "Saat dihubungkan, sebuah halaman terbuka. Login dengan Google, pilih “{press_new}”[ (buat organisasi baru dan selalu pakai organisasi itu)], lalu isi namanya. Tekan “{press_allow}”, lalu agen AI akan mencari metode dengan sendirinya saat Anda bekerja. Anda bisa mematikannya kapan saja.",
     "start-3": "Undang rekan kerja",
-    "start-3-more": "Buka halaman “{do}” dengan akun Google yang sama, tekan “{press_invite}”[ (undang anggota dan atur izin)], lalu isi alamat email yang dipakai rekan Anda untuk login dengan Google. Pilih “{role_maintainer}”[ (pengelola)] untuk setidaknya satu orang: metode yang Anda simpan harus diperiksa dan disetujui orang lain dulu sebelum bisa dipakai semua orang. Di sana Anda mendapat teks undangan untuk Anda kirim sendiri.",
+    "start-3-more": "Buka halaman “{do}” dengan akun Google yang sama, tekan “{press_invite}”[ (undang anggota dan atur izin)], lalu isi alamat email yang dipakai rekan Anda untuk login dengan Google. Rekan kerja bisa memakai metode biasa begitu Anda menyimpannya, tanpa menunggu persetujuan. Di sana Anda mendapat teks undangan untuk Anda kirim sendiri.",
     "start-invited": "Sudah diundang? Lihat cara bergabung",
     "connect-private": "Percakapan dan file Anda tidak dikirim ke kami secara otomatis.",
     "connect-free": "Layanan ini masih baru dan saat ini gratis."
@@ -272,22 +272,22 @@
       "body": "Lin membaca dulu teks yang akan disimpan: hanya caranya, tanpa data penjualan dan tanpa isi percakapan. Teks itu baru masuk ke organisasi setelah Lin mengonfirmasi."
     },
     {
-      "name": "Diperiksa rekan",
-      "who": "Chen, pemeriksa",
-      "quote": "Saya coba untuk produk lain, ternyata cocok juga.",
-      "body": "Tidak ada yang boleh menyetujui metodenya sendiri. Setelah Chen memeriksa dan menyetujuinya, barulah agen AI rekan-rekan memakai metode itu."
-    },
-    {
       "name": "Langsung dipakai",
       "who": "Zhou, rekan baru · ChatGPT",
       "quote": "Kita mau menjual produk baru di Jepang. Ada metode untuk menulis halaman produknya?",
-      "body": "Agen AI Zhou menemukan metode Lin dan menulis draf pertama dengan cara itu. Zhou tidak perlu mulai dari nol atau bertanya kepada Lin."
+      "body": "Agen AI Zhou menemukan metode Lin, yang ditandai baru, dan menulis draf pertama dengan cara itu. Zhou tidak perlu mulai dari nol atau menunggu persetujuan."
+    },
+    {
+      "name": "Terbukti lewat pemakaian",
+      "who": "Chen · Claude",
+      "quote": "Saya coba untuk produk lain, ternyata cocok juga.",
+      "body": "Setelah dua rekan memakainya dan mengatakan berhasil, metode itu terbukti. Jika ada yang mengatakan salah, metode ditahan sampai Lin melihatnya."
     },
     {
       "name": "Makin baik",
       "who": "Zhou · ChatGPT",
       "quote": "Produk ini pakai baterai, jadi perlu satu kalimat tentang pengiriman. Tolong tambahkan ke metodenya.",
-      "body": "Zhou mengonfirmasi, lalu seorang rekan memeriksanya. Begitu lolos, orang berikutnya yang menulis tentang produk berbaterai tidak akan melewatkannya."
+      "body": "Tidak ada yang mengubah metode rekannya sendirian. Setelah pengelola membaca dan menyetujui perubahannya, orang berikutnya yang menulis tentang produk berbaterai tidak akan melewatkannya."
     }
   ]
 }

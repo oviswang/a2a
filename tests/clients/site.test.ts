@@ -56,7 +56,7 @@ test('[W01] homepage keeps its lines and the brand sentence opens the four-step 
 
     const steps = page.locator('#stages [role=tab]')
     assert.equal(await steps.count(), 4)
-    for (const [i, quote] of ['留给大家', '换了一款产品来试', '新品要上日本站', '带电池'].entries()) {
+    for (const [i, quote] of ['留给大家', '新品要上日本站', '换了一款产品来试', '带电池'].entries()) {
       if (i) await page.locator('#next').press('Enter')
       assert.equal(await steps.nth(i).getAttribute('aria-selected'), 'true')
       assert.match(await page.locator('.step:not([hidden]) strong').textContent(), new RegExp(quote))

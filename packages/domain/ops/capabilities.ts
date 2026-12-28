@@ -63,7 +63,7 @@ async function saveVersion(ctx: Ctx, i: VersionInput, revision: number) {
 
 const createCapability = defineOp<VersionInput, unknown>({
   name: 'create_capability', title: '新建能力', scope: 'org', write: true, allow: KEEPERS, sensitive: true,
-  description: 'Use when a maintainer wants to bundle approved methods, rules and evidence into a new reusable capability. Returns revision 1 as a candidate. It is not verified and not recommended until someone independent reviews it and a maintainer confirms with set_default.',
+  description: 'Use when a maintainer wants to bundle methods, rules and evidence into a new reusable capability. Returns revision 1 as a candidate. It is not verified and not recommended until someone independent reviews it and a maintainer confirms with set_default.',
   input: object(VERSION, ['capability_id', 'title', 'scope', 'applicability', 'required']),
   handler: async (ctx, i) => {
     await lockGraph(ctx)

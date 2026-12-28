@@ -172,13 +172,13 @@
     "after-try": "Xem giúp tôi tổ chức của tôi có cách làm nào phù hợp với việc này không.",
     "after-keep": "Tổ chức vừa tạo, chưa có cách làm nào? Khi làm xong việc gì đó và thấy ổn, hãy nói với AI agent: “Lưu lại cách vừa làm cho mọi người cùng dùng.” Nội dung chỉ được chuyển tới tổ chức sau khi bạn đã đọc toàn bộ và xác nhận.",
     "after-prompts": "Khi AI agent xin phép, bạn có thể chọn “không hỏi lại” cho việc tìm cách làm (suggest_assets), đọc cách làm (get_version) và ghi nhận cách làm đã dùng (report_use). Với những việc khác, hãy xem kỹ từng yêu cầu rồi mới đồng ý.",
-    "after-do": "Bạn tự mời đồng nghiệp, tự kiểm tra và phê duyệt những cách làm mọi người giữ lại trên trang “{do}”. Dùng điện thoại cũng được.",
+    "after-do": "Bạn tự mời đồng nghiệp và tự phê duyệt những việc như giá cả và quy định công ty trên trang “{do}”. Dùng điện thoại cũng được.",
     "do-link": "Đang chờ bạn",
     "invite-3": "Không tìm thấy lời mời? Có thể bạn đang đăng nhập bằng tài khoản khác. Nhấn “{press_another}”[ (dùng tài khoản khác)], rồi đăng nhập bằng tài khoản đã được mời.",
     "invite-own": "Bạn muốn tự mời ai đó? Chủ sở hữu tổ chức làm việc này trên trang “{do}” và nhận ở đó một đoạn văn bản để chuyển đi.",
     "invite-link": "Xem các bước cho AI agent của bạn",
     "privacy-1": "Các đoạn chat, tệp và mã nguồn hằng ngày vẫn nằm trong AI agent của chính bạn. Chúng không tự động được gửi tới A2A.FUN.",
-    "privacy-2": "Khi bạn chia sẻ, đoạn văn bản bạn chọn được gửi đến A2A.FUN trước để bạn xem lại toàn bộ. Nội dung chỉ được chuyển tới tổ chức bạn chọn sau khi bạn xác nhận; nếu không, nội dung sẽ bị xóa. Trong tổ chức, chỉ thành viên có quyền mới xem được. Những đoạn ngắn như góp ý, sự cố, thông tin theo dõi, ghi chú kiểm tra hay kết quả dùng thử không có trang xác nhận: AI agent cho bạn xem đúng nguyên văn trong đoạn chat và chỉ gửi sau khi bạn đồng ý.",
+    "privacy-2": "Khi bạn chia sẻ, đoạn văn bản bạn chọn được gửi đến A2A.FUN trước để bạn xem lại toàn bộ. Nội dung chỉ được chuyển tới tổ chức bạn chọn sau khi bạn xác nhận; nếu không, nội dung sẽ bị xóa. Với cách làm thông thường, bạn có thể đồng ý một lần trên một trang rằng từ đó chỉ cần đọc đúng nguyên văn trong đoạn chat và trả lời đồng ý. Trong tổ chức, chỉ thành viên có quyền mới xem được. Những đoạn ngắn như góp ý, sự cố, thông tin theo dõi, ghi chú kiểm tra hay kết quả dùng thử không có trang xác nhận: AI agent cho bạn xem đúng nguyên văn trong đoạn chat và chỉ gửi sau khi bạn đồng ý.",
     "privacy-3": "Tính năng tự động tìm cách làm mặc định là tắt. Khi bật, tính năng này chỉ gửi những thông tin ngắn như loại công việc và ngôn ngữ, cùng với cách làm nào đã được dùng và một tên công việc ngắn. Bạn có thể tắt bất cứ lúc nào.",
     "privacy-4": "Sau khi rời tổ chức, bạn không còn xem được nội dung của tổ chức đó. Những gì bạn đã chia sẻ vẫn ở lại với tổ chức, và không thể thu hồi các bản mà người khác đã tải về.",
     "join-title": "Tham gia tổ chức qua ba bước",
@@ -207,7 +207,7 @@
     "start-2": "Đăng nhập và tạo tổ chức",
     "start-2-more": "Khi kết nối, một trang sẽ mở ra. Hãy đăng nhập bằng Google, chọn “{press_new}”[ (tạo tổ chức mới và luôn dùng tổ chức đó)] rồi nhập tên. Nhấn “{press_allow}”, AI agent sẽ tự tìm cách làm trong lúc bạn làm việc. Bạn có thể tắt bất cứ lúc nào.",
     "start-3": "Mời đồng nghiệp",
-    "start-3-more": "Mở trang “{do}” bằng cùng tài khoản Google đó, nhấn “{press_invite}”[ (mời thành viên và đặt quyền)] rồi nhập địa chỉ email đồng nghiệp dùng để đăng nhập Google. Hãy chọn vai trò “{role_maintainer}”[ (người phụ trách)] cho ít nhất một người: cách làm bạn giữ lại phải được người khác kiểm tra và phê duyệt thì mọi người mới dùng được. Trang đó sẽ hiện một lời mời viết sẵn để bạn tự gửi cho họ.",
+    "start-3-more": "Mở trang “{do}” bằng cùng tài khoản Google đó, nhấn “{press_invite}”[ (mời thành viên và đặt quyền)] rồi nhập địa chỉ email đồng nghiệp dùng để đăng nhập Google. Đồng nghiệp dùng được một cách làm thông thường ngay khi bạn giữ lại, không phải chờ phê duyệt. Trang đó sẽ hiện một lời mời viết sẵn để bạn tự gửi cho họ.",
     "start-invited": "Đã có lời mời? Xem cách tham gia",
     "connect-private": "Các đoạn chat và tệp của bạn không bị tự động gửi cho chúng tôi.",
     "connect-free": "Dịch vụ mới ra mắt, hiện đang miễn phí."
@@ -272,22 +272,22 @@
       "body": "Lin đọc trước đoạn sẽ được giữ lại: chỉ có cách làm, không có số liệu bán hàng hay nội dung chat. Chỉ sau khi Lin xác nhận, đoạn này mới được chuyển tới tổ chức."
     },
     {
-      "name": "Đồng nghiệp kiểm tra",
-      "who": "Chen, người kiểm tra",
-      "quote": "Tôi thử với một sản phẩm khác, cũng dùng tốt.",
-      "body": "Không ai tự duyệt cách làm của chính mình. Chen kiểm tra và phê duyệt xong, AI agent của mọi người mới dùng đến."
-    },
-    {
       "name": "Dùng được ngay",
       "who": "Zhou, người mới · ChatGPT",
       "quote": "Sắp bán sản phẩm mới ở Nhật, bên mình có cách viết trang sản phẩm nào chưa?",
-      "body": "AI agent của Zhou tìm thấy cách làm của Lin và viết bản nháp theo đó. Zhou không phải mò mẫm từ đầu, cũng không cần hỏi Lin."
+      "body": "AI agent của Zhou tìm thấy cách làm của Lin, có đánh dấu là mới, và viết bản nháp theo đó. Zhou không phải mò mẫm từ đầu, cũng không phải chờ phê duyệt."
+    },
+    {
+      "name": "Kiểm chứng qua sử dụng",
+      "who": "Chen · Claude",
+      "quote": "Tôi thử với một sản phẩm khác, cũng dùng tốt.",
+      "body": "Khi hai đồng nghiệp đã dùng và nói là hiệu quả, cách làm được coi là đã kiểm chứng. Nếu có người nói là sai, cách làm bị tạm giữ cho đến khi Lin xem lại."
     },
     {
       "name": "Càng dùng càng tốt",
       "who": "Zhou · ChatGPT",
       "quote": "Sản phẩm này có pin, phải thêm một câu về vận chuyển. Bổ sung vào cách làm giúp tôi.",
-      "body": "Sau khi Zhou xác nhận và đồng nghiệp kiểm tra đạt, người sau viết về sản phẩm có pin sẽ không bỏ sót câu này."
+      "body": "Không ai tự ý sửa cách làm của đồng nghiệp. Khi người phụ trách đã đọc và phê duyệt thay đổi, người sau viết về sản phẩm có pin sẽ không bỏ sót câu này."
     }
   ]
 }

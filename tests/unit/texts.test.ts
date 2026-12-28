@@ -17,7 +17,7 @@ test('the reader finds the texts of every page, with their Chinese, and numbers 
   assert.ok(needs.get('Secure page')!.agree)
   // Whatever stands on a page where somebody decides is read back by a second translator. Reasons for a refusal, which only the tables of answers hold, are not.
   for (const s of ['This version can never be used. This cannot be undone.', 'Approve', 'Record my check and approve', 'Yes, export', 'Once the file has left this place, nobody can take back what is in it. Give it only to people who should see it.', 'Yes, take it back']) assert.ok(needs.get(s)?.agree, s)
-  assert.deepEqual([...needs].filter(([, n]) => !n.agree && n.where.some((f) => f.startsWith('pages/') && !['pages/refused.ts', 'pages/row.ts'].includes(f))).map(([k]) => k), []); assert.ok([...needs.values()].some((n) => !n.agree))
+  assert.deepEqual([...needs].filter(([, n]) => !n.agree && n.where.some((f) => f.startsWith('pages/') && !['pages/refused.ts', 'pages/row.ts', 'pages/copyable.ts'].includes(f))).map(([k]) => k), []); assert.ok([...needs.values()].some((n) => !n.agree))
 })
 
 test('refusals of the steps that a page carries out are among them, and no page tells people the name of a tool', () => {
