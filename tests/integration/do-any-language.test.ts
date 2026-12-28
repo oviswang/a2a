@@ -47,7 +47,7 @@ test('no page under /do holds words of ours that no catalogue was asked for, or 
 
 test('a language counts and orders in its own way, and an invitation goes out in it', async () => {
   const forms: Record<string, Entry> = {
-    '{1} more things wait for you': { one: 'ещё {1} дело', few: 'ещё {1} дела', many: 'ещё {1} дел', other: 'ещё {1} дела' }, '{1} submitted on {2}': '{2}: {1}', 'Organization: {1}': 'Группа — {1}', '{1} days': { one: '{1} день', few: '{1} дня', many: '{1} дней', other: '{1} дня' },
+    'Go on to the next one ({1} wait)': { one: 'ещё {1} дело', few: 'ещё {1} дела', many: 'ещё {1} дел', other: 'ещё {1} дела' }, '{1} submitted on {2}': '{2}: {1}', 'Organization: {1}': 'Группа — {1}', '{1} days': { one: '{1} день', few: '{1} дня', many: '{1} дней', other: '{1} дня' },
     '{1} invited you to join "{2}" on A2A.FUN. Sign in with {3}. Valid until {4}. Open the link to see it and join: {5}': 'Группа «{2}» ждёт, {1} приглашает. Вход: {3}. До {4}. Ссылка: {5}', Maintainer: 'Редактор', Member: 'Участник',
   }
   await having('ru', (key) => forms[key], async () => {
@@ -89,8 +89,8 @@ test('what was refused is said at the field it is about, and the page starts the
   tied(await press(m, await at(shut), 'grant', { ...given, purpose: 'password=hunter2hunter2' }), /name="purpose"/, /密钥|不应上传/)
   tied(await press(m, await at('/do/people/studio'), 'remove', { member: null }), /^<fieldset/, /成员/)
   // The two forms of one proposal both have a field for the reason. Only that of the form that was sent is meant.
-  const sent = await submit(lin, share('skill', { title: 'Overlap check' })), door = `/do/proposal/${sent.submission_id}`; let page = await press(a, await a.open(door), 'return', { reason: 'password=hunter2hunter2' }); tied(page, /^<textarea name="reason"/, /密钥/); assert.ok(main(page).indexOf('autofocus') > main(page).indexOf('value="accept"'))
-  page = await press(a, await a.open(door), 'accept', { reason: 'password=hunter2hunter2' }); tied(page, /^<textarea name="reason"/, /密钥/); assert.ok(main(page).indexOf('autofocus') < main(page).indexOf('value="accept"'))
+  const sent = await submit(lin, share('skill', { title: 'Overlap check' })), door = `/do/proposal/${sent.submission_id}`; let page = await press(a, await a.open(door), 'return', { reason: 'password=hunter2hunter2' }); tied(page, /^<textarea name="reason"/, /密钥/); assert.ok(main(page).indexOf('autofocus') > main(page).indexOf('name="decision" value="accept"'))
+  page = await press(a, await a.open(door), 'accept', { reason: 'password=hunter2hunter2' }); tied(page, /^<textarea name="reason"/, /密钥/); assert.ok(main(page).indexOf('autofocus') < main(page).indexOf('name="decision" value="accept"'))
   const { ref } = await accept(ana, sent.submission_id), version = `/do/version/${ref}/studio`; page = await a.open(version)
   tied(await press(a, page, 'review', { ...CHECK, ...points(page), sample: '' }), /name="sample"/, /例子/); tied(await press(a, page, 'review', { ...CHECK, ...points(page), verdict: null }), /^<fieldset/, /结论/); tied(await press(a, page, 'review', { ...CHECK, ...points(page), reasons: '9/10' }), /^<textarea name="reasons"/, /不能只写分数/)
   const q = (await lin.confirmed('leave_question', { task_kind: 'burn_in', text: 'Which rule covers burnt-in subtitles?' })).question_id as string; page = await a.open(`/do/question/${q}`)

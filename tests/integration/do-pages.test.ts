@@ -105,7 +105,7 @@ test('only an owner invites and appoints; the invitation can be passed on in bot
   await press(web.mei, page, ['step', 'revoke']); assert.equal((await w.sql(`SELECT status FROM invitations WHERE org_id='studio'`))[0]!['status'], 'revoked')
 
   // Appointing somebody who is here already. That is a matter of their rights; who looks after one item is another one, on another page and under another name.
-  page = await web.mei.open(ACTION); assert.match(main(page), /<h2 id="members">调整成员权限</); assert.match(page.text, /<title>邀请成员、调整权限/); assert.doesNotMatch(main(page) + main(await web.mei.open('/do/people')), /指定(新的)?维护人/); page = await press(web.mei, page, ['step', 'member'], { member: 'user_lin', new_level: 'maintainer' }); page = await press(web.mei, page, ['step', 'confirm']); assert.match(page.text, /已调整/)
+  page = await web.mei.open(ACTION); assert.match(main(page), /<details id="members"><summary>调整成员权限…</); assert.match(page.text, /<title>邀请成员、调整权限/); assert.doesNotMatch(main(page) + main(await web.mei.open('/do/people')), /指定(新的)?维护人/); page = await press(web.mei, page, ['step', 'member'], { member: 'user_lin', new_level: 'maintainer' }); page = await press(web.mei, page, ['step', 'confirm']); assert.match(page.text, /已调整/)
   assert.deepEqual((await w.sql(`SELECT permissions FROM memberships WHERE org_id='studio' AND user_id='user_lin'`))[0]!['permissions'].sort(), ['maintainer', 'member'])
   for (const action of ['invite_member', 'revoke_invite', 'set_member_permissions']) assert.deepEqual(await events(w, action), [{ actor: 'user_mei', action, org_id: 'studio' }], action)
   assert.ok(!w.logs.join('').includes('eve@demo.invalid')); assert.ok(s)
@@ -115,7 +115,7 @@ test('members without that task see no button, and strangers see nothing at all'
   const { w, lin, ana, web, as } = await studio(), sent = await submit(ana, share('skill', { title: '只有维护人处理' })), at = `/do/proposal/${sent.submission_id}`
   assert.equal(main(await web.lin.open('/do')).includes(sent.submission_id), false)
   const seen = await web.lin.open(at), gone = await web.lin.open('/do/proposal/sub_nothing'); assert.equal(seen.status, 404); assert.equal(alike(main(seen)), alike(main(gone)))
-  const csrf = Object.fromEntries(hidden(main(await web.ana.open(at)))); assert.ok(csrf['csrf'])
+  const csrf = Object.fromEntries(hidden((await web.ana.open(at)).text)); assert.ok(csrf['csrf'])
   const post = await web.lin.open(at, { method: 'POST', body: new URLSearchParams({ ...csrf, decision: 'accept', reason: '我来接受' }) }); assert.notEqual(post.status, 200); assert.equal((await events(w, 'resolve_submission')).length, 0)
   const ref = await candidate(ana, await w.session('mei', 'claude_code', 'studio')); await w.person('bob'); const bob = await as('bob')
   for (const path of [`/do/version/${ref}`, `/do/version/${ref}/studio`, at, '/do/invite/studio']) { const p = await bob.open(path); assert.equal(p.status, 404, path); assert.ok(!p.text.includes('字幕重叠检查')) }
@@ -217,7 +217,7 @@ test('the one button gives away nothing of what others said, and an objection ke
     const ref = await candidate(lin, mei), at = `/do/version/${ref}/studio`, quiet = await web.mei.open(at), seen = (p: Page) => /name="seen" value="([^"]+)"/.exec(main(p))![1]
     await zed.confirmed('record_review', said(ref, over)); const now = await web.mei.open(at); assert.equal(plain(now), plain(quiet)); assert.equal(seen(now), seen(quiet))
     const done = await press(web.mei, now, ['step', 'both'], CHECK); assert.equal(done.status, 200, main(done)); assert.equal((await reviews(w, ref)).filter((r) => r['reviewer_id'] === 'user_mei' && r['verdict'] === 'pass').length, 1, 'the check stands as it was given')
-    assert.equal(await status(w, ref), waits ? 'candidate' : 'verified'); if (waits) { assert.match(done.url, /\/checked$/); assert.match(main(done), /你的检查已经登记。这次没有同时批准/); assert.match(main(done), /还不能批准|必须通过的用例/) }
+    assert.equal(await status(w, ref), waits ? 'candidate' : 'verified'); if (waits) { assert.match(done.url, /\/checked$/); assert.match(main(done), /<h1>你的检查已经登记<\/h1>[^]*这次没有同时批准/); assert.match(main(done), /还不能批准|必须通过的用例/) }
   }
   assert.equal((await events(w, 'version.approved')).length, 1)
 })
@@ -254,7 +254,7 @@ test('a suggested change: what changes and why comes first, sending it back name
   const { w, lin, web } = await studio(), change = { baseline_ref: 'skill@1', ...complete.skill, payload: { ...complete.skill.payload, steps: '先校验起止，再按半开区间比较' }, applicability, origin: { org_id: 'studio' }, counterexample: { input: '[0,1000) 与 [1000,1800)', expected: '不重叠', observed: '提示重叠' }, expected_change: '相邻不再误报', regression_refs: ['failure@1'], rollback_ref: 'skill@1', rollback_when: '一周内误报两次' }
   const first = await submit(lin, change, 'propose_change'), at = `/do/proposal/${first.submission_id}`; let page = await web.mei.open(at)
   assert.match(main(page), /改了什么[^]*半开区间[^]*为什么要改[^]*相邻不再误报[^]*修改后的完整内容/)
-  page = await press(web.mei, page, ['decision', 'return'], { reason: '请补上第二个例子' }); assert.equal(page.status, 422); assert.match(main(page), /<details open>/); assert.match(main(page), /请补上第二个例子<\/textarea>/)
+  page = await press(web.mei, page, ['decision', 'return'], { reason: '请补上第二个例子' }); assert.equal(page.status, 422); assert.match(main(page), /name="way" value="return" checked/); assert.match(main(page), /请补上第二个例子<\/textarea>/)
   page = await press(web.mei, page, ['decision', 'return'], { reason: '请补上第二个例子', reason_code: /name="reason_code" value="(\w+)"/.exec(main(page))![1]! }); assert.equal(page.status, 200); assert.match(main(page), /已退回/)
   const second = await submit(lin, { ...change, expected_change: '相邻的不再误报' }, 'propose_change'); page = await press(web.mei, await web.mei.open(`/do/proposal/${second.submission_id}`), ['decision', 'accept'], { reason: '例子清楚，进入检查' })
   const ref = /\/do\/version\/([^/]+)\/studio\//.exec(page.url)![1]!; page = await web.mei.open(`/do/version/${ref}/studio`); assert.match(main(page), /以前出过错的例子[^]*name="known:failure@1"/)
@@ -324,7 +324,7 @@ test('the page lists exactly what the notice counts, for everybody', async () =>
 })
 
 test('a long list says how many there are and offers the rest, and the notice counts all of them', async () => {
-  const { w, s, lin, ana, web } = await studio(), sent = await submit(lin, share('skill', { title: '样片 0' })), ref = await candidate(lin, await w.session('mei', 'claude_code', 'studio')), [id] = ref.split('@'), of = (html: string, what: string) => [...html.matchAll(new RegExp(`class="go" href="/do/${what}/`, 'g'))].length
+  const { w, s, lin, ana, web } = await studio(), sent = await submit(lin, share('skill', { title: '样片 0' })), ref = await candidate(lin, await w.session('mei', 'claude_code', 'studio')), [id] = ref.split('@'), of = (html: string, what: string) => [...html.matchAll(new RegExp(`class="(?:go|button)" href="/do/${what}/`, 'g'))].length
   await w.sql(`DO $$ BEGIN SET LOCAL session_replication_role=replica;
     INSERT INTO submissions SELECT (jsonb_populate_record(s, jsonb_build_object('submission_id','sub_copy'||n,'asset_id','copy'||n,'confirmation_id','copy'||n))).* FROM submissions s, generate_series(1,55) n WHERE s.submission_id='${sent.submission_id}';
     INSERT INTO assets SELECT (jsonb_populate_record(a, jsonb_build_object('asset_id','more'||n))).* FROM assets a, generate_series(1,60) n WHERE a.org_id='studio' AND a.asset_id='${id}';
@@ -340,4 +340,72 @@ test('a long list says how many there are and offers the rest, and the notice co
 test('no operation can reach what stands behind these pages', () => {
   const files = globSync('packages/domain/**/*.ts').filter((f) => !/domain\/(act|connect|keeping)\.ts$|core\/trusted\.ts$/.test(f)); assert.ok(files.length > 50)
   for (const f of files) assert.doesNotMatch(readFileSync(f, 'utf8'), /from '[^']*\/(act|keeping)\.ts'/, f)
+})
+
+/** What can be pressed in green without unfolding anything. */
+const green = (p: Page): string[] => { let t = main(p), n; do { n = t; t = t.replace(/<details(?: class="[^"]*")?>(?:(?!<details)[^])*?<\/details>/g, '') } while (t !== n)
+  // Of the answers to one question only the form of the chosen one is in sight, and with none chosen no form at all.
+  if (t.includes('<div class="ways">')) { const way = /name="way" value="(\w+)" checked/.exec(t)?.[1]; t = t.replace(/<div class="way-(\w+)">[^]*?<\/form><\/div>/g, (all, w) => (w === way ? all : '')) }
+  if (/<form class="both"/.test(t) && !/name="verdict"[^>]* checked/.test(t)) t = t.replace(/<div class="actions">[^]*?<\/div>/g, '')
+  return [...t.matchAll(/<button(?![^>]*(?:class="(?:plain|link)[ "]| hidden))[^>]*>([^<]*)<|<a class="button" [^>]*>([^<]*)</g)].map((m) => m[1] ?? m[2]!) }
+
+test('every page has one green button for what to do now, and none where nothing is left to do', async () => {
+  const { w, mei, ana, lin, web, as } = await studio(), DO = '/do'; w.env.platformFeedback = 'on'; const is = (p: Page, h1: string, ...buttons: string[]) => { assert.deepEqual([/<h1>([^<]*)</.exec(main(p))![1], green(p)], [h1, buttons], main(p)); return p }
+  // Nothing waits: one line, and the settings are folded away.
+  await w.sql(`DO $$ BEGIN SET LOCAL session_replication_role=replica; UPDATE asset_versions SET status='suspended' WHERE org_id='studio' AND status='candidate'; END $$`)
+  assert.match(main(is(await web.mei.open(DO), '等你处理的事')), /现在没有等你处理的事。[^]*<details><summary>设置和记录<\/summary>[^]*邀请成员、调整权限[^]*组织成员[^]*value="feedback_off"/); assert.doesNotMatch(main(await web.mei.open(DO)), /feedback_on/)
+  assert.doesNotMatch(main(is(await (await as('zhou')).open(DO), '等你处理的事')), /设置和记录/)
+  // One thing on top with its button, what else waits below it as plain cards, and what waits for others small at the end.
+  const [first, second] = [await submit(lin, share('skill', { title: '第一份' })), (w.advance(1), await submit(lin, share('skill', { title: '第二份' })))], at = `/do/proposal/${first.submission_id}`; await submit(ana, share('skill', { title: '安娜自己的' }))
+  const list = main(is(await web.ana.open(DO), '等你处理的事', '处理这份提案')); assert.match(list, new RegExp(`有 2 件事等你处理，先做这一件。[^]*现在要做[^]*第一份[^]*class="button" href="${at}"[^]*接下来[^]*class="go" href="/do/proposal/${second.submission_id}"[^]*你提交的，等别人处理[^]*<p class="quiet"><a [^>]*>安娜自己的<`))
+  assert.match(main(is(await web.lin.open(at), '你的提案')), /你不用做什么/)
+  let page = is(await web.ana.open(at), '处理提案'); assert.match(main(page), /^\s*<h1>[^<]*<\/h1><p>先看完内容，再到最下面决定：接受，或者退回。<\/p>/)
+  // Sending it back was refused: that is where they are now.
+  is(await press(web.ana, page, ['decision', 'return'], { reason: 'password=hunter2hunter2' }), '处理提案', '退回修改')
+  page = is(await press(web.ana, page, ['decision', 'return'], { reason: '请补上例子' }), '已退回', '继续处理下一项（还有 1 项）'); is(await web.ana.open(at), '查看提案', '继续处理下一项（还有 1 项）')
+  page = is(await press(web.ana, await web.ana.open(`/do/proposal/${second.submission_id}`), ['decision', 'accept'], { reason: '清楚' }), '检查和批准'); const look = is(await press(web.ana, page, ['step', 'review'], CHECK), '请核对你的检查', '确认提交')
+  is(await press(web.ana, look, ['step', 'confirm']), '你的检查已经登记', '批准'); const ref = /version\/([^/]+)\//.exec(page.url)![1]!
+  const done = is(await press(web.ana, await web.ana.open(`/do/version/${ref}/studio`), ['step', 'approve'], { reason: '好用' }), '已批准'); assert.match(main(done), /不用再做别的，可以关闭这个页面。/); is(await web.lin.open(`/do/version/${ref}/studio`), '查看一个版本')
+  // A check alone that ends it: the content is folded away.
+  const third = await candidate(lin, mei, { title: '第三份' }), judged = is(await press(web.ana, await press(web.ana, await web.ana.open(`/do/version/${third}/studio`), ['step', 'review'], { ...CHECK, verdict: 'fail' }), ['step', 'confirm']), '你的检查已经登记'); assert.match(main(judged), /看这个版本|还不能批准/)
+  // Inviting and changing rights are two things on one page. The green one is that at which they are.
+  page = is(await web.mei.open('/do/invite/studio'), '邀请成员、调整权限', '下一步：核对'); assert.match(main(page), /<button name="step" value="invite">[^]*<button class="plain" name="step" value="member">/); assert.match(main(await press(web.mei, page, ['step', 'member'])), /<button class="plain" name="step" value="invite">[^]*<button name="step" value="member">/)
+  for (const n of [1, 2]) { const asked = await press(web.mei, page, ['step', 'invite'], { email: Array.from({ length: n }, (_, i) => `p${n}${i}@demo.invalid`).join('\n'), level: 'member' }); is(await press(web.mei, asked, ['step', 'confirm']), n === 1 ? '还差一步：把邀请发给对方' : '还差一步：把邀请发给每个人', ...(n === 1 ? ['用我的邮件应用发送'] : [])) }
+  assert.deepEqual(green(await web.mei.open('/do/invite/studio')), ['下一步：核对']); assert.deepEqual(green(await web.mei.open('/do/people/studio')), []); assert.deepEqual(green(await web.mei.open('/do/leave/studio')), ['指定另一位所有者']); assert.deepEqual(green(await web.lin.open('/do/leave/studio')), [], 'what takes something away is not green')
+  // Whoever has no agent that works, or belongs nowhere, has one thing to do: connect.
+  assert.deepEqual(green(await (await as('zhou')).open('/connections')), ['怎么加入和连接'])
+})
+
+test('an owner who is alone is offered a second person only while nothing else waits', async () => {
+  const { w, mei, web } = await studio(); await w.sql(`UPDATE memberships SET permissions='{member}' WHERE org_id='studio' AND user_id='user_ana'`); await w.sql(`DO $$ BEGIN SET LOCAL session_replication_role=replica; UPDATE asset_versions SET status='suspended' WHERE org_id='studio' AND status='candidate'; END $$`)
+  await submit(mei, share('skill', { title: '只有我自己' })); assert.deepEqual(green(await web.mei.open('/do')), ['邀请一位，或把一位成员设为维护人']); await submit(await w.session('lin', 'claude_code', 'studio'), share('skill', { title: '林的' }))
+  const page = await web.mei.open('/do'); assert.deepEqual(green(page), ['处理这份提案']); assert.match(main(page), /你提交的，等别人处理[^]*class="button plain" href="\/do\/invite\/studio"/)
+})
+
+test('the first line is true for whoever reads it: what is stuck, what is only for reference and what is held back', async () => {
+  const { w, mei, ana, lin, web, as } = await studio(), first = (p: Page) => /^\s*<h1>[^]*?<div class="facts">/.exec(main(p))?.[0] ?? assert.fail(main(p))
+  // Sent back: the reason and what to do come before the content.
+  const sent = await submit(lin, share('skill', { title: '林的' })), at = `/do/proposal/${sent.submission_id}`; assert.match(first(await web.lin.open(at)), /你不用做什么，等别人处理就好。/)
+  // Incomplete, which only an old one can be: nobody can accept it, so waiting is the wrong advice.
+  const { content } = (await w.sql(`SELECT content FROM submissions WHERE submission_id=$1`, [sent.submission_id]))[0] as { content: { payload: Record<string, unknown> } }, { steps: _, ...rest } = content.payload
+  const store = (c: object) => w.sql(`DO $$ BEGIN SET LOCAL session_replication_role=replica; UPDATE submissions SET content='${JSON.stringify(c).replaceAll("'", "''")}' WHERE submission_id='${sent.submission_id}'; END $$`)
+  await store({ ...content, payload: rest }); const stuck = await web.lin.open(at); assert.match(first(stuck), /内容还不完整，维护人还不能接受/); assert.doesNotMatch(main(stuck), /你不用做什么/)
+  const keeper = await web.ana.open(at); assert.match(main(keeper), /内容还不完整，不能接受/); assert.doesNotMatch(main(keeper), /name="way" value="accept"|name="decision" value="accept"/); await store(content)
+  await press(web.ana, await web.ana.open(at), ['decision', 'return'], { reason: '请补上例子' }); assert.match(first(await web.lin.open(at)), /请补上例子/)
+  const ref = await candidate(lin, mei), page = `/do/version/${ref}/studio`;   const own = await web.lin.open(page); assert.match(first(own), /你不用做什么，等别人处理就好。/); assert.ok(ana)
+  // Whoever has read what others said, and has not checked, has done nothing yet and is not told that they have.
+  await w.sql(`INSERT INTO audit_log(org_id,actor,action,object_ref,detail) VALUES ('studio','user_ana','asset.read',$1,'{"opinions":true}')`, [ref]); assert.match(first(await web.ana.open(page)), /你已经看过别人的意见，所以你再登记的检查只作参考。独立检查要由别人来做。/); assert.doesNotMatch(main(await web.ana.open(page)), /你这一步已经完成/)
+  // Where only owners may enter at the moment, everything of the organization says so, and not that nothing waits.
+  await w.sql(`UPDATE orgs SET access_paused=true WHERE id='studio'`); try { for (const path of ['/do', '/do/all/studio']) { const p = main(await (await as('zhou')).open(path)); assert.match(p, /组织正在核对成员和授权，暂时只有所有者可以进入。/, path); if (path !== '/do') assert.doesNotMatch(p, /现在没有等你处理的事/) } } finally { await w.sql(`UPDATE orgs SET access_paused=false WHERE id='studio'`) }
+})
+
+test('an organization with one maintainer says at the top of their own proposal that a second one is needed', async () => {
+  const { w, mei, web } = await studio(); await w.sql(`UPDATE memberships SET permissions='{member}' WHERE org_id='studio' AND user_id='user_ana'`); const sent = await submit(mei, share('skill', { title: '只有我自己' })), p = main(await web.mei.open(`/do/proposal/${sent.submission_id}`))
+  assert.doesNotMatch(p, /你不用做什么/); assert.ok(p.indexOf('href="/do/invite/studio') > 0 && p.indexOf('href="/do/invite/studio') < p.indexOf('<div class="facts">'))
+})
+
+test('a form that came too late has a link that opens the page afresh, and says nothing of connecting to whoever is connected', async () => {
+  const { w, s, lin, web } = await studio(), sent = await submit(lin, share('skill', { title: '林的' })), at = `/do/proposal/${sent.submission_id}`; await s.authorize({ user: 'ana', clientName: 'Some Agent', singleOrg: 'studio' })
+  const page = await web.ana.open(at), late = await web.ana.open(at, { method: 'POST', body: new URLSearchParams({ csrf: 'x', decision: 'accept', reason: '好' }) }); assert.equal(late.status, 403); assert.match(main(late), /页面已失效，请重新打开后再试。/); assert.deepEqual(green(late), ['重新打开这一页']); assert.match(main(late), new RegExp(`class="button" href="${at}"`)); assert.doesNotMatch(main(late), /怎么加入和连接/); assert.ok(page && w)
+  assert.deepEqual(green(await web.ana.open('/do/proposal/none')), ['回到等你处理的事']); const out = await s.browser('zhou').open('/logout', { method: 'POST', body: new URLSearchParams() }); assert.deepEqual(green(out), []); assert.match(main(out), /怎么加入和连接/)
 })

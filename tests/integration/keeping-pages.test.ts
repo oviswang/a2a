@@ -53,7 +53,9 @@ test('an owner asks for an export, sees it being made, downloads it and withdraw
   page = await press(mei, page, ['step', 'ask']); assert.match(main(page), /全部可以导出的内容/); assert.match(main(page), /无法收回/); assert.deepEqual(await w.sql('SELECT 1 FROM exports'), [], 'nothing happens before it is confirmed')
   const asked = filled(page, ['step', 'confirm']); page = await mei.open(asked.url, { method: 'POST', body: asked.body }); assert.equal(page.status, 200); assert.match(main(page), /正在准备/); assert.match(main(page), /再看一次/)
   await mei.open(asked.url, { method: 'POST', body: asked.body }); assert.equal((await w.sql('SELECT 1 FROM exports')).length, 1, 'a second tap makes no second one'); assert.equal(await done(w, 'request_export'), 1)
-  await drainOutbox(w.env); page = await mei.open('/do/exports/studio'); assert.match(main(page), /可以下载/, main(page))
+  // One green button at a time: looking again, then fetching it. Another export is asked for below, folded away.
+  assert.match(main(await mei.open('/do/exports/studio')), /通常几分钟就好。<\/p><p><a class="button" href="\/do\/exports\/studio">再看一次<[^]*<details><summary>再导出一份…<\/summary>[^]*<button class="plain" name="step" value="ask">/)
+  await drainOutbox(w.env); page = await mei.open('/do/exports/studio'); assert.match(main(page), /可以下载/, main(page)); assert.match(main(page), /<a class="button" href="\/exports\/[^]*<details><summary>再导出一份…<\/summary>[^]*<button class="plain" name="step" value="ask">/)
   const at = /href="(\/exports\/[\w-]+)"/.exec(main(page))![1]!; page = await mei.open(at); assert.equal(page.status, 200); assert.match(main(page), /action="\/exports\/download"/)
   page = await press(mei, await mei.open('/do/exports'), ['step', 'cancel']); assert.match(main(page), /已取消/); assert.ok(!main(page).includes(at)); assert.notEqual((await mei.open(at)).status, 200); assert.equal(await done(w, 'cancel_export'), 1)
 

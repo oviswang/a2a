@@ -78,6 +78,6 @@ test('a follow-up promised by somebody who left comes to whoever looks after the
 test('what nobody looks after waits for the owner on the page too, as the notice says', async () => {
   const { w, page, mei } = await studio(); assert.match(main(await page('mei', '/do')), /现在没有等你处理的事/)
   await put(w, 'cut@1', { keeper: 'otto' }); await w.sql(`UPDATE memberships SET status='left' WHERE org_id='studio' AND user_id='user_otto'`)
-  assert.equal((await notice(w, mei))['without_maintainer'], 1); const text = main(await page('mei', '/do')); assert.match(text, /href="\/do\/people\/studio"><strong>1 项内容没有人维护/); assert.doesNotMatch(text, /现在没有等你处理的事/)
+  assert.equal((await notice(w, mei))['without_maintainer'], 1); const text = main(await page('mei', '/do')); assert.match(text, /<strong>1 项内容没有人维护<\/strong>[^]*?<a class="button" href="\/do\/people\/studio">/); assert.doesNotMatch(text, /现在没有等你处理的事/)
   assert.doesNotMatch(main(await page('ana', '/do')), /没有人维护/, 'only owners can hand it to somebody')
 })

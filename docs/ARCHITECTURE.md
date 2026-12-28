@@ -137,6 +137,10 @@ the person's own pages (/do) ───────────── browser ses
     built the same way. Everything there that gives or changes something is looked over first, also what an agent need not ask about; withdrawing an
     export or an access takes one step. An export asked for on a page belongs to no connection, so ending a connection does not stop it; leaving, losing
     ownership and the switches do. The page of a recommendation does not read through `get_capability`: that is kept as having seen what others found.
+    A page settles one thing at a time (the rule is in [CONTRIBUTING.md](../CONTRIBUTING.md), and `tests/integration/one-thing.test.ts` holds every page to it).
+    Of several answers to one question only the form of the chosen one is in sight (`.ways` in `html.ts`, with `:has` and no script; a browser without it shows
+    them all, each under its name), and what was typed for another answer is dropped by the server. The answer to a refused form cannot be loaded again,
+    so it links to the page itself (`wayOn` in `web.ts`).
 
 18. **Stopping has four sizes, and each ends only what it says.** Not now is said to the agent and stored nowhere. Automatic lookup and one
     connection are switched off on `/connections`, and the membership stays. Leaving is `leave()` in `ops/identity.ts`, the only way out: the chat

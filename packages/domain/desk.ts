@@ -15,7 +15,7 @@ export interface Report {
   released_task: string | null; hours: number | null; released_on: string | null; came_back: boolean; followed: boolean
 }
 export interface Figures { tasks: number; tried: number; confirmed: number; cameBack: number; hours: number }
-export interface TeamView { reports: Report[]; /** In the last seven days. */ since: string; /** Undefined until four weeks after the first report. */ figures: Figures | undefined }
+export interface TeamView { reports: Report[]; /** In the last seven days. */ since: string; /** Whether work that began before this day is done is asked now. */ monday: string; /** Undefined until four weeks after the first report. */ figures: Figures | undefined }
 export interface Chosen { reports: Report[]; people: 'one' | 'several'; orgs: 'one_or_unknown' | 'several'; state: string }
 
 /**
@@ -44,11 +44,13 @@ const mondayOf = (day: string): number => { const d = Date.parse(day); return d 
 /** As 2026-W53: the week belongs to the year that its Thursday is in. */
 const weekOf = (now: Date): string => { const thursday = mondayOf(dayOf(+now)) + 3 * DAY, year = new Date(thursday).getUTCFullYear(); return `${year}-W${String(Math.floor((thursday - Date.UTC(year, 0, 1)) / (7 * DAY)) + 1).padStart(2, '0')}` }
 
+const thisMonday = (env: Env): string => new Date(mondayOf(dayOf(+env.now()))).toISOString().slice(0, 10)
+
 export const onTeam = async (env: Env, userId: string): Promise<boolean> => !!await asTeam(env, userId, async () => true)
 
 /** How many reports wait for the team, undefined for everybody else. Whether work is done is asked once a week: only what began before this Monday counts. */
 export const waitingForTeam = (env: Env, userId: string): Promise<number | undefined> => asTeam(env, userId, async (tx) => {
-  const monday = new Date(mondayOf(dayOf(+env.now()))).toISOString().slice(0, 10)
+  const monday = thisMonday(env)
   return (await all(tx)).filter((r) => r.needs && (r.needs !== 'live' || r.said_on! < monday)).length
 })
 
@@ -61,7 +63,7 @@ function figuresOf(reports: Report[], now: Date): Figures | undefined {
   return { tasks: tasks.size, tried: count((rs) => rs.some((r) => works(r) || r.came_back)), confirmed: count((rs) => rs.some(works) && rs.every((r) => works(r) || !r.came_back)), cameBack: count((rs) => rs.some((r) => r.came_back)),
     hours: [...tasks.values()].reduce((sum, rs) => sum + Math.max(...rs.map((r) => r.hours ?? 0)), 0) }
 }
-export const viewTeam = (env: Env, userId: string): Promise<TeamView> => team(env, userId, async (tx) => { const reports = await all(tx), now = env.now(); return { reports, since: dayOf(+now - 7 * DAY), figures: figuresOf(reports, now) } })
+export const viewTeam = (env: Env, userId: string): Promise<TeamView> => team(env, userId, async (tx) => { const reports = await all(tx), now = env.now(); return { reports, since: dayOf(+now - 7 * DAY), monday: thisMonday(env), figures: figuresOf(reports, now) } })
 
 const inOrder = (rs: Report[]): Report[] => [...rs].sort((a, b) => (a.report_id < b.report_id ? -1 : 1))
 /** What a form shows of the reports that it is about. An answer only counts while this is so. */

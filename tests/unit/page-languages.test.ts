@@ -65,11 +65,11 @@ test('a form counts as each language does, and English for one is only English',
 })
 
 test('every sentence with a count is right for each number in each language, as its file has it', () => {
-  const said = (tag: Tag, n: number) => pick(tag, z`另有 ${n} 件事等你处理`, many(n, e`1 more thing waits for you`, e`${n} more things wait for you`)).text
+  const said = (tag: Tag, n: number) => pick(tag, z`有 ${n} 件事等你处理，先做这一件。`, many(n, e`1 thing waits for you.`, e`${n} things wait for you. Start with this one.`)).text
   for (const tag of others) {
     const forms = new Set(new Intl.PluralRules(tag).resolvedOptions().pluralCategories), all = [0, 1, 2, 3, 5, 11, 21, 100, 1_000_000].map((n) => [n, said(tag, n)] as const)
     // A form for one number alone may say it in a word: "one", or the dual.
-    for (const [n, s] of all) { assert.doesNotMatch(s, /\{|\}|more thing/, `${tag} ${n}`); if (n > 2) assert.ok(s.includes(String(n)), `${tag} ${n}: ${s}`) }
+    for (const [n, s] of all) { assert.doesNotMatch(s, /\{|\}|thing/, `${tag} ${n}`); if (n > 2) assert.ok(s.includes(String(n)), `${tag} ${n}: ${s}`) }
     assert.ok(new Set(all.map(([n, s]) => s.replace(String(n), '#'))).size <= forms.size, tag)
   }
   assert.equal(new Set([1, 2, 5].map((n) => said('ru', n).replace(String(n), '#'))).size, 3); assert.notEqual(said('ar', 2), said('ar', 3).replace('3', '2')); assert.equal(said('ja', 1).replace('1', '7'), said('ja', 7))
@@ -106,7 +106,7 @@ test('Arabic and Urdu pages run from right to left, the others as before', () =>
     const p = page('T', html``, tag); assert.equal(/<html[^>]* dir="rtl">/.test(p), isRightToLeft(tag), tag); assert.match(p, new RegExp(`^<!doctype html>\\n<html lang="${tag === 'zh' ? 'zh-CN' : tag}"[^>]*><head>`))
     assert.equal(isRightToLeft(tag), ['ar', 'ur'].includes(tag))
   }
-  assert.doesNotMatch(CSS.replace(/float:left;float:inline-start/, ''), /(?:margin|padding|border)-(?:left|right)|(?:float|text-align):(?:left|right)|[;{](?:left|right):/, 'a rule for one side only')
+  assert.doesNotMatch(CSS.replace(/float:left;float:inline-start/g, ''), /(?:margin|padding|border)-(?:left|right)|(?:float|text-align):(?:left|right)|[;{](?:left|right):/, 'a rule for one side only')
   for (const [, sides] of CSS.matchAll(/(?:padding|margin):((?:-?[\d.]+(?:px)?|auto)(?: (?:-?[\d.]+(?:px)?|auto)){3})[;}]/g)) { const [, right, , left] = sides!.trim().split(' '); assert.equal(right, left, sides) }
 })
 
@@ -162,9 +162,9 @@ test('the menu lists every offered language by its own name, without a script, a
 
 test('every page leads to the privacy policy and the terms, names its language on the way, and says in which languages they are', () => {
   for (const tag of TAGS) assert.equal(page('T', html``, tag).match(new RegExp(`href="https://a2a\\.fun/(?:privacy|terms)/#${tag}"`, 'g'))?.length, 2, tag)
-  assert.match(page('T', html``, 'zh'), /<footer><a href="https:\/\/a2a\.fun\/privacy\/#zh">隐私政策<\/a> <span class="on">· <a href="https:\/\/a2a\.fun\/terms\/#zh">使用条款<\/a><\/span><\/footer>/)
-  assert.match(page('T', html``, 'en'), /<footer><a href="https:\/\/a2a\.fun\/privacy\/#en">Privacy policy<\/a> <span class="on">· <a href="https:\/\/a2a\.fun\/terms\/#en">Terms of use<\/a><\/span><\/footer>/)
-  having('ko', {}, () => assert.match(page('T', html``, 'ko'), /Terms of use<\/a><\/span> \(in English and Chinese\)<\/footer>/)); assert.match(page('T', html``, 'ko'), /<\/a><\/span> \([^()<]+\)<\/footer>/)
+  assert.match(page('T', html``, 'zh'), /<footer><p><a href="https:\/\/a2a\.fun\/privacy\/#zh">隐私政策<\/a> <span class="on">· <a href="https:\/\/a2a\.fun\/terms\/#zh">使用条款<\/a><\/span><\/p><\/footer>/)
+  assert.match(page('T', html``, 'en'), /<footer><p><a href="https:\/\/a2a\.fun\/privacy\/#en">Privacy policy<\/a> <span class="on">· <a href="https:\/\/a2a\.fun\/terms\/#en">Terms of use<\/a><\/span><\/p><\/footer>/)
+  having('ko', {}, () => assert.match(page('T', html``, 'ko'), /Terms of use<\/a><\/span> \(in English and Chinese\)<\/p><\/footer>/)); assert.match(page('T', html``, 'ko'), /<\/a><\/span> \([^()<]+\)<\/p><\/footer>/)
 })
 
 test('a closed organization says until when it can be read, and after that that the operator still has to delete it', () => {

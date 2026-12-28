@@ -66,7 +66,7 @@ export async function decideConfirmation(env: Env, userId: string, id: string, d
     if (!c) return notFound()
     const takenBack = decision === 'deny' && c['status'] === 'confirmed'           // agreed to, and not carried out yet
     if (c['status'] !== 'pending' && !takenBack) return { status: c['status'] as string }
-    if (!takenBack && c['digest'] !== digest) return fail('CONFLICT', '内容已变化，请刷新后重新核对。')
+    if (!takenBack && c['digest'] !== digest) return fail('CONFLICT', '内容已变化，请重新打开后再核对。')
     if (decision === 'erase') { await tx.run(`${ENDED_NOW(2)} WHERE id=$1`, [id, env.now()]); return { status: 'cancelled' } }
     if (decision === 'deny' || c['expires_at'] <= env.now()) {
       const status = decision === 'deny' ? 'denied' : 'cancelled'                   // whoever agreed too late did not refuse

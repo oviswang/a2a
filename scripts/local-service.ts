@@ -1,14 +1,22 @@
 /** The service as a process of its own on this machine, started as production starts it. For the load test and the rehearsals. */
 import { execFileSync, spawn } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomInt } from 'node:crypto'
 import { appendFileSync, readFileSync } from 'node:fs'
-import { createServer, type AddressInfo } from 'node:net'
+import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-export async function freePort(): Promise<number> { const s = createServer().listen(0, '127.0.0.1'); await new Promise((r) => s.on('listening', r)); const { port } = s.address() as AddressInfo; await new Promise((r) => s.close(r)); return port }
+const given = new Set<number>()
+/** Below the range that the system hands out by itself: a port from there could be gone again before the service listens on it. */
+export async function freePort(): Promise<number> {
+  for (let tries = 0; tries < 200; tries++) {
+    const port = randomInt(20_000, 32_000), s = createServer(); if (given.has(port)) continue
+    if (await new Promise<boolean>((r) => { s.once('error', () => r(false)); s.listen(port, '127.0.0.1', () => s.close(() => r(true))) })) { given.add(port); return port }
+  }
+  throw new Error('no free port was found')
+}
 
 /** What stays the same from one start to the next, as on Render: the address and the keys. `master` is the key connectors' secrets come from. */
 export const settings = (origin: string, folder: string, master = randomBytes(24).toString('hex')): Record<string, string> => ({

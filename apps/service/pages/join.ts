@@ -14,12 +14,13 @@ import type { WebSession } from '../login.ts'
 import { e, z } from '../texts.ts'
 import { problemOf, saying } from '../words.ts'
 import type { PageKit } from './act.ts'
+import { nothingMore } from './confirm.ts'
 import { different, inARow, ofOurs, oneAfterAnother, toldApart } from './row.ts'
 
 /** What the public join page asks about first, in its order (site/agents.json). A link with one of these opens it with the steps for that agent. */
 export const AGENTS = [{ id: 'claude', name: 'Claude' }, { id: 'claude-code', name: 'Claude Code' }, { id: 'codex-cli', name: 'Codex' }, { id: 'chatgpt', name: 'ChatGPT' }, { id: 'muse', name: 'Muse Code' }, { id: 'opencode', name: 'OpenCode' }, { id: 'other', name: '' }]
 
-export function joinPages(env: Env, { send, field, signedIn, posted, csrf, whoami, ways, client }: PageKit): express.Router {
+export function joinPages(env: Env, { send, field, signedIn, posted, csrf, client }: PageKit): express.Router {
   const r = express.Router()
   const shown = (res: Response, { name, twin }: Named): string | Html => (twin ? toldApart(tagOf(res), twin, name) : name)
   /** The one step that is left once somebody has joined. */
@@ -42,16 +43,16 @@ export function joinPages(env: Env, { send, field, signedIn, posted, csrf, whoam
       : t('你登录的账号没有已验证的邮箱，所以看不到按邮箱发出的邀请。请换被邀请的邮箱登录。', 'The account you are signed in with has no verified address, so invitations sent to an address do not show. Sign in with the invited address.')}</p>
       <form method="post" action="/logout">${csrf(me)}<input type="hidden" name="next" value="${back}"><div class="actions"><button>${t('换一个账号', 'Use another account')}</button></div></form>`, { status: 404 })
     if (v.state === 'over') return send(res, v.declined ? t('你没有加入', 'You did not join') : t('邀请已失效', 'The invitation is no longer valid'), html`<p>${v.declined ? t(z`你没有加入「${org}」。想加入时，请联系 ${v.inviter} 重新邀请。`, e`You did not join "${org}". If you want to later, ask ${v.inviter} for a new invitation.`)
-      : t(z`这份邀请已失效。请联系 ${v.inviter} 重新邀请。`, e`This invitation is no longer valid. Ask ${v.inviter} for a new one.`)}</p>${whoami(res, me)}`)
+      : t(z`这份邀请已失效。请联系 ${v.inviter} 重新邀请。`, e`This invitation is no longer valid. Ask ${v.inviter} for a new one.`)}</p>${v.declined && nothingMore(lang)}`)
     if (v.state === 'open') return send(res, t(z`加入「${org}」？`, e`Join "${org}"?`), html`${refused && html`<p class="warn" role="alert">${t(refused.message, problemOf(refused.code, refused.message))}</p>`}
       <div class="facts"><dl><dt>${t('组织', 'Organization')}</dt><dd>${strong(org, tagOf(res))}</dd><dt>${t('邀请人', 'Invited by')}</dt><dd>${v.inviter}</dd><dt>${t('邀请人邮箱', 'Address of the inviter')}</dt><dd>${v.address ?? t('没有记录', 'Not recorded')}</dd>
         <dt>${t('你的权限', 'Your permissions')}</dt><dd>${ofOurs(v.permissions.map((p) => t(LABEL[p], saying(LABEL[p]))), lang)}</dd><dt>${t('邀请到期', 'Expires')}</dt><dd>${when(v.expires, lang)}</dd></dl></div>
       <p>${t('加入后，你可以使用这个组织已批准的方法。你的对话、文件和私人内容不会交给组织。', 'After joining you can use the methods this organization approved. Your conversations, files and private content are not given to it.')}</p>
-      ${beforeYes(lang)}${answer('join', t('加入', 'Join'))}<details><summary>${t('不加入…', 'I do not want to join…')}</summary><p>${t('以后想加入，需要对方重新邀请。', 'To join later, you need a new invitation.')}</p>${answer('decline', t('确定不加入', 'Yes, I am not joining'), true)}</details>${whoami(res, me)}`)
+      ${beforeYes(lang)}${answer('join', t('加入', 'Join'))}<details><summary>${t('不加入…', 'I do not want to join…')}</summary><p>${t('以后想加入，需要对方重新邀请。', 'To join later, you need a new invitation.')}</p>${answer('decline', t('确定不加入', 'Yes, I am not joining'), true)}</details>`)
     const names = inARow(different(v.here.map((c) => client(res, c))), lang)
-    if (v.here.length) return send(res, t('你已连接', 'You are connected'), html`<p>${oneAfterAnother([t(z`你已连接「${org}」，用的是 ${names}。`, e`You are connected to "${org}" with ${names}.`), v.here.some((c) => c.looks) ? t('照常工作就行。', 'Just work as usual.') : askYourself(lang)], lang)}</p>${ways(res)}${whoami(res, me)}`)
+    if (v.here.length) return send(res, t('你已连接', 'You are connected'), html`<p>${oneAfterAnother([t(z`你已连接「${org}」，用的是 ${names}。`, e`You are connected to "${org}" with ${names}.`), v.here.some((c) => c.looks) ? t('照常工作就行。', 'Just work as usual.') : askYourself(lang)], lang)}</p>`)
     send(res, t('你已加入', 'You have joined'), html`<p>${oneAfterAnother([t(z`你已加入「${org}」。`, e`You have joined "${org}".`), !v.others.length && t('还差一步：让你平时用的智能体连接一次。', 'One step is left: connect the agent you already use.')], lang)}</p>
-      ${different(v.others.map((c) => move(res, c, org))).map((x) => html`<p class="note">${x}</p>`)}${agents(res, v.others.length ? t('或者连接另一个智能体', 'Or connect another agent') : t('选择我的智能体', 'Choose my agent'))}${ways(res)}${whoami(res, me)}`)
+      ${different(v.others.map((c) => move(res, c, org))).map((x) => html`<p class="note">${x}</p>`)}${agents(res, v.others.length ? t('或者连接另一个智能体', 'Or connect another agent') : t('选择我的智能体', 'Choose my agent'))}`)
   }
 
   r.get('/do/join/:invitation', signedIn(async (req, res, me) => joinPage(res, me, String(req.params['invitation'])), (req, res) => {

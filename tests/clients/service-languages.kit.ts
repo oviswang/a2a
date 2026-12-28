@@ -41,7 +41,7 @@ const PROBLEMS = `(() => { const wide = document.documentElement.clientWidth, ou
     const b = e.getBoundingClientRect(); if (b.left < -.5 || b.right > wide + .5) say('outside', e)
     if (e.matches('h1,h2,h3,p,button,.button,label,summary,legend,dt,dd,th,td,li') && e.scrollWidth > e.clientWidth + 1) say('cut off', e)
     if (e.matches('h1,h2,h3,legend,summary,button,a,th,dt,label,option') && !e.textContent.replace(/[\\u200c-\\u200f\\s]/g, '')) say('without words', e)
-    if (e.matches('button,a.button,a.go,.links a,.lang,.languages a,summary,select,textarea,label.option,input:not([type=radio],[type=checkbox],[type=hidden])') && b.height < 43.5) say(b.height + ' high', e)
+    if (e.matches('button,a.button,a.go,.links a,.quiet a,footer a,summary,select,textarea,label.option,input:not([type=radio],[type=checkbox],[type=hidden])') && b.height < 43.5) say(b.height + ' high', e)
     // The name of a method or of a model may be of any length. It ends in dots here, and the list that opens has room for it.
     if (e.matches('select:not([name=ref],[name=env])') && e.selectedOptions[0] && room(e, e.selectedOptions[0].text, 18) > 1) say('its choice is cut off', e)
     if (e.matches('input[placeholder]') && room(e, e.placeholder, 0) > 1) say('its hint is cut off', e)
