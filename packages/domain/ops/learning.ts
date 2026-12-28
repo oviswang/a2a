@@ -240,7 +240,9 @@ const RECENT_DAYS = 180, MOST_USES = 50
  * This person's own recorded uses of a version, or of something that needs one, in which a reported problem was dealt with since: what changed, and whether they have looked at that work again.
  * A corrected version they may not read counts as none, in what is said and in what is listed. Those not looked at come first.
  */
-export async function toRecheck(ctx: Ctx, use: string | null = null, most = MOST_USES) {
+export const toRecheck = async (ctx: Ctx, use: string | null = null) => (await recheckAmong(ctx, MOST_USES, use)).found
+/** `all`: there are no more than those looked at, whether or not this person may be told of them. */
+export async function recheckAmong(ctx: Ctx, most: number, use: string | null = null) {
   const rows = await ctx.tx.rows(`WITH RECURSIVE mine AS MATERIALIZED (SELECT *, ref_type||':'||ref_id||'@'||ref_rev AS ref FROM uses WHERE org_id=app_org() AND user_id=$1 AND NOT trial AND created_at>$4 AND ($5::text IS NULL OR use_id=$5)),
       need(ref,t,i,r) AS (SELECT DISTINCT ref, ref_type, ref_id, ref_rev FROM mine UNION SELECT n.ref, l.dst_type, l.dst_id, l.dst_rev FROM need n JOIN links l ON l.org_id=app_org() AND l.src_type=n.t AND l.src_id=n.i AND l.src_rev=n.r AND l.requirement='required'),
       closed AS MATERIALIZED (SELECT i.*, n.ref FROM need n JOIN issues i ON i.org_id=app_org() AND i.target_type=n.t AND i.target_id=n.i AND i.target_rev=n.r AND i.status='closed' AND i.issue_type<>'conflict' AND i.closed_at IS NOT NULL),
@@ -255,8 +257,9 @@ export async function toRecheck(ctx: Ctx, use: string | null = null, most = MOST
   for (const ref of new Set(rows.map((u) => u['ref'] as string))) lost.set(ref, await outOfReach(ctx, parseTarget(ref)))
   const known = rows.filter((u) => !lost.get(u['ref']))          // also when a part it needs is lost
   for (const ref of new Set(known.flatMap((u) => u['corrections'].map((c: Row) => c['fixed'] as string | null)))) if (ref) { const fix = await fixedVersion(ctx, ref); if (fix) fixes.set(ref, plainly(fix)) }
-  return known.map((u) => ({ use_id: u['use_id'] as string, ref: u['ref'] as string, task_alias: u['task_alias'] as string, delivery: u['delivery_id'] ? { project: u['project'], delivery_id: u['delivery_id'], revision: u['delivery_revision'] } : null, used_at: u['created_at'] as Date, ...(u['repeat_of'] ? { possible_repeat_of: u['repeat_of'] as string } : {}),
+  const found = known.map((u) => ({ use_id: u['use_id'] as string, ref: u['ref'] as string, task_alias: u['task_alias'] as string, delivery: u['delivery_id'] ? { project: u['project'], delivery_id: u['delivery_id'], revision: u['delivery_revision'] } : null, used_at: u['created_at'] as Date, ...(u['repeat_of'] ? { possible_repeat_of: u['repeat_of'] as string } : {}),
     corrections: (u['corrections'] as Row[]).map((c) => ({ issue_id: c['issue_id'] as string, target: c['target'] as string, changed: c['changed'] as string, fixed: fixes.get(c['fixed']) ?? null, closed_at: new Date(c['closed_at']), looked_at: c['looked_at'] && { ...c['looked_at'], at: new Date(c['looked_at'].at) } })) }))
+  return { found, all: rows.length < most }
 }
 
 const myAffectedUses = defineOp({

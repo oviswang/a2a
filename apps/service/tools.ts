@@ -88,6 +88,8 @@ const toA2A = (query: string): 'itself' | 'named' | null => (ITSELF.some((x) => 
 const words = (s: string): Set<string> => new Set((s.toLowerCase().match(/\p{Script=Han}+|[^\P{L}\p{Script=Han}]+/gu) ?? []).flatMap((x) =>
   !/\p{Script=Han}/u.test(x) ? [x.slice(0, 5)] : x.length < 3 ? [x] : Array.from({ length: x.length - 1 }, (_, i) => x.slice(i, i + 2))))
 const BEST = 3
+/** Asked in their own words what waits for them. That tool is on the list already, but not every client shows its model the whole list, and the best of the others would lead to deciding something at once. */
+const WAITS = /等我(?!们)|(?:需要|要|该)我(?!们)|待办|待处理|待我|\b(?:waits?|waiting)\b.*\b(?:me|my)\b|\bmy (?:inbox|to-?dos?|tasks)\b|\b(?:i|me) (?:have |need )?to (?:decide|do|approve|review)\b/i
 
 export function toolbox(ops: readonly Op[], origin: string) {
   const listed = new Map(ops.filter((o) => !o.httpOnly).map((o) => [o.name, o])), full = [...listed.values()].map(toolFor), extra = helpers(origin)
@@ -127,6 +129,7 @@ export function toolbox(ops: readonly Op[], origin: string) {
         return from.map((o) => [score(o), o.op] as const).filter(([n]) => n > 0).sort((a, b) => b[0] - a[0]).slice(0, most).map(([, op]) => op)
       }
       const best = meant === 'itself' ? bestOf(here, rest, BEST) : [...bestOf(here.filter((o) => own.includes(o)), own, BEST), ...(meant ? bestOf(here.filter((o) => forA2A(o.op)), rest, 1) : [])]
+      const waits = listed.get('list_waiting'); if (waits && WAITS.test(query)) best.splice(0, best.length, waits, ...best.slice(0, BEST - 1))
       const others = here.map((o) => o.op).filter((o) => !best.includes(o))
       return { matches: best.map(show), others: others.filter((o) => !elsewhere(o) || Object.hasOwn(instead, o.name)).map((o) => ({ name: o.name, title: englishTitle(o) })), done_by_the_person: { where: itself, tools: others.filter(byPerson).map((o) => o.name) }, not_on_this_connection: { where: WHERE, tools: others.filter((o) => elsewhere(o) && !byPerson(o) && !Object.hasOwn(instead, o.name)).map((o) => o.name) } }
     },

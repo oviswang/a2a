@@ -52,34 +52,39 @@ async function maybeStopped(ctx: Ctx, nodes: Node[]): Promise<Set<string>> {
 }
 
 /** Versions this person recorded a use of lately and that cannot be used now. One they have lost all access to is not named or counted. `quick`: look closer only where something could be wrong. */
-export async function stoppedUses(ctx: Ctx, quick = false) {
+export const stoppedUses = async (ctx: Ctx, quick = false) => (await stoppedAmong(ctx, MOST_USES, quick)).found
+/** The same among the `most` latest. `all`: there are no more, so that nobody says that nothing is stopped while some were not looked at. */
+export async function stoppedAmong(ctx: Ctx, most: number, quick = false) {
   const uses = await ctx.tx.rows(`SELECT ref_type, ref_id, ref_rev, env_id, max(created_at) AS last_used_at FROM uses WHERE org_id=app_org() AND user_id=$1 AND NOT trial AND created_at>$2
-    GROUP BY 1,2,3,4 ORDER BY 5 DESC, 1, 2, 3, 4 LIMIT ${MOST_USES}`, [ctx.user.id, new Date(ctx.now.getTime() - RECENT_DAYS * 86_400_000)])
+    GROUP BY 1,2,3,4 ORDER BY 5 DESC, 1, 2, 3, 4 LIMIT ${most}`, [ctx.user.id, new Date(ctx.now.getTime() - RECENT_DAYS * 86_400_000)])
   const nodeOf = (u: Row): Node => ({ type: u['ref_type'], id: u['ref_id'], revision: u['ref_rev'] }), maybe = quick ? await maybeStopped(ctx, uses.map(nodeOf)) : null
   const doubtful = maybe ? uses.filter((u) => maybe.has(nodeRef(nodeOf(u)))) : uses, lost = await allOutOfReach(ctx, doubtful.map(nodeOf)), known = doubtful.filter((u) => !lost.has(nodeRef(nodeOf(u)))), found = new Map<string | null, Awaited<ReturnType<typeof stoppedAll>>>()
   for (const env of new Set(known.map((u) => u['env_id'] as string | null))) found.set(env, await stoppedAll(ctx, known.filter((u) => u['env_id'] === env).map(nodeOf), env))
   const why = quick ? new Map<string, string>() : await stoppedFor(ctx, [...found.values()].flatMap((by) => [...by].flatMap(([ref, state]) => (state === 'suspended' ? [parseNode(ref)] : []))))
-  return known.flatMap((u) => { const ref = nodeRef(nodeOf(u)), state = found.get(u['env_id'])!.get(ref); return state ? [{ ref, env_id: u['env_id'] as string | null, last_used_at: u['last_used_at'] as Date, state, message: state === 'suspended' && why.get(ref) || SAID[state] }] : [] })
+  const stopped = known.flatMap((u) => { const ref = nodeRef(nodeOf(u)), state = found.get(u['env_id'])!.get(ref); return state ? [{ ref, env_id: u['env_id'] as string | null, last_used_at: u['last_used_at'] as Date, state, message: state === 'suspended' && why.get(ref) || SAID[state] }] : [] })
+  return { found: stopped, all: uses.length < most }
 }
 
 /** Closed issues whose watch has ended without anybody saying how it went. For keepers, and for the person who agreed to look. */
-export async function dueFollowUps(ctx: Ctx, most = 100) {
+export async function dueFollowUps(ctx: Ctx, most = 100, theirsFirst = false) {
   const rows: Row[] = await ctx.tx.rows(`SELECT i.*, m.status='active' AS here FROM issues i JOIN visible_targets($1,$2,$3) v ON v.node_type=i.target_type AND v.node_id=i.target_id AND v.revision=i.target_rev
     LEFT JOIN memberships m ON m.org_id=i.org_id AND m.alias=i.follow_up_by
-    WHERE i.org_id=app_org() AND i.status='closed' AND i.watch_until<=$3 AND i.follow_up_result IS NULL AND ($4 OR i.follow_up_by=$5) ORDER BY i.watch_until, i.issue_id LIMIT ${most}`, [...accessParams(ctx), isKeeper(ctx), ctx.org.alias])
+    WHERE i.org_id=app_org() AND i.status='closed' AND i.watch_until<=$3 AND i.follow_up_result IS NULL AND ($4 OR i.follow_up_by=$5) ORDER BY ${theirsFirst ? "CASE WHEN i.follow_up_by=$5 THEN 0 WHEN m.status='active' THEN 2 ELSE 1 END, " : ''}i.watch_until, i.issue_id LIMIT ${most}`, [...accessParams(ctx), isKeeper(ctx), ctx.org.alias])
   return rows.map((i) => ({ issue_id: i['issue_id'] as string, target: nodeRef({ type: i['target_type'], id: i['target_id'], revision: i['target_rev'] }), issue_type: i['issue_type'] as string, changed: i['resolution'] as string | null, watch_until: i['watch_until'] as Date,
     follow_up_by: i['follow_up_by'] as string, still_member: i['here'] === true, mine: i['follow_up_by'] === ctx.org.alias }))
 }
 
 /** Those that wait for this person: what they promised themselves, and what somebody promised who has left, for whoever looks after the method now and for the owners. */
-export async function followFor(ctx: Ctx, most?: number) {
-  const out = []
-  for (const f of await dueFollowUps(ctx, most)) {
+export const followFor = async (ctx: Ctx) => (await followAmong(ctx)).found
+/** What colleagues still here promised comes last, so `all` is false only where something of this person's may be missing. */
+export async function followAmong(ctx: Ctx, most = 100) {
+  const out = [], due = await dueFollowUps(ctx, most, true), last = due.at(-1)
+  for (const f of due) {
     let theirs = f.mine
     if (!theirs && !f.still_member && isKeeper(ctx)) { const n = parseNode(f.target), of = n.type === 'delivery' ? await capabilityOf(ctx, n) : n; theirs = await maintains(ctx, of.type === 'asset' ? 'asset' : 'capability', of.id) }
     if (theirs) out.push(f)
   }
-  return out
+  return { found: out, all: due.length < most || !last!.mine && last!.still_member }
 }
 
 /** Somebody whose own work waits for a person who is not there yet: they look after this organization alone. */

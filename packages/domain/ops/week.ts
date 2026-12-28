@@ -23,7 +23,7 @@ const weeklySummary = defineOp<Record<string, never>, unknown>({
     const helped = some(rows.filter((v) => v['helped'] && !v['held']).map((v) => ({ ...card(v), proven: !v['unproven'] }))), stopped = some(rows.filter((v) => v['held']).map(card))
     const { items, complete } = await everything(ctx), mine = items.filter((x) => x.group !== 'waiting' && x.duty === 'yours'), asked = items.filter((x) => x.kind === 'question')
     return {
-      org: ctx.org.name, from: since.toISOString(), until: ctx.now.toISOString(), quiet: !added.total && !helped.total && !stopped.total && !mine.length && !asked.length,
+      org: ctx.org.name, from: since.toISOString(), until: ctx.now.toISOString(), quiet: complete && !added.total && !helped.total && !stopped.total && !mine.length && !asked.length,
       added, helped, stopped, ...(isKeeper(ctx) ? { unanswered: { total: asked.length, first: asked.slice(0, FIRST).map((x) => ({ question_id: x.ref, text: brief(x.title) })) } } : {}),
       waits: { total: complete ? mine.length : null, first: mine.slice(0, FIRST).map(({ kind, ref, title, why, url }) => ({ kind, ref, title, why, url })) },
     }

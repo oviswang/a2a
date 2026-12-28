@@ -5,6 +5,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { startTestService } from '#service/testing.ts'
 import { accept, share, submit } from './assets-fixtures.ts'
+import { toolbox } from '#service/tools.ts'
+import { allOps } from '#domain/registry.ts'
 import { rejects, world, type Session, type World } from '../harness.ts'
 
 type Page = { total: number | null; complete: boolean; has_more: boolean; next_cursor?: string; items: { kind: string; ref: string; group: string; duty: string; title: string; why: string }[]; counts: object | null; confirmations?: { count: number } }
@@ -76,4 +78,85 @@ test('an ordinary client finds it in its list and gets the same answer', async (
     assert.ok((await c.listTools()).tools.some((t: { name: string }) => t.name === 'list_waiting')); const r = await c.callTool({ name: 'list_waiting', arguments: {} }) as { isError?: boolean; structuredContent?: { data: Page } }
     assert.ok(!r.isError, JSON.stringify(r).slice(0, 400)); await c.close()
   } finally { await s.close() }
+})
+
+/** Copies of a seeded version, to have many of them at once. */
+const copies = async (w: World, n: number, status: string, tag: string) => { await w.sql(`INSERT INTO assets(org_id,asset_id,kind,maintainer_id) SELECT 'studio','${tag}-'||g,'skill','user_mei' FROM generate_series(1,${n}) g`)
+  await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,applicability,status,verified_at) SELECT v.org_id,'${tag}-'||g,1,v.kind,'${tag} '||g,v.author_id,v.author_alias,'org',v.rights,v.license_id,v.payload,'d-${tag}-'||g,v.applicability,'${status}',$1 FROM (SELECT * FROM asset_versions WHERE org_id='studio' AND kind='skill' AND status='verified' AND scope='org' LIMIT 1) v, generate_series(1,${n}) g`, [w.clock]) }
+/** Reports on them that are dealt with, or `open`. */
+const issue = (w: World, id: string, target: string, more = '') => w.sql(`INSERT INTO issues(org_id,issue_id,target_type,target_id,target_rev,issue_type,severity) VALUES ('studio','${id}','asset','${target}',1,'${more || 'quality'}','normal')`)
+const used = (w: World, from: number, to: number, tag: string, days: number) => w.sql(`INSERT INTO uses(org_id,use_id,ref_type,ref_id,ref_rev,user_id,connection_id,client_kind,task_alias,purpose,created_at) SELECT 'studio','u-${tag}-'||g,'asset','${tag}-'||g,1,'user_kim','c','other','t','internal_production',$1 FROM generate_series(${from}::int,${to}::int) g`, [new Date(w.clock.getTime() - days * 86_400_000)])
+
+test('a stopped version is named, however many others were used since; beyond what is looked at, the answer says that it is not complete', async () => {
+  const w = await world(); await w.join('kim', 'studio'); const kim = await on(w, 'kim'); await copies(w, 1, 'suspended', 'halt'); await copies(w, 2000, 'verified', 'fine')
+  await used(w, 1, 1, 'halt', 30); await used(w, 1, 60, 'fine', 1); const p = await ask(kim); assert.deepEqual([p.total, p.complete, p.items.map((x) => x.ref)], [1, true, ['asset:halt-1@1']])
+  await used(w, 61, 2000, 'fine', 1); const q = await ask(kim); assert.deepEqual([q.total, q.counts, q.complete], [null, null, false])
+  const week = await kim.call('weekly_summary', {}); assert.deepEqual([week.waits.total, week.quiet], [null, false], 'the summary of the week does not say that nothing waits either')
+})
+
+test('of 501 follow-ups that are due, a maintainer finds the one they promised themselves', async () => {
+  const w = await world(), mei = await on(w, 'mei'); await w.join('bo', 'studio'); await copies(w, 501, 'verified', 'f'); const alias = async (u: string) => (await w.sql(`SELECT alias FROM memberships WHERE org_id='studio' AND user_id=$1`, [u]))[0]!['alias']
+  await w.sql(`INSERT INTO issues(org_id,issue_id,target_type,target_id,target_rev,issue_type,severity,status,resolution,follow_up_by,watch_until,closed_at) SELECT 'studio','i-'||lpad(g::text,4,'0'),'asset','f-'||g,1,'quality','normal','closed','改过了',CASE WHEN g=501 THEN $1 ELSE $2 END,$3::timestamptz-(502-g)*interval '1 minute',$3::timestamptz-interval '5 days' FROM generate_series(1,501) g`, [await alias('user_mei'), await alias('user_bo'), w.clock])
+  const all501 = await all(mei); assert.deepEqual(all501.filter((x) => x.kind === 'follow_up').map((x) => x.ref), ['i-0501']); assert.equal((await ask(mei)).complete, true)
+  await w.sql(`UPDATE memberships SET status='removed', ended_at=now() WHERE org_id='studio' AND user_id='user_bo'`); assert.equal((await ask(mei)).complete, false, 'now all of them are for whoever maintains it, and not all were looked at')
+})
+
+test('a list that changed between two pages is asked for again, not gone on with', async () => {
+  const w = await world(), lin = await on(w, 'lin'), mei = await on(w, 'mei'), keeper = await w.session('mei', 'claude_code', 'studio'), one = async (i: number) => (await offer(lin, `方法 ${i}`, { payload: { ...(share('skill')['payload'] as object), steps: `做法 ${i}` } })).submission_id as string
+  const ids: string[] = []; for (let i = 0; i < 6; i++) { ids.push(await one(i)); w.advance(1) }
+  const first = await ask(mei, { limit: 3 }); ids.push(await one(6)); assert.equal((await ask(mei, { limit: 3, cursor: first.next_cursor })).items.length, 3, 'something new further on changes nothing before')
+  await accept(keeper, first.items.find((x) => ids.includes(x.ref))!.ref); await rejects(ask(mei, { limit: 3, cursor: first.next_cursor }), 'INVALID')
+  const now = (await all(mei, { limit: 3 })).map((x) => x.ref); assert.equal(ids.filter((id) => now.includes(id)).length, 6)
+})
+
+test('where whoever looked after something has left, it is said that it is not settled who decides', async () => {
+  const w = await world(), zhou = await on(w, 'zhou'), lin = await on(w, 'lin'); await copies(w, 1, 'verified', 'alone'); await w.join('ana', 'studio', ['member', 'maintainer', 'owner']); const ana = await on(w, 'ana')
+  await w.sql(`UPDATE assets SET maintainer_id='user_zhou' WHERE asset_id='alone-1'`); await w.sql(`UPDATE asset_versions SET held_at=$1, first_use_at=$1 WHERE asset_id='alone-1'`, [w.clock]); const it = async () => (await all(ana)).find((x) => x.ref === 'alone-1@1')!
+  assert.deepEqual([(await it()).group, (await it()).duty], ['act', 'can_help']); await w.sql(`UPDATE memberships SET status='removed', ended_at=now() WHERE org_id='studio' AND user_id='user_zhou'`)
+  assert.deepEqual([(await it()).group, (await it()).duty], ['act', 'unclear']); assert.match((await it()).why, /确认由谁负责/); assert.ok(!(await ask(ana, { view: 'decisions' })).items.some((x) => x.ref === 'alone-1@1')); void zhou; void lin
+})
+
+test('found in the words people use, and nothing of the rest needs it', async () => {
+  const names = (ops: typeof allOps, query: string) => (toolbox(ops, 'https://api.a2a.example').find({ query }) as { matches: { name: string }[] }).matches.map((m) => m.name), without = allOps.filter((o) => o.name !== 'list_waiting')
+  for (const q of ['等我处理', '有什么等我处理的', '今天有哪些事需要我决定', '我的待办', 'what is waiting for me', 'what do I have to decide today']) assert.equal(names(allOps, q)[0], 'list_waiting', q)
+  for (const q of ['邀请同事', '等我们发布以后再说', 'invite a colleague', 'answer a question']) assert.ok(!names(allOps, q).includes('list_waiting'), q)
+  assert.ok(!names(without, '等我处理').includes('list_waiting'))
+  // Taken out again: the page, the notice, the questions and the summary go on as before.
+  const w = await world(), s = await startTestService(w, { ops: without }), lin = await on(w, 'lin'), mei = await on(w, 'mei'); await offer(lin, '等着的提案')
+  try {
+    const { accessToken } = await s.authorize({ user: 'mei', clientName: 'Claude', singleOrg: 'studio' }), c = new Client({ name: 'agent', version: '1' }); await c.connect(new StreamableHTTPClientTransport(new URL(s.config.mcpResource), { requestInit: { headers: { authorization: `Bearer ${accessToken}` } } }) as Parameters<Client['connect']>[0])
+    const { tools } = await c.listTools(); assert.ok(!tools.some((t: { name: string }) => t.name === 'list_waiting') && tools.some((t: { name: string }) => t.name === 'list_submissions'))
+    const read = async (tool: string) => { const r = await c.callTool({ name: 'run_read_tool', arguments: { tool, arguments_json: '{}' } }) as { isError?: boolean }; return !r.isError }
+    assert.deepEqual([await read('weekly_summary'), await read('list_questions'), await read('list_waiting')], [true, true, false]); await c.close()
+  } finally { await s.close() }
+  await w.sql(`UPDATE orgs SET auto_suggest=true`); assert.ok((await mei.call('suggest_assets', { task_kind: 'subtitle_check', explicit: true })).attention)
+})
+
+test('every source of it, for a maintainer and for a member: each stands where it belongs, and what the member may not deal with is not there', async () => {
+  const w = await world(), lin = await on(w, 'lin'), mei = await on(w, 'mei'), keeper = await w.session('mei', 'claude_code', 'studio'); await w.join('ana', 'studio', ['member', 'maintainer']); await w.join('kim', 'studio'); const ana = await w.session('ana', 'codex', 'studio'), kim = await on(w, 'kim')
+  const make = async (title: string, more = {}) => (await offer(lin, title, { payload: { ...(share('skill')['payload'] as object), steps: title }, ...more })).submission_id as string, taken = async (title: string) => (await accept(keeper, await make(title))).ref as string
+  const judge = (s: Session, ref: string, verdict: string) => s.confirmed('record_review', { target: `asset:${ref}`, sample_digest: 'one', rubric_ref: 'judgment@1', verdict, hard_failure: false, blind: true, holdout: true, cases: [{ id: 'c1', result: verdict }], reasons: '逐条核对过。' })
+  const offered = await make('等决定'), named = await make('点名检查', { reviewer_id: 'user_mei' }), returned = await make('要退回'), check = await taken('等检查'), ready = await taken('可以批准'), failed = await taken('没通过')
+  await keeper.call('resolve_submission', { submission_id: returned, expected_version: 1, decision: 'return', reason: '请写明适用条件' }); for (const s of [ana, keeper]) { await judge(s, ready, 'pass'); await judge(s, failed, 'fail') }
+  await copies(w, 5, 'verified', 'c'); await copies(w, 1, 'suspended', 'halt'); await w.sql(`UPDATE asset_versions SET held_at=$1, first_use_at=$1 WHERE asset_id='c-1'`, [w.clock]); await issue(w, 'clash', 'c-2', 'conflict'); await issue(w, 'told', 'c-3'); await used(w, 1, 1, 'halt', 3); await used(w, 4, 4, 'c', 3)
+  await issue(w, 'again', 'c-4'); await issue(w, 'promised', 'c-5'); await w.sql(`UPDATE issues SET status='closed', resolution='改过了', closed_at=$1::timestamptz-interval '1 day' WHERE issue_id IN ('again','promised')`, [w.clock]); await w.sql(`UPDATE issues SET watch_until=$1::timestamptz-interval '1 hour', follow_up_by=(SELECT alias FROM memberships WHERE org_id='studio' AND user_id='user_kim') WHERE issue_id='promised'`, [w.clock])
+  const { question_id } = await kim.confirmed('leave_question', { text: '竖版封面要留多少边？', task_kind: 'cover_check' })
+  const seen = async (s: Session) => new Map((await all(s)).map((x) => [`${x.kind}:${x.ref}`, `${x.group}/${x.duty}`]))
+  const has = (got: Map<string, string>, want: Record<string, string>) => assert.deepEqual(Object.fromEntries(Object.keys(want).map((k) => [k, got.get(k)])), want)
+  has(await seen(mei), { [`proposal:${offered}`]: 'act/can_help', [`proposal:${named}`]: 'decide/yours', [`check:${check}`]: 'act/can_help', [`approval:${ready}`]: 'decide/yours', 'held_method:c-1@1': 'decide/yours', 'conflict:clash': 'decide/yours', 'report:told': 'act/yours', [`question:${question_id}`]: 'act/can_help' })
+  has(await seen(lin), { [`own_proposal:${offered}`]: 'waiting/yours', [`returned:${returned}`]: 'act/yours', [`own_version:${failed}`]: 'act/yours', [`own_version:${check}`]: 'waiting/yours' })
+  const kims = await seen(kim); assert.deepEqual(Object.fromEntries(kims), { 'follow_up:promised': 'act/yours', 'stopped_use:asset:halt-1@1': 'act/yours', 'recheck:u-c-4': 'act/yours', [`own_question:${question_id}`]: 'waiting/yours' })
+  assert.ok((await ask(mei, { view: 'decisions' })).items.every((x) => x.group === 'decide' && x.duty === 'yours'))
+})
+
+test('of 51 finished jobs to look at again none is left out', async () => {
+  const w = await world(); await w.join('kim', 'studio'); await copies(w, 1, 'verified', 'c'); const kim = await on(w, 'kim')
+  await w.sql(`INSERT INTO uses(org_id,use_id,ref_type,ref_id,ref_rev,user_id,connection_id,client_kind,task_alias,purpose,created_at) SELECT 'studio','j-'||g,'asset','c-1',1,'user_kim','c','other','t','internal_production',$1::timestamptz-g*interval '1 hour' FROM generate_series(48,98) g`, [w.clock])
+  await issue(w, 'again', 'c-1'); await w.sql(`UPDATE issues SET status='closed', resolution='改过了', closed_at=$1::timestamptz-interval '1 day' WHERE issue_id='again'`, [w.clock])
+  const p = await ask(kim); assert.deepEqual([p.total, p.complete], [51, true]); assert.equal((await all(kim)).filter((x) => x.kind === 'recheck').length, 51)
+})
+
+test('where one source cannot be read there is no answer at all, so nobody hears that nothing waits', async () => {
+  const w = await world(); await w.join('kim', 'studio'); const kim = await on(w, 'kim'); assert.equal((await ask(kim)).total, 0)
+  await w.sql('ALTER TABLE use_rechecks RENAME TO use_rechecks_gone'); await assert.rejects(ask(kim)); await assert.rejects(kim.call('weekly_summary', {}))
 })

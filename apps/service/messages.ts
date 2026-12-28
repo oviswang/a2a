@@ -69,7 +69,7 @@ export const MESSAGES: Record<string, string> = {
   '你维护的内容有修改建议': 'A change is suggested for something you look after',
   '等一位维护人接受或退回': 'Waits for a maintainer to accept it or send it back',
   '检查已经通过，由你维护，可以批准': 'Its check passed and you look after it, so you can approve it',
-  '检查已经通过，等一位维护人批准': 'Its check passed, and it waits for a maintainer to approve it',
+  '检查已经通过，等一位维护人批准': 'Its check passed, and it waits for a maintainer to approve it', '维护它的人已经不在组织里，要先确认由谁负责': 'Whoever maintained it has left the organization. First settle who is responsible for it',
   '都检查完了还不能定，由你维护': 'Everybody has checked it and it is still open. You look after it',
   '都检查完了，还不能定': 'Everybody has checked it and it is still open',
   '等人检查，作者已经等了 {n} 天': 'Waits for a check. Its author has waited for days: {n}',

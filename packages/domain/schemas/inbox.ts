@@ -1,7 +1,7 @@
 import { arr, bool, count, describe, nullable, obj, oneOf, str, type OpDoc } from './types.ts'
 
 const item = obj({ kind: str, ref: describe(str, 'Of a proposal, version, question or report, as other operations take it.'), group: describe(oneOf('decide', 'act', 'waiting'), 'decide: a decision that is on record as theirs. act: something to do or to help with. waiting: theirs, with somebody else now.'),
-  duty: describe(oneOf('yours', 'can_help'), 'can_help: several people may do it. Say that they could help, not that they have to.'), title: describe(str, 'As its author wrote it.'), why: str, url: describe(str, 'Where the person can do it.') })
+  duty: describe(oneOf('yours', 'can_help', 'unclear'), 'can_help: several people may do it. Say that they could help, not that they have to. unclear: it is not settled who decides, say so.'), title: describe(str, 'As its author wrote it.'), why: str, url: describe(str, 'Where the person can do it.') })
 export const inboxSchemas: Record<string, OpDoc> = {
   list_waiting: {
     output: obj({ org: str, view: oneOf('all', 'decisions'), complete: describe(bool, 'false: not everything could be looked at. Then never say that there is nothing else.'), total: describe(nullable(count), 'null while not complete.'),
