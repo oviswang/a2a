@@ -8,6 +8,7 @@ import { fail } from '#core/errors.ts'
 import { newId } from '#core/util.ts'
 import { previewStep, takeStep, type Step } from '#domain/act.ts'
 import { viewAccess, viewCapabilities, viewExports, viewLicenses, viewRecommended, viewRestricted, type Recommended } from '#domain/keeping.ts'
+import { copyable } from './copyable.ts'
 import { closingNote, describe, forPage, html, RULES, when, WORDS, strong, type Html } from '../html.ts'
 import { inLang, tagOf } from '../language.ts'
 import type { WebSession } from '../login.ts'
@@ -175,7 +176,7 @@ export function keepingPages(env: Env, kit: PageKit): express.Router {
       await takeStep(env, me.userId, org, 'grant_access', input, taking(req))
       // The newest version that this lets them open: one still waiting for its approval only if they are to review it.
       const v = await viewAccess(env, me.userId, id, org), at = revision || ('choose' in v ? undefined : v.versions.find((x) => x.scope !== 'org' && (actions.includes('review') || ['verified', 'retired'].includes(x.status)))?.revision)
-      return accessPage(res, me, id, org, undefined, { title: t('已授权', 'Access given'), says: html`<p>${t('对方现在可以打开了。我们不会发送通知，请自己告诉对方。', 'They can open it now. We send no message, so tell them yourself.')}</p>${at && html`<p>${t('把这个地址发给对方：', 'Send them this address: ')}</p><p class="copy" tabindex="0">${env.appOrigin}/do/version/${id}@${at}/${org}</p><p class="muted">${t('在这个页面上就能看。智能体只能通过 A2A Companion 读取。', 'It opens on this page. An agent can read it only through the A2A Companion.')}</p>`}` })
+      return accessPage(res, me, id, org, undefined, { title: t('已授权', 'Access given'), says: html`<p>${t('对方现在可以打开了。我们不会发送通知，请自己告诉对方。', 'They can open it now. We send no message, so tell them yourself.')}</p>${at && html`<p>${t('把这个地址发给对方：', 'Send them this address: ')}</p>${copyable(res, html`${env.appOrigin}/do/version/${id}@${at}/${org}`, 'person')}<p class="muted">${t('在这个页面上就能看。智能体只能通过 A2A Companion 读取。', 'It opens on this page. An agent can read it only through the A2A Companion.')}</p>`}` })
     })
   }))
 

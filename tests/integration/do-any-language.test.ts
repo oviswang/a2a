@@ -36,7 +36,7 @@ test('no page under /do holds words of ours that no catalogue was asked for, or 
     const look = (p: Page, name: string): Page => {
       assert.match(p.text, /<html lang="ar" dir="rtl">/, name); if (/‹U\+/.test(p.text)) wrong.add(`${name}: a mark can be seen: ${/.{0,60}‹U\+.{0,60}/.exec(p.text)?.[0]}`)
       let depth = 0, out = ''
-      for (const c of read(main(p).replace(/<(pre|code|bdi)\b[^>]*>[^]*?<\/\1>/g, '').replace(/<p class="copy" lang="en"[^>]*>[^<]*<\/p>/g, '').replace(/<(textarea)[^>]*>[^<]*<\/\1>/g, '').replace(/<[^>]*>/g, '\n'))) if (c === '⟦') depth++; else if (c === '⟧') { depth--; out += '\u0000' } else if (!depth) out += c
+      for (const c of read(main(p).replace(/<(pre|code|bdi)\b[^>]*>[^]*?<\/\1>/g, '').replace(/<p class="copy"[^>]* lang="en"[^>]*>[^<]*<\/p>/g, '').replace(/<(textarea)[^>]*>[^<]*<\/\1>/g, '').replace(/<[^>]*>/g, '\n'))) if (c === '⟦') depth++; else if (c === '⟧') { depth--; out += '\u0000' } else if (!depth) out += c
       for (const line of out.split('\n').map((x) => x.trim())) { const bare = line.replace(/^[\s·\u200f\u0000…]+|[\s·\u200f\u0000…]+$/g, ''); if (bare && (ZH.has(bare) || needs.has(bare) && bare !== 'English' && /\p{L}{2}/u.test(bare)) || line.includes('\u0000') && /[：（）。、]|[:(]\s*(?:\u200f?\u0000|$)/u.test(line)) wrong.add(`${name}: ${line.replaceAll('\u0000', '…')}`) }
       return p
     }
@@ -55,8 +55,8 @@ test('a language counts and orders in its own way, and an invitation goes out in
     for (const n of [1, 2, 3]) await submit(lin, share('knowledge', { title: `Piece ${n}` }))
     const id = (await w.sql(`SELECT submission_id AS id FROM submissions WHERE status='submitted' ORDER BY submitted_at`))[0]!['id'], done = await press(a, await a.open(`/do/proposal/${id}`), 'return', { reason: 'Please add an example.' }); assert.match(main(done), /ещё (?:2|3|4) дела/)
     const page = await m.open('/do/invite/studio'); assert.match(main(page), /Группа — <strong>/); assert.match(main(page), />3 дня<.*>7 дней<.*>30 дней</s); assert.match(main(page), /Участник и редактор/, 'a list ends as lists do there, with one capital')
-    const out = main(await press(m, await press(m, page, 'invite', { email: 'eve@demo.invalid' }), 'confirm')), text = read(/<p class="copy" tabindex="0">([^]*?)<\/p>/.exec(out)?.[1]!.replace(/<\/?bdi>/g, '') ?? assert.fail(out))
-    assert.match(text, /^Группа «[^»]+» ждёт, Mei приглашает\. Вход: eve@demo\.invalid\. До .+\. Ссылка: http\S+\/do\/join\/inv_\w+$/); assert.ok(read(out).includes(`body=${encodeURIComponent(text)}`)); assert.match(read(out), /<p class="copy" lang="en"[^>]*>Mei invited you to join/)
+    const out = main(await press(m, await press(m, page, 'invite', { email: 'eve@demo.invalid' }), 'confirm')), text = read(/<p class="copy" id="copy-1" tabindex="0">([^]*?)<\/p>/.exec(out)?.[1]!.replace(/<\/?bdi>/g, '') ?? assert.fail(out))
+    assert.match(text, /^Группа «[^»]+» ждёт, Mei приглашает\. Вход: eve@demo\.invalid\. До .+\. Ссылка: http\S+\/do\/join\/inv_\w+$/); assert.ok(read(out).includes(`body=${encodeURIComponent(text)}`)); assert.match(read(out), /<p class="copy" id="copy-\d" lang="en"[^>]*>Mei invited you to join/)
   })
 })
 

@@ -50,6 +50,7 @@ Whoever opens a page of the service has to see at once what is to be settled the
 4. One question, then only the fields that its answer needs. Everything rarer is folded below, and no page loses a function by that.
 5. The last page says what happened, and then either that nothing more is to do or, in green, what comes next. It says neither unless it is true.
 6. A page that says what went wrong has a way on.
+7. A text that a person has to take elsewhere is a `copyable` (`apps/service/pages/copyable.ts`): one press copies it, and without the script a press on the text still marks all of it.
 
 ## Commands
 

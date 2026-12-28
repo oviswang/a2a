@@ -19,6 +19,7 @@ import { isPoint, pointId, STANDARD, STANDARD_NAME } from '#domain/capabilities/
 import { LABEL } from '#ops/identity.ts'
 import { getOp } from '#domain/registry.ts'
 import { telling } from '../answers.ts'
+import { copyable } from './copyable.ts'
 import { closingNote, day, describe, firstMethod, howTo, html, when, WORDS, strong, theirs, type Html } from '../html.ts'
 import { inLang, langOf, tagOf, type InLang } from '../language.ts'
 import type { WebSession } from '../login.ts'
@@ -35,7 +36,7 @@ type Text = string | Html
 type Handler = (req: Request, res: Response, me: WebSession) => Promise<void>
 /** What every trusted page is made with, from web.ts. */
 export interface PageKit {
-  send: (res: Response, title: string | Html, body: Html, o?: { status?: number; /** The page may run the scripts of this service. Never one that shows what somebody else wrote. */ script?: boolean }) => void
+  send: (res: Response, title: string | Html, body: Html, o?: { status?: number; /** The page may run the scripts of this service. Only the one that copies a text, see `copyable`. */ script?: boolean }) => void
   field: (req: Request, name: string) => string
   /** Who is signed in, without sending anybody anywhere. */
   session: (req: Request) => Promise<WebSession | undefined>
@@ -253,9 +254,9 @@ export function actPages(env: Env, kit: PageKit): express.Router {
     const t = inLang(res), tag = tagOf(res), { who, org, link } = i, until = when(i.expires, tag), subject = t('邀请你加入 A2A.FUN', 'Invitation to A2A.FUN')
     const mine: Text = inSource(tag) ? t(i.text.zh, i.text.en) : i.email ? t(z`${who} 邀请你加入 A2A.FUN 上的「${org}」。请用 ${i.email} 登录，${until}前有效。打开链接查看并加入：${link}`, e`${who} invited you to join "${org}" on A2A.FUN. Sign in with ${i.email}. Valid until ${until}. Open the link to see it and join: ${link}`)
       : t(z`${who} 邀请你加入 A2A.FUN 上的「${org}」。请用你在 A2A.FUN 的账号登录，${until}前有效。打开链接查看并加入：${link}`, e`${who} invited you to join "${org}" on A2A.FUN. Sign in with your A2A.FUN account. Valid until ${until}. Open the link to see it and join: ${link}`)
-    return html`<p class="copy" tabindex="0">${mine}</p><p class="muted">${t('长按上面的文字，就会选中整段，然后复制。', 'Press and hold the text above to select all of it, then copy.')}</p>
+    return html`${copyable(res, mine, 'person')}
       ${i.email && html`<p><a class="button${plain && ' plain'}" href="mailto:${encodeURIComponent(i.email).replace('%40', '@')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(String(mine))}">${t('用我的邮件应用发送', 'Send with my mail app')}</a></p>`}
-      ${inSource(tag) ? more(t('英文版（English）', 'Chinese version (中文)'), html`<p class="copy" lang="${tag === 'zh' ? 'en' : 'zh-CN'}" tabindex="0">${t(i.text.en, i.text.zh)}</p>`) : more(NAMES.en, html`<p class="copy" lang="en" dir="ltr" tabindex="0">${i.text.en}</p>`)}`
+      ${inSource(tag) ? more(t('英文版（English）', 'Chinese version (中文)'), copyable(res, t(i.text.en, i.text.zh), 'person', tag === 'zh' ? 'en' : 'zh-CN')) : more(NAMES.en, copyable(res, i.text.en, 'person', 'en', 'ltr'))}`
   }
   /** Some apps for chatting open a link in a browser of their own, and some ways of signing in refuse that one. */
   const refusedThere = (res: Response): Html => html`<p class="note">${inLang(res)('如果对方在聊天应用里打开链接时不能登录，请让对方改用手机的浏览器打开这个链接。', 'If they open the link inside a chat app and sign-in is refused, ask them to open it in their phone\'s browser instead.')}</p>`
@@ -445,7 +446,7 @@ export function actPages(env: Env, kit: PageKit): express.Router {
       ${asks && html`<h2>${t('同事说', 'What the colleague says')}</h2>${why.length ? why.map((n) => html`<div class="preview"><p>${said(n)}</p></div>`) : html`<p>${t('没有写原因。', 'No reason was given.')}</p>`}`}
       ${facts([[t('组织', 'Organization'), named(res, v.place)], [t('标题', 'Title'), strong(x['title'], tagOf(res))], [t('类型', 'Type'), kindName(res, x['kind'])], [t('作者', 'Author'), x['author']], [t('状态', 'Status'), t(...FIRST_USE[state]!)]])}
       ${altered(res, v.change?.diff ?? [], v.change?.why, v.change?.base)}${asks ? more(t('看完整内容', 'Read all of the content'), content(res, x)) : html`<h2>${t('完整内容', 'All of the content')}</h2>${content(res, x)}`}
-      ${asks && html`${press('go_on', t('没有问题，让它继续使用', 'It is right: let it go on'), false)}${v.own && more(t('要改一下…', 'It needs a change…'), html`<p>${t('请对你的智能体说：', 'Tell your agent:')}</p><p class="copy" tabindex="0">${t(z`修改 ${x['ref']}，改好后给我看`, e`Change ${x['ref']} and show it to me`)}</p>`)}`}${end}
+      ${asks && html`${press('go_on', t('没有问题，让它继续使用', 'It is right: let it go on'), false)}${v.own && more(t('要改一下…', 'It needs a change…'), html`<p>${t('请对你的智能体说：', 'Tell your agent:')}</p>${copyable(res, t(z`修改 ${x['ref']}，改好后给我看`, e`Change ${x['ref']} and show it to me`), 'agent')}`)}`}${end}
       ${more(t('技术信息', 'Technical details'), shown(res, { ref: x['ref'], license: x['license']?.label, digest: x['digest'] }))}`))
   }
   async function versionPage(res: Response, me: WebSession, ref: string, org: string | undefined, tried?: Tried, ahead = false, after = ''): Promise<void> {
@@ -470,7 +471,7 @@ export function actPages(env: Env, kit: PageKit): express.Router {
       : v.approval ? t('现在还不能批准，还差什么写在最下面。', 'It cannot be approved yet. What is missing stands at the end of the page.')
       : mends ? false : waits && v.own ? !lonely && !v.told?.next && !['failed', 'replaced', 'nobody_can_check'].includes(v.told?.status ?? '') && t('你不用做什么，等别人处理就好。', 'There is nothing for you to do. It waits for somebody else.')
       : waits && v.check ? t('你已经看过别人的意见，所以你再登记的检查只作参考。独立检查要由别人来做。', 'You have read what others said, so a check you record now counts for reference only. An independent one has to come from somebody else.') : waits ? t('你这一步已经完成，接下来由维护人处理。', 'Your part is done. A maintainer takes it from here.') : t('这里没有需要你做的事。', 'There is nothing for you to do here.')
-    const helps = mends && html`<h2>${t('可以怎么做', 'What helps')}</h2><p>${t('改正它，请对你的智能体说：', 'To correct it, tell your agent:')}</p><p class="copy" tabindex="0">${t(z`给 ${x['ref']} 提一个修改`, e`Suggest a change to ${x['ref']}`)}</p><p>${t('不想再让人用它：', 'To stop anybody from using it:')}</p><p class="copy" tabindex="0">${t(z`停用 ${x['ref']}`, e`Stop ${x['ref']}`)}</p>
+    const helps = mends && html`<h2>${t('可以怎么做', 'What helps')}</h2><p>${t('改正它，请对你的智能体说：', 'To correct it, tell your agent:')}</p>${copyable(res, t(z`给 ${x['ref']} 提一个修改`, e`Suggest a change to ${x['ref']}`), 'agent')}<p>${t('不想再让人用它：', 'To stop anybody from using it:')}</p>${copyable(res, t(z`停用 ${x['ref']}`, e`Stop ${x['ref']}`), 'agent')}
         <p class="muted">${t('重新检查一个已批准的版本，目前需要 Claude Code 或 Codex 里的 A2A Companion。', 'Checking an approved version again needs the A2A Companion in Claude Code or Codex for now.')} <a href="${COMPANION_SETUP}">${t('怎么设置', 'How to set it up')}</a></p>`
     const about = html`${facts([[t('组织', 'Organization'), named(res, v.place)], [t('标题', 'Title'), strong(x['title'], tagOf(res))], [t('类型', 'Type'), kindName(res, x['kind'])], [t('作者', 'Author'), x['author'] ?? t('你检查之后才显示', 'Shown after your check')], [t('状态', 'Status'), statusName(res, x['status'])], ...(x['checked_by'] ? [[t('检查依据', 'Standard used'), ours(res, STANDARD_NAME)] as [string, unknown]] : [])])}
       ${!v.own && mine}${!waits && !x['usable'] && html`<p class="warn">${mends && WHY_NOT[x['reason']] ? t(...WHY_NOT[x['reason']]!) : x['notice'] ? t(x['notice'], telling(x['notice']) ?? saying(x['notice'])) : t('这个版本目前不建议使用。', 'This version should not be used at the moment.')}</p>`}${helps}${altered(res, v.change?.diff ?? [], v.change?.why, v.change?.base)}<h2>${v.change ? t('修改后的完整内容', 'Everything after the change') : t('完整内容', 'All of the content')}</h2>${content(res, x)}
