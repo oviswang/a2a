@@ -103,3 +103,28 @@ test('what they told the A2A.FUN team from here is not touched, and that is said
   const other = await lin.confirmed('send_platform_feedback', { kind: 'idea', text: '虚构的愿望：希望可以按日期排序。' }); await leaveHere(w.env, 'user_lin', 'studio', (await viewLeaving(w.env, 'user_lin', 'studio'))!.digest)
   assert.equal((await out.call('my_platform_feedback')).reports.find((r: any) => r.report_id === other.report_id).state, 'received')
 })
+
+test('the only member closes an organization on its page, sees until when it can be cancelled, cancels and uses it again; nobody else can, and none with others in it', async () => {
+  const w = await world(), s = await startTestService(w)
+  try {
+    const as = async (user: string) => { const b = s.browser(user); await b.signedIn(await b.open('/login'), user); return b }, state = () => w.sql(`SELECT status FROM org_closures WHERE org_id='solo' ORDER BY requested_at`), paused = async () => (await w.sql(`SELECT writes_paused AS w, exports_paused AS e, connectors_paused AS c, auto_suggest AS a FROM orgs WHERE id='solo'`))[0]
+    await w.person('sol'); await w.person('eve'); await w.sql(`INSERT INTO orgs(id,name,created_by) VALUES ('solo','Solo studio','user_sol')`); await w.join('sol', 'solo', ['member', 'maintainer', 'owner'])
+    const b = await as('sol'), first = await b.open('/do/leave/solo'); assert.match(first.text, /只有你一个人，所以不能直接退出/); assert.match(first.text, /href="\/do\/close\/solo"/); assert.doesNotMatch(first.text, /指定另一位所有者/)
+    assert.equal((await b.open('/do/close')).status, 200, 'the address that an agent gives names no organization'); const page = await b.open('/do/close/solo'); assert.doesNotMatch(page.text, /name="days"[^>]* checked/, 'how long is for the owner to say')
+    const no = await b.submit(page, { step: 'close' }); assert.equal(no.status, 422); assert.match(no.text, /请选择内容保留多久/); assert.equal((await b.submit(page, { step: 'close', days: '0' })).status, 422)
+    const look = await b.submit(page, { step: 'close', days: '30' }); assert.match(look.text, /请核对：注销组织/); assert.match(look.text, /确认后不会马上删除任何内容/); assert.deepEqual(await state(), [], 'only looked at')
+
+    // Somebody joins in between: nothing is closed over their head.
+    await w.join('eve', 'solo'); const late = await b.submit(look, { step: 'confirm', days: '30' }); assert.equal(late.status, 422); assert.match(late.text, /组织里还有其他成员，不能在这里注销/); assert.deepEqual(await state(), [])
+    const both = await b.open('/do/close/solo'); assert.match(both.text, /还有其他成员/); assert.doesNotMatch(both.text, /name="days"/); assert.match((await b.open('/do/leave/solo')).text, /指定另一位所有者/)
+    const eve = await as('eve'), their = await eve.open('/do/close/solo'); assert.equal(their.status, 403); assert.equal((await (await as('zhou')).open('/do/close/solo')).status, 404)
+    await w.sql(`UPDATE memberships SET status='removed' WHERE org_id='solo' AND user_id='user_eve'`)
+
+    const again = await b.submit(await b.open('/do/close/solo'), { step: 'close', days: '30' }); assert.equal((await b.submit(again, { step: 'confirm', days: '7' })).status, 409, 'not for another time than was shown')
+    const done = await b.submit(await b.submit(await b.open('/do/close/solo'), { step: 'close', days: '30' }), { step: 'confirm', days: '30' }); assert.match(done.text, /已开始注销[^]*内容保留到 2027年1月\d+日/); assert.deepEqual(await state(), [{ status: 'requested' }]); assert.deepEqual(await paused(), { w: true, e: true, c: true, a: false })
+    assert.match((await b.open('/connections')).text, /正在注销[^]*href="\/do\/close\/solo">取消注销/); assert.match((await b.open('/do/leave/solo')).text, /value="leave"/, 'now they may simply go')
+    const back = await b.submit(await b.open('/do/close/solo'), { step: 'cancel' }); assert.match(back.text, /注销已取消。还差一步：恢复使用/); assert.deepEqual(await state(), [{ status: 'cancelled' }]); assert.equal((await paused()).w, true)
+    const on = await b.submit(back, { step: 'resume' }); assert.match(on.text, /已恢复使用/); assert.deepEqual(await paused(), { w: false, e: false, c: false, a: false })
+    assert.deepEqual((await w.sql(`SELECT action FROM audit_log WHERE org_id='solo' AND action IN ('request_org_closure','cancel_org_closure','set_org_controls') ORDER BY id`)).map((r) => r.action), ['request_org_closure', 'cancel_org_closure', 'set_org_controls'])
+  } finally { await s.close() }
+})

@@ -9,7 +9,7 @@ import { aside, main, peopled, previews, readerOf, signingIn, underDo } from './
 
 const w = await world(), s = await startTestService(w); after(() => s.close()); w.env.orgLearning = 'on'
 /** What takes something away. It is the last answer to a question, so it may be the only button for it, but it is never the green one. */
-const TAKES = /(?:name="decision" value="reject"|name="answer" value="decline"|name="step" value="(?:leave|erase|withdraw|release|feedback_off)")/
+const TAKES = /(?:name="decision" value="reject"|name="answer" value="decline"|name="step" value="(?:leave|erase|withdraw|release|feedback_off|close)")/
 const FILLED = /<(?:button|a class="button")(?![^>]*(?:class="(?:[^"]* )?(?:plain|link)(?: [^"]*)?"| hidden))[^>]*>/g
 /** What stands behind a fold or a choice is a step of its own: seen only by whoever opens it, and then with one filled button at most. */
 function steps(html: string): string[] {

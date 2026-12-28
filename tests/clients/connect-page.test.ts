@@ -30,8 +30,8 @@ const OVERFLOW = `(() => { const wide = document.documentElement.clientWidth, ou
   return out })()`
 
 const WORDS = {
-  zh: { locale: 'zh-CN', lookup: '工作时自动查找这个组织的方法', join: '接受邀请', make: '创建新组织', allow: '同意', on: '已开启', details: '具体会做什么', really: '确定断开', off: '关闭自动查找', back: '开启自动查找', end: '断开连接', none: '没有智能体' },
-  en: { locale: 'en-SG', lookup: "Look up this organization's methods automatically while working", join: 'Accept the invitation', make: 'Create a new organization', allow: 'Allow', on: 'On, agreed', details: 'Exactly what it does', really: 'Yes, disconnect', off: 'Switch automatic lookup off', back: 'Switch automatic lookup on', end: 'Disconnect', none: 'No agent is connected' },
+  zh: { locale: 'zh-CN', join: '接受邀请', make: '创建新组织', lookup: '连接，并自动查找方法（推荐）', only: '只连接，需要时我再让它找', bare: '同意连接', on: '已开启', details: '具体会做什么', really: '确定断开', off: '关闭自动查找', back: '开启自动查找', end: '断开连接', none: '没有智能体' },
+  en: { locale: 'en-SG', join: 'Accept the invitation', make: 'Create a new organization', lookup: 'Connect with automatic lookup', only: 'Connect only, ask when needed', bare: 'Allow connection', on: 'On, agreed', details: 'Exactly what it does', really: 'Yes, disconnect', off: 'Switch automatic lookup off', back: 'Switch automatic lookup on', end: 'Disconnect', none: 'No agent is connected' },
 } as const
 
 for (const [lang, t] of Object.entries(WORDS)) test(`phone, ${lang}: join and agree in one approval, then switch off and disconnect`, { skip: NO_BROWSER }, async () => {
@@ -46,20 +46,20 @@ for (const [lang, t] of Object.entries(WORDS)) test(`phone, ${lang}: join and ag
   const pass = async () => { assert.deepEqual(await page.evaluate(OVERFLOW), []) }
   await pass(); await page.locator('button[name=person]').first().evaluate((b: any, u: string) => { b.value = u }, user); await page.locator('button[name=person]').first().click()
 
-  assert.equal(await page.locator('input[name=choice]:checked').count(), 0); assert.equal(await page.locator('input[name=auto_lookup]').isChecked(), false); await pass()
-  const box = page.getByLabel(t.lookup), allow = page.getByRole('button', { name: t.allow, exact: false }).first()
+  assert.equal(await page.locator('input[name=choice]:checked').count(), 0); assert.equal(await page.locator('main [type=checkbox]').count(), 0); await pass()
+  const allow = page.getByRole('button', { name: t.lookup, exact: true })
   await allow.click(); assert.match(page.url(), /\/consent\//, 'the browser asks for a choice first'); assert.equal(code, null)
   // What everybody has to read fits in three small screens, also with this long name; the rest opens on a tap, without scripts.
   const height = await page.evaluate('document.documentElement.scrollHeight') as number; assert.ok(height < 2300, `${height}`)
   assert.equal(await page.locator('input[name=org_name]').isVisible(), false); await page.getByText(t.make).first().click(); await page.locator('input[name=org_name]').fill('Somewhere'); await page.locator('summary', { hasText: t.details }).click(); await pass()
   // A name without the choice it belongs to: said on the page, with the name still there.
-  await page.locator('input[value=none]').check(); await box.check(); await allow.click(); await page.getByRole('alert').waitFor(); await pass()
-  assert.deepEqual([await page.locator('input[name=org_name]').inputValue(), await box.isChecked(), await page.locator('input[value=none]').isChecked()], ['Somewhere', true, true]); await page.locator('input[name=org_name]').fill('')
+  await page.locator('input[value=none]').check(); assert.equal(await allow.isVisible(), false, 'without an organization there is nothing to look up'); await page.getByRole('button', { name: t.bare, exact: true }).click(); await page.getByRole('alert').waitFor(); await pass()
+  assert.deepEqual([await page.locator('input[name=org_name]').inputValue(), await page.locator('input[value=none]').isChecked()], ['Somewhere', true]); await page.locator('input[name=org_name]').fill('')
   assert.deepEqual(problems.splice(0).filter((x) => !/status of 422/.test(x)), [])
   if (process.env['SHOTS']) await page.screenshot({ path: `${process.env['SHOTS']}/consent-${lang}.png`, fullPage: true })
   // A tap on the words is enough, and every control is large enough for a thumb.
-  for (const el of await page.locator('main label:has(input[type=radio]), main label:has(input[type=checkbox]), button[name=decision]').all()) assert.ok((await el.boundingBox())!.height >= 40, await el.textContent())
-  await page.getByText(t.join).first().click(); await box.check(); await allow.click(); await page.waitForURL(`${CALLBACK}**`); assert.ok(code)
+  for (const el of await page.locator('main label:has(input[type=radio]), button[name=decision]:visible').all()) assert.ok((await el.boundingBox())!.height >= 40, await el.textContent())
+  await page.getByText(t.join).first().click(); await allow.click(); await page.waitForURL(`${CALLBACK}**`); assert.ok(code)
   const token = await s.token({ grant_type: 'authorization_code', client_id: id, code: code!, redirect_uri: CALLBACK, code_verifier: verifier, resource: s.config.mcpResource })
   const me = async () => (await s.http(token.body['access_token'] as string, 'whoami')), now = (await me()).body['data'].connection; assert.deepEqual([now.fixed_org.org_id, now.automatic_lookup.agreed], ['studio', true])
 
@@ -100,7 +100,7 @@ for (const lang of ['zh', 'en'] as const) for (const width of [360, 390]) test(`
   const authorize = async (id: string, scope = 'a2a') => {
     code = null; const verifier = randomBytes(32).toString('base64url'); await page.goto(`${s.origin}/oauth/authorize?${new URLSearchParams({ client_id: id, redirect_uri: CALLBACK, response_type: 'code', scope, resource: s.config.mcpResource, code_challenge_method: 'S256', code_challenge: createHash('sha256').update(verifier).digest('base64url') })}`)
     const person = page.locator('button[name=person]').first(); if (await person.count()) { await person.evaluate((b: any, u: string) => { b.value = u }, user); await person.click() }
-    return async () => { await page.getByRole('button', { name: t.allow, exact: false }).first().click(); await page.waitForURL(`${CALLBACK}**`); return (await s.token({ grant_type: 'authorization_code', client_id: id, code: code!, redirect_uri: CALLBACK, code_verifier: verifier, resource: s.config.mcpResource })).body['access_token'] as string }
+    return async (lookup = false) => { await page.locator(`button[value=${lookup ? 'lookup' : 'approve'}]`).click(); await page.waitForURL(`${CALLBACK}**`); return (await s.token({ grant_type: 'authorization_code', client_id: id, code: code!, redirect_uri: CALLBACK, code_verifier: verifier, resource: s.config.mcpResource })).body['access_token'] as string }
   }
   const call = async (token: string, op: string, body: Record<string, unknown>) => (await s.http(token, op, body)).body['data'], id = await s.register('Kimi Code CLI', CALLBACK)
 
@@ -117,12 +117,11 @@ for (const lang of ['zh', 'en'] as const) for (const width of [360, 390]) test(`
   // Sharing: the page afterwards gives an address to pass on, which is longer than a phone is wide.
   await page.goto((await call(token, 'prepare_share', { input: share('skill') })).confirm_url); await look('4-share'); await page.locator('button[value=approve]').click(); await page.locator('main .quiet a[href*="/do/proposal/"]').waitFor(); await page.locator('main summary').click(); await page.getByText('/do/proposal/').waitFor(); if (lang === 'en') await page.getByText('You can send them this address').waitFor({ timeout: 1000 }); await look('4-share-done')
 
-  // Agreeing once. The next time the same client asks, the agreement stands under its organization, and only while that one is chosen.
-  await w.sql(`UPDATE memberships SET joined_at=$1 WHERE user_id=$2`, [w.clock, `user_${user}`]); const second = await authorize(id); await page.locator('input[value="org:studio"]').check(); await page.getByLabel(t.lookup).check(); await second()
-  const third = await authorize(id, 'a2a a2a:session'), kept = page.locator('input[name="keep_lookup:studio"]'), general = page.locator('input[name=auto_lookup]')
-  assert.deepEqual([await kept.isVisible(), await general.isVisible(), await general.isChecked()], [false, true, false]); await page.locator('input[value="org:studio"]').check()
-  assert.deepEqual([await kept.isVisible(), await kept.isChecked(), await general.isVisible()], [true, true, false]); await look('5-consent-earlier-agreement')
-  await page.locator('input[value=none]').check(); assert.deepEqual([await kept.isVisible(), await general.isVisible()], [false, true]); await page.locator('input[value="org:studio"]').check(); await third()
+  // The two ways to connect stand there while an organization is chosen. Without one there is a single way.
+  await w.sql(`UPDATE memberships SET joined_at=$1 WHERE user_id=$2`, [w.clock, `user_${user}`]); const second = await authorize(id); await page.locator('input[value="org:studio"]').check(); await second(true)
+  const third = await authorize(id, 'a2a a2a:session'), seen = async () => [await page.getByText(t.lookup, { exact: true }).isVisible(), await page.getByText(t.only, { exact: true }).isVisible(), await page.getByText(t.bare, { exact: true }).isVisible()]
+  assert.deepEqual(await seen(), [true, true, false]); await page.locator('input[value="org:studio"]').check(); await look('5-consent-earlier-agreement')
+  await page.locator('input[value=none]').check(); assert.deepEqual(await seen(), [false, false, true]); await page.locator('input[value="org:studio"]').check(); await third(true)
   await page.goto(`${s.origin}/connections`); assert.equal(await page.getByText('If the person agreed to automatic lookup').count(), 1, 'one client keeps one connection'); await look('6-connections')
 
   await authorize(await s.register('A2A Companion (Codex)', CALLBACK), 'a2a a2a:session'); assert.equal(await page.locator('input[name=choice]').first().getAttribute('value'), 'session'); await look('7-consent-companion'); assert.doesNotMatch(await page.locator('main').innerText(), /^\s*0\s*$/m, 'nothing earlier ends, and no figure stands there')

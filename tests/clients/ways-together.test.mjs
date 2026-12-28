@@ -35,14 +35,14 @@ const door = (hello, rpc) => ({
 })
 const label = ['--authorize-param', 'agent=kode']
 async function helped(t, user = 'lin', { auto = false, at = service } = {}) {
-  const c = computer((url) => at.consent(url, user, 'org:studio', 'approve', auto ? { auto_lookup: 'yes' } : {})); t.after(() => c.close())
+  const c = computer((url) => at.consent(url, user, 'org:studio', 'approve', auto ? { decision: 'lookup' } : {})); t.after(() => c.close())
   assert.equal(await c.signIn(`${at.origin}/mcp`, ...label), 0); const agent = await c.agent(`${at.origin}/mcp`, ...label); assert.equal(c.pages().length, 1)
   return door(agent.hello, async (method, params) => (await agent.ask(method, params)).result)
 }
 /** `choice` is what the person picks at the sign-in. `beside`: a direct connection in the same client. */
 async function companion(t, user = 'lin', { auto = false, at = service, choice = 'org:studio', client = CLAUDE, beside = false, home = tempDir(t), project = tempDir(t), ...o } = {}) {
   if (beside) fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ mcpServers: { a2a: { type: 'http', url: `${at.origin}/mcp` } } }))
-  const s = openSession(t, { home, project, service: at, client, ...o }); assert.equal((await s.signIn(async (url) => fetch(await at.consent(url, user, choice, 'approve', auto ? { auto_lookup: 'yes' } : {})))).status, 'connected')
+  const s = openSession(t, { home, project, service: at, client, ...o }); assert.equal((await s.signIn(async (url) => fetch(await at.consent(url, user, choice, 'approve', auto ? { decision: 'lookup' } : {})))).status, 'connected')
   s.choose = async (org) => { const r = await s.call('select_org', { org_id: org }); if (r.approve_url) await at.approvePage(user, r.approve_url); return s.call('select_org', { org_id: org }) }
   /** A new session of the same client, as after closing the window. */
   s.next = (more = {}) => openSession(t, { home, project, service: at, client, ...more })

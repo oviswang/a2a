@@ -23,18 +23,28 @@ export const AGENTS = [{ id: 'claude', name: 'Claude' }, { id: 'claude-code', na
 export function joinPages(env: Env, { send, field, signedIn, posted, csrf, client }: PageKit): express.Router {
   const r = express.Router()
   const shown = (res: Response, { name, twin }: Named): string | Html => (twin ? toldApart(tagOf(res), twin, name) : name)
-  /** The one step that is left once somebody has joined. */
-  const agents = (res: Response, title: string): Html => {
+  /** The way to an agent that is not connected yet. */
+  const agents = (res: Response): Html => {
     const t = inLang(res)
-    return html`<h2>${title}</h2><div class="actions">${AGENTS.map((a) => html`<a class="button plain" href="${howToJoin(tagOf(res))}#way-${a.id}">${a.name || t('其他智能体', 'Another agent')}</a>`)}</div>
+    return html`<div class="actions">${AGENTS.map((a) => html`<a class="button plain" href="${howToJoin(tagOf(res))}#way-${a.id}">${a.name || t('其他智能体', 'Another agent')}</a>`)}</div>
       <p class="muted">${t('你的智能体在另一台设备上？在那台设备上再打开这个链接就可以。', 'Is your agent on another device? Open this link again there.')}</p>`
   }
-  /** What to do with a client that is connected, but not to this organization. */
+  /** What to do with a client that is connected, but not to this organization, step by step. Only of Claude do we know where that is. */
   const move = (res: Response, c: Client, org: string | Html): Html => {
-    const t = inLang(res), name = client(res, c), other = c.uses && shown(res, c.uses)
-    if (c.uses === undefined) return t(z`在 ${name} 里，每次会话都由你选择组织。新开会话时选「${org}」就可以。`, e`In ${name}, you choose the organization for each session. Choose "${org}" when you open a new one.`)
-    return other ? t(z`${name} 现在固定使用「${other}」。要让它使用「${org}」，请在 ${name} 里断开 A2A.FUN 再连接，并在打开的页面上选「${org}」。`, e`${name} always uses "${other}" now. To use "${org}" there, disconnect A2A.FUN in ${name}, connect again and choose "${org}" on the page that opens.`)
-      : t(z`${name} 现在没有使用任何组织。要让它使用「${org}」，请在 ${name} 里断开 A2A.FUN 再连接，并在打开的页面上选「${org}」。`, e`${name} uses no organization now. To use "${org}" there, disconnect A2A.FUN in ${name}, connect again and choose "${org}" on the page that opens.`)
+    const t = inLang(res), name = client(res, c)
+    if (c.uses === undefined) return html`<p>${t(z`在 ${name} 里，每次会话都由你选择组织。新开会话时选「${org}」就可以。`, e`In ${name}, you choose the organization for each session. Choose "${org}" when you open a new one.`)}</p>`
+    const claude = c.called === 'Claude' && !c.agent
+    return html`<ol><li>${claude ? t('打开 Claude 的连接器页面，点 A2A.FUN，先断开，再连接。', 'Open the connectors page of Claude, choose A2A.FUN, disconnect it and connect it again.') : t(z`在 ${name} 里断开 A2A.FUN，再连接。`, e`In ${name}, disconnect A2A.FUN and connect it again.`)}</li>
+      <li>${t(z`在打开的页面上选「${org}」，再点“连接，并自动查找方法（推荐）”。`, e`On the page that opens, choose "${org}" and press “Connect with automatic lookup”.`)}</li>
+      <li>${t(z`在 ${name} 里新开一个对话，照常工作。`, e`Open a new conversation in ${name} and work as usual.`)}</li></ol>${claude && html`<p><a class="button" href="https://claude.ai/customize/connectors">${t('打开 Claude 的连接器页面', 'Open the connectors page of Claude')}</a></p>`}`
+  }
+  /** The one step that is left once somebody has joined: for the agent they have, or if there are several, for the one they say. Which of them is in their hand is not ours to guess. */
+  const last = (res: Response, all: Client[], org: string | Html): Html => {
+    const t = inLang(res), some = all.some((c) => c.uses !== null) ? all.filter((c) => c.uses !== null) : all, byName = new Map(some.map((c) => [html`${client(res, c)}`.text, c]))
+    if (!byName.size) return html`<h2>${t('选择我的智能体', 'Choose my agent')}</h2>${agents(res)}`
+    const [one] = byName.size === 1 ? byName.values() : []
+    return html`<h2>${one ? t(z`让 ${client(res, one)} 改用「${org}」`, e`Let ${client(res, one)} use "${org}"`) : t('你平时用哪一个？', 'Which one do you use?')}</h2>${one ? move(res, one, org) : [...byName.values()].map((c) => html`<details class="text"><summary><strong>${client(res, c)}</strong></summary>${move(res, c, org)}</details>`)}
+      <details><summary>${t('连接另一个智能体', 'Connect another agent')}</summary>${agents(res)}</details>`
   }
   async function joinPage(res: Response, me: WebSession, id: string, refused?: AppError): Promise<void> {
     const v = await viewJoining(env, me.userId, id), t = inLang(res), lang = tagOf(res), back = res.req.path, org = 'org' in v ? shown(res, v.org) : ''
@@ -51,8 +61,8 @@ export function joinPages(env: Env, { send, field, signedIn, posted, csrf, clien
       ${beforeYes(lang)}${answer('join', t('加入', 'Join'))}<details><summary>${t('不加入…', 'I do not want to join…')}</summary><p>${t('以后想加入，需要对方重新邀请。', 'To join later, you need a new invitation.')}</p>${answer('decline', t('确定不加入', 'Yes, I am not joining'), true)}</details>`)
     const names = inARow(different(v.here.map((c) => client(res, c))), lang)
     if (v.here.length) return send(res, t('你已连接', 'You are connected'), html`<p>${oneAfterAnother([t(z`你已连接「${org}」，用的是 ${names}。`, e`You are connected to "${org}" with ${names}.`), v.here.some((c) => c.looks) ? t('照常工作就行。', 'Just work as usual.') : askYourself(lang)], lang)}</p>`)
-    send(res, t('你已加入', 'You have joined'), html`<p>${oneAfterAnother([t(z`你已加入「${org}」。`, e`You have joined "${org}".`), !v.others.length && t('还差一步：让你平时用的智能体连接一次。', 'One step is left: connect the agent you already use.')], lang)}</p>
-      ${different(v.others.map((c) => move(res, c, org))).map((x) => html`<p class="note">${x}</p>`)}${agents(res, v.others.length ? t('或者连接另一个智能体', 'Or connect another agent') : t('选择我的智能体', 'Choose my agent'))}`)
+    send(res, t('你已加入', 'You have joined'), html`<p>${oneAfterAnother([t(z`你已加入「${org}」。`, e`You have joined "${org}".`), v.others.length ? t('还差一步：让你平时用的智能体改用它。', 'One step is left: let the agent you use work with it.') : t('还差一步：让你平时用的智能体连接一次。', 'One step is left: connect the agent you already use.')], lang)}</p>
+      ${last(res, v.others, org)}`)
   }
 
   r.get('/do/join/:invitation', signedIn(async (req, res, me) => joinPage(res, me, String(req.params['invitation'])), (req, res) => {

@@ -49,7 +49,7 @@ test('where else to go, the account and the language stand at the end of a page 
 
 test('green is for what to do now, for the name and for the mark of what is chosen', () => {
   const green = [...CSS.replace(/\/\*[^]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*var\(--lime\)[^{}]*)\}/g)].map((m) => m[1]!.trim())
-  assert.deepEqual(green, ['.brand', 'input:is([type=radio],[type=checkbox])', 'label.option:has(input:checked)', 'button,a.button', 'form.both:has([name=verdict]:not([value=pass]):checked) .alone', ':focus-visible', 'details.text:has(input[name=yes]:checked)'])
+  assert.deepEqual(green, ['.brand', 'form:has([name=choice][value=none]:checked) button.only', 'input:is([type=radio],[type=checkbox])', 'label.option:has(input:checked)', 'button,a.button', 'form.both:has([name=verdict]:not([value=pass]):checked) .alone', ':focus-visible', 'details.text:has(input[name=yes]:checked)'])
   assert.match(CSS, /\na\{color:inherit\}/); assert.doesNotMatch(CSS, /(?:^|[\n}])(?:footer|\.links|\.quiet)[^{}]* a\{[^}]*text-decoration:none/)
 })
 

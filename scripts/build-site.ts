@@ -81,7 +81,7 @@ const REFUSED = ['waiting', 'none']
 /** What a product mainly is for the person who uses it, by its maker's own description. Every one is a text `group-…`, and they are shown in this order: what everybody uses comes before what programmers use. */
 const GROUPS = ['personal', 'coding', 'client', 'builder', 'business'], WAYS = ['command', 'inside', 'chat', 'file', 'settings']
 const THEN = ['opens', 'asks', 'maybe', 'run', 'type', 'press'] as const, NEEDS = ['paid', 'admin', 'us', 'adult', 'google', 'history', 'english', 'computer', 'node', 'mac', 'windows', 'android', 'self']
-const NOTES = ['owner', 'phone', 'no-phone', 'no-web', 'desktop', 'bot', 'claude-code', 'chat', 'model', 'grok-team', 'codex-name', 'claude-name', 'restart', 'members', 'runs', 'program'], PLACES = ['desktop', 'plans', 'iphone'], WHY = ['maker', 'key', 'id', 'shared', 'engine', 'unknown']
+const NOTES = ['owner', 'phone', 'no-phone', 'no-web', 'desktop', 'bot', 'claude-code', 'chat', 'model', 'grok-team', 'codex-name', 'claude-name', 'restart', 'members', 'runs', 'program', 'cloud'], PLACES = ['desktop', 'plans', 'iphone'], WHY = ['maker', 'key', 'id', 'shared', 'engine', 'unknown']
 /** Links that open an app in place of a web page: one form per product, as its maker documents it. */
 const APPS: Record<string, string> = {
   cursor: 'cursor://anysphere.cursor-deeplink/mcp/install?name=a2a&config=', goose: 'goose://extension?url=', 'qoder-ide': 'qoder://aicoding.aicoding-deeplink/mcp/add?name=a2a&config=', 'lm-studio': 'lmstudio://add_mcp?name=a2a&config=', 'github-copilot-vscode': 'vscode:mcp/install?',
@@ -133,8 +133,8 @@ const placeholders = (s: string): string => (s.match(/\{\w+\}/g) ?? []).sort().j
 const OPTIONAL = /^text\.(.*-en|headline-stop|legal-in)$/
 /** What a visitor is told to press, to choose or to open on the pages of the service, as it is called there. A text says `“{press_join}”[ (its meaning)]`: what stands in square brackets is left out once that page speaks the reader's language. */
 const NAMES: Record<string, [zh: string, en: string]> = {
-  press_join: ['加入', 'Join'], press_allow: ['同意连接', 'Allow connection'], press_another: ['换一个账号', 'Use another account'], press_invite: ['邀请成员、调整权限', 'Invite and set permissions'], press_new: ['创建新组织并固定使用它', 'Create a new organization and always use it'],
-  tick_lookup: ['工作时自动查找这个组织的方法', "Look up this organization's methods automatically while working"], page_connections: ['我的连接', 'My connections'], page_do: ['等你处理的事', 'Waiting for you'], role_maintainer: ['维护人', 'Maintainer'],
+  press_join: ['加入', 'Join'], press_allow: ['连接，并自动查找方法（推荐）', 'Connect with automatic lookup'], press_only: ['只连接，需要时我再让它找', 'Connect only, ask when needed'], press_another: ['换一个账号', 'Use another account'], press_invite: ['邀请成员、调整权限', 'Invite and set permissions'], press_new: ['创建新组织并固定使用它', 'Create a new organization and always use it'],
+  page_connections: ['我的连接', 'My connections'], page_do: ['等你处理的事', 'Waiting for you'], role_maintainer: ['维护人', 'Maintainer'],
 }
 /** The texts that are nothing but the name of such a page. Until the page speaks the language they are ours to translate. */
 const TITLES: Record<string, string> = { connections: 'page_connections', 'do-link': 'page_do' }
@@ -240,7 +240,7 @@ function steps(t: Words, lang: string, endpoint: string | null) {
   const said = (lines: string[]): string => lines.map(s => `<p class="mind">${s}</p>`).join('')
   /** Who acts with this sign-in: a person must know it before connecting. */
   const mind = (a: Agent): string => said([...a.solo ? [e('agent-solo')] : [], ...a.alone ? [e('agent-alone').replace('{path}', () => path(a.alone!))] : [], ...a.each ? [e('agent-each').replace('{path}', () => path(a.each!))] : []])
-  const notes = (a: Agent, some = (_: string): boolean => true): string => said((a.notes ?? []).filter(some).map(n => e(`note-${n}`)))
+  const notes = (a: Agent, some = (_: string): boolean => true): string => said((a.notes ?? []).filter(some).map(n => e(`note-${n}`).replace('{claude}', `<a href="/${folder(lang)}join/#way-claude" lang="en">Claude</a>`)))
   /** Where it cannot be added or used, for the first screen: somebody on a phone must know it before starting. */
   const limits = (a: Agent): string => { const said = [...(a.needs ?? []).filter(n => n === 'computer').map(n => `need-${n}`), ...(a.notes ?? []).filter(n => ['no-phone', 'no-web'].includes(n)).map(n => `note-${n}`)]; return said.length ? `<p class="needs">${said.map(k => `<span>${e(k)}</span>`).join('')}</p>` : '' }
   const docs = (a: Agent): string => `<p><a href="${esc(a.docs)}" rel="noopener noreferrer" target="_blank">${e('agent-docs')}</a></p>`
@@ -250,9 +250,9 @@ function steps(t: Words, lang: string, endpoint: string | null) {
   /** The join page: one way to add it and one to sign in. Whatever else there is waits below, for when nothing happens. */
   const one = (a: Agent, spot: string): { way: string; spare: string } => {
     const [first = '', ...others] = signIn(a, `${spot}-run`), quick = link(a), before = (n: string): boolean => ['no-phone', 'restart'].includes(n)
-    return { way: [quick ? quick + none(a) : add(a, spot), first, mind(a), notes(a, before), needs(a)].filter(Boolean).join('\n'), spare: [quick && add(a, spot), older(a, spot), ...others, notes(a, n => !before(n)), docs(a)].filter(Boolean).join('\n') }
+    return { way: [notes(a, n => n === 'cloud'), quick ? quick + none(a) : add(a, spot), first, mind(a), notes(a, before), needs(a)].filter(Boolean).join('\n'), spare: [quick && add(a, spot), older(a, spot), ...others, notes(a, n => n !== 'cloud' && !before(n)), docs(a)].filter(Boolean).join('\n') }
   }
-  return { how, button, limits, signIn, all, one, own }
+  return { how, button, limits, notes, signIn, all, one, own }
 }
 
 /** The groups with their agents. The front page shows the usual ones; its button leads to the page with all of them, from which site/common.js takes the rest. */
@@ -296,7 +296,7 @@ function page(site: Site, locale: Locale, at: string): string {
   ]
   const front = [
     ...agents.map(a => ({ id: a.id, name: a.name.replace(/ CLI$/, ''), shell: a.add === 'command', text: written(a.snippet || '{endpoint}', true), link: show.button(a, 'open action'), help: show.all(a, 'help'),
-      say: `${a.link ? '' : a.add === 'settings' ? `<p>${e('front-settings')}</p>` : a.add === 'file' ? `<p>${show.how(a)}</p>` : ''}${show.signIn(a, 'front-run')[0] ?? ''}${show.limits(a)}` })),
+      say: `${a.link ? '' : a.add === 'settings' ? `<p>${e('front-settings')}</p>` : a.add === 'file' ? `<p>${show.how(a)}</p>` : ''}${show.signIn(a, 'front-run')[0] ?? ''}${show.limits(a)}${show.notes(a, n => n === 'cloud')}` })),
     { id: 'other', name: t('other'), shell: false, text: '{endpoint}', link: '', help: `<p>${e('other-help')}</p>`, say: `<p><a href="#agents">${e('agents-all')}</a></p>` },
   ]
   const FIRST = 'claude-code'                                // what computers start with; site/app.js starts phones with Claude

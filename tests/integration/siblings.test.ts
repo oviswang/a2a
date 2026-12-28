@@ -120,11 +120,11 @@ test('an organization that is being closed says so with the date wherever its na
   await w.person('jan'); const org = (await (await w.connect('jan')).confirmed('create_org', { name: '要关的小组' })).org_id; await w.join('kai', org)
   const jan = await at('jan', 'claude_code', org), kai = await at('kai', 'claude_code', org), sent = await submit(kai, { ...share('skill', { title: '收尾方法' }), license_id: 'org-internal', export_allowed: false, origin: undefined }), { question_id } = await kai.confirmed('leave_question', { task_kind: 'end_card', text: '虚构问题：片尾怎么检查？' })
   const paths: [string, string][] = [['jan', '/do'], ['jan', `/do/invite/${org}`], ['jan', `/do/people/${org}`], ['jan', `/do/licenses/${org}`], ['jan', `/do/exports/${org}`], ['jan', `/do/proposal/${sent.submission_id}`], ['jan', `/do/question/${question_id}`], ['kai', `/do/question/${question_id}`], ['kai', '/do'], ['kai', `/do/proposal/${sent.submission_id}`], ['kai', `/do/leave/${org}`], ['jan', '/connections'], ['kai', '/connections']]
-  const CLOSING = /这个组织正在注销。成员可以查看内容到 2027年1月23日/, HOW = /取消注销这个组织/
+  const CLOSING = /这个组织正在注销。成员可以查看内容到 2027年1月23日/, HOW = /取消注销…/
   for (const [who, path] of paths) assert.doesNotMatch(words(await page(who, path)), /正在注销/, path)
   await jan.confirmed('request_org_closure', { keep_days: 30, backups: 'expire_normally' })
   for (const [who, path] of paths) { const text = words(await page(who, path)); assert.match(text, CLOSING, `${who} ${path}`); (who === 'jan' ? assert.match : assert.doesNotMatch)(text, HOW, `${who} ${path}`) }
-  assert.match(await english('jan', '/do'), /This organization is being closed\. Members can read its content until 23 January 2027/); assert.match(await english('jan', '/connections'), /Cancel closing this organization/)
+  assert.match(await english('jan', '/do'), /This organization is being closed\. Members can read its content until 23 January 2027/); assert.match(await english('jan', '/connections'), /Cancel closing…/)
   await jan.call('cancel_org_closure'); for (const [who, path] of paths) assert.doesNotMatch(words(await page(who, path)), /正在注销/, path)
 })
 

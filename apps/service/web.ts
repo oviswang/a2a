@@ -36,7 +36,6 @@ import { problemOf, saying } from './words.ts'
 /** For a helper program that did not say which agent it serves: somebody who set up their agent does not know this name. */
 const helperNote = (res: Response): Html => html`<p class="note">${inLang(res)('这是一个小的辅助程序，有些智能体通过它连接。它没有说明是哪个智能体。', 'This is a small helper program that some agents connect through. It did not say which agent.')}</p>`
 
-const LOOK_UP = { zh: '工作时自动查找这个组织的方法', en: 'Look up this organization\'s methods automatically while working' }
 /** What someone agrees to with automatic lookup, wherever they can switch it on: the gist in view, every field one tap away. */
 const lookupFacts = (res: Response): Html => {
   const t = inLang(res)
@@ -129,7 +128,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
   const requestedScopes = (i: { params: Record<string, unknown> }) => new Set(String(i.params['scope'] ?? '').split(' '))
 
   /** What the person had chosen when it could not be done, and why not. */
-  interface Tried { message: AppError; choice: string; name: string; lookup: boolean; /** That answer was given beside an earlier agreement. */ kept: boolean; /** It is the name that has to be changed. */ named: boolean }
+  interface Tried { message: AppError; choice: string; name: string; /** It is the name that has to be changed. */ named: boolean }
   async function consentPage(res: Response, me: WebSession, i: { uid: string; params: Record<string, unknown> }, tried?: Tried): Promise<void> {
     const client = await provider.Client.find(String(i.params['client_id']))
     if (!client) return notFound()
@@ -137,11 +136,11 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
     const { email, orgs, invitations, mayCreate, earlier, last, shared, unsaid } = await viewChoices(env, me.userId, client.clientId, local), name = client.clientName ?? '', lang = tagOf(res), t = inLang(res), agent = i.params['agent'] as string | undefined, named = agentName(agent)
     // Chosen already is only what leaves no question: the one organization somebody belongs to while no invitation is open, or none where there is nothing else.
     const only = session || tried || invitations.length ? undefined : orgs.length === 1 ? `org:${orgs[0]!.id}` : !orgs.length && !mayCreate ? 'none' : undefined
-    const option = (value: string, title: string | Html, note: Html | string = '', kept = false) => html`<label class="option${kept ? ' kept' : ''}${last !== undefined && value === `org:${last}` ? ' same' : ''}"><input type="radio" name="choice" value="${value}" required${only === value || tried?.choice === value ? html` checked` : ''}> ${title}${note}</label>`
+    const option = (value: string, title: string | Html, note: Html | string = '') => html`<label class="option${last !== undefined && value === `org:${last}` ? ' same' : ''}"><input type="radio" name="choice" value="${value}" required${only === value || tried?.choice === value ? html` checked` : ''}> ${title}${note}</label>`
     // Anybody may found an organization with a name that is taken and invite people to it, so equal names are told apart and pointed out.
     const all = [...orgs.map((o) => ({ id: o.id, name: o.name })), ...invitations.map((v) => ({ id: v.org_id, name: v.org_name }))], twin = (id: string, of: string) => all.some((o) => o.id !== id && sameName(o.name, of)), titled = (id: string, of: string) => (twin(id, of) ? toldApart(lang, id, of) : of)
     const idle = (lookup: boolean, owner = false) => !lookup && html`<small>${owner ? t('这个组织还没有开启自动查找。你是所有者，之后可以在“我的连接”开启。', 'Automatic lookup is not on in this organization yet. You are an owner and can switch it on later, on “My connections”.') : t('连接以后马上可以用。只有自动查找要等这个组织的所有者开启后才会生效。', 'This connection works right away. Only automatic lookup waits until an owner of this organization switches it on.')}</small>`
-    const again = (o: (typeof orgs)[number], on: Date) => html`<label class="option again"><input type="hidden" name="asked_again:${o.id}" value="yes"><input type="checkbox" name="keep_lookup:${o.id}" value="yes"${tried?.choice === `org:${o.id}` && !tried.lookup ? '' : html` checked`}> ${t(LOOK_UP.zh, LOOK_UP.en)}<small>${t(z`你在 ${day(on, lang)} 同意过，这次继续有效。不想继续，请取消勾选。之后也随时可以在“我的连接”关闭。`, e`You agreed on ${day(on, lang)}, and this stays on. Untick it if you no longer want it. You can also switch it off any time later on My connections.`)}</small></label>`
+    const before = (on: Date) => html`<small>${t(z`你在 ${day(on, lang)} 同意过自动查找。这次选“只连接，需要时我再让它找”，就会关闭。`, e`You agreed to automatic lookup on ${day(on, lang)}. If you choose “Connect only, ask when needed” this time, it is switched off.`)}</small>`
     const waiting = html`<code>${config.appOrigin}/do</code>`
     const each = session && option('session', t('每次会话单独选择', 'Choose separately for each session'), html`<small>${t('只在你自己刚刚从 A2A Companion 发起连接时选择。它能读取你有权看的受限资料，并执行敏感操作。每个会话绑定一个组织，绑定前会再次请你确认。', 'Choose this only if you yourself just started the connection from A2A Companion. It can read the restricted assets that you may see, and run sensitive operations. Each session is bound to one organization, and you are asked to confirm again before that.')}</small>`), first = COMPANION_NAME.test(name)
     // Somebody who was invited at another address of theirs would otherwise create a second organization or connect without one.
@@ -151,7 +150,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
     const ends = session ? earlier.length > 0 && [t('同意后，这个智能体原来用同一种方式的连接会断开。', 'When you agree, the earlier connection that this agent made in the same way ends.')]
       : earlier.filter((c) => c.mode !== 'session').map((c) => (c.org ? t(z`同意后，这个智能体原来到「${titled(c.org.id, c.org.name)}」的连接会断开。`, e`When you agree, the earlier connection of this agent to "${titled(c.org.id, c.org.name)}" ends.`) : t('同意后，这个智能体原来的连接会断开。', 'When you agree, the earlier connection of this agent ends.')))
     const known = named ?? (name === UNNAMED ? undefined : name)
-    const why = tried && t(tried.message.message, problemOf(tried.message.code, tried.message.message)), keptChoice = orgs.some((o) => o.agreed && tried?.choice === `org:${o.id}`)
+    const why = tried && t(tried.message.message, problemOf(tried.message.code, tried.message.message))
     send(res, t('允许这个智能体连接 A2A.FUN？', 'Allow this agent to connect to A2A.FUN?'), html`
       ${tried && html`<p class="warn" role="alert" id="problem"${!tried.named && html` tabindex="-1" autofocus`}>${why}<br>${t('这次没有授权，也没有加入或创建组织。请在下面重新选择。', 'Nothing was authorized, and no organization was joined or created. Choose again below.')}</p>`}
       <div class="facts"><dl><dt>${t('智能体自称', 'The agent calls itself')}</dt><dd>${through(agent, name, lang) ?? (name === UNNAMED ? t('没有写名称', 'It gave no name') : name)}</dd><dt>${t('授权后返回', 'After approval it returns to')}</dt><dd>${local ? t(z`本机（${redirect.host}）`, e`This computer (${redirect.host})`) : redirect.host ? `${redirect.protocol}//${redirect.host}` : redirect.protocol}</dd><dt>${t('你登录的邮箱', 'You are signed in as')}</dt><dd>${email ?? t('没有已验证的邮箱', 'No verified address')}</dd></dl></div>
@@ -160,7 +159,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
       <form method="post">${csrf(me)}<fieldset${tried && !tried.named && html` aria-describedby="problem"`}><legend>${t('这个连接使用哪个组织', 'Which organization this connection uses')}</legend>
         ${uninvited && !orgs.length && html`<p class="muted">${uninvited}</p>`}
         ${first && each}
-        ${orgs.map((o) => html`${option(`org:${o.id}`, t(z`固定使用：${titled(o.id, o.name)}`, e`Always use: ${titled(o.id, o.name)}`), idle(o.lookup, o.owner) || '', !!o.agreed)}${o.agreed && again(o, o.agreed)}${closingNote(o.closing, lang)}`)}
+        ${orgs.map((o) => html`${option(`org:${o.id}`, t(z`固定使用：${titled(o.id, o.name)}`, e`Always use: ${titled(o.id, o.name)}`), html`${idle(o.lookup, o.owner)}${o.agreed && before(o.agreed)}`)}${closingNote(o.closing, lang)}`)}
         ${invitations.map((v) => option(`invite:${v.invitation_id}`, t('接受邀请，加入并固定使用这个组织', 'Accept the invitation: join this organization and always use it'), html`<dl><dt>${t('组织', 'Organization')}</dt><dd>${strong(titled(v.org_id, v.org_name), lang)}</dd><dt>${t('邀请人', 'Invited by')}</dt><dd>${v.invited_by}</dd><dt>${t('邀请人邮箱', 'Address of the inviter')}</dt><dd>${v.invited_by_email ?? t('没有记录', 'Not recorded')}</dd><dt>${t('你的权限', 'Your permissions')}</dt><dd>${ofOurs(v.permissions.map((p) => t(LABEL[p], saying(LABEL[p]))), lang)}</dd><dt>${t('邀请到期', 'Expires')}</dt><dd>${when(v.expires_at, lang)}</dd></dl>
           ${twin(v.org_id, v.org_name) && html`<small>${t('注意：上面或下面还有一个同名的组织，它们不是同一个。请按邀请人邮箱核对。', 'Careful: another organization in this list has the same name. They are not the same one. Check the address of whoever invited you.')}</small>`}${idle(v.lookup)}`))}
         ${mayCreate && html`${option('new', t('创建新组织并固定使用它', 'Create a new organization and always use it'))}<div class="founding${tried?.name ? ' shown' : ''}">
@@ -171,8 +170,8 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
         ${!first && each}${uninvited && !!orgs.length && html`<details><summary>${t('没有看到你的邀请？', 'Is an invitation missing?')}</summary><p>${uninvited}</p></details>`}
       </fieldset>
       ${ends && ends.map((x) => html`<p class="note">${x}</p>`)}${(last !== undefined || shared) && html`<p class="note${shared ? '' : ' moved'}">${known === undefined ? t('连接好以后，请在这个智能体新开一个对话。旧对话里还留着原来组织的内容。', 'Once connected, open a new conversation in this agent. The old one still holds content of the previous organization.') : t(z`连接好以后，请在 ${known} 新开一个对话。旧对话里还留着原来组织的内容。`, e`Once connected, open a new conversation in ${known}. The old one still holds content of the previous organization.`)}</p>`}
-      <label class="option lookup"><input type="checkbox" name="auto_lookup" value="yes"${tried?.lookup && !tried.kept && !keptChoice ? html` checked` : ''}> ${t(LOOK_UP.zh, LOOK_UP.en)}<small>${t('想让智能体在工作时自己查找组织的方法，就勾选这一项。组织的所有者也要允许才会生效。随时可以在“我的连接”关闭。', 'Tick this if you want your agent to look up your organization\'s methods while you work. An owner of the organization must allow it too. You can switch it off any time on My connections.')}</small></label>${lookupFacts(res)}
-      ${beforeYes(lang)}${decide(res, t('同意连接', 'Allow connection'))}</form>`,
+      <div class="lookup"><p>${t('工作时，让智能体自己查找组织的好方法？组织的所有者也要允许才会生效。随时可以在“我的连接”关闭。', 'Shall your agent look up methods by itself while you work? An owner must allow it too. Switch it off any time on My connections.')}</p>${lookupFacts(res)}</div>
+      ${beforeYes(lang)}<div class="actions ways-in"><button class="lookup" name="decision" value="lookup">${t('连接，并自动查找方法（推荐）', 'Connect with automatic lookup')}</button><button class="plain only" name="decision" value="approve"><span class="lookup">${t('只连接，需要时我再让它找', 'Connect only, ask when needed')}</span><span class="bare">${t('同意连接', 'Allow connection')}</span></button><button class="plain" name="decision" value="deny" formnovalidate>${t('拒绝', 'Refuse')}</button></div></form>`,
       // Browsers apply form-action to every redirect that follows. A hosted client may pass the person on to a second site of its own, so any https
       // address may follow an https one. Which address gets the code was checked before. An IPv6 address cannot be written in a policy.
       { ...(tried ? { status: tried.message.status } : {}), formAction: redirect.protocol === 'http:' && !redirect.hostname.startsWith('[') ? redirect.origin : redirect.protocol })
@@ -181,20 +180,19 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
   r.post('/consent/:uid', ...posted(async (req, res, me) => {
     const i = await interaction(req, res)
     if (i.result) return res.redirect(303, i.returnTo)
-    if (decision(req) === 'deny') return provider.interactionFinished(req, res, { error: 'access_denied', error_description: 'the person declined' }, { mergeWithLastSubmission: false })
+    const autoLookup = field(req, 'decision') === 'lookup'
+    if (!autoLookup && decision(req) === 'deny') return provider.interactionFinished(req, res, { error: 'access_denied', error_description: 'the person declined' }, { mergeWithLastSubmission: false })
     const requested = requestedScopes(i), name = field(req, 'org_name'), wanted = field(req, 'choice')
-    let grantId: string | undefined, autoLookup = field(req, 'auto_lookup') === 'yes', kept = false
+    let grantId: string | undefined
     try {
       const [, only, kind = only, id = ''] = /^(?:(session|none|new)|(org|invite):([\w-]{1,80}))$/.exec(wanted) ?? []
-      // Where the page showed an earlier agreement, the box beside it counts and not the general one, which was hidden.
-      if (kind === 'org' && field(req, `asked_again:${id}`)) { kept = true; autoLookup = field(req, `keep_lookup:${id}`) === 'yes' }
       // Someone who typed a name meant to create it. Which of the two they want is not ours to guess.
       if (kind !== 'new' && name.trim()) return fail('INVALID', '你填写了新组织的名称，但没有选中“创建新组织”。请选中它，或者清空名称。')
       const choice: Choice = kind === 'session' && requested.has(SESSION_SCOPE) ? { kind } : kind === 'none' ? { kind } : kind === 'new' ? { kind, name } : kind === 'org' || kind === 'invite' ? { kind, id } : fail('INVALID', '请选择这个连接使用哪个组织。')
-      grantId = await grantConnection(env, provider, config, { uid: i.uid, userId: me.userId, clientId: String(i.params['client_id']), requested, choice, autoLookup, kept, agent: knownAgent([i.params['agent'] ?? []].flat() as string[]) })
+      grantId = await grantConnection(env, provider, config, { uid: i.uid, userId: me.userId, clientId: String(i.params['client_id']), requested, choice, autoLookup, agent: knownAgent([i.params['agent'] ?? []].flat() as string[]) })
     } catch (e) {
       // Nothing was done, so the page comes back with what is open now and with the person's own entries. A choice that is gone is simply not there.
-      if (e instanceof AppError && e.code !== 'INTERNAL') return consentPage(res, me, i, { message: e, choice: wanted, name, lookup: autoLookup, kept, named: wanted === 'new' && ['INVALID', 'CONFLICT'].includes(e.code) })
+      if (e instanceof AppError && e.code !== 'INTERNAL') return consentPage(res, me, i, { message: e, choice: wanted, name, named: wanted === 'new' && ['INVALID', 'CONFLICT'].includes(e.code) })
       res.locals['back'] = html`<p>${inLang(res)('这次没有授权，也没有加入或创建组织。', 'Nothing was authorized, and no organization was joined or created.')}</p><p><a class="button" href="/consent/${i.uid}">${inLang(res)('重新选择', 'Choose again')}</a></p>`
       throw e
     }

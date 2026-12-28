@@ -41,6 +41,7 @@ const BOTH = 'check_and_approve'
 /** The operations that have a page here. */
 export type Step = 'invite_member' | 'revoke_invite' | 'set_member_permissions' | 'resolve_submission' | 'record_review' | 'approve_version' | 'remove_member' | 'assign_maintainer'
   | 'leave_question' | 'withdraw_question' | 'handle_question' | 'record_follow_up'
+  | 'request_org_closure' | 'cancel_org_closure' | 'set_org_controls'
   | 'request_export' | 'cancel_export' | 'manage_license' | 'grant_access' | 'revoke_access' | 'set_default' | 'quarantine_default'
 const SOME = 20
 
@@ -64,6 +65,19 @@ export const read = async (c: Ctx, name: string, input: Obj): Promise<Obj> => JS
 /** `undefined` for a refusal with one of these codes. Whatever else goes wrong still surfaces. */
 export const unless = <T>(codes: string[], found: Promise<T>): Promise<T | undefined> => found.catch((e: unknown) => { if (e instanceof AppError && codes.includes(e.code)) return undefined; throw e })
 
+const alone = async (c: Ctx): Promise<boolean> => (await c.tx.one(`SELECT count(*)::int AS n FROM memberships WHERE org_id=$1 AND status='active'`, [c.org.id]))!['n'] === 1
+/** What stands still after an owner changed their mind about closing. */
+export const RESUMED = { writes_paused: false, exports_paused: false, connectors_paused: false }
+/** For the owner's page about closing: whether nobody else belongs to it, and what of RESUMED is stopped now. */
+export const viewEnd = (env: Env, userId: string, orgId?: string): Promise<{ choose: Place[] } | { place: Place; alone: boolean; paused: boolean }> => person(env, userId, async (ctx) => {
+  const place = await owned(ctx, orgId, '你在当前组织没有执行此操作的权限。', '你还没有加入任何组织。')
+  if ('choose' in place) return place
+  return within(ctx, place.id, async (c) => {
+    const now = (await c.tx.one('SELECT writes_paused, exports_paused, connectors_paused FROM orgs WHERE id=$1', [place.id]))!
+    return { place, alone: await alone(c), paused: Object.values(now).some(Boolean) }
+  })
+})
+
 // ── Doing one step ──────────────────────────────────────────────────────────────────────────
 
 /** For an operation that asks nothing back in a chat, always or with some inputs, and so has no preview then: what its page shows. */
@@ -77,6 +91,8 @@ const OWN_PREVIEW: Partial<Record<Step, NonNullable<Op['confirm']>>> = {
     return { preview: { 任务类型: own.task_kind, 你写的内容: own.entries.filter((e) => e.by === 'you' && e.text).map((e) => e.text), 说明: '你写的内容和维护人的答复都会清除，不能恢复。已经有人看过的内容无法收回。' } }
   },
   record_follow_up: async (c, i) => ({ preview: await followedUp(c, i.issue_id) }),
+  // A page closes only what nobody else belongs to. The lock keeps it so until it is done.
+  request_org_closure: async (c, i) => { await c.tx.lock(`members:${c.org.id}`); if (!await alone(c)) fail('PRECONDITION', '组织里还有其他成员，不能在这里注销。请重新打开这一页。'); return op('request_org_closure').confirm!(c, i) },
 }
 /**
  * What the person is shown before a step, complete but for the words they add themselves. A form carries its digest, and the step runs only while
@@ -84,7 +100,7 @@ const OWN_PREVIEW: Partial<Record<Step, NonNullable<Op['confirm']>>> = {
  * that the form was drawn with, as taking a question and giving it back do.
  */
 async function shownFor(c: Ctx, name: Step, input: Obj): Promise<{ preview: Obj; digest: string } | null> {
-  if (['revoke_invite', 'cancel_export', 'revoke_access'].includes(name)) return null
+  if (['revoke_invite', 'cancel_export', 'revoke_access', 'cancel_org_closure'].includes(name)) return null
   if (name === 'resolve_submission') {
     if ((await standingOf(c, input['submission_id'])).own) fail('FORBIDDEN', OWN_WORK)
     const preview = await read(c, 'get_submission', { submission_id: input['submission_id'] })

@@ -448,13 +448,14 @@ async function onlyFixed(ctx: Ctx, orgId: string): Promise<void> {
   if (ctx.connection.mode === 'single_org' && (await fixedOrg(ctx))?.org_id !== orgId) fail('FORBIDDEN', '这个连接只能操作授权时选定的组织。')
 }
 /** What somebody should know before they leave. `last`: nobody else owns the organization, so they cannot, unless it is being closed. `preview` holds all of it, in the chat as on the page. */
-export async function beforeLeaving(c: Ctx): Promise<{ last: boolean; preview: Record<string, Json> }> {
-  const only = lastOwner(await lockMembers(c), c.user.id), ending = !!await openClosure(c), why = await shut(c), copies = await ownCopies(c), asked = why ? 0 : (await goesWithYou(c)).length
+/** `alone`: nobody else belongs to it, so instead of leaving they may close it, see OWN_PREVIEW in act.ts. */
+export async function beforeLeaving(c: Ctx): Promise<{ last: boolean; alone: boolean; preview: Record<string, Json> }> {
+  const members = await lockMembers(c), only = lastOwner(members, c.user.id), ending = !!await openClosure(c), why = await shut(c), copies = await ownCopies(c), asked = why ? 0 : (await goesWithYou(c)).length
   const promised = why ? 0 : (await c.tx.one(`SELECT count(*)::int AS n FROM issues i JOIN visible_targets($1,$2,$3) v ON v.node_type=i.target_type AND v.node_id=i.target_id AND v.revision=i.target_rev WHERE i.org_id=app_org() AND i.status='closed' AND i.follow_up_result IS NULL AND i.follow_up_by=$4`, [...accessParams(c), c.org.alias]))!['n'] as number
   const open = why ? [] : (await c.tx.rows(`SELECT content->>'title' AS title FROM submissions WHERE org_id=$1 AND submitter_id=$2 AND ${OPEN} ORDER BY submitted_at, submission_id`, [c.org.id, c.user.id])).map((s) => s['title'] as string)
   const told = await c.tx.one('SELECT 1 FROM platform_reports WHERE user_id=$1 AND from_org=$2 AND withdrawn_at IS NULL LIMIT 1', [c.user.id, c.org.id])
   const heed = [...(why ? [why, '这里不列出你维护的内容，也不列出你可以下载的版本。', '你留下的提问，和你提交的、还没有人接受的提案也会撤回，文字会清除。'] : []), ...(only && ending ? ['这个组织正在注销，你是最后一位所有者。你退出后，没有人能再取消注销，保留期满后内容由服务运营方删除。'] : []), ...(told ? ['你给 A2A.FUN 团队的反馈不受影响，可以另外撤回。以后的答复请到“等你处理的事”看，智能体可能不会再提醒。'] : [])]
-  return { last: only && !ending, preview: { 组织: c.org.name, ...(copies.length ? { 可先下载的版本数: copies.length, 可先下载的版本: copies.slice(0, 50) } : {}), ...(heed.length ? { 注意: heed } : {}), ...(why ? {} : await keeps(c, c.user.id, '由你维护')), ...(asked ? { 一起撤回的提问数: asked } : {}), ...(open.length ? { 一起撤回的提案数: open.length, 一起撤回的提案: open.slice(0, 50) } : {}), ...(promised ? { 转给维护人和所有者的回访数: promised } : {}),
+  return { last: only && !ending, alone: members.size === 1, preview: { 组织: c.org.name, ...(copies.length ? { 可先下载的版本数: copies.length, 可先下载的版本: copies.slice(0, 50) } : {}), ...(heed.length ? { 注意: heed } : {}), ...(why ? {} : await keeps(c, c.user.id, '由你维护')), ...(asked ? { 一起撤回的提问数: asked } : {}), ...(open.length ? { 一起撤回的提案数: open.length, 一起撤回的提案: open.slice(0, 50) } : {}), ...(promised ? { 转给维护人和所有者的回访数: promised } : {}),
     影响: '你在本组织的访问立即结束。已接受的版本保留，并继续显示你的名字。你发出的反馈、问题记录、回访结果、工作流的检查说明和试用方法的结果也会保留。你留下的提问，和你提交的、还没有人接受的提案会撤回，文字会清除。你复查旧工作时写的备注会清除。你已经读到、复制或下载到本地的内容无法远程收回。',
     再次加入: '需要新的邀请。', ...(copies.length ? { 说明: '这些是你提交过、许可允许下载的版本。退出后不能再下载，需要的请先下载。只列出当前会话能看到的，最多 50 个。' } : {}) } }
 }
@@ -577,7 +578,7 @@ export const switchOrgFeedback = (ctx: Ctx, orgId: string, on: boolean): Promise
 
 const openClosure = (ctx: Ctx): Promise<Row | undefined> => ctx.tx.one(`SELECT closure_id FROM org_closures WHERE org_id=$1 AND status='requested'`, [ctx.org.id])
 const requestClosure = defineOp<{ keep_days: number; backups?: 'expire_normally' }, unknown>({
-  name: 'request_org_closure', title: '申请注销组织', scope: 'org', allow: ['owner'], sensitive: true, write: true, allowWhenPaused: true,
+  name: 'request_org_closure', title: '申请注销组织', scope: 'org', allow: ['owner'], sensitive: true, page: () => 'close', write: true, allowWhenPaused: true,
   input: object({ keep_days: { type: 'integer', minimum: 0, maximum: 3650, description: 'How many days the content is kept before it may be deleted. The owner must choose; there is no default.' },
     backups: { enum: ['expire_normally'], description: `Leave it out. Every backup holds all organizations, so it runs out on its schedule, after at most ${BACKUP_DAYS} days.` } }, ['keep_days']),
   description: `Use only when an owner clearly asks to close the current organization for everyone, for example because they are its last owner and want to leave. The owner chooses how long content is kept and approves on the trusted page. It stops writes, connectors, exports and downloads at once and cancels open invitations. It deletes nothing: members can read until the date the owner chose, nobody after it, and then the service operator deletes the content. Backups run out at most ${BACKUP_DAYS} days later. Until it is deleted cancel_org_closure can undo it. Export anything that is needed before calling this.`,
@@ -601,7 +602,7 @@ const requestClosure = defineOp<{ keep_days: number; backups?: 'expire_normally'
   },
 })
 const cancelClosure = defineOp({
-  name: 'cancel_org_closure', title: '取消注销组织', scope: 'org', allow: ['owner'], sensitive: true, write: true, allowWhenPaused: true, input: object({}),
+  name: 'cancel_org_closure', title: '取消注销组织', scope: 'org', allow: ['owner'], sensitive: true, page: () => 'close', write: true, allowWhenPaused: true, input: object({}),
   description: 'Use when an owner changes their mind after request_org_closure. Nothing starts again by itself: writes, exports and connectors stay paused until an owner resumes them with set_org_controls, and cancelled invitations and old export packages do not come back.',
   handler: async (ctx) => {
     await lockMembersAsOwner(ctx)                     // the last owner may be leaving at this moment
@@ -699,8 +700,8 @@ const endLeftContext = defineOp<{ handle_digest: string }, unknown>({
 // ── Client connections ──────────────────────────────────────────────────────────────────────
 
 /** That an owner asked to close an organization: until when its content is kept, whether that is over, and whether this person could still cancel it. */
-export interface Closing { until: Date; owner: boolean; over?: true }
-export const closingOf = async (c: Ctx): Promise<Closing | undefined> => { const x = await c.tx.one(`SELECT keep_until FROM org_closures WHERE org_id=app_org() AND status='requested'`); return x && { until: x['keep_until'], owner: c.org!.permissions.has('owner'), ...(x['keep_until'] <= c.now ? { over: true as const } : {}) } }
+export interface Closing { org: string; until: Date; owner: boolean; over?: true }
+export const closingOf = async (c: Ctx): Promise<Closing | undefined> => { const x = await c.tx.one(`SELECT keep_until FROM org_closures WHERE org_id=app_org() AND status='requested'`); return x && { org: c.org.id, until: x['keep_until'], owner: c.org!.permissions.has('owner'), ...(x['keep_until'] <= c.now ? { over: true as const } : {}) } }
 /** This person's organizations, whether members' agents may look things up there, and for those who cannot change that, who can. */
 export async function ownOrgs(ctx: Ctx): Promise<{ id: string; name: string; lookup: boolean; /** Whether members may write to the A2A.FUN team from here. Null: no owner has decided, and it is not forbidden. */ feedback: boolean | null; owner: boolean; owners: string[]; closing?: Closing }[]> {
   const orgs = await ctx.tx.rows(`SELECT o.id, o.name, o.auto_suggest, o.platform_feedback, 'owner'=ANY(m.permissions) AS owner FROM memberships m JOIN orgs o ON o.id=m.org_id WHERE m.user_id=$1 AND m.status='active' ORDER BY o.name, o.id`, [ctx.user.id]), out = []

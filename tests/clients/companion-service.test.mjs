@@ -347,7 +347,7 @@ test('[C06] offline with a draft, the person changes org and reconnects: the old
 test('automatic lookup against the real service: one agreement, whichever organization the session chose, and both switches', async (t) => {
   await w.sql(`UPDATE orgs SET auto_suggest=(id='studio') WHERE id IN ('studio','guild')`)
   const home = tempDir(t), project = tempDir(t), s = openSession(t, { home, project, service, client: CLAUDE })
-  await s.signIn(async (url) => fetch(await service.consent(url, 'lin', 'session', 'approve', { auto_lookup: 'yes' })))
+  await s.signIn(async (url) => fetch(await service.consent(url, 'lin', 'session', 'approve', { decision: 'lookup' })))
   const choose = async (x, org) => { const r = await x.call('select_org', { org_id: org }); if (r.approve_url) await service.approvePage('lin', r.approve_url); return x.call('select_org', { org_id: org }) }
   await choose(s, 'studio')
   const { cards } = await s.call('suggest_assets', { task_kind: 'subtitle-check', language: 'zh', market: 'demo' }); assert.ok(cards.length > 0)

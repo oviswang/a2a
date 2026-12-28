@@ -24,7 +24,7 @@ bash scripts/operator.sh db       # 建表，得到服务用的 DATABASE_URL
 bash scripts/operator.sh upgrade  # 发布新版服务之前，更新数据库结构
 bash scripts/operator.sh reviews  # 只读：哪些批准需要重新独立评审，只显示数量和编号
 bash scripts/operator.sh forget-reports  # 按时间点恢复以后用：清空大家写给 A2A.FUN 团队的反馈文字，见第六节
-bash scripts/operator.sh claude   # 启动带 A2A Companion 的 Claude Code，用来做还没有网页的少数步骤，例如注销组织
+bash scripts/operator.sh claude   # 启动带 A2A Companion 的 Claude Code，用来做还没有网页的少数步骤，例如注销还有其他成员的组织
 ```
 
 `claude` 只装验证过的 Claude Code 版本，都放在主目录里，断开后再运行同一条命令就能继续。A2A.FUN 同意授权后，手机会显示无法访问 `127.0.0.1`，这是正常的：把地址栏里的完整地址粘贴回命令行。信任文件夹和本机批准的画面要用方向键；手机键盘没有时，在 Cloud Shell 点 **+** 开第二个窗口，运行 `bash ~/a2a/scripts/operator.sh down`（还有 `up`、`left`、`right`、`enter`、`esc`），就会在 Claude Code 里按下那个键。要发送内容时，它会先停下来：在第二个窗口运行 `bash ~/a2a/scripts/operator.sh allow`，看完整内容，输入“同意”，再回去说“继续”。要清理时，说“删除 A2A 的所有本机内容”，再运行 `claude auth logout`，最后删掉 `~/.a2a-claude`、`~/.a2a-companion`、`~/a2a-work`。

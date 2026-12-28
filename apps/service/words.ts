@@ -305,7 +305,7 @@ export const PROBLEMS: Record<string, string> = {
   '请写明你用哪个真实例子试的。': 'Say which real example you tried it on.',
   '请写明实际内容，不要使用占位文字。': 'Write what you really mean, not a placeholder.',
   '请用文字写明理由，不能只写分数。': 'Give your reasons in words. A score alone is not enough.',
-  '请选择一位成员。': 'Choose a member.',
+  '请选择一位成员。': 'Choose a member.', '请选择内容保留多久。': 'Choose how long the content shall be kept.', '组织里还有其他成员，不能在这里注销。请重新打开这一页。': 'Others belong to this organization, so it cannot be closed here. Open this page again.',
   '请选择由谁维护。': 'Choose who looks after it.', '只有组织的所有者可以移除成员和选择内容由谁维护。': 'Only an owner of the organization can remove members and say who looks after what.', '你还没有加入任何组织。': 'You do not belong to any organization yet.',
   '对方还没有维护人权限，请先调整权限。': 'This person is not a maintainer yet. Change that first.',
   '请选择一种权限。': 'Choose what they may do.',

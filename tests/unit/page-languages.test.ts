@@ -168,9 +168,9 @@ test('every page leads to the privacy policy and the terms, names its language o
 })
 
 test('a closed organization says until when it can be read, and after that that the operator still has to delete it', () => {
-  const until = new Date('2026-12-31T00:00:00Z'), before = closingNote({ until, owner: false }, 'en') as Html, after = closingNote({ until, owner: true, over: true }, 'en') as Html
+  const until = new Date('2026-12-31T00:00:00Z'), before = closingNote({ org: 'studio', until, owner: false }, 'en') as Html, after = closingNote({ org: 'studio', until, owner: true, over: true }, 'en') as Html
   assert.match(before.text, /Members can read its content until 31 December 2026\. After that nobody can, and the operator of the service deletes it\./)
-  assert.match(after.text, /Nobody can read it any more\. The operator of the service still has to delete it\.<br>To keep the organization, choose it in .*Cancel closing/); assert.match((closingNote({ until, owner: false, over: true }, 'zh') as Html).text, /还等服务运营方删除/); assert.equal(closingNote(undefined, 'en'), false)
+  assert.match(after.text, /Nobody can read it any more\. The operator of the service still has to delete it\.<br>To keep the organization, choose it in .*Cancel closing/); assert.match((closingNote({ org: 'studio', until, owner: false, over: true }, 'zh') as Html).text, /还等服务运营方删除/); assert.equal(closingNote(undefined, 'en'), false)
 })
 
 test('an address at the end of a sentence is a link in every language', () => {

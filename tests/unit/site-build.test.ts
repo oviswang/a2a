@@ -187,7 +187,7 @@ test('whoever has no invitation is told in three steps how to begin, with the na
     assert.doesNotMatch(start, /\{|\}/, lang)
   }
   const step = (lang: string, n: number): string => readFileSync(join(out, lang, 'index.html'), 'utf8').split('<section id="start"')[1]!.split('<li>')[n]!
-  assert.match(step('', 2), /“创建新组织并固定使用它”[\s\S]*想让智能体在工作时自己查找方法，就勾选“工作时自动查找这个组织的方法”[\s\S]*“同意连接”/); assert.match(step('en', 2), /“Create a new organization and always use it”[\s\S]*If you want your agent to find methods while you work, tick “Look up this organization’s methods automatically while working”[\s\S]*“Allow connection”/)
+  assert.match(step('', 2), /“创建新组织并固定使用它”[\s\S]*点“连接，并自动查找方法（推荐）”。这样，智能体就会在工作时自己查找方法/); assert.match(step('en', 2), /“Create a new organization and always use it”[\s\S]*press “Connect with automatic lookup”\. Your agent then finds methods by itself while you work/)
   assert.match(step('', 3), /“邀请成员、调整权限”[\s\S]*“维护人”[\s\S]*要由另一个人检查和批准[\s\S]*由你发给对方/); assert.match(step('en', 3), /“Invite and set permissions”[\s\S]*“Maintainer”[\s\S]*somebody else has to check and approve[\s\S]*pass on yourself/)
 })
 

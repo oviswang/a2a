@@ -145,7 +145,8 @@ the person's own pages (/do) ───────────── browser ses
 18. **Stopping has four sizes, and each ends only what it says.** Not now is said to the agent and stored nowhere. Automatic lookup and one
     connection are switched off on `/connections`, and the membership stays. Leaving is `leave()` in `ops/identity.ts`, the only way out: the chat
     (`leave_org`, which always asks on the trusted page) and `/do/leave/<organization>` (`viewLeaving`, `leaveHere` in `domain/connect.ts`) show
-    `beforeLeaving()` and run it. Leaving and removal take back the questions and the proposals that nobody accepted, lock the proposals before the
+    `beforeLeaving()` and run it. Who is alone in an organization can close it on `/do/close/<organization>` instead; `OWN_PREVIEW` of `act.ts` refuses that while
+    anybody else belongs to it. Any owner takes the closure back there, and starts again what it had stopped. Leaving and removal take back the questions and the proposals that nobody accepted, lock the proposals before the
     members as a decision does (`holdProposals`), and say so before. An owner removes somebody and hands on what they looked after on `/do/people` (`apps/service/pages/people.ts`).
     `/do/question/<id>` is for the person who asked and for the keepers who may deal with it, `/do/report/<id>` for whoever maintains what was reported and for the member who agreed to look
     again (`apps/service/pages/questions.ts`); for everybody else neither exists. `/do` names no report on a version that the reader still has to judge.
@@ -201,10 +202,11 @@ the person's own pages (/do) ───────────── browser ses
   `accept_invite` and `create_org` use. If any check fails, none of it happened: the page comes back with the reason and with
   what the person had entered, as far as it is still open.
 - The consent page always shows the address the person is signed in with, and says so when no invitation is open for it. Somebody
-  who agreed to automatic lookup before sees that agreement with its date and a ticked box under the organization, and can untick
-  it (`agreedBefore`). It counts only for the same person, the same client registration and the same organization, since the
+  who agreed to automatic lookup before sees that agreement with its date under the organization (`agreedBefore`), and that connecting only ends it.
+  There is no box: two buttons connect, the first one with automatic lookup, and only pressing that one agrees to it.
+  It counts only for the same person, the same client registration and the same organization, since the
   person last joined it, and only while the last thing they said was yes: switching lookup off, disconnecting, or connecting
-  again without the tick ends it. A connection that merely expired does not, nor one that the same client replaced.
+  again with the other button ends it. A connection that merely expired does not, nor one that the same client replaced.
 - A client that connects again gets one connection in place of the one it had: `takeOver` ends the person's active connection
   of the same registration and the same mode, whatever its organization, and the page says so before. It runs when the client
   fetches its tokens, not when the person agrees: a sign-in finished in a forgotten tab reaches nobody and must end nothing.

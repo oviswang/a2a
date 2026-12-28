@@ -211,7 +211,7 @@ export function clientKind(name: string): ClientKind {
 }
 
 /** Records one approved authorization as one connection. Returns undefined when this request was already answered. */
-export async function grantConnection(env: Env, provider: Provider, config: ServiceConfig, a: { uid: string; userId: string; clientId: string; requested: Set<string>; choice: Choice; autoLookup: boolean; kept?: boolean; agent?: string | undefined }): Promise<string | undefined> {
+export async function grantConnection(env: Env, provider: Provider, config: ServiceConfig, a: { uid: string; userId: string; clientId: string; requested: Set<string>; choice: Choice; autoLookup: boolean; agent?: string | undefined }): Promise<string | undefined> {
   const { userId, clientId, choice } = a, client = await provider.Client.find(clientId), session = choice.kind === 'session'
   if (!client) return fail('NOT_FOUND', '智能体的登记不存在，请重新发起连接。')
   if (session && !mayUseSessions(client)) return fail('INVALID', '请选择这个连接使用哪个组织。')

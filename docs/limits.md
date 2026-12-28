@@ -36,7 +36,7 @@
 
 These steps have no page, and a direct connection refuses them. They work in Claude Code or Codex with the [A2A Companion](../adapters/README.md). In brackets is what the service calls them.
 
-- **The organization:** close it, or take that back (`request_org_closure`, `cancel_org_closure`). Pause or resume writes, exports, business connections or the access of everybody but owners, and switch automatic archiving and notices (`set_org_controls`; automatic lookup has its switch on the connections page). Change the maintainer of something that still has one (`assign_maintainer`).
+- **The organization:** close one that others still belong to (`request_org_closure`; if you are alone in it, you can close it on a page, where any owner can also take a closure back). Pause or resume writes, exports, business connections or the access of everybody but owners, and switch automatic archiving and notices (`set_org_controls`; automatic lookup has its switch on the connections page). Change the maintainer of something that still has one (`assign_maintainer`).
 - **Restricted content:** let an agent read it (`get_version`; a person who may read it can open it on its page). Share something that only some members may read, or a method that others may find but not read, and suggest a change to such a thing (`prepare_share`, `propose_change`).
 - **Sessions:** choose the organization for each session (`select_org`, `context_status`, `close_context`). Look for something similar before a text is stored (`discover_candidates`).
 - **Checks:** settle a contradiction or a disagreement between reviewers (`resolve_conflict`, `adjudicate`). Record a check of a capability, or one made by a program (`record_review`). Approve a version with a date for its next check, or renew that date (`approve_version`). Report that the answers of a sample became known (`mark_sample_leaked`). Close a problem that was confirmed as critical (`close_issue`). Record how two versions relate (`link_assets`).
@@ -81,7 +81,7 @@ These steps have no page, and a direct connection refuses them. They work in Cla
 
 这些步骤还没有网页，直接连接会拒绝。在 Claude Code 或 Codex 里通过 [A2A Companion](../adapters/README.zh-CN.md) 可以完成。括号里是服务对它们的叫法。
 
-- **组织：** 注销组织，或取消注销（`request_org_closure`、`cancel_org_closure`）。暂停或恢复写入、导出、业务连接，或只允许所有者进入；开关自动归档和后台通知（`set_org_controls`；自动查找在“我的连接”页面开关）。给还有人维护的内容换一位维护人（`assign_maintainer`）。
+- **组织：** 注销还有其他成员的组织（`request_org_closure`；只有你一个人的组织，可以在“退出组织”的页面上注销，那一页也可以取消任何组织的注销）。暂停或恢复写入、导出、业务连接，或只允许所有者进入；开关自动归档和后台通知（`set_org_controls`；自动查找在“我的连接”页面开关）。给还有人维护的内容换一位维护人（`assign_maintainer`）。
 - **受限资料：** 让智能体读取（`get_version`；有权看的人自己可以在网页上打开）。分享只给部分成员看的内容，或者别人能找到但看不到步骤的方法，以及修改这样的内容（`prepare_share`、`propose_change`）。
 - **会话：** 每次会话单独选择组织（`select_org`、`context_status`、`close_context`）。文字保存之前先查有没有相似的（`discover_candidates`）。
 - **检查：** 处理相互矛盾的依据，或检查人之间的分歧（`resolve_conflict`、`adjudicate`）。登记对一项能力的检查，或由程序做的检查（`record_review`）。批准时写明下次复查的日期，或延后这个日期（`approve_version`）。登记样本的答案已经泄露（`mark_sample_leaked`）。关闭已确认为严重的问题（`close_issue`）。登记两个版本之间的关系（`link_assets`）。

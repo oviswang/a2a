@@ -50,6 +50,7 @@
   "add": "command",
   "snippet": "claude mcp add --transport http a2a --scope user {endpoint}",
   "then": {"run": "claude mcp login a2a", "type": "/mcp"},
+  "notes": ["cloud"],
   "docs": "https://code.claude.com/docs/en/mcp" },
 { "id": "codex-cli", "name": "Codex", "vendor": "OpenAI", "group": "coding", "usual": true, "aliases": ["Codex CLI", "OpenAI Codex", "Codex App", "コーデックス", "코덱스", "Кодекс"],
   "state": "documented",

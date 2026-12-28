@@ -146,8 +146,12 @@ if (find) {
 }
 
 /* A link may name the agent, as the page behind an invitation does (join#way-codex-cli): its steps are open at once and in view, with the choice above them (scroll-margin-top). */
-const named = /^#way-[\w-]+$/.test(location.hash) && document.querySelector(`#ways [aria-controls="${location.hash.slice(1)}"]`)
-if (named) {
+const byLink = () => {
+  const named = /^#way-[\w-]+$/.test(location.hash) && document.querySelector(`#ways [aria-controls="${location.hash.slice(1)}"]`)
+  if (!named) return
   named.click()
   $(location.hash.slice(1)).scrollIntoView({ behavior: 'instant' })
 }
+byLink()
+// One agent's steps may name another: that link stays on this page.
+addEventListener('hashchange', byLink)

@@ -218,7 +218,7 @@ test('the dialog and the join page tell of an invitation alike: open the link, j
   const dialog = page.locator('#invite-dialog')
   assert.equal(await dialog.locator('[data-copy], q').count(), 0)
   assert.deepEqual(await dialog.locator('ol b').allTextContents(), steps)
-  assert.match(await dialog.innerText(), /点“加入”[\s\S]*点“同意连接”[\s\S]*已经连接过 A2A\.FUN？不用再添加/)
+  assert.match(await dialog.innerText(), /点“加入”[\s\S]*点“连接，并自动查找方法（推荐）”[\s\S]*已经连接过 A2A\.FUN？不用再添加/)
   // One way on, and one for whoever wants to invite.
   assert.deepEqual(await dialog.locator('a').evaluateAll((all: any[]) => all.map(a => a.getAttribute('href'))), ['/join/?lang=zh-CN', 'https://api.a2a.fun/language/zh?next=/do'])
   await dialog.locator('a.open').click()
@@ -252,7 +252,7 @@ test('the join page asks which agent somebody uses, and then shows only the one 
   assert.deepEqual([await way.count(), await chosen.count(), await page.locator('#join ol code:visible').count()], [0, 0, 0])
   const expected = [
     [/^Claude\s+去添加 A2A\.FUN，地址已填好\s+然后登录，点击：\s*Connect\s+如果没有反应$/, /claude\.ai\/customize\/connectors[\s\S]*https:\/\/api\.a2a\.fun\/mcp/],
-    [/^Claude Code\s+添加方法：在终端运行命令。\s+claude mcp add [\s\S]*然后登录，在终端运行：\s*claude mcp login a2a/, /也可以在它里面输入：\s*\/mcp/],
+    [/^Claude Code\s+在手机或网页上用 Claude Code？请选 Claude，用连接器添加。\s+添加方法：在终端运行命令。\s+claude mcp add [\s\S]*然后登录，在终端运行：\s*claude mcp login a2a/, /也可以在它里面输入：\s*\/mcp/],
     [/^Codex\s[\s\S]*codex mcp add a2a --url [\s\S]*登录页面会自动打开。/, /也可以在终端运行：\s*codex mcp login a2a/], [/^ChatGPT\s+在电脑应用里：Settings > MCP servers[^\n]*Restart\s+在浏览器里[^\n]*Business、Enterprise 和 Edu[^\n]*Create as a plugin > Install\s[\s\S]*登录页面会自动打开。[\s\S]*手机应用里还不能用。[\s\S]*只能在电脑上添加/, /也可以点击：\s*Authenticate/],
     [/^Muse Code\s+添加方法：写入配置文件 ~\/\.config\/muse\/settings\.json[\s\S]*"schema_version": 1,[\s\S]*然后登录，在终端运行：\s*muse mcp login a2a[\s\S]*重新打开/, /官方资料/], [/^OpenCode\s[\s\S]*OpenCode 2\s+opencode mcp add a2a --global/, /OpenCode 1\s+opencode mcp add a2a --url/],
     [/^其他智能体\s+打开智能体的设置，找到“连接器”或“MCP”，添加这个地址：\s+https:\/\/api\.a2a\.fun\/mcp[\s\S]*查看其他智能体的添加方法/, /Streamable HTTP/],

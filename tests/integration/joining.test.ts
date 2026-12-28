@@ -80,8 +80,11 @@ test('once connected, the same link says with which client, how to ask, and wher
 test('a client that uses another organization, none, or one for each session is told apart', async () => {
   const b = await signed('dov'); await w.join('dov', 'guild'); await (await asks(b, 'dov', await s.register('Cursor', REDIRECT))).token('org:guild')
   const { id } = await invite('dov'), page = await press(b, await b.open(at(id)), 'join'), guild = (await w.sql(`SELECT name FROM orgs WHERE id='guild'`))[0].name
-  assert.ok(main(page).includes(`Cursor 现在固定使用「${guild}」。要让它使用「Demo studio」，请在 Cursor 里断开 A2A.FUN 再连接，并在打开的页面上选「Demo studio」。`), main(page)); assert.doesNotMatch(main(page), /还差一步/)
-  await (await asks(b, 'dov', await s.register('Kimi', REDIRECT))).token('none'); assert.match(main(await b.open(at(id))), /Kimi 现在没有使用任何组织。要让它使用「Demo studio」/)
+  assert.match(main(page), /让 Cursor 改用「Demo studio」[^]*在 Cursor 里断开 A2A\.FUN，再连接。[^]*选「Demo studio」，再点“连接，并自动查找方法（推荐）”。[^]*在 Cursor 里新开一个对话/)
+  await (await asks(b, 'dov', await s.register('Kimi', REDIRECT))).token('none'); assert.match(main(await b.open(at(id))), /让 Cursor 改用「Demo studio」/)
+  // Of several, none is said to be the one in their hand. Of Claude we know where its connectors are.
+  await (await asks(b, 'dov', await s.register('Claude', REDIRECT))).token('org:guild'); const two = main(await b.open(at(id)))
+  assert.match(two, /<h2>你平时用哪一个？<\/h2>[^]*<summary><strong>Cursor<[^]*<summary><strong>Claude<[^]*先断开，再连接[^]*href="https:\/\/claude\.ai\/customize\/connectors"/); assert.doesNotMatch(two, /Kimi|让 Cursor 改用/)
   const c = await signed('eli'); await w.join('eli', 'guild'); await (await asks(c, 'eli', await s.register('A2A Companion (Codex)', REDIRECT), 'a2a a2a:session')).token('session')
   const other = await invite('eli'); assert.match(main(await press(c, await c.open(at(other.id)), 'join')), /在 A2A Companion \(Codex\) 里，每次会话都由你选择组织。新开会话时选「Demo studio」就可以。/)
 })
@@ -138,25 +141,25 @@ test('the page of what waits leads to the invitation', async () => {
 
 test('the same client again leaves one connection, says so beforehand, and keeps the earlier agreement with its date', async () => {
   await w.join('nia', 'studio'); await w.sql(`UPDATE memberships SET joined_at=$1 WHERE user_id='user_nia'`, [w.clock]); const b = await signed('nia'), id = await s.register('Codex', REDIRECT)
-  const first = await asks(b, 'nia', id); assert.doesNotMatch(main(first.page), /原来到|新开一个对话/); const one = await first.token('org:studio', { auto_lookup: 'yes' })
+  const first = await asks(b, 'nia', id); assert.doesNotMatch(main(first.page), /原来到|新开一个对话/); const one = await first.token('org:studio', { decision: 'lookup' })
   w.advance(60 * 24); const second = await asks(b, 'nia', id)
-  assert.match(main(second.page), /同意后，这个智能体原来到「Demo studio」的连接会断开。/); assert.match(main(second.page), /你在 2026年12月24日 同意过，这次继续有效/); assert.match(main(second.page), /name="keep_lookup:studio" value="yes" checked/)
+  assert.match(main(second.page), /同意后，这个智能体原来到「Demo studio」的连接会断开。/); assert.match(main(second.page), /你在 2026年12月24日 同意过自动查找/)
   // Refusing leaves everything as it was, and in between nobody looks anything up under a new name.
   await second.answer({ decision: 'deny' }); assert.equal((await open('nia')).length, 1); assert.equal(await works(one), true)
-  const two = await (await asks(b, 'nia', id)).token('org:studio', { 'asked_again:studio': 'yes', 'keep_lookup:studio': 'yes' })
+  const two = await (await asks(b, 'nia', id)).token('org:studio', { decision: 'lookup' })
   assert.deepEqual((await open('nia')).map((c) => [c.bound_org, c.lookup]), [['studio', true]]); assert.deepEqual([await works(one), await works(two)], [false, true])
   assert.equal((await s.http(two, 'suggest_assets', { input: { task_kind: 'subtitle_check' } })).status, 200)
-  // Without the tick it is over, also for the time after.
-  await (await asks(b, 'nia', id)).token('org:studio', { 'asked_again:studio': 'yes' }); assert.deepEqual((await open('nia')).map((c) => c.lookup), [false]); assert.doesNotMatch(main((await asks(b, 'nia', id)).page), /同意过/)
+  // With the other button it is over, also for the time after.
+  await (await asks(b, 'nia', id)).token('org:studio'); assert.deepEqual((await open('nia')).map((c) => c.lookup), [false]); assert.doesNotMatch(main((await asks(b, 'nia', id)).page), /同意过/)
   w.clock = new Date('2026-12-24T08:00:00Z')
 })
 
 test('to another organization and back: one connection each time, and the agreement for the first is still there', async () => {
   await w.join('oda', 'studio'); await w.join('oda', 'guild'); await w.sql(`UPDATE memberships SET joined_at=$1 WHERE user_id='user_oda'`, [w.clock]); const b = await signed('oda'), id = await s.register('Codex', REDIRECT)
-  await (await asks(b, 'oda', id)).token('org:studio', { auto_lookup: 'yes' })
+  await (await asks(b, 'oda', id)).token('org:studio', { decision: 'lookup' })
   const moved = await asks(b, 'oda', id); assert.match(main(moved.page), /连接好以后，请在 Codex 新开一个对话。旧对话里还留着原来组织的内容。/); await moved.token('org:guild')
   assert.deepEqual((await open('oda')).map((c) => [c.bound_org, c.lookup]), [['guild', false]], 'an agreement holds for one organization')
-  const back = await asks(b, 'oda', id); assert.match(main(back.page), /name="keep_lookup:studio" value="yes" checked/); await back.token('org:studio', { 'asked_again:studio': 'yes', 'keep_lookup:studio': 'yes' })
+  const back = await asks(b, 'oda', id); assert.match(main(back.page), /同意过自动查找/); await back.token('org:studio', { decision: 'lookup' })
   assert.deepEqual((await open('oda')).map((c) => [c.bound_org, c.lookup]), [['studio', true]])
   // Ending it on My connections is a withdrawal, as before.
   const page = await b.open('/connections'); await b.open('/connections', { method: 'POST', body: new URLSearchParams({ csrf: csrf(page), connection: (await open('oda'))[0].id, change: 'disconnect' }) }); assert.doesNotMatch(main((await asks(b, 'oda', id)).page), /同意过/)
@@ -188,7 +191,7 @@ test('another account on the same installation is told to open a new conversatio
 test('the only organization is chosen already, and nothing is as soon as there is a choice', async () => {
   const chosen = (p: Page) => [...p.text.matchAll(/name="choice" value="([^"]+)" required checked/g)].map((m) => m[1])
   const { id } = await invite('uma'), b = await signed('uma'); assert.deepEqual(chosen((await asks(b, 'uma', await s.register('Codex', REDIRECT))).page), [], 'an open invitation is the person\'s to accept')
-  await press(b, await b.open(at(id)), 'join'); const page = (await asks(b, 'uma', await s.register('Codex', REDIRECT))).page; assert.deepEqual(chosen(page), ['org:studio']); assert.doesNotMatch(page.text, /name="auto_lookup"[^>]*checked/)
+  await press(b, await b.open(at(id)), 'join'); const page = (await asks(b, 'uma', await s.register('Codex', REDIRECT))).page; assert.deepEqual(chosen(page), ['org:studio'])
   assert.deepEqual(chosen((await asks(b, 'uma', await s.register('A2A Companion (Codex)', REDIRECT), 'a2a a2a:session')).page), []); await w.join('uma', 'guild'); assert.deepEqual(chosen((await asks(b, 'uma', await s.register('Codex', REDIRECT))).page), [])
 })
 

@@ -55,7 +55,7 @@ function computer(name: string) {
   return { opened, start, first, agent: (args: string[]) => start(['-y', HELPER, ...args]), signIn: async (args: string[], org: string) => { const f = first(args), url = await f.page(), listens = f.listens(); if (url) await finish(url, org); await f.ended(); return { url, listens, code: f.code(), pages: f.pages() } } }
 }
 /** The person agrees, and the browser goes back to the helper. */
-const finish = async (url: string, org = 'studio'): Promise<string> => fetch(await p.at.consent(url, 'lin', `org:${org}`, 'approve', { auto_lookup: 'yes' })).then((r) => String(r.status), () => 'nobody there')
+const finish = async (url: string, org = 'studio'): Promise<string> => fetch(await p.at.consent(url, 'lin', `org:${org}`, 'approve', { decision: 'lookup' })).then((r) => String(r.status), () => 'nobody there')
 const connections = () => p.sql(`SELECT id, bound_org AS org, status FROM connections WHERE user_id='user_lin' ORDER BY created_at`)
 let failed = 0
 const check = (what: string, ok: boolean, seen: unknown = '') => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'}  ${what}${seen === '' ? '' : `   [${typeof seen === 'string' ? seen : JSON.stringify(seen)}]`}`) }

@@ -135,7 +135,7 @@ export async function native(client, program, { code = REPO, packs, patience = 1
       return [c.kept(config) === was && c.entries(config).sort().join() === ['a2a', OTHER].sort().join(), 'the entry is there once, the other server, own values and comments are the same characters', { exit: r.code, said: r.text.slice(-400), pages_opened_by_adding: r.opened }]
     })
     await step('N2', 'refusing connects nothing; approving gives one connection and looks nothing up', async () => {
-      const first = await signIn(refuse), none = (await active()).length, from = mark(), second = await signIn(sign('approve', { auto_lookup: 'yes' })), now = await active()
+      const first = await signIn(refuse), none = (await active()).length, from = mark(), second = await signIn(sign('approve', { decision: 'lookup' })), now = await active()
       return [refusals > 0 && none === 0 && second.code === 0 && now.length === 1 && now[0].auto && calls(0).length === 0, 'no connection after a refusal, one after approving, with automatic lookup as ticked, and no tool was called until then',
         { exit_after_refusal: first.code, said_after_refusal: first.text.trim().slice(-300), consent_pages_for_one_refused_sign_in: first.opened, connections: now.length, kind: now[0]?.client_kind, requests_while_signing_in: p.door.seen.slice(from).length }]
     })
@@ -194,7 +194,7 @@ export async function native(client, program, { code = REPO, packs, patience = 1
       return [open.results[0]?.includes('cards') && /PRECONDITION/.test(open.results[1] ?? '') && quiet && open.code === 0, 'the first lookup was answered, the second refused, the client went on, and the next conversation starts with "Automatic lookup is off"', { refusal: open.results[1]?.slice(0, 400) }]
     })
     await step('N7', 'disconnect and connect again', async () => {
-      await press('disconnect'); const gone = (await active()).length, without = await talk([t('suggest_assets', { task_kind: 'subtitle_check' }), { text: 'done' }]), again = await signIn(sign('approve', { auto_lookup: 'yes' })), now = await active()
+      await press('disconnect'); const gone = (await active()).length, without = await talk([t('suggest_assets', { task_kind: 'subtitle_check' }), { text: 'done' }]), again = await signIn(sign('approve', { decision: 'lookup' })), now = await active()
       const r = await talk([t('suggest_assets', { task_kind: 'subtitle_check' }), { text: 'done' }])
       return [gone === 0 && again.code === 0 && now.length === 1 && c.entries(config).filter((e) => e === 'a2a').length === 1 && c.kept(config) === was && r.results[0]?.includes('cards'), 'one connection and one entry as before, and it works again', { while_disconnected: { exit: without.code, our_tools_known_to_the_model: without.requests[0] ? c.tools(without.requests[0]).length : null, seconds: without.ms / 1000, pages_opened: without.opened }, sign_in_again: again.text.trim().slice(-200) }]
     })

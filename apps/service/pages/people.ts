@@ -1,14 +1,14 @@
 /**
- * Two pages about belonging: /do/people, where an owner removes a member and says who looks after what nobody does, and /do/leave/<organization>,
- * where anybody leaves. Both show first what it means, and do only what was shown. No scripts.
+ * Pages about belonging: /do/people, where an owner removes a member and says who looks after what nobody does, and /do/leave/<organization>,
+ * where anybody leaves. /do/close/<organization> closes one that nobody else belongs to, and takes that back. All show first what it means, and do only what was shown. No scripts.
  */
 import express, { type Response } from 'express'
 import type { Env } from '#core/types.ts'
 import { fail } from '#core/errors.ts'
 import { COMPANION_SETUP } from '#core/util.ts'
-import { previewStep, previewSteps, takeStep, viewPeople } from '#domain/act.ts'
+import { previewStep, previewSteps, RESUMED, takeStep, viewEnd, viewPeople } from '#domain/act.ts'
 import { leaveHere, viewLeaving } from '#domain/connect.ts'
-import { html, strong, type Html } from '../html.ts'
+import { day, html, strong, type Html } from '../html.ts'
 import { inLang, tagOf } from '../language.ts'
 import type { WebSession } from '../login.ts'
 import { e, many, z } from '../texts.ts'
@@ -20,7 +20,7 @@ import { oneAfterAnother } from './row.ts'
 const AT_ONCE = 50
 
 export function peoplePages(env: Env, kit: PageKit): express.Router {
-  const r = express.Router(), { send, field, signedIn, posted, csrf } = kit, { inOrg, ours, rights, facts, shown, option, more, group, wrong, notice, choose, orAgain, taking, check, kept } = pieces(kit)
+  const r = express.Router(), { send, field, signedIn, posted, csrf } = kit, { inOrg, ours, rights, facts, shown, option, more, group, wrong, notice, choose, orAgain, taking, check, kept, once } = pieces(kit)
   const list = (xs: unknown[]): Html => html`<ul>${xs.map((x) => html`<li>${x}</li>`)}</ul>`
 
   // ── Members, and what nobody looks after ──────────────────────────────────────────────────
@@ -85,6 +85,9 @@ export function peoplePages(env: Env, kit: PageKit): express.Router {
   async function leavePage(res: Response, me: WebSession, org: string, tried?: Tried): Promise<void> {
     const v = await viewLeaving(env, me.userId, org), t = inLang(res)
     if (!v) return gone(res)
+    if (v.last && v.alone) return send(res, t('退出组织', 'Leave an organization'), notice(res, tried, html`${inOrg(res, v.org)}
+      <p>${t('这个组织只有你一个人，所以不能直接退出。不再需要它，可以把它注销。', 'You are the only one in this organization, so you cannot simply leave. If you no longer need it, you can close it.')}</p><p><a class="button plain" href="/do/close/${v.org.id}">${t('注销这个组织…', 'Close this organization…')}</a></p>
+      <p class="links"><a href="/do/invite/${v.org.id}">${t('先邀请别人接手', 'Invite somebody to take over first')}</a><a href="/connections">${t('不退出', 'Stay')}</a></p>`))
     const p = v.preview as Record<string, any>, copies = (p['可先下载的版本'] ?? []) as { ref: string; title: string }[], titles = (p['维护的内容'] ?? []) as string[], unseen = (p['未列出名称的项数'] ?? 0) as number, further = p['由你维护'] - unseen - titles.length
     send(res, t('退出组织', 'Leave an organization'), notice(res, tried, html`${inOrg(res, v.org)}
       ${v.last && html`<div class="warn"><p>${t('你是最后一位所有者，所以现在不能退出。请先指定另一位所有者。', 'You are the last owner, so you cannot leave now. Appoint another owner first.')}</p><p><a class="button" href="/do/invite/${v.org.id}?members=1#members">${t('指定另一位所有者', 'Appoint another owner')}</a></p></div>`}
@@ -101,6 +104,40 @@ export function peoplePages(env: Env, kit: PageKit): express.Router {
   r.post('/do/leave/:org', ...posted(async (req, res, me) => {
     const org = String(req.params['org'])
     await orAgain(req, res, (tried) => leavePage(res, me, org, tried), async () => { gone(res, (await leaveHere(env, me.userId, org, field(req, 'seen')))?.org_name) })
+  }))
+
+  // ── Closing ───────────────────────────────────────────────────────────────────────────────
+  const KEPT_FOR = [7, 30, 90]
+  /** What an owner can still do about an organization that is being closed, that stands still since, or that nobody else belongs to. `done`: what they did just now. */
+  async function closePage(res: Response, me: WebSession, orgId?: string, tried?: Tried, done?: 'closed' | 'cancelled' | 'resumed'): Promise<void> {
+    const v = await viewEnd(env, me.userId, orgId), t = inLang(res)
+    if ('choose' in v) return choose(res, t('注销这个组织？', 'Close this organization?'), v.choose, (id) => `/do/close/${id}`)
+    const org = v.place.id, action = `/do/close/${org}`, form = (body: Html, plain: boolean, step: string, text: Html | string) => html`<form method="post" action="${action}">${csrf(me)}${once()}${body}<div class="actions"><button${plain && html` class="plain"`} name="step" value="${step}">${text}</button></div></form>`
+    if (v.place.closing) return send(res, done ? t('已开始注销', 'Closing has started') : t('取消注销？', 'Keep this organization after all?'), notice(res, tried, html`${inOrg(res, { id: org, name: v.place.name })}
+      <p>${t(z`内容保留到 ${day(v.place.closing.until, tagOf(res))}。之后没有人能再查看，由服务运营方删除。在那之前，你可以取消注销。`, e`Its content is kept until ${day(v.place.closing.until, tagOf(res))}. After that nobody can read it, and the operator of the service deletes it. Until then you can cancel this.`)}</p>${done && nothingMore(tagOf(res))}
+      ${form(html``, !!done, 'cancel', t('取消注销', 'Cancel closing'))}<p class="links"><a href="/do/leave/${org}">${t('现在就退出这个组织…', 'Leave this organization now…')}</a></p>`))
+    const close = form(html`<p>${t('新增、修改、导出和业务连接会马上停止。内容先保留一段时间，在那之前可以取消。', 'Adding, changing, exports and business connections stop at once. The content is kept for a while, and until then you can cancel this.')} <a href="/do/exports/${org}">${t('先导出资料', 'Export the content first')}</a></p>
+      ${group(t('内容保留多久？', 'How long shall the content be kept?'), html`${KEPT_FOR.map((n) => option('days', String(n), t(z`${n} 天`, many(n, e`1 day`, e`${n} days`)), tried?.was('days') ?? ''))}`, wrong(res, tried, 'days'))}`, true, 'close', t('下一步：核对', 'Next: look it over'))
+    if (v.paused) return send(res, t('恢复使用？', 'Use it again?'), notice(res, tried, html`${done === 'cancelled' && html`<p>${t('注销已取消。还差一步：恢复使用。', 'Closing is cancelled. One step is left: use it again.')}</p>`}${inOrg(res, v.place)}<p>${t('新增、修改、导出或业务连接现在停着。', 'Adding, changing, exports or business connections are stopped now.')}</p>
+      ${form(html`<input type="hidden" name="seen" value="${(await previewStep(env, me.userId, org, 'set_org_controls', { ...RESUMED })).digest}">`, false, 'resume', t('恢复使用', 'Use it again'))}<p class="muted">${t('成员自动查找要另外开启，在“我的连接”里。', 'Automatic lookup by members is switched on separately, on “My connections”.')}</p>${v.alone && more(html`${t('注销这个组织…', 'Close this organization…')}`, close)}`))
+    if (done) return send(res, t('已恢复使用', 'In use again'), html`${inOrg(res, v.place)}${nothingMore(tagOf(res))}<p class="muted">${t('成员自动查找要另外开启，在“我的连接”里。', 'Automatic lookup by members is switched on separately, on “My connections”.')} <a href="/connections">${t('我的连接', 'My connections')}</a></p>`)
+    send(res, t('注销这个组织？', 'Close this organization?'), notice(res, tried, html`${inOrg(res, v.place)}${v.alone ? close : html`<p>${t('组织里还有其他成员，所以不能在这里注销。请先移除他们，或者请另一位所有者接手后退出。', 'Others belong to this organization, so it cannot be closed here. Remove them first, or let another owner take over and leave.')}</p><p><a class="button" href="/do/people/${org}">${t('组织成员', 'Organization members')}</a></p>`}`))
+  }
+  r.get(['/do/close', '/do/close/:org'], signedIn(async (req, res, me) => closePage(res, me, req.params['org'] as string | undefined)))
+  r.post('/do/close/:org', ...posted(async (req, res, me) => {
+    const org = String(req.params['org']), step = field(req, 'step'), t = inLang(res), days = field(req, 'days'), input = { keep_days: Number(days) }
+    await orAgain(req, res, (tried) => closePage(res, me, org, tried), async () => {
+      if (step === 'edit') return closePage(res, me, org, { was: (n) => field(req, n) })
+      if (step === 'cancel') { await takeStep(env, me.userId, org, 'cancel_org_closure', {}, taking(req)); return closePage(res, me, org, undefined, 'cancelled') }
+      if (step === 'resume') { await takeStep(env, me.userId, org, 'set_org_controls', { ...RESUMED }, taking(req)); return closePage(res, me, org, undefined, 'resumed') }
+      if (step !== 'close' && step !== 'confirm') return fail('INVALID', '请选择要做什么。')
+      if (!KEPT_FOR.includes(input.keep_days)) return fail('INVALID', '请选择内容保留多久。', { field: 'days' })
+      if (step === 'close') {
+        const { preview, digest } = await previewStep(env, me.userId, org, 'request_org_closure', input)
+        return check(res, me, { title: t('请核对：注销组织', 'Please check: close the organization'), action: `/do/close/${org}`, digest, removes: true, yes: t('确认注销', 'Yes, close it'), fields: [['days', days]], body: shown(res, preview) })
+      }
+      await takeStep(env, me.userId, org, 'request_org_closure', input, taking(req)); return closePage(res, me, org, undefined, 'closed')
+    })
   }))
   return r
 }

@@ -228,11 +228,11 @@ export function inParts(action: string, shown: unknown): { main: unknown; techni
  * Beside the name of an organization that is being closed. For an owner: how to stop that, which no page can do yet. `over`: the date has passed. Nobody but the
  * operator can delete it then, so the page says that this is still to be done.
  */
-export const closingNote = (c: { until: Date; owner: boolean; over?: boolean } | undefined, lang: Tag): Html | false => {
+export const closingNote = (c: { org: string; until: Date; owner: boolean; over?: boolean } | undefined, lang: Tag): Html | false => {
   if (!c) return false
   const until = day(c.until, lang), t = (zh: string | Said, en: string | Said) => pick(lang, zh, en)
   return html`<p class="warn">${c.over ? t(z`这个组织已注销，内容保留到 ${until} 为止。现在没有人能再查看，还等服务运营方删除。`, e`This organization was closed and its content was kept until ${until}. Nobody can read it any more. The operator of the service still has to delete it.`)
-    : t(z`这个组织正在注销。成员可以查看内容到 ${until}，之后没有人能再查看，由服务运营方删除。`, e`This organization is being closed. Members can read its content until ${until}. After that nobody can, and the operator of the service deletes it.`)}${c.owner && html`<br>${t('不想注销了，请在 Claude Code 或 Codex 里通过 A2A Companion 选择这个组织，然后说：“取消注销这个组织”。', 'To keep the organization, choose it in Claude Code or Codex with the A2A Companion and say: “Cancel closing this organization”.')} <a href="${COMPANION_SETUP}">${t('怎么设置', 'How to set it up')}</a>`}</p>`
+    : t(z`这个组织正在注销。成员可以查看内容到 ${until}，之后没有人能再查看，由服务运营方删除。`, e`This organization is being closed. Members can read its content until ${until}. After that nobody can, and the operator of the service deletes it.`)}${c.owner && !c.over && html`<br><a href="/do/close/${c.org}">${t('取消注销…', 'Cancel closing…')}</a>`}${c.owner && c.over && html`<br>${t('不想注销了，请在 Claude Code 或 Codex 里通过 A2A Companion 选择这个组织，然后说：“取消注销这个组织”。', 'To keep the organization, choose it in Claude Code or Codex with the A2A Companion and say: “Cancel closing this organization”.')} <a href="${COMPANION_SETUP}">${t('怎么设置', 'How to set it up')}</a>`}</p>`
 }
 /** What somebody can do in an organization that has nothing yet. */
 export const firstMethod = (lang: Tag): Html => html`<p>${pick(lang, '把你已经写好的一份 SKILL.md 或操作说明交给智能体，对它说“共享给组织”。', 'Give your agent a SKILL.md or guide you already have, and say “share this with my organization”.')}</p>`
@@ -359,8 +359,9 @@ details{margin:0 0 14px}summary{cursor:pointer;padding:9px 0}main summary{paddin
 fieldset:not(:has(input[value=new]:checked)) .founding:not(.shown){display:none}.founding{padding-inline-start:24px}
 /* Of three answers to one question only the form of the chosen one is in sight, see questions.ts and act.ts. An older browser shows all, each under its name. */
 .ways:has(fieldset) h3,.ways:not(:has([name=way][value=yes]:checked)) .way-yes,.ways:not(:has([name=way][value=no]:checked)) .way-no,.ways:not(:has([name=way][value=ask]:checked)) .way-ask,.ways:not(:has([name=way][value=accept]:checked)) .way-accept,.ways:not(:has([name=way][value=return]:checked)) .way-return,.ways:not(:has([name=way][value=reject]:checked)) .way-reject,form:not(:has([value=other_name]:checked)) .renamed,form:has([value=other_name]:checked) .noted{display:none}
-/* An earlier agreement stands under its organization while that one is chosen, in place of the general question. An older browser shows both. */
-label.kept:not(:has(input:checked))+.again,form:has(label.kept input:checked) .lookup,form:has(label.same input:checked) .moved{display:none}label.again{margin-inline-start:24px}
+/* Without an organization there is nothing to look up, so one plain way to connect is left, and it is the main one. An older browser shows both names of that button. */
+form:has(label.same input:checked) .moved,form:has([name=choice][value=none]:checked) .lookup,form:not(:has([name=choice][value=none]:checked)) .bare{display:none}
+form:has([name=choice][value=none]:checked) button.only{background:var(--lime);border-color:var(--lime);color:var(--ink)}.actions.ways-in{flex-direction:column;gap:8px;max-width:460px;margin-top:16px}div.lookup>p{margin:10px 0}
 .warn{border:1px solid var(--soft);border-radius:12px;padding:12px 16px;margin-bottom:18px}
 label.option{display:block;border:1px solid var(--line);border-radius:12px;padding:12px 16px;padding-inline-start:38px;margin-bottom:8px;cursor:pointer;border-color:var(--edge)}input:is([type=radio],[type=checkbox]){accent-color:var(--lime);color-scheme:dark}
 label.option:has(input:checked){border-color:var(--lime)}

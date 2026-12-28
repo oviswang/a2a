@@ -51,14 +51,12 @@ export const viewChoices = (env: Env, userId: string, clientId: string, local = 
  * Turns one approved authorization into one connection, and first joins or creates the organization it is for. All of it happens or
  * none, so after a refusal the person can choose again. Returns false when this authorization was already answered.
  */
-export function openConnection(env: Env, userId: string, a: { uid: string; clientId: string; clientKind: ClientKind; grantId: string; scopes: string[]; choice: Choice; autoLookup: boolean; /** The yes is the earlier one that the page showed. */ kept?: boolean; agent?: string | undefined }): Promise<boolean> {
+export function openConnection(env: Env, userId: string, a: { uid: string; clientId: string; clientKind: ClientKind; grantId: string; scopes: string[]; choice: Choice; autoLookup: boolean; agent?: string | undefined }): Promise<boolean> {
   const { choice } = a, connection: Connection = { id: newId('conn'), epoch: 1, clientKind: a.clientKind, mode: choice.kind === 'session' ? 'session' : 'single_org', autoLookupAt: a.autoLookup && choice.kind !== 'none' ? env.now() : null }
   return asPerson(env, userId, connection, async (ctx) => {
     // A second submission waits here for the first, and goes on only if that one failed.
     if (!await ctx.tx.run(`INSERT INTO oauth_store(model,id,payload,expires_at) VALUES ('ConsentGiven',$1,'{}',now()+interval '1 hour') ON CONFLICT DO NOTHING`, [sha256(a.uid)])) return false
     const org = await organization(ctx, choice)
-    // The page may have been open since before the person took it back somewhere else.
-    if (a.kept && a.autoLookup && !(await agreedBefore(ctx, a.clientId)).has(org!)) fail('CONFLICT', '你后来关闭了自动查找，所以没有照原来的同意继续。请重新选择。')
     const m = org === null ? undefined : await ctx.tx.one(`SELECT epoch FROM memberships WHERE org_id=$1 AND user_id=$2 AND status='active'`, [org, userId])
     if (org !== null && !m) fail('NOT_FOUND', '没有找到可访问的组织。')
     await ctx.tx.run(`INSERT INTO connections(id,user_id,client_id,grant_id,client_kind,mode,bound_org,bound_membership_epoch,scopes,auto_lookup_at,agent) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
@@ -107,8 +105,8 @@ export const changeConnection = (env: Env, userId: string, id: string, change: '
 })
 
 /** `questions`: how each question starts that this person left for the organization. They are taken back with them. Not while the organization is closed to them, like everything else there. */
-export interface Leaving { org: { id: string; name: string; closing?: Closing }; last: boolean; preview: Record<string, Json>; digest: string; questions: string[] }
-const leaving = (ctx: Ctx, orgId: string): Promise<Leaving> => insideOwn(ctx, orgId, true, async (c) => { const { last, preview } = await beforeLeaving(c), asked = await shut(c) ? [] : await goesWithYou(c), closing = await closingOf(c); return { org: { id: orgId, name: c.org.name, ...(closing ? { closing } : {}) }, last, preview, digest: digestOf(['leave_org', orgId, preview, asked.map((q) => [q.id, q.text])]), questions: asked.map((q) => q.text) } })
+export interface Leaving { org: { id: string; name: string; closing?: Closing }; last: boolean; alone: boolean; preview: Record<string, Json>; digest: string; questions: string[] }
+const leaving = (ctx: Ctx, orgId: string): Promise<Leaving> => insideOwn(ctx, orgId, true, async (c) => { const { last, alone, preview } = await beforeLeaving(c), asked = await shut(c) ? [] : await goesWithYou(c), closing = await closingOf(c); return { org: { id: orgId, name: c.org.name, ...(closing ? { closing } : {}) }, last, alone, preview, digest: digestOf(['leave_org', orgId, preview, asked.map((q) => [q.id, q.text])]), questions: asked.map((q) => q.text) } })
 /** Null: they belonged to it and do not any more, so there is nothing left to leave. An organization they never were in is not found. */
 const stillIn = async (ctx: Ctx, orgId: string): Promise<boolean> => ((await ctx.tx.one('SELECT status FROM memberships WHERE org_id=$1 AND user_id=$2', [orgId, ctx.user.id])) ?? notFound())['status'] === 'active'
 export const viewLeaving = (env: Env, userId: string, orgId: string): Promise<Leaving | null> => asPerson(env, userId, NO_CONNECTION, async (ctx) => (await stillIn(ctx, orgId) ? leaving(ctx, orgId) : null))

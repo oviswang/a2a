@@ -29,8 +29,8 @@ test('every link to a page of the service carries the language of the page it st
 })
 
 /** Where a visitor is told what to press, as it is called in the source of the service. */
-const SAID = [['join/', '加入', 'Join'], ['join/', '同意连接', 'Allow connection'], ['join/', '换一个账号', 'Use another account'], ['join/', '工作时自动查找这个组织的方法', "Look up this organization's methods automatically while working"], ['', '工作时自动查找这个组织的方法', "Look up this organization's methods automatically while working"],
-  ['', '创建新组织并固定使用它', 'Create a new organization and always use it'], ['', '同意连接', 'Allow connection'], ['', '邀请成员、调整权限', 'Invite and set permissions'], ['', '维护人', 'Maintainer']] as const
+const SAID = [['join/', '加入', 'Join'], ['join/', '连接，并自动查找方法（推荐）', 'Connect with automatic lookup'], ['join/', '换一个账号', 'Use another account'], ['join/', '只连接，需要时我再让它找', 'Connect only, ask when needed'],
+  ['', '创建新组织并固定使用它', 'Create a new organization and always use it'], ['', '连接，并自动查找方法（推荐）', 'Connect with automatic lookup'], ['', '邀请成员、调整权限', 'Invite and set permissions'], ['', '维护人', 'Maintainer']] as const
 const curly = (s: string): string => s.replace("'", '’')
 
 test('buttons are quoted by the names they have on the pages of the service, in the language that these are shown in', () => {
@@ -53,22 +53,22 @@ function german(names?: Record<string, string>): string {
   const file = join(root, 'apps/service/texts.ts'), source = readFileSync(file, 'utf8'), less = source.replace(/(export const offered = new Set<Tag>\(\[[^\]]*)'de', /, '$1')
   assert.notEqual(less, source); writeFileSync(file, less); return root
 }
-const GERMAN = { 'Join': 'Mitmachen', 'Allow connection': 'Verbinden erlauben', 'Use another account': 'Mit anderem Konto', "Look up this organization's methods automatically while working": 'Beim Arbeiten nachsehen', 'Create a new organization and always use it': 'Neu anlegen', 'Invite and set permissions': 'Leute einladen', 'Maintainer': 'Betreuung', 'My connections': 'Verbundene Agenten', 'Waiting for you': 'Zu erledigen' }
+const GERMAN = { 'Join': 'Mitmachen', 'Connect with automatic lookup': 'Verbinden erlauben', 'Use another account': 'Mit anderem Konto', 'Connect only, ask when needed': 'Beim Arbeiten nachsehen', 'Create a new organization and always use it': 'Neu anlegen', 'Invite and set permissions': 'Leute einladen', 'Maintainer': 'Betreuung', 'My connections': 'Verbundene Agenten', 'Waiting for you': 'Zu erledigen' }
 
 test('once a language is offered on the pages of the service, the site takes the names from its catalogue, without the English and what explained it', () => {
   const root = german(GERMAN), dir = join(root, 'out'), run = buildSite('production', dir, env, root); assert.equal(run.code, 0, run.stderr)
   const joining = page('de', 'join/', dir), front = page('de', '', dir), all = page('de', 'agents/', dir)
   for (const name of ['Mitmachen', 'Verbinden erlauben', 'Mit anderem Konto', 'Beim Arbeiten nachsehen']) assert.ok(joining.includes(`„${name}“`), name)
-  assert.ok(joining.includes('Klicke dann auf „Mitmachen“.')); assert.ok(front.includes('„Beim Arbeiten nachsehen“')); assert.ok(all.includes('unter „Verbundene Agenten“ erscheint er als Codex'))
+  assert.ok(joining.includes('Klicke dann auf „Mitmachen“.')); assert.ok(front.includes('„Verbinden erlauben“')); assert.ok(all.includes('unter „Verbundene Agenten“ erscheint er als Codex'))
   for (const [html, name] of [[front, 'Verbundene Agenten'], [front, 'Zu erledigen'], [joining, 'Zu erledigen']] as const) assert.ok(html.includes(`target="_blank">${name}</a>`), name)
-  assert.doesNotMatch(joining + front + all, /„(Join|Allow connection|Use another account|Look up this)|\(Beitreten\)|Meine Verbindungen|Wartet auf dich/)
+  assert.doesNotMatch(joining + front + all, /„(Join|Connect with|Connect only|Use another account)|\(Beitreten\)|Meine Verbindungen|Wartet auf dich/)
   // Nothing changes for the others.
   for (const lang of ALL) if (lang !== 'de') for (const name of PAGES) assert.equal(page(lang, name, dir), page(lang, name), `${lang} ${name}`)
 })
 
 test('while a language is not offered on the pages of the service, the site quotes the English names and says what they mean', () => {
   const root = german(), dir = join(root, 'out'), run = buildSite('production', dir, env, root); assert.equal(run.code, 0, run.stderr)
-  const joining = page('de', 'join/', dir); assert.ok(joining.includes('„Join“ (Beitreten)')); assert.ok(joining.includes('„Allow connection“ (Verbindung erlauben)')); assert.ok(page('de', '', dir).includes('target="_blank">Meine Verbindungen</a>'))
+  const joining = page('de', 'join/', dir); assert.ok(joining.includes('„Join“ (Beitreten)')); assert.ok(joining.includes('„Connect with automatic lookup“')); assert.ok(page('de', '', dir).includes('target="_blank">Meine Verbindungen</a>'))
   for (const lang of ALL) if (lang !== 'de') for (const name of PAGES) assert.equal(page(lang, name, dir), page(lang, name), `${lang} ${name}`)
 })
 

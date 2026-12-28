@@ -101,7 +101,7 @@ export function visitors(origin: string, resource = `${origin}/mcp`, extra: Reco
   const authorize = async ({ user, clientName, scope = 'a2a', singleOrg, autoLookup }: AuthorizeInput): Promise<Tokens> => {
     const redirectUri = 'http://127.0.0.1:33418/callback', clientId = await register(clientName, redirectUri), verifier = randomBytes(32).toString('base64url'), state = randomBytes(8).toString('hex')
     const url = `${origin}/oauth/authorize?${new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri, response_type: 'code', scope, state, resource, code_challenge_method: 'S256', code_challenge: createHash('sha256').update(verifier).digest('base64url') })}`
-    const back = await consent(url, user, singleOrg ? `org:${singleOrg}` : scope.split(' ').includes('a2a:session') ? 'session' : 'none', 'approve', autoLookup ? { auto_lookup: 'yes' } : {})
+    const back = await consent(url, user, singleOrg ? `org:${singleOrg}` : scope.split(' ').includes('a2a:session') ? 'session' : 'none', 'approve', autoLookup ? { decision: 'lookup' } : {})
     assert.equal(back.searchParams.get('state'), state)
     const t = await token({ grant_type: 'authorization_code', client_id: clientId, code: back.searchParams.get('code') ?? '', redirect_uri: redirectUri, code_verifier: verifier, resource })
     assert.equal(t.status, 200, JSON.stringify(t.body))
