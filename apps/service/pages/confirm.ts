@@ -102,15 +102,16 @@ const reach = (res: Response, c: Confirmation): Html => {
 }
 const line = (res: Response, c: Confirmation): Html => { const org = strong(c.org ?? '', tagOf(res)); return html`<p class="note">${apart([inLang(res)(z`送到：${org}`, e`Goes to: ${org}`), reach(res, c)], tagOf(res))}</p>` }
 
-/** How many wait for this person's yes, as a link to all of them: the first thing on /do. Then what they agreed to and an agent has yet to hand in, and what was never handed in. Nothing if there is none of it. */
-export async function waitsCard(env: Env, res: Response, me: WebSession): Promise<Html | null> {
+/** For /do. `now`: how many wait for this person's yes, and where. `later`: what they agreed to and an agent has yet to hand in, what can no longer be confirmed, and what was never handed in. Null if there is none of it. */
+export async function waitsCard(env: Env, res: Response, me: WebSession): Promise<{ now?: { href: string; title: Html; note: Html }; later: Html | false } | null> {
   const { open, over, kept, gone: ended } = await viewOpen(env, me.userId), t = inLang(res), n = open.length, k = kept.length, m = over.length, last = ended.length
   const names = (all: Confirmation[]): Html => html`${all.slice(0, 3).map((c): string | Html => nameOf(c) ?? operation(res, c)).reduce((some, one) => t(z`${some}；${one}`, e`${some}; ${one}`))}${all.length > 3 && '…'}`
   const card = (title: string | Html, note: string | Html): Html => html`<a class="go" href="/confirm"><strong>${title}</strong><small>${note}</small></a>`
   const gone = !!m && t(z`${m} 项不能再确认，打开后可以清除`, many(m, e`1 can no longer be confirmed. Open it to erase it`, e`${m} can no longer be confirmed. Open it to erase them`))
-  return n || gone || kept.length || ended.length ? html`${(!!n || gone) && card(n ? t(z`${n} 项等你确认`, many(n, e`1 waits for your yes`, e`${n} wait for your yes`)) : t('等你确认', 'Waiting for your yes'), apart([!!n && names(open), gone], tagOf(res)))}
+  if (!n && !gone && !k && !last) return null
+  return { ...(n ? { now: { href: '/confirm', title: t(z`${n} 项等你确认`, many(n, e`1 waits for your yes`, e`${n} wait for your yes`)) as Html, note: apart([names(open), gone], tagOf(res)) } } : {}), later: (!n && !!gone || !!k || !!last) && html`${!n && gone && card(t('等你确认', 'Waiting for your yes'), gone)}
     ${!!k && card(t(z`${k} 项你已同意，等智能体提交`, many(k, e`1 you agreed to, for your agent to hand in`, e`${k} you agreed to, for your agent to hand in`)), names(kept))}
-    ${!!last && card(t(z`${last} 份内容没有提交，已经清除`, many(last, e`1 text was not handed in and is erased`, e`${last} texts were not handed in and are erased`)), t('打开看看原因', 'open it to see why'))}` : null
+    ${!!last && card(t(z`${last} 份内容没有提交，已经清除`, many(last, e`1 text was not handed in and is erased`, e`${last} texts were not handed in and are erased`)), t('打开看看原因', 'open it to see why'))}` }
 }
 
 export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, client, decision, decide }: PageKit): express.Router {

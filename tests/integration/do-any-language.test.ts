@@ -47,7 +47,7 @@ test('no page under /do holds words of ours that no catalogue was asked for, or 
 
 test('a language counts and orders in its own way, and an invitation goes out in it', async () => {
   const forms: Record<string, Entry> = {
-    '{1} more things wait for you': { one: 'ещё {1} дело', few: 'ещё {1} дела', many: 'ещё {1} дел', other: 'ещё {1} дела' }, '{1} submitted on {2}': '{2}: {1}', 'Organization: {1}': 'Группа — {1}', '{1} days': { one: '{1} день', few: '{1} дня', many: '{1} дней', other: '{1} дня' },
+    'Go on to the next one ({1} wait)': { one: 'ещё {1} дело', few: 'ещё {1} дела', many: 'ещё {1} дел', other: 'ещё {1} дела' }, '{1} submitted on {2}': '{2}: {1}', 'Organization: {1}': 'Группа — {1}', '{1} days': { one: '{1} день', few: '{1} дня', many: '{1} дней', other: '{1} дня' },
     '{1} invited you to join "{2}" on A2A.FUN. Sign in with {3}. Valid until {4}. Open the link to see it and join: {5}': 'Группа «{2}» ждёт, {1} приглашает. Вход: {3}. До {4}. Ссылка: {5}', Maintainer: 'Редактор', Member: 'Участник',
   }
   await having('ru', (key) => forms[key], async () => {

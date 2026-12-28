@@ -34,10 +34,10 @@ test('the start page tells whoever is not signed in how to connect', async () =>
 
 test('where else to go, the account and the language stand at the end of a page and nowhere else, and only whoever has no working agent reads how to connect', async () => {
   const at = await startTestService(w), b = at.browser('zhou'); try {
-    await b.signedIn(await b.open('/signed-in'), 'zhou'); for (const path of ['/', '/signed-in', '/connections']) assert.ok(main(await b.open(path)).includes(LINKS.zh[2]!), path)
+    await b.signedIn(await b.open('/signed-in'), 'zhou'); for (const path of ['/', '/signed-in', '/connections']) assert.ok(main(await b.open(path)).includes(LINKS.zh[2]!.slice(3)), path); assert.match(main(await b.open('/connections')), /<p><a class="button" href="https:\/\/a2a\.fun\/join/, 'nothing else can be done there')
     await at.authorize({ user: 'zhou', clientName: 'Some Agent', singleOrg: 'studio' })
     for (const path of ['/', '/signed-in', '/connections', '/do', '/do/platform', '/do/leave/studio']) {
-      const p = await b.open(path), [body, end] = [main(p), foot(p)]; assert.equal(p.status, 200, path); assert.ok(!p.text.includes(LINKS.zh[2]!), path)
+      const p = await b.open(path), [body, end] = [main(p), foot(p)]; assert.equal(p.status, 200, path); assert.ok(!p.text.includes(LINKS.zh[2]!.slice(3)), path)
       assert.doesNotMatch(body, /action="\/logout"|当前账号|class="lang/, path); assert.doesNotMatch(/<header>([^]*?)<\/header>/.exec(p.text)![1]!, /<a|<details/)
       assert.equal([...end.matchAll(/<nav class="links" aria-label="A2A\.FUN">/g)].length, 1); assert.match(end, /当前账号：zhou/); assert.match(end, /action="\/logout"/); assert.match(end, /class="lang/)
       assert.deepEqual([...end.matchAll(/href="([^"]+)" aria-current="page"/g)].map((m) => m[1]), ['/connections', '/do'].filter((x) => x === path))

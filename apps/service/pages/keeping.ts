@@ -56,23 +56,27 @@ export function keepingPages(env: Env, kit: PageKit): express.Router {
 
   // ── Exports ───────────────────────────────────────────────────────────────────────────────
   const KINDS = Object.keys(WORDS['kind']!)
-  function oneExport(res: Response, me: WebSession, x: Obj & { mine: boolean }, action: string): Html {
+  function oneExport(res: Response, me: WebSession, x: Obj & { mine: boolean }, action: string, first: boolean): Html {
     const t = inLang(res), until = when(new Date(x['expires_at']), tagOf(res)), live = ['queued', 'building', 'ready'].includes(x['status']), problems = (x['problems'] ?? []) as { ref: string; rules: string[] }[]
     const state = x['status'] === 'ready' ? t('可以下载', 'Ready to download') : live ? t('正在准备', 'Being prepared') : x['status'] === 'expired' ? t('已过期，文件已删除', 'Expired, the file is deleted') : t(...STOPPED[x['reason']] ?? ['没有做成文件。请重新导出。', 'No file could be made. Export again.'] as const)
     return html`${facts([[t('发起时间', 'Asked for'), when(new Date(x['requested_at']), tagOf(res))], [t('状态', 'Status'), html`<strong>${state}</strong>`], ...(live ? [[t('保留到', 'Kept until'), until] as [string, string]] : []), ...(x['contents'] ? [[t('版本数', 'Versions'), x['contents'].versions] as [string, number]] : [])])}
       ${!!problems.length && html`<ul>${problems.map((p) => { const why = ofOurs(p.rules.map((k) => codeName(res, RULES, k)), tagOf(res)); return html`<li>${t(z`${p.ref}：${why}`, e`${p.ref}: ${why}`)}</li>` })}</ul>`}
-      ${x['status'] === 'ready' && (x.mine ? html`<p><a class="button" href="/exports/${x['export_id']}">${t('去下载', 'Go to the download')}</a></p>` : html`<p>${t('只有发起的那位所有者可以下载。需要的话，请自己导出一份。', 'Only the owner who asked for it can download it. If you need one, make your own.')}</p>`)}
+      ${x['status'] === 'ready' && (x.mine ? html`<p><a class="button${!first && ' plain'}" href="/exports/${x['export_id']}">${t('去下载', 'Go to the download')}</a></p>` : html`<p>${t('只有发起的那位所有者可以下载。需要的话，请自己导出一份。', 'Only the owner who asked for it can download it. If you need one, make your own.')}</p>`)}
       ${live && more(t('取消这次导出…', 'Cancel this export…'), html`<form method="post" action="${action}">${csrf(me)}${once()}<input type="hidden" name="export" value="${x['export_id']}"><p>${t('文件会删除，不能再下载。已经下载的无法收回。', 'The file is deleted and can no longer be downloaded. Copies already downloaded cannot be taken back.')}</p><div class="actions"><button class="plain" name="step" value="cancel">${t('确定取消', 'Yes, cancel it')}</button></div></form>`)}`
   }
   async function exportsPage(res: Response, me: WebSession, org: string | undefined, tried?: Tried): Promise<void> {
     const v = await viewExports(env, me.userId, org), t = inLang(res)
     if ('choose' in v) return choose(res, t(...EXPORTS), v.choose, (id) => `/do/exports/${id}`)
     const action = `/do/exports/${v.place.id}`, was = (n: string) => tried?.was(n) ?? '', some = KINDS.some((k) => was(`kind:${k}`))
-    send(res, t(...EXPORTS), notice(res, tried, html`${inOrg(res, v.place)}
-      ${v.paused ? html`<p class="warn">${t('组织暂停了导出，现在不能导出，也不能下载。', 'The organization has paused exports. Nothing can be exported or downloaded now.')}</p>` : html`<p>${t('把组织允许带出的资料做成一个文件。先给你看里面有什么，你确认后才开始。', 'Makes one file of everything the organization allows to be taken out. You first see what is in it, and it starts only when you confirm.')}</p>
+    // One that was asked for goes first: to be fetched, or to be looked at again in a few minutes. Asking for another is folded away then.
+    const coming = !v.paused && v.exports.some((x) => ['queued', 'building'].includes(x['status'])), ready = v.paused || coming ? undefined : v.exports.find((x) => x['status'] === 'ready' && x.mine), waits = !tried && (!!ready || coming)
+    const ask = html`<p>${t('把组织允许带出的资料做成一个文件。先给你看里面有什么，你确认后才开始。', 'Makes one file of everything the organization allows to be taken out. You first see what is in it, and it starts only when you confirm.')}</p>
         <form method="post" action="${action}">${csrf(me)}<details${some && html` open`}><summary>${t('只要其中几类…', 'Only some kinds…')}</summary><fieldset><legend>${t('选了哪些就只导出哪些', 'Only what you tick is exported')}</legend>${KINDS.map((k) => tick(`kind:${k}`, kindName(res, k), was(`kind:${k}`)))}</fieldset></details>
-          <div class="actions"><button name="step" value="ask">${t('下一步：看看里面有什么', 'Next: see what is in it')}</button></div></form>`}
-      ${!!v.exports.length && html`<h2>${t('以前的导出', 'Exports so far')}</h2>${v.exports.some((x) => ['queued', 'building'].includes(x['status'])) && html`<p>${t('通常几分钟就好。', 'It usually takes a few minutes.')} <a href="${action}">${t('再看一次', 'Look again')}</a></p>`}${v.exports.map((x) => oneExport(res, me, x, action))}${v.more && html`<p class="muted">${t('这里只列出最近 20 次。', 'Only the latest 20 are listed here.')}</p>`}`}`))
+          <div class="actions"><button${waits && html` class="plain"`} name="step" value="ask">${t('下一步：看看里面有什么', 'Next: see what is in it')}</button></div></form>`
+    send(res, t(...EXPORTS), notice(res, tried, html`${inOrg(res, v.place)}
+      ${v.paused ? html`<p class="warn">${t('组织暂停了导出，现在不能导出，也不能下载。', 'The organization has paused exports. Nothing can be exported or downloaded now.')}</p>` : !waits && ask}
+      ${coming ? html`<p>${t('文件正在准备，通常几分钟就好。', 'The file is being prepared. It usually takes a few minutes.')}</p><p><a class="button${!waits && ' plain'}" href="${action}">${t('再看一次', 'Look again')}</a></p>` : waits && html`<p>${t('文件准备好了，可以下载。', 'The file is ready to download.')}</p>`}
+      ${!!v.exports.length && html`${!waits && html`<h2>${t('以前的导出', 'Exports so far')}</h2>`}${[...v.exports].sort((x, y) => Number(y === ready) - Number(x === ready)).map((x) => oneExport(res, me, x, action, waits && x === ready))}${v.more && html`<p class="muted">${t('这里只列出最近 20 次。', 'Only the latest 20 are listed here.')}</p>`}`}${waits && more(t('再导出一份…', 'Export once more…'), ask)}`))
   }
   r.get(['/do/exports', '/do/exports/:org'], signedIn(async (req, res, me) => exportsPage(res, me, req.params['org'] as string | undefined)))
   r.post('/do/exports/:org', ...posted(async (req, res, me) => {
@@ -178,14 +182,14 @@ export function keepingPages(env: Env, kit: PageKit): express.Router {
   async function recommendPage(res: Response, me: WebSession, id: string, org: string | undefined, tried?: Tried, done?: Html): Promise<void> {
     const v = await viewRecommended(env, me.userId, id, org), t = inLang(res)
     if ('choose' in v) return choose(res, t(...RECOMMEND), v.choose, (o) => `/do/recommend/${id}/${o}`)
-    const action = `/do/recommend/${id}/${v.place.id}`, was = (n: string) => tried?.was(n) ?? '', version = (n: number) => t(z`第 ${n} 版`, e`Version ${n}`)
+    const action = `/do/recommend/${id}/${v.place.id}`, was = (n: string) => tried?.was(n) ?? '', version = (n: number) => t(z`第 ${n} 版`, e`Version ${n}`), mayAsk = v.keeper && !!v.environments.length
     const reason = (back: boolean) => words('reason', t('为什么（会留在记录里）', 'Why (kept in the record)'), back ? was('reason') : '', 1000, wrong(res, tried, 'reason', back))
     const one = (d: Recommended): Html => {
       const back = was('do') === 'change' && was('task') === d.task && was('env') === d.env, older = v.versions.filter((x) => x.revision < d.revision && x.status === 'verified'), can = Object.keys(CHANGES).filter((k) => k === 'quarantine' ? d.state !== 'quarantined' : v.keeper && (k === 'rollback' ? !!older.length : k === 'retire' ? d.state !== 'retired' : d.state === 'active'))
       return html`${facts([[t('任务', 'Task'), d.task], [t('环境', 'Environment'), ours(res, d.where)], [t('版本', 'Version'), html`<strong>${version(d.revision)}</strong>`], ...(d.form ? [[t('交付方式', 'Form'), d.form] as [string, string]] : []), [t('状态', 'Status'), t(...STATE[d.state])], ...(d.due ? [[t('要重新检查的日期', 'To be checked again on'), when(d.due, tagOf(res))] as [string, string]] : [])])}
         ${!!can.length && html`<details${back && html` open`}><summary>${t('暂停、退回或隔离…', 'Pause, go back or quarantine…')}</summary><form method="post" action="${action}">${csrf(me)}<input type="hidden" name="do" value="change"><input type="hidden" name="task" value="${d.task}"><input type="hidden" name="env" value="${d.env}"><input type="hidden" name="generation" value="${d.generation}">
           ${group(t('要做什么', 'What to do'), html`${can.map((k) => option('change', k, t(...CHANGES[k]!.name), back ? was('change') : '', t(...CHANGES[k]!.note)))}`, wrong(res, tried, 'change', back))}${can.includes('rollback') && select('to', t('退回到（只在退回时填写）', 'Go back to (only for going back)'), back ? was('to') : '', older.map((x) => [String(x.revision), version(x.revision)]), t('请选择', 'Choose'), wrong(res, tried, 'to', back))}
-          ${reason(back)}<div class="actions"><button name="step" value="change">${next(res)}</button></div></form></details>`}`
+          ${reason(back)}<div class="actions"><button${mayAsk && !back && html` class="plain"`} name="step" value="change">${next(res)}</button></div></form></details>`}`
     }
     const back = was('do') === 'promote', bad = (name: string) => wrong(res, tried, name, back)
     send(res, t(...RECOMMEND), notice(res, tried, html`${note(done)}${facts([[t('组织', 'Organization'), named(res, v.place)], [t('能力', 'Capability'), strong(v.title, tagOf(res))]])}
@@ -193,7 +197,7 @@ export function keepingPages(env: Env, kit: PageKit): express.Router {
       <h2>${t('推荐一个版本', 'Recommend a version')}</h2>${!v.keeper ? html`<p>${v.now.some((d) => d.state !== 'quarantined') ? t('由指定的维护人或所有者选择推荐哪个版本。出了严重问题时，你也可以在上面隔离。', 'Its own maintainer or an owner chooses what is recommended. If there is a serious problem, you can quarantine it above.') : t('由指定的维护人或所有者选择推荐哪个版本。', 'Its own maintainer or an owner chooses what is recommended.')}</p>` : !v.environments.length ? html`<p>${t('要先登记在什么环境里使用。请对你的智能体说：“把你现在的模型和客户端环境登记到组织”，然后再打开这一页。', 'First record where it is used. Tell your agent: “Record your current model and client environment with the organization”, then open this page again.')}</p>` : html`<form method="post" action="${action}">${csrf(me)}<input type="hidden" name="do" value="promote">
         ${select('to', t('版本', 'Version'), back ? was('to') : '', v.versions.filter((x) => ['candidate', 'verified'].includes(x.status)).map((x) => [String(x.revision), standing(res, version(x.revision), x.status)]), undefined, bad('to'))}${select('task', t('任务', 'Task'), back ? was('task') : '', v.tasks.map((x) => [x, x]), undefined, bad('task'))}${select('env', t('环境', 'Environment'), back ? was('env') : '', v.environments.map((x) => [x.id, ours(res, x.name)]), undefined, bad('env'))}
         ${!!v.forms.length && select('form', t('交付方式（可以不选）', 'Form (optional)'), back ? was('form') : '', v.forms.map((f) => [f.ref, apart([version(f.revision), f.name], tagOf(res))]), t('不指定', 'Not specified'), bad('form'))}${date('until', t('什么时候要重新检查（可以不写）', 'When to check it again (optional)'), back ? was('until') : '', bad('until'))}
-        ${reason(back)}<div class="actions"><button name="step" value="promote">${next(res)}</button></div></form>`}`))
+        ${reason(back)}<div class="actions"><button${was('do') === 'change' && html` class="plain"`} name="step" value="promote">${next(res)}</button></div></form>`}`))
   }
   r.get(['/do/recommend/:capability', '/do/recommend/:capability/:org'], signedIn(async (req, res, me) => recommendPage(res, me, String(req.params['capability']), req.params['org'] as string | undefined)))
   r.post('/do/recommend/:capability/:org', ...posted(async (req, res, me) => {

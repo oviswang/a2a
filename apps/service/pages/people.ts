@@ -13,6 +13,7 @@ import { inLang, tagOf } from '../language.ts'
 import type { WebSession } from '../login.ts'
 import { e, many, z } from '../texts.ts'
 import { pieces, type PageKit, type Tried, type Wrong } from './act.ts'
+import { nothingMore } from './confirm.ts'
 import { oneAfterAnother } from './row.ts'
 
 /** How many things are handed over in one go. The page comes back with the rest. */
@@ -28,12 +29,12 @@ export function peoplePages(env: Env, kit: PageKit): express.Router {
     if ('choose' in v) return choose(res, title, v.choose, (id) => `/do/people/${id}`)
     const was = (name: string) => tried?.was(name) ?? '', action = `/do/people/${v.place.id}`, now = v.needs.slice(0, AT_ONCE)
     const nobody = wrong(res, tried, 'keeper'), who = (name: string, label: Html | string, none: string, bad: Wrong = {}) => html`${bad.why}<label class="field">${label}<select name="${name}"${bad.field}><option value="">${none}</option>${v.keepers.map((k) => html`<option value="${k.id}"${was(name) === k.id && html` selected`}>${k.id === me.userId ? t(z`${k.name}（我自己）`, e`${k.name} (me)`) : k.name}</option>`)}</select></label>`
-    send(res, title, notice(res, tried, html`${done && html`<div class="note" role="status">${done}</div>`}${inOrg(res, v.place)}
+    send(res, title, notice(res, tried, html`${done && html`<div class="note" role="status">${done}</div>${!now.length && nothingMore(tagOf(res))}`}${inOrg(res, v.place)}
       ${!!now.length && html`<h2 id="needs">${t('这些内容现在没有维护人', 'These have no maintainer now')}</h2><p>${t('它们照常可以使用，但没有人批准新版本、处理修改建议。请指定一位。', 'They work as before, but nobody approves new versions or decides on suggested changes. Choose somebody.')}</p>
         ${v.needs.length > now.length && html`<p>${t(z`共 ${v.needs.length} 项，这里先列出 ${now.length} 项。`, e`${v.needs.length} in all. These are the first ${now.length}.`)}</p>`}<form method="post" action="${action}">${csrf(me)}
         ${now.length === 1 ? who(`to:${now[0]!.type}:${now[0]!.id}`, now[0]!.title!, t('请选择', 'Choose'), nobody) : html`${list(now.map((x) => x.title))}${who('all', t('全部交给', 'All of them go to'), t('请选择', 'Choose'), nobody)}
         ${more(t('逐项指定…', 'Choose for each…'), html`${now.map((x) => who(`to:${x.type}:${x.id}`, x.title!, t('和上面选的一样', 'Same as above')))}`)}`}
-        <div class="actions"><button name="step" value="assign">${t('下一步：核对', 'Next: look it over')}</button></div></form>`}
+        <div class="actions"><button${!!was('member') && html` class="plain"`} name="step" value="assign">${t('下一步：核对', 'Next: look it over')}</button></div></form>`}
       ${!!v.hidden && html`<p>${t(z`另有 ${v.hidden} 项你看不到内容的资料也没有维护人或负责人。这里不显示它们的名称。`, many(v.hidden, e`1 more that you may not see has no maintainer or person responsible either. Its name is not shown here.`, e`${v.hidden} more that you may not see have no maintainer or person responsible either. Their names are not shown here.`))}</p>`}
       ${!!v.rewrite.length && html`<h2>${t('写明的负责人已经离开组织', 'The person named as responsible has left the organization')}</h2>${list(v.rewrite)}<p>${t('请对你的智能体说：“给这份资料提一个修改，把负责人换成……”。', 'Tell your agent: “Suggest a change to this resource that names … as the person responsible”.')}</p>`}
       <h2 id="members">${t('移除成员', 'Remove a member')}</h2>${v.members.length ? html`<form method="post" action="${action}">${csrf(me)}
@@ -76,7 +77,7 @@ export function peoplePages(env: Env, kit: PageKit): express.Router {
   /** Said whether they just left, left before or were removed: there is nothing more to do. */
   const gone = (res: Response, name?: string): void => {
     const t = inLang(res)
-    send(res, t('你已不在这个组织', 'You are no longer in this organization'), html`<p>${name ? t(z`你已退出「${name}」。你所有智能体在那里的访问都已结束。`, e`You have left “${name}”. Your access there has ended in every agent.`) : t('你在这个组织的访问已经结束。', 'Your access to this organization has ended.')} ${t('其他组织不变。要再加入，需要新的邀请。', 'Your other organizations have not changed. To come back you need a new invitation.')}</p>`)
+    send(res, t('你已不在这个组织', 'You are no longer in this organization'), html`<p>${name ? t(z`你已退出「${name}」。你所有智能体在那里的访问都已结束。`, e`You have left “${name}”. Your access there has ended in every agent.`) : t('你在这个组织的访问已经结束。', 'Your access to this organization has ended.')} ${t('其他组织不变。要再加入，需要新的邀请。', 'Your other organizations have not changed. To come back you need a new invitation.')}</p>${nothingMore(tagOf(res))}`)
   }
   async function leavePage(res: Response, me: WebSession, org: string, tried?: Tried): Promise<void> {
     const v = await viewLeaving(env, me.userId, org), t = inLang(res)

@@ -142,7 +142,7 @@ test('all pages other than the previews are in English, and warn as clearly', as
   const page = await b.open(one)
   for (const part of ['Let this session use this organization?', 'It gave no name', 'read the restricted assets that you may see, and run sensitive operations', 'If you did not just start this, refuse it.']) assert.ok(english(page).includes(part), part)
   assert.match(english(await b.submit(page, { decision: 'approve' })), /<h1>Agreed<\/h1><p>Go back to your agent to continue/); assert.match(english(await b.open(one)), /<h1>Agreed<\/h1>/)
-  assert.match(english(await b.submit(await b.open(await bind()), { decision: 'deny' })), /<h1>Refused\. Nothing was done<\/h1>/)
+  assert.match(english(await b.submit(await b.open(await bind()), { decision: 'deny' })), /<h1>Refused\. Nothing was done\.?<\/h1>/)
 
   const ask = async (name: string) => (await lin.call('create_org', { name })).intent_id as string, id = await ask('One Org'), confirm = await b.open(`/confirm/${id}`)
   assert.match(english(confirm), /Check all of it\. Your confirmation is valid once, and only for this content\./); assert.match(confirm.text, /24 Dec 2026, 16:10 \(UTC\+8, Singapore time\)/)

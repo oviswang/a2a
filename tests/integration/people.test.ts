@@ -37,7 +37,7 @@ test('four ways to stop stand side by side, and each leaves the other three alon
   const { w, web } = await studio(), a = await w.connect('lin', 'claude_code', { singleOrg: 'studio', autoLookup: true }), b = await w.connect('lin', 'codex', { singleOrg: 'studio', autoLookup: true }), [A, B] = [a.principal.connectionId, b.principal.connectionId]
   const page = await web.lin.open('/connections'), table = /<table>[\s\S]*?<\/table>/.exec(main(page))![0]
   for (const x of ['这次不用', '只有这项工作', '不再自动查找', '断开一个智能体', '你仍是组织成员', '退出组织', '其他组织不变']) assert.ok(table.includes(x), x)
-  assert.ok(main(page).indexOf('<table>') < main(page).indexOf('<form'), 'the table stands on top'); for (const org of ['studio', 'guild']) assert.ok(main(page).includes(`href="/do/leave/${org}"`))
+  assert.ok(main(page).indexOf('<table>') > main(page).lastIndexOf('</form>'), 'their own agents come first'); assert.match(main(page), /<details><summary>想停用时，有哪些做法<\/summary><table>/); assert.doesNotMatch(table, /下面的/, 'all of it stands above'); for (const org of ['studio', 'guild']) assert.ok(main(page).includes(`href="/do/leave/${org}"`))
   const change = async (what: string, id: string) => { const form = [...main(await web.lin.open('/connections')).matchAll(/<form[^>]*>([\s\S]*?)<\/form>/g)].map((m) => m[1]!).find((f) => f.includes(id) && f.includes(`value="${what}"`)) ?? assert.fail(`${what} ${id}`)
     assert.equal((await web.lin.open('/connections', { method: 'POST', body: new URLSearchParams([...hidden(form), ['change', what]]) })).status, 200) }
   const start = await state(w, 'user_lin'); assert.deepEqual(start.lookup, [A, B].sort())

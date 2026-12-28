@@ -90,21 +90,23 @@ test('commit_share called again later says what became of the proposal and why, 
 })
 
 test('on /do a person finds what became of their own proposals: sent back first with the reason, then what was decided lately, and nobody else sees it', async () => {
-  await w.join('hugo', 'studio'); const hugo = await at('hugo'), mei = await at('mei', 'claude_code'), section = (p: string) => /你的提案后来怎样[\s\S]*?(?=<h3>|<\/section>)/.exec(p)?.[0] ?? ''
-  assert.equal(section(main(await page('hugo', '/do'))), '')
+  await w.join('hugo', 'studio'); const hugo = await at('hugo'), mei = await at('mei', 'claude_code'), all = (p: string) => p.replace(/<h1>[^]*?<\/h1>/, ''), later = (p: string) => /你的提案后来怎样[\s\S]*?(?=<h2>|<details>|$)/.exec(p)?.[0] ?? ''
+  assert.equal(later(main(await page('hugo', '/do'))), '')
   const old = await decided(hugo, share('skill', { title: '很久以前拒绝的' }), send(mei, 'reject', '旧的理由')); await w.sql(`UPDATE submissions SET resolved_at=resolved_at-interval '8 days' WHERE submission_id=$1`, [old.id])
   const back = await decided(hugo, share('skill', { title: '竖屏字幕' }), send(mei, 'return', '请补上竖屏的例子')); await w.sql(`UPDATE submissions SET submitted_at=submitted_at-interval '10 days', resolved_at=resolved_at-interval '10 days' WHERE submission_id=$1`, [back.id])
   const no = await decided(hugo, share('skill', { title: '重复的方法' }), send(mei, 'reject', '组织里已有同样的方法')), yes = await decided(hugo, share('skill', { title: '片尾检查' }), (id) => accept(mei, id, { reason: '写得清楚' }))
-  const shown = section(main(await page('hugo', '/do'))), order = [back.id, no.id].map((id) => shown.indexOf(`/do/proposal/${id}`)); assert.ok(order.every((n) => n > 0), shown); assert.ok(order[0]! < order[1]!); assert.ok(!shown.includes(old.id))
+  const shown = all(main(await page('hugo', '/do'))), order = [back.id, no.id].map((id) => shown.indexOf(`/do/proposal/${id}`)); assert.ok(order.every((n) => n > 0), shown); assert.ok(order[0]! < order[1]!); assert.ok(!shown.includes(old.id))
+  // What came back is theirs to do, and the one green button; what is settled only stands further down.
+  assert.match(shown, new RegExp(`现在要做[^]*<a class="button" href="/do/proposal/${back.id}">看看要改什么<`)); assert.ok(!later(shown).includes(back.id) && later(shown).includes(no.id))
   // Accepted, it still waits for others, so it stands in that list and not in both.
-  assert.ok(!shown.includes(yes.id)); assert.match(main(await page('hugo', '/do')), /你提交的，等别人处理[\s\S]*片尾检查[\s\S]*你的提案后来怎样/)
+  assert.ok(!later(shown).includes(yes.id)); assert.match(main(await page('hugo', '/do')), /你提交的，等别人处理[\s\S]*片尾检查[\s\S]*你的提案后来怎样/)
   for (const x of ['竖屏字幕', '已退回', '请补上竖屏的例子', '2026年12月24日 提交的技能', '没有被采纳', '组织里已有同样的方法']) assert.ok(shown.includes(x), x)
   const en = await english('hugo', '/do'); assert.match(en, /What became of your proposals/); assert.match(en, /Sent back\. You can improve it/); assert.match(en, /Skill submitted on 24 December 2026/); assert.match(en, /Not taken\./)
   assert.doesNotMatch(main(await page('hugo', '/do')), /现在没有等你处理的事/, 'one that was sent back waits for them')
   for (const other of ['gina', 'mei']) assert.ok(!main(await page(other, '/do')).includes(back.id), other)
   // The notice leads there. Sent again, the old one is done with.
   await w.sql(`DELETE FROM attention_told WHERE user_id='user_hugo'`); const news = (await hugo.call('search_assets', { query: '字幕' })).attention; assert.match(news.message, /你分享的内容有了结果/); assert.match(news.message, /可以在这里查看：https:\/\/a2a\.test\/do$/)
-  await submit(hugo, share('skill', { title: '竖屏字幕' })); assert.ok(!section(main(await page('hugo', '/do'))).includes(back.id))
+  await submit(hugo, share('skill', { title: '竖屏字幕' })); assert.ok(!all(main(await page('hugo', '/do'))).includes(back.id))
 })
 
 test('one decision that came leads right to it', async () => {
@@ -131,16 +133,16 @@ test('an organization that is being closed says so with the date wherever its na
 test('after a decision, a check or an approval the page offers the next one that waits, and never all at once', async () => {
   await w.person('nora'); const org = (await (await w.connect('nora')).confirmed('create_org', { name: '有很多事的小组' })).org_id; await w.join('omar', org); await w.join('pia', org, ['member', 'maintainer'])
   const omar = await at('omar', 'claude_code', org), into = (title: string) => submit(omar, { ...share('skill', { title }), license_id: 'org-internal', export_allowed: false, origin: undefined }).finally(() => w.advance(1))          // one after the other, so that their order is known
-  const a = await into('第一份'), b = await into('第二份'), c = await into('第三份'), NEXT = /接下来/
+  const a = await into('第一份'), b = await into('第二份'), c = await into('第三份'), NEXT = /继续处理下一项/
   const open = await page('nora', `/do/proposal/${a.submission_id}`); assert.doesNotMatch(words(open), NEXT, 'one thing at a time')
-  const back = await press('nora', open, 'decision', 'return', { reason: '请补上例子' }); assert.match(words(back), /接下来还有 2 项等你处理/); assert.match(main(back), /<a href="\/do">看全部<\/a>/, 'where the others are'); assert.match(main(back), new RegExp(`href="/do/proposal/${b.submission_id}"`)); assert.doesNotMatch(main(back), new RegExp(`/do/proposal/${c.submission_id}|全部批准`)); assert.doesNotMatch(words(await page('omar', `/do/proposal/${a.submission_id}`)), NEXT)
+  const back = await press('nora', open, 'decision', 'return', { reason: '请补上例子' }); assert.match(words(back), /继续处理下一项（还有 2 项）/); assert.match(back.text, /<nav[^>]*><a href="\/do">/, 'where the others are'); assert.match(main(back), new RegExp(`href="/do/proposal/${b.submission_id}"`)); assert.doesNotMatch(main(back), new RegExp(`/do/proposal/${c.submission_id}|全部批准`)); assert.doesNotMatch(words(await page('omar', `/do/proposal/${a.submission_id}`)), NEXT)
   // Accepted: they go on to its check. When that is done and approved, the next one is offered.
   const accepted = await press('nora', await page('nora', `/do/proposal/${b.submission_id}`), 'decision', 'accept', { reason: '清楚' }); assert.match(words(accepted), /你的检查/); assert.doesNotMatch(words(accepted), NEXT)
-  const both = await press('nora', accepted, 'step', 'both', { ...MET, verdict: 'pass', blind: 'yes', holdout: 'yes', sample: '第二份的例子', reasons: '试过，都对。' }); assert.match(words(both), /已登记检查并批准/); assert.match(words(both), /接下来还有 1 项等你处理/); assert.match(main(both), new RegExp(`href="/do/proposal/${c.submission_id}"`))
+  const both = await press('nora', accepted, 'step', 'both', { ...MET, verdict: 'pass', blind: 'yes', holdout: 'yes', sample: '第二份的例子', reasons: '试过，都对。' }); assert.match(words(both), /已登记检查并批准/); assert.match(words(both), /继续处理下一项（还有 1 项）/); assert.match(main(both), new RegExp(`href="/do/proposal/${c.submission_id}"`))
   // Only a check, after which nothing is left for them to do there.
   const third = await press('nora', await page('nora', `/do/proposal/${c.submission_id}`), 'decision', 'accept', { reason: '清楚' }), look = await press('nora', third, 'step', 'review', { ...MET, verdict: 'fail', sample: '第三份的例子', reasons: '有一步写错了。' }), d = await into('第四份')
-  const judged = await press('nora', look, 'step', 'confirm'); assert.match(words(judged), /接下来还有 1 项等你处理/); assert.match(main(judged), new RegExp(`href="/do/proposal/${d.submission_id}"`))
-  assert.match(await english('nora', new URL(judged.url).pathname), /1 more thing waits for you/)
+  const judged = await press('nora', look, 'step', 'confirm'); assert.match(words(judged), /继续处理下一项（还有 1 项）/); assert.match(main(judged), new RegExp(`href="/do/proposal/${d.submission_id}"`))
+  assert.match(await english('nora', new URL(judged.url).pathname), /Go on to the next one \(1 waits\)/)
 })
 
 // ── Several people ──────────────────────────────────────────────────────────────────────────
@@ -161,11 +163,11 @@ test('several addresses are invited at once: one page shows each, a bad one is n
 
 test('after a decision or a check the top of the page says that it is done and leads to the next one', async () => {
   await w.person('rosa'); const org = (await (await w.connect('rosa')).confirmed('create_org', { name: '回执小组' })).org_id; await w.join('sven', org)
-  const sven = await at('sven', 'claude_code', org), into = (title: string) => submit(sven, { ...share('skill', { title }), license_id: 'org-internal', export_allowed: false, origin: undefined }).finally(() => w.advance(1)), [a, b, c, d] = [await into('一'), await into('二'), await into('三'), await into('四')], top = (p: Page, next: string) => { const x = main(p), at_ = x.indexOf('role="status"'); assert.ok(at_ > 0 && at_ < x.indexOf('<dl>'), 'above the content'); const box = x.slice(at_, x.indexOf('<dl>')); assert.ok(box.includes(`href="${next}"`), box); return box }
+  const sven = await at('sven', 'claude_code', org), into = (title: string) => submit(sven, { ...share('skill', { title }), license_id: 'org-internal', export_allowed: false, origin: undefined }).finally(() => w.advance(1)), [a, b, c, d] = [await into('一'), await into('二'), await into('三'), await into('四')], top = (p: Page, next: string) => { const x = main(p), at_ = x.indexOf('role="status"'); assert.ok(at_ > 0 && at_ < x.indexOf('<dl>'), 'above the content'); const box = x.slice(at_, x.indexOf('<dl>')); assert.ok(box.includes(`class="button" href="${next}"`), box); return /<h1>([^]*?)<\/h1>/.exec(x)![1] + box }
   const open = (x: Obj) => page('rosa', `/do/proposal/${x['submission_id']}`)
-  assert.match(top(await press('rosa', await open(a!), 'decision', 'return', { reason: '请补上例子' }), `/do/proposal/${b!.submission_id}`), /已退回/); assert.match(top(await press('rosa', await open(b!), 'decision', 'reject', { reason: '已有同样的' }), `/do/proposal/${c!.submission_id}`), /已拒绝，内容已删除/)
+  assert.match(top(await press('rosa', await open(a!), 'decision', 'return', { reason: '请补上例子' }), `/do/proposal/${b!.submission_id}`), /已退回/); assert.match(top(await press('rosa', await open(b!), 'decision', 'reject', { reason: '已有同样的' }), `/do/proposal/${c!.submission_id}`), /已拒绝[^]*内容已经删除/)
   const look = await press('rosa', await press('rosa', await open(c!), 'decision', 'accept', { reason: '清楚' }), 'step', 'review', { ...MET, verdict: 'fail', sample: '第三份的例子', reasons: '有一步写错了。' }), judged = await press('rosa', look, 'step', 'confirm')
-  assert.match(top(judged, `/do/proposal/${d!.submission_id}`), /你的检查已经登记/); assert.doesNotMatch(words(judged), /没有同时批准/); assert.equal([...main(judged).matchAll(/接下来还有/g)].length, 1)
+  assert.match(top(judged, `/do/proposal/${d!.submission_id}`), /你的检查已经登记/); assert.doesNotMatch(words(judged), /没有同时批准/); assert.equal([...main(judged).matchAll(/继续处理下一项/g)].length, 1)
   assert.match(await english('rosa', new URL(judged.url).pathname), /Your check is recorded/); assert.doesNotMatch(main(await open(a!)), /role="status"/, 'opened again later it is an ordinary page'); assert.doesNotMatch(main(await page('sven', `/do/proposal/${a!.submission_id}/done`)), /role="status"/)
 })
 
