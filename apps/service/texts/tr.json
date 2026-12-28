@@ -2085,7 +2085,7 @@
   "other": "Sıradakine geç ({1} işlem kaldı)"
  },
  "Open it to check and confirm": "Aç, kontrol et ve onayla",
- "Who decides, and how to remind them": "Kim karar verir, nasıl hatırlatılır?",
+ "Who decides, and how to remind them": "Kim karar verir, bu kişiye nasıl hatırlatılır?",
  "This cannot be confirmed now": "Bu şu anda onaylanamaz",
  "Please confirm: {1}": "Lütfen onaylayın: {1}",
  "Read what stands below, then confirm or refuse at the end.": "Aşağıdakileri okuyun, sonra en altta onaylayın veya reddedin.",
@@ -2138,7 +2138,7 @@
  "Access given": "Erişim verildi",
  "These are the people in the organization. Here you also invite or remove somebody, and say who looks after what.": "Kurumdaki kişiler bunlar. Burada birini davet edebilir veya çıkarabilir, hangi içeriğin kimin sorumluluğunda olacağını da belirleyebilirsiniz.",
  "Allow members to write": "Üyelerin geri bildirim göndermesine izin ver",
- "Do not allow members to write": "Üyelerin geri bildirim göndermesine izin verme",
+ "Do not allow members to write": "Üyelerin geri bildirim göndermesini engelle",
  "Once a method that fits is approved, come back here, open “Change the answer…” and choose “There is a method for it”. Until then the question stays on your list.": "İşe uyan bir yöntem uygun bulunduğunda buraya dönün, “Yanıtı değiştir…” bölümünü açın ve “Bunun için bir yöntem var” seçeneğini seçin. O zamana kadar soru listenizde kalır.",
  "First read what stands below. To change the method, pass the sentence at the end on to your agent. It then suggests the change.": "Önce aşağıda yazanları okuyun. Yöntemi değiştirmek için sondaki cümleyi ajanınıza iletin. Değişikliği o önerir.",
  "Connect another agent…": "Başka bir ajan bağla…",

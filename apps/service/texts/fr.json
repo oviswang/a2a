@@ -2078,7 +2078,7 @@
  "They can improve it and submit it again.": "La personne peut améliorer la proposition et l’envoyer à nouveau.",
  "Its content is deleted for good.": "Son contenu est effacé définitivement.",
  "There is nothing for you to do. It waits for somebody else.": "Vous n’avez rien à faire. C’est à quelqu’un d’autre d’agir.",
- "It is incomplete. See what is missing, then send it back at the end of the page.": "Cette proposition est incomplète. Voyez ce qui manque, puis renvoyez-la en bas de la page.",
+ "It is incomplete. See what is missing, then send it back at the end of the page.": "Cette proposition est incomplète. Voyez ce qui manque, puis renvoyez-la à son auteur en bas de la page.",
  "Read it first, then decide at the end of the page: accept it or send it back.": "Lisez-la d’abord, puis décidez en bas de la page : l’accepter ou la renvoyer.",
  "A proposal": "Une proposition",
  "See this proposal": "Voir cette proposition",
@@ -2098,7 +2098,7 @@
  "The A2A.FUN team has it.": "L’équipe A2A.FUN a reçu votre retour.",
  "Nothing more to do. You can close this page.": "Vous n’avez plus rien à faire. Vous pouvez fermer cette page.",
  "Erased": "Contenu effacé",
- "See how it goes, or take it back": "Suivre ou retirer",
+ "See how it goes, or take it back": "Suivre l’avancement ou retirer votre envoi",
  "See how it goes": "Suivre l’avancement",
  "Go on to the next one ({1} left)": {
   "one": "Passer à la suite (encore {1})",
@@ -2106,7 +2106,7 @@
   "other": "Passer à la suite (encore {1})"
  },
  "Open it to check and confirm": "Ouvrir pour vérifier et confirmer",
- "Who decides, and how to remind them": "Qui décide, et comment relancer",
+ "Who decides, and how to remind them": "Qui décide, et comment relancer cette personne",
  "This cannot be confirmed now": "Cette demande ne peut pas être confirmée maintenant",
  "Please confirm: {1}": "Veuillez confirmer : {1}",
  "Read what stands below, then confirm or refuse at the end.": "Lisez ce qui figure ci-dessous, puis confirmez ou refusez à la fin.",

@@ -2064,7 +2064,7 @@
   "other": "ไปยังรายการถัดไป (เหลือ {1} รายการ)"
  },
  "Open it to check and confirm": "เปิดเพื่อตรวจดูและยืนยัน",
- "Who decides, and how to remind them": "ใครเป็นผู้ตัดสินใจ และจะเตือนอย่างไร",
+ "Who decides, and how to remind them": "ใครเป็นผู้ตัดสินใจ และจะเตือนผู้นั้นอย่างไร",
  "This cannot be confirmed now": "ตอนนี้ยืนยันรายการนี้ไม่ได้",
  "Please confirm: {1}": "โปรดยืนยัน: {1}",
  "Read what stands below, then confirm or refuse at the end.": "อ่านเนื้อหาด้านล่าง แล้วยืนยันหรือปฏิเสธที่ท้ายหน้า",
@@ -2114,7 +2114,7 @@
  "Please check: change a license": "โปรดตรวจดู: แก้ไขสัญญาอนุญาต",
  "Give somebody else access…": "ให้สิทธิ์เข้าถึงแก่คนอื่นอีก…",
  "Access given": "ให้สิทธิ์เข้าถึงแล้ว",
- "These are the people in the organization. Here you also invite or remove somebody, and say who looks after what.": "นี่คือคนในองค์กร ที่นี่คุณยังเชิญหรือนำสมาชิกออก และกำหนดได้ว่าใครรับผิดชอบเนื้อหาใด",
+ "These are the people in the organization. Here you also invite or remove somebody, and say who looks after what.": "นี่คือคนในองค์กร ที่นี่คุณยังเชิญคนใหม่หรือนำสมาชิกออกได้ และกำหนดได้ว่าใครรับผิดชอบเนื้อหาใด",
  "Allow members to write": "อนุญาตให้สมาชิกส่งความคิดเห็น",
  "Do not allow members to write": "ไม่อนุญาตให้สมาชิกส่งความคิดเห็น",
  "Once a method that fits is approved, come back here, open “Change the answer…” and choose “There is a method for it”. Until then the question stays on your list.": "เมื่อวิธีทำงานที่เหมาะสมได้รับอนุมัติแล้ว ให้กลับมาที่นี่ เปิด “แก้ไขคำตอบ…” แล้วเลือก “มีวิธีทำงานสำหรับเรื่องนี้แล้ว” ระหว่างนี้คำถามจะยังอยู่ในรายการของคุณ",

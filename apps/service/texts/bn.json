@@ -2078,14 +2078,14 @@
  "The A2A.FUN team has it.": "এটি A2A.FUN টিমের কাছে পৌঁছেছে।",
  "Nothing more to do. You can close this page.": "আর কিছু করার নেই। এই পেজ বন্ধ করতে পারেন।",
  "Erased": "মুছে ফেলা হয়েছে",
- "See how it goes, or take it back": "কী হলো দেখুন, অথবা প্রত্যাহার করুন",
- "See how it goes": "কী হলো দেখুন",
+ "See how it goes, or take it back": "অগ্রগতি দেখুন, অথবা প্রত্যাহার করুন",
+ "See how it goes": "অগ্রগতি দেখুন",
  "Go on to the next one ({1} left)": {
   "one": "পরেরটিতে যান (আর {1}টি বাকি)",
   "other": "পরেরটিতে যান (আর {1}টি বাকি)"
  },
  "Open it to check and confirm": "খুলে মিলিয়ে দেখে নিশ্চিত করুন",
- "Who decides, and how to remind them": "কে সিদ্ধান্ত নেন, আর কীভাবে মনে করিয়ে দেবেন",
+ "Who decides, and how to remind them": "কে সিদ্ধান্ত নেন, আর তাঁকে কীভাবে মনে করিয়ে দেবেন",
  "This cannot be confirmed now": "এটি এখন নিশ্চিত করা যাবে না",
  "Please confirm: {1}": "নিশ্চিত করুন: {1}",
  "Read what stands below, then confirm or refuse at the end.": "নিচে যা আছে তা পড়ুন, তারপর শেষে নিশ্চিত করুন বা প্রত্যাখ্যান করুন।",
