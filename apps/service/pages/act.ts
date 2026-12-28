@@ -8,13 +8,14 @@ import { AppError, fail } from '#core/errors.ts'
 import { STOPPED } from '#core/stop.ts'
 import { COMPANION_SETUP, newId, sha256 } from '#core/util.ts'
 import { AUDIENCES, type Audience } from '#contracts/kinds.ts'
-import { CHANGED, checkAndApprove, OWN_WORK, previewGood, previewStep, takeStep, viewInvitations, viewInvite, viewNext, viewProposal, viewVersion, viewWaiting, type Approval, type Check, type Invitation, type Place, type ProposalView, type Waiting } from '#domain/act.ts'
+import { CHANGED, checkAndApprove, checkSaid, OWN_WORK, previewGood, previewStep, takeStep, viewInvitations, viewInvite, viewNext, viewPrepared, viewProposal, viewVersion, viewWaiting, type Approval, type Check, type Invitation, type Place, type ProposalView, type Waiting } from '#domain/act.ts'
 import { waitingForTeam } from '#domain/desk.ts'
 import { REMIND_AFTER_DAYS } from '#domain/capabilities/author.ts'
 import type { Told } from '#domain/capabilities/outcome.ts'
 import { viewConnections } from '#domain/connect.ts'
 import { EXAMPLE } from '#domain/assets/example.ts'
 import { NOBODY, UNFINISHED } from '#domain/assets/share.ts'
+import { MENTIONED } from '#domain/assets/prepared.ts'
 import { isPoint, pointId, STANDARD, STANDARD_NAME } from '#domain/capabilities/standard.ts'
 import { LABEL } from '#ops/identity.ts'
 import { getOp } from '#domain/registry.ts'
@@ -345,10 +346,10 @@ export function actPages(env: Env, kit: PageKit): express.Router {
       ${c?.['payload'] && html`${altered(res, change ? p['diff'] ?? [] : [], c['change'])}<h2>${change ? t('修改后的完整内容', 'Everything after the change') : t('完整内容', 'All of the content')}</h2>${content(res, c)}`}
       ${!!(p['flags']?.length || p['contradicts']?.length || p['missing_regression_refs']?.length) && html`<h2>${t('请特别留意', 'Look closely at')}</h2>${shown(res, { ...(p['flags']?.length ? { flags: p['flags'] } : {}), ...(p['contradicts']?.length ? { contradicts: p['contradicts'] } : {}), ...(p['missing_regression_refs']?.length ? { regression_refs: p['missing_regression_refs'] } : {}) })}`}
       ${more(t('技术信息', 'Technical details'), shown(res, { asset_id: p['asset_id'], ...(p['base_revision'] === null ? {} : { base_revision: p['base_revision'] }), license_id: p['license_id'], export_allowed: p['export_allowed'], ...(p['source_ref'] ? { source_ref: p['source_ref'] } : {}), digest: p['digest'] }))}
-      ${open && v.own ? html`<p class="warn">${ours(res, OWN_WORK)}</p>` : open && v.decides && html`
+      ${v.start ? html`${startForm(res, me, `/do/proposal/${id}`)}${!v.own && v.decides && more(t('退回、拒绝，或者先检查再批准…', 'Send back, reject, or have it checked first…'), decide())}` : open && v.own ? html`<p class="warn">${ours(res, OWN_WORK)}</p>` : open && v.decides && html`
         <h2>${t('你的决定', 'Your decision')}</h2>${!!missing.length && html`<p>${t('内容还不完整，不能接受。请退回，并说明要补充什么：', 'It is incomplete and cannot be accepted. Send it back and say what to add:')}</p>${shown(res, { not_ready: missing })}`}${decide()}`}${!decided && next}`
-    send(res, decided ? statusName(res, status) : v.own ? t('你的提案', 'Your proposal') : !open ? t('查看提案', 'A proposal') : change ? t('处理修改建议', 'Decide on a suggested change') : t('处理提案', 'Decide on a proposal'), notice(res, tried, decided ? html`<div class="note" role="status"><p>${p['title'] && html`${strong(p['title'], tagOf(res))}<br>`}${t(...decided)}</p></div>${goesOn && opens}${next || !goesOn && nothingMore(tagOf(res))}${more(t('看这份提案', 'See this proposal'), all)}`
-      : html`${task && html`<p>${task}</p>`}${theirs_}${all}`))
+    send(res, decided ? statusName(res, status) : v.start ? t('让同事先用起来吗？', 'Let colleagues use it now?') : v.own ? t('你的提案', 'Your proposal') : !open ? t('查看提案', 'A proposal') : change ? t('处理修改建议', 'Decide on a suggested change') : t('处理提案', 'Decide on a proposal'), notice(res, tried, decided ? html`<div class="note" role="status"><p>${p['title'] && html`${strong(p['title'], tagOf(res))}<br>`}${t(...decided)}</p></div>${goesOn && opens}${next || !goesOn && nothingMore(tagOf(res))}${more(t('看这份提案', 'See this proposal'), all)}`
+      : html`${v.start ? START(res) : task && html`<p>${task}</p>`}${!v.start && theirs_}${all}`))
   }
   /** Everybody who gets to read it once it is accepted: whoever was chosen, and whoever has access to all versions anyway. */
   const readers = (res: Response, c: NonNullable<ProposalView['chosen']>): Html => {
@@ -371,6 +372,7 @@ export function actPages(env: Env, kit: PageKit): express.Router {
   r.post('/do/proposal/:id', ...posted(async (req, res, me) => {
     const id = String(req.params['id'])
     await orAgain(req, res, (tried) => proposalPage(res, me, id, tried), async () => {
+      if (field(req, 'step') === 'start') { const { place } = await viewProposal(env, me.userId, id); await takeStep(env, me.userId, place.id, 'start_use', { submission_id: id }, taking(req)); return inUseNow(res, me, place.id) }
       const decision = field(req, 'decision'), code = field(req, 'reason_code'), { place } = await viewProposal(env, me.userId, id)
       if (!['accept', 'return', 'reject'].includes(decision)) return fail('INVALID', '请选择要做什么。')
       const done = await takeStep(env, me.userId, place.id, 'resolve_submission', { submission_id: id, expected_version: Number(field(req, 'version')), decision, reason: field(req, 'reason').trim(), ...(code && decision !== 'accept' ? { reason_code: code } : {}) }, taking(req))
@@ -435,6 +437,20 @@ export function actPages(env: Env, kit: PageKit): express.Router {
       <div class="actions"><button name="step" value="approve">${t('批准', 'Approve')}</button></div></form>`
   }
   const FIRST_USE: Record<string, readonly [zh: string, en: string]> = { new: ['新方法，还没有验证', 'New, not yet verified'], proven: ['已验证：同事用过，都说有效', 'Proven: colleagues used it and said it worked'], held: ['已经暂停', 'Held'], ended: ['已经停用', 'No longer in use'] }
+  const START = (res: Response): Html => { const t = inLang(res); return html`<p>${t('这是普通方法，不用逐项检查和批准。让同事先用起来，它会标为“新方法”；有人说不对，就自动暂停。', 'This is an ordinary method and needs no check or approval first. Colleagues can use it now, marked as new. If one of them says that it is wrong, it is held at once.')}</p>` }
+  /** The one press that puts it in use, below what they read. */
+  const startForm = (res: Response, me: WebSession, action: string): Html => html`<p class="note">${inLang(res)('价格、合同和公司规定不要这样用，请走检查和批准。', 'Do not do this with prices, contracts or company rules: have those checked and approved.')}</p><form method="post" action="${action}">${csrf(me)}${once()}<div class="actions"><button name="step" value="start">${inLang(res)('让同事现在就能用', 'Let colleagues use it now')}</button></div></form>`
+  /** One that waits although it needs nobody's approval: that is the question here, and the formal way stays folded below. */
+  function startPage(res: Response, me: WebSession, ref: string, v: Extract<Awaited<ReturnType<typeof viewVersion>>, { place: unknown }>, tried?: Tried): void {
+    const t = inLang(res), x = v.version, action = `/do/version/${ref}/${v.place.id}`
+    send(res, t('让同事先用起来吗？', 'Let colleagues use it now?'), notice(res, tried, html`${START(res)}<p>${strong(x['title'], tagOf(res))}</p>${altered(res, v.change?.diff ?? [], v.change?.why, v.change?.base)}${content(res, x)}${startForm(res, me, action)}
+      ${more(t('组织、作者和技术信息', 'Organization, author and technical details'), html`${facts([[t('组织', 'Organization'), named(res, v.place)], [t('类型', 'Type'), kindName(res, x['kind'])], [t('作者', 'Author'), x['author'] ?? t('你检查之后才显示', 'Shown after your check')]])}${shown(res, { ref: x['ref'], license: x['license']?.label, digest: x['digest'] })}`)}
+      ${!v.own && html`<p class="quiet"><a href="${action}/check">${t('要正式检查和批准', 'Check and approve it formally instead')}</a></p>`}`))
+  }
+  const inUseNow = async (res: Response, me: WebSession, org: string): Promise<void> => {
+    const t = inLang(res)
+    send(res, t('同事现在就能用了', 'Colleagues can use it now'), html`<p>${t('它标为“新方法”。两位同事用过并且说有效，就变成“已验证”。', 'It is marked as new. Once two colleagues used it and said that it worked, it is proven.')}</p>${await following(res, me, org) || nothingMore(tagOf(res))}`)
+  }
   /** One that works without an approval: it asks something only of whoever has to say whether it goes on. */
   function firstUsePage(res: Response, me: WebSession, ref: string, v: Extract<Awaited<ReturnType<typeof viewVersion>>, { place: unknown }> & { first: NonNullable<unknown> & { state: string; said: string[]; submission: string | null } }, tried?: Tried): void {
     const t = inLang(res), x = v.version, { state, said: why, submission } = v.first, held = state === 'held', asks = held && (v.own || v.keeper), action = `/do/version/${ref}/${v.place.id}`
@@ -449,10 +465,11 @@ export function actPages(env: Env, kit: PageKit): express.Router {
       ${asks && html`${press('go_on', t('没有问题，让它继续使用', 'It is right: let it go on'), false)}${v.own && more(t('要改一下…', 'It needs a change…'), html`<p>${t('请对你的智能体说：', 'Tell your agent:')}</p>${copyable(res, t(z`修改 ${x['ref']}，改好后给我看`, e`Change ${x['ref']} and show it to me`), 'agent')}`)}`}${end}
       ${more(t('技术信息', 'Technical details'), shown(res, { ref: x['ref'], license: x['license']?.label, digest: x['digest'] }))}`))
   }
-  async function versionPage(res: Response, me: WebSession, ref: string, org: string | undefined, tried?: Tried, ahead = false, after = ''): Promise<void> {
+  async function versionPage(res: Response, me: WebSession, ref: string, org: string | undefined, tried?: Tried, ahead = false, after = '', formal = false): Promise<void> {
     const v = await viewVersion(env, me.userId, ref, org, ahead), t = inLang(res), title = t('检查和批准', 'Check and approve')
     if ('choose' in v) return choose(res, title, v.choose, (id) => `/do/version/${ref}/${id}`)
     if (v.first) return firstUsePage(res, me, ref, { ...v, first: v.first }, tried)
+    if (v.start && !formal && !ahead && !after) return startPage(res, me, ref, v, tried)
     const x = v.version, waits = x['status'] === 'candidate', action = `/do/version/${ref}/${v.place.id}`, was = (n: string) => tried?.was(n) ?? '', opinions = (x['opinions'] ?? []) as Obj[]
     /** Approved, not to be used now, and theirs to look after. */
     const mends = x['status'] === 'verified' && !x['usable'] && v.keeper
@@ -491,9 +508,11 @@ export function actPages(env: Env, kit: PageKit): express.Router {
   r.get(['/do/version/:ref', '/do/version/:ref/:org'], signedIn(async (req, res, me) => versionPage(res, me, String(req.params['ref']), req.params['org'] as string | undefined)))
   // Where a step leads that was just taken. The page is the same one, with a line on top.
   r.get(['/do/version/:ref/:org/accepted', '/do/version/:ref/:org/checked', '/do/version/:ref/:org/recorded'], signedIn(async (req, res, me) => versionPage(res, me, String(req.params['ref']), String(req.params['org']), undefined, false, req.path.split('/').at(-1))))
+  r.get('/do/version/:ref/:org/check', signedIn(async (req, res, me) => versionPage(res, me, String(req.params['ref']), String(req.params['org']), undefined, false, '', true)))
   r.post('/do/version/:ref/:org', ...posted(async (req, res, me) => {
     const ref = String(req.params['ref']), org = String(req.params['org']), t = inLang(res), action = `/do/version/${ref}/${org}`, step = field(req, 'step')
-    await orAgain(req, res, (tried) => versionPage(res, me, ref, org, tried), async () => {
+    await orAgain(req, res, (tried) => versionPage(res, me, ref, org, tried, false, '', step !== 'start'), async () => {
+      if (step === 'start') { await takeStep(env, me.userId, org, 'start_use', { ref }, taking(req)); return inUseNow(res, me, org) }
       if (step === 'approve') {
         await takeStep(env, me.userId, org, 'approve_version', { ref, reason: field(req, 'reason').trim() }, taking(req))
         return send(res, t('已批准', 'Approved'), await nowOpen(res, me, ref, org))
@@ -508,7 +527,7 @@ export function actPages(env: Env, kit: PageKit): express.Router {
         return send(res, t('已经停用', 'It is stopped'), html`<p>${t('同事不会再用到它。', 'Colleagues are no longer sent to it.')}</p>${await following(res, me, org) || nothingMore(tagOf(res))}`)
       }
       if (step === 'ahead') return versionPage(res, me, ref, org, undefined, true)
-      if (step === 'edit') return versionPage(res, me, ref, org, { was: (n) => field(req, n) })
+      if (step === 'edit') return versionPage(res, me, ref, org, { was: (n) => field(req, n) }, false, '', true)
       if (step !== 'review' && step !== 'confirm' && step !== 'both') return fail('INVALID', '请选择要做什么。')
       const verdict = VERDICTS[field(req, 'verdict')] ?? fail('INVALID', '请选择你的结论。', { field: 'verdict' }), openSample = field(req, 'open_sample'), name = field(req, 'sample').trim()
       const results = (prefix: string) => kept(req, (n) => n.startsWith(prefix)).map(([n, result]) => ({ id: n.slice(prefix.length), result }))
@@ -534,5 +553,56 @@ export function actPages(env: Env, kit: PageKit): express.Router {
       })
     })
   }, LONG_FORM))
+
+  // ── What an agent filled in: look once, press once ────────────────────────────────────────
+  /** How this can be settled by one press. `form`: it takes more than what the person said, so the full form opens with that in it. */
+  async function howReady(me: WebSession, id: string) {
+    const p = await viewPrepared(env, me.userId, id); if (!p) return null
+    const { org, said: s } = p, v = await viewVersion(env, me.userId, s.ref, org), form = { p, how: 'form' as const }
+    if ('choose' in v || v.own || v.version['status'] !== 'candidate') return form
+    const k = v.check
+    if (!k) return v.approval && !('missing' in v.approval) ? { p, v, how: 'approve' as const, digest: v.approval.digest, approval: v.approval } : form
+    if (v.shown || !s.tried || k.why || k.open.length || k.known.length || !k.general && k.rubrics.length !== 1) return form
+    const check = checkSaid(s, k.general ? STANDARD.ref : k.rubrics[0]!.ref, sampleOf)
+    if (s.verdict === 'pass' && v.both && !v.both.missing.length) return { p, v, how: 'both' as const, digest: v.both.digest, check }
+    return { p, v, how: 'check' as const, digest: (await previewStep(env, me.userId, org, 'record_review', check)).digest, check }
+  }
+  async function readyPage(res: Response, me: WebSession, id: string, tried?: Tried): Promise<void> {
+    const x = await howReady(me, id), t = inLang(res), lang = tagOf(res)
+    if (!x) return res.redirect(303, `/confirm/${id}`)
+    const s = x.p.said, link = `/do/version/${s.ref}/${x.p.org}`
+    if (x.how === 'form') {
+      const told_: Record<string, string> = { sample: s.tried ?? '', reasons: s.saw ?? '', verdict: s.verdict ?? '', reason: s.reason ?? '', ...Object.fromEntries((s.mentioned ?? []).map((m) => [`point:${MENTIONED[m]}`, 'pass'])) }
+      return versionPage(res, me, s.ref, x.p.org, { ...tried, was: (n) => told_[n] ?? '' }, false, '', true)
+    }
+    const { v } = x, k = v.check, rubric = k && !k.general ? k.rubrics[0]! : null, name = strong(v.version['title'], lang), both = x.how === 'both' ? v.both! : null, notices = (x.how === 'approve' ? x.approval.preview['注意'] ?? [] : both?.notices ?? []) as string[]
+    const mentioned = (s.mentioned ?? []).map((m) => STANDARD.points[MENTIONED[m] - 1]!), left = k?.general && s.verdict === 'pass' ? Object.values(MENTIONED).filter((n) => !(s.mentioned ?? []).some((m) => MENTIONED[m] === n)).map((n) => STANDARD.points[n - 1]!) : []
+    const yes = x.how !== 'check' ? t('批准，大家都能用', 'Approve it for everybody') : s.verdict === 'pass' ? t('登记我的检查：通过', 'Record my check: it passes') : t('登记我的检查：没通过', 'Record my check: it does not pass')
+    const mine = !!k && html`<h2>${t('你说的', 'What you said')}</h2><div class="preview"><dl><dt>${t('你试的例子', 'You tried it on')}</dt><dd>${said(s.tried)}</dd><dt>${t('你看到的', 'You saw')}</dt><dd>${said(s.saw)}</dd><dt>${t('你的结论', 'Your verdict')}</dt><dd><strong>${VERDICT_WORDS[s.verdict!]!(t)}</strong></dd>${!!mentioned.length && html`<dt>${t('你还说到', 'You also said')}</dt><dd>${mentioned.map((p) => html`${t(p.zh, p.en)}<br>`)}</dd>`}</dl></div>
+      ${!!left.length && html`<p class="muted">${t('你没有提到的，会写“没核对”：', 'What you did not mention is recorded as not checked:')} ${left.map((p) => html`${t(p.zh, p.en)} `)}</p>`}`
+    send(res, x.how !== 'check' ? t('批准给大家用吗？', 'Approve it for everybody?') : t('这是你的检查结果吗？', 'Is this your check?'), notice(res, tried, html`<p>${name}</p><p>${t('先看全文，再核对你说的话。没有要填的。', 'Read it all, then see whether your words are right. There is nothing to fill in.')}</p>
+      ${altered(res, v.change?.diff ?? [], v.change?.why, v.change?.base)}<h2>${t('完整内容', 'All of the content')}</h2>${content(res, v.version)}${mine}
+      ${x.how === 'approve' && html`<h2>${t('别人检查后这样说', 'What others said after checking')}</h2>${((x.approval.preview['独立复验'] ?? []) as Obj[]).map((o) => html`<div class="preview"><p>${said(o['理由'])}</p></div>`)}`}
+      ${s.reason && html`<p>${t(z`批准理由：${said(s.reason)}`, e`Reason for approving: ${said(s.reason)}`)}</p>`}${notices.map((n) => html`<p class="note">${ours(res, n)}</p>`)}
+      <p class="note">${!k ? t('按下表示：你看过全文，同意大家使用。', 'By pressing you say: you read it all and agree that everybody uses it.') : s.verdict === 'pass' ? t('按下表示：你自己试过，上面的话是你说的；你看过全文，里面没有客户资料，也没有不该共享的内容。没有自己试过，请选“先不处理”。', 'By pressing you say: you tried it yourself and these are your words; you read it all, and it holds no customer data and nothing that should not be shared. If you did not try it yourself, choose “Not now”.') : t('按下表示：你自己试过，上面的话是你说的。作者会看到理由，但看不到你的名字。', 'By pressing you say: you tried it yourself and these are your words. The author sees the reasons, but not your name.')}</p>
+      <form method="post">${csrf(me)}<input type="hidden" name="seen" value="${x.digest}"><div class="actions"><button name="step" value="yes">${yes}</button></div></form>
+      <form method="post" action="/confirm/${id}">${csrf(me)}<input type="hidden" name="digest" value="${x.p.digest}"><div class="actions"><button class="plain" name="decision" value="deny">${t('先不处理', 'Not now')}</button></div></form>
+      ${more(t('组织、作者和技术信息', 'Organization, author and technical details'), html`${facts([[t('组织', 'Organization'), named(res, v.place)], [t('类型', 'Type'), kindName(res, v.version['kind'])], [t('作者', 'Author'), v.version['author'] ?? t('你检查之后才显示', 'Shown after your check')], ...(k ? [[t('按这条标准', 'By this standard'), rubric ? rubric.title : general(res)] as [string, unknown]] : [])])}${rubric && written(res, rubric.content, 'payload')}${shown(res, { ...(both ? both.does : {}), ref: v.version['ref'], digest: v.version['digest'] })}`)}
+      ${!!k && html`<p class="quiet"><a href="${link}/check">${t('有出入？自己填写', 'Not quite right? Fill it in yourself')}</a></p>`}`))
+  }
+  r.get('/do/ready/:id', signedIn(async (req, res, me) => readyPage(res, me, String(req.params['id']))))
+  r.post('/do/ready/:id', ...posted(async (req, res, me) => {
+    const id = String(req.params['id']), t = inLang(res)
+    await orAgain(req, res, (tried) => readyPage(res, me, id, tried), async () => {
+      const x = await howReady(me, id)
+      if (!x || x.how === 'form') return res.redirect(303, x ? `/do/ready/${id}` : `/confirm/${id}`)
+      const s = x.p.said, org = x.p.org, seen = { seen: field(req, 'seen'), once: id, prepared: id }, at = `/do/version/${s.ref}/${org}`
+      if (x.how === 'check') { await takeStep(env, me.userId, org, 'record_review', x.check, seen); return res.redirect(303, `${at}/recorded`) }
+      if (x.how === 'approve') { await takeStep(env, me.userId, org, 'approve_version', { ref: s.ref, reason: s.reason ?? SEEN_ON_PAGE }, seen); return send(res, t('已批准', 'Approved'), await nowOpen(res, me, s.ref, org)) }
+      const { approved } = await checkAndApprove(env, me.userId, org, { check: x.check, reason: s.reason ?? BY_CHECK }, seen)
+      if (!approved) return res.redirect(303, `${at}/checked`)
+      return send(res, t('已批准，大家都能用', 'Approved for everybody'), await nowOpen(res, me, s.ref, org))
+    })
+  }))
   return r
 }

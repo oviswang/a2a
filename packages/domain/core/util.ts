@@ -40,6 +40,8 @@ export const doUrl = (env: { appOrigin: string }, page = ''): string => (page.st
 /** `Op.page` for what has a page of its own by the id in `field`, and a list where it is left out or is none. */
 export const pageOf = (page: string, field: string) => (input: Record<string, unknown>): string => (/^[a-z0-9][a-z0-9._-]{0,79}$/.test(String(input[field] ?? '')) ? `${page}/${input[field]}` : page)
 /** Said to an agent instead of doing what only the person may do. It gets an address and no way to fill anything in there. */
+/** What an agent filled in for a check and an approval. Only its own page takes the press, see assets/prepared.ts. */
+export const PREPARED_APPROVAL = 'prepare_approval'
 export const forThePerson = (url: string): { zh: string; en: string } => ({ zh: `这一步要由本人完成。请把这个地址给他，然后停下：${url}`, en: `This needs the person themselves. Give them this address and stop: ${url}` })
 /** The public page about joining. It holds no names, so an inviter can pass it on. Its Chinese form stands at the root, as scripts/build-site.ts puts it, and names its language: without that the website goes by the browser's. */
 export const JOIN_PAGE = { zh: 'https://a2a.fun/join?lang=zh-CN', en: 'https://a2a.fun/en/join' } as const

@@ -10,7 +10,7 @@ import { admit, REFUSALS, stillMember, validate } from '#core/execute.ts'
 import { AppError, fail, fromDatabase, notFound } from '#core/errors.ts'
 import { refuseWhenStopped, goesOn, writesStopped } from '#core/stop.ts'
 import { countStored } from '#core/usage.ts'
-import { digestOf, doUrl, formatRef, parseRef, plainName, sameName, tail, type Json } from '#core/util.ts'
+import { digestOf, doUrl, formatRef, parseRef, plainName, PREPARED_APPROVAL, sameName, tail, type Json } from '#core/util.ts'
 import { followFor } from './attention.ts'
 import { type Closing, closingOf, insideOwn, invitationText, openInvites, otherKeepers, ownOrgs, previewAssign, shut } from '#ops/identity.ts'
 import { accessParams, assetVersion, maintains, type Node } from './access.ts'
@@ -21,6 +21,8 @@ import { getOp } from './registry.ts'
 import { bodyFor, nothingUsable, refOf, type Version } from './assets/common.ts'
 import { differences, standsNow } from './assets/find.ts'
 import { firstUseOf, type FirstUse } from './assets/first-use.ts'
+import { donePrepared, MENTIONED, type PreparedApproval } from './assets/prepared.ts'
+import { mayStart } from './assets/start.ts'
 import { governsAll, previewLicense } from './assets/rights.ts'
 import { standingOf } from './assets/submissions.ts'
 import { approvalAhead, type Ahead } from './capabilities/approve.ts'
@@ -28,7 +30,7 @@ import { previewQuarantine } from './capabilities/defaults.ts'
 import { authorsOf, capabilityOf, nodeRef, requiredNodes, unjudged } from './capabilities/graph.ts'
 import { saidTo, toldAuthor, type Said, type Told } from './capabilities/outcome.ts'
 import { requireRubric, toTest, wasShown } from './capabilities/reviews.ts'
-import { requireStandard } from './capabilities/standard.ts'
+import { pointId, requireStandard, STANDARD } from './capabilities/standard.ts'
 import { nobodyThere, NOT_OWN, OWN, ownQuestions, SEES, seesParams, sharedMethod } from './questions.ts'
 import { becameHere, reportsHere, waitingFor, type Outcome, type Report, type Waits } from './waiting.ts'
 
@@ -42,7 +44,7 @@ const BOTH = 'check_and_approve'
 /** The operations that have a page here. */
 export type Step = 'invite_member' | 'revoke_invite' | 'set_member_permissions' | 'resolve_submission' | 'record_review' | 'approve_version' | 'remove_member' | 'assign_maintainer'
   | 'leave_question' | 'withdraw_question' | 'handle_question' | 'record_follow_up'
-  | 'resume_held_version' | 'withdraw_submission' | 'suspend_version'
+  | 'start_use' | 'resume_held_version' | 'withdraw_submission' | 'suspend_version'
   | 'request_org_closure' | 'cancel_org_closure' | 'set_org_controls'
   | 'request_export' | 'cancel_export' | 'manage_license' | 'grant_access' | 'revoke_access' | 'set_default' | 'quarantine_default'
 const SOME = 20
@@ -102,7 +104,7 @@ const OWN_PREVIEW: Partial<Record<Step, NonNullable<Op['confirm']>>> = {
  * that the form was drawn with, as taking a question and giving it back do.
  */
 async function shownFor(c: Ctx, name: Step, input: Obj): Promise<{ preview: Obj; digest: string } | null> {
-  if (['resume_held_version', 'withdraw_submission', 'revoke_invite', 'cancel_export', 'revoke_access', 'cancel_org_closure'].includes(name)) return null
+  if (['start_use', 'resume_held_version', 'withdraw_submission', 'revoke_invite', 'cancel_export', 'revoke_access', 'cancel_org_closure'].includes(name)) return null
   if (name === 'resolve_submission') {
     if ((await standingOf(c, input['submission_id'])).own) fail('FORBIDDEN', OWN_WORK)
     const preview = await read(c, 'get_submission', { submission_id: input['submission_id'] })
@@ -160,7 +162,7 @@ export const stillPossible = (env: Env, userId: string, orgId: string, name: str
  * One step, in one transaction, with the same checks in the same order as execute(). `seen` is the digest of what the page showed. `once` is new for
  * every form that was drawn: a second tap gets the answer of the first. A list is done together or not at all.
  */
-export async function takeStep(env: Env, userId: string, orgId: string, name: Step, given: Obj | Obj[], { seen, once }: { seen: string; once: string }): Promise<Obj> {
+export async function takeStep(env: Env, userId: string, orgId: string, name: Step, given: Obj | Obj[], { seen, once, prepared }: { seen: string; once: string; /** Pressed on what an agent filled in, which must still wait. */ prepared?: string }): Promise<Obj> {
   let requestId = ''
   try {
     return await person(env, userId, (ctx) => { requestId = ctx.requestId; return within(ctx, orgId, async (c) => {
@@ -169,6 +171,7 @@ export async function takeStep(env: Env, userId: string, orgId: string, name: St
       return onceOnly(c, name, once, input, async () => {
         const shown = several ? await shownForAll(c, name, input) : await shownFor(c, name, input)
         if (shown && shown.digest !== seen) fail('CONFLICT', CHANGED)
+        if (prepared) await donePrepared(c, String((input as Obj)['ref'] ?? (input as Obj)['target']).replace(/^asset:/, ''), prepared)
         if (!several) return carryOut(c, name, input)
         const done = []; for (const i of input) done.push(await carryOut(c, name, i))
         return { done }
@@ -200,6 +203,7 @@ async function carryOut(c: Ctx, name: Step, input: Obj): Promise<Obj> {
   c.confirmed = !!op(name).confirm
   const out = JSON.parse(JSON.stringify(await op(name).handler(c, input))) as Obj
   await c.audit(name, null)
+  if (name === 'record_review' || name === 'approve_version') await donePrepared(c, String(input['ref'] ?? input['target']).replace(/^asset:/, ''))
   return out
 }
 
@@ -209,7 +213,7 @@ async function carryOut(c: Ctx, name: Step, input: Obj): Promise<Obj> {
  * refusal, because the opinion could then be changed. So if something of that kind stands in the way, the check is recorded as given and the approval waits;
  * the page says so next to the button.
  */
-export async function checkAndApprove(env: Env, userId: string, orgId: string, given: { check: Obj; reason: string }, { seen, once }: { seen: string; once: string }): Promise<{ approved: boolean }> {
+export async function checkAndApprove(env: Env, userId: string, orgId: string, given: { check: Obj; reason: string }, { seen, once, prepared }: { seen: string; once: string; prepared?: string }): Promise<{ approved: boolean }> {
   let requestId = ''
   try {
     return await person(env, userId, (ctx) => { requestId = ctx.requestId; return within(ctx, orgId, async (c) => {
@@ -221,6 +225,7 @@ export async function checkAndApprove(env: Env, userId: string, orgId: string, g
         if (bothDigest(c, version, check, ahead) !== seen) fail('CONFLICT', CHANGED)
         if (ahead.missing.length) fail('NOT_READY', '还不能批准。', { reasons: ahead.missing })
         if (review['verdict'] !== 'pass') fail('INVALID', '只有检查通过，才能同时批准。没有通过的话，请选“只登记我的检查”。')
+        if (prepared) await donePrepared(c, target, prepared)
         await shownFor(c, 'record_review', review); await carryOut(c, 'record_review', review)
         const found = await unless(['NOT_READY'], shownFor(c, 'approve_version', approval)), said = (found?.preview['注意'] ?? []) as string[]
         if (!found || said.some((x) => !ahead.notices.includes(x))) return { approved: false }
@@ -236,6 +241,17 @@ export async function checkAndApprove(env: Env, userId: string, orgId: string, g
 }
 /** Everything the page shows before both are pressed. Opinions of others are not in it, so it does not change with them. */
 const bothDigest = (c: Ctx, v: Obj, check: Check, ahead: Ahead): string => digestOf([BOTH, c.org.id, v['ref'], v['title'], v['kind'], v['payload'], v['details'], v['applicability'], v['digest'], v['scope'], v['license'], check, ahead] as Json)
+
+/** What an agent filled in for this person: where it belongs, what they said, and the digest by which it is refused. Null once it no longer waits. */
+export const viewPrepared = (env: Env, userId: string, id: string): Promise<{ org: string; digest: string; said: PreparedApproval } | null> => person(env, userId, async (ctx) => {
+  const c = await ctx.tx.one(`SELECT c.org_id, c.digest, c.payload FROM confirmations c JOIN connections k ON k.id=c.connection_id AND k.status='active' AND k.epoch=c.connection_epoch WHERE c.id=$1 AND c.user_id=$2 AND c.action=$3 AND c.status='pending' AND c.expires_at>$4`, [id, userId, PREPARED_APPROVAL, ctx.now])
+  return c ? { org: c['org_id'], digest: c['digest'], said: c['payload'] } : null
+})
+/** The check in the person's words. By pressing they say that they read it all and that nothing private is in it. What they did not speak of is not made up for them. */
+export const checkSaid = (s: PreparedApproval, rubric: string, sample: (name: string) => string): Obj => ({
+  target: `asset:${s.ref}`, sample_digest: sample(s.tried!), rubric_ref: rubric, verdict: s.verdict, hard_failure: false, blind: false, holdout: false, reasons: s.saw,
+  cases: [{ id: s.tried!.trim(), result: s.verdict }, ...(rubric === STANDARD.ref ? [...(s.mentioned ?? []).map((m) => MENTIONED[m]), ...(s.verdict === 'pass' ? [3, 4] : [])].map((n) => ({ id: pointId(n), result: 'pass' })) : [])],
+})
 
 // ── What waits ──────────────────────────────────────────────────────────────────────────────
 
@@ -306,7 +322,7 @@ export const viewPeople = (env: Env, userId: string, orgId?: string): Promise<Pe
 
 /** `chosen`: who gets to read it once it is accepted, and who was asked to decide, where only some people may see it. `standing`: whoever has access to all versions and so gets this one too, by name for somebody who decides on access, else only that there is somebody. */
 /** `became`: how the version that came of it stands now, null while there is none or when this person may not see it. `usable` is false only for an approved one. `nobody`: it is their own, and nobody has it on their list. */
-export interface ProposalView { place: Place; proposal: Obj; became: Awaited<ReturnType<typeof standsNow>> | null; digest: string; chosen: { readers: string[]; standing: string[]; unnamed: boolean; reviewer: string | null } | null; own: boolean; decides: boolean; nobody: boolean; alone: boolean; owner: boolean }
+export interface ProposalView { place: Place; proposal: Obj; became: Awaited<ReturnType<typeof standsNow>> | null; digest: string; chosen: { readers: string[]; standing: string[]; unnamed: boolean; reviewer: string | null } | null; own: boolean; decides: boolean; nobody: boolean; alone: boolean; owner: boolean; /** Their press puts it in use without anybody's approval. */ start: boolean }
 async function chosenFor(c: Ctx, p: Obj): Promise<ProposalView['chosen']> {
   if (p['audience'] !== 'restricted' || !p['content']) return null
   const ids = p['content']['reader_ids'] as string[], names = new Map((await c.tx.rows(`SELECT user_id, alias FROM memberships WHERE org_id=app_org() AND status='active'
@@ -327,7 +343,7 @@ export const viewProposal = (env: Env, userId: string, id: string): Promise<Prop
       const why = await shut(c); if (why) return fail('UNAVAILABLE', why)
       const proposal = await read(c, 'get_submission', { submission_id: id })
       const became = proposal['result_ref'] ? await unless(['NOT_FOUND'], standsNow(c, proposal['result_ref'])) ?? null : null, checked = became?.status === 'candidate' && at.own && (await toldAuthor(c, [{ type: 'asset', ...parseRef(proposal['result_ref'])! }])).values().next().value
-      return { place, owner, proposal, became: checked && CHECKED.has(checked.status) ? { ...became!, status: checked.left ? 'check_so_far' : `check_${checked.status}` } : became, digest: digestOf(['resolve_submission', c.org.id, proposal]), chosen: await chosenFor(c, proposal), ...at, alone: !await otherKeepers(c) }
+      return { place, owner, proposal, became: checked && CHECKED.has(checked.status) ? { ...became!, status: checked.left ? 'check_so_far' : `check_${checked.status}` } : became, digest: digestOf(['resolve_submission', c.org.id, proposal]), chosen: await chosenFor(c, proposal), start: proposal['status'] === 'submitted' && await mayStart(c, { submission: id }), ...at, alone: !await otherKeepers(c) }
     })
     if (found) return found
   }
@@ -433,7 +449,7 @@ async function changeOf(c: Ctx, node: Node, own: boolean): Promise<Change | null
   return { base: b ? refOf(b) : null, diff: b ? differences(of(b), of(v)) : [], why: s?.['why'] ?? null }
 }
 /** `told` and `said`: for whoever wrote it, how its check stands and, once they may read it, what was said. `did`: this person recorded a check of it. `shown`: they read what others said before they gave an opinion of their own, so a check of theirs counts for reference only. */
-export type VersionView = { choose: Place[] } | { place: Place; version: Obj; own: boolean; did: boolean; shown: boolean; keeper: boolean; owner: boolean; alone: boolean; told: Told | null; said: Said[]; change: Change | null; check: Check | null; approval: Approval; both: (Ahead & { digest: string }) | null; /** One that works without an approval, and what stopping it for good would show. */ first: FirstUse | null; stop: string | null }
+export type VersionView = { choose: Place[] } | { place: Place; version: Obj; own: boolean; did: boolean; shown: boolean; keeper: boolean; owner: boolean; alone: boolean; told: Told | null; said: Said[]; /** Their press puts it in use without an approval. */ start: boolean; change: Change | null; check: Check | null; approval: Approval; both: (Ahead & { digest: string }) | null; /** One that works without an approval, and what stopping it for good would show. */ first: FirstUse | null; stop: string | null }
 /**
  * One fixed version with everything this person may do about it. Numbers are per organization, so where several of theirs have this one, they choose.
  * `asked`: to approve without a check of their own. Until then nothing is worked out that would show what others said, because reading that is kept.
@@ -450,6 +466,6 @@ export const viewVersion = (env: Env, userId: string, ref: string, orgId?: strin
     const did = !!await c.tx.one(`SELECT 1 FROM reviews WHERE org_id=app_org() AND target_type='asset' AND target_id=$1 AND target_rev=$2 AND reviewer_id=$3 LIMIT 1`, [node.id, node.revision, userId])
     const told = own ? (await toldAuthor(c, [node])).get(nodeRef(node)) ?? null : null, said = own && told?.status !== 'being_checked' ? (await saidTo(c, [ref])).get(ref) ?? [] : []
     const first = await firstUseOf(c, node.id, node.revision), stop = first?.state === 'held' && !own && keeper ? (await shownFor(c, 'suspend_version', { ref, reason: 'wrong_content' }))?.digest ?? null : null
-    return { place, version, first, stop, own, did, shown, keeper, owner, told, said, alone: !await otherKeepers(c), change: await changeOf(c, node, own), check, approval: own || ahead && !asked ? null : await approvalOf(c, ref), both: check && ahead ? { ...ahead, digest: bothDigest(c, version, check, ahead) } : null }
+    return { place, version, first, stop, own, did, shown, keeper, owner, told, said, start: await mayStart(c, node), alone: !await otherKeepers(c), change: await changeOf(c, node, own), check, approval: own || ahead && !asked ? null : await approvalOf(c, ref), both: check && ahead ? { ...ahead, digest: bothDigest(c, version, check, ahead) } : null }
   })
 })

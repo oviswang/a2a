@@ -8,7 +8,7 @@ import { tooLong } from './bounds.ts'
 import { goesOn, paused, refuseNewLearning, refuseWhenStopped } from './stop.ts'
 import { leftOver, LEFT_OVER, NEWER, placed, takePlace, type Placed } from './place.ts'
 import { countStored, isFull } from './usage.ts'
-import { digestOf, doUrl, forThePerson, newId, sha256, UNTRUSTED, type Json } from './util.ts'
+import { digestOf, doUrl, forThePerson, newId, PREPARED_APPROVAL, sha256, UNTRUSTED, type Json } from './util.ts'
 
 const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false, allowUnionTypes: true })
 ;(addFormats as unknown as (a: Ajv2020) => void)(ajv)
@@ -225,7 +225,7 @@ export async function consumeConfirmation(ctx: Ctx, action: string, intentId: st
   const c = await ctx.tx.one('SELECT * FROM confirmations WHERE id=$1 AND user_id=$2 FOR UPDATE', [intentId, ctx.user.id])
   if (!c || c['action'] !== action || c['connection_id'] !== ctx.connection.id || c['org_id'] !== (ctx.org?.id ?? null)) return await preparedElsewhere(ctx, intentId) ? fail('CONFIRMATION_REQUIRED', PREPARE_AGAIN) : fail('NOT_FOUND', '没有找到这次确认。')
   if (c['connection_epoch'] !== ctx.connection.epoch || c['membership_epoch'] !== (ctx.org?.membershipEpoch ?? null)) return fail('CONFIRMATION_REQUIRED', PREPARE_AGAIN)
-  if (c['status'] === 'consumed') return fail('CONFLICT', '这次确认已经使用过。')
+  if (c['status'] === 'consumed') return fail('CONFLICT', action === PREPARED_APPROVAL ? '本人已经在网页上处理好了，不用再做别的。' : '这次确认已经使用过。')
   if (c['status'] === 'denied') return fail('CONFLICT', REFUSED)
   if (c['expires_at'] <= ctx.now && !(c['status'] === 'cancelled' && c['consumed_at'])) return fail('CONFIRMATION_REQUIRED', '确认已过期，请重新预览。')
   // The page shows nothing and takes no yes any more, so nobody is sent there.

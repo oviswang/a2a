@@ -7,7 +7,7 @@ import { fail, notFound } from './errors.ts'
 import type { Tx, Row } from './db.ts'
 import { ENDED_BY, ENDED_NOW, lapsed, OWN_TEXTS, OWNERS_ONLY, type Lapsed } from './execute.ts'
 import { NEWER } from './place.ts'
-import { sameName, tail } from './util.ts'
+import { PREPARED_APPROVAL, sameName, tail } from './util.ts'
 
 export type Decision = 'approve' | 'deny'
 export const RIGHTS_CHANGED = '组织内的权限已变化，请回到智能体重新预览。'
@@ -23,8 +23,8 @@ const nameOf = async (tx: Tx, userId: string, id: string, name: string): Promise
 /** The name the client registered under. It chose that itself. */
 const CALLED = `(SELECT r.payload->>'client_name' FROM oauth_store r WHERE r.model='Client' AND r.id=c.client_id) AS called`
 
-/** Rights narrowed since the preview was made: it may show what this person can no longer read, and nothing takes a yes to it any more. */
-const STALE = `(c.org_id IS NOT NULL AND c.rights_epoch IS DISTINCT FROM (SELECT o.rights_epoch FROM orgs o WHERE o.id=c.org_id))`
+/** Rights narrowed since the preview was made: it may show what this person can no longer read, and nothing takes a yes to it any more. A filled-in approval holds no such preview: its page works out everything anew. */
+const STALE = `(c.org_id IS NOT NULL AND c.action<>'${PREPARED_APPROVAL}' AND c.rights_epoch IS DISTINCT FROM (SELECT o.rights_epoch FROM orgs o WHERE o.id=c.org_id))`
 /** What a page shows of confirmations of this person. */
 async function look(tx: Tx, userId: string, where: string, more: unknown[]) {
   const rows = await tx.rows(`SELECT q.*, k.client_kind, k.agent, k.mode, k.called, o.name AS org_name FROM (SELECT c.*, ${STALE} AS stale, ${ENDED_BY} AS ended, CASE WHEN c.status='cancelled' THEN ${NEWER} END AS newer, coalesce(c.org_id, CASE c.action WHEN 'leave_org' THEN c.payload->>'org_id' END) AS about FROM confirmations c WHERE c.user_id=$1 AND ${where}) q
@@ -68,6 +68,7 @@ export async function decideConfirmation(env: Env, userId: string, id: string, d
     if (!c) return notFound()
     const takenBack = decision === 'deny' && c['status'] === 'confirmed'           // agreed to, and not carried out yet
     if (c['status'] !== 'pending' && !takenBack) return { status: c['status'] as string }
+    if (decision === 'approve' && c['action'] === PREPARED_APPROVAL) return fail('CONFLICT', '请在这一项自己的页面上处理。')
     if (!takenBack && c['digest'] !== digest) return fail('CONFLICT', '内容已变化，请重新打开后再核对。')
     if (decision === 'erase') { await tx.run(`${ENDED_NOW(2)} WHERE id=$1`, [id, env.now()]); return { status: 'cancelled' } }
     if (decision === 'deny' || c['expires_at'] <= env.now()) {

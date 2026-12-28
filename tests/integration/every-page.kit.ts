@@ -1,4 +1,5 @@
 /** Every page of the service, opened one after the other by made-up people. The tests that need all of them bring the language, what the people write, and what is done with each page. Contains no tests. */
+import { PREPARED_APPROVAL } from '#core/util.ts'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { Browser, type Page, type TestService } from '#service/testing.ts'
@@ -238,4 +239,5 @@ export async function previews(w: World, look: Ask): Promise<void> {
   for (const [outcome, said] of [['conflict', 'The evidence contradicts itself.'], ['no_conclusion', 'There is no method for this yet.']]) await look(ana, 'handle_question', { ...q, version: 3, action: 'answer', outcome, text: 'Two rules' }, said!)
 }
 /** Those that `previews` has to show. */
-export const CONFIRMED: string[] = allOps.filter((o) => o.confirm).map((o) => o.name)
+/** A prepared approval has a page of its own, /do/ready/<id>, which one-press.test.ts opens. */
+export const CONFIRMED: string[] = allOps.filter((o) => o.confirm && o.name !== PREPARED_APPROVAL).map((o) => o.name)

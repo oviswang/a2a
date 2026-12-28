@@ -137,6 +137,14 @@ export const assetSchemas: Record<string, OpDoc> = {
     output: obj({ ref, status: is('in_use'), notice: str }),
     example: { input: { ref: 'skill@1', reason: '重新核对过三个样本，方法没有错。' }, data: { ref: 'skill@1', status: 'in_use', notice: '同事现在又能找到它。它仍然标为新方法，要重新验证。' } },
   },
+  start_use: {
+    output: obj({ ref, status: is('in_use'), notice: str }),
+    example: { input: { ref: 'skill@1' }, data: { ref: 'skill@1', status: 'in_use', notice: '同事现在就能用。它标为新方法，还没有经过验证。' } },
+  },
+  prepare_approval: {
+    output: confirmation,
+    example: { input: { ref: 'skill@1', tried: '春节片头第 3 版', saw: '照着做了一遍，和说明一致', verdict: 'pass' }, data: { ...confirmationExample, preview: { ref: 'skill@1' } } },
+  },
   resolve_conflict: {
     output: obj({ kept: ref, suspended: arr(ref), usable: describe(bool, 'Whether the newest version of what was kept can be used now.') }, { notice: describe(str, 'Only when a standard was suspended: what that means for the checks measured by it.') }),
     example: { input: { issue_ids: ['issue_demo'], keep_ref: 'knowledge@2', reason: '以新规格为准。' }, data: { kept: 'knowledge@2', suspended: ['old-spec@1'], usable: true } },

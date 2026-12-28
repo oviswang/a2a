@@ -190,9 +190,14 @@ the person's own pages (/do) ───────────── browser ses
 23. **An ordinary method is used first and proven by its use** (`packages/domain/assets/first-use.ts`, migration 050). `usedFirst` decides at the preview which ones: a way of working for the whole organization that the automatic
     checks let through, new or a change of one's own that nobody approved. Everything the organization holds to, every restricted text and every change of what a person approved still waits for a maintainer. Such a version is `verified` with `first_use_at`,
     and nothing may show it as approved: it is new, proven (`proven_at`, two others used it and said that it worked) or held (`held_at`, one said that it is wrong, and `asset_access` gives `held` as the reason). Its author or a maintainer lets it go on, which
-    starts the proof again, or ends it. An owner turns this off with `orgs.use_first`; proposals that waited before stay as they were.
+    starts the proof again, or ends it. An owner turns this off with `orgs.use_first`; what waited before stays as it was until its author or a maintainer presses once for it (rule 26).
     A person can agree on a page (`connections.chat_yes_at`) that for these methods alone their yes in the conversation is enough, on that connection and `CHAT_YES_A_DAY` times a day. That it was given so is noted (`submissions.by_chat`). No other operation accepts a yes that an agent passes on.
 24. **`list_waiting` only reads** (`packages/domain/ops/inbox.ts`). It lists what waits for this person in this organization from the same sources as `/do`, and marks nothing as seen, prepares nothing and says nothing of what the person may not see.
+25. **What an agent fills in is never a yes** (`packages/domain/assets/prepared.ts`). `prepare_approval` stores what the person said about their own trial, for a day, as a confirmation that no other page can approve and that the
+    handler never carries out. Nothing about the version goes back to the agent, not even that others objected. Its page (`/do/ready/<id>`) works everything out anew with the person's rights and shows the whole text and their words. The press runs
+    `checkAndApprove`, `record_review` or `approve_version` in one transaction that also uses it up. Points the person did not speak of are recorded as not checked, and blind and holdout are never claimed. Where one press is not enough, the full form opens.
+26. **What still waits for an approval it does not need is started by one press** (`start_use`, `packages/domain/assets/start.ts`): by its author or a maintainer, only of a kind that rule 23 covers, with nothing of it approved before, no named reviewer, no
+    failed check and no open report. It then is a new method like any other, and nothing shows it as approved.
 
 ## Connecting
 
