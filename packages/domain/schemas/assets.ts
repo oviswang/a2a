@@ -89,7 +89,7 @@ export const assetSchemas: Record<string, OpDoc> = {
       exceptions: describe(arr(obj({ when: str, action: str, by: str, resume_at: str, source_ref: str })), 'What the workflow says to do when something is out of the ordinary, who does it, which step comes next, and the record it was taken from.'),
       later: describe(arr(obj({ step: str, after: str, notice: str })), 'Do not show what these steps contain before the check named in after is confirmed.'),
       revealed: describe(arr(obj({ step: str, action: str })), 'Only with use_id: steps that waited for a check which is now recorded.'),
-      recorded: describe(arr(obj({ check: str, by: describe(str, 'The member who confirmed it, from their sign-in.'), at: time, basis: str })), 'Only with use_id. Oldest first; a check confirmed again appears again.') }),
+      recorded: describe(arr(obj({ check: str, by: describe(str, 'The member who recorded it, from their sign-in.'), at: time, basis: str }, { instead_of: describe(str, 'The member who has to confirm it and has not done so.') })), 'Only with use_id. Oldest first; a check confirmed again appears again.') }),
     example: { input: { ref: 'workflow@1', next_step: 'deliver', use_id: 'use_demo0001' }, data: { can_continue: false, pending: [{ check: 'deliver', confirm: '帧率已核对', by: '交付负责人' }], exceptions: [{ when: '客户临时改帧率', action: '重新导出母版', by: '剪辑师', resume_at: 'check_rate', source_ref: 'failure@1' }],
       later: [{ step: 'archive', after: 'deliver', notice: '稍后可见' }], recovery: '回到核对步骤', resume_point: 'check_rate', notice: '请先完成待确认项，再继续交付。', recorded: [{ check: 'check_rate', by: '周', at: '2026-12-20T08:00:00.000Z', basis: '抽查三段，帧率一致' }] } },
   },

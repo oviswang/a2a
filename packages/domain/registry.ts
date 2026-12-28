@@ -13,6 +13,7 @@ import { platformOps } from '#ops/platform.ts'
 import { inboxOps } from '#ops/inbox.ts'
 import { prepareOps } from '#ops/prepare.ts'
 import { replyOps } from '#ops/reply.ts'
+import { weekOps } from '#ops/week.ts'
 import { inboxSchemas } from './schemas/inbox.ts'
 import { identitySchemas } from './schemas/identity.ts'
 import { assetSchemas } from './schemas/assets.ts'
@@ -27,6 +28,7 @@ import { questionSchemas } from './schemas/questions.ts'
 import { platformSchemas } from './schemas/platform.ts'
 import { prepareSchemas } from './schemas/prepare.ts'
 import { replySchemas } from './schemas/reply.ts'
+import { weekSchemas } from './schemas/week.ts'
 import type { OpDoc } from './schemas/types.ts'
 import { EFFECTS, type Effect } from './effects.ts'
 
@@ -45,8 +47,8 @@ export function describeOps(ops: readonly Op[], docs: Record<string, OpDoc>, eff
   })
 }
 
-export const allOps = describeOps([...identityOps, ...assetOps, ...capabilityOps, ...evaluationOps, ...learningOps, ...businessOps, ...pilotOps, ...exportOps, ...usageOps, ...questionOps, ...platformOps, ...inboxOps, ...prepareOps, ...replyOps],
-  { ...identitySchemas, ...assetSchemas, ...capabilitySchemas, ...evaluationSchemas, ...learningSchemas, ...businessSchemas, ...pilotSchemas, ...exportSchemas, ...usageSchemas, ...questionSchemas, ...platformSchemas, ...inboxSchemas, ...prepareSchemas, ...replySchemas }, EFFECTS)
+export const allOps = describeOps([...identityOps, ...assetOps, ...capabilityOps, ...evaluationOps, ...learningOps, ...businessOps, ...pilotOps, ...exportOps, ...usageOps, ...questionOps, ...platformOps, ...inboxOps, ...prepareOps, ...replyOps, ...weekOps],
+  { ...identitySchemas, ...assetSchemas, ...capabilitySchemas, ...evaluationSchemas, ...learningSchemas, ...businessSchemas, ...pilotSchemas, ...exportSchemas, ...usageSchemas, ...questionSchemas, ...platformSchemas, ...inboxSchemas, ...prepareSchemas, ...replySchemas, ...weekSchemas }, EFFECTS)
 const byName = new Map(allOps.map((o) => [o.name, o]))
 if (byName.size !== allOps.length) throw new Error('duplicate operation name')
 export const getOp = (name: string): (Op & OpDoc) | undefined => byName.get(name)

@@ -23,13 +23,23 @@ export async function checksOf(tx: Tx, used: { type: 'asset' | 'capability'; id:
   return flows.flatMap((v) => gatesOf(v).map((g) => ({ workflow: formatRef(v['asset_id'], v['revision']), ...g })))
 }
 
+/** `instead_of`: the workflow names a member for this check, and somebody else recorded it. It is kept and shown, and it is not that member's own confirmation. */
+export interface Recorded { check: string; by: string; at: string; basis: string; instead_of?: string }
+/** The checks that count as confirmed. */
+export const confirmedIn = (recorded: Recorded[]): Set<string> => new Set(recorded.filter((r) => !r.instead_of).map((r) => r.check))
+/** Which member a check is written for. Only an exact name of somebody who is here now: a role such as 交付负责人 is a text, and nobody can tell here who holds it. */
+async function writtenFor(ctx: Ctx, v: Workflow): Promise<Map<string, string>> {
+  const named = gatesOf(v).filter((g) => g.by), here = named.length ? new Set((await ctx.tx.rows(`SELECT alias FROM memberships WHERE org_id=app_org() AND status='active' AND alias=ANY($1)`, [named.map((g) => g.by!.trim())])).map((m) => m['alias'] as string)) : new Set<string>()
+  return new Map(named.filter((g) => here.has(g.by!.trim())).map((g) => [g.check, g.by!.trim()]))
+}
+
 /** Checks recorded so far. A use_id that does not belong to this workflow, and one that does not exist, get the same answer. */
-export async function workflowUse(ctx: Ctx, useId: string, v: Workflow): Promise<{ trial: boolean; env_id: string | null; recorded: { check: string; by: string; at: string; basis: string }[] }> {
+export async function workflowUse(ctx: Ctx, useId: string, v: Workflow): Promise<{ trial: boolean; env_id: string | null; recorded: Recorded[] }> {
   const u = await ctx.tx.one('SELECT ref_type, ref_id, ref_rev, trial, env_id FROM uses WHERE org_id=app_org() AND use_id=$1', [useId])
   if (!u || !(await requiredNodes(ctx.tx, [{ type: u['ref_type'], id: u['ref_id'], revision: u['ref_rev'] }])).some((n) => n.type === 'asset' && n.id === v['asset_id'] && n.revision === v['revision'])) return notFound()
   const rows = await ctx.tx.rows(`SELECT c.step_id, c.basis, c.confirmed_at, m.alias FROM workflow_checkpoints c JOIN memberships m ON m.org_id=c.org_id AND m.user_id=c.confirmed_by
-    WHERE c.org_id=app_org() AND c.use_id=$1 AND c.asset_id=$2 AND c.revision=$3 ORDER BY c.confirmed_at, c.checkpoint_id`, [useId, v['asset_id'], v['revision']])
-  return { trial: u['trial'] && v.access.can_review, env_id: u['env_id'], recorded: rows.map((r) => ({ check: r['step_id'], by: r['alias'], at: r['confirmed_at'].toISOString(), basis: r['basis'] })) }
+    WHERE c.org_id=app_org() AND c.use_id=$1 AND c.asset_id=$2 AND c.revision=$3 ORDER BY c.confirmed_at, c.checkpoint_id`, [useId, v['asset_id'], v['revision']]), whose = rows.length ? await writtenFor(ctx, v) : new Map<string, string>()
+  return { trial: u['trial'] && v.access.can_review, env_id: u['env_id'], recorded: rows.map((r) => ({ check: r['step_id'], by: r['alias'], at: r['confirmed_at'].toISOString(), basis: r['basis'], ...(whose.has(r['step_id']) && whose.get(r['step_id']) !== r['alias'] ? { instead_of: whose.get(r['step_id'])! } : {}) })) }
 }
 
 export interface NewCheckpoint { use_id: string; ref: string; step_id: string; basis: string }
@@ -49,7 +59,8 @@ export async function recordCheckpoint(ctx: Ctx, i: NewCheckpoint) {
   const same = last?.['confirmed_by'] === ctx.user.id && last['basis'] === i.basis, id: string = same ? last['checkpoint_id'] : newId('ckpt')
   if (!same) await ctx.tx.run('INSERT INTO workflow_checkpoints(org_id,checkpoint_id,use_id,asset_id,revision,step_id,basis,confirmed_by,connection_id,confirmed_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
     [ctx.org.id, id, i.use_id, at.id, at.revision, i.step_id, i.basis, ctx.user.id, ctx.connection.id, ctx.now])
-  const done = new Set([...recorded.map((r) => r.check), i.step_id])
+  const meant = (await writtenFor(ctx, v)).get(i.step_id), instead = meant && meant !== ctx.org.alias ? meant : null
+  const done = confirmedIn(recorded); if (!instead) done.add(i.step_id)
   return { checkpoint_id: id, status: same ? 'already_recorded' : 'recorded', ref: i.ref, step_id: i.step_id, confirmed_at: (same ? last['confirmed_at'] as Date : ctx.now).toISOString(), still_open: gates.filter((g) => !done.has(g.check)),
-    note: '已记下由你确认。这是你本人的说明，服务没有核对检查是否真的做过。' }
+    note: instead ? `已记下是你登记的。这一步写明由${instead}本人确认，所以还没有完成。请${instead}用同一个 use_id 登记一次。` : '已记下由你确认。这是你本人的说明，服务没有核对检查是否真的做过。' }
 }

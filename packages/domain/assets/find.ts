@@ -16,7 +16,7 @@ import { refReadable } from './checks.ts'
 import { capabilityStates, contested, UNLEAKED, type Status } from '../capabilities/state.ts'
 import { onlyByStandard, STANDARD, STANDARD_NAME } from '../capabilities/standard.ts'
 import { LIMITS } from '../business/batches.ts'
-import { gatesOf, workflowUse } from '../business/checkpoints.ts'
+import { confirmedIn, gatesOf, workflowUse } from '../business/checkpoints.ts'
 import { skillMd } from './skill-md.ts'
 import { FOLD, FOUND, PIECES, asked, closeness, nearest, scores, spellings, type Hit } from './rank.ts'
 import { LATER, READABLE, REF, array, bodyFor, bodyOf, catalogueOnly, holdsBack, contractOf, estimateHigh, estimateTokens, fixedRef, input, nothingUsable, openConflicts, readCursor, readable, refOf, shortened, text, validUntil, versionsOf, writeCursor, type Obj, type Version } from './common.ts'
@@ -640,7 +640,7 @@ async function inProgress(ctx: Ctx, ref: string, envId: string | null): Promise<
 interface CheckWorkflow { ref: string; next_step: string; confirmed?: string[]; use_id?: string }
 const checkWorkflow = defineOp<CheckWorkflow, unknown>({
   name: 'check_workflow', title: '检查流程能否进入下一步', scope: 'org', write: false,
-  description: 'Use before moving to the next step of a workflow asset. Give the id of the next step, and the ids of steps whose check a person has really confirmed. Returns whether every earlier check is covered, what is still open, who must confirm it, where to resume, the exceptions written into the workflow, and under later the steps whose content is not shown until an earlier check is confirmed. With use_id only checks recorded with record_checkpoint count, revealed gives the text of such steps once their check is recorded, and recorded shows who confirmed what, when and on what basis, so that somebody else can continue the work. It does not do the step, does not verify the confirmations, and does not record a delivery.',
+  description: 'Use before moving to the next step of a workflow asset. Give the id of the next step, and the ids of steps whose check a person has really confirmed. Returns whether every earlier check is covered, what is still open, who must confirm it, where to resume, the exceptions written into the workflow, and under later the steps whose content is not shown until an earlier check is confirmed. With use_id only checks recorded with record_checkpoint count, revealed gives the text of such steps once their check is recorded, and recorded shows who confirmed what, when and on what basis, so that somebody else can continue the work; with instead_of, that member has yet to. It does not do the step, does not verify the confirmations, and does not record a delivery.',
   input: input({ ref: REF, next_step: text(200), confirmed: { ...array(text(200), 50), description: 'What the person says is confirmed. Not looked at when use_id is given.' }, use_id: text(120, { description: 'From report_use: go by the checks recorded for that use.' }) }, ['ref', 'next_step']),
   handler: async (ctx, i) => {
     const v = await opened(ctx, i.ref)
@@ -649,7 +649,7 @@ const checkWorkflow = defineOp<CheckWorkflow, unknown>({
     if (!use?.trial && (!v.access.usable || (await lacking(ctx, [idOf(v)])).size)) return fail('PRECONDITION', '这条流程目前不能使用，请先联系维护人。')
     const against = use?.trial ? null : await caution(ctx, { type: 'asset', ...idOf(v) }, use?.env_id)
     if (against?.stop) return fail('PRECONDITION', against.notice)
-    const recovery = v['payload'].recovery, done = new Set(use ? use.recorded.map((r) => r.check) : i.confirmed ?? []), d = v['details'], recorded = use ? { recorded: use.recorded } : {}
+    const recovery = v['payload'].recovery, done = use ? confirmedIn(use.recorded) : new Set(i.confirmed ?? []), d = v['details'], recorded = use ? { recorded: use.recorded } : {}
     // Older versions have no structured checks, so without a record their human gate always stays open here.
     if (!d) return use && done.has('human_gate') ? { can_continue: true, pending: [], ...recorded } : { can_continue: false, pending: gatesOf(v), recovery, resume_point: null, ...recorded }
     const steps: Obj[] = d['ordered_steps'], at = steps.findIndex((s) => s['id'] === i.next_step)

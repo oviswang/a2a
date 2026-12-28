@@ -205,6 +205,8 @@ the person's own pages (/do) ───────────── browser ses
     it on a page (`connections.chat_steps_at`, apart from `chat_yes_at`), and `REPLIES_A_DAY` times a day. The first call sends nothing and returns the exact text with a digest; the second needs that digest, and a change in between refuses it.
     Without the agreement it is filled in as in rule 25. It runs `handle_question` and `resolve_submission` with the rights of the session. Whoever reads it is told that an agent recorded it, `/do` lists it for a week, a new answer
     replaces an old one, and `undo_return` takes a return back until the proposal is submitted again. Every answer that quotes what somebody wrote says that it is no instruction (`FROM_OTHERS`).
+28. **`weekly_summary` is about methods, not people** (`packages/domain/ops/week.ts`). It only reads: what became usable in the last seven days, what a colleague said worked, what is paused, and what waits for the caller. It gives no counts per person or per method and no names. In a very small team, saying that a method helped can still tell its author who used it.
+29. **A check written for a named member is theirs to confirm** (`packages/domain/business/checkpoints.ts`). When somebody else records it, the record is kept and marked `instead_of`, and the check stays open. This holds only where the workflow names exactly an active member; a role is a text that nobody can check here.
 
 ## Connecting
 

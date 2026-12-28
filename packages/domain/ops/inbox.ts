@@ -17,7 +17,7 @@ const ORDER: Group[] = ['decide', 'act', 'waiting'], SIZE = 20
 /** Many more than anybody can have waiting. Beyond it the answer says that it is not complete, instead of leaving something out without a word. */
 const MOST = 500
 
-async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: boolean }> {
+export async function everything(ctx: Ctx): Promise<{ items: Item[]; complete: boolean }> {
   const me = ctx.user.id, w = await waitingFor(ctx, MOST), out: Item[] = [], at = (page: string) => doUrl(ctx.env, page)
   const kept = new Set((await ctx.tx.rows('SELECT asset_id FROM assets WHERE org_id=app_org() AND maintainer_id=$1', [me])).map((a) => a['asset_id'] as string)), mine = (ref: string): boolean => kept.has(parseRef(ref)!.id)
   const named = new Map((w.proposals.length ? await ctx.tx.rows('SELECT submission_id, asset_id, reviewer_id FROM submissions WHERE org_id=app_org() AND submission_id=ANY($1)', [w.proposals.map((p) => p.id)]) : []).map((s) => [s['submission_id'] as string, s]))
