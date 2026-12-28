@@ -1,4 +1,5 @@
 /** The trusted pages in English: complete, as strong as the Chinese ones, and never a word of a person's text changed. */
+import { isPrepared } from '#core/util.ts'
 import test, { after } from 'node:test'
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
@@ -296,7 +297,7 @@ test('every operation, and every Chinese text that a preview is built from, has 
   const files = ['ops/identity', 'ops/assets', 'ops/capabilities', 'ops/evaluation', 'ops/exports', 'ops/business', 'ops/learning', 'ops/pilot', 'ops/usage', 'ops/questions', 'ops/platform', 'assets/rights', 'assets/share', 'assets/submissions', 'assets/conflicts', 'assets/find'].map((f) => `packages/domain/${f}.ts`)
   const found = new Map<string, string>(), roots: string[] = []
   for (const f of files) for (const [name, t] of source(f).defs) if (t.some((x, i) => (x.text === 'confirm' && t[i + 1]?.text === ':' && t[i + 2]?.kind === 'word') || (x.text === 'openConfirmation' && t[i + 1]?.text === '('))) { roots.push(name); texts(f, name, found) }
-  assert.ok(roots.length >= allOps.filter((o) => o.confirm).length, roots.join())
+  assert.ok(roots.length >= allOps.filter((o) => o.confirm && !isPrepared(o.name)).length, roots.join())
   for (const sample of ['操作', '默认许可', '首次设置', '必要资料 {} 不可用。', '你、{}和维护人', '（已暂停）', '双方意见都会保留。', '客户端自报', '成员自动查找']) assert.ok(found.has(sample), `the reader no longer finds ${sample}`)
   // Said when a lookup gets no answer, never shown on a page.
   for (const refusal of ['独立复验还没有完成。还有人没有检查，所以这里不说明有没有结果。', ...Object.values(LOOKUP).map((x) => x.unanswered)]) assert.ok(found.delete(refusal), refusal)

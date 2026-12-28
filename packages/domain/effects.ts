@@ -4,7 +4,7 @@
  */
 export const EFFECTS = {
   /** Everything that was there still holds. What follows from the new entry, such as a count or a newer version in front of an older one, is no loss. */
-  adds: ['create_org', 'accept_invite', 'select_org', 'redeem_context', 'prepare_share', 'propose_change', 'commit_share', 'grant_access', 'create_capability', 'publish_capability_version', 'approve_version', 'start_use', 'prepare_approval',
+  adds: ['create_org', 'accept_invite', 'select_org', 'redeem_context', 'prepare_share', 'propose_change', 'commit_share', 'grant_access', 'create_capability', 'publish_capability_version', 'approve_version', 'start_use', 'prepare_approval', 'prepare_step',
     'report_model_version', 'verify_environment', 'publish_delivery', 'request_adaptation_eval', 'reserve_eval_run', 'reconcile_eval_cost', 'record_follow_up', 'report_source_change', 'report_use', 'record_checkpoint', 'give_feedback',
     'create_connector', 'import_preview', 'import_commit', 'register_experiment', 'record_result', 'record_pilot_cost', 'request_export', 'leave_question', 'send_platform_feedback'],
   /**

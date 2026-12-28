@@ -61,7 +61,7 @@ test('a report on a later version opens earlier ones again, and names only those
 test('two pieces of evidence that contradict each other: the page says what settles it for now, and where to get that', async () => {
   const { w, page } = await studio(); await put(w, 'fact@1', { kind: 'knowledge', keeper: 'ana' }); await w.sql(`INSERT INTO issues(org_id,issue_id,target_type,target_id,target_rev,issue_type,severity) VALUES ('studio','i-c','asset','fact',1,'conflict','normal')`)
   const text = main(await page('ana', '/do/report/i-c')); assert.match(text, /目前要在 Claude Code 或 Codex 里通过 A2A Companion 决定保留哪一份/); assert.match(text, /href="https:\/\/github\.com\/oviswang\/a2a\/tree\/main\/adapters"/)
-  assert.match(main(await page('mei', '/do/people')), /A2A Companion/)
+  assert.match(main(await page('mei', '/do/people')), /以后由……维护……/)
 })
 
 test('a follow-up promised by somebody who left comes to whoever looks after the method and to the owners', async () => {

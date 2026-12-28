@@ -404,7 +404,7 @@ test('joining or creating in the chat says what is needed to use it, and select_
   const fixed = await s.authorize({ user: 'una', clientName: 'ChatGPT', singleOrg: 'studio' }); await w.sql(`UPDATE memberships SET status='removed' WHERE org_id='studio' AND user_id='user_una'`)
   assert.match((await ask(fixed.accessToken, 'select_org', { org_id: 'studio' })).message, /The person has left the organization of this connection.*connect A2A\.FUN again/)
   const session = await w.connect('una'), id2 = await invite('una@demo.invalid'); assert.equal((await session.confirmed('accept_invite', { invitation_id: id2 })).next, undefined, 'there select_org will do')
-  const refused = await ask((await s.authorize({ user: 'mei', clientName: 'ChatGPT', singleOrg: 'studio' })).accessToken, 'invite_member', { email: 'x@demo.invalid' }); assert.equal(refused.code, 'UNTRUSTED_SESSION'); assert.match(refused.message, /needs the person themselves.*\/do\/invite$/)
+  const refused = await ask((await s.authorize({ user: 'mei', clientName: 'ChatGPT', singleOrg: 'studio' })).accessToken, 'invite_member', { email: 'x@demo.invalid' }); assert.equal(refused.code, 'UNTRUSTED_SESSION'); assert.match(refused.message, /The owner presses this themselves.*\/do\/invite$/)
   assert.match((await s.browser('mei').open('/')).text, /href="\/connections"/)
 })
 

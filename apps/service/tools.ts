@@ -6,7 +6,7 @@ import type { Tool } from '@modelcontextprotocol/sdk/types.js'
 import type { Op } from '#core/types.ts'
 import { validate } from '#core/execute.ts'
 import { fail } from '#core/errors.ts'
-import { doUrl, forThePerson, manageUrl, oneOrg, UNTRUSTED } from '#core/util.ts'
+import { canFillIn, doUrl, fillIn, forThePerson, manageUrl, oneOrg, PREPARED_STEP, UNTRUSTED } from '#core/util.ts'
 import { promised, tell } from './answers.ts'
 import { MESSAGES } from './messages.ts'
 import { TOO_DEEP, tooDeep } from './respond.ts'
@@ -99,13 +99,15 @@ export function toolbox(ops: readonly Op[], origin: string) {
   }), ...extra]
   const atOnce = (tools: Tool[]) => tools.map((t) => (AT_ONCE.has(t.name) ? { ...t, _meta: { ...t._meta, 'anthropic/alwaysLoad': true } } : t)), usual = { short, full }, looking = { short: atOnce(short), full: atOnce(full) }
   const elsewhere = (o: Op) => !!o.sensitive || COMPANION_ONLY.has(o.name), runWith = (o: Op) => (o.write ? 'run_change_tool' : 'run_read_tool')
-  const rest = [...listed.values()].filter((o) => !(EVERYDAY as readonly string[]).includes(o.name)).map((op) => ({ op, verb: words(op.name.split('_')[0]!.replace(/^my$/, '')), heading: words(`${op.name} ${titleOf(op)} ${ALSO[op.name] ?? ''}`), use: words(op.description.split('. ')[0]!), text: words(op.description) }))
+  // PREPARED_STEP is found by what it fills in, whose answers bring it along. Its own words would only stand before theirs.
+  const rest = [...listed.values()].filter((o) => !(EVERYDAY as readonly string[]).includes(o.name)).map((op) => (op.name === PREPARED_STEP ? { op, verb: words(''), heading: words(''), use: words(''), text: words('') } : { op, verb: words(op.name.split('_')[0]!.replace(/^my$/, '')), heading: words(`${op.name} ${titleOf(op)} ${ALSO[op.name] ?? ''}`), use: words(op.description.split('. ')[0]!), text: words(op.description) }))
   /** The verb of its name counts more, so that inviting comes before the three other things done with an invitation. Rare words count more too, so that "which of my" says little. */
   const weight = (word: string, among: typeof rest) => { const n = among.filter((o) => o.heading.has(word) || o.text.has(word)).length; return n ? Math.log(1 + among.length / n) : 0 }
   const itself = forThePerson(doUrl({ appOrigin: origin })).en, byPerson = (o: Op) => !!o.sensitive && o.page?.({}) !== undefined
   /** Where the Companion is not what it takes, or only for a part of it: named among the rest, because running it says the same. */
   const instead: Record<string, string> = { ...Object.fromEntries([...SESSIONS].map((n) => [n, tell(oneOrg({ appOrigin: origin }))!])), set_org_controls: `The person switches automatic lookup on or off for their own agents at ${manageUrl({ appOrigin: origin })} . To stop it, stop_automatic_lookup does the same. An owner allows or stops automatic lookup for the members at ${manageUrl({ appOrigin: origin })} . For the other switches: ${WHERE}` }
-  const show = (op: Op) => (Object.hasOwn(instead, op.name) ? { name: op.name, title: englishTitle(op), where: instead[op.name] } : byPerson(op) ? { name: op.name, title: englishTitle(op), where: forThePerson(doUrl({ appOrigin: origin }, op.page!({}))).en } : elsewhere(op) ? { name: op.name, title: englishTitle(op), where: WHERE } : { name: op.name, run_with: runWith(op), description: toolFor(op).description, input_schema: toolFor(op).inputSchema })
+  const filling = listed.get(PREPARED_STEP), filler = filling && { name: PREPARED_STEP, run_with: 'run_change_tool', input_schema: plain(toolFor(filling).inputSchema) }
+  const show = (op: Op) => (Object.hasOwn(instead, op.name) ? { name: op.name, title: englishTitle(op), where: instead[op.name] } : byPerson(op) ? { name: op.name, title: englishTitle(op), ...(canFillIn(op.name) ? { fill_in_with: filler } : {}), where: (canFillIn(op.name) ? (url: string) => fillIn(op.name, url) : forThePerson)(doUrl({ appOrigin: origin }, op.page!({}))).en } : elsewhere(op) ? { name: op.name, title: englishTitle(op), where: WHERE } : { name: op.name, run_with: runWith(op), description: toolFor(op).description, input_schema: toolFor(op).inputSchema })
 
   const check = (name: string, args: Record<string, unknown>): void => {
     const problems = validate(extra.find((t) => t.name === name)!.inputSchema as Record<string, unknown>, args)

@@ -5,7 +5,6 @@
 import express, { type Response } from 'express'
 import type { Env } from '#core/types.ts'
 import { fail } from '#core/errors.ts'
-import { COMPANION_SETUP } from '#core/util.ts'
 import { previewStep, previewSteps, RESUMED, takeStep, viewEnd, viewPeople } from '#domain/act.ts'
 import { leaveHere, viewLeaving } from '#domain/connect.ts'
 import { day, html, strong, type Html } from '../html.ts'
@@ -43,7 +42,7 @@ export function peoplePages(env: Env, kit: PageKit): express.Router {
       ${!!v.members.length && more(html`${t('移除成员', 'Remove a member')}…`, html`<form method="post" action="${action}">${csrf(me)}
         ${group(t('选择一位成员', 'Choose a member'), html`${v.members.map((m) => option('member', m.id, m.alias, was('member'), rights(res, m.permissions)))}`, wrong(res, tried, 'member'))}${v.more && html`<p class="muted">${t('这里只列出前 100 位成员。', 'Only the first 100 members are listed here.')}</p>`}
         <div class="actions"><button class="plain" name="step" value="remove">${t('下一步：看看会怎样', 'Next: see what it means')}</button></div></form>`, !!tried && (!!was('member') || !nobody.why))}
-      <p class="muted">${t('还有人维护的内容要换一位维护人，目前需要 Claude Code 或 Codex 里的 A2A Companion。', 'To hand on something that still has a maintainer, you need the A2A Companion in Claude Code or Codex for now.')} <a href="${COMPANION_SETUP}">${t('怎么设置', 'How to set it up')}</a></p>
+      <p class="muted">${t('还有人维护的内容，也可以换一位维护人。请对你的智能体说：“以后由……维护……”。', 'Something that still has a maintainer can go to another one, too. Tell your agent: “From now on … looks after …”.')}</p>
       <p class="links"><a href="/do/leave/${v.place.id}">${t('退出这个组织…', 'Leave this organization…')}</a></p>`))
   }
   r.get(['/do/people', '/do/people/:org'], signedIn(async (req, res, me) => peoplePage(res, me, req.params['org'] as string | undefined)))

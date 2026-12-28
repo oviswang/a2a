@@ -13,7 +13,7 @@ const IN_PLACE: Record<string, string[]> = {
   'packages/domain/core/execute.ts': [],                     // the rule for `sensitive`
 }
 /** They have a page that offers less than the operation, and reading restricted content is refused as if it were not there. */
-const PAGE_OFFERS_LESS = ['assign_maintainer', 'request_export', 'get_version', 'request_org_closure']
+const PAGE_OFFERS_LESS = ['get_version', 'request_org_closure']
 
 /** Whether an operation, or something it can be asked, has no page while an agent is refused it. */
 function onlyThere(): Set<string> {

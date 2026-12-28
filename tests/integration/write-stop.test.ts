@@ -16,7 +16,7 @@ import { share } from './assets-fixtures.ts'
 import { connect, send, world } from './business.kit.ts'
 
 /** Everything that writes and still runs during a stop: a person's own sign-in and connections, and what takes something away or ends it. */
-const GOES_ON = ['cancel_export', 'cancel_org_closure', 'cancel_share', 'close_context', 'decline_invite', 'end_left_context', 'leave_org', 'manage_license', 'quarantine_default', 'record_adaptation_decision', 'redeem_context',
+const GOES_ON = ['cancel_export', 'cancel_org_closure', 'cancel_share', 'close_context', 'decline_invite', 'end_left_context', 'leave_org', 'manage_license', 'prepare_step', 'quarantine_default', 'record_adaptation_decision', 'redeem_context',
   'remove_member', 'request_org_closure', 'retest_platform_feedback', 'revoke_access', 'revoke_connection', 'revoke_invite', 'select_org', 'set_connector_state', 'set_member_permissions', 'set_org_controls', 'stop_automatic_lookup', 'suspend_version', 'withdraw_platform_feedback', 'withdraw_question', 'withdraw_submission']
 const stop = (url: string, seconds?: number) => control(url, 'stop-writes', seconds), resume = (url: string) => control(url, 'resume-writes')
 /** The reason an agent reads. */

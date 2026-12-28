@@ -8,7 +8,7 @@ import { tooLong } from './bounds.ts'
 import { goesOn, paused, refuseNewLearning, refuseWhenStopped } from './stop.ts'
 import { leftOver, LEFT_OVER, NEWER, placed, takePlace, type Placed } from './place.ts'
 import { countStored, isFull } from './usage.ts'
-import { digestOf, doUrl, forThePerson, newId, PREPARED_APPROVAL, sha256, UNTRUSTED, type Json } from './util.ts'
+import { digestOf, doUrl, canFillIn, fillIn, forThePerson, isPrepared, newId, sha256, UNTRUSTED, type Json } from './util.ts'
 
 const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false, allowUnionTypes: true })
 ;(addFormats as unknown as (a: Ajv2020) => void)(ajv)
@@ -36,7 +36,7 @@ function notByAgent(env: Env, op: Op, input: unknown): never {
   const page = op.page?.((input ?? {}) as Record<string, unknown>)
   if (page === undefined) return fail('UNTRUSTED_SESSION', UNTRUSTED)
   const url = doUrl(env, page)
-  return fail('UNTRUSTED_SESSION', forThePerson(url).zh, { page: url })
+  return fail('UNTRUSTED_SESSION', (canFillIn(op.name) ? fillIn(op.name, url) : forThePerson(url)).zh, { page: url })
 }
 /**
  * What has to hold in an organization before an operation runs there, for a call by an agent and for the person's own page alike. The caller
@@ -225,11 +225,11 @@ export async function consumeConfirmation(ctx: Ctx, action: string, intentId: st
   const c = await ctx.tx.one('SELECT * FROM confirmations WHERE id=$1 AND user_id=$2 FOR UPDATE', [intentId, ctx.user.id])
   if (!c || c['action'] !== action || c['connection_id'] !== ctx.connection.id || c['org_id'] !== (ctx.org?.id ?? null)) return await preparedElsewhere(ctx, intentId) ? fail('CONFIRMATION_REQUIRED', PREPARE_AGAIN) : fail('NOT_FOUND', '没有找到这次确认。')
   if (c['connection_epoch'] !== ctx.connection.epoch || c['membership_epoch'] !== (ctx.org?.membershipEpoch ?? null)) return fail('CONFIRMATION_REQUIRED', PREPARE_AGAIN)
-  if (c['status'] === 'consumed') return fail('CONFLICT', action === PREPARED_APPROVAL ? '本人已经在网页上处理好了，不用再做别的。' : '这次确认已经使用过。')
+  if (c['status'] === 'consumed') return fail('CONFLICT', isPrepared(action) ? '本人已经在网页上处理好了，不用再做别的。' : '这次确认已经使用过。')
   if (c['status'] === 'denied') return fail('CONFLICT', REFUSED)
   if (c['expires_at'] <= ctx.now && !(c['status'] === 'cancelled' && c['consumed_at'])) return fail('CONFIRMATION_REQUIRED', '确认已过期，请重新预览。')
   // The page shows nothing and takes no yes any more, so nobody is sent there.
-  if (c['status'] === 'pending' && c['rights_epoch'] !== (ctx.org?.rightsEpoch ?? null)) return fail('CONFIRMATION_REQUIRED', PREPARE_AGAIN)
+  if (c['status'] === 'pending' && !isPrepared(action) && c['rights_epoch'] !== (ctx.org?.rightsEpoch ?? null)) return fail('CONFIRMATION_REQUIRED', PREPARE_AGAIN)
   if (c['status'] === 'pending') return fail('CONFIRMATION_REQUIRED', '请先在安全页面核对并确认。', { confirm_url: `${ctx.env.appOrigin}/confirm/${intentId}` })
   if (c['status'] !== 'confirmed') { const newer = await newerOne(ctx, intentId); return newer ? fail('CONFLICT', newer.message, { confirm_url: newer.confirm_url }) : fail('CONFLICT', '这次操作已取消。') }
   if (c['digest'] !== digestOf({ action, org: ctx.org?.id ?? null, payload: c['payload'] })) return fail('CONFLICT', '确认内容不一致。')

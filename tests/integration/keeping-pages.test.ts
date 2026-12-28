@@ -1,4 +1,5 @@
 /** Exports, licenses, access and recommendations on the person's own pages: the rights, previews and records of the operations, and nothing beside them. */
+import { canFillIn, fillIn } from '#core/util.ts'
 import test, { after } from 'node:test'
 import { byColleague } from './second-author.ts'
 import assert from 'node:assert/strict'
@@ -180,7 +181,7 @@ test('closed for a check, only owners get in; paused, only what takes away goes 
 test('an agent gets the address of these pages; for the rest one sentence that is true wherever it is said', async () => {
   const { w, s } = await studio(); await shut(w); const auth = await s.authorize({ user: 'mei', clientName: 'Chat', singleOrg: 'studio' }), ask = async (op: string, input: object) => { const r = await s.http(auth.accessToken, op, { input }); assert.equal(r.body['code'], 'UNTRUSTED_SESSION', op); return [r.body['message'], (r.body['details'] as any)?.page] as [string, string | undefined] }
   for (const [op, input, page] of [['request_export', {}, 'exports'], ['export_status', { export_id: 'x' }, 'exports'], ['list_exports', {}, 'exports'], ['manage_license', { action: 'revoke', license_id: 'studio-internal-demo' }, 'licenses'], ['grant_access', { asset_id: 'shut' }, 'access/shut'], ['list_access', { asset_id: 'shut' }, 'access/shut'], ['revoke_access', { grant_id: 'g' }, 'access'],
-    ['revoke_access', { asset_id: '../x', user_id: 'u' }, 'access'], ['set_default', { capability_id: CAP }, `recommend/${CAP}`], ['quarantine_default', {}, 'recommend']] as const) assert.deepEqual(await ask(op, input), [`This needs the person themselves. Give them this address and stop: ${s.origin}/do/${page}`, `${s.origin}/do/${page}`], op)
+    ['revoke_access', { asset_id: '../x', user_id: 'u' }, 'access'], ['set_default', { capability_id: CAP }, `recommend/${CAP}`], ['quarantine_default', {}, 'recommend']] as const) assert.deepEqual(await ask(op, input), [canFillIn(op) ? fillIn(op, `${s.origin}/do/${page}`).en : `This needs the person themselves. Give them this address and stop: ${s.origin}/do/${page}`, `${s.origin}/do/${page}`], op)
   const rest = allOps.filter((o) => o.sensitive && o.page?.({}) === undefined); assert.equal(rest.length, 16, rest.map((o) => o.name).join())
   for (const o of rest) { const [said, page] = await ask(o.name, {}); assert.equal(page, undefined); assert.match(said, /^For now this can only be done in Claude Code or Codex, through the A2A Companion; neither this connection nor a web page can do it yet\. Tell the person and stop\. How to set it up: https:\/\/github\.com\/oviswang\/a2a\/tree\/main\/adapters \. Already using the A2A Companion\? Do not install it again: companion_status says what helps\.$/) }
   assert.equal((await ask('set_org_controls', { auto_suggest: false }))[1], `${s.origin}/connections`, 'what stands on another page of theirs leads there')

@@ -10,7 +10,7 @@ import { admit, REFUSALS, stillMember, validate } from '#core/execute.ts'
 import { AppError, fail, fromDatabase, notFound } from '#core/errors.ts'
 import { refuseWhenStopped, goesOn, writesStopped } from '#core/stop.ts'
 import { countStored } from '#core/usage.ts'
-import { digestOf, doUrl, formatRef, parseRef, plainName, PREPARED_APPROVAL, sameName, tail, type Json } from '#core/util.ts'
+import { digestOf, doUrl, formatRef, parseRef, plainName, PREPARED_APPROVAL, sameName, PREPARED_STEP, tail, type Json } from '#core/util.ts'
 import { followFor } from './attention.ts'
 import { type Closing, closingOf, insideOwn, invitationText, openInvites, otherKeepers, ownOrgs, previewAssign, shut } from '#ops/identity.ts'
 import { accessParams, assetVersion, maintains, type Node } from './access.ts'
@@ -22,6 +22,7 @@ import { bodyFor, nothingUsable, refOf, type Version } from './assets/common.ts'
 import { differences, standsNow } from './assets/find.ts'
 import { firstUseOf, type FirstUse } from './assets/first-use.ts'
 import { donePrepared, MENTIONED, type PreparedApproval } from './assets/prepared.ts'
+import { stepsOf, type Prepared, type PreparedStep } from '#ops/prepare.ts'
 import { mayStart } from './assets/start.ts'
 import { governsAll, previewLicense } from './assets/rights.ts'
 import { standingOf } from './assets/submissions.ts'
@@ -171,7 +172,7 @@ export async function takeStep(env: Env, userId: string, orgId: string, name: St
       return onceOnly(c, name, once, input, async () => {
         const shown = several ? await shownForAll(c, name, input) : await shownFor(c, name, input)
         if (shown && shown.digest !== seen) fail('CONFLICT', CHANGED)
-        if (prepared) await donePrepared(c, String((input as Obj)['ref'] ?? (input as Obj)['target']).replace(/^asset:/, ''), prepared)
+        if (prepared) await (name === 'approve_version' || name === 'record_review' ? donePrepared(c, String((input as Obj)['ref'] ?? (input as Obj)['target']).replace(/^asset:/, ''), prepared) : doneFilledIn(c, prepared))
         if (!several) return carryOut(c, name, input)
         const done = []; for (const i of input) done.push(await carryOut(c, name, i))
         return { done }
@@ -184,6 +185,10 @@ export async function takeStep(env: Env, userId: string, orgId: string, name: St
   }
 }
 
+/** What an agent filled in for an owner is used up by the press, and has to wait still. */
+async function doneFilledIn(c: Ctx, id: string): Promise<void> {
+  if (!await c.tx.run(`UPDATE confirmations SET status='consumed', consumed_at=$1, payload=NULL, preview=NULL WHERE id=$2 AND user_id=$3 AND org_id=app_org() AND action=$4 AND status='pending' AND expires_at>$1`, [c.now, id, c.user.id, PREPARED_STEP])) notFound()
+}
 /** As in execute(): a second copy waits here until the first is done, then reads its answer. No client can use the key, for a page has none. */
 async function onceOnly(c: Ctx, name: string, once: string, input: Obj, act: () => Promise<Obj>): Promise<Obj> {
   if (!/^[\w-]{10,80}$/.test(once)) fail('INVALID', '页面已失效，请重新打开后再试。')
@@ -242,10 +247,16 @@ export async function checkAndApprove(env: Env, userId: string, orgId: string, g
 /** Everything the page shows before both are pressed. Opinions of others are not in it, so it does not change with them. */
 const bothDigest = (c: Ctx, v: Obj, check: Check, ahead: Ahead): string => digestOf([BOTH, c.org.id, v['ref'], v['title'], v['kind'], v['payload'], v['details'], v['applicability'], v['digest'], v['scope'], v['license'], check, ahead] as Json)
 
+const waitsHere = async (ctx: Ctx, id: string, action: string): Promise<Row | undefined> => ctx.tx.one(`SELECT c.org_id, c.digest, c.payload FROM confirmations c JOIN connections k ON k.id=c.connection_id AND k.status='active' AND k.epoch=c.connection_epoch WHERE c.id=$1 AND c.user_id=$2 AND c.action=$3 AND c.status='pending' AND c.expires_at>$4`, [id, ctx.user.id, action, ctx.now])
 /** What an agent filled in for this person: where it belongs, what they said, and the digest by which it is refused. Null once it no longer waits. */
 export const viewPrepared = (env: Env, userId: string, id: string): Promise<{ org: string; digest: string; said: PreparedApproval } | null> => person(env, userId, async (ctx) => {
-  const c = await ctx.tx.one(`SELECT c.org_id, c.digest, c.payload FROM confirmations c JOIN connections k ON k.id=c.connection_id AND k.status='active' AND k.epoch=c.connection_epoch WHERE c.id=$1 AND c.user_id=$2 AND c.action=$3 AND c.status='pending' AND c.expires_at>$4`, [id, userId, PREPARED_APPROVAL, ctx.now])
+  const c = await waitsHere(ctx, id, PREPARED_APPROVAL)
   return c ? { org: c['org_id'], digest: c['digest'], said: c['payload'] } : null
+})
+/** The same for what an owner decides, see ops/prepare.ts: the operation, once for each of its inputs. */
+export const viewFilledIn = (env: Env, userId: string, id: string): Promise<{ place: Place; digest: string; step: Prepared; inputs: Obj[] } | null> => person(env, userId, async (ctx) => {
+  const c = await waitsHere(ctx, id, PREPARED_STEP), place = c && (await placesOf(ctx)).find((p) => p.id === c['org_id'])
+  return place ? { place: { id: place.id, name: place.name, ...(place.closing ? { closing: place.closing } : {}) }, digest: c['digest'], ...stepsOf(c['payload'] as PreparedStep) } : null
 })
 /** The check in the person's words. By pressing they say that they read it all and that nothing private is in it. What they did not speak of is not made up for them. */
 export const checkSaid = (s: PreparedApproval, rubric: string, sample: (name: string) => string): Obj => ({

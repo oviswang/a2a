@@ -9,11 +9,12 @@ import { texts } from '../../scripts/texts.ts'
 import { ROOT } from '../source.ts'
 
 /** These open nearly every page in English. The others mostly read Chinese, which has no catalogue. */
-const FILES = ['service-language', 'question-pages', 'one-press']
+const FILES = ['service-language', 'question-pages', 'one-press', 'filled-in']
 /** People of the tests wrote the first two. The third is the name that a language gives itself, above an invitation in English. */
 const THEIRS = new Set(['Export allowed', 'Look again', 'English'])
 /** Put together, or with a value in it, before the catalogue is asked. */
-const FINISHED = [/^https:\/\/a2a\.fun\/en\/join$/, /^Submitted\. It is not a version of the organization yet\. ./, /^ · $/]
+const FINISHED = [/^https:\/\/a2a\.fun\/en\/join$/, /^Submitted\. It is not a version of the organization yet\. ./, /^ · $/,
+  /^mei (invited you to join|邀请你加入) /, /^Chinese version \(中文\)$/]      // what is passed on after inviting: these two are taken only in the two languages we write in ourselves
 
 test('every text of a page comes through the catalogues, and the reader knows each of them', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'marked-')), log = join(dir, 'pages')

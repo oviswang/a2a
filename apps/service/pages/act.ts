@@ -8,6 +8,7 @@ import { AppError, fail } from '#core/errors.ts'
 import { STOPPED } from '#core/stop.ts'
 import { COMPANION_SETUP, newId, sha256 } from '#core/util.ts'
 import { AUDIENCES, type Audience } from '#contracts/kinds.ts'
+import { filledIn } from './filled.ts'
 import { CHANGED, checkAndApprove, checkSaid, OWN_WORK, previewGood, previewStep, takeStep, viewInvitations, viewInvite, viewNext, viewPrepared, viewProposal, viewVersion, viewWaiting, type Approval, type Check, type Invitation, type Place, type ProposalView, type Waiting } from '#domain/act.ts'
 import { waitingForTeam } from '#domain/desk.ts'
 import { REMIND_AFTER_DAYS } from '#domain/capabilities/author.ts'
@@ -163,7 +164,8 @@ export function pieces({ send, field, csrf }: PageKit) {
 
 export function actPages(env: Env, kit: PageKit): express.Router {
   const r = express.Router(), { send, field, signedIn, posted, csrf } = kit
-  const { named, inOrg, ours, checking, told, codeName, kindName, statusName, rights, facts, shown, written, said, more, go, quiet, option, tick, words, line, group, wrong, once, refusal, notice, pausedNotice, alone, choose, orAgain, taking, check, kept } = pieces(kit)
+  const parts = pieces(kit)
+  const { named, inOrg, ours, checking, told, codeName, kindName, statusName, rights, facts, shown, written, said, more, go, quiet, option, tick, words, line, group, wrong, once, refusal, notice, pausedNotice, alone, choose, orAgain, taking, check, kept } = parts
 
   /** One line of the made-up example. */
   const made = (res: Response, of: keyof typeof EXAMPLE): Html => told(res, EXAMPLE[of])
@@ -281,6 +283,12 @@ export function actPages(env: Env, kit: PageKit): express.Router {
         ${group(t('以后可以做什么', 'What they may do from now on'), html`${levels(res, 'new_level', was('new_level'))}`, wrong(res, tried, 'new_level'))}
         <div class="actions"><button${!other && html` class="plain"`} name="step" value="member">${t('下一步：核对', 'Next: look it over')}</button></div></form>` : html`<p>${t('组织里还没有其他成员。请先在上面邀请一位，并选“维护人”。', 'There are no other members yet. Invite somebody above and choose “Maintainer”.')}</p>`}</details>`))
   }
+  /** All that is said about them is the same, so they stand on one sheet. It takes mere text, where a mark for the direction would be shown. */
+  const inviteSheet = (res: Response, previews: Obj[], hours: number): Obj => {
+    const t = inLang(res), n = hours / 24, long = String(Number.isInteger(n) ? t(z`${n} 天`, many(n, e`1 day`, e`${n} days`)) : t(z`${hours} 小时`, many(hours, e`1 hour`, e`${hours} hours`))).replace(/[\u200e\u200f]/g, '')
+    const { '有效时间（小时）': _, ...sheet }: Obj = { ...previews[0]!, '邀请对象': previews.length === 1 ? previews[0]!['邀请对象'] : previews.map((x) => x['邀请对象']) }
+    return { ...sheet, [t('有效', 'Valid for')]: long }
+  }
   /** One person or several, on one page to look over. An address that is wrong is named there and left out. What is confirmed is done together. */
   async function inviting(req: Request, res: Response, me: WebSession, org: string, confirmed: boolean, hours: number): Promise<void> {
     const t = inLang(res), action = `/do/invite/${org}`, permissions = given(field(req, 'level'), 'level'), to = [...new Set(field(req, confirmed ? 'to' : 'email').split(/[\s,;，；、]+/).filter(Boolean).map((x) => x.toLowerCase()))]
@@ -289,16 +297,17 @@ export function actPages(env: Env, kit: PageKit): express.Router {
     if (!confirmed) {
       const { good, bad, previews, digest } = await previewGood(env, me.userId, org, 'invite_member', inputs)
       if (!good.length) throw bad.get(0)!
-      // All that is said about them is the same, so they stand on one sheet. It takes mere text, where a mark for the direction would be shown.
-      const n = hours / 24, long = String(t(z`${n} 天`, many(n, e`1 day`, e`${n} days`))).replace(/[\u200e\u200f]/g, '')
-      const { '有效时间（小时）': _, ...sheet }: Obj = { ...previews[0]!, '邀请对象': previews.length === 1 ? previews[0]!['邀请对象'] : previews.map((x) => x['邀请对象']) }
       return check(res, me, { title: checking(res, 'invite_member'), action, digest, yes: good.length === 1 ? t('确认邀请', 'Yes, invite') : t(z`确认邀请这 ${good.length} 位`, e`Yes, invite these ${good.length}`), fields: [...kept(req, (n) => ['email', 'level', 'days'].includes(n)), ['to', good.map((n) => to[n]).join(' ')]],
-        body: html`${!!bad.size && html`<div class="warn" tabindex="-1" autofocus role="alert"><p>${t('这些没有准备，其他的不受影响：', 'These were left out. The others are not affected:')}</p><ul>${[...bad].map(([n, why]) => { const says = refusal(res, why); return html`<li>${t(z`${to[n]}：${says}`, e`${to[n]}: ${says}`)}</li>` })}</ul></div>`}${!!bad.size && html`<h2>${t('会邀请', 'Will be invited')}</h2>`}${shown(res, { ...sheet, [t('有效', 'Valid for')]: long })}` })
+        body: html`${!!bad.size && html`<div class="warn" tabindex="-1" autofocus role="alert"><p>${t('这些没有准备，其他的不受影响：', 'These were left out. The others are not affected:')}</p><ul>${[...bad].map(([n, why]) => { const says = refusal(res, why); return html`<li>${t(z`${to[n]}：${says}`, e`${to[n]}: ${says}`)}</li>` })}</ul></div>`}${!!bad.size && html`<h2>${t('会邀请', 'Will be invited')}</h2>`}${shown(res, inviteSheet(res, previews, hours))}` })
     }
-    const { done } = await takeStep(env, me.userId, org, 'invite_member', inputs, taking(req)) as { done: Obj[] }, one = done.length === 1, ready = await viewInvitations(env, me.userId, org, done.map((d) => d['invitation_id']))
+    const { done } = await takeStep(env, me.userId, org, 'invite_member', inputs, taking(req)) as { done: Obj[] }
+    return invited(res, me, org, done)
+  }
+  async function invited(res: Response, me: WebSession, org: string, done: Obj[]): Promise<void> {
+    const t = inLang(res), one = done.length === 1, ready = await viewInvitations(env, me.userId, org, done.map((d) => d['invitation_id']))
     send(res, one ? t('还差一步：把邀请发给对方', 'One more step: send the invitation') : t('还差一步：把邀请发给每个人', 'One more step: send the invitations'), html`<p>${one ? t('邀请已经准备好。我们不会发送任何消息，请把下面的文字自己发给对方，用邮件或聊天都可以。', 'The invitation is ready. We send nothing ourselves: pass the text below on, by mail or chat.') : t(z`${done.length} 份邀请已经准备好。我们不会发送任何消息，请把下面的文字分别发给对应的人。每份只能由写明的那个邮箱使用。`, many(done.length, e`1 invitation is ready. We send nothing ourselves: pass the text on to the person it is for. It works only for the address it names.`, e`${done.length} invitations are ready. We send nothing ourselves: pass each text on to the person it is for. Each one works only for the address it names.`))}</p>
       ${ready.map((i) => html`${!one && html`<h2>${i.recipient}</h2>`}${toPassOn(res, i, !one)}`)}${refusedThere(res)}
-      <p class="quiet"><a href="${action}">${t('再邀请一位', 'Invite another person')}</a></p>`)
+      <p class="quiet"><a href="/do/invite/${org}">${t('再邀请一位', 'Invite another person')}</a></p>`)
   }
   r.get(['/do/invite', '/do/invite/:org'], signedIn(async (req, res, me) => invitePage(res, me, req.params['org'] as string | undefined, undefined, !!req.query['members'])))
   r.post('/do/invite/:org', ...posted(async (req, res, me) => {
@@ -567,6 +576,7 @@ export function actPages(env: Env, kit: PageKit): express.Router {
     if (s.verdict === 'pass' && v.both && !v.both.missing.length) return { p, v, how: 'both' as const, digest: v.both.digest, check }
     return { p, v, how: 'check' as const, digest: (await previewStep(env, me.userId, org, 'record_review', check)).digest, check }
   }
+  const filled = filledIn(env, kit, parts, { sheet: inviteSheet, invited, means: (res, p) => { const k = p.includes('owner') ? 'owner' : p.includes('maintainer') ? 'maintainer' : 'member', l = LEVELS[k]!; return html`<strong>${ours(res, LABEL[k])}</strong> ${inLang(res)(l.zh, l.en)}` } })
   async function readyPage(res: Response, me: WebSession, id: string, tried?: Tried): Promise<void> {
     const x = await howReady(me, id), t = inLang(res), lang = tagOf(res)
     if (!x) return res.redirect(303, `/confirm/${id}`)
@@ -590,9 +600,10 @@ export function actPages(env: Env, kit: PageKit): express.Router {
       ${more(t('组织、作者和技术信息', 'Organization, author and technical details'), html`${facts([[t('组织', 'Organization'), named(res, v.place)], [t('类型', 'Type'), kindName(res, v.version['kind'])], [t('作者', 'Author'), v.version['author'] ?? t('你检查之后才显示', 'Shown after your check')], ...(k ? [[t('按这条标准', 'By this standard'), rubric ? rubric.title : general(res)] as [string, unknown]] : [])])}${rubric && written(res, rubric.content, 'payload')}${shown(res, { ...(both ? both.does : {}), ref: v.version['ref'], digest: v.version['digest'] })}`)}
       ${!!k && html`<p class="quiet"><a href="${link}/check">${t('有出入？自己填写', 'Not quite right? Fill it in yourself')}</a></p>`}`))
   }
-  r.get('/do/ready/:id', signedIn(async (req, res, me) => readyPage(res, me, String(req.params['id']))))
+  r.get('/do/ready/:id', signedIn(async (req, res, me) => { const id = String(req.params['id']); if (!await filled.page(res, me, id)) await readyPage(res, me, id) }))
   r.post('/do/ready/:id', ...posted(async (req, res, me) => {
     const id = String(req.params['id']), t = inLang(res)
+    if (await filled.press(req, res, me, id)) return
     await orAgain(req, res, (tried) => readyPage(res, me, id, tried), async () => {
       const x = await howReady(me, id)
       if (!x || x.how === 'form') return res.redirect(303, x ? `/do/ready/${id}` : `/confirm/${id}`)

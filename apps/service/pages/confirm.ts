@@ -15,7 +15,7 @@ import { EFFECTS } from '#domain/effects.ts'
 import { NOBODY, UNFINISHED } from '#domain/assets/share.ts'
 import { getOp } from '#domain/registry.ts'
 import type { Replaced } from '#core/place.ts'
-import { brief, PREPARED_APPROVAL } from '#core/util.ts'
+import { brief, isPrepared, PREPARED_STEP } from '#core/util.ts'
 import { AUDIENCES, type Audience } from '#contracts/kinds.ts'
 import { nameless } from '../agents.ts'
 import { telling } from '../answers.ts'
@@ -42,6 +42,7 @@ function ended(says: Pair): Outcome { return { ...says, head: NOTHING_DONE, then
 /** What a page says that has carried something out itself, for every operation that a connection fixed to one organization can ask to have confirmed. `then`: what still has to happen. */
 const DONE: Record<string, { head: Pair; then?: Pair }> = {
   commit_share: { head: { zh: '已提交给组织。', en: 'Submitted to the organization for review.' }, then: { zh: '检查并批准以后，其他成员才能使用。', en: 'Other members can use it once it has been checked and approved.' } }, leave_question: { head: { zh: '问题已留给组织。', en: 'The organization has your question.' } }, send_platform_feedback: { head: { zh: '已发给 A2A.FUN 团队。', en: 'The A2A.FUN team has it.' } },
+  prepare_step: { head: { zh: '已经处理好了。', en: 'It is settled.' } },
   prepare_approval: { head: { zh: '已经处理好了。', en: 'It is settled.' } },
   leave_org: { head: { zh: '你已退出这个组织。', en: 'You have left this organization.' } }, accept_invite: { head: { zh: '你已加入这个组织。', en: 'You have joined this organization.' } }, create_org: { head: { zh: '组织已创建。', en: 'The organization has been created.' } },
 }
@@ -71,7 +72,7 @@ export const answered = (status: string, expiresAt: Date, now: Date, how?: Confi
 /** Someone who agreed too late must not read that they refused. */
 export const outcome = (status: string, wanted: Decision, how?: Confirmation['ended']): Outcome => (wanted === 'approve' && status === 'cancelled' && how === 'taken' ? REPLACED : wanted === 'approve' && status === 'cancelled' && how === 'changed' ? CHANGED : wanted === 'approve' && ['denied', 'cancelled'].includes(status) ? NOT_DONE : STATUS_TEXT[status]!)
 
-const operationOf = (c: Confirmation): string => (c.action === 'commit_share' ? '提交提案' : getOp(c.action)?.title ?? c.action)
+const operationOf = (c: Confirmation): string => (c.action === 'commit_share' ? '提交提案' : getOp(c.action === PREPARED_STEP ? String(c.preview?.['step'] ?? c.action) : c.action)?.title ?? c.action)
 const operation = (res: Response, c: Confirmation): string => { const o = operationOf(c); return inLang(res)(o, TITLES[o] ?? o) }
 const isText = (c: Confirmation): boolean => OWN_TEXTS.includes(c.action)
 /** The one text that goes to the team of A2A.FUN. The organization it was written in never reads it, so no page may name that as where it goes. */
@@ -343,7 +344,7 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, cl
   const over = (res: Response, x: Outcome, left: Awaited<ReturnType<typeof rest>>, more: Html | false = false, beside = false): void => { const lang = tagOf(res), at = ending(x, lang); send(res, at.title, html`${at.says}${more}${left.left}${left.on(beside) || at.over && !left.left && nothingMore(lang)}`) }
   r.get('/confirm/:id', signedIn(async (req, res, me) => {
     const c = await viewConfirmation(env, me.userId, String(req.params['id']))
-    if (c.action === PREPARED_APPROVAL && c.status === 'pending' && c.expiresAt > now() && !c.paused) return res.redirect(303, `/do/ready/${c.id}`)
+    if (isPrepared(c.action) && c.status === 'pending' && c.expiresAt > now() && !c.paused) return res.redirect(303, `/do/ready/${c.id}`)
     if (c.atOnce && c.status === 'consumed') return doneHere(res, me, c)
     if (c.atOnce && c.status === 'confirmed' && c.expiresAt > now()) return notDone(res, me, c)
     const waits = c.status === 'pending' && c.expiresAt > now(), lang = tagOf(res), t = inLang(res), left = await rest(res, me, c), ends = waits ? await closing(res, me, [c], false) : [], cannot = t('这一项现在不能确认', 'This cannot be confirmed now'), op = html`${operation(res, c)}`

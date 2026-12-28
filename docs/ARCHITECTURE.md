@@ -196,6 +196,9 @@ the person's own pages (/do) ───────────── browser ses
 25. **What an agent fills in is never a yes** (`packages/domain/assets/prepared.ts`). `prepare_approval` stores what the person said about their own trial, for a day, as a confirmation that no other page can approve and that the
     handler never carries out. Nothing about the version goes back to the agent, not even that others objected. Its page (`/do/ready/<id>`) works everything out anew with the person's rights and shows the whole text and their words. The press runs
     `checkAndApprove`, `record_review` or `approve_version` in one transaction that also uses it up. Points the person did not speak of are recorded as not checked, and blind and holdout are never claimed. Where one press is not enough, the full form opens.
+    `prepare_step` (`packages/domain/ops/prepare.ts`) does the same for what an owner decides: inviting, changing rights, removing a member, choosing a maintainer, exporting, and closing an organization that nobody else belongs to. The agent learns
+    only what it could be told anyway, such as that a member does not exist. A later one about the same person or thing ends the earlier, and `replaces` ends one that was wrong. It waits for a day, and for an hour where it makes an owner, removes,
+    exports or closes.
 26. **What still waits for an approval it does not need is started by one press** (`start_use`, `packages/domain/assets/start.ts`): by its author or a maintainer, only of a kind that rule 23 covers, with nothing of it approved before, no named reviewer, no
     failed check and no open report. It then is a new method like any other, and nothing shows it as approved.
 
