@@ -19,13 +19,13 @@ import { oneAfterAnother } from './row.ts'
 const AT_ONCE = 50
 
 export function peoplePages(env: Env, kit: PageKit): express.Router {
-  const r = express.Router(), { send, field, signedIn, posted, csrf, ways } = kit, { inOrg, ours, rights, facts, shown, option, more, group, wrong, nav, notice, choose, orAgain, taking, check, kept } = pieces(kit)
+  const r = express.Router(), { send, field, signedIn, posted, csrf } = kit, { inOrg, ours, rights, facts, shown, option, more, group, wrong, notice, choose, orAgain, taking, check, kept } = pieces(kit)
   const list = (xs: unknown[]): Html => html`<ul>${xs.map((x) => html`<li>${x}</li>`)}</ul>`
 
   // ── Members, and what nobody looks after ──────────────────────────────────────────────────
   async function peoplePage(res: Response, me: WebSession, org: string | undefined, tried?: Tried, done?: Html): Promise<void> {
     const v = await viewPeople(env, me.userId, org), t = inLang(res), title = t('组织成员', 'Organization members')
-    if ('choose' in v) return choose(res, me, title, v.choose, (id) => `/do/people/${id}`)
+    if ('choose' in v) return choose(res, title, v.choose, (id) => `/do/people/${id}`)
     const was = (name: string) => tried?.was(name) ?? '', action = `/do/people/${v.place.id}`, now = v.needs.slice(0, AT_ONCE)
     const nobody = wrong(res, tried, 'keeper'), who = (name: string, label: Html | string, none: string, bad: Wrong = {}) => html`${bad.why}<label class="field">${label}<select name="${name}"${bad.field}><option value="">${none}</option>${v.keepers.map((k) => html`<option value="${k.id}"${was(name) === k.id && html` selected`}>${k.id === me.userId ? t(z`${k.name}（我自己）`, e`${k.name} (me)`) : k.name}</option>`)}</select></label>`
     send(res, title, notice(res, tried, html`${done && html`<div class="note" role="status">${done}</div>`}${inOrg(res, v.place)}
@@ -40,7 +40,7 @@ export function peoplePages(env: Env, kit: PageKit): express.Router {
         ${group(t('选择一位成员', 'Choose a member'), html`${v.members.map((m) => option('member', m.id, m.alias, was('member'), rights(res, m.permissions)))}`, wrong(res, tried, 'member'))}${v.more && html`<p class="muted">${t('这里只列出前 100 位成员。', 'Only the first 100 members are listed here.')}</p>`}
         <div class="actions"><button class="plain" name="step" value="remove">${t('下一步：看看会怎样', 'Next: see what it means')}</button></div></form>` : html`<p>${t('组织里没有其他成员。', 'There are no other members.')}</p>`}
       <p class="muted">${t('还有人维护的内容要换一位维护人，目前需要 Claude Code 或 Codex 里的 A2A Companion。', 'To hand on something that still has a maintainer, you need the A2A Companion in Claude Code or Codex for now.')} <a href="${COMPANION_SETUP}">${t('怎么设置', 'How to set it up')}</a></p>
-      <p class="links"><a href="/do/invite/${v.place.id}">${t('邀请成员、调整权限', 'Invite and set permissions')}</a><a href="/do/licenses/${v.place.id}">${t('许可', 'Licenses')}</a><a href="/do/access">${t('谁可以打开受限的内容', 'Who may open restricted content')}</a><a href="/do/recommend">${t('推荐哪个版本', 'Which version is recommended')}</a><a href="/do/exports/${v.place.id}">${t('导出组织的资料', 'Export the organization\'s content')}</a><a href="/do/leave/${v.place.id}">${t('退出这个组织…', 'Leave this organization…')}</a></p>${nav(res, me)}`))
+      <p class="links"><a href="/do/invite/${v.place.id}">${t('邀请成员、调整权限', 'Invite and set permissions')}</a><a href="/do/licenses/${v.place.id}">${t('许可', 'Licenses')}</a><a href="/do/access">${t('谁可以打开受限的内容', 'Who may open restricted content')}</a><a href="/do/recommend">${t('推荐哪个版本', 'Which version is recommended')}</a><a href="/do/exports/${v.place.id}">${t('导出组织的资料', 'Export the organization\'s content')}</a><a href="/do/leave/${v.place.id}">${t('退出这个组织…', 'Leave this organization…')}</a></p>`))
   }
   r.get(['/do/people', '/do/people/:org'], signedIn(async (req, res, me) => peoplePage(res, me, req.params['org'] as string | undefined)))
   r.post('/do/people/:org', ...posted(async (req, res, me) => {
@@ -74,13 +74,13 @@ export function peoplePages(env: Env, kit: PageKit): express.Router {
 
   // ── Leaving ───────────────────────────────────────────────────────────────────────────────
   /** Said whether they just left, left before or were removed: there is nothing more to do. */
-  const gone = (res: Response, me: WebSession, name?: string): void => {
+  const gone = (res: Response, name?: string): void => {
     const t = inLang(res)
-    send(res, t('你已不在这个组织', 'You are no longer in this organization'), html`<p>${name ? t(z`你已退出「${name}」。你所有智能体在那里的访问都已结束。`, e`You have left “${name}”. Your access there has ended in every agent.`) : t('你在这个组织的访问已经结束。', 'Your access to this organization has ended.')} ${t('其他组织不变。要再加入，需要新的邀请。', 'Your other organizations have not changed. To come back you need a new invitation.')}</p>${ways(res)}${kit.whoami(res, me)}`)
+    send(res, t('你已不在这个组织', 'You are no longer in this organization'), html`<p>${name ? t(z`你已退出「${name}」。你所有智能体在那里的访问都已结束。`, e`You have left “${name}”. Your access there has ended in every agent.`) : t('你在这个组织的访问已经结束。', 'Your access to this organization has ended.')} ${t('其他组织不变。要再加入，需要新的邀请。', 'Your other organizations have not changed. To come back you need a new invitation.')}</p>`)
   }
   async function leavePage(res: Response, me: WebSession, org: string, tried?: Tried): Promise<void> {
     const v = await viewLeaving(env, me.userId, org), t = inLang(res)
-    if (!v) return gone(res, me)
+    if (!v) return gone(res)
     const p = v.preview as Record<string, any>, copies = (p['可先下载的版本'] ?? []) as { ref: string; title: string }[], titles = (p['维护的内容'] ?? []) as string[], unseen = (p['未列出名称的项数'] ?? 0) as number, further = p['由你维护'] - unseen - titles.length
     send(res, t('退出组织', 'Leave an organization'), notice(res, tried, html`${inOrg(res, v.org)}
       ${v.last && html`<div class="warn"><p>${t('你是最后一位所有者，所以现在不能退出。请先指定另一位所有者。', 'You are the last owner, so you cannot leave now. Appoint another owner first.')}</p><p><a class="button" href="/do/invite/${v.org.id}#members">${t('指定另一位所有者', 'Appoint another owner')}</a></p></div>`}
@@ -91,12 +91,12 @@ export function peoplePages(env: Env, kit: PageKit): express.Router {
       ${!v.last && !!p['转给维护人和所有者的回访数'] && html`<p>${t(z`你答应过的 ${p['转给维护人和所有者的回访数']} 次回访会转给维护人和所有者。`, e`Follow-ups you promised that pass to the maintainers and owners: ${p['转给维护人和所有者的回访数']}.`)}</p>`}
       ${!v.last && !!v.questions.length && html`<h2>${t('你的提问', 'Your questions')}</h2><p>${t('退出后会一起撤回。', 'They are taken back when you leave.')}</p>${list(v.questions)}`}
       ${!v.last && !!p['一起撤回的提案'] && html`<h2>${t('还没有接受的提案', 'Proposals nobody has accepted yet')}</h2><p>${t(z`${p['一起撤回的提案数']} 份。退出后会一起撤回，文字会清除。`, e`${p['一起撤回的提案数']} in all. They are withdrawn when you leave, and their text is erased.`)}</p>${list(p['一起撤回的提案'] as string[])}`}
-      ${!v.last && html`<form method="post" action="/do/leave/${v.org.id}">${csrf(me)}<input type="hidden" name="seen" value="${v.digest}"><div class="actions"><button name="step" value="leave">${t('确定退出', 'Yes, leave')}</button><a class="button plain" href="/connections">${t('不退出', 'Stay')}</a></div></form>`}${nav(res, me)}`))
+      ${!v.last && html`<form method="post" action="/do/leave/${v.org.id}">${csrf(me)}<input type="hidden" name="seen" value="${v.digest}"><div class="actions"><button name="step" value="leave">${t('确定退出', 'Yes, leave')}</button><a class="button plain" href="/connections">${t('不退出', 'Stay')}</a></div></form>`}`))
   }
   r.get('/do/leave/:org', signedIn(async (req, res, me) => leavePage(res, me, String(req.params['org']))))
   r.post('/do/leave/:org', ...posted(async (req, res, me) => {
     const org = String(req.params['org'])
-    await orAgain(req, res, (tried) => leavePage(res, me, org, tried), async () => { gone(res, me, (await leaveHere(env, me.userId, org, field(req, 'seen')))?.org_name) })
+    await orAgain(req, res, (tried) => leavePage(res, me, org, tried), async () => { gone(res, (await leaveHere(env, me.userId, org, field(req, 'seen')))?.org_name) })
   }))
   return r
 }

@@ -41,7 +41,7 @@ export function feedbackSwitch(res: Response, csrf: Html, org: { id: string; nam
 }
 
 export function platformPages(env: Env, kit: PageKit): express.Router {
-  const r = express.Router(), { send, field, signedIn, posted, csrf } = kit, { facts, said, more, nav, notice, orAgain } = pieces(kit)
+  const r = express.Router(), { send, field, signedIn, posted, csrf } = kit, { facts, said, more, notice, orAgain } = pieces(kit)
   const one = (res: Response, me: WebSession, x: Report, open: boolean): Html => {
     const t = inLang(res), tag = tagOf(res), gone = t('文字已清除', 'The text is erased'), button = (step: string, text: string, plain = false) => html`<button${plain && html` class="plain"`} name="step" value="${step}">${text}</button>`
     const form = (body: Html) => html`<form method="post" action="/do/platform">${csrf(me)}<input type="hidden" name="report" value="${x.id}">${body}</form>`
@@ -54,7 +54,7 @@ export function platformPages(env: Env, kit: PageKit): express.Router {
   }
   async function page(res: Response, me: WebSession, tried?: Tried): Promise<void> {
     const all = await viewReports(env, me.userId), t = inLang(res), which = tried?.was('report')
-    send(res, t('我给 A2A.FUN 团队的反馈', 'What I told the A2A.FUN team'), notice(res, tried, html`${all.length ? all.map((x) => one(res, me, x, x.id === which)) : html`<p>${t('你还没有给 A2A.FUN 团队写过反馈。', 'You have not told the A2A.FUN team anything yet.')}</p>`}${nav(res, me)}`))
+    send(res, t('我给 A2A.FUN 团队的反馈', 'What I told the A2A.FUN team'), notice(res, tried, html`${all.length ? all.map((x) => one(res, me, x, x.id === which)) : html`<p>${t('你还没有给 A2A.FUN 团队写过反馈。', 'You have not told the A2A.FUN team anything yet.')}</p>`}`))
   }
   r.get('/do/platform', signedIn((_req, res, me) => page(res, me)))
   r.post('/do/platform', ...posted((req, res, me) => orAgain(req, res, (tried) => page(res, me, tried), async () => {

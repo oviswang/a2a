@@ -106,7 +106,7 @@ test('Arabic and Urdu pages run from right to left, the others as before', () =>
     const p = page('T', html``, tag); assert.equal(/<html[^>]* dir="rtl">/.test(p), isRightToLeft(tag), tag); assert.match(p, new RegExp(`^<!doctype html>\\n<html lang="${tag === 'zh' ? 'zh-CN' : tag}"[^>]*><head>`))
     assert.equal(isRightToLeft(tag), ['ar', 'ur'].includes(tag))
   }
-  assert.doesNotMatch(CSS.replace(/float:left;float:inline-start/, ''), /(?:margin|padding|border)-(?:left|right)|(?:float|text-align):(?:left|right)|[;{](?:left|right):/, 'a rule for one side only')
+  assert.doesNotMatch(CSS.replace(/float:left;float:inline-start/g, ''), /(?:margin|padding|border)-(?:left|right)|(?:float|text-align):(?:left|right)|[;{](?:left|right):/, 'a rule for one side only')
   for (const [, sides] of CSS.matchAll(/(?:padding|margin):((?:-?[\d.]+(?:px)?|auto)(?: (?:-?[\d.]+(?:px)?|auto)){3})[;}]/g)) { const [, right, , left] = sides!.trim().split(' '); assert.equal(right, left, sides) }
 })
 
@@ -162,9 +162,9 @@ test('the menu lists every offered language by its own name, without a script, a
 
 test('every page leads to the privacy policy and the terms, names its language on the way, and says in which languages they are', () => {
   for (const tag of TAGS) assert.equal(page('T', html``, tag).match(new RegExp(`href="https://a2a\\.fun/(?:privacy|terms)/#${tag}"`, 'g'))?.length, 2, tag)
-  assert.match(page('T', html``, 'zh'), /<footer><a href="https:\/\/a2a\.fun\/privacy\/#zh">隐私政策<\/a> <span class="on">· <a href="https:\/\/a2a\.fun\/terms\/#zh">使用条款<\/a><\/span><\/footer>/)
-  assert.match(page('T', html``, 'en'), /<footer><a href="https:\/\/a2a\.fun\/privacy\/#en">Privacy policy<\/a> <span class="on">· <a href="https:\/\/a2a\.fun\/terms\/#en">Terms of use<\/a><\/span><\/footer>/)
-  having('ko', {}, () => assert.match(page('T', html``, 'ko'), /Terms of use<\/a><\/span> \(in English and Chinese\)<\/footer>/)); assert.match(page('T', html``, 'ko'), /<\/a><\/span> \([^()<]+\)<\/footer>/)
+  assert.match(page('T', html``, 'zh'), /<footer><p><a href="https:\/\/a2a\.fun\/privacy\/#zh">隐私政策<\/a> <span class="on">· <a href="https:\/\/a2a\.fun\/terms\/#zh">使用条款<\/a><\/span><\/p><\/footer>/)
+  assert.match(page('T', html``, 'en'), /<footer><p><a href="https:\/\/a2a\.fun\/privacy\/#en">Privacy policy<\/a> <span class="on">· <a href="https:\/\/a2a\.fun\/terms\/#en">Terms of use<\/a><\/span><\/p><\/footer>/)
+  having('ko', {}, () => assert.match(page('T', html``, 'ko'), /Terms of use<\/a><\/span> \(in English and Chinese\)<\/p><\/footer>/)); assert.match(page('T', html``, 'ko'), /<\/a><\/span> \([^()<]+\)<\/p><\/footer>/)
 })
 
 test('a closed organization says until when it can be read, and after that that the operator still has to delete it', () => {

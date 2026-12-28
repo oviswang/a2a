@@ -5,7 +5,7 @@ import type { Provider } from 'oidc-provider'
 import type { Row } from '#core/db.ts'
 import type { Env } from '#core/types.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
-import { COPIES_REMAIN, joinPage, plainName, safeEqual, sameName } from '#core/util.ts'
+import { COPIES_REMAIN, plainName, safeEqual, sameName } from '#core/util.ts'
 import { decideBinding, viewBinding, type Decision } from '#core/trusted.ts'
 import { changeConnection, changeOrgLookup, stopEverywhere, viewChoices, viewConnections, type Choice } from '#domain/connect.ts'
 import { changeOrgFeedback } from '#domain/platform.ts'
@@ -15,7 +15,7 @@ import { issueTicket, redeemDownload } from '#domain/downloads.ts'
 import { revealConnectorSecret } from '#domain/receipts.ts'
 import { agentName, called, isHelper, knownAgent, saidName, through, UNNAMED } from './agents.ts'
 import { isLoopback, type ServiceConfig } from './config.ts'
-import { beforeYes, closingNote, CSS, day, describe, html, page, when, strong, STYLE, theirs, type Html } from './html.ts'
+import { beforeYes, closingNote, CSS, day, describe, howTo, html, page, when, strong, STYLE, theirs, type Html } from './html.ts'
 import { inLang, tagOf, languages, otherLanguage } from './language.ts'
 import { createLogin, DEV_PEOPLE, safeNext, type WebSession } from './login.ts'
 import { actPages, type PageKit } from './pages/act.ts'
@@ -61,7 +61,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
 
   const send = (res: Response, title: string | Html, body: Html, o: { status?: number; formAction?: string; next?: string; script?: boolean } = {}) => {
     if (o.status) res.status(o.status)
-    res.set('Content-Security-Policy', csp(o.formAction, o.script)).type('html').send(page(title, body, tagOf(res), otherLanguage(res.req, tagOf(res), o.next)))
+    res.set('Content-Security-Policy', csp(o.formAction, o.script)).type('html').send(page(title, body, tagOf(res), otherLanguage(res.req, tagOf(res), o.next), mine(res)))
   }
   /** Browsers send every line break as two characters, although the field counted one. */
   const field = (req: Request, name: string): string => { const v = (req.body as Record<string, unknown> | undefined)?.[name]; return typeof v === 'string' ? v.replace(/\r\n?/g, '\n') : '' }
@@ -69,7 +69,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
   const signedIn: PageKit['signedIn'] = (fn, out) => async (req, res) => {
     const me = await login.session(req)
     // Signed in as someone else is the usual reason a link is not found, so a refusal says who is signed in.
-    if (me) { res.locals['account'] = whoami(res, me); return inTurn(me.userId, () => fn(req, res, me)) }
+    if (me) { res.locals['me'] = me; return inTurn(me.userId, () => fn(req, res, me)) }
     const next = safeNext(req.path)
     if (out && next === req.path) return out(req, res)
     if (req.method !== 'GET') {
@@ -86,9 +86,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
     if (!safeEqual(field(req, 'csrf'), me.csrf)) throw new AppError('FORBIDDEN', '页面已失效，请刷新后重试。')
     return fn(req, res, me)
   })]
-  const csrf = (me: WebSession) => html`<input type="hidden" name="csrf" value="${me.csrf}">`
-  /** Whoever signs out to use another account comes back to the page they were on. */
-  const whoami = (res: Response, me: WebSession) => { const t = inLang(res), { method, path } = res.req; return html`<form method="post" action="/logout">${csrf(me)}${method === 'GET' && safeNext(path) === path && html`<input type="hidden" name="next" value="${path}">`}<p class="muted">${t(z`当前账号：${me.alias}`, e`Signed in as: ${me.alias}`)} <span class="on">· <button class="link">${t('退出登录', 'Sign out')}</button></span></p></form>` }
+  const csrf = token, notConnected: PageKit['notConnected'] = async (res, me) => !(await viewConnections(env, me.userId)).connections.some((c) => c['ready']) && howTo(tagOf(res))
   const decision = (req: Request): Decision => { const d = field(req, 'decision'); return d === 'approve' || d === 'deny' ? d : fail('INVALID', '请选择同意或拒绝。') }
   const decide = (res: Response, yes: string) => html`<div class="actions"><button name="decision" value="approve">${yes}</button><button class="plain" name="decision" value="deny" formnovalidate>${inLang(res)('拒绝', 'Refuse')}</button></div>`
 
@@ -101,12 +99,12 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
   r.get('/assets/copy.js', (_req, res) => { res.set('Cache-Control', 'public, max-age=3600').type('js').send(COPY) })
   // Whoever types the address of the service, or follows a link from its logs, should not meet an error.
   r.get('/', async (req, res) => {
-    const me = await login.session(req), t = inLang(res)
+    const me = await login.session(req), t = inLang(res); res.locals['me'] = me
     send(res, t('在你的智能体里使用 A2A.FUN', 'Use A2A.FUN in your agent'), html`<p>${t('查找和分享，直接对你的智能体说就可以。邀请成员、处理提案、检查和批准，由你本人在这里完成。', 'To find or share something, just ask your agent. Inviting people, deciding on proposals, checking and approving is what you do here yourself.')}</p>
       <div class="facts"><dl><dt>${t('服务地址', 'Service address')}</dt><dd><code>${config.mcpResource}</code></dd></dl></div>
-      <p>${t('把这个地址加到你的智能体，再按提示登录。需要你确认时，智能体会给你一个链接。', 'Add this address to your agent, then sign in when it asks you to. When something needs your confirmation, your agent gives you a link.')}</p>${me ? html`${ways(res)}${whoami(res, me)}` : html`${beforeYes(tagOf(res))}<p><a href="/login">${t('登录', 'Sign in')}</a></p><p class="links">${howToConnect(res)}</p>`}`)
+      <p>${t('把这个地址加到你的智能体，再按提示登录。需要你确认时，智能体会给你一个链接。', 'Add this address to your agent, then sign in when it asks you to. When something needs your confirmation, your agent gives you a link.')}</p>${me ? await notConnected(res, me) : html`${beforeYes(tagOf(res))}<p><a class="button" href="/login">${t('登录', 'Sign in')}</a></p>${howTo(tagOf(res))}`}`)
   })
-  r.get('/signed-in', signedIn(async (_req, res, me) => { const t = inLang(res); send(res, t('已登录', 'Signed in'), html`<p>${t('可以关闭此页面，回到你的智能体。', 'You can close this page and go back to your agent.')}</p>${ways(res)}${whoami(res, me)}`) }))
+  r.get('/signed-in', signedIn(async (_req, res, me) => { const t = inLang(res); send(res, t('已登录', 'Signed in'), html`<p>${t('可以关闭此页面，回到你的智能体。', 'You can close this page and go back to your agent.')}</p>${await notConnected(res, me)}`) }))
 
   r.get('/login', async (req, res) => {
     const next = safeNext(req.query['next'])
@@ -119,7 +117,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
   })
   r.post('/login', sameOrigin, form(), async (req, res) => { res.redirect(303, await login.devSignIn(req, res, field(req, 'state'), field(req, 'person'))) })
   r.get('/login/callback', async (req, res) => { res.redirect(303, await login.callback(req, res)) })
-  r.post('/logout', ...posted(async (req, res) => { await login.signOut(req, res); const t = inLang(res), next = safeNext(field(req, 'next')); send(res, t('已退出', 'Signed out'), html`<p>${t('可以关闭此页面。', 'You can close this page.')}</p>${next !== '/signed-in' && html`<p><a href="/login?another=1&next=${encodeURIComponent(next)}">${t('用另一个账号继续', 'Continue with another account')}</a></p>`}`) }))
+  r.post('/logout', ...posted(async (req, res) => { await login.signOut(req, res); delete res.locals['me']; const t = inLang(res), next = safeNext(field(req, 'next')); send(res, t('已退出', 'Signed out'), html`<p>${t('可以关闭此页面。', 'You can close this page.')}</p>${next !== '/signed-in' && html`<p><a href="/login?another=1&next=${encodeURIComponent(next)}">${t('用另一个账号继续', 'Continue with another account')}</a></p>`}`) }))
 
   const interaction = async (req: Request, res: Response) => {
     try {
@@ -174,7 +172,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
       </fieldset>
       ${ends && ends.map((x) => html`<p class="note">${x}</p>`)}${(last !== undefined || shared) && html`<p class="note${shared ? '' : ' moved'}">${known === undefined ? t('连接好以后，请在这个智能体新开一个对话。旧对话里还留着原来组织的内容。', 'Once connected, open a new conversation in this agent. The old one still holds content of the previous organization.') : t(z`连接好以后，请在 ${known} 新开一个对话。旧对话里还留着原来组织的内容。`, e`Once connected, open a new conversation in ${known}. The old one still holds content of the previous organization.`)}</p>`}
       <label class="option lookup"><input type="checkbox" name="auto_lookup" value="yes"${tried?.lookup && !tried.kept && !keptChoice ? html` checked` : ''}> ${t(LOOK_UP.zh, LOOK_UP.en)}<small>${t('想让智能体在工作时自己查找组织的方法，就勾选这一项。组织的所有者也要允许才会生效。随时可以在“我的连接”关闭。', 'Tick this if you want your agent to look up your organization\'s methods while you work. An owner of the organization must allow it too. You can switch it off any time on My connections.')}</small></label>${lookupFacts(res)}
-      ${beforeYes(lang)}${decide(res, t('同意连接', 'Allow connection'))}</form>${whoami(res, me)}`,
+      ${beforeYes(lang)}${decide(res, t('同意连接', 'Allow connection'))}</form>`,
       // Browsers apply form-action to every redirect that follows. A hosted client may pass the person on to a second site of its own, so any https
       // address may follow an https one. Which address gets the code was checked before. An IPv6 address cannot be written in a policy.
       { ...(tried ? { status: tried.message.status } : {}), formAction: redirect.protocol === 'http:' && !redirect.hostname.startsWith('[') ? redirect.origin : redirect.protocol })
@@ -216,13 +214,13 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
   r.get('/bind/:id', signedIn(async (req, res, me) => {
     const b = await viewBinding(env, me.userId, String(req.params['id']))
     const open = b.status === 'pending' && b.expiresAt > env.now(), lang = tagOf(res), t = inLang(res), mine = html`<a href="/connections">${t('我的连接', 'My connections')}</a>`
-    if (!open) return send(res, t('选择组织', 'Choose an organization'), html`<p>${b.status === 'pending' ? t('请求已过期，请回到智能体重新选择。', 'This request has expired. Go back to your agent and choose again.') : answered(b.status, b.expiresAt, env.now(), lang)}</p>${whoami(res, me)}`)
+    if (!open) return send(res, t('选择组织', 'Choose an organization'), html`<p>${b.status === 'pending' ? t('请求已过期，请回到智能体重新选择。', 'This request has expired. Go back to your agent and choose again.') : answered(b.status, b.expiresAt, env.now(), lang)}</p>`)
     send(res, t('让这次会话使用这个组织？', 'Let this session use this organization?'), html`${closingNote((await viewClosing(env, me.userId, [b.place])).get(b.place), lang)}
       <div class="facts"><dl><dt>${t('组织', 'Organization')}</dt><dd>${strong(b.org, lang)}</dd><dt>${t('智能体自称', 'The agent calls itself')}</dt><dd>${through(b.agent, null, lang) ?? saidName(b.client, b.called, lang)}</dd><dt>${t('有效期至', 'Valid until')}</dt><dd>${when(b.expiresAt, lang)}</dd></dl></div>
       <p>${t('同意后，这个会话可以读取你有权看的受限资料，并执行敏感操作。', 'If you agree, this session can read the restricted assets that you may see, and run sensitive operations.')}</p>
       <p>${t('只影响发起请求的那一个会话。要换组织，请新开会话。如果这不是你刚刚发起的，请拒绝。', 'This affects only the one session that asked. To use another organization, open a new session. If you did not just start this, refuse it.')}</p>
       ${b.autoLookup && html`<p>${t(z`你已允许这个智能体自动查找。这次会话里，它也会在这个组织查找已批准的方法。可以在${mine}关闭。`, e`You allowed this agent to look things up automatically. In this session it does so in this organization too. You can switch that off on ${mine}.`)}</p>`}
-      <form method="post">${csrf(me)}${decide(res, t('同意使用', 'Agree'))}</form>${whoami(res, me)}`)
+      <form method="post">${csrf(me)}${decide(res, t('同意使用', 'Agree'))}</form>`)
   }))
   r.post('/bind/:id', ...posted(async (req, res, me) => {
     const wanted = decision(req), { status } = await decideBinding(env, me.userId, String(req.params['id']), wanted)
@@ -259,9 +257,9 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
       ...(orgs.length ? [[t('退出组织', 'Leave an organization'), t('下面的“退出组织…”', '“Leave…” below'), t('你所有智能体在这个组织的访问。已批准的内容留在组织，其他组织不变', 'Your access there in every agent. Approved content stays; other organizations do not change')]] as [string, string, string][] : [])]
     const table = html`<table><thead><tr><th>${t('你想要', 'You want')}</th><th>${t('怎么做', 'How')}</th><th>${t('影响', 'What it affects')}</th></tr></thead><tbody>${stops.map(([want, how, what]) => html`<tr><th>${want}</th><td>${how}</td><td data-head="${t('影响', 'What it affects')}${lang === 'zh' || lang === 'ja' ? '：' : lang === 'fr' ? '\u00a0: ' : ': '}">${what}</td></tr>`)}</tbody></table>`
     send(res, t('我的连接', 'My connections'), html`<p>${connections.some((c) => c['ready'] && (c['mode'] === 'session' || c['org_name'])) && html`${connections.some((c) => looksItself(env, c, orgs)) ? t('连接好了。照常工作就行。', 'Connected. Just work as usual.')
-      : t('连接好了。你的智能体只在你要求时查找，比如说：“看看组织里有没有适合这项工作的方法”。想让它在工作时自己查找，请看下面的“自动查找”。', 'Connected. Your agent looks only when you ask, for example: “See whether my organization has a method for this work.” To let it look by itself while you work, see “Automatic lookup” below.')}<br>`}${connections.some((c) => c['ready'] && (c['mode'] === 'session' || c['org_name'] || !c['bound_org'])) ? t('这些智能体可以代表你使用 A2A.FUN。', 'These agents can use A2A.FUN on your behalf.') : connections.length ? t('下面的连接现在都不能用。想继续用，请在智能体里重新连接。不需要的，可以断开。', 'None of the connections below works any more. To go on, connect again in the agent. Disconnect what you do not need.') : t('现在没有智能体连接到你的账号。', 'No agent is connected to your account now.')}</p>${!!(connections.length || orgs.length) && table}${looks > 1 && html`<form method="post">${csrf(me)}<div class="actions">${button('off_everywhere', t('全部关闭自动查找', 'Switch automatic lookup off everywhere'))}</div></form>`}
+      : t('连接好了。你的智能体只在你要求时查找，比如说：“看看组织里有没有适合这项工作的方法”。想让它在工作时自己查找，请看下面的“自动查找”。', 'Connected. Your agent looks only when you ask, for example: “See whether my organization has a method for this work.” To let it look by itself while you work, see “Automatic lookup” below.')}<br>`}${connections.some((c) => c['ready'] && (c['mode'] === 'session' || c['org_name'] || !c['bound_org'])) ? t('这些智能体可以代表你使用 A2A.FUN。', 'These agents can use A2A.FUN on your behalf.') : connections.length ? t('下面的连接现在都不能用。想继续用，请在智能体里重新连接。不需要的，可以断开。', 'None of the connections below works any more. To go on, connect again in the agent. Disconnect what you do not need.') : t('现在没有智能体连接到你的账号。', 'No agent is connected to your account now.')}</p>${!connections.some((c) => c['ready']) && howTo(tagOf(res))}${!!(connections.length || orgs.length) && table}${looks > 1 && html`<form method="post">${csrf(me)}<div class="actions">${button('off_everywhere', t('全部关闭自动查找', 'Switch automatic lookup off everywhere'))}</div></form>`}
       ${connections.map(row)}${!!connections.length && html`<h2>${t('开启自动查找意味着什么', 'What it means to switch automatic lookup on')}</h2>${lookupFacts(res)}<p class="muted">${t('开启后，新的对话会自动使用。正在进行的对话，对智能体说“开始自动查找”就可以。', 'After you switch it on, new conversations use it by themselves. In one that is already open, tell your agent “Start looking things up”.')}</p>`}
-      ${!!orgs.length && html`<h2>${t('我的组织', 'My organizations')}</h2><p>${t('自动查找要两边都同意：每位成员为自己的智能体开启，所有者允许整个组织使用。', 'Automatic lookup takes both: each member switches it on for their own agent, and an owner allows it for the organization.')}</p>${orgs.map(allowed)}`}${ways(res)}${whoami(res, me)}`)
+      ${!!orgs.length && html`<h2>${t('我的组织', 'My organizations')}</h2><p>${t('自动查找要两边都同意：每位成员为自己的智能体开启，所有者允许整个组织使用。', 'Automatic lookup takes both: each member switches it on for their own agent, and an owner allows it for the organization.')}</p>${orgs.map(allowed)}`}`)
   }))
   r.post('/connections', ...posted(async (req, res, me) => {
     const change = field(req, 'change')
@@ -278,7 +276,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
     send(res, t('下载组织导出包', 'Download the organization\'s export'), html`
       <div class="facts"><dl><dt>${t('大小', 'Size')}</dt><dd>${size(ticket.size_bytes)}</dd><dt>${t('整包摘要', 'Package digest')}</dt><dd><code>${ticket.package_digest}</code></dd></dl></div>
       <p>${t(z`这个按钮只能使用一次，${until}前有效。请记下整包摘要，用来核对文件是否完整。`, e`This button works only once, and only until ${until}. Keep a note of the package digest, to check that the file is complete.`)}</p>
-      <form method="post" action="/exports/download">${csrf(me)}<input type="hidden" name="export" value="${req.params['id']}"><input type="hidden" name="ticket" value="${ticket.ticket}"><div class="actions"><button>${t('下载', 'Download the file')}</button></div></form>${whoami(res, me)}`)
+      <form method="post" action="/exports/download">${csrf(me)}<input type="hidden" name="export" value="${req.params['id']}"><input type="hidden" name="ticket" value="${ticket.ticket}"><div class="actions"><button>${t('下载', 'Download the file')}</button></div></form>`)
   }))
   r.post('/exports/download', ...posted(async (req, res, me) => {
     const id = field(req, 'export'), d = await redeemDownload(env, me.userId, field(req, 'ticket')).catch((e: unknown) => {
@@ -295,7 +293,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
     send(res, t('查看业务连接密钥', 'See the key of a business connection'), html`
     <div class="facts"><dl><dt>${t('业务连接', 'Business connection')}</dt><dd><code>${req.params['id']}</code></dd></dl></div>
     <p>${t('只有组织所有者可以查看，而且只显示一次。请准备好把它填入业务系统，不要发给智能体。', 'Only an owner of the organization can see it, and it is shown only once. Be ready to enter it in the business system. Do not send it to an agent.')}</p>
-    <form method="post">${csrf(me)}<div class="actions"><button>${t('显示密钥', 'Show the key')}</button></div></form>${whoami(res, me)}`)
+    <form method="post">${csrf(me)}<div class="actions"><button>${t('显示密钥', 'Show the key')}</button></div></form>`)
   }))
   r.post('/connectors/:id', ...posted(async (req, res, me) => {
     const k = await revealConnectorSecret(env, me.userId, String(req.params['id'])), t = inLang(res)
@@ -303,7 +301,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
       <p>${t('对每次发送的原始内容签名，不要压缩请求体。关闭此页面后不能再次查看。如已丢失，请更换密钥。', 'Sign the exact content of each message, and do not compress the request body. After you close this page you cannot see the key again. If it is lost, replace it with a new key.')}</p>`)
   }))
 
-  const kit: PageKit = { send, field, session: login.session, signedIn, posted, csrf, whoami, ways, client: (res, c, inFull) => inFull ? through(c.agent, null, tagOf(res)) ?? saidName(c.kind, c.called, tagOf(res)) : agentName(c.agent) ?? called(c.kind, c.called, tagOf(res)), decision, decide }
+  const kit: PageKit = { send, field, session: login.session, signedIn, posted, csrf, notConnected, client: (res, c, inFull) => inFull ? through(c.agent, null, tagOf(res)) ?? saidName(c.kind, c.called, tagOf(res)) : agentName(c.agent) ?? called(c.kind, c.called, tagOf(res)), decision, decide }
   r.use(confirmPages(env, kit)).use(actPages(env, kit)).use(joinPages(env, kit)).use(peoplePages(env, kit)).use(questionPages(env, kit)).use(keepingPages(env, kit)).use(platformPages(env, kit))
   r.use(teamPages(env, kit))
 
@@ -317,14 +315,18 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
   return r
 }
 
-/** Where a person can go from a page that has nothing more to ask, and from one that says what went wrong. */
-const ways = (res: Response): Html => { const t = inLang(res); return html`<p class="links"><a href="/do">${t('等你处理的事', 'Waiting for you')}</a><a href="/connections">${t('我的连接', 'My connections')}</a>${howToConnect(res)}</p>` }
-const howToConnect = (res: Response): Html => html`<a href="${joinPage(tagOf(res))}">${inLang(res)('怎么加入和连接', 'How to join and connect')}</a>`
+/** The end of every page of somebody who is signed in: where else they can go, and who they are. Whoever signs out to use another account comes back to the page they were on. `lost`: also for somebody who is not. */
+const mine = (res: Response, lost = false): Html | undefined => {
+  const me = res.locals['me'] as WebSession | undefined, t = inLang(res), { method, path } = res.req; if (!me && !lost) return undefined
+  const to = (href: string, name: string) => html`<a href="${href}"${path === href && method === 'GET' && html` aria-current="page"`}>${name}</a>`
+  return html`<nav class="links" aria-label="A2A.FUN">${to('/do', t('等你处理的事', 'Waiting for you'))}${to('/connections', t('我的连接', 'My connections'))}</nav>${me && html`<form method="post" action="/logout">${token(me)}${method === 'GET' && safeNext(path) === path && html`<input type="hidden" name="next" value="${path}">`}<p>${t(z`当前账号：${me.alias}`, e`Signed in as: ${me.alias}`)} <span class="on">· <button class="link">${t('退出登录', 'Sign out')}</button></span></p></form>`}`
+}
+const token = (me: WebSession): Html => html`<input type="hidden" name="csrf" value="${me.csrf}">`
 export function sendProblem(res: Response, err: AppError): void {
   if (err instanceof HttpError) res.set(err.headers)
   const lang = tagOf(res), t = inLang(res), id = html`<code>${res.locals['requestId']}</code>`
-  const body = html`<p>${t(err.message, problemOf(err.code, err.message))}</p>${res.locals['back']}<p class="muted">${t(z`请求编号：${id}`, e`Request ID: ${id}`)}</p>${res.locals['account'] && err.code === 'NOT_FOUND' ? html`<p>${t('如果链接是给你的，请核对下面是不是你要用的账号。', 'If the link was meant for you, check that the account below is the one you want to use.')}</p>` : ''}${ways(res)}${res.locals['account']}`
-  res.status(err instanceof HttpError ? err.httpStatus : err.status).set('Content-Security-Policy', csp()).type('html').send(page(err.code === 'NOT_FOUND' ? t('没有找到', 'Not found') : t('操作没有完成', 'The action was not completed'), body, lang, otherLanguage(res.req, lang)))
+  const body = html`<p>${t(err.message, problemOf(err.code, err.message))}</p>${res.locals['back']}<p class="muted">${t(z`请求编号：${id}`, e`Request ID: ${id}`)}</p>${res.locals['me'] && err.code === 'NOT_FOUND' ? html`<p>${t('如果链接是给你的，请核对下面是不是你要用的账号。', 'If the link was meant for you, check that the account below is the one you want to use.')}</p>` : ''}${howTo(tagOf(res))}`
+  res.status(err instanceof HttpError ? err.httpStatus : err.status).set('Content-Security-Policy', csp()).type('html').send(page(err.code === 'NOT_FOUND' ? t('没有找到', 'Not found') : t('操作没有完成', 'The action was not completed'), body, lang, otherLanguage(res.req, lang), mine(res, true)))
 }
 const size = (bytes: number): string => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`)
 export const csp = (formAction = '', script = false): string => `default-src 'none';${script ? ` script-src 'self';` : ''} style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'${formAction ? ` ${formAction}` : ''}`

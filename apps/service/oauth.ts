@@ -4,11 +4,11 @@ import type { Request, RequestHandler } from 'express'
 import express from 'express'
 import type { ClientKind, Env, Principal } from '#core/types.ts'
 import { fail } from '#core/errors.ts'
-import { joinPage, safeEqual, sha256 } from '#core/util.ts'
+import { safeEqual, sha256 } from '#core/util.ts'
 import { openConnection, takeOver, type Choice } from '#domain/connect.ts'
 import { knownAgent, UNNAMED } from './agents.ts'
 import { isLoopback, type ServiceConfig } from './config.ts'
-import { html, page } from './html.ts'
+import { howTo, html, page } from './html.ts'
 import { inLang, tagOf, otherLanguage } from './language.ts'
 import { DAY, GRANT_SECONDS, keepClient, keepGrant, oauthAdapter } from './oauth-store.ts'
 import { HttpError } from './respond.ts'
@@ -115,7 +115,7 @@ const RESPONSE_MODES = ['query', 'fragment']
 /** `agent`: what a helper program said of itself, see agents.ts. It keeps its registration in a folder of its own, where adding the entry again does not reach. */
 function failed(res: object, req: Pick<Request, 'method' | 'path'>, code: string, agent?: unknown): string {
   const t = inLang(res), gone = code === 'invalid_client', helper = gone && typeof agent === 'string' && !!knownAgent([agent])
-  return page(t('无法完成授权', 'The authorization could not be completed'), html`<p>${gone ? t('这个入口太旧了。请在你的智能体里删掉 A2A.FUN，再重新添加。如果是管理员配置的，请管理员这样做。', 'This entry is too old. Remove A2A.FUN from your agent and add it again. If an administrator set it up, ask them to do that.') : t('请回到你的智能体重新发起连接。', 'Go back to your agent and start the connection again.')}</p>${helper && html`<p>${t('还是不行，就删除你的主文件夹里的 .mcp-auth 文件夹，再重新开始。所有用这个辅助程序的服务都会因此退出登录。', 'If that does not help, delete the folder .mcp-auth in your home folder and start again. This signs you out of every service that uses this helper program.')}</p>`}<p class="muted">${t(z`错误代码：${html`<code>${code}</code>`}`, e`Error code: ${html`<code>${code}</code>`}`)}</p><p class="links"><a href="${joinPage(tagOf(res))}">${t('怎么加入和连接', 'How to join and connect')}</a></p>`, tagOf(res), otherLanguage(req, tagOf(res)))
+  return page(t('无法完成授权', 'The authorization could not be completed'), html`<p>${gone ? t('这个入口太旧了。请在你的智能体里删掉 A2A.FUN，再重新添加。如果是管理员配置的，请管理员这样做。', 'This entry is too old. Remove A2A.FUN from your agent and add it again. If an administrator set it up, ask them to do that.') : t('请回到你的智能体重新发起连接。', 'Go back to your agent and start the connection again.')}</p>${helper && html`<p>${t('还是不行，就删除你的主文件夹里的 .mcp-auth 文件夹，再重新开始。所有用这个辅助程序的服务都会因此退出登录。', 'If that does not help, delete the folder .mcp-auth in your home folder and start again. This signs you out of every service that uses this helper program.')}</p>`}<p class="muted">${t(z`错误代码：${html`<code>${code}</code>`}`, e`Error code: ${html`<code>${code}</code>`}`)}</p>${howTo(tagOf(res))}`, tagOf(res), otherLanguage(req, tagOf(res)))
 }
 
 // The provider's own router ignores letter case and a trailing slash. Only these exact paths reach it, so nothing passes the checks below by a variant.

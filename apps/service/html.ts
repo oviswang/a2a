@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import { markHidden } from '#contracts/content-checks.mjs'
 import { AUDIENCES } from '#contracts/kinds.ts'
-import { COMPANION_SETUP } from '#core/util.ts'
+import { COMPANION_SETUP, joinPage } from '#core/util.ts'
 import { LATER } from '#domain/assets/common.ts'
 import { LABELS as SHORT } from './messages.ts'
 import { e, holdsOurMarks, htmlLang, inSource, isRightToLeft, lookup, pieces, plain, Said, z, type Tag } from './texts.ts'
@@ -69,11 +69,11 @@ const legal = (tag: Tag): Html => html`<a href="${LEGAL(tag, 'privacy')}">${pick
 /** For the pages on which somebody first says yes: signing in, joining and allowing a connection. */
 export const beforeYes = (tag: Tag): Html => html`<p class="muted">${pick(tag, '我们怎么处理你的信息、使用时有哪些约定：', 'What we do with your data, and the rules for using A2A.FUN: ')}${legal(tag)}</p>`
 
-export function page(title: string | Html, body: Html, lang: Tag = 'zh', other?: Html): string {
+export function page(title: string | Html, body: Html, lang: Tag = 'zh', languages?: Html, /** Of the person who is signed in, see `mine` in web.ts. */ mine?: Html): string {
   return html`<!doctype html>
 <html lang="${htmlLang(lang)}"${isRightToLeft(lang) && html` dir="rtl"`}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
 <title>${new Html(bare(render(title)))} · A2A.FUN</title><link rel="stylesheet" href="${STYLE}"></head>
-<body><header><span class="brand">A2A.FUN</span><span class="tag">${pick(lang, '安全页面', 'Secure page')}</span>${other}</header><main><h1>${title}</h1>${body}</main><footer>${legal(lang)}</footer></body></html>`.text
+<body><header><span class="brand">A2A.FUN</span><span class="tag">${pick(lang, '安全页面', 'Secure page')}</span></header><main><h1>${title}</h1>${body}</main><footer>${mine}${languages}<p>${legal(lang)}</p></footer></body></html>`.text
 }
 
 export const LABELS: Record<string, string> = {
@@ -237,6 +237,9 @@ export const closingNote = (c: { until: Date; owner: boolean; over?: boolean } |
 /** What somebody can do in an organization that has nothing yet. */
 export const firstMethod = (lang: Tag): Html => html`<p>${pick(lang, '把你已经写好的一份 SKILL.md 或操作说明交给智能体，对它说“共享给组织”。', 'Give your agent a SKILL.md or guide you already have, and say “share this with my organization”.')}</p>`
 
+/** How to join and connect. Only for somebody who is not connected yet, or where something went wrong: everybody else has no use for it. */
+export const howTo = (lang: Tag): Html => html`<p class="links"><a href="${joinPage(lang)}">${pick(lang, '怎么加入和连接', 'How to join and connect')}</a></p>`
+
 /** For somebody whose agent does not look things up by itself: how to ask, and where to change that. */
 export const askYourself = (lang: Tag): Html => html`${pick(lang, '智能体只在你要求时查找，比如说：“看看组织里有没有适合这项工作的方法”。', 'Your agent looks only when you ask, for example: “See whether my organization has a method for this work.”')} <a href="/connections">${pick(lang, '让它在工作时自己查找', 'Let it look by itself while you work')}</a>`
 
@@ -315,24 +318,25 @@ function instant(v: string, lang: Tag): string | undefined {
   return when(d, lang, seconds === '00' ? 'minutes' : 'seconds')
 }
 
+/** Green is kept for what to do now, for the name and for the mark of what is chosen. Everything else is white or grey, and links are known by their line. */
 export const CSS = `:root{--ink:#101110;--lime:#cafa70;--paper:#fafaf7;--line:#34372f;--soft:#a9ada1;--edge:#6f736a}
 *{box-sizing:border-box}
 body{margin:0;background:var(--ink);color:var(--paper);font:16px/1.65 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
 /* Kana and kanji are not to come from a Chinese font. Korean breaks between words. Some scripts stack marks above and below a line and need more height. */
 :lang(ja)>body{font-family:system-ui,-apple-system,"Hiragino Sans","Yu Gothic UI",Meiryo,sans-serif}:lang(ja)>body :is(h1,h2,h3,legend,summary,button,a.button){word-break:auto-phrase}:lang(ko)>body{font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all}
 :is(:lang(ar),:lang(hi),:lang(bn),:lang(th))>body h1{line-height:1.45}:lang(ur)>body{line-height:2.15}:lang(ur) select{line-height:2.3;min-height:58px;padding-block:8px}:lang(ur)>body :is(h1,button,a.button){line-height:1.9}:lang(ur)>body :is(legend,label.field,tbody th,details.text>summary strong){font-weight:700}:lang(ur)>body :is(dd,small){margin-bottom:6px}
-header{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:20px 24px;border-bottom:1px solid var(--line)}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:20px 24px;border-bottom:1px solid var(--line)}
 .brand{font-weight:800;letter-spacing:.02em;color:var(--lime)}
 .tag{font-size:13px;color:var(--soft)}
-.lang{margin-inline-start:auto;font-size:13px}
-.languages{margin:0;margin-inline-start:auto;font-size:13px}.lang+.languages{margin-inline-start:0}:is(header .lang,.languages summary){padding:11px 0;min-height:44px}.languages summary{list-style:none}.languages summary::-webkit-details-marker{display:none}.languages summary::after{content:" ▾"}.languages ul{position:absolute;z-index:1;inset-inline-end:24px;width:22em;max-width:calc(100vw - 48px);max-height:70vh;overflow:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(8em,100%),1fr));gap:0 20px;overflow-wrap:anywhere;list-style:none;padding:4px 18px;border:1px solid var(--edge);border-radius:12px;background:#191b18}.languages li a{display:block;padding:10px 0;min-height:44px}
-main{max-width:720px;margin:0 auto;padding:32px 24px 64px}
-footer{max-width:720px;margin:0 auto;padding:0 24px 32px;font-size:13px;color:var(--soft)}footer a{display:inline-block;padding:11px 0;color:inherit}
+/* In the footer, so that the list opens below its name and moves only the line after it. */
+.lang{float:left;float:inline-start;margin-inline-end:20px}.languages{margin:0}.languages summary{display:inline-block;padding:11px 0;min-height:44px;list-style:none}.languages summary::-webkit-details-marker{display:none}.languages summary::after{content:" ▾"}.languages ul{clear:both;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(8em,100%),1fr));gap:0 20px;overflow-wrap:anywhere;list-style:none;padding:0}
+main{max-width:720px;margin:0 auto;padding:32px 24px 24px}
+footer{max-width:720px;margin:0 auto;padding:8px 24px 24px;border-top:1px solid var(--line);overflow-wrap:anywhere}footer p{clear:both;margin:0}footer .links{margin:0}:is(footer,.quiet){font-size:13px;color:var(--soft)}:is(footer,.quiet) a{display:inline-block;padding:11px 0;min-height:44px}
 h1,h2,h3,legend,button,a.button{overflow-wrap:anywhere}
 h1{font-size:26px;line-height:1.3;margin:0 0 20px}
 h2{font-size:17px;margin:28px 0 8px}
 p{margin:0 0 14px;overflow-wrap:anywhere}
-a{color:var(--lime)}
+a{color:inherit}
 .muted{color:var(--soft)}
 .note{border-inline-start:3px solid var(--line);padding-inline-start:12px}[hidden]{display:none!important}
 .facts,.preview{border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin:0 0 18px;overflow-wrap:anywhere}
@@ -350,12 +354,12 @@ pre{font:inherit}
 code{font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace}
 fieldset{border:0;margin:0 0 18px;padding:0}
 legend{padding:0;margin-bottom:8px;font-weight:600}
-details{margin:0 0 14px}summary{cursor:pointer;padding:9px 0;color:var(--lime)}main summary{padding-inline-start:18px;text-indent:-18px}main summary>*{text-indent:0}.on{display:inline-block}label.option dl,:not(:lang(zh),:lang(ja),:lang(ko))>body label.option dl{margin:6px 0 0;font-size:14px;grid-template-columns:fit-content(38%) 1fr;gap:2px 14px}label.option dd{margin:0}label.option input{float:left;float:inline-start;width:14px;height:14px;margin:6px 0 0;margin-inline-start:-23px}
+details{margin:0 0 14px}summary{cursor:pointer;padding:9px 0}main summary{padding-inline-start:18px;text-indent:-18px}main summary>*{text-indent:0}.on{display:inline-block}label.option dl,:not(:lang(zh),:lang(ja),:lang(ko))>body label.option dl{margin:6px 0 0;font-size:14px;grid-template-columns:fit-content(38%) 1fr;gap:2px 14px}label.option dd{margin:0}label.option input{float:left;float:inline-start;width:14px;height:14px;margin:6px 0 0;margin-inline-start:-23px}
 /* Details of a choice, shown once it is made. A browser that does not know :has drops the rule and always shows them. */
 fieldset:not(:has(input[value=new]:checked)) .founding:not(.shown){display:none}.founding{padding-inline-start:24px}
 /* An earlier agreement stands under its organization while that one is chosen, in place of the general question. An older browser shows both. */
 label.kept:not(:has(input:checked))+.again,form:has(label.kept input:checked) .lookup,form:has(label.same input:checked) .moved{display:none}label.again{margin-inline-start:24px}
-.warn{border:1px solid var(--lime);border-radius:12px;padding:12px 16px;margin-bottom:18px}
+.warn{border:1px solid var(--soft);border-radius:12px;padding:12px 16px;margin-bottom:18px}
 label.option{display:block;border:1px solid var(--line);border-radius:12px;padding:12px 16px;padding-inline-start:38px;margin-bottom:8px;cursor:pointer}
 label.option:has(input:checked){border-color:var(--lime)}
 label.option small{display:block;color:var(--soft);overflow-wrap:anywhere}label.option{overflow-wrap:anywhere}
@@ -363,21 +367,20 @@ input[type=text],input[type=email],input[type=date],select,textarea{width:100%;m
 .actions{display:flex;flex-wrap:wrap;gap:12px;margin:22px 0 28px}.facts .actions{margin:8px 0 14px}
 a.button{display:inline-block;text-decoration:none;text-align:center}button,a.button{min-height:44px;font:inherit;font-weight:700;padding:11px 24px;border-radius:999px;border:1px solid var(--lime);background:var(--lime);color:var(--ink);cursor:pointer}
 button.plain,a.plain{background:transparent;color:var(--paper);border-color:var(--line)}
-button.link{border:0;background:none;color:var(--lime);padding:0;font-weight:400;text-decoration:underline}
+button.link{border:0;background:none;color:inherit;padding:0;font-weight:400;text-decoration:underline}
 :focus-visible{outline:3px solid var(--lime);outline-offset:3px}
 input[type=date]{color-scheme:dark}label.field{display:block;margin:0 0 18px;font-weight:600}label.field small{display:block;font-weight:400;color:var(--soft)}label.field :is(input,select,textarea){display:block;margin:6px 0;font-weight:400}textarea{resize:vertical}select{text-overflow:ellipsis}
 .row{display:flex;flex-wrap:wrap;gap:0 8px}.row label.option{flex:1 0 min-content;max-width:100%;padding:11px 8px;padding-inline-start:32px;overflow-wrap:normal}h3{font-size:16px;margin:20px 0 8px}section{margin:0 0 28px}
-a.go{display:block;border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:0 0 10px;color:inherit;text-decoration:none;overflow-wrap:anywhere}a.go strong{display:block;color:var(--lime)}a.go small{color:var(--soft);font-size:14px}
+a.go{position:relative;display:block;border:1px solid var(--edge);border-radius:12px;padding:12px 16px;padding-inline-end:38px;margin:0 0 10px;text-decoration:none;overflow-wrap:anywhere}a.go strong{display:block}a.go::after{content:"›";content:"›"/"";position:absolute;inset-inline-end:16px;top:calc(50% - .5em);line-height:1;font-size:22px;color:var(--soft)}a.go small{color:var(--soft);font-size:14px}
 table{width:100%;border-collapse:collapse;margin:0 0 22px;font-size:15px}th,td{text-align:start;vertical-align:top;font-weight:400;padding:9px 0;padding-inline-end:14px;border-top:1px solid var(--line)}thead th{color:var(--soft);border:0}tbody th{font-weight:600}
-.links{display:flex;flex-wrap:wrap;gap:0 24px;margin-top:28px}.facts .links{margin:0}.links a,.lang{display:inline-block;padding:9px 0;min-height:44px}
+.links{display:flex;flex-wrap:wrap;gap:0 24px;margin-top:28px}.facts .links{margin:0}.links a{display:inline-block;padding:9px 0;min-height:44px}
 details.text{border:1px solid var(--line);border-radius:12px;padding:4px 16px}details.text:has(input[name=yes]:checked){border-color:var(--lime)}details.text>summary{overflow-wrap:anywhere}details.text>summary small{display:block;color:var(--soft);font-size:14px}details.text>summary strong{font-weight:600}details.text:has(input[name=yes]:checked)>summary strong::after{content:" ✓"}
 /* One press marks all of it, so that nobody has to find where it begins and ends. */
-.copy{border:1px solid var(--lime);border-radius:12px;padding:14px 16px;overflow-wrap:anywhere;-webkit-user-select:all;user-select:all}
+.copy{border:1px solid var(--edge);border-radius:12px;padding:14px 16px;overflow-wrap:anywhere;-webkit-user-select:all;user-select:all}
 .warn>:last-child{margin-bottom:0}.warn+.note{margin-top:16px}.warn ul{margin-bottom:14px}
 /* On a page that runs from right to left, what somebody wrote runs its own way, line by line. All of it begins at the right, below its label. Codes and addresses always run from left to right. */
 [dir=rtl] :is(dd,dt,td,th,li,strong,small,h1,h2,h3,pre,.said,.copy,input,textarea){unicode-bidi:plaintext}[dir=rtl] :is(dd,dt,td,th,li,strong,small,h1,h2,h3,summary,pre,.said,.copy){text-align:-webkit-match-parent;text-align:match-parent}[dir=rtl] code{direction:ltr;unicode-bidi:isolate}[dir=rtl] input[type=email]{direction:ltr}
 @media (max-width:520px){header{column-gap:8px}thead{display:none}tr{display:block;border-top:1px solid var(--line);padding:9px 0}th,td{display:block;border:0;padding:0}td+td{color:var(--soft)}td[data-head]::before{content:attr(data-head)}dl,:not(:lang(zh),:lang(ja),:lang(ko))>body dl{grid-template-columns:1fr;gap:2px 0}dd{margin-bottom:8px}.actions button{flex:1 1 auto;padding-inline:12px}}
-@media (max-width:400px){:is(:lang(id),:lang(ms))>body .tag{display:none}}
 /* What people told the team, and the buttons under a list of them: at the lower edge as soon as one is ticked. After the rules for small screens, which would make them wrap. */
 .report{border-inline-start:3px solid var(--edge);padding-inline-start:12px;margin:0 0 18px;-webkit-user-select:none;user-select:none}
 .within{position:sticky;bottom:0;background:var(--ink);border-top:1px solid var(--line);margin:22px -24px 28px;padding:10px 24px}.within .actions{margin:0;gap:8px;flex-wrap:nowrap}.within button{flex:1 1 0;padding-inline:6px;font-size:15px}

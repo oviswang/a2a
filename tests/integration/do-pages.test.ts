@@ -115,7 +115,7 @@ test('members without that task see no button, and strangers see nothing at all'
   const { w, lin, ana, web, as } = await studio(), sent = await submit(ana, share('skill', { title: '只有维护人处理' })), at = `/do/proposal/${sent.submission_id}`
   assert.equal(main(await web.lin.open('/do')).includes(sent.submission_id), false)
   const seen = await web.lin.open(at), gone = await web.lin.open('/do/proposal/sub_nothing'); assert.equal(seen.status, 404); assert.equal(alike(main(seen)), alike(main(gone)))
-  const csrf = Object.fromEntries(hidden(main(await web.ana.open(at)))); assert.ok(csrf['csrf'])
+  const csrf = Object.fromEntries(hidden((await web.ana.open(at)).text)); assert.ok(csrf['csrf'])
   const post = await web.lin.open(at, { method: 'POST', body: new URLSearchParams({ ...csrf, decision: 'accept', reason: '我来接受' }) }); assert.notEqual(post.status, 200); assert.equal((await events(w, 'resolve_submission')).length, 0)
   const ref = await candidate(ana, await w.session('mei', 'claude_code', 'studio')); await w.person('bob'); const bob = await as('bob')
   for (const path of [`/do/version/${ref}`, `/do/version/${ref}/studio`, at, '/do/invite/studio']) { const p = await bob.open(path); assert.equal(p.status, 404, path); assert.ok(!p.text.includes('字幕重叠检查')) }

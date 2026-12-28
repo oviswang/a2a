@@ -25,7 +25,7 @@ const OUTCOMES = {
 const FIELDS = ['outcome', 'ref', 'ref_other', 'name', 'text', 'with']
 
 export function questionPages(env: Env, kit: PageKit): express.Router {
-  const r = express.Router(), { send, field, signedIn, posted, csrf, ways } = kit, { named, ours, facts, shown, said, more, option, words, line, group, wrong, once, nav, notice, alone, orAgain, taking, check, kept } = pieces(kit)
+  const r = express.Router(), { send, field, signedIn, posted, csrf } = kit, { named, ours, facts, shown, said, more, option, words, line, group, wrong, once, notice, alone, orAgain, taking, check, kept } = pieces(kit)
   const audience = (res: Response, a: string, mine = false): string => {
     const t = inLang(res), owners = a === 'owners'
     return mine ? owners ? t('你和所有者', 'You and the owners') : t('你、维护人和所有者', 'You, maintainers and owners') : owners ? t('提问的人和所有者', 'Whoever asked and the owners') : t('提问的人、维护人和所有者', 'Whoever asked, maintainers and owners')
@@ -55,7 +55,7 @@ export function questionPages(env: Env, kit: PageKit): express.Router {
       ${facts([[t('组织', 'Organization'), named(res, v.place)], [t('任务类型', 'Kind of work'), q.task_kind], ...(q.about_ref ? [[t('相关版本', 'About this version'), method(v, q.about_ref)] as [string, unknown]] : []), [t('谁能看到', 'Who can see it'), audience(res, q.audience, true)]])}${history(res, v, iso(q.entries))}
       ${v.nobody && !answered && html`<p>${t('现在没有可以处理它的人。它会留在这里，不会给更多人看。', 'Nobody can deal with it at the moment. It stays here and is shown to nobody else.')}</p>${q.audience === 'maintainers' && v.alone && alone(res, v.owner, v.place)}`}
       ${v.off ? html`<p>${t('这项功能目前关闭，暂时不能补充。你仍然可以撤回。', 'This is switched off at the moment, so nothing can be added. You can still take the question back.')}</p>` : (wanted ? html`<h2>${t('补充', 'Add something')}</h2>${add}` : unfolded(!!was, answered ? t('还没解决…', 'Still not right…') : t('补充…', 'Add something…'), add))}
-      ${more(t('撤回这个问题…', 'Take this question back…'), form(me, v, html`<p>${t('文字会全部清除，不能恢复。', 'All of its text is erased and cannot be restored.')}</p>${button('withdraw', t('下一步：看看会怎样', 'Next: see what it means'), true)}`))}${nav(res, me)}`))
+      ${more(t('撤回这个问题…', 'Take this question back…'), form(me, v, html`<p>${t('文字会全部清除，不能恢复。', 'All of its text is erased and cannot be restored.')}</p>${button('withdraw', t('下一步：看看会怎样', 'Next: see what it means'), true)}`))}`))
   }
 
   function keeperPage(res: Response, me: WebSession, v: QuestionView & { own: null }, tried?: Tried): void {
@@ -78,7 +78,7 @@ export function questionPages(env: Env, kit: PageKit): express.Router {
       ${!!v.alike.length && html`<h2>${t('可能是同一个问题', 'Possibly the same question')}</h2>${v.alike.map((x) => html`${other(x)}${act && q['status'] !== 'answered' && x['status'] !== 'answered' && x['taken'] !== 'by_another' && unfolded(at('merge') && was('with') === x['question_id'], t('是同一个问题，一起答复…', 'It is the same one, answer them together…'), form(me, v, html`<input type="hidden" name="with" value="${x['question_id']}">${words('text', t('为什么是同一个问题（提问的人看不到）', 'Why it is the same (whoever asked does not see this)'), at('merge') ? was('text') : '', 1000, bad('text', at('merge') && was('with') === x['question_id']))}${button('merge', t('下一步：核对', 'Next: look it over'))}`))}`)}`}
       ${v.off && html`<p>${t('这项功能目前关闭，暂时不能处理或答复。', 'This is switched off at the moment, so no question can be taken or answered.')}</p>`}${act && html`<h2>${settled ? t('改一下答复', 'Change the answer') : t('答复', 'Answer')}</h2><p class="note">${t('每位提问人都会看到同一段答复。不要写明还有谁问过。', 'Everybody who asked sees the same answer. Do not say who else asked.')}</p>${Object.keys(OUTCOMES).map((k) => answer(k as keyof typeof OUTCOMES))}
         ${q['status'] !== 'answered' && html`<h2>${t('还答不了', 'Cannot be answered yet')}</h2>${unfolded(at('ask'), t('追问…', 'Ask back…'), form(me, v, html`${words('text', t('你想多了解什么', 'What you need to know'), at('ask') ? was('text') : '', 1000, bad('text', at('ask')))}${button('ask', t('下一步：核对', 'Next: look it over'))}`))}`}`}
-      ${more(t('清除问题的文字…', 'Erase the question\'s text…'), form(me, v, html`<p>${t('只在文字里有密码、密钥或个人信息时使用。清除后不能恢复，提问的人可以重新写。', 'Only for a password, a key or personal data in the text. It cannot be restored. Whoever asked can write it again.')}</p>${button('erase', t('下一步：看看会怎样', 'Next: see what it means'), true)}`))}${nav(res, me)}`))
+      ${more(t('清除问题的文字…', 'Erase the question\'s text…'), form(me, v, html`<p>${t('只在文字里有密码、密钥或个人信息时使用。清除后不能恢复，提问的人可以重新写。', 'Only for a password, a key or personal data in the text. It cannot be restored. Whoever asked can write it again.')}</p>${button('erase', t('下一步：看看会怎样', 'Next: see what it means'), true)}`))}`))
   }
   async function questionPage(res: Response, me: WebSession, id: string, tried?: Tried): Promise<void> {
     const v = await viewQuestion(env, me.userId, id)
@@ -110,7 +110,7 @@ export function questionPages(env: Env, kit: PageKit): express.Router {
         return check(res, me, { title: t(...title), action, digest, yes: t(...yes), fields: [['do', what], ...kept(req, (n) => ['org', 'version', 'state', ...FIELDS].includes(n))], body: html`${shown(res, seen)}${!!ref && more(t('技术信息', 'Technical details'), shown(res, { 目标版本: ref }))}` })
       }
       await takeStep(env, me.userId, org, name, input, taking(req))
-      if (what === 'withdraw') return send(res, t('已经撤回', 'Taken back'), html`<p>${t('这个问题已经撤回，文字已清除。', 'The question was taken back and its text is erased.')}</p>${ways(res)}`)
+      if (what === 'withdraw') return send(res, t('已经撤回', 'Taken back'), html`<p>${t('这个问题已经撤回，文字已清除。', 'The question was taken back and its text is erased.')}</p>`)
       res.redirect(303, action)
     })
   }))
@@ -127,7 +127,7 @@ export function questionPages(env: Env, kit: PageKit): express.Router {
           ${words('note', t('你看了什么（一句话就可以）', 'What you looked at (one sentence is enough)'), was('note'), 500, wrong(res, tried, 'note'))}<p class="muted">${t('选“又出现了”会重新打开这个反馈。', '“It came back” opens this report again.')}</p>${button('follow', t('登记', 'Record it'))}</form>`
         : closed ? html`<p>${i['follow_up_result'] || !i['watch_until'] || !v.keeper ? t('这里没有需要你做的事。', 'There is nothing for you to do here.') : t(z`观察到 ${day(i['watch_until'], tagOf(res))}，之后由 ${i['follow_up_by']} 说说后来怎样。`, e`Watched until ${day(i['watch_until'], tagOf(res))}. After that ${i['follow_up_by']} says how it went.`)}</p>`
         : html`<h2>${t('怎么处理', 'What to do')}</h2>${conflict ? html`<p>${t('两份依据互相矛盾。目前要在 Claude Code 或 Codex 里通过 A2A Companion 决定保留哪一份。', 'Two pieces of evidence contradict each other. For now, deciding which one stays needs the A2A Companion in Claude Code or Codex.')} <a href="${COMPANION_SETUP}">${t('怎么设置', 'How to set it up')}</a></p><p>${t('已经在用的，请在那里说：', 'If you have it, say there:')}</p><p class="copy" tabindex="0">${t('列出互相矛盾的依据，我来决定保留哪一份', 'Show me the evidence that contradicts itself, I will decide which one stays')}</p>` : html`<p>${t('要改方法，请对你的智能体说：', 'To change the method, tell your agent:')}</p><p class="copy" tabindex="0">${t(z`给 ${ref ?? i['target']} 提一个修改，处理反馈 ${id}`, e`Suggest a change to ${ref ?? i['target']} that deals with report ${id}`)}</p><p>${t('改好以后：', 'Once that is done:')}</p><p class="copy" tabindex="0">${t(z`写明改了什么，两周后由我看看后来怎样，然后关闭反馈 ${id}`, e`Close report ${id}, say what was changed, and I will look in two weeks how it went`)}</p>
-            ${!!newer && html`${facts([[t('后来批准的版本', 'Approved since then'), v.newer!.startsWith('asset:') ? html`<a href="/do/version/${newer}/${v.place.id}">${newer}</a>` : newer]])}<p>${t('如果它修好了这个问题，请改说：', 'If it solves this problem, say this instead:')}</p><p class="copy" tabindex="0">${t(z`写明改了什么，修好的版本是 ${newer}，两周后由我看看后来怎样，然后关闭反馈 ${id}`, e`Close report ${id}, say what was changed, name ${newer} as the version that solves it, and I will look in two weeks how it went`)}</p>`}`}`}${nav(res, me)}`))
+            ${!!newer && html`${facts([[t('后来批准的版本', 'Approved since then'), v.newer!.startsWith('asset:') ? html`<a href="/do/version/${newer}/${v.place.id}">${newer}</a>` : newer]])}<p>${t('如果它修好了这个问题，请改说：', 'If it solves this problem, say this instead:')}</p><p class="copy" tabindex="0">${t(z`写明改了什么，修好的版本是 ${newer}，两周后由我看看后来怎样，然后关闭反馈 ${id}`, e`Close report ${id}, say what was changed, name ${newer} as the version that solves it, and I will look in two weeks how it went`)}</p>`}`}`}`))
   }
   r.get('/do/report/:id', signedIn(async (req, res, me) => reportPage(res, me, String(req.params['id']))))
   r.post('/do/report/:id', ...posted(async (req, res, me) => {

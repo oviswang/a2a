@@ -21,7 +21,7 @@ const ANSWERED = ['more_needed', 'declined']
 
 export function teamPages(env: Env, kit: PageKit): express.Router {
   const r = express.Router(); if (!env.team?.length) return r
-  const { field, signedIn, posted, csrf, session } = kit, { said, more, tick, nav, kept } = pieces(kit)
+  const { field, signedIn, posted, csrf, session } = kit, { said, more, tick, kept } = pieces(kit)
   /** A question that could not be asked counts as no: a page that does not exist does not answer "try again later" either. */
   const ours = async (req: Request) => { const me = await session(req); return !!me && onTeam(env, me.userId) }
   r.use('/do/team', async (req, _res, next) => next(await ours(req).catch(() => false) ? undefined : 'router'))
@@ -30,7 +30,7 @@ export function teamPages(env: Env, kit: PageKit): express.Router {
   /** On a page of another language ours stands in English and says so. The frame around it keeps the language of the reader. */
   const inEnglish = (res: Response) => !['zh', 'en'].includes(tagOf(res))
   const show = (res: Response, me: WebSession, title: string, body: Html, o: { status?: number; script?: boolean } = {}) =>
-    kit.send(res, inEnglish(res) ? html`<span lang="en" dir="ltr">${title}</span>` : title, html`${inEnglish(res) ? html`<div lang="en" dir="ltr">${body}</div>` : body}${nav(res, me)}`, o)
+    kit.send(res, inEnglish(res) ? html`<span lang="en" dir="ltr">${title}</span>` : title, html`${inEnglish(res) ? html`<div lang="en" dir="ltr">${body}</div>` : body}`, o)
   const warning = (text: string | undefined) => text && html`<p class="warn" role="alert" tabindex="-1" autofocus>${text}</p>`
   const why = (res: Response, e: NotDone): string => {
     const w = words(res)
