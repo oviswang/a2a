@@ -83,7 +83,7 @@ test('it gives way to a standard of the organization, also after that was stoppe
   assert.equal((await eve.call('search_assets', { query: '示例 skill' })).items[0].usable, true); assert.equal((await eve.call('list_due_reviews')).items.length, 0)
   // Another language, a stopped standard, or work that names no task at all: the way on is a better standard, never the general one.
   const later = await add(eve, bo, mine('skill', { title: '英文版', applicability: { task_kinds: ['subtitle_check'], languages: ['en'], markets: ['demo'] } })); await rejects(use(later), 'PRECONDITION')
-  await eve.call('suspend_version', { ref: rule, reason: 'wrong_content' }); await rejects(use(later), 'PRECONDITION')
+  await eve.confirmed('suspend_version', { ref: rule, reason: 'wrong_content' }); await rejects(use(later), 'PRECONDITION')
   const all = await add(eve, bo, mine('skill', { title: '到处都用', applicability: { task_kinds: ['*'], languages: ['*'], markets: ['*'] } })); await rejects(use(all), 'PRECONDITION')
   assert.ok(elsewhere)
 })

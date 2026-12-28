@@ -41,7 +41,7 @@ export function toolFor(op: Op): Tool {
 }
 
 export const EVERYDAY = ['suggest_assets', 'search_assets', 'get_version', 'get_capability', 'report_use', 'check_workflow', 'record_checkpoint', 'give_feedback', 'prepare_share', 'commit_share', 'cancel_share',
-  'list_submissions', 'whoami', 'list_invites', 'stop_automatic_lookup'] as const
+  'list_waiting', 'list_submissions', 'whoami', 'list_invites', 'stop_automatic_lookup'] as const
 /** Loaded at once by clients that otherwise show the model only names. Only where the agent is meant to look things up by itself. */
 const AT_ONCE: ReadonlySet<string> = new Set(['suggest_assets', 'get_version', 'report_use'])
 /** Not for the helpers. The first belong to sessions of the Companion: any other connection has one organization for good. The last sends a text that the Companion shows the person first. */
@@ -73,7 +73,7 @@ const helpers = (origin: string): Tool[] => {
 /** Nothing but a refusal while the service allows no real evaluation, and what closes a run that was open before. */
 const STARTS_A_RUN: ReadonlySet<string> = new Set(['request_adaptation_eval', 'reserve_eval_run']), CLOSES_A_RUN: ReadonlySet<string> = new Set(['record_eval_run', 'reconcile_eval_cost'])
 /** Everyday words that lead to an operation although neither its name nor its title has them. */
-const ALSO: Record<string, string> = { list_connections: 'which agents / 智能体 我的智能体', send_platform_feedback: 'a2a.fun itself bug complaint wish suggestion security / 平台 故障 建议 意见 安全问题', set_org_controls: 'look up automatic lookup looking auto / 自动查找 自己查找', revoke_connection: 'disconnect unlink remove agent end connection / 断开连接 取消连接 移除智能体' }
+const ALSO: Record<string, string> = { let_method_go_on: 'held paused resume continue / 暂停 继续 恢复使用', list_connections: 'which agents / 智能体 我的智能体', send_platform_feedback: 'a2a.fun itself bug complaint wish suggestion security / 平台 故障 建议 意见 安全问题', set_org_controls: 'look up automatic lookup looking auto / 自动查找 自己查找', revoke_connection: 'disconnect unlink remove agent end connection / 断开连接 取消连接 移除智能体' }
 /**
  * What goes to the A2A.FUN team leads out of the organization, which has a team, reports and issues of its own. `itself`: the words speak to the A2A.FUN team or of a fault of A2A.FUN, so its operations are compared with
  * all others. `named`: they name A2A.FUN and something that may be meant for it, so the best of its operations stands after the three answers and takes no place from them. Anything else does not lead there.

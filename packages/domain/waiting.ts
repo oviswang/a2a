@@ -17,16 +17,18 @@ export interface Item { ref: string; title: string; kind: string; /** Only of wh
  * it has what an approval needs, and it is theirs to approve, as mayDecide() says. `own`: they wrote it, so it waits for somebody else. `failed`: they
  * wrote it and it did not pass, so it is theirs to go on with, until they have. `undecided`: theirs to decide on, everybody has judged it, and that does not settle it; `open` where the checks themselves do not. `later`: how many more they judged and
  * could perhaps approve, that nobody looked at here. `questions`: what members left and this person can deal with now. `pending`: such questions that are with somebody else or
- * have no method as their answer. `asked`: their own.
+ * have no method as their answer. `asked`: their own. `held`: methods that work without an approval, which somebody said are wrong, for their author and whoever maintains them.
  */
-export interface Waits { proposals: { id: string; title: string; kind: string; change: boolean }[]; checks: Item[]; approvals: Item[]; later: number; own: { title: string; id?: string; ref?: string; told?: Told }[]; failed: { title: string; ref: string; told: Told }[]; undecided: (Item & { open: boolean })[]; questions: Listed[]; pending: Listed[]; asked: Listed[] }
+export interface Waits { proposals: { id: string; title: string; kind: string; change: boolean }[]; checks: Item[]; approvals: Item[]; later: number; own: { title: string; id?: string; ref?: string; told?: Told }[]; failed: { title: string; ref: string; told: Told }[]; undecided: (Item & { open: boolean })[]; questions: Listed[]; pending: Listed[]; asked: Listed[]; held: Item[] }
 
 /** All that this session may see, the oldest first. `most`: how many approvals are looked at closely, because that asks the database a good deal. `brief`: for the notice, which has nothing to say of their own version before anybody judged it or a week went by, so that is not looked into. */
 export async function waitingFor(ctx: Ctx, most: number, brief = false): Promise<Waits> {
   const proposals = await ctx.tx.rows(`SELECT s.submission_id, s.content->>'title' AS title, s.kind, s.purpose FROM submissions s WHERE ${WAITING} ORDER BY s.submitted_at, s.submission_id`, who(ctx))
   const sent = await ctx.tx.rows(`SELECT submission_id, content->>'title' AS title FROM submissions WHERE org_id=app_org() AND submitter_id=$1 AND status='submitted' AND ($2 OR audience='org') ORDER BY submitted_at, submission_id`, [ctx.user.id, ctx.org.trusted])
   const { open: questions, later: pending, own: asked } = await questionsHere(ctx)
-  const out: Waits = { proposals: proposals.map((s) => ({ id: s['submission_id'], title: s['title'] ?? '', kind: s['kind'], change: s['purpose'] === 'change' })), checks: [], approvals: [], later: 0, own: sent.map((s) => ({ title: s['title'] ?? '', id: s['submission_id'] })), failed: [], undecided: [], questions, pending, asked }
+  const out: Waits = { proposals: proposals.map((s) => ({ id: s['submission_id'], title: s['title'] ?? '', kind: s['kind'], change: s['purpose'] === 'change' })), checks: [], approvals: [], later: 0, own: sent.map((s) => ({ title: s['title'] ?? '', id: s['submission_id'] })), failed: [], undecided: [], questions, pending, asked,
+    held: (await ctx.tx.rows(`SELECT v.asset_id, v.revision, v.title, v.kind FROM asset_versions v JOIN assets s ON s.org_id=v.org_id AND s.asset_id=v.asset_id WHERE v.org_id=app_org() AND v.status='verified' AND v.held_at IS NOT NULL AND v.scope='org'
+        AND (v.author_id=$1 OR s.maintainer_id=$1 OR $2) AND NOT EXISTS (SELECT 1 FROM asset_versions n WHERE n.org_id=v.org_id AND n.asset_id=v.asset_id AND n.revision>v.revision AND n.status='verified') ORDER BY v.held_at, v.asset_id`, [ctx.user.id, ctx.org.permissions.has('owner')])).map((v) => ({ ref: `${v['asset_id']}@${v['revision']}`, title: v['title'], kind: v['kind'] })) }
   // Asked at every lookup until there is something to say, and most people have nothing here: first the versions they may have to do with at all, then what asset_access says of those.
   const near = await ctx.tx.rows(`SELECT v.asset_id, v.revision FROM asset_versions v WHERE v.org_id=app_org() AND v.status='candidate' AND ($2 OR v.author_id=$1 OR EXISTS (SELECT 1 FROM grants g WHERE g.org_id=v.org_id AND g.asset_id=v.asset_id AND g.user_id=$1 AND g.status='active' AND 'review'=ANY(g.actions)))
     AND NOT EXISTS (SELECT 1 FROM asset_versions n WHERE n.org_id=v.org_id AND n.asset_id=v.asset_id AND n.revision>v.revision AND n.status='verified')`, [ctx.user.id, isKeeper(ctx)])
@@ -63,21 +65,21 @@ export async function waitingFor(ctx: Ctx, most: number, brief = false): Promise
  * SQL on submissions `s` of the person $1: what became of their own proposals, `v` being the version that came of one. `stopped`: approved once, not in force now. The page, the
  * notice and the repeated commit_share all ask here. The content of a rejected one is gone, title included.
  */
-export const becameSql = (where: string): string => `SELECT s.submission_id AS id, CASE WHEN v.verified_at IS NOT NULL THEN 'approved' ELSE s.status END AS became, v.asset_id||'@'||v.revision AS ref, coalesce(v.status,'')<>'verified' AS stopped, coalesce(s.content->>'title',v.title) AS title, s.kind, s.reason,
-    ${daySql('s.submitted_at')} AS sent, greatest(s.resolved_at,v.verified_at) AS at
+export const becameSql = (where: string): string => `SELECT s.submission_id AS id, CASE WHEN v.proven_at IS NOT NULL THEN 'proven' WHEN v.first_use_at IS NOT NULL THEN 'in_use' WHEN v.verified_at IS NOT NULL THEN 'approved' ELSE s.status END AS became, v.asset_id||'@'||v.revision AS ref, coalesce(v.status,'')<>'verified' AS stopped, coalesce(s.content->>'title',v.title) AS title, s.kind, s.reason,
+    ${daySql('s.submitted_at')} AS sent, greatest(s.resolved_at,v.verified_at,v.proven_at) AS at
   FROM submissions s LEFT JOIN asset_versions v ON v.org_id=s.org_id AND v.asset_id=s.asset_id AND v.revision=s.result_revision WHERE s.org_id=app_org() AND s.submitter_id=$1 AND ${where}`
 /** Decided by somebody else since $3, and nothing that this session may not see, by $2. */
-const DECIDED = `($2 OR s.audience='org') AND (v.verified_at>$3 OR s.status IN ('accepted','returned','rejected') AND s.resolved_at>$3 AND s.resolved_by<>$1)`
+const DECIDED = `($2 OR s.audience='org') AND (v.verified_at>$3 AND v.first_use_at IS NULL OR v.proven_at>$3 OR s.status IN ('accepted','returned','rejected') AND s.resolved_at>$3 AND s.resolved_by<>$1)`
 export const becameSince = (ctx: Ctx, since: Date): Promise<Row[]> => ctx.tx.rows(`${becameSql(DECIDED)} ORDER BY at DESC, id`, [ctx.user.id, ctx.org.trusted, since])
-export interface Outcome { id: string; /** The version that came of it. */ ref: string | null; became: 'returned' | 'rejected' | 'approved'; stopped: boolean; title: string | null; kind: string; reason: string | null; sent: string }
+export interface Outcome { id: string; /** The version that came of it. */ ref: string | null; became: 'returned' | 'rejected' | 'approved' | 'proven'; stopped: boolean; title: string | null; kind: string; reason: string | null; sent: string }
 /** For how many days the page says what was decided, and for how many it keeps one that was sent back and so waits for the person. */
 export const DECIDED_DAYS = 7, RETURNED_DAYS = 30
 /** For the page: what was sent back stands first, unless the person took it back or sent the same thing again since. Then the rest of the last days, newest first. One that was only accepted is not here: it stands with what waits, or with what did not pass its check. */
 export async function becameHere(ctx: Ctx): Promise<Outcome[]> {
   const ago = (days: number) => new Date(ctx.now.getTime() - days * 86_400_000)
   const rows = await ctx.tx.rows(`${becameSql(`${DECIDED} AND (s.status='returned' AND NOT EXISTS (SELECT 1 FROM submissions n WHERE n.org_id=s.org_id AND n.submitter_id=s.submitter_id AND n.submitted_at>s.resolved_at
-      AND (s.base_revision>0 AND n.asset_id=s.asset_id OR n.content->>'title'=s.content->>'title')) OR s.status='rejected' AND s.resolved_at>$4 OR v.verified_at>$4)`)} ORDER BY s.status='returned' DESC, at DESC, id`, [ctx.user.id, ctx.org.trusted, ago(RETURNED_DAYS), ago(DECIDED_DAYS)])
-  return rows.map((r) => ({ id: r['id'], ref: r['ref'], became: r['became'], stopped: r['became'] === 'approved' && r['stopped'], title: r['title'], kind: r['kind'], reason: r['reason'], sent: r['sent'] }))
+      AND (s.base_revision>0 AND n.asset_id=s.asset_id OR n.content->>'title'=s.content->>'title')) OR s.status='rejected' AND s.resolved_at>$4 OR v.verified_at>$4 AND v.first_use_at IS NULL OR v.proven_at>$4)`)} ORDER BY s.status='returned' DESC, at DESC, id`, [ctx.user.id, ctx.org.trusted, ago(RETURNED_DAYS), ago(DECIDED_DAYS)])
+  return rows.map((r) => ({ id: r['id'], ref: r['ref'], became: r['became'], stopped: r['became'] !== 'returned' && r['became'] !== 'rejected' && r['stopped'], title: r['title'], kind: r['kind'], reason: r['reason'], sent: r['sent'] }))
 }
 
 export interface Report { id: string; ref: string; title: string | null; issue_type: string; severity: string; status: string; day: string }

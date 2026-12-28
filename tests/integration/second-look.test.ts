@@ -177,7 +177,7 @@ test('opening the organization looks closely only at uses that something could b
   await w.sql(`INSERT INTO issues(org_id,issue_id,target_type,target_id,target_rev,issue_type,severity,confirmed_at) VALUES ('studio','i-1','asset',$1,1,'wrong_result','critical',now())`, [idOf(made['issue']!)]); assert.deepEqual([await opened(w, 'zhou'), await full()], [2, 2])
   const base = await make(lin, mei, share('knowledge')); await approve(mei, ana, base)
   await w.sql(`INSERT INTO links(org_id,link_id,src_type,src_id,src_rev,dst_type,dst_id,dst_rev,relation,requirement,basis,created_by) VALUES ('studio','l-part','asset',$1,1,'asset',$2,1,'depends_on','required','按它执行','user_mei')`, [idOf(made['part']!), idOf(base)]); assert.deepEqual([await opened(w, 'zhou'), await full()], [2, 2])
-  await mei.call('suspend_version', { ref: base, reason: 'wrong_content' }); assert.deepEqual([await opened(w, 'zhou'), await full()], [3, 3])
+  await mei.confirmed('suspend_version', { ref: base, reason: 'wrong_content' }); assert.deepEqual([await opened(w, 'zhou'), await full()], [3, 3])
   const bad = await make(zhou, mei, share('failure', { details: { ...complete.failure.details, severity: 'critical' } })); await approve(mei, ana, bad)
   await mei.call('link_assets', { src: `asset:${made['counter']}`, dst: `asset:${bad}`, relation: 'contradicted_by', requirement: 'evidence', basis: '新样本上出错' }); assert.deepEqual([await opened(w, 'zhou'), await full()], [4, 4])
 })
@@ -193,7 +193,7 @@ test('what would call for going back stays with the version, and the maintainer 
   assert.equal('rollback_when' in await lin.call('get_version', { ref: one }), false)
 
   await rejects(mei.call('approve_version', { ref: one, reason: '回退' }), 'PRECONDITION')       // nothing to go back from yet
-  await mei.call('suspend_version', { ref: two, reason: 'critical_failure' })
+  await mei.confirmed('suspend_version', { ref: two, reason: 'critical_failure' })
   const state = async () => [(await zhou.call('get_version', { ref: one })).usable, (await refs(zhou)).includes(one)]
   assert.deepEqual(await state(), [false, false]); assert.match((await zhou.call('get_version', { ref: one })).notice, /重新确认这个版本/)
   await rejects(kim.call('approve_version', { ref: one, reason: '回退' }), 'FORBIDDEN'); await rejects(zhou.call('approve_version', { ref: one, reason: '回退' }), 'FORBIDDEN')
@@ -211,7 +211,7 @@ test('what would call for going back stays with the version, and the maintainer 
   assert.deepEqual(await w.sql(`SELECT p, has_table_privilege('a2a_app','restorations',p) AS may FROM unnest(ARRAY['INSERT','UPDATE','DELETE']) p`), [{ p: 'INSERT', may: true }, { p: 'UPDATE', may: false }, { p: 'DELETE', may: false }])
   // It was said about that one stopped version, so the next one that is stopped asks again.
   await w.sql(`INSERT INTO asset_versions(org_id,asset_id,revision,kind,title,author_id,author_alias,scope,rights,license_id,payload,digest,applicability,status,verified_at) SELECT org_id,asset_id,3,kind,title,author_id,author_alias,scope,rights,license_id,payload,'d3',applicability,'verified',now() FROM asset_versions WHERE asset_id=$1 AND revision=1`, [id])
-  await mei.call('suspend_version', { ref: `${id}@3`, reason: 'critical_failure' }); assert.deepEqual(await state(), [false, false])
+  await mei.confirmed('suspend_version', { ref: `${id}@3`, reason: 'critical_failure' }); assert.deepEqual(await state(), [false, false])
   // Nothing may stand against it.
   await judge(kim, one, { ...FAILS, sample_digest: 'later' })
   assert.deepEqual(codes(await rejects(mei.call('approve_version', { ref: one, reason: '回退' }), 'NOT_READY')), ['sample_failed'])

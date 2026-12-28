@@ -83,6 +83,8 @@ const LICENSE_OVER = ['它的许可现在无效。', 'Its license is not valid n
   license_revoked: LICENSE_OVER, license_expired: LICENSE_OVER, license_not_started: LICENSE_OVER,
 }
 
+/** Kept as the reason where the page asks for none. */
+const SEEN_ON_PAGE = '本人在页面上看过，认为没有问题。'
 /** How many people one form invites. */
 const INVITED = 20
 
@@ -170,7 +172,7 @@ export function actPages(env: Env, kit: PageKit): express.Router {
 
   const BECAME: Record<string, readonly [zh: string, en: string]> = {
     returned: ['已退回，改好后可以再提交', 'Sent back. You can improve it and submit it again'], rejected: ['没有被采纳，内容已删除', 'Not taken. Its content was deleted'],
-    approved: ['已批准', 'Approved'], stopped: ['批准过，但现在不能使用', 'It was approved, but it cannot be used now'],
+    approved: ['已批准', 'Approved'], stopped: ['现在不能使用', 'It cannot be used now'], proven: ['同事用过，都说有效，现在是“已验证”', 'Colleagues used it and said it worked. It is proven now'],
   }
   const STEPS = { decide: ['接受或退回', 'accept or send back'], check: ['请你检查', 'needs your check'], approve: ['检查通过了，可以批准', 'passed the check, ready to approve'],
     settle: ['都检查完了，还不能定，请你看看', 'everybody has checked it and it is still open, please take a look'], unready: ['检查通过了，但还不能批准，请看看还差什么', 'passed the check but cannot be approved yet, see what is missing'] } as const
@@ -196,6 +198,7 @@ export function actPages(env: Env, kit: PageKit): express.Router {
     const toCheck = (v: Waiting['checks'][number], o: Waiting): Thing => ({ href: `/do/version/${v.ref}${at(o.place.id)}`, title: v.title, note: of(o, kindName(res, v.kind), v.waited ? t(z`请你检查，作者已经等了 ${v.waited} 天`, many(v.waited, e`needs your check, and its author has waited 1 day`, e`needs your check, and its author has waited ${v.waited} days`)) : t(...STEPS.check)), act: t('开始检查', 'Start the check') })
     const report = (r: Waiting['reports'][number], o: Waiting): Thing => ({ href: `/do/report/${r.id}`, title: r.title ?? r.ref, note: of(o, r.severity === 'critical' ? t('严重问题', 'Critical problem') : t('使用反馈', 'Report from use'), r.issue_type, day(r.day, tagOf(res))), act: t('处理这份反馈', 'Deal with this report') })
     add((o) => o.reports.filter((r) => r.severity === 'critical'), report)
+    add((o) => o.held, (v, o) => ({ href: `/do/version/${v.ref}${at(o.place.id)}`, title: v.title, note: of(o, kindName(res, v.kind), t('有同事说它不对，已经暂停', 'a colleague said it is wrong, so it is held')), act: t('看看对不对', 'See whether it is right') }))
     add((o) => o.checks.filter((v) => v.waited), toCheck)
     add((o) => o.proposals, (p, o) => ({ href: `/do/proposal/${p.id}`, title: p.title, note: of(o, p.change ? t('修改建议', 'Suggested change') : t('新提案', 'New proposal'), kindName(res, p.kind), t(...STEPS.decide)), act: p.change ? t('处理这条修改建议', 'Decide on this change') : t('处理这份提案', 'Decide on this proposal') }))
     add((o) => o.checks.filter((v) => !v.waited), toCheck)
@@ -204,7 +207,7 @@ export function actPages(env: Env, kit: PageKit): express.Router {
     add((o) => o.questions, (q, o) => ({ href: `/do/question/${q.id}`, title: q.text, note: of(o, t('成员的问题', 'Question of a member'), day(q.day, tagOf(res)), q.status === 'being_looked_at' ? t('由你处理', 'you have taken it') : t('请你答复', 'needs an answer')), act: t('答复这个问题', 'Answer this question') }))
     add((o) => o.asked.filter((q) => q.status === 'needs_more'), (q, o) => ({ href: `/do/question/${q.id}`, title: q.text, note: of(o, t('你留下的问题', 'Questions you left'), t(...ASKED[q.status]!)), act: t('打开我的问题', 'Open my question') }))
     add((o) => o.follow, (f, o) => ({ href: `/do/report/${f.id}`, title: f.changed ?? f.id, note: of(o, t('请你说说后来怎样', 'please say how it went')), act: t('说说后来怎样', 'Say how it went') }))
-    add((o) => o.reports.filter((r) => r.severity !== 'critical'), report)
+    add((o) => o.reports.filter((r) => r.severity !== 'critical' && !o.held.some((v) => r.ref === `asset:${v.ref}`)), report)
     add((o) => (o.unkept ? [o.unkept] : []), (n, o) => ({ href: `/do/people/${o.place.id}`, title: t(z`${n} 项内容没有人维护`, many(n, e`Nobody looks after 1 item`, e`Nobody looks after ${n} items`)), note: of(o, t('选一位维护人', 'choose somebody')), act: t('去选一位维护人', 'Choose a maintainer') }))
     add((o) => o.failed, (x, o) => ({ href: `/do/version/${x.ref}${at(o.place.id)}`, title: x.title, note: of(o, t('检查有结果了，请你看', 'Checked, for you to look at'), how(t, x.told)), act: t('看检查结果', 'See the result') }))
     const became = (x: Waiting['became'][number], o: Waiting): Thing => ({ href: `/do/proposal/${x.id}`, title: x.title ?? t(z`${day(x.sent, tagOf(res))} 提交的${kindName(res, x.kind)}`, e`${kindName(res, x.kind)} submitted on ${day(x.sent, tagOf(res))}`), note: of(o, t(...BECAME[x.stopped ? 'stopped' : x.became]!), !!x.reason && t(z`理由：${beginning(x.reason)}`, e`Reason: ${beginning(x.reason)}`)), act: t('看看要改什么', 'See what to change') })
@@ -337,7 +340,7 @@ export function actPages(env: Env, kit: PageKit): express.Router {
     const task = open && (v.own ? !missing.length && !v.alone && !v.nobody && t('你不用做什么，等别人处理就好。', 'There is nothing for you to do. It waits for somebody else.') : !v.decides ? t('这条提案由维护人或指定的检查人处理，你不用做什么。', 'A maintainer or the chosen reviewer decides on this. There is nothing for you to do.') : missing.length ? t('内容还不完整。看一下还缺什么，然后在最下面退回。', 'It is incomplete. See what is missing, then send it back at the end of the page.') : t('先看完内容，再到最下面决定：接受，或者退回。', 'Read it first, then decide at the end of the page: accept it or send it back.'))
     const all = html`
       ${facts([[t('组织', 'Organization'), named(res, v.place)], ...(p['title'] || p['status'] !== 'accepted' ? [[t('标题', 'Title'), strong(p['title'] ?? html`${t('内容已删除', 'The content was deleted')}`, tagOf(res))] as [string, Html]] : []), [t('类型', 'Type'), kindName(res, p['kind'])], [t('提交人', 'Submitted by'), p['submitter'] ?? t('先不显示，让你只看内容来判断', 'Not shown yet, so that you judge the content alone')], [t('可见范围', 'Who can see it'), codeName(res, AUDIENCES, p['audience'] as Audience)], ...(v.chosen ? [[t('谁能看到这一版', 'Who can read this version'), readers(res, v.chosen)], ...(v.chosen.reviewer ? [[t('指定检查人', 'Chosen reviewer'), v.chosen.reviewer]] : [])] as [string, Text][] : []), ...(p['export_allowed'] ? [[t('允许导出', 'Export allowed'), t('是，可以带出组织', 'Yes, it may be taken out of the organization')] as [string, string]] : []), [t('状态', 'Status'), statusName(res, p['status'])]])}
-      ${((p['notices'] ?? []) as string[]).map((x) => html`<p class="note">${told(res, x)}</p>`)}${!sentBack && p['reason'] && because}${v.became && html`<p>${v.became.status === 'candidate' ? t('下一步：要有人试用并检查，然后由维护人批准。', 'Next, somebody tries and checks it, and then a maintainer approves it.') : !v.became.usable ? t('这个版本批准过，但现在不要使用。', 'This version was approved, but do not use it now.') : t(z`这个版本现在：${statusName(res, v.became.status)}。`, e`This version now: ${statusName(res, v.became.status)}.`)}</p>${!decided && opens}`}
+      ${((p['notices'] ?? []) as string[]).map((x) => html`<p class="note">${told(res, x)}</p>`)}${!sentBack && p['reason'] && because}${v.became && html`<p>${v.became.status === 'candidate' ? t('下一步：要有人试用并检查，然后由维护人批准。', 'Next, somebody tries and checks it, and then a maintainer approves it.') : !v.became.usable ? t('现在不要使用这个版本。', 'Do not use this version now.') : v.became.first ? t('同事现在就能用。它是新方法，不需要别人批准。', 'Colleagues can use it now. It is a new method and needs no approval.') : t(z`这个版本现在：${statusName(res, v.became.status)}。`, e`This version now: ${statusName(res, v.became.status)}.`)}</p>${!decided && opens}`}
       ${c?.['payload'] && html`${altered(res, change ? p['diff'] ?? [] : [], c['change'])}<h2>${change ? t('修改后的完整内容', 'Everything after the change') : t('完整内容', 'All of the content')}</h2>${content(res, c)}`}
       ${!!(p['flags']?.length || p['contradicts']?.length || p['missing_regression_refs']?.length) && html`<h2>${t('请特别留意', 'Look closely at')}</h2>${shown(res, { ...(p['flags']?.length ? { flags: p['flags'] } : {}), ...(p['contradicts']?.length ? { contradicts: p['contradicts'] } : {}), ...(p['missing_regression_refs']?.length ? { regression_refs: p['missing_regression_refs'] } : {}) })}`}
       ${more(t('技术信息', 'Technical details'), shown(res, { asset_id: p['asset_id'], ...(p['base_revision'] === null ? {} : { base_revision: p['base_revision'] }), license_id: p['license_id'], export_allowed: p['export_allowed'], ...(p['source_ref'] ? { source_ref: p['source_ref'] } : {}), digest: p['digest'] }))}
@@ -430,9 +433,25 @@ export function actPages(env: Env, kit: PageKit): express.Router {
     return html`${!above && html`<h3>${t('别人检查后这样说', 'What others said after checking')}</h3>${(独立复验 as Obj[]).map((o) => html`<div class="preview"><p>${said(o['理由'])}</p></div>`)}`}${shown(res, { ...rest, ...(复验日期 === '没有设置' ? {} : { 复验日期 }) })}<form method="post" action="${action}">${csrf(me)}${once()}<input type="hidden" name="seen" value="${a.digest}">${words('reason', t('为什么批准（一句话就可以）', 'Why you approve it (one sentence is enough)'), tried?.was('reason') ?? '', 1000, wrong(res, tried, 'reason'))}
       <div class="actions"><button name="step" value="approve">${t('批准', 'Approve')}</button></div></form>`
   }
+  const FIRST_USE: Record<string, readonly [zh: string, en: string]> = { new: ['新方法，还没有验证', 'New, not yet verified'], proven: ['已验证：同事用过，都说有效', 'Proven: colleagues used it and said it worked'], held: ['已经暂停', 'Held'], ended: ['已经停用', 'No longer in use'] }
+  /** One that works without an approval: it asks something only of whoever has to say whether it goes on. */
+  function firstUsePage(res: Response, me: WebSession, ref: string, v: Extract<Awaited<ReturnType<typeof viewVersion>>, { place: unknown }> & { first: NonNullable<unknown> & { state: string; said: string[]; submission: string | null } }, tried?: Tried): void {
+    const t = inLang(res), x = v.version, { state, said: why, submission } = v.first, held = state === 'held', asks = held && (v.own || v.keeper), action = `/do/version/${ref}/${v.place.id}`
+    const press = (step: string, text: string, plain = true, more_: Html | false = false): Html => html`<form method="post" action="${action}">${csrf(me)}${once()}${more_}<div class="actions"><button${plain && html` class="plain"`} name="step" value="${step}">${text}</button></div></form>`
+    const forGood = t('停用以后，所有人都不能再用它，也不能恢复。同事已经看过的收不回来。', 'Then nobody can use it any more, and it cannot be brought back. What colleagues already read cannot be called back.')
+    const end = state !== 'ended' && (submission ? more(held ? t('确实不对，停用它…', 'It is wrong: stop it…') : t('撤回这个方法…', 'Take this method back…'), html`<p>${forGood}</p>${press('take_back', t('确定停用', 'Yes, stop it'))}`)
+      : v.stop && more(t('确实不对，停用它…', 'It is wrong: stop it…'), html`<p>${forGood}</p>${press('stop', t('确定停用', 'Yes, stop it'), true, html`<input type="hidden" name="seen" value="${v.stop}">`)}`))
+    send(res, asks ? t('有同事说这个方法不对', 'A colleague says that this method is wrong') : t('查看一个方法', 'See a method'), notice(res, tried, html`<p>${asks ? t('它已经暂停，同事现在不会用到它。请看看对不对。', 'It is held, and colleagues are not sent to it now. Please see whether it is right.') : held ? t('有同事说它不对，现在先不要使用。等作者或维护人看过再说。', 'A colleague said that it is wrong. Do not use it for now, until its author or a maintainer has looked.') : state === 'ended' ? t('这个方法已经停用，不要再使用。', 'This method has ended. Do not use it any more.') : t('同事现在就能用它。这里没有需要你做的事。', 'Colleagues can use it now. There is nothing for you to do here.')}</p>
+      ${asks && html`<h2>${t('同事说', 'What the colleague says')}</h2>${why.length ? why.map((n) => html`<div class="preview"><p>${said(n)}</p></div>`) : html`<p>${t('没有写原因。', 'No reason was given.')}</p>`}`}
+      ${facts([[t('组织', 'Organization'), named(res, v.place)], [t('标题', 'Title'), strong(x['title'], tagOf(res))], [t('类型', 'Type'), kindName(res, x['kind'])], [t('作者', 'Author'), x['author']], [t('状态', 'Status'), t(...FIRST_USE[state]!)]])}
+      ${altered(res, v.change?.diff ?? [], v.change?.why, v.change?.base)}${asks ? more(t('看完整内容', 'Read all of the content'), content(res, x)) : html`<h2>${t('完整内容', 'All of the content')}</h2>${content(res, x)}`}
+      ${asks && html`${press('go_on', t('没有问题，让它继续使用', 'It is right: let it go on'), false)}${v.own && more(t('要改一下…', 'It needs a change…'), html`<p>${t('请对你的智能体说：', 'Tell your agent:')}</p><p class="copy" tabindex="0">${t(z`修改 ${x['ref']}，改好后给我看`, e`Change ${x['ref']} and show it to me`)}</p>`)}`}${end}
+      ${more(t('技术信息', 'Technical details'), shown(res, { ref: x['ref'], license: x['license']?.label, digest: x['digest'] }))}`))
+  }
   async function versionPage(res: Response, me: WebSession, ref: string, org: string | undefined, tried?: Tried, ahead = false, after = ''): Promise<void> {
     const v = await viewVersion(env, me.userId, ref, org, ahead), t = inLang(res), title = t('检查和批准', 'Check and approve')
     if ('choose' in v) return choose(res, title, v.choose, (id) => `/do/version/${ref}/${id}`)
+    if (v.first) return firstUsePage(res, me, ref, { ...v, first: v.first }, tried)
     const x = v.version, waits = x['status'] === 'candidate', action = `/do/version/${ref}/${v.place.id}`, was = (n: string) => tried?.was(n) ?? '', opinions = (x['opinions'] ?? []) as Obj[]
     /** Approved, not to be used now, and theirs to look after. */
     const mends = x['status'] === 'verified' && !x['usable'] && v.keeper
@@ -477,6 +496,15 @@ export function actPages(env: Env, kit: PageKit): express.Router {
       if (step === 'approve') {
         await takeStep(env, me.userId, org, 'approve_version', { ref, reason: field(req, 'reason').trim() }, taking(req))
         return send(res, t('已批准', 'Approved'), await nowOpen(res, me, ref, org))
+      }
+      if (step === 'go_on') {
+        await takeStep(env, me.userId, org, 'let_method_go_on', { ref, reason: SEEN_ON_PAGE }, taking(req))
+        return send(res, t('它又可以用了', 'It can be used again'), html`<p>${t('同事又能找到它。它仍然标为新方法。', 'Colleagues can find it again. It is still marked as new.')}</p>${await following(res, me, org) || nothingMore(tagOf(res))}`)
+      }
+      if (step === 'take_back' || step === 'stop') {
+        const v = await viewVersion(env, me.userId, ref, org), own = 'choose' in v ? null : v.first?.submission
+        await (own ? takeStep(env, me.userId, org, 'withdraw_submission', { submission_id: own }, taking(req)) : takeStep(env, me.userId, org, 'suspend_version', { ref, reason: 'wrong_content' }, taking(req)))
+        return send(res, t('已经停用', 'It is stopped'), html`<p>${t('同事不会再用到它。', 'Colleagues are no longer sent to it.')}</p>${await following(res, me, org) || nothingMore(tagOf(res))}`)
       }
       if (step === 'ahead') return versionPage(res, me, ref, org, undefined, true)
       if (step === 'edit') return versionPage(res, me, ref, org, { was: (n) => field(req, n) })

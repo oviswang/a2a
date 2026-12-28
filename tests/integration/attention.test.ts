@@ -131,7 +131,7 @@ test('during a stop of all writes, after a failure and without room, the lookup 
 test('a stopped version says so to those who read or used it, and to nobody else', async () => {
   const { w, mei, lin, kim, ana, ned } = await studio(), use = (s: Session, ref: string) => s.call('report_use', { explicit: true, ref: `asset:${ref}`, purpose: 'internal_production', task_alias: '第七集' })
   const { ref } = await accept(mei, (await submit(ana, share('skill', { title: '边界检查' }))).submission_id); await approve(mei, kim, ref)
-  await lin.call('get_version', { ref }); await mei.call('suspend_version', { ref, reason: 'critical_failure' })
+  await lin.call('get_version', { ref }); await mei.confirmed('suspend_version', { ref, reason: 'critical_failure' })
   const says = async (p: Promise<unknown>) => { const e = await rejects(p, 'PRECONDITION'); assert.deepEqual([e.message, e.details], [GONE, { reason: 'version_stopped' }]) }
   for (let i = 0; i < 2; i++) { await says(lin.call('get_version', { ref })); await says(use(lin, ref)) }      // not only once a day
   await rejects(ned.call('get_version', { ref }), 'NOT_FOUND'); await rejects(use(ned, ref), 'NOT_FOUND')
@@ -139,7 +139,7 @@ test('a stopped version says so to those who read or used it, and to nobody else
   // A restricted one, after the access was taken away or in a session that may not show it: as if there were nothing.
   const open = (await accept(mei, (await submit(ana, share('skill', { title: '限定', audience: 'restricted', reader_ids: ['user_lin', 'user_ned'] }))).submission_id)).ref; await markVerified(w, open)
   for (const s of [lin, ned]) { await s.call('get_version', { ref: open }); await use(s, open) }
-  await mei.call('suspend_version', { ref: open, reason: 'critical_failure' }); await says(ned.call('get_version', { ref: open })); await says(use(ned, open))
+  await mei.confirmed('suspend_version', { ref: open, reason: 'critical_failure' }); await says(ned.call('get_version', { ref: open })); await says(use(ned, open))
   await rejects((await w.connect('ned', 'other', { singleOrg: 'studio' })).call('get_version', { ref: open }), 'NOT_FOUND')
   await mei.call('revoke_access', { asset_id: open.split('@')[0], user_id: 'user_lin' }); await rejects(lin.call('get_version', { ref: open }), 'NOT_FOUND'); await rejects(use(lin, open), 'NOT_FOUND')
 })

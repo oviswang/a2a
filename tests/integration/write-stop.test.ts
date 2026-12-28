@@ -73,7 +73,7 @@ test('content waits; signing in, reading, leaving and taking away go on; afterwa
   // Taking away, also what a person has to confirm.
   await mei.call('set_member_permissions', { user_id: 'user_ben', permissions: ['member'] })
   await s.approvePage('mei', `${s.origin}/confirm/${(await mei.call('remove_member', { user_id: 'user_ana' })).intent_id}`)
-  await mei.call('set_connector_state', { connector_id: c.id, action: 'pause' }); await mei.call('suspend_version', { ref: 'skill@1', reason: 'critical_failure' })
+  await mei.call('set_connector_state', { connector_id: c.id, action: 'pause' }); await mei.confirmed('suspend_version', { ref: 'skill@1', reason: 'critical_failure' })
   const mine = (await lin.call('list_connections')).connections.find((x: any) => !x.current) ?? assert.fail('no other connection')
   await lin.call('revoke_connection', { connection_id: mine.connection_id })
 
@@ -99,7 +99,7 @@ test('an owner cannot switch anything back on during a stop, only off', async (t
   assert.equal(on.status, 503); assert.match(on.text, /The operator has paused writing for the whole service/)
   assert.deepEqual(await w.sql(`SELECT exports_paused, auto_suggest, (SELECT status || key_version FROM connector_grants) AS connector FROM orgs WHERE id='studio'`), was)
   assert.equal((await mei.call('set_org_controls', { connectors_paused: true })).connectors_paused, true, 'pausing goes on')
-  assert.equal((await mei.call('set_connector_state', { connector_id: c.id, action: 'revoke' })).status, 'revoked')
+  assert.equal((await mei.confirmed('set_connector_state', { connector_id: c.id, action: 'revoke' })).status, 'revoked')
   await resume(w.url); assert.equal((await mei.call('set_org_controls', {}, { intentId: approved.intent_id })).auto_suggest, true)
 })
 

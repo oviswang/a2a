@@ -44,7 +44,7 @@ export const businessSchemas: Record<string, OpDoc> = {
     },
   },
   give_feedback: {
-    output: obj({ feedback_id: str, use_id: str, export_allowed: bool, issue_id: describe(nullable(str), 'Null for a plain note, which opens no issue') }),
+    output: obj({ feedback_id: str, use_id: str, export_allowed: bool, issue_id: describe(nullable(str), 'Null for a plain note, which opens no issue') }, { method_now: describe(oneOf('held', 'proven'), 'What this changed for a method that nobody had approved.'), notice: str }),
     example: {
       input: { use_id: USE, note: '两条相接的字幕被误报为重叠。', issue_type: 'boundary_false_positive', counterexample: { input: { a: [0, 1000], b: [1000, 2000] }, expected: false, observed: true }, export_allowed: false },
       data: { feedback_id: 'fb_demo0001', use_id: USE, export_allowed: false, issue_id: 'issue_demo0001' },
@@ -53,7 +53,7 @@ export const businessSchemas: Record<string, OpDoc> = {
   list_feedback: {
     output: obj({ feedback: arr(obj({
       feedback_id: str, ref: versionRef, env_id: nullable(str), trial: bool, note: str, counterexample: describe(nullable(anyObject), 'As the member wrote it.'), issue_id: nullable(str), issue_status: nullable(oneOf('open', 'closed', 'reopened')), export_allowed: bool, created_at: time,
-    })) }),
+    }, { outcome: oneOf('worked', 'wrong') })) }),
     example: {
       input: { ref: METHOD, limit: 20 },
       data: { feedback: [{
@@ -70,7 +70,7 @@ export const businessSchemas: Record<string, OpDoc> = {
     },
   },
   set_connector_state: {
-    output: obj({ connector_id: str, status: oneOf('active', 'paused', 'revoked') }, { key_ref: describe(str, 'Missing when it was revoked before'), key_url: describe(str, 'Only after rotate: page where the owner reads the new key, once') }),
+    output: confirmable(obj({ connector_id: str, status: oneOf('active', 'paused', 'revoked') }, { key_ref: describe(str, 'Missing when it was revoked before'), key_url: describe(str, 'Only after rotate: page where the owner reads the new key, once') })),
     example: { input: { connector_id: CONNECTOR, action: 'rotate' }, data: { connector_id: CONNECTOR, status: 'active', key_ref: `a2a-cmk/${CONNECTOR}/2`, key_url: KEY_URL } },
   },
   list_connectors: {

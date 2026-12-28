@@ -59,6 +59,8 @@ export const viewOpen = (env: Env, userId: string): Promise<{ open: Confirmation
 export const handedIn = (env: Env, userId: string, c: Confirmation): Promise<string | null> => env.db.tx({ user: userId, ...(c.place ? { org: c.place } : {}) }, async (tx) => (await shutOut(tx, userId, c.place) ? null
   : (await tx.one(`SELECT s.content->>'title' AS title FROM submissions s JOIN memberships m ON m.org_id=s.org_id AND m.user_id=s.submitter_id AND m.status='active' WHERE s.org_id=$1 AND s.confirmation_id=$2 AND s.submitter_id=$3`, [c.place, c.id, userId]))?.['title'] ?? null))
 
+/** Whether what came of a share works without an approval, for a page that is opened again. */
+export const worksAlready = (env: Env, userId: string, c: Confirmation): Promise<boolean> => env.db.tx({ user: userId, ...(c.place ? { org: c.place } : {}) }, async (tx) => !!await tx.one(`SELECT 1 FROM submissions s JOIN asset_versions v ON v.org_id=s.org_id AND v.submission_id=s.submission_id WHERE s.org_id=$1 AND s.confirmation_id=$2 AND s.submitter_id=$3 AND v.first_use_at IS NOT NULL`, [c.place, c.id, userId]))
 /** `digest` is what the page displayed; approving anything else is refused. `erase` is no refusal: the agent may prepare it again. */
 export async function decideConfirmation(env: Env, userId: string, id: string, decision: Decision | 'erase', digest: string) {
   return env.db.tx({ user: userId }, async (tx) => {

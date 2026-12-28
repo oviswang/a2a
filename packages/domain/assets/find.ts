@@ -11,6 +11,7 @@ import { authorsOf, nodeRef } from '../capabilities/graph.ts'
 import { opinionsFor } from '../capabilities/reviews.ts'
 import { NEWER_STOPPED, RULE_DISPUTED, caution, contestedWithin, doubtful, newerStopped, onHold, setAside, type Aside } from './caution.ts'
 import { beside } from './beside.ts'
+import { HELD, NEW_METHOD, PROVEN } from './first-use.ts'
 import { refReadable } from './checks.ts'
 import { capabilityStates, contested, UNLEAKED, type Status } from '../capabilities/state.ts'
 import { onlyByStandard, STANDARD, STANDARD_NAME } from '../capabilities/standard.ts'
@@ -52,11 +53,13 @@ const REVIEWED_IN = (env: string): string => `(SELECT jsonb_agg(jsonb_build_arra
   JOIN reviews r ON r.org_id=k.org_id AND r.independent AND r.reviewer_kind='human' AND r.verdict='pass' AND ${UNLEAKED} AND ((r.target_type='capability' AND r.target_id=c.capability_id AND r.target_rev=c.revision)
     OR (r.target_type='delivery' AND EXISTS (SELECT 1 FROM delivery_versions f WHERE f.org_id=r.org_id AND f.delivery_variant_id=r.target_id AND f.revision=r.target_rev AND f.capability_id=c.capability_id AND f.capability_revision=c.revision)))
   WHERE k.org_id=v.org_id AND k.src_type='capability' AND k.dst_type='asset' AND k.dst_id=v.asset_id AND k.dst_rev=v.revision AND k.requirement='required' GROUP BY 1,2) x)`
-const COLUMNS = `v.org_id, v.asset_id, v.revision, v.kind, v.title, v.author_alias, v.payload, d.details, v.digest, v.applicability, v.provenance, v.status, v.verified_at, v.revalidate_at,
+const COLUMNS = `v.org_id, v.asset_id, v.revision, v.kind, v.title, v.author_alias, v.payload, d.details, v.digest, v.applicability, v.provenance, v.status, v.verified_at, v.revalidate_at, v.first_use_at, v.proven_at,
   a.can_see, a.can_read, a.usable, a.reason, ${NEWER_STOPPED} AS newer_stopped, least(l.valid_until,u.valid_until) AS license_until, l.purposes, EXISTS(SELECT 1 FROM ${HUMAN_REVIEW}) AS reviewed, coalesce(v.verified_at, v.created_at) AS at`
 const CATALOGUE = `(a.can_see AND a.reason='no_remote_capability')`          // catalogueOnly(), in SQL
 
-const evidenceLevel = (v: Row): string => (v['provenance'] === 'unverified' ? 'unverified' : v['status'] !== 'verified' ? 'not_yet_approved' : v['reviewed'] ? 'independent_human_review' : 'recorded')
+const evidenceLevel = (v: Row): string => (v['provenance'] === 'unverified' ? 'unverified' : v['status'] !== 'verified' ? 'not_yet_approved' : v['reviewed'] ? 'independent_human_review' : v['proven_at'] ? 'proven_by_use' : v['first_use_at'] ? 'new_unproven' : 'recorded')
+/** Said of a method that nobody approved, so that no agent takes it for one that somebody did. */
+const unapproved = (v: Row): string[] => (v['status'] !== 'verified' || !v['first_use_at'] ? [] : [v['proven_at'] ? PROVEN : NEW_METHOD])
 const summaryOf = (v: Row): string => shortened(String(!v['can_read'] ? v['payload'].inputs ?? '' : v['details']?.statement ?? Object.values(v['payload'])[0] ?? ''))
 /** Said with every result: one that claims a cause is approved as a record of what was seen, not as proof. */
 const seenOnly = (v: Row): string[] => (v['kind'] === 'outcome' ? [LIMITS] : [])
@@ -231,12 +234,12 @@ export function differences(before: Obj | null, after: Obj): { field: string; be
 async function fitness(ctx: Ctx, v: Version) {
   const short = v.access.usable && (await lacking(ctx, [idOf(v)])).size > 0, held = short && !!(await onHold(ctx, [await requiredClosure(ctx, { type: 'asset', ...idOf(v) })]))[0]
   const aside = setAside({ ...v, reason: v.access.reason }, v.access.usable && (!short || held) ? (await doubtful(ctx, [idOf(v)])).get(refOf(v)) : undefined) ?? (held ? RULE_DISPUTED : null)
-  return { short, aside, usable: v.access.usable && !short && !aside, why: v['status'] === 'suspended' ? (await stoppedFor(ctx, [{ type: 'asset', ...idOf(v) }])).get(`asset:${refOf(v)}`) ?? NO_LONGER : aside?.notice ?? '这个版本目前不建议使用，请先联系维护人。' }
+  return { short, aside, usable: v.access.usable && !short && !aside, why: v['status'] === 'suspended' ? (await stoppedFor(ctx, [{ type: 'asset', ...idOf(v) }])).get(`asset:${refOf(v)}`) ?? NO_LONGER : v.access.reason === 'held' ? HELD : aside?.notice ?? '这个版本目前不建议使用，请先联系维护人。' }
 }
 /** For a page that only names an approved version: whether it may be used now, and whether this person can open it. */
-export async function standsNow(ctx: Ctx, ref: string): Promise<{ status: string; usable: boolean; opens: boolean }> {
+export async function standsNow(ctx: Ctx, ref: string): Promise<{ status: string; usable: boolean; opens: boolean; first?: true }> {
   const { id, revision } = fixedRef(ref), v = await assetVersion(ctx, id, revision, 'can_see')
-  return { status: v['status'], usable: v['status'] !== 'verified' || (await fitness(ctx, { ...v, newer_stopped: await newerStopped(ctx, { id, revision }) } as Version)).usable, opens: v.access.can_read || catalogueOnly(v.access) }
+  return { status: v['status'], usable: v['status'] !== 'verified' || (await fitness(ctx, { ...v, newer_stopped: await newerStopped(ctx, { id, revision }) } as Version)).usable, opens: v.access.can_read || catalogueOnly(v.access), ...(v['first_use_at'] ? { first: true as const } : {}) }
 }
 /** Instead of NOT_FOUND for a version that this person can read and only not use: what get_version says of it. Whoever may not read it learns nothing, nor does anybody of a candidate, which somebody may still have to judge. */
 export async function sayWhyNot<T>(ctx: Ctx, n: Node, find: Promise<T>): Promise<T> {
@@ -261,7 +264,7 @@ const getVersion = defineOp<{ ref: string }, unknown>({
     const conflicts = await openConflicts(ctx, v['asset_id'], v['revision']), full: Row = { ...v, ...more, reason: v.access.reason }, keeper = isKeeper(ctx)
     await weigh(ctx, [full])
     const { usable, short, aside, why } = await fitness(ctx, full as Version)
-    const notices = [...(more['author_hidden'] ? ['这是待复验的候选版本，请先独立评审，提交后会显示作者。'] : usable ? [] : [why]), ...(later ? ['有些步骤要等前面的检查确认后才显示。请先登记采用并逐项登记检查，再用 check_workflow 查看。'] : []), ...seenOnly(v), ...(v['kind'] === 'outcome' && !keeper ? ['金额明细只对维护人开放。'] : [])]
+    const notices = [...(more['author_hidden'] ? ['这是待复验的候选版本，请先独立评审，提交后会显示作者。'] : usable ? unapproved(v) : [why]), ...(later ? ['有些步骤要等前面的检查确认后才显示。请先登记采用并逐项登记检查，再用 check_workflow 查看。'] : []), ...seenOnly(v), ...(v['kind'] === 'outcome' && !keeper ? ['金额明细只对维护人开放。'] : [])]
     const said = v.access.can_review ? await opinionsFor(ctx, { type: 'asset', ...idOf(v) }, [{ type: 'asset', ...idOf(v) }], v['status'] === 'candidate' || !keeper) : null
     // A decision also says who approved it and when: directly, or together with a recommendation. null: nobody has, or it is not on record.
     const approval = v['kind'] !== 'decision' ? undefined : (await ctx.tx.one(`SELECT m.alias AS by, x.at FROM (SELECT actor, at FROM audit_log WHERE org_id=app_org() AND action='version.approved' AND object_ref=$1
@@ -619,7 +622,7 @@ function cardOf(v: Row, i: Suggest, tasks: string[], within: string | null, revi
   const until = validUntil(v), only = (k: string, name: string) => { const xs: string[] = v['applicability'][k] ?? []; return xs.length && !xs.includes('*') ? [`仅限${name}：${namesOf(xs)}`] : [] }
   const own: string[] = v['kind'] === 'success' ? (v['details']?.limits ?? []).map(bySay) : v['kind'] === 'workflow' ? (v['details']?.ordered_steps ?? []).filter((c: Obj) => c['confirm']).map((c: Obj) => `作者说明：先由${theirs(c['by'])}确认：${theirs(c['confirm'])}`).concat(v['details'] ? [] : [bySay(v['payload'].human_gate)]) : v['kind'] === 'resource' ? [bySay(v['payload'].allowed_use)] : v['kind'] === 'outcome' ? seenOnly(v) : v['kind'] === 'failure' ? [`这是已知失败：实际是“${brief(v['payload'].observed)}”，预期是“${brief(v['payload'].expected)}”。遇到同样情况请停下。`] : []
   return { ref: refOf(v), kind: v['kind'], title: plainTitle(v['title']), why,
-    limits: [...(v['kind'] === 'failure' ? own : []), ...only('languages', '语言'), ...only('markets', '市场'), ...(v['kind'] === 'failure' ? [] : own), ...review, ...(until ? [`有效期至 ${beijing(until)}`] : []), ...(v['check_by'] ? [`复验日期 ${beijing(v['check_by'])}`] : []), ...(v['env_ok'] ? [] : ['尚未在当前环境验证']), ...(v['contested'] ? ['有独立复验未通过或存在分歧，待复核'] : v['reviewed'] || within ? [] : [within === '' ? '只随所属能力做过独立真人复验，那项能力目前不能使用' : '没有独立真人复验记录'])] }
+    limits: [...unapproved(v), ...(v['kind'] === 'failure' ? own : []), ...only('languages', '语言'), ...only('markets', '市场'), ...(v['kind'] === 'failure' ? [] : own), ...review, ...(until ? [`有效期至 ${beijing(until)}`] : []), ...(v['check_by'] ? [`复验日期 ${beijing(v['check_by'])}`] : []), ...(v['env_ok'] ? [] : ['尚未在当前环境验证']), ...(v['contested'] ? ['有独立复验未通过或存在分歧，待复核'] : v['reviewed'] || within || v['first_use_at'] ? [] : [within === '' ? '只随所属能力做过独立真人复验，那项能力目前不能使用' : '没有独立真人复验记录'])] }
 }
 
 /** A running task keeps its version through ordinary updates; losing the right to use it, or a failed review, stops it at once. */

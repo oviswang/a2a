@@ -1,8 +1,9 @@
 import type { Op } from '#core/types.ts'
 import { findOps } from '#domain/assets/find.ts'
 import { shareOps } from '#domain/assets/share.ts'
+import { firstUseOps } from '#domain/assets/first-use.ts'
 import { submissionOps } from '#domain/assets/submissions.ts'
 import { conflictOps } from '#domain/assets/conflicts.ts'
 import { rightsOps } from '#domain/assets/rights.ts'
 
-export const assetOps: Op[] = [...findOps, ...shareOps, ...submissionOps, ...conflictOps, ...rightsOps]
+export const assetOps: Op[] = [...findOps, ...shareOps, ...submissionOps, ...conflictOps, ...rightsOps, ...firstUseOps]

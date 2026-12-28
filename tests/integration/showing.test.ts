@@ -75,7 +75,7 @@ test('once a newer version was stopped the older one is not offered in its place
   await w.sql(`INSERT INTO capability_versions(org_id,capability_id,revision,title,scope,author_id,applicability,status) VALUES ('studio','cap',1,'c','s','user_mei',$1,'verified')`, [TASK])
   await w.sql(`INSERT INTO links(org_id,link_id,src_type,src_id,src_rev,dst_type,dst_id,dst_rev,relation,requirement,basis,created_by) VALUES ('studio','cap-l','capability','cap',1,'asset','named',1,'depends_on','required','x','user_mei')`)
   await w.sql(`INSERT INTO defaults(org_id,capability_id,task_scope,env_id,capability_revision,status,generation,updated_by) VALUES ('studio','cap','other_task','env-a',1,'active',1,'user_mei')`)
-  for (const ref of ['pair@2', 'named@2']) await mei.call('suspend_version', { ref, reason: 'critical_failure' })
+  for (const ref of ['pair@2', 'named@2']) await mei.confirmed('suspend_version', { ref, reason: 'critical_failure' })
   assert.deepEqual(await refs(zhou), ['named@1'])
   const [listed, read, kept] = [await found(zhou, 'pair@1'), await zhou.call('get_version', { ref: 'pair@1' }), await found(mei, 'pair@1')]
   assert.deepEqual([listed.usable, read.usable, kept.reason, listed.reason], [false, false, 'newer_version_suspended', undefined]); assert.equal(listed.notice, read.notice); assert.match(read.notice, /较新的版本已停用/)

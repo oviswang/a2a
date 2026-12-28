@@ -20,6 +20,7 @@ import { asPerson, CHANGED, NO_CONNECTION } from './connect.ts'
 import { getOp } from './registry.ts'
 import { bodyFor, nothingUsable, refOf, type Version } from './assets/common.ts'
 import { differences, standsNow } from './assets/find.ts'
+import { firstUseOf, type FirstUse } from './assets/first-use.ts'
 import { governsAll, previewLicense } from './assets/rights.ts'
 import { standingOf } from './assets/submissions.ts'
 import { approvalAhead, type Ahead } from './capabilities/approve.ts'
@@ -41,6 +42,7 @@ const BOTH = 'check_and_approve'
 /** The operations that have a page here. */
 export type Step = 'invite_member' | 'revoke_invite' | 'set_member_permissions' | 'resolve_submission' | 'record_review' | 'approve_version' | 'remove_member' | 'assign_maintainer'
   | 'leave_question' | 'withdraw_question' | 'handle_question' | 'record_follow_up'
+  | 'let_method_go_on' | 'withdraw_submission' | 'suspend_version'
   | 'request_org_closure' | 'cancel_org_closure' | 'set_org_controls'
   | 'request_export' | 'cancel_export' | 'manage_license' | 'grant_access' | 'revoke_access' | 'set_default' | 'quarantine_default'
 const SOME = 20
@@ -100,7 +102,7 @@ const OWN_PREVIEW: Partial<Record<Step, NonNullable<Op['confirm']>>> = {
  * that the form was drawn with, as taking a question and giving it back do.
  */
 async function shownFor(c: Ctx, name: Step, input: Obj): Promise<{ preview: Obj; digest: string } | null> {
-  if (['revoke_invite', 'cancel_export', 'revoke_access', 'cancel_org_closure'].includes(name)) return null
+  if (['let_method_go_on', 'withdraw_submission', 'revoke_invite', 'cancel_export', 'revoke_access', 'cancel_org_closure'].includes(name)) return null
   if (name === 'resolve_submission') {
     if ((await standingOf(c, input['submission_id'])).own) fail('FORBIDDEN', OWN_WORK)
     const preview = await read(c, 'get_submission', { submission_id: input['submission_id'] })
@@ -244,7 +246,7 @@ const invitedKeepers = async (c: Ctx): Promise<number> => (await c.tx.one(`SELEC
 /** Everything that waits for this person, in each of their organizations or in one, by the rule that the notices count by. */
 export const viewWaiting = (env: Env, userId: string, orgId?: string): Promise<{ stopped: boolean; orgs: Waiting[]; invitations: Awaited<ReturnType<typeof openInvites>> }> => person(env, userId, async (ctx) => {
   const orgs: Waiting[] = []
-  for (const { owner, ...place } of await placesOf(ctx)) if (orgId === undefined || place.id === orgId) orgs.push(await insideOwn(ctx, place.id, true, async (c) => (await shut(c) ? { place, owner, closed: true, alone: false, invited: 0, empty: false, proposals: [], checks: [], approvals: [], later: 0, own: [], failed: [], undecided: [], questions: [], pending: [], asked: [], follow: [], reports: [], unkept: 0, became: [] }
+  for (const { owner, ...place } of await placesOf(ctx)) if (orgId === undefined || place.id === orgId) orgs.push(await insideOwn(ctx, place.id, true, async (c) => (await shut(c) ? { place, owner, closed: true, alone: false, invited: 0, empty: false, proposals: [], checks: [], approvals: [], later: 0, own: [], failed: [], held: [], undecided: [], questions: [], pending: [], asked: [], follow: [], reports: [], unkept: 0, became: [] }
     : await waitingFor(c, orgId ? Infinity : LOOKED).then(async (w) => ({ place, owner, closed: false, ...w, follow: (await followFor(c)).map((f) => ({ id: f.issue_id, changed: f.changed })), reports: await reportsHere(c), became: await becameHere(c), unkept: await orphans(c), ...await otherKeepers(c).then(async (others) => ({ alone: !others, invited: others || !owner ? 0 : await invitedKeepers(c) })), empty: ![w.proposals, w.checks, w.approvals, w.own, w.failed, w.undecided].some((x) => x.length) && await nothingUsable(c) })))))
   if (orgId !== undefined && !orgs.length) return notFound()
   return { stopped: await writesStopped(ctx.tx), orgs, invitations: await openInvites(ctx) }
@@ -431,7 +433,7 @@ async function changeOf(c: Ctx, node: Node, own: boolean): Promise<Change | null
   return { base: b ? refOf(b) : null, diff: b ? differences(of(b), of(v)) : [], why: s?.['why'] ?? null }
 }
 /** `told` and `said`: for whoever wrote it, how its check stands and, once they may read it, what was said. `did`: this person recorded a check of it. `shown`: they read what others said before they gave an opinion of their own, so a check of theirs counts for reference only. */
-export type VersionView = { choose: Place[] } | { place: Place; version: Obj; own: boolean; did: boolean; shown: boolean; keeper: boolean; owner: boolean; alone: boolean; told: Told | null; said: Said[]; change: Change | null; check: Check | null; approval: Approval; both: (Ahead & { digest: string }) | null }
+export type VersionView = { choose: Place[] } | { place: Place; version: Obj; own: boolean; did: boolean; shown: boolean; keeper: boolean; owner: boolean; alone: boolean; told: Told | null; said: Said[]; change: Change | null; check: Check | null; approval: Approval; both: (Ahead & { digest: string }) | null; /** One that works without an approval, and what stopping it for good would show. */ first: FirstUse | null; stop: string | null }
 /**
  * One fixed version with everything this person may do about it. Numbers are per organization, so where several of theirs have this one, they choose.
  * `asked`: to approve without a check of their own. Until then nothing is worked out that would show what others said, because reading that is kept.
@@ -447,6 +449,7 @@ export const viewVersion = (env: Env, userId: string, ref: string, orgId?: strin
     const shown = !!check && await wasShown(c, await requiredNodes(c.tx, [node])), ahead = check && !shown ? await approvalAhead(c, node) : null
     const did = !!await c.tx.one(`SELECT 1 FROM reviews WHERE org_id=app_org() AND target_type='asset' AND target_id=$1 AND target_rev=$2 AND reviewer_id=$3 LIMIT 1`, [node.id, node.revision, userId])
     const told = own ? (await toldAuthor(c, [node])).get(nodeRef(node)) ?? null : null, said = own && told?.status !== 'being_checked' ? (await saidTo(c, [ref])).get(ref) ?? [] : []
-    return { place, version, own, did, shown, keeper, owner, told, said, alone: !await otherKeepers(c), change: await changeOf(c, node, own), check, approval: own || ahead && !asked ? null : await approvalOf(c, ref), both: check && ahead ? { ...ahead, digest: bothDigest(c, version, check, ahead) } : null }
+    const first = await firstUseOf(c, node.id, node.revision), stop = first?.state === 'held' && !own && keeper ? (await shownFor(c, 'suspend_version', { ref, reason: 'wrong_content' }))?.digest ?? null : null
+    return { place, version, first, stop, own, did, shown, keeper, owner, told, said, alone: !await otherKeepers(c), change: await changeOf(c, node, own), check, approval: own || ahead && !asked ? null : await approvalOf(c, ref), both: check && ahead ? { ...ahead, digest: bothDigest(c, version, check, ahead) } : null }
   })
 })

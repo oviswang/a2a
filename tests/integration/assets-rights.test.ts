@@ -246,13 +246,13 @@ test('grants: a person confirms them, each action is separate, they expire, and 
 test('suspending works at once, even while writes are paused, and promotes nothing else', async () => {
   const w = await world(), mei = await w.session('mei', 'codex', 'studio'), zhou = await w.session('zhou', 'codex', 'studio')
   await w.sql(`UPDATE orgs SET writes_paused=true WHERE id='studio'`)
-  await rejects(zhou.call('suspend_version', { ref: 'skill@1', reason: 'other' }), 'FORBIDDEN')
-  const COPIES = '已经读到、复制或下载到本地的内容无法远程收回。', stopped = await mei.call('suspend_version', { ref: 'skill@1', reason: 'critical_failure' }); assert.deepEqual([stopped.status, stopped.note], ['suspended', COPIES])
+  await rejects(zhou.confirmed('suspend_version', { ref: 'skill@1', reason: 'other' }), 'FORBIDDEN')
+  const COPIES = '已经读到、复制或下载到本地的内容无法远程收回。', stopped = await mei.confirmed('suspend_version', { ref: 'skill@1', reason: 'critical_failure' }); assert.deepEqual([stopped.status, stopped.note], ['suspended', COPIES])
   await rejects(zhou.call('get_version', { ref: 'skill@1' }), 'NOT_FOUND')
   assert(!(await zhou.call('suggest_assets', { task_kind: 'subtitle_check', explicit: true })).cards.some((c: any) => c.ref.startsWith('skill@')))
   assert.equal((await w.sql(`SELECT status FROM asset_versions WHERE org_id='studio' AND asset_id='skill' AND revision=2`))[0].status, 'candidate')
-  assert.deepEqual(await mei.call('suspend_version', { ref: 'skill@1', reason: 'other' }), { ref: 'skill@1', status: 'suspended', note: COPIES })
-  await rejects(mei.call('suspend_version', { ref: 'nothing@1', reason: 'other' }), 'NOT_FOUND')
+  assert.deepEqual(await mei.confirmed('suspend_version', { ref: 'skill@1', reason: 'other' }), { ref: 'skill@1', status: 'suspended', note: COPIES })
+  await rejects(mei.confirmed('suspend_version', { ref: 'nothing@1', reason: 'other' }), 'NOT_FOUND')
 })
 
 test('only the assigned maintainer or an owner decides who has access; a hidden asset looks missing', async () => {
@@ -282,7 +282,7 @@ test('only the assigned maintainer or an owner decides who has access; a hidden 
   await ana.call('revoke_access', take)
   await rejects(zhou.call('get_version', { ref }), 'NOT_FOUND')
   // Stopping something dangerous stays open to every maintainer.
-  assert.equal((await ana.call('suspend_version', { ref: 'skill@1', reason: 'critical_failure' })).status, 'suspended')
+  assert.equal((await ana.confirmed('suspend_version', { ref: 'skill@1', reason: 'critical_failure' })).status, 'suspended')
 })
 
 test('a grant and a removal at the same moment never leave the removed person with access', async () => {

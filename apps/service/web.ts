@@ -7,7 +7,7 @@ import type { Env } from '#core/types.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
 import { COPIES_REMAIN, plainName, safeEqual, sameName } from '#core/util.ts'
 import { decideBinding, viewBinding, type Decision } from '#core/trusted.ts'
-import { changeConnection, changeOrgLookup, disconnectAll, stopEverywhere, viewChoices, viewConnections, type Choice } from '#domain/connect.ts'
+import { changeConnection, changeOrgLookup, changeUseFirst, disconnectAll, stopEverywhere, viewChoices, viewConnections, type Choice } from '#domain/connect.ts'
 import { changeOrgFeedback } from '#domain/platform.ts'
 import { FOUNDER, LABEL, lookingUp, looksItself } from '#ops/identity.ts'
 import { viewClosing } from '#domain/act.ts'
@@ -244,7 +244,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
         ${!c['agent'] && isHelper(name) && helperNote(res)}
         ${said(c) ? html`<p class="note">${t('你有较新的连接，它说明了是哪个智能体。如果这个已经不用，可以断开。', 'You have a newer connection that says which agent it is for. If you no longer use this one, disconnect it.')}</p>` : named(c) && html`<p class="note">${t('有一个同名的较新连接。如果这个已经不用，可以断开。', 'There is a newer connection with the same name. If you no longer use this one, disconnect it.')}</p>`}
         <form method="post">${csrf(me)}<input type="hidden" name="connection" value="${c['id']}">${current && !on && !!usable && html`<div class="actions">${button('on', t('开启自动查找', 'Switch automatic lookup on'))}</div>`}
-        ${current ? html`<details><summary>${t('管理…', 'Manage…')}</summary><dl>${since}</dl>${on && html`<div class="actions">${off}</div>`}${line}${end}</details>` : html`${ready && on && !dead && html`<div class="actions">${off}</div>`}${end}`}</form></div>`
+        ${current ? html`<details><summary>${t('管理…', 'Manage…')}</summary><dl>${since}<dt>${t('留下普通方法', 'Keeping an ordinary method')}</dt><dd>${c['chat_yes_at'] ? t(z`在对话里说“好”就行，${day(c['chat_yes_at'], lang)}同意`, e`Your yes in the conversation is enough, agreed ${day(c['chat_yes_at'], lang)}`) : t('在网页上确认', 'Confirmed on a page')}</dd></dl><div class="actions">${on && off} ${c['chat_yes_at'] ? button('chat_off', t('改回在网页上确认', 'Confirm on a page again')) : button('chat_on', t('以后在对话里确认就行', 'My yes in the conversation is enough'))}</div>${line}${end}</details>` : html`${ready && on && !dead && html`<div class="actions">${off}</div>`}${end}`}</form></div>`
     }
     // Members see who can change it: otherwise somebody who agreed for their own client waits for nothing.
     const whoCan = (off: boolean, who: Html, known: boolean) => off ? (known ? t(z`所有者可以关闭：${who}`, e`An owner can switch it off: ${who}`) : t('所有者可以关闭', 'An owner can switch it off'))
@@ -252,7 +252,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
     const agent = (c: Row): Html => html`${through(c['agent'], c['called'], lang) ?? saidName(c['client_kind'], c['called'], lang)}`, current = connections.filter(inUse), old = connections.filter((c) => !inUse(c)), using = (id: string) => current.filter((c) => c['org_name'] && c['bound_org'] === id)
     const allowed = (o: (typeof orgs)[number]) => html`<div class="facts"><p>${strong(titled(o.id, o.name), lang)}<br><small>${o.owner ? t('你是所有者', 'You are an owner') : t('你是成员', 'You are a member')}</small></p><dl><dt>${t('固定使用它的智能体', 'Agents that always use it')}</dt><dd>${using(o.id).length ? using(o.id).map((c, n) => html`${!!n && html`<br>`}${agent(c)}`) : t('没有', 'None')}</dd></dl>${closingNote(o.closing, lang)}
       <details${!o.lookup && !o.closing && html` open`}><summary>${t('管理…', 'Manage…')}</summary><dl><dt>${t('成员自动查找', 'Automatic lookup by members')}</dt><dd>${o.lookup ? t('允许', 'Allowed') : t('没有开启', 'Not switched on')}${!o.owner && html`<br>${whoCan(o.lookup, inARow(o.owners, lang), !!o.owners.length)}`}</dd></dl>
-      ${o.owner && html`<form method="post">${csrf(me)}<input type="hidden" name="org" value="${o.id}"><div class="actions">${o.lookup ? button('org_off', t('为整个组织关闭', 'Switch off for the organization')) : button('org_on', t('允许成员自动查找', 'Allow it for members'))}</div></form>${env.platformFeedback === 'on' && !o.closing?.over && feedbackSwitch(res, csrf(me), { ...o, name: titled(o.id, o.name) }, 'connections')}`}<p class="links">${o.owner && html`<a href="/do/people/${o.id}">${t('组织成员', 'Organization members')}</a>`}<a href="/do/leave/${o.id}">${t('退出组织…', 'Leave…')}</a></p></details></div>`
+      ${o.owner && html`<form method="post">${csrf(me)}<input type="hidden" name="org" value="${o.id}"><div class="actions">${o.lookup ? button('org_off', t('为整个组织关闭', 'Switch off for the organization')) : button('org_on', t('允许成员自动查找', 'Allow it for members'))}</div><p>${o.use_first ? t('普通方法：成员留下后，同事马上能用，标为“新方法”。价格、合同和公司规定仍要先批准。', 'Ordinary methods: colleagues can use one as soon as a member keeps it, marked as new. Prices, contracts and company rules are still approved first.') : t('普通方法：先由维护人批准，同事才能用。', 'Ordinary methods: a maintainer approves one before colleagues can use it.')}</p><div class="actions">${o.use_first ? button('use_first_off', t('改为先批准、后使用', 'Approve first, then use')) : button('use_first_on', t('改为先使用、用出结果再验证', 'Use first, proven by use'))}</div></form>${env.platformFeedback === 'on' && !o.closing?.over && feedbackSwitch(res, csrf(me), { ...o, name: titled(o.id, o.name) }, 'connections')}`}<p class="links">${o.owner && html`<a href="/do/people/${o.id}">${t('组织成员', 'Organization members')}</a>`}<a href="/do/leave/${o.id}">${t('退出组织…', 'Leave…')}</a></p></details></div>`
     // The four ways to stop, side by side below what they are about, because each is easily taken for another.
     const looks = lookingUp(connections), stops: [string, string, string][] = [
       [t('这次不用', 'Not this time'), t('直接告诉智能体“这次不用”', 'Just tell your agent “Not this time”'), t('只有这项工作', 'Only this piece of work')],
@@ -276,6 +276,10 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
     const change = field(req, 'change')
     if (change === 'org_on' || change === 'org_off') await changeOrgLookup(env, me.userId, field(req, 'org'), change === 'org_on')
     else if (change === 'on' || change === 'off' || change === 'disconnect') await changeConnection(env, me.userId, field(req, 'connection'), change)
+    else if (change === 'chat_on' || change === 'chat_off') {
+      await changeConnection(env, me.userId, field(req, 'connection'), change)
+      if (change === 'chat_on' && field(req, 'back') === 'confirm') { const t = inLang(res); return send(res, t('以后在对话里说“好”就行', 'From now on your yes in the conversation is enough'), html`<p>${t('可以回到对话，也可以关闭这个页面。', 'You can go back to the conversation or close this page.')}</p>`) }
+    } else if (change === 'use_first_on' || change === 'use_first_off') await changeUseFirst(env, me.userId, field(req, 'org'), change === 'use_first_on')
     else if (change === 'feedback_on' || change === 'feedback_off') await changeOrgFeedback(env, me.userId, field(req, 'org'), change === 'feedback_on')
     else if (change === 'disconnect_all') await disconnectAll(env, me.userId, [(req.body as Record<string, unknown>)['connection'] ?? []].flat().filter((id): id is string => typeof id === 'string').slice(0, 500))
     else if (change === 'off_everywhere') await stopEverywhere(env, me.userId)

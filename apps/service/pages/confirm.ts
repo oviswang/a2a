@@ -8,8 +8,9 @@ import type { Env } from '#core/types.ts'
 import { AppError, fail } from '#core/errors.ts'
 import { execute, MOST_TEXTS, OWN_TEXTS, OWNERS_ONLY, pageKey, TICKED, type Lapsed } from '#core/execute.ts'
 import { goesOn, refuseWhenStopped, STOPPED, writesStopped } from '#core/stop.ts'
-import { decideConfirmation, endConfirmation, handedIn, RIGHTS_CHANGED, viewConfirmation, viewOpen, type Confirmation, type Decision } from '#core/trusted.ts'
+import { decideConfirmation, endConfirmation, handedIn, RIGHTS_CHANGED, viewConfirmation, viewOpen, worksAlready, type Confirmation, type Decision } from '#core/trusted.ts'
 import { stillPossible, viewClosing } from '#domain/act.ts'
+import { viewConnections } from '#domain/connect.ts'
 import { EFFECTS } from '#domain/effects.ts'
 import { NOBODY, UNFINISHED } from '#domain/assets/share.ts'
 import { getOp } from '#domain/registry.ts'
@@ -47,8 +48,11 @@ const DONE: Record<string, { head: Pair; then?: Pair }> = {
 const inTag = (x: Pair, tag: Tag): string => pick(tag, x.zh, x.en)
 /** A whole sentence as a heading, which ends without a full stop. */
 export const headline = (x: string | Html): Html => new Html(html`${x}`.text.replace(/[.。।۔]$/u, ''))
-const doneHead = (action: string, lang: Tag): string => inTag(DONE[action]?.head ?? { zh: '已经执行。', en: 'It has been carried out.' }, lang)
-const done = (action: string, lang: Tag): Html => { const then = DONE[action]?.then; return oneAfterAnother([doneHead(action, lang), then && inTag(then, lang)], lang) }
+/** A method that works before anybody approved it. */
+const IN_USE = { head: { zh: '已经留下，同事现在就能用。', en: 'It is kept, and colleagues can use it now.' }, then: { zh: '它标为“新方法”。两位同事用过并且说有效，就变成“已验证”。想撤回，随时可以。', en: 'It is marked as new. Once two colleagues used it and said that it worked, it is proven. You can take it back at any time.' } }
+const inUse = (out?: Row): boolean => out?.['status'] === 'in_use'
+const doneHead = (action: string, lang: Tag, out?: Row): string => inUse(out) ? inTag(IN_USE.head, lang) : inTag(DONE[action]?.head ?? { zh: '已经执行。', en: 'It has been carried out.' }, lang)
+const done = (action: string, lang: Tag, out?: Row): Html => { const then = inUse(out) ? IN_USE.then : DONE[action]?.then; return oneAfterAnother([doneHead(action, lang, out), then && inTag(then, lang)], lang) }
 /** The end of a page with nothing left to do on it. */
 export const nothingMore = (lang: Tag): Html => html`<p>${pick(lang, '不用再做别的，可以关闭这个页面。', 'Nothing more to do. You can close this page.')}</p>`
 /** A page that says only how something ended. `over`: they wanted no more than this, so nothing is left for them. */
@@ -149,7 +153,7 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, cl
   }
   /** What the receipt adds for a share that waits for something, in the words of the person's own page. */
   const adds = (out?: Row): { text: string; /** It is about this one text. Otherwise it is the same for all of the organization. */ own: boolean; routine: boolean } | null => {
-    const text = (out?.['next'] ?? out?.['notice']) as string | undefined
+    const text = inUse(out) ? undefined : (out?.['next'] ?? out?.['notice']) as string | undefined
     return text ? { text, own: text === UNFINISHED || text === NOBODY, routine: text !== UNFINISHED && text !== NOBODY && !!out?.['next'] } : null
   }
   const added = (res: Response, text: string): Html => {
@@ -277,7 +281,7 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, cl
         return status === 'denied' ? { title, how: 'refused', says: html`${c.status === 'confirmed' ? inTag(TAKEN_BACK, lang) : t('已拒绝，没有提交，内容已清除。', 'Refused. It was not handed in, and its content is erased.')}` } : { title, how: 'not', says: html`${status === 'consumed' ? html`${done(c.action, lang)}${isReport(c) && html` ${becomes(res, c.action)}`}` : inTag(outcome(status, 'deny'), lang)}` }
       }
       const x = await agree(me, c, digest)
-      if (x.how === 'done') { const note = adds(x.out); return { title, how: 'done', says: html`${done(c.action, lang)}${note?.own && html` ${told(res, note.text)}`}<br><span class="quiet">${becomes(res, c.action, x.out)}</span>`, note: note && !note.own && !note.routine ? note.text : undefined, ...(note && !note.routine ? {} : { head: doneHead(c.action, lang) }) } }
+      if (x.how === 'done') { const note = adds(x.out); return { title, how: 'done', says: html`${done(c.action, lang, x.out)}${note?.own && html` ${told(res, note.text)}`}<br><span class="quiet">${becomes(res, c.action, x.out)}</span>`, note: note && !note.own && !note.routine ? note.text : undefined, ...(note && !note.routine ? {} : { head: doneHead(c.action, lang, x.out) }) } }
       if (x.how === 'kept') return { title, how: 'kept', says: html`${inTag(STATUS_TEXT['confirmed']!, lang)}` }
       if (x.how === 'over') return { title, how: x.status === 'consumed' ? 'done' : 'not', says: html`${inTag(outcome(x.status, 'approve', c.ended), lang)}${c.ended === 'taken' && html` ${t('如果有更新的一份，它在下面。', 'If there is a newer one, it is below.')}`}` }
       if (x.how === 'waits') return { title, how: 'not', says: html`${not(x.why)} ${stillWaits(res, c)}` }
@@ -302,9 +306,13 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, cl
   // ── One of them ───────────────────────────────────────────────────────────────────────────
   /** Carried out here. `first`: just now, with the operation's own answer, which speaks of the person to an agent. The heading says what happened, then comes what is still to do, or that nothing is. */
   const doneHere = async (res: Response, me: WebSession, c: Confirmation, first?: Row): Promise<void> => {
-    const t = inLang(res), lang = tagOf(res), joined = !!first && ['create_org', 'accept_invite'].includes(c.action), connect = joined && !first['in_use'], note = c.action === 'commit_share' ? adds(first) : null, left = await rest(res, me, c), then = DONE[c.action]?.then, see = becomes(res, c.action, first)
-    send(res, headline(doneHead(c.action, lang)), html`${then && (!note || note.routine) && html`<p>${inTag(then, lang)}</p>`}${joined && html`<p>${!connect ? askYourself(lang) : html`<strong>${t('要在这个智能体里使用它，请重新连接 A2A.FUN，并在授权页面上选择它。', 'To use it in this agent, connect A2A.FUN again and choose it on the page that opens.')}</strong>`}</p>`}${note && !note.routine && added(res, note.text)}${joined && firstMethod(lang)}${left.left}
-      ${left.on() || (connect || left.left || note && !note.routine ? html`<p>${t('可以回到对话，也可以关闭这个页面。', 'You can go back to the conversation or close this page.')}</p>` : nothingMore(lang))}
+    if (!first && c.action === 'commit_share' && await worksAlready(env, me.userId, c)) first = { status: 'in_use' }
+    const t = inLang(res), lang = tagOf(res), joined = !!first && ['create_org', 'accept_invite'].includes(c.action), connect = joined && !first?.['in_use'], note = c.action === 'commit_share' ? adds(first) : null, left = await rest(res, me, c), then = inUse(first) ? IN_USE.then : DONE[c.action]?.then, see = becomes(res, c.action, first)
+    // Asked where it would have saved them this page, and only until they answered yes.
+    const offer = inUse(first) && !left.n && (await viewConnections(env, me.userId)).connections.some((x) => x['id'] === c.connection && x['ready'] && !x['chat_yes_at'])
+    const chat = offer && html`<h2>${t('以后不用再打开网页？', 'No page next time?')}</h2><p>${t('同意以后，留下普通方法时，在对话里看过原文、说一声“好”就行。价格、合同、公司规定和保密内容，仍然要在网页上确认。随时可以在“我的连接”关闭。', 'If you agree, it is enough to read an ordinary method in the conversation and say yes there. Prices, contracts, company rules and restricted content are still confirmed on a page. You can switch this off at any time under “My connections”.')}</p><form method="post" action="/connections">${csrf(me)}<input type="hidden" name="back" value="confirm"><input type="hidden" name="connection" value="${c.connection}"><div class="actions"><button name="change" value="chat_on">${t('以后在对话里确认就行', 'My yes in the conversation is enough')}</button></div></form><p class="muted">${t('不需要的话，关闭这个页面就可以。', 'If you do not want that, just close this page.')}</p>`
+    send(res, headline(doneHead(c.action, lang, first)), html`${then && (!note || note.routine) && html`<p>${inTag(then, lang)}</p>`}${joined && html`<p>${!connect ? askYourself(lang) : html`<strong>${t('要在这个智能体里使用它，请重新连接 A2A.FUN，并在授权页面上选择它。', 'To use it in this agent, connect A2A.FUN again and choose it on the page that opens.')}</strong>`}</p>`}${note && !note.routine && added(res, note.text)}${joined && firstMethod(lang)}${left.left}
+      ${chat || left.on() || (connect || left.left || note && !note.routine ? html`<p>${t('可以回到对话，也可以关闭这个页面。', 'You can go back to the conversation or close this page.')}</p>` : nothingMore(lang))}
       ${see && html`<p class="quiet">${see}</p>`}${note?.routine && html`<details><summary>${t('由谁决定，怎么提醒对方', 'Who decides, and how to remind them')}</summary>${added(res, note.text)}</details>`}`)
   }
   /** An old link to a text that a newer one has replaced leads on to that one. */
@@ -336,7 +344,7 @@ export function confirmPages(env: Env, { send, field, signedIn, posted, csrf, cl
         <dt>${t('有效期至', 'Valid until')}</dt><dd>${when(c.expiresAt, lang)}</dd></dl></div>
       <h2>${t('将要执行的内容', 'What will be done')}</h2>${whole(res, c)}
       <p>${t('请核对全部内容。确认只对这份内容有效一次。', 'Check all of it. Your confirmation is valid once, and only for this content.')}</p>${isText(c) && line(res, c)}`}${left.left}
-      <form method="post">${csrf(me)}<input type="hidden" name="digest" value="${c.digest}">${decide(res, isReport(c) ? t('确认，发给 A2A.FUN 团队', 'Confirm and send it to the A2A.FUN team') : t('确认执行', 'Confirm and run'), (EFFECTS.removes as readonly string[]).includes(c.action))}</form>
+      <form method="post">${csrf(me)}<input type="hidden" name="digest" value="${c.digest}">${decide(res, isReport(c) ? t('确认，发给 A2A.FUN 团队', 'Confirm and send it to the A2A.FUN team') : c.preview?.['works_at_once'] ? t('留给团队，马上能用', 'Keep it for the team, to be used at once') : t('确认执行', 'Confirm and run'), (EFFECTS.removes as readonly string[]).includes(c.action))}</form>
       <p class="quiet">${!!left.n && html`${t(z`另外还有 ${left.n} 项等你确认。`, many(left.n, e`1 more waits for your yes.`, e`${left.n} more wait for your yes.`))} `}<a href="/confirm">${left.n ? t('看全部，可以一起处理', 'See all of them on one page') : t('所有等你确认的内容都在这里', 'Everything that waits for your yes is here')}</a></p>`)
   }))
   r.post('/confirm/:id', ...posted(async (req, res, me) => {

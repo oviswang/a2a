@@ -48,9 +48,12 @@ export const HEADINGS: Record<string, string> = {
 export const heading = (key: string, zh: string): string => own(HEADINGS, key) ?? own(HEADINGS, zh) ?? zh
 
 /** Preview fields whose text we write. Everywhere else a sentence belongs to a person, even if it reads like one of ours. */
-export const OURS = new Set(['类型', '提醒', '谁能看到', 'counterexample_seen_by', 'name_seen_by', 'second_maintainer', 'runs_unasked', '评分规则', '标准内容', '盲评', '你的权限', '默认许可', '自动查找', '权限', '现有权限', '调整为', '影响', '再次加入', '说明', '原来', '改为', '立即停止', '备份', '操作', '有效期至', '可见范围', '注意', '形式', '方式', '结论', '结果', '你的裁定', '当前推荐', '交付方式', '资料变化', '复验日期', '原复验日期', '回退到', '理由给谁看', 'not_included', 'visible_during_review'])
+export const OURS = new Set(['类型', '提醒', '谁能看到', 'counterexample_seen_by', 'name_seen_by', 'second_maintainer', 'runs_unasked', 'works_at_once', '评分规则', '标准内容', '盲评', '你的权限', '默认许可', '自动查找', '权限', '现有权限', '调整为', '影响', '再次加入', '说明', '原来', '改为', '立即停止', '备份', '操作', '有效期至', '可见范围', '注意', '形式', '方式', '结论', '结果', '你的裁定', '当前推荐', '交付方式', '资料变化', '复验日期', '原复验日期', '回退到', '理由给谁看', 'not_included', 'visible_during_review'])
 /** Our words and sentences. {} is somebody's own text or a version and stays as it is; {t} is more of ours. */
 export const SAYS: Record<string, string> = {
+  '确认后，同事马上可以使用。它会标为“新方法，还没有经过验证”。两位同事用过并且说有效，才变成“已验证”。有人说不对，就自动暂停。价格、合同和公司规定这类正式内容不要这样留，请先交给维护人批准。': 'After your yes, colleagues can use it at once. It is marked as “new, not yet verified”. It becomes “proven” only when two colleagues used it and said that it worked. If somebody says that it is wrong, it is held automatically. Do not keep official things such as prices, contracts and company rules in this way. Have a maintainer approve them first.',
+  '组织里的所有成员': 'Everybody in the organization',
+  '确认后立即永久停用，所有人都不能再使用它，也不能恢复。已经拿到的副本收不回来。': 'After your yes it ends at once and for good. Nobody can use it any more, and it cannot be brought back. Copies that people already have cannot be called back.',
   // codes, after html.ts has turned them into its Chinese words
   '组织已暂停写入，目前只能收回权限。': 'The organization has paused writing. For now permissions can only be taken away.',
   故障: 'Problem', 想法: 'Idea', 安全问题: 'Security problem', '文字里有你或你组织的名字，或内部编号。': 'The text holds your name, that of your organization, or an internal number.', '你给 A2A.FUN 团队的反馈不受影响，可以另外撤回。以后的答复请到“等你处理的事”看，智能体可能不会再提醒。': 'What you told the A2A.FUN team is not affected. You can take it back separately. Look for the answers under “Waiting for you”: your agent may no longer tell you about them.',
@@ -216,6 +219,7 @@ export const sayEnvironment = (s: string): string => plain(sayingEnvironment(s))
 
 /** Operations that change something or are sensitive, by title. `commit_share` has its own on the page. */
 export const TITLES: Record<string, string> = {
+  让暂停的方法继续使用: 'Let a held method go on',
   创建组织: 'Create an organization', 接受邀请: 'Accept an invitation', 拒绝邀请: 'Decline an invitation', 邀请成员: 'Invite a member', 撤销邀请: 'Withdraw an invitation', 调整成员权限: 'Change a member\'s permissions', 移除成员: 'Remove a member', 退出组织: 'Leave an organization', 选择内容由谁维护: 'Choose who looks after an item', 调整组织开关: 'Change organization switches',
   申请注销组织: 'Request closure of the organization', 取消注销组织: 'Cancel closure of the organization', 为本次会话选择或换一个组织: 'Choose or switch the organization for this session', 启用已批准的组织会话: 'Start the approved organization session', 结束本次组织会话: 'End this organization session', 结束留下的组织会话: 'End an organization session that was left open', 停用一个客户端连接: 'Disconnect a client', 停止自动查找: 'Stop looking things up automatically',
   预览要共享的内容: 'Preview what will be shared', 用反例提出修改: 'Propose a change with a counterexample', 取消共享: 'Cancel sharing', 提交已确认的提案: 'Submit a confirmed proposal', 提交提案: 'Submit a proposal', 撤回提案: 'Withdraw a proposal', 处理提案: 'Decide on a proposal', 处理相互矛盾的依据: 'Settle contradicting evidence', 管理许可: 'Manage a license',

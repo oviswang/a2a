@@ -144,7 +144,7 @@ test('a use reported before the delivery arrives is linked when it does; a close
   assert.equal((await send(w, c, { event_id: 'e-p' })).status, 503)
   await mei.call('set_connector_state', { connector_id: c.id, action: 'resume' })
   assert.equal(await links(), 2, 'caught up on resume')
-  w.advance(1); await mei.call('set_connector_state', { connector_id: c.id, action: 'revoke' }); w.advance(1)
+  w.advance(1); await mei.confirmed('set_connector_state', { connector_id: c.id, action: 'revoke' }); w.advance(1)
   await use(zhou, { delivery: delivery() })
   assert.equal(await links(), 2)
   await rebuildFromReceipts(w.env, 'studio')
@@ -171,7 +171,7 @@ test('revocation and pauses are checked again when a stored event is applied', a
   assert.equal((await mei.call('get_deliveries')).deliveries.length, 1)
 
   assert.equal((await send(w, c, { event_id: 'e-4', delivery_id: 'd-9' })).status, 202)
-  await mei.call('set_connector_state', { connector_id: c.id, action: 'revoke' })
+  await mei.confirmed('set_connector_state', { connector_id: c.id, action: 'revoke' })
   await drainOutbox(w.env)
   assert.equal((await mei.call('get_deliveries')).deliveries.length, 1, 'in-flight events die with the approval')
   assert.equal((await send(w, c, { event_id: 'e-5' })).status, 401)

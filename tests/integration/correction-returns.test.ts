@@ -170,7 +170,7 @@ test('without a recorded use the answer is that it is unknown, never that nothin
 test('a newer version leaves running work on its own; a stopped one is refused at the next step; what somebody lost is neither named nor answered', async () => {
   const { w, mei, zhou } = await studio(); await put(w, 'cut@1'); const use_id = await use(zhou, 'cut@1'), issue_id = await wrong(zhou, use_id); w.advance(1); await put(w, 'cut@2'); await close(w, mei, issue_id, '边界已改', { fixed_ref: 'asset:cut@2' }); w.advance(1)
   const running = await zhou.call('suggest_assets', { task_kind: 'subtitle_check', explicit: true, in_progress_ref: 'cut@1' }); assert.equal(running.in_progress.ref, 'cut@1'); assert.equal((await w.sql('SELECT ref_rev FROM uses'))[0].ref_rev, 1); await use(zhou, 'cut@1')
-  await mei.call('suspend_version', { ref: 'cut@1', reason: 'critical_failure' }); await rejects(use(zhou, 'cut@1'), 'PRECONDITION')
+  await mei.confirmed('suspend_version', { ref: 'cut@1', reason: 'critical_failure' }); await rejects(use(zhou, 'cut@1'), 'PRECONDITION')
   const both = await zhou.call('my_affected_uses'); assert.deepEqual([both.uses.map((u: Obj) => u['ref']), both.to_recheck.length], [['asset:cut@1'], 2], 'stopped, and still to be looked at'); await looked(zhou, use_id, 'no_impact')
   await w.sql(`ALTER TABLE asset_versions DISABLE TRIGGER freeze_body`); await w.sql(`UPDATE asset_versions SET scope='restricted' WHERE asset_id='cut'`); await w.sql(`ALTER TABLE asset_versions ENABLE TRIGGER freeze_body`)
   assert.deepEqual(await old(zhou), []); await rejects(looked(zhou, use_id, 'corrected'), 'PRECONDITION')

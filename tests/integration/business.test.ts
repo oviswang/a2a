@@ -258,7 +258,7 @@ test('import commit: a person confirms, then all rows or none, under the same ru
   await rejects(mei.call('import_commit', {}, { intentId: pending.intent_id }), 'CONFLICT')
   assert.equal(await receipts(), before, 'one conflicting row stops all of them')
   const late = await preview(['k-1,story,d-30,1,1,accepted,r'])
-  await mei.call('set_connector_state', { connector_id: c.id, action: 'revoke' })
+  await mei.confirmed('set_connector_state', { connector_id: c.id, action: 'revoke' })
   await rejects(mei.call('import_commit', { import_id: late.import_id }), 'PRECONDITION')
   await rejects((await w.session('lin', 'claude_code', 'studio')).call('import_preview', { connector_id: c.id, format: 'csv', content: CSV }), 'FORBIDDEN')
 })

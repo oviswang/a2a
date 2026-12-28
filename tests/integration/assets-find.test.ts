@@ -35,7 +35,7 @@ test('same names in two orgs: search, reading, downloads and page positions stay
   for (const s of [b, zhou, later]) await rejects(s.call('search_assets', bad), 'INVALID')                 // other org, person, or session
   await rejects(a.call('search_assets', { ...bad, query: '别的' }), 'INVALID')
   await rejects(a.call('search_assets', { ...bad, cursor: 'xx' }), 'INVALID')
-  await (await w.session('mei', 'codex', 'studio')).call('suspend_version', { ref: 'page-3@1', reason: 'other' })
+  await (await w.session('mei', 'codex', 'studio')).confirmed('suspend_version', { ref: 'page-3@1', reason: 'other' })
   await rejects(a.call('search_assets', bad), 'INVALID')                                                    // rights changed
 })
 
@@ -236,10 +236,10 @@ test('approving a newer fact marks what rests on the old one for another look, a
   await put(w, { id: 'dep', kind: 'knowledge', title: '前提' }); await put(w, { id: 'knowledge', kind: 'knowledge', revision: 3, title: '规格第三版' })
   await w.sql(`INSERT INTO links(org_id,link_id,src_type,src_id,src_rev,dst_type,dst_id,dst_rev,relation,requirement,basis,created_by) VALUES ('studio','needs','asset','knowledge',3,'asset','dep',1,'depends_on','required','t','user_mei')`)
   assert.deepEqual((await state())[1], ['依据 knowledge@1 已有新版本 knowledge@3，待复核'])
-  await mei.call('suspend_version', { ref: 'dep@1', reason: 'other' })
+  await mei.confirmed('suspend_version', { ref: 'dep@1', reason: 'other' })
   assert.deepEqual((await state())[1], ['依据 knowledge@1 已有新版本 knowledge@2，待复核'])
   await w.sql(`UPDATE asset_versions SET status='suspended' WHERE asset_id='knowledge' AND revision=3`)
-  await mei.call('suspend_version', { ref: 'knowledge@2', reason: 'other' })
+  await mei.confirmed('suspend_version', { ref: 'knowledge@2', reason: 'other' })
   assert.deepEqual((await state())[2], [], 'once the newer one is stopped nothing is outdated')
   assert.deepEqual(await w.sql(`SELECT 1 FROM impact WHERE cause='superseded'`), [])
 })

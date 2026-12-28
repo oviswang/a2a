@@ -118,8 +118,14 @@ const registerOpportunity = defineOp<NewOpportunity, unknown>({
 
 const markContamination = defineOp<{ experiment_id: string; opportunity_id: string; reason: string }, unknown>({
   name: 'mark_contamination', title: '标记样本污染', scope: 'org', allow: [...KEEPERS], write: true,
-  description: 'Flag a registered task whose comparison is no longer clean, for example a member trained in W2 returning to W1 for similar work. The original group is kept and the main result still includes it; the summary adds a separate sensitivity analysis without it. Cannot be undone.',
+  description: 'Flag a registered task whose comparison is no longer clean, for example a member trained in W2 returning to W1 for similar work. The original group is kept and the main result still includes it; the summary adds a separate sensitivity analysis without it. Cannot be undone, so the person approves it on the trusted page.',
   input: obj({ experiment_id: code, opportunity_id: code, reason: str(300) }, ['experiment_id', 'opportunity_id', 'reason']),
+  confirmSometimes: true,
+  confirm: async (ctx, i) => {
+    clean(i.reason)
+    const o = await opportunity(ctx, i.experiment_id, i.opportunity_id)
+    return o['contaminated'] !== null ? null : { preview: { 试点任务: i.opportunity_id, 理由: i.reason, 说明: '确认后标为受到影响，不能取消。原来的分组和结果都保留。' } }
+  },
   handler: async (ctx, i) => {
     clean(i.reason)
     const o = await opportunity(ctx, i.experiment_id, i.opportunity_id)

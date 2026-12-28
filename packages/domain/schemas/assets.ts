@@ -4,7 +4,7 @@ import { opinionFields } from './capabilities.ts'
 import { inPassing } from './identity.ts'
 
 const kind = oneOf(...KINDS), versionStatus = oneOf('draft', 'candidate', 'verified', 'suspended', 'retired'), audience = describe(oneOf('org', 'restricted', 'callable'), 'callable: everybody finds it with its inputs and outputs, and only maintainers and reviewers read the steps.')
-const level = describe(oneOf('unverified', 'not_yet_approved', 'recorded', 'independent_human_review'), 'How well this is supported. recorded: approved, but no independent human review of this version alone that still stands.')
+const level = describe(oneOf('unverified', 'not_yet_approved', 'new_unproven', 'proven_by_use', 'recorded', 'independent_human_review'), 'How well this is supported. new_unproven: a colleague kept it and nobody has checked it yet, so take it only as a hint and never call it approved. proven_by_use: two colleagues used it and said that it worked, and nobody has checked it point by point. recorded: approved, but no independent human review of this version alone that still stands.')
 const reason = describe(str, 'Maintainers and owners only: why it is not usable, such as license_expired, not_effective_yet, review_contested or newer_version_suspended.')
 const author = describe(nullable(str), 'null: you may still review it. The author is shown after your own review.'), usable = describe(bool, 'false: do not start using it or recommend it.')
 const until = describe(nullable(str), 'The earliest end of the license, the content or the resource; null: no end.')
@@ -26,7 +26,7 @@ const sheet = obj({
   purpose: oneOf('share', 'change'), kind, title: str, payload, details, applicability, license_id: str, audience, export_allowed: bool, target_org: str, base_ref: nullable(ref), diff,
   license: obj({ license_id: str, label: str, purposes: arr(str), valid_until: nullable(time) }), readers: { anyOf: [oneOf('org', 'callable'), arr(str)] }, reviewer: nullable(str), visible_during_review: str, name_seen_by: describe(str, 'Who is told the name of the person who shares this. The person reads it before they confirm.'),
   source_ref: nullable(str), not_ready: problems, flags, hints: describe(arr(oneOf(...HINTS)), 'Worth telling the person before they confirm; none of it stops the proposal. goal_missing: no goal written. basis_missing: no fixed version named as source_ref, so a change of the specification will not list this for another look. tool_grant: the text asks for tools; it grants none. not_a_code: a task kind, language or market is not a short code such as end_card_check, zh or sg, so other agents are not told it and hardly find this; offer to write codes instead.'), duplicate_of: nullable(ref), similar, contradicts: arr(ref),
-}, { runs_unasked: describe(str, 'Only when the text holds a command that downloads a program and runs it without asking, such as npx -y. The person reads it before they confirm; tell them which command it is.'), change, regression_refs: describe(arr(ref), 'Known failures of the version this builds on and of earlier ones. The new version is approved only after each was tested again and passed.'), rollback_ref: ref, counterexample_seen_by: str,
+}, { runs_unasked: describe(str, 'Only when the text holds a command that downloads a program and runs it without asking, such as npx -y. The person reads it before they confirm; tell them which command it is.'), change, regression_refs: describe(arr(ref), 'Known failures of the version this builds on and of earlier ones. The new version is approved only after each was tested again and passed.'), rollback_ref: ref, counterexample_seen_by: str, works_at_once: describe(str, 'Only when colleagues can use it as soon as the person agreed, as a new method that nobody has checked. They read this before they say yes.'),
   second_maintainer: describe(str, 'Only when the person who shares is the only one here who could accept and approve it: what that means, and where to invite somebody. They read it before they confirm.'),
   replaces: describe(arr(obj({ title: describe(nullable(str), 'null: the person may no longer be allowed to read it.'), agreed: describe(bool, 'true: the person had said yes to it. That yes is void.') }, { since: describe(is(true), 'It ended after the person had said yes to this one.') })), 'Earlier previews of the same thing that were not handed in and that this one took the place of. The person reads it before they confirm.'),
   filled_in: describe(arr(oneOf('license_id', 'details.template_rev')), 'Values the caller left out and the service filled in. The person sees them marked.'),
@@ -34,12 +34,13 @@ const sheet = obj({
   earlier_rejections: describe(arr(obj({ reason_code: describe(nullable(reasonCode), 'null: none was recorded.'), date: day, same_content: describe(nullable(bool), 'true: the very same content. null: too old to tell.') })), 'Changes of the same baseline that were sent back before, without who or why in words. Ask the maintainer.') })
 const fields = describe(obj({ payload: describe(map(str), 'Every field of the payload and what belongs into it, as one text.'), details: map(obj({ required: bool, schema: describe(anyObject, 'JSON Schema of this field.') })), applicability: describe(map(str), 'What belongs into each list.') }), 'All fields of this kind.')
 const { notice: _, agreed_not_submitted, ...asked } = confirmation['properties'] as Record<string, Schema>
-const preview: Schema = describe(obj({ ...asked, preview: nullable(sheet), target_org_id: str, asset_id: str, base_revision: count, ready_for_review: bool, superseded_confirmations: count, next }, { notice: describe(str, 'Tell the person: that this took the place of an earlier preview, whose yes is void then, that an earlier one was handed in and stays, or that nobody else here can approve it yet.'), agreed_not_submitted: agreed_not_submitted!, fields: describe(fields, 'Only while something still has to be corrected.'), task_kinds_in_use: describe(arr(str), 'Only when none of the task kinds given is in use here: those that are, as far as you may see, the closest first, at most 60 and short codes only. If one means this same kind of work, preview again with it before you give the person the address.'), dropped: describe(arr(obj({ what: str, name: str })), 'Only after skill_md: what did not come along. Tell the person.') }),
+const { status: _status, confirm_url: _url, ...around } = asked
+const preview: Schema = describe(obj({ ...around, status: describe(oneOf('confirmation_required', 'yes_in_chat'), 'yes_in_chat: no page is needed. Do as next says.'), works_at_once: bool, preview: nullable(sheet), target_org_id: str, asset_id: str, base_revision: count, ready_for_review: bool, superseded_confirmations: count, next }, { confirm_url: str, page_url: describe(str, 'Only with yes_in_chat: the page for a person who would rather look there.'), notice: describe(str, 'Tell the person: that this took the place of an earlier preview, whose yes is void then, that an earlier one was handed in and stays, or that nobody else here can approve it yet.'), agreed_not_submitted: agreed_not_submitted!, fields: describe(fields, 'Only while something still has to be corrected.'), task_kinds_in_use: describe(arr(str), 'Only when none of the task kinds given is in use here: those that are, as far as you may see, the closest first, at most 60 and short codes only. If one means this same kind of work, preview again with it before you give the person the address.'), dropped: describe(arr(obj({ what: str, name: str })), 'Only after skill_md: what did not come along. Tell the person.') }),
   'A preview. Nothing is submitted until the person confirms on confirm_url and commit_share is called.')
 const HOLDS = { task_kinds: ['subtitle_check'], languages: ['zh'], markets: ['CN'] }, SKILL = { inputs: '字幕文件', steps: '逐条核对起止时间', outputs: '问题列表' }
 const SHOWN = { title: '字幕时间检查', payload: SKILL, applicability: HOLDS, audience: 'org', license_id: 'org-internal' }, DETAILS = { goal: '找出时间重叠的字幕', template_rev: 'skill-1', input_schema: { type: 'object' }, output_schema: { type: 'object' } }
 const previewData = {
-  ...confirmationExample, target_org_id: 'org_demo', asset_id: 'skill', base_revision: 1, ready_for_review: true, superseded_confirmations: 0, next: 'hints 只是提醒，不必为此重新预览。请本人打开 confirm_url，核对全部内容并确认。确认后再调用 commit_share。本人看完不想提交，就调用 cancel_share，内容会立即清除。',
+  ...confirmationExample, target_org_id: 'org_demo', asset_id: 'skill', base_revision: 1, ready_for_review: true, works_at_once: false, superseded_confirmations: 0, next: 'hints 只是提醒，不必为此重新预览。请本人打开 confirm_url，核对全部内容并确认。确认后再调用 commit_share。本人看完不想提交，就调用 cancel_share，内容会立即清除。',
   preview: { purpose: 'share', kind: 'skill', ...SHOWN, details: DETAILS, export_allowed: false, target_org: '示例工作室', base_ref: 'skill@1', diff: [{ field: 'payload.steps', before: '抽查', after: SKILL.steps }],
     license: { license_id: 'org-internal', label: '仅限组织内部使用', purposes: ['internal_production'], valid_until: null }, readers: 'org', reviewer: null, visible_during_review: '你和维护人', name_seen_by: '能查看这条内容的成员会看到这是你写的。需要检查它的人，交出自己的结论后才看到。组织导出的资料里也有你的名字。', source_ref: null, not_ready: [], flags: [], hints: ['basis_missing'], duplicate_of: null, similar: [], contradicts: [] },
 }
@@ -111,7 +112,7 @@ export const assetSchemas: Record<string, OpDoc> = {
     example: { input: { intent_id: 'intent_demo' }, data: { intent_id: 'intent_demo', status: 'cancelled', material_erased: true } },
   },
   commit_share: {
-    output: obj({ submission_id: str, status: describe(oneOf('submitted', 'accepted', 'approved', 'returned', 'rejected', 'withdrawn'), 'submitted while it waits for a decision. When the call is repeated later: what became of it.'), kind, asset_id: str, base_revision: count, audience, digest: str, submitted_at: time, notice: str }, { next, ref: describe(ref, 'The version that came of it.'), reason: describe(str, 'Why it was decided so, in the words of whoever decided.'), corrected_kind: describe(kind, 'It was sent back because it is of this kind.') }),
+    output: obj({ submission_id: str, status: describe(oneOf('submitted', 'in_use', 'proven', 'accepted', 'approved', 'returned', 'rejected', 'withdrawn'), 'in_use: colleagues can use it now, as a new method that nobody has checked. submitted while it waits for a decision. When the call is repeated later: what became of it.'), kind, asset_id: str, base_revision: count, audience, digest: str, submitted_at: time, notice: str }, { next, ref: describe(ref, 'The version that came of it.'), reason: describe(str, 'Why it was decided so, in the words of whoever decided.'), corrected_kind: describe(kind, 'It was sent back because it is of this kind.') }),
     example: { input: { intent_id: 'intent_demo' }, data: { submission_id: 'sub_demo', status: 'submitted', kind: 'skill', asset_id: 'skill', base_revision: 1, audience: 'org', digest: 'a'.repeat(64), submitted_at: '2026-12-24T08:05:00.000Z', notice: '已提交给审核人，还没有成为组织版本。', next: '现在等维护人决定是否接受。它会列在对方的“等你处理的事”里，不用另外通知。想提醒对方，也可以自己发这个地址，那样对方会知道这份内容是你提交的：https://api.a2a.fun/do/proposal/sub_demo' } },
   },
   list_submissions: { output: obj({ items: arr(obj(heading)) }, { previews: describe(arr(obj({ intent_id: str, action: str, state: oneOf('waiting', 'agreed', 'submitted', 'done', 'refused', 'expired', 'cancelled'), title: nullable(str), expires_at: time }, { confirm_url: str, submission_id: str, replaced_by: describe(str, 'Only if cancelled: the newer preview of the same thing that has its place. That one needs a yes of its own.') })),
@@ -124,13 +125,17 @@ export const assetSchemas: Record<string, OpDoc> = {
       diff: [{ field: 'payload.steps', before: '抽查', after: SKILL.steps }], compared_with: 'skill@1', not_ready: [] } },
   },
   withdraw_submission: {
-    output: obj({ submission_id: str, status: is('withdrawn') }),
+    output: obj({ submission_id: str, status: is('withdrawn') }, { notice: str }),
     example: { input: { submission_id: 'sub_demo', reason: 'shared_by_mistake' }, data: { submission_id: 'sub_demo', status: 'withdrawn' } },
   },
   resolve_submission: {
     output: obj({ submission_id: str, status: oneOf('accepted', 'returned', 'rejected'), version: int, corrected_kind: nullable(kind) }, {
       ref, version_status: is('candidate'), conflicts: describe(arr(obj({ with: ref, issue_ids: arr(str) })), 'Approved knowledge this one contradicts; settle with resolve_conflict.'), notice: str, skipped_readers: arr(str), readers_notice: str, next }),
     example: { input: { submission_id: 'sub_demo', expected_version: 1, decision: 'accept', reason: '方法清楚，已核对样本。' }, data: { submission_id: 'sub_demo', status: 'accepted', version: 2, corrected_kind: null, ref: 'skill@2', version_status: 'candidate', conflicts: [], notice: '已成为候选版本，通过独立真人复验后才能推荐。', next: '请一位没有参与制作的同事真正试用后检查，再由维护人批准：https://api.a2a.fun/do/version/skill@2' } },
+  },
+  let_method_go_on: {
+    output: obj({ ref, status: is('in_use'), notice: str }),
+    example: { input: { ref: 'skill@1', reason: '重新核对过三个样本，方法没有错。' }, data: { ref: 'skill@1', status: 'in_use', notice: '同事现在又能找到它。它仍然标为新方法，要重新验证。' } },
   },
   resolve_conflict: {
     output: obj({ kept: ref, suspended: arr(ref), usable: describe(bool, 'Whether the newest version of what was kept can be used now.') }, { notice: describe(str, 'Only when a standard was suspended: what that means for the checks measured by it.') }),
@@ -158,7 +163,7 @@ export const assetSchemas: Record<string, OpDoc> = {
     example: { input: { grant_id: 'grant_demo' }, data: { grant_ids: ['grant_demo'], status: 'revoked' } },
   },
   suspend_version: {
-    output: obj({ ref, status: is('suspended'), note: str }),
+    output: confirmable(obj({ ref, status: is('suspended'), note: str })),
     example: { input: { ref: 'skill@1', reason: 'critical_failure' }, data: { ref: 'skill@1', status: 'suspended', note: '已经读到、复制或下载到本地的内容无法远程收回。' } },
   },
 }

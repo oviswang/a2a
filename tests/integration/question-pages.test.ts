@@ -211,7 +211,7 @@ test('an answer whose method was stopped since says the same thing everywhere, a
   const { w, lin, ana, mei, as } = await studio(), id = await ask(lin, ASKED), path = `/do/question/${id}`, l = await as('lin')
   await ana.confirmed('handle_question', { question_id: id, version: 1, action: 'answer', outcome: 'already_answered', ref: 'skill@1', text: '第三步就是重叠检查。' }); assert.match(main(await l.open(path)), /已经有方法/)
   const offered = async () => (await (await as('ana')).open(path)).text.includes('（skill@1）</option>'); assert.equal(await offered(), true)
-  await mei.call('suspend_version', { ref: 'skill@1', reason: 'critical_failure' })
+  await mei.confirmed('suspend_version', { ref: 'skill@1', reason: 'critical_failure' })
   assert.equal(await offered(), false, 'nobody can answer with it'); const page = main(await l.open(path)); assert.doesNotMatch(page, /已经有方法|第三步|文字已清除/); assert.equal(page.split('已处理，目前没有你能查看的方法。').length, 3, 'where it stands, and what was answered')
   const [q] = (await (await w.session('lin', 'claude_code', 'studio')).call('my_feedback_receipts')).questions; assert.deepEqual([q.ref, q.entries.at(-1).outcome, q.entries.at(-1).text], [null, undefined, null])
 })

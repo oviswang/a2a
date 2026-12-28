@@ -240,7 +240,7 @@ const RECENT_DAYS = 180, MOST_USES = 50
  * This person's own recorded uses of a version, or of something that needs one, in which a reported problem was dealt with since: what changed, and whether they have looked at that work again.
  * A corrected version they may not read counts as none, in what is said and in what is listed. Those not looked at come first.
  */
-async function toRecheck(ctx: Ctx, use: string | null = null) {
+export async function toRecheck(ctx: Ctx, use: string | null = null, most = MOST_USES) {
   const rows = await ctx.tx.rows(`WITH RECURSIVE mine AS MATERIALIZED (SELECT *, ref_type||':'||ref_id||'@'||ref_rev AS ref FROM uses WHERE org_id=app_org() AND user_id=$1 AND NOT trial AND created_at>$4 AND ($5::text IS NULL OR use_id=$5)),
       need(ref,t,i,r) AS (SELECT DISTINCT ref, ref_type, ref_id, ref_rev FROM mine UNION SELECT n.ref, l.dst_type, l.dst_id, l.dst_rev FROM need n JOIN links l ON l.org_id=app_org() AND l.src_type=n.t AND l.src_id=n.i AND l.src_rev=n.r AND l.requirement='required'),
       closed AS MATERIALIZED (SELECT i.*, n.ref FROM need n JOIN issues i ON i.org_id=app_org() AND i.target_type=n.t AND i.target_id=n.i AND i.target_rev=n.r AND i.status='closed' AND i.issue_type<>'conflict' AND i.closed_at IS NOT NULL),
@@ -250,7 +250,7 @@ async function toRecheck(ctx: Ctx, use: string | null = null) {
     FROM mine u JOIN closed c ON c.ref=u.ref AND (u.env_id IS NULL OR c.env_id IN ('*',u.env_id)) LEFT JOIN seen s ON s.ref=c.fixed_ref
     LEFT JOIN LATERAL (SELECT * FROM use_rechecks r WHERE r.org_id=app_org() AND r.use_id=u.use_id AND r.issue_id=c.issue_id AND r.closed_at=c.closed_at ORDER BY r.id DESC LIMIT 1) k ON true
     WHERE u.created_at<=c.closed_at OR s.ref IS NOT NULL
-    GROUP BY 1,2,3,4,5,6,7,8 ORDER BY bool_or(k.id IS NULL) DESC, u.created_at DESC, u.use_id LIMIT ${MOST_USES}`, [...accessParams(ctx), new Date(ctx.now.getTime() - RECENT_DAYS * 86_400_000), use])
+    GROUP BY 1,2,3,4,5,6,7,8 ORDER BY bool_or(k.id IS NULL) DESC, u.created_at DESC, u.use_id LIMIT ${most}`, [...accessParams(ctx), new Date(ctx.now.getTime() - RECENT_DAYS * 86_400_000), use])
   const lost = new Map<string, boolean>(), fixes = new Map<string, Pick<Fixed, 'ref' | 'verified' | 'recommended'>>()
   for (const ref of new Set(rows.map((u) => u['ref'] as string))) lost.set(ref, await outOfReach(ctx, parseTarget(ref)))
   const known = rows.filter((u) => !lost.get(u['ref']))          // also when a part it needs is lost

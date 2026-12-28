@@ -34,7 +34,7 @@ test('the scope of a capability is shown to whoever reviews it, also for one of 
 test('a person who used a version that was stopped is told why, and nobody else is told anything', async () => {
   const { w, mei, zhou, kim } = await studio(); for (const id of ['cut', 'fade', 'mute']) await put(w, `${id}@1`)
   for (const id of ['cut', 'fade', 'mute']) await zhou.call('report_use', { explicit: true, ref: `${id}@1`, purpose: 'internal_production', task_alias: 'episode-8' })
-  await mei.call('suspend_version', { ref: 'cut@1', reason: 'wrong_content' }); await mei.call('suspend_version', { ref: 'fade@1', reason: 'rights_problem' }); await mei.call('suspend_version', { ref: 'mute@1', reason: 'other' })
+  await mei.confirmed('suspend_version', { ref: 'cut@1', reason: 'wrong_content' }); await mei.confirmed('suspend_version', { ref: 'fade@1', reason: 'rights_problem' }); await mei.confirmed('suspend_version', { ref: 'mute@1', reason: 'other' })
   const { uses } = await zhou.call('my_affected_uses', {}), said = Object.fromEntries(uses.map((u: { ref: string; message: string }) => [u.ref, u.message]))
   assert.match(said['asset:cut@1'], /内容有误/); assert.match(said['asset:fade@1'], /使用权/); assert.equal(said['asset:mute@1'], '这个版本已停用，请先不要继续使用。', 'nothing is made up where nothing was said')
   const e = await rejects(zhou.call('get_version', { ref: 'cut@1' }), 'PRECONDITION'); assert.match(e.message, /内容有误.*请不要继续使用/)

@@ -1,5 +1,5 @@
 /** Results of ops/pilot.ts. */
-import { arr, bool, count, describe, either, int, is, map, nullable, num, obj, oneOf, str, time, versionRef, type OpDoc, type Schema } from './types.ts'
+import { arr, bool, confirmable, count, describe, either, int, is, map, nullable, num, obj, oneOf, str, time, versionRef, type OpDoc, type Schema } from './types.ts'
 
 const amount: Schema = { type: 'number', minimum: 0 }
 const share: Schema = nullable({ type: 'number', minimum: 0, maximum: 1 })          // null: empty denominator, not zero
@@ -56,7 +56,7 @@ export const pilotSchemas: Record<string, OpDoc> = {
     },
   },
   mark_contamination: {
-    output: obj({ opportunity_id: str, arm: str, contaminated: describe(str, 'The reason given') }),
+    output: confirmable(obj({ opportunity_id: str, arm: str, contaminated: describe(str, 'The reason given') })),
     example: { input: { experiment_id: TRIAL, opportunity_id: TASK, reason: '完成人事先看过答案' }, data: { opportunity_id: TASK, arm: 'new', contaminated: '完成人事先看过答案' } },
   },
   record_result: {

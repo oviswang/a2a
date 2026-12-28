@@ -101,7 +101,7 @@ const GONE = { recommended: 'unverified', usable: false, read: false, level: 're
 const count = async (w: World) => (await w.sql(`SELECT (SELECT count(*) FROM reviews)::int AS reviews, (SELECT count(*) FROM audit_log WHERE action IN ('review.recorded','asset.approved','default.promote'))::int AS audit, (SELECT count(*) FROM asset_versions WHERE status='verified')::int AS verified`))[0]
 
 for (const [what, withdraw] of [
-  ['suspended', ({ ana, by }) => ana.call('suspend_version', { ref: by, reason: 'wrong_content' })],
+  ['suspended', ({ ana, by }) => ana.confirmed('suspend_version', { ref: by, reason: 'wrong_content' })],
   ['left without its license', ({ mei }) => mei.call('manage_license', { action: 'revoke', license_id: 'rule-only' })],
   ['vetoed', ({ bo, by }) => review(bo, { target: `asset:${by}`, env_id: undefined, rubric_ref: by, verdict: 'fail', hard_failure: true, cases: [{ id: 'c1', result: 'fail' }], reasons: '标准本身会放过提前泄露。' })],
   ['found critically wrong', ({ mei, by }) => mei.call('record_learning_event', { source: 'ci', event_id: 'e-1', target: `asset:${by}`, issue_type: 'wrong_rule', severity: 'critical', attempt_alias: 'a-1' })],
@@ -110,7 +110,7 @@ for (const [what, withdraw] of [
   ['left without something it requires', async ({ w, mei, ana, lin, by }) => {
     const basis = await add(lin, mei, share('knowledge', { title: '标准的依据' })); await review(ana, { target: `asset:${basis}`, env_id: undefined }); await mei.confirmed('approve_version', { ref: basis, reason: '通过' })
     await w.sql(`INSERT INTO links(org_id,link_id,src_type,src_id,src_rev,dst_type,dst_id,dst_rev,relation,requirement,basis,created_by) VALUES ('studio','l-basis','asset',$1,1,'asset',$2,1,'depends_on','required','依据它判断','user_mei')`, [idOf(by), idOf(basis)])
-    await mei.call('suspend_version', { ref: basis, reason: 'wrong_content' })
+    await mei.confirmed('suspend_version', { ref: basis, reason: 'wrong_content' })
   }],
 ] as [string, (s: Awaited<ReturnType<typeof resting>>) => Promise<unknown>][]) {
   test(`once the judgment is ${what}, nothing that rests on it is recommended until it is reviewed by another, and every place says the same`, async () => {
@@ -171,7 +171,7 @@ test('a pass by a judgment that was withdrawn can neither keep a dispute open no
   await review(ana, { rubric_ref: by }); await review(bo, { verdict: 'fail', cases: [{ id: 'c1', result: 'fail' }], reasons: '反转镜头误报。' })
   const ruling = { target: `capability:${CAP}@2`, sample_digest: 'sample-one', env_id: 'env-a', verdict: 'pass', reasons: '第一位的依据充分。' }, asked = await kim.call('adjudicate', ruling); await kim.approve(asked.intent_id)
   assert.equal(asked.status, 'confirmation_required')
-  await mei.call('suspend_version', { ref: by, reason: 'wrong_content' })
+  await mei.confirmed('suspend_version', { ref: by, reason: 'wrong_content' })
   await mei.confirmed('assign_maintainer', { type: 'asset', id: 'skill', user_id: 'user_ana' })
   // Both the ruling already shown and a new one: the pass it would confirm rests on nothing any more.
   await rejects(kim.call('adjudicate', {}, { intentId: asked.intent_id }), 'PRECONDITION'); await rejects(eva.call('adjudicate', ruling), 'PRECONDITION')
@@ -211,7 +211,7 @@ test('what took two reviewers is not restored by one, whether both reviews fell 
   for (const both of [true, false]) {
     const s = await crowd(), { mei, ana, bo, kim, status } = s, by = await rule(s)
     await review(ana, { rubric_ref: by, cases: KEY }); await review(bo, { cases: KEY, ...(both ? { rubric_ref: by } : {}) }); await mei.confirmed('set_default', change()); assert.equal(await status(), 'recommended')
-    await mei.call('suspend_version', { ref: by, reason: 'wrong_content' })
+    await mei.confirmed('suspend_version', { ref: by, reason: 'wrong_content' })
     const stopped = async () => assert.deepEqual([await status(), (await due(mei, `${CAP}@2`))?.due[0].code, (await unsupportedApprovals(s.w.url))![1]!.found], ['unverified', 'review_void', { [`capability:${CAP}@2`]: ['withdrawn'] }])
     await stopped()
     if (both) { await review(ana, { sample_digest: 'sample-two', cases: KEY }); await stopped(); await review(ana, { sample_digest: 'sample-two', cases: KEY }); await stopped(); await review(bo, { sample_digest: 'sample-three', cases: [{ id: 'easy', result: 'pass' }] }); await stopped() }
@@ -223,7 +223,7 @@ test('a judgment that waits for its own new review measures nothing new; what it
   const s = await crowd(), { mei, ana, bo, lin, zhou, status } = s, first = await rule(s, { title: '规则' })
   const fixed = await add(lin, mei, share('judgment', { asset_id: idOf(first), base_revision: 1, export_allowed: false, payload: { ...complete.judgment.payload, rubric: '改正后的标准：反转镜头也要看' } }))
   await review(ana, part(fixed, { rubric_ref: first })); await mei.confirmed('approve_version', { ref: fixed, reason: '改正错误' }); await review(ana, { rubric_ref: fixed }); await mei.confirmed('set_default', change())
-  await mei.call('suspend_version', { ref: first, reason: 'wrong_content' })      // the mistake that `fixed` corrects
+  await mei.confirmed('suspend_version', { ref: first, reason: 'wrong_content' })      // the mistake that `fixed` corrects
   assert.deepEqual([await status(), (await zhou.call('search_assets', { ref: fixed })).items[0].usable, (await due(mei, fixed)).due[0].code, (await due(mei, `${CAP}@2`)).due[0].code], ['recommended', false, 'review_void', 'rubric_changed'])
   await rejects(bo.call('record_review', opinion({ rubric_ref: fixed })), 'PRECONDITION')
   await review(bo, part(fixed, { rubric_ref: fixed })); assert.equal((await bo.call('record_review', opinion({ rubric_ref: fixed }))).status, 'confirmation_required', 'measured by its own text, it stands on its own')
@@ -233,7 +233,7 @@ test('a judgment that waits for its own new review measures nothing new; what it
 test('a ruling for a pass falls with that pass: the objection counts again until somebody passes that very sample and it is ruled on anew', async () => {
   const s = await crowd(), { mei, ana, bo, kim, eva, gil, status } = s, by = await rule(s), ruling = { target: `capability:${CAP}@2`, sample_digest: 'sample-one', env_id: 'env-a', verdict: 'pass', reasons: '第一位的依据充分。' }
   await review(ana, { rubric_ref: by }); await review(bo, { verdict: 'fail', cases: [{ id: 'c1', result: 'fail' }], reasons: '反转镜头误报。' }); await kim.confirmed('adjudicate', ruling); await mei.confirmed('set_default', change()); assert.equal(await status(), 'recommended')
-  await mei.call('suspend_version', { ref: by, reason: 'wrong_content' }); assert.equal(await status(), 'failed')
+  await mei.confirmed('suspend_version', { ref: by, reason: 'wrong_content' }); assert.equal(await status(), 'failed')
   await review(eva, { sample_digest: 'easy-sample' }); assert.equal(await status(), 'failed', 'an easier sample answers nothing')
   await review(eva); assert.notEqual(await status(), 'recommended'); await gil.confirmed('adjudicate', ruling); assert.equal(await status(), 'recommended')
 })
@@ -242,7 +242,7 @@ test('a capability that stops because of a part is listed under its own name, wi
   const s = await crowd(), { w, mei, ana, bo, lin, zhou, status } = s, by = await rule(s)
   const ref = await add(lin, mei, share('skill', { title: '单独评审过的部分' })); await review(ana, part(ref, { rubric_ref: by })); await mei.confirmed('approve_version', { ref, reason: '通过' })
   await mei.call('link_assets', { src: `capability:${CAP}@2`, dst: `asset:${ref}`, relation: 'depends_on', requirement: 'required', basis: '要用到它' }); await review(ana); await mei.confirmed('set_default', change()); assert.equal(await status(), 'recommended')
-  await mei.call('suspend_version', { ref: by, reason: 'wrong_content' }); assert.equal(await status(), 'unverified')
+  await mei.confirmed('suspend_version', { ref: by, reason: 'wrong_content' }); assert.equal(await status(), 'unverified')
   const whole = await due(mei, `${CAP}@2`); assert.deepEqual([whole.due[0].code, whole.due[0].needs, (await due(mei, ref)).due[0].code, await due(zhou, `${CAP}@2`)], ['part_void', [`asset:${ref}`], 'review_void', undefined])
   assert.deepEqual((await unsupportedApprovals(w.url))![1]!.found, { [`asset:${ref}`]: ['withdrawn'], [`capability:${CAP}@2`]: [`needs asset:${ref}`] })
   await review(bo, part(ref)); assert.deepEqual([await status(), await due(mei, `${CAP}@2`), (await unsupportedApprovals(w.url))![1]!.found], ['recommended', undefined, {}])

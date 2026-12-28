@@ -486,7 +486,7 @@ test('an evaluation is measured only by judgments its planner may use for this w
   const plan = await register([e], { repeats: 2, hard_gate_refs: ['judgment@1', 'my-gate@1'] }); await runAll(plan, e, useful, undefined, 2); await review(`capability:${CAP}`, e)
   assert.equal((await decision(e, 'simplify', plan)).disposition, 'simplify')
   const receipts = () => w.sql('SELECT count(*)::int AS n FROM eval_runs WHERE plan_id=$1', [plan]), kept = await receipts()
-  await mei.call('suspend_version', { ref: 'my-gate@1', reason: 'wrong_content' })
+  await mei.confirmed('suspend_version', { ref: 'my-gate@1', reason: 'wrong_content' })
   const d = await decision(e, 'simplify', plan); assert.equal(d.disposition, 'retest'); assert.deepEqual(d.downgraded_because, ['rubric_unfit']); assert.deepEqual(await receipts(), kept, 'the runs stay on record')
 })
 

@@ -1,0 +1,13 @@
+import { arr, bool, count, describe, nullable, obj, oneOf, str, type OpDoc } from './types.ts'
+
+const item = obj({ kind: str, ref: describe(str, 'Of a proposal, version, question or report, as other operations take it.'), group: describe(oneOf('decide', 'act', 'waiting'), 'decide: a decision that is on record as theirs. act: something to do or to help with. waiting: theirs, with somebody else now.'),
+  duty: describe(oneOf('yours', 'can_help'), 'can_help: several people may do it. Say that they could help, not that they have to.'), title: describe(str, 'As its author wrote it.'), why: str, url: describe(str, 'Where the person can do it.') })
+export const inboxSchemas: Record<string, OpDoc> = {
+  list_waiting: {
+    output: obj({ org: str, view: oneOf('all', 'decisions'), complete: describe(bool, 'false: not everything could be looked at. Then never say that there is nothing else.'), total: describe(nullable(count), 'null while not complete.'),
+      counts: nullable(obj({ decide: count, act: count, waiting: count })), items: arr(item), has_more: bool, note: str },
+    { confirmations: describe(obj({ count, url: str }), 'How many previews wait for their yes on the page. Not part of total.') }),
+    example: { input: { view: 'decisions' }, data: { org: '示例工作室', view: 'decisions', complete: true, total: 1, counts: { decide: 1, act: 0, waiting: 0 },
+      items: [{ kind: 'proposal', ref: 'sub_demo', group: 'decide', duty: 'yours', title: '字幕时间检查', why: '提交的人请你检查', url: 'https://a2a.example/do/proposal/sub_demo' }], has_more: false, note: '限定内容请在网页查看。' } },
+  },
+}

@@ -7,6 +7,7 @@ import { accessParams, refusesPurpose, requiredClosure, type Node } from '#domai
 import { caution } from '#domain/assets/caution.ts'
 import { sayStopped } from '#domain/attention.ts'
 import { sayWhyNot } from '#domain/assets/find.ts'
+import { heard } from '#domain/assets/first-use.ts'
 import { mayActAlone, onlyShortFacts, plain } from '#domain/lookup.ts'
 import { saidTo, toldAuthor } from '#domain/capabilities/outcome.ts'
 import { contested } from '#domain/capabilities/state.ts'
@@ -58,10 +59,10 @@ const reportUse = defineOp<{ ref: string; purpose: string; task_alias: string; e
       [ctx.org.id, id, m.type, m.id, m.revision, ctx.user.id, ctx.connection.id, ctx.connection.clientKind, i.env_id ?? null, i.task_alias, i.purpose, d?.project ?? null, d?.delivery_id ?? null, d?.revision ?? null, ctx.now, !!trial, repeat ?? null])
     if (d) await linkUses(ctx.tx, d)
     if (!i.explicit) await ctx.audit('use.automatic', `use:${id}`)      // recorded under the standing agreement, not on request
-    const checks = await checksOf(ctx.tx, m)
+    const checks = await checksOf(ctx.tx, m), fresh = !trial && m.type === 'asset' && !!await ctx.tx.one('SELECT 1 FROM asset_versions WHERE org_id=app_org() AND asset_id=$1 AND revision=$2 AND first_use_at IS NOT NULL AND proven_at IS NULL AND author_id<>$3', [m.id, m.revision, ctx.user.id])
     // Whether the delivery exists is not the caller's to learn by guessing ids.
     return { use_id: id, ref: i.ref, delivery: d ? 'recorded' : 'not_given', verified: false, trial: !!trial, ...(repeat ? { possible_repeat_of: repeat } : {}), checks_to_record: checks,
-      note: [trial ? '已登记为试用。这个版本批准之前，不计入复用。' : '已登记采用。是否合格以业务验收和独立评审为准。', ...(against ? [against.notice] : []), '日常登记不会自动进入试点复用率，只有事先登记的任务才计入。', ...(checks.length ? [`有 ${checks.length} 项人工检查还没有记录，确认后请逐项登记。`] : [])].join('') }
+      note: [trial ? '已登记为试用。这个版本批准之前，不计入复用。' : '已登记采用。是否合格以业务验收和独立评审为准。', ...(against ? [against.notice] : []), ...(fresh ? ['这是新方法，还没有经过验证。工作做完后，请用一句话问本人这次合不合用，再用 give_feedback 的 outcome 告诉 A2A。本人没有回答就算了。'] : []), '日常登记不会自动进入试点复用率，只有事先登记的任务才计入。', ...(checks.length ? [`有 ${checks.length} 项人工检查还没有记录，确认后请逐项登记。`] : [])].join('') }
   },
 })
 
@@ -73,14 +74,15 @@ const recordCheckpointOp = defineOp<NewCheckpoint, unknown>({
   handler: recordCheckpoint,
 })
 
-const giveFeedback = defineOp<{ use_id: string; note: string; issue_id?: string; issue_type?: string; counterexample?: Record<string, Json>; export_allowed?: boolean }, unknown>({
+const giveFeedback = defineOp<{ use_id: string; outcome?: 'worked' | 'wrong'; note?: string; issue_id?: string; issue_type?: string; counterexample?: Record<string, Json>; export_allowed?: boolean }, unknown>({
   name: 'give_feedback', title: '反馈使用结果', scope: 'org', write: true,
-  description: "Attach a note, and if possible a reproducible counterexample, to one of the caller's own uses. Show the person the exact note and counterexample and send them only after a yes, unless this client shows them itself before they leave. There is no page for this and no way to take it back: maintainers who may see that version read it at once, without the sender's name. A counterexample or an issue_type also opens or joins an issue, and issue_id is returned: my_feedback_receipts then shows what became of it. A plain note opens none. Feedback changes nothing by itself: a fix still goes through a proposal and independent review.",
-  input: obj({ use_id: code, note: str(2000), export_allowed: { type: 'boolean', description: 'Only true if the person agreed this may leave the organization in an export. Default false.' },
+  description: "Say how one of the caller's own uses went. outcome, when the person says so: worked, or wrong. A method marked as new becomes proven when two colleagues say that it worked, and one wrong holds it back at once until its author or a maintainer looked. Ask in one short sentence after the work; their answer is enough, never your own judgment. Or attach a note, and if possible a reproducible counterexample. Show the person the exact note and counterexample and send them only after a yes, unless this client shows them itself before they leave. There is no page for this and no way to take it back: maintainers who may see that version read it at once, without the sender's name. A counterexample or an issue_type also opens or joins an issue, and issue_id is returned: my_feedback_receipts then shows what became of it. A plain note opens none. Feedback changes nothing by itself: a fix still goes through a proposal and independent review.",
+  input: obj({ use_id: code, outcome: { enum: ['worked', 'wrong'], description: 'Only what the person said about this use. wrong: the method itself is wrong or does harm, not merely that it did not fit this work.' }, note: { ...str(2000), description: 'Needed without outcome. With wrong: in one sentence what is wrong, if the person says it.' }, export_allowed: { type: 'boolean', description: 'Only true if the person agreed this may leave the organization in an export. Default false.' },
     issue_type: { type: 'string', pattern: '^[a-z0-9][a-z0-9_-]{0,59}$', description: 'Stable short code of the problem, e.g. boundary_false_positive. The same code on the same version is one issue. Leave out if unsure.' },
     issue_id: { ...code, description: 'Only when the person says that a problem they reported is still there: its id from my_feedback_receipts. Opens it again.' },
-    counterexample: obj({ input: {}, expected: {}, observed: {} }, ['input', 'expected']) }, ['use_id', 'note']),
+    counterexample: obj({ input: {}, expected: {}, observed: {} }, ['input', 'expected']) }, ['use_id']),
   handler: async (ctx, i) => {
+    if (i.note === undefined && !i.outcome) fail('INVALID', '请写一句反馈，或者说明这次合不合用。')
     clean({ note: i.note, counterexample: i.counterexample })
     if (i.counterexample && JSON.stringify(i.counterexample).length > 8000) fail('INVALID', '反例过大，请只保留能复现问题的部分。')
     if (i.issue_type === 'conflict') fail('INVALID', '依据互相矛盾时，请提交修订建议并附上反例，由维护者判断。')
@@ -88,13 +90,14 @@ const giveFeedback = defineOp<{ use_id: string; note: string; issue_id?: string;
     if (!u) return notFound()
     const again = i.issue_id ? await ctx.tx.one('SELECT i.* FROM issues i WHERE i.org_id=app_org() AND i.issue_id=$1 AND EXISTS (SELECT 1 FROM learning_events_now e WHERE e.org_id=i.org_id AND e.issue_id=i.issue_id AND e.reported_by=$2)', [i.issue_id, ctx.user.id]) ?? notFound() : null
     if (again && (again['target_type'] !== u['ref_type'] || again['target_id'] !== u['ref_id'] || again['target_rev'] > u['ref_rev'])) fail('PRECONDITION', '这次使用的不是出问题的那份内容，或者比它更旧。请换成对应的 use_id。')
-    const id = newId('fb'), type = again?.['issue_type'] ?? i.issue_type
-    await ctx.tx.run('INSERT INTO feedback(org_id,feedback_id,use_id,note,counterexample,export_allowed,author_id,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
-      [ctx.org.id, id, i.use_id, i.note, i.counterexample ?? null, i.export_allowed ?? false, ctx.user.id, ctx.now])
+    const id = newId('fb'), type = again?.['issue_type'] ?? i.issue_type ?? (i.outcome === 'wrong' && !i.counterexample ? 'said_to_be_wrong' : undefined)
+    await ctx.tx.run('INSERT INTO feedback(org_id,feedback_id,use_id,note,counterexample,export_allowed,author_id,created_at,outcome) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+      [ctx.org.id, id, i.use_id, i.note ?? '', i.counterexample ?? null, i.export_allowed ?? false, ctx.user.id, ctx.now, i.outcome ?? null])
     // The issue refers to the feedback; the text stays in one place, and the use_id, which leads back to a person, stays out. Without a code nobody has said that two reports are the same problem.
     const issue = i.counterexample || type ? await recordLearning(ctx, { source: 'feedback', eventId: id, target: { type: u['ref_type'], id: u['ref_id'], revision: u['ref_rev'] }, envId: u['env_id'] ?? again?.['env_id'], again: again?.['issue_id'],
       issueType: type ?? 'counterexample', severity: 'normal', attemptAlias: `use-${sha256(u['repeat_of'] ?? i.use_id).slice(0, 16)}`, trait: again?.['trait'] ?? (type ? undefined : id), evidence: { reproducer_ref: `feedback:${id}` } }) : null
-    return { feedback_id: id, use_id: i.use_id, export_allowed: i.export_allowed ?? false, issue_id: issue?.issue_id ?? null }
+    const now = i.outcome ? await heard(ctx, u, i.outcome) : null
+    return { feedback_id: id, use_id: i.use_id, export_allowed: i.export_allowed ?? false, issue_id: issue?.issue_id ?? null, ...(now ? { method_now: now, notice: now === 'held' ? '已经暂停，同事不会再用到它。作者和维护人会看到。' : '至少两位同事都说有效，它现在标为“已验证”。' } : {}) }
   },
 })
 
@@ -120,7 +123,7 @@ const listFeedback = defineOp<{ ref?: string; feedback_id?: string; cursor?: str
       [await seenInFull(ctx, used), i.ref ?? null, i.feedback_id ?? null, at, after])
     const page = rows.slice(0, limit), last = page.at(-1)
     return {
-      feedback: page.map((f) => ({ feedback_id: f['feedback_id'], ref: methodString(f['ref_type'], f['ref_id'], f['ref_rev']), env_id: f['env_id'], trial: f['trial'], note: f['note'], counterexample: f['counterexample'],
+      feedback: page.map((f) => ({ feedback_id: f['feedback_id'], ref: methodString(f['ref_type'], f['ref_id'], f['ref_rev']), env_id: f['env_id'], trial: f['trial'], note: f['note'], ...(f['outcome'] ? { outcome: f['outcome'] } : {}), counterexample: f['counterexample'],
         issue_id: f['issue_id'], issue_status: f['issue_status'], export_allowed: f['export_allowed'], created_at: f['created_at'].toISOString() })),
       ...(rows.length > limit && last ? { next_cursor: encodeCursor([last['at_text'], last['feedback_id']]) } : {}),
     }
@@ -165,8 +168,15 @@ const createConnector = defineOp<NewConnector, unknown>({
 
 const setConnectorState = defineOp<{ connector_id: string; action: 'pause' | 'resume' | 'revoke' | 'rotate' }, unknown>({
   name: 'set_connector_state', title: '暂停、恢复、换密钥或撤销业务连接', scope: 'org', allow: ['owner'], write: true, allowWhenPaused: true,
-  description: "Owner control over one business connection. pause: refuse new events, keep what waits. resume: continue, including what waited. rotate: the old key stops working at once and the owner reads the new one on the trusted page. revoke: permanent, and events not yet applied are discarded. Records already applied stay.",
+  description: "Owner control over one business connection. pause: refuse new events, keep what waits. resume: continue, including what waited. rotate: the old key stops working at once and the owner reads the new one on the trusted page. revoke: permanent, approved by the owner on the trusted page, and events not yet applied are discarded. Records already applied stay.",
   input: obj({ connector_id: code, action: { type: 'string', enum: ['pause', 'resume', 'revoke', 'rotate'] } }, ['connector_id', 'action']),
+  confirmSometimes: true,
+  confirm: async (ctx, { connector_id: id, action }) => {
+    if (action !== 'revoke') return null
+    const c = await ctx.tx.one(`SELECT status, (SELECT count(*)::int FROM receipt_events e WHERE e.org_id=app_org() AND e.connector_id=$1 AND e.state='received') AS waiting FROM connector_grants WHERE org_id=app_org() AND connector_id=$1`, [id])
+    if (!c) return notFound()
+    return c['status'] === 'revoked' ? null : { preview: { 业务连接: id, 未处理的记录: c['waiting'], 说明: '确认后永久撤销，不能恢复。还没有处理的业务记录会被丢弃，已经登记的保留。只想先停一下，请改用暂停。' } }
+  },
   handler: async (ctx, { connector_id: id, action }) => {
     // Closing must always work; opening needs a session known to belong to this org alone.
     if ((action === 'resume' || action === 'rotate') && !ctx.org.trusted) fail('UNTRUSTED_SESSION', UNTRUSTED)
