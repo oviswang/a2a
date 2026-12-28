@@ -65,11 +65,13 @@ for (const [lang, t] of Object.entries(WORDS)) test(`phone, ${lang}: join and ag
 
   await page.goto(`${s.origin}/signed-in`); await pass(); await page.locator('a[href="/connections"]').click(); await pass()
   assert.ok((await page.locator('main').textContent()).includes(t.on))
-  await page.getByRole('button', { name: t.off }).click(); await page.getByRole('button', { name: t.back }).waitFor(); assert.equal((await me()).body['data'].connection.automatic_lookup.agreed, false)
-  await page.getByRole('button', { name: t.back }).click(); await page.getByRole('button', { name: t.off }).waitFor(); assert.equal((await me()).body['data'].connection.automatic_lookup.agreed, true)
+  // The switch off is one tap away, below the agent it belongs to.
+  const manage = async () => page.locator('.facts', { has: page.locator('input[name=connection]') }).locator('summary').first().click()
+  assert.equal(await page.getByRole('button', { name: t.off }).isVisible(), false); await manage(); await pass(); await page.getByRole('button', { name: t.off }).click(); await page.getByRole('button', { name: t.back }).waitFor(); assert.equal((await me()).body['data'].connection.automatic_lookup.agreed, false)
+  await page.getByRole('button', { name: t.back }).click(); await page.getByText(t.on).waitFor(); assert.equal((await me()).body['data'].connection.automatic_lookup.agreed, true)
   if (process.env['SHOTS']) await page.screenshot({ path: `${process.env['SHOTS']}/connections-${lang}.png`, fullPage: true })
   // Ending it for good takes a second tap, on words that say what it means.
-  assert.equal(await page.getByRole('button', { name: t.really }).isVisible(), false); await page.locator('summary', { hasText: t.end }).click(); await pass(); assert.equal((await me()).status, 200)
+  assert.equal(await page.getByRole('button', { name: t.really }).isVisible(), false); await manage(); await page.locator('summary', { hasText: t.end }).click(); await pass(); assert.equal((await me()).status, 200)
   await page.getByRole('button', { name: t.really }).click(); await page.getByText(t.none).waitFor(); await pass(); assert.equal((await me()).status, 401)
   assert.deepEqual(problems, []); await ctx.close()
 })
@@ -132,7 +134,7 @@ for (const lang of ['zh', 'en'] as const) test(`360 px, ${lang}: every button of
   const ctx = await browser.newContext({ viewport: { width: 360, height: 740 }, locale: WORDS[lang].locale, isMobile: true, hasTouch: true }), page = await ctx.newPage()
   await w.sql(`UPDATE orgs SET auto_suggest=true WHERE id='studio'`); await w.connect('mei', 'claude_code', { singleOrg: 'studio', autoLookup: true })
   await page.goto(`${s.origin}/login?next=/connections`); await page.locator('button[name=person][value=mei]').click(); await page.goto(`${s.origin}/connections`)
-  const change = async (from: string, to: string) => { await page.locator(`button[value=${from}]`).first().click(); await page.locator(`button[value=${to}]`).first().waitFor() }
+  const change = async (from: string, to: string) => { await ends(); await page.locator(`button[value=${from}]`).first().click(); await page.locator(`button[value=${to}]`).first().waitFor({ state: 'attached' }) }
   const ends = async () => { for (const d of await page.locator('details').all()) await d.evaluate((e: any) => { e.open = true }) }
   await ends(); assert.ok(await page.locator('button[value=off]').count() && await page.locator('button[value=org_off]').count() && await page.locator('button[value=disconnect]').first().isVisible()); assert.deepEqual(await page.evaluate(OVERFLOW), [])
   await change('off', 'on'); await change('org_off', 'org_on'); await ends(); assert.deepEqual(await page.evaluate(OVERFLOW), []); await ctx.close()
