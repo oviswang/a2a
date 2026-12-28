@@ -241,13 +241,24 @@ test('answered between two looks of one page: the page says that something chang
   const p = await between(() => w.sql(`UPDATE questions SET status='answered', settled=true WHERE question_id=$1`, [id])); assert.deepEqual([p.status, /内容刚刚有变化/.test(p.text)], [409, true]); assert.equal((await a.open(path)).status, 200)
 })
 
+test('an answer is sent with what the chosen outcome takes, whatever else was filled in before', async () => {
+  const { w, lin, as } = await studio(), a = await as('ana')
+  for (const [fields, sent] of [[{ outcome: 'other_name', ref: 'skill@1', name: '重叠', text: '不会显示的说明' }, ['重叠', null]], [{ outcome: 'already_answered', ref: 'skill@1', name: '重叠', text: '看第二步' }, [null, '看第二步']], [{ outcome: 'condition_corrected', ref: 'skill@1', name: '重叠' }, [null, null]], [{ outcome: 'no_conclusion', ref: 'skill@1', name: '重叠', text: '还没有' }, [null, '还没有']]] as const) {
+    const id = await ask(lin, `Which rule covers ${fields.outcome}?`), look = await press(a, await a.open(`/do/question/${id}`), 'answer', fields); assert.equal(look.status, 200, main(look))
+    if (!sent[0]) assert.doesNotMatch(main(look), /重叠/); if (!sent[1]) assert.doesNotMatch(main(look), /不会显示的说明/)
+    const done = await press(a, look, 'confirm'); assert.equal(done.status, 200, main(done)); const [e] = await w.sql(`SELECT * FROM question_events WHERE question_id=$1 ORDER BY id DESC LIMIT 1`, [id]); if (sent[1]) assert.match(JSON.stringify(e), new RegExp(sent[1])); else assert.doesNotMatch(JSON.stringify(e), /不会显示的说明/)
+  }
+  // What is missing for the chosen one is still asked for.
+  const id = await ask(lin, 'Which rule covers names?'), no = await press(a, await a.open(`/do/question/${id}`), 'answer', { outcome: 'other_name', ref: 'skill@1', text: 'x' }); assert.equal(no.status, 422); assert.match(main(no), /name="name"[^>]*aria-invalid/)
+})
+
 test('a keeper is asked first whether there is a method: three forms, one in sight, and every state has one thing to do', async () => {
   const { w, lin, ana, as } = await studio(), id = await ask(lin, ASKED), path = `/do/question/${id}`, [a, l] = [await as('ana'), await as('lin')], green = (p: Page) => [...main(p).replace(/<details[^]*?<\/details>/g, '').matchAll(/<button name="step" value="(\w+)">|<a class="button" href="([^"]+)"/g)].map((m) => m[1] ?? m[2])
   let page = await a.open(path); const ways = /<div class="ways">[^]*/.exec(main(page))![0]
   assert.match(main(page), /<h1>请答复这个问题<\/h1>/); assert.match(ways, /<legend>有现成的方法吗？<\/legend>/); assert.deepEqual([...ways.matchAll(/name="way" value="(\w+)"( checked)?>/g)].map((m) => [m[1], m[2]]), [['yes', undefined], ['no', undefined], ['ask', undefined]])
   // Each answer has its own form with its own green button and its name, so that a browser without :has can do everything as well.
   assert.deepEqual([...ways.matchAll(/<div class="way-(\w+)"><h3>([^<]+)<\/h3><form/g)].map((m) => [m[1], m[2]]), [['yes', '已经有方法'], ['no', '还没有方法'], ['ask', '问题还不清楚，先追问']]); assert.deepEqual(green(page), ['answer', 'answer', 'ask'])
-  for (const x of ['yes', 'no', 'ask']) assert.ok(CSS.includes(`.ways:not(:has([value=${x}]:checked)) .way-${x}`), x)
+  for (const x of ['yes', 'no', 'ask']) assert.ok(CSS.includes(`.ways:not(:has([name=way][value=${x}]:checked)) .way-${x}`), x)
   const part = (x: string) => new RegExp(`<div class="way-${x}">([^]*?)</form>`).exec(ways)![1]!; assert.deepEqual([...part('yes').matchAll(/name="outcome" value="(\w+)"/g)].map((m) => m[1]), ['already_answered', 'other_name', 'condition_corrected']); assert.deepEqual([...part('no').matchAll(/name="outcome" value="(\w+)"/g)].map((m) => m[1]), ['no_conclusion', 'conflict']); assert.doesNotMatch(part('no'), /name="ref"/); assert.doesNotMatch(part('ask'), /outcome|name="ref"/)
   // What came back, refused or to be changed, is the one in sight.
   const shown = (p: Page) => /name="way" value="(\w+)" checked/.exec(main(p))?.[1]; page = await press(a, await a.open(path), 'answer', { outcome: 'conflict', text: '' }); assert.equal(shown(page), 'no'); assert.match(main(page), /value="conflict" required checked/); assert.equal(shown(await press(a, await press(a, await a.open(path), 'ask', { text: '哪一集？' }), 'edit')), 'ask'); assert.equal(shown(await press(a, await press(a, await a.open(path), 'answer', { outcome: 'already_answered', ref: 'skill@1' }), 'edit')), 'yes')

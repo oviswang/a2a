@@ -29,7 +29,7 @@ export function teamPages(env: Env, kit: PageKit): express.Router {
   const words = (res: Response) => TEAM[langOf(res)]
   /** On a page of another language ours stands in English and says so. The frame around it keeps the language of the reader. */
   const inEnglish = (res: Response) => !['zh', 'en'].includes(tagOf(res))
-  const show = (res: Response, me: WebSession, title: string, body: Html, o: { status?: number; script?: boolean } = {}) =>
+  const show = (res: Response, title: string, body: Html, o: { status?: number; script?: boolean } = {}) =>
     kit.send(res, inEnglish(res) ? html`<span lang="en" dir="ltr">${title}</span>` : title, html`${inEnglish(res) ? html`<div lang="en" dir="ltr">${body}</div>` : body}`, o)
   const warning = (text: string | undefined) => text && html`<p class="warn" role="alert" tabindex="-1" autofocus>${text}</p>`
   const why = (res: Response, e: NotDone): string => {
@@ -79,8 +79,8 @@ export function teamPages(env: Env, kit: PageKit): express.Router {
       ${more(w.task(task, of.length), html`${of.map((x) => report(res, x, reports))}`)}
       ${more(w.drop, html`${form(html`${tied}<div class="actions"><button class="plain" name="step" value="rewrite">${w.rewrite}</button></div>`)}${form(html`${tied}<div class="actions"><button class="plain" name="step" value="more">${w.example}</button><button class="plain" name="step" value="declined">${w.no}</button></div>`)}`)}</section>` }
     const halts = main === 'stop' ? stop.slice(1) : stop, runs = main === 'live' ? live.slice(1) : live
-    show(res, me, main === 'report' ? w.left(units.length) : main === 'stop' ? w.stopTitle : main === 'live' ? w.liveTitle(live[0]![0]) : w.title, html`${warning(o.notice)}
-      ${main === 'report' ? one() : main === 'stop' ? html`${halt(stop[0]!, true)}${!!units.length && html`<p class="links">${goes(1, w.to(units.length))}</p>`}` : main === 'live' ? isIt(live[0]!, true) : html`<p>${w.nothing}</p>${env.platformFeedback === 'on' ? html`<p>${w.over}</p>` : html`<p class="muted">${w.notAccepting}</p>`}`}
+    show(res, main === 'report' ? w.left(units.length) : main === 'stop' ? w.stopTitle : main === 'live' ? w.liveTitle(live[0]![0]) : w.nothing, html`${warning(o.notice)}
+      ${main === 'report' ? one() : main === 'stop' ? html`${halt(stop[0]!, true)}${!!units.length && html`<p class="links">${goes(1, w.to(units.length))}</p>`}` : main === 'live' ? isIt(live[0]!, true) : env.platformFeedback === 'on' ? html`<p>${w.over}</p>` : html`<p class="muted">${w.notAccepting}</p>`}
       ${!!halts.length && more(`${w.stop}（${halts.length}）`, html`${halts.map((x) => halt(x, false))}`)}
       ${(rest.length > 1 || isTicked(rest)) && more(w.several, choose(rest), isTicked(rest))}
       ${!!runs.length && more(w.others(runs.length), html`${runs.map((x) => isIt(x, false))}`)}
@@ -101,7 +101,7 @@ export function teamPages(env: Env, kit: PageKit): express.Router {
   /** An answer in words: another example, or not now. */
   function sayPage(res: Response, me: WebSession, c: Chosen, what: string, was = '', e?: NotDone): void {
     const w = words(res)
-    show(res, me, what === 'declined' ? w.noTitle : w.exampleTitle, html`${warning(e && why(res, e))}${chosenAbove(res, c)}${form(html`${about(me, idsOf(c), c.state)}<input type="hidden" name="what" value="${what}">
+    show(res, what === 'declined' ? w.noTitle : w.exampleTitle, html`${warning(e && why(res, e))}${chosenAbove(res, c)}${form(html`${about(me, idsOf(c), c.state)}<input type="hidden" name="what" value="${what}">
       <label class="field">${w.note}<textarea name="note" rows="3" maxlength="300">${was}</textarea><small>${w.noteBelow}</small></label>${c.people === 'several' && html`<p class="note">${w.noteSeveral}</p>`}
       <p class="muted">${w.reads[what]}</p><div class="actions"><button name="step" value="say">${w.send}</button>${unchosen(res)}</div>${beware(res)}`)}`, e ? { status: statusOf(e) } : {})
   }
@@ -110,7 +110,7 @@ export function teamPages(env: Env, kit: PageKit): express.Router {
   const isSecurity = (c: Chosen) => c.reports.some((x) => x.kind === 'security') || !!taskOf(c)?.includes('-S')
   function planPage(res: Response, me: WebSession, c: Chosen, was: (name: string) => string = () => '', o: { status?: number; notice?: string } = {}): void {
     const w = words(res), task = taskOf(c)
-    show(res, me, task ? w.rewrite : w.planTitle, html`${warning(o.notice)}<p>${task ? w.rewriting : w.planAbove}</p>${chosenAbove(res, c)}${form(html`${about(me, idsOf(c), c.state)}<label class="field">${w.goal}<textarea name="goal" rows="5" maxlength="1000" required>${was('goal')}</textarea></label>
+    show(res, task ? w.rewrite : w.planTitle, html`${warning(o.notice)}<p>${task ? w.rewriting : w.planAbove}</p>${chosenAbove(res, c)}${form(html`${about(me, idsOf(c), c.state)}<label class="field">${w.goal}<textarea name="goal" rows="5" maxlength="1000" required>${was('goal')}</textarea></label>
       <label class="field">${w.limit}<input type="text" name="limit" inputmode="numeric" maxlength="2" autocomplete="off" required value="${was('limit') || '4'}"></label>${!isSecurity(c) && !task && tick('secret', w.secret, was('secret'))}
       <div class="actions"><button name="step" value="order">${w.next}</button>${unchosen(res)}</div>${beware(res)}`)}`, o)
   }
@@ -119,7 +119,7 @@ export function teamPages(env: Env, kit: PageKit): express.Router {
     const w = words(res), begun = 'already' in of ? of : undefined, again = 'already' in of ? undefined : taskOf(of), security = 'already' in of ? of.task!.includes('-S') : isSecurity(of) || field(req, 'secret') === 'yes', text = w.order({ goal: field(req, 'goal').trim(), limit: String(Number(field(req, 'limit'))), commit: env.commit, security })
     /** Above the text, which scrolls in a box of its own. The sentence after the button says what comes next, and once it is copied says that too. */
     const copy = html`<div class="actions"><button type="button" data-copy="order" data-done="${w.isCopied}">${w.copy}</button></div><p id="order-next" role="status" data-done="${w.copiedNext}">${w.paste}</p>`, pre = html`<pre id="order" class="copy" tabindex="0">${text}</pre>`, script = html`<script src="/assets/copy.js" defer></script>`, last = begun || again, kept = (body: Html) => form(html`${about(me, idsOf(of as Chosen), (of as Chosen).state)}${['goal', 'limit', 'secret'].map((n) => html`<input type="hidden" name="${n}" value="${field(req, n)}">`)}${body}`), edit = html`<button class="plain" name="step" value="edit">${w.edit}</button>`
-    show(res, me, last ? w.orderTitle : w.lookTitle, html`${begun ? html`<p class="warn" role="alert">${begun.already ? w.already(begun.task!) : w.written(begun.task!)}</p>` : html`<p>${again ? w.rewritten(again) : w.orderAbove}</p>`}${security && html`<p class="note">${w.orderSecurity}</p>`}
+    show(res, last ? w.orderTitle : w.lookTitle, html`${begun ? html`<p class="warn" role="alert">${begun.already ? w.already(begun.task!) : w.written(begun.task!)}</p>` : html`<p>${again ? w.rewritten(again) : w.orderAbove}</p>`}${security && html`<p class="note">${w.orderSecurity}</p>`}
       ${last && copy}${pre}${last && html`<p class="muted">${w.writtenAbove}</p>`}${begun ? html`<div class="actions">${back(res, w.back)}</div>` : kept(html`<div class="actions">${!again && html`<button name="step" value="start">${w.start}</button>`}${edit}${again && back(res, w.back)}</div>${beware(res)}`)}${last && script}`, { script: !!last })
   }
 
@@ -154,7 +154,7 @@ export function teamPages(env: Env, kit: PageKit): express.Router {
           const hours = was('hours').trim().replace(',', '.'); if (!/^(\d{1,4}(\.\d)?)?$/.test(hours)) return await list(res, me, { status: 400, notice: w.badHours })
           try { await answerReports(env, me.userId, { ids, what: 'released', state, sure: step === 'live_sure', ...(hours ? { hours: Number(hours) } : {}) }) } catch (e) {
             if (!(e instanceof NotDone) || (e.why !== 'same_version' && e.why !== 'no_version')) throw e
-            return show(res, me, w.really, html`<p>${why(res, e)}</p><p>${w.told}</p>${form(html`${about(me, ids, state)}<input type="hidden" name="hours" value="${hours}"><div class="actions">${back(res, w.notLive, false)}<button class="plain" name="step" value="live_sure">${w.sure}</button></div>`)}`)
+            return show(res, w.really, html`<p>${why(res, e)}</p><p>${w.told}</p>${form(html`${about(me, ids, state)}<input type="hidden" name="hours" value="${hours}"><div class="actions">${back(res, w.notLive, false)}<button class="plain" name="step" value="live_sure">${w.sure}</button></div>`)}`)
           }
           return done()
         }

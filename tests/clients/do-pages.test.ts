@@ -83,7 +83,7 @@ for (const [lang, t] of Object.entries(TALK)) test(`with one thumb, ${lang}: acc
     const lin = await as('lin', 390); await lin.goto(`${s.origin}/do`); await look(lin, 'mine'); await lin.goto(`${s.origin}/do/proposal/${sent}`); await look(lin, 'own'); assert.equal(await lin.locator('main textarea').count(), 0)
     const ana = await as('ana', 390)
     await ana.goto(`${s.origin}/do`); await look(ana, 'waiting'); assert.equal(await ana.locator('main a.button:visible, main button:not(.plain):visible').count(), 1); await ana.locator('main a.button').first().click(); assert.match(ana.url(), new RegExp(`/do/proposal/${sent}$`)); await look(ana, 'proposal', true)
-    await ana.locator('textarea[name=reason]').first().fill(t.why); await ana.getByRole('button', { name: t.accept, exact: true }).click(); assert.match(ana.url(), /\/accepted$/); await look(ana, 'check', true)
+    assert.equal(await ana.locator('main button:not(.plain):visible').count(), 0, 'nothing is chosen for them'); await ana.locator('input[name=way][value=accept]').check(); await ana.locator('.way-accept textarea[name=reason]').fill(t.why); await ana.getByRole('button', { name: t.accept, exact: true }).click(); assert.match(ana.url(), /\/accepted$/); await look(ana, 'check', true)
     await ana.locator('input[name=sample]').fill(t.sample); await ana.locator('input[name=verdict][value=pass]').check(); await ana.locator('textarea[name=reasons]').fill(t.saw); await ana.locator('input[name=blind]').check(); await ana.locator('input[name=holdout]').check()
     await ana.getByRole('button', { name: t.only }).click(); await look(ana, 'check-again'); await ana.getByRole('button', { name: t.submit }).click(); await look(ana, 'approve')
     await ana.locator('textarea[name=reason]').fill(t.approveWhy); await ana.getByRole('button', { name: t.approve, exact: true }).click(); await ana.getByRole('heading', { name: t.done }).waitFor(); await look(ana, 'approved')
@@ -103,7 +103,7 @@ for (const [lang, t] of Object.entries(TALK)) test(`with one thumb, ${lang}: acc
     await eve.goto(`${s.origin}/do`); assert.ok((await eve.locator('main').innerText()).includes(t.org)); await look(eve, 'have-invitation')
     // The author reads why it came back, with the line breaks it was written with.
     const again = await submit(await w.session('lin', 'claude_code', 'studio'), { kind: 'skill', title: `${t.title} 2`, payload: t.payload, details: { template_rev: '1', input_schema: { type: 'object' }, output_schema: { type: 'object' } }, applicability: t.scope, audience: 'org', license_id: 'studio-internal-demo', export_allowed: false, origin: { org_id: 'studio' } })
-    await ana.goto(`${s.origin}/do/proposal/${again.submission_id}`); await ana.locator('main details:has(button[value=return]) summary').click(); await ana.locator('main details[open] textarea').fill(`${t.why}\n${t.saw}`); await ana.locator('button[value=return]').click()
+    await ana.goto(`${s.origin}/do/proposal/${again.submission_id}`); await ana.locator('input[name=way][value=return]').check(); await ana.locator('.way-return textarea').fill(`${t.why}\n${t.saw}`); await ana.locator('button[value=return]').click()
     await lin.goto(`${s.origin}/do/proposal/${again.submission_id}`); assert.ok((await lin.locator('main').innerText()).includes(`${t.why}\n${t.saw}`)); await look(lin, 'came-back')
     assert.deepEqual(problems, [])
   } finally { await s.close() }
@@ -119,7 +119,7 @@ for (const [lang, t] of Object.entries(TALK)) test(`with one thumb, ${lang}: the
     await mei.goto(`${s.origin}/do`); await look(mei, 'empty')
     const from = await w.session('noa', 'claude_code', org_id), send = async (title?: string) => from.call('prepare_share', { skill_md: t.md, ...(title ? { title } : {}), payload: { inputs: t.payload.inputs, outputs: t.payload.outputs }, details: { input_schema: { type: 'object' }, output_schema: { type: 'object' } }, applicability: t.scope, audience: 'org' })
     const asked = await send(); await mei.goto(`${s.origin}/confirm/${asked.intent_id}`); await look(mei, 'share', true); await mei.getByRole('button', { name: t.confirm }).click(); const { submission_id } = await from.call('commit_share', { intent_id: asked.intent_id })
-    const ana = await as('ira', 390), accept = async (id: string) => { await ana.goto(`${s.origin}/do/proposal/${id}`); await ana.locator('textarea[name=reason]').first().fill(t.why); await ana.getByRole('button', { name: t.accept, exact: true }).click() }
+    const ana = await as('ira', 390), accept = async (id: string) => { await ana.goto(`${s.origin}/do/proposal/${id}`); await ana.locator('input[name=way][value=accept]').check(); await ana.locator('.way-accept textarea[name=reason]').fill(t.why); await ana.getByRole('button', { name: t.accept, exact: true }).click() }
     const check = async () => { for (const n of [1, 2, 3, 4, 5]) await ana.locator(`input[name="point:${n}"][value=pass]`).check(); await ana.locator('input[name=sample]').fill(t.sample); await ana.locator('input[name=verdict][value=pass]').check(); await ana.locator('textarea[name=reasons]').fill(t.saw); await ana.locator('input[name=blind]').check(); await ana.locator('input[name=holdout]').check() }
     await accept(submission_id); await look(ana, 'general-check', true); assert.equal(await ana.locator('input[type=radio]:checked').count(), 0, 'nothing is judged beforehand')
     await check(); await look(ana, 'general-filled'); await ana.getByRole('button', { name: t.both }).click(); await ana.getByRole('heading', { name: t.bothDone }).waitFor(); await look(ana, 'both-done')
@@ -151,10 +151,10 @@ for (const [lang, t] of Object.entries(TALK)) test(`with one thumb, ${lang}: wha
 
     // What the colleague looks after goes to the owner with one choice.
     await w.sql(`UPDATE assets SET maintainer_id='user_ana' WHERE org_id='studio' AND asset_id=ANY($1)`, [[ref, other].map((r) => r.split('@')[0])])
-    await mei.goto(`${s.origin}/do/people`); await look(mei, 'people'); await mei.locator('input[name=member][value=user_ana]').check(); await mei.getByRole('button', { name: p.remove }).click(); await look(mei, 'people-remove')
+    await mei.goto(`${s.origin}/do/people`); await look(mei, 'people'); await mei.locator('summary:has(+ form input[name=member])').click(); await mei.locator('input[name=member][value=user_ana]').check(); await mei.getByRole('button', { name: p.remove }).click(); await look(mei, 'people-remove')
     await mei.getByRole('button', { name: p.confirm }).click(); await mei.locator('#needs').waitFor(); await look(mei, 'people-needs', true)
     await mei.getByLabel(p.all).selectOption('user_mei'); await mei.getByRole('button', { name: p.next }).click(); await look(mei, 'people-assign'); await mei.getByRole('button', { name: p.assign }).click(); await mei.locator('[role=status]').waitFor(); assert.equal(await mei.locator('#needs').count(), 0); await look(mei, 'people-assigned')
-    await mei.goto(`${s.origin}/do`); await look(mei, 'do'); await mei.goto(`${s.origin}/do/leave/studio`); assert.equal(await mei.locator('button[value=leave]').count(), 0); await look(mei, 'leave-last'); await mei.getByRole('link', { name: p.last }).click(); assert.match(mei.url(), /\/do\/invite\/studio#members$/)
+    await mei.goto(`${s.origin}/do`); await look(mei, 'do'); await mei.goto(`${s.origin}/do/leave/studio`); assert.equal(await mei.locator('button[value=leave]').count(), 0); await look(mei, 'leave-last'); await mei.getByRole('link', { name: p.last }).click(); assert.match(mei.url(), /\/do\/invite\/studio\?members=1#members$/)
 
     // More proposals than one page lists.
     const one = (await submit(lin, { ...base, kind: 'skill', title: `${t.title} 3`, audience: 'org', license_id: 'studio-internal-demo', export_allowed: false })).submission_id
@@ -271,7 +271,7 @@ test('what somebody wrote stays text: no element, no address and no request come
     ] as const) {
       const { submission_id } = await submit(lin, { kind: 'skill', title, payload: { ...TALK.zh.payload, steps }, details: { template_rev: '1', input_schema: { type: 'object' }, output_schema: { type: 'object' } }, applicability: TALK.zh.scope, audience: 'org', license_id: 'studio-internal-demo', export_allowed: false, origin: { org_id: 'studio' } })
       for (const page of ['proposal', 'check']) {
-        if (page === 'check') { await ana.locator('textarea[name=reason]').first().fill('可以检查'); await ana.locator('button[value=accept]').click(); assert.match(ana.url(), /\/accepted$/) } else { await ana.goto(`${s.origin}/do`); await look(ana, 'strange-list'); await ana.goto(`${s.origin}/do/proposal/${submission_id}`) }
+        if (page === 'check') { await ana.locator('input[name=way][value=accept]').check(); await ana.locator('.way-accept textarea[name=reason]').fill('可以检查'); await ana.locator('button[value=accept]').click(); assert.match(ana.url(), /\/accepted$/) } else { await ana.goto(`${s.origin}/do`); await look(ana, 'strange-list'); await ana.goto(`${s.origin}/do/proposal/${submission_id}`) }
         await look(ana, `strange-${page}`)
         assert.deepEqual(await ana.evaluate(`({ h1: document.querySelectorAll('h1').length, img: document.images.length, away: [...[...document.forms].map((f) => f.action), ...[...document.links].map((a) => a.href)].filter((x) => !x.startsWith(${JSON.stringify(s.origin)}) && !x.startsWith('https://a2a.fun/')) })`), { h1: 1, img: 0, away: [] })
       }

@@ -40,6 +40,17 @@ Tests answer 1 to 9 for our side: let the scripted person wait, stop halfway and
 
 Settings are explained in [`.env.example`](.env.example). How the team deals with what people tell it about the service is in [docs/feedback-week.md](docs/feedback-week.md) (Chinese). Never put such a text into code, a test, a commit or an issue: invent an example of your own.
 
+## One thing on every page
+
+Whoever opens a page of the service has to see at once what is to be settled there and what to press. `tests/integration/one-thing.test.ts` opens every page and checks what a program can see of it; the rest is up to you.
+
+1. The heading, or the line below it, names the task. The second page of a step says what it checks: "Please check: remove a member".
+2. Green is for what to do now, for the name and for the mark of what is chosen. At most one filled button for each step, and never a green link. Where two answers are equally right, both are plain, and nothing is green before one is chosen.
+3. What takes something away for good is never green, not even as the last button. The safe way back stands beside it.
+4. One question, then only the fields that its answer needs. Everything rarer is folded below, and no page loses a function by that.
+5. The last page says what happened, and then either that nothing more is to do or, in green, what comes next. It says neither unless it is true.
+6. A page that says what went wrong has a way on.
+
 ## Commands
 
 | Command | What it does |

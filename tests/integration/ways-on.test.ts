@@ -18,7 +18,7 @@ test('every page that says what went wrong has the usual links, and what it says
   for (const lang of ['zh', 'en'] as const) {
     const stranger = await reader(lang), lin = await reader(lang, 'lin')
     for (const p of [await stranger.open('/nothing', HTML), await stranger.open('/login/callback?code=x&state=y'), await lin.open('/confirm/none'), await lin.open('/bind/none'), await lin.open('/exports/none'), await lin.open('/consent/none'), await stranger.open('/logout', { method: 'POST', body: new URLSearchParams() })]) {
-      assert.ok(p.status >= 400); for (const link of LINKS[lang].slice(0, 2)) assert.ok(foot(p).includes(link), `${p.url}: ${link}\n${foot(p)}`); assert.ok(main(p).includes(LINKS[lang][2]!), p.url); assert.match(main(p), lang === 'zh' ? /请求编号：<code>req_/ : /Request ID: <code>req_/)
+      assert.ok(p.status >= 400); for (const link of LINKS[lang].slice(0, 2)) assert.ok(foot(p).includes(link), `${p.url}: ${link}\n${foot(p)}`); assert.ok(main(p).includes(LINKS[lang][2]!), 'none of them has an agent that works'); assert.match(main(p), lang === 'zh' ? /请求编号：<code>req_/ : /Request ID: <code>req_/)
     }
     // The one page of the authorization itself: starting again is up to the agent, and this is where it says how.
     assert.ok(main(await stranger.open('/oauth/authorize?client_id=none')).includes(LINKS[lang][2]!))
@@ -37,7 +37,7 @@ test('where else to go, the account and the language stand at the end of a page 
     await b.signedIn(await b.open('/signed-in'), 'zhou'); for (const path of ['/', '/signed-in', '/connections']) assert.ok(main(await b.open(path)).includes(LINKS.zh[2]!.slice(3)), path); assert.match(main(await b.open('/connections')), /<p><a class="button" href="https:\/\/a2a\.fun\/join/, 'nothing else can be done there')
     await at.authorize({ user: 'zhou', clientName: 'Some Agent', singleOrg: 'studio' })
     for (const path of ['/', '/signed-in', '/connections', '/do', '/do/platform', '/do/leave/studio']) {
-      const p = await b.open(path), [body, end] = [main(p), foot(p)]; assert.equal(p.status, 200, path); assert.ok(!p.text.includes(LINKS.zh[2]!.slice(3)), path)
+      const p = await b.open(path), [body, end] = [main(p), foot(p)]; assert.equal(p.status, 200, path); assert.ok(!p.text.replace(/<details><summary>再连接一个智能体…<\/summary>[^]*?<\/details>/, '').includes(LINKS.zh[2]!.slice(3)), path)
       assert.doesNotMatch(body, /action="\/logout"|当前账号|class="lang/, path); assert.doesNotMatch(/<header>([^]*?)<\/header>/.exec(p.text)![1]!, /<a|<details/)
       assert.equal([...end.matchAll(/<nav class="links" aria-label="A2A\.FUN">/g)].length, 1); assert.match(end, /当前账号：zhou/); assert.match(end, /action="\/logout"/); assert.match(end, /class="lang/)
       assert.deepEqual([...end.matchAll(/href="([^"]+)" aria-current="page"/g)].map((m) => m[1]), ['/connections', '/do'].filter((x) => x === path))
@@ -49,7 +49,7 @@ test('where else to go, the account and the language stand at the end of a page 
 
 test('green is for what to do now, for the name and for the mark of what is chosen', () => {
   const green = [...CSS.replace(/\/\*[^]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*var\(--lime\)[^{}]*)\}/g)].map((m) => m[1]!.trim())
-  assert.deepEqual(green, ['.brand', 'label.option:has(input:checked)', 'button,a.button', ':focus-visible', 'details.text:has(input[name=yes]:checked)'])
+  assert.deepEqual(green, ['.brand', 'input:is([type=radio],[type=checkbox])', 'label.option:has(input:checked)', 'button,a.button', 'form.both:has([name=verdict]:not([value=pass]):checked) .alone', ':focus-visible', 'details.text:has(input[name=yes]:checked)'])
   assert.match(CSS, /\na\{color:inherit\}/); assert.doesNotMatch(CSS, /(?:^|[\n}])(?:footer|\.links|\.quiet)[^{}]* a\{[^}]*text-decoration:none/)
 })
 

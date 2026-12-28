@@ -165,7 +165,7 @@ export async function takeStep(env: Env, userId: string, orgId: string, name: St
 
 /** As in execute(): a second copy waits here until the first is done, then reads its answer. No client can use the key, for a page has none. */
 async function onceOnly(c: Ctx, name: string, once: string, input: Obj, act: () => Promise<Obj>): Promise<Obj> {
-  if (!/^[\w-]{10,80}$/.test(once)) fail('INVALID', '页面已失效，请刷新后重试。')
+  if (!/^[\w-]{10,80}$/.test(once)) fail('INVALID', '页面已失效，请重新打开后再试。')
   const key = [c.org.id, c.user.id, '', name, once], digest = digestOf(input)
   if (!await c.tx.run('INSERT INTO idempotency(org_id,actor,client,operation,key,digest) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING', [...key, digest])) {
     const prior = await c.tx.one('SELECT digest, response FROM idempotency WHERE org_id=$1 AND actor=$2 AND client=$3 AND operation=$4 AND key=$5', key)

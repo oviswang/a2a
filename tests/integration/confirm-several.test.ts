@@ -35,14 +35,14 @@ const failing = async <T>(name: string, how: () => never, work: () => Promise<T>
 test('the case of issue 1: two pieces stand on one page, each in full with its own tick, and are handed in once', async () => {
   const ana = await fixed('ana'), one = await ana.call('prepare_share', known('ONE')), two = await ana.call('prepare_share', known('TWO', { export_allowed: true }))
   assert.doesNotMatch(one.next, /也在等/); assert.match(two.next, /还有 1 份也在等本人确认/); assert.ok(two.next.includes(`${w.env.appOrigin}/confirm`)); assert.ok(!two.next.includes(one.intent_id))
-  const { b, page } = await open('ana'), text = main(page), folded = text.split('<details class="text">').slice(1); assert.equal(folded.length, 2)
+  const { b, page } = await open('ana'), text = main(page), folded = text.split(/<details class="text"(?: open)?>/).slice(1); assert.equal(folded.length, 2)
   // Folded: title, who can see it, export and until when. Below the whole text, and nowhere else, its tick.
   for (const [i, c, title, may] of [[0, one, 'ONE', '不允许导出'], [1, two, 'TWO', '允许导出']] as const) {
     const [summary, inside] = folded[i]!.split('</summary>', 2) as [string, string], whole = folded[i]!, tick = whole.indexOf(`<input type="checkbox" name="yes" value="${own(c)}"`)
     assert.ok(summary.includes(title)); assert.match(summary, /组织内全体成员/); assert.ok(summary.includes(` ${may}`)); assert.match(summary, /前有效/); assert.doesNotMatch(summary, /<input|<button/); assert.ok(inside)
     assert.ok(whole.indexOf('<dt>正文<') > 0 && whole.indexOf('<dt>正文<') < tick && whole.indexOf(c.digest) < tick, 'the tick stands under the full text'); assert.match(whole.slice(whole.lastIndexOf('<p', tick), tick), new RegExp(`送到：<strong>[^<]+</strong> · 谁能看到：组织内全体成员 · ${may}`))
   }
-  assert.doesNotMatch(text, /<details[^>]*\bopen|checked|全选|<script/); assert.equal([...text.matchAll(/type="checkbox"/g)].length, 2); assert.match(text, /autocomplete="off"/, 'a browser that comes back does not tick what is folded')
+  assert.deepEqual([...text.matchAll(/<details class="text"( open)?>/g)].map((m) => !!m[1]), [true, false], 'the first is open, so that whoever presses at once has seen what there is to tick'); assert.doesNotMatch(text, / checked>|全选|<script/); assert.equal([...text.matchAll(/type="checkbox"/g)].length, 2); assert.match(text, /autocomplete="off"/, 'a browser that comes back does not tick what is folded')
   // One yes at a time is one submission; the other still waits.
   const first = main(await press(b, page, 'yes', [own(one)])); assert.match(first, /ONE/); assert.match(first, /已提交给组织。/); assert.match(first, /还有 1 项等你确认/); assert.equal(await sent('ana'), 1); assert.deepEqual(await states(ana), { [one.intent_id]: 'submitted', [two.intent_id]: 'waiting' })
   assert.doesNotMatch(first, /不用再做别的|关闭这个页面/); assert.ok(first.includes(own(two)), 'it goes on from there')
@@ -327,6 +327,8 @@ test('the agent can tell waiting questions apart, and the same one asked twice w
 test('a tick at a text that the agent has replaced since is answered with just that, and the new one stands below', async () => {
   const quin = await fixed('quin'), a = await quin.call('prepare_share', known('SWAPPED')), { b, page } = await open('quin'), z = await quin.call('prepare_share', known('SWAPPED')), text = main(await press(b, page, 'yes', [own(a)]))
   assert.match(text, /没有执行：这一份已经取消，或者已由更新的一份代替/); assert.doesNotMatch(text, /已过期或已被拒绝/); assert.ok(text.includes(own(z))); assert.equal(await sent('quin'), 0)
+  // Whatever is pressed on the old page, it leads to the new one: nobody is told to have it prepared again.
+  for (const decision of ['deny', 'erase', 'approve']) { const u = await fixed(`rob${decision}`), old = await u.call('prepare_share', known('BEFORE')), { b, page } = await open(`rob${decision}`, path(old)), now = await u.call('prepare_share', known('AFTER', { replaces_intent_id: old.intent_id })), done = main(await b.submit(page, { decision })); assert.ok(done.includes(`<a class="button" href="${path(now)}">`), decision); assert.doesNotMatch(done, /请让你的智能体重新准备|不用再做别的/); assert.equal((await states(u))[now.intent_id], 'waiting') }
 })
 
 test('an agent that connects again ends what waited with its old connection, and the page says so; disconnecting it oneself needs no telling', async () => {

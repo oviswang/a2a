@@ -354,23 +354,28 @@ pre{font:inherit}
 code{font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace}
 fieldset{border:0;margin:0 0 18px;padding:0}
 legend{padding:0;margin-bottom:8px;font-weight:600}
-details{margin:0 0 14px}summary{cursor:pointer;padding:9px 0}main summary{padding-inline-start:18px;text-indent:-18px}main summary>*{text-indent:0}.on{display:inline-block}label.option dl,:not(:lang(zh),:lang(ja),:lang(ko))>body label.option dl{margin:6px 0 0;font-size:14px;grid-template-columns:fit-content(38%) 1fr;gap:2px 14px}label.option dd{margin:0}label.option input{float:left;float:inline-start;width:14px;height:14px;margin:6px 0 0;margin-inline-start:-23px}
+details{margin:0 0 14px}summary{cursor:pointer;padding:9px 0}main summary{padding-inline-start:18px;text-indent:-18px}main summary>*{text-indent:0}.on{display:inline-block}label.option dl,:not(:lang(zh),:lang(ja),:lang(ko))>body label.option dl{margin:6px 0 0;font-size:14px;grid-template-columns:fit-content(38%) 1fr;gap:2px 14px}label.option dd{margin:0}label.option dt{overflow-wrap:normal;min-width:min-content}label.option input{float:left;float:inline-start;width:14px;height:14px;margin:6px 0 0;margin-inline-start:-23px}
 /* Details of a choice, shown once it is made. A browser that does not know :has drops the rule and always shows them. */
 fieldset:not(:has(input[value=new]:checked)) .founding:not(.shown){display:none}.founding{padding-inline-start:24px}
-/* Of three answers to one question only the form of the chosen one is in sight, see questions.ts. An older browser shows all, each under its name. */
-.ways:has(fieldset) h3,.ways:not(:has([value=yes]:checked)) .way-yes,.ways:not(:has([value=no]:checked)) .way-no,.ways:not(:has([value=ask]:checked)) .way-ask,form:not(:has([value=other_name]:checked)) .renamed{display:none}
+/* Of three answers to one question only the form of the chosen one is in sight, see questions.ts and act.ts. An older browser shows all, each under its name. */
+.ways:has(fieldset) h3,.ways:not(:has([name=way][value=yes]:checked)) .way-yes,.ways:not(:has([name=way][value=no]:checked)) .way-no,.ways:not(:has([name=way][value=ask]:checked)) .way-ask,.ways:not(:has([name=way][value=accept]:checked)) .way-accept,.ways:not(:has([name=way][value=return]:checked)) .way-return,.ways:not(:has([name=way][value=reject]:checked)) .way-reject,form:not(:has([value=other_name]:checked)) .renamed,form:has([value=other_name]:checked) .noted{display:none}
 /* An earlier agreement stands under its organization while that one is chosen, in place of the general question. An older browser shows both. */
 label.kept:not(:has(input:checked))+.again,form:has(label.kept input:checked) .lookup,form:has(label.same input:checked) .moved{display:none}label.again{margin-inline-start:24px}
 .warn{border:1px solid var(--soft);border-radius:12px;padding:12px 16px;margin-bottom:18px}
-label.option{display:block;border:1px solid var(--line);border-radius:12px;padding:12px 16px;padding-inline-start:38px;margin-bottom:8px;cursor:pointer}
+label.option{display:block;border:1px solid var(--line);border-radius:12px;padding:12px 16px;padding-inline-start:38px;margin-bottom:8px;cursor:pointer;border-color:var(--edge)}input:is([type=radio],[type=checkbox]){accent-color:var(--lime)}
 label.option:has(input:checked){border-color:var(--lime)}
 label.option small{display:block;color:var(--soft);overflow-wrap:anywhere}label.option{overflow-wrap:anywhere}
 input[type=text],input[type=email],input[type=date],select,textarea{width:100%;min-height:44px;padding:10px 12px;border-radius:10px;border:1px solid var(--edge);background:#191b18;color:inherit;font:inherit}::placeholder{color:var(--soft);opacity:1}
 .actions{display:flex;flex-wrap:wrap;gap:12px;margin:22px 0 28px}.facts .actions{margin:8px 0 14px}
 a.button{display:inline-block;text-decoration:none;text-align:center}button,a.button{min-height:44px;font:inherit;font-weight:700;padding:11px 24px;border-radius:999px;border:1px solid var(--lime);background:var(--lime);color:var(--ink);cursor:pointer}
-button.plain,a.plain{background:transparent;color:var(--paper);border-color:var(--line)}
+button.plain,a.plain{background:transparent;color:var(--paper);border-color:var(--edge)}
+/* A last button that takes something away: never green, and as wide as the way back below it. */
+.final :is(button,a.button){flex:1 1 100%}
+/* Nothing is green before there is something to press it for: a tick on the list of confirmations, a verdict on a check. After a check that failed only the button for the check alone is left. */
+form:has([name=yes]):not(:has([name=yes]:checked)) .actions button,form.both:not(:has([name=verdict]:checked)) .actions button{background:transparent;color:var(--paper);border-color:var(--edge)}
+form.both:has([name=verdict]:not([value=pass]):checked) .passed{display:none}form.both:has([name=verdict]:not([value=pass]):checked) .alone{border-color:var(--lime);background:var(--lime);color:var(--ink)}
 button.link{border:0;background:none;color:inherit;padding:0;font-weight:400;text-decoration:underline}
-:focus-visible{outline:3px solid var(--lime);outline-offset:3px}
+:focus-visible{outline:3px solid var(--lime);outline-offset:3px}.warn:focus-visible{outline-color:var(--soft)}
 input[type=date]{color-scheme:dark}label.field{display:block;margin:0 0 18px;font-weight:600}label.field small{display:block;font-weight:400;color:var(--soft)}label.field :is(input,select,textarea){display:block;margin:6px 0;font-weight:400}textarea{resize:vertical}select{text-overflow:ellipsis}
 .row{display:flex;flex-wrap:wrap;gap:0 8px}.row label.option{flex:1 0 min-content;max-width:100%;padding:11px 8px;padding-inline-start:32px;overflow-wrap:normal}h3{font-size:16px;margin:20px 0 8px}section{margin:0 0 28px}
 a.go{position:relative;display:block;border:1px solid var(--edge);border-radius:12px;padding:12px 16px;padding-inline-end:38px;margin:0 0 10px;text-decoration:none;overflow-wrap:anywhere}a.go strong{display:block}a.go::after{content:"›";content:"›"/"";position:absolute;inset-inline-end:16px;top:calc(50% - .5em);line-height:1;font-size:22px;color:var(--soft)}a.go small{color:var(--soft);font-size:14px}

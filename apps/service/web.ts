@@ -83,12 +83,12 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
     next(origin !== undefined && origin !== config.appOrigin ? new AppError('FORBIDDEN', '请求来源不正确，请在原页面操作。') : undefined)
   }
   const posted = (fn: (req: Request, res: Response, me: WebSession) => Promise<void>, limit?: string): RequestHandler[] => [sameOrigin, form(limit), signedIn(async (req, res, me) => {
-    if (!safeEqual(field(req, 'csrf'), me.csrf)) throw new AppError('FORBIDDEN', '页面已失效，请刷新后重试。')
+    if (!safeEqual(field(req, 'csrf'), me.csrf)) throw new AppError('FORBIDDEN', '页面已失效，请重新打开后再试。')
     return fn(req, res, me)
   })]
   const csrf = token, notConnected: PageKit['notConnected'] = async (res, me) => !(await viewConnections(env, me.userId)).connections.some((c) => c['ready']) && howTo(tagOf(res))
   const decision = (req: Request): Decision => { const d = field(req, 'decision'); return d === 'approve' || d === 'deny' ? d : fail('INVALID', '请选择同意或拒绝。') }
-  const decide = (res: Response, yes: string) => html`<div class="actions"><button name="decision" value="approve">${yes}</button><button class="plain" name="decision" value="deny" formnovalidate>${inLang(res)('拒绝', 'Refuse')}</button></div>`
+  const decide = (res: Response, yes: string, removes = false) => html`<div class="actions${removes ? ' final' : ''}"><button${removes && html` class="plain"`} name="decision" value="approve">${yes}</button><button class="plain" name="decision" value="deny" formnovalidate>${inLang(res)('拒绝', 'Refuse')}</button></div>`
 
   // The address without a hash is what the pages of earlier versions name. Any other hash is a page from before or after a release: it gets what there is, and nobody keeps that under the wrong name.
   r.get(['/assets/trusted.css', '/assets/trusted.:hash.css'], (req, res) => { res.set('Cache-Control', req.path === STYLE ? 'public, max-age=31536000, immutable' : req.params['hash'] ? 'no-store' : 'public, max-age=3600').type('css').send(CSS) })
@@ -113,7 +113,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
     if ('redirect' in go) return res.redirect(303, go.redirect)
     const t = inLang(res)
     send(res, t('选择演示账号', 'Choose a demo account'), html`<p>${t('仅用于本机开发，账号和组织都是虚构的。mei 是“工作室”的所有者，lin 和 zhou 是成员；lin 还是“行业协会”的所有者。', 'For development on this computer only. The accounts and organizations are made up. mei owns the studio; lin and zhou are members. lin also owns the guild.')}</p><form method="post" action="/login"><input type="hidden" name="state" value="${go.devState}">
-      <div class="actions">${DEV_PEOPLE.map((p) => html`<button name="person" value="${p}">${p}</button>`)}</div></form>`, { next })
+      <div class="actions">${DEV_PEOPLE.map((p) => html`<button class="plain" name="person" value="${p}">${p}</button>`)}</div></form>`, { next })
   })
   r.post('/login', sameOrigin, form(), async (req, res) => { res.redirect(303, await login.devSignIn(req, res, field(req, 'state'), field(req, 'person'))) })
   r.get('/login/callback', async (req, res) => { res.redirect(303, await login.callback(req, res)) })
@@ -234,8 +234,8 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
     const newer = (c: Row, same: (o: Row) => boolean): boolean => connections.some((o) => o['ready'] && o['mode'] === c['mode'] && o['created_at'] > c['created_at'] && same(o))
     const row = (c: Row) => {
       const name = c['called'] as string | null, ready = !!c['ready'], session = c['mode'] === 'session', on = !!c['auto_lookup_at'], usable = session || c['org_name'], dead = !usable && !!c['bound_org'], quiet = on && (session ? orgs.length > 0 && asking.length === orgs.length : c['auto_suggest'] === false)
-      return html`<div class="facts"><dl><dt>${t('组织', 'Organization')}</dt><dd><strong>${session ? t('每次会话单独选择', 'Chosen separately for each session') : c['org_name'] ? theirs(titled(c['bound_org'], c['org_name']), lang) : c['back'] ? t('你仍是那个组织的成员，但这个连接不能再用。请在智能体里重新连接，再断开这个', 'You belong to that organization, but this connection no longer works. Connect again in the agent, then disconnect this one') : c['bound_org'] ? t('你已不在那个组织，这个连接不能再用', 'You are no longer in that organization, so this connection cannot be used') : t('没有选择组织', 'No organization chosen')}</strong></dd>
-        <dt>${t('智能体自称', 'The agent calls itself')}</dt><dd>${through(c['agent'], name, lang) ?? saidName(c['client_kind'], name, lang)}</dd>
+      return html`<div class="facts"><dl><dt>${t('智能体自称', 'The agent calls itself')}</dt><dd><strong>${through(c['agent'], name, lang) ?? saidName(c['client_kind'], name, lang)}</strong></dd>
+        <dt>${t('组织', 'Organization')}</dt><dd>${session ? t('每次会话单独选择', 'Chosen separately for each session') : c['org_name'] ? theirs(titled(c['bound_org'], c['org_name']), lang) : c['back'] ? t('你仍是那个组织的成员，但这个连接不能再用。请在智能体里重新连接，再断开这个', 'You belong to that organization, but this connection no longer works. Connect again in the agent, then disconnect this one') : c['bound_org'] ? t('你已不在那个组织，这个连接不能再用', 'You are no longer in that organization, so this connection cannot be used') : t('没有选择组织', 'No organization chosen')}</dd>
         <dt>${t('连接时间', 'Connected since')}</dt><dd>${when(c['created_at'], lang)}</dd>
         ${dead ? '' : html`<dt>${t('自动查找', 'Automatic lookup')}</dt><dd>${!ready ? t('这个连接现在不能用', 'This connection cannot be used now') : on ? t(z`已开启，${day(c['auto_lookup_at'], lang)}同意`, e`On, agreed ${day(c['auto_lookup_at'], lang)}`) : usable ? t('已关闭', 'Off') : t('没有组织可查找。要使用组织，请在智能体里重新连接', 'There is no organization to look in. To use one, connect again in the agent')}${ready && quiet && html`<br>${t('组织还没有开启自动查找，所以现在不会查找，见下面的“我的组织”。', 'The organization has not switched automatic lookup on, so nothing is looked up now. See “My organizations” below.')}`}${ready && on && env.lookupOffFor?.has(c['client_kind']) && html`<br>${t('服务暂时关闭了这类智能体的自动查找，你主动要求时仍可查找。', 'The service has paused it for this kind of agent. You can still ask for a method.')}`}</dd>`}</dl>
         ${!ready && html`<p class="note">${t('登录没有完成，或者很久没有使用。想继续用，请在智能体里重新连接。不需要的，可以断开。', 'The sign-in was not completed, or it was not used for a long time. To use it, connect again in the agent. If you do not need it, disconnect it.')}</p>`}
@@ -260,6 +260,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
     send(res, t('我的连接', 'My connections'), html`<p>${connections.some((c) => c['ready'] && (c['mode'] === 'session' || c['org_name'])) && html`${connections.some((c) => looksItself(env, c, orgs)) ? t('连接好了。照常工作就行。', 'Connected. Just work as usual.')
       : t('连接好了。你的智能体只在你要求时查找，比如说：“看看组织里有没有适合这项工作的方法”。想让它在工作时自己查找，请看下面的“自动查找”。', 'Connected. Your agent looks only when you ask, for example: “See whether my organization has a method for this work.” To let it look by itself while you work, see “Automatic lookup” below.')}<br>`}${connections.some((c) => c['ready'] && (c['mode'] === 'session' || c['org_name'] || !c['bound_org'])) ? t('这些智能体可以代表你使用 A2A.FUN。', 'These agents can use A2A.FUN on your behalf.') : connections.length ? t('下面的连接现在都不能用。想继续用，请在智能体里重新连接。不需要的，可以断开。', 'None of the connections below works any more. To go on, connect again in the agent. Disconnect what you do not need.') : t('现在没有智能体连接到你的账号。', 'No agent is connected to your account now.')}</p>${!connections.some((c) => c['ready']) && howTo(tagOf(res), true)}
       ${connections.map(row)}${looks > 1 && html`<form method="post">${csrf(me)}<div class="actions">${button('off_everywhere', t('全部关闭自动查找', 'Switch automatic lookup off everywhere'))}</div></form>`}
+      ${connections.some((c) => c['ready']) && html`<details><summary>${t('再连接一个智能体…', 'Connect another agent…')}</summary>${howTo(lang)}</details>`}
       ${!!connections.length && html`<details><summary>${t('开启自动查找意味着什么', 'What it means to switch automatic lookup on')}</summary>${lookupFacts(res)}<p class="muted">${t('开启后，新的对话会自动使用。正在进行的对话，对智能体说“开始自动查找”就可以。', 'After you switch it on, new conversations use it by themselves. In one that is already open, tell your agent “Start looking things up”.')}</p></details>`}
       ${!!orgs.length && html`<h2>${t('我的组织', 'My organizations')}</h2><p>${t('自动查找要两边都同意：每位成员为自己的智能体开启，所有者允许整个组织使用。', 'Automatic lookup takes both: each member switches it on for their own agent, and an owner allows it for the organization.')}</p>${orgs.map(allowed)}`}${!!(connections.length || orgs.length) && html`<details><summary>${t('想停用时，有哪些做法', 'The ways to stop using it')}</summary>${table}</details>`}`)
   }))
@@ -307,10 +308,18 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
   r.use(confirmPages(env, kit)).use(actPages(env, kit)).use(joinPages(env, kit)).use(peoplePages(env, kit)).use(questionPages(env, kit)).use(keepingPages(env, kit)).use(platformPages(env, kit))
   r.use(teamPages(env, kit))
 
-  const onError: express.ErrorRequestHandler = (e, _req, res, _next) => {
+  /** The way on from a refusal, for somebody who is signed in. The answer to a form cannot be loaded again without sending the form again, so the page that it stood on is opened afresh, where there is one. */
+  const wayOn = async (req: Request, res: Response, err: AppError): Promise<void> => {
+    const me = res.locals['me'] as WebSession | undefined, t = inLang(res), broken = err.retryable || ['INTERNAL', 'UNAVAILABLE'].includes(err.code); if (!me) return
+    const again = err.code !== 'NOT_FOUND' && (req.method === 'POST' || broken) && safeNext(req.path) === req.path
+    res.locals['back'] ??= html`<p><a class="button" href="${again ? req.path : '/do'}">${again ? t('重新打开这一页', 'Open this page again') : t('回到等你处理的事', 'Back to what waits for you')}</a></p>`
+    res.locals['connected'] = broken || await notConnected(res, me).then((x) => !x, () => true)
+  }
+  const onError: express.ErrorRequestHandler = async (e, req, res, _next) => {
     const err = toAppError(e)
     if (err.code === 'INTERNAL') env.log('web.failed', { name: (e as Error)?.name ?? 'Error', request_id: res.locals['requestId'] })
     if (res.headersSent) { res.end(); return }
+    await wayOn(req, res, err)
     sendProblem(res, err)
   }
   r.use(onError)
@@ -327,7 +336,7 @@ const token = (me: WebSession): Html => html`<input type="hidden" name="csrf" va
 export function sendProblem(res: Response, err: AppError): void {
   if (err instanceof HttpError) res.set(err.headers)
   const lang = tagOf(res), t = inLang(res), id = html`<code>${res.locals['requestId']}</code>`
-  const body = html`<p>${t(err.message, problemOf(err.code, err.message))}</p>${res.locals['back']}<p class="muted">${t(z`请求编号：${id}`, e`Request ID: ${id}`)}</p>${res.locals['me'] && err.code === 'NOT_FOUND' ? html`<p>${t('如果链接是给你的，请核对下面是不是你要用的账号。', 'If the link was meant for you, check that the account below is the one you want to use.')}</p>` : ''}${howTo(tagOf(res))}`
+  const body = html`<p>${t(err.message, problemOf(err.code, err.message))}</p>${res.locals['back']}<p class="muted">${t(z`请求编号：${id}`, e`Request ID: ${id}`)}</p>${res.locals['me'] && err.code === 'NOT_FOUND' ? html`<p>${t('如果链接是给你的，请核对下面是不是你要用的账号。', 'If the link was meant for you, check that the account below is the one you want to use.')}</p>` : ''}${!res.locals['connected'] && howTo(tagOf(res))}`
   res.status(err instanceof HttpError ? err.httpStatus : err.status).set('Content-Security-Policy', csp()).type('html').send(page(err.code === 'NOT_FOUND' ? t('没有找到', 'Not found') : t('操作没有完成', 'The action was not completed'), body, lang, otherLanguage(res.req, lang), mine(res, true)))
 }
 const size = (bytes: number): string => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`)

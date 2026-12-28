@@ -91,7 +91,7 @@ test('while an organization is open to its owners only, the leaving page and the
 
 test('the last owner cannot leave on the page, and is told where to appoint another', async () => {
   const { w, web } = await studio(), p = await web.mei.open('/do/leave/studio')
-  assert.ok(!has(p, 'leave')); assert.match(main(p), /最后一位所有者/); assert.ok(main(p).includes('href="/do/invite/studio#members"'))
+  assert.ok(!has(p, 'leave')); assert.match(main(p), /最后一位所有者/); assert.ok(main(p).includes('href="/do/invite/studio?members=1#members"'))
   const own = Object.fromEntries(hidden(main(await web.mei.open('/do/people/studio'))))['csrf']!
   assert.equal((await web.mei.open('/do/leave/studio', { method: 'POST', body: new URLSearchParams({ csrf: own, seen: '', step: 'leave' }) })).status, 409)
   assert.equal((await w.sql(`SELECT status FROM memberships WHERE org_id='studio' AND user_id='user_mei'`))[0].status, 'active')

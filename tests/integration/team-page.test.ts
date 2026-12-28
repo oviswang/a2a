@@ -221,7 +221,7 @@ test('one report at a time: the next without an answer, the way back to the same
   for (const step of ['plan', 'more', 'declined']) { p = await press(b, await list(b, 3), step, ['r2']); assert.equal(green(p).length, 1, step); p = await press(b, p, 'back', ['r2']); assert.match(first(p), /Words of r2/); assert.doesNotMatch(main(p), / checked>|<details open>/) } assert.deepEqual(await events(), [])
   // Taken back while it was at work: said after a security problem and before everything else, with the way to the others.
   await start(b, ['r1']); await back('r1'); p = await list(b); assert.match(first(p), /Words of s1/); says(p, `${zh.stop}（1）`); await press(b, await press(b, p, 'declined', ['s1']), 'say', ['s1']); p = await list(b); assert.match(main(p), new RegExp(`<h1>${zh.stopTitle}</h1>`)); assert.deepEqual(to(p), [1]); assert.match(main(await list(b, 1)), /<h1>还有 1 份反馈等你决定<\/h1>/)
-  p = await press(b, p, 'stopped', ['r1']); assert.match(first(p), /Words of r2/); assert.deepEqual(to(p), []); silent(p, zh.place(1, 1)); p = await press(b, await press(b, p, 'declined', ['r2']), 'say', ['r2']); assert.match(main(p), new RegExp(`<h1>${zh.title}</h1>`)); says(p, zh.nothing)
+  p = await press(b, p, 'stopped', ['r1']); assert.match(first(p), /Words of r2/); assert.deepEqual(to(p), []); silent(p, zh.place(1, 1)); p = await press(b, await press(b, p, 'declined', ['r2']), 'say', ['r2']); assert.match(main(p), new RegExp(`<h1>${zh.nothing}</h1>`))
 })
 
 test('from the second week on the page asks whether a task is live, both answers plain, and not again right after “not yet”', async () => {

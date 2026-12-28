@@ -39,7 +39,7 @@ export function feedbackSwitch(res: Response, csrf: Html, org: { id: string; nam
   const t = inLang(res), name = strong(org.name, tagOf(res))
   return html`<form method="post" action="/connections">${csrf}<input type="hidden" name="org" value="${org.id}"><input type="hidden" name="back" value="${back}"><p>${org.feedback === false ? t(z`成员现在不能从 ${name} 向 A2A.FUN 团队反馈。`, e`Members of ${name} cannot write to the A2A.FUN team now.`)
     : t(z`成员可以从 ${name} 向 A2A.FUN 团队反馈。每一份都要本人先看过全文并确认。你的组织收不到这些文字。`, e`Members of ${name} can write to the A2A.FUN team. Each text needs their own yes after they have read all of it. Your organization does not get these texts.`)}</p>
-    <div class="actions">${org.feedback === false ? html`<button class="plain" name="change" value="feedback_on">${t('允许', 'Allow it')}</button>` : html`<button class="plain" name="change" value="feedback_off">${t('不允许', 'Do not allow it')}</button>`}</div></form>`
+    <div class="actions">${org.feedback === false ? html`<button class="plain" name="change" value="feedback_on">${t('允许成员反馈', 'Allow members to write')}</button>` : html`<button class="plain" name="change" value="feedback_off">${t('不允许成员反馈', 'Do not allow members to write')}</button>`}</div></form>`
 }
 
 export function platformPages(env: Env, kit: PageKit): express.Router {
