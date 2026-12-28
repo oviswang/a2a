@@ -115,7 +115,7 @@ for (const lang of ['zh', 'en'] as const) for (const width of [360, 390]) test(`
   await page.locator('button[value=approve]').waitFor(); await look('4-accept-invite'); await page.locator('button[value=approve]').click(); await page.locator('main').waitFor()
   assert.equal((await call(token, 'accept_invite', { input: {}, intent_id: asked.intent_id })).in_use, true)
   // Sharing: the page afterwards gives an address to pass on, which is longer than a phone is wide.
-  await page.goto((await call(token, 'prepare_share', { input: share('skill') })).confirm_url); await look('4-share'); await page.locator('button[value=approve]').click(); await page.getByText('/do/proposal/').waitFor(); if (lang === 'en') await page.getByText('You can send them this address').waitFor({ timeout: 1000 }); await look('4-share-done')
+  await page.goto((await call(token, 'prepare_share', { input: share('skill') })).confirm_url); await look('4-share'); await page.locator('button[value=approve]').click(); await page.locator('main .quiet a[href*="/do/proposal/"]').waitFor(); await page.locator('main summary').click(); await page.getByText('/do/proposal/').waitFor(); if (lang === 'en') await page.getByText('You can send them this address').waitFor({ timeout: 1000 }); await look('4-share-done')
 
   // Agreeing once. The next time the same client asks, the agreement stands under its organization, and only while that one is chosen.
   await w.sql(`UPDATE memberships SET joined_at=$1 WHERE user_id=$2`, [w.clock, `user_${user}`]); const second = await authorize(id); await page.locator('input[value="org:studio"]').check(); await page.getByLabel(t.lookup).check(); await second()

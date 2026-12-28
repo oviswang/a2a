@@ -46,7 +46,7 @@ test('the case of issue 1: two pieces stand on one page, each in full with its o
   // One yes at a time is one submission; the other still waits.
   const first = main(await press(b, page, 'yes', [own(one)])); assert.match(first, /ONE/); assert.match(first, /已提交给组织。/); assert.match(first, /还有 1 项等你确认/); assert.equal(await sent('ana'), 1); assert.deepEqual(await states(ana), { [one.intent_id]: 'submitted', [two.intent_id]: 'waiting' })
   assert.doesNotMatch(first, /不用再做别的|关闭这个页面/); assert.ok(first.includes(own(two)), 'it goes on from there')
-  const last = main(await press(b, page, 'yes', [own(two)])); assert.match(last, /TWO/); assert.match(last, /没有别的/); assert.equal(await sent('ana'), 2)
+  const last = main(await press(b, page, 'yes', [own(two)])); assert.match(last, /TWO/); assert.match(last, /不用再做别的，可以关闭这个页面/); assert.equal(await sent('ana'), 2)
 })
 
 test('ticked together: each is decided and carried out by itself, one failure holds back no other, and the page names every one', async () => {
@@ -67,7 +67,7 @@ test('what may work a little later is kept: the page says so and where, and the 
   const cal = await fixed('cal'), a = await cal.call('prepare_share', known('BUSY')), q = await cal.call('leave_question', ASK), { b, page } = await open('cal')
   const text = main(await failing('commit_share', () => fail('UNAVAILABLE', BUSY), () => press(b, page, 'yes', [own(a), own(q)])))
   assert.match(text, /1 项完成，1 项没有完成/); assert.match(text, /还有 1 项等你确认/); assert.match(text, /你已确认，还没有执行/); assert.ok(text.includes(`href="${path(a)}"`)); assert.deepEqual(await states(cal), { [a.intent_id]: 'agreed', [q.intent_id]: 'done' })
-  assert.match(main(await b.submit(await b.open(path(a)), { decision: 'approve' })), /已提交给组织。/); assert.equal(await sent('cal'), 1)
+  assert.match(main(await b.submit(await b.open(path(a)), { decision: 'approve' })), /已提交给组织/); assert.equal(await sent('cal'), 1)
 })
 
 test('nothing is agreed to by accident: not what arrived meanwhile, not another text, not without a tick, and not for somebody else', async () => {
@@ -108,12 +108,12 @@ test('refusing one is a button at that text: it is erased at once, and the other
 
 test('a lost link is found again: first on /do, across organizations, and only for its own person', async () => {
   const hal = await fixed('hal'), c = await hal.call('prepare_share', known('LOST')), { b, page } = await open('hal', '/do'), text = main(page)
-  assert.match(text, /^\s*<h1>[^<]*<\/h1>\s*<a class="go" href="\/confirm"><strong>1 项等你确认<\/strong>/); assert.match(text, /LOST/); assert.doesNotMatch(text, /现在没有等你处理的事/); assert.doesNotMatch(main((await open('mei', '/do')).page), /LOST/)
+  assert.match(text, /^\s*<h1>[^<]*<\/h1>\s*(?:<p>[^<]*<\/p>)?\s*<h2>[^<]*<\/h2><div class="preview"><p><strong>1 项等你确认<\/strong>[^]*?LOST[^]*?<a class="button" href="\/confirm">/); assert.match(text, /LOST/); assert.doesNotMatch(text, /现在没有等你处理的事/); assert.doesNotMatch(main((await open('mei', '/do')).page), /LOST/)
   assert.match(await english(b, '/do'), /1 waits for your yes/); const en = await english(b, '/confirm'); assert.match(en, /LOST/); assert.doesNotMatch(en.replace(/<div class="preview">[\s\S]*?<\/div>/g, '').replaceAll(HOME, ''), /\p{Script=Han}/u)
   // Every single page leads there too, and so does what comes after it.
   const z = await hal.call('prepare_share', known('ANOTHER')), one = await b.open(path(c)); assert.match(main(one), /另外还有 1 项等你确认[\s\S]*href="\/confirm"/); assert.doesNotMatch(main(one), /ANOTHER/)
-  const no = main(await b.submit(one, { decision: 'deny' })); assert.match(no, /已拒绝/); assert.match(no, /还有 1 项等你确认[\s\S]*href="\/confirm"/); const alone = await b.open(path(z)); assert.match(main(alone), /href="\/confirm"/); assert.doesNotMatch(main(alone), /另外还有/)
-  assert.match(main(await b.submit(alone, { decision: 'approve' })), /没有别的等你确认/); assert.match(main(await b.open('/confirm')), /现在没有等你确认的内容/); assert.match(main(await b.open('/do')), /现在没有等你处理的事/)
+  const no = main(await b.submit(one, { decision: 'deny' })); assert.match(no, /已拒绝/); assert.ok(no.includes(`<a class="button" href="${path(z)}">继续确认下一项（还有 1 项）</a>`), 'straight on to it'); assert.doesNotMatch(no, /不用再做别的/); const alone = await b.open(path(z)); assert.match(main(alone), /href="\/confirm"/); assert.doesNotMatch(main(alone), /另外还有/)
+  assert.match(main(await b.submit(alone, { decision: 'approve' })), /不用再做别的，可以关闭这个页面/); assert.match(main(await b.open('/confirm')), /现在没有等你确认的内容/); assert.match(main(await b.open('/do')), /现在没有等你处理的事/)
   // Whoever is not signed in comes back to it.
   assert.equal(new URL((await s.browser('hal-elsewhere').open('/confirm')).url).searchParams.get('next'), '/confirm')
 })
@@ -237,7 +237,7 @@ test('what the person agreed to and the agent still has to hand in stands on the
   assert.doesNotMatch((await english(b, '/confirm')).replaceAll(HOME, ''), /\p{Script=Han}/u)
   // On the list, and on the page of its own.
   assert.match(main(await press(b, await b.open('/confirm'), 'refuse', [own(a)])), /FIRST YES[\s\S]*已收回同意，没有提交，内容已清除/); assert.deepEqual(await row(a), { status: 'denied', payload: null, preview: null })
-  const single = await b.open(path(z)); assert.match(main(single), /已确认。请回到你的智能体继续/); assert.match(main(single), /SECOND YES/); assert.doesNotMatch(main(single), /value="approve"/); assert.match(main(await b.submit(single, { decision: 'deny' })), /已收回同意/); assert.equal((await row(z)).status, 'denied')
+  const single = await b.open(path(z)); assert.match(main(single), /<h1>已确认<\/h1><p>请回到你的智能体继续/); assert.match(main(single), /SECOND YES/); assert.doesNotMatch(main(single), /value="approve"/); assert.match(main(await b.submit(single, { decision: 'deny' })), /已收回同意/); assert.equal((await row(z)).status, 'denied')
   for (const c of [a, z]) assert.match((await rejects(dora.call('commit_share', { intent_id: c.intent_id }), 'CONFLICT')).message, /本人拒绝/); assert.equal(await sent('dora'), 0); assert.match((await pages('dora')).todo, /现在没有等你处理的事/)
   // The agent was faster: then the page says so.
   const c = await dora.call('prepare_share', known('FASTER')); await press(b, await b.open('/confirm'), 'yes', [own(c)]); const old = await b.open('/confirm'); await dora.call('commit_share', { intent_id: c.intent_id }); assert.match(main(await press(b, old, 'refuse', [own(c)])), /已提交给组织。/)
@@ -310,7 +310,7 @@ test('one press hands in every tick, whichever agent prepared it and wherever it
 
 test('refusing one says what became of the ticks at the others', async () => {
   const nora = await fixed('nora'), a = await nora.call('prepare_share', known('NOT THIS')), z = await nora.call('prepare_share', known('THIS ONE')), { b, page } = await open('nora')
-  assert.match(main(await press(b, page, 'refuse', [own(a)])), /其他的都没有提交。刚才打过勾的，请重新打勾/); assert.match(main(await press(b, await b.open('/confirm'), 'refuse', [own(z)])), /没有别的等你确认/); assert.doesNotMatch(main(await b.open('/confirm')), /重新打勾/)
+  assert.match(main(await press(b, page, 'refuse', [own(a)])), /其他的都没有提交。刚才打过勾的，请重新打勾/); assert.match(main(await press(b, await b.open('/confirm'), 'refuse', [own(z)])), /不用再做别的，可以关闭这个页面/); assert.doesNotMatch(main(await b.open('/confirm')), /重新打勾/)
 })
 
 test('erasing what can no longer be confirmed is no refusal: the agent may prepare it again', async () => {
@@ -333,4 +333,33 @@ test('an agent that connects again ends what waited with its old connection, and
   const rhea = await fixed('rhea'), a = await rhea.call('prepare_share', known('OLD CONNECTION')), next = await w.connect('rhea', 'other', { singleOrg: 'studio' }); await w.sql(`UPDATE connections SET grant_id='g-rhea' WHERE id=$1`, [next.principal.connectionId]); await takeOver(w.env, 'user_rhea', 'g-rhea')
   assert.deepEqual(await row(a), { status: 'cancelled', payload: null, preview: null }); assert.match((await pages('rhea')).confirm, /智能体重新连接了/); assert.match((await rejects(next.call('commit_share', { intent_id: a.intent_id }), 'CONFIRMATION_REQUIRED')).message, /重新预览/)
   await next.call('prepare_share', known('ENDED BY HAND')); await next.call('revoke_connection', { connection_id: next.principal.connectionId }); assert.equal([...(await pages('rhea')).confirm.matchAll(/<li>/g)].length, 1)
+})
+
+/** The filled buttons of a page: what to do now. */
+const green = (html: string): string[] => [...html.matchAll(/<(?:button(?![^>]*class="(?:plain|link)")[^>]*|a class="button")[^>]*>([^<]*)</g)].map((m) => m[1]!)
+const heading = (html: string): string => /<h1>(.*?)<\/h1>/.exec(html)![1]!
+
+test('every page about one of them has one thing to do: the heading says what happened, and one button leads straight to the next', async () => {
+  const nia = await fixed('nia'), ask = (text: string) => nia.call('leave_question', { text, task_kind: 'subtitle_check' }), out = await nia.call('leave_org', { org_id: 'studio' }), a = await nia.call('prepare_share', known('N1')), q = await ask('第一个问题？'), z = await ask('第二个问题？')
+  // Several texts can be agreed to by one press, so the way on is the list; the last of them opens by itself.
+  const { b, page } = await open('nia', path(a)); assert.match(heading(main(page)), /^请你确认：提交/); assert.deepEqual(green(main(page)), ['确认执行'])
+  const one = main(await b.submit(page, { decision: 'approve' })); assert.equal(heading(one), '已提交给组织'); assert.deepEqual(green(one), ['继续确认下一项（还有 3 项）']); assert.ok(one.includes('class="button" href="/confirm"')); assert.doesNotMatch(one, /不用再做别的|没有别的/); assert.match(one, /想提醒对方/)
+  assert.equal(heading(main(await b.open('/confirm'))), '3 项等你确认'); assert.deepEqual(green(main(await b.open('/confirm'))), ['确认打勾的'])
+  const two = main(await b.submit(await b.open(path(q)), { decision: 'approve' })); assert.equal(heading(two), '问题已留给组织'); assert.deepEqual(green(two), ['继续确认下一项（还有 2 项）']); assert.match(two, /class="button" href="\/confirm\/intent_\w+"/); assert.match(two, /<p class="quiet"><a href="\/do\/question\/question_\w+">看进展或撤回<\/a>/)
+  // Pressed in the list: what is left is the heading, and what happened stands right below.
+  const list = await b.open('/confirm'), three = main(await press(b, list, 'yes', [own(z)])); assert.equal(heading(three), '还有 1 项等你确认'); assert.match(three, /1 项完成/); assert.deepEqual(green(three), ['打开，核对后确认']); assert.ok(three.includes(`class="button" href="${path(out)}"`)); assert.doesNotMatch(three, /不用再做别的/)
+  const no = main(await b.submit(await b.open(path(out)), { decision: 'deny' })); assert.equal(heading(no), '已拒绝，没有执行任何操作'); assert.deepEqual(green(no), []); assert.match(no, /不用再做别的，可以关闭这个页面/)
+  for (const c of [a, q, out]) { const again = main(await b.open(path(c))); assert.deepEqual(green(again), []); assert.match(again, /不用再做别的，可以关闭这个页面/) }
+  const none = main(await b.open('/confirm')); assert.equal(heading(none), '现在没有等你确认的内容'); assert.deepEqual(green(none), []); assert.match(none, /可以关闭此页面/)
+})
+
+test('what did not work, ran out or was replaced has at most one filled button too, and never says that nothing is left where something is', async () => {
+  const oren = await fixed('oren'), ask = (text: string) => oren.call('leave_question', { text, task_kind: 'subtitle_check' }), a = await ask('甲？'), z = await ask('乙？'), { b, page } = await open('oren', path(a)), failed = main(await failing('leave_question', () => fail('UNAVAILABLE', BUSY), () => b.submit(page, { decision: 'approve' })))
+  assert.equal(heading(failed), '没有执行'); assert.deepEqual(green(failed), ['再试一次']); assert.ok(failed.includes(`class="button plain" href="${path(z)}"`), 'the other one stays in reach')
+  const kept = main(await b.open(path(a))); assert.equal(heading(kept), '你已确认，但还没有执行'); assert.deepEqual(green(kept), ['现在执行']); assert.match(kept, /甲？/)
+  const list = main(await b.open('/confirm')); assert.deepEqual(green(list), ['确认打勾的']); assert.match(list, /你已确认，还没有执行/)
+  await control(w.url, 'stop-writes'); try { for (const at of ['/confirm', path(z)]) { const stopped = main(await b.open(at)); assert.deepEqual(green(stopped), [], at); assert.match(stopped, /已暂停整个服务的写入/) } } finally { await control(w.url, 'resume-writes') }
+  await w.sql(`UPDATE orgs SET rights_epoch=rights_epoch+1 WHERE id='studio'`); const stale = main(await b.open(path(z))); assert.equal(heading(stale), '这一项现在不能确认'); assert.match(stale, /class="plain" name="decision" value="erase"/)
+  const erased = main(await b.submit(await b.open(path(z)), { decision: 'erase' })); assert.equal(heading(erased), '已清除'); assert.match(erased, /请让你的智能体重新准备/); assert.doesNotMatch(erased, /不用再做别的/)
+  const old = await oren.call('prepare_share', known('OLDER')), now = await oren.call('prepare_share', known('NEWER', { replaces_intent_id: old.intent_id })), gone = main(await b.open(path(old))); assert.equal(heading(gone), '没有执行'); assert.equal(green(gone)[0], '打开更新的一份'); assert.equal(green(gone).length, 1); assert.ok(gone.includes(`href="${path(now)}"`))
 })

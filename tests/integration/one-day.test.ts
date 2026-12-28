@@ -27,13 +27,13 @@ test('two pieces, one forgotten, the tab lost, the next morning: nothing is lost
   const { statement: _, ...part } = complete.knowledge.details as Obj, short = no(await agent('prepare_share', known('ONE', { details: part })), 'INVALID'); assert.match(JSON.stringify(short), /details\.statement/); assert.doesNotMatch(JSON.stringify(short), /\/confirm/); assert.deepEqual(await states(agent), {})
   const one = ok(await agent('prepare_share', known('ONE'))), two = ok(await agent('prepare_share', known('TWO'))), address = /https?:\/\/\S+\/confirm(?=\s|$)/.exec(two['next'])?.[0] ?? assert.fail(two['next'])
   const first = await page('ana', new URL(address).pathname); assert.match(first.text, /ONE[\s\S]*TWO/)
-  const said = await hand_in('ana', first, 'yes', [one]); assert.match(words(said), /1 项完成/); assert.match(words(said), /还有 1 项等你确认/); assert.doesNotMatch(words(said), /不用再做别的/); assert.match(main(said), /^\s*<h1>还有等你确认的<\/h1>/, 'the first words do not say that all is done')
+  const said = await hand_in('ana', first, 'yes', [one]); assert.match(words(said), /1 项完成/); assert.match(words(said), /还有 1 项等你确认/); assert.doesNotMatch(words(said), /不用再做别的/); assert.match(main(said), /^\s*<h1>还有 1 项等你确认<\/h1>/, 'the first words do not say that all is done')
   assert.match(one['next'], /nothing more is needed/); assert.doesNotMatch(two['next'], /nothing more is needed/)
   assert.deepEqual(await states(agent), { [one['intent_id']]: 'submitted', [two['intent_id']]: 'waiting' }); assert.equal(ok(await agent('commit_share', { intent_id: one['intent_id'] }))['status'], 'submitted')
   assert.match(JSON.stringify(no(await agent('commit_share', { intent_id: two['intent_id'] }), 'CONFIRMATION_REQUIRED')), new RegExp(`/confirm/${two['intent_id']}`), 'that one says itself that it still waits, and where')
   // The next morning, with the tab gone and signed out meanwhile: found from the list.
-  w.advance(16 * 60); await sweepExpired(w.env); const list = await page('ana', '/do'); assert.match(main(list), /href="\/confirm"><strong>1 项等你确认<\/strong><small>TWO/)
-  const morning = await page('ana', '/confirm'), refused = await hand_in('ana', morning, 'refuse', [two]); assert.match(words(refused), /1 项已拒绝/); assert.match(words(refused), /没有别的等你确认/); assert.match(main(refused), /^\s*<h1>已拒绝<\/h1>/)
+  w.advance(16 * 60); await sweepExpired(w.env); const list = await page('ana', '/do'); assert.match(main(list), /<strong>1 项等你确认<\/strong><br><span class="muted">TWO<\/span><\/p><p><a class="button" href="\/confirm">/)
+  const morning = await page('ana', '/confirm'), refused = await hand_in('ana', morning, 'refuse', [two]); assert.match(words(refused), /1 项已拒绝/); assert.match(words(refused), /不用再做别的，可以关闭这个页面/); assert.match(main(refused), /^\s*<h1>已拒绝<\/h1>/)
   const again = await client('ana', 'Claude Code'); assert.deepEqual(await states(again), {}, 'a new connection did not prepare them')
   // What came of the first one is said once on the page, whatever stage it is at, and to the agent that asks.
   await w.join('ben', 'studio', ['member', 'maintainer']); const id = (await w.sql(`SELECT submission_id FROM submissions WHERE submitter_id='user_ana'`))[0].submission_id as string, accepted = await press('ben', await page('ben', `/do/proposal/${id}`), 'decision', 'accept', { reason: '写得清楚' }); assert.match(words(accepted), /你的检查/)
@@ -45,7 +45,7 @@ test('three questions and a share from one agent, two organizations: everything 
   const ask = async (n: number) => ok(await here('leave_question', { task_kind: 'burn_in_check', text: `虚构问题 ${n}：烧录字幕怎么检查？` })), q = [await ask(1), await ask(2), await ask(3)], NO_MORE = /nothing more is needed/, far = ok(await there('prepare_share', known('FAR', { origin: undefined, license_id: 'guild-internal-demo' })))
   assert.match(q[0]!['next'], NO_MORE); assert.doesNotMatch(q[1]!['next'], NO_MORE); assert.match(q[1]!['next'], /Their yes there carries it out at once\..*only this one address/)
   const all = await page('cid', '/confirm'); for (const c of [...q, far]) assert.ok(all.text.includes(own(c)))
-  assert.match(words(await hand_in('cid', all, 'yes', [q[0]!, q[2]!])), /2 项完成.*还有 2 项等你确认/); assert.deepEqual(await states(here), { [q[0]!['intent_id']]: 'done', [q[1]!['intent_id']]: 'waiting', [q[2]!['intent_id']]: 'done' }); assert.deepEqual(await states(there), { [far['intent_id']]: 'waiting' })
+  assert.match(words(await hand_in('cid', all, 'yes', [q[0]!, q[2]!])), /还有 2 项等你确认.*2 项完成/); assert.deepEqual(await states(here), { [q[0]!['intent_id']]: 'done', [q[1]!['intent_id']]: 'waiting', [q[2]!['intent_id']]: 'done' }); assert.deepEqual(await states(there), { [far['intent_id']]: 'waiting' })
 })
 
 test('an owner who is alone finds the way to a second person as a link: on the preview, after the yes on either page, and it opens', async () => {

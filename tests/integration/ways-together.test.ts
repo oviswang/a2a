@@ -98,7 +98,7 @@ test('12: what a computer prepared is confirmed on a phone, stopping everywhere 
   await newcomer('eve', 'studio'); const laptop = await connect('eve', 'studio', { name: 'Laptop Agent', lookup: true }), phone = new Browser(s.origin), other = await connect('eve', 'studio', { name: 'Phone Agent', browser: phone })
   assert.deepEqual([await looks(laptop), await looks(other)], ['yes', 'PRECONDITION'])
   const { intent_id, confirm_url } = (await over.mcp(laptop, 'prepare_share', share('skill', { title: '片头检查', export_allowed: false }))).body['data'], page = await phone.open(new URL(confirm_url).pathname)
-  assert.match((await phone.submit(page, { decision: 'approve' })).text, /已提交给组织。/); assert.equal((await over.mcp(laptop, 'commit_share', { intent_id })).error, null)
+  assert.match((await phone.submit(page, { decision: 'approve' })).text, /<h1>已提交给组织<\/h1>/); assert.equal((await over.mcp(laptop, 'commit_share', { intent_id })).error, null)
   await over.http(other, 'stop_automatic_lookup'); assert.equal(await looks(laptop), 'yes')
   const list = await phone.open('/connections'), csrf = /name="csrf" value="([^"]+)"/.exec(list.text)![1]!; await phone.open('/connections', { method: 'POST', body: new URLSearchParams({ csrf, change: 'off_everywhere' }) })
   assert.equal(await looks(laptop), 'PRECONDITION')

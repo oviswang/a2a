@@ -39,16 +39,16 @@ test('two decisions: a question and a report wait side by side, and no press sen
   assert.equal((await w.sql('SELECT status FROM confirmations WHERE id=$1', [report.intent_id]))[0].status, 'pending')
   // Its own page sends it and nothing else.
   const more = await lin.call('leave_question', { ...QUESTION, text: 'Wie lang darf eine Zeile sein?' }); const done = await b.submit(await b.open(at(report)), { decision: 'approve' })
-  assert.match(main(done), /已发给 A2A\.FUN 团队。你可以在这里看进展或撤回。/); assert.match(main(done), /href="\/do\/platform"/); assert.equal(await count(w, 'platform_reports'), 1); assert.equal(await count(w, 'questions'), 1); assert.equal((await w.sql('SELECT status FROM confirmations WHERE id=$1', [more.intent_id]))[0].status, 'pending')
+  assert.match(main(done), /<h1>已发给 A2A\.FUN 团队<\/h1>/); assert.match(main(done), /href="\/do\/platform">看进展或撤回</); assert.equal(await count(w, 'platform_reports'), 1); assert.equal(await count(w, 'questions'), 1); assert.equal((await w.sql('SELECT status FROM confirmations WHERE id=$1', [more.intent_id]))[0].status, 'pending')
   assert.match(main(await b.submit(await b.open(at(more)), { decision: 'approve' })), /问题已留给组织/, 'a question still says so')
 })
 
 test('its page has the text first, then four lines that name the team, and technical details folded', async () => {
   const { as, fixed } = await studio(), mei = await fixed('mei'), first = await sent(mei), c = await tell(mei, `在${HOME}里又试了一次，还是空的。`, { kind: 'idea', expected: '应该列出方法。', again_of: first }), zh = main(await (await as('mei')).open(at(c)))
-  const order = ['<h1>向 A2A.FUN 团队反馈</h1>', '想法', '又试了一次', '应该怎样', '应该列出方法', '接着你 2026年12月24日 的那份反馈', '送到 A2A.FUN 团队，不是你的组织', '会带上智能体的类别：Claude Code。', '请确认里面没有客户、同事和公司内部的内容。', '文字里有你或你组织的名字，或内部编号。', '也不把它交给 AI 服务', '团队要等你确认后才收到', '<summary>技术信息', '确认，发给 A2A.FUN 团队']
+  const order = ['<h1>请你确认：向 A2A.FUN 团队反馈</h1>', '想法', '又试了一次', '应该怎样', '应该列出方法', '接着你 2026年12月24日 的那份反馈', '送到 A2A.FUN 团队，不是你的组织', '会带上智能体的类别：Claude Code。', '请确认里面没有客户、同事和公司内部的内容。', '文字里有你或你组织的名字，或内部编号。', '也不把它交给 AI 服务', '团队要等你确认后才收到', '<summary>技术信息', '确认，发给 A2A.FUN 团队']
   assert.deepEqual(order.map((x) => zh.indexOf(x)).filter((x) => x < 0), [], zh); assert.deepEqual(order.map((x) => zh.indexOf(x)), order.map((x) => zh.indexOf(x)).sort((a, b) => a - b))
   assert.doesNotMatch(zh, /<dt>组织<\/dt>|组织里只有你能看到|送到：|不随组织导出|谁能看到/); assert.match(zh, /<details><summary>技术信息/)
-  const en = main(await (await as('mei', 'en')).open(at(c))); for (const x of ['<h1>Tell the A2A.FUN team</h1>', 'Goes with your feedback of 24 December 2026', 'Goes to the A2A.FUN team, not to your organization', 'The kind of agent goes along: Claude Code.', 'Confirm and send it to the A2A.FUN team']) assert.ok(en.includes(x), `${x}\n${en}`)
+  const en = main(await (await as('mei', 'en')).open(at(c))); for (const x of ['<h1>Please confirm: Tell the A2A.FUN team</h1>', 'Goes with your feedback of 24 December 2026', 'Goes to the A2A.FUN team, not to your organization', 'The kind of agent goes along: Claude Code.', 'Confirm and send it to the A2A.FUN team']) assert.ok(en.includes(x), `${x}\n${en}`)
   assert.doesNotMatch(main(await (await as('mei')).open(at(await tell(mei, '没有名字的一句话。')))), /文字里有你或你组织的名字/)
 })
 

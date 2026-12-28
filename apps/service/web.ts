@@ -19,7 +19,7 @@ import { beforeYes, closingNote, CSS, day, describe, howTo, html, page, when, st
 import { inLang, tagOf, languages, otherLanguage } from './language.ts'
 import { createLogin, DEV_PEOPLE, safeNext, type WebSession } from './login.ts'
 import { actPages, type PageKit } from './pages/act.ts'
-import { answered, confirmPages, outcome } from './pages/confirm.ts'
+import { answered, confirmPages, ending, nothingMore, outcome } from './pages/confirm.ts'
 import { joinPages } from './pages/join.ts'
 import { keepingPages } from './pages/keeping.ts'
 import { peoplePages } from './pages/people.ts'
@@ -211,10 +211,11 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
     return provider.interactionFinished(req, res, { login: { accountId: me.userId, remember: false }, consent: { grantId } }, { mergeWithLastSubmission: false })
   }))
 
+  const how = (res: Response, x: Parameters<typeof ending>[0]): void => { const at = ending(x, tagOf(res)); send(res, at.title, html`${at.says || nothingMore(tagOf(res))}`) }
   r.get('/bind/:id', signedIn(async (req, res, me) => {
     const b = await viewBinding(env, me.userId, String(req.params['id']))
     const open = b.status === 'pending' && b.expiresAt > env.now(), lang = tagOf(res), t = inLang(res), mine = html`<a href="/connections">${t('我的连接', 'My connections')}</a>`
-    if (!open) return send(res, t('选择组织', 'Choose an organization'), html`<p>${b.status === 'pending' ? t('请求已过期，请回到智能体重新选择。', 'This request has expired. Go back to your agent and choose again.') : answered(b.status, b.expiresAt, env.now(), lang)}</p>`)
+    if (!open) return b.status === 'pending' ? send(res, t('没有执行', 'Not done'), html`<p>${t('请求已过期，请回到智能体重新选择。', 'This request has expired. Go back to your agent and choose again.')}</p>`) : how(res, answered(b.status, b.expiresAt, env.now()))
     send(res, t('让这次会话使用这个组织？', 'Let this session use this organization?'), html`${closingNote((await viewClosing(env, me.userId, [b.place])).get(b.place), lang)}
       <div class="facts"><dl><dt>${t('组织', 'Organization')}</dt><dd>${strong(b.org, lang)}</dd><dt>${t('智能体自称', 'The agent calls itself')}</dt><dd>${through(b.agent, null, lang) ?? saidName(b.client, b.called, lang)}</dd><dt>${t('有效期至', 'Valid until')}</dt><dd>${when(b.expiresAt, lang)}</dd></dl></div>
       <p>${t('同意后，这个会话可以读取你有权看的受限资料，并执行敏感操作。', 'If you agree, this session can read the restricted assets that you may see, and run sensitive operations.')}</p>
@@ -224,7 +225,7 @@ export function webRoutes(env: Env, provider: Provider, config: ServiceConfig, i
   }))
   r.post('/bind/:id', ...posted(async (req, res, me) => {
     const wanted = decision(req), { status } = await decideBinding(env, me.userId, String(req.params['id']), wanted)
-    send(res, inLang(res)('选择组织', 'Choose an organization'), html`<p>${outcome(status, wanted, tagOf(res))}</p>`)
+    how(res, outcome(status, wanted))
   }))
 
   r.get('/connections', signedIn(async (_req, res, me) => {

@@ -186,7 +186,7 @@ test('nobody meets a dead end: front page, missing pages, wrong account, late ap
 
 test('an approval nobody used in time no longer sends the person back to continue', async () => {
   const p = await pending('lin'), c = await w.connect('lin'), bind = `/bind/${(await c.call('select_org', { org_id: 'studio', challenge: 'A'.repeat(43) })).binding_id}`, b = s.browser('lin')
-  for (const path of [p.path, bind]) { await s.approvePage('lin', s.origin + path); assert.match((await b.open(path)).text, /已(确认|同意)。请回到你的智能体继续/) }
+  for (const path of [p.path, bind]) { await s.approvePage('lin', s.origin + path); assert.match((await b.open(path)).text, /<h1>已(确认|同意)<\/h1><p>请回到你的智能体继续/) }
   w.advance(11)
   for (const path of [p.path, bind]) { const { text } = await b.open(path); assert.match(text, /已过期，没有执行任何操作/, path); assert.doesNotMatch(text, /继续/) }
   // Once it was cleared away, whoever comes late does not read that somebody cancelled it, and the agent hears that it was too late.
@@ -210,8 +210,8 @@ test('binding page: approve and deny, for the right person only', async () => {
   const open = async () => (await c.call('select_org', { org_id: 'studio', challenge })).binding_id as string
   const one = await open(), two = await open(), state = async (id: string) => (await w.sql('SELECT status FROM context_intents WHERE id=$1', [id]))[0].status
   assert.equal((await s.browser('zhou').open(`/bind/${one}`)).status, 404)
-  assert.match(await s.approvePage('lin', `${s.origin}/bind/${one}`), /已同意/); assert.equal(await state(one), 'approved')
-  assert.match(await s.approvePage('lin', `${s.origin}/bind/${two}`, 'deny'), /已拒绝/); assert.equal(await state(two), 'denied')
+  assert.match(await s.approvePage('lin', `${s.origin}/bind/${one}`), /<h1>已同意<\/h1><p>请回到你的智能体继续。/); assert.equal(await state(one), 'approved')
+  assert.match(await s.approvePage('lin', `${s.origin}/bind/${two}`, 'deny'), /<h1>已拒绝，没有执行任何操作<\/h1><p>不用再做别的，可以关闭这个页面。/); assert.equal(await state(two), 'denied')
 })
 
 test('sign-in goes through a real OpenID provider with state, nonce and PKCE; an unverified email is not kept', async (t) => {

@@ -17,19 +17,20 @@ const status = async (c: { intent_id: string }) => (await w.sql('SELECT status F
 /** Its time is over while the page is still open. */
 const over = (c: { intent_id: string }) => w.sql('UPDATE confirmations SET expires_at=$2 WHERE id=$1', [c.intent_id, new Date(+w.clock - 1000)])
 const n = async (sql: string) => (await w.sql(`SELECT count(*)::int AS n FROM ${sql}`))[0].n as number
-const BACK = /可以回到对话，也可以关闭这个页面/, ASK = { text: '竖屏字幕压到人脸时怎么处理？', task_kind: 'subtitle_check' }
+const OVER = /不用再做别的，可以关闭这个页面/, ASK = { text: '竖屏字幕压到人脸时怎么处理？', task_kind: 'subtitle_check' }
 /** Somebody new to the studio with a connection that always uses it. */
 const fixed = async (user: string, org = 'studio') => { await w.join(user, org); return w.connect(user, 'other', { singleOrg: org }) }
 
 test('sharing: the yes on the page submits it, the page says so, and the agent that repeats the call gets the same receipt', async () => {
   const ana = await fixed('ana'), c = await ana.call('prepare_share', share('skill')); assert.match(c.next, /在那里确认就提交了/); assert.doesNotMatch(c.next, /确认后再调用/)
   const { b, yes } = await at('ana', c), done = await yes(); assert.equal(done.status, 200)
-  assert.match(main(done), /已完成/); assert.match(main(done), /已提交给组织。/); assert.match(main(done), BACK); assert.doesNotMatch(main(done), /请回到你的智能体继续/)
+  assert.match(main(done), /^<h1>已提交给组织<\/h1>/, 'the heading says what happened'); assert.match(main(done), /检查并批准以后，其他成员才能使用。/, 'and it is not theirs yet'); assert.match(main(done), OVER); assert.doesNotMatch(main(done), /请回到你的智能体继续|class="button/)
+  assert.match(main(done), /<p class="quiet"><a href="\/do\/proposal\/sub_\w+">看进展<\/a>/)
   // Nobody is sent a message, and the agent that would pass this on may never ask again.
   assert.match(main(done), /它会列在对方的“等你处理的事”里，不用另外通知。想提醒对方，也可以自己发这个地址，那样对方会知道这份内容是你提交的：<a href="(http[^"]*\/do\/proposal\/sub_\w+)">\1<\/a>/)
   const [sub] = await w.sql(`SELECT submission_id, status, confirm_seconds FROM submissions WHERE submitter_id='user_ana'`); assert.equal(sub.status, 'submitted'); assert.equal(await status(c), 'consumed')
   assert.deepEqual([(await ana.call('commit_share', { intent_id: c.intent_id })).submission_id, (await ana.call('commit_share', { intent_id: c.intent_id })).submission_id], [sub.submission_id, sub.submission_id])
-  const again = await b.open(path(c)); assert.match(main(again), /已提交给组织。/); assert.doesNotMatch(main(again), /已经使用过|name="decision"/)
+  const again = await b.open(path(c)); assert.match(main(again), /已提交给组织/); assert.doesNotMatch(main(again), /已经使用过|name="decision"/)
   assert.equal(await n(`submissions WHERE submitter_id='user_ana'`), 1); assert.equal(await n(`audit_log WHERE actor='user_ana' AND action='submission.created'`), 1)
 })
 
@@ -37,7 +38,7 @@ test('leaving a question, leaving, joining and founding are done on the page as 
   const bo = await fixed('bo'), nobody = await w.connect(((await w.person('cai')), 'cai'), 'other', {}); await w.sql(`UPDATE connections SET mode='single_org' WHERE id=$1`, [nobody.principal.connectionId])
   const run = async (user: string, who: typeof bo, op: string, input: object, says: RegExp) => {
     const c = await who.call(op, input); assert.match(c.next, /在那里确认就会直接执行/); await rejects(who.call(op, {}, { intentId: c.intent_id }), 'CONFIRMATION_REQUIRED')
-    const { b, yes } = await at(user, c), done = main(await yes()); assert.match(done, says); assert.match(done, BACK); assert.match(main(await b.open(path(c))), says)
+    const { b, yes } = await at(user, c), done = main(await yes()); assert.match(done, says); assert.match(done, /可以关闭这个页面|也可以关闭这个页面/); assert.match(main(await b.open(path(c))), says)
     const first = await who.call(op, {}, { intentId: c.intent_id }); assert.deepEqual(await who.call(op, {}, { intentId: c.intent_id }), first); return { done, first }
   }
   const q = await run('bo', bo, 'leave_question', ASK, /问题已留给组织/); assert.equal(await n('questions'), 1); assert.equal(q.first.question_id, (await w.sql('SELECT question_id FROM questions'))[0].question_id)
@@ -57,10 +58,10 @@ test('leaving a question, leaving, joining and founding are done on the page as 
 test('pressed twice, and in two tabs at the same moment: it is done once and every page says so', async () => {
   const dan = await fixed('dan'), c = await dan.call('prepare_share', share('skill', { title: '两次点按' })), one = await at('dan', c), two = await at('dan', c, one.b)
   const all = await Promise.all([one.yes(), two.yes(), one.yes(), dan.call('commit_share', { intent_id: c.intent_id }).then(() => null, (e) => (assert.equal(e.code, 'CONFIRMATION_REQUIRED'), null))])
-  for (const p of all) if (p) { assert.equal(p.status, 200, p.text); assert.match(main(p), /已提交给组织。/) }
+  for (const p of all) if (p) { assert.equal(p.status, 200, p.text); assert.match(main(p), /已提交给组织/) }
   assert.equal(await n(`submissions WHERE submitter_id='user_dan'`), 1)
   // The tab that was still open, afterwards: neither yes nor no changes anything any more.
-  for (const decision of ['approve', 'deny']) assert.match(main(await two.b.submit(two.page, { decision })), /已提交给组织。/)
+  for (const decision of ['approve', 'deny']) assert.match(main(await two.b.submit(two.page, { decision })), /已提交给组织/)
   const q = await dan.call('leave_question', ASK), a = await at('dan', q), before = await n('questions'); await Promise.all([a.yes(), a.yes(), dan.call('leave_question', {}, { intentId: q.intent_id }).catch(() => null)]); assert.equal(await n('questions'), before + 1)
 })
 
@@ -84,7 +85,7 @@ test('what goes wrong at that moment stands on the page in plain words and nothi
     assert.deepEqual(await w.sql('SELECT status, payload, preview FROM confirmations WHERE id=$1', [d.intent_id]), [{ status: 'denied', payload: null, preview: null }]); assert.match(main(await q.b.open(path(d))), /已拒绝/)
   }
   // In English too.
-  const e = await eva.call('leave_question', ASK), r = await at('eva', e); await busy(r); await r.b.open('/language/en?next=/signed-in'); const en = main(await r.b.open(path(e))); assert.match(en, /You confirmed it, but it has not been carried out/); assert.match(en, /value="deny"/); assert.doesNotMatch(en, /\p{Script=Han}/u)
+  const e = await eva.call('leave_question', ASK), r = await at('eva', e); await busy(r); await r.b.open('/language/en?next=/signed-in'); const en = main(await r.b.open(path(e))); assert.match(en, /You confirmed it, but it has not been carried out/); assert.match(en, /value="deny"/); assert.ok(en.includes(`<strong>${ASK.text}</strong>`), 'which one it is'); assert.doesNotMatch(en.replace(ASK.text, ''), /\p{Script=Han}/u)
 })
 
 test('what cannot be tried again is over: the page says to prepare it again, and then nobody can carry out the old yes', async () => {
@@ -130,7 +131,7 @@ test('too late, no longer a member, rights changed, organization closed, connect
 
 test('through the Companion nothing changes: the page records the yes and the agent carries it out', async () => {
   await w.join('ivy', 'studio'); const ivy = await w.session('ivy', 'claude_code', 'studio'), c = await ivy.call('leave_question', ASK), before = await n('questions'); assert.equal(c.next, undefined)
-  const done = main(await (await at('ivy', c)).yes()); assert.match(done, /已确认。请回到你的智能体继续/); assert.equal(await n('questions'), before)
+  const done = main(await (await at('ivy', c)).yes()); assert.match(done, /^<h1>已确认<\/h1><p>请回到你的智能体继续。<\/p>/); assert.doesNotMatch(done, /不用再做别的/, 'the agent still has to do it'); assert.ok(done.includes(`href="${path(c)}">还没有执行，可以收回同意<`)); assert.equal(await n('questions'), before)
   assert.equal((await ivy.call('leave_question', {}, { intentId: c.intent_id })).status, 'waiting'); assert.equal(await n('questions'), before + 1); await rejects(ivy.call('leave_question', {}, { intentId: c.intent_id }), 'CONFLICT')
   assert.match((await ivy.call('prepare_share', share('skill', { title: '另一份' }))).next, /确认后再调用 commit_share/)
 })
