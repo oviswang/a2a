@@ -12,7 +12,7 @@ import { brief, sameName } from './util.ts'
  */
 export type Relation = 'same' | 'changed' | 'kind' | null
 export interface Place { /** From what was stored of the earlier one. */ compare: (earlier: any) => Relation; /** The earlier preview that the caller says this one replaces. */ named?: string | undefined; /** What the person calls the earlier one. */ title: (earlier: any) => string }
-/** For the person: what the new one took the place of. `title` is null where they may no longer be allowed to read it. `since`: after they had said yes to this one, so they have not read it with it. */
+/** For the person: what the new one took the place of. `title` is null where they may no longer be allowed to read it, or have taken the same words back since. `since`: after they had said yes to this one, so they have not read it with it. */
 export type Replaced = { title: string | null; agreed: boolean; since?: true }
 export interface Placed {
   /** The person said yes to exactly this already, and this connection can still hand it in: nothing new is opened, and nothing else ends but what the caller names. */

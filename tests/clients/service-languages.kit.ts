@@ -32,7 +32,7 @@ after(async () => { await browser?.close(); again.closeAllConnections(); again.c
 /** The pages to look at, by the name that every-page.kit.ts gives them. */
 const PICTURES: Record<string, string> = {
   'failed sign-in': 'sign-in-failed', 'consent, one organization': 'connect-one-organization', 'consent, a new organization': 'connect-new-organization', 'one of them': 'confirm-one', list: 'confirm-several', join: 'join', 'what waits': 'waiting-for-you',
-  connections: 'my-connections', invite: 'invite', people: 'people', proposal: 'review-proposal', 'approved version': 'version', access: 'version-access', exports: 'export', licenses: 'licences', question: 'question', leave: 'leaving', 'proposal, refused': 'refusal', 'done here': 'last-page',
+  connections: 'my-connections', invite: 'invite', people: 'people', proposal: 'review-proposal', 'approved version': 'version', access: 'version-access', exports: 'export', licenses: 'licences', question: 'question', leave: 'leaving', 'proposal, refused': 'refusal', 'done here': 'last-page', 'to be told': 'tell-the-team', 'what was told': 'told-the-team',
 }
 /** What does not fit, what has no words, and what somebody who cannot see the page would miss. */
 const PROBLEMS = `(() => { const wide = document.documentElement.clientWidth, out = document.documentElement.scrollWidth > wide ? ['page ' + document.documentElement.scrollWidth] : [], say = (what, e) => out.push(what + ' ' + e.outerHTML.slice(0, 160)), seen = (e) => e.checkVisibility() && e.getBoundingClientRect().width > 0
@@ -49,6 +49,9 @@ const PROBLEMS = `(() => { const wide = document.documentElement.clientWidth, ou
     for (const id of (e.getAttribute('aria-describedby') || '').split(' ')) if (id && !document.getElementById(id)) say('describes nothing', e) }
   for (const l of document.querySelectorAll('label.option')) if (seen(l)) { const rtl = getComputedStyle(l).direction === 'rtl', at = [...l.childNodes].filter((n) => n.nodeType === 3 && n.data.trim() || n.nodeName === 'SMALL').map((n) => { const r = document.createRange(); r.selectNodeContents(n); const x = [...r.getClientRects()].filter((x) => x.width > 3); return rtl ? Math.max(...x.map((y) => y.right)) : Math.min(...x.map((y) => y.left)) }).filter(Number.isFinite)
     if (!rtl && at.length && Math.max(...at) - Math.min(...at) > .6) say('out of line', l) }
+  // Several things side by side begin at the right in a language that is written from there.
+  if (document.dir === 'rtl') for (const e of document.querySelectorAll('bdi+bdi')) { const before = e.previousElementSibling, gap = before.nextSibling, [a] = before.getClientRects(), [b] = e.getClientRects()
+    if (seen(e) && a && gap !== e && /^[^\\p{L}\\d]*$/u.test(gap.data) && Math.abs(a.top - b.top) < 2 && a.right < b.right) say('in the wrong order', e.parentElement) }
   const start = document.querySelector('[autofocus]'); if (start && document.activeElement !== start) say('does not start at', start)
   if (document.querySelectorAll('h1').length !== 1) out.push('one h1')
   if (document.title !== document.querySelector('h1')?.innerText.trim() + ' · A2A.FUN' && document.title !== document.querySelector('h1')?.textContent.trim() + ' · A2A.FUN') out.push('title ' + document.title)

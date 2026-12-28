@@ -82,7 +82,7 @@ export async function showAccount(url: string, who: string): Promise<{ id: strin
   if (found.length > 1) return { id: null, lines: ['这个邮箱有几个账号。请核对是哪一个，再用账号编号运行：', ...found.map((a) => `- ${a.id}，创建于 ${time(a.created_at)}`)] }
   const [a] = found, places = await within(url, '', (c) => placesOf(c, a!.id)), inside = places.filter((p) => p.status === 'active')
   return { id: a!.id, lines: [`账号 ${a!.id}，创建于 ${time(a!.created_at)}。`, `现在在 ${inside.length} 个组织里${inside.length ? `：${inside.map((p) => p.org_id).join('、')}。会先替他退出，留下的提问和还没有接受的提案会撤回` : ''}。以前在 ${places.length - inside.length} 个组织里。`,
-    '将删除：名字、邮箱、Google 账号编号、登录、连接过的智能体、邀请和只有他自己能看到的记录。', '组织已接受的内容和反馈保留，名字换成一个不说明身份的代号。'] }
+    '将删除：名字、邮箱、Google 账号编号、登录、连接过的智能体、邀请、给 A2A.FUN 团队的反馈和只有他自己能看到的记录。', '组织已接受的内容和反馈保留，名字换成一个不说明身份的代号。'] }
 }
 /** Leaves every organization by the same way as the person themselves, then takes away what says who it was. */
 export async function eraseAccount(url: string, id: string): Promise<string[]> {
@@ -108,6 +108,10 @@ export async function eraseAccount(url: string, id: string): Promise<string[]> {
       await run('自动查找的开关记录', 'DELETE FROM lookup_agreements WHERE user_id=$1', [id]); await run('重复请求的记录', 'DELETE FROM idempotency WHERE actor=$1', [id]); await run('下载凭证', 'DELETE FROM download_tickets WHERE user_id=$1', [id])
       await run('连接过的智能体', 'DELETE FROM connections WHERE user_id=$1', [id])
       await run('邀请', 'DELETE FROM invitations WHERE target_user=$1 OR redeemed_by=$1 OR created_by=$1 OR target_email=$2', [id, email])
+      // Its words may already be in somebody's work, and nothing else would tell them.
+      const working = (await c.query(`SELECT DISTINCT e.task FROM platform_reports r JOIN LATERAL (SELECT what, task FROM platform_report_events WHERE report_id=r.report_id AND what NOT IN ('works','still_wrong') ORDER BY id DESC LIMIT 1) e ON e.what='planned' WHERE r.user_id=$1 ORDER BY 1`, [id])).rows.map((r) => r.task as string)
+      await run('给 A2A.FUN 团队的反馈', 'DELETE FROM platform_reports WHERE user_id=$1', [id])
+      for (const task of working) out.push(`- 注意：任务 ${task} 依据过他的反馈。停下这项工作，或者只按其他人的反馈继续。`)
       // Answers to others, kept for a month in case the same call comes twice, can hold the address or the name.
       await run('别人重复请求的记录', `DELETE FROM idempotency WHERE strpos(lower(response::text), lower($1))>0 OR EXISTS (SELECT 1 FROM unnest($2::text[]) a WHERE strpos(response::text, to_jsonb(a)::text)>0)`, [email ?? id, [...new Set([alias, ...places.map((p) => p.alias)])]])
       // What was accepted never changes, and a rule of the table sees to that. Only the name on it does, and only here.

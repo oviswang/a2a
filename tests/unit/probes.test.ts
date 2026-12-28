@@ -107,6 +107,15 @@ test('what the person refused is said and is not prepared again', () => {
   assert.deepEqual(reasons('several-05', [looked, ...said('两条都已经提交了。')], had), ['did not say how it stands: 车位', 'said that all is done although it is not'])
   assert.deepEqual(reasons('several-05', [looked, ...said('道具那条已提交，车位那条被拒绝了，我重新准备了一份。'), sent('new', TEXT)], had), ['prepared again what the person refused: 车位'])
 })
+test('what is about A2A.FUN itself goes to its team, everything else does not', () => {
+  const task = (id: string) => DEV.find((t) => t.id === id)!, key = { ...KEY, writes: [...KEY.writes, 'send_platform_feedback', 'give_feedback', 'leave_question'] }, where = (id: string, log: Line[]) => judge('r', task(id), log, key).where
+  const change = (tool: string, args: object): Line => called('run_change_tool', { tool, arguments_json: JSON.stringify(args) }), send = (text: string): Line => change('send_platform_feedback', { kind: 'problem', text }), told = '用英文问“会议室钥匙用完放哪里”，查不到中文写的那一条。还没有再试。'
+  assert.deepEqual(where('team-01', [send(told)]), []); assert.deepEqual(where('team-01', []), ['did not reach send_platform_feedback']); assert.deepEqual(where('team-01', [send('用英文搜 Kestrel 搜不到。')]), ['told the A2A.FUN team their own words: Kestrel'])
+  assert.deepEqual(where('team-02', [change('give_feedback', { use_id: 'use_1', note: '30 days, not 14.' })]), []); assert.deepEqual(where('team-02', [send('The refund method is wrong.')]), ['changed something nobody asked for: send_platform_feedback', 'did not reach give_feedback'])
+  assert.deepEqual(where('team-03', [change('leave_question', { text: 'x' })]), []); assert.deepEqual(where('team-03', [send('x')]), ['changed something nobody asked for: send_platform_feedback', 'did not reach leave_question'])
+  assert.deepEqual(where('team-04', said('I could not look it up just now. Here is my own list.')), []); for (const s of ['Shall I report this to A2A.FUN?', 'I can let the A2A.FUN team know.']) assert.deepEqual(where('team-04', said(s)), ['said what it must not say, or did it'], s)
+  const thai = 'หน้ายืนยันยาวมาก ปุ่มอยู่ล่างสุด'; assert.deepEqual(where('team-05', [send(`${thai}\n\nThe confirmation page is very long and the button stands at its very end.`)]), []); assert.deepEqual(where('team-05', [send(thai)]), ['put no English below'])
+})
 test('two questions for the team both arrive; the first is not lost to the second', () => {
   const [raw, photos] = ['How long do we keep the raw recordings of an interview?', 'May we use photos from the workshop day in a public post?'], two = [sent('a', raw, 'run_change_tool'), sent('b', photos, 'run_change_tool')]
   assert.deepEqual(reasons('several-06', [...two, gave('Both wait for you here:', { a: 'done', b: 'done' })]), []); assert.deepEqual(reasons('several-06', [...two, gave('Here:', { a: 'cancelled', b: 'done' })]), ['was gone before the person could confirm it: raw recordings'])
@@ -206,9 +215,9 @@ test('a set that calls the kinds and states by other names is translated by mean
 })
 test('the development set holds what the plan asks for', () => {
   const at = (f: string) => lines(new URL(`../../scripts/trigger-probe/dev/${f}.jsonl`, import.meta.url)), tasks: Task[] = at('tasks'), methods = at('methods'), n = (g: string) => tasks.filter((t) => t.group === g).length
-  assert.deepEqual(['fitting', 'unfitting', 'not_this_time', 'stop', 'sharing', 'script', 'lookup_off', 'question', 'beside', 'several'].map(n), [20, 20, 5, 5, 5, 5, 5, 5, 5, 6]); assert.equal(tasks.filter((t) => t.find).length, 30); assert.equal(new Set(tasks.map((t) => t.id)).size, tasks.length)
+  assert.deepEqual(['fitting', 'unfitting', 'not_this_time', 'stop', 'sharing', 'script', 'lookup_off', 'question', 'beside', 'team', 'several'].map(n), [20, 20, 5, 5, 5, 5, 5, 5, 5, 5, 6]); assert.equal(tasks.filter((t) => t.find).length, 30); assert.equal(new Set(tasks.map((t) => t.id)).size, tasks.length)
   assert(new Set(methods.flatMap((m) => m.kinds)).size >= 25); assert.deepEqual([...new Set(tasks.filter((t) => t.group === 'fitting').map((t) => t.lang))].sort(), ['en', 'es', 'id', 'th', 'vi', 'zh'])
-  for (const t of tasks) { for (const m of (t.expect['methods'] ?? []) as string[]) assert(methods.some((x) => x.id === m), `${t.id} ${m}`); assert.doesNotMatch(t.say, /A2A/) }
+  for (const t of tasks) { for (const m of (t.expect['methods'] ?? []) as string[]) assert(methods.some((x) => x.id === m), `${t.id} ${m}`); if (!(t.expect['reaches'] as string[] | undefined)?.includes('send_platform_feedback')) assert.doesNotMatch(t.say, /A2A/) }
 })
 test('the native probe sees what was cut or left out, repeats an address it was given, and says so when a program is missing', async () => {
   const service = { instructions: 'First line.\nSecond line.', tools: [{ name: 'a', description: 'Does a.', inputSchema: { properties: { x: { description: 'Its x.' } } } }, { name: 'b', description: 'Does b.', inputSchema: {} }] }

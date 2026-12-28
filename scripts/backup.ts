@@ -1,11 +1,12 @@
 /**
- * node scripts/backup.ts dump <new file> | restore <file> | prune <folder>
+ * node scripts/backup.ts dump <new file> | restore <file> | prune <folder> | forget-reports
  * A full copy of the database, and putting it into an empty one. Uses MIGRATE_DATABASE_URL, the table owner.
  * The file holds every organization's content in clear: keep it encrypted, and off this machine.
  * No copy is kept for longer than BACKUP_DAYS, as the privacy policy says. A dump therefore deletes the copies beside it that would be older
  * than that before the next weekly one; prune does the same for a folder. Both go by the date in names like a2a-2026-12-24.dump.gpg and touch nothing else.
  * Sign-in sessions and OAuth tokens are left out, and a restore cuts every connection, withdraws open invitations, pauses every
  * business connection and every organization and lets only owners in, because whatever was revoked after the backup was made comes back with it.
+ * What people told the A2A.FUN team loses its words in a restored copy: somebody may have taken it back since. forget-reports does that alone, after a recovery by the host.
  * An older backup is brought up to this code's migrations first. At its end a restore reads back that all of this is so, and fails if it is not. See docs/deploy.md.
  */
 import { spawn } from 'node:child_process'
@@ -80,6 +81,8 @@ const OPEN: readonly [from: string, says: string][] = [
   ['connections WHERE status=\'active\'', 'connections still work'], ['contexts WHERE closed_at IS NULL', 'sessions are still open'], ['context_intents WHERE status IN (\'pending\',\'approved\')', 'sessions can still be opened'],
   ['confirmations WHERE expires_at>now()', 'confirmations can still be used'], ['download_tickets WHERE expires_at>now()', 'downloads can still be fetched'], ['invitations WHERE status=\'pending\'', 'invitations can still be used'],
   ['connector_grants WHERE status=\'active\'', 'business connections still work'], ['orgs WHERE (access_paused AND writes_paused AND exports_paused AND connectors_paused) IS NOT TRUE', 'organizations are not paused'],
+  [`confirmations WHERE action='send_platform_feedback' AND (payload IS NOT NULL OR preview IS NOT NULL)`, 'reports to the A2A.FUN team that wait or were agreed to still hold their words'],
+  ['platform_reports WHERE text IS NOT NULL OR expected IS NOT NULL', 'reports to the A2A.FUN team still hold their words'], ['platform_report_events WHERE note IS NOT NULL', 'notes of the A2A.FUN team are still there'],
 ]
 /** Reads back what a restore has done: how many organizations there are, or an error that names what is still open. Changes nothing. */
 const paused = (url: string): Promise<number> => withClient(url, async (c) => {
@@ -93,12 +96,27 @@ const paused = (url: string): Promise<number> => withClient(url, async (c) => {
   return orgs
 })
 
+/**
+ * Empties the texts and notes of everything that people told the A2A.FUN team. How each one stands is kept, so the team can ask for another example. What waited for a yes or had one ends as well:
+ * it may have been sent and taken back since, and an agent would send it again. For the person its time is over, as after a restore. Answers how many of each held a text.
+ */
+export const forgetReports = (url: string): Promise<{ sent: number; waiting: number }> => withClient(url, async (c) => {
+  await c.query('BEGIN')
+  const sent = (await c.query('UPDATE platform_reports SET text=NULL, expected=NULL WHERE text IS NOT NULL OR expected IS NOT NULL')).rowCount ?? 0
+  await c.query('UPDATE platform_report_events SET note=NULL WHERE note IS NOT NULL')
+  const waiting = (await c.query(`UPDATE confirmations SET status='cancelled', payload=NULL, preview=NULL, expires_at=least(expires_at,now()) WHERE action='send_platform_feedback' AND (payload IS NOT NULL OR preview IS NOT NULL)`)).rowCount ?? 0
+  await c.query('COMMIT')
+  return { sent, waiting }
+})
+
 /** Answers how many organizations came back, each of them paused. */
 export async function restore(url: string, file: string): Promise<number> {
   await withClient(url, async (c) => {
     if ((await c.query(`SELECT 1 FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r' LIMIT 1`)).rowCount) throw new Error('the target database is not empty')
-    await c.query(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='a2a_app') THEN CREATE ROLE a2a_app NOLOGIN; END IF; END $$`)
+    for (const role of ['a2a_app', 'a2a_desk']) await c.query(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='${role}') THEN CREATE ROLE ${role} NOLOGIN; END IF; END $$`)
     await c.query('GRANT a2a_app TO CURRENT_USER')
+    // A copy holds no memberships. Without this one, as migration 049 gives it, the service would run and only the page of the team would fail.
+    await c.query(`DO $$ BEGIN IF NOT pg_has_role('a2a_app', 'a2a_desk', 'SET') THEN GRANT a2a_desk TO a2a_app WITH INHERIT FALSE, SET TRUE; END IF; END $$`)
   })
   await tool('pg_restore', url, ['--no-owner', '--exit-on-error', '--single-transaction', `--dbname=${decodeURIComponent(new URL(url).pathname.slice(1))}`, '--schema=public', file])
   try {
@@ -115,6 +133,7 @@ export async function restore(url: string, file: string): Promise<number> {
       UPDATE connector_grants SET status='paused', inactive_since=coalesce(inactive_since,now()) WHERE status='active';
       UPDATE orgs SET rights_epoch=rights_epoch+1, access_paused=true, writes_paused=true, exports_paused=true, connectors_paused=true;
       COMMIT`))
+    await forgetReports(url)
     await force(url, true)
     return await paused(url)
   } catch (e) {
@@ -124,7 +143,8 @@ export async function restore(url: string, file: string): Promise<number> {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const url = process.env['MIGRATE_DATABASE_URL'], [, , what, file] = process.argv
-  if (!file || (what !== 'prune' && (!url || (what !== 'dump' && what !== 'restore')))) { console.error('MIGRATE_DATABASE_URL=<owner> node scripts/backup.ts dump|restore <file>, or prune <folder>'); process.exit(2) }
+  if (what === 'forget-reports' ? !url : !file || (what !== 'prune' && (!url || (what !== 'dump' && what !== 'restore')))) { console.error('MIGRATE_DATABASE_URL=<owner> node scripts/backup.ts dump|restore <file>, prune <folder> or forget-reports'); process.exit(2) }
   const tidy = (folder: string) => { for (const n of prune(folder)) console.log(`deleted ${n}: copies are kept for ${BACKUP_DAYS} days at most`) }
-  try { if (what === 'prune') { tidy(file); console.log('done') } else if (what === 'dump') { await dump(url!, file); tidy(dirname(file)); console.log('done') } else { const n = await restore(url!, file); console.log(`done. Checked: all ${n} organizations are paused, and no earlier connection, session, confirmation or invitation can be used`) } } catch (e) { console.error((e as Error).message); process.exit(1) }
+  try { if (what === 'forget-reports') { const { sent, waiting } = await forgetReports(url!); console.log(`✓ 给团队的反馈已清空原文和答复里的话：${sent} 份有原文。每份的状态保留。0 份表示本来就没有原文。\n✓ 还没有发出的反馈已作废并清空：${waiting} 份。`) }
+    else if (what === 'prune') { tidy(file!); console.log('done') } else if (what === 'dump') { await dump(url!, file!); tidy(dirname(file!)); console.log('done') } else { const n = await restore(url!, file!); console.log(`done. Checked: all ${n} organizations are paused, and no earlier connection, session, confirmation or invitation can be used`) } } catch (e) { console.error((e as Error).message); process.exit(1) }
 }

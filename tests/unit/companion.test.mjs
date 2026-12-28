@@ -322,7 +322,7 @@ test('network errors carry no detail, plain http is refused, and a retry repeats
 test('every write with content of its own is shown here first, unless the service always asks on its own page', () => {
   const tool = (confirm, write = true, properties = {}) => ({ annotations: { readOnlyHint: !write }, inputSchema: { properties }, ...(confirm ? { _meta: { 'a2a/confirm': confirm, 'a2a/write': write } } : {}) }), show = (name, t, args = { title: '正文' }) => needs(name, t, args).show
   assert.deepEqual(needs('something_new', undefined, { x: '正文' }), { permission: null, show: true })
-  assert.deepEqual(['something_new', 'whoami'].map(inOrg), [true, false])
+  assert.deepEqual(['something_new', 'whoami', 'send_platform_feedback', 'my_platform_feedback', 'retest_platform_feedback', 'withdraw_platform_feedback'].map(inOrg), [true, false, true, false, false, false], 'what a person told the A2A.FUN team is theirs, also without an organization')
   for (const t of [tool('never'), tool('sometimes'), tool(null), { annotations: { readOnlyHint: true }, _meta: { 'a2a/write': true } }]) assert.equal(show('x', t), true)
   assert.equal(show('x', tool('always')), false)
   assert.equal(show('search_assets', tool('never', false)), false)

@@ -12,8 +12,10 @@ export interface Shape { /** The table owner's connection. */ source: string; /*
 export async function likeProduction(c: Client, admin: string): Promise<Shape> {
   const tag = newId('x').slice(2, 14).toLowerCase(), owner = `drill_owner_${tag}`, service = `drill_service_${tag}`, from = `drill_from_${tag}`, to = `drill_to_${tag}`
   const at = (db: string, user?: string) => { const u = new URL(admin); u.pathname = `/${db}`; if (user) { u.username = user; u.password = tag } return u.toString() }
-  await c.query(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='a2a_app') THEN CREATE ROLE a2a_app NOLOGIN; END IF; END $$`)
-  await c.query(`CREATE ROLE ${owner} LOGIN CREATEROLE PASSWORD '${tag}'`); await c.query(`GRANT a2a_app TO ${owner} WITH ADMIN OPTION`)
+  for (const r of ['a2a_app', 'a2a_desk']) await c.query(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='${r}') THEN CREATE ROLE ${r} NOLOGIN; END IF; END $$`)
+  // Said here and not left to the migration: whoever hands out a role cannot be dropped any more.
+  await c.query('GRANT a2a_desk TO a2a_app WITH INHERIT FALSE, SET TRUE')
+  await c.query(`CREATE ROLE ${owner} LOGIN CREATEROLE PASSWORD '${tag}'`); await c.query(`GRANT a2a_app, a2a_desk TO ${owner} WITH ADMIN OPTION`)
   for (const db of [from, to]) await c.query(`CREATE DATABASE ${db} OWNER ${owner}`)
   const source = at(from, owner); await migrate(source, 'up')
   return { source, login: await serviceLogin(source, service), at: (db) => at(db), from, to, owner, drop: async () => {

@@ -10,6 +10,7 @@
 #   bash scripts/operator.sh test-alert     sends a test alert to the address you paste, before you give it to the service
 #   bash scripts/operator.sh reviews  only reads: which approvals rest on reviews that no longer count, as counts and references
 #   bash scripts/operator.sh rehearse-restore  copies the live database, restores the copy into a temporary one here, checks it and deletes both
+#   bash scripts/operator.sh forget-reports  after a point-in-time recovery, before the service uses the new database: empties what people told the A2A.FUN team
 #   bash scripts/operator.sh delete-org      deletes an organization whose owner closed it, once the time they chose is over
 #   bash scripts/operator.sh delete-account  deletes the account of a person who asked for it
 #   bash scripts/operator.sh claude starts Claude Code with the Companion, for the few steps that have no page yet; run it again to go on
@@ -34,9 +35,13 @@ if ! node_ready; then
   fi
 fi
 
-out="" opened=""
+out="" opened="" url=""
 # However it ends: nothing secret stays here, and nobody is left with a database that is still open to this address.
-bye() { [ -z "$out" ] || rm -rf "$out"; [ -z "$opened" ] || { echo; echo "最后：回到 Render，把刚才加入的 IP 从数据库的网络访问设置里删掉。"; }; }
+bye() { local ended=$?; [ -z "$out" ] || rm -rf "$out"; [ -z "$opened" ] || { echo; closing "$ended"; }; }
+closing() { # $1: how it ended. The reminder is always the last line.
+  [ "$1" = 0 ] || [ -z "$url" ] || echo "如果上面写着 Connection terminated unexpectedly 或者“连不上数据库”，通常是这个地址还没有被允许：回到第 1 步，核对整个地址，保存后再运行同一条命令。"
+  echo "最后：回到 Render，把刚才加入的 IP 从数据库的网络访问设置里删掉。"
+}
 trap bye EXIT
 hand_over() { # $1: file, $2: the variable it is for
   echo; echo "✓ 已生成 $2，保存在 $1"
@@ -69,10 +74,10 @@ clear_rehearsal() { A2A_PG_DIR="$1/pg" bash scripts/pg-local.sh stop >/dev/null 
 prepare_rehearsal() {
   # The copy holds everything in clear, so it is never in the home folder, which Cloud Shell keeps, and it goes however this ends.
   job=""
-  trap 'trap "" INT TERM HUP
+  trap 'ended=$?; trap "" INT TERM HUP
     [ -z "$job" ] || { kill -- "-$job" 2>/dev/null; wait "$job" 2>/dev/null; } || true
     if [ -n "$out" ]; then clear_rehearsal "$out"; if [ -e "$out" ]; then echo "✗ 没有删干净，请运行：rm -rf $out"; else echo "✓ 备份和临时数据库已删除"; fi; fi
-    echo "最后：回到 Render，把刚才加入的 IP 从数据库的网络访问设置里删掉。"' EXIT
+    closing "$ended"' EXIT
   trap 'echo; echo "✗ 演练被中断"; exit 130' INT TERM HUP
   # Left by a rehearsal that was killed outright. The number of the process is part of the name: another one that has only just made its folder is running too.
   # The file with the same number is what an older copy of this script looks for and leaves.
@@ -103,13 +108,14 @@ case "${1:-}" in
     echo "粘贴接收告警的地址后按回车（屏幕上不会显示）："
     line=""; while [ -z "${line//[[:space:]]/}" ]; do read -rs line || { echo "没有收到地址，已停下。"; exit 1; }; done
     ALERT_WEBHOOK_URL="$line" NODE_NO_WARNINGS=1 node scripts/test-alert.ts ;;
-  db|upgrade|rehearse-restore|stop-writes|resume-writes|status|retry-jobs|reviews|delete-org|delete-account)
+  db|upgrade|rehearse-restore|stop-writes|resume-writes|status|retry-jobs|reviews|forget-reports|delete-org|delete-account)
     [ "$1" != rehearse-restore ] || prepare_rehearsal
     # Already installed for this version: an emergency should not wait for it.
     # A linked node_modules belongs to another checkout, and npm ci would empty that one.
     [ -L node_modules ] || [ node_modules/.package-lock.json -nt package-lock.json ] || { echo "正在安装依赖……"; npm ci --ignore-scripts --no-audit --no-fund --loglevel=error >/dev/null; }
     ip=$(curl -4fs -m 10 https://api.ipify.org || true); ip="${ip:+$ip/32}"
     opened=1; echo; echo "1. 在 Render 打开数据库 a2a-db，在网络访问设置里加入这个地址：${ip:-没有查到，请先停下}"
+    [ -z "$ip" ] || echo "   请从头到尾核对整个地址，四段数字都要和这里一样。只对开头或结尾不够。"
     echo "2. 复制 External Database URL，粘贴到这里后按回车（屏幕上不会显示）："
     # Ask again after an empty or wrong line: pasting the command often brings an extra line break along.
     url=""; while [ -z "$url" ]; do
@@ -125,8 +131,8 @@ case "${1:-}" in
     done; echo "已收到连接串。"
     export MIGRATE_DATABASE_URL="$url" NODE_NO_WARNINGS=1
     [ "$1" != rehearse-restore ] || rehearse
-    case "$1" in stop-writes|resume-writes|status|retry-jobs|reviews)
-      if [ "$1" = reviews ]; then ask=(scripts/unsupported-approvals.ts); else ask=(scripts/service-control.ts "$1"); fi
+    case "$1" in stop-writes|resume-writes|status|retry-jobs|reviews|forget-reports)
+      if [ "$1" = reviews ]; then ask=(scripts/unsupported-approvals.ts); elif [ "$1" = forget-reports ]; then ask=(scripts/backup.ts forget-reports); else ask=(scripts/service-control.ts "$1"); fi
       echo; done=0; node "${ask[@]}" || done=1
       exit "$done" ;;
     esac
@@ -216,5 +222,5 @@ case "${1:-}" in
     # In tmux, so that a second window can press keys here and a closed browser does not end the session.
     command -v tmux >/dev/null || exec claude
     exec tmux -L a2a new-session -s claude claude \; set -g status off \; set -g escape-time 20 ;;
-  *) echo "用法：bash scripts/operator.sh keys、db、upgrade、stop-writes、resume-writes、status、retry-jobs、reviews、delete-org、delete-account、rehearse-restore、test-alert、claude、allow，或 up、down、left、right、enter、esc"; exit 2 ;;
+  *) echo "用法：bash scripts/operator.sh keys、db、upgrade、stop-writes、resume-writes、status、retry-jobs、reviews、forget-reports、delete-org、delete-account、rehearse-restore、test-alert、claude、allow，或 up、down、left、right、enter、esc"; exit 2 ;;
 esac

@@ -535,6 +535,11 @@ test('the privacy policy says in both languages what is kept about a reminder, w
     /show the other members of your organizations who belongs to them, who confirmed a check of a workflow and who approved a decision/, /What an owner exports can contain these names/, /让你所在组织的其他成员知道组织里有谁、谁确认了流程中的一项检查、谁批准了一项决定/, /所有者导出的内容里可能有这些名字/]) assert.match(policy, said)
 })
 
+test('the privacy policy names the day it is published, the same in both languages', () => {
+  const [en, zh] = readFileSync(join(ROOT, 'site/privacy/index.html'), 'utf8').split('<article id="zh"') as [string, string]
+  assert.match(en, /<p>Last changed on 28 December 2026\.<\/p>/); assert.match(zh, /<p>最近修改：2026 年 12 月 28 日。<\/p>/)
+})
+
 test('the privacy policy and the terms promise no more than the service does, the same in both languages', () => {
   const read = (name: string) => readFileSync(join(ROOT, `site/${name}/index.html`), 'utf8').split('<article id="zh"'), [en, zh] = read('privacy') as [string, string], [termsEn, termsZh] = read('terms') as [string, string]
   for (const [text, all] of [

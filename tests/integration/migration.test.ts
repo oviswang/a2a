@@ -1,6 +1,7 @@
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -16,6 +17,7 @@ import { drainOutbox } from '#domain/worker.ts'
 import { verifyExport } from '../../tools/verify-export.mjs'
 import { migrate } from '../../scripts/migrate.ts'
 import { seedDemo } from '../../scripts/seed.ts'
+import { likeProduction } from '../../scripts/synthetic.ts'
 import { clean, copyOf, readState, rehearse, rollback } from '../../scripts/legacy-import.ts'
 
 const at = (p: string) => fileURLToPath(new URL(`../../${p}`, import.meta.url))
@@ -193,7 +195,7 @@ test('030 leaves automatic lookup off for every connection and organization that
   await migrate(url, 'down', later)
   await query(url, `INSERT INTO connections(id,user_id,client_id,grant_id,client_kind,mode,bound_org,bound_membership_epoch,epoch,status) VALUES ('c-hosted','user_zhou','t','g1','other','single_org','studio',1,1,'active'), ('c-local','user_zhou','t','g2','claude_code','session',NULL,NULL,3,'active'), ('c-gone','user_lin','t','g3','codex','session',NULL,NULL,2,'revoked');
     UPDATE orgs SET auto_suggest=true WHERE id='guild'`)
-  const state = () => query(url, `SELECT (SELECT json_agg(to_jsonb(c)-'auto_lookup_at'-'agent' ORDER BY id) FROM connections c) AS connections, (SELECT json_agg(o ORDER BY id) FROM orgs o) AS orgs`)
+  const state = () => query(url, `SELECT (SELECT json_agg(to_jsonb(c)-'auto_lookup_at'-'agent' ORDER BY id) FROM connections c) AS connections, (SELECT json_agg(to_jsonb(o)-'platform_feedback' ORDER BY id) FROM orgs o) AS orgs`)
   const before = await state(); await migrate(url, 'up'); assert.deepEqual(await state(), before)
   assert.deepEqual(await query(url, 'SELECT DISTINCT auto_lookup_at FROM connections'), [{ auto_lookup_at: null }])
   // The lookup by grant returns the whole row, whatever columns it has by now.
@@ -216,7 +218,7 @@ test('031 records agreements from then on, keeps the ones that are there, and co
 })
 test('the handbook\'s command before going back to code that ignores the agreement works for the owner that migrations run as', async () => {
   const tag = newId('x').slice(2, 14).toLowerCase(), owner = `t_owner_${tag}`, name = `t_${tag}`, u = new URL(adminUrl); u.pathname = '/' + name; const all = u.toString()
-  await query(adminUrl, `CREATE ROLE ${owner} LOGIN CREATEROLE PASSWORD '${tag}'`); await query(adminUrl, `GRANT a2a_app TO ${owner} WITH ADMIN OPTION`); await query(adminUrl, `CREATE DATABASE ${name} OWNER ${owner}`)
+  await query(adminUrl, `CREATE ROLE ${owner} LOGIN CREATEROLE PASSWORD '${tag}'`); await query(adminUrl, `GRANT a2a_app, a2a_desk TO ${owner} WITH ADMIN OPTION`); await query(adminUrl, `CREATE DATABASE ${name} OWNER ${owner}`)
   after(async () => { await query(adminUrl, `DROP DATABASE IF EXISTS ${name} WITH (FORCE)`); await query(adminUrl, `DROP ROLE IF EXISTS ${owner}`) })
   u.username = owner; u.password = tag; await migrate(u.toString(), 'up'); const db = new Db(all, 1); await seedDemo(db); await db.close()
   await query(all, 'UPDATE orgs SET auto_suggest=true'); const on = async () => (await query(all, 'SELECT count(*) FILTER (WHERE auto_suggest)::int AS n, count(*)::int AS orgs FROM orgs'))[0], { orgs } = await on(); assert.ok(orgs >= 2)
@@ -254,9 +256,23 @@ test('028 applies to a database in use, closes its table to other organizations,
   await migrate(url, 'down', later); assert.deepEqual(await readState(url), before); await migrate(url, 'up')
 })
 
+test('operator.sh from an address that is not let in: what to do stands above the reminder, which stays the last line, and only after a connection string', async () => {
+  // What the host does then: it takes the connection and ends it without a word.
+  const host = createServer((s) => { s.on('error', () => {}); s.destroy() }).listen(0, '127.0.0.1'); await once(host, 'listening'); after(() => host.close())
+  const bin = mkdtempSync(join(tmpdir(), 'a2a-bin-')); after(() => rmSync(bin, { recursive: true, force: true })); const curl = (says: string) => writeFileSync(join(bin, 'curl'), `#!/bin/sh\n${says}\n`, { mode: 0o755 }); writeFileSync(join(bin, 'npm'), '#!/bin/sh\n', { mode: 0o755 }); curl('echo 203.0.113.5')
+  const url = `postgresql://a2a_admin:made-up@127.0.0.1:${(host.address() as AddressInfo).port}/a2a?sslmode=disable`
+  const run = async (command: string, input: string) => { const s = spawn('bash', [at('scripts/operator.sh'), command], { env: { ...process.env, PATH: `${bin}:${process.env['PATH']}` } }); let said = ''; for (const o of [s.stdout, s.stderr]) o.on('data', (d) => { said += d }); s.stdin.end(input); const [code] = await once(s, 'close'); return { code, said } }
+  const reminder = '最后：回到 Render，把刚才加入的 IP 从数据库的网络访问设置里删掉。\n', hint = /如果上面写着 Connection terminated unexpectedly 或者“连不上数据库”，通常是这个地址还没有被允许：回到第 1 步，核对整个地址，保存后再运行同一条命令。\n最后：/, check = /加入这个地址：203\.0\.113\.5\/32\n {3}请从头到尾核对整个地址，四段数字都要和这里一样。只对开头或结尾不够。\n2\. /
+  for (const [command, why] of [['status', /Connection terminated unexpectedly/], ['upgrade', /Connection terminated unexpectedly/], ['rehearse-restore', /连不上数据库/]] as const) {
+    const { code, said } = await run(command, `${url}\n`); assert.equal(code, 1, said); assert.match(said, why); assert.match(said, check); assert.match(said, hint); assert.ok(said.endsWith(reminder), said); assert.equal(said.match(/回到第 1 步/g)!.length, 1)
+    const none = await run(command, ''); assert.equal(none.code, 1); assert.doesNotMatch(none.said, /回到第 1 步/, 'nothing was pasted'); assert.ok(none.said.endsWith(reminder), none.said)
+  }
+  curl('exit 1'); const unknown = await run('status', ''); assert.match(unknown.said, /没有查到，请先停下\n2\. /, 'no address, nothing to compare')
+})
+
 test('036 changes no record, comes off again, and lets the owner that migrations run as list by reference only what needs a new review', async () => {
   const tag = newId('x').slice(2, 14).toLowerCase(), owner = `t_owner_${tag}`, name = `t_${tag}`, u = new URL(adminUrl); u.pathname = '/' + name; const all = u.toString()
-  await query(adminUrl, `CREATE ROLE ${owner} LOGIN CREATEROLE PASSWORD '${tag}'`); await query(adminUrl, `GRANT a2a_app TO ${owner} WITH ADMIN OPTION`); await query(adminUrl, `CREATE DATABASE ${name} OWNER ${owner}`)
+  await query(adminUrl, `CREATE ROLE ${owner} LOGIN CREATEROLE PASSWORD '${tag}'`); await query(adminUrl, `GRANT a2a_app, a2a_desk TO ${owner} WITH ADMIN OPTION`); await query(adminUrl, `CREATE DATABASE ${name} OWNER ${owner}`)
   after(async () => { await query(adminUrl, `DROP DATABASE IF EXISTS ${name} WITH (FORCE)`); await query(adminUrl, `DROP ROLE IF EXISTS ${owner}`) })
   u.username = owner; u.password = tag; await migrate(u.toString(), 'up'); const db = new Db(all, 1); await seedDemo(db); await db.close()
   await query(all, `INSERT INTO reviews(org_id,review_id,target_type,target_id,target_rev,sample_digest,rubric_ref,reviewer_id,reviewer_kind,independent,holdout,verdict,reasons)
@@ -268,8 +284,8 @@ test('036 changes no record, comes off again, and lets the owner that migrations
   const bin = mkdtempSync(join(tmpdir(), 'a2a-bin-')); after(() => rmSync(bin, { recursive: true, force: true })); for (const [name, says] of [['npm', ''], ['curl', '203.0.113.5']]) writeFileSync(join(bin, name!), `#!/bin/sh\necho ${says}\n`, { mode: 0o755 })
   const outside = new URL(u); outside.searchParams.set('sslmode', 'disable')
   const reviews = () => spawnSync('bash', [at('scripts/operator.sh'), 'reviews'], { encoding: 'utf8', input: `${outside}\n`, env: { ...process.env, PATH: `${bin}:${process.env['PATH']}` } })
-  const early = reviews(); assert.deepEqual([early.status, early.stderr.trim().split('\n').length], [1, 1], early.stderr); assert.match(early.stderr, /先运行 bash scripts\/operator\.sh upgrade.*run bash scripts\/operator\.sh upgrade first/); assert.match(early.stdout, /203\.0\.113\.5[^]*把刚才加入的 IP 从数据库的网络访问设置里删掉。\n$/)
-  await migrate(u.toString(), 'up'); const now = reviews(); assert.equal(now.status, 0, now.stderr); assert.match(now.stdout, /asset:skill@1 {2}not_a_judgment[^]*删掉。\n$/); assert.equal(now.stdout.match(/删掉/g)!.length, 1)
+  const early = reviews(); assert.deepEqual([early.status, early.stderr.trim().split('\n').length], [1, 1], early.stderr); assert.match(early.stderr, /先运行 bash scripts\/operator\.sh upgrade.*run bash scripts\/operator\.sh upgrade first/); assert.match(early.stdout, /203\.0\.113\.5\/32\n[^\n]*核对整个地址，四段数字都要和这里一样。只对开头或结尾不够。\n[^]*回到第 1 步，核对整个地址，保存后再运行同一条命令。\n最后：回到 Render，把刚才加入的 IP 从数据库的网络访问设置里删掉。\n$/)
+  await migrate(u.toString(), 'up'); const now = reviews(); assert.equal(now.status, 0, now.stderr); assert.match(now.stdout, /asset:skill@1 {2}not_a_judgment[^]*删掉。\n$/); assert.equal(now.stdout.match(/删掉/g)!.length, 1); assert.doesNotMatch(now.stdout, /回到第 1 步/)
   const { status, stdout, stderr } = spawnSync(process.execPath, [at('scripts/unsupported-approvals.ts')], { encoding: 'utf8', env: { ...process.env, MIGRATE_DATABASE_URL: u.toString() } })
   assert.equal(status, 0, stderr); assert.equal(stdout, 'guild: 0 approvals need a new review\nstudio: 1 approvals need a new review\n  asset:skill@1  not_a_judgment\n'); assert.deepEqual(await rows(), before)
 })
@@ -325,6 +341,27 @@ test('040 is applied while people work: it never holds two tables, a long reader
     const left = (await query(url, open))[0]!['n']; assert(left > 0 && left < (await query(url, protectedTables))[0]!['n'], String(left))
     assert.equal((await migrate(url, 'up')).length, later); assert.equal((await query(url, open))[0]!['n'], 0)
   } finally { await reader.end(); await other.end() }
+})
+
+test('049 comes off again only while nobody has written to the team; the service can step down to a role that reads the one view, and without that it cannot speak for the team', async () => {
+  const c = new pg.Client({ connectionString: adminUrl }); await c.connect(); const p = await likeProduction(c, adminUrl)
+  const as = async (role: string, sql: string) => {
+    const x = new pg.Client({ connectionString: p.login }); await x.connect()
+    try { await x.query(`BEGIN; SET LOCAL ROLE ${role}; SELECT set_config('app.user','user_mei',true), set_config('app.org','studio',true)`); return (await x.query(sql)).rows } finally { await x.end() }
+  }
+  try {
+    const db = new Db(p.login, 1); await seedDemo(db); await db.close(); const before = await readState(p.at(p.from))
+    const steps = (await query(p.source, 'SELECT name FROM schema_migrations')).filter((r) => r.name >= '049').length
+    await migrate(p.source, 'down', steps); await migrate(p.source, 'up'); assert.deepEqual(await readState(p.at(p.from)), before)
+    await query(p.at(p.from), `INSERT INTO platform_reports(report_id,user_id,from_org,kind,text,client_kind,created_at) VALUES ('r1','user_mei','studio','problem','made up','codex',now())`)
+    assert.deepEqual(await as('a2a_app', 'SELECT text FROM platform_reports'), [{ text: 'made up' }]); assert.deepEqual(await as('a2a_desk', 'SELECT text, needs FROM desk_reports'), [{ text: 'made up', needs: 'new' }])
+    assert.deepEqual(await as('a2a_app', `SELECT pg_has_role('a2a_app','a2a_desk','SET') AS may, pg_has_role('a2a_app','a2a_desk','USAGE') AS has`), [{ may: true, has: false }])
+    for (const t of ['platform_reports', 'platform_report_events', 'users', 'orgs']) await assert.rejects(as('a2a_desk', `SELECT 1 FROM ${t}`), /permission denied/, t)
+    for (const q of ['SELECT 1 FROM desk_reports', `SELECT desk_answer('{r1}','declined')`]) await assert.rejects(as('a2a_app', q), /permission denied/, q)
+    await assert.rejects(as('a2a_app', `INSERT INTO platform_report_events(report_id,what,at) VALUES ('r1','declined',now())`), /row-level security/)
+    await assert.rejects(migrate(p.source, 'down', steps), /down 049_platform_feedback: people have written to the team here/)
+    await query(p.at(p.from), 'DELETE FROM platform_reports'); assert.equal((await migrate(p.source, 'down', steps)).length, steps)
+  } finally { await p.drop(); await c.end() }
 })
 
 test('a database that takes the connection and never answers is named, instead of waiting without a word', async () => {

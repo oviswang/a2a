@@ -4,16 +4,20 @@
  */
 import test, { after, afterEach, before } from 'node:test'
 import assert from 'node:assert/strict'
-import { spawn, type ChildProcess } from 'node:child_process'
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import pg from 'pg'
 import { Db } from '#core/db.ts'
-import { dump, READING, withClient } from '../../scripts/backup.ts'
+import { answerReports, viewChosen } from '#domain/desk.ts'
+import { startTestService } from '#service/testing.ts'
+import { dump, READING, restore, withClient } from '../../scripts/backup.ts'
 import { migrate } from '../../scripts/migrate.ts'
+import { serviceLogin } from '../../scripts/service-login.ts'
 import { fill, likeProduction, type Shape } from '../../scripts/synthetic.ts'
-import { adminUrl } from '../harness.ts'
+import { adminUrl, World } from '../harness.ts'
 
 const root = new URL('../..', import.meta.url).pathname, full = process.env['A2A_REHEARSAL'] === 'full', home = mkdtempSync(join(tmpdir(), 'a2a-drill-home-'))
 const c = new pg.Client({ connectionString: adminUrl }); let p: Shape
@@ -40,6 +44,10 @@ before(async () => {
     // What only the person concerned may read, also about somebody else's organization and from before any organization was chosen.
     await x.query(`INSERT INTO attention_told(org_id,user_id,told_at) VALUES ('large','user_large-p1',now()), ('large','user_large-p2',now()), ('one','user_one-p1',now())`)
     await x.query(`INSERT INTO idempotency(actor,org_id,client,operation,key,digest) VALUES ('user_large-p1','large','c','report_use','k','d'), ('user_large-p1','','c','create_org','k','d')`)
+    // What two people told the A2A.FUN team. Its words do not come back.
+    await x.query(`INSERT INTO platform_reports(report_id,user_id,from_org,kind,text,expected,client_kind,created_at) VALUES ('rep_1','user_large-p2','large','problem','WORDS TO THE TEAM','EXPECTED WORDS','codex',now()), ('rep_2','user_one-p1','one','security','WORDS TO THE TEAM',NULL,'codex',now())`)
+    await x.query(`INSERT INTO platform_report_events(report_id,what,note,at) VALUES ('rep_1','more_needed','NOTE OF THE TEAM',now())`)
+    for (const [id, status] of [['waits', 'pending'], ['agreed', 'confirmed']]) await x.query(`INSERT INTO confirmations(id,org_id,user_id,connection_id,connection_epoch,membership_epoch,action,payload,preview,digest,status,expires_at) VALUES ($1,'large','user_large-p1','conn_owner',1,1,'send_platform_feedback','{"text":"WORDS NOT SENT YET"}','{"text":"WORDS NOT SENT YET"}','d',$2,now()+interval '1 day')`, [id, status])
     await x.query('ANALYZE')
   })
   // Nothing may be installed or looked up from here.
@@ -73,7 +81,7 @@ test('the operator rehearses a restore with one command: every check passes, pro
   for (const line of [/张表的行数与备份时的生产库相同/, /张表逐行内容相同/, /撤销、停用、有效版本和在途任务的数量相同/, /业务结果和成本的合计相同/, /没有指定组织时，\d+ 张受保护的表都读不到内容（其中 \d+ 张有内容/, /没用过的邀请全部作废，业务连接逐个暂停/, /权限与这份代码新建的库相同/, /逐个进入 3 个组织/, /✓ 其中 4 张表只有本人能读，逐个以本人身份读过：自己的都在，别人的读不到/, /恢复前的 2 个连接全部失效/, /所有者重新登录后可以进入/, /其他成员重新登录后，核对完之前进不去/,
     /已移除或离开的人重新登录后也进不去/, /旧的登录会话和令牌不在备份里/, /所有组织都已暂停/, /排队中的后台任务 2/, /未完成的导出 1/, /已撤销的许可 3/, /核对用时/, /最新一条记录比它早/, /备份和临时数据库已删除/, /把刚才加入的 IP 从数据库的网络访问设置里删掉/]) assert.match(said, line)
   // Counts and times only: no address, password, organization, person, title or amount.
-  for (const secret of [new URL(p.source).password, p.owner, p.from, 'large', 'user_', '演练组织', '要点', '45600', '91201', 'SIGN-IN-SECRET', '127.0.0.1']) assert(!said.includes(secret), secret)
+  for (const secret of [new URL(p.source).password, p.owner, p.from, 'large', 'user_', '演练组织', '要点', '45600', '91201', 'SIGN-IN-SECRET', 'WORDS', 'NOTE OF', '127.0.0.1']) assert(!said.includes(secret), secret)
   assert.equal(await fingerprint(), before, 'production is as it was, down to the version stamp of each row')
   await nothingLeft()
 })
@@ -92,6 +100,22 @@ test('no connection a rehearsal opens can write to production, and only the owne
   await withClient(p.source, (x) => x.query(`CREATE FUNCTION probe() RETURNS bigint LANGUAGE sql SECURITY DEFINER AS 'SELECT count(*) FROM grants'`))
   try { await withClient(p.login, async (x) => { await x.query('SET ROLE a2a_app'); assert.equal(Number((await x.query('SELECT probe() AS n')).rows[0].n), 0) }, '-c a2a.backup=on') } finally { await withClient(p.source, (x) => x.query('DROP FUNCTION probe()')) }
   assert.deepEqual(await sql(`SELECT relname FROM pg_class t WHERE relnamespace='public'::regnamespace AND relkind='r' AND relrowsecurity AND NOT EXISTS (SELECT 1 FROM pg_policy WHERE polrelid=t.oid AND polname='backup_read')`), [], 'a new protected table calls isolate() or allow_backup()')
+})
+
+test('restored on a new server, which knows none of the roles: the words to the team are gone, and its page works for a new login of the service', async (t) => {
+  const folder = mkdtempSync('/tmp/a2a-new-'), port = await new Promise<number>((done) => { const x = createServer().listen(0, '127.0.0.1', () => { const { port } = x.address() as AddressInfo; x.close(() => done(port)) }) })
+  const pgLocal = (what: string) => execFileSync('bash', ['scripts/pg-local.sh', what], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, A2A_PG_DIR: join(folder, 'pg'), A2A_PG_PORT: String(port) } }).trim()
+  chmodSync(folder, 0o711); t.after(() => { pgLocal('stop'); rmSync(folder, { recursive: true, force: true }) })
+  const admin = new URL(pgLocal('start')), at = (user: string) => { const u = new URL(admin); u.username = user; u.pathname = '/again'; return u.href }, file = join(folder, 'copy.dump')
+  await withClient(admin.href, async (x) => { await x.query(`CREATE ROLE ${p.owner} LOGIN CREATEROLE`); await x.query(`CREATE DATABASE again OWNER ${p.owner}`) }); await dump(p.source, file); assert.equal(await restore(at(p.owner), file), 3)
+  const rows = await withClient(at('postgres'), async (x) => [(await x.query('SELECT report_id, text, expected FROM platform_reports ORDER BY 1')).rows, (await x.query('SELECT what, note FROM platform_report_events')).rows])
+  assert.deepEqual(rows, [[{ report_id: 'rep_1', text: null, expected: null }, { report_id: 'rep_2', text: null, expected: null }], [{ what: 'more_needed', note: null }]])
+  assert.deepEqual(await withClient(at('postgres'), async (x) => (await x.query(`SELECT id, status, payload, preview, expires_at<=now() AS over FROM confirmations WHERE action='send_platform_feedback' ORDER BY 1`)).rows), ['agreed', 'waits'].map((id) => ({ id, status: 'cancelled', payload: null, preview: null, over: true })), 'an agent could send them again')
+  const w = new World(at('postgres'), new Db(await serviceLogin(at(p.owner), 'a2a_service'), 4)); w.clock = new Date(); w.env.team = ['two-p1@demo.invalid']; const s = await startTestService(w)
+  try {
+    const b = s.browser('two-p1'); await b.signedIn(await b.open('/signed-in'), 'two-p1'); const page = await b.open('/do/team'); assert.equal(page.status, 200, page.text); assert.match(page.text, /name="r:rep_2"/)
+    assert.equal((await answerReports(w.env, 'user_two-p1', { ids: ['rep_2'], what: 'more_needed', state: (await viewChosen(w.env, 'user_two-p1', ['rep_2'])).state })).already, false)
+  } finally { await s.close(); await w.close() }
 })
 
 /** A lock in production that stops the copy where it is, as a slow line would. */
@@ -134,6 +158,7 @@ test('killed outright, the machine and all: production is untouched, and the nex
 
 test('production without migration 040: refused with the way out, instead of changing its tables for the copy', async (t) => {
   const steps = (await sql(`SELECT count(*)::int AS n FROM schema_migrations WHERE name>='040'`))[0].n
+  await sql('DELETE FROM platform_reports')          // migration 049 does not come off while there are any
   await migrate(p.source, 'down', steps); t.after(() => migrate(p.source, 'up'))
   const before = await fingerprint(), r = rehearse()
   assert.equal(await r.ended, 1); assert.match(r.said(), /operator\.sh upgrade/); assert.equal(await fingerprint(), before); await nothingLeft()

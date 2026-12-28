@@ -28,6 +28,12 @@ export interface ServiceConfig {
   toolList?: 'short' | 'full'
   /** Whether organizations can use what organization learning adds. off stops new things only. */
   orgLearning?: 'on' | 'off'
+  /** Whether people may tell the A2A.FUN team something. Only `on` is on. */
+  platformFeedback?: 'on' | 'off'
+  /** Verified addresses in small letters that may open /do/team. Empty: there is no such page. */
+  team?: string[]
+  /** What the host says is running. */
+  commit?: string | undefined
   maxOrgsPerPerson: number
   evalLimits: { maxCalls: number; maxCostMinor: number }
   /** Bytes one organization may store. 0: measured, not limited. */
@@ -123,11 +129,17 @@ export function loadConfig(e: Record<string, string | undefined> = process.env):
   const orgLearning = (production ? need('ORG_LEARNING') : get('ORG_LEARNING')) === 'off' ? 'off' : 'on'
   if (get('ORG_LEARNING') && get('ORG_LEARNING') !== orgLearning) problems.push('ORG_LEARNING must be on or off')
 
+  const platformFeedback = get('PLATFORM_FEEDBACK') === 'on' ? 'on' : 'off', team = (get('TEAM_EMAILS')?.split(',') ?? []).map((x) => x.trim().toLowerCase())
+  if (get('PLATFORM_FEEDBACK') && get('PLATFORM_FEEDBACK') !== platformFeedback) problems.push('PLATFORM_FEEDBACK must be on or off')
+  if (!team.every((x) => /^[^\s@,]+@([a-z0-9-]+\.)+[a-z0-9-]+$/.test(x))) problems.push('TEAM_EMAILS must be empty or a comma separated list of whole email addresses')
+  if (platformFeedback === 'on' && !team.length) problems.push('PLATFORM_FEEDBACK=on needs TEAM_EMAILS, or nobody could read what comes')
+  const commit = /^[0-9a-f]{40}$/.exec(get('RENDER_GIT_COMMIT') ?? '')?.[0]
+
   const off = (get('LOOKUP_OFF_FOR')?.split(',') ?? []).map((x) => x.trim().toLowerCase()), known = (x: string): x is ClientKind => (CLIENT_KINDS as readonly string[]).includes(x)
   if (!off.every(known)) problems.push(`LOOKUP_OFF_FOR must be empty or a comma separated list of ${CLIENT_KINDS.join(', ')}`)
   const lookupOffFor = new Set(off.filter(known))
   if (problems.length) throw new Error(`Refusing to start:\n- ${problems.join('\n- ')}`)
-  return { production, databaseUrl, port, appOrigin, mcpResource, upstream, objectStore, objectKeys, exportHours, confirmTtlMinutes, downloadTtlMinutes, orgCreation, toolList, orgLearning, maxOrgsPerPerson, evalLimits, storageLimit, connectorMasterKey, cookieKeys, jwks, devLogin, alertWebhook, lookupOffFor, trustProxyHops, accessTokenSeconds: 900, limits: DEFAULT_LIMITS }
+  return { production, databaseUrl, port, appOrigin, mcpResource, upstream, objectStore, objectKeys, exportHours, confirmTtlMinutes, downloadTtlMinutes, orgCreation, toolList, orgLearning, platformFeedback, team, commit, maxOrgsPerPerson, evalLimits, storageLimit, connectorMasterKey, cookieKeys, jwks, devLogin, alertWebhook, lookupOffFor, trustProxyHops, accessTokenSeconds: 900, limits: DEFAULT_LIMITS }
 }
 
 export function devJwks(): ServiceConfig['jwks'] {

@@ -22,7 +22,7 @@ import { serviceLogin } from './service-login.ts'
 /** Left out of every backup. */
 const LEFT_OUT = ['oauth_store', 'web_sessions']
 /** What a restore changes on purpose, see backup.ts. Everything else has to be the same. */
-const CHANGED: Record<string, string[]> = { connections: ['status', 'epoch', 'revoked_at'], contexts: ['closed_at'], context_intents: ['status'], confirmations: ['expires_at'], download_tickets: ['expires_at'], invitations: ['status'], connector_grants: ['status', 'inactive_since'], orgs: ['rights_epoch', 'access_paused', 'writes_paused', 'exports_paused', 'connectors_paused'] }
+const CHANGED: Record<string, string[]> = { connections: ['status', 'epoch', 'revoked_at'], contexts: ['closed_at'], context_intents: ['status'], confirmations: ['expires_at', 'status', 'payload', 'preview'], download_tickets: ['expires_at'], invitations: ['status'], connector_grants: ['status', 'inactive_since'], orgs: ['rights_epoch', 'access_paused', 'writes_paused', 'exports_paused', 'connectors_paused'], platform_reports: ['text', 'expected'], platform_report_events: ['note'] }
 /** When something was recorded, as opposed to when it ends or begins to hold. */
 const RECORDED = ['created_at', 'at', 'received_at', 'submitted_at', 'recorded_at', 'confirmed_at', 'updated_at', 'requested_at', 'moved_at', 'joined_at']
 
@@ -37,8 +37,10 @@ const RULES = `SELECT md5(string_agg(x, E'\\n' ORDER BY x COLLATE "C")) AS v FRO
   SELECT p.polrelid::regclass||p.polname||p.polcmd::text||p.polpermissive||coalesce((SELECT string_agg(r::regrole::text, ',' ORDER BY r::regrole::text) FROM unnest(p.polroles) r WHERE r<>0),'everyone')||coalesce(pg_get_expr(p.polqual,p.polrelid),'')||coalesce(pg_get_expr(p.polwithcheck,p.polrelid),'') AS x FROM pg_policy p
   UNION ALL SELECT c.relname||c.relrowsecurity||c.relforcerowsecurity FROM pg_class c WHERE relnamespace='public'::regnamespace AND relkind='r'
   UNION ALL SELECT pg_get_functiondef(oid) FROM pg_proc WHERE pronamespace='public'::regnamespace AND prokind='f'
-  UNION ALL SELECT table_name||privilege_type||grantee FROM information_schema.table_privileges WHERE grantee IN ('a2a_app','PUBLIC') AND table_schema='public'
-  UNION ALL SELECT routine_name||privilege_type||grantee FROM information_schema.routine_privileges WHERE grantee IN ('a2a_app','PUBLIC') AND routine_schema='public') y`
+  UNION ALL SELECT relname||pg_get_viewdef(oid)||coalesce(reloptions::text,'') FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='v'
+  UNION ALL SELECT table_name||privilege_type||grantee FROM information_schema.table_privileges WHERE grantee IN ('a2a_app','a2a_desk','PUBLIC') AND table_schema='public'
+  UNION ALL SELECT routine_name||privilege_type||grantee FROM information_schema.routine_privileges WHERE grantee IN ('a2a_app','a2a_desk','PUBLIC') AND routine_schema='public'
+  UNION ALL SELECT 'the service may step down to the desk: '||pg_has_role('a2a_app','a2a_desk','SET')) y`
 const AMOUNTS = `SELECT (SELECT coalesce(sum(value),0) FROM observations)||'/'||(SELECT coalesce(sum(amount_minor),0) FROM pilot_costs)||'/'||(SELECT coalesce(sum(cost_minor),0) FROM opportunity_results) AS v`
 /** What the person running this gets to see: numbers only. */
 const SHOWN: [string, string][] = [
@@ -144,8 +146,8 @@ async function run(source: string, server: string, folder: string): Promise<void
   await withClient(server, async (c) => {
     // The same name, and no more rights than there: rules in the copy are written for it.
     const name = pg.escapeIdentifier(owner)
-    await c.query('CREATE ROLE a2a_app NOLOGIN'); if (!(await c.query('SELECT 1 FROM pg_roles WHERE rolname=$1', [owner])).rowCount) await c.query(`CREATE ROLE ${name} LOGIN CREATEROLE PASSWORD ${pg.escapeLiteral(password)}`)
-    await c.query(`GRANT a2a_app TO ${name} WITH ADMIN OPTION`); for (const db of ['rehearsal', 'fresh']) await c.query(`CREATE DATABASE ${db} OWNER ${name}`)
+    await c.query('CREATE ROLE a2a_app NOLOGIN'); await c.query('CREATE ROLE a2a_desk NOLOGIN'); if (!(await c.query('SELECT 1 FROM pg_roles WHERE rolname=$1', [owner])).rowCount) await c.query(`CREATE ROLE ${name} LOGIN CREATEROLE PASSWORD ${pg.escapeLiteral(password)}`)
+    await c.query(`GRANT a2a_app, a2a_desk TO ${name} WITH ADMIN OPTION`); for (const db of ['rehearsal', 'fresh']) await c.query(`CREATE DATABASE ${db} OWNER ${name}`)
   })
   const t = Date.now(), target = at(owner, password, 'rehearsal'); await restore(target, file); console.log(`✓ 恢复到临时库完成，用时 ${seconds(t)}`)
 

@@ -58,10 +58,12 @@ const helper = (name: string, title: string, reads: boolean, description: string
 })
 /** Not said while ORG_LEARNING is off, because find_tools does not lead there then. */
 const QUESTION = 'a question to leave for the maintainers, '
+/** Not said unless PLATFORM_FEEDBACK is on, for the same reason. */
+const TEAM = 'something to tell the A2A.FUN team, '
 const helpers = (origin: string): Tool[] => {
   const which = (more = '') => ({ tool: { type: 'string', minLength: 1, maxLength: 60, description: 'The exact name, as find_tools gives it.' }, arguments_json: { type: 'string', description: `Its arguments as one JSON object in a string, following input_schema from find_tools${more}. Leave out if it takes none.` } })
   return [
-    helper('find_tools', 'Find other operations / 查找其他操作', true, `Call this when the person wants something from A2A.FUN that no listed tool does, such as members, invitations, creating or leaving an organization, ${QUESTION}connected clients, reviews, known issues, licenses, downloads, business results or exports, or when a text names an operation that is not listed. Returns the best matches with their input schemas, and the names of all others. Then call run_read_tool or run_change_tool, as run_with says. It says nothing about the organization.`,
+    helper('find_tools', 'Find other operations / 查找其他操作', true, `Call this when the person wants something from A2A.FUN that no listed tool does, such as members, invitations, creating or leaving an organization, ${QUESTION}${TEAM}connected clients, reviews, known issues, licenses, downloads, business results or exports, or when a text names an operation that is not listed. Returns the best matches with their input schemas, and the names of all others. Then call run_read_tool or run_change_tool, as run_with says. It says nothing about the organization.`,
       { query: { type: 'string', maxLength: 200, description: 'A few English or Chinese words, or the exact name of one operation.' } }),
     helper('run_read_tool', 'Run a query / 执行一项查询', true, `Runs one operation that only reads, named by find_tools. All operations are also described at ${origin}/v1/openapi.json.`, which(), ['tool']),
     helper('run_change_tool', 'Make a change / 执行一项更改', false, "Runs one operation that changes something, named by find_tools. Only for what the person asked for. Some need the person's approval: the first call then only returns a preview and confirm_url.", which(', idempotency_key and intent_id included'), ['tool']),
@@ -71,7 +73,17 @@ const helpers = (origin: string): Tool[] => {
 /** Nothing but a refusal while the service allows no real evaluation, and what closes a run that was open before. */
 const STARTS_A_RUN: ReadonlySet<string> = new Set(['request_adaptation_eval', 'reserve_eval_run']), CLOSES_A_RUN: ReadonlySet<string> = new Set(['record_eval_run', 'reconcile_eval_cost'])
 /** Everyday words that lead to an operation although neither its name nor its title has them. */
-const ALSO: Record<string, string> = { list_connections: 'which agents / 智能体 我的智能体', set_org_controls: 'look up automatic lookup looking auto / 自动查找 自己查找', revoke_connection: 'disconnect unlink remove agent end connection / 断开连接 取消连接 移除智能体' }
+const ALSO: Record<string, string> = { list_connections: 'which agents / 智能体 我的智能体', send_platform_feedback: 'a2a.fun itself bug complaint wish suggestion security / 平台 故障 建议 意见 安全问题', set_org_controls: 'look up automatic lookup looking auto / 自动查找 自己查找', revoke_connection: 'disconnect unlink remove agent end connection / 断开连接 取消连接 移除智能体' }
+/**
+ * What goes to the A2A.FUN team leads out of the organization, which has a team, reports and issues of its own. `itself`: the words speak to the A2A.FUN team or of a fault of A2A.FUN, so its operations are compared with
+ * all others. `named`: they name A2A.FUN and something that may be meant for it, so the best of its operations stands after the three answers and takes no place from them. Anything else does not lead there.
+ */
+const forA2A = (o: Op): boolean => o.name.endsWith('_platform_feedback'), joined = (...parts: RegExp[]): RegExp => new RegExp(parts.map((p) => p.source).join(''), 'i')
+const NAMED = /(?:a2a(?:[.\s-]*fun|(?![.\s-]*fun))|platform|平台)/i, TO = joined(/(?:the\s+)?/, NAMED, /(?!\s+team\s+members?\b|\s*(?:团队)?(?:成员|上|里|内|中))/)
+const ITSELF = [joined(/\b(?:tell|told|contact|inform|write\s+to|report\s+to)\s+/, TO), joined(/\b(?:feedback|bug|fault|problem|hole|complain\w*|suggestion|idea|wish)\s+(?:to|in|with|about|for)\s+/, TO, /\s*(?:team\b|$|[,.;:!?])/), joined(/\b(?:people|makers|developers)\s+(?:behind|of)\s+/, TO),
+  joined(/(?:告诉|联系|投诉)\s*/, TO), joined(/(?:给|向|跟|对)\s*/, TO, /\s*(?:团队)?\s*(?:$|[，。！？,.!?]|提(?!交|供)|说|讲|写信|投诉|(?:的)?反馈|报(?:障|错|告.*(?:故障|问题|漏洞)))/), joined(NAMED, /\s*(?:有|出)(?:了|个|一个)*\s*(?:故障|问题|漏洞|错)/)]
+const OUR_TEAM = /member|invit|permission|\bleave\b|\badd\b|remov|\b(?:my|our)\b|成员|邀请|权限|退出|移出|加入|哪些人/i
+const toA2A = (query: string): 'itself' | 'named' | null => (ITSELF.some((x) => x.test(query)) ? 'itself' : NAMED.test(query) && (/feedback|report|bug|fault|problem|issue|broken|error|complain|suggest|idea|wish|secur|vulnerab|not work|反馈|故障|问题|建议|意见|投诉|想法|漏洞|安全|出错|报错/i.test(query) || /team|团队/i.test(query) && !OUR_TEAM.test(query)) ? 'named' : null)
 /** Words as they are compared: the first five letters, so that invite finds invitation, and Chinese in pairs of characters. */
 const words = (s: string): Set<string> => new Set((s.toLowerCase().match(/\p{Script=Han}+|[^\P{L}\p{Script=Han}]+/gu) ?? []).flatMap((x) =>
   !/\p{Script=Han}/u.test(x) ? [x.slice(0, 5)] : x.length < 3 ? [x] : Array.from({ length: x.length - 1 }, (_, i) => x.slice(i, i + 2))))
@@ -89,7 +101,7 @@ export function toolbox(ops: readonly Op[], origin: string) {
   const elsewhere = (o: Op) => !!o.sensitive || COMPANION_ONLY.has(o.name), runWith = (o: Op) => (o.write ? 'run_change_tool' : 'run_read_tool')
   const rest = [...listed.values()].filter((o) => !(EVERYDAY as readonly string[]).includes(o.name)).map((op) => ({ op, verb: words(op.name.split('_')[0]!.replace(/^my$/, '')), heading: words(`${op.name} ${titleOf(op)} ${ALSO[op.name] ?? ''}`), use: words(op.description.split('. ')[0]!), text: words(op.description) }))
   /** The verb of its name counts more, so that inviting comes before the three other things done with an invitation. Rare words count more too, so that "which of my" says little. */
-  const weight = (word: string) => { const n = rest.filter((o) => o.heading.has(word) || o.text.has(word)).length; return n ? Math.log(1 + rest.length / n) : 0 }
+  const weight = (word: string, among: typeof rest) => { const n = among.filter((o) => o.heading.has(word) || o.text.has(word)).length; return n ? Math.log(1 + among.length / n) : 0 }
   const itself = forThePerson(doUrl({ appOrigin: origin })).en, byPerson = (o: Op) => !!o.sensitive && o.page?.({}) !== undefined
   /** Where the Companion is not what it takes, or only for a part of it: named among the rest, because running it says the same. */
   const instead: Record<string, string> = { ...Object.fromEntries([...SESSIONS].map((n) => [n, tell(oneOrg({ appOrigin: origin }))!])), set_org_controls: `The person switches automatic lookup on or off for their own agents at ${manageUrl({ appOrigin: origin })} . To stop it, stop_automatic_lookup does the same. An owner allows or stops automatic lookup for the members at ${manageUrl({ appOrigin: origin })} . For the other switches: ${WHERE}` }
@@ -101,14 +113,18 @@ export function toolbox(ops: readonly Op[], origin: string) {
   }
 
   return {
-    full, short, list: (which: 'short' | 'full', auto: boolean, learning = true, evaluation = true): Tool[] => { const all = (auto ? looking : usual)[which], tools = evaluation ? all : all.filter((t) => !STARTS_A_RUN.has(t.name)); return learning ? tools : tools.map((t) => (t.name === 'find_tools' ? { ...t, description: t.description!.replace(QUESTION, '') } : t)) }, get: (name: string) => listed.get(name), helps: (name: string) => extra.some((t) => t.name === name),
-    /** `learning` is false while ORG_LEARNING is off: then nothing leads to what is new work of it altogether. `evaluation` is false while the limits for real evaluations are 0: then only the exact name leads to them. */
-    find(args: Record<string, unknown>, learning = true, evaluation = true) {
+    full, short, list: (which: 'short' | 'full', auto: boolean, learning = true, evaluation = true, platform = true): Tool[] => { const all = (auto ? looking : usual)[which], tools = evaluation ? all : all.filter((t) => !STARTS_A_RUN.has(t.name)); return learning && platform ? tools : tools.map((t) => (t.name === 'find_tools' ? { ...t, description: t.description!.replace(learning ? '' : QUESTION, '').replace(platform ? '' : TEAM, '') } : t)) }, get: (name: string) => listed.get(name), helps: (name: string) => extra.some((t) => t.name === name),
+    /** `learning` is false while ORG_LEARNING is off: then nothing leads to what is new work of it altogether. `evaluation` is false while the limits for real evaluations are 0: then only the exact name leads to them. `platform` is false unless PLATFORM_FEEDBACK is on: then nothing leads to sending, and only the exact name to the rest of it. */
+    find(args: Record<string, unknown>, learning = true, evaluation = true, platform = true) {
       check('find_tools', args)
-      const query = String(args['query'] ?? '').trim(), open = (o: Op) => learning || o.orgLearning !== true, exact = listed.get(query), here = rest.filter((o) => open(o.op) && (evaluation || !STARTS_A_RUN.has(o.op.name) && !CLOSES_A_RUN.has(o.op.name)))
+      const query = String(args['query'] ?? '').trim(), open = (o: Op) => (learning || o.orgLearning !== true) && (platform || o.name !== 'send_platform_feedback'), exact = listed.get(query), here = rest.filter((o) => open(o.op) && (evaluation || !STARTS_A_RUN.has(o.op.name) && !CLOSES_A_RUN.has(o.op.name)))
       if (exact && open(exact)) return { matches: [show(exact)] }
-      const asked = [...words(query)].map((w) => [w, weight(w)] as const), score = (o: typeof rest[number]) => asked.reduce((n, [w, x]) => n + x * ((o.verb.has(w) ? 2 : 0) + (o.heading.has(w) ? 3 : 0) + (o.use.has(w) ? 1 : 0) + (o.text.has(w) ? 1 : 0)), 0)
-      const best = here.map((o) => [score(o), o.op] as const).filter(([n]) => n > 0).sort((a, b) => b[0] - a[0]).slice(0, BEST).map(([, op]) => op)
+      const meant = platform ? toA2A(query) : null, own = rest.filter((o) => !forA2A(o.op)), asked = [...words(query)]
+      const bestOf = (from: typeof rest, among: typeof rest, most: number): Op[] => {
+        const weights = asked.map((w) => [w, weight(w, among)] as const), score = (o: typeof rest[number]) => weights.reduce((n, [w, x]) => n + x * ((o.verb.has(w) ? 2 : 0) + (o.heading.has(w) ? 3 : 0) + (o.use.has(w) ? 1 : 0) + (o.text.has(w) ? 1 : 0)), 0)
+        return from.map((o) => [score(o), o.op] as const).filter(([n]) => n > 0).sort((a, b) => b[0] - a[0]).slice(0, most).map(([, op]) => op)
+      }
+      const best = meant === 'itself' ? bestOf(here, rest, BEST) : [...bestOf(here.filter((o) => own.includes(o)), own, BEST), ...(meant ? bestOf(here.filter((o) => forA2A(o.op)), rest, 1) : [])]
       const others = here.map((o) => o.op).filter((o) => !best.includes(o))
       return { matches: best.map(show), others: others.filter((o) => !elsewhere(o) || Object.hasOwn(instead, o.name)).map((o) => ({ name: o.name, title: englishTitle(o) })), done_by_the_person: { where: itself, tools: others.filter(byPerson).map((o) => o.name) }, not_on_this_connection: { where: WHERE, tools: others.filter((o) => elsewhere(o) && !byPerson(o) && !Object.hasOwn(instead, o.name)).map((o) => o.name) } }
     },

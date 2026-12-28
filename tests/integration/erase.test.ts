@@ -45,6 +45,11 @@ const holding = async (needle: string): Promise<string[]> => {
   for (const { n } of await w.sql(`SELECT relname AS n FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r' ORDER BY 1`)) if ((await w.sql(`SELECT 1 FROM "${n}" x WHERE strpos(lower(x::text),lower($1))>0 LIMIT 1`, [needle])).length) out.push(n)
   return out
 }
+/** What somebody told the A2A.FUN team, and what the team answered. */
+const told = async (id: string, user: string, org: string, answer?: { what: string; task?: string; note?: string }) => {
+  await w.sql(`INSERT INTO platform_reports(report_id,user_id,from_org,kind,text,expected,client_kind,created_at) VALUES ($1,$2,$3,'problem','WORDS TO THE TEAM','EXPECTED WORDS','codex',now())`, [id, user, org])
+  if (answer) await w.sql('INSERT INTO platform_report_events(report_id,what,task,note,at) VALUES ($1,$2,$3,$4,now())', [id, answer.what, answer.task ?? null, answer.note ?? null])
+}
 /** The command as it is typed: the pasted address of the database, then the answers. */
 const operator = (command: string, ...answers: string[]) => new Promise<{ code: number | null; said: string }>((done) => {
   const s = spawn('bash', ['scripts/operator.sh', command], { cwd: new URL('../..', import.meta.url).pathname, env: { PATH: `${home}:${process.env['PATH']}`, HOME: home, LANG: 'C.UTF-8' } }); let said = ''
@@ -83,6 +88,7 @@ test('an account: the person leaves everywhere by the same rules, and nothing sa
   await mine.confirmed('leave_question', { task_kind: 'cut_check', text: 'A QUESTION OF LIN' })
   await w.sql(`INSERT INTO web_sessions(token_hash,user_id,csrf,expires_at) VALUES ('lin','user_lin','c',now()+interval '1 day')`); await w.sql(`INSERT INTO oauth_store(model,id,payload) VALUES ('Session','s','{"accountId":"user_lin"}')`)
   await w.sql(`INSERT INTO invitations(org_id,invitation_id,org_name,inviter_alias,inviter_email,target_email,permissions,status,expires_at,created_by) VALUES ('other','to_lin','x','x','x@demo.invalid','lin.private@demo.invalid','{member}','pending',now()+interval '1 day','user_other-p1')`)
+  await told('of_lin', 'user_lin', 'studio', { what: 'planned', task: '2026-W52-1' }); await told('of_lin_too', 'user_lin', 'guild', { what: 'declined', note: 'NOTE OF THE TEAM' }); await told('of_zhou', 'user_zhou', 'studio', { what: 'planned', task: '2026-W52-1' })
   await assert.rejects(showAccount(p.source, 'nobody@demo.invalid'), Refused)
   const alone = (await w.sql(`SELECT org_id FROM memberships m WHERE user_id='user_lin' AND status='active' AND 'owner'=ANY(permissions) AND NOT EXISTS (SELECT 1 FROM memberships o WHERE o.org_id=m.org_id AND o.user_id<>m.user_id AND o.status='active' AND 'owner'=ANY(o.permissions))`)).map((r) => r.org_id)
   if (alone.length) {
@@ -91,6 +97,8 @@ test('an account: the person leaves everywhere by the same rules, and nothing sa
   }
   const others = await w.sql(`SELECT org_id, user_id, alias, status FROM memberships WHERE user_id<>'user_lin' ORDER BY 1,2`), versions = await w.sql('SELECT count(*)::int AS n FROM asset_versions')
   const { code, said } = await operator('delete-account', 'LIN.private@demo.invalid', 'delete'); assert.equal(code, 0, said); assert.match(said, /会先替他退出[\s\S]*✓ 账号 user_lin 已删除/); assert.doesNotMatch(said.replace(/输入要删除的账号的邮箱/, ''), /LIN-WITH-A-NAME|lin\.private|ACCEPTED/)
+  // The work on what they wrote does not go on as if nothing had happened.
+  assert.match(said, /给 A2A\.FUN 团队的反馈：2 行\n- 注意：任务 2026-W52-1 依据过他的反馈。停下这项工作，或者只按其他人的反馈继续。/); assert.doesNotMatch(said, /WORDS|NOTE OF/); assert.deepEqual(await holding('NOTE OF THE TEAM'), []); assert.deepEqual(await w.sql('SELECT report_id FROM platform_reports'), [{ report_id: 'of_zhou' }]); await w.sql('DELETE FROM platform_reports')
   assert.deepEqual(await holding('lin.private'), []); assert.deepEqual(await holding('LIN-WITH-A-NAME'), []); assert.deepEqual(await holding('STILL OPEN'), []); assert.deepEqual(await holding('A QUESTION OF LIN'), [])
   for (const t of ['connections', 'contexts', 'confirmations', 'web_sessions', 'lookup_agreements', 'context_intents']) assert.equal((await w.sql(`SELECT count(*)::int AS n FROM ${t} WHERE user_id='user_lin'`))[0].n, 0, t)
   assert.deepEqual(await w.sql(`SELECT id FROM oauth_store WHERE id='s'`), []); assert.deepEqual(await w.sql('SELECT count(*)::int AS n FROM asset_versions'), versions)
@@ -106,6 +114,18 @@ test('an organization with everything that real work leaves behind goes the same
   await submit(zhou, share('success')); await zhou.confirmed('leave_question', { task_kind: 'cut_check', text: '怎么检查？' }); await mei.confirmed('request_org_closure', { keep_days: 1 }); await w.sql(`UPDATE org_closures SET keep_until=now()-interval '1 minute' WHERE org_id='studio'`)
   const before = await others('studio'), said = (await eraseOrg(p.source, 'studio')).join('\n'); for (const t of ['uses：2', 'submissions：', 'questions：', 'audit_log：', 'capability_versions：2']) assert(said.includes(`- ${t}`), `${t} in ${said}`)
   const now = await others('studio'); for (const t of ['connections']) { delete before[t]; delete now[t] } assert.deepEqual(now, before); assert.deepEqual(await holding('(studio,'), [])
+})
+
+test('what a member told the A2A.FUN team belongs to them: it stays when the organization goes, and no longer says from which it came', async () => {
+  await withClient(p.at(p.from), (x) => fill(x, { org: 'small', people: 6, capabilities: 4, assets: 60, revisions: 2 })); await told('kept', 'user_small-p1', 'small'); await close('small', -1)
+  const said = (await eraseOrg(p.source, 'small')).join('\n'); assert.doesNotMatch(said, /platform|WORDS/); assert.deepEqual(await w.sql('SELECT report_id, from_org, text FROM platform_reports'), [{ report_id: 'kept', from_org: null, text: 'WORDS TO THE TEAM' }]); await w.sql('DELETE FROM platform_reports')
+})
+
+test('after a recovery by the host one command empties what was told to the team, and says no word of it', async () => {
+  await told('a', 'user_other-p1', 'other', { what: 'more_needed', note: 'NOTE OF THE TEAM' }); await told('b', 'user_other-p2', 'other')
+  const { code, said } = await operator('forget-reports'); assert.equal(code, 0, said); assert.match(said, /已清空原文和答复里的话：2 份有原文/); assert.match(said, /把刚才加入的 IP 从数据库的网络访问设置里删掉/); assert.doesNotMatch(said, /WORDS|NOTE OF/)
+  for (const x of ['WORDS TO THE TEAM', 'EXPECTED WORDS', 'NOTE OF THE TEAM']) assert.deepEqual(await holding(x), []); assert.deepEqual(await w.sql('SELECT report_id, needs, last FROM desk_reports ORDER BY 1'), [{ report_id: 'a', needs: null, last: 'more_needed' }, { report_id: 'b', needs: 'new', last: null }])
+  assert.match((await operator('forget-reports')).said, /：0 份有原文[^]*已作废并清空：0 份/); await w.sql('DELETE FROM platform_reports')
 })
 
 test('two accounts with one address: the command asks which one', async () => {

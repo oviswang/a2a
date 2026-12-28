@@ -21,7 +21,7 @@ export function readCookie(req: Request, name: string): string | undefined {
   return undefined
 }
 /** Only our own trusted pages may follow a login. */
-export const safeNext = (v: unknown): string => typeof v === 'string' && /^\/(connections|confirm|(consent|confirm|bind|exports|connectors)\/[\w-]{1,80}|do(\/(invite|people|exports|licenses)(\/[\w-]{1,80})?|\/(access|recommend)(\/[a-z0-9][a-z0-9._-]{0,79}(\/[\w-]{1,80})?)?|\/(all|leave)\/[\w-]{1,80}|\/join\/[\w-]{1,80}|\/(proposal|question|report)\/[\w-]{1,80}|\/version\/[a-z0-9][a-z0-9._-]{0,79}@[1-9]\d{0,8}(\/[\w-]{1,80}(\/(accepted|checked))?)?)?)$/.test(v) ? v : '/signed-in'
+export const safeNext = (v: unknown): string => typeof v === 'string' && /^\/(connections|confirm|(consent|confirm|bind|exports|connectors)\/[\w-]{1,80}|do(\/platform|\/(invite|people|exports|licenses)(\/[\w-]{1,80})?|\/(access|recommend)(\/[a-z0-9][a-z0-9._-]{0,79}(\/[\w-]{1,80})?)?|\/(all|leave)\/[\w-]{1,80}|\/join\/[\w-]{1,80}|\/(proposal|question|report)\/[\w-]{1,80}|\/version\/[a-z0-9][a-z0-9._-]{0,79}@[1-9]\d{0,8}(\/[\w-]{1,80}(\/(accepted|checked))?)?)?)$/.test(v) ? v : '/signed-in'
 
 export function createLogin(env: Env, config: ServiceConfig) {
   const secure = config.appOrigin.startsWith('https:')

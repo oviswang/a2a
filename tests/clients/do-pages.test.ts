@@ -2,6 +2,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { startTestService } from '#service/testing.ts'
+import { TEAM } from '#service/pages/team-words.ts'
 import { world, type World } from '../harness.ts'
 import { loadPlaywright, NO_BROWSER } from './site.kit.ts'
 import { drainOutbox } from '#domain/worker.ts'
@@ -208,6 +209,47 @@ for (const [lang, t] of Object.entries(TALK)) test(`with one thumb, ${lang}: a q
     await owner.goto(`${s.origin}/do`); await owner.locator(`a[href="/do/report/${issue_id}"]`).click(); await look(owner, 'report-follow-up'); await owner.locator('input[value=held]').check(); await owner.locator('textarea').fill(a.looked); await step(owner, 'follow'); await look(owner, 'report-done')
     // The question of somebody else, and the text with a password in it.
     assert.deepEqual(problems.map((x) => /status of (\d+)/.exec(x)?.[1] ?? x), ['404', '422'])
+  } finally { await s.close() }
+})
+
+/** Made-up reports as two people would write them, one of them about something that must not be public. */
+const TOLD = {
+  zh: { problem: '用英文问“交付前要检查什么”，查不到中文写的方法。换成中文就能查到。', expected: '用哪种语言问，都应该找到同一个方法。', idea: '一次只想看最近一周的变化，现在要从头翻。', security: '我在确认页面上看到了一个不属于我的组织编号。', goal: '换一种语言提问时，应该也能找到同一条方法。现在找不到，也没有说明原因。' },
+  en: { problem: 'I asked in English what to check before delivery and got nothing. In Chinese the same method came up at once.', expected: 'The same method, whatever language I ask in.', idea: 'I only want to see what changed in the last week. Now I scroll from the start.', security: 'On the page for confirming I saw the number of an organization that is not mine.', goal: 'A question in another language should find the same method. Now it finds nothing and does not say why.' },
+} as const
+for (const [lang, t] of Object.entries(TALK)) test(`the team answers with one hand on a small phone, ${lang}`, { skip: NO_BROWSER }, async () => {
+  const { w } = await studio(t), words = TEAM[lang as 'zh' | 'en'], x = TOLD[lang as 'zh' | 'en']; w.clock = new Date(); w.env.team = ['mei@demo.invalid']; w.env.commit = 'a1b2c3d4e5'.repeat(4)
+  const s = await startTestService(w), { as, look, problems } = phone(s, t, lang, 60), name = (e: any) => e.innerText()
+  const put = (id: string, user: string, kind: string, text: string, expected: string | null = null) => w.sql(`INSERT INTO platform_reports(report_id,user_id,from_org,kind,text,expected,client_kind,created_at) VALUES ($1,$2,'studio',$3,$4,$5,'codex',now())`, [id, `user_${user}`, kind, text, expected])
+  try {
+    const mei = await as('mei', 360); await mei.goto(`${s.origin}/do`); await mei.locator('main a[href="/do/team"]').waitFor(); assert.equal(await name(mei.locator('main a[href="/do/team"]')), words.title); await mei.locator('main a[href="/do/team"]').click(); await mei.getByText(words.nothing).waitFor(); await look(mei, 'team-empty')
+    await put('a1', 'lin', 'problem', x.problem, x.expected); for (const n of [2, 3, 4, 5, 6]) await put(`a${n}`, 'zhou', 'idea', x.idea); await put('s1', 'lin', 'security', x.security)
+    await mei.goto(`${s.origin}/do`); const line = mei.locator('a.go').first(); assert.equal((await name(line)).trim(), words.line(7)); await look(mei, 'team-waits'); await line.click(); await look(mei, 'team-list', true)
+    // After the first tick all three answers are under the thumb, without scrolling.
+    await mei.setViewportSize({ width: 360, height: 740 }); const three = mei.locator('.within').last(), boxes = async () => three.locator('button').evaluateAll((all: any[]) => all.map((b) => { const r = b.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, height: r.height, cut: b.scrollWidth > b.clientWidth } }))
+    await mei.evaluate('scrollTo(0,0)'); assert.ok((await boxes())[0].top > 740, 'before that they stand at the end of the list'); const first = mei.locator('input[name="r:a1"]'); await first.check(); await first.evaluate((e: any) => e.scrollIntoView({ block: 'start' }))
+    const now = await boxes(); assert.equal(now.length, 3); assert.equal(new Set(now.map((b: any) => Math.round(b.top))).size, 1, 'one row'); for (const b of now) assert.ok(b.top >= 0 && b.bottom <= 740 && b.height >= 44 && !b.cut, JSON.stringify(b)); const bar = await three.boundingBox(); assert.ok(bar.height < 740 / 7, `${bar.height}`)
+    if (process.env['SHOTS']) await mei.screenshot({ path: `${process.env['SHOTS']}/60-team-ticked-${lang}-360.png` })
+    assert.equal(await mei.locator('.report').first().evaluate((e: any) => [(globalThis as any).getComputedStyle(e).userSelect, e.getAttribute('translate')].join()), 'none,no')
+    const step = async (what: string, at: any = mei) => at.locator(`button[value=${what}]`).last().click()
+    // Reading a text ticks nothing: only the line above it does.
+    await mei.locator('.report').last().click(); assert.equal(await mei.locator('input[type=checkbox]:checked').count(), 1)
+    await step('plan', three); await mei.getByRole('heading', { name: words.planTitle }).waitFor(); await look(mei, 'team-plan'); assert.equal(await mei.locator('input[name=limit]').inputValue(), '4')
+    await mei.locator('textarea[name=goal]').fill(x.goal); await look(mei, 'team-plan-filled'); await step('order'); await mei.locator('#order').waitFor(); await look(mei, 'team-order');
+    // Copying and starting stand in sight although the order is longer than the phone, before any scrolling and after the press as well.
+    const inSight = async (n: number) => { await mei.setViewportSize({ width: 360, height: 740 }); await mei.evaluate('scrollTo(0,0)'); assert.ok((await mei.locator('#order').boundingBox()).height > 740); const seen = await boxes(); assert.equal(seen.length, n); for (const b of seen) assert.ok(b.top >= 0 && b.bottom <= 740 && b.height >= 44 && !b.cut, JSON.stringify(b)); if (process.env['SHOTS']) await mei.screenshot({ path: `${process.env['SHOTS']}/66-order-bar-${n}-${lang}.png` }) }
+    await inSight(2); assert.equal(await mei.locator('.report').count(), 0)
+    // The one script: it copies all of the order and sends nothing. Where the browser refuses, all of it is marked instead.
+    const order = words.order({ goal: x.goal, limit: '4', commit: w.env.commit, security: false }), copy = mei.locator('button[data-copy]'); await mei.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: s.origin })
+    await copy.click(); await mei.getByRole('button', { name: words.isCopied, exact: true }).waitFor(); assert.equal(await mei.evaluate('navigator.clipboard.readText()'), order); assert.equal((await w.sql('SELECT 1 FROM platform_report_events')).length, 0)
+    await mei.evaluate(`navigator.clipboard.writeText = () => Promise.reject(new Error('no'))`); await copy.click(); assert.equal(await mei.evaluate('getSelection().toString()'), order)
+    await step('start'); await mei.getByText(words.writtenAbove).waitFor(); await look(mei, 'team-started'); await inSight(1); assert.equal(await mei.locator('#order').textContent(), order)
+    // Planned this week: it does not wait. The next one is answered with a sentence.
+    await mei.goto(`${s.origin}/do`); assert.equal((await name(mei.locator('a.go').first())).trim(), words.line(6)); await mei.goto(`${s.origin}/do/team`); await mei.locator('input[name="r:a2"]').check(); await mei.locator('input[name="r:a3"]').check(); await step('more', mei.locator('.within').last()); await look(mei, 'team-say'); await step('say')
+    await step('live'); await mei.getByText(words.sameVersion).waitFor(); await look(mei, 'team-sure'); await step('live_sure'); await mei.getByText(words.released).waitFor(); await look(mei, 'team-answered', true)
+    // The longest thing somebody can write without a space.
+    await put('long', 'lin', 'problem', 'W'.repeat(2000), `https://a.example/${'x'.repeat(480)}`); await mei.reload(); await look(mei, 'team-long'); await mei.locator('input[name="r:long"]').check(); await step('declined', mei.locator('form:has(input[name="r:long"]) .within')); await look(mei, 'team-long-say')
+    assert.deepEqual(problems, [])
   } finally { await s.close() }
 })
 

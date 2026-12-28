@@ -378,6 +378,10 @@ details.text{border:1px solid var(--line);border-radius:12px;padding:4px 16px}de
 [dir=rtl] :is(dd,dt,td,th,li,strong,small,h1,h2,h3,pre,.said,.copy,input,textarea){unicode-bidi:plaintext}[dir=rtl] :is(dd,dt,td,th,li,strong,small,h1,h2,h3,summary,pre,.said,.copy){text-align:-webkit-match-parent;text-align:match-parent}[dir=rtl] code{direction:ltr;unicode-bidi:isolate}[dir=rtl] input[type=email]{direction:ltr}
 @media (max-width:520px){header{column-gap:8px}thead{display:none}tr{display:block;border-top:1px solid var(--line);padding:9px 0}th,td{display:block;border:0;padding:0}td+td{color:var(--soft)}td[data-head]::before{content:attr(data-head)}dl,:not(:lang(zh),:lang(ja),:lang(ko))>body dl{grid-template-columns:1fr;gap:2px 0}dd{margin-bottom:8px}.actions button{flex:1 1 auto;padding-inline:12px}}
 @media (max-width:400px){:is(:lang(id),:lang(ms))>body .tag{display:none}}
+/* What people told the team, and the buttons under a list of them: at the lower edge as soon as one is ticked. After the rules for small screens, which would make them wrap. */
+.report{border-inline-start:3px solid var(--edge);padding-inline-start:12px;margin:0 0 18px;-webkit-user-select:none;user-select:none}
+.within{position:sticky;bottom:0;background:var(--ink);border-top:1px solid var(--line);margin:22px -24px 28px;padding:10px 24px}.within .actions{margin:0;gap:8px;flex-wrap:nowrap}.within button{flex:1 1 0;padding-inline:6px;font-size:15px}
+form:has([type=checkbox]):not(:has(input:checked))>.within{position:static}
 `
 /** The address changes with the content: whoever kept the last one for an hour does not see the pages of the next version in it. */
 const CSS_HASH = createHash('sha256').update(CSS).digest('hex').slice(0, 12)
