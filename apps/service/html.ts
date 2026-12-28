@@ -362,7 +362,7 @@ fieldset:not(:has(input[value=new]:checked)) .founding:not(.shown){display:none}
 /* An earlier agreement stands under its organization while that one is chosen, in place of the general question. An older browser shows both. */
 label.kept:not(:has(input:checked))+.again,form:has(label.kept input:checked) .lookup,form:has(label.same input:checked) .moved{display:none}label.again{margin-inline-start:24px}
 .warn{border:1px solid var(--soft);border-radius:12px;padding:12px 16px;margin-bottom:18px}
-label.option{display:block;border:1px solid var(--line);border-radius:12px;padding:12px 16px;padding-inline-start:38px;margin-bottom:8px;cursor:pointer;border-color:var(--edge)}input:is([type=radio],[type=checkbox]){accent-color:var(--lime)}
+label.option{display:block;border:1px solid var(--line);border-radius:12px;padding:12px 16px;padding-inline-start:38px;margin-bottom:8px;cursor:pointer;border-color:var(--edge)}input:is([type=radio],[type=checkbox]){accent-color:var(--lime);color-scheme:dark}
 label.option:has(input:checked){border-color:var(--lime)}
 label.option small{display:block;color:var(--soft);overflow-wrap:anywhere}label.option{overflow-wrap:anywhere}
 input[type=text],input[type=email],input[type=date],select,textarea{width:100%;min-height:44px;padding:10px 12px;border-radius:10px;border:1px solid var(--edge);background:#191b18;color:inherit;font:inherit}::placeholder{color:var(--soft);opacity:1}
