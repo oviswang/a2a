@@ -76,7 +76,7 @@ export async function dueReviews(ctx: Ctx) {
     ...(has((k) => k === 'capability') ? ['推荐到期后，先重新独立复验，再由维护人用 set_default 重新确认。'] : []),
     ...(items.some((x) => is(x, 'review_void')) ? ['评审不再算数的内容，请换用合格的判断标准重新独立评审；通过后原来的批准恢复有效，不用再批准一次。'] : []),
     ...(items.some((x) => is(x, 'part_void')) ? ['只因需要的内容而停下的，处理好列出的内容就会恢复。'] : []),
-    ...(items.some((x) => is(x, 'rubric_changed')) ? ['判断标准有变化的内容仍可推荐，由维护人决定是否按新标准再评审。每份标准各算一项，按其中一份评审过，不能代替另一份。'] : []),
+    ...(items.some((x) => is(x, 'rubric_changed')) ? ['判断标准有变化的内容仍可推荐，由维护人决定是否按新标准再评审。'] : []),
     ...(follow_ups.length ? ['等待回访的问题，由写明的回访人看过实际结果后，用 record_follow_up 登记。'] : [])]
   return { items, follow_ups, next_step: next.join('') || '目前没有到期的事项。' }
 }
