@@ -7,7 +7,7 @@ import { validate, withOrg } from '#core/execute.ts'
 import { AppError, fail, notFound } from '#core/errors.ts'
 import { refuseWhenStopped } from '#core/stop.ts'
 import { digestOf, newId, sha256, type Json } from '#core/util.ts'
-import { BAD_ORG_NAME, beforeLeaving, checkNewOrg, type Closing, closingOf, endConnection, holdProposals, insideOwn, invitedLookup, join, leave, makeOrg, mayCreate, NEW_ORG, noteLookup, openInvites, ownConnections, ownOrgs, shut, stopLookup, stopLookupEverywhere, switchOrgLookup, switchUseFirst } from '#ops/identity.ts'
+import { BAD_ORG_NAME, beforeLeaving, checkNewOrg, type Closing, closingOf, endConnection, holdProposals, insideOwn, invitedLookup, join, leave, makeOrg, mayCreate, NEW_ORG, noteLookup, openInvites, ownConnections, ownOrgs, removeRestored, shut, stopLookup, stopLookupEverywhere, switchOrgLookup, switchUseFirst } from '#ops/identity.ts'
 import { goesWithYou } from './questions.ts'
 
 /** Which organization a new connection uses. `invite` and `new` first make the person a member of it. */
@@ -126,6 +126,8 @@ const leaving = (ctx: Ctx, orgId: string): Promise<Leaving> => insideOwn(ctx, or
 /** Null: they belonged to it and do not any more, so there is nothing left to leave. An organization they never were in is not found. */
 const stillIn = async (ctx: Ctx, orgId: string): Promise<boolean> => ((await ctx.tx.one('SELECT status FROM memberships WHERE org_id=$1 AND user_id=$2', [orgId, ctx.user.id])) ?? notFound())['status'] === 'active'
 export const viewLeaving = (env: Env, userId: string, orgId: string): Promise<Leaving | null> => asPerson(env, userId, NO_CONNECTION, async (ctx) => (await stillIn(ctx, orgId) ? leaving(ctx, orgId) : null))
+/** Only for scripts/after-restore.ts, which the operator runs before any service uses the restored database. */
+export const removeOwnerRestored = (env: Env, userId: string, orgId: string, next: string | null): Promise<void> => asPerson(env, userId, NO_CONNECTION, (ctx) => insideOwn(ctx, orgId, true, (c) => removeRestored(c, next)))
 /** Leaves with everything the page showed, or not at all. A second press finds them gone already, which is what they wanted. */
 export const leaveHere = (env: Env, userId: string, orgId: string, seen: string): Promise<{ org_name: string } | null> => asPerson(env, userId, NO_CONNECTION, async (ctx) => {
   if (!await stillIn(ctx, orgId)) return null

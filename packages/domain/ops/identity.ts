@@ -484,6 +484,23 @@ export async function leave(c: Ctx) {
   await c.audit('leave_org', `user:${c.user.id}`)
   return { status: 'left', org_id: c.org.id, org_name: c.org.name, note: COPIES_REMAIN }
 }
+/**
+ * For the operator after a restore, never for a client: ends the membership of an owner who was removed after the copy was made. `next`: a member who owns the organization
+ * from now on, needed when nobody else does. The caller's scope is the person removed, so the ledger names the operator itself.
+ */
+export async function removeRestored(c: Ctx, next: string | null): Promise<void> {
+  await holdProposals(c, c.user.id)
+  const members = await lockMembers(c), id = c.user.id
+  if (!members.get(id)?.['permissions'].includes('owner')) return notFound()
+  const note = (action: string, ref: string) => c.tx.run(`INSERT INTO audit_log(org_id,actor,action,object_ref,request_id,detail) VALUES ($1,'operator',$2,$3,$4,'{"after_restore":true}')`, [c.org.id, action, ref, c.requestId])
+  if (next !== null) {
+    if (next === id || !members.has(next)) return notFound()
+    if (!members.get(next)!['permissions'].includes('owner')) {
+      await c.tx.run(`UPDATE memberships SET permissions=permissions||'{owner}', epoch=epoch+1 WHERE org_id=$1 AND user_id=$2`, [c.org.id, next]); await note('member.permissions', `user:${next}`)
+    }
+  } else keepAnOwner(members, id)
+  await endMembership(c, id, 'removed'); await note('member.removed', `user:${id}`)
+}
 const leaveOrg = defineOp<{ org_id: string }, unknown>({
   name: 'leave_org', title: '退出组织', scope: 'user', write: true, input: object({ org_id: text() }, ['org_id']),
   description: 'Use only when the person clearly says they want to leave this organization. A trusted page shows what stays, what is withdrawn, what they look after and which of their own versions they may still download; fetch what they want with request_download first. After they approve there, repeat with intent_id. Ends all their own sessions, grants and unused confirmations there at once, in every client; other organizations are not affected. The last owner must first hand ownership over with set_member_permissions, unless the organization is being closed. Coming back needs a new invitation. Approved versions stay with the organization, and local copies cannot be recalled.',

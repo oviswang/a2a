@@ -78,14 +78,14 @@ export function prune(folder: string, now = new Date()): string[] {
 
 /** What nobody may still use after a restore: how it is counted, and how it is said. */
 const OPEN: readonly [from: string, says: string][] = [
-  ['connections WHERE status=\'active\'', 'connections still work'], ['contexts WHERE closed_at IS NULL', 'sessions are still open'], ['context_intents WHERE status IN (\'pending\',\'approved\')', 'sessions can still be opened'],
+  ['oauth_store', 'sign-ins of agents are still there'], ['web_sessions', 'sign-ins of browsers are still there'], ['connections WHERE status=\'active\'', 'connections still work'], ['contexts WHERE closed_at IS NULL', 'sessions are still open'], ['context_intents WHERE status IN (\'pending\',\'approved\')', 'sessions can still be opened'],
   ['confirmations WHERE expires_at>now()', 'confirmations can still be used'], ['download_tickets WHERE expires_at>now()', 'downloads can still be fetched'], ['invitations WHERE status=\'pending\'', 'invitations can still be used'],
   ['connector_grants WHERE status=\'active\'', 'business connections still work'], ['orgs WHERE (access_paused AND writes_paused AND exports_paused AND connectors_paused) IS NOT TRUE', 'organizations are not paused'],
   [`confirmations WHERE action='send_platform_feedback' AND (payload IS NOT NULL OR preview IS NOT NULL)`, 'reports to the A2A.FUN team that wait or were agreed to still hold their words'],
   ['platform_reports WHERE text IS NOT NULL OR expected IS NOT NULL', 'reports to the A2A.FUN team still hold their words'], ['platform_report_events WHERE note IS NOT NULL', 'notes of the A2A.FUN team are still there'],
 ]
 /** Reads back what a restore has done: how many organizations there are, or an error that names what is still open. Changes nothing. */
-const paused = (url: string): Promise<number> => withClient(url, async (c) => {
+export const paused = (url: string): Promise<number> => withClient(url, async (c) => {
   const count = async (from: string): Promise<number> => (await c.query(`SELECT count(*)::int AS n FROM ${from}`)).rows[0].n, wrong: string[] = []
   const bare = await count(`pg_class WHERE relnamespace='public'::regnamespace AND relkind='r' AND relrowsecurity AND NOT relforcerowsecurity`); if (bare) wrong.push(`${bare} tables are open to their owner`)
   // Row level security hides rows without a word, from an UPDATE as well as from this count. So it is lifted here, in a transaction that is taken back.
@@ -109,6 +109,31 @@ export const forgetReports = (url: string): Promise<{ sent: number; waiting: num
   return { sent, waiting }
 })
 
+/**
+ * Ends every way in that came back with old data, brings the tables up to date and pauses every organization, so that only owners can enter. Then reads back that it is so.
+ * For a database that no service uses: a restored copy, or the one a point-in-time recovery of the host has made. In one that is in use it would cut everybody off.
+ */
+export async function shutOut(url: string): Promise<number> {
+  try {
+    await force(url, false)                          // a dump made by a superuser brings FORCE along, and the changes below would then silently touch nothing
+    await migrate(url, 'up')                         // the changes below need today's tables
+    await force(url, false)                          // migration 040 puts FORCE back on, and so may others
+    await withClient(url, (c) => c.query(`BEGIN;
+      DELETE FROM oauth_store; DELETE FROM web_sessions;                                  -- a backup file has none; a recovery by the host brings them all
+      UPDATE connections SET status='revoked', epoch=epoch+1, revoked_at=now() WHERE status='active';
+      UPDATE contexts SET closed_at=now() WHERE closed_at IS NULL;
+      UPDATE context_intents SET status='denied' WHERE status IN ('pending','approved');
+      UPDATE confirmations SET expires_at=now() WHERE expires_at>now();
+      UPDATE download_tickets SET expires_at=now() WHERE expires_at>now();
+      UPDATE invitations SET status='revoked' WHERE status='pending';
+      UPDATE connector_grants SET status='paused', inactive_since=coalesce(inactive_since,now()) WHERE status='active';
+      UPDATE orgs SET rights_epoch=rights_epoch+1, access_paused=true, writes_paused=true, exports_paused=true, connectors_paused=true;
+      COMMIT`))
+    await forgetReports(url)
+  } finally { await force(url, true) }
+  return paused(url)
+}
+
 /** Answers how many organizations came back, each of them paused. */
 export async function restore(url: string, file: string): Promise<number> {
   await withClient(url, async (c) => {
@@ -120,22 +145,7 @@ export async function restore(url: string, file: string): Promise<number> {
   })
   await tool('pg_restore', url, ['--no-owner', '--exit-on-error', '--single-transaction', `--dbname=${decodeURIComponent(new URL(url).pathname.slice(1))}`, '--schema=public', file])
   try {
-    await force(url, false)                          // a dump made by a superuser brings FORCE along, and the changes below would then silently touch nothing
-    await migrate(url, 'up')                         // the changes below need today's tables
-    await force(url, false)                          // migration 040 puts FORCE back on, and so may others
-    await withClient(url, (c) => c.query(`BEGIN;
-      UPDATE connections SET status='revoked', epoch=epoch+1, revoked_at=now() WHERE status='active';
-      UPDATE contexts SET closed_at=now() WHERE closed_at IS NULL;
-      UPDATE context_intents SET status='denied' WHERE status IN ('pending','approved');
-      UPDATE confirmations SET expires_at=now() WHERE expires_at>now();
-      UPDATE download_tickets SET expires_at=now() WHERE expires_at>now();
-      UPDATE invitations SET status='revoked' WHERE status='pending';
-      UPDATE connector_grants SET status='paused', inactive_since=coalesce(inactive_since,now()) WHERE status='active';
-      UPDATE orgs SET rights_epoch=rights_epoch+1, access_paused=true, writes_paused=true, exports_paused=true, connectors_paused=true;
-      COMMIT`))
-    await forgetReports(url)
-    await force(url, true)
-    return await paused(url)
+    return await shutOut(url)
   } catch (e) {
     throw new Error(`${(e as Error).message}\nThis database holds the restored data but is NOT safe to use: old access may still be open. Delete it, then restore into a new empty one`)
   }
@@ -146,5 +156,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (what === 'forget-reports' ? !url : !file || (what !== 'prune' && (!url || (what !== 'dump' && what !== 'restore')))) { console.error('MIGRATE_DATABASE_URL=<owner> node scripts/backup.ts dump|restore <file>, prune <folder> or forget-reports'); process.exit(2) }
   const tidy = (folder: string) => { for (const n of prune(folder)) console.log(`deleted ${n}: copies are kept for ${BACKUP_DAYS} days at most`) }
   try { if (what === 'forget-reports') { const { sent, waiting } = await forgetReports(url!); console.log(`✓ 给团队的反馈已清空原文和答复里的话：${sent} 份有原文。每份的状态保留。0 份表示本来就没有原文。\n✓ 还没有发出的反馈已作废并清空：${waiting} 份。`) }
-    else if (what === 'prune') { tidy(file!); console.log('done') } else if (what === 'dump') { await dump(url!, file!); tidy(dirname(file!)); console.log('done') } else { const n = await restore(url!, file!); console.log(`done. Checked: all ${n} organizations are paused, and no earlier connection, session, confirmation or invitation can be used`) } } catch (e) { console.error((e as Error).message); process.exit(1) }
+    else if (what === 'prune') { tidy(file!); console.log('done') } else if (what === 'dump') { await dump(url!, file!); tidy(dirname(file!)); console.log('done') } else { const n = await restore(url!, file!); console.log(`done. Checked: all ${n} organizations are paused, and no earlier connection, session, confirmation or invitation can be used.\nNOT ready yet: owners who were removed after this backup are owners again. Before any service uses this database run  bash scripts/operator.sh after-restore`) } } catch (e) { console.error((e as Error).message); process.exit(1) }
 }

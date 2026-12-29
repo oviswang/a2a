@@ -1,0 +1,79 @@
+/**
+ * node scripts/after-restore.ts      (bash scripts/operator.sh after-restore)
+ * What the operator does with a restored database before any service uses it, whichever way it came back: from a backup file or by the host's point-in-time recovery.
+ * First it ends every old way in and pauses every organization, unless that is done already. The pause lets owners in, and an owner who was removed after the copy
+ * was made is an owner again. So it lists the owners, and the operator removes whoever is none any more. It asks on standard input and changes nothing without an answer.
+ * Refuses while a service is connected, because then this is the database in use. Uses MIGRATE_DATABASE_URL, the table owner.
+ */
+import { createInterface } from 'node:readline'
+import { fileURLToPath } from 'node:url'
+import { Db } from '#core/db.ts'
+import { AppError } from '#core/errors.ts'
+import type { Env } from '#core/types.ts'
+import { removeOwnerRestored } from '#domain/connect.ts'
+import { paused, READING, shutOut, withClient } from './backup.ts'
+
+const time = (d: Date): string => `${d.toISOString().slice(0, 16).replace('T', ' ')} UTC`
+/** Enough to know somebody by, and no address on a screen that may be photographed. */
+export const masked = (email: string | null): string => email ? email.replace(/^(.)[^@]*/u, '$1***') : '没有邮箱'
+export interface Owner { org_id: string; org: string; user_id: string; alias: string; email: string | null; joined_at: Date }
+
+/** Services connected to this database now. Their login may become a2a_app; a superuser may become anybody and says nothing. */
+export const inUse = (url: string): Promise<number> => withClient(url, async (c) => (await c.query(`SELECT count(*)::int AS n FROM pg_stat_activity a JOIN pg_roles r ON r.oid=a.usesysid
+  WHERE a.datname=current_database() AND a.pid<>pg_backend_pid() AND a.usename<>current_user AND NOT r.rolsuper AND pg_has_role(r.oid,'a2a_app','MEMBER')`)).rows[0].n)
+export const owners = (url: string): Promise<Owner[]> => withClient(url, async (c) => (await c.query(`SELECT m.org_id, o.name AS org, m.user_id, m.alias, u.verified_email AS email, m.joined_at FROM memberships m JOIN orgs o ON o.id=m.org_id JOIN users u ON u.id=m.user_id
+  WHERE m.status='active' AND 'owner'=ANY(m.permissions) ORDER BY o.created_at, o.id, m.joined_at, m.user_id`)).rows, READING)
+/** The last thing the ledger knows of: whatever happened later is missing here. */
+const until = (url: string): Promise<Date | null> => withClient(url, async (c) => (await c.query('SELECT max(at) AS at FROM audit_log')).rows[0].at, READING)
+const members = (url: string, org: string, email: string): Promise<{ user_id: string }[]> => withClient(url, async (c) => (await c.query(`SELECT m.user_id FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.org_id=$1 AND m.status='active' AND lower(u.verified_email)=lower($2)`, [org, email])).rows, READING)
+export async function remove(url: string, o: Pick<Owner, 'org_id' | 'user_id'>, next: string | null): Promise<void> {
+  const db = new Db(url, 1), env = { db, now: () => new Date(), log: () => {} } as unknown as Env
+  try { await removeOwnerRestored(env, o.user_id, o.org_id, next) } finally { await db.close() }
+}
+
+const LIVE = '✗ 有服务正连着这个数据库，说明它正在使用，不是刚恢复、还没有启用的库。什么都没有改动。\n请核对粘贴的是新库的 External Database URL。如果已经把服务指向了新库，先在 Render 暂停服务 a2a-api，再运行同一条命令。'
+/** `ask` shows a question and gives the answer, or null when nobody is there any more. True: the operator has confirmed every owner. */
+export async function afterRestore(url: string, say: (line: string) => void, ask: (question: string) => Promise<string | null>): Promise<boolean> {
+  const free = async (): Promise<boolean> => { if (!await inUse(url)) return true; say(LIVE); return false }
+  if (!await free()) return false
+  const at = await until(url); say(`这个数据库里最后一条操作记录：${at ? time(at) : '没有'}。之后发生的事，这里都没有。`)
+  if (await paused(url).then(() => true, () => false)) say('✓ 旧的连接和邀请都已失效，所有组织都已暂停')
+  else {
+    say('\n这个库里旧的连接还能用，组织也没有暂停。接下来会：断开所有智能体，作废所有邀请，暂停所有组织，清空大家给 A2A.FUN 团队的反馈文字。\n只能对刚恢复、还没有启用的库这样做。')
+    if ((await ask('确定这是恢复出来的新库，就输入 close 再按回车：'))?.trim() !== 'close') { say('\n什么都没有改动。'); return false }
+    if (!await free()) return false
+    say(`✓ 已断开、作废并暂停，逐项核对过：${await shutOut(url)} 个组织`)
+  }
+  for (;;) {
+    const all = await owners(url); let last = ''
+    say(`\n现在能进入的只有下面 ${all.length} 位所有者。上面那个时间之后才被移除、退出或收回所有者权限的人，也会在里面：`)
+    all.forEach((o, i) => { if (o.org_id !== last) say(`\n${o.org}（${o.org_id}）`); last = o.org_id; say(`  ${i + 1}. ${o.alias} · ${masked(o.email)} · ${o.joined_at.toISOString().slice(0, 10)} 加入`) })
+    say('\n拿不准的，先问这个组织的其他所有者，不要猜。')
+    const said = (await ask('有人不该再是所有者，就输入他前面的数字。全部正确，就输入 ok。然后按回车：'))?.trim()
+    if (said === undefined) { say('\n✗ 还没有核对完。先不要让服务使用这个库。再运行同一条命令可以接着核对。'); return false }
+    if (said.toLowerCase() === 'ok') return true
+    const o = /^\d{1,6}$/.test(said) ? all[Number(said) - 1] : undefined
+    if (!o) { if (said) say('没有这个数字，什么都没有改动。'); continue }
+    let next: string | null = null
+    if (!all.some((x) => x.org_id === o.org_id && x.user_id !== o.user_id)) {
+      const email = (await ask(`${o.alias} 是“${o.org}”唯一的所有者。输入接手的人的邮箱，他要已经是这个组织的成员。不移除就直接按回车：`))?.trim()
+      if (!email) { say('没有移除，什么都没有改动。'); continue }
+      const found = (await members(url, o.org_id, email)).filter((m) => m.user_id !== o.user_id)
+      if (found.length !== 1) { say(found.length ? '这个邮箱在组织里有几个账号，不能确定是哪一个。什么都没有改动。' : '这个组织里没有其他成员用这个邮箱。什么都没有改动。'); continue }
+      next = found[0]!.user_id
+    }
+    if ((await ask(`把 ${o.alias} · ${masked(o.email)} 从“${o.org}”移除${next ? '，并把所有者交给接手的人' : ''}。确定就输入 remove 再按回车：`))?.trim() !== 'remove') { say('没有移除，什么都没有改动。'); continue }
+    if (!await free()) return false
+    try { await remove(url, o, next); say(`✓ 已移除 ${o.alias}。他进不了“${o.org}”，他的其他组织不受影响。`) } catch (e) { if (!(e instanceof AppError)) throw e; say(`✗ 没有移除：${e.message}`) }
+  }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const url = process.env['MIGRATE_DATABASE_URL']; if (!url) { console.error('Set MIGRATE_DATABASE_URL to the owner of the restored database'); process.exit(2) }
+  const input = createInterface({ input: process.stdin }), lines = input[Symbol.asyncIterator]()
+  const ask = async (q: string): Promise<string | null> => { process.stdout.write(`\n${q}`); const l = await lines.next(); return l.done ? null : l.value }
+  try {
+    const done = await afterRestore(url, (l) => console.log(l), ask); input.close(); if (!done) process.exit(1)
+    console.log('\n✓ 核对完了。现在可以把服务指向这个库。其他成员还进不来，要等每个组织的所有者登录、重做备份之后的撤销，再自己开放。\n步骤见 docs/deploy.md 第六节。')
+  } catch (e) { console.error(`\n✗ 没有完成：${(e as Error).message}\n先不要让服务使用这个库。再运行同一条命令可以接着做。`); process.exit(1) }
+}

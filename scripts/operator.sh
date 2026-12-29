@@ -10,6 +10,7 @@
 #   bash scripts/operator.sh test-alert     sends a test alert to the address you paste, before you give it to the service
 #   bash scripts/operator.sh reviews  only reads: which approvals rest on reviews that no longer count, as counts and references
 #   bash scripts/operator.sh rehearse-restore  copies the live database, restores the copy into a temporary one here, checks it and deletes both
+#   bash scripts/operator.sh after-restore  before the service uses a restored database: ends every old way in, then you confirm who still owns each organization
 #   bash scripts/operator.sh forget-reports  after a point-in-time recovery, before the service uses the new database: empties what people told the A2A.FUN team
 #   bash scripts/operator.sh delete-org      deletes an organization whose owner closed it, once the time they chose is over
 #   bash scripts/operator.sh delete-account  deletes the account of a person who asked for it
@@ -108,13 +109,14 @@ case "${1:-}" in
     echo "粘贴接收告警的地址后按回车（屏幕上不会显示）："
     line=""; while [ -z "${line//[[:space:]]/}" ]; do read -rs line || { echo "没有收到地址，已停下。"; exit 1; }; done
     ALERT_WEBHOOK_URL="$line" NODE_NO_WARNINGS=1 node scripts/test-alert.ts ;;
-  db|upgrade|rehearse-restore|stop-writes|resume-writes|status|retry-jobs|reviews|forget-reports|delete-org|delete-account)
+  db|upgrade|rehearse-restore|stop-writes|resume-writes|status|retry-jobs|reviews|forget-reports|after-restore|delete-org|delete-account)
     [ "$1" != rehearse-restore ] || prepare_rehearsal
     # Already installed for this version: an emergency should not wait for it.
     # A linked node_modules belongs to another checkout, and npm ci would empty that one.
     [ -L node_modules ] || [ node_modules/.package-lock.json -nt package-lock.json ] || { echo "正在安装依赖……"; npm ci --ignore-scripts --no-audit --no-fund --loglevel=error >/dev/null; }
     ip=$(curl -4fs -m 10 https://api.ipify.org || true); ip="${ip:+$ip/32}"
     opened=1; echo; echo "1. 在 Render 打开数据库 a2a-db，在网络访问设置里加入这个地址：${ip:-没有查到，请先停下}"
+    [ "$1" != after-restore ] || echo "   注意：这次是恢复出来的新库，不是正在使用的那个 a2a-db。下一步的连接串也从新库复制。"
     [ -z "$ip" ] || echo "   请从头到尾核对整个地址，四段数字都要和这里一样。只对开头或结尾不够。"
     echo "2. 复制 External Database URL，粘贴到这里后按回车（屏幕上不会显示）："
     # Ask again after an empty or wrong line: pasting the command often brings an extra line break along.
@@ -136,6 +138,8 @@ case "${1:-}" in
       echo; done=0; node "${ask[@]}" || done=1
       exit "$done" ;;
     esac
+    # Asks by itself, one owner after the other.
+    if [ "$1" = after-restore ]; then echo; done=0; node scripts/after-restore.ts || done=1; exit "$done"; fi
     # First shows what would go, then asks. What to delete is typed in and not an argument: an address does not belong in the history of a terminal.
     case "$1" in delete-org|delete-account)
       if [ "$1" = delete-org ]; then what=org; echo "3. 输入要删除的组织的编号（运行 status 可以看到）："; else what=account; echo "3. 输入要删除的账号的邮箱或编号："; fi
@@ -222,5 +226,5 @@ case "${1:-}" in
     # In tmux, so that a second window can press keys here and a closed browser does not end the session.
     command -v tmux >/dev/null || exec claude
     exec tmux -L a2a new-session -s claude claude \; set -g status off \; set -g escape-time 20 ;;
-  *) echo "用法：bash scripts/operator.sh keys、db、upgrade、stop-writes、resume-writes、status、retry-jobs、reviews、forget-reports、delete-org、delete-account、rehearse-restore、test-alert、claude、allow，或 up、down、left、right、enter、esc"; exit 2 ;;
+  *) echo "用法：bash scripts/operator.sh keys、db、upgrade、stop-writes、resume-writes、status、retry-jobs、reviews、after-restore、forget-reports、delete-org、delete-account、rehearse-restore、test-alert、claude、allow，或 up、down、left、right、enter、esc"; exit 2 ;;
 esac

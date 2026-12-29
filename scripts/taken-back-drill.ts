@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
 import { session, visitors, type Tokens } from '#service/testing.ts'
+import { afterRestore, owners } from './after-restore.ts'
 import { dump, restore } from './backup.ts'
 import { freePort, ROOT, runService, settings } from './local-service.ts'
 import { fill, likeProduction, PERSON } from './synthetic.ts'
@@ -55,10 +56,14 @@ try {
   const back = JSON.stringify(await look(shape.to, 'SELECT * FROM question_events')).includes(WORDS)
   assert.deepEqual([await enters(LEFT), await enters(STAYS)], [false, false]); step('服务起来后、所有者开放之前：离开的人和其他成员都进不来')
   assert.equal(await offered(OWNER, export_id), false); step('旧的导出不能再下载'); assert.equal(back, true); step('撤回过的提问，文字跟着备份回来了（开放之前没有成员能看）')
-  const returned = await enters(SECOND); assert.equal(returned, true); console.log('✗ 备份之后被移除的所有者，恢复后能作为所有者进入。暂停挡不住，只能在指向新库之前处理')
-  // So what the operator does before the service is given the new database.
-  await stop!(); stop = undefined; await look(shape.to, `UPDATE memberships SET status='removed', epoch=epoch+1, ended_at=now() WHERE user_id=$1`, [`user_${SECOND}`]); await start(login.href)
-  assert.equal(await enters(SECOND), false); step('运营方在指向新库之前移除他，再启动：他进不来')
+  assert.equal(await enters(SECOND), true); step('没有核对所有者就开放的话：备份之后被移除的所有者能进入。暂停挡不住他')
+  // So what the operator does before the service is given the new database: once refused while the service runs, then with the service stopped.
+  const said: string[] = [], answers = ['', 'ok'], say = (l: string) => { said.push(l) }
+  assert.equal(await afterRestore(target.href, say, async () => assert.fail('nothing may be asked')), false); assert.match(said.join('\n'), /有服务正连着这个数据库/); step('服务连着时，核对所有者的命令拒绝执行')
+  await stop!(); stop = undefined; t = performance.now()
+  const listed = await owners(target.href); answers.splice(0, 1, 'close', String(listed.findIndex((o) => o.user_id === `user_${SECOND}`) + 1), 'remove')
+  assert.equal(await afterRestore(target.href, say, async () => answers.shift() ?? null), true); Object.assign(took, { 核对所有者: seconds(t) }); await start(login.href)
+  assert.equal(await enters(SECOND), false); step('按 after-restore 核对并移除他，再启动：他进不来')
 
   t = performance.now(); owner = await sign(OWNER)
   await agreed(OWNER, owner, 'remove_member', { user_id: `user_${LEFT}` }); await must(owner, 'manage_license', { action: 'revoke', license_id: 'own' })

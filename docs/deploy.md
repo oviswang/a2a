@@ -23,6 +23,7 @@ bash scripts/operator.sh keys     # 得到 OAUTH_JWKS
 bash scripts/operator.sh db       # 建表，得到服务用的 DATABASE_URL
 bash scripts/operator.sh upgrade  # 发布新版服务之前，更新数据库结构
 bash scripts/operator.sh reviews  # 只读：哪些批准需要重新独立评审，只显示数量和编号
+bash scripts/operator.sh after-restore   # 恢复以后、服务使用新库之前：关上所有旧入口，再逐个核对所有者，见第六节
 bash scripts/operator.sh forget-reports  # 按时间点恢复以后用：清空大家写给 A2A.FUN 团队的反馈文字，见第六节
 bash scripts/operator.sh claude   # 启动带 A2A Companion 的 Claude Code，用来做还没有网页的少数步骤，例如注销还有其他成员的组织
 ```
@@ -348,7 +349,14 @@ SELECT org_id, type, id || '@' || revision AS version, because, reason FROM hit 
 
 Render 付费数据库自带按时间点恢复，保留天数以控制台为准。
 
-**按时间点恢复以后，把服务指向新库之前，先清空反馈文字。** 恢复会带回本人已经撤回的反馈，而隐私政策说撤回后这里就没有了。运行 `bash scripts/operator.sh forget-reports`，粘贴**新库**的 External Database URL。它不再询问，直接清空所有反馈和答复里的文字，只留下状态；需要文字的，答复“要个例子”请本人再说一次。还在等本人确认、或者确认了还没有发出的反馈也会作废并清空：它可能后来已经发出又撤回，留着的话，智能体会把它再发一次。用自己的备份文件恢复时，`restore` 会自动这样做并核对。这条命令在本机试过，没有在 Render 上试过。
+**不论用哪种方式恢复，服务使用新库之前，都先运行 `bash scripts/operator.sh after-restore`**，粘贴**新库**的 External Database URL。备份之后被移除的人、断开的智能体和撤回的反馈，都会跟着旧数据回来；按时间点恢复的库还完全没有关上，不先处理，他们可以照常进入。这条命令：
+
+1. 发现有服务正连着这个库就停下，什么都不改，防止误用在正式库上。
+2. 库还没有关上时，输入 `close` 才继续：断开所有智能体和网页登录，作废邀请，暂停所有组织，清空大家给 A2A.FUN 团队的反馈文字（隐私政策说撤回后这里就没有了），补上缺少的迁移，再逐项读回核对。
+3. 列出每个组织的所有者，邮箱只显示第一个字。备份之后才被移除、退出或收回所有者权限的人，输入他前面的数字，再输入 `remove`。他是唯一的所有者时，要写明接手的成员。拿不准的，先问这个组织的其他所有者。
+4. 全部正确，输入 `ok`。没有看到“✓ 核对完了”，就不要让服务使用这个库；再运行一次可以接着做。
+
+`forget-reports` 只清空反馈文字，`after-restore` 已经包含它。这些命令在本机试过，没有在 Render 上试过。
 
 它在同一家服务商，所以每周再做一份自己的：
 
@@ -379,10 +387,11 @@ gpg --symmetric --cipher-algo AES256 "$f" && rm "$f"               # 加密，�
 read -rs MIGRATE_DATABASE_URL && export MIGRATE_DATABASE_URL   # 新库的主人连接串，写法同第三节
 gpg --output a2a-2026-12-24.dump --decrypt a2a-2026-12-24.dump.gpg
 node scripts/backup.ts restore a2a-2026-12-24.dump && rm a2a-2026-12-24.dump
+bash scripts/operator.sh after-restore                             # 核对每个组织的所有者
 node scripts/service-login.ts
 ```
 
-最后要看到 `done. Checked: all … organizations are paused …`。命令会在结束前重新读一遍数据库，核对所有组织确实已经暂停、旧的连接和邀请确实不能再用；有一项不是这样，就显示原因并以失败结束，这个库不能使用。备份来自哪个版本都一样，`040` 之前的也是。旧版的代码没有这项核对，所以恢复一律用最新的代码。
+`restore` 最后要显示 `done. Checked: all … organizations are paused …`，并提醒还没有核对所有者。命令会在结束前重新读一遍数据库，核对所有组织确实已经暂停、旧的连接和邀请确实不能再用；有一项不是这样，就显示原因并以失败结束，这个库不能使用。备份来自哪个版本都一样，`040` 之前的也是。旧版的代码没有这项核对，所以恢复一律用最新的代码。
 
 恢复后所有连接都已撤销，没用过的邀请全部作废，业务连接逐个暂停，所有组织的写入、导出和业务连接都处于暂停，并且**只有所有者能进入组织**。这是因为备份之后被移除的成员、被撤销的授权和许可会跟着备份一起回来。步骤：
 
@@ -399,7 +408,7 @@ node scripts/service-login.ts
 
 旧备份缺少的迁移会在恢复时自动补上。恢复中途失败时，命令会提示这个库不能使用：旧的连接可能仍然有效。把它整个删除，再恢复到另一个新的空库。
 
-注意：备份之后才被移除的**所有者**也会恢复为所有者，能够进入。遇到这种情况，先由运营方在指向新库之前处理，不要直接开放。
+备份之后才被移除的**所有者**，在 `after-restore` 里处理：暂停挡不住所有者，所以要赶在服务使用新库之前。
 
 ### 用真实数据演练恢复
 
