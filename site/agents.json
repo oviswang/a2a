@@ -1,5 +1,6 @@
 {
 "front": ["claude", "claude-code", "codex-cli", "chatgpt", "muse", "opencode"],
+  "home": ["chatgpt", "claude", "openclaw", "workbuddy", "meta-muse", "claude-code", "codex-cli", "cursor", "github-copilot-vscode"],
 "makers": {
   "Tencent": ["腾讯", "騰訊"],
   "Alibaba": ["阿里", "阿里巴巴"],

@@ -6,7 +6,7 @@ import { LANGS, NO_BROWSER, OVERFLOW, ROOT, buildSite, loadPlaywright, serveSite
 
 const options = { skip: NO_BROWSER, timeout: 90_000 }
 
-const HEADLINE = '带上你的智能体来上班。', ENGLISH = 'Bring your AI agent to work.', PROMISE = '一个人进步，整个组织都有机会进步。', GIST = '把同事验证过的好方法留在组织里，大家的智能体都能用。'
+const HEADLINE = '带上你的智能体来上班。', ENGLISH = 'Bring your AI agent to work.', PROMISE = '一个人进步，整个组织都有机会进步。', GIST = '把好方法留在组织里，大家的智能体都能用。'
 const ENDPOINT = 'https://api.a2a.fun/mcp'
 const WIDTHS = [320, 360, 390, 768, 1440]
 let browser: any, preview: Awaited<ReturnType<typeof serveSite>>, production: typeof preview
@@ -76,7 +76,7 @@ test('the brand lines appear word for word', options, async () => {
 })
 
 type Agent = { id: string; name: string; group: string; usual?: true; state: string }
-const AGENTS = (JSON.parse(readFileSync(join(ROOT, 'site/agents.json'), 'utf8')) as { agents: Agent[] }).agents, LISTED = AGENTS.filter(a => ['tested', 'documented', 'bridge'].includes(a.state))
+const { agents: AGENTS, home: HOME } = JSON.parse(readFileSync(join(ROOT, 'site/agents.json'), 'utf8')) as { agents: Agent[]; home: string[] }, LISTED = AGENTS.filter(a => ['tested', 'documented', 'bridge'].includes(a.state))
 const row = (page: any, id: string) => page.locator(`#agent-${id}`)
 /** Types into the search and gives the ids of what is shown. */
 async function search(page: any, words: string): Promise<string[]> {
@@ -87,7 +87,7 @@ async function search(page: any, words: string): Promise<string[]> {
 
 test('the directory finds an agent by any of its names and hands over what to paste', options, async () => {
   const { page, close } = await visit(production.url, { viewport: { width: 390, height: 800 }, permissions: ['clipboard-read', 'clipboard-write'] })
-  assert.equal(await page.locator('#agents li[data-find]').count(), LISTED.filter(a => a.usual).length)
+  assert.equal(await page.locator('#agents li[data-find]').count(), HOME.length)
   assert.deepEqual(await search(page, 'open claw'), ['openclaw'])
   await row(page, 'openclaw').locator('summary').click()
   await row(page, 'openclaw').locator('button').first().click()
@@ -118,23 +118,22 @@ test('the directory finds an agent by any of its names and hands over what to pa
   assert.deepEqual(await search(page, 'no such agent'), [])
   assert.ok(await page.locator('#none').isVisible())
   await page.locator('#find').fill('')
-  assert.equal(await page.locator('#agents .group:visible').count(), 5)
-  assert.equal(await page.locator('#agents li[data-find]:visible').count(), LISTED.filter(a => a.usual).length)
+  assert.equal(await page.locator('#agents .group:visible').count(), 1); assert.ok(await page.locator('#all a').isVisible())
+  assert.equal(await page.locator('#agents li[data-find]:visible').count(), HOME.length)
   assert.equal(await page.locator('#cannot').isVisible(), false)
   assert.equal(await page.locator('footer a[href="https://github.com/oviswang/a2a"]').count(), 1)
   await close()
 })
 
 test('agents that cannot be connected are shown only to whoever searches for one, with the reason and what to use instead, on both pages', options, async () => {
-  const usual = LISTED.filter(a => a.usual).length
   for (const [width, path] of [[360, '/'], [1280, '/en/'], [360, '/ar/agents/'], [1280, '/agents/']] as const) {
     const { page, close } = await visit(production.url, { viewport: { width, height: 800 }, locale: /^\/(\w\w)\//.exec(path)?.[1] ?? 'zh-CN' }, path), whole = path.endsWith('agents/')
-    assert.equal(await page.locator('#agents li:visible').count(), whole ? LISTED.length : usual); assert.equal(await page.locator('#cannot').isVisible(), false)
+    assert.equal(await page.locator('#agents li:visible').count(), whole ? LISTED.length : HOME.length); assert.equal(await page.locator('#cannot').isVisible(), false)
     assert.deepEqual(await search(page, 'codex'), ['codex-cli']); assert.equal(await page.locator('#cannot li:visible').count(), 0)
     assert.deepEqual(await search(page, 'siri'), ['siri']); assert.ok(await row(page, 'siri').locator('a').count() > 0); assert.match(await page.locator('#shown').textContent(), /1/)
     assert.deepEqual(await page.evaluate(OVERFLOW), [], path)
     await page.locator('#find').fill(''); assert.equal(await page.locator('#cannot').isVisible(), false); assert.equal(await page.locator('#shown').textContent(), '')
-    assert.equal(await page.locator('#agents li:visible').count(), whole ? LISTED.length : usual)
+    assert.equal(await page.locator('#agents li:visible').count(), whole ? LISTED.length : HOME.length)
     await close()
   }
   const { page, close } = await visit(production.url, { javaScriptEnabled: false }, '/agents/')
@@ -153,27 +152,16 @@ test('what works instead is a link: it ends the search and opens that agent, on 
   }
 })
 
-test('one button unfolds the rest of a group, and leads to the page of all agents when the list cannot be loaded', options, async () => {
-  const group = LISTED.filter(a => a.group === 'coding')
+test('the front page shows a few agents and one way to all of them', options, async () => {
   for (const lang of ['', 'ar/']) {
     const { page, close } = await visit(production.url, { viewport: { width: 320, height: 800 }, locale: lang ? 'ar' : 'zh-CN' }, `/${lang}`)
-    const shown = page.locator('#coding li:visible'), more = page.locator('#coding .more')
-    assert.match(await more.textContent(), new RegExp(String(group.length - group.filter(a => a.usual).length)))
-    await more.click()
-    await until(page, `document.querySelectorAll('#coding li:not([hidden])').length === ${group.length}`)
-    assert.equal(await shown.count(), group.length); assert.equal(await more.isVisible(), false)
-    assert.equal(await page.locator('#personal li:visible').count(), LISTED.filter(a => a.group === 'personal' && a.usual).length)
-    assert.equal(await page.evaluate("document.activeElement.closest('li')?.dataset.rest"), '')
+    assert.deepEqual(await page.locator('#agents li:visible').evaluateAll((all: any[]) => all.map(e => e.id.replace('agent-', ''))), HOME)
     assert.deepEqual(await page.evaluate(OVERFLOW), [])
+    await page.locator('#all a').click()
+    await page.waitForURL(`**/${lang}agents/`)
+    assert.equal(await page.locator('#agents li:visible').count(), LISTED.length)
     await close()
   }
-  const ctx = await browser.newContext({ locale: 'zh-CN' }), page = await ctx.newPage()
-  await page.route('**/agents/', (route: any) => (route.request().resourceType() === 'fetch' ? route.abort() : route.continue()))
-  await page.goto(production.url)
-  await page.locator('#personal .more').click()
-  await page.waitForURL('**/agents/#personal')
-  assert.equal(await page.locator('#agents li:visible').count(), LISTED.length)
-  await ctx.close()
 })
 
 test('the page of all agents fits every setup on a phone, in both writing directions, and searches without loading more', options, async () => {
@@ -599,7 +587,7 @@ test('dialogs and the small-screen menu open and close from the keyboard and ret
   assert.equal(await menu.getAttribute('aria-expanded'), 'false')
   assert.equal(await focused(page), 'menu')
   await menu.press('Enter')
-  await page.locator('nav a').nth(2).press('Enter')
+  await page.locator('nav a').nth(3).press('Enter')
   assert.equal(new URL(page.url()).hash, '#agents')
   assert.equal(await page.locator('nav').isVisible(), false)
   await close()

@@ -23,7 +23,7 @@ function copyOfSources(): string {
   return root
 }
 type Agent = { id: string; name: string; vendor: string; group: string; usual?: true; state: string; add?: string; snippet?: unknown; then?: Record<string, unknown>; older?: { snippet: string }; link?: string; needs?: string[]; aliases?: string[]; docs: string; path?: string | Record<string, string>; serves?: string; solo?: true; each?: string; alone?: string; notes?: string[]; why?: string; instead?: string[] }
-const directory = (root = ROOT) => JSON.parse(readFileSync(join(root, 'site/agents.json'), 'utf8')) as { front: string[]; makers: Record<string, string[]>; agents: Agent[] }
+const directory = (root = ROOT) => JSON.parse(readFileSync(join(root, 'site/agents.json'), 'utf8')) as { front: string[]; home: string[]; makers: Record<string, string[]>; agents: Agent[] }
 /** What a product mainly is for the person who uses it, in the order shown. */
 const KINDS = ['personal', 'coding', 'client', 'builder', 'business']
 const connects = (a: Agent): boolean => ['tested', 'documented', 'bridge'].includes(a.state)
@@ -52,20 +52,17 @@ test('production without an endpoint builds and offers nothing to copy', () => {
 test('with an endpoint every tab and every listed agent can be added, and nothing reads like a note to ourselves', () => {
   const out = join(tempDir(), 'out')
   assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: REAL }).code, 0)
-  const { front, agents } = directory(), listed = agents.filter(connects), usual = listed.filter(a => a.usual), ids = (html: string) => html.match(/(?<=<code id="dir-add-)[^"]+/g)?.sort()
-  assert.equal(usual.length, 29); assert.ok(listed.length > 150)
+  const { front, home, agents } = directory(), listed = agents.filter(connects), ids = (html: string) => html.match(/(?<=<code id="dir-add-)[^"]+/g)?.sort()
+  assert.equal(new Set(home).size, 9); assert.ok(listed.length > 150)
   for (const file of ['README.md', 'README.zh-CN.md']) assert.match(readFileSync(join(ROOT, file), 'utf8'), new RegExp(` ${listed.length} (agents|种)`), file)
   for (const lang of ['zh-CN', ...LANGS]) {
     const at = lang === 'zh-CN' ? '' : lang, html = readFileSync(join(out, at, 'index.html'), 'utf8'), all = readFileSync(join(out, at, 'agents/index.html'), 'utf8'), join_ = readFileSync(join(out, at, 'join/index.html'), 'utf8')
     assert.match(html, /<code id="command-claude-code" dir="auto">claude mcp add --transport http a2a --scope user https:\/\/mcp\.a2a\.fun\/mcp<\/code>/)
     assert.equal(html.match(/<code id="command-/g)?.length, front.length + 1)
-    // The front page holds the usual ones and leads to all of them.
-    assert.deepEqual(ids(html), usual.map(a => a.id).sort()); assert.deepEqual(ids(all), listed.map(a => a.id).sort())
-    assert.deepEqual([...html.matchAll(/<section class="group" id="(\w+)"><h3>/g)].map(m => m[1]), KINDS)
-    for (const g of KINDS) {
-      const rest = listed.filter(a => a.group === g && !a.usual).length
-      assert.match(html, new RegExp(`<a class="more" href="/${at && `${at}/`}agents/#${g}">[^<]*${rest}[^<]*</a>`))
-    }
+    // The front page holds a few and leads to all of them.
+    assert.deepEqual(ids(html), [...home].sort()); assert.deepEqual(ids(all), listed.map(a => a.id).sort())
+    assert.deepEqual([...all.matchAll(/<section class="group" id="(\w+)"><h3>/g)].map(m => m[1]), KINDS); assert.deepEqual([...html.matchAll(/<section class="group" id="(\w+)" hidden><h3>/g)].map(m => m[1]), KINDS)
+    assert.match(html, new RegExp(`<p id="all"><a class="open" href="/${at && `${at}/`}agents/">`))
     for (const page of [html, all]) assert.ok(page.includes(String(listed.length)), `${lang} says how many`)
     for (const code of [html, all, join_].join('').match(/<code id="(?![\w-]+-(run|serves)-)[^>]*>[^<]*/g)!) assert.ok(code.includes(REAL), code)
     assert.doesNotMatch((html + all + join_).replace(/ data-(text|next)="[^"]*"/g, ''), /class="state"|\{endpoint|\{register|\{base64|\{(count|path|node)\}|\{\{/)
@@ -134,7 +131,7 @@ test('a file or box that may hold other servers comes with the advice to keep th
 test('one-click addresses carry the endpoint in the form the maker asks for', () => {
   const out = join(tempDir(), 'out')
   assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: REAL }).code, 0)
-  const html = readFileSync(join(out, 'agents/index.html'), 'utf8'), links = html.match(/(?<=class="open" href=")[^"]+/g)!.map(l => new URL(l.replaceAll('&#38;', '&')))
+  const html = readFileSync(join(out, 'agents/index.html'), 'utf8'), links = html.match(/(?<=class="open action" href=")[^"]+/g)!.map(l => new URL(l.replaceAll('&#38;', '&')))
   assert.equal(links.length, directory().agents.filter(a => a.link).length)
   const link = (host: string) => links.find(l => l.hostname === host)!.searchParams
   assert.equal(link('claude.ai').get('connectorUrl'), REAL)
@@ -181,14 +178,14 @@ test('whoever has no invitation is told in three steps how to begin, with the na
   for (const lang of ['zh-CN', ...LANGS]) {
     const at = lang === 'zh-CN' ? '' : `${lang}/`, html = readFileSync(join(out, at, 'index.html'), 'utf8'), start = html.split('<section id="start"')[1]!.split('</section>')[0]!
     assert.equal(start.match(/<li>/g)?.length, 3, lang)
-    assert.deepEqual([...start.matchAll(/ href="([^"]+)"/g)].map(m => m[1]), [`/${at}agents/`, toService(lang, '/do'), at ? `/${at}join/` : '/join/?lang=zh-CN'], lang)
+    assert.deepEqual([...start.matchAll(/ href="([^"]+)"/g)].map(m => m[1]), [`/${at}agents/`, at ? `/${at}join/` : '/join/?lang=zh-CN'], lang)
     // The menu and the end of the first screen lead there.
     assert.equal(html.match(/ href="#start"/g)?.length, 2, lang)
     assert.doesNotMatch(start, /\{|\}/, lang)
   }
   const step = (lang: string, n: number): string => readFileSync(join(out, lang, 'index.html'), 'utf8').split('<section id="start"')[1]!.split('<li>')[n]!
   assert.match(step('', 2), /“创建新组织并固定使用它”[\s\S]*点“连接，并自动查找方法（推荐）”。这样，智能体就会在工作时自己查找方法/); assert.match(step('en', 2), /“Create a new organization and always use it”[\s\S]*press “Connect with automatic lookup”\. Your agent then finds methods by itself while you work/)
-  assert.match(step('', 3), /“邀请成员、调整权限”[\s\S]*普通方法，同事马上能用[\s\S]*由你发给对方/); assert.match(step('en', 3), /“Invite and set permissions”[\s\S]*can use an ordinary method as soon as you keep it[\s\S]*pass on yourself/)
+  assert.match(step('', 3), /跟你的智能体说：“邀请同事加入组织[\s\S]*按一次[\s\S]*普通方法，同事马上能用/); assert.match(step('en', 3), /Tell your agent: “Invite a colleague to the organization[\s\S]*press once[\s\S]*can use an ordinary method as soon as you keep it/)
 })
 
 test('the first screen says to pick an agent, makes the page that is filled in already the main button, and names what cannot be done on a phone', () => {
@@ -259,16 +256,16 @@ test('BrowserOS has three steps of its own: sign in, start the helper and leave 
 
 test('a link that opens an app has the form that its maker documents, for that product alone', () => {
   const root = copyOfSources(), out = join(root, 'out'); assert.equal(buildSite('production', out, { A2A_PUBLIC_MCP_URL: REAL }, root).code, 0)
-  const html = readFileSync(join(out, 'agents/index.html'), 'utf8'), href = (id: string) => /class="open" href="([^"]+)"/.exec(itemIn(html, id))![1]!.replaceAll('&#38;', '&'), query = (id: string) => new URL(href(id)).searchParams
+  const html = readFileSync(join(out, 'agents/index.html'), 'utf8'), href = (id: string) => /class="open action" href="([^"]+)"/.exec(itemIn(html, id))![1]!.replaceAll('&#38;', '&'), query = (id: string) => new URL(href(id)).searchParams
   assert.ok(href('cursor').startsWith('cursor://anysphere.cursor-deeplink/mcp/install?name=a2a&config=')); assert.deepEqual(JSON.parse(atob(query('cursor').get('config')!)), { url: REAL })
   assert.ok(href('goose').startsWith('goose://extension?url=')); assert.deepEqual(['url', 'type', 'id', 'name'].map(k => query('goose').get(k)), [REAL, 'streamable_http', 'a2a', 'a2a'])
   // Qoder wants it encoded for an address before and after base64, and documents the link for its IDE only. LM Studio wants the entry as it is in base64.
-  assert.equal(href('qoder-ide'), `qoder://aicoding.aicoding-deeplink/mcp/add?name=a2a&config=${encodeURIComponent(btoa(encodeURIComponent(JSON.stringify({ url: REAL }))))}`); assert.doesNotMatch(itemIn(html, 'qoder'), /class="open"|qoder:/)
+  assert.equal(href('qoder-ide'), `qoder://aicoding.aicoding-deeplink/mcp/add?name=a2a&config=${encodeURIComponent(btoa(encodeURIComponent(JSON.stringify({ url: REAL }))))}`); assert.doesNotMatch(itemIn(html, 'qoder'), /class="open action"|qoder:/)
   assert.equal(href('lm-studio'), `lmstudio://add_mcp?name=a2a&config=${encodeURIComponent(btoa(JSON.stringify({ url: REAL })))}`)
   assert.ok(href('github-copilot-vscode').startsWith('vscode:mcp/install?')); assert.deepEqual(JSON.parse(decodeURIComponent(href('github-copilot-vscode').split('?')[1]!)), { name: 'a2a', type: 'http', url: REAL })
   assert.deepEqual([...new Set([...html.matchAll(/ href="([a-z][\w+.-]*):/g)].map(m => m[1]))].sort(), ['cursor', 'goose', 'https', 'lmstudio', 'qoder', 'vscode'])
   // Such a link opens a program, not a page, and there is always the way without it.
-  for (const a of directory().agents.filter(a => a.link)) { const item = itemIn(html, a.id); assert.equal(/class="open"[^>]* target=/.test(item), a.link!.startsWith('https:'), a.id); assert.ok(item.includes(textOf('zh-CN')['agent-other']!), a.id); assert.ok(item.includes(`id="dir-add-${a.id}"`), a.id) }
+  for (const a of directory().agents.filter(a => a.link)) { const item = itemIn(html, a.id); assert.equal(/class="open action"[^>]* target=/.test(item), a.link!.startsWith('https:'), a.id); assert.ok(item.includes(textOf('zh-CN')['agent-other']!), a.id); assert.ok(item.includes(`id="dir-add-${a.id}"`), a.id) }
   // Nobody has pressed these links in a trial, and without the program nothing happens: the words say what is known, and that a phone is of no use.
   for (const lang of ['zh-CN', ...LANGS]) { const all = readFileSync(join(out, lang === 'zh-CN' ? '' : lang, 'agents/index.html'), 'utf8'); for (const a of directory().agents.filter(connects)) assert.equal(itemIn(all, a.id).includes(seen(textOf(lang)['agent-app-none']!)), !!a.link && !a.link.startsWith('https:'), `${lang} ${a.id}`) }
   for (const a of directory().agents.filter(a => a.link && !a.link.startsWith('https:'))) assert.ok(a.needs?.includes('computer'), a.id)

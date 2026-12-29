@@ -35,7 +35,7 @@ type Agent = {
   solo?: true; each?: string; alone?: string; notes?: string[]; why?: string; instead?: string[]
 }
 /** `front`: the tabs of the first screen. `makers`: other names of the companies, for the search. */
-type Directory = { front: string[]; makers: Record<string, string[]>; agents: Agent[] }
+type Directory = { front: string[]; /** The few that the front page shows. All others stand on the page of the directory. */ home: string[]; makers: Record<string, string[]>; agents: Agent[] }
 type Asset = { name: string; title: string; body: string }
 type Step = { name: string; who: string; quote: string; body: string }
 /** Everything a visitor reads, in one language. site/locales/zh-CN.json is the original; the others have the same shape. */
@@ -99,10 +99,10 @@ function onRecord(a: Agent): boolean {
   return readdirSync(join(ROOT, RUNS)).filter(f => f.endsWith('.json')).map(f => JSON.parse(read(RUNS + f)) as { record: string; people: number; clients: { agent: string; route: string }[] })
     .some(r => r.people > 0 && r.record === a.evidence && existsSync(join(ROOT, r.record)) && r.clients.some(c => c.agent === a.id && c.route === 'native'))
 }
-function checkAgents({ front, makers, agents }: Directory): void {
+function checkAgents({ front, home, makers, agents }: Directory): void {
   const ids = agents.map(a => a.id), vendors = new Set(agents.map(a => a.vendor)), known = (words: string[], from: readonly string[]): boolean => words.every(w => from.includes(w))
   check(new Set(ids).size === ids.length, 'site/agents.json repeats an id')
-  for (const id of front) check(agents.some(a => a.id === id && listed(a)), `site/agents.json: ${id} is on the front page, but cannot be connected`)
+  for (const id of [...front, ...home]) check(agents.some(a => a.id === id && listed(a)), `site/agents.json: ${id} is on the front page, but cannot be connected`)
   for (const name of Object.keys(makers)) check(vendors.has(name), `site/agents.json: nothing is made by ${name}`)
   for (const a of agents) {
     const where = `site/agents.json: ${a.id}`, text = typeof a.snippet === 'string' ? a.snippet : JSON.stringify(a.snippet ?? ''), then = Object.keys(a.then ?? {})
@@ -133,7 +133,7 @@ const placeholders = (s: string): string => (s.match(/\{\w+\}/g) ?? []).sort().j
 const OPTIONAL = /^text\.(.*-en|headline-stop|legal-in)$/
 /** What a visitor is told to press, to choose or to open on the pages of the service, as it is called there. A text says `“{press_join}”[ (its meaning)]`: what stands in square brackets is left out once that page speaks the reader's language. */
 const NAMES: Record<string, [zh: string, en: string]> = {
-  press_join: ['加入', 'Join'], press_allow: ['连接，并自动查找方法（推荐）', 'Connect with automatic lookup'], press_only: ['只连接，需要时我再让它找', 'Connect only, ask when needed'], press_another: ['换一个账号', 'Use another account'], press_invite: ['邀请成员、调整权限', 'Invite and set permissions'], press_new: ['创建新组织并固定使用它', 'Create a new organization and always use it'],
+  press_join: ['加入', 'Join'], press_allow: ['连接，并自动查找方法（推荐）', 'Connect with automatic lookup'], press_only: ['只连接，需要时我再让它找', 'Connect only, ask when needed'], press_another: ['换一个账号', 'Use another account'], press_new: ['创建新组织并固定使用它', 'Create a new organization and always use it'],
   page_connections: ['我的连接', 'My connections'], page_do: ['等你处理的事', 'Waiting for you'],
 }
 /** The texts that are nothing but the name of such a page. Until the page speaks the language they are ours to translate. */
@@ -217,8 +217,8 @@ function steps(t: Words, lang: string, endpoint: string | null) {
   const how = (a: Agent): string => typeof a.path === 'object' ? Object.entries(a.path).map(([at, p]) => e(`at-${at}`).replace('{path}', () => path(p))).join('</p>\n<p>') : e(`agent-${a.add}`).replace('{path}', () => path(a.path as string ?? ''))
   /** Such a file or box may already hold other servers. */
   const keep = (a: Agent): string => a.add === 'file' || (a.add === 'settings' && typeof a.snippet === 'object') ? `<p>${e('agent-keep')}</p>` : ''
-  const block = (id: string, text: string, label = ''): string => endpoint === null ? ''
-    : `${label && `<p class="for" lang="en">${esc(label)}</p>`}<code id="${id}" dir="ltr">${esc(filled(text, endpoint))}</code><button type="button" class="action js" data-copy="${id}">${e(text === '{endpoint}' ? 'copy-address' : 'copy')}</button>`
+  const block = (id: string, text: string, label = '', cls = 'action'): string => endpoint === null ? ''
+    : `${label && `<p class="for" lang="en">${esc(label)}</p>`}<code id="${id}" dir="ltr">${esc(filled(text, endpoint))}</code><button type="button" class="${cls} js" data-copy="${id}">${e(text === '{endpoint}' ? 'copy-address' : 'copy')}</button>`
   /** `spot` makes the ids unique when an agent is on the page twice. */
   const signs = (a: Agent, spot: string): string[] => endpoint === null ? [] : THEN.filter(k => a.then?.[k]).map((k, n) => {
     const what = a.then![k]!, id = `${spot}-${a.id}`
@@ -227,15 +227,17 @@ function steps(t: Words, lang: string, endpoint: string | null) {
   /** With the helper a person signs in first, before the agent is touched. */
   const signIn = (a: Agent, spot: string): string[] => a.state === 'bridge' ? [] : signs(a, spot)
   const first = (a: Agent, spot: string): string => a.state !== 'bridge' ? '' : [`<p>${a.serves ? '1. ' : ''}${e('agent-bridge').replace('{node}', `<a href="${NODE}" rel="noopener noreferrer" target="_blank">Node.js 22</a>`)}</p>`, block(`${spot}-first-${a.id}`, firstCommand(a)), ...signs(a, `${spot}-run`), `<p>${[e('agent-bridge-done'), ...a.needs?.includes('computer') ? [] : [e('agent-bridge-server')]].join(gap)}</p>`].join('\n')
-  const button = (a: Agent, cls = 'open'): string => a.link && endpoint !== null ? `<a class="${cls}" href="${esc(filled(a.link, endpoint))}"${APPS[a.id] ? '' : ' rel="noopener noreferrer" target="_blank"'}>${e(APPS[a.id] ? 'agent-app' : 'agent-link')}</a>` : ''
+  const button = (a: Agent, cls = 'open action'): string => a.link && endpoint !== null ? `<a class="${cls}" href="${esc(filled(a.link, endpoint))}"${APPS[a.id] ? '' : ' rel="noopener noreferrer" target="_blank"'}>${e(APPS[a.id] ? 'agent-app' : 'agent-link')}</a>` : ''
   const link = (a: Agent): string => button(a) && `<p>${button(a)}</p>`
   /** Without the app such a link does nothing at all, and no page can see that. */
   const none = (a: Agent): string => APPS[a.id] && link(a) ? `<p>${e('agent-app-none')}</p>` : ''
   const add = (a: Agent, spot: string): string => {
-    const given = block(`${spot}-add-${a.id}`, written(a.snippet || '{endpoint}'), a.snippetFor)
+    // Where one press does it, that is the only green button, and copying is the other way.
+    const cls = a.link && endpoint !== null ? 'open' : 'action'
+    const given = block(`${spot}-add-${a.id}`, written(a.snippet || '{endpoint}'), a.snippetFor, cls)
     return [first(a, spot), ...a.serves ? [`<p>2. ${e('agent-serves')}</p>`, given, `<p>3. ${how(a)}</p>`, block(`${spot}-serves-${a.id}`, a.serves)] : [`<p>${how(a)}</p>`, keep(a), given]].filter(Boolean).join('\n')
   }
-  const older = (a: Agent, spot: string): string => a.older ? block(`${spot}-older-${a.id}`, a.older.snippet, a.older.for) : ''
+  const older = (a: Agent, spot: string): string => a.older ? block(`${spot}-older-${a.id}`, a.older.snippet, a.older.for, 'open') : ''
   const needs = (a: Agent): string => a.needs || a.phone ? `<p class="needs">${[...(a.needs ?? []).map(n => `need-${n}`), ...(a.phone ? ['agent-phone'] : [])].map(k => `<span>${e(k)}</span>`).join('')}</p>` : ''
   const said = (lines: string[]): string => lines.map(s => `<p class="mind">${s}</p>`).join('')
   /** Who acts with this sign-in: a person must know it before connecting. */
@@ -255,8 +257,8 @@ function steps(t: Words, lang: string, endpoint: string | null) {
   return { how, button, limits, notes, signIn, all, one, own }
 }
 
-/** The groups with their agents. The front page shows the usual ones; its button leads to the page with all of them, from which site/common.js takes the rest. */
-function groups(d: Directory, t: Words, lang: string, endpoint: string | null, whole: boolean, place: string): string {
+/** The groups with their agents. The front page shows a few and leads to the page with all of them, from which site/common.js takes the rest for the search. */
+function groups(d: Directory, t: Words, lang: string, endpoint: string | null, whole: boolean): string {
   const e = (key: string): string => esc(t(key)), { own, all } = steps(t, lang, endpoint)
   const found = (a: Agent): string => esc([...new Set([a.name, a.vendor, ...a.aliases ?? [], ...d.makers[a.vendor] ?? []].map(plain))].join('|'))
   const head = (a: Agent): string => `<b lang="en">${own(a.name)}</b><span class="mark"><span lang="en">${own(a.vendor)}</span>${listed(a) ? `<em>${e(`way-${wayIn(a)}`)}</em>` : ''}</span>`
@@ -266,9 +268,10 @@ function groups(d: Directory, t: Words, lang: string, endpoint: string | null, w
   const cannot = (a: Agent): string => [e('agent-cannot'), e(`cannot-${a.why}`), ...usable(a).length ? [e('cannot-instead').replace('{agents}', () => usable(a).map(id => `<a href="#agent-${id}" lang="en">${own(d.agents.find(b => b.id === id)!.name)}</a>`).join(' / '))] : []].join(between(lang))
   const item = (a: Agent): string => `<li id="agent-${a.id}" data-find="${found(a)}"><details name="agent"><summary>${head(a)}</summary><div>\n${all(a, 'dir')}</div></details></li>`
   const parts = GROUPS.map(g => {
-    const of = d.agents.filter(a => a.group === g && listed(a)).sort((a, b) => Number(!!b.usual) - Number(!!a.usual)), shown = whole ? of : of.filter(a => a.usual), rest = of.length - shown.length
-    return `<section class="group" id="${g}"><h3>${e(`group-${g}`)}<span>${of.length}</span></h3><ul>\n${shown.map(item).join('\n')}\n</ul>${rest ? `<a class="more" href="/${place}agents/#${g}">${e('agents-more').replace('{count}', String(rest))}</a>` : ''}</section>`
+    const of = d.agents.filter(a => a.group === g && listed(a)).sort((a, b) => Number(!!b.usual) - Number(!!a.usual)), shown = whole ? of : []
+    return `<section class="group" id="${g}"${whole ? '' : ' hidden'}><h3>${e(`group-${g}`)}<span>${of.length}</span></h3><ul>\n${shown.map(item).join('\n')}\n</ul></section>`
   })
+  if (!whole) parts.unshift(`<section class="group" id="few"><ul>\n${d.home.map(id => item(d.agents.find(a => a.id === id)!)).join('\n')}\n</ul></section>`)
   if (whole) parts.push(`<ul id="cannot" hidden>\n${d.agents.filter(a => !listed(a)).map(a => `<li id="agent-${a.id}" data-find="${found(a)}">${head(a)}<p>${cannot(a)}</p></li>`).join('\n')}\n</ul>`)
   return parts.join('\n')
 }
@@ -295,9 +298,9 @@ function page(site: Site, locale: Locale, at: string): string {
     ...['after-change', 'after-stop'].map(key => e(key).replace('{connections}', () => away(service(lang, 'connections'), 'connections'))),
   ]
   const front = [
-    ...agents.map(a => ({ id: a.id, name: a.name.replace(/ CLI$/, ''), shell: a.add === 'command', text: written(a.snippet || '{endpoint}', true), link: show.button(a, 'open action'), help: show.all(a, 'help'),
+    ...agents.map(a => ({ id: a.id, name: a.name.replace(/ CLI$/, ''), shell: a.add === 'command', text: written(a.snippet || '{endpoint}', true), link: show.button(a), help: show.all(a, 'help'),
       say: `${a.link ? '' : a.add === 'settings' ? `<p>${e('front-settings')}</p>` : a.add === 'file' ? `<p>${show.how(a)}</p>` : ''}${show.signIn(a, 'front-run')[0] ?? ''}${show.limits(a)}${show.notes(a, n => n === 'cloud')}` })),
-    { id: 'other', name: t('other'), shell: false, text: '{endpoint}', link: '', help: `<p>${e('other-help')}</p>`, say: `<p><a href="#agents">${e('agents-all')}</a></p>` },
+    { id: 'other', name: t('other'), shell: false, text: '{endpoint}', link: '', help: `<p>${e('other-help')}</p>`, say: `<p><a href="/${folder(lang)}agents/">${e('agents-all')}</a></p>` },
   ]
   const FIRST = 'claude-code'                                // what computers start with; site/app.js starts phones with Claude
   const clientPanel = (c: (typeof front)[number]): string => {
@@ -332,7 +335,7 @@ ${ways.map(w => `<div id="way-${w.id}" class="way" hidden><h3>${esc(w.name)}</h3
     // The two pages hold both languages, English first. Who reads neither is told so before opening them. site/legal.js leads back by the tag.
     legal: `#${tagOf(lang)}`, 'legal-in': legalIn,
     robots: preview ? '<meta name="robots" content="noindex">' : '',
-    'agents-intro': e('agents-lead').replace('{count}', count), agents: groups(directory, t, lang, endpoint, at === 'agents/', folder(lang)),
+    'agents-intro': e('agents-lead').replace('{count}', count), agents: groups(directory, t, lang, endpoint, at === 'agents/'),
     'client-tabs': front.map(c => tab(`client-${c.id}`, c.id === FIRST, read(`site/icons/${c.id}.svg`).trim() + esc(c.name))).join('\n'),
     'client-panels': front.map(clientPanel).join('\n'),
     'asset-tabs': assets.map((a, i) => tab(`asset-${i}`, !i, `<span>${kept(lang, esc(a.name))}</span>`)).join('\n'),

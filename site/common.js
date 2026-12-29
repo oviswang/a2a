@@ -78,24 +78,29 @@ if (ways) ways.onclick = e => {
   }
 }
 
-/* The directory. The front page holds the usual agents; the rest is taken from the page that has them all, once somebody wants it. */
+/* The directory. The front page holds a few; the rest is taken from the page that has them all, once somebody searches. */
 const find = $('find'), plain = text => text.normalize('NFKD').toLowerCase().replace(/[\p{M}\p{P}\p{S}\s]/gu, '')
 const unfolded = new Set()
-let whole = !find?.dataset.all, loading
+const front = !!find?.dataset.all, few = [...document.querySelectorAll('#few li')], kinds = new Map()
+let whole = !front, loading
 function show() {
   const joined = plain(find.value), words = find.value.split(/\s+/).map(plain).filter(Boolean)
   const wanted = li => li.dataset.find.includes(joined) || words.every(word => li.dataset.find.includes(word))
   let count = 0
   $('agents').classList.toggle('searching', !!joined)
+  // The few have no heading. What a search finds stands under the heading of its kind.
+  if (whole) for (const li of few) {
+    const list = $(joined ? kinds.get(li.id) : 'few').querySelector('ul')
+    if (li.parentNode !== list) list.append(li)
+  }
   for (const li of document.querySelectorAll('#agents li')) {
     li.hidden = joined ? !wanted(li) : 'rest' in li.dataset && !unfolded.has(li.closest('.group')?.id)
     if (!li.hidden) count++
   }
   for (const group of document.querySelectorAll('#agents .group')) {
-    group.hidden = !!joined && !group.querySelector('li:not([hidden])')
-    const more = group.querySelector('.more')
-    if (more) more.hidden = !!joined || unfolded.has(group.id)
+    group.hidden = joined ? !group.querySelector('li:not([hidden])') : front && group.id !== 'few' && !unfolded.has(group.id)
   }
+  if ($('all')) $('all').hidden = !!joined
   // Those that cannot be connected show themselves only to whoever looks for one of them.
   if ($('cannot')) $('cannot').hidden = !joined
   $('none').hidden = !!count || !whole
@@ -106,6 +111,7 @@ function load() {
     if (!answer.ok) throw new Error(`directory ${answer.status}`)
     const all = new DOMParser().parseFromString(await answer.text(), 'text/html')
     for (const group of all.querySelectorAll('.group')) for (const li of group.querySelectorAll('li')) {
+      kinds.set(li.id, group.id)
       if ($(li.id)) continue
       li.dataset.rest = ''
       $(group.id).querySelector('ul').append(li)
@@ -119,16 +125,6 @@ if (find) {
   const quietly = () => { if (!whole) load().catch(() => {}) }
   find.onfocus = quietly
   find.oninput = () => { quietly(); show() }
-  for (const more of document.querySelectorAll('#agents .more')) more.onclick = async e => {
-    if (e.ctrlKey || e.metaKey || e.shiftKey) return
-    e.preventDefault()
-    const group = more.closest('.group')
-    // Without the list here, the page that has it is one step away.
-    try { await load() } catch { location.href = more.href; return }
-    unfolded.add(group.id)
-    show()
-    group.querySelector('li[data-rest] summary').focus({ preventScroll: true })
-  }
   // What works in place of an agent that cannot be connected: end the search and open that one.
   $('agents').addEventListener('click', e => {
     const other = e.target.closest('#cannot a')
@@ -136,7 +132,7 @@ if (find) {
     e.preventDefault()
     const li = $(other.hash.slice(1))
     find.value = ''
-    unfolded.add(li.closest('.group').id)
+    if (!few.includes(li)) unfolded.add(li.closest('.group').id)
     show()
     li.firstElementChild.open = true
     li.scrollIntoView()

@@ -67,11 +67,11 @@ h1 span { color: var(--lime) }
 .field { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 14px; color: var(--sub); font-size: .92rem; letter-spacing: .04em; margin-bottom: 8px }
 .echo { color: var(--sub); font-size: .92rem; margin-top: 2px }
 .hero p { color: #c8cac5; font-size: clamp(1.05rem, 1.5vw, 1.38rem); letter-spacing: .01em; margin-top: 9px }
-.hero .promise { display: inline-block; text-wrap: balance; color: var(--lime); margin-top: clamp(12px, 2.3svh, 24px); font-size: clamp(1rem, 1.32vw, 1.26rem); letter-spacing: .045em; line-height: 1.7; font-weight: 520 }
+.hero .promise { display: inline-block; text-wrap: balance; color: #fafaf7; margin-top: clamp(12px, 2.3svh, 24px); font-size: clamp(1rem, 1.32vw, 1.26rem); letter-spacing: .045em; line-height: 1.7; font-weight: 520 }
 .promise svg { width: 1em; height: 1em; margin-inline-start: .24em; vertical-align: -.1em; transition: translate .2s }
 .promise:hover svg, .promise:focus-visible svg { translate: 3px 3px }
 [dir=rtl] .promise:hover svg, [dir=rtl] .promise:focus-visible svg { translate: -3px 3px }
-.promise:hover { color: #e5ffb9 }
+.promise:hover { color: var(--lime) }
 .hero .gist { color: #fafaf7; font-size: 1rem; margin-top: 10px; text-wrap: balance }
 .gist span { display: inline-block }
 
@@ -115,10 +115,10 @@ h1 span { color: var(--lime) }
 #start { background: #171916; border-top: 1px solid var(--sep) }
 #start h2 { margin-top: 0 }
 #start p { color: #c9ccc5; text-wrap: pretty }
-#start p a:not(.open) { color: var(--lime); text-decoration: underline; text-underline-offset: 4px }
+#start p a:not(.open) { color: #fafaf7; text-decoration: underline; text-underline-offset: 4px }
 #start ol { list-style: none; margin: 40px 0 34px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 34px 40px }
 #start li { counter-increment: start }
-#start li::before { content: counter(start); width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--lime); color: #161814; font-weight: 700 }
+#start li::before { content: counter(start); width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; border: 1px solid #6a6d66; font-weight: 700 }
 #start h3 { font-size: 1.3rem; margin: 16px 0 8px }
 #start li p + p { margin-top: 14px }
 /* Below the steps of the join page: what is sent, and what it costs. */
@@ -129,17 +129,17 @@ h1 span { color: var(--lime) }
 #idea { border-top: 1px solid var(--sep) }
 #idea .eyeline { border-color: var(--sep) }
 #idea .editorial > p { color: #c9ccc5; max-width: 40em }
-#idea .editorial > .lead { color: var(--lime); margin-bottom: 14px }
+#idea .editorial > .lead { color: #fafaf7; margin-bottom: 14px }
 .folds { list-style: none; padding: 0; margin: 48px 0 40px; display: grid; grid-template-columns: repeat(4, 1fr) }
 .folds li { padding: 30px 26px 34px; min-height: 168px; font-size: 1.08rem; line-height: 1.6; background: #1b1d1a }
 .folds li:nth-child(2) { background: #272a25 }
 .folds li:nth-child(3) { background: #353932 }
-.folds li:nth-child(4) { background: var(--lime); color: #161814 }
+.folds li:nth-child(4) { background: #444940 }
 .folds b { display: block; font-weight: 650 }
 :is(.folds b, dialog h3) { text-wrap: balance }
 .keep { white-space: nowrap }
 .folds p { margin: 12px 0 0; font-size: .92rem; color: #c9ccc5 }
-.folds li:nth-child(4) p { color: #2c3120 }
+.folds li:nth-child(4) p { color: #e3e6de }
 #idea .editorial > .close { color: #fafaf7; font-size: clamp(1.2rem, 2vw, 1.65rem); font-weight: 650; line-height: 1.5 }
 
 /* The directory: names first, details in place */
@@ -152,9 +152,9 @@ h1 span { color: var(--lime) }
 #find::-webkit-search-cancel-button { filter: grayscale(1) brightness(1.6) }
 .group { margin-top: 44px }
 .group h3 { display: flex; align-items: center; justify-content: space-between; gap: 12px; overflow-wrap: anywhere; min-height: 52px; padding-block: 8px; margin: 0; font-size: 1.2rem; border-bottom: 1px solid #6a6d66 }
-.group h3 span { flex: none; font: .94rem var(--mono); color: var(--lime) }
+.group h3 span { flex: none; font: .94rem var(--mono); color: var(--sub) }
 #agents ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 28px; align-items: start }
-#agents ul[hidden], .more[hidden], #agents.searching h3 span { display: none }
+#agents ul[hidden], #agents.searching h3 span { display: none }
 .group summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 8px 0; border-bottom: 1px solid var(--sep); list-style: none; cursor: pointer }
 .group summary::-webkit-details-marker { display: none }
 .group summary:hover b { color: var(--lime) }
@@ -165,22 +165,22 @@ h1 span { color: var(--lime) }
 .mark em { color: #c9ccc5 }
 .group details > div { background: #22241f; padding: 18px 20px 12px; margin-bottom: 12px }
 .group details p, .steps p { color: #c9ccc5; margin-bottom: 10px }
-.group details a:not(.open), .assist a:not(.open) { color: var(--lime) }
+.group details a:not(.open), .assist a:not(.open) { color: #fafaf7; text-decoration: underline; text-underline-offset: 4px }
 .path { color: #fafaf7; overflow-wrap: anywhere }
 code:not(.line, .terminal code) { display: block; font: .9rem/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; padding: 14px 16px; background: #101110; margin: 12px 0; border-radius: 8px }
 /* Copied by hand from here when the clipboard is blocked: several lines must stay several lines. */
 #copy-text { white-space: pre-wrap; overflow-wrap: anywhere }
-:not(.terminal) > code + .action { margin-bottom: 16px }
+:not(.terminal) > code + :is(.action, .open) { margin-bottom: 16px }
+#all { margin-top: 24px }
 .line { font: .9rem/1.55 var(--mono); color: #fafaf7; overflow-wrap: anywhere }
-.copy { color: var(--lime); font-size: .86rem; text-decoration: underline; text-underline-offset: 4px; padding: 4px 6px }
+.copy { color: #dfe2da; font-size: .86rem; text-decoration: underline; text-underline-offset: 4px; padding: 4px 6px }
 .for { font: 600 .86rem var(--mono); margin-bottom: -6px !important }
 .mind { padding-inline-start: 12px; border-inline-start: 2px solid var(--lime) }
 .needs { display: flex; flex-wrap: wrap; gap: 6px }
 .needs span { padding: 2px 11px; border: 1px solid #6a6d66; border-radius: 200px; font-size: .82rem; color: #e3e5de }
-.open, .more { display: inline-block; padding: 9px 16px; border: 1px solid #6a6d66; border-radius: 8px; color: #fafaf7; font-size: .93rem; line-height: 1.4 }
-.open:hover, .more:hover { border-color: var(--lime) }
+.open { display: inline-block; padding: 9px 16px; border: 1px solid #6a6d66; border-radius: 8px; color: #fafaf7; font-size: .93rem; line-height: 1.4 }
+.open:hover { border-color: var(--lime) }
 .open.action { display: flex; padding: 12px 19px; border-color: var(--lime); color: #161814 }
-.more { width: 100%; margin-top: 14px; padding-block: 12px; text-align: center; color: var(--lime) }
 #cannot { margin-top: 14px !important }
 #cannot li:not([hidden]) { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; align-items: baseline; padding: 12px 0; border-bottom: 1px solid var(--sep) }
 #cannot .mark { max-width: none }
@@ -201,7 +201,7 @@ main > .whole { border: 0; min-height: 70svh }
 #join h2 { font-size: 1.3rem; letter-spacing: 0; line-height: 1.4; margin: 0 0 8px; color: #fafaf7 }
 #join ol { list-style: none; margin: 36px 0 44px; padding: 0; counter-reset: step }
 #join ol li { counter-increment: step; position: relative; padding-inline-start: 58px; padding-bottom: 30px }
-#join ol li::before { content: counter(step); position: absolute; inset-inline-start: 0; top: -3px; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--lime); color: #161814; font-weight: 700 }
+#join ol li::before { content: counter(step); position: absolute; inset-inline-start: 0; top: -3px; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; border: 1px solid #6a6d66; font-weight: 700 }
 #join ol li:not(:last-child)::after { content: ""; position: absolute; inset-inline-start: 18px; top: 45px; bottom: 12px; width: 2px; background: var(--sep) }
 #join p + p { margin-top: 12px }
 #join #which, #ways { margin-bottom: 14px }
@@ -271,7 +271,7 @@ dialog form button { font-size: 1.7rem; line-height: 1; min-width: 44px; min-hei
 dialog p, dialog li { margin: 14px 0; color: #ddd; overflow-wrap: anywhere }
 dialog :is(ol, ul) { margin: 0; padding-inline-start: 1.25em }
 dialog li::marker { color: var(--lime) }
-:is(dialog, #join) a:not(.open) { color: var(--lime); text-decoration: underline; text-underline-offset: 4px }
+:is(dialog, #join) a:not(.open) { color: #fafaf7; text-decoration: underline; text-underline-offset: 4px }
 .links { display: flex; flex-wrap: wrap; gap: 10px 24px; margin-top: 20px }
 .try { margin: 18px 0; padding: 2px 18px 18px; background: #2a2d27; border-radius: 12px }
 .try q { display: block; margin-bottom: 14px; color: #fafaf6; font-weight: 600 }

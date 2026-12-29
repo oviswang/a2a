@@ -64,8 +64,8 @@ test('on a phone every language keeps its tabs, directory and dialogs on the scr
     await page.emulateMedia({ reducedMotion: 'reduce' })                       // the film is not what is looked at here
     for (const tab of await page.locator('#list [role=tab], #stages [role=tab], #choices [role=tab]').all()) { await tab.click(); assert.deepEqual(await page.evaluate(OVERFLOW), [], `${lang} ${await tab.textContent()}`) }
     assert.equal(await page.locator('#next').textContent(), said.text.again)
-    for (const group of await page.locator('#agents .group').all()) {
-      await group.locator('li summary').first().click()
+    for (const agent of await page.locator('#few li summary').all()) {
+      await agent.click()
       assert.deepEqual(await page.evaluate(OVERFLOW), [], `${lang} directory`)
     }
     for (const id of ['help-codex-cli', 'help-claude', 'after-dialog', 'invite-dialog', 'privacy-dialog']) {
