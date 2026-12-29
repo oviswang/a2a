@@ -4,6 +4,7 @@ import type { Reads, Row } from '#core/db.ts'
 import { formatRef, parseRef } from '#core/util.ts'
 import type { Node } from '#domain/access.ts'
 import { suspect } from '#domain/assets/caution.ts'
+import { reaches } from '#domain/assets/beside.ts'
 import { NODES, nodeParams, nodeRef, parseNode, requiredNodes } from './graph.ts'
 import { contested, OPINION, passFaults, rubricFaults, voidedWhole } from './state.ts'
 
@@ -43,6 +44,7 @@ export async function unsupported(tx: Reads, { rows, fault }: Awaited<ReturnType
 
 /**
  * Current approvals whose passes by one standard are all by versions of it that have been replaced, have passed their date or wait for a new review themselves. `rubrics` has one list for each such standard.
+ * A newer version for a part of what the approval is for counts as well, one for something else altogether does not.
  * Every standard is looked at by itself: that another one was used, or the general one, answers nothing about this one, and only a pass by a current version of it does. Where a standard has no newer
  * version that could be used here nothing could be done about it alone, so that is told only when nothing else supports the approval.
  * They stand: a review keeps the meaning its standard had then. If a judgment only had to be reviewed again, stopping all that was ever measured by it would punish correcting a mistake.
@@ -64,9 +66,13 @@ export async function movedOn(ctx: Ctx, { rows, fault }: Awaited<ReturnType<type
   }
   const target = (n: Node, ref: string): Row => ({ target_type: n.type, target_id: n.id, target_rev: n.revision, rubric_ref: ref }), stale = (refs: string[]): boolean => refs.every((ref) => old.has(ref))
   const wide = await rubricFaults(ctx.tx, [...by.values()].flatMap((x) => [...x.standards.values()].flatMap((refs) => refs.flatMap((ref) => (stale(refs) && next.has(ref) ? [target(x.node, next.get(ref)!)] : [])))))
+  const at = new Map((await ctx.tx.rows(`SELECT n.t||':'||n.i||'@'||n.r AS ref, coalesce(a.applicability,c.applicability) AS applicability FROM ${NODES} LEFT JOIN asset_versions a ON n.t='asset' AND a.org_id=app_org() AND a.asset_id=n.i AND a.revision=n.r
+      LEFT JOIN delivery_versions d ON n.t='delivery' AND d.org_id=app_org() AND d.delivery_variant_id=n.i AND d.revision=n.r LEFT JOIN capability_versions c ON n.t<>'asset' AND c.org_id=app_org() AND c.capability_id=coalesce(d.capability_id,n.i) AND c.revision=coalesce(d.capability_revision,n.r)`,
+  nodeParams([...[...by.values()].map((x) => x.node), ...[...new Set(next.values())].map((ref): Node => ({ type: 'asset', ...parseRef(ref)! }))]))).map((r) => [r['ref'] as string, r]))
+  const speaks = (node: Node, ref: string): boolean => { const why = wide(target(node, ref)), v = at.get(nodeRef(node)), p = at.get(`asset:${ref}`); return !why || why === 'out_of_scope' && !!v?.['applicability'] && !!p?.['applicability'] && !!reaches(v, p) }
   const all = [...by.values()].map(({ node, standards }) => {
     const each = [...standards.values()], nothing = each.every(stale)
-    return { node, rubrics: each.filter((refs) => stale(refs) && (nothing || refs.some((ref) => next.has(ref) && !wide(target(node, next.get(ref)!))))).map((refs) => refs.sort()).sort((a, b) => (a[0]! < b[0]! ? -1 : 1)) }
+    return { node, rubrics: each.filter((refs) => stale(refs) && (nothing || refs.some((ref) => next.has(ref) && speaks(node, next.get(ref)!)))).map((refs) => refs.sort()).sort((a, b) => (a[0]! < b[0]! ? -1 : 1)) }
   }).filter((x) => x.rubrics.length)
   const replaced = new Set((await ctx.tx.rows(`SELECT n.t||':'||n.i||'@'||n.r AS ref FROM ${NODES} WHERE EXISTS (SELECT 1 FROM asset_versions v WHERE v.org_id=app_org() AND n.t='asset' AND v.asset_id=n.i AND v.revision>n.r AND v.status='verified')
     OR EXISTS (SELECT 1 FROM capability_versions v WHERE v.org_id=app_org() AND n.t='capability' AND v.capability_id=n.i AND v.revision>n.r AND v.status='verified')`, nodeParams(all.map((x) => x.node)))).map((r) => r['ref']))

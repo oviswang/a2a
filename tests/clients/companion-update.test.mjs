@@ -118,3 +118,16 @@ test('someone who had tied the sign-in to one organization notices nothing on an
   const service = await startStub(t, { fixedOrg: 'studio' }); service.lookup = true; const { s, home, project } = await signedIn(t, CLAUDE, { service }); await s.close()
   const a = openSession(t, { home, project, service, env: place({ A2A_TEST_ARCH: 'riscv64', A2A_TEST_POLICY: '{}' }) }); assert.ok((await a.call('suggest_assets', { task_kind: 'x' })).items); assert.equal((await a.call('companion_status')).client_update, undefined); assert.equal(service.clients.length, 1)
 })
+
+for (const [client, name, version] of [[CLAUDE, 'claude_code', '2.1.358'], [CODEX, 'codex', '0.180.0']]) test(`${name}, the same version with and without rules of an organization: without, it may choose; with rules the record does not know, it may not, and says what helps`, async (t) => {
+  const { s, service, home, project } = await signedIn(t, client), free = await s.call('companion_status'), before = kept(home)
+  assert.deepEqual([free.check.policy, free.client_update, (await s.call('select_org', { org_id: 'studio' })).status], ['none found', undefined, 'bound']); await s.close()
+  const requests = service.requests.length, a = openSession(t, { home, project, service, client, answers: [true, true], env: { A2A_TEST_POLICY: 'made_up = true' } })
+  // What it may do.
+  assert.ok(!(await a.tools()).some((x) => x.name === 'select_org')); assert.equal((await a.call('select_org', { org_id: 'studio' })).status, undefined)
+  for (const [tool, args] of [['suggest_assets', { task_kind: 'x', explicit: true }], ['prepare_share', SHARE]]) assert.equal((await a.call(tool, args)).code, 'CLIENT_NOT_CHECKED', tool)
+  assert.deepEqual([service.requests.length, a.asked, kept(home)], [requests, [], before], 'nothing was sent, no answer of the person could open it, the sign-in is kept')
+  // What the person reads.
+  const status = await a.call('companion_status'); assert.deepEqual([status.check.policy, status.check.checked_on], ['managed', null]); const text = status.client_update.message
+  assert.ok(text.includes(version)); for (const line of text.split('\n')) assert.ok(line.endsWith(`probe --client ${name} --home "${home}"`), line); assert.doesNotMatch(text, /made_up|requirements|managed-settings/)
+})

@@ -307,6 +307,10 @@ the person's own pages (/do) ───────────── browser ses
   where they differ the agent lists the point as doubtful. A newer version the reader may not use leaves no trace. A known case judged before the
   revision is only named (`earlier_case`), until the case itself is checked by the new version: that the method passed does not prove the old
   verdict. Neither field is there while nothing differs, `how` says both in words for clients that know only the older fields, and nobody is notified.
+- Several standards may hold for one method. Each is followed by itself, in all its versions: one that is in order hides nothing about another,
+  whichever came first. The one shown whole has moved on, if any has; `other_standards` names the rest, open ones first, and `standards_left_out`
+  counts those without room. A case has to be checked by the newest version of every revised standard before it is shown as holding; maintainers
+  read how (`to_restore`). Fields were only added; nothing is stored.
 - A rule in dispute is said to be in dispute (`RULE_DISPUTED` in `assets/caution.ts`): `suggest_assets` names up to two that would have
   fitted (`on_hold`), without their content, and `get_version`, `resolve_conflict` and `report_use` say the same sentence.
   `ORG_LEARNING=off` takes `beside`, `on_hold` and the line about a counterexample away; the sentence stays.
@@ -343,7 +347,8 @@ the person's own pages (/do) ───────────── browser ses
   points 3 and 4 and a real example, and a broken point 4 is a veto. All else holds as for any review, `must_pass` included.
   Whatever rests on it says so (`checked_by`), and exports carry its text. Change the text only under a new number.
 - What voids nothing: a newer version of the judgment, a date it reached, or that its own reviews have to be done
-  again (or correcting a rule would stop all that was ever measured by it). Maintainers see `rubric_changed`. Recording a
+  again (or correcting a rule would stop all that was ever measured by it). Maintainers see `rubric_changed`, one for each
+  standard: a pass by another standard, or by the general one, does not take it off the list, only one by a current version of that standard does. Recording a
   new review is stricter (`requireRubric`): the judgment must be usable today, and nothing search warns about.
 - A case marked `must_pass` needs two people who each ran and passed it on that same sample (`needsSecond`). That holds
   for approvals, and again whenever a pass was voided: one new pass does not restore what took two.

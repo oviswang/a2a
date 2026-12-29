@@ -7,12 +7,13 @@ import assert from 'node:assert/strict'
 import { startTestService } from '#service/testing.ts'
 import { sha256 } from '#core/util.ts'
 import { estimateHigh } from '#domain/assets/common.ts'
+import { rejects } from '../harness.ts'
 import { applicability, complete, join, put, world } from './assets-fixtures.ts'
 import { walk, type Client } from './walk.kit.ts'
 
 type Obj = Record<string, any>
 const w = await world(); delete w.env.orgLearning; const s = await startTestService(w); after(() => s.close())
-const zhou = await w.session('zhou', 'codex', 'studio'), lin = await w.session('lin', 'claude_code', 'studio'), mei = await w.session('mei', 'codex', 'studio')
+const zhou = await w.session('zhou', 'codex', 'studio'), lin = await w.session('lin', 'claude_code', 'studio'), mei = await w.session('mei', 'codex', 'studio'), guild = await w.session('lin', 'codex', 'guild')
 const day = (n: number): Date => new Date(+w.clock - n * 86_400_000), beside = async (x: string, who = zhou): Promise<Obj> => ((await who.call('get_version', { ref: `${x}@1` })) as Obj)['beside'], VERDICT = '不报告'
 const standard = (title: string, rubric: string, at: number, more: Obj = {}) => ({ kind: 'judgment', title, payload: { rubric, pass_example: '合格的例子', fail_example: '不合格的例子' }, at: day(at), ...more })
 const linked = (src: string, dst: string, relation = 'governed_by', requirement = 'evidence') => join(w, src, dst, relation, requirement, day(40))
@@ -68,7 +69,7 @@ test('several checks by one standard are one standard, a pinned version stays th
 test('a revision for another market opens nothing, for a member or a maintainer; one for part of the markets says which', async () => {
   const about = { ...applicability, markets: ['CN', 'SG'] }; await place('else', about); await addB('else', 5, { about }); await newA('else', { about: { ...about, markets: ['US'] } })
   const b = await beside('else'); assert.deepEqual([open(b), b['counterexample'].expected, await due('else')], [[], VERDICT, []])
-  await place('part', about); await addB('part', 5, { about }); await newA('part', { about: { ...about, markets: ['CN'] } }); assert.deepEqual((await beside('part'))['standard_versions'], { checked_by: 'a-part@1', newest: 'a-part@2', newest_only_for: { markets: ['CN'] } })
+  await place('part', about); await addB('part', 5, { about }); await newA('part', { about: { ...about, markets: ['CN'] } }); assert.deepEqual((await beside('part'))['standard_versions'], { checked_by: 'a-part@1', newest: 'a-part@2', newest_only_for: { markets: ['CN'] } }); assert.deepEqual(await due('part'), [['a-part@1']], 'the maintainer is told whenever a member is')
 })
 
 test('a standard this person may not read changes nothing they see, not even a number; whoever may is told, until that ends', async () => {
@@ -89,6 +90,12 @@ test('more standards than fit: the open ones first, how many are missing is said
   for (const i of [3, 7]) await put(w, `rule-${i}@2`, standard(`第 ${i} 份标准，标题写得比较长一些`, '新的要求', 6, { about: long }))
   const b = await beside('full'); assert.ok(estimateHigh(JSON.stringify(b)) <= 600, String(estimateHigh(JSON.stringify(b)))); assert.deepEqual(open(b), ['a-full@2', 'rule-3@2', 'rule-7@2'])
   assert.deepEqual([b['standard_versions'], ...b['other_standards']].find((o: Obj) => o['newest'] === 'a-full@2').newest_only_for, { markets: ['CN'] }); assert.equal(b['other_standards'].length + b['standards_left_out'], 24); assert.match(b['how'], /standards_left_out/); assert.equal((await due('full')).length, 3)
+})
+
+test('somebody who checked it and left, and what another organization has, change nothing', async () => {
+  await place('gone'); await w.join('ada', 'studio', ['member']); await put(w, 'b-gone@1', standard('字号', '字号至少 24。', 15)); await checked('gone@1', 'b-gone@1', 'ada'); await newA('gone'); const was = [await beside('gone'), await due('gone')]
+  await w.sql(`UPDATE memberships SET status='removed' WHERE org_id='studio' AND user_id='user_ada'`); assert.deepEqual([await beside('gone'), await due('gone')], was); assert.deepEqual(was[1], [['a-gone@1']])
+  assert.equal((await w.sql(`SELECT count(*)::int AS n FROM reviews WHERE org_id<>'studio' AND rubric_ref LIKE '%-gone@%'`))[0]?.['n'], 0); await rejects(guild.call('get_version', { ref: 'gone@1' }), 'NOT_FOUND'); assert.doesNotMatch(JSON.stringify(await guild.call('list_due_reviews')), /gone/)
 })
 
 test('maintainers are told how an old case comes back, members are not, and nothing is put on anybody\'s list of decisions', async () => {

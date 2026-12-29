@@ -24,6 +24,7 @@ verify-export:
 rollback-demo:
 	node scripts/rollback-demo.ts
 	node scripts/withdrawn-demo.ts
+	node scripts/taken-back-drill.ts
 backup-demo:
 	node scripts/backup-demo.ts
 load-test: ## One local instance held to Render's size, about 20 minutes; prints what reports/load.md is made of

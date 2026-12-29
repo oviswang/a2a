@@ -35,8 +35,8 @@ function narrower(v: Row, p: Row): Obj | null {
   const out = Object.fromEntries([...lists, ...((v['purposes'] as string[]).every((x) => purposes.includes(x)) ? [] : [['purposes', purposes]]), ...(until && (!own || Date.parse(until) < Date.parse(own)) ? [['valid_until', until]] : [])])
   return Object.keys(out).length ? { ref: refOf(p), title: p['title'], ...out } : null
 }
-/** What a newer standard `p` leaves out of what the method `v` is for: nothing (all of it is covered), the limits to name, or null when they have nothing in common. */
-function reaches(v: Row, p: Row): Obj | null {
+/** What a newer standard `p` leaves out of what the method `v` is for: nothing (all of it is covered), the limits to name, or null when they have nothing in common. Both are read with their `applicability`. */
+export function reaches(v: Row, p: Row): Obj | null {
   const same = (a: string, b: string): boolean => a.toLowerCase().replaceAll(/[\s_.-]+/g, '_') === b.toLowerCase().replaceAll(/[\s_.-]+/g, '_'), out: Obj = {}
   for (const [k, holds] of [['task_kinds', same], ['markets', HOLDS.markets], ['languages', languageCovers]] as const) {
     const its = names(p['applicability'][k]), mine = names(v['applicability'][k])

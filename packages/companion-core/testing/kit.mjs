@@ -107,7 +107,7 @@ export async function startStub(t, { fixedOrg = null } = {}) {
 export function openSession(t, { home, project, service, client = CLAUDE, session = randomBytes(8).toString('hex'), answers = [], dialogs = true, terminal = dialogs && client !== UNKNOWN, env = {}, bin = BIN }) {
   const p = spawn(NODE, [bin, 'mcp', '--client', client === CODEX ? 'codex' : client === CLAUDE ? 'claude_code' : 'other'], { cwd: project, stdio: 'pipe', env: {
     PATH: process.env.PATH, HOME: home, TMPDIR: home, LANG: CHINESE, A2A_COMPANION_HOME: home, A2A_NO_BROWSER: '1', ...(service ? { A2A_SERVICE_URL: `${service.origin}/mcp` } : {}), ...client.env,
-    ...(client === CLAUDE ? { CLAUDE_CODE_SESSION_ID: session, CLAUDE_PROJECT_DIR: project } : {}), ...env } })
+    ...(client === CLAUDE ? { CLAUDE_CODE_SESSION_ID: session, CLAUDE_PROJECT_DIR: project } : {}), ...place(env) } })
   const s = { session, asked: [], out: '', err: '', notices: [], process: p, answers }, waiting = new Map()
   p.stderr.on('data', (d) => { s.err += d })
   readline.createInterface({ input: p.stdout }).on('line', (line) => {
@@ -144,13 +144,14 @@ export function openSession(t, { home, project, service, client = CLAUDE, sessio
   t.after(() => p.kill())
   return s
 }
-/** Runs a session on another kind of computer, or one with a managed policy file. */
-export const place = (env) => ({ NODE_OPTIONS: `--import ${new URL('./place.mjs', import.meta.url).href}`, ...env })
+/** Every process under test runs on a made-up computer without an organization's rules, unless `env` says otherwise: what this one has must not decide a test. See place.mjs. */
+const PLACE = `--import ${new URL('./place.mjs', import.meta.url).href}`
+export const place = (env) => ({ ...env, NODE_OPTIONS: env.NODE_OPTIONS?.includes(PLACE) ? env.NODE_OPTIONS : [PLACE, env.NODE_OPTIONS].filter(Boolean).join(' ') })
 export const until = async (test, ms = 5000) => { for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 20))) { const v = await test(); if (v) return v } throw new Error('timed out waiting') }
 
 export function run(args, { home, cwd, input = '', env = {} }) {
   return new Promise((ok) => {
-    const p = spawn(NODE, [BIN, ...args], { cwd, stdio: 'pipe', env: { PATH: process.env.PATH, HOME: home, TMPDIR: home, LANG: CHINESE, A2A_COMPANION_HOME: home, ...env } }), r = { out: '', err: '' }
+    const p = spawn(NODE, [BIN, ...args], { cwd, stdio: 'pipe', env: { PATH: process.env.PATH, HOME: home, TMPDIR: home, LANG: CHINESE, A2A_COMPANION_HOME: home, ...place(env) } }), r = { out: '', err: '' }
     p.stdout.on('data', (d) => { r.out += d }); p.stderr.on('data', (d) => { r.err += d }); p.on('exit', (code) => ok({ ...r, code }))
     p.stdin.on('error', () => {}).end(input)
   })

@@ -53,7 +53,7 @@ async function suggested(w: World): Promise<void> {
   const all = SET['methods'].length
   console.log(`a suggestion for a category\n  the right narrow category: on a card ${part(n.card, all)}, alone ${part(n.only, all)}, another first ${part(n.wrong, all)}\n  only the wide category: named among the titles ${part(n.titled, all)} (a title is not yet the method)\n  no market said where the markets differ: both offered ${part(n.both, 4)}, every card names its market ${part(n.market, 4)}\n  unrelated work: a card ${part(n.unrelated, SET['unrelated'].length)}, only titles to choose from ${part(n.listed, SET['unrelated'].length)}`)
   const code = async (p: Promise<unknown>) => p.then((r) => (r as Obj)['cards'] ? `answer with ${(r as Obj)['cards'].length} cards` : 'answer', (e: Obj) => e['code'] as string)
-  console.log(`  told apart: not agreed to: ${await code(s.call('suggest_assets', { task_kind: 'return_reply' }))}; nothing there: ${await code(s.call('suggest_assets', { task_kind: 'tax_filing', explicit: true }))}; another organization's: ${await code((await w.session('zhou', 'codex', 'studio')).call('get_version', { ref: 'nobody-has-this@1' }))}`)
+  console.log(`  told apart: not agreed to: ${await code(s.call('suggest_assets', { task_kind: 'return_reply' }))}; nothing there: ${await code(s.call('suggest_assets', { task_kind: 'tax_filing', explicit: true }))}; not there or not allowed: ${await code((await w.session('zhou', 'codex', 'studio')).call('get_version', { ref: 'nobody-has-this@1' }))}`)
 }
 
 test('somebody new looks for a method', async () => {
