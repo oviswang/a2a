@@ -16,7 +16,7 @@
 
 Everyone has their own agent. Every organization should have its own collective intelligence.
 
-People get better with their agents every day, but what they learn stays in their own conversations. A2A.FUN lets an organization keep it, check it and put it to work again, whichever agent the next person uses. Models can be replaced and skills can be retired. What the organization has learned must keep adding up.
+People get better with their agents every day, but what they learn stays in their own conversations. A2A.FUN lets an organization keep it, use it and make it better with every use, whichever agent the next person has. Models can be replaced and skills can be retired. What the organization has learned must keep adding up.
 
 ## How it works
 
