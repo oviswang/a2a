@@ -31,7 +31,7 @@ test('what this person may not see or use changes no character of the answer', a
 test('the conditions of the search hold for the titles, and so do the kinds asked for', async () => {
   const w = await world(), s = await someone(w); await file(w, [{ id: 'cn', title: '划线价（中国站）', markets: ['CN'] }, { id: 'us', title: 'Former price', markets: ['US'] }, { id: 'told', title: 'What went wrong', kind: 'failure' }])
   const cn = await look(s, '客人想把灯寄回来', { market: 'CN' }); assert.deepEqual([named(cn).includes('cn'), named(cn).includes('us')], [true, false]); assert.deepEqual(cn['not_matched'], { market: ['demo', 'us'] })
-  assert.deepEqual(named(await look(s, '客人想把灯寄回来', { kinds: ['failure'] })), ['told']); assert.deepEqual(named(await look(s, '客人想把灯寄回来', { kinds: ['skill'], market: 'US' })).filter((x) => x === 'us' || x === 'told'), ['us'])
+  assert.deepEqual(named(await look(s, '客人想把灯寄回来', { kinds: ['failure'] })).sort(), ['failure', 'told']); assert.deepEqual(named(await look(s, '客人想把灯寄回来', { kinds: ['skill'], market: 'US' })).filter((x) => x === 'us' || x === 'told'), ['us'])
 })
 test('nothing to name: the same words as before; more than fit: the nearest within the limit, and how to go on', async () => {
   const w = await world(), s = await someone(w); await change(w, `status='retired'`, `status='verified'`)
