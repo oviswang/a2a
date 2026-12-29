@@ -17,11 +17,11 @@ type Pieces = ReturnType<typeof pieces>
 interface Own { /** The preview of one or several invitations on one sheet. */ sheet: (res: Response, previews: Obj[], hours: number) => Obj; /** After inviting: the texts to pass on. */ invited: (res: Response, me: WebSession, org: string, done: Obj[]) => Promise<void>; /** What the highest of these rights allows, in words. */ means: (res: Response, permissions: string[]) => Html }
 
 export function filledIn(env: Env, { send, field, csrf }: PageKit, { notice, inOrg, ours, shown, said, orAgain, go, more }: Pieces, own: Own) {
-  const REMOVES: Prepared[] = ['remove_member', 'request_org_closure']
+  const REMOVES: Prepared[] = ['remove_member', 'request_org_closure', 'revoke_invite']
   const yes = (res: Response, step: Prepared, n: number): string | Html => {
     const t = inLang(res)
     return { invite_member: n === 1 ? t('确认邀请', 'Yes, invite') : t(z`确认邀请这 ${n} 位`, e`Yes, invite these ${n}`), set_member_permissions: t('确认调整', 'Yes, change it'), remove_member: t('确认移除', 'Yes, remove'),
-      assign_maintainer: t('确认指定', 'Yes, hand over'), request_export: t('确认导出', 'Yes, export'), request_org_closure: t('确认注销', 'Yes, close it') }[step]
+      assign_maintainer: t('确认指定', 'Yes, hand over'), request_export: t('确认导出', 'Yes, export'), request_org_closure: t('确认注销', 'Yes, close it'), revoke_invite: t('确认撤回', 'Yes, take it back') }[step]
   }
   const asks = (res: Response, step: Prepared, previews: Obj[]): string | Html => {
     const t = inLang(res), p = previews[0]!, name = (x: unknown): Html => strong(String(x ?? ''), tagOf(res)), n = previews.length
@@ -31,6 +31,7 @@ export function filledIn(env: Env, { send, field, csrf }: PageKit, { notice, inO
       case 'remove_member': { const who = name(p['移除成员']); return t(z`移除 ${who} 吗？`, e`Remove ${who}?`) }
       case 'assign_maintainer': { const who = name(p['after']), what = name(p['title']); return t(z`以后由 ${who} 维护“${what}”吗？`, e`Shall ${who} look after “${what}” from now on?`) }
       case 'request_export': return t('导出组织的资料吗？', 'Export the content of the organization?')
+      case 'revoke_invite': { const who = name(p['邀请对象']); return t(z`撤回给 ${who} 的邀请吗？`, e`Take back the invitation for ${who}?`) }
       case 'request_org_closure': return t('注销这个组织吗？', 'Close this organization?')
     }
   }
@@ -54,6 +55,7 @@ export function filledIn(env: Env, { send, field, csrf }: PageKit, { notice, inO
       : step === 'set_member_permissions' ? html`${shown(res, p)}<p class="note">${own.means(res, gives)}</p>`
       : step === 'assign_maintainer' ? html`${shown(res, { 现在的维护人: p['before'] ?? null, 以后的维护人: p['after'] })}<p>${t('新的维护人以后批准新版本、处理修改建议。已有的版本和历史不变。新的维护人也能给自己和别人开通所接手内容的受限版本，包括你看不到的版本。', 'From then on the new maintainer approves new versions and decides on suggested changes. Versions and history stay as they are. The new maintainer can also give themselves and others access to the restricted versions of what they take over, including those you cannot see.')}</p>`
       : step === 'request_export' ? html`${exported()}<p>${t('文件离开这里以后，里面的内容谁也无法收回。请只交给应该看到的人。', 'Once the file has left this place, nobody can take back what is in it. Give it only to people who should see it.')}</p>`
+      : step === 'revoke_invite' ? html`${shown(res, p)}<p>${t('撤回后，对方不能再用这份邀请加入。以后可以重新邀请。', 'After that they cannot join with this invitation any more. You can invite them again later.')}</p>`
       : shown(res, { ...(keeps ? { 由其维护: keeps } : {}), ...p })
     const removes = REMOVES.includes(step)
     send(res, asks(res, step, v.previews), notice(res, tried, html`${inOrg(res, place)}<p>${t('你的智能体按你说的填好了。请核对，没有要填的。', 'Your agent filled this in from what you said. Look it over. There is nothing to fill in.')}</p>${body}
@@ -70,6 +72,7 @@ export function filledIn(env: Env, { send, field, csrf }: PageKit, { notice, inO
       if (step === 'request_org_closure') return res.redirect(303, `/do/close/${place.id}`)
       if (step === 'set_member_permissions') return send(res, t('已调整', 'Changed'), html`<p>${t('新的权限已经生效，对方的智能体可以继续使用。如果对方用 A2A Companion，请新开会话重新选择组织。', 'The new permissions are in force, and their agents can go on. If they use the A2A Companion, they open a new session and choose the organization again.')}</p>${nothingMore(tagOf(res))}`)
       if (step === 'assign_maintainer') return send(res, t('已指定', 'Handed over'), html`<p>${t('这些内容现在由新的维护人维护。', 'The new maintainer looks after these now.')}</p>${nothingMore(tagOf(res))}`)
+      if (step === 'revoke_invite') return send(res, t('已撤回', 'Taken back'), html`<p>${t('这份邀请已经不能使用。', 'This invitation cannot be used any more.')}</p>${nothingMore(tagOf(res))}`)
       const people = await viewPeople(env, me.userId, place.id), left = 'needs' in people && !!people.needs.length
       send(res, t('已移除', 'Removed'), html`<p>${t('已移除。对方在这个组织的访问已经结束，其他组织不受影响。', 'Removed. Their access to this organization has ended. Their other organizations are not affected.')}</p>${left ? go(res, `/do/people/${place.id}#needs`, t('这些内容现在没有维护人', 'These have no maintainer now'), t('请选择以后由谁维护', 'Choose who looks after them')) : nothingMore(tagOf(res))}`)
     })
@@ -78,8 +81,8 @@ export function filledIn(env: Env, { send, field, csrf }: PageKit, { notice, inO
   // ── What a maintainer dictated to a colleague, see ops/reply.ts ──
   async function replyPage(res: Response, me: WebSession, id: string, tried?: Tried): Promise<boolean> {
     const x = await viewReply(env, me.userId, id); if (!x) return false
-    const t = inLang(res), { step, input, place } = x, back = step === 'resolve_submission', ask = input['action'] === 'ask'
-    const no = html`<form method="post" action="/confirm/${id}">${csrf(me)}<input type="hidden" name="digest" value="${x.digest}"><div class="actions"><button class="plain" name="decision" value="deny">${t('先不发', 'Not now')}</button></div></form>`
+    const t = inLang(res), { step, input, place } = x, back = step === 'resolve_submission', ask = input['action'] === 'ask', reject = input['decision'] === 'reject', erase = input['action'] === 'erase', final = reject || erase
+    const no = html`<form method="post" action="/confirm/${id}">${csrf(me)}<input type="hidden" name="digest" value="${x.digest}"><div class="actions"><button class="plain" name="decision" value="deny">${final ? t('先不处理', 'Not now') : t('先不发', 'Not now')}</button></div></form>`
     let v: { preview: Obj; digest: string }
     try { v = await previewStep(env, me.userId, place.id, step, input) } catch (why) {
       if (!(why instanceof AppError) || why.code === 'INTERNAL') throw why
@@ -89,11 +92,11 @@ export function filledIn(env: Env, { send, field, csrf }: PageKit, { notice, inO
     // First what the colleague wrote, then what goes to them.
     const about = back ? null : await viewQuestion(env, me.userId, input['question_id']), asked = about && !about.own ? (about.question['entries'] as Obj[]).filter((y) => y['by'] === 'asker' && y['text']) : []
     const { 操作: _, 你写的内容: _w, 目标版本: _r, 一起处理的问题: others, ...p } = v.preview, answer = p['结果'] as string | undefined
-    send(res, back ? t('退回这份提案吗？', 'Send this proposal back?') : ask ? t('这样追问吗？', 'Ask this back?') : t('这样答复吗？', 'Send this answer?'), notice(res, tried, html`${inOrg(res, place)}<p>${t('你的智能体按你说的写好了。请核对，没有要填的。', 'Your agent wrote this down from what you said. Look it over. There is nothing to fill in.')}</p>
+    send(res, reject ? t('拒绝并删除这份提案吗？', 'Reject and delete this proposal?') : erase ? t('清除这个问题的文字吗？', 'Erase the text of this question?') : back ? t('退回这份提案吗？', 'Send this proposal back?') : ask ? t('这样追问吗？', 'Ask this back?') : t('这样答复吗？', 'Send this answer?'), notice(res, tried, html`${inOrg(res, place)}<p>${t('你的智能体按你说的写好了。请核对，没有要填的。', 'Your agent wrote this down from what you said. Look it over. There is nothing to fill in.')}</p>
       ${back ? html`<p>${strong(String(v.preview['title'] ?? ''), tagOf(res))} <a href="/do/proposal/${input['submission_id']}">${t('看全文', 'Read all of it')}</a></p>` : html`<h2>${t('同事的问题', 'What the colleague asked')}</h2>${asked.map((y) => html`<p>${said(y['text'])}</p>`)}`}
-      <h2>${t('对方会看到', 'What they will read')}</h2><div class="preview">${!back && answer && html`<p><strong>${ours(res, answer)}</strong></p>`}${back && input['reason_code'] && shown(res, { reason_code: input['reason_code'] })}${(input['text'] ?? input['reason']) && html`<p>${said(input['text'] ?? input['reason'])}</p>`}</div>
-      ${!!others?.length && html`<p>${t(z`这段答复会同时发给 ${others.length + 1} 个一起处理的问题。`, e`The same answer goes to all ${others.length + 1} questions that are dealt with together.`)}</p>`}
-      <form method="post">${csrf(me)}<input type="hidden" name="seen" value="${v.digest}"><div class="actions"><button name="step" value="yes">${back ? t('确认退回', 'Yes, send it back') : ask ? t('确认追问', 'Yes, ask') : t('确认答复', 'Yes, answer')}</button></div></form>${no}`))
+      ${erase ? html`<p>${t('文字会全部清除，不能恢复。提问的人会看到文字已被清除，可以重新写。', 'All of the text is erased for good. Whoever asked sees that it was erased and can write it again.')}</p>` : html`${reject && html`<p>${t('内容会删除，不能恢复。', 'Its content will be deleted for good.')}</p>`}<h2>${t('对方会看到', 'What they will read')}</h2><div class="preview">${!back && answer && html`<p><strong>${ours(res, answer)}</strong></p>`}${back && input['reason_code'] && shown(res, { reason_code: input['reason_code'] })}${(input['text'] ?? input['reason']) && html`<p>${said(input['text'] ?? input['reason'])}</p>`}</div>`}
+      ${!!others?.length && (erase ? html`<p>${t(z`一起处理的 ${others.length + 1} 个问题，文字都会清除。`, e`The text of all ${others.length + 1} questions that are dealt with together is erased.`)}</p>` : html`<p>${t(z`这段答复会同时发给 ${others.length + 1} 个一起处理的问题。`, e`The same answer goes to all ${others.length + 1} questions that are dealt with together.`)}</p>`)}
+      <form method="post">${csrf(me)}<input type="hidden" name="seen" value="${v.digest}"><div class="actions${final ? ' final' : ''}"><button${final && html` class="plain"`} name="step" value="yes">${reject ? t('确认拒绝并删除', 'Yes, reject and delete') : erase ? t('确认清除', 'Yes, erase') : back ? t('确认退回', 'Yes, send it back') : ask ? t('确认追问', 'Yes, ask') : t('确认答复', 'Yes, answer')}</button></div></form>${no}`))
     return true
   }
   async function replyPress(req: Request, res: Response, me: WebSession, id: string): Promise<boolean> {
@@ -101,8 +104,8 @@ export function filledIn(env: Env, { send, field, csrf }: PageKit, { notice, inO
     const t = inLang(res)
     await orAgain(req, res, async (tried) => { if (!await replyPage(res, me, id, tried)) res.redirect(303, `/confirm/${id}`) }, async () => {
       await takeStep(env, me.userId, x.place.id, x.step, x.input, { seen: field(req, 'seen'), once: id, prepared: id })
-      const offer = (await viewConnections(env, me.userId)).connections.some((c) => c['id'] === x.connection && c['ready'] && !c['chat_steps_at'])
-      send(res, x.step === 'resolve_submission' ? t('已退回', 'Sent back') : t('已发出', 'Sent'), offer ? html`<h2>${t('以后不用再打开网页？', 'No page next time?')}</h2><p>${t('同意以后，答复问题、追问和退回提案时，在对话里看过原文、说一声“好”就行。对方会看到是由智能体代为记录的。随时可以在“我的连接”关闭。', 'If you agree, it is enough to read the text in the conversation and say yes there when you answer a question, ask back or send a proposal back. They see that an agent recorded it. You can switch this off at any time under “My connections”.')}</p>
+      const final = x.input['decision'] === 'reject' || x.input['action'] === 'erase', offer = !final && (await viewConnections(env, me.userId)).connections.some((c) => c['id'] === x.connection && c['ready'] && !c['chat_steps_at'])
+      send(res, x.input['decision'] === 'reject' ? t('已拒绝', 'Rejected') : final ? t('文字已清除', 'The text is gone') : x.step === 'resolve_submission' ? t('已退回', 'Sent back') : t('已发出', 'Sent'), offer ? html`<h2>${t('以后不用再打开网页？', 'No page next time?')}</h2><p>${t('同意以后，答复问题、追问和退回提案时，在对话里看过原文、说一声“好”就行。对方会看到是由智能体代为记录的。随时可以在“我的连接”关闭。', 'If you agree, it is enough to read the text in the conversation and say yes there when you answer a question, ask back or send a proposal back. They see that an agent recorded it. You can switch this off at any time under “My connections”.')}</p>
         <form method="post" action="/connections">${csrf(me)}<input type="hidden" name="back" value="confirm"><input type="hidden" name="connection" value="${x.connection}"><div class="actions"><button name="change" value="replies_on">${t('以后在对话里确认', 'Confirm in the chat')}</button></div></form><p class="muted">${t('不需要的话，关闭这个页面就可以。', 'If you do not want that, just close this page.')}</p>` : nothingMore(tagOf(res)))
     })
     return true

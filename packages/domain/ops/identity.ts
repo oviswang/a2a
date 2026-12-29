@@ -329,6 +329,19 @@ export const inviteMember = defineOp<InviteInput, unknown>({
   },
 })
 
+/** For whoever takes one back: whom it is for and what it would allow. Refused once it is not open any more. */
+export async function openInvitation(ctx: Ctx, id: string): Promise<{ preview: Record<string, Json> }> {
+  const i = await ctx.tx.one('SELECT coalesce(target_email,target_user) AS who, permissions, status, expires_at FROM invitations WHERE org_id=app_org() AND invitation_id=$1', [id])
+  if (!i) return notFound()
+  if (i['status'] !== 'pending' || i['expires_at'] <= ctx.now) fail('CONFLICT', '这份邀请已经不在等了：对方已接受或拒绝，或者已经过期、撤回。')
+  return { preview: { 邀请对象: i['who'], 权限: labels(i['permissions']) } }
+}
+/** The open invitation for this address. A new one for the same address ends the earlier, so there is one at most. */
+export async function openFor(ctx: Ctx, email: string): Promise<string> {
+  if (!ctx.org!.permissions.has('owner')) return fail('FORBIDDEN', '只有所有者可以撤回邀请。')
+  const i = await ctx.tx.one(`SELECT invitation_id FROM invitations WHERE org_id=app_org() AND status='pending' AND expires_at>$1 AND target_email=$2`, [ctx.now, email.trim().toLowerCase()])
+  return i ? i['invitation_id'] : fail('NOT_FOUND', '没有发给这个邮箱、还在等的邀请。请核对邮箱。对方也可能已经接受。')
+}
 export const revokeInvite = defineOp<{ invitation_id: string }, unknown>({
   name: 'revoke_invite', title: '撤销邀请', scope: 'org', allow: ['owner'], sensitive: true, page: () => 'invite', write: true, allowWhenPaused: true, input: INVITE_ID,
   description: 'Use when an owner wants to withdraw an open invitation of the current organization. It can no longer be accepted. This does not remove someone who has already joined: use remove_member.',

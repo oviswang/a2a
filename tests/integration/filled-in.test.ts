@@ -82,6 +82,19 @@ test('the page asks one question, has one button, and says what was done; what c
   const b = await readerOf(s, 'zh')('mei'), page = main(await b.open(`/do/ready/${p.intent_id}`)); assert.match(page, /现在不能确认/); assert.doesNotMatch(page, /确认邀请/)
   await w.admin.query(`UPDATE orgs SET writes_paused=false WHERE id='studio'`)
 })
+test('an invitation is taken back by one press, and not once it is not open any more', async () => {
+  await invited('gone@demo.invalid'); await (await pressIt((await mei.call('prepare_step', { step: 'invite_member', emails: ['gone@demo.invalid'] })).intent_id))()
+  const open = async () => (await w.sql(`SELECT 1 FROM invitations WHERE org_id='studio' AND target_email='gone@demo.invalid' AND status='pending'`)).length, back = (emails?: string[]) => ({ step: 'revoke_invite', ...(emails ? { emails } : {}) })
+  assert.equal(await open(), 1); await rejects(mei.call('prepare_step', back()), 'INVALID'); await rejects(mei.call('prepare_step', back(['a@demo.invalid', 'b@demo.invalid'])), 'INVALID'); await rejects(mei.call('prepare_step', back(['none@demo.invalid'])), 'NOT_FOUND'); await rejects(lin.call('prepare_step', back(['gone@demo.invalid'])), 'FORBIDDEN')
+  const p = await mei.call('prepare_step', back(['Gone@demo.invalid'])), s = await startTestService(w), b = s.browser('mei'); assert.deepEqual(p.preview, { step: 'revoke_invite' })
+  try {
+    await b.signedIn(await b.open('/login'), 'mei'); let page = await b.open(`/do/ready/${p.intent_id}`); assert.match(page.text, /撤回给.*gone@demo\.invalid.*的邀请吗？/s); assert.equal(await open(), 1)
+    page = await press(b, page, 'yes'); assert.match(page.text, /已撤回/); assert.equal(await open(), 0)
+  } finally { await s.close() }
+  await rejects(mei.call('prepare_step', back(['gone@demo.invalid'])), 'NOT_FOUND')
+  const later = await mei.call('prepare_step', { step: 'invite_member', emails: ['soon@demo.invalid'] }); await (await pressIt(later.intent_id))(); const q = await mei.call('prepare_step', back(['soon@demo.invalid'])), go = await pressIt(q.intent_id)
+  await w.sql(`UPDATE invitations SET status='accepted' WHERE target_email='soon@demo.invalid'`); await rejects(go(), 'CONFLICT')
+})
 test('somebody alone closes their organization with one press', async () => {
   await w.person('sol'); await w.admin.query(`INSERT INTO orgs(id,name,created_by) VALUES ('solo','独自','user_sol')`); await w.join('sol', 'solo', ['member', 'maintainer', 'owner'])
   const sol = await on('sol', 'solo'), p = await sol.call('prepare_step', { step: 'request_org_closure', keep_days: 7 })

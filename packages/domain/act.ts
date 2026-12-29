@@ -12,7 +12,7 @@ import { refuseWhenStopped, goesOn, writesStopped } from '#core/stop.ts'
 import { countStored } from '#core/usage.ts'
 import { digestOf, doUrl, formatRef, parseRef, plainName, PREPARED_APPROVAL, sameName, PREPARED_STEP, SEND_REPLY, tail, type Json } from '#core/util.ts'
 import { followFor } from './attention.ts'
-import { type Closing, closingOf, insideOwn, invitationText, openInvites, otherKeepers, ownOrgs, previewAssign, shut } from '#ops/identity.ts'
+import { type Closing, closingOf, insideOwn, invitationText, openInvitation, openInvites, otherKeepers, ownOrgs, previewAssign, shut } from '#ops/identity.ts'
 import { accessParams, assetVersion, maintains, type Node } from './access.ts'
 import { orphans, unkept, type Unkept } from './keepers.ts'
 import { newerApproved } from './evaluation/learning.ts'
@@ -125,8 +125,10 @@ async function shownFor(c: Ctx, name: Step, input: Obj): Promise<{ preview: Obj;
 }
 
 /** Several of one kind that are shown together and done together, or not at all. */
+/** Only for one that an agent filled in: on the page of the invitations the button stands beside it. */
+const takenBack = async (c: Ctx, i: Obj) => { const { preview } = await openInvitation(c, i['invitation_id']); return { preview, digest: digestOf(['revoke_invite', c.org.id, i, preview] as Json) } }
 async function shownForAll(c: Ctx, name: Step, inputs: Obj[]): Promise<{ previews: Obj[]; digest: string }> {
-  const all = []; for (const i of inputs) all.push((await shownFor(c, name, i)) ?? notFound())
+  const all = []; for (const i of inputs) all.push((name === 'revoke_invite' ? await takenBack(c, i) : await shownFor(c, name, i)) ?? notFound())
   return { previews: all.map((x) => x.preview), digest: digestOf(all.map((x) => x.digest)) }
 }
 /** What `name` would do with this input, for a page that asks before it is done. */

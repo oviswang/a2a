@@ -70,3 +70,17 @@ test('on the phone: one question, one green button, the offer after it, and the 
   page = await press(b, page, 'yes'); assert.match(page.text, /已发出/); assert.match(main(page), /value="replies_on"/)
   const list = main(await b.open('/do')); assert.match(list, /你的智能体最近替你做的/); void readerOf
 })
+
+test('rejecting a proposal and erasing a question always take the press, also after the agreement; then what was written is gone', async () => {
+  await consent(true); const id = await proposal('一份重复的写法'), input = { to: 'proposal', id, version: 1, act: 'reject', text: '和已有的方法重复。' }
+  await rejects(lin.call('send_reply', input), 'FORBIDDEN'); await rejects(mei.call('send_reply', { ...input, act: 'erase' }), 'INVALID'); await rejects(mei.call('send_reply', { ...input, text: undefined }), 'INVALID')
+  const p = await mei.call('send_reply', { ...input, person_said_yes: true, digest: 'x' }); assert.equal(p.status, 'confirmation_required'); assert.deepEqual(p.preview, { step: 'resolve_submission' }); assert.ok(Date.parse(p.expires_at) - w.clock.getTime() <= 3_600_000)
+  await rejects(mei.call('send_reply', {}, { intentId: p.intent_id }), 'CONFIRMATION_REQUIRED'); assert.equal((await state(id))['status'], 'submitted')
+  const s = await startTestService(w); after(s.close); const b = s.browser('mei'); await b.signedIn(await b.open('/login'), 'mei')
+  let page = await b.open(`/do/ready/${p.intent_id}`); assert.match(page.text, /拒绝并删除这份提案吗？/); for (const x of [/一份重复的写法/, /和已有的方法重复。/, /不能恢复/]) assert.match(main(page), x); assert.equal([...main(page).matchAll(/<button(?![^>]*plain)/g)].length, 0)
+  page = await press(b, page, 'yes'); assert.match(page.text, /已拒绝/); assert.doesNotMatch(main(page), /replies_on/); assert.equal((await state(id))['status'], 'rejected'); assert.equal((await w.sql('SELECT content FROM submissions WHERE submission_id=$1', [id]))[0]!['content'], null)
+  const q = await ask('账号的登录口令是苹果树，怎么检查？'); await rejects(mei.call('send_reply', { to: 'question', id: q, version: 1, act: 'erase', text: '好' }), 'INVALID'); await rejects(mei.call('send_reply', { to: 'question', id: q, version: 1, act: 'reject' }), 'INVALID')
+  const e = await mei.call('send_reply', { to: 'question', id: q, version: 1, act: 'erase' }); assert.equal(e.status, 'confirmation_required')
+  page = await b.open(`/do/ready/${e.intent_id}`); assert.match(page.text, /清除这个问题的文字吗？/); assert.match(main(page), /苹果树/); assert.doesNotMatch(main(page), /对方会看到/)
+  page = await press(b, page, 'yes'); assert.match(page.text, /文字已清除/); assert.equal((await w.sql(`SELECT 1 FROM question_events WHERE question_id=$1 AND text LIKE '%苹果树%'`, [q])).length, 0)
+})
