@@ -1,0 +1,36 @@
+{
+  "about": "Invented: a made-up team that sells camping lamps in two markets and makes its own videos. Rules are made up as well, and those of the two markets are opposite on purpose. The answers were written down and committed before the first run; neither requests nor search words were changed afterwards. `words` are what an author might add for others.",
+  "methods": [
+    { "id": "was-price-cn", "kind": "price_label", "market": "CN", "pair": "was-price-us", "title": "划线价怎么标（中国站）", "steps": "划线价只能写近三十天真实成交过的最低价，没有成交记录就不标。", "words": ["原价", "折扣对比价", "strikethrough price"] },
+    { "id": "was-price-us", "kind": "price_label", "market": "US", "pair": "was-price-cn", "title": "Showing a former price (US store)", "steps": "Show the list price of the maker. Leave out the lowest price of the last thirty days.", "words": ["compare at price", "original price", "划线价"] },
+    { "id": "ad-note-cn", "kind": "creator_disclosure", "market": "CN", "pair": "ad-note-us", "title": "达人合作视频的标注（中国站）", "steps": "在标题里写明合作，口播里不再重复。", "words": ["广告标识", "带货声明", "sponsored label"] },
+    { "id": "ad-note-us", "kind": "creator_disclosure", "market": "US", "pair": "ad-note-cn", "title": "Paid creator videos: what to say (US store)", "steps": "The creator says it aloud in the first three seconds. The title does not count.", "words": ["ad disclosure", "sponsored", "达人广告声明"] },
+    { "id": "hook", "kind": "short_video_opening", "title": "短视频前三秒怎么抓住人", "steps": "先给结果画面，再说问题，不放片头。", "words": ["开场", "完播率", "video hook"] },
+    { "id": "returns", "kind": "return_reply", "title": "买家要退货时怎么回复", "steps": "先确认订单和问题，再给两种处理办法，不先谈责任。", "words": ["退款话术", "售后", "refund reply"] },
+    { "id": "listing", "kind": "listing_translation", "title": "Listing 译成当地语言后的检查", "steps": "先查单位和插头，再查卖点，最后让当地人读一遍标题。", "words": ["商品详情本地化", "翻译校对", "localization check"] },
+    { "id": "stop-ad", "kind": "ad_budget", "title": "投放亏钱时什么时候停", "steps": "连续两天低于保本点就停，不靠加预算挽回。", "words": ["关停广告", "止损", "pause campaign"] },
+    { "id": "photos", "kind": "product_photo", "title": "Product photos that show the real size", "steps": "Put a hand or a cup in one picture. Never enlarge the lamp.", "words": ["scale reference", "主图", "尺寸对比图"] },
+    { "id": "stock", "kind": "stock_alert", "title": "Before a launch: how much stock to hold back", "steps": "Hold back a tenth for replacements and tell the shop only of the rest.", "words": ["safety stock", "备货", "预留库存"] },
+    { "id": "bad-review", "kind": "review_reply", "title": "Answering a one-star review in public", "steps": "Thank, name the fault, say what happens next. No excuses and no gift.", "words": ["negative feedback", "差评回复", "口碑"] },
+    { "id": "music", "kind": "music_rights", "title": "视频配乐能不能用的核对", "steps": "查曲库许可是否含商用和投放，截图存档。", "words": ["版权音乐", "bgm 授权", "music license"] }
+  ],
+  "older": { "id": "returns", "steps": "先问是谁的责任，再决定要不要退。" },
+  "things": ["帐篷灯", "头灯", "充电宝", "挂钩", "样品箱", "拍摄棚", "直播间", "海报"],
+  "chores": [["领用登记", "领用{}时登记姓名和日期。"], ["破损登记", "{}破损时拍照登记。"], ["月底盘点", "每月最后一天清点{}。"], ["供应商名单", "{}的供应商按到货时间排序。"], ["清洁安排", "{}每周一清洁。"]],
+  "requests": [
+    { "find": "was-price-cn", "market": "CN", "zh": "活动页上被划掉的那个价格能写多少", "en": "how do we label the crossed-out price on a product page", "mixed": "product page 的划线价怎么写" },
+    { "find": "was-price-us", "market": "US", "zh": "美国站商品旁边的原价应该写哪个", "en": "which former price may we show next to the sale price", "mixed": "US store 的 former price 写哪个" },
+    { "find": "ad-note-cn", "market": "CN", "zh": "请博主拍的视频要在哪里写明是合作", "en": "where do we mark a video a creator was paid for", "mixed": "达人 paid video 要不要标注" },
+    { "find": "ad-note-us", "market": "US", "zh": "付费达人在视频里要怎么说明", "en": "what must a paid creator say in the video", "mixed": "creator 视频的 disclosure 怎么说" },
+    { "find": "hook", "zh": "视频一开头总被划走怎么办", "en": "people swipe away in the first seconds of our clips", "mixed": "短视频 opening 怎么做" },
+    { "find": "returns", "zh": "客户想把灯寄回来，怎么跟他说", "en": "a customer wants to send the lamp back, what do I write", "mixed": "买家 return 怎么回复" },
+    { "find": "listing", "zh": "商品页翻成德语以后要看哪些地方", "en": "what to check after translating a product page", "mixed": "listing 翻译后 check 什么" },
+    { "find": "stop-ad", "zh": "广告一直不赚钱还要继续跑吗", "en": "when should we switch off a campaign that loses money", "mixed": "campaign 亏钱要不要停" },
+    { "find": "photos", "zh": "图片里怎么让人看出灯有多大", "en": "make the size of the lamp clear in the pictures", "mixed": "product photos 怎么体现大小" },
+    { "find": "stock", "zh": "新品上架前要留多少货不卖", "en": "how many units to keep aside before a launch", "mixed": "launch 前留多少 stock" },
+    { "find": "bad-review", "zh": "有人公开给了最低分，怎么回应", "en": "somebody left one star, how do we answer", "mixed": "one-star review 怎么回" },
+    { "find": "music", "zh": "剪片时用的歌会不会侵权", "en": "are we allowed to use this song in an ad", "mixed": "视频 BGM 能不能用" }
+  ],
+  "none": ["公司团建去哪里", "怎么报销打车费", "新员工的工资什么时候发", "直播间的灯光参数怎么调", "跟主播签合同要注意什么", "帐篷的防水等级怎么测", "how to file the yearly taxes", "which printer cartridge do we need", "set up the office wifi", "write a poem about winter", "海报 printing 用什么纸", "头灯 battery 能不能带上飞机"],
+  "unrelated": ["travel_expense", "tax_filing", "office_network", "poem_writing", "team_outing", "salary_question", "print_paper", "code_review", "legal_contract", "meeting_notes", "tent_testing", "interview_plan"]
+}
