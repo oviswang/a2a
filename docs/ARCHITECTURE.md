@@ -301,6 +301,12 @@ the person's own pages (/do) ───────────── browser ses
   its approved counterexample, the standard for it and where a part of it holds for less than itself. Each part has passed the same
   rights and doubts as if it were asked for alone, and what is read is audited. At most 600 tokens, never cut: what does not fit is
   named by title, and `get_version` has it. Nothing beside a method costs one more query and no character.
+- When the standard was revised and the method was not, `standard_versions` keeps apart what a person last checked the method by, what
+  somebody linked it to and the newest version that this person may use here (`newest_only_for`: it holds for less than the method). A link
+  states a relationship and never hides a later check; one that is `required` keeps its version as the text shown. Nothing decides between them:
+  where they differ the agent lists the point as doubtful. A newer version the reader may not use leaves no trace. A known case judged before the
+  revision is only named (`earlier_case`), until the case itself is checked by the new version: that the method passed does not prove the old
+  verdict. Neither field is there while nothing differs, `how` says both in words for clients that know only the older fields, and nobody is notified.
 - A rule in dispute is said to be in dispute (`RULE_DISPUTED` in `assets/caution.ts`): `suggest_assets` names up to two that would have
   fitted (`on_hold`), without their content, and `get_version`, `resolve_conflict` and `report_use` say the same sentence.
   `ORG_LEARNING=off` takes `beside`, `on_hold` and the line about a counterexample away; the sentence stays.
