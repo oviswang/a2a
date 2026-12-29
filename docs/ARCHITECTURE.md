@@ -327,7 +327,10 @@ the person's own pages (/do) ───────────── browser ses
   and in the body half of what it counts in the title and the category, so that nobody passes a method by carrying its name, and more when the next word follows it. Shown is what has half of one wording, or several telling words. What may not
   be used now comes last. Accents, width and capitals do not matter; Chinese, Japanese and Korean are compared in pairs of
   letters, Thai and its neighbours in threes. Traditional and simplified Chinese are different letters: that takes `also`.
-- `node scripts/search-quality.ts --misses` measures this on invented methods; `tests/integration/search-quality.test.ts` holds
+- **Where no word matches, `search_assets` names the titles** of what the person may use, under the conditions of the search, as `suggest_assets` does (`insteadOf`,
+  `toChoose`): "send the lamp back" and "returns" share no letter, but the agent that asks knows what both mean. It is no match and says so; up to 2000 estimated tokens,
+  the nearest by words first. With many more methods than fit the right one may not be among them, and other wordings in `also` are asked for.
+- `node scripts/search-newcomer.ts --misses` measures it for somebody new; `node scripts/search-quality.ts --misses` measures this on invented methods; `tests/integration/search-quality.test.ts` holds
   what was reached.
 
 ## What counts, and what only stays on record

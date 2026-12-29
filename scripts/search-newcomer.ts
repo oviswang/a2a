@@ -30,17 +30,20 @@ const idOf = (ref: string): string => ref.split('@')[0]!
 
 /** Right: the first usable answer is the method asked for. Wrong use: whoever takes the first usable one would follow another method. Opened: that very version, read afterwards, has the text that holds today. */
 async function searched(w: World, label: string, more: (find: Obj | null) => Obj): Promise<void> {
-  const s = await w.session('zhou', 'codex', 'studio'), n = { first: 0, three: 0, wrong: 0, opposite: 0, opened: 0, none: 0, slow: 0 }, by: Obj = {}
-  const ask = async (body: Obj) => { const t = performance.now(), { items } = await s.call('search_assets', { limit: 3, ...body }); if (performance.now() - t > LIMIT_MS) n.slow++; return items.filter((x: Obj) => x['usable']).map((x: Obj) => x['ref'] as string) as string[] }
+  const s = await w.session('zhou', 'codex', 'studio'), n = { first: 0, three: 0, wrong: 0, opposite: 0, opened: 0, none: 0, slow: 0, empty: 0, named: 0, front: 0, nobody: 0 }, by: Obj = {}
+  let listed: string[] = []
+  const ask = async (body: Obj) => { const t = performance.now(), { items, titles } = await s.call('search_assets', { limit: 3, ...body }); listed = (titles?.items ?? []).map(idOf); if (performance.now() - t > LIMIT_MS) n.slow++; return items.filter((x: Obj) => x['usable']).map((x: Obj) => x['ref'] as string) as string[] }
   for (const r of SET['requests']) for (const way of WAYS) {
     const m = known(r['find']), refs = await ask({ query: r[way], ...(r['market'] ? { market: r['market'] } : {}), ...more(m) }), ids = refs.map(idOf), first = ids[0] === m['id'], b = by[way] ??= { first: 0, three: 0 }
     n.first += +first; b.first += +first; n.three += +ids.includes(m['id']); b.three += +ids.includes(m['id']); n.wrong += +(ids.length > 0 && !first); n.opposite += +(!!m['pair'] && ids[0] === m['pair'])
     if (first) n.opened += +((await s.call('get_version', { ref: refs[0] })).payload.steps === m['steps'])
+    if (!refs.length) { n.empty++; n.named += +listed.includes(m['id']); n.front += +listed.slice(0, 20).includes(m['id']) }
     if (!first) misses.push({ label, asked: r[way], want: m['id'], got: ids })
   }
-  for (const query of SET['none']) { const refs = await ask({ query, ...more(null) }); n.none += +(refs.length > 0); if (refs.length) misses.push({ label, asked: query, want: null, got: refs.map(idOf) }) }
+  for (const query of SET['none']) { const refs = await ask({ query, ...more(null) }); n.none += +(refs.length > 0); n.nobody += +(!refs.length && listed.length > 0); if (refs.length) misses.push({ label, asked: query, want: null, got: refs.map(idOf) }) }
   const of = SET['requests'].length * 3
   console.log(`${label}\n  first ${part(n.first, of)}, first three ${part(n.three, of)} (${WAYS.map((x) => `${x} ${part(by[x].first, of / 3)}, ${part(by[x].three, of / 3)}`).join('; ')})\n  another method first ${part(n.wrong, of)}, the rule of the other market first ${part(n.opposite, 12)}; right version opened ${part(n.opened, n.first)}\n  no answer exists but something is offered ${part(n.none, SET['none'].length)}; over ${LIMIT_MS} ms ${part(n.slow, of + SET['none'].length)}`)
+  console.log(`  nothing matched ${part(n.empty, of)}: the right method is named among the titles to choose from ${part(n.named, n.empty)}, within the first twenty ${part(n.front, n.empty)} (named is not chosen); no-answer requests that get such a list ${part(n.nobody, SET['none'].length)}`)
 }
 async function suggested(w: World): Promise<void> {
   const s = await w.session('zhou', 'codex', 'studio'), cards = async (body: Obj) => (await s.call('suggest_assets', { explicit: true, ...body })) as Obj, n = { card: 0, only: 0, wrong: 0, titled: 0, both: 0, market: 0, unrelated: 0, listed: 0 }

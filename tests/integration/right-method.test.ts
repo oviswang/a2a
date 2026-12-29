@@ -44,7 +44,7 @@ test('a rare name that shares a word stands before 75 more common ones, for a su
   await put(w, 'rare', ['caption_overlap'])
   const none = await zhou.call('suggest_assets', { task_kind: 'overlap_check', explicit: true }); assert.deepEqual(none.cards, [])
   assert.deepEqual([none.titles.items[0], none.titles.items.length > 150, none.titles.more], ['rare@1 条目 rare', true, undefined], 'overlap says more than check, which nearly all of them have')
-  for (const q of [{ query: 'overlap 审校' }, { task_kind: 'overlap' }]) { const found = await zhou.call('search_assets', q); if (!found.items.length) assert.equal(found.known_task_kinds[0], 'caption_overlap', JSON.stringify(q)) }
+  for (const q of [{ query: 'overlap 审校' }, { task_kind: 'overlap' }]) { const found = await zhou.call('search_assets', q); if (!found.items.length) assert.equal(found.titles?.items[0] ?? found.known_task_kinds[0], 'query' in q ? 'rare@1 条目 rare' : 'caption_overlap', JSON.stringify(q)) }
   // The same names, without room for titles: the closest one first, and without a word in common the most common.
   const [close, far] = await Promise.all(['overlap_check', 'quite_different'].map((task_kind) => zhou.call('suggest_assets', { task_kind, explicit: true, budget_tokens: 100 }))) as [Obj, Obj]
   assert.deepEqual([close.titles, close.known_task_kinds.length, close.known_task_kinds[0]], [undefined, 60, 'caption_overlap']); assert.ok(!far.known_task_kinds.includes('caption_overlap')); assert.equal(far.other_task_kinds, close.other_task_kinds)
@@ -133,7 +133,7 @@ test('nothing found: whoever asked hears it in the same words whether something 
   const w = await world(), zhou = await w.session('zhou', 'codex', 'studio'), quiet = await unasked(w)
   const asks: [Session, string, Obj][] = [[zhou, 'suggest_assets', { task_kind: 'quiet_work', explicit: true }], [quiet, 'suggest_assets', { task_kind: 'quiet_work' }], [zhou, 'search_assets', { query: '独角兽' }], [zhou, 'search_assets', { task_kind: 'quiet_work' }], [zhou, 'search_assets', { query: '!' }]]
   const all = async () => { const out: Obj[] = []; for (const [s, op, input] of asks) out.push(await s.call(op, input)); return out }
-  const absent = await all(); assert.deepEqual(absent.map((r) => r.notice), [undefined, undefined, NONE, NONE, NONE]); assert.ok(absent.every((r) => !(r.items ?? r.cards).length && (r.titles?.items.some((x: string) => x.startsWith('skill@1 ')) ?? r.known_task_kinds.includes('subtitle_check'))))
+  const absent = await all(); assert.deepEqual(absent.map((r) => r.notice), [undefined, undefined, undefined, NONE, NONE]); assert.ok(absent.every((r) => !(r.items ?? r.cards).length && (r.titles?.items.some((x: string) => x.startsWith('skill@1 ')) ?? r.known_task_kinds.includes('subtitle_check'))))
   assert.match(absent[0]!.titles.how, /tell the person that nothing approved was found for this work/); assert.match(absent[1]!.titles.how, /carry on without a word/)
   const missing = await rejects(zhou.call('get_version', { ref: 'nowhere@1' }), 'NOT_FOUND')
   await put(w, 'shut', ['quiet_work'], { scope: 'restricted', title: '独角兽' }); await put(w, 'wait', ['quiet_work'], { status: 'candidate', title: '独角兽' }); await put(w, 'other', ['quiet_work'], { org: 'guild', author: 'lin', title: '独角兽' }); await put(w, 'gone', ['quiet_work'], { status: 'suspended', title: '独角兽' })
