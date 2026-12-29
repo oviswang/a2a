@@ -10,19 +10,19 @@ const TEXTS = {
   en: {
     field: 'Organizational Intelligence Infrastructure', headline: 'Bring your AI agent to work.', promise: 'When one person learns, the whole organization can grow.',
     steps: [
-      ['Share', 'You choose what is worth keeping, read exactly what will be sent, and confirm it.'],
-      ['Verify', 'A colleague who did not write it tries it on new work, and says why it passes or fails.'],
-      ['Reuse', 'The next person asks their own agent. It finds the version that fits, with its limits.'],
-      ['Improve', 'Results and mistakes come back as evidence. A better version replaces the old one.'],
+      ['Keep the method', 'Tell your agent to keep it. You see exactly what will be sent, and agree first.'],
+      ['Use it right away', 'Colleagues’ agents find it while they work. Nobody waits for an approval.'],
+      ['Proven by use', 'Two colleagues say it worked: it is proven. One says it is wrong: it is held.'],
+      ['Make it better', 'A colleague proposes a change. A maintainer agrees, and the next person has it.'],
     ],
   },
   zh: {
     field: '组织智能基础设施', headline: '带上你的智能体来上班。', promise: '一个人进步，整个组织都有机会进步。',
     steps: [
-      ['分享', '选出值得留下的内容，看过将要发出的全文，由本人确认。'],
-      ['复验', '没有参与的同事用新的任务验证，写明通过或不通过的理由。'],
-      ['复用', '下一个人问自己的智能体，就能找到合适的版本和适用条件。'],
-      ['改进', '结果和失误作为证据回到组织，更好的版本接替旧版本。'],
+      ['留下方法', '跟智能体说一声就行。看过将要发出的原文，你同意才留下。'],
+      ['马上能用', '同事的智能体在工作时自己找到它，不用等谁批准。'],
+      ['用出结果', '两位同事都说有效，就是“已验证”；有人说不对，就先暂停。'],
+      ['越用越好', '谁都可以提出修改，维护人同意后，下一个人用的就是新版。'],
     ],
   },
 }
@@ -43,10 +43,10 @@ p { font-size: 28px; color: #cafa70; margin-top: 18px }
 const loop = (t, lang) => `<!doctype html><html lang="${lang}"><style>${base}
 body { width: 1280px; height: 640px; display: grid; grid-template: repeat(2, minmax(0, 1fr)) / 1fr 1fr; gap: 3px; background: #101110 }
 section { padding: 34px 50px; position: relative }
-section:nth-child(1) { background: #242622 } section:nth-child(2) { background: #30332d } section:nth-child(3) { background: #cafa70; color: #101110 } section:nth-child(4) { background: #3d4139 }
+section:nth-child(1) { background: #242622 } section:nth-child(2) { background: #30332d } section:nth-child(3) { background: #4a5043 } section:nth-child(4) { background: #3d4139 }
 small { font: 500 24px 'SFMono-Regular', Consolas, 'Liberation Mono', monospace; opacity: .65 }
 h2 { font-size: 56px; letter-spacing: -.03em; line-height: 1.2; margin: 12px 0 14px }
-p { font-size: 30px; line-height: 1.45; color: #d6d8d2; text-wrap: pretty } section:nth-child(3) p { color: #23261c }
+p { font-size: 30px; line-height: 1.45; color: #d6d8d2; text-wrap: pretty }
 svg { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 104px; z-index: 1 }
 </style>${[0, 1, 3, 2].map(i => `<section><small>${i + 1}</small><h2>${t.steps[i][0]}</h2><p>${t.steps[i][1]}</p></section>`).join('')}
 <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" fill="#101110"/><g fill="none" stroke="#cafa70" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M27 43a24 24 0 0 1 44-6M73 57a24 24 0 0 1-44 6"/><path d="M72 22v16H56M28 78V62h16"/></g></svg>`
