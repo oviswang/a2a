@@ -1,3 +1,4 @@
+import { offer } from './inbox.ts'
 import { HINTS, KINDS } from '#contracts/kinds.ts'
 import { any, anyObject, applicability, arr, bool, confirmation, confirmationExample, confirmable, count, day, describe, either, int, is, map, nullable, obj, oneOf, str, time, versionRef as ref, type OpDoc, type Schema } from './types.ts'
 import { opinionFields } from './capabilities.ts'
@@ -119,7 +120,7 @@ export const assetSchemas: Record<string, OpDoc> = {
     example: { input: { intent_id: 'intent_demo' }, data: { intent_id: 'intent_demo', status: 'cancelled', material_erased: true } },
   },
   commit_share: {
-    output: obj({ submission_id: str, status: describe(oneOf('submitted', 'in_use', 'proven', 'accepted', 'approved', 'returned', 'rejected', 'withdrawn'), 'in_use: colleagues can use it now, as a new method that nobody has checked. submitted while it waits for a decision. When the call is repeated later: what became of it.'), kind, asset_id: str, base_revision: count, audience, digest: str, submitted_at: time, notice: str }, { next, ref: describe(ref, 'The version that came of it.'), reason: describe(str, 'Why it was decided so, in the words of whoever decided.'), corrected_kind: describe(kind, 'It was sent back because it is of this kind.') }),
+    output: obj({ submission_id: str, status: describe(oneOf('submitted', 'in_use', 'proven', 'accepted', 'approved', 'returned', 'rejected', 'withdrawn'), 'in_use: colleagues can use it now, as a new method that nobody has checked. submitted while it waits for a decision. When the call is repeated later: what became of it.'), kind, asset_id: str, base_revision: count, audience, digest: str, submitted_at: time, notice: str }, { next, ref: describe(ref, 'The version that came of it.'), reason: describe(str, 'Why it was decided so, in the words of whoever decided.'), corrected_kind: describe(kind, 'It was sent back because it is of this kind.'), offer }),
     example: { input: { intent_id: 'intent_demo' }, data: { submission_id: 'sub_demo', status: 'submitted', kind: 'skill', asset_id: 'skill', base_revision: 1, audience: 'org', digest: 'a'.repeat(64), submitted_at: '2026-12-24T08:05:00.000Z', notice: '已提交给审核人，还没有成为组织版本。', next: '现在等维护人决定是否接受。它会列在对方的“等你处理的事”里，不用另外通知。想提醒对方，也可以自己发这个地址，那样对方会知道这份内容是你提交的：https://api.a2a.fun/do/proposal/sub_demo' } },
   },
   list_submissions: { output: obj({ items: arr(obj(heading)) }, { previews: describe(arr(obj({ intent_id: str, action: str, state: oneOf('waiting', 'agreed', 'submitted', 'done', 'refused', 'expired', 'cancelled'), title: nullable(str), expires_at: time }, { confirm_url: str, submission_id: str, replaced_by: describe(str, 'Only if cancelled: the newer preview of the same thing that has its place. That one needs a yes of its own.') })),

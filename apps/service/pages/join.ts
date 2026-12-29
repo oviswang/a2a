@@ -1,6 +1,6 @@
 /**
  * The page behind an invitation, /do/join/<id>. The link names nothing, so it may be passed on: only the invited address sees what it is about, and somebody
- * else reads the same whether the invitation exists or not. Opened again, it says what is left to do, or that there is nothing. No scripts.
+ * else reads the same whether the invitation exists or not. Opened again, it says what is left to do, or that there is nothing.
  */
 import express, { type Response } from 'express'
 import type { Env } from '#core/types.ts'
@@ -15,6 +15,7 @@ import { e, z } from '../texts.ts'
 import { problemOf, saying } from '../words.ts'
 import type { PageKit } from './act.ts'
 import { nothingMore } from './confirm.ts'
+import { copyable } from './copyable.ts'
 import { different, inARow, ofOurs, oneAfterAnother, toldApart } from './row.ts'
 
 /** What the public join page asks about first, in its order (site/agents.json). A link with one of these opens it with the steps for that agent. */
@@ -60,7 +61,7 @@ export function joinPages(env: Env, { send, field, signedIn, posted, csrf, clien
       <p>${t('加入后，你可以使用这个组织的方法。你的对话、文件和私人内容不会交给组织。', 'After joining you can use the methods of this organization. Your conversations, files and private content are not given to it.')}</p>
       ${beforeYes(lang)}${answer('join', t('加入', 'Join'))}<details><summary>${t('不加入…', 'I do not want to join…')}</summary><p>${t('以后想加入，需要对方重新邀请。', 'To join later, you need a new invitation.')}</p>${answer('decline', t('确定不加入', 'Yes, I am not joining'), true)}</details>`)
     const names = inARow(different(v.here.map((c) => client(res, c))), lang)
-    if (v.here.length) return send(res, t('你已连接', 'You are connected'), html`<p>${oneAfterAnother([t(z`你已连接「${org}」，用的是 ${names}。`, e`You are connected to "${org}" with ${names}.`), v.here.some((c) => c.looks) ? t('照常工作就行。', 'Just work as usual.') : askYourself(lang)], lang)}</p>`)
+    if (v.here.length) return send(res, t('你已连接', 'You are connected'), html`<p>${oneAfterAnother([t(z`你已连接「${org}」，用的是 ${names}。`, e`You are connected to "${org}" with ${names}.`), v.here.some((c) => c.looks) ? t('照常工作就行。', 'Just work as usual.') : askYourself(lang)], lang)}</p><p>${t('想知道有没有事，对智能体说：', 'To hear whether anything needs you, ask your agent:')}</p>${copyable(res, t('有什么等我处理？', 'What is waiting for me?'), 'agent')}`)
     send(res, t('你已加入', 'You have joined'), html`<p>${oneAfterAnother([t(z`你已加入「${org}」。`, e`You have joined "${org}".`), v.others.length ? t('还差一步：让你平时用的智能体改用它。', 'One step is left: let the agent you use work with it.') : t('还差一步：让你平时用的智能体连接一次。', 'One step is left: connect the agent you already use.')], lang)}</p>
       ${last(res, v.others, org)}`)
   }

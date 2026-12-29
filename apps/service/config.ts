@@ -24,6 +24,7 @@ export interface ServiceConfig {
   orgCreation: 'open' | string[]
   /** Kinds of client whose automatic lookup is stopped. */
   lookupOffFor?: ReadonlySet<ClientKind>
+  schedulesOffFor?: ReadonlySet<ClientKind>
   /** The everyday tools and three helpers, or every tool, for all clients but a Companion. */
   toolList?: 'short' | 'full'
   /** Whether organizations can use what organization learning adds. off stops new things only. */
@@ -135,11 +136,15 @@ export function loadConfig(e: Record<string, string | undefined> = process.env):
   if (platformFeedback === 'on' && !team.length) problems.push('PLATFORM_FEEDBACK=on needs TEAM_EMAILS, or nobody could read what comes')
   const commit = /^[0-9a-f]{40}$/.exec(get('RENDER_GIT_COMMIT') ?? '')?.[0]
 
-  const off = (get('LOOKUP_OFF_FOR')?.split(',') ?? []).map((x) => x.trim().toLowerCase()), known = (x: string): x is ClientKind => (CLIENT_KINDS as readonly string[]).includes(x)
-  if (!off.every(known)) problems.push(`LOOKUP_OFF_FOR must be empty or a comma separated list of ${CLIENT_KINDS.join(', ')}`)
-  const lookupOffFor = new Set(off.filter(known))
+  const known = (x: string): x is ClientKind => (CLIENT_KINDS as readonly string[]).includes(x)
+  const kinds = (name: string): Set<ClientKind> => {
+    const all = (get(name)?.split(',') ?? []).map((x) => x.trim().toLowerCase())
+    if (!all.every(known)) problems.push(`${name} must be empty or a comma separated list of ${CLIENT_KINDS.join(', ')}`)
+    return new Set(all.filter(known))
+  }
+  const lookupOffFor = kinds('LOOKUP_OFF_FOR'), schedulesOffFor = kinds('SCHEDULES_OFF_FOR')
   if (problems.length) throw new Error(`Refusing to start:\n- ${problems.join('\n- ')}`)
-  return { production, databaseUrl, port, appOrigin, mcpResource, upstream, objectStore, objectKeys, exportHours, confirmTtlMinutes, downloadTtlMinutes, orgCreation, toolList, orgLearning, platformFeedback, team, commit, maxOrgsPerPerson, evalLimits, storageLimit, connectorMasterKey, cookieKeys, jwks, devLogin, alertWebhook, lookupOffFor, trustProxyHops, accessTokenSeconds: 900, limits: DEFAULT_LIMITS }
+  return { production, databaseUrl, port, appOrigin, mcpResource, upstream, objectStore, objectKeys, exportHours, confirmTtlMinutes, downloadTtlMinutes, orgCreation, toolList, orgLearning, platformFeedback, team, commit, maxOrgsPerPerson, evalLimits, storageLimit, connectorMasterKey, cookieKeys, jwks, devLogin, alertWebhook, lookupOffFor, schedulesOffFor, trustProxyHops, accessTokenSeconds: 900, limits: DEFAULT_LIMITS }
 }
 
 export function devJwks(): ServiceConfig['jwks'] {

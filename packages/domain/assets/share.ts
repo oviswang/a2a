@@ -18,6 +18,7 @@ import { differences, kindsInUse, similar } from './find.ts'
 import { aloneHere, isAlone } from '../attention.ts'
 import { becameSql } from '../waiting.ts'
 import { plain } from '../lookup.ts'
+import { offerOnce } from '../reminders.ts'
 import { FREE_CHOICE, OWN_WORK, awaited } from './proposals.ts'
 import { CHAT_YES_A_DAY, startUse, usedFirst } from './first-use.ts'
 
@@ -365,7 +366,7 @@ const commit = defineOp<{ intent_id: string; digest?: string; person_said_yes?: 
       const s = await ctx.tx.one('SELECT * FROM submissions WHERE org_id=$1 AND confirmation_id=$2 AND submitter_id=$3', [ctx.org.id, i.intent_id, ctx.user.id])
       if (!s) return notFound()
       if (c['connection_epoch'] !== ctx.connection.epoch || c['membership_epoch'] !== ctx.org.membershipEpoch) return fail('CONFIRMATION_REQUIRED', '原提案已失效，请重新预览并确认。')
-      return s['status'] === 'submitted' ? receipt(ctx, s) : outcome(ctx, s)
+      return s['status'] === 'submitted' ? { ...await receipt(ctx, s), ...await offerOnce(ctx, 'weekly') } : { ...await outcome(ctx, s), ...(['in_use', 'accepted'].includes(s['status']) ? await offerOnce(ctx, 'weekly') : {}) }
     }
     const byChat = c['status'] === 'pending' && i.person_said_yes === true
     if (byChat) await yesInChat(ctx, i.intent_id, i.digest)
@@ -384,7 +385,7 @@ const commit = defineOp<{ intent_id: string; digest?: string; person_said_yes?: 
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) RETURNING *`,
       [ctx.org.id, newId('sub'), ctx.user.id, p.reviewer_id, p.purpose, p.asset_id, p.kind, p.base_revision, JSON.stringify(p.content), p.audience, p.license_id, p.export_allowed, c['digest'], i.intent_id, p.source_ref, p.regression_refs, p.rollback_ref, flags, ctx.now, JSON.stringify(named), byChat ? null : secondsToConfirm(c, p.minutes), versionDigest(p.kind, p.content), byChat])
     await ctx.audit('submission.created', `submission:${s!['submission_id']}`)
-    return first ? outcome(ctx, await startUse(ctx, s!)) : receipt(ctx, s!)
+    return { ...await (first ? outcome(ctx, await startUse(ctx, s!)) : receipt(ctx, s!)), ...await offerOnce(ctx, 'weekly') }
   },
 })
 /** From opening the preview to the person's approval. Its end tells when it began: it lives for a day, or for the `minutes` noted in it. */

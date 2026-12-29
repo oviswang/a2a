@@ -34,7 +34,7 @@ test('24 of them come as 20 and 4, none twice and none missing, and what is deci
 
 test('asking changes nothing, over either of two connections, and uses up no reminder', async () => {
   const w = await world(), lin = await on(w, 'lin'), one = await on(w, 'mei'), two = await on(w, 'mei'); await offer(lin, '等着的提案')
-  const before = await traces(w), a = await ask(one); assert.deepEqual(await ask(two), a); await ask(one, { view: 'decisions' }); assert.deepEqual(await traces(w), before)
+  const { offer: once, ...a } = await ask(one) as Page & { offer?: object }, before = await traces(w); assert.ok(once, 'said with the first answer only, see reminders.test.ts'); assert.deepEqual(await ask(two), a); await ask(one, { view: 'decisions' }); assert.deepEqual(await traces(w), before)
   await w.sql(`UPDATE orgs SET auto_suggest=true`); assert.ok((await two.call('suggest_assets', { task_kind: 'subtitle_check', explicit: true })).attention, 'the reminder is still there')
   assert.deepEqual((await ask(one)).items, a.items, 'and asked again after it, all is still said')
 })
@@ -51,7 +51,7 @@ test('one organization at a time: a cursor is good for one person, one organizat
 })
 
 test('what a person may not see leaves no trace, neither in the number nor in the words', async () => {
-  const w = await world(), lin = await on(w, 'lin'), kim = (await w.join('kim', 'studio'), await on(w, 'kim')), empty = await ask(kim)
+  const w = await world(), lin = await on(w, 'lin'), kim = (await w.join('kim', 'studio'), await on(w, 'kim')), empty = (await ask(kim), await ask(kim))
   assert.deepEqual([empty.total, empty.complete, empty.items], [0, true, []])
   const local = await w.session('lin', 'claude_code', 'studio'); await offer(local, '只给周看', { audience: 'restricted', reader_ids: ['user_zhou'] }); await offer(lin, '等维护人看')
   assert.deepEqual(await ask(kim), empty)

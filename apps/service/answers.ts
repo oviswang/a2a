@@ -51,7 +51,7 @@ const all = (parts: string[], join: string): Said | undefined => { const en = pa
 const clauses = (s: string): Said | undefined => whole(s) ?? (s.includes('；') ? all(s.split('；'), '; ') : s.includes('，') ? all(s.split('，'), ', ') : undefined)
 
 /** Where our own texts stand in the answers. A field of the same name elsewhere, such as the note of some feedback, is a person's. */
-export const TOLD = ['message', 'note', 'notice', 'next', 'next_step', 'kept', 'limits', 'readers_notice', 'opinions_note', 'comparison_note', 'attention.message', 'claim.reason', 'in_progress.notice', 'newer_basis.notice', 'notices[]', 'limits[]', 'cards[].why[]', 'cards[].limits[]',
+export const TOLD = ['offer.ask', 'message', 'note', 'notice', 'next', 'next_step', 'kept', 'limits', 'readers_notice', 'opinions_note', 'comparison_note', 'attention.message', 'claim.reason', 'in_progress.notice', 'newer_basis.notice', 'notices[]', 'limits[]', 'cards[].why[]', 'cards[].limits[]',
   'items[].notice', 'items[].why', 'waits.first[].why', 'items[].opinions_note', 'items[].newer_basis.notice', 'items[].recommendation.why', 'items[].recommendation.reasons[].text', 'items[].evidence[].notices[]', 'items[].due[].text', 'items[].due[].reviews[].text', 'between_environments[].message', 'groups[].comparison_note', 'groups[].methods[].notes[]',
   'notices[].text', 'reasons[].text', 'receipts[].message', 'questions[].message', 'uses[].message', 'versions[].reuse.reason', 'versions[].check.text', 'versions[].check.next', 'dropped[].name', 'checked_by.title', ...['label', 'title', 'steps', 'usual_mistake', 'exception', 'how'].map((k) => `example.${k}`)].map((p) => p.split(/\.|(?=\[\])/))
 /** Where one of our short words stands alone. */

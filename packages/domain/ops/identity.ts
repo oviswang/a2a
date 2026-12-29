@@ -298,8 +298,8 @@ const TELL_THEM = '系统不会发通知。确认后会得到一段写好的邀�
 export function invitationText(env: Env, i: { id: string; inviter: string; org: string; email: string | null; expires: Date }): { zh: string; en: string } {
   const who = plainName(i.inviter), org = plainName(i.org), until = beijing(i.expires), link = doUrl(env, `join/${i.id}`)
   return {
-    zh: `${who} 邀请你加入 A2A.FUN 上的「${org}」。请用${i.email ? ` ${i.email} ` : '你在 A2A.FUN 的账号'}登录，${until}前有效。打开链接查看并加入：${link}`,
-    en: `${who} invited you to join "${org}" on A2A.FUN. Sign in with ${i.email ?? 'your A2A.FUN account'}. Valid until ${until.replace('（北京时间）', ' (UTC+8)')}. Open the link to see it and join: ${link}`,
+    zh: `${who} 邀请你加入 A2A.FUN 上的「${org}」。请用${i.email ? ` ${i.email} ` : '你在 A2A.FUN 的账号'}登录，${until}前有效。打开链接查看并加入：${link}\n连接好以后照常工作。想知道有没有事，对你的智能体说：“有什么等我处理？”`,
+    en: `${who} invited you to join "${org}" on A2A.FUN. Sign in with ${i.email ?? 'your A2A.FUN account'}. Valid until ${until.replace('（北京时间）', ' (UTC+8)')}. Open the link to see it and join: ${link}\nOnce connected, just work as usual. To hear whether anything needs you, ask your agent: “What is waiting for me?”`,
   }
 }
 export const inviteMember = defineOp<InviteInput, unknown>({

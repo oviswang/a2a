@@ -45,7 +45,7 @@ const works = async (token: string) => (await s.http(token, 'whoami')).status ==
 test('the text to pass on leads to this one invitation', async () => {
   const { id, text } = await invite('ada')
   assert.match(text.zh, /^mei 邀请你加入 A2A\.FUN 上的「Demo studio」。请用 ada@demo\.invalid 登录，.+前有效。打开链接查看并加入：/); assert.match(text.en, /^mei invited you to join "Demo studio" on A2A\.FUN\. Sign in with ada@demo\.invalid\. Valid until .+ \(UTC\+8\)\. Open the link to see it and join: /)
-  for (const x of [text.zh, text.en]) assert.ok(x.endsWith(`https://a2a.test/do/join/${id}`), x)
+  for (const x of [text.zh, text.en]) assert.ok(x.split('\n')[0]!.endsWith(`https://a2a.test/do/join/${id}`), x)
 })
 
 test('one tap joins, connects nothing and switches nothing on; further taps change nothing', async () => {

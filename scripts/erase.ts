@@ -118,7 +118,7 @@ export async function eraseAccount(url: string, id: string): Promise<string[]> {
       await c.query('ALTER TABLE asset_versions DISABLE TRIGGER freeze_body')
       for (const p of places) {
         await enter(p.org_id)
-        await run(`${p.org_id} 提醒时间`, 'DELETE FROM attention_told WHERE org_id=$1 AND user_id=$2', [p.org_id, id]); await run(`${p.org_id} 个人设置`, 'DELETE FROM contribution_preferences WHERE org_id=$1 AND user_id=$2', [p.org_id, id]); await run(`${p.org_id} 贡献提醒`, 'DELETE FROM contribution_notices WHERE org_id=$1 AND user_id=$2', [p.org_id, id])
+        await run(`${p.org_id} 提醒时间`, 'DELETE FROM attention_told WHERE org_id=$1 AND user_id=$2', [p.org_id, id]); await run(`${p.org_id} 定时查看`, 'DELETE FROM reminders WHERE org_id=$1 AND user_id=$2', [p.org_id, id]); await run(`${p.org_id} 个人设置`, 'DELETE FROM contribution_preferences WHERE org_id=$1 AND user_id=$2', [p.org_id, id]); await run(`${p.org_id} 贡献提醒`, 'DELETE FROM contribution_notices WHERE org_id=$1 AND user_id=$2', [p.org_id, id])
         await run(`${p.org_id} 版本上的名字`, 'UPDATE asset_versions SET author_alias=$3 WHERE org_id=$1 AND author_id=$2', [p.org_id, id, nobody])
         for (const column of ['follow_up_by', 'followed_up_by']) await run(`${p.org_id} 回访人`, `UPDATE issues SET ${column}=$3 WHERE org_id=$1 AND ${column}=$2`, [p.org_id, p.alias, nobody])
         await run(`${p.org_id} 成员记录`, 'UPDATE memberships SET alias=$3 WHERE org_id=$1 AND user_id=$2', [p.org_id, id, nobody])

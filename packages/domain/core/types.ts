@@ -37,6 +37,8 @@ export interface Env {
   orgCreation?: 'open' | string[]
   /** Kinds of client that may not look things up or record a use without being asked, for now. The client names itself, so this is a brake and protects nothing. */
   lookupOffFor?: ReadonlySet<ClientKind> | undefined
+  /** Kinds of client whose recurring tasks do not work with us: they are not told to offer one. */
+  schedulesOffFor?: ReadonlySet<ClientKind> | undefined
   /** What clients other than a Companion are shown. It never decides what they may call. Undefined: short. */
   toolList?: 'short' | 'full' | undefined
   /** The operator's switch for what organization learning adds, see `orgLearning` of an operation. Undefined: on. */
