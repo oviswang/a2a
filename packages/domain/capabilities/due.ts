@@ -21,7 +21,7 @@ const WHY: Record<string, string> = { sample_leaked: '样本已泄露', not_a_ju
 /** For maintainers: approvals whose reviews no longer count, or that need such a one, which are not recommended until somebody reviews them again, and those reviewed by a standard that has moved on, which are. Nothing is removed. */
 async function support(ctx: Ctx) {
   const items = new Map<string, { ref: string; kind: string; title: string; owner: string | null; due: Record<string, unknown>[] }>()
-  const all = await rests(ctx.tx), lost = await unsupported(ctx.tx, all), old = await movedOn(ctx, all), known = await mayName(ctx, [...lost.flatMap((x) => [...x.reviews.map((r) => r.rubric_ref), ...x.needs.map((n) => n.replace('asset:', ''))]), ...old.flatMap((x) => x.rubrics)])
+  const all = await rests(ctx.tx), lost = await unsupported(ctx.tx, all), old = await movedOn(ctx, all), known = await mayName(ctx, [...lost.flatMap((x) => [...x.reviews.map((r) => r.rubric_ref), ...x.needs.map((n) => n.replace('asset:', ''))]), ...old.flatMap((x) => x.rubrics.flat())])
   const add = async (n: Node, due: Record<string, unknown>) => {
     const v = await ifVisible(visibleNode(ctx, n)), ref = formatRef(n.id, n.revision), key = `${n.type}:${ref}`
     if (!v) return
@@ -31,7 +31,7 @@ async function support(ctx: Ctx) {
   }
   for (const { node, reviews, needs } of lost) await add(node, reviews.length ? { code: 'review_void', text: '批准所依据的独立评审不再算数，重新独立评审通过前不会推荐。', reviews: reviews.map((r) => ({ review_id: r.review_id, rubric_ref: known.has(r.rubric_ref) || r.rubric_ref === STANDARD.ref ? r.rubric_ref : null, env_id: r.env_id, why: r.fault, text: WHY[r.fault] })) }
     : { code: 'part_void', text: '它需要的内容要重新独立评审，通过前这里也不会推荐。', needs: needs.filter((n) => parseNode(n).type !== 'asset' || known.has(n.replace('asset:', ''))) })
-  for (const { node, rubrics } of old) await add(node, { code: 'rubric_changed', text: '评审所用的判断标准已有新版本、已退役、已到期，或它自己需要重新评审。原来的评审按当时的版本仍然有效，请决定是否按现行标准再评审一次。', rubrics: rubrics.filter((x) => known.has(x)) })
+  for (const { node, rubrics: each } of old) for (const rubrics of each) await add(node, { code: 'rubric_changed', text: '评审所用的判断标准已有新版本、已退役、已到期，或它自己需要重新评审。原来的评审按当时的版本仍然有效，请决定是否按现行标准再评审一次。', rubrics: rubrics.filter((x) => known.has(x)) })
   return [...items.values()]
 }
 
@@ -76,7 +76,7 @@ export async function dueReviews(ctx: Ctx) {
     ...(has((k) => k === 'capability') ? ['推荐到期后，先重新独立复验，再由维护人用 set_default 重新确认。'] : []),
     ...(items.some((x) => is(x, 'review_void')) ? ['评审不再算数的内容，请换用合格的判断标准重新独立评审；通过后原来的批准恢复有效，不用再批准一次。'] : []),
     ...(items.some((x) => is(x, 'part_void')) ? ['只因需要的内容而停下的，处理好列出的内容就会恢复。'] : []),
-    ...(items.some((x) => is(x, 'rubric_changed')) ? ['判断标准有变化的内容仍可推荐，由维护人决定是否按新标准再评审。'] : []),
+    ...(items.some((x) => is(x, 'rubric_changed')) ? ['判断标准有变化的内容仍可推荐，由维护人决定是否按新标准再评审。每份标准各算一项，按其中一份评审过，不能代替另一份。'] : []),
     ...(follow_ups.length ? ['等待回访的问题，由写明的回访人看过实际结果后，用 record_follow_up 登记。'] : [])]
   return { items, follow_ups, next_step: next.join('') || '目前没有到期的事项。' }
 }

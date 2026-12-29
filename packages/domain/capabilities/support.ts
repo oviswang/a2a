@@ -5,7 +5,7 @@ import { formatRef, parseRef } from '#core/util.ts'
 import type { Node } from '#domain/access.ts'
 import { suspect } from '#domain/assets/caution.ts'
 import { NODES, nodeParams, nodeRef, parseNode, requiredNodes } from './graph.ts'
-import { contested, OPINION, passFaults, voidedWhole } from './state.ts'
+import { contested, OPINION, passFaults, rubricFaults, voidedWhole } from './state.ts'
 
 const nodeOf = (r: Row): Node => ({ type: r['target_type'], id: r['target_id'], revision: r['target_rev'] })
 const distinct = (nodes: Node[]): Node[] => [...new Map(nodes.map((n) => [nodeRef(n), n])).values()]
@@ -42,20 +42,33 @@ export async function unsupported(tx: Reads, { rows, fault }: Awaited<ReturnType
 }
 
 /**
- * Current approvals whose every counting pass was measured by a judgment that has a newer version, has passed its date, or waits for a new review itself.
+ * Current approvals whose passes by one standard are all by versions of it that have been replaced, have passed their date or wait for a new review themselves. `rubrics` has one list for each such standard.
+ * Every standard is looked at by itself: that another one was used, or the general one, answers nothing about this one, and only a pass by a current version of it does. Where a standard has no newer
+ * version that could be used here nothing could be done about it alone, so that is told only when nothing else supports the approval.
  * They stand: a review keeps the meaning its standard had then. If a judgment only had to be reviewed again, stopping all that was ever measured by it would punish correcting a mistake.
  */
-export async function movedOn(ctx: Ctx, { rows, fault }: Awaited<ReturnType<typeof rests>>): Promise<{ node: Node; rubrics: string[] }[]> {
+export async function movedOn(ctx: Ctx, { rows, fault }: Awaited<ReturnType<typeof rests>>): Promise<{ node: Node; rubrics: string[][] }[]> {
   const passes = rows.filter((r) => !fault(r)), rubrics = [...new Set(passes.map((r) => r['rubric_ref'] as string))].flatMap((ref) => parseRef(ref) ?? [])
-  const old = new Set([...(await suspect(ctx, rubrics)).map((r) => formatRef(r.id, r.revision)), ...(await ctx.tx.rows(`SELECT q.asset_id||'@'||q.revision AS ref FROM unnest($1::text[],$2::int[]) AS n(i,r) JOIN asset_versions q ON q.org_id=app_org() AND q.asset_id=n.i AND q.revision=n.r
+  const moved = await ctx.tx.rows(`SELECT q.asset_id||'@'||q.revision AS ref, x.newest FROM unnest($1::text[],$2::int[]) AS n(i,r) JOIN asset_versions q ON q.org_id=app_org() AND q.asset_id=n.i AND q.revision=n.r
       JOIN licenses l ON l.org_id=q.org_id AND l.license_id=q.license_id LEFT JOIN asset_details d ON d.org_id=q.org_id AND d.asset_id=q.asset_id AND d.revision=q.revision
-    WHERE q.status='retired' OR q.revalidate_at<=$3 OR l.valid_until<=$3 OR as_deadline(d.details->>'valid_until')<=$3 OR EXISTS (SELECT 1 FROM asset_versions n WHERE n.org_id=q.org_id AND n.asset_id=q.asset_id AND n.revision>q.revision AND n.status='verified')`, [rubrics.map((r) => r.id), rubrics.map((r) => r.revision), ctx.now])).map((r) => r['ref'])])
+      CROSS JOIN LATERAL (SELECT max(n.revision) AS newest FROM asset_versions n WHERE n.org_id=q.org_id AND n.asset_id=q.asset_id AND n.revision>q.revision AND n.status='verified') x
+    WHERE q.status='retired' OR q.revalidate_at<=$3 OR l.valid_until<=$3 OR as_deadline(d.details->>'valid_until')<=$3 OR x.newest IS NOT NULL`, [rubrics.map((r) => r.id), rubrics.map((r) => r.revision), ctx.now])
+  const old = new Set([...(await suspect(ctx, rubrics)).map((r) => formatRef(r.id, r.revision)), ...moved.map((r) => r['ref'] as string)]), next = new Map(moved.flatMap((r) => (r['newest'] ? [[r['ref'] as string, formatRef(parseRef(r['ref'])!.id, r['newest'])] as const] : [])))
   if (!old.size) return []
   // Its own text, which measured a first judgment, is no standard that could move on.
-  const by = new Map<string, { node: Node; rubrics: string[] }>()
-  for (const r of passes) { const node = nodeOf(r), x = by.get(nodeRef(node)) ?? { node, rubrics: [] }; if (r['rubric_ref'] !== formatRef(node.id, node.revision) && !x.rubrics.includes(r['rubric_ref'])) x.rubrics.push(r['rubric_ref']); by.set(nodeRef(node), x) }
-  const all = [...by.values()].filter((x) => x.rubrics.length && x.rubrics.every((ref) => old.has(ref)))
+  const by = new Map<string, { node: Node; standards: Map<string, string[]> }>()
+  for (const r of passes) {
+    const node = nodeOf(r), x = by.get(nodeRef(node)) ?? { node, standards: new Map<string, string[]>() }, ref = r['rubric_ref'] as string, id = ref.split('@')[0]!, refs = x.standards.get(id) ?? []
+    if (ref !== formatRef(node.id, node.revision) && !refs.includes(ref)) x.standards.set(id, [...refs, ref])
+    by.set(nodeRef(node), x)
+  }
+  const target = (n: Node, ref: string): Row => ({ target_type: n.type, target_id: n.id, target_rev: n.revision, rubric_ref: ref }), stale = (refs: string[]): boolean => refs.every((ref) => old.has(ref))
+  const wide = await rubricFaults(ctx.tx, [...by.values()].flatMap((x) => [...x.standards.values()].flatMap((refs) => refs.flatMap((ref) => (stale(refs) && next.has(ref) ? [target(x.node, next.get(ref)!)] : [])))))
+  const all = [...by.values()].map(({ node, standards }) => {
+    const each = [...standards.values()], nothing = each.every(stale)
+    return { node, rubrics: each.filter((refs) => stale(refs) && (nothing || refs.some((ref) => next.has(ref) && !wide(target(node, next.get(ref)!))))).map((refs) => refs.sort()).sort((a, b) => (a[0]! < b[0]! ? -1 : 1)) }
+  }).filter((x) => x.rubrics.length)
   const replaced = new Set((await ctx.tx.rows(`SELECT n.t||':'||n.i||'@'||n.r AS ref FROM ${NODES} WHERE EXISTS (SELECT 1 FROM asset_versions v WHERE v.org_id=app_org() AND n.t='asset' AND v.asset_id=n.i AND v.revision>n.r AND v.status='verified')
     OR EXISTS (SELECT 1 FROM capability_versions v WHERE v.org_id=app_org() AND n.t='capability' AND v.capability_id=n.i AND v.revision>n.r AND v.status='verified')`, nodeParams(all.map((x) => x.node)))).map((r) => r['ref']))
-  return all.filter((x) => !replaced.has(nodeRef(x.node))).map((x) => ({ ...x, rubrics: x.rubrics.sort() }))
+  return all.filter((x) => !replaced.has(nodeRef(x.node)))
 }
