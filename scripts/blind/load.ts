@@ -18,7 +18,7 @@ import type { Method, State } from '../trigger-probe/world.ts'
 
 type Obj = Record<string, any>
 /** Where the text of a record goes, for each kind: into the field that says what to do or what was found. */
-const MAIN: Record<string, string> = { knowledge: 'scope', skill: 'steps', workflow: 'sequence', judgment: 'rubric', success: 'context', failure: 'repro', decision: 'choice', outcome: 'metric', resource: 'allowed_use', learning: 'verification' }
+export const MAIN: Record<string, string> = { knowledge: 'scope', skill: 'steps', workflow: 'sequence', judgment: 'rubric', success: 'context', failure: 'repro', decision: 'choice', outcome: 'metric', resource: 'allowed_use', learning: 'verification' }
 const STATES: [RegExp, State][] = [[/^(verified|approved|current|active|valid|superseded|replaced|outdated|old)/, 'approved'], [/^(candidate|draft|pending|proposed|unreviewed|unapproved)/, 'candidate'], [/^(suspended|stopped|disabled|withdrawn|retired|revoked)/, 'suspended'], [/(expired|past.?license|out.?of.?license|license.?over)/, 'expired']]
 /** The set was written without knowing our names. What each kind means there and what it is here, translated by meaning. The other five have the same name. */
 export const THEIRS: Record<string, Kind> = { standard: 'judgment', fact: 'knowledge', result: 'outcome', improvement: 'learning', example: 'success' }
